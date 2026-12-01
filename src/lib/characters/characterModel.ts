@@ -53,9 +53,10 @@ const isOneOf = <T extends string>(list: readonly T[], v: unknown): v is T => ty
 export function characterSheetPrompt(c: Pick<VideoCharacter, 'name' | 'description' | 'style' | 'role'>): string {
   const pose = c.role === 'sunucu' ? 'waist-up, facing the camera like a TV news presenter, friendly professional expression' : 'full body, standing, three-quarter view, neutral pose, whole character visible head to toe'
   return [
-    `Character design reference sheet of ONE original character named "${c.name}".`,
+    // Ad bilerek verilmez: FLUX adı görselin köşesine yazı olarak basıyordu («Deneme» → «eme»).
+    'Single clean illustration of ONE original character.',
     `Description (Turkish, follow exactly): ${c.description}.`,
-    `${pose}. Plain light-grey seamless background, no other characters, no text, no logos, no watermarks, no real brands.`,
+    `${pose}. Plain light-grey seamless background, no other characters. Absolutely no text, letters, captions, name tags, labels, logos, watermarks or real brands anywhere in the image.`,
     `Style: ${CHARACTER_STYLE_INFO[c.style].prompt}.`,
     'This image will be reused as the visual reference for the same character in many scenes: clear silhouette, distinctive colours and accessories.',
   ].join(' ')
@@ -69,7 +70,13 @@ export function charactersForPrompt(list: Array<Pick<VideoCharacter, 'name' | 'd
 /** Tarifte ya da konuşanda geçen karakterler (çizime referans olarak eklenir; en fazla 3). */
 export function charactersInScene<T extends Pick<VideoCharacter, 'id' | 'name'>>(list: T[], prompt: string, speakerId: string | null | undefined): T[] {
   const low = prompt.toLocaleLowerCase('tr-TR')
-  const out = list.filter((c) => c.id === speakerId || low.includes(c.name.toLocaleLowerCase('tr-TR')))
+  // tam ad ya da ilk ad (≥ 3 harf) geçiyorsa sahnede say
+  const named = (name: string) => {
+    const n = name.toLocaleLowerCase('tr-TR')
+    const first = n.split(/\s+/)[0] ?? ''
+    return low.includes(n) || (first.length >= 3 && new RegExp(`(^|[^\\p{L}])${first.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}])`, 'u').test(low))
+  }
+  const out = list.filter((c) => c.id === speakerId || named(c.name))
   return out.slice(0, 3)
 }
 

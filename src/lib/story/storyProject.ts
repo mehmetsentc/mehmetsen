@@ -747,7 +747,7 @@ export function planSystemPrompt(p: { targetMin?: TargetMin; format?: StoryForma
     ...(hasHeadline(p.style)
       ? ['- Her sahne için ekranda büyük harfle hareketli çıkacak bir başlık yaz ("headline", 2–5 kelime, en fazla 36 karakter, ör. «SAKIN KOŞMAYIN!», «ARAMA SÜRÜYOR», «112\'Yİ ARAYIN») ve isteğe bağlı kısa alt satır ("sub", en fazla 44 karakter, ör. «KAÇARSANIZ AV GİBİ GÖRÜNÜRSÜNÜZ»). Başlık cümlenin özünü verir; abartı, «ŞOK», «SKANDAL» yok.']
       : []),
-    'Yalnızca JSON döndür: {"title": string, "caption": string, "scenes": [{"text": string, "highlights": string[], "label": string|null, ' + (hasHeadline(p.style) ? '"headline": string|null, "sub": string|null, ' : '') + '"asset": string|null, "offsetSec": number, "prompt": string|null, "need": string|null, "reason": string}]}',
+    'Yalnızca JSON döndür: {"title": string, "caption": string, "scenes": [{' + (p.characters ? '"speaker": string|null, ' : '') + '"text": string, "highlights": string[], "label": string|null, ' + (hasHeadline(p.style) ? '"headline": string|null, "sub": string|null, ' : '') + '"asset": string|null, "offsetSec": number, "prompt": string|null, "need": string|null, "reason": string}]}',
     '"caption" sosyal medya açıklaması: 1–2 cümle + en fazla 4 hashtag.' + (p.format === 'horizontal' ? ' YouTube açıklaması olarak 3–5 cümlelik kısa özet de olabilir.' : ''),
   ].join('\n')
 }
@@ -807,7 +807,13 @@ export type PlanResult = { title: string | null; caption: string | null; scenes:
 function speakerOf(v: unknown, cast: Array<{ id: string; name: string }>): { speaker?: string } {
   if (typeof v !== 'string' || !cast.length) return {}
   const n = v.trim().toLocaleLowerCase('tr-TR')
-  const hit = cast.find((c) => c.name.toLocaleLowerCase('tr-TR') === n) ?? cast.find((c) => n.includes(c.name.toLocaleLowerCase('tr-TR')))
+  if (!n || n === 'null' || n === 'anlatıcı') return {}
+  const low = (x: string) => x.toLocaleLowerCase('tr-TR')
+  // tam ad › adı içeren («Tonton Böcek:») › yalnız ilk ad yazılmış («Deneme» → «Deneme Böcek»)
+  const hit =
+    cast.find((c) => low(c.name) === n) ??
+    cast.find((c) => n.includes(low(c.name))) ??
+    cast.find((c) => low(c.name).split(/\s+/)[0] === n.split(/\s+/)[0] && n.split(/\s+/)[0]!.length >= 3)
   return hit ? { speaker: hit.id } : {}
 }
 

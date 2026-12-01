@@ -24,4 +24,16 @@ describe('characterModel', () => {
     expect(plan.scenes[0]!.speaker).toBe('ch0123456789abcdef')
     expect(plan.scenes[1]!.speaker).toBeUndefined()
   })
+  it('ilk adla eşleşme (sahne ve konuşan)', () => {
+    const list = [{ id: 'a', name: 'Deneme Böcek' }, { id: 'b', name: 'Ali' }]
+    expect(charactersInScene(list, 'Park at noon. Characters: Deneme', null).map((c) => c.id)).toEqual(['a'])
+    expect(charactersInScene(list, 'a quiet denemeler street', null).map((c) => c.id)).toEqual([])
+    expect(charactersInScene(list, 'Ali and kids', null).map((c) => c.id)).toEqual(['b'])
+    const raw = JSON.stringify({ title: 't', caption: 'c', scenes: [{ speaker: 'Deneme', text: 'Merhaba çocuklar!', highlights: [], prompt: 'park' }, { speaker: null, text: 'Anlatıcı cümlesi burada.', highlights: [], prompt: 'park' }] })
+    let i = 0
+    const plan = parsePlan(raw, { script: '', topic: 'x', assets: [] }, () => `s${i++}`, [{ id: 'ch0123456789abcdef', name: 'Deneme Böcek' }])
+    expect(plan.scenes[0]!.speaker).toBe('ch0123456789abcdef')
+    expect(plan.scenes[1]!.speaker).toBeUndefined()
+  })
 })
+
