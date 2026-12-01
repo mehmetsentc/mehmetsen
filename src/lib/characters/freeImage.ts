@@ -11,7 +11,7 @@ export function freeImageReady(): boolean {
   return !!(process.env.CLOUDFLARE_ACCOUNT_ID?.trim() && process.env.CLOUDFLARE_AI_TOKEN?.trim())
 }
 
-export async function generateFreeImage(prompt: string, seed?: number): Promise<{ bytes: Buffer; mime: string; model: string }> {
+export async function generateFreeImage(prompt: string): Promise<{ bytes: Buffer; mime: string; model: string }> {
   const acc = process.env.CLOUDFLARE_ACCOUNT_ID?.trim()
   const token = process.env.CLOUDFLARE_AI_TOKEN?.trim()
   if (!acc || !token) throw new Error('Ücretsiz çizim kapalı: CLOUDFLARE_ACCOUNT_ID ve CLOUDFLARE_AI_TOKEN tanımlı değil')
@@ -19,7 +19,8 @@ export async function generateFreeImage(prompt: string, seed?: number): Promise<
   const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(acc)}/ai/run/${model}`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ prompt: prompt.slice(0, 2000), steps: 6, seed: seed ?? Math.floor(Math.random() * 2_000_000_000) }),
+    // model yalnız prompt + steps kabul ediyor (seed reddediliyor: «Additional properties '/seed' not allowed»)
+    body: JSON.stringify({ prompt: prompt.slice(0, 2000), steps: 6 }),
     signal: AbortSignal.timeout(60_000),
   })
   const j = (await res.json().catch(() => null)) as { result?: { image?: string }; success?: boolean; errors?: Array<{ message?: string; code?: number }> } | null
