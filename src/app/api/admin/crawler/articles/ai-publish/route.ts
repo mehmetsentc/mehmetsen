@@ -133,10 +133,33 @@ export async function POST(request: Request) {
       })
     }
 
+    // Aynı olay yayında mı / seçimde iki kez mi? (son 48 sa ham haberler, Neon) — «allowSameStory» ile geçilir
+    let blocked: import('@/services/news/sameStory.server').SameStoryBlock[] = []
+    if (!drainQueued && body.allowSameStory !== true) {
+      try {
+        const { partitionSameStory } = await import('@/services/news/sameStory.server')
+        const part = await partitionSameStory(ids, async (id) => {
+          const a = await store.getRawArticle(id)
+          return a?.title ? { title: a.title } : null
+        })
+        ids = part.keep
+        blocked = part.blocked
+      } catch (err) {
+        console.warn('[ai-publish] aynı haber kontrolü yapılamadı:', err instanceof Error ? err.message : err)
+      }
+    }
+
     const waiting = drainQueued ? [] : await store.listEditorAiQueued(AI_PUBLISH_BATCH_CAP)
     const merged = [...new Set([...ids, ...waiting.map((row) => row.id)])].slice(0, AI_PUBLISH_BATCH_CAP)
-    const result = await publishRawArticlesWithAi({ store, ids: merged })
-    return NextResponse.json({ ...result, requested })
+    const result = merged.length
+      ? await publishRawArticlesWithAi({ store, ids: merged })
+      : { published: 0, drafted: 0, skipped: 0, failed: 0, results: [], crawlerDispatchEnabled: false }
+    return NextResponse.json({
+      ...result,
+      skipped: result.skipped + blocked.length,
+      results: [...blocked, ...result.results],
+      requested,
+    })
   } catch (err) {
     console.error('[ai-publish]', err)
     const message = err instanceof Error ? err.message : 'AI yayın başarısız'

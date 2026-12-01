@@ -724,6 +724,9 @@ function SocialSharePopover({
   )
 }
 
+// ── Aynı haber (Neon ham haber penceresi, 48 sa) ─────────────────────────
+type SameStoryRowInfo = { sources: string[]; published: Array<{ newsId: string; title: string; source: string }> }
+
 // ── Cluster Bilgisi (Tekrar Haber paneli için) ────────────────────────────
 interface ClusterInfo {
   found: boolean
@@ -755,6 +758,7 @@ function NewsRow({
   onLocalFeaturedChange,
   onBreakingChange,
   actionLoading,
+  same,
 }: {
   post: AdminNewsItem
   selected: boolean
@@ -770,6 +774,7 @@ function NewsRow({
   onLocalFeaturedChange: (postId: string, localFeatured: boolean) => Promise<void>
   onBreakingChange: (postId: string, isBreaking: boolean) => Promise<void>
   actionLoading: string | null
+  same?: SameStoryRowInfo
 }) {
   const [expanded, setExpanded] = useState(false)
   const [showAi, setShowAi] = useState(false)
@@ -900,6 +905,26 @@ function NewsRow({
             </span>
             <span>{publishedAt}</span>
           </div>
+          {same && (
+            <div className="mt-1 flex flex-wrap gap-1.5 text-[11px]">
+              {same.sources.length > 1 && (
+                <span title={same.sources.join(', ')} className="rounded-full bg-sky-50 px-2 py-0.5 font-semibold text-sky-700 dark:bg-sky-500/15 dark:text-sky-300">
+                  🔗 Aynı haber · {same.sources.length} kaynak
+                </span>
+              )}
+              {same.published.length > 0 && (
+                <a
+                  href={`/admin/news/${same.published[0]!.newsId}/edit`}
+                  target="_blank"
+                  rel="noreferrer"
+                  title={same.published.map((p) => `${p.source}: ${p.title}`).join('\n')}
+                  className="rounded-full bg-orange-50 px-2 py-0.5 font-semibold text-orange-700 hover:underline dark:bg-orange-500/15 dark:text-orange-300"
+                >
+                  ⚠️ Yayında {same.published.length} kopya daha
+                </a>
+              )}
+            </div>
+          )}
           {post.isDuplicate && post.duplicateReason && (
             <p className="mt-1 line-clamp-1 text-[11px] text-orange-600 dark:text-orange-400">
               ⚠️ {post.duplicateReason}
@@ -1390,6 +1415,7 @@ function AdminNewsDesktopPage() {
   }, [searchParams])
   const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [posts, setPosts] = useState<AdminNewsItem[]>([])
+  const [sameStory, setSameStory] = useState<Record<string, SameStoryRowInfo>>({})
   const [loading, setLoading] = useState(true)
   const [actionLoading, setActionLoading] = useState<string | null>(null)
   const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -2098,6 +2124,32 @@ function AdminNewsDesktopPage() {
     return haystack.includes(term)
   })
 
+  // «Aynı haber · N kaynak» / «Yayında kopya» — liste değişince tek istek (Neon, Firestore okuması yok)
+  const sameKey = posts.map((p) => p.id).join(',')
+  useEffect(() => {
+    if (!posts.length) return
+    let cancelled = false
+    const t = setTimeout(async () => {
+      try {
+        const token = (await auth.currentUser?.getIdToken()) ?? ''
+        const res = await fetch('/api/admin/news/same-story', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ items: posts.slice(0, 80).map((p) => ({ id: p.id, title: p.title, source: p.sourceLabel || p.source || null })) }),
+        })
+        const j = (await res.json().catch(() => ({}))) as { info?: Record<string, SameStoryRowInfo> }
+        if (!cancelled) setSameStory(j.info ?? {})
+      } catch {
+        // bilgi amaçlı; hata listeyi etkilemez
+      }
+    }, 400)
+    return () => {
+      cancelled = true
+      clearTimeout(t)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sameKey])
+
   const pendingCount = posts.filter(
     (p) => p.status === 'pending' && !p.isDuplicate && p.categoryId !== 'tekrarlayan'
   ).length
@@ -2543,6 +2595,7 @@ function AdminNewsDesktopPage() {
                 onLocalFeaturedChange={handleLocalFeaturedChange}
                 onBreakingChange={handleBreakingChange}
                 actionLoading={actionLoading}
+                same={sameStory[post.id]}
               />
             ))
           )}

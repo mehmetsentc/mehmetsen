@@ -374,6 +374,7 @@ function CrawlerArticlesInner() {
       const body = await parseApiResponse<AiPublishBatchResult & { error?: string }>(res)
       if (!res.ok) throw new Error(body.error || 'AI yazımı başarısız')
       notifyAiPublishResult(body)
+      offerSameStoryOverride(body)
       if (!singleId) setSelection(clearSelection(filterKey))
       await load()
     } catch (err) {
@@ -381,6 +382,48 @@ function CrawlerArticlesInner() {
     } finally {
       setBusyBulk(false)
       closeAiPublishConfirm()
+    }
+  }
+
+  /** Aynı haber yüzünden atlananlar için «Yine de onayla» (bilinçli ikinci yayın). */
+  function offerSameStoryOverride(result: AiPublishBatchResult) {
+    const same = result.results.filter((r) => r.error?.startsWith('Aynı haber'))
+    if (!same.length) return
+    toast(
+      (t) => (
+        <span className="flex flex-col gap-2 text-sm">
+          <span>
+            <b>{same.length}</b> haber atlandı: aynı olay zaten yayında ya da seçimde iki kez var.
+          </span>
+          <button
+            type="button"
+            className="self-start rounded-md bg-orange-600 px-2.5 py-1 text-xs font-semibold text-white"
+            onClick={() => {
+              toast.dismiss(t.id)
+              void forceSameStory(same.map((r) => r.rawArticleId))
+            }}
+          >
+            Yine de onayla ({same.length})
+          </button>
+        </span>
+      ),
+      { duration: 12000, icon: '🔁' }
+    )
+  }
+
+  async function forceSameStory(ids: string[]) {
+    try {
+      const res = await fetch('/api/admin/crawler/articles/ai-publish', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(await authHeaders()) },
+        body: JSON.stringify({ ids, allowSameStory: true }),
+      })
+      const body = await parseApiResponse<AiPublishBatchResult & { error?: string }>(res)
+      if (!res.ok) throw new Error(body.error || 'AI yazımı başarısız')
+      notifyAiPublishResult(body)
+      await load()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Kuyruğa eklenemedi')
     }
   }
 
