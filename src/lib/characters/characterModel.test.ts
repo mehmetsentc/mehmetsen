@@ -1,0 +1,27 @@
+import { describe, expect, it } from 'vitest'
+import { charactersInScene, characterSheetPrompt, parseCharacterPatch } from './characterModel'
+import { parsePlan } from '@/lib/story/storyProject'
+
+describe('characterModel', () => {
+  it('tarif zorunlu ve kısa tarif reddedilir', () => {
+    expect(parseCharacterPatch({ name: 'Tonton', description: 'kısa' }).ok).toBe(false)
+    const ok = parseCharacterPatch({ name: ' Tonton ', description: 'Güneş gözlüklü, altın zincirli hamam böceği', style: 'anime', role: 'sunucu', voice: { name: 'tr-TR-Chirp3-HD-Charon', rate: 2 } })
+    expect(ok.ok && ok.value).toMatchObject({ name: 'Tonton', style: 'anime', role: 'sunucu', voice: { name: 'tr-TR-Chirp3-HD-Charon', rate: 1.4 } })
+  })
+  it('çizim istemi: tek karakter, düz zemin, yazısız', () => {
+    const p = characterSheetPrompt({ name: 'Tonton', description: 'hamam böceği', style: '3d-animasyon', role: 'hikaye' })
+    expect(p).toMatch(/ONE original character/)
+    expect(p).toMatch(/Plain light-grey/)
+    expect(p).toMatch(/no text/)
+  })
+  it('sahnedeki karakterler: konuşan + tarifte adı geçen', () => {
+    const list = [{ id: 'a', name: 'Tonton' }, { id: 'b', name: 'Şirin' }, { id: 'c', name: 'Bilge' }]
+    expect(charactersInScene(list, 'kitchen at night. Characters: ŞİRİN', 'a').map((x) => x.id)).toEqual(['a', 'b'])
+  })
+  it('plan: speaker adı karakter id olur', () => {
+    const raw = JSON.stringify({ title: 'T', caption: 'C', scenes: [{ text: 'Merhaba millet!', speaker: 'tonton', prompt: 'kitchen' }, { text: 'Bir gün…', speaker: null, prompt: 'street' }] })
+    const plan = parsePlan(raw, { script: '', topic: 'x', assets: [] }, (() => { let i = 0; return () => `s${++i}aaa` })(), [{ id: 'ch0123456789abcdef', name: 'Tonton' }])
+    expect(plan.scenes[0]!.speaker).toBe('ch0123456789abcdef')
+    expect(plan.scenes[1]!.speaker).toBeUndefined()
+  })
+})

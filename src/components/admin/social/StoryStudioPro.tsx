@@ -78,12 +78,22 @@ const API = '/api/admin/social/story-projects'
 type Usage = { month: string; usd: number; images: number; budget: number; price: number } | null
 type ShareAccount = { accountId: string; platform: MediaSharePlatform; displayName: string; username: string | null; selectable: boolean; reason: string | null }
 type ShareRow = { accountId: string; label: string; state: 'sending' | 'ok' | 'failed' | 'uncertain'; text: string }
-type Draft = { title: string; topic: string; script: string; caption: string; style: StoryStyle; seriesLabel: string; rights: MediaRights; format: StoryFormat; targetMin: TargetMin; voice: StoryVoice; music: StoryMusic; sfx: boolean }
+type Draft = { title: string; topic: string; script: string; caption: string; style: StoryStyle; seriesLabel: string; rights: MediaRights; format: StoryFormat; targetMin: TargetMin; voice: StoryVoice; music: StoryMusic; sfx: boolean; characterIds: string[] }
+type CastRow = { id: string; name: string; role: string; image: { url: string } | null; voice: { name: string | null } }
+/** ?characters=ch…,ch… (Karakter Stüdyosu → «Bu karakterle video») */
+function urlCharacters(): string[] {
+  if (typeof window === 'undefined') return []
+  try {
+    return (new URLSearchParams(window.location.search).get('characters') ?? '').split(',').filter((x) => /^ch[a-f0-9]{16}$/.test(x)).slice(0, 4)
+  } catch {
+    return []
+  }
+}
 type VoiceRow = { name: string; gender: string; tier: string }
 type LeftTab = 'media' | 'shots' | 'settings'
 
 const emptyRights: MediaRights = { kind: 'owned', sourceName: null, note: null }
-const emptyDraft: Draft = { title: '', topic: '', script: '', caption: '', style: 'animasyon', seriesLabel: 'NaHaber', rights: emptyRights, format: 'vertical', targetMin: 1, voice: { name: 'tr-TR-Chirp3-HD-Algieba', rate: 1.05 }, music: 'modern', sfx: true }
+const emptyDraft: Draft = { title: '', topic: '', script: '', caption: '', style: 'animasyon', seriesLabel: 'NaHaber', rights: emptyRights, format: 'vertical', targetMin: 1, voice: { name: 'tr-TR-Chirp3-HD-Algieba', rate: 1.05 }, music: 'modern', sfx: true, characterIds: [] }
 /** Professional (HD) voices first; the names stay Google's. */
 const voiceLabel = (v: VoiceRow) => `${v.tier === 'chirp' ? '★ Profesyonel HD · ' : v.tier === 'wavenet' || v.tier === 'neural2' ? 'Doğal · ' : 'Standart · '}${v.name.replace('tr-TR-', '').replace('Chirp3-HD-', '')} (${v.gender === 'MALE' ? 'erkek' : v.gender === 'FEMALE' ? 'kadın' : '—'})`
 const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => b.toString(16).padStart(2, '0')).join('')
@@ -115,7 +125,14 @@ export function useStoryStudio({ initialNewsId = null, initialStyle = null, onNe
   const [ai, setAi] = useState<{ text: boolean; images: boolean } | null>(null)
   const [usage, setUsage] = useState<Usage>(null)
   const [p, setP] = useState<StoryProject | null>(null)
-  const [draft, setDraft] = useState<Draft>(emptyDraft)
+  const [draft, setDraft] = useState<Draft>(() => ({ ...emptyDraft, characterIds: urlCharacters() }))
+  // KARAKTER STÜDYOSU: onaylı karakterler (videoda oynatılır; konuşan karakterin sesi kullanılır)
+  const [cast, setCast] = useState<CastRow[]>([])
+  useEffect(() => {
+    void reelsCall<{ characters: CastRow[] }>('GET', '/api/admin/characters?status=onayli').then((r) => {
+      if (r.ok) setCast(r.data.characters)
+    })
+  }, [])
   const [metaDirty, setMetaDirty] = useState(false)
   const [scenes, setScenes] = useState<StoryScene[]>([])
   const [dirty, setDirty] = useState(false)
@@ -169,7 +186,7 @@ export function useStoryStudio({ initialNewsId = null, initialStyle = null, onNe
 
   const open = useCallback((proj: StoryProject | null) => {
     setP(proj)
-    setDraft(proj ? { title: proj.title, topic: proj.topic, script: proj.script, caption: proj.caption, style: proj.style, seriesLabel: proj.seriesLabel, rights: proj.rights, format: proj.format ?? 'vertical', targetMin: proj.targetMin ?? 1, voice: proj.voice ?? { name: null, rate: null }, music: proj.music ?? 'none', sfx: proj.sfx ?? false } : emptyDraft)
+    setDraft(proj ? { title: proj.title, topic: proj.topic, script: proj.script, caption: proj.caption, style: proj.style, seriesLabel: proj.seriesLabel, rights: proj.rights, format: proj.format ?? 'vertical', targetMin: proj.targetMin ?? 1, voice: proj.voice ?? { name: null, rate: null }, music: proj.music ?? 'none', sfx: proj.sfx ?? false, characterIds: proj.characterIds ?? [] } : { ...emptyDraft, characterIds: urlCharacters() })
     setScenes(proj?.scenes ?? [])
     setSel(proj?.scenes[0]?.id ?? null)
     setDirty(false)
@@ -696,13 +713,13 @@ export function useStoryStudio({ initialNewsId = null, initialStyle = null, onNe
     setD({ targetMin: t })
   }
 
-  return { list, setList, ai, setAi, usage, setUsage, p, setP, draft, setDraft, metaDirty, setMetaDirty, scenes, setScenes, dirty, setDirty, sel, setSel, busy, setBusy, progress, setProgress, uploads, setUploads, left, setLeft, dropHot, setDropHot, drag, setDrag, zoom, setZoom, fileRef, loadList, voices, setVoices, studioVoice, setStudioVoice, sampling, setSampling, playSample, open, apply, reload, setD, changeStyle, saveMeta, saveScenes, saveAll, watchDescribe, uploadImages, addVideo, newsQ, setNewsQ, newsHits, setNewsHits, searchNews, fromNews, consumedNews, removeAsset, redescribe, plan, patchScene, assignAsset, setVisualKind, moveScene, nudge, addScene, deleteScene, live, missing, problem, fresh, makeImages, render, shareFmt, setShareFmt, accounts, setAccounts, caption, setCaption, picked, setPicked, rows, setRows, share, timing, total, maxSec, selIdx, cur, assetOf, thumbOf, useCount, shots, covered, F, vertical, th, pxPerSec, changeTarget }
+  return { cast, list, setList, ai, setAi, usage, setUsage, p, setP, draft, setDraft, metaDirty, setMetaDirty, scenes, setScenes, dirty, setDirty, sel, setSel, busy, setBusy, progress, setProgress, uploads, setUploads, left, setLeft, dropHot, setDropHot, drag, setDrag, zoom, setZoom, fileRef, loadList, voices, setVoices, studioVoice, setStudioVoice, sampling, setSampling, playSample, open, apply, reload, setD, changeStyle, saveMeta, saveScenes, saveAll, watchDescribe, uploadImages, addVideo, newsQ, setNewsQ, newsHits, setNewsHits, searchNews, fromNews, consumedNews, removeAsset, redescribe, plan, patchScene, assignAsset, setVisualKind, moveScene, nudge, addScene, deleteScene, live, missing, problem, fresh, makeImages, render, shareFmt, setShareFmt, accounts, setAccounts, caption, setCaption, picked, setPicked, rows, setRows, share, timing, total, maxSec, selIdx, cur, assetOf, thumbOf, useCount, shots, covered, F, vertical, th, pxPerSec, changeTarget }
 }
 
 export type StoryStudio = ReturnType<typeof useStoryStudio>
 
 export function StoryStudioPro(props: { initialNewsId?: string | null; initialStyle?: StoryStyle | null; onNewsConsumed?: () => void } = {}) {
-  const { list, setList, ai, setAi, usage, setUsage, p, setP, draft, setDraft, metaDirty, setMetaDirty, scenes, setScenes, dirty, setDirty, sel, setSel, busy, setBusy, progress, setProgress, uploads, setUploads, left, setLeft, dropHot, setDropHot, drag, setDrag, zoom, setZoom, fileRef, loadList, voices, setVoices, studioVoice, setStudioVoice, sampling, setSampling, playSample, open, apply, reload, setD, changeStyle, saveMeta, saveScenes, saveAll, watchDescribe, uploadImages, addVideo, newsQ, setNewsQ, newsHits, setNewsHits, searchNews, fromNews, consumedNews, removeAsset, redescribe, plan, patchScene, assignAsset, setVisualKind, moveScene, nudge, addScene, deleteScene, live, missing, problem, fresh, makeImages, render, shareFmt, setShareFmt, accounts, setAccounts, caption, setCaption, picked, setPicked, rows, setRows, share, timing, total, maxSec, selIdx, cur, assetOf, thumbOf, useCount, shots, covered, F, vertical, th, pxPerSec, changeTarget } = useStoryStudio(props)
+  const { cast, list, setList, ai, setAi, usage, setUsage, p, setP, draft, setDraft, metaDirty, setMetaDirty, scenes, setScenes, dirty, setDirty, sel, setSel, busy, setBusy, progress, setProgress, uploads, setUploads, left, setLeft, dropHot, setDropHot, drag, setDrag, zoom, setZoom, fileRef, loadList, voices, setVoices, studioVoice, setStudioVoice, sampling, setSampling, playSample, open, apply, reload, setD, changeStyle, saveMeta, saveScenes, saveAll, watchDescribe, uploadImages, addVideo, newsQ, setNewsQ, newsHits, setNewsHits, searchNews, fromNews, consumedNews, removeAsset, redescribe, plan, patchScene, assignAsset, setVisualKind, moveScene, nudge, addScene, deleteScene, live, missing, problem, fresh, makeImages, render, shareFmt, setShareFmt, accounts, setAccounts, caption, setCaption, picked, setPicked, rows, setRows, share, timing, total, maxSec, selIdx, cur, assetOf, thumbOf, useCount, shots, covered, F, vertical, th, pxPerSec, changeTarget } = useStoryStudio(props)
   // ── render ─────────────────────────────────────────────────────────────────
   return (
     <div className="flex w-full min-w-0 flex-col gap-3 rounded-3xl bg-[#0d0f13] p-3 text-zinc-100">
@@ -1043,6 +1060,33 @@ export function StoryStudioPro(props: { initialNewsId?: string | null; initialSt
                   <Label>Seri etiketi</Label>
                   <input value={draft.seriesLabel} onChange={(e) => setD({ seriesLabel: e.target.value })} maxLength={32} className={field} />
                 </label>
+                <div className="block">
+                  <Label>Karakterler (Karakter Stüdyosu)</Label>
+                  {cast.length ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {cast.map((c) => {
+                        const on = draft.characterIds.includes(c.id)
+                        return (
+                          <button
+                            key={c.id}
+                            type="button"
+                            onClick={() => setD({ characterIds: on ? draft.characterIds.filter((x) => x !== c.id) : [...draft.characterIds, c.id].slice(0, 4) })}
+                            className={cn('flex items-center gap-1.5 rounded-full border py-0.5 pl-0.5 pr-2.5 text-xs font-bold', on ? 'border-blue-500 bg-blue-600 text-white' : 'border-white/15')}
+                          >
+                            {c.image ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img src={c.image.url} alt="" className="h-6 w-6 rounded-full object-cover" />
+                            ) : null}
+                            {c.name}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  ) : (
+                    <span className="text-[10px] text-zinc-500">Onaylı karakter yok — <a href="/admin/karakter-studyosu" className="underline">Karakter Stüdyosu</a>ndan oluşturun.</span>
+                  )}
+                  {draft.characterIds.length ? <span className="mt-1 block text-[10px] text-zinc-500">AI bu karakterlerle diyalog yazar; her sahnede konuşan karakterin sesi kullanılır, karakterler çizilen ortama yerleştirilir (en fazla 4).</span> : null}
+                </div>
                 <label className="block">
                   <Label>Paylaşım açıklaması</Label>
                   <textarea value={draft.caption} onChange={(e) => setD({ caption: e.target.value })} rows={3} maxLength={2000} className={field} placeholder="Boş bırakılırsa AI önerisi" />
@@ -1199,6 +1243,21 @@ export function StoryStudioPro(props: { initialNewsId?: string | null; initialSt
                   <input value={cur.label ?? ''} onChange={(e) => patchScene(cur.id, (x) => ({ ...x, label: e.target.value || null }))} maxLength={28} className={field} placeholder="ör. 1871" />
                 </label>
               </div>
+              {draft.characterIds.length ? (
+                <label className="block">
+                  <Label>Konuşan</Label>
+                  <select
+                    value={cur.speaker ?? ''}
+                    onChange={(e) => patchScene(cur.id, (x) => ({ ...x, speaker: e.target.value || null }))}
+                    className={field}
+                  >
+                    <option value="">Anlatıcı</option>
+                    {cast.filter((c) => draft.characterIds.includes(c.id)).map((c) => (
+                      <option key={c.id} value={c.id}>{c.name}</option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
               {hasHeadline(draft.style) ? (
                 <div className="grid grid-cols-2 gap-2">
                   <label className="block">

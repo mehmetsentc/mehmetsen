@@ -24,6 +24,7 @@ import {
   parseMeta,
   parseScenes,
   renderKeyFor,
+  sceneImageKey,
   type RenderState,
   type StoryAsset,
   type StoryProject,
@@ -204,7 +205,7 @@ export async function setSceneImage(id: string, sceneId: string, key: string, r:
     const cur = s.data() as StoryProject
     const i = cur.scenes.findIndex((x) => x.id === sceneId)
     const sc = cur.scenes[i]
-    if (!sc || sc.visual.kind !== 'ai' || imageKeyFor(sc.visual.prompt, cur.style, cur.format) !== key) return false
+    if (!sc || sc.visual.kind !== 'ai' || sceneImageKey(cur, sc) !== key) return false
     const visual = 'error' in r ? { ...sc.visual, error: r.error.slice(0, 200) } : { ...sc.visual, imagePath: r.imagePath, imageUrl: r.imageUrl, imageKey: key, error: null }
     const scenes = [...cur.scenes]
     scenes[i] = { ...sc, visual }

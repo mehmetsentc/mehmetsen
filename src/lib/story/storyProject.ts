@@ -430,6 +430,8 @@ export interface StoryScene {
   /** GÖREV 45 «Bilgi animasyonu»: big animated headline (2–5 words) and its small sub line. */
   headline?: string | null
   sub?: string | null
+  /** KARAKTER STÜDYOSU: konuşan karakter (id); null = anlatıcı */
+  speaker?: string | null
 }
 
 export type RenderState = {
@@ -488,6 +490,8 @@ export interface StoryProject {
    * Sakin sunuş: müzik ve efekt yok, yavaş tempo, «SON DAKİKA» etiketi yok.
    */
   gravity?: 'agir' | null
+  /** KARAKTER STÜDYOSU: bu videoda oynayan onaylı karakterler (en fazla 4) */
+  characterIds?: string[]
   assets: StoryAsset[]
   scenes: StoryScene[]
   plannedAt: number | null
@@ -517,7 +521,7 @@ const bad = <T,>(field: string, message: string): Parsed<T> => ({ ok: false, fie
 
 export const isStyle = (v: unknown): v is StoryStyle => typeof v === 'string' && (STORY_STYLES as readonly string[]).includes(v)
 
-export type StoryMetaInput = { title: string; topic: string; script: string; caption: string; style: StoryStyle; seriesLabel: string; rights: MediaRights; format: StoryFormat; targetMin: TargetMin; voice: StoryVoice; music: StoryMusic; sfx: boolean }
+export type StoryMetaInput = { title: string; topic: string; script: string; caption: string; style: StoryStyle; seriesLabel: string; rights: MediaRights; format: StoryFormat; targetMin: TargetMin; voice: StoryVoice; music: StoryMusic; sfx: boolean; characterIds: string[] }
 
 export function parseMeta(raw: Record<string, unknown>, prev?: StoryProject): Parsed<StoryMetaInput> {
   const has = (k: string) => raw[k] !== undefined
@@ -548,6 +552,7 @@ export function parseMeta(raw: Record<string, unknown>, prev?: StoryProject): Pa
       voice: has('voice') ? parseVoice(raw.voice) : prev?.voice ?? { name: STYLE_THEME[style].defaults?.voice ?? null, rate: STYLE_THEME[style].defaults?.rate ?? null },
       music: has('music') && isMusic(raw.music) ? raw.music : prev?.music ?? STYLE_THEME[style].defaults?.music ?? 'none',
       sfx: has('sfx') ? raw.sfx === true : prev?.sfx ?? STYLE_THEME[style].defaults?.sfx ?? false,
+      characterIds: has('characterIds') ? (Array.isArray(raw.characterIds) ? [...new Set(raw.characterIds.filter((x): x is string => typeof x === 'string' && /^ch[a-f0-9]{16}$/.test(x)))].slice(0, 4) : []) : prev?.characterIds ?? [],
     },
   }
 }
@@ -602,6 +607,7 @@ export function parseScene(raw: unknown, assets: StoryAsset[], prev?: StoryScene
       need: cleanText(s.need, NEED_MAX) || null,
       headline: cleanText(s.headline, HEADLINE_MAX) || null,
       sub: cleanText(s.sub, SUB_MAX) || null,
+      ...(typeof s.speaker === 'string' && /^ch[a-f0-9]{16}$/.test(s.speaker) ? { speaker: s.speaker } : {}),
     },
   }
 }
@@ -703,7 +709,7 @@ export const VIDEO_ETHICS_RULES = [
 export const NEWS_PRESENTER_RULE = '- Bu bir haber videosu: ajans spikeri gibi anlat. İlk sahne en yeni ve en önemli olgu ve kaynağı olsun; merak sorusu, retorik soru, selamlama yok. Sade, kısa, düz cümleler.'
 export const GRAVE_NEWS_RULE = '- AĞIR HABER (can kaybı / ağır şiddet): sakin, ölçülü ve saygılı anlat; olayı tek cümlede ver, sonra resmî açıklama ve süreç. Ekran başlıklarında «SON DAKİKA», ünlem ve büyük duygu yok.'
 
-export function planSystemPrompt(p: { targetMin?: TargetMin; format?: StoryFormat; style?: StoryStyle; news?: boolean; gravity?: 'agir' | null } = {}): string {
+export function planSystemPrompt(p: { targetMin?: TargetMin; format?: StoryFormat; style?: StoryStyle; news?: boolean; gravity?: 'agir' | null; characters?: boolean } = {}): string {
   const t = p.targetMin ?? 1
   const b = planBudget(t)
   const long = t > 1
@@ -720,6 +726,14 @@ export function planSystemPrompt(p: { targetMin?: TargetMin; format?: StoryForma
         : '- İlk sahne merak uyandıran bir soru ya da çarpıcı bir bilgi olsun. Son sahne net bir kapanış.',
     ...VIDEO_ETHICS_RULES,
     ...(p.gravity === 'agir' ? [GRAVE_NEWS_RULE] : []),
+    ...(p.characters
+      ? [
+          '- KARAKTERLİ VİDEO: verilen karakterlerle yaz. Anlatım metni yoksa karakterlerin konuştuğu kısa bir hikâye/diyalog kur: güçlü giriş (merak ya da komik durum), gelişme, son sahnede espri ya da net kapanış.',
+          '- Her sahneye "speaker" yaz: konuşan karakterin ADI aynen (listeden) ya da anlatıcı için null. "text" o karakterin söylediği tek replik ya da anlatıcı cümlesi.',
+          '- "prompt" yalnızca ORTAMI İngilizce tarif etsin (mekân, ışık, nesneler); karakterleri çizdirme, karakterler sahneye ayrıca yerleştirilir. Sahnede kimler var, prompt sonuna adlarıyla yaz (ör. «… kitchen at night. Characters: Ece, Tonton»).',
+          '- Karakterlerin kişiliğine ve konuşma tarzına sadık kal; gerçek kişi, marka, kulüp ya da logo kullanma.',
+        ]
+      : []),
     '- Anlatım metni verildiyse metni DEĞİŞTİRME, yalnızca sahnelere böl. Verilmediyse konudan doğru, kanıtlanmış bilgilerle yaz; uydurma rakam, tarih veya isim kullanma; emin olmadığın bilgiyi yazma.',
     '- Suç, cinayet, kaza gibi hassas konularda: masumiyet karinesine uy («şüpheli», «iddiaya göre»), çocuk ve mağdur kimliği verme, şiddeti ayrıntılı anlatma, kanlı sahne tarif etme.',
     '- Her sahne için 1–3 vurgu kelimesi seç (cümlede geçen kelimeler, aynen yazıldığı gibi).',
@@ -738,7 +752,7 @@ export function planSystemPrompt(p: { targetMin?: TargetMin; format?: StoryForma
   ].join('\n')
 }
 
-export function planUserPrompt(p: Pick<StoryProject, 'title' | 'topic' | 'script' | 'assets'> & { targetMin?: TargetMin }): string {
+export function planUserPrompt(p: Pick<StoryProject, 'title' | 'topic' | 'script' | 'assets'> & { targetMin?: TargetMin }, characters = ''): string {
   const long = (p.targetMin ?? 1) > 1
   const assets = p.assets.length
     ? p.assets.map((a) => `- id: ${a.id} | ${a.kind === 'video' ? `video${a.durationMs ? ` ${Math.round(a.durationMs / 1000)} sn` : ''}` : 'fotoğraf'} | ${a.description ?? a.name}`).join('\n')
@@ -750,10 +764,11 @@ export function planUserPrompt(p: Pick<StoryProject, 'title' | 'topic' | 'script
     `Konu: ${p.topic || '-'}`,
     p.script ? `Anlatım metni (değiştirme, sahnelere böl):\n${p.script}` : 'Anlatım metni yok: konudan sen yaz.',
     `Görüntüler:\n${assets}`,
+    ...(characters ? [`Karakterler (speaker alanına adı aynen yaz):\n${characters}`] : []),
   ].join('\n\n')
 }
 
-type RawPlanScene = { text?: unknown; highlights?: unknown; label?: unknown; asset?: unknown; offsetSec?: unknown; prompt?: unknown; reason?: unknown; need?: unknown; headline?: unknown; sub?: unknown }
+type RawPlanScene = { speaker?: unknown; text?: unknown; highlights?: unknown; label?: unknown; asset?: unknown; offsetSec?: unknown; prompt?: unknown; reason?: unknown; need?: unknown; headline?: unknown; sub?: unknown }
 
 function extractJson(raw: string): unknown {
   const t = raw.trim().replace(/^```(?:json)?/i, '').replace(/```$/, '').trim()
@@ -788,7 +803,15 @@ export type PlanResult = { title: string | null; caption: string | null; scenes:
  * scene texts drift from the script, the script's own sentences are used and only
  * the AI's visual choices are kept (in order).
  */
-export function parsePlan(raw: string | null, p: Pick<StoryProject, 'script' | 'topic' | 'assets'> & { targetMin?: TargetMin }, newId: () => string): PlanResult {
+/** Plandaki konuşan adı → karakter id (Türkçe büyük/küçük harf duyarsız). */
+function speakerOf(v: unknown, cast: Array<{ id: string; name: string }>): { speaker?: string } {
+  if (typeof v !== 'string' || !cast.length) return {}
+  const n = v.trim().toLocaleLowerCase('tr-TR')
+  const hit = cast.find((c) => c.name.toLocaleLowerCase('tr-TR') === n) ?? cast.find((c) => n.includes(c.name.toLocaleLowerCase('tr-TR')))
+  return hit ? { speaker: hit.id } : {}
+}
+
+export function parsePlan(raw: string | null, p: Pick<StoryProject, 'script' | 'topic' | 'assets'> & { targetMin?: TargetMin }, newId: () => string, cast: Array<{ id: string; name: string }> = []): PlanResult {
   const long = (p.targetMin ?? 1) > 1
   const maxLen = long ? 220 : 150
   const j = raw ? (extractJson(raw) as { title?: unknown; caption?: unknown; scenes?: unknown } | null) : null
@@ -822,6 +845,7 @@ export function parsePlan(raw: string | null, p: Pick<StoryProject, 'script' | '
       need: cleanText(r.need, NEED_MAX) || (asset ? null : long ? 'Bu cümleyi anlatan bir fotoğraf ya da kısa video ekleyin' : null),
       headline: cleanText(r.headline, HEADLINE_MAX) || null,
       sub: cleanText(r.sub, SUB_MAX) || null,
+      ...speakerOf(r.speaker, cast),
     }
   })
   // AI gave no visual choices at all: place the uploads in order (long videos reuse them round-robin).
@@ -870,8 +894,15 @@ export function hashKey(parts: unknown[]): string {
 
 export const imageKeyFor = (prompt: string, style: StoryStyle, format: StoryFormat = 'vertical') => hashKey(format === 'vertical' ? ['img', prompt, style, 'v1'] : ['img', prompt, style, format, 'v1'])
 
-export function missingImages(p: Pick<StoryProject, 'scenes' | 'style'> & { format?: StoryFormat }): StoryScene[] {
-  return p.scenes.filter((s) => s.visual.kind === 'ai' && (!s.visual.imagePath || s.visual.imageKey !== imageKeyFor(s.visual.prompt, p.style, p.format)))
+/** Sahne çiziminin anahtarı — karakterli projede oynayan karakterler ve konuşan da anahtara girer. */
+export function sceneImageKey(p: Pick<StoryProject, 'style'> & { format?: StoryFormat; characterIds?: string[] }, s: Pick<StoryScene, 'visual' | 'speaker'>): string {
+  const prompt = s.visual.kind === 'ai' ? s.visual.prompt : ''
+  const chars = p.characterIds?.length ? `|ch:${p.characterIds.join(',')}|sp:${s.speaker ?? ''}` : ''
+  return imageKeyFor(prompt + chars, p.style, p.format)
+}
+
+export function missingImages(p: Pick<StoryProject, 'scenes' | 'style'> & { format?: StoryFormat; characterIds?: string[] }): StoryScene[] {
+  return p.scenes.filter((s) => s.visual.kind === 'ai' && (!s.visual.imagePath || s.visual.imageKey !== sceneImageKey(p, s)))
 }
 
 /** Why the project cannot be rendered yet (null = ready). */
@@ -886,7 +917,7 @@ export function renderProblem(p: Pick<StoryProject, 'scenes' | 'style' | 'assets
   return null
 }
 
-export function renderKeyFor(p: Pick<StoryProject, 'scenes' | 'style' | 'seriesLabel' | 'rights' | 'assets'> & { format?: StoryFormat; voice?: StoryVoice; music?: StoryMusic; sfx?: boolean }): string {
+export function renderKeyFor(p: Pick<StoryProject, 'scenes' | 'style' | 'seriesLabel' | 'rights' | 'assets'> & { format?: StoryFormat; voice?: StoryVoice; music?: StoryMusic; sfx?: boolean; characterIds?: string[] }): string {
   return hashKey([
     'story-v10-outro-logo',
     p.voice?.name ?? null,
@@ -898,7 +929,7 @@ export function renderKeyFor(p: Pick<StoryProject, 'scenes' | 'style' | 'seriesL
     p.seriesLabel,
     p.rights.kind,
     p.rights.sourceName,
-    p.scenes.map((s) => [s.text, s.highlights, s.label, s.headline ?? null, s.sub ?? null, s.keepAudio, s.visual.kind === 'asset' ? [s.visual.assetId, s.visual.offsetMs, p.assets.find((a) => a.id === (s.visual as { assetId: string }).assetId)?.ref] : s.visual.kind === 'ai' && s.visual.imagePath && s.visual.imageKey === imageKeyFor(s.visual.prompt, p.style, p.format) ? [s.visual.imageKey] : ['card']]),
+    p.scenes.map((s) => [s.text, s.highlights, s.label, s.headline ?? null, s.sub ?? null, s.keepAudio, ...(s.speaker ? [s.speaker] : []), s.visual.kind === 'asset' ? [s.visual.assetId, s.visual.offsetMs, p.assets.find((a) => a.id === (s.visual as { assetId: string }).assetId)?.ref] : s.visual.kind === 'ai' && s.visual.imagePath && s.visual.imageKey === sceneImageKey(p, s) ? [s.visual.imageKey] : ['card']]),
   ])
 }
 

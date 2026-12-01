@@ -12,6 +12,7 @@ import { FieldValue } from 'firebase-admin/firestore'
 import { geminiFastChat } from '@/lib/ai/providers/geminiChat'
 import { getGeminiApiKey, getGeminiFastModel } from '@/lib/ai/router/policy'
 import { getAdminFirestore } from '@/lib/firebase/admin'
+import { freeImageReady, generateFreeImage, imageProvider } from '@/lib/characters/freeImage'
 import {
   illustrationPrompt,
   longScenes,
@@ -37,7 +38,7 @@ const USAGE = 'storyUsage'
 export function storyAiReady(): { text: boolean; images: boolean } {
   const key = Boolean(getGeminiApiKey())
   const off = (process.env.STORY_AI ?? 'on').toLowerCase() === 'off'
-  return { text: key && !off, images: key && !off && (process.env.STORY_IMAGES ?? 'on').toLowerCase() !== 'off' }
+  return { text: key && !off, images: (key || freeImageReady()) && !off && (process.env.STORY_IMAGES ?? 'on').toLowerCase() !== 'off' }
 }
 
 // ── vision ───────────────────────────────────────────────────────────────────
@@ -90,15 +91,18 @@ export async function describeVideo(frames: Buffer[]): Promise<string> {
 const isNewsStory = (p: Pick<StoryProject, 'newsId' | 'style'>): boolean => !!p.newsId || p.style === 'haber'
 
 export async function planStory(p: StoryProject, newId: () => string): Promise<PlanResult & { note: string | null }> {
-  if ((p.targetMin ?? 1) > 1) return planLongStory(p, newId)
+  if ((p.targetMin ?? 1) > 1 && !p.characterIds?.length) return planLongStory(p, newId)
+  // KARAKTER STÜDYOSU: oynayan karakterler senaryo yazarına verilir; konuşanlar sahnelere bağlanır
+  const cast = p.characterIds?.length ? (await import('@/lib/characters/characterStore').then((m) => m.getCharacters(p.characterIds!))).filter((c) => c.status === 'onayli') : []
+  const castText = cast.length ? (await import('@/lib/characters/characterModel')).charactersForPrompt(cast) : ''
   let raw: string | null = null
   let note: string | null = null
   if (storyAiReady().text) {
     try {
       const r = await geminiFastChat({
         messages: [
-          { role: 'system', content: planSystemPrompt({ targetMin: 1, format: p.format, style: p.style, news: isNewsStory(p), gravity: p.gravity ?? null }) },
-          { role: 'user', content: planUserPrompt(p) },
+          { role: 'system', content: planSystemPrompt({ targetMin: 1, format: p.format, style: p.style, news: isNewsStory(p), gravity: p.gravity ?? null, characters: cast.length > 0 }) },
+          { role: 'user', content: planUserPrompt(p, castText) },
         ],
         temperature: 0.5,
         maxTokens: 4000,
@@ -111,7 +115,9 @@ export async function planStory(p: StoryProject, newId: () => string): Promise<P
       note = `AI editör cevap vermedi: ${err instanceof Error ? err.message.slice(0, 120) : 'hata'}`
     }
   } else note = 'AI editör kapalı (STORY_AI / Gemini anahtarı)'
-  const plan = parsePlan(raw, p, newId)
+  const plan = parsePlan(raw, p, newId, cast.map((c) => ({ id: c.id, name: c.name })))
+  // konuşan karakterin adı sahne etiketi olarak çıkar (etiket boşsa)
+  for (const sc of plan.scenes) if (sc.speaker && !sc.label) sc.label = cast.find((c) => c.id === sc.speaker)?.name ?? null
   if (plan.source === 'fallback' && !note) note = 'AI cevabı okunamadı; metin cümlelere bölündü'
   return { ...plan, note }
 }
@@ -189,6 +195,7 @@ export class StoryBudgetError extends Error {
 }
 
 export function imagePriceUsd(): number {
+  if (imageProvider() === 'cloudflare') return 0
   const v = Number(process.env.STORY_IMAGE_USD)
   return Number.isFinite(v) && v > 0 ? v : 0.07
 }
@@ -224,7 +231,26 @@ function imageModels(): string[] {
 type ImgResp = { candidates?: Array<{ content?: { parts?: Array<{ inlineData?: { mimeType?: string; data?: string }; inline_data?: { mime_type?: string; data?: string } }> }; finishReason?: string }>; promptFeedback?: { blockReason?: string }; error?: { message?: string; status?: string } }
 
 /** One 9:16 illustration; returns image bytes. Charged against the monthly budget. */
-export async function generateIllustration(prompt: string, style: StoryStyle, format: StoryFormat = 'vertical'): Promise<{ bytes: Buffer; mime: string; model: string }> {
+export type RefImage = { bytes: Buffer; mime: string }
+
+export async function generateIllustration(prompt: string, style: StoryStyle, format: StoryFormat = 'vertical', refs: RefImage[] = []): Promise<{ bytes: Buffer; mime: string; model: string }> {
+  const text = refs.length
+    ? `${illustrationPrompt(prompt, style, format)} The attached reference images show the recurring characters of this series: keep each character's face, body, colours, clothes and accessories exactly the same as in the references.`
+    : illustrationPrompt(prompt, style, format)
+  return generateImage(text, format === 'horizontal' ? '16:9' : '9:16', refs)
+}
+
+/**
+ * KARAKTER STÜDYOSU: genel çizim çağrısı — metin + isteğe bağlı referans görseller (karakter tutarlılığı).
+ * Aylık bütçeden düşülür (STORY_IMAGE_BUDGET_USD); hata olursa iade edilir.
+ */
+export async function generateImage(text: string, aspectRatio: '9:16' | '16:9' | '1:1' | '3:4', refs: RefImage[] = []): Promise<{ bytes: Buffer; mime: string; model: string }> {
+  // SIFIR MALİYET: Cloudflare Workers AI (günlük ücretsiz kota) — bütçeden düşülmez; kare görsel döner,
+  // sahneye yerleştirirken kırpılır. Referans görseli desteklemez.
+  if (imageProvider() === 'cloudflare') {
+    const shape = aspectRatio === '16:9' ? 'wide horizontal composition' : aspectRatio === '1:1' ? 'square composition' : 'tall vertical composition, subject centred'
+    return generateFreeImage(`${text} ${shape}.`)
+  }
   const key = getGeminiApiKey()
   if (!key || !storyAiReady().images) throw new Error('Yapay zekâ çizim kapalı')
   const price = imagePriceUsd()
@@ -236,8 +262,8 @@ export async function generateIllustration(prompt: string, style: StoryStyle, fo
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
         body: JSON.stringify({
-          contents: [{ role: 'user', parts: [{ text: illustrationPrompt(prompt, style, format) }] }],
-          generationConfig: { responseModalities: ['IMAGE'], imageConfig: { aspectRatio: format === 'horizontal' ? '16:9' : '9:16' } },
+          contents: [{ role: 'user', parts: [...refs.slice(0, 3).map((r) => ({ inlineData: { mimeType: r.mime, data: r.bytes.toString('base64') } })), { text }] }],
+          generationConfig: { responseModalities: ['IMAGE'], imageConfig: { aspectRatio } },
         }),
         signal: AbortSignal.timeout(90_000),
       })

@@ -14,6 +14,7 @@ import {
   Mail, Inbox, Archive, FileText, Network,
   ListTodo, BookOpen, GraduationCap, ScrollText, Layers,
   LayoutGrid, Activity, SlidersHorizontal, Building2, Timer, Coins, Radar, Search, Images, Clapperboard, Megaphone, ListOrdered, Send, PanelLeftClose, PanelLeftOpen, type LucideIcon,
+  UserRound,
 } from 'lucide-react'
 import { getAdminCategoryGroups } from '@/constants/config'
 import { cn } from '@/lib/utils'
@@ -156,6 +157,7 @@ const NAV_GROUPS: NavGroup[] = [
       { href: '/admin/liste-studyosu', label: 'Liste Stüdyosu', icon: ListOrdered, requiredPermissions: ['social:view'] },
       { href: '/admin/teknoloji-studyosu', label: 'Teknoloji Stüdyosu', icon: Cpu, requiredPermissions: ['social:view'] },
       { href: '/admin/etkinlik-studyosu', label: 'Etkinlik Video Stüdyosu', icon: Calendar, requiredPermissions: ['social:view'] },
+      { href: '/admin/karakter-studyosu', label: 'Karakter Stüdyosu', icon: UserRound, requiredPermissions: ['social:view'] },
     ],
   },
   {
