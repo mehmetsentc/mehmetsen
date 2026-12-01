@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { CMSHeader } from '@/components/admin/CMSHeader'
 import { AnchoredMenu } from '@/components/admin/ui/AnchoredMenu'
+import { SearchMenu, type SearchOption } from '@/components/admin/ui/SearchMenu'
 import { AdminNewsEditor } from '@/components/admin/AdminNewsEditor'
 import { MobileContent } from '@/components/admin/mobile/MobileContent'
 import { adminNewsService, type AdminNewsFilter, type AdminNewsItem, type AdminNewsSort } from '@/services/adminNewsService'
@@ -241,27 +242,6 @@ function SeoPreview({ post }: { post: AdminNewsItem }) {
 }
 
 // ── Inline category changer ────────────────────────────────────────────────
-function CategoryDropdownPortal({
-  anchorRef,
-  open,
-  onClose,
-  align = 'left',
-  children,
-}: {
-  anchorRef: React.RefObject<HTMLElement | null>
-  open: boolean
-  onClose: () => void
-  align?: 'left' | 'right'
-  children: React.ReactNode
-}) {
-  // ADMIN-UX-1: shared AnchoredMenu (portal + flip up + bottom sheet on phones)
-  return (
-    <AnchoredMenu anchorRef={anchorRef} open={open} onClose={onClose} align={align} width={208} maxHeight={256} role="listbox" title="Seçin" className="p-2">
-      {children}
-    </AnchoredMenu>
-  )
-}
-
 function InlineCategoryChanger({
   postId,
   categoryId,
@@ -335,6 +315,19 @@ function InlineCategoryChanger({
     }
   }
 
+  // Aranabilir liste: ana kategoriler + yerel / Kıbrıs alt kategorileri («asayiş» → Asayiş ve Yerel · Asayiş)
+  const categoryOptions = useMemo<SearchOption[]>(() => {
+    const out: SearchOption[] = []
+    for (const g of categoryGroups) for (const c of g.categories) out.push({ value: `main:${c.id}`, label: c.parentId ? `↳ ${c.name}` : c.name, group: g.label, indent: !!c.parentId })
+    for (const c of yerelSubcategories) out.push({ value: `cat:${composeYerelCategoryId(c.id)}`, label: `Yerel · ${getYerelSubcategoryShortLabel(c)}`, group: 'Yerel alt kategori', keywords: 'yerel' })
+    for (const c of kibrisSubcategories) out.push({ value: `cat:${composeKibrisCategoryId(c.id)}`, label: `Kıbrıs · ${getKibrisSubcategoryShortLabel(c)}`, group: 'Kıbrıs alt kategori', keywords: 'kibris kktc' })
+    return out
+  }, [categoryGroups, yerelSubcategories, kibrisSubcategories])
+  const yerelSubOptions = useMemo<SearchOption[]>(() => [{ value: '', label: 'Genel yerel' }, ...yerelSubcategories.map((c) => ({ value: c.id, label: getYerelSubcategoryShortLabel(c) }))], [yerelSubcategories])
+  const kibrisSubOptions = useMemo<SearchOption[]>(() => [{ value: '', label: 'Genel Kıbrıs' }, ...kibrisSubcategories.map((c) => ({ value: c.id, label: getKibrisSubcategoryShortLabel(c) }))], [kibrisSubcategories])
+  const [subOpen, setSubOpen] = useState<null | 'yerel' | 'kibris'>(null)
+  const subRef = useRef<HTMLButtonElement>(null)
+
   const handleYerelSubSelect = async (subId: string) => {
     await applyCategory(composeYerelCategoryId(subId || null))
   }
@@ -376,68 +369,45 @@ function InlineCategoryChanger({
         )}
       </button>
 
-      {isYerel && (
-        <select
-          value={yerelParts.subcategoryId ?? ''}
+      {(isYerel || isKibris) && (
+        <button
+          ref={subRef}
+          type="button"
           disabled={disabled || saving}
-          onChange={(e) => void handleYerelSubSelect(e.target.value)}
-          className={selectCls}
-          title="Yerel alt kategori"
+          onClick={() => setSubOpen((v) => (v ? null : isYerel ? 'yerel' : 'kibris'))}
+          className={cn(selectCls, 'inline-flex items-center gap-1')}
+          title={isYerel ? 'Yerel alt kategori' : 'Kıbrıs alt kategori'}
         >
-          <option value="">Genel yerel</option>
-          {yerelSubcategories.map((cat) => (
-            <option key={cat.id} value={cat.id}>
-              {getYerelSubcategoryShortLabel(cat)}
-            </option>
-          ))}
-        </select>
+          {isYerel
+            ? yerelSubOptions.find((o) => o.value === (yerelParts.subcategoryId ?? ''))?.label ?? 'Genel yerel'
+            : kibrisSubOptions.find((o) => o.value === (kibrisParts.subcategoryId ?? ''))?.label ?? 'Genel Kıbrıs'}
+          <ChevronDown className="h-2.5 w-2.5 opacity-60" />
+        </button>
       )}
+      <SearchMenu
+        anchorRef={subRef}
+        open={subOpen !== null}
+        onClose={() => setSubOpen(null)}
+        options={subOpen === 'kibris' ? kibrisSubOptions : yerelSubOptions}
+        value={subOpen === 'kibris' ? (kibrisParts.subcategoryId ?? '') : (yerelParts.subcategoryId ?? '')}
+        onSelect={(o) => void (subOpen === 'kibris' ? handleKibrisSubSelect(o.value) : handleYerelSubSelect(o.value))}
+        placeholder="Alt kategori ara…"
+        title="Alt kategori"
+      />
 
-      {isKibris && (
-        <select
-          value={kibrisParts.subcategoryId ?? ''}
-          disabled={disabled || saving}
-          onChange={(e) => void handleKibrisSubSelect(e.target.value)}
-          className={selectCls}
-          title="Kıbrıs alt kategori"
-        >
-          <option value="">Genel Kıbrıs</option>
-          {kibrisSubcategories.map((cat) => (
-            <option key={cat.id} value={cat.id}>
-              {getKibrisSubcategoryShortLabel(cat)}
-            </option>
-          ))}
-        </select>
-      )}
-
-      <CategoryDropdownPortal
+      <SearchMenu
         anchorRef={buttonRef}
         open={open}
         onClose={() => setOpen(false)}
         align={isAction ? 'right' : 'left'}
-      >
-        {categoryGroups.map((group) => (
-          <div key={group.label} className="mb-2 last:mb-0">
-            <p className="px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-[rgb(var(--color-muted))]">
-              {group.label}
-            </p>
-            {group.categories.map((cat) => (
-              <button
-                key={cat.id}
-                type="button"
-                onClick={() => void handleMainSelect(cat.id)}
-                className={cn(
-                  'block w-full rounded-lg px-2 py-1.5 text-left text-xs hover:bg-[rgb(var(--color-surface))]',
-                  cat.id === mainCategoryId &&
-                    'bg-blue-50 font-semibold text-blue-700 dark:bg-blue-950/40 dark:text-blue-300'
-                )}
-              >
-                {cat.parentId ? `↳ ${cat.name}` : cat.name}
-              </button>
-            ))}
-          </div>
-        ))}
-      </CategoryDropdownPortal>
+        options={categoryOptions}
+        value={isYerel || isKibris ? `cat:${localCategoryId}` : `main:${mainCategoryId}`}
+        onSelect={(o) => void (o.value.startsWith('main:') ? handleMainSelect(o.value.slice(5)) : (setOpen(false), applyCategory(o.value.slice(4))))}
+        placeholder="Kategori ara… (ör. asayiş, futbol)"
+        title="Kategori"
+        width={260}
+        maxHeight={380}
+      />
     </div>
   )
 }
@@ -488,9 +458,17 @@ function InlineCityChanger({
 
   const isAction = variant === 'action'
   const label = localSlug ? cityDisplayLabel(localSlug) : 'Ulusal / yok'
+  const [cityOpen, setCityOpen] = useState(false)
+  const cityRef = useRef<HTMLButtonElement>(null)
+  const cityOptions = useMemo<SearchOption[]>(() => {
+    const out: SearchOption[] = [{ value: '', label: 'Ulusal / yok', keywords: 'ulusal yok genel turkiye' }]
+    if (localSlug && !TURKISH_PROVINCES.some((p) => p.slug === localSlug)) out.push({ value: localSlug, label: cityDisplayLabel(localSlug) })
+    for (const p of TURKISH_PROVINCES) out.push({ value: p.slug, label: p.name, keywords: p.slug })
+    return out
+  }, [localSlug])
 
   return (
-    <label
+    <div
       className={cn(
         'inline-flex items-center gap-1',
         isAction
@@ -506,36 +484,38 @@ function InlineCityChanger({
       {isAction && (
         <span className="text-[11px] font-bold text-[rgb(var(--color-text))]">İl</span>
       )}
-      <select
-        value={localSlug}
+      <button
+        ref={cityRef}
+        type="button"
         disabled={disabled || saving}
-        onChange={(e) => void applyCity(e.target.value)}
+        onClick={() => setCityOpen((v) => !v)}
         aria-label="İl / konum"
         className={cn(
-          'max-w-[9.5rem] cursor-pointer appearance-none bg-transparent focus:outline-none disabled:opacity-50',
+          'max-w-[9.5rem] truncate text-left disabled:opacity-50',
           isAction
             ? 'text-[11px] font-bold text-[rgb(var(--color-text))]'
             : 'text-[10px] font-medium text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]'
         )}
         title={label}
       >
-        <option value="">Ulusal / yok</option>
-        {localSlug
-          && !TURKISH_PROVINCES.some((p) => p.slug === localSlug) && (
-          <option value={localSlug}>{cityDisplayLabel(localSlug)}</option>
-        )}
-        {TURKISH_PROVINCES.map((p) => (
-          <option key={p.slug} value={p.slug}>
-            {p.name}
-          </option>
-        ))}
-      </select>
+        {label}
+      </button>
+      <SearchMenu
+        anchorRef={cityRef}
+        open={cityOpen}
+        onClose={() => setCityOpen(false)}
+        options={cityOptions}
+        value={localSlug}
+        onSelect={(o) => void applyCity(o.value)}
+        placeholder="İl ara… (ör. izmir, kktc)"
+        title="İl / konum"
+      />
       {saving ? (
         <Loader2 className={cn('animate-spin text-[rgb(var(--color-muted))]', isAction ? 'h-3 w-3' : 'h-2.5 w-2.5')} />
       ) : (
         <ChevronDown className={cn('shrink-0 opacity-50', isAction ? 'h-2.5 w-2.5' : 'h-2.5 w-2.5')} />
       )}
-    </label>
+    </div>
   )
 }
 
