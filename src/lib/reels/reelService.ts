@@ -13,6 +13,7 @@ import { splitBackgroundSection } from '@/lib/ai/editorial/followUp'
 import { classifySensitivity, neutralizeSocialText } from '@/lib/social/sensitiveNews'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import type { VideoSignature } from './reelTheme'
 import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -187,6 +188,8 @@ export type ReelBuildOptions = {
    * sessizliği YOK — kaldırıldı). Seçim verildiğinde var olan video yalnız aynı seçeneklerle üretildiyse kullanılır.
    */
   musicChoice?: 'on' | 'off' | null
+  /** İmza: NaHaber (varsayılan) · imzasız · özel ad. NaHaber dışı imzalı video ayrı dosyaya yazılır, haberin videosu değişmez. */
+  signature?: VideoSignature | null
 }
 
 export type ReelBuildResult = {
@@ -501,9 +504,21 @@ export async function buildReelForNews(newsId: string, opts: ReelBuildOptions = 
 
   const hasStudioChoice = !!(opts.voice || opts.rate != null || opts.personaId || opts.intro || opts.outro || opts.music || opts.voiceText || opts.layout || opts.template || opts.videoItemId || opts.musicChoice)
   const bucket = getAdminStorage().bucket(BUCKET)
-  const file = bucket.file(reelStoragePath(newsId))
+  // İMZA: NaHaber dışı imzalı video haberin ana videosunun üzerine yazılmaz (kütüphane / akış NaHaber videosunu kullanır)
+  const sig = opts.signature && opts.signature.mode !== 'nahaber' ? opts.signature : null
+  const sigPath = sig ? `videos/reels/signed/${newsId}_${createHash('sha1').update(JSON.stringify(sig)).digest('hex').slice(0, 10)}.mp4` : null
+  const file = bucket.file(sigPath ?? reelStoragePath(newsId))
+  const fileUrl = (gen: string | number | null) => (sigPath ? `https://storage.googleapis.com/${BUCKET}/${sigPath}${gen ? `?v=${encodeURIComponent(String(gen))}` : ''}` : reelPublicUrl(newsId, gen))
+  if (sig && !opts.force && !opts.dryRun) {
+    const [exists] = await file.exists()
+    const [meta] = exists ? await file.getMetadata() : [null]
+    const m = (meta?.metadata ?? {}) as Record<string, string>
+    if (exists && meta && m.scriptVersion === REEL_SCRIPT_VERSION) {
+      return { newsId, url: fileUrl(meta.generation ?? null), coverUrl: null, reused: true, media: (m.media as 'image') ?? 'image', mediaBasis: m.mediaBasis ?? '', ...(m.seconds ? { seconds: Number(m.seconds) } : {}) }
+    }
+  }
   // Plain «build» (automation / share) reuses whatever reel exists.
-  if (!opts.force && !hasStudioChoice && !opts.dryRun) {
+  if (!sig && !opts.force && !hasStudioChoice && !opts.dryRun) {
     const [exists] = await file.exists()
     const [meta] = exists ? await file.getMetadata() : [null]
     const m = (meta?.metadata ?? {}) as Record<string, string>
@@ -588,7 +603,8 @@ export async function buildReelForNews(newsId: string, opts: ReelBuildOptions = 
       music: plan.music,
       presenter,
       dateLabel: new Date().toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Istanbul' }),
-      layout: tpl ? ('dinamik' as const) : layout,
+      layout: tpl || sig ? ('dinamik' as const) : layout,
+      ...(sig ? { signature: sig } : {}),
       // REELS-13: the spoken script as on-screen captions (sentence by sentence)
       captions: plan.voiceText,
       accent: plan.accent,
@@ -637,9 +653,9 @@ export async function buildReelForNews(newsId: string, opts: ReelBuildOptions = 
     } catch {
       // keep the timestamp
     }
-    const url = reelPublicUrl(newsId, gen)
-    const coverUrl = await saveReelCover(newsId, src, plan.style, coverVariant, media, plan.accent)
-    await record(url, coverUrl, { seconds: r.seconds, persona: plan.persona.id, style: plan.style, media: media.kind })
+    const url = fileUrl(gen)
+    const coverUrl = sig ? null : await saveReelCover(newsId, src, plan.style, coverVariant, media, plan.accent)
+    if (!sig) await record(url, coverUrl, { seconds: r.seconds, persona: plan.persona.id, style: plan.style, media: media.kind })
     const note = [spoken.note, videoFallback ? 'Haberin videosu zamanında işlenemedi; Reels fotoğraflarla üretildi.' : null].filter(Boolean).join(' ')
     return { ...base, url, coverUrl, reused: false, seconds: r.seconds, media: media.kind, engine: spoken.engine, ...(note ? { note } : {}) }
   } finally {

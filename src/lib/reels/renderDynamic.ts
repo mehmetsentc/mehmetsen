@@ -22,7 +22,7 @@ import { readingSeconds, type ReelAudioMode, type ReelTextStyle } from './reelTe
 import {
   FONT_MD, FONT_XB, RED, SAFE, STYLE_ACCENT, WHITE,
   audioDir, bedPath, brandBackground, clamp01, drawCover, ensureFonts, loadBrand, newCanvas,
-  resolveFfmpegPath, resolveMusic, roundRectPath, span, videoFrames, wordmark, wordmarkWidth,
+  resolveFfmpegPath, resolveMusic, roundRectPath, span, videoFrames, brandWord, brandWordWidth, signatureBrand,
   type Brand, type ReelOutro, type ReelStyle,
 } from './reelTheme'
 import type { ReelInput, ReelResult } from './renderReel'
@@ -158,14 +158,14 @@ function logoBlock(ctx: SKRSContext2D, brand: Brand, x: number, y: number, scale
   ctx.shadowColor = 'rgba(0,0,0,0.55)'
   ctx.shadowBlur = 14 * scale
   ctx.shadowOffsetY = 2 * scale
-  ctx.drawImage(brand.mark, x, y, size, size)
-  wordmark(ctx, x + size + 10 * scale, y + (size - ws) / 2 - 2 * scale, ws)
+  if (!brand.sig || brand.sig.name) ctx.drawImage(brand.mark, x, y, size, size)
+  brandWord(ctx, brand, x + size + 10 * scale, y + (size - ws) / 2 - 2 * scale, ws, 1, 640 * scale)
   ctx.restore()
 }
 
 /** Width of logoBlock at a scale (for centring). */
-function logoWidth(ctx: SKRSContext2D, scale = 1): number {
-  return Math.round(92 * scale) + 10 * scale + wordmarkWidth(ctx, Math.round(54 * scale))
+function logoWidth(ctx: SKRSContext2D, brand: Brand, scale = 1): number {
+  return Math.round(92 * scale) + 10 * scale + Math.min(640 * scale, brandWordWidth(ctx, brand, Math.round(54 * scale)))
 }
 
 /** «CATEGORY │ HABER» kicker at the left margin with a thin rule after it. */
@@ -363,10 +363,10 @@ function endCard(ctx: SKRSContext2D, brand: Brand, et: number, outro: ReelOutro)
   const cy = 820
   const lk = span(et, 0.15, 0.6)
   ctx.globalAlpha *= lk
-  logoBlock(ctx, brand, (REEL_W - logoWidth(ctx, 1.2)) / 2, cy - 240, 1.2)
+  logoBlock(ctx, brand, (REEL_W - logoWidth(ctx, brand, 1.2)) / 2, cy - 240, 1.2)
   // «Haberin tamamı» box + red pill
   ctx.font = `46px ${FONT_XB}`
-  const cta = 'Haberin tamamı'
+  const cta = brand.sig ? 'Takipte kalın' : 'Haberin tamamı'
   const bw = 640
   ctx.fillStyle = 'rgba(7,21,48,0.55)'
   ctx.fillRect((REEL_W - bw) / 2, cy - 40, bw, 170)
@@ -379,16 +379,18 @@ function endCard(ctx: SKRSContext2D, brand: Brand, et: number, outro: ReelOutro)
   ctx.textBaseline = 'top'
   ctx.fillText(cta, (REEL_W - ctx.measureText(cta).width) / 2, cy - 10)
   ctx.font = `40px ${FONT_XB}`
-  const url = 'nahaber.com'
+  const url = brand.sig ? (brand.sig.handle ? `@${brand.sig.handle}` : '') : 'nahaber.com'
   const uw = ctx.measureText(url).width + 70
-  ctx.fillStyle = RED
-  ctx.fillRect((REEL_W - uw) / 2, cy + 64, uw, 76)
-  ctx.strokeStyle = WHITE
-  ctx.lineWidth = 2
-  ctx.strokeRect((REEL_W - uw) / 2 + 1, cy + 65, uw - 2, 74)
-  ctx.fillStyle = WHITE
-  ctx.fillText(url, (REEL_W - ctx.measureText(url).width) / 2, cy + 80)
-  if (outro !== 'short') {
+  if (url) {
+    ctx.fillStyle = RED
+    ctx.fillRect((REEL_W - uw) / 2, cy + 64, uw, 76)
+    ctx.strokeStyle = WHITE
+    ctx.lineWidth = 2
+    ctx.strokeRect((REEL_W - uw) / 2 + 1, cy + 65, uw - 2, 74)
+    ctx.fillStyle = WHITE
+    ctx.fillText(url, (REEL_W - ctx.measureText(url).width) / 2, cy + 80)
+  }
+  if (outro !== 'short' && !brand.sig) {
     ctx.font = `34px ${FONT_MD}`
     const rows = outro === 'follow' ? ['Takip et  @nahaber_com', 'www.nahaber.com'] : ['@nahaber_com', 'www.nahaber.com']
     rows.forEach((r, i) => {
@@ -657,8 +659,8 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
       out: outPath,
     })
 
-    const brand = await loadBrand(root)
-    const watermark = clean ? await loadWatermark(root) : null
+    const brand = await signatureBrand(await loadBrand(root), input.signature)
+    const watermark = clean && !brand.sig ? await loadWatermark(root) : null
     // REELS-9: every photo of the story, shown in turn with a soft cross-fade
     const slides: Slide[] = []
     if (input.media.kind === 'image') {
@@ -760,7 +762,7 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
           headOut: ns === 'gazete' ? textOut : Math.min(endStart, Math.max(voiceStart + 3.5, Math.min(sumAt, voiceStart + 4.5))),
           textOut,
           chunks: nsChunks,
-          mark: brand.mark,
+          mark: brand.sig && !brand.sig.name ? null : brand.mark,
         })
         ctx.fillStyle = 'rgba(255,255,255,0.18)'
         ctx.fillRect(0, 0, REEL_W, 5)

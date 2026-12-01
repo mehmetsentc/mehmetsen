@@ -108,7 +108,7 @@ export function extractFacts(text: string, max = 3): Array<{ value: string; labe
 
 /** «Trabzonspor Göztepe'yi 1-0 yendi», «Galatasaray 2-1 Fenerbahçe» */
 export function extractScore(text: string): NewsCardContent['score'] {
-  const m = text.match(/([A-ZÇĞİÖŞÜ][\p{L}.]+(?:\s[A-ZÇĞİÖŞÜ][\p{L}.]+)?)[,]?\s+([A-ZÇĞİÖŞÜ][\p{L}.]+(?:\s[A-ZÇĞİÖŞÜ][\p{L}.]+)?)['’]?(?:y[ıiuü]|[ıiuü]|n[ıiuü]|a|e|ya|ye)?\s+(\d{1,2})\s*[-–]\s*(\d{1,2})\s+(yendi|mağlup etti|devirdi|geçti)/u)
+  const m = text.match(/([A-ZÇĞİÖŞÜ][\p{L}.]+(?:\s[A-ZÇĞİÖŞÜ][\p{L}.]+)?)[,]?\s+([A-ZÇĞİÖŞÜ][\p{L}.]+(?:\s[A-ZÇĞİÖŞÜ][\p{L}.]+)?)['’]?(?:y[ıiuü]|[ıiuü]|n[ıiuü]|a|e|ya|ye)?\s+(\d{1,2})\s*[-–]\s*(\d{1,2})\s+(yendi|yenip|yenerek|mağlup etti|mağlup ederek|devirdi|devirerek|geçti|geçerek)/u)
   if (m) return { home: m[1]!, away: m[2]!.replace(/['’].*$/, ''), hs: Number(m[3]), as: Number(m[4]), note: '' }
   const m2 = text.match(/([A-ZÇĞİÖŞÜ][\p{L}.]+(?:\s[A-ZÇĞİÖŞÜ][\p{L}.]+)?)\s+(\d{1,2})\s*[-–]\s*(\d{1,2})\s+([A-ZÇĞİÖŞÜ][\p{L}.]+(?:\s[A-ZÇĞİÖŞÜ][\p{L}.]+)?)/u)
   if (m2) return { home: m2[1]!, away: m2[4]!, hs: Number(m2[2]), as: Number(m2[3]), note: '' }
@@ -247,7 +247,7 @@ export function applyCardEdits(c: NewsCardContent, e: unknown): NewsCardContent 
   }
   if (o.weather && typeof o.weather === 'object') {
     const w = o.weather as Record<string, unknown>
-    out.weather = { place: s(w.place, 40) ?? out.weather?.place ?? '', temp: s(w.temp, 12) ?? '', cond: s(w.cond, 40) ?? '', alert: s(w.alert, 120) ?? '' }
+    out.weather = { place: s(w.place, 40) ?? out.weather?.place ?? '', temp: (s(w.temp, 12) ?? '').replace(/^(-?\d{1,2})$/, '$1°'), cond: s(w.cond, 40) ?? '', alert: s(w.alert, 120) ?? '' }
   }
   if (Array.isArray(o.facts)) {
     out.facts = o.facts

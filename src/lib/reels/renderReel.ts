@@ -24,6 +24,8 @@ export type ReelLayout = 'kart' | 'bulten' | 'dinamik'
 export { resolveFfmpegPath, STYLE_ACCENT } from './reelTheme'
 
 export type ReelInput = {
+  /** İmza: NaHaber (varsayılan) · imzasız · özel ad / @kullanıcı */
+  signature?: import('./reelTheme').VideoSignature | null
   headline: string
   summary: string
   category: string

@@ -41,3 +41,13 @@ describe('parseSignature', () => {
     expect(parseSignature({ mode: 'custom', name: 'Antalya Rehberi', handle: '@antalyarehber' })).toEqual({ mode: 'custom', name: 'Antalya Rehberi', handle: 'antalyarehber' })
   })
 })
+
+describe('canlı örnekler', () => {
+  it('«2-0 yenip» skoru tanınır', () => {
+    expect(suggestCardTemplate({ title: "Konyaspor, Karabük İdmanyurdu'nu 2-0 yenip Türkiye Kupası'nda tur atladı", categoryId: 'yerel-futbol' })).toBe('skor')
+  })
+  it('elle girilen sıcaklığa derece işareti eklenir', () => {
+    const c = applyCardEdits(buildCardContent('hava', { title: 'Kar' }), { weather: { place: 'Ankara', temp: '-2', cond: 'Kar' } })
+    expect(c.weather?.temp).toBe('-2°')
+  })
+})

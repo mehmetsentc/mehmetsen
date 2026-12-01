@@ -53,7 +53,9 @@ export const REEL_JOB_HANDLERS = {
     // MÜZİK-SEÇİMİ: editörün onay ekranındaki seçimi; hassas haber bilgi notu kaldırıldı (kullanıcı kararı)
     const musicChoice = a.music === 'off' ? 'off' : a.music === 'on' ? 'on' : null
     const { buildReelForNews } = await import('@/lib/reels/reelService')
-    const b = await buildReelForNews(newsId, { by: uid, musicChoice })
+    const { parseVideoSignature } = await import('@/lib/reels/digestService')
+    const signature = parseVideoSignature(a.signature)
+    const b = await buildReelForNews(newsId, { by: uid, musicChoice, ...(signature.mode !== 'nahaber' ? { signature } : {}) })
     return { result: { prepared: true, url: b.url, coverUrl: b.coverUrl ?? null, reused: b.reused, notice: null, music: musicChoice } }
   },
 

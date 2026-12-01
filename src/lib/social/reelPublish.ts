@@ -48,6 +48,16 @@ export function buildReelCaption(d: Record<string, unknown>, articleUrl: string 
   return [title, desc, articleUrl ? `Haberin tamamı: ${articleUrl}` : '', tags.join(' ')].filter(Boolean).join('\n\n').slice(0, 2200)
 }
 
+/** NaHaber dışı imzalı video: NaHaber bağlantısı / etiketi yok; özel imzada ad ve @kullanıcı. */
+export function buildSignedReelCaption(d: Record<string, unknown>, sig: { mode: string; name?: string; handle?: string }): string {
+  const title = str(d.title)
+  const loc = socialLocationFromDoc(d)
+  const desc = buildSeoDescription({ title, spot: str(d.spot) || str(d.summary), body: storyBody(d), location: loc, maxChars: 900 })
+  const by = sig.mode === 'custom' ? [sig.name?.trim(), sig.handle?.trim() ? `@${sig.handle.trim().replace(/^@/, '')}` : ''].filter(Boolean).join(' · ') : ''
+  const tags = reelSeoHashtags(d, loc).filter((t) => !/nahaber/i.test(t))
+  return [title, desc, by, tags.join(' ')].filter(Boolean).join('\n\n').slice(0, 2200)
+}
+
 /** YouTube Short metadata: headline as title; summary, article link and hashtags as description. */
 export function buildYouTubeShortMeta(
   d: Record<string, unknown>,
@@ -96,7 +106,7 @@ export async function publishReelOne(newsId: string, options: PublishOneSocialOp
   let coverUrl: string | null = null
   try {
     const { buildReelForNews } = await import('@/lib/reels/reelService')
-    const built = await buildReelForNews(newsId, { by: options.actorUid })
+    const built = await buildReelForNews(newsId, { by: options.actorUid, ...(options.reelSignature ? { signature: options.reelSignature } : {}) })
     videoUrl = built.url
     coverUrl = built.coverUrl ?? null
   } catch (err) {
@@ -111,7 +121,8 @@ export async function publishReelOne(newsId: string, options: PublishOneSocialOp
       format: format === 'video_story' ? 'video_story' : 'reel',
       accountId,
     }) ?? null
-  const caption = buildReelCaption(d, articleUrl)
+  const signed = !!options.reelSignature && options.reelSignature.mode !== 'nahaber'
+  const caption = signed ? buildSignedReelCaption(d, options.reelSignature!) : buildReelCaption(d, articleUrl)
   const res = await publishToTarget({
     newsId,
     platform,

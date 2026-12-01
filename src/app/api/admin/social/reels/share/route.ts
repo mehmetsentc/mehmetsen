@@ -8,6 +8,8 @@
  * POST { newsId, prepare: true } → only build (or reuse) the video + cover first, so the
  *      per-account requests stay well inside the 100 s edge timeout (REELS-5).
  */
+import { createHash } from 'node:crypto'
+import { parseVideoSignature } from '@/lib/reels/digestService'
 import { requireActor } from '@/lib/social/accounts/connect/actorRoute'
 import { json, readJsonBody } from '@/lib/social/accounts/connect/routeHelpers'
 import type { VideoFormat } from '@/lib/social/accounts/capabilities'
@@ -59,6 +61,9 @@ export async function POST(request: Request) {
   const newsId = typeof body.newsId === 'string' ? body.newsId.trim() : ''
   const accountId = typeof body.accountId === 'string' ? body.accountId.trim() : ''
   const format = fmtOf(body.format)
+  // İMZA: NaHaber (varsayılan) · imzasız · özel — NaHaber dışında ayrı video, NaHaber bağlantısız metin
+  const signature = parseVideoSignature(body.signature)
+  const sigTag = signature.mode === 'nahaber' ? [] : [`sig${createHash('sha1').update(JSON.stringify(signature)).digest('hex').slice(0, 8)}`]
   if (!NEWS_RE.test(newsId)) return json({ error: 'newsId gerekli' }, 400)
   const r = await manualTargetsForNews(auth.actor, newsId, [format], Date.now())
   if (!r.ok) return json({ error: r.code, code: r.code }, r.status)
@@ -69,12 +74,13 @@ export async function POST(request: Request) {
     // MÜZİK-SEÇİMİ: editör «Müzikli / Müziksiz» seçer (verilmezse eskisi gibi ayardaki müzik)
     const music = body.music === 'off' ? 'off' : body.music === 'on' ? 'on' : null
     const job = await startReelJob({
-      jobId: reelJobId(['build', newsId, ...(music ? [music] : [])]),
+      jobId: reelJobId(['build', newsId, ...(music ? [music] : []), ...sigTag]),
       kind: 'build',
       newsId,
       by: uid,
-      run: () => runReelJobHandler('reels.prepare', { newsId, uid, music }),
-      remote: { handler: 'reels.prepare', args: { newsId, uid, music } },
+      run: () => runReelJobHandler('reels.prepare', { newsId, uid, music, signature }),
+      // imzalı video yalnız bu sunucuda üretilir (uzak çalışan eski sürümde imzayı bilmez)
+      ...(sigTag.length ? {} : { remote: { handler: 'reels.prepare', args: { newsId, uid, music } } }),
     })
     return json({ job }, 202)
   }
@@ -108,6 +114,7 @@ export async function POST(request: Request) {
           actorUid: uid,
           force: body.force === true,
           trigger: 'studio',
+          ...(sigTag.length ? { reelSignature: signature } : {}),
         })
         return {
           result: { result, platform: target.platform, accountId: target.accountId, format },
@@ -124,6 +131,7 @@ export async function POST(request: Request) {
     actorUid: auth.actor.uid,
     force: body.force === true,
     trigger: 'studio',
+    ...(sigTag.length ? { reelSignature: signature } : {}),
   })
   return json({ result, platform: target.platform, accountId: target.accountId, format }, result.ok ? 200 : result.skipped ? 409 : 502)
 }
