@@ -12,6 +12,7 @@ import {
   Newspaper, BarChart3, Clock, Tag, Globe, Pencil, X,
   ChevronLeft, ChevronRight, Eye, Share2, Smartphone, Star, Zap, MapPin,
   Facebook, Instagram, ChevronDown, ArrowDownWideNarrow, Clapperboard,
+  LayoutTemplate,
 } from 'lucide-react'
 import { CMSHeader } from '@/components/admin/CMSHeader'
 import { AnchoredMenu } from '@/components/admin/ui/AnchoredMenu'
@@ -55,6 +56,7 @@ import { getCategoryLabel } from '@/lib/newsMapper'
 import { isAdminLocalFeatured, isNationalFeaturedEligible } from '@/lib/featuredScope'
 import { parseApiResponse } from '@/lib/parseApiResponse'
 import { ManualShareFlow } from '@/components/admin/social/ManualShareFlow'
+import { NewsCardPanel } from '@/components/admin/news/NewsCardPanel'
 
 // ── Types ──────────────────────────────────────────────────────────────────
 type AiMode = 'rewrite' | 'seo' | 'tags' | 'headline'
@@ -767,6 +769,7 @@ function NewsRow({
   const [socialPublished, setSocialPublished] = useState(!!post.socialPublished)
   const [storyPublished, setStoryPublished] = useState(!!post.storyPublished)
   const [popoverMode, setPopoverMode] = useState<SocialShareMode | null>(null)
+  const [showCards, setShowCards] = useState(false)
   const storyBtnRef = useRef<HTMLButtonElement>(null)
   const postBtnRef = useRef<HTMLButtonElement>(null)
   const reelBtnRef = useRef<HTMLButtonElement>(null)
@@ -1018,6 +1021,19 @@ function NewsRow({
                 )}
               </div>
             )}
+
+            {/* Şablona gönder — haberden kart (sağlık seti, doğru-yanlış, skor, hava, vefat, rakam, manşet…) */}
+            <button
+              type="button"
+              onClick={() => setShowCards(true)}
+              disabled={busy}
+              title="Haberi kart şablonuna gönder (önizle, düzelt, paylaş)"
+              className="flex items-center gap-1 rounded-lg border border-[rgb(var(--color-border))] px-2.5 py-1.5 text-[11px] font-bold text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))] disabled:opacity-40"
+            >
+              <LayoutTemplate className="h-3 w-3" />
+              Kart
+            </button>
+            {showCards ? <NewsCardPanel newsId={post.id} onClose={() => setShowCards(false)} /> : null}
 
             <button onClick={() => { setShowAi(v => !v); setShowSeo(false); setExpanded(false) }}
               className={cn('flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition-all',

@@ -188,3 +188,87 @@ export function contentProblem(t: NewsCardTemplate, c: NewsCardContent): string 
   if (t === 'hava' && !c.weather?.temp && !c.weather?.cond) return 'Sıcaklık / hava durumu bulunamadı'
   return null
 }
+
+const foldTr = (s: string) =>
+  s.toLocaleLowerCase('tr-TR').replace(/ğ/g, 'g').replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/ç/g, 'c')
+
+/**
+ * Habere göre önerilen kart şablonu (panelde «önerilen» rozeti, otomatikte doğrudan kullanılır).
+ * İçerik şablona uymuyorsa (madde / skor / rakam yoksa) Manşet'e düşer.
+ */
+export function suggestCardTemplate(n: NewsCardInput & { categoryId?: string | null; sensitive?: boolean }): NewsCardTemplate {
+  const cat = foldTr(`${n.categoryId ?? ''} ${n.categoryLabel ?? ''}`)
+  const title = foldTr(n.title)
+  const text = plainText(`${n.summary ?? ''} ${n.body ?? ''}`)
+  const all = foldTr(`${n.title} ${text}`)
+  const ok = (t: NewsCardTemplate) => !contentProblem(t, buildCardContent(t, n)) || t === 'dogru-yanlis'
+  if (/hayatini kaybet|vefat|son yolculug|toprakla verildi|anma toreni|hayata gozlerini/.test(title)) return 'vefat'
+  if (n.sensitive) return 'manset'
+  if (/spor|futbol|basketbol|voleybol/.test(cat) && ok('skor')) return 'skor'
+  if (/meteoroloji|hava durumu|sicaklik|saganak|kar yagisi|firtina|uyari/.test(`${cat} ${title}`) && ok('hava')) return 'hava'
+  if (/dogru mu|yanlis mi|bilinen yanlis|efsane mi|gercek mi/.test(title)) return 'dogru-yanlis'
+  if (/saglik/.test(cat) || /uzman uyardi|dikkat edilmesi gereken|onerileri|faydalari/.test(all)) {
+    if (ok('saglik-seti')) return 'saglik-seti'
+  }
+  if (/tarim|ciftci|hasat|ekim|budama|sulama/.test(`${cat} ${title}`) && ok('tarim-takvimi')) return 'tarim-takvimi'
+  if (/mevsim|kis aylari|yaz aylari|bahar|sonbahar/.test(title) && ok('mevsim-liste')) return 'mevsim-liste'
+  if (/ekonomi|finans|borsa/.test(cat) && ok('rakam')) return 'rakam'
+  return 'manset'
+}
+
+/** Panelden gelen elle düzeltmeler (yalnız bilinen alanlar, uzunluk sınırlı). */
+export function applyCardEdits(c: NewsCardContent, e: unknown): NewsCardContent {
+  if (!e || typeof e !== 'object') return c
+  const o = e as Record<string, unknown>
+  const s = (v: unknown, max: number) => (typeof v === 'string' ? clean(v).slice(0, max) : null)
+  const out: NewsCardContent = { ...c }
+  const kicker = s(o.kicker, 60)
+  if (kicker) out.kicker = kicker
+  const headline = s(o.headline, 160)
+  if (headline) out.headline = headline
+  const sub = s(o.sub, 240)
+  if (sub !== null) out.sub = sub
+  const note = s(o.note, 200)
+  if (note !== null) out.note = note
+  if (o.verdict === 'dogru' || o.verdict === 'yanlis') out.verdict = o.verdict
+  if (Array.isArray(o.items)) {
+    out.items = o.items
+      .map((x) => (x && typeof x === 'object' ? { title: s((x as Record<string, unknown>).title, 80) ?? '', text: s((x as Record<string, unknown>).text, 260) ?? '' } : null))
+      .filter((x): x is { title: string; text: string } => !!x && !!(x.title || x.text))
+      .slice(0, 8)
+  }
+  if (o.score && typeof o.score === 'object') {
+    const sc = o.score as Record<string, unknown>
+    const hs = Number(sc.hs)
+    const as = Number(sc.as)
+    const home = s(sc.home, 40)
+    const away = s(sc.away, 40)
+    if (home && away && Number.isFinite(hs) && Number.isFinite(as)) out.score = { home, away, hs: Math.max(0, Math.min(99, Math.round(hs))), as: Math.max(0, Math.min(99, Math.round(as))), note: s(sc.note, 60) ?? '' }
+  }
+  if (o.weather && typeof o.weather === 'object') {
+    const w = o.weather as Record<string, unknown>
+    out.weather = { place: s(w.place, 40) ?? out.weather?.place ?? '', temp: s(w.temp, 12) ?? '', cond: s(w.cond, 40) ?? '', alert: s(w.alert, 120) ?? '' }
+  }
+  if (Array.isArray(o.facts)) {
+    out.facts = o.facts
+      .map((x) => (x && typeof x === 'object' ? { value: s((x as Record<string, unknown>).value, 16) ?? '', label: s((x as Record<string, unknown>).label, 120) ?? '' } : null))
+      .filter((x): x is { value: string; label: string } => !!x && !!x.value)
+      .slice(0, 3)
+  }
+  return out
+}
+
+export const isNewsCardTemplate = (v: unknown): v is NewsCardTemplate => typeof v === 'string' && (NEWS_CARD_TEMPLATES as readonly string[]).includes(v)
+
+/** İmza: NaHaber (varsayılan) · imzasız · özel ad / kullanıcı adı. */
+export function parseSignature(v: unknown): CardSignature {
+  if (!v || typeof v !== 'object') return { mode: 'nahaber' }
+  const o = v as Record<string, unknown>
+  if (o.mode === 'none') return { mode: 'none' }
+  if (o.mode === 'custom') {
+    const name = typeof o.name === 'string' ? clean(o.name).slice(0, 40) : ''
+    const handle = typeof o.handle === 'string' ? clean(o.handle).replace(/^@/, '').slice(0, 30) : ''
+    return name || handle ? { mode: 'custom', ...(name ? { name } : {}), ...(handle ? { handle } : {}) } : { mode: 'none' }
+  }
+  return { mode: 'nahaber' }
+}
