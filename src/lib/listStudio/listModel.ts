@@ -17,19 +17,21 @@ export const LIST_PROJECTS = 'listProjects'
 export const LIST_ID_RE = /^ls[A-Za-z0-9]{10,30}$/
 
 // ── liste türleri ────────────────────────────────────────────────────────────
-export const LIST_TYPES = ['tr-genel', 'pop', 'yabanci', 'dans', 'rap', 'dj', 'shazam', 'spotify', 'radyo', 'netflix-film', 'netflix-dizi', 'dizi', 'sinema', 'ozel', 'tek-telefon', 'tek-bilgisayar', 'tek-tv', 'tek-urun', 'tek-ai', 'urun-tanitim', 'ai-tanitim', 'tek-haber', 'etkinlik'] as const
+export const LIST_TYPES = ['tr-genel', 'pop', 'yabanci', 'dans', 'rap', 'dj', 'shazam', 'spotify', 'radyo', 'netflix-film', 'netflix-dizi', 'dizi', 'sinema', 'top-film', 'top-otel', 'top-restoran', 'top-kafe', 'top-gezi', 'top-haber', 'ozel', 'tek-telefon', 'tek-bilgisayar', 'tek-tv', 'tek-urun', 'tek-ai', 'urun-tanitim', 'ai-tanitim', 'tek-haber', 'etkinlik'] as const
 export type ListType = (typeof LIST_TYPES)[number]
-export type ListCategory = 'muzik' | 'sinema' | 'kisi' | 'teknoloji' | 'etkinlik'
+export type ListCategory = 'muzik' | 'sinema' | 'kisi' | 'teknoloji' | 'etkinlik' | 'mekan' | 'haber'
 /** Stüdyo: Liste Stüdyosu (müzik / sinema) ve Teknoloji Stüdyosu ayrı bölümlerdir; motor ortaktır. */
 export const STUDIOS = ['muzik', 'teknoloji', 'etkinlik'] as const
 export type Studio = (typeof STUDIOS)[number]
 /** liste: Top N (sıra kartları) · urun: tek ürün / teknoloji / haber tanıtımı (özellik kartları) */
 export type ListMode = 'liste' | 'urun' | 'etkinlik'
 
-export const LIST_PACKS = ['dj', 'fragman', 'genc', 'lounge', 'tech', 'minimal', 'sehir', 'gece', 'kultur'] as const
+export const LIST_PACKS = ['dj', 'fragman', 'genc', 'lounge', 'tech', 'minimal', 'sehir', 'gece', 'kultur', 'sov'] as const
 export type ListPack = (typeof LIST_PACKS)[number]
 
-export type ListTypeInfo = { label: string; category: ListCategory; pack: ListPack; title: string; noun: string; subtitleLabel: string; source: string; count: number; studio?: Studio; mode?: ListMode; titleLabel?: string }
+export type ListTypeInfo = { label: string; category: ListCategory; pack: ListPack; title: string; noun: string; subtitleLabel: string; source: string; count: number; studio?: Studio; mode?: ListMode; titleLabel?: string
+  /** Tür başına 3 bilgi sütunu (ör. otel: Puan · Fiyat · Konum) — her satırın özellik panelinde gösterilir */
+  specLabels?: string[] }
 export const LIST_TYPE_INFO: Record<ListType, ListTypeInfo> = {
   'tr-genel': { label: 'Top Türkiye', category: 'muzik', pack: 'dj', title: 'Türkiye’de Bu Hafta En Çok Dinlenenler', noun: 'şarkı', subtitleLabel: 'Sanatçı', source: 'Apple Music Türkiye listesi (2. aşamada otomatik) · şimdilik yapıştır / elle', count: 10 },
   pop: { label: 'Top Pop', category: 'muzik', pack: 'dj', title: 'Haftanın En İyi Pop Şarkıları', noun: 'pop şarkısı', subtitleLabel: 'Sanatçı', source: 'Yapıştır / elle', count: 10 },
@@ -44,6 +46,12 @@ export const LIST_TYPE_INFO: Record<ListType, ListTypeInfo> = {
   'netflix-dizi': { label: 'Top Netflix Dizi', category: 'sinema', pack: 'fragman', title: 'Netflix’te Bu Hafta En Çok İzlenen Diziler', noun: 'dizi', subtitleLabel: 'Sezon / tür', source: 'Netflix resmî haftalık listesi (2. aşamada otomatik, salı) · şimdilik elle', count: 10 },
   dizi: { label: 'Top Dizi', category: 'sinema', pack: 'fragman', title: 'Haftanın En Çok İzlenen Dizileri', noun: 'dizi', subtitleLabel: 'Kanal / platform', source: 'Elle', count: 10 },
   sinema: { label: 'Top Sinema', category: 'sinema', pack: 'fragman', title: 'Gişede Bu Hafta Zirvedekiler', noun: 'film', subtitleLabel: 'Tür / yönetmen', source: 'Elle', count: 10 },
+  'top-film': { label: 'Top Film', category: 'sinema', pack: 'fragman', title: 'Tüm Zamanların En İyi Filmleri', noun: 'film', subtitleLabel: 'Yönetmen / yıl', source: 'Elle / yapıştır', count: 10, specLabels: ['IMDb', 'Yıl', 'Tür'] },
+  'top-otel': { label: 'Top Otel', category: 'mekan', pack: 'minimal', title: 'En İyi Oteller', noun: 'otel', subtitleLabel: 'Şehir / bölge', source: 'Elle', count: 10, specLabels: ['Puan', 'Gecelik', 'Konum'] },
+  'top-restoran': { label: 'Top Restoran', category: 'mekan', pack: 'lounge', title: 'Şehrin En İyi Restoranları', noun: 'restoran', subtitleLabel: 'Mutfak / semt', source: 'Elle', count: 10, specLabels: ['Puan', 'Fiyat', 'Semt'] },
+  'top-kafe': { label: 'Top Kafe', category: 'mekan', pack: 'lounge', title: 'Mutlaka Gidilmesi Gereken Kafeler', noun: 'kafe', subtitleLabel: 'Semt', source: 'Elle', count: 10, specLabels: ['Puan', 'Kahve', 'Semt'] },
+  'top-gezi': { label: 'Top Gezi', category: 'mekan', pack: 'sehir', title: 'Görülmesi Gereken Yerler', noun: 'yer', subtitleLabel: 'Şehir', source: 'Elle', count: 10, specLabels: ['En iyi zaman', 'Giriş', 'Süre'] },
+  'top-haber': { label: 'Top Haber', category: 'haber', pack: 'sov', title: 'Haftanın En Çok Okunan Haberleri', noun: 'haber', subtitleLabel: 'Kategori / il', source: 'Elle / NaHaber en çok okunanlar', count: 10, specLabels: ['Okunma', 'Kategori', 'Tarih'] },
   ozel: { label: 'Özel liste', category: 'muzik', pack: 'dj', title: 'Haftanın En İyileri', noun: 'parça', subtitleLabel: 'Alt bilgi', source: 'Elle', count: 10 },
   // ── TEKNOLOJİ STÜDYOSU ──
   'tek-telefon': { label: 'Top Telefonlar', category: 'teknoloji', pack: 'tech', title: 'Bu Ayın En İyi Telefonları', noun: 'telefon', subtitleLabel: 'Marka', titleLabel: 'Model', source: 'Elle / yapıştır', count: 10, studio: 'teknoloji', mode: 'liste' },
@@ -63,7 +71,7 @@ export const typesOf = (studio: Studio): ListType[] => LIST_TYPES.filter((t) => 
 export const packsOf = (studio: Studio): ListPack[] => (studio === 'etkinlik' ? ['sehir', 'gece', 'kultur'] : studio === 'teknoloji' ? ['tech', 'minimal', 'genc', 'fragman'] : ['dj', 'fragman', 'genc', 'lounge'])
 
 // ── sunum paketleri ──────────────────────────────────────────────────────────
-export type RankLook = 'neon' | 'cinema' | 'bold' | 'soft' | 'tech' | 'minimal'
+export type RankLook = 'neon' | 'cinema' | 'bold' | 'soft' | 'tech' | 'minimal' | 'show'
 export type PackInfo = {
   label: string
   desc: string
@@ -90,6 +98,7 @@ export const LIST_PACK_INFO: Record<ListPack, PackInfo> = {
   sehir: { label: 'Şehir rehberi', desc: 'Canlı ve net: kırmızı tarih rozeti, kalın yazılar, kayan geçişler', voice: 'mert', persona: 'a friendly, upbeat Turkish city-events guide', delivery: 'warm, lively and clear; precise on dates, times and venues; inviting tone', transition: 'slideleft', mix: ['slideleft', 'slideup', 'zoomin'], filter: 'canli', bars: false, textStyle: 'bant', accent: '#dc2626', rankLook: 'bold', sfx: 'whoosh-up' },
   gece: { label: 'Gece hayatı', desc: 'Konser ve parti için neon: parlayan yazılar, enerjik anlatım', voice: 'mert', persona: 'an energetic Turkish nightlife and concert host', delivery: 'energetic, exciting, punchy; build hype on the artist name; clear date and venue', transition: 'zoomin', mix: ['zoomin', 'slideleft', 'circleopen'], filter: 'canli', bars: false, textStyle: 'vurgu', accent: '#ff2d95', rankLook: 'neon', sfx: 'whoosh-up' },
   kultur: { label: 'Kültür-sanat', desc: 'Tiyatro, sergi, klasik müzik: zarif yazılar, sakin anlatım', voice: 'selin', persona: 'an elegant, calm Turkish arts and culture presenter', delivery: 'graceful, warm and unhurried; clear on dates and venues', transition: 'dissolve', mix: ['dissolve', 'fade'], filter: 'sicak', bars: false, textStyle: 'zarif', accent: '#d4af37', rankLook: 'soft', sfx: null },
+  sov: { label: 'Liste Şov', desc: 'Haftalık liste programı (Billboard tarzı): solda büyük sıra, sağda Geçen hafta · En iyi sıra · Hafta sütunu, yükselişte yeşil parlama', voice: 'mert', persona: 'a charismatic Turkish weekly chart-show host', delivery: 'confident and lively; build up to the rank, then the title; mention movement on the chart', transition: 'slideleft', mix: ['slideleft', 'slideup', 'zoomin'], filter: 'canli', bars: false, textStyle: 'guclu', accent: '#22c55e', rankLook: 'show', sfx: 'whoosh-up' },
   lounge: { label: 'Gece / Lounge', desc: 'Sakin, sıcak ses; yumuşak çözülme geçişleri, sıcak ton', voice: 'selin', persona: 'a calm, warm, intimate Turkish late-night radio host', delivery: 'soft, warm and relaxed; unhurried; gentle smile in the voice', transition: 'dissolve', mix: ['dissolve', 'fade', 'circleopen'], filter: 'sicak', bars: false, textStyle: 'zarif', accent: '#d4af37', rankLook: 'soft', sfx: null },
 }
 
@@ -153,6 +162,8 @@ export interface ListItem {
   change: RankChange
   prevRank: number | null
   weeks: number | null
+  /** En iyi sıra (listede ulaştığı en yüksek yer) */
+  peak?: number | null
   media: ListMedia | null
   coverUrl: string | null
   /** -1..1 kadraj kaydırma; 1..2 yakınlaştırma */
@@ -576,6 +587,7 @@ function patchItem(cur: ListItem | undefined, x: Record<string, unknown>): ListI
   if ('change' in x && isOneOf(CHANGES, x.change)) it.change = x.change
   if ('prevRank' in x) it.prevRank = x.prevRank === null ? null : (num(x.prevRank, 1, 500) ?? it.prevRank)
   if ('weeks' in x) it.weeks = x.weeks === null ? null : (num(x.weeks, 1, 520) ?? it.weeks)
+  if ('peak' in x) it.peak = x.peak === null ? null : (num(x.peak, 1, 500) ?? it.peak ?? null)
   if ('posX' in x) it.posX = num(x.posX, -1, 1) ?? it.posX
   if ('posY' in x) it.posY = num(x.posY, -1, 1) ?? it.posY
   if ('scale' in x) it.scale = num(x.scale, 1, 2) ?? it.scale
@@ -784,7 +796,7 @@ export function listWarnings(list: ListProject): string[] {
 // ── parçalar ve KURGU'ya derleme ─────────────────────────────────────────────
 export type ListOverlay =
   | { type: 'ad'; o: AdOverlay }
-  | { type: 'rank'; rank: number; total: number; title: string; subtitle: string; change: RankChange; prevRank: number | null; weeks: number | null; accent: string; look: RankLook; category: ListCategory; mode?: ListMode; price?: string }
+  | { type: 'rank'; rank: number; total: number; title: string; subtitle: string; change: RankChange; prevRank: number | null; weeks: number | null; peak?: number | null; specs?: Array<{ label: string; value: string }>; accent: string; look: RankLook; category: ListCategory; mode?: ListMode; price?: string }
   | { type: 'specs'; specs: Array<{ label: string; value: string }>; price: string; accent: string; look: RankLook; vertical: boolean }
   | { type: 'evtitle'; title: string; category: string; accent: string; look: RankLook }
   | { type: 'evcard'; title: string; date: string; day: string; mon: string; time: string; venue: string; category: string; price: string; source: string; accent: string; look: RankLook }
@@ -1026,8 +1038,8 @@ export function compileSegment(list: ListProject, seg: SegmentId, sfxUrl: (n: Sf
     const mainStart = tl.starts[1]!
     const end = tl.total
     const mode = modeOf(list.listType)
-    push('o_rank', 0, Math.min(end, cardMs), { type: 'rank', rank, total: list.items.length, title: item.title, subtitle: item.subtitle, change: item.change, prevRank: item.prevRank, weeks: item.weeks, accent, look: P.rankLook, category: T.category, mode, price: item.price })
-    if (item.specs.length || item.price) push('o_specs', mainStart + 500, Math.min(end, mainStart + 9_500), { type: 'specs', specs: item.specs, price: item.price, accent, look: P.rankLook, vertical: list.aspect !== '16:9' })
+    push('o_rank', 0, Math.min(end, cardMs), { type: 'rank', rank, total: list.items.length, title: item.title, subtitle: item.subtitle, change: item.change, prevRank: item.prevRank, weeks: item.weeks, peak: item.peak ?? null, specs: P.rankLook === 'show' ? item.specs : undefined, accent, look: P.rankLook, category: T.category, mode, price: item.price })
+    if ((item.specs.length || item.price) && P.rankLook !== 'show') push('o_specs', mainStart + 500, Math.min(end, mainStart + 9_500), { type: 'specs', specs: item.specs, price: item.price, accent, look: P.rankLook, vertical: list.aspect !== '16:9' })
     if (list.bars) push('o_bars', 0, end, { type: 'ad', o: { type: 'deco', deco: { kind: 'bars' } } })
     if (list.textOn) {
       const label = mode === 'urun' ? item.title : item.subtitle ? `${item.title} – ${item.subtitle}` : item.title
@@ -1208,6 +1220,12 @@ export const LIST_TYPE_TAGS: Record<ListType, string[]> = {
   'netflix-dizi': ['netflix', 'dizi', 'top10', 'neizlesem'],
   dizi: ['dizi', 'top10', 'neizlesem', 'tv'],
   sinema: ['sinema', 'film', 'gişe', 'top10'],
+  'top-film': ['film', 'eniyifilmler', 'neizlesem', 'top10'],
+  'top-otel': ['otel', 'tatil', 'seyahat', 'top10'],
+  'top-restoran': ['restoran', 'yemek', 'lezzet', 'top10'],
+  'top-kafe': ['kafe', 'kahve', 'mekan', 'top10'],
+  'top-gezi': ['gezi', 'seyahat', 'gezilecekyerler', 'top10'],
+  'top-haber': ['haber', 'gündem', 'haftanınözeti', 'top10'],
   ozel: ['top10', 'liste'],
   'tek-telefon': ['teknoloji', 'telefon', 'akıllıtelefon', 'top10'],
   'tek-bilgisayar': ['teknoloji', 'laptop', 'bilgisayar', 'top10'],

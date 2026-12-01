@@ -118,6 +118,7 @@ function drawRank(ctx: SKRSContext2D, W: number, H: number, o: Extract<ListOverl
   }
   const cx = W / 2
   if (o.mode === 'urun') return drawFeature(ctx, W, H, o, k, vertical)
+  if (o.look === 'show') return drawShow(ctx, W, H, o, k, vertical)
   // sıra numarası
   const num = String(o.rank)
   const fam = numberFont(o.look)
@@ -203,6 +204,94 @@ function drawRank(ctx: SKRSContext2D, W: number, H: number, o: Extract<ListOverl
   ctx.fillRect(cx - lw / 2, y + 16 * k, lw, Math.max(4, Math.round(7 * k)))
   y += 50 * k
   changeBadge(ctx, o, cx, y, k)
+}
+
+/**
+ * LİSTE ŞOV (Billboard tarzı haftalık liste): altta beyaz satır kartı — solda büyük sıra,
+ * ortada ad / alt bilgi, sağda «GEÇEN HAFTA · EN İYİ · HAFTA» sütunu (ya da türün 3 bilgi sütunu).
+ * Yükselişte yeşil, yeni girişte sarı parlama şeridi.
+ */
+function drawShow(ctx: SKRSContext2D, W: number, H: number, o: Extract<ListOverlay, { type: 'rank' }>, k: number, vertical: boolean): void {
+  const pad = Math.round(44 * k)
+  const cardH = Math.round((vertical ? 430 : 300) * k)
+  const y0 = H - cardH - Math.round((vertical ? 260 : 70) * k)
+  const flash = o.change === 'up' ? '#22c55e' : o.change === 'new' ? '#facc15' : o.change === 'down' ? '#ef4444' : o.accent
+  // parlama şeridi
+  const fg = ctx.createLinearGradient(0, y0 - 120 * k, 0, y0)
+  fg.addColorStop(0, 'rgba(0,0,0,0)')
+  fg.addColorStop(1, hexA(flash, 0.55))
+  ctx.fillStyle = fg
+  ctx.fillRect(0, y0 - 120 * k, W, 120 * k)
+  // kart
+  ctx.fillStyle = '#ffffff'
+  ctx.fillRect(pad, y0, W - pad * 2, cardH)
+  ctx.fillStyle = flash
+  ctx.fillRect(pad, y0, Math.round(14 * k), cardH)
+  // sıra
+  const num = String(o.rank)
+  const rankW = Math.round((vertical ? 250 : 220) * k)
+  const ns = Math.round((vertical ? 260 : 200) * k * (num.length > 1 ? 0.8 : 1))
+  ctx.font = `${ns}px ${AD_FONT_BEBAS}`
+  ctx.textBaseline = 'middle'
+  ctx.fillStyle = '#0b0b0b'
+  ctx.fillText(num, pad + 30 * k + (rankW - ctx.measureText(num).width) / 2, y0 + cardH / 2 + 8 * k)
+  // değişim oku
+  ctx.font = `${Math.round(34 * k)}px ${FONT_XB}`
+  ctx.fillStyle = flash
+  const arrow = o.change === 'up' ? '▲' : o.change === 'down' ? '▼' : o.change === 'new' ? 'YENİ' : '='
+  ctx.fillText(arrow, pad + 30 * k + (rankW - ctx.measureText(arrow).width) / 2, y0 + cardH - 40 * k)
+  // sağ sütun: 3 bilgi
+  const stats: Array<[string, string]> = o.specs && o.specs.length
+    ? o.specs.slice(0, 3).map((r) => [r.label, r.value || '—'] as [string, string])
+    : [['GEÇEN HAFTA', o.prevRank ? String(o.prevRank) : o.change === 'new' ? 'YENİ' : '—'], ['EN İYİ', o.peak ? String(o.peak) : String(o.rank)], ['HAFTA', o.weeks ? String(o.weeks) : '1']]
+  const colW = Math.round((vertical ? 190 : 170) * k)
+  const sx = W - pad - colW
+  ctx.fillStyle = '#f1f5f9'
+  ctx.fillRect(sx, y0, colW, cardH)
+  const rowH = cardH / 3
+  stats.forEach(([label, value], i) => {
+    const ry = y0 + rowH * i
+    if (i) {
+      ctx.fillStyle = '#cbd5e1'
+      ctx.fillRect(sx + 16 * k, ry, colW - 32 * k, Math.max(1, 2 * k))
+    }
+    ctx.textBaseline = 'top'
+    ctx.font = `${Math.round(22 * k)}px ${FONT_XB}`
+    ctx.fillStyle = '#64748b'
+    const lb = upper(label)
+    ctx.fillText(lb, sx + (colW - Math.min(colW - 20 * k, ctx.measureText(lb).width)) / 2, ry + 14 * k, colW - 20 * k)
+    const vs = fitFont(ctx, value, AD_FONT_BEBAS, Math.round(64 * k), colW - 24 * k, Math.round(30 * k))
+    ctx.font = `${vs}px ${AD_FONT_BEBAS}`
+    ctx.fillStyle = '#0b0b0b'
+    ctx.fillText(value, sx + (colW - ctx.measureText(value).width) / 2, ry + 40 * k)
+  })
+  // ad + alt bilgi
+  const tx = pad + 30 * k + rankW + 20 * k
+  const tw = sx - tx - 24 * k
+  ctx.textBaseline = 'top'
+  const tSize = Math.round((vertical ? 76 : 64) * k)
+  ctx.font = `${tSize}px ${AD_FONT_BEBAS}`
+  const lines = wrapLines((s) => ctx.measureText(s).width, upper(o.title), tw, vertical ? 3 : 2)
+  let y = y0 + cardH / 2 - (lines.length * tSize * 1.02 + (o.subtitle ? 50 * k : 0)) / 2
+  ctx.fillStyle = '#0b0b0b'
+  for (const l of lines) {
+    ctx.fillText(l, tx, y)
+    y += tSize * 1.02
+  }
+  if (o.subtitle) {
+    const sz = fitFont(ctx, o.subtitle, FONT_MD, Math.round(38 * k), tw, Math.round(24 * k))
+    ctx.font = `${sz}px ${FONT_MD}`
+    ctx.fillStyle = '#475569'
+    ctx.fillText(o.subtitle, tx, y + 8 * k)
+  }
+  // üst etiket
+  ctx.font = `${Math.round(30 * k)}px ${FONT_XB}`
+  ctx.fillStyle = '#ffffff'
+  ctx.textBaseline = 'bottom'
+  const tag = o.rank === 1 ? 'ZİRVE' : `TOP ${o.total}`
+  glow(ctx, 'rgba(0,0,0,0.6)', 12 * k)
+  ctx.fillText(tag, pad, y0 - 14 * k)
+  noGlow(ctx)
 }
 
 /** TEKNOLOJİ: ince ızgara + köşe parantezleri (fütüristik HUD) */

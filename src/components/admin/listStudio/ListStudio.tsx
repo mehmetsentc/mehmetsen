@@ -650,7 +650,7 @@ function ListStepInner({ l, patch, onSelect, flush, takeServer }: StepProps & Se
                 <input value={x.title} onChange={(e) => upd(i, { title: e.target.value })} placeholder={T.titleLabel ?? (T.category === 'sinema' ? 'Film / dizi adı' : T.category === 'kisi' ? 'DJ adı' : 'Şarkı adı')} className={field} />
                 <input value={x.subtitle} onChange={(e) => upd(i, { subtitle: e.target.value })} placeholder={T.subtitleLabel} className={field} />
               </div>
-              {tech && <SpecEditor item={x} urun={urun} onChange={(p) => upd(i, p)} />}
+              {(tech || T.specLabels) && <SpecEditor item={x} urun={urun} presets={T.specLabels} onChange={(p) => upd(i, p)} />}
               <div className="flex flex-wrap items-center gap-2 text-[12px]">
                 {!urun && (<>
                 <select value={x.change} onChange={(e) => upd(i, { change: e.target.value as ListItem['change'] })} className="rounded-lg border border-[rgb(var(--color-border))] bg-transparent px-2 py-1.5">
@@ -669,6 +669,10 @@ function ListStepInner({ l, patch, onSelect, flush, takeServer }: StepProps & Se
                 <label>
                   Hafta
                   <input type="number" min={1} value={x.weeks ?? ''} onChange={(e) => upd(i, { weeks: e.target.value ? Math.round(Number(e.target.value)) : null })} className="ml-1 w-16 rounded border border-[rgb(var(--color-border))] bg-transparent px-1.5 py-1" />
+                </label>
+                <label title="Listede ulaştığı en yüksek sıra (Liste Şov sütununda gösterilir)">
+                  En iyi sıra
+                  <input type="number" min={1} value={x.peak ?? ''} onChange={(e) => upd(i, { peak: e.target.value ? Math.round(Number(e.target.value)) : null })} className="ml-1 w-16 rounded border border-[rgb(var(--color-border))] bg-transparent px-1.5 py-1" />
                 </label>
                 </>)}
                 <span className={cn('rounded px-1.5 py-0.5 font-semibold', x.media ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300' : 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300')}>{x.media ? `klip ${sec(clipLenMs(x.media))}` : 'klip yok'}</span>
@@ -689,6 +693,12 @@ function ListStepInner({ l, patch, onSelect, flush, takeServer }: StepProps & Se
       <div className="space-y-2">
         <H hint="Videonun sonundaki kart. NaHaber adı ya da logosu kullanılmaz.">Yayıncı (sayfa)</H>
         <div className="grid gap-2 sm:grid-cols-3">
+          <div className="flex flex-wrap gap-1.5 text-[11px]" role="group" aria-label="İmza">
+            <span className="self-center font-semibold">İmza:</span>
+            <button type="button" onClick={() => patch({ publisher: { ...l.publisher, name: 'NaHaber', handle: 'nahaber_com', slogan: 'Haberin tamamı nahaber.com’da' } })} className="rounded border border-[rgb(var(--color-border))] px-2 py-1 font-semibold">NaHaber</button>
+            <button type="button" onClick={() => patch({ publisher: { ...l.publisher, name: '', handle: '', slogan: '' }, watermark: null })} className="rounded border border-[rgb(var(--color-border))] px-2 py-1 font-semibold">İmzasız</button>
+            <span className="self-center text-[rgb(var(--color-muted))]">ya da aşağıya kendi sayfa adınızı yazın</span>
+          </div>
           <input value={l.publisher.name} onChange={(e) => patch({ publisher: { ...l.publisher, name: e.target.value } })} placeholder="Sayfa adı (ör. Müzik Listesi TR)" className={field} />
           <input value={l.publisher.handle} onChange={(e) => patch({ publisher: { ...l.publisher, handle: e.target.value } })} placeholder="@kullanıcıadı" className={field} />
           <input value={l.publisher.slogan} onChange={(e) => patch({ publisher: { ...l.publisher, slogan: e.target.value } })} placeholder="Takip et · her hafta yeni liste" className={field} />
@@ -701,18 +711,24 @@ function ListStepInner({ l, patch, onSelect, flush, takeServer }: StepProps & Se
 }
 
 const SPEC_PRESETS = ['Ekran', 'İşlemci', 'Kamera', 'Batarya', 'Bellek', 'Depolama', 'Şarj', 'Ağırlık', 'Yazılım', 'Bağlantı']
-function SpecEditor({ item, urun, onChange }: { item: ListItem; urun: boolean; onChange: (p: Partial<ListItem>) => void }) {
+function SpecEditor({ item, urun, presets, onChange }: { item: ListItem; urun: boolean; presets?: string[]; onChange: (p: Partial<ListItem>) => void }) {
   const specs = item.specs
+  const PRESETS = presets ?? SPEC_PRESETS
   const set = (i: number, p: Partial<{ label: string; value: string }>) => onChange({ specs: specs.map((r, j) => (j === i ? { ...r, ...p } : r)) })
   return (
     <div className="space-y-1.5 rounded-lg bg-[rgb(var(--color-border))]/30 p-2">
       <div className="flex flex-wrap items-center gap-2 text-[12px]">
-        <span className="font-semibold">Özellik paneli</span>
-        {!urun && <input value={item.price} onChange={(e) => onChange({ price: e.target.value })} placeholder="Fiyat (ör. 64.999 TL)" className="w-40 rounded border border-[rgb(var(--color-border))] bg-transparent px-2 py-1" />}
+        <span className="font-semibold">{presets ? 'Bilgi sütunu (3)' : 'Özellik paneli'}</span>
+        {presets && !specs.length ? (
+          <button type="button" onClick={() => onChange({ specs: presets.slice(0, 3).map((label) => ({ label, value: '' })) })} className="rounded border border-[rgb(var(--color-border))] px-2 py-1 font-semibold">
+            + {presets.slice(0, 3).join(' · ')}
+          </button>
+        ) : null}
+        {!urun && !presets && <input value={item.price} onChange={(e) => onChange({ price: e.target.value })} placeholder="Fiyat (ör. 64.999 TL)" className="w-40 rounded border border-[rgb(var(--color-border))] bg-transparent px-2 py-1" />}
         {specs.length < 6 && (
           <select value="" onChange={(e) => e.target.value && onChange({ specs: [...specs, { label: e.target.value === '+' ? '' : e.target.value, value: '' }] })} className="rounded border border-[rgb(var(--color-border))] bg-transparent px-2 py-1">
             <option value="">+ satır ekle</option>
-            {SPEC_PRESETS.filter((p) => !specs.some((r) => r.label === p)).map((p) => (
+            {PRESETS.filter((p) => !specs.some((r) => r.label === p)).map((p) => (
               <option key={p} value={p}>{p}</option>
             ))}
             <option value="+">Başka…</option>
