@@ -268,6 +268,15 @@ function TemplatePicker({ value, onChange, suggested }: { value: 'auto' | 'none'
  * VIDEO-MERKEZI: `lockedMode` shows one flow (Video Merkezi «Kendi videonu yükle» / «Günün bülteni»)
  * without the old tab bar; `onBack` returns to Video Merkezi.
  */
+/** Bugünse saat, değilse gün + saat («1 Ara 22:03»). */
+function pickerTime(ms: number): string {
+  const d = new Date(ms)
+  const sameDay = d.toDateString() === new Date().toDateString()
+  return sameDay
+    ? d.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })
+    : d.toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+}
+
 export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'digest'; onBack?: () => void } = {}) {
   const [mode, setMode] = useState<Mode>(lockedMode ?? 'single')
   const [tab, setTab] = useState<Tab>('settings')
@@ -318,11 +327,27 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
   const [dSig, setDSig] = useState<{ mode: 'nahaber' | 'none' | 'custom'; name: string; handle: string }>({ mode: 'nahaber', name: '', handle: '' })
   const [digest, setDigest] = useState<Digest | null>(null)
 
-  const loadNews = useCallback(async (query: string) => {
+  // Haber seçici: arama + süzgeç sunucuda (yalnız son 80 haberde değil); «Daha fazla» imleçle devam eder.
+  const [newsNext, setNewsNext] = useState<number | null>(null)
+  const filterRef = useRef(filter)
+  filterRef.current = filter
+  const newsSeq = useRef(0)
+  const loadNews = useCallback(async (query: string, opts: { filter?: typeof filter; before?: number | null } = {}) => {
+    const f = opts.filter ?? filterRef.current
+    const seq = ++newsSeq.current
     setNewsLoading(true)
-    const r = await reelsCall<{ items: NewsPick[] }>('GET', `/api/admin/social/reels/news?q=${encodeURIComponent(query)}`)
+    const qs = new URLSearchParams({ q: query, filter: f })
+    if (opts.before) qs.set('before', String(opts.before))
+    const r = await reelsCall<{ items: NewsPick[]; nextBefore: number | null }>('GET', `/api/admin/social/reels/news?${qs.toString()}`)
+    if (seq !== newsSeq.current) return
     setNewsLoading(false)
-    if (r.ok) setNews(r.data.items)
+    if (!r.ok) return
+    setNews((cur) => {
+      if (!opts.before) return r.data.items
+      const seen = new Set(cur.map((n) => n.newsId))
+      return [...cur, ...r.data.items.filter((n) => !seen.has(n.newsId))]
+    })
+    setNewsNext(r.data.nextBefore ?? null)
   }, [])
   const loadPersonas = useCallback(async () => {
     const r = await reelsCall<PersonasView>('GET', '/api/admin/social/reels/personas')
@@ -613,7 +638,13 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                   placeholder="Başlıkta ara — Enter"
                   className="min-w-0 flex-1 bg-transparent text-sm outline-none"
                 />
-                {newsLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                {newsLoading ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <button type="button" title="Listeyi yenile" aria-label="Listeyi yenile" onClick={() => void loadNews(q)} className="text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-fg))]">
+                    <RefreshCw className="h-4 w-4" />
+                  </button>
+                )}
               </div>
               <div className="flex flex-wrap gap-1">
                 {([
@@ -623,7 +654,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                   ['canakkale', 'Çanakkale'],
                   ['featured', 'Öne çıkan'],
                 ] as const).map(([k, l]) => (
-                  <button key={k} type="button" onClick={() => setFilter(k)} className={cn('rounded-full border px-2.5 py-0.5 text-[11px] font-bold', filter === k ? 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900' : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-muted))]')}>
+                  <button key={k} type="button" onClick={() => { setFilter(k); void loadNews(q, { filter: k }) }} className={cn('rounded-full border px-2.5 py-0.5 text-[11px] font-bold', filter === k ? 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900' : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-muted))]')}>
                     {l}
                   </button>
                 ))}
@@ -667,7 +698,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                         <span className="text-[11px] text-[rgb(var(--color-muted))]">
                           {n.category}
                           {n.city ? ` · ${n.city}` : ''}
-                          {n.publishedAt ? ` · ${new Date(n.publishedAt).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}` : ''}
+                          {n.publishedAt ? ` · ${pickerTime(n.publishedAt)}` : ''}
                         </span>
                       </span>
                       <span className="flex shrink-0 flex-col items-end gap-0.5">
@@ -692,7 +723,14 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                   </li>
                 )
               })}
-              {!newsLoading && shown.length === 0 ? <li className="p-4 text-xs text-[rgb(var(--color-muted))]">Haber bulunamadı.</li> : null}
+              {!newsLoading && shown.length === 0 ? <li className="p-4 text-xs text-[rgb(var(--color-muted))]">Haber bulunamadı{q.trim() ? ' — başka kelimeyle deneyin ya da «Daha fazla» ile eski haberlere bakın' : ''}.</li> : null}
+              {newsNext ? (
+                <li className="p-2">
+                  <button type="button" disabled={newsLoading} onClick={() => void loadNews(q, { before: newsNext })} className="w-full rounded-lg border border-[rgb(var(--color-border))] py-1.5 text-xs font-bold text-[rgb(var(--color-muted))] hover:bg-[rgb(var(--color-surface))] disabled:opacity-50">
+                    {newsLoading ? 'Yükleniyor…' : 'Daha fazla (daha eski haberler)'}
+                  </button>
+                </li>
+              ) : null}
             </ul>
           </section>
 
