@@ -264,3 +264,9 @@ export function platformOfAccountId(accountId: string): SocialAccountPlatform | 
   const m = /^(facebook|instagram|threads|youtube)_/.exec(accountId)
   return m ? (m[1] as SocialAccountPlatform) : null
 }
+
+/**
+ * Otomatik video (Reels / video hikâye) için hesap başına günlük üst sınır — kuralın günlük sınırından
+ * bağımsız, ayrı sayaçla (<hesap>__video). Video üretimi pahalı ve takipçiyi yorar; gönderi sınırı ayrı kalır.
+ */
+export const VIDEO_DAILY_CAP = 5

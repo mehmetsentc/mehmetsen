@@ -40,6 +40,9 @@ export function quietDeferral(now: number, windows: QuietHours[]): number | null
   return t
 }
 
+export { VIDEO_DAILY_CAP } from './types'
+export const videoCounterId = (accountId: string) => `${accountId}__video`
+
 export interface EffectiveLimits {
   dailyLimit: number
   minIntervalMinutes: number

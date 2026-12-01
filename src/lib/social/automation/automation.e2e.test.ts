@@ -414,6 +414,16 @@ describe('iptal, sınırlar, hatalar', () => {
     expect(s2).toMatchObject({ status: 'skipped', errorCode: 'daily_limit' })
   })
 
+  it('otomatik video: hesap başına günde en fazla 5 (kural sınırı daha yüksek olsa da)', async () => {
+    await enabledRule({ formats: ['reel'], dailyLimit: 20, minIntervalMinutes: 0 })
+    for (let i = 1; i <= 7; i++) await seedNews(`v${i}`, { publishedAt: T0 + i * 1000 })
+    const fake = (async (newsId: string) => ({ ok: true, newsId, skipped: false, reel: { attempted: true, instagram: { success: true, platformId: `m_${newsId}` } } })) as unknown as typeof publishOneSocial
+    for (let k = 0; k < 4; k++) await tick(fake)
+    const st = Array.from({ length: 7 }, (_, i) => job(`v${i + 1}`, IG_ANTALYA.id, 'reel'))
+    expect(st.filter((j) => j?.status === 'published')).toHaveLength(5)
+    expect(st.filter((j) => j?.status === 'skipped' && j?.errorCode === 'video_daily_limit')).toHaveLength(2)
+  })
+
   it('sessiz saatte iş ertelenir (deneme sayılmaz), saat bitince yayımlanır', async () => {
     const { hour } = istanbulParts(clock)
     await enabledRule({ quietHours: { startHour: hour, endHour: (hour + 1) % 24 } })

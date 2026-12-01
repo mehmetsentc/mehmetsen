@@ -20,7 +20,7 @@ import { automationBlocker, automationFormats, automationNeedsApproval, TARGET_B
 import type { SocialAccountPublic, SocialAccountPlatform } from '@/lib/social/accounts/types'
 import { summarizeRule } from '@/lib/social/automation/match'
 import { draftRuleFor } from '@/lib/social/automation/drafts'
-import { GEO_KIND_BASIS, RULE_LIMITS, type AutomationGeo, type AutomationRule, type AutomationRuleInput, type FeaturedKind, type FeaturedMode } from '@/lib/social/automation/types'
+import { GEO_KIND_BASIS, RULE_LIMITS, VIDEO_DAILY_CAP, type AutomationGeo, type AutomationRule, type AutomationRuleInput, type FeaturedKind, type FeaturedMode } from '@/lib/social/automation/types'
 import type { AutomationJobPublic, AutomationJobStatus } from '@/lib/social/automation/jobs'
 
 type RuleRow = AutomationRule & { summary: string }
@@ -849,6 +849,9 @@ function RuleForm({
         <label className="space-y-1 text-sm">
           <span className="font-semibold">Günlük en fazla</span>
           <input type="number" min={RULE_LIMITS.dailyLimitMin} max={RULE_LIMITS.dailyLimitMax} value={input.dailyLimit} onChange={(e) => set({ dailyLimit: Number(e.target.value) })} className={cn(input_, 'w-full')} />
+          {input.formats.some((f) => f === 'reel' || f === 'video_story') ? (
+            <span className="block text-[11px] text-[rgb(var(--color-muted))]">Video: hesap başına günde en fazla {VIDEO_DAILY_CAP} · şablon haberin türüne göre otomatik (Akış / Vurgu / Gazete / Son dakika)</span>
+          ) : null}
         </label>
         <label className="space-y-1 text-sm">
           <span className="font-semibold">En az aralık (dk)</span>

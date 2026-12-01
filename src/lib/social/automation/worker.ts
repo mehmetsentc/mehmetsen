@@ -26,7 +26,7 @@ import { metaCodeFromSafeError } from '../shareResultText'
 import type { SocialPublishResult } from '../types'
 import type { PublishOneSocialOptions, PublishOneSocialResult } from '../publishOneSocial'
 import { cancelQueuedForAccount, claimDueJobs, finishJob, MAX_JOB_ATTEMPTS, recoverExpiredLeases, type AutomationJob, type JobOutcome } from './jobs'
-import { quietDeferral, releaseSlot, reserveSlot, strictestLimits } from './limits'
+import { VIDEO_DAILY_CAP, quietDeferral, releaseSlot, reserveSlot, strictestLimits, videoCounterId, type SlotResult } from './limits'
 import { evaluateRule, newsFactsFrom } from './match'
 import { reconcile, type ReconcileReport } from './reconcile'
 import { listRules } from './ruleStore'
@@ -297,6 +297,18 @@ export async function processJob(
     return { status: 'queued', dueAt: slot.retryAt, code: 'min_interval', countAttempt: false }
   }
 
+  // ── Video: hesap başına günde en fazla VIDEO_DAILY_CAP otomatik video (ayrı sayaç) ──
+  const isVideo = job.format === 'reel' || job.format === 'video_story'
+  let videoSlot: Extract<SlotResult, { ok: true }> | null = null
+  if (isVideo) {
+    const v = await reserveSlot(videoCounterId(job.accountId), { dailyLimit: VIDEO_DAILY_CAP, minIntervalMinutes: 0, quietHours: [] }, t)
+    if (!v.ok) {
+      await releaseSlot(slot.reservation, now()).catch(() => undefined)
+      return { status: 'skipped', code: 'video_daily_limit', message: `Günlük otomatik video sınırı (${VIDEO_DAILY_CAP}) doldu` }
+    }
+    videoSlot = v
+  }
+
   // ── Publish through the shared ledger lock (one explicit target, no legacy fallback) ──
   const { AUTOMATION_ACTOR_UID } = await import('../publishOneSocial')
   const result = await publish(job.newsId, {
@@ -312,6 +324,7 @@ export async function processJob(
   const sent = outcome.status === 'published' && outcome.code === 'published'
   if (!sent && outcome.status !== 'uncertain') {
     await releaseSlot(slot.reservation, now()).catch(() => undefined)
+    if (videoSlot) await releaseSlot(videoSlot.reservation, now()).catch(() => undefined)
   }
   if (outcome.status === 'failed' && outcome.code === 'token_invalid') {
     // Yetki iptali / süresi dolmuş anahtar → hesap yeniden bağlantı bekler, kuyruğu durur.

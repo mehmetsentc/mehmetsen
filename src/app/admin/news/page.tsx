@@ -57,6 +57,7 @@ import { isAdminLocalFeatured, isNationalFeaturedEligible } from '@/lib/featured
 import { parseApiResponse } from '@/lib/parseApiResponse'
 import { ManualShareFlow } from '@/components/admin/social/ManualShareFlow'
 import { NewsCardPanel } from '@/components/admin/news/NewsCardPanel'
+import { recommendTemplate, reelTemplate } from '@/lib/reels/reelTemplates'
 
 // ── Types ──────────────────────────────────────────────────────────────────
 type AiMode = 'rewrite' | 'seo' | 'tags' | 'headline'
@@ -624,8 +625,10 @@ const POST_PLATFORMS: { key: keyof PlatformFlags; label: string; Icon: React.FC<
 ]
 
 /** REELS-3: news video as Reels or video story — pick the format, then the accounts. */
-function ReelsPopoverBody({ newsId, newsTitle, onClose }: { newsId: string; newsTitle: string; onClose: () => void }) {
+function ReelsPopoverBody({ newsId, newsTitle, categoryId, onClose }: { newsId: string; newsTitle: string; categoryId?: string; onClose: () => void }) {
   const [fmt, setFmt] = useState<'reel' | 'video_story' | 'tiktok'>('reel')
+  // otomatik şablon (sunucu da aynı kuralı kullanır; son dakika / hassas haber sunucuda ayrıca değerlendirilir)
+  const autoTpl = reelTemplate(recommendTemplate({ categoryId: categoryId ? `${categoryId} ${getCategoryLabel(categoryId)}` : null }))
   const label = { reel: 'Reels', video_story: 'Video hikâye', tiktok: 'TikTok' } as const
   return (
     <div className="space-y-1.5 px-1">
@@ -640,6 +643,9 @@ function ReelsPopoverBody({ newsId, newsTitle, onClose }: { newsId: string; news
           </a>
         </span>
       </div>
+      <p className="text-[10px] text-[rgb(var(--color-muted))]" title={autoTpl.description}>
+        Şablon: <b className="text-[rgb(var(--color-text))]">{autoTpl.label}</b> (otomatik — haberin türüne göre)
+      </p>
       <div className="flex gap-1 text-[11px]">
         {(['reel', 'video_story', 'tiktok'] as const).map((f) => (
           <button
@@ -675,12 +681,14 @@ function SocialSharePopover({
   anchorRef,
   newsId,
   newsTitle,
+  categoryId,
   mode,
   onClose,
 }: {
   anchorRef: React.RefObject<HTMLElement | null>
   newsId: string
   newsTitle: string
+  categoryId?: string
   mode: SocialShareMode
   onClose: () => void
 }) {
@@ -691,7 +699,7 @@ function SocialSharePopover({
   return (
     <AnchoredMenu anchorRef={anchorRef} open onClose={onClose} align="right" width={384} maxHeight={520} role="dialog" title={title} className="p-2">
       {mode === 'reel' || mode === 'video_story' ? (
-        <ReelsPopoverBody newsId={newsId} newsTitle={newsTitle} onClose={onClose} />
+        <ReelsPopoverBody newsId={newsId} newsTitle={newsTitle} categoryId={categoryId} onClose={onClose} />
       ) : (
         <>
           <p className="mb-1.5 px-1 text-[10px] font-bold uppercase tracking-wide text-[rgb(var(--color-muted))] max-md:hidden">
@@ -1017,7 +1025,7 @@ function NewsRow({
                   <ChevronDown className="h-2.5 w-2.5 opacity-50" />
                 </button>
                 {popoverMode === 'reel' && (
-                  <SocialSharePopover anchorRef={reelBtnRef} newsId={post.id} newsTitle={post.title ?? ''} mode="reel" onClose={() => setPopoverMode(null)} />
+                  <SocialSharePopover anchorRef={reelBtnRef} newsId={post.id} newsTitle={post.title ?? ''} categoryId={post.categoryId} mode="reel" onClose={() => setPopoverMode(null)} />
                 )}
               </div>
             )}
