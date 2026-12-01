@@ -36,9 +36,9 @@ export interface Crop {
   h: number
 }
 
-export const TRANSITIONS = ['none', 'fade', 'dissolve', 'slideleft', 'slideright', 'slideup', 'wipeleft', 'circleopen', 'zoomin'] as const
+export const TRANSITIONS = ['none', 'fade', 'dissolve', 'slideleft', 'slideright', 'slideup', 'wipeleft', 'circleopen', 'zoomin', 'fadewhite'] as const
 export type Transition = (typeof TRANSITIONS)[number]
-export const TRANSITION_LABEL: Record<Transition, string> = { none: 'Yok (kesme)', fade: 'Kararma', dissolve: 'Çözülme', slideleft: 'Sola kay', slideright: 'Sağa kay', slideup: 'Yukarı kay', wipeleft: 'Silme', circleopen: 'Daire aç', zoomin: 'Yakınlaş' }
+export const TRANSITION_LABEL: Record<Transition, string> = { none: 'Yok (kesme)', fade: 'Kararma', dissolve: 'Çözülme', slideleft: 'Sola kay', slideright: 'Sağa kay', slideup: 'Yukarı kay', wipeleft: 'Silme', circleopen: 'Daire aç', zoomin: 'Yakınlaş', fadewhite: 'Parlama' }
 
 export const FILTERS = ['none', 'canli', 'sicak', 'soguk', 'siyahbeyaz', 'sinema', 'solgun'] as const
 export type FilterPreset = (typeof FILTERS)[number]

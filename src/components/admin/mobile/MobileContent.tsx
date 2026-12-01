@@ -29,6 +29,8 @@ import { cn } from '@/lib/utils'
 import { useCmsAuth } from '@/hooks/useCmsAuth'
 import type { QueryDocumentSnapshot } from 'firebase/firestore'
 import { MobileCategorySheet } from './MobileCategorySheet'
+import { SuggestionBox, type DeskSuggestion } from '@/components/admin/news/NewsDeskTools'
+import { newsProblems } from '@/lib/news/newsProblems'
 import { MobileSocialShareSheet, type SocialShareMode } from './MobileSocialShareSheet'
 
 /** MOBILE-ADMIN-1: approvals + content in one list; «breaking» = published son dakika. */
@@ -113,7 +115,59 @@ export function MobileContent() {
     void load(true)
   }, [load])
 
+  // E1 (mobil): düzeltilecekler + il / ilçe / kategori önerisi
+  const [fixOnly, setFixOnly] = useState(false)
+  const [suggestions, setSuggestions] = useState<Record<string, DeskSuggestion>>({})
+  const [ignored, setIgnored] = useState<Set<string>>(new Set())
+  const sugKey = posts.map((p) => `${p.id}:${p.categoryId}:${p.citySlug ?? ''}`).join(',')
+  useEffect(() => {
+    if (!posts.length) return
+    let cancelled = false
+    const t = setTimeout(async () => {
+      try {
+        const token = (await auth.currentUser?.getIdToken()) ?? ''
+        const res = await fetch('/api/admin/news/suggest', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ items: posts.slice(0, 60).map((p) => ({ id: p.id, title: p.title, summary: p.summary ?? '', content: (p.content ?? '').slice(0, 3000), categoryId: p.categoryId, citySlug: p.citySlug ?? '', districtSlug: p.districtSlug ?? '' })) }),
+        })
+        const j = (await res.json().catch(() => ({}))) as { suggestions?: Record<string, DeskSuggestion> }
+        if (!cancelled) setSuggestions(j.suggestions ?? {})
+      } catch {
+        // bilgi amaçlı
+      }
+    }, 700)
+    return () => {
+      cancelled = true
+      clearTimeout(t)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sugKey])
+  const problemsOf = (p: AdminNewsItem) => newsProblems({ categoryId: p.categoryId, citySlug: p.citySlug, districtSlug: p.districtSlug })
+  const needsFix = (p: AdminNewsItem) => problemsOf(p).length > 0 || (!!suggestions[p.id] && !ignored.has(p.id))
+  async function applySuggestion(p: AdminNewsItem, sg: DeskSuggestion) {
+    const body: Record<string, unknown> = {}
+    if (sg.citySlug) Object.assign(body, { citySlug: sg.citySlug, city: sg.city ?? sg.citySlug, districtSlug: sg.districtSlug ?? '', district: sg.district ?? '' })
+    else if (sg.districtSlug) Object.assign(body, { districtSlug: sg.districtSlug, district: sg.district ?? sg.districtSlug })
+    if (sg.categoryId) Object.assign(body, { categoryId: sg.categoryId, isBreaking: sg.categoryId === 'son-dakika' })
+    try {
+      const token = (await auth.currentUser?.getIdToken()) ?? ''
+      const res = await fetch(`/api/admin/news/${p.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify(body) })
+      if (!res.ok) throw new Error()
+      setPosts((prev) => prev.map((x) => (x.id === p.id ? ({ ...x, ...Object.fromEntries(Object.entries(body).map(([k, v]) => [k, v === '' ? null : v])) } as AdminNewsItem) : x)))
+      setSuggestions((cur) => {
+        const n = { ...cur }
+        delete n[p.id]
+        return n
+      })
+      flash('Öneri uygulandı')
+    } catch {
+      flash('Öneri uygulanamadı')
+    }
+  }
+
   const filtered = posts.filter((p) => {
+    if (fixOnly && !needsFix(p)) return false
     const term = q.trim().toLowerCase()
     if (!term) return true
     return [p.title, p.spot, p.summary, p.categoryId, p.authorDisplayName]
@@ -329,6 +383,15 @@ export function MobileContent() {
         ))}
       </div>
 
+      {posts.some(needsFix) || fixOnly ? (
+        <button
+          type="button"
+          onClick={() => setFixOnly((v) => !v)}
+          className={cn('mb-2 rounded-full border px-3 py-1.5 text-xs font-bold', fixOnly ? 'border-amber-500 bg-amber-500 text-white' : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-text))]')}
+        >
+          ⚠️ Düzeltilmesi gerekenler ({posts.filter(needsFix).length})
+        </button>
+      ) : null}
       {loading ? (
         <div className="space-y-2">
           {[1, 2, 3, 4, 5].map((i) => (
@@ -384,6 +447,11 @@ export function MobileContent() {
                   </div>
                 </Link>
 
+                {needsFix(post) ? (
+                  <div className="-mx-2">
+                    <SuggestionBox problems={problemsOf(post)} suggestion={ignored.has(post.id) ? null : suggestions[post.id] ?? null} onApply={(sg) => applySuggestion(post, sg)} onIgnore={() => setIgnored((cur) => new Set(cur).add(post.id))} />
+                  </div>
+                ) : null}
                 <div className="flex min-w-0 gap-2 border-t border-[rgb(var(--color-border))]/60 px-2 py-2">
                   {isPending || needsReview ? (
                     <button
