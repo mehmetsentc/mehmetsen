@@ -110,6 +110,32 @@ async function fetchAsset(a: EditAsset, dir: string): Promise<string> {
     return out
   }
   await fetchTo(a.url, out)
+  return a.kind === 'image' ? normalizeImage(out) : out
+}
+
+/**
+ * Görsel girdiler ffmpeg'e `-loop 1` ile (image2) verilir. AVIF / HEIC / WebP gibi biçimler
+ * başka bir okuyucuyla açıldığından «Option loop not found» hatası verir (Biletix AVIF kullanır).
+ * JPEG / PNG dışındaki görseller bir kez PNG'ye çevrilir.
+ */
+async function normalizeImage(file: string): Promise<string> {
+  const fh = await fs.open(file, 'r')
+  const head = Buffer.alloc(4)
+  try {
+    await fh.read(head, 0, 4, 0)
+  } finally {
+    await fh.close()
+  }
+  const jpeg = head[0] === 0xff && head[1] === 0xd8
+  const png = head[0] === 0x89 && head[1] === 0x50 && head[2] === 0x4e && head[3] === 0x47
+  if (jpeg || png) return file
+  const ffmpeg = await resolveFfmpegPath()
+  const out = `${file}.png`
+  try {
+    await run(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-i', file, '-map', '0:v:0', '-frames:v', '1', '-update', '1', out], 60_000)
+  } catch {
+    throw new Error('Görsel okunamadı (desteklenmeyen biçim)')
+  }
   return out
 }
 
