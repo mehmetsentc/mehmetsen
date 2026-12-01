@@ -6275,3 +6275,16 @@ html[data-feed-overlay-chrome='1'] .mobile-top-chrome.feed-overlay-sat > header 
   .cms-sidebar[data-rail] .max-xl\:text-\[9px\] { font-size: 9px; }
   .cms-sidebar[data-rail] .max-xl\:sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border-width: 0; }
 }
+
+/* Feed 2 haber tarzları (Vurgu / Gazete) — yalnız akış kartlarında kullanılır */
+@font-face {
+  font-family: 'NewsAnton';
+  src: url('/fonts/news/Anton-Regular.ttf') format('truetype');
+  font-display: swap;
+}
+@font-face {
+  font-family: 'NewsCaslon';
+  src: url('/fonts/news/LibreCaslonText-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-display: swap;
+}

@@ -17,6 +17,8 @@ import { isSmartFeedVideoEnabledClient } from '@/lib/feed/featureFlagClient'
 import { isPublisherProfileSlug } from '@/lib/publisher/profileSlug'
 import { isFollowablePublisherId } from '@/lib/feed/feedIdentity'
 import { resolveFeedCardSkin } from '@/lib/feed/feedCardSkins'
+import { emphasisWordIndex, feedNewsStyle, feedNewsStylesEnabled } from '@/lib/feed/feedNewsStyle'
+import { TURKISH_PROVINCES } from '@/constants/cities'
 import { publisherAccentFromId } from '@/lib/feed/publisherAccent'
 import { FEED_READER_SURFACE_CLASS, FEED_V2_CHROME_CSS_VARS } from '@/lib/feed/reader/feedChrome'
 import { useFeedCardTapGestures } from '@/lib/feed/reader/useFeedCardTapGestures'
@@ -270,6 +272,11 @@ export function FullscreenNewsCard({
   const publisherHref = item.publisher ? publisherProfileHref(item.publisher) : null
   const publisherAccent = publisherAccentFromId(item.publisher?.id ?? item.publisher?.slug)
   const skin = resolveFeedCardSkin(item.category, { breaking: item.breaking })
+  // HABER TARZLARI (Reels ile aynı kural): Akış · Vurgu (spor/magazin) · Gazete (siyaset/ekonomi/sağlık) · Son dakika
+  const newsStyle = feedNewsStylesEnabled() ? feedNewsStyle(item.category, item.breaking) : null
+  const placeName = item.citySlug ? TURKISH_PROVINCES.find((p) => p.slug === item.citySlug)?.name ?? null : null
+  const headWords = (item.headline || '').split(/\s+/).filter(Boolean)
+  const emphasisAt = newsStyle === 'vurgu' ? emphasisWordIndex(headWords) : -1
   void skin.layout
   const isCenter = false
   const playMediaDolly = isActive && motionOk
@@ -409,6 +416,7 @@ export function FullscreenNewsCard({
       data-active={isActive ? 'true' : 'false'}
       data-feed-skin={skin.id}
       data-feed-layout={skin.layout}
+      data-feed-news-style={newsStyle ?? 'off'}
       data-testid="smart-feed-card"
       data-feed-v2-nav-safe="1"
       style={
@@ -742,6 +750,18 @@ export function FullscreenNewsCard({
               className="min-w-0"
               data-testid="smart-feed-copy-preview"
             >
+              {newsStyle === 'akis' || newsStyle === 'gazete' ? (
+                <p
+                  className={cn(
+                    'mb-1.5 text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)]',
+                    newsStyle === 'gazete' ? 'font-[NewsCaslon] text-[0.95rem]' : 'text-[0.72rem] font-extrabold uppercase tracking-[0.08em]',
+                    reelCard && 'sr-only'
+                  )}
+                  data-testid="smart-feed-stamp"
+                >
+                  {[placeName, timeLabel].filter(Boolean).join(' · ')}
+                </p>
+              ) : null}
               <div className={cn('flex flex-wrap items-center gap-1.5', reelCard && 'sr-only')}>
                 {cat ? (
                   <span
@@ -790,7 +810,13 @@ export function FullscreenNewsCard({
                   COPY_TEXT,
                   'drop-shadow-[0_2px_12px_rgba(0,0,0,0.85)]',
                   copySize.headline,
-                  'font-extrabold tracking-[-0.02em]',
+                  newsStyle === 'vurgu'
+                    ? 'font-[NewsAnton] font-normal uppercase leading-[1.08] tracking-[0.005em]'
+                    : newsStyle === 'gazete'
+                      ? 'font-[NewsCaslon] font-bold leading-[1.55] tracking-normal'
+                      : newsStyle === 'akis'
+                        ? 'font-black tracking-[-0.025em]'
+                        : 'font-extrabold tracking-[-0.02em]',
                   'transition-opacity duration-200',
                   headlineReveal ? 'opacity-100' : 'opacity-0',
                   reelCard && 'sr-only'
@@ -799,7 +825,20 @@ export function FullscreenNewsCard({
                 data-feed-typewriter={showCursor ? '1' : '0'}
                 style={{ marginTop: 'var(--feed-v2-gap-cat-headline)' }}
               >
-                {typedHeadline}
+                {newsStyle === 'gazete' ? (
+                  <span className="bg-white px-1.5 py-0.5 text-black [box-decoration-break:clone] [-webkit-box-decoration-break:clone]" style={{ textShadow: 'none' }}>
+                    {typedHeadline}
+                  </span>
+                ) : newsStyle === 'vurgu' && emphasisAt >= 0 && typedHeadline === (item.headline || '') ? (
+                  headWords.map((w, i) => (
+                    <span key={i} className={i === emphasisAt ? 'text-[color:var(--feed-skin-accent)]' : undefined}>
+                      {w}
+                      {i < headWords.length - 1 ? ' ' : ''}
+                    </span>
+                  ))
+                ) : (
+                  typedHeadline
+                )}
                 <span className="text-transparent" aria-hidden>
                   {(item.headline || '').slice(typedHeadline.length)}
                 </span>
@@ -826,7 +865,11 @@ export function FullscreenNewsCard({
                   data-feed-summary-clamp="none"
                   style={{ marginTop: 'var(--feed-v2-gap-headline-summary)' }}
                 >
-                  {typedSummary}
+                  {newsStyle === 'gazete' ? (
+                    <span className="bg-black/85 px-1.5 py-0.5 leading-[1.7] text-white [box-decoration-break:clone] [-webkit-box-decoration-break:clone]">{typedSummary}</span>
+                  ) : (
+                    typedSummary
+                  )}
                   <span className="text-transparent" aria-hidden>
                     {(item.summary ?? '').slice(typedSummary.length)}
                   </span>
