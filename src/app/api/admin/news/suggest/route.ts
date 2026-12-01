@@ -41,19 +41,21 @@ export async function POST(request: Request) {
         { categoryId, evidenceText: [title, summary, content].join('\n') },
       )
       const s: Suggestion = { reasons: [] }
-      if (geo.citySlug && geo.citySlug !== curCity) {
+      const yerelCat = categoryId === 'yerel-haber' || categoryId.startsWith('yerel-')
+      // Ulusal kategoride il zaten seçiliyse (ör. kupa maçları, birden çok il geçen haber) il / ilçe önerilmez
+      const geoAllowed = !curCity || yerelCat
+      if (geoAllowed && geo.citySlug && geo.citySlug !== curCity) {
         s.citySlug = geo.citySlug
         s.city = geo.city ?? geo.citySlug
         s.reasons.push(curCity ? 'Metindeki yer başka il' : 'Metinde il geçiyor')
       }
       const targetCity = s.citySlug ?? curCity
-      if (geo.districtSlug && geo.districtSlug !== curDistrict && (!targetCity || geo.citySlug === targetCity)) {
+      if (geoAllowed && geo.districtSlug && geo.districtSlug !== curDistrict && (!targetCity || geo.citySlug === targetCity)) {
         s.districtSlug = geo.districtSlug
         s.district = geo.district ?? geo.districtSlug
         s.reasons.push('Metinde ilçe geçiyor')
       }
-      const yerel = categoryId === 'yerel-haber' || categoryId.startsWith('yerel-')
-      if (yerel || (!categoryId && targetCity)) {
+      if (yerelCat || (!categoryId && targetCity)) {
         const sub = inferYerelSubcategoryFromText(title, `${summary} ${content}`)
         if (sub && sub !== categoryId) {
           s.categoryId = sub
