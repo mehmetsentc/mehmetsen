@@ -16,8 +16,8 @@ import {
   FONT_MD, FONT_XB, MUTED, NAVY, NAVY2, RED, SAFE, STYLE_ACCENT, TICKER_Y, WHITE,
   INTRO_SECONDS, OUTRO_SECONDS, audioDir, bands, bedPath, brandBackground, categoryTag, clamp01, drawCover, endCard,
   ensureFonts, header, introOverlay, legibility, loadBrand, newCanvas, presenterCard, progressBar, resolveFfmpegPath,
-  roundRectPath, slantPath, span, spawnEncoder, ticker, voiceEnvelope, wordmark, wordmarkWidth,
-  type Brand, type ReelIntro, type ReelMedia, type ReelMusic, type ReelOutro, type ReelPresenter, type ReelStyle,
+  roundRectPath, slantPath, span, spawnEncoder, ticker, voiceEnvelope, brandWord, brandWordWidth, signatureBrand,
+  type Brand, type VideoSignature, type ReelIntro, type ReelMedia, type ReelMusic, type ReelOutro, type ReelPresenter, type ReelStyle,
 } from './reelTheme'
 
 export type DigestTransition = 'fade' | 'slide' | 'number'
@@ -47,6 +47,8 @@ export type DigestInput = {
   transition?: DigestTransition
   outro?: ReelOutro
   presenter?: ReelPresenter | null
+  /** İmza: NaHaber (varsayılan) · imzasız · özel ad */
+  signature?: VideoSignature | null
 }
 
 export type DigestResult = { mp4: Buffer; seconds: number }
@@ -77,7 +79,7 @@ export async function renderDigest(input: DigestInput, opts: { root?: string } =
   if (input.items.length < 2 || input.items.length > 7) throw new Error('reels: digest needs 2–7 stories')
   ensureFonts(root)
   const ffmpeg = await resolveFfmpegPath()
-  const brand = await loadBrand(root)
+  const brand = await signatureBrand(await loadBrand(root), input.signature)
   const title = (input.title ?? 'GÜNÜN ÖNE ÇIKANLARI').toLocaleUpperCase('tr-TR')
   const work = await fs.mkdtemp(path.join(os.tmpdir(), 'digest-'))
   try {
@@ -153,7 +155,7 @@ export async function renderDigest(input: DigestInput, opts: { root?: string } =
     })
     const { canvas, ctx } = newCanvas()
     const n = input.items.length
-    const tickerText = `${title}  •  ${input.dateLabel}  •  Haberlerin tamamı nahaber.com’da  •  `
+    const tickerText = brand.sig ? `${title}  •  ${input.dateLabel}  •  ${brand.sig.name ? `${brand.sig.name}  •  ` : ''}` : `${title}  •  ${input.dateLabel}  •  Haberlerin tamamı nahaber.com’da  •  `
 
     const drawTitle = (c: SKRSContext2D, lt: number) => {
       const g = c.createLinearGradient(0, 0, 0, 1920)
@@ -167,8 +169,8 @@ export async function renderDigest(input: DigestInput, opts: { root?: string } =
       c.globalAlpha *= k
       c.drawImage(brand.tile, (REEL_W - 140) / 2, SAFE.top + 10, 140, 140)
       c.restore()
-      const ww = wordmarkWidth(c, 64)
-      wordmark(c, (REEL_W - ww) / 2, SAFE.top + 170, 64, span(lt, 0.15, 0.55))
+      const ww = brandWordWidth(c, brand, 64)
+      brandWord(c, brand, (REEL_W - ww) / 2, SAFE.top + 170, 64, span(lt, 0.15, 0.55))
       // title tag
       const tk = span(lt, 0.3, 0.75)
       c.font = `54px ${FONT_XB}`
@@ -292,7 +294,7 @@ export async function renderDigest(input: DigestInput, opts: { root?: string } =
           drawTitle(ctx, Math.max(0, lt - introS))
           if (introKind !== 'list') introOverlay(ctx, brand, introKind, lt)
         } else if (s.kind === 'item') drawItem(ctx, s.index, lt, s.dur, t)
-        else endCard(ctx, brand as Brand, 'soft', lt - XFADE, t, 'Haberlerin tamamı', outroKind)
+        else endCard(ctx, brand as Brand, 'soft', lt - XFADE, t, brand.sig ? 'Takipte kalın' : 'Haberlerin tamamı', outroKind)
         ctx.restore()
         // number card: a big «2 / 5» flashes over the first half second of each story
         if (transition === 'number' && s.kind === 'item' && lt < XFADE + 0.55) {

@@ -4,7 +4,7 @@
  *      → builds the multi-story reel (one sentence per story by the AI editor).
  */
 import { json, readJsonBody, requireAccountManager } from '@/lib/social/accounts/connect/routeHelpers'
-import { buildDigest, DIGEST_TITLES, listDigests } from '@/lib/reels/digestService'
+import { buildDigest, DIGEST_TITLES, listDigests, parseVideoSignature } from '@/lib/reels/digestService'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -33,6 +33,7 @@ export async function POST(request: Request) {
       music: s(b.music),
       personaMode: b.personaMode === 'perStyle' ? 'perStyle' : 'single',
       personaId: s(b.personaId),
+      signature: parseVideoSignature(b.signature),
       actorUid: auth.ctx.uid,
     })
     return json({ digest })

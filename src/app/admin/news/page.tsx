@@ -2499,6 +2499,15 @@ function AdminNewsDesktopPage() {
                 {bulkLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : <CheckCircle2 className="h-3 w-3" />}Toplu Onayla
               </button>
             )}
+            {selected.size >= 2 && !confirmBulkRemove && (
+              <a
+                href={`/admin/media-studio/reels?mode=digest&newsIds=${encodeURIComponent(Array.from(selected).slice(0, 7).join(','))}`}
+                title="Seçilen haberleri tek videoda göster (Günün Öne Çıkanları · en fazla 7)"
+                className="flex items-center gap-1 rounded-lg bg-violet-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-violet-700"
+              >
+                <Clapperboard className="h-3 w-3" />Tek videoda{selected.size > 7 ? ' (ilk 7)' : ''}
+              </a>
+            )}
             {selected.size > 0 && !confirmBulkRemove && (
               <button onClick={handleBulkRemove} disabled={bulkLoading}
                 className="flex items-center gap-1 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-red-700 disabled:opacity-50">

@@ -14,6 +14,7 @@ import { parsePersonas, personaFor } from './personas'
 import { isReelIntro, isReelMusic, isReelOutro, type ReelIntro, type ReelMusic, type ReelOutro } from './reelOptions'
 import { loadPresenterPhoto, planReel, reelSourceFromDoc, reelsEnabled, resolveReelMedia } from './reelService'
 import { DIGEST_TRANSITIONS, renderDigest, type DigestItem, type DigestTransition } from './renderDigest'
+import type { VideoSignature } from './reelTheme'
 import { synthesizeReelVoiceEx } from './voice'
 import { getReelVoiceSettings } from './voiceSettings'
 
@@ -31,6 +32,8 @@ export type DigestOptions = {
   music?: string | null
   personaMode?: 'single' | 'perStyle'
   personaId?: string | null
+  /** İmza: NaHaber (varsayılan) · imzasız · özel ad / @kullanıcı */
+  signature?: VideoSignature | null
   actorUid: string
 }
 
@@ -46,8 +49,24 @@ export type DigestRecord = {
   lines: string[]
 }
 
-export function digestCaption(title: string, dateLabel: string, headlines: string[]): string {
-  return [`${title} · ${dateLabel}`, headlines.map((h, i) => `${i + 1}. ${h}`).join('\n'), 'Haberlerin tamamı: https://www.nahaber.com', '#haber #NaHaber #gündem'].join('\n\n')
+export function digestCaption(title: string, dateLabel: string, headlines: string[], sig?: VideoSignature | null): string {
+  const list = [`${title} · ${dateLabel}`, headlines.map((h, i) => `${i + 1}. ${h}`).join('\n')]
+  if (!sig || sig.mode === 'nahaber') return [...list, 'Haberlerin tamamı: https://www.nahaber.com', '#haber #NaHaber #gündem'].join('\n\n')
+  const by = sig.mode === 'custom' ? [sig.name?.trim(), sig.handle?.trim() ? `@${sig.handle.trim().replace(/^@/, '')}` : ''].filter(Boolean).join(' · ') : ''
+  return [...list, by, '#haber #gündem'].filter(Boolean).join('\n\n')
+}
+
+/** İstekten gelen imza (bilinmeyen değer → NaHaber). */
+export function parseVideoSignature(v: unknown): VideoSignature {
+  if (!v || typeof v !== 'object') return { mode: 'nahaber' }
+  const o = v as Record<string, unknown>
+  if (o.mode === 'none') return { mode: 'none' }
+  if (o.mode === 'custom') {
+    const name = typeof o.name === 'string' ? o.name.replace(/\s+/g, ' ').trim().slice(0, 40) : ''
+    const handle = typeof o.handle === 'string' ? o.handle.trim().replace(/^@/, '').replace(/[^\w.]/g, '').slice(0, 30) : ''
+    return name || handle ? { mode: 'custom', ...(name ? { name } : {}), ...(handle ? { handle } : {}) } : { mode: 'none' }
+  }
+  return { mode: 'nahaber' }
 }
 
 export async function buildDigest(o: DigestOptions): Promise<DigestRecord> {
@@ -89,13 +108,17 @@ export async function buildDigest(o: DigestOptions): Promise<DigestRecord> {
       lines.push(plan.voiceText)
     }
     const v = (text: string) => synthesizeReelVoiceEx(text, AbortSignal.timeout(20_000), { voice: anchor.voice, rate: anchor.rate }).then((x) => x.wav)
-    const introText = `NaHaber'de ${title.toLocaleLowerCase('tr-TR')}.`
+    const sig = o.signature ?? { mode: 'nahaber' as const }
+    const sigName = sig.mode === 'custom' ? sig.name?.trim() || null : null
+    const introText = sig.mode === 'nahaber' ? `NaHaber'de ${title.toLocaleLowerCase('tr-TR')}.` : sigName ? `${sigName}. ${title}.` : `${title}.`
+    const outroText = sig.mode === 'nahaber' ? "Haberlerin tamamı nahaber.com'da." : 'Takipte kalın.'
     const r = await renderDigest({
       title,
       dateLabel,
       items,
       introVoiceWav: await v(introText),
-      outroVoiceWav: await v("Haberlerin tamamı nahaber.com'da."),
+      outroVoiceWav: await v(outroText),
+      signature: sig,
       intro: o.intro === 'list' ? 'list' : isReelIntro(o.intro) ? (o.intro as ReelIntro) : 'list',
       transition: DIGEST_TRANSITIONS.includes(o.transition as DigestTransition) ? (o.transition as DigestTransition) : 'fade',
       outro: isReelOutro(o.outro) ? (o.outro as ReelOutro) : 'logo',
@@ -111,7 +134,7 @@ export async function buildDigest(o: DigestOptions): Promise<DigestRecord> {
       newsIds: ids,
       title,
       url: `https://storage.googleapis.com/${BUCKET}/videos/reels/digest_${id}.mp4`,
-      caption: digestCaption(title, dateLabel, sources.map((s) => s.headline)),
+      caption: digestCaption(title, dateLabel, sources.map((s) => s.headline), sig),
       seconds: r.seconds,
       createdAt: Date.now(),
       by: o.actorUid,

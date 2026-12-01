@@ -62,7 +62,58 @@ export function ensureFonts(root: string): void {
   fontsReady = true
 }
 
-export type Brand = { tile: Image; mark: Image }
+/** sig yoksa NaHaber markası; sig varsa imzasız (name null) ya da özel imza (ad / @kullanıcı). */
+export type Brand = { tile: Image; mark: Image; sig?: { name: string | null; handle: string | null } }
+
+export type VideoSignature = { mode: 'nahaber' | 'none' | 'custom'; name?: string; handle?: string }
+
+/** Videoda imza: NaHaber (varsayılan) · imzasız · özel ad. Logo yerine adın baş harfi ya da boş görsel. */
+export async function signatureBrand(base: Brand, sig: VideoSignature | null | undefined): Promise<Brand> {
+  if (!sig || sig.mode === 'nahaber') return base
+  const name = sig.mode === 'custom' ? (sig.name?.trim() || null) : null
+  const handle = sig.mode === 'custom' ? (sig.handle?.trim().replace(/^@/, '') || null) : null
+  const label = name ?? handle
+  const img = async (px: number) => {
+    const c = createCanvas(px, px)
+    const x = c.getContext('2d')
+    if (label) {
+      x.fillStyle = '#0b2350'
+      roundRectPath(x, 0, 0, px, px, px * 0.22)
+      x.fill()
+      x.fillStyle = '#ffffff'
+      x.font = `${Math.round(px * 0.56)}px ${FONT_XB}`
+      x.textBaseline = 'middle'
+      const ch = label.slice(0, 1).toLocaleUpperCase('tr-TR')
+      x.fillText(ch, (px - x.measureText(ch).width) / 2, px * 0.54)
+    }
+    return loadImage(await c.encode('png'))
+  }
+  return { tile: await img(256), mark: await img(96), sig: { name: label, handle } }
+}
+
+/** Markanın yazısı: NaHaber kelime işareti ya da imza adı (imzasızda hiçbir şey). */
+export function brandWord(ctx: SKRSContext2D, brand: Brand, x: number, y: number, size: number, alpha = 1, maxWidth = Infinity): number {
+  if (!brand.sig) return wordmark(ctx, x, y, size, alpha)
+  if (!brand.sig.name) return 0
+  ctx.save()
+  ctx.globalAlpha *= alpha
+  ctx.font = `${size}px ${FONT_XB}`
+  const w0 = ctx.measureText(brand.sig.name).width
+  if (w0 > maxWidth) ctx.font = `${Math.max(24, Math.floor((size * maxWidth) / w0))}px ${FONT_XB}`
+  ctx.textBaseline = 'top'
+  ctx.fillStyle = WHITE
+  ctx.fillText(brand.sig.name, x, y)
+  const w = ctx.measureText(brand.sig.name).width
+  ctx.restore()
+  return w
+}
+export function brandWordWidth(ctx: SKRSContext2D, brand: Brand, size: number): number {
+  if (!brand.sig) return wordmarkWidth(ctx, size)
+  if (!brand.sig.name) return 0
+  ctx.font = `${size}px ${FONT_XB}`
+  return ctx.measureText(brand.sig.name).width
+}
+
 export async function loadBrand(root: string): Promise<Brand> {
   const dir = path.join(root, 'src/lib/reels/assets/brand')
   return {
@@ -207,7 +258,7 @@ export function legibility(ctx: SKRSContext2D, textTop: number): void {
 /** Header: logo tile + wordmark (+ optional right pill). y offset animates it in. */
 export function header(ctx: SKRSContext2D, brand: Brand, y: number, rightLabel: string | null, pin = true): void {
   ctx.drawImage(brand.tile, SAFE.x, y, 92, 92)
-  wordmark(ctx, SAFE.x + 110, y + 20, 50)
+  brandWord(ctx, brand, SAFE.x + 110, y + 20, 50, 1, 380)
   if (!rightLabel) return
   ctx.font = `30px ${FONT_XB}`
   const pw = ctx.measureText(rightLabel).width
@@ -398,8 +449,8 @@ export function introOverlay(ctx: SKRSContext2D, brand: Brand, variant: ReelIntr
       const lk = span(t, 0.05, 0.5)
       ctx.globalAlpha *= lk
       ctx.drawImage(brand.tile, (REEL_W - 240) / 2, 700, 240, 240)
-      const ww0 = wordmarkWidth(ctx, 80)
-      wordmark(ctx, (REEL_W - ww0) / 2, 990, 80)
+      const ww0 = brandWordWidth(ctx, brand, 80)
+      brandWord(ctx, brand, (REEL_W - ww0) / 2, 990, 80)
       ctx.restore()
     }
     ctx.fillStyle = RED
@@ -434,8 +485,8 @@ export function introOverlay(ctx: SKRSContext2D, brand: Brand, variant: ReelIntr
     const out = span(t, d - 0.3, d + 0.3)
     const sc = (0.45 + 0.55 * k) * (1 + 1.6 * out)
     ctx.drawImage(brand.tile, (REEL_W - s * sc) / 2, 820 - (s * sc) / 2, s * sc, s * sc)
-    const ww = wordmarkWidth(ctx, 84)
-    wordmark(ctx, (REEL_W - ww) / 2, 1020, 84, span(t, 0.35, 0.7) * (1 - out))
+    const ww = brandWordWidth(ctx, brand, 84)
+    brandWord(ctx, brand, (REEL_W - ww) / 2, 1020, 84, span(t, 0.35, 0.7) * (1 - out))
   } else if (variant === 'soft') {
     const k = span(t, 0.05, 0.55)
     const sc = 0.9 + 0.1 * k
@@ -443,8 +494,8 @@ export function introOverlay(ctx: SKRSContext2D, brand: Brand, variant: ReelIntr
     ctx.globalAlpha *= k
     ctx.drawImage(brand.tile, (REEL_W - s * sc) / 2, 720 - (s * sc) / 2 + s / 2 - s / 2, s * sc, s * sc)
     ctx.restore()
-    const ww = wordmarkWidth(ctx, 84)
-    wordmark(ctx, (REEL_W - ww) / 2, 1020 + 16 * (1 - span(t, 0.3, 0.7)), 84, span(t, 0.3, 0.7))
+    const ww = brandWordWidth(ctx, brand, 84)
+    brandWord(ctx, brand, (REEL_W - ww) / 2, 1020 + 16 * (1 - span(t, 0.3, 0.7)), 84, span(t, 0.3, 0.7))
   } else {
     const lk = span(t, 0.0, 0.4)
     ctx.fillStyle = RED
@@ -454,8 +505,8 @@ export function introOverlay(ctx: SKRSContext2D, brand: Brand, variant: ReelIntr
     ctx.save()
     ctx.globalAlpha *= k
     ctx.drawImage(brand.tile, x, 680, s, s)
-    const ww = wordmarkWidth(ctx, 84)
-    wordmark(ctx, (REEL_W - ww) / 2 + 700 * (1 - k), 1040, 84)
+    const ww = brandWordWidth(ctx, brand, 84)
+    brandWord(ctx, brand, (REEL_W - ww) / 2 + 700 * (1 - k), 1040, 84)
     ctx.restore()
   }
   if (title) {
@@ -489,7 +540,7 @@ export function endCard(ctx: SKRSContext2D, brand: Brand, variant: ReelIntro, et
     ctx.font = `44px ${FONT_XB}`
     ctx.fillStyle = WHITE
     ctx.textBaseline = 'top'
-    const u = 'nahaber.com'
+    const u = brand.sig ? (brand.sig.handle ? `@${brand.sig.handle}` : '') : 'nahaber.com'
     ctx.fillText(u, (REEL_W - ctx.measureText(u).width) / 2, 1000)
     ctx.restore()
     ctx.restore()
@@ -509,8 +560,8 @@ export function endCard(ctx: SKRSContext2D, brand: Brand, variant: ReelIntro, et
   ctx.shadowBlur = 60
   ctx.drawImage(brand.tile, (REEL_W - s) / 2, 735 - s / 2, s, s)
   ctx.restore()
-  const ww = wordmarkWidth(ctx, 92)
-  wordmark(ctx, (REEL_W - ww) / 2, 940, 92, span(et, 0.15, 0.5))
+  const ww = brandWordWidth(ctx, brand, 92)
+  brandWord(ctx, brand, (REEL_W - ww) / 2, 940, 92, span(et, 0.15, 0.5))
   ctx.save()
   ctx.globalAlpha *= span(et, 0.35, 0.75)
   ctx.font = `40px ${FONT_MD}`
@@ -518,20 +569,22 @@ export function endCard(ctx: SKRSContext2D, brand: Brand, variant: ReelIntro, et
   ctx.textBaseline = 'top'
   ctx.fillText(cta, (REEL_W - ctx.measureText(cta).width) / 2, 1085)
   ctx.font = `46px ${FONT_XB}`
-  const url = 'nahaber.com'
+  const url = brand.sig ? (brand.sig.handle ? `@${brand.sig.handle}` : '') : 'nahaber.com'
   const uw = ctx.measureText(url).width
-  ctx.fillStyle = RED
-  roundRectPath(ctx, (REEL_W - uw) / 2 - 48, 1155, uw + 96, 92, 46)
-  ctx.fill()
-  ctx.fillStyle = WHITE
-  ctx.fillText(url, (REEL_W - uw) / 2, 1178)
+  if (url) {
+    ctx.fillStyle = RED
+    roundRectPath(ctx, (REEL_W - uw) / 2 - 48, 1155, uw + 96, 92, 46)
+    ctx.fill()
+    ctx.fillStyle = WHITE
+    ctx.fillText(url, (REEL_W - uw) / 2, 1178)
+  }
   if (outro === 'follow') {
     const fk = span(et, 0.6, 1.0)
     const pulse = 1 + 0.03 * Math.sin(et * 6)
     ctx.save()
     ctx.globalAlpha *= fk
     ctx.font = `44px ${FONT_XB}`
-    const lbl = 'Takip et  ·  @nahaber_com'
+    const lbl = brand.sig ? (brand.sig.handle ? `Takip et  ·  @${brand.sig.handle}` : 'Takip et') : 'Takip et  ·  @nahaber_com'
     const lw = ctx.measureText(lbl).width
     ctx.translate(REEL_W / 2, 1345)
     ctx.scale(pulse, pulse)

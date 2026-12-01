@@ -210,7 +210,7 @@ function MusicPreview({ name }: { name: string }) {
 
 // ── REELS-T1: template picker ───────────────────────────────────────────────
 const TEMPLATE_GLYPH: Record<ReelTemplateId, string> = {
-  klasik: '🎙️', sahadan: '🎥', orijinal: '🔊', daktilo: '⌨️', sondakika: '⚡', spor: '🏟️', analiz: '📊', temiz: '💧', temiz_orijinal: '🎞️',
+  klasik: '🎙️', sahadan: '🎥', orijinal: '🔊', daktilo: '⌨️', sondakika: '⚡', spor: '🏟️', analiz: '📊', temiz: '💧', temiz_orijinal: '🎞️', akis: '📰', vurgu: '🔥', gazete: '🗞️',
 }
 
 function TemplatePicker({ value, onChange, suggested }: { value: 'auto' | 'none' | ReelTemplateId; onChange: (v: 'auto' | 'none' | ReelTemplateId) => void; suggested: ReelTemplateId }) {
@@ -314,6 +314,8 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
   const [dOutro, setDOutro] = useState('logo')
   const [dMusic, setDMusic] = useState('modern')
   const [dPersonaMode, setDPersonaMode] = useState<'single' | 'perStyle'>('single')
+  // İmza: NaHaber / imzasız / özel (ad, @kullanıcı)
+  const [dSig, setDSig] = useState<{ mode: 'nahaber' | 'none' | 'custom'; name: string; handle: string }>({ mode: 'nahaber', name: '', handle: '' })
   const [digest, setDigest] = useState<Digest | null>(null)
 
   const loadNews = useCallback(async (query: string) => {
@@ -377,6 +379,21 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
       // ignore
     }
   }, [])
+
+  // ?mode=digest&newsIds=a,b,c — Haberler listesinde seçilen haberler «Tek videoda»
+  const digestPreset = useRef(false)
+  useEffect(() => {
+    try {
+      if (digestPreset.current || !news.length) return
+      const ids = (new URLSearchParams(window.location.search).get('newsIds') ?? '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 7)
+      if (!ids.length) return
+      digestPreset.current = true
+      setSelected(ids.map((id) => news.find((x) => x.newsId === id) ?? { newsId: id, title: id, category: '', city: null, citySlug: null, publishedAt: null, imageUrl: null, hasVideo: false, mediaOk: false, approved: false, featured: false }))
+      setMode('digest')
+    } catch {
+      // ignore
+    }
+  }, [news])
 
   // ?newsId= from the news list «Stüdyoda önizle»
   useEffect(() => {
@@ -494,6 +511,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
       music: dMusic,
       personaMode: dPersonaMode,
       personaId: personaId || null,
+      signature: dSig,
     })
     setBusy(null)
     void loadUsage()
@@ -960,6 +978,21 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                         </button>
                       ))}
                     </div>
+                  </Section>
+                  <Section title="İmza" hint={dSig.mode === 'nahaber' ? 'NaHaber logosu ve nahaber.com' : dSig.mode === 'none' ? 'logo ve adres yok' : 'sizin adınız'}>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {([['nahaber', 'NaHaber'], ['none', 'İmzasız'], ['custom', 'Özel']] as const).map(([k, l]) => (
+                        <button key={k} type="button" onClick={() => { setDSig((c) => ({ ...c, mode: k })); setDigest(null) }} className={cn('rounded-lg border px-2 py-1.5 text-[11px] font-bold', dSig.mode === k ? 'border-red-600 bg-red-50 text-red-700' : 'border-[rgb(var(--color-border))]')}>
+                          {l}
+                        </button>
+                      ))}
+                    </div>
+                    {dSig.mode === 'custom' ? (
+                      <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+                        <input value={dSig.name} maxLength={40} onChange={(e) => setDSig((c) => ({ ...c, name: e.target.value }))} placeholder="Ad (ör. Antalya Gündem)" className="rounded-lg border border-[rgb(var(--color-border))] bg-transparent px-2 py-1 text-[11px]" />
+                        <input value={dSig.handle} maxLength={31} onChange={(e) => setDSig((c) => ({ ...c, handle: e.target.value }))} placeholder="@kullanici" className="rounded-lg border border-[rgb(var(--color-border))] bg-transparent px-2 py-1 text-[11px]" />
+                      </div>
+                    ) : null}
                   </Section>
                   <Section title="Çıkış efekti">
                     <OptionGrid items={pv?.options.outros ?? ['logo', 'follow', 'short']} value={dOutro} onChange={setDOutro} labels={OUTRO_TEXT} />
