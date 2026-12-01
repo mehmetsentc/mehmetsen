@@ -57,6 +57,8 @@ import { isAdminLocalFeatured, isNationalFeaturedEligible } from '@/lib/featured
 import { parseApiResponse } from '@/lib/parseApiResponse'
 import { ManualShareFlow } from '@/components/admin/social/ManualShareFlow'
 import { NewsCardPanel } from '@/components/admin/news/NewsCardPanel'
+import { BulkAssign, DeskSettingsButton, DeskViewChips, SuggestionBox, useDeskSettings, useDeskShortcuts, useIgnoredSuggestions, type DeskSuggestion, type DeskView } from '@/components/admin/news/NewsDeskTools'
+import { newsProblems } from '@/lib/news/newsProblems'
 import { recommendTemplate, reelTemplate } from '@/lib/reels/reelTemplates'
 
 // ── Types ──────────────────────────────────────────────────────────────────
@@ -1426,6 +1428,13 @@ function AdminNewsDesktopPage() {
   const [bulkLoading, setBulkLoading] = useState(false)
   const [confirmBulkRemove, setConfirmBulkRemove] = useState(false)
   const [editingPost, setEditingPost] = useState<AdminNewsItem | null>(null)
+  // E1: görünüm (düzeltilecekler / aynı haber), öneriler, ayarlar, kısayol odağı
+  const [deskView, setDeskView] = useState<DeskView>('all')
+  const [deskSettings, setDeskSettings] = useDeskSettings()
+  const [ignoredSug, ignoreSug] = useIgnoredSuggestions()
+  const [suggestions, setSuggestions] = useState<Record<string, DeskSuggestion>>({})
+  const [focusIdx, setFocusIdx] = useState(-1)
+  const searchInputRef = useRef<HTMLInputElement>(null)
 
   // Pagination — cursor per page stored in a ref (no re-render on update)
   const pageCursorsRef = useRef<(QueryDocumentSnapshot | null)[]>([null])
@@ -2128,6 +2137,127 @@ function AdminNewsDesktopPage() {
     return haystack.includes(term)
   })
 
+  // E1 — kayıt hataları (yüklü sayfa) + öneriler + görünüm süzgeci
+  const problemsById = useMemo(() => {
+    const m: Record<string, ReturnType<typeof newsProblems>> = {}
+    for (const p of posts) {
+      const pr = newsProblems({ categoryId: p.categoryId, citySlug: p.citySlug, districtSlug: (p as { districtSlug?: string | null }).districtSlug })
+      if (pr.length) m[p.id] = pr
+    }
+    return m
+  }, [posts])
+  const needsFix = (id: string) => !!problemsById[id] || (!!suggestions[id] && !ignoredSug.has(id))
+  const fixCount = filtered.filter((p) => needsFix(p.id)).length
+  const sameCount = filtered.filter((p) => !!sameStory[p.id]).length
+  const shown = deskView === 'fix' ? filtered.filter((p) => needsFix(p.id)) : deskView === 'same' ? filtered.filter((p) => !!sameStory[p.id]) : filtered
+  const sugKey = posts.map((p) => `${p.id}:${p.categoryId}:${p.citySlug ?? ''}`).join(',')
+  useEffect(() => {
+    if (!deskSettings.suggestions || !posts.length) return
+    let cancelled = false
+    const t = setTimeout(async () => {
+      try {
+        const token = (await auth.currentUser?.getIdToken()) ?? ''
+        const res = await fetch('/api/admin/news/suggest', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({
+            items: posts.slice(0, 60).map((p) => ({
+              id: p.id,
+              title: p.title,
+              summary: p.summary ?? '',
+              content: (p.content ?? '').slice(0, 3000),
+              categoryId: p.categoryId,
+              citySlug: p.citySlug ?? '',
+              districtSlug: (p as { districtSlug?: string | null }).districtSlug ?? '',
+            })),
+          }),
+        })
+        const j = (await res.json().catch(() => ({}))) as { suggestions?: Record<string, DeskSuggestion> }
+        if (!cancelled) setSuggestions(j.suggestions ?? {})
+      } catch {
+        // öneri bilgi amaçlı; hata listeyi etkilemez
+      }
+    }, 600)
+    return () => {
+      cancelled = true
+      clearTimeout(t)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sugKey, deskSettings.suggestions])
+
+  const putNews = async (id: string, body: Record<string, unknown>) => {
+    const token = (await auth.currentUser?.getIdToken()) ?? ''
+    const res = await fetch(`/api/admin/news/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify(body) })
+    if (!res.ok) {
+      const err = (await res.json().catch(() => ({}))) as { error?: string }
+      throw new Error(err.error ?? 'Güncellenemedi')
+    }
+  }
+  const patchLocal = (id: string, body: Record<string, unknown>) =>
+    setPosts((prev) => prev.map((p) => (p.id === id ? ({ ...p, ...Object.fromEntries(Object.entries(body).map(([k, v]) => [k, v === '' ? null : v])) } as AdminNewsItem) : p)))
+  const applySuggestion = async (id: string, sug: DeskSuggestion) => {
+    const body: Record<string, unknown> = {}
+    if (sug.citySlug) Object.assign(body, { citySlug: sug.citySlug, city: sug.city ?? sug.citySlug, districtSlug: sug.districtSlug ?? '', district: sug.district ?? '' })
+    else if (sug.districtSlug) Object.assign(body, { districtSlug: sug.districtSlug, district: sug.district ?? sug.districtSlug })
+    if (sug.categoryId) Object.assign(body, { categoryId: sug.categoryId, isBreaking: sug.categoryId === 'son-dakika' })
+    try {
+      await putNews(id, body)
+      patchLocal(id, body)
+      setSuggestions((cur) => {
+        const n = { ...cur }
+        delete n[id]
+        return n
+      })
+      toast.success('Öneri uygulandı')
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Öneri uygulanamadı')
+    }
+  }
+  const bulkAssign = async (body: Record<string, unknown>) => {
+    const ids = Array.from(selected)
+    let ok = 0
+    for (const id of ids) {
+      const b = { ...body, ...(typeof body.categoryId === 'string' ? { isBreaking: body.categoryId === 'son-dakika' } : {}) }
+      try {
+        await putNews(id, b)
+        patchLocal(id, b)
+        ok++
+      } catch {
+        // tek haberin hatası diğerlerini etkilemez
+      }
+    }
+    if (ok === ids.length) toast.success(`${ok} haber güncellendi`)
+    else toast.error(`${ok}/${ids.length} haber güncellendi`)
+  }
+  const commonCitySlug = (() => {
+    const slugs = new Set(posts.filter((p) => selected.has(p.id)).map((p) => p.citySlug ?? ''))
+    return slugs.size === 1 ? Array.from(slugs)[0] || null : null
+  })()
+  const focused = focusIdx >= 0 ? shown[focusIdx] ?? null : null
+  useEffect(() => {
+    if (!focused) return
+    document.querySelector(`[data-desk-row="${focused.id}"]`)?.scrollIntoView({ block: 'nearest' })
+  }, [focused])
+  useDeskShortcuts(deskSettings.shortcuts, {
+    next: () => setFocusIdx((i) => Math.min(shown.length - 1, i + 1)),
+    prev: () => setFocusIdx((i) => Math.max(0, i - 1)),
+    toggle: () => focused && toggleSelect(focused.id),
+    approve: () => {
+      if (focused && focused.status !== 'published') void handleApprove(focused)
+    },
+    edit: () => focused && setEditingPost(focused),
+    apply: () => {
+      if (focused && suggestions[focused.id]) void applySuggestion(focused.id, suggestions[focused.id]!)
+    },
+    search: () => searchInputRef.current?.focus(),
+    fixView: () => setDeskView((v) => (v === 'fix' ? 'all' : 'fix')),
+    clear: () => {
+      setSelected(new Set())
+      setDeskView('all')
+      setFocusIdx(-1)
+    },
+  })
+
   // «Aynı haber · N kaynak» / «Yayında kopya» — liste değişince tek istek (Neon, Firestore okuması yok)
   const sameKey = posts.map((p) => p.id).join(',')
   useEffect(() => {
@@ -2466,7 +2596,7 @@ function AdminNewsDesktopPage() {
             )}
             <div className="relative max-w-64 flex-1">
               <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[rgb(var(--color-muted))]" />
-              <input type="text" value={search} onChange={e => {
+              <input ref={searchInputRef} type="text" value={search} onChange={e => {
                 const val = e.target.value
                 setSearch(val)
                 // Debounce — arama değişince kategori filtresi olmadan yeniden yükle
@@ -2487,7 +2617,9 @@ function AdminNewsDesktopPage() {
             className="flex items-center gap-1 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-2 text-sm text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]">
             <RefreshCw className={cn('h-3.5 w-3.5', loading && 'animate-spin')} />
           </button>
+          <DeskSettingsButton settings={deskSettings} onChange={setDeskSettings} />
         </div>
+        <DeskViewChips view={deskView} onView={(v) => { setDeskView(v); setFocusIdx(-1) }} fixCount={fixCount} sameCount={sameCount} />
 
         {/* Bulk actions */}
         {(selected.size > 0 || filter === 'draft' || filter === 'pending' || filter === 'review') && (
@@ -2499,6 +2631,7 @@ function AdminNewsDesktopPage() {
                 {bulkLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : <CheckCircle2 className="h-3 w-3" />}Toplu Onayla
               </button>
             )}
+            {selected.size > 0 && !confirmBulkRemove && <BulkAssign count={selected.size} commonCitySlug={commonCitySlug} onAssign={bulkAssign} />}
             {selected.size >= 2 && !confirmBulkRemove && (
               <a
                 href={`/admin/media-studio/reels?mode=digest&newsIds=${encodeURIComponent(Array.from(selected).slice(0, 7).join(','))}`}
@@ -2585,15 +2718,20 @@ function AdminNewsDesktopPage() {
                 <div key={i} className="h-16 animate-pulse rounded-xl bg-[rgb(var(--color-surface))]" />
               ))}
             </div>
-          ) : filtered.length === 0 ? (
+          ) : shown.length === 0 ? (
             <div className="py-16 text-center">
               <Newspaper className="mx-auto h-10 w-10 text-[rgb(var(--color-muted))]" />
               <p className="mt-2 text-sm text-[rgb(var(--color-muted))]">Bu filtrede haber bulunamadı</p>
             </div>
           ) : (
-            filtered.map(post => (
-              <NewsRow
+            shown.map((post, idx) => (
+              <div
                 key={post.id}
+                data-desk-row={post.id}
+                onMouseDown={() => setFocusIdx(idx)}
+                className={cn(focused?.id === post.id && 'ring-2 ring-inset ring-blue-500', deskSettings.compact && '[&_p.line-clamp-2]:hidden')}
+              >
+              <NewsRow
                 post={post}
                 selected={selected.has(post.id)}
                 onToggleSelect={() => toggleSelect(post.id)}
@@ -2610,6 +2748,15 @@ function AdminNewsDesktopPage() {
                 actionLoading={actionLoading}
                 same={sameStory[post.id]}
               />
+              {deskSettings.suggestions && (problemsById[post.id] || (suggestions[post.id] && !ignoredSug.has(post.id))) ? (
+                <SuggestionBox
+                  problems={problemsById[post.id] ?? []}
+                  suggestion={ignoredSug.has(post.id) ? null : suggestions[post.id] ?? null}
+                  onApply={(sg) => applySuggestion(post.id, sg)}
+                  onIgnore={() => ignoreSug(post.id)}
+                />
+              ) : null}
+              </div>
             ))
           )}
         </div>
