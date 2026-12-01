@@ -1,3 +1,4 @@
+import { resolveVoiceTone, toneForNews, type VoiceToneId } from './voiceTones'
 import 'server-only'
 
 /**
@@ -9,7 +10,7 @@ import 'server-only'
  * Idempotent: an existing reel with the same options is reused unless force.
  */
 import { splitBackgroundSection } from '@/lib/ai/editorial/followUp'
-import { neutralizeSocialText } from '@/lib/social/sensitiveNews'
+import { classifySensitivity, neutralizeSocialText } from '@/lib/social/sensitiveNews'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { promises as fs } from 'node:fs'
@@ -225,6 +226,8 @@ export type ReelPlan = {
   voice: string
   rate: number
   gemini: { style: string; voice: string; budgetUsd: number } | null
+  /** Seslendirme tarzı kartı (kategori / hassasiyet) */
+  tone?: VoiceToneId
   /** BRAND-CITY-1: il vurgu rengi (null = stil rengi) */
   accent: string | null
   /** BRAND-CITY-1: sesin ve müziğin nereden geldiği */
@@ -286,9 +289,16 @@ export async function planReel(src: ReelSource, opts: ReelBuildOptions = {}, one
     persona: stylePersona,
   })
   const persona = opts.personaId ? stylePersona : branded.persona
+  // Seslendirme tarzı: vefat → yavaş/müziksiz, asayiş → tarafsız, spor → enerjik …
+  const toneId = toneForNews({ categoryId: src.categoryId, title: src.headline, summary: src.summary, breaking: src.breaking, sensitivity: classifySensitivity({ title: src.headline, summary: src.summary, body: src.body }) })
+  const tone = resolveVoiceTone(toneId, settings.voiceTones)
   const intro = isReelIntro(opts.intro) ? opts.intro : isReelIntro(settings.intro) ? settings.intro : 'soft'
   const outro = isReelOutro(opts.outro) ? opts.outro : isReelOutro(settings.outro) ? settings.outro : 'logo'
-  const music = isReelMusic(opts.music) ? opts.music : branded.music ?? (isReelMusic(settings.music) ? settings.music : 'auto')
+  const music = isReelMusic(opts.music)
+    ? opts.music
+    : tone.music === 'none'
+      ? 'none'
+      : branded.music ?? (tone.music !== 'auto' ? tone.music : isReelMusic(settings.music) ? settings.music : 'auto')
   return {
     style: dir.style,
     persona,
@@ -298,10 +308,11 @@ export async function planReel(src: ReelSource, opts: ReelBuildOptions = {}, one
     outro,
     music,
     voice: isValidVoiceName(opts.voice) ? opts.voice : persona.voice,
-    rate: (opts.rate != null ? clampRate(opts.rate) : null) ?? persona.rate,
+    rate: (opts.rate != null ? clampRate(opts.rate) : null) ?? clampRate(persona.rate * tone.rateFactor) ?? persona.rate,
     gemini: settings.geminiEnabled && persona.useGemini && persona.geminiStyle
-      ? { style: persona.geminiStyle, voice: persona.geminiVoice, budgetUsd: settings.geminiMonthlyUsd ?? 10 }
+      ? { style: tone.prompt, voice: persona.geminiVoice, budgetUsd: settings.geminiMonthlyUsd ?? 10 }
       : null,
+    tone: toneId,
     accent: branded.accent,
     branding: branded.source,
     ...('note' in dir && dir.note ? { note: dir.note } : {}),

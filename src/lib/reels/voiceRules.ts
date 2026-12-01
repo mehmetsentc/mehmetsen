@@ -1,4 +1,5 @@
 import { parseCityBranding, type CityBranding } from './cityBranding'
+import { parseVoiceToneOverrides, type VoiceToneOverrides } from './voiceTones'
 /**
  * REELS-2 — pure voice selection rules for the Reels studio (no I/O).
  * Precedence: per-reel choice > category voice > studio default > env > tr-TR-Standard-D.
@@ -30,6 +31,8 @@ export type ReelVoiceSettings = {
   personas?: unknown[]
   /** BRAND-CITY-1: il / kategori ses-renk-müzik profili */
   cityBranding?: CityBranding
+  /** Seslendirme tarzı kartlarında editör düzenlemeleri */
+  voiceTones?: VoiceToneOverrides
   updatedAt?: number | null
   updatedBy?: string | null
 }
@@ -75,6 +78,7 @@ export function parseVoiceSettings(raw: unknown): ReelVoiceSettings {
     geminiMonthlyUsd: Math.min(200, Math.max(0, Number.isFinite(Number(r.geminiMonthlyUsd)) ? Number(r.geminiMonthlyUsd) : 10)),
     personas: Array.isArray(r.personas) ? r.personas.slice(0, 12) : undefined,
     cityBranding: parseCityBranding(r.cityBranding),
+    voiceTones: parseVoiceToneOverrides(r.voiceTones),
     updatedAt: typeof r.updatedAt === 'number' ? r.updatedAt : null,
     updatedBy: typeof r.updatedBy === 'string' ? r.updatedBy : null,
   }

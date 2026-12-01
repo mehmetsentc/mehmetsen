@@ -11,6 +11,8 @@ import { auth } from '@/lib/firebase/auth'
 import { tierForVoice } from '@/lib/reels/ttsQuotaRules'
 import { ManualShareFlow } from './ManualShareFlow'
 import { ReelsVoiceLibrary } from './ReelsVoiceLibrary'
+import { VoiceTonesPanel } from './VoiceTonesPanel'
+import type { VoiceToneOverrides } from '@/lib/reels/voiceTones'
 import { GENDER_TEXT, reelsCall, reelsJob, TIER_TEXT, voiceLabel, type VoicesResponse } from './reelsApi'
 
 type ReelResult = {
@@ -60,6 +62,7 @@ export function ReelsStudioPanel() {
   const [voices, setVoices] = useState<VoicesResponse | null>(null)
   const [voicePick, setVoicePick] = useState('') // '' = automatic (category / default)
   const [showLibrary, setShowLibrary] = useState(false)
+  const [showTones, setShowTones] = useState(false)
   const [q, setQ] = useState('')
   const [news, setNews] = useState<NewsPick[]>([])
   const [newsLoading, setNewsLoading] = useState(false)
@@ -193,7 +196,13 @@ export function ReelsStudioPanel() {
           <button type="button" onClick={() => setShowLibrary((x) => !x)} className="text-xs underline">
             {showLibrary ? 'Ses kütüphanesini gizle' : 'Sesleri dinle / varsayılanı değiştir'}
           </button>
+          <button type="button" onClick={() => setShowTones((x) => !x)} className="text-xs underline">
+            {showTones ? 'Seslendirme tarzlarını gizle' : 'Seslendirme tarzları (kategoriye göre ton)'}
+          </button>
         </div>
+      ) : null}
+      {voices && showTones ? (
+        <VoiceTonesPanel initial={(voices.settings as { voiceTones?: VoiceToneOverrides }).voiceTones} onSaved={() => void loadVoices()} />
       ) : null}
       {voices && showLibrary ? (
         <ReelsVoiceLibrary data={voices} onSaved={() => void loadVoices()} onUsageChange={() => void loadUsage()} />
