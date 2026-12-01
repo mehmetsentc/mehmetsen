@@ -19,9 +19,9 @@ export type ReelAudioMode = 'voice_then_video' | 'video_then_voice' | 'video_onl
  * intro = REELS-16: the headline only for the first 3 s, then the clean original video (the story is in the post text) ·
  * clean = REELS-T2: no text at all — full-frame picture with only the faint drifting NaHaber watermark, no end card
  */
-export type ReelTextStyle = 'captions' | 'typewriter' | 'ticker' | 'intro' | 'clean'
+export type ReelTextStyle = 'captions' | 'typewriter' | 'ticker' | 'intro' | 'clean' | 'akis' | 'vurgu' | 'gazete'
 
-export type ReelTemplateId = 'klasik' | 'sahadan' | 'orijinal' | 'daktilo' | 'sondakika' | 'spor' | 'analiz' | 'temiz' | 'temiz_orijinal'
+export type ReelTemplateId = 'klasik' | 'sahadan' | 'orijinal' | 'daktilo' | 'sondakika' | 'spor' | 'analiz' | 'temiz' | 'temiz_orijinal' | 'akis' | 'vurgu' | 'gazete'
 
 export type ReelTemplate = {
   id: ReelTemplateId
@@ -36,6 +36,33 @@ export type ReelTemplate = {
 }
 
 export const REEL_TEMPLATES: ReelTemplate[] = [
+  {
+    id: 'akis',
+    label: 'Akış',
+    description: 'Tam ekran görüntü; büyük beyaz başlık, ardından ortada kelime kelime akan alt yazı. Yer · tarih damgası, hassas haberde uyarı. Gündem, asayiş, dünya.',
+    audioMode: 'voice_then_video',
+    textStyle: 'akis',
+    music: 'auto',
+    needsVideoAudio: false,
+  },
+  {
+    id: 'vurgu',
+    label: 'Vurgu',
+    description: 'Bir-iki kelimelik dev, vurgulu alt yazı; rakam ve kilit kelime renkli. Hızlı geçişler. Spor, magazin, çarpıcı açıklamalar.',
+    audioMode: 'voice_then_video',
+    textStyle: 'vurgu',
+    music: 'auto',
+    needsVideoAudio: false,
+  },
+  {
+    id: 'gazete',
+    label: 'Gazete',
+    description: 'Beyaz kutularda serif başlık (daktilo), siyah kutulu alt yazı, kategori etiketi. Sakin tempo. Siyaset, ekonomi, analiz, vefat.',
+    audioMode: 'voice_then_video',
+    textStyle: 'gazete',
+    music: 'sakin',
+    needsVideoAudio: false,
+  },
   {
     id: 'klasik',
     label: 'Klasik Anlatım',
@@ -134,13 +161,18 @@ export function templateHasVoice(t: Pick<ReelTemplate, 'audioMode'>): boolean {
   return t.audioMode === 'voice_then_video' || t.audioMode === 'video_then_voice'
 }
 
-/** «Otomatik»: the template the studio suggests for a story. */
-export function recommendTemplate(s: { breaking?: boolean; style?: ReelStyle | null; hasVideo?: boolean }): ReelTemplateId {
+/**
+ * «Otomatik»: haberin türüne göre şablon (Aralık 2026 — haber tarzları).
+ * Son dakika → Son Dakika · spor / magazin → Vurgu · siyaset / ekonomi / analiz / hassas → Gazete ·
+ * diğer (gündem, asayiş, dünya, yerel) → Akış.
+ */
+export function recommendTemplate(s: { breaking?: boolean; style?: ReelStyle | null; hasVideo?: boolean; categoryId?: string | null; sensitive?: boolean }): ReelTemplateId {
   if (s.breaking) return 'sondakika'
-  if (s.style === 'spor' && s.hasVideo) return 'spor'
-  if (s.style === 'analiz') return 'analiz'
-  if (s.hasVideo) return 'sahadan'
-  return 'klasik'
+  const c = (s.categoryId ?? '').toLocaleLowerCase('tr').replace(/ğ/g, 'g').replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/ç/g, 'c')
+  if (s.sensitive) return 'gazete'
+  if (s.style === 'spor' || s.style === 'magazin' || /spor|futbol|basketbol|voleybol|magazin/.test(c)) return 'vurgu'
+  if (s.style === 'analiz' || /siyaset|ekonomi|finans|borsa|analiz|saglik|egitim/.test(c)) return 'gazete'
+  return 'akis'
 }
 
 /**

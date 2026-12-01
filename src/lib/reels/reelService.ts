@@ -519,13 +519,17 @@ export async function buildReelForNews(newsId: string, opts: ReelBuildOptions = 
   const planned = await planReel(src, opts)
   // REELS-T1: template → sound / text style / music (explicit studio music still wins)
   const hasStoryVideo = !!(src.mediaAllowed && src.videoUrl)
-  const tplId: ReelTemplateId | null = isReelTemplateId(opts.template)
-    ? opts.template
-    : opts.template === 'auto'
-      ? recommendTemplate({ breaking: src.breaking, style: planned.style, hasVideo: hasStoryVideo })
+  // Otomasyon / paylaşım / TikTok şablon vermez (undefined) → haberin kendisine göre en uygun şablon.
+  // Stüdyoda «şablonsuz» seçimi null gelir ve şablonsuz kalır.
+  const tplReq = opts.template === undefined ? 'auto' : opts.template
+  const tplId: ReelTemplateId | null = isReelTemplateId(tplReq)
+    ? tplReq
+    : tplReq === 'auto'
+      ? recommendTemplate({ breaking: src.breaking, style: planned.style, hasVideo: hasStoryVideo, categoryId: src.categoryId, sensitive: planned.tone === 'vefat' || planned.tone === 'asayis' && classifySensitivity({ title: src.headline, summary: src.summary }).level >= 2 })
       : null
   const tpl: ReelTemplate | null = tplId ? reelTemplate(!hasStoryVideo && reelTemplate(tplId).needsVideoAudio ? fallbackTemplate(tplId) : tplId) : null
-  const plan: ReelPlan = tpl && !isReelMusic(opts.music) ? { ...planned, music: tpl.music } : planned
+  // seslendirme tarzı «müziksiz» dediyse (vefat, afet) şablon müziği eklenmez
+  const plan: ReelPlan = tpl && !isReelMusic(opts.music) && planned.music !== 'none' ? { ...planned, music: tpl.music } : planned
   const withVoice = !tpl || templateHasVoice(tpl)
   const base = {
     newsId,
@@ -588,6 +592,7 @@ export async function buildReelForNews(newsId: string, opts: ReelBuildOptions = 
       // REELS-13: the spoken script as on-screen captions (sentence by sentence)
       captions: plan.voiceText,
       accent: plan.accent,
+      sensitive: classifySensitivity({ title: src.headline, summary: src.summary }).level >= 2,
       ...(tpl ? { audioMode: tpl.audioMode, textStyle: tpl.textStyle } : {}),
     })
     // REELS-14: a video reel that cannot finish inside the background job (800 s)

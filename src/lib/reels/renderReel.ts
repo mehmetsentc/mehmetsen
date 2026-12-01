@@ -49,6 +49,8 @@ export type ReelInput = {
   textStyle?: import('./reelTemplates').ReelTextStyle
   /** BRAND-CITY-1: il vurgu rengi (son dakikada yok sayılır). */
   accent?: string | null
+  /** Hassas haber (ölüm / ağır şiddet): haber tarzlarında «Hassas görüntü» uyarısı */
+  sensitive?: boolean
 }
 
 export type ReelResult = { mp4: Buffer; seconds: number; timeline: ReelTimeline }

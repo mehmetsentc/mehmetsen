@@ -15,10 +15,11 @@ describe('REELS-T1 templates', () => {
   })
   it('suggests by story type', () => {
     expect(recommendTemplate({ breaking: true, hasVideo: true })).toBe('sondakika')
-    expect(recommendTemplate({ style: 'spor', hasVideo: true })).toBe('spor')
-    expect(recommendTemplate({ hasVideo: true })).toBe('sahadan')
-    expect(recommendTemplate({ style: 'analiz' })).toBe('analiz')
-    expect(recommendTemplate({})).toBe('klasik')
+    // Aralık 2026: otomatik seçim haber tarzlarına (Akış / Vurgu / Gazete) geçti
+    expect(recommendTemplate({ style: 'spor', hasVideo: true })).toBe('vurgu')
+    expect(recommendTemplate({ hasVideo: true })).toBe('akis')
+    expect(recommendTemplate({ style: 'analiz' })).toBe('gazete')
+    expect(recommendTemplate({})).toBe('akis')
   })
   it('falls back when the story has no video sound, keeping the voice rule', () => {
     expect(fallbackTemplate('sahadan')).toBe('klasik')
@@ -55,5 +56,14 @@ describe('REELS-T1 audio graphs', () => {
     const g = templateAudioGraph({ ...base, mode: 'video_only', videoAudio: true })
     expect(g).toContain('[4:a]')
     expect(g).toContain('[vsc]sidechaincompress')
+  })
+})
+
+describe('recommendTemplate — Türkçe kategori adı', () => {
+  it('«Sağlık» / «Eğitim» etiketleri Gazete, «Spor» Vurgu', () => {
+    expect(recommendTemplate({ categoryId: 'Sağlık' })).toBe('gazete')
+    expect(recommendTemplate({ categoryId: 'Eğitim' })).toBe('gazete')
+    expect(recommendTemplate({ categoryId: 'Spor' })).toBe('vurgu')
+    expect(recommendTemplate({ categoryId: 'Gündem' })).toBe('akis')
   })
 })

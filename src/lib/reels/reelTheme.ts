@@ -34,6 +34,11 @@ export const STYLE_ACCENT: Record<ReelStyle, string> = {
 }
 export const FONT_XB = 'NaHaberInterXB'
 export const FONT_MD = 'NaHaberInterMD'
+/** Haber tarzı şablonlar (Akış / Vurgu / Gazete) */
+export const FONT_ANTON = 'NaHaberAnton'
+export const FONT_CASLON = 'NaHaberCaslon'
+export const FONT_CASLON_B = 'NaHaberCaslonB'
+export const FONT_SERIF = 'NaHaberSerif'
 /**
  * Instagram / Facebook safe zones (1080×1920). Tall phones fill the screen, cropping
  * ~55px per side; the status bar + back/camera icons cover the top ~240px; the
@@ -50,6 +55,10 @@ export function ensureFonts(root: string): void {
   const dir = path.join(root, 'src/lib/reels/assets/fonts')
   GlobalFonts.registerFromPath(path.join(dir, 'Inter-ExtraBold.ttf'), FONT_XB)
   GlobalFonts.registerFromPath(path.join(dir, 'Inter-Medium.ttf'), FONT_MD)
+  GlobalFonts.registerFromPath(path.join(dir, 'Anton-Regular.ttf'), FONT_ANTON)
+  GlobalFonts.registerFromPath(path.join(dir, 'LibreCaslonText-Regular.ttf'), FONT_CASLON)
+  GlobalFonts.registerFromPath(path.join(dir, 'LibreCaslonText-Bold.ttf'), FONT_CASLON_B)
+  GlobalFonts.registerFromPath(path.join(dir, 'SourceSerif4-SemiBold.ttf'), FONT_SERIF)
   fontsReady = true
 }
 
@@ -616,11 +625,16 @@ export function presenterCard(ctx: SKRSContext2D, p: { name: string; title?: str
 }
 
 /** Decode a video into full-frame RGBA frames (looped when short). */
-export async function* videoFrames(ffmpeg: string, file: string, n: number, w = REEL_W, h = REEL_H): AsyncGenerator<Uint8Array> {
+export async function* videoFrames(ffmpeg: string, file: string, n: number, w = REEL_W, h = REEL_H, fit?: { centerY: number }): AsyncGenerator<Uint8Array> {
+  // REELS-11: fast scaler — the frame is redrawn under text anyway; big sources were the slow part
+  const fill = `fps=${REEL_FPS},scale=${w}:${h}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${w}:${h}`
+  // Haber tarzları: yatay video kırpılmaz — tam genişlik, bulanık / koyu zemin üstünde
+  const contain = fit
+    ? `fps=${REEL_FPS},split[a][b];[a]scale=${Math.round(w / 8)}:${Math.round(h / 8)}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${Math.round(w / 8)}:${Math.round(h / 8)},boxblur=6:2,scale=${w}:${h}:flags=fast_bilinear,eq=brightness=-0.18[bg];[b]scale=${w}:-2:flags=fast_bilinear[fg];[bg][fg]overlay=0:'max(0,min(H-h,${Math.round(h * fit.centerY)}-h/2))'`
+    : ''
   const proc = spawn(ffmpeg, [
     '-v', 'error', '-stream_loop', '-1', '-i', file, '-t', (n / REEL_FPS).toFixed(3),
-    // REELS-11: fast scaler — the frame is redrawn under text anyway; big sources were the slow part
-    '-vf', `fps=${REEL_FPS},scale=${w}:${h}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${w}:${h}`,
+    ...(fit ? ['-filter_complex', contain] : ['-vf', fill]),
     '-f', 'rawvideo', '-pix_fmt', 'rgba', '-',
   ], { stdio: ['ignore', 'pipe', 'inherit'] })
   const size = w * h * 4

@@ -28,6 +28,7 @@ import {
 import type { ReelInput, ReelResult } from './renderReel'
 import { summaryOptions } from './headlineCard'
 import { sentencesOf } from './director'
+import { drawNewsStyle, flashAlpha, isNewsStyle, slideTransitionOf, transitionSeconds, wordChunks } from './newsStyles'
 import { WATERMARK as STORY_WATERMARK } from '@/lib/story/storyFfmpeg'
 
 /** REELS-9: text is never cut — the size steps down until the whole headline fits. */
@@ -107,7 +108,7 @@ export function captionWindows(chunks: string[], voiceStart: number, voiceSec: n
 }
 
 /** Duration + audio presence of a local file or URL (ffmpeg -i banner). */
-export async function probeMedia(ffmpeg: string, src: string): Promise<{ duration: number; hasAudio: boolean }> {
+export async function probeMedia(ffmpeg: string, src: string): Promise<{ duration: number; hasAudio: boolean; width?: number; height?: number }> {
   return new Promise((resolve) => {
     const p = spawn(ffmpeg, ['-hide_banner', '-i', src], { stdio: ['ignore', 'ignore', 'pipe'] })
     let err = ''
@@ -117,7 +118,10 @@ export async function probeMedia(ffmpeg: string, src: string): Promise<{ duratio
       clearTimeout(timer)
       const m = err.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/)
       const duration = m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) : 0
-      resolve({ duration, hasAudio: /Stream #\d+:\d+.*Audio:/.test(err) })
+      const v = err.match(/Stream #\d+:\d+[^\n]*Video:[^\n]*?\b(\d{2,5})x(\d{2,5})\b/)
+      const rot = /rotate\s*:\s*-?(90|270)|displaymatrix: rotation of -?90/.test(err)
+      const dims = v ? (rot ? { width: Number(v[2]), height: Number(v[1]) } : { width: Number(v[1]), height: Number(v[2]) }) : {}
+      resolve({ duration, hasAudio: /Stream #\d+:\d+.*Audio:/.test(err), ...dims })
     })
     p.on('error', () => { clearTimeout(timer); resolve({ duration: 0, hasAudio: false }) })
   })
@@ -495,6 +499,8 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
     // REELS-T2: «clean» — no text, no bands; only the drifting NaHaber watermark.
     // OUTRO-ALL: every reel (clean included) closes with the nahaber.com end card.
     const clean = textStyle === 'clean'
+    // Haber tarzları (Akış / Vurgu / Gazete): kendi yazı düzeni, tarza göre foto geçişi ve video yerleşimi
+    const ns = isNewsStyle(textStyle) ? textStyle : null
     const endS = END_S
     const hasVoiceWav = !!input.voiceWav && input.voiceWav.length > 44
     if (!hasVoiceWav && (mode === 'voice_then_video' || mode === 'video_then_voice')) mode = 'music_only'
@@ -553,6 +559,7 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
     const capSec = spoken ? voiceSec : Math.max(2, endStart - capStart - 0.4)
     const capText = input.captions?.trim() || (spoken ? '' : input.summary?.trim() || '')
     const capWin = capText && textStyle !== 'ticker' && textStyle !== 'intro' ? captionWindows(captionChunks(capText), capStart, capSec) : []
+    const nsChunks = ns ? wordChunks(capWin, ns === 'vurgu' ? 2 : ns === 'akis' ? 3 : 9, ns === 'vurgu' ? 14 : ns === 'akis' ? 22 : 64) : []
     const sumAt = !spoken
       ? capStart
       : capWin.length > 1
@@ -662,7 +669,12 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
     }
     const nSlides = Math.max(1, Math.min(slides.length, Math.floor(endStart / SLIDE_MIN_S) || 1))
     const slideLen = endStart / nSlides
-    const vid = input.media.kind === 'video' ? videoFrames(ffmpeg, input.media.path, frames, REEL_W, REEL_H) : null
+    // yatay video Akış / Gazete'de kırpılmaz (tam genişlik, bulanık zemin); Vurgu yakın kadraj (doldurur)
+    const landscape = !!pm?.width && !!pm?.height && pm.width > pm.height * 1.05
+    const fit = ns && ns !== 'vurgu' && landscape ? { centerY: 0.3 } : undefined
+    const vid = input.media.kind === 'video' ? videoFrames(ffmpeg, input.media.path, frames, REEL_W, REEL_H, fit) : null
+    const slideTr = slideTransitionOf(ns)
+    const trS = ns ? transitionSeconds(slideTr) : SLIDE_FADE_S
     const vidCanvas = createCanvas(REEL_W, REEL_H)
     const vctx = vidCanvas.getContext('2d')
     const vidData = vctx.createImageData(REEL_W, REEL_H)
@@ -694,18 +706,70 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
       else if (slides.length) {
         const idx = Math.min(nSlides - 1, Math.floor(Math.min(t, endStart - 0.001) / slideLen))
         const local = clamp01((t - idx * slideLen) / slideLen)
-        drawSlide(ctx, slides[idx]!, local)
-        // cross-fade into the next photo
-        const fadeIn = idx + 1 < nSlides ? span(t, (idx + 1) * slideLen - SLIDE_FADE_S, (idx + 1) * slideLen) : 0
-        if (fadeIn > 0) {
+        const fadeIn = idx + 1 < nSlides ? span(t, (idx + 1) * slideLen - trS, (idx + 1) * slideLen) : 0
+        if (ns && slideTr === 'push' && fadeIn > 0) {
+          // itme: eski foto sola kayar, yenisi sağdan girer
+          const e = fadeIn * fadeIn * (3 - 2 * fadeIn)
           ctx.save()
-          ctx.globalAlpha *= fadeIn
+          ctx.translate(-REEL_W * e, 0)
+          drawSlide(ctx, slides[idx]!, local)
+          ctx.restore()
+          ctx.save()
+          ctx.translate(REEL_W * (1 - e), 0)
           drawSlide(ctx, slides[idx + 1]!, 0)
           ctx.restore()
+        } else if (ns && slideTr === 'punch' && fadeIn > 0) {
+          // yakınlaşarak geçiş + beyaz flaş
+          if (fadeIn < 0.5) drawSlide(ctx, slides[idx]!, local + fadeIn)
+          else {
+            const z = 1.18 - 0.18 * (fadeIn - 0.5) * 2
+            ctx.save()
+            ctx.translate(REEL_W / 2, REEL_H / 2)
+            ctx.scale(z, z)
+            ctx.translate(-REEL_W / 2, -REEL_H / 2)
+            drawSlide(ctx, slides[idx + 1]!, 0)
+            ctx.restore()
+          }
+          ctx.fillStyle = `rgba(255,255,255,${flashAlpha(fadeIn)})`
+          ctx.fillRect(0, 0, REEL_W, REEL_H)
+        } else {
+          drawSlide(ctx, slides[idx]!, local)
+          // cross-fade into the next photo
+          if (fadeIn > 0) {
+            ctx.save()
+            ctx.globalAlpha *= fadeIn
+            drawSlide(ctx, slides[idx + 1]!, 0)
+            ctx.restore()
+          }
         }
       }
       else brandBackground(ctx, brand, t, p, accent, input.category)
 
+      if (ns) {
+        drawNewsStyle(ctx, {
+          t,
+          style: ns,
+          headline: input.headline,
+          category: input.category,
+          place: input.place ?? null,
+          dateLabel: input.dateLabel ?? null,
+          breaking: !!input.breaking,
+          sensitive: !!input.sensitive,
+          accent: input.breaking ? RED : accent,
+          // Akış / Vurgu: başlık en çok ~3,5 sn (konuşma başladıktan sonra); Gazete: başlık kutusu kalır
+          headOut: ns === 'gazete' ? textOut : Math.min(endStart, Math.max(voiceStart + 3.5, Math.min(sumAt, voiceStart + 4.5))),
+          textOut,
+          chunks: nsChunks,
+          mark: brand.mark,
+        })
+        ctx.fillStyle = 'rgba(255,255,255,0.18)'
+        ctx.fillRect(0, 0, REEL_W, 5)
+        ctx.fillStyle = input.breaking ? RED : accent
+        ctx.fillRect(0, 0, REEL_W * clamp01(t / endStart), 5)
+        endCard(ctx, brand, t - endStart, outro)
+        await enc.frame(canvas.data())
+        continue
+      }
       if (clean) {
         if (watermark && t < endStart) drawWatermark(ctx, watermark, t)
         endCard(ctx, brand, t - endStart, outro)

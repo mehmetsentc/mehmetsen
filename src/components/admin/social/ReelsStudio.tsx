@@ -423,7 +423,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
     })
 
   // REELS-T1: the template the studio will use (Otomatik = suggested by the story)
-  const suggestedTpl: ReelTemplateId = mode === 'upload' && ownVideo ? 'sahadan' : recommendTemplate({ hasVideo: picked?.videoKind === 'file' || (!!picked?.hasVideo && picked?.videoKind == null) })
+  const suggestedTpl: ReelTemplateId = mode === 'upload' && ownVideo ? 'sahadan' : recommendTemplate({ hasVideo: picked?.videoKind === 'file' || (!!picked?.hasVideo && picked?.videoKind == null), categoryId: picked?.category ?? null })
   const effectiveTpl: ReelTemplateId | null = template === 'auto' ? suggestedTpl : template === 'none' ? null : template
   const tplVoice = !effectiveTpl || templateHasVoice(reelTemplate(effectiveTpl))
 
