@@ -8,7 +8,8 @@
  * - Masa kaydı (eventDesk/{eventId}): editörün eklediği kapak, medya, eksik bilgiler, not, tarih düzeltmesi,
  *   gizleme ve oluşturulan haber. Etkinlik belgesine yazılmaz (günlük senkron üzerine yazar).
  */
-import type { EventCategory, NaEvent } from '@/types/event'
+import type { EventCategory, NaEvent, TicketOffer } from '@/types/event'
+import { sameEventAcrossSources, sourceLabel, sourceTrust } from '@/lib/eventDedupe'
 
 export const SUSPICIOUS_AFTER_DAYS = 730
 
@@ -209,6 +210,8 @@ export type DeskItem = {
   coverUrl: string | null
   description: string
   ticketUrl: string | null
+  /** Aynı etkinliği satan platformlar; ilki yayınlanan kaydın bilet sayfası. */
+  offers: TicketOffer[]
   organizer: string | null
   desk: DeskRecord
   hasImage: boolean
@@ -250,7 +253,7 @@ export function buildDesk(
   const from = startOfTodayIstanbul(now)
   const limit = now + SUSPICIOUS_AFTER_DAYS * 86400_000
   const suspects: SuspectItem[] = []
-  type Acc = DeskItem & { _day: string; _key: string }
+  type Acc = DeskItem & { _day: string; _key: string; _ev: NaEvent; _srcs: Set<string> }
   const byDay = new Map<string, Acc>()
 
   for (const e of events) {
@@ -280,6 +283,8 @@ export function buildDesk(
       if (!prev.ticketUrl && e.ticketUrl) prev.ticketUrl = e.ticketUrl
       if ((e.description?.length ?? 0) > prev.description.length) prev.description = e.description
       if (startsAt < prev.startsAt) prev.startsAt = startsAt
+      addOffer(prev.offers, e)
+      prev._srcs.add((e.source || 'firestore').toLowerCase())
       continue
     }
     byDay.set(key, {
@@ -302,12 +307,40 @@ export function buildDesk(
       coverUrl: e.coverImageUrl ?? null,
       description: e.description ?? '',
       ticketUrl: e.ticketUrl ?? null,
+      offers: addOffer([], e),
       organizer: e.organizer ?? null,
       desk,
+      _ev: { ...e, startsAt },
+      _srcs: new Set([(e.source || 'firestore').toLowerCase()]),
       hasImage: false,
       completeness: { percent: 0, missing: [] },
     })
   }
+
+  // Farklı platformlarda aynı gün yayımlanan aynı etkinlik → tek kayıt (görselli, en güvenilir kaynak öne)
+  // diğer platformların bilet sayfaları «offers» olarak kalır.
+  const accs = [...byDay.values()].sort((a, b) => accPriority(b) - accPriority(a))
+  const merged = new Set<Acc>()
+  for (let i = 0; i < accs.length; i++) {
+    const w = accs[i]!
+    if (merged.has(w)) continue
+    for (let j = i + 1; j < accs.length; j++) {
+      const o = accs[j]!
+      if (merged.has(o) || [...o._srcs].some((x) => w._srcs.has(x))) continue
+      if (!sameEventAcrossSources(w._ev, o._ev)) continue
+      merged.add(o)
+      w.ids.push(...o.ids)
+      for (const x of o.sources) if (!w.sources.includes(x)) w.sources.push(x)
+      for (const x of o._srcs) w._srcs.add(x)
+      for (const v of o.venues) if (!w.venues.some((u) => normTitle(u) === normTitle(v))) w.venues.push(v)
+      for (const of of o.offers) if (!w.offers.some((p) => p.source === of.source || p.url === of.url)) w.offers.push(of)
+      if (!w.coverUrl && o.coverUrl) w.coverUrl = o.coverUrl
+      if (!w.ticketUrl && o.ticketUrl) w.ticketUrl = o.ticketUrl
+      if (o.description.length > w.description.length && w.description.length < 40) w.description = o.description
+      if (!w.organizer && o.organizer) w.organizer = o.organizer
+    }
+  }
+  for (const [k, v] of byDay) if (merged.has(v)) byDay.delete(k)
 
   // Art arda günlerde tekrar eden aynı etkinlik (aynı başlık + il + mekân) → «her gün»
   const runs = new Map<string, Acc[]>()
@@ -355,10 +388,23 @@ export function buildDesk(
     it.completeness = completenessOf(it, it.desk, it.hasImage)
     delete (it as Partial<Acc>)._day
     delete (it as Partial<Acc>)._key
+    delete (it as Partial<Acc>)._ev
+    delete (it as Partial<Acc>)._srcs
   }
   out.sort((a, b) => a.startsAt.localeCompare(b.startsAt) || a.title.localeCompare(b.title, 'tr'))
   suspects.sort((a, b) => b.startsAt.localeCompare(a.startsAt))
   return { items: out, suspects }
+}
+
+function addOffer(list: TicketOffer[], e: NaEvent): TicketOffer[] {
+  const source = (e.source || 'firestore').toLowerCase()
+  if (e.ticketUrl && !list.some((p) => p.source === source || p.url === e.ticketUrl)) list.push({ source, label: sourceLabel(e), url: e.ticketUrl, eventId: e.id })
+  return list
+}
+/** Yayınlanacak kaydın önceliği: görsel (masa görseli dahil) > kaynak güvenilirliği > açıklama. */
+function accPriority(a: { coverUrl: string | null; desk: DeskRecord; _ev: NaEvent; description: string }): number {
+  const img = !!(a.desk.coverUrl || a.coverUrl || a.desk.media.some((m) => m.kind === 'image'))
+  return (img ? 10_000 : 0) + sourceTrust(a._ev.source) * 10 + (a.description.length >= 40 ? 1 : 0)
 }
 
 function dayDiff(a: string, b: string): number {

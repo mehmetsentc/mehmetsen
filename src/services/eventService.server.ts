@@ -222,6 +222,16 @@ export async function getCityEventById(id: string, citySlug?: string): Promise<N
         return null
       }
     }
+    // Aynı etkinliği satan diğer platformlar: önbellekteki il listesinden (ek okuma yok)
+    const slug = (citySlug ?? event.citySlug ?? '').trim().toLowerCase()
+    if (slug) {
+      const list = await getCityEventsServer(slug).catch(() => [] as NaEvent[])
+      const hit = list.find((x) => x.id === event.id || x.offers?.some((o) => o.eventId === event.id))
+      if (hit?.offers && hit.offers.length > 1) {
+        const own = hit.offers.find((o) => o.eventId === event.id)
+        return { ...event, offers: own ? [own, ...hit.offers.filter((o) => o !== own)] : hit.offers }
+      }
+    }
     return event
   } catch (error) {
     console.warn('[eventService.server] getCityEventById failed:', error)

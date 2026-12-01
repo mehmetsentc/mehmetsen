@@ -1,4 +1,4 @@
-import type { NaEvent } from '@/types/event'
+import type { NaEvent, TicketOffer } from '@/types/event'
 
 /**
  * Client-safe event identity + dedupe helpers (no env/secret access), shared by
@@ -114,6 +114,7 @@ const DISPLAY_TIME_WINDOW_MIN = 2
 function foldDisplay(value: string): string {
   return value
     .toLocaleLowerCase('tr-TR')
+    .replace(/ı/g, 'i')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-z0-9]+/g, ' ')
@@ -184,17 +185,107 @@ function sameDisplayOccurrence(a: NaEvent, b: NaEvent): boolean {
   return titlesCompatible(a.title, b.title)
 }
 
+/**
+ * Kaynak güvenilirliği (yüksek = önce). Editörün kendi kaydı en önde; resmî / büyük bilet
+ * platformları sonra; toplayıcı siteler en sonda. Listede olmayan kaynak 40 sayılır.
+ */
+export const EVENT_SOURCE_TRUST: Record<string, number> = {
+  firestore: 120,
+  admin: 120,
+  'init-script': 110,
+  biletix: 100,
+  passo: 96,
+  ticketmaster: 92,
+  biletinial: 90,
+  mobilet: 85,
+  bubilet: 80,
+  biletino: 72,
+  bugece: 70,
+  etkinlikio: 50,
+  generic: 30,
+}
+export const sourceTrust = (source?: string): number => EVENT_SOURCE_TRUST[(source || 'firestore').toLowerCase()] ?? 40
+
+const SOURCE_LABEL: Record<string, string> = { biletix: 'Biletix', passo: 'Passo', ticketmaster: 'Ticketmaster', biletinial: 'Biletinial', mobilet: 'Mobilet', bubilet: 'Bubilet', biletino: 'Biletino', bugece: 'Bugece', etkinlikio: 'etkinlik.io' }
+export function sourceLabel(e: Pick<NaEvent, 'source' | 'provider'>): string {
+  const s = (e.source || 'firestore').toLowerCase()
+  if (SOURCE_LABEL[s]) return SOURCE_LABEL[s]
+  if (e.provider) return e.provider
+  if (['firestore', 'admin', 'init-script'].includes(s)) return 'NaHaber'
+  return s.charAt(0).toUpperCase() + s.slice(1)
+}
+
+/** Yayınlanacak kayıt: önce görseli olan, sonra güvenilir kaynak, sonra dolu kayıt. */
+export function eventPriority(e: NaEvent): number {
+  return (e.coverImageUrl ? 10_000 : 0) + sourceTrust(e.source) * 10 + richness(e) + (e.venue ? 2 : 0)
+}
+
+function offersOf(e: NaEvent): TicketOffer[] {
+  if (e.offers?.length) return e.offers
+  return e.ticketUrl ? [{ source: (e.source || 'firestore').toLowerCase(), label: sourceLabel(e), url: e.ticketUrl, eventId: e.id }] : []
+}
+
+/** İki kopyayı birleştirir: kazanan yayınlanır, diğerinin bilet sayfası seçenek olur. */
 function pickRicher(a: NaEvent, b: NaEvent): NaEvent {
-  const score = (event: NaEvent) => richness(event) + (event.venue ? 2 : 0)
-  const winner = score(b) > score(a) ? b : a
+  const winner = eventPriority(b) > eventPriority(a) ? b : a
   const loser = winner === a ? b : a
+  const offers: TicketOffer[] = []
+  for (const o of [...offersOf(winner), ...offersOf(loser)].sort((x, y) => (x.eventId === winner.id ? -1 : 0) - (y.eventId === winner.id ? -1 : 0) || sourceTrust(y.source) - sourceTrust(x.source))) {
+    if (!offers.some((p) => p.source === o.source || p.url === o.url)) offers.push(o)
+  }
   return {
     ...winner,
     coverImageUrl: winner.coverImageUrl || loser.coverImageUrl,
     ticketUrl: winner.ticketUrl || loser.ticketUrl,
     venue: winner.venue || loser.venue,
     address: winner.address || loser.address,
+    description: (winner.description?.length ?? 0) >= 40 ? winner.description : loser.description || winner.description,
+    ...(offers.length ? { offers } : {}),
   }
+}
+
+/** Başlık kelimeleri (2+ harf, sık geçen dolgu sözcükleri hariç). */
+const STOP = new Set(['konser', 'konseri', 'concert', 'live', 'canli', 'performans', 'gosteri', 'show', 'tour', 'turne', 'ile', 've', 'the', 'and', 'with', 'feat', 'ft', 'special', 'ozel', 'etkinlik', 'etkinligi', 'gecesi', 'night', 'party', 'parti'])
+function titleTokens(t: string): Set<string> {
+  return new Set(foldDisplay(t).split(' ').filter((w) => w.length >= 2 && !STOP.has(w)))
+}
+/** Farklı platformların yazımları: «Sezen Aksu Konseri» = «SEZEN AKSU», «Duman - Akustik» ⊃ «Duman». */
+export function titlesLikelySame(a: string, b: string): boolean {
+  if (titlesCompatible(a, b)) return true
+  const A = titleTokens(a)
+  const B = titleTokens(b)
+  if (!A.size || !B.size) return false
+  let common = 0
+  for (const w of A) if (B.has(w)) common++
+  const small = Math.min(A.size, B.size)
+  return common >= 1 && common / small >= (small <= 2 ? 1 : 0.67)
+}
+
+/**
+ * Farklı platformlardaki aynı etkinlik: aynı il ve gün, başlık uyumlu; mekân uyumlu ya da
+ * saat farkı 90 dk'dan az (kapı açılış / başlangıç saati farkı). Aynı kaynağın iki kaydı
+ * ayrı seans sayılır (bu kurala girmez).
+ */
+export function sameEventAcrossSources(a: NaEvent, b: NaEvent): boolean {
+  if ((a.source || 'firestore') === (b.source || 'firestore')) return false
+  if (!a.citySlug || a.citySlug !== b.citySlug) return false
+  const ta = istanbulDateAndMinutes(a.startsAt)
+  const tb = istanbulDateAndMinutes(b.startsAt)
+  if (!ta || !tb || ta.date !== tb.date) return false
+  if (!titlesLikelySame(a.title, b.title)) return false
+  const near = Math.abs(ta.minutes - tb.minutes) <= 90 || ta.minutes === 0 || tb.minutes === 0
+  const vA = foldDisplay(a.venue ?? '')
+  const vB = foldDisplay(b.venue ?? '')
+  if (vA && vB && !venuesCompatible(a.venue, b.venue) && !venueTokensOverlap(vA, vB)) {
+    // mekân adlarında ortak kelime yoksa yalnız saat neredeyse aynıysa (≤ 15 dk) birleştir
+    return Math.abs(ta.minutes - tb.minutes) <= 15
+  }
+  return near
+}
+const VENUE_STOP = new Set(['salon', 'salonu', 'sahne', 'sahnesi', 'merkez', 'merkezi', 'kultur', 'sanat', 'center', 'centre', 'hall', 'stage', 'park', 'parki', 'otel', 'hotel'])
+function venueTokensOverlap(a: string, b: string): boolean {
+  const B = new Set(b.split(' '))
+  return a.split(' ').some((w) => w.length >= 4 && !VENUE_STOP.has(w) && B.has(w))
 }
 
 /**
@@ -210,10 +301,22 @@ export function collapseDisplayDuplicates(events: NaEvent[]): NaEvent[] {
     return parent[index]
   }
 
+  // küme başına kaynaklar: farklı platform eşleşmesi aynı kaynağın iki seansını tek kümeye sokmasın
+  const srcs = unique.map((e) => new Set([(e.source || 'firestore').toLowerCase()]))
+  const join = (i: number, j: number) => {
+    const ri = find(i)
+    const rj = find(j)
+    if (ri === rj) return
+    parent[rj] = ri
+    for (const x of srcs[rj]!) srcs[ri]!.add(x)
+  }
   for (let i = 0; i < unique.length; i += 1) {
     for (let j = i + 1; j < unique.length; j += 1) {
-      if (sameDisplayOccurrence(unique[i], unique[j])) {
-        parent[find(j)] = find(i)
+      if (sameDisplayOccurrence(unique[i], unique[j])) join(i, j)
+      else if (sameEventAcrossSources(unique[i], unique[j])) {
+        const si = srcs[find(i)]!
+        const sj = srcs[find(j)]!
+        if (![...sj].some((x) => si.has(x))) join(i, j)
       }
     }
   }

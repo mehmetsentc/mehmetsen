@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { ArrowLeft, CalendarDays, MapPin, ExternalLink } from 'lucide-react'
+import { ArrowLeft, CalendarDays, MapPin } from 'lucide-react'
 import {
   formatEventDisplayDate,
   getEventCategoryLabel,
@@ -9,6 +9,7 @@ import {
 } from '@/lib/eventUtils'
 import { resolveEventFilterCategory } from '@/lib/cityEventFilters'
 import type { NaEvent } from '@/types/event'
+import { TicketButton } from '@/components/events/TicketButton'
 
 interface CityEventDetailViewProps {
   event: NaEvent
@@ -92,17 +93,12 @@ export function CityEventDetailView({ event }: CityEventDetailViewProps) {
       )}
 
       {/* Bilet butonu */}
-      {event.ticketUrl && (
-        <a
-          href={event.ticketUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-2 rounded-xl bg-[rgb(var(--color-brand))] px-5 py-3 text-sm font-bold text-white transition-opacity hover:opacity-90"
-        >
-          <ExternalLink className="h-4 w-4" />
-          Bilet Al
-        </a>
-      )}
+      <TicketButton
+        event={event}
+        icon="external"
+        menuClassName="inline-block min-w-[220px]"
+        className="inline-flex items-center gap-2 rounded-xl bg-[rgb(var(--color-brand))] px-5 py-3 text-sm font-bold text-white transition-opacity hover:opacity-90"
+      />
     </div>
   )
 }

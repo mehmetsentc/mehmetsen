@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { CalendarDays, MapPin, Ticket, PartyPopper, Star } from 'lucide-react'
 import { Badge } from '@/components/ui/Badge'
 import { cn } from '@/lib/utils'
+import { TicketButton } from '@/components/events/TicketButton'
 import {
   formatEventDateTime,
   formatEventDayBadge,
@@ -118,17 +119,11 @@ export function EventCard({ event }: EventCardProps) {
             )}
           </div>
 
-          {event.ticketUrl && (
-            <a
-              href={event.ticketUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-full bg-blue-600 px-3.5 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-blue-700"
-            >
-              <Ticket className="h-4 w-4" />
-              Bilet
-            </a>
-          )}
+          <TicketButton
+            event={event}
+            label="Bilet"
+            className="inline-flex items-center gap-1.5 rounded-full bg-blue-600 px-3.5 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-blue-700"
+          />
         </div>
       </div>
     </article>

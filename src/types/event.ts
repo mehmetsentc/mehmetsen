@@ -80,6 +80,22 @@ export interface NaEvent {
   ratingCount?: number
   /** Number of user comments/reviews with text. */
   reviewCount?: number
+  /**
+   * Aynı etkinliği satan diğer platformlar (yalnız okuma sırasında doldurulur; Firestore'a yazılmaz).
+   * İlk öğe yayınlanan kaydın kendi bilet sayfasıdır.
+   */
+  offers?: TicketOffer[]
+}
+
+/** Bir etkinliğin bir platformdaki satış sayfası. */
+export interface TicketOffer {
+  /** Kaynak kimliği (biletix, biletinial, …). */
+  source: string
+  /** Görünen ad, örn. «Biletix». */
+  label: string
+  url: string
+  /** O kaynaktaki etkinlik kaydının kimliği. */
+  eventId: string
 }
 
 export interface EventReview {

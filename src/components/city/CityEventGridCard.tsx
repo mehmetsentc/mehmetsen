@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { CalendarDays, MapPin, PartyPopper, Ticket } from 'lucide-react'
+import { CalendarDays, MapPin, PartyPopper } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { resolveEventFilterCategory } from '@/lib/cityEventFilters'
 import {
@@ -15,6 +15,7 @@ import {
 } from '@/lib/eventUtils'
 import type { NaEvent } from '@/types/event'
 import { CityEventBadges } from './CityEventBadges'
+import { TicketButton } from '@/components/events/TicketButton'
 
 interface CityEventGridCardProps {
   event: NaEvent
@@ -118,21 +119,16 @@ export function CityEventGridCard({ event, compact = false }: CityEventGridCardP
         ) : null}
       </div>
       </Link>
-      {event.ticketUrl ? (
-        <a
-          href={event.ticketUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={cn(
-            'mx-3 mb-3 mt-auto inline-flex items-center justify-center gap-1.5 rounded-lg',
-            'bg-[rgb(var(--color-brand))] px-3 py-2 text-xs font-bold text-white',
-            'transition-opacity hover:opacity-90'
-          )}
-        >
-          <Ticket className="h-3.5 w-3.5" />
-          Bilet Al
-        </a>
-      ) : null}
+      <TicketButton
+        event={event}
+        up
+        menuClassName="mx-3 mb-3 mt-auto"
+        className={cn(
+          'inline-flex w-full items-center justify-center gap-1.5 rounded-lg',
+          'bg-[rgb(var(--color-brand))] px-3 py-2 text-xs font-bold text-white',
+          'transition-opacity hover:opacity-90'
+        )}
+      />
     </article>
   )
 }
