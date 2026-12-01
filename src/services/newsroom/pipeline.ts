@@ -82,7 +82,7 @@ import {
   recordStoryInLibrary,
 } from '@/services/newsroom/dedupe/storyLibraryService'
 import { factChecker } from '@/services/newsroom/factChecker'
-import { geoEngine, extractCityFromText, hasExplicitPlaceEvidence } from '@/services/newsroom/geoEngine'
+import { geoEngine, extractCityFromText, hasExplicitPlaceEvidence, resolveEventCountryFromText } from '@/services/newsroom/geoEngine'
 import { resolveSourceContentGeo, sourceGeoOverride } from '@/lib/geo/sourceContentGeo'
 import { resolveCountryFromText } from '@/constants/countries'
 import { shouldStripSuggestedCityForCategory } from '@/lib/news/neverLocalVerticals'
@@ -1434,7 +1434,7 @@ export async function processNewsroomArticle(
     // Editorial lock: human queue geo outranks geoEngine city when lockForcedGeo is set.
     const finalCategoryIsLocal =
       isYerelCategoryTree(classification.categoryId) || Boolean(geo.citySlug || geo.city)
-    const articleIsAbroad =
+    let articleIsAbroad =
       classification.categoryId === 'dunya' ||
       Boolean(country && country !== 'Türkiye') ||
       Boolean(countrySlug)
@@ -1548,7 +1548,7 @@ export async function processNewsroomArticle(
           ...(district?.trim() ? { district: district.trim() } : {}),
         }
       : toLocation(city, district, country)
-    const location = locationRaw
+    let location = locationRaw
       ? {
           ...locationRaw,
           country: articleIsAbroad
@@ -1854,6 +1854,35 @@ export async function processNewsroomArticle(
       if (classification.isBreaking) {
         classification.isBreaking = false
         classification.overrides.push('isBreaking cleared for gastronomi')
+      }
+    }
+
+    // ── YEREL KURTARMA (Aralık 2026): ilk aşamada «yurt dışı» sayılıp il silinen, son kararda yerel
+    // kategoriye dönen haber. Canlıda görüldü: «Karabük'te motosiklet…» → ülke «Irak», il boş.
+    // Kaynak metinde yabancı olay yeri yoksa konum Türkiye'ye döner ve il / ilçe kaynaktan yeniden çıkarılır.
+    if (
+      articleIsAbroad &&
+      (isYerelCategoryTree(resolvedCategory) || resolvedCategory === YEREL_HABER_CATEGORY_ID) &&
+      !workingInput.lockForcedGeo
+    ) {
+      const evidence = [workingInput.originalTitle, workingInput.originalSummary, workingInput.originalContent].filter(Boolean).join('\n')
+      const foreign = resolveEventCountryFromText(evidence)
+      if (!foreign || foreign.name === 'Türkiye') {
+        const re = geoEngine.enrich({ ...rewritten, city: null, district: null, country: 'Türkiye' }, workingInput.extraTags ?? [], { categoryId: resolvedCategory, evidenceText: evidence })
+        const rescuedSlug = re.citySlug || (workingInput.forcedCitySlug ? normalizeCitySlug(workingInput.forcedCitySlug) : '')
+        if (rescuedSlug) {
+          articleIsAbroad = false
+          country = 'Türkiye'
+          countrySlug = ''
+          city = re.city || workingInput.forcedCity?.trim() || getCityCategoryName(rescuedSlug)
+          citySlug = rescuedSlug
+          district = re.citySlug === rescuedSlug ? re.district : null
+          districtSlug = re.citySlug === rescuedSlug ? re.districtSlug : ''
+          resolvedCitySlug = rescuedSlug
+          location = toLocation(city, district, 'Türkiye') as typeof location
+          classification.overrides.push(`yerel kurtarma: yurt dışı → ${rescuedSlug}`)
+          console.log(`[newsroom/geo] yerel-rescue abroad→${rescuedSlug} cat=${resolvedCategory}`)
+        }
       }
     }
 
