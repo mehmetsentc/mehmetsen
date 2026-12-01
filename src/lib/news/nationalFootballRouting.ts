@@ -57,7 +57,11 @@ const FOOTBALL_CONTEXT_RE =
 export function hasFootballContext(text: string): boolean {
   const normalized = normalizeFootballMatchText(text)
   if (normalized && FOOTBALL_CONTEXT_RE.test(` ${normalized} `)) return true
-  return /\d+\s*[-–:]\s*\d+/.test(text)
+  // «2-1» tek başına skor değildir: saat (10:00), aralık (09.00-18.00), «5-10 santim», «2-3 gün».
+  // Skor yalnız maç sonucu fiiliyle birlikte sayılır («Hatay 2-1 kazandı»).
+  const lower = text.toLocaleLowerCase('tr-TR')
+  const score = /(?:^|[^\d.:])\d{1,2}\s*[-–]\s*\d{1,2}(?![\d.:])(?!\s*(?:gün|saat|dakika|santim|cm|derece|kilo|km|metre|yaş|ay\b|yıl|kat|kişi|%))/.test(lower)
+  return score && /\b(kazand|yend|maglup|berabere|yenild|galip|beraberlik|gol)/.test(normalized)
 }
 
 /**

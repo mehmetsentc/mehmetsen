@@ -8,6 +8,7 @@
  *   pipeline fetches the full article before sending to AI.
  *   GPT fallback used when extraction fails (blocked sites).
  */
+import { inferYerelSubcategoryFromText } from '@/lib/news/yerelKeywordSubcategory'
 import { neutralNewsLine } from '@/lib/ai/editorial/headlineStyle'
 import type { Firestore } from 'firebase-admin/firestore'
 import { cityCategoryId, slugifyCity, type PostLocation } from '@/lib/location'
@@ -1630,6 +1631,10 @@ export async function processNewsroomArticle(
           } catch {
             // Non-blocking — keep yerel-haber fallback
           }
+        }
+        // Anahtar kelime (ücretsiz yedek): AI kapalı / sonuçsuzsa asayiş, meteoroloji, duyuru … seçilir
+        if (yerelCategory === YEREL_HABER_CATEGORY_ID) {
+          yerelCategory = inferYerelSubcategoryFromText(rewritten.title, scopeBody) ?? yerelCategory
         }
 
         if (yerelCategory !== priorCategory) {
