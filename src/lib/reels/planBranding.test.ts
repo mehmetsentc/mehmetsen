@@ -39,12 +39,15 @@ describe('planReel + il profili', () => {
     const p = await planReel(src({}))
     expect(p.persona.id).toBe('ece')
     expect(p.accent).toBeNull()
-    expect(p.music).toBe('auto')
+    // HABER HİSSİ: yürüyüş yolu açıldı / hizmete girecek → umut verici altyapı
+    expect(p.music).toBe('umut')
+    expect(p.musicMood).toMatch(/Umut/)
   })
 
   it('Antalya gündem haberi: Defne, ilin sesi, akustik, il rengi', async () => {
     h.settings = { cityBranding: branding }
-    const p = await planReel(src({}))
+    // belirgin hissi olmayan haber → ilin müziği
+    const p = await planReel(src({ headline: 'Belediye meclisi toplandı', summary: 'Meclis gündemindeki maddeleri görüştü.', body: 'Meclis gündemindeki maddeleri görüştü.' }))
     expect(p.persona.name).toBe('Defne')
     expect(p.persona.title).toBe('NaHaber Antalya')
     expect(p.voice).toBe('tr-TR-Chirp3-HD-Leda')
@@ -65,7 +68,16 @@ describe('planReel + il profili', () => {
     h.settings = { cityBranding: branding }
     const p = await planReel(src({ breaking: true }))
     expect(p.accent).toBeNull()
-    expect(p.music).toBe('auto')
+    expect(p.music).toBe('sondakika')
+  })
+
+  it('haberin belirgin hissi il müziğinin önüne geçer; stüdyo seçimi ve müziksiz ayarı her şeyin önünde', async () => {
+    h.settings = { cityBranding: branding }
+    const kaza = src({ headline: 'Antalya\'da zincirleme kaza: 4 yaralı', summary: 'Otoyolda zincirleme kaza oldu.', body: 'Otoyolda zincirleme kaza oldu.' })
+    expect((await planReel(kaza)).music).toBe('gergin')
+    expect((await planReel(kaza, { music: 'lofi' })).music).toBe('lofi')
+    h.settings = { cityBranding: branding, music: 'none' }
+    expect((await planReel(kaza)).music).toBe('none')
   })
 
   it('stüdyoda elle seçilen sunucu ve müzik önce gelir', async () => {

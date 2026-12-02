@@ -17,25 +17,25 @@ export type VoiceTone = {
   prompt: string
   /** Sunucu hızına çarpan (0.85–1.15). */
   rateFactor: number
-  /** 'auto' = haber kuralı; 'none' = müzik yok. */
+  /** 'auto' = haberin hissine göre (newsMood); 'none' = müzik yok. Varsayılanların hepsi 'auto'. */
   music: ReelMusic
 }
 
 export const VOICE_TONES: Record<VoiceToneId, VoiceTone> = {
-  vefat: { label: 'Vefat / ölüm', prompt: 'Yavaş, alçak ve saygılı bir sesle oku. Heyecan, vurgu ve dramatik tını yok. Cümle aralarında kısa sessizlik bırak. Ölüm ayrıntısını yumuşak söyle.', rateFactor: 0.88, music: 'none' },
-  afet: { label: 'Deprem / afet', prompt: 'Sakin ama net ve güven veren bir tonla oku. Panik yaratma. Büyüklük, saat ve yer bilgilerini tane tane söyle.', rateFactor: 0.95, music: 'none' },
-  asayis: { label: 'Asayiş', prompt: 'Tamamen tarafsız ve soğukkanlı oku. Abartı, dramatik vurgu ve yargı tonu yok. «İddia edilen», «gözaltına alınan» gibi ifadeleri düz söyle.', rateFactor: 0.97, music: 'sakin' },
+  vefat: { label: 'Vefat / ölüm', prompt: 'Yavaş, alçak ve saygılı bir sesle oku. Heyecan, vurgu ve dramatik tını yok. Cümle aralarında kısa sessizlik bırak. Ölüm ayrıntısını yumuşak söyle.', rateFactor: 0.88, music: 'auto' },
+  afet: { label: 'Deprem / afet', prompt: 'Sakin ama net ve güven veren bir tonla oku. Panik yaratma. Büyüklük, saat ve yer bilgilerini tane tane söyle.', rateFactor: 0.95, music: 'auto' },
+  asayis: { label: 'Asayiş', prompt: 'Tamamen tarafsız ve soğukkanlı oku. Abartı, dramatik vurgu ve yargı tonu yok. «İddia edilen», «gözaltına alınan» gibi ifadeleri düz söyle.', rateFactor: 0.97, music: 'auto' },
   sondakika: { label: 'Son dakika', prompt: 'Haber spikeri gibi hızlı, kısa ve kesin cümlelerle oku. İlk cümleyi vurgulu söyle.', rateFactor: 1.06, music: 'auto' },
   spor: { label: 'Spor', prompt: 'Enerjik bir spor spikeri gibi canlı oku. Skoru, takım ve oyuncu adlarını vurgula.', rateFactor: 1.08, music: 'auto' },
-  tarim: { label: 'Tarım', prompt: 'Sıcak, anlaşılır ve yerel bir tonla oku. Ürün adlarını, fiyat ve verim rakamlarını tane tane söyle.', rateFactor: 0.97, music: 'akustik' },
-  ekonomi: { label: 'Ekonomi', prompt: 'Ağırbaşlı bir ekonomi yorumcusu gibi sakin ve açıklayıcı oku. Rakamları ve yüzdeleri net söyle.', rateFactor: 0.98, music: 'kurumsal' },
-  siyaset: { label: 'Siyaset', prompt: 'Tamamen tarafsız ve düz oku. Hiçbir tarafa yakınlık ya da karşıtlık sezdiren vurgu yapma.', rateFactor: 1, music: 'kurumsal' },
-  saglik: { label: 'Sağlık', prompt: 'Sakin, açıklayıcı ve güven veren bir tonla oku. Önerileri ve rakamları anlaşılır söyle, korku yaratma.', rateFactor: 0.97, music: 'sakin' },
-  egitim: { label: 'Eğitim', prompt: 'Anlaşılır, düzenli ve samimi bir tonla oku. Tarihleri ve sınav adlarını net söyle.', rateFactor: 1, music: 'sakin' },
-  hava: { label: 'Hava durumu', prompt: 'Net ve sakin oku. Sıcaklıkları, uyarı rengini ve saatleri tane tane söyle.', rateFactor: 1, music: 'sakin' },
+  tarim: { label: 'Tarım', prompt: 'Sıcak, anlaşılır ve yerel bir tonla oku. Ürün adlarını, fiyat ve verim rakamlarını tane tane söyle.', rateFactor: 0.97, music: 'auto' },
+  ekonomi: { label: 'Ekonomi', prompt: 'Ağırbaşlı bir ekonomi yorumcusu gibi sakin ve açıklayıcı oku. Rakamları ve yüzdeleri net söyle.', rateFactor: 0.98, music: 'auto' },
+  siyaset: { label: 'Siyaset', prompt: 'Tamamen tarafsız ve düz oku. Hiçbir tarafa yakınlık ya da karşıtlık sezdiren vurgu yapma.', rateFactor: 1, music: 'auto' },
+  saglik: { label: 'Sağlık', prompt: 'Sakin, açıklayıcı ve güven veren bir tonla oku. Önerileri ve rakamları anlaşılır söyle, korku yaratma.', rateFactor: 0.97, music: 'auto' },
+  egitim: { label: 'Eğitim', prompt: 'Anlaşılır, düzenli ve samimi bir tonla oku. Tarihleri ve sınav adlarını net söyle.', rateFactor: 1, music: 'auto' },
+  hava: { label: 'Hava durumu', prompt: 'Net ve sakin oku. Sıcaklıkları, uyarı rengini ve saatleri tane tane söyle.', rateFactor: 1, music: 'auto' },
   magazin: { label: 'Magazin', prompt: 'Samimi, sıcak ve gülümseyen bir tonla oku.', rateFactor: 1.05, music: 'auto' },
-  kultur: { label: 'Kültür-sanat', prompt: 'Zarif ve ilgi uyandıran bir tonla oku. Eser, sanatçı ve mekân adlarını özenle söyle.', rateFactor: 1, music: 'lofi' },
-  teknoloji: { label: 'Teknoloji', prompt: 'Modern, net ve meraklı bir tonla oku. Ürün ve şirket adlarını doğal telaffuzla söyle.', rateFactor: 1.03, music: 'modern' },
+  kultur: { label: 'Kültür-sanat', prompt: 'Zarif ve ilgi uyandıran bir tonla oku. Eser, sanatçı ve mekân adlarını özenle söyle.', rateFactor: 1, music: 'auto' },
+  teknoloji: { label: 'Teknoloji', prompt: 'Modern, net ve meraklı bir tonla oku. Ürün ve şirket adlarını doğal telaffuzla söyle.', rateFactor: 1.03, music: 'auto' },
   yerel: { label: 'Yerel haber', prompt: 'Samimi ve yakın bir yerel haber sunucusu gibi oku. Mahalle ve ilçe adlarını doğru söyle.', rateFactor: 1, music: 'auto' },
   genel: { label: 'Genel haber', prompt: 'Bir haber spikeri gibi ciddi, net ve güven veren bir tonla oku; cümle sonlarında kısa duraklamalar yap.', rateFactor: 1, music: 'auto' },
 }
@@ -76,7 +76,7 @@ export function toneForNews(input: { categoryId: string; title: string; summary?
 /** Kayıtlı düzenlemeler (Reels ayarları → voiceTones). Geçersiz alanlar atılır. */
 export type VoiceToneOverrides = Partial<Record<VoiceToneId, Partial<Pick<VoiceTone, 'prompt' | 'rateFactor' | 'music'>>>>
 
-const MUSIC_OK = new Set<string>(['sakin', 'modern', 'akustik', 'kurumsal', 'enerjik', 'sondakika', 'lofi', 'none', 'auto'])
+const MUSIC_OK = new Set<string>(['sakin', 'modern', 'akustik', 'kurumsal', 'enerjik', 'sondakika', 'lofi', 'gergin', 'huzunlu', 'umut', 'neseli', 'gizem', 'teknoloji', 'none', 'auto'])
 export function parseVoiceToneOverrides(raw: unknown): VoiceToneOverrides {
   const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
   const out: VoiceToneOverrides = {}

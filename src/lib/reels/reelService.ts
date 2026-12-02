@@ -1,4 +1,5 @@
 import { resolveVoiceTone, toneForNews, type VoiceToneId } from './voiceTones'
+import { moodForNews, MOOD_LABEL } from './newsMood'
 import 'server-only'
 
 /**
@@ -209,6 +210,7 @@ export type ReelBuildResult = {
   intro?: ReelIntro
   outro?: ReelOutro
   music?: ReelMusic
+  musicMood?: string
   note?: string
   /** REELS-5: Instagram cover (JPEG, public). */
   coverUrl?: string | null
@@ -226,6 +228,8 @@ export type ReelPlan = {
   intro: ReelIntro
   outro: ReelOutro
   music: ReelMusic
+  /** Müzik haberin hissinden seçildiyse kısa açıklama (ör. «Gergin · gerilim»). */
+  musicMood?: string | null
   voice: string
   rate: number
   gemini: { style: string; voice: string; budgetUsd: number } | null
@@ -293,15 +297,23 @@ export async function planReel(src: ReelSource, opts: ReelBuildOptions = {}, one
   })
   const persona = opts.personaId ? stylePersona : branded.persona
   // Seslendirme tarzı: vefat → yavaş/müziksiz, asayiş → tarafsız, spor → enerjik …
-  const toneId = toneForNews({ categoryId: src.categoryId, title: src.headline, summary: src.summary, breaking: src.breaking, sensitivity: classifySensitivity({ title: src.headline, summary: src.summary, body: src.body }) })
+  const sensitivity = classifySensitivity({ title: src.headline, summary: src.summary, body: src.body })
+  const toneId = toneForNews({ categoryId: src.categoryId, title: src.headline, summary: src.summary, breaking: src.breaking, sensitivity })
+  // HABER HİSSİ: her habere hissini veren kendi altyapımız (varsayılan). Önce: stüdyoda seçilen
+  // müzik › kayıtlı kart müziği › genel «müziksiz» ayarı › haberin belirgin hissi › il müziği › kategori.
+  const mood = moodForNews({ categoryId: src.categoryId, title: src.headline, summary: src.summary, body: src.body, breaking: src.breaking, sensitivity })
   const tone = resolveVoiceTone(toneId, settings.voiceTones)
   const intro = isReelIntro(opts.intro) ? opts.intro : isReelIntro(settings.intro) ? settings.intro : 'soft'
   const outro = isReelOutro(opts.outro) ? opts.outro : isReelOutro(settings.outro) ? settings.outro : 'logo'
-  const music = isReelMusic(opts.music)
+  const music: ReelMusic = isReelMusic(opts.music) && opts.music !== 'auto'
     ? opts.music
-    : tone.music === 'none'
-      ? 'none'
-      : branded.music ?? (tone.music !== 'auto' ? tone.music : isReelMusic(settings.music) ? settings.music : 'auto')
+    : tone.music !== 'auto'
+      ? tone.music
+      : settings.music === 'none'
+        ? 'none'
+        : mood.specific
+          ? mood.music
+          : branded.music ?? mood.music
   return {
     style: dir.style,
     persona,
@@ -310,6 +322,7 @@ export async function planReel(src: ReelSource, opts: ReelBuildOptions = {}, one
     intro,
     outro,
     music,
+    musicMood: music === mood.music ? `${MOOD_LABEL[mood.music]} · ${mood.reason}` : null,
     voice: isValidVoiceName(opts.voice) ? opts.voice : persona.voice,
     rate: (opts.rate != null ? clampRate(opts.rate) : null) ?? clampRate(persona.rate * tone.rateFactor) ?? persona.rate,
     gemini: settings.geminiEnabled && persona.useGemini && persona.geminiStyle
@@ -544,7 +557,17 @@ export async function buildReelForNews(newsId: string, opts: ReelBuildOptions = 
       : null
   const tpl: ReelTemplate | null = tplId ? reelTemplate(!hasStoryVideo && reelTemplate(tplId).needsVideoAudio ? fallbackTemplate(tplId) : tplId) : null
   // seslendirme tarzı «müziksiz» dediyse (vefat, afet) şablon müziği eklenmez
-  const plan: ReelPlan = tpl && !isReelMusic(opts.music) && planned.music !== 'none' ? { ...planned, music: tpl.music } : planned
+  // Şablon müziği: «none» şablonları (orijinal ses / temiz) müziksiz kalır; «auto» şablonlarda ve
+  // müzik haberin hissinden seçildiyse haberin hissi korunur; aksi halde şablonun müziği.
+  const studioMusic = isReelMusic(opts.music) && opts.music !== 'auto'
+  const plan: ReelPlan =
+    tpl && !studioMusic && planned.music !== 'none'
+      ? tpl.music === 'none'
+        ? { ...planned, music: 'none', musicMood: null }
+        : tpl.music === 'auto' || planned.musicMood
+          ? planned
+          : { ...planned, music: tpl.music, musicMood: null }
+      : planned
   const withVoice = !tpl || templateHasVoice(tpl)
   const base = {
     newsId,
@@ -559,6 +582,7 @@ export async function buildReelForNews(newsId: string, opts: ReelBuildOptions = 
     intro: plan.intro,
     outro: plan.outro,
     music: plan.music,
+    ...(plan.musicMood ? { musicMood: plan.musicMood } : {}),
     ...(tpl ? { template: tpl.id } : {}),
     ...(plan.note ? { note: plan.note } : {}),
   }

@@ -95,9 +95,9 @@ export interface TextItem {
 }
 
 export type AudioKind = 'music' | 'voice'
-export const MUSIC_PRESETS = ['sondakika', 'kurumsal', 'enerjik', 'modern', 'sakin', 'akustik', 'lofi'] as const
+export const MUSIC_PRESETS = ['sondakika', 'kurumsal', 'enerjik', 'modern', 'sakin', 'akustik', 'lofi', 'gergin', 'huzunlu', 'umut', 'neseli', 'gizem', 'teknoloji'] as const
 export type MusicPreset = (typeof MUSIC_PRESETS)[number]
-export const MUSIC_LABEL: Record<MusicPreset, string> = { sondakika: 'Son dakika', kurumsal: 'Kurumsal', enerjik: 'Enerjik', modern: 'Modern', sakin: 'Sakin', akustik: 'Akustik', lofi: 'Lo-fi' }
+export const MUSIC_LABEL: Record<MusicPreset, string> = { sondakika: 'Son dakika', kurumsal: 'Kurumsal', enerjik: 'Enerjik', modern: 'Modern', sakin: 'Sakin', akustik: 'Akustik', lofi: 'Lo-fi', gergin: 'Gergin', huzunlu: 'Hüzünlü', umut: 'Umut verici', neseli: 'Neşeli', gizem: 'Merak / gizem', teknoloji: 'Teknoloji' }
 
 export interface AudioItem {
   id: string

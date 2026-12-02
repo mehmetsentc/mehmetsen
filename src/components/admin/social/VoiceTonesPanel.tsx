@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils'
 import { VOICE_TONES, VOICE_TONE_IDS, type VoiceToneId, type VoiceToneOverrides } from '@/lib/reels/voiceTones'
 import { reelsCall } from './reelsApi'
 
-const MUSIC_LABEL: Record<string, string> = { auto: 'Otomatik', none: 'Müzik yok', sakin: 'Sakin', modern: 'Modern', akustik: 'Akustik', kurumsal: 'Kurumsal', enerjik: 'Enerjik', sondakika: 'Son dakika', lofi: 'Lo-fi' }
+const MUSIC_LABEL: Record<string, string> = { auto: 'Haberin hissi (otomatik)', none: 'Müzik yok', sakin: 'Sakin', modern: 'Modern', akustik: 'Akustik', kurumsal: 'Kurumsal', enerjik: 'Enerjik', sondakika: 'Son dakika', lofi: 'Lo-fi', gergin: 'Gergin', huzunlu: 'Hüzünlü', umut: 'Umut verici', neseli: 'Neşeli', gizem: 'Merak / gizem', teknoloji: 'Teknoloji' }
 
 export function VoiceTonesPanel({ initial, onSaved }: { initial?: VoiceToneOverrides; onSaved?: () => void }) {
   const [draft, setDraft] = useState<VoiceToneOverrides>(initial ?? {})

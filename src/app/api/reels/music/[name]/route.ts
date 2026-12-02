@@ -7,7 +7,7 @@ import path from 'node:path'
 
 export const runtime = 'nodejs'
 
-const NAMES = new Set(['sakin', 'modern', 'akustik', 'kurumsal', 'enerjik', 'sondakika', 'lofi'])
+const NAMES = new Set(['sakin', 'modern', 'akustik', 'kurumsal', 'enerjik', 'sondakika', 'lofi', 'gergin', 'huzunlu', 'umut', 'neseli', 'gizem', 'teknoloji'])
 
 export async function GET(_req: Request, ctx: { params: Promise<{ name: string }> }) {
   const { name } = await ctx.params

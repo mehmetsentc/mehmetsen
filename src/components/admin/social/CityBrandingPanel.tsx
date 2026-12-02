@@ -26,7 +26,7 @@ type View = {
 
 const MUSIC_TEXT: Record<string, string> = {
   sakin: 'Sakin', modern: 'Modern', akustik: 'Akustik', kurumsal: 'Kurumsal', enerjik: 'Enerjik',
-  sondakika: 'Son dakika', lofi: 'Lo-fi', none: 'Müziksiz',
+  sondakika: 'Son dakika', lofi: 'Lo-fi', gergin: 'Gergin', huzunlu: 'Hüzünlü', umut: 'Umut verici', neseli: 'Neşeli', gizem: 'Merak / gizem', teknoloji: 'Teknoloji', none: 'Müziksiz',
 }
 const EMPTY: CityProfile = { presenterName: null, voice: null, rate: null, music: null, accent: null }
 const input = 'rounded-lg border border-[rgb(var(--color-border))] bg-transparent px-2 py-1 text-sm'
