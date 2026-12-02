@@ -72,6 +72,7 @@ export type SocialAuditAction =
   | 'account_center.settings'
   | 'reels.music.save'
   | 'reels.music.remove'
+  | 'news.reel_video.bind'
 
 export interface SocialAuditEntry {
   actorId: string

@@ -492,6 +492,15 @@ export async function buildReelForNews(newsId: string, opts: ReelBuildOptions = 
   const settings = await getReelVoiceSettings()
   let src = reelSourceFromDoc(d, { alwaysUseMedia: settings.alwaysUseMedia !== false })
   if (!src.headline) throw new Error('reels: news has no title')
+  // HABER VİDEOSU YÜKLEME: YouTube / dış oynatıcıdaki videonun dosyası Video Kütüphanesi'ne yüklenip
+  // habere bağlandıysa (reelVideoItemId) stüdyo ve otomatik paylaşım o dosyayı kullanır.
+  const boundVideo = !opts.videoItemId && typeof d.reelVideoItemId === 'string' ? d.reelVideoItemId : null
+  if (boundVideo) {
+    const { libraryVideoForReel } = await import('./libraryVideo')
+    const lv = await libraryVideoForReel(boundVideo)
+    if ('error' in lv) console.warn(`[reels] ${newsId}: bağlı video kullanılamadı (${lv.error}); haberin kendi medyası kullanılıyor`)
+    else src = { ...src, videoUrl: lv.url, videoOrigin: 'nahaber', videoHls: /\.m3u8(\?|$)/i.test(lv.url), mediaAllowed: true }
+  }
   // REELS-T1: an uploaded / library video replaces the story's media (rights checked in libraryVideoForReel)
   if (opts.videoItemId) {
     const { libraryVideoForReel } = await import('./libraryVideo')

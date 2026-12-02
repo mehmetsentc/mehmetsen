@@ -37,6 +37,10 @@ type NewsPick = {
   hasVideo: boolean
   /** file → reel uses the story's video; youtube / embed → photos (YouTube is never downloaded). */
   videoKind?: 'file' | 'youtube' | 'embed' | 'none'
+  /** haberin kendi video kaynağı (bağlı dosyadan önce) */
+  sourceVideoKind?: 'file' | 'youtube' | 'embed' | 'none'
+  /** HABER VİDEOSU YÜKLEME: habere bağlanan Video Kütüphanesi dosyasının adı */
+  boundVideo?: string | null
   mediaOk: boolean
   /** media cleared by the social rights check / editor approval (without the «always use» policy) */
   rightsOk?: boolean
@@ -214,6 +218,51 @@ function MusicPreview({ name }: { name: string }) {
 // ── REELS-T1: template picker ───────────────────────────────────────────────
 const TEMPLATE_GLYPH: Record<ReelTemplateId, string> = {
   klasik: '🎙️', sahadan: '🎥', orijinal: '🔊', daktilo: '⌨️', sondakika: '⚡', spor: '🏟️', analiz: '📊', temiz: '💧', temiz_orijinal: '🎞️', akis: '📰', vurgu: '🔥', gazete: '🗞️',
+}
+
+/**
+ * HABER VİDEOSU YÜKLEME: haberin videosu YouTube / dış oynatıcıdaysa indirilmez; editör videonun
+ * dosyasını (haklarına sahip olduğu) Video Kütüphanesi'ne yükler ya da oradan seçer ve habere bağlar.
+ * Bundan sonra stüdyo ve otomatik paylaşım bu haberi o dosyayla hazırlar.
+ */
+function BindVideoBox({ pick, onBound }: { pick: NewsPick; onBound: (title: string | null) => void }) {
+  const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const bind = async (v: PickedVideo | null) => {
+    setBusy(true)
+    setErr(null)
+    const r = await reelsCall<{ title?: string }>('POST', `/api/admin/news/${pick.newsId}/reel-video`, { videoItemId: v ? v.id : null })
+    setBusy(false)
+    if (!r.ok) return setErr(r.error)
+    onBound(v ? r.data.title ?? v.title : null)
+    setOpen(false)
+  }
+  return (
+    <div className="mx-4 mt-3 space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-[11px] text-amber-900 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-100">
+      {pick.boundVideo ? (
+        <>
+          <p><b>Bu haber yüklenen videoyla hazırlanıyor:</b> {pick.boundVideo}. Otomatik paylaşımlar da bu videoyu kullanır.</p>
+          <div className="flex gap-2">
+            <button type="button" disabled={busy} onClick={() => setOpen((o) => !o)} className="rounded-lg border border-amber-400 px-2 py-1 font-bold">Başka video seç</button>
+            <button type="button" disabled={busy} onClick={() => void bind(null)} className="rounded-lg border border-amber-400 px-2 py-1 font-bold">Bağlantıyı kaldır</button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p><b>Bu haberin videosu {pick.sourceVideoKind === 'youtube' ? 'YouTube' : 'dış bir oynatıcıda'}.</b> YouTube videoları indirilmez; video şu an fotoğraflarla hazırlanır. Videonun dosyası sizdeyse (kendi çekiminiz, kendi kanalınızdan indirdiğiniz ya da izinli) yükleyin: bu haber bundan sonra hep o videoyla hazırlanır, otomatik paylaşım dahil.</p>
+          <button type="button" disabled={busy} onClick={() => setOpen((o) => !o)} className="rounded-lg bg-amber-600 px-3 py-1.5 font-extrabold text-white">{open ? 'Kapat' : 'Videonun dosyasını yükle / seç'}</button>
+        </>
+      )}
+      {open ? (
+        <div className="rounded-lg bg-white p-2 text-[rgb(var(--color-fg))] dark:bg-slate-900">
+          <ReelsVideoPicker value={null} onChange={(v) => v && void bind(v)} />
+        </div>
+      ) : null}
+      {busy ? <p className="flex items-center gap-1"><Loader2 className="h-3 w-3 animate-spin" /> Bağlanıyor…</p> : null}
+      {err ? <p className="text-red-700">{err}</p> : null}
+    </div>
+  )
 }
 
 function TemplatePicker({ value, onChange, suggested, lookLabel }: { value: 'auto' | 'none' | ReelTemplateId; onChange: (v: 'auto' | 'none' | ReelTemplateId) => void; suggested: ReelTemplateId; lookLabel: string | null }) {
@@ -896,6 +945,17 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                     <p className="mx-4 mt-3 rounded-lg bg-[rgb(var(--color-surface))] px-3 py-2 text-[11px] text-[rgb(var(--color-muted))]">
                       Video solda seçili{ownVideo ? `: ${ownVideo.title}` : ' değil'}. «Orijinal Ses» ve «Temiz» şablonlar seslendirmesiz, videonun kendi sesiyle üretir; hepsi nahaber.com kapanışıyla biter.
                     </p>
+                  ) : null}
+                  {mode !== 'upload' && picked && (picked.boundVideo || picked.sourceVideoKind === 'youtube' || picked.sourceVideoKind === 'embed') ? (
+                    <BindVideoBox
+                      pick={picked}
+                      onBound={(title) => {
+                        const upd = { ...picked, boundVideo: title, videoKind: title ? ('file' as const) : picked.sourceVideoKind, hasVideo: !!title || picked.sourceVideoKind !== 'none' }
+                        setPicked(upd)
+                        setNews((cur) => cur.map((n) => (n.newsId === upd.newsId ? upd : n)))
+                        setResult(null)
+                      }}
+                    />
                   ) : null}
                   <TemplatePicker value={template} onChange={setTemplate} suggested={suggestedTpl} lookLabel={categoryCard && picked ? LOOK_LABEL[categoryLook({ categoryId: picked.category, breaking: false, place: picked.city }).id] : null} />
                   {!tplVoice ? (

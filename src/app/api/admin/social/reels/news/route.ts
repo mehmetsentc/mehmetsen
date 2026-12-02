@@ -47,9 +47,12 @@ export async function GET(request: Request) {
       district: str(x.district) || null,
       publishedAt: typeof x.publishedAt === 'number' ? x.publishedAt : null,
       imageUrl: extractImageUrl(x) ?? null,
-      hasVideo: newsHasVideo(x),
+      hasVideo: newsHasVideo(x) || typeof x.reelVideoItemId === 'string',
       // file = the reel uses the story's own video; youtube / embed = photos (never downloaded)
-      videoKind: resolveNewsVideo(x).kind,
+      // HABER VİDEOSU YÜKLEME: dosyası yüklenip bağlanan video «file» sayılır
+      videoKind: typeof x.reelVideoItemId === 'string' ? ('file' as const) : resolveNewsVideo(x).kind,
+      sourceVideoKind: resolveNewsVideo(x).kind,
+      boundVideo: typeof x.reelVideoItemId === 'string' ? str(x.reelVideoTitle) || 'Yüklenen video' : null,
       mediaOk: reelSourceFromDoc(x, policy).mediaAllowed,
       rightsOk: reelSourceFromDoc(x).mediaAllowed,
       approved: !!(x.reelMediaApproval && typeof x.reelMediaApproval === 'object'),
