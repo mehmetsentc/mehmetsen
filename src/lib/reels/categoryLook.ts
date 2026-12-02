@@ -108,11 +108,16 @@ export type LookInput = {
 }
 
 export function categoryLook(i: LookInput): CategoryLook {
-  const id: CategoryLookId = i.grave ? 'anma' : i.breaking ? 'sondakika' : lookIdFor(i.categoryId)
-  const base = BASE[id]
+  // Ölümlü kaza / olay: «ANMA» siyah-beyaz değil — gerçek (renkli) görüntü, «HABER» etiketi, sakin kart
+  // (son dakika bandı, eğik etiket, parıltı yok). «Anma» görünümü yalnız anma kategorisindeki haberde.
+  const cat = lookIdFor(i.categoryId)
+  const id: CategoryLookId = i.grave ? (cat === 'anma' || cat === 'sondakika' ? 'gundem' : cat) : i.breaking ? 'sondakika' : cat
+  const base: CategoryLook = i.grave && cat !== 'anma' ? { ...BASE[id], chipText: 'HABER', gray: false, ribbon: false, skew: false, glow: false, band: false } : BASE[id]
   const place = (i.place ?? '').trim().toLocaleUpperCase('tr-TR')
   // {place} etiketi: il/ülke yoksa etiket çıkmaz
-  const second = base.second && base.second.text === '{place}' ? (place ? { ...base.second, text: place } : null) : base.second
+  const second0 = base.second && base.second.text === '{place}' ? (place ? { ...base.second, text: place } : null) : base.second
+  // ağır haberde ilk etiket zaten «HABER»: ikinci «HABER» tekrarlanmaz
+  const second = i.grave && second0?.text === 'HABER' ? null : second0
   const local = fold(i.categoryId ?? '').startsWith('yerel')
   const accent = local && i.cityAccent && id === 'yerel' ? i.cityAccent : base.accent
   return { ...base, accent, chip: id === 'yerel' && accent !== base.accent ? { ...base.chip, bg: accent } : base.chip, second }

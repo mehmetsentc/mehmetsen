@@ -17,7 +17,15 @@ describe('categoryLook', () => {
   })
   it('son dakika ve anma önce gelir; il etiketleri', () => {
     expect(categoryLook({ categoryId: 'spor', breaking: true }).id).toBe('sondakika')
-    expect(categoryLook({ categoryId: 'gundem', breaking: true, grave: true }).id).toBe('anma')
+    // ölümlü olay: siyah-beyaz «ANMA» değil, renkli gerçek görüntü + «HABER» etiketi
+    const g = categoryLook({ categoryId: 'gundem', breaking: true, grave: true })
+    expect(g.id).toBe('gundem')
+    expect(g.chipText).toBe('HABER')
+    expect(g.gray).toBeFalsy()
+    expect(g.ribbon).toBeFalsy()
+    expect(g.band).toBeFalsy()
+    expect(g.second?.text).not.toBe('HABER')
+    expect(categoryLook({ categoryId: 'asayis', grave: true }).id).toBe('asayis')
     expect(categoryLook({ categoryId: 'dunya', place: 'Almanya' }).second?.text).toBe('ALMANYA')
     expect(categoryLook({ categoryId: 'dunya' }).second).toBeNull()
     expect(categoryLook({ categoryId: 'yerel-gundem', cityAccent: '#00acc1' }).chip.bg).toBe('#00acc1')
