@@ -55,9 +55,11 @@ export async function generateCandidates(c: VideoCharacter, n: number): Promise<
   const made: VideoCharacter['candidates'] = []
   const errors: string[] = []
   const aspect = c.role === 'sunucu' ? '3:4' : '3:4'
+  const { translateForImage } = await import('./freeImage')
+  const english = await translateForImage(c.description)
   for (let i = 0; i < Math.max(1, Math.min(3, n)); i++) {
     try {
-      const img = await generateImage(characterSheetPrompt(c) + (refs.length ? ' Keep the same character as in the reference image; only vary the pose slightly.' : ''), aspect, refs)
+      const img = await generateImage(characterSheetPrompt(c, english) + (refs.length ? ' Keep the same character as in the reference image; only vary the pose slightly.' : ''), aspect, refs)
       const ext = img.mime.includes('jpeg') ? 'jpg' : img.mime.includes('webp') ? 'webp' : 'png'
       const name = `characters/${c.id}/${Date.now().toString(36)}-${i}.${ext}`
       await bucket.file(name).save(img.bytes, { resumable: false, metadata: { contentType: img.mime, cacheControl: 'public, max-age=31536000' } })

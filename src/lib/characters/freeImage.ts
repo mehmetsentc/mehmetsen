@@ -39,3 +39,27 @@ export function imageProvider(): 'cloudflare' | 'gemini' {
   if (v === 'cloudflare') return 'cloudflare'
   return freeImageReady() ? 'cloudflare' : 'gemini'
 }
+
+/**
+ * Türkçe tarif → İngilizce (Cloudflare m2m100, aynı ücretsiz günlük kota). FLUX Türkçe tarifi
+ * anlamıyor: «hamam böceği» yerine sıradan bir kadın çiziyordu. Hata olursa metin aynen döner.
+ */
+export async function translateForImage(text: string): Promise<string> {
+  const acc = process.env.CLOUDFLARE_ACCOUNT_ID?.trim()
+  const token = process.env.CLOUDFLARE_AI_TOKEN?.trim()
+  const t = text.trim()
+  if (!acc || !token || !t || !/[çğıöşüÇĞİÖŞÜ]|\b(ve|bir|ile)\b/.test(t)) return t
+  try {
+    const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(acc)}/ai/run/@cf/meta/m2m100-1.2b`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: t.slice(0, 800), source_lang: 'turkish', target_lang: 'english' }),
+      signal: AbortSignal.timeout(20_000),
+    })
+    const j = (await res.json().catch(() => null)) as { result?: { translated_text?: string } } | null
+    const out = j?.result?.translated_text?.trim()
+    return res.ok && out ? out : t
+  } catch {
+    return t
+  }
+}

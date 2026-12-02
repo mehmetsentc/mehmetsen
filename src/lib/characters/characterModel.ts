@@ -11,7 +11,7 @@ export const CHARACTER_STYLE_INFO: Record<CharacterStyle, { label: string; promp
   anime: { label: 'Anime', prompt: 'anime style character, cel shading, clean line art' },
   kil: { label: 'Kil / stop-motion', prompt: 'claymation stop-motion character, plasticine texture, handmade look' },
   karikatur: { label: 'Karikatür', prompt: 'humorous caricature illustration, exaggerated features, ink and watercolour' },
-  gercekci: { label: 'Gerçekçi (kurgusal kişi)', prompt: 'photorealistic portrait of a fictional person, natural studio lighting' },
+  gercekci: { label: 'Gerçekçi', prompt: 'photorealistic, lifelike rendering with natural studio lighting (keep the exact species/creature described — it need not be a human)' },
 }
 
 export const CHARACTER_ROLES = ['hikaye', 'sunucu', 'maskot'] as const
@@ -50,15 +50,16 @@ const clean = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\
 const isOneOf = <T extends string>(list: readonly T[], v: unknown): v is T => typeof v === 'string' && (list as readonly string[]).includes(v)
 
 /** Karakter kartı çizimi: tek karakter, tam boy, düz zemin, yazısız — referans olarak kullanılacak. */
-export function characterSheetPrompt(c: Pick<VideoCharacter, 'name' | 'description' | 'style' | 'role'>): string {
-  const pose = c.role === 'sunucu' ? 'waist-up, facing the camera like a TV news presenter, friendly professional expression' : 'full body, standing, three-quarter view, neutral pose, whole character visible head to toe'
+export function characterSheetPrompt(c: Pick<VideoCharacter, 'name' | 'description' | 'style' | 'role'>, englishDescription?: string): string {
+  const desc = (englishDescription || c.description).trim()
+  const pose = c.role === 'sunucu' ? 'waist-up, facing the camera like a TV news presenter (the described creature itself presents; never replace it with a human), friendly expression' : 'full body, standing, three-quarter view, neutral pose, whole character visible head to toe'
   return [
-    // Ad bilerek verilmez: FLUX adı görselin köşesine yazı olarak basıyordu («Deneme» → «eme»).
-    'Single clean illustration of ONE original character.',
-    `Description (Turkish, follow exactly): ${c.description}.`,
+    // Konu en başta: FLUX ilk sözcüklere en çok ağırlık verir. Ad bilerek verilmez (köşeye yazı basıyordu).
+    `${desc}.`,
+    'Single clean illustration of ONE original character exactly as described above — same species, body, clothes and accessories; if it is an animal or insect, draw that animal or insect (anthropomorphic is fine), not a person.',
     `${pose}. Plain light-grey seamless background, no other characters. Absolutely no text, letters, captions, name tags, labels, logos, watermarks or real brands anywhere in the image.`,
     `Style: ${CHARACTER_STYLE_INFO[c.style].prompt}.`,
-    'This image will be reused as the visual reference for the same character in many scenes: clear silhouette, distinctive colours and accessories.',
+    'Clear silhouette, distinctive colours and accessories (this image is reused as the reference for the same character).',
   ].join(' ')
 }
 
