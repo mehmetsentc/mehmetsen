@@ -13,6 +13,8 @@
  *   voice i starts at S_i + LEAD
  */
 import { DEATH_LANGUAGE_RULE } from '@/lib/social/sensitiveNews'
+import { isMotionPack, isStillMove, resolvePack, type MotionPack, type StillMove } from './storyMotion'
+import { graphicFitsText, parseGraphic, type StoryGraphic } from './storyGraphic'
 import { parseRights, PLATFORM_LIMITS, PLATFORM_NAME, type MediaRights, type MediaShareFormat, type MediaSharePlatform } from '../media/mediaProject'
 
 export const STORY_PROJECTS = 'storyProjects'
@@ -76,7 +78,7 @@ export const TAIL = 0.9
 export const FPS = 30
 
 /** GÖREV 46: video types (genres) first, then the earlier illustration looks. */
-export const STORY_STYLES = ['animasyon', 'haber', 'belgesel', 'spor', 'magazin', 'ilginc', 'saglik', 'teknoloji', 'ekonomi', 'gezi', 'tarih', 'paper', 'doodle', 'dark', 'photo'] as const
+export const STORY_STYLES = ['animasyon', 'haber', 'dosya', 'belgesel', 'spor', 'magazin', 'ilginc', 'saglik', 'teknoloji', 'ekonomi', 'gezi', 'tarih', 'paper', 'doodle', 'dark', 'photo'] as const
 export type StoryStyle = (typeof STORY_STYLES)[number]
 
 /** How the animated headline looks (null: no headline, the earlier calm looks). */
@@ -148,6 +150,26 @@ export const STYLE_THEME: Record<StoryStyle, StyleTheme> = {
     pillText: '#FFFFFF',
     labelBg: '#111111',
     labelText: '#FFD400',
+  },
+  dosya: {
+    label: 'Dosya / soruşturma',
+    hint: 'Siyah zemin, kırmızı vurgu, bölüm etiketleri, ortada kısa altyazılar, bilgi grafikleri (iddia, yolsuzluk, araştırma dosyası)',
+    genre: true,
+    variant: null,
+    colors: ['#E30613'],
+    tone: 'Araştırmacı haber dili: olayı merak uyandıran bir soruyla aç, adım adım anlat (kim, ne yaptı, nasıl ortaya çıktı, sonra ne oldu). Kesinleşmemiş her bilgi «iddiaya göre», «iddia ediliyor» diye; şüpheli adını baş harfle (Tolga K. Ç. gibi) ver. Kısa, vurucu cümleler; abartı ve yorum yok.',
+    defaults: { music: 'sakin', sfx: true, voice: 'tr-TR-Chirp3-HD-Charon', rate: 1.05 },
+    cardBg: ['#0B0B0D', '#000000'],
+    imageStyle:
+      'photo-realistic investigative news documentary scene, moody low-key lighting, dark tones with a single red accent, press photography look, vertical 9:16 composition, no text, no letters, no logos, no identifiable real people',
+    box: 'rgba(0,0,0,0)',
+    text: '#FFFFFF',
+    dim: 'rgba(255,255,255,0.78)',
+    highlight: '#FF3B30',
+    pill: 'rgba(227,6,19,0.95)',
+    pillText: '#FFFFFF',
+    labelBg: '#E30613',
+    labelText: '#FFFFFF',
   },
   belgesel: {
     label: 'Belgesel',
@@ -432,7 +454,61 @@ export interface StoryScene {
   sub?: string | null
   /** KARAKTER STÜDYOSU: konuşan karakter (id); null = anlatıcı */
   speaker?: string | null
+  /** BİLGİ GRAFİĞİ: doluysa görüntü yerine hareketli grafik çizilir */
+  graphic?: StoryGraphic | null
+  /** YÜZ GİZLEME: fotoğraf / çizim üzerinde gizlenecek alanlar (0–1, görselin kendi boyutuna göre) */
+  blur?: BlurBox[]
+  blurMode?: BlurMode
+  /** HAREKET DİLİ: bu sahnenin kamera hareketi (boş: paketten) */
+  move?: StillMove | null
+  /** HAREKETLENDİR: görselden dudak senkronlu klip (ücretli, isteğe bağlı) — sunucu yazar */
+  anim?: SceneAnim | null
 }
+
+export type BlurBox = { x: number; y: number; w: number; h: number }
+export type BlurMode = 'piksel' | 'bulanik'
+export const MAX_BLUR = 6
+export type SceneAnim = { key: string; path: string | null; url: string | null; seconds: number | null; usd: number | null; error: string | null; at: number; draft: boolean }
+
+export function parseBlur(v: unknown): BlurBox[] {
+  if (!Array.isArray(v)) return []
+  const n = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? Math.round(Math.min(1, Math.max(0, x)) * 10000) / 10000 : null)
+  const out: BlurBox[] = []
+  for (const r of v.slice(0, MAX_BLUR)) {
+    const o = (r && typeof r === 'object' ? r : {}) as Record<string, unknown>
+    const x = n(o.x)
+    const y = n(o.y)
+    const w = n(o.w)
+    const h = n(o.h)
+    if (x === null || y === null || w === null || h === null || w < 0.01 || h < 0.01) continue
+    const r4 = (v: number) => Math.round(v * 10000) / 10000
+    out.push({ x, y, w: r4(Math.min(w, 1 - x)), h: r4(Math.min(h, 1 - y)) })
+  }
+  return out
+}
+
+/** HAREKETLENDİR: klibin geçerli olduğu girdiler (çizim, cümle, konuşan, ses). */
+export function animKeyFor(p: { voice?: StoryVoice }, s: Pick<StoryScene, 'text' | 'speaker' | 'visual'>, imageRef: string | null): string {
+  return hashKey(['anim-v1', imageRef, s.text, s.speaker ?? null, p.voice?.name ?? null, p.voice?.rate ?? null])
+}
+/** Sahnenin hareketlendirilebilir görseli: çizim anahtarı ya da fotoğraf kimliği. */
+export function animImageRef(p: Pick<StoryProject, 'style' | 'assets'> & { format?: StoryFormat; characterIds?: string[]; imageMode?: ImageMode }, s: StoryScene): string | null {
+  if (s.visual.kind === 'ai') return s.visual.imagePath && s.visual.imageKey === sceneImageKey(p, s) ? `ai:${s.visual.imageKey}` : null
+  if (s.visual.kind === 'asset') {
+    const a = p.assets.find((x) => x.id === (s.visual as { assetId: string }).assetId)
+    return a && a.kind === 'image' ? `img:${a.ref}` : null
+  }
+  return null
+}
+export const validAnim = (p: Parameters<typeof animImageRef>[0] & { voice?: StoryVoice }, s: StoryScene): SceneAnim | null => {
+  const ref = animImageRef(p, s)
+  return ref && s.anim?.path && !s.anim.error && s.anim.key === animKeyFor(p, s, ref) ? s.anim : null
+}
+
+/** KARAKTER STÜDYOSU: karakterli sahnelerin çizimi. ucretsiz: arka plan + karakter yapıştırma; karakterli: karakterler sahnenin içinde (Gemini, ücretli). */
+export const IMAGE_MODES = ['ucretsiz', 'karakterli'] as const
+export type ImageMode = (typeof IMAGE_MODES)[number]
+export const isImageMode = (v: unknown): v is ImageMode => v === 'ucretsiz' || v === 'karakterli'
 
 export type RenderState = {
   status: 'none' | 'ready' | 'failed'
@@ -492,6 +568,10 @@ export interface StoryProject {
   gravity?: 'agir' | null
   /** KARAKTER STÜDYOSU: bu videoda oynayan onaylı karakterler (en fazla 4) */
   characterIds?: string[]
+  /** karakterli sahnelerin çizim yolu (boş: ücretsiz) */
+  imageMode?: ImageMode
+  /** HAREKET DİLİ (boş: otomatik) */
+  motion?: MotionPack
   assets: StoryAsset[]
   scenes: StoryScene[]
   plannedAt: number | null
@@ -521,7 +601,7 @@ const bad = <T,>(field: string, message: string): Parsed<T> => ({ ok: false, fie
 
 export const isStyle = (v: unknown): v is StoryStyle => typeof v === 'string' && (STORY_STYLES as readonly string[]).includes(v)
 
-export type StoryMetaInput = { title: string; topic: string; script: string; caption: string; style: StoryStyle; seriesLabel: string; rights: MediaRights; format: StoryFormat; targetMin: TargetMin; voice: StoryVoice; music: StoryMusic; sfx: boolean; characterIds: string[] }
+export type StoryMetaInput = { title: string; topic: string; script: string; caption: string; style: StoryStyle; seriesLabel: string; rights: MediaRights; format: StoryFormat; targetMin: TargetMin; voice: StoryVoice; music: StoryMusic; sfx: boolean; characterIds: string[]; imageMode: ImageMode; motion: MotionPack }
 
 export function parseMeta(raw: Record<string, unknown>, prev?: StoryProject): Parsed<StoryMetaInput> {
   const has = (k: string) => raw[k] !== undefined
@@ -553,6 +633,8 @@ export function parseMeta(raw: Record<string, unknown>, prev?: StoryProject): Pa
       music: has('music') && isMusic(raw.music) ? raw.music : prev?.music ?? STYLE_THEME[style].defaults?.music ?? 'none',
       sfx: has('sfx') ? raw.sfx === true : prev?.sfx ?? STYLE_THEME[style].defaults?.sfx ?? false,
       characterIds: has('characterIds') ? (Array.isArray(raw.characterIds) ? [...new Set(raw.characterIds.filter((x): x is string => typeof x === 'string' && /^ch[a-f0-9]{16}$/.test(x)))].slice(0, 4) : []) : prev?.characterIds ?? [],
+      imageMode: has('imageMode') && isImageMode(raw.imageMode) ? raw.imageMode : prev?.imageMode ?? 'ucretsiz',
+      motion: has('motion') && isMotionPack(raw.motion) ? raw.motion : prev?.motion ?? 'otomatik',
     },
   }
 }
@@ -608,6 +690,12 @@ export function parseScene(raw: unknown, assets: StoryAsset[], prev?: StoryScene
       headline: cleanText(s.headline, HEADLINE_MAX) || null,
       sub: cleanText(s.sub, SUB_MAX) || null,
       ...(typeof s.speaker === 'string' && /^ch[a-f0-9]{16}$/.test(s.speaker) ? { speaker: s.speaker } : {}),
+      graphic: parseGraphic(s.graphic),
+      blur: parseBlur(s.blur),
+      blurMode: s.blurMode === 'bulanik' ? 'bulanik' : 'piksel',
+      move: isStillMove(s.move) ? s.move : null,
+      // sunucunun ürettiği klip istemciden alınmaz; önceki kayıt korunur (geçerliliği anahtarla denetlenir)
+      anim: 'anim' in s && s.anim === null ? null : prev?.anim ?? null,
     },
   }
 }
@@ -709,6 +797,19 @@ export const VIDEO_ETHICS_RULES = [
 export const NEWS_PRESENTER_RULE = '- Bu bir haber videosu: ajans spikeri gibi anlat. İlk sahne en yeni ve en önemli olgu ve kaynağı olsun; merak sorusu, retorik soru, selamlama yok. Sade, kısa, düz cümleler.'
 export const GRAVE_NEWS_RULE = '- AĞIR HABER (can kaybı / ağır şiddet): sakin, ölçülü ve saygılı anlat; olayı tek cümlede ver, sonra resmî açıklama ve süreç. Ekran başlıklarında «SON DAKİKA», ünlem ve büyük duygu yok.'
 
+/** BİLGİ GRAFİĞİ: planlayıcıya verilen biçimler (sayılar yalnız sahnenin kendi cümlesinden). */
+export const GRAPHIC_RULE =
+  '- Bilgi grafiği ("graphic"): sahnede bir karşılaştırma (önce/sonra, maliyet/bedel), çarpıcı tek bir sayı, adım adım bir süreç (kim → ne → nereye) ya da belge/döküm anlatılıyorsa görüntü yerine grafik öner; yoksa null. Biçimler: ' +
+  '{"type":"sutun","title":string|null,"items":[{"label":string,"value":number,"text":string}]} (2–5 değer, text ekranda yazacak değer ör. «₺3,8 MN»); ' +
+  '{"type":"sayi","title":string|null,"value":string,"caption":string|null} (ör. value «5 milyar ₺»); ' +
+  '{"type":"akis","title":string|null,"steps":[{"icon":"kisi|kadin|grup|kart|para|araba|ev|bina|belge|terazi|telefon|polis|hastane|okul|ucak|saat|konum|uyari|soru|grafik","label":string}]} (2–4 adım, label en fazla 2 kelime); ' +
+  '{"type":"liste","title":string|null,"rows":[{"left":string,"right":string|null,"mark":boolean}],"stamp":string|null} (3–7 satır; mark: kırmızıyla vurgulanacak satır; stamp sonda basılan kısa damga ör. «MİLYONLARCA LİRA»); ' +
+  '{"type":"soru","title":null} (yalnız «Peki nasıl?» gibi kısa soru cümlesinin ara sahnesi). ' +
+  'Sayıları YALNIZ o sahnenin cümlesinden al, uydurma. title 1–3 kelime BÜYÜK HARF bölüm adı (ör. «İHALE ÖNCESİ»). Videonun en fazla üçte biri grafik olsun; sahneye uyan fotoğraf/video varsa onu tercih et.'
+
+export const DOSSIER_RULE =
+  '- Bu türde "label" bölüm başlığıdır: 1–3 kelime BÜYÜK HARF (ör. «HESAP SAHİBİ», «İHALE ÖNCESİ», «SAVCILIĞA TAŞINDI», «ALDIĞI ARAÇLAR»); yalnız yeni bölümün ilk sahnesine yaz, sonraki sahnelerde null. Cümleler kısa olsun (ortalama 6–10 kelime); şüpheli adını baş harfle ver.'
+
 export function planSystemPrompt(p: { targetMin?: TargetMin; format?: StoryFormat; style?: StoryStyle; news?: boolean; gravity?: 'agir' | null; characters?: boolean } = {}): string {
   const t = p.targetMin ?? 1
   const b = planBudget(t)
@@ -747,7 +848,9 @@ export function planSystemPrompt(p: { targetMin?: TargetMin; format?: StoryForma
     ...(hasHeadline(p.style)
       ? ['- Her sahne için ekranda büyük harfle hareketli çıkacak bir başlık yaz ("headline", 2–5 kelime, en fazla 36 karakter, ör. «SAKIN KOŞMAYIN!», «ARAMA SÜRÜYOR», «112\'Yİ ARAYIN») ve isteğe bağlı kısa alt satır ("sub", en fazla 44 karakter, ör. «KAÇARSANIZ AV GİBİ GÖRÜNÜRSÜNÜZ»). Başlık cümlenin özünü verir; abartı, «ŞOK», «SKANDAL» yok.']
       : []),
-    'Yalnızca JSON döndür: {"title": string, "caption": string, "scenes": [{' + (p.characters ? '"speaker": string|null, ' : '') + '"text": string, "highlights": string[], "label": string|null, ' + (hasHeadline(p.style) ? '"headline": string|null, "sub": string|null, ' : '') + '"asset": string|null, "offsetSec": number, "prompt": string|null, "need": string|null, "reason": string}]}',
+    ...(long ? [] : [GRAPHIC_RULE]),
+    ...(p.style === 'dosya' ? [DOSSIER_RULE] : []),
+    'Yalnızca JSON döndür: {"title": string, "caption": string, "scenes": [{' + (p.characters ? '"speaker": string|null, ' : '') + '"text": string, "highlights": string[], "label": string|null, ' + (hasHeadline(p.style) ? '"headline": string|null, "sub": string|null, ' : '') + (long ? '' : '"graphic": object|null, ') + '"asset": string|null, "offsetSec": number, "prompt": string|null, "need": string|null, "reason": string}]}',
     '"caption" sosyal medya açıklaması: 1–2 cümle + en fazla 4 hashtag.' + (p.format === 'horizontal' ? ' YouTube açıklaması olarak 3–5 cümlelik kısa özet de olabilir.' : ''),
   ].join('\n')
 }
@@ -768,7 +871,7 @@ export function planUserPrompt(p: Pick<StoryProject, 'title' | 'topic' | 'script
   ].join('\n\n')
 }
 
-type RawPlanScene = { speaker?: unknown; text?: unknown; highlights?: unknown; label?: unknown; asset?: unknown; offsetSec?: unknown; prompt?: unknown; reason?: unknown; need?: unknown; headline?: unknown; sub?: unknown }
+type RawPlanScene = { graphic?: unknown; speaker?: unknown; text?: unknown; highlights?: unknown; label?: unknown; asset?: unknown; offsetSec?: unknown; prompt?: unknown; reason?: unknown; need?: unknown; headline?: unknown; sub?: unknown }
 
 function extractJson(raw: string): unknown {
   const t = raw.trim().replace(/^```(?:json)?/i, '').replace(/```$/, '').trim()
@@ -817,6 +920,11 @@ function speakerOf(v: unknown, cast: Array<{ id: string; name: string }>): { spe
   return hit ? { speaker: hit.id } : {}
 }
 
+function graphicOf(v: unknown, text: string): { graphic?: StoryGraphic } {
+  const g = parseGraphic(v)
+  return g && graphicFitsText(g, text) ? { graphic: g } : {}
+}
+
 export function parsePlan(raw: string | null, p: Pick<StoryProject, 'script' | 'topic' | 'assets'> & { targetMin?: TargetMin }, newId: () => string, cast: Array<{ id: string; name: string }> = []): PlanResult {
   const long = (p.targetMin ?? 1) > 1
   const maxLen = long ? 220 : 150
@@ -852,6 +960,7 @@ export function parsePlan(raw: string | null, p: Pick<StoryProject, 'script' | '
       headline: cleanText(r.headline, HEADLINE_MAX) || null,
       sub: cleanText(r.sub, SUB_MAX) || null,
       ...speakerOf(r.speaker, cast),
+      ...graphicOf(r.graphic, text),
     }
   })
   // AI gave no visual choices at all: place the uploads in order (long videos reuse them round-robin).
@@ -901,14 +1010,14 @@ export function hashKey(parts: unknown[]): string {
 export const imageKeyFor = (prompt: string, style: StoryStyle, format: StoryFormat = 'vertical') => hashKey(format === 'vertical' ? ['img', prompt, style, 'v1'] : ['img', prompt, style, format, 'v1'])
 
 /** Sahne çiziminin anahtarı — karakterli projede oynayan karakterler ve konuşan da anahtara girer. */
-export function sceneImageKey(p: Pick<StoryProject, 'style'> & { format?: StoryFormat; characterIds?: string[] }, s: Pick<StoryScene, 'visual' | 'speaker'>): string {
+export function sceneImageKey(p: Pick<StoryProject, 'style'> & { format?: StoryFormat; characterIds?: string[]; imageMode?: ImageMode }, s: Pick<StoryScene, 'visual' | 'speaker'>): string {
   const prompt = s.visual.kind === 'ai' ? s.visual.prompt : ''
-  const chars = p.characterIds?.length ? `|ch:${p.characterIds.join(',')}|sp:${s.speaker ?? ''}` : ''
+  const chars = p.characterIds?.length ? `|ch:${p.characterIds.join(',')}|sp:${s.speaker ?? ''}${p.imageMode === 'karakterli' ? '|m:k' : ''}` : ''
   return imageKeyFor(prompt + chars, p.style, p.format)
 }
 
-export function missingImages(p: Pick<StoryProject, 'scenes' | 'style'> & { format?: StoryFormat; characterIds?: string[] }): StoryScene[] {
-  return p.scenes.filter((s) => s.visual.kind === 'ai' && (!s.visual.imagePath || s.visual.imageKey !== sceneImageKey(p, s)))
+export function missingImages(p: Pick<StoryProject, 'scenes' | 'style'> & { format?: StoryFormat; characterIds?: string[]; imageMode?: ImageMode }): StoryScene[] {
+  return p.scenes.filter((s) => s.visual.kind === 'ai' && !s.graphic && (!s.visual.imagePath || s.visual.imageKey !== sceneImageKey(p, s)))
 }
 
 /** Why the project cannot be rendered yet (null = ready). */
@@ -923,9 +1032,10 @@ export function renderProblem(p: Pick<StoryProject, 'scenes' | 'style' | 'assets
   return null
 }
 
-export function renderKeyFor(p: Pick<StoryProject, 'scenes' | 'style' | 'seriesLabel' | 'rights' | 'assets'> & { format?: StoryFormat; voice?: StoryVoice; music?: StoryMusic; sfx?: boolean; characterIds?: string[] }): string {
+export function renderKeyFor(p: Pick<StoryProject, 'scenes' | 'style' | 'seriesLabel' | 'rights' | 'assets'> & { format?: StoryFormat; voice?: StoryVoice; music?: StoryMusic; sfx?: boolean; characterIds?: string[]; imageMode?: ImageMode; motion?: MotionPack; gravity?: 'agir' | null }): string {
   return hashKey([
-    'story-v10-outro-logo',
+    'story-v11-motion',
+    resolvePack(p),
     p.voice?.name ?? null,
     p.voice?.rate ?? null,
     p.music ?? 'none',
@@ -935,7 +1045,7 @@ export function renderKeyFor(p: Pick<StoryProject, 'scenes' | 'style' | 'seriesL
     p.seriesLabel,
     p.rights.kind,
     p.rights.sourceName,
-    p.scenes.map((s) => [s.text, s.highlights, s.label, s.headline ?? null, s.sub ?? null, s.keepAudio, ...(s.speaker ? [s.speaker] : []), s.visual.kind === 'asset' ? [s.visual.assetId, s.visual.offsetMs, p.assets.find((a) => a.id === (s.visual as { assetId: string }).assetId)?.ref] : s.visual.kind === 'ai' && s.visual.imagePath && s.visual.imageKey === sceneImageKey(p, s) ? [s.visual.imageKey] : ['card']]),
+    p.scenes.map((s) => [s.graphic ? ['g', s.graphic] : null, s.blur?.length ? [s.blur, s.blurMode ?? 'piksel'] : null, s.move ?? null, validAnim(p, s)?.key ?? null, s.text, s.highlights, s.label, s.headline ?? null, s.sub ?? null, s.keepAudio, ...(s.speaker ? [s.speaker] : []), s.visual.kind === 'asset' ? [s.visual.assetId, s.visual.offsetMs, p.assets.find((a) => a.id === (s.visual as { assetId: string }).assetId)?.ref] : s.visual.kind === 'ai' && s.visual.imagePath && s.visual.imageKey === sceneImageKey(p, s) ? [s.visual.imageKey] : ['card']]),
   ])
 }
 

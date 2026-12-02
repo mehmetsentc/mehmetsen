@@ -11,6 +11,7 @@
  *    concat demuxer) + narration mixed over the (ducked) original sound.
  */
 import { FPS, FRAMES, XF, type Frame } from './storyProject'
+import { isTransition, type StillMove, type Transition } from './storyMotion'
 
 /** Stills are composed 10 % larger than the frame and drift across it (cheap crop, no per-frame scaling). */
 export const STILL_W = FRAMES.vertical.stillW
@@ -26,8 +27,9 @@ const f3 = (n: number) => n.toFixed(3)
  * Slow drift across the 10 %-larger still (direction alternates per scene). A
  * per-frame crop is ~3× cheaper than zoompan, which matters on serverless CPUs.
  */
-export function stillSegmentArgs(a: { image: string; output: string; seconds: number; index: number; frame?: Frame }): string[] {
+export function stillSegmentArgs(a: { image: string; output: string; seconds: number; index: number; frame?: Frame; move?: StillMove }): string[] {
   const F = a.frame ?? V
+  if (a.move && a.move !== 'drift') return zoomSegmentArgs({ ...a, move: a.move, frame: F })
   const d = Math.max(0.1, a.seconds)
   const dx = F.stillW - F.w
   const dy = F.stillH - F.h
@@ -44,8 +46,68 @@ export function stillSegmentArgs(a: { image: string; output: string; seconds: nu
   ]
 }
 
+/**
+ * HAREKET DİLİ: yakınlaşma / uzaklaşma / vuruş / yana kaydırma. Tek görüntü bir kez 2× ölçeklenir
+ * (titreme azalır), zoompan her çıkış karesini ondan keser — döngülü girişte her karede yeniden
+ * ölçekleme olmaz. z, x, y kare sırasına (on) bağlı; N toplam kare.
+ */
+export function zoomExpr(move: Exclude<StillMove, 'drift'>, N: number): { z: string; x: string; y: string } {
+  const n = Math.max(2, N)
+  const cx = 'iw/2-(iw/zoom/2)'
+  const cy = 'ih/2-(ih/zoom/2)'
+  const u = `(on/${n})`
+  switch (move) {
+    case 'zoomIn':
+      return { z: `1+0.14*${u}`, x: cx, y: cy }
+    case 'zoomOut':
+      return { z: `1.14-0.14*${u}`, x: cx, y: cy }
+    case 'slowZoom':
+      return { z: `1+0.05*${u}`, x: cx, y: cy }
+    case 'punch': {
+      // ilk 0,4 sn'de hızla %16 yakınlaşır (ease-out), sonra yavaşça devam eder
+      const k = Math.min(12, n - 1)
+      return { z: `if(lt(on,${k}),1+0.16*(1-pow(1-on/${k},3)),1.16+0.05*(on-${k})/${n})`, x: cx, y: 'ih/2.4-(ih/zoom/2.4)' }
+    }
+    case 'panL':
+      return { z: '1.12', x: `(iw-iw/zoom)*${u}`, y: cy }
+    case 'panR':
+      return { z: '1.12', x: `(iw-iw/zoom)*(1-${u})`, y: cy }
+  }
+}
+
+export function zoomSegmentArgs(a: { image: string; output: string; seconds: number; frame: Frame; move: Exclude<StillMove, 'drift'> }): string[] {
+  const F = a.frame
+  const N = Math.max(2, Math.round(a.seconds * FPS))
+  const e = zoomExpr(a.move, N)
+  return [
+    '-hide_banner', '-loglevel', 'error', '-y',
+    '-i', a.image,
+    '-f', 'lavfi', '-t', f3(a.seconds), '-i', 'anullsrc=channel_layout=stereo:sample_rate=48000',
+    '-filter_complex', `[0:v]scale=${F.w * 2}:${F.h * 2},setsar=1,zoompan=z='${e.z}':x='${e.x}':y='${e.y}':d=${N}:s=${F.w}x${F.h}:fps=${FPS},setsar=1,format=yuv420p[v]`,
+    '-map', '[v]', '-map', '1:a',
+    ...segEnc, ...aenc, '-t', f3(a.seconds), '-movflags', '+faststart', a.output,
+  ]
+}
+
+/**
+ * BİLGİ GRAFİĞİ: canvas ile çizilmiş animasyon kareleri (JPEG dizisi) → sahne; animasyon bitince
+ * son kare sahne sonuna kadar tutulur.
+ */
+export function graphicSegmentArgs(a: { pattern: string; output: string; seconds: number; frame?: Frame }): string[] {
+  const F = a.frame ?? V
+  const t = f3(a.seconds)
+  return [
+    '-hide_banner', '-loglevel', 'error', '-y',
+    '-framerate', String(FPS), '-i', a.pattern,
+    '-f', 'lavfi', '-t', t, '-i', 'anullsrc=channel_layout=stereo:sample_rate=48000',
+    '-filter_complex', `[0:v]scale=${F.w}:${F.h},setsar=1,tpad=stop_mode=clone:stop_duration=${t},trim=duration=${t},setpts=PTS-STARTPTS,format=yuv420p[v]`,
+    '-map', '[v]', '-map', '1:a',
+    ...segEnc, ...aenc, '-t', t, '-movflags', '+faststart', a.output,
+  ]
+}
+
 /** The editor's video from `offsetSec`, fitted to the frame over a blurred copy; ducked sound or silence. */
-export function videoSegmentArgs(a: { input: string; output: string; seconds: number; offsetSec: number; keepAudio: boolean; hasAudio: boolean; frame?: Frame }): string[] {
+export function videoSegmentArgs(a: { input: string; output: string; seconds: number; offsetSec: number; keepAudio: boolean; hasAudio: boolean; frame?: Frame; startPad?: number }): string[] {
   const F = a.frame ?? V
   const OUT_W = F.w
   const OUT_H = F.h
@@ -55,7 +117,8 @@ export function videoSegmentArgs(a: { input: string; output: string; seconds: nu
     `[0:v]fps=${FPS},split=2[a][b];` +
     `[a]scale=${OUT_W}:${OUT_H}:force_original_aspect_ratio=increase,crop=${OUT_W}:${OUT_H},boxblur=24:2,eq=brightness=-0.08[bg];` +
     `[b]scale=${OUT_W}:${OUT_H}:force_original_aspect_ratio=decrease:force_divisible_by=2[fg];` +
-    `[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,tpad=stop_mode=clone:stop_duration=${t},trim=duration=${t},setpts=PTS-STARTPTS,format=yuv420p[v]`
+    // startPad: dudak senkronlu klip sesle aynı anda başlasın (seslendirme sahnede LEAD sn sonra başlar)
+    `[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,${a.startPad ? `tpad=start_mode=clone:start_duration=${f3(a.startPad)},` : ''}tpad=stop_mode=clone:stop_duration=${t},trim=duration=${t},setpts=PTS-STARTPTS,format=yuv420p[v]`
   const au = a.keepAudio && a.hasAudio
     ? `;[0:a]aresample=48000,aformat=channel_layouts=stereo,volume=0.18,apad,atrim=duration=${t},asetpts=PTS-STARTPTS[aout]`
     : ''
@@ -82,7 +145,7 @@ export function xfadeOffsets(lengths: number[]): number[] {
  * another (concat demuxer) — a single multi-input xfade graph decodes every input at
  * once and queued whole segments in memory (out-of-memory on a 2 GB function).
  */
-export function joinArgs(a: { prev: string | null; prevLen: number; cur: string; curLen: number; last: boolean; output: string }): string[] {
+export function joinArgs(a: { prev: string | null; prevLen: number; cur: string; curLen: number; last: boolean; output: string; transition?: Transition }): string[] {
   const keep = a.last ? a.curLen : a.curLen - XF
   const args = ['-hide_banner', '-loglevel', 'error', '-y']
   if (!a.prev) {
@@ -91,7 +154,7 @@ export function joinArgs(a: { prev: string | null; prevLen: number; cur: string;
   }
   args.push('-ss', f3(Math.max(0, a.prevLen - XF)), '-t', f3(XF), '-i', a.prev, '-i', a.cur)
   const fc =
-    `[0:v]setpts=PTS-STARTPTS,fps=${FPS}[pv];[1:v]setpts=PTS-STARTPTS,fps=${FPS}[cv];[pv][cv]xfade=transition=fade:duration=${XF}:offset=0,trim=duration=${f3(keep)},setpts=PTS-STARTPTS,format=yuv420p[v];` +
+    `[0:v]setpts=PTS-STARTPTS,fps=${FPS}[pv];[1:v]setpts=PTS-STARTPTS,fps=${FPS}[cv];[pv][cv]xfade=transition=${isTransition(a.transition) ? a.transition : 'fade'}:duration=${XF}:offset=0,trim=duration=${f3(keep)},setpts=PTS-STARTPTS,format=yuv420p[v];` +
     `[0:a]asetpts=PTS-STARTPTS[pa];[1:a]asetpts=PTS-STARTPTS[ca];[pa][ca]acrossfade=d=${XF}:c1=tri:c2=tri,atrim=duration=${f3(keep)},asetpts=PTS-STARTPTS[a]`
   args.push('-filter_complex', fc, '-map', '[v]', '-map', '[a]', ...segEnc, ...aenc, '-movflags', '+faststart', a.output)
   return args

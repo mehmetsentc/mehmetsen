@@ -62,6 +62,7 @@ export type SocialAuditAction =
   | 'story.project.save'
   | 'story.plan'
   | 'story.images'
+  | 'story.animate'
   | 'story.render'
   | 'social.agent.backfill'
   | 'social.agent.settings'

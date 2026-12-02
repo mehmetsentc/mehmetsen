@@ -194,10 +194,15 @@ export class StoryBudgetError extends Error {
   }
 }
 
-export function imagePriceUsd(): number {
-  if (imageProvider() === 'cloudflare') return 0
+export function imagePriceUsd(provider: 'cloudflare' | 'gemini' = imageProvider()): number {
+  if (provider === 'cloudflare') return 0
   const v = Number(process.env.STORY_IMAGE_USD)
   return Number.isFinite(v) && v > 0 ? v : 0.07
+}
+/** KARAKTERLİ ÇİZİM: karakterler sahnenin içinde (Gemini 2.5 Flash Image, referanslı) — görsel başı fiyat. */
+export function characterImagePriceUsd(): number {
+  const v = Number(process.env.STORY_CHAR_IMAGE_USD)
+  return Number.isFinite(v) && v > 0 ? v : 0.039
 }
 export function imageBudgetUsd(): number {
   const v = Number(process.env.STORY_IMAGE_BUDGET_USD)
@@ -233,31 +238,36 @@ type ImgResp = { candidates?: Array<{ content?: { parts?: Array<{ inlineData?: {
 /** One 9:16 illustration; returns image bytes. Charged against the monthly budget. */
 export type RefImage = { bytes: Buffer; mime: string }
 
-export async function generateIllustration(prompt: string, style: StoryStyle, format: StoryFormat = 'vertical', refs: RefImage[] = []): Promise<{ bytes: Buffer; mime: string; model: string }> {
+export async function generateIllustration(prompt: string, style: StoryStyle, format: StoryFormat = 'vertical', refs: RefImage[] = [], opts: ImageOpts = {}): Promise<{ bytes: Buffer; mime: string; model: string }> {
   const text = refs.length
     ? `${illustrationPrompt(prompt, style, format)} The attached reference images show the recurring characters of this series: keep each character's face, body, colours, clothes and accessories exactly the same as in the references.`
     : illustrationPrompt(prompt, style, format)
-  return generateImage(text, format === 'horizontal' ? '16:9' : '9:16', refs)
+  return generateImage(text, format === 'horizontal' ? '16:9' : '9:16', refs, opts)
 }
+
+/** provider 'gemini': ücretsiz sağlayıcı tanımlı olsa da referanslı Gemini çizimi (karakter tutarlılığı). */
+export type ImageOpts = { provider?: 'gemini' }
 
 /**
  * KARAKTER STÜDYOSU: genel çizim çağrısı — metin + isteğe bağlı referans görseller (karakter tutarlılığı).
  * Aylık bütçeden düşülür (STORY_IMAGE_BUDGET_USD); hata olursa iade edilir.
  */
-export async function generateImage(text: string, aspectRatio: '9:16' | '16:9' | '1:1' | '3:4', refs: RefImage[] = []): Promise<{ bytes: Buffer; mime: string; model: string }> {
+export async function generateImage(text: string, aspectRatio: '9:16' | '16:9' | '1:1' | '3:4', refs: RefImage[] = [], opts: ImageOpts = {}): Promise<{ bytes: Buffer; mime: string; model: string }> {
+  const forced = opts.provider === 'gemini'
   // SIFIR MALİYET: Cloudflare Workers AI (günlük ücretsiz kota) — bütçeden düşülmez; kare görsel döner,
   // sahneye yerleştirirken kırpılır. Referans görseli desteklemez.
-  if (imageProvider() === 'cloudflare') {
+  if (!forced && imageProvider() === 'cloudflare') {
     const shape = aspectRatio === '16:9' ? 'wide horizontal composition' : aspectRatio === '1:1' ? 'square composition' : 'tall vertical composition, subject centred'
     return generateFreeImage(`${text} ${shape}.`)
   }
   const key = getGeminiApiKey()
-  if (!key || !storyAiReady().images) throw new Error('Yapay zekâ çizim kapalı')
-  const price = imagePriceUsd()
+  if (!key || !storyAiReady().images) throw new Error(forced ? 'Karakterli çizim için Gemini anahtarı gerekli (yapay zekâ çizim kapalı)' : 'Yapay zekâ çizim kapalı')
+  const price = forced ? characterImagePriceUsd() : imagePriceUsd('gemini')
   await reserve(price)
   let lastErr = 'Çizim üretilemedi'
   try {
-    for (const model of imageModels()) {
+    // karakterli: referansı en iyi izleyen ve en ucuz model önce
+    for (const model of forced ? [...new Set(['gemini-2.5-flash-image', ...imageModels()])] : imageModels()) {
       const res = await fetch(`${GEMINI_BASE}/${model}:generateContent`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },

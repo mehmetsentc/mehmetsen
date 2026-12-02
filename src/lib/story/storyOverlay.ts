@@ -106,7 +106,24 @@ export function drawOverlay(ctx: SKRSContext2D, input: OverlayInput, st: Overlay
   if (th.variant && meta?.headline && st.pop > 0) drawHeadline(ctx, F, meta, st.scene, st.pop, input.style)
   // label pop-in
   // the news look already shows the label in its red tag
-  if (meta?.label && st.pop > 0 && th.variant !== 'lower') {
+  if (meta?.label && st.pop > 0 && input.style === 'dosya') {
+    // DOSYA: bölüm etiketi — kırmızı dikey çizgi + küçük beyaz büyük harf, ortada, kutusuz
+    ctx.save()
+    ctx.globalAlpha = Math.min(1, st.pop * 1.4)
+    const lab = meta.label.toLocaleUpperCase('tr-TR')
+    ctx.font = `${Math.round(F.labelSize * 0.7)}px ${FONT_CAP}`
+    const lw = ctx.measureText(lab).width
+    const ly = F.labelY - 40
+    const dx = (1 - st.pop) * 30
+    ctx.fillStyle = th.labelBg
+    ctx.fillRect(OUT_W / 2 - lw / 2 - 26 - dx, ly - 22, 8, 44)
+    ctx.fillStyle = '#FFFFFF'
+    ctx.textAlign = 'center'
+    ctx.shadowColor = 'rgba(0,0,0,0.6)'
+    ctx.shadowBlur = 12
+    ctx.fillText(lab, OUT_W / 2 + 4 - dx, ly + 2)
+    ctx.restore()
+  } else if (meta?.label && st.pop > 0 && th.variant !== 'lower') {
     const s = 0.82 + 0.18 * backOut(st.pop)
     ctx.save()
     ctx.globalAlpha = Math.min(1, st.pop * 1.6)
@@ -689,7 +706,7 @@ export async function composeStill(input: Buffer, outFile: string, frame: Frame 
  * Free «metin kartı» still for a scene without a photo / video: theme-coloured background,
  * soft light, a large key word and the project title. The caption runs over it as usual.
  */
-export async function composeCardStill(o: { word: string; title: string; style: StoryStyle; index: number; outFile: string; frame?: Frame; root?: string }): Promise<void> {
+export async function composeCardStill(o: { word: string; title: string; style: StoryStyle; index: number; outFile: string; frame?: Frame; root?: string; question?: boolean }): Promise<void> {
   ensureStoryFonts(o.root ?? process.cwd())
   const F = o.frame ?? FRAMES.vertical
   const W = F.stillW
@@ -718,8 +735,35 @@ export async function composeCardStill(o: { word: string; title: string; style: 
   rg.addColorStop(1, 'rgba(255,255,255,0)')
   ctx.fillStyle = rg
   ctx.fillRect(0, 0, W, H)
+  // DOSYA: soru cümlesi → uçuşan soru işaretleri (kelime yok); diğer sahneler sade siyah zemin
+  if (o.style === 'dosya' && o.question) {
+    let r = o.index * 7919 + 13
+    const rnd = () => {
+      r = (r * 9301 + 49297) % 233280
+      return r / 233280
+    }
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    for (let k = 0; k < 40; k++) {
+      ctx.save()
+      ctx.translate(rnd() * W, rnd() * H * 0.8 + H * 0.04)
+      ctx.rotate((rnd() - 0.5) * 0.8)
+      ctx.globalAlpha = 0.1 + rnd() * 0.4
+      ctx.fillStyle = '#C9CDD6'
+      ctx.font = `${Math.round(50 + rnd() * 170)}px ${FONT_CAP}`
+      ctx.fillText('?', 0, 0)
+      ctx.restore()
+    }
+    ctx.globalAlpha = 0.95
+    ctx.fillStyle = '#FFFFFF'
+    ctx.font = `${F.h > F.w ? 320 : 280}px ${FONT_CAP}`
+    ctx.fillText('?', W / 2, H * 0.4)
+    ctx.globalAlpha = 1
+    await fs.writeFile(o.outFile, await canvas.encode('jpeg', 90))
+    return
+  }
   // fine diagonal lines (texture so the drift is visible)
-  ctx.strokeStyle = 'rgba(255,255,255,0.035)'
+  ctx.strokeStyle = o.style === 'dosya' ? 'rgba(255,255,255,0.0)' : 'rgba(255,255,255,0.035)'
   ctx.lineWidth = 2
   for (let x = -H; x < W; x += 28) {
     ctx.beginPath()
@@ -762,4 +806,49 @@ export async function previewJpeg(input: Buffer, max = 768): Promise<Buffer> {
   const canvas = createCanvas(Math.round(img.width * s), Math.round(img.height * s))
   canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height)
   return canvas.encode('jpeg', 82)
+}
+
+/**
+ * YÜZ GİZLEME: görselin seçili alanları pikselleştirilir ya da bulanıklaştırılır (kutular 0–1,
+ * görselin kendi boyutuna göre). Çıktı JPEG; kutu yoksa görsel aynen döner.
+ */
+export async function applyBlurBoxes(input: Buffer, boxes: Array<{ x: number; y: number; w: number; h: number }>, mode: 'piksel' | 'bulanik' = 'piksel'): Promise<Buffer> {
+  if (!boxes.length) return input
+  const img = await loadImage(input)
+  const W = img.width
+  const H = img.height
+  const canvas = createCanvas(W, H)
+  const ctx = canvas.getContext('2d')
+  ctx.drawImage(img, 0, 0)
+  for (const b of boxes) {
+    const x = Math.round(b.x * W)
+    const y = Math.round(b.y * H)
+    const w = Math.max(2, Math.round(b.w * W))
+    const h = Math.max(2, Math.round(b.h * H))
+    if (mode === 'bulanik') {
+      ctx.save()
+      ctx.beginPath()
+      ctx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2)
+      ctx.clip()
+      ctx.filter = `blur(${Math.max(12, Math.round(Math.max(w, h) / 6))}px)`
+      ctx.drawImage(img, x - w * 0.3, y - h * 0.3, w * 1.6, h * 1.6, x - w * 0.3, y - h * 0.3, w * 1.6, h * 1.6)
+      ctx.filter = 'none'
+      ctx.fillStyle = 'rgba(235,235,235,0.18)'
+      ctx.fill()
+      ctx.restore()
+    } else {
+      // kare boyu: kutunun ~1/9'u (yüz tanınmaz), en az 8 px
+      const cell = Math.max(8, Math.round(Math.max(w, h) / 9))
+      const sw = Math.max(1, Math.round(w / cell))
+      const sh = Math.max(1, Math.round(h / cell))
+      const tiny = createCanvas(sw, sh)
+      const tctx = tiny.getContext('2d')
+      tctx.imageSmoothingEnabled = true
+      tctx.drawImage(img, x, y, w, h, 0, 0, sw, sh)
+      ctx.imageSmoothingEnabled = false
+      ctx.drawImage(tiny, 0, 0, sw, sh, x, y, w, h)
+      ctx.imageSmoothingEnabled = true
+    }
+  }
+  return canvas.encode('jpeg', 92)
 }

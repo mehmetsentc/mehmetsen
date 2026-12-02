@@ -23,9 +23,10 @@ import { wavSeconds } from '@/lib/reels/audio'
 import { describeImage, describeVideo, generateIllustration, StoryBudgetError } from './storyAi'
 import { composeStory, runFfmpeg, type ComposeScene } from './storyCompose'
 import { joinPartsArgs } from './storyFfmpeg'
-import { composeCardStill, composeOutroStill, composeStill } from './storyOverlay'
+import { applyBlurBoxes, composeCardStill, composeOutroStill, composeStill } from './storyOverlay'
+import { resolvePack } from './storyMotion'
 import { silentWav } from './storyAudio'
-import { cardWord, chunkRanges, frameOf, imageKeyFor, sceneImageKey, missingImages, OUTRO_S, renderKeyFor, renderProblem, type StoryAsset, type StoryProject, type StoryScene } from './storyProject'
+import { cardWord, chunkRanges, frameOf, LEAD, validAnim, imageKeyFor, sceneImageKey, missingImages, OUTRO_S, renderKeyFor, renderProblem, type StoryAsset, type StoryProject, type StoryScene } from './storyProject'
 import { getStory, setAssetDescription, setRender, setSceneImage, storyBucket, uploadBucket } from './storyStore'
 
 const publicUrl = (name: string) => `https://storage.googleapis.com/${storyBucket()}/${name}`
@@ -55,7 +56,7 @@ async function newsImageBytes(url: string): Promise<Buffer> {
   return buf
 }
 
-const assetImageBytes = (a: StoryAsset) => (a.source === 'news' ? newsImageBytes(a.ref) : uploadBytes(a.ref))
+export const assetImageBytes = (a: StoryAsset) => (a.source === 'news' ? newsImageBytes(a.ref) : uploadBytes(a.ref))
 
 /** HABERDEN-VIDEO: the news item's own video file → local MP4 (HLS converted; YouTube never). */
 async function newsVideoFile(asset: StoryAsset): Promise<string> {
@@ -144,6 +145,23 @@ async function characterSceneImage(p: StoryProject, s: StoryScene, chars: VideoC
   return { bytes, mime: 'image/jpeg', model: `${bg.model}+karakter` }
 }
 
+/**
+ * KARAKTERLİ ÇİZİM (ücretli, isteğe bağlı): karakterler sahnenin İÇİNDE çizilir — onaylı karakter
+ * görselleri referans verilir (Gemini). Sahnede karakter yoksa normal (ücretsiz) çizim.
+ */
+async function characterInSceneImage(p: StoryProject, s: StoryScene, chars: VideoCharacter[]): Promise<{ bytes: Buffer; mime: string; model: string }> {
+  if (s.visual.kind !== 'ai') throw new Error('Sahne çizim değil')
+  const [{ charactersInScene, backgroundPrompt }, { refsForCharacters }] = await Promise.all([import('@/lib/characters/characterModel'), import('@/lib/characters/characterStore')])
+  const inScene = charactersInScene(chars, s.visual.prompt, s.speaker)
+  if (!inScene.length) return generateIllustration(s.visual.prompt, p.style, p.format)
+  const refs = await refsForCharacters(inScene.slice(0, 3))
+  const env = backgroundPrompt(s.visual.prompt, chars.map((c) => c.name))
+  const cast = inScene.slice(0, 3).map((c) => c.description).join(' | ')
+  const speaker = inScene.find((c) => c.id === s.speaker)
+  const text = `${env}. Inside this scene, naturally placed and interacting, draw exactly these ${inScene.length > 1 ? `${Math.min(3, inScene.length)} characters` : 'character'} (one each, no duplicates): ${cast}.${speaker ? ` The character described as «${speaker.description.slice(0, 80)}» is talking, mouth slightly open, facing the viewer.` : ''} No text, no name tags.`
+  return generateIllustration(text, p.style, p.format, refs, { provider: 'gemini' })
+}
+
 export async function generateImages(projectId: string, onlySceneId?: string): Promise<{ made: number; failed: number; budgetStop: boolean; errors: string[] }> {
   const p = await getStory(projectId)
   if (!p) throw new Error('Proje bulunamadı')
@@ -151,7 +169,8 @@ export async function generateImages(projectId: string, onlySceneId?: string): P
   const out = { made: 0, failed: 0, budgetStop: false, errors: [] as string[] }
   const bucket = getAdminStorage().bucket(storyBucket())
   // KARAKTER STÜDYOSU: oynayan onaylı karakterler (arka plan çizilir, karakterler üstüne yerleştirilir)
-  const chars = p.characterIds?.length ? (await import('@/lib/characters/characterStore').then((m) => m.getCharacters(p.characterIds!))).filter((c) => c.status === 'onayli' && c.cutout) : []
+  const karakterli = p.imageMode === 'karakterli'
+  const chars = p.characterIds?.length ? (await import('@/lib/characters/characterStore').then((m) => m.getCharacters(p.characterIds!))).filter((c) => c.status === 'onayli' && (karakterli ? c.image : c.cutout)) : []
   // GÖREV 45: scenes of one section share a prompt → one image (also reuses a finished one in the project)
   const made = new Map<string, { imagePath: string; imageUrl: string }>()
   for (const sc of p.scenes) {
@@ -168,7 +187,7 @@ export async function generateImages(projectId: string, onlySceneId?: string): P
       continue
     }
     try {
-      const img = chars.length ? await characterSceneImage(p, s, chars) : await generateIllustration(s.visual.prompt, p.style, p.format)
+      const img = chars.length ? await (karakterli ? characterInSceneImage(p, s, chars) : characterSceneImage(p, s, chars)) : await generateIllustration(s.visual.prompt, p.style, p.format)
       const ext = img.mime.includes('jpeg') || img.mime.includes('jpg') ? 'jpg' : img.mime.includes('webp') ? 'webp' : 'png'
       const name = `story/${projectId}/ai/${s.id}-${key}.${ext}`
       await bucket.file(name).save(img.bytes, { resumable: false, metadata: { contentType: img.mime, cacheControl: 'public, max-age=31536000' } })
@@ -222,13 +241,30 @@ const sceneMeta = (s: StoryScene, v: { aiNote: boolean; source: string | null } 
 async function sceneVisual(p: StoryProject, s: StoryScene, i: number, dir: string, videos: Map<string, string>, onStep?: (s: string) => void): Promise<{ visual: NonNullable<ComposeScene['visual']>; aiNote: boolean; source: string | null }> {
   const frame = frameOf(p)
   const bucket = getAdminStorage().bucket(storyBucket())
+  // BİLGİ GRAFİĞİ: görüntü yerine hareketli grafik
+  if (s.graphic) {
+    const { renderGraphicFrames } = await import('./storyGraphicRender')
+    const pattern = await renderGraphicFrames({ graphic: s.graphic, style: p.style, frame, seed: i + 1, dir, index: i })
+    return { visual: { kind: 'graphic', pattern }, aiNote: false, source: null }
+  }
+  // HAREKETLENDİR: dudak senkronlu klip (sesle aynı anda başlar)
+  const anim = validAnim(p, s)
+  if (anim?.path) {
+    const f = path.join(dir, `anim${i}.mp4`)
+    const ok = await bucket.file(anim.path).download({ destination: f }).then(() => true, (e: unknown) => {
+      console.warn('[story] hareketli klip indirilemedi; görsel kullanılacak', e instanceof Error ? e.message.slice(0, 120) : '')
+      return false
+    })
+    if (ok) return { visual: { kind: 'video', file: f, offsetSec: 0, keepAudio: false, startPad: LEAD }, aiNote: s.visual.kind === 'ai', source: null }
+  }
+  const blur = (buf: Buffer) => (s.blur?.length ? applyBlurBoxes(buf, s.blur, s.blurMode ?? 'piksel') : Promise.resolve(buf))
   if (s.visual.kind === 'asset') {
     const assetId = s.visual.assetId
     const asset = p.assets.find((a) => a.id === assetId)!
     const source = p.rights.kind !== 'owned' ? p.rights.sourceName : null
     if (asset.kind === 'image') {
       const f = path.join(dir, `still${i}.jpg`)
-      await composeStill(await assetImageBytes(asset), f, frame)
+      await composeStill(await blur(await assetImageBytes(asset)), f, frame)
       return { visual: { kind: 'still', file: f }, aiNote: false, source }
     }
     let f = videos.get(asset.ref)
@@ -252,11 +288,11 @@ async function sceneVisual(p: StoryProject, s: StoryScene, i: number, dir: strin
   const aiMissing = s.visual.kind === 'ai' && (!s.visual.imagePath || s.visual.imageKey !== sceneImageKey(p, s))
   if (s.visual.kind === 'card' || aiMissing) {
     const word = cardWord(s)
-    await composeCardStill({ word, title: p.title, style: p.style, index: i, outFile: f, frame })
+    await composeCardStill({ word, title: p.title, style: p.style, index: i, outFile: f, frame, question: /\?\s*$/.test(s.text) })
     return { visual: { kind: 'still', file: f }, aiNote: false, source: null }
   }
   const [buf] = await bucket.file((s.visual as { imagePath: string }).imagePath).download()
-  await composeStill(buf, f, frame)
+  await composeStill(await blur(buf), f, frame)
   return { visual: { kind: 'still', file: f }, aiNote: true, source: null }
 }
 
@@ -296,10 +332,10 @@ export async function renderStory(projectId: string, onStep?: (s: string) => voi
       const wav = path.join(dir, `voice${i}.wav`)
       await fs.writeFile(wav, voice.wav)
       const v = await sceneVisual(p, s, i, dir, videoFiles, onStep)
-      scenes.push({ text: s.text, highlights: s.highlights, meta: sceneMeta(s, v), voiceWav: wav, voiceSec: wavSeconds(voice.wav), visual: v.visual })
+      scenes.push({ text: s.text, highlights: s.highlights, meta: sceneMeta(s, v), voiceWav: wav, voiceSec: wavSeconds(voice.wav), visual: v.visual, move: s.move ?? null })
     }
     scenes.push(await outroScene(p, dir))
-    const r = await composeStory({ ffmpeg, dir, scenes, style: p.style, seriesLabel: p.seriesLabel, frame: frameOf(p), budgetMs: 600_000, onStep, audio: { sfx: p.sfx === true, music: p.music ?? 'none' } })
+    const r = await composeStory({ ffmpeg, dir, scenes, style: p.style, seriesLabel: p.seriesLabel, frame: frameOf(p), budgetMs: 600_000, onStep, pack: resolvePack(p), audio: { sfx: p.sfx === true, music: p.music ?? 'none' } })
     onStep?.('yükleniyor')
     const outputUrl = await uploadPublic(r.file, mp4, 'video/mp4')
     const coverUrl = r.cover ? await uploadPublic(r.cover, jpg, 'image/jpeg').catch(() => null) : null
@@ -405,11 +441,11 @@ export async function renderLongPart(projectId: string, k: number, onStep?: (s: 
         await bucket.file(`${workDir(p.id, key)}/voice${i}.wav`).download({ destination: voiceWav })
       }
       const v = needed ? await sceneVisual(p, s, i, dir, videos, onStep) : null
-      scenes.push({ text: s.text, highlights: s.highlights, meta: sceneMeta(s, v), voiceWav, voiceSec: plan.voiceSec[i], visual: v?.visual ?? null })
+      scenes.push({ text: s.text, highlights: s.highlights, meta: sceneMeta(s, v), voiceWav, voiceSec: plan.voiceSec[i], visual: v?.visual ?? null, move: s.move ?? null })
     }
     if (last) scenes.push(await outroScene(p, dir))
     else scenes.push({ text: '', highlights: [], meta: { label: null, aiNote: false, source: null, outro: true }, voiceWav: null, voiceSec: OUTRO_S, visual: null })
-    const r = await composeStory({ ffmpeg, dir, scenes, style: p.style, seriesLabel: p.seriesLabel, frame: frameOf(p), range: { from, to }, budgetMs: 700_000, onStep, audio: { sfx: p.sfx === true, music: p.music ?? 'none' } })
+    const r = await composeStory({ ffmpeg, dir, scenes, style: p.style, seriesLabel: p.seriesLabel, frame: frameOf(p), range: { from, to }, budgetMs: 700_000, onStep, pack: resolvePack(p), audio: { sfx: p.sfx === true, music: p.music ?? 'none' } })
     for (const f of videos.values()) await fs.rm(f, { force: true }).catch(() => undefined)
     if (r.cover) await uploadPublic(r.cover, `${workDir(p.id, key)}/cover.jpg`, 'image/jpeg').catch(() => undefined)
     // the part goes up last: its presence marks it done
@@ -503,3 +539,11 @@ export async function renderAndStore(projectId: string, onStep?: (s: string) => 
 }
 
 export type { StoryProject }
+
+/** HAREKETLENDİR: sahnenin seslendirmesi (konuşan karakterin sesiyle) — render ile aynı ses seçimi. */
+export async function sceneVoiceWav(p: StoryProject, s: StoryScene): Promise<Buffer> {
+  const vc = await voiceChoice(p)
+  const speakers = s.speaker ? await speakerVoices(p) : new Map<string, { voice: string | null; rate: number | null }>()
+  const v = await synthesizeReelVoiceEx(s.text, AbortSignal.timeout(60_000), (s.speaker && speakers.get(s.speaker)) || vc)
+  return v.wav
+}

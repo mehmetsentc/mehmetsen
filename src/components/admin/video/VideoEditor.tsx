@@ -20,6 +20,7 @@ import {
   Download,
   Film,
   Flag,
+  HelpCircle,
   Image as ImageIcon,
   Loader2,
   Mic,
@@ -41,6 +42,8 @@ import toast from 'react-hot-toast'
 import { cn } from '@/lib/utils'
 import { FramePreview, useStoryStudio } from '@/components/admin/social/StoryStudioPro'
 import { ReelsVideoPicker } from '@/components/admin/social/ReelsVideoPicker'
+import { CharacterModePicker, MotionPackPicker, SceneTools } from '@/components/admin/social/StoryExtras'
+import { StudioGuide } from '@/components/admin/social/StudioGuide'
 import {
   hasHeadline,
   MUSIC_LABEL,
@@ -60,7 +63,7 @@ export type EditorStart =
   | { kind: 'project'; id: string; autoPlan?: boolean }
   | { kind: 'news'; newsId: string; style: StoryStyle; format: StoryFormat; targetMin: TargetMin }
 
-type Tool = 'media' | 'news' | 'script' | 'voice' | 'music' | 'style' | 'ai' | 'end'
+type Tool = 'media' | 'news' | 'script' | 'voice' | 'music' | 'style' | 'ai' | 'end' | 'guide'
 const TOOLS: Array<[Tool, string, typeof ImageIcon]> = [
   ['media', 'Medya', ImageIcon],
   ['news', 'Haber', Newspaper],
@@ -70,6 +73,7 @@ const TOOLS: Array<[Tool, string, typeof ImageIcon]> = [
   ['style', 'Tür', Palette],
   ['ai', 'AI', Sparkles],
   ['end', 'Kapanış', Flag],
+  ['guide', 'Rehber', HelpCircle],
 ]
 
 const fld = 'w-full rounded-lg border border-[#2F3136] bg-[#0E0F11] px-2.5 py-2 text-[13px] text-zinc-100 placeholder:text-zinc-500 focus:border-red-500 focus:outline-none'
@@ -514,8 +518,37 @@ export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () 
                       <span className={lbl}>Üst etiket (videonun tepesindeki kırmızı yazı)</span>
                       <input value={draft.seriesLabel} onChange={(e) => S.setD({ seriesLabel: e.target.value })} className={fld} maxLength={32} />
                     </label>
+                    <MotionPackPicker value={draft.motion} resolved={S.pack} onChange={(motion) => S.setD({ motion })} />
+                    <div>
+                      <span className={lbl}>Karakterler (Karakter Stüdyosu) — en fazla 4; AI onlarla diyalog yazar, konuşanın sesi kullanılır</span>
+                      {S.cast.length ? (
+                        <div className="flex flex-wrap gap-1.5">
+                          {S.cast.map((c) => {
+                            const on = draft.characterIds.includes(c.id)
+                            return (
+                              <button key={c.id} type="button" onClick={() => S.setD({ characterIds: on ? draft.characterIds.filter((x) => x !== c.id) : [...draft.characterIds, c.id].slice(0, 4) })} className={cn('flex items-center gap-1.5 rounded-full border py-0.5 pl-0.5 pr-2.5 text-xs font-bold', on ? 'border-red-500 bg-red-600 text-white' : 'border-white/15 text-zinc-300')}>
+                                {c.image ? (
+                                  // eslint-disable-next-line @next/next/no-img-element
+                                  <img src={c.image.url} alt="" className="h-6 w-6 rounded-full object-cover" />
+                                ) : null}
+                                {c.name}
+                              </button>
+                            )
+                          })}
+                        </div>
+                      ) : (
+                        <span className="text-[11px] text-zinc-500">Onaylı karakter yok — <a href="/admin/karakter-studyosu" className="underline">Karakter Stüdyosu</a>ndan hazır karakter ekleyin.</span>
+                      )}
+                      {draft.characterIds.length ? (
+                        <div className="mt-2">
+                          <CharacterModePicker value={draft.imageMode} onChange={(imageMode) => S.setD({ imageMode })} price={S.usage?.charPrice ?? null} />
+                        </div>
+                      ) : null}
+                    </div>
                   </div>
                 ) : null}
+
+                {tool === 'guide' ? <StudioGuide dark /> : null}
 
                 {tool === 'ai' ? (
                   <div className="space-y-2">
@@ -634,6 +667,31 @@ export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () 
                       <p className="mt-2 rounded-lg bg-[#202125] p-2 text-[11px] text-zinc-400">AI bu görüntüde: {assetOf(cur.visual)?.description}</p>
                     ) : null}
                   </div>
+                  {draft.characterIds.length ? (
+                    <label className="block">
+                      <span className={lbl}>Konuşan</span>
+                      <select value={cur.speaker ?? ''} onChange={(e) => S.patchScene(cur.id, (x) => ({ ...x, speaker: e.target.value || null }))} className={fld}>
+                        <option value="">Anlatıcı</option>
+                        {S.cast.filter((c) => draft.characterIds.includes(c.id)).map((c) => (
+                          <option key={c.id} value={c.id}>{c.name}</option>
+                        ))}
+                      </select>
+                    </label>
+                  ) : null}
+                  <SceneTools
+                    scene={cur}
+                    patch={(fn) => S.patchScene(cur.id, fn)}
+                    style={draft.style}
+                    format={draft.format}
+                    imageUrl={cur.visual.kind === 'ai' ? cur.visual.imageUrl : cur.visual.kind === 'asset' && assetOf(cur.visual)?.kind === 'image' ? (assetOf(cur.visual)?.previewUrl ?? null) : null}
+                    isVideo={cur.visual.kind === 'asset' && assetOf(cur.visual)?.kind === 'video'}
+                    autoMove={S.autoMove(selIdx)}
+                    animValid={S.animValid(cur)}
+                    animUsage={S.animUsage}
+                    animBusy={S.animating === cur.id}
+                    speakerName={cur.speaker ? (S.cast.find((c) => c.id === cur.speaker)?.name ?? null) : null}
+                    onAnimate={(d) => void S.animate(cur.id, d)}
+                  />
                   {hasHeadline(draft.style) ? (
                     <div className="grid grid-cols-2 gap-2.5">
                       <label className="block">

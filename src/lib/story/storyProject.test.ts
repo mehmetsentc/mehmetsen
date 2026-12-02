@@ -388,7 +388,8 @@ describe('Görev 46 — video türleri ve nahaber.com kapanışı', () => {
     expect(genres.length).toBeGreaterThanOrEqual(10)
     for (const g of genres) {
       const t = STYLE_THEME[g]
-      expect(t.variant, g).toBeTruthy()
+      // DOSYA: büyük başlık yok; bölüm etiketi + ortada altyazı (bilinçli)
+      if (g !== 'dosya') expect(t.variant, g).toBeTruthy()
       expect(t.tone?.length, g).toBeGreaterThan(30)
       expect(STORY_MUSIC, g).toContain(t.defaults!.music)
       expect(parseVoice({ name: t.defaults!.voice }).name, g).toBe(t.defaults!.voice)

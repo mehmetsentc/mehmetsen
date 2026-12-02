@@ -6,7 +6,8 @@
  */
 import { json, readJsonBody, requireAccountManager } from '@/lib/social/accounts/connect/routeHelpers'
 import { createStory, createStoryFromNews, listStories } from '@/lib/story/storyStore'
-import { storyAiReady, storyImageUsage } from '@/lib/story/storyAi'
+import { characterImagePriceUsd, storyAiReady, storyImageUsage } from '@/lib/story/storyAi'
+import { storyAnimUsage } from '@/lib/story/storyAnimate'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -14,8 +15,9 @@ export const dynamic = 'force-dynamic'
 export async function GET(request: Request) {
   const auth = await requireAccountManager(request, { mutation: false })
   if ('response' in auth) return auth.response
-  const [projects, usage] = await Promise.all([listStories(), storyImageUsage().catch(() => null)])
-  return json({ projects, ai: storyAiReady(), usage, uid: auth.ctx.uid })
+  const [projects, usage, anim] = await Promise.all([listStories(), storyImageUsage().catch(() => null), storyAnimUsage().catch(() => null)])
+  // karakterli çizim ve hareketlendirme fiyatları arayüzde tahmini maliyet için
+  return json({ projects, ai: storyAiReady(), usage: usage ? { ...usage, charPrice: characterImagePriceUsd() } : null, anim, uid: auth.ctx.uid })
 }
 
 export async function POST(request: Request) {

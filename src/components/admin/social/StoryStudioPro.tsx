@@ -43,6 +43,8 @@ import { auth } from '@/lib/firebase/auth'
 import { storage } from '@/lib/firebase/storage'
 import { cn } from '@/lib/utils'
 import { reelsCall, runReelJob } from './reelsApi'
+import { CharacterModePicker, GraphicPreview, MotionPackPicker, SceneTools, type AnimUsage } from './StoryExtras'
+import { resolvePack, stillMoveFor, type MotionPack } from '@/lib/story/storyMotion'
 import { ReelsVideoPicker, uploadVideoToLibrary } from './ReelsVideoPicker'
 import { RightsForm } from './MediaProjectStudio'
 import type { MediaRights, MediaShareFormat, MediaSharePlatform } from '@/lib/media/mediaProject'
@@ -72,13 +74,15 @@ import {
   type StoryStyle,
   type StoryVoice,
   type TargetMin,
+  type ImageMode,
+  validAnim,
 } from '@/lib/story/storyProject'
 
 const API = '/api/admin/social/story-projects'
-type Usage = { month: string; usd: number; images: number; budget: number; price: number } | null
+type Usage = { month: string; usd: number; images: number; budget: number; price: number; charPrice?: number } | null
 type ShareAccount = { accountId: string; platform: MediaSharePlatform; displayName: string; username: string | null; selectable: boolean; reason: string | null }
 type ShareRow = { accountId: string; label: string; state: 'sending' | 'ok' | 'failed' | 'uncertain'; text: string }
-type Draft = { title: string; topic: string; script: string; caption: string; style: StoryStyle; seriesLabel: string; rights: MediaRights; format: StoryFormat; targetMin: TargetMin; voice: StoryVoice; music: StoryMusic; sfx: boolean; characterIds: string[] }
+type Draft = { title: string; topic: string; script: string; caption: string; style: StoryStyle; seriesLabel: string; rights: MediaRights; format: StoryFormat; targetMin: TargetMin; voice: StoryVoice; music: StoryMusic; sfx: boolean; characterIds: string[]; imageMode: ImageMode; motion: MotionPack }
 type CastRow = { id: string; name: string; role: string; image: { url: string } | null; voice: { name: string | null } }
 /** ?characters=ch…,ch… (Karakter Stüdyosu → «Bu karakterle video») */
 function urlCharacters(): string[] {
@@ -93,7 +97,7 @@ type VoiceRow = { name: string; gender: string; tier: string }
 type LeftTab = 'media' | 'shots' | 'settings'
 
 const emptyRights: MediaRights = { kind: 'owned', sourceName: null, note: null }
-const emptyDraft: Draft = { title: '', topic: '', script: '', caption: '', style: 'animasyon', seriesLabel: 'NaHaber', rights: emptyRights, format: 'vertical', targetMin: 1, voice: { name: 'tr-TR-Chirp3-HD-Algieba', rate: 1.05 }, music: 'modern', sfx: true, characterIds: [] }
+const emptyDraft: Draft = { title: '', topic: '', script: '', caption: '', style: 'animasyon', seriesLabel: 'NaHaber', rights: emptyRights, format: 'vertical', targetMin: 1, voice: { name: 'tr-TR-Chirp3-HD-Algieba', rate: 1.05 }, music: 'modern', sfx: true, characterIds: [], imageMode: 'ucretsiz', motion: 'otomatik' }
 /** Professional (HD) voices first; the names stay Google's. */
 const voiceLabel = (v: VoiceRow) => `${v.tier === 'chirp' ? '★ Profesyonel HD · ' : v.tier === 'wavenet' || v.tier === 'neural2' ? 'Doğal · ' : 'Standart · '}${v.name.replace('tr-TR-', '').replace('Chirp3-HD-', '')} (${v.gender === 'MALE' ? 'erkek' : v.gender === 'FEMALE' ? 'kadın' : '—'})`
 const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => b.toString(16).padStart(2, '0')).join('')
@@ -124,6 +128,7 @@ export function useStoryStudio({ initialNewsId = null, initialStyle = null, onNe
   const [list, setList] = useState<StoryProject[] | null>(null)
   const [ai, setAi] = useState<{ text: boolean; images: boolean } | null>(null)
   const [usage, setUsage] = useState<Usage>(null)
+  const [animUsage, setAnimUsage] = useState<AnimUsage>(null)
   const [p, setP] = useState<StoryProject | null>(null)
   const [draft, setDraft] = useState<Draft>(() => ({ ...emptyDraft, characterIds: urlCharacters() }))
   // KARAKTER STÜDYOSU: onaylı karakterler (videoda oynatılır; konuşan karakterin sesi kullanılır)
@@ -147,7 +152,7 @@ export function useStoryStudio({ initialNewsId = null, initialStyle = null, onNe
   const fileRef = useRef<HTMLInputElement>(null)
 
   const loadList = useCallback(async () => {
-    const r = await reelsCall<{ projects: StoryProject[]; ai: { text: boolean; images: boolean }; usage: Usage }>('GET', API)
+    const r = await reelsCall<{ projects: StoryProject[]; ai: { text: boolean; images: boolean }; usage: Usage; anim?: AnimUsage }>('GET', API)
     if (!r.ok) {
       toast.error(r.error)
       setList([])
@@ -156,6 +161,7 @@ export function useStoryStudio({ initialNewsId = null, initialStyle = null, onNe
     setList(r.data.projects)
     setAi(r.data.ai)
     setUsage(r.data.usage)
+    setAnimUsage(r.data.anim ?? null)
   }, [])
   useEffect(() => {
     void loadList()
@@ -186,7 +192,7 @@ export function useStoryStudio({ initialNewsId = null, initialStyle = null, onNe
 
   const open = useCallback((proj: StoryProject | null) => {
     setP(proj)
-    setDraft(proj ? { title: proj.title, topic: proj.topic, script: proj.script, caption: proj.caption, style: proj.style, seriesLabel: proj.seriesLabel, rights: proj.rights, format: proj.format ?? 'vertical', targetMin: proj.targetMin ?? 1, voice: proj.voice ?? { name: null, rate: null }, music: proj.music ?? 'none', sfx: proj.sfx ?? false, characterIds: proj.characterIds ?? [] } : { ...emptyDraft, characterIds: urlCharacters() })
+    setDraft(proj ? { title: proj.title, topic: proj.topic, script: proj.script, caption: proj.caption, style: proj.style, seriesLabel: proj.seriesLabel, rights: proj.rights, format: proj.format ?? 'vertical', targetMin: proj.targetMin ?? 1, voice: proj.voice ?? { name: null, rate: null }, music: proj.music ?? 'none', sfx: proj.sfx ?? false, characterIds: proj.characterIds ?? [], imageMode: proj.imageMode ?? 'ucretsiz', motion: proj.motion ?? 'otomatik' } : { ...emptyDraft, characterIds: urlCharacters() })
     setScenes(proj?.scenes ?? [])
     setSel(proj?.scenes[0]?.id ?? null)
     setDirty(false)
@@ -558,6 +564,31 @@ export function useStoryStudio({ initialNewsId = null, initialStyle = null, onNe
     else toast.success(res?.note ?? `${res?.made ?? 0} çizim üretildi`)
   }
 
+  /** HAREKETLENDİR: sahnenin görselinden (dudak senkronlu) klip — ücretli, onaylı. */
+  const [animating, setAnimating] = useState<string | null>(null)
+  const animate = async (sceneId: string, draftMode: boolean) => {
+    if (!p) return
+    const sc = scenes.find((x) => x.id === sceneId)
+    if (!sc) return
+    const sec = Math.min(20, Math.max(1, Math.ceil([...sc.text].length / 14.5)))
+    const per = draftMode ? animUsage?.draftPerSec ?? 0.005 : animUsage?.perSec ?? 0.02
+    if (!confirm(`Bu sahne ${draftMode ? 'taslak kalitede' : '720p'} hareketlendirilecek: ~${sec} sn, tahmini ${(sec * per).toFixed(3)} $ (Cloudflare kredisinden). Devam?`)) return
+    if (!(await saveAll())) return
+    setAnimating(sceneId)
+    setProgress({ text: 'Sahne hareketlendiriliyor… (1–3 dk)', pct: null })
+    const r = await runReelJob(`${API}/${p.id}/animate`, { sceneId, draft: draftMode }, (ms) => setProgress({ text: `Sahne hareketlendiriliyor… ${Math.round(ms / 1000)} sn`, pct: null }))
+    setAnimating(null)
+    setProgress(null)
+    void loadList()
+    if (!r.ok) return toast.error(r.error, { duration: 8000 })
+    const res = r.job.result as { project?: StoryProject; saved?: boolean } | null
+    if (res?.project) apply(res.project)
+    toast.success(res?.saved === false ? 'Klip üretildi ama sahne bu arada değiştiği için bağlanmadı' : 'Sahne hareketlendirildi; videoyu yeniden üretin')
+  }
+  const pack = resolvePack({ motion: draft.motion, style: draft.style, gravity: p?.gravity ?? null })
+  const autoMove = (i: number) => stillMoveFor(pack, i)
+  const animValid = (s: StoryScene) => !!(p && validAnim({ ...p, style: draft.style, format: draft.format, characterIds: draft.characterIds, imageMode: draft.imageMode, voice: draft.voice }, s))
+
   /**
    * 1 min: one job. Longer: prepare (narration) → parts, two at a time (each its own server
    * function) → finish (join). The server keeps the progress, so pressing again resumes.
@@ -713,13 +744,13 @@ export function useStoryStudio({ initialNewsId = null, initialStyle = null, onNe
     setD({ targetMin: t })
   }
 
-  return { cast, list, setList, ai, setAi, usage, setUsage, p, setP, draft, setDraft, metaDirty, setMetaDirty, scenes, setScenes, dirty, setDirty, sel, setSel, busy, setBusy, progress, setProgress, uploads, setUploads, left, setLeft, dropHot, setDropHot, drag, setDrag, zoom, setZoom, fileRef, loadList, voices, setVoices, studioVoice, setStudioVoice, sampling, setSampling, playSample, open, apply, reload, setD, changeStyle, saveMeta, saveScenes, saveAll, watchDescribe, uploadImages, addVideo, newsQ, setNewsQ, newsHits, setNewsHits, searchNews, fromNews, consumedNews, removeAsset, redescribe, plan, patchScene, assignAsset, setVisualKind, moveScene, nudge, addScene, deleteScene, live, missing, problem, fresh, makeImages, render, shareFmt, setShareFmt, accounts, setAccounts, caption, setCaption, picked, setPicked, rows, setRows, share, timing, total, maxSec, selIdx, cur, assetOf, thumbOf, useCount, shots, covered, F, vertical, th, pxPerSec, changeTarget }
+  return { animUsage, animate, animating, pack, autoMove, animValid, cast, list, setList, ai, setAi, usage, setUsage, p, setP, draft, setDraft, metaDirty, setMetaDirty, scenes, setScenes, dirty, setDirty, sel, setSel, busy, setBusy, progress, setProgress, uploads, setUploads, left, setLeft, dropHot, setDropHot, drag, setDrag, zoom, setZoom, fileRef, loadList, voices, setVoices, studioVoice, setStudioVoice, sampling, setSampling, playSample, open, apply, reload, setD, changeStyle, saveMeta, saveScenes, saveAll, watchDescribe, uploadImages, addVideo, newsQ, setNewsQ, newsHits, setNewsHits, searchNews, fromNews, consumedNews, removeAsset, redescribe, plan, patchScene, assignAsset, setVisualKind, moveScene, nudge, addScene, deleteScene, live, missing, problem, fresh, makeImages, render, shareFmt, setShareFmt, accounts, setAccounts, caption, setCaption, picked, setPicked, rows, setRows, share, timing, total, maxSec, selIdx, cur, assetOf, thumbOf, useCount, shots, covered, F, vertical, th, pxPerSec, changeTarget }
 }
 
 export type StoryStudio = ReturnType<typeof useStoryStudio>
 
 export function StoryStudioPro(props: { initialNewsId?: string | null; initialStyle?: StoryStyle | null; onNewsConsumed?: () => void } = {}) {
-  const { cast, list, setList, ai, setAi, usage, setUsage, p, setP, draft, setDraft, metaDirty, setMetaDirty, scenes, setScenes, dirty, setDirty, sel, setSel, busy, setBusy, progress, setProgress, uploads, setUploads, left, setLeft, dropHot, setDropHot, drag, setDrag, zoom, setZoom, fileRef, loadList, voices, setVoices, studioVoice, setStudioVoice, sampling, setSampling, playSample, open, apply, reload, setD, changeStyle, saveMeta, saveScenes, saveAll, watchDescribe, uploadImages, addVideo, newsQ, setNewsQ, newsHits, setNewsHits, searchNews, fromNews, consumedNews, removeAsset, redescribe, plan, patchScene, assignAsset, setVisualKind, moveScene, nudge, addScene, deleteScene, live, missing, problem, fresh, makeImages, render, shareFmt, setShareFmt, accounts, setAccounts, caption, setCaption, picked, setPicked, rows, setRows, share, timing, total, maxSec, selIdx, cur, assetOf, thumbOf, useCount, shots, covered, F, vertical, th, pxPerSec, changeTarget } = useStoryStudio(props)
+  const { animUsage, animate, animating, pack, autoMove, animValid, cast, list, setList, ai, setAi, usage, setUsage, p, setP, draft, setDraft, metaDirty, setMetaDirty, scenes, setScenes, dirty, setDirty, sel, setSel, busy, setBusy, progress, setProgress, uploads, setUploads, left, setLeft, dropHot, setDropHot, drag, setDrag, zoom, setZoom, fileRef, loadList, voices, setVoices, studioVoice, setStudioVoice, sampling, setSampling, playSample, open, apply, reload, setD, changeStyle, saveMeta, saveScenes, saveAll, watchDescribe, uploadImages, addVideo, newsQ, setNewsQ, newsHits, setNewsHits, searchNews, fromNews, consumedNews, removeAsset, redescribe, plan, patchScene, assignAsset, setVisualKind, moveScene, nudge, addScene, deleteScene, live, missing, problem, fresh, makeImages, render, shareFmt, setShareFmt, accounts, setAccounts, caption, setCaption, picked, setPicked, rows, setRows, share, timing, total, maxSec, selIdx, cur, assetOf, thumbOf, useCount, shots, covered, F, vertical, th, pxPerSec, changeTarget } = useStoryStudio(props)
   // ── render ─────────────────────────────────────────────────────────────────
   return (
     <div className="flex w-full min-w-0 flex-col gap-3 rounded-3xl bg-[#0d0f13] p-3 text-zinc-100">
@@ -1085,8 +1116,14 @@ export function StoryStudioPro(props: { initialNewsId?: string | null; initialSt
                   ) : (
                     <span className="text-[10px] text-zinc-500">Onaylı karakter yok — <a href="/admin/karakter-studyosu" className="underline">Karakter Stüdyosu</a>ndan oluşturun.</span>
                   )}
-                  {draft.characterIds.length ? <span className="mt-1 block text-[10px] text-zinc-500">AI bu karakterlerle diyalog yazar; her sahnede konuşan karakterin sesi kullanılır, karakterler çizilen ortama yerleştirilir (en fazla 4).</span> : null}
+                  {draft.characterIds.length ? <span className="mt-1 block text-[10px] text-zinc-500">AI bu karakterlerle diyalog yazar; her sahnede konuşan karakterin sesi kullanılır (en fazla 4).</span> : null}
+                  {draft.characterIds.length ? (
+                    <div className="mt-2">
+                      <CharacterModePicker value={draft.imageMode} onChange={(imageMode) => setD({ imageMode })} price={usage?.charPrice ?? null} />
+                    </div>
+                  ) : null}
                 </div>
+                <MotionPackPicker value={draft.motion} resolved={pack} onChange={(motion) => setD({ motion })} />
                 <label className="block">
                   <Label>Paylaşım açıklaması</Label>
                   <textarea value={draft.caption} onChange={(e) => setD({ caption: e.target.value })} rows={3} maxLength={2000} className={field} placeholder="Boş bırakılırsa AI önerisi" />
@@ -1314,6 +1351,20 @@ export function StoryStudioPro(props: { initialNewsId?: string | null; initialSt
                   ) : null}
                 </div>
               ) : null}
+              <SceneTools
+                scene={cur}
+                patch={(fn) => patchScene(cur.id, fn)}
+                style={draft.style}
+                format={draft.format}
+                imageUrl={cur.visual.kind === 'ai' ? cur.visual.imageUrl : cur.visual.kind === 'asset' && assetOf(cur.visual)?.kind === 'image' ? (assetOf(cur.visual)?.previewUrl ?? null) : null}
+                isVideo={cur.visual.kind === 'asset' && assetOf(cur.visual)?.kind === 'video'}
+                autoMove={autoMove(selIdx)}
+                animValid={animValid(cur)}
+                animUsage={animUsage}
+                animBusy={animating === cur.id}
+                speakerName={cur.speaker ? (cast.find((c) => c.id === cur.speaker)?.name ?? null) : null}
+                onAnimate={(d) => void animate(cur.id, d)}
+              />
               <label className="block">
                 <Label>Çekim notu (eklenecek görüntü)</Label>
                 <input value={cur.need ?? ''} onChange={(e) => patchScene(cur.id, (x) => ({ ...x, need: e.target.value || null }))} maxLength={200} className={field} placeholder="ör. Kazı alanının geniş açı fotoğrafı" />
@@ -1437,7 +1488,11 @@ export function FramePreview(props: { scene: StoryScene | null; asset: StoryAsse
   const pct = (v: number, of: number) => `${(v / of) * 100}%`
   return (
     <div className="relative overflow-hidden rounded-xl bg-black shadow-2xl ring-1 ring-white/10" style={{ width: W, height: H }}>
-      {props.thumb ? (
+      {s?.graphic ? (
+        <div className="absolute inset-0">
+          <GraphicPreview graphic={s.graphic} style={props.style} format={props.format} width={W} animate />
+        </div>
+      ) : props.thumb ? (
         <>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={props.thumb} alt="" className="absolute inset-0 h-full w-full scale-110 object-cover opacity-60 blur-lg" />

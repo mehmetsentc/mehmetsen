@@ -25,7 +25,10 @@ import {
   parseScenes,
   renderKeyFor,
   sceneImageKey,
+  animImageRef,
+  animKeyFor,
   type RenderState,
+  type SceneAnim,
   type StoryAsset,
   type StoryProject,
   type StoryScene,
@@ -209,6 +212,23 @@ export async function setSceneImage(id: string, sceneId: string, key: string, r:
     const visual = 'error' in r ? { ...sc.visual, error: r.error.slice(0, 200) } : { ...sc.visual, imagePath: r.imagePath, imageUrl: r.imageUrl, imageKey: key, error: null }
     const scenes = [...cur.scenes]
     scenes[i] = { ...sc, visual }
+    tx.set(ref, { ...cur, scenes })
+    return true
+  })
+}
+
+/** HAREKETLENDİR: üretilen klip sahneye yazılır — sahne bu arada değiştiyse bırakılır. */
+export async function setSceneAnim(id: string, sceneId: string, anim: SceneAnim): Promise<boolean> {
+  const ref = col().doc(id)
+  return getAdminFirestore().runTransaction(async (tx) => {
+    const snap = await tx.get(ref)
+    if (!snap.exists) return false
+    const cur = snap.data() as StoryProject
+    const i = cur.scenes.findIndex((x) => x.id === sceneId)
+    const sc = cur.scenes[i]
+    if (!sc || animKeyFor(cur, sc, animImageRef(cur, sc)) !== anim.key) return false
+    const scenes = [...cur.scenes]
+    scenes[i] = { ...sc, anim }
     tx.set(ref, { ...cur, scenes })
     return true
   })

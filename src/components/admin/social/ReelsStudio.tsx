@@ -16,6 +16,7 @@ import { cn } from '@/lib/utils'
 import { ManualShareFlow } from './ManualShareFlow'
 import { ReelsVoiceLibrary } from './ReelsVoiceLibrary'
 import { ReelsMusicLibrary } from './ReelsMusicLibrary'
+import { StudioGuide } from './StudioGuide'
 import { ReelsVideoPicker, type PickedVideo } from './ReelsVideoPicker'
 import { MediaProjectStudio } from './MediaProjectStudio'
 import { StoryStudioPro } from './StoryStudioPro'
@@ -92,7 +93,7 @@ type ReelResult = {
 type Digest = { id: string; newsIds: string[]; title: string; url: string; caption: string; seconds: number; createdAt: number; lines: string[] }
 type Usage = { month: string; overageApproved: boolean; tiers: Array<{ tier: string; used: number; cap: number }> }
 type Mode = 'single' | 'digest' | 'library' | 'upload' | 'media' | 'story'
-type Tab = 'settings' | 'share' | 'voices' | 'music'
+type Tab = 'settings' | 'share' | 'voices' | 'music' | 'guide'
 
 const INTRO_TEXT: Record<string, [string, string]> = {
   list: ['Liste kartı', 'haberler sırayla'],
@@ -930,6 +931,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                 ['share', '3 · Paylaş'],
                 ['voices', 'Sunucular'],
                 ['music', 'Müzik deposu'],
+                ['guide', 'Rehber'],
               ] as const).map(([k, l]) => (
                 <button key={k} type="button" onClick={() => setTab(k)} className={cn('flex-1 py-3', tab === k ? 'text-red-600 shadow-[inset_0_-2px_0_#e31b23]' : 'text-[rgb(var(--color-muted))]')}>
                   {l}
@@ -1150,6 +1152,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
               ) : null}
 
               {tab === 'music' ? <ReelsMusicLibrary /> : null}
+              {tab === 'guide' ? <div className="p-3"><StudioGuide /></div> : null}
 
               {tab === 'voices' ? (
                 <div className="space-y-3 p-3">

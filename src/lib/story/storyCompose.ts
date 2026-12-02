@@ -8,7 +8,8 @@ import { spawn } from 'node:child_process'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { buildTimeline, FRAMES, segmentLengths, type Frame, type StoryStyle, type StoryTimeline } from './storyProject'
-import { finalArgs, joinArgs, overlayConcat, segmentConcat, stillSegmentArgs, videoSegmentArgs } from './storyFfmpeg'
+import { finalArgs, graphicSegmentArgs, joinArgs, overlayConcat, segmentConcat, stillSegmentArgs, videoSegmentArgs } from './storyFfmpeg'
+import { stillMoveFor, transitionFor, type ResolvedPack, type StillMove } from './storyMotion'
 import { renderOverlayStates } from './storyOverlay'
 import type { SceneMeta } from './storyStates'
 import { bedPath, buildFxWav, extrasMixArgs, fxEvents } from './storyAudio'
@@ -21,7 +22,9 @@ export type ComposeScene = {
   /** null: scene outside the part being rendered (only its length matters) */
   voiceWav: string | null
   voiceSec: number
-  visual: { kind: 'still'; file: string } | { kind: 'video'; file: string; offsetSec: number; keepAudio: boolean } | null
+  visual: { kind: 'still'; file: string } | { kind: 'video'; file: string; offsetSec: number; keepAudio: boolean; startPad?: number } | { kind: 'graphic'; pattern: string } | null
+  /** HAREKET DİLİ: sahneye özel kamera hareketi (boş: paketten) */
+  move?: StillMove | null
 }
 
 export function runFfmpeg(bin: string, args: string[], timeoutMs: number): Promise<string> {
@@ -112,6 +115,8 @@ export async function composeStory(o: {
   budgetMs?: number
   /** GÖREV 45: sound effects and a ducked music bed */
   audio?: { sfx: boolean; music: StoryMusic }
+  /** HAREKET DİLİ paketi (boş: eski sakin kayma + yumuşak geçiş) */
+  pack?: ResolvedPack
   onStep?: (step: string) => void
 }): Promise<ComposeResult> {
   const t0 = Date.now()
@@ -139,10 +144,13 @@ export async function composeStory(o: {
     if (!s.visual) throw new Error(`Sahne ${i + 1} görüntüsü hazır değil`)
     const out = path.join(o.dir, `seg${i}.mp4`)
     if (s.visual.kind === 'still') {
-      await runFfmpeg(o.ffmpeg, stillSegmentArgs({ image: s.visual.file, output: out, seconds: lens[i], index: i, frame: F }), left())
+      const move = o.pack ? stillMoveFor(o.pack, i, s.move) : s.move ?? undefined
+      await runFfmpeg(o.ffmpeg, stillSegmentArgs({ image: s.visual.file, output: out, seconds: lens[i], index: i, frame: F, move: s.meta.outro ? 'drift' : move }), left())
+    } else if (s.visual.kind === 'graphic') {
+      await runFfmpeg(o.ffmpeg, graphicSegmentArgs({ pattern: s.visual.pattern, output: out, seconds: lens[i], frame: F }), left())
     } else {
       const hasAudio = s.visual.keepAudio ? await hasAudioStream(o.ffmpeg, s.visual.file) : false
-      await runFfmpeg(o.ffmpeg, videoSegmentArgs({ input: s.visual.file, output: out, seconds: lens[i], offsetSec: s.visual.offsetSec, keepAudio: s.visual.keepAudio, hasAudio, frame: F }), left())
+      await runFfmpeg(o.ffmpeg, videoSegmentArgs({ input: s.visual.file, output: out, seconds: lens[i], offsetSec: s.visual.offsetSec, keepAudio: s.visual.keepAudio, hasAudio, frame: F, startPad: s.visual.startPad }), left())
     }
     return out
   }
@@ -153,7 +161,7 @@ export async function composeStory(o: {
     const out = await rawSeg(i)
     // bake the cross-fade from the previous scene into this one's head (memory-safe final pass)
     const joined = path.join(o.dir, `join${i}.mp4`)
-    await runFfmpeg(o.ffmpeg, joinArgs({ prev: i ? path.join(o.dir, `seg${i - 1}.mp4`) : null, prevLen: i ? lens[i - 1] : 0, cur: out, curLen: lens[i], last: i === n - 1, output: joined }), left())
+    await runFfmpeg(o.ffmpeg, joinArgs({ prev: i ? path.join(o.dir, `seg${i - 1}.mp4`) : null, prevLen: i ? lens[i - 1] : 0, cur: out, curLen: lens[i], last: i === n - 1, output: joined, transition: o.pack && i > 0 ? (o.scenes[i].meta.outro ? 'fade' : transitionFor(o.pack, i)) : 'fade' }), left())
     if (i > 0) await fs.rm(path.join(o.dir, `seg${i - 1}.mp4`), { force: true }).catch(() => undefined)
     segs.push(joined)
     step(`sahne ${i + 1}/${n}`)

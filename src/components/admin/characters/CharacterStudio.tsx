@@ -21,6 +21,7 @@ import {
   type CharacterStyle,
   type VideoCharacter,
 } from '@/lib/characters/characterModel'
+import { CHARACTER_PRESETS, PRESET_GROUPS, type CharacterPreset } from '@/lib/characters/characterPresets'
 
 type VoiceRow = { name: string; gender: string; tier: string }
 type Form = { name: string; description: string; personality: string; style: CharacterStyle; role: CharacterRole; voice: { name: string | null; rate: number | null } }
@@ -92,6 +93,15 @@ export function CharacterStudio() {
     void new Audio(r.data.audio).play().catch(() => undefined)
   }
 
+  // HAZIR KARAKTER: forma doldurur (ses, cinsiyete uygun ilk HD sesten); çizim «Karakteri çiz» ile
+  const applyPreset = (pr: CharacterPreset) => {
+    const v = voices.find((x) => x.gender === pr.gender && x.tier === 'chirp') ?? voices.find((x) => x.gender === pr.gender)
+    setSel(null)
+    setForm({ name: pr.name, description: pr.description, personality: pr.personality, style: pr.style, role: pr.role, voice: { name: v?.name ?? null, rate: 1.05 } })
+    toast.success(`${pr.name} forma eklendi — isterseniz değiştirin, sonra «Karakteri çiz»`)
+  }
+  const [presetGroup, setPresetGroup] = useState<(typeof PRESET_GROUPS)[number]>('Haber')
+
   const shown = useMemo(() => list.filter((c) => (tab === 'onayli' ? c.status === 'onayli' : c.status === 'taslak')), [list, tab])
 
   return (
@@ -116,6 +126,24 @@ export function CharacterStudio() {
           <button type="button" onClick={() => void load()} className="rounded-lg border border-[rgb(var(--color-border))] p-1.5" aria-label="Yenile">
             <RefreshCw className={cn('h-3.5 w-3.5', loading && 'animate-spin')} />
           </button>
+        </div>
+        <div className="rounded-xl border border-[rgb(var(--color-border))] p-3">
+          <div className="mb-2 flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-xs font-black">Hazır karakterler</span>
+            {PRESET_GROUPS.map((g) => (
+              <button key={g} type="button" onClick={() => setPresetGroup(g)} className={cn('rounded-full border px-2.5 py-0.5 text-[11px] font-bold', presetGroup === g ? 'border-blue-600 bg-blue-600 text-white' : 'border-[rgb(var(--color-border))]')}>
+                {g}
+              </button>
+            ))}
+            <span className="ml-auto text-[10px] text-[rgb(var(--color-muted))]">Tıklayın → forma dolar → «Karakteri çiz» (ücretsiz)</span>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {CHARACTER_PRESETS.filter((pr) => pr.group === presetGroup).map((pr) => (
+              <button key={pr.id} type="button" onClick={() => applyPreset(pr)} title={pr.description} className="flex items-center gap-1 rounded-lg border border-[rgb(var(--color-border))] px-2 py-1 text-xs font-semibold hover:border-blue-400">
+                <span>{pr.emoji}</span> {pr.name}
+              </button>
+            ))}
+          </div>
         </div>
         {loading ? (
           <div className="flex items-center gap-2 py-10 text-sm text-[rgb(var(--color-muted))]"><Loader2 className="h-4 w-4 animate-spin" /> Yükleniyor…</div>
