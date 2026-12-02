@@ -651,10 +651,10 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
     await fs.writeFile(fxPath, writeWav(fx))
     const enc = spawnDynamicEncoder(ffmpeg, {
       voice: voicePath,
-      bed: bedPath(root, music),
+      bed: input.musicFile ?? bedPath(root, music),
       fx: fxPath,
       media: videoAudio && input.media.kind === 'video' ? input.media.path : null,
-      filter: templateAudioGraph({ mode, voiceStart, voiceEnd, endStart, bedVolume: music ? (mode === 'video_then_voice' || mode === 'video_only' ? 0.5 : 0.9) : 0, videoAudio }),
+      filter: templateAudioGraph({ mode, voiceStart, voiceEnd, endStart, bedVolume: music || input.musicFile ? (mode === 'video_then_voice' || mode === 'video_only' ? 0.5 : input.musicFile ? input.musicVolume ?? 0.9 : 0.9) : 0, videoAudio }),
       total,
       out: outPath,
     })

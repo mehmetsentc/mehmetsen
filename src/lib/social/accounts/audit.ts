@@ -70,12 +70,14 @@ export type SocialAuditAction =
   | 'account_center.reply'
   | 'account_center.hide'
   | 'account_center.settings'
+  | 'reels.music.save'
+  | 'reels.music.remove'
 
 export interface SocialAuditEntry {
   actorId: string
   actorType?: 'HUMAN' | 'SYSTEM'
   action: SocialAuditAction
-  entityType: 'socialAccount' | 'socialConfig' | 'socialOAuth' | 'socialAutomationRule' | 'socialAutomationJob' | 'news' | 'socialComment' | 'socialConversation' | 'mediaProject' | 'storyProject' | 'editProject' | 'adProject' | 'listProject' | 'accountCenter'
+  entityType: 'socialAccount' | 'socialConfig' | 'socialOAuth' | 'socialAutomationRule' | 'socialAutomationJob' | 'news' | 'socialComment' | 'socialConversation' | 'mediaProject' | 'storyProject' | 'editProject' | 'adProject' | 'listProject' | 'accountCenter' | 'reelMusic'
   entityId: string
   before?: Record<string, unknown> | null
   after?: Record<string, unknown> | null

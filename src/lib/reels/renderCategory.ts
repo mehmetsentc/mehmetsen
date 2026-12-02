@@ -1,0 +1,354 @@
+import 'server-only'
+
+/**
+ * KATEGORİ KARTI — şablon seçilmeyen haber videosu (1080×1920, 30 fps).
+ * Onaylanan tuval: https://claude.ai/artifact/VyWzERQv82L2D8uc9VriXi
+ *
+ * Görsel / video üstten ekranın 2/3'ünü kaplar (bant · kart · büyük), arkası aynı görselin
+ * flu hali; altta «KATEGORİ | HABER» etiketleri, daktilo başlık, özet. Ses düzeni eski kartla
+ * aynı: seslendirme + altyapı (stok ya da müzik deposundan) + efektler.
+ */
+import { promises as fs } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { createCanvas, loadImage, type Canvas, type Image, type SKRSContext2D } from '@napi-rs/canvas'
+import { REEL_FPS, REEL_H, REEL_W, TYPE_CPS, buildTimeline, clickTimes, wrapLines } from './timeline'
+import { audioFilterGraph, buildFxTrack, readWav, wavSeconds, writeWav } from './audio'
+import {
+  FONT_MD, FONT_SERIF, FONT_XB, INTRO_SECONDS, OUTRO_SECONDS, RED, SAFE, WHITE,
+  audioDir, bedPath, clamp01, drawCover, endCard, ensureFonts, header, introOverlay, loadBrand, newCanvas,
+  presenterCard, progressBar, resolveFfmpegPath, resolveMusic, roundRectPath, signatureBrand, slantPath, span, spawnEncoder, videoFrames, voiceEnvelope,
+} from './reelTheme'
+import { PHOTO_H, photoRect, type CategoryLook } from './categoryLook'
+import type { ReelInput, ReelResult } from './renderReel'
+
+/** reelService bu adı yakalayıp fotoğraflarla yeniden üretir (renderDynamic'teki ile aynı ad). */
+class RenderBudgetError extends Error {
+  constructor(readonly projectedMs: number) {
+    super(`reels: render would take ~${Math.round(projectedMs / 1000)} s (over budget)`)
+    this.name = 'RenderBudgetError'
+  }
+}
+
+const TEXT_X = 60
+/** Sağdaki beğen / yorum sütununa taşmaz. */
+const TEXT_W = REEL_W - TEXT_X - 150
+const CHIP_H = 62
+const CHIP_Y = PHOTO_H - 40
+const BUDGET_PROBE_FRAMES = 90
+
+function chip(ctx: SKRSContext2D, x: number, y: number, text: string, bg: string, fg: string, border?: string): number {
+  ctx.font = `32px ${FONT_XB}`
+  const w = ctx.measureText(text).width + 44
+  if (bg !== 'transparent') {
+    ctx.fillStyle = bg
+    ctx.fillRect(x, y, w, CHIP_H)
+  }
+  if (border) {
+    ctx.strokeStyle = border
+    ctx.lineWidth = 3
+    ctx.strokeRect(x + 1.5, y + 1.5, w - 3, CHIP_H - 3)
+  }
+  ctx.fillStyle = fg
+  ctx.textBaseline = 'middle'
+  ctx.fillText(text, x + 22, y + CHIP_H / 2 + 2)
+  return w
+}
+
+export async function renderCategory(input: ReelInput & { look: CategoryLook }, opts: { root?: string; budgetMs?: number } = {}): Promise<ReelResult> {
+  const root = opts.root ?? process.cwd()
+  ensureFonts(root)
+  const ffmpeg = await resolveFfmpegPath()
+  const look = input.look
+  const intro = input.intro ?? 'soft'
+  const outro = input.outro ?? 'logo'
+  const music = input.musicFile ? null : resolveMusic(input.music, input.style ?? 'haber', input.breaking)
+  const introS = INTRO_SECONDS[intro]
+  const voiceWav = input.voiceWav!
+  const work = await fs.mkdtemp(path.join(os.tmpdir(), 'reelk-'))
+  try {
+    const voiceSec = wavSeconds(voiceWav)
+    // ---- metin yerleşimi (görselin alt kenarından başlar)
+    const HS = look.serif ? 66 : 64
+    const HL = look.serif ? 76 : 72
+    const SS = 34
+    const SL = 46
+    const m = createCanvas(10, 10).getContext('2d')
+    m.font = `${HS}px ${look.serif ? FONT_SERIF : FONT_XB}`
+    const headSrc = look.serif ? input.headline : input.headline.toLocaleUpperCase('tr-TR')
+    const headLines = wrapLines((s) => m.measureText(s).width, headSrc, TEXT_W, 3)
+    m.font = `${SS}px ${FONT_MD}`
+    const sumLines = wrapLines((s) => m.measureText(s).width, input.summary, TEXT_W, 2)
+    const headText = headLines.join('\n')
+    const tl = buildTimeline(voiceSec, headText.length, introS, OUTRO_SECONDS[outro])
+    const headY = CHIP_Y + CHIP_H + 26
+    const sumY = headY + headLines.length * HL + 40
+    const tagIn = Math.max(0.1, tl.typeStart - 0.3)
+
+    // ---- ses
+    const adir = audioDir(root)
+    const load = async (f: string) => readWav(await fs.readFile(path.join(adir, f)))
+    const fx = buildFxTrack(
+      {
+        intro: await load(`intro-${intro}.wav`),
+        outro: await load(outro === 'follow' ? 'outro-follow.wav' : outro === 'short' ? 'outro-short.wav' : 'outro-soft.wav'),
+        click: await load('click.wav'),
+        whooshUp: await load('whoosh-up.wav'),
+        whooshDown: await load('whoosh-down.wav'),
+      },
+      tl,
+      clickTimes(headText, tl.typeStart),
+      [{ clip: 'whooshUp', at: tagIn - 0.05, gain: 0.05 }],
+    )
+    const voicePath = path.join(work, 'voice.wav')
+    const fxPath = path.join(work, 'fx.wav')
+    const outPath = path.join(work, 'reel.mp4')
+    await fs.writeFile(voicePath, voiceWav)
+    await fs.writeFile(fxPath, writeWav(fx))
+    const bed = input.musicFile ?? bedPath(root, music)
+    const enc = spawnEncoder(ffmpeg, {
+      voice: voicePath, bed, fx: fxPath, bedStart: input.musicStartSec ?? 0,
+      filter: audioFilterGraph(tl.voiceStart, bed ? input.musicVolume ?? 0.9 : 0), total: tl.total, out: outPath,
+    })
+
+    // ---- görsel
+    // İMZA: NaHaber dışı imzada logo yerine imza
+    const brand = await signatureBrand(await loadBrand(root), input.signature)
+    const image: Image | null = input.media.kind === 'image' ? await loadImage(input.media.data) : null
+    const presenterPhoto = input.presenter?.photo ? await loadImage(input.presenter.photo).catch(() => null) : null
+    const level = input.presenter ? voiceEnvelope(readWav(voiceWav), tl.voiceStart, tl.frames, REEL_FPS) : null
+    const R = photoRect(look.placement, !!look.band)
+    const vid = input.media.kind === 'video' ? videoFrames(ffmpeg, input.media.path, tl.frames, R.w, R.h) : null
+    const vidCanvas = createCanvas(R.w, R.h)
+    const vctx = vidCanvas.getContext('2d')
+    const vidData = vctx.createImageData(R.w, R.h)
+    let haveVid = false
+    // flu zemin: küçük kopya büyütülür (bir kez; videoda 10 karede bir)
+    const tiny = createCanvas(27, 48)
+    const tctx = tiny.getContext('2d')
+    const bg = createCanvas(REEL_W, REEL_H)
+    const bgx = bg.getContext('2d')
+    const refreshBackdrop = (src: Image | Canvas | null) => {
+      bgx.fillStyle = '#0b0d12'
+      bgx.fillRect(0, 0, REEL_W, REEL_H)
+      if (src) {
+        drawCover(tctx, src, 0, 0, 27, 48)
+        bgx.imageSmoothingEnabled = true
+        bgx.imageSmoothingQuality = 'high'
+        if (look.gray) bgx.filter = 'grayscale(1)'
+        bgx.drawImage(tiny, 0, 0, REEL_W, REEL_H)
+        bgx.filter = 'none'
+      }
+      bgx.fillStyle = 'rgba(7,9,13,0.38)'
+      bgx.fillRect(0, 0, REEL_W, REEL_H)
+      const g = bgx.createLinearGradient(0, 0, 0, REEL_H)
+      g.addColorStop(0, 'rgba(7,9,13,0.30)')
+      g.addColorStop(0.32, 'rgba(7,9,13,0.10)')
+      g.addColorStop(0.58, 'rgba(7,9,13,0.72)')
+      g.addColorStop(1, 'rgba(7,9,13,0.94)')
+      bgx.fillStyle = g
+      bgx.fillRect(0, 0, REEL_W, REEL_H)
+      if (look.tint) {
+        bgx.fillStyle = look.tint
+        bgx.fillRect(0, 0, REEL_W, REEL_H)
+      }
+      if (look.grid) {
+        bgx.save()
+        bgx.globalAlpha = 0.16
+        bgx.strokeStyle = '#60a5fa'
+        bgx.lineWidth = 2
+        for (let x = 0; x <= REEL_W; x += 84) { bgx.beginPath(); bgx.moveTo(x, 0); bgx.lineTo(x, REEL_H); bgx.stroke() }
+        for (let y = 0; y <= REEL_H; y += 84) { bgx.beginPath(); bgx.moveTo(0, y); bgx.lineTo(REEL_W, y); bgx.stroke() }
+        bgx.restore()
+      }
+    }
+    refreshBackdrop(image)
+    // büyük yerleşim: görselin alt kenarı flu zemine erir
+    const fadeC = look.placement === 'buyuk' ? createCanvas(R.w, R.h) : null
+    const fctx = fadeC?.getContext('2d') ?? null
+
+    const drawPhoto = (ctx: SKRSContext2D, p: number) => {
+      const target = fctx ?? ctx
+      const ox = fctx ? 0 : R.x
+      const oy = fctx ? 0 : R.y
+      if (fctx) {
+        fctx.globalCompositeOperation = 'source-over'
+        fctx.clearRect(0, 0, R.w, R.h)
+      }
+      target.save()
+      if (look.gray) target.filter = 'grayscale(1)'
+      if (image) drawCover(target, image, ox, oy, R.w, R.h, 1.02 + 0.08 * p, 0.5, 0.45)
+      else if (haveVid) target.drawImage(vidCanvas, ox, oy)
+      target.filter = 'none'
+      target.restore()
+      if (fctx && fadeC) {
+        const g = fctx.createLinearGradient(0, R.h * 0.78, 0, R.h)
+        g.addColorStop(0, 'rgba(0,0,0,1)')
+        g.addColorStop(1, 'rgba(0,0,0,0)')
+        fctx.globalCompositeOperation = 'destination-in'
+        fctx.fillStyle = g
+        fctx.fillRect(0, 0, R.w, R.h)
+        fctx.globalCompositeOperation = 'source-over'
+        ctx.drawImage(fadeC, R.x, R.y)
+      }
+    }
+
+    const cat = (look.chipText ?? (input.breaking ? 'SON DAKİKA' : input.category)).toLocaleUpperCase('tr-TR')
+    const placeLabel = look.placePill && input.place ? input.place.toLocaleUpperCase('tr-TR') : null
+    const headerY = look.band ? 126 : 96
+    const { canvas, ctx } = newCanvas()
+    const renderStart = Date.now()
+
+    for (let i = 0; i < tl.frames; i++) {
+      if (opts.budgetMs && vid && i === BUDGET_PROBE_FRAMES) {
+        const projected = ((Date.now() - renderStart) / i) * tl.frames
+        if (projected > opts.budgetMs) {
+          await vid.return(undefined)
+          await enc.finish().catch(() => {})
+          throw new RenderBudgetError(projected)
+        }
+      }
+      const t = i / REEL_FPS
+      const mainP = clamp01((t - introS) / Math.max(0.1, tl.endStart - introS))
+      if (vid) {
+        const nx = await vid.next()
+        if (!nx.done) {
+          vidData.data.set(nx.value)
+          vctx.putImageData(vidData, 0, 0)
+          if (!haveVid || i % 10 === 0) refreshBackdrop(vidCanvas)
+          haveVid = true
+        }
+      }
+      ctx.drawImage(bg, 0, 0)
+
+      // görsel
+      if (look.placement === 'kart') {
+        ctx.save()
+        if (look.glow) {
+          ctx.shadowColor = look.accent
+          ctx.shadowBlur = 90
+        } else {
+          ctx.shadowColor = 'rgba(0,0,0,0.55)'
+          ctx.shadowBlur = 60
+          ctx.shadowOffsetY = 30
+        }
+        roundRectPath(ctx, R.x, R.y, R.w, R.h, R.r)
+        ctx.fillStyle = '#000'
+        ctx.fill()
+        ctx.restore()
+        ctx.save()
+        roundRectPath(ctx, R.x, R.y, R.w, R.h, R.r)
+        ctx.clip()
+        drawPhoto(ctx, mainP)
+        ctx.restore()
+        roundRectPath(ctx, R.x, R.y, R.w, R.h, R.r)
+        ctx.strokeStyle = look.glow ? look.accent : 'rgba(255,255,255,0.14)'
+        ctx.lineWidth = look.glow ? 6 : 3
+        ctx.stroke()
+      } else {
+        if (look.placement === 'bant') {
+          ctx.save()
+          ctx.shadowColor = 'rgba(0,0,0,0.45)'
+          ctx.shadowBlur = 80
+          ctx.shadowOffsetY = 40
+          ctx.fillStyle = '#000'
+          ctx.fillRect(R.x, R.y, R.w, R.h)
+          ctx.restore()
+        }
+        drawPhoto(ctx, mainP)
+        // logonun okunması için üstte hafif karartma
+        const gt = ctx.createLinearGradient(0, 0, 0, 330)
+        gt.addColorStop(0, 'rgba(0,0,0,0.55)')
+        gt.addColorStop(1, 'rgba(0,0,0,0)')
+        ctx.fillStyle = gt
+        ctx.fillRect(0, 0, REEL_W, 330)
+      }
+      progressBar(ctx, mainP)
+
+      // son dakika şeridi
+      if (look.band) {
+        ctx.fillStyle = RED
+        ctx.fillRect(0, 0, REEL_W, 96)
+        const pulse = 0.5 + 0.5 * Math.sin(t * 6)
+        ctx.fillStyle = `rgba(255,255,255,${0.25 + 0.25 * pulse})`
+        ctx.beginPath()
+        ctx.arc(SAFE.x + 12, 48, 12 + 8 * pulse, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.fillStyle = WHITE
+        ctx.beginPath()
+        ctx.arc(SAFE.x + 12, 48, 12, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.font = `40px ${FONT_XB}`
+        ctx.textBaseline = 'middle'
+        ctx.fillText('SON DAKİKA', SAFE.x + 44, 50)
+      }
+      if (look.ribbon) {
+        ctx.save()
+        ctx.translate(REEL_W - 120, 120)
+        ctx.rotate(Math.PI / 4)
+        ctx.fillStyle = '#111'
+        ctx.fillRect(-260, -27, 520, 54)
+        ctx.strokeStyle = '#444'
+        ctx.lineWidth = 3
+        ctx.strokeRect(-260, -27, 520, 54)
+        ctx.restore()
+      }
+      header(ctx, brand, -140 + (headerY + 140) * span(t, Math.max(0, introS - 0.1), introS + 0.4), placeLabel)
+
+      // etiketler
+      const k = span(t, tagIn, tagIn + 0.45)
+      const slide = (1 - k) * -700
+      if (look.skew) {
+        ctx.fillStyle = look.accent
+        slantPath(ctx, -60 + slide, CHIP_Y - 24, 690, CHIP_H + 48, 34)
+        ctx.fill()
+      }
+      let x = TEXT_X + slide
+      x += chip(ctx, x, CHIP_Y, cat, look.chip.bg, look.chip.fg, look.chip.border)
+      if (look.second) x += chip(ctx, x, CHIP_Y, look.second.text, look.second.bg, look.second.fg, look.second.border)
+      ctx.fillStyle = `rgba(255,255,255,${0.28 * k})`
+      ctx.fillRect(x + 24, CHIP_Y + CHIP_H / 2, Math.max(0, TEXT_X + TEXT_W - x - 24), 3)
+
+      // daktilo başlık
+      const shown = Math.max(0, Math.min(headText.length, Math.floor((t - tl.typeStart) * TYPE_CPS)))
+      const typed = headText.slice(0, shown).split('\n')
+      ctx.font = `${HS}px ${look.serif ? FONT_SERIF : FONT_XB}`
+      ctx.fillStyle = WHITE
+      ctx.textBaseline = 'top'
+      ctx.shadowColor = 'rgba(0,0,0,0.35)'
+      ctx.shadowBlur = 12
+      typed.forEach((line, n) => ctx.fillText(line, TEXT_X, headY + n * HL))
+      ctx.shadowBlur = 0
+      const caretOn = shown < headText.length || (Math.floor(t * 2) % 2 === 0 && t < tl.summaryStart + 1)
+      if (caretOn && t >= tl.typeStart - 0.2 && t < tl.endStart) {
+        const cx = TEXT_X + ctx.measureText(typed[typed.length - 1] ?? '').width + 8
+        ctx.fillStyle = look.line
+        ctx.fillRect(cx, headY + HL * (typed.length - 1) + 6, 9, HS - 4)
+      }
+
+      // özet (kısa renkli çizgiyle)
+      if (t >= tl.summaryStart && sumLines.length) {
+        const s = span(t, tl.summaryStart, tl.summaryStart + 0.5)
+        ctx.save()
+        ctx.globalAlpha = s
+        ctx.fillStyle = look.line
+        ctx.fillRect(TEXT_X, sumY - 22, 100 * s, 9)
+        ctx.font = `${SS}px ${FONT_MD}`
+        ctx.fillStyle = 'rgba(255,255,255,0.88)'
+        sumLines.forEach((line, n) => ctx.fillText(line, TEXT_X, sumY + n * SL + Math.round(20 * (1 - s))))
+        ctx.restore()
+      }
+
+      if (input.presenter && level) {
+        presenterCard(ctx, input.presenter, presenterPhoto, look.accent, SAFE.x, headerY + 130, level[i] ?? 0, span(t, introS + 0.1, introS + 0.5) * (1 - span(t, tl.endStart - 0.4, tl.endStart)))
+      }
+      introOverlay(ctx, brand, intro, t)
+      endCard(ctx, brand, intro, t - tl.endStart, t, 'Haberin tamamı', outro)
+      await enc.frame(canvas)
+    }
+    await enc.finish()
+    return { mp4: await fs.readFile(outPath), seconds: tl.total, timeline: tl }
+  } finally {
+    await fs.rm(work, { recursive: true, force: true }).catch(() => {})
+  }
+}

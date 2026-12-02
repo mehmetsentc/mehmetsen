@@ -728,12 +728,12 @@ export function writeFrame(stdin: NodeJS.WritableStream, data: Buffer): Promise<
 }
 
 /** Spawn the H.264/AAC encoder: stdin = RGBA frames, voice + looped bed + fx mixed by `filter`. */
-export function spawnEncoder(ffmpeg: string, a: { voice: string; bed: string | null; fx: string; filter: string; total: number; out: string }) {
+export function spawnEncoder(ffmpeg: string, a: { voice: string; bed: string | null; fx: string; filter: string; total: number; out: string; bedStart?: number }) {
   const enc = spawn(ffmpeg, [
     '-v', 'error', '-y',
     '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${REEL_W}x${REEL_H}`, '-r', String(REEL_FPS), '-i', '-',
     '-i', a.voice,
-    ...(a.bed ? ['-stream_loop', '-1', '-i', a.bed] : ['-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=mono']),
+    ...(a.bed ? ['-stream_loop', '-1', ...(a.bedStart && a.bedStart > 0 ? ['-ss', a.bedStart.toFixed(2)] : []), '-i', a.bed] : ['-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=mono']),
     '-i', a.fx,
     '-filter_complex', a.filter,
     '-map', '0:v', '-map', '[a]', '-t', a.total.toFixed(3),

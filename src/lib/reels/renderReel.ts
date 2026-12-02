@@ -20,7 +20,7 @@ import {
 } from './reelTheme'
 
 export type { ReelIntro, ReelMedia, ReelMusic, ReelOutro, ReelPresenter, ReelStyle } from './reelTheme'
-export type ReelLayout = 'kart' | 'bulten' | 'dinamik'
+export type ReelLayout = 'kart' | 'bulten' | 'dinamik' | 'kategori'
 export { resolveFfmpegPath, STYLE_ACCENT } from './reelTheme'
 
 export type ReelInput = {
@@ -53,6 +53,12 @@ export type ReelInput = {
   accent?: string | null
   /** Hassas haber (ölüm / ağır şiddet): haber tarzlarında «Hassas görüntü» uyarısı */
   sensitive?: boolean
+  /** KATEGORİ KARTI: kategoriye göre görünüm (layout 'kategori') */
+  look?: import('./categoryLook').CategoryLook | null
+  /** MÜZİK DEPOSU: yerel müzik dosyası (stok altyapının yerine) + başlangıç saniyesi + ses düzeyi */
+  musicFile?: string | null
+  musicStartSec?: number
+  musicVolume?: number
 }
 
 export type ReelResult = { mp4: Buffer; seconds: number; timeline: ReelTimeline }
@@ -67,6 +73,11 @@ const TEXT_W = REEL_W - TEXT_X - SAFE.right
 const BAR_X = SAFE.x - 12
 
 export async function renderReel(input: ReelInput, opts: { root?: string; budgetMs?: number } = {}): Promise<ReelResult> {
+  // KATEGORİ KARTI: şablonsuz haber videosu (onaylanan kategori tasarımları)
+  if (input.layout === 'kategori' && input.look && input.voiceWav) {
+    const { renderCategory } = await import('./renderCategory')
+    return renderCategory({ ...input, look: input.look }, opts)
+  }
   // REELS-T1: templates (and every reel without a voice-over) use the dynamic layout
   if (input.layout === 'dinamik' || !input.voiceWav || (input.audioMode && input.audioMode !== 'voice_then_video') || (input.textStyle && input.textStyle !== 'captions')) {
     const { renderDynamic } = await import('./renderDynamic')
@@ -154,8 +165,8 @@ export async function renderReel(input: ReelInput, opts: { root?: string; budget
       : { x: 64, y: cardY, w: 952, h: Math.round(Math.max(380, Math.min(900, tagY - 36 - cardY)) / 2) * 2 }
     const vid = input.media.kind === 'video' ? videoFrames(ffmpeg, input.media.path, tl.frames, card.w, card.h) : null
     const enc = spawnEncoder(ffmpeg, {
-      voice: voicePath, bed: bedPath(root, music), fx: fxPath,
-      filter: audioFilterGraph(tl.voiceStart, music ? 0.9 : 0), total: tl.total, out: outPath,
+      voice: voicePath, bed: input.musicFile ?? bedPath(root, music), fx: fxPath,
+      filter: audioFilterGraph(tl.voiceStart, input.musicFile ? input.musicVolume ?? 0.9 : music ? 0.9 : 0), total: tl.total, out: outPath,
     })
 
     const { canvas, ctx } = newCanvas()

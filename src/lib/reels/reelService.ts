@@ -1,4 +1,5 @@
 import { resolveVoiceTone, toneForNews, type VoiceToneId } from './voiceTones'
+import { categoryLook, lookIdFor, type CategoryLookId } from './categoryLook'
 import 'server-only'
 
 /**
@@ -188,6 +189,8 @@ export type ReelBuildOptions = {
    * sessizliği YOK — kaldırıldı). Seçim verildiğinde var olan video yalnız aynı seçeneklerle üretildiyse kullanılır.
    */
   musicChoice?: 'on' | 'off' | null
+  /** MÜZİK DEPOSU: stüdyoda depodan elle seçilen müzik */
+  musicTrackId?: string | null
   /** İmza: NaHaber (varsayılan) · imzasız · özel ad. NaHaber dışı imzalı video ayrı dosyaya yazılır, haberin videosu değişmez. */
   signature?: VideoSignature | null
 }
@@ -209,6 +212,8 @@ export type ReelBuildResult = {
   intro?: ReelIntro
   outro?: ReelOutro
   music?: ReelMusic
+  /** MÜZİK DEPOSU: çalan depo müziği */
+  musicTrack?: { id: string; name: string }
   note?: string
   /** REELS-5: Instagram cover (JPEG, public). */
   coverUrl?: string | null
@@ -468,8 +473,8 @@ async function coverFor(newsId: string, src: ReelSource, style: ReelStyle, varia
 
 type CoverVariant = 'foto' | 'manset' | 'panel' | 'bulten'
 const isCoverVariant = (v: unknown): v is CoverVariant => v === 'foto' || v === 'manset' || v === 'panel' || v === 'bulten'
-type Layout = 'kart' | 'bulten' | 'dinamik'
-const isLayout = (v: unknown): v is Layout => v === 'kart' || v === 'bulten' || v === 'dinamik'
+type Layout = 'kart' | 'bulten' | 'dinamik' | 'kategori'
+const isLayout = (v: unknown): v is Layout => v === 'kart' || v === 'bulten' || v === 'dinamik' || v === 'kategori'
 
 function styleOf(v: unknown): ReelStyle {
   return v === 'magazin' || v === 'spor' || v === 'analiz' ? v : 'haber'
@@ -495,7 +500,10 @@ export async function buildReelForNews(newsId: string, opts: ReelBuildOptions = 
     src = { ...src, videoUrl: lv.url, videoOrigin: 'nahaber', videoHls: /\.m3u8(\?|$)/i.test(lv.url), mediaAllowed: true }
   }
   const coverVariant: CoverVariant = isCoverVariant(opts.cover) ? opts.cover : isCoverVariant(settings.cover) ? settings.cover : 'foto'
-  const layout: Layout = isLayout(opts.layout) ? opts.layout : isLayout(settings.layout) ? settings.layout : 'dinamik'
+  // KATEGORİ KARTI: şablon seçilmediyse (otomasyon / stüdyoda «otomatik») kategoriye göre kart düzeni
+  // (stüdyoda kendi videosunu yükleyen «Video yükle» akışı eski önerili şablonla kalır)
+  const categoryCard = (opts.template === undefined || opts.template === 'auto') && !opts.videoItemId
+  const layout: Layout = categoryCard ? 'kategori' : isLayout(opts.layout) ? opts.layout : isLayout(settings.layout) ? settings.layout : 'dinamik'
   const slug = str(d.slug) || null
   const cityAccent = cityAccentFor(settings.cityBranding, src.citySlug, src.breaking)
   const record = (url: string, coverUrl: string | null, m: { seconds?: number | null; persona?: string | null; style?: string | null; media?: string | null }) =>
@@ -536,7 +544,7 @@ export async function buildReelForNews(newsId: string, opts: ReelBuildOptions = 
   const hasStoryVideo = !!(src.mediaAllowed && src.videoUrl)
   // Otomasyon / paylaşım / TikTok şablon vermez (undefined) → haberin kendisine göre en uygun şablon.
   // Stüdyoda «şablonsuz» seçimi null gelir ve şablonsuz kalır.
-  const tplReq = opts.template === undefined ? 'auto' : opts.template
+  const tplReq = categoryCard ? null : opts.template === undefined ? 'auto' : opts.template
   const tplId: ReelTemplateId | null = isReelTemplateId(tplReq)
     ? tplReq
     : tplReq === 'auto'
@@ -546,6 +554,21 @@ export async function buildReelForNews(newsId: string, opts: ReelBuildOptions = 
   // seslendirme tarzı «müziksiz» dediyse (vefat, afet) şablon müziği eklenmez
   const plan: ReelPlan = tpl && !isReelMusic(opts.music) && planned.music !== 'none' ? { ...planned, music: tpl.music } : planned
   const withVoice = !tpl || templateHasVoice(tpl)
+  // MÜZİK DEPOSU: stüdyoda müzik seçilmediyse haberin kategorisine atanmış müzik (yoksa «Tüm kategoriler»,
+  // o da yoksa stok altyapı). Müziksiz şablonlar / «Müziksiz» seçimi dokunulmaz; vefat gibi müziksiz
+  // okunan haberlerde yalnız o kategoriye özel atanmış müzik çalar.
+  const lookId: CategoryLookId = plan.tone === 'vefat' ? 'anma' : src.breaking ? 'sondakika' : lookIdFor(src.categoryId)
+  const studioMusic = isReelMusic(opts.music) && opts.music !== 'auto'
+  let lib: Awaited<ReturnType<typeof import('./musicLibrary').libraryMusicFor>> = null
+  if (opts.musicChoice !== 'off' && withVoice && !(tpl && tpl.music === 'none')) {
+    const { libraryMusicFor, candidatesFor, listTracks } = await import('./musicLibrary')
+    if (opts.musicTrackId) lib = await libraryMusicFor(lookId, newsId, opts.musicTrackId).catch(() => null)
+    else if (!studioMusic) {
+      const specificOnly = plan.music === 'none'
+      const ok = !specificOnly || candidatesFor(await listTracks().catch(() => []), lookId).some((t) => t.categories.includes(lookId))
+      if (ok) lib = await libraryMusicFor(lookId, newsId).catch(() => null)
+    }
+  }
   const base = {
     newsId,
     mediaBasis: src.mediaBasis,
@@ -559,13 +582,15 @@ export async function buildReelForNews(newsId: string, opts: ReelBuildOptions = 
     intro: plan.intro,
     outro: plan.outro,
     music: plan.music,
+    ...(lib ? { musicTrack: { id: lib.track.id, name: lib.track.name } } : {}),
     ...(tpl ? { template: tpl.id } : {}),
     ...(plan.note ? { note: plan.note } : {}),
   }
   if (opts.dryRun) return { ...base, url: '', reused: false, media: src.mediaAllowed ? (src.videoUrl ? 'video' : src.imageUrl ? 'image' : 'none') : 'none' }
 
-  const hashCore = tpl ? `${optionsHash(plan)}-t${tpl.id}${withVoice ? '' : '-nv'}` : `${optionsHash(plan)}${layout === 'kart' ? '' : layout === 'bulten' ? '-b' : '-d'}`
-  const hash = opts.videoItemId ? `${hashCore}-v${opts.videoItemId.slice(-10)}` : hashCore
+  const hashCore = tpl ? `${optionsHash(plan)}-t${tpl.id}${withVoice ? '' : '-nv'}` : `${optionsHash(plan)}${layout === 'kart' ? '' : layout === 'bulten' ? '-b' : layout === 'kategori' ? '-k1' : '-d'}`
+  const hashLib = lib ? `${hashCore}-m${lib.track.id.slice(-6)}${lib.track.updatedAt % 100000}` : hashCore
+  const hash = opts.videoItemId ? `${hashLib}-v${opts.videoItemId.slice(-10)}` : hashLib
   if (!opts.force) {
     const [exists] = await file.exists()
     if (exists) {
@@ -601,9 +626,11 @@ export async function buildReelForNews(newsId: string, opts: ReelBuildOptions = 
       intro: plan.intro,
       outro: plan.outro,
       music: plan.music,
+      ...(lib ? { musicFile: lib.file, musicVolume: lib.volume } : {}),
       presenter,
       dateLabel: new Date().toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Istanbul' }),
-      layout: tpl || sig ? ('dinamik' as const) : layout,
+      layout: tpl || (sig && layout !== 'kategori') ? ('dinamik' as const) : layout,
+      ...(layout === 'kategori' ? { look: categoryLook({ categoryId: src.categoryId, breaking: src.breaking, grave: plan.tone === 'vefat', place: src.place, cityAccent: plan.accent }) } : {}),
       ...(sig ? { signature: sig } : {}),
       // REELS-13: the spoken script as on-screen captions (sentence by sentence)
       captions: plan.voiceText,
