@@ -229,12 +229,13 @@ async function outroScene(p: StoryProject, dir: string): Promise<ComposeScene> {
   return { text: '', highlights: [], meta: { label: null, aiNote: false, source: null, outro: true }, voiceWav: wav, voiceSec: OUTRO_S, visual: { kind: 'still', file: still } }
 }
 
+// Grafik sahnesinde hareketli başlık / etiket yok: grafiğin kendi başlığıyla üst üste biniyordu.
 const sceneMeta = (s: StoryScene, v: { aiNote: boolean; source: string | null } | null) => ({
-  label: s.label,
+  label: s.graphic ? null : s.label,
   aiNote: v?.aiNote ?? false,
   source: v?.source ?? null,
-  headline: s.headline ?? null,
-  sub: s.sub ?? null,
+  headline: s.graphic ? null : (s.headline ?? null),
+  sub: s.graphic ? null : (s.sub ?? null),
 })
 
 /** One scene's picture as a local still / video file (downloads cached per job in `videos`). */

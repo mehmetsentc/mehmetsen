@@ -269,6 +269,88 @@ export function drawIcon(ctx: Ctx, icon: GraphicIcon, cx: number, cy: number, s:
       ctx.textBaseline = 'middle'
       ctx.fillText('?', 0, s * 0.04)
       break
+    case 'top':
+      ctx.beginPath()
+      ctx.arc(0, 0, s * 0.42, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.strokeStyle = 'rgba(0,0,0,0.55)'
+      ctx.lineWidth = s * 0.05
+      ctx.beginPath()
+      ctx.arc(0, 0, s * 0.42, 0, Math.PI * 2)
+      ctx.moveTo(-s * 0.42, 0)
+      ctx.quadraticCurveTo(0, -s * 0.18, s * 0.42, 0)
+      ctx.moveTo(-s * 0.42, 0)
+      ctx.quadraticCurveTo(0, s * 0.18, s * 0.42, 0)
+      ctx.moveTo(0, -s * 0.42)
+      ctx.lineTo(0, s * 0.42)
+      ctx.stroke()
+      break
+    case 'nota':
+      ctx.beginPath()
+      ctx.ellipse(-s * 0.18, s * 0.28, s * 0.16, s * 0.12, -0.4, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.beginPath()
+      ctx.ellipse(s * 0.26, s * 0.18, s * 0.16, s * 0.12, -0.4, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillRect(-s * 0.06, -s * 0.38, s * 0.07, s * 0.66)
+      ctx.fillRect(s * 0.38, -s * 0.48, s * 0.07, s * 0.66)
+      ctx.beginPath()
+      ctx.moveTo(-s * 0.06, -s * 0.38)
+      ctx.lineTo(s * 0.45, -s * 0.48)
+      ctx.lineTo(s * 0.45, -s * 0.34)
+      ctx.lineTo(-s * 0.06, -s * 0.24)
+      ctx.closePath()
+      ctx.fill()
+      break
+    case 'palet':
+      ctx.beginPath()
+      ctx.ellipse(0, 0, s * 0.46, s * 0.36, 0, 0, Math.PI * 2)
+      ctx.fill()
+      for (const [dx, dy, c] of [[-0.22, -0.12, '#E30613'], [0.02, -0.2, '#FACC15'], [0.24, -0.08, '#2563EB'], [-0.2, 0.14, '#16A34A']] as const) {
+        ctx.fillStyle = c
+        ctx.beginPath()
+        ctx.arc(dx * s, dy * s, s * 0.07, 0, Math.PI * 2)
+        ctx.fill()
+      }
+      ctx.fillStyle = 'rgba(0,0,0,0.6)'
+      ctx.beginPath()
+      ctx.arc(s * 0.16, s * 0.16, s * 0.07, 0, Math.PI * 2)
+      ctx.fill()
+      break
+    case 'kitap':
+      ctx.beginPath()
+      ctx.moveTo(0, -s * 0.28)
+      ctx.lineTo(-s * 0.46, -s * 0.36)
+      ctx.lineTo(-s * 0.46, s * 0.3)
+      ctx.lineTo(0, s * 0.38)
+      ctx.lineTo(s * 0.46, s * 0.3)
+      ctx.lineTo(s * 0.46, -s * 0.36)
+      ctx.closePath()
+      ctx.fill()
+      ctx.fillStyle = 'rgba(0,0,0,0.55)'
+      ctx.fillRect(-s * 0.02, -s * 0.28, s * 0.04, s * 0.66)
+      break
+    case 'yemek':
+      ctx.fillRect(-s * 0.3, -s * 0.42, s * 0.06, s * 0.84)
+      for (const dx of [-0.4, -0.27, -0.14]) ctx.fillRect(dx * s, -s * 0.42, s * 0.04, s * 0.26)
+      ctx.beginPath()
+      ctx.ellipse(s * 0.24, -s * 0.18, s * 0.12, s * 0.24, 0, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillRect(s * 0.21, -s * 0.02, s * 0.06, s * 0.44)
+      break
+    case 'agac':
+      ctx.beginPath()
+      ctx.arc(0, -s * 0.12, s * 0.32, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillRect(-s * 0.06, s * 0.1, s * 0.12, s * 0.34)
+      break
+    case 'kalp':
+      ctx.beginPath()
+      ctx.moveTo(0, s * 0.38)
+      ctx.bezierCurveTo(-s * 0.6, -s * 0.02, -s * 0.3, -s * 0.5, 0, -s * 0.18)
+      ctx.bezierCurveTo(s * 0.3, -s * 0.5, s * 0.6, -s * 0.02, 0, s * 0.38)
+      ctx.fill()
+      break
     case 'grafik':
       for (let k = 0; k < 3; k++) ctx.fillRect(-s * 0.36 + k * s * 0.26, s * 0.4 - (k + 1) * s * 0.24, s * 0.2, (k + 1) * s * 0.24)
       break

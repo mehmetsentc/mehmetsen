@@ -912,8 +912,9 @@ export function compileSegment(list: ListProject, seg: SegmentId, sfxUrl: (n: Sf
   }
   const TI = etk ? TEMPLATE_INFO[list.template] : null
   const colors = { accent: list.accent, bg: list.bgColor ?? '#0b0b10', text: list.textColor ?? '#ffffff' }
+  // Aralık 2026: videolarda filigran yok (hesap adı kapanış kartında kalır)
   const addWatermark = (end: number) => {
-    if (list.watermark?.text) push('o_wm', 0, end, { type: 'wm', text: list.watermark.text, pos: list.watermark.pos, opacity: list.watermark.opacity })
+    void end
   }
 
   if (seg === 'intro' || seg === 'outro') {

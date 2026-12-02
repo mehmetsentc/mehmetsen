@@ -30,7 +30,9 @@ describe('etkinlik videosu', () => {
     const m = c.project.audio.find((a) => a.id === 'a_music')!
     expect(m.startMs).toBe(8_000)
     expect(c.duck).toBe(true)
-    expect([...c.overlays.values()].map((o) => o.type)).toEqual(expect.arrayContaining(['evtitle', 'evcard', 'wm']))
+    // Aralık 2026: videoda filigran yok
+    expect([...c.overlays.values()].map((o) => o.type)).toEqual(expect.arrayContaining(['evtitle', 'evcard']))
+    expect([...c.overlays.values()].some((o) => o.type === 'wm')).toBe(false)
   })
   it('«kapanır»: klip ikiye bölünür, ikinci parça sessiz', () => {
     const l = project(concert, { ownFirst: true, narrStartMs: 8_000, duck: 'kapali' })

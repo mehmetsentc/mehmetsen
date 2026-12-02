@@ -684,21 +684,12 @@ export async function composeStill(input: Buffer, outFile: string, frame: Frame 
   }
   // vertical: up to square-ish pictures fill the frame (sides cropped); real landscape photos get a blurred fill.
   // horizontal: 4:3 … 21:9 fill the frame; portrait photos sit in the middle over a blurred copy.
-  if (vertical ? ar >= target * 0.8 && ar <= target * 2 : ar >= target * 0.72 && ar <= target * 1.35) {
-    const { w, h } = coverRect()
-    ctx.drawImage(img, sx, sy, sWidth, sHeight, (STILL_W - w) / 2, (STILL_H - h) / 2, w, h)
-  } else {
-    const { w, h } = coverRect()
-    ctx.filter = 'blur(48px) brightness(0.72)'
-    ctx.drawImage(img, sx, sy, sWidth, sHeight, (STILL_W - w) / 2, (STILL_H - h) / 2, w, h)
-    ctx.filter = 'none'
-    const s = vertical ? Math.min(STILL_W / sWidth, (STILL_H * 0.62) / sHeight) : Math.min((STILL_W * 0.92) / sWidth, (STILL_H * 0.94) / sHeight)
-    const fw = sWidth * s
-    const fh = sHeight * s
-    // vertical: fitted image in the upper-middle part, above the caption band; horizontal: centred
-    const fy = vertical ? Math.max(STILL_H * 0.13, STILL_H * 0.42 - fh / 2) : (STILL_H - fh) / 2
-    ctx.drawImage(img, sx, sy, sWidth, sHeight, (STILL_W - fw) / 2, fy, fw, fh)
-  }
+  // Aralık 2026: görsel her zaman kareyi doldurur (ortadan kırpılır); flu zeminli küçük görsel yok
+  void ar
+  void target
+  void vertical
+  const { w, h } = coverRect()
+  ctx.drawImage(img, sx, sy, sWidth, sHeight, (STILL_W - w) / 2, (STILL_H - h) / 2, w, h)
   await fs.writeFile(outFile, await canvas.encode('jpeg', 90))
 }
 

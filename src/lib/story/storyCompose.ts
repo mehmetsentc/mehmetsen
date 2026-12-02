@@ -109,7 +109,7 @@ export async function composeStory(o: {
   frame?: Frame
   /** render only scenes [from, to) as one part of a long video (joined later without re-encoding) */
   range?: { from: number; to: number }
-  /** NaHaber watermark drifting around the centre (default on) */
+  /** NaHaber filigranı (Aralık 2026: varsayılan KAPALI — videoda gezen filigran yok) */
   watermark?: boolean
   /** stop before the platform function limit (ms, whole composition) */
   budgetMs?: number
@@ -198,8 +198,8 @@ export async function composeStory(o: {
   await fs.writeFile(list, overlayConcat(states))
   step(`altyazı (${states.length} kare)`)
   const wmPath = path.join(o.root ?? process.cwd(), 'src/lib/story/watermark.png')
-  const watermark = o.watermark === false ? null : await fs.access(wmPath).then(() => wmPath, () => null)
-  if (o.watermark !== false && !watermark) console.warn('[story] watermark.png bulunamadı; filigransız üretiliyor')
+  const watermark = o.watermark !== true ? null : await fs.access(wmPath).then(() => wmPath, () => null)
+  if (o.watermark === true && !watermark) console.warn('[story] watermark.png bulunamadı; filigransız üretiliyor')
   const file = path.join(o.dir, part ? `part${from}.mp4` : 'story.mp4')
   await runFfmpeg(o.ffmpeg, finalArgs({ segmentList: segList, narration: mixed, overlayList: list, output: file, total: tl.total, watermark, timeOffset: T0, part: !!o.range }), left())
   step('birleştirme')

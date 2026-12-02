@@ -660,7 +660,9 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
     })
 
     const brand = await signatureBrand(await loadBrand(root), input.signature)
-    const watermark = clean && !brand.sig ? await loadWatermark(root) : null
+    // Aralık 2026: hiçbir videoda gezen filigran yok
+    const watermark: Image | null = null
+    void loadWatermark
     // REELS-9: every photo of the story, shown in turn with a soft cross-fade
     const slides: Slide[] = []
     if (input.media.kind === 'image') {

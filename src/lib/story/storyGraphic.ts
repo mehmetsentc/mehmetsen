@@ -23,12 +23,13 @@ export const GRAPHIC_HINT: Record<GraphicType, string> = {
   soru: 'Karanlık zeminde uçuşan soru işaretleri (ör. «Peki nasıl?»)',
 }
 
-export const GRAPHIC_ICONS = ['kisi', 'kadin', 'grup', 'kart', 'para', 'araba', 'ev', 'bina', 'belge', 'terazi', 'telefon', 'polis', 'hastane', 'okul', 'ucak', 'saat', 'konum', 'uyari', 'soru', 'grafik'] as const
+export const GRAPHIC_ICONS = ['kisi', 'kadin', 'grup', 'kart', 'para', 'araba', 'ev', 'bina', 'belge', 'terazi', 'telefon', 'polis', 'hastane', 'okul', 'ucak', 'saat', 'konum', 'uyari', 'soru', 'grafik', 'top', 'nota', 'palet', 'kitap', 'yemek', 'agac', 'kalp'] as const
 export type GraphicIcon = (typeof GRAPHIC_ICONS)[number]
 export const ICON_LABEL: Record<GraphicIcon, string> = {
   kisi: 'Kişi', kadin: 'Kadın', grup: 'Grup', kart: 'Banka kartı', para: 'Para', araba: 'Araba', ev: 'Ev', bina: 'Bina / kurum',
   belge: 'Belge', terazi: 'Adalet / mahkeme', telefon: 'Telefon / mesaj', polis: 'Polis', hastane: 'Hastane', okul: 'Okul',
-  ucak: 'Uçak', saat: 'Saat / süre', konum: 'Konum', uyari: 'Uyarı', soru: 'Soru', grafik: 'Grafik',
+  ucak: 'Uçak', saat: 'Saat / süre', konum: 'Konum', uyari: 'Uyarı', soru: 'Soru', grafik: 'Grafik / artış',
+  top: 'Spor (top)', nota: 'Müzik', palet: 'Sanat / atölye', kitap: 'Kitap / eğitim', yemek: 'Yemek', agac: 'Doğa / çevre', kalp: 'Sağlık / sevgi',
 }
 
 export type GraphicBar = { label: string; value: number; text: string | null }

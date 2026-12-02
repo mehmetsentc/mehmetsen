@@ -129,7 +129,7 @@ export const REEL_TEMPLATES: ReelTemplate[] = [
   {
     id: 'temiz',
     label: 'Temiz · Seslendirmeli',
-    description: 'Ekranda hiç yazı yok, yalnız NaHaber filigranı. Spiker haberi video üzerinde anlatır, ardından videonun kendi sesi.',
+    description: 'Ekranda hiç yazı yok. Spiker haberi video üzerinde anlatır, ardından videonun kendi sesi.',
     audioMode: 'voice_then_video',
     textStyle: 'clean',
     music: 'none',
@@ -138,7 +138,7 @@ export const REEL_TEMPLATES: ReelTemplate[] = [
   {
     id: 'temiz_orijinal',
     label: 'Temiz · Orijinal Ses',
-    description: 'Seslendirme ve yazı yok. Videonun tamamı orijinal sesiyle, yalnız NaHaber filigranıyla.',
+    description: 'Seslendirme ve yazı yok. Videonun tamamı orijinal sesiyle.',
     audioMode: 'video_only',
     textStyle: 'clean',
     music: 'none',

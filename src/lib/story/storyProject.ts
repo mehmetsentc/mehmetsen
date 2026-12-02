@@ -802,7 +802,7 @@ export const GRAPHIC_RULE =
   '- Bilgi grafiği ("graphic"): sahnede bir karşılaştırma (önce/sonra, maliyet/bedel), çarpıcı tek bir sayı, adım adım bir süreç (kim → ne → nereye) ya da belge/döküm anlatılıyorsa görüntü yerine grafik öner; yoksa null. Biçimler: ' +
   '{"type":"sutun","title":string|null,"items":[{"label":string,"value":number,"text":string}]} (2–5 değer, text ekranda yazacak değer ör. «₺3,8 MN»); ' +
   '{"type":"sayi","title":string|null,"value":string,"caption":string|null} (ör. value «5 milyar ₺»); ' +
-  '{"type":"akis","title":string|null,"steps":[{"icon":"kisi|kadin|grup|kart|para|araba|ev|bina|belge|terazi|telefon|polis|hastane|okul|ucak|saat|konum|uyari|soru|grafik","label":string}]} (2–4 adım, label en fazla 2 kelime); ' +
+  '{"type":"akis","title":string|null,"steps":[{"icon":"kisi|kadin|grup|kart|para|araba|ev|bina|belge|terazi|telefon|polis|hastane|okul|ucak|saat|konum|uyari|soru|grafik|top|nota|palet|kitap|yemek|agac|kalp","label":string}]} (2–4 adım, label en fazla 2 kelime; simge adımın anlamına uysun: spor=top, müzik=nota, sanat/atölye=palet, eğitim=kitap, sağlık=kalp, doğa=agac; araba yalnız araç için, grafik yalnız artış/rakam için); ' +
   '{"type":"liste","title":string|null,"rows":[{"left":string,"right":string|null,"mark":boolean}],"stamp":string|null} (3–7 satır; mark: kırmızıyla vurgulanacak satır; stamp sonda basılan kısa damga ör. «MİLYONLARCA LİRA»); ' +
   '{"type":"soru","title":null} (yalnız «Peki nasıl?» gibi kısa soru cümlesinin ara sahnesi). ' +
   'Sayıları YALNIZ o sahnenin cümlesinden al, uydurma. title 1–3 kelime BÜYÜK HARF bölüm adı (ör. «İHALE ÖNCESİ»). Videonun en fazla üçte biri grafik olsun; sahneye uyan fotoğraf/video varsa onu tercih et.'
@@ -1034,7 +1034,7 @@ export function renderProblem(p: Pick<StoryProject, 'scenes' | 'style' | 'assets
 
 export function renderKeyFor(p: Pick<StoryProject, 'scenes' | 'style' | 'seriesLabel' | 'rights' | 'assets'> & { format?: StoryFormat; voice?: StoryVoice; music?: StoryMusic; sfx?: boolean; characterIds?: string[]; imageMode?: ImageMode; motion?: MotionPack; gravity?: 'agir' | null }): string {
   return hashKey([
-    'story-v11-motion',
+    'story-v12-cover-nowm',
     resolvePack(p),
     p.voice?.name ?? null,
     p.voice?.rate ?? null,
