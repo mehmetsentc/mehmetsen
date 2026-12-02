@@ -15,11 +15,11 @@ import { MOTION_INFO, MOTION_PACKS, MOVE_LABEL, STILL_MOVES, type MotionPack, ty
 import { emptyGraphic, GRAPHIC_HINT, GRAPHIC_ICONS, GRAPHIC_LABEL, GRAPHIC_TYPES, ICON_LABEL, type GraphicType, type StoryGraphic } from '@/lib/story/storyGraphic'
 import { drawGraphic, graphicAnimSeconds } from '@/lib/story/storyGraphicDraw'
 
-const fld = 'w-full rounded-lg border border-white/10 bg-black/30 px-2 py-1.5 text-[13px] text-zinc-100 placeholder:text-zinc-500 focus:border-red-500 focus:outline-none'
-const lbl = 'mb-1 block text-[11px] font-semibold text-zinc-400'
-const small = 'rounded-md border border-white/10 bg-white/5 px-2 py-1 text-[11px] font-semibold text-zinc-200 hover:bg-white/10 disabled:opacity-40'
-const sect = 'space-y-2 rounded-xl border border-white/10 bg-white/[0.03] p-2.5'
-const head = 'flex items-center gap-1.5 text-[12px] font-bold text-zinc-200'
+const fld = 'w-full rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] px-2 py-1.5 text-[13px] text-[rgb(var(--color-text))] placeholder:text-[rgb(var(--color-muted))] focus:border-red-500 focus:outline-none'
+const lbl = 'mb-1 block text-[11px] font-semibold text-[rgb(var(--color-muted))]'
+const small = 'rounded-md border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] px-2 py-1 text-[11px] font-semibold text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))] disabled:opacity-40'
+const sect = 'space-y-2 rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] p-2.5'
+const head = 'flex items-center gap-1.5 text-[12px] font-bold text-[rgb(var(--color-text))]'
 
 export type AnimUsage = { usd: number; seconds: number; budget: number; perSec: number; draftPerSec: number; ready: boolean } | null
 
@@ -30,12 +30,12 @@ export function MotionPackPicker(props: { value: MotionPack; resolved: ResolvedP
       <span className={lbl}>Hareket dili — fotoğraflar nasıl hareket etsin, sahneler nasıl geçsin</span>
       <div className="grid grid-cols-2 gap-1.5">
         {MOTION_PACKS.map((m) => (
-          <button key={m} type="button" onClick={() => props.onChange(m)} className={cn('rounded-xl border p-2 text-left transition', props.value === m ? 'border-red-500 bg-red-500/10' : 'border-white/10 bg-white/[0.03] hover:border-zinc-500')}>
+          <button key={m} type="button" onClick={() => props.onChange(m)} className={cn('rounded-xl border p-2 text-left transition', props.value === m ? 'border-red-500 bg-red-500/10' : 'border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] hover:border-zinc-400')}>
             <span className="block text-[12px] font-bold">
               {MOTION_INFO[m].label}
-              {m === 'otomatik' ? <span className="ml-1 font-normal text-zinc-400">→ {MOTION_INFO[props.resolved].label}</span> : null}
+              {m === 'otomatik' ? <span className="ml-1 font-normal text-[rgb(var(--color-muted))]">→ {MOTION_INFO[props.resolved].label}</span> : null}
             </span>
-            <span className="line-clamp-2 text-[10.5px] text-zinc-400">{MOTION_INFO[m].hint}</span>
+            <span className="line-clamp-2 text-[10.5px] text-[rgb(var(--color-muted))]">{MOTION_INFO[m].hint}</span>
           </button>
         ))}
       </div>
@@ -54,9 +54,9 @@ export function CharacterModePicker(props: { value: 'ucretsiz' | 'karakterli'; o
       <span className={lbl}>Karakterli sahnelerin çizimi</span>
       <div className="grid gap-1.5">
         {opts.map(([v, title, hint]) => (
-          <button key={v} type="button" onClick={() => props.onChange(v)} className={cn('rounded-xl border p-2 text-left', props.value === v ? 'border-red-500 bg-red-500/10' : 'border-white/10 bg-white/[0.03] hover:border-zinc-500')}>
+          <button key={v} type="button" onClick={() => props.onChange(v)} className={cn('rounded-xl border p-2 text-left', props.value === v ? 'border-red-500 bg-red-500/10' : 'border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] hover:border-zinc-400')}>
             <span className="block text-[12px] font-bold">{title}</span>
-            <span className="text-[10.5px] text-zinc-400">{hint}</span>
+            <span className="text-[10.5px] text-[rgb(var(--color-muted))]">{hint}</span>
           </button>
         ))}
       </div>
@@ -116,7 +116,7 @@ function GraphicFields(props: { g: StoryGraphic; set: (g: StoryGraphic) => void 
               <input value={b.label} maxLength={22} placeholder="Ad" onChange={(e) => set({ ...g, items: g.items.map((x, k) => (k === i ? { ...x, label: e.target.value } : x)) })} className={fld} />
               <input type="number" value={b.value} min={0} step="any" onChange={(e) => set({ ...g, items: g.items.map((x, k) => (k === i ? { ...x, value: Math.max(0, Number(e.target.value) || 0) } : x)) })} className={fld} title="Sütun yüksekliği (sayı)" />
               <input value={b.text ?? ''} maxLength={18} placeholder="₺3,8 MN" onChange={(e) => set({ ...g, items: g.items.map((x, k) => (k === i ? { ...x, text: e.target.value || null } : x)) })} className={fld} title="Ekranda yazacak değer" />
-              <button type="button" disabled={g.items.length <= 2} onClick={() => set({ ...g, items: g.items.filter((_, k) => k !== i) })} className="text-zinc-500 hover:text-red-400 disabled:opacity-30" aria-label="Sil">
+              <button type="button" disabled={g.items.length <= 2} onClick={() => set({ ...g, items: g.items.filter((_, k) => k !== i) })} className="text-[rgb(var(--color-muted))] hover:text-red-400 disabled:opacity-30" aria-label="Sil">
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
             </div>
@@ -151,7 +151,7 @@ function GraphicFields(props: { g: StoryGraphic; set: (g: StoryGraphic) => void 
                 {GRAPHIC_ICONS.map((ic) => <option key={ic} value={ic}>{ICON_LABEL[ic]}</option>)}
               </select>
               <input value={st.label} maxLength={22} onChange={(e) => set({ ...g, steps: g.steps.map((x, k) => (k === i ? { ...x, label: e.target.value } : x)) })} className={fld} placeholder="ör. Firma çalışanı" />
-              <button type="button" disabled={g.steps.length <= 2} onClick={() => set({ ...g, steps: g.steps.filter((_, k) => k !== i) })} className="text-zinc-500 hover:text-red-400 disabled:opacity-30" aria-label="Sil">
+              <button type="button" disabled={g.steps.length <= 2} onClick={() => set({ ...g, steps: g.steps.filter((_, k) => k !== i) })} className="text-[rgb(var(--color-muted))] hover:text-red-400 disabled:opacity-30" aria-label="Sil">
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
             </div>
@@ -172,7 +172,7 @@ function GraphicFields(props: { g: StoryGraphic; set: (g: StoryGraphic) => void 
               <input type="checkbox" checked={r.mark} onChange={(e) => set({ ...g, rows: g.rows.map((x, k) => (k === i ? { ...x, mark: e.target.checked } : x)) })} className="accent-red-500" title="Vurgula" />
               <input value={r.left} maxLength={26} onChange={(e) => set({ ...g, rows: g.rows.map((x, k) => (k === i ? { ...x, left: e.target.value } : x)) })} className={fld} placeholder="01.2022 Firma" />
               <input value={r.right ?? ''} maxLength={16} onChange={(e) => set({ ...g, rows: g.rows.map((x, k) => (k === i ? { ...x, right: e.target.value || null } : x)) })} className={fld} placeholder="+₺ …" />
-              <button type="button" disabled={g.rows.length <= 2} onClick={() => set({ ...g, rows: g.rows.filter((_, k) => k !== i) })} className="text-zinc-500 hover:text-red-400 disabled:opacity-30" aria-label="Sil">
+              <button type="button" disabled={g.rows.length <= 2} onClick={() => set({ ...g, rows: g.rows.filter((_, k) => k !== i) })} className="text-[rgb(var(--color-muted))] hover:text-red-400 disabled:opacity-30" aria-label="Sil">
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
             </div>
@@ -185,7 +185,7 @@ function GraphicFields(props: { g: StoryGraphic; set: (g: StoryGraphic) => void 
         </div>
       )
     case 'soru':
-      return <p className="text-[11px] text-zinc-400">Karanlık zeminde uçuşan soru işaretleri; altyazı olarak sahnenin cümlesi («Peki nasıl?») çıkar.</p>
+      return <p className="text-[11px] text-[rgb(var(--color-muted))]">Karanlık zeminde uçuşan soru işaretleri; altyazı olarak sahnenin cümlesi («Peki nasıl?») çıkar.</p>
   }
 }
 
@@ -195,8 +195,8 @@ export function SceneGraphicEditor(props: { scene: StoryScene; patch: (fn: (s: S
   return (
     <div className={sect}>
       <div className={head}>
-        <BarChart3 className="h-4 w-4 text-red-400" /> Bilgi grafiği
-        <span className="ml-auto text-[10px] font-normal text-emerald-400">ücretsiz</span>
+        <BarChart3 className="h-4 w-4 text-red-700 dark:text-red-400" /> Bilgi grafiği
+        <span className="ml-auto text-[10px] font-normal text-emerald-700 dark:text-emerald-400">ücretsiz</span>
       </div>
       <select value={g?.type ?? ''} onChange={(e) => setG(e.target.value ? emptyGraphic(e.target.value as GraphicType) : null)} className={fld} aria-label="Grafik türü">
         <option value="">Yok — sahnenin görüntüsü gösterilir</option>
@@ -204,7 +204,7 @@ export function SceneGraphicEditor(props: { scene: StoryScene; patch: (fn: (s: S
       </select>
       {g ? (
         <>
-          <p className="text-[10.5px] text-zinc-400">{GRAPHIC_HINT[g.type]}. Grafik, bu sahnede görüntünün yerine geçer.</p>
+          <p className="text-[10.5px] text-[rgb(var(--color-muted))]">{GRAPHIC_HINT[g.type]}. Grafik, bu sahnede görüntünün yerine geçer.</p>
           <GraphicFields g={g} set={setG} />
           <div className="flex justify-center">
             <GraphicPreview graphic={g} style={props.style} format={props.format} width={props.format === 'vertical' ? 150 : 260} animate />
@@ -242,10 +242,10 @@ export function SceneBlurEditor(props: { scene: StoryScene; patch: (fn: (s: Stor
   return (
     <div className={sect}>
       <div className={head}>
-        <EyeOff className="h-4 w-4 text-red-400" /> Yüz / plaka gizleme
-        <span className="ml-auto text-[10px] font-normal text-emerald-400">ücretsiz</span>
+        <EyeOff className="h-4 w-4 text-red-700 dark:text-red-400" /> Yüz / plaka gizleme
+        <span className="ml-auto text-[10px] font-normal text-emerald-700 dark:text-emerald-400">ücretsiz</span>
       </div>
-      <p className="text-[10.5px] text-zinc-400">Gizlenecek yerin üzerine fareyle kutu çizin (en fazla 6). Masumiyet karinesi ve mağdur gizliliği için kişinin yüzünü, plakayı, ev numarasını gizleyin.</p>
+      <p className="text-[10.5px] text-[rgb(var(--color-muted))]">Gizlenecek yerin üzerine fareyle kutu çizin (en fazla 6). Masumiyet karinesi ve mağdur gizliliği için kişinin yüzünü, plakayı, ev numarasını gizleyin.</p>
       <div
         ref={wrap}
         className="relative cursor-crosshair touch-none select-none overflow-hidden rounded-lg"
@@ -279,7 +279,7 @@ export function SceneBlurEditor(props: { scene: StoryScene; patch: (fn: (s: Stor
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
         {(['piksel', 'bulanik'] as const).map((m) => (
-          <button key={m} type="button" onClick={() => props.patch((x) => ({ ...x, blurMode: m }))} className={cn(small, (props.scene.blurMode ?? 'piksel') === m && 'border-red-500 text-white')}>
+          <button key={m} type="button" onClick={() => props.patch((x) => ({ ...x, blurMode: m }))} className={cn(small, (props.scene.blurMode ?? 'piksel') === m && 'border-red-500 text-[rgb(var(--color-text))]')}>
             {m === 'piksel' ? 'Piksel' : 'Bulanık (oval)'}
           </button>
         ))}
@@ -289,7 +289,7 @@ export function SceneBlurEditor(props: { scene: StoryScene; patch: (fn: (s: Stor
             <button type="button" className={small} onClick={() => props.patch((x) => ({ ...x, blur: [] }))}>Hepsini kaldır</button>
           </>
         ) : null}
-        <span className="ml-auto text-[10px] text-zinc-500">{boxes.length}/6 kutu</span>
+        <span className="ml-auto text-[10px] text-[rgb(var(--color-muted))]">{boxes.length}/6 kutu</span>
       </div>
     </div>
   )
@@ -313,10 +313,10 @@ export function SceneAnimPanel(props: {
   return (
     <div className={sect}>
       <div className={head}>
-        <Clapperboard className="h-4 w-4 text-fuchsia-400" /> Hareketlendir {props.speakerName ? '· dudak senkronu' : ''}
-        <span className="ml-auto text-[10px] font-normal text-amber-300">ücretli · isteğe bağlı</span>
+        <Clapperboard className="h-4 w-4 text-fuchsia-700 dark:text-fuchsia-400" /> Hareketlendir {props.speakerName ? '· dudak senkronu' : ''}
+        <span className="ml-auto text-[10px] font-normal text-amber-700 dark:text-amber-300">ücretli · isteğe bağlı</span>
       </div>
-      <p className="text-[10.5px] text-zinc-400">
+      <p className="text-[10.5px] text-[rgb(var(--color-muted))]">
         {props.speakerName
           ? `Görseldeki ${props.speakerName} bu cümleyi konuşurken ağzı sesle eş zamanlı oynar.`
           : 'Görseldeki sahne hafifçe canlanır (insan, ışık, su), kamera yavaşça ilerler. Kimse konuşmaz.'}{' '}
@@ -325,20 +325,20 @@ export function SceneAnimPanel(props: {
       {s.anim?.url && props.valid ? (
         <video src={s.anim.url} muted loop autoPlay playsInline className="mx-auto max-h-48 rounded-lg" />
       ) : null}
-      {s.anim?.url && !props.valid ? <p className="text-[10.5px] text-amber-300">Cümle, ses ya da görsel değişti: eski klip kullanılmayacak; yeniden hareketlendirin.</p> : null}
-      {u && !u.ready ? <p className="text-[10.5px] text-amber-300">Kapalı: Cloudflare anahtarı tanımlı değil.</p> : null}
+      {s.anim?.url && !props.valid ? <p className="text-[10.5px] text-amber-700 dark:text-amber-300">Cümle, ses ya da görsel değişti: eski klip kullanılmayacak; yeniden hareketlendirin.</p> : null}
+      {u && !u.ready ? <p className="text-[10.5px] text-amber-700 dark:text-amber-300">Kapalı: Cloudflare anahtarı tanımlı değil.</p> : null}
       <div className="flex flex-wrap gap-1.5">
         <button type="button" disabled={props.busy || !props.hasImage || (u ? !u.ready : true)} onClick={() => props.onAnimate(true)} className={small} title="Düşük kalite önizleme">
           {props.busy ? <Loader2 className="mr-1 inline h-3 w-3 animate-spin" /> : <Wand2 className="mr-1 inline h-3 w-3" />}
           Taslak ~{cost(true)} $
         </button>
-        <button type="button" disabled={props.busy || !props.hasImage || (u ? !u.ready : true)} onClick={() => props.onAnimate(false)} className={cn(small, 'border-fuchsia-500/60 text-fuchsia-200')}>
+        <button type="button" disabled={props.busy || !props.hasImage || (u ? !u.ready : true)} onClick={() => props.onAnimate(false)} className={cn(small, 'border-fuchsia-500/60 text-fuchsia-700 dark:text-fuchsia-200')}>
           {props.busy ? <Loader2 className="mr-1 inline h-3 w-3 animate-spin" /> : <Wand2 className="mr-1 inline h-3 w-3" />}
           720p ~{cost(false)} $
         </button>
         {s.anim && props.valid ? <button type="button" onClick={props.onRemove} className={small}>Klibi kullanma</button> : null}
       </div>
-      {u ? <p className="text-[10px] text-zinc-500">Bu ay: {u.usd.toFixed(2).replace('.', ',')} / {u.budget} $ · ~{sec} sn sahne</p> : null}
+      {u ? <p className="text-[10px] text-[rgb(var(--color-muted))]">Bu ay: {u.usd.toFixed(2).replace('.', ',')} / {u.budget} $ · ~{sec} sn sahne</p> : null}
     </div>
   )
 }

@@ -104,10 +104,10 @@ const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) =>
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 const sceneLen = (s: Pick<StoryScene, 'text'>) => Math.max(1.6, [...s.text].length / 14.5 + 0.4)
 
-const panel = 'rounded-2xl border border-white/10 bg-[#16181d] text-zinc-100'
-const field = 'w-full rounded-lg border border-white/10 bg-black/30 px-2.5 py-1.5 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-red-500 focus:outline-none'
+const panel = 'rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] text-[rgb(var(--color-text))]'
+const field = 'w-full rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] px-2.5 py-1.5 text-sm text-[rgb(var(--color-text))] placeholder:text-[rgb(var(--color-muted))] focus:border-red-500 focus:outline-none'
 const btn = 'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-40'
-const chip = (on: boolean) => cn('rounded-md px-2.5 py-1 text-xs font-bold transition', on ? 'bg-red-600 text-white shadow' : 'text-zinc-400 hover:bg-white/5 hover:text-zinc-100')
+const chip = (on: boolean) => cn('rounded-md px-2.5 py-1 text-xs font-bold transition', on ? 'bg-red-600 text-white shadow' : 'text-[rgb(var(--color-muted))] hover:bg-[rgb(var(--color-surface))] hover:text-[rgb(var(--color-text))]')
 
 /** How many visuals to prepare for a length (assets may be reused across scenes). */
 const VISUAL_GUIDE: Record<TargetMin, { scenes: string; visuals: string; videos: string }> = {
@@ -118,7 +118,7 @@ const VISUAL_GUIDE: Record<TargetMin, { scenes: string; visuals: string; videos:
 }
 
 function Label({ children }: { children: React.ReactNode }) {
-  return <span className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-zinc-400">{children}</span>
+  return <span className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-[rgb(var(--color-muted))]">{children}</span>
 }
 
 type NewsHit = { newsId: string; title: string; category: string; city: string | null; imageUrl: string | null; hasVideo: boolean }
@@ -753,7 +753,7 @@ export function StoryStudioPro(props: { initialNewsId?: string | null; initialSt
   const { animUsage, animate, animating, pack, autoMove, animValid, cast, list, setList, ai, setAi, usage, setUsage, p, setP, draft, setDraft, metaDirty, setMetaDirty, scenes, setScenes, dirty, setDirty, sel, setSel, busy, setBusy, progress, setProgress, uploads, setUploads, left, setLeft, dropHot, setDropHot, drag, setDrag, zoom, setZoom, fileRef, loadList, voices, setVoices, studioVoice, setStudioVoice, sampling, setSampling, playSample, open, apply, reload, setD, changeStyle, saveMeta, saveScenes, saveAll, watchDescribe, uploadImages, addVideo, newsQ, setNewsQ, newsHits, setNewsHits, searchNews, fromNews, consumedNews, removeAsset, redescribe, plan, patchScene, assignAsset, setVisualKind, moveScene, nudge, addScene, deleteScene, live, missing, problem, fresh, makeImages, render, shareFmt, setShareFmt, accounts, setAccounts, caption, setCaption, picked, setPicked, rows, setRows, share, timing, total, maxSec, selIdx, cur, assetOf, thumbOf, useCount, shots, covered, F, vertical, th, pxPerSec, changeTarget } = useStoryStudio(props)
   // ── render ─────────────────────────────────────────────────────────────────
   return (
-    <div className="flex w-full min-w-0 flex-col gap-3 rounded-3xl bg-[#0d0f13] p-3 text-zinc-100">
+    <div className="flex w-full min-w-0 flex-col gap-3 rounded-3xl bg-[rgb(var(--color-bg))] p-3 text-[rgb(var(--color-text))]">
       {/* ── top bar ── */}
       <header className={cn(panel, 'flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5')}>
         <div className="flex items-center gap-2">
@@ -763,7 +763,7 @@ export function StoryStudioPro(props: { initialNewsId?: string | null; initialSt
         <select
           value={p?.id ?? ''}
           onChange={(e) => open((list ?? []).find((x) => x.id === e.target.value) ?? null)}
-          className="max-w-[220px] rounded-lg border border-white/10 bg-black/30 px-2 py-1.5 text-xs"
+          className="max-w-[220px] rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] px-2 py-1.5 text-xs"
           aria-label="Proje"
         >
           <option value="">＋ Yeni proje</option>
@@ -775,7 +775,7 @@ export function StoryStudioPro(props: { initialNewsId?: string | null; initialSt
         </select>
         <input value={draft.title} onChange={(e) => setD({ title: e.target.value })} maxLength={120} placeholder="Video başlığı" className="min-w-[180px] flex-1 rounded-lg border border-transparent bg-transparent px-2 py-1 text-sm font-bold hover:border-white/10 focus:border-red-500 focus:outline-none" />
 
-        <div className="flex items-center gap-1 rounded-lg bg-black/40 p-1" role="group" aria-label="Biçim">
+        <div className="flex items-center gap-1 rounded-lg bg-[rgb(var(--color-bg))] p-1" role="group" aria-label="Biçim">
           <button type="button" className={chip(vertical)} onClick={() => setD({ format: 'vertical' })} title="Reels, TikTok, Shorts">
             <Smartphone className="mr-1 inline h-3.5 w-3.5" />
             Dikey 9:16
@@ -785,14 +785,14 @@ export function StoryStudioPro(props: { initialNewsId?: string | null; initialSt
             Yatay 16:9
           </button>
         </div>
-        <div className="flex items-center gap-1 rounded-lg bg-black/40 p-1" role="group" aria-label="Süre">
+        <div className="flex items-center gap-1 rounded-lg bg-[rgb(var(--color-bg))] p-1" role="group" aria-label="Süre">
           {TARGET_MINUTES.map((t) => (
             <button key={t} type="button" className={chip(draft.targetMin === t)} onClick={() => changeTarget(t)}>
               {t} dk
             </button>
           ))}
         </div>
-        <select value={draft.style} onChange={(e) => changeStyle(e.target.value as StoryStyle)} className="rounded-lg border border-white/10 bg-black/30 px-2 py-1.5 text-xs font-bold" aria-label="Video türü" title={th.hint}>
+        <select value={draft.style} onChange={(e) => changeStyle(e.target.value as StoryStyle)} className="rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] px-2 py-1.5 text-xs font-bold" aria-label="Video türü" title={th.hint}>
           <optgroup label="Video türü (hareketli başlık, ses, müzik)">
             {STORY_STYLES.filter((s) => STYLE_THEME[s].genre).map((s) => (
               <option key={s} value={s}>
@@ -812,7 +812,7 @@ export function StoryStudioPro(props: { initialNewsId?: string | null; initialSt
           <select
             value={draft.voice.name ?? ''}
             onChange={(e) => setD({ voice: { ...draft.voice, name: e.target.value || null } })}
-            className="max-w-[230px] rounded-lg border border-white/10 bg-black/30 px-2 py-1.5 text-xs"
+            className="max-w-[230px] rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] px-2 py-1.5 text-xs"
             aria-label="Spiker sesi"
             title="Seslendirme sesi (★ = profesyonel HD)"
           >
@@ -823,7 +823,7 @@ export function StoryStudioPro(props: { initialNewsId?: string | null; initialSt
               </option>
             ))}
           </select>
-          <select value={String(draft.voice.rate ?? '')} onChange={(e) => setD({ voice: { ...draft.voice, rate: e.target.value ? Number(e.target.value) : null } })} className="rounded-lg border border-white/10 bg-black/30 px-1 py-1.5 text-xs" aria-label="Konuşma hızı">
+          <select value={String(draft.voice.rate ?? '')} onChange={(e) => setD({ voice: { ...draft.voice, rate: e.target.value ? Number(e.target.value) : null } })} className="rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] px-1 py-1.5 text-xs" aria-label="Konuşma hızı">
             <option value="">Hız</option>
             {[0.9, 1, 1.05, 1.1, 1.15, 1.2].map((r) => (
               <option key={r} value={r}>
@@ -831,11 +831,11 @@ export function StoryStudioPro(props: { initialNewsId?: string | null; initialSt
               </option>
             ))}
           </select>
-          <button type="button" onClick={() => void playSample()} disabled={sampling} className="rounded-lg bg-white/10 px-2 py-1.5 text-xs hover:bg-white/15" title="Sesi dinle">
+          <button type="button" onClick={() => void playSample()} disabled={sampling} className="rounded-lg bg-[rgb(var(--color-surface))] px-2 py-1.5 text-xs hover:bg-[rgb(var(--color-surface))]" title="Sesi dinle">
             {sampling ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : '▶'}
           </button>
         </div>
-        <select value={draft.music} onChange={(e) => setD({ music: e.target.value as StoryMusic })} className="rounded-lg border border-white/10 bg-black/30 px-2 py-1.5 text-xs" aria-label="Müzik">
+        <select value={draft.music} onChange={(e) => setD({ music: e.target.value as StoryMusic })} className="rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] px-2 py-1.5 text-xs" aria-label="Müzik">
           {STORY_MUSIC.map((m) => (
             <option key={m} value={m}>
               ♫ {MUSIC_LABEL[m]}
@@ -849,12 +849,12 @@ export function StoryStudioPro(props: { initialNewsId?: string | null; initialSt
 
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {metaDirty || dirty || !p ? (
-            <button type="button" onClick={() => void saveAll()} disabled={busy !== null} className={cn(btn, 'bg-white/10 hover:bg-white/15')}>
+            <button type="button" onClick={() => void saveAll()} disabled={busy !== null} className={cn(btn, 'bg-[rgb(var(--color-surface))] hover:bg-[rgb(var(--color-surface))]')}>
               {busy === 'meta' || busy === 'scenes' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
               {p ? 'Kaydet' : 'Projeyi oluştur'}
             </button>
           ) : (
-            <span className="text-[11px] text-emerald-400">
+            <span className="text-[11px] text-emerald-700 dark:text-emerald-400">
               <Check className="mr-0.5 inline h-3 w-3" />
               kaydedildi
             </span>
@@ -877,13 +877,13 @@ export function StoryStudioPro(props: { initialNewsId?: string | null; initialSt
           <div className="flex w-full items-center gap-3 text-[11px]">
             {progress ? (
               <>
-                <div className="h-1.5 w-48 overflow-hidden rounded bg-white/10">
+                <div className="h-1.5 w-48 overflow-hidden rounded bg-[rgb(var(--color-surface))]">
                   <div className={cn('h-full bg-red-500 transition-all', progress.pct === null && 'w-1/3 animate-pulse')} style={progress.pct !== null ? { width: `${progress.pct}%` } : undefined} />
                 </div>
-                <span className="text-zinc-300">{progress.text}</span>
+                <span className="text-[rgb(var(--color-muted))]">{progress.text}</span>
               </>
             ) : null}
-            {problem && !progress ? <span className="text-amber-400">⚠ {problem}</span> : null}
+            {problem && !progress ? <span className="text-amber-700 dark:text-amber-400">⚠ {problem}</span> : null}
           </div>
         ) : null}
       </header>
@@ -892,7 +892,7 @@ export function StoryStudioPro(props: { initialNewsId?: string | null; initialSt
       <div className="grid min-h-0 grid-cols-1 gap-3 xl:grid-cols-[300px_minmax(0,1fr)_330px]">
         {/* LEFT: media bin / shot list / settings */}
         <aside className={cn(panel, 'flex min-h-[420px] flex-col overflow-hidden')}>
-          <div className="flex border-b border-white/10 text-xs font-bold">
+          <div className="flex border-b border-[rgb(var(--color-border))] text-xs font-bold">
             {(
               [
                 ['media', 'Medya', Images],
@@ -900,7 +900,7 @@ export function StoryStudioPro(props: { initialNewsId?: string | null; initialSt
                 ['settings', 'Proje', Settings2],
               ] as const
             ).map(([k, l, Icon]) => (
-              <button key={k} type="button" onClick={() => setLeft(k)} className={cn('flex flex-1 items-center justify-center gap-1 px-2 py-2.5', left === k ? 'border-b-2 border-red-500 text-white' : 'text-zinc-400 hover:text-zinc-100')}>
+              <button key={k} type="button" onClick={() => setLeft(k)} className={cn('flex flex-1 items-center justify-center gap-1 px-2 py-2.5', left === k ? 'border-b-2 border-red-500 text-[rgb(var(--color-text))]' : 'text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]')}>
                 <Icon className="h-3.5 w-3.5" />
                 {l}
               </button>
@@ -926,11 +926,11 @@ export function StoryStudioPro(props: { initialNewsId?: string | null; initialSt
                     setDropHot(false)
                     void uploadImages(e.dataTransfer.files)
                   }}
-                  className={cn('flex w-full flex-col items-center gap-1 rounded-xl border-2 border-dashed px-3 py-5 text-center text-xs transition', dropHot ? 'border-red-500 bg-red-500/10' : 'border-white/15 hover:border-white/30')}
+                  className={cn('flex w-full flex-col items-center gap-1 rounded-xl border-2 border-dashed px-3 py-5 text-center text-xs transition', dropHot ? 'border-red-500 bg-red-500/10' : 'border-[rgb(var(--color-border))] hover:border-zinc-400')}
                 >
-                  <Upload className="h-5 w-5 text-zinc-400" />
+                  <Upload className="h-5 w-5 text-[rgb(var(--color-muted))]" />
                   <span className="font-bold">Fotoğraf veya video sürükleyin / bilgisayardan seçin</span>
-                  <span className="text-[10px] text-zinc-500">çoklu seçim · fotoğraf ≤ 50 MB · video ≤ 200 MB · AI her birini inceler</span>
+                  <span className="text-[10px] text-[rgb(var(--color-muted))]">çoklu seçim · fotoğraf ≤ 50 MB · video ≤ 200 MB · AI her birini inceler</span>
                 </button>
                 {Object.entries(uploads).map(([n, v]) => (
                   <div key={n} className="text-[11px]">
@@ -938,18 +938,18 @@ export function StoryStudioPro(props: { initialNewsId?: string | null; initialSt
                       <span className="truncate">{n}</span>
                       <span>%{v}</span>
                     </div>
-                    <div className="h-1 overflow-hidden rounded bg-white/10">
+                    <div className="h-1 overflow-hidden rounded bg-[rgb(var(--color-surface))]">
                       <div className="h-full bg-red-500" style={{ width: `${v}%` }} />
                     </div>
                   </div>
                 ))}
-                <details className="rounded-xl border border-white/10 p-2 text-xs [&_*]:text-zinc-100">
+                <details className="rounded-xl border border-[rgb(var(--color-border))] p-2 text-xs [&_*]:text-zinc-100">
                   <summary className="cursor-pointer font-bold">🎬 Video ekle — bilgisayardan yükle veya kütüphaneden seç</summary>
                   <div className="mt-2 rounded-lg bg-white p-1 text-zinc-900 [&_*]:!text-zinc-900">
                     <ReelsVideoPicker value={null} onChange={(v) => void addVideo(v)} />
                   </div>
                 </details>
-                <p className="text-[10px] text-zinc-500">Bir görüntüyü zaman çizelgesindeki sahneye sürükleyip bırakın. Aynı görüntü birden çok sahnede kullanılabilir.</p>
+                <p className="text-[10px] text-[rgb(var(--color-muted))]">Bir görüntüyü zaman çizelgesindeki sahneye sürükleyip bırakın. Aynı görüntü birden çok sahnede kullanılabilir.</p>
                 <div className="grid grid-cols-2 gap-2">
                   {(p?.assets ?? []).map((a) => (
                     <div
@@ -960,18 +960,18 @@ export function StoryStudioPro(props: { initialNewsId?: string | null; initialSt
                         setDrag({ kind: 'asset', id: a.id })
                       }}
                       onDragEnd={() => setDrag(null)}
-                      className="group relative cursor-grab overflow-hidden rounded-lg border border-white/10 bg-black/40 active:cursor-grabbing"
+                      className="group relative cursor-grab overflow-hidden rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] active:cursor-grabbing"
                       title={a.description ?? a.name}
                     >
                       {a.previewUrl ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={a.previewUrl} alt="" className="h-20 w-full object-cover" draggable={false} />
                       ) : (
-                        <div className="flex h-20 items-center justify-center text-[10px] text-zinc-500">{a.kind === 'video' ? 'Video' : 'Fotoğraf'}</div>
+                        <div className="flex h-20 items-center justify-center text-[10px] text-[rgb(var(--color-muted))]">{a.kind === 'video' ? 'Video' : 'Fotoğraf'}</div>
                       )}
                       <span className="absolute left-1 top-1 rounded bg-black/70 px-1 text-[9px] font-bold">{a.kind === 'video' ? `🎬 ${a.durationMs ? Math.round(a.durationMs / 1000) + ' sn' : ''}` : '🖼'}</span>
                       {useCount.get(a.id) ? <span className="absolute right-1 top-1 rounded bg-red-600 px-1 text-[9px] font-bold">×{useCount.get(a.id)}</span> : null}
-                      <p className="line-clamp-2 px-1.5 py-1 text-[10px] leading-tight text-zinc-400">{a.description ?? (a.describeError ? `Okunamadı: ${a.describeError}` : 'AI inceliyor…')}</p>
+                      <p className="line-clamp-2 px-1.5 py-1 text-[10px] leading-tight text-[rgb(var(--color-muted))]">{a.description ?? (a.describeError ? `Okunamadı: ${a.describeError}` : 'AI inceliyor…')}</p>
                       <div className="absolute bottom-1 right-1 hidden gap-1 group-hover:flex">
                         <button type="button" onClick={() => void redescribe(a.id)} className="rounded bg-black/80 p-1" title="Yeniden incele">
                           <RefreshCw className="h-3 w-3" />
@@ -983,37 +983,37 @@ export function StoryStudioPro(props: { initialNewsId?: string | null; initialSt
                     </div>
                   ))}
                 </div>
-                {p && !p.assets.length ? <p className="text-center text-[11px] text-zinc-500">Henüz görüntü yok.</p> : null}
+                {p && !p.assets.length ? <p className="text-center text-[11px] text-[rgb(var(--color-muted))]">Henüz görüntü yok.</p> : null}
               </div>
             ) : left === 'shots' ? (
               <div className="space-y-3 text-xs">
-                <div className="rounded-xl bg-black/30 p-3">
+                <div className="rounded-xl bg-[rgb(var(--color-bg))] p-3">
                   <p className="font-bold">
                     {draft.targetMin} dakikalık {vertical ? 'dikey' : 'yatay'} video için
                   </p>
-                  <ul className="mt-1 space-y-0.5 text-[11px] text-zinc-300">
+                  <ul className="mt-1 space-y-0.5 text-[11px] text-[rgb(var(--color-muted))]">
                     <li>• ~{VISUAL_GUIDE[draft.targetMin].scenes} sahne, {VISUAL_GUIDE[draft.targetMin].visuals} farklı görüntü yeterli (tekrar kullanılabilir)</li>
                     <li>• {VISUAL_GUIDE[draft.targetMin].videos}</li>
                     <li>• {vertical ? 'Telefonu dik tutun; konu ekranın üst-orta kısmında olsun (alt üçte bir altyazıya ayrılır).' : 'Telefonu yatay tutun; konu ortada, alt kısımda altyazı için boşluk bırakın.'}</li>
                     <li>• Geniş açı (yer, bina) + yakın çekim (ayrıntı, belge, nesne) karışık olsun; aynı açıdan çok kare gerekmez.</li>
                     <li>• Gündüz, net, sabit çekim; videoda 5 sn sakin başlangıç bırakın. Yazı / tabela varsa okunur çekin.</li>
                     <li>• Kişi yüzleri için izin alın; çocuk ve mağdur yüzü kullanmayın.</li>
-                    <li className="text-amber-300">• Görüntü eklemediğiniz bölümlere «Videoyu üret» sırasında AI görsel üretilir (aylık bütçe içinde; aynı bölümdeki sahneler aynı görseli paylaşır).</li>
+                    <li className="text-amber-700 dark:text-amber-300">• Görüntü eklemediğiniz bölümlere «Videoyu üret» sırasında AI görsel üretilir (aylık bütçe içinde; aynı bölümdeki sahneler aynı görseli paylaşır).</li>
                   </ul>
                   {scenes.length ? (
                     <div className="mt-2">
-                      <div className="flex justify-between text-[10px] text-zinc-400">
+                      <div className="flex justify-between text-[10px] text-[rgb(var(--color-muted))]">
                         <span>Kendi görüntüsü olan sahneler</span>
                         <span>%{Math.round(covered * 100)}</span>
                       </div>
-                      <div className="h-1.5 overflow-hidden rounded bg-white/10">
+                      <div className="h-1.5 overflow-hidden rounded bg-[rgb(var(--color-surface))]">
                         <div className="h-full bg-emerald-500" style={{ width: `${covered * 100}%` }} />
                       </div>
                     </div>
                   ) : null}
                 </div>
-                {!scenes.length ? <p className="text-zinc-500">Önce «AI ile planla»: AI her sahne için hangi fotoğraf / videoyu çekmeniz gerektiğini buraya yazar.</p> : null}
-                {scenes.length && !shots.length ? <p className="text-emerald-400">Bütün sahnelerin görüntüsü var.</p> : null}
+                {!scenes.length ? <p className="text-[rgb(var(--color-muted))]">Önce «AI ile planla»: AI her sahne için hangi fotoğraf / videoyu çekmeniz gerektiğini buraya yazar.</p> : null}
+                {scenes.length && !shots.length ? <p className="text-emerald-700 dark:text-emerald-400">Bütün sahnelerin görüntüsü var.</p> : null}
                 <ol className="space-y-1.5">
                   {shots.map((s) => (
                     <li key={s.sceneId}>
@@ -1025,13 +1025,13 @@ export function StoryStudioPro(props: { initialNewsId?: string | null; initialSt
                           e.preventDefault()
                           if (drag?.kind === 'asset') assignAsset(s.sceneId, drag.id)
                         }}
-                        className={cn('w-full rounded-lg border px-2 py-1.5 text-left', sel === s.sceneId ? 'border-red-500 bg-red-500/10' : 'border-white/10 hover:border-white/25')}
+                        className={cn('w-full rounded-lg border px-2 py-1.5 text-left', sel === s.sceneId ? 'border-red-500 bg-red-500/10' : 'border-[rgb(var(--color-border))] hover:border-white/25')}
                       >
-                        <span className="font-mono text-[10px] text-zinc-500">
+                        <span className="font-mono text-[10px] text-[rgb(var(--color-muted))]">
                           #{s.index + 1} · {fmt(timing[s.index]?.start ?? 0)}
                         </span>
-                        <span className="block font-bold text-amber-200">📷 {s.need}</span>
-                        <span className="line-clamp-1 text-[10px] text-zinc-400">«{s.text}»</span>
+                        <span className="block font-bold text-amber-700 dark:text-amber-200">📷 {s.need}</span>
+                        <span className="line-clamp-1 text-[10px] text-[rgb(var(--color-muted))]">«{s.text}»</span>
                       </button>
                     </li>
                   ))}
@@ -1049,43 +1049,43 @@ export function StoryStudioPro(props: { initialNewsId?: string | null; initialSt
                     className="flex gap-1"
                   >
                     <input value={newsQ} onChange={(e) => setNewsQ(e.target.value)} className={field} placeholder="Haber başlığında ara (boş = son haberler)" />
-                    <button type="submit" className={cn(btn, 'bg-white/10 text-zinc-100 hover:bg-white/20')}>Ara</button>
+                    <button type="submit" className={cn(btn, 'bg-[rgb(var(--color-surface))] text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]')}>Ara</button>
                   </form>
-                  <span className="mt-1 block text-[10px] text-zinc-500">Seçtiğiniz haberin metni, fotoğrafları ve videosu yukarıdaki tür / ses / müzik ayarıyla projeye alınır; AI anlatımı yazar ve sahneleri dizer.</span>
+                  <span className="mt-1 block text-[10px] text-[rgb(var(--color-muted))]">Seçtiğiniz haberin metni, fotoğrafları ve videosu yukarıdaki tür / ses / müzik ayarıyla projeye alınır; AI anlatımı yazar ve sahneleri dizer.</span>
                   {newsHits ? (
                     newsHits.length ? (
                       <ul className="mt-2 max-h-64 space-y-1 overflow-y-auto pr-1">
                         {newsHits.map((n) => (
                           <li key={n.newsId}>
-                            <button type="button" disabled={!!busy} onClick={() => void fromNews(n.newsId)} className="flex w-full items-center gap-2 rounded-lg border border-white/10 p-1.5 text-left hover:border-red-500 disabled:opacity-50">
+                            <button type="button" disabled={!!busy} onClick={() => void fromNews(n.newsId)} className="flex w-full items-center gap-2 rounded-lg border border-[rgb(var(--color-border))] p-1.5 text-left hover:border-red-500 disabled:opacity-50">
                               {n.imageUrl ? (
                                 // eslint-disable-next-line @next/next/no-img-element
                                 <img src={n.imageUrl} alt="" className="h-9 w-12 shrink-0 rounded object-cover" />
                               ) : (
-                                <span className="h-9 w-12 shrink-0 rounded bg-white/10" />
+                                <span className="h-9 w-12 shrink-0 rounded bg-[rgb(var(--color-surface))]" />
                               )}
                               <span className="min-w-0 flex-1">
                                 <span className="line-clamp-2 text-[11px] font-bold">{n.title}</span>
-                                <span className="block text-[10px] text-zinc-500">{[n.category, n.city, n.hasVideo ? 'videolu' : null].filter(Boolean).join(' · ')}</span>
+                                <span className="block text-[10px] text-[rgb(var(--color-muted))]">{[n.category, n.city, n.hasVideo ? 'videolu' : null].filter(Boolean).join(' · ')}</span>
                               </span>
                             </button>
                           </li>
                         ))}
                       </ul>
                     ) : (
-                      <p className="mt-2 text-[11px] text-zinc-500">Haber bulunamadı.</p>
+                      <p className="mt-2 text-[11px] text-[rgb(var(--color-muted))]">Haber bulunamadı.</p>
                     )
                   ) : null}
                 </div>
                 <label className="block">
                   <Label>Konu</Label>
                   <textarea value={draft.topic} onChange={(e) => setD({ topic: e.target.value })} rows={3} maxLength={1200} className={field} placeholder="ör. Truva Atı gerçek miydi? Troya kazıları ve efsane" />
-                  <span className="text-[10px] text-zinc-500">AI bu konudan {draft.targetMin} dakikalık anlatımı yazar.</span>
+                  <span className="text-[10px] text-[rgb(var(--color-muted))]">AI bu konudan {draft.targetMin} dakikalık anlatımı yazar.</span>
                 </label>
                 <label className="block">
                   <Label>Anlatım metni (isteğe bağlı)</Label>
                   <textarea value={draft.script} onChange={(e) => setD({ script: e.target.value })} rows={draft.targetMin > 1 ? 8 : 5} maxLength={12000} className={field} />
-                  <span className="text-[10px] text-zinc-500">Yazarsanız AI metni değiştirmez, yalnız sahnelere böler. {draft.targetMin} dk ≈ {(draft.targetMin * 60 * 13).toLocaleString('tr-TR')} karakter.</span>
+                  <span className="text-[10px] text-[rgb(var(--color-muted))]">Yazarsanız AI metni değiştirmez, yalnız sahnelere böler. {draft.targetMin} dk ≈ {(draft.targetMin * 60 * 13).toLocaleString('tr-TR')} karakter.</span>
                 </label>
                 <label className="block">
                   <Label>Seri etiketi</Label>
@@ -1102,7 +1102,7 @@ export function StoryStudioPro(props: { initialNewsId?: string | null; initialSt
                             key={c.id}
                             type="button"
                             onClick={() => setD({ characterIds: on ? draft.characterIds.filter((x) => x !== c.id) : [...draft.characterIds, c.id].slice(0, 4) })}
-                            className={cn('flex items-center gap-1.5 rounded-full border py-0.5 pl-0.5 pr-2.5 text-xs font-bold', on ? 'border-blue-500 bg-blue-600 text-white' : 'border-white/15')}
+                            className={cn('flex items-center gap-1.5 rounded-full border py-0.5 pl-0.5 pr-2.5 text-xs font-bold', on ? 'border-blue-500 bg-blue-600 text-white' : 'border-[rgb(var(--color-border))]')}
                           >
                             {c.image ? (
                               // eslint-disable-next-line @next/next/no-img-element
@@ -1114,9 +1114,9 @@ export function StoryStudioPro(props: { initialNewsId?: string | null; initialSt
                       })}
                     </div>
                   ) : (
-                    <span className="text-[10px] text-zinc-500">Onaylı karakter yok — <a href="/admin/karakter-studyosu" className="underline">Karakter Stüdyosu</a>ndan oluşturun.</span>
+                    <span className="text-[10px] text-[rgb(var(--color-muted))]">Onaylı karakter yok — <a href="/admin/karakter-studyosu" className="underline">Karakter Stüdyosu</a>ndan oluşturun.</span>
                   )}
-                  {draft.characterIds.length ? <span className="mt-1 block text-[10px] text-zinc-500">AI bu karakterlerle diyalog yazar; her sahnede konuşan karakterin sesi kullanılır (en fazla 4).</span> : null}
+                  {draft.characterIds.length ? <span className="mt-1 block text-[10px] text-[rgb(var(--color-muted))]">AI bu karakterlerle diyalog yazar; her sahnede konuşan karakterin sesi kullanılır (en fazla 4).</span> : null}
                   {draft.characterIds.length ? (
                     <div className="mt-2">
                       <CharacterModePicker value={draft.imageMode} onChange={(imageMode) => setD({ imageMode })} price={usage?.charPrice ?? null} />
@@ -1132,11 +1132,11 @@ export function StoryStudioPro(props: { initialNewsId?: string | null; initialSt
                   <RightsForm value={draft.rights} onChange={(rights) => setD({ rights })} />
                 </div>
                 {usage && allowsAiImages(draft) ? (
-                  <p className="text-[10px] text-zinc-500">
+                  <p className="text-[10px] text-[rgb(var(--color-muted))]">
                     AI çizim bütçesi {usage.month}: {usage.usd.toFixed(2)} $ / {usage.budget} $ · ~{usage.price} $/çizim
                   </p>
                 ) : null}
-                {ai && !ai.text ? <p className="rounded bg-amber-500/15 p-2 text-[11px] text-amber-200">AI editör kapalı; metin cümlelere bölünür.</p> : null}
+                {ai && !ai.text ? <p className="rounded bg-amber-500/15 p-2 text-[11px] text-amber-700 dark:text-amber-200">AI editör kapalı; metin cümlelere bölünür.</p> : null}
                 <button type="button" onClick={() => void saveMeta()} disabled={busy !== null} className={cn(btn, 'w-full justify-center bg-red-600 py-2 hover:bg-red-500')}>
                   {busy === 'meta' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
                   {p ? 'Ayarları kaydet' : 'Projeyi oluştur'}
@@ -1148,39 +1148,39 @@ export function StoryStudioPro(props: { initialNewsId?: string | null; initialSt
 
         {/* CENTER: frame preview, rendered video, share */}
         <section className={cn(panel, 'flex min-w-0 flex-col items-center gap-3 p-4')}>
-          <div className="flex w-full items-center justify-between text-[11px] text-zinc-400">
+          <div className="flex w-full items-center justify-between text-[11px] text-[rgb(var(--color-muted))]">
             <span>
               Önizleme · {F.w}×{F.h} {cur ? `· sahne ${selIdx + 1} / ${scenes.length}` : ''}
             </span>
-            <span className={cn('font-mono', total > maxSec ? 'text-red-400' : 'text-zinc-300')}>
+            <span className={cn('font-mono', total > maxSec ? 'text-red-700 dark:text-red-400' : 'text-[rgb(var(--color-muted))]')}>
               ~{fmt(total)} / hedef {draft.targetMin}:00 (en fazla {fmt(maxSec)})
             </span>
           </div>
           <FramePreview scene={cur} asset={cur ? assetOf(cur.visual) : undefined} thumb={cur ? thumbOf(cur.visual) : null} format={draft.format} style={draft.style} series={draft.seriesLabel} title={draft.title} />
           {cur ? (
             <div className="flex items-center gap-2">
-              <button type="button" disabled={selIdx <= 0} onClick={() => setSel(scenes[selIdx - 1].id)} className={cn(btn, 'bg-white/10')}>
+              <button type="button" disabled={selIdx <= 0} onClick={() => setSel(scenes[selIdx - 1].id)} className={cn(btn, 'bg-[rgb(var(--color-surface))]')}>
                 <ArrowLeft className="h-3.5 w-3.5" />
               </button>
-              <span className="text-[11px] text-zinc-400">
+              <span className="text-[11px] text-[rgb(var(--color-muted))]">
                 {fmt(timing[selIdx]?.start ?? 0)} – {fmt((timing[selIdx]?.start ?? 0) + (timing[selIdx]?.len ?? 0))}
               </span>
-              <button type="button" disabled={selIdx >= scenes.length - 1} onClick={() => setSel(scenes[selIdx + 1].id)} className={cn(btn, 'bg-white/10')}>
+              <button type="button" disabled={selIdx >= scenes.length - 1} onClick={() => setSel(scenes[selIdx + 1].id)} className={cn(btn, 'bg-[rgb(var(--color-surface))]')}>
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
             </div>
           ) : null}
 
-          {p?.render.status === 'failed' && p.render.error ? <p className="text-xs text-red-400">Son üretim başarısız: {p.render.error}</p> : null}
+          {p?.render.status === 'failed' && p.render.error ? <p className="text-xs text-red-700 dark:text-red-400">Son üretim başarısız: {p.render.error}</p> : null}
           {p?.render.outputUrl ? (
-            <div className="w-full rounded-xl border border-white/10 bg-black/40 p-3">
+            <div className="w-full rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] p-3">
               <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
                 <Film className="h-4 w-4 text-red-500" />
                 <b>Üretilen video</b>
-                <span className="text-zinc-400">
+                <span className="text-[rgb(var(--color-muted))]">
                   {p.render.seconds ? fmt(p.render.seconds) : ''} {fresh ? '· güncel' : '· eski sürüm (değişiklik var)'}
                 </span>
-                <a href={p.render.outputUrl} target="_blank" rel="noreferrer" className="ml-auto font-bold text-sky-400 underline">
+                <a href={p.render.outputUrl} target="_blank" rel="noreferrer" className="ml-auto font-bold text-sky-700 dark:text-sky-400 underline">
                   MP4 indir
                 </a>
               </div>
@@ -1189,9 +1189,9 @@ export function StoryStudioPro(props: { initialNewsId?: string | null; initialSt
           ) : null}
 
           {p && fresh ? (
-            <div className="w-full rounded-xl border border-white/10 bg-black/40 p-3 text-xs">
+            <div className="w-full rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] p-3 text-xs">
               <div className="mb-2 flex flex-wrap items-center gap-2">
-                <Send className="h-4 w-4 text-sky-400" />
+                <Send className="h-4 w-4 text-sky-700 dark:text-sky-400" />
                 <b>Paylaş</b>
                 {(['reel', 'video_story'] as const).map((f) => (
                   <button key={f} type="button" onClick={() => setShareFmt(f)} className={chip(shareFmt === f)}>
@@ -1199,13 +1199,13 @@ export function StoryStudioPro(props: { initialNewsId?: string | null; initialSt
                   </button>
                 ))}
               </div>
-              {!vertical || (p.render.seconds ?? 0) > 180 ? <p className="mb-2 text-[11px] text-zinc-400">Bu video YouTube’a normal (uzun) video olarak yüklenir; Instagram / Facebook / Threads dikey ve kısa video ister.</p> : null}
-              {caption ? <p className="mb-2 max-h-24 overflow-y-auto whitespace-pre-line rounded-lg bg-white/5 p-2 text-[11px] text-zinc-300">{caption}</p> : null}
+              {!vertical || (p.render.seconds ?? 0) > 180 ? <p className="mb-2 text-[11px] text-[rgb(var(--color-muted))]">Bu video YouTube’a normal (uzun) video olarak yüklenir; Instagram / Facebook / Threads dikey ve kısa video ister.</p> : null}
+              {caption ? <p className="mb-2 max-h-24 overflow-y-auto whitespace-pre-line rounded-lg bg-[rgb(var(--color-surface))] p-2 text-[11px] text-[rgb(var(--color-muted))]">{caption}</p> : null}
               {accounts === null ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
               <ul className="grid gap-1 sm:grid-cols-2">
                 {(accounts ?? []).map((a) => (
                   <li key={a.accountId}>
-                    <label className={cn('flex items-center gap-2 rounded-lg border border-white/10 px-2 py-1.5', !a.selectable && 'opacity-40')}>
+                    <label className={cn('flex items-center gap-2 rounded-lg border border-[rgb(var(--color-border))] px-2 py-1.5', !a.selectable && 'opacity-40')}>
                       <input
                         type="checkbox"
                         disabled={!a.selectable}
@@ -1220,8 +1220,8 @@ export function StoryStudioPro(props: { initialNewsId?: string | null; initialSt
                         }
                       />
                       <span className="font-bold">{a.displayName}</span>
-                      <span className="text-zinc-500">{a.platform}</span>
-                      {a.reason ? <span className="ml-auto text-[10px] text-amber-300">{a.reason}</span> : null}
+                      <span className="text-[rgb(var(--color-muted))]">{a.platform}</span>
+                      {a.reason ? <span className="ml-auto text-[10px] text-amber-700 dark:text-amber-300">{a.reason}</span> : null}
                     </label>
                   </li>
                 ))}
@@ -1231,7 +1231,7 @@ export function StoryStudioPro(props: { initialNewsId?: string | null; initialSt
               </button>
               <ul className="mt-2 space-y-1">
                 {rows.map((r) => (
-                  <li key={r.accountId} className={r.state === 'ok' ? 'text-emerald-400' : r.state === 'failed' ? 'text-red-400' : r.state === 'uncertain' ? 'text-amber-300' : ''}>
+                  <li key={r.accountId} className={r.state === 'ok' ? 'text-emerald-700 dark:text-emerald-400' : r.state === 'failed' ? 'text-red-700 dark:text-red-400' : r.state === 'uncertain' ? 'text-amber-700 dark:text-amber-300' : ''}>
                     {r.state === 'sending' ? <Loader2 className="mr-1 inline h-3 w-3 animate-spin" /> : null}
                     {r.label}: {r.text}
                   </li>
@@ -1248,25 +1248,25 @@ export function StoryStudioPro(props: { initialNewsId?: string | null; initialSt
             <b className="text-sm">Sahne {cur ? selIdx + 1 : ''}</b>
             {cur ? (
               <div className="ml-auto flex gap-1">
-                <button type="button" onClick={() => nudge(cur.id, -1)} disabled={selIdx === 0} className="rounded bg-white/10 p-1 disabled:opacity-30" title="Öne al">
+                <button type="button" onClick={() => nudge(cur.id, -1)} disabled={selIdx === 0} className="rounded bg-[rgb(var(--color-surface))] p-1 disabled:opacity-30" title="Öne al">
                   <ArrowLeft className="h-3.5 w-3.5" />
                 </button>
-                <button type="button" onClick={() => nudge(cur.id, 1)} disabled={selIdx === scenes.length - 1} className="rounded bg-white/10 p-1 disabled:opacity-30" title="Arkaya al">
+                <button type="button" onClick={() => nudge(cur.id, 1)} disabled={selIdx === scenes.length - 1} className="rounded bg-[rgb(var(--color-surface))] p-1 disabled:opacity-30" title="Arkaya al">
                   <ArrowRight className="h-3.5 w-3.5" />
                 </button>
-                <button type="button" onClick={() => deleteScene(cur.id)} className="rounded bg-white/10 p-1 text-red-400" title="Sahneyi sil">
+                <button type="button" onClick={() => deleteScene(cur.id)} className="rounded bg-[rgb(var(--color-surface))] p-1 text-red-700 dark:text-red-400" title="Sahneyi sil">
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
               </div>
             ) : null}
           </div>
-          {!cur ? <p className="text-zinc-500">{scenes.length ? 'Zaman çizelgesinden bir sahne seçin.' : p ? '«AI ile planla» ile sahneleri oluşturun.' : 'Önce «Proje» sekmesinde konuyu yazıp projeyi oluşturun.'}</p> : null}
+          {!cur ? <p className="text-[rgb(var(--color-muted))]">{scenes.length ? 'Zaman çizelgesinden bir sahne seçin.' : p ? '«AI ile planla» ile sahneleri oluşturun.' : 'Önce «Proje» sekmesinde konuyu yazıp projeyi oluşturun.'}</p> : null}
           {cur ? (
             <>
               <label className="block">
                 <Label>Anlatım (seslendirilir ve altyazı olur)</Label>
                 <textarea value={cur.text} onChange={(e) => patchScene(cur.id, (x) => ({ ...x, text: e.target.value }))} rows={4} maxLength={260} className={field} />
-                <span className="text-[10px] text-zinc-500">
+                <span className="text-[10px] text-[rgb(var(--color-muted))]">
                   ≈ {sceneLen(cur).toFixed(1)} sn · {[...cur.text].length} karakter
                 </span>
               </label>
@@ -1319,7 +1319,7 @@ export function StoryStudioPro(props: { initialNewsId?: string | null; initialSt
                   ))}
                 </select>
               </label>
-              {cur.visual.kind === 'asset' && assetOf(cur.visual)?.description ? <p className="rounded bg-white/5 p-2 text-[11px] text-zinc-400">AI: {assetOf(cur.visual)?.description}</p> : null}
+              {cur.visual.kind === 'asset' && assetOf(cur.visual)?.description ? <p className="rounded bg-[rgb(var(--color-surface))] p-2 text-[11px] text-[rgb(var(--color-muted))]">AI: {assetOf(cur.visual)?.description}</p> : null}
               {cur.visual.kind === 'asset' && assetOf(cur.visual)?.kind === 'video' ? (
                 <div className="flex flex-wrap items-center gap-3">
                   <label className="flex items-center gap-1">
@@ -1330,7 +1330,7 @@ export function StoryStudioPro(props: { initialNewsId?: string | null; initialSt
                       step={0.5}
                       value={(cur.visual.offsetMs / 1000).toString()}
                       onChange={(e) => patchScene(cur.id, (x) => (x.visual.kind === 'asset' ? { ...x, visual: { ...x.visual, offsetMs: Math.max(0, Math.round(Number(e.target.value) * 1000) || 0) } } : x))}
-                      className="w-16 rounded border border-white/10 bg-black/30 px-1 py-0.5"
+                      className="w-16 rounded border border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] px-1 py-0.5"
                     />
                     sn
                   </label>
@@ -1342,9 +1342,9 @@ export function StoryStudioPro(props: { initialNewsId?: string | null; initialSt
               {cur.visual.kind === 'ai' ? (
                 <div className="space-y-1">
                   <textarea value={cur.visual.prompt} onChange={(e) => patchScene(cur.id, (x) => (x.visual.kind === 'ai' ? { ...x, visual: { ...x.visual, prompt: e.target.value } } : x))} rows={3} maxLength={600} className={cn(field, 'text-xs')} placeholder="Çizim tarifi (İngilizce daha iyi sonuç verir)" />
-                  {cur.visual.error ? <p className="text-[11px] text-red-400">{cur.visual.error}</p> : null}
+                  {cur.visual.error ? <p className="text-[11px] text-red-700 dark:text-red-400">{cur.visual.error}</p> : null}
                   {allowsAiImages(draft) ? (
-                    <button type="button" onClick={() => void makeImages(cur.id)} disabled={busy !== null || !ai?.images} className="text-[11px] font-bold text-fuchsia-300 disabled:opacity-40">
+                    <button type="button" onClick={() => void makeImages(cur.id)} disabled={busy !== null || !ai?.images} className="text-[11px] font-bold text-fuchsia-700 dark:text-fuchsia-300 disabled:opacity-40">
                       <Sparkles className="mr-1 inline h-3 w-3" />
                       {cur.visual.imagePath ? 'Bu çizimi yenile' : 'Bu çizimi üret'}
                     </button>
@@ -1369,11 +1369,11 @@ export function StoryStudioPro(props: { initialNewsId?: string | null; initialSt
                 <Label>Çekim notu (eklenecek görüntü)</Label>
                 <input value={cur.need ?? ''} onChange={(e) => patchScene(cur.id, (x) => ({ ...x, need: e.target.value || null }))} maxLength={200} className={field} placeholder="ör. Kazı alanının geniş açı fotoğrafı" />
               </label>
-              {cur.reason ? <p className="text-[10px] text-zinc-500">AI gerekçesi: {cur.reason}</p> : null}
+              {cur.reason ? <p className="text-[10px] text-[rgb(var(--color-muted))]">AI gerekçesi: {cur.reason}</p> : null}
             </>
           ) : null}
           {p ? (
-            <button type="button" onClick={addScene} disabled={scenes.length >= MAX_SCENES} className={cn(btn, 'w-full justify-center border border-dashed border-white/20 hover:border-white/40')}>
+            <button type="button" onClick={addScene} disabled={scenes.length >= MAX_SCENES} className={cn(btn, 'w-full justify-center border border-dashed border-[rgb(var(--color-border))] hover:border-zinc-400')}>
               <Plus className="h-3.5 w-3.5" /> Sahne ekle {cur ? '(bundan sonra)' : ''}
             </button>
           ) : null}
@@ -1382,10 +1382,10 @@ export function StoryStudioPro(props: { initialNewsId?: string | null; initialSt
 
       {/* ── timeline ── */}
       <section className={cn(panel, 'p-3')}>
-        <div className="mb-2 flex flex-wrap items-center gap-3 text-[11px] text-zinc-400">
-          <b className="text-xs text-zinc-100">Zaman çizelgesi</b>
+        <div className="mb-2 flex flex-wrap items-center gap-3 text-[11px] text-[rgb(var(--color-muted))]">
+          <b className="text-xs text-[rgb(var(--color-text))]">Zaman çizelgesi</b>
           <span>{scenes.length} sahne</span>
-          <span className={cn('font-mono', total > maxSec && 'text-red-400')}>~{fmt(total)}</span>
+          <span className={cn('font-mono', total > maxSec && 'text-red-700 dark:text-red-400')}>~{fmt(total)}</span>
           <span className="flex items-center gap-1">
             <span className="h-2 w-2 rounded-sm bg-emerald-500" /> kendi görüntü
             <span className="ml-2 h-2 w-2 rounded-sm bg-amber-500" /> metin kartı
@@ -1400,24 +1400,24 @@ export function StoryStudioPro(props: { initialNewsId?: string | null; initialSt
             <input type="range" min={0.5} max={3} step={0.25} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} className="w-24" />
           </span>
           {dirty ? (
-            <button type="button" onClick={() => void saveScenes()} disabled={busy !== null} className={cn(btn, 'bg-white/10')}>
+            <button type="button" onClick={() => void saveScenes()} disabled={busy !== null} className={cn(btn, 'bg-[rgb(var(--color-surface))]')}>
               <Save className="h-3.5 w-3.5" /> Sahneleri kaydet
             </button>
           ) : null}
         </div>
         {!scenes.length ? (
-          <div className="flex h-24 items-center justify-center rounded-xl border border-dashed border-white/10 text-xs text-zinc-500">
+          <div className="flex h-24 items-center justify-center rounded-xl border border-dashed border-[rgb(var(--color-border))] text-xs text-[rgb(var(--color-muted))]">
             <ImagePlus className="mr-2 h-4 w-4" /> Görüntüleri ekleyin, sonra «AI ile planla» — sahneler burada dizilir.
           </div>
         ) : (
           <div className="overflow-x-auto pb-2">
             <div className="relative" style={{ width: Math.max(600, total * pxPerSec + 40) }}>
               {/* ruler */}
-              <div className="relative mb-1 h-4 border-b border-white/10">
+              <div className="relative mb-1 h-4 border-b border-[rgb(var(--color-border))]">
                 {Array.from({ length: Math.ceil(total / (draft.targetMin === 1 ? 5 : draft.targetMin === 3 ? 15 : 30)) + 1 }, (_, k) => {
                   const step = draft.targetMin === 1 ? 5 : draft.targetMin === 3 ? 15 : 30
                   return (
-                    <span key={k} className="absolute top-0 font-mono text-[9px] text-zinc-500" style={{ left: k * step * pxPerSec }}>
+                    <span key={k} className="absolute top-0 font-mono text-[9px] text-[rgb(var(--color-muted))]" style={{ left: k * step * pxPerSec }}>
                       {fmt(k * step)}
                     </span>
                   )
@@ -1456,7 +1456,7 @@ export function StoryStudioPro(props: { initialNewsId?: string | null; initialSt
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={thumb} alt="" className="absolute inset-0 h-full w-full object-cover opacity-70" draggable={false} />
                       ) : s.visual.kind === 'card' ? (
-                        <span className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-zinc-800 to-zinc-950 px-1 text-center text-[9px] font-black uppercase text-amber-300">{cardWord(s).slice(0, 14)}</span>
+                        <span className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-zinc-800 to-zinc-950 px-1 text-center text-[9px] font-black uppercase text-amber-700 dark:text-amber-300">{cardWord(s).slice(0, 14)}</span>
                       ) : null}
                       <span className="absolute left-0.5 top-0.5 rounded bg-black/75 px-1 font-mono text-[9px] font-bold">{i + 1}</span>
                       {s.visual.kind !== 'asset' && s.need ? <span className="absolute right-0.5 top-0.5 rounded bg-amber-500 px-0.5 text-[9px] text-black" title={s.need}>📷</span> : null}
@@ -1510,7 +1510,7 @@ export function FramePreview(props: { scene: StoryScene | null; asset: StoryAsse
           </span>
         </div>
       ) : (
-        <div className="absolute inset-0 flex items-center justify-center text-[11px] text-zinc-600">{s ? (s.visual.kind === 'ai' ? 'çizim henüz yok' : '') : 'sahne seçilmedi'}</div>
+        <div className="absolute inset-0 flex items-center justify-center text-[11px] text-[rgb(var(--color-muted))]">{s ? (s.visual.kind === 'ai' ? 'çizim henüz yok' : '') : 'sahne seçilmedi'}</div>
       )}
       {/* safe area */}
       <div className="pointer-events-none absolute border border-dashed border-white/25" style={{ left: pct(F.safe.left, F.w), right: pct(F.w - F.safe.right, F.w), top: pct(F.safe.top, F.h), bottom: pct(F.h - F.safe.bottom, F.h) }} />

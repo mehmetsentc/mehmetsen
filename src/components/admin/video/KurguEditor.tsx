@@ -134,17 +134,17 @@ async function patch(id: string, body: Record<string, unknown>): Promise<{ proje
 
 // ── small UI bits (dark) ─────────────────────────────────────────────────────
 
-const panel = 'rounded-lg bg-[#1B1C20]'
-const lbl = 'text-[11px] font-semibold text-zinc-400'
-const inputCls = 'w-full rounded-md border border-[#2B2D33] bg-[#141518] px-2 py-1.5 text-[13px] text-zinc-100 outline-none focus:border-cyan-400'
-const chip = (on: boolean) => cn('rounded-md border px-2.5 py-1.5 text-[12px] font-semibold transition', on ? 'border-cyan-400 bg-cyan-400/10 text-cyan-300' : 'border-[#2B2D33] bg-[#141518] text-zinc-300 hover:border-zinc-500')
+const panel = 'rounded-lg bg-[rgb(var(--color-card))]'
+const lbl = 'text-[11px] font-semibold text-[rgb(var(--color-muted))]'
+const inputCls = 'w-full rounded-md border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 py-1.5 text-[13px] text-[rgb(var(--color-text))] outline-none focus:border-cyan-400'
+const chip = (on: boolean) => cn('rounded-md border px-2.5 py-1.5 text-[12px] font-semibold transition', on ? 'border-cyan-400 bg-cyan-400/10 text-cyan-700 dark:text-cyan-300' : 'border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] text-[rgb(var(--color-muted))] hover:border-zinc-400')
 
 function Slider(props: { label: string; value: number; min: number; max: number; step: number; onChange: (v: number) => void; show?: (v: number) => string }) {
   return (
     <label className="flex flex-col gap-1">
       <span className="flex justify-between">
         <span className={lbl}>{props.label}</span>
-        <span className="text-[11px] tabular-nums text-zinc-300">{props.show ? props.show(props.value) : props.value}</span>
+        <span className="text-[11px] tabular-nums text-[rgb(var(--color-muted))]">{props.show ? props.show(props.value) : props.value}</span>
       </span>
       <input type="range" min={props.min} max={props.max} step={props.step} value={props.value} onChange={(e) => props.onChange(Number(e.target.value))} className="w-full accent-cyan-400" />
     </label>
@@ -152,9 +152,9 @@ function Slider(props: { label: string; value: number; min: number; max: number;
 }
 function Section(props: { title: string; children: ReactNode; right?: ReactNode }) {
   return (
-    <div className="flex flex-col gap-2.5 border-b border-[#24262B] px-3 py-3 last:border-0">
+    <div className="flex flex-col gap-2.5 border-b border-[rgb(var(--color-border))] px-3 py-3 last:border-0">
       <div className="flex items-center justify-between">
-        <p className="text-[12px] font-bold text-zinc-200">{props.title}</p>
+        <p className="text-[12px] font-bold text-[rgb(var(--color-text))]">{props.title}</p>
         {props.right}
       </div>
       {props.children}
@@ -163,7 +163,7 @@ function Section(props: { title: string; children: ReactNode; right?: ReactNode 
 }
 function ToolBtn(props: { title: string; onClick: () => void; disabled?: boolean; children: ReactNode }) {
   return (
-    <button type="button" title={props.title} aria-label={props.title} onClick={props.onClick} disabled={props.disabled} className="flex h-8 w-8 items-center justify-center rounded-md text-zinc-300 hover:bg-[#2A2C31] hover:text-white disabled:opacity-30">
+    <button type="button" title={props.title} aria-label={props.title} onClick={props.onClick} disabled={props.disabled} className="flex h-8 w-8 items-center justify-center rounded-md text-[rgb(var(--color-muted))] hover:bg-[rgb(var(--color-surface))] hover:text-[rgb(var(--color-text))] disabled:opacity-30">
       {props.children}
     </button>
   )
@@ -309,7 +309,7 @@ export function KurguEditor({ projectId, onExit, initialMedia }: { projectId: st
 
   if (!p || !d)
     return (
-      <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[#111214] text-zinc-300">
+      <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[rgb(var(--color-bg))] text-[rgb(var(--color-muted))]">
         <Loader2 className="mr-2 h-5 w-5 animate-spin" /> Proje açılıyor…
       </div>
     )
@@ -417,18 +417,18 @@ export function KurguEditor({ projectId, onExit, initialMedia }: { projectId: st
   const fresh = p.render.status === 'ready' && p.render.key === renderKeyFor({ ...p, ...d }) && !!p.render.outputUrl
 
   return (
-    <div className="fixed inset-0 z-[70] flex flex-col bg-[#0E0F11] text-zinc-200" role="dialog" aria-label="Video düzenleyici">
+    <div className="fixed inset-0 z-[70] flex flex-col bg-[rgb(var(--color-bg))] text-[rgb(var(--color-text))]" role="dialog" aria-label="Video düzenleyici">
       {/* header */}
-      <header className="flex h-12 shrink-0 items-center gap-3 border-b border-[#202227] px-3">
-        <button type="button" onClick={async () => (await flush(), onExit())} className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-[13px] font-semibold text-zinc-300 hover:bg-[#1F2125]">
+      <header className="flex h-12 shrink-0 items-center gap-3 border-b border-[rgb(var(--color-border))] px-3">
+        <button type="button" onClick={async () => (await flush(), onExit())} className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-[13px] font-semibold text-[rgb(var(--color-muted))] hover:bg-[rgb(var(--color-surface))]">
           <ArrowLeft className="h-4 w-4" /> Video Merkezi
         </button>
-        <span className="h-5 w-px bg-[#2A2C31]" />
-        <input value={d.title} onChange={(e) => change((x) => ({ ...x, title: e.target.value.slice(0, 140) }))} aria-label="Proje adı" className="w-72 max-w-[40vw] rounded-md bg-transparent px-2 py-1 text-[14px] font-bold text-white outline-none hover:bg-[#1A1B1F] focus:bg-[#1A1B1F]" />
-        <span className={cn('text-[11px]', saving === 'error' ? 'text-red-400' : 'text-zinc-500')} title={saveErr ?? ''}>
+        <span className="h-5 w-px bg-[rgb(var(--color-surface))]" />
+        <input value={d.title} onChange={(e) => change((x) => ({ ...x, title: e.target.value.slice(0, 140) }))} aria-label="Proje adı" className="w-72 max-w-[40vw] rounded-md bg-transparent px-2 py-1 text-[14px] font-bold text-white outline-none hover:bg-[rgb(var(--color-surface))] focus:bg-[rgb(var(--color-card))]" />
+        <span className={cn('text-[11px]', saving === 'error' ? 'text-red-700 dark:text-red-400' : 'text-[rgb(var(--color-muted))]')} title={saveErr ?? ''}>
           {saving === 'saving' ? 'Kaydediliyor…' : saving === 'error' ? `Kaydedilemedi: ${saveErr}` : savedRef.current && sameDraft(d, savedRef.current) ? 'Kaydedildi' : 'Değişiklik var'}
         </span>
-        {p.newsVideo ? <span className="rounded bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-300">Haberin videosu</span> : null}
+        {p.newsVideo ? <span className="rounded bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-700 dark:text-amber-300">Haberin videosu</span> : null}
         <div className="ml-auto flex items-center gap-2">
           <button type="button" onClick={() => setExportOpen(true)} className="flex items-center gap-1.5 rounded-md bg-cyan-500 px-3.5 py-1.5 text-[13px] font-bold text-black hover:bg-cyan-400">
             <Download className="h-4 w-4" /> Dışa aktar
@@ -440,9 +440,9 @@ export function KurguEditor({ projectId, onExit, initialMedia }: { projectId: st
       <div className="flex min-h-0 flex-1 gap-1 p-1">
         {/* left: tools */}
         <section className={cn(panel, 'flex w-[360px] shrink-0 flex-col overflow-hidden')}>
-          <nav className="flex shrink-0 gap-0.5 overflow-x-auto border-b border-[#24262B] px-1.5 pt-1.5" aria-label="Araçlar">
+          <nav className="flex shrink-0 gap-0.5 overflow-x-auto border-b border-[rgb(var(--color-border))] px-1.5 pt-1.5" aria-label="Araçlar">
             {TOOLS.map(([id, label, Icon]) => (
-              <button key={id} type="button" onClick={() => setTool(id)} className={cn('flex min-w-[46px] flex-col items-center gap-1 rounded-t-md px-1.5 pb-1.5 pt-1 text-[11px] font-semibold', tool === id ? 'text-cyan-300' : 'text-zinc-400 hover:text-zinc-200')}>
+              <button key={id} type="button" onClick={() => setTool(id)} className={cn('flex min-w-[46px] flex-col items-center gap-1 rounded-t-md px-1.5 pb-1.5 pt-1 text-[11px] font-semibold', tool === id ? 'text-cyan-700 dark:text-cyan-300' : 'text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]')}>
                 <Icon className="h-[18px] w-[18px]" />
                 {label}
               </button>
@@ -454,26 +454,26 @@ export function KurguEditor({ projectId, onExit, initialMedia }: { projectId: st
             {tool === 'text' ? <TextTool onAdd={addText} /> : null}
             {tool === 'transition' ? <TransitionTool clips={d.clips} target={targetClip} onApply={(tr, all) => change((x) => ({ ...x, clips: x.clips.map((c, i) => (i > 0 && (all || c.id === targetClip?.id) ? { ...c, transition: tr } : c)) }))} /> : null}
             {tool === 'filter' ? <FilterTool target={targetClip} asset={targetClip ? assets.get(targetClip.assetId) ?? null : null} onApply={(f, all) => change((x) => ({ ...x, clips: x.clips.map((c) => (all || c.id === targetClip?.id ? { ...c, filter: f } : c)) }))} /> : null}
-            {tool === 'adjust' ? targetClip ? <AdjustPanel c={targetClip} upd={(v) => updClip(targetClip.id, v)} /> : <p className="p-4 text-[12px] text-zinc-500">Ayar için zaman çizelgesinde bir klip seçin.</p> : null}
+            {tool === 'adjust' ? targetClip ? <AdjustPanel c={targetClip} upd={(v) => updClip(targetClip.id, v)} /> : <p className="p-4 text-[12px] text-[rgb(var(--color-muted))]">Ayar için zaman çizelgesinde bir klip seçin.</p> : null}
             {tool === 'ai' ? <AiTool /> : null}
           </div>
         </section>
 
         {/* center: player */}
         <section className={cn(panel, 'flex min-w-0 flex-1 flex-col overflow-hidden')}>
-          <div className="flex h-9 shrink-0 items-center justify-between border-b border-[#24262B] px-3">
-            <span className="text-[12px] font-bold text-zinc-300">Oynatıcı</span>
+          <div className="flex h-9 shrink-0 items-center justify-between border-b border-[rgb(var(--color-border))] px-3">
+            <span className="text-[12px] font-bold text-[rgb(var(--color-muted))]">Oynatıcı</span>
             <AspectMenu value={d.aspect} onChange={(a) => change((x) => ({ ...x, aspect: a }))} />
           </div>
           <Player d={d} assets={assets} tl={tl} t={t} setT={setT} playing={playing} setPlaying={setPlaying} sel={sel} onSelectText={(id) => setSel({ kind: 'text', id })} onMoveText={(id, x, y) => updText(id, { x, y })} />
-          <div className="flex h-10 shrink-0 items-center gap-3 border-t border-[#24262B] px-3">
-            <span className="w-32 text-[12px] tabular-nums text-cyan-300">
-              {fmt(t)} <span className="text-zinc-500">/ {fmt(total)}</span>
+          <div className="flex h-10 shrink-0 items-center gap-3 border-t border-[rgb(var(--color-border))] px-3">
+            <span className="w-32 text-[12px] tabular-nums text-cyan-700 dark:text-cyan-300">
+              {fmt(t)} <span className="text-[rgb(var(--color-muted))]">/ {fmt(total)}</span>
             </span>
             <button type="button" onClick={() => setPlaying((x) => !x)} disabled={!d.clips.length} aria-label={playing ? 'Duraklat' : 'Oynat'} className="mx-auto flex h-8 w-8 items-center justify-center rounded-full bg-white text-black disabled:opacity-30">
               {playing ? <Pause className="h-4 w-4" /> : <Play className="ml-0.5 h-4 w-4" />}
             </button>
-            <span className="w-32 text-right text-[11px] text-zinc-500">{d.closing ? `+ kapanış ${(CLOSING_MS / 1000).toFixed(1)} sn` : 'kapanış yok'}</span>
+            <span className="w-32 text-right text-[11px] text-[rgb(var(--color-muted))]">{d.closing ? `+ kapanış ${(CLOSING_MS / 1000).toFixed(1)} sn` : 'kapanış yok'}</span>
           </div>
         </section>
 
@@ -492,15 +492,15 @@ export function KurguEditor({ projectId, onExit, initialMedia }: { projectId: st
       </div>
 
       {/* toolbar + timeline */}
-      <section className="flex h-[260px] shrink-0 flex-col border-t border-[#202227] bg-[#141518]">
-        <div className="flex h-10 shrink-0 items-center gap-0.5 border-b border-[#202227] px-2">
+      <section className="flex h-[260px] shrink-0 flex-col border-t border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]">
+        <div className="flex h-10 shrink-0 items-center gap-0.5 border-b border-[rgb(var(--color-border))] px-2">
           <ToolBtn title="Geri al (Ctrl+Z)" onClick={undo} disabled={!past.length}>
             <Undo2 className="h-4 w-4" />
           </ToolBtn>
           <ToolBtn title="Yinele (Ctrl+Shift+Z)" onClick={redo} disabled={!future.length}>
             <Redo2 className="h-4 w-4" />
           </ToolBtn>
-          <span className="mx-1 h-5 w-px bg-[#2A2C31]" />
+          <span className="mx-1 h-5 w-px bg-[rgb(var(--color-surface))]" />
           <ToolBtn title="Böl (S)" onClick={split} disabled={!d.clips.length}>
             <Scissors className="h-4 w-4" />
           </ToolBtn>
@@ -516,7 +516,7 @@ export function KurguEditor({ projectId, onExit, initialMedia }: { projectId: st
           <ToolBtn title="Çoğalt" onClick={duplicate} disabled={!sel || sel.kind === 'audio'}>
             <Copy className="h-4 w-4" />
           </ToolBtn>
-          <span className="mx-1 h-5 w-px bg-[#2A2C31]" />
+          <span className="mx-1 h-5 w-px bg-[rgb(var(--color-surface))]" />
           <ToolBtn title="Kırp (çerçeve)" onClick={() => targetClip && setCropFor(targetClip.id)} disabled={!targetClip}>
             <CropIcon className="h-4 w-4" />
           </ToolBtn>
@@ -527,7 +527,7 @@ export function KurguEditor({ projectId, onExit, initialMedia }: { projectId: st
             <FlipHorizontal className="h-4 w-4" />
           </ToolBtn>
           <div className="ml-auto flex items-center gap-1">
-            <span className="mr-2 text-[11px] text-zinc-500">Sürükle: sırala · kenardan çek: kısalt</span>
+            <span className="mr-2 text-[11px] text-[rgb(var(--color-muted))]">Sürükle: sırala · kenardan çek: kısalt</span>
             <ToolBtn title="Uzaklaştır" onClick={() => setZoom((z) => Math.max(10, Math.round(z / 1.5)))}>
               <ZoomOut className="h-4 w-4" />
             </ToolBtn>
@@ -713,9 +713,9 @@ function Player(props: { d: Draft; assets: Map<string, EditAsset>; tl: TL; t: nu
   }
 
   return (
-    <div ref={boxRef} className="relative flex min-h-0 flex-1 items-center justify-center bg-[#0B0C0E]">
+    <div ref={boxRef} className="relative flex min-h-0 flex-1 items-center justify-center bg-[rgb(var(--color-bg))]">
       {!d.clips.length ? (
-        <div className="flex flex-col items-center gap-2 text-center text-zinc-500">
+        <div className="flex flex-col items-center gap-2 text-center text-[rgb(var(--color-muted))]">
           <Film className="h-8 w-8" />
           <p className="text-[13px]">Soldaki Medya’dan video ya da görsel ekleyin.</p>
         </div>
@@ -782,16 +782,16 @@ function AspectMenu({ value, onChange }: { value: Aspect; onChange: (a: Aspect) 
   const [open, setOpen] = useState(false)
   return (
     <div className="relative">
-      <button type="button" onClick={() => setOpen((x) => !x)} className="flex items-center gap-1 rounded-md border border-[#2B2D33] px-2 py-1 text-[12px] font-semibold text-zinc-200 hover:border-zinc-500" aria-haspopup="listbox" aria-expanded={open}>
+      <button type="button" onClick={() => setOpen((x) => !x)} className="flex items-center gap-1 rounded-md border border-[rgb(var(--color-border))] px-2 py-1 text-[12px] font-semibold text-[rgb(var(--color-text))] hover:border-zinc-400" aria-haspopup="listbox" aria-expanded={open}>
         Oran: {value === 'original' ? 'Orijinal' : value} <ChevronDown className="h-3.5 w-3.5" />
       </button>
       {open ? (
-        <ul role="listbox" className="absolute right-0 top-8 z-20 w-52 overflow-hidden rounded-lg border border-[#2B2D33] bg-[#1F2125] py-1 shadow-xl">
+        <ul role="listbox" className="absolute right-0 top-8 z-20 w-52 overflow-hidden rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] py-1 shadow-xl">
           {ASPECTS.map((a) => (
             <li key={a}>
-              <button type="button" role="option" aria-selected={a === value} onClick={() => (onChange(a), setOpen(false))} className="flex w-full items-center justify-between px-3 py-1.5 text-left text-[12px] hover:bg-[#2A2C31]">
+              <button type="button" role="option" aria-selected={a === value} onClick={() => (onChange(a), setOpen(false))} className="flex w-full items-center justify-between px-3 py-1.5 text-left text-[12px] hover:bg-[rgb(var(--color-surface))]">
                 {ASPECT_LABEL[a]}
-                {a === value ? <Check className="h-3.5 w-3.5 text-cyan-300" /> : null}
+                {a === value ? <Check className="h-3.5 w-3.5 text-cyan-700 dark:text-cyan-300" /> : null}
               </button>
             </li>
           ))}
@@ -854,11 +854,11 @@ function Timeline(props: { d: Draft; assets: Map<string, EditAsset>; tl: TL; t: 
     <div ref={scrollRef} className="relative min-h-0 flex-1 overflow-x-auto overflow-y-hidden">
       <div className="relative" style={{ width: width + HEAD }}>
         {/* ruler */}
-        <div className="sticky top-0 z-10 flex h-6 cursor-pointer bg-[#141518]" onPointerDown={(e) => seek(e.clientX)}>
+        <div className="sticky top-0 z-10 flex h-6 cursor-pointer bg-[rgb(var(--color-card))]" onPointerDown={(e) => seek(e.clientX)}>
           <div style={{ width: HEAD }} className="shrink-0" />
           <div className="relative flex-1">
             {ticks.map((s) => (
-              <span key={s} className="absolute top-1 text-[10px] tabular-nums text-zinc-500" style={{ left: px(s * 1000) }}>
+              <span key={s} className="absolute top-1 text-[10px] tabular-nums text-[rgb(var(--color-muted))]" style={{ left: px(s * 1000) }}>
                 <span className="absolute -left-px top-3 h-2 w-px bg-zinc-600" />
                 {fmt(s * 1000).replace(/\.\d$/, '')}
               </span>
@@ -932,7 +932,7 @@ function Timeline(props: { d: Draft; assets: Map<string, EditAsset>; tl: TL; t: 
                     {/* trim handles */}
                     <span
                       onPointerDown={(e) => gesture(e, (dMs) => (dr) => ({ ...dr, clips: dr.clips.map((k) => (k.id === c.id ? { ...k, inMs: Math.round(Math.max(0, Math.min(c.outMs - MIN_CLIP_MS, c.inMs + dMs * c.speed))) } : k)) }))}
-                      className="absolute inset-y-0 left-0 z-[3] w-2 cursor-ew-resize bg-white/0 group-hover:bg-white/70"
+                      className="absolute inset-y-0 left-0 z-[3] w-2 cursor-ew-resize bg-white/0 group-hover:bg-[rgb(var(--color-surface))]"
                       aria-label="Başını kısalt"
                     />
                     <span
@@ -946,14 +946,14 @@ function Timeline(props: { d: Draft; assets: Map<string, EditAsset>; tl: TL; t: 
                           }),
                         }))
                       }
-                      className="absolute inset-y-0 right-0 z-[3] w-2 cursor-ew-resize bg-white/0 group-hover:bg-white/70"
+                      className="absolute inset-y-0 right-0 z-[3] w-2 cursor-ew-resize bg-white/0 group-hover:bg-[rgb(var(--color-surface))]"
                       aria-label="Sonunu kısalt"
                     />
                   </div>
                 )
               })}
               {d.closing && d.clips.length ? (
-                <div className="absolute top-0 flex h-full items-center justify-center rounded-md border-2 border-dashed border-red-500/60 bg-red-950/40 text-[10px] font-bold text-red-300" style={{ left: px(tl.total), width: px(CLOSING_MS) }} title="nahaber.com kapanışı (dışa aktarmada eklenir)">
+                <div className="absolute top-0 flex h-full items-center justify-center rounded-md border-2 border-dashed border-red-500/60 bg-red-950/40 text-[10px] font-bold text-red-700 dark:text-red-300" style={{ left: px(tl.total), width: px(CLOSING_MS) }} title="nahaber.com kapanışı (dışa aktarmada eklenir)">
                   nahaber.com
                 </div>
               ) : null}
@@ -999,7 +999,7 @@ function Timeline(props: { d: Draft; assets: Map<string, EditAsset>; tl: TL; t: 
 
 function TrackHead({ icon, label, width }: { icon: ReactNode; label: string; width: number }) {
   return (
-    <div className="sticky left-0 z-10 flex shrink-0 items-center gap-1.5 bg-[#141518] pl-2 text-[11px] font-semibold text-zinc-400" style={{ width }}>
+    <div className="sticky left-0 z-10 flex shrink-0 items-center gap-1.5 bg-[rgb(var(--color-card))] pl-2 text-[11px] font-semibold text-[rgb(var(--color-muted))]" style={{ width }}>
       {icon}
       {label}
     </div>
@@ -1013,9 +1013,9 @@ function Block(props: { left: number; w: number; on: boolean; cls: string; onSel
       className={cn('group absolute top-1 flex h-[38px] cursor-grab items-center overflow-hidden rounded-md border-2 px-2 text-white', props.cls, props.on && '!border-white')}
       style={{ left: props.left, width: Math.max(10, props.w) }}
     >
-      {props.onLeft ? <span onPointerDown={(e) => (props.onSelect(), props.onLeft!(e))} className="absolute inset-y-0 left-0 w-2 cursor-ew-resize group-hover:bg-white/60" /> : null}
+      {props.onLeft ? <span onPointerDown={(e) => (props.onSelect(), props.onLeft!(e))} className="absolute inset-y-0 left-0 w-2 cursor-ew-resize group-hover:bg-[rgb(var(--color-surface))]" /> : null}
       {props.children}
-      {props.onRight ? <span onPointerDown={(e) => (props.onSelect(), props.onRight!(e))} className="absolute inset-y-0 right-0 w-2 cursor-ew-resize group-hover:bg-white/60" /> : null}
+      {props.onRight ? <span onPointerDown={(e) => (props.onSelect(), props.onRight!(e))} className="absolute inset-y-0 right-0 w-2 cursor-ew-resize group-hover:bg-[rgb(var(--color-surface))]" /> : null}
     </div>
   )
 }
@@ -1024,9 +1024,9 @@ function Block(props: { left: number; w: number; on: boolean; cls: string; onSel
 
 function SubNav<T extends string>({ items, value, onChange }: { items: Array<[T, string]>; value: T; onChange: (v: T) => void }) {
   return (
-    <div className="flex flex-wrap gap-1 border-b border-[#24262B] p-2">
+    <div className="flex flex-wrap gap-1 border-b border-[rgb(var(--color-border))] p-2">
       {items.map(([id, l]) => (
-        <button key={id} type="button" onClick={() => onChange(id)} className={cn('rounded-md px-2.5 py-1 text-[12px] font-semibold', value === id ? 'bg-[#2A2C31] text-white' : 'text-zinc-400 hover:text-zinc-200')}>
+        <button key={id} type="button" onClick={() => onChange(id)} className={cn('rounded-md px-2.5 py-1 text-[12px] font-semibold', value === id ? 'bg-[rgb(var(--color-surface))] text-[rgb(var(--color-text))]' : 'text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]')}>
           {l}
         </button>
       ))}
@@ -1092,7 +1092,7 @@ function MediaTool({ p, onAdd, serverAction, initial }: { p: EditProject; onAdd:
         visual.length ? (
           <div className="grid grid-cols-2 gap-2 p-2">
             {visual.map((a) => (
-              <button key={a.id} type="button" onClick={() => onAdd(a)} title="Zaman çizelgesine ekle" className="group relative aspect-video overflow-hidden rounded-md border border-[#2B2D33] bg-[#111] text-left hover:border-cyan-400">
+              <button key={a.id} type="button" onClick={() => onAdd(a)} title="Zaman çizelgesine ekle" className="group relative aspect-video overflow-hidden rounded-md border border-[rgb(var(--color-border))] bg-[#111] text-left hover:border-cyan-400">
                 {a.posterUrl || a.kind === 'image' ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={a.posterUrl ?? a.url} alt="" className="h-full w-full object-cover" />
@@ -1100,7 +1100,7 @@ function MediaTool({ p, onAdd, serverAction, initial }: { p: EditProject; onAdd:
                   <video src={`${a.url}#t=0.5`} muted preload="metadata" className="h-full w-full object-cover" />
                 )}
                 <span className="absolute left-1 top-1 rounded bg-black/70 px-1 text-[10px] font-bold text-white">{a.kind === 'video' ? (a.durationMs ? fmt(a.durationMs) : 'Video') : 'Görsel'}</span>
-                <span className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/90 px-1.5 pb-1 pt-3 text-[10px] text-zinc-200">{a.name}</span>
+                <span className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/90 px-1.5 pb-1 pt-3 text-[10px] text-[rgb(var(--color-text))]">{a.name}</span>
                 <span className="absolute right-1 top-1 hidden rounded-full bg-cyan-400 p-0.5 text-black group-hover:block">
                   <Plus className="h-3.5 w-3.5" />
                 </span>
@@ -1108,21 +1108,21 @@ function MediaTool({ p, onAdd, serverAction, initial }: { p: EditProject; onAdd:
             ))}
           </div>
         ) : (
-          <p className="p-4 text-[12px] text-zinc-500">Projede medya yok. «Cihazdan», «Video kütüphanesi» ya da «Haberden» ile ekleyin.</p>
+          <p className="p-4 text-[12px] text-[rgb(var(--color-muted))]">Projede medya yok. «Cihazdan», «Video kütüphanesi» ya da «Haberden» ile ekleyin.</p>
         )
       ) : null}
       {sub === 'device' ? (
         <div className="flex flex-col gap-2 p-3">
           <input ref={fileRef} type="file" accept="video/*,image/*" multiple hidden onChange={(e) => (void upload(e.target.files), (e.target.value = ''))} />
-          <button type="button" onClick={() => fileRef.current?.click()} className="flex flex-col items-center gap-2 rounded-lg border-2 border-dashed border-[#33363D] px-4 py-8 text-center hover:border-cyan-400">
-            <Upload className="h-6 w-6 text-cyan-300" />
-            <span className="text-[13px] font-bold text-zinc-100">Bilgisayardan / telefondan yükle</span>
-            <span className="text-[11px] text-zinc-500">Video ≤ 200 MB · görsel ≤ 50 MB · birden çok seçilebilir</span>
+          <button type="button" onClick={() => fileRef.current?.click()} className="flex flex-col items-center gap-2 rounded-lg border-2 border-dashed border-[rgb(var(--color-border))] px-4 py-8 text-center hover:border-cyan-400">
+            <Upload className="h-6 w-6 text-cyan-700 dark:text-cyan-300" />
+            <span className="text-[13px] font-bold text-[rgb(var(--color-text))]">Bilgisayardan / telefondan yükle</span>
+            <span className="text-[11px] text-[rgb(var(--color-muted))]">Video ≤ 200 MB · görsel ≤ 50 MB · birden çok seçilebilir</span>
           </button>
           {Object.entries(uploads).map(([n, pct]) => (
-            <div key={n} className="text-[11px] text-zinc-400">
+            <div key={n} className="text-[11px] text-[rgb(var(--color-muted))]">
               {n} · %{pct}
-              <div className="mt-1 h-1 overflow-hidden rounded bg-[#2A2C31]">
+              <div className="mt-1 h-1 overflow-hidden rounded bg-[rgb(var(--color-surface))]">
                 <div className="h-full bg-cyan-400" style={{ width: `${pct}%` }} />
               </div>
             </div>
@@ -1168,17 +1168,17 @@ function NewsMedia({ onPick }: { onPick: (newsId: string) => Promise<void> }) {
   return (
     <div className="flex flex-col gap-2 p-2">
       <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Haber ara" aria-label="Haber ara" className={inputCls} />
-      {items === null ? <p className="text-[12px] text-zinc-500">Yükleniyor…</p> : null}
+      {items === null ? <p className="text-[12px] text-[rgb(var(--color-muted))]">Yükleniyor…</p> : null}
       {items?.map((n) => (
-        <button key={n.newsId} type="button" disabled={!!busy} onClick={async () => (setBusy(n.newsId), await onPick(n.newsId), setBusy(null))} className="flex items-center gap-2 rounded-md border border-[#2B2D33] p-1.5 text-left hover:border-cyan-400 disabled:opacity-50">
+        <button key={n.newsId} type="button" disabled={!!busy} onClick={async () => (setBusy(n.newsId), await onPick(n.newsId), setBusy(null))} className="flex items-center gap-2 rounded-md border border-[rgb(var(--color-border))] p-1.5 text-left hover:border-cyan-400 disabled:opacity-50">
           {n.imageUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={n.imageUrl} alt="" className="h-10 w-16 shrink-0 rounded object-cover" />
           ) : (
-            <Newspaper className="h-10 w-16 shrink-0 p-2 text-zinc-600" />
+            <Newspaper className="h-10 w-16 shrink-0 p-2 text-[rgb(var(--color-muted))]" />
           )}
-          <span className="line-clamp-2 flex-1 text-[12px] text-zinc-200">{n.title}</span>
-          {busy === n.newsId ? <Loader2 className="h-4 w-4 animate-spin" /> : n.hasVideo ? <Film className="h-4 w-4 text-cyan-300" /> : <ImageIcon className="h-4 w-4 text-zinc-500" />}
+          <span className="line-clamp-2 flex-1 text-[12px] text-[rgb(var(--color-text))]">{n.title}</span>
+          {busy === n.newsId ? <Loader2 className="h-4 w-4 animate-spin" /> : n.hasVideo ? <Film className="h-4 w-4 text-cyan-700 dark:text-cyan-300" /> : <ImageIcon className="h-4 w-4 text-[rgb(var(--color-muted))]" />}
         </button>
       ))}
     </div>
@@ -1204,11 +1204,11 @@ function AudioTool({ d, onMusic, t, serverAction, onPick }: { d: Draft; onMusic:
       />
       {sub === 'music' ? (
         <div className="flex flex-col gap-1.5 p-2">
-          <p className="px-1 text-[11px] text-zinc-500">Telifsiz NaHaber müzikleri. Videonun sesi altında kısık çalar; önizlemede duyulmaz.</p>
+          <p className="px-1 text-[11px] text-[rgb(var(--color-muted))]">Telifsiz NaHaber müzikleri. Videonun sesi altında kısık çalar; önizlemede duyulmaz.</p>
           {MUSIC_PRESETS.map((m) => (
-            <button key={m} type="button" onClick={() => onMusic(m)} className={cn('flex items-center gap-2 rounded-md border px-2.5 py-2 text-left text-[13px] font-semibold', current?.music === m ? 'border-cyan-400 bg-cyan-400/10 text-cyan-200' : 'border-[#2B2D33] hover:border-zinc-500')}>
-              <Music className="h-4 w-4 text-emerald-300" /> {MUSIC_LABEL[m]}
-              {current?.music === m ? <Check className="ml-auto h-4 w-4" /> : <Plus className="ml-auto h-4 w-4 text-zinc-500" />}
+            <button key={m} type="button" onClick={() => onMusic(m)} className={cn('flex items-center gap-2 rounded-md border px-2.5 py-2 text-left text-[13px] font-semibold', current?.music === m ? 'border-cyan-400 bg-cyan-400/10 text-cyan-700 dark:text-cyan-200' : 'border-[rgb(var(--color-border))] hover:border-zinc-400')}>
+              <Music className="h-4 w-4 text-emerald-700 dark:text-emerald-300" /> {MUSIC_LABEL[m]}
+              {current?.music === m ? <Check className="ml-auto h-4 w-4" /> : <Plus className="ml-auto h-4 w-4 text-[rgb(var(--color-muted))]" />}
             </button>
           ))}
         </div>
@@ -1255,14 +1255,14 @@ function TextTool({ onAdd }: { onAdd: (s: TextStyle) => void }) {
   return (
     <div className="grid grid-cols-2 gap-2 p-2">
       {TEXT_STYLES.map((s) => (
-        <button key={s} type="button" onClick={() => onAdd(s)} className="flex aspect-video flex-col items-center justify-center gap-1 rounded-md border border-[#2B2D33] bg-[#121316] p-2 hover:border-cyan-400">
+        <button key={s} type="button" onClick={() => onAdd(s)} className="flex aspect-video flex-col items-center justify-center gap-1 rounded-md border border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] p-2 hover:border-cyan-400">
           <span className="max-w-full truncate text-[13px]" style={{ ...textLook({ style: s, color: '#FFFFFF' }), fontSize: 13 }}>
             {s === 'altbant' ? 'SON DAKİKA' : s === 'etiket' ? 'CANLI' : 'Başlık'}
           </span>
-          <span className="text-[11px] text-zinc-400">{TEXT_STYLE_LABEL[s]}</span>
+          <span className="text-[11px] text-[rgb(var(--color-muted))]">{TEXT_STYLE_LABEL[s]}</span>
         </button>
       ))}
-      <p className="col-span-2 px-1 text-[11px] text-zinc-500">Metin oynatma çizgisinde eklenir. Oynatıcıda sürükleyerek yerini, zaman çizelgesinde süresini değiştirin.</p>
+      <p className="col-span-2 px-1 text-[11px] text-[rgb(var(--color-muted))]">Metin oynatma çizgisinde eklenir. Oynatıcıda sürükleyerek yerini, zaman çizelgesinde süresini değiştirin.</p>
     </div>
   )
 }
@@ -1271,7 +1271,7 @@ function TransitionTool({ clips, target, onApply }: { clips: VideoClip[]; target
   const isFirst = !target || clips[0]?.id === target.id
   return (
     <div className="flex flex-col gap-2 p-2">
-      <p className="px-1 text-[11px] text-zinc-500">{isFirst ? 'Geçiş, bir klibe ÖNCEKİ klipten geçerken uygulanır. İkinci ya da sonraki bir klibi seçin.' : 'Seçili klibe girişteki geçiş:'}</p>
+      <p className="px-1 text-[11px] text-[rgb(var(--color-muted))]">{isFirst ? 'Geçiş, bir klibe ÖNCEKİ klipten geçerken uygulanır. İkinci ya da sonraki bir klibi seçin.' : 'Seçili klibe girişteki geçiş:'}</p>
       <div className="grid grid-cols-3 gap-1.5">
         {TRANSITIONS.map((tr) => (
           <button key={tr} type="button" disabled={isFirst} onClick={() => onApply(tr, false)} className={cn(chip(target?.transition === tr), 'disabled:opacity-40')}>
@@ -1279,7 +1279,7 @@ function TransitionTool({ clips, target, onApply }: { clips: VideoClip[]; target
           </button>
         ))}
       </div>
-      <button type="button" disabled={clips.length < 2 || !target} onClick={() => target && onApply(target.transition, true)} className="mt-1 rounded-md border border-[#2B2D33] py-1.5 text-[12px] font-semibold hover:border-zinc-500 disabled:opacity-40">
+      <button type="button" disabled={clips.length < 2 || !target} onClick={() => target && onApply(target.transition, true)} className="mt-1 rounded-md border border-[rgb(var(--color-border))] py-1.5 text-[12px] font-semibold hover:border-zinc-400 disabled:opacity-40">
         Bu geçişi tüm kliplere uygula
       </button>
     </div>
@@ -1290,16 +1290,16 @@ function FilterTool({ target, asset, onApply }: { target: VideoClip | null; asse
   const thumb = asset?.posterUrl ?? (asset?.kind === 'image' ? asset.url : null)
   return (
     <div className="flex flex-col gap-2 p-2">
-      {!target ? <p className="px-1 text-[11px] text-zinc-500">Bir klip seçin.</p> : null}
+      {!target ? <p className="px-1 text-[11px] text-[rgb(var(--color-muted))]">Bir klip seçin.</p> : null}
       <div className="grid grid-cols-3 gap-1.5">
         {FILTERS.map((f) => (
-          <button key={f} type="button" disabled={!target} onClick={() => onApply(f, false)} className={cn('flex flex-col overflow-hidden rounded-md border text-[11px] font-semibold disabled:opacity-40', target?.filter === f ? 'border-cyan-400 text-cyan-200' : 'border-[#2B2D33]')}>
+          <button key={f} type="button" disabled={!target} onClick={() => onApply(f, false)} className={cn('flex flex-col overflow-hidden rounded-md border text-[11px] font-semibold disabled:opacity-40', target?.filter === f ? 'border-cyan-400 text-cyan-700 dark:text-cyan-200' : 'border-[rgb(var(--color-border))]')}>
             <span className="block aspect-square bg-zinc-700" style={{ backgroundImage: thumb ? `url(${thumb})` : undefined, backgroundSize: 'cover', filter: CSS_FILTER[f] }} />
             <span className="py-1">{FILTER_LABEL[f]}</span>
           </button>
         ))}
       </div>
-      <button type="button" disabled={!target} onClick={() => target && onApply(target.filter, true)} className="rounded-md border border-[#2B2D33] py-1.5 text-[12px] font-semibold hover:border-zinc-500 disabled:opacity-40">
+      <button type="button" disabled={!target} onClick={() => target && onApply(target.filter, true)} className="rounded-md border border-[rgb(var(--color-border))] py-1.5 text-[12px] font-semibold hover:border-zinc-400 disabled:opacity-40">
         Bu filtreyi tüm kliplere uygula
       </button>
     </div>
@@ -1310,7 +1310,7 @@ function AiTool() {
   const go = (start: string) => (window.location.href = `/admin/video?start=${start}`)
   return (
     <div className="flex flex-col gap-2 p-2">
-      <p className="px-1 text-[11px] text-zinc-500">AI ile hazır video üret (anlatım, seslendirme, görseller). Üretilen video Video Merkezi projelerinde açılır.</p>
+      <p className="px-1 text-[11px] text-[rgb(var(--color-muted))]">AI ile hazır video üret (anlatım, seslendirme, görseller). Üretilen video Video Merkezi projelerinde açılır.</p>
       {(
         [
           ['news', 'Haberden video', 'Haberi seç; AI anlatımı yazar, fotoğraf ve videoları dizer.'],
@@ -1318,11 +1318,11 @@ function AiTool() {
           ['digest', 'Günün bülteni', '2–7 haber tek videoda.'],
         ] as const
       ).map(([id, t, s]) => (
-        <button key={id} type="button" onClick={() => go(id)} className="flex flex-col gap-0.5 rounded-md border border-[#2B2D33] p-2.5 text-left hover:border-cyan-400">
-          <span className="flex items-center gap-1.5 text-[13px] font-bold text-zinc-100">
-            <Sparkles className="h-4 w-4 text-violet-300" /> {t}
+        <button key={id} type="button" onClick={() => go(id)} className="flex flex-col gap-0.5 rounded-md border border-[rgb(var(--color-border))] p-2.5 text-left hover:border-cyan-400">
+          <span className="flex items-center gap-1.5 text-[13px] font-bold text-[rgb(var(--color-text))]">
+            <Sparkles className="h-4 w-4 text-violet-700 dark:text-violet-300" /> {t}
           </span>
-          <span className="text-[11px] text-zinc-400">{s}</span>
+          <span className="text-[11px] text-[rgb(var(--color-muted))]">{s}</span>
         </button>
       ))}
     </div>
@@ -1333,9 +1333,9 @@ function AiTool() {
 
 function Tabs<T extends string>({ items, value, onChange }: { items: Array<[T, string]>; value: T; onChange: (v: T) => void }) {
   return (
-    <div className="flex shrink-0 gap-0.5 overflow-x-auto border-b border-[#24262B] px-2">
+    <div className="flex shrink-0 gap-0.5 overflow-x-auto border-b border-[rgb(var(--color-border))] px-2">
       {items.map(([id, l]) => (
-        <button key={id} type="button" onClick={() => onChange(id)} className={cn('border-b-2 px-2 py-2 text-[12px] font-semibold', value === id ? 'border-cyan-400 text-white' : 'border-transparent text-zinc-400 hover:text-zinc-200')}>
+        <button key={id} type="button" onClick={() => onChange(id)} className={cn('border-b-2 px-2 py-2 text-[12px] font-semibold', value === id ? 'border-cyan-400 text-[rgb(var(--color-text))]' : 'border-transparent text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]')}>
           {l}
         </button>
       ))}
@@ -1363,10 +1363,10 @@ function ClipInspector({ c, asset, upd, onCrop, isFirst }: { c: VideoClip; asset
     <>
       <Tabs items={tabs} value={tab} onChange={setTab} />
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <p className="truncate px-3 pt-2 text-[11px] text-zinc-500">{asset?.name}</p>
+        <p className="truncate px-3 pt-2 text-[11px] text-[rgb(var(--color-muted))]">{asset?.name}</p>
         {tab === 'video' ? (
           <>
-            <Section title="Temel" right={<button type="button" onClick={() => upd({ scale: 1, posX: 0, posY: 0, rotate: 0, flipH: false })} className="text-[11px] text-zinc-400 hover:text-white">Sıfırla</button>}>
+            <Section title="Temel" right={<button type="button" onClick={() => upd({ scale: 1, posX: 0, posY: 0, rotate: 0, flipH: false })} className="text-[11px] text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]">Sıfırla</button>}>
               <Slider label="Ölçek" value={c.scale} min={0.3} max={4} step={0.01} onChange={(v) => upd({ scale: v })} show={(v) => `%${Math.round(v * 100)}`} />
               <div className="grid grid-cols-2 gap-2">
                 <Slider label="Konum X" value={c.posX} min={-1} max={1} step={0.01} onChange={(v) => upd({ posX: v })} show={(v) => v.toFixed(2)} />
@@ -1403,10 +1403,10 @@ function ClipInspector({ c, asset, upd, onCrop, isFirst }: { c: VideoClip; asset
               </Section>
             ) : (
               <Section title="Kullanılan bölüm">
-                <p className="text-[12px] tabular-nums text-zinc-300">
-                  {fmt(c.inMs)} → {fmt(c.outMs)} <span className="text-zinc-500">({fmt(c.outMs - c.inMs)} kaynak)</span>
+                <p className="text-[12px] tabular-nums text-[rgb(var(--color-muted))]">
+                  {fmt(c.inMs)} → {fmt(c.outMs)} <span className="text-[rgb(var(--color-muted))]">({fmt(c.outMs - c.inMs)} kaynak)</span>
                 </p>
-                <p className="text-[11px] text-zinc-500">Zaman çizelgesinde klibin kenarından çekerek ya da «Böl» ile değiştirin.</p>
+                <p className="text-[11px] text-[rgb(var(--color-muted))]">Zaman çizelgesinde klibin kenarından çekerek ya da «Böl» ile değiştirin.</p>
               </Section>
             )}
             {!isFirst ? (
@@ -1440,7 +1440,7 @@ function ClipInspector({ c, asset, upd, onCrop, isFirst }: { c: VideoClip; asset
               ))}
             </div>
             <Slider label="Özel" value={c.speed} min={0.25} max={4} step={0.05} onChange={(v) => upd({ speed: Math.round(v * 100) / 100 })} show={(v) => `${v.toFixed(2).replace('.', ',')}×`} />
-            <p className="text-[11px] text-zinc-500">Zaman çizelgesindeki süre: {fmt(clipMs(c))}</p>
+            <p className="text-[11px] text-[rgb(var(--color-muted))]">Zaman çizelgesindeki süre: {fmt(clipMs(c))}</p>
           </Section>
         ) : null}
         {tab === 'anim' ? (
@@ -1482,7 +1482,7 @@ function AdjustPanel({ c, upd }: { c: VideoClip; upd: (v: Partial<VideoClip>) =>
           ))}
         </div>
       </Section>
-      <Section title="Ayarla" right={<button type="button" onClick={() => upd({ brightness: 0, contrast: 1, saturation: 1 })} className="text-[11px] text-zinc-400 hover:text-white">Sıfırla</button>}>
+      <Section title="Ayarla" right={<button type="button" onClick={() => upd({ brightness: 0, contrast: 1, saturation: 1 })} className="text-[11px] text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]">Sıfırla</button>}>
         <Slider label="Parlaklık" value={c.brightness} min={-0.5} max={0.5} step={0.01} onChange={(v) => upd({ brightness: v })} show={(v) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}`} />
         <Slider label="Kontrast" value={c.contrast} min={0.3} max={2} step={0.01} onChange={(v) => upd({ contrast: v })} show={(v) => `%${Math.round(v * 100)}`} />
         <Slider label="Doygunluk" value={c.saturation} min={0} max={3} step={0.01} onChange={(v) => upd({ saturation: v })} show={(v) => `%${Math.round(v * 100)}`} />
@@ -1511,7 +1511,7 @@ function TextInspector({ x, upd, total }: { x: TextItem; upd: (v: Partial<TextIt
           <div className="flex items-center gap-2">
             <span className={lbl}>Renk</span>
             {['#FFFFFF', '#FFD400', '#D90F1C', '#111111', '#22D3EE'].map((col) => (
-              <button key={col} type="button" aria-label={col} onClick={() => upd({ color: col })} className={cn('h-6 w-6 rounded-full border-2', x.color === col ? 'border-cyan-400' : 'border-[#33363D]')} style={{ background: col }} />
+              <button key={col} type="button" aria-label={col} onClick={() => upd({ color: col })} className={cn('h-6 w-6 rounded-full border-2', x.color === col ? 'border-cyan-400' : 'border-[rgb(var(--color-border))]')} style={{ background: col }} />
             ))}
             <input type="color" value={x.color} onChange={(e) => upd({ color: e.target.value.toUpperCase() })} aria-label="Özel renk" className="h-6 w-8 bg-transparent" />
           </div>
@@ -1548,8 +1548,8 @@ function AudioInspector({ a, upd, total }: { a: AudioItem; upd: (v: Partial<Audi
           </Section>
         ) : (
           <Section title="Okunan metin">
-            <p className="text-[12px] leading-relaxed text-zinc-300">{a.text}</p>
-            <p className="text-[11px] text-zinc-500">Metni değiştirmek için silip Ses → Seslendirme’den yeniden üretin.</p>
+            <p className="text-[12px] leading-relaxed text-[rgb(var(--color-muted))]">{a.text}</p>
+            <p className="text-[11px] text-[rgb(var(--color-muted))]">Metni değiştirmek için silip Ses → Seslendirme’den yeniden üretin.</p>
           </Section>
         )}
         <Section title="Ses">
@@ -1573,16 +1573,16 @@ function ProjectInspector({ p, d, total, change }: { p: EditProject; d: Draft; t
       <div className="min-h-0 flex-1 overflow-y-auto">
         <Section title="Proje">
           <dl className="grid grid-cols-[90px_1fr] gap-y-1.5 text-[12px]">
-            <dt className="text-zinc-500">Oran</dt>
+            <dt className="text-[rgb(var(--color-muted))]">Oran</dt>
             <dd>{ASPECT_LABEL[d.aspect]}</dd>
-            <dt className="text-zinc-500">Süre</dt>
+            <dt className="text-[rgb(var(--color-muted))]">Süre</dt>
             <dd className="tabular-nums">
               {fmt(total)}
               {d.closing ? ` + kapanış` : ''}
             </dd>
-            <dt className="text-zinc-500">Klip</dt>
+            <dt className="text-[rgb(var(--color-muted))]">Klip</dt>
             <dd>{d.clips.length}</dd>
-            <dt className="text-zinc-500">Kare hızı</dt>
+            <dt className="text-[rgb(var(--color-muted))]">Kare hızı</dt>
             <dd>30 fps · 1080p</dd>
           </dl>
         </Section>
@@ -1596,11 +1596,11 @@ function ProjectInspector({ p, d, total, change }: { p: EditProject; d: Draft; t
               Sona kapanış ekle (habere uygulanacak videoda genelde kapalı)
             </label>
           ) : (
-            <p className="text-[12px] text-zinc-400">Her videonun sonunda otomatik eklenir.</p>
+            <p className="text-[12px] text-[rgb(var(--color-muted))]">Her videonun sonunda otomatik eklenir.</p>
           )}
         </Section>
         <Section title="İpuçları">
-          <ul className="list-disc space-y-1 pl-4 text-[11px] text-zinc-400">
+          <ul className="list-disc space-y-1 pl-4 text-[11px] text-[rgb(var(--color-muted))]">
             <li>Boşluk: oynat / duraklat · S: böl · Delete: sil · Ctrl+Z: geri al</li>
             <li>Klipleri sürükleyerek sıralayın, kenarından çekerek kısaltın.</li>
             <li>Önizleme yaklaşıktır; müzik, geçiş ve kapanış dışa aktarmada eklenir.</li>
@@ -1667,14 +1667,14 @@ function CropDialog({ clip, asset, onClose, onApply }: { clip: VideoClip | null;
   const handle = 'absolute h-3.5 w-3.5 rounded-sm border-2 border-white bg-cyan-400'
   return (
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-4" role="dialog" aria-label="Kırp">
-      <div className="flex max-h-full w-[760px] max-w-full flex-col gap-3 rounded-xl bg-[#1B1C20] p-4 shadow-2xl">
+      <div className="flex max-h-full w-[760px] max-w-full flex-col gap-3 rounded-xl bg-[rgb(var(--color-card))] p-4 shadow-2xl">
         <div className="flex items-center justify-between">
-          <p className="text-[14px] font-bold text-white">Kırp</p>
-          <button type="button" onClick={onClose} className="text-[12px] text-zinc-400 hover:text-white">
+          <p className="text-[14px] font-bold text-[rgb(var(--color-text))]">Kırp</p>
+          <button type="button" onClick={onClose} className="text-[12px] text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]">
             Kapat
           </button>
         </div>
-        <div className="flex justify-center bg-[#0B0C0E] p-3">
+        <div className="flex justify-center bg-[rgb(var(--color-bg))] p-3">
           <div ref={imgRef} className="relative select-none" style={{ width: box.w, height: box.h, transform: `rotate(${rotate}deg)` }}>
             {asset.kind === 'video' ? (
               <video src={`${asset.url}#t=${(clip.inMs / 1000).toFixed(2)}`} muted playsInline preload="auto" onLoadedMetadata={(e) => setNat({ w: e.currentTarget.videoWidth, h: e.currentTarget.videoHeight })} className="h-full w-full" />
@@ -1712,7 +1712,7 @@ function CropDialog({ clip, asset, onClose, onApply }: { clip: VideoClip | null;
             </button>
           ))}
           <div className="ml-auto flex gap-2">
-            <button type="button" onClick={() => (setCrop({ x: 0, y: 0, w: 1, h: 1 }), setRotate(0), setPreset('free'))} className="rounded-md border border-[#33363D] px-3 py-1.5 text-[12px] font-semibold hover:border-zinc-500">
+            <button type="button" onClick={() => (setCrop({ x: 0, y: 0, w: 1, h: 1 }), setRotate(0), setPreset('free'))} className="rounded-md border border-[rgb(var(--color-border))] px-3 py-1.5 text-[12px] font-semibold hover:border-zinc-400">
               Sıfırla
             </button>
             <button type="button" onClick={() => onApply(crop.x === 0 && crop.y === 0 && crop.w >= 0.999 && crop.h >= 0.999 ? null : crop, rotate)} className="rounded-md bg-cyan-500 px-4 py-1.5 text-[12px] font-bold text-black">
@@ -1758,23 +1758,23 @@ function ExportDialog({ p, d, fresh, flush, setP, onClose }: { p: EditProject; d
   }
   return (
     <div className="fixed inset-0 z-[80] flex justify-end bg-black/50" role="dialog" aria-label="Dışa aktar">
-      <div className="flex h-full w-[440px] max-w-full flex-col overflow-y-auto bg-[#1B1C20] shadow-2xl">
-        <div className="flex items-center justify-between border-b border-[#24262B] px-4 py-3">
-          <p className="text-[15px] font-bold text-white">Dışa aktar</p>
-          <button type="button" onClick={onClose} className="text-[12px] text-zinc-400 hover:text-white">
+      <div className="flex h-full w-[440px] max-w-full flex-col overflow-y-auto bg-[rgb(var(--color-card))] shadow-2xl">
+        <div className="flex items-center justify-between border-b border-[rgb(var(--color-border))] px-4 py-3">
+          <p className="text-[15px] font-bold text-[rgb(var(--color-text))]">Dışa aktar</p>
+          <button type="button" onClick={onClose} className="text-[12px] text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]">
             Kapat
           </button>
         </div>
         <Section title="Video">
-          <p className="text-[12px] text-zinc-400">
+          <p className="text-[12px] text-[rgb(var(--color-muted))]">
             {ASPECT_LABEL[d.aspect]} · 1080p · 30 fps · MP4 {d.closing ? '· nahaber.com kapanışı' : ''}
           </p>
-          {problem ? <p className="text-[12px] text-amber-300">{problem}</p> : null}
+          {problem ? <p className="text-[12px] text-amber-700 dark:text-amber-300">{problem}</p> : null}
           {fresh && p.render.outputUrl ? (
             <>
               <video src={p.render.outputUrl} controls playsInline className="max-h-[320px] w-full rounded-md bg-black" />
               <div className="flex gap-2">
-                <a href={p.render.outputUrl} download target="_blank" rel="noreferrer" className="flex flex-1 items-center justify-center gap-1.5 rounded-md border border-[#33363D] py-2 text-[12px] font-semibold hover:border-zinc-500">
+                <a href={p.render.outputUrl} download target="_blank" rel="noreferrer" className="flex flex-1 items-center justify-center gap-1.5 rounded-md border border-[rgb(var(--color-border))] py-2 text-[12px] font-semibold hover:border-zinc-400">
                   <Download className="h-4 w-4" /> İndir ({p.render.seconds ? `${Math.round(p.render.seconds)} sn` : ''})
                 </a>
               </div>
@@ -1792,22 +1792,22 @@ function ExportDialog({ p, d, fresh, flush, setP, onClose }: { p: EditProject; d
               )}
             </button>
           )}
-          {p.render.status === 'failed' && !busy ? <p className="text-[12px] text-red-400">Son deneme başarısız: {p.render.error}</p> : null}
+          {p.render.status === 'failed' && !busy ? <p className="text-[12px] text-red-700 dark:text-red-400">Son deneme başarısız: {p.render.error}</p> : null}
         </Section>
         {p.newsVideo && p.linkedNewsId ? (
           <Section title="Haberdeki video">
-            <p className="text-[12px] text-zinc-400">{p.newsApplied ? 'Haber sayfası bu projenin videosunu gösteriyor. Orijinal saklı.' : 'Haber şu an kendi orijinal videosunu gösteriyor.'}</p>
+            <p className="text-[12px] text-[rgb(var(--color-muted))]">{p.newsApplied ? 'Haber sayfası bu projenin videosunu gösteriyor. Orijinal saklı.' : 'Haber şu an kendi orijinal videosunu gösteriyor.'}</p>
             <div className="flex gap-2">
               <button type="button" disabled={!fresh || newsBusy} onClick={() => news('apply')} className="flex-1 rounded-md bg-amber-500 py-2 text-[12px] font-bold text-black disabled:opacity-40">
                 {newsBusy ? '…' : 'Habere uygula'}
               </button>
-              <button type="button" disabled={!p.newsApplied || newsBusy} onClick={() => news('restore')} className="flex-1 rounded-md border border-[#33363D] py-2 text-[12px] font-semibold disabled:opacity-40">
+              <button type="button" disabled={!p.newsApplied || newsBusy} onClick={() => news('restore')} className="flex-1 rounded-md border border-[rgb(var(--color-border))] py-2 text-[12px] font-semibold disabled:opacity-40">
                 Orijinale dön
               </button>
             </div>
           </Section>
         ) : null}
-        {fresh ? <SharePanelK projectId={p.id} renderKey={p.render.key ?? ''} /> : <Section title="Paylaş"><p className="text-[12px] text-zinc-500">Önce videoyu üretin.</p></Section>}
+        {fresh ? <SharePanelK projectId={p.id} renderKey={p.render.key ?? ''} /> : <Section title="Paylaş"><p className="text-[12px] text-[rgb(var(--color-muted))]">Önce videoyu üretin.</p></Section>}
       </div>
     </div>
   )
@@ -1848,7 +1848,7 @@ function SharePanelK({ projectId, renderKey }: { projectId: string; renderKey: s
     setBusy(false)
   }
   return (
-    <Section title="Paylaş" right={<Share2 className="h-4 w-4 text-zinc-500" />}>
+    <Section title="Paylaş" right={<Share2 className="h-4 w-4 text-[rgb(var(--color-muted))]" />}>
       <div className="flex gap-1.5">
         {(['reel', 'video_story'] as const).map((f) => (
           <button key={f} type="button" onClick={() => setFormat(f)} className={chip(format === f)}>
@@ -1856,29 +1856,29 @@ function SharePanelK({ projectId, renderKey }: { projectId: string; renderKey: s
           </button>
         ))}
       </div>
-      {accounts === null ? <p className="text-[12px] text-zinc-500">Hesaplar yükleniyor…</p> : null}
-      {accounts && !accounts.length ? <p className="text-[12px] text-zinc-500">Bu biçim için bağlı hesap yok.</p> : null}
+      {accounts === null ? <p className="text-[12px] text-[rgb(var(--color-muted))]">Hesaplar yükleniyor…</p> : null}
+      {accounts && !accounts.length ? <p className="text-[12px] text-[rgb(var(--color-muted))]">Bu biçim için bağlı hesap yok.</p> : null}
       <ul className="flex max-h-64 flex-col gap-1 overflow-y-auto">
         {(accounts ?? []).map((a) => (
           <li key={a.accountId}>
-            <label className={cn('flex items-start gap-2 rounded-md border border-[#2B2D33] px-2 py-1.5 text-[12px]', !a.selectable && 'opacity-50')}>
+            <label className={cn('flex items-start gap-2 rounded-md border border-[rgb(var(--color-border))] px-2 py-1.5 text-[12px]', !a.selectable && 'opacity-50')}>
               <input type="checkbox" disabled={!a.selectable || busy} checked={sel.includes(a.accountId)} onChange={(e) => setSel((s) => (e.target.checked ? [...s, a.accountId] : s.filter((x) => x !== a.accountId)))} className="mt-0.5 accent-cyan-400" />
               <span>
                 {label(a)}
-                {a.reason ? <span className="block text-[11px] text-amber-300">{a.reason}</span> : null}
+                {a.reason ? <span className="block text-[11px] text-amber-700 dark:text-amber-300">{a.reason}</span> : null}
               </span>
             </label>
           </li>
         ))}
       </ul>
       {confirm ? (
-        <div className="flex flex-col gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-[12px] text-amber-200">
+        <div className="flex flex-col gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-[12px] text-amber-700 dark:text-amber-200">
           {sel.length} hesapta yayımlanacak. Emin misiniz?
           <div className="flex gap-2">
             <button type="button" onClick={send} className="rounded-md bg-amber-500 px-3 py-1 font-bold text-black">
               Evet, paylaş
             </button>
-            <button type="button" onClick={() => setConfirm(false)} className="rounded-md border border-[#33363D] px-3 py-1">
+            <button type="button" onClick={() => setConfirm(false)} className="rounded-md border border-[rgb(var(--color-border))] px-3 py-1">
               Vazgeç
             </button>
           </div>
@@ -1889,7 +1889,7 @@ function SharePanelK({ projectId, renderKey }: { projectId: string; renderKey: s
         </button>
       )}
       {rows.map((r) => (
-        <p key={r.accountId} className={cn('text-[11px]', r.state === 'ok' ? 'text-emerald-300' : r.state === 'failed' ? 'text-red-400' : r.state === 'uncertain' ? 'text-amber-300' : 'text-zinc-400')}>
+        <p key={r.accountId} className={cn('text-[11px]', r.state === 'ok' ? 'text-emerald-700 dark:text-emerald-300' : r.state === 'failed' ? 'text-red-700 dark:text-red-400' : r.state === 'uncertain' ? 'text-amber-700 dark:text-amber-300' : 'text-[rgb(var(--color-muted))]')}>
           {r.label}: {r.text}
         </p>
       ))}

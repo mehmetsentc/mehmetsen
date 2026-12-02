@@ -76,10 +76,10 @@ const TOOLS: Array<[Tool, string, typeof ImageIcon]> = [
   ['guide', 'Rehber', HelpCircle],
 ]
 
-const fld = 'w-full rounded-lg border border-[#2F3136] bg-[#0E0F11] px-2.5 py-2 text-[13px] text-zinc-100 placeholder:text-zinc-500 focus:border-red-500 focus:outline-none'
-const lbl = 'mb-1.5 block text-[11px] font-semibold text-zinc-400'
-const ghost = 'inline-flex items-center gap-1.5 rounded-lg border border-[#3F3F46] bg-[#1C1D21] px-3 py-1.5 text-xs font-semibold text-zinc-200 hover:bg-[#26272B] disabled:cursor-not-allowed disabled:opacity-40'
-const card = (on: boolean) => cn('rounded-xl border p-2.5 text-left transition', on ? 'border-red-500 bg-[#2A1416]' : 'border-[#2A2C31] bg-[#1C1D21] hover:border-zinc-500')
+const fld = 'w-full rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] px-2.5 py-2 text-[13px] text-[rgb(var(--color-text))] placeholder:text-[rgb(var(--color-muted))] focus:border-red-500 focus:outline-none'
+const lbl = 'mb-1.5 block text-[11px] font-semibold text-[rgb(var(--color-muted))]'
+const ghost = 'inline-flex items-center gap-1.5 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-1.5 text-xs font-semibold text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))] disabled:cursor-not-allowed disabled:opacity-40'
+const card = (on: boolean) => cn('rounded-xl border p-2.5 text-left transition', on ? 'border-red-500 bg-red-500/10' : 'border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] hover:border-zinc-400')
 const sceneLen = (text: string) => Math.max(1.6, [...text].length / 14.5 + 0.4)
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 const KIND_COLOR: Record<SceneVisual['kind'], string> = { asset: '#16A34A', ai: '#7C3AED', card: '#D97706' }
@@ -187,10 +187,10 @@ export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () 
   }
 
   return (
-    <div className="fixed inset-0 z-[70] flex flex-col gap-1.5 bg-[#111214] px-1.5 pb-1.5 text-zinc-200" role="dialog" aria-label="Video düzenleyici">
+    <div className="fixed inset-0 z-[70] flex flex-col gap-1.5 bg-[rgb(var(--color-bg))] px-1.5 pb-1.5 text-[rgb(var(--color-text))]" role="dialog" aria-label="Video düzenleyici">
       {/* ── top bar ── */}
       <header className="flex h-[52px] shrink-0 flex-wrap items-center gap-3 px-2">
-        <button type="button" onClick={view === 'share' ? () => setView('edit') : exit} className="flex items-center gap-1.5 text-[13px] font-semibold text-zinc-300 hover:text-white">
+        <button type="button" onClick={view === 'share' ? () => setView('edit') : exit} className="flex items-center gap-1.5 text-[13px] font-semibold text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]">
           <ArrowLeft className="h-4 w-4" />
           {view === 'share' ? 'Düzenlemeye dön' : 'Video Merkezi'}
         </button>
@@ -199,17 +199,17 @@ export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () 
           onChange={(e) => S.setD({ title: e.target.value })}
           aria-label="Video başlığı"
           placeholder="Video başlığı"
-          className="min-w-[200px] max-w-[440px] flex-1 truncate rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-bold text-white hover:border-[#2F3136] focus:border-red-500 focus:outline-none"
+          className="min-w-[200px] max-w-[440px] flex-1 truncate rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-bold text-[rgb(var(--color-text))] hover:border-[rgb(var(--color-border))] focus:border-red-500 focus:outline-none"
         />
-        <span className="rounded-md border border-red-900/60 bg-[#2A1416] px-2 py-0.5 text-[11px] font-bold uppercase text-red-400">{th.label}</span>
-        <span className="text-xs text-zinc-500">{unsaved ? 'Kaydedilmedi' : p ? 'Kaydedildi' : ''}</span>
+        <span className="rounded-md border border-red-900/60 bg-red-500/10 px-2 py-0.5 text-[11px] font-bold uppercase text-red-400">{th.label}</span>
+        <span className="text-xs text-[rgb(var(--color-muted))]">{unsaved ? 'Kaydedilmedi' : p ? 'Kaydedildi' : ''}</span>
         {unsaved && p ? (
           <button type="button" onClick={() => void save()} disabled={!!busy} className={ghost}>
             <Save className="h-3.5 w-3.5" /> Kaydet
           </button>
         ) : null}
         <div className="ml-auto flex items-center gap-2">
-          <span className="rounded-lg border border-[#3F3F46] bg-[#1C1D21] px-3 py-1.5 text-xs font-semibold text-zinc-300">
+          <span className="rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-1.5 text-xs font-semibold text-[rgb(var(--color-muted))]">
             {draft.format === 'vertical' ? 'Dikey 9:16' : 'Yatay 16:9'} · ~{fmt(total)}
           </span>
           {view === 'edit' ? (
@@ -238,10 +238,10 @@ export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () 
         </div>
       </header>
       {progress ? (
-        <div className="mx-2 -mt-1 flex items-center gap-3 rounded-lg bg-[#1A1B1E] px-3 py-2 text-xs text-zinc-300">
-          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-red-400" />
+        <div className="mx-2 -mt-1 flex items-center gap-3 rounded-lg bg-[rgb(var(--color-card))] px-3 py-2 text-xs text-[rgb(var(--color-muted))]">
+          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-red-700 dark:text-red-400" />
           <span className="truncate">{progress.text}</span>
-          <span className="ml-auto h-1.5 w-48 overflow-hidden rounded bg-white/10">
+          <span className="ml-auto h-1.5 w-48 overflow-hidden rounded bg-[rgb(var(--color-surface))]">
             <span className={cn('block h-full bg-red-500', progress.pct == null && 'animate-pulse')} style={{ width: `${progress.pct ?? 35}%` }} />
           </span>
         </div>
@@ -264,17 +264,17 @@ export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () 
         <>
           <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.95fr)] gap-1.5">
             {/* ── LEFT: tools ── */}
-            <section className="flex min-h-0 flex-col overflow-hidden rounded-xl bg-[#1A1B1E]">
-              <nav aria-label="Araçlar" className="flex gap-0.5 overflow-x-auto border-b border-[#26272B] p-1.5">
+            <section className="flex min-h-0 flex-col overflow-hidden rounded-xl bg-[rgb(var(--color-card))]">
+              <nav aria-label="Araçlar" className="flex gap-0.5 overflow-x-auto border-b border-[rgb(var(--color-border))] p-1.5">
                 {TOOLS.map(([id, label, Icon]) => (
                   <button
                     key={id}
                     type="button"
                     onClick={() => setTool(id)}
                     aria-pressed={tool === id}
-                    className={cn('flex min-w-[58px] flex-col items-center gap-1 rounded-lg px-1.5 py-2 text-[11px] font-semibold', tool === id ? 'bg-[#2A2B30] text-white' : 'text-zinc-400 hover:bg-[#232428] hover:text-zinc-100')}
+                    className={cn('flex min-w-[58px] flex-col items-center gap-1 rounded-lg px-1.5 py-2 text-[11px] font-semibold', tool === id ? 'bg-[rgb(var(--color-surface))] text-[rgb(var(--color-text))]' : 'text-[rgb(var(--color-muted))] hover:bg-[rgb(var(--color-surface))] hover:text-[rgb(var(--color-text))]')}
                   >
-                    <Icon className={cn('h-5 w-5', tool === id && 'text-red-400')} />
+                    <Icon className={cn('h-5 w-5', tool === id && 'text-red-700 dark:text-red-400')} />
                     {label}
                   </button>
                 ))}
@@ -298,20 +298,20 @@ export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () 
                         setHot(false)
                         void S.uploadImages(e.dataTransfer.files)
                       }}
-                      className={cn('flex w-full flex-col items-center gap-1 rounded-xl border border-dashed px-3 py-4 text-center text-[13px] font-semibold', hot ? 'border-red-500 bg-red-500/10' : 'border-[#3F3F46] bg-[#202125] hover:border-zinc-500')}
+                      className={cn('flex w-full flex-col items-center gap-1 rounded-xl border border-dashed px-3 py-4 text-center text-[13px] font-semibold', hot ? 'border-red-500 bg-red-500/10' : 'border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] hover:border-zinc-400')}
                     >
-                      <Upload className="h-5 w-5 text-red-400" />
+                      <Upload className="h-5 w-5 text-red-700 dark:text-red-400" />
                       İçe aktar
-                      <span className="text-[11px] font-normal text-zinc-400">Fotoğraf veya video sürükle · bilgisayardan seç (foto ≤ 50 MB, video ≤ 200 MB)</span>
+                      <span className="text-[11px] font-normal text-[rgb(var(--color-muted))]">Fotoğraf veya video sürükle · bilgisayardan seç (foto ≤ 50 MB, video ≤ 200 MB)</span>
                     </button>
                     {Object.entries(S.uploads).map(([n, v]) => (
                       <div key={n} className="text-[11px]">
                         <div className="flex justify-between"><span className="truncate">{n}</span><span>%{v}</span></div>
-                        <div className="h-1 overflow-hidden rounded bg-white/10"><div className="h-full bg-red-500" style={{ width: `${v}%` }} /></div>
+                        <div className="h-1 overflow-hidden rounded bg-[rgb(var(--color-surface))]"><div className="h-full bg-red-500" style={{ width: `${v}%` }} /></div>
                       </div>
                     ))}
-                    <details className="rounded-xl border border-[#2A2C31] p-2 text-xs">
-                      <summary className="cursor-pointer font-semibold text-zinc-300">Video Kütüphanesi’nden seç</summary>
+                    <details className="rounded-xl border border-[rgb(var(--color-border))] p-2 text-xs">
+                      <summary className="cursor-pointer font-semibold text-[rgb(var(--color-muted))]">Video Kütüphanesi’nden seç</summary>
                       <div className="mt-2 rounded-lg bg-white p-1 text-zinc-900 [&_*]:!text-zinc-900">
                         <ReelsVideoPicker value={null} onChange={(v) => void S.addVideo(v)} />
                       </div>
@@ -330,42 +330,42 @@ export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () 
                               type="button"
                               onClick={() => (cur ? S.assignAsset(cur.id, a.id) : toast('Önce zaman çizelgesinden bir sahne seçin'))}
                               title={cur ? `Sahne ${selIdx + 1} için kullan` : a.name}
-                              className="relative h-[72px] overflow-hidden rounded-lg bg-[#2A2B30]"
+                              className="relative h-[72px] overflow-hidden rounded-lg bg-[rgb(var(--color-surface))]"
                             >
                               {a.previewUrl ? (
                                 // eslint-disable-next-line @next/next/no-img-element
                                 <img src={a.previewUrl} alt="" className="h-full w-full object-cover" />
                               ) : (
-                                <Film className="m-auto h-5 w-5 text-zinc-500" />
+                                <Film className="m-auto h-5 w-5 text-[rgb(var(--color-muted))]" />
                               )}
                               <span className="absolute left-1 top-1 rounded bg-black/70 px-1 text-[9px] font-bold text-white">{a.kind === 'video' ? 'VİDEO' : a.source === 'news' ? 'HABER' : 'FOTO'}</span>
                               <span className="absolute right-1 top-1 rounded bg-black/70 px-1 text-[9px] font-bold text-white">{S.useCount.get(a.id) ? `${S.useCount.get(a.id)} sahne` : 'boşta'}</span>
                             </button>
-                            <span className="truncate text-[11px] text-zinc-400" title={a.description ?? a.describeError ?? undefined}>
+                            <span className="truncate text-[11px] text-[rgb(var(--color-muted))]" title={a.description ?? a.describeError ?? undefined}>
                               {a.describeError ? '⚠ ' : a.description ? '' : '… '}
                               {a.name}
                             </span>
-                            <button type="button" aria-label={`${a.name} kaldır`} onClick={() => void S.removeAsset(a.id)} className="absolute right-1 top-6 hidden rounded bg-black/70 p-0.5 text-zinc-200 group-hover:block">
+                            <button type="button" aria-label={`${a.name} kaldır`} onClick={() => void S.removeAsset(a.id)} className="absolute right-1 top-6 hidden rounded bg-black/70 p-0.5 text-[rgb(var(--color-text))] group-hover:block">
                               <X className="h-3 w-3" />
                             </button>
                           </div>
                         ))}
                       </div>
                     ) : (
-                      <p className="text-xs text-zinc-500">Henüz görüntü yok. Görüntüsü olmayan sahnelere AI çizim yapar.</p>
+                      <p className="text-xs text-[rgb(var(--color-muted))]">Henüz görüntü yok. Görüntüsü olmayan sahnelere AI çizim yapar.</p>
                     )}
-                    <p className="text-[11px] text-zinc-500">Bir görüntüye tıklayınca seçili sahneye yerleşir; ya da sürükleyip zaman çizelgesindeki sahneye bırakın.</p>
+                    <p className="text-[11px] text-[rgb(var(--color-muted))]">Bir görüntüye tıklayınca seçili sahneye yerleşir; ya da sürükleyip zaman çizelgesindeki sahneye bırakın.</p>
                   </>
                 ) : null}
 
                 {tool === 'news' ? (
                   <div className="space-y-3 text-[13px]">
                     {p?.newsId ? (
-                      <p className="rounded-lg bg-[#202125] p-3 text-zinc-300">
-                        Bu video bir haberden hazırlandı. <a className="text-red-300 underline" href={`/admin/news/${encodeURIComponent(p.newsId)}`} target="_blank" rel="noreferrer">Haberi aç</a>
+                      <p className="rounded-lg bg-[rgb(var(--color-surface))] p-3 text-[rgb(var(--color-muted))]">
+                        Bu video bir haberden hazırlandı. <a className="text-red-700 dark:text-red-300 underline" href={`/admin/news/${encodeURIComponent(p.newsId)}`} target="_blank" rel="noreferrer">Haberi aç</a>
                       </p>
                     ) : (
-                      <p className="text-zinc-400">Bu video bir konudan / metinden hazırlandı.</p>
+                      <p className="text-[rgb(var(--color-muted))]">Bu video bir konudan / metinden hazırlandı.</p>
                     )}
                     <form
                       onSubmit={(e) => {
@@ -378,16 +378,16 @@ export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () 
                       <button type="submit" className={ghost}>Ara</button>
                     </form>
                     {S.newsHits?.map((n) => (
-                      <button key={n.newsId} type="button" disabled={!!busy} onClick={() => void S.fromNews(n.newsId)} className="flex w-full items-center gap-2 rounded-lg border border-[#2A2C31] p-1.5 text-left hover:border-red-500 disabled:opacity-50">
+                      <button key={n.newsId} type="button" disabled={!!busy} onClick={() => void S.fromNews(n.newsId)} className="flex w-full items-center gap-2 rounded-lg border border-[rgb(var(--color-border))] p-1.5 text-left hover:border-red-500 disabled:opacity-50">
                         {n.imageUrl ? (
                           // eslint-disable-next-line @next/next/no-img-element
                           <img src={n.imageUrl} alt="" className="h-9 w-12 shrink-0 rounded object-cover" />
                         ) : (
-                          <span className="h-9 w-12 shrink-0 rounded bg-white/10" />
+                          <span className="h-9 w-12 shrink-0 rounded bg-[rgb(var(--color-surface))]" />
                         )}
                         <span className="min-w-0 flex-1">
                           <span className="line-clamp-2 text-[12px] font-semibold">{n.title}</span>
-                          <span className="block text-[10px] text-zinc-500">{[n.category, n.city, n.hasVideo ? 'videolu' : null].filter(Boolean).join(' · ')}</span>
+                          <span className="block text-[10px] text-[rgb(var(--color-muted))]">{[n.category, n.city, n.hasVideo ? 'videolu' : null].filter(Boolean).join(' · ')}</span>
                         </span>
                       </button>
                     ))}
@@ -409,11 +409,11 @@ export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () 
                     </button>
                     <div>
                       <span className={lbl}>Şu anki anlatım ({scenes.length} sahne · ~{fmt(total)})</span>
-                      <ol className="space-y-1 text-[12px] text-zinc-300">
+                      <ol className="space-y-1 text-[12px] text-[rgb(var(--color-muted))]">
                         {scenes.map((s, i) => (
                           <li key={s.id}>
-                            <button type="button" onClick={() => S.setSel(s.id)} className={cn('w-full rounded px-1.5 py-1 text-left hover:bg-white/5', s.id === sel && 'bg-white/10')}>
-                              <b className="mr-1 text-zinc-500">{i + 1}.</b>
+                            <button type="button" onClick={() => S.setSel(s.id)} className={cn('w-full rounded px-1.5 py-1 text-left hover:bg-[rgb(var(--color-surface))]', s.id === sel && 'bg-[rgb(var(--color-surface))]')}>
+                              <b className="mr-1 text-[rgb(var(--color-muted))]">{i + 1}.</b>
                               {s.text}
                             </button>
                           </li>
@@ -435,9 +435,9 @@ export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () 
                             <button key={v.name} type="button" onClick={() => S.setD({ voice: { ...draft.voice, name: v.name } })} className={card(on)}>
                               <span className="flex items-center justify-between text-[13px] font-bold">
                                 {v.name.replace('tr-TR-Chirp3-HD-', '')}
-                                <span className="text-[10px] text-amber-400">HD</span>
+                                <span className="text-[10px] text-amber-700 dark:text-amber-400">HD</span>
                               </span>
-                              <span className="text-[11px] text-zinc-400">{v.gender === 'MALE' ? 'Erkek' : v.gender === 'FEMALE' ? 'Kadın' : '—'}</span>
+                              <span className="text-[11px] text-[rgb(var(--color-muted))]">{v.gender === 'MALE' ? 'Erkek' : v.gender === 'FEMALE' ? 'Kadın' : '—'}</span>
                             </button>
                           )
                         })}
@@ -464,7 +464,7 @@ export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () 
                     {STORY_MUSIC.map((m: StoryMusic) => (
                       <button key={m} type="button" onClick={() => S.setD({ music: m })} className={cn(card(draft.music === m), 'flex w-full items-center justify-between')}>
                         <span className="text-[13px] font-semibold">{MUSIC_LABEL[m]}</span>
-                        {STYLE_THEME[draft.style].defaults?.music === m ? <span className="text-[10px] font-bold text-red-300">türün müziği</span> : null}
+                        {STYLE_THEME[draft.style].defaults?.music === m ? <span className="text-[10px] font-bold text-red-700 dark:text-red-300">türün müziği</span> : null}
                       </button>
                     ))}
                   </div>
@@ -478,12 +478,12 @@ export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () 
                         <button key={s} type="button" onClick={() => S.changeStyle(s)} className={card(draft.style === s)}>
                           <span className="mb-1 block h-1.5 w-10 rounded" style={{ background: STYLE_THEME[s].colors?.[0] ?? '#E30613' }} />
                           <span className="block text-[13px] font-bold">{STYLE_THEME[s].label}</span>
-                          <span className="line-clamp-2 text-[11px] text-zinc-400">{STYLE_THEME[s].hint}</span>
+                          <span className="line-clamp-2 text-[11px] text-[rgb(var(--color-muted))]">{STYLE_THEME[s].hint}</span>
                         </button>
                       ))}
                     </div>
                     <details className="text-xs">
-                      <summary className="cursor-pointer font-semibold text-zinc-300">Sade çizim görünümleri</summary>
+                      <summary className="cursor-pointer font-semibold text-[rgb(var(--color-muted))]">Sade çizim görünümleri</summary>
                       <div className="mt-2 grid grid-cols-2 gap-1.5">
                         {STORY_STYLES.filter((s) => !STYLE_THEME[s].genre).map((s) => (
                           <button key={s} type="button" onClick={() => S.changeStyle(s)} className={card(draft.style === s)}>
@@ -495,9 +495,9 @@ export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () 
                     <div className="flex flex-wrap gap-4">
                       <div>
                         <span className={lbl}>Biçim</span>
-                        <div className="inline-flex gap-1 rounded-lg bg-[#0E0F11] p-1">
+                        <div className="inline-flex gap-1 rounded-lg bg-[rgb(var(--color-bg))] p-1">
                           {(['vertical', 'horizontal'] as const).map((f) => (
-                            <button key={f} type="button" onClick={() => S.setD({ format: f })} className={cn('rounded-md px-3 py-1.5 text-xs font-semibold', draft.format === f ? 'bg-[#2A2B30] text-white' : 'text-zinc-400')}>
+                            <button key={f} type="button" onClick={() => S.setD({ format: f })} className={cn('rounded-md px-3 py-1.5 text-xs font-semibold', draft.format === f ? 'bg-[rgb(var(--color-surface))] text-[rgb(var(--color-text))]' : 'text-[rgb(var(--color-muted))]')}>
                               {f === 'vertical' ? 'Dikey 9:16' : 'Yatay 16:9'}
                             </button>
                           ))}
@@ -505,9 +505,9 @@ export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () 
                       </div>
                       <div>
                         <span className={lbl}>Süre hedefi</span>
-                        <div className="inline-flex gap-1 rounded-lg bg-[#0E0F11] p-1">
+                        <div className="inline-flex gap-1 rounded-lg bg-[rgb(var(--color-bg))] p-1">
                           {TARGET_MINUTES.map((t) => (
-                            <button key={t} type="button" onClick={() => S.changeTarget(t)} className={cn('rounded-md px-3 py-1.5 text-xs font-semibold', draft.targetMin === t ? 'bg-[#2A2B30] text-white' : 'text-zinc-400')}>
+                            <button key={t} type="button" onClick={() => S.changeTarget(t)} className={cn('rounded-md px-3 py-1.5 text-xs font-semibold', draft.targetMin === t ? 'bg-[rgb(var(--color-surface))] text-[rgb(var(--color-text))]' : 'text-[rgb(var(--color-muted))]')}>
                               {t} dk
                             </button>
                           ))}
@@ -526,7 +526,7 @@ export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () 
                           {S.cast.map((c) => {
                             const on = draft.characterIds.includes(c.id)
                             return (
-                              <button key={c.id} type="button" onClick={() => S.setD({ characterIds: on ? draft.characterIds.filter((x) => x !== c.id) : [...draft.characterIds, c.id].slice(0, 4) })} className={cn('flex items-center gap-1.5 rounded-full border py-0.5 pl-0.5 pr-2.5 text-xs font-bold', on ? 'border-red-500 bg-red-600 text-white' : 'border-white/15 text-zinc-300')}>
+                              <button key={c.id} type="button" onClick={() => S.setD({ characterIds: on ? draft.characterIds.filter((x) => x !== c.id) : [...draft.characterIds, c.id].slice(0, 4) })} className={cn('flex items-center gap-1.5 rounded-full border py-0.5 pl-0.5 pr-2.5 text-xs font-bold', on ? 'border-red-500 bg-red-600 text-white' : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-muted))]')}>
                                 {c.image ? (
                                   // eslint-disable-next-line @next/next/no-img-element
                                   <img src={c.image.url} alt="" className="h-6 w-6 rounded-full object-cover" />
@@ -537,7 +537,7 @@ export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () 
                           })}
                         </div>
                       ) : (
-                        <span className="text-[11px] text-zinc-500">Onaylı karakter yok — <a href="/admin/karakter-studyosu" className="underline">Karakter Stüdyosu</a>ndan hazır karakter ekleyin.</span>
+                        <span className="text-[11px] text-[rgb(var(--color-muted))]">Onaylı karakter yok — <a href="/admin/karakter-studyosu" className="underline">Karakter Stüdyosu</a>ndan hazır karakter ekleyin.</span>
                       )}
                       {draft.characterIds.length ? (
                         <div className="mt-2">
@@ -561,28 +561,28 @@ export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () 
                       disabled={!p || !!busy || !missing.length}
                     />
                     <AiStep n={3} title="Videoyu üret" desc="Eksik görsel kalırsa önce çizer; bütçe yetmezse metin kartı kullanır." onClick={() => void S.render()} disabled={!p || !!busy || !scenes.length || !!problem} />
-                    {problem ? <p className="rounded-lg bg-amber-500/10 p-2 text-[12px] text-amber-300">{problem}</p> : null}
+                    {problem ? <p className="rounded-lg bg-amber-500/10 p-2 text-[12px] text-amber-700 dark:text-amber-300">{problem}</p> : null}
                   </div>
                 ) : null}
 
                 {tool === 'end' ? (
-                  <div className="space-y-2 text-[13px] text-zinc-300">
+                  <div className="space-y-2 text-[13px] text-[rgb(var(--color-muted))]">
                     <p>Her video <b>nahaber.com</b> kapanış kartıyla biter (2,6 sn, NaHaber logosu ve kapanış sesi).</p>
-                    <p className="text-zinc-500">Kapanış kapatılamaz; Reels, Medya projesi ve yüklenen videolarda da aynı kapanış kullanılır.</p>
+                    <p className="text-[rgb(var(--color-muted))]">Kapanış kapatılamaz; Reels, Medya projesi ve yüklenen videolarda da aynı kapanış kullanılır.</p>
                   </div>
                 ) : null}
               </div>
             </section>
 
             {/* ── CENTER: preview ── */}
-            <section className="flex min-h-0 flex-col rounded-xl bg-[#1A1B1E]">
-              <div className="flex h-10 items-center justify-between border-b border-[#26272B] px-3 text-xs text-zinc-400">
-                <span className="font-semibold text-zinc-200">Önizleme</span>
+            <section className="flex min-h-0 flex-col rounded-xl bg-[rgb(var(--color-card))]">
+              <div className="flex h-10 items-center justify-between border-b border-[rgb(var(--color-border))] px-3 text-xs text-[rgb(var(--color-muted))]">
+                <span className="font-semibold text-[rgb(var(--color-text))]">Önizleme</span>
                 <div className="flex items-center gap-2">
                   {p?.render.outputUrl ? (
-                    <div className="inline-flex rounded-md bg-[#0E0F11] p-0.5">
-                      <button type="button" onClick={() => setShowVideo(false)} className={cn('rounded px-2 py-0.5', !showVideo && 'bg-[#2A2B30] text-white')}>Sahne</button>
-                      <button type="button" onClick={() => setShowVideo(true)} className={cn('rounded px-2 py-0.5', showVideo && 'bg-[#2A2B30] text-white')}>
+                    <div className="inline-flex rounded-md bg-[rgb(var(--color-bg))] p-0.5">
+                      <button type="button" onClick={() => setShowVideo(false)} className={cn('rounded px-2 py-0.5', !showVideo && 'bg-[rgb(var(--color-surface))] text-[rgb(var(--color-text))]')}>Sahne</button>
+                      <button type="button" onClick={() => setShowVideo(true)} className={cn('rounded px-2 py-0.5', showVideo && 'bg-[rgb(var(--color-surface))] text-[rgb(var(--color-text))]')}>
                         Video{fresh ? '' : ' (eski)'}
                       </button>
                     </div>
@@ -590,7 +590,7 @@ export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () 
                   <span>{cur ? `Sahne ${selIdx + 1} / ${scenes.length}` : ''}</span>
                 </div>
               </div>
-              <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-[#0B0C0E] p-3">
+              <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-[rgb(var(--color-bg))] p-3">
                 {showVideo && p?.render.outputUrl ? (
                   <video key={p.render.outputUrl} src={p.render.outputUrl} controls className="max-h-full max-w-full rounded-lg" />
                 ) : scenes.length ? (
@@ -598,30 +598,30 @@ export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () 
                     <FramePreview scene={cur} asset={cur ? assetOf(cur.visual) : undefined} thumb={thumb} format={draft.format} style={draft.style} series={draft.seriesLabel} title={draft.title} width={draft.format === 'vertical' ? 250 : 420} />
                   </div>
                 ) : (
-                  <div className="max-w-xs text-center text-sm text-zinc-500">
+                  <div className="max-w-xs text-center text-sm text-[rgb(var(--color-muted))]">
                     {busy ? 'Hazırlanıyor…' : 'Henüz sahne yok. Soldan «AI» → «Anlatımı ve sahneleri hazırla».'}
                   </div>
                 )}
               </div>
               {p?.render.outputUrl ? (
-                <div className="flex h-10 items-center justify-center gap-4 border-t border-[#26272B] text-xs">
-                  <a href={p.render.outputUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-zinc-300 hover:text-white">
+                <div className="flex h-10 items-center justify-center gap-4 border-t border-[rgb(var(--color-border))] text-xs">
+                  <a href={p.render.outputUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]">
                     <Download className="h-3.5 w-3.5" /> MP4 indir
                   </a>
-                  <span className="text-zinc-500">{p.render.seconds ? `${Math.round(p.render.seconds)} sn` : ''}</span>
+                  <span className="text-[rgb(var(--color-muted))]">{p.render.seconds ? `${Math.round(p.render.seconds)} sn` : ''}</span>
                 </div>
               ) : null}
             </section>
 
             {/* ── RIGHT: details ── */}
-            <section className="flex min-h-0 flex-col rounded-xl bg-[#1A1B1E]">
-              <div className="flex h-10 items-center justify-between border-b border-[#26272B] px-3">
-                <span className="text-[13px] font-bold text-red-400">{cur ? `Sahne ${selIdx + 1} · Ayrıntılar` : 'Ayrıntılar'}</span>
+            <section className="flex min-h-0 flex-col rounded-xl bg-[rgb(var(--color-card))]">
+              <div className="flex h-10 items-center justify-between border-b border-[rgb(var(--color-border))] px-3">
+                <span className="text-[13px] font-bold text-red-700 dark:text-red-400">{cur ? `Sahne ${selIdx + 1} · Ayrıntılar` : 'Ayrıntılar'}</span>
                 {cur ? (
                   <div className="flex items-center gap-0.5">
-                    <button type="button" aria-label="Sahneyi sola taşı" onClick={() => S.nudge(cur.id, -1)} className="rounded p-1 text-zinc-400 hover:bg-white/10"><ChevronLeft className="h-4 w-4" /></button>
-                    <button type="button" aria-label="Sahneyi sağa taşı" onClick={() => S.nudge(cur.id, 1)} className="rounded p-1 text-zinc-400 hover:bg-white/10"><ChevronRight className="h-4 w-4" /></button>
-                    <button type="button" aria-label="Sahneyi sil" onClick={() => S.deleteScene(cur.id)} className="rounded p-1 text-zinc-400 hover:bg-white/10"><Trash2 className="h-4 w-4" /></button>
+                    <button type="button" aria-label="Sahneyi sola taşı" onClick={() => S.nudge(cur.id, -1)} className="rounded p-1 text-[rgb(var(--color-muted))] hover:bg-[rgb(var(--color-surface))]"><ChevronLeft className="h-4 w-4" /></button>
+                    <button type="button" aria-label="Sahneyi sağa taşı" onClick={() => S.nudge(cur.id, 1)} className="rounded p-1 text-[rgb(var(--color-muted))] hover:bg-[rgb(var(--color-surface))]"><ChevronRight className="h-4 w-4" /></button>
+                    <button type="button" aria-label="Sahneyi sil" onClick={() => S.deleteScene(cur.id)} className="rounded p-1 text-[rgb(var(--color-muted))] hover:bg-[rgb(var(--color-surface))]"><Trash2 className="h-4 w-4" /></button>
                   </div>
                 ) : null}
               </div>
@@ -630,7 +630,7 @@ export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () 
                   <label className="block">
                     <span className={lbl}>Anlatım (seslendirilir ve altyazı olur)</span>
                     <textarea value={cur.text} onChange={(e) => S.patchScene(cur.id, (x) => ({ ...x, text: e.target.value }))} rows={4} className={fld} />
-                    <span className="text-[10px] text-zinc-500">≈ {sceneLen(cur.text).toFixed(1).replace('.', ',')} sn · {[...cur.text].length} karakter</span>
+                    <span className="text-[10px] text-[rgb(var(--color-muted))]">≈ {sceneLen(cur.text).toFixed(1).replace('.', ',')} sn · {[...cur.text].length} karakter</span>
                   </label>
                   <div>
                     <span className={lbl}>Görüntü</span>
@@ -664,7 +664,7 @@ export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () 
                       </label>
                     ) : null}
                     {cur.visual.kind === 'asset' && assetOf(cur.visual)?.description ? (
-                      <p className="mt-2 rounded-lg bg-[#202125] p-2 text-[11px] text-zinc-400">AI bu görüntüde: {assetOf(cur.visual)?.description}</p>
+                      <p className="mt-2 rounded-lg bg-[rgb(var(--color-surface))] p-2 text-[11px] text-[rgb(var(--color-muted))]">AI bu görüntüde: {assetOf(cur.visual)?.description}</p>
                     ) : null}
                   </div>
                   {draft.characterIds.length ? (
@@ -704,8 +704,8 @@ export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () 
                       </label>
                     </div>
                   ) : null}
-                  <details className="border-t border-[#26272B] pt-2.5">
-                    <summary className="cursor-pointer text-xs font-bold text-zinc-300">Gelişmiş — vurgu, etiket, çekim notu</summary>
+                  <details className="border-t border-[rgb(var(--color-border))] pt-2.5">
+                    <summary className="cursor-pointer text-xs font-bold text-[rgb(var(--color-muted))]">Gelişmiş — vurgu, etiket, çekim notu</summary>
                     <div className="mt-2.5 space-y-2.5">
                       <label className="block">
                         <span className={lbl}>Vurgu (sarı kelimeler, virgülle)</span>
@@ -723,14 +723,14 @@ export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () 
                   </details>
                 </div>
               ) : (
-                <p className="p-4 text-sm text-zinc-500">Zaman çizelgesinden bir sahne seçin.</p>
+                <p className="p-4 text-sm text-[rgb(var(--color-muted))]">Zaman çizelgesinden bir sahne seçin.</p>
               )}
             </section>
           </div>
 
           {/* ── TIMELINE ── */}
-          <section className="flex h-[250px] shrink-0 flex-col overflow-hidden rounded-xl bg-[#1A1B1E]">
-            <div className="flex h-10 items-center gap-1.5 border-b border-[#26272B] px-2.5">
+          <section className="flex h-[250px] shrink-0 flex-col overflow-hidden rounded-xl bg-[rgb(var(--color-card))]">
+            <div className="flex h-10 items-center gap-1.5 border-b border-[rgb(var(--color-border))] px-2.5">
               <button type="button" onClick={S.addScene} className={ghost}>
                 <Plus className="h-3.5 w-3.5" /> Sahne
               </button>
@@ -744,7 +744,7 @@ export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () 
                   <Save className="h-3.5 w-3.5" /> Kaydet
                 </button>
               ) : null}
-              <div className="ml-auto flex items-center gap-3.5 text-[11px] text-zinc-400">
+              <div className="ml-auto flex items-center gap-3.5 text-[11px] text-[rgb(var(--color-muted))]">
                 {(['asset', 'ai', 'card'] as const).map((k) => (
                   <span key={k} className="flex items-center gap-1.5">
                     <span className="h-2 w-2 rounded-sm" style={{ background: KIND_COLOR[k] }} />
@@ -758,7 +758,7 @@ export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () 
               </div>
             </div>
             <div className="flex min-h-0 flex-1">
-              <div className="flex w-[84px] shrink-0 flex-col border-r border-[#26272B] text-[11px] font-semibold text-zinc-400">
+              <div className="flex w-[84px] shrink-0 flex-col border-r border-[rgb(var(--color-border))] text-[11px] font-semibold text-[rgb(var(--color-muted))]">
                 <div className="h-5" />
                 <div className="flex h-[74px] items-center pl-3">Görüntü</div>
                 <div className="flex h-9 items-center pl-3">Başlık</div>
@@ -767,9 +767,9 @@ export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () 
               </div>
               <div className="min-w-0 flex-1 overflow-x-auto px-3">
                 <div style={{ width: Math.max(600, (total + 3) * pxPerSec) }} className="relative">
-                  <div className="flex h-5 text-[10px] text-zinc-500">
+                  <div className="flex h-5 text-[10px] text-[rgb(var(--color-muted))]">
                     {Array.from({ length: Math.ceil(total / 5) + 2 }, (_, i) => (
-                      <span key={i} className="shrink-0 border-l border-[#2F3136] pl-1" style={{ width: 5 * pxPerSec }}>
+                      <span key={i} className="shrink-0 border-l border-[rgb(var(--color-border))] pl-1" style={{ width: 5 * pxPerSec }}>
                         {fmt(i * 5)}
                       </span>
                     ))}
@@ -843,11 +843,11 @@ export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () 
 
 function AiStep(props: { n: number; title: string; desc: string; onClick: () => void; disabled: boolean }) {
   return (
-    <button type="button" onClick={props.onClick} disabled={props.disabled} className="flex w-full items-center gap-2.5 rounded-xl border border-[#2A2C31] bg-[#1C1D21] p-2.5 text-left hover:border-violet-500 disabled:opacity-40">
+    <button type="button" onClick={props.onClick} disabled={props.disabled} className="flex w-full items-center gap-2.5 rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-2.5 text-left hover:border-violet-500 disabled:opacity-40">
       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#3B1D5A] font-extrabold text-violet-300">{props.n}</span>
       <span className="min-w-0">
         <span className="block text-[13px] font-bold">{props.title}</span>
-        <span className="block text-[11px] text-zinc-400">{props.desc}</span>
+        <span className="block text-[11px] text-[rgb(var(--color-muted))]">{props.desc}</span>
       </span>
     </button>
   )
@@ -883,9 +883,9 @@ function SharePanel(props: {
         <div className="flex min-w-0 flex-[1_1_260px] flex-col gap-3">
           <div>
             <span className={lbl}>Biçim</span>
-            <div className="inline-flex gap-1 rounded-lg bg-[#1C1D21] p-1">
+            <div className="inline-flex gap-1 rounded-lg bg-[rgb(var(--color-card))] p-1">
               {(['reel', 'video_story'] as const).map((f) => (
-                <button key={f} type="button" onClick={() => S.setShareFmt(f)} className={cn('rounded-md px-3 py-1.5 text-xs font-semibold', S.shareFmt === f ? 'bg-[#2A2B30] text-white' : 'text-zinc-400')}>
+                <button key={f} type="button" onClick={() => S.setShareFmt(f)} className={cn('rounded-md px-3 py-1.5 text-xs font-semibold', S.shareFmt === f ? 'bg-[rgb(var(--color-surface))] text-[rgb(var(--color-text))]' : 'text-[rgb(var(--color-muted))]')}>
                   {f === 'reel' ? 'Reels / Shorts' : 'Video hikâye'}
                 </button>
               ))}
@@ -894,21 +894,21 @@ function SharePanel(props: {
           <label className="flex flex-1 flex-col">
             <span className={lbl}>Açıklama</span>
             <textarea value={S.draft.caption || S.caption} onChange={(e) => S.setD({ caption: e.target.value })} rows={10} className={cn(fld, 'min-h-[200px] flex-1')} />
-            <span className="mt-1 text-[11px] text-zinc-500">Paylaşırken kaydedilir. AI çizimi kullanıldıysa «temsilî çizim» notu kendiliğinden eklenir.</span>
+            <span className="mt-1 text-[11px] text-[rgb(var(--color-muted))]">Paylaşırken kaydedilir. AI çizimi kullanıldıysa «temsilî çizim» notu kendiliğinden eklenir.</span>
           </label>
           {p?.render.outputUrl ? (
-            <a href={p.render.outputUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-[13px] text-red-300 hover:text-red-200">
+            <a href={p.render.outputUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-[13px] text-red-700 dark:text-red-300 hover:text-red-200">
               <Download className="h-4 w-4" /> MP4 indir
             </a>
           ) : null}
         </div>
       </section>
 
-      <section className="flex min-h-[520px] min-w-0 flex-[1_1_520px] flex-col overflow-hidden rounded-xl bg-[#1A1B1E]">
-        <div className="space-y-2.5 border-b border-[#26272B] p-3.5">
+      <section className="flex min-h-[520px] min-w-0 flex-[1_1_520px] flex-col overflow-hidden rounded-xl bg-[rgb(var(--color-card))]">
+        <div className="space-y-2.5 border-b border-[rgb(var(--color-border))] p-3.5">
           <div className="flex items-center justify-between">
-            <h2 className="text-[15px] font-extrabold text-white">Hesaplar</h2>
-            <span className="text-xs text-zinc-400">{S.accounts ? `${S.accounts.length} hesap` : 'yükleniyor…'}</span>
+            <h2 className="text-[15px] font-extrabold text-[rgb(var(--color-text))]">Hesaplar</h2>
+            <span className="text-xs text-[rgb(var(--color-muted))]">{S.accounts ? `${S.accounts.length} hesap` : 'yükleniyor…'}</span>
           </div>
           <input value={props.accQ} onChange={(e) => props.setAccQ(e.target.value)} className={fld} placeholder="Hesap veya il ara" aria-label="Hesap ara" />
           <div className="flex flex-wrap gap-1.5">
@@ -921,7 +921,7 @@ function SharePanel(props: {
                 ['sel', `Seçili (${props.chosenCount})`],
               ] as const
             ).map(([id, l]) => (
-              <button key={id} type="button" onClick={() => props.setAccFilter(id)} className={cn('rounded-full border px-3 py-1 text-xs font-semibold', props.accFilter === id ? 'border-zinc-100 bg-zinc-100 text-zinc-900' : 'border-[#3F3F46] bg-[#1C1D21] text-zinc-300')}>
+              <button key={id} type="button" onClick={() => props.setAccFilter(id)} className={cn('rounded-full border px-3 py-1 text-xs font-semibold', props.accFilter === id ? 'border-zinc-100 bg-zinc-100 text-zinc-900' : 'border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] text-[rgb(var(--color-muted))]')}>
                 {l}
               </button>
             ))}
@@ -933,7 +933,7 @@ function SharePanel(props: {
             if (!items.length) return null
             return (
               <div key={g}>
-                <div className="mb-1.5 text-[11px] font-bold tracking-wider text-zinc-500">{GROUP_LABEL[g]}</div>
+                <div className="mb-1.5 text-[11px] font-bold tracking-wider text-[rgb(var(--color-muted))]">{GROUP_LABEL[g]}</div>
                 <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-1.5">
                   {items.map((a) => {
                     const on = S.picked.has(a.accountId)
@@ -945,12 +945,12 @@ function SharePanel(props: {
                         onClick={() => props.togglePick(a.accountId)}
                         title={a.reason ?? undefined}
                         aria-pressed={on}
-                        className={cn('flex items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left disabled:opacity-40', on ? 'border-red-500 bg-[#2A1416]' : 'border-[#2A2C31] bg-[#1C1D21] hover:border-zinc-500')}
+                        className={cn('flex items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left disabled:opacity-40', on ? 'border-red-500 bg-red-500/10' : 'border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] hover:border-zinc-400')}
                       >
-                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#2A2B30] text-[10px] font-extrabold uppercase">{(PLATFORM_LABEL[a.platform] ?? a.platform).slice(0, 2)}</span>
+                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[rgb(var(--color-surface))] text-[10px] font-extrabold uppercase">{(PLATFORM_LABEL[a.platform] ?? a.platform).slice(0, 2)}</span>
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-[13px] font-semibold">{a.displayName}</span>
-                          <span className="block text-[11px] text-zinc-400">{PLATFORM_LABEL[a.platform] ?? a.platform}{a.reason ? ` · ${a.reason}` : ''}</span>
+                          <span className="block text-[11px] text-[rgb(var(--color-muted))]">{PLATFORM_LABEL[a.platform] ?? a.platform}{a.reason ? ` · ${a.reason}` : ''}</span>
                         </span>
                         <span className={cn('h-4 w-4 shrink-0 rounded border-2', on ? 'border-red-500 bg-red-500' : 'border-zinc-600')} />
                       </button>
@@ -962,20 +962,20 @@ function SharePanel(props: {
           })}
         </div>
         {S.rows.length ? (
-          <ul className="max-h-40 space-y-1 overflow-y-auto border-t border-[#26272B] p-3 text-[12px]">
+          <ul className="max-h-40 space-y-1 overflow-y-auto border-t border-[rgb(var(--color-border))] p-3 text-[12px]">
             {S.rows.map((r) => (
               <li key={r.accountId} className="flex gap-2">
-                <span className={cn('font-bold', r.state === 'ok' ? 'text-emerald-400' : r.state === 'failed' ? 'text-red-400' : r.state === 'uncertain' ? 'text-amber-400' : 'text-zinc-400')}>
+                <span className={cn('font-bold', r.state === 'ok' ? 'text-emerald-700 dark:text-emerald-400' : r.state === 'failed' ? 'text-red-700 dark:text-red-400' : r.state === 'uncertain' ? 'text-amber-700 dark:text-amber-400' : 'text-[rgb(var(--color-muted))]')}>
                   {r.state === 'ok' ? '✓' : r.state === 'failed' ? '✗' : r.state === 'uncertain' ? '?' : '…'}
                 </span>
                 <span className="truncate">{r.label}</span>
-                <span className="ml-auto shrink-0 text-zinc-400">{r.text}</span>
+                <span className="ml-auto shrink-0 text-[rgb(var(--color-muted))]">{r.text}</span>
               </li>
             ))}
           </ul>
         ) : null}
-        <div className="flex flex-wrap items-center gap-2.5 border-t border-[#26272B] p-3.5">
-          <span className="min-w-[200px] flex-1 text-xs text-zinc-400">{props.chosenCount ? `${props.chosenCount} hesap seçildi · ${props.chosenSummary}` : 'Hesap seçin'}</span>
+        <div className="flex flex-wrap items-center gap-2.5 border-t border-[rgb(var(--color-border))] p-3.5">
+          <span className="min-w-[200px] flex-1 text-xs text-[rgb(var(--color-muted))]">{props.chosenCount ? `${props.chosenCount} hesap seçildi · ${props.chosenSummary}` : 'Hesap seçin'}</span>
           <button type="button" onClick={props.onShare} disabled={!props.chosenCount || sending} className="inline-flex h-10 items-center gap-2 rounded-xl bg-red-600 px-5 text-sm font-extrabold text-white hover:bg-red-500 disabled:opacity-40">
             {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Şimdi paylaş
           </button>
