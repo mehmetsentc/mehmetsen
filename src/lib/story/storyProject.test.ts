@@ -170,7 +170,10 @@ describe('render readiness and keys', () => {
   it('refuses videos over the Reels limit', () => {
     const p = base()
     p.scenes = Array.from({ length: 14 }, (_, i) => ({ ...p.scenes[0], id: `s${i}`, text: 'x'.repeat(150) }))
-    expect(renderProblem(p)).toMatch(/en fazla/)
+    // 3 Ara 2026: 1 dk hedefi aşılınca kilit yok — uyan hedefe geçilir; 10 dk aşılırsa durur
+    expect(renderProblem(p)).toBeNull()
+    const long = { ...p, scenes: Array.from({ length: 80 }, (_, i) => ({ ...p.scenes[0], id: `s${i}`, text: 'x'.repeat(150) })) }
+    expect(renderProblem(long)).toMatch(/en fazla/)
     expect(estimateSeconds(p.scenes)).toBeGreaterThan(88)
   })
 })
@@ -414,5 +417,12 @@ describe('Görev 46 — video türleri ve nahaber.com kapanışı', () => {
     const scenes = Array.from({ length: 2 }, (_, i) => ({ id: `s${i}aaa`, text: 'Kısa cümle.', highlights: [], label: null, visual: { kind: 'card' as const }, keepAudio: false, reason: null, need: null }))
     expect(OUTRO_S).toBeGreaterThanOrEqual(1.5)
     expect(renderProblem({ scenes, style: 'haber', assets: [], targetMin: 1 })).toBeNull()
+  })
+})
+
+describe('3 Ara 2026: üret kilidi ve site artıkları', () => {
+  it('site artıkları temizlenir', async () => {
+    const { cleanSourceText } = await import('./storyProject')
+    expect(cleanSourceText("Tıkla ve ekle Suriye'den rest: ödemeyeceğizGoogle Google 17 yorum Play Video Bakan konuştu.")).toBe("Suriye'den rest: ödemeyeceğiz Bakan konuştu.")
   })
 })

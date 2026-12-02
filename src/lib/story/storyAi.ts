@@ -30,6 +30,7 @@ import {
   type StoryFormat,
   type StoryProject,
   type StoryStyle,
+  cleanSourceText,
 } from './storyProject'
 
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta/models'
@@ -91,6 +92,8 @@ export async function describeVideo(frames: Buffer[]): Promise<string> {
 const isNewsStory = (p: Pick<StoryProject, 'newsId' | 'style'>): boolean => !!p.newsId || p.style === 'haber'
 
 export async function planStory(p: StoryProject, newId: () => string): Promise<PlanResult & { note: string | null }> {
+  // site artıkları («Tıkla ve ekle», «17 yorum», «Play Video») sahnelere girmesin
+  p = { ...p, topic: cleanSourceText(p.topic ?? ''), title: cleanSourceText(p.title ?? ''), script: cleanSourceText(p.script ?? '') }
   if ((p.targetMin ?? 1) > 1 && !p.characterIds?.length) return planLongStory(p, newId)
   // KARAKTER STÜDYOSU: oynayan karakterler senaryo yazarına verilir; konuşanlar sahnelere bağlanır
   const cast = p.characterIds?.length ? (await import('@/lib/characters/characterStore').then((m) => m.getCharacters(p.characterIds!))).filter((c) => c.status === 'onayli') : []

@@ -195,7 +195,7 @@ export function JobTracker() {
   const shown = visible.slice(0, 8)
   if (!shown.length) return null
   return (
-    <div className="pointer-events-none fixed bottom-4 right-4 z-[60] flex w-[340px] max-w-[calc(100vw-2rem)] flex-col items-end gap-2 max-lg:bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))]">
+    <div className="pointer-events-none fixed bottom-4 right-4 z-[90] flex w-[340px] max-w-[calc(100vw-2rem)] flex-col items-end gap-2 max-lg:bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))]">
       {open ? (
         <section aria-label="Üretimler" className="pointer-events-auto w-full overflow-hidden rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] shadow-2xl">
           <header className="flex items-center gap-2 border-b border-[rgb(var(--color-border))] px-3 py-2">

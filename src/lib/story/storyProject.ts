@@ -1027,9 +1027,26 @@ export function renderProblem(p: Pick<StoryProject, 'scenes' | 'style' | 'assets
   // GÖREV 45: a section whose AI illustration is missing (budget, error) is rendered as a text card.
   for (const s of p.scenes) if (s.visual.kind === 'asset' && !p.assets.some((a) => a.id === (s.visual as { assetId: string }).assetId)) return 'Bir sahnenin görüntüsü silinmiş'
   const est = estimateSeconds(p.scenes) + OUTRO_S
-  const max = MAX_SECONDS[t]
-  if (est > max) return `Video yaklaşık ${Math.round(est)} sn olur; ${t} dakikalık hedefte en fazla ${max} sn (sahneleri kısaltın)`
+  // 3 Ara 2026: hedef süre aşılınca «Videoyu üret» sessizce kilitleniyordu; artık video uzunluğuna
+  // uyan hedefe kendiliğinden geçilir, yalnız en uzun hedef (10 dk) aşılırsa durur.
+  const fit = TARGET_MINUTES.find((m) => m >= t && est <= MAX_SECONDS[m])
+  if (!fit) return `Video yaklaşık ${Math.round(est)} sn olur; en fazla ${MAX_SECONDS[10]} sn (sahneleri kısaltın)`
   return null
+}
+
+/**
+ * Haber sayfasından kopyalanan metindeki site artıkları («Tıkla ve ekle», «17 yorum», «Play Video»,
+ * «Google Google» …) seslendirmeye ve sahnelere giriyordu.
+ */
+export function cleanSourceText(text: string): string {
+  return (text || '')
+    .replace(/(?:Google\s*){2,}/g, ' ')
+    .replace(/([a-zçğıöşü])Google\b/g, '$1 ')
+    .replace(/\b(?:Tıkla ve ekle|Play Video|Videoyu oynat|Haberi paylaş|Abone ol|Yorum yap|Yorumlar|Devamını oku|Google News'?te takip et|Takip et|Reklam|Kopyala|Paylaş)\b[:.]?/gi, ' ')
+    .replace(/\b\d+\s+yorum\b/gi, ' ')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\s+([.,;:!?])/g, '$1')
+    .trim()
 }
 
 export function renderKeyFor(p: Pick<StoryProject, 'scenes' | 'style' | 'seriesLabel' | 'rights' | 'assets'> & { format?: StoryFormat; voice?: StoryVoice; music?: StoryMusic; sfx?: boolean; characterIds?: string[]; imageMode?: ImageMode; motion?: MotionPack; gravity?: 'agir' | null }): string {

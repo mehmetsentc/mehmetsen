@@ -209,6 +209,11 @@ export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () 
           </button>
         ) : null}
         <div className="ml-auto flex items-center gap-2">
+          {problem && view === 'edit' ? (
+            <span className="max-w-[380px] rounded-lg bg-amber-500/10 px-2.5 py-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300" title={problem}>
+              Üretmeden önce: {problem}
+            </span>
+          ) : null}
           <span className="rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-1.5 text-xs font-semibold text-[rgb(var(--color-muted))]">
             {draft.format === 'vertical' ? 'Dikey 9:16' : 'Yatay 16:9'} · ~{fmt(total)}
           </span>
