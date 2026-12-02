@@ -445,9 +445,9 @@ export type RenderState = {
 }
 
 /** GÖREV 45: background music (existing licensed beds in src/lib/reels/assets/audio/broadcast). */
-export const STORY_MUSIC = ['none', 'sondakika', 'kurumsal', 'enerjik', 'modern', 'sakin', 'akustik', 'lofi', 'gergin', 'huzunlu', 'umut', 'neseli', 'gizem', 'teknoloji'] as const
+export const STORY_MUSIC = ['none', 'sondakika', 'kurumsal', 'enerjik', 'modern', 'sakin', 'akustik', 'lofi'] as const
 export type StoryMusic = (typeof STORY_MUSIC)[number]
-export const MUSIC_LABEL: Record<StoryMusic, string> = { none: 'Müzik yok', sondakika: 'Son dakika', kurumsal: 'Kurumsal', enerjik: 'Enerjik', modern: 'Modern', sakin: 'Sakin', akustik: 'Akustik', lofi: 'Lo-fi', gergin: 'Gergin', huzunlu: 'Hüzünlü', umut: 'Umut verici', neseli: 'Neşeli', gizem: 'Merak / gizem', teknoloji: 'Teknoloji' }
+export const MUSIC_LABEL: Record<StoryMusic, string> = { none: 'Müzik yok', sondakika: 'Son dakika', kurumsal: 'Kurumsal', enerjik: 'Enerjik', modern: 'Modern', sakin: 'Sakin', akustik: 'Akustik', lofi: 'Lo-fi' }
 export const isMusic = (v: unknown): v is StoryMusic => typeof v === 'string' && (STORY_MUSIC as readonly string[]).includes(v)
 /** GÖREV 46: the style draws animated headlines (genres) — the AI writes headline / sub for it. */
 export const hasHeadline = (style: StoryStyle | undefined): boolean => !!(style && STYLE_THEME[style]?.variant)

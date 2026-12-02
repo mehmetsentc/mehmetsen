@@ -8,13 +8,13 @@ export type ReelIntro = 'soft' | 'slide' | 'minimal' | 'perde' | 'zoom'
 /** Closing card. */
 export type ReelOutro = 'logo' | 'follow' | 'short'
 /** Theme music under the voice (assets/audio/broadcast/bed-<name>.m4a); auto = by story style. */
-export type ReelMusic = 'sakin' | 'modern' | 'akustik' | 'kurumsal' | 'enerjik' | 'sondakika' | 'lofi' | 'gergin' | 'huzunlu' | 'umut' | 'neseli' | 'gizem' | 'teknoloji' | 'none' | 'auto'
+export type ReelMusic = 'sakin' | 'modern' | 'akustik' | 'kurumsal' | 'enerjik' | 'sondakika' | 'lofi' | 'none' | 'auto'
 /** On-screen presenter card (persona name + optional photo; ring follows the voice). */
 export type ReelPresenter = { name: string; title?: string | null; photo?: Buffer | null }
 
 export const REEL_INTROS: ReelIntro[] = ['soft', 'slide', 'perde', 'zoom', 'minimal']
 export const REEL_OUTROS: ReelOutro[] = ['logo', 'follow', 'short']
-export const REEL_MUSIC: ReelMusic[] = ['auto', 'sakin', 'modern', 'akustik', 'kurumsal', 'enerjik', 'sondakika', 'lofi', 'gergin', 'huzunlu', 'umut', 'neseli', 'gizem', 'teknoloji', 'none']
+export const REEL_MUSIC: ReelMusic[] = ['auto', 'sakin', 'modern', 'akustik', 'kurumsal', 'enerjik', 'sondakika', 'lofi', 'none']
 export const OUTRO_SECONDS: Record<ReelOutro, number> = { logo: 2.1, follow: 2.4, short: 1.3 }
 const AUTO_MUSIC: Record<ReelStyle, Exclude<ReelMusic, 'auto' | 'none'>> = { haber: 'modern', spor: 'enerjik', magazin: 'akustik', analiz: 'sakin' }
 

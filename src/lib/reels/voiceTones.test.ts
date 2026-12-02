@@ -23,8 +23,8 @@ describe('seslendirme tarzı seçimi', () => {
   it('«oldu» fiili vefat sayılmaz', () => {
     expect(t('gundem', 'Galatasaray lider oldu')).toBe('genel')
   })
-  it('varsayılan müzik haberin hissine bırakılır; düzenlemeler sınırlarda', () => {
-    expect(resolveVoiceTone('vefat').music).toBe('auto') // HABER HİSSİ: varsayılan müzik haberin hissine göre (vefat → hüzünlü)
+  it('vefat ve afet müziksiz; düzenlemeler sınırlarda', () => {
+    expect(resolveVoiceTone('vefat').music).toBe('none')
     const o = parseVoiceToneOverrides({ spor: { rateFactor: 3, music: 'xx', prompt: '  Daha coşkulu  ' }, bilinmeyen: { prompt: 'x' } })
     expect(o).toEqual({ spor: { rateFactor: 1.15, prompt: 'Daha coşkulu' } })
     expect(resolveVoiceTone('spor', o).prompt).toBe('Daha coşkulu')

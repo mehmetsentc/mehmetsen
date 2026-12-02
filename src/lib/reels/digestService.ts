@@ -17,8 +17,6 @@ import { DIGEST_TRANSITIONS, renderDigest, type DigestItem, type DigestTransitio
 import type { VideoSignature } from './reelTheme'
 import { synthesizeReelVoiceEx } from './voice'
 import { getReelVoiceSettings } from './voiceSettings'
-import { moodForMany } from './newsMood'
-import { classifySensitivity } from '@/lib/social/sensitiveNews'
 
 const BUCKET =
   process.env.FIREBASE_STORAGE_BUCKET ?? `${process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID}.firebasestorage.app`
@@ -124,10 +122,7 @@ export async function buildDigest(o: DigestOptions): Promise<DigestRecord> {
       intro: o.intro === 'list' ? 'list' : isReelIntro(o.intro) ? (o.intro as ReelIntro) : 'list',
       transition: DIGEST_TRANSITIONS.includes(o.transition as DigestTransition) ? (o.transition as DigestTransition) : 'fade',
       outro: isReelOutro(o.outro) ? (o.outro as ReelOutro) : 'logo',
-      // HABER HİSSİ: «Otomatik» (varsayılan) → seçilen haberlerin ortak hissi
-      music: isReelMusic(o.music) && o.music !== 'auto'
-        ? (o.music as ReelMusic)
-        : moodForMany(sources.map((x) => ({ categoryId: x.categoryId, title: x.headline, summary: x.summary, body: x.body, breaking: x.breaking, sensitivity: classifySensitivity({ title: x.headline, summary: x.summary, body: x.body }) }))).music,
+      music: isReelMusic(o.music) ? (o.music as ReelMusic) : 'modern',
       presenter: single && anchor.showCard ? { name: anchor.name, title: anchor.title, photo: await loadPresenterPhoto(anchor.photoUrl) } : null,
     })
     const id = createHash('sha1').update(`${ids.join(',')}|${Date.now()}`).digest('hex').slice(0, 20)

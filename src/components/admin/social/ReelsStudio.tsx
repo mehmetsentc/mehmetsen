@@ -78,7 +78,6 @@ type ReelResult = {
   intro?: string
   outro?: string
   music?: string
-  musicMood?: string
   note?: string
   coverUrl?: string | null
   template?: string
@@ -102,7 +101,7 @@ const OUTRO_TEXT: Record<string, [string, string]> = {
   short: ['Kısa kapanış', '1 sn'],
 }
 const MUSIC_TEXT: Record<string, [string, string]> = {
-  auto: ['Haberin hissi', 'otomatik'],
+  auto: ['Türe göre', 'otomatik'],
   sakin: ['Sakin', 'piyano'],
   modern: ['Modern', 'hafif ritim'],
   akustik: ['Akustik', 'gitar'],
@@ -110,12 +109,6 @@ const MUSIC_TEXT: Record<string, [string, string]> = {
   enerjik: ['Enerjik', 'spor'],
   sondakika: ['Son dakika', 'gergin'],
   lofi: ['Lo-fi', 'akşam'],
-  gergin: ['Gergin', 'asayiş · kaza'],
-  huzunlu: ['Hüzünlü', 'vefat · anma'],
-  umut: ['Umut verici', 'başarı · yardım'],
-  neseli: ['Neşeli', 'bayram · festival'],
-  gizem: ['Merak', 'keşif · tarih'],
-  teknoloji: ['Teknoloji', 'elektronik'],
   none: ['Müziksiz', ''],
 }
 const COVER_TEXT: Record<string, [string, string]> = {
@@ -328,7 +321,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
   const [dIntro, setDIntro] = useState('list')
   const [dTransition, setDTransition] = useState('fade')
   const [dOutro, setDOutro] = useState('logo')
-  const [dMusic, setDMusic] = useState('auto')
+  const [dMusic, setDMusic] = useState('modern')
   const [dPersonaMode, setDPersonaMode] = useState<'single' | 'perStyle'>('single')
   // İmza: NaHaber / imzasız / özel (ad, @kullanıcı)
   const [dSig, setDSig] = useState<{ mode: 'nahaber' | 'none' | 'custom'; name: string; handle: string }>({ mode: 'nahaber', name: '', handle: '' })
@@ -362,8 +355,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
       setPv(r.data)
       setIntro((v) => (v === 'soft' ? r.data.defaults.intro : v))
       setOutro((v) => (v === 'logo' ? r.data.defaults.outro : v))
-      // HABER HİSSİ: varsayılan «otomatik» (haberin hissi); yalnız genel «müziksiz» ayarı korunur
-      setMusic((v) => (v === 'auto' && r.data.defaults.music === 'none' ? 'none' : v))
+      setMusic((v) => (v === 'auto' ? r.data.defaults.music : v))
       setCover((v) => (v === 'foto' ? r.data.defaults.cover ?? 'foto' : v))
       setLayout((v) => (v === 'dinamik' ? r.data.defaults.layout ?? 'dinamik' : v))
     }
@@ -788,7 +780,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                 <span className="rounded-full border border-[rgb(var(--color-border))] px-2.5 py-1">{result.media === 'video' ? '🎬 Haber videosu' : result.media === 'image' ? '🖼 Haber görseli' : '🎨 Marka arka planı'}</span>
                 {result.seconds ? <span className="rounded-full border border-[rgb(var(--color-border))] px-2.5 py-1">⏱ {result.seconds.toFixed(1)} sn</span> : null}
                 {result.persona ? <span className="rounded-full border border-[rgb(var(--color-border))] px-2.5 py-1">🎙 {result.persona.name} · {result.engine === 'gemini' ? 'Gemini' : voiceLabel(result.voice ?? '')}</span> : null}
-                {result.music ? <span className="rounded-full border border-[rgb(var(--color-border))] px-2.5 py-1" title={result.musicMood ? `Haberin hissinden seçildi: ${result.musicMood}` : undefined}>🎵 {MUSIC_TEXT[result.music]?.[0] ?? result.music}{result.musicMood ? ' · haberin hissi' : ''}</span> : null}
+                {result.music ? <span className="rounded-full border border-[rgb(var(--color-border))] px-2.5 py-1">🎵 {MUSIC_TEXT[result.music]?.[0] ?? result.music}</span> : null}
                 {result.intro ? <span className="rounded-full border border-[rgb(var(--color-border))] px-2.5 py-1">✨ {INTRO_TEXT[result.intro]?.[0]} · {OUTRO_TEXT[result.outro ?? 'logo']?.[0]}</span> : null}
                 {result.editor ? <span className="rounded-full border border-[rgb(var(--color-border))] px-2.5 py-1">📝 {result.editor === 'ai' ? 'AI editör' : result.editor === 'studio' ? 'Sizin metniniz' : 'Kural metni'}</span> : null}
               </div>
@@ -1044,7 +1036,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                     <OptionGrid items={pv?.options.outros ?? ['logo', 'follow', 'short']} value={dOutro} onChange={setDOutro} labels={OUTRO_TEXT} />
                   </Section>
                   <Section title="Müzik" hint={<MusicPreview name={dMusic} />}>
-                    <OptionGrid items={pv?.options.music ?? Object.keys(MUSIC_TEXT)} value={dMusic} onChange={setDMusic} labels={MUSIC_TEXT} />
+                    <OptionGrid items={(pv?.options.music ?? Object.keys(MUSIC_TEXT)).filter((m) => m !== 'auto')} value={dMusic} onChange={setDMusic} labels={MUSIC_TEXT} />
                   </Section>
                   <Section title="Seslendirme">
                     <Toggle on={dPersonaMode === 'single'} onChange={(v) => setDPersonaMode(v ? 'single' : 'perStyle')} label={`Tek sunucu${activePersona ? ` (${activePersona.name})` : ' (Gündem sunucusu)'}`} />

@@ -25,26 +25,12 @@ import {
   parseScenes,
   renderKeyFor,
   sceneImageKey,
-  STORY_MUSIC,
-  STYLE_THEME,
-  type StoryMusic,
-  type StoryStyle,
   type RenderState,
   type StoryAsset,
   type StoryProject,
   type StoryScene,
 } from './storyProject'
 import { GRAVE_DEFAULTS, gravityFor, safeStoryScenes, safeStoryText } from './storySafety'
-import { moodForNews } from '@/lib/reels/newsMood'
-
-/**
- * HABER HİSSİ: müzik seçilmemişse ya da türün varsayılanı gönderildiyse (stüdyo her zaman
- * türün müziğini yollar) haberin hissine göre altyapı. Elle seçilen başka müzik korunur.
- */
-function moodMusic(style: StoryStyle, sent: unknown, mood: { music: string }): StoryMusic | null {
-  const isDefault = sent === undefined || sent === null || sent === STYLE_THEME[style].defaults?.music
-  return isDefault && (STORY_MUSIC as readonly string[]).includes(mood.music) ? (mood.music as StoryMusic) : null
-}
 
 const col = () => getAdminFirestore().collection(STORY_PROJECTS)
 
@@ -63,9 +49,7 @@ export function isOwnUploadPath(p: unknown, uid: string, projectId: string): p i
 export async function createStory(uid: string, raw: Record<string, unknown>, now: number): Promise<StoreResult<StoryProject>> {
   const m = parseMeta(raw)
   if (!m.ok) return fail(400, 'invalid', m.message, m.field)
-  // «Haber» türündeki konu videosu: konunun hissine göre müzik
-  const mm = m.value.style === 'haber' ? moodMusic('haber', raw.music, moodForNews({ categoryId: null, title: m.value.title, summary: m.value.topic, body: m.value.script })) : null
-  const p: StoryProject = { id: `st${randomBytes(8).toString('hex')}`, ...safeMetaText(m.value), ...(mm ? { music: mm } : {}), assets: [], scenes: [], plannedAt: null, render: { ...EMPTY_RENDER }, createdBy: uid, createdAt: now, updatedAt: now }
+  const p: StoryProject = { id: `st${randomBytes(8).toString('hex')}`, ...safeMetaText(m.value), assets: [], scenes: [], plannedAt: null, render: { ...EMPTY_RENDER }, createdBy: uid, createdAt: now, updatedAt: now }
   await col().doc(p.id).set(p)
   await audit(uid, 'create', p)
   return { ok: true, value: p }
@@ -295,17 +279,14 @@ export async function createStoryFromNews(uid: string, newsId: unknown, raw: Rec
     ...(draft.video ? [{ id: shortId(), kind: 'video' as const, source: 'news' as const, ref: draft.video, previewUrl: draft.photos[0] ?? null, name: 'Haberin videosu', durationMs: null, description: null, describeError: null, addedAt: now }] : []),
   ].slice(0, MAX_ASSETS)
   const meta = safeMetaText(m.value)
-  // HABER HİSSİ: ağır haberde de müzik (hüzünlü / gergin) — elle «müzik yok» seçilirse o korunur
-  const mood = moodForNews({ categoryId: typeof d.categoryId === 'string' ? d.categoryId : null, title: draft.title, summary: draft.topic, breaking: d.isBreaking === true || d.breaking === true, sensitivity: sens })
-  const mm = moodMusic(meta.style, raw.music, mood)
   const grave =
     gravity === 'agir'
-      ? { sfx: GRAVE_DEFAULTS.sfx, voice: { name: meta.voice?.name ?? null, rate: GRAVE_DEFAULTS.rate } }
+      ? { music: GRAVE_DEFAULTS.music, sfx: GRAVE_DEFAULTS.sfx, voice: { name: meta.voice?.name ?? null, rate: GRAVE_DEFAULTS.rate } }
       : sens.level === 1
-        ? // «ciddi» haber (yaralı kaza, gözaltı, yangın): efekt yok
-          { sfx: false }
+        ? // «ciddi» haber (yaralı kaza, gözaltı, yangın): efekt yok, son dakika müziği yerine sakin yatak
+          { sfx: false, ...(meta.music === 'sondakika' ? { music: 'kurumsal' as const } : {}) }
         : {}
-  const p: StoryProject = { id: `st${randomBytes(8).toString('hex')}`, ...meta, ...(mm ? { music: mm } : {}), ...grave, gravity, newsId, assets, scenes: [], plannedAt: null, render: { ...EMPTY_RENDER }, createdBy: uid, createdAt: now, updatedAt: now }
+  const p: StoryProject = { id: `st${randomBytes(8).toString('hex')}`, ...meta, ...grave, gravity, newsId, assets, scenes: [], plannedAt: null, render: { ...EMPTY_RENDER }, createdBy: uid, createdAt: now, updatedAt: now }
   await col().doc(p.id).set(p)
   await audit(uid, 'create_from_news', p)
   return { ok: true, value: p }
