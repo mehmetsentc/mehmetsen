@@ -16,8 +16,8 @@ import { REEL_FPS, REEL_H, REEL_W, TYPE_CPS, buildTimeline, clickTimes, wrapLine
 import { audioFilterGraph, buildFxTrack, readWav, wavSeconds, writeWav } from './audio'
 import {
   FONT_MD, FONT_SERIF, FONT_XB, INTRO_SECONDS, OUTRO_SECONDS, RED, SAFE, WHITE,
-  audioDir, bedPath, clamp01, drawCover, endCard, ensureFonts, header, introOverlay, loadBrand, newCanvas,
-  presenterCard, progressBar, resolveFfmpegPath, resolveMusic, roundRectPath, signatureBrand, slantPath, span, spawnEncoder, videoFrames, voiceEnvelope,
+  audioDir, bedPath, clamp01, drawCover, endCard, ensureFonts, introOverlay, loadBrand, newCanvas,
+  brandWord, progressBar, resolveFfmpegPath, resolveMusic, roundRectPath, signatureBrand, slantPath, span, spawnEncoder, videoFrames,
 } from './reelTheme'
 import { PHOTO_H, photoRect, type CategoryLook } from './categoryLook'
 import type { ReelInput, ReelResult } from './renderReel'
@@ -33,13 +33,13 @@ class RenderBudgetError extends Error {
 const TEXT_X = 60
 /** Sağdaki beğen / yorum sütununa taşmaz. */
 const TEXT_W = REEL_W - TEXT_X - 150
-const CHIP_H = 62
+const CHIP_H = 52
 const CHIP_Y = PHOTO_H - 40
 const BUDGET_PROBE_FRAMES = 90
 
 /** Etiket: düz zemin; strip → solda kategori rengi şerit; pulse → yanıp sönen nokta (son dakika). */
 function chip(ctx: SKRSContext2D, x: number, y: number, text: string, c: { bg: string; fg: string; border?: string; strip?: string; pulse?: boolean }, t = 0): number {
-  ctx.font = `32px ${FONT_XB}`
+  ctx.font = `27px ${FONT_XB}`
   const lead = c.strip ? 14 : c.pulse ? 34 : 0
   const w = ctx.measureText(text).width + 44 + lead
   if (c.bg !== 'transparent') {
@@ -54,11 +54,11 @@ function chip(ctx: SKRSContext2D, x: number, y: number, text: string, c: { bg: s
     const k = 0.5 + 0.5 * Math.sin(t * 6)
     ctx.fillStyle = `rgba(255,255,255,${0.25 + 0.3 * k})`
     ctx.beginPath()
-    ctx.arc(x + 30, y + CHIP_H / 2, 10 + 6 * k, 0, Math.PI * 2)
+    ctx.arc(x + 28, y + CHIP_H / 2, 9 + 5 * k, 0, Math.PI * 2)
     ctx.fill()
     ctx.fillStyle = WHITE
     ctx.beginPath()
-    ctx.arc(x + 30, y + CHIP_H / 2, 9, 0, Math.PI * 2)
+    ctx.arc(x + 28, y + CHIP_H / 2, 8, 0, Math.PI * 2)
     ctx.fill()
   }
   if (c.border) {
@@ -91,16 +91,17 @@ export async function renderCategory(input: ReelInput & { look: CategoryLook }, 
   try {
     const voiceSec = wavSeconds(voiceWav)
     // ---- metin yerleşimi (görselin alt kenarından başlar)
-    const SS = 34
-    const SL = 46
+    // FERAH DÜZEN: başlık cümle düzeninde (tümü büyük harf değil), ölçülü boyut; özet küçük
+    const SS = 32
+    const SL = 44
     const m = createCanvas(10, 10).getContext('2d')
-    const headSrc = look.serif ? input.headline : input.headline.toLocaleUpperCase('tr-TR')
+    const headSrc = input.headline
     // uzun başlık kesilmesin: 3 satıra sığmazsa yazı küçülür, 4 satıra çıkar
     const fit = (size: number, max: number) => {
       m.font = `${size}px ${look.serif ? FONT_SERIF : FONT_XB}`
       return wrapLines((s) => m.measureText(s).width, headSrc, TEXT_W, max)
     }
-    const sizes = look.serif ? [66, 58, 52] : [64, 56, 50]
+    const sizes = look.serif ? [60, 54, 48] : [58, 52, 46]
     let HS = sizes[0]!
     let headLines = fit(HS, 3)
     for (const [k, size] of sizes.entries()) {
@@ -155,9 +156,7 @@ export async function renderCategory(input: ReelInput & { look: CategoryLook }, 
     const brand = await signatureBrand(await loadBrand(root), input.signature)
     const image: Image | null = input.media.kind === 'image' ? await loadImage(input.media.data) : null
     // videoda sunucu kartı yok (görüntünün üstünü kapatmasın)
-    const presenter = isVideo ? null : input.presenter ?? null
-    const presenterPhoto = presenter?.photo ? await loadImage(presenter.photo).catch(() => null) : null
-    const level = presenter ? voiceEnvelope(readWav(voiceWav), tl.voiceStart, tl.frames, REEL_FPS) : null
+    // sunucu adı / kartı ekranda yok (görüntüyü kapatmasın, ekran ferah kalsın)
     const R = isVideo ? { x: 0, y: 0, w: REEL_W, h: REEL_H, r: 0 } : photoRect(look.placement, !!look.band)
     const vid = input.media.kind === 'video' ? videoFrames(ffmpeg, input.media.path, tl.frames, R.w, R.h) : null
     const vidCanvas = createCanvas(R.w, R.h)
@@ -235,7 +234,9 @@ export async function renderCategory(input: ReelInput & { look: CategoryLook }, 
     }
 
     const cat = (look.chipText ?? (input.breaking ? 'SON DAKİKA' : input.category)).toLocaleUpperCase('tr-TR')
-    const placeLabel = look.placePill && input.place ? input.place.toLocaleUpperCase('tr-TR') : null
+    // konum rozeti yok: ekran ferah kalsın (il, etiket ve açıklamada zaten var)
+    const placeLabel: string | null = null
+    void placeLabel
     const headerY = HEADER_Y
     const { canvas, ctx } = newCanvas()
     const renderStart = Date.now()
@@ -348,7 +349,12 @@ export async function renderCategory(input: ReelInput & { look: CategoryLook }, 
         ctx.strokeRect(-260, -27, 520, 54)
         ctx.restore()
       }
-      header(ctx, brand, -140 + (headerY + 140) * span(t, Math.max(0, introS - 0.1), introS + 0.4), placeLabel)
+      // küçük logo (tek satır, sol üst)
+      {
+        const hy = -100 + (headerY + 100) * span(t, Math.max(0, introS - 0.1), introS + 0.4)
+        ctx.drawImage(brand.tile, SAFE.x, hy, 60, 60)
+        brandWord(ctx, brand, SAFE.x + 74, hy + 13, 34, 1, 260)
+      }
 
       // etiketler
       const k = span(t, tagIn, tagIn + 0.45)
@@ -392,9 +398,6 @@ export async function renderCategory(input: ReelInput & { look: CategoryLook }, 
         ctx.restore()
       }
 
-      if (presenter && level) {
-        presenterCard(ctx, presenter, presenterPhoto, look.accent, SAFE.x, headerY + 130, level[i] ?? 0, span(t, introS + 0.1, introS + 0.5) * (1 - span(t, tl.endStart - 0.4, tl.endStart)))
-      }
       introOverlay(ctx, brand, intro, t)
       endCard(ctx, brand, intro, t - tl.endStart, t, 'Haberin tamamı', outro)
       await enc.frame(canvas)
