@@ -11,7 +11,7 @@ import { promises as fs } from 'node:fs'
 import { getAdminFirestore, getAdminStorage } from '@/lib/firebase/admin'
 import { Collections } from '@/lib/firebase/collections'
 import { parsePersonas, personaFor } from './personas'
-import { isReelIntro, isReelMusic, isReelOutro, type ReelIntro, type ReelMusic, type ReelOutro } from './reelOptions'
+import { isReelMusic, isReelOutro, type ReelMusic, type ReelOutro } from './reelOptions'
 import { loadPresenterPhoto, planReel, reelSourceFromDoc, reelsEnabled, resolveReelMedia } from './reelService'
 import { DIGEST_TRANSITIONS, renderDigest, type DigestItem, type DigestTransition } from './renderDigest'
 import type { VideoSignature } from './reelTheme'
@@ -119,7 +119,8 @@ export async function buildDigest(o: DigestOptions): Promise<DigestRecord> {
       introVoiceWav: await v(introText),
       outroVoiceWav: await v(outroText),
       signature: sig,
-      intro: o.intro === 'list' ? 'list' : isReelIntro(o.intro) ? (o.intro as ReelIntro) : 'list',
+      // açılış logosu yok: toplu video da başlık listesiyle başlar (logo yalnız kapanışta)
+      intro: 'list',
       transition: DIGEST_TRANSITIONS.includes(o.transition as DigestTransition) ? (o.transition as DigestTransition) : 'fade',
       outro: isReelOutro(o.outro) ? (o.outro as ReelOutro) : 'logo',
       music: isReelMusic(o.music) ? (o.music as ReelMusic) : 'modern',

@@ -101,7 +101,8 @@ export async function renderCategory(input: ReelInput & { look: CategoryLook }, 
     const load = async (f: string) => readWav(await fs.readFile(path.join(adir, f)))
     const fx = buildFxTrack(
       {
-        intro: await load(`intro-${intro}.wav`),
+        // açılış logosu yok: «minimal» girişte açılış sesi de çalmaz (logo ve ses yalnız kapanışta)
+        intro: intro === 'minimal' ? { ...(await load('click.wav')), data: new Float32Array(0) } : await load(`intro-${intro}.wav`),
         outro: await load(outro === 'follow' ? 'outro-follow.wav' : outro === 'short' ? 'outro-short.wav' : 'outro-soft.wav'),
         click: await load('click.wav'),
         whooshUp: await load('whoosh-up.wav'),

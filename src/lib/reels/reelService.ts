@@ -26,7 +26,7 @@ import { extractImageUrl, isOwnContent, isSkippableForSocial } from '@/lib/socia
 import { directReel, scriptProblem } from './director'
 import { reelsEditorLlm } from './directorLlm'
 import { parsePersonas, personaFor, type ReelPersona } from './personas'
-import { isReelIntro, isReelMusic, isReelOutro, type ReelIntro, type ReelMusic, type ReelOutro, type ReelStyle } from './reelOptions'
+import { isReelMusic, isReelOutro, type ReelIntro, type ReelMusic, type ReelOutro, type ReelStyle } from './reelOptions'
 import { recordReel } from './reelLibrary'
 import { renderReel, type ReelMedia } from './renderReel'
 import { synthesizeReelVoiceEx } from './voice'
@@ -300,7 +300,10 @@ export async function planReel(src: ReelSource, opts: ReelBuildOptions = {}, one
   // Seslendirme tarzı: vefat → yavaş/müziksiz, asayiş → tarafsız, spor → enerjik …
   const toneId = toneForNews({ categoryId: src.categoryId, title: src.headline, summary: src.summary, breaking: src.breaking, sensitivity: classifySensitivity({ title: src.headline, summary: src.summary, body: src.body }) })
   const tone = resolveVoiceTone(toneId, settings.voiceTones)
-  const intro = isReelIntro(opts.intro) ? opts.intro : isReelIntro(settings.intro) ? settings.intro : 'soft'
+  // AÇILIŞ LOGOSU YOK (02.12.2026 kullanıcı kararı): haber videosu doğrudan haberle başlar; NaHaber logosu
+  // yalnız kapanışta. Kayıtlı ayar / stüdyo seçimi ne olursa olsun giriş «minimal» (logosuz, sessiz).
+  const intro: ReelIntro = 'minimal'
+  void settings.intro
   const outro = isReelOutro(opts.outro) ? opts.outro : isReelOutro(settings.outro) ? settings.outro : 'logo'
   const music = isReelMusic(opts.music)
     ? opts.music

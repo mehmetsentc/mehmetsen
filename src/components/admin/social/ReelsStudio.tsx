@@ -1020,9 +1020,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                       <p className="text-[10px] text-[rgb(var(--color-muted))]">Dinamik: haberde ses içeren video varsa seslendirmeden sonra videonun kendi sesi çalar (en fazla 25 sn).</p>
                     </Section>
                   ) : null}
-                  <Section title="Giriş efekti">
-                    <OptionGrid items={pv?.options.intros ?? ['soft', 'slide', 'perde', 'zoom', 'minimal']} value={intro} onChange={setIntro} labels={INTRO_TEXT} />
-                  </Section>
+                  <p className="mx-4 mt-3 rounded-lg bg-[rgb(var(--color-surface))] px-3 py-2 text-[11px] text-[rgb(var(--color-muted))]">Video doğrudan haberle başlar; NaHaber logosu yalnız kapanışta.</p>
                   <Section title="Çıkış efekti">
                     <OptionGrid items={pv?.options.outros ?? ['logo', 'follow', 'short']} value={outro} onChange={setOutro} labels={OUTRO_TEXT} />
                   </Section>
@@ -1084,7 +1082,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                     ) : null}
                   </Section>
                   <Section title="Giriş efekti">
-                    <OptionGrid items={['list', ...(pv?.options.intros ?? ['soft', 'slide', 'perde', 'zoom', 'minimal'])]} value={dIntro} onChange={setDIntro} labels={INTRO_TEXT} />
+                    <OptionGrid items={['list']} value={dIntro} onChange={setDIntro} labels={INTRO_TEXT} />
                   </Section>
                   <Section title="Haberler arası geçiş">
                     <div className="grid grid-cols-3 gap-1.5">
