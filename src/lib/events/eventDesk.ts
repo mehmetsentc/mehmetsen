@@ -319,8 +319,19 @@ export function buildDesk(
 
   // Farklı platformlarda aynı gün yayımlanan aynı etkinlik → tek kayıt (görselli, en güvenilir kaynak öne)
   // diğer platformların bilet sayfaları «offers» olarak kalır.
-  const accs = [...byDay.values()].sort((a, b) => accPriority(b) - accPriority(a))
+  // Yalnız aynı il + aynı gündekiler karşılaştırılır (eşleşme kuralı zaten bunu ister): ikili
+  // karşılaştırma bütün etkinliklerde değil, küçük gruplarda yapılır.
+  const groups = new Map<string, Acc[]>()
+  for (const a of byDay.values()) {
+    const g = `${a.citySlug}|${a._day}`
+    const list = groups.get(g) ?? []
+    list.push(a)
+    groups.set(g, list)
+  }
   const merged = new Set<Acc>()
+  for (const group of groups.values()) {
+  if (group.length < 2) continue
+  const accs = group.sort((a, b) => accPriority(b) - accPriority(a))
   for (let i = 0; i < accs.length; i++) {
     const w = accs[i]!
     if (merged.has(w)) continue
@@ -339,6 +350,7 @@ export function buildDesk(
       if (o.description.length > w.description.length && w.description.length < 40) w.description = o.description
       if (!w.organizer && o.organizer) w.organizer = o.organizer
     }
+  }
   }
   for (const [k, v] of byDay) if (merged.has(v)) byDay.delete(k)
 

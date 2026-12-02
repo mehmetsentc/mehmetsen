@@ -111,7 +111,16 @@ export function dedupeEvents(events: NaEvent[]): NaEvent[] {
 
 const DISPLAY_TIME_WINDOW_MIN = 2
 
+const foldCache = new Map<string, string>()
 function foldDisplay(value: string): string {
+  const hit = foldCache.get(value)
+  if (hit !== undefined) return hit
+  const out = foldDisplayRaw(value)
+  if (foldCache.size > 20_000) foldCache.clear()
+  foldCache.set(value, out)
+  return out
+}
+function foldDisplayRaw(value: string): string {
   return value
     .toLocaleLowerCase('tr-TR')
     .replace(/ı/g, 'i')
@@ -142,25 +151,25 @@ function venuesCompatible(a?: string, b?: string): boolean {
   return shorter.length >= 4 && longer.includes(shorter)
 }
 
+/**
+ * İstanbul günü ve dakikası. Türkiye 2016'dan beri sabit UTC+3 (yaz saati yok); eskiden her
+ * çağrıda iki Intl.DateTimeFormat kuruluyordu ve binlerce etkinliğin ikili karşılaştırmasında
+ * Etkinlik Masası'nı dakikalarca kilitliyordu. Sonuç ayrıca önbelleklenir.
+ */
+const IST_OFFSET_MS = 3 * 3600_000
+const dmCache = new Map<string, { date: string; minutes: number } | null>()
 function istanbulDateAndMinutes(iso: string): { date: string; minutes: number } | null {
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return null
-  const day = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Europe/Istanbul',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(date)
-  const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Europe/Istanbul',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).formatToParts(date)
-  const hour = Number(parts.find((part) => part.type === 'hour')?.value)
-  const minute = Number(parts.find((part) => part.type === 'minute')?.value)
-  if (!Number.isFinite(hour) || !Number.isFinite(minute)) return null
-  return { date: day, minutes: hour * 60 + minute }
+  const hit = dmCache.get(iso)
+  if (hit !== undefined) return hit
+  const t = new Date(iso).getTime()
+  let out: { date: string; minutes: number } | null = null
+  if (!Number.isNaN(t)) {
+    const d = new Date(t + IST_OFFSET_MS)
+    out = { date: d.toISOString().slice(0, 10), minutes: d.getUTCHours() * 60 + d.getUTCMinutes() }
+  }
+  if (dmCache.size > 20_000) dmCache.clear()
+  dmCache.set(iso, out)
+  return out
 }
 
 function biletixEventCode(url?: string): string | null {
