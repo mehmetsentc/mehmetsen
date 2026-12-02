@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { charactersInScene, characterSheetPrompt, parseCharacterPatch } from './characterModel'
+import { backgroundPrompt, charactersInScene, characterSheetPrompt, parseCharacterPatch } from './characterModel'
 import { parsePlan } from '@/lib/story/storyProject'
 
 describe('characterModel', () => {
@@ -35,5 +35,9 @@ describe('characterModel', () => {
     expect(plan.scenes[0]!.speaker).toBe('ch0123456789abcdef')
     expect(plan.scenes[1]!.speaker).toBeUndefined()
   })
+  it('arka plan tarifinden karakter adları ve Characters eki çıkar', () => {
+    expect(backgroundPrompt('Close up on Deneme Böcek near a tree in a park. Characters: Deneme Böcek', ['Deneme Böcek'])).toBe('Close up on the place near a tree in a park')
+    expect(backgroundPrompt('Deneme waves at kids', ['Deneme Böcek'])).toBe('the place waves at kids')
+    expect(backgroundPrompt('Characters: Ali', ['Ali'])).toBe('an empty scene')
+  })
 })
-

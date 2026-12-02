@@ -131,7 +131,10 @@ async function characterSceneImage(p: StoryProject, s: StoryScene, chars: VideoC
     import('@/lib/characters/characterStore'),
   ])
   const inScene = charactersInScene(chars, s.visual.prompt, s.speaker)
-  const bg = await generateIllustration(`${s.visual.prompt}. Background environment only: empty set, no people, no animals, no characters, no text`, p.style, p.format)
+  // Arka plan: karakter adları ve «Characters: …» eki tariften çıkarılır (FLUX adı yazıya döküyor,
+  // kişiyi de çiziyordu); «insansız» talimatı başa alınır. Karakterler üstüne ayrıca yerleştirilir.
+  const env = (await import('@/lib/characters/characterModel')).backgroundPrompt(s.visual.prompt, chars.map((c) => c.name))
+  const bg = await generateIllustration(`Empty background scenery only, absolutely no people, no humans, no faces, no animals, no characters, no text, no letters. Setting: ${env}`, p.style, p.format)
   const actors = []
   for (const c of inScene) {
     const r = c.cutout ? await loadRef(c.cutout.path).catch(() => null) : null

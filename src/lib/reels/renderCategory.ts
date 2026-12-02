@@ -69,16 +69,27 @@ export async function renderCategory(input: ReelInput & { look: CategoryLook }, 
   try {
     const voiceSec = wavSeconds(voiceWav)
     // ---- metin yerleşimi (görselin alt kenarından başlar)
-    const HS = look.serif ? 66 : 64
-    const HL = look.serif ? 76 : 72
     const SS = 34
     const SL = 46
     const m = createCanvas(10, 10).getContext('2d')
-    m.font = `${HS}px ${look.serif ? FONT_SERIF : FONT_XB}`
     const headSrc = look.serif ? input.headline : input.headline.toLocaleUpperCase('tr-TR')
-    const headLines = wrapLines((s) => m.measureText(s).width, headSrc, TEXT_W, 3)
+    // uzun başlık kesilmesin: 3 satıra sığmazsa yazı küçülür, 4 satıra çıkar
+    const fit = (size: number, max: number) => {
+      m.font = `${size}px ${look.serif ? FONT_SERIF : FONT_XB}`
+      return wrapLines((s) => m.measureText(s).width, headSrc, TEXT_W, max)
+    }
+    const sizes = look.serif ? [66, 58, 52] : [64, 56, 50]
+    let HS = sizes[0]!
+    let headLines = fit(HS, 3)
+    for (const [k, size] of sizes.entries()) {
+      HS = size
+      headLines = fit(size, k === 0 ? 3 : 4)
+      if (!headLines[headLines.length - 1]!.endsWith('…')) break
+    }
+    const HL = Math.round(HS * (look.serif ? 1.15 : 1.12))
     m.font = `${SS}px ${FONT_MD}`
-    const sumLines = wrapLines((s) => m.measureText(s).width, input.summary, TEXT_W, 2)
+    // dört satırlık başlıkta özet tek satır (alt kenardaki Instagram yazılarının altında kalmasın)
+    const sumLines = wrapLines((s) => m.measureText(s).width, input.summary, TEXT_W, headLines.length >= 4 ? 1 : 2)
     const headText = headLines.join('\n')
     const tl = buildTimeline(voiceSec, headText.length, introS, OUTRO_SECONDS[outro])
     const headY = CHIP_Y + CHIP_H + 26

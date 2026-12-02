@@ -132,3 +132,13 @@ export function newCharacter(id: string, by: string, now: number, p: CharacterPa
     approvedAt: null,
   }
 }
+
+/** Sahne tarifinden yalnız ortam: «Characters: …» eki ve karakter adları (tam ad, ilk ad) atılır. */
+export function backgroundPrompt(prompt: string, names: string[]): string {
+  let t = prompt.replace(/\s*\.?\s*characters?\s*:.*$/i, '')
+  for (const n of names) {
+    const parts = [n, n.split(/\s+/)[0] ?? ''].filter((x) => x.length >= 3)
+    for (const x of parts) t = t.replace(new RegExp(x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu'), 'the place')
+  }
+  return t.replace(/\s{2,}/g, ' ').trim().slice(0, 600) || 'an empty scene'
+}
