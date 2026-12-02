@@ -93,6 +93,27 @@
     },
     "src/app/api/admin/ad-studio/[id]/render/route.ts": {
       "memory": 3009
+    },
+    "src/app/api/admin/list-studio/[id]/render/route.ts": {
+      "memory": 3009
+    },
+    "src/app/api/admin/social/story-projects/[id]/render/route.ts": {
+      "memory": 3009
+    },
+    "src/app/api/admin/social/reels/render/route.ts": {
+      "memory": 3009
+    },
+    "src/app/api/admin/social/reels/digest/route.ts": {
+      "memory": 3009
+    },
+    "src/app/api/admin/social/media-projects/[id]/render/route.ts": {
+      "memory": 3009
+    },
+    "src/app/api/admin/video/projects/[id]/render/route.ts": {
+      "memory": 3009
+    },
+    "src/app/api/cron/reel-jobs-sweep/route.ts": {
+      "memory": 3009
     }
   },
   "crons": [
