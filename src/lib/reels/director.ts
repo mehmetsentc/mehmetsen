@@ -20,6 +20,8 @@ export type DirectorInput = {
   postType?: string | null
   /** REELS-13: the article text (plain), so the anchor script covers the story, not only the headline. */
   body?: string
+  /** Kategori kartının yazım talimatı (voiceTones.script) */
+  toneHint?: string
 }
 
 /**
@@ -85,6 +87,8 @@ export function directorPrompt(i: DirectorInput, persona: ReelPersona, oneSenten
           'geçmiş olayı en fazla tek cümleyle, tarihiyle ve geçmiş zamanla hatırlat ("20 Ekim\'de meydana gelen kazada…"); ' +
           'başlığı aynen tekrar etme, özetin cümlelerini kopyalama, kendi haber dilinle anlat; ' +
           'selamlama, "merhaba", "bu haberde", "detaylar linkte" gibi kalıplar kullanma. ') +
+      (i.toneHint ? `KATEGORİ TALİMATI: ${i.toneHint} ` : '') +
+      'SUNUM: global haber kanalı spikeri gibi; ilk cümle dinleyeni yakalayan kanca, sonra akıcı ve ritmik cümleler; son cümle haberi bağlayan net bir kapanış. ' +
       `Sunucu: ${persona.name} (${persona.title}). Yazım tarzı: ${persona.writingStyle} ` +
       'Yanıtı yalnızca JSON ver: {"style":"haber|spor|magazin|analiz","script":"..."}',
     user:

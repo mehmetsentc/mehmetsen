@@ -521,8 +521,43 @@ export function introOverlay(ctx: SKRSContext2D, brand: Brand, variant: ReelIntr
   ctx.restore()
 }
 
+/**
+ * MİNİ KAPANIŞ (varsayılan): haberin son görüntüsü kısılır, ortada küçük logo + kelime belirir,
+ * sonra her şey yumuşakça kararıp kaybolur. Büyük kart, çağrı, renkli şerit yok. Süre OUTRO_SECONDS.mini.
+ */
+export function miniEndCard(ctx: SKRSContext2D, brand: Brand, et: number, dur = 1.4): void {
+  if (et < 0) return
+  const veil = span(et, 0, 0.45)
+  const show = span(et, 0.1, 0.45) * (1 - span(et, dur - 0.55, dur - 0.15))
+  ctx.save()
+  ctx.fillStyle = `rgba(6,8,12,${0.5 * veil})`
+  ctx.fillRect(0, 0, REEL_W, REEL_H)
+  if (show > 0) {
+    const tile = 92
+    const ws = 40
+    const gap = 18
+    const ww = brandWordWidth(ctx, brand, ws)
+    const total = tile + (ww ? gap + ww : 0)
+    const x = (REEL_W - total) / 2
+    const y = REEL_H * 0.5 - tile / 2 + 10 * (1 - show)
+    ctx.save()
+    ctx.globalAlpha = show * 0.92
+    ctx.drawImage(brand.tile, x, y, tile, tile)
+    ctx.restore()
+    if (ww) brandWord(ctx, brand, x + tile + gap, y + (tile - ws * 1.15) / 2, ws, show * 0.92)
+  }
+  // son anda kararıp biter
+  const out = span(et, dur - 0.35, dur)
+  if (out > 0) {
+    ctx.fillStyle = `rgba(0,0,0,${out})`
+    ctx.fillRect(0, 0, REEL_W, REEL_H)
+  }
+  ctx.restore()
+}
+
 /** End card: soft cross-fade (or lift-in for slide). et = seconds since endStart. */
-export function endCard(ctx: SKRSContext2D, brand: Brand, variant: ReelIntro, et: number, t: number, cta = 'Haberin tamamı', outro: ReelOutro = 'logo'): void {
+export function endCard(ctx: SKRSContext2D, brand: Brand, variant: ReelIntro, et: number, t: number, cta = 'Haberin tamamı', outro: ReelOutro = 'mini'): void {
+  if (outro === 'mini') return miniEndCard(ctx, brand, et)
   if (et < -0.35) return
   ctx.save()
   if (variant === 'slide') ctx.translate(0, REEL_H * (1 - span(et, -0.35, 0.25)))

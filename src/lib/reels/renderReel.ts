@@ -88,7 +88,7 @@ export async function renderReel(input: ReelInput, opts: { root?: string; budget
   const ffmpeg = await resolveFfmpegPath()
   const style: ReelStyle = input.style ?? 'haber'
   const intro: ReelIntro = input.intro ?? 'soft'
-  const outro: ReelOutro = input.outro ?? 'logo'
+  const outro: ReelOutro = input.outro ?? 'mini'
   const music = resolveMusic(input.music, style, input.breaking)
   const introS = INTRO_SECONDS[intro]
   const accent = input.breaking ? RED : input.accent ?? STYLE_ACCENT[style]

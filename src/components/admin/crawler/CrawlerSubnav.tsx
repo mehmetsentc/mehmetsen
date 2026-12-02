@@ -8,7 +8,7 @@ const TABS = [
   { href: '/admin/crawler', label: 'Özet', exact: true },
   { href: '/admin/crawler/discover', label: 'Kaynak Keşfi' },
   { href: '/admin/crawler/sources', label: 'Kaynaklar' },
-  { href: '/admin/crawler/raw-articles', label: 'Ham Haberler' },
+  { href: '/admin/news?filter=raw', label: 'Ham Haberler' },
   { href: '/admin/crawler/clusters', label: 'Aynı Olay Haberleri' },
   { href: '/admin/crawler/queue', label: 'AI Öncesi Seçim' },
   { href: '/admin/crawler/ai-drafts', label: 'AI Taslakları' },

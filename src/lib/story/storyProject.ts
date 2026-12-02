@@ -528,7 +528,7 @@ export const isMusic = (v: unknown): v is StoryMusic => typeof v === 'string' &&
 /** GÖREV 46: the style draws animated headlines (genres) — the AI writes headline / sub for it. */
 export const hasHeadline = (style: StoryStyle | undefined): boolean => !!(style && STYLE_THEME[style]?.variant)
 /** Closing card «nahaber.com» length (s) appended to every video. */
-export const OUTRO_S = 2.6
+export const OUTRO_S = 1.8
 export const HEADLINE_MAX = 40
 export const SUB_MAX = 48
 
@@ -1034,7 +1034,7 @@ export function renderProblem(p: Pick<StoryProject, 'scenes' | 'style' | 'assets
 
 export function renderKeyFor(p: Pick<StoryProject, 'scenes' | 'style' | 'seriesLabel' | 'rights' | 'assets'> & { format?: StoryFormat; voice?: StoryVoice; music?: StoryMusic; sfx?: boolean; characterIds?: string[]; imageMode?: ImageMode; motion?: MotionPack; gravity?: 'agir' | null }): string {
   return hashKey([
-    'story-v12-cover-nowm',
+    'story-v13-mini-outro',
     resolvePack(p),
     p.voice?.name ?? null,
     p.voice?.rate ?? null,

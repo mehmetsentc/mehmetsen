@@ -104,6 +104,7 @@ const INTRO_TEXT: Record<string, [string, string]> = {
   minimal: ['Minimal', 'girişsiz'],
 }
 const OUTRO_TEXT: Record<string, [string, string]> = {
+  mini: ['Küçük logo (önerilen)', 'kaybolur · 1,4 sn'],
   logo: ['Logo + nahaber.com', '2 sn'],
   follow: ['Takip et çağrısı', '@nahaber_com'],
   short: ['Kısa kapanış', '1 sn'],
@@ -351,7 +352,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
   const [script, setScript] = useState('')
   const [scriptSource, setScriptSource] = useState<'ai' | 'rules' | 'studio' | null>(null)
   const [intro, setIntro] = useState('soft')
-  const [outro, setOutro] = useState('logo')
+  const [outro, setOutro] = useState('mini')
   const [music, setMusic] = useState('auto')
   // MÜZİK DEPOSU: '' = haberin kategorisinin müziği (otomatik)
   const [musicTrackId, setMusicTrackId] = useState('')
@@ -376,7 +377,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
   const [dTitle, setDTitle] = useState(DIGEST_TITLES[0]!)
   const [dIntro, setDIntro] = useState('list')
   const [dTransition, setDTransition] = useState('fade')
-  const [dOutro, setDOutro] = useState('logo')
+  const [dOutro, setDOutro] = useState('mini')
   const [dMusic, setDMusic] = useState('modern')
   const [dPersonaMode, setDPersonaMode] = useState<'single' | 'perStyle'>('single')
   // İmza: NaHaber / imzasız / özel (ad, @kullanıcı)
@@ -410,7 +411,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
     if (r.ok) {
       setPv(r.data)
       setIntro((v) => (v === 'soft' ? r.data.defaults.intro : v))
-      setOutro((v) => (v === 'logo' ? r.data.defaults.outro : v))
+      setOutro((v) => (v === 'mini' ? r.data.defaults.outro : v))
       setMusic((v) => (v === 'auto' ? r.data.defaults.music : v))
       setCover((v) => (v === 'foto' ? r.data.defaults.cover ?? 'foto' : v))
       setLayout((v) => (v === 'dinamik' ? r.data.defaults.layout ?? 'dinamik' : v))
@@ -840,7 +841,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                 {result.seconds ? <span className="rounded-full border border-[rgb(var(--color-border))] px-2.5 py-1">⏱ {result.seconds.toFixed(1)} sn</span> : null}
                 {result.persona ? <span className="rounded-full border border-[rgb(var(--color-border))] px-2.5 py-1">🎙 {result.persona.name} · {result.engine === 'gemini' ? 'Gemini' : voiceLabel(result.voice ?? '')}</span> : null}
                 {result.musicTrack ? <span className="rounded-full border border-[rgb(var(--color-border))] px-2.5 py-1">🎵 {result.musicTrack.name} · depo</span> : result.music ? <span className="rounded-full border border-[rgb(var(--color-border))] px-2.5 py-1">🎵 {MUSIC_TEXT[result.music]?.[0] ?? result.music}</span> : null}
-                {result.intro ? <span className="rounded-full border border-[rgb(var(--color-border))] px-2.5 py-1">✨ {INTRO_TEXT[result.intro]?.[0]} · {OUTRO_TEXT[result.outro ?? 'logo']?.[0]}</span> : null}
+                {result.intro ? <span className="rounded-full border border-[rgb(var(--color-border))] px-2.5 py-1">✨ {INTRO_TEXT[result.intro]?.[0]} · {OUTRO_TEXT[result.outro ?? 'mini']?.[0]}</span> : null}
                 {result.editor ? <span className="rounded-full border border-[rgb(var(--color-border))] px-2.5 py-1">📝 {result.editor === 'ai' ? 'AI editör' : result.editor === 'studio' ? 'Sizin metniniz' : 'Kural metni'}</span> : null}
               </div>
             ) : null}
@@ -1024,7 +1025,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                   ) : null}
                   <p className="mx-4 mt-3 rounded-lg bg-[rgb(var(--color-surface))] px-3 py-2 text-[11px] text-[rgb(var(--color-muted))]">Video doğrudan haberle başlar; NaHaber logosu yalnız kapanışta.</p>
                   <Section title="Çıkış efekti">
-                    <OptionGrid items={pv?.options.outros ?? ['logo', 'follow', 'short']} value={outro} onChange={setOutro} labels={OUTRO_TEXT} />
+                    <OptionGrid items={pv?.options.outros ?? ['mini', 'logo', 'follow', 'short']} value={outro} onChange={setOutro} labels={OUTRO_TEXT} />
                   </Section>
                   <Section title="Müzik" hint={<MusicPreview name={music} />}>
                     <label className="mb-2 block text-[11px]">
@@ -1111,7 +1112,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                     ) : null}
                   </Section>
                   <Section title="Çıkış efekti">
-                    <OptionGrid items={pv?.options.outros ?? ['logo', 'follow', 'short']} value={dOutro} onChange={setDOutro} labels={OUTRO_TEXT} />
+                    <OptionGrid items={pv?.options.outros ?? ['mini', 'logo', 'follow', 'short']} value={dOutro} onChange={setDOutro} labels={OUTRO_TEXT} />
                   </Section>
                   <Section title="Müzik" hint={<MusicPreview name={dMusic} />}>
                     <OptionGrid items={(pv?.options.music ?? Object.keys(MUSIC_TEXT)).filter((m) => m !== 'auto')} value={dMusic} onChange={setDMusic} labels={MUSIC_TEXT} />

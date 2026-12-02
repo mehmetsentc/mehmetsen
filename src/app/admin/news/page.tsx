@@ -4,6 +4,7 @@ import { TikTokPostDialog } from '@/components/admin/social/TikTokPostDialog'
 import { useCallback, useEffect, useMemo, useState, useRef, Suspense } from 'react'
 import { createPortal } from 'react-dom'
 import { useRouter, useSearchParams } from 'next/navigation'
+import { RawArticlesPanel } from '@/components/admin/crawler/RawArticlesPanel'
 import toast from 'react-hot-toast'
 import { logEditorialAction } from '@/lib/editorialAuditClient'
 import {
@@ -1343,6 +1344,10 @@ function AdminNewsDesktopPage() {
   const { can, user, loading: authLoading } = useCmsAuth()
   const router = useRouter()
   const searchParams = useSearchParams()
+  // HAM HABERLER sekmesi: ayrı bölüme gitmeden kaynaklardan gelen haberler bu sayfada
+  const rawTab = searchParams.get('filter') === 'raw'
+  const rawTabRef = useRef(rawTab)
+  rawTabRef.current = rawTab
   const categoryParam = searchParams.get('category') ?? ''
   const filterParam = searchParams.get('filter') ?? ''
   const qParam = searchParams.get('q') ?? ''
@@ -1488,6 +1493,7 @@ function AdminNewsDesktopPage() {
   }, [syncCategoryToUrl])
 
   const load = useCallback(async (page: number, searchOverride?: string) => {
+    if (rawTabRef.current) return
     const myGen = ++loadGenRef.current
     setLoading(true)
     const searchTerm = searchOverride !== undefined ? searchOverride : search
@@ -2351,11 +2357,21 @@ function AdminNewsDesktopPage() {
     [yerelOtherChips, subcategoryCounts, subcategoryFilter],
   )
 
+  // Ham Haberler sekmesinden haber sekmelerine dönünce listeyi tazele (sekmedeyken yüklenmedi)
+  const wasRawRef = useRef(rawTab)
+  useEffect(() => {
+    if (wasRawRef.current && !rawTab) void load(0)
+    wasRawRef.current = rawTab
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rawTab])
+
   return (
     <div className="flex flex-col">
       <CMSHeader
         title={
-          cityFilter
+          rawTab
+            ? 'Haberler — Ham Haberler'
+            : cityFilter
             ? `Haberler — ${getCityCategoryName(cityFilter)}`
             : subcategoryFilter
               ? `Haberler — ${getCategoryLabel(subcategoryFilter) || subcategoryFilter}`
@@ -2364,7 +2380,9 @@ function AdminNewsDesktopPage() {
                 : 'Haberler'
         }
         subtitle={
-          cityFilter
+          rawTab
+            ? 'Kaynak sitelerden toplanan haberler — seçip «AI ile yaz»; yazılanlar Onay Bekliyor sekmesine düşer'
+            : cityFilter
             ? `${getCityCategoryName(cityFilter)} il filtresi (tüm kategoriler, citySlug)`
             : subcategoryFilter
               ? `${getCategoryLabel(subcategoryFilter) || subcategoryFilter} alt kategori filtresi aktif`
@@ -2376,6 +2394,7 @@ function AdminNewsDesktopPage() {
         }
       />
       <div className="p-6 space-y-4">
+        {rawTab ? null : (<>
         {/* Category quick-filter chips — buttons (not Links) so soft-nav cannot freeze the row */}
         <div className="relative z-10 flex gap-1.5 overflow-x-auto pb-1 scrollbar-hide">
           <button
@@ -2535,13 +2554,16 @@ function AdminNewsDesktopPage() {
           </div>
         )}
 
+        </>)}
+
         {/* Filter tabs + search */}
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex gap-1 overflow-x-auto pb-1">
             {FILTERS.map(f => (
               <button key={f.id} onClick={() => {
                 setFilter(f.id)
-                const params = new URLSearchParams(searchParams.toString())
+                // ham haber sekmesinden dönerken onun filtreleri (kaynak, kuyruk…) taşınmasın
+                const params = new URLSearchParams(rawTab ? '' : searchParams.toString())
                 if (f.id === 'all') params.delete('filter')
                 else params.set('filter', f.id)
                 params.delete('category')
@@ -2549,7 +2571,7 @@ function AdminNewsDesktopPage() {
                 router.replace(qs ? `${ROUTES.ADMIN.NEWS}?${qs}` : ROUTES.ADMIN.NEWS, { scroll: false })
               }}
                 className={cn('flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-semibold whitespace-nowrap transition-all',
-                  filter === f.id
+                  filter === f.id && !rawTab
                     ? 'bg-blue-600 text-white shadow'
                     : 'border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]'
                 )}>
@@ -2559,7 +2581,20 @@ function AdminNewsDesktopPage() {
                 )}
               </button>
             ))}
+            <button
+              type="button"
+              onClick={() => router.replace(`${ROUTES.ADMIN.NEWS}?filter=raw`, { scroll: false })}
+              className={cn('flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-semibold whitespace-nowrap transition-all',
+                rawTab
+                  ? 'bg-blue-600 text-white shadow'
+                  : 'border border-dashed border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]'
+              )}
+              title="Kaynak sitelerden gelen, henüz yazılmamış haberler"
+            >
+              Ham Haberler
+            </button>
           </div>
+          {rawTab ? null : (<>
           <div className="relative flex items-center gap-2 ml-auto">
             <label className="sr-only" htmlFor="admin-news-sort">Sıralama</label>
             <div className="relative">
@@ -2618,7 +2653,9 @@ function AdminNewsDesktopPage() {
             <RefreshCw className={cn('h-3.5 w-3.5', loading && 'animate-spin')} />
           </button>
           <DeskSettingsButton settings={deskSettings} onChange={setDeskSettings} />
+          </>)}
         </div>
+        {rawTab ? <RawArticlesPanel embedded /> : (<>
         <DeskViewChips view={deskView} onView={(v) => { setDeskView(v); setFocusIdx(-1) }} fixCount={fixCount} sameCount={sameCount} />
 
         {/* Bulk actions */}
@@ -2770,6 +2807,7 @@ function AdminNewsDesktopPage() {
             onPage={(p) => { void load(p) }}
           />
         )}
+        </>)}
       </div>
 
       {editingPost && user && (

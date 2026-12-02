@@ -22,7 +22,7 @@ import { readingSeconds, type ReelAudioMode, type ReelTextStyle } from './reelTe
 import {
   FONT_MD, FONT_XB, RED, SAFE, STYLE_ACCENT, WHITE,
   audioDir, bedPath, brandBackground, clamp01, drawCover, ensureFonts, loadBrand, newCanvas,
-  resolveFfmpegPath, resolveMusic, roundRectPath, span, videoFrames, brandWord, brandWordWidth, signatureBrand,
+  resolveFfmpegPath, resolveMusic, roundRectPath, span, videoFrames, brandWord, brandWordWidth, signatureBrand, miniEndCard,
   type Brand, type ReelOutro, type ReelStyle,
 } from './reelTheme'
 import type { ReelInput, ReelResult } from './renderReel'
@@ -354,6 +354,7 @@ function soundPill(ctx: SKRSContext2D, label: string, k: number, y: number): voi
  * theme navy at the very end. No coloured stripes.
  */
 function endCard(ctx: SKRSContext2D, brand: Brand, et: number, outro: ReelOutro): void {
+  if (outro === 'mini') return miniEndCard(ctx, brand, et)
   if (et < 0) return
   const k = span(et, 0, 0.5)
   ctx.save()
@@ -490,7 +491,7 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
   ensureFonts(root)
   const ffmpeg = await resolveFfmpegPath()
   const style: ReelStyle = input.style ?? 'haber'
-  const outro: ReelOutro = input.outro ?? 'logo'
+  const outro: ReelOutro = input.outro ?? 'mini'
   const music = resolveMusic(input.music, style, input.breaking)
   const accent = input.breaking ? RED : input.accent ?? STYLE_ACCENT[style]
   const work = await fs.mkdtemp(path.join(os.tmpdir(), 'reeld-'))

@@ -1,4 +1,5 @@
 import { resolveVoiceTone, toneForNews, type VoiceToneId } from './voiceTones'
+import type { ProsodyMood } from './newsProsody'
 import { categoryLook, lookIdFor, type CategoryLookId } from './categoryLook'
 import 'server-only'
 
@@ -233,6 +234,8 @@ export type ReelPlan = {
   music: ReelMusic
   voice: string
   rate: number
+  /** haber tonlaması (giriş yükselir / sakin) */
+  mood?: ProsodyMood
   gemini: { style: string; voice: string; budgetUsd: number } | null
   /** Seslendirme tarzı kartı (kategori / hassasiyet) */
   tone?: VoiceToneId
@@ -276,12 +279,15 @@ export async function planReel(src: ReelSource, opts: ReelBuildOptions = {}, one
   const settings = await getReelVoiceSettings()
   const personas = parsePersonas(settings.personas)
   const ruleFirst = personaFor(personas, 'haber', opts.personaId)
+  // Seslendirme kartı (kategori / hassasiyet): ses, tonlama, AI yazım talimatı, hız, müzik
+  const toneId = toneForNews({ categoryId: src.categoryId, title: src.headline, summary: src.summary, breaking: src.breaking, sensitivity: classifySensitivity({ title: src.headline, summary: src.summary, body: src.body }) })
+  const tone = resolveVoiceTone(toneId, settings.voiceTones)
   const studioText = str(opts.voiceText).replace(/\s+/g, ' ')
   const dir =
     studioText && !scriptProblem(studioText, `${src.headline} ${src.summary} ${src.body ?? ''} ${studioText}`, NEWS_SCRIPT_MAX)
       ? { style: (await directReel({ title: src.headline, summary: src.summary, categoryId: src.categoryId, categoryLabel: src.category, breaking: src.breaking, postType: src.postType }, ruleFirst, null)).style, voiceText: studioText, source: 'studio' as const }
       : await directReel(
-          { title: src.headline, summary: src.summary, body: src.body ?? '', categoryId: src.categoryId, categoryLabel: src.category, breaking: src.breaking, postType: src.postType },
+          { title: src.headline, summary: src.summary, body: src.body ?? '', categoryId: src.categoryId, categoryLabel: src.category, breaking: src.breaking, postType: src.postType, toneHint: tone.script },
           ruleFirst,
           reelsEditorLlm(),
           { oneSentence },
@@ -297,14 +303,12 @@ export async function planReel(src: ReelSource, opts: ReelBuildOptions = {}, one
     persona: stylePersona,
   })
   const persona = opts.personaId ? stylePersona : branded.persona
-  // Seslendirme tarzı: vefat → yavaş/müziksiz, asayiş → tarafsız, spor → enerjik …
-  const toneId = toneForNews({ categoryId: src.categoryId, title: src.headline, summary: src.summary, breaking: src.breaking, sensitivity: classifySensitivity({ title: src.headline, summary: src.summary, body: src.body }) })
-  const tone = resolveVoiceTone(toneId, settings.voiceTones)
   // AÇILIŞ LOGOSU YOK (02.12.2026 kullanıcı kararı): haber videosu doğrudan haberle başlar; NaHaber logosu
   // yalnız kapanışta. Kayıtlı ayar / stüdyo seçimi ne olursa olsun giriş «minimal» (logosuz, sessiz).
   const intro: ReelIntro = 'minimal'
   void settings.intro
-  const outro = isReelOutro(opts.outro) ? opts.outro : isReelOutro(settings.outro) ? settings.outro : 'logo'
+  // 3 Ara 2026: varsayılan küçük kaybolan logo; eski kayıtlı varsayılan «logo» da mini sayılır
+  const outro = isReelOutro(opts.outro) ? opts.outro : isReelOutro(settings.outro) && settings.outro !== 'logo' ? settings.outro : 'mini'
   const music = isReelMusic(opts.music)
     ? opts.music
     : tone.music === 'none'
@@ -318,7 +322,15 @@ export async function planReel(src: ReelSource, opts: ReelBuildOptions = {}, one
     intro,
     outro,
     music,
-    voice: isValidVoiceName(opts.voice) ? opts.voice : persona.voice,
+    // SES: stüdyoda seçilen ses > ayarlardaki kategori sesi > elle seçilen sunucu / il sesi > kartın sesi
+    voice: isValidVoiceName(opts.voice)
+      ? opts.voice
+      : isValidVoiceName(settings.categoryVoices?.[src.categoryId])
+        ? settings.categoryVoices[src.categoryId]!
+        : opts.personaId || branded.source.voice !== 'style'
+          ? persona.voice
+          : tone.voice,
+    mood: tone.mood,
     rate: (opts.rate != null ? clampRate(opts.rate) : null) ?? clampRate(persona.rate * tone.rateFactor) ?? persona.rate,
     gemini: settings.geminiEnabled && persona.useGemini && persona.geminiStyle
       ? { style: tone.prompt, voice: persona.geminiVoice, budgetUsd: settings.geminiMonthlyUsd ?? 10 }
@@ -405,7 +417,7 @@ export async function resolveReelMedia(src: ReelSource, tag: string, storeKey: s
 
 function optionsHash(p: ReelPlan): string {
   return createHash('sha1')
-    .update(JSON.stringify([p.voiceText, p.voice, p.rate, p.persona.id, p.persona.showCard, p.intro, p.outro, p.music, p.style, !!p.gemini, ...(p.accent ? [p.accent, p.persona.name] : [])]))
+    .update(JSON.stringify([p.voiceText, p.voice, p.rate, p.mood ?? '', p.persona.id, p.persona.showCard, p.intro, p.outro, p.music, p.style, !!p.gemini, ...(p.accent ? [p.accent, p.persona.name] : [])]))
     .digest('hex')
     .slice(0, 16)
 }
@@ -619,7 +631,7 @@ export async function buildReelForNews(newsId: string, opts: ReelBuildOptions = 
 
   // REELS-T1: templates without a voice-over spend no TTS
   const spoken = withVoice
-    ? await synthesizeReelVoiceEx(plan.voiceText, AbortSignal.timeout(40_000), { voice: plan.voice, rate: plan.rate, gemini: plan.gemini })
+    ? await synthesizeReelVoiceEx(plan.voiceText, AbortSignal.timeout(40_000), { voice: plan.voice, rate: plan.rate, mood: plan.mood ?? 'lively', gemini: plan.gemini })
     : { wav: null, engine: undefined, note: '' }
   const resolved = await resolveReelMedia(src, newsId, newsId)
   let media = resolved.media

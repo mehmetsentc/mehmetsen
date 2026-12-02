@@ -10,6 +10,10 @@ import { cn } from '@/lib/utils'
 import { VOICE_TONES, VOICE_TONE_IDS, type VoiceToneId, type VoiceToneOverrides } from '@/lib/reels/voiceTones'
 import { reelsCall } from './reelsApi'
 
+/** Aynı fiyat katmanı (Standard = WaveNet, 4 $/1M karakter, ayda 4M ücretsiz) — ek maliyet yok. A, C, D kadın · B, E erkek */
+const VOICE_CHOICES = (['A', 'B', 'C', 'D', 'E'] as const).flatMap((l) => [`tr-TR-Wavenet-${l}`, `tr-TR-Standard-${l}`])
+const voiceLabel = (v: string) => v.replace('tr-TR-', '').replace('-', ' ') + (/[BE]$/.test(v) ? ' · erkek' : ' · kadın')
+
 const MUSIC_LABEL: Record<string, string> = { auto: 'Otomatik', none: 'Müzik yok', sakin: 'Sakin', modern: 'Modern', akustik: 'Akustik', kurumsal: 'Kurumsal', enerjik: 'Enerjik', sondakika: 'Son dakika', lofi: 'Lo-fi' }
 
 export function VoiceTonesPanel({ initial, onSaved }: { initial?: VoiceToneOverrides; onSaved?: () => void }) {
@@ -19,7 +23,7 @@ export function VoiceTonesPanel({ initial, onSaved }: { initial?: VoiceToneOverr
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial ?? {})
 
-  const set = (id: VoiceToneId, patch: Partial<{ prompt: string; rateFactor: number; music: string }>) =>
+  const set = (id: VoiceToneId, patch: Partial<{ prompt: string; script: string; voice: string; rateFactor: number; music: string }>) =>
     setDraft((d) => ({ ...d, [id]: { ...(d[id] ?? {}), ...patch } as VoiceToneOverrides[VoiceToneId] }))
   const reset = (id: VoiceToneId) =>
     setDraft((d) => {
@@ -41,7 +45,7 @@ export function VoiceTonesPanel({ initial, onSaved }: { initial?: VoiceToneOverr
     <div className="space-y-2 rounded-xl border border-[rgb(var(--color-border))] p-3">
       <div className="flex flex-wrap items-center gap-2">
         <p className="text-sm font-bold">Seslendirme tarzları</p>
-        <p className="text-[11px] text-[rgb(var(--color-muted))]">Haberin kategorisine ve hassasiyetine göre otomatik seçilir (vefat → yavaş, müziksiz · asayiş → tarafsız · spor → enerjik).</p>
+        <p className="text-[11px] text-[rgb(var(--color-muted))]">Haberin kategorisine ve hassasiyetine göre otomatik seçilir. Her kartın kendi sesi, spiker tonlaması (giriş yükselir, kapanış iner) ve AI yazım talimatı var.</p>
         <button
           type="button"
           disabled={!dirty || saving}
@@ -62,13 +66,23 @@ export function VoiceTonesPanel({ initial, onSaved }: { initial?: VoiceToneOverr
             <div key={id} className={cn('rounded-lg border border-[rgb(var(--color-border))]', open && 'sm:col-span-2')}>
               <button type="button" onClick={() => setOpenId(open ? null : id)} className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs">
                 <b>{base.label}</b>
-                <span className="text-[rgb(var(--color-muted))]">· {MUSIC_LABEL[o.music ?? base.music]} · hız ×{(o.rateFactor ?? base.rateFactor).toFixed(2)}</span>
+                <span className="text-[rgb(var(--color-muted))]">· {voiceLabel(o.voice ?? base.voice)} · {MUSIC_LABEL[o.music ?? base.music]} · hız ×{(o.rateFactor ?? base.rateFactor).toFixed(2)}</span>
                 {changed && <span className="ml-auto rounded bg-amber-100 px-1.5 text-[10px] font-bold text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">düzenlendi</span>}
               </button>
               {open && (
                 <div className="space-y-2 border-t border-[rgb(var(--color-border))] p-2.5">
                   <label className="block text-[11px] font-semibold">
-                    Okuma talimatı
+                    AI yazım talimatı (seslendirme metni bu kurala göre yazılır)
+                    <textarea
+                      value={o.script ?? base.script}
+                      maxLength={400}
+                      rows={3}
+                      onChange={(e) => set(id, { script: e.target.value })}
+                      className="mt-1 w-full rounded-md border border-[rgb(var(--color-border))] bg-transparent p-2 text-xs font-normal"
+                    />
+                  </label>
+                  <label className="block text-[11px] font-semibold">
+                    Okuma talimatı (Gemini sesi açıksa)
                     <textarea
                       value={o.prompt ?? base.prompt}
                       maxLength={400}
@@ -80,7 +94,15 @@ export function VoiceTonesPanel({ initial, onSaved }: { initial?: VoiceToneOverr
                   <div className="flex flex-wrap items-center gap-3 text-[11px] font-semibold">
                     <label className="flex items-center gap-2">
                       Hız ×{(o.rateFactor ?? base.rateFactor).toFixed(2)}
-                      <input type="range" min={0.85} max={1.15} step={0.01} value={o.rateFactor ?? base.rateFactor} onChange={(e) => set(id, { rateFactor: Number(e.target.value) })} />
+                      <input type="range" min={0.95} max={1.15} step={0.01} value={o.rateFactor ?? base.rateFactor} onChange={(e) => set(id, { rateFactor: Number(e.target.value) })} />
+                    </label>
+                    <label className="flex items-center gap-1">
+                      Ses
+                      <select value={o.voice ?? base.voice} onChange={(e) => set(id, { voice: e.target.value })} className="rounded-md border border-[rgb(var(--color-border))] bg-transparent px-1.5 py-0.5">
+                        {VOICE_CHOICES.map((v) => (
+                          <option key={v} value={v}>{voiceLabel(v)}</option>
+                        ))}
+                      </select>
                     </label>
                     <label className="flex items-center gap-1">
                       Müzik

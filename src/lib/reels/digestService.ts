@@ -98,8 +98,9 @@ export async function buildDigest(o: DigestOptions): Promise<DigestRecord> {
       const plan = await planReel(src, single ? { personaId: anchor.id } : {}, true)
       const p = single ? anchor : plan.persona
       const spoken = await synthesizeReelVoiceEx(plan.voiceText, AbortSignal.timeout(30_000), {
-        voice: p.voice,
+        voice: single ? p.voice : plan.voice,
         rate: p.rate,
+        mood: plan.mood ?? 'lively',
         gemini: settings.geminiEnabled && p.useGemini ? { style: p.geminiStyle, voice: p.geminiVoice, budgetUsd: settings.geminiMonthlyUsd ?? 10 } : null,
       })
       const { media, tmp } = await resolveReelMedia(src, `${ids[i]}-d`)
@@ -122,7 +123,7 @@ export async function buildDigest(o: DigestOptions): Promise<DigestRecord> {
       // açılış logosu yok: toplu video da başlık listesiyle başlar (logo yalnız kapanışta)
       intro: 'list',
       transition: DIGEST_TRANSITIONS.includes(o.transition as DigestTransition) ? (o.transition as DigestTransition) : 'fade',
-      outro: isReelOutro(o.outro) ? (o.outro as ReelOutro) : 'logo',
+      outro: isReelOutro(o.outro) ? (o.outro as ReelOutro) : 'mini',
       music: isReelMusic(o.music) ? (o.music as ReelMusic) : 'modern',
       presenter: single && anchor.showCard ? { name: anchor.name, title: anchor.title, photo: await loadPresenterPhoto(anchor.photoUrl) } : null,
     })

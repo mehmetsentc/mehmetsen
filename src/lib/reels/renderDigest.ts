@@ -93,7 +93,7 @@ export async function renderDigest(input: DigestInput, opts: { root?: string } =
     const introKind: ReelIntro | 'list' = input.intro ?? 'list'
     const introS = introKind === 'list' ? 0 : INTRO_SECONDS[introKind]
     const transition: DigestTransition = input.transition ?? 'fade'
-    const outroKind: ReelOutro = input.outro ?? 'logo'
+    const outroKind: ReelOutro = input.outro ?? 'mini'
     const titleDur = introS + Math.max(3.4, 0.45 + sec(v0) + 1.4)
     scenes.push({ kind: 'title', start: 0, dur: titleDur, voiceAt: introS + 0.45, index: -1 })
     cur = titleDur

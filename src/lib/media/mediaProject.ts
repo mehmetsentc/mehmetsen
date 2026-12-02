@@ -342,7 +342,7 @@ export const OUT_H = 1920
  * stereo, moov atom first — inside every platform's API requirements.
  */
 /** OUTRO-ALL: the nahaber.com closing card appended to every clip. */
-export const CLIP_OUTRO_S = 2.6
+export const CLIP_OUTRO_S = 1.8
 export interface ClipOutro {
   /** Still image (JPEG/PNG) of the closing card; scaled to the clip's size. */
   image: string

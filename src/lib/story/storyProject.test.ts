@@ -412,7 +412,7 @@ describe('Görev 46 — video türleri ve nahaber.com kapanışı', () => {
   })
   it('kapanış kartı süre hesabına girer', () => {
     const scenes = Array.from({ length: 2 }, (_, i) => ({ id: `s${i}aaa`, text: 'Kısa cümle.', highlights: [], label: null, visual: { kind: 'card' as const }, keepAudio: false, reason: null, need: null }))
-    expect(OUTRO_S).toBeGreaterThan(2)
+    expect(OUTRO_S).toBeGreaterThanOrEqual(1.5)
     expect(renderProblem({ scenes, style: 'haber', assets: [], targetMin: 1 })).toBeNull()
   })
 })

@@ -83,7 +83,7 @@ export async function renderCategory(input: ReelInput & { look: CategoryLook }, 
   const ffmpeg = await resolveFfmpegPath()
   const look = input.look
   const intro = input.intro ?? 'soft'
-  const outro = input.outro ?? 'logo'
+  const outro = input.outro ?? 'mini'
   const music = input.musicFile ? null : resolveMusic(input.music, input.style ?? 'haber', input.breaking)
   const introS = INTRO_SECONDS[intro]
   const voiceWav = input.voiceWav!

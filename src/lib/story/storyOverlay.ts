@@ -539,8 +539,9 @@ export function drawHeadline(ctx: SKRSContext2D, F: Frame, meta: SceneMeta, scen
 }
 
 /**
- * GÖREV 46 — closing card of every video: NaHaber mark, «nahaber.com», a small line, in the
- * colours of the video type. Still 10 % larger than the frame (drifts like the other stills).
+ * KAPANIŞ (3 Ara 2026, sade): koyu nötr zemin, ortada küçük NaHaber işareti + ince «nahaber.com».
+ * Büyük logo, renkli çizgi, çağrı cümlesi yok — göze batmadan kısa sürede kararıp biter
+ * (son sahne geçişi «fade»). Görüntü kareden %10 büyük (diğer kareler gibi hafif kayar).
  */
 export async function composeOutroStill(o: { style: StoryStyle; outFile: string; frame?: Frame; root?: string }): Promise<void> {
   const root = o.root ?? process.cwd()
@@ -548,42 +549,32 @@ export async function composeOutroStill(o: { style: StoryStyle; outFile: string;
   const F = o.frame ?? FRAMES.vertical
   const W = F.stillW
   const H = F.stillH
-  const th = STYLE_THEME[o.style]
-  const [c0, c1] = th.cardBg ?? ['#16203F', '#0B1020']
+  void o.style
   const canvas = createCanvas(W, H)
   const ctx = canvas.getContext('2d')
-  const g = ctx.createLinearGradient(0, 0, W * 0.3, H)
-  g.addColorStop(0, c0)
-  g.addColorStop(1, c1)
+  const g = ctx.createLinearGradient(0, 0, 0, H)
+  g.addColorStop(0, '#0E1116')
+  g.addColorStop(1, '#07090C')
   ctx.fillStyle = g
   ctx.fillRect(0, 0, W, H)
-  const rg = ctx.createRadialGradient(W / 2, H * 0.42, 10, W / 2, H * 0.42, Math.max(W, H) * 0.6)
-  rg.addColorStop(0, 'rgba(255,255,255,0.16)')
-  rg.addColorStop(1, 'rgba(255,255,255,0)')
-  ctx.fillStyle = rg
-  ctx.fillRect(0, 0, W, H)
   const vertical = F.h > F.w
-  const logoSize = vertical ? 300 : 260
-  const cy = vertical ? H * 0.4 : H * 0.36
+  const unit = Math.min(W, H)
+  const logoSize = Math.round(unit * (vertical ? 0.12 : 0.11))
+  const cy = H * 0.5
   try {
     const logo = await loadImage(await fs.readFile(path.join(root, 'src/lib/reels/assets/brand/logo-mark.png')))
-    ctx.drawImage(logo, W / 2 - logoSize / 2, cy - logoSize / 2 - (vertical ? 120 : 90), logoSize, logoSize)
+    ctx.globalAlpha = 0.92
+    ctx.drawImage(logo, W / 2 - logoSize / 2, cy - logoSize * 0.85, logoSize, logoSize)
+    ctx.globalAlpha = 1
   } catch (err) {
     // no logo file: the card still carries the address
     console.warn('[story] kapanış logosu okunamadı', err instanceof Error ? err.message : err)
   }
-  const accent = th.colors?.[0] ?? '#E30613'
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  ctx.fillStyle = '#FFFFFF'
-  ctx.font = `${vertical ? 150 : 140}px ${FONT_DISPLAY}`
-  ctx.fillText('nahaber.com', W / 2, cy + (vertical ? 170 : 130))
-  ctx.fillStyle = accent
-  rr(ctx, W / 2 - 110, cy + (vertical ? 270 : 220), 220, 12, 6)
-  ctx.fill()
-  ctx.fillStyle = 'rgba(255,255,255,0.82)'
-  ctx.font = `${vertical ? 46 : 42}px ${FONT_NOTE}`
-  ctx.fillText('Haberin devamı ve daha fazlası için', W / 2, cy + (vertical ? 350 : 290))
+  ctx.fillStyle = 'rgba(255,255,255,0.78)'
+  ctx.font = `${Math.round(unit * 0.045)}px ${FONT_NOTE}`
+  ctx.fillText('nahaber.com', W / 2, cy + logoSize * 0.55)
   await fs.writeFile(o.outFile, await canvas.encode('jpeg', 90))
 }
 

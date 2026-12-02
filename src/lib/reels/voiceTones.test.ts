@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { classifySensitivity } from '@/lib/social/sensitiveNews'
-import { parseVoiceToneOverrides, resolveVoiceTone, toneForNews } from './voiceTones'
+import { VOICE_TONES, parseVoiceToneOverrides, resolveVoiceTone, toneForNews } from './voiceTones'
 
 const t = (categoryId: string, title: string, breaking = false) => toneForNews({ categoryId, title, breaking, sensitivity: classifySensitivity({ title }) })
 
@@ -28,5 +28,15 @@ describe('seslendirme tarzı seçimi', () => {
     const o = parseVoiceToneOverrides({ spor: { rateFactor: 3, music: 'xx', prompt: '  Daha coşkulu  ' }, bilinmeyen: { prompt: 'x' } })
     expect(o).toEqual({ spor: { rateFactor: 1.15, prompt: 'Daha coşkulu' } })
     expect(resolveVoiceTone('spor', o).prompt).toBe('Daha coşkulu')
+    expect(parseVoiceToneOverrides({ vefat: { rateFactor: 0.88 } }).vefat?.rateFactor).toBe(0.95)
+  })
+  it('her kartın ayrı sesi, yazım talimatı var; ses Standard/WaveNet fiyatında', () => {
+    const ids = Object.keys(VOICE_TONES) as Array<keyof typeof VOICE_TONES>
+    for (const id of ids) {
+      expect(VOICE_TONES[id].voice).toMatch(/^tr-TR-(Standard|Wavenet)-[A-E]$/)
+      expect(VOICE_TONES[id].script.length).toBeGreaterThan(30)
+      expect(VOICE_TONES[id].rateFactor).toBeGreaterThanOrEqual(0.95)
+    }
+    expect(new Set(ids.map((id) => VOICE_TONES[id].voice)).size).toBeGreaterThanOrEqual(5)
   })
 })
