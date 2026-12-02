@@ -28,8 +28,10 @@ describe('categoryLook', () => {
     expect(categoryLook({ categoryId: 'asayis', grave: true }).id).toBe('asayis')
     expect(categoryLook({ categoryId: 'dunya', place: 'Almanya' }).second?.text).toBe('ALMANYA')
     expect(categoryLook({ categoryId: 'dunya' }).second).toBeNull()
-    expect(categoryLook({ categoryId: 'yerel-gundem', cityAccent: '#00acc1' }).chip.bg).toBe('#00acc1')
-    expect(categoryLook({ categoryId: 'gundem' }).second?.text).toBe('HABER')
+    expect(categoryLook({ categoryId: 'yerel-gundem', cityAccent: '#00acc1' }).chip.strip).toBe('#00acc1')
+    // okunurluk revizyonu: beyaz etiket + kategori şeridi; yanında ikinci renkli etiket yok
+    expect(categoryLook({ categoryId: 'gundem' }).second).toBeNull()
+    expect(categoryLook({ categoryId: 'asayis' }).chip).toMatchObject({ bg: '#ffffff', fg: '#111111' })
   })
   it('görsel ekranın 2/3ü', () => {
     expect(PHOTO_H).toBe(1280)

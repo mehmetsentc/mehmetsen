@@ -37,23 +37,45 @@ const CHIP_H = 62
 const CHIP_Y = PHOTO_H - 40
 const BUDGET_PROBE_FRAMES = 90
 
-function chip(ctx: SKRSContext2D, x: number, y: number, text: string, bg: string, fg: string, border?: string): number {
+/** Etiket: düz zemin; strip → solda kategori rengi şerit; pulse → yanıp sönen nokta (son dakika). */
+function chip(ctx: SKRSContext2D, x: number, y: number, text: string, c: { bg: string; fg: string; border?: string; strip?: string; pulse?: boolean }, t = 0): number {
   ctx.font = `32px ${FONT_XB}`
-  const w = ctx.measureText(text).width + 44
-  if (bg !== 'transparent') {
-    ctx.fillStyle = bg
+  const lead = c.strip ? 14 : c.pulse ? 34 : 0
+  const w = ctx.measureText(text).width + 44 + lead
+  if (c.bg !== 'transparent') {
+    ctx.fillStyle = c.bg
     ctx.fillRect(x, y, w, CHIP_H)
   }
-  if (border) {
-    ctx.strokeStyle = border
+  if (c.strip) {
+    ctx.fillStyle = c.strip
+    ctx.fillRect(x, y, 12, CHIP_H)
+  }
+  if (c.pulse) {
+    const k = 0.5 + 0.5 * Math.sin(t * 6)
+    ctx.fillStyle = `rgba(255,255,255,${0.25 + 0.3 * k})`
+    ctx.beginPath()
+    ctx.arc(x + 30, y + CHIP_H / 2, 10 + 6 * k, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = WHITE
+    ctx.beginPath()
+    ctx.arc(x + 30, y + CHIP_H / 2, 9, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  if (c.border) {
+    ctx.strokeStyle = c.border
     ctx.lineWidth = 3
     ctx.strokeRect(x + 1.5, y + 1.5, w - 3, CHIP_H - 3)
   }
-  ctx.fillStyle = fg
+  ctx.fillStyle = c.fg
   ctx.textBaseline = 'middle'
-  ctx.fillText(text, x + 22, y + CHIP_H / 2 + 2)
+  ctx.fillText(text, x + 22 + lead, y + CHIP_H / 2 + 2)
   return w
 }
+
+/** Logo satırı: Instagram / TikTok üst arayüzünün (kullanıcı adı, «Reels») altında. */
+const HEADER_Y = SAFE.top - 20
+/** Yazı bloğunun alt sınırı: altındaki açıklama ve düğmeler yazının üstüne gelmez. */
+const TEXT_BOTTOM = SAFE.bottom
 
 export async function renderCategory(input: ReelInput & { look: CategoryLook }, opts: { root?: string; budgetMs?: number } = {}): Promise<ReelResult> {
   const root = opts.root ?? process.cwd()
@@ -92,7 +114,12 @@ export async function renderCategory(input: ReelInput & { look: CategoryLook }, 
     const sumLines = wrapLines((s) => m.measureText(s).width, input.summary, TEXT_W, headLines.length >= 4 ? 1 : 2)
     const headText = headLines.join('\n')
     const tl = buildTimeline(voiceSec, headText.length, introS, OUTRO_SECONDS[outro])
-    const headY = CHIP_Y + CHIP_H + 26
+    // VİDEO: tam ekran (kırpmasız değil, ekranı doldurur); yazı bloğu alttan güvenli sınıra oturur.
+    // Fotoğraf: görsel üstte, yazı görselin altından başlar; sığmazsa yukarı kayar (alt sınır aşılmaz).
+    const isVideo = input.media.kind === 'video'
+    const blockH = CHIP_H + 26 + headLines.length * HL + (sumLines.length ? 40 + sumLines.length * SL : 0)
+    const chipY = isVideo ? TEXT_BOTTOM - blockH : Math.min(CHIP_Y, TEXT_BOTTOM - blockH)
+    const headY = chipY + CHIP_H + 26
     const sumY = headY + headLines.length * HL + 40
     const tagIn = Math.max(0.1, tl.typeStart - 0.3)
 
@@ -127,9 +154,11 @@ export async function renderCategory(input: ReelInput & { look: CategoryLook }, 
     // İMZA: NaHaber dışı imzada logo yerine imza
     const brand = await signatureBrand(await loadBrand(root), input.signature)
     const image: Image | null = input.media.kind === 'image' ? await loadImage(input.media.data) : null
-    const presenterPhoto = input.presenter?.photo ? await loadImage(input.presenter.photo).catch(() => null) : null
-    const level = input.presenter ? voiceEnvelope(readWav(voiceWav), tl.voiceStart, tl.frames, REEL_FPS) : null
-    const R = photoRect(look.placement, !!look.band)
+    // videoda sunucu kartı yok (görüntünün üstünü kapatmasın)
+    const presenter = isVideo ? null : input.presenter ?? null
+    const presenterPhoto = presenter?.photo ? await loadImage(presenter.photo).catch(() => null) : null
+    const level = presenter ? voiceEnvelope(readWav(voiceWav), tl.voiceStart, tl.frames, REEL_FPS) : null
+    const R = isVideo ? { x: 0, y: 0, w: REEL_W, h: REEL_H, r: 0 } : photoRect(look.placement, !!look.band)
     const vid = input.media.kind === 'video' ? videoFrames(ffmpeg, input.media.path, tl.frames, R.w, R.h) : null
     const vidCanvas = createCanvas(R.w, R.h)
     const vctx = vidCanvas.getContext('2d')
@@ -207,7 +236,7 @@ export async function renderCategory(input: ReelInput & { look: CategoryLook }, 
 
     const cat = (look.chipText ?? (input.breaking ? 'SON DAKİKA' : input.category)).toLocaleUpperCase('tr-TR')
     const placeLabel = look.placePill && input.place ? input.place.toLocaleUpperCase('tr-TR') : null
-    const headerY = look.band ? 126 : 96
+    const headerY = HEADER_Y
     const { canvas, ctx } = newCanvas()
     const renderStart = Date.now()
 
@@ -227,14 +256,21 @@ export async function renderCategory(input: ReelInput & { look: CategoryLook }, 
         if (!nx.done) {
           vidData.data.set(nx.value)
           vctx.putImageData(vidData, 0, 0)
-          if (!haveVid || i % 10 === 0) refreshBackdrop(vidCanvas)
+          // tam ekran videoda flu zemin görünmez: yenilemeye gerek yok
           haveVid = true
         }
       }
       ctx.drawImage(bg, 0, 0)
 
       // görsel
-      if (look.placement === 'kart') {
+      if (isVideo) {
+        if (haveVid) ctx.drawImage(vidCanvas, 0, 0)
+        const gt = ctx.createLinearGradient(0, 0, 0, 420)
+        gt.addColorStop(0, 'rgba(0,0,0,0.5)')
+        gt.addColorStop(1, 'rgba(0,0,0,0)')
+        ctx.fillStyle = gt
+        ctx.fillRect(0, 0, REEL_W, 420)
+      } else if (look.placement === 'kart') {
         ctx.save()
         if (look.glow) {
           ctx.shadowColor = look.accent
@@ -275,6 +311,13 @@ export async function renderCategory(input: ReelInput & { look: CategoryLook }, 
         ctx.fillStyle = gt
         ctx.fillRect(0, 0, REEL_W, 330)
       }
+      // okunurluk: yazı bloğunun arkası koyulaşır (görsel / video ne olursa olsun)
+      const gb = ctx.createLinearGradient(0, chipY - 320, 0, REEL_H)
+      gb.addColorStop(0, 'rgba(5,7,11,0)')
+      gb.addColorStop(0.45, 'rgba(5,7,11,0.78)')
+      gb.addColorStop(1, 'rgba(5,7,11,0.94)')
+      ctx.fillStyle = gb
+      ctx.fillRect(0, chipY - 320, REEL_W, REEL_H - chipY + 320)
       progressBar(ctx, mainP)
 
       // son dakika şeridi
@@ -312,14 +355,12 @@ export async function renderCategory(input: ReelInput & { look: CategoryLook }, 
       const slide = (1 - k) * -700
       if (look.skew) {
         ctx.fillStyle = look.accent
-        slantPath(ctx, -60 + slide, CHIP_Y - 24, 690, CHIP_H + 48, 34)
+        slantPath(ctx, -60 + slide, chipY - 24, 690, CHIP_H + 48, 34)
         ctx.fill()
       }
       let x = TEXT_X + slide
-      x += chip(ctx, x, CHIP_Y, cat, look.chip.bg, look.chip.fg, look.chip.border)
-      if (look.second) x += chip(ctx, x, CHIP_Y, look.second.text, look.second.bg, look.second.fg, look.second.border)
-      ctx.fillStyle = `rgba(255,255,255,${0.28 * k})`
-      ctx.fillRect(x + 24, CHIP_Y + CHIP_H / 2, Math.max(0, TEXT_X + TEXT_W - x - 24), 3)
+      x += chip(ctx, x, chipY, cat, look.chip, t)
+      if (look.second) x += 10 + chip(ctx, x + 10, chipY, look.second.text, look.second, t)
 
       // daktilo başlık
       const shown = Math.max(0, Math.min(headText.length, Math.floor((t - tl.typeStart) * TYPE_CPS)))
@@ -351,8 +392,8 @@ export async function renderCategory(input: ReelInput & { look: CategoryLook }, 
         ctx.restore()
       }
 
-      if (input.presenter && level) {
-        presenterCard(ctx, input.presenter, presenterPhoto, look.accent, SAFE.x, headerY + 130, level[i] ?? 0, span(t, introS + 0.1, introS + 0.5) * (1 - span(t, tl.endStart - 0.4, tl.endStart)))
+      if (presenter && level) {
+        presenterCard(ctx, presenter, presenterPhoto, look.accent, SAFE.x, headerY + 130, level[i] ?? 0, span(t, introS + 0.1, introS + 0.5) * (1 - span(t, tl.endStart - 0.4, tl.endStart)))
       }
       introOverlay(ctx, brand, intro, t)
       endCard(ctx, brand, intro, t - tl.endStart, t, 'Haberin tamamı', outro)

@@ -14,7 +14,7 @@ export type CategoryLookId =
   | 'gundem' | 'sondakika' | 'asayis' | 'yerel' | 'spor' | 'ekonomi' | 'siyaset' | 'dunya' | 'magazin'
   | 'teknoloji' | 'saglik' | 'egitim' | 'hava' | 'kultur' | 'tarim' | 'anma' | 'etkinlik'
 
-export type Chip = { text: string; bg: string; fg: string; border?: string }
+export type Chip = { text: string; bg: string; fg: string; border?: string; /** solda renkli şerit */ strip?: string; /** yanıp sönen nokta (son dakika) */ pulse?: boolean }
 
 export type CategoryLook = {
   id: CategoryLookId
@@ -43,27 +43,32 @@ export type CategoryLook = {
 }
 
 const RED = '#e31b23'
-const HABER: Chip = { text: 'HABER', bg: RED, fg: '#ffffff' }
-const solid = (bg: string, fg = '#ffffff') => ({ bg, fg })
+/**
+ * HABER PALETİ (Aralık 2026, okunurluk revizyonu): yayın kuruluşlarının dili — etiket beyaz zemin
+ * üstünde siyah büyük harf, solunda kategori rengi şerit (her renkte okunur); iki renkli etiket
+ * yan yana yok. Renkler koyu ve doygun (beyaz yazıyla en az 4.5:1). Son dakika: kırmızı etiket.
+ */
+const tag = (strip: string) => ({ bg: '#ffffff', fg: '#111111', strip })
+const PLACE: Chip = { text: '{place}', bg: 'rgba(17,17,17,0.72)', fg: '#ffffff', border: 'rgba(255,255,255,0.55)' }
 
 const BASE: Record<CategoryLookId, CategoryLook> = {
-  gundem: { id: 'gundem', placement: 'bant', accent: '#EF4444', chip: solid('#EF4444'), second: HABER, line: RED, serif: false, gray: false, placePill: true },
-  sondakika: { id: 'sondakika', placement: 'bant', accent: RED, chip: solid(RED), second: null, line: RED, serif: false, gray: false, band: true, placePill: true },
-  asayis: { id: 'asayis', placement: 'bant', accent: '#B45309', chip: solid('#B45309'), second: HABER, line: RED, serif: false, gray: false, placePill: true },
-  yerel: { id: 'yerel', placement: 'buyuk', accent: '#059669', chip: solid('#059669'), second: HABER, line: RED, serif: false, gray: false, placePill: true },
-  spor: { id: 'spor', placement: 'buyuk', accent: '#10B981', chip: { bg: 'transparent', fg: '#ffffff' }, second: null, line: '#10B981', serif: false, gray: false, skew: true, placePill: true },
-  ekonomi: { id: 'ekonomi', placement: 'kart', accent: '#F59E0B', chip: solid('#F59E0B', '#1c1300'), second: HABER, line: '#F59E0B', serif: false, gray: false, placePill: true },
-  siyaset: { id: 'siyaset', placement: 'kart', accent: '#7C3AED', chip: solid('#7C3AED'), second: null, line: '#A78BFA', serif: false, gray: false, placePill: true },
-  dunya: { id: 'dunya', placement: 'kart', accent: '#475569', chip: solid('#475569'), second: { text: '{place}', bg: '#ffffff', fg: '#111111' }, line: RED, serif: false, gray: false, placePill: false },
-  magazin: { id: 'magazin', placement: 'kart', accent: '#F472B6', chip: solid('#F472B6', '#3b0520'), second: null, line: '#F472B6', serif: false, gray: false, glow: true, placePill: true },
-  teknoloji: { id: 'teknoloji', placement: 'kart', accent: '#3B82F6', chip: solid('#3B82F6'), second: null, line: '#60A5FA', serif: false, gray: false, grid: true, placePill: true },
-  saglik: { id: 'saglik', placement: 'kart', accent: '#EC4899', chip: solid('#EC4899'), second: null, line: '#F9A8D4', serif: false, gray: false, placePill: true },
-  egitim: { id: 'egitim', placement: 'bant', accent: '#2563EB', chip: solid('#2563EB'), second: null, line: '#60A5FA', serif: false, gray: false, placePill: true },
-  hava: { id: 'hava', placement: 'bant', accent: '#0EA5E9', chip: solid('#0EA5E9'), second: null, line: '#38BDF8', serif: false, gray: false, placePill: true },
-  kultur: { id: 'kultur', placement: 'kart', accent: '#8B5CF6', chip: solid('#8B5CF6'), second: null, line: '#A78BFA', serif: true, gray: false, placePill: true },
-  tarim: { id: 'tarim', placement: 'bant', accent: '#65A30D', chip: solid('#65A30D'), second: null, line: '#A3E635', serif: false, gray: false, tint: 'rgba(120,80,0,0.18)', placePill: true },
-  anma: { id: 'anma', placement: 'kart', accent: '#3f3f46', chip: { bg: 'rgba(255,255,255,0.12)', fg: '#e4e4e7', border: 'rgba(255,255,255,0.3)' }, second: null, line: '#a1a1aa', serif: true, gray: true, ribbon: true, placePill: false, chipText: 'ANMA' },
-  etkinlik: { id: 'etkinlik', placement: 'buyuk', accent: '#8B5CF6', chip: solid('#8B5CF6'), second: { text: '{place}', bg: '#ffffff', fg: '#111111' }, line: '#C4B5FD', serif: false, gray: false, placePill: false },
+  gundem: { id: 'gundem', placement: 'bant', accent: '#D7141A', chip: tag('#D7141A'), second: null, line: RED, serif: false, gray: false, placePill: true },
+  sondakika: { id: 'sondakika', placement: 'bant', accent: RED, chip: { bg: RED, fg: '#ffffff', pulse: true }, second: null, line: RED, serif: false, gray: false, placePill: true, chipText: 'SON DAKİKA' },
+  asayis: { id: 'asayis', placement: 'bant', accent: '#1E3A8A', chip: tag('#1E3A8A'), second: null, line: RED, serif: false, gray: false, placePill: true },
+  yerel: { id: 'yerel', placement: 'buyuk', accent: '#0E7490', chip: tag('#0E7490'), second: null, line: RED, serif: false, gray: false, placePill: true },
+  spor: { id: 'spor', placement: 'buyuk', accent: '#15803D', chip: tag('#15803D'), second: null, line: '#22C55E', serif: false, gray: false, placePill: true },
+  ekonomi: { id: 'ekonomi', placement: 'kart', accent: '#B45309', chip: tag('#B45309'), second: null, line: '#F59E0B', serif: false, gray: false, placePill: true },
+  siyaset: { id: 'siyaset', placement: 'kart', accent: '#4C1D95', chip: tag('#4C1D95'), second: null, line: '#A78BFA', serif: false, gray: false, placePill: true },
+  dunya: { id: 'dunya', placement: 'kart', accent: '#1D4ED8', chip: tag('#1D4ED8'), second: PLACE, line: RED, serif: false, gray: false, placePill: false },
+  magazin: { id: 'magazin', placement: 'kart', accent: '#BE185D', chip: tag('#BE185D'), second: null, line: '#F472B6', serif: false, gray: false, placePill: true },
+  teknoloji: { id: 'teknoloji', placement: 'kart', accent: '#4338CA', chip: tag('#4338CA'), second: null, line: '#818CF8', serif: false, gray: false, placePill: true },
+  saglik: { id: 'saglik', placement: 'kart', accent: '#0F766E', chip: tag('#0F766E'), second: null, line: '#2DD4BF', serif: false, gray: false, placePill: true },
+  egitim: { id: 'egitim', placement: 'bant', accent: '#1D4ED8', chip: tag('#1D4ED8'), second: null, line: '#60A5FA', serif: false, gray: false, placePill: true },
+  hava: { id: 'hava', placement: 'bant', accent: '#0369A1', chip: tag('#0369A1'), second: null, line: '#38BDF8', serif: false, gray: false, placePill: true },
+  kultur: { id: 'kultur', placement: 'kart', accent: '#7E22CE', chip: tag('#7E22CE'), second: null, line: '#C084FC', serif: true, gray: false, placePill: true },
+  tarim: { id: 'tarim', placement: 'bant', accent: '#4D7C0F', chip: tag('#4D7C0F'), second: null, line: '#A3E635', serif: false, gray: false, placePill: true },
+  anma: { id: 'anma', placement: 'kart', accent: '#52525B', chip: tag('#52525B'), second: null, line: '#a1a1aa', serif: true, gray: true, ribbon: true, placePill: false, chipText: 'ANMA' },
+  etkinlik: { id: 'etkinlik', placement: 'buyuk', accent: '#9D174D', chip: tag('#9D174D'), second: PLACE, line: '#F472B6', serif: false, gray: false, placePill: false },
 }
 
 const fold = (s: string) => s.toLocaleLowerCase('tr-TR').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ı/g, 'i')
@@ -120,7 +125,7 @@ export function categoryLook(i: LookInput): CategoryLook {
   const second = i.grave && second0?.text === 'HABER' ? null : second0
   const local = fold(i.categoryId ?? '').startsWith('yerel')
   const accent = local && i.cityAccent && id === 'yerel' ? i.cityAccent : base.accent
-  return { ...base, accent, chip: id === 'yerel' && accent !== base.accent ? { ...base.chip, bg: accent } : base.chip, second }
+  return { ...base, accent, chip: id === 'yerel' && accent !== base.accent ? { ...base.chip, strip: accent } : base.chip, second }
 }
 
 /** Görsel alanı (1080×1920 tuvalde): ekranın 2/3'ü. */
@@ -128,7 +133,8 @@ export const PHOTO_H = 1280
 
 export function photoRect(p: PhotoPlacement, band: boolean): { x: number; y: number; w: number; h: number; r: number } {
   if (p === 'kart') {
-    const top = band ? 330 : 240 // logonun altından başlar
+    // logo satırı Instagram üst arayüzünün altında (SAFE.top); kart onun altından başlar
+    const top = band ? 360 : 340
     return { x: 36, y: top, w: 1008, h: PHOTO_H - top, r: 44 }
   }
   if (p === 'buyuk') return { x: 0, y: 0, w: 1080, h: PHOTO_H + 90, r: 0 }
