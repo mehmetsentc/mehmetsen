@@ -37,14 +37,15 @@ export function CharacterStudio() {
   const [form, setForm] = useState<Form>(EMPTY)
   const [busy, setBusy] = useState<null | 'create' | 'gen' | 'approve' | 'save' | 'presenter'>(null)
   const [voices, setVoices] = useState<VoiceRow[]>([])
-  const [tab, setTab] = useState<'onayli' | 'taslak'>('onayli')
+  const [tab, setTab] = useState<'hazir' | 'onayli' | 'taslak'>('hazir')
 
   const load = useCallback(async () => {
     setLoading(true)
     const r = await reelsCall<{ characters: VideoCharacter[]; free: boolean }>('GET', '/api/admin/characters?status=all')
     setLoading(false)
     if (!r.ok) return toast.error(r.error)
-    setList(r.data.characters.filter((c) => c.status !== 'arsiv'))
+    const live = r.data.characters.filter((c) => c.status !== 'arsiv')
+    setList(live)
     setFree(r.data.free)
   }, [])
   useEffect(() => {
@@ -99,8 +100,9 @@ export function CharacterStudio() {
     setSel(null)
     setForm({ name: pr.name, description: pr.description, personality: pr.personality, style: pr.style, role: pr.role, voice: { name: v?.name ?? null, rate: 1.05 } })
     toast.success(`${pr.name} forma eklendi — isterseniz değiştirin, sonra «Karakteri çiz»`)
+    document.getElementById('karakter-formu')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
-  const [presetGroup, setPresetGroup] = useState<(typeof PRESET_GROUPS)[number]>('Haber')
+  const [presetGroup, setPresetGroup] = useState<(typeof PRESET_GROUPS)[number]>('Hayvanlar')
 
   const shown = useMemo(() => list.filter((c) => (tab === 'onayli' ? c.status === 'onayli' : c.status === 'taslak')), [list, tab])
 
@@ -115,9 +117,12 @@ export function CharacterStudio() {
           <p className="rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-900 dark:bg-emerald-900/30 dark:text-emerald-100">Sıfır maliyet: çizimler Cloudflare'in günlük ücretsiz kotasıyla yapılır.</p>
         ) : null}
         <div className="flex items-center gap-2">
+          <button type="button" onClick={() => setTab('hazir')} className={cn('rounded-full border px-3 py-1 text-xs font-bold', tab === 'hazir' ? 'border-blue-600 bg-blue-600 text-white' : 'border-[rgb(var(--color-border))]')}>
+            ✨ Hazır karakterler ({CHARACTER_PRESETS.length})
+          </button>
           {(['onayli', 'taslak'] as const).map((t) => (
             <button key={t} type="button" onClick={() => setTab(t)} className={cn('rounded-full border px-3 py-1 text-xs font-bold', tab === t ? 'border-blue-600 bg-blue-600 text-white' : 'border-[rgb(var(--color-border))]')}>
-              {t === 'onayli' ? 'Onaylı karakterler' : 'Taslaklar'} ({list.filter((c) => c.status === t).length})
+              {t === 'onayli' ? 'Karakterlerim' : 'Taslaklar'} ({list.filter((c) => c.status === t).length})
             </button>
           ))}
           <button type="button" onClick={() => pick(null)} className="ml-auto flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-bold text-white">
@@ -127,25 +132,30 @@ export function CharacterStudio() {
             <RefreshCw className={cn('h-3.5 w-3.5', loading && 'animate-spin')} />
           </button>
         </div>
-        <div className="rounded-xl border border-[rgb(var(--color-border))] p-3">
-          <div className="mb-2 flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 text-xs font-black">Hazır karakterler</span>
-            {PRESET_GROUPS.map((g) => (
-              <button key={g} type="button" onClick={() => setPresetGroup(g)} className={cn('rounded-full border px-2.5 py-0.5 text-[11px] font-bold', presetGroup === g ? 'border-blue-600 bg-blue-600 text-white' : 'border-[rgb(var(--color-border))]')}>
-                {g}
-              </button>
-            ))}
-            <span className="ml-auto text-[10px] text-[rgb(var(--color-muted))]">Tıklayın → forma dolar → «Karakteri çiz» (ücretsiz)</span>
+        {tab === 'hazir' ? (
+          <div className="space-y-3">
+            <p className="rounded-lg bg-[rgb(var(--color-surface))] px-3 py-2 text-xs text-[rgb(var(--color-muted))]">
+              Bir karakter seçin → sağdaki forma dolar (ad, görünüş, kişilik, ses) → isterseniz değiştirin → <b>Karakteri çiz</b>. Çizim ücretsizdir; beğendiğiniz görseli onaylayınca videolarda kullanılır. Süper kahramanlar özgündür, bilinen kahramanlara benzetilmez.
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {PRESET_GROUPS.map((g) => (
+                <button key={g} type="button" onClick={() => setPresetGroup(g)} className={cn('rounded-full border px-3 py-1 text-xs font-bold', presetGroup === g ? 'border-fuchsia-600 bg-fuchsia-600 text-white' : 'border-[rgb(var(--color-border))]')}>
+                  {g} ({CHARACTER_PRESETS.filter((p) => p.group === g).length})
+                </button>
+              ))}
+            </div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+              {CHARACTER_PRESETS.filter((pr) => pr.group === presetGroup).map((pr) => (
+                <button key={pr.id} type="button" onClick={() => applyPreset(pr)} className={cn('flex flex-col gap-1.5 rounded-xl border p-3 text-left transition hover:border-blue-400', !sel && form.name === pr.name ? 'border-blue-600 ring-2 ring-blue-200' : 'border-[rgb(var(--color-border))]')}>
+                  <span className="text-3xl leading-none" aria-hidden="true">{pr.emoji}</span>
+                  <span className="text-sm font-black">{pr.name}</span>
+                  <span className="line-clamp-3 text-[11px] text-[rgb(var(--color-muted))]">{pr.description.split(';')[0]}</span>
+                  <span className="mt-auto text-[11px] font-bold text-blue-600">Bunu kullan →</span>
+                </button>
+              ))}
+            </div>
           </div>
-          <div className="flex flex-wrap gap-1.5">
-            {CHARACTER_PRESETS.filter((pr) => pr.group === presetGroup).map((pr) => (
-              <button key={pr.id} type="button" onClick={() => applyPreset(pr)} title={pr.description} className="flex items-center gap-1 rounded-lg border border-[rgb(var(--color-border))] px-2 py-1 text-xs font-semibold hover:border-blue-400">
-                <span>{pr.emoji}</span> {pr.name}
-              </button>
-            ))}
-          </div>
-        </div>
-        {loading ? (
+        ) : loading ? (
           <div className="flex items-center gap-2 py-10 text-sm text-[rgb(var(--color-muted))]"><Loader2 className="h-4 w-4 animate-spin" /> Yükleniyor…</div>
         ) : shown.length === 0 ? (
           <p className="rounded-xl border border-dashed border-[rgb(var(--color-border))] px-4 py-10 text-center text-sm text-[rgb(var(--color-muted))]">
@@ -173,7 +183,7 @@ export function CharacterStudio() {
         )}
       </section>
 
-      <aside className="space-y-3 rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-4">
+      <aside id="karakter-formu" className="space-y-3 rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-4">
         <p className="text-sm font-black">{sel ? `${sel.name} ${sel.status === 'onayli' ? '· onaylı' : '· taslak'}` : 'Metinden yeni karakter'}</p>
         <label className="block text-xs font-semibold">Ad
           <input className={field} value={form.name} maxLength={40} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="ör. Tonton Böcek" />
