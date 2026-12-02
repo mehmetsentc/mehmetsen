@@ -67,7 +67,11 @@ export async function addTrack(uid: string, raw: Record<string, unknown>, now = 
       p.on('close', (c) => (clearTimeout(t), resolve(c === 0)))
       p.on('error', () => (clearTimeout(t), resolve(false)))
     })
-    if (!ok) return { ok: false, status: 422, message: 'Müzik dosyası okunamadı (MP3 / M4A / WAV olmalı)' }
+    if (!ok) {
+      // adres (erişim anahtarı içerir) loga yazılmaz; yalnız ffmpeg hatası
+      console.warn('[music-library] ffmpeg failed:', err.replace(/https?:\/\/\S+/g, '<url>').slice(-300) || 'no output')
+      return { ok: false, status: 422, message: 'Müzik dosyası okunamadı (MP3 / M4A / WAV olmalı)' }
+    }
     const buf = await fs.readFile(out)
     if (buf.byteLength < 4_000) return { ok: false, status: 422, message: 'Müzik çok kısa ya da boş' }
     // süre: AAC çıktısını yeniden okumadan bayt hızından (160 kbit/s)
