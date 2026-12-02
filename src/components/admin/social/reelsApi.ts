@@ -55,6 +55,8 @@ export async function runReelJob(
   const first = started.data.job
   // an older server that answers synchronously: wrap the body as a finished job
   if (!first?.jobId) return { ok: true, job: { jobId: '', status: 'done', result: started.data, error: null, httpStatus: 200 } }
+  // ÜRETİM TAKİBİ: sağ alttaki panel işi hemen gösterir; sayfadan ayrılsanız da iş sunucuda sürer
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('nahaber:job-started', { detail: { jobId: first.jobId } }))
   const t0 = Date.now()
   let job: ReelJobState = first
   let misses = 0

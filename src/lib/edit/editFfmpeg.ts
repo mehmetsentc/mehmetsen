@@ -59,6 +59,8 @@ export interface BuildInput {
   duckUnderVoice?: boolean
   /** H.264 CRF (düşük = daha kaliteli, daha büyük dosya). Varsayılan 21. */
   crf?: number
+  /** x264 hızı; uzun tek parça videolarda «superfast» (süre sınırına yetişir). Varsayılan veryfast. */
+  preset?: 'veryfast' | 'superfast' | 'ultrafast'
 }
 
 const sec = (ms: number) => (ms / 1000).toFixed(3)
@@ -255,7 +257,7 @@ export function editFfmpegArgs(a: BuildInput): string[] {
   }
 
   args.push('-filter_complex', f.join(';'), '-map', '[v]', '-map', '[a]')
-  args.push('-c:v', 'libx264', '-preset', 'veryfast', '-crf', String(a.crf ?? 21), '-profile:v', 'high', '-g', '60', '-keyint_min', '60', '-sc_threshold', '0', '-r', '30')
+  args.push('-c:v', 'libx264', '-preset', a.preset ?? 'veryfast', '-crf', String(a.crf ?? 21), '-profile:v', 'high', '-g', '60', '-keyint_min', '60', '-sc_threshold', '0', '-r', '30')
   args.push('-c:a', 'aac', '-b:a', '128k', '-ar', '48000', '-ac', '2', '-movflags', '+faststart', a.output)
   return args
 }

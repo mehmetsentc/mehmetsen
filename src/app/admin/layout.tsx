@@ -10,6 +10,7 @@ import { MobileAdminBottomNav } from '@/components/admin/mobile/MobileAdminBotto
 import { MobileCreateSheet } from '@/components/admin/mobile/MobileCreateSheet'
 import { MobileSearchSheet } from '@/components/admin/mobile/MobileSearchSheet'
 import { MobileNotificationsSheet } from '@/components/admin/mobile/MobileNotificationsSheet'
+import { JobTracker } from '@/components/admin/JobTracker'
 
 /** Keep gazette paper-lock tokens off the CMS, including the auth spinner. */
 function IsolateAdminFromNewspaperTheme() {
@@ -50,6 +51,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               <MobileCreateSheet />
               <MobileSearchSheet />
               <MobileNotificationsSheet />
+              <JobTracker />
             </div>
           </div>
         </MobileAdminProvider>

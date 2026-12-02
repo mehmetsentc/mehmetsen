@@ -216,6 +216,7 @@ export interface EditRenderOptions {
   duckUnderVoice?: boolean
   /** H.264 CRF; reklamlar 17 ile daha yüksek kalitede kodlanır */
   crf?: number
+  preset?: 'veryfast' | 'superfast' | 'ultrafast'
 }
 
 /** kısa kenarı `short` olacak şekilde tuvali küçültür (çift sayılar) */
@@ -367,7 +368,7 @@ export async function renderEditProject(p: EditProject, key: string, onStep?: (s
     const out = path.join(dir, 'out.mp4')
     const jpg = path.join(dir, 'cover.jpg')
     onStep?.('video birleştiriliyor')
-    await run(ffmpeg, editFfmpegArgs({ W, H, clips, texts, audio, outro, output: out, duckUnderVoice: opts.duckUnderVoice, crf: opts.crf }), FFMPEG_TIMEOUT_MS)
+    await run(ffmpeg, editFfmpegArgs({ W, H, clips, texts, audio, outro, output: out, duckUnderVoice: opts.duckUnderVoice, crf: opts.crf, preset: opts.preset }), FFMPEG_TIMEOUT_MS)
     await run(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-ss', Math.min(1, tl.total / 2000).toFixed(2), '-i', out, '-frames:v', '1', '-q:v', '3', jpg], 60_000).catch(() => '')
 
     onStep?.('yükleniyor')

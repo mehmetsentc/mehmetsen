@@ -1300,7 +1300,7 @@ function VideoOutput({ l, patch, flush, takeServer, reload }: StepProps & { relo
         // tek parça: bölümler arası gerçek geçişler, tek iş
         const t0 = Date.now()
         setProgress('Video tek parça üretiliyor…')
-        const r = await runReelJob(`${API}/${l.id}/render`, { whole: true }, (ms) => setProgress(`Video tek parça üretiliyor… ${Math.round(ms / 1000)} sn`))
+        const r = await runReelJob(`${API}/${l.id}/render`, { whole: true }, (ms) => setProgress(`Video tek parça üretiliyor… ${Math.round(ms / 1000)} sn · sayfadan ayrılabilirsiniz, hazır olunca bildirim gelir`))
         if (!r.ok) toast.error(r.error)
         else toast.success(`Video hazır (${Math.round((Date.now() - t0) / 1000)} sn)`)
         await reload()

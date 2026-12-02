@@ -207,8 +207,12 @@ export const REEL_JOB_HANDLERS = {
       const sfx = await S.ensureSfx(names)
       const c = M.compileWhole(l, (n) => sfx.get(n) ?? null)
       if (!c) throw new Error('Video derlenemedi (medya eksik)')
+      // tek parça etkinlik videosu (≤ 150 sn) tek ffmpeg geçişinde kodlanır: «veryfast» 80 sn'lik videoda
+      // 10 dk sınırını aşıyordu (canlı: «zaman aşımı»). superfast ~2 kat hızlı; kalite CRF 19 ile korunur.
       const out = await renderEditProject(c.project, key, undefined, {
-        crf: 18,
+        crf: 19,
+        preset: 'superfast',
+        fitSource: true,
         duckUnderVoice: c.duck,
         drawText: async (t, W, H, file, root) => {
           const o = c.overlays.get(t.id)
