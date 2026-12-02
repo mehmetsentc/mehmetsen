@@ -39,7 +39,8 @@ export function AiPublishConfirmModal({
           turda yazılır.
         </p>
         <p className="rounded-lg bg-emerald-50 px-3 py-2 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
-          Yazım bitene kadar bu pencere açık kalır. Bitenler{' '}
+          Yazım <strong>arka planda</strong> sürer; bu pencere hemen kapanır, sayfadan ayrılabilirsiniz.
+          Her haber hazır oldukça sağ altta bildirim gelir. Bitenler{' '}
           <strong>Yayın Odası → Onay Bekliyor</strong> altında görünür.
         </p>
         <label className="flex items-start gap-2">

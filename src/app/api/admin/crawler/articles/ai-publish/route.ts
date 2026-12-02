@@ -14,7 +14,8 @@ import type { RawArticleListQuery, RawArticleSort } from '@/services/crawler/sto
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
-export const maxDuration = 300
+// arka plan yazımı (background: true) yanıt verildikten sonra aynı fonksiyonda sürer
+export const maxDuration = 800
 
 function parseDate(value: unknown): Date | null {
   if (typeof value !== 'string' || !value) return null
@@ -151,6 +152,13 @@ export async function POST(request: Request) {
 
     const waiting = drainQueued ? [] : await store.listEditorAiQueued(AI_PUBLISH_BATCH_CAP)
     const merged = [...new Set([...ids, ...waiting.map((row) => row.id)])].slice(0, AI_PUBLISH_BATCH_CAP)
+
+    // ARKA PLAN YAZIMI: pencere hemen kapanır; her haber bitince Üretimler paneli bildirir.
+    if (body.background === true && merged.length) {
+      const { startAiWriteJob } = await import('@/services/crawler/editorial/aiWriteJob')
+      const job = await startAiWriteJob({ store, ids: merged, by: auth.uid })
+      return NextResponse.json({ job, queued: merged.length, requested, blocked }, { status: 202 })
+    }
     const result = merged.length
       ? await publishRawArticlesWithAi({ store, ids: merged })
       : { published: 0, drafted: 0, skipped: 0, failed: 0, results: [], crawlerDispatchEnabled: false }

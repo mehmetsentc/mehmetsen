@@ -11,9 +11,42 @@ export type TrackedJob = {
   finishedAt: number | null
   error: string | null
   outputUrl: string | null
+  /** Arka plan AI yazımı: biten haberler (bildirim için) */
+  progress?: AiWriteProgress | null
+}
+
+/** Arka plan AI yazımında biten bir haber — başlık + düzenleme bağlantısı (gizli değer yok). */
+export type AiWriteItem = { id: string; title: string | null; ok: boolean; note: string | null; href: string | null }
+export type AiWriteProgress = { total: number; items: AiWriteItem[] }
+
+export function aiWriteItemOf(
+  item: { rawArticleId: string; outcome: string; editPath?: string; error?: string },
+  title: string | null,
+): AiWriteItem {
+  const ok = item.outcome === 'published' || item.outcome === 'updated' || item.outcome === 'draft'
+  const note =
+    item.outcome === 'draft'
+      ? 'onay bekliyor'
+      : item.outcome === 'published' || item.outcome === 'updated'
+        ? 'yayında (inceleme)'
+        : item.outcome === 'already_published'
+          ? 'zaten yayında'
+          : (item.error ?? 'yazılamadı').slice(0, 120)
+  return { id: item.rawArticleId, title: title ? title.slice(0, 140) : null, ok, note, href: item.editPath ?? null }
+}
+
+export function parseAiWriteProgress(json: string | null | undefined): AiWriteProgress | null {
+  if (!json) return null
+  try {
+    const p = JSON.parse(json) as AiWriteProgress
+    return p && typeof p.total === 'number' && Array.isArray(p.items) ? p : null
+  } catch {
+    return null
+  }
 }
 
 const KINDS: Array<[RegExp, string, string]> = [
+  [/^aiwrite_/, 'AI haber yazımı', '/admin/approvals'],
   [/^lwhole_/, 'Etkinlik videosu', '/admin/etkinlik-studyosu'],
   [/^lcards_/, 'Etkinlik kartları', '/admin/etkinlik-studyosu'],
   [/^lseg_/, 'Liste videosu (parça)', '/admin/liste-studyosu'],
@@ -45,7 +78,7 @@ export function outputUrlOf(resultJson: string | null | undefined): string | nul
 
 export function trackedFrom(
   jobId: string,
-  d: { status: string; startedAt: number; finishedAt?: number | null; error?: string | null; resultJson?: string | null; httpStatus?: number | null },
+  d: { status: string; startedAt: number; finishedAt?: number | null; error?: string | null; resultJson?: string | null; httpStatus?: number | null; progressJson?: string | null },
   now: number,
   staleMs: number,
 ): TrackedJob | null {
@@ -62,5 +95,6 @@ export function trackedFrom(
     finishedAt: d.finishedAt ?? null,
     error: stale ? 'İş yanıt vermeden durdu (süre sınırı); yeniden deneyin' : failed ? (d.error ?? 'İş başarısız').slice(0, 200) : null,
     outputUrl: failed ? null : outputUrlOf(d.resultJson),
+    progress: parseAiWriteProgress(d.progressJson),
   }
 }

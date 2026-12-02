@@ -265,6 +265,16 @@ function CrawlerArticlesInner() {
     void load()
   }, [load])
 
+  // arka plan AI yazımı bitince listeyi tazele (durumlar «yazıldı» olur)
+  useEffect(() => {
+    const onDone = (e: Event) => {
+      const id = (e as CustomEvent<{ jobId?: string }>).detail?.jobId ?? ''
+      if (id.startsWith('aiwrite_')) void load()
+    }
+    window.addEventListener('nahaber:job-finished', onDone)
+    return () => window.removeEventListener('nahaber:job-finished', onDone)
+  }, [load])
+
   const filterKey = useMemo(
     () =>
       selectionFilterKey({
@@ -362,6 +372,8 @@ function CrawlerArticlesInner() {
     const singleId = singleAiPublishId
     setBusyBulk(true)
     try {
+      // ARKA PLAN: sunucu işi başlatıp hemen döner; pencere kapanır, her haber hazır oldukça
+      // sağ alttaki Üretimler paneli bildirir (sayfadan ayrılabilirsiniz).
       const res = await fetch('/api/admin/crawler/articles/ai-publish', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(await authHeaders()) },
@@ -369,14 +381,24 @@ function CrawlerArticlesInner() {
           matchFilter: !singleId && selection.mode === 'matching',
           ids: singleId ? [singleId] : selection.mode === 'matching' ? [] : selection.ids,
           filter: activeFilter(),
+          background: true,
         }),
       })
-      const body = await parseApiResponse<AiPublishBatchResult & { error?: string }>(res)
-      if (!res.ok) throw new Error(body.error || 'AI yazımı başarısız')
-      notifyAiPublishResult(body)
-      offerSameStoryOverride(body)
+      const body = await parseApiResponse<
+        AiPublishBatchResult & { error?: string; job?: { jobId: string }; queued?: number; blocked?: AiPublishBatchResult['results'] }
+      >(res)
+      if (!res.ok) throw new Error(body.error || 'AI yazımı başlatılamadı')
+      if (body.job?.jobId) {
+        window.dispatchEvent(new CustomEvent('nahaber:job-started', { detail: { jobId: body.job.jobId } }))
+        toast.success(`${body.queued ?? 0} haber arka planda yazılıyor — hazır oldukça bildirim gelecek`, { duration: 5000 })
+        if (body.blocked?.length) offerSameStoryOverride({ ...body, results: body.blocked })
+      } else {
+        // seçimin hepsi atlandıysa sunucu iş açmadan sonucu döner
+        notifyAiPublishResult(body)
+        offerSameStoryOverride(body)
+      }
       if (!singleId) setSelection(clearSelection(filterKey))
-      await load()
+      void load()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Kuyruğa eklenemedi')
     } finally {
@@ -416,12 +438,15 @@ function CrawlerArticlesInner() {
       const res = await fetch('/api/admin/crawler/articles/ai-publish', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(await authHeaders()) },
-        body: JSON.stringify({ ids, allowSameStory: true }),
+        body: JSON.stringify({ ids, allowSameStory: true, background: true }),
       })
-      const body = await parseApiResponse<AiPublishBatchResult & { error?: string }>(res)
-      if (!res.ok) throw new Error(body.error || 'AI yazımı başarısız')
-      notifyAiPublishResult(body)
-      await load()
+      const body = await parseApiResponse<AiPublishBatchResult & { error?: string; job?: { jobId: string }; queued?: number }>(res)
+      if (!res.ok) throw new Error(body.error || 'AI yazımı başlatılamadı')
+      if (body.job?.jobId) {
+        window.dispatchEvent(new CustomEvent('nahaber:job-started', { detail: { jobId: body.job.jobId } }))
+        toast.success(`${body.queued ?? ids.length} haber arka planda yazılıyor`, { duration: 5000 })
+      } else notifyAiPublishResult(body)
+      void load()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Kuyruğa eklenemedi')
     }

@@ -335,6 +335,8 @@ export async function publishRawArticlesWithAi(opts: {
   budgetMs?: number
   /** Bounded concurrency. Default AI_PUBLISH_CONCURRENCY (4). */
   concurrency?: number
+  /** Arka plan yazımı: her haber bitince (bildirim / ilerleme için). Hata işi durdurmaz. */
+  onItem?: (item: AiPublishItemResult) => void | Promise<void>
 }): Promise<AiPublishBatchResult> {
   const unique = [...new Set(opts.ids.map((id) => id.trim()).filter(Boolean))]
   const batch = unique.slice(0, AI_PUBLISH_BATCH_CAP)
@@ -383,6 +385,13 @@ export async function publishRawArticlesWithAi(opts: {
         })
       )
       result.results[next.index] = item
+      if (opts.onItem) {
+        try {
+          await opts.onItem(item)
+        } catch {
+          /* ilerleme yazılamadı — yazım sürer */
+        }
+      }
     }
   })
 
