@@ -16,8 +16,12 @@ function decodeXmlText(value: string | undefined | null): string {
 
 function parseDate(value: string | undefined | null): Date | null {
   if (!value) return null
-  const d = new Date(value)
-  return Number.isNaN(d.getTime()) ? null : d
+  // Milliyet: «Wed, 02 Dec 2026 18:15:38  Z» (çift boşluk + Z) — boşlukları sadeleştir
+  const clean = value.replace(/\s+/g, ' ').trim()
+  const d = new Date(clean)
+  if (!Number.isNaN(d.getTime())) return d
+  const alt = new Date(clean.replace(/ Z$/, ' GMT'))
+  return Number.isNaN(alt.getTime()) ? null : alt
 }
 
 function firstText($el: cheerio.Cheerio<any>, selectors: string[]): string {
@@ -33,6 +37,8 @@ function itemLink($item: cheerio.Cheerio<any>, baseUrl?: string): string | null 
   const candidates = [
     $item.find('link').first().attr('href'),
     $item.find('link').first().text(),
+    // Milliyet: bağlantı <link> yerine <atom:link href> içinde
+    $item.find('atom\\:link').first().attr('href'),
     guidIsPermalink !== 'false' ? $item.find('guid').first().text() : '',
     $item.find('id').first().text(),
   ]

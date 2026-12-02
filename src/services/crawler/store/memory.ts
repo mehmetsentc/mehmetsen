@@ -1,3 +1,4 @@
+import { SOURCE_STARVED_AFTER_MS } from '../scheduler'
 import type {
   ArticleMediaRecord,
   ClusterMembershipRecord,
@@ -131,6 +132,11 @@ export class MemoryCrawlerStore implements CrawlerStore {
           (!s.nextDiscoveryAt || s.nextDiscoveryAt.getTime() <= now.getTime())
       )
       .sort((a, b) => {
+        // açlık önleme: SOURCE_STARVED_AFTER_MS'den fazla gecikmiş kaynak öne (Drizzle ile aynı)
+        const cut = now.getTime() - SOURCE_STARVED_AFTER_MS
+        const aStarved = a.nextDiscoveryAt ? a.nextDiscoveryAt.getTime() < cut : false
+        const bStarved = b.nextDiscoveryAt ? b.nextDiscoveryAt.getTime() < cut : false
+        if (aStarved !== bStarved) return aStarved ? -1 : 1
         const byPriority = (b.priority || 0) - (a.priority || 0)
         if (byPriority !== 0) return byPriority
         const aNext = a.nextDiscoveryAt ? a.nextDiscoveryAt.getTime() : -Infinity

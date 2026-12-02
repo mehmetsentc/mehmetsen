@@ -102,11 +102,35 @@ export async function discoverSource(opts: {
   const staleSkipped = unique.size - fresh.length
   if (staleSkipped > 0) await store.incrementMetric('stale_skipped', staleSkipped)
 
+  // YEDEK: RSS/site haritası taze haber vermediyse (adres HTML sayfası, site haritası aylardır
+  // güncellenmiyor — wired.com.tr, kibrispostasi.com) ana sayfadaki haber bağlantılarından keşfet.
+  // 304 (değişmedi) ise sessiz kaynaktır; ek istek yapılmaz.
+  let usedListingFallback = false
+  if (fresh.length === 0 && !notModified && !methods.includes('LISTING')) {
+    const pages = source.listingUrls.length ? source.listingUrls.slice(0, 2) : source.baseUrl ? [source.baseUrl] : []
+    const listed: DiscoveredFeedItem[] = []
+    for (const pageUrl of pages) {
+      const res = await fetchDocument({ url: pageUrl, fetchImpl: opts.fetchImpl, lookup: opts.lookup, sourceId: source.id })
+      await store.incrementMetric('http_requests')
+      if (res.ok) listed.push(...parseListingPage(res.body, res.finalUrl))
+    }
+    const seen = new Set<string>()
+    for (const item of listed) {
+      const normalized = normalizeArticleUrl(item.url, source.baseUrl)
+      if (!normalized || seen.has(normalized)) continue
+      seen.add(normalized)
+      if (shouldSkipStaleOrRebuild({ publishedAt: item.publishedAt, freshnessHours, discoveryMethod: 'LISTING', ops })) continue
+      fresh.push({ ...item, url: normalized })
+    }
+    usedListingFallback = fresh.length > 0
+  }
+
   const sliced = fresh.slice(0, limits.maxDiscoverUrlsPerSource)
   let inserted = 0
   const lane = source.discoveryMethod === 'RSS' || source.discoveryMethod === 'ATOM' ? 'RSS' as const : 'CRAWLER' as const
-  const discoveryType =
-    source.discoveryMethod === 'ATOM'
+  const discoveryType = usedListingFallback
+    ? 'LISTING'
+    : source.discoveryMethod === 'ATOM'
       ? 'ATOM'
       : source.discoveryMethod === 'LISTING'
         ? 'LISTING'
@@ -143,7 +167,7 @@ export async function discoverSource(opts: {
       stage: 'discovery',
       errorCode,
     },
-    { discovered: sliced.length, inserted, method: source.discoveryMethod }
+    { discovered: sliced.length, inserted, method: usedListingFallback ? `${source.discoveryMethod}+LISTING` : source.discoveryMethod }
   )
 
   await store.updateSource(source.id, {

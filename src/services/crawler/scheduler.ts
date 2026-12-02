@@ -1,3 +1,6 @@
+/** Sırası bu kadar gecikmiş kaynak, öncelik sırasını beklemeden taranır (açlık önleme). */
+export const SOURCE_STARVED_AFTER_MS = 2 * 3600_000
+
 import type { CrawlPriorityBand, DiscoveredUrlRecord, NewsSourceRecord } from './types'
 
 function weightFor(band: CrawlPriorityBand | undefined): number {

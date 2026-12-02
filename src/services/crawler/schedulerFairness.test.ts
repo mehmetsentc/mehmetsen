@@ -87,4 +87,13 @@ describe('MemoryCrawlerStore.listDueSources fairness', () => {
     expect(first.map((s) => s.id)).toEqual(second.map((s) => s.id))
     expect(new Set(first.map((s) => s.id))).toEqual(new Set([a.id, b.id]))
   })
+
+  it('lets a low-priority source that has been starved for hours jump ahead (3 Ara 2026)', async () => {
+    const store = new MemoryCrawlerStore()
+    const now = new Date('2026-12-03T12:00:00Z')
+    await makeSource(store, { name: 'Busy', priority: 50, nextDiscoveryAt: new Date(now.getTime() - 60_000) })
+    const starved = await makeSource(store, { name: 'Starved', priority: 30, nextDiscoveryAt: new Date('2026-08-22T21:06:00Z') })
+    const due = await store.listDueSources(now, 1)
+    expect(due.map((s) => s.id)).toEqual([starved.id])
+  })
 })

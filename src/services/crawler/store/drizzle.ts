@@ -1,3 +1,4 @@
+import { SOURCE_STARVED_AFTER_MS } from '../scheduler'
 import { and, asc, desc, eq, getTableColumns, gte, ilike, inArray, lte, or, sql, type SQL } from 'drizzle-orm'
 import { getDb, hasDatabaseUrl } from '@/db'
 import {
@@ -460,7 +461,14 @@ export class DrizzleCrawlerStore implements CrawlerStore {
           or(sql`${newsSources.nextDiscoveryAt} is null`, lte(newsSources.nextDiscoveryAt, now))
         )
       )
-      .orderBy(desc(newsSources.priority), sql`${newsSources.nextDiscoveryAt} asc nulls first`, asc(newsSources.id))
+      // Açlık düzeltmesi (3 Ara 2026): öncelik tek başına önde olunca 201 adet öncelik-50 kaynak her
+      // turu doldurdu; öncelik-30 kaynaklar Ağustos'tan beri hiç taranmadı. Sırası
+      // SOURCE_STARVED_AFTER_MS'den fazla gecikmiş kaynak öncelikten bağımsız öne geçer; gerisi eskisi gibi.
+      .orderBy(
+        sql`(${newsSources.nextDiscoveryAt} is not null and ${newsSources.nextDiscoveryAt} < ${new Date(now.getTime() - SOURCE_STARVED_AFTER_MS).toISOString()}::timestamptz) desc`,
+        desc(newsSources.priority),
+        sql`${newsSources.nextDiscoveryAt} asc nulls first`,
+        asc(newsSources.id))
       .limit(limit)
     return rows.map(mapSource)
   }
