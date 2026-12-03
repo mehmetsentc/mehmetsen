@@ -17,6 +17,7 @@ import { VoiceTonesPanel } from './VoiceTonesPanel'
 import { StudioGuide } from './StudioGuide'
 import { PersonaEditor, type PersonasView } from './ReelsStudio'
 import { reelsCall, type VoicesResponse } from './reelsApi'
+import { TtsUsageMeters } from './TtsUsageMeters'
 
 const SECTIONS = [
   { id: 'sesler', label: 'Kategori sesleri', sub: 'Her kategoriye sabit ses', icon: Mic2 },
@@ -32,6 +33,7 @@ export function ReelsStudioSettings() {
   const [voices, setVoices] = useState<VoicesResponse | null>(null)
   const [pv, setPv] = useState<PersonasView | null>(null)
   const [ready, setReady] = useState(false)
+  const [usageKey, setUsageKey] = useState(0)
 
   const loadVoices = useCallback(async () => {
     const r = await reelsCall<VoicesResponse>('GET', '/api/admin/social/reels/voices')
@@ -99,7 +101,14 @@ export function ReelsStudioSettings() {
 
         <section aria-label={current.label} className="min-w-0 flex-[999_1_560px] overflow-hidden rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]">
           {!ready ? <p className="p-6 text-sm text-[rgb(var(--color-muted))]">Giriş bekleniyor…</p> : null}
-          {ready && section === 'sesler' ? (voices ? <CategoryVoicesPanel data={voices} onSaved={() => void loadVoices()} onUsageChange={() => undefined} /> : loading) : null}
+          {ready && section === 'sesler' ? (
+            voices ? (
+              <>
+                <div className="border-b border-[rgb(var(--color-border))] p-3"><TtsUsageMeters key={usageKey} /></div>
+                <CategoryVoicesPanel data={voices} onSaved={() => void loadVoices()} onUsageChange={() => setUsageKey((k) => k + 1)} />
+              </>
+            ) : loading
+          ) : null}
           {ready && section === 'muzik' ? <ReelsMusicLibrary /> : null}
           {ready && section === 'sunucular' ? (
             voices ? (

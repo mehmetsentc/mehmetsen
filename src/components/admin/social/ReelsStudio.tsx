@@ -21,6 +21,7 @@ import { STORY_STYLES, STYLE_THEME, type StoryStyle } from '@/lib/story/storyPro
 import { ReelLibraryPanel } from './ReelLibraryPanel'
 import { GENDER_TEXT, reelsCall, reelsJob, voiceLabel, type VoicesResponse } from './reelsApi'
 import { PresenterCharacterPicker } from './PresenterCharacterPicker'
+import { TtsUsageMeters } from './TtsUsageMeters'
 import { REEL_TEMPLATES, recommendTemplate, reelTemplate, templateHasVoice, type ReelTemplateId } from '@/lib/reels/reelTemplates'
 import { categoryLook, LOOK_LABEL } from '@/lib/reels/categoryLook'
 
@@ -618,7 +619,6 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
 
   const personas = pv?.personas ?? []
   const activePersona = personas.find((p) => p.id === personaId) ?? null
-  const std = usage?.tiers.find((t) => t.tier === 'standard')
   const videoUrl = mode === 'digest' ? digest?.url : result?.url
 
   return (
@@ -657,15 +657,8 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
           ))}
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-3 text-[11px] text-[rgb(var(--color-muted))]">
-          {std ? (
-            <span className="flex items-center gap-2">
-              Seslendirme {usage?.month}
-              <span className="h-1.5 w-28 overflow-hidden rounded bg-[rgb(var(--color-border))]">
-                <span className="block h-full bg-emerald-500" style={{ width: `${Math.min(100, (std.used / std.cap) * 100)}%` }} />
-              </span>
-              {std.used.toLocaleString('tr-TR')} / {std.cap.toLocaleString('tr-TR')}
-            </span>
-          ) : null}
+          {/* her ses türünün kalan hakkı: ücretsiz (Standard, WaveNet) ve profesyonel (Chirp 3 HD …) */}
+          <TtsUsageMeters usage={usage} compact />
           <a href="/admin/media-studio/reels/ayarlar" className="inline-flex items-center gap-1.5 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-1.5 text-xs font-extrabold text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]">
             <Settings2 className="h-3.5 w-3.5" /> Stüdyo ayarları
           </a>
