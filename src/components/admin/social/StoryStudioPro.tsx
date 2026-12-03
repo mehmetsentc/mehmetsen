@@ -97,7 +97,7 @@ type VoiceRow = { name: string; gender: string; tier: string }
 type LeftTab = 'media' | 'shots' | 'settings'
 
 const emptyRights: MediaRights = { kind: 'owned', sourceName: null, note: null }
-const emptyDraft: Draft = { title: '', topic: '', script: '', caption: '', style: 'animasyon', seriesLabel: 'NaHaber', rights: emptyRights, format: 'vertical', targetMin: 1, voice: { name: 'tr-TR-Chirp3-HD-Algieba', rate: 1.05 }, music: 'modern', sfx: true, characterIds: [], imageMode: 'ucretsiz', motion: 'otomatik' }
+const emptyDraft: Draft = { title: '', topic: '', script: '', caption: '', style: 'animasyon', seriesLabel: 'NaHaber', rights: emptyRights, format: 'vertical', targetMin: 1, voice: { name: 'tr-TR-Chirp3-HD-Algieba', rate: 1.0 }, music: 'modern', sfx: true, characterIds: [], imageMode: 'ucretsiz', motion: 'otomatik' }
 /** Professional (HD) voices first; the names stay Google's. */
 const voiceLabel = (v: VoiceRow) => `${v.tier === 'chirp' ? '★ Profesyonel HD · ' : v.tier === 'wavenet' || v.tier === 'neural2' ? 'Doğal · ' : 'Standart · '}${v.name.replace('tr-TR-', '').replace('Chirp3-HD-', '')} (${v.gender === 'MALE' ? 'erkek' : v.gender === 'FEMALE' ? 'kadın' : '—'})`
 const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => b.toString(16).padStart(2, '0')).join('')

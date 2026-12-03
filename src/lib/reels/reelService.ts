@@ -1,5 +1,6 @@
 import { resolveVoiceTone, toneForNews, type VoiceToneId } from './voiceTones'
 import { isReelLang, LANG_VOICE, translateReelTexts } from './reelTranslate'
+import { STANDARD_SPEECH_RATE } from './voiceRules'
 import type { ProsodyMood } from './newsProsody'
 import { categoryLook, lookIdFor, type CategoryLookId } from './categoryLook'
 import 'server-only'
@@ -342,7 +343,8 @@ export async function planReel(src: ReelSource, opts: ReelBuildOptions = {}, one
           ? persona.voice
           : tone.voice,
     mood: tone.mood,
-    rate: (opts.rate != null ? clampRate(opts.rate) : null) ?? clampRate(persona.rate * tone.rateFactor) ?? persona.rate,
+    // HIZ (3 Ara 2026): bütün kategori ve illerde standart konuşma hızı (1,0); yalnız stüdyoda elle seçilen hız değiştirir
+    rate: (opts.rate != null ? clampRate(opts.rate) : null) ?? STANDARD_SPEECH_RATE,
     gemini: settings.geminiEnabled && persona.useGemini && persona.geminiStyle
       ? { style: tone.prompt, voice: persona.geminiVoice, budgetUsd: settings.geminiMonthlyUsd ?? 10 }
       : null,

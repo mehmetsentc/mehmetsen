@@ -17,7 +17,7 @@ export function reelVoiceConfig(): { voice: string; rate: number; ready: boolean
   const rate = Number(process.env.GOOGLE_TTS_RATE)
   return {
     voice: process.env.GOOGLE_TTS_VOICE?.trim() || 'tr-TR-Standard-D',
-    rate: Number.isFinite(rate) && rate > 0.5 && rate < 2 ? rate : 1.05,
+    rate: Number.isFinite(rate) && rate > 0.5 && rate < 2 ? rate : 1.0,
     ready: Boolean(process.env.GOOGLE_TTS_API_KEY?.trim()),
   }
 }

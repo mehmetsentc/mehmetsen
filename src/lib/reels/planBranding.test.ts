@@ -48,7 +48,7 @@ describe('planReel + il profili', () => {
     expect(p.persona.name).toBe('Defne')
     expect(p.persona.title).toBe('NaHaber Antalya')
     expect(p.voice).toBe('tr-TR-Chirp3-HD-Leda')
-    expect(p.rate).toBe(1.04)
+    expect(p.rate).toBe(1) // 3 Ara 2026: standart hız
     expect(p.music).toBe('akustik')
     expect(p.accent).toBe('#00acc1')
   })

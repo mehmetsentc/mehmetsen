@@ -5,7 +5,9 @@ import { parseVoiceToneOverrides, type VoiceToneOverrides } from './voiceTones'
  * Precedence: per-reel choice > category voice > studio default > env > tr-TR-Standard-D.
  */
 export const DEFAULT_REEL_VOICE = 'tr-TR-Standard-D'
-export const DEFAULT_REEL_RATE = 1.05
+/** Standart konuşma hızı — sunucu hızlı konuşuyordu (1,05 × kategori çarpanı 1,08 ≈ 1,13). */
+export const STANDARD_SPEECH_RATE = 1.0
+export const DEFAULT_REEL_RATE = STANDARD_SPEECH_RATE
 export const PREVIEW_TEXT_DEFAULT = "NaHaber'den son dakika. Çanakkale'de bugün yaşanan gelişmeleri sizin için derledik."
 export const PREVIEW_TEXT_MAX = 200
 

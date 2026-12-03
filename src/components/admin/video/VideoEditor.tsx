@@ -237,14 +237,14 @@ export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () 
                   <div>
                     <p className="mb-1 text-[11px] font-semibold text-[rgb(var(--color-muted))]">Anlatım hızı</p>
                     <div className="flex gap-1">
-                      {([['Normal', 1.05], ['Hızlı', 1.15], ['Çok hızlı', 1.25]] as const).map(([l, r]) => (
-                        <button key={l} type="button" onClick={() => S.setD({ voice: { ...draft.voice, rate: r } })} className={cn('flex-1 rounded-md border px-2 py-1.5 text-xs font-semibold', Math.abs((draft.voice.rate ?? 1.05) - r) < 0.01 ? 'border-red-500 bg-red-500/10 text-red-700 dark:text-red-300' : 'border-[rgb(var(--color-border))]')}>
+                      {([['Normal', 1.0], ['Hızlı', 1.1], ['Çok hızlı', 1.2]] as const).map(([l, r]) => (
+                        <button key={l} type="button" onClick={() => S.setD({ voice: { ...draft.voice, rate: r } })} className={cn('flex-1 rounded-md border px-2 py-1.5 text-xs font-semibold', Math.abs((draft.voice.rate ?? 1.0) - r) < 0.01 ? 'border-red-500 bg-red-500/10 text-red-700 dark:text-red-300' : 'border-[rgb(var(--color-border))]')}>
                           {l}
                         </button>
                       ))}
                     </div>
                   </div>
-                  <p className="text-xs text-[rgb(var(--color-muted))]">Tahmini süre: <b className="text-[rgb(var(--color-text))]">~{fmt((total * 1.05) / (draft.voice.rate ?? 1.05))}</b></p>
+                  <p className="text-xs text-[rgb(var(--color-muted))]">Tahmini süre: <b className="text-[rgb(var(--color-text))]">~{fmt((total * 1.05) / (draft.voice.rate ?? 1.0))}</b></p>
                   <button type="button" onClick={() => { setGenOpen(false); void S.render() }} className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-red-600 py-2 text-[13px] font-extrabold text-white hover:bg-red-500">
                     <Play className="h-4 w-4" /> Bu haliyle üret
                   </button>

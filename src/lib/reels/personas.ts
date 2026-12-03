@@ -26,19 +26,19 @@ export type ReelPersona = {
 
 export const DEFAULT_PERSONAS: ReelPersona[] = [
   {
-    id: 'ece', name: 'Ece', title: 'Gündem sunucusu', styles: ['haber'], voice: 'tr-TR-Standard-D', rate: 1.05,
+    id: 'ece', name: 'Ece', title: 'Gündem sunucusu', styles: ['haber'], voice: 'tr-TR-Standard-D', rate: 1.0,
     writingStyle: 'Ciddi ve net haber spikeri dili. Kısa cümleler, önce en önemli bilgi. Abartı yok.',
     geminiStyle: 'Bir haber spikeri gibi ciddi, net ve güven veren bir tonla oku; cümle sonlarında kısa duraklamalar yap.',
     geminiVoice: 'Kore', useGemini: false, photoUrl: null, showCard: true,
   },
   {
-    id: 'kerem', name: 'Kerem', title: 'Spor sunucusu', styles: ['spor'], voice: 'tr-TR-Wavenet-E', rate: 1.12,
+    id: 'kerem', name: 'Kerem', title: 'Spor sunucusu', styles: ['spor'], voice: 'tr-TR-Wavenet-E', rate: 1.0,
     writingStyle: 'Enerjik spor spikeri dili. Skoru ve yıldız oyuncuyu öne çıkar, heyecanlı ama doğru.',
     geminiStyle: 'Heyecanlı bir spor spikeri gibi enerjik ve canlı oku; skorları vurgula.',
     geminiVoice: 'Puck', useGemini: false, photoUrl: null, showCard: true,
   },
   {
-    id: 'selin', name: 'Selin', title: 'Magazin sunucusu', styles: ['magazin'], voice: 'tr-TR-Wavenet-C', rate: 1.06,
+    id: 'selin', name: 'Selin', title: 'Magazin sunucusu', styles: ['magazin'], voice: 'tr-TR-Wavenet-C', rate: 1.0,
     writingStyle: 'Samimi ve sıcak magazin dili; dedikodu ve yorum yok, yalnızca haberdeki bilgi.',
     geminiStyle: 'Samimi, sıcak ve gülümseyen bir tonla oku.',
     geminiVoice: 'Leda', useGemini: false, photoUrl: null, showCard: true,

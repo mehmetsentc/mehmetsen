@@ -58,7 +58,7 @@ export function newsProsodySsml(text: string, mood: ProsodyMood): string | null 
     const first = i === 0
     const last = i === parts.length - 1
     if (first) {
-      out.push(mood === 'lively' ? `<prosody pitch="+1.5st" rate="104%">${s}</prosody><break time="250ms"/>` : `${s}<break time="350ms"/>`)
+      out.push(mood === 'lively' ? `<prosody pitch="+1.5st">${s}</prosody><break time="250ms"/>` : `${s}<break time="350ms"/>`)
     } else if (last) {
       out.push(`<prosody pitch="-1st">${s}</prosody>`)
     } else out.push(s)

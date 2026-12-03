@@ -99,7 +99,7 @@ export async function buildDigest(o: DigestOptions): Promise<DigestRecord> {
       const p = single ? anchor : plan.persona
       const spoken = await synthesizeReelVoiceEx(plan.voiceText, AbortSignal.timeout(30_000), {
         voice: single ? p.voice : plan.voice,
-        rate: p.rate,
+        rate: 1.0,
         mood: plan.mood ?? 'lively',
         gemini: settings.geminiEnabled && p.useGemini ? { style: p.geminiStyle, voice: p.geminiVoice, budgetUsd: settings.geminiMonthlyUsd ?? 10 } : null,
       })
@@ -108,7 +108,7 @@ export async function buildDigest(o: DigestOptions): Promise<DigestRecord> {
       items.push({ headline: src.headline, category: src.category, style: plan.style, place: src.place, media, voiceWav: spoken.wav })
       lines.push(plan.voiceText)
     }
-    const v = (text: string) => synthesizeReelVoiceEx(text, AbortSignal.timeout(20_000), { voice: anchor.voice, rate: anchor.rate }).then((x) => x.wav)
+    const v = (text: string) => synthesizeReelVoiceEx(text, AbortSignal.timeout(20_000), { voice: anchor.voice, rate: 1.0 }).then((x) => x.wav)
     const sig = o.signature ?? { mode: 'nahaber' as const }
     const sigName = sig.mode === 'custom' ? sig.name?.trim() || null : null
     const introText = sig.mode === 'nahaber' ? `NaHaber'de ${title.toLocaleLowerCase('tr-TR')}.` : sigName ? `${sigName}. ${title}.` : `${title}.`

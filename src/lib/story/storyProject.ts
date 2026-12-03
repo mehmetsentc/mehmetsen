@@ -117,7 +117,7 @@ export const STYLE_THEME: Record<StoryStyle, StyleTheme> = {
     variant: 'banner',
     colors: ['#E30613', '#16A34A', '#2563EB', '#EA580C', '#7C3AED'],
     tone: 'Bilgilendirici, net ve sakin: «ne yapmalı / nasıl olur» sorusunu adım adım cevapla; her sahne tek bir öğüt ya da bilgi versin.',
-    defaults: { music: 'modern', sfx: true, voice: 'tr-TR-Chirp3-HD-Algieba', rate: 1.05 },
+    defaults: { music: 'modern', sfx: true, voice: 'tr-TR-Chirp3-HD-Algieba', rate: 1.0 },
     cardBg: ['#16203F', '#0B1020'],
     imageStyle:
       'bold flat vector explainer illustration, clean geometric shapes, simple characters, vivid red, yellow and blue accents on a deep navy background, motion-graphics news style, high contrast, vertical 9:16 composition, no text, no letters, no logos',
@@ -138,7 +138,7 @@ export const STYLE_THEME: Record<StoryStyle, StyleTheme> = {
     variant: 'lower',
     colors: ['#E30613'],
     tone: 'Haber spikeri dili: 5N1K, en yeni gelişme başta, tarafsız ve ölçülü; kesinleşmemiş bilgiyi «iddia», «açıklamaya göre» diye aktar; yorum ve abartı yok.',
-    defaults: { music: 'sondakika', sfx: true, voice: 'tr-TR-Chirp3-HD-Charon', rate: 1.05 },
+    defaults: { music: 'sondakika', sfx: true, voice: 'tr-TR-Chirp3-HD-Charon', rate: 1.0 },
     cardBg: ['#1A0A0C', '#07070A'],
     imageStyle:
       'photo-realistic news documentary scene, natural light, press photography look, cinematic depth of field, vertical 9:16 composition, no text, no letters, no logos, no identifiable real people',
@@ -158,7 +158,7 @@ export const STYLE_THEME: Record<StoryStyle, StyleTheme> = {
     variant: null,
     colors: ['#E30613'],
     tone: 'Araştırmacı haber dili: olayı merak uyandıran bir soruyla aç, adım adım anlat (kim, ne yaptı, nasıl ortaya çıktı, sonra ne oldu). Kesinleşmemiş her bilgi «iddiaya göre», «iddia ediliyor» diye; şüpheli adını baş harfle (Tolga K. Ç. gibi) ver. Kısa, vurucu cümleler; abartı ve yorum yok.',
-    defaults: { music: 'sakin', sfx: true, voice: 'tr-TR-Chirp3-HD-Charon', rate: 1.05 },
+    defaults: { music: 'sakin', sfx: true, voice: 'tr-TR-Chirp3-HD-Charon', rate: 1.0 },
     cardBg: ['#0B0B0D', '#000000'],
     imageStyle:
       'photo-realistic investigative news documentary scene, moody low-key lighting, dark tones with a single red accent, press photography look, vertical 9:16 composition, no text, no letters, no logos, no identifiable real people',
@@ -198,7 +198,7 @@ export const STYLE_THEME: Record<StoryStyle, StyleTheme> = {
     variant: 'sport',
     colors: ['#C6FF00', '#00E5FF', '#FF3D00'],
     tone: 'Enerjik spor spikeri: kısa ve vurucu cümleler, skor, dakika, istatistik ve oyuncu adıyla anlat; heyecanlı ama doğru; tahmini rakam uydurma.',
-    defaults: { music: 'enerjik', sfx: true, voice: 'tr-TR-Chirp3-HD-Alnilam', rate: 1.12 },
+    defaults: { music: 'enerjik', sfx: true, voice: 'tr-TR-Chirp3-HD-Alnilam', rate: 1.0 },
     cardBg: ['#06281A', '#020A06'],
     imageStyle:
       'dynamic sports action illustration, motion blur, stadium floodlights, bold diagonal composition, saturated green and neon accents, vertical 9:16 composition, no text, no letters, no logos, no club badges, no identifiable real players',
@@ -238,7 +238,7 @@ export const STYLE_THEME: Record<StoryStyle, StyleTheme> = {
     variant: 'fact',
     colors: ['#FFD60A', '#00C2FF', '#FF6B6B', '#7CFC00'],
     tone: 'Merak uyandıran bilgi kanalı: «Biliyor muydunuz?» havasında, her sahnede tek ve şaşırtıcı ama DOĞRULANMIŞ bir bilgi; numaralı sırayla ilerle; abartma, efsaneyi gerçek gibi sunma.',
-    defaults: { music: 'lofi', sfx: true, voice: 'tr-TR-Chirp3-HD-Achird', rate: 1.05 },
+    defaults: { music: 'lofi', sfx: true, voice: 'tr-TR-Chirp3-HD-Achird', rate: 1.0 },
     cardBg: ['#102A43', '#06121F'],
     imageStyle:
       'playful colorful flat illustration, quirky details, bright cyan, yellow and coral palette, curiosity explainer style, vertical 9:16 composition, no text, no letters, no logos',
@@ -299,7 +299,7 @@ export const STYLE_THEME: Record<StoryStyle, StyleTheme> = {
     variant: 'market',
     colors: ['#16A34A', '#DC2626'],
     tone: 'Ekonomi muhabiri: sade ve sayılarla; oran, tutar ve tarihleri doğru ver; «vatandaşa etkisi» ile bağla; yatırım tavsiyesi verme.',
-    defaults: { music: 'kurumsal', sfx: true, voice: 'tr-TR-Chirp3-HD-Charon', rate: 1.05 },
+    defaults: { music: 'kurumsal', sfx: true, voice: 'tr-TR-Chirp3-HD-Charon', rate: 1.0 },
     cardBg: ['#0B1F17', '#030907'],
     imageStyle:
       'clean economic infographic illustration, charts, coins and city skyline, green and white palette with red accents, flat corporate style, vertical 9:16 composition, no text, no letters, no logos',

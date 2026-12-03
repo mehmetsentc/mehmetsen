@@ -36,7 +36,7 @@ describe('REELS-2 voice rules', () => {
     expect(resolveReelVoice({ settings, env, categoryId: 'spor' })).toMatchObject({ voice: 'tr-TR-Wavenet-B', source: 'category' })
     expect(resolveReelVoice({ settings, env, categoryId: 'gundem' })).toMatchObject({ voice: 'tr-TR-Standard-A', source: 'default' })
     expect(resolveReelVoice({ settings: parseVoiceSettings(null), env })).toMatchObject({ voice: 'tr-TR-Standard-E', source: 'env' })
-    expect(resolveReelVoice({ settings: parseVoiceSettings(null), env: {} })).toMatchObject({ voice: 'tr-TR-Standard-D', source: 'builtin', rate: 1.05 })
+    expect(resolveReelVoice({ settings: parseVoiceSettings(null), env: {} })).toMatchObject({ voice: 'tr-TR-Standard-D', source: 'builtin', rate: 1 })
   })
   it('static catalog is sorted cheapest tier first and preview text is capped', () => {
     const sorted = sortVoices(STATIC_TR_VOICES)
