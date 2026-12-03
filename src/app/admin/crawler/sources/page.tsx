@@ -1,7 +1,9 @@
 'use client'
 
 import { TableSkeleton } from '@/components/admin/ui/TableSkeleton'
-import { useCallback, useEffect, useState } from 'react'
+import { Fragment, useCallback, useEffect, useState } from 'react'
+import { SourceAddWizard } from '@/components/admin/crawler/SourceAddWizard'
+import { SourceScrapeSettingsPanel } from '@/components/admin/crawler/SourceScrapeSettingsPanel'
 import { AdminOsPageShell } from '@/components/admin/os/AdminOsPageShell'
 import { CrawlerSubnav } from '@/components/admin/crawler/CrawlerSubnav'
 import { CrawlerPager } from '@/components/admin/crawler/CrawlerPager'
@@ -56,6 +58,7 @@ export default function CrawlerSourcesPage() {
   const [scope, setScope] = useState('')
   const [tier, setTier] = useState('')
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [settingsId, setSettingsId] = useState<string | null>(null)
   const [testResult, setTestResult] = useState<string | null>(null)
   const [form, setForm] = useState({
     name: '',
@@ -194,7 +197,7 @@ export default function CrawlerSourcesPage() {
   }
 
   return (
-    <AdminOsPageShell title="Crawler Kaynakları" subtitle="Arama / filtre / sayfalama. Duraklatıldı ≠ bozuk. Yeni kaynak güvenli varsayılanlarla başlar.">
+    <AdminOsPageShell title="Haber Kaynakları" subtitle="Site adresini yaz → tara → onayla ve başlat. Kazıma ayarları (görsel sayısı, video) sonradan «Ayarlar»dan değişir.">
       <CrawlerSubnav />
       {error ? <p className="text-sm text-red-500">{error}</p> : null}
 
@@ -222,7 +225,10 @@ export default function CrawlerSourcesPage() {
         </button>
       </form>
 
-      <form onSubmit={createSource} className="grid gap-3 rounded-2xl border border-[rgb(var(--color-border))] p-4 md:grid-cols-3">
+      <SourceAddWizard onAdded={() => void load()} />
+      <details className="rounded-2xl border border-[rgb(var(--color-border))] p-3">
+        <summary className="cursor-pointer text-sm font-semibold text-[rgb(var(--color-muted))]">Gelişmiş ekleme (RSS / site haritası adresini elle gir)</summary>
+      <form onSubmit={createSource} className="mt-3 grid gap-3 md:grid-cols-3">
         <input className="rounded-lg border px-3 py-2 text-sm" placeholder="Ad" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
         <input className="rounded-lg border px-3 py-2 text-sm" placeholder="domain.com" value={form.domain} onChange={(e) => setForm({ ...form, domain: e.target.value })} required />
         <input className="rounded-lg border px-3 py-2 text-sm" placeholder="https://..." value={form.baseUrl} onChange={(e) => setForm({ ...form, baseUrl: e.target.value })} required />
@@ -251,6 +257,7 @@ export default function CrawlerSourcesPage() {
           Test Source
         </button>
       </form>
+      </details>
 
       {testResult ? (
         <pre className="max-h-64 overflow-auto rounded-xl bg-[rgb(var(--color-surface))] p-3 text-xs">{testResult}</pre>
@@ -270,11 +277,13 @@ export default function CrawlerSourcesPage() {
               <th className="px-3 py-2">Son başarı</th>
               <th className="px-3 py-2">Başarı</th>
               <th className="px-3 py-2">Durum</th>
+              <th className="px-3 py-2">Kazıma</th>
             </tr>
           </thead>
           <tbody>
             {sources.map((source) => (
-              <tr key={source.id} className="border-t border-[rgb(var(--color-border))]">
+              <Fragment key={source.id}>
+              <tr className="border-t border-[rgb(var(--color-border))]">
                 <td className="px-3 py-2">
                   <div className="font-medium">{source.name}</div>
                   <div className="text-[rgb(var(--color-muted))]">{source.domain}</div>
@@ -302,11 +311,24 @@ export default function CrawlerSourcesPage() {
                     {CRAWLER_STATUS_LABELS[source.status] || source.status}
                   </button>
                 </td>
+                <td className="px-3 py-2">
+                  <button type="button" onClick={() => setSettingsId(settingsId === source.id ? null : source.id)} className="rounded-md border border-[rgb(var(--color-border))] px-2 py-1 text-xs font-semibold">
+                    Ayarlar
+                  </button>
+                </td>
               </tr>
+              {settingsId === source.id ? (
+                <tr className="bg-[rgb(var(--color-surface))]">
+                  <td colSpan={10}>
+                    <SourceScrapeSettingsPanel sourceId={source.id} onClose={() => setSettingsId(null)} />
+                  </td>
+                </tr>
+              ) : null}
+              </Fragment>
             ))}
             {!sources.length ? (
               <tr>
-                <td className="px-3 py-6 text-[rgb(var(--color-muted))]" colSpan={9}>
+                <td className="px-3 py-6 text-[rgb(var(--color-muted))]" colSpan={10}>
                   Kayıtlı kaynak yok. Phase 0 otomatik crawl başlatmaz.
                 </td>
               </tr>

@@ -212,6 +212,17 @@ export async function publishRawArticleWithAi(opts: {
     const source = await opts.store.getSource(article.sourceId)
     let input = buildNewsroomInputFromRaw(article, source)
     input = await enrichThinBodyForEditorAi({ store: opts.store, article, input })
+    // KAYNAK KAZIMA AYARLARI: kaç görsel, video bağlantısı (kaynak onayından sonra seçilir)
+    {
+      const { getSourceScrapeSettings, pickMedia } = await import('@/services/crawler/sourceSettings')
+      const media = pickMedia(article, await getSourceScrapeSettings(article.sourceId))
+      input = {
+        ...input,
+        ...(!input.imageUrl && media.cover ? { imageUrl: media.cover } : {}),
+        ...(media.extras.length ? { extraImageUrls: media.extras } : {}),
+        ...(media.video ? { videoUrl: media.video } : {}),
+      }
+    }
 
     const { getAdminFirestore } = await import('@/lib/firebase/admin')
     const db = getAdminFirestore()

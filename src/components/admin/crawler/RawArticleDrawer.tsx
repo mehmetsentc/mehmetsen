@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
+import { RawTranslateBox } from './RawTranslateBox'
 import { EDITORIAL_STATUS_LABELS, crawlerStatusLabel, extractionMethodLabel, imageSourceLabel } from '@/services/crawler/editorial/labels'
 
 interface MediaRow {
@@ -218,6 +219,7 @@ export function RawArticleDrawer({
               </div>
             </div>
           ) : null}
+          <RawTranslateBox key={article.id} articleId={article.id} />
           <p className="mt-3 text-sm">{article.description}</p>
           <p className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap text-sm text-[rgb(var(--color-muted))]">
             {(article.articleBodyText || '').slice(0, 4000)}

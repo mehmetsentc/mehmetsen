@@ -128,23 +128,39 @@ export async function POST(request: Request) {
     if (!name || !domain || !baseUrl) {
       return NextResponse.json({ error: 'name, domain, baseUrl required' }, { status: 400 })
     }
+    // aynı site iki kez eklenmesin (wired.com.tr ×2, kibrispostasi.com ×5 oluşmuştu)
+    const bare = (d: string) => d.toLowerCase().replace(/^www\./, '')
+    const dup = (await store.listSources()).find((x) => bare(x.domain) === bare(domain))
+    if (dup) return NextResponse.json({ error: `Bu site zaten kayıtlı: ${dup.name} (${dup.status === 'ACTIVE' ? 'çalışıyor' : 'duraklatılmış'})`, existingId: dup.id }, { status: 409 })
+    const rss = Array.isArray(body.rssUrls) ? body.rssUrls.map(String) : []
+    const sitemaps = Array.isArray(body.sitemapUrls) ? body.sitemapUrls.map(String) : []
+    // RSS / site haritası bulunamadıysa ana sayfadaki haber bağlantılarından okunur
+    const listingOnly = !rss.length && !sitemaps.length
+    const start = body.start === true
     const source = await store.insertSource({
       name,
       domain,
       baseUrl,
+      city: typeof body.city === 'string' && body.city ? body.city : null,
+      listingUrls: listingOnly ? [baseUrl] : [],
       countryCode: typeof body.countryCode === 'string' ? body.countryCode : 'TR',
       language: typeof body.language === 'string' ? body.language : 'tr',
-      discoveryMethod: (body.discoveryMethod as never) || 'RSS',
-      rssUrls: Array.isArray(body.rssUrls) ? body.rssUrls.map(String) : [],
-      sitemapUrls: Array.isArray(body.sitemapUrls) ? body.sitemapUrls.map(String) : [],
+      discoveryMethod: listingOnly ? ('LISTING' as never) : (body.discoveryMethod as never) || 'RSS',
+      rssUrls: rss,
+      sitemapUrls: sitemaps,
       crawlIntervalSeconds: typeof body.crawlIntervalSeconds === 'number' ? body.crawlIntervalSeconds : 360,
       articleFetchMode: (body.articleFetchMode as never) || 'HTTP',
       requiresJavascript: Boolean(body.requiresJavascript),
       qualityTier: (body.qualityTier as CrawlerQualityTier) || 'UNTESTED',
-      status: 'PAUSED',
-      lastPauseReason: 'manual_approve_paused',
+      // «Onayla ve başlat»: kaynak hemen taramaya girer
+      status: start ? 'ACTIVE' : 'PAUSED',
+      lastPauseReason: start ? null : 'manual_approve_paused',
     })
-    return NextResponse.json({ source, approved: true })
+    if (body.scrape && typeof body.scrape === 'object') {
+      const { saveSourceScrapeSettings } = await import('@/services/crawler/sourceSettings')
+      await saveSourceScrapeSettings(source.id, body.scrape, auth.uid).catch(() => undefined)
+    }
+    return NextResponse.json({ source, approved: true, started: start })
   }
 
   if (body?.seed === true) {

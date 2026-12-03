@@ -1,3 +1,4 @@
+import { extractVideoUrls } from './videos'
 import type { ExtractedArticleContent } from '../types'
 import { detectLanguage } from '../language'
 import { hostnameOf } from '../url/normalize'
@@ -55,6 +56,14 @@ function withStats(
       boilerplateRatio: boilerplateRatio(partial.articleBodyText, partial.title || ''),
     })
   return { ...partial, ...stats, extractionConfidence: confidence }
+}
+
+function safeVideos(html: string, pageUrl: string): string[] {
+  try {
+    return extractVideoUrls(html, pageUrl)
+  } catch {
+    return []
+  }
 }
 
 export function extractArticle(html: string, pageUrl: string, sourceLanguage?: string | null): ExtractedArticleContent {
@@ -123,7 +132,7 @@ export function extractArticle(html: string, pageUrl: string, sourceLanguage?: s
     canonicalUrl: jsonld?.canonicalUrl || og.canonicalUrl,
     mainImageUrl: images.primary?.status === 'ACCEPTED' ? images.primary.sourceUrl : null,
     imageUrls: uniqueUrls(images.accepted.filter((c) => c.status === 'ACCEPTED').map((c) => c.sourceUrl)),
-    videoUrls: [],
+    videoUrls: safeVideos(html, pageUrl),
     extractionMethod: method,
     extractionConfidence: baseConfidence,
   })

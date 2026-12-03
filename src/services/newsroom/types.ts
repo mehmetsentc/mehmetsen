@@ -75,6 +75,10 @@ export interface NewsroomArticleInput {
   originalSummary: string
   originalContent: string
   imageUrl?: string
+  /** Kaynaktan ek görseller (kaynak ayarı: görsel sayısı) — habere galeri olarak eklenir */
+  extraImageUrls?: string[]
+  /** Kaynak sayfadaki haber videosu bağlantısı (kaynak ayarı açıksa) */
+  videoUrl?: string
   rssFingerprint?: string
   rssGuid?: string
   ingestionSourceId?: string

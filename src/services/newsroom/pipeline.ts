@@ -2142,7 +2142,10 @@ export async function processNewsroomArticle(
       ...(promptVersions ? { aiPromptVersions: promptVersions } : {}),
       thumbnail: workingInput.imageUrl ?? '',
       coverImageUrl: workingInput.imageUrl ?? '',
-      videoUrl: '',
+      videoUrl: workingInput.videoUrl ?? '',
+      ...(workingInput.extraImageUrls?.length
+        ? { additionalImages: workingInput.extraImageUrls.filter((u) => u !== workingInput.imageUrl).map((url) => ({ url })) }
+        : {}),
       category: resolvedCategory,
       categoryId: resolvedCategory,
       // Structured AI body (H2/H3 + captions) uses longform rhythm for every
