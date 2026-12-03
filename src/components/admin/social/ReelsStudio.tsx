@@ -23,6 +23,7 @@ import { StoryStudioPro } from './StoryStudioPro'
 import { STORY_STYLES, STYLE_THEME, type StoryStyle } from '@/lib/story/storyProject'
 import { ReelLibraryPanel } from './ReelLibraryPanel'
 import { GENDER_TEXT, reelsCall, reelsJob, voiceLabel, type VoicesResponse } from './reelsApi'
+import { PresenterCharacterPicker } from './PresenterCharacterPicker'
 import { REEL_TEMPLATES, recommendTemplate, reelTemplate, templateHasVoice, type ReelTemplateId } from '@/lib/reels/reelTemplates'
 import { categoryLook, LOOK_LABEL } from '@/lib/reels/categoryLook'
 
@@ -348,6 +349,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
   // single
   const [picked, setPicked] = useState<NewsPick | null>(null)
   const [personaId, setPersonaId] = useState<string>('') // '' = AI editor picks
+  const [presenterChar, setPresenterChar] = useState<string>('') // '' = ayarlardaki varsayılan
   const [voiceOverride, setVoiceOverride] = useState('')
   const [script, setScript] = useState('')
   const [scriptSource, setScriptSource] = useState<'ai' | 'rules' | 'studio' | null>(null)
@@ -530,6 +532,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
 
   const opts = () => ({
     personaId: personaId || null,
+    presenterCharacterId: presenterChar || null,
     voice: voiceOverride || null,
     intro,
     outro,
@@ -967,6 +970,9 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                     </p>
                   ) : null}
                   <div className={cn(!tplVoice && 'pointer-events-none opacity-40')} aria-disabled={!tplVoice}>
+                  <Section title="Sunucu karakter" hint="canlanan karakter">
+                    <PresenterCharacterPicker value={presenterChar} onChange={setPresenterChar} />
+                  </Section>
                   <Section title="Haber sunucusu" hint={personaId ? 'sizin seçiminiz' : 'AI editör seçer'}>
                     <div className="grid grid-cols-2 gap-1.5">
                       <button type="button" onClick={() => setPersonaId('')} className={cn('flex items-center gap-2 rounded-xl border p-2 text-left', !personaId ? 'border-red-600 ring-2 ring-red-200' : 'border-[rgb(var(--color-border))]')}>

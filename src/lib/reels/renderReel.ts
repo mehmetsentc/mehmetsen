@@ -39,6 +39,8 @@ export type ReelInput = {
   music?: ReelMusic
   outro?: ReelOutro
   presenter?: ReelPresenter | null
+  /** SUNUCU KARAKTER: onaylı karakterin zemini ayıklanmış PNG'si; haber boyunca sağda durur, sesle canlanır */
+  presenterCharacter?: { png: Buffer } | null
   breaking?: boolean
   dateLabel?: string | null
   /** 'kart' = media card on navy; 'bulten' = photo on top + white panel; 'dinamik' = full-screen media, centred text (REELS-7). */

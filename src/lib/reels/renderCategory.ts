@@ -17,9 +17,10 @@ import { audioFilterGraph, buildFxTrack, readWav, wavSeconds, writeWav } from '.
 import {
   FONT_MD, FONT_SERIF, FONT_XB, INTRO_SECONDS, OUTRO_SECONDS, RED, SAFE, WHITE,
   audioDir, bedPath, clamp01, drawCover, endCard, ensureFonts, introOverlay, loadBrand, newCanvas,
-  brandWord, progressBar, resolveFfmpegPath, resolveMusic, roundRectPath, signatureBrand, slantPath, span, spawnEncoder, videoFrames,
+  brandWord, voiceEnvelope, progressBar, resolveFfmpegPath, resolveMusic, roundRectPath, signatureBrand, slantPath, span, spawnEncoder, videoFrames,
 } from './reelTheme'
 import { PHOTO_H, photoRect, type CategoryLook } from './categoryLook'
+import { drawPresenterCharacter } from './presenterCharacter'
 import type { ReelInput, ReelResult } from './renderReel'
 
 /** reelService bu adı yakalayıp fotoğraflarla yeniden üretir (renderDynamic'teki ile aynı ad). */
@@ -240,6 +241,9 @@ export async function renderCategory(input: ReelInput & { look: CategoryLook }, 
     const headerY = HEADER_Y
     const { canvas, ctx } = newCanvas()
     const renderStart = Date.now()
+    // SUNUCU KARAKTER: sesin düzeyiyle canlanır (ücretsiz; ağız hareketi yok, beden ve baş hareketi)
+    const charImg = input.presenterCharacter?.png ? await loadImage(input.presenterCharacter.png).catch(() => null) : null
+    const charLevel = charImg ? voiceEnvelope(readWav(voiceWav), tl.voiceStart, tl.frames, REEL_FPS) : null
 
     for (let i = 0; i < tl.frames; i++) {
       if (opts.budgetMs && vid && i === BUDGET_PROBE_FRAMES) {
@@ -398,6 +402,7 @@ export async function renderCategory(input: ReelInput & { look: CategoryLook }, 
         ctx.restore()
       }
 
+      if (charImg && charLevel) drawPresenterCharacter(ctx, charImg, { t, level: charLevel[i] ?? 0, footY: chipY - 14, enter: introS, exit: tl.endStart })
       introOverlay(ctx, brand, intro, t)
       endCard(ctx, brand, intro, t - tl.endStart, t, 'Haberin tamamı', outro)
       await enc.frame(canvas)

@@ -33,6 +33,8 @@ export type ReelVoiceSettings = {
   cityBranding?: CityBranding
   /** Seslendirme tarzı kartlarında editör düzenlemeleri */
   voiceTones?: VoiceToneOverrides
+  /** Otomatik haber videolarında varsayılan sunucu karakter (Karakter Stüdyosu, onaylı) */
+  presenterCharacterId?: string | null
   updatedAt?: number | null
   updatedBy?: string | null
 }
@@ -79,6 +81,7 @@ export function parseVoiceSettings(raw: unknown): ReelVoiceSettings {
     personas: Array.isArray(r.personas) ? r.personas.slice(0, 12) : undefined,
     cityBranding: parseCityBranding(r.cityBranding),
     voiceTones: parseVoiceToneOverrides(r.voiceTones),
+    presenterCharacterId: typeof r.presenterCharacterId === 'string' && /^ch[a-f0-9]{16}$/.test(r.presenterCharacterId) ? r.presenterCharacterId : null,
     updatedAt: typeof r.updatedAt === 'number' ? r.updatedAt : null,
     updatedBy: typeof r.updatedBy === 'string' ? r.updatedBy : null,
   }

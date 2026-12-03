@@ -167,6 +167,8 @@ export type ReelBuildOptions = {
   voice?: string | null
   rate?: number | null
   personaId?: string | null
+  /** Sunucu karakter: karakter kimliği, 'none' = yok, verilmezse ayarlardaki varsayılan */
+  presenterCharacterId?: string | null
   intro?: string | null
   outro?: string | null
   music?: string | null
@@ -236,6 +238,8 @@ export type ReelPlan = {
   rate: number
   /** haber tonlaması (giriş yükselir / sakin) */
   mood?: ProsodyMood
+  /** Sunucu karakter (onaylı, zemini ayıklanmış görsel) */
+  presenterCharacter?: { id: string; name: string; cutoutUrl: string } | null
   gemini: { style: string; voice: string; budgetUsd: number } | null
   /** Seslendirme tarzı kartı (kategori / hassasiyet) */
   tone?: VoiceToneId
@@ -282,6 +286,7 @@ export async function planReel(src: ReelSource, opts: ReelBuildOptions = {}, one
   // Seslendirme kartı (kategori / hassasiyet): ses, tonlama, AI yazım talimatı, hız, müzik
   const toneId = toneForNews({ categoryId: src.categoryId, title: src.headline, summary: src.summary, breaking: src.breaking, sensitivity: classifySensitivity({ title: src.headline, summary: src.summary, body: src.body }) })
   const tone = resolveVoiceTone(toneId, settings.voiceTones)
+  const presenterChar = await resolvePresenterCharacter(opts.presenterCharacterId, settings.presenterCharacterId)
   const studioText = str(opts.voiceText).replace(/\s+/g, ' ')
   const dir =
     studioText && !scriptProblem(studioText, `${src.headline} ${src.summary} ${src.body ?? ''} ${studioText}`, NEWS_SCRIPT_MAX)
@@ -322,9 +327,12 @@ export async function planReel(src: ReelSource, opts: ReelBuildOptions = {}, one
     intro,
     outro,
     music,
-    // SES: stüdyoda seçilen ses > ayarlardaki kategori sesi > elle seçilen sunucu / il sesi > kartın sesi
+    // SES: stüdyoda seçilen ses > sunucu karakterin sesi > ayarlardaki kategori sesi > elle seçilen sunucu / il sesi > kartın sesi
+    presenterCharacter: presenterChar,
     voice: isValidVoiceName(opts.voice)
       ? opts.voice
+      : presenterChar?.voice && isValidVoiceName(presenterChar.voice)
+        ? presenterChar.voice
       : isValidVoiceName(settings.categoryVoices?.[src.categoryId])
         ? settings.categoryVoices[src.categoryId]!
         : opts.personaId || branded.source.voice !== 'style'
@@ -339,6 +347,22 @@ export async function planReel(src: ReelSource, opts: ReelBuildOptions = {}, one
     accent: branded.accent,
     branding: branded.source,
     ...('note' in dir && dir.note ? { note: dir.note } : {}),
+  }
+}
+
+/** Sunucu karakter: açık seçim ('none' = yok) yoksa ayarlardaki varsayılan; yalnız onaylı ve görseli hazır olan. */
+async function resolvePresenterCharacter(choice: string | null | undefined, fallback: string | null | undefined): Promise<{ id: string; name: string; cutoutUrl: string; voice: string | null } | null> {
+  if (choice === 'none') return null
+  const id = choice && /^ch[a-f0-9]{16}$/.test(choice) ? choice : fallback
+  if (!id) return null
+  try {
+    const { getCharacter } = await import('@/lib/characters/characterStore')
+    const c = await getCharacter(id)
+    const url = c?.cutout?.url ?? c?.image?.url
+    if (!c || c.status !== 'onayli' || !url) return null
+    return { id: c.id, name: c.name, cutoutUrl: url, voice: c.voice?.name ?? null }
+  } catch {
+    return null
   }
 }
 
@@ -417,7 +441,7 @@ export async function resolveReelMedia(src: ReelSource, tag: string, storeKey: s
 
 function optionsHash(p: ReelPlan): string {
   return createHash('sha1')
-    .update(JSON.stringify([p.voiceText, p.voice, p.rate, p.mood ?? '', p.persona.id, p.persona.showCard, p.intro, p.outro, p.music, p.style, !!p.gemini, ...(p.accent ? [p.accent, p.persona.name] : [])]))
+    .update(JSON.stringify([p.voiceText, p.voice, p.rate, p.mood ?? '', p.presenterCharacter?.cutoutUrl ?? '', p.persona.id, p.persona.showCard, p.intro, p.outro, p.music, p.style, !!p.gemini, ...(p.accent ? [p.accent, p.persona.name] : [])]))
     .digest('hex')
     .slice(0, 16)
 }
@@ -638,6 +662,7 @@ export async function buildReelForNews(newsId: string, opts: ReelBuildOptions = 
   const tmp = resolved.tmp
   try {
     const presenter = plan.persona.showCard ? { name: plan.persona.name, title: plan.persona.title, photo: await loadPresenterPhoto(plan.persona.photoUrl) } : null
+    const presenterPng = plan.presenterCharacter ? await loadPresenterPhoto(plan.presenterCharacter.cutoutUrl) : null
     const reelInput = (mediaIn: ReelMedia) => ({
       headline: src.headline,
       summary: src.summary,
@@ -652,6 +677,7 @@ export async function buildReelForNews(newsId: string, opts: ReelBuildOptions = 
       music: plan.music,
       ...(lib ? { musicFile: lib.file, musicVolume: lib.volume } : {}),
       presenter,
+      presenterCharacter: presenterPng ? { png: presenterPng } : null,
       dateLabel: new Date().toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Istanbul' }),
       layout: tpl || (sig && layout !== 'kategori') ? ('dinamik' as const) : layout,
       ...(layout === 'kategori' ? { look: categoryLook({ categoryId: src.categoryId, breaking: src.breaking, grave: plan.tone === 'vefat', place: src.place, cityAccent: plan.accent }) } : {}),
