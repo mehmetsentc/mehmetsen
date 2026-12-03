@@ -11,31 +11,19 @@ import { TURKISH_PROVINCES } from '@/constants/cities'
 import { cn } from '@/lib/utils'
 import { AdminOsMetricGrid, AdminOsPageShell } from '@/components/admin/os/AdminOsPageShell'
 import { TurkeySmmMap } from '@/components/admin/os/TurkeySmmMap'
-import { CityNewsPanel } from '@/components/admin/social/CityNewsPanel'
+import { ProvinceNetworkMap } from '@/components/admin/social/ProvinceNetworkMap'
 import { SocialAdminNav } from '@/components/admin/social/SocialAdminNav'
 import { useSocialNetwork } from '@/components/admin/social/useSocialNetwork'
 import { PLATFORM_LABEL } from '@/components/social/socialClient'
 
 function NetworkInner() {
-  const { byProvince, accounts, records, loading, error } = useSocialNetwork()
+  const net = useSocialNetwork()
+  const { byProvince, loading, error } = net
   const urlCity = useSearchParams().get('city')
   const [picked, setPicked] = useState<string | null>(null)
-  const focus = picked ?? urlCity
-  // en son ve bir önceki paylaşım yapılan il (il hesaplarının başarılı paylaşımları)
-  const [recentSlug, previousSlug] = useMemo(() => {
-    const slugOf = new Map(accounts.filter((a) => a.ownerKind === 'province' && a.ownership.citySlug).map((a) => [a.id, a.ownership.citySlug as string]))
-    const order: string[] = []
-    for (const r of [...records].filter((x) => x.status === 'succeeded').sort((a, b) => b.updatedAt - a.updatedAt)) {
-      const s = slugOf.get(r.accountId)
-      if (s && !order.includes(s)) order.push(s)
-      if (order.length >= 2) break
-    }
-    return [order[0] ?? null, order[1] ?? null]
-  }, [accounts, records])
   const [q, setQ] = useState('')
 
   const activeSlugs = useMemo(() => new Set([...byProvince].filter(([, v]) => v.enabledRules > 0).map(([k]) => k)), [byProvince])
-  const warnSlugs = useMemo(() => new Set([...byProvince].filter(([, v]) => v.enabledRules === 0).map(([k]) => k)), [byProvince])
   const rows = useMemo(() => {
     const needle = q.trim().toLocaleLowerCase('tr-TR')
     return TURKISH_PROVINCES.filter((p) => !needle || p.name.toLocaleLowerCase('tr-TR').includes(needle) || p.slug.includes(needle))
@@ -58,7 +46,6 @@ function NetworkInner() {
           { label: 'Bağlı il hesabı', value: String([...byProvince.values()].reduce((n, v) => n + v.accounts.length, 0)) },
         ]}
       />
-      {focus ? <CityNewsPanel slug={focus} onClose={() => setPicked(null)} /> : null}
       <div className="rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-3">
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="İl ara" className="mb-2 w-full rounded-lg border border-[rgb(var(--color-border))] bg-transparent px-2 py-1.5 text-sm sm:w-64" aria-label="İl ara" />
         <div className="max-h-[420px] overflow-auto">
@@ -86,17 +73,7 @@ function NetworkInner() {
           </table>
         </div>
       </div>
-      <TurkeySmmMap
-        activeSlugs={activeSlugs}
-        warnSlugs={warnSlugs}
-        hrefFor={(slug) => `/admin/social/network?city=${encodeURIComponent(slug)}`}
-        onSelect={(slug) => setPicked(slug)}
-        recentSlug={recentSlug}
-        previousSlug={previousSlug}
-        selectedSlug={focus}
-        legend={{ active: 'Otomasyon açık', warn: 'Hesap bağlı, otomasyon kapalı', unknown: 'Bağlı hesap yok' }}
-        className="min-h-[240px]"
-      />
+      <ProvinceNetworkMap initialCity={picked ?? urlCity} network={net} />
     </>
   )
 }

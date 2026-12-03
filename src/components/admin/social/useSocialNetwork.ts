@@ -7,7 +7,7 @@ export type NetworkRule = { id: string; accountId: string; enabled: boolean; nam
 export type NetworkRecord = { accountId: string; status: string; updatedAt: number; platform: string; newsId: string }
 
 /** Real data only: connected accounts, rules and ledger records visible to this admin. */
-export function useSocialNetwork() {
+export function useSocialNetwork(enabled = true) {
   const [accounts, setAccounts] = useState<SocialAccountRow[]>([])
   const [rules, setRules] = useState<NetworkRule[]>([])
   const [records, setRecords] = useState<NetworkRecord[]>([])
@@ -30,8 +30,8 @@ export function useSocialNetwork() {
   }, [])
 
   useEffect(() => {
-    void load()
-  }, [load])
+    if (enabled) void load()
+  }, [load, enabled])
 
   const byProvince = useMemo(() => {
     const m = new Map<string, { accounts: SocialAccountRow[]; ready: number; enabledRules: number }>()

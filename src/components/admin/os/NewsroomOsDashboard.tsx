@@ -21,6 +21,7 @@ import {
 } from 'lucide-react'
 import { AdminStatusBadge } from '@/components/admin/AdminStatusBadge'
 import { TurkeySmmMap } from '@/components/admin/os/TurkeySmmMap'
+import { ProvinceNetworkMap } from '@/components/admin/social/ProvinceNetworkMap'
 import { WeatherMini } from '@/components/widgets/WeatherMini'
 import { FootballWidget } from '@/components/football/FootballWidget'
 import { MarketTicker } from '@/components/home/MarketTicker'
@@ -266,7 +267,7 @@ export function NewsroomOsDashboard({
   return (
     <div className="space-y-4 p-4 sm:p-5 lg:p-6">
       {/* Row 1 — KPI strip */}
-      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
           title="Yayındaki Haberler"
           value={dash(stats.totalPublished)}
@@ -287,14 +288,6 @@ export function NewsroomOsDashboard({
           href="/admin/approvals"
           tone={stats.pendingReview > 0 ? 'warning' : 'neutral'}
         />
-        <KpiCard
-          title="Toplam Okunma"
-          value={stats.totalReads == null ? '—' : dash(stats.totalReads)}
-          icon={BarChart3}
-          href="/admin/analytics"
-          hint={stats.totalReads == null ? 'Analitik bağlanınca' : undefined}
-        />
-        <KpiCard title="Toplam Kullanıcı" value={dash(stats.totalUsers)} icon={Users} href="/admin/users" />
         {/* ADMIN-UX-1: same definition as İl Ağı (real connected accounts), not the AI-agent seed count */}
         <KpiCard
           title="İl Ağı"
@@ -306,14 +299,19 @@ export function NewsroomOsDashboard({
         />
       </section>
 
-      {/* Row 2 — Live feed | Donut | AI activity */}
+      {/* SADE DASHBOARD (3 Ara 2026): canlı İl Ağı haritası + canlı akış + hızlı işlemler; diğerleri katlanır */}
       <section className="grid gap-4 xl:grid-cols-12">
+        <Widget title="İl Ağı — canlı harita" icon={Map} href="/admin/social/network" hrefLabel="İl Ağı →" className="xl:col-span-8">
+          <div className="p-4">
+            <ProvinceNetworkMap />
+          </div>
+        </Widget>
         <Widget
           title="Canlı Haber Akışı"
           icon={Activity}
           href="/admin/live-center"
           hrefLabel="Canlı Merkez →"
-          className="xl:col-span-5"
+          className="xl:col-span-4"
         >
           <div className="divide-y divide-[rgb(var(--color-border))]">
             {liveEvents.length === 0 ? (
@@ -351,6 +349,46 @@ export function NewsroomOsDashboard({
             )}
           </div>
         </Widget>
+      </section>
+
+        <Widget title="Hızlı İşlemler">
+          <div className="grid grid-cols-3 gap-2 p-3 sm:grid-cols-4 xl:grid-cols-8">
+            {QUICK.map((item) => {
+              const Icon = item.icon
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className="flex flex-col items-center gap-2 rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] px-2 py-4 text-center transition-colors hover:border-[rgb(var(--color-brand))]/40 hover:bg-[rgb(var(--color-surface))]"
+                >
+                  <span className={cn('flex h-10 w-10 items-center justify-center rounded-xl', item.color)}>
+                    <Icon className="h-5 w-5" />
+                  </span>
+                  <span className="text-[11px] font-semibold leading-tight text-[rgb(var(--color-text))]">{item.label}</span>
+                </Link>
+              )
+            })}
+          </div>
+        </Widget>
+
+      <details className="group rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-3">
+        <summary className="cursor-pointer select-none text-sm font-semibold text-[rgb(var(--color-muted))]">Diğer paneller — okunma, kullanıcılar, AI ajanlar, sistem durumu, piyasalar</summary>
+        <div className="space-y-4 pt-3">
+          <section className="grid gap-3 sm:grid-cols-2">
+        <KpiCard
+          title="Toplam Okunma"
+          value={stats.totalReads == null ? '—' : dash(stats.totalReads)}
+          icon={BarChart3}
+          href="/admin/analytics"
+          hint={stats.totalReads == null ? 'Analitik bağlanınca' : undefined}
+        />
+        <KpiCard title="Toplam Kullanıcı" value={dash(stats.totalUsers)} icon={Users} href="/admin/users" />
+          </section>
+
+
+      {/* Row 2 — Live feed | Donut | AI activity */}
+      <section className="grid gap-4 xl:grid-cols-12">
+
 
         <Widget title="Haber Durum Dağılımı" className="xl:col-span-3">
           <StatusDonut
@@ -612,26 +650,11 @@ export function NewsroomOsDashboard({
           </div>
         </Widget>
 
-        <Widget title="Hızlı İşlemler">
-          <div className="grid grid-cols-2 gap-2 p-3 sm:grid-cols-3 xl:grid-cols-2">
-            {QUICK.map((item) => {
-              const Icon = item.icon
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className="flex flex-col items-center gap-2 rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] px-2 py-4 text-center transition-colors hover:border-[rgb(var(--color-brand))]/40 hover:bg-[rgb(var(--color-surface))]"
-                >
-                  <span className={cn('flex h-10 w-10 items-center justify-center rounded-xl', item.color)}>
-                    <Icon className="h-5 w-5" />
-                  </span>
-                  <span className="text-[11px] font-semibold leading-tight text-[rgb(var(--color-text))]">{item.label}</span>
-                </Link>
-              )
-            })}
-          </div>
-        </Widget>
+
       </section>
+
+        </div>
+      </details>
     </div>
   )
 }
