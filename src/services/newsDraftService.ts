@@ -289,7 +289,7 @@ async function markRawArticlePublished(publishedFrom: unknown, newsId: string): 
   })
 }
 
-function draftToPublishedNews(
+export function draftToPublishedNews(
   draft: NewsDraftDocument | NewsroomDraftFields,
   slug: string,
   now: number
@@ -423,6 +423,22 @@ function draftToPublishedNews(
       ? { seoDescription: draft.seoDescription }
       : {}),
     ...('htmlContent' in draft && draft.htmlContent ? { htmlContent: draft.htmlContent } : {}),
+    // ONAY DÜZENLEMELERİ (3 Ara 2026): onay sırasında editörde eklenen görseller, görsel altı, SEO
+    // anahtar kelimeleri ve canlı akış yayına taşınmıyordu — onaydan sonra kayboluyordu.
+    ...(() => {
+      const d = draft as unknown as Record<string, unknown>
+      const out: Record<string, unknown> = {}
+      for (const k of ['mediaItems', 'additionalImages', 'galleryImages', 'liveUpdates', 'aiResearchSources', 'seoKeywords'] as const) {
+        if (Array.isArray(d[k]) && (d[k] as unknown[]).length > 0) out[k] = d[k]
+      }
+      for (const k of ['imageUrl', 'imageCaption', 'countryCategoryId', 'originalCategoryId'] as const) {
+        if (typeof d[k] === 'string' && (d[k] as string).trim()) out[k] = d[k]
+      }
+      if (typeof d.seoKeywords === 'string' && d.seoKeywords.trim()) out.seoKeywords = d.seoKeywords
+      if (d.isLiveBlog === true) out.isLiveBlog = true
+      if (typeof d.breakingSetAt === 'number') out.breakingSetAt = d.breakingSetAt
+      return out
+    })(),
     ...('hasVideo' in draft && draft.hasVideo != null ? { hasVideo: draft.hasVideo } : {}),
     ...('videoEmbedUrl' in draft && draft.videoEmbedUrl
       ? { videoEmbedUrl: draft.videoEmbedUrl }

@@ -155,7 +155,15 @@ export async function renderCategory(input: ReelInput & { look: CategoryLook }, 
     // ---- görsel
     // İMZA: NaHaber dışı imzada logo yerine imza
     const brand = await signatureBrand(await loadBrand(root), input.signature)
-    const image: Image | null = input.media.kind === 'image' ? await loadImage(input.media.data) : null
+    // ÇOK GÖRSEL (3 Ara 2026): videosuz haberde haberin BÜTÜN görselleri sırayla, geçiş efektleriyle
+    const photos: Image[] = []
+    if (input.media.kind === 'image') {
+      for (const buf of [input.media.data, ...(input.media.more ?? [])]) {
+        const im = await loadImage(buf).catch(() => null)
+        if (im && im.width > 0 && im.height > 0) photos.push(im)
+      }
+    }
+    const image: Image | null = photos[0] ?? null
     // videoda sunucu kartı yok (görüntünün üstünü kapatmasın)
     // sunucu adı / kartı ekranda yok (görüntüyü kapatmasın, ekran ferah kalsın)
     const R = isVideo ? { x: 0, y: 0, w: REEL_W, h: REEL_H, r: 0 } : photoRect(look.placement, !!look.band)
@@ -204,11 +212,13 @@ export async function renderCategory(input: ReelInput & { look: CategoryLook }, 
       }
     }
     refreshBackdrop(image)
+    const show = slideshowPlan(photos.length, tl.endStart)
+    let backdropFor = 0
     // büyük yerleşim: görselin alt kenarı flu zemine erir
     const fadeC = look.placement === 'buyuk' ? createCanvas(R.w, R.h) : null
     const fctx = fadeC?.getContext('2d') ?? null
 
-    const drawPhoto = (ctx: SKRSContext2D, p: number) => {
+    const drawPhoto = (ctx: SKRSContext2D, p: number, t: number) => {
       const target = fctx ?? ctx
       const ox = fctx ? 0 : R.x
       const oy = fctx ? 0 : R.y
@@ -217,8 +227,21 @@ export async function renderCategory(input: ReelInput & { look: CategoryLook }, 
         fctx.clearRect(0, 0, R.w, R.h)
       }
       target.save()
+      target.beginPath()
+      target.rect(ox, oy, R.w, R.h)
+      target.clip()
       if (look.gray) target.filter = 'grayscale(1)'
-      if (image) drawCover(target, image, ox, oy, R.w, R.h, 1.02 + 0.08 * p, 0.5, 0.45)
+      if (photos.length > 1) {
+        const f = slideAt(show, t)
+        if (f.index !== backdropFor) {
+          backdropFor = f.index
+          refreshBackdrop(photos[f.index]!)
+        }
+        // her görsel yavaşça yakınlaşır, yönü sırayla değişir (Ken Burns)
+        const kb = (k: number, lp: number, extra = 1) => drawCover(target, photos[k]!, ox, oy, R.w, R.h, (1.03 + 0.09 * lp) * extra, k % 2 ? 0.58 : 0.42, 0.45)
+        if (f.next == null || f.mix <= 0) kb(f.index, f.local)
+        else drawTransition(target, f.kind, f.mix, { x: ox, y: oy, w: R.w, h: R.h }, () => kb(f.index, f.local), (extra) => kb(f.next!, 0, extra), look.accent)
+      } else if (image) drawCover(target, image, ox, oy, R.w, R.h, 1.02 + 0.08 * p, 0.5, 0.45)
       else if (haveVid) target.drawImage(vidCanvas, ox, oy)
       target.filter = 'none'
       target.restore()
@@ -292,7 +315,7 @@ export async function renderCategory(input: ReelInput & { look: CategoryLook }, 
         ctx.save()
         roundRectPath(ctx, R.x, R.y, R.w, R.h, R.r)
         ctx.clip()
-        drawPhoto(ctx, mainP)
+        drawPhoto(ctx, mainP, t)
         ctx.restore()
         roundRectPath(ctx, R.x, R.y, R.w, R.h, R.r)
         ctx.strokeStyle = look.glow ? look.accent : 'rgba(255,255,255,0.14)'
@@ -308,7 +331,7 @@ export async function renderCategory(input: ReelInput & { look: CategoryLook }, 
           ctx.fillRect(R.x, R.y, R.w, R.h)
           ctx.restore()
         }
-        drawPhoto(ctx, mainP)
+        drawPhoto(ctx, mainP, t)
         // logonun okunması için üstte hafif karartma
         const gt = ctx.createLinearGradient(0, 0, 0, 330)
         gt.addColorStop(0, 'rgba(0,0,0,0.55)')
@@ -413,4 +436,63 @@ export async function renderCategory(input: ReelInput & { look: CategoryLook }, 
   } finally {
     await fs.rm(work, { recursive: true, force: true }).catch(() => {})
   }
+}
+
+
+// ---------------------------------------------------------------- çok görsel
+export type SlideKind = 'fade' | 'push' | 'zoom' | 'wipe' | 'slideUp'
+const SLIDE_KINDS: SlideKind[] = ['push', 'zoom', 'wipe', 'fade', 'slideUp']
+const SLIDE_TR_S = 0.6
+const SLIDE_MIN_SEC = 1.6
+
+/** Görsel sayısı ve süre: her görsel en az 1,6 sn ekranda kalır; sığmayanlar için süre yetmezse son görseller düşer. */
+export function slideshowPlan(count: number, endSec: number): { n: number; len: number } {
+  const n = Math.max(1, Math.min(count, Math.floor(Math.max(0, endSec) / SLIDE_MIN_SEC) || 1))
+  return { n, len: Math.max(0.1, endSec) / n }
+}
+
+/** t anında hangi görsel, sıradakine geçişin neresi (mix 0→1), hangi efekt. Son görsel kapanışa kadar kalır. */
+export function slideAt(plan: { n: number; len: number }, t: number): { index: number; local: number; next: number | null; mix: number; kind: SlideKind } {
+  const idx = Math.max(0, Math.min(plan.n - 1, Math.floor(Math.max(0, t) / plan.len)))
+  const local = Math.max(0, Math.min(1, (t - idx * plan.len) / plan.len))
+  const nextStart = (idx + 1) * plan.len
+  const tr = Math.min(SLIDE_TR_S, plan.len * 0.4)
+  const hasNext = idx + 1 < plan.n
+  const raw = hasNext ? (t - (nextStart - tr)) / tr : 0
+  const mix = Math.max(0, Math.min(1, raw))
+  return { index: idx, local, next: hasNext ? idx + 1 : null, mix: mix * mix * (3 - 2 * mix), kind: SLIDE_KINDS[idx % SLIDE_KINDS.length]! }
+}
+
+function drawTransition(
+  ctx: SKRSContext2D,
+  kind: SlideKind,
+  e: number,
+  r: { x: number; y: number; w: number; h: number },
+  cur: () => void,
+  next: (zoom: number) => void,
+  accent: string,
+): void {
+  if (kind === 'push') {
+    ctx.save(); ctx.translate(-r.w * e, 0); cur(); ctx.restore()
+    ctx.save(); ctx.translate(r.w * (1 - e), 0); next(1); ctx.restore()
+    return
+  }
+  if (kind === 'slideUp') {
+    cur()
+    ctx.save(); ctx.translate(0, r.h * (1 - e)); next(1); ctx.restore()
+    return
+  }
+  if (kind === 'wipe') {
+    cur()
+    const w = r.w * e
+    ctx.save(); ctx.beginPath(); ctx.rect(r.x, r.y, w, r.h); ctx.clip(); next(1); ctx.restore()
+    if (e > 0 && e < 1) {
+      ctx.save(); ctx.fillStyle = accent; ctx.globalAlpha = 0.9; ctx.fillRect(r.x + w - 4, r.y, 8, r.h); ctx.restore()
+    }
+    return
+  }
+  cur()
+  ctx.save(); ctx.globalAlpha = e
+  next(kind === 'zoom' ? 1.22 - 0.22 * e : 1)
+  ctx.restore()
 }

@@ -388,7 +388,8 @@ export async function loadPresenterPhoto(url: string | null): Promise<Buffer | n
   }
 }
 
-const MAX_REEL_PHOTOS = 6
+// 3 Ara 2026: haberin bütün görselleri (videosuz haberde slayt gösterisi)
+const MAX_REEL_PHOTOS = 12
 
 /** REELS-9: every photo of a story (cover first), https only, no duplicates, no video files. */
 export function reelPhotoUrlsFromDoc(d: Record<string, unknown>, cover: string | null): string[] {
@@ -654,7 +655,7 @@ export async function buildReelForNews(newsId: string, opts: ReelBuildOptions = 
   }
   if (opts.dryRun) return { ...base, url: '', reused: false, media: src.mediaAllowed ? (src.videoUrl ? 'video' : src.imageUrl ? 'image' : 'none') : 'none' }
 
-  const hashCore = tpl ? `${optionsHash(plan)}-t${tpl.id}-w0${withVoice ? '' : '-nv'}` : `${optionsHash(plan)}${layout === 'kart' ? '' : layout === 'bulten' ? '-b' : layout === 'kategori' ? '-k4' : '-d'}`
+  const hashCore = tpl ? `${optionsHash(plan)}-t${tpl.id}-w0${withVoice ? '' : '-nv'}` : `${optionsHash(plan)}${layout === 'kart' ? '' : layout === 'bulten' ? '-b' : layout === 'kategori' ? '-k5' : '-d'}`
   const hashLib = lib ? `${hashCore}-m${lib.track.id.slice(-6)}${lib.track.updatedAt % 100000}` : hashCore
   const hash = opts.videoItemId ? `${hashLib}-v${opts.videoItemId.slice(-10)}` : hashLib
   if (!opts.force) {
