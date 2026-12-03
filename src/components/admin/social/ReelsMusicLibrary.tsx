@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getDownloadURL, ref as storageRef, uploadBytesResumable } from 'firebase/storage'
-import { Loader2, Music2, Pause, Play, Trash2, Upload } from 'lucide-react'
+import { Loader2, Music2, Pause, Play, Star, Trash2, Upload } from 'lucide-react'
 import { auth } from '@/lib/firebase/auth'
 import { storage } from '@/lib/firebase/storage'
 import { cn } from '@/lib/utils'
@@ -118,8 +118,8 @@ export function ReelsMusicLibrary() {
     }
   }
 
-  const save = async (t: LibraryTrack, patch: Partial<Pick<LibraryTrack, 'name' | 'volume' | 'categories' | 'active'>>) => {
-    setView((v) => (v ? { ...v, tracks: v.tracks.map((x) => (x.id === t.id ? { ...x, ...patch } : x)) } : v))
+  const save = async (t: LibraryTrack, patch: Partial<Pick<LibraryTrack, 'name' | 'volume' | 'categories' | 'active' | 'isDefault'>>) => {
+    setView((v) => (v ? { ...v, tracks: v.tracks.map((x) => (x.id === t.id ? { ...x, ...patch, ...(patch.isDefault ? { active: true } : {}), ...(patch.active === false ? { isDefault: false } : {}) } : patch.isDefault ? { ...x, isDefault: false } : x)) } : v))
     const r = await reelsCall<{ track: LibraryTrack }>('POST', `/api/admin/social/reels/music/${t.id}`, patch)
     if (!r.ok) {
       setErr(r.error)
@@ -149,8 +149,17 @@ export function ReelsMusicLibrary() {
       <div className="rounded-xl border border-[rgb(var(--color-border))] p-3">
         <p className="font-extrabold">Kategori müzikleri</p>
         <p className="mt-0.5 text-[10px] text-[rgb(var(--color-muted))]">
-          Stüdyoda müzik seçilmediğinde ve otomatik paylaşımlarda haberin kategorisine atanmış müzik konuşmanın altında çalar. Kategoride müzik yoksa «Tüm kategoriler», o da yoksa NaHaber stok altyapısı çalar. Aynı haber hep aynı müziği alır.
+          Stüdyoda müzik seçilmediğinde ve otomatik paylaşımlarda sıra şöyle: 1) haberin kategorisine atanmış müzik, 2) ★ Varsayılan müzik, 3) «Tüm kategoriler»e atananlar, 4) NaHaber stok altyapısı. Tek bir video için stüdyoda «2 · Ayarlar → Müzik» bölümünden depodaki herhangi bir müziği seçebilirsiniz. Aynı haber hep aynı müziği alır.
         </p>
+        {(() => {
+          const d = view?.tracks.find((t) => t.isDefault && t.active)
+          return (
+            <p className="mt-1.5 flex items-center gap-1 text-[11px] font-bold">
+              <Star className={cn('h-3.5 w-3.5', d ? 'fill-amber-400 text-amber-500' : 'text-[rgb(var(--color-muted))]')} />
+              {d ? `Varsayılan: ${d.name}` : 'Varsayılan müzik yok — aşağıdaki listeden ★ ile seçin'}
+            </p>
+          )
+        })()}
         <div className="mt-2 flex flex-wrap gap-1">
           {catList.map((c) => (
             <span key={c.id} className={cn('rounded-md px-1.5 py-0.5 text-[10px] font-bold', countFor(c.id) ? 'bg-emerald-100 text-emerald-800' : 'bg-[rgb(var(--color-surface))] text-[rgb(var(--color-muted))]')}>
@@ -210,6 +219,16 @@ export function ReelsMusicLibrary() {
               </button>
               <input aria-label="Müzik adı" defaultValue={t.name} onBlur={(e) => e.target.value.trim() && e.target.value !== t.name && void save(t, { name: e.target.value })} className="min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1 py-0.5 font-bold hover:border-[rgb(var(--color-border))]" />
               <span className="shrink-0 text-[10px] text-[rgb(var(--color-muted))]">{fmt(t.durationMs)}</span>
+              <button
+                type="button"
+                aria-pressed={!!t.isDefault}
+                title={t.isDefault ? 'Varsayılan müzik (kaldırmak için tıklayın)' : 'Varsayılan yap'}
+                onClick={() => void save(t, { isDefault: !t.isDefault })}
+                className={cn('inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-bold', t.isDefault ? 'border-amber-400 bg-amber-50 text-amber-700 dark:bg-amber-500/10' : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-muted))]')}
+              >
+                <Star className={cn('h-3 w-3', t.isDefault && 'fill-amber-400 text-amber-500')} />
+                {t.isDefault ? 'Varsayılan' : 'Varsayılan yap'}
+              </button>
               <button type="button" aria-label="Sil" onClick={async () => { if (confirm(`«${t.name}» depodan silinsin mi? Bu geri alınamaz.`)) { if (await del(`/api/admin/social/reels/music/${t.id}`)) void load(); else setErr('Silinemedi') } }} className="p-1 text-[rgb(var(--color-muted))] hover:text-red-600">
                 <Trash2 className="h-3.5 w-3.5" />
               </button>

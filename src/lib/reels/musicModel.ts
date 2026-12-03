@@ -26,6 +26,8 @@ export type LibraryTrack = {
   volume: number
   categories: MusicCategoryId[]
   active: boolean
+  /** Varsayılan müzik (tek): kategoriye özel müzik yoksa bütün haber videolarında bu çalar; stok altyapının yerine geçer */
+  isDefault?: boolean
   createdBy: string
   createdAt: number
   updatedAt: number
@@ -33,7 +35,7 @@ export type LibraryTrack = {
 
 export const isTrackId = (v: unknown): v is string => typeof v === 'string' && /^mu[a-f0-9]{16}$/.test(v)
 
-export type TrackPatch = Partial<Pick<LibraryTrack, 'name' | 'volume' | 'categories' | 'active'>>
+export type TrackPatch = Partial<Pick<LibraryTrack, 'name' | 'volume' | 'categories' | 'active' | 'isDefault'>>
 
 export function parseTrackPatch(raw: unknown): TrackPatch {
   const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
@@ -43,14 +45,21 @@ export function parseTrackPatch(raw: unknown): TrackPatch {
   if (r.volume !== undefined && Number.isFinite(v)) out.volume = Math.round(Math.min(1.6, Math.max(0.3, v)) * 100) / 100
   if (Array.isArray(r.categories)) out.categories = [...new Set(r.categories.filter((c): c is MusicCategoryId => typeof c === 'string' && (MUSIC_CATEGORY_IDS as readonly string[]).includes(c)))]
   if (typeof r.active === 'boolean') out.active = r.active
+  if (typeof r.isDefault === 'boolean') out.isDefault = r.isDefault
   return out
 }
 
-/** Haberin görünümü için aday müzikler: önce o kategoriye atanmış, yoksa «Tüm kategoriler». */
+/**
+ * Haberin görünümü için aday müzikler: önce o kategoriye atanmış, yoksa editörün «Varsayılan»
+ * yaptığı müzik, o da yoksa «Tüm kategoriler»e atananlar (hiçbiri yoksa stok altyapı çalar).
+ */
 export function candidatesFor(tracks: LibraryTrack[], look: CategoryLookId): LibraryTrack[] {
   const live = tracks.filter((t) => t.active && t.url)
   const own = live.filter((t) => t.categories.includes(look))
-  return own.length ? own : live.filter((t) => t.categories.includes('tum'))
+  if (own.length) return own
+  const def = live.filter((t) => t.isDefault)
+  if (def.length) return def.slice(0, 1)
+  return live.filter((t) => t.categories.includes('tum'))
 }
 
 /** Aynı haber hep aynı müziği alır (yeniden üretimde değişmez); haberler arasında sırayla dağılır. */

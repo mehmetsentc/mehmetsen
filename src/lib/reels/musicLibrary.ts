@@ -111,9 +111,16 @@ export async function updateTrack(uid: string, id: string, raw: unknown, now = D
   const before = s.data() as LibraryTrack
   const patch = parseTrackPatch(raw)
   const next: LibraryTrack = { ...before, ...patch, updatedAt: now }
+  // Varsayılan tek olur: bu müzik varsayılan yapılınca öncekinin işareti kalkar; varsayılan müzik kullanımda olmalı
+  if (patch.isDefault === true) {
+    next.active = true
+    const others = await col().where('isDefault', '==', true).get()
+    for (const d of others.docs) if (d.id !== id) await d.ref.set({ isDefault: false, updatedAt: now }, { merge: true })
+  }
+  if (patch.active === false) next.isDefault = false
   await ref.set(next)
   cache = null
-  await writeSocialAudit({ actorId: uid, action: 'reels.music.save', entityType: 'reelMusic', entityId: id, before: { name: before.name, categories: before.categories, volume: before.volume, active: before.active }, after: { name: next.name, categories: next.categories, volume: next.volume, active: next.active } })
+  await writeSocialAudit({ actorId: uid, action: 'reels.music.save', entityType: 'reelMusic', entityId: id, before: { name: before.name, categories: before.categories, volume: before.volume, active: before.active, isDefault: !!before.isDefault }, after: { name: next.name, categories: next.categories, volume: next.volume, active: next.active, isDefault: !!next.isDefault } })
   return next
 }
 

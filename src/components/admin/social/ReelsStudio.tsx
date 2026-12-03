@@ -360,7 +360,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
   const [music, setMusic] = useState('auto')
   // MÜZİK DEPOSU: '' = haberin kategorisinin müziği (otomatik)
   const [musicTrackId, setMusicTrackId] = useState('')
-  const [libTracks, setLibTracks] = useState<Array<{ id: string; name: string; active: boolean; categories: string[] }>>([])
+  const [libTracks, setLibTracks] = useState<Array<{ id: string; name: string; active: boolean; categories: string[]; isDefault?: boolean; url?: string }>>([])
   const [cover, setCover] = useState('foto')
   const [layout, setLayout] = useState('dinamik')
   // REELS-T1: reel template ('auto' = suggested by the story)
@@ -1050,10 +1050,17 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                   <Section title="Müzik" hint={<MusicPreview name={music} />}>
                     <label className="mb-2 block text-[11px]">
                       <span className="font-bold">Müzik deposu</span>
-                      <select value={musicTrackId} onFocus={() => { if (!libTracks.length) void reelsCall<{ tracks: Array<{ id: string; name: string; active: boolean; categories: string[] }> }>('GET', '/api/admin/social/reels/music').then((r) => r.ok && setLibTracks(r.data.tracks)) }} onChange={(e) => setMusicTrackId(e.target.value)} className="mt-1 w-full rounded-lg border border-[rgb(var(--color-border))] bg-transparent px-2 py-1">
-                        <option value="">Kategorinin müziği (otomatik)</option>
-                        {libTracks.filter((t) => t.active).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                      <select value={musicTrackId} onFocus={() => { if (!libTracks.length) void reelsCall<{ tracks: Array<{ id: string; name: string; active: boolean; categories: string[]; isDefault?: boolean; url?: string }> }>('GET', '/api/admin/social/reels/music').then((r) => r.ok && setLibTracks(r.data.tracks)) }} onChange={(e) => setMusicTrackId(e.target.value)} className="mt-1 w-full rounded-lg border border-[rgb(var(--color-border))] bg-transparent px-2 py-1">
+                        <option value="">Otomatik (kategori müziği → varsayılan)</option>
+                        {libTracks.filter((t) => t.active).map((t) => <option key={t.id} value={t.id}>{t.isDefault ? '★ ' : ''}{t.name}</option>)}
                       </select>
+                      {musicTrackId ? (() => {
+                        const t = libTracks.find((x) => x.id === musicTrackId)
+                        return t?.url ? (
+                          // eslint-disable-next-line jsx-a11y/media-has-caption
+                          <audio key={t.id} src={t.url} controls preload="none" className="mt-1 h-8 w-full" />
+                        ) : null
+                      })() : null}
                       <span className="mt-0.5 block text-[10px] text-[rgb(var(--color-muted))]">Aşağıda «Türe göre» dışında bir stok altyapı seçerseniz o çalar. Depoyu «Müzik deposu» sekmesinden yönetin.</span>
                     </label>
                     <OptionGrid items={pv?.options.music ?? Object.keys(MUSIC_TEXT)} value={music} onChange={setMusic} labels={MUSIC_TEXT} />
