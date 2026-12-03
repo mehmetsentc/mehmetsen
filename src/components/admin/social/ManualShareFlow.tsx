@@ -220,6 +220,10 @@ export function ManualShareFlow({
   const effective: TargetSelection = mode === 'post' || mode === 'reel' ? targets : { ...targets, threads: [] }
   const count = targetCount(effective)
   const labels = selectedLabels(effective, options)
+  // TEK TUŞ (3 Ara 2026): uygun bütün hesaplar, varsayılan ayarlarla (NaHaber imzası, müzik açık), onaysız
+  const allEligible: TargetSelection = { facebook: [], instagram: [], threads: [], youtube: [] }
+  for (const o of options) if (o.selectable && (mode === 'post' || mode === 'reel' || o.platform !== 'threads')) allEligible[o.platform].push(o.accountId)
+  const eligibleCount = targetCount(allEligible)
 
   // a double click must never start a second publish run (it would hit the first run's
   // ledger lock and show a false «Önceki deneme sürüyor» failure)
@@ -260,6 +264,16 @@ export function ManualShareFlow({
           <div className={cn('overflow-auto', compact ? 'max-h-80' : 'max-h-[55vh]')}>
             <ComposerTargetPicker newsId={newsId} mode={mode} value={targets} onChange={setTargets} onOptions={setOptions} />
           </div>
+          {eligibleCount > 0 ? (
+            <button
+              type="button"
+              onClick={() => void send(allEligible)}
+              className="flex w-full items-center justify-center gap-1 rounded-lg bg-red-600 px-2.5 py-2 text-[13px] font-extrabold text-white hover:bg-red-500"
+              title="Uygun bütün hesaplara varsayılan ayarlarla hemen gönderir"
+            >
+              Tek tuşla tümüne gönder ({eligibleCount} hesap)
+            </button>
+          ) : null}
           <div className="flex gap-1.5">
             <button
               type="button"
