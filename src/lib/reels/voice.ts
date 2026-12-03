@@ -33,7 +33,8 @@ export async function synthesizeReelVoice(
   const voice = choice?.voice || env.voice
   const rate = choice?.rate ?? env.rate
   // REELS-10: «19.20» → «on dokuz yirmi», «%15» → «yüzde on beş», «Dr.» → «Doktor» …
-  const input = (await spokenTurkish(text)).slice(0, 4800)
+  // yabancı dil sesinde Türkçe okunuş düzeltmesi yapılmaz («19.20» → «on dokuz yirmi» yalnız Türkçede)
+  const input = (voice.startsWith('tr-') ? await spokenTurkish(text) : text).slice(0, 4800)
   // Free-tier guard: reserve the characters first (throws TtsQuotaError at the cap).
   // HABER TONLAMASI: giriş yükselir, kapanış iner (Standard/WaveNet; SSML karakterleri de sayılır)
   const prosody = choice?.mood && supportsSsmlProsody(voice) ? newsProsodySsml(input, choice.mood) : null
@@ -66,7 +67,7 @@ async function requestGoogleTts(key: string, payload: { text: string } | { ssml:
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       input: payload,
-      voice: { languageCode: 'tr-TR', name: voice },
+      voice: { languageCode: /^[a-z]{2}-[A-Z]{2}-/.test(voice) ? voice.slice(0, 5) : 'tr-TR', name: voice },
       audioConfig: { audioEncoding: 'LINEAR16', sampleRateHertz: 24000, speakingRate: rate },
     }),
     signal,

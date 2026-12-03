@@ -350,6 +350,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
   const [picked, setPicked] = useState<NewsPick | null>(null)
   const [personaId, setPersonaId] = useState<string>('') // '' = AI editor picks
   const [presenterChar, setPresenterChar] = useState<string>('') // '' = ayarlardaki varsayılan
+  const [videoLang, setVideoLang] = useState<'tr' | 'en' | 'ru' | 'de'>('tr')
   const [voiceOverride, setVoiceOverride] = useState('')
   const [script, setScript] = useState('')
   const [scriptSource, setScriptSource] = useState<'ai' | 'rules' | 'studio' | null>(null)
@@ -533,6 +534,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
   const opts = () => ({
     personaId: personaId || null,
     presenterCharacterId: presenterChar || null,
+    lang: videoLang === 'tr' ? null : videoLang,
     voice: voiceOverride || null,
     intro,
     outro,
@@ -970,6 +972,16 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                     </p>
                   ) : null}
                   <div className={cn(!tplVoice && 'pointer-events-none opacity-40')} aria-disabled={!tplVoice}>
+                  <Section title="Video dili" hint={videoLang === 'tr' ? 'Türkçe' : 'çevrilir ve o dilde seslendirilir'}>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {([['tr', 'Türkçe'], ['en', 'English'], ['ru', 'Русский'], ['de', 'Deutsch']] as const).map(([k, l]) => (
+                        <button key={k} type="button" onClick={() => setVideoLang(k)} className={cn('rounded-lg border px-2 py-1.5 text-xs font-semibold', videoLang === k ? 'border-red-600 ring-2 ring-red-200' : 'border-[rgb(var(--color-border))]')}>
+                          {l}
+                        </button>
+                      ))}
+                    </div>
+                    {videoLang !== 'tr' ? <p className="text-[10px] text-[rgb(var(--color-muted))]">Başlık, özet ve seslendirme yapay zekâ ile çevrilir; o dilin sesiyle okunur. Türkçe video ayrı kalır, değişmez.</p> : null}
+                  </Section>
                   <Section title="Sunucu karakter" hint="canlanan karakter">
                     <PresenterCharacterPicker value={presenterChar} onChange={setPresenterChar} />
                   </Section>

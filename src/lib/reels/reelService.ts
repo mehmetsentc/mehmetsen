@@ -1,4 +1,5 @@
 import { resolveVoiceTone, toneForNews, type VoiceToneId } from './voiceTones'
+import { isReelLang, LANG_VOICE, translateReelTexts } from './reelTranslate'
 import type { ProsodyMood } from './newsProsody'
 import { categoryLook, lookIdFor, type CategoryLookId } from './categoryLook'
 import 'server-only'
@@ -167,6 +168,8 @@ export type ReelBuildOptions = {
   voice?: string | null
   rate?: number | null
   personaId?: string | null
+  /** Yabancı dil videosu: en | ru | de (verilmezse Türkçe) */
+  lang?: string | null
   /** Sunucu karakter: karakter kimliği, 'none' = yok, verilmezse ayarlardaki varsayılan */
   presenterCharacterId?: string | null
   intro?: string | null
@@ -558,14 +561,16 @@ export async function buildReelForNews(newsId: string, opts: ReelBuildOptions = 
     recordReel({ newsId, slug, headline: src.headline, url, coverUrl, seconds: m.seconds ?? null, persona: m.persona ?? null, style: m.style ?? null, media: m.media ?? null, by: opts.by ?? null })
       .catch((err) => console.warn('[reels] library record failed:', err instanceof Error ? err.message : err))
 
-  const hasStudioChoice = !!(opts.voice || opts.rate != null || opts.personaId || opts.intro || opts.outro || opts.music || opts.voiceText || opts.layout || opts.template || opts.videoItemId || opts.musicChoice)
+  // YABANCI DİL: ayrı dosyaya yazılır; Türkçe ana video ve kütüphane kaydı değişmez
+  const langCode = isReelLang(opts.lang) ? opts.lang : null
+  const hasStudioChoice = !!(langCode || opts.voice || opts.rate != null || opts.personaId || opts.intro || opts.outro || opts.music || opts.voiceText || opts.layout || opts.template || opts.videoItemId || opts.musicChoice)
   const bucket = getAdminStorage().bucket(BUCKET)
   // İMZA: NaHaber dışı imzalı video haberin ana videosunun üzerine yazılmaz (kütüphane / akış NaHaber videosunu kullanır)
   const sig = opts.signature && opts.signature.mode !== 'nahaber' ? opts.signature : null
-  const sigPath = sig ? `videos/reels/signed/${newsId}_${createHash('sha1').update(JSON.stringify(sig)).digest('hex').slice(0, 10)}.mp4` : null
+  const sigPath = sig ? `videos/reels/signed/${newsId}_${createHash('sha1').update(JSON.stringify(sig)).digest('hex').slice(0, 10)}.mp4` : langCode ? `videos/reels/lang/${newsId}_${langCode}.mp4` : null
   const file = bucket.file(sigPath ?? reelStoragePath(newsId))
   const fileUrl = (gen: string | number | null) => (sigPath ? `https://storage.googleapis.com/${BUCKET}/${sigPath}${gen ? `?v=${encodeURIComponent(String(gen))}` : ''}` : reelPublicUrl(newsId, gen))
-  if (sig && !opts.force && !opts.dryRun) {
+  if ((sig || langCode) && !opts.force && !opts.dryRun) {
     const [exists] = await file.exists()
     const [meta] = exists ? await file.getMetadata() : [null]
     const m = (meta?.metadata ?? {}) as Record<string, string>
@@ -574,7 +579,7 @@ export async function buildReelForNews(newsId: string, opts: ReelBuildOptions = 
     }
   }
   // Plain «build» (automation / share) reuses whatever reel exists.
-  if (!sig && !opts.force && !hasStudioChoice && !opts.dryRun) {
+  if (!sig && !langCode && !opts.force && !hasStudioChoice && !opts.dryRun) {
     const [exists] = await file.exists()
     const [meta] = exists ? await file.getMetadata() : [null]
     const m = (meta?.metadata ?? {}) as Record<string, string>
@@ -587,7 +592,13 @@ export async function buildReelForNews(newsId: string, opts: ReelBuildOptions = 
     }
   }
 
-  const planned = await planReel(src, opts)
+  let planned = await planReel(src, opts)
+  if (langCode) {
+    const tr = await translateReelTexts(langCode, { headline: src.headline, summary: src.summary, category: src.category, voiceText: planned.voiceText })
+    src = { ...src, headline: tr.headline, summary: tr.summary, category: tr.category }
+    const lv = LANG_VOICE[langCode]
+    planned = { ...planned, voiceText: tr.voiceText, voice: planned.mood === 'calm' ? lv.calm : lv.lively, gemini: null }
+  }
   // REELS-T1: template → sound / text style / music (explicit studio music still wins)
   const hasStoryVideo = !!(src.mediaAllowed && src.videoUrl)
   // Otomasyon / paylaşım / TikTok şablon vermez (undefined) → haberin kendisine göre en uygun şablon.
@@ -645,9 +656,9 @@ export async function buildReelForNews(newsId: string, opts: ReelBuildOptions = 
       const [meta] = await file.getMetadata()
       const m = (meta.metadata ?? {}) as Record<string, string>
       if (m.optionsHash === hash && !needsVideoRebuild(src, m) && m.scriptVersion === REEL_SCRIPT_VERSION) {
-        const url = reelPublicUrl(newsId, meta.generation ?? null)
-        const cover = await coverFor(newsId, src, plan.style, coverVariant, plan.accent)
-        if (cover.created) await record(url, cover.url, { seconds: m.seconds ? Number(m.seconds) : null, persona: plan.persona.id, style: plan.style, media: m.media })
+        const url = langCode ? fileUrl(meta.generation ?? null) : reelPublicUrl(newsId, meta.generation ?? null)
+        const cover = langCode ? { url: null, created: false } : await coverFor(newsId, src, plan.style, coverVariant, plan.accent)
+        if (cover.created && cover.url) await record(url, cover.url, { seconds: m.seconds ? Number(m.seconds) : null, persona: plan.persona.id, style: plan.style, media: m.media })
         return { ...base, url, coverUrl: cover.url, reused: true, media: (m.media as 'image') ?? 'image', ...(m.seconds ? { seconds: Number(m.seconds) } : {}) }
       }
     }
@@ -678,9 +689,13 @@ export async function buildReelForNews(newsId: string, opts: ReelBuildOptions = 
       ...(lib ? { musicFile: lib.file, musicVolume: lib.volume } : {}),
       presenter,
       presenterCharacter: presenterPng ? { png: presenterPng } : null,
-      dateLabel: new Date().toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Istanbul' }),
+      dateLabel: new Date().toLocaleDateString(langCode ? LANG_VOICE[langCode].locale : 'tr-TR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Istanbul' }),
       layout: tpl || (sig && layout !== 'kategori') ? ('dinamik' as const) : layout,
-      ...(layout === 'kategori' ? { look: categoryLook({ categoryId: src.categoryId, breaking: src.breaking, grave: plan.tone === 'vefat', place: src.place, cityAccent: plan.accent }) } : {}),
+      ...(layout === 'kategori' ? { look: (() => {
+        const lk = categoryLook({ categoryId: src.categoryId, breaking: src.breaking, grave: plan.tone === 'vefat', place: src.place, cityAccent: plan.accent })
+        // yabancı dilde etiket o dilde (Türkçe «HABER», «SON DAKİKA» kalmasın)
+        return langCode ? { ...lk, chipText: src.breaking ? LANG_VOICE[langCode].breaking : src.category.toLocaleUpperCase(LANG_VOICE[langCode].locale), second: null } : lk
+      })() } : {}),
       ...(sig ? { signature: sig } : {}),
       // REELS-13: the spoken script as on-screen captions (sentence by sentence)
       captions: plan.voiceText,
@@ -731,8 +746,8 @@ export async function buildReelForNews(newsId: string, opts: ReelBuildOptions = 
       // keep the timestamp
     }
     const url = fileUrl(gen)
-    const coverUrl = sig ? null : await saveReelCover(newsId, src, plan.style, coverVariant, media, plan.accent)
-    if (!sig) await record(url, coverUrl, { seconds: r.seconds, persona: plan.persona.id, style: plan.style, media: media.kind })
+    const coverUrl = sig || langCode ? null : await saveReelCover(newsId, src, plan.style, coverVariant, media, plan.accent)
+    if (!sig && !langCode) await record(url, coverUrl, { seconds: r.seconds, persona: plan.persona.id, style: plan.style, media: media.kind })
     const note = [spoken.note, videoFallback ? 'Haberin videosu zamanında işlenemedi; Reels fotoğraflarla üretildi.' : null].filter(Boolean).join(' ')
     return { ...base, url, coverUrl, reused: false, seconds: r.seconds, media: media.kind, engine: spoken.engine, ...(note ? { note } : {}) }
   } finally {
