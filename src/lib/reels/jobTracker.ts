@@ -47,6 +47,7 @@ export function parseAiWriteProgress(json: string | null | undefined): AiWritePr
 
 const KINDS: Array<[RegExp, string, string]> = [
   [/^aiwrite_/, 'AI haber yazımı', '/admin/approvals'],
+  [/^approve_/, 'Toplu onay', '/admin/news?filter=published'],
   [/^lwhole_/, 'Etkinlik videosu', '/admin/etkinlik-studyosu'],
   [/^lcards_/, 'Etkinlik kartları', '/admin/etkinlik-studyosu'],
   [/^lseg_/, 'Liste videosu (parça)', '/admin/liste-studyosu'],

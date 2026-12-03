@@ -47,6 +47,7 @@ const mmss = (ms: number) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
 const isAiWrite = (j: TrackedJob) => j.jobId.startsWith('aiwrite_')
+const isApprove = (j: TrackedJob) => j.jobId.startsWith('approve_')
 
 function systemNotify(title: string, body: string) {
   try {
@@ -102,8 +103,8 @@ export function JobTracker() {
             toast.success(
               (tt) => (
                 <span className="text-sm">
-                  <b>Haber hazır</b>
-                  {it.note ? <span className="text-xs opacity-70"> · {it.note}</span> : null}
+                  <b>{isApprove(j) ? 'Onaylandı' : 'Haber hazır'}</b>
+                  {it.note && !isApprove(j) ? <span className="text-xs opacity-70"> · {it.note}</span> : null}
                   <br />
                   {it.href ? (
                     <Link href={it.href} onClick={() => toast.dismiss(tt.id)} className="underline">
@@ -119,7 +120,7 @@ export function JobTracker() {
           })
           if (ok.length > MAX_ITEM_TOASTS) toast.success(`${ok.length - MAX_ITEM_TOASTS} haber daha hazır`, { duration: 6000 })
           const bad = fresh.filter((it) => !it.ok)
-          if (bad.length) toast.error(bad.length === 1 ? `Yazılamadı: ${bad[0]!.title ?? ''} — ${bad[0]!.note ?? ''}` : `${bad.length} haber yazılamadı (ayrıntı panelde)`, { duration: 7000 })
+          if (bad.length) toast.error(bad.length === 1 ? `${isApprove(j) ? 'Onaylanamadı' : 'Yazılamadı'}: ${bad[0]!.title ?? ''} — ${bad[0]!.note ?? ''}` : `${bad.length} haber ${isApprove(j) ? 'onaylanamadı' : 'yazılamadı'} (ayrıntı panelde)`, { duration: 7000 })
           if (ok.length && document.hidden) systemNotify(ok.length === 1 ? 'Haber hazır' : `${ok.length} haber hazır`, ok[0]?.title ?? 'NaHaber — AI yazımı')
         }
         for (const it of fresh) seen.add(`${j.jobId}#${it.id}`)
@@ -150,7 +151,7 @@ export function JobTracker() {
     (list: TrackedJob[] | null) => {
       if (timer.current) clearTimeout(timer.current)
       const run = list?.filter((j) => j.status === 'running') ?? []
-      if (run.length) timer.current = setTimeout(() => void load().then(schedule), run.some(isAiWrite) ? POLL_AI_MS : POLL_MS)
+      if (run.length) timer.current = setTimeout(() => void load().then(schedule), run.some((j) => isAiWrite(j) || isApprove(j)) ? POLL_AI_MS : POLL_MS)
     },
     [load],
   )
@@ -232,8 +233,8 @@ export function JobTracker() {
                   {p ? (
                     <>
                       <p className="mt-1 text-[12px] text-[rgb(var(--color-muted))]">
-                        <b className="text-emerald-700 dark:text-emerald-400">{okCount}</b>/{p.total} hazır
-                        {badCount ? <span className="text-red-600"> · {badCount} yazılamadı</span> : null}
+                        <b className="text-emerald-700 dark:text-emerald-400">{okCount}</b>/{p.total} {isApprove(j) ? 'onaylandı' : 'hazır'}
+                        {badCount ? <span className="text-red-600"> · {badCount} {isApprove(j) ? 'onaylanamadı' : 'yazılamadı'}</span> : null}
                       </p>
                       <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-fuchsia-100 dark:bg-fuchsia-950/40">
                         <div className="h-full rounded-full bg-fuchsia-600 transition-[width] duration-500" style={{ width: `${Math.max(4, Math.round((p.items.length / Math.max(1, p.total)) * 100))}%` }} />
@@ -252,7 +253,7 @@ export function JobTracker() {
                       </a>
                     ) : null}
                     <Link href={j.href} className="text-[rgb(var(--color-muted))] hover:underline">
-                      {isAiWrite(j) ? 'Onay bekleyenlere git' : 'Stüdyoya git'}
+                      {isAiWrite(j) ? 'Onay bekleyenlere git' : isApprove(j) ? 'Yayındakilere git' : 'Stüdyoya git'}
                     </Link>
                   </div>
                 </li>

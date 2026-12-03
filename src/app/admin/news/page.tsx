@@ -31,6 +31,7 @@ import { useCmsAuth } from '@/hooks/useCmsAuth'
 import { useIsMobileAdminViewport } from '@/hooks/useIsMobileAdminViewport'
 import { ROUTES } from '@/constants/routes'
 import { getCityCategoryName, normalizeCitySlug, TURKISH_PROVINCES } from '@/constants/cities'
+import { PROVINCE_DISTRICTS } from '@/constants/turkishDistricts'
 import {
   getAdminCategoryGroups,
   getYerelSubcategories,
@@ -428,25 +429,40 @@ function cityDisplayLabel(slug: string): string {
   )
 }
 
+/** KONUM: il + isteğe bağlı ilçe; ya da Dünya (yurt dışı). */
+type CityExtra = { districtSlug: string; district: string; countrySlug: string; country: string }
+const WORLD_VALUE = '@dunya'
+
 function InlineCityChanger({
   postId,
   citySlug,
+  districtSlug,
+  countrySlug,
   onCityChange,
   disabled,
   variant = 'metadata',
 }: {
   postId: string
   citySlug?: string | null
-  onCityChange: (postId: string, citySlug: string, cityName: string) => Promise<void>
+  districtSlug?: string | null
+  countrySlug?: string | null
+  onCityChange: (postId: string, citySlug: string, cityName: string, extra?: CityExtra) => Promise<void>
   disabled?: boolean
   variant?: 'metadata' | 'action'
 }) {
   const [saving, setSaving] = useState(false)
-  const [localSlug, setLocalSlug] = useState(() => normalizeCitySlug(citySlug?.trim() || '') || '')
+  const valueOf = (c?: string | null, d?: string | null, k?: string | null) => {
+    const city = normalizeCitySlug(c?.trim() || '') || ''
+    if (city && d?.trim()) return `${city}/${d.trim()}`
+    if (!city && k?.trim() === 'dunya') return WORLD_VALUE
+    return city
+  }
+  const [localSlug, setLocalSlug] = useState(() => valueOf(citySlug, districtSlug, countrySlug))
 
   useEffect(() => {
-    setLocalSlug(normalizeCitySlug(citySlug?.trim() || '') || '')
-  }, [citySlug, postId])
+    setLocalSlug(valueOf(citySlug, districtSlug, countrySlug))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [citySlug, districtSlug, countrySlug, postId])
 
   const applyCity = async (next: string) => {
     if (next === localSlug || saving) return
@@ -454,7 +470,12 @@ function InlineCityChanger({
     setLocalSlug(next)
     setSaving(true)
     try {
-      await onCityChange(postId, next, next ? cityDisplayLabel(next) : '')
+      if (next === WORLD_VALUE) await onCityChange(postId, '', '', { districtSlug: '', district: '', countrySlug: 'dunya', country: 'Dünya' })
+      else {
+        const [city, dist] = next.split('/')
+        const dName = dist ? PROVINCE_DISTRICTS[city!]?.find((x) => x.slug === dist)?.name ?? dist : ''
+        await onCityChange(postId, city ?? '', city ? cityDisplayLabel(city) : '', { districtSlug: dist ?? '', district: dName, countrySlug: '', country: '' })
+      }
     } catch {
       setLocalSlug(prev)
     } finally {
@@ -463,13 +484,25 @@ function InlineCityChanger({
   }
 
   const isAction = variant === 'action'
-  const label = localSlug ? cityDisplayLabel(localSlug) : 'Ulusal / yok'
+  const label = localSlug === WORLD_VALUE
+    ? 'Dünya'
+    : localSlug.includes('/')
+      ? `${cityDisplayLabel(localSlug.split('/')[0]!)} · ${PROVINCE_DISTRICTS[localSlug.split('/')[0]!]?.find((x) => x.slug === localSlug.split('/')[1])?.name ?? localSlug.split('/')[1]}`
+      : localSlug ? cityDisplayLabel(localSlug) : 'Ulusal / yok'
   const [cityOpen, setCityOpen] = useState(false)
   const cityRef = useRef<HTMLButtonElement>(null)
   const cityOptions = useMemo<SearchOption[]>(() => {
-    const out: SearchOption[] = [{ value: '', label: 'Ulusal / yok', keywords: 'ulusal yok genel turkiye' }]
-    if (localSlug && !TURKISH_PROVINCES.some((p) => p.slug === localSlug)) out.push({ value: localSlug, label: cityDisplayLabel(localSlug) })
-    for (const p of TURKISH_PROVINCES) out.push({ value: p.slug, label: p.name, keywords: p.slug })
+    const out: SearchOption[] = [
+      { value: '', label: 'Ulusal / yok', keywords: 'ulusal yok genel turkiye' },
+      { value: WORLD_VALUE, label: 'Dünya (yurt dışı)', keywords: 'dunya yurt disi world global' },
+    ]
+    const base = localSlug.split('/')[0] ?? ''
+    if (base && base !== WORLD_VALUE && !TURKISH_PROVINCES.some((p) => p.slug === base)) out.push({ value: localSlug, label: cityDisplayLabel(base) })
+    for (const p of TURKISH_PROVINCES) {
+      out.push({ value: p.slug, label: p.name, keywords: p.slug })
+      // ilçeler: «biga», «çanakkale biga» diye aranır
+      for (const d of PROVINCE_DISTRICTS[p.slug] ?? []) out.push({ value: `${p.slug}/${d.slug}`, label: `${p.name} · ${d.name}`, keywords: `${d.slug} ${p.slug} ilce`, indent: true })
+    }
     return out
   }, [localSlug])
 
@@ -513,8 +546,8 @@ function InlineCityChanger({
         options={cityOptions}
         value={localSlug}
         onSelect={(o) => void applyCity(o.value)}
-        placeholder="İl ara… (ör. izmir, kktc)"
-        title="İl / konum"
+        placeholder="İl / ilçe ara… (ör. izmir, biga, dünya)"
+        title="Konum: il, ilçe ya da Dünya"
       />
       {saving ? (
         <Loader2 className={cn('animate-spin text-[rgb(var(--color-muted))]', isAction ? 'h-3 w-3' : 'h-2.5 w-2.5')} />
@@ -762,7 +795,7 @@ function NewsRow({
   onMarkDuplicate: (p: AdminNewsItem) => void
   onEdit: (p: AdminNewsItem) => void
   onCategoryChange: (postId: string, categoryId: string) => Promise<void>
-  onCityChange: (postId: string, citySlug: string, cityName: string) => Promise<void>
+  onCityChange: (postId: string, citySlug: string, cityName: string, extra?: CityExtra) => Promise<void>
   onFeaturedChange: (postId: string, featured: boolean) => Promise<void>
   onLocalFeaturedChange: (postId: string, localFeatured: boolean) => Promise<void>
   onBreakingChange: (postId: string, isBreaking: boolean) => Promise<void>
@@ -862,6 +895,8 @@ function NewsRow({
             <InlineCityChanger
               postId={post.id}
               citySlug={post.citySlug ?? post.city}
+              districtSlug={(post as { districtSlug?: string | null }).districtSlug ?? null}
+              countrySlug={(post as { countrySlug?: string | null }).countrySlug ?? null}
               onCityChange={onCityChange}
               disabled={busy}
             />
@@ -1696,25 +1731,31 @@ function AdminNewsDesktopPage() {
   }
 
   const handleBulkApprove = async () => {
-    // Taslak + onay bekleyen: tekil "Onayla" ile aynı approve akışı
+    // Taslak + onay bekleyen: tekil "Onayla" ile aynı sunucu uç noktası — ARKA PLANDA (Üretimler paneli bildirir)
     const eligible = posts.filter(
       p => selected.has(p.id) && (p.status === 'pending' || p.status === 'draft' || p.needsReview)
     )
     if (!eligible.length) { toast('Seçili onaylanacak haber yok'); return }
     setBulkLoading(true)
-    let done = 0
-    const approvedIds = new Set<string>()
-    for (const p of eligible) {
-      try {
-        await adminNewsService.approve(p.id, p.adminSource)
-        done++
-        approvedIds.add(p.id)
-      } catch { /* skip */ }
+    try {
+      const token = (await auth.currentUser?.getIdToken()) ?? ''
+      const res = await fetch('/api/admin/news/bulk-approve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ items: eligible.map((p) => ({ id: p.id, source: p.adminSource ?? 'news', title: p.title })) }),
+      })
+      const j = (await res.json().catch(() => ({}))) as { job?: { jobId: string }; error?: string }
+      if (!res.ok || !j.job?.jobId) throw new Error(j.error ?? 'Toplu onay başlatılamadı')
+      window.dispatchEvent(new CustomEvent('nahaber:job-started', { detail: { jobId: j.job.jobId } }))
+      toast.success(`${eligible.length} haber arka planda onaylanıyor — bittikçe bildirim gelecek`)
+      const ids = new Set(eligible.map((p) => p.id))
+      setPosts(prev => prev.filter(p => !ids.has(p.id)))
+      setSelected(new Set())
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Toplu onay başlatılamadı')
+    } finally {
+      setBulkLoading(false)
     }
-    toast.success(`${done} haber onaylandı`)
-    setPosts(prev => prev.filter(p => !approvedIds.has(p.id)))
-    setSelected(new Set())
-    setBulkLoading(false)
   }
 
   const handleBulkRemove = async () => {
@@ -1885,7 +1926,7 @@ function AdminNewsDesktopPage() {
     }
   }, [posts])
 
-  const handleCityChange = useCallback(async (postId: string, citySlug: string, cityName: string) => {
+  const handleCityChange = useCallback(async (postId: string, citySlug: string, cityName: string, extra?: CityExtra) => {
     const prevPost = posts.find((p) => p.id === postId)
     if (!prevPost) return
 
@@ -1896,8 +1937,10 @@ function AdminNewsDesktopPage() {
               ...p,
               citySlug: citySlug || null,
               city: cityName || null,
-              districtSlug: null,
-              district: null,
+              districtSlug: extra?.districtSlug || null,
+              district: extra?.district || null,
+              countrySlug: extra?.countrySlug || null,
+              country: extra?.country || null,
             }
           : p
       )
@@ -1914,15 +1957,17 @@ function AdminNewsDesktopPage() {
         body: JSON.stringify({
           citySlug: citySlug || '',
           city: cityName || '',
-          districtSlug: '',
-          district: '',
+          districtSlug: extra?.districtSlug ?? '',
+          district: extra?.district ?? '',
+          countrySlug: extra?.countrySlug ?? '',
+          country: extra?.country ?? '',
         }),
       })
       if (!res.ok) {
         const err = (await res.json().catch(() => ({}))) as { error?: string }
         throw new Error(err.error ?? 'İl güncellenemedi')
       }
-      toast.success(citySlug ? `İl: ${cityName}` : 'İl kaldırıldı (ulusal)')
+      toast.success(extra?.countrySlug === 'dunya' ? 'Konum: Dünya' : citySlug ? `Konum: ${cityName}${extra?.district ? ` · ${extra.district}` : ''}` : 'İl kaldırıldı (ulusal)')
     } catch (e) {
       setPosts((prev) => prev.map((p) => (p.id === postId ? prevPost : p)))
       toast.error(e instanceof Error ? e.message : 'İl güncellenemedi')
@@ -2356,6 +2401,17 @@ function AdminNewsDesktopPage() {
       ),
     [yerelOtherChips, subcategoryCounts, subcategoryFilter],
   )
+
+  // toplu onay arka planda bitince liste tazelenir (onaylanamayan geri görünür)
+  useEffect(() => {
+    const onDone = (e: Event) => {
+      const id = (e as CustomEvent<{ jobId?: string }>).detail?.jobId ?? ''
+      if (id.startsWith('approve_')) void load(0)
+    }
+    window.addEventListener('nahaber:job-finished', onDone)
+    return () => window.removeEventListener('nahaber:job-finished', onDone)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // Ham Haberler sekmesinden haber sekmelerine dönünce listeyi tazele (sekmedeyken yüklenmedi)
   const wasRawRef = useRef(rawTab)
