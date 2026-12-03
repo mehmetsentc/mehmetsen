@@ -134,7 +134,7 @@ export function CategoryVoicesPanel({
                 const dirty = (saved[c.id] ?? '') !== v
                 return (
                   <div key={c.id} className={cn('flex items-center gap-2 rounded-lg border px-2 py-1.5', dirty ? 'border-amber-400 bg-amber-50/40 dark:bg-amber-500/10' : 'border-[rgb(var(--color-border))]')}>
-                    <span className="flex w-28 shrink-0 items-center gap-1 truncate text-xs font-semibold" title={c.name}>
+                    <span className="flex w-28 shrink-0 items-center gap-1 truncate text-xs font-semibold sm:w-44 sm:text-sm" title={c.name}>
                       {isSaved ? <Lock className="h-3 w-3 shrink-0 text-emerald-600" aria-label="Sabit ses" /> : null}
                       {c.name}
                     </span>
