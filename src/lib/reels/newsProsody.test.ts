@@ -3,11 +3,12 @@ import { newsProsodySsml, supportsSsmlProsody } from './newsProsody'
 
 describe('haber spikeri tonlaması', () => {
   const text = 'Batman’da yeni köprü açıldı. Köprü iki mahalleyi birleştiriyor. Açılışa vali katıldı.'
-  it('canlı: giriş yükselir, kapanış iner, telaffuz korunur', () => {
+  it('canlı: perde oynatılmaz, girişten sonra kısa nefes, telaffuz korunur', () => {
     const s = newsProsodySsml(text.replace('’', "'"), 'lively')!
-    expect(s.startsWith('<speak><prosody pitch="+1.5st"')).toBe(true)
+    expect(s).not.toContain('pitch=')
+    expect(s).toContain('<break time="250ms"/>')
     expect(s).toContain('<phoneme alphabet="ipa"')
-    expect(s).toContain('<prosody pitch="-1st">Açılışa vali katıldı.</prosody>')
+    expect(s).toContain('Açılışa vali katıldı.</speak>')
   })
   it('sakin: yükselme yok, uzun nefes', () => {
     const s = newsProsodySsml('Kazada iki kişi hayatını kaybetti. Cenazeler yarın kaldırılacak.', 'calm')!

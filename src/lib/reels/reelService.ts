@@ -1,4 +1,5 @@
 import { resolveVoiceTone, toneForNews, type VoiceToneId } from './voiceTones'
+import { fixedCategoryVoice } from './categoryVoice'
 import { isReelLang, LANG_VOICE, translateReelTexts } from './reelTranslate'
 import { STANDARD_SPEECH_RATE } from './voiceRules'
 import type { ProsodyMood } from './newsProsody'
@@ -291,6 +292,7 @@ export async function planReel(src: ReelSource, opts: ReelBuildOptions = {}, one
   const toneId = toneForNews({ categoryId: src.categoryId, title: src.headline, summary: src.summary, breaking: src.breaking, sensitivity: classifySensitivity({ title: src.headline, summary: src.summary, body: src.body }) })
   const tone = resolveVoiceTone(toneId, settings.voiceTones)
   const presenterChar = await resolvePresenterCharacter(opts.presenterCharacterId, settings.presenterCharacterId)
+  const fixedVoice = fixedCategoryVoice(src.categoryId, settings.categoryVoices)
   const studioText = str(opts.voiceText).replace(/\s+/g, ' ')
   const dir =
     studioText && !scriptProblem(studioText, `${src.headline} ${src.summary} ${src.body ?? ''} ${studioText}`, NEWS_SCRIPT_MAX)
@@ -331,21 +333,24 @@ export async function planReel(src: ReelSource, opts: ReelBuildOptions = {}, one
     intro,
     outro,
     music,
-    // SES: stüdyoda seçilen ses > sunucu karakterin sesi > ayarlardaki kategori sesi > elle seçilen sunucu / il sesi > kartın sesi
+    // SES (3 Ara 2026): stüdyoda bu video için elle seçilen ses > editörün kategoriye atadığı SABİT ses
+    // (il sesi, sunucu karakter, Gemini ve kartın sesi onu değiştiremez) > sunucu karakterin sesi >
+    // elle seçilen sunucu / il sesi > kartın sesi
     presenterCharacter: presenterChar,
     voice: isValidVoiceName(opts.voice)
       ? opts.voice
-      : presenterChar?.voice && isValidVoiceName(presenterChar.voice)
-        ? presenterChar.voice
-      : isValidVoiceName(settings.categoryVoices?.[src.categoryId])
-        ? settings.categoryVoices[src.categoryId]!
-        : opts.personaId || branded.source.voice !== 'style'
-          ? persona.voice
-          : tone.voice,
+      : fixedVoice
+        ? fixedVoice.voice
+        : presenterChar?.voice && isValidVoiceName(presenterChar.voice)
+          ? presenterChar.voice
+          : opts.personaId || branded.source.voice !== 'style'
+            ? persona.voice
+            : tone.voice,
     mood: tone.mood,
     // HIZ (3 Ara 2026): bütün kategori ve illerde standart konuşma hızı (1,0); yalnız stüdyoda elle seçilen hız değiştirir
     rate: (opts.rate != null ? clampRate(opts.rate) : null) ?? STANDARD_SPEECH_RATE,
-    gemini: settings.geminiEnabled && persona.useGemini && persona.geminiStyle
+    // atanmış kategori sesi varsa o ses konuşur (Gemini devreye girmez)
+    gemini: !fixedVoice && !isValidVoiceName(opts.voice) && settings.geminiEnabled && persona.useGemini && persona.geminiStyle
       ? { style: tone.prompt, voice: persona.geminiVoice, budgetUsd: settings.geminiMonthlyUsd ?? 10 }
       : null,
     tone: toneId,

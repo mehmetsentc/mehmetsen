@@ -7,7 +7,6 @@
  */
 import { useMemo, useState } from 'react'
 import { Check, Loader2, Play, Save } from 'lucide-react'
-import { DEFAULT_CATEGORIES } from '@/constants/config'
 import { cn } from '@/lib/utils'
 import { GENDER_TEXT, reelsCall, TIER_TEXT, voiceLabel, type VoiceSettings, type VoicesResponse } from './reelsApi'
 
@@ -26,7 +25,6 @@ export function ReelsVoiceLibrary({
   const [playing, setPlaying] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
-  const [catPick, setCatPick] = useState('')
 
   const current = draft.defaultVoice ?? data.effective.voice
   const rate = draft.rate ?? data.effective.rate
@@ -65,7 +63,8 @@ export function ReelsVoiceLibrary({
 
   const save = async () => {
     setSaving(true)
-    const r = await reelsCall<{ settings: VoiceSettings }>('POST', '/api/admin/social/reels/voices', draft)
+    // Kategori sesleri «Kategori sesleri» sekmesinde yönetilir; burası yalnız varsayılan ses ve hızı yazar.
+    const r = await reelsCall<{ settings: VoiceSettings }>('POST', '/api/admin/social/reels/voices', { defaultVoice: draft.defaultVoice, rate: draft.rate })
     setSaving(false)
     if (r.ok) {
       setDraft(r.data.settings)
@@ -73,8 +72,6 @@ export function ReelsVoiceLibrary({
       setMsg({ ok: true, text: 'Ses ayarları kaydedildi' })
     } else setMsg({ ok: false, text: r.error })
   }
-
-  const categories = DEFAULT_CATEGORIES.filter((c) => c.id !== 'trend')
 
   return (
     <section className="space-y-3 rounded-xl border border-[rgb(var(--color-border))] p-4 text-sm" data-reels-voices>
@@ -165,53 +162,7 @@ export function ReelsVoiceLibrary({
         })}
       </ul>
 
-      <div className="space-y-2 border-t border-[rgb(var(--color-border))] pt-3">
-        <p className="text-xs font-semibold">Kategoriye özel ses (isteğe bağlı)</p>
-        <div className="flex flex-wrap gap-2">
-          <select value={catPick} onChange={(e) => setCatPick(e.target.value)} className="rounded-lg border border-[rgb(var(--color-border))] bg-transparent px-2 py-1 text-xs">
-            <option value="">Kategori seç…</option>
-            {categories.filter((c) => !draft.categoryVoices[c.id]).map((c) => (
-              <option key={c.id} value={c.id}>{c.name}</option>
-            ))}
-          </select>
-          <button
-            type="button"
-            disabled={!catPick}
-            onClick={() => {
-              setDraft({ ...draft, categoryVoices: { ...draft.categoryVoices, [catPick]: current } })
-              setCatPick('')
-            }}
-            className="rounded-lg border border-[rgb(var(--color-border))] px-2 py-1 text-xs disabled:opacity-40"
-          >
-            Ekle
-          </button>
-        </div>
-        {Object.entries(draft.categoryVoices).map(([cat, voice]) => (
-          <div key={cat} className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="w-28 shrink-0">{categories.find((c) => c.id === cat)?.name ?? cat}</span>
-            <select
-              value={voice}
-              onChange={(e) => setDraft({ ...draft, categoryVoices: { ...draft.categoryVoices, [cat]: e.target.value } })}
-              className="rounded-lg border border-[rgb(var(--color-border))] bg-transparent px-2 py-1"
-            >
-              {data.voices.map((v) => (
-                <option key={v.name} value={v.name}>{voiceLabel(v.name)} ({GENDER_TEXT[v.gender]})</option>
-              ))}
-            </select>
-            <button
-              type="button"
-              onClick={() => {
-                const next = { ...draft.categoryVoices }
-                delete next[cat]
-                setDraft({ ...draft, categoryVoices: next })
-              }}
-              className="underline"
-            >
-              Kaldır
-            </button>
-          </div>
-        ))}
-      </div>
+      <p className="border-t border-[rgb(var(--color-border))] pt-3 text-[11px] text-[rgb(var(--color-muted))]">Kategoriye sabit ses atamak için «Kategori sesleri» sekmesini kullanın.</p>
 
       {msg ? <p className={cn('text-xs', msg.ok ? 'text-emerald-600' : 'text-red-500')}>{msg.text}</p> : null}
     </section>

@@ -15,6 +15,7 @@ import { auth } from '@/lib/firebase/auth'
 import { cn } from '@/lib/utils'
 import { ManualShareFlow } from './ManualShareFlow'
 import { ReelsVoiceLibrary } from './ReelsVoiceLibrary'
+import { CategoryVoicesPanel } from './CategoryVoicesPanel'
 import { ReelsMusicLibrary } from './ReelsMusicLibrary'
 import { StudioGuide } from './StudioGuide'
 import { ReelsVideoPicker, type PickedVideo } from './ReelsVideoPicker'
@@ -94,7 +95,7 @@ type ReelResult = {
 type Digest = { id: string; newsIds: string[]; title: string; url: string; caption: string; seconds: number; createdAt: number; lines: string[] }
 type Usage = { month: string; overageApproved: boolean; tiers: Array<{ tier: string; used: number; cap: number }> }
 type Mode = 'single' | 'digest' | 'library' | 'upload' | 'media' | 'story'
-type Tab = 'settings' | 'share' | 'voices' | 'music' | 'guide'
+type Tab = 'settings' | 'share' | 'catvoices' | 'voices' | 'music' | 'guide'
 
 const INTRO_TEXT: Record<string, [string, string]> = {
   list: ['Liste kartı', 'haberler sırayla'],
@@ -935,6 +936,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
               {([
                 ['settings', '2 · Ayarlar'],
                 ['share', '3 · Paylaş'],
+                ['catvoices', 'Kategori sesleri'],
                 ['voices', 'Sunucular'],
                 ['music', 'Müzik deposu'],
                 ['guide', 'Rehber'],
@@ -1173,6 +1175,9 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
               {tab === 'music' ? <ReelsMusicLibrary /> : null}
               {tab === 'guide' ? <div className="p-3"><StudioGuide /></div> : null}
 
+              {tab === 'catvoices' ? (
+                voices ? <CategoryVoicesPanel data={voices} onSaved={() => void loadVoices()} onUsageChange={() => void loadUsage()} /> : <p className="p-4 text-xs text-[rgb(var(--color-muted))]">Sesler yükleniyor…</p>
+              ) : null}
               {tab === 'voices' ? (
                 <div className="space-y-3 p-3">
                   {pv ? <PersonaEditor view={pv} voices={voices} onSaved={setPv} /> : null}

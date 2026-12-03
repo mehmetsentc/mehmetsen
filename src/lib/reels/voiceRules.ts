@@ -64,7 +64,7 @@ export function parseVoiceSettings(raw: unknown): ReelVoiceSettings {
   const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
   const cv: Record<string, string> = {}
   const rawCv = r.categoryVoices && typeof r.categoryVoices === 'object' ? (r.categoryVoices as Record<string, unknown>) : {}
-  for (const [k, v] of Object.entries(rawCv).slice(0, 60)) {
+  for (const [k, v] of Object.entries(rawCv).slice(0, 250)) {
     if (/^[a-z0-9-]{2,40}$/.test(k) && isValidVoiceName(v)) cv[k] = v
   }
   return {

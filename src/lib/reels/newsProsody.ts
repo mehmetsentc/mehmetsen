@@ -1,8 +1,8 @@
 /**
  * HABER SPİKERİ TONLAMASI (3 Ara 2026) — Google Standard / WaveNet / Neural2 sesleri için SSML.
  *
- * Global haber sunumu kalıbı: giriş cümlesi bir ton yüksek ve canlı (kanca), ardından kısa bir
- * nefes; gövde doğal; son cümle hafifçe inen, kapanış tonunda. «Sakin» kartlarda (vefat, afet,
+ * Giriş cümlesinden sonra kısa bir nefes; gövde doğal (3 Ara 2026: perde yükseltme/indirme
+ * kaldırıldı, yapay duyuluyordu). «Sakin» kartlarda (vefat, afet,
  * asayiş, siyaset) yükselme yok, yalnız cümle araları biraz daha uzun. Yavaşlatma ile duygu
  * verilmez (eski 0,88 hız yapay duruyordu).
  *
@@ -56,12 +56,10 @@ export function newsProsodySsml(text: string, mood: ProsodyMood): string | null 
   parts.forEach((raw, i) => {
     const s = withPhonemes(esc(raw), raw)
     const first = i === 0
-    const last = i === parts.length - 1
-    if (first) {
-      out.push(mood === 'lively' ? `<prosody pitch="+1.5st">${s}</prosody><break time="250ms"/>` : `${s}<break time="350ms"/>`)
-    } else if (last) {
-      out.push(`<prosody pitch="-1st">${s}</prosody>`)
-    } else out.push(s)
+    // 3 Ara 2026: perde (pitch) oynatma kaldırıldı — WaveNet seste yapay/bozuk duyuluyordu.
+    // Yalnız girişten sonra kısa nefes; ses, editörün dinleyip seçtiği gibi doğal okunur.
+    if (first) out.push(`${s}<break time="${mood === 'lively' ? 250 : 350}ms"/>`)
+    else out.push(s)
   })
   return `<speak>${out.join(' ')}</speak>`
 }
