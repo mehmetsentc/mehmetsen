@@ -228,7 +228,7 @@ export function useStoryStudio({ initialNewsId = null, initialStyle = null, onNe
     const d = STYLE_THEME[style].defaults
     // HASSAS-VIDEO: ağır haberde (ölüm / ağır şiddet) müzik ve efekt kapalı, tempo sakin kalır
     const grave = p?.gravity === 'agir'
-    setD(d ? { style, music: grave ? 'none' : d.music, sfx: grave ? false : d.sfx, voice: { name: d.voice, rate: grave ? 0.95 : d.rate } } : { style })
+    setD(d ? { style, music: grave ? 'none' : d.music, sfx: grave ? false : d.sfx, voice: { name: d.voice, rate: grave ? 1.0 : d.rate } } : { style })
     if (d) toast.success(grave ? `${STYLE_THEME[style].label}: ses bu türe göre ayarlandı; ağır haber olduğu için müzik ve efekt kapalı kaldı` : `${STYLE_THEME[style].label}: ses, müzik ve efektler bu türe göre ayarlandı`)
   }
 

@@ -100,6 +100,7 @@ const PLATFORM_LABEL: Record<string, string> = { instagram: 'Instagram', faceboo
 export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () => void }) {
   const S = useStoryStudio()
   const { p, draft, scenes, sel, busy, progress, cur, selIdx, timing, total, missing, problem, fresh, th } = S
+  const [genOpen, setGenOpen] = useState(false)
   const [tool, setTool] = useState<Tool>('media')
   const [view, setView] = useState<'edit' | 'share'>('edit')
   const [showVideo, setShowVideo] = useState(false)
@@ -219,9 +220,10 @@ export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () 
           </span>
           {view === 'edit' ? (
             <>
+              <div className="relative">
               <button
                 type="button"
-                onClick={() => void S.render()}
+                onClick={() => (fresh ? void S.render() : setGenOpen((o) => !o))}
                 disabled={!p || !!busy || !scenes.length || !!problem}
                 title={problem ?? undefined}
                 className="inline-flex h-[34px] items-center gap-1.5 rounded-lg bg-red-600 px-4 text-[13px] font-extrabold text-white hover:bg-red-500 disabled:opacity-40"
@@ -229,6 +231,29 @@ export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () 
                 {busy === 'render' || busy === 'images' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
                 {fresh ? 'Video güncel' : 'Videoyu üret'}
               </button>
+              {genOpen && !busy ? (
+                <div className="absolute right-0 top-[40px] z-[80] w-[300px] space-y-2.5 rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-3 text-[13px] shadow-2xl">
+                  <p className="font-bold">Üretim seçenekleri</p>
+                  <div>
+                    <p className="mb-1 text-[11px] font-semibold text-[rgb(var(--color-muted))]">Anlatım hızı</p>
+                    <div className="flex gap-1">
+                      {([['Normal', 1.05], ['Hızlı', 1.15], ['Çok hızlı', 1.25]] as const).map(([l, r]) => (
+                        <button key={l} type="button" onClick={() => S.setD({ voice: { ...draft.voice, rate: r } })} className={cn('flex-1 rounded-md border px-2 py-1.5 text-xs font-semibold', Math.abs((draft.voice.rate ?? 1.05) - r) < 0.01 ? 'border-red-500 bg-red-500/10 text-red-700 dark:text-red-300' : 'border-[rgb(var(--color-border))]')}>
+                          {l}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <p className="text-xs text-[rgb(var(--color-muted))]">Tahmini süre: <b className="text-[rgb(var(--color-text))]">~{fmt((total * 1.05) / (draft.voice.rate ?? 1.05))}</b></p>
+                  <button type="button" onClick={() => { setGenOpen(false); void S.render() }} className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-red-600 py-2 text-[13px] font-extrabold text-white hover:bg-red-500">
+                    <Play className="h-4 w-4" /> Bu haliyle üret
+                  </button>
+                  <button type="button" onClick={() => { setGenOpen(false); S.changeTarget(1); void S.plan() }} className="w-full rounded-lg border border-[rgb(var(--color-border))] py-2 text-xs font-semibold hover:bg-[rgb(var(--color-surface))]">
+                    1 dakikalık kısa sürüm hazırla (AI kısaltır)
+                  </button>
+                </div>
+              ) : null}
+              </div>
               <button
                 type="button"
                 onClick={() => setView('share')}
