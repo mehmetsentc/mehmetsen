@@ -11,14 +11,27 @@ import { TURKISH_PROVINCES } from '@/constants/cities'
 import { cn } from '@/lib/utils'
 import { AdminOsMetricGrid, AdminOsPageShell } from '@/components/admin/os/AdminOsPageShell'
 import { TurkeySmmMap } from '@/components/admin/os/TurkeySmmMap'
+import { CityNewsPanel } from '@/components/admin/social/CityNewsPanel'
 import { SocialAdminNav } from '@/components/admin/social/SocialAdminNav'
 import { useSocialNetwork } from '@/components/admin/social/useSocialNetwork'
 import { PLATFORM_LABEL } from '@/components/social/socialClient'
-import { TARGET_BLOCKER_TEXT } from '@/lib/social/accounts/capabilities'
 
 function NetworkInner() {
-  const { byProvince, loading, error } = useSocialNetwork()
-  const focus = useSearchParams().get('city')
+  const { byProvince, accounts, records, loading, error } = useSocialNetwork()
+  const urlCity = useSearchParams().get('city')
+  const [picked, setPicked] = useState<string | null>(null)
+  const focus = picked ?? urlCity
+  // en son ve bir önceki paylaşım yapılan il (il hesaplarının başarılı paylaşımları)
+  const [recentSlug, previousSlug] = useMemo(() => {
+    const slugOf = new Map(accounts.filter((a) => a.ownerKind === 'province' && a.ownership.citySlug).map((a) => [a.id, a.ownership.citySlug as string]))
+    const order: string[] = []
+    for (const r of [...records].filter((x) => x.status === 'succeeded').sort((a, b) => b.updatedAt - a.updatedAt)) {
+      const s = slugOf.get(r.accountId)
+      if (s && !order.includes(s)) order.push(s)
+      if (order.length >= 2) break
+    }
+    return [order[0] ?? null, order[1] ?? null]
+  }, [accounts, records])
   const [q, setQ] = useState('')
 
   const activeSlugs = useMemo(() => new Set([...byProvince].filter(([, v]) => v.enabledRules > 0).map(([k]) => k)), [byProvince])
@@ -29,8 +42,6 @@ function NetworkInner() {
       .map((p) => ({ ...p, data: byProvince.get(p.slug) ?? null }))
       .sort((a, b) => (b.data?.accounts.length ?? 0) - (a.data?.accounts.length ?? 0) || a.name.localeCompare(b.name, 'tr'))
   }, [byProvince, q])
-  const focused = focus ? TURKISH_PROVINCES.find((p) => p.slug === focus) : null
-  const focusedData = focus ? byProvince.get(focus) : null
 
   if (loading) return <p className="flex items-center gap-2 text-sm"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Yükleniyor…</p>
   if (error) return <p className="rounded-lg bg-red-50 px-3 py-3 text-sm text-red-800">{error}</p>
@@ -47,22 +58,7 @@ function NetworkInner() {
           { label: 'Bağlı il hesabı', value: String([...byProvince.values()].reduce((n, v) => n + v.accounts.length, 0)) },
         ]}
       />
-      {focused && (
-        <section className="rounded-xl border border-blue-300 bg-[rgb(var(--color-card))] p-3 dark:border-blue-800">
-          <h2 className="mb-2 text-sm font-bold">{focused.name}</h2>
-          {!focusedData ? (
-            <p className="text-sm text-[rgb(var(--color-muted))]">Bu il için bağlı hesap yok.</p>
-          ) : (
-            <ul className="space-y-1 text-sm">
-              {focusedData.accounts.map((a) => (
-                <li key={a.id}>
-                  <b>{a.displayName}</b> · {PLATFORM_LABEL[a.platform]} · bağlantı {a.status === 'active' ? 'etkin' : a.status} · yayın izni {a.health.publishBlocker ? TARGET_BLOCKER_TEXT[a.health.publishBlocker] : 'hazır'}
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      )}
+      {focus ? <CityNewsPanel slug={focus} onClose={() => setPicked(null)} /> : null}
       <div className="rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-3">
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="İl ara" className="mb-2 w-full rounded-lg border border-[rgb(var(--color-border))] bg-transparent px-2 py-1.5 text-sm sm:w-64" aria-label="İl ara" />
         <div className="max-h-[420px] overflow-auto">
@@ -79,7 +75,7 @@ function NetworkInner() {
               {rows.map((r) => (
                 <tr key={r.slug} className={cn(!r.data && 'text-[rgb(var(--color-muted))]')}>
                   <td className="py-1.5 pr-2">
-                    <a href={`/admin/social/network?city=${encodeURIComponent(r.slug)}`} className="hover:underline">{r.name}</a>
+                    <button type="button" onClick={() => setPicked(r.slug)} className="hover:underline">{r.name}</button>
                   </td>
                   <td className="py-1.5 pr-2">{r.data ? r.data.accounts.map((a) => PLATFORM_LABEL[a.platform]).join(', ') : '—'}</td>
                   <td className="py-1.5 pr-2">{r.data ? `${r.data.ready}/${r.data.accounts.length}` : '—'}</td>
@@ -94,6 +90,10 @@ function NetworkInner() {
         activeSlugs={activeSlugs}
         warnSlugs={warnSlugs}
         hrefFor={(slug) => `/admin/social/network?city=${encodeURIComponent(slug)}`}
+        onSelect={(slug) => setPicked(slug)}
+        recentSlug={recentSlug}
+        previousSlug={previousSlug}
+        selectedSlug={focus}
         legend={{ active: 'Otomasyon açık', warn: 'Hesap bağlı, otomasyon kapalı', unknown: 'Bağlı hesap yok' }}
         className="min-h-[240px]"
       />

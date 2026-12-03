@@ -33,6 +33,10 @@ export function TurkeySmmMap({
   showLegend = true,
   hrefFor = (slug: string) => `/admin/smm?city=${encodeURIComponent(slug)}`,
   legend,
+  recentSlug,
+  previousSlug,
+  selectedSlug,
+  onSelect,
 }: {
   activeSlugs?: Set<string>
   /** Amber dots (e.g. connected account without enabled automation). */
@@ -42,6 +46,14 @@ export function TurkeySmmMap({
   hrefFor?: (slug: string) => string
   /** Custom legend labels; default keeps the SMM agent wording. */
   legend?: { active: string; warn: string; unknown: string }
+  /** İL AĞI: en son paylaşım yapılan il (kırmızı) */
+  recentSlug?: string | null
+  /** İL AĞI: ondan önceki il (turuncu) */
+  previousSlug?: string | null
+  /** seçili il (mavi çerçeve) */
+  selectedSlug?: string | null
+  /** verilirse il tıklanınca sayfa değişmez, bu çağrılır */
+  onSelect?: (slug: string) => void
 }) {
   const nameBySlug = new Map(TURKISH_PROVINCES.map((p) => [p.slug, p.name]))
   const activeCount = activeSlugs?.size ?? 0
@@ -98,12 +110,12 @@ export function TurkeySmmMap({
             const isActive = status === 'active'
             const label = nameBySlug.get(p.slug) ?? p.name
             return (
-              <a key={p.slug} href={hrefFor(p.slug)}>
+              <a key={p.slug} href={onSelect ? undefined : hrefFor(p.slug)} onClick={onSelect ? (e) => { e.preventDefault(); onSelect(p.slug) } : undefined}>
                 <path
                   d={p.d}
-                  fill={isActive ? PROVINCE_ACTIVE : PROVINCE_FILL}
-                  stroke={PROVINCE_STROKE}
-                  strokeWidth={0.85}
+                  fill={p.slug === recentSlug ? '#fca5a5' : p.slug === previousSlug ? '#fed7aa' : p.slug === selectedSlug ? '#bfdbfe' : isActive ? PROVINCE_ACTIVE : PROVINCE_FILL}
+                  stroke={p.slug === selectedSlug ? '#1d4ed8' : PROVINCE_STROKE}
+                  strokeWidth={p.slug === selectedSlug ? 2 : 0.85}
                   strokeLinejoin="round"
                   className="cursor-pointer transition-[fill] duration-150 hover:fill-sky-100"
                 >
@@ -117,8 +129,14 @@ export function TurkeySmmMap({
             const status = resolveStatus(p.slug, activeSlugs, warnSlugs)
             const label = nameBySlug.get(p.slug) ?? p.name
             return (
-              <a key={`${p.slug}-dot`} href={hrefFor(p.slug)}>
+              <a key={`${p.slug}-dot`} href={onSelect ? undefined : hrefFor(p.slug)} onClick={onSelect ? (e) => { e.preventDefault(); onSelect(p.slug) } : undefined}>
                 <g filter={status === 'active' ? 'url(#smm-dot-glow)' : undefined}>
+                  {p.slug === recentSlug ? (
+                    <circle cx={p.cx} cy={p.cy} r={4} fill="none" stroke="#dc2626" strokeWidth={1.2}>
+                      <animate attributeName="r" values="3;9;3" dur="1.8s" repeatCount="indefinite" />
+                      <animate attributeName="opacity" values="1;0;1" dur="1.8s" repeatCount="indefinite" />
+                    </circle>
+                  ) : null}
                   {status === 'active' ? (
                     <circle cx={p.cx} cy={p.cy} r={4.2} fill="rgba(34,197,94,0.4)" />
                   ) : null}
@@ -154,6 +172,18 @@ export function TurkeySmmMap({
             <span className="h-2 w-2 rounded-full bg-slate-400" />
             {legend.unknown}
           </span>
+          {recentSlug ? (
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-3 rounded-sm bg-red-300" />
+              En son paylaşım: {nameBySlug.get(recentSlug) ?? recentSlug}
+            </span>
+          ) : null}
+          {previousSlug ? (
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-3 rounded-sm bg-orange-200" />
+              Önceki: {nameBySlug.get(previousSlug) ?? previousSlug}
+            </span>
+          ) : null}
         </div>
       ) : showLegend ? (
         <div className="flex flex-wrap items-center gap-3 border-t border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]/80 px-3 py-2 text-[10px] text-[rgb(var(--color-muted))]">
