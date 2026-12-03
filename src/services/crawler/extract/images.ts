@@ -342,6 +342,54 @@ function pushCandidate(
   list.push(row)
 }
 
+const ARTICLE_TYPES = ['NewsArticle', 'Article', 'ReportageNewsArticle', 'LiveBlogPosting', 'BlogPosting', 'AnalysisNewsArticle', 'OpinionNewsArticle']
+
+function typeNamesOf(rec: Record<string, unknown>): string[] {
+  const t = rec['@type']
+  return (Array.isArray(t) ? t : t ? [t] : []).map((x) => String(x).split('/').pop() || '')
+}
+
+/** JSON-LD düğümlerini düzleştirir; ItemList / ilgili içerik altındakiler «inList» işaretlenir. */
+function collectJsonLdNodes(node: unknown, inList: boolean, out: Array<{ node: Record<string, unknown>; inList: boolean }>, depth = 0): void {
+  if (!node || depth > 8) return
+  if (Array.isArray(node)) {
+    for (const c of node) collectJsonLdNodes(c, inList, out, depth + 1)
+    return
+  }
+  if (typeof node !== 'object') return
+  const rec = node as Record<string, unknown>
+  const types = typeNamesOf(rec)
+  if (types.length) out.push({ node: rec, inList })
+  const listy = inList || types.includes('ItemList') || types.includes('CollectionPage')
+  if (rec['@graph']) collectJsonLdNodes(rec['@graph'], inList, out, depth + 1)
+  if (rec.mainEntity) collectJsonLdNodes(rec.mainEntity, inList, out, depth + 1)
+  for (const k of ['itemListElement', 'item', 'relatedLink', 'hasPart', 'mentions', 'citation', 'isPartOf']) {
+    if (rec[k]) collectJsonLdNodes(rec[k], listy || k !== 'item' ? true : listy, out, depth + 1)
+  }
+}
+
+function samePage(a: string, pageUrl: string): boolean {
+  try {
+    const x = new URL(a, pageUrl)
+    const y = new URL(pageUrl)
+    return x.host.replace(/^www\./, '') === y.host.replace(/^www\./, '') && x.pathname.replace(/\/+$/, '') === y.pathname.replace(/\/+$/, '')
+  } catch {
+    return false
+  }
+}
+
+/** Sayfanın kendi haberi: adresi sayfayla eşleşen haber düğümü, yoksa listede olmayan ilk haber düğümü. */
+function pickMainJsonLdArticle(nodes: Array<{ node: Record<string, unknown>; inList: boolean }>, pageUrl: string): Record<string, unknown> | null {
+  const arts = nodes.filter((n) => typeNamesOf(n.node).some((t) => ARTICLE_TYPES.includes(t)))
+  const urlOf = (r: Record<string, unknown>): string[] => {
+    const m = r.mainEntityOfPage
+    return [r.url, r['@id'], typeof m === 'string' ? m : m && typeof m === 'object' ? (m as Record<string, unknown>)['@id'] : null].filter((x): x is string => typeof x === 'string')
+  }
+  const exact = arts.find((a) => urlOf(a.node).some((u) => samePage(u, pageUrl)))
+  if (exact) return exact.node
+  return arts.find((a) => !a.inList)?.node ?? null
+}
+
 function collectJsonLdImages(html: string, pageUrl: string): Array<{
   url: string
   method: ImageDiscoveryMethod
@@ -359,16 +407,31 @@ function collectJsonLdImages(html: string, pageUrl: string): Array<{
     credit: string | null
   }> = []
   const $ = cheerio.load(html)
+  // 4 Ara 2026: yalnız SAYFANIN KENDİ haberinin görselleri. Eskiden JSON-LD içindeki her ImageObject ve
+  // «ilgili haberler» listesindeki (ItemList) başka haberlerin görselleri de ek görsel sayılıyordu.
+  const nodes: Array<{ node: Record<string, unknown>; inList: boolean }> = []
   $('script[type="application/ld+json"]').each((_i, el) => {
     const raw = $(el).contents().text()
     if (!raw.trim()) return
     try {
-      const parsed = JSON.parse(raw) as unknown
-      walkImages(parsed, pageUrl, out)
+      collectJsonLdNodes(JSON.parse(raw) as unknown, false, nodes)
     } catch {
       /* ignore malformed */
     }
   })
+  const main = pickMainJsonLdArticle(nodes, pageUrl)
+  if (main && main.image) {
+    const byId = new Map<string, Record<string, unknown>>()
+    for (const n of nodes) if (typeof n.node['@id'] === 'string') byId.set(n.node['@id'] as string, n.node)
+    const imgs = (Array.isArray(main.image) ? main.image : [main.image]).map((img) => {
+      if (img && typeof img === 'object') {
+        const r = img as Record<string, unknown>
+        if (typeof r['@id'] === 'string' && !r.url && !r.contentUrl) return byId.get(r['@id'] as string) ?? img
+      }
+      return img
+    })
+    walkImages({ '@type': 'NewsArticle', image: imgs }, pageUrl, out)
+  }
   const fallback = extractJsonLdArticle(html, pageUrl)
   if (fallback) {
     for (const url of fallback.imageUrls) {
@@ -723,6 +786,13 @@ export function extractEditorialImages(
     const inArticle = inAcceptBody
     const inFigure = figure.length > 0
     const actualMethod = picked && picked.url === url ? 'srcset' : inFigure ? 'figure' : method
+    // 4 Ara 2026: başka bir sayfaya (başka habere) bağlantı veren görsel o haberin kartıdır, bu haberin değil
+    const linkHref = node.closest('a[href]').attr('href')?.trim() || ''
+    const linksElsewhere = (() => {
+      if (!linkHref || linkHref.startsWith('#') || /^(?:javascript|mailto):/i.test(linkHref)) return false
+      if (/\.(?:jpe?g|png|webp|avif|gif)(?:$|[?#])/i.test(linkHref)) return false
+      return !samePage(linkHref, pageUrl)
+    })()
     pushCandidate(
       collected,
       seenVariants,
@@ -739,17 +809,19 @@ export function extractEditorialImages(
         inArticle,
         inFigure,
       },
-      classifyImageRejection({
-        url,
-        width,
-        height,
-        alt,
-        title,
-        classOrId,
-        inRejectChrome,
-        inAcceptBody,
-        method: actualMethod,
-      })
+      linksElsewhere
+        ? 'linked_other_page'
+        : classifyImageRejection({
+            url,
+            width,
+            height,
+            alt,
+            title,
+            classOrId,
+            inRejectChrome,
+            inAcceptBody,
+            method: actualMethod,
+          })
     )
   }
 

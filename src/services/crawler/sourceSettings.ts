@@ -5,6 +5,8 @@
  * Firestore `crawlerSourceSettings/{sourceId}` (Neon şeması değişmez). Varsayılan: 3 görsel, video kapalı
  * (başka yayıncının videosunu yeniden yayımlamak hak gerektirir; hakkı olan kaynakta açılır).
  */
+import { cleanArticleImageUrls } from './extract/imageCleanup'
+
 export type SourceScrapeSettings = { images: 0 | 1 | 2 | 3; video: boolean }
 export const DEFAULT_SCRAPE_SETTINGS: SourceScrapeSettings = { images: 3, video: false }
 export const SOURCE_SETTINGS_COLLECTION = 'crawlerSourceSettings'
@@ -24,7 +26,8 @@ export function pickMedia(
   a: { mainImageUrl: string | null; imageUrls: string[]; videoUrls: string[] },
   s: SourceScrapeSettings,
 ): { cover: string | null; extras: string[]; video: string | null } {
-  const all = [...new Set([a.mainImageUrl, ...a.imageUrls].filter((x): x is string => !!x && /^https?:\/\//.test(x)))]
+  // eski ham haberler de temiz listeyle kullanılır (simge, tekrar, başka haberin görseli atılır)
+  const all = cleanArticleImageUrls(a.mainImageUrl, a.imageUrls)
   const total = s.images === 0 ? ALL_IMAGES_CAP : s.images
   return { cover: all[0] ?? null, extras: all.slice(1, total), video: s.video ? a.videoUrls.find((v) => /^https:\/\//.test(v)) ?? null : null }
 }

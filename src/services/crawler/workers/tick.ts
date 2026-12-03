@@ -1,4 +1,5 @@
 import { crawlerTickLimits, isGlobalCrawlerEnabled } from '../enabled'
+import { cleanArticleImageUrls } from '../extract/imageCleanup'
 import { resolveRawArticleGeo } from '../sondakika/geo'
 import { SONDAKIKA_DOMAIN } from '../sondakika/registry'
 import { discoverSource } from '../discovery/run'
@@ -457,6 +458,11 @@ export async function runCrawlerTick(opts?: {
     }
 
     const geo = resolveRawArticleGeo(source, extracted)
+    // 4 Ara 2026: ana görsel + ekler son kez temizlenir (simge, tekrar, başka haberin görseli)
+    const cleanImgs = cleanArticleImageUrls(
+      images.primary?.status === 'ACCEPTED' ? images.primary.sourceUrl : extracted.mainImageUrl,
+      extracted.imageUrls,
+    )
     const raw = await store.insertRawArticle({
       sourceId: source.id,
       discoveredUrlId: item.id,
@@ -476,8 +482,8 @@ export async function runCrawlerTick(opts?: {
       region: geo.region,
       city: geo.city,
       district: geo.district,
-      mainImageUrl: images.primary?.status === 'ACCEPTED' ? images.primary.sourceUrl : extracted.mainImageUrl,
-      imageUrls: extracted.imageUrls,
+      mainImageUrl: cleanImgs[0] ?? null,
+      imageUrls: cleanImgs,
       videoUrls: extracted.videoUrls,
       wordCount: extracted.wordCount,
       charCount: extracted.charCount,

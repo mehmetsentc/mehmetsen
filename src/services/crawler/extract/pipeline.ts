@@ -1,4 +1,5 @@
 import { extractVideoUrls } from './videos'
+import { cleanArticleImageUrls } from './imageCleanup'
 import type { ExtractedArticleContent } from '../types'
 import { detectLanguage } from '../language'
 import { hostnameOf } from '../url/normalize'
@@ -119,6 +120,11 @@ export function extractArticle(html: string, pageUrl: string, sourceLanguage?: s
   }
 
   const images = extractEditorialImages(html, pageUrl)
+  // 4 Ara 2026: simge, tekrar ve başka haberin görselleri son bir kez ayıklanır
+  const cleanImages = cleanArticleImageUrls(
+    images.primary?.status === 'ACCEPTED' ? images.primary.sourceUrl : null,
+    images.accepted.filter((c) => c.status === 'ACCEPTED').map((c) => c.sourceUrl),
+  )
 
   return withStats({
     title,
@@ -130,8 +136,8 @@ export function extractArticle(html: string, pageUrl: string, sourceLanguage?: s
     modifiedAt: jsonld?.modifiedAt || og.modifiedAt,
     language,
     canonicalUrl: jsonld?.canonicalUrl || og.canonicalUrl,
-    mainImageUrl: images.primary?.status === 'ACCEPTED' ? images.primary.sourceUrl : null,
-    imageUrls: uniqueUrls(images.accepted.filter((c) => c.status === 'ACCEPTED').map((c) => c.sourceUrl)),
+    mainImageUrl: cleanImages[0] ?? null,
+    imageUrls: uniqueUrls(cleanImages),
     videoUrls: safeVideos(html, pageUrl),
     extractionMethod: method,
     extractionConfidence: baseConfidence,
