@@ -74,7 +74,7 @@ const CODE_TEXT: Record<string, string> = {
  * and published account by account (one request each, so each has its own budget).
  */
 type VideoSig = { mode: 'nahaber' | 'none' | 'custom'; name?: string; handle?: string }
-async function sendVideoShare(input: { newsId: string; mode: 'reel' | 'video_story'; targets: TargetSelection; names: Map<string, string>; music?: 'on' | 'off'; signature?: VideoSig }, onProgress?: (done: number, total: number) => void): Promise<ManualShareResult> {
+async function sendVideoShare(input: { newsId: string; mode: 'reel' | 'video_story'; targets: TargetSelection; names: Map<string, string>; music?: 'on' | 'off'; signature?: VideoSig; lang?: string | null }, onProgress?: (done: number, total: number) => void): Promise<ManualShareResult> {
   // THREADS-VIDEO-1: Threads takes the reel as a video post (no video story).
   const list = (['instagram', 'facebook', ...(input.mode === 'reel' ? (['threads', 'youtube'] as const) : [])] as const).flatMap((p) => input.targets[p].map((id) => ({ platform: p, accountId: id })))
   if (list.length === 0) return { ok: false, status: 400, overall: 'error', rows: [], message: CODE_TEXT.target_required }
@@ -82,14 +82,14 @@ async function sendVideoShare(input: { newsId: string; mode: 'reel' | 'video_sto
   // REELS-5 / REELS-12: build (or reuse) the video + cover once, as a background job that is
   // polled — a video reel can take minutes and Cloudflare closes plain requests at 100 s.
   onProgress?.(0, list.length + 1)
-  const prep = await runReelJob('/api/admin/social/reels/share', { newsId: input.newsId, format: input.mode, prepare: true, ...(input.music ? { music: input.music } : {}), ...(input.signature ? { signature: input.signature } : {}) })
+  const prep = await runReelJob('/api/admin/social/reels/share', { newsId: input.newsId, format: input.mode, prepare: true, ...(input.music ? { music: input.music } : {}), ...(input.signature ? { signature: input.signature } : {}), ...(input.lang ? { lang: input.lang } : {}) })
   if (!prep.ok) return { ok: false, status: prep.status ?? 500, overall: 'error', rows: [], message: `Video hazırlanamadı: ${prep.error}` }
   const notice = (prep.job.result as { notice?: string | null } | null)?.notice ?? null
   let i = 1
   for (const t of list) {
     onProgress?.(i++, list.length + 1)
     let row: TargetRowLike = { platform: t.platform, accountId: t.accountId, accountName: input.names.get(t.accountId) ?? null, format: input.mode, success: false, code: null, error: null, ledgerStatus: null, externalPostId: null }
-    const job = await runReelJob('/api/admin/social/reels/share', { newsId: input.newsId, accountId: t.accountId, format: input.mode, async: true, ...(input.signature ? { signature: input.signature } : {}) })
+    const job = await runReelJob('/api/admin/social/reels/share', { newsId: input.newsId, accountId: t.accountId, format: input.mode, async: true, ...(input.signature ? { signature: input.signature } : {}), ...(input.lang ? { lang: input.lang } : {}) })
     if (!job.ok) {
       row = { ...row, error: job.error }
     } else {
@@ -110,9 +110,9 @@ async function sendVideoShare(input: { newsId: string; mode: 'reel' | 'video_sto
  * REELS-5: several accounts are sent one request each — a single request for many
  * accounts outlived the 100 s edge timeout (HTTP 524) while the server kept publishing.
  */
-export async function sendManualShare(input: { newsId: string; mode: ShareMode; targets: TargetSelection; extra?: Record<string, unknown>; names?: Map<string, string>; music?: 'on' | 'off'; signature?: VideoSig }, onProgress?: (done: number, total: number) => void): Promise<ManualShareResult> {
+export async function sendManualShare(input: { newsId: string; mode: ShareMode; targets: TargetSelection; extra?: Record<string, unknown>; names?: Map<string, string>; music?: 'on' | 'off'; signature?: VideoSig; lang?: string | null }, onProgress?: (done: number, total: number) => void): Promise<ManualShareResult> {
   if (input.mode === 'reel' || input.mode === 'video_story') {
-    return sendVideoShare({ newsId: input.newsId, mode: input.mode, targets: { ...input.targets, threads: [] }, names: input.names ?? new Map(), music: input.music, signature: input.signature }, onProgress)
+    return sendVideoShare({ newsId: input.newsId, mode: input.mode, targets: { ...input.targets, threads: [] }, names: input.names ?? new Map(), music: input.music, signature: input.signature, lang: input.lang }, onProgress)
   }
   // YouTube yalnız Reels (Shorts) yolundan gider; gönderi / hikâyede seçili kalsa bile gönderilmez.
   const sel: TargetSelection = input.mode === 'story' ? { ...input.targets, threads: [], youtube: [] } : { ...input.targets, youtube: [] }
@@ -216,6 +216,8 @@ export function ManualShareFlow({
   // İMZA: NaHaber (varsayılan) · imzasız · özel ad — NaHaber dışında ayrı video ve NaHaber bağlantısız metin
   const [sig, setSig] = useState<{ mode: 'nahaber' | 'none' | 'custom'; name: string; handle: string }>({ mode: 'nahaber', name: '', handle: '' })
   const isVideo = mode === 'reel' || mode === 'video_story'
+  // DİL: varsayılan Türkçe; başka dil seçilirse video, seslendirme ve açıklama o dile çevrilir
+  const [lang, setLang] = useState<'tr' | 'en' | 'ru' | 'de'>('tr')
   const toConfirm = () => setStage('confirm')
   const effective: TargetSelection = mode === 'post' || mode === 'reel' ? targets : { ...targets, threads: [] }
   const count = targetCount(effective)
@@ -235,7 +237,7 @@ export function ManualShareFlow({
     const names = new Map(options.map((o) => [o.accountId, o.username ? `${o.displayName} (@${o.username})` : o.displayName]))
     let r: ManualShareResult
     try {
-      r = await sendManualShare({ newsId, mode, targets: sel, names, ...(isVideo ? { music, ...(sig.mode !== 'nahaber' ? { signature: sig } : {}) } : {}) }, (done, total) => setProgress({ done, total }))
+      r = await sendManualShare({ newsId, mode, targets: sel, names, ...(isVideo ? { music, ...(sig.mode !== 'nahaber' ? { signature: sig } : {}), ...(lang !== 'tr' ? { lang } : {}) } : {}) }, (done, total) => setProgress({ done, total }))
     } finally {
       sendingRef.current = false
     }
@@ -264,6 +266,16 @@ export function ManualShareFlow({
           <div className={cn('overflow-auto', compact ? 'max-h-80' : 'max-h-[55vh]')}>
             <ComposerTargetPicker newsId={newsId} mode={mode} value={targets} onChange={setTargets} onOptions={setOptions} />
           </div>
+          {isVideo ? (
+            <div className="flex items-center gap-1" role="radiogroup" aria-label="Video dili">
+              <span className="text-[rgb(var(--color-muted))]">Dil:</span>
+              {([['tr', 'Türkçe'], ['en', 'English'], ['ru', 'Русский'], ['de', 'Deutsch']] as const).map(([k, l]) => (
+                <button key={k} type="button" role="radio" aria-checked={lang === k} onClick={() => setLang(k)} className={cn('rounded-md border px-2 py-1 font-semibold', lang === k ? 'border-red-600 bg-red-600/10 text-red-700 dark:text-red-300' : 'border-[rgb(var(--color-border))]')}>
+                  {l}
+                </button>
+              ))}
+            </div>
+          ) : null}
           {eligibleCount > 0 ? (
             <button
               type="button"
@@ -271,7 +283,7 @@ export function ManualShareFlow({
               className="flex w-full items-center justify-center gap-1 rounded-lg bg-red-600 px-2.5 py-2 text-[13px] font-extrabold text-white hover:bg-red-500"
               title="Uygun bütün hesaplara varsayılan ayarlarla hemen gönderir"
             >
-              Tek tuşla tümüne gönder ({eligibleCount} hesap)
+              Tek tuşla tümüne gönder ({eligibleCount} hesap{isVideo && lang !== 'tr' ? ` · ${lang.toUpperCase()}` : ''})
             </button>
           ) : null}
           <div className="flex gap-1.5">

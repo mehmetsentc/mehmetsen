@@ -305,6 +305,8 @@ export interface SocialPublishOverrides {
 export interface PublishOneSocialOptions {
   /** Video (reel / video hikâye) imzası: NaHaber (varsayılan) · imzasız · özel. */
   reelSignature?: import('@/lib/reels/reelTheme').VideoSignature | null
+  /** Video dili: en | ru | de (verilmezse Türkçe) — video ve açıklama o dilde */
+  reelLang?: string | null
   /** Hangi kanal(lar). Varsayılan: otomatik (uygunluk kurallarına göre). */
   mode?: PublishSocialMode
   /** Yayın bayraklarını sıfırla ve yeniden paylaş. */

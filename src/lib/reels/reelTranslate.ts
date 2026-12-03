@@ -17,6 +17,29 @@ export const LANG_VOICE: Record<ReelLang, { lively: string; calm: string; locale
   de: { lively: 'de-DE-Wavenet-C', calm: 'de-DE-Wavenet-B', locale: 'de-DE', breaking: 'EILMELDUNG' },
 }
 
+const capCache = new Map<string, string>()
+/** Paylaşım açıklaması (caption) o dilde; bağlantılar ve #etiketler korunur. */
+export async function translateCaption(lang: ReelLang, caption: string): Promise<string> {
+  const key = `${lang}:${caption}`
+  const hit = capCache.get(key)
+  if (hit) return hit
+  const r = await geminiFastChat({
+    messages: [
+      { role: 'system', content: `Translate this Turkish social-media news caption into natural ${NAME[lang]}. Keep URLs exactly, keep @mentions, translate hashtags into fitting ${NAME[lang]} hashtags. Answer only JSON: {"caption":""}.` },
+      { role: 'user', content: JSON.stringify({ caption }) },
+    ],
+    temperature: 0.2,
+    maxTokens: 1500,
+    timeoutMs: 30_000,
+    jsonMode: true,
+    telemetry: { agentName: 'reel_translate', operation: 'caption_translate' },
+  })
+  const out = (JSON.parse(r.text.replace(/^```(?:json)?|```$/g, '').trim()) as { caption?: string }).caption?.trim()
+  if (!out) throw new Error('Açıklama çevrilemedi')
+  capCache.set(key, out)
+  return out
+}
+
 export async function translateReelTexts(lang: ReelLang, t: { headline: string; summary: string; category: string; voiceText: string }): Promise<typeof t> {
   const r = await geminiFastChat({
     messages: [

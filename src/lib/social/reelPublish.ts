@@ -106,7 +106,7 @@ export async function publishReelOne(newsId: string, options: PublishOneSocialOp
   let coverUrl: string | null = null
   try {
     const { buildReelForNews } = await import('@/lib/reels/reelService')
-    const built = await buildReelForNews(newsId, { by: options.actorUid, ...(options.reelSignature ? { signature: options.reelSignature } : {}) })
+    const built = await buildReelForNews(newsId, { by: options.actorUid, ...(options.reelSignature ? { signature: options.reelSignature } : {}), ...(options.reelLang ? { lang: options.reelLang } : {}) })
     videoUrl = built.url
     coverUrl = built.coverUrl ?? null
   } catch (err) {
@@ -122,7 +122,18 @@ export async function publishReelOne(newsId: string, options: PublishOneSocialOp
       accountId,
     }) ?? null
   const signed = !!options.reelSignature && options.reelSignature.mode !== 'nahaber'
-  const caption = signed ? buildSignedReelCaption(d, options.reelSignature!) : buildReelCaption(d, articleUrl)
+  let caption = signed ? buildSignedReelCaption(d, options.reelSignature!) : buildReelCaption(d, articleUrl)
+  // YABANCI DİL: açıklama da o dilde (çevrilemezse paylaşım yapılmaz — Türkçe açıklamalı yabancı video gitmesin)
+  if (options.reelLang) {
+    const { isReelLang, translateCaption } = await import('@/lib/reels/reelTranslate')
+    if (isReelLang(options.reelLang)) {
+      try {
+        caption = await translateCaption(options.reelLang, caption)
+      } catch (err) {
+        return skip(`Açıklama çevrilemedi: ${safeErrorText(err).slice(0, 160)}`)
+      }
+    }
+  }
   const res = await publishToTarget({
     newsId,
     platform,
