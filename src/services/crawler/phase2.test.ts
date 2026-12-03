@@ -342,4 +342,43 @@ describe('crawler phase 2', () => {
     delete process.env.NEWS_CRAWLER_MAX_FETCH_PER_TICK
     delete process.env.NEWS_CRAWLER_MAX_FETCH_PER_SOURCE
   })
+
+  it('«Şimdi dene»: yalnız seçilen kaynak, zamanı gelmeden ve duraklatılmışken taranır; özet döner', async () => {
+    process.env.NEWS_CRAWLER_MIN_INTERVAL_MS = '0'
+    resetPolitenessForTests()
+    resetRobotsCacheForTests()
+    const store = new MemoryCrawlerStore()
+    const a = await store.insertSource({ name: 'A', domain: 'a.test', baseUrl: 'https://a.test', countryCode: 'TR', language: 'tr', rssUrls: ['https://a.test/rss.xml'], status: 'PAUSED' })
+    const b = await store.insertSource({ name: 'B', domain: 'b.test', baseUrl: 'https://b.test', countryCode: 'TR', language: 'tr', rssUrls: ['https://b.test/rss.xml'], status: 'ACTIVE' })
+    // A'nın zamanı uzakta; B'nin zamanı gelmiş — yine de yalnız A taranmalı
+    await store.updateSource(a.id, { nextDiscoveryAt: new Date(Date.now() + 86_400_000) })
+    await store.updateSource(b.id, { nextDiscoveryAt: new Date(0) })
+    const fresh = new Date(Date.now() - 600_000).toUTCString()
+    const rssA = `<?xml version="1.0"?><rss version="2.0"><channel>
+<item><title>A1</title><link>https://a.test/1</link><pubDate>${fresh}</pubDate></item>
+<item><title>A2</title><link>https://a.test/2</link><pubDate>${fresh}</pubDate></item>
+</channel></rss>`
+    const seen: string[] = []
+    const result = await runCrawlerTick({
+      store,
+      enabled: true,
+      onlySourceId: a.id,
+      maxFetch: 6,
+      lookup: async () => ['93.184.216.34'],
+      fetchImpl: async (input) => {
+        const url = String(input)
+        seen.push(url)
+        if (url.endsWith('/robots.txt')) return new Response('User-agent: *\nAllow: /\n', { status: 200 })
+        if (url === 'https://a.test/rss.xml') return new Response(rssA, { status: 200 })
+        return new Response(HTML, { status: 200 })
+      },
+    })
+    expect(seen.some((u) => u.includes('b.test'))).toBe(false)
+    expect(result.sourceRun?.discovered).toBe(2)
+    expect(result.sourceRun?.inserted).toBe(2)
+    expect(result.articlesFetched).toBeGreaterThan(0)
+    expect((result.sourceRun?.articles.length ?? 0) + result.duplicates).toBe(result.articlesFetched)
+    expect(result.aiRequests).toBe(0)
+    expect((await store.getSource(a.id))?.status).toBe('PAUSED')
+  })
 })

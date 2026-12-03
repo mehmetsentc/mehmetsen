@@ -302,7 +302,7 @@ describe('Phase 4D.4 drawer + AI OFF worker contracts (source)', () => {
     'utf8'
   )
   const pageSrc = readFileSync(
-    resolve(__dirname, '../../../app/admin/crawler/raw-articles/page.tsx'),
+    resolve(__dirname, '../../../components/admin/crawler/RawArticlesPanel.tsx'),
     'utf8'
   )
   const workerSrc = readFileSync(resolve(__dirname, '../autoDraft/worker.ts'), 'utf8')

@@ -413,7 +413,7 @@ describe('Phase 4D Ham Haber + drawer contracts preserved', () => {
 
   it('drawer stale-fetch abort still present', () => {
     const pageSrc = readFileSync(
-      resolve(__dirname, '../../../app/admin/crawler/raw-articles/page.tsx'),
+      resolve(__dirname, '../../../components/admin/crawler/RawArticlesPanel.tsx'),
       'utf8'
     )
     expect(pageSrc).toContain('AbortController')

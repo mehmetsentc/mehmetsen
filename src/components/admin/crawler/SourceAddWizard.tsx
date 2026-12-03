@@ -12,6 +12,7 @@ import { auth } from '@/lib/firebase/auth'
 import { TURKISH_PROVINCES } from '@/constants/cities'
 import { cn } from '@/lib/utils'
 import { ScrapeSettingsFields, type ScrapeForm } from './ScrapeSettingsFields'
+import { SourceRunNowPanel } from './SourceRunNowPanel'
 
 type Discover = {
   discovered: { domain: string; baseUrl: string; rssUrls: string[]; sitemapUrls: string[]; language: string; countryCode: string; suggestedDiscoveryMethod: string }
@@ -47,6 +48,7 @@ export function SourceAddWizard({ onAdded }: { onAdded: () => void }) {
   const [err, setErr] = useState<string | null>(null)
   const [res, setRes] = useState<Discover | null>(null)
   const [done, setDone] = useState<string | null>(null)
+  const [added, setAdded] = useState<{ id: string; name: string } | null>(null)
   const [scrape, setScrape] = useState<ScrapeForm>({ images: 3, video: false })
 
   const scan = async () => {
@@ -54,6 +56,7 @@ export function SourceAddWizard({ onAdded }: { onAdded: () => void }) {
     setErr(null)
     setRes(null)
     setDone(null)
+    setAdded(null)
     const r = await call('/api/admin/crawler/discover', 'POST', { domain: url.trim(), test: true })
     setBusy(null)
     if (!r.ok) return setErr(String(r.j.error ?? 'Site taranamadı'))
@@ -88,7 +91,9 @@ export function SourceAddWizard({ onAdded }: { onAdded: () => void }) {
     })
     setBusy(null)
     if (!r.ok) return setErr(String(r.j.error ?? 'Kaydedilemedi'))
-    setDone(`${name.trim() || d.domain} eklendi ve taramaya başladı. İlk haberler bir sonraki turda Ham Haberler'e düşer.`)
+    setDone(`${name.trim() || d.domain} eklendi ve taramaya başladı. Şimdi canlı deneniyor…`)
+    const src = (r.j as { source?: { id?: string } }).source
+    if (src?.id) setAdded({ id: src.id, name: name.trim() || d.domain })
     setRes(null)
     setUrl('')
     setName('')
@@ -123,6 +128,11 @@ export function SourceAddWizard({ onAdded }: { onAdded: () => void }) {
       {busy === 'scan' ? <p className="text-xs text-[rgb(var(--color-muted))]">Site taranıyor, örnek haberler çekiliyor (15–40 sn)…</p> : null}
       {err ? <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/30 dark:text-red-300">{err}</p> : null}
       {done ? <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300">{done}</p> : null}
+      {added ? (
+        <div className="rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))]">
+          <SourceRunNowPanel key={added.id} sourceId={added.id} sourceName={added.name} onClose={() => setAdded(null)} onDone={onAdded} />
+        </div>
+      ) : null}
 
       {res ? (
         <div className="grid gap-3 lg:grid-cols-2">

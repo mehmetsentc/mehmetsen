@@ -63,6 +63,15 @@ export interface CrawlerTickResult {
     providerReason: string | null
     enqueueLimit: number
   }
+  /** «Şimdi dene» (tek kaynak) — keşif ve çekilen haberlerin özeti */
+  sourceRun?: {
+    discovered: number
+    inserted: number
+    discoveryError: string | null
+    pendingForSource: number
+    articles: Array<{ id: string; title: string; quality: string; hasImage: boolean; url: string }>
+    failures: Record<string, number>
+  }
 }
 
 export async function runCrawlerTick(opts?: {
@@ -71,6 +80,12 @@ export async function runCrawlerTick(opts?: {
   lookup?: HostLookup
   now?: Date
   enabled?: boolean
+  /**
+   * «ŞİMDİ DENE» (3 Ara 2026): yalnız bu kaynak — zamanını beklemeden keşif + en çok `maxFetch` haber
+   * çekilir; kümeleme, medya ve AI adımları atlanır (bir sonraki olağan turda yapılır).
+   */
+  onlySourceId?: string
+  maxFetch?: number
 }): Promise<CrawlerTickResult> {
   const enabled = opts?.enabled ?? isGlobalCrawlerEnabled()
   if (!enabled) {
@@ -96,7 +111,16 @@ export async function runCrawlerTick(opts?: {
   const limits = crawlerTickLimits()
   store.beginMetricBatch?.()
   const tickStarted = Date.now()
-  const sources = await store.listDueSources(now, limits.maxSourcesPerTick)
+  const only = opts?.onlySourceId ?? null
+  const onlySource = only ? await store.getSource(only) : null
+  if (only && (!onlySource || onlySource.status === 'DISABLED')) {
+    return emptyTick({ enabled: true, skipped: true, reason: onlySource ? 'source_disabled' : 'source_not_found' })
+  }
+  const sources = onlySource ? [onlySource] : await store.listDueSources(now, limits.maxSourcesPerTick)
+  const run: NonNullable<CrawlerTickResult['sourceRun']> = { discovered: 0, inserted: 0, discoveryError: null, pendingForSource: 0, articles: [], failures: {} }
+  const fail = (reason: string) => {
+    if (only) run.failures[reason] = (run.failures[reason] ?? 0) + 1
+  }
   let urlsInserted = 0
   let articlesFetched = 0
   let extractionSuccess = 0
@@ -127,6 +151,11 @@ export async function runCrawlerTick(opts?: {
         lookup,
       })
       urlsInserted += result.inserted
+      if (only) {
+        run.discovered = result.discovered
+        run.inserted = result.inserted
+        run.discoveryError = result.errorCode ?? null
+      }
       const failures = result.errorCode && result.discovered === 0 ? source.consecutiveFailures + 1 : 0
       const next = computeNextDiscoveryAt(
         source.crawlIntervalSeconds,
@@ -172,6 +201,7 @@ export async function runCrawlerTick(opts?: {
       if (failures >= limits.degradeAfterFailures) await store.incrementMetric('failed_sources', 1, now)
     } catch (err) {
       const message = err instanceof Error ? err.message : 'discovery_failed'
+      if (only) run.discoveryError = message.slice(0, 160)
       logCrawler({ sourceId: source.id, stage: 'discovery', errorCode: message })
       await store.updateSource(source.id, {
         lastDiscoveryAt: now,
@@ -183,7 +213,9 @@ export async function runCrawlerTick(opts?: {
 
   // Newest pending first. Marking every paused URL in that pool used to spend
   // the whole tick on writes and left Ham Haberler empty.
-  const pendingPool = await store.listPendingFetch(Math.max(limits.maxFetchPerTick * 20, 100))
+  const pendingAll = await store.listPendingFetch(Math.max(limits.maxFetchPerTick * 20, only ? 600 : 100))
+  const pendingPool = only ? pendingAll.filter((x) => x.sourceId === only) : pendingAll
+  if (only) run.pendingForSource = pendingPool.length
   const sourceMap = new Map<string, NewsSourceRecord>()
   for (const item of pendingPool) {
     if (!sourceMap.has(item.sourceId)) {
@@ -195,7 +227,8 @@ export async function runCrawlerTick(opts?: {
   const parked: typeof pendingPool = []
   for (const item of pendingPool) {
     const source = sourceMap.get(item.sourceId)
-    if (!source || source.status === 'DISABLED' || source.status === 'PAUSED') {
+    // tek kaynak denemesinde duraklatılmış kaynak da çekilir (editör elle denetliyor)
+    if (!source || source.status === 'DISABLED' || (source.status === 'PAUSED' && !only)) {
       parked.push(item)
       continue
     }
@@ -204,14 +237,14 @@ export async function runCrawlerTick(opts?: {
   const pending = pickFairPending({
     pending: fetchable,
     sources: sourceMap,
-    limit: limits.maxFetchPerTick,
-    maxPerSource: limits.maxFetchPerSource,
+    limit: only ? Math.max(1, Math.min(10, opts?.maxFetch ?? 6)) : limits.maxFetchPerTick,
+    maxPerSource: only ? Math.max(1, Math.min(10, opts?.maxFetch ?? 6)) : limits.maxFetchPerSource,
     maxPerDomain: new Map([[SONDAKIKA_DOMAIN, limits.maxSondakikaFetchPerTick]]),
   })
   for (const item of pending) {
     if (Date.now() > fetchDeadline) break
     const source = sourceMap.get(item.sourceId) || (await store.getSource(item.sourceId))
-    if (!source || source.status === 'DISABLED' || source.status === 'PAUSED') {
+    if (!source || source.status === 'DISABLED' || (source.status === 'PAUSED' && !only)) {
       await store.updateDiscoveredUrl(item.id, {
         status: 'FAILED',
         logicalQueue: 'FAILED_QUEUE',
@@ -239,6 +272,7 @@ export async function runCrawlerTick(opts?: {
         logicalQueue: 'FAILED_QUEUE',
         failureReason: 'robots_disallow',
       })
+      fail('robots.txt izin vermiyor')
       continue
     }
 
@@ -259,6 +293,7 @@ export async function runCrawlerTick(opts?: {
         logicalQueue: 'FAILED_QUEUE',
         failureReason: 'ssrf',
       })
+      fail('güvenlik engeli (adres)')
       continue
     }
 
@@ -268,6 +303,7 @@ export async function runCrawlerTick(opts?: {
         logicalQueue: 'FAILED_QUEUE',
         failureReason: `http_${fetched.status}`,
       })
+      fail(`sayfa bulunamadı (${fetched.status})`)
       continue
     }
 
@@ -292,6 +328,7 @@ export async function runCrawlerTick(opts?: {
         etag: fetched.etag,
         lastModified: fetched.lastModified,
       })
+      fail(fetched.errorCode ? `bağlantı hatası (${fetched.errorCode})` : `HTTP ${fetched.status}`)
       continue
     }
 
@@ -392,6 +429,7 @@ export async function runCrawlerTick(opts?: {
     })
 
     if (dup) {
+      fail('daha önce çekilmiş (tekrar)')
       duplicates += 1
       await store.incrementMetric('duplicates_removed', 1, now)
       await store.updateDiscoveredUrl(item.id, {
@@ -463,6 +501,15 @@ export async function runCrawlerTick(opts?: {
       linkDensity: density,
     })
 
+    if (only) {
+      run.articles.push({
+        id: raw.id,
+        title: (extracted.title || '(başlıksız)').slice(0, 200),
+        quality: quality.status,
+        hasImage: Boolean(images.primary?.status === 'ACCEPTED' || extracted.mainImageUrl),
+        url: item.normalizedUrl,
+      })
+    }
     try {
       await persistArticleImages(store, raw.id, images, now)
       await recordImageMetrics(store, images, now)
@@ -523,6 +570,22 @@ export async function runCrawlerTick(opts?: {
       extractionMethod: extracted.extractionMethod,
       confidence: extracted.extractionConfidence,
     })
+  }
+
+  if (only) {
+    await store.flushMetricBatch?.()
+    return {
+      enabled: true,
+      sourcesChecked: sources.length,
+      urlsInserted,
+      articlesFetched,
+      extractionSuccess,
+      duplicates,
+      aiCandidates,
+      aiAvoided,
+      aiRequests: 0,
+      sourceRun: run,
+    }
   }
 
   // A few paused URLs per tick. Never ahead of fetches, and never the whole pool.

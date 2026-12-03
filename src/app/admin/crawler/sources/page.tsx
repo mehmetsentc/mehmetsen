@@ -4,6 +4,7 @@ import { TableSkeleton } from '@/components/admin/ui/TableSkeleton'
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import { SourceAddWizard } from '@/components/admin/crawler/SourceAddWizard'
 import { SourceScrapeSettingsPanel } from '@/components/admin/crawler/SourceScrapeSettingsPanel'
+import { SourceRunNowPanel } from '@/components/admin/crawler/SourceRunNowPanel'
 import { AdminOsPageShell } from '@/components/admin/os/AdminOsPageShell'
 import { CrawlerSubnav } from '@/components/admin/crawler/CrawlerSubnav'
 import { CrawlerPager } from '@/components/admin/crawler/CrawlerPager'
@@ -59,6 +60,7 @@ export default function CrawlerSourcesPage() {
   const [tier, setTier] = useState('')
   const [busyId, setBusyId] = useState<string | null>(null)
   const [settingsId, setSettingsId] = useState<string | null>(null)
+  const [runId, setRunId] = useState<string | null>(null)
   const [testResult, setTestResult] = useState<string | null>(null)
   const [form, setForm] = useState({
     name: '',
@@ -277,7 +279,7 @@ export default function CrawlerSourcesPage() {
               <th className="px-3 py-2">Son başarı</th>
               <th className="px-3 py-2">Başarı</th>
               <th className="px-3 py-2">Durum</th>
-              <th className="px-3 py-2">Kazıma</th>
+              <th className="px-3 py-2">Deneme · kazıma</th>
             </tr>
           </thead>
           <tbody>
@@ -312,11 +314,23 @@ export default function CrawlerSourcesPage() {
                   </button>
                 </td>
                 <td className="px-3 py-2">
-                  <button type="button" onClick={() => setSettingsId(settingsId === source.id ? null : source.id)} className="rounded-md border border-[rgb(var(--color-border))] px-2 py-1 text-xs font-semibold">
-                    Ayarlar
-                  </button>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button type="button" onClick={() => { setSettingsId(null); setRunId(runId === source.id ? null : source.id) }} className="rounded-md bg-slate-900 px-2 py-1 text-xs font-semibold text-white dark:bg-white dark:text-slate-900" title="Zamanı beklemeden şimdi tara ve haber çek">
+                      Şimdi dene
+                    </button>
+                    <button type="button" onClick={() => { setRunId(null); setSettingsId(settingsId === source.id ? null : source.id) }} className="rounded-md border border-[rgb(var(--color-border))] px-2 py-1 text-xs font-semibold">
+                      Ayarlar
+                    </button>
+                  </div>
                 </td>
               </tr>
+              {runId === source.id ? (
+                <tr className="bg-[rgb(var(--color-surface))]">
+                  <td colSpan={10}>
+                    <SourceRunNowPanel sourceId={source.id} sourceName={source.name} onClose={() => setRunId(null)} onDone={() => void load()} />
+                  </td>
+                </tr>
+              ) : null}
               {settingsId === source.id ? (
                 <tr className="bg-[rgb(var(--color-surface))]">
                   <td colSpan={10}>
