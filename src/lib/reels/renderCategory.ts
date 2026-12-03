@@ -365,7 +365,8 @@ export async function renderCategory(input: ReelInput & { look: CategoryLook }, 
       const slide = (1 - k) * -700
       if (look.skew) {
         ctx.fillStyle = look.accent
-        slantPath(ctx, -60 + slide, chipY - 24, 690, CHIP_H + 48, 34)
+        // şerit başlığın üstüne taşmaz: alt kenarı başlıktan 12 px yukarıda biter
+        slantPath(ctx, -60 + slide, chipY - 14, 690, CHIP_H + 28, 24)
         ctx.fill()
       }
       let x = TEXT_X + slide
