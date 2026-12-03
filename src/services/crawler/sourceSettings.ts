@@ -7,7 +7,8 @@
  */
 import { cleanArticleImageUrls } from './extract/imageCleanup'
 
-export type SourceScrapeSettings = { images: 0 | 1 | 2 | 3; video: boolean }
+/** textCards: kaynağın görselleri içinde yazı olan hazır haber kartı — videoda kırpılmaz, başlık üstüne binmez */
+export type SourceScrapeSettings = { images: 0 | 1 | 2 | 3; video: boolean; textCards?: boolean }
 export const DEFAULT_SCRAPE_SETTINGS: SourceScrapeSettings = { images: 3, video: false }
 export const SOURCE_SETTINGS_COLLECTION = 'crawlerSourceSettings'
 export const ALL_IMAGES_CAP = 12
@@ -18,6 +19,7 @@ export function parseScrapeSettings(raw: unknown): SourceScrapeSettings {
   return {
     images: n === 0 || n === 1 || n === 2 || n === 3 ? (n as SourceScrapeSettings['images']) : DEFAULT_SCRAPE_SETTINGS.images,
     video: r.video === true,
+    ...(r.textCards === true ? { textCards: true } : {}),
   }
 }
 

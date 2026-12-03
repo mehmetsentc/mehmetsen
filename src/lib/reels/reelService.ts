@@ -99,6 +99,8 @@ export type ReelSource = {
   /** What the story's video is, also when it can't be used (YouTube / player page). */
   videoKind?: NewsVideo['kind']
   mediaAllowed: boolean
+  /** Kaynak ayarı: görseller yazılı hazır haber kartı (kırpılmaz, başlık üstüne binmez) */
+  photoTextCards?: boolean
   mediaBasis: string
   breaking: boolean
   postType: string | null
@@ -143,6 +145,7 @@ export function reelSourceFromDoc(d: Record<string, unknown>, policy: { alwaysUs
     place: str(d.city) || null,
     imageUrl: extractImageUrl(d) ?? null,
     imageUrls: reelPhotoUrlsFromDoc(d, extractImageUrl(d) ?? null).slice(1),
+    photoTextCards: d.imagesAreTextCards === true,
     videoUrl,
     videoOrigin: video.kind === 'file' ? video.origin : null,
     videoHls: video.kind === 'file' ? video.hls : false,
@@ -655,7 +658,7 @@ export async function buildReelForNews(newsId: string, opts: ReelBuildOptions = 
   }
   if (opts.dryRun) return { ...base, url: '', reused: false, media: src.mediaAllowed ? (src.videoUrl ? 'video' : src.imageUrl ? 'image' : 'none') : 'none' }
 
-  const hashCore = tpl ? `${optionsHash(plan)}-t${tpl.id}-w0${withVoice ? '' : '-nv'}` : `${optionsHash(plan)}${layout === 'kart' ? '' : layout === 'bulten' ? '-b' : layout === 'kategori' ? '-k5' : '-d'}`
+  const hashCore = tpl ? `${optionsHash(plan)}-t${tpl.id}-w0${withVoice ? '' : '-nv'}` : `${optionsHash(plan)}${layout === 'kart' ? '' : layout === 'bulten' ? '-b' : layout === 'kategori' ? '-k6' : '-d'}`
   const hashLib = lib ? `${hashCore}-m${lib.track.id.slice(-6)}${lib.track.updatedAt % 100000}` : hashCore
   const hash = opts.videoItemId ? `${hashLib}-v${opts.videoItemId.slice(-10)}` : hashLib
   if (!opts.force) {
@@ -688,6 +691,7 @@ export async function buildReelForNews(newsId: string, opts: ReelBuildOptions = 
       category: src.category,
       place: src.place,
       media: mediaIn,
+      ...(src.photoTextCards ? { photoTextCards: true } : {}),
       voiceWav: spoken.wav,
       style: plan.style,
       breaking: src.breaking,

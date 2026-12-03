@@ -77,6 +77,8 @@ export interface NewsroomArticleInput {
   imageUrl?: string
   /** Kaynaktan ek görseller (kaynak ayarı: görsel sayısı) — habere galeri olarak eklenir */
   extraImageUrls?: string[]
+  /** Kaynak ayarı: görseller yazılı hazır haber kartı (video yerleşiminde kırpılmaz) */
+  imagesAreTextCards?: boolean
   /** Kaynak sayfadaki haber videosu bağlantısı (kaynak ayarı açıksa) */
   videoUrl?: string
   rssFingerprint?: string

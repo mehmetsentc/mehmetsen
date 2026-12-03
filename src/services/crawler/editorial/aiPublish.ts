@@ -215,9 +215,11 @@ export async function publishRawArticleWithAi(opts: {
     // KAYNAK KAZIMA AYARLARI: kaç görsel, video bağlantısı (kaynak onayından sonra seçilir)
     {
       const { getSourceScrapeSettings, pickMedia } = await import('@/services/crawler/sourceSettings')
-      const media = pickMedia(article, await getSourceScrapeSettings(article.sourceId))
+      const scrape = await getSourceScrapeSettings(article.sourceId)
+      const media = pickMedia(article, scrape)
       input = {
         ...input,
+        ...(scrape.textCards ? { imagesAreTextCards: true } : {}),
         ...(!input.imageUrl && media.cover ? { imageUrl: media.cover } : {}),
         ...(media.extras.length ? { extraImageUrls: media.extras } : {}),
         ...(media.video ? { videoUrl: media.video } : {}),

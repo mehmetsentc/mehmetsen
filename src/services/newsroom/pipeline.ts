@@ -2143,6 +2143,7 @@ export async function processNewsroomArticle(
       thumbnail: workingInput.imageUrl ?? '',
       coverImageUrl: workingInput.imageUrl ?? '',
       videoUrl: workingInput.videoUrl ?? '',
+      ...(workingInput.imagesAreTextCards ? { imagesAreTextCards: true } : {}),
       ...(workingInput.extraImageUrls?.length
         ? { additionalImages: workingInput.extraImageUrls.filter((u) => u !== workingInput.imageUrl).map((url) => ({ url })) }
         : {}),

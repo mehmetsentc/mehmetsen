@@ -31,6 +31,8 @@ export type ReelInput = {
   category: string
   place?: string | null
   media: ReelMedia
+  /** Kaynağın görselleri içinde yazı olan hazır haber kartı: kırpılmaz, başlık üstüne binmez (kaynak ayarı) */
+  photoTextCards?: boolean
   /** PCM16 WAV (Google TTS LINEAR16 or any PCM16 WAV). null = no voice-over (REELS-T1 templates, dynamic layout only). */
   voiceWav: Buffer | null
   style?: ReelStyle

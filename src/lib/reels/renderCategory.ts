@@ -20,6 +20,7 @@ import {
   brandWord, voiceEnvelope, progressBar, resolveFfmpegPath, resolveMusic, roundRectPath, signatureBrand, slantPath, span, spawnEncoder, videoFrames,
 } from './reelTheme'
 import { PHOTO_H, photoRect, type CategoryLook } from './categoryLook'
+import { containIn, coverPan, findSplitColumn, fitsByCover, focusPoint, planPhotoLayout } from './photoFit'
 import { drawPresenterCharacter } from './presenterCharacter'
 import type { ReelInput, ReelResult } from './renderReel'
 
@@ -120,7 +121,35 @@ export async function renderCategory(input: ReelInput & { look: CategoryLook }, 
     // Fotoğraf: görsel üstte, yazı görselin altından başlar; sığmazsa yukarı kayar (alt sınır aşılmaz).
     const isVideo = input.media.kind === 'video'
     const blockH = CHIP_H + 26 + headLines.length * HL + (sumLines.length ? 40 + sumLines.length * SL : 0)
-    const chipY = isVideo ? TEXT_BOTTOM - blockH : Math.min(CHIP_Y, TEXT_BOTTOM - blockH)
+    // ÇOK GÖRSEL (3 Ara 2026): videosuz haberde haberin BÜTÜN görselleri sırayla, geçiş efektleriyle
+    const photos: Array<Image | Canvas> = []
+    if (input.media.kind === 'image') {
+      for (const buf of [input.media.data, ...(input.media.more ?? [])]) {
+        const im = await loadImage(buf).catch(() => null)
+        if (im && im.width > 0 && im.height > 0) photos.push(im)
+      }
+    }
+    // KOLAJ (4 Ara 2026): ortasında ayırıcı olan yan yana iki fotoğraf iki ayrı slayt olur
+    if (photos[0] && !input.photoTextCards && photos[0].width / photos[0].height >= 1.3) {
+      const halves = splitCollage(photos[0])
+      if (halves) photos.splice(0, 1, ...halves)
+    }
+    // GÖRSEL YERLEŞİMİ (4 Ara 2026): oranına göre tam ekran / alanı doldur / kırpmadan göster
+    const baseRect = photoRect(look.placement, !!look.band)
+    const plan = isVideo || !photos[0]
+      ? null
+      : planPhotoLayout({
+          w: photos[0].width,
+          h: photos[0].height,
+          base: baseRect,
+          blockH,
+          defaultChipY: Math.min(CHIP_Y, TEXT_BOTTOM - blockH),
+          textCard: !!input.photoTextCards,
+          screen: { w: REEL_W, h: REEL_H },
+          topMin: look.band ? 340 : 310,
+          bottom: TEXT_BOTTOM,
+        })
+    const chipY = isVideo ? TEXT_BOTTOM - blockH : plan ? plan.chipY : Math.min(CHIP_Y, TEXT_BOTTOM - blockH)
     const headY = chipY + CHIP_H + 26
     const sumY = headY + headLines.length * HL + 40
     const tagIn = Math.max(0.1, tl.typeStart - 0.3)
@@ -155,18 +184,12 @@ export async function renderCategory(input: ReelInput & { look: CategoryLook }, 
     // ---- görsel
     // İMZA: NaHaber dışı imzada logo yerine imza
     const brand = await signatureBrand(await loadBrand(root), input.signature)
-    // ÇOK GÖRSEL (3 Ara 2026): videosuz haberde haberin BÜTÜN görselleri sırayla, geçiş efektleriyle
-    const photos: Image[] = []
-    if (input.media.kind === 'image') {
-      for (const buf of [input.media.data, ...(input.media.more ?? [])]) {
-        const im = await loadImage(buf).catch(() => null)
-        if (im && im.width > 0 && im.height > 0) photos.push(im)
-      }
-    }
-    const image: Image | null = photos[0] ?? null
+    const image: Image | Canvas | null = photos[0] ?? null
+    // her görselin ilgi noktası (kırpma yüze / konuya göre)
+    const focus = photos.map((p) => focusOf(p))
     // videoda sunucu kartı yok (görüntünün üstünü kapatmasın)
     // sunucu adı / kartı ekranda yok (görüntüyü kapatmasın, ekran ferah kalsın)
-    const R = isVideo ? { x: 0, y: 0, w: REEL_W, h: REEL_H, r: 0 } : photoRect(look.placement, !!look.band)
+    const R = isVideo ? { x: 0, y: 0, w: REEL_W, h: REEL_H, r: 0 } : plan ? plan.rect : baseRect
     const vid = input.media.kind === 'video' ? videoFrames(ffmpeg, input.media.path, tl.frames, R.w, R.h) : null
     const vidCanvas = createCanvas(R.w, R.h)
     const vctx = vidCanvas.getContext('2d')
@@ -227,8 +250,11 @@ export async function renderCategory(input: ReelInput & { look: CategoryLook }, 
         fctx.clearRect(0, 0, R.w, R.h)
       }
       target.save()
-      target.beginPath()
-      target.rect(ox, oy, R.w, R.h)
+      if (plan?.mode === 'contain' && R.r) roundRectPath(target, ox, oy, R.w, R.h, R.r)
+      else {
+        target.beginPath()
+        target.rect(ox, oy, R.w, R.h)
+      }
       target.clip()
       if (look.gray) target.filter = 'grayscale(1)'
       if (photos.length > 1) {
@@ -238,10 +264,10 @@ export async function renderCategory(input: ReelInput & { look: CategoryLook }, 
           refreshBackdrop(photos[f.index]!)
         }
         // her görsel yavaşça yakınlaşır, yönü sırayla değişir (Ken Burns)
-        const kb = (k: number, lp: number, extra = 1) => drawCover(target, photos[k]!, ox, oy, R.w, R.h, (1.03 + 0.09 * lp) * extra, k % 2 ? 0.58 : 0.42, 0.45)
+        const kb = (k: number, lp: number, extra = 1) => drawFitted(target, photos[k]!, focus[k]!, ox, oy, R.w, R.h, (1.03 + 0.06 * lp) * extra)
         if (f.next == null || f.mix <= 0) kb(f.index, f.local)
         else drawTransition(target, f.kind, f.mix, { x: ox, y: oy, w: R.w, h: R.h }, () => kb(f.index, f.local), (extra) => kb(f.next!, 0, extra), look.accent)
-      } else if (image) drawCover(target, image, ox, oy, R.w, R.h, 1.02 + 0.08 * p, 0.5, 0.45)
+      } else if (image) drawFitted(target, image, focus[0]!, ox, oy, R.w, R.h, 1.02 + 0.06 * p)
       else if (haveVid) target.drawImage(vidCanvas, ox, oy)
       target.filter = 'none'
       target.restore()
@@ -298,7 +324,7 @@ export async function renderCategory(input: ReelInput & { look: CategoryLook }, 
         gt.addColorStop(1, 'rgba(0,0,0,0)')
         ctx.fillStyle = gt
         ctx.fillRect(0, 0, REEL_W, 420)
-      } else if (look.placement === 'kart') {
+      } else if (look.placement === 'kart' && plan?.mode !== 'full') {
         ctx.save()
         if (look.glow) {
           ctx.shadowColor = look.accent
@@ -340,12 +366,14 @@ export async function renderCategory(input: ReelInput & { look: CategoryLook }, 
         ctx.fillRect(0, 0, REEL_W, 330)
       }
       // okunurluk: yazı bloğunun arkası koyulaşır (görsel / video ne olursa olsun)
-      const gb = ctx.createLinearGradient(0, chipY - 320, 0, REEL_H)
+      // kırpılmadan gösterilen görselin üstü karartılmaz: geçiş yazının hemen üstünden başlar
+      const gTop = plan?.mode === 'contain' ? chipY - 70 : chipY - 320
+      const gb = ctx.createLinearGradient(0, gTop, 0, REEL_H)
       gb.addColorStop(0, 'rgba(5,7,11,0)')
       gb.addColorStop(0.45, 'rgba(5,7,11,0.78)')
       gb.addColorStop(1, 'rgba(5,7,11,0.94)')
       ctx.fillStyle = gb
-      ctx.fillRect(0, chipY - 320, REEL_W, REEL_H - chipY + 320)
+      ctx.fillRect(0, gTop, REEL_W, REEL_H - gTop)
       progressBar(ctx, mainP)
 
       // son dakika şeridi
@@ -495,4 +523,85 @@ function drawTransition(
   ctx.save(); ctx.globalAlpha = e
   next(kind === 'zoom' ? 1.22 - 0.22 * e : 1)
   ctx.restore()
+}
+
+
+// ---------------------------------------------------------------- görsel yerleşimi (4 Ara 2026)
+const GW = 48
+
+function grayOf(img: Image | Canvas, W: number, H: number): Uint8Array {
+  const c = createCanvas(W, H)
+  const x = c.getContext('2d')
+  x.drawImage(img as Image, 0, 0, W, H)
+  const d = x.getImageData(0, 0, W, H).data
+  const g = new Uint8Array(W * H)
+  for (let i = 0; i < W * H; i++) g[i] = Math.round(0.299 * d[i * 4]! + 0.587 * d[i * 4 + 1]! + 0.114 * d[i * 4 + 2]!)
+  return g
+}
+
+function focusOf(img: Image | Canvas): { x: number; y: number } {
+  try {
+    const H = Math.max(8, Math.round((GW * img.height) / img.width))
+    return focusPoint(grayOf(img, GW, H), GW, H)
+  } catch {
+    return { x: 0.5, y: 0.45 }
+  }
+}
+
+/** Yan yana iki fotoğraf (ortada açık / koyu ayırıcı) → iki ayrı görsel; ayırıcı yoksa null. */
+function splitCollage(img: Image | Canvas): [Canvas, Canvas] | null {
+  try {
+    const W = 160
+    const H = Math.max(20, Math.round((W * img.height) / img.width))
+    const at = findSplitColumn(grayOf(img, W, H), W, H)
+    if (at == null) return null
+    const cut = Math.round(at * img.width)
+    const trim = Math.max(2, Math.round(img.width * 0.012))
+    const part = (sx: number, sw: number): Canvas => {
+      const c = createCanvas(sw, img.height)
+      c.getContext('2d').drawImage(img as Image, sx, 0, sw, img.height, 0, 0, sw, img.height)
+      return c
+    }
+    const lw = cut - trim
+    const rx = cut + trim
+    if (lw < img.width * 0.25 || img.width - rx < img.width * 0.25) return null
+    return [part(0, lw), part(rx, img.width - rx)]
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Görseli alana çizer: oran yakınsa alanı doldurur (kırpma ilgi noktasına göre), değilse
+ * kırpmadan sığdırır (en çok 1,5 kat büyütme) ve çevresini aynı görselin flu haliyle doldurur.
+ */
+function drawFitted(
+  ctx: SKRSContext2D,
+  img: Image | Canvas,
+  f: { x: number; y: number },
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  zoom: number,
+): void {
+  if (fitsByCover(img.width, img.height, { w, h })) {
+    const s = Math.max(w / img.width, h / img.height) * zoom
+    drawCover(ctx, img, x, y, w, h, zoom, coverPan(f.x, img.width, w / s), coverPan(f.y, img.height, h / s))
+    return
+  }
+  // flu dolgu: küçük kopya büyütülür
+  const tiny = createCanvas(24, Math.max(8, Math.round((24 * h) / w)))
+  drawCover(tiny.getContext('2d'), img, 0, 0, tiny.width, tiny.height)
+  ctx.save()
+  ctx.imageSmoothingEnabled = true
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(tiny, x, y, w, h)
+  ctx.fillStyle = 'rgba(0,0,0,0.35)'
+  ctx.fillRect(x, y, w, h)
+  ctx.restore()
+  const c = containIn(img.width, img.height, { x, y, w, h })
+  const zx = (c.w * (zoom - 1)) / 2
+  const zy = (c.h * (zoom - 1)) / 2
+  ctx.drawImage(img as Image, c.x - zx, c.y - zy, c.w + 2 * zx, c.h + 2 * zy)
 }
