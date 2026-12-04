@@ -13,7 +13,7 @@ import type { ReelMusic, ReelStyle } from './reelOptions'
  * - video_only: no voice-over — the video's original sound only, the story on screen as text
  * - music_only: no voice-over — theme music under on-screen text (photos or muted video)
  */
-export type ReelAudioMode = 'voice_then_video' | 'video_then_voice' | 'video_only' | 'music_only'
+export type ReelAudioMode = 'voice_then_video' | 'video_then_voice' | 'video_only' | 'music_only' | 'video5_then_voice'
 /**
  * captions = the spoken sentence · typewriter = letters typed one by one · ticker = scrolling news band ·
  * intro = REELS-16: the headline only for the first 3 s, then the clean original video (the story is in the post text) ·
@@ -22,7 +22,7 @@ export type ReelAudioMode = 'voice_then_video' | 'video_then_voice' | 'video_onl
 /** scenes = (Aralık 2026) haberin bütün video ve fotoğrafları sahne sahne; her sahnede bir haber cümlesi (sol alt, kırmızı imleç) */
 export type ReelTextStyle = 'captions' | 'typewriter' | 'ticker' | 'intro' | 'clean' | 'akis' | 'vurgu' | 'gazete' | 'scenes'
 
-export type ReelTemplateId = 'klasik' | 'sahadan' | 'orijinal' | 'daktilo' | 'sondakika' | 'spor' | 'analiz' | 'temiz' | 'temiz_orijinal' | 'akis' | 'vurgu' | 'gazete' | 'altyazili' | 'altyazili_orijinal'
+export type ReelTemplateId = 'klasik' | 'sahadan' | 'orijinal' | 'daktilo' | 'sondakika' | 'spor' | 'analiz' | 'temiz' | 'temiz_orijinal' | 'akis' | 'vurgu' | 'gazete' | 'altyazili' | 'altyazili_orijinal' | 'standart'
 
 export type ReelTemplate = {
   id: ReelTemplateId
@@ -37,6 +37,15 @@ export type ReelTemplate = {
 }
 
 export const REEL_TEMPLATES: ReelTemplate[] = [
+  {
+    id: 'standart',
+    label: 'Standart Haber',
+    description: 'Seslendirmeli ve müzikli sahne haber. Video varsa ilk 5 saniye kendi sesi, sonra spiker anlatır. Fotoğraflarda hareketli Ken Burns geçişleri.',
+    audioMode: 'video5_then_voice',
+    textStyle: 'scenes',
+    music: 'auto',
+    needsVideoAudio: false,
+  },
   {
     id: 'altyazili',
     label: 'Altyazılı Haber',
@@ -177,7 +186,7 @@ export function reelTemplate(id: ReelTemplateId): ReelTemplate {
 
 /** True when the template is made without a voice-over (no TTS is spent). */
 export function templateHasVoice(t: Pick<ReelTemplate, 'audioMode'>): boolean {
-  return t.audioMode === 'voice_then_video' || t.audioMode === 'video_then_voice'
+  return t.audioMode === 'voice_then_video' || t.audioMode === 'video_then_voice' || t.audioMode === 'video5_then_voice'
 }
 
 /**
@@ -223,14 +232,14 @@ export function readingSeconds(text: string): number {
  */
 export function chooseVideoStyle(s: { videos: number; photos: number; sensitive?: boolean; breaking?: boolean }): ReelTemplateId | null {
   if (s.sensitive) return null
-  if (s.videos >= 1) return 'altyazili_orijinal'
-  if (s.videos + s.photos >= 3) return 'altyazili'
+  if (s.videos + s.photos >= 1) return 'standart'
   return null
 }
 
 /** Stüdyo / paylaşımda seçilebilen video tarzları («auto» = AI medya editörü seçer). */
 export const VIDEO_STYLE_CHOICES: Array<{ id: 'auto' | ReelTemplateId | 'kart'; label: string }> = [
   { id: 'auto', label: 'Otomatik (AI malzemeye göre seçer)' },
+  { id: 'standart', label: 'Standart Haber — seslendirmeli, müzikli' },
   { id: 'altyazili', label: 'Altyazılı Haber — müzikli, seslendirmesiz' },
   { id: 'altyazili_orijinal', label: 'Orijinal Ses + Altyazı' },
   { id: 'kart', label: 'Kategori kartı — seslendirmeli' },

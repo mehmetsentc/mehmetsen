@@ -760,8 +760,12 @@ export async function buildReelForNews(newsId: string, opts: ReelBuildOptions = 
         sceneTmps.push(...sm.tmps)
         if (!sm.list.length) throw new Error('reels: altyazılı haber için görsel / video yok')
         const { renderScenes } = await import('./renderScenes')
-        const out = await renderScenes({ ...reelInput(media), sceneMedia: sm.list, originalSound: tpl.audioMode === 'video_only' })
-        if (tpl.audioMode === 'video_only' && !out.usedOriginalSound) sceneNote = 'Videoda duyulur ses yok; video haber müziğiyle hazırlandı.'
+        const out = await renderScenes({ ...reelInput(media), sceneMedia: sm.list, audioMode: tpl.audioMode })
+        if ((tpl.audioMode === 'video_only' || tpl.audioMode === 'video5_then_voice') && !out.usedOriginalSound) {
+          sceneNote = tpl.audioMode === 'video5_then_voice'
+            ? 'Videoda duyulur ses yok; seslendirme sıfırdan başladı.'
+            : 'Videoda duyulur ses yok; video haber müziğiyle hazırlandı.'
+        }
         r = out
       } else r = await renderReel(reelInput(media), media.kind === 'video' ? { budgetMs: VIDEO_RENDER_BUDGET_MS } : {})
     } catch (err) {
@@ -838,6 +842,8 @@ async function sceneMediaFor(src: ReelSource, newsId: string, first: ReelMedia):
     if (pm.duration < 1) continue
     list.push({ kind: 'video', path: filePath, duration: pm.duration, hasAudio: pm.hasAudio, ...(pm.width ? { width: pm.width, height: pm.height } : {}) })
   }
+  // Haber videolu ise yalnız video sahneleri kullanılır — fotoğraf eklenmez
+  if (list.some((m) => m.kind === 'video')) return { list, tmps }
   if (first.kind === 'image') {
     for (const data of [first.data, ...(first.more ?? [])]) list.push({ kind: 'image', data })
   } else {

@@ -23,6 +23,7 @@ import {
 import { drawFitted, focusOf } from './renderCategory'
 import { planScenes, sceneSentences, type SceneMediaInfo } from './scenePlan'
 import type { ReelInput, ReelResult } from './renderReel'
+import type { ReelAudioMode } from './reelTemplates'
 
 export type SceneMedia =
   | { kind: 'video'; path: string; duration: number; hasAudio: boolean; width?: number; height?: number }
@@ -89,7 +90,7 @@ function peak(a: Float32Array): number {
 }
 
 export async function renderScenes(
-  input: ReelInput & { sceneMedia: SceneMedia[]; originalSound: boolean },
+  input: ReelInput & { sceneMedia: SceneMedia[]; audioMode: ReelAudioMode },
   opts: { root?: string } = {},
 ): Promise<ReelResult & { usedOriginalSound: boolean }> {
   const root = opts.root ?? process.cwd()
@@ -106,11 +107,14 @@ export async function renderScenes(
     const total = endStart + OUTRO_SECONDS[outro]
     const frames = Math.ceil(total * REEL_FPS)
 
-    // ---- ses: orijinal (videoların sesi) ya da yalnız müzik
+    // ---- ses: audioMode'a göre
     const n = Math.ceil(total * SR)
     const track = new Float32Array(n)
     let audible = false
-    if (input.originalSound) {
+    let usedOriginalSound = false
+
+    if (input.audioMode === 'video_only') {
+      // Tüm video sahnelerinin sesi birleştirilir
       for (const sc of scenes) {
         const m = input.sceneMedia[sc.media]
         if (m?.kind !== 'video' || !m.hasAudio) continue
@@ -118,24 +122,67 @@ export async function renderScenes(
         if (!a) continue
         if (peak(a) > 0.02) audible = true
         const at = Math.floor(sc.start * SR)
-        // sahne sınırlarında 40 ms yumuşak geçiş (çıt sesi olmasın)
         const fade = Math.floor(0.04 * SR)
         for (let i = 0; i < a.length && at + i < n; i++) {
           const g = Math.min(1, i / fade, (a.length - i) / fade)
           track[at + i] = a[i]! * g
         }
       }
+      usedOriginalSound = audible
+    } else if (input.audioMode === 'video5_then_voice' && input.voiceWav) {
+      // İlk 5 saniye: birinci video sahnesi orijinal ses; sonrası TTS sesi
+      const firstVidSc = scenes.find((sc) => input.sceneMedia[sc.media]?.kind === 'video')
+      if (firstVidSc) {
+        const m = input.sceneMedia[firstVidSc.media]
+        if (m?.kind === 'video' && m.hasAudio) {
+          const a = await clipAudio(ffmpeg, m.path, firstVidSc.offset, 5)
+          if (a && peak(a) > 0.02) {
+            audible = true
+            const dur5 = Math.min(Math.floor(5 * SR), a.length)
+            const fadeOut = Math.floor(0.4 * SR)
+            for (let i = 0; i < dur5 && i < n; i++) {
+              const g = i > dur5 - fadeOut ? (dur5 - i) / fadeOut : 1
+              track[i] = (a[i] ?? 0) * g
+            }
+          }
+        }
+      }
+      // TTS sesi: 5 sn sonrası (video sesi yoksa hemen başlar); gerekirse 44100 Hz'e örnekleme
+      const tts = readWav(input.voiceWav)
+      const delay = audible ? Math.floor(5 * SR) : 0
+      const srcLen = tts.data.length
+      const dstLen = Math.min(n - delay, Math.round(srcLen * SR / tts.sampleRate))
+      const ratio = tts.sampleRate / SR
+      const fadeInSmp = Math.floor(0.3 * SR)
+      for (let i = 0; i < dstLen; i++) {
+        const pos = i * ratio
+        const lo = Math.floor(pos)
+        const frac = pos - lo
+        const v = (tts.data[lo] ?? 0) * (1 - frac) + (tts.data[Math.min(lo + 1, srcLen - 1)] ?? 0) * frac
+        const fi = audible && i < fadeInSmp ? i / fadeInSmp : 1
+        track[delay + i] = (track[delay + i] ?? 0) + v * fi
+      }
+      usedOriginalSound = audible
     }
-    const useOriginal = input.originalSound && audible
+
     const voicePath = path.join(work, 'voice.wav')
     const fxPath = path.join(work, 'fx.wav')
     const outPath = path.join(work, 'reel.mp4')
-    await fs.writeFile(voicePath, writeWav({ sampleRate: SR, data: useOriginal ? track : new Float32Array(n) }))
+
+    if (input.audioMode === 'video_only') {
+      await fs.writeFile(voicePath, writeWav({ sampleRate: SR, data: audible ? track : new Float32Array(n) }))
+    } else if (input.audioMode === 'video5_then_voice' && input.voiceWav) {
+      await fs.writeFile(voicePath, writeWav({ sampleRate: SR, data: track }))
+    } else if ((input.audioMode === 'voice_then_video' || input.audioMode === 'video_then_voice') && input.voiceWav) {
+      await fs.writeFile(voicePath, input.voiceWav)
+    } else {
+      await fs.writeFile(voicePath, writeWav({ sampleRate: SR, data: new Float32Array(n) }))
+    }
     await fs.writeFile(fxPath, writeWav({ sampleRate: SR, data: new Float32Array(Math.ceil(0.5 * SR)) }))
-    const music = input.musicFile ? null : resolveMusic(input.music === 'none' && !useOriginal ? 'auto' : input.music, input.style ?? 'haber', input.breaking)
+    const needsMusicFallback = input.audioMode === 'video_only' && !audible
+    const music = input.musicFile ? null : resolveMusic(needsMusicFallback && input.music === 'none' ? 'auto' : input.music, input.style ?? 'haber', input.breaking)
     const bed = input.musicFile ?? bedPath(root, music)
-    // orijinal seste müzik altta hafif (ses varken kısılır); müzikli tarzda müzik tam
-    const bedVol = bed ? (useOriginal ? 0.3 : (input.musicVolume ?? 0.9)) : 0
+    const bedVol = bed ? (input.audioMode === 'video_only' && audible ? 0.3 : (input.musicVolume ?? 0.9)) : 0
     const enc = spawnEncoder(ffmpeg, { voice: voicePath, bed, fx: fxPath, bedStart: input.musicStartSec ?? 0, filter: audioFilterGraph(0, bedVol), total, out: outPath })
 
     // ---- görsel malzeme
@@ -150,6 +197,17 @@ export async function renderScenes(
         const sc = Math.max(27 / img.width, 48 / img.height)
         bx.drawImage(img, (27 - img.width * sc) / 2, (48 - img.height * sc) / 2, img.width * sc, img.height * sc)
         images.set(i, { img, focus: focusOf(img), blur })
+      }
+    }
+
+    // ---- fotoğraf geçiş efektleri: 6 farklı Ken Burns (ardışık fotoğraf sahnelerine dağıtılır)
+    const photoEffects = new Map<number, number>()
+    {
+      let pe = 0
+      for (const sc of scenes) {
+        if (input.sceneMedia[sc.media]?.kind === 'image' && !photoEffects.has(sc.media)) {
+          photoEffects.set(sc.media, pe++ % 6)
+        }
       }
     }
 
@@ -218,7 +276,19 @@ export async function renderScenes(
               ctx.fillRect(0, 0, REEL_W, REEL_H)
               ctx.restore()
             }
-            drawFitted(ctx as SKRSContext2D, im.img, im.focus, 0, 0, REEL_W, tall ? REEL_H : REEL_H - 300, 1.0 + 0.08 * local)
+            {
+              let ez: number
+              let ef: { x: number; y: number }
+              switch (photoEffects.get(sc.media) ?? 0) {
+                case 1: ez = 1.1 - 0.1 * local; ef = im.focus; break                                        // zoom out
+                case 2: ez = 1.07; ef = { x: 0.1 + 0.8 * local, y: im.focus.y }; break                     // pan L→R
+                case 3: ez = 1.07; ef = { x: 0.9 - 0.8 * local, y: im.focus.y }; break                     // pan R→L
+                case 4: ez = 1.08; ef = { x: im.focus.x, y: 0.65 - 0.3 * local }; break                    // float up
+                case 5: ez = 1.08; ef = { x: im.focus.x, y: 0.35 + 0.3 * local }; break                    // float down
+                default: ez = 1.0 + 0.1 * local; ef = im.focus; break                                      // zoom in
+              }
+              drawFitted(ctx as SKRSContext2D, im.img, ef, 0, 0, REEL_W, tall ? REEL_H : REEL_H - 300, ez)
+            }
           }
         }
         // okunurluk: üstte logo için, altta yazı için koyu geçiş
@@ -274,7 +344,7 @@ export async function renderScenes(
     }
     await frameGen?.return(undefined)
     await enc.finish()
-    return { mp4: await fs.readFile(outPath), seconds: total, usedOriginalSound: useOriginal } as ReelResult & { usedOriginalSound: boolean }
+    return { mp4: await fs.readFile(outPath), seconds: total, usedOriginalSound } as ReelResult & { usedOriginalSound: boolean }
   } finally {
     await fs.rm(work, { recursive: true, force: true }).catch(() => {})
   }

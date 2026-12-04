@@ -155,14 +155,14 @@ export const VIDEO_DUCK = 0.18
  * [2]=theme bed (looped) or silence, [3]=fx, [4]=the story video (only when its sound is used).
  */
 export function templateAudioGraph(o: {
-  mode: 'voice_then_video' | 'video_then_voice' | 'video_only' | 'music_only'
+  mode: 'voice_then_video' | 'video_then_voice' | 'video_only' | 'music_only' | 'video5_then_voice'
   voiceStart: number
   voiceEnd: number
   endStart: number
   bedVolume: number
   videoAudio: boolean
 }): string {
-  if (o.mode === 'voice_then_video') {
+  if (o.mode === 'voice_then_video' || o.mode === 'video5_then_voice') {
     return dynamicAudioGraph({ voiceStart: o.voiceStart, voiceEnd: o.voiceEnd, bedVolume: o.bedVolume, videoAudio: o.videoAudio })
   }
   const mono = 'aresample=44100,aformat=sample_fmts=fltp:channel_layouts=mono'
