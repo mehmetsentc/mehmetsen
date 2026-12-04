@@ -19,9 +19,10 @@ export type ReelAudioMode = 'voice_then_video' | 'video_then_voice' | 'video_onl
  * intro = REELS-16: the headline only for the first 3 s, then the clean original video (the story is in the post text) ·
  * clean = REELS-T2: no text at all — full-frame picture with only the faint drifting NaHaber watermark, no end card
  */
-export type ReelTextStyle = 'captions' | 'typewriter' | 'ticker' | 'intro' | 'clean' | 'akis' | 'vurgu' | 'gazete'
+/** scenes = (Aralık 2026) haberin bütün video ve fotoğrafları sahne sahne; her sahnede bir haber cümlesi (sol alt, kırmızı imleç) */
+export type ReelTextStyle = 'captions' | 'typewriter' | 'ticker' | 'intro' | 'clean' | 'akis' | 'vurgu' | 'gazete' | 'scenes'
 
-export type ReelTemplateId = 'klasik' | 'sahadan' | 'orijinal' | 'daktilo' | 'sondakika' | 'spor' | 'analiz' | 'temiz' | 'temiz_orijinal' | 'akis' | 'vurgu' | 'gazete'
+export type ReelTemplateId = 'klasik' | 'sahadan' | 'orijinal' | 'daktilo' | 'sondakika' | 'spor' | 'analiz' | 'temiz' | 'temiz_orijinal' | 'akis' | 'vurgu' | 'gazete' | 'altyazili' | 'altyazili_orijinal'
 
 export type ReelTemplate = {
   id: ReelTemplateId
@@ -36,6 +37,24 @@ export type ReelTemplate = {
 }
 
 export const REEL_TEMPLATES: ReelTemplate[] = [
+  {
+    id: 'altyazili',
+    label: 'Altyazılı Haber',
+    description: 'Seslendirme yok. Haberin bütün videoları ve fotoğrafları sahne sahne akar; her sahnede bir haber cümlesi, altta haber müziği.',
+    audioMode: 'music_only',
+    textStyle: 'scenes',
+    music: 'auto',
+    needsVideoAudio: false,
+  },
+  {
+    id: 'altyazili_orijinal',
+    label: 'Orijinal Ses + Altyazı',
+    description: 'Seslendirme yok. Haberin videoları kendi sesiyle sahne sahne akar, fotoğraflar araya girer; haber cümleleri ekranda.',
+    audioMode: 'video_only',
+    textStyle: 'scenes',
+    music: 'none',
+    needsVideoAudio: true,
+  },
   {
     id: 'akis',
     label: 'Akış',
@@ -183,6 +202,7 @@ export function recommendTemplate(s: { breaking?: boolean; style?: ReelStyle | n
 export function fallbackTemplate(id: ReelTemplateId): ReelTemplateId {
   if (id === 'sahadan' || id === 'spor') return 'klasik'
   if (id === 'orijinal') return 'daktilo'
+  if (id === 'altyazili_orijinal') return 'altyazili'
   // temiz_orijinal stays clean and without voice-over (photos, no text) when there is no video
   return id
 }
@@ -192,3 +212,31 @@ export function readingSeconds(text: string): number {
   const chars = text.replace(/\s+/g, ' ').trim().length
   return Math.max(8, Math.min(40, chars / 15 + 2))
 }
+
+/**
+ * AI MEDYA EDİTÖRÜ (Aralık 2026) — «Otomatik» video tarzı haberin elindeki malzemeye göre seçilir:
+ *  - hassas haber (vefat, ağır asayiş): Gazete (sakin, seslendirmeli)
+ *  - haberde video varsa: Orijinal Ses + Altyazı (videolar kendi sesiyle; videoda duyulur ses yoksa
+ *    render sırasında müzikli Altyazılı Haber'e düşer)
+ *  - toplam 3+ görsel / video: Altyazılı Haber (bütün malzeme sahne sahne, müzikle)
+ *  - daha az malzeme: null → mevcut kural (kategori kartı / türe göre şablon)
+ */
+export function chooseVideoStyle(s: { videos: number; photos: number; sensitive?: boolean; breaking?: boolean }): ReelTemplateId | null {
+  if (s.sensitive) return null
+  if (s.videos >= 1) return 'altyazili_orijinal'
+  if (s.videos + s.photos >= 3) return 'altyazili'
+  return null
+}
+
+/** Stüdyo / paylaşımda seçilebilen video tarzları («auto» = AI medya editörü seçer). */
+export const VIDEO_STYLE_CHOICES: Array<{ id: 'auto' | ReelTemplateId | 'kart'; label: string }> = [
+  { id: 'auto', label: 'Otomatik (AI malzemeye göre seçer)' },
+  { id: 'altyazili', label: 'Altyazılı Haber — müzikli, seslendirmesiz' },
+  { id: 'altyazili_orijinal', label: 'Orijinal Ses + Altyazı' },
+  { id: 'kart', label: 'Kategori kartı — seslendirmeli' },
+  { id: 'akis', label: 'Akış — seslendirmeli' },
+  { id: 'gazete', label: 'Gazete — sakin, seslendirmeli' },
+  { id: 'vurgu', label: 'Vurgu — seslendirmeli' },
+  { id: 'daktilo', label: 'Daktilo — müzikli, seslendirmesiz' },
+  { id: 'orijinal', label: 'Orijinal Ses — yazısız video' },
+]

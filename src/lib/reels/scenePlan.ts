@@ -1,0 +1,90 @@
+/**
+ * ALTYAZILI HABER — sahne planı (Aralık 2026). Saf modül (I/O yok).
+ *
+ * Haber metni cümlelere bölünür; her cümle bir sahne olur ve okunacak kadar ekranda kalır.
+ * AI medya editörü kuralı: haberdeki BÜTÜN videolar ve fotoğraflar kullanılır; video ile açılır,
+ * video ve fotoğraf sırayla gelir. Malzeme sahneden azsa videoların sonraki bölümleri kullanılır
+ * (aynı kare tekrar edilmez); video yoksa fotoğraflar döner.
+ */
+
+export type SceneMediaInfo = { kind: 'video'; duration: number } | { kind: 'image' }
+export type ScenePlanItem = { text: string; start: number; dur: number; media: number; offset: number }
+
+const MAX_SCENES = 7
+const MIN_CHARS = 35
+const MAX_CHARS = 170
+
+/** Metni sahne cümlelerine böler: çok kısa cümle sonrakiyle birleşir, çok uzun cümle virgülden bölünür. */
+export function sceneSentences(text: string, fallback = ''): string[] {
+  const clean = (s: string) => s.replace(/\s+/g, ' ').trim()
+  const raw = clean(text || fallback)
+    .split(/(?<=[.!?…])\s+(?=[A-ZÇĞİÖŞÜ0-9"“'‘(])/u)
+    .map(clean)
+    .filter(Boolean)
+  const out: string[] = []
+  for (const s0 of raw) {
+    let s = s0
+    while (s.length > MAX_CHARS) {
+      const cut = s.lastIndexOf(', ', MAX_CHARS)
+      if (cut < MIN_CHARS) break
+      out.push(s.slice(0, cut + 1))
+      s = s.slice(cut + 2)
+    }
+    const prev = out[out.length - 1]
+    if (prev && (prev.length < MIN_CHARS || s.length < MIN_CHARS) && prev.length + s.length + 1 <= MAX_CHARS) out[out.length - 1] = `${prev} ${s}`
+    else out.push(s)
+  }
+  if (out.length > MAX_SCENES) {
+    const head = out.slice(0, MAX_SCENES - 1)
+    return [...head, out[MAX_SCENES - 1]!]
+  }
+  return out.length ? out : [clean(fallback)].filter(Boolean)
+}
+
+/** Okuma süresi: ~14 harf/sn + nefes; 3,2–7,5 sn. */
+export function sceneSeconds(text: string): number {
+  return Math.round(Math.max(3.2, Math.min(7.5, text.length / 14 + 1.2)) * 10) / 10
+}
+
+/** Malzeme sırası: video ile açılır, video ve fotoğraf dönüşümlü. */
+export function mediaOrder(media: SceneMediaInfo[]): number[] {
+  const v = media.map((m, i) => (m.kind === 'video' ? i : -1)).filter((i) => i >= 0)
+  const p = media.map((m, i) => (m.kind === 'image' ? i : -1)).filter((i) => i >= 0)
+  const out: number[] = []
+  for (let k = 0; k < Math.max(v.length, p.length); k++) {
+    if (v[k] != null) out.push(v[k]!)
+    if (p[k] != null) out.push(p[k]!)
+  }
+  return out
+}
+
+export function planScenes(sentences: string[], media: SceneMediaInfo[]): ScenePlanItem[] {
+  const order = mediaOrder(media)
+  const used = new Map<number, number>() // video → kullanılan saniye
+  const videos = order.filter((i) => media[i]!.kind === 'video')
+  let t = 0
+  let cursor = 0
+  return sentences.map((text) => {
+    const dur = sceneSeconds(text)
+    let idx: number
+    if (cursor < order.length) idx = order[cursor++]!
+    else if (videos.length) {
+      // malzeme bitti: kalan süresi en çok olan videonun sıradaki bölümü
+      idx = [...videos].sort((a, b) => remaining(b) - remaining(a))[0]!
+    } else idx = order.length ? order[cursor++ % order.length]! : -1
+    let offset = 0
+    const m = media[idx]
+    if (m?.kind === 'video') {
+      offset = used.get(idx) ?? 0
+      if (m.duration > 0 && offset + dur > m.duration) offset = Math.max(0, m.duration > dur ? (offset % Math.max(1, m.duration - dur)) : 0)
+      used.set(idx, offset + dur)
+    }
+    const item = { text, start: Math.round(t * 100) / 100, dur, media: idx, offset: Math.round(offset * 100) / 100 }
+    t += dur
+    return item
+  })
+  function remaining(i: number): number {
+    const m = media[i]
+    return m?.kind === 'video' ? m.duration - (used.get(i) ?? 0) : -1
+  }
+}

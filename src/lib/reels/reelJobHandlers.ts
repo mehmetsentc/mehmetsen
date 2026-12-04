@@ -56,7 +56,8 @@ export const REEL_JOB_HANDLERS = {
     const { parseVideoSignature } = await import('@/lib/reels/digestService')
     const signature = parseVideoSignature(a.signature)
     const lang = typeof a.lang === 'string' && /^(en|ru|de)$/.test(a.lang) ? a.lang : null
-    const b = await buildReelForNews(newsId, { by: uid, musicChoice, ...(signature.mode !== 'nahaber' ? { signature } : {}), ...(lang ? { lang } : {}) })
+    const style = typeof a.style === 'string' && /^[a-z_]{3,24}$/.test(a.style) ? a.style : null
+    const b = await buildReelForNews(newsId, { by: uid, musicChoice, ...(signature.mode !== 'nahaber' ? { signature } : {}), ...(lang ? { lang } : {}), ...(style ? { template: style } : {}) })
     return { result: { prepared: true, url: b.url, coverUrl: b.coverUrl ?? null, reused: b.reused, notice: null, music: musicChoice } }
   },
 

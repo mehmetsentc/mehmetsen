@@ -228,7 +228,7 @@ function MusicPreview({ name }: { name: string }) {
 
 // ── REELS-T1: template picker ───────────────────────────────────────────────
 const TEMPLATE_GLYPH: Record<ReelTemplateId, string> = {
-  klasik: '🎙️', sahadan: '🎥', orijinal: '🔊', daktilo: '⌨️', sondakika: '⚡', spor: '🏟️', analiz: '📊', temiz: '💧', temiz_orijinal: '🎞️', akis: '📰', vurgu: '🔥', gazete: '🗞️',
+  klasik: '🎙️', sahadan: '🎥', orijinal: '🔊', daktilo: '⌨️', sondakika: '⚡', spor: '🏟️', analiz: '📊', temiz: '💧', temiz_orijinal: '🎞️', akis: '📰', vurgu: '🔥', gazete: '🗞️', altyazili: '🎬', altyazili_orijinal: '🔉',
 }
 
 /**
@@ -279,20 +279,20 @@ function BindVideoBox({ pick, onBound }: { pick: NewsPick; onBound: (title: stri
 function TemplatePicker({ value, onChange, suggested, lookLabel }: { value: 'auto' | 'none' | ReelTemplateId; onChange: (v: 'auto' | 'none' | ReelTemplateId) => void; suggested: ReelTemplateId; lookLabel: string | null }) {
   const sug = reelTemplate(suggested)
   return (
-    <Section title="Şablon" open value={value === 'auto' ? (lookLabel ? `Otomatik · kategori kartı: ${lookLabel}` : `Otomatik · ${sug.label}`) : value === 'none' ? 'Şablonsuz (eski düzen)' : reelTemplate(value).label}>
+    <Section title="Şablon" open value={value === 'auto' ? 'Otomatik · AI malzemeye göre seçer' : value === 'none' ? 'Şablonsuz (eski düzen)' : reelTemplate(value).label}>
       <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="Reels şablonu">
         <button
           type="button"
           role="radio"
           aria-checked={value === 'auto'}
           onClick={() => onChange('auto')}
-          title={lookLabel ? `Bu haber için: ${lookLabel} görünümü. Videosuz haberde bütün görseller geçiş efektleriyle sırayla gösterilir.` : `Bu haber için: ${sug.label}. ${sug.description}`}
+          title="AI medya editörü: haberde video varsa «Orijinal Ses + Altyazı» (videoların kendi sesi, cümleler ekranda), 3+ fotoğraf / video varsa «Altyazılı Haber» (müzikli montaj), daha az malzemede seslendirmeli kategori kartı. Bütün videolar ve fotoğraflar kullanılır."
           className={cn('col-span-3 flex items-center gap-2 rounded-xl border p-2 text-left', value === 'auto' ? 'border-red-600 bg-red-50 ring-2 ring-red-200 dark:bg-red-950/30' : 'border-[rgb(var(--color-border))]')}
         >
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-800 text-white"><Sparkles className="h-4 w-4" /></span>
           <span className="min-w-0 text-xs">
             <b className="block">Otomatik</b>
-            <span className="block truncate text-[11px] text-[rgb(var(--color-muted))]">{lookLabel ? `Kategori kartı · ${lookLabel}` : `Öneri: ${sug.label}`}</span>
+            <span className="block truncate text-[11px] text-[rgb(var(--color-muted))]">AI malzemeye göre seçer{lookLabel ? ` · az malzemede kategori kartı (${lookLabel})` : ''}</span>
           </span>
         </button>
         {REEL_TEMPLATES.map((t) => (
@@ -1182,7 +1182,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
             {tab === 'settings' ? (
               <div className="flex gap-2 border-t border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] p-3">
                 {single ? (
-                  <button type="button" disabled={!picked || !!busy} title={!picked ? 'Önce soldan bir haber seçin' : undefined} onClick={() => void render(false)} className="flex-1 rounded-xl bg-red-600 py-2 text-sm font-extrabold text-white disabled:opacity-50">{!picked ? 'Önce haber seçin' : mode === 'upload' && !ownVideo ? 'Önce video seçin' : busy === 'render' ? 'Üretiliyor…' : effectiveTpl ? `Videoyu üret · ${reelTemplate(effectiveTpl).label}` : categoryCard ? 'Videoyu üret · Kategori kartı' : 'Videoyu üret'}</button>
+                  <button type="button" disabled={!picked || !!busy} title={!picked ? 'Önce soldan bir haber seçin' : undefined} onClick={() => void render(false)} className="flex-1 rounded-xl bg-red-600 py-2 text-sm font-extrabold text-white disabled:opacity-50">{!picked ? 'Önce haber seçin' : mode === 'upload' && !ownVideo ? 'Önce video seçin' : busy === 'render' ? 'Üretiliyor…' : effectiveTpl ? `Videoyu üret · ${reelTemplate(effectiveTpl).label}` : categoryCard ? 'Videoyu üret · Otomatik (AI)' : 'Videoyu üret'}</button>
                 ) : (
                   <button type="button" disabled={selected.length < 2 || !!busy} onClick={() => void buildDigest()} className="flex-1 rounded-xl bg-red-600 py-2 text-sm font-extrabold text-white disabled:opacity-50">Toplu videoyu üret</button>
                 )}

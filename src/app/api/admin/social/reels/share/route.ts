@@ -8,6 +8,7 @@
  * POST { newsId, prepare: true } → only build (or reuse) the video + cover first, so the
  *      per-account requests stay well inside the 100 s edge timeout (REELS-5).
  */
+import { isReelTemplateId } from '@/lib/reels/reelTemplates'
 import { createHash } from 'node:crypto'
 import { parseVideoSignature } from '@/lib/reels/digestService'
 import { requireActor } from '@/lib/social/accounts/connect/actorRoute'
@@ -66,6 +67,8 @@ export async function POST(request: Request) {
   const sigTag = signature.mode === 'nahaber' ? [] : [`sig${createHash('sha1').update(JSON.stringify(signature)).digest('hex').slice(0, 8)}`]
   // DİL: Türkçe varsayılan; en / ru / de seçilirse video ve açıklama o dilde
   const lang = typeof body.lang === 'string' && /^(en|ru|de)$/.test(body.lang) ? body.lang : null
+  // VİDEO TARZI (Aralık 2026): verilmezse / «auto» → AI medya editörü malzemeye göre seçer
+  const style = typeof body.style === 'string' && (body.style === 'kart' || isReelTemplateId(body.style)) ? body.style : null
   if (!NEWS_RE.test(newsId)) return json({ error: 'newsId gerekli' }, 400)
   const r = await manualTargetsForNews(auth.actor, newsId, [format], Date.now())
   if (!r.ok) return json({ error: r.code, code: r.code }, r.status)
@@ -76,13 +79,13 @@ export async function POST(request: Request) {
     // MÜZİK-SEÇİMİ: editör «Müzikli / Müziksiz» seçer (verilmezse eskisi gibi ayardaki müzik)
     const music = body.music === 'off' ? 'off' : body.music === 'on' ? 'on' : null
     const job = await startReelJob({
-      jobId: reelJobId(['build', newsId, ...(music ? [music] : []), ...sigTag, ...(lang ? [lang] : [])]),
+      jobId: reelJobId(['build', newsId, ...(music ? [music] : []), ...sigTag, ...(lang ? [lang] : []), ...(style ? [style] : [])]),
       kind: 'build',
       newsId,
       by: uid,
-      run: () => runReelJobHandler('reels.prepare', { newsId, uid, music, signature, lang }),
-      // imzalı video yalnız bu sunucuda üretilir (uzak çalışan eski sürümde imzayı bilmez)
-      ...(sigTag.length || lang ? {} : { remote: { handler: 'reels.prepare', args: { newsId, uid, music } } }),
+      run: () => runReelJobHandler('reels.prepare', { newsId, uid, music, signature, lang, style }),
+      // imzalı / dilli / tarzı seçilmiş video yalnız bu sunucuda üretilir (uzak çalışan eski sürümde bilmez)
+      ...(sigTag.length || lang || style ? {} : { remote: { handler: 'reels.prepare', args: { newsId, uid, music } } }),
     })
     return json({ job }, 202)
   }
@@ -104,7 +107,7 @@ export async function POST(request: Request) {
     // REELS-12: publish in the background (Instagram video processing alone can take ~2 min)
     const uid = auth.actor.uid
     const job = await startReelJob({
-      jobId: reelJobId(['share', newsId, target.accountId, format, ...(lang ? [lang] : [])]),
+      jobId: reelJobId(['share', newsId, target.accountId, format, ...(lang ? [lang] : []), ...(style ? [style] : [])]),
       kind: 'share',
       newsId,
       by: uid,
@@ -118,6 +121,7 @@ export async function POST(request: Request) {
           trigger: 'studio',
           ...(sigTag.length ? { reelSignature: signature } : {}),
           ...(lang ? { reelLang: lang } : {}),
+          ...(style ? { reelTemplate: style } : {}),
         })
         return {
           result: { result, platform: target.platform, accountId: target.accountId, format },
@@ -136,6 +140,7 @@ export async function POST(request: Request) {
     trigger: 'studio',
     ...(sigTag.length ? { reelSignature: signature } : {}),
     ...(lang ? { reelLang: lang } : {}),
+    ...(style ? { reelTemplate: style } : {}),
   })
   return json({ result, platform: target.platform, accountId: target.accountId, format }, result.ok ? 200 : result.skipped ? 409 : 502)
 }

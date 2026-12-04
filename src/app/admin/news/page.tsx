@@ -680,7 +680,7 @@ function ReelsPopoverBody({ newsId, newsTitle, categoryId, onClose }: { newsId: 
         </span>
       </div>
       <p className="text-[10px] text-[rgb(var(--color-muted))]" title={autoTpl.description}>
-        Şablon: <b className="text-[rgb(var(--color-text))]">{autoTpl.label}</b> (otomatik — haberin türüne göre)
+        Video tarzı aşağıdan seçilir; «Otomatik»te AI medya editörü haberin video ve fotoğraflarına göre karar verir.
       </p>
       <div className="flex gap-1 text-[11px]">
         {(['reel', 'video_story', 'tiktok'] as const).map((f) => (

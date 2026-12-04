@@ -106,7 +106,7 @@ export async function publishReelOne(newsId: string, options: PublishOneSocialOp
   let coverUrl: string | null = null
   try {
     const { buildReelForNews } = await import('@/lib/reels/reelService')
-    const built = await buildReelForNews(newsId, { by: options.actorUid, ...(options.reelSignature ? { signature: options.reelSignature } : {}), ...(options.reelLang ? { lang: options.reelLang } : {}) })
+    const built = await buildReelForNews(newsId, { by: options.actorUid, ...(options.reelSignature ? { signature: options.reelSignature } : {}), ...(options.reelLang ? { lang: options.reelLang } : {}), ...(options.reelTemplate ? { template: options.reelTemplate } : {}) })
     videoUrl = built.url
     coverUrl = built.coverUrl ?? null
   } catch (err) {

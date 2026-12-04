@@ -307,6 +307,8 @@ export interface PublishOneSocialOptions {
   reelSignature?: import('@/lib/reels/reelTheme').VideoSignature | null
   /** Video dili: en | ru | de (verilmezse Türkçe) — video ve açıklama o dilde */
   reelLang?: string | null
+  /** Video tarzı: şablon kimliği ya da «kart» (verilmezse AI medya editörü seçer) */
+  reelTemplate?: string | null
   /** Hangi kanal(lar). Varsayılan: otomatik (uygunluk kurallarına göre). */
   mode?: PublishSocialMode
   /** Yayın bayraklarını sıfırla ve yeniden paylaş. */

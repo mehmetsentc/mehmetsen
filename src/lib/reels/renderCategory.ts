@@ -539,7 +539,7 @@ function grayOf(img: Image | Canvas, W: number, H: number): Uint8Array {
   return g
 }
 
-function focusOf(img: Image | Canvas): { x: number; y: number } {
+export function focusOf(img: Image | Canvas): { x: number; y: number } {
   try {
     const H = Math.max(8, Math.round((GW * img.height) / img.width))
     return focusPoint(grayOf(img, GW, H), GW, H)
@@ -575,7 +575,7 @@ function splitCollage(img: Image | Canvas): [Canvas, Canvas] | null {
  * Görseli alana çizer: oran yakınsa alanı doldurur (kırpma ilgi noktasına göre), değilse
  * kırpmadan sığdırır (en çok 1,5 kat büyütme) ve çevresini aynı görselin flu haliyle doldurur.
  */
-function drawFitted(
+export function drawFitted(
   ctx: SKRSContext2D,
   img: Image | Canvas,
   f: { x: number; y: number },
