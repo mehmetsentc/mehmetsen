@@ -200,6 +200,7 @@ export function ManualShareFlow({
   compact = false,
   initialStyle,
   hideStyle = false,
+  initialTargets,
 }: {
   newsId: string
   newsTitle: string
@@ -211,9 +212,11 @@ export function ManualShareFlow({
   initialStyle?: string
   /** tarz galeride seçildiyse buradaki seçim kutusu gizlenir */
   hideStyle?: boolean
+  /** REELS akışı: önceki adımda onaylanan hesaplar ön seçili gelir */
+  initialTargets?: TargetSelection
 }) {
   const [stage, setStage] = useState<'pick' | 'confirm' | 'sending' | 'result'>('pick')
-  const [targets, setTargets] = useState<TargetSelection>(EMPTY_TARGETS)
+  const [targets, setTargets] = useState<TargetSelection>(initialTargets ?? EMPTY_TARGETS)
   const [options, setOptions] = useState<TargetOption[]>([])
   const [result, setResult] = useState<ManualShareResult | null>(null)
   const [retry, setRetry] = useState<string[]>([])

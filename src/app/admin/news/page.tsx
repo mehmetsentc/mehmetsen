@@ -22,6 +22,7 @@ import { AdminNewsEditor } from '@/components/admin/AdminNewsEditor'
 import { MobileContent } from '@/components/admin/mobile/MobileContent'
 import { adminNewsService, type AdminNewsFilter, type AdminNewsItem, type AdminNewsSort } from '@/services/adminNewsService'
 import { auth } from '@/lib/firebase/auth'
+import { shareLines, type ShareStatus } from '@/lib/social/shareStatus'
 import { cn } from '@/lib/utils'
 import { formatCount } from '@/lib/postUtils'
 import { formatDistanceToNow } from 'date-fns'
@@ -619,6 +620,40 @@ function InlineFlagToggle({
   )
 }
 
+// ── Paylaşım durumu rozeti ───────────────────────────────────────────────────
+// Yayındaki haberde «Paylaşıldı · N» / «Video var, paylaşılmadı» / «Paylaşılmadı»; üzerine gelince
+// (ya da klavyeyle odaklanınca) hangi hesapta, hangi biçimde paylaşıldığı listelenir.
+function ShareBadge({ share, fallbackShared }: { share?: ShareStatus; fallbackShared: boolean }) {
+  const count = share ? share.shared.length : fallbackShared ? 1 : 0
+  const videos = share?.videos ?? 0
+  const lines = share ? shareLines(share) : fallbackShared ? ['Paylaşıldı (ayrıntı yükleniyor)'] : []
+  const label = count > 0 ? `Paylaşıldı · ${share ? count : '…'}` : videos > 0 ? 'Video var · paylaşılmadı' : 'Paylaşılmadı'
+  return (
+    <span className="group relative inline-flex" tabIndex={0} aria-label={[label, ...lines].join('. ')}>
+      <span
+        className={cn(
+          'inline-flex cursor-default items-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-bold',
+          count > 0
+            ? 'border-emerald-300 text-emerald-700 dark:border-emerald-500/40 dark:text-emerald-300'
+            : videos > 0
+              ? 'border-amber-300 text-amber-700 dark:border-amber-500/40 dark:text-amber-300'
+              : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-muted))]'
+        )}
+      >
+        {count > 0 ? <CheckCircle2 className="h-3 w-3" /> : <Share2 className="h-3 w-3" />}
+        {label}
+      </span>
+      {lines.length ? (
+        <span className="pointer-events-none absolute right-0 top-full z-40 mt-1 hidden w-max max-w-[320px] rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-2 text-left text-[11px] font-medium text-[rgb(var(--color-text))] shadow-xl group-hover:block group-focus:block">
+          {lines.map((l) => (
+            <span key={l} className="block py-0.5">{l}</span>
+          ))}
+        </span>
+      ) : null}
+    </span>
+  )
+}
+
 // ── News Row ───────────────────────────────────────────────────────────────
 function newsHasShareImage(post: AdminNewsItem): boolean {
   if (post.coverImageUrl?.trim()) return true
@@ -804,6 +839,7 @@ function NewsRow({
   actionLoading,
   same,
   tabFilter,
+  share,
 }: {
   post: AdminNewsItem
   selected: boolean
@@ -822,6 +858,8 @@ function NewsRow({
   same?: SameStoryRowInfo
   /** Aktif sekme — satırdaki durum rozeti sekmeyle aynıysa gizlenir (tekrar bilgi). */
   tabFilter?: AdminNewsFilter
+  /** Paylaşım özeti (hesaplar, biçimler, üretilen video) — yalnız yayındaki haberler */
+  share?: ShareStatus
 }) {
   const [expanded, setExpanded] = useState(false)
   const [showAi, setShowAi] = useState(false)
@@ -1018,6 +1056,7 @@ function NewsRow({
               title="Düzenle">
               <Pencil className="h-3 w-3" />Düzenle
             </button>
+            {post.status === 'published' ? <ShareBadge share={share} fallbackShared={socialPublished || storyPublished} /> : null}
             <button
               type="button"
               onClick={() => {
@@ -1043,9 +1082,6 @@ function NewsRow({
             >
               <MoreHorizontal className="h-3 w-3" />
               Paylaş ve araçlar
-              {(socialPublished || storyPublished) && !showTools ? (
-                <span className="h-1.5 w-1.5 rounded-full bg-violet-500" title="Sosyalde paylaşıldı" />
-              ) : null}
               <ChevronDown className={cn('h-2.5 w-2.5 opacity-60 transition-transform', showTools && 'rotate-180')} />
             </button>
           </div>
@@ -1523,6 +1559,7 @@ function AdminNewsDesktopPage() {
   const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [posts, setPosts] = useState<AdminNewsItem[]>([])
   const [sameStory, setSameStory] = useState<Record<string, SameStoryRowInfo>>({})
+  const [shareStatus, setShareStatus] = useState<Record<string, ShareStatus>>({})
   const [loading, setLoading] = useState(true)
   const [actionLoading, setActionLoading] = useState<string | null>(null)
   const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -2396,6 +2433,31 @@ function AdminNewsDesktopPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sameKey])
 
+  // Paylaşım durumu: yayındaki haberler için tek istek (defter + üretilen videolar); liste değişince yenilenir
+  const publishedKey = posts.filter((p) => p.status === 'published').map((p) => p.id).slice(0, 100).join(',')
+  useEffect(() => {
+    if (!publishedKey) return
+    let cancelled = false
+    const t = setTimeout(async () => {
+      try {
+        const token = (await auth.currentUser?.getIdToken()) ?? ''
+        const res = await fetch('/api/admin/news/share-status', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ ids: publishedKey.split(',') }),
+        })
+        const j = (await res.json().catch(() => ({}))) as { status?: Record<string, ShareStatus> }
+        if (!cancelled && j.status) setShareStatus((prev) => ({ ...prev, ...j.status }))
+      } catch {
+        // bilgi amaçlı; hata listeyi etkilemez
+      }
+    }, 500)
+    return () => {
+      cancelled = true
+      clearTimeout(t)
+    }
+  }, [publishedKey])
+
   const pendingCount = posts.filter(
     (p) => p.status === 'pending' && !p.isDuplicate && p.categoryId !== 'tekrarlayan'
   ).length
@@ -2902,6 +2964,7 @@ function AdminNewsDesktopPage() {
                 actionLoading={actionLoading}
                 same={sameStory[post.id]}
                 tabFilter={filter}
+                share={shareStatus[post.id]}
               />
               {deskSettings.suggestions && (problemsById[post.id] || (suggestions[post.id] && !ignoredSug.has(post.id))) ? (
                 <SuggestionBox

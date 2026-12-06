@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils'
 import { avoidIncidentFootage } from '@/lib/social/sensitiveNews'
 import { GALLERY_FILTERS, GALLERY_ITEMS, filterGallery, suggestedGalleryId, type GalleryFilter, type GalleryItem } from '@/lib/reels/templateGallery'
 import { ManualShareFlow } from './ManualShareFlow'
+import { ComposerTargetPicker, EMPTY_TARGETS, type TargetSelection } from './ComposerTargetPicker'
 import { TikTokPostDialog } from './TikTokPostDialog'
 
 export type GalleryNews = {
@@ -34,6 +35,11 @@ export function ReelTemplateGallery({ news, onClose }: { news: GalleryNews; onCl
   const [filter, setFilter] = useState<GalleryFilter>('tumu')
   const [picked, setPicked] = useState<GalleryItem | null>(null)
   const [fmt, setFmt] = useState<'reel' | 'video_story' | 'tiktok'>('reel')
+  // REELS-AKIŞ (Ara 2026): 1) paylaşılacak hesaplar onaylanır  2) şablon  3) oluştur ve paylaş
+  const [accountsOk, setAccountsOk] = useState(false)
+  const [targets, setTargets] = useState<TargetSelection>(EMPTY_TARGETS)
+  const targetTotal = Object.values(targets).reduce((n, a) => n + a.length, 0)
+  const fmtLabel = fmt === 'reel' ? 'Reels' : fmt === 'video_story' ? 'Video hikâye' : 'TikTok'
   const searchRef = useRef<HTMLInputElement>(null)
   const videos = news.videos ?? 0
   const photos = news.photos ?? 0
@@ -47,7 +53,10 @@ export function ReelTemplateGallery({ news, onClose }: { news: GalleryNews; onCl
   const items = useMemo(() => filterGallery(GALLERY_ITEMS, query, filter, suggested), [query, filter, suggested])
 
   useEffect(() => {
-    searchRef.current?.focus()
+    if (accountsOk) searchRef.current?.focus()
+  }, [accountsOk])
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()
     }
@@ -66,13 +75,15 @@ export function ReelTemplateGallery({ news, onClose }: { news: GalleryNews; onCl
       <div className="flex h-full w-full max-w-7xl flex-col overflow-hidden bg-[rgb(var(--color-bg))] text-[rgb(var(--color-text))] shadow-2xl md:h-[92vh] md:rounded-2xl">
         {/* başlık */}
         <div className="flex items-center gap-3 border-b border-[rgb(var(--color-border))] px-4 py-3">
-          {picked ? (
-            <button type="button" onClick={() => setPicked(null)} className="rounded-lg p-1.5 hover:bg-[rgb(var(--color-surface))]" aria-label="Şablonlara dön">
+          {picked || accountsOk ? (
+            <button type="button" onClick={() => (picked ? setPicked(null) : setAccountsOk(false))} className="rounded-lg p-1.5 hover:bg-[rgb(var(--color-surface))]" aria-label={picked ? 'Şablonlara dön' : 'Hesaplara dön'}>
               <ArrowLeft className="h-5 w-5" />
             </button>
           ) : null}
           <div className="min-w-0 flex-1">
-            <p className="text-base font-extrabold">{picked ? `${picked.label} — oluştur ve paylaş` : 'Reels şablonu seçin'}</p>
+            <p className="text-base font-extrabold">
+              {!accountsOk ? '1 · Paylaşılacak hesapları onaylayın' : picked ? `3 · ${picked.label} — oluştur ve paylaş` : '2 · Şablon seçin'}
+            </p>
             <p className="truncate text-xs text-[rgb(var(--color-muted))]">{news.title}</p>
           </div>
           <button type="button" onClick={onClose} className="rounded-lg p-1.5 hover:bg-[rgb(var(--color-surface))]" aria-label="Kapat">
@@ -80,7 +91,53 @@ export function ReelTemplateGallery({ news, onClose }: { news: GalleryNews; onCl
           </button>
         </div>
 
-        {!picked ? (
+        {!accountsOk ? (
+          <div className="flex-1 overflow-y-auto p-4">
+            <div className="mx-auto max-w-2xl space-y-3 text-xs">
+              <div className="flex gap-1">
+                {([['reel', 'Reels'], ['video_story', 'Video hikâye'], ['tiktok', 'TikTok']] as const).map(([f, l]) => (
+                  <button
+                    key={f}
+                    type="button"
+                    onClick={() => {
+                      setFmt(f)
+                      setTargets(EMPTY_TARGETS)
+                    }}
+                    className={cn(
+                      'rounded-full border px-3 py-1 font-bold',
+                      fmt === f ? (f === 'tiktok' ? 'border-black bg-black text-white' : 'border-red-600 bg-red-600 text-white') : 'border-[rgb(var(--color-border))]'
+                    )}
+                  >
+                    {l}
+                  </button>
+                ))}
+              </div>
+              {fmt === 'tiktok' ? (
+                <p className="text-[rgb(var(--color-muted))]">TikTok hesabı ve gizlilik son adımda, gönderiden hemen önce seçilir.</p>
+              ) : (
+                <>
+                  <p className="text-[rgb(var(--color-muted))]">
+                    Bu haberin {fmtLabel.toLowerCase()} olarak paylaşılabileceği hesaplar. Daha önce paylaşılan hesaplar «zaten yayımlandı» olarak gösterilir ve seçilemez.
+                  </p>
+                  <ComposerTargetPicker newsId={news.id} mode={fmt} value={targets} onChange={setTargets} />
+                </>
+              )}
+              <div className="flex gap-1.5 pt-1">
+                <button
+                  type="button"
+                  disabled={fmt !== 'tiktok' && targetTotal === 0}
+                  onClick={() => setAccountsOk(true)}
+                  className="flex flex-1 items-center justify-center rounded-lg bg-red-600 px-3 py-2 text-[13px] font-extrabold text-white hover:bg-red-500 disabled:opacity-40"
+                >
+                  {fmt === 'tiktok' ? 'Devam — şablon seç' : targetTotal === 0 ? 'Hesap seçin' : `Onayla — şablon seç (${targetTotal} hesap)`}
+                </button>
+                <button type="button" onClick={onClose} className="rounded-lg border border-[rgb(var(--color-border))] px-3 py-2 font-bold text-[rgb(var(--color-muted))]">
+                  Vazgeç
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : !picked ? (
           <>
             {/* arama + filtreler */}
             <div className="space-y-2 border-b border-[rgb(var(--color-border))] px-4 py-3">
@@ -166,28 +223,20 @@ export function ReelTemplateGallery({ news, onClose }: { news: GalleryNews; onCl
               </div>
             </div>
             <div className="min-w-0 flex-1 space-y-2">
-              <div className="flex gap-1 text-xs">
-                {([['reel', 'Reels'], ['video_story', 'Video hikâye'], ['tiktok', 'TikTok']] as const).map(([f, l]) => (
-                  <button
-                    key={f}
-                    type="button"
-                    onClick={() => setFmt(f)}
-                    className={cn(
-                      'rounded-full border px-3 py-1 font-bold',
-                      fmt === f ? (f === 'tiktok' ? 'border-black bg-black text-white' : 'border-red-600 bg-red-600 text-white') : 'border-[rgb(var(--color-border))]'
-                    )}
-                  >
-                    {l}
-                  </button>
-                ))}
-              </div>
+              <p className="text-xs font-bold">
+                {fmtLabel}
+                {fmt !== 'tiktok' ? ` · ${targetTotal} hesap ön seçili` : ''}
+                <button type="button" onClick={() => { setPicked(null); setAccountsOk(false) }} className="ml-2 font-semibold text-blue-700 underline dark:text-blue-300">
+                  Hesapları değiştir
+                </button>
+              </p>
               {fmt === 'tiktok' ? (
                 <div className="space-y-1">
                   <p className="text-[11px] text-[rgb(var(--color-muted))]">TikTok gönderisi kendi kurallarıyla hazırlanır (gizlilik her gönderide elle seçilir).</p>
                   <TikTokPostDialog key={news.id} newsId={news.id} />
                 </div>
               ) : (
-                <ManualShareFlow key={`${fmt}-${picked.id}`} newsId={news.id} newsTitle={news.title} mode={fmt} onClose={onClose} initialStyle={picked.id} hideStyle />
+                <ManualShareFlow key={`${fmt}-${picked.id}`} newsId={news.id} newsTitle={news.title} mode={fmt} onClose={onClose} initialStyle={picked.id} hideStyle initialTargets={targets} />
               )}
             </div>
           </div>
