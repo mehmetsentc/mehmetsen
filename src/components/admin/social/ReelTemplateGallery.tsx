@@ -135,17 +135,17 @@ export function ReelTemplateGallery({ news, onClose }: { news: GalleryNews; onCl
                   <ComposerTargetPicker newsId={news.id} mode={fmt} value={targets} onChange={setTargets} onOptions={setTargetOptions} />
                 </>
               )}
-              <div className="flex gap-1.5 pt-1">
+              <div className="flex justify-end gap-1.5 pt-1">
+                <button type="button" onClick={onClose} className="rounded-lg border border-[rgb(var(--color-border))] px-3 py-1.5 font-semibold text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]">
+                  Vazgeç
+                </button>
                 <button
                   type="button"
                   disabled={fmt !== 'tiktok' && targetTotal === 0}
                   onClick={() => setAccountsOk(true)}
-                  className="flex flex-1 items-center justify-center rounded-lg bg-red-600 px-3 py-2 text-[13px] font-extrabold text-white hover:bg-red-500 disabled:opacity-40"
+                  className="rounded-lg bg-red-600 px-4 py-1.5 font-bold text-white hover:bg-red-500 disabled:opacity-40"
                 >
                   {fmt === 'tiktok' ? 'Devam — şablon seç' : targetTotal === 0 ? 'Hesap seçin' : `Onayla — şablon seç (${targetTotal} hesap)`}
-                </button>
-                <button type="button" onClick={onClose} className="rounded-lg border border-[rgb(var(--color-border))] px-3 py-2 font-bold text-[rgb(var(--color-muted))]">
-                  Vazgeç
                 </button>
               </div>
             </div>

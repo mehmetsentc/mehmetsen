@@ -346,18 +346,18 @@ export function ManualShareFlow({
             <button
               type="button"
               onClick={() => void send(allEligible)}
-              className="flex w-full items-center justify-center gap-1 rounded-lg bg-red-600 px-2.5 py-2 text-[13px] font-extrabold text-white hover:bg-red-500"
+              className="flex items-center gap-1 rounded-lg border border-red-300 px-3 py-1.5 font-bold text-red-700 hover:bg-red-50 dark:border-red-500/40 dark:text-red-300 dark:hover:bg-red-500/10"
               title="Uygun bütün hesaplara varsayılan ayarlarla hemen gönderir"
             >
               Tek tuşla tümüne gönder ({eligibleCount} hesap{isVideo && lang !== 'tr' ? ` · ${lang.toUpperCase()}` : ''})
             </button>
           ) : null}
-          <div className="flex gap-1.5">
+          <div className="flex justify-end gap-1.5">
             <button
               type="button"
               disabled={count === 0}
               onClick={toConfirm}
-              className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-blue-600 px-2.5 py-1.5 font-bold text-white disabled:opacity-40"
+              className="flex items-center gap-1 rounded-lg bg-red-600 px-4 py-1.5 font-bold text-white hover:bg-red-500 disabled:opacity-40"
             >
               {count === 0 ? 'Hesap seçin' : targetsLocked ? `Paylaşıma geç — ${count} hesap` : `Devam — ${count} hedef`}
             </button>
@@ -386,9 +386,9 @@ export function ManualShareFlow({
             </ul>
           </div>
           {isVideo && (
-            <div role="radiogroup" aria-label="Videoda müzik" className="space-y-1">
-              <p className="text-[rgb(var(--color-muted))]">Videoda müzik:</p>
-              <div className="flex gap-1.5">
+            <div role="radiogroup" aria-label="Videoda müzik" className="flex flex-wrap items-center gap-2">
+              <p className="w-20 shrink-0 text-[rgb(var(--color-muted))]">Videoda müzik:</p>
+              <div className="inline-flex rounded-lg border border-[rgb(var(--color-border))] p-0.5">
                 {(['on', 'off'] as const).map((v) => (
                   <button
                     key={v}
@@ -396,7 +396,7 @@ export function ManualShareFlow({
                     role="radio"
                     aria-checked={music === v}
                     onClick={() => setMusic(v)}
-                    className={cn('flex-1 rounded-lg border px-2 py-1.5 font-bold', music === v ? 'border-blue-600 bg-blue-600 text-white' : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-text))]')}
+                    className={cn('rounded-md px-3 py-1 font-semibold transition-colors', music === v ? 'bg-[rgb(var(--color-text))] text-[rgb(var(--color-bg))]' : 'text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]')}
                   >
                     {v === 'on' ? 'Müzikli' : 'Müziksiz'}
                   </button>
@@ -405,9 +405,9 @@ export function ManualShareFlow({
             </div>
           )}
           {isVideo && (
-            <div role="radiogroup" aria-label="Videoda imza" className="space-y-1">
-              <p className="text-[rgb(var(--color-muted))]">İmza:</p>
-              <div className="flex gap-1.5">
+            <div role="radiogroup" aria-label="Videoda imza" className="flex flex-wrap items-center gap-2">
+              <p className="w-20 shrink-0 text-[rgb(var(--color-muted))]">İmza:</p>
+              <div className="inline-flex rounded-lg border border-[rgb(var(--color-border))] p-0.5">
                 {([['nahaber', 'NaHaber'], ['none', 'İmzasız'], ['custom', 'Özel']] as const).map(([v, l]) => (
                   <button
                     key={v}
@@ -415,14 +415,14 @@ export function ManualShareFlow({
                     role="radio"
                     aria-checked={sig.mode === v}
                     onClick={() => setSig((c) => ({ ...c, mode: v }))}
-                    className={cn('flex-1 rounded-lg border px-2 py-1.5 font-bold', sig.mode === v ? 'border-blue-600 bg-blue-600 text-white' : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-text))]')}
+                    className={cn('rounded-md px-3 py-1 font-semibold transition-colors', sig.mode === v ? 'bg-[rgb(var(--color-text))] text-[rgb(var(--color-bg))]' : 'text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]')}
                   >
                     {l}
                   </button>
                 ))}
               </div>
               {sig.mode === 'custom' ? (
-                <div className="flex gap-1.5">
+                <div className="flex w-full gap-1.5 pl-[88px]">
                   <input value={sig.name} maxLength={40} onChange={(e) => setSig((c) => ({ ...c, name: e.target.value }))} placeholder="Ad" className="min-w-0 flex-1 rounded-lg border border-[rgb(var(--color-border))] bg-transparent px-2 py-1" />
                   <input value={sig.handle} maxLength={31} onChange={(e) => setSig((c) => ({ ...c, handle: e.target.value }))} placeholder="@kullanici" className="min-w-0 flex-1 rounded-lg border border-[rgb(var(--color-border))] bg-transparent px-2 py-1" />
                 </div>
@@ -431,12 +431,12 @@ export function ManualShareFlow({
             </div>
           )}
           <p className="text-[11px] text-[rgb(var(--color-muted))]">Her hesap ayrı yayımlanır; bir hesabın hatası diğerlerini etkilemez. Bu haber bir hesapta zaten yayımlandıysa o hesaba tekrar gönderilmez.</p>
-          <div className="flex gap-1.5">
-            <button type="button" onClick={() => void send(effective)} className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-blue-600 px-2.5 py-1.5 font-bold text-white">
-              <Send className="h-3 w-3" aria-hidden /> {`${count} hesapta paylaş`}
-            </button>
-            <button type="button" onClick={() => setStage('pick')} className="rounded-lg border border-[rgb(var(--color-border))] px-2 py-1.5 font-bold text-[rgb(var(--color-muted))]">
+          <div className="flex justify-end gap-1.5">
+            <button type="button" onClick={() => setStage('pick')} className="rounded-lg border border-[rgb(var(--color-border))] px-3 py-1.5 font-semibold text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]">
               Geri
+            </button>
+            <button type="button" onClick={() => void send(effective)} className="flex items-center gap-1.5 rounded-lg bg-red-600 px-4 py-1.5 font-bold text-white hover:bg-red-500">
+              <Send className="h-3 w-3" aria-hidden /> {`${count} hesapta paylaş`}
             </button>
           </div>
         </div>
