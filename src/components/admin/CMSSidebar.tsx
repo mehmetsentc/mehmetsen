@@ -148,7 +148,7 @@ const NAV_GROUPS: NavGroup[] = [
         label: 'Medya Merkezi',
         icon: Clapperboard,
         requiredPermissions: ['social:view', 'video:read'],
-        matches: ['/admin/video', '/admin/videos', '/admin/media-studio', '/admin/reklam-studyosu', '/admin/liste-studyosu', '/admin/teknoloji-studyosu', '/admin/etkinlik-studyosu', '/admin/karakter-studyosu'],
+        matches: ['/admin/video', '/admin/videos', '/admin/media-studio', '/admin/reklam-studyosu', '/admin/liste-studyosu', '/admin/teknoloji-studyosu', '/admin/etkinlik-studyosu', '/admin/karakter-studyosu', '/admin/ai-studyo'],
         notMatches: ['/admin/media-studio/reels/ayarlar'],
       },
       // Kategori sesleri, toplu ses atama, müzik deposu, sunucular — tek tıkla

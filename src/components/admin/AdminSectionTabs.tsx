@@ -42,6 +42,8 @@ export const ADMIN_SECTIONS: AdminSection[] = [
       { href: '/admin/videos', label: 'Video Kütüphanesi', requiredPermissions: ['video:read'] },
       { href: '/admin/media-studio', label: 'Linkten İçe Aktar', requiredPermissions: ['video:read'], enabled: isMediaStudioEnabled },
       { href: '/admin/media-studio/reels/ayarlar', label: 'Seslendirme Stüdyosu', requiredPermissions: ['social:view'] },
+      // Kendi GPU sunucumuz (RunPod): konuşan avatar, seslendirme, görsel
+      { href: '/admin/ai-studyo', label: 'AI Stüdyo (GPU)', requiredPermissions: ['social:view'] },
     ],
   },
   {

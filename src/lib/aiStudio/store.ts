@@ -1,0 +1,290 @@
+import 'server-only'
+/**
+ * AI STÜDYO — Firestore `aiStudioJobs` (işler) + `aiStudio/gpu` (GPU durumu), Storage `ai-studio/…`.
+ * Koleksiyonlar yalnız sunucudan erişilir (firestore.rules'ta eşleşme yok → istemciye kapalı).
+ */
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { getAdminFirestore, getAdminStorage } from '@/lib/firebase/admin'
+import {
+  EMPTY_GPU,
+  GPU_TIMING,
+  shouldShutdown,
+  type AiJob,
+  type AiJobInput,
+  type AiJobOutput,
+  type AiJobType,
+  type GpuState,
+} from './model'
+import { createPod, getPod, runpodConfigured, terminatePod } from './runpod'
+
+const JOBS = 'aiStudioJobs'
+const GPU_DOC = 'aiStudio/gpu'
+const OUT_DIR = 'ai-studio/out'
+/** Varsayılan sunucu portresi: sitenin sabit dosyası (AI ile üretilmiş, gerçek kişi değil). Worker site adresine ekler. */
+export const DEFAULT_PRESENTER_URL = '/ai-studio/sunucu-1.jpg'
+
+const db = () => getAdminFirestore()
+const jobsCol = () => db().collection(JOBS)
+const gpuRef = () => db().doc(GPU_DOC)
+const bucket = () => getAdminStorage().bucket()
+
+export const sha256 = (s: string) => createHash('sha256').update(s).digest('hex')
+
+// ───────── GPU durumu ─────────
+
+export async function getGpu(): Promise<GpuState> {
+  const s = await gpuRef().get()
+  return s.exists ? { ...EMPTY_GPU, ...(s.data() as Partial<GpuState>) } : { ...EMPTY_GPU }
+}
+
+async function patchGpu(p: Partial<GpuState>): Promise<void> {
+  await gpuRef().set(p, { merge: true })
+}
+
+export async function hasPendingJobs(): Promise<boolean> {
+  const [q, r] = await Promise.all([
+    jobsCol().where('status', '==', 'sirada').limit(1).get(),
+    jobsCol().where('status', '==', 'calisiyor').limit(1).get(),
+  ])
+  return !q.empty || !r.empty
+}
+
+/** Pod yoksa açar. Aynı anda iki istek iki pod açmasın diye durum işlem (transaction) içinde kilitlenir. */
+export async function ensureGpu(siteBase: string): Promise<GpuState> {
+  if (!runpodConfigured()) throw new Error('GPU hesabı bağlı değil (RUNPOD_API_KEY)')
+  const token = randomBytes(32).toString('hex')
+  const now = Date.now()
+  const claimed = await db().runTransaction(async (tx) => {
+    const s = await tx.get(gpuRef())
+    const g = { ...EMPTY_GPU, ...(s.exists ? (s.data() as Partial<GpuState>) : {}) }
+    if (g.podId || g.status === 'aciliyor') return false
+    tx.set(gpuRef(), { ...EMPTY_GPU, status: 'aciliyor', startedAt: now, tokenHash: sha256(token), lastActivityAt: now }, { merge: false })
+    return true
+  })
+  if (!claimed) return getGpu()
+  try {
+    const { pod, gpuType } = await createPod({
+      AI_SITE_BASE: siteBase,
+      AI_WORKER_TOKEN: token,
+      AI_IDLE_SECONDS: String(Math.round(GPU_TIMING.idleMs / 1000)),
+      AI_MAX_LIFETIME_SECONDS: String(Math.round(GPU_TIMING.maxLifetimeMs / 1000)),
+    })
+    await patchGpu({ podId: pod.id, gpuType, costPerHr: typeof pod.cost === 'number' ? pod.cost : null, lastError: null })
+  } catch (e) {
+    await gpuRef().set({ ...EMPTY_GPU, lastError: (e as Error).message.slice(0, 300) }, { merge: false })
+    throw e
+  }
+  return getGpu()
+}
+
+export async function shutdownGpu(reason: string): Promise<void> {
+  const g = await getGpu()
+  if (g.podId) {
+    await patchGpu({ status: 'kapaniyor' })
+    try {
+      await terminatePod(g.podId)
+    } catch (e) {
+      await patchGpu({ lastError: (e as Error).message.slice(0, 300) })
+      throw e
+    }
+  }
+  await gpuRef().set({ ...EMPTY_GPU, lastError: reason === 'elle' ? null : `Kapatıldı: ${reason}` }, { merge: false })
+  // GPU'da yarım kalan işler kuyruğa geri döner (yeniden açılınca tekrar denenir)
+  const running = await jobsCol().where('status', '==', 'calisiyor').limit(20).get()
+  await Promise.all(
+    running.docs.map((d) =>
+      d.ref.update({ status: 'sirada', progress: 0, message: 'GPU kapandı — yeniden sıraya alındı', podId: null, startedAt: null }),
+    ),
+  )
+}
+
+/**
+ * Bekçi: panel her açıldığında ve worker her sinyal verdiğinde çağrılır.
+ * Boşta / çökmüş / süresi dolmuş pod'u kapatır; RunPod'da artık olmayan pod'u temizler.
+ */
+export async function gpuWatchdog(): Promise<{ gpu: GpuState; stopped: string | null }> {
+  const g = await getGpu()
+  if (!g.podId) {
+    // açılış yarıda kaldıysa (pod kimliği hiç yazılmadı) kilidi aç
+    if (g.status === 'aciliyor' && g.startedAt && Date.now() - g.startedAt > 3 * 60_000) {
+      await gpuRef().set({ ...EMPTY_GPU, lastError: 'Açılış yarıda kaldı' }, { merge: false })
+      return { gpu: await getGpu(), stopped: 'Açılış yarıda kaldı' }
+    }
+    return { gpu: g, stopped: null }
+  }
+  const busy = await hasPendingJobs()
+  const reason = shouldShutdown(g, Date.now(), busy)
+  if (reason) {
+    await shutdownGpu(reason)
+    return { gpu: await getGpu(), stopped: reason }
+  }
+  // RunPod tarafında pod gitmiş mi? (yalnız seyrek: son sinyal 2 dk'dan eskiyse)
+  if (!g.lastSeenAt || Date.now() - g.lastSeenAt > 2 * 60_000) {
+    const pod = await getPod(g.podId).catch(() => undefined)
+    if (pod === null || pod?.status === 'TERMINATED' || pod?.status === 'EXITED' || pod?.status === 'ERROR') {
+      await shutdownGpu(pod ? `Pod durumu ${pod.status}` : 'Pod RunPod’da yok')
+      return { gpu: await getGpu(), stopped: 'Pod kapanmış' }
+    }
+  }
+  return { gpu: g, stopped: null }
+}
+
+export async function keepWarm(): Promise<void> {
+  await patchGpu({ keepWarmUntil: Date.now() + GPU_TIMING.keepWarmMs })
+}
+
+// ───────── İşler ─────────
+
+export async function createJob(uid: string, type: AiJobType, input: AiJobInput): Promise<AiJob> {
+  const id = `aj${randomBytes(8).toString('hex')}`
+  const job: AiJob = {
+    id,
+    type,
+    status: 'sirada',
+    input,
+    outputs: [],
+    progress: 0,
+    message: null,
+    error: null,
+    createdBy: uid,
+    createdAt: Date.now(),
+    startedAt: null,
+    finishedAt: null,
+    gpuSeconds: null,
+    podId: null,
+  }
+  await jobsCol().doc(id).set(job)
+  return job
+}
+
+export async function listJobs(limit = 40): Promise<AiJob[]> {
+  const snap = await jobsCol().orderBy('createdAt', 'desc').limit(limit).get()
+  return snap.docs.map((d) => d.data() as AiJob)
+}
+
+export async function getJob(id: string): Promise<AiJob | null> {
+  const s = await jobsCol().doc(id).get()
+  return s.exists ? (s.data() as AiJob) : null
+}
+
+export async function cancelJob(id: string): Promise<boolean> {
+  return db().runTransaction(async (tx) => {
+    const ref = jobsCol().doc(id)
+    const s = await tx.get(ref)
+    if (!s.exists) return false
+    const j = s.data() as AiJob
+    if (j.status !== 'sirada') return false
+    tx.update(ref, { status: 'iptal', finishedAt: Date.now() })
+    return true
+  })
+}
+
+/** Tarayıcıda oynatmak için kısa ömürlü okuma bağlantısı. */
+export async function readUrl(path: string, minutes = 120): Promise<string> {
+  const [url] = await bucket().file(path).getSignedUrl({ action: 'read', expires: Date.now() + minutes * 60_000 })
+  return url
+}
+
+async function writeUrl(path: string, contentType: string): Promise<string> {
+  const [url] = await bucket().file(path).getSignedUrl({ version: 'v4', action: 'write', contentType, expires: Date.now() + 6 * 60 * 60_000 })
+  return url
+}
+
+/** İşlerin çıktılarına okuma bağlantısı ekler (panel listesi için). */
+export async function withUrls(jobs: AiJob[]): Promise<Array<AiJob & { urls: string[] }>> {
+  return Promise.all(
+    jobs.map(async (j) => ({
+      ...j,
+      urls: j.status === 'hazir' ? await Promise.all(j.outputs.map((o) => readUrl(o.path).catch(() => ''))) : [],
+    })),
+  )
+}
+
+// ───────── Worker (GPU sunucusu) ─────────
+
+/** Worker kimliği: pod'a açılışta verilen tek kullanımlık anahtar + pod kimliği. */
+export async function verifyWorker(token: string | null, podId: string | null): Promise<GpuState | null> {
+  if (!token || !podId) return null
+  const g = await getGpu()
+  if (!g.tokenHash || g.podId !== podId) return null
+  const a = Buffer.from(sha256(token), 'hex')
+  const b = Buffer.from(g.tokenHash, 'hex')
+  return a.length === b.length && timingSafeEqual(a, b) ? g : null
+}
+
+function outputPlan(job: AiJob): AiJobOutput[] {
+  const base = `${OUT_DIR}/${job.id}`
+  if (job.type === 'tts') return [{ path: `${base}/ses.mp3`, kind: 'audio', contentType: 'audio/mpeg' }]
+  if (job.type === 'image')
+    return Array.from({ length: job.input.count ?? 1 }, (_, i) => ({ path: `${base}/gorsel-${i + 1}.jpg`, kind: 'image' as const, contentType: 'image/jpeg' }))
+  return [
+    { path: `${base}/video.mp4`, kind: 'video', contentType: 'video/mp4' },
+    { path: `${base}/ses.mp3`, kind: 'audio', contentType: 'audio/mpeg' },
+  ]
+}
+
+export type ClaimedJob = {
+  id: string
+  type: AiJobType
+  input: AiJobInput
+  imageUrl: string | null
+  uploads: Array<AiJobOutput & { url: string }>
+}
+
+/** En eski sıradaki işi alır (işlem içinde → iki worker aynı işi almaz). */
+export async function claimJob(podId: string): Promise<ClaimedJob | null> {
+  // bileşik dizin gerektirmesin diye sıralama bellekte
+  const snap = await jobsCol().where('status', '==', 'sirada').limit(30).get()
+  if (snap.empty) return null
+  const oldest = snap.docs.sort((a, b) => (a.data() as AiJob).createdAt - (b.data() as AiJob).createdAt)[0]
+  const ref = oldest.ref
+  const job = await db().runTransaction(async (tx) => {
+    const s = await tx.get(ref)
+    const j = s.data() as AiJob
+    if (j.status !== 'sirada') return null
+    tx.update(ref, { status: 'calisiyor', startedAt: Date.now(), podId, progress: 0.01, message: 'GPU’da başladı' })
+    return j
+  })
+  if (!job) return null
+  await patchGpu({ lastActivityAt: Date.now() })
+  const plan = outputPlan(job)
+  const uploads = await Promise.all(plan.map(async (o) => ({ ...o, url: await writeUrl(o.path, o.contentType) })))
+  let imageUrl: string | null = null
+  if (job.type === 'avatar') imageUrl = job.input.imagePath ? await readUrl(job.input.imagePath, 60) : DEFAULT_PRESENTER_URL
+  return { id: job.id, type: job.type, input: job.input, imageUrl, uploads }
+}
+
+export async function reportProgress(id: string, podId: string, progress: number, message: string | null): Promise<void> {
+  const ref = jobsCol().doc(id)
+  const s = await ref.get()
+  if (!s.exists || (s.data() as AiJob).podId !== podId) return
+  await ref.update({ progress: Math.max(0, Math.min(0.99, progress)), message: message?.slice(0, 200) ?? null })
+}
+
+export async function completeJob(id: string, podId: string, gpuSeconds: number, uploaded: string[]): Promise<void> {
+  const ref = jobsCol().doc(id)
+  const s = await ref.get()
+  if (!s.exists) return
+  const j = s.data() as AiJob
+  if (j.podId !== podId) return
+  const outputs = outputPlan(j).filter((o) => uploaded.includes(o.path))
+  await ref.update({ status: 'hazir', progress: 1, message: null, outputs, finishedAt: Date.now(), gpuSeconds: Math.round(gpuSeconds) })
+  await patchGpu({ lastActivityAt: Date.now() })
+}
+
+export async function failJob(id: string, podId: string, error: string): Promise<void> {
+  const ref = jobsCol().doc(id)
+  const s = await ref.get()
+  if (!s.exists || (s.data() as AiJob).podId !== podId) return
+  await ref.update({ status: 'hata', error: error.slice(0, 400), finishedAt: Date.now(), message: null })
+  await patchGpu({ lastActivityAt: Date.now() })
+}
+
+export async function workerHeartbeat(fields: { ready?: boolean; gpuName?: string | null }): Promise<void> {
+  await patchGpu({
+    lastSeenAt: Date.now(),
+    ...(fields.ready ? { status: 'hazir' as const } : {}),
+    ...(fields.gpuName ? { gpuType: fields.gpuName.slice(0, 60) } : {}),
+  })
+}
+
