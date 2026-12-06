@@ -10,6 +10,8 @@ import {
   writeStoredUserLocation,
   type StoredUserLocation,
 } from '@/lib/userLocationStorage'
+import { hasConsentDecision, onConsentChange } from '@/lib/consent'
+import { isCapacitorNative } from '@/lib/platform'
 
 // v2: önceki sürümlerde markPrompted() Devam'a basıldığında anında çağrılıyordu
 // (iOS dialog açılmadan önce). Eski key set edilmiş reviewer cihazları için
@@ -48,8 +50,24 @@ export function LocationPermission() {
     const stored = readStoredUserLocation()
     if (stored?.source === 'geolocation' || stored?.source === 'profile') return
 
-    const timer = window.setTimeout(() => setVisible(true), 1200)
-    return () => window.clearTimeout(timer)
+    // Wait for the cookie banner: both sheets at once covered the lead story.
+    let timer = 0
+    const schedule = () => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => setVisible(true), 1200)
+    }
+    // The native app never shows the cookie banner, so it never waits for it.
+    if (isCapacitorNative() || hasConsentDecision()) {
+      schedule()
+      return () => window.clearTimeout(timer)
+    }
+    const unsubscribe = onConsentChange(({ record }) => {
+      if (record) schedule()
+    })
+    return () => {
+      unsubscribe()
+      window.clearTimeout(timer)
+    }
   }, [])
 
   /** GPS başarısız olunca IP üzerinden yaklaşık şehir tespit et */

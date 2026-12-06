@@ -78,6 +78,19 @@ function readCookie(name: string): string | null {
   return match ? decodeURIComponent(match[1]) : null
 }
 
+/**
+ * `; domain=.nahaber.com` on nahaber.com and its city hosts (canakkale., antalya., …)
+ * so one decision covers every NaHaber surface; empty elsewhere (localhost, previews).
+ */
+export function consentCookieDomainAttr(hostname: string): string {
+  const host = hostname.toLowerCase()
+  return host === 'nahaber.com' || host.endsWith('.nahaber.com') ? '; domain=.nahaber.com' : ''
+}
+
+function currentCookieDomainAttr(): string {
+  return typeof location === 'undefined' ? '' : consentCookieDomainAttr(location.hostname)
+}
+
 function normalizeCategories(value: Partial<ConsentCategories> | undefined): ConsentCategories {
   return {
     necessary: true,
@@ -135,6 +148,16 @@ export function migrateLegacyConsent(): void {
   }
 }
 
+/** Pure: the more recent of two stored records (either may be missing). */
+export function pickNewerRecord(
+  a: ConsentRecord | null,
+  b: ConsentRecord | null
+): ConsentRecord | null {
+  if (!a) return b
+  if (!b) return a
+  return b.timestamp > a.timestamp ? b : a
+}
+
 function getConsentWithoutMigration(): ConsentRecord | null {
   if (typeof window === 'undefined') return null
 
@@ -144,10 +167,9 @@ function getConsentWithoutMigration(): ConsentRecord | null {
   } catch {
     raw = null
   }
-  // Fall back to the cookie (e.g. localStorage cleared but cookie intact).
-  if (!raw) raw = readCookie(CONSENT_KEY)
-
-  const record = parseRecord(raw)
+  // The cookie is shared across nahaber.com city hosts: a decision made on
+  // another host (or after localStorage was cleared) wins when it is newer.
+  const record = pickNewerRecord(parseRecord(raw), parseRecord(readCookie(CONSENT_KEY)))
   if (!record) return null
   if (record.version !== CONSENT_VERSION) return null
   if (isExpired(record)) return null
@@ -192,7 +214,7 @@ export function setConsent(categories: ConsentCategories): ConsentRecord {
     try {
       document.cookie = `${CONSENT_KEY}=${encodeURIComponent(
         serialized
-      )}; path=/; max-age=${COOKIE_MAX_AGE}; samesite=lax`
+      )}; path=/; max-age=${COOKIE_MAX_AGE}; samesite=lax${currentCookieDomainAttr()}`
     } catch {
       // ignore cookie write errors
     }
@@ -212,6 +234,8 @@ export function clearConsent(): void {
   }
   try {
     document.cookie = `${CONSENT_KEY}=; path=/; max-age=0; samesite=lax`
+    const domainAttr = currentCookieDomainAttr()
+    if (domainAttr) document.cookie = `${CONSENT_KEY}=; path=/; max-age=0; samesite=lax${domainAttr}`
   } catch {
     // ignore
   }
