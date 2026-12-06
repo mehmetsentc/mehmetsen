@@ -121,9 +121,9 @@ export function SuggestionBox({
   if (suggestion?.district) parts.push(`İlçe → ${suggestion.district}`)
   if (suggestion?.categoryId) parts.push(`Kategori → ${getCategoryLabel(suggestion.categoryId) || suggestion.categoryId}`)
   return (
-    <div className="mx-4 mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-[11px] text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100" data-testid="news-suggestion">
+    <div className="mx-4 mb-2 flex flex-wrap items-center gap-2 rounded-r-md border-l-2 border-amber-400 bg-[rgb(var(--color-surface))] px-3 py-1.5 text-[11px] text-[rgb(var(--color-text))] dark:border-amber-500/70" data-testid="news-suggestion">
       {problems.map((p) => (
-        <span key={p} className="rounded bg-amber-200/70 px-1.5 py-0.5 font-bold dark:bg-amber-800/60">
+        <span key={p} className="font-bold text-amber-700 dark:text-amber-300">
           {NEWS_PROBLEM_TEXT[p]}
         </span>
       ))}
@@ -133,7 +133,7 @@ export function SuggestionBox({
             <Sparkles className="h-3 w-3" aria-hidden />
             Öneri: {parts.join(' · ')}
           </span>
-          {suggestion.reasons.length ? <span className="text-amber-700 dark:text-amber-300">({suggestion.reasons.join(', ')})</span> : null}
+          {suggestion.reasons.length ? <span className="text-[rgb(var(--color-muted))]">({suggestion.reasons.join(', ')})</span> : null}
           <span className="ml-auto flex gap-1.5">
             <button
               type="button"
@@ -151,14 +151,14 @@ export function SuggestionBox({
               {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}
               Öneriyi uygula
             </button>
-            <button type="button" onClick={onIgnore} className="flex items-center gap-1 rounded-md border border-amber-400 px-2 py-0.5 font-bold">
+            <button type="button" onClick={onIgnore} className="flex items-center gap-1 rounded-md border border-[rgb(var(--color-border))] px-2 py-0.5 font-bold hover:bg-[rgb(var(--color-card))]">
               <X className="h-3 w-3" />
               Yoksay
             </button>
           </span>
         </>
       ) : (
-        <span className="text-amber-700 dark:text-amber-300">Otomatik öneri yok — satırdaki seçicilerden düzeltin.</span>
+        <span className="text-[rgb(var(--color-muted))]">Otomatik öneri yok — satırdaki seçicilerden düzeltin.</span>
       )}
     </div>
   )

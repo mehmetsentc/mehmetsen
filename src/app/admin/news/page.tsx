@@ -13,7 +13,7 @@ import {
   Newspaper, BarChart3, Clock, Tag, Globe, Pencil, X,
   ChevronLeft, ChevronRight, Eye, Share2, Smartphone, Star, Zap, MapPin,
   Facebook, Instagram, ChevronDown, ArrowDownWideNarrow, Clapperboard,
-  LayoutTemplate,
+  LayoutTemplate, MoreHorizontal,
 } from 'lucide-react'
 import { CMSHeader } from '@/components/admin/CMSHeader'
 import { AnchoredMenu } from '@/components/admin/ui/AnchoredMenu'
@@ -606,7 +606,7 @@ function InlineFlagToggle({
           : 'rounded-md border px-1.5 py-0.5 text-[10px]',
         active
           ? activeClass
-          : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-muted))] hover:bg-[rgb(var(--color-surface))] hover:text-[rgb(var(--color-text))]'
+          : 'border-transparent text-[rgb(var(--color-muted))] hover:border-[rgb(var(--color-border))] hover:bg-[rgb(var(--color-surface))] hover:text-[rgb(var(--color-text))]'
       )}
     >
       {saving ? (
@@ -803,6 +803,7 @@ function NewsRow({
   onBreakingChange,
   actionLoading,
   same,
+  tabFilter,
 }: {
   post: AdminNewsItem
   selected: boolean
@@ -819,6 +820,8 @@ function NewsRow({
   onBreakingChange: (postId: string, isBreaking: boolean) => Promise<void>
   actionLoading: string | null
   same?: SameStoryRowInfo
+  /** Aktif sekme — satırdaki durum rozeti sekmeyle aynıysa gizlenir (tekrar bilgi). */
+  tabFilter?: AdminNewsFilter
 }) {
   const [expanded, setExpanded] = useState(false)
   const [showAi, setShowAi] = useState(false)
@@ -833,12 +836,17 @@ function NewsRow({
   const [popoverMode, setPopoverMode] = useState<SocialShareMode | null>(null)
   const [showCards, setShowCards] = useState(false)
   const [showReelGallery, setShowReelGallery] = useState(false)
+  // ADMIN-UX-2: paylaşım ve araç butonları varsayılan gizli; satırda yalnız ana işler görünür.
+  const [toolsOpen, setToolsOpen] = useState(false)
   const storyBtnRef = useRef<HTMLButtonElement>(null)
   const postBtnRef = useRef<HTMLButtonElement>(null)
   const reelBtnRef = useRef<HTMLButtonElement>(null)
   const busy = actionLoading === post.id || sharingMode !== null
+  const showTools =
+    toolsOpen || popoverMode !== null || sharingMode !== null || showAi || showSeo || showCards || showReelGallery || showDeleteConfirm
   // Tekrar haber: yalnızca TEKRAR rozeti — Bekliyor/Arşiv yanıltıcı
-  const badge = post.isDuplicate
+  const rowStatus = post.needsReview ? 'review' : (post.status ?? 'draft')
+  const badge = post.isDuplicate || tabFilter === rowStatus
     ? null
     : post.needsReview
       ? STATUS_BADGE.review
@@ -903,7 +911,7 @@ function NewsRow({
               </span>
             )}
           </div>
-          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-[rgb(var(--color-muted))]">
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[rgb(var(--color-muted))]">
             <InlineCategoryChanger
               postId={post.id}
               categoryId={post.categoryId ?? ''}
@@ -995,7 +1003,7 @@ function NewsRow({
             )}
             {(post.isDuplicate || (post.status === 'pending' && !post.needsReview)) && (
               <button onClick={() => onReject(post)} disabled={busy}
-                className="flex items-center gap-1 rounded-lg bg-red-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-red-700 disabled:opacity-50">
+                className="flex items-center gap-1 rounded-lg border border-red-300 px-2.5 py-1.5 text-[11px] font-bold text-red-700 hover:bg-red-50 disabled:opacity-50 dark:border-red-500/40 dark:text-red-300 dark:hover:bg-red-500/10">
                 <XCircle className="h-3 w-3" />Reddet
               </button>
             )}
@@ -1005,6 +1013,44 @@ function NewsRow({
                 <ExternalLink className="h-3 w-3" />Görüntüle
               </a>
             )}
+            <button onClick={() => onEdit(post)}
+              className="flex items-center gap-1 rounded-lg border border-[rgb(var(--color-border))] px-2.5 py-1.5 text-[11px] font-bold text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]"
+              title="Düzenle">
+              <Pencil className="h-3 w-3" />Düzenle
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (showTools) {
+                  setToolsOpen(false)
+                  setPopoverMode(null)
+                  setShowAi(false)
+                  setShowSeo(false)
+                  setShowReelGallery(false)
+                  setShowDeleteConfirm(false)
+                } else {
+                  setToolsOpen(true)
+                }
+              }}
+              aria-expanded={showTools}
+              title="Hikâye, Post, Reels, Kart, AI, SEO ve Sil"
+              className={cn(
+                'flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold',
+                showTools
+                  ? 'border-slate-800 bg-slate-800 text-white dark:border-slate-200 dark:bg-slate-200 dark:text-slate-900'
+                  : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]'
+              )}
+            >
+              <MoreHorizontal className="h-3 w-3" />
+              Paylaş ve araçlar
+              {(socialPublished || storyPublished) && !showTools ? (
+                <span className="h-1.5 w-1.5 rounded-full bg-violet-500" title="Sosyalde paylaşıldı" />
+              ) : null}
+              <ChevronDown className={cn('h-2.5 w-2.5 opacity-60 transition-transform', showTools && 'rotate-180')} />
+            </button>
+          </div>
+          {showTools ? (
+          <div className="flex flex-wrap gap-1 2xl:justify-end">
 
             {/* Hikâye — popover ile platform seçimi */}
             <div className="relative">
@@ -1110,11 +1156,6 @@ function NewsRow({
                 showSeo ? 'border-blue-500 bg-blue-600 text-white' : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]')}>
               <BarChart3 className="h-3 w-3" />SEO
             </button>
-            <button onClick={() => onEdit(post)}
-              className="flex items-center gap-1 rounded-lg border border-[rgb(var(--color-border))] px-2.5 py-1.5 text-[11px] font-bold text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]"
-              title="Düzenle">
-              <Pencil className="h-3 w-3" />
-            </button>
             <button
               onClick={() => { setShowDeleteConfirm(v => !v); setClusterData(null) }}
               disabled={busy}
@@ -1125,9 +1166,10 @@ function NewsRow({
                   : 'border-red-200 text-red-600 hover:bg-red-50 dark:border-red-900 dark:hover:bg-red-950/20'
               )}
               title="Sil / Tekrar Haber">
-              <Trash2 className="h-3 w-3" />
+              <Trash2 className="h-3 w-3" />Sil
             </button>
           </div>
+          ) : null}
         </div>
       </div>
 
@@ -2735,7 +2777,7 @@ function AdminNewsDesktopPage() {
 
         {/* Bulk actions */}
         {(selected.size > 0 || filter === 'draft' || filter === 'pending' || filter === 'review') && (
-          <div className={`flex flex-wrap items-center gap-3 rounded-xl border px-4 py-2.5 ${confirmBulkRemove ? 'border-red-300 bg-red-50 dark:border-red-800 dark:bg-red-950/30' : 'border-blue-200 bg-blue-50 dark:border-blue-800 dark:bg-blue-950/30'}`}>
+          <div className={`flex flex-wrap items-center gap-3 rounded-xl border px-4 py-2.5 ${confirmBulkRemove ? 'border-red-300 bg-red-50 dark:border-red-800 dark:bg-red-950/30' : 'border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))]'}`}>
             {selected.size > 0 && <span className="text-sm font-bold text-blue-700 dark:text-blue-300">{selected.size} seçili</span>}
             {selected.size > 0 && (
               <button onClick={handleBulkApprove} disabled={bulkLoading}
@@ -2779,21 +2821,21 @@ function AdminNewsDesktopPage() {
             )}
             {filter === 'pending' && !confirmBulkRemove && (
               <button onClick={handleRunEditorialReview} disabled={editorialLoading || bulkLoading}
-                className="flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-violet-700 disabled:opacity-50 ml-auto">
+                className="flex items-center gap-1.5 rounded-lg border border-[rgb(var(--color-border))] px-3 py-1.5 text-xs font-bold text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))] disabled:opacity-50 ml-auto">
                 {editorialLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : <Wand2 className="h-3 w-3" />}
                 AI Editör İncele
               </button>
             )}
             {filter === 'pending' && !confirmBulkRemove && (
               <button onClick={handleRequeueSkipped} disabled={requeueLoading || bulkLoading}
-                className="flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50">
+                className="flex items-center gap-1.5 rounded-lg border border-[rgb(var(--color-border))] px-3 py-1.5 text-xs font-bold text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))] disabled:opacity-50">
                 {requeueLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />}
                 Kuyruğu Yeniden İşle
               </button>
             )}
             {filter === 'pending' && !confirmBulkRemove && (
               <button onClick={handlePurgeQueue} disabled={purgeLoading || bulkLoading}
-                className="flex items-center gap-1.5 rounded-lg bg-orange-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-orange-700 disabled:opacity-50">
+                className="flex items-center gap-1.5 rounded-lg border border-red-300 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-50 disabled:opacity-50 dark:border-red-500/40 dark:text-red-300 dark:hover:bg-red-500/10">
                 {purgeLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : <Trash2 className="h-3 w-3" />}
                 Eski Kuyruğu Temizle
               </button>
@@ -2859,6 +2901,7 @@ function AdminNewsDesktopPage() {
                 onBreakingChange={handleBreakingChange}
                 actionLoading={actionLoading}
                 same={sameStory[post.id]}
+                tabFilter={filter}
               />
               {deskSettings.suggestions && (problemsById[post.id] || (suggestions[post.id] && !ignoredSug.has(post.id))) ? (
                 <SuggestionBox

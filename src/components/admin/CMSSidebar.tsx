@@ -106,10 +106,13 @@ interface NavGroup {
   id: string
   label: string
   items: NavItem[]
+  /** ADMIN-UX-2: yönetim grubu — altta, varsayılan kapalı (içindeki sayfa açıksa açık). */
+  admin?: boolean
 }
 
-// ADMIN-UX-1: 7 çalışma alanı. Bir alanın alt sayfaları sayfa başlığının altındaki
-// sekmelerden açılır (AdminSectionTabs / CrawlerNav / SocialAdminNav); rotalar değişmez.
+// ADMIN-UX-2: günlük iş (Masa, Yayın Odası, Medya Merkezi, Sosyal Medya) üstte ve açık;
+// son kullanıcının pek açmadığı yönetim sayfaları altta, varsayılan kapalı «Otomasyon» ve
+// «Ayarlar» gruplarında. Rotalar değişmez; yalnız menüdeki yerleri değişir.
 const NAV_GROUPS: NavGroup[] = [
   {
     id: 'overview',
@@ -130,19 +133,8 @@ const NAV_GROUPS: NavGroup[] = [
       { href: '/admin/news?filter=scheduled', label: 'Planlananlar', icon: Calendar, requiredPermissions: ['news:read'], countKey: 'scheduled' },
       { href: '/admin/submissions', label: 'Okur Haberleri', icon: Inbox, requiredPermissions: ['news:read'] },
       { href: '/admin/inbox', label: 'Mail Kutusu', icon: Mail, requiredPermissions: ['news:read'], countKey: 'inbox' },
-      { href: '/admin/archive', label: 'Arşiv', icon: Archive, requiredPermissions: ['news:read'] },
-      { href: '/admin/canonical-drafts/rights', label: 'Yayın Hakları', icon: Shield, requiredPermissions: ['news:edit'] },
-    ],
-  },
-  {
-    id: 'content',
-    label: 'İçerik Yapısı',
-    items: [
-      { href: '/admin/categories', label: 'Kategoriler', icon: Tag, requiredPermissions: ['news:read'] },
-      { href: '/admin/locations', label: '81 İl ve Lokasyon', icon: Building2, requiredPermissions: ['locations:manage'] },
-      { href: '/admin/publishers', label: 'Yayıncılar', icon: Landmark, requiredPermissions: ['system:settings'] },
-      { href: '/admin/ekip', label: 'İl Ekipleri', icon: Users, requiredPermissions: ['users:assign_role'] },
       { href: '/admin/events', label: 'Etkinlikler', icon: Calendar, requiredPermissions: ['news:read'] },
+      { href: '/admin/archive', label: 'Arşiv', icon: Archive, requiredPermissions: ['news:read'] },
     ],
   },
   {
@@ -167,39 +159,46 @@ const NAV_GROUPS: NavGroup[] = [
   },
   {
     id: 'social',
-    label: 'Sosyal ve Dağıtım',
+    label: 'Sosyal Medya',
     items: [
-      { href: '/admin/social/overview', label: 'Genel Bakış', icon: Share2, requiredPermissions: ['social:view'], exact: true },
-      { href: '/admin/social/network', label: 'İl Ağı', icon: Map, requiredPermissions: ['social:view'], exact: true },
-      { href: '/admin/social/accounts', label: 'Hesaplar', icon: Users, requiredPermissions: ['social:view'], exact: true },
-      { href: '/admin/hesap-merkezi', label: 'Hesap Merkezi', icon: Inbox, requiredPermissions: ['roles:manage'] },
       { href: '/admin/social', label: 'Paylaşım Masası', icon: Send, requiredPermissions: ['social:view'], exact: true },
       { href: '/admin/social/shares', label: 'Hesaplara Paylaş', icon: Share2, requiredPermissions: ['social:view'], exact: true },
       { href: '/admin/smm/queue', label: 'Paylaşım Kuyruğu', icon: ListTodo, requiredPermissions: ['social:view'], countKey: 'smmQueue' },
-      { href: '/admin/social/automation', label: 'Otomasyon Kuralları', icon: Zap, requiredPermissions: ['social:view'] },
-      { href: '/admin/social/agent', label: 'Vekil Editör', icon: Bot, requiredPermissions: ['social:view'], exact: true },
-      { href: '/admin/smm', label: 'İl SMM Ajanları', icon: Bot, requiredPermissions: ['social:view'], exact: true },
+      { href: '/admin/social/overview', label: 'Genel Bakış', icon: BarChart2, requiredPermissions: ['social:view'], exact: true },
+      { href: '/admin/social/network', label: 'İl Ağı', icon: Map, requiredPermissions: ['social:view'], exact: true },
     ],
   },
   {
     id: 'ai',
-    label: 'AI ve Otomasyon',
+    label: 'Otomasyon',
+    admin: true,
     items: [
       { href: '/admin/ai-org', label: 'AI Ekip', icon: Network, requiredPermissions: ['agents:manage', 'ai:use'], matches: ['/admin/ai-editors', '/admin/ai-agents'] },
       { href: '/admin/ai-instructions', label: 'Talimatlar ve Hafıza', icon: BookOpen, requiredPermissions: ['ai:instructions', 'ai:configure'], matches: ['/admin/ai-memory', '/admin/ai-learning'] },
       { href: '/admin/ai-tasks', label: 'AI Görevler', icon: ListTodo, requiredPermissions: ['ai:use'] },
       { href: '/admin/ai-usage', label: 'AI Maliyet', icon: Coins, requiredPermissions: ['ai:use'] },
       { href: '/admin/crawler', label: 'Crawler', icon: Radar, requiredPermissions: ['news:read'], matches: ['/admin/crawler/'] },
+      { href: '/admin/social/automation', label: 'Otomasyon Kuralları', icon: Zap, requiredPermissions: ['social:view'] },
+      { href: '/admin/social/agent', label: 'Vekil Editör', icon: Bot, requiredPermissions: ['social:view'], exact: true },
+      { href: '/admin/smm', label: 'İl SMM Ajanları', icon: Bot, requiredPermissions: ['social:view'], exact: true },
     ],
   },
   {
     id: 'system',
-    label: 'Sistem',
+    label: 'Ayarlar',
+    admin: true,
     items: [
+      { href: '/admin/settings', label: 'Global Ayarlar', icon: Settings, requiredPermissions: ['system:settings'] },
+      { href: '/admin/categories', label: 'Kategoriler', icon: Tag, requiredPermissions: ['news:read'] },
+      { href: '/admin/locations', label: '81 İl ve Lokasyon', icon: Building2, requiredPermissions: ['locations:manage'] },
+      { href: '/admin/publishers', label: 'Yayıncılar', icon: Landmark, requiredPermissions: ['system:settings'] },
+      { href: '/admin/canonical-drafts/rights', label: 'Yayın Hakları', icon: Shield, requiredPermissions: ['news:edit'] },
+      { href: '/admin/social/accounts', label: 'Sosyal Hesaplar', icon: Users, requiredPermissions: ['social:view'], exact: true },
+      { href: '/admin/hesap-merkezi', label: 'Hesap Merkezi', icon: Inbox, requiredPermissions: ['roles:manage'] },
+      { href: '/admin/users', label: 'Ekip ve Yetkiler', icon: Shield, requiredPermissions: ['users:read', 'roles:manage'], matches: ['/admin/roles'] },
+      { href: '/admin/ekip', label: 'İl Ekipleri', icon: Users, requiredPermissions: ['users:assign_role'] },
       { href: '/admin/page-controls', label: 'Sayfa ve Dizilim', icon: LayoutGrid, requiredPermissions: ['pages:manage'], matches: ['/admin/global-layout'] },
       { href: '/admin/feed-algorithm', label: 'Algoritma', icon: SlidersHorizontal, requiredPermissions: ['algorithm:view'] },
-      { href: '/admin/users', label: 'Ekip ve Yetkiler', icon: Shield, requiredPermissions: ['users:read', 'roles:manage'], matches: ['/admin/roles'] },
-      { href: '/admin/settings', label: 'Global Ayarlar', icon: Settings, requiredPermissions: ['system:settings'] },
       { href: '/admin/system-health', label: 'Sağlık ve Loglar', icon: Activity, requiredPermissions: ['system:settings', 'cron:read', 'logs:view'], matches: ['/admin/cron', '/admin/audit-logs'] },
     ],
   },
@@ -254,6 +253,14 @@ function isActive(pathname: string, search: string, href: string, exact = false)
   return pathname === path && search.includes(query)
 }
 
+function isItemActive(item: NavItem, pathname: string, search: string): boolean {
+  if ((item.notMatches ?? []).some((m) => pathname === m || pathname.startsWith(`${m}/`))) return false
+  return (
+    isActive(pathname, search, item.href, item.exact) ||
+    (item.matches ?? []).some((m) => (m.endsWith('/') ? pathname.startsWith(m) : pathname === m || pathname.startsWith(`${m}/`)))
+  )
+}
+
 function NavItemRow({
   item,
   pathname,
@@ -265,10 +272,7 @@ function NavItemRow({
   search: string
   counts: Partial<Record<NonNullable<NavItem['countKey']>, number>>
 }) {
-  const active =
-    !(item.notMatches ?? []).some((m) => pathname === m || pathname.startsWith(`${m}/`)) &&
-    (isActive(pathname, search, item.href, item.exact) ||
-      (item.matches ?? []).some((m) => (m.endsWith('/') ? pathname.startsWith(m) : pathname === m || pathname.startsWith(`${m}/`))))
+  const active = isItemActive(item, pathname, search)
   const Icon = item.icon
   const count = item.countKey ? counts[item.countKey] : undefined
 
@@ -452,11 +456,18 @@ export function CMSSidebar() {
     return () => window.removeEventListener('nahaber:gmail-unread', handler)
   }, [])
 
-  const toggleGroup = (id: string) => {
+  // ADMIN-UX-2: yönetim grupları (Otomasyon, Ayarlar) kullanıcı açana kadar kapalı durur;
+  // açık sayfa o gruptaysa grup açık gelir. Kullanıcının kendi seçimi her zaman önce gelir.
+  const isGroupCollapsed = (group: NavGroup) =>
+    collapsed[group.id] ?? (Boolean(group.admin) && !group.items.some((item) => isItemActive(item, pathname, search)))
+
+  const toggleGroup = (group: NavGroup) => {
+    const id = group.id
+    const wasCollapsed = isGroupCollapsed(group)
     // ADMIN-UX-1: a group opened at the bottom of the sidebar scrolls into view (it used to open below the fold)
-    if (collapsed[id]) revealSoon(`[data-nav-group="${id}"]`)
+    if (wasCollapsed) revealSoon(`[data-nav-group="${id}"]`)
     setCollapsed((prev) => {
-      const next = { ...prev, [id]: !prev[id] }
+      const next = { ...prev, [id]: !wasCollapsed }
       try {
         localStorage.setItem(COLLAPSE_KEY, JSON.stringify(next))
       } catch {
@@ -510,13 +521,19 @@ export function CMSSidebar() {
       </div>
 
       <nav className="flex-1 overflow-y-auto pb-8 pt-3 scrollbar-thin scrollbar-track-transparent scrollbar-thumb-white/10">
-        {visibleGroups.map((group) => {
-          const isCollapsed = Boolean(collapsed[group.id])
+        {visibleGroups.map((group, index) => {
+          const isCollapsed = isGroupCollapsed(group)
+          const firstAdmin = Boolean(group.admin) && !visibleGroups.slice(0, index).some((g) => g.admin)
           return (
             <div key={group.id} data-nav-group={group.id} className="mb-3 scroll-mb-4 px-2.5 max-xl:px-2">
+              {firstAdmin ? (
+                <div className="mx-2.5 mb-3 mt-4 border-t border-white/[0.08] pt-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-600 max-xl:mx-0 max-xl:text-center">
+                  <span className="max-xl:hidden">Yönetim</span>
+                </div>
+              ) : null}
               <button
                 type="button"
-                onClick={() => toggleGroup(group.id)}
+                onClick={() => toggleGroup(group)}
                 aria-expanded={!isCollapsed}
                 title={group.label}
                 className="mb-1 flex w-full items-center gap-2 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500 hover:text-slate-300 max-xl:justify-center max-xl:px-0"
