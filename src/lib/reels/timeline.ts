@@ -56,6 +56,23 @@ export function speakable(text: string): string {
   return text.replace(/(?<!\p{L})([A-ZÇĞİÖŞÜ]{3,})(?!\p{L})/gu, (w) => acronym(w))
 }
 
+/**
+ * EKRAN YAZISI (Aralık 2026): seslendirme metnindeki okunuşlar («Ce He Pe», «Add») altyazıda
+ * haberdeki asıl yazımıyla («CHP», «ADD») gösterilir. Yalnız kaynak metinde geçen kısaltmalar geri çevrilir.
+ */
+export function screenCaptions(spoken: string, sources: Array<string | null | undefined>): string {
+  const words = new Set<string>()
+  for (const src of sources) for (const m of (src ?? '').matchAll(/(?<!\p{L})([A-ZÇĞİÖŞÜ]{2,})(?!\p{L})/gu)) words.add(m[1]!)
+  let out = spoken
+  for (const w of [...words].sort((a, b) => b.length - a.length)) {
+    const say = acronym(w)
+    if (say === w) continue
+    const re = new RegExp(`(?<!\\p{L})${say.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\p{L})`, 'gu')
+    out = out.replace(re, w)
+  }
+  return out
+}
+
 function firstSentence(text: string): string {
   const t = text.replace(/\s+/g, ' ').trim()
   const m = t.match(/^(.{20,}?[.!?])(\s|$)/)

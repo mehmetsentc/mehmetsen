@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useSearchParams } from 'next/navigation'
 import {
-  LayoutDashboard, Newspaper, Video, Users,
+  LayoutDashboard, Newspaper, Users,
   Bot, BarChart3, Clock, Settings,
   ArrowLeft, Zap, Shield, Radio, TrendingUp, Share2,
   BrainCircuit, ChevronDown, Flame, MapPin, Landmark, Globe,
@@ -13,15 +13,13 @@ import {
   Map, ShieldAlert, CloudRain, Leaf, Calendar, Bitcoin, BarChart2,
   Mail, Inbox, Archive, FileText, Network,
   ListTodo, BookOpen, GraduationCap, ScrollText, Layers,
-  LayoutGrid, Activity, SlidersHorizontal, Building2, Timer, Coins, Radar, Search, Images, Clapperboard, Megaphone, ListOrdered, Send, PanelLeftClose, PanelLeftOpen, type LucideIcon,
-  UserRound,
+  LayoutGrid, Activity, SlidersHorizontal, Building2, Timer, Coins, Radar, Search, Clapperboard, Mic2, Send, PanelLeftClose, PanelLeftOpen, type LucideIcon,
 } from 'lucide-react'
 import { getAdminCategoryGroups } from '@/constants/config'
 import { cn } from '@/lib/utils'
 import { useCmsAuth } from '@/hooks/useCmsAuth'
 import type { CmsPermission } from '@/types/cms'
 import { isMediaStudioEnabled } from '@/media-studio/featureFlag'
-import { MEDIA_STUDIO_HREF, insertMediaStudioNav } from '@/media-studio/nav'
 import { adminNewsService } from '@/services/adminNewsService'
 import { auth } from '@/lib/firebase/auth'
 import { getCachedStaffScope, scopeHasRight, subscribeStaffScope, type MyStaffScope } from '@/lib/cms/staffScopeClient'
@@ -100,6 +98,8 @@ interface NavItem {
   exact?: boolean
   /** ADMIN-UX-1: other paths that also highlight this entry (its sub-tabs). */
   matches?: string[]
+  /** bu öneklerde etkin sayılmaz (ör. Medya Merkezi, Seslendirme Stüdyosu sayfasında yanmaz) */
+  notMatches?: string[]
 }
 
 interface NavGroup {
@@ -149,15 +149,20 @@ const NAV_GROUPS: NavGroup[] = [
     id: 'media',
     label: 'Medya Merkezi',
     items: [
-      { href: '/admin/videos', label: 'Video Kütüphanesi', icon: Video, requiredPermissions: ['video:read'] },
-      { href: '/admin/video', label: 'Video Merkezi', icon: Clapperboard, requiredPermissions: ['social:view'], matches: ['/admin/video', '/admin/media-studio/reels', '/admin/social/reels'] },
-      // Banner reklamları: ekle / düzenle / kaldır, alanlara (slot) göre süz. Newsroom OS menüsünde kaybolmuştu.
+      // MEDYA-MERKEZI: tek giriş. Video üretimi, Reels, kütüphane, içe aktarma, stüdyolar ve ayarlar
+      // sayfanın üstündeki tek sekme satırında (AdminSectionTabs · «media»).
+      {
+        href: '/admin/video',
+        label: 'Medya Merkezi',
+        icon: Clapperboard,
+        requiredPermissions: ['social:view', 'video:read'],
+        matches: ['/admin/video', '/admin/videos', '/admin/media-studio', '/admin/reklam-studyosu', '/admin/liste-studyosu', '/admin/teknoloji-studyosu', '/admin/etkinlik-studyosu', '/admin/karakter-studyosu'],
+        notMatches: ['/admin/media-studio/reels/ayarlar'],
+      },
+      // Kategori sesleri, toplu ses atama, müzik deposu, sunucular — tek tıkla
+      { href: '/admin/media-studio/reels/ayarlar', label: 'Seslendirme Stüdyosu', icon: Mic2, requiredPermissions: ['social:view'] },
+      // Banner reklamları: ekle / düzenle / kaldır, alanlara (slot) göre süz.
       { href: '/admin/ads', label: 'Reklam Banner Alanları', icon: LayoutGrid, requiredPermissions: ['seo:edit'] },
-      { href: '/admin/reklam-studyosu', label: 'Reklam Stüdyosu', icon: Megaphone, requiredPermissions: ['social:view'] },
-      { href: '/admin/liste-studyosu', label: 'Liste Stüdyosu', icon: ListOrdered, requiredPermissions: ['social:view'] },
-      { href: '/admin/teknoloji-studyosu', label: 'Teknoloji Stüdyosu', icon: Cpu, requiredPermissions: ['social:view'] },
-      { href: '/admin/etkinlik-studyosu', label: 'Etkinlik Video Stüdyosu', icon: Calendar, requiredPermissions: ['social:view'] },
-      { href: '/admin/karakter-studyosu', label: 'Karakter Stüdyosu', icon: UserRound, requiredPermissions: ['social:view'] },
     ],
   },
   {
@@ -198,11 +203,6 @@ const NAV_GROUPS: NavGroup[] = [
       { href: '/admin/system-health', label: 'Sağlık ve Loglar', icon: Activity, requiredPermissions: ['system:settings', 'cron:read', 'logs:view'], matches: ['/admin/cron', '/admin/audit-logs'] },
     ],
   },
-]
-
-/** Media Studio routes (feature-flagged) added to the «Medya Merkezi» group. */
-const MEDIA_STUDIO_EXTRA: NavItem[] = [
-  { href: '/admin/media-studio/jobs', label: 'İşler ve Hatalar', icon: ListTodo, requiredPermissions: ['video:read'], matches: ['/admin/media-studio/failed'] },
 ]
 
 /** Phase 2: navigation for il/ilçe/kategori editors — only their own section. */
@@ -266,8 +266,9 @@ function NavItemRow({
   counts: Partial<Record<NonNullable<NavItem['countKey']>, number>>
 }) {
   const active =
-    isActive(pathname, search, item.href, item.exact) ||
-    (item.matches ?? []).some((m) => (m.endsWith('/') ? pathname.startsWith(m) : pathname === m || pathname.startsWith(`${m}/`)))
+    !(item.notMatches ?? []).some((m) => pathname === m || pathname.startsWith(`${m}/`)) &&
+    (isActive(pathname, search, item.href, item.exact) ||
+      (item.matches ?? []).some((m) => (m.endsWith('/') ? pathname.startsWith(m) : pathname === m || pathname.startsWith(`${m}/`))))
   const Icon = item.icon
   const count = item.countKey ? counts[item.countKey] : undefined
 
@@ -473,30 +474,14 @@ export function CMSSidebar() {
     () =>
       (staffScope?.scoped ? scopedNavGroups(staffScope) : NAV_GROUPS).map((group) => ({
         ...group,
-        items: insertMediaStudioNav(
-          [
-            ...group.items,
-            ...(group.id === 'media' && isMediaStudioEnabled() ? MEDIA_STUDIO_EXTRA : []),
-          ]
-            .map((item) =>
-              // Reels has one home: inside Medya Stüdyosu when it is on, else the social page
-              item.href === '/admin/social/reels' && isMediaStudioEnabled()
-                ? { ...item, href: '/admin/media-studio/reels', matches: ['/admin/social/reels'] }
-                : item
-            )
-            .filter(
-              (item) => !item.requiredPermissions || item.requiredPermissions.some((p) => can(p))
-            ),
-          group.id === 'media' && isMediaStudioEnabled() && can('video:read')
-            ? {
-                href: MEDIA_STUDIO_HREF,
-                label: 'İçe Aktar',
-                icon: Images,
-                requiredPermissions: ['video:read'],
-                exact: true,
-              }
-            : null
-        ),
+        items: group.items
+          .map((item) =>
+            // Reels has one home: inside Medya Stüdyosu when it is on, else the social page
+            item.href === '/admin/social/reels' && isMediaStudioEnabled()
+              ? { ...item, href: '/admin/media-studio/reels', matches: ['/admin/social/reels'] }
+              : item
+          )
+          .filter((item) => !item.requiredPermissions || item.requiredPermissions.some((p) => can(p))),
       })).filter((group) => group.items.length > 0),
     [can, staffScope]
   )

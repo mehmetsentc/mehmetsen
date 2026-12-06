@@ -2,7 +2,8 @@
 
 import { Suspense, useEffect, useState } from 'react'
 import { useParams, useSearchParams } from 'next/navigation'
-import Link from 'next/link'
+import { ReelTemplateGallery } from '@/components/admin/social/ReelTemplateGallery'
+import { getCategoryLabel } from '@/lib/newsMapper'
 import { Clapperboard, Loader2 } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import { AdminNewsEditor } from '@/components/admin/AdminNewsEditor'
@@ -19,6 +20,7 @@ function AdminNewsEditInner() {
   const isMobile = useIsMobileAdminViewport()
   const [post, setPost] = useState<Post | null>(null)
   const [loading, setLoading] = useState(true)
+  const [gallery, setGallery] = useState(false)
 
   useEffect(() => {
     if (!id) return
@@ -53,12 +55,29 @@ function AdminNewsEditInner() {
       <ArticleInsightsPanel articleId={post.id} />
       {post.status === 'published' ? (
         <div className="mb-3 flex justify-end px-4 md:px-0">
-          <Link
-            href={`/admin/media-studio/reels?newsId=${encodeURIComponent(post.id)}`}
+          <button
+            type="button"
+            onClick={() => setGallery(true)}
             className="inline-flex items-center gap-2 rounded-lg border border-[rgb(var(--color-border))] px-3 py-1.5 text-sm font-semibold"
           >
             <Clapperboard className="h-4 w-4" /> Reels oluştur
-          </Link>
+          </button>
+          {gallery ? (
+            <ReelTemplateGallery
+              onClose={() => setGallery(false)}
+              news={{
+                id: post.id,
+                title: post.title ?? '',
+                imageUrl: post.coverImageUrl || (post.mediaItems ?? []).find((m) => m.type === 'image')?.url || null,
+                category: post.categoryId ? getCategoryLabel(post.categoryId) : null,
+                videos: (post.mediaItems ?? []).filter((m) => m.type === 'video').length,
+                photos: (post.mediaItems ?? []).filter((m) => m.type === 'image').length,
+                categoryId: post.categoryId ?? null,
+                breaking: !!post.isBreaking,
+                summary: post.summary ?? null,
+              }}
+            />
+          ) : null}
         </div>
       ) : null}
       <AdminNewsEditor

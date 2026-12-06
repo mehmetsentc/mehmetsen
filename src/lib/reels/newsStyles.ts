@@ -240,8 +240,8 @@ function drawVurgu(ctx: SKRSContext2D, f: NewsStyleFrame) {
   if (f.mark) {
     ctx.save()
     ctx.globalAlpha *= 0.9
-    const h = 58
-    ctx.drawImage(f.mark, REEL_W - SAFE.right - h * (f.mark.width / f.mark.height) + 60, SAFE.top - 40, h * (f.mark.width / f.mark.height), h)
+    const h = 84
+    ctx.drawImage(f.mark, SAFE.x - 30, 44, h * (f.mark.width / f.mark.height), h)
     ctx.restore()
   }
   if (f.sensitive) sensitivePill(ctx, SAFE.top - 10, span(t, 0.2, 0.6) * (1 - span(t, 6, 6.6)))
@@ -315,8 +315,8 @@ function drawGazete(ctx: SKRSContext2D, f: NewsStyleFrame) {
   if (f.mark) {
     ctx.save()
     ctx.globalAlpha *= 0.85
-    const h = 64
-    ctx.drawImage(f.mark, REEL_W - SAFE.right - h * (f.mark.width / f.mark.height) + 70, SAFE.top - 34, h * (f.mark.width / f.mark.height), h)
+    const h = 84
+    ctx.drawImage(f.mark, SAFE.x - 30, 44, h * (f.mark.width / f.mark.height), h)
     ctx.restore()
   }
   if (f.sensitive) sensitivePill(ctx, SAFE.top + 70, span(t, 0.2, 0.6) * (1 - span(t, 6, 6.6)))

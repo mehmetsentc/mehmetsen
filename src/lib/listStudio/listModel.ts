@@ -10,7 +10,7 @@
  */
 import { EMPTY_RENDER, FILTERS, TRANSITIONS, newItemId, timeline, type Aspect, type EditAsset, type EditProject, type FilterPreset, type RenderState, type TextItem, type Transition, type VideoClip, type AudioItem } from '@/lib/edit/editProject'
 import { AD_TEXT_STYLES, AD_VOICES, AD_VOICE_IDS, type AdOverlay, type AdTextStyle, type AdVoiceId } from '@/lib/adStudio/adModel'
-import { MUSIC_PRESETS, TRANSITION_MS, type MusicPreset } from '@/lib/edit/editProject'
+import { MUSIC_PRESETS, TRANSITION_MS, voiceHoldMs, type MusicPreset } from '@/lib/edit/editProject'
 import { EVENT_TEMPLATES, TEMPLATE_INFO, dayLong, dayShort, isCardTemplate, subtitleChunks, type EventTemplate, type IntroLayout } from './eventTemplates'
 
 export const LIST_PROJECTS = 'listProjects'
@@ -460,7 +460,15 @@ export function transitionFor(list: Pick<ListProject, 'transition' | 'pack'>, pl
 export function eventMainMs(list: Pick<ListProject, 'voiceOn'>, item: ListItem): number {
   if (!item.media) return 0
   const len = item.media.outMs - item.media.inMs
-  if (item.media.kind !== 'image') return len
+  if (item.media.kind !== 'image') {
+    // SES-SÜRE (Aralık 2026): anlatım klipten uzunsa kaynak videonun devamı kullanılır (bütün videoda
+    // anlatım sonraki bölüme taşmasın). Kaynakta yer yoksa son kare tutulur (editFfmpeg holdMs).
+    if (!list.voiceOn || !item.voice) return len
+    const extras = (item.extras ?? []).reduce((a, m) => a + Math.max(0, m.outMs - m.inMs) - TRANSITION_MS, 0)
+    const need = item.narrStartMs + item.voice.durationMs + 1_200 - extras
+    const room = item.media.durationMs ? item.media.durationMs - item.media.inMs : len
+    return Math.max(len, Math.min(room, LIST_LIMITS.clipMaxMs, need))
+  }
   const need = list.voiceOn && item.voice && !(item.extras ?? []).length ? item.narrStartMs + item.voice.durationMs + 1_200 : 0
   return Math.min(LIST_LIMITS.clipMaxMs, Math.max(len, need))
 }
@@ -963,10 +971,10 @@ export function compileSegment(list: ListProject, seg: SegmentId, sfxUrl: (n: Sf
       // anlatım başlayınca klibin sesi kesilir: iki parça (ikincisi sessiz)
       clips = [
         baseClip('rm1', 'rm', media.inMs, media.inMs + narr, list.fit, { ...common, animIn: 'fade' }),
-        { ...baseClip('rm2', 'rm', media.inMs + narr, media.outMs, list.fit, { ...common, volume: 0, mute: true }), transition: 'none' },
+        { ...baseClip('rm2', 'rm', media.inMs + narr, media.inMs + mainMs, list.fit, { ...common, volume: 0, mute: true }), transition: 'none' },
       ]
     } else {
-      clips = [baseClip('rm', 'rm', media.inMs, media.outMs, list.fit, { ...common, animIn: 'fade' })]
+      clips = [baseClip('rm', 'rm', media.inMs, media.inMs + mainMs, list.fit, { ...common, animIn: 'fade' })]
     }
     // ek medyalar: aralarında pakete / seçime göre geçiş; anlatım başladıysa ek videoların sesi kısık
     ;(item.extras ?? []).slice(0, EXTRAS_MAX).forEach((m, k) => {
@@ -1084,7 +1092,8 @@ export function compileSegment(list: ListProject, seg: SegmentId, sfxUrl: (n: Sf
 export function segmentKey(list: ListProject, seg: SegmentId): string {
   const c = compileSegment(list, seg, (n) => n)
   if (!c) return 'none'
-  return fnv(JSON.stringify(['lseg2', list.aspect, c.project.clips, c.project.assets.map((a) => a.url), c.project.audio, c.project.texts.map((t) => [t.id, t.startMs, t.endMs]), [...c.overlays.entries()], c.duck]))
+  const hold = voiceHoldMs(timeline(c.project.clips).total, c.project.audio, c.project.assets)
+  return fnv(JSON.stringify(['lseg2', list.aspect, c.project.clips, c.project.assets.map((a) => a.url), c.project.audio, c.project.texts.map((t) => [t.id, t.startMs, t.endMs]), [...c.overlays.entries()], c.duck, ...(hold ? [{ hold }] : [])]))
 }
 export function listRenderKey(list: ListProject): string {
   return fnv(JSON.stringify(['lfin1', segmentIds(list).map((s) => segmentKey(list, s))]))

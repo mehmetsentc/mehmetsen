@@ -6,6 +6,7 @@ import 'server-only'
  * «Günün Öne Çıkanları» reel (renderDigest).
  */
 import { spawn } from 'node:child_process'
+import { logoFilterPrefix } from './watermark'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { createCanvas, GlobalFonts, loadImage, type Canvas, type Image, type SKRSContext2D } from '@napi-rs/canvas'
@@ -713,13 +714,18 @@ export function presenterCard(ctx: SKRSContext2D, p: { name: string; title?: str
 }
 
 /** Decode a video into full-frame RGBA frames (looped when short). */
-export async function* videoFrames(ffmpeg: string, file: string, n: number, w = REEL_W, h = REEL_H, fit?: { centerY: number }): AsyncGenerator<Uint8Array> {
+export async function* videoFrames(ffmpeg: string, file: string, n: number, w = REEL_W, h = REEL_H, fit?: { centerY: number } | { box: { top: number; h: number } }): AsyncGenerator<Uint8Array> {
   // REELS-11: fast scaler — the frame is redrawn under text anyway; big sources were the slow part
-  const fill = `fps=${REEL_FPS},scale=${w}:${h}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${w}:${h}`
+  const logo = await logoFilterPrefix(ffmpeg, file) // başka kanal logosu silinir
+  const fill = `${logo}fps=${REEL_FPS},scale=${w}:${h}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${w}:${h}`
   // Haber tarzları: yatay video kırpılmaz — tam genişlik, bulanık / koyu zemin üstünde
-  const contain = fit
-    ? `fps=${REEL_FPS},split[a][b];[a]scale=${Math.round(w / 8)}:${Math.round(h / 8)}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${Math.round(w / 8)}:${Math.round(h / 8)},boxblur=6:2,scale=${w}:${h}:flags=fast_bilinear,eq=brightness=-0.18[bg];[b]scale=${w}:-2:flags=fast_bilinear[fg];[bg][fg]overlay=0:'max(0,min(H-h,${Math.round(h * fit.centerY)}-h/2))'`
-    : ''
+  const bgBlur = `${logo}fps=${REEL_FPS},split[a][b];[a]scale=${Math.round(w / 8)}:${Math.round(h / 8)}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${Math.round(w / 8)}:${Math.round(h / 8)},boxblur=6:2,scale=${w}:${h}:flags=fast_bilinear,eq=brightness=-0.18[bg]`
+  // GÖRSEL KUTUSU (Aralık 2026): yatay video üstten başlayan büyük kutuya (yazının üstüne kadar) hafif kırpılarak
+  const contain = !fit
+    ? ''
+    : 'box' in fit
+      ? `${bgBlur};[b]scale=${w}:${Math.round(fit.box.h)}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${w}:${Math.round(fit.box.h)}[fg];[bg][fg]overlay=0:${Math.round(fit.box.top)}`
+      : `${bgBlur};[b]scale=${w}:-2:flags=fast_bilinear[fg];[bg][fg]overlay=0:'max(0,min(H-h,${Math.round(h * fit.centerY)}-h/2))'`
   const proc = spawn(ffmpeg, [
     '-v', 'error', '-stream_loop', '-1', '-i', file, '-t', (n / REEL_FPS).toFixed(3),
     ...(fit ? ['-filter_complex', contain] : ['-vf', fill]),
@@ -794,6 +800,27 @@ export function spawnEncoder(ffmpeg: string, a: { voice: string; bed: string | n
       if (code !== 0) throw new Error(`reels: ffmpeg failed (${code}): ${err.slice(-400)}`)
     },
   }
+}
+
+/**
+ * YAPAY ZEKÂ SESİ ETİKETİ (Aralık 2026): seslendirme yapay zekâ ile üretildiyse videonun üstünde,
+ * «N» işaretinin sağında küçük not. Meta ve TikTok gerçekçi yapay zekâ sesinin belirtilmesini ister;
+ * izleyiciye de açık olur. Paylaşım açıklamasına `AI_VOICE_CAPTION_LINE` eklenir.
+ */
+export const AI_VOICE_LABEL = 'Yapay zekâ seslendirmesi'
+export function drawAiVoiceBadge(ctx: SKRSContext2D, alpha = 1, x = SAFE.x - 30 + 84 + 14, cy = 44 + 42): void {
+  if (alpha <= 0) return
+  ctx.save()
+  ctx.globalAlpha *= alpha
+  ctx.font = `22px ${FONT_MD}`
+  ctx.textBaseline = 'middle'
+  const tw = ctx.measureText(AI_VOICE_LABEL).width
+  roundRectPath(ctx, x, cy - 19, tw + 28, 38, 19)
+  ctx.fillStyle = 'rgba(0,0,0,0.42)'
+  ctx.fill()
+  ctx.fillStyle = 'rgba(255,255,255,0.92)'
+  ctx.fillText(AI_VOICE_LABEL, x + 14, cy + 1)
+  ctx.restore()
 }
 
 export function newCanvas(): { canvas: Canvas; ctx: SKRSContext2D } {

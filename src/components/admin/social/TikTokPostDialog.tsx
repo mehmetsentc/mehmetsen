@@ -77,7 +77,8 @@ export function TikTokPostDialog({
   const [commercial, setCommercial] = useState(false)
   const [yourBrand, setYourBrand] = useState(false)
   const [brandedContent, setBrandedContent] = useState(false)
-  const [aiGenerated, setAiGenerated] = useState(false)
+  // YAPAY ZEKÂ SESİ ETİKETİ: haber videolarının seslendirmesi yapay zekâ sesidir; işaret açık gelir, editör kapatabilir
+  const [aiGenerated, setAiGenerated] = useState(true)
   const [title, setTitle] = useState('')
   const [consent, setConsent] = useState(false)
 
@@ -346,7 +347,7 @@ export function TikTokPostDialog({
 
           <label className="flex items-center gap-1.5 text-xs">
             <input type="checkbox" checked={aiGenerated} onChange={(e) => setAiGenerated(e.target.checked)} />
-            Video yapay zekâ ile üretildi (sunucu / seslendirme)
+            Video yapay zekâ ile üretildi (sunucu / seslendirme) — seslendirmeli videolarda açık bırakın
           </label>
 
           <label className="flex items-start gap-1.5 text-xs">

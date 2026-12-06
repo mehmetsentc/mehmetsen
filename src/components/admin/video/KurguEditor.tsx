@@ -69,6 +69,7 @@ import {
   renderKeyFor,
   renderProblem,
   timeline,
+  voiceHoldMs,
   type Aspect,
   type AudioItem,
   type Crop,
@@ -564,6 +565,9 @@ type TL = ReturnType<typeof timeline>
 
 function Player(props: { d: Draft; assets: Map<string, EditAsset>; tl: TL; t: number; setT: (n: number) => void; playing: boolean; setPlaying: (b: boolean) => void; sel: Sel; onSelectText: (id: string) => void; onMoveText: (id: string, x: number, y: number) => void }) {
   const { d, assets, tl, t } = props
+  // seslendirme kliplerden uzunsa önizleme de son karede ses bitene kadar sürer (dışa aktarmayla aynı)
+  const playEnd = tl.total + voiceHoldMs(tl.total, d.audio, [...assets.values()])
+  const holding = !!d.clips.length && t >= tl.total
   const boxRef = useRef<HTMLDivElement>(null)
   const vidRef = useRef<HTMLVideoElement>(null)
   const voiceRefs = useRef(new Map<string, HTMLAudioElement>())
@@ -599,22 +603,22 @@ function Player(props: { d: Draft; assets: Map<string, EditAsset>; tl: TL; t: nu
     v.playbackRate = clip.speed
     v.volume = Math.min(1, clip.mute ? 0 : clip.volume)
     v.muted = clip.mute || clip.volume === 0
-    if (!props.playing) {
-      if (Math.abs(v.currentTime - srcSec) > 0.05) v.currentTime = srcSec
+    if (!props.playing || holding) {
+      if (!holding && Math.abs(v.currentTime - srcSec) > 0.05) v.currentTime = srcSec
       v.pause()
     } else {
       if (Math.abs(v.currentTime - srcSec) > 0.35) v.currentTime = srcSec
       void v.play().catch(() => undefined)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clip?.id, asset?.url, props.playing, props.playing ? 0 : srcSec, clip?.speed, clip?.volume, clip?.mute])
+  }, [clip?.id, asset?.url, props.playing, props.playing ? 0 : srcSec, clip?.speed, clip?.volume, clip?.mute, holding])
 
   // clock
   const tRef = useRef(t)
   tRef.current = t
   useEffect(() => {
     if (!props.playing) return
-    if (tRef.current >= tl.total - 30) props.setT(0)
+    if (tRef.current >= playEnd - 30) props.setT(0)
     let raf = 0
     let last = performance.now()
     const tick = (now: number) => {
@@ -632,8 +636,8 @@ function Player(props: { d: Draft; assets: Map<string, EditAsset>; tl: TL; t: nu
         const fromVideo = tl.starts[i]! + ((v.currentTime * 1000 - c.inMs) / c.speed)
         if (Math.abs(fromVideo - next) < 400) next = Math.max(cur, fromVideo)
       }
-      if (next >= tl.total) {
-        props.setT(tl.total)
+      if (next >= playEnd) {
+        props.setT(playEnd)
         props.setPlaying(false)
         return
       }
@@ -643,7 +647,7 @@ function Player(props: { d: Draft; assets: Map<string, EditAsset>; tl: TL; t: nu
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.playing, tl.total, d.clips])
+  }, [props.playing, tl.total, playEnd, d.clips])
 
   // voice-over preview
   useEffect(() => {

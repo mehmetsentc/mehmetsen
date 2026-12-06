@@ -72,7 +72,7 @@ export function ReelsStudioSettings() {
         <a href="/admin/media-studio/reels" className="inline-flex items-center gap-1.5 text-sm font-bold text-red-700 hover:underline dark:text-red-300">
           <ArrowLeft className="h-4 w-4" /> Reels Stüdyosu
         </a>
-        <h1 className="text-2xl font-extrabold">Stüdyo ayarları</h1>
+        <h1 className="text-2xl font-extrabold">Seslendirme Stüdyosu</h1>
         <span className="text-sm text-[rgb(var(--color-muted))]">Bütün haber videolarında geçerli varsayılanlar</span>
       </header>
 

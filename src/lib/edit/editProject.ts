@@ -203,6 +203,29 @@ export function timeline(clips: Array<Pick<VideoClip, 'inMs' | 'outMs' | 'speed'
   return { starts, ends, overlaps, total: clips.length ? t : 0 }
 }
 
+/**
+ * SES-SÜRE (Aralık 2026): seslendirme kliplerden uzunsa video sesten önce bitmesin diye son kare
+ * tutulur. Dönen değer: kliplerin sonuna eklenecek bekleme (ms). Ses süresi item.endMs ya da
+ * seslendirme dosyasının ölçülmüş süresinden (asset.durationMs) gelir; toplam 3 dakikayı aşmaz.
+ */
+export const VOICE_TAIL_MS = 600
+export function voiceHoldMs(
+  clipsTotal: number,
+  audio: Array<Pick<AudioItem, 'kind' | 'assetId' | 'startMs' | 'endMs'>>,
+  assets: Array<Pick<EditAsset, 'id' | 'durationMs'>>,
+): number {
+  if (clipsTotal <= 0) return 0
+  let end = 0
+  for (const a of audio) {
+    if (a.kind !== 'voice') continue
+    const len = a.endMs != null ? a.endMs - a.startMs : (assets.find((x) => x.id === a.assetId)?.durationMs ?? 0)
+    if (len > 0) end = Math.max(end, a.startMs + len)
+  }
+  if (!end) return 0
+  const need = Math.min(MAX_TOTAL_MS, end + VOICE_TAIL_MS)
+  return Math.max(0, Math.round(need - clipsTotal))
+}
+
 // ── validation ───────────────────────────────────────────────────────────────
 
 const ID_RE = /^[a-z0-9]{4,16}$/
@@ -372,7 +395,9 @@ export function renderProblem(p: Pick<EditProject, 'clips'>): string | null {
 /** Deterministic key of everything that changes the output (FNV-1a, 12 hex). */
 export function renderKeyFor(p: Pick<EditProject, 'aspect' | 'clips' | 'texts' | 'audio' | 'closing' | 'assets'>): string {
   const urls = new Map(p.assets.map((a) => [a.id, a.url]))
-  const s = JSON.stringify(['kurgu1', p.aspect, p.closing, p.clips.map((c) => ({ ...c, url: urls.get(c.assetId) })), p.texts, p.audio.map((a) => ({ ...a, url: a.assetId ? urls.get(a.assetId) : null }))])
+  // ses bekleme yalnız gerektiğinde anahtara girer: eski (sesi kesik) çıktılar yeniden üretilir, diğerleri aynı kalır
+  const hold = voiceHoldMs(timeline(p.clips).total, p.audio, p.assets)
+  const s = JSON.stringify(['kurgu1', p.aspect, p.closing, p.clips.map((c) => ({ ...c, url: urls.get(c.assetId) })), p.texts, p.audio.map((a) => ({ ...a, url: a.assetId ? urls.get(a.assetId) : null })), ...(hold ? [{ hold }] : [])])
   let h1 = 0x811c9dc5
   let h2 = 0x01000193
   for (let i = 0; i < s.length; i++) {

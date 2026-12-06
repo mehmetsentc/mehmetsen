@@ -15,7 +15,7 @@ import 'server-only'
  * Idempotent: an existing reel with the same options is reused unless force.
  */
 import { splitBackgroundSection } from '@/lib/ai/editorial/followUp'
-import { classifySensitivity, neutralizeSocialText } from '@/lib/social/sensitiveNews'
+import { avoidIncidentFootage, classifySensitivity, neutralizeSocialText } from '@/lib/social/sensitiveNews'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import type { VideoSignature } from './reelTheme'
@@ -34,7 +34,8 @@ import { isReelMusic, isReelOutro, type ReelIntro, type ReelMusic, type ReelOutr
 import { recordReel } from './reelLibrary'
 import { renderReel, type ReelMedia } from './renderReel'
 import { synthesizeReelVoiceEx } from './voice'
-import { chooseVideoStyle, fallbackTemplate, isReelTemplateId, recommendTemplate, reelTemplate, templateHasVoice, type ReelTemplate, type ReelTemplateId } from './reelTemplates'
+import { screenCaptions } from './timeline'
+import { defaultTemplateFor, fallbackTemplate, isReelTemplateId, recommendTemplate, reelTemplate, templateHasVoice, type ReelTemplate, type ReelTemplateId } from './reelTemplates'
 import { clampRate, isValidVoiceName } from './voiceRules'
 import { getReelVoiceSettings } from './voiceSettings'
 import { cityAccentFor, citySlugOf, resolveCityBranding } from './cityBranding'
@@ -224,6 +225,17 @@ export type ReelBuildOptions = {
   musicTrackId?: string | null
   /** İmza: NaHaber (varsayılan) · imzasız · özel ad. NaHaber dışı imzalı video ayrı dosyaya yazılır, haberin videosu değişmez. */
   signature?: VideoSignature | null
+  /**
+   * YEREL ÖRNEK (Aralık 2026): video yalnız bu dosya yoluna yazılır — Storage'a, kütüphaneye, kapağa
+   * dokunulmaz; dış video Storage'a kopyalanmaz; ücretli Gemini sesi kullanılmaz. Canlıdan önce örnek görmek için.
+   */
+  localOut?: string | null
+  /** YEREL ÖRNEK: TTS anahtarı olmayan makinede geçici yerel ses (yalnız localOut ile kullanılır). */
+  localVoice?: ((text: string) => Promise<Buffer>) | null
+  /** YEREL ÖRNEK: Firestore'dan okunmuş haber belgesi (yalnız localOut ile kullanılır). */
+  localDoc?: Record<string, unknown> | null
+  /** İç kullanım: seslendirme kotası dolduğu için seslendirmesiz yedek şablonla yeniden üretim. */
+  quotaFallback?: boolean
 }
 
 export type ReelBuildResult = {
@@ -373,7 +385,7 @@ export async function planReel(src: ReelSource, opts: ReelBuildOptions = {}, one
     // HIZ (3 Ara 2026): bütün kategori ve illerde standart konuşma hızı (1,0); yalnız stüdyoda elle seçilen hız değiştirir
     rate: (opts.rate != null ? clampRate(opts.rate) : null) ?? STANDARD_SPEECH_RATE,
     // atanmış kategori sesi varsa o ses konuşur (Gemini devreye girmez)
-    gemini: !fixedVoice && !isValidVoiceName(opts.voice) && settings.geminiEnabled && persona.useGemini && persona.geminiStyle
+    gemini: !opts.localOut && !fixedVoice && !isValidVoiceName(opts.voice) && settings.geminiEnabled && persona.useGemini && persona.geminiStyle
       ? { style: tone.prompt, voice: persona.geminiVoice, budgetUsd: settings.geminiMonthlyUsd ?? 10 }
       : null,
     tone: toneId,
@@ -553,11 +565,34 @@ function styleOf(v: unknown): ReelStyle {
   return v === 'magazin' || v === 'spor' || v === 'analiz' ? v : 'haber'
 }
 
+/**
+ * KOTA YEDEĞİ (Aralık 2026): ücretsiz seslendirme kotası dolunca (TtsQuotaError) video hiç üretilmiyor,
+ * otomatik paylaşım duruyordu. Artık aynı haber seslendirmesiz «Altyazılı Haber» şablonuyla üretilir
+ * (TTS harcamaz, ücret yok; haberin fotoğraf/videoları müzik altında altyazıyla) ve sonuca not düşülür.
+ */
+export const QUOTA_FALLBACK_NOTE = 'Ücretsiz seslendirme kotası doldu; video seslendirmesiz, altyazılı şablonla üretildi (videolu haberde orijinal sesle; siyaset, son dakika, yerel ve hassas haberde müziksiz).'
 export async function buildReelForNews(newsId: string, opts: ReelBuildOptions = {}): Promise<ReelBuildResult> {
+  return withQuotaFallback(newsId, opts, buildReelForNewsOnce)
+}
+export async function withQuotaFallback<R extends { note?: string }>(newsId: string, opts: ReelBuildOptions, once: (id: string, o: ReelBuildOptions) => Promise<R>): Promise<R> {
+  try {
+    return await once(newsId, opts)
+  } catch (err) {
+    if (!isQuotaError(err) || opts.dryRun || opts.template === 'altyazili') throw err
+    console.warn('[reels] TTS kotası doldu → Altyazılı Haber ile yeniden deneniyor', newsId)
+    const r = await once(newsId, { ...opts, template: 'altyazili', quotaFallback: true })
+    return { ...r, note: [QUOTA_FALLBACK_NOTE, r.note].filter(Boolean).join(' ') }
+  }
+}
+export const isQuotaError = (err: unknown): boolean => err instanceof Error && err.name === 'TtsQuotaError'
+
+async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {}): Promise<ReelBuildResult> {
+  if (opts.localOut) opts = { ...opts, force: true }
   if (!reelsEnabled()) throw new Error('reels: SOCIAL_REELS_ENABLED=false')
-  const snap = await getAdminFirestore().collection(Collections.NEWS).doc(newsId).get()
-  if (!snap.exists) throw new Error('reels: news not found')
-  const d = snap.data() as Record<string, unknown>
+  const localDoc = opts.localOut ? opts.localDoc ?? null : null
+  const snap = localDoc ? null : await getAdminFirestore().collection(Collections.NEWS).doc(newsId).get()
+  if (snap && !snap.exists) throw new Error('reels: news not found')
+  const d = (localDoc ?? snap!.data()) as Record<string, unknown>
   if (str(d.status) !== 'published') throw new Error('reels: news is not published')
   // MÜZİK-SEÇİMİ (27.11.2026): hassas/ağır haberde otomatik müzik kapatma KALDIRILDI (yanlış tespit:
   // «veda etti» ölüm sanılıyordu). Müzikli / müziksiz kararını editör onay ekranında verir.
@@ -587,15 +622,21 @@ export async function buildReelForNews(newsId: string, opts: ReelBuildOptions = 
   // AI MEDYA EDİTÖRÜ (Aralık 2026): «Otomatik» tarz haberin malzemesine göre — videolu haber orijinal
   // sesiyle altyazılı, 3+ görsel / video altyazılı montaj; az malzemede kategori kartı. «kart» = kategori kartı zorla.
   const autoish = opts.template === undefined || opts.template === 'auto'
-  const autoStyle = autoish && !opts.videoItemId && src.mediaAllowed
-    ? chooseVideoStyle({
-        videos: src.videoFiles?.length ?? (src.videoUrl ? 1 : 0),
-        photos: (src.imageUrl ? 1 : 0) + (src.imageUrls?.length ?? 0),
-        sensitive: classifySensitivity({ title: src.headline, summary: src.summary }).level >= 2,
-        breaking: src.breaking,
-      })
-    : null
+  const storySensitive = avoidIncidentFootage({ title: src.headline, summary: src.summary })
+  // KATEGORİ KURALI (Aralık 2026): şablon seçilmediyse kategori / son dakika / hassasiyet / malzemeye göre
+  const rule = defaultTemplateFor({
+    videos: src.mediaAllowed ? src.videoFiles?.length ?? (src.videoUrl ? 1 : 0) : 0,
+    photos: src.mediaAllowed ? (src.imageUrl ? 1 : 0) + (src.imageUrls?.length ?? 0) : 0,
+    sensitive: storySensitive,
+    breaking: src.breaking,
+    categoryId: src.categoryId,
+  })
+  const autoStyle = autoish && !opts.videoItemId && src.mediaAllowed && rule.template !== 'kart' ? rule.template : null
   const categoryCard = opts.template === 'kart' || (autoish && !opts.videoItemId && !autoStyle)
+  // HASSAS HABER: kartta olay anı videosu (kaza, şiddet) kullanılmaz; fotoğraf ya da düz kart
+  if (categoryCard && storySensitive && !opts.videoItemId) src = { ...src, videoUrl: null, videoFiles: [], videoHls: false, videoOrigin: null }
+  // KOTA YEDEĞİ: videolu haber kendi sesiyle altyazılı (müzik eklenmez)
+  if (opts.quotaFallback && opts.template === 'altyazili' && src.mediaAllowed && src.videoUrl) opts = { ...opts, template: 'altyazili_orijinal' }
   const layout: Layout = categoryCard ? 'kategori' : isLayout(opts.layout) ? opts.layout : isLayout(settings.layout) ? settings.layout : 'dinamik'
   const slug = str(d.slug) || null
   const cityAccent = cityAccentFor(settings.cityBranding, src.citySlug, src.breaking)
@@ -606,6 +647,11 @@ export async function buildReelForNews(newsId: string, opts: ReelBuildOptions = 
   // YABANCI DİL: ayrı dosyaya yazılır; Türkçe ana video ve kütüphane kaydı değişmez
   const langCode = isReelLang(opts.lang) ? opts.lang : null
   const hasStudioChoice = !!(langCode || opts.voice || opts.rate != null || opts.personaId || opts.intro || opts.outro || opts.music || opts.voiceText || opts.layout || opts.template || opts.videoItemId || opts.musicChoice)
+  // KATEGORİ KURALI: müziksiz kategoriler (hassas, son dakika, siyaset, yerel) editör «Müzikli» demedikçe
+  // müziksiz; kota yedeğinde de aynı kural geçerli (siyaset / hassas habere müzik eklenmez)
+  if ((autoish || opts.quotaFallback) && opts.musicChoice == null && rule.music === 'off') {
+    opts = { ...opts, musicChoice: 'off', ...(isReelMusic(opts.music) && opts.music !== 'auto' ? {} : { music: 'none' }) }
+  }
   const bucket = getAdminStorage().bucket(BUCKET)
   // İMZA: NaHaber dışı imzalı video haberin ana videosunun üzerine yazılmaz (kütüphane / akış NaHaber videosunu kullanır)
   const sig = opts.signature && opts.signature.mode !== 'nahaber' ? opts.signature : null
@@ -653,7 +699,11 @@ export async function buildReelForNews(newsId: string, opts: ReelBuildOptions = 
       : null
   const tpl: ReelTemplate | null = tplId ? reelTemplate(!hasStoryVideo && reelTemplate(tplId).needsVideoAudio ? fallbackTemplate(tplId) : tplId) : null
   // seslendirme tarzı «müziksiz» dediyse (vefat, afet) şablon müziği eklenmez
-  const plan: ReelPlan = tpl && !isReelMusic(opts.music) && planned.music !== 'none' ? { ...planned, music: tpl.music } : planned
+  // stüdyo her zaman en az «auto» gönderir: «auto» seçim sayılmaz, şablonun müziği (ör. Orijinal Ses → 'none') geçerli olur
+  const noMusicChoice = !isReelMusic(opts.music) || opts.music === 'auto'
+  const tplPlan: ReelPlan = tpl && noMusicChoice && planned.music !== 'none' ? { ...planned, music: tpl.music } : planned
+  // editör onay ekranında «Müzikli» dediyse müziksiz okunan tonlarda (vefat, afet) da müzik çalar
+  const plan: ReelPlan = opts.musicChoice === 'on' && tplPlan.music === 'none' && !(tpl && tpl.music === 'none') ? { ...tplPlan, music: 'auto' } : tplPlan
   const withVoice = !tpl || templateHasVoice(tpl)
   // MÜZİK DEPOSU: stüdyoda müzik seçilmediyse haberin kategorisine atanmış müzik (yoksa «Tüm kategoriler»,
   // o da yoksa stok altyapı). Müziksiz şablonlar / «Müziksiz» seçimi dokunulmaz; vefat gibi müziksiz
@@ -708,11 +758,13 @@ export async function buildReelForNews(newsId: string, opts: ReelBuildOptions = 
   }
 
   // REELS-T1: templates without a voice-over spend no TTS
-  const spoken = withVoice
+  const spoken = withVoice && opts.localOut && opts.localVoice
+    ? { wav: await opts.localVoice(plan.voiceText), engine: undefined, note: '' }
+    : withVoice
     ? await synthesizeReelVoiceEx(plan.voiceText, AbortSignal.timeout(40_000), { voice: plan.voice, rate: plan.rate, mood: plan.mood ?? 'lively', gemini: plan.gemini })
     : { wav: null, engine: undefined, note: '' }
   const sceneTmps: string[] = []
-  const resolved = await resolveReelMedia(src, newsId, newsId)
+  const resolved = await resolveReelMedia(src, newsId, opts.localOut ? null : newsId)
   let media = resolved.media
   const tmp = resolved.tmp
   try {
@@ -731,6 +783,7 @@ export async function buildReelForNews(newsId: string, opts: ReelBuildOptions = 
       intro: plan.intro,
       outro: plan.outro,
       music: plan.music,
+      ...(opts.musicChoice === 'off' ? { musicOff: true } : {}),
       ...(lib ? { musicFile: lib.file, musicVolume: lib.volume } : {}),
       presenter,
       presenterCharacter: presenterPng ? { png: presenterPng } : null,
@@ -743,7 +796,7 @@ export async function buildReelForNews(newsId: string, opts: ReelBuildOptions = 
       })() } : {}),
       ...(sig ? { signature: sig } : {}),
       // REELS-13: the spoken script as on-screen captions (sentence by sentence)
-      captions: plan.voiceText,
+      captions: screenCaptions(plan.voiceText, [src.headline, src.summary, src.body]),
       accent: plan.accent,
       sensitive: classifySensitivity({ title: src.headline, summary: src.summary }).level >= 2,
       ...(tpl ? { audioMode: tpl.audioMode, textStyle: tpl.textStyle } : {}),
@@ -756,12 +809,13 @@ export async function buildReelForNews(newsId: string, opts: ReelBuildOptions = 
     try {
       if (tpl?.textStyle === 'scenes') {
         // ALTYAZILI HABER: haberin bütün videoları ve fotoğrafları sahne sahne
-        const sm = await sceneMediaFor(src, newsId, media)
+        const sm = await sceneMediaFor(src, newsId, media, !!opts.localOut)
         sceneTmps.push(...sm.tmps)
         if (!sm.list.length) throw new Error('reels: altyazılı haber için görsel / video yok')
         const { renderScenes } = await import('./renderScenes')
         const out = await renderScenes({ ...reelInput(media), sceneMedia: sm.list, audioMode: tpl.audioMode })
-        if ((tpl.audioMode === 'video_only' || tpl.audioMode === 'video5_then_voice') && !out.usedOriginalSound) {
+        // not yalnız videolu habere düşülür (yalnız fotoğraflı haberde «videoda ses yok» yanıltıcı)
+        if ((tpl.audioMode === 'video_only' || tpl.audioMode === 'video5_then_voice') && !out.usedOriginalSound && sm.list.some((x) => x.kind === 'video')) {
           sceneNote = tpl.audioMode === 'video5_then_voice'
             ? 'Videoda duyulur ses yok; seslendirme sıfırdan başladı.'
             : 'Videoda duyulur ses yok; video haber müziğiyle hazırlandı.'
@@ -774,6 +828,11 @@ export async function buildReelForNews(newsId: string, opts: ReelBuildOptions = 
       media = (await resolveReelMedia({ ...src, videoUrl: null }, `${newsId}-p`)).media
       r = await renderReel(reelInput(media))
       videoFallback = true
+    }
+    if (opts.localOut) {
+      await fs.writeFile(opts.localOut, r.mp4)
+      const note = [spoken.note, videoFallback ? 'Haberin videosu zamanında işlenemedi; Reels fotoğraflarla üretildi.' : null, sceneNote].filter(Boolean).join(' ')
+      return { ...base, url: opts.localOut, coverUrl: null, reused: false, seconds: r.seconds, media: media.kind, engine: spoken.engine, ...(note ? { note } : {}) }
     }
     await file.save(r.mp4, {
       resumable: false,
@@ -819,7 +878,7 @@ export async function buildReelForNews(newsId: string, opts: ReelBuildOptions = 
  * ALTYAZILI HABER malzemesi: haberin bütün video dosyaları (indirilir, süre / ses / boyut ölçülür)
  * ve fotoğrafları. İlk video `resolveReelMedia` ile zaten indirildiyse yeniden indirilmez.
  */
-async function sceneMediaFor(src: ReelSource, newsId: string, first: ReelMedia): Promise<{ list: import('./renderScenes').SceneMedia[]; tmps: string[] }> {
+async function sceneMediaFor(src: ReelSource, newsId: string, first: ReelMedia, noStore = false): Promise<{ list: import('./renderScenes').SceneMedia[]; tmps: string[] }> {
   const { resolveFfmpegPath } = await import('./reelTheme')
   const { probeMedia } = await import('./renderDynamic')
   const ffmpeg = await resolveFfmpegPath()
@@ -831,7 +890,7 @@ async function sceneMediaFor(src: ReelSource, newsId: string, first: ReelMedia):
     let filePath: string | null = null
     if (i === 0 && first.kind === 'video' && v.url === src.videoUrl) filePath = first.path
     else {
-      const got = await prepareSourceVideo({ url: v.url, origin: v.origin, hls: v.hls, tag: `${newsId}-s${i}`, storeKey: `${newsId}_s${i}` }).catch(() => null)
+      const got = await prepareSourceVideo({ url: v.url, origin: v.origin, hls: v.hls, tag: `${newsId}-s${i}`, storeKey: noStore ? null : `${newsId}_s${i}` }).catch(() => null)
       if (got?.ok) {
         filePath = got.path
         tmps.push(got.path)

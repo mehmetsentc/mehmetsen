@@ -22,10 +22,11 @@ import { readingSeconds, type ReelAudioMode, type ReelTextStyle } from './reelTe
 import {
   FONT_MD, FONT_XB, RED, SAFE, STYLE_ACCENT, WHITE,
   audioDir, bedPath, brandBackground, clamp01, drawCover, ensureFonts, loadBrand, newCanvas,
-  resolveFfmpegPath, resolveMusic, roundRectPath, span, videoFrames, brandWord, brandWordWidth, signatureBrand, miniEndCard,
+  resolveFfmpegPath, resolveMusic, roundRectPath, span, videoFrames, brandWord, drawAiVoiceBadge, brandWordWidth, signatureBrand, miniEndCard,
   type Brand, type ReelOutro, type ReelStyle,
 } from './reelTheme'
 import type { ReelInput, ReelResult } from './renderReel'
+import { focusOf } from './renderCategory'
 import { summaryOptions } from './headlineCard'
 import { sentencesOf } from './director'
 import { drawNewsStyle, flashAlpha, isNewsStyle, slideTransitionOf, transitionSeconds, wordChunks } from './newsStyles'
@@ -49,6 +50,8 @@ const VIDEO_INTRO_MAX_S = 6
 /** REELS-T1: typing speed of the typewriter text (characters per second). */
 const TYPE_CPS = 26
 const TICKER_H = 84
+/** Aralık 2026 kullanıcı kararı: kayan bant gösterilmez. */
+const SHOW_TICKER = false
 /** REELS-16: «intro» text style — the headline is up only for these seconds, then the video is clean. */
 export const INTRO_HEAD_S = 3
 const TICKER_PX_S = 210
@@ -163,6 +166,19 @@ function logoBlock(ctx: SKRSContext2D, brand: Brand, x: number, y: number, scale
   ctx.restore()
 }
 
+/** Üstte yalnız «N» işareti (küçük, köşede; ekranı aşağı itmez). */
+const MARK_SIZE = 84
+const MARK_Y = 44
+function markOnly(ctx: SKRSContext2D, brand: Brand, x: number, y: number): void {
+  if (brand.sig && !brand.sig.name) return
+  ctx.save()
+  ctx.shadowColor = 'rgba(0,0,0,0.55)'
+  ctx.shadowBlur = 12
+  ctx.shadowOffsetY = 2
+  ctx.drawImage(brand.mark, x, y, MARK_SIZE, MARK_SIZE)
+  ctx.restore()
+}
+
 /** Width of logoBlock at a scale (for centring). */
 function logoWidth(ctx: SKRSContext2D, brand: Brand, scale = 1): number {
   return Math.round(92 * scale) + 10 * scale + Math.min(640 * scale, brandWordWidth(ctx, brand, Math.round(54 * scale)))
@@ -201,9 +217,28 @@ function kicker(ctx: SKRSContext2D, left: string, right: string, rightColor: str
  * REELS-9 photo: an upright photo fills the frame; a landscape photo is shown whole
  * (full width, gentle zoom) over a blurred, darkened copy of itself — never cropped to a strip.
  */
-type Slide = { img: Image; blur: Canvas | null }
+type Slide = { img: Image; blur: Canvas | null; focus: { x: number; y: number } }
+/**
+ * GÖRSEL KUTUSU (Aralık 2026, kullanıcı geri bildirimi «resim küçük kalıyor, yazılar resmi kapatıyor»):
+ * yatay fotoğraf / video üstteki N logosunun altından başlar ve yazı bloğunun hemen üstünde biter;
+ * ekranın büyük kısmını kaplar, odak noktası (yüz / konu) korunarak yalnız kenarlardan hafif kırpılır.
+ */
+export const PHOTO_TOP = 150
+const PHOTO_MIN_H = 760
+const PHOTO_MAX_H = 1080
+let photoBox = { top: PHOTO_TOP, h: 900 }
+/** Yazı bloğunun en üst noktasına göre fotoğraf kutusu (yazı fotoğrafın üstüne binmez). */
+export function photoBoxFor(textTop: number): { top: number; h: number } {
+  return { top: PHOTO_TOP, h: Math.max(PHOTO_MIN_H, Math.min(PHOTO_MAX_H, textTop - 36 - PHOTO_TOP)) }
+}
+/** Odak noktası (0–1, görsel içinde) → drawCover kaydırması (0–1, artan pay içinde). */
+function panFor(f: number, imgLen: number, viewLen: number): number {
+  const spare = imgLen - viewLen
+  return spare <= 0 ? 0.5 : Math.max(0, Math.min(1, (f * imgLen - viewLen / 2) / spare))
+}
 function makeSlide(img: Image): Slide {
-  if (img.height >= img.width * 1.25) return { img, blur: null }
+  const focus = focusOf(img)
+  if (img.height >= img.width * 1.25) return { img, blur: null, focus }
   const small = createCanvas(54, 96)
   drawCover(small.getContext('2d'), img, 0, 0, 54, 96, 1.15, 0.5, 0.5)
   const big = createCanvas(REEL_W, REEL_H)
@@ -212,7 +247,7 @@ function makeSlide(img: Image): Slide {
   b.drawImage(small, 0, 0, REEL_W, REEL_H)
   b.fillStyle = 'rgba(0,0,0,0.45)'
   b.fillRect(0, 0, REEL_W, REEL_H)
-  return { img, blur: big }
+  return { img, blur: big, focus }
 }
 function drawSlide(ctx: SKRSContext2D, s: Slide, k: number): void {
   if (!s.blur) {
@@ -220,13 +255,12 @@ function drawSlide(ctx: SKRSContext2D, s: Slide, k: number): void {
     return
   }
   ctx.drawImage(s.blur, 0, 0)
-  const z = 1 + 0.06 * k
-  const w = REEL_W * z
-  const h = Math.min(REEL_H * 0.62, (w * s.img.height) / s.img.width)
-  const dw = Math.min(w, (h * s.img.width) / s.img.height)
-  // centre of the photo above the text block, below the logo
-  const cy = REEL_H * 0.4
-  ctx.drawImage(s.img, (REEL_W - dw) / 2, cy - h / 2, dw, h)
+  const { top, h } = photoBox
+  const z = 1.02 + 0.06 * k
+  const sc = Math.max(REEL_W / s.img.width, h / s.img.height) * z
+  const sw = REEL_W / sc
+  const sh = h / sc
+  drawCover(ctx, s.img, 0, top, REEL_W, h, z, panFor(s.focus.x, s.img.width, sw), panFor(s.focus.y, s.img.height, sh))
 }
 
 function leftLines(ctx: SKRSContext2D, lines: string[], y0: number, lh: number, a: number[], rise = 26): void {
@@ -492,7 +526,7 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
   const ffmpeg = await resolveFfmpegPath()
   const style: ReelStyle = input.style ?? 'haber'
   const outro: ReelOutro = input.outro ?? 'mini'
-  const music = resolveMusic(input.music, style, input.breaking)
+  let music = resolveMusic(input.music, style, input.breaking)
   const accent = input.breaking ? RED : input.accent ?? STYLE_ACCENT[style]
   const work = await fs.mkdtemp(path.join(os.tmpdir(), 'reeld-'))
   try {
@@ -506,11 +540,18 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
     const ns = isNewsStyle(textStyle) ? textStyle : null
     const endS = END_S
     const hasVoiceWav = !!input.voiceWav && input.voiceWav.length > 44
+    // SES-SÜRE: «Standart Haber» (5 sn orijinal ses → seslendirme) bu yoldan gelirse seslendirme ölçülsün diye
+    // en yakın kipe çevrilir; yoksa ses süresi 0 sayılıp anlatım kesiliyordu.
+    if (mode === 'video5_then_voice') mode = 'video_then_voice'
     if (!hasVoiceWav && (mode === 'voice_then_video' || mode === 'video_then_voice')) mode = 'music_only'
     const pm = input.media.kind === 'video' ? await probeMedia(ffmpeg, input.media.path) : null
     const audible = async (from: number, dur: number) =>
       !!pm && pm.hasAudio && dur >= 2 && input.media.kind === 'video' && (await audioPeakDb(ffmpeg, input.media.path, from, dur)) > -40
-    if (mode === 'video_only' && !(await audible(0, Math.min(20, (pm?.duration ?? 0) - 0.2)))) mode = 'music_only'
+    if (mode === 'video_only' && !(await audible(0, Math.min(20, (pm?.duration ?? 0) - 0.2)))) {
+      mode = 'music_only'
+      // «Orijinal Ses» sessiz videoda tamamen sessiz çıkıyordu: müzik kipine düşünce müzik yeniden seçilir
+      if (!music && !input.musicOff) music = resolveMusic(input.music === 'none' ? 'auto' : input.music, style, input.breaking)
+    }
     let introLen = 0
     if (mode === 'video_then_voice') {
       introLen = Math.min(VIDEO_INTRO_MAX_S, Math.max(0, (pm?.duration ?? 0) - 1))
@@ -557,6 +598,8 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
     // REELS-13: captions follow the voice; the headline stays for the opening sentence (3–7 s).
     // REELS-T1: without a voice-over the captions are paced for reading after the headline.
     const spoken = mode === 'voice_then_video' || mode === 'video_then_voice'
+    // YAPAY ZEKÂ SESİ ETİKETİ: seslendirme duyuluyorsa
+    const aiVoice = spoken && hasVoiceWav && input.aiVoiceLabel !== false
     const headRead = Math.max(2.6, Math.min(5, input.headline.length / 14)) + 0.45
     const capStart = spoken ? voiceStart : headRead
     const capSec = spoken ? voiceSec : Math.max(2, endStart - capStart - 0.4)
@@ -570,7 +613,8 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
         : voiceStart + Math.max(2.8, voiceSec * 0.45)
     // REELS-16: «intro» — no text (and no dark fade) after the opening headline
     const textOut = textStyle === 'intro' ? INTRO_HEAD_S : mode === 'voice_then_video' && videoAudio ? voiceEnd + 0.35 : endStart
-    const textBottom = textStyle === 'ticker' ? TEXT_BOTTOM - TICKER_H - 36 : TEXT_BOTTOM
+    // Aralık 2026: kayan kırmızı bant kaldırıldı (ekranı daraltıyordu) — «SON DAKİKA» etiketi başlıkta kalır
+    const textBottom = TEXT_BOTTOM
     const tl: ReelTimeline = { total, frames, voiceStart, typeStart: 0.3, typeEnd: 0.9, summaryStart: sumAt, endStart }
 
     // layout
@@ -619,6 +663,9 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
     const kickY = headY - 62
     const sumY = textBottom - sum.length * SUM_LH
     const ruleY = sumY - 34
+    // yazı bloğunun en üstü: başlık etiketi, özet çizgisi ve en uzun altyazının çizgisi
+    const textTop = Math.min(kickY - 32, ruleY - 12, ...caps.map((c) => c.y - 46))
+    photoBox = photoBoxFor(textTop)
     const cat = input.category.toLocaleUpperCase('tr-TR')
     const right = input.breaking ? 'SON DAKİKA' : 'HABER'
     const tickerText = (input.captions?.trim() || input.summary || input.headline).replace(/\s+/g, ' ')
@@ -676,7 +723,7 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
     const slideLen = endStart / nSlides
     // yatay video Akış / Gazete'de kırpılmaz (tam genişlik, bulanık zemin); Vurgu yakın kadraj (doldurur)
     const landscape = !!pm?.width && !!pm?.height && pm.width > pm.height * 1.05
-    const fit = ns && ns !== 'vurgu' && landscape ? { centerY: 0.3 } : undefined
+    const fit = ns && ns !== 'vurgu' && landscape ? { centerY: 0.3 } : !ns && landscape ? { box: photoBox } : undefined
     const vid = input.media.kind === 'video' ? videoFrames(ffmpeg, input.media.path, frames, REEL_W, REEL_H, fit) : null
     const slideTr = slideTransitionOf(ns)
     const trS = ns ? transitionSeconds(slideTr) : SLIDE_FADE_S
@@ -771,12 +818,14 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
         ctx.fillRect(0, 0, REEL_W, 5)
         ctx.fillStyle = input.breaking ? RED : accent
         ctx.fillRect(0, 0, REEL_W * clamp01(t / endStart), 5)
+        if (aiVoice) drawAiVoiceBadge(ctx, 1 - span(t, endStart - 0.3, endStart))
         endCard(ctx, brand, t - endStart, outro)
         await enc.frame(canvas.data())
         continue
       }
       if (clean) {
         if (watermark && t < endStart) drawWatermark(ctx, watermark, t)
+        if (aiVoice) drawAiVoiceBadge(ctx, 1 - span(t, endStart - 0.3, endStart))
         endCard(ctx, brand, t - endStart, outro)
         await enc.frame(canvas.data())
         continue
@@ -791,18 +840,18 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
       g.addColorStop(1, `rgba(0,0,0,${(0.55 + 0.35 * textK) * fadeBase})`)
       ctx.fillStyle = g
       ctx.fillRect(0, REEL_H * 0.42, REEL_W, REEL_H * 0.58)
-      const gt = ctx.createLinearGradient(0, 0, 0, SAFE.top + 160)
-      gt.addColorStop(0, 'rgba(0,0,0,0.45)')
+      const gt = ctx.createLinearGradient(0, 0, 0, PHOTO_TOP + 60)
+      gt.addColorStop(0, 'rgba(0,0,0,0.4)')
       gt.addColorStop(1, 'rgba(0,0,0,0)')
       ctx.fillStyle = gt
-      ctx.fillRect(0, 0, REEL_W, SAFE.top + 160)
+      ctx.fillRect(0, 0, REEL_W, PHOTO_TOP + 60)
 
       // logo block top-left
       const lk = span(t, 0.05, 0.45) * (1 - span(t, endStart, endStart + 0.4))
       ctx.save()
       ctx.globalAlpha *= lk
       ctx.translate(-40 * (1 - lk), 0)
-      logoBlock(ctx, brand, SAFE.x, SAFE.top)
+      markOnly(ctx, brand, SAFE.x - 30, MARK_Y)
       ctx.restore()
 
       if (textK > 0) {
@@ -861,7 +910,7 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
         ctx.restore()
       }
       // REELS-T1: scrolling news band
-      if (textStyle === 'ticker' && t < endStart + 0.2) {
+      if (SHOW_TICKER && textStyle === 'ticker' && t < endStart + 0.2) {
         tickerBand(ctx, input.breaking ? 'SON DAKİKA' : 'NAHABER', tickerText, t, span(t, 0.3, 0.8) * (1 - span(t, endStart - 0.2, endStart + 0.2)), accent)
       }
       // REELS-T1: the original sound opening (Sahadan / Spor) and no-voice original-sound reels
@@ -900,6 +949,7 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
       ctx.fillRect(0, 0, REEL_W, 6)
       ctx.fillStyle = RED
       ctx.fillRect(0, 0, REEL_W * clamp01(t / endStart), 6)
+      if (aiVoice) drawAiVoiceBadge(ctx, 1 - span(t, endStart - 0.3, endStart))
       endCard(ctx, brand, t - endStart, outro)
       await enc.frame(canvas.data())
     }

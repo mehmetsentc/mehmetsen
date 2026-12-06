@@ -209,7 +209,9 @@ export function recommendTemplate(s: { breaking?: boolean; style?: ReelStyle | n
  * stays without voice-over).
  */
 export function fallbackTemplate(id: ReelTemplateId): ReelTemplateId {
-  if (id === 'sahadan' || id === 'spor') return 'klasik'
+  if (id === 'sahadan') return 'klasik'
+  // KATEGORİ KURALI (Aralık 2026): videosuz spor haberi sade Klasik yerine fotoğraflı Standart Haber
+  if (id === 'spor') return 'standart'
   if (id === 'orijinal') return 'daktilo'
   if (id === 'altyazili_orijinal') return 'altyazili'
   // temiz_orijinal stays clean and without voice-over (photos, no text) when there is no video
@@ -230,10 +232,47 @@ export function readingSeconds(text: string): number {
  *  - toplam 3+ görsel / video: Altyazılı Haber (bütün malzeme sahne sahne, müzikle)
  *  - daha az malzeme: null → mevcut kural (kategori kartı / türe göre şablon)
  */
-export function chooseVideoStyle(s: { videos: number; photos: number; sensitive?: boolean; breaking?: boolean }): ReelTemplateId | null {
-  if (s.sensitive) return null
-  if (s.videos + s.photos >= 1) return 'standart'
-  return null
+export function chooseVideoStyle(s: { videos: number; photos: number; sensitive?: boolean; breaking?: boolean; categoryId?: string | null }): ReelTemplateId | null {
+  const d = defaultTemplateFor(s)
+  return d.template === 'kart' ? null : d.template
+}
+
+export type DefaultTemplateChoice = {
+  template: ReelTemplateId | 'kart'
+  /** 'off' = müziksiz (editör onay ekranında açıkça «Müzikli» demedikçe) */
+  music: 'on' | 'off'
+  /** hassas haber: olay anı videosu kullanılmaz, yalnız fotoğraf / düz kart */
+  neutralMedia: boolean
+}
+
+function foldCat(c: string | null | undefined): string {
+  return (c ?? '').toLocaleLowerCase('tr').replace(/ğ/g, 'g').replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/ç/g, 'c')
+}
+
+/**
+ * KATEGORİ KURALI (Aralık 2026, «Global haber reels şablonları» araştırması): kullanıcı şablon seçmediğinde.
+ * Öncelik: hassas → son dakika → siyaset → malzeme yok → kategori → eldeki video / fotoğraf.
+ *  - hassas (ölüm, ağır asayiş, afet, çocuk): Kategori Kartı, müziksiz, olay videosu yok
+ *  - son dakika: Son Dakika (kayan bant), müziksiz
+ *  - siyaset: Klasik, müziksiz (müzik habere yorum katmasın)
+ *  - görsel / video yok: Kategori Kartı
+ *  - yerel: videolu → Sahadan (önce olay yeri sesi), değilse Standart; müziksiz
+ *  - spor: videolu → Spor, değilse Standart
+ *  - ekonomi: Analiz · magazin / müzik / kültür-sanat: Vurgu
+ *  - diğerleri (genel, videolu, görselli): Standart Haber
+ */
+export function defaultTemplateFor(s: { videos: number; photos: number; sensitive?: boolean; breaking?: boolean; categoryId?: string | null }): DefaultTemplateChoice {
+  const c = foldCat(s.categoryId)
+  const pick = (template: ReelTemplateId | 'kart', music: 'on' | 'off' = 'on', neutralMedia = false): DefaultTemplateChoice => ({ template, music, neutralMedia })
+  if (s.sensitive) return pick('kart', 'off', true)
+  if (s.breaking || c === 'son-dakika') return pick('sondakika', 'off')
+  if (/siyaset|secim|meclis/.test(c)) return pick('klasik', 'off')
+  if (s.videos + s.photos < 1) return pick('kart')
+  if (c.startsWith('yerel')) return pick(s.videos > 0 ? 'sahadan' : 'standart', 'off')
+  if (/spor|futbol|basketbol|voleybol|tenis|formula/.test(c)) return pick(s.videos > 0 ? 'spor' : 'standart')
+  if (/ekonomi|finans|borsa|piyasa/.test(c)) return pick('analiz')
+  if (/magazin|muzik|kultur|sanat|eglence|sinema|dizi/.test(c)) return pick('vurgu')
+  return pick('standart')
 }
 
 /** Stüdyo / paylaşımda seçilebilen video tarzları («auto» = AI medya editörü seçer). */

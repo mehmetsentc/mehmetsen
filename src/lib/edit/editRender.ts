@@ -17,7 +17,7 @@ import { FONT_MD, FONT_XB, bedPath, ensureFonts, resolveFfmpegPath, roundRectPat
 import { wrapLines } from '@/lib/reels/timeline'
 import { composeOutroStill } from '@/lib/story/storyOverlay'
 import { FRAMES } from '@/lib/story/storyProject'
-import { canvasSize, timeline, type EditAsset, type EditProject, type TextItem } from './editProject'
+import { canvasSize, timeline, voiceHoldMs, type EditAsset, type EditProject, type TextItem } from './editProject'
 import { editFfmpegArgs, hdrKindOf, type BuildClip, type HdrKind } from './editFfmpeg'
 
 const BUCKET = process.env.FIREBASE_STORAGE_BUCKET ?? `${process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID}.firebasestorage.app`
@@ -293,7 +293,8 @@ export async function renderEditProject(p: EditProject, key: string, onStep?: (s
   const mp4Name = editOutputPath(p.id, key, 'mp4')
   const jpgName = editOutputPath(p.id, key, 'jpg')
   const tl = timeline(p.clips)
-  const seconds = tl.total / 1000 + (p.closing ? 2.6 : 0)
+  const holdMs = voiceHoldMs(tl.total, p.audio, p.assets)
+  const seconds = (tl.total + holdMs) / 1000 + (p.closing ? 2.6 : 0)
   const [exists] = await bucket.file(mp4Name).exists().catch(() => [false] as [boolean])
   if (exists) {
     const [jpg] = await bucket.file(jpgName).exists().catch(() => [false] as [boolean])
@@ -333,7 +334,7 @@ export async function renderEditProject(p: EditProject, key: string, onStep?: (s
     // 3. audio items
     const audio: Array<{ item: (typeof p.audio)[number]; path: string; loop: boolean }> = []
     for (const x of p.audio) {
-      if (x.startMs >= tl.total) continue
+      if (x.startMs >= tl.total + holdMs) continue
       if (x.assetId) {
         const f = files.get(x.assetId)
         if (f) audio.push({ item: x, path: f, loop: false })
@@ -368,7 +369,7 @@ export async function renderEditProject(p: EditProject, key: string, onStep?: (s
     const out = path.join(dir, 'out.mp4')
     const jpg = path.join(dir, 'cover.jpg')
     onStep?.('video birleştiriliyor')
-    await run(ffmpeg, editFfmpegArgs({ W, H, clips, texts, audio, outro, output: out, duckUnderVoice: opts.duckUnderVoice, crf: opts.crf, preset: opts.preset }), FFMPEG_TIMEOUT_MS)
+    await run(ffmpeg, editFfmpegArgs({ W, H, clips, texts, audio, outro, output: out, holdMs, duckUnderVoice: opts.duckUnderVoice, crf: opts.crf, preset: opts.preset }), FFMPEG_TIMEOUT_MS)
     await run(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-ss', Math.min(1, tl.total / 2000).toFixed(2), '-i', out, '-frames:v', '1', '-q:v', '3', jpg], 60_000).catch(() => '')
 
     onStep?.('yükleniyor')

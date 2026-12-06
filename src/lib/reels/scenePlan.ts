@@ -34,9 +34,11 @@ export function sceneSentences(text: string, fallback = ''): string[] {
     if (prev && (prev.length < MIN_CHARS || s.length < MIN_CHARS) && prev.length + s.length + 1 <= MAX_CHARS) out[out.length - 1] = `${prev} ${s}`
     else out.push(s)
   }
-  if (out.length > MAX_SCENES) {
-    const head = out.slice(0, MAX_SCENES - 1)
-    return [...head, out[MAX_SCENES - 1]!]
+  // 7'den fazla cümle: fazlası atılmaz (seslendirme hepsini okur) — en kısa komşu çift birleştirilir
+  while (out.length > MAX_SCENES) {
+    let best = 0
+    for (let i = 1; i < out.length - 1; i++) if (out[i]!.length + out[i + 1]!.length < out[best]!.length + out[best + 1]!.length) best = i
+    out.splice(best, 2, `${out[best]} ${out[best + 1]}`)
   }
   return out.length ? out : [clean(fallback)].filter(Boolean)
 }
@@ -58,14 +60,33 @@ export function mediaOrder(media: SceneMediaInfo[]): number[] {
   return out
 }
 
-export function planScenes(sentences: string[], media: SceneMediaInfo[]): ScenePlanItem[] {
+/**
+ * ALTYAZI-SES HİZASI (Aralık 2026): seslendirme cümleleri sırayla okur, okuma süresi harf sayısıyla
+ * orantılıdır. Her sahne kendi cümlesinin seslendirmedeki payı kadar sürer; ilk sahne baştaki orijinal
+ * sesi (`voiceStart`, ör. 5 sn) de kapsar, son sahneye `tail` eklenir. Böylece yazı, okunan cümleyle
+ * aynı anda ekrandadır ve video sesten önce bitmez. Hiçbir sahne `min` saniyeden kısa değildir.
+ */
+export function alignScenesToVoice(sentences: string[], voiceStart: number, voiceSec: number, tail = 0.5, min = 2.5): number[] {
+  if (!sentences.length) return []
+  if (!(voiceSec > 0)) return sentences.map(sceneSeconds)
+  const chars = sentences.map((s) => Math.max(8, s.length))
+  const sum = chars.reduce((a, b) => a + b, 0)
+  return chars.map((c, i) => {
+    let d = (c / sum) * voiceSec
+    if (i === 0) d += voiceStart
+    if (i === chars.length - 1) d += tail
+    return Math.ceil(Math.max(min, d) * 10) / 10
+  })
+}
+
+export function planScenes(sentences: string[], media: SceneMediaInfo[], durations?: number[]): ScenePlanItem[] {
   const order = mediaOrder(media)
   const used = new Map<number, number>() // video → kullanılan saniye
   const videos = order.filter((i) => media[i]!.kind === 'video')
   let t = 0
   let cursor = 0
-  return sentences.map((text) => {
-    const dur = sceneSeconds(text)
+  return sentences.map((text, si) => {
+    const dur = durations?.[si] ?? sceneSeconds(text)
     let idx: number
     if (cursor < order.length) idx = order[cursor++]!
     else if (videos.length) {

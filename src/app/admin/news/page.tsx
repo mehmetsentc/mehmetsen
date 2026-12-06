@@ -58,6 +58,7 @@ import { getCategoryLabel } from '@/lib/newsMapper'
 import { isAdminLocalFeatured, isNationalFeaturedEligible } from '@/lib/featuredScope'
 import { parseApiResponse } from '@/lib/parseApiResponse'
 import { ManualShareFlow } from '@/components/admin/social/ManualShareFlow'
+import { ReelTemplateGallery, type GalleryNews } from '@/components/admin/social/ReelTemplateGallery'
 import { NewsCardPanel } from '@/components/admin/news/NewsCardPanel'
 import { BulkAssign, DeskSettingsButton, DeskViewChips, SuggestionBox, useDeskSettings, useDeskShortcuts, useIgnoredSuggestions, type DeskSuggestion, type DeskView } from '@/components/admin/news/NewsDeskTools'
 import { newsProblems } from '@/lib/news/newsProblems'
@@ -660,6 +661,23 @@ const POST_PLATFORMS: { key: keyof PlatformFlags; label: string; Icon: React.FC<
   { key: 'threads', label: 'Threads', Icon: ThreadsIcon },
 ]
 
+/** ŞABLON GALERİSİ: haberden galerinin ihtiyacı olan özet (fotoğraf, kategori, medya sayıları). */
+function galleryNewsOf(post: AdminNewsItem): GalleryNews {
+  const media = post.mediaItems ?? []
+  const firstImage = media.find((m) => m.type === 'image' && m.url?.trim())?.url ?? null
+  return {
+    id: post.id,
+    title: post.title ?? '',
+    imageUrl: post.coverImageUrl || firstImage || media.find((m) => m.type === 'video')?.thumbnailUrl || null,
+    category: post.categoryId ? getCategoryLabel(post.categoryId) : null,
+    videos: media.filter((m) => m.type === 'video').length,
+    photos: media.filter((m) => m.type === 'image').length,
+    categoryId: post.categoryId ?? null,
+    breaking: !!post.isBreaking,
+    summary: post.summary ?? null,
+  }
+}
+
 /** REELS-3: news video as Reels or video story — pick the format, then the accounts. */
 function ReelsPopoverBody({ newsId, newsTitle, categoryId, onClose }: { newsId: string; newsTitle: string; categoryId?: string; onClose: () => void }) {
   const [fmt, setFmt] = useState<'reel' | 'video_story' | 'tiktok'>('reel')
@@ -814,6 +832,7 @@ function NewsRow({
   const [storyPublished, setStoryPublished] = useState(!!post.storyPublished)
   const [popoverMode, setPopoverMode] = useState<SocialShareMode | null>(null)
   const [showCards, setShowCards] = useState(false)
+  const [showReelGallery, setShowReelGallery] = useState(false)
   const storyBtnRef = useRef<HTMLButtonElement>(null)
   const postBtnRef = useRef<HTMLButtonElement>(null)
   const reelBtnRef = useRef<HTMLButtonElement>(null)
@@ -1053,18 +1072,18 @@ function NewsRow({
                 <button
                   type="button"
                   ref={reelBtnRef}
-                onClick={() => setPopoverMode(popoverMode === 'reel' ? null : 'reel')}
+                  onClick={() => {
+                    setPopoverMode(null)
+                    setShowReelGallery(true)
+                  }}
                   disabled={busy}
-                  title="Haberden Reels / video hikâye üret ve paylaş (IG/FB)"
+                  title="Şablon seç, haberden Reels / video hikâye üret ve paylaş"
                   className="flex items-center gap-1 rounded-lg border border-[rgb(var(--color-border))] px-2.5 py-1.5 text-[11px] font-bold text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))] disabled:opacity-40"
                 >
                   <Clapperboard className="h-3 w-3" />
                   Reels
-                  <ChevronDown className="h-2.5 w-2.5 opacity-50" />
                 </button>
-                {popoverMode === 'reel' && (
-                  <SocialSharePopover anchorRef={reelBtnRef} newsId={post.id} newsTitle={post.title ?? ''} categoryId={post.categoryId} mode="reel" onClose={() => setPopoverMode(null)} />
-                )}
+                {showReelGallery && <ReelTemplateGallery news={galleryNewsOf(post)} onClose={() => setShowReelGallery(false)} />}
               </div>
             )}
 

@@ -1,0 +1,334 @@
+'use client'
+
+/**
+ * ŞABLON GALERİSİ (Aralık 2026) — Haberler listesinde «Reels»e basınca açılan tam ekran şablon sayfası.
+ * Canva'daki gibi: arama + filtre çipleri + 9:16 küçük resimler. Küçük resimler TEMSİLİDİR (haberin
+ * kendi fotoğrafı ve başlığıyla şablonun yazı düzenini gösterir; gerçek video değildir).
+ * Şablon seçilince aynı pencerede paylaşım adımı açılır: video o şablonla üretilir, hesaplar seçilir,
+ * onaydan sonra gönderilir (ManualShareFlow — tek tuşla gönderimde de onay kuralları aynıdır).
+ */
+import { useEffect, useMemo, useRef, useState } from 'react'
+import Link from 'next/link'
+import { ArrowLeft, Mic, Music2, Search, Sparkles, Volume2, X } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { avoidIncidentFootage } from '@/lib/social/sensitiveNews'
+import { GALLERY_FILTERS, GALLERY_ITEMS, filterGallery, suggestedGalleryId, type GalleryFilter, type GalleryItem } from '@/lib/reels/templateGallery'
+import { ManualShareFlow } from './ManualShareFlow'
+import { TikTokPostDialog } from './TikTokPostDialog'
+
+export type GalleryNews = {
+  id: string
+  title: string
+  imageUrl?: string | null
+  category?: string | null
+  videos?: number
+  photos?: number
+  /** önerilen şablon için (sunucudaki kategori kuralı) */
+  categoryId?: string | null
+  breaking?: boolean
+  summary?: string | null
+}
+
+export function ReelTemplateGallery({ news, onClose }: { news: GalleryNews; onClose: () => void }) {
+  const [query, setQuery] = useState('')
+  const [filter, setFilter] = useState<GalleryFilter>('tumu')
+  const [picked, setPicked] = useState<GalleryItem | null>(null)
+  const [fmt, setFmt] = useState<'reel' | 'video_story' | 'tiktok'>('reel')
+  const searchRef = useRef<HTMLInputElement>(null)
+  const videos = news.videos ?? 0
+  const photos = news.photos ?? 0
+  const suggested = suggestedGalleryId({
+    videos,
+    photos,
+    categoryId: news.categoryId,
+    breaking: news.breaking,
+    sensitive: avoidIncidentFootage({ title: news.title, summary: news.summary ?? '' }),
+  })
+  const items = useMemo(() => filterGallery(GALLERY_ITEMS, query, filter, suggested), [query, filter, suggested])
+
+  useEffect(() => {
+    searchRef.current?.focus()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      document.body.style.overflow = prev
+    }
+  }, [onClose])
+
+  return (
+    <div className="fixed inset-0 z-[70] flex items-stretch justify-center bg-black/60 p-0 md:items-center md:p-4" role="dialog" aria-modal="true" aria-label="Reels şablonu seç">
+      <style>{GALLERY_CSS}</style>
+      <div className="flex h-full w-full max-w-7xl flex-col overflow-hidden bg-[rgb(var(--color-bg))] text-[rgb(var(--color-text))] shadow-2xl md:h-[92vh] md:rounded-2xl">
+        {/* başlık */}
+        <div className="flex items-center gap-3 border-b border-[rgb(var(--color-border))] px-4 py-3">
+          {picked ? (
+            <button type="button" onClick={() => setPicked(null)} className="rounded-lg p-1.5 hover:bg-[rgb(var(--color-surface))]" aria-label="Şablonlara dön">
+              <ArrowLeft className="h-5 w-5" />
+            </button>
+          ) : null}
+          <div className="min-w-0 flex-1">
+            <p className="text-base font-extrabold">{picked ? `${picked.label} — oluştur ve paylaş` : 'Reels şablonu seçin'}</p>
+            <p className="truncate text-xs text-[rgb(var(--color-muted))]">{news.title}</p>
+          </div>
+          <button type="button" onClick={onClose} className="rounded-lg p-1.5 hover:bg-[rgb(var(--color-surface))]" aria-label="Kapat">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        {!picked ? (
+          <>
+            {/* arama + filtreler */}
+            <div className="space-y-2 border-b border-[rgb(var(--color-border))] px-4 py-3">
+              <label className="flex items-center gap-2 rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] px-3 py-2">
+                <Search className="h-4 w-4 shrink-0 text-[rgb(var(--color-muted))]" />
+                <input
+                  ref={searchRef}
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Şablon ara: son dakika, altyazılı, müzik, spiker, orijinal ses…"
+                  className="min-w-0 flex-1 bg-transparent text-sm outline-none"
+                  aria-label="Şablon ara"
+                />
+                {query ? (
+                  <button type="button" onClick={() => setQuery('')} className="text-xs font-semibold text-[rgb(var(--color-muted))]">
+                    Temizle
+                  </button>
+                ) : null}
+              </label>
+              <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Şablon filtresi">
+                {GALLERY_FILTERS.map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={filter === f.id}
+                    onClick={() => setFilter(f.id)}
+                    className={cn(
+                      'rounded-full border px-3 py-1 text-xs font-bold',
+                      filter === f.id ? 'border-red-600 bg-red-600 text-white' : 'border-[rgb(var(--color-border))] hover:bg-[rgb(var(--color-surface))]'
+                    )}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+              <p className="text-[11px] text-[rgb(var(--color-muted))]">
+                Küçük resimler temsilidir: haberin fotoğrafı ve başlığıyla şablonun düzenini gösterir. Bu haberde {videos} video, {photos} fotoğraf var.
+              </p>
+            </div>
+
+            {/* ızgara */}
+            <div className="flex-1 overflow-y-auto p-4">
+              {items.length ? (
+                <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+                  {items.map((it) => (
+                    <TemplateCard key={it.id} item={it} news={news} suggested={it.id === suggested} noVideo={videos === 0} onPick={() => setPicked(it)} />
+                  ))}
+                </div>
+              ) : (
+                <div className="py-16 text-center text-sm text-[rgb(var(--color-muted))]">
+                  «{query}» için şablon bulunamadı.{' '}
+                  <button type="button" onClick={() => { setQuery(''); setFilter('tumu') }} className="font-bold text-red-600 underline">
+                    Bütün şablonları göster
+                  </button>
+                </div>
+              )}
+            </div>
+          </>
+        ) : (
+          <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-4 md:flex-row">
+            <div className="mx-auto w-56 shrink-0 space-y-2 md:mx-0">
+              <Thumb item={picked} news={news} big />
+              <p className="text-xs text-[rgb(var(--color-muted))]">{picked.description}</p>
+              {picked.needsVideo && videos === 0 ? (
+                <p className="rounded-lg bg-amber-50 p-2 text-[11px] font-semibold text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+                  Bu şablon haberin videosunu ister; bu haberde video yok, sunucu uygun yedek şablona geçer.
+                </p>
+              ) : null}
+              <div className="flex flex-col gap-1.5">
+                <button type="button" onClick={() => setPicked(null)} className="rounded-lg border border-[rgb(var(--color-border))] px-3 py-1.5 text-xs font-bold">
+                  Şablonu değiştir
+                </button>
+                <Link
+                  href={`/admin/media-studio/reels?newsId=${encodeURIComponent(news.id)}${picked.id !== 'kart' ? `&template=${picked.id}` : ''}`}
+                  className="rounded-lg border border-[rgb(var(--color-border))] px-3 py-1.5 text-center text-xs font-bold text-blue-700 dark:text-blue-300"
+                >
+                  Stüdyoda önizle / düzenle
+                </Link>
+                <Link href="/admin/media-studio/reels/ayarlar?bolum=sesler" className="rounded-lg border border-[rgb(var(--color-border))] px-3 py-1.5 text-center text-xs font-bold">
+                  Sesi değiştir — Seslendirme stüdyosu
+                </Link>
+              </div>
+            </div>
+            <div className="min-w-0 flex-1 space-y-2">
+              <div className="flex gap-1 text-xs">
+                {([['reel', 'Reels'], ['video_story', 'Video hikâye'], ['tiktok', 'TikTok']] as const).map(([f, l]) => (
+                  <button
+                    key={f}
+                    type="button"
+                    onClick={() => setFmt(f)}
+                    className={cn(
+                      'rounded-full border px-3 py-1 font-bold',
+                      fmt === f ? (f === 'tiktok' ? 'border-black bg-black text-white' : 'border-red-600 bg-red-600 text-white') : 'border-[rgb(var(--color-border))]'
+                    )}
+                  >
+                    {l}
+                  </button>
+                ))}
+              </div>
+              {fmt === 'tiktok' ? (
+                <div className="space-y-1">
+                  <p className="text-[11px] text-[rgb(var(--color-muted))]">TikTok gönderisi kendi kurallarıyla hazırlanır (gizlilik her gönderide elle seçilir).</p>
+                  <TikTokPostDialog key={news.id} newsId={news.id} />
+                </div>
+              ) : (
+                <ManualShareFlow key={`${fmt}-${picked.id}`} newsId={news.id} newsTitle={news.title} mode={fmt} onClose={onClose} initialStyle={picked.id} hideStyle />
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function TemplateCard({ item, news, suggested, noVideo, onPick }: { item: GalleryItem; news: GalleryNews; suggested: boolean; noVideo: boolean; onPick: () => void }) {
+  return (
+    <button type="button" onClick={onPick} className="group text-left" title={item.description}>
+      <div className="relative">
+        <Thumb item={item} news={news} />
+        {suggested ? <span className="absolute left-2 top-2 rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-extrabold text-white shadow">Önerilen</span> : null}
+        {item.needsVideo && noVideo ? <span className="absolute right-2 top-2 rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-bold text-white shadow">Video ister</span> : null}
+        <span className="absolute inset-x-2 bottom-2 hidden rounded-lg bg-white/95 py-1.5 text-center text-xs font-extrabold text-slate-900 shadow group-hover:block">Bu şablonu kullan</span>
+      </div>
+      <p className="mt-1.5 truncate text-sm font-bold">{item.label}</p>
+      <div className="mt-0.5 flex flex-wrap gap-1 text-[10px] font-semibold text-[rgb(var(--color-muted))]">
+        {item.voice ? (
+          <span className="inline-flex items-center gap-0.5"><Mic className="h-3 w-3" /> Seslendirme</span>
+        ) : !item.original ? (
+          <span className="inline-flex items-center gap-0.5"><Music2 className="h-3 w-3" /> Müzik</span>
+        ) : null}
+        {item.original ? <span className="inline-flex items-center gap-0.5"><Volume2 className="h-3 w-3" /> Orijinal ses</span> : null}
+      </div>
+    </button>
+  )
+}
+
+/** 9:16 temsili küçük resim: haberin fotoğrafı + şablonun yazı düzeni. */
+function Thumb({ item, news, big = false }: { item: GalleryItem; news: GalleryNews; big?: boolean }) {
+  const title = news.title || 'Haber başlığı'
+  const short = title.length > 70 ? `${title.slice(0, 68)}…` : title
+  const t = big ? 'text-[13px]' : 'text-[10px]'
+  return (
+    <div className={cn('relative aspect-[9/16] w-full overflow-hidden rounded-xl bg-slate-800 shadow ring-1 ring-black/10 transition group-hover:ring-2 group-hover:ring-red-500', item.look === 'kart' && 'bg-[#0b1f44]')}>
+      {news.imageUrl && item.look !== 'kart' && item.look !== 'auto' ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={news.imageUrl} alt="" loading="lazy" className={cn('absolute inset-0 h-full w-full object-cover', item.look !== 'clean' && 'rtg-kb')} />
+      ) : null}
+      {item.look !== 'clean' && item.look !== 'kart' && item.look !== 'auto' ? <div className="absolute inset-0 bg-gradient-to-b from-black/10 via-transparent to-black/70" /> : null}
+      <span className={cn('absolute right-2 top-2 rounded bg-white/90 px-1 font-black text-red-600', big ? 'text-[10px]' : 'text-[8px]', item.look === 'clean' && 'bg-white/30 text-white/70')}>NaHaber</span>
+
+      {item.look === 'auto' ? (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-slate-900 via-violet-900 to-red-700 p-3 text-center text-white">
+          <Sparkles className={big ? 'h-10 w-10' : 'h-8 w-8'} />
+          <b className={big ? 'text-base' : 'text-sm'}>AI seçsin</b>
+          <span className={cn('opacity-80', t)}>Malzemeye göre en uygun şablon</span>
+        </div>
+      ) : null}
+
+      {item.look === 'kart' ? (
+        <div className="absolute inset-0 flex flex-col justify-center gap-2 p-3">
+          <span className={cn('w-fit rounded bg-red-600 px-1.5 font-black uppercase text-white', t)}>{news.category || 'Gündem'}</span>
+          <div className="aspect-video w-full overflow-hidden rounded-lg bg-slate-600">
+            {news.imageUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={news.imageUrl} alt="" loading="lazy" className="h-full w-full object-cover" />
+            ) : null}
+          </div>
+          <b className={cn('line-clamp-4 leading-tight text-white', big ? 'text-sm' : 'text-[11px]')}>{short}</b>
+        </div>
+      ) : null}
+
+      {item.look === 'scenes' ? (
+        <div className="absolute inset-x-2 bottom-3 flex gap-1.5">
+          <span className="w-1 shrink-0 rounded bg-red-600" />
+          <b className={cn('line-clamp-3 leading-snug text-white drop-shadow', t)}>{short}</b>
+        </div>
+      ) : null}
+
+      {item.look === 'captions' ? (
+        <div className="absolute inset-x-2 bottom-6 text-center">
+          <span className={cn('box-decoration-clone rounded bg-black/75 px-1 py-0.5 font-bold leading-relaxed text-white', t)}>{short}</span>
+        </div>
+      ) : null}
+
+      {item.look === 'typewriter' ? (
+        <div className="absolute inset-x-2 top-1/3 rounded bg-black/60 p-1.5">
+          <span className={cn('font-mono leading-snug text-white', t)}>
+            {short.slice(0, 40)}
+            <span className="rtg-caret">▍</span>
+          </span>
+        </div>
+      ) : null}
+
+      {item.look === 'ticker' ? (
+        <>
+          <div className={cn('absolute left-2 top-3 rounded bg-red-600 px-1.5 py-0.5 font-black text-white', t)}>SON DAKİKA</div>
+          <div className="absolute inset-x-0 bottom-4 flex items-center overflow-hidden bg-red-600 py-1">
+            <span className={cn('rtg-marquee whitespace-nowrap font-bold text-white', t)}>{short} • {short}</span>
+          </div>
+        </>
+      ) : null}
+
+      {item.look === 'intro' ? (
+        <div className="absolute inset-x-2 top-8">
+          <b className={cn('line-clamp-4 leading-tight text-white drop-shadow', big ? 'text-base' : 'text-xs')}>{short}</b>
+          <span className={cn('mt-1 block text-white/80', t)}>ilk 3 sn başlık, sonra orijinal video</span>
+        </div>
+      ) : null}
+
+      {item.look === 'akis' ? (
+        <div className="absolute inset-x-2 bottom-3 space-y-1">
+          {short.split(' ').reduce<string[]>((acc, w) => {
+            const last = acc[acc.length - 1]
+            if (last && (last + ' ' + w).length <= 22) acc[acc.length - 1] = `${last} ${w}`
+            else acc.push(w)
+            return acc
+          }, []).slice(0, 3).map((l, i) => (
+            <span key={i} className={cn('block w-fit rounded bg-white px-1 font-extrabold text-slate-900', t)}>{l}</span>
+          ))}
+        </div>
+      ) : null}
+
+      {item.look === 'vurgu' ? (
+        <div className="absolute inset-x-2 top-1/3 text-center">
+          <b className={cn('leading-tight text-white drop-shadow', big ? 'text-lg' : 'text-sm')}>
+            {short.split(' ').slice(0, 2).join(' ')} <span className="rounded bg-yellow-300 px-1 text-slate-900">{short.split(' ').slice(2, 4).join(' ')}</span>
+          </b>
+        </div>
+      ) : null}
+
+      {item.look === 'gazete' ? (
+        <div className="absolute inset-x-2 bottom-3 rounded bg-[#f6f1e7] p-1.5 text-slate-900 shadow">
+          <span className={cn('block border-b border-slate-400 pb-0.5 font-serif font-bold uppercase tracking-wider', big ? 'text-[10px]' : 'text-[7px]')}>NaHaber Gazetesi</span>
+          <b className={cn('mt-0.5 line-clamp-3 font-serif leading-tight', t)}>{short}</b>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+const GALLERY_CSS = `
+@keyframes rtg-kb { from { transform: scale(1) } to { transform: scale(1.12) } }
+@keyframes rtg-marquee { from { transform: translateX(0) } to { transform: translateX(-50%) } }
+@keyframes rtg-blink { 50% { opacity: 0 } }
+.group:hover .rtg-kb { animation: rtg-kb 4s ease-out forwards }
+.rtg-marquee { display: inline-block; animation: rtg-marquee 8s linear infinite }
+.rtg-caret { animation: rtg-blink 1s step-end infinite }
+@media (prefers-reduced-motion: reduce) { .rtg-kb, .rtg-marquee, .rtg-caret { animation: none !important } }
+`

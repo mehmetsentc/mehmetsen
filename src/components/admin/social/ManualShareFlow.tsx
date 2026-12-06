@@ -198,6 +198,8 @@ export function ManualShareFlow({
   onClose,
   onFinished,
   compact = false,
+  initialStyle,
+  hideStyle = false,
 }: {
   newsId: string
   newsTitle: string
@@ -205,6 +207,10 @@ export function ManualShareFlow({
   onClose: () => void
   onFinished?: (r: ManualShareResult) => void
   compact?: boolean
+  /** ŞABLON GALERİSİ: galeride seçilen video tarzı ('auto' | 'kart' | ReelTemplateId) */
+  initialStyle?: string
+  /** tarz galeride seçildiyse buradaki seçim kutusu gizlenir */
+  hideStyle?: boolean
 }) {
   const [stage, setStage] = useState<'pick' | 'confirm' | 'sending' | 'result'>('pick')
   const [targets, setTargets] = useState<TargetSelection>(EMPTY_TARGETS)
@@ -220,7 +226,7 @@ export function ManualShareFlow({
   // DİL: varsayılan Türkçe; başka dil seçilirse video, seslendirme ve açıklama o dile çevrilir
   const [lang, setLang] = useState<'tr' | 'en' | 'ru' | 'de'>('tr')
   // VİDEO TARZI: «Otomatik» = AI medya editörü haberin video / fotoğraflarına göre seçer
-  const [style, setStyle] = useState<string>('auto')
+  const [style, setStyle] = useState<string>(initialStyle ?? 'auto')
   const toConfirm = () => setStage('confirm')
   const effective: TargetSelection = mode === 'post' || mode === 'reel' ? targets : { ...targets, threads: [] }
   const count = targetCount(effective)
@@ -269,7 +275,7 @@ export function ManualShareFlow({
           <div className={cn('overflow-auto', compact ? 'max-h-80' : 'max-h-[55vh]')}>
             <ComposerTargetPicker newsId={newsId} mode={mode} value={targets} onChange={setTargets} onOptions={setOptions} />
           </div>
-          {isVideo ? (
+          {isVideo && !hideStyle ? (
             <label className="flex items-center gap-1.5">
               <span className="shrink-0 text-[rgb(var(--color-muted))]">Video tarzı:</span>
               <select value={style} onChange={(e) => setStyle(e.target.value)} className="min-w-0 flex-1 rounded-md border border-[rgb(var(--color-border))] bg-transparent px-2 py-1 font-semibold">
@@ -279,7 +285,7 @@ export function ManualShareFlow({
               </select>
             </label>
           ) : null}
-          {isVideo && style === 'auto' ? (
+          {isVideo && style === 'auto' && !hideStyle ? (
             <p className="text-[10px] text-[rgb(var(--color-muted))]">Otomatik: haberde video varsa orijinal sesiyle altyazılı, 3+ fotoğraf / video varsa müzikli altyazılı montaj, az malzemede seslendirmeli kategori kartı. Bütün videolar ve fotoğraflar kullanılır.</p>
           ) : null}
           {isVideo ? (
@@ -406,6 +412,7 @@ export function ManualShareFlow({
           <p className={cn('font-bold', result.overall === 'published' ? 'text-emerald-700 dark:text-emerald-300' : result.overall === 'partial' || result.overall === 'uncertain' ? 'text-amber-700 dark:text-amber-300' : 'text-red-700 dark:text-red-300')}>
             {result.overall === 'error' ? result.message : OVERALL_HEADLINE[result.overall]}
           </p>
+          {result.notice ? <p className="rounded-md bg-amber-500/10 px-2 py-1 text-[11px] font-semibold text-amber-800 dark:text-amber-200">{result.notice}</p> : null}
           {result.rows.length > 0 && (
             <TargetResultList rows={result.rows} retry={retry} onToggleRetry={(k) => setRetry((cur) => (cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k]))} />
           )}

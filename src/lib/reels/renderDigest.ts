@@ -151,7 +151,7 @@ export async function renderDigest(input: DigestInput, opts: { root?: string } =
 
     const enc = spawnEncoder(ffmpeg, {
       voice: voicePath, bed: bedPath(root, music), fx: fxPath,
-      filter: audioFilterGraph(0, music ? 0.9 : 0), total, out: outPath,
+      filter: audioFilterGraph(0, music ? 0.9 : 0, { total }), total, out: outPath,
     })
     const { canvas, ctx } = newCanvas()
     const n = input.items.length

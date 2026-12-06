@@ -17,7 +17,7 @@ import { audioFilterGraph, buildFxTrack, readWav, wavSeconds, writeWav } from '.
 import {
   FONT_MD, FONT_SERIF, FONT_XB, INTRO_SECONDS, OUTRO_SECONDS, RED, SAFE, WHITE,
   audioDir, bedPath, clamp01, drawCover, endCard, ensureFonts, introOverlay, loadBrand, newCanvas,
-  brandWord, voiceEnvelope, progressBar, resolveFfmpegPath, resolveMusic, roundRectPath, signatureBrand, slantPath, span, spawnEncoder, videoFrames,
+  brandWord, voiceEnvelope, progressBar, resolveFfmpegPath, resolveMusic, roundRectPath, signatureBrand, slantPath, span, spawnEncoder, videoFrames, drawAiVoiceBadge,
 } from './reelTheme'
 import { PHOTO_H, photoRect, type CategoryLook } from './categoryLook'
 import { containIn, coverPan, findSplitColumn, fitsByCover, focusPoint, planPhotoLayout } from './photoFit'
@@ -178,7 +178,7 @@ export async function renderCategory(input: ReelInput & { look: CategoryLook }, 
     const bed = input.musicFile ?? bedPath(root, music)
     const enc = spawnEncoder(ffmpeg, {
       voice: voicePath, bed, fx: fxPath, bedStart: input.musicStartSec ?? 0,
-      filter: audioFilterGraph(tl.voiceStart, bed ? input.musicVolume ?? 0.9 : 0), total: tl.total, out: outPath,
+      filter: audioFilterGraph(tl.voiceStart, bed ? input.musicVolume ?? 0.9 : 0, { total: tl.total }), total: tl.total, out: outPath,
     })
 
     // ---- görsel
@@ -404,12 +404,16 @@ export async function renderCategory(input: ReelInput & { look: CategoryLook }, 
         ctx.strokeRect(-260, -27, 520, 54)
         ctx.restore()
       }
-      // küçük logo (tek satır, sol üst)
-      {
-        const hy = -100 + (headerY + 100) * span(t, Math.max(0, introS - 0.1), introS + 0.4)
-        ctx.drawImage(brand.tile, SAFE.x, hy, 60, 60)
-        brandWord(ctx, brand, SAFE.x + 74, hy + 13, 34, 1, 260)
-      }
+      // logo: üstte yalnız küçük «N» işareti (Aralık 2026 kullanıcı kararı)
+      if (!brand.sig || brand.sig.name) {
+        const hy = -100 + 144 * span(t, Math.max(0, introS - 0.1), introS + 0.4)
+        ctx.save()
+        ctx.shadowColor = 'rgba(0,0,0,0.5)'
+        ctx.shadowBlur = 12
+        ctx.drawImage(brand.mark, SAFE.x - 30, hy, 84, 84)
+        ctx.restore()
+        if (input.aiVoiceLabel !== false) drawAiVoiceBadge(ctx, 1, undefined, hy + 42)
+      } else if (input.aiVoiceLabel !== false) drawAiVoiceBadge(ctx)
 
       // etiketler
       const k = span(t, tagIn, tagIn + 0.45)

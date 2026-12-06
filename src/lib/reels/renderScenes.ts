@@ -13,15 +13,16 @@ import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
+import { logoFilterPrefix } from './watermark'
 import { createCanvas, loadImage, type Canvas, type Image, type SKRSContext2D } from '@napi-rs/canvas'
 import { REEL_FPS, REEL_H, REEL_W, wrapLines } from './timeline'
 import { audioFilterGraph, readWav, writeWav } from './audio'
 import {
   FONT_XB, OUTRO_SECONDS, RED, SAFE, WHITE,
-  bedPath, brandWord, endCard, ensureFonts, loadBrand, newCanvas, resolveFfmpegPath, resolveMusic, signatureBrand, span, spawnEncoder,
+  bedPath, drawAiVoiceBadge, drawCover, endCard, ensureFonts, loadBrand, newCanvas, resolveFfmpegPath, resolveMusic, signatureBrand, span, spawnEncoder,
 } from './reelTheme'
 import { drawFitted, focusOf } from './renderCategory'
-import { planScenes, sceneSentences, type SceneMediaInfo } from './scenePlan'
+import { alignScenesToVoice, planScenes, sceneSentences, type SceneMediaInfo } from './scenePlan'
 import type { ReelInput, ReelResult } from './renderReel'
 import type { ReelAudioMode } from './reelTemplates'
 
@@ -33,13 +34,21 @@ const TEXT_X = 60
 const TEXT_W = REEL_W - TEXT_X - 150
 const BULLET = 22
 const SR = 44100
+/** GÖRSEL KUTUSU (Aralık 2026): yatay görsel / video üstten başlar, yazının hemen üstünde biter (yazı görselin üstüne binmez). */
+const PHOTO_TOP = 150
+/** Odak noktası (0–1) → drawCover kaydırması (0–1). */
+function panFor(f: number, imgLen: number, viewLen: number): number {
+  const spare = imgLen - viewLen
+  return spare <= 0 ? 0.5 : Math.max(0, Math.min(1, (f * imgLen - viewLen / 2) / spare))
+}
 
 /** Bir video bölümünün kareleri: yatay video kırpılmaz (tam genişlik, flu zemin), dikey video ekranı doldurur. */
-async function* clipFrames(ffmpeg: string, file: string, offset: number, n: number, landscape: boolean): AsyncGenerator<Uint8Array> {
+async function* clipFrames(ffmpeg: string, file: string, offset: number, n: number, landscape: boolean, box: { top: number; h: number } = { top: PHOTO_TOP, h: 900 }): AsyncGenerator<Uint8Array> {
   const w = REEL_W
   const h = REEL_H
-  const fill = `fps=${REEL_FPS},scale=${w}:${h}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${w}:${h}`
-  const contain = `fps=${REEL_FPS},split[a][b];[a]scale=${w / 8}:${h / 8}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${w / 8}:${h / 8},boxblur=6:2,scale=${w}:${h}:flags=fast_bilinear,eq=brightness=-0.2[bg];[b]scale=${w}:-2:flags=fast_bilinear[fg];[bg][fg]overlay=0:'(H-h)/2-140'`
+  const logo = await logoFilterPrefix(ffmpeg, file) // başka kanal logosu silinir
+  const fill = `${logo}fps=${REEL_FPS},scale=${w}:${h}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${w}:${h}`
+  const contain = `${logo}fps=${REEL_FPS},split[a][b];[a]scale=${w / 8}:${h / 8}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${w / 8}:${h / 8},boxblur=6:2,scale=${w}:${h}:flags=fast_bilinear,eq=brightness=-0.2[bg];[b]scale=${w}:${Math.round(box.h)}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${w}:${Math.round(box.h)}[fg];[bg][fg]overlay=0:${Math.round(box.top)}`
   const proc = spawn(ffmpeg, [
     '-v', 'error', '-ss', offset.toFixed(2), '-stream_loop', '-1', '-i', file, '-t', (n / REEL_FPS).toFixed(3),
     ...(landscape ? ['-filter_complex', contain] : ['-vf', fill]),
@@ -102,7 +111,27 @@ export async function renderScenes(
     // ---- sahneler
     const sentences = sceneSentences(input.captions || '', `${input.headline}. ${input.summary}`)
     const infos: SceneMediaInfo[] = input.sceneMedia.map((m) => (m.kind === 'video' ? { kind: 'video', duration: m.duration } : { kind: 'image' }))
-    const scenes = planScenes(sentences, infos)
+    const planned = planScenes(sentences, infos)
+
+    // ---- SES-SÜRE: seslendirme ölçülür; video seslendirme bitmeden kapanmaz.
+    // Önce «5 sn orijinal ses» duyulur mu bakılır (seslendirme o zaman 5 sn sonra başlar),
+    // sonra sahneler ölçülen ses süresine göre uzatılır.
+    const voiced = !!input.voiceWav && input.audioMode !== 'video_only'
+    const tts = voiced ? readWav(input.voiceWav!) : null
+    const voiceSec = tts ? tts.data.length / tts.sampleRate : 0
+    let first5: Float32Array | null = null
+    if (input.audioMode === 'video5_then_voice' && tts) {
+      const firstVidSc = planned.find((sc) => input.sceneMedia[sc.media]?.kind === 'video')
+      const m = firstVidSc ? input.sceneMedia[firstVidSc.media] : undefined
+      if (firstVidSc && m?.kind === 'video' && m.hasAudio) {
+        const a = await clipAudio(ffmpeg, m.path, firstVidSc.offset, 5)
+        if (a && peak(a) > 0.02) first5 = a
+      }
+    }
+    const voiceStart = first5 ? 5 : 0
+    const scenes = voiced
+      ? planScenes(sentences, infos, alignScenesToVoice(sentences, voiceStart, voiceSec))
+      : planned
     const endStart = scenes.reduce((s, x) => s + x.dur, 0)
     const total = endStart + OUTRO_SECONDS[outro]
     const frames = Math.ceil(total * REEL_FPS)
@@ -129,26 +158,19 @@ export async function renderScenes(
         }
       }
       usedOriginalSound = audible
-    } else if (input.audioMode === 'video5_then_voice' && input.voiceWav) {
+    } else if (input.audioMode === 'video5_then_voice' && tts) {
       // İlk 5 saniye: birinci video sahnesi orijinal ses; sonrası TTS sesi
-      const firstVidSc = scenes.find((sc) => input.sceneMedia[sc.media]?.kind === 'video')
-      if (firstVidSc) {
-        const m = input.sceneMedia[firstVidSc.media]
-        if (m?.kind === 'video' && m.hasAudio) {
-          const a = await clipAudio(ffmpeg, m.path, firstVidSc.offset, 5)
-          if (a && peak(a) > 0.02) {
-            audible = true
-            const dur5 = Math.min(Math.floor(5 * SR), a.length)
-            const fadeOut = Math.floor(0.4 * SR)
-            for (let i = 0; i < dur5 && i < n; i++) {
-              const g = i > dur5 - fadeOut ? (dur5 - i) / fadeOut : 1
-              track[i] = (a[i] ?? 0) * g
-            }
-          }
+      if (first5) {
+        audible = true
+        const a = first5
+        const dur5 = Math.min(Math.floor(5 * SR), a.length)
+        const fadeOut = Math.floor(0.4 * SR)
+        for (let i = 0; i < dur5 && i < n; i++) {
+          const g = i > dur5 - fadeOut ? (dur5 - i) / fadeOut : 1
+          track[i] = (a[i] ?? 0) * g
         }
       }
       // TTS sesi: 5 sn sonrası (video sesi yoksa hemen başlar); gerekirse 44100 Hz'e örnekleme
-      const tts = readWav(input.voiceWav)
       const delay = audible ? Math.floor(5 * SR) : 0
       const srcLen = tts.data.length
       const dstLen = Math.min(n - delay, Math.round(srcLen * SR / tts.sampleRate))
@@ -179,11 +201,15 @@ export async function renderScenes(
       await fs.writeFile(voicePath, writeWav({ sampleRate: SR, data: new Float32Array(n) }))
     }
     await fs.writeFile(fxPath, writeWav({ sampleRate: SR, data: new Float32Array(Math.ceil(0.5 * SR)) }))
-    const needsMusicFallback = input.audioMode === 'video_only' && !audible
-    const music = input.musicFile ? null : resolveMusic(needsMusicFallback && input.music === 'none' ? 'auto' : input.music, input.style ?? 'haber', input.breaking)
-    const bed = input.musicFile ?? bedPath(root, music)
-    const bedVol = bed ? (input.audioMode === 'video_only' && audible ? 0.3 : (input.musicVolume ?? 0.9)) : 0
-    const enc = spawnEncoder(ffmpeg, { voice: voicePath, bed, fx: fxPath, bedStart: input.musicStartSec ?? 0, filter: audioFilterGraph(0, bedVol), total, out: outPath })
+    // MÜZİK-ORİJİNAL SES (Aralık 2026): haberin kendi sesi duyulurken üstüne müzik konmaz.
+    // «Orijinal Ses + Altyazı» (video_only) sesli videoda müziksiz; Standart Haber'de müzik ilk 5 sn'lik
+    // orijinal ses bitince girer. Video sessizse yedek müzik çalar — editör «Müziksiz» demediyse.
+    const originalOnly = input.audioMode === 'video_only' && audible
+    const needsMusicFallback = input.audioMode === 'video_only' && !audible && !input.musicOff
+    const music = input.musicFile || originalOnly ? null : resolveMusic(needsMusicFallback && input.music === 'none' ? 'auto' : input.music, input.style ?? 'haber', input.breaking)
+    const bed = originalOnly ? null : (input.musicFile ?? bedPath(root, music))
+    const bedVol = bed ? (input.musicVolume ?? 0.9) : 0
+    const enc = spawnEncoder(ffmpeg, { voice: voicePath, bed, fx: fxPath, bedStart: input.musicStartSec ?? 0, filter: audioFilterGraph(0, bedVol, { bedFrom: voiceStart > 0 ? voiceStart : 0, total }), total, out: outPath })
 
     // ---- görsel malzeme
     const brand = await signatureBrand(await loadBrand(root), input.signature)
@@ -226,6 +252,9 @@ export async function renderScenes(
       return { size, lines, lh, top: SAFE.bottom - lines.length * lh }
     })
     const cat = (input.breaking ? 'SON DAKİKA' : input.category).toLocaleUpperCase('tr-TR')
+    // bütün sahnelerde aynı kutu (görsel sahneden sahneye zıplamasın): en uzun yazının üstünde biter
+    const textTop = Math.min(...layouts.map((l) => l.top - 78 - 30))
+    const box = { top: PHOTO_TOP, h: Math.max(760, Math.min(1080, textTop - PHOTO_TOP)) }
 
     const { canvas, ctx } = newCanvas()
     const vidCanvas = createCanvas(REEL_W, REEL_H)
@@ -248,7 +277,7 @@ export async function renderScenes(
         const m = input.sceneMedia[sc.media]
         if (m?.kind === 'video') {
           const landscape = !!m.width && !!m.height && m.width > m.height * 1.05
-          frameGen = clipFrames(ffmpeg, m.path, sc.offset, Math.ceil((sc.dur + 0.2) * REEL_FPS), landscape)
+          frameGen = clipFrames(ffmpeg, m.path, sc.offset, Math.ceil((sc.dur + 0.2) * REEL_FPS), landscape, box)
         }
       }
       ctx.fillStyle = '#05070b'
@@ -287,16 +316,22 @@ export async function renderScenes(
                 case 5: ez = 1.08; ef = { x: im.focus.x, y: 0.35 + 0.3 * local }; break                    // float down
                 default: ez = 1.0 + 0.1 * local; ef = im.focus; break                                      // zoom in
               }
-              drawFitted(ctx as SKRSContext2D, im.img, ef, 0, 0, REEL_W, tall ? REEL_H : REEL_H - 300, ez)
+              if (tall) drawFitted(ctx as SKRSContext2D, im.img, ef, 0, 0, REEL_W, REEL_H, ez)
+              else {
+                // yatay / kare fotoğraf: büyük kutuyu doldurur, odak noktası korunarak kenarlardan hafif kırpılır
+                const z = Math.max(1, ez)
+                const sc2 = Math.max(REEL_W / im.img.width, box.h / im.img.height) * z
+                drawCover(ctx as SKRSContext2D, im.img, 0, box.top, REEL_W, box.h, z, panFor(ef.x, im.img.width, REEL_W / sc2), panFor(ef.y, im.img.height, box.h / sc2))
+              }
             }
           }
         }
         // okunurluk: üstte logo için, altta yazı için koyu geçiş
-        const gt = ctx.createLinearGradient(0, 0, 0, 380)
-        gt.addColorStop(0, 'rgba(0,0,0,0.5)')
+        const gt = ctx.createLinearGradient(0, 0, 0, PHOTO_TOP + 60)
+        gt.addColorStop(0, 'rgba(0,0,0,0.4)')
         gt.addColorStop(1, 'rgba(0,0,0,0)')
         ctx.fillStyle = gt
-        ctx.fillRect(0, 0, REEL_W, 380)
+        ctx.fillRect(0, 0, REEL_W, PHOTO_TOP + 60)
         const ly = layouts[si]!
         const gTop = ly.top - 260
         const gb = ctx.createLinearGradient(0, gTop, 0, REEL_H)
@@ -306,9 +341,15 @@ export async function renderScenes(
         ctx.fillStyle = gb
         ctx.fillRect(0, gTop, REEL_W, REEL_H - gTop)
 
-        // logo (sol üst, küçük)
-        ctx.drawImage(brand.tile, SAFE.x, SAFE.top - 20, 54, 54)
-        brandWord(ctx, brand, SAFE.x + 66, SAFE.top - 9, 30, 0.95, 240)
+        // logo: üstte yalnız küçük «N» işareti (ekranı aşağı itmez)
+        if (!brand.sig || brand.sig.name) {
+          ctx.save()
+          ctx.shadowColor = 'rgba(0,0,0,0.55)'
+          ctx.shadowBlur = 12
+          ctx.drawImage(brand.mark, SAFE.x - 30, 44, 84, 84)
+          ctx.restore()
+        }
+        if (voiced && input.aiVoiceLabel !== false) drawAiVoiceBadge(ctx)
 
         // sahne cümlesi: belirir, yukarı kayar; sahne sonunda söner
         const tin = span(t, sc.start + 0.1, sc.start + 0.45)

@@ -61,6 +61,8 @@ export interface BuildInput {
   crf?: number
   /** x264 hızı; uzun tek parça videolarda «superfast» (süre sınırına yetişir). Varsayılan veryfast. */
   preset?: 'veryfast' | 'superfast' | 'ultrafast'
+  /** seslendirme kliplerden uzunsa son kare bu kadar (ms) tutulur — bkz. voiceHoldMs */
+  holdMs?: number
 }
 
 const sec = (ms: number) => (ms / 1000).toFixed(3)
@@ -120,7 +122,8 @@ export function colourFilters(c: Pick<VideoClip, 'brightness' | 'contrast' | 'sa
 export function editFfmpegArgs(a: BuildInput): string[] {
   const { W, H } = a
   const tl = timeline(a.clips.map((c) => c.clip))
-  const total = tl.total
+  const hold = Math.max(0, Math.round(a.holdMs ?? 0))
+  const total = tl.total + hold
   const args = ['-hide_banner', '-loglevel', 'error', '-y']
   // inputs: clips, texts, audio, outro
   for (const c of a.clips) {
@@ -133,7 +136,9 @@ export function editFfmpegArgs(a: BuildInput): string[] {
   // each text PNG is read only for its own window (was: the whole video per text → slow with many texts)
   const win = (t: { item: TextItem }) => {
     const from = Math.max(0, Math.min(t.item.startMs, total))
-    const to = Math.max(from + 40, Math.min(t.item.endMs, total))
+    // klibin sonuna kadar süren yazı, son kare tutulurken de ekranda kalır
+    const end = hold && t.item.endMs >= tl.total - 50 ? total : t.item.endMs
+    const to = Math.max(from + 40, Math.min(end, total))
     return { from, to }
   }
   for (const t of a.texts) args.push('-loop', '1', '-framerate', '30', '-t', sec(win(t).to - win(t).from), '-i', t.png)
@@ -217,7 +222,12 @@ export function editFfmpegArgs(a: BuildInput): string[] {
     f.push(`[${pv}][tx${k}]overlay=${t.x ?? 0}:${t.y ?? 0}:eof_action=pass:enable='between(t,${from},${to})'[tv${k}]`)
     pv = `tv${k}`
   })
-  f.push(`[${pv}]format=yuv420p,setsar=1[main]`)
+  // son kare seslendirme bitene kadar tutulur; klip sesi sessizlikle uzar
+  f.push(`[${pv}]${hold ? `tpad=stop_mode=clone:stop_duration=${sec(hold)},` : ''}format=yuv420p,setsar=1[main]`)
+  if (hold) {
+    f.push(`[${pa}]apad,atrim=0:${sec(total)},asetpts=N/SR/TB[pz]`)
+    pa = 'pz'
+  }
 
   // 4. music + voice-over over the clips' own sound
   const mixIn = [`[${pa}]`]

@@ -18,6 +18,7 @@ import { ReelsStudio } from '@/components/admin/social/ReelsStudio'
 import { VideoCutHome } from './VideoCutEditor'
 import { KurguEditor, KURGU_API } from './KurguEditor'
 import { KurguHome } from './KurguHome'
+import { CMSHeader } from '@/components/admin/CMSHeader'
 import type { EditProject } from '@/lib/edit/editProject'
 import { renderKeyFor, STORY_STYLES, STYLE_THEME, TARGET_MINUTES, type StoryFormat, type StoryProject, type StoryStyle, type TargetMin } from '@/lib/story/storyProject'
 
@@ -107,11 +108,14 @@ export function VideoCenter() {
   if (view === 'start') return <StartView src={src} setSrc={setSrc} presetNews={presetNews} onBack={() => setView('hub')} onGo={(s) => setEditor(s)} onUpload={() => setView('upload')} />
   if (!legacyHub)
     return (
-      <KurguHome
+      <>
+        <CMSHeader title="Medya Merkezi" subtitle="Haberden, metinden veya kendi videonuzdan sosyal medyaya hazır video" />
+        <KurguHome
         onOpenEdit={(id, opts) => (setKurgu({ id, media: opts?.media }), router.replace(`/admin/video?e=${id}`))}
         onOpenStory={(id) => setEditor({ kind: 'project', id })}
-        onStart={(s) => (s === 'digest' ? setView('digest') : (setSrc(s), setView('start')))}
-      />
+          onStart={(s) => (s === 'digest' ? setView('digest') : (setSrc(s), setView('start')))}
+        />
+      </>
     )
   return <Hub projects={projects} onStart={(s) => (s === 'upload' || s === 'digest' || s === 'cut' ? setView(s) : (setSrc(s), setView('start')))} onOpen={(id) => setEditor({ kind: 'project', id })} />
 }

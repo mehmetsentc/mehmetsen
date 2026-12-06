@@ -22,7 +22,7 @@ import { ReelLibraryPanel } from './ReelLibraryPanel'
 import { GENDER_TEXT, reelsCall, reelsJob, voiceLabel, type VoicesResponse } from './reelsApi'
 import { PresenterCharacterPicker } from './PresenterCharacterPicker'
 import { TtsUsageMeters } from './TtsUsageMeters'
-import { REEL_TEMPLATES, recommendTemplate, reelTemplate, templateHasVoice, type ReelTemplateId } from '@/lib/reels/reelTemplates'
+import { REEL_TEMPLATES, isReelTemplateId, recommendTemplate, reelTemplate, templateHasVoice, type ReelTemplateId } from '@/lib/reels/reelTemplates'
 import { categoryLook, LOOK_LABEL } from '@/lib/reels/categoryLook'
 
 // ── types ────────────────────────────────────────────────────────────────────
@@ -371,6 +371,15 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
   const [layout, setLayout] = useState('dinamik')
   // REELS-T1: reel template ('auto' = suggested by the story)
   const [template, setTemplate] = useState<'auto' | 'none' | ReelTemplateId>('auto')
+  // ŞABLON GALERİSİ «Stüdyoda önizle»: ?template=<id>
+  useEffect(() => {
+    try {
+      const t = new URLSearchParams(window.location.search).get('template')
+      if (t && isReelTemplateId(t)) setTemplate(t)
+    } catch {
+      // ignore
+    }
+  }, [])
   // REELS-T1 «Video yükle»: the user's own / library video as the reel media
   const [ownVideo, setOwnVideo] = useState<PickedVideo | null>(null)
   // HABERDEN-VIDEO: «Tek haber» → «Metinden Video» with the chosen video type
@@ -511,7 +520,13 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
     })
   }, [news, filter])
 
+  // AI'ın önerdiği sunucu yalnız o haber içindir; editörün elle seçtiği sunucu korunur
+  const autoPersona = useRef(false)
   const pickSingle = (n: NewsPick) => {
+    if (autoPersona.current) {
+      autoPersona.current = false
+      setPersonaId('')
+    }
     setPicked(n)
     setResult(null)
     setScript('')
@@ -533,9 +548,12 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
 
   // REELS-T1: the template the studio will use (Otomatik = suggested by the story)
   const suggestedTpl: ReelTemplateId = mode === 'upload' && ownVideo ? 'sahadan' : recommendTemplate({ hasVideo: picked?.videoKind === 'file' || (!!picked?.hasVideo && picked?.videoKind == null), categoryId: picked?.category ?? null })
-  // KATEGORİ KARTI: «Otomatik» = kategori kartı (kendi videosunu yükleme akışı hariç)
-  const categoryCard = template === 'auto' && !(mode === 'upload' && ownVideo)
-  const effectiveTpl: ReelTemplateId | null = categoryCard ? null : template === 'auto' ? suggestedTpl : template === 'none' ? null : template
+  // «Otomatik» sunucudaki AI medya editörüyle aynı karar: haberin kullanılabilir fotoğraf/videosu varsa
+  // Standart Haber, yoksa kategori kartı (hassas haberde sunucu yine karta düşebilir). Önceden burada
+  // hep «kategori kartı» gösteriliyordu ama sunucu Standart Haber üretiyordu.
+  const autoStandard = template === 'auto' && !(mode === 'upload' && ownVideo) && !!picked && picked.mediaOk && (!!picked.imageUrl || picked.hasVideo)
+  const categoryCard = template === 'auto' && !(mode === 'upload' && ownVideo) && !autoStandard
+  const effectiveTpl: ReelTemplateId | null = categoryCard ? null : autoStandard ? 'standart' : template === 'auto' ? suggestedTpl : template === 'none' ? null : template
   const tplVoice = !effectiveTpl || templateHasVoice(reelTemplate(effectiveTpl))
 
   const opts = () => ({
@@ -551,7 +569,8 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
     template: template === 'none' ? null : template,
     videoItemId: mode === 'upload' && ownVideo ? ownVideo.id : null,
     musicTrackId: musicTrackId || null,
-    voiceText: scriptSource === 'studio' && script.trim() ? script.trim() : null,
+    // önizlenen metin (AI editörün ya da editörün yazdığı) aynen okunur; sunucu metni yeniden yazdırmaz
+    voiceText: script.trim() ? script.trim() : null,
   })
 
   const plan = async () => {
@@ -563,7 +582,10 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
     if (!r.ok) return setError(r.error)
     setScript(r.data.result.voiceText ?? '')
     setScriptSource(r.data.result.editor ?? 'rules')
-    if (!personaId && r.data.result.persona) setPersonaId(r.data.result.persona.id)
+    if (!personaId && r.data.result.persona) {
+      autoPersona.current = true
+      setPersonaId(r.data.result.persona.id)
+    }
   }
 
   const render = async (force: boolean) => {
@@ -639,7 +661,6 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
           <>
             <Clapperboard className="h-5 w-5 text-red-600" />
             <h2 className="text-base font-extrabold">Reels Stüdyosu</h2>
-            <a href="/admin/video" className="rounded-lg border border-[rgb(var(--color-border))] px-2.5 py-1 text-[11px] font-bold text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]">Video Merkezi →</a>
           </>
         )}
         <div className={cn('flex rounded-xl bg-[rgb(var(--color-surface))] p-1 text-xs font-bold', lockedMode && 'hidden')}>
@@ -660,7 +681,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
           {/* her ses türünün kalan hakkı: ücretsiz (Standard, WaveNet) ve profesyonel (Chirp 3 HD …) */}
           <TtsUsageMeters usage={usage} compact />
           <a href="/admin/media-studio/reels/ayarlar" className="inline-flex items-center gap-1.5 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-1.5 text-xs font-extrabold text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]">
-            <Settings2 className="h-3.5 w-3.5" /> Stüdyo ayarları
+            <Settings2 className="h-3.5 w-3.5" /> Seslendirme stüdyosu
           </a>
           {pv?.gemini.enabled ? (
             <span className="rounded-md border border-[rgb(var(--color-border))] px-2 py-0.5 font-bold">
@@ -890,6 +911,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
               ) : null}
             </div>
             {error ? <p className="max-w-xl rounded-lg bg-red-500/10 px-3 py-2 text-xs text-red-600">{error}</p> : null}
+            {single && result?.note ? <p className="max-w-xl rounded-lg bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-800 dark:text-amber-200">{result.note}</p> : null}
 
             {mode === 'single' && picked ? (
               <div className="flex max-w-xl flex-wrap items-center gap-2 rounded-xl border border-[rgb(var(--color-border))] px-3 py-2 text-xs">
@@ -986,14 +1008,14 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                   <Section title="Sunucu karakter" value={presenterChar ? 'Seçili karakter (canlanır)' : 'Ayarlardaki varsayılan'}>
                     <PresenterCharacterPicker value={presenterChar} onChange={setPresenterChar} />
                   </Section>
-                  <Section title="Ses ve sunucu" value={(personaId ? `${personas.find((p) => p.id === personaId)?.name ?? 'Seçili sunucu'} · ` : '') + (voiceOverride ? `${voiceLabel(voiceOverride)} (bu video için)` : 'Kategori sesi (Stüdyo ayarları)') + ' · normal hız'}>
+                  <Section title="Ses ve sunucu" value={(personaId ? `${personas.find((p) => p.id === personaId)?.name ?? 'Seçili sunucu'} · ` : '') + (voiceOverride ? `${voiceLabel(voiceOverride)} (bu video için)` : 'Kategori sesi (Seslendirme stüdyosu)') + ' · normal hız'}>
                     <div className="grid grid-cols-2 gap-1.5">
-                      <button type="button" onClick={() => setPersonaId('')} className={cn('flex items-center gap-2 rounded-xl border p-2 text-left', !personaId ? 'border-red-600 ring-2 ring-red-200' : 'border-[rgb(var(--color-border))]')}>
+                      <button type="button" onClick={() => { autoPersona.current = false; setPersonaId('') }} className={cn('flex items-center gap-2 rounded-xl border p-2 text-left', !personaId ? 'border-red-600 ring-2 ring-red-200' : 'border-[rgb(var(--color-border))]')}>
                         <span className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-800 text-white"><Sparkles className="h-4 w-4" /></span>
                         <span className="text-xs"><b className="block">Otomatik</b><span className="text-[10px] text-[rgb(var(--color-muted))]">türe göre</span></span>
                       </button>
                       {personas.map((p) => (
-                        <button key={p.id} type="button" onClick={() => setPersonaId(p.id)} className={cn('flex items-center gap-2 rounded-xl border p-2 text-left', personaId === p.id ? 'border-red-600 ring-2 ring-red-200' : 'border-[rgb(var(--color-border))]')}>
+                        <button key={p.id} type="button" onClick={() => { autoPersona.current = false; setPersonaId(p.id) }} className={cn('flex items-center gap-2 rounded-xl border p-2 text-left', personaId === p.id ? 'border-red-600 ring-2 ring-red-200' : 'border-[rgb(var(--color-border))]')}>
                           {p.photoUrl ? (
                             // eslint-disable-next-line @next/next/no-img-element
                             <img src={p.photoUrl} alt="" className="h-8 w-8 rounded-full object-cover" />

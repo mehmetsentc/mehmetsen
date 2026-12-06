@@ -92,10 +92,8 @@ export function VoiceTonesPanel({ initial, onSaved }: { initial?: VoiceToneOverr
                     />
                   </label>
                   <div className="flex flex-wrap items-center gap-3 text-[11px] font-semibold">
-                    <label className="flex items-center gap-2">
-                      Hız ×{(o.rateFactor ?? base.rateFactor).toFixed(2)}
-                      <input type="range" min={0.95} max={1.15} step={0.01} value={o.rateFactor ?? base.rateFactor} onChange={(e) => set(id, { rateFactor: Number(e.target.value) })} />
-                    </label>
+                    {/* hız kaydırıcısı kaldırıldı: 3 Ara 2026'dan beri bütün videolarda standart hız (×1,0) okunuyor, ayar etkisizdi */}
+                    <span className="text-[rgb(var(--color-muted))]">Hız: standart (×1,0)</span>
                     <label className="flex items-center gap-1">
                       Ses
                       <select value={o.voice ?? base.voice} onChange={(e) => set(id, { voice: e.target.value })} className="rounded-md border border-[rgb(var(--color-border))] bg-transparent px-1.5 py-0.5">
