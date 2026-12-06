@@ -232,7 +232,7 @@ function SeoPreview({ post }: { post: AdminNewsItem }) {
   return (
     <div className="border-t border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] p-4">
       <p className="mb-2 text-[10px] font-bold uppercase tracking-wide text-[rgb(var(--color-muted))]">Google Önizlemesi</p>
-      <div className="rounded-xl border border-[rgb(var(--color-border))] bg-white p-4 dark:bg-[#1a1a2e]">
+      <div className="rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-4">
         <p className="text-xs text-green-700 dark:text-green-400">{url}</p>
         <p className="mt-0.5 line-clamp-1 text-lg font-medium text-blue-700 dark:text-blue-400">{title}</p>
         <p className="mt-1 line-clamp-2 text-sm text-[rgb(var(--color-muted))]">{desc || 'Meta açıklama eksik.'}</p>

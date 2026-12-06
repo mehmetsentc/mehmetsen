@@ -104,41 +104,42 @@
   }
 
   .dark {
-    /* Unified shell = sidebar --bg-elevated (#11192B) — no clash with header/page */
-    --bg-base:        17  25  43;  /* #11192B — page = sidebar */
-    --bg-subtle:      21  30  49;  /* #151E31 — slight lift */
-    --bg-muted:       25  35  56;  /* #192338 */
-    --bg-card:        21  30  49;  /* #151E31 — readable on shell */
-    --bg-elevated:    17  25  43;  /* #11192B — sidebar */
-    --bg-inverse:    248 250 252;
+    /* DARK-2 (Ara 2026): lacivert yerine nötr, hafif sıcak kömür grisi.
+       Tek kabuk: sayfa = başlık = kenar; kart ve hover birer kademe açık. */
+    --bg-base:        31  31  30;  /* #1F1F1E — sayfa */
+    --bg-subtle:      36  36  34;  /* #242422 */
+    --bg-muted:       44  44  42;  /* #2C2C2A — hover / ikincil yüzey */
+    --bg-card:        38  38  36;  /* #262624 — kart */
+    --bg-elevated:    31  31  30;  /* #1F1F1E — kabuk ile aynı */
+    --bg-inverse:    245 244 239;
     --bg-overlay:      0   0   0;
 
-    --border-subtle:  32  42  60;  /* ~#202A3C */
-    --border-default: 38  49  71;  /* #263147 */
-    --border-strong:  52  65  88;  /* #344158 */
+    --border-subtle:  48  48  46;  /* #30302E */
+    --border-default: 60  60  57;  /* #3C3C39 */
+    --border-strong:  80  80  76;  /* #50504C */
     --border-focus:   243 117 127;
 
     /* Editorial ladder — solid colors, no opacity tricks */
-    --text-primary:   248 250 252; /* #F8FAFC — headlines */
-    --text-body:      229 231 235; /* #E5E7EB — article body (PRIMARY) */
-    --text-secondary: 203 213 225; /* #CBD5E1 — spot / summary */
-    --text-tertiary:  168 179 197; /* #A8B3C5 — metadata */
-    --text-muted:     137 149 168; /* #8995A8 — lowest readable tier */
-    --text-inverse:    15  23  42;
+    --text-primary:   245 244 239; /* #F5F4EF — headlines */
+    --text-body:      228 226 219; /* #E4E2DB — article body (PRIMARY) */
+    --text-secondary: 200 198 190; /* #C8C6BE — spot / summary */
+    --text-tertiary:  168 166 158; /* #A8A69E — metadata */
+    --text-muted:     150 148 140; /* #96948C — lowest readable tier */
+    --text-inverse:    31  31  30;
     --text-onbrand:   255 255 255;
     --text-link:      252 165 172; /* brand-ish on dark — readable */
 
     --brand-soft:      127  29  29;
 
-    --nav-hover:        25  35  56;
-    --nav-active:      255  51  68; /* slightly brighter red on navy */
-    --nav-inactive:    174 185 202; /* #AEB9CA */
-    --nav-bar-bg:       17  25  43; /* #11192B — shell ile aynı */
-    --nav-bar-border:   38  49  71;
+    --nav-hover:        44  44  42;
+    --nav-active:      255  51  68;
+    --nav-inactive:    176 174 166; /* #B0AEA6 */
+    --nav-bar-bg:       31  31  30; /* shell ile aynı */
+    --nav-bar-border:   60  60  57;
 
-    /* Header bars = sidebar elevated — unified dark shell */
-    --header-brand-bg:    17  25  43; /* #11192B */
-    --header-navy-bg:     17  25  43; /* #11192B */
+    /* Header bars = shell — tek parça koyu kabuk */
+    --header-brand-bg:    31  31  30;
+    --header-navy-bg:     31  31  30;
     --header-onbrand:    255 255 255;
 
     --wordmark-na:             var(--text-primary);
