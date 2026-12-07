@@ -33,6 +33,7 @@ type StateResp = {
   jobs: JobRow[]
   balance: { balance: number; spendPerHr: number } | null
   presenterUrl: string | null
+  voices?: Array<{ id: string; name: string; gender: 'kadin' | 'erkek' }>
 }
 
 const field = 'w-full rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] px-3 py-2 text-sm text-[rgb(var(--color-text))]'
@@ -61,6 +62,7 @@ export function AiStudio() {
   const [size, setSize] = useState<ImageSize>('dikey')
   const [count, setCount] = useState(2)
   const [portrait, setPortrait] = useState<{ path: string; preview: string } | null>(null)
+  const [voiceId, setVoiceId] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
 
   const load = useCallback(async () => {
@@ -96,6 +98,7 @@ export function AiStudio() {
 
   const submit = async () => {
     const body: Record<string, unknown> = { action: 'job', type: tab, text }
+    if (tab !== 'image' && voiceId) body.voiceId = voiceId
     if (tab === 'image') Object.assign(body, { size, count })
     if (tab === 'avatar') Object.assign(body, { imagePath: portrait?.path ?? null, prompt: prompt || undefined })
     const d = await post(body, 'job')
@@ -232,6 +235,23 @@ export function AiStudio() {
                   </select>
                 </label>
               </div>
+            ) : null}
+
+            {tab !== 'image' ? (
+              <label className="block text-sm">
+                Ses
+                <select value={voiceId} onChange={(e) => setVoiceId(e.target.value)} className={cn(field, 'mt-1')}>
+                  <option value="">Hazır Türkçe ses (Trendyol-TTS)</option>
+                  {(st.voices ?? []).map((v) => (
+                    <option key={v.id} value={v.id}>
+                      Klon: {v.name} ({v.gender === 'kadin' ? 'kadın' : 'erkek'})
+                    </option>
+                  ))}
+                </select>
+                <span className="mt-1 block text-xs text-[rgb(var(--color-muted))]">
+                  Klon sesler Seslendirme Stüdyosu → Ses klonlama’da test edilip onaylanınca burada görünür.
+                </span>
+              </label>
             ) : null}
 
             {tab === 'avatar' ? (

@@ -16,7 +16,10 @@ import {
   gpuWatchdog,
   keepWarm,
   listJobs,
+  getVoice,
+  listVoices,
   shutdownGpu,
+  siteBase,
   withUrls,
   DEFAULT_PRESENTER_URL,
 } from '@/lib/aiStudio/store'
@@ -25,22 +28,16 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
-function siteBase(request: Request): string {
-  const env = process.env.AI_STUDIO_SITE_BASE?.trim()
-  if (env) return env.replace(/\/$/, '')
-  if (process.env.VERCEL_ENV === 'production') return 'https://www.nahaber.com'
-  return new URL(request.url).origin
-}
-
 export async function GET(request: Request) {
   const auth = await requireAccountManager(request, { mutation: false })
   if ('response' in auth) return auth.response
   const configured = runpodConfigured()
   const presenterUrl = DEFAULT_PRESENTER_URL
-  const [wd, jobs, balance] = await Promise.all([
+  const [wd, jobs, balance, voices] = await Promise.all([
     configured ? gpuWatchdog().catch((e) => ({ gpu: null, stopped: null, error: (e as Error).message })) : Promise.resolve(null),
     listJobs(40),
     configured ? getBalance() : Promise.resolve(null),
+    listVoices().catch(() => []),
   ])
   return json({
     configured,
@@ -49,6 +46,7 @@ export async function GET(request: Request) {
     jobs: await withUrls(jobs),
     balance,
     presenterUrl,
+    voices: voices.filter((v) => v.status === 'onayli').map((v) => ({ id: v.id, name: v.name, gender: v.gender })),
   })
 }
 
@@ -61,6 +59,10 @@ export async function POST(request: Request) {
   if (action === 'job') {
     const p = parseJobRequest(body)
     if (!p.ok) return json({ error: p.error, code: 'invalid' }, 400)
+    if (p.input.voiceId) {
+      const v = await getVoice(p.input.voiceId)
+      if (!v || v.status !== 'onayli') return json({ error: 'Bu ses henüz onaylanmadı (Seslendirme Stüdyosu → Ses klonlama)', code: 'invalid' }, 400)
+    }
     const job = await createJob(auth.ctx.uid, p.type, p.input)
     let gpuError: string | null = null
     try {

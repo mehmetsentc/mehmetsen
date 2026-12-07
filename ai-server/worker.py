@@ -132,15 +132,54 @@ def split_sentences(text):
     return out or [text]
 
 
-def synth(text, wav_path):
+_voice_cache = {}  # voiceId -> (ref_wav, prompt_text | None)
+
+
+def voice_ref(voice, tmp_root="/tmp/nh-voices"):
+    """Klon ses örneğini indirir → 16 kHz mono WAV (en çok 30 sn). Aynı ses tekrar indirilmez."""
+    if not voice:
+        return None, None
+    vid = voice["id"]
+    if vid in _voice_cache and os.path.exists(_voice_cache[vid][0]):
+        return _voice_cache[vid]
+    wait_ffmpeg()
+    os.makedirs(tmp_root, exist_ok=True)
+    raw = f"{tmp_root}/{vid}.src"
+    r = requests.get(voice["url"], timeout=60, headers={"User-Agent": "NaHaber-AI-Worker/1.0"})
+    r.raise_for_status()
+    with open(raw, "wb") as f:
+        f.write(r.content)
+    dur = 0.0
+    try:
+        out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", raw], capture_output=True, text=True, timeout=30)
+        dur = float(out.stdout.strip() or 0)
+    except Exception:  # noqa: BLE001
+        pass
+    ref = f"{tmp_root}/{vid}.wav"
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", raw, "-t", "30", "-ac", "1", "-ar", "16000", ref], check=True)
+    # Okunan metin yalnız kayıt kırpılmadıysa (≤30 sn) birebir eşleşir → devam kipi (daha benzer ses)
+    text = voice.get("text") if voice.get("text") and 0 < dur <= 30.5 else None
+    _voice_cache[vid] = (ref, text)
+    log(f"klon ses hazır {vid} ({dur:.1f} sn örnek, metin={'var' if text else 'yok'})")
+    return ref, text
+
+
+def synth(text, wav_path, voice=None):
     import numpy as np
     import soundfile as sf
 
     m = tts_model()
     sr = m.tts_model.sample_rate
+    ref, ref_text = voice_ref(voice)
+    kw = {}
+    if ref:
+        kw["reference_wav_path"] = ref
+        if ref_text:
+            kw["prompt_wav_path"] = ref
+            kw["prompt_text"] = ref_text
     pieces = []
     for s in split_sentences(text):
-        a = m.generate(text=s, cfg_value=2.0, inference_timesteps=16, max_len=4096, normalize=True, denoise=False)
+        a = m.generate(text=s, cfg_value=2.0, inference_timesteps=16, max_len=4096, normalize=True, denoise=False, **kw)
         pieces.append(np.asarray(a, dtype=np.float32))
         pieces.append(np.zeros(int(sr * 0.25), dtype=np.float32))
     audio = np.concatenate(pieces[:-1]) if len(pieces) > 1 else pieces[0]
@@ -258,11 +297,14 @@ class Ticker:
 def run_job(job, tmp):
     t0 = time.time()
     typ, inp, ups = job["type"], job["input"], {u["kind"]: u for u in job["uploads"]}
+    voice = job.get("voice")
+    if inp.get("voiceId") and not voice:
+        raise RuntimeError("Seçilen klon ses bulunamadı")
     uploaded = []
     if typ == "tts":
-        api("progress", id=job["id"], progress=0.1, message="Seslendiriliyor")
+        api("progress", id=job["id"], progress=0.1, message="Klon sesle seslendiriliyor" if voice else "Seslendiriliyor")
         wav, mp3 = f"{tmp}/ses.wav", f"{tmp}/ses.mp3"
-        synth(inp["text"], wav)
+        synth(inp["text"], wav, voice)
         to_mp3(wav, mp3)
         uploaded.append(upload(ups["audio"], mp3))
     elif typ == "image":
@@ -283,7 +325,7 @@ def run_job(job, tmp):
     elif typ == "avatar":
         api("progress", id=job["id"], progress=0.03, message="Ses hazırlanıyor")
         wav, mp3 = f"{tmp}/ses.wav", f"{tmp}/ses.mp3"
-        dur = synth(inp["text"], wav)
+        dur = synth(inp["text"], wav, voice)
         to_mp3(wav, mp3)
         img = f"{tmp}/portre"
         src = job["imageUrl"]

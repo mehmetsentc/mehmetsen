@@ -16,8 +16,10 @@ import {
   type GpuState,
 } from './model'
 import { createPod, getPod, runpodConfigured, terminatePod } from './runpod'
+import type { AiVoice, AiVoiceGender, AiVoiceStatus } from './voices'
 
 const JOBS = 'aiStudioJobs'
+const VOICES = 'aiVoices'
 const GPU_DOC = 'aiStudio/gpu'
 const OUT_DIR = 'ai-studio/out'
 /** Varsayılan sunucu portresi: sitenin sabit dosyası (AI ile üretilmiş, gerçek kişi değil). Worker site adresine ekler. */
@@ -26,7 +28,16 @@ export const DEFAULT_PRESENTER_URL = '/ai-studio/sunucu-1.jpg'
 const db = () => getAdminFirestore()
 const jobsCol = () => db().collection(JOBS)
 const gpuRef = () => db().doc(GPU_DOC)
+const voicesCol = () => db().collection(VOICES)
 const bucket = () => getAdminStorage().bucket()
+
+/** Worker'ın siteye döneceği adres. */
+export function siteBase(request: Request): string {
+  const env = process.env.AI_STUDIO_SITE_BASE?.trim()
+  if (env) return env.replace(/\/$/, '')
+  if (process.env.VERCEL_ENV === 'production') return 'https://www.nahaber.com'
+  return new URL(request.url).origin
+}
 
 export const sha256 = (s: string) => createHash('sha256').update(s).digest('hex')
 
@@ -228,6 +239,8 @@ export type ClaimedJob = {
   type: AiJobType
   input: AiJobInput
   imageUrl: string | null
+  /** Klon ses: örnek kaydın okuma bağlantısı (+ okunan metin) */
+  voice: { id: string; url: string; text: string | null } | null
   uploads: Array<AiJobOutput & { url: string }>
 }
 
@@ -251,7 +264,16 @@ export async function claimJob(podId: string): Promise<ClaimedJob | null> {
   const uploads = await Promise.all(plan.map(async (o) => ({ ...o, url: await writeUrl(o.path, o.contentType) })))
   let imageUrl: string | null = null
   if (job.type === 'avatar') imageUrl = job.input.imagePath ? await readUrl(job.input.imagePath, 60) : DEFAULT_PRESENTER_URL
-  return { id: job.id, type: job.type, input: job.input, imageUrl, uploads }
+  let voice: ClaimedJob['voice'] = null
+  if (job.input.voiceId) {
+    const v = await getVoice(job.input.voiceId)
+    if (!v || v.status === 'reddedildi') {
+      await ref.update({ status: 'hata', error: 'Seçilen ses silinmiş ya da reddedilmiş', finishedAt: Date.now(), message: null })
+      return null
+    }
+    voice = { id: v.id, url: await readUrl(v.samplePath, 60), text: v.sampleText }
+  }
+  return { id: job.id, type: job.type, input: job.input, imageUrl, voice, uploads }
 }
 
 export async function reportProgress(id: string, podId: string, progress: number, message: string | null): Promise<void> {
@@ -288,3 +310,56 @@ export async function workerHeartbeat(fields: { ready?: boolean; gpuName?: strin
   })
 }
 
+
+// ───────── Klon sesler (aiVoices) ─────────
+
+export async function listVoices(): Promise<AiVoice[]> {
+  const snap = await voicesCol().orderBy('createdAt', 'desc').limit(100).get()
+  return snap.docs.map((d) => d.data() as AiVoice)
+}
+
+export async function getVoice(id: string): Promise<AiVoice | null> {
+  const s = await voicesCol().doc(id).get()
+  return s.exists ? (s.data() as AiVoice) : null
+}
+
+export async function createVoice(
+  uid: string,
+  v: { name: string; gender: AiVoiceGender; samplePath: string; sampleText: string | null; owner: string },
+): Promise<AiVoice> {
+  const now = Date.now()
+  const voice: AiVoice = {
+    id: `vc${randomBytes(8).toString('hex')}`,
+    name: v.name,
+    gender: v.gender,
+    status: 'taslak',
+    samplePath: v.samplePath,
+    sampleText: v.sampleText,
+    consent: { by: uid, at: now, owner: v.owner },
+    createdBy: uid,
+    createdAt: now,
+    updatedAt: now,
+    reviewedBy: null,
+    reviewedAt: null,
+    testJobId: null,
+    testText: null,
+  }
+  await voicesCol().doc(voice.id).set(voice)
+  return voice
+}
+
+export async function setVoiceTest(id: string, jobId: string, text: string): Promise<void> {
+  await voicesCol().doc(id).update({ testJobId: jobId, testText: text, updatedAt: Date.now() })
+}
+
+export async function reviewVoice(id: string, uid: string, status: AiVoiceStatus): Promise<void> {
+  await voicesCol().doc(id).update({ status, reviewedBy: uid, reviewedAt: Date.now(), updatedAt: Date.now() })
+}
+
+export async function deleteVoice(id: string): Promise<boolean> {
+  const v = await getVoice(id)
+  if (!v) return false
+  await bucket().file(v.samplePath).delete({ ignoreNotFound: true })
+  await voicesCol().doc(id).delete()
+  return true
+}

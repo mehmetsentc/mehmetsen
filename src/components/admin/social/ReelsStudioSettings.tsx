@@ -6,7 +6,7 @@
  * Stüdyonun sağ paneli artık yalnız o videonun adımlarını gösterir.
  */
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowLeft, BookOpen, Loader2, Mic2, Music2, Sparkles, Users } from 'lucide-react'
+import { ArrowLeft, AudioLines, BookOpen, Loader2, Mic2, Music2, Sparkles, Users } from 'lucide-react'
 import { auth } from '@/lib/firebase/auth'
 import { cn } from '@/lib/utils'
 import type { VoiceToneOverrides } from '@/lib/reels/voiceTones'
@@ -18,11 +18,13 @@ import { StudioGuide } from './StudioGuide'
 import { PersonaEditor, type PersonasView } from './ReelsStudio'
 import { reelsCall, type VoicesResponse } from './reelsApi'
 import { TtsUsageMeters } from './TtsUsageMeters'
+import { VoiceClonePanel } from './VoiceClonePanel'
 
 const SECTIONS = [
   { id: 'sesler', label: 'Kategori sesleri', sub: 'Her kategoriye sabit ses', icon: Mic2 },
   { id: 'muzik', label: 'Müzik deposu', sub: 'Yükle, varsayılan yap', icon: Music2 },
   { id: 'sunucular', label: 'Sunucular ve sesler', sub: 'Spiker kartı, varsayılan ses', icon: Users },
+  { id: 'klon', label: 'Ses klonlama', sub: 'Örnek yükle, test et, onayla', icon: AudioLines },
   { id: 'tarzlar', label: 'Seslendirme tarzları', sub: 'Kategoriye göre AI talimatı', icon: Sparkles },
   { id: 'rehber', label: 'Rehber', sub: 'Şablonlar ve kurallar', icon: BookOpen },
 ] as const
@@ -118,6 +120,7 @@ export function ReelsStudioSettings() {
               </div>
             ) : loading
           ) : null}
+          {ready && section === 'klon' ? <VoiceClonePanel /> : null}
           {ready && section === 'tarzlar' ? (
             voices ? (
               <div className="p-4">

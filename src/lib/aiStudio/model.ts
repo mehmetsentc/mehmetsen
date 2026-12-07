@@ -60,6 +60,8 @@ export interface AiJobInput {
   prompt?: string
   /** avatar: hızlı (480p) */
   quality?: 'hizli'
+  /** tts / avatar: klon ses (aiVoices); yoksa sunucunun hazır sesi */
+  voiceId?: string | null
 }
 
 export interface AiJobOutput {
@@ -101,6 +103,12 @@ export function isAllowedImagePath(v: unknown): v is string {
   )
 }
 
+/** null → hazır ses; false → geçersiz */
+function parseVoiceId(v: unknown): string | null | false {
+  if (v == null || v === '') return null
+  return typeof v === 'string' && /^vc[a-f0-9]{16}$/.test(v) ? v : false
+}
+
 export type ParsedJob = { ok: true; type: AiJobType; input: AiJobInput } | { ok: false; error: string }
 
 export function parseJobRequest(body: Record<string, unknown>): ParsedJob {
@@ -109,7 +117,9 @@ export function parseJobRequest(body: Record<string, unknown>): ParsedJob {
   if (type === 'tts') {
     const text = clean(body.text, AI_LIMITS.ttsText)
     if (text.length < 2) return { ok: false, error: 'Seslendirilecek metni yazın' }
-    return { ok: true, type, input: { text } }
+    const v = parseVoiceId(body.voiceId)
+    if (v === false) return { ok: false, error: 'Geçersiz ses' }
+    return { ok: true, type, input: { text, voiceId: v } }
   }
   if (type === 'image') {
     const text = clean(body.text, AI_LIMITS.imagePrompt)
@@ -128,7 +138,9 @@ export function parseJobRequest(body: Record<string, unknown>): ParsedJob {
     imagePath = body.imagePath
   }
   const prompt = clean(body.prompt, AI_LIMITS.avatarPrompt) || DEFAULT_AVATAR_PROMPT
-  return { ok: true, type: 'avatar', input: { text, imagePath, prompt, quality: 'hizli' } }
+  const v = parseVoiceId(body.voiceId)
+  if (v === false) return { ok: false, error: 'Geçersiz ses' }
+  return { ok: true, type: 'avatar', input: { text, imagePath, prompt, quality: 'hizli', voiceId: v } }
 }
 
 /**
