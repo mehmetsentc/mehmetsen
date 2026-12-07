@@ -409,7 +409,7 @@ def run_film(job, tmp, ups):
         dur = 0.0
         wav = f"{tmp}/s{k}.wav"
         if narr:
-            dur = synth(narr, wav, voice)
+            dur = synth((sc.get("spoken") or "").strip() or narr, wav, voice)
         clips_needed = max(1, -(-int(dur * 10) // 48))  # 4,8 sn'lik kullanılabilir kısım
         prompt = f"{char}. {sc['prompt']}" if char else sc["prompt"]
         clip_files = []
@@ -860,7 +860,7 @@ def run_long(job, tmp, ups):
             api("progress", id=job["id"], progress=round(0.04 + 0.9 * k / max(1, total_segs), 3), message=f"Bölüm {ci + 1}/{len(chapters)} · parça {k + 1}/{total_segs}")
             wav, img, mp4 = f"{tmp}/p{k}.wav", f"{tmp}/p{k}.jpg", f"{tmp}/p{k}.mp4"
             t0 = time.time()
-            dur = synth(seg["narration"], wav, voice)
+            dur = synth((seg.get("spoken") or "").strip() or seg["narration"], wav, voice)
             t_tts = time.time() - t0
             t0 = time.time()
             make_image(seg["prompt"], img, k)
@@ -1010,7 +1010,7 @@ def run_job(job, tmp):
     if typ == "tts":
         api("progress", id=job["id"], progress=0.1, message="Klon sesle seslendiriliyor" if voice else "Seslendiriliyor")
         wav, mp3 = f"{tmp}/ses.wav", f"{tmp}/ses.mp3"
-        synth(inp["text"], wav, voice)
+        synth((inp.get("spoken") or "").strip() or inp["text"], wav, voice)
         to_mp3(wav, mp3)
         uploaded.append(upload(ups["audio"], mp3))
     elif typ == "image":
@@ -1031,7 +1031,7 @@ def run_job(job, tmp):
     elif typ == "avatar":
         api("progress", id=job["id"], progress=0.03, message="Ses hazırlanıyor")
         wav, mp3 = f"{tmp}/ses.wav", f"{tmp}/ses.mp3"
-        dur = synth(inp["text"], wav, voice)
+        dur = synth((inp.get("spoken") or "").strip() or inp["text"], wav, voice)
         to_mp3(wav, mp3)
         img = f"{tmp}/portre"
         src = job["imageUrl"]

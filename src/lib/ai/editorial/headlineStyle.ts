@@ -13,6 +13,8 @@ export const NAHABER_HEADLINE_STYLE = `MANŞET SÖZLEŞMESİ (agresif gazete man
 - Jenerik ve üstü kapalı manşet YASAK. "Büyük kaza", "önemli gelişme", "dikkat çeken karar", "flaş iddia" olayı söylemez.
 - Kaza, yangın, saldırı, deprem, operasyon: yer + sonuç aynı başlıkta. 5 kişi hayatını kaybettiyse "büyük kaza" yazma; "5 kişi hayatını kaybetti" yaz.
 - ÖLÜM DİLİ: ${DEATH_LANGUAGE_RULE} Yalnızca kaynakta tırnak içindeki doğrudan alıntı aynen kalır.
+- KİMLİK HABERİ: Kaynak "ölü bulunan / hayatını kaybeden kişinin kimliği belli oldu" diyorsa manşet KİMLİĞİ söyler: "Yatağan'da evinde ölü bulunan kişinin Adnan Demir olduğu belirlendi". "Adnan Demir'in kimliği belirlendi" YANLIŞ: ismi yazıp "kimliği belirlendi" demek anlamsızdır.
+- Manşet, spot ve gövde YALNIZCA kaynaktaki olayı anlatır. Masa arşivindeki ya da ilgili haber listesindeki başka bir olayı (farklı kişi, yaş, mahalle, tarih) bu habere ekleme, "ikinci vaka" diye bağ kurma.
 - 6-12 kelime, maks 85 karakter. Kişi veya kurum + fiil + çarpıcı sonuç. Nokta koyma.
 - Tıklayınca AYNI olay çıksın. Kaynakta yoksa sayı, sır, gizli liste, niyet UYDURMA.
 - Üslup SES KARTINA uyar. Üstü kapalı manşet talimatı yürürlükten kalktı.
@@ -32,7 +34,24 @@ KÖTÜ (takip): "Küçükçekmece'de motosiklet otomobille çarpıştı: 21 yaş
  * "öldü" yazarsa). Metin gövdesine uygulanmaz: tırnaklı doğrudan alıntılar değiştirilmemeli.
  */
 export function neutralNewsLine(s: string): string {
-  return s ? neutralizeSocialText(s) : s
+  return s ? fixIdentityHeadline(neutralizeSocialText(s)) : s
+}
+
+const PERSON_NAME = String.raw`\p{Lu}\p{Ll}+(?:\s+\p{Lu}\p{Ll}+){1,2}`
+const IDENTITY_RE = new RegExp(
+  String.raw`(^|[\s,:;])(\p{L}+(?:an|en|daki|deki|taki|teki))\s+(${PERSON_NAME})['’]\p{Ll}{1,4}\s+kimliği\s+(belirlendi|belli oldu|tespit edildi|ortaya çıktı)`,
+  'u',
+)
+
+/**
+ * «…hayatını kaybeden Adnan Demir'in kimliği belirlendi» → «…hayatını kaybeden kişinin
+ * Adnan Demir olduğu belirlendi». İsmi yazıp «kimliği belirlendi» demek anlamsız; haber
+ * ölü bulunan kişinin kim olduğunu söyler. Yalnızca ismin önünde sıfat-fiil varsa
+ * (kaybeden, bulunan, yaşındaki …) dokunur.
+ */
+export function fixIdentityHeadline(s: string): string {
+  if (!s || !/kimliği/u.test(s)) return s
+  return s.replace(IDENTITY_RE, (_m, pre: string, part: string, name: string, verb: string) => `${pre}${part} kişinin ${name} olduğu ${verb}`)
 }
 
 /** Sosyal paylaşım manşeti + özet — OG/story overlay ve feed caption. */

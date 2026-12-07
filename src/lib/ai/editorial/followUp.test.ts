@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildFollowUpContext,
+  conflictingEventDetails,
   followUpMarkers,
   formatTrDate,
   headlineRepeatsPrevious,
@@ -93,3 +94,32 @@ describe('Reels: hatırlatma bölümü seslendirmeye girmez', () => {
     expect(splitBackgroundSection('Geçmiş yok.').main).toBe('Geçmiş yok.')
   })
 })
+
+describe('ilgili haber: farklı olayı aynı olay sanma', () => {
+  const N = Date.parse('2026-12-07T12:00:00+03:00')
+  const TITLE = "Yatağan'da Evinde Ölü Bulunan 32 Yaşındaki Adamın Kimliği Belli Oldu"
+  const BODY = "Muğla'nın Yatağan ilçesine bağlı Akyol Mahallesi'nde evinde ölü bulunan kişinin kimliği belli oldu. Olayda hayatını kaybeden kişinin 32 yaşındaki Adnan Demir olduğu öğrenildi. Ekipler Adnan Demir'i yerde hareketsiz halde buldu."
+  it('aynı ilçede başka mahalle / başka yaştaki «evinde ölü bulundu» haberi seçilmez', () => {
+    const other = {
+      id: 'sk',
+      title: "Yatağan'da 55 yaşındaki kadın evinde hareketsiz halde bulundu",
+      summary: "Yatağan Cumhuriyet Mahallesi'nde 55 yaşındaki S.K. evinde hareketsiz halde bulundu, sağlık ekipleri hayatını kaybettiğini belirledi.",
+      publishedAt: N - 2 * DAY,
+    }
+    expect(pickRelatedNews([other], { title: TITLE, body: BODY, now: N })).toEqual([])
+  })
+  it('yalnızca olay türü + yer kelimesi ortaksa (ayırt edici kelime yoksa) seçilmez', () => {
+    const other = { id: 'x', title: "Yatağan'da bir kişi evinde ölü bulundu", summary: 'Sağlık ekipleri hayatını kaybettiğini belirledi.', publishedAt: N - DAY }
+    expect(pickRelatedNews([other], { title: TITLE, body: BODY, now: N })).toEqual([])
+  })
+  it('aynı kişi / aynı mahalle ise ilgili haber olarak seçilir', () => {
+    const same = { id: 'ad', title: "Yatağan'da Akyol Mahallesi'nde genç adam evinde ölü bulundu", summary: '32 yaşındaki adam evinde hayatını kaybetmiş halde bulundu.', publishedAt: N - DAY }
+    expect(pickRelatedNews([same], { title: TITLE, body: BODY, now: N }).map((r) => r.id)).toEqual(['ad'])
+  })
+  it('yaş / mahalle çelişkisi', () => {
+    expect(conflictingEventDetails('32 yaşındaki Adnan', '55 yaşındaki S.K.')).toBe(true)
+    expect(conflictingEventDetails('Akyol Mahallesi', 'Cumhuriyet Mahallesi')).toBe(true)
+    expect(conflictingEventDetails('32 yaşındaki Adnan', 'Akyol Mahallesi')).toBe(false)
+  })
+})
+

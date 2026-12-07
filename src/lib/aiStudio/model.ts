@@ -18,6 +18,8 @@
  *            (yavaş yakınlaşma) + altyazı + açıklama (bölüm zamanlarıyla) + kapak görseli
  */
 
+import { tidyScriptPunctuation } from '@/lib/reels/spokenScriptRules'
+
 export const AI_JOB_TYPES = ['tts', 'image', 'avatar', 'video', 'film', 'ceviri', 'v2v', 'kalite', 'muzik', 'uzun'] as const
 export type AiJobType = (typeof AI_JOB_TYPES)[number]
 
@@ -111,12 +113,12 @@ export const V2V_STRENGTH = { hafif: 0.45, orta: 0.65, guclu: 0.85 } as const
 export type V2vStrength = keyof typeof V2V_STRENGTH
 
 /** Uzun video planı: bölümler ve parçalar (seslendirme Türkçe, görsel tarifi İngilizce) */
-export type LongSegment = { narration: string; prompt: string }
+export type LongSegment = { narration: string; prompt: string; /** sentez için okunuş (sitede üretilir, kaydedilmez) */ spoken?: string }
 export type LongChapter = { title: string; segments: LongSegment[] }
 export type LongPlan = { title: string; description: string; thumbnail: string; chapters: LongChapter[] }
 
 /** Film sahnesi: görüntü tarifi (İngilizce, model için) + seslendirme (hedef dilde). */
-export type FilmScene = { prompt: string; narration: string }
+export type FilmScene = { prompt: string; narration: string; /** sentez için okunuş (sitede üretilir, kaydedilmez) */ spoken?: string }
 
 /** Varsayılan avatar sahne tarifi (InfiniteTalk prompt). */
 export const DEFAULT_AVATAR_PROMPT =
@@ -293,7 +295,7 @@ export function parseLongPlan(v: unknown): LongPlan | null {
     const segs: LongSegment[] = []
     for (const x of Array.isArray((c as Record<string, unknown>).segments) ? ((c as Record<string, unknown>).segments as unknown[]) : []) {
       if (!x || typeof x !== 'object' || total >= AI_LIMITS.longSegments) continue
-      const narration = clean((x as Record<string, unknown>).narration, 500)
+      const narration = tidyScriptPunctuation(clean((x as Record<string, unknown>).narration, 500))
       const prompt = clean((x as Record<string, unknown>).prompt, 500)
       if (narration.length >= 2 && prompt.length >= 3) {
         segs.push({ narration, prompt })
@@ -329,7 +331,7 @@ export function parseScenes(v: unknown): FilmScene[] | null {
   for (const x of v) {
     if (!x || typeof x !== 'object') continue
     const prompt = clean((x as Record<string, unknown>).prompt, 600)
-    const narration = clean((x as Record<string, unknown>).narration, 400)
+    const narration = tidyScriptPunctuation(clean((x as Record<string, unknown>).narration, 400))
     if (prompt.length >= 3) out.push({ prompt, narration })
     if (out.length >= AI_LIMITS.filmScenes) break
   }

@@ -332,7 +332,9 @@ export async function claimJob(podId: string): Promise<ClaimedJob | null> {
     }
     voice = { id: v.id, url: await readUrl(v.samplePath, 60), text: v.sampleText }
   }
-  return { id: job.id, type: job.type, input: job.input, imageUrl, voice, sourceVideoUrl, uploads }
+  // Türkçe okunuş (sayı, saat, kısaltma, ek) — yalnızca sentez için; özgün metin altyazıda kalır.
+  const { withSpokenText } = await import('./spoken')
+  return { id: job.id, type: job.type, input: withSpokenText(job.type, job.input), imageUrl, voice, sourceVideoUrl, uploads }
 }
 
 /** Worker'ın çeviri isteği: iş bu pod'da çalışıyor olmalı. */

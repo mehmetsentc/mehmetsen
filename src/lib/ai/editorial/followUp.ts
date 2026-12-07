@@ -1,4 +1,6 @@
 import { DEATH_LANGUAGE_RULE } from '@/lib/social/sensitiveNews'
+import { TURKISH_PROVINCES } from '@/constants/cities'
+import { DISTRICT_NAMES_FROM_DATA } from '@/constants/turkishDistricts'
 /**
  * Tarih bilinci + takip (gelişme) haberi kipi — AI-FOLLOWUP-1.
  *
@@ -115,8 +117,69 @@ export const RELATED_MIN_SIMILARITY = 0.5
 const RELATED_MIN_AGE_MS = 6 * 60 * 60 * 1000
 
 /**
+ * Olay türü / yer kelimeleri: iki FARKLI olay da bunları paylaşır («Yatağan'da evinde
+ * hareketsiz bulundu»). Benzerlik hesabında sayılırlar ama tek başlarına «aynı olay»
+ * kanıtı değildir — en az bir ayırt edici ortak kelime (isim, araç, kurum …) şart.
+ */
+const GENERIC_EVENT_WORDS = [
+  'evinde', 'evde', 'ölü', 'bulundu', 'bulunan', 'buldu', 'hareketsiz', 'halde', 'hayatını', 'kaybetti', 'kaybeden',
+  'yaşamını', 'yitirdi', 'yitiren', 'cansız', 'bedeni', 'ölüm', 'ölümü', 'ölümüyle', 'öldü', 'şüpheli', 'olay', 'olayda',
+  'olayla', 'mahallesi', 'mahallesinde', 'ilçesinde', 'ilçesi', 'ilinde', 'merkez', 'ekipleri', 'ekipler', 'sağlık',
+  'polis', 'jandarma', 'ihbar', 'ihbarı', 'soruşturma', 'başlatıldı', 'inceleme', 'belirlendi', 'tespit', 'edildi',
+  'yaralandı', 'yaralanan', 'yaralı', 'kaza', 'kazada', 'kazası', 'genç', 'adam', 'kadın', 'erkek', 'vatandaş',
+  'yerde', 'kimliği', 'belli', 'yangın', 'yangında', 'çıktı', 'meydana', 'geldi', 'yaşlı', 'çocuk', 'babası',
+  'annesi', 'kişinin', 'kişiyi', 'yakınları', 'savcı', 'savcısına', 'cumhuriyet', 'bilgi', 'verildi',
+]
+const PLACE_TOKENS: Set<string> = (() => {
+  const out = new Set<string>()
+  const add = (name: string) => {
+    for (const t of topicTokens(name)) out.add(t)
+  }
+  for (const p of TURKISH_PROVINCES) add(p.name)
+  for (const n of Object.values(DISTRICT_NAMES_FROM_DATA)) add(n)
+  return out
+})()
+const GENERIC_TOKENS: Set<string> = new Set(GENERIC_EVENT_WORDS.map((w) => tr(w).slice(0, 7)))
+
+function isDistinctiveToken(t: string): boolean {
+  return !GENERIC_TOKENS.has(t) && !PLACE_TOKENS.has(t)
+}
+
+/** «32 yaşındaki» / «55 yaşında» → {32, 55} */
+export function agesIn(text: string): Set<number> {
+  const out = new Set<number>()
+  for (const m of tr(text).matchAll(/(?<![\p{L}\p{N}])(\d{1,3})\s*(?:['’])?\s*(?:yaşındaki|yaşında|yaşlarındaki|yaşlarında)/gu)) {
+    out.add(Number(m[1]))
+  }
+  return out
+}
+
+/** «Akyol Mahallesi» → {akyol} */
+export function neighbourhoodsIn(text: string): Set<string> {
+  const out = new Set<string>()
+  for (const m of tr(text).matchAll(/(\p{L}+)\s+mahallesi/gu)) out.add(m[1])
+  return out
+}
+
+function disjoint<T>(a: Set<T>, b: Set<T>): boolean {
+  if (a.size === 0 || b.size === 0) return false
+  for (const x of a) if (b.has(x)) return false
+  return true
+}
+
+/**
+ * İki metin açıkça farklı olayı mı anlatıyor? (yaş ya da mahalle çelişiyor)
+ * Ör. «Akyol Mahallesi'nde 32 yaşındaki Adnan Demir» ↔ «Cumhuriyet Mahallesi'nde 55 yaşındaki S.K.»
+ */
+export function conflictingEventDetails(a: string, b: string): boolean {
+  return disjoint(agesIn(a), agesIn(b)) || disjoint(neighbourhoodsIn(a), neighbourhoodsIn(b))
+}
+
+/**
  * Daha önce yayımlanmış aynı olay haberleri (en fazla 3, en benzer önce).
- * Benzerlik başlık + özet konu kelimeleri üzerinden; en az 2 ortak kelime şart.
+ * Benzerlik başlık + özet konu kelimeleri üzerinden; en az 2 ortak kelime, bunlardan
+ * en az biri olay türü / yer kelimesi olmayan ayırt edici kelime şart. Yaş ya da mahalle
+ * çelişiyorsa farklı olaydır (aynı ilçede iki ayrı «evinde ölü bulundu» haberi).
  */
 export function pickRelatedNews(
   candidates: RelatedNewsCandidate[],
@@ -125,15 +188,23 @@ export function pickRelatedNews(
 ): RelatedNews[] {
   const probe = `${input.title} ${input.body.slice(0, 600)}`
   const probeTokens = topicTokens(probe)
+  const probeDetails = `${input.title} ${input.body.slice(0, 1500)}`
   const out: RelatedNews[] = []
   for (const c of candidates) {
     if (c.publishedAt == null) continue
     const age = input.now - c.publishedAt
     if (age < RELATED_MIN_AGE_MS || age > RELATED_LOOKBACK_DAYS * DAY_MS) continue
-    const cTokens = topicTokens(`${c.title} ${c.summary}`)
+    const cText = `${c.title} ${c.summary}`
+    const cTokens = topicTokens(cText)
     let inter = 0
-    for (const t of cTokens) if (probeTokens.has(t)) inter++
-    if (inter < 2) continue
+    let distinctive = 0
+    for (const t of cTokens) {
+      if (!probeTokens.has(t)) continue
+      inter++
+      if (isDistinctiveToken(t)) distinctive++
+    }
+    if (inter < 2 || distinctive < 1) continue
+    if (conflictingEventDetails(probeDetails, cText)) continue
     const sim = Math.max(topicSimilarity(input.title, c.title), inter / Math.min(cTokens.size, probeTokens.size || 1))
     if (sim >= RELATED_MIN_SIMILARITY) out.push({ ...c, similarity: Math.round(sim * 100) / 100 })
   }
@@ -180,6 +251,7 @@ export function relatedNewsBlock(related: RelatedNews[]): string {
   return [
     'DAHA ÖNCE YAYIMLADIĞIMIZ AYNI OLAY HABERLERİ (okur bunları biliyor; yeniden anlatma, yalnızca hatırlatma bölümünde kısaca an):',
     ...rows,
+    'DİKKAT: Bu liste kelime benzerliğiyle seçildi. Kişi adı, yaş, mahalle ya da tarih kaynaktakiyle uyuşmuyorsa o haber FARKLI bir olaydır: haberde hiç anma, iki olayı birleştirme, "ikinci vaka" gibi bağ kurma.',
   ].join('\n')
 }
 

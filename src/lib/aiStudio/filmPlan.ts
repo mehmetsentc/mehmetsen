@@ -9,6 +9,7 @@ import 'server-only'
  */
 import { deepseekChatCompletion as rawChat, getDeepSeekApiKey } from '@/lib/ai/deepseekClient'
 import { runWithAiUsageContext } from '@/lib/ai/usage/context'
+import { SPOKEN_SCRIPT_RULES } from '@/lib/reels/spokenScriptRules'
 import { AI_LIMITS, MUSIC_LANGS, TRANSLATE_LANGS, parseLongPlan, parseScenes, type FilmScene, type LongPlan, type MusicLang, type TranslateLang } from './model'
 
 /** AI Stüdyo işleri editörün başlattığı işlerdir: «editör» hattında çalışır (otomatik tarayıcı AI kapısı değil). */
@@ -30,7 +31,9 @@ export async function planFilm(story: string, opts: { character?: string | null;
           'You are a film director planning a short video made of 5-second AI-generated shots (Wan 2.2 text/image-to-video). ' +
           'Keep ONE consistent main character across shots. Characters must be original (no real people, no Marvel/DC or other existing franchise characters). ' +
           'Return ONLY JSON: {"character": "<fixed English visual description of the main character: age, face, hair, clothes, colors>", ' +
-          '"scenes": [{"prompt": "<English shot description: action, setting, camera move, light; do not repeat the character description>", "narration": "<Turkish narration for this shot, max 14 words>"}]}',
+          '"scenes": [{"prompt": "<English shot description: action, setting, camera move, light; do not repeat the character description>", "narration": "<Turkish narration for this shot, max 14 words>"}]}\n' +
+          'The Turkish narration is read by an AI voice. Follow these Turkish voice-writing rules for every narration:\n' +
+          SPOKEN_SCRIPT_RULES,
       },
       {
         role: 'user',
@@ -163,7 +166,9 @@ export async function planLong(topic: string, minutes: number, opts: { look?: 'g
               'You write the narration of ONE chapter of a Turkish YouTube video, split into short segments. Each segment is spoken over one still image (8-12 seconds). ' +
               'Narration: natural spoken Turkish, 110-170 characters per segment, flows from the previous segment, factual and neutral, no invented numbers. ' +
               `Prompt: English description of the image for that segment (subject, setting, light, composition), no text, no logos, no real or identifiable people, original characters only. ${lookHint} ` +
-              'Return ONLY JSON {"segments": [{"narration": "...", "prompt": "..."}]}',
+              'Return ONLY JSON {"segments": [{"narration": "...", "prompt": "..."}]}\n' +
+              'The Turkish narration is read by an AI voice. Follow these Turkish voice-writing rules for every narration (a greeting / thank-you is allowed only where the user message asks for it):\n' +
+              SPOKEN_SCRIPT_RULES,
           },
           {
             role: 'user',

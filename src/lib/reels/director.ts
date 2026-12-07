@@ -5,6 +5,7 @@
  * number must exist in the source, length is bounded — otherwise the rule script is used.
  */
 import { DEATH_LANGUAGE_RULE } from '@/lib/social/sensitiveNews'
+import { SPOKEN_SCRIPT_RULES, tidyScriptPunctuation } from './spokenScriptRules'
 import { guardRoles } from '@/lib/ai/editorial/roleGuard'
 import { formatTrDate } from '@/lib/ai/editorial/followUp'
 import type { ReelStyle } from './reelOptions'
@@ -70,9 +71,7 @@ export function directorPrompt(i: DirectorInput, persona: ReelPersona, oneSenten
       'Sen NaHaber\'in Reels editörüsün. Haber videosu için kısa bir Türkçe seslendirme metni yazarsın. ' +
       'Kurallar: yalnızca verilen haberdeki bilgileri kullan, yeni bilgi/yorum/tahmin ekleme; iddiaları sahibine atfet; ' +
       'rakamları kaynakta yazıldığı gibi rakamla yaz (sesli okunuşa sistem çevirir); skorları "4-0" gibi yaz; emoji, etiket, link yok; ' +
-      'KULAK İÇİN YAZ: kısa cümleler (en fazla 15-18 kelime), her cümlede tek bilgi; nefes yerlerine virgül koy; ' +
-      'kısaltma, parantez, eğik çizgi, tırnak kullanma ("Dr." değil "Doktor", "vb." değil "ve benzeri"); ' +
-      'en önemli bilgiyi cümlenin sonuna yerleştir (Türkçede vurgu yüklemden hemen öncedir); ünlem ve büyük harfle vurgu yok; ' +
+      'KULAK İÇİN YAZ (ayrıntısı aşağıdaki SESLENDİRME YAZIMI bölümünde); ' +
       DEATH_LANGUAGE_RULE + ' ' +
       'özne ve yüklem net olsun, iç içe yan cümle kurma; kişi adını ilk geçtiği yerde haber metnindeki unvanıyla söyle; haber metninde unvan yoksa yalnızca adını söyle, kendi bildiğin unvanı ekleme (bilgin eski olabilir). ' +
       (oneSentence
@@ -89,8 +88,9 @@ export function directorPrompt(i: DirectorInput, persona: ReelPersona, oneSenten
           'selamlama, "merhaba", "bu haberde", "detaylar linkte" gibi kalıplar kullanma. ') +
       (i.toneHint ? `KATEGORİ TALİMATI: ${i.toneHint} ` : '') +
       'SUNUM: global haber kanalı spikeri gibi; ilk cümle dinleyeni yakalayan kanca, sonra akıcı ve ritmik cümleler; son cümle haberi bağlayan net bir kapanış. ' +
-      `Sunucu: ${persona.name} (${persona.title}). Yazım tarzı: ${persona.writingStyle} ` +
-      'Yanıtı yalnızca JSON ver: {"style":"haber|spor|magazin|analiz","script":"..."}',
+      `Sunucu: ${persona.name} (${persona.title}). Yazım tarzı: ${persona.writingStyle}\n` +
+      SPOKEN_SCRIPT_RULES +
+      '\nYanıtı yalnızca JSON ver: {"style":"haber|spor|magazin|analiz","script":"..."}',
     user:
       `Bugün: ${formatTrDate(Date.now(), true)}\nKategori: ${i.categoryLabel}\nBaşlık: ${i.title}\nÖzet: ${i.summary.slice(0, 900)}` +
       (!oneSentence && i.body?.trim() ? `\nHaber metni: ${i.body.replace(/\s+/g, ' ').trim().slice(0, NEWS_BODY_MAX)}` : ''),
@@ -115,7 +115,7 @@ export async function directReel(
     const p = directorPrompt(i, persona, !!opts.oneSentence)
     const raw = await llm(p.system, p.user)
     const j = JSON.parse(raw.replace(/^```(?:json)?|```$/g, '').trim()) as { style?: string; script?: string }
-    const raw0 = typeof j.script === 'string' ? j.script.replace(/\s+/g, ' ').trim() : ''
+    const raw0 = typeof j.script === 'string' ? tidyScriptPunctuation(j.script.replace(/\s+/g, ' ').trim()) : ''
     // A slightly long script is cut at the last whole sentence instead of being thrown away.
     const source = `${i.title} ${i.summary} ${i.body ?? ''}`
     // AI-ROLE-1: kaynakta olmayan / eski unvan seslendirmeye girmez
