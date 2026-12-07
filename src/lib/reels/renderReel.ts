@@ -5,6 +5,7 @@ import 'server-only'
  * Theme: ./reelTheme (navy + red + white, the app logo). Intro variant, theme
  * music and story style are inputs (the Reels AI editor / studio pick them).
  */
+import { jobProgress } from '@/lib/jobs/jobContext'
 import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -344,6 +345,7 @@ export async function renderReel(input: ReelInput, opts: { root?: string; budget
       introOverlay(ctx, brand, intro, t)
       endCard(ctx, brand, intro, t - tl.endStart, t, 'Haberin tamamı', outro)
       await enc.frame(canvas)
+      if (i % 45 === 0) jobProgress(i / tl.frames, `Kare ${i} / ${tl.frames}`)
     }
     await enc.finish()
     return { mp4: await fs.readFile(outPath), seconds: tl.total, timeline: tl }

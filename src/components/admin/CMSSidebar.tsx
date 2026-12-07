@@ -14,6 +14,7 @@ import {
   Mail, Inbox, Archive, FileText, Network,
   ListTodo, BookOpen, GraduationCap, ScrollText, Layers,
   LayoutGrid, Activity, SlidersHorizontal, Building2, Timer, Coins, Radar, Search, Clapperboard, Mic2, Send, PanelLeftClose, PanelLeftOpen, type LucideIcon,
+  ListChecks,
 } from 'lucide-react'
 import { getAdminCategoryGroups } from '@/constants/config'
 import { cn } from '@/lib/utils'
@@ -151,6 +152,8 @@ const NAV_GROUPS: NavGroup[] = [
         matches: ['/admin/video', '/admin/videos', '/admin/media-studio', '/admin/reklam-studyosu', '/admin/liste-studyosu', '/admin/teknoloji-studyosu', '/admin/etkinlik-studyosu', '/admin/karakter-studyosu', '/admin/ai-studyo'],
         notMatches: ['/admin/media-studio/reels/ayarlar'],
       },
+      // GÖREV MERKEZİ: verilen her işin adım adım, animasyonlu ilerleyişi
+      { href: '/admin/gorev-merkezi', label: 'Görev Merkezi', icon: ListChecks, requiredPermissions: ['social:view'] },
       // Kategori sesleri, toplu ses atama, müzik deposu, sunucular — tek tıkla
       { href: '/admin/media-studio/reels/ayarlar', label: 'Seslendirme Stüdyosu', icon: Mic2, requiredPermissions: ['social:view'] },
       // Banner reklamları: ekle / düzenle / kaldır, alanlara (slot) göre süz.

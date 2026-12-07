@@ -34,6 +34,9 @@ import { isReelMusic, isReelOutro, type ReelIntro, type ReelMusic, type ReelOutr
 import { recordReel } from './reelLibrary'
 import { renderReel, type ReelMedia } from './renderReel'
 import { synthesizeReelVoiceEx } from './voice'
+import { jobNote, jobPlan, jobStep } from '@/lib/jobs/jobContext'
+import { REEL_STEPS } from '@/lib/jobs/jobSteps'
+import { DIRECTOR_TEMPLATE_LABEL, type DirectorDecision, type DirectorInput } from './aiDirectorRules'
 import { screenCaptions } from './timeline'
 import { defaultTemplateFor, fallbackTemplate, isReelTemplateId, recommendTemplate, reelTemplate, templateHasVoice, type ReelTemplate, type ReelTemplateId } from './reelTemplates'
 import { clampRate, isValidVoiceName } from './voiceRules'
@@ -586,8 +589,24 @@ export async function withQuotaFallback<R extends { note?: string }>(newsId: str
 }
 export const isQuotaError = (err: unknown): boolean => err instanceof Error && err.name === 'TtsQuotaError'
 
+/** AI yönetmen kararı: haberde kayıtlıysa (malzeme sayısı aynıysa) o, değilse yeni karar + kayıt. */
+async function directorFor(newsId: string, d: Record<string, unknown>, s: DirectorInput, local: boolean): Promise<DirectorDecision> {
+  const key = `${s.videos}v${s.photos}p${s.sensitive ? 'h' : ''}${s.breaking ? 'b' : ''}${s.categoryId ?? ''}`
+  const saved = d.reelDirector as (DirectorDecision & { key?: string }) | undefined
+  if (saved && saved.key === key && typeof saved.template === 'string' && (saved.template === 'kart' || isReelTemplateId(saved.template))) return saved
+  const { directReel } = await import('./aiDirector')
+  const dec = await directReel({ ...s, newsId })
+  if (!local) {
+    await getAdminFirestore().collection(Collections.NEWS).doc(newsId).set({ reelDirector: { ...dec, key, at: Date.now() } }, { merge: true }).catch(() => undefined)
+  }
+  return dec
+}
+
 async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {}): Promise<ReelBuildResult> {
   if (opts.localOut) opts = { ...opts, force: true }
+  // GÖREV MERKEZİ: adımlar (iş dışında çağrılar etkisiz)
+  jobPlan(REEL_STEPS)
+  jobStep('oku')
   if (!reelsEnabled()) throw new Error('reels: SOCIAL_REELS_ENABLED=false')
   const localDoc = opts.localOut ? opts.localDoc ?? null : null
   const snap = localDoc ? null : await getAdminFirestore().collection(Collections.NEWS).doc(newsId).get()
@@ -624,13 +643,21 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
   const autoish = opts.template === undefined || opts.template === 'auto'
   const storySensitive = avoidIncidentFootage({ title: src.headline, summary: src.summary })
   // KATEGORİ KURALI (Aralık 2026): şablon seçilmediyse kategori / son dakika / hassasiyet / malzemeye göre
-  const rule = defaultTemplateFor({
+  const material = {
     videos: src.mediaAllowed ? src.videoFiles?.length ?? (src.videoUrl ? 1 : 0) : 0,
     photos: src.mediaAllowed ? (src.imageUrl ? 1 : 0) + (src.imageUrls?.length ?? 0) : 0,
     sensitive: storySensitive,
     breaking: src.breaking,
     categoryId: src.categoryId,
-  })
+  }
+  // AI YÖNETMEN (Aralık 2026): şablon seçilmediyse haberi okuyup konusuna göre şablon / müzik / ton seçer;
+  // sert kurallar (hassas, son dakika, siyaset, yerel, malzemesiz) AI'a bırakılmaz
+  jobStep('yonetmen')
+  // karar habere yazılır: aynı haber yeniden üretilirken model tekrar çağrılmaz, şablon değişmez
+  const directed = autoish && !opts.videoItemId ? await directorFor(newsId, d, { ...material, headline: src.headline, summary: src.summary, category: src.category, place: src.place }, !!opts.localOut) : null
+  const rule = directed ?? defaultTemplateFor(material)
+  if (directed) jobNote('yonetmen', `${directed.source === 'ai' ? 'AI' : 'Kural'}: ${DIRECTOR_TEMPLATE_LABEL[directed.template] ?? directed.template}${directed.music === 'off' ? ', müziksiz' : ''} — ${directed.reason}`)
+  else jobNote('yonetmen', 'Şablon editör tarafından seçildi')
   const autoStyle = autoish && !opts.videoItemId && src.mediaAllowed && rule.template !== 'kart' ? rule.template : null
   const categoryCard = opts.template === 'kart' || (autoish && !opts.videoItemId && !autoStyle)
   // HASSAS HABER: kartta olay anı videosu (kaza, şiddet) kullanılmaz; fotoğraf ya da düz kart
@@ -758,12 +785,14 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
   }
 
   // REELS-T1: templates without a voice-over spend no TTS
+  jobStep('ses', undefined, withVoice ? `Spiker: ${plan.persona.name}` : 'Seslendirmesiz şablon')
   const spoken = withVoice && opts.localOut && opts.localVoice
     ? { wav: await opts.localVoice(plan.voiceText), engine: undefined, note: '' }
     : withVoice
     ? await synthesizeReelVoiceEx(plan.voiceText, AbortSignal.timeout(40_000), { voice: plan.voice, rate: plan.rate, mood: plan.mood ?? 'lively', gemini: plan.gemini })
     : { wav: null, engine: undefined, note: '' }
   const sceneTmps: string[] = []
+  jobStep('medya')
   const resolved = await resolveReelMedia(src, newsId, opts.localOut ? null : newsId)
   let media = resolved.media
   const tmp = resolved.tmp
@@ -806,6 +835,7 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
     let r: Awaited<ReturnType<typeof renderReel>>
     let videoFallback = false
     let sceneNote: string | null = null
+    jobStep('cizim', undefined, tpl ? `Şablon: ${tpl.label}` : undefined)
     try {
       if (tpl?.textStyle === 'scenes') {
         // ALTYAZILI HABER: haberin bütün videoları ve fotoğrafları sahne sahne
@@ -834,6 +864,7 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
       const note = [spoken.note, videoFallback ? 'Haberin videosu zamanında işlenemedi; Reels fotoğraflarla üretildi.' : null, sceneNote].filter(Boolean).join(' ')
       return { ...base, url: opts.localOut, coverUrl: null, reused: false, seconds: r.seconds, media: media.kind, engine: spoken.engine, ...(note ? { note } : {}) }
     }
+    jobStep('yukle')
     await file.save(r.mp4, {
       resumable: false,
       metadata: {

@@ -26,6 +26,7 @@ import { alignScenesToVoice, planScenes, sceneSentences, type SceneMediaInfo } f
 import type { ReelInput, ReelResult } from './renderReel'
 import type { ReelAudioMode } from './reelTemplates'
 import { KONUM_COLORS, resolveKonumPlace } from './konumLook'
+import { jobProgress } from '@/lib/jobs/jobContext'
 import { KONUM_INTRO_SECONDS, buildKonumMap, drawKonumBadge, drawKonumIntro, drawKonumLens } from './konumMap'
 
 export type SceneMedia =
@@ -405,6 +406,7 @@ export async function renderScenes(
       }
       endCard(ctx, brand, 'minimal', t - endStart, t, 'Haberin tamamı', outro)
       await enc.frame(canvas)
+      if (i % 45 === 0) jobProgress(i / frames, `Kare ${i} / ${frames}`)
     }
     await frameGen?.return(undefined)
     await enc.finish()
