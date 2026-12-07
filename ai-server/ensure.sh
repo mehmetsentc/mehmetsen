@@ -5,13 +5,68 @@
 export PATH=/workspace/bin:$PATH
 export HF_HOME=/workspace/hf UV_PYTHON_INSTALL_DIR=/workspace/uv-python UV_LINK_MODE=copy UV_CACHE_DIR=/root/.uv-cache
 unset HF_HUB_OFFLINE TRANSFORMERS_OFFLINE
+# xet indirme parça önbelleği (hf/xet) ağ diskinde onlarca GB tutabiliyor → klasik HTTP indirme
+export HF_HUB_DISABLE_XET=1
 A=/workspace/ai
 M=/workspace/models
 mkdir -p /workspace/logs $M
 exec 9>$A/.ensure.lock
 flock -n 9 || { echo "ensure zaten çalışıyor"; exit 0; }
 
-free_gb() { df -BG --output=avail /workspace | tail -1 | tr -dc '0-9'; }
+# Ağ diskinde df kotayı göstermez (paylaşımlı dosya sistemi) → boş yer = disk boyutu − kullanılan (du)
+VOL_GB=${AI_VOLUME_GB:-180}
+used_gb() { du -sxBG /workspace 2>/dev/null | cut -f1 | tr -dc '0-9'; }
+free_gb() {
+  local d q
+  d=$(df -BG --output=avail /workspace | tail -1 | tr -dc '0-9')
+  q=$((VOL_GB - $(used_gb)))
+  [ "$q" -lt "$d" ] && echo "$q" || echo "$d"
+}
+
+# Güvenle silinebilen çöp: indirme önbellekleri, yarım dosyalar, eski günlükler, geçici iş klasörleri
+cleanup() {
+  rm -rf /workspace/hf/xet /workspace/hf/hub/.locks /workspace/.cache/pip /workspace/.cache/uv /workspace/.cache/huggingface/xet 2>/dev/null
+  find /workspace/hf -name '*.incomplete' -delete 2>/dev/null
+  find /workspace/logs -type f -mtime +3 -delete 2>/dev/null
+  find /workspace/logs -type f -size +20M -delete 2>/dev/null
+  find /workspace/tmp /workspace/jobs /workspace/ai/tmp -mindepth 1 -maxdepth 1 -mmin +120 -exec rm -rf {} + 2>/dev/null
+  true
+}
+
+# Müzik modeli tam mı? (önceki indirme disk dolunca yarım kalmış olabilir → işareti kaldır, yeniden indirilsin)
+music_complete() {
+  /workspace/venv-music/bin/python - <<'PY'
+import os, sys
+from huggingface_hub import HfApi, hf_hub_download
+repo = os.environ.get("AI_MUSIC_MODEL", "ACE-Step/acestep-v15-xl-turbo-diffusers")
+missing = []
+for f in HfApi().list_repo_files(repo):
+    try:
+        hf_hub_download(repo, f, local_files_only=True)
+    except Exception:
+        missing.append(f)
+print("eksik müzik dosyası:", len(missing), missing[:5])
+sys.exit(1 if missing else 0)
+PY
+}
+
+# Disk dökümü → siteye (AI Stüdyo → «Son GPU günlüğü»)
+report() {
+  local txt
+  txt=$( {
+    echo "DİSK RAPORU ($1) · disk ${VOL_GB} GB · kullanılan $(used_gb) GB · boş $(free_gb) GB"
+    du -xhd2 /workspace 2>/dev/null | sort -h | tail -30
+    echo "--- müzik ---"; ls -la $A/.ok-* $A/.fail-* 2>/dev/null
+  } )
+  echo "$txt"
+  [ -n "$AI_SITE_BASE" ] && [ -n "$AI_WORKER_TOKEN" ] && REPORT="$txt" python3 - <<'PY' || true
+import json, os, urllib.request
+req = urllib.request.Request(os.environ["AI_SITE_BASE"].rstrip("/") + "/api/ai-studio/worker",
+    data=json.dumps({"action": "log", "text": os.environ["REPORT"]}).encode(),
+    headers={"Authorization": "Bearer " + os.environ["AI_WORKER_TOKEN"], "X-Pod-Id": os.environ.get("RUNPOD_POD_ID", ""), "Content-Type": "application/json"})
+print("disk raporu gönderildi", urllib.request.urlopen(req, timeout=30).status)
+PY
+}
 
 step() {
   local name=$1 min_gb=$2
@@ -56,6 +111,11 @@ music() {
   /workspace/venv-music/bin/python -c "from diffusers import AceStepPipeline; print('MUSIC_OK')"
 }
 
+cleanup
+if [ -f $A/.ok-music ] && ! music_complete >>/workspace/logs/ensure-music.log 2>&1; then
+  rm -f $A/.ok-music   # snapshot_download eksikleri tamamlar
+fi
 step upscale 3 upscale
 step music 30 music
+report "kurulum sonrası"
 echo "ensure bitti ($(date)) · boş: $(free_gb) GB"

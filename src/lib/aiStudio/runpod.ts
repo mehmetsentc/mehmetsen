@@ -149,7 +149,7 @@ export async function createPod(env: Record<string, string>): Promise<{ pod: RpP
       disk: 40,
       mounts: { network: [{ volumeId: vol.id, path: '/workspace' }] },
       ...(dc ? { dataCenterIds: [dc] } : {}),
-      env: { ...env, ...boot.env },
+      env: { ...env, ...boot.env, ...(vol.size ? { AI_VOLUME_GB: String(vol.size) } : {}) },
       ports: [],
       args: boot.args,
     }

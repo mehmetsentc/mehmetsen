@@ -782,7 +782,7 @@ def run_music(job, tmp, ups):
     try:
         r = subprocess.run([VENV_MUSIC, "-u", os.path.join(AI_DIR, "music_engine.py"), f"{tmp}/muzik.json"], capture_output=True, text=True, timeout=3600,
                            # eksik model dosyası varsa indirebilsin (kurulum yarıda kaldıysa); varsa ağ kullanılmaz
-                           env=dict(os.environ, HF_HUB_OFFLINE="0", TRANSFORMERS_OFFLINE="0"))
+                           env=dict(os.environ, HF_HUB_OFFLINE="0", TRANSFORMERS_OFFLINE="0", HF_HUB_DISABLE_XET="1"))
     finally:
         tick.done()
     tail = (r.stdout + r.stderr)[-2000:]
