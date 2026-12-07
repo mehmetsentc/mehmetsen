@@ -5,6 +5,8 @@
 export type TrackedJob = {
   jobId: string
   label: string
+  /** Hangi haberin / konunun işi (haber başlığı) — panelde işin adının altında görünür */
+  subtitle?: string | null
   href: string
   status: 'running' | 'done' | 'failed'
   startedAt: number
@@ -68,6 +70,14 @@ export function jobLabel(jobId: string): { label: string; href: string } | null 
   if (HIDDEN.test(jobId)) return null
   for (const [re, label, href] of KINDS) if (re.test(jobId)) return { label, href }
   return { label: 'Haber videosu', href: '/admin/social/reels' }
+}
+
+/**
+ * İşin bağlı olduğu haber kimliği (başlığı okumak için). Liste / proje gibi önekli kimlikler
+ * («list_…») haber değildir; Firestore haber kimliklerinde alt çizgi yoktur.
+ */
+export function newsIdForTitle(newsId: unknown): string | null {
+  return typeof newsId === 'string' && /^[A-Za-z0-9-]{6,64}$/.test(newsId) ? newsId : null
 }
 
 /** Sonuç JSON'undan yalnız video adresi (büyük sonucu ayrıştırmadan). */

@@ -60,12 +60,26 @@ export interface BuildInput {
   /** H.264 CRF (düşük = daha kaliteli, daha büyük dosya). Varsayılan 21. */
   crf?: number
   /** x264 hızı; uzun tek parça videolarda «superfast» (süre sınırına yetişir). Varsayılan veryfast. */
-  preset?: 'veryfast' | 'superfast' | 'ultrafast'
+  preset?: EditPreset
   /** seslendirme kliplerden uzunsa son kare bu kadar (ms) tutulur — bkz. voiceHoldMs */
   holdMs?: number
 }
 
 const sec = (ms: number) => (ms / 1000).toFixed(3)
+
+export type EditPreset = 'veryfast' | 'superfast' | 'ultrafast'
+/**
+ * KURGU SÜRE SINIRI (Aralık 2026): ağır projede x264 hızı otomatik seçilir. Uzun çıktı, 1080p üstü
+ * kaynak, HDR dönüşümü ve yakınlaşma animasyonu (zoompan) kodlama süresini katlar; Vercel'de iş
+ * ~13 dk içinde bitmezse durdurulur. Puan ≈ «1080p eşdeğeri saniye».
+ */
+export function autoEditPreset(s: { seconds: number; srcPixels: number; hdrClips: number; zoomClips: number }): EditPreset {
+  const res = Math.max(1, s.srcPixels / (1920 * 1080))
+  const score = s.seconds * res * (s.hdrClips > 0 ? 1.6 : 1) + s.zoomClips * 10
+  if (score > 300) return 'ultrafast'
+  if (score > 75) return 'superfast'
+  return 'veryfast'
+}
 const FMT_A = 'aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo'
 
 function atempo(speed: number): string[] {
@@ -170,7 +184,7 @@ export function editFfmpegArgs(a: BuildInput): string[] {
     }
     const s = c.scale
     const mode = c.fit === 'cover' ? 'increase' : 'decrease'
-    const fg = `scale=w=${Math.round(W * s)}:h=${Math.round(H * s)}:force_original_aspect_ratio=${mode}:force_divisible_by=2:flags=lanczos`
+    const fg = `scale=w=${Math.round(W * s)}:h=${Math.round(H * s)}:force_original_aspect_ratio=${mode}:force_divisible_by=2:flags=${a.preset && a.preset !== 'veryfast' ? 'bicubic' : 'lanczos'}`
     if (c.fit === 'blur') {
       f.push(`[${i}:v]${pre.join(',')},split=2[cf${i}][cb${i}]`)
       f.push(`[cb${i}]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},boxblur=24:2,eq=brightness=-0.08,format=yuv420p[bg${i}]`)

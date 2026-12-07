@@ -22,7 +22,8 @@ import { ReelLibraryPanel } from './ReelLibraryPanel'
 import { GENDER_TEXT, reelsCall, reelsJob, voiceLabel, type VoicesResponse } from './reelsApi'
 import { PresenterCharacterPicker } from './PresenterCharacterPicker'
 import { TtsUsageMeters } from './TtsUsageMeters'
-import { REEL_TEMPLATES, isReelTemplateId, recommendTemplate, reelTemplate, templateHasVoice, type ReelTemplateId } from '@/lib/reels/reelTemplates'
+import { REEL_TEMPLATES, defaultTemplateFor, isReelTemplateId, recommendTemplate, reelTemplate, templateHasVoice, type ReelTemplateId } from '@/lib/reels/reelTemplates'
+import { avoidIncidentFootage } from '@/lib/social/sensitiveNews'
 import { categoryLook, LOOK_LABEL } from '@/lib/reels/categoryLook'
 
 // ── types ────────────────────────────────────────────────────────────────────
@@ -228,7 +229,7 @@ function MusicPreview({ name }: { name: string }) {
 
 // ── REELS-T1: template picker ───────────────────────────────────────────────
 const TEMPLATE_GLYPH: Record<ReelTemplateId, string> = {
-  standart: '📢', klasik: '🎙️', sahadan: '🎥', orijinal: '🔊', daktilo: '⌨️', sondakika: '⚡', spor: '🏟️', analiz: '📊', temiz: '💧', temiz_orijinal: '🎞️', akis: '📰', vurgu: '🔥', gazete: '🗞️', altyazili: '🎬', altyazili_orijinal: '🔉', konum: '📍',
+  standart: '📢', klasik: '🎙️', sahadan: '🎥', orijinal: '🔊', daktilo: '⌨️', sondakika: '⚡', spor: '🏟️', analiz: '📊', temiz: '💧', temiz_orijinal: '🎞️', akis: '📰', vurgu: '🔥', gazete: '🗞️', altyazili: '🎬', altyazili_orijinal: '🔉', konum: '📍', akis_muzikli: '🎵', vurgu_muzikli: '💥', gazete_muzikli: '📜',
 }
 
 /**
@@ -551,9 +552,13 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
   // «Otomatik» sunucudaki AI medya editörüyle aynı karar: haberin kullanılabilir fotoğraf/videosu varsa
   // Standart Haber, yoksa kategori kartı (hassas haberde sunucu yine karta düşebilir). Önceden burada
   // hep «kategori kartı» gösteriliyordu ama sunucu Standart Haber üretiyordu.
-  const autoStandard = template === 'auto' && !(mode === 'upload' && ownVideo) && !!picked && picked.mediaOk && (!!picked.imageUrl || picked.hasVideo)
+  // KATEGORİ KURALI (Aralık 2026): düğmedeki şablon adı sunucunun otomatik seçimiyle aynı (defaultTemplateFor)
+  const autoRule = template === 'auto' && !(mode === 'upload' && ownVideo) && !!picked && picked.mediaOk
+    ? defaultTemplateFor({ videos: picked.hasVideo && picked.videoKind !== 'youtube' && picked.videoKind !== 'embed' ? 1 : 0, photos: picked.imageUrl ? 1 : 0, sensitive: avoidIncidentFootage({ title: picked.title }), categoryId: picked.category || null }).template
+    : null
+  const autoStandard = !!autoRule && autoRule !== 'kart'
   const categoryCard = template === 'auto' && !(mode === 'upload' && ownVideo) && !autoStandard
-  const effectiveTpl: ReelTemplateId | null = categoryCard ? null : autoStandard ? 'standart' : template === 'auto' ? suggestedTpl : template === 'none' ? null : template
+  const effectiveTpl: ReelTemplateId | null = categoryCard ? null : autoStandard ? (autoRule as ReelTemplateId) : template === 'auto' ? suggestedTpl : template === 'none' ? null : template
   const tplVoice = !effectiveTpl || templateHasVoice(reelTemplate(effectiveTpl))
 
   const opts = () => ({

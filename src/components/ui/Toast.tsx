@@ -1,6 +1,7 @@
 'use client'
 
 import * as React from 'react'
+import { usePathname } from 'next/navigation'
 import { Toaster, toast as sonnerToast, type ExternalToast } from 'sonner'
 import { useTheme } from '@/store/themeContext'
 
@@ -43,19 +44,34 @@ function handleToastPointerDownCapture(event: React.PointerEvent) {
  * Mevcut `react-hot-toast` çağrıları kademeli olarak `toast` API'sine
  * geçirilecek; ikisi bir süre yan yana çalışabilir.
  */
+/**
+ * Yönetim panelinde bildirimler ortadan değil, sağ kenardan kayarak gelir ve sağa kayıp
+ * kaybolur (üst çubuğun altında, içeriği kapatmadan). Sonner yalnız dikey kaydırır; yatay
+ * kayma `--y` değişkeni ezilerek yapılır.
+ */
+const ADMIN_SLIDE_CSS = `
+.na-toast-slide-right [data-sonner-toast][data-mounted=false]{--y:translateX(calc(100% + 32px));opacity:0}
+.na-toast-slide-right [data-sonner-toast][data-removed=true][data-front=true][data-swipe-out=false],
+.na-toast-slide-right [data-sonner-toast][data-removed=true][data-front=false][data-swipe-out=false][data-expanded=true],
+.na-toast-slide-right [data-sonner-toast][data-removed=true][data-front=false][data-swipe-out=false][data-expanded=false]{--y:translateX(calc(100% + 32px));opacity:0;transition:transform .2s ease-in,opacity .2s ease-in}
+`
+
 export function ToastViewport() {
   const { resolvedTheme } = useTheme()
+  const admin = usePathname()?.startsWith('/admin') ?? false
   return (
     <div onPointerDownCapture={handleToastPointerDownCapture}>
+      {admin ? <style>{ADMIN_SLIDE_CSS}</style> : null}
       <Toaster
-        position="top-center"
+        position={admin ? 'top-right' : 'top-center'}
+        visibleToasts={admin ? 3 : undefined}
         richColors
         closeButton
         theme={resolvedTheme === 'light' ? 'light' : 'dark'}
-        offset={16}
+        offset={admin ? { top: 76, right: 16 } : 16}
         duration={4000}
         style={CLOSE_BUTTON_INSIDE_STYLE}
-        className="pointer-events-auto"
+        className={admin ? 'pointer-events-auto na-toast-slide-right' : 'pointer-events-auto'}
         toastOptions={{
           classNames: {
             toast:

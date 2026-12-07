@@ -20,3 +20,13 @@ describe('ÜRETİM TAKİBİ', () => {
     expect(trackedFrom('lwhole_a', { status: 'done', startedAt: now, httpStatus: 502, error: 'x' }, now, 1)?.status).toBe('failed')
   })
 })
+
+describe('newsIdForTitle (Üretimler panelinde haber başlığı)', () => {
+  it('Firestore haber kimliğini kabul eder, önekli liste / proje kimliklerini almaz', async () => {
+    const { newsIdForTitle } = await import('./jobTracker')
+    expect(newsIdForTitle('AhzCHnnvLbApRfMXwC6X')).toBe('AhzCHnnvLbApRfMXwC6X')
+    expect(newsIdForTitle('list_abc123')).toBeNull()
+    expect(newsIdForTitle('')).toBeNull()
+    expect(newsIdForTitle(undefined)).toBeNull()
+  })
+})

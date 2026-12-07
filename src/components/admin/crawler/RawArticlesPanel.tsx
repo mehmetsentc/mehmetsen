@@ -118,6 +118,33 @@ interface ListResponse {
   error?: string
 }
 
+/** Sakin tablo dili: tek vurgu rengi (marka), durumlar yumuşak rozet. */
+const MUTED_LINK = 'text-[rgb(var(--color-muted))] transition-colors hover:text-[rgb(var(--color-text))]'
+const BADGE = 'inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium'
+
+function qualityTone(row: { isExactDuplicate: boolean; qualityStatus: string }): string {
+  if (row.isExactDuplicate) return 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+  if (row.qualityStatus === 'GOOD') return 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
+  if (row.qualityStatus === 'PARTIAL' || row.qualityStatus === 'LOW_CONFIDENCE' || row.qualityStatus === 'TOO_SHORT')
+    return 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'
+  if (row.qualityStatus === 'FAILED' || row.qualityStatus === 'EXTRACTION_FAILED') return 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300'
+  return 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+}
+
+function editorialTone(status: string): string {
+  if (status === 'PUBLISHED') return 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
+  if (status === 'NEW') return 'bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300'
+  if (status === 'REJECTED' || status === 'DELETED') return 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300'
+  if (status === 'AI_QUEUED' || status === 'AI_PROCESSING' || status === 'AI_CANDIDATE') return 'bg-violet-50 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300'
+  return 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+}
+
+function confidenceTone(c: number): string {
+  if (c >= 0.85) return 'text-emerald-700 dark:text-emerald-400'
+  if (c >= 0.7) return 'text-amber-700 dark:text-amber-400'
+  return 'text-red-600 dark:text-red-400'
+}
+
 function qsFrom(params: URLSearchParams): string {
   const q = new URLSearchParams()
   params.forEach((v, k) => {
@@ -630,14 +657,11 @@ export function RawArticlesPanel({ embedded = false }: { embedded?: boolean } = 
     const rowAiPublishEligible =
       (queue === 'active' || queue === 'ai_queue') && isRawArticleAiPublishEligible(row.editorialStatus)
     return (
-      <div className="flex flex-wrap gap-2 text-xs">
-        <button type="button" className="underline" onClick={() => openDrawer(row)}>
-          Görüntüle
-        </button>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
         {rowAiPublishEligible ? (
           <button
             type="button"
-            className="font-semibold text-[rgb(var(--color-brand))] underline disabled:cursor-not-allowed disabled:opacity-50 max-sm:hidden"
+            className="rounded-md bg-[rgb(var(--color-brand))] px-2.5 py-1 font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 max-sm:hidden"
             disabled={aiPublishDisabled || busyBulk}
             title={aiPublishHint}
             onClick={() => openAiPublishConfirm(row.id)}
@@ -645,8 +669,11 @@ export function RawArticlesPanel({ embedded = false }: { embedded?: boolean } = 
             AI ile yaz
           </button>
         ) : null}
+        <button type="button" className={MUTED_LINK} onClick={() => openDrawer(row)}>
+          Görüntüle
+        </button>
         {published && needsReview && row.editorialNewsId ? (
-          <button type="button" className="font-semibold text-violet-700 underline dark:text-violet-300" onClick={() => setReviewTarget(row)}>
+          <button type="button" className="font-medium text-violet-700 hover:underline dark:text-violet-300" onClick={() => setReviewTarget(row)}>
             Sınıflandır
           </button>
         ) : null}
@@ -654,7 +681,7 @@ export function RawArticlesPanel({ embedded = false }: { embedded?: boolean } = 
           <>
             <span className="text-emerald-600">Yayında</span>
             {row.editorialNewsId ? (
-              <a className="underline" href={`/admin/news/${row.editorialNewsId}/edit`}>
+              <a className={MUTED_LINK} href={`/admin/news/${row.editorialNewsId}/edit`}>
                 Haberi Aç
               </a>
             ) : null}
@@ -662,7 +689,7 @@ export function RawArticlesPanel({ embedded = false }: { embedded?: boolean } = 
         ) : (
           <button
             type="button"
-            className="underline"
+            className={MUTED_LINK}
             disabled={busyId === row.id}
             onClick={() => void openManual(row.id)}
           >
@@ -670,12 +697,12 @@ export function RawArticlesPanel({ embedded = false }: { embedded?: boolean } = 
           </button>
         )}
         {row.canonicalUrl || row.originalUrl ? (
-          <a className="underline" href={row.canonicalUrl || row.originalUrl} target="_blank" rel="noreferrer">
+          <a className={MUTED_LINK} href={row.canonicalUrl || row.originalUrl} target="_blank" rel="noreferrer">
             Kaynağı Aç
           </a>
         ) : null}
         {row.clusterId ? (
-          <a className="underline" href={`/admin/crawler/clusters/${row.clusterId}`}>
+          <a className={MUTED_LINK} href={`/admin/crawler/clusters/${row.clusterId}`}>
             Aynı olay haberleri
           </a>
         ) : null}
@@ -765,7 +792,7 @@ export function RawArticlesPanel({ embedded = false }: { embedded?: boolean } = 
           </thead>
           <tbody>
             {list.map((row) => (
-              <tr key={row.id} className="border-t border-[rgb(var(--color-border))]">
+              <tr key={row.id} className="border-t border-[rgb(var(--color-border))] align-top transition-colors hover:bg-[rgb(var(--color-surface))]">
                 <td className="px-3 py-2">
                   <input
                     type="checkbox"
@@ -783,14 +810,14 @@ export function RawArticlesPanel({ embedded = false }: { embedded?: boolean } = 
                   )}
                 </td>
                 <td className="px-3 py-2">
-                  <button type="button" className="text-left font-medium underline" onClick={() => openDrawer(row)}>
+                  <button type="button" className="line-clamp-2 max-w-[420px] text-left font-medium leading-snug text-[rgb(var(--color-text))] underline-offset-2 hover:text-[rgb(var(--color-brand))] hover:underline" onClick={() => openDrawer(row)}>
                     {row.title || '(başlıksız)'}
                   </button>
                   {row.clusterId && (row.clusterArticleCount || 0) >= 2 ? (
                     <span className="mt-1 flex flex-wrap gap-1">
                       <a
                         href={`/admin/crawler/clusters/${row.clusterId}`}
-                        className="inline-block text-[11px] font-semibold text-amber-800 underline dark:text-amber-200"
+                        className="inline-block text-[11px] font-medium text-amber-700 hover:underline dark:text-amber-300"
                         title="Olay kümesini aç"
                       >
                         {sameEventBadgeLabel(row.clusterArticleCount || 0, row.clusterUniqueSourceCount || 1)}
@@ -809,23 +836,29 @@ export function RawArticlesPanel({ embedded = false }: { embedded?: boolean } = 
                   ) : null}
                 </td>
                 <td className="px-3 py-2">
-                  <button type="button" className="underline" onClick={() => setParam({ source: row.sourceId }, true)}>
+                  <button type="button" className={`text-left text-[13px] ${MUTED_LINK}`} onClick={() => setParam({ source: row.sourceId }, true)}>
                     {row.sourceName}
                   </button>
                 </td>
-                <td className="px-3 py-2">{row.countryCode || '—'}</td>
-                <td className="px-3 py-2">
+                <td className="px-3 py-2 text-xs text-[rgb(var(--color-muted))]">{row.countryCode || '—'}</td>
+                <td className="whitespace-nowrap px-3 py-2 text-xs tabular-nums text-[rgb(var(--color-muted))]">
                   {row.publishedAt || row.fetchedAt
                     ? new Date(row.publishedAt || row.fetchedAt || '').toLocaleString('tr-TR')
                     : '—'}
                 </td>
-                <td className="px-3 py-2">{fmt(row.wordCount ?? undefined)}</td>
-                <td className="px-3 py-2">
-                  {row.extractionConfidence != null ? `${Math.round(row.extractionConfidence * 100)}%` : '—'}
+                <td className="px-3 py-2 text-xs tabular-nums text-[rgb(var(--color-muted))]">{fmt(row.wordCount ?? undefined)}</td>
+                <td className="px-3 py-2 text-xs font-semibold tabular-nums">
+                  {row.extractionConfidence != null ? (
+                    <span className={confidenceTone(row.extractionConfidence)}>{Math.round(row.extractionConfidence * 100)}%</span>
+                  ) : (
+                    <span className="text-[rgb(var(--color-muted))]">—</span>
+                  )}
                 </td>
-                <td className="px-3 py-2">{crawlerStatusLabel(row)}</td>
                 <td className="px-3 py-2">
-                  {EDITORIAL_STATUS_LABELS[row.editorialStatus] || row.editorialStatus}
+                  <span className={`${BADGE} ${qualityTone(row)}`}>{crawlerStatusLabel(row)}</span>
+                </td>
+                <td className="px-3 py-2">
+                  <span className={`${BADGE} ${editorialTone(row.editorialStatus)}`}>{EDITORIAL_STATUS_LABELS[row.editorialStatus] || row.editorialStatus}</span>
                   {aiSkipReasonLabel(row.aiSkipReason) ? (
                     <span className="mt-1 block text-[11px] text-amber-800 dark:text-amber-200">
                       {aiSkipReasonLabel(row.aiSkipReason)}

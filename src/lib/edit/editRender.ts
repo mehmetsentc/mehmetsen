@@ -18,10 +18,20 @@ import { wrapLines } from '@/lib/reels/timeline'
 import { composeOutroStill } from '@/lib/story/storyOverlay'
 import { FRAMES } from '@/lib/story/storyProject'
 import { canvasSize, timeline, voiceHoldMs, type EditAsset, type EditProject, type TextItem } from './editProject'
-import { editFfmpegArgs, hdrKindOf, type BuildClip, type HdrKind } from './editFfmpeg'
+import { autoEditPreset, editFfmpegArgs, hdrKindOf, type BuildClip, type EditPreset, type HdrKind } from './editFfmpeg'
 
 const BUCKET = process.env.FIREBASE_STORAGE_BUCKET ?? `${process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID}.firebasestorage.app`
-const FFMPEG_TIMEOUT_MS = 600_000
+/**
+ * KURGU SÜRE SINIRI: iş Vercel'de en fazla 800 sn sürer (maxDuration). ffmpeg'e indirme ve
+ * hazırlıktan kalan süre verilir; kapak + yükleme için 40 sn ayrılır. (Eskiden sabit 600 sn.)
+ */
+const EDIT_RENDER_BUDGET_MS = 770_000
+const UPLOAD_RESERVE_MS = 40_000
+const MIN_FFMPEG_MS = 120_000
+/** Railway video işçisinde Vercel'in 800 sn sınırı yok (iş kalp atışıyla izlenir): uzun proje 40 dk'ya kadar sürebilir. */
+const RAILWAY_FFMPEG_MS = 40 * 60 * 1000
+export const ffmpegBudgetMs = (elapsedMs: number, onRailway = !!process.env.RAILWAY_SERVICE_ID) =>
+  onRailway ? RAILWAY_FFMPEG_MS : Math.max(MIN_FFMPEG_MS, EDIT_RENDER_BUDGET_MS - UPLOAD_RESERVE_MS - Math.max(0, elapsedMs))
 const MAX_BYTES = 200 * 1024 * 1024
 const publicUrl = (name: string) => `https://storage.googleapis.com/${BUCKET}/${name}`
 
@@ -36,7 +46,7 @@ function run(bin: string, args: string[], timeoutMs: number): Promise<string> {
     })
     const timer = setTimeout(() => {
       child.kill('SIGKILL')
-      reject(new Error('Video işleme zaman aşımına uğradı'))
+      reject(new Error(`Video işleme zaman aşımına uğradı (${Math.round(timeoutMs / 60000)} dk). Proje çok uzun ya da kaynak videolar çok büyük; videoyu kısaltın ya da parçalara bölün.`))
     }, timeoutMs)
     child.on('error', (e) => {
       clearTimeout(timer)
@@ -216,7 +226,7 @@ export interface EditRenderOptions {
   duckUnderVoice?: boolean
   /** H.264 CRF; reklamlar 17 ile daha yüksek kalitede kodlanır */
   crf?: number
-  preset?: 'veryfast' | 'superfast' | 'ultrafast'
+  preset?: EditPreset
 }
 
 /** kısa kenarı `short` olacak şekilde tuvali küçültür (çift sayılar) */
@@ -289,6 +299,7 @@ export async function cropOverlay(file: string): Promise<Array<{ png: string; x:
 }
 
 export async function renderEditProject(p: EditProject, key: string, onStep?: (s: string) => void, opts: EditRenderOptions = {}): Promise<EditRenderOutput> {
+  const startedAt = Date.now()
   const bucket = getAdminStorage().bucket(BUCKET)
   const mp4Name = editOutputPath(p.id, key, 'mp4')
   const jpgName = editOutputPath(p.id, key, 'jpg')
@@ -368,8 +379,16 @@ export async function renderEditProject(p: EditProject, key: string, onStep?: (s
     })
     const out = path.join(dir, 'out.mp4')
     const jpg = path.join(dir, 'cover.jpg')
+    // ağır projede daha hızlı kodlama (editör / reklam kendi hızını verirse o geçerli)
+    const preset = opts.preset ?? autoEditPreset({
+      seconds,
+      srcPixels: Math.max(0, ...[...info.values()].map((x) => x.w * x.h)),
+      hdrClips: clips.filter((c) => c.hdr).length,
+      zoomClips: p.clips.filter((c) => c.animIn === 'zoom' || c.animOut === 'zoom').length,
+    })
+    if (preset !== 'veryfast') console.info('[edit-render] ağır proje, hızlı kodlama', preset, Math.round(seconds), 'sn')
     onStep?.('video birleştiriliyor')
-    await run(ffmpeg, editFfmpegArgs({ W, H, clips, texts, audio, outro, output: out, holdMs, duckUnderVoice: opts.duckUnderVoice, crf: opts.crf, preset: opts.preset }), FFMPEG_TIMEOUT_MS)
+    await run(ffmpeg, editFfmpegArgs({ W, H, clips, texts, audio, outro, output: out, holdMs, duckUnderVoice: opts.duckUnderVoice, crf: opts.crf, preset }), ffmpegBudgetMs(Date.now() - startedAt))
     await run(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-ss', Math.min(1, tl.total / 2000).toFixed(2), '-i', out, '-frames:v', '1', '-q:v', '3', jpg], 60_000).catch(() => '')
 
     onStep?.('yükleniyor')

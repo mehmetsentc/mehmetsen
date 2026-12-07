@@ -4,8 +4,9 @@
  * ÜRETİM TAKİBİ — bütün yönetim sayfalarında sağ altta: süren üretimler (video, arka plan AI haber
  * yazımı), biten ve hata veren işler. Sayfadan çıkılsa da iş sunucuda sürer.
  *
- * - Biten iş bir kez bildirilir (sayfa içi + izin verildiyse tarayıcı bildirimi).
- * - AI haber yazımında her haber bitince ayrı «hazır» bildirimi gelir.
+ * - Biten iş bir kez bildirilir (sağdan kayan tost + izin verildiyse tarayıcı bildirimi).
+ * - AI haber yazımında haber başına tost yok; her haber zil menüsündeki geçmişe yazılır.
+ * - Panel varsayılan kapalı; süren iş yoksa düğme gri (boşta) görünür.
  * - Biten işler bir süre sonra listeden kendiliğinden kalkar; X ile kaldırılan ya da
  *   «Tümünü temizle» ile silinenler tarayıcıda hatırlanır, sayfa yenilenince geri gelmez.
  * - Yalnız süren iş varken sorar (AI yazımında 6 sn, videoda 15 sn).
@@ -13,6 +14,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import toast from 'react-hot-toast'
+import { pushFeed } from '@/lib/admin/notificationFeed'
 import { Check, ChevronDown, Clapperboard, Loader2, Trash2, X, XCircle } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { reelsCall } from '@/components/admin/social/reelsApi'
@@ -25,8 +27,6 @@ const POLL_AI_MS = 6_000
 /** Biten iş listede bu kadar kalır, sonra kendiliğinden kalkar. */
 const DONE_TTL_MS = 90_000
 const FAILED_TTL_MS = 5 * 60_000
-/** Sayfa açılırken kaçırılan haberler için en çok bu kadar ayrı bildirim (fazlası tek özet). */
-const MAX_ITEM_TOASTS = 3
 
 const readSet = (key: string): Set<string> => {
   try {
@@ -98,30 +98,17 @@ export function JobTracker() {
         // sayfa açılırken çok eskiden bitmiş bir iş: sessizce görüldü say
         const quiet = was === undefined && j.status !== 'running' && t - (j.finishedAt ?? 0) > 120_000
         if (!quiet) {
-          const ok = fresh.filter((it) => it.ok)
-          ok.slice(0, MAX_ITEM_TOASTS).forEach((it) => {
-            toast.success(
-              (tt) => (
-                <span className="text-sm">
-                  <b>{isApprove(j) ? 'Onaylandı' : 'Haber hazır'}</b>
-                  {it.note && !isApprove(j) ? <span className="text-xs opacity-70"> · {it.note}</span> : null}
-                  <br />
-                  {it.href ? (
-                    <Link href={it.href} onClick={() => toast.dismiss(tt.id)} className="underline">
-                      {it.title ?? 'Haberi aç'}
-                    </Link>
-                  ) : (
-                    (it.title ?? '')
-                  )}
-                </span>
-              ),
-              { duration: 6000 },
-            )
-          })
-          if (ok.length > MAX_ITEM_TOASTS) toast.success(`${ok.length - MAX_ITEM_TOASTS} haber daha hazır`, { duration: 6000 })
-          const bad = fresh.filter((it) => !it.ok)
-          if (bad.length) toast.error(bad.length === 1 ? `${isApprove(j) ? 'Onaylanamadı' : 'Yazılamadı'}: ${bad[0]!.title ?? ''} — ${bad[0]!.note ?? ''}` : `${bad.length} haber ${isApprove(j) ? 'onaylanamadı' : 'yazılamadı'} (ayrıntı panelde)`, { duration: 7000 })
-          if (ok.length && document.hidden) systemNotify(ok.length === 1 ? 'Haber hazır' : `${ok.length} haber hazır`, ok[0]?.title ?? 'NaHaber — AI yazımı')
+          // haber başına tost yok (göz yoruyordu): her sonuç zil menüsündeki geçmişe yazılır,
+          // tost yalnız iş bütünüyle bitince çıkar (aşağıda)
+          for (const it of fresh) {
+            pushFeed({
+              id: `${j.jobId}#${it.id}`,
+              kind: it.ok ? 'success' : 'error',
+              title: it.ok ? (isApprove(j) ? 'Onaylandı' : 'Haber hazır') : isApprove(j) ? 'Onaylanamadı' : 'Yazılamadı',
+              message: [it.title, !it.ok || !isApprove(j) ? it.note : null].filter(Boolean).join(' · ') || undefined,
+              href: it.href ?? undefined,
+            })
+          }
         }
         for (const it of fresh) seen.add(`${j.jobId}#${it.id}`)
       }
@@ -132,10 +119,15 @@ export function JobTracker() {
           seen.add(j.jobId)
           if (j.status === 'done') {
             const p = j.progress
-            const msg = p ? `${j.label} bitti: ${p.items.filter((i) => i.ok).length}/${p.total} hazır` : `${j.label} hazır`
-            toast.success(msg, { duration: 6000 })
+            const okN = p ? p.items.filter((i) => i.ok).length : 0
+            const msg = p ? `${j.label} bitti: ${okN}/${p.total} ${isApprove(j) ? 'onaylandı' : 'hazır'}` : `${j.label} hazır`
+            toast.success(j.subtitle ? `${msg} — ${j.subtitle}` : msg, { duration: 5000 })
+            pushFeed({ id: j.jobId, kind: p && okN < p.total ? 'info' : 'success', title: msg, message: j.subtitle ?? undefined, href: j.outputUrl ?? j.href ?? undefined })
             systemNotify(msg, 'NaHaber — üretim tamamlandı')
-          } else toast.error(`${j.label}: ${j.error ?? 'başarısız'}`, { duration: 8000 })
+          } else {
+            toast.error(`${j.label}${j.subtitle ? ` (${j.subtitle})` : ''}: ${j.error ?? 'başarısız'}`, { duration: 7000 })
+            pushFeed({ id: j.jobId, kind: 'error', title: `${j.label} başarısız`, message: [j.subtitle, j.error].filter(Boolean).join(' — ') || undefined, href: j.href })
+          }
           if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('nahaber:job-finished', { detail: { jobId: j.jobId } }))
         }
       }
@@ -158,8 +150,8 @@ export function JobTracker() {
 
   useEffect(() => {
     void load().then(schedule)
+    // panel kendiliğinden açılmaz (varsayılan kapalı); sağ alttaki düğme işin sürdüğünü gösterir
     const onStart = () => {
-      setOpen(true)
       try {
         if (typeof Notification !== 'undefined' && Notification.permission === 'default') void Notification.requestPermission()
       } catch {
@@ -193,8 +185,8 @@ export function JobTracker() {
     toast.dismiss()
   }
 
-  const shown = visible.slice(0, 8)
-  if (!shown.length) return null
+  // süren işler üstte, sonra en yeni biten
+  const shown = [...running, ...finished].slice(0, 8)
   return (
     <div className="pointer-events-none fixed bottom-4 right-4 z-[90] flex w-[340px] max-w-[calc(100vw-2rem)] flex-col items-end gap-2 max-lg:bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))]">
       {open ? (
@@ -213,6 +205,7 @@ export function JobTracker() {
               <ChevronDown className="h-4 w-4" />
             </button>
           </header>
+          {!shown.length ? <p className="px-3 py-5 text-center text-[12px] text-[rgb(var(--color-muted))]">Süren üretim yok. Biten işler zil menüsünde.</p> : null}
           <ul className="max-h-[50vh] divide-y divide-[rgb(var(--color-border))] overflow-y-auto">
             {shown.map((j) => {
               const p = j.progress
@@ -222,7 +215,15 @@ export function JobTracker() {
                 <li key={j.jobId} className="px-3 py-2.5">
                   <div className="flex items-center gap-2">
                     {j.status === 'running' ? <Loader2 className="h-4 w-4 shrink-0 animate-spin text-fuchsia-600" /> : j.status === 'done' ? <Check className="h-4 w-4 shrink-0 text-emerald-600" /> : <XCircle className="h-4 w-4 shrink-0 text-red-600" />}
-                    <span className="min-w-0 flex-1 truncate text-[13px] font-bold">{j.label}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[13px] font-bold" title={j.subtitle ?? j.label}>{j.subtitle ?? j.label}</span>
+                      <span className="block truncate text-[11px] text-[rgb(var(--color-muted))]">
+                        {j.subtitle ? `${j.label} · ` : ''}
+                        <span className={j.status === 'running' ? 'text-fuchsia-600 dark:text-fuchsia-300' : j.status === 'done' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600'}>
+                          {j.status === 'running' ? 'sürüyor' : j.status === 'done' ? 'bitti' : 'hata'}
+                        </span>
+                      </span>
+                    </span>
                     <span className="text-[11px] tabular-nums text-[rgb(var(--color-muted))]">{j.status === 'running' ? mmss(now - j.startedAt) : j.finishedAt ? new Date(j.finishedAt).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) : ''}</span>
                     {j.status !== 'running' ? (
                       <button type="button" onClick={() => dismiss([j.jobId])} aria-label="Listeden kaldır" className="rounded p-0.5 text-[rgb(var(--color-muted))] hover:bg-[rgb(var(--color-surface))]">
@@ -265,10 +266,17 @@ export function JobTracker() {
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className={cn('pointer-events-auto inline-flex h-11 items-center gap-2 rounded-full px-4 text-sm font-bold text-white shadow-xl', running.length ? 'bg-fuchsia-600' : 'bg-zinc-800')}
+        aria-label={running.length ? `${running.length} üretim sürüyor` : 'Süren üretim yok'}
+        title={running.length ? undefined : 'Süren üretim yok'}
+        className={cn(
+          'pointer-events-auto inline-flex items-center gap-2 rounded-full font-semibold shadow-lg transition-colors',
+          running.length
+            ? 'h-11 bg-fuchsia-600 px-4 text-sm text-white'
+            : 'h-9 border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] px-3 text-xs text-[rgb(var(--color-muted))] opacity-80 hover:opacity-100',
+        )}
       >
-        {running.length ? <Loader2 className="h-4 w-4 animate-spin" /> : <Clapperboard className="h-4 w-4" />}
-        {running.length ? `${running.length} üretim sürüyor` : 'Üretimler'}
+        {running.length ? <Loader2 className="h-4 w-4 animate-spin" /> : <span className="h-2 w-2 rounded-full bg-zinc-400" aria-hidden />}
+        {running.length ? `${running.length} üretim sürüyor` : finished.length ? `Üretimler · ${finished.length}` : 'Üretim yok'}
       </button>
       <style>{'@keyframes jobslide{0%{transform:translateX(-110%)}100%{transform:translateX(320%)}}'}</style>
     </div>

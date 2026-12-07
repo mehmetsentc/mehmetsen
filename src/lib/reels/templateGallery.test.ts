@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { GALLERY_ITEMS, filterGallery, foldTr, suggestedGalleryId } from './templateGallery'
+import { GALLERY_GROUPS, GALLERY_ITEMS, filterGallery, foldTr, groupGallery, suggestedGalleryId } from './templateGallery'
 import { REEL_TEMPLATES, isReelTemplateId } from './reelTemplates'
 
 const ids = (xs: { id: string }[]) => xs.map((x) => x.id)
@@ -28,5 +28,19 @@ describe('ŞABLON GALERİSİ', () => {
     expect(suggestedGalleryId({ videos: 1, photos: 0 })).toBe('standart')
     expect(suggestedGalleryId({ videos: 0, photos: 0 })).toBe('kart')
     expect(ids(filterGallery(GALLERY_ITEMS, '', 'onerilen', 'standart')).sort()).toEqual(['auto', 'standart'])
+  })
+  it('bölümler: Otomatik dışındaki her şablon tam bir bölümde, sıra GALLERY_GROUPS sırası', () => {
+    const groups = groupGallery(GALLERY_ITEMS)
+    const all = groups.flatMap((g) => ids(g.items))
+    expect(all.sort()).toEqual(ids(GALLERY_ITEMS).filter((x) => x !== 'auto').sort())
+    expect(groups.map((g) => g.group.id)).toEqual(GALLERY_GROUPS.map((g) => g.id))
+  })
+  it('yeni müzikli şablonlar seslendirmesiz ve sunucuda geçerli', () => {
+    for (const id of ['akis_muzikli', 'vurgu_muzikli', 'gazete_muzikli']) {
+      const it = GALLERY_ITEMS.find((x) => x.id === id)!
+      expect(it.voice).toBe(false)
+      expect(it.original).toBe(false)
+      expect(isReelTemplateId(id)).toBe(true)
+    }
   })
 })

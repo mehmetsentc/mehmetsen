@@ -9,12 +9,12 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Mic, Music2, Search, Sparkles, Volume2, X } from 'lucide-react'
+import { ArrowLeft, Bookmark, Heart, MessageCircle, Mic, Music2, Search, Send, Sparkles, Volume2, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { avoidIncidentFootage } from '@/lib/social/sensitiveNews'
-import { GALLERY_FILTERS, GALLERY_ITEMS, filterGallery, suggestedGalleryId, type GalleryFilter, type GalleryItem } from '@/lib/reels/templateGallery'
+import { GALLERY_FILTERS, GALLERY_ITEMS, filterGallery, groupGallery, suggestedGalleryId, type GalleryFilter, type GalleryItem } from '@/lib/reels/templateGallery'
 import { ManualShareFlow } from './ManualShareFlow'
-import { ComposerTargetPicker, EMPTY_TARGETS, type TargetSelection } from './ComposerTargetPicker'
+import { ComposerTargetPicker, EMPTY_TARGETS, type TargetOption, type TargetSelection } from './ComposerTargetPicker'
 import { TikTokPostDialog } from './TikTokPostDialog'
 
 export type GalleryNews = {
@@ -38,6 +38,7 @@ export function ReelTemplateGallery({ news, onClose }: { news: GalleryNews; onCl
   // REELS-AKIŞ (Ara 2026): 1) paylaşılacak hesaplar onaylanır  2) şablon  3) oluştur ve paylaş
   const [accountsOk, setAccountsOk] = useState(false)
   const [targets, setTargets] = useState<TargetSelection>(EMPTY_TARGETS)
+  const [targetOptions, setTargetOptions] = useState<TargetOption[]>([])
   const targetTotal = Object.values(targets).reduce((n, a) => n + a.length, 0)
   const fmtLabel = fmt === 'reel' ? 'Reels' : fmt === 'video_story' ? 'Video hikâye' : 'TikTok'
   const searchRef = useRef<HTMLInputElement>(null)
@@ -51,6 +52,18 @@ export function ReelTemplateGallery({ news, onClose }: { news: GalleryNews; onCl
     sensitive: avoidIncidentFootage({ title: news.title, summary: news.summary ?? '' }),
   })
   const items = useMemo(() => filterGallery(GALLERY_ITEMS, query, filter, suggested), [query, filter, suggested])
+  // bölümlü görünüm yalnız arama / filtre yokken; aksi halde düz sonuç ızgarası
+  const grouped = !query.trim() && filter === 'tumu'
+  const sections = useMemo(() => groupGallery(GALLERY_ITEMS), [])
+  const topPicks = useMemo(() => GALLERY_ITEMS.filter((it) => it.id === 'auto' || it.id === suggested), [suggested])
+  const gridRef = useRef<HTMLDivElement>(null)
+  const jumpTo = (id: string) => gridRef.current?.querySelector(`#rtg-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  // önizlemede görünen hesap: seçilen ilk Instagram hesabı (yoksa ilk seçilen)
+  const previewHandle = useMemo(() => {
+    const ids = [...targets.instagram, ...targets.facebook, ...targets.threads, ...targets.youtube]
+    const o = ids.length ? targetOptions.find((x) => x.accountId === ids[0]) : null
+    return o ? (o.username ?? o.displayName) : 'nahaber'
+  }, [targets, targetOptions])
 
   useEffect(() => {
     if (accountsOk) searchRef.current?.focus()
@@ -119,7 +132,7 @@ export function ReelTemplateGallery({ news, onClose }: { news: GalleryNews; onCl
                   <p className="text-[rgb(var(--color-muted))]">
                     Bu haberin {fmtLabel.toLowerCase()} olarak paylaşılabileceği hesaplar. Daha önce paylaşılan hesaplar «zaten yayımlandı» olarak gösterilir ve seçilemez.
                   </p>
-                  <ComposerTargetPicker newsId={news.id} mode={fmt} value={targets} onChange={setTargets} />
+                  <ComposerTargetPicker newsId={news.id} mode={fmt} value={targets} onChange={setTargets} onOptions={setTargetOptions} />
                 </>
               )}
               <div className="flex gap-1.5 pt-1">
@@ -174,14 +187,45 @@ export function ReelTemplateGallery({ news, onClose }: { news: GalleryNews; onCl
                   </button>
                 ))}
               </div>
+              {grouped ? (
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px]" aria-label="Şablon bölümleri">
+                  <span className="font-semibold text-[rgb(var(--color-muted))]">Bölüme git:</span>
+                  {sections.map(({ group }) => (
+                    <button key={group.id} type="button" onClick={() => jumpTo(group.id)} className="rounded-md px-2 py-0.5 font-semibold text-[rgb(var(--color-muted))] hover:bg-[rgb(var(--color-surface))] hover:text-[rgb(var(--color-text))]">
+                      {group.label}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
               <p className="text-[11px] text-[rgb(var(--color-muted))]">
                 Küçük resimler temsilidir: haberin fotoğrafı ve başlığıyla şablonun düzenini gösterir. Bu haberde {videos} video, {photos} fotoğraf var.
               </p>
             </div>
 
             {/* ızgara */}
-            <div className="flex-1 overflow-y-auto p-4">
-              {items.length ? (
+            <div ref={gridRef} className="flex-1 overflow-y-auto p-4">
+              {grouped ? (
+                <div className="space-y-7">
+                  <section>
+                    <SectionHead title="Bu haber için" hint="Otomatik ve habere göre önerilen şablon" />
+                    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+                      {topPicks.map((it) => (
+                        <TemplateCard key={it.id} item={it} news={news} suggested={it.id === suggested} noVideo={videos === 0} onPick={() => setPicked(it)} />
+                      ))}
+                    </div>
+                  </section>
+                  {sections.map(({ group, items: list }) => (
+                    <section key={group.id} id={`rtg-${group.id}`} className="scroll-mt-2">
+                      <SectionHead title={group.label} hint={group.hint} count={list.length} />
+                      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+                        {list.map((it) => (
+                          <TemplateCard key={it.id} item={it} news={news} suggested={it.id === suggested} noVideo={videos === 0} onPick={() => setPicked(it)} />
+                        ))}
+                      </div>
+                    </section>
+                  ))}
+                </div>
+              ) : items.length ? (
                 <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
                   {items.map((it) => (
                     <TemplateCard key={it.id} item={it} news={news} suggested={it.id === suggested} noVideo={videos === 0} onPick={() => setPicked(it)} />
@@ -198,49 +242,105 @@ export function ReelTemplateGallery({ news, onClose }: { news: GalleryNews; onCl
             </div>
           </>
         ) : (
-          <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-4 md:flex-row">
-            <div className="mx-auto w-56 shrink-0 space-y-2 md:mx-0">
-              <Thumb item={picked} news={news} big />
-              <p className="text-xs text-[rgb(var(--color-muted))]">{picked.description}</p>
-              {picked.needsVideo && videos === 0 ? (
-                <p className="rounded-lg bg-amber-50 p-2 text-[11px] font-semibold text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
-                  Bu şablon haberin videosunu ister; bu haberde video yok, sunucu uygun yedek şablona geçer.
-                </p>
-              ) : null}
-              <div className="flex flex-col gap-1.5">
-                <button type="button" onClick={() => setPicked(null)} className="rounded-lg border border-[rgb(var(--color-border))] px-3 py-1.5 text-xs font-bold">
+          <div className="flex flex-1 flex-col gap-6 overflow-y-auto p-4 md:flex-row md:p-6">
+            {/* sol: Reels önizlemesi (telefon) */}
+            <div className="mx-auto w-[260px] shrink-0 space-y-3 md:mx-0">
+              <PhonePreview item={picked} news={news} handle={previewHandle} place={fmt === 'tiktok' ? 'TikTok' : fmt === 'video_story' ? 'Hikâye' : 'Reels'} />
+              <div className="grid grid-cols-2 gap-1.5 text-[11px] font-semibold">
+                <button type="button" onClick={() => setPicked(null)} className="rounded-lg border border-[rgb(var(--color-border))] px-2 py-1.5 hover:bg-[rgb(var(--color-surface))]">
                   Şablonu değiştir
                 </button>
                 <Link
                   href={`/admin/media-studio/reels?newsId=${encodeURIComponent(news.id)}${picked.id !== 'kart' ? `&template=${picked.id}` : ''}`}
-                  className="rounded-lg border border-[rgb(var(--color-border))] px-3 py-1.5 text-center text-xs font-bold text-blue-700 dark:text-blue-300"
+                  className="rounded-lg border border-[rgb(var(--color-border))] px-2 py-1.5 text-center hover:bg-[rgb(var(--color-surface))]"
                 >
-                  Stüdyoda önizle / düzenle
+                  Stüdyoda düzenle
                 </Link>
-                <Link href="/admin/media-studio/reels/ayarlar?bolum=sesler" className="rounded-lg border border-[rgb(var(--color-border))] px-3 py-1.5 text-center text-xs font-bold">
+                <Link href="/admin/media-studio/reels/ayarlar?bolum=sesler" className="col-span-2 rounded-lg border border-[rgb(var(--color-border))] px-2 py-1.5 text-center hover:bg-[rgb(var(--color-surface))]">
                   Sesi değiştir — Seslendirme stüdyosu
                 </Link>
               </div>
             </div>
-            <div className="min-w-0 flex-1 space-y-2">
-              <p className="text-xs font-bold">
-                {fmtLabel}
-                {fmt !== 'tiktok' ? ` · ${targetTotal} hesap ön seçili` : ''}
-                <button type="button" onClick={() => { setPicked(null); setAccountsOk(false) }} className="ml-2 font-semibold text-blue-700 underline dark:text-blue-300">
-                  Hesapları değiştir
-                </button>
-              </p>
+
+            {/* sağ: şablon özeti + paylaşım */}
+            <div className="min-w-0 flex-1 space-y-4">
+              <section className="rounded-xl border border-[rgb(var(--color-border))] p-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-sm font-extrabold">{picked.label}</p>
+                  <span className="rounded-full bg-[rgb(var(--color-surface))] px-2 py-0.5 text-[10px] font-bold text-[rgb(var(--color-muted))]">{fmtLabel}</span>
+                  {picked.voice ? <Badge icon={<Mic className="h-3 w-3" />} text="Seslendirme" /> : null}
+                  {!picked.voice && !picked.original ? <Badge icon={<Music2 className="h-3 w-3" />} text="Müzik" /> : null}
+                  {picked.original ? <Badge icon={<Volume2 className="h-3 w-3" />} text="Orijinal ses" /> : null}
+                </div>
+                <p className="mt-1.5 text-xs text-[rgb(var(--color-muted))]">{picked.description}</p>
+                {picked.needsVideo && videos === 0 ? (
+                  <p className="mt-2 rounded-lg bg-amber-50 p-2 text-[11px] font-semibold text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+                    Bu şablon haberin videosunu ister; bu haberde video yok, sunucu uygun yedek şablona geçer.
+                  </p>
+                ) : null}
+              </section>
               {fmt === 'tiktok' ? (
                 <div className="space-y-1">
                   <p className="text-[11px] text-[rgb(var(--color-muted))]">TikTok gönderisi kendi kurallarıyla hazırlanır (gizlilik her gönderide elle seçilir).</p>
                   <TikTokPostDialog key={news.id} newsId={news.id} />
                 </div>
               ) : (
-                <ManualShareFlow key={`${fmt}-${picked.id}`} newsId={news.id} newsTitle={news.title} mode={fmt} onClose={onClose} initialStyle={picked.id} hideStyle initialTargets={targets} />
+                <ManualShareFlow key={`${fmt}-${picked.id}`} newsId={news.id} newsTitle={news.title} mode={fmt} onClose={onClose} initialStyle={picked.id} hideStyle initialTargets={targets} targetsLocked closeOnSend />
               )}
             </div>
           </div>
         )}
+      </div>
+    </div>
+  )
+}
+
+function SectionHead({ title, hint, count }: { title: string; hint?: string; count?: number }) {
+  return (
+    <div className="mb-3 flex items-baseline gap-2 border-b border-[rgb(var(--color-border))] pb-1.5">
+      <h3 className="text-sm font-extrabold">{title}</h3>
+      {count ? <span className="text-[11px] font-semibold text-[rgb(var(--color-muted))]">{count}</span> : null}
+      {hint ? <span className="truncate text-[11px] text-[rgb(var(--color-muted))]">· {hint}</span> : null}
+    </div>
+  )
+}
+
+function Badge({ icon, text }: { icon: React.ReactNode; text: string }) {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-[rgb(var(--color-surface))] px-2 py-0.5 text-[10px] font-semibold text-[rgb(var(--color-muted))]">
+      {icon}
+      {text}
+    </span>
+  )
+}
+
+/** Reels paylaşır gibi: telefon çerçevesinde şablon + Instagram Reels arayüzü (temsilî). */
+function PhonePreview({ item, news, handle, place }: { item: GalleryItem; news: GalleryNews; handle: string; place: string }) {
+  return (
+    <div className="relative rounded-[2rem] border-[7px] border-zinc-900 bg-black shadow-2xl dark:border-zinc-700">
+      <div className="absolute left-1/2 top-1.5 z-20 h-4 w-20 -translate-x-1/2 rounded-full bg-black" aria-hidden />
+      <div className="relative overflow-hidden rounded-[1.55rem]">
+        <Thumb item={item} news={news} big />
+        <div className="pointer-events-none absolute inset-0 text-white">
+          <p className="absolute left-3 top-7 text-[13px] font-extrabold drop-shadow">{place}</p>
+          <div className="absolute bottom-24 right-2 flex flex-col items-center gap-3 drop-shadow">
+            <Heart className="h-5 w-5" />
+            <MessageCircle className="h-5 w-5" />
+            <Send className="h-5 w-5" />
+            <Bookmark className="h-5 w-5" />
+          </div>
+          <div className="absolute inset-x-3 bottom-3 space-y-1 drop-shadow">
+            <div className="flex items-center gap-1.5">
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-red-600 text-[10px] font-black ring-2 ring-white">N</span>
+              <span className="truncate text-[11px] font-bold">{handle}</span>
+              <span className="rounded-md border border-white/70 px-1.5 text-[9px] font-bold">Takip et</span>
+            </div>
+            <p className="line-clamp-2 text-[10px] leading-snug">{news.title}</p>
+            <p className="flex items-center gap-1 text-[9px] opacity-90">
+              <Music2 className="h-3 w-3" /> {item.voice ? 'NaHaber · seslendirme' : item.original ? 'Orijinal ses' : 'NaHaber · haber müziği'}
+            </p>
+          </div>
+        </div>
       </div>
     </div>
   )

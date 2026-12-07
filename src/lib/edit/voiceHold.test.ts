@@ -91,3 +91,34 @@ describe('SES-SÜRE: etkinlik bölümü anlatıma göre uzar', () => {
     expect(eventMainMs({ voiceOn: false }, item(30_000, 9_000))).toBe(6_000)
   })
 })
+
+describe('KURGU SÜRE SINIRI: ağır projede hızlı kodlama', () => {
+  it('kısa 1080p proje varsayılan hızda, uzun / 4K / HDR / zoom projesi hızlı', async () => {
+    const { autoEditPreset } = await import('./editFfmpeg')
+    const hd = 1920 * 1080
+    expect(autoEditPreset({ seconds: 30, srcPixels: hd, hdrClips: 0, zoomClips: 0 })).toBe('veryfast')
+    expect(autoEditPreset({ seconds: 120, srcPixels: hd, hdrClips: 0, zoomClips: 0 })).toBe('superfast')
+    expect(autoEditPreset({ seconds: 60, srcPixels: 3840 * 2160, hdrClips: 0, zoomClips: 0 })).toBe('superfast')
+    expect(autoEditPreset({ seconds: 90, srcPixels: 3840 * 2160, hdrClips: 2, zoomClips: 0 })).toBe('ultrafast')
+    expect(autoEditPreset({ seconds: 40, srcPixels: hd, hdrClips: 0, zoomClips: 6 })).toBe('superfast')
+  })
+  it('hızlı kodlamada ölçekleme bicubic, varsayılanda lanczos', async () => {
+    const { editFfmpegArgs } = await import('./editFfmpeg')
+    const clip = { ...defaultClip({ id: 'c0001', kind: 'video', durationMs: 4_000 }), id: 'k0001' }
+    const base = { W: 1080, H: 1920, clips: [{ clip, kind: 'video' as const, path: '/tmp/v.mp4', hasAudio: true }], texts: [], audio: [], outro: null, output: '/tmp/o.mp4' }
+    expect(editFfmpegArgs(base).join(' ')).toContain('flags=lanczos')
+    const fast = editFfmpegArgs({ ...base, preset: 'superfast' }).join(' ')
+    expect(fast).toContain('flags=bicubic')
+    expect(fast).toContain('-preset superfast')
+  })
+})
+
+describe('KURGU SÜRE SINIRI: çalıştığı yere göre', () => {
+  it("Vercel'de kalan süre (800 sn içinde), Railway'de 40 dk", async () => {
+    const { ffmpegBudgetMs } = await import('./editRender')
+    expect(ffmpegBudgetMs(0, false)).toBe(730_000)
+    expect(ffmpegBudgetMs(200_000, false)).toBe(530_000)
+    expect(ffmpegBudgetMs(700_000, false)).toBe(120_000)
+    expect(ffmpegBudgetMs(0, true)).toBe(40 * 60 * 1000)
+  })
+})

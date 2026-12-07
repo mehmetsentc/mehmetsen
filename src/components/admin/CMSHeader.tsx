@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import Link from 'next/link'
 import { Bell, Search, Plus, ExternalLink, RefreshCw, HelpCircle } from 'lucide-react'
 import { useCmsAuth } from '@/hooks/useCmsAuth'
@@ -16,6 +16,7 @@ import { AdminCommandPalette, useAdminCommandHotkey } from '@/components/admin/A
 import { AdminThemeToggle } from '@/components/admin/AdminThemeToggle'
 import { AdminSectionTabs } from '@/components/admin/AdminSectionTabs'
 import { countVisiblePendingApprovals, isDuplicateNewsData } from '@/services/adminNewsService'
+import { FEED_EVENT, clearFeed, markFeedSeen, readFeed, readFeedSeenAt, unseenCount, type FeedItem } from '@/lib/admin/notificationFeed'
 
 /** Firestore createdAt can be a number, ISO string, Timestamp or missing; never throw. */
 function toIsoTime(v: unknown): string {
@@ -55,8 +56,48 @@ const NOTIF_ICONS: Record<CmsNotification['type'], string> = {
   mention: '@',
 }
 
-function NotificationDropdown({ onClose }: { onClose: () => void }) {
+/** Tarayıcıdaki bildirim geçmişi (üretim / AI yazımı sonuçları); başka sekmede değişince de güncellenir. */
+function useAdminFeed(): FeedItem[] {
+  const [feed, setFeed] = useState<FeedItem[]>([])
+  useEffect(() => {
+    const sync = () => setFeed(readFeed())
+    sync()
+    window.addEventListener(FEED_EVENT, sync)
+    window.addEventListener('storage', sync)
+    return () => {
+      window.removeEventListener(FEED_EVENT, sync)
+      window.removeEventListener('storage', sync)
+    }
+  }, [])
+  return feed
+}
+
+const FEED_DOT: Record<FeedItem['kind'], string> = {
+  success: 'bg-emerald-500',
+  error: 'bg-red-500',
+  info: 'bg-sky-500',
+}
+
+function NotificationDropdown({ onClose, feed }: { onClose: () => void; feed: FeedItem[] }) {
   const [notifs, setNotifs] = useState<CmsNotification[]>([])
+  const boxRef = useRef<HTMLDivElement>(null)
+
+  // dışarı tıklayınca ya da Esc ile kapanır (üst çubuktaki örtü katmanı her yerde tıklamayı yakalamıyordu)
+  useEffect(() => {
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Node | null
+      if (boxRef.current && t && !boxRef.current.contains(t) && !(t instanceof Element && t.closest('[aria-label="Bildirimler"]'))) onClose()
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    document.addEventListener('pointerdown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('pointerdown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [onClose])
 
   useEffect(() => {
     const q = query(
@@ -94,7 +135,7 @@ function NotificationDropdown({ onClose }: { onClose: () => void }) {
   }, [])
 
   return (
-    <div className="absolute right-0 top-full z-50 mt-2 w-80 overflow-hidden rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] shadow-2xl">
+    <div ref={boxRef} className="absolute right-0 top-full z-50 mt-2 w-80 overflow-hidden rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] shadow-2xl">
       <div className="flex items-center justify-between border-b border-[rgb(var(--color-border))] px-4 py-3">
         <span className="text-sm font-bold text-[rgb(var(--color-text))]">Bildirimler</span>
         {notifs.length > 0 ? (
@@ -103,9 +144,45 @@ function NotificationDropdown({ onClose }: { onClose: () => void }) {
           </span>
         ) : null}
       </div>
-      {notifs.length === 0 ? (
+      {feed.length ? (
+        <div className="border-b border-[rgb(var(--color-border))]">
+          <div className="flex items-center justify-between px-4 pb-1 pt-2.5">
+            <span className="text-[10px] font-semibold uppercase tracking-wide text-[rgb(var(--color-muted))]">Son işlemler</span>
+            <button type="button" onClick={clearFeed} className="text-[10px] font-medium text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]">
+              Temizle
+            </button>
+          </div>
+          <div className="max-h-60 overflow-y-auto pb-1">
+            {feed.slice(0, 20).map((f) => {
+              const body = (
+                <>
+                  <span className={cn('mt-1.5 h-2 w-2 shrink-0 rounded-full', FEED_DOT[f.kind])} aria-hidden />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-semibold text-[rgb(var(--color-text))]">{f.title}</p>
+                    {f.message ? <p className="mt-0.5 line-clamp-2 text-xs text-[rgb(var(--color-muted))]">{f.message}</p> : null}
+                    <p className="mt-0.5 text-[10px] text-[rgb(var(--color-muted))]">{safeDistance(new Date(f.at).toISOString())}</p>
+                  </div>
+                </>
+              )
+              return f.href ? (
+                <Link key={f.id} href={f.href} onClick={onClose} className="flex gap-2.5 px-4 py-2 transition-colors hover:bg-[rgb(var(--color-surface))]">
+                  {body}
+                </Link>
+              ) : (
+                <div key={f.id} className="flex gap-2.5 px-4 py-2">
+                  {body}
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      ) : null}
+      {notifs.length ? (
+        <div className="px-4 pb-1 pt-2.5 text-[10px] font-semibold uppercase tracking-wide text-[rgb(var(--color-muted))]">Onay bekleyenler</div>
+      ) : null}
+      {notifs.length === 0 && !feed.length ? (
         <div className="px-4 py-8 text-center text-sm text-[rgb(var(--color-muted))]">Yeni bildirim yok</div>
-      ) : (
+      ) : notifs.length === 0 ? null : (
         <div className="max-h-72 overflow-y-auto">
           {notifs.map((notif) => (
             <Link
@@ -151,6 +228,10 @@ export function CMSHeader({ title, subtitle, actions }: CMSHeaderProps) {
   const [cmdOpen, setCmdOpen] = useState(false)
   const [pendingCount, setPendingCount] = useState(0)
   const [seenAt, setSeenAt] = useState(0)
+  const feed = useAdminFeed()
+  const [feedSeenAt, setFeedSeenAt] = useState(0)
+  useEffect(() => setFeedSeenAt(readFeedSeenAt()), [feed])
+  const feedUnseen = unseenCount(feed, feedSeenAt)
 
   const openCommand = useCallback(() => setCmdOpen(true), [])
   useAdminCommandHotkey(openCommand)
@@ -191,6 +272,7 @@ export function CMSHeader({ title, subtitle, actions }: CMSHeaderProps) {
     }
     setSeenAt(now)
     setPendingCount(0)
+    markFeedSeen(now)
     setNotifOpen((o) => !o)
   }
 
@@ -252,16 +334,16 @@ export function CMSHeader({ title, subtitle, actions }: CMSHeaderProps) {
               aria-label="Bildirimler"
             >
               <Bell className="h-4 w-4" />
-              {pendingCount > 0 ? (
+              {pendingCount + feedUnseen > 0 ? (
                 <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[rgb(var(--color-brand))] px-0.5 text-[9px] font-bold text-white">
-                  {pendingCount > 9 ? '9+' : pendingCount}
+                  {pendingCount + feedUnseen > 9 ? '9+' : pendingCount + feedUnseen}
                 </span>
               ) : null}
             </button>
             {notifOpen ? (
               <>
                 <div className="fixed inset-0 z-40" onClick={() => setNotifOpen(false)} />
-                <NotificationDropdown onClose={() => setNotifOpen(false)} />
+                <NotificationDropdown onClose={() => setNotifOpen(false)} feed={feed} />
               </>
             ) : null}
           </div>

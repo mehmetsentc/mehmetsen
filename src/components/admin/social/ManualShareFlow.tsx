@@ -30,6 +30,7 @@ import {
   type TargetRowLike,
 } from '@/lib/social/shareResultText'
 import { showShareToast } from '@/lib/social/shareToast'
+import toast from 'react-hot-toast'
 import { runReelJob } from './reelsApi'
 import {
   ComposerTargetPicker,
@@ -201,6 +202,8 @@ export function ManualShareFlow({
   initialStyle,
   hideStyle = false,
   initialTargets,
+  targetsLocked = false,
+  closeOnSend = false,
 }: {
   newsId: string
   newsTitle: string
@@ -214,8 +217,20 @@ export function ManualShareFlow({
   hideStyle?: boolean
   /** REELS akışı: önceki adımda onaylanan hesaplar ön seçili gelir */
   initialTargets?: TargetSelection
+  /**
+   * REELS akışı: hesaplar önceki adımda onaylandı — liste özet olarak görünür («Değiştir» ile açılır),
+   * «Tek tuşla tümüne gönder» gösterilmez (onaylanmayan hesaplara gitmesin).
+   */
+  targetsLocked?: boolean
+  /**
+   * Gönderim başlayınca pencere kapanır; iş sağ alttaki Üretimler panelinde (haber başlığıyla) izlenir,
+   * bitince bildirim gelir. Gönderim döngüsü sayfa açık kaldıkça arka planda sürer.
+   */
+  closeOnSend?: boolean
 }) {
   const [stage, setStage] = useState<'pick' | 'confirm' | 'sending' | 'result'>('pick')
+  const [editTargets, setEditTargets] = useState(false)
+  const showSummary = targetsLocked && !editTargets
   const [targets, setTargets] = useState<TargetSelection>(initialTargets ?? EMPTY_TARGETS)
   const [options, setOptions] = useState<TargetOption[]>([])
   const [result, setResult] = useState<ManualShareResult | null>(null)
@@ -246,6 +261,10 @@ export function ManualShareFlow({
     if (sendingRef.current) return
     sendingRef.current = true
     setStage('sending')
+    if (closeOnSend) {
+      toast.success('Paylaşım başladı — ilerleme sağ altta, «Üretimler»de', { duration: 3500 })
+      onClose()
+    }
     const names = new Map(options.map((o) => [o.accountId, o.username ? `${o.displayName} (@${o.username})` : o.displayName]))
     let r: ManualShareResult
     try {
@@ -275,7 +294,29 @@ export function ManualShareFlow({
     <div className="space-y-2 text-xs">
       {stage === 'pick' && (
         <>
-          <div className={cn('overflow-auto', compact ? 'max-h-80' : 'max-h-[55vh]')}>
+          {showSummary ? (
+            <section className="rounded-xl border border-[rgb(var(--color-border))] p-3" aria-label="Paylaşılacak hesaplar">
+              <div className="mb-2 flex items-center justify-between">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-[rgb(var(--color-muted))]">Paylaşılacak hesaplar · {count}</p>
+                <button type="button" onClick={() => setEditTargets(true)} className="text-[11px] font-semibold text-blue-700 hover:underline dark:text-blue-300">
+                  Değiştir
+                </button>
+              </div>
+              {labels.length ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {labels.map((l) => (
+                    <span key={l} className="rounded-full bg-[rgb(var(--color-surface))] px-2.5 py-1 text-[11px] font-semibold text-[rgb(var(--color-text))]">
+                      {l}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-[11px] text-[rgb(var(--color-muted))]">{options.length ? 'Hesap seçilmedi.' : 'Hesaplar yükleniyor…'}</p>
+              )}
+            </section>
+          ) : null}
+          {/* özet görünürken de yüklü kalır: hesap adları ve uygunluk buradan gelir */}
+          <div className={cn('overflow-auto', compact ? 'max-h-80' : 'max-h-[55vh]', showSummary && 'hidden')}>
             <ComposerTargetPicker newsId={newsId} mode={mode} value={targets} onChange={setTargets} onOptions={setOptions} />
           </div>
           {isVideo && !hideStyle ? (
@@ -301,7 +342,7 @@ export function ManualShareFlow({
               ))}
             </div>
           ) : null}
-          {eligibleCount > 0 ? (
+          {eligibleCount > 0 && !targetsLocked ? (
             <button
               type="button"
               onClick={() => void send(allEligible)}
@@ -318,7 +359,7 @@ export function ManualShareFlow({
               onClick={toConfirm}
               className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-blue-600 px-2.5 py-1.5 font-bold text-white disabled:opacity-40"
             >
-              {count === 0 ? 'Hesap seçin' : `Devam — ${count} hedef`}
+              {count === 0 ? 'Hesap seçin' : targetsLocked ? `Paylaşıma geç — ${count} hesap` : `Devam — ${count} hedef`}
             </button>
             <button type="button" onClick={onClose} className="rounded-lg border border-[rgb(var(--color-border))] px-2 py-1.5 font-bold text-[rgb(var(--color-muted))]">
               Vazgeç

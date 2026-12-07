@@ -23,6 +23,7 @@ export type ReelAudioMode = 'voice_then_video' | 'video_then_voice' | 'video_onl
 export type ReelTextStyle = 'captions' | 'typewriter' | 'ticker' | 'intro' | 'clean' | 'akis' | 'vurgu' | 'gazete' | 'scenes'
 
 export type ReelTemplateId = 'klasik' | 'sahadan' | 'orijinal' | 'daktilo' | 'sondakika' | 'spor' | 'analiz' | 'temiz' | 'temiz_orijinal' | 'akis' | 'vurgu' | 'gazete' | 'altyazili' | 'altyazili_orijinal' | 'standart' | 'konum'
+  | 'akis_muzikli' | 'vurgu_muzikli' | 'gazete_muzikli'
 
 export type ReelTemplate = {
   id: ReelTemplateId
@@ -99,6 +100,35 @@ export const REEL_TEMPLATES: ReelTemplate[] = [
     label: 'Gazete',
     description: 'Beyaz kutularda serif başlık (daktilo), siyah kutulu alt yazı, kategori etiketi. Sakin tempo. Siyaset, ekonomi, analiz, vefat.',
     audioMode: 'voice_then_video',
+    textStyle: 'gazete',
+    music: 'sakin',
+    needsVideoAudio: false,
+  },
+  // YENİ ŞABLONLAR (Aralık 2026): mevcut haber tarzlarının seslendirmesiz, müzikli sürümleri. Seslendirme
+  // olmadığında bu tarzlar zaten müzik kipine düşüyordu (renderDynamic); burada doğrudan seçilebilir.
+  {
+    id: 'akis_muzikli',
+    label: 'Akış · Müzikli',
+    description: 'Seslendirme yok. Akış düzeni: büyük başlık, ardından ortada kelime kelime akan haber cümleleri; altta haber müziği. Sessiz izlenen akış için.',
+    audioMode: 'music_only',
+    textStyle: 'akis',
+    music: 'auto',
+    needsVideoAudio: false,
+  },
+  {
+    id: 'vurgu_muzikli',
+    label: 'Vurgu · Müzikli',
+    description: 'Seslendirme yok. Bir-iki kelimelik dev vurgulu yazılar, enerjik müzik ve hızlı geçişler. Spor, magazin, müzik haberleri.',
+    audioMode: 'music_only',
+    textStyle: 'vurgu',
+    music: 'enerjik',
+    needsVideoAudio: false,
+  },
+  {
+    id: 'gazete_muzikli',
+    label: 'Gazete · Sakin Müzik',
+    description: 'Seslendirme yok. Gazete düzeninde serif başlık ve kutulu haber cümleleri, altta sakin müzik. Ekonomi, analiz, kültür.',
+    audioMode: 'music_only',
     textStyle: 'gazete',
     music: 'sakin',
     needsVideoAudio: false,
@@ -300,5 +330,8 @@ export const VIDEO_STYLE_CHOICES: Array<{ id: 'auto' | ReelTemplateId | 'kart'; 
   { id: 'gazete', label: 'Gazete — sakin, seslendirmeli' },
   { id: 'vurgu', label: 'Vurgu — seslendirmeli' },
   { id: 'daktilo', label: 'Daktilo — müzikli, seslendirmesiz' },
+  { id: 'akis_muzikli', label: 'Akış · Müzikli — seslendirmesiz' },
+  { id: 'vurgu_muzikli', label: 'Vurgu · Müzikli — seslendirmesiz' },
+  { id: 'gazete_muzikli', label: 'Gazete · Sakin müzik — seslendirmesiz' },
   { id: 'orijinal', label: 'Orijinal Ses — yazısız video' },
 ]

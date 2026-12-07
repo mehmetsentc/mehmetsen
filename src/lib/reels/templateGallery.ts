@@ -8,6 +8,52 @@ import { REEL_TEMPLATES, defaultTemplateFor, templateHasVoice, type ReelTextStyl
 export type GalleryId = 'auto' | 'kart' | ReelTemplateId
 export type GalleryFilter = 'tumu' | 'onerilen' | 'seslendirmeli' | 'muzikli' | 'orijinal' | 'yazisiz'
 
+/** Galeride şablonların bölümleri (haber türüne göre). Sıra = ekrandaki sıra. */
+export type GalleryGroup = 'haber' | 'sondakika' | 'spor' | 'ciddi' | 'muzikli' | 'video' | 'sade'
+
+export const GALLERY_GROUPS: Array<{ id: GalleryGroup; label: string; hint: string }> = [
+  { id: 'haber', label: 'Haber anlatımı', hint: 'Gündem, yerel, dünya — spiker anlatır' },
+  { id: 'sondakika', label: 'Son dakika', hint: 'Flaş gelişmeler' },
+  { id: 'spor', label: 'Spor · magazin · müzik', hint: 'Hızlı, enerjik, vurgulu' },
+  { id: 'ciddi', label: 'Siyaset · ekonomi · analiz', hint: 'Sakin tempo, müzik yorum katmaz' },
+  { id: 'muzikli', label: 'Yazılı · müzikli', hint: 'Seslendirme yok; sessiz izlenene uygun' },
+  { id: 'video', label: 'Orijinal video sesi', hint: 'Haberin kendi videosu ister' },
+  { id: 'sade', label: 'Sade · kart', hint: 'Az malzeme ya da yazısız görüntü' },
+]
+
+const GROUP_OF: Record<GalleryId, GalleryGroup> = {
+  auto: 'haber',
+  standart: 'haber',
+  klasik: 'haber',
+  konum: 'haber',
+  akis: 'haber',
+  sondakika: 'sondakika',
+  vurgu: 'spor',
+  spor: 'spor',
+  vurgu_muzikli: 'spor',
+  gazete: 'ciddi',
+  analiz: 'ciddi',
+  gazete_muzikli: 'ciddi',
+  altyazili: 'muzikli',
+  akis_muzikli: 'muzikli',
+  daktilo: 'muzikli',
+  sahadan: 'video',
+  orijinal: 'video',
+  altyazili_orijinal: 'video',
+  temiz_orijinal: 'video',
+  temiz: 'sade',
+  kart: 'sade',
+}
+
+export function galleryGroupOf(id: GalleryId): GalleryGroup {
+  return GROUP_OF[id]
+}
+
+/** Bölümlere ayrılmış liste (boş bölümler atlanır). Önerilen şablon kendi bölümünde de görünür. */
+export function groupGallery(items: GalleryItem[]): Array<{ group: (typeof GALLERY_GROUPS)[number]; items: GalleryItem[] }> {
+  return GALLERY_GROUPS.map((group) => ({ group, items: items.filter((it) => it.id !== 'auto' && GROUP_OF[it.id] === group.id) })).filter((g) => g.items.length > 0)
+}
+
 export type GalleryItem = {
   id: GalleryId
   label: string
