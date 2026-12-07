@@ -813,7 +813,7 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
         sceneTmps.push(...sm.tmps)
         if (!sm.list.length) throw new Error('reels: altyazılı haber için görsel / video yok')
         const { renderScenes } = await import('./renderScenes')
-        const out = await renderScenes({ ...reelInput(media), sceneMedia: sm.list, audioMode: tpl.audioMode })
+        const out = await renderScenes({ ...reelInput(media), sceneMedia: sm.list, audioMode: tpl.audioMode, sceneLook: tpl.sceneLook })
         // not yalnız videolu habere düşülür (yalnız fotoğraflı haberde «videoda ses yok» yanıltıcı)
         if ((tpl.audioMode === 'video_only' || tpl.audioMode === 'video5_then_voice') && !out.usedOriginalSound && sm.list.some((x) => x.kind === 'video')) {
           sceneNote = tpl.audioMode === 'video5_then_voice'

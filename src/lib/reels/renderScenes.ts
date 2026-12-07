@@ -25,6 +25,8 @@ import { drawFitted, focusOf } from './renderCategory'
 import { alignScenesToVoice, planScenes, sceneSentences, type SceneMediaInfo } from './scenePlan'
 import type { ReelInput, ReelResult } from './renderReel'
 import type { ReelAudioMode } from './reelTemplates'
+import { KONUM_COLORS, resolveKonumPlace } from './konumLook'
+import { KONUM_INTRO_SECONDS, buildKonumMap, drawKonumBadge, drawKonumIntro, drawKonumLens } from './konumMap'
 
 export type SceneMedia =
   | { kind: 'video'; path: string; duration: number; hasAudio: boolean; width?: number; height?: number }
@@ -99,7 +101,7 @@ function peak(a: Float32Array): number {
 }
 
 export async function renderScenes(
-  input: ReelInput & { sceneMedia: SceneMedia[]; audioMode: ReelAudioMode },
+  input: ReelInput & { sceneMedia: SceneMedia[]; audioMode: ReelAudioMode; sceneLook?: 'konum' },
   opts: { root?: string } = {},
 ): Promise<ReelResult & { usedOriginalSound: boolean }> {
   const root = opts.root ?? process.cwd()
@@ -256,6 +258,14 @@ export async function renderScenes(
     const textTop = Math.min(...layouts.map((l) => l.top - 78 - 30))
     const box = { top: PHOTO_TOP, h: Math.max(760, Math.min(1080, textTop - PHOTO_TOP)) }
 
+    // KONUM şablonu (81 İl): harita açılışı, plaka + il etiketi, konum merceği, mercan vurgu
+    const konumOn = input.sceneLook === 'konum'
+    const konum = konumOn ? resolveKonumPlace(input.place) : null
+    const introMap = konumOn ? buildKonumMap(konum, 960, 12) : null
+    const lensMap = konum ? buildKonumMap(konum, 2400, 13) : null
+    const accent = konumOn ? KONUM_COLORS.coral : RED
+    const introEnd = konumOn ? KONUM_INTRO_SECONDS : 0
+
     const { canvas, ctx } = newCanvas()
     const vidCanvas = createCanvas(REEL_W, REEL_H)
     const vctx = vidCanvas.getContext('2d')
@@ -349,10 +359,19 @@ export async function renderScenes(
           ctx.drawImage(brand.mark, SAFE.x - 30, 44, 84, 84)
           ctx.restore()
         }
-        if (voiced && input.aiVoiceLabel !== false) drawAiVoiceBadge(ctx)
+        if (konumOn) {
+          drawKonumBadge(ctx, konum, SAFE.x - 30 + 84 + 14, 86)
+          if (lensMap) drawKonumLens(ctx, t, lensMap, span(t, introEnd - 0.2, introEnd + 0.4))
+        }
+        if (voiced && input.aiVoiceLabel !== false) {
+          if (konumOn) drawAiVoiceBadge(ctx, 1, SAFE.x - 30, 44 + 84 + 40)
+          else drawAiVoiceBadge(ctx)
+        }
 
         // sahne cümlesi: belirir, yukarı kayar; sahne sonunda söner
-        const tin = span(t, sc.start + 0.1, sc.start + 0.45)
+        // konum: ilk cümle açılış paneli kalkarken gelir
+        const tStart = si === 0 && konumOn ? Math.max(sc.start, introEnd - 0.35) : sc.start
+        const tin = span(t, tStart + 0.1, tStart + 0.45)
         const tout = si < scenes.length - 1 ? 1 - span(t, sc.start + sc.dur - 0.22, sc.start + sc.dur) : 1
         const a = Math.min(tin, tout)
         if (a > 0) {
@@ -362,13 +381,13 @@ export async function renderScenes(
           if (si === 0) {
             ctx.font = `26px ${FONT_XB}`
             const cw = ctx.measureText(cat).width + 32
-            ctx.fillStyle = input.breaking ? RED : 'rgba(255,255,255,0.16)'
+            ctx.fillStyle = input.breaking || konumOn ? accent : 'rgba(255,255,255,0.16)'
             ctx.fillRect(TEXT_X, ly.top - 78 + dy, cw, 46)
             ctx.fillStyle = WHITE
             ctx.textBaseline = 'middle'
             ctx.fillText(cat, TEXT_X + 16, ly.top - 55 + dy)
           }
-          ctx.fillStyle = RED
+          ctx.fillStyle = accent
           ctx.fillRect(TEXT_X, ly.top + Math.round(ly.size * 0.28) + dy, BULLET, BULLET)
           ctx.font = `${ly.size}px ${FONT_XB}`
           ctx.fillStyle = WHITE
@@ -379,6 +398,10 @@ export async function renderScenes(
           ctx.shadowBlur = 0
           ctx.restore()
         }
+      }
+      if (introMap && t < introEnd) {
+        drawKonumIntro(ctx, t, introMap, konum, input.headline, cat, (text, maxW) => wrapLines((x) => ctx.measureText(x).width, text, maxW))
+        if (!brand.sig || brand.sig.name) ctx.drawImage(brand.mark, SAFE.x - 30, 44, 84, 84)
       }
       endCard(ctx, brand, 'minimal', t - endStart, t, 'Haberin tamamı', outro)
       await enc.frame(canvas)

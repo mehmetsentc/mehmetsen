@@ -228,7 +228,7 @@ function MusicPreview({ name }: { name: string }) {
 
 // ── REELS-T1: template picker ───────────────────────────────────────────────
 const TEMPLATE_GLYPH: Record<ReelTemplateId, string> = {
-  standart: '📢', klasik: '🎙️', sahadan: '🎥', orijinal: '🔊', daktilo: '⌨️', sondakika: '⚡', spor: '🏟️', analiz: '📊', temiz: '💧', temiz_orijinal: '🎞️', akis: '📰', vurgu: '🔥', gazete: '🗞️', altyazili: '🎬', altyazili_orijinal: '🔉',
+  standart: '📢', klasik: '🎙️', sahadan: '🎥', orijinal: '🔊', daktilo: '⌨️', sondakika: '⚡', spor: '🏟️', analiz: '📊', temiz: '💧', temiz_orijinal: '🎞️', akis: '📰', vurgu: '🔥', gazete: '🗞️', altyazili: '🎬', altyazili_orijinal: '🔉', konum: '📍',
 }
 
 /**

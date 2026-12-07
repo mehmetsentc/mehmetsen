@@ -14,9 +14,10 @@ describe('KATEGORİ KURALI: şablon seçilmezse', () => {
     expect(defaultTemplateFor({ ...m(0, 1), categoryId: 'son-dakika' })).toMatchObject({ template: 'sondakika', music: 'off' })
     expect(defaultTemplateFor({ ...m(0, 1), categoryId: 'siyaset' })).toMatchObject({ template: 'klasik', music: 'off' })
   })
-  it('yerel: videolu Sahadan, videosuz Standart; ikisi de müziksiz', () => {
-    expect(defaultTemplateFor({ ...m(1, 2), categoryId: 'yerel-yasam' })).toMatchObject({ template: 'sahadan', music: 'off' })
-    expect(defaultTemplateFor({ ...m(0, 2), categoryId: 'yerel-haber' })).toMatchObject({ template: 'standart', music: 'off' })
+  it('yerel: videolu da videosuz da Konum (81 İl), müziksiz', () => {
+    expect(defaultTemplateFor({ ...m(1, 2), categoryId: 'yerel-yasam' })).toMatchObject({ template: 'konum', music: 'off' })
+    expect(defaultTemplateFor({ ...m(0, 2), categoryId: 'yerel-haber' })).toMatchObject({ template: 'konum', music: 'off' })
+    expect(defaultTemplateFor({ ...m(0, 0), categoryId: 'yerel-haber' }).template).toBe('kart')
   })
   it('spor, ekonomi, magazin, genel', () => {
     expect(defaultTemplateFor({ ...m(1, 0), categoryId: 'spor' }).template).toBe('spor')

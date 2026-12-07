@@ -22,7 +22,7 @@ export type ReelAudioMode = 'voice_then_video' | 'video_then_voice' | 'video_onl
 /** scenes = (Aralık 2026) haberin bütün video ve fotoğrafları sahne sahne; her sahnede bir haber cümlesi (sol alt, kırmızı imleç) */
 export type ReelTextStyle = 'captions' | 'typewriter' | 'ticker' | 'intro' | 'clean' | 'akis' | 'vurgu' | 'gazete' | 'scenes'
 
-export type ReelTemplateId = 'klasik' | 'sahadan' | 'orijinal' | 'daktilo' | 'sondakika' | 'spor' | 'analiz' | 'temiz' | 'temiz_orijinal' | 'akis' | 'vurgu' | 'gazete' | 'altyazili' | 'altyazili_orijinal' | 'standart'
+export type ReelTemplateId = 'klasik' | 'sahadan' | 'orijinal' | 'daktilo' | 'sondakika' | 'spor' | 'analiz' | 'temiz' | 'temiz_orijinal' | 'akis' | 'vurgu' | 'gazete' | 'altyazili' | 'altyazili_orijinal' | 'standart' | 'konum'
 
 export type ReelTemplate = {
   id: ReelTemplateId
@@ -34,6 +34,8 @@ export type ReelTemplate = {
   music: ReelMusic
   /** Needs a story video with real sound; otherwise it falls back (see fallbackTemplate). */
   needsVideoAudio: boolean
+  /** sahne şablonunun görünümü (yalnız textStyle 'scenes'): 'konum' = «81 İl / Konum» (harita açılışı, plaka, konum merceği) */
+  sceneLook?: 'konum'
 }
 
 export const REEL_TEMPLATES: ReelTemplate[] = [
@@ -45,6 +47,16 @@ export const REEL_TEMPLATES: ReelTemplate[] = [
     textStyle: 'scenes',
     music: 'auto',
     needsVideoAudio: false,
+  },
+  {
+    id: 'konum',
+    label: 'Konum (81 İl)',
+    description: 'Noktalı Türkiye haritasında haberin iline iğne düşer, başlık mercan kartta açılır; sahnelerde plaka ve konum merceği. Seslendirmeli, müzikli. Yerel haberler için.',
+    audioMode: 'video5_then_voice',
+    textStyle: 'scenes',
+    music: 'auto',
+    needsVideoAudio: false,
+    sceneLook: 'konum',
   },
   {
     id: 'altyazili',
@@ -256,7 +268,7 @@ function foldCat(c: string | null | undefined): string {
  *  - son dakika: Son Dakika (kayan bant), müziksiz
  *  - siyaset: Klasik, müziksiz (müzik habere yorum katmasın)
  *  - görsel / video yok: Kategori Kartı
- *  - yerel: videolu → Sahadan (önce olay yeri sesi), değilse Standart; müziksiz
+ *  - yerel: Konum (81 İl) — harita açılışı + plaka; videoluysa ilk 5 sn olay yeri sesi; müziksiz
  *  - spor: videolu → Spor, değilse Standart
  *  - ekonomi: Analiz · magazin / müzik / kültür-sanat: Vurgu
  *  - diğerleri (genel, videolu, görselli): Standart Haber
@@ -268,7 +280,8 @@ export function defaultTemplateFor(s: { videos: number; photos: number; sensitiv
   if (s.breaking || c === 'son-dakika') return pick('sondakika', 'off')
   if (/siyaset|secim|meclis/.test(c)) return pick('klasik', 'off')
   if (s.videos + s.photos < 1) return pick('kart')
-  if (c.startsWith('yerel')) return pick(s.videos > 0 ? 'sahadan' : 'standart', 'off')
+  // KONUM (Aralık 2026): yerel haber «81 İl / Konum» şablonuyla (harita açılışı, plaka); videolu habere ilk 5 sn kendi sesi
+  if (c.startsWith('yerel')) return pick('konum', 'off')
   if (/spor|futbol|basketbol|voleybol|tenis|formula/.test(c)) return pick(s.videos > 0 ? 'spor' : 'standart')
   if (/ekonomi|finans|borsa|piyasa/.test(c)) return pick('analiz')
   if (/magazin|muzik|kultur|sanat|eglence|sinema|dizi/.test(c)) return pick('vurgu')
@@ -279,6 +292,7 @@ export function defaultTemplateFor(s: { videos: number; photos: number; sensitiv
 export const VIDEO_STYLE_CHOICES: Array<{ id: 'auto' | ReelTemplateId | 'kart'; label: string }> = [
   { id: 'auto', label: 'Otomatik (AI malzemeye göre seçer)' },
   { id: 'standart', label: 'Standart Haber — seslendirmeli, müzikli' },
+  { id: 'konum', label: 'Konum (81 İl) — haritalı, seslendirmeli' },
   { id: 'altyazili', label: 'Altyazılı Haber — müzikli, seslendirmesiz' },
   { id: 'altyazili_orijinal', label: 'Orijinal Ses + Altyazı' },
   { id: 'kart', label: 'Kategori kartı — seslendirmeli' },
