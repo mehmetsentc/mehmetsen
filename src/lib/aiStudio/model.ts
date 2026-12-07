@@ -6,9 +6,14 @@
  *   tts    — metin → Türkçe seslendirme (Trendyol-TTS / VoxCPM2)
  *   image  — metin → görsel (Z-Image Turbo)
  *   avatar — metin (ya da ses) + portre → konuşan sunucu videosu (InfiniteTalk)
+ *   video  — metin (+ isteğe bağlı başlangıç resmi) → 5 sn klip (Wan2.2 TI2V-5B)
+ *   film   — hikâye → AI sahne planı → sahne sahne klipler (karakter devamlılığı: her sahne bir öncekinin
+ *            son karesinden ya da karakter resminden başlar) + seslendirme, süre sınırı yok (sahne sayısıyla)
+ *   ceviri — kütüphanedeki video → yazıya dökme (Whisper) → çeviri → hedef dilde seslendirme (klon ses
+ *            ya da videodaki konuşmacının sesi — izin beyanıyla) → yeni ses + altyazı
  */
 
-export const AI_JOB_TYPES = ['tts', 'image', 'avatar'] as const
+export const AI_JOB_TYPES = ['tts', 'image', 'avatar', 'video', 'film', 'ceviri'] as const
 export type AiJobType = (typeof AI_JOB_TYPES)[number]
 
 export const AI_JOB_STATUSES = ['sirada', 'calisiyor', 'hazir', 'hata', 'iptal'] as const
@@ -18,6 +23,9 @@ export const AI_JOB_LABEL: Record<AiJobType, string> = {
   tts: 'Seslendirme',
   image: 'Görsel',
   avatar: 'Konuşan avatar',
+  video: 'AI video',
+  film: 'Film (sahne sahne)',
+  ceviri: 'Video çevirisi',
 }
 
 export const AI_STATUS_LABEL: Record<AiJobStatus, string> = {
@@ -41,7 +49,32 @@ export const AI_LIMITS = {
   imagePrompt: 1200,
   avatarPrompt: 400,
   imageCount: 4,
+  videoPrompt: 800,
+  filmStory: 6000,
+  /** bir film işinde en çok sahne (A100'de sahne başı ~5 dk → ~4 saatlik pod ömrü içinde) */
+  filmScenes: 40,
 }
+
+export const VIDEO_SIZES = {
+  dikey: { width: 704, height: 1280, label: 'Dikey 9:16' },
+  yatay: { width: 1280, height: 704, label: 'Yatay 16:9' },
+} as const
+export type VideoSize = keyof typeof VIDEO_SIZES
+
+/** Çeviri hedef dilleri */
+export const TRANSLATE_LANGS = {
+  en: 'İngilizce',
+  de: 'Almanca',
+  ar: 'Arapça',
+  ru: 'Rusça',
+  fr: 'Fransızca',
+  es: 'İspanyolca',
+  tr: 'Türkçe',
+} as const
+export type TranslateLang = keyof typeof TRANSLATE_LANGS
+
+/** Film sahnesi: görüntü tarifi (İngilizce, model için) + seslendirme (hedef dilde). */
+export type FilmScene = { prompt: string; narration: string }
 
 /** Varsayılan avatar sahne tarifi (InfiniteTalk prompt). */
 export const DEFAULT_AVATAR_PROMPT =
@@ -60,14 +93,28 @@ export interface AiJobInput {
   prompt?: string
   /** avatar: hızlı (480p) */
   quality?: 'hizli'
-  /** tts / avatar: klon ses (aiVoices); yoksa sunucunun hazır sesi */
+  /** tts / avatar / film / ceviri: klon ses (aiVoices); yoksa sunucunun hazır sesi */
   voiceId?: string | null
+  /** video / film: görüntü oranı */
+  videoSize?: VideoSize
+  /** video: 'hizli' = 25 adım, 'iyi' = 40 adım */
+  videoQuality?: 'hizli' | 'iyi'
+  /** film: AI sahne planı (iş oluşturulurken sitede yapılır) */
+  scenes?: FilmScene[]
+  /** film: karakter tarifi (her sahnenin tarifine eklenir) */
+  character?: string
+  /** ceviri: Video Kütüphanesi kaydı */
+  videoItemId?: string
+  /** ceviri: hedef dil */
+  lang?: TranslateLang
+  /** ceviri: videodaki konuşmacının kendi sesiyle (izin beyanı zorunlu) */
+  ownVoice?: boolean
 }
 
 export interface AiJobOutput {
   /** Storage yolu */
   path: string
-  kind: 'audio' | 'image' | 'video'
+  kind: 'audio' | 'image' | 'video' | 'text'
   contentType: string
 }
 
@@ -111,6 +158,27 @@ function parseVoiceId(v: unknown): string | null | false {
 
 export type ParsedJob = { ok: true; type: AiJobType; input: AiJobInput } | { ok: false; error: string }
 
+const videoSize = (v: unknown): VideoSize => (v === 'yatay' ? 'yatay' : 'dikey')
+
+function parseImagePath(v: unknown): string | null | false {
+  if (v == null || v === '') return null
+  return isAllowedImagePath(v) ? v : false
+}
+
+/** Film sahne planını doğrular (AI çıktısı ya da editörün düzelttiği liste). */
+export function parseScenes(v: unknown): FilmScene[] | null {
+  if (!Array.isArray(v)) return null
+  const out: FilmScene[] = []
+  for (const x of v) {
+    if (!x || typeof x !== 'object') continue
+    const prompt = clean((x as Record<string, unknown>).prompt, 600)
+    const narration = clean((x as Record<string, unknown>).narration, 400)
+    if (prompt.length >= 3) out.push({ prompt, narration })
+    if (out.length >= AI_LIMITS.filmScenes) break
+  }
+  return out.length ? out : null
+}
+
 export function parseJobRequest(body: Record<string, unknown>): ParsedJob {
   const type = body.type
   if (typeof type !== 'string' || !(AI_JOB_TYPES as readonly string[]).includes(type)) return { ok: false, error: 'Geçersiz iş türü' }
@@ -128,6 +196,38 @@ export function parseJobRequest(body: Record<string, unknown>): ParsedJob {
     const n = Number(body.count)
     const count = Number.isFinite(n) ? Math.min(AI_LIMITS.imageCount, Math.max(1, Math.round(n))) : 1
     return { ok: true, type, input: { text, size, count } }
+  }
+  if (type === 'video') {
+    const text = clean(body.text, AI_LIMITS.videoPrompt)
+    if (text.length < 3) return { ok: false, error: 'Video tarifini yazın' }
+    const imagePath = parseImagePath(body.imagePath)
+    if (imagePath === false) return { ok: false, error: 'Geçersiz başlangıç resmi' }
+    return { ok: true, type, input: { text, imagePath, videoSize: videoSize(body.videoSize), videoQuality: body.videoQuality === 'iyi' ? 'iyi' : 'hizli' } }
+  }
+  if (type === 'film') {
+    const text = clean(body.text, AI_LIMITS.filmStory)
+    if (text.length < 10) return { ok: false, error: 'Filmin hikâyesini yazın' }
+    const imagePath = parseImagePath(body.imagePath)
+    if (imagePath === false) return { ok: false, error: 'Geçersiz karakter resmi' }
+    const v = parseVoiceId(body.voiceId)
+    if (v === false) return { ok: false, error: 'Geçersiz ses' }
+    const scenes = parseScenes(body.scenes)
+    return {
+      ok: true,
+      type,
+      input: { text, imagePath, voiceId: v, videoSize: videoSize(body.videoSize), videoQuality: 'hizli', character: clean(body.character, 300) || undefined, ...(scenes ? { scenes } : {}) },
+    }
+  }
+  if (type === 'ceviri') {
+    const id = typeof body.videoItemId === 'string' && /^[A-Za-z0-9_-]{4,64}$/.test(body.videoItemId) ? body.videoItemId : null
+    if (!id) return { ok: false, error: 'Kütüphaneden bir video seçin' }
+    const lang = typeof body.lang === 'string' && body.lang in TRANSLATE_LANGS ? (body.lang as TranslateLang) : null
+    if (!lang) return { ok: false, error: 'Hedef dili seçin' }
+    const v = parseVoiceId(body.voiceId)
+    if (v === false) return { ok: false, error: 'Geçersiz ses' }
+    const ownVoice = body.ownVoice === true
+    if (ownVoice && body.consent !== true) return { ok: false, error: 'Konuşmacının sesini kullanmak için izin beyanını işaretleyin' }
+    return { ok: true, type, input: { text: `${TRANSLATE_LANGS[lang]} çeviri`, videoItemId: id, lang, voiceId: ownVoice ? null : v, ownVoice } }
   }
   // avatar
   const text = clean(body.text, AI_LIMITS.avatarText)
@@ -150,6 +250,10 @@ export function parseJobRequest(body: Record<string, unknown>): ParsedJob {
 export function estimateSeconds(type: AiJobType, input: AiJobInput): number {
   if (type === 'tts') return 10 + Math.ceil(input.text.length / 14) * 1.2
   if (type === 'image') return 15 + 8 * (input.count ?? 1)
+  // Wan2.2 5B, A100: adım başı ~7 sn (tahmin; A40'ta 13,7 sn ölçüldü) + model yükleme ~2 dk
+  if (type === 'video') return 120 + (input.videoQuality === 'iyi' ? 40 : 25) * 7
+  if (type === 'film') return 180 + (input.scenes?.length ?? 8) * (25 * 7 + 15)
+  if (type === 'ceviri') return 240
   const speechSec = Math.max(3, input.text.length / 14)
   const chunks = Math.ceil((speechSec * 25) / 72)
   return 60 + chunks * 70
@@ -200,6 +304,8 @@ export const GPU_TIMING = {
   heartbeatTimeoutMs: 6 * 60_000,
   /** Kesin üst sınır: bir pod en fazla bu kadar açık kalır */
   maxLifetimeMs: 4 * 60 * 60_000,
+  /** İş sürerken (uzun film) kesin üst sınır */
+  maxBusyLifetimeMs: 10 * 60 * 60_000,
   /** «Sıcak tut» düğmesi */
   keepWarmMs: 30 * 60_000,
 }
@@ -210,7 +316,7 @@ export const GPU_TIMING = {
  */
 export function shouldShutdown(g: GpuState, now: number, busy: boolean): string | null {
   if (!g.podId) return null
-  if (g.startedAt && now - g.startedAt > GPU_TIMING.maxLifetimeMs) return 'Azami açık kalma süresi doldu'
+  if (g.startedAt && now - g.startedAt > (busy ? GPU_TIMING.maxBusyLifetimeMs : GPU_TIMING.maxLifetimeMs)) return 'Azami açık kalma süresi doldu'
   if (g.status === 'aciliyor') {
     if (g.startedAt && now - g.startedAt > GPU_TIMING.bootTimeoutMs) return 'Sunucu zamanında açılmadı'
     return null

@@ -6,14 +6,17 @@
  *   { action: 'progress', id, progress, message }
  *   { action: 'complete', id, gpuSeconds, uploaded: string[] }
  *   { action: 'fail', id, error }
+ *   { action: 'translate', id, lines: string[] }  → { lines } (çeviri işi; metin modeli sitede)
  */
 import { NextResponse } from 'next/server'
 import { isAiJobId } from '@/lib/aiStudio/model'
+import { translateLines } from '@/lib/aiStudio/filmPlan'
 import {
   claimJob,
   completeJob,
   failJob,
   gpuWatchdog,
+  jobRunningOn,
   reportProgress,
   verifyWorker,
   workerHeartbeat,
@@ -21,7 +24,7 @@ import {
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
-export const maxDuration = 60
+export const maxDuration = 300
 
 const out = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { 'Cache-Control': 'no-store' } })
 
@@ -59,6 +62,16 @@ export async function POST(request: Request) {
     const uploaded = Array.isArray(body.uploaded) ? body.uploaded.filter((x): x is string => typeof x === 'string') : []
     await completeJob(body.id, podId, Number(body.gpuSeconds) || 0, uploaded)
     return out({ ok: true })
+  }
+  if (action === 'translate') {
+    const job = await jobRunningOn(body.id, podId)
+    if (!job || job.type !== 'ceviri' || !job.input.lang) return out({ error: 'iş yok' }, 404)
+    const lines = Array.isArray(body.lines) ? body.lines.filter((x): x is string => typeof x === 'string').slice(0, 2000).map((x) => x.slice(0, 500)) : []
+    try {
+      return out({ lines: await translateLines(lines, job.input.lang) })
+    } catch (e) {
+      return out({ error: (e as Error).message }, 502)
+    }
   }
   if (action === 'fail') {
     await failJob(body.id, podId, typeof body.error === 'string' ? body.error : 'Bilinmeyen hata')

@@ -17,11 +17,33 @@ describe('aiStudio parseJobRequest', () => {
     expect(parseJobRequest({ type: 'image', text: 'deniz feneri', count: 0, size: 'kare' })).toMatchObject({ ok: true, input: { count: 1, size: 'kare' } })
   })
   it('bilinmeyen tür reddedilir', () => {
-    expect(parseJobRequest({ type: 'video', text: 'x' }).ok).toBe(false)
+    expect(parseJobRequest({ type: 'muzik', text: 'x' }).ok).toBe(false)
   })
   it('isAllowedImagePath', () => {
     expect(isAllowedImagePath('characters/ch1/x.jpg')).toBe(true)
     expect(isAllowedImagePath('social-images/x.jpg')).toBe(false)
+  })
+})
+
+describe('aiStudio yeni işler: video, film, çeviri', () => {
+  it('video: tarif zorunlu, oran ve kalite', () => {
+    expect(parseJobRequest({ type: 'video', text: 'x' }).ok).toBe(false)
+    expect(parseJobRequest({ type: 'video', text: 'sisli bir liman, gün doğumu', videoSize: 'yatay', videoQuality: 'iyi' })).toMatchObject({ ok: true, input: { videoSize: 'yatay', videoQuality: 'iyi', imagePath: null } })
+    expect(parseJobRequest({ type: 'video', text: 'sisli liman', imagePath: 'https://x.com/a.png' }).ok).toBe(false)
+  })
+  it('film: hikâye zorunlu, sahneler doğrulanır ve sınırlanır', () => {
+    expect(parseJobRequest({ type: 'film', text: 'kısa' }).ok).toBe(false)
+    const scenes = Array.from({ length: 60 }, (_, i) => ({ prompt: `scene ${i}`, narration: `sahne ${i}` }))
+    const r = parseJobRequest({ type: 'film', text: 'Bir köy öğretmeninin bir günü', scenes: [...scenes, { prompt: '' }, 'bozuk'] })
+    expect(r.ok && r.input.scenes?.length).toBe(40)
+    const r2 = parseJobRequest({ type: 'film', text: 'Bir köy öğretmeninin bir günü' })
+    expect(r2.ok && r2.input.scenes).toBeUndefined()
+  })
+  it('çeviri: video ve dil zorunlu; konuşmacının sesi izin beyanı ister', () => {
+    expect(parseJobRequest({ type: 'ceviri', lang: 'en' }).ok).toBe(false)
+    expect(parseJobRequest({ type: 'ceviri', videoItemId: 'vid_123', lang: 'xx' }).ok).toBe(false)
+    expect(parseJobRequest({ type: 'ceviri', videoItemId: 'vid_123', lang: 'en', ownVoice: true }).ok).toBe(false)
+    expect(parseJobRequest({ type: 'ceviri', videoItemId: 'vid_123', lang: 'en', ownVoice: true, consent: true })).toMatchObject({ ok: true, input: { lang: 'en', ownVoice: true, voiceId: null } })
   })
 })
 
@@ -46,6 +68,9 @@ describe('aiStudio shouldShutdown', () => {
     expect(shouldShutdown(pod({}), T + GPU_TIMING.heartbeatTimeoutMs + 1, true)).toBe('Sunucudan sinyal gelmiyor')
   })
   it('azami ömür iş olsa da kapatır', () => {
-    expect(shouldShutdown(pod({ lastSeenAt: T + GPU_TIMING.maxLifetimeMs }), T + GPU_TIMING.maxLifetimeMs + 1, true)).toBe('Azami açık kalma süresi doldu')
+    expect(shouldShutdown(pod({ lastSeenAt: T + GPU_TIMING.maxLifetimeMs }), T + GPU_TIMING.maxLifetimeMs + 1, false)).toBe('Azami açık kalma süresi doldu')
+    // uzun film sürerken 4 saatte kapanmaz; 10 saatte kapanır
+    expect(shouldShutdown(pod({ lastSeenAt: T + GPU_TIMING.maxLifetimeMs + 1 }), T + GPU_TIMING.maxLifetimeMs + 1, true)).toBeNull()
+    expect(shouldShutdown(pod({ lastSeenAt: T + GPU_TIMING.maxBusyLifetimeMs }), T + GPU_TIMING.maxBusyLifetimeMs + 1, true)).toBe('Azami açık kalma süresi doldu')
   })
 })

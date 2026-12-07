@@ -80,5 +80,18 @@ for f in sorted(glob.glob(f"{W}/diffusion_pytorch_model-*.safetensors")):
     print("bf16", os.path.basename(f), flush=True)
 print("BF16_OK")
 PY
+# ── AI video (Wan2.2 TI2V-5B, diffusers), yazıya dökme (Whisper), çok dilli TTS (VoxCPM2) ──
+VIRTUAL_ENV=/workspace/venv-main uv pip install -q ftfy
+/workspace/venv-main/bin/python - <<'PY'
+from huggingface_hub import snapshot_download
+snapshot_download("Wan-AI/Wan2.2-TI2V-5B-Diffusers", max_workers=16)
+snapshot_download("openai/whisper-large-v3-turbo", max_workers=8, allow_patterns=["*.json", "*.safetensors", "*.txt", "*.model"])
+try:
+    snapshot_download("openbmb/VoxCPM2", max_workers=8)
+except Exception as e:
+    print("VoxCPM2 tabanı indirilemedi (çeviri Trendyol-TTS ile çalışır):", e)
+print("VIDEO_DL_OK")
+PY
+/workspace/venv-main/bin/python -c "import ftfy; from diffusers import WanPipeline, WanImageToVideoPipeline, AutoencoderKLWan; print('WAN_IMPORT_OK')"
 du -sh /workspace/* 2>/dev/null
 echo SETUP_DONE

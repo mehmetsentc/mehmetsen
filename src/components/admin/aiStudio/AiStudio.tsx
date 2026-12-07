@@ -7,7 +7,9 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
-import { Cpu, Image as ImageIcon, Loader2, Mic, Power, RefreshCw, Upload, UserRound, X } from 'lucide-react'
+import { Clapperboard, Cpu, Film, Image as ImageIcon, Languages, Loader2, Mic, Power, RefreshCw, Upload, UserRound, Wand2, X } from 'lucide-react'
+import Link from 'next/link'
+import { ReelsVideoPicker, type PickedVideo } from '@/components/admin/social/ReelsVideoPicker'
 import { cn } from '@/lib/utils'
 import { reelsCall } from '@/components/admin/social/reelsApi'
 import { auth } from '@/lib/firebase/auth'
@@ -17,13 +19,21 @@ import {
   AI_STATUS_LABEL,
   DEFAULT_AVATAR_PROMPT,
   IMAGE_SIZES,
+  TRANSLATE_LANGS,
+  VIDEO_SIZES,
   estimateSeconds,
   formatDuration,
   type AiJob,
   type AiJobType,
   type GpuState,
+  type FilmScene,
   type ImageSize,
+  type TranslateLang,
+  type VideoSize,
 } from '@/lib/aiStudio/model'
+
+const TAB_ICON: Record<AiJobType, typeof Cpu> = { avatar: UserRound, tts: Mic, image: ImageIcon, video: Clapperboard, film: Film, ceviri: Languages }
+const TAB_ORDER: AiJobType[] = ['video', 'film', 'ceviri', 'avatar', 'tts', 'image']
 
 type JobRow = AiJob & { urls: string[] }
 type StateResp = {
@@ -63,6 +73,15 @@ export function AiStudio() {
   const [count, setCount] = useState(2)
   const [portrait, setPortrait] = useState<{ path: string; preview: string } | null>(null)
   const [voiceId, setVoiceId] = useState('')
+  // video / film / çeviri
+  const [vSize, setVSize] = useState<VideoSize>('dikey')
+  const [vQuality, setVQuality] = useState<'hizli' | 'iyi'>('hizli')
+  const [scenes, setScenes] = useState<FilmScene[] | null>(null)
+  const [character, setCharacter] = useState('')
+  const [srcVideo, setSrcVideo] = useState<PickedVideo | null>(null)
+  const [lang, setLang] = useState<TranslateLang>('en')
+  const [ownVoice, setOwnVoice] = useState(false)
+  const [consent, setConsent] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
 
   const load = useCallback(async () => {
@@ -98,14 +117,25 @@ export function AiStudio() {
 
   const submit = async () => {
     const body: Record<string, unknown> = { action: 'job', type: tab, text }
-    if (tab !== 'image' && voiceId) body.voiceId = voiceId
+    if (tab !== 'image' && tab !== 'video' && voiceId && !(tab === 'ceviri' && ownVoice)) body.voiceId = voiceId
     if (tab === 'image') Object.assign(body, { size, count })
     if (tab === 'avatar') Object.assign(body, { imagePath: portrait?.path ?? null, prompt: prompt || undefined })
+    if (tab === 'video') Object.assign(body, { imagePath: portrait?.path ?? null, videoSize: vSize, videoQuality: vQuality })
+    if (tab === 'film') Object.assign(body, { imagePath: portrait?.path ?? null, videoSize: vSize, character: character || undefined, scenes: scenes ?? undefined })
+    if (tab === 'ceviri') Object.assign(body, { videoItemId: srcVideo?.id, lang, ownVoice, consent })
     const d = await post(body, 'job')
     if (!d) return
     if (d.gpuError) toast.error(`İş sıraya alındı ama GPU açılamadı: ${String(d.gpuError)}`)
-    else toast.success(`Sıraya alındı · tahmini ${formatDuration(Number(d.estimateSec) || 60)} (GPU kapalıysa +açılış)`)
+    else toast.success(`Sıraya alındı · tahmini ${formatDuration(Number(d.estimateSec) || 60)} (GPU kapalıysa +açılış) · Görev Merkezi’nden izleyebilirsiniz`)
     setText('')
+    setScenes(null)
+  }
+
+  const planScenes = async () => {
+    const d = await post({ action: 'film-plan', text, character: character || undefined }, 'plan')
+    if (!d) return
+    setScenes((d.scenes as FilmScene[]) ?? null)
+    if (typeof d.character === 'string' && d.character) setCharacter(d.character)
   }
 
   const upload = async (f: File) => {
@@ -132,8 +162,10 @@ export function AiStudio() {
   }
 
   const gpu = st?.gpu
-  const est = text.trim() ? estimateSeconds(tab, { text, count, size }) : null
-  const maxLen = tab === 'tts' ? AI_LIMITS.ttsText : tab === 'avatar' ? AI_LIMITS.avatarText : AI_LIMITS.imagePrompt
+  const est = text.trim() || tab === 'ceviri' ? estimateSeconds(tab, { text, count, size, videoQuality: vQuality, scenes: scenes ?? undefined }) : null
+  const maxLen = tab === 'tts' ? AI_LIMITS.ttsText : tab === 'avatar' ? AI_LIMITS.avatarText : tab === 'video' ? AI_LIMITS.videoPrompt : tab === 'film' ? AI_LIMITS.filmStory : AI_LIMITS.imagePrompt
+  const canSubmit = tab === 'ceviri' ? !!srcVideo && (!ownVoice || consent) : text.trim().length >= (tab === 'film' ? 10 : 2)
+  const usesImage = tab === 'avatar' || tab === 'video' || tab === 'film'
 
   if (!st) return <div className={cn(card, 'flex items-center gap-2')}><Loader2 className="h-4 w-4 animate-spin" /> Yükleniyor…</div>
 
@@ -184,7 +216,7 @@ export function AiStudio() {
       {/* Üretim */}
       <section className={card} aria-label="Yeni üretim">
         <div className="mb-3 flex flex-wrap gap-2" role="tablist">
-          {(['avatar', 'tts', 'image'] as AiJobType[]).map((t) => (
+          {TAB_ORDER.map((t) => { const Icon = TAB_ICON[t]; return (
             <button
               key={t}
               type="button"
@@ -193,18 +225,42 @@ export function AiStudio() {
               onClick={() => setTab(t)}
               className={cn(btn, 'border', tab === t ? 'border-red-600 bg-red-600 text-white' : 'border-[rgb(var(--color-border))]')}
             >
-              {t === 'avatar' ? <UserRound className="h-4 w-4" /> : t === 'tts' ? <Mic className="h-4 w-4" /> : <ImageIcon className="h-4 w-4" />}
+              <Icon className="h-4 w-4" />
               {AI_JOB_LABEL[t]}
             </button>
-          ))}
+          )})}
+          <Link href="/admin/gorev-merkezi" className={cn(btn, 'ml-auto text-xs underline')}>Görev Merkezi →</Link>
         </div>
 
         <div className="grid gap-4 md:grid-cols-[1fr_220px]">
           <div className="space-y-3">
+            {tab === 'ceviri' ? (
+              <div className="space-y-3">
+                <div className="text-sm font-medium">Çevrilecek video (Video Kütüphanesi, yayın hakkı onaylı)</div>
+                <ReelsVideoPicker value={srcVideo} onChange={setSrcVideo} />
+                <label className="block text-sm">
+                  Hedef dil
+                  <select value={lang} onChange={(e) => setLang(e.target.value as TranslateLang)} className={cn(field, 'mt-1')}>
+                    {(Object.keys(TRANSLATE_LANGS) as TranslateLang[]).map((k) => <option key={k} value={k}>{TRANSLATE_LANGS[k]}</option>)}
+                  </select>
+                </label>
+                <label className="flex items-start gap-2 text-sm">
+                  <input type="checkbox" checked={ownVoice} onChange={(e) => setOwnVoice(e.target.checked)} className="mt-1" />
+                  <span>Konuşmacının kendi sesiyle (videodaki ses örnek alınır)</span>
+                </label>
+                {ownVoice ? (
+                  <label className="flex items-start gap-2 rounded-lg bg-amber-500/10 p-2 text-xs">
+                    <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5" />
+                    <span>Videodaki konuşmacının sesinin klonlanması için iznim var (ya da ses bize ait). İzinsiz ses klonlanmaz.</span>
+                  </label>
+                ) : null}
+                <p className={cn('text-xs', muted)}>Akış: konuşma yazıya dökülür → çevrilir → hedef dilde seslendirilir → videonun sesi altta kısılarak yeni ses ve altyazı eklenir. Dudak senkronu sonraki aşamada.{est ? ` Tahmini ${formatDuration(est)}+ (video uzunluğuna göre).` : ''}</p>
+              </div>
+            ) : (
             <label className="block text-sm font-medium">
-              {tab === 'image' ? 'Görsel tarifi' : tab === 'avatar' ? 'Avatarın okuyacağı metin' : 'Seslendirilecek metin'}
+              {tab === 'image' ? 'Görsel tarifi' : tab === 'avatar' ? 'Avatarın okuyacağı metin' : tab === 'video' ? 'Video tarifi (İngilizce daha iyi)' : tab === 'film' ? 'Filmin hikâyesi' : 'Seslendirilecek metin'}
               <textarea
-                rows={tab === 'image' ? 3 : 5}
+                rows={tab === 'image' || tab === 'video' ? 3 : tab === 'film' ? 7 : 5}
                 maxLength={maxLen}
                 value={text}
                 onChange={(e) => setText(e.target.value)}
@@ -215,8 +271,58 @@ export function AiStudio() {
                 {text.length}/{maxLen}
                 {est ? ` · tahmini üretim ${formatDuration(est)}` : ''}
                 {tab === 'avatar' ? ' · avatar videosu uzundur: kısa metinle başlayın (1–3 cümle)' : ''}
+                {tab === 'video' ? ' · 5 saniyelik klip; başlangıç resmi verirseniz video o kareden başlar' : ''}
               </span>
             </label>
+            )}
+
+            {tab === 'video' || tab === 'film' ? (
+              <div className="flex flex-wrap gap-3">
+                <label className="text-sm">
+                  Oran
+                  <select value={vSize} onChange={(e) => setVSize(e.target.value as VideoSize)} className={cn(field, 'mt-1')}>
+                    {(Object.keys(VIDEO_SIZES) as VideoSize[]).map((k) => <option key={k} value={k}>{VIDEO_SIZES[k].label}</option>)}
+                  </select>
+                </label>
+                {tab === 'video' ? (
+                  <label className="text-sm">
+                    Kalite
+                    <select value={vQuality} onChange={(e) => setVQuality(e.target.value as 'hizli' | 'iyi')} className={cn(field, 'mt-1')}>
+                      <option value="hizli">Hızlı (25 adım)</option>
+                      <option value="iyi">İyi (40 adım)</option>
+                    </select>
+                  </label>
+                ) : null}
+              </div>
+            ) : null}
+
+            {tab === 'film' ? (
+              <div className="space-y-2 rounded-lg border border-[rgb(var(--color-border))] p-3">
+                <label className="block text-sm">
+                  Ana karakter tarifi (isteğe bağlı; boşsa AI yazar — her sahnede aynı kalır)
+                  <input value={character} onChange={(e) => setCharacter(e.target.value)} maxLength={300} className={cn(field, 'mt-1')} placeholder="Ör: 30s woman teacher, short black hair, red scarf, beige coat" />
+                </label>
+                <button type="button" disabled={!!busy || text.trim().length < 10} onClick={() => void planScenes()} className={cn(btn, 'border border-[rgb(var(--color-border))]')}>
+                  {busy === 'plan' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wand2 className="h-4 w-4" />} AI sahne planı çıkar
+                </button>
+                {scenes ? (
+                  <ol className="max-h-72 space-y-2 overflow-y-auto">
+                    {scenes.map((sc, i) => (
+                      <li key={i} className="rounded-lg bg-[rgb(var(--color-bg))] p-2 text-xs">
+                        <div className="mb-1 flex items-center justify-between font-semibold">
+                          Sahne {i + 1}
+                          <button type="button" aria-label={`Sahne ${i + 1} sil`} onClick={() => setScenes(scenes.filter((_, k) => k !== i))}><X className="h-3.5 w-3.5" /></button>
+                        </div>
+                        <input value={sc.prompt} onChange={(e) => setScenes(scenes.map((x, k) => (k === i ? { ...x, prompt: e.target.value } : x)))} className={cn(field, 'mb-1 text-xs')} aria-label="Görüntü tarifi" />
+                        <input value={sc.narration} onChange={(e) => setScenes(scenes.map((x, k) => (k === i ? { ...x, narration: e.target.value } : x)))} className={cn(field, 'text-xs')} aria-label="Seslendirme" />
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <p className={cn('text-xs', muted)}>Plan çıkarmadan da gönderebilirsiniz; AI planı iş başlarken yapar. Her sahne ~5 sn; sahneler bir öncekinin son karesinden başlar (karakter devamlılığı).</p>
+                )}
+              </div>
+            ) : null}
 
             {tab === 'image' ? (
               <div className="flex flex-wrap gap-3">
@@ -237,11 +343,11 @@ export function AiStudio() {
               </div>
             ) : null}
 
-            {tab !== 'image' ? (
+            {tab !== 'image' && tab !== 'video' && !(tab === 'ceviri' && ownVoice) ? (
               <label className="block text-sm">
                 Ses
                 <select value={voiceId} onChange={(e) => setVoiceId(e.target.value)} className={cn(field, 'mt-1')}>
-                  <option value="">Hazır Türkçe ses (Trendyol-TTS)</option>
+                  <option value="">{tab === 'ceviri' ? 'Hazır ses' : 'Hazır Türkçe ses (Trendyol-TTS)'}</option>
                   {(st.voices ?? []).map((v) => (
                     <option key={v.id} value={v.id}>
                       Klon: {v.name} ({v.gender === 'kadin' ? 'kadın' : 'erkek'})
@@ -261,21 +367,21 @@ export function AiStudio() {
               </label>
             ) : null}
 
-            <button type="button" disabled={!!busy || !st.configured || text.trim().length < 2} onClick={() => void submit()} className={cn(btn, 'bg-red-600 text-white')}>
+            <button type="button" disabled={!!busy || !st.configured || !canSubmit} onClick={() => void submit()} className={cn(btn, 'bg-red-600 text-white')}>
               {busy === 'job' ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-              {tab === 'avatar' ? 'Avatar videosu üret' : tab === 'tts' ? 'Seslendir' : 'Görsel üret'}
+              {tab === 'avatar' ? 'Avatar videosu üret' : tab === 'tts' ? 'Seslendir' : tab === 'video' ? 'Video üret' : tab === 'film' ? `Filmi üret${scenes ? ` (${scenes.length} sahne)` : ''}` : tab === 'ceviri' ? 'Videoyu çevir' : 'Görsel üret'}
             </button>
           </div>
 
-          {tab === 'avatar' ? (
+          {usesImage ? (
             <div className="space-y-2">
-              <div className="text-sm font-medium">Portre</div>
+              <div className="text-sm font-medium">{tab === 'avatar' ? 'Portre' : tab === 'film' ? 'Karakter resmi (isteğe bağlı)' : 'Başlangıç resmi (isteğe bağlı)'}</div>
               <div className="aspect-[9/16] w-full overflow-hidden rounded-lg bg-[rgb(var(--color-bg))]">
-                {portrait?.preview || st.presenterUrl ? (
+                {portrait?.preview || (tab === 'avatar' && st.presenterUrl) ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={portrait?.preview || st.presenterUrl || ''} alt="Avatar portresi" className="h-full w-full object-cover" />
                 ) : (
-                  <div className={cn('flex h-full items-center justify-center text-xs', muted)}>Varsayılan sunucu</div>
+                  <div className={cn('flex h-full items-center justify-center p-3 text-center text-xs', muted)}>{tab === 'avatar' ? 'Varsayılan sunucu' : 'Resim yok — video yalnız tariften üretilir'}</div>
                 )}
               </div>
               <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => e.target.files?.[0] && void upload(e.target.files[0])} />
@@ -289,7 +395,7 @@ export function AiStudio() {
                   </button>
                 ) : null}
               </div>
-              <p className={cn('text-xs', muted)}>Yalnız AI ile üretilmiş ya da izni alınmış kişilerin portresi. Dikey, yüzü net, ağzı kapalı fotoğraf en iyi sonucu verir.</p>
+              <p className={cn('text-xs', muted)}>{tab === 'film' ? 'Karakter Stüdyosu’ndaki özgün karakterleri kullanın. ' : ''}Yalnız AI ile üretilmiş ya da izni alınmış kişilerin portresi. Dikey, yüzü net, ağzı kapalı fotoğraf en iyi sonucu verir.</p>
             </div>
           ) : null}
         </div>
@@ -342,6 +448,8 @@ export function AiStudio() {
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img src={j.urls[i]} alt={`Üretilen görsel ${i + 1}`} className="w-full rounded-lg" />
                       </a>
+                    ) : o.kind === 'text' ? (
+                      <a key={o.path} href={j.urls[i]} download className="self-end text-xs underline">Altyazıyı indir (.srt)</a>
                     ) : j.type === 'tts' ? (
                       <div key={o.path} className="w-full max-w-md">
                         <audio src={j.urls[i]} controls className="w-full" />

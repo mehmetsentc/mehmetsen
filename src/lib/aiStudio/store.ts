@@ -78,7 +78,8 @@ export async function ensureGpu(siteBase: string): Promise<GpuState> {
       AI_SITE_BASE: siteBase,
       AI_WORKER_TOKEN: token,
       AI_IDLE_SECONDS: String(Math.round(GPU_TIMING.idleMs / 1000)),
-      AI_MAX_LIFETIME_SECONDS: String(Math.round(GPU_TIMING.maxLifetimeMs / 1000)),
+      AI_MAX_LIFETIME_SECONDS: String(Math.round(GPU_TIMING.maxBusyLifetimeMs / 1000)),
+      AI_CLAIM_LIFETIME_SECONDS: String(Math.round(GPU_TIMING.maxLifetimeMs / 1000)),
     })
     await patchGpu({ podId: pod.id, gpuType, costPerHr: typeof pod.cost === 'number' ? pod.cost : null, lastError: null })
   } catch (e) {
@@ -228,6 +229,12 @@ function outputPlan(job: AiJob): AiJobOutput[] {
   if (job.type === 'tts') return [{ path: `${base}/ses.mp3`, kind: 'audio', contentType: 'audio/mpeg' }]
   if (job.type === 'image')
     return Array.from({ length: job.input.count ?? 1 }, (_, i) => ({ path: `${base}/gorsel-${i + 1}.jpg`, kind: 'image' as const, contentType: 'image/jpeg' }))
+  if (job.type === 'video') return [{ path: `${base}/video.mp4`, kind: 'video', contentType: 'video/mp4' }]
+  if (job.type === 'film' || job.type === 'ceviri')
+    return [
+      { path: `${base}/video.mp4`, kind: 'video', contentType: 'video/mp4' },
+      { path: `${base}/altyazi.srt`, kind: 'text', contentType: 'text/plain; charset=utf-8' },
+    ]
   return [
     { path: `${base}/video.mp4`, kind: 'video', contentType: 'video/mp4' },
     { path: `${base}/ses.mp3`, kind: 'audio', contentType: 'audio/mpeg' },
@@ -241,6 +248,8 @@ export type ClaimedJob = {
   imageUrl: string | null
   /** Klon ses: örnek kaydın okuma bağlantısı (+ okunan metin) */
   voice: { id: string; url: string; text: string | null } | null
+  /** ceviri: kaynak videonun okuma bağlantısı */
+  sourceVideoUrl?: string | null
   uploads: Array<AiJobOutput & { url: string }>
 }
 
@@ -264,6 +273,17 @@ export async function claimJob(podId: string): Promise<ClaimedJob | null> {
   const uploads = await Promise.all(plan.map(async (o) => ({ ...o, url: await writeUrl(o.path, o.contentType) })))
   let imageUrl: string | null = null
   if (job.type === 'avatar') imageUrl = job.input.imagePath ? await readUrl(job.input.imagePath, 60) : DEFAULT_PRESENTER_URL
+  else if ((job.type === 'video' || job.type === 'film') && job.input.imagePath) imageUrl = await readUrl(job.input.imagePath, 12 * 60)
+  let sourceVideoUrl: string | null = null
+  if (job.type === 'ceviri') {
+    const { libraryVideoForReel } = await import('@/lib/reels/libraryVideo')
+    const lv = job.input.videoItemId ? await libraryVideoForReel(job.input.videoItemId) : { error: 'Video seçilmedi' }
+    if ('error' in lv) {
+      await ref.update({ status: 'hata', error: lv.error.slice(0, 300), finishedAt: Date.now(), message: null })
+      return null
+    }
+    sourceVideoUrl = lv.url
+  }
   let voice: ClaimedJob['voice'] = null
   if (job.input.voiceId) {
     const v = await getVoice(job.input.voiceId)
@@ -273,7 +293,14 @@ export async function claimJob(podId: string): Promise<ClaimedJob | null> {
     }
     voice = { id: v.id, url: await readUrl(v.samplePath, 60), text: v.sampleText }
   }
-  return { id: job.id, type: job.type, input: job.input, imageUrl, voice, uploads }
+  return { id: job.id, type: job.type, input: job.input, imageUrl, voice, sourceVideoUrl, uploads }
+}
+
+/** Worker'ın çeviri isteği: iş bu pod'da çalışıyor olmalı. */
+export async function jobRunningOn(id: string, podId: string): Promise<AiJob | null> {
+  const s = await jobsCol().doc(id).get()
+  const j = s.exists ? (s.data() as AiJob) : null
+  return j && j.podId === podId && j.status === 'calisiyor' ? j : null
 }
 
 export async function reportProgress(id: string, podId: string, progress: number, message: string | null): Promise<void> {

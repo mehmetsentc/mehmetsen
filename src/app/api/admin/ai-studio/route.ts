@@ -8,6 +8,7 @@
  */
 import { json, readJsonBody, requireAccountManager } from '@/lib/social/accounts/connect/routeHelpers'
 import { isAiJobId, parseJobRequest, estimateSeconds } from '@/lib/aiStudio/model'
+import { planFilm } from '@/lib/aiStudio/filmPlan'
 import { getBalance, runpodConfigured } from '@/lib/aiStudio/runpod'
 import {
   cancelJob,
@@ -26,7 +27,7 @@ import {
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
-export const maxDuration = 60
+export const maxDuration = 120
 
 export async function GET(request: Request) {
   const auth = await requireAccountManager(request, { mutation: false })
@@ -63,6 +64,21 @@ export async function POST(request: Request) {
       const v = await getVoice(p.input.voiceId)
       if (!v || v.status !== 'onayli') return json({ error: 'Bu ses henüz onaylanmadı (Seslendirme Stüdyosu → Ses klonlama)', code: 'invalid' }, 400)
     }
+    // FİLM: sahne planı yoksa AI çıkarır (editör önce «Sahne planı» ile görüp düzeltebilir)
+    if (p.type === 'film' && !p.input.scenes) {
+      try {
+        const plan = await planFilm(p.input.text, { character: p.input.character })
+        p.input.scenes = plan.scenes
+        p.input.character = plan.character || p.input.character
+      } catch (e) {
+        return json({ error: (e as Error).message, code: 'plan' }, 502)
+      }
+    }
+    if (p.type === 'ceviri') {
+      const { libraryVideoForReel } = await import('@/lib/reels/libraryVideo')
+      const lv = await libraryVideoForReel(p.input.videoItemId!)
+      if ('error' in lv) return json({ error: lv.error, code: 'invalid' }, 400)
+    }
     const job = await createJob(auth.ctx.uid, p.type, p.input)
     let gpuError: string | null = null
     try {
@@ -71,6 +87,16 @@ export async function POST(request: Request) {
       gpuError = (e as Error).message
     }
     return json({ job, estimateSec: estimateSeconds(p.type, p.input), gpuError })
+  }
+  if (action === 'film-plan') {
+    const story = typeof body.text === 'string' ? body.text.replace(/\s+/g, ' ').trim() : ''
+    if (story.length < 10) return json({ error: 'Filmin hikâyesini yazın', code: 'invalid' }, 400)
+    try {
+      const n = Number(body.scenes)
+      return json(await planFilm(story, { character: typeof body.character === 'string' ? body.character : null, scenes: Number.isFinite(n) && n > 0 ? n : undefined }))
+    } catch (e) {
+      return json({ error: (e as Error).message, code: 'plan' }, 502)
+    }
   }
   if (action === 'gpu-start') {
     try {
