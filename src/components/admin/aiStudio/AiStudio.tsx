@@ -81,6 +81,7 @@ type StateResp = {
   avatars?: Array<{ id: string; name: string; look: string; gender: 'kadin' | 'erkek'; url: string }>
   characters?: Array<{ id: string; name: string; role: string; path: string; url: string }>
   voices?: Array<{ id: string; name: string; gender: 'kadin' | 'erkek' }>
+  gpuLog?: { podId: string; text: string; at: number } | null
 }
 
 const field = 'w-full rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] px-3 py-2 text-sm text-[rgb(var(--color-text))]'
@@ -331,6 +332,13 @@ export function AiStudio() {
           )}
         </div>
       </section>
+
+      {st.gpuLog ? (
+        <details className={cn(card, 'text-xs')}>
+          <summary className="cursor-pointer font-semibold">Son GPU günlüğü · {new Date(st.gpuLog.at).toLocaleString('tr-TR')}</summary>
+          <pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-all rounded bg-[rgb(var(--color-bg))] p-2 text-[11px]">{st.gpuLog.text}</pre>
+        </details>
+      ) : null}
 
       {/* Üretim */}
       <section className={card} aria-label="Yeni üretim">

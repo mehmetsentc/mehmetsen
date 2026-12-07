@@ -35,7 +35,10 @@ S.headers.update({"Authorization": f"Bearer {TOKEN}", "X-Pod-Id": POD, "User-Age
 
 
 def log(*a):
-    print(time.strftime("%H:%M:%S"), *a, flush=True)
+    try:
+        print(time.strftime("%H:%M:%S"), *a, flush=True)
+    except OSError:
+        pass  # disk dolu vb. — günlük yazılamasa da iş sürsün
 
 
 _last_ok = time.time()
@@ -62,8 +65,25 @@ def api(action, **kw):
     return None
 
 
+def ship_log(reason):
+    """Kapanmadan önce günlüğün sonunu siteye gönderir (pod silinince diske erişilemiyor)."""
+    text = reason
+    try:
+        with open(os.environ.get("AI_LOG", ""), "rb") as f:
+            f.seek(0, 2)
+            f.seek(max(0, f.tell() - 7000))
+            text += "\n" + f.read().decode("utf-8", "replace")
+    except OSError:
+        pass
+    try:
+        S.post(f"{BASE}/api/ai-studio/worker", json={"action": "log", "text": text}, timeout=20)
+    except requests.RequestException:
+        pass
+
+
 def self_terminate(reason):
     log(f"KAPANIŞ: {reason}")
+    ship_log(f"işçi kendini kapattı: {reason}")
     key = os.environ.get("RUNPOD_API_KEY")
     if POD and key:
         try:
@@ -768,6 +788,27 @@ LOOK = {
 }
 
 
+def kenburns(img, wav, out, seg_len, zoom_in=True, W=1280, H=720, FPS=25):
+    """Durağan görselde yavaş yakınlaşma/uzaklaşma (kayan nokta kırpma → titremesiz), ham kareler ffmpeg'e."""
+    from PIL import Image
+
+    im = Image.open(img).convert("RGB").resize((W, H), Image.LANCZOS)
+    n = max(1, int(seg_len * FPS))
+    enc = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
+                            "-i", wav, "-filter_complex", f"[1:a]apad,atrim=0:{seg_len:.2f},aresample=44100[a]", "-map", "0:v", "-map", "[a]",
+                            "-t", f"{seg_len:.2f}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
+                            "-c:a", "aac", "-b:a", "160k", "-ac", "1", "-ar", "44100", out], stdin=subprocess.PIPE)
+    for i in range(n):
+        p = i / max(1, n - 1)
+        z = 1 + 0.10 * (p if zoom_in else 1 - p)
+        cw, ch = W / z, H / z
+        x0, y0 = (W - cw) / 2, (H - ch) / 2
+        enc.stdin.write(im.resize((W, H), Image.BICUBIC, box=(x0, y0, x0 + cw, y0 + ch)).tobytes())
+    enc.stdin.close()
+    if enc.wait(timeout=600) != 0:
+        raise RuntimeError("Parça videosu yazılamadı")
+
+
 def fmt_ts(t):
     t = int(t)
     return f"{t // 3600}:{t // 60 % 60:02d}:{t % 60:02d}" if t >= 3600 else f"{t // 60:02d}:{t % 60:02d}"
@@ -804,20 +845,16 @@ def run_long(job, tmp, ups):
         for seg in ch.get("segments") or []:
             api("progress", id=job["id"], progress=round(0.04 + 0.9 * k / max(1, total_segs), 3), message=f"Bölüm {ci + 1}/{len(chapters)} · parça {k + 1}/{total_segs}")
             wav, img, mp4 = f"{tmp}/p{k}.wav", f"{tmp}/p{k}.jpg", f"{tmp}/p{k}.mp4"
+            t0 = time.time()
             dur = synth(seg["narration"], wav, voice)
+            t_tts = time.time() - t0
+            t0 = time.time()
             make_image(seg["prompt"], img, k)
+            t_gen = time.time() - t0
             seg_len = dur + 0.45
-            frames = max(1, int(seg_len * FPS))
-            # yavaş yakınlaşma / uzaklaşma (sırayla)
-            if k % 2 == 0:
-                z = f"min(1+0.10*on/{frames},1.10)"
-            else:
-                z = f"max(1.10-0.10*on/{frames},1.0)"
-            vf = f"scale={W * 2}:{H * 2},zoompan=z='{z}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={W}x{H}:fps={FPS},format=yuv420p"
-            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-loop", "1", "-i", img, "-i", wav, "-filter_complex",
-                            f"[0:v]{vf}[v];[1:a]apad,atrim=0:{seg_len:.2f},aresample=44100[a]", "-map", "[v]", "-map", "[a]",
-                            "-t", f"{seg_len:.2f}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-r", str(FPS),
-                            "-c:a", "aac", "-b:a", "160k", "-ac", "1", "-ar", "44100", mp4], check=True, timeout=600)
+            t_img = time.time()
+            kenburns(img, wav, mp4, seg_len, zoom_in=(k % 2 == 0), W=W, H=H, FPS=FPS)
+            log(f"uzun parça {k + 1}/{total_segs}: ses {t_tts:.1f} sn · görsel {t_gen:.1f} sn · video {time.time() - t_img:.1f} sn ({seg_len:.1f} sn)")
             parts.append(mp4)
             # altyazı: cümlelere böl, süreyi uzunluğa göre paylaştır
             sents = [x for x in re.split(r"(?<=[.!?…])\s+", seg["narration"].strip()) if x]

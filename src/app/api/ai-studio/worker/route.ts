@@ -23,6 +23,7 @@ import {
   gpuWatchdog,
   jobRunningOn,
   reportProgress,
+  saveGpuLog,
   verifyWorker,
   workerHeartbeat,
 } from '@/lib/aiStudio/store'
@@ -48,6 +49,11 @@ export async function POST(request: Request) {
     return out({ error: 'bad json' }, 400)
   }
   const action = body.action
+
+  if (action === 'log') {
+    await saveGpuLog(podId, typeof body.text === 'string' ? body.text : '')
+    return out({ ok: true })
+  }
 
   if (action === 'code') {
     const files: Record<string, string> = {}

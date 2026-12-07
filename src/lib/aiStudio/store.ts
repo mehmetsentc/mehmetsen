@@ -438,3 +438,21 @@ export async function deleteVoice(id: string): Promise<boolean> {
   await voicesCol().doc(id).delete()
   return true
 }
+
+// ───────── GPU günlüğü (pod kapanırken gönderilen son satırlar) ─────────
+
+const LOG_DOC = 'aiStudio/lastLog'
+
+export async function saveGpuLog(podId: string, text: string): Promise<void> {
+  // anahtar/imzalı adres sızmasın: uzun onaltılık dizgiler ve sorgu parametreleri gizlenir
+  const safe = text
+    .replace(/[?&](X-Goog-[A-Za-z-]+|GoogleAccessId|Signature|Expires|token)=[^\s&"']+/g, '?…')
+    .replace(/\b[a-f0-9]{40,}\b/gi, '…')
+    .slice(-9000)
+  await db().doc(LOG_DOC).set({ podId, text: safe, at: Date.now() })
+}
+
+export async function getGpuLog(): Promise<{ podId: string; text: string; at: number } | null> {
+  const s = await db().doc(LOG_DOC).get()
+  return s.exists ? (s.data() as { podId: string; text: string; at: number }) : null
+}

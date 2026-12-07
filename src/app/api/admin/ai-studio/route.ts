@@ -25,6 +25,7 @@ import {
   withUrls,
   DEFAULT_PRESENTER_URL,
   presetImageUrl,
+  getGpuLog,
 } from '@/lib/aiStudio/store'
 
 export const runtime = 'nodejs'
@@ -36,11 +37,12 @@ export async function GET(request: Request) {
   if ('response' in auth) return auth.response
   const configured = runpodConfigured()
   const presenterUrl = DEFAULT_PRESENTER_URL
-  const [wd, jobs, balance, voices] = await Promise.all([
+  const [wd, jobs, balance, voices, gpuLog] = await Promise.all([
     configured ? gpuWatchdog().catch((e) => ({ gpu: null, stopped: null, error: (e as Error).message })) : Promise.resolve(null),
     listJobs(40),
     configured ? getBalance() : Promise.resolve(null),
     listVoices().catch(() => []),
+    getGpuLog().catch(() => null),
   ])
   // AVATAR GALERİSİ: hazır özgün sunucular + Karakter Stüdyosu'nda onaylı, resmi olan karakterler
   const chars = await import('@/lib/characters/characterStore')
@@ -53,6 +55,7 @@ export async function GET(request: Request) {
     jobs: await withUrls(jobs),
     balance,
     presenterUrl,
+    gpuLog,
     avatars: await Promise.all(AVATAR_PRESETS.map(async (p) => ({ id: p.id, name: p.name, look: p.look, gender: p.gender, url: await presetImageUrl(p.id, 12 * 60).catch(() => '') }))),
     characters: chars
       .filter((c) => c.image)
