@@ -1,5 +1,6 @@
 'use client'
 
+import { bulkRemoveSummary } from '@/lib/cms/bulkRemoveSummary'
 import { TikTokPostDialog } from '@/components/admin/social/TikTokPostDialog'
 import { useCallback, useEffect, useMemo, useState, useRef, Suspense } from 'react'
 import { createPortal } from 'react-dom'
@@ -2850,7 +2851,7 @@ function AdminNewsDesktopPage() {
             )}
             {confirmBulkRemove && (
               <>
-                <span className="text-sm font-bold text-red-700 dark:text-red-300">{selected.size} haber silinecek. Emin misiniz?</span>
+                <span className="text-sm font-bold text-red-700 dark:text-red-300">{bulkRemoveSummary(posts.filter(p => selected.has(p.id)).map(p => p.status))}</span>
                 <button onClick={handleBulkRemove} disabled={bulkLoading}
                   className="flex items-center gap-1 rounded-lg bg-red-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-red-800 disabled:opacity-50">
                   {bulkLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : <Trash2 className="h-3 w-3" />}Evet, Sil
