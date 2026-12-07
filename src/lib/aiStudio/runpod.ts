@@ -97,6 +97,40 @@ export async function terminatePod(id: string): Promise<void> {
 }
 
 /**
+ * Pod açılış komutu. Önce siteden güncel işçi kodunu alıp model diskine yazar (SSH'siz güncelleme), sonra start.sh.
+ * Kod alınamazsa diskteki eski sürümle devam eder. AI_STUDIO_SELF_UPDATE=0 → yalnız start.sh.
+ */
+const BOOT_PY = [
+  'import base64, json, os, time, urllib.request',
+  'base = os.environ["AI_SITE_BASE"].rstrip("/")',
+  'hdr = {"Authorization": "Bearer " + os.environ["AI_WORKER_TOKEN"], "X-Pod-Id": os.environ.get("RUNPOD_POD_ID", ""), "Content-Type": "application/json", "User-Agent": "NaHaber-AI-Boot/1.0"}',
+  'd = None',
+  'for i in range(6):',
+  '    try:',
+  '        req = urllib.request.Request(base + "/api/ai-studio/worker", data=b\'{"action":"code"}\', headers=hdr)',
+  '        d = json.load(urllib.request.urlopen(req, timeout=60))',
+  '        break',
+  '    except Exception as e:',
+  '        print("boot: kod alınamadı", e, flush=True)',
+  '        time.sleep(10)',
+  'if d and d.get("files"):',
+  '    os.makedirs("/workspace/ai", exist_ok=True)',
+  '    for n, c in d["files"].items():',
+  '        p = "/workspace/ai/" + os.path.basename(n)',
+  '        open(p + ".new", "wb").write(base64.b64decode(c))',
+  '        os.replace(p + ".new", p)',
+  '    print("boot: işçi kodu güncellendi", d.get("version"), len(d["files"]), "dosya", flush=True)',
+].join('\n')
+
+export function podStartArgs(): { args: string; env: Record<string, string> } {
+  if (process.env.AI_STUDIO_SELF_UPDATE?.trim() === '0') return { args: 'bash /workspace/ai/start.sh', env: {} }
+  return {
+    args: `bash -c 'mkdir -p /workspace/logs; python3 -c "$AI_BOOT_PY" >>/workspace/logs/boot.log 2>&1; exec bash /workspace/ai/start.sh'`,
+    env: { AI_BOOT_PY: BOOT_PY },
+  }
+}
+
+/**
  * Ağ diskinin veri merkezinde, sırayla GPU türlerini dener. Kuyruğa düşen (202) istek iptal edilip sonrakine geçilir.
  * env: worker'a gidecek değişkenler (pod kimlik anahtarı, site adresi).
  */
@@ -105,6 +139,7 @@ export async function createPod(env: Record<string, string>): Promise<{ pod: RpP
   if (!vol) throw new Error('Model diski (RunPod ağ diski) bulunamadı')
   const dc = vol.dataCenter || vol.dataCenterId
   const errors: string[] = []
+  const boot = podStartArgs()
   for (const gpuId of gpuTypes()) {
     const body = {
       name: 'nahaber-ai-studio',
@@ -114,9 +149,9 @@ export async function createPod(env: Record<string, string>): Promise<{ pod: RpP
       disk: 40,
       mounts: { network: [{ volumeId: vol.id, path: '/workspace' }] },
       ...(dc ? { dataCenterIds: [dc] } : {}),
-      env,
+      env: { ...env, ...boot.env },
       ports: [],
-      args: 'bash /workspace/ai/start.sh',
+      args: boot.args,
     }
     const r = await call<RpPod>('POST', '/pods', body)
     if (r.status === 201 && r.data?.id) return { pod: r.data, gpuType: gpuId }

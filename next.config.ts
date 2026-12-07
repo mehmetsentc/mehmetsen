@@ -30,6 +30,8 @@ const nextConfig: NextConfig = {
   // its fonts/brand audio and the ffmpeg binary with the function.
   serverExternalPackages: ['@napi-rs/canvas', 'ffmpeg-static'],
   outputFileTracingIncludes: {
+    // AI STÜDYO: pod açılışında işçi kodu siteden alınır (model diskine SSH'siz güncelleme)
+    '/api/ai-studio/worker': ['./ai-server/*'],
     '/api/admin/social/reels/render': ['./src/lib/reels/assets/**/*', './node_modules/ffmpeg-static/ffmpeg'],
     // Reels share (studio) and the automation worker render the reel too.
     '/api/admin/social/reels/share': ['./src/lib/reels/assets/**/*', './node_modules/ffmpeg-static/ffmpeg'],

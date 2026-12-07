@@ -12,6 +12,9 @@ find /workspace/logs -name 'worker-*.log' -mtime +14 -delete 2>/dev/null
 # ffmpeg (Ubuntu deposundan) arka planda; worker gerekince bekler
 ( apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ffmpeg ) >/dev/null 2>&1 &
 
+# sonradan eklenen bileşenler (kalite artırma, müzik): eksikse arka planda kurulur, işçi gerekince bekler
+[ -f /workspace/ai/ensure.sh ] && nohup bash /workspace/ai/ensure.sh >>/workspace/logs/ensure.log 2>&1 &
+
 LIFE=${AI_MAX_LIFETIME_SECONDS:-14400}
 timeout $((LIFE + 300)) /workspace/venv-main/bin/python -u /workspace/ai/worker.py >>"$LOG" 2>&1
 echo "worker çıktı ($?) — pod kapatılıyor" >>"$LOG"

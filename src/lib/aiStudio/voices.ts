@@ -43,8 +43,8 @@ export const VOICE_LIMITS = {
   owner: 80,
   sampleText: 600,
   testText: 300,
-  /** Vercel istek gövdesi sınırı 4,5 MB */
-  sampleBytes: 4 * 1024 * 1024,
+  /** parça parça yükleme (upload-part) — tek istek sınırı ~4,5 MB olduğundan dosya 3 MB'lık parçalarla gelir */
+  sampleBytes: 50 * 1024 * 1024,
 }
 
 export const DEFAULT_VOICE_TEST_TEXT =

@@ -4,11 +4,12 @@
  *   POST /api/admin/ai-studio { action: 'job', type, text, … }   → iş oluştur, GPU kapalıysa aç
  *                              { action: 'gpu-start' | 'gpu-stop' | 'keep-warm' }
  *                              { action: 'cancel', id }
+ *                              { action: 'film-plan' | 'long-plan' | 'lyrics', … } → AI metin planı (önizleme / düzeltme için)
  * Yalnız sosyal hesap / medya yöneticileri.
  */
 import { json, readJsonBody, requireAccountManager } from '@/lib/social/accounts/connect/routeHelpers'
-import { AVATAR_PRESETS, isAiJobId, isNewsId, type NewsAiBroll, parseJobRequest, estimateSeconds } from '@/lib/aiStudio/model'
-import { planBroll, planFilm } from '@/lib/aiStudio/filmPlan'
+import { AI_LIMITS, AVATAR_PRESETS, MUSIC_LANGS, isAiJobId, isNewsId, type MusicLang, type NewsAiBroll, parseJobRequest, estimateSeconds } from '@/lib/aiStudio/model'
+import { planBroll, planFilm, planLong, writeLyrics } from '@/lib/aiStudio/filmPlan'
 import { getBalance, runpodConfigured } from '@/lib/aiStudio/runpod'
 import {
   cancelJob,
@@ -28,7 +29,7 @@ import {
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
-export const maxDuration = 120
+export const maxDuration = 300
 
 export async function GET(request: Request) {
   const auth = await requireAccountManager(request, { mutation: false })
@@ -84,7 +85,15 @@ export async function POST(request: Request) {
         return json({ error: (e as Error).message, code: 'plan' }, 422)
       }
     }
-    if (p.type === 'ceviri') {
+    // UZUN VİDEO: bölüm planı yoksa AI yazar
+    if (p.type === 'uzun' && !p.input.longPlan) {
+      try {
+        p.input.longPlan = await planLong(p.input.text, p.input.minutes ?? 8, { look: p.input.look })
+      } catch (e) {
+        return json({ error: (e as Error).message, code: 'plan' }, 422)
+      }
+    }
+    if (p.type === 'ceviri' && p.input.videoItemId) {
       const { libraryVideoForReel } = await import('@/lib/reels/libraryVideo')
       const lv = await libraryVideoForReel(p.input.videoItemId!)
       if ('error' in lv) return json({ error: lv.error, code: 'invalid' }, 400)
@@ -104,6 +113,25 @@ export async function POST(request: Request) {
     try {
       const n = Number(body.scenes)
       return json(await planFilm(story, { character: typeof body.character === 'string' ? body.character : null, scenes: Number.isFinite(n) && n > 0 ? n : undefined }))
+    } catch (e) {
+      return json({ error: (e as Error).message, code: 'plan' }, 422)
+    }
+  }
+  if (action === 'long-plan') {
+    const topic = typeof body.text === 'string' ? body.text.replace(/\s+/g, ' ').trim().slice(0, AI_LIMITS.longTopic) : ''
+    if (topic.length < 10) return json({ error: 'Videonun konusunu yazın', code: 'invalid' }, 400)
+    try {
+      return json({ plan: await planLong(topic, Number(body.minutes) || 8, { look: body.look === 'illustrasyon' ? 'illustrasyon' : 'gercekci' }) })
+    } catch (e) {
+      return json({ error: (e as Error).message, code: 'plan' }, 422)
+    }
+  }
+  if (action === 'lyrics') {
+    const style = typeof body.text === 'string' ? body.text.trim() : ''
+    if (style.length < 3) return json({ error: 'Önce müziğin tarzını yazın', code: 'invalid' }, 400)
+    const lang: MusicLang = typeof body.musicLang === 'string' && body.musicLang in MUSIC_LANGS ? (body.musicLang as MusicLang) : 'tr'
+    try {
+      return json({ lyrics: await writeLyrics(style, typeof body.idea === 'string' ? body.idea : '', lang, Number(body.duration) || 60) })
     } catch (e) {
       return json({ error: (e as Error).message, code: 'plan' }, 422)
     }

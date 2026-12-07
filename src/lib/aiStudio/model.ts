@@ -9,11 +9,16 @@
  *   video  — metin (+ isteğe bağlı başlangıç resmi) → 5 sn klip (Wan2.2 TI2V-5B)
  *   film   — hikâye → AI sahne planı → sahne sahne klipler (karakter devamlılığı: her sahne bir öncekinin
  *            son karesinden ya da karakter resminden başlar) + seslendirme, süre sınırı yok (sahne sayısıyla)
- *   ceviri — kütüphanedeki video → yazıya dökme (Whisper) → çeviri → hedef dilde seslendirme (klon ses
- *            ya da videodaki konuşmacının sesi — izin beyanıyla) → yeni ses + altyazı
+ *   ceviri — kütüphanedeki ya da yüklenen video → yazıya dökme (Whisper) → çeviri → hedef dilde seslendirme
+ *            (klon ses ya da videodaki konuşmacının sesi — izin beyanıyla) → yeni ses + altyazı
+ *   v2v    — videodan video: yüklenen videonun hareketi korunur, görünümü tarife göre yeniden çizilir (Wan2.2)
+ *   kalite — kalite artırma: görsel/video çözünürlüğü 2×/4× (Real-ESRGAN), isteğe bağlı akıcılık (2× kare)
+ *   muzik  — şarkı / müzik: tarz + sözler → şarkı (ACE-Step 1.5)
+ *   uzun   — uzun konulu video (YouTube, 3–30 dk): AI bölüm bölüm metin yazar → seslendirme + bölüm görselleri
+ *            (yavaş yakınlaşma) + altyazı + açıklama (bölüm zamanlarıyla) + kapak görseli
  */
 
-export const AI_JOB_TYPES = ['tts', 'image', 'avatar', 'video', 'film', 'ceviri'] as const
+export const AI_JOB_TYPES = ['tts', 'image', 'avatar', 'video', 'film', 'ceviri', 'v2v', 'kalite', 'muzik', 'uzun'] as const
 export type AiJobType = (typeof AI_JOB_TYPES)[number]
 
 export const AI_JOB_STATUSES = ['sirada', 'calisiyor', 'hazir', 'hata', 'iptal'] as const
@@ -26,6 +31,10 @@ export const AI_JOB_LABEL: Record<AiJobType, string> = {
   video: 'AI video',
   film: 'Film (sahne sahne)',
   ceviri: 'Video çevirisi',
+  v2v: 'Videodan video',
+  kalite: 'Kalite artırma',
+  muzik: 'Şarkı / müzik',
+  uzun: 'Uzun video (YouTube)',
 }
 
 export const AI_STATUS_LABEL: Record<AiJobStatus, string> = {
@@ -53,6 +62,26 @@ export const AI_LIMITS = {
   filmStory: 6000,
   /** bir film işinde en çok sahne (A100'de sahne başı ~5 dk → ~4 saatlik pod ömrü içinde) */
   filmScenes: 40,
+  musicStyle: 400,
+  lyrics: 3000,
+  /** şarkı süresi (sn) */
+  musicMinSec: 10,
+  musicMaxSec: 240,
+  longTopic: 2000,
+  longMinMinutes: 3,
+  longMaxMinutes: 30,
+  /** uzun videoda en çok bölüm parçası (her parça ~8–12 sn konuşma + bir görsel) */
+  longSegments: 260,
+  /** videodan video: kaynak videonun en çok işlenecek kısmı (sn) */
+  v2vMaxSec: 10,
+  /** kalite artırma: videoda en çok (sn) */
+  upscaleMaxSec: 120,
+}
+
+/** Yükleme sınırı (parça parça yükleme; tek istek Vercel sınırı ~4,5 MB) */
+export const UPLOAD_LIMITS = {
+  maxBytes: 50 * 1024 * 1024,
+  partBytes: 3 * 1024 * 1024,
 }
 
 export const VIDEO_SIZES = {
@@ -72,6 +101,19 @@ export const TRANSLATE_LANGS = {
   tr: 'Türkçe',
 } as const
 export type TranslateLang = keyof typeof TRANSLATE_LANGS
+
+/** Şarkı sözü dili (ACE-Step vocal_language) */
+export const MUSIC_LANGS = { tr: 'Türkçe', en: 'İngilizce', de: 'Almanca', ar: 'Arapça', ru: 'Rusça', fr: 'Fransızca', es: 'İspanyolca' } as const
+export type MusicLang = keyof typeof MUSIC_LANGS
+
+/** Videodan video: değişim gücü (düşük = özgün videoya yakın) */
+export const V2V_STRENGTH = { hafif: 0.45, orta: 0.65, guclu: 0.85 } as const
+export type V2vStrength = keyof typeof V2V_STRENGTH
+
+/** Uzun video planı: bölümler ve parçalar (seslendirme Türkçe, görsel tarifi İngilizce) */
+export type LongSegment = { narration: string; prompt: string }
+export type LongChapter = { title: string; segments: LongSegment[] }
+export type LongPlan = { title: string; description: string; thumbnail: string; chapters: LongChapter[] }
 
 /** Film sahnesi: görüntü tarifi (İngilizce, model için) + seslendirme (hedef dilde). */
 export type FilmScene = { prompt: string; narration: string }
@@ -160,6 +202,26 @@ export interface AiJobInput {
   lang?: TranslateLang
   /** ceviri: videodaki konuşmacının kendi sesiyle (izin beyanı zorunlu) */
   ownVoice?: boolean
+  /** ceviri / v2v / kalite: yüklenen dosya (ai-studio/uploads/… ya da önceki bir iş çıktısı ai-studio/out/…) */
+  sourcePath?: string | null
+  /** v2v: değişim gücü */
+  strength?: V2vStrength
+  /** kalite: büyütme (video yalnız 2×) */
+  scale?: 2 | 4
+  /** kalite: video karelerini 2× (daha akıcı) */
+  smooth?: boolean
+  /** muzik: şarkı sözü ([verse] / [chorus] etiketli); boşsa enstrümantal */
+  lyrics?: string
+  /** muzik: süre (sn) */
+  duration?: number
+  /** muzik: söz dili */
+  musicLang?: MusicLang
+  /** uzun: hedef süre (dk) */
+  minutes?: number
+  /** uzun: AI bölüm planı */
+  longPlan?: LongPlan
+  /** uzun: görsel tarzı */
+  look?: 'gercekci' | 'illustrasyon'
 }
 
 export interface AiJobOutput {
@@ -208,6 +270,50 @@ function parseVoiceId(v: unknown): string | null | false {
 }
 
 export type ParsedJob = { ok: true; type: AiJobType; input: AiJobInput } | { ok: false; error: string }
+
+/** Yüklenen ya da üretilmiş medya yolu (yalnız kendi klasörlerimiz). */
+export function isAllowedMediaPath(v: unknown): v is string {
+  return (
+    typeof v === 'string' &&
+    v.length <= 200 &&
+    /^ai-studio\/(uploads|out)\/[A-Za-z0-9._\-/]+\.(mp4|mov|webm|png|jpe?g|webp)$/.test(v) &&
+    !v.includes('..')
+  )
+}
+export const isVideoPath = (p: string) => /\.(mp4|mov|webm)$/i.test(p)
+
+/** Uzun video planını doğrular (AI çıktısı ya da editörün düzelttiği). */
+export function parseLongPlan(v: unknown): LongPlan | null {
+  if (!v || typeof v !== 'object') return null
+  const o = v as Record<string, unknown>
+  const chapters: LongChapter[] = []
+  let total = 0
+  for (const c of Array.isArray(o.chapters) ? o.chapters : []) {
+    if (!c || typeof c !== 'object') continue
+    const segs: LongSegment[] = []
+    for (const x of Array.isArray((c as Record<string, unknown>).segments) ? ((c as Record<string, unknown>).segments as unknown[]) : []) {
+      if (!x || typeof x !== 'object' || total >= AI_LIMITS.longSegments) continue
+      const narration = clean((x as Record<string, unknown>).narration, 500)
+      const prompt = clean((x as Record<string, unknown>).prompt, 500)
+      if (narration.length >= 2 && prompt.length >= 3) {
+        segs.push({ narration, prompt })
+        total++
+      }
+    }
+    if (segs.length) chapters.push({ title: clean((c as Record<string, unknown>).title, 120) || `Bölüm ${chapters.length + 1}`, segments: segs })
+  }
+  if (!chapters.length) return null
+  return {
+    title: clean(o.title, 120) || chapters[0].title,
+    description: typeof o.description === 'string' ? o.description.trim().slice(0, 3000) : '',
+    thumbnail: clean(o.thumbnail, 500),
+    chapters,
+  }
+}
+
+export const longPlanSegments = (p: LongPlan | undefined) => (p ? p.chapters.reduce((n, c) => n + c.segments.length, 0) : 0)
+export const longPlanChars = (p: LongPlan | undefined) =>
+  p ? p.chapters.reduce((n, c) => n + c.segments.reduce((m, s) => m + s.narration.length, 0), 0) : 0
 
 const videoSize = (v: unknown): VideoSize => (v === 'yatay' ? 'yatay' : 'dikey')
 
@@ -270,16 +376,57 @@ export function parseJobRequest(body: Record<string, unknown>): ParsedJob {
       input: { text, imagePath, voiceId: v, videoSize: videoSize(body.videoSize), videoQuality: 'hizli', character: clean(body.character, 300) || undefined, ...(scenes ? { scenes } : {}) },
     }
   }
+  if (type === 'v2v') {
+    const text = clean(body.text, AI_LIMITS.videoPrompt)
+    if (text.length < 3) return { ok: false, error: 'Yeni görünümün tarifini yazın' }
+    if (!isAllowedMediaPath(body.sourcePath) || !isVideoPath(body.sourcePath)) return { ok: false, error: 'Kaynak videoyu yükleyin' }
+    const strength: V2vStrength = typeof body.strength === 'string' && body.strength in V2V_STRENGTH ? (body.strength as V2vStrength) : 'orta'
+    return { ok: true, type, input: { text, sourcePath: body.sourcePath, strength, videoSize: videoSize(body.videoSize) } }
+  }
+  if (type === 'kalite') {
+    if (!isAllowedMediaPath(body.sourcePath)) return { ok: false, error: 'Kalitesi artırılacak görseli ya da videoyu yükleyin' }
+    const video = isVideoPath(body.sourcePath)
+    const scale = !video && Number(body.scale) === 4 ? 4 : 2
+    return {
+      ok: true,
+      type,
+      input: { text: `${video ? 'Video' : 'Görsel'} kalite artırma ${scale}×${video && body.smooth === true ? ' + akıcılık' : ''}`, sourcePath: body.sourcePath, scale, smooth: video && body.smooth === true },
+    }
+  }
+  if (type === 'muzik') {
+    const text = clean(body.text, AI_LIMITS.musicStyle)
+    if (text.length < 3) return { ok: false, error: 'Müziğin tarzını yazın (ör: duygusal Türkçe pop, piyano, kadın vokal)' }
+    const lyrics = typeof body.lyrics === 'string' ? body.lyrics.replace(/\r/g, '').trim().slice(0, AI_LIMITS.lyrics) : ''
+    const d = Number(body.duration)
+    const duration = Number.isFinite(d) ? Math.min(AI_LIMITS.musicMaxSec, Math.max(AI_LIMITS.musicMinSec, Math.round(d))) : 60
+    const musicLang: MusicLang = typeof body.musicLang === 'string' && body.musicLang in MUSIC_LANGS ? (body.musicLang as MusicLang) : 'tr'
+    return { ok: true, type, input: { text, lyrics, duration, musicLang } }
+  }
+  if (type === 'uzun') {
+    const text = clean(body.text, AI_LIMITS.longTopic)
+    if (text.length < 10) return { ok: false, error: 'Videonun konusunu yazın' }
+    const m = Number(body.minutes)
+    const minutes = Number.isFinite(m) ? Math.min(AI_LIMITS.longMaxMinutes, Math.max(AI_LIMITS.longMinMinutes, Math.round(m))) : 8
+    const v = parseVoiceId(body.voiceId)
+    if (v === false) return { ok: false, error: 'Geçersiz ses' }
+    const longPlan = parseLongPlan(body.longPlan)
+    return { ok: true, type, input: { text, minutes, voiceId: v, look: body.look === 'illustrasyon' ? 'illustrasyon' : 'gercekci', videoSize: 'yatay', ...(longPlan ? { longPlan } : {}) } }
+  }
   if (type === 'ceviri') {
     const id = typeof body.videoItemId === 'string' && /^[A-Za-z0-9_-]{4,64}$/.test(body.videoItemId) ? body.videoItemId : null
-    if (!id) return { ok: false, error: 'Kütüphaneden bir video seçin' }
+    const up = isAllowedMediaPath(body.sourcePath) && isVideoPath(body.sourcePath) ? body.sourcePath : null
+    if (!id && !up) return { ok: false, error: 'Kütüphaneden bir video seçin ya da video yükleyin' }
     const lang = typeof body.lang === 'string' && body.lang in TRANSLATE_LANGS ? (body.lang as TranslateLang) : null
     if (!lang) return { ok: false, error: 'Hedef dili seçin' }
     const v = parseVoiceId(body.voiceId)
     if (v === false) return { ok: false, error: 'Geçersiz ses' }
     const ownVoice = body.ownVoice === true
     if (ownVoice && body.consent !== true) return { ok: false, error: 'Konuşmacının sesini kullanmak için izin beyanını işaretleyin' }
-    return { ok: true, type, input: { text: `${TRANSLATE_LANGS[lang]} çeviri`, videoItemId: id, lang, voiceId: ownVoice ? null : v, ownVoice } }
+    return {
+      ok: true,
+      type,
+      input: { text: `${TRANSLATE_LANGS[lang]} çeviri`, ...(up ? { sourcePath: up } : { videoItemId: id! }), lang, voiceId: ownVoice ? null : v, ownVoice },
+    }
   }
   // avatar
   const text = clean(body.text, AI_LIMITS.avatarText)
@@ -313,6 +460,13 @@ export function estimateSeconds(type: AiJobType, input: AiJobInput): number {
   if (type === 'video') return 120 + (input.videoQuality === 'iyi' ? 40 : 25) * 7
   if (type === 'film') return 180 + (input.scenes?.length ?? 8) * (25 * 7 + 15)
   if (type === 'ceviri') return 240
+  if (type === 'v2v') return 150 + 2 * 25 * 8
+  if (type === 'kalite') return 90
+  if (type === 'muzik') return 120 + (input.duration ?? 60) * 0.6
+  if (type === 'uzun') {
+    const segs = longPlanSegments(input.longPlan) || Math.round(((input.minutes ?? 8) * 60) / 10)
+    return 240 + segs * 14
+  }
   const speechSec = Math.max(3, input.text.length / 14)
   const chunks = Math.ceil((speechSec * 25) / 72)
   return 60 + chunks * 70

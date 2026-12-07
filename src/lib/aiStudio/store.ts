@@ -13,6 +13,7 @@ import {
   GPU_TIMING,
   shouldShutdown,
   MODEL_LOADING_RE,
+  isVideoPath,
   type AiJob,
   type AiJobInput,
   type AiJobOutput,
@@ -250,7 +251,19 @@ function outputPlan(job: AiJob): AiJobOutput[] {
   if (job.type === 'tts') return [{ path: `${base}/ses.mp3`, kind: 'audio', contentType: 'audio/mpeg' }]
   if (job.type === 'image')
     return Array.from({ length: job.input.count ?? 1 }, (_, i) => ({ path: `${base}/gorsel-${i + 1}.jpg`, kind: 'image' as const, contentType: 'image/jpeg' }))
-  if (job.type === 'video') return [{ path: `${base}/video.mp4`, kind: 'video', contentType: 'video/mp4' }]
+  if (job.type === 'video' || job.type === 'v2v') return [{ path: `${base}/video.mp4`, kind: 'video', contentType: 'video/mp4' }]
+  if (job.type === 'kalite')
+    return job.input.sourcePath && isVideoPath(job.input.sourcePath)
+      ? [{ path: `${base}/video.mp4`, kind: 'video', contentType: 'video/mp4' }]
+      : [{ path: `${base}/gorsel.jpg`, kind: 'image', contentType: 'image/jpeg' }]
+  if (job.type === 'muzik') return [{ path: `${base}/sarki.mp3`, kind: 'audio', contentType: 'audio/mpeg' }]
+  if (job.type === 'uzun')
+    return [
+      { path: `${base}/video.mp4`, kind: 'video', contentType: 'video/mp4' },
+      { path: `${base}/kapak.jpg`, kind: 'image', contentType: 'image/jpeg' },
+      { path: `${base}/altyazi.srt`, kind: 'text', contentType: 'text/plain; charset=utf-8' },
+      { path: `${base}/aciklama.txt`, kind: 'text', contentType: 'text/plain; charset=utf-8' },
+    ]
   if (job.type === 'film' || job.type === 'ceviri')
     return [
       { path: `${base}/video.mp4`, kind: 'video', contentType: 'video/mp4' },
@@ -269,7 +282,7 @@ export type ClaimedJob = {
   imageUrl: string | null
   /** Klon ses: örnek kaydın okuma bağlantısı (+ okunan metin) */
   voice: { id: string; url: string; text: string | null } | null
-  /** ceviri: kaynak videonun okuma bağlantısı */
+  /** ceviri / v2v / kalite: kaynak dosyanın okuma bağlantısı */
   sourceVideoUrl?: string | null
   uploads: Array<AiJobOutput & { url: string }>
 }
@@ -296,7 +309,9 @@ export async function claimJob(podId: string): Promise<ClaimedJob | null> {
   if (job.type === 'avatar') imageUrl = job.input.imagePath ? await readUrl(job.input.imagePath, 60) : await presetImageUrl(job.input.presetId, 60)
   else if ((job.type === 'video' || job.type === 'film') && job.input.imagePath) imageUrl = await readUrl(job.input.imagePath, 12 * 60)
   let sourceVideoUrl: string | null = null
-  if (job.type === 'ceviri') {
+  if ((job.type === 'ceviri' || job.type === 'v2v' || job.type === 'kalite') && job.input.sourcePath) {
+    sourceVideoUrl = await readUrl(job.input.sourcePath, 12 * 60)
+  } else if (job.type === 'ceviri') {
     const { libraryVideoForReel } = await import('@/lib/reels/libraryVideo')
     const lv = job.input.videoItemId ? await libraryVideoForReel(job.input.videoItemId) : { error: 'Video seçilmedi' }
     if ('error' in lv) {

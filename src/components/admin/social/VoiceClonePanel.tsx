@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Check, Loader2, Mic, Play, RefreshCw, Square, Trash2, Upload, X } from 'lucide-react'
-import { auth } from '@/lib/firebase/auth'
+import { chunkUpload } from '@/components/admin/aiStudio/chunkUpload'
 import { cn } from '@/lib/utils'
 import { AI_VOICE_STATUS_LABEL, DEFAULT_VOICE_TEST_TEXT, VOICE_LIMITS, type AiVoice } from '@/lib/aiStudio/voices'
 import type { GpuState } from '@/lib/aiStudio/model'
@@ -19,7 +19,7 @@ type View = { configured: boolean; gpu: GpuState | null; voices: VoiceRow[] }
 
 const btn = 'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold disabled:opacity-50'
 const input = 'w-full rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] px-3 py-2 text-sm'
-const MAX_REC_SEC = 40
+const MAX_REC_SEC = 120
 
 function gpuLine(g: GpuState | null, configured: boolean): string {
   if (!configured) return 'GPU hesabı bağlı değil'
@@ -48,6 +48,7 @@ export function VoiceClonePanel() {
   const recRef = useRef<MediaRecorder | null>(null)
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+  const [upPct, setUpPct] = useState<number | null>(null)
 
   const load = useCallback(async () => {
     const r = await reelsCall<View>('GET', '/api/admin/ai-studio/voices')
@@ -78,25 +79,22 @@ export function VoiceClonePanel() {
   const uploadBlob = async (blob: Blob) => {
     setErr(null)
     setBusy('upload')
+    setUpPct(0)
     try {
-      const token = (await auth.currentUser?.getIdToken()) ?? ''
-      const res = await fetch('/api/admin/ai-studio/voices/upload', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': blob.type || 'application/octet-stream' },
-        body: blob,
-      })
-      const j = (await res.json().catch(() => null)) as { path?: string; url?: string; error?: string } | null
-      if (!res.ok || !j?.path || !j.url) throw new Error(j?.error ?? `HTTP ${res.status}`)
+      // parça parça yükleme: 50 MB'a kadar (tek istekte Vercel ~4,5 MB kabul eder)
+      const file = blob instanceof File ? blob : new File([blob], 'kayit', { type: blob.type || 'audio/webm' })
+      const j = await chunkUpload(file, 'voice', setUpPct)
       setSample({ path: j.path, url: j.url })
     } catch (e) {
       setErr((e as Error).message)
     } finally {
       setBusy(null)
+      setUpPct(null)
     }
   }
 
   const onFile = (f: File) => {
-    if (f.size > VOICE_LIMITS.sampleBytes) return setErr('Kayıt 4 MB’dan küçük olmalı (10–30 saniye yeterli)')
+    if (f.size > VOICE_LIMITS.sampleBytes) return setErr('Kayıt 50 MB’dan küçük olmalı')
     void uploadBlob(f)
   }
 
@@ -243,8 +241,13 @@ export function VoiceClonePanel() {
               <Mic className="h-4 w-4" /> Mikrofonla kaydet
             </button>
           )}
-          {busy === 'upload' ? <Loader2 className="h-4 w-4 animate-spin" aria-label="Yükleniyor" /> : null}
-          {sample ? <audio controls src={sample.url} className="h-9" /> : <span className="text-xs text-[rgb(var(--color-muted))]">WAV, MP3, M4A, OGG · en çok 4 MB · sessiz ortamda, müziksiz</span>}
+          {busy === 'upload' ? (
+            <span className="inline-flex items-center gap-1 text-xs">
+              <Loader2 className="h-4 w-4 animate-spin" aria-label="Yükleniyor" />
+              {upPct != null ? `%${Math.round(upPct * 100)}` : null}
+            </span>
+          ) : null}
+          {sample ? <audio controls src={sample.url} className="h-9" /> : <span className="text-xs text-[rgb(var(--color-muted))]">WAV, MP3, M4A, OGG · en çok 50 MB · sessiz ortamda, müziksiz · uzun kayıtta en temiz konuşma bölümü seçilir</span>}
         </div>
 
         <label className="block text-xs font-semibold">

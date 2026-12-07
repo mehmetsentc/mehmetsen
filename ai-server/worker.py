@@ -109,6 +109,8 @@ _img = None
 _wan = None  # (t2v, i2v)
 _asr = None
 _avatar = None  # subprocess.Popen
+_v2v = None
+_sr = {}  # scale -> model
 
 
 def tts_model():
@@ -179,9 +181,15 @@ def voice_ref(voice, tmp_root="/tmp/nh-voices"):
     except Exception:  # noqa: BLE001
         pass
     ref = f"{tmp_root}/{vid}.wav"
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", raw, "-t", "30", "-ac", "1", "-ar", "16000", ref], check=True)
     # Okunan metin yalnız kayıt kırpılmadıysa (≤30 sn) birebir eşleşir → devam kipi (daha benzer ses)
     text = voice.get("text") if voice.get("text") and 0 < dur <= 30.5 else None
+    # Uzun kayıt (50 MB'a kadar): uğultu süzülür, sessizlikler atılır, ses düzeyi eşitlenir → 30 sn'lik yoğun konuşma
+    af = "highpass=f=70,afftdn=nf=-25,loudnorm=I=-20:TP=-2:LRA=11"
+    if not text and dur > 30.5:
+        af = "highpass=f=70,afftdn=nf=-25,silenceremove=start_periods=1:start_threshold=-45dB:stop_periods=-1:stop_duration=0.6:stop_threshold=-45dB,loudnorm=I=-20:TP=-2:LRA=11"
+    r2 = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", raw, "-af", af, "-t", "30", "-ac", "1", "-ar", "16000", ref])
+    if r2.returncode != 0 or not os.path.exists(ref) or os.path.getsize(ref) < 32000:
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", raw, "-t", "30", "-ac", "1", "-ar", "16000", ref], check=True)
     _voice_cache[vid] = (ref, text)
     log(f"klon ses hazır {vid} ({dur:.1f} sn örnek, metin={'var' if text else 'yok'})")
     return ref, text
@@ -241,11 +249,12 @@ def image_pipe():
 
 
 def unload_video():
-    global _wan
+    global _wan, _v2v
     if _wan is not None:
         import torch
 
         _wan = None
+        _v2v = None
         torch.cuda.empty_cache()
         log("video modeli boşaltıldı")
 
@@ -492,6 +501,353 @@ def run_translate(job, tmp, ups):
     return [upload(ups["video"], final), upload(ups["text"], srt)]
 
 
+# ───────── Sonradan kurulan bileşenler (ensure.sh arka planda kurar) ─────────
+
+AI_MODELS = os.environ.get("AI_MODELS", "/workspace/models")
+VENV_MUSIC = os.environ.get("VENV_MUSIC", "/workspace/venv-music/bin/python")
+
+
+def need(marker, job_id, label, limit=2700):
+    """Bileşen ilk kez kuruluyorsa bitmesini bekler (site bekçisine sinyal gider)."""
+    ok, fail = f"{AI_DIR}/.ok-{marker}", f"{AI_DIR}/.fail-{marker}"
+    if os.path.exists(ok):
+        return
+    msg = f"{label} modeli hazırlanıyor (ilk kez kuruluyor, ~10–20 dk)"
+    api("progress", id=job_id, progress=0.02, message=msg)
+    t = time.time()
+    with Keepalive(job_id, 0.02, msg):
+        while not os.path.exists(ok):
+            if os.path.exists(fail):
+                with open(fail, errors="replace") as f:
+                    raise RuntimeError(f"{label} kurulumu başarısız: {f.read()[-280:]}")
+            if time.time() - t > limit:
+                raise RuntimeError(f"{label} kurulumu zamanında bitmedi")
+            time.sleep(10)
+
+
+def probe(path):
+    """(genişlik, yükseklik, fps, süre, ses var mı)"""
+    out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,width,height,avg_frame_rate:format=duration", "-of", "json", path],
+                         capture_output=True, text=True, timeout=60)
+    j = json.loads(out.stdout or "{}")
+    w = h = 0
+    fps, audio = 24.0, False
+    for st in j.get("streams", []):
+        if st.get("codec_type") == "video" and not w:
+            w, h = int(st.get("width") or 0), int(st.get("height") or 0)
+            a, _, b = (st.get("avg_frame_rate") or "24/1").partition("/")
+            try:
+                fps = float(a) / float(b or 1) or 24.0
+            except ValueError:
+                fps = 24.0
+        if st.get("codec_type") == "audio":
+            audio = True
+    return w, h, fps, float(j.get("format", {}).get("duration") or 0), audio
+
+
+def read_frames(path, w, h, fps=None, limit=None):
+    """Video karelerini (uint8 RGB) okur; w×h boyutuna ölçekler."""
+    import numpy as np
+
+    vf = f"scale={w}:{h}:flags=lanczos" + (f",fps={fps}" if fps else "")
+    cmd = ["ffmpeg", "-v", "error", "-i", path] + (["-t", str(limit)] if limit else []) + ["-vf", vf, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]
+    raw = subprocess.run(cmd, capture_output=True, check=True, timeout=1800).stdout
+    n = len(raw) // (w * h * 3)
+    return np.frombuffer(raw[: n * w * h * 3], dtype=np.uint8).reshape(n, h, w, 3)
+
+
+def mux_audio(video, src, out, length=None):
+    """Kaynak videonun sesini yeni görüntüye ekler (ses yoksa sessiz)."""
+    _, _, _, _, has_audio = probe(src)
+    cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", video]
+    if has_audio:
+        cmd += ["-i", src, "-map", "0:v", "-map", "1:a", "-c:a", "aac", "-b:a", "160k", "-shortest"]
+    cmd += ["-c:v", "copy", "-movflags", "+faststart"]
+    if length:
+        cmd += ["-t", f"{length:.2f}"]
+    subprocess.run(cmd + [out], check=True)
+
+
+# ── Videodan video (Wan2.2, video-to-video) ──
+
+def v2v_pipe():
+    global _v2v
+    if _v2v is None:
+        from diffusers import WanVideoToVideoPipeline
+
+        t2v, _ = wan_pipes()
+        keys = WanVideoToVideoPipeline._get_signature_keys(WanVideoToVideoPipeline)[0]
+        comps = {k: t2v.components.get(k) for k in keys if k in t2v.components}
+        _v2v = WanVideoToVideoPipeline(**comps)
+    return _v2v
+
+
+V2V_STRENGTH = {"hafif": 0.45, "orta": 0.65, "guclu": 0.85}
+
+
+def run_v2v(job, tmp, ups):
+    import torch
+    from PIL import Image
+
+    inp = job["input"]
+    api("progress", id=job["id"], progress=0.03, message="Video indiriliyor")
+    src = download(job["sourceVideoUrl"], f"{tmp}/kaynak.mp4")
+    sw, sh, _, total, _ = probe(src)
+    size = "yatay" if sw > sh else "dikey"
+    w, h = VIDEO_WH[size]
+    if _wan is None:
+        with Keepalive(job["id"], 0.05, "Video modeli hazırlanıyor"):
+            wan_pipes()
+    pipe = v2v_pipe()
+    limit = min(total or 10, 10)
+    frames = read_frames(src, w, h, fps=24, limit=limit)
+    chunks, i = [], 0
+    while len(frames) - i >= 17:
+        n = min(121, ((len(frames) - i - 1) // 4) * 4 + 1)
+        chunks.append((i, n))
+        i += n
+    if not chunks:
+        raise RuntimeError("Video çok kısa (en az 1 sn)")
+    strength = V2V_STRENGTH.get(inp.get("strength") or "orta", 0.65)
+    steps = 25
+    seed = int(time.time()) % 2**31
+    out_frames = []
+    for k, (a, n) in enumerate(chunks):
+        def step(s_i, s_total, k=k):
+            if s_i % 3 == 0:
+                api("progress", id=job["id"], progress=round(0.1 + 0.8 * (k + s_i / max(1, s_total)) / len(chunks), 3), message=f"Parça {k + 1}/{len(chunks)} · adım {s_i}")
+        g = torch.Generator("cuda").manual_seed(seed)
+        vid = [Image.fromarray(f) for f in frames[a:a + n]]
+        res = pipe(video=vid, prompt=inp["text"], negative_prompt=NEG, height=h, width=w, guidance_scale=5.0, strength=strength,
+                   num_inference_steps=steps, generator=g,
+                   callback_on_step_end=lambda p, s_i, ts, kw2: (step(s_i + 1, int(steps * strength)), kw2)[1]).frames[0]
+        out_frames.extend(list(res))
+    raw = f"{tmp}/ham.mp4"
+    save_mp4(out_frames, raw, fps=24)
+    final = f"{tmp}/video.mp4"
+    mux_audio(raw, src, final, length=len(out_frames) / 24)
+    return [upload(ups["video"], final)]
+
+
+# ── Kalite artırma (Real-ESRGAN, spandrel) ──
+
+def sr_model(scale):
+    if scale not in _sr:
+        import torch
+        from spandrel import ModelLoader
+
+        m = ModelLoader().load_from_file(f"{AI_MODELS}/realesrgan/RealESRGAN_x{scale}.pth")
+        _sr[scale] = m.to("cuda").eval().to(torch.float16) if m.supports_half else m.to("cuda").eval()
+    return _sr[scale]
+
+
+def sr_array(arr, scale, tile=512, pad=16):
+    """uint8 HxWx3 → büyütülmüş uint8 (karo karo; büyük görüntüde bellek taşmasın)."""
+    import numpy as np
+    import torch
+
+    m = sr_model(scale)
+    dt = torch.float16 if getattr(m, "supports_half", False) else torch.float32
+    h, w = arr.shape[:2]
+    out = np.zeros((h * scale, w * scale, 3), dtype=np.uint8)
+    with torch.inference_mode():
+        for y in range(0, h, tile):
+            for x in range(0, w, tile):
+                y0, x0, y1, x1 = max(0, y - pad), max(0, x - pad), min(h, y + tile + pad), min(w, x + tile + pad)
+                t = torch.from_numpy(np.ascontiguousarray(arr[y0:y1, x0:x1])).to("cuda").permute(2, 0, 1)[None].to(dt) / 255.0
+                r = m(t).clamp(0, 1)[0].permute(1, 2, 0).float().mul(255).round().byte().cpu().numpy()
+                ty, tx = (y - y0) * scale, (x - x0) * scale
+                hh, ww = min(tile, h - y) * scale, min(tile, w - x) * scale
+                out[y * scale:y * scale + hh, x * scale:x * scale + ww] = r[ty:ty + hh, tx:tx + ww]
+    return out
+
+
+def run_upscale(job, tmp, ups):
+    import numpy as np
+    from PIL import Image
+
+    inp = job["input"]
+    need("upscale", job["id"], "Kalite artırma")
+    url = job["sourceVideoUrl"]
+    is_video = bool(re.search(r"\.(mp4|mov|webm)$", inp.get("sourcePath") or "", re.I))
+    api("progress", id=job["id"], progress=0.05, message="Dosya indiriliyor")
+    if not is_video:
+        src = download(url, f"{tmp}/kaynak.img")
+        im = Image.open(src).convert("RGB")
+        scale = 4 if inp.get("scale") == 4 else 2
+        # çok büyük görsel: sonuç en çok ~8K uzun kenar
+        if max(im.size) * scale > 8192:
+            r = 8192 / (max(im.size) * scale)
+            im = im.resize((int(im.width * r), int(im.height * r)), Image.LANCZOS)
+        api("progress", id=job["id"], progress=0.3, message=f"Görsel {scale}× büyütülüyor")
+        big = Image.fromarray(sr_array(np.asarray(im), scale))
+        p = f"{tmp}/gorsel.jpg"
+        big.save(p, quality=95)
+        return [upload(ups["image"], p)]
+    src = download(url, f"{tmp}/kaynak.mp4")
+    w, h, fps, total, _ = probe(src)
+    if not w:
+        raise RuntimeError("Video okunamadı")
+    if total > 125:
+        raise RuntimeError("Kalite artırma en çok 2 dakikalık video için")
+    work = src
+    if inp.get("smooth"):
+        api("progress", id=job["id"], progress=0.08, message="Kareler çoğaltılıyor (akıcılık)")
+        work = f"{tmp}/akici.mp4"
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", src, "-vf", f"minterpolate=fps={min(60, round(fps * 2))}:mi_mode=mci:mc_mode=aobmc:vsbmc=1",
+                        "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-an", work], check=True, timeout=3600)
+        fps = min(60, round(fps * 2))
+    # 2× (uzun kenar en çok 3840)
+    scale = 2
+    sw, sh = w, h
+    if max(w, h) * 2 > 3840:
+        r = 1920 / max(w, h)
+        sw, sh = int(w * r) // 2 * 2, int(h * r) // 2 * 2
+    ow, oh = sw * scale, sh * scale
+    reader = subprocess.Popen(["ffmpeg", "-v", "error", "-i", work, "-vf", f"scale={sw}:{sh}:flags=lanczos", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], stdout=subprocess.PIPE)
+    raw = f"{tmp}/ham.mp4"
+    writer = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{ow}x{oh}", "-r", f"{fps:.3f}", "-i", "-",
+                               "-c:v", "libx264", "-preset", "medium", "-crf", "17", "-pix_fmt", "yuv420p", raw], stdin=subprocess.PIPE)
+    fsize = sw * sh * 3
+    n_total = max(1, int(total * fps))
+    i = 0
+    while True:
+        b = reader.stdout.read(fsize)
+        if not b or len(b) < fsize:
+            break
+        writer.stdin.write(sr_array(np.frombuffer(b, dtype=np.uint8).reshape(sh, sw, 3), scale, tile=768).tobytes())
+        i += 1
+        if i % 48 == 0:
+            api("progress", id=job["id"], progress=round(0.1 + 0.85 * min(1, i / n_total), 3), message=f"Kare {i}/{n_total} büyütülüyor")
+    writer.stdin.close()
+    writer.wait()
+    reader.wait()
+    if writer.returncode != 0:
+        raise RuntimeError("Video yazılamadı")
+    final = f"{tmp}/video.mp4"
+    mux_audio(raw, src, final)
+    return [upload(ups["video"], final)]
+
+
+# ── Şarkı / müzik (ACE-Step 1.5, venv-music) ──
+
+def run_music(job, tmp, ups):
+    inp = job["input"]
+    need("music", job["id"], "Müzik")
+    stop_avatar()
+    unload_video()
+    unload_image()
+    import torch
+
+    torch.cuda.empty_cache()
+    dur = float(inp.get("duration") or 60)
+    args = {"prompt": inp["text"], "lyrics": (inp.get("lyrics") or "").strip() or "[instrumental]", "duration": dur,
+            "lang": inp.get("musicLang") or "tr", "out": f"{tmp}/sarki.wav", "model": os.environ.get("AI_MUSIC_MODEL", "ACE-Step/acestep-v15-xl-turbo-diffusers")}
+    with open(f"{tmp}/muzik.json", "w") as f:
+        json.dump(args, f)
+    tick = Ticker(job["id"], 90 + dur * 0.6, "Şarkı üretiliyor")
+    try:
+        r = subprocess.run([VENV_MUSIC, "-u", os.path.join(AI_DIR, "music_engine.py"), f"{tmp}/muzik.json"], capture_output=True, text=True, timeout=3600,
+                           env=dict(os.environ, HF_HUB_OFFLINE="1"))
+    finally:
+        tick.done()
+    tail = (r.stdout + r.stderr)[-2000:]
+    print("  [muzik]", tail[-800:], flush=True)
+    if r.returncode != 0 or not os.path.exists(args["out"]):
+        raise RuntimeError(f"Müzik üretilemedi: {tail[-300:]}")
+    mp3 = f"{tmp}/sarki.mp3"
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", args["out"], "-codec:a", "libmp3lame", "-b:a", "320k", mp3], check=True)
+    return [upload(ups["audio"], mp3)]
+
+
+# ── Uzun konulu video (YouTube) ──
+
+LOOK = {
+    "gercekci": "photorealistic documentary photograph, natural light, high detail, 16:9",
+    "illustrasyon": "detailed digital illustration, rich colors, documentary infographic style, 16:9",
+}
+
+
+def fmt_ts(t):
+    t = int(t)
+    return f"{t // 3600}:{t // 60 % 60:02d}:{t % 60:02d}" if t >= 3600 else f"{t // 60:02d}:{t % 60:02d}"
+
+
+def run_long(job, tmp, ups):
+    import torch
+
+    inp, voice = job["input"], job.get("voice")
+    plan = inp.get("longPlan") or {}
+    chapters = plan.get("chapters") or []
+    if not chapters:
+        raise RuntimeError("Bölüm planı yok")
+    look = LOOK.get(inp.get("look") or "gercekci", LOOK["gercekci"])
+    W, H, FPS = 1280, 720, 25
+    stop_avatar()
+    unload_video()
+    total_segs = sum(len(c.get("segments") or []) for c in chapters)
+    api("progress", id=job["id"], progress=0.02, message="Görsel modeli hazırlanıyor")
+    with Keepalive(job["id"], 0.02, "Görsel modeli hazırlanıyor"):
+        pipe = image_pipe()
+        tts_model()
+    seed = int(time.time()) % 2**31
+
+    def make_image(prompt, path, k):
+        g = torch.Generator("cuda").manual_seed(seed + k)
+        im = pipe(prompt=f"{prompt}, {look}", height=H, width=W, num_inference_steps=9, guidance_scale=0.0, generator=g).images[0]
+        im.convert("RGB").save(path, quality=92)
+
+    parts, subs, marks = [], [], []
+    t_cursor, k = 0.0, 0
+    for ci, ch in enumerate(chapters):
+        marks.append((t_cursor, ch.get("title") or f"Bölüm {ci + 1}"))
+        for seg in ch.get("segments") or []:
+            api("progress", id=job["id"], progress=round(0.04 + 0.9 * k / max(1, total_segs), 3), message=f"Bölüm {ci + 1}/{len(chapters)} · parça {k + 1}/{total_segs}")
+            wav, img, mp4 = f"{tmp}/p{k}.wav", f"{tmp}/p{k}.jpg", f"{tmp}/p{k}.mp4"
+            dur = synth(seg["narration"], wav, voice)
+            make_image(seg["prompt"], img, k)
+            seg_len = dur + 0.45
+            frames = max(1, int(seg_len * FPS))
+            # yavaş yakınlaşma / uzaklaşma (sırayla)
+            if k % 2 == 0:
+                z = f"min(1+0.10*on/{frames},1.10)"
+            else:
+                z = f"max(1.10-0.10*on/{frames},1.0)"
+            vf = f"scale={W * 2}:{H * 2},zoompan=z='{z}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={W}x{H}:fps={FPS},format=yuv420p"
+            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-loop", "1", "-i", img, "-i", wav, "-filter_complex",
+                            f"[0:v]{vf}[v];[1:a]apad,atrim=0:{seg_len:.2f},aresample=44100[a]", "-map", "[v]", "-map", "[a]",
+                            "-t", f"{seg_len:.2f}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-r", str(FPS),
+                            "-c:a", "aac", "-b:a", "160k", "-ac", "1", "-ar", "44100", mp4], check=True, timeout=600)
+            parts.append(mp4)
+            # altyazı: cümlelere böl, süreyi uzunluğa göre paylaştır
+            sents = [x for x in re.split(r"(?<=[.!?…])\s+", seg["narration"].strip()) if x]
+            tot = sum(len(x) for x in sents) or 1
+            a = t_cursor + 0.05
+            for snt in sents:
+                b = a + dur * len(snt) / tot
+                subs.append((a, b, snt))
+                a = b
+            t_cursor += seg_len
+            k += 1
+    api("progress", id=job["id"], progress=0.95, message="Bölümler birleştiriliyor")
+    listf = f"{tmp}/hepsi.txt"
+    with open(listf, "w") as f:
+        f.writelines(f"file '{x}'\n" for x in parts)
+    final = f"{tmp}/video.mp4"
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", listf, "-c", "copy", "-movflags", "+faststart", final], check=True)
+    thumb = f"{tmp}/kapak.jpg"
+    make_image(plan.get("thumbnail") or plan.get("title") or inp["text"], thumb, 99991)
+    srt = f"{tmp}/altyazi.srt"
+    write_srt(subs, srt)
+    desc = f"{tmp}/aciklama.txt"
+    with open(desc, "w", encoding="utf-8") as f:
+        f.write((plan.get("title") or "").strip() + "\n\n")
+        f.write((plan.get("description") or "").strip() + "\n\n")
+        f.write("Bölümler:\n" + "".join(f"{fmt_ts(t)} {title}\n" for t, title in marks))
+        f.write("\nBu videonun görselleri ve seslendirmesi yapay zekâ ile üretilmiştir.\n")
+    return [upload(ups["video.mp4"], final), upload(ups["kapak.jpg"], thumb), upload(ups["altyazi.srt"], srt), upload(ups["aciklama.txt"], desc)]
+
+
 def stop_avatar():
     global _avatar
     if _avatar is not None:
@@ -593,7 +949,9 @@ class Keepalive:
 
 def run_job(job, tmp):
     t0 = time.time()
-    typ, inp, ups = job["type"], job["input"], {u["kind"]: u for u in job["uploads"]}
+    typ, inp = job["type"], job["input"]
+    # çıktı yükleme bağlantıları: türüne (audio/video/…) ve dosya adına göre
+    ups = {**{u["kind"]: u for u in job["uploads"]}, **{os.path.basename(u["path"]): u for u in job["uploads"]}}
     voice = job.get("voice")
     if inp.get("voiceId") and not voice:
         raise RuntimeError("Seçilen klon ses bulunamadı")
@@ -682,6 +1040,18 @@ def run_job(job, tmp):
     elif typ == "ceviri":
         wait_ffmpeg()
         uploaded += run_translate(job, tmp, ups)
+    elif typ == "v2v":
+        wait_ffmpeg()
+        uploaded += run_v2v(job, tmp, ups)
+    elif typ == "kalite":
+        wait_ffmpeg()
+        uploaded += run_upscale(job, tmp, ups)
+    elif typ == "muzik":
+        wait_ffmpeg()
+        uploaded += run_music(job, tmp, ups)
+    elif typ == "uzun":
+        wait_ffmpeg()
+        uploaded += run_long(job, tmp, ups)
     else:
         raise RuntimeError(f"Bilinmeyen iş türü: {typ}")
     return uploaded, time.time() - t0

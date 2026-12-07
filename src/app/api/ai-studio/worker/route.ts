@@ -7,7 +7,12 @@
  *   { action: 'complete', id, gpuSeconds, uploaded: string[] }
  *   { action: 'fail', id, error }
  *   { action: 'translate', id, lines: string[] }  → { lines } (çeviri işi; metin modeli sitede)
+ *   { action: 'code' }                              → { files: { ad: base64 }, version } (pod açılışında güncel işçi kodu;
+ *                                                     model diskine SSH gerekmeden her açılışta en son sürüm yazılır)
  */
+import { createHash } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
+import path from 'node:path'
 import { NextResponse } from 'next/server'
 import { isAiJobId } from '@/lib/aiStudio/model'
 import { translateLines } from '@/lib/aiStudio/filmPlan'
@@ -26,6 +31,9 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
 
+/** Pod açılışında model diskine (/workspace/ai) yazılan işçi dosyaları */
+const WORKER_FILES = ['worker.py', 'start.sh', 'ensure.sh', 'setup.sh', 'avatar_engine.py', 'music_engine.py', 'patch_multitalk.py']
+
 const out = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { 'Cache-Control': 'no-store' } })
 
 export async function POST(request: Request) {
@@ -40,6 +48,19 @@ export async function POST(request: Request) {
     return out({ error: 'bad json' }, 400)
   }
   const action = body.action
+
+  if (action === 'code') {
+    const files: Record<string, string> = {}
+    const h = createHash('sha256')
+    for (const name of WORKER_FILES) {
+      const buf = await readFile(path.join(process.cwd(), 'ai-server', name)).catch(() => null)
+      if (!buf) continue
+      files[name] = buf.toString('base64')
+      h.update(name).update(buf)
+    }
+    if (!files['worker.py'] || !files['start.sh']) return out({ error: 'kod paketi yok' }, 500)
+    return out({ files, version: h.digest('hex').slice(0, 12) })
+  }
 
   if (action === 'heartbeat' || action === 'claim') {
     await workerHeartbeat({ ready: body.ready === true, gpuName: typeof body.gpuName === 'string' ? body.gpuName : null })
