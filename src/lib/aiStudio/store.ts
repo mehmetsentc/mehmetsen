@@ -12,6 +12,7 @@ import {
   EMPTY_GPU,
   GPU_TIMING,
   shouldShutdown,
+  MODEL_LOADING_RE,
   type AiJob,
   type AiJobInput,
   type AiJobOutput,
@@ -61,6 +62,16 @@ export async function hasPendingJobs(): Promise<boolean> {
     jobsCol().where('status', '==', 'calisiyor').limit(1).get(),
   ])
   return !q.empty || !r.empty
+}
+
+/** Çalışan bir iş model yüklüyorsa başlama zamanı (bekçi bu sırada sinyal kesintisine daha uzun dayanır). */
+async function modelLoadingSince(): Promise<number | null> {
+  const r = await jobsCol().where('status', '==', 'calisiyor').limit(5).get()
+  for (const d of r.docs) {
+    const j = d.data() as AiJob
+    if (j.startedAt && j.message && MODEL_LOADING_RE.test(j.message)) return j.startedAt
+  }
+  return null
 }
 
 /** Pod yoksa açar. Aynı anda iki istek iki pod açmasın diye durum işlem (transaction) içinde kilitlenir. */
@@ -128,7 +139,7 @@ export async function gpuWatchdog(): Promise<{ gpu: GpuState; stopped: string | 
     return { gpu: g, stopped: null }
   }
   const busy = await hasPendingJobs()
-  const reason = shouldShutdown(g, Date.now(), busy)
+  const reason = shouldShutdown(g, Date.now(), busy, busy ? await modelLoadingSince() : null)
   if (reason) {
     await shutdownGpu(reason)
     return { gpu: await getGpu(), stopped: reason }

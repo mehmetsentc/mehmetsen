@@ -361,6 +361,8 @@ export const GPU_TIMING = {
   bootTimeoutMs: 25 * 60_000,
   /** Worker sinyali kesilirse (çökme) bu süre sonra kapatılır */
   heartbeatTimeoutMs: 6 * 60_000,
+  /** Bir iş büyük modeli (avatar/video) ilk kez yüklerken worker sinyal gönderemez; o sırada bu kadar beklenir */
+  modelLoadTimeoutMs: 35 * 60_000,
   /** Kesin üst sınır: bir pod en fazla bu kadar açık kalır */
   maxLifetimeMs: 4 * 60 * 60_000,
   /** İş sürerken (uzun film) kesin üst sınır */
@@ -373,14 +375,22 @@ export const GPU_TIMING = {
  * Pod kapatılmalı mı? (saf karar — testlenir)
  * busy: sırada ya da çalışan iş var mı
  */
-export function shouldShutdown(g: GpuState, now: number, busy: boolean): string | null {
+/** İşin iletisi «model yükleniyor / hazırlanıyor» mu (worker bu sırada sinyal gönderemez) */
+export const MODEL_LOADING_RE = /model\S* (yükleniyor|hazırlanıyor)/i
+
+/**
+ * @param loadingSince Bir iş model yüklüyorsa o işin başlama zamanı (yoksa null):
+ *   ilk avatar/video işinde model ağ diskinden yüklenirken worker dakikalarca sinyal veremez.
+ */
+export function shouldShutdown(g: GpuState, now: number, busy: boolean, loadingSince: number | null = null): string | null {
   if (!g.podId) return null
   if (g.startedAt && now - g.startedAt > (busy ? GPU_TIMING.maxBusyLifetimeMs : GPU_TIMING.maxLifetimeMs)) return 'Azami açık kalma süresi doldu'
   if (g.status === 'aciliyor') {
     if (g.startedAt && now - g.startedAt > GPU_TIMING.bootTimeoutMs) return 'Sunucu zamanında açılmadı'
     return null
   }
-  if (g.lastSeenAt && now - g.lastSeenAt > GPU_TIMING.heartbeatTimeoutMs) return 'Sunucudan sinyal gelmiyor'
+  const loading = loadingSince != null && now - loadingSince < GPU_TIMING.modelLoadTimeoutMs
+  if (g.lastSeenAt && now - g.lastSeenAt > (loading ? GPU_TIMING.modelLoadTimeoutMs : GPU_TIMING.heartbeatTimeoutMs)) return 'Sunucudan sinyal gelmiyor'
   if (busy) return null
   if (g.keepWarmUntil && g.keepWarmUntil > now) return null
   const last = Math.max(g.lastActivityAt ?? 0, g.startedAt ?? 0)

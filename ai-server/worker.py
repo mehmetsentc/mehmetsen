@@ -571,6 +571,26 @@ class Ticker:
         self.stop.set()
 
 
+class Keepalive:
+    """Model yüklenirken (ilerleme verilemeyen uzun bekleme) siteye 60 sn'de bir sinyal gönderir;
+    yoksa site 6 dk sinyalsizlikte GPU'yu çökmüş sayıp kapatır."""
+
+    def __init__(self, job_id, progress, message):
+        self.args = dict(id=job_id, progress=progress, message=message)
+        self.stop = threading.Event()
+        threading.Thread(target=self.run, daemon=True).start()
+
+    def run(self):
+        while not self.stop.wait(60):
+            api("progress", **self.args)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.stop.set()
+
+
 def run_job(job, tmp):
     t0 = time.time()
     typ, inp, ups = job["type"], job["input"], {u["kind"]: u for u in job["uploads"]}
@@ -615,8 +635,10 @@ def run_job(job, tmp):
         with open(img, "wb") as f:
             f.write(r.content)
         loaded = _avatar is not None and _avatar.poll() is None
-        api("progress", id=job["id"], progress=0.08, message="Avatar modeli yükleniyor (ilk işte birkaç dakika)" if not loaded else "Video üretiliyor")
-        avatar_proc()
+        msg = "Avatar modeli yükleniyor (ilk işte birkaç dakika)" if not loaded else "Video üretiliyor"
+        api("progress", id=job["id"], progress=0.08, message=msg)
+        with Keepalive(job["id"], 0.08, msg):
+            avatar_proc()
         chunks = max(1, -(-int(dur * 25) // 72))
         tick = Ticker(job["id"], chunks * 75, f"Video üretiliyor (~{dur:.0f} sn konuşma)")
         try:
@@ -637,6 +659,9 @@ def run_job(job, tmp):
         size = inp.get("videoSize") or "dikey"
         steps = 40 if inp.get("videoQuality") == "iyi" else 25
         api("progress", id=job["id"], progress=0.03, message="Video modeli hazırlanıyor" if _wan is None else "Video üretiliyor")
+        if _wan is None:
+            with Keepalive(job["id"], 0.03, "Video modeli hazırlanıyor"):
+                wan_pipes()
         image = None
         if job.get("imageUrl"):
             w, h = VIDEO_WH.get(size, VIDEO_WH["dikey"])

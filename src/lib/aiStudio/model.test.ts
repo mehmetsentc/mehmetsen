@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { EMPTY_GPU, GPU_TIMING, isAllowedImagePath, parseJobRequest, shouldShutdown, type GpuState } from './model'
+import { EMPTY_GPU, GPU_TIMING, MODEL_LOADING_RE, isAllowedImagePath, parseJobRequest, shouldShutdown, type GpuState } from './model'
 
 const T = 1_800_000_000_000
 const pod = (p: Partial<GpuState>): GpuState => ({ ...EMPTY_GPU, podId: 'abc', status: 'hazir', startedAt: T, lastSeenAt: T, lastActivityAt: T, ...p })
@@ -66,6 +66,12 @@ describe('aiStudio shouldShutdown', () => {
     expect(shouldShutdown(pod({ status: 'aciliyor', lastSeenAt: null }), T + GPU_TIMING.bootTimeoutMs + 1, true)).toBe('Sunucu zamanında açılmadı')
     expect(shouldShutdown(pod({ status: 'aciliyor', lastSeenAt: null }), T + 60_000, false)).toBeNull()
     expect(shouldShutdown(pod({}), T + GPU_TIMING.heartbeatTimeoutMs + 1, true)).toBe('Sunucudan sinyal gelmiyor')
+    // ilk avatar/video işinde model yüklenirken sinyal yok: 35 dk'ya kadar beklenir, sonra kapanır
+    expect(shouldShutdown(pod({}), T + GPU_TIMING.heartbeatTimeoutMs + 1, true, T)).toBeNull()
+    expect(shouldShutdown(pod({}), T + GPU_TIMING.modelLoadTimeoutMs + 1, true, T)).toBe('Sunucudan sinyal gelmiyor')
+    expect(MODEL_LOADING_RE.test('Avatar modeli yükleniyor (ilk işte birkaç dakika)')).toBe(true)
+    expect(MODEL_LOADING_RE.test('Video modeli hazırlanıyor')).toBe(true)
+    expect(MODEL_LOADING_RE.test('Video üretiliyor')).toBe(false)
   })
   it('azami ömür iş olsa da kapatır', () => {
     expect(shouldShutdown(pod({ lastSeenAt: T + GPU_TIMING.maxLifetimeMs }), T + GPU_TIMING.maxLifetimeMs + 1, false)).toBe('Azami açık kalma süresi doldu')
