@@ -35,6 +35,15 @@ import {
 const TAB_ICON: Record<AiJobType, typeof Cpu> = { avatar: UserRound, tts: Mic, image: ImageIcon, video: Clapperboard, film: Film, ceviri: Languages }
 const TAB_ORDER: AiJobType[] = ['video', 'film', 'ceviri', 'avatar', 'tts', 'image']
 
+/** Sekmeye göre metin kutusu örneği */
+const TEXT_PLACEHOLDER: Partial<Record<AiJobType, string>> = {
+  video: 'Ör: Aerial drone shot over the Bosphorus at sunrise, a ferry crossing the water, seagulls, slow forward camera move',
+  film: 'Ör: Genç bir balıkçı sabah erkenden teknesini denize açar. Boğaz’da ağlarını toplarken martılar etrafında uçar…',
+  avatar: 'Ör: İyi akşamlar, NaHaber ana haber bültenine hoş geldiniz…',
+  tts: 'Ör: İyi akşamlar, NaHaber ana haber bültenine hoş geldiniz…',
+  image: 'Ör: Gaziantep’te sağanak sonrası su basan cadde, akşam ışığı, gerçekçi haber fotoğrafı',
+}
+
 type JobRow = AiJob & { urls: string[] }
 type StateResp = {
   configured: boolean
@@ -151,11 +160,11 @@ export function AiStudio() {
         body: f,
       })
       const j = (await res.json().catch(() => null)) as { path?: string; error?: string } | null
-      if (!res.ok || !j?.path) return toast.error(j?.error ?? 'Portre yüklenemedi')
+      if (!res.ok || !j?.path) return toast.error(j?.error ?? 'Resim yüklenemedi')
       setPortrait({ path: j.path, preview: URL.createObjectURL(f) })
-      toast.success('Portre yüklendi')
+      toast.success('Resim yüklendi')
     } catch {
-      toast.error('Ağ hatası — portre yüklenemedi')
+      toast.error('Ağ hatası — resim yüklenemedi')
     } finally {
       setBusy(null)
     }
@@ -265,7 +274,7 @@ export function AiStudio() {
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 className={cn(field, 'mt-1')}
-                placeholder={tab === 'image' ? 'Ör: Gaziantep’te sağanak sonrası su basan cadde, akşam ışığı, gerçekçi haber fotoğrafı' : 'Ör: İyi akşamlar, NaHaber ana haber bültenine hoş geldiniz…'}
+                placeholder={TEXT_PLACEHOLDER[tab] ?? TEXT_PLACEHOLDER.avatar}
               />
               <span className={cn('text-xs', muted)}>
                 {text.length}/{maxLen}
@@ -379,7 +388,7 @@ export function AiStudio() {
               <div className="aspect-[9/16] w-full overflow-hidden rounded-lg bg-[rgb(var(--color-bg))]">
                 {portrait?.preview || (tab === 'avatar' && st.presenterUrl) ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={portrait?.preview || st.presenterUrl || ''} alt="Avatar portresi" className="h-full w-full object-cover" />
+                  <img src={portrait?.preview || st.presenterUrl || ''} alt={tab === 'avatar' ? 'Avatar portresi' : 'Başlangıç resmi'} className="h-full w-full object-cover" />
                 ) : (
                   <div className={cn('flex h-full items-center justify-center p-3 text-center text-xs', muted)}>{tab === 'avatar' ? 'Varsayılan sunucu' : 'Resim yok — video yalnız tariften üretilir'}</div>
                 )}
@@ -387,10 +396,10 @@ export function AiStudio() {
               <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => e.target.files?.[0] && void upload(e.target.files[0])} />
               <div className="flex gap-2">
                 <button type="button" disabled={!!busy} onClick={() => fileRef.current?.click()} className={cn(btn, 'flex-1 border border-[rgb(var(--color-border))] px-2 text-xs')}>
-                  {busy === 'upload' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />} Portre yükle
+                  {busy === 'upload' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />} {tab === 'avatar' ? 'Portre yükle' : 'Resim yükle'}
                 </button>
                 {portrait ? (
-                  <button type="button" aria-label="Varsayılan sunucuya dön" onClick={() => setPortrait(null)} className={cn(btn, 'border border-[rgb(var(--color-border))] px-2')}>
+                  <button type="button" aria-label={tab === 'avatar' ? 'Varsayılan sunucuya dön' : 'Resmi kaldır'} onClick={() => setPortrait(null)} className={cn(btn, 'border border-[rgb(var(--color-border))] px-2')}>
                     <X className="h-4 w-4" />
                   </button>
                 ) : null}
