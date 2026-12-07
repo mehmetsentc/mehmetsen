@@ -598,7 +598,20 @@ def v2v_pipe():
         t2v, _ = wan_pipes()
         keys = WanVideoToVideoPipeline._get_signature_keys(WanVideoToVideoPipeline)[0]
         comps = {k: t2v.components.get(k) for k in keys if k in t2v.components}
-        _v2v = WanVideoToVideoPipeline(**comps)
+        v = WanVideoToVideoPipeline(**comps)
+        # Wan2.2 TI2V-5B VAE'si görüntüyü 16× küçültür; video-to-video hattı Wan2.1'e göre 8× varsayar
+        # (gürültü 88, kodlanmış video 44 genişlik → boyut uyuşmazlığı). Ölçekler metin→video hattından alınır.
+        for a in ("vae_scale_factor_spatial", "vae_scale_factor_temporal"):
+            if hasattr(t2v, a):
+                setattr(v, a, getattr(t2v, a))
+        try:
+            from diffusers.video_processor import VideoProcessor
+
+            v.video_processor = VideoProcessor(vae_scale_factor=v.vae_scale_factor_spatial)
+        except Exception:  # noqa: BLE001
+            pass
+        log(f"v2v ölçek: uzamsal {getattr(v, 'vae_scale_factor_spatial', '?')} zamansal {getattr(v, 'vae_scale_factor_temporal', '?')}")
+        _v2v = v
     return _v2v
 
 
@@ -768,7 +781,8 @@ def run_music(job, tmp, ups):
     tick = Ticker(job["id"], 90 + dur * 0.6, "Şarkı üretiliyor")
     try:
         r = subprocess.run([VENV_MUSIC, "-u", os.path.join(AI_DIR, "music_engine.py"), f"{tmp}/muzik.json"], capture_output=True, text=True, timeout=3600,
-                           env=dict(os.environ, HF_HUB_OFFLINE="1"))
+                           # eksik model dosyası varsa indirebilsin (kurulum yarıda kaldıysa); varsa ağ kullanılmaz
+                           env=dict(os.environ, HF_HUB_OFFLINE="0", TRANSFORMERS_OFFLINE="0"))
     finally:
         tick.done()
     tail = (r.stdout + r.stderr)[-2000:]

@@ -24,6 +24,7 @@ import {
   jobRunningOn,
   reportProgress,
   saveGpuLog,
+  verifyWorkerForLog,
   verifyWorker,
   workerHeartbeat,
 } from '@/lib/aiStudio/store'
@@ -40,8 +41,6 @@ const out = (body: unknown, status = 200) => NextResponse.json(body, { status, h
 export async function POST(request: Request) {
   const token = request.headers.get('authorization')?.replace(/^Bearer\s+/i, '') ?? null
   const podId = request.headers.get('x-pod-id')
-  const g = await verifyWorker(token, podId)
-  if (!g || !podId) return out({ error: 'unauthorized', exit: true }, 401)
   let body: Record<string, unknown> = {}
   try {
     body = (await request.json()) as Record<string, unknown>
@@ -49,11 +48,14 @@ export async function POST(request: Request) {
     return out({ error: 'bad json' }, 400)
   }
   const action = body.action
-
+  // günlük: pod site tarafından kapatılmış olsa da (kimlik sıfırlanmış) son satırlarını gönderebilir
   if (action === 'log') {
+    if (!podId || !(await verifyWorkerForLog(token, podId))) return out({ error: 'unauthorized' }, 401)
     await saveGpuLog(podId, typeof body.text === 'string' ? body.text : '')
     return out({ ok: true })
   }
+  const g = await verifyWorker(token, podId)
+  if (!g || !podId) return out({ error: 'unauthorized', exit: true }, 401)
 
   if (action === 'code') {
     const files: Record<string, string> = {}

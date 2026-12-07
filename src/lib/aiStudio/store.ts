@@ -26,6 +26,7 @@ import type { AiVoice, AiVoiceGender, AiVoiceStatus } from './voices'
 const JOBS = 'aiStudioJobs'
 const VOICES = 'aiVoices'
 const GPU_DOC = 'aiStudio/gpu'
+const LAST_POD_DOC = 'aiStudio/lastPod'
 const OUT_DIR = 'ai-studio/out'
 /** Varsayılan sunucu portresi: sitenin sabit dosyası (AI ile üretilmiş, gerçek kişi değil). Worker site adresine ekler. */
 export const DEFAULT_PRESENTER_URL = '/ai-studio/sunucu-1.jpg'
@@ -115,6 +116,8 @@ export async function shutdownGpu(reason: string): Promise<void> {
       throw e
     }
   }
+  // kapanan pod günlüğünü yine gönderebilsin (bekçi kimliği sıfırlar): son pod kimliği 30 dk saklanır
+  if (g.podId && g.tokenHash) await db().doc(LAST_POD_DOC).set({ podId: g.podId, tokenHash: g.tokenHash, at: Date.now() }).catch(() => undefined)
   await gpuRef().set({ ...EMPTY_GPU, lastError: reason === 'elle' ? null : `Kapatıldı: ${reason}` }, { merge: false })
   // GPU'da yarım kalan işler kuyruğa geri döner (yeniden açılınca tekrar denenir)
   const running = await jobsCol().where('status', '==', 'calisiyor').limit(20).get()
@@ -442,6 +445,18 @@ export async function deleteVoice(id: string): Promise<boolean> {
 // ───────── GPU günlüğü (pod kapanırken gönderilen son satırlar) ─────────
 
 const LOG_DOC = 'aiStudio/lastLog'
+
+/** Yalnız günlük gönderimi için: az önce kapatılan pod'un kimliği de kabul edilir. */
+export async function verifyWorkerForLog(token: string | null, podId: string | null): Promise<boolean> {
+  if (await verifyWorker(token, podId)) return true
+  if (!token || !podId) return false
+  const s = await db().doc(LAST_POD_DOC).get()
+  const d = s.exists ? (s.data() as { podId: string; tokenHash: string; at: number }) : null
+  if (!d || d.podId !== podId || Date.now() - d.at > 30 * 60_000) return false
+  const a = Buffer.from(sha256(token), 'hex')
+  const b = Buffer.from(d.tokenHash, 'hex')
+  return a.length === b.length && timingSafeEqual(a, b)
+}
 
 export async function saveGpuLog(podId: string, text: string): Promise<void> {
   // anahtar/imzalı adres sızmasın: uzun onaltılık dizgiler ve sorgu parametreleri gizlenir
