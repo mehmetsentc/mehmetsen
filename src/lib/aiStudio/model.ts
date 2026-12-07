@@ -80,6 +80,53 @@ export type FilmScene = { prompt: string; narration: string }
 export const DEFAULT_AVATAR_PROMPT =
   'A professional TV news presenter speaking to the camera in a modern news studio, natural head movement, calm hand gestures, soft studio lighting'
 
+/**
+ * AVATAR GALERİSİ (HeyGen benzeri): hazır, tamamen AI ile üretilmiş özgün sunucular.
+ * Gerçek kişi değildir. Görseller kendi GPU'muzda (Z-Image) üretildi: depolamada `path` (imzalı adresle sunulur)
+ * ya da sitede `url` (720×1280, dikey).
+ * Her avatarın kendi sahnesi vardır (stüdyo, saha, ofis…); editör sahne tarifini değiştirebilir.
+ */
+export const AVATAR_PRESETS = [
+  { id: 'selin', name: 'Selin', look: 'Ana haber spikeri', gender: 'kadin', url: '/ai-studio/sunucu-1.jpg', path: null, scene: 'studio' },
+  { id: 'kerem', name: 'Kerem', look: 'Akşam bülteni', gender: 'erkek', url: null, path: 'ai-studio/out/ajaba62727bd6df7b4/gorsel-2.jpg', scene: 'studio' },
+  { id: 'zeynep', name: 'Zeynep', look: 'Saha muhabiri', gender: 'kadin', url: null, path: 'ai-studio/out/aj151207b862273964/gorsel-1.jpg', scene: 'street' },
+  { id: 'emre', name: 'Emre', look: 'Saha muhabiri', gender: 'erkek', url: null, path: 'ai-studio/out/aj94777e3116a441b9/gorsel-2.jpg', scene: 'street' },
+  { id: 'aylin', name: 'Aylin', look: 'Ekonomi yorumcusu', gender: 'kadin', url: null, path: 'ai-studio/out/aj2347f52064bd980d/gorsel-2.jpg', scene: 'office' },
+  { id: 'baris', name: 'Barış', look: 'Spor sunucusu', gender: 'erkek', url: null, path: 'ai-studio/out/aj7cb03c79b7ccaf20/gorsel-2.jpg', scene: 'sport' },
+  { id: 'defne', name: 'Defne', look: 'Kültür-sanat, yaşam', gender: 'kadin', url: null, path: 'ai-studio/out/aj696684aeea3fa1a7/gorsel-2.jpg', scene: 'lifestyle' },
+  { id: 'hakan', name: 'Hakan', look: 'Kıdemli yorumcu', gender: 'erkek', url: null, path: 'ai-studio/out/ajdf68c1213435630e/gorsel-2.jpg', scene: 'office' },
+  { id: 'ece', name: 'Ece', look: 'Teknoloji sunucusu', gender: 'kadin', url: null, path: 'ai-studio/out/aj2ed6f85bd852f28e/gorsel-2.jpg', scene: 'tech' },
+] as const
+export type AvatarPreset = (typeof AVATAR_PRESETS)[number]
+export type AvatarPresetId = AvatarPreset['id']
+
+/** Avatarın sahnesine göre varsayılan hareket / ortam tarifi (InfiniteTalk istemi). */
+export const AVATAR_SCENE_PROMPT: Record<AvatarPreset['scene'], string> = {
+  studio: 'A professional TV news presenter speaking to the camera in a modern news studio, natural head movement, calm hand gestures, soft studio lighting',
+  street: 'A field reporter speaking to the camera outdoors on a city street, natural head movement, light breeze, daylight, handheld news camera feel',
+  office: 'An expert commentator speaking to the camera in a calm modern office, thoughtful expression, small hand gestures, warm soft light',
+  sport: 'An energetic sports presenter speaking to the camera in a sports studio, lively expression, confident hand gestures, bright lighting',
+  lifestyle: 'A friendly culture and lifestyle presenter speaking to the camera in a bright cozy set, warm smile, relaxed gestures, soft daylight',
+  tech: 'A tech news presenter speaking to the camera in a sleek modern studio with screens, clear articulation, subtle gestures, cool lighting',
+}
+
+export const isNewsId = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9_-]{4,64}$/.test(v)
+
+/**
+ * HABERE AI GÖRÜNTÜ (b-roll): haberin konusuna göre üretilen temsili 5 sn'lik klipler.
+ * Haber belgesinde `aiBroll` listesi; haber videosunda «Temsili görüntü · AI» etiketiyle kullanılır.
+ */
+export type NewsAiBroll = { path: string; prompt: string; jobId: string; at: number }
+export const AI_BROLL_MAX = 3
+
+/** Habere bağlı klip listesine yeni klip ekle (en yeni başta, en çok AI_BROLL_MAX). */
+export function addBroll(list: unknown, clip: NewsAiBroll): NewsAiBroll[] {
+  const cur = Array.isArray(list) ? (list as NewsAiBroll[]).filter((x) => x && typeof x.path === 'string' && x.path !== clip.path) : []
+  return [clip, ...cur].slice(0, AI_BROLL_MAX)
+}
+
+export const avatarPreset = (id: unknown): AvatarPreset | null => AVATAR_PRESETS.find((p) => p.id === id) ?? null
+
 export interface AiJobInput {
   /** tts / avatar: okunacak metin. image: görsel tarifi. */
   text: string
@@ -89,6 +136,10 @@ export interface AiJobInput {
   count?: number
   /** avatar: portre kaynağı — Storage yolu (ai-studio/… ya da characters/…) veya null → varsayılan sunucu */
   imagePath?: string | null
+  /** video: habere AI görüntü (b-roll) — bitince habere bağlanır */
+  newsId?: string | null
+  /** avatar: hazır galeri avatarı (imagePath yoksa) */
+  presetId?: AvatarPresetId | null
   /** avatar: sahne tarifi (İngilizce daha iyi) */
   prompt?: string
   /** avatar: hızlı (480p) */
@@ -202,7 +253,8 @@ export function parseJobRequest(body: Record<string, unknown>): ParsedJob {
     if (text.length < 3) return { ok: false, error: 'Video tarifini yazın' }
     const imagePath = parseImagePath(body.imagePath)
     if (imagePath === false) return { ok: false, error: 'Geçersiz başlangıç resmi' }
-    return { ok: true, type, input: { text, imagePath, videoSize: videoSize(body.videoSize), videoQuality: body.videoQuality === 'iyi' ? 'iyi' : 'hizli' } }
+    const newsId = typeof body.newsId === 'string' && isNewsId(body.newsId) ? body.newsId : null
+    return { ok: true, type, input: { text, imagePath, videoSize: videoSize(body.videoSize), videoQuality: body.videoQuality === 'iyi' ? 'iyi' : 'hizli', ...(newsId ? { newsId } : {}) } }
   }
   if (type === 'film') {
     const text = clean(body.text, AI_LIMITS.filmStory)
@@ -237,10 +289,17 @@ export function parseJobRequest(body: Record<string, unknown>): ParsedJob {
     if (!isAllowedImagePath(body.imagePath)) return { ok: false, error: 'Geçersiz portre' }
     imagePath = body.imagePath
   }
-  const prompt = clean(body.prompt, AI_LIMITS.avatarPrompt) || DEFAULT_AVATAR_PROMPT
+  let presetId: AvatarPresetId | null = null
+  if (!imagePath && body.presetId != null && body.presetId !== '') {
+    const p = avatarPreset(body.presetId)
+    if (!p) return { ok: false, error: 'Geçersiz avatar' }
+    presetId = p.id
+  }
+  const preset = avatarPreset(presetId)
+  const prompt = clean(body.prompt, AI_LIMITS.avatarPrompt) || (preset ? AVATAR_SCENE_PROMPT[preset.scene] : DEFAULT_AVATAR_PROMPT)
   const v = parseVoiceId(body.voiceId)
   if (v === false) return { ok: false, error: 'Geçersiz ses' }
-  return { ok: true, type: 'avatar', input: { text, imagePath, prompt, quality: 'hizli', voiceId: v } }
+  return { ok: true, type: 'avatar', input: { text, imagePath, presetId, prompt, quality: 'hizli', voiceId: v } }
 }
 
 /**

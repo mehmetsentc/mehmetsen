@@ -7,8 +7,8 @@
  * Yalnız sosyal hesap / medya yöneticileri.
  */
 import { json, readJsonBody, requireAccountManager } from '@/lib/social/accounts/connect/routeHelpers'
-import { isAiJobId, parseJobRequest, estimateSeconds } from '@/lib/aiStudio/model'
-import { planFilm } from '@/lib/aiStudio/filmPlan'
+import { AVATAR_PRESETS, isAiJobId, isNewsId, type NewsAiBroll, parseJobRequest, estimateSeconds } from '@/lib/aiStudio/model'
+import { planBroll, planFilm } from '@/lib/aiStudio/filmPlan'
 import { getBalance, runpodConfigured } from '@/lib/aiStudio/runpod'
 import {
   cancelJob,
@@ -23,6 +23,7 @@ import {
   siteBase,
   withUrls,
   DEFAULT_PRESENTER_URL,
+  presetImageUrl,
 } from '@/lib/aiStudio/store'
 
 export const runtime = 'nodejs'
@@ -40,6 +41,10 @@ export async function GET(request: Request) {
     configured ? getBalance() : Promise.resolve(null),
     listVoices().catch(() => []),
   ])
+  // AVATAR GALERİSİ: hazır özgün sunucular + Karakter Stüdyosu'nda onaylı, resmi olan karakterler
+  const chars = await import('@/lib/characters/characterStore')
+    .then((m) => m.listCharacters({ status: 'onayli' }))
+    .catch(() => [])
   return json({
     configured,
     gpu: wd && 'gpu' in wd ? wd.gpu : null,
@@ -47,6 +52,11 @@ export async function GET(request: Request) {
     jobs: await withUrls(jobs),
     balance,
     presenterUrl,
+    avatars: await Promise.all(AVATAR_PRESETS.map(async (p) => ({ id: p.id, name: p.name, look: p.look, gender: p.gender, url: await presetImageUrl(p.id, 12 * 60).catch(() => '') }))),
+    characters: chars
+      .filter((c) => c.image)
+      .slice(0, 60)
+      .map((c) => ({ id: c.id, name: c.name, role: c.role, path: c.image!.path, url: c.image!.url })),
     voices: voices.filter((v) => v.status === 'onayli').map((v) => ({ id: v.id, name: v.name, gender: v.gender })),
   })
 }
@@ -97,6 +107,57 @@ export async function POST(request: Request) {
     } catch (e) {
       return json({ error: (e as Error).message, code: 'plan' }, 422)
     }
+  }
+  // HABERE AI GÖRÜNTÜ (b-roll): haberin konusuna göre temsili klipler üret / listele / kaldır
+  if (action === 'broll' || action === 'broll-state' || action === 'broll-remove') {
+    const newsId = body.newsId
+    if (!isNewsId(newsId)) return json({ error: 'Haber seçilmedi', code: 'invalid' }, 400)
+    const { getAdminFirestore } = await import('@/lib/firebase/admin')
+    const { Collections } = await import('@/lib/firebase/collections')
+    const ref = getAdminFirestore().collection(Collections.NEWS).doc(newsId)
+    const snap = await ref.get()
+    if (!snap.exists) return json({ error: 'Haber bulunamadı', code: 'invalid' }, 404)
+    const d = snap.data() as Record<string, unknown>
+    const clips = (Array.isArray(d.aiBroll) ? d.aiBroll : []) as NewsAiBroll[]
+    if (action === 'broll-remove') {
+      const path = typeof body.path === 'string' ? body.path : ''
+      await ref.update({ aiBroll: clips.filter((c) => c.path !== path) })
+      return json({ ok: true })
+    }
+    const { reelSourceFromDoc } = await import('@/lib/reels/reelService')
+    const { avoidIncidentFootage } = await import('@/lib/social/sensitiveNews')
+    const src = reelSourceFromDoc(d)
+    const sensitive = avoidIncidentFootage({ title: src.headline, summary: src.summary })
+    if (action === 'broll') {
+      if (sensitive) return json({ error: 'Hassas haber: AI ile temsili görüntü üretilmez', code: 'invalid' }, 400)
+      const n = Math.max(1, Math.min(3, Number(body.count) || 2))
+      let shots: string[]
+      try {
+        shots = await planBroll({ headline: src.headline, summary: src.summary, category: src.category, place: src.place }, n)
+      } catch (e) {
+        return json({ error: (e as Error).message, code: 'plan' }, 422)
+      }
+      const jobs = []
+      for (const text of shots) {
+        const p = parseJobRequest({ type: 'video', text, videoSize: 'dikey', videoQuality: 'hizli', newsId })
+        if (p.ok) jobs.push(await createJob(auth.ctx.uid, p.type, p.input))
+      }
+      let gpuError: string | null = null
+      try {
+        await ensureGpu(siteBase(request))
+      } catch (e) {
+        gpuError = (e as Error).message
+      }
+      return json({ jobs, gpuError, estimateSec: jobs.length * estimateSeconds('video', { text: '', videoQuality: 'hizli' }) })
+    }
+    // durum: bağlı klipler + bu haber için süren işler
+    const { readUrl, listJobs } = await import('@/lib/aiStudio/store')
+    const [urls, recent] = await Promise.all([Promise.all(clips.map((c) => readUrl(c.path, 120).catch(() => ''))), listJobs(40)])
+    return json({
+      sensitive,
+      clips: clips.map((c, i) => ({ ...c, url: urls[i] })),
+      jobs: recent.filter((j) => j.input.newsId === newsId && (j.status === 'sirada' || j.status === 'calisiyor' || j.status === 'hata')).map((j) => ({ id: j.id, status: j.status, progress: j.progress, message: j.message, error: j.error, text: j.input.text })),
+    })
   }
   if (action === 'gpu-start') {
     try {

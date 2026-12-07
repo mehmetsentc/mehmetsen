@@ -80,3 +80,39 @@ export async function translateLines(lines: string[], lang: TranslateLang): Prom
   }
   return out
 }
+
+/**
+ * HABERE AI GÖRÜNTÜ (b-roll): haberin konusuna uygun TEMSİLİ çekim tarifleri (İngilizce, Wan 2.2).
+ * Olayın kendisi canlandırılmaz; gerçek kişi, marka, yazı, şiddet / kaza / yaralı gösterilmez.
+ */
+export async function planBroll(news: { headline: string; summary: string; category: string; place?: string | null }, n = 2): Promise<string[]> {
+  if (!getDeepSeekApiKey()) throw new Error('Metin modeli bağlı değil')
+  const want = Math.max(1, Math.min(3, n))
+  const text = await deepseekChatCompletion({
+    messages: [
+      {
+        role: 'system',
+        content:
+          'You write prompts for 5-second AI-generated REPRESENTATIVE b-roll shots for a news video (Wan 2.2 text-to-video). ' +
+          'Show the general topic or setting (e.g. city street in rain, stock exchange floor, wheat field, hospital corridor from outside, football stadium stands), ' +
+          'NEVER recreate the specific event itself. Strict rules: no real or identifiable people, no politicians or celebrities, faces only at a distance or from behind; ' +
+          'no injuries, blood, violence, weapons, accidents, fire victims or crime scenes; no logos, brands, flags with text, readable text, signs or screens with words; ' +
+          'no children in danger. Prefer Turkish settings when the story is in Türkiye. Each prompt: one sentence of 25-45 words with subject, setting, light, camera move, cinematic news b-roll. ' +
+          'Return ONLY JSON {"shots": ["...", "..."]}.',
+      },
+      {
+        role: 'user',
+        content: `Headline: ${news.headline.slice(0, 200)}\nSummary: ${news.summary.slice(0, 700)}\nCategory: ${news.category}${news.place ? `\nPlace: ${news.place}` : ''}\nNumber of shots: ${want}`,
+      },
+    ],
+    temperature: 0.6,
+    maxTokens: 900,
+    timeoutMs: 30_000,
+    jsonMode: true,
+    telemetry: { agentName: 'ai_studio_broll', operation: 'plan_broll' },
+  })
+  const raw = jsonOf(text) as { shots?: unknown } | null
+  const shots = Array.isArray(raw?.shots) ? raw!.shots.filter((x): x is string => typeof x === 'string').map((x) => x.replace(/\s+/g, ' ').trim().slice(0, AI_LIMITS.videoPrompt)).filter((x) => x.length >= 20) : []
+  if (!shots.length) throw new Error('AI bu haber için görüntü tarifi çıkaramadı')
+  return shots.slice(0, want)
+}

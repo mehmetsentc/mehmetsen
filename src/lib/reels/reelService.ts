@@ -86,6 +86,8 @@ function str(v: unknown): string {
 }
 
 export type ReelSource = {
+  /** HABERE AI GÖRÜNTÜ: habere bağlı temsili AI klipleri (depolama yolları; «Temsili görüntü · AI» etiketiyle) */
+  aiBroll?: string[]
   headline: string
   summary: string
   /** REELS-13: the article body as plain text (≤ NEWS_BODY_MAX), source of the anchor script. */
@@ -179,7 +181,17 @@ export function reelSourceFromDoc(d: Record<string, unknown>, policy: { alwaysUs
     breaking: d.isBreaking === true || categoryId === 'son-dakika',
     postType: str(d.postType) || null,
     citySlug: citySlugOf(d, TURKISH_PROVINCES),
+    aiBroll: aiBrollPaths(d),
   }
+}
+
+/** Habere bağlı AI klip yolları (en çok 3; yalnız AI Stüdyo çıktıları). */
+export function aiBrollPaths(d: Record<string, unknown>): string[] {
+  if (!Array.isArray(d.aiBroll)) return []
+  return (d.aiBroll as Array<{ path?: unknown }>)
+    .map((x) => (x && typeof x.path === 'string' ? x.path : ''))
+    .filter((p) => /^ai-studio\/out\/[A-Za-z0-9_-]+\/video\.mp4$/.test(p))
+    .slice(0, 3)
 }
 
 async function fetchBytes(url: string): Promise<Buffer> {
@@ -943,6 +955,22 @@ async function sceneMediaFor(src: ReelSource, newsId: string, first: ReelMedia, 
     const urls = [src.imageUrl, ...(src.imageUrls ?? [])].filter((u): u is string => !!u).slice(0, 8)
     const got = await Promise.allSettled(urls.map((u) => fetchBytes(u)))
     for (const g of got) if (g.status === 'fulfilled') list.push({ kind: 'image', data: g.value })
+  }
+  // HABERE AI GÖRÜNTÜ: haberin kendi videosu yoksa temsili AI klipleri fotoğrafların arasına girer
+  // (hassas haberde kullanılmaz; sahnede «Temsili görüntü · AI» yazar)
+  if (src.aiBroll?.length && !avoidIncidentFootage({ title: src.headline, summary: src.summary })) {
+    const { readUrl } = await import('@/lib/aiStudio/store')
+    let at = Math.min(1, list.length)
+    for (const [i, path] of src.aiBroll.entries()) {
+      const url = await readUrl(path, 60).catch(() => null)
+      const got = url ? await prepareSourceVideo({ url, origin: 'nahaber', hls: false, tag: `${newsId}-ai${i}`, storeKey: null }).catch(() => null) : null
+      if (!got?.ok) continue
+      tmps.push(got.path)
+      const pm = await probeMedia(ffmpeg, got.path)
+      if (pm.duration < 1) continue
+      list.splice(at, 0, { kind: 'video', path: got.path, duration: pm.duration, hasAudio: false, ai: true, ...(pm.width ? { width: pm.width, height: pm.height } : {}) })
+      at = Math.min(list.length, at + 2)
+    }
   }
   return { list, tmps }
 }

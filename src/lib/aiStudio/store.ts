@@ -5,7 +5,10 @@ import 'server-only'
  */
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { getAdminFirestore, getAdminStorage } from '@/lib/firebase/admin'
+import { Collections } from '@/lib/firebase/collections'
 import {
+  addBroll,
+  avatarPreset,
   EMPTY_GPU,
   GPU_TIMING,
   shouldShutdown,
@@ -192,6 +195,13 @@ export async function cancelJob(id: string): Promise<boolean> {
 }
 
 /** Tarayıcıda oynatmak için kısa ömürlü okuma bağlantısı. */
+/** Hazır avatarın görsel adresi (depolamadaysa imzalı). */
+export async function presetImageUrl(id: unknown, minutes: number): Promise<string> {
+  const p = avatarPreset(id)
+  if (p?.path) return readUrl(p.path, minutes)
+  return p?.url ?? DEFAULT_PRESENTER_URL
+}
+
 export async function readUrl(path: string, minutes = 120): Promise<string> {
   const [url] = await bucket().file(path).getSignedUrl({ action: 'read', expires: Date.now() + minutes * 60_000 })
   return url
@@ -272,7 +282,7 @@ export async function claimJob(podId: string): Promise<ClaimedJob | null> {
   const plan = outputPlan(job)
   const uploads = await Promise.all(plan.map(async (o) => ({ ...o, url: await writeUrl(o.path, o.contentType) })))
   let imageUrl: string | null = null
-  if (job.type === 'avatar') imageUrl = job.input.imagePath ? await readUrl(job.input.imagePath, 60) : DEFAULT_PRESENTER_URL
+  if (job.type === 'avatar') imageUrl = job.input.imagePath ? await readUrl(job.input.imagePath, 60) : await presetImageUrl(job.input.presetId, 60)
   else if ((job.type === 'video' || job.type === 'film') && job.input.imagePath) imageUrl = await readUrl(job.input.imagePath, 12 * 60)
   let sourceVideoUrl: string | null = null
   if (job.type === 'ceviri') {
@@ -319,6 +329,18 @@ export async function completeJob(id: string, podId: string, gpuSeconds: number,
   const outputs = outputPlan(j).filter((o) => uploaded.includes(o.path))
   await ref.update({ status: 'hazir', progress: 1, message: null, outputs, finishedAt: Date.now(), gpuSeconds: Math.round(gpuSeconds) })
   await patchGpu({ lastActivityAt: Date.now() })
+  // HABERE AI GÖRÜNTÜ: klip habere bağlanır (haber videosunda temsili görüntü olarak kullanılır)
+  const clip = j.type === 'video' && j.input.newsId ? outputs.find((o) => o.path.endsWith('.mp4')) : null
+  if (clip && j.input.newsId) {
+    const newsRef = db().collection(Collections.NEWS).doc(j.input.newsId)
+    await db()
+      .runTransaction(async (tx) => {
+        const n = await tx.get(newsRef)
+        if (!n.exists) return
+        tx.update(newsRef, { aiBroll: addBroll(n.get('aiBroll'), { path: clip.path, prompt: j.input.text.slice(0, 300), jobId: id, at: Date.now() }) })
+      })
+      .catch((e) => console.warn('[ai-studio] b-roll habere bağlanamadı', j.input.newsId, e instanceof Error ? e.message : e))
+  }
 }
 
 export async function failJob(id: string, podId: string, error: string): Promise<void> {

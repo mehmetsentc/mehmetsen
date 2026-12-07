@@ -17,6 +17,8 @@ import {
   AI_JOB_LABEL,
   AI_LIMITS,
   AI_STATUS_LABEL,
+  AVATAR_SCENE_PROMPT,
+  avatarPreset,
   DEFAULT_AVATAR_PROMPT,
   IMAGE_SIZES,
   TRANSLATE_LANGS,
@@ -52,6 +54,8 @@ type StateResp = {
   jobs: JobRow[]
   balance: { balance: number; spendPerHr: number } | null
   presenterUrl: string | null
+  avatars?: Array<{ id: string; name: string; look: string; gender: 'kadin' | 'erkek'; url: string }>
+  characters?: Array<{ id: string; name: string; role: string; path: string; url: string }>
   voices?: Array<{ id: string; name: string; gender: 'kadin' | 'erkek' }>
 }
 
@@ -81,6 +85,8 @@ export function AiStudio() {
   const [size, setSize] = useState<ImageSize>('dikey')
   const [count, setCount] = useState(2)
   const [portrait, setPortrait] = useState<{ path: string; preview: string } | null>(null)
+  // AVATAR GALERİSİ: hazır avatar (portre yüklenmemişse)
+  const [presetId, setPresetId] = useState<string>('selin')
   const [voiceId, setVoiceId] = useState('')
   // video / film / çeviri
   const [vSize, setVSize] = useState<VideoSize>('dikey')
@@ -128,7 +134,7 @@ export function AiStudio() {
     const body: Record<string, unknown> = { action: 'job', type: tab, text }
     if (tab !== 'image' && tab !== 'video' && voiceId && !(tab === 'ceviri' && ownVoice)) body.voiceId = voiceId
     if (tab === 'image') Object.assign(body, { size, count })
-    if (tab === 'avatar') Object.assign(body, { imagePath: portrait?.path ?? null, prompt: prompt || undefined })
+    if (tab === 'avatar') Object.assign(body, { imagePath: portrait?.path ?? null, presetId: portrait ? null : presetId, prompt: prompt || undefined })
     if (tab === 'video') Object.assign(body, { imagePath: portrait?.path ?? null, videoSize: vSize, videoQuality: vQuality })
     if (tab === 'film') Object.assign(body, { imagePath: portrait?.path ?? null, videoSize: vSize, character: character || undefined, scenes: scenes ?? undefined })
     if (tab === 'ceviri') Object.assign(body, { videoItemId: srcVideo?.id, lang, ownVoice, consent })
@@ -372,8 +378,66 @@ export function AiStudio() {
             {tab === 'avatar' ? (
               <label className="block text-sm">
                 Sahne tarifi (isteğe bağlı, İngilizce daha iyi)
-                <input value={prompt} onChange={(e) => setPrompt(e.target.value)} maxLength={AI_LIMITS.avatarPrompt} className={cn(field, 'mt-1')} placeholder={DEFAULT_AVATAR_PROMPT} />
+                <input value={prompt} onChange={(e) => setPrompt(e.target.value)} maxLength={AI_LIMITS.avatarPrompt} className={cn(field, 'mt-1')} placeholder={!portrait && avatarPreset(presetId) ? AVATAR_SCENE_PROMPT[avatarPreset(presetId)!.scene] : DEFAULT_AVATAR_PROMPT} />
               </label>
+            ) : null}
+
+            {usesImage && (tab === 'avatar' ? (st.avatars?.length ?? 0) + (st.characters?.length ?? 0) > 0 : (st.characters?.length ?? 0) > 0) ? (
+              <div className="text-sm">
+                <div className="mb-1 font-medium">{tab === 'avatar' ? 'Avatar seçin' : 'Karakterlerimizden seçin (isteğe bağlı)'}</div>
+                <div className="grid grid-cols-4 gap-2 sm:grid-cols-6 lg:grid-cols-8" role="listbox" aria-label="Avatar galerisi">
+                  {tab === 'avatar'
+                    ? (st.avatars ?? []).map((a) => {
+                        const on = !portrait && presetId === a.id
+                        return (
+                          <button
+                            key={a.id}
+                            type="button"
+                            role="option"
+                            aria-selected={on}
+                            title={`${a.name} — ${a.look}`}
+                            onClick={() => {
+                              setPortrait(null)
+                              setPresetId(a.id)
+                            }}
+                            className={cn('group overflow-hidden rounded-lg border-2 text-left transition', on ? 'border-red-600' : 'border-transparent hover:border-[rgb(var(--color-border))]')}
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={a.url} alt={a.name} loading="lazy" className="aspect-[9/16] w-full object-cover" />
+                            <div className="truncate px-1 py-0.5 text-[11px] font-semibold">{a.name}</div>
+                            <div className={cn('truncate px-1 pb-1 text-[10px]', muted)}>{a.look}</div>
+                          </button>
+                        )
+                      })
+                    : null}
+                  {(st.characters ?? []).map((c) => {
+                    const on = portrait?.path === c.path
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        role="option"
+                        aria-selected={on}
+                        title={`${c.name} (Karakter Stüdyosu)`}
+                        onClick={() => setPortrait(on ? null : { path: c.path, preview: c.url })}
+                        className={cn('overflow-hidden rounded-lg border-2 text-left transition', on ? 'border-red-600' : 'border-transparent hover:border-[rgb(var(--color-border))]')}
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={c.url} alt={c.name} loading="lazy" className="aspect-[9/16] w-full object-cover" />
+                        <div className="truncate px-1 py-0.5 text-[11px] font-semibold">{c.name}</div>
+                        <div className={cn('truncate px-1 pb-1 text-[10px]', muted)}>Karakter</div>
+                      </button>
+                    )
+                  })}
+                </div>
+                <p className={cn('mt-1 text-xs', muted)}>
+                  Hazır avatarlar tamamen AI ile üretilmiş özgün sunuculardır. Yeni karakter için{' '}
+                  <Link href="/admin/karakter-studyosu" className="underline">
+                    Karakter Stüdyosu
+                  </Link>
+                  ; onaylanan karakterler burada görünür.
+                </p>
+              </div>
             ) : null}
 
             <button type="button" disabled={!!busy || !st.configured || !canSubmit} onClick={() => void submit()} className={cn(btn, 'bg-red-600 text-white')}>
@@ -386,9 +450,9 @@ export function AiStudio() {
             <div className="space-y-2">
               <div className="text-sm font-medium">{tab === 'avatar' ? 'Portre' : tab === 'film' ? 'Karakter resmi (isteğe bağlı)' : 'Başlangıç resmi (isteğe bağlı)'}</div>
               <div className="aspect-[9/16] w-full overflow-hidden rounded-lg bg-[rgb(var(--color-bg))]">
-                {portrait?.preview || (tab === 'avatar' && st.presenterUrl) ? (
+                {portrait?.preview || (tab === 'avatar' && (st.avatars?.find((a) => a.id === presetId)?.url || st.presenterUrl)) ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={portrait?.preview || st.presenterUrl || ''} alt={tab === 'avatar' ? 'Avatar portresi' : 'Başlangıç resmi'} className="h-full w-full object-cover" />
+                  <img src={portrait?.preview || (tab === 'avatar' ? st.avatars?.find((a) => a.id === presetId)?.url || st.presenterUrl : '') || ''} alt={tab === 'avatar' ? 'Avatar portresi' : 'Başlangıç resmi'} className="h-full w-full object-cover" />
                 ) : (
                   <div className={cn('flex h-full items-center justify-center p-3 text-center text-xs', muted)}>{tab === 'avatar' ? 'Varsayılan sunucu' : 'Resim yok — video yalnız tariften üretilir'}</div>
                 )}
@@ -399,7 +463,7 @@ export function AiStudio() {
                   {busy === 'upload' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />} {tab === 'avatar' ? 'Portre yükle' : 'Resim yükle'}
                 </button>
                 {portrait ? (
-                  <button type="button" aria-label={tab === 'avatar' ? 'Varsayılan sunucuya dön' : 'Resmi kaldır'} onClick={() => setPortrait(null)} className={cn(btn, 'border border-[rgb(var(--color-border))] px-2')}>
+                  <button type="button" aria-label={tab === 'avatar' ? 'Galeriden avatara dön' : 'Resmi kaldır'} onClick={() => setPortrait(null)} className={cn(btn, 'border border-[rgb(var(--color-border))] px-2')}>
                     <X className="h-4 w-4" />
                   </button>
                 ) : null}

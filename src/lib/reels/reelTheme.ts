@@ -823,6 +823,23 @@ export function drawAiVoiceBadge(ctx: SKRSContext2D, alpha = 1, x = SAFE.x - 30 
   ctx.restore()
 }
 
+/** HABERE AI GÖRÜNTÜ: temsili AI klibi oynarken görünen şeffaflık etiketi. */
+export const AI_FOOTAGE_LABEL = 'Temsili görüntü · AI'
+export function drawAiFootageBadge(ctx: SKRSContext2D, alpha = 1, x = SAFE.x - 30, cy = 44 + 84 + 40): void {
+  if (alpha <= 0) return
+  ctx.save()
+  ctx.globalAlpha *= alpha
+  ctx.font = `22px ${FONT_MD}`
+  ctx.textBaseline = 'middle'
+  const tw = ctx.measureText(AI_FOOTAGE_LABEL).width
+  roundRectPath(ctx, x, cy - 19, tw + 28, 38, 19)
+  ctx.fillStyle = 'rgba(0,0,0,0.55)'
+  ctx.fill()
+  ctx.fillStyle = 'rgba(255,255,255,0.95)'
+  ctx.fillText(AI_FOOTAGE_LABEL, x + 14, cy + 1)
+  ctx.restore()
+}
+
 export function newCanvas(): { canvas: Canvas; ctx: SKRSContext2D } {
   const canvas = createCanvas(REEL_W, REEL_H)
   return { canvas, ctx: canvas.getContext('2d') }

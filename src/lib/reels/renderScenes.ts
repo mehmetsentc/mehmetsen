@@ -19,7 +19,7 @@ import { REEL_FPS, REEL_H, REEL_W, wrapLines } from './timeline'
 import { audioFilterGraph, readWav, writeWav } from './audio'
 import {
   FONT_XB, OUTRO_SECONDS, RED, SAFE, WHITE,
-  bedPath, drawAiVoiceBadge, drawCover, endCard, ensureFonts, loadBrand, newCanvas, resolveFfmpegPath, resolveMusic, signatureBrand, span, spawnEncoder,
+  bedPath, drawAiFootageBadge, drawAiVoiceBadge, drawCover, endCard, ensureFonts, loadBrand, newCanvas, resolveFfmpegPath, resolveMusic, signatureBrand, span, spawnEncoder,
 } from './reelTheme'
 import { drawFitted, focusOf } from './renderCategory'
 import { alignScenesToVoice, planScenes, sceneSentences, type SceneMediaInfo } from './scenePlan'
@@ -30,7 +30,7 @@ import { jobProgress } from '@/lib/jobs/jobContext'
 import { KONUM_INTRO_SECONDS, buildKonumMap, drawKonumBadge, drawKonumIntro, drawKonumLens } from './konumMap'
 
 export type SceneMedia =
-  | { kind: 'video'; path: string; duration: number; hasAudio: boolean; width?: number; height?: number }
+  | { kind: 'video'; path: string; duration: number; hasAudio: boolean; width?: number; height?: number; /** temsili AI klibi (etiketlenir) */ ai?: boolean }
   | { kind: 'image'; data: Buffer }
 
 const TEXT_X = 60
@@ -367,6 +367,12 @@ export async function renderScenes(
         if (voiced && input.aiVoiceLabel !== false) {
           if (konumOn) drawAiVoiceBadge(ctx, 1, SAFE.x - 30, 44 + 84 + 40)
           else drawAiVoiceBadge(ctx)
+        }
+        // HABERE AI GÖRÜNTÜ: temsili klip oynarken şeffaflık etiketi (olayın kendi görüntüsü sanılmasın)
+        const curMedia = input.sceneMedia[sc.media]
+        if (curMedia?.kind === 'video' && curMedia.ai) {
+          const fade = Math.min(span(t, sc.start, sc.start + 0.25), si < scenes.length - 1 ? 1 - span(t, sc.start + sc.dur - 0.2, sc.start + sc.dur) : 1)
+          drawAiFootageBadge(ctx, fade, SAFE.x - 30, 44 + 84 + 40 + (konumOn && voiced && input.aiVoiceLabel !== false ? 48 : 0))
         }
 
         // sahne cümlesi: belirir, yukarı kayar; sahne sonunda söner

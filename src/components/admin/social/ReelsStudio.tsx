@@ -14,6 +14,7 @@ import { ArrowDown, ArrowLeft, ArrowUp, Check, ChevronRight, Clapperboard, Setti
 import { auth } from '@/lib/firebase/auth'
 import { cn } from '@/lib/utils'
 import { ManualShareFlow } from './ManualShareFlow'
+import { AiBrollBox } from './AiBrollBox'
 import { ReelsVideoPicker, type PickedVideo } from './ReelsVideoPicker'
 import { MediaProjectStudio } from './MediaProjectStudio'
 import { StoryStudioPro } from './StoryStudioPro'
@@ -992,6 +993,9 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                         setResult(null)
                       }}
                     />
+                  ) : null}
+                  {mode !== 'upload' && picked && single ? (
+                    <AiBrollBox key={picked.newsId} newsId={picked.newsId} hasOwnVideo={picked.videoKind === 'file'} onChange={() => setResult(null)} />
                   ) : null}
                   <TemplatePicker value={template} onChange={setTemplate} suggested={suggestedTpl} lookLabel={categoryCard && picked ? LOOK_LABEL[categoryLook({ categoryId: picked.category, breaking: false, place: picked.city }).id] : null} />
                   {!tplVoice ? (

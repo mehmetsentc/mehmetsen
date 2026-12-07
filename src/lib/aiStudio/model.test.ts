@@ -74,3 +74,35 @@ describe('aiStudio shouldShutdown', () => {
     expect(shouldShutdown(pod({ lastSeenAt: T + GPU_TIMING.maxBusyLifetimeMs }), T + GPU_TIMING.maxBusyLifetimeMs + 1, true)).toBe('Azami açık kalma süresi doldu')
   })
 })
+
+describe('AVATAR GALERİSİ', () => {
+  it('hazır avatar seçilir; portre yüklenmişse portre öncelikli; uydurma avatar reddedilir', async () => {
+    const { parseJobRequest, AVATAR_PRESETS, AVATAR_SCENE_PROMPT } = await import('./model')
+    const ok = parseJobRequest({ type: 'avatar', text: 'Merhaba', presetId: 'zeynep' })
+    expect(ok.ok && ok.input.presetId).toBe('zeynep')
+    expect(ok.ok && ok.input.prompt).toBe(AVATAR_SCENE_PROMPT.street)
+    const withImg = parseJobRequest({ type: 'avatar', text: 'Merhaba', presetId: 'zeynep', imagePath: 'characters/abc/x.png' })
+    expect(withImg.ok && withImg.input.presetId).toBeNull()
+    expect(parseJobRequest({ type: 'avatar', text: 'Merhaba', presetId: 'yok' }).ok).toBe(false)
+    expect(new Set(AVATAR_PRESETS.map((p) => p.id)).size).toBe(AVATAR_PRESETS.length)
+  })
+})
+
+describe('HABERE AI GÖRÜNTÜ', () => {
+  it('klip listesi en yeni başta, tekrar yok, en çok 3', async () => {
+    const { addBroll } = await import('./model')
+    const c = (n: number) => ({ path: `ai-studio/out/j${n}/video.mp4`, prompt: 'p', jobId: `j${n}`, at: n })
+    let l = addBroll(undefined, c(1))
+    l = addBroll(l, c(2))
+    l = addBroll(l, c(2))
+    l = addBroll(l, c(3))
+    l = addBroll(l, c(4))
+    expect(l.map((x) => x.jobId)).toEqual(['j4', 'j3', 'j2'])
+  })
+  it('video işi haber kimliği taşır; geçersiz kimlik yok sayılır', () => {
+    const ok = parseJobRequest({ type: 'video', text: 'Rainy street at night', newsId: 'abc123XYZ' })
+    expect(ok.ok && ok.input.newsId).toBe('abc123XYZ')
+    const bad = parseJobRequest({ type: 'video', text: 'Rainy street at night', newsId: '../x' })
+    expect(bad.ok && bad.input.newsId).toBeUndefined()
+  })
+})
