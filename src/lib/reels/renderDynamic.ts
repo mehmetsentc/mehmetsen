@@ -29,7 +29,9 @@ import type { ReelInput, ReelResult } from './renderReel'
 import { focusOf } from './renderCategory'
 import { summaryOptions } from './headlineCard'
 import { sentencesOf } from './director'
-import { drawNewsStyle, flashAlpha, isNewsStyle, slideTransitionOf, transitionSeconds, wordChunks } from './newsStyles'
+import { drawNewsStyle, flashAlpha, isNewsStyle, slideTransitionOf, transitionSeconds, wordChunks, type SlideTransition } from './newsStyles'
+import { CERCEVE_BOX, drawExtraStyle, extraChunking, extraHeadStays, extraPalette, isExtraStyle, TEKNO_CARD } from './newsStyles2'
+import { DOSYA_BOX, KARTPOSTAL_BOX } from './newsStyles3'
 import { WATERMARK as STORY_WATERMARK } from '@/lib/story/storyFfmpeg'
 
 /** REELS-9: text is never cut — the size steps down until the whole headline fits. */
@@ -538,6 +540,9 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
     const clean = textStyle === 'clean'
     // Haber tarzları (Akış / Vurgu / Gazete): kendi yazı düzeni, tarza göre foto geçişi ve video yerleşimi
     const ns = isNewsStyle(textStyle) ? textStyle : null
+    // YENİ HABER TARZLARI (Aralık 2026): Kutulu, Ajans, Çerçeve, Bant, Skor, Magazin, Manşet, Teknoloji
+    const xs = isExtraStyle(textStyle) ? textStyle : null
+    const xPal = xs ? extraPalette(input.category, !!input.breaking, !!input.sensitive) : null
     const endS = END_S
     const hasVoiceWav = !!input.voiceWav && input.voiceWav.length > 44
     // SES-SÜRE: «Standart Haber» (5 sn orijinal ses → seslendirme) bu yoldan gelirse seslendirme ölçülsün diye
@@ -605,7 +610,11 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
     const capSec = spoken ? voiceSec : Math.max(2, endStart - capStart - 0.4)
     const capText = input.captions?.trim() || (spoken ? '' : input.summary?.trim() || '')
     const capWin = capText && textStyle !== 'ticker' && textStyle !== 'intro' ? captionWindows(captionChunks(capText), capStart, capSec) : []
-    const nsChunks = ns ? wordChunks(capWin, ns === 'vurgu' ? 2 : ns === 'akis' ? 3 : 9, ns === 'vurgu' ? 14 : ns === 'akis' ? 22 : 64) : []
+    const nsChunks = ns
+      ? wordChunks(capWin, ns === 'vurgu' ? 2 : ns === 'akis' ? 3 : 9, ns === 'vurgu' ? 14 : ns === 'akis' ? 22 : 64)
+      : xs
+        ? wordChunks(capWin, ...extraChunking(xs))
+        : []
     const sumAt = !spoken
       ? capStart
       : capWin.length > 1
@@ -666,6 +675,13 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
     // yazı bloğunun en üstü: başlık etiketi, özet çizgisi ve en uzun altyazının çizgisi
     const textTop = Math.min(kickY - 32, ruleY - 12, ...caps.map((c) => c.y - 46))
     photoBox = photoBoxFor(textTop)
+    // Çerçeveli Kart / Teknoloji: yatay fotoğraf da kartın içini tam doldurur
+    if (xs === 'cerceve') photoBox = { top: CERCEVE_BOX.top, h: CERCEVE_BOX.h }
+    else if (xs === 'teknoloji') photoBox = { top: TEKNO_CARD.top + TEKNO_CARD.head, h: TEKNO_CARD.h - TEKNO_CARD.head }
+    else if (xs === 'kartpostal') photoBox = { top: KARTPOSTAL_BOX.top, h: KARTPOSTAL_BOX.h }
+    else if (xs === 'dosya') photoBox = { top: DOSYA_BOX.top, h: DOSYA_BOX.h }
+    // Keşif / Rota: manzara fotoğrafı ekranı tam kaplar (bulanık şerit yok)
+    else if (xs === 'kesif' || xs === 'rota') photoBox = { top: 0, h: REEL_H }
     const cat = input.category.toLocaleUpperCase('tr-TR')
     const right = input.breaking ? 'SON DAKİKA' : 'HABER'
     const tickerText = (input.captions?.trim() || input.summary || input.headline).replace(/\s+/g, ' ')
@@ -723,10 +739,22 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
     const slideLen = endStart / nSlides
     // yatay video Akış / Gazete'de kırpılmaz (tam genişlik, bulanık zemin); Vurgu yakın kadraj (doldurur)
     const landscape = !!pm?.width && !!pm?.height && pm.width > pm.height * 1.05
-    const fit = ns && ns !== 'vurgu' && landscape ? { centerY: 0.3 } : !ns && landscape ? { box: photoBox } : undefined
+    // BULANIK ZEMİN: yatay video kırpılmaz; yeni tarzlarda ortada (Çerçeve / Teknoloji'de kartın içinde)
+    const fit = xs && landscape
+      ? xs === 'cerceve'
+        ? { box: { top: CERCEVE_BOX.top, h: CERCEVE_BOX.h } }
+        : xs === 'teknoloji'
+          ? { box: { top: TEKNO_CARD.top + TEKNO_CARD.head, h: TEKNO_CARD.h - TEKNO_CARD.head } }
+          : xs === 'kartpostal'
+            ? { box: { top: KARTPOSTAL_BOX.top, h: KARTPOSTAL_BOX.h } }
+            : xs === 'dosya'
+              ? { box: { top: DOSYA_BOX.top, h: DOSYA_BOX.h } }
+              : { centerY: xs === 'bant' || xs === 'manset' ? 0.4 : 0.45 }
+      : ns && ns !== 'vurgu' && landscape ? { centerY: 0.3 } : !ns && !xs && landscape ? { box: photoBox } : undefined
     const vid = input.media.kind === 'video' ? videoFrames(ffmpeg, input.media.path, frames, REEL_W, REEL_H, fit) : null
-    const slideTr = slideTransitionOf(ns)
-    const trS = ns ? transitionSeconds(slideTr) : SLIDE_FADE_S
+    const slideTr: SlideTransition = xs ? (xs === 'skor' ? 'punch' : xs === 'kutulu' || xs === 'bant' || xs === 'rota' ? 'push' : 'fade') : slideTransitionOf(ns)
+    const styled = !!(ns || xs)
+    const trS = styled ? transitionSeconds(slideTr) : SLIDE_FADE_S
     const vidCanvas = createCanvas(REEL_W, REEL_H)
     const vctx = vidCanvas.getContext('2d')
     const vidData = vctx.createImageData(REEL_W, REEL_H)
@@ -759,7 +787,7 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
         const idx = Math.min(nSlides - 1, Math.floor(Math.min(t, endStart - 0.001) / slideLen))
         const local = clamp01((t - idx * slideLen) / slideLen)
         const fadeIn = idx + 1 < nSlides ? span(t, (idx + 1) * slideLen - trS, (idx + 1) * slideLen) : 0
-        if (ns && slideTr === 'push' && fadeIn > 0) {
+        if (styled && slideTr === 'push' && fadeIn > 0) {
           // itme: eski foto sola kayar, yenisi sağdan girer
           const e = fadeIn * fadeIn * (3 - 2 * fadeIn)
           ctx.save()
@@ -770,7 +798,7 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
           ctx.translate(REEL_W * (1 - e), 0)
           drawSlide(ctx, slides[idx + 1]!, 0)
           ctx.restore()
-        } else if (ns && slideTr === 'punch' && fadeIn > 0) {
+        } else if (styled && slideTr === 'punch' && fadeIn > 0) {
           // yakınlaşarak geçiş + beyaz flaş
           if (fadeIn < 0.5) drawSlide(ctx, slides[idx]!, local + fadeIn)
           else {
@@ -797,6 +825,34 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
       }
       else brandBackground(ctx, brand, t, p, accent, input.category)
 
+      if (xs) {
+        drawExtraStyle(ctx, {
+          t,
+          style: xs,
+          headline: input.headline,
+          category: input.category,
+          place: input.place ?? null,
+          dateLabel: input.dateLabel ?? null,
+          breaking: !!input.breaking,
+          sensitive: !!input.sensitive,
+          accent: input.breaking ? RED : accent,
+          headOut: extraHeadStays(xs) ? textOut : Math.min(endStart, Math.max(voiceStart + 3.5, Math.min(sumAt, voiceStart + 4.5))),
+          textOut,
+          chunks: nsChunks,
+          mark: brand.sig && !brand.sig.name ? null : brand.mark,
+          landscape,
+          hasMedia: haveVid || slides.length > 0,
+          pal: xPal!,
+        })
+        ctx.fillStyle = 'rgba(255,255,255,0.18)'
+        ctx.fillRect(0, 0, REEL_W, 5)
+        ctx.fillStyle = input.breaking ? RED : accent
+        ctx.fillRect(0, 0, REEL_W * clamp01(t / endStart), 5)
+        if (aiVoice) drawAiVoiceBadge(ctx, 1 - span(t, endStart - 0.3, endStart))
+        endCard(ctx, brand, t - endStart, outro)
+        await enc.frame(canvas.data())
+        continue
+      }
       if (ns) {
         drawNewsStyle(ctx, {
           t,

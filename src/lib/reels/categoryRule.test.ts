@@ -20,10 +20,14 @@ describe('KATEGORİ KURALI: şablon seçilmezse', () => {
     expect(defaultTemplateFor({ ...m(0, 0), categoryId: 'yerel-haber' }).template).toBe('kart')
   })
   it('spor, ekonomi, magazin, genel', () => {
-    expect(defaultTemplateFor({ ...m(1, 0), categoryId: 'spor' }).template).toBe('spor')
-    expect(defaultTemplateFor({ ...m(0, 1), categoryId: 'spor' }).template).toBe('standart')
+    // YENİ TARZLAR (Aralık 2026): spor → Skor, magazin → Magazin, dünya → Kutulu, teknoloji → Teknoloji Kartı
+    expect(defaultTemplateFor({ ...m(1, 0), categoryId: 'spor' }).template).toBe('skor')
+    expect(defaultTemplateFor({ ...m(0, 1), categoryId: 'spor' }).template).toBe('skor')
+    expect(defaultTemplateFor({ ...m(0, 2), categoryId: 'dunya' }).template).toBe('kutulu')
+    expect(defaultTemplateFor({ ...m(0, 0), categoryId: 'teknoloji' }).template).toBe('teknoloji')
+    expect(defaultTemplateFor({ ...m(0, 2), categoryId: 'muzik' }).template).toBe('vurgu')
     expect(defaultTemplateFor({ ...m(0, 1), categoryId: 'ekonomi' })).toMatchObject({ template: 'analiz', music: 'on' })
-    expect(defaultTemplateFor({ ...m(0, 3), categoryId: 'magazin' })).toMatchObject({ template: 'vurgu', music: 'on' })
+    expect(defaultTemplateFor({ ...m(0, 3), categoryId: 'magazin' })).toMatchObject({ template: 'magazin', music: 'on' })
     expect(defaultTemplateFor({ ...m(1, 4), categoryId: 'gundem' })).toMatchObject({ template: 'standart', music: 'on' })
     expect(defaultTemplateFor({ ...m(0, 4) })).toMatchObject({ template: 'standart', music: 'on' })
   })

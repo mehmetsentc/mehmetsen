@@ -13,10 +13,11 @@ import {
   Newspaper, BarChart3, Clock, Tag, Globe, Pencil, X,
   ChevronLeft, ChevronRight, Eye, Share2, Smartphone, Star, Zap, MapPin,
   Facebook, Instagram, ChevronDown, ArrowDownWideNarrow, Clapperboard,
-  LayoutTemplate, MoreHorizontal,
+  LayoutTemplate, MoreHorizontal, Filter,
 } from 'lucide-react'
 import { CMSHeader } from '@/components/admin/CMSHeader'
 import { AnchoredMenu } from '@/components/admin/ui/AnchoredMenu'
+import { ADMIN_FIELD, AdminSubTabs, AdminTabs } from '@/components/admin/ui/AdminTabs'
 import { SearchMenu, type SearchOption } from '@/components/admin/ui/SearchMenu'
 import { AdminNewsEditor } from '@/components/admin/AdminNewsEditor'
 import { MobileContent } from '@/components/admin/mobile/MobileContent'
@@ -98,17 +99,24 @@ function mergeTags(existing: string[], incoming: string[]): string[] {
   return [...set]
 }
 
-const FILTERS: { id: AdminNewsFilter; label: string; color: string }[] = [
-  { id: 'all', label: 'Tümü', color: '' },
-  { id: 'published', label: 'Yayında', color: 'text-emerald-600' },
-  { id: 'featured', label: 'Genelde öne çıkan', color: 'text-amber-600' },
-  { id: 'local-featured', label: 'Yerelde öne çıkan', color: 'text-sky-600' },
-  { id: 'pending', label: 'Onay Bekliyor', color: 'text-amber-600' },
-  { id: 'review', label: 'İnceleme', color: 'text-violet-600' },
-  { id: 'duplicate', label: 'Tekrar Haber', color: 'text-orange-600' },
-  { id: 'draft', label: 'Taslak', color: 'text-blue-600' },
-  { id: 'removed', label: 'Kaldırıldı', color: 'text-red-600' },
+/** Ana sekmeler; alt sekmesi olan seçilince alt sekmeleri açılır. */
+type NewsTabGroup = 'all' | 'yayin' | 'onay' | 'draft' | 'removed' | 'raw'
+const NEWS_TAB_GROUPS: { id: NewsTabGroup; label: string; subs?: AdminNewsFilter[]; title?: string }[] = [
+  { id: 'all', label: 'Tümü', subs: ['all'] },
+  { id: 'yayin', label: 'Yayında', subs: ['published', 'featured', 'local-featured'] },
+  { id: 'onay', label: 'Onay', subs: ['pending', 'review', 'duplicate'], title: 'Onay bekleyen, incelemedeki ve tekrar haberler' },
+  { id: 'draft', label: 'Taslak', subs: ['draft'] },
+  { id: 'removed', label: 'Kaldırıldı', subs: ['removed'] },
+  { id: 'raw', label: 'Ham Haberler', title: 'Kaynak sitelerden gelen, henüz yazılmamış haberler' },
 ]
+const SUB_LABEL: Partial<Record<AdminNewsFilter, string>> = {
+  published: 'Tümü',
+  featured: 'Genelde öne çıkan',
+  'local-featured': 'Yerelde öne çıkan',
+  pending: 'Onay bekliyor',
+  review: 'İnceleme',
+  duplicate: 'Tekrar haber',
+}
 
 const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
   published: { label: 'Yayında', cls: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300' },
@@ -2544,6 +2552,19 @@ function AdminNewsDesktopPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rawTab])
 
+  const activeGroup: NewsTabGroup = rawTab ? 'raw' : NEWS_TAB_GROUPS.find((g) => g.subs?.includes(filter))?.id ?? 'all'
+  const activeSubs = NEWS_TAB_GROUPS.find((g) => g.id === activeGroup)?.subs ?? []
+  const goFilter = (id: AdminNewsFilter) => {
+    setFilter(id)
+    // ham haber sekmesinden dönerken onun filtreleri (kaynak, kuyruk…) taşınmasın
+    const params = new URLSearchParams(rawTab ? '' : searchParams.toString())
+    if (id === 'all') params.delete('filter')
+    else params.set('filter', id)
+    params.delete('category')
+    const qs = params.toString()
+    router.replace(qs ? `${ROUTES.ADMIN.NEWS}?${qs}` : ROUTES.ADMIN.NEWS, { scroll: false })
+  }
+
   return (
     <div className="flex flex-col">
       <CMSHeader
@@ -2573,36 +2594,101 @@ function AdminNewsDesktopPage() {
         }
       />
       <div className="p-6 space-y-4">
+        {/* YÖNETİM SEKMELERİ (Aralık 2026): ana sekme → varsa alt sekmeleri açılır; kategori araç çubuğunda seçilir */}
+        <AdminTabs
+          items={NEWS_TAB_GROUPS.map((g) => ({ id: g.id, label: g.label, count: g.id === 'onay' ? pendingCount : null, attention: g.id === 'onay', title: g.title }))}
+          value={activeGroup}
+          onChange={(id) => {
+            if (id === 'raw') return router.replace(`${ROUTES.ADMIN.NEWS}?filter=raw`, { scroll: false })
+            const g = NEWS_TAB_GROUPS.find((x) => x.id === id)
+            if (g?.subs?.length) goFilter(g.subs[0])
+          }}
+        />
         {rawTab ? null : (<>
-        {/* Category quick-filter chips — buttons (not Links) so soft-nav cannot freeze the row */}
-        <div className="relative z-10 flex gap-1.5 overflow-x-auto pb-1 scrollbar-hide">
-          <button
-            type="button"
-            onClick={() => selectCategory('')}
-            className={cn(
-              'flex-shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-all',
-              !categoryFilter
-                ? 'bg-[rgb(var(--color-text))] text-[rgb(var(--color-surface))] shadow-sm'
-                : 'border border-[rgb(var(--color-border))] text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]'
+        <div className="flex flex-wrap items-center gap-2">
+          {activeSubs.length > 1 ? (
+            <AdminSubTabs
+              items={activeSubs.map((id) => ({ id, label: SUB_LABEL[id] ?? id, count: id === 'pending' ? pendingCount : null, attention: id === 'pending' }))}
+              value={filter}
+              onChange={(id) => goFilter(id)}
+            />
+          ) : null}
+          <DeskViewChips view={deskView} onView={(v) => { setDeskView(v); setFocusIdx(-1) }} fixCount={fixCount} sameCount={sameCount} />
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <label className="sr-only" htmlFor="admin-news-category">Kategori</label>
+            <div className="relative">
+              <Filter className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[rgb(var(--color-muted))]" />
+              <select
+                id="admin-news-category"
+                value={categoryFilter}
+                onChange={(e) => selectCategory(e.target.value)}
+                className={cn(ADMIN_FIELD, 'appearance-none pl-8 pr-8 font-medium', categoryFilter && 'border-slate-400/60')}
+                title="Kategori"
+              >
+                <option value="">Tüm kategoriler</option>
+                {CATEGORY_CHIPS.map((c) => (
+                  <option key={c.id} value={c.id}>{c.label.replace(/^\S*🔴\s*/, '')}</option>
+                ))}
+              </select>
+              <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[rgb(var(--color-muted))]" />
+            </div>
+            <label className="sr-only" htmlFor="admin-news-sort">Sıralama</label>
+            <div className="relative">
+              <ArrowDownWideNarrow className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[rgb(var(--color-muted))]" />
+              <select
+                id="admin-news-sort"
+                value={sortBy}
+                onChange={(e) => {
+                  const next = e.target.value as AdminNewsSort
+                  setSortBy(next)
+                  const params = new URLSearchParams(searchParams.toString())
+                  if (next === 'views') params.set('sort', 'views')
+                  else params.delete('sort')
+                  const qs = params.toString()
+                  router.replace(qs ? `${ROUTES.ADMIN.NEWS}?${qs}` : ROUTES.ADMIN.NEWS, { scroll: false })
+                }}
+                className={cn(ADMIN_FIELD, 'appearance-none pl-8 pr-8 font-medium')}
+                title="Sıralama"
+              >
+                <option value="date">En yeni</option>
+                <option value="views">En çok görüntülenen</option>
+              </select>
+              <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[rgb(var(--color-muted))]" />
+            </div>
+            {sortBy === 'views' && (
+              <a
+                href={ROUTES.ADMIN.MOST_READ}
+                className="hidden h-9 items-center gap-1 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 text-xs font-semibold text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))] sm:inline-flex"
+                title="Kategori kırılımlı okunurluk panosu"
+              >
+                <BarChart3 className="h-3.5 w-3.5" />
+                Pano
+              </a>
             )}
-          >
-            Tüm Kategoriler
-          </button>
-          {CATEGORY_CHIPS.map(cat => (
-            <button
-              key={cat.id}
-              type="button"
-              onClick={() => selectCategory(cat.id)}
-              className={cn(
-                'flex-shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-all',
-                categoryFilter === cat.id
-                  ? 'bg-[rgb(var(--color-primary))] text-white shadow-sm'
-                  : 'border border-[rgb(var(--color-border))] text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]'
-              )}
-            >
-              {cat.label}
+            <div className="relative w-56">
+              <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[rgb(var(--color-muted))]" />
+              <input ref={searchInputRef} type="text" value={search} onChange={e => {
+                const val = e.target.value
+                setSearch(val)
+                // Debounce — arama değişince kategori filtresi olmadan yeniden yükle
+                if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current)
+                searchDebounceRef.current = setTimeout(() => {
+                  pageCursorsRef.current = [null]
+                  setCurrentPage(0)
+                  setKnownPages(1)
+                  setHasNext(false)
+                  void load(0, val)
+                }, 350)
+              }}
+                placeholder="Başlıkta ara..."
+                className={cn(ADMIN_FIELD, 'w-full pl-8')} />
+            </div>
+            <button onClick={() => load(currentPage)} title="Yenile"
+              className="flex h-9 w-9 items-center justify-center rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]">
+              <RefreshCw className={cn('h-3.5 w-3.5', loading && 'animate-spin')} />
             </button>
-          ))}
+            <DeskSettingsButton settings={deskSettings} onChange={setDeskSettings} />
+          </div>
         </div>
 
         {/* Spor → ulusal branşlar + Yerel kısayolu (haberi olmayan branş gizlenir) */}
@@ -2614,7 +2700,7 @@ function AdminNewsDesktopPage() {
               className={cn(
                 'flex-shrink-0 rounded-full px-3 py-1 text-[11px] font-semibold whitespace-nowrap transition-all',
                 !subcategoryFilter
-                  ? 'bg-[rgb(var(--color-primary))] text-white shadow-sm'
+                  ? 'bg-slate-500/15 text-[rgb(var(--color-text))]'
                   : 'border border-[rgb(var(--color-border))] text-[rgb(var(--color-muted))]',
               )}
             >
@@ -2628,7 +2714,7 @@ function AdminNewsDesktopPage() {
                 className={cn(
                   'flex-shrink-0 rounded-full px-3 py-1 text-[11px] font-semibold whitespace-nowrap transition-all',
                   subcategoryFilter === sub.id
-                    ? 'bg-[rgb(var(--color-primary))] text-white shadow-sm'
+                    ? 'bg-slate-500/15 text-[rgb(var(--color-text))]'
                     : 'border border-[rgb(var(--color-border))] text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]',
                 )}
                 title={`${subcategoryCounts.get(sub.id) ?? 0} haber`}
@@ -2641,7 +2727,7 @@ function AdminNewsDesktopPage() {
               onClick={() => selectCategory(YEREL_CATEGORY_ID)}
               className={cn(
                 'flex-shrink-0 rounded-full px-3 py-1 text-[11px] font-semibold whitespace-nowrap transition-all',
-                'border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-600/10',
+                'border border-[rgb(var(--color-border))] text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]',
               )}
             >
               Yerel
@@ -2658,8 +2744,8 @@ function AdminNewsDesktopPage() {
               className={cn(
                 'flex-shrink-0 rounded-full px-3 py-1 text-[11px] font-semibold whitespace-nowrap transition-all',
                 !subcategoryFilter
-                  ? 'bg-emerald-600 text-white shadow-sm'
-                  : 'border border-emerald-500/30 text-emerald-700 dark:text-emerald-300',
+                  ? 'bg-slate-500/15 text-[rgb(var(--color-text))]'
+                  : 'border border-[rgb(var(--color-border))] text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]',
               )}
             >
               Tüm yerel
@@ -2672,8 +2758,8 @@ function AdminNewsDesktopPage() {
                 className={cn(
                   'flex-shrink-0 rounded-full px-3 py-1 text-[11px] font-semibold whitespace-nowrap transition-all',
                   subcategoryFilter === sub.id
-                    ? 'bg-emerald-600 text-white shadow-sm'
-                    : 'border border-emerald-500/30 text-emerald-700/80 hover:text-emerald-800 dark:text-emerald-300/80',
+                    ? 'bg-slate-500/15 text-[rgb(var(--color-text))]'
+                    : 'border border-[rgb(var(--color-border))] text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]',
                 )}
                 title={`${subcategoryCounts.get(sub.id) ?? 0} haber`}
               >
@@ -2688,8 +2774,8 @@ function AdminNewsDesktopPage() {
                 className={cn(
                   'flex-shrink-0 rounded-full px-3 py-1 text-[11px] font-semibold whitespace-nowrap transition-all',
                   subcategoryFilter === sub.id
-                    ? 'bg-emerald-600 text-white shadow-sm'
-                    : 'border border-emerald-500/30 text-emerald-700/80 hover:text-emerald-800 dark:text-emerald-300/80',
+                    ? 'bg-slate-500/15 text-[rgb(var(--color-text))]'
+                    : 'border border-[rgb(var(--color-border))] text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]',
                 )}
                 title={`${subcategoryCounts.get(sub.id) ?? 0} haber`}
               >
@@ -2708,7 +2794,7 @@ function AdminNewsDesktopPage() {
               className={cn(
                 'flex-shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-all',
                 !cityFilter
-                  ? 'bg-[rgb(var(--color-primary))] text-white shadow-sm'
+                  ? 'bg-slate-500/15 text-[rgb(var(--color-text))]'
                   : 'border border-[rgb(var(--color-border))] text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]'
               )}
             >
@@ -2722,7 +2808,7 @@ function AdminNewsDesktopPage() {
                 className={cn(
                   'flex-shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-all',
                   cityFilter === city.slug
-                    ? 'bg-[rgb(var(--color-primary))] text-white shadow-sm'
+                    ? 'bg-slate-500/15 text-[rgb(var(--color-text))]'
                     : 'border border-[rgb(var(--color-border))] text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]'
                 )}
                 title={`${city.count} haber`}
@@ -2734,108 +2820,7 @@ function AdminNewsDesktopPage() {
         )}
 
         </>)}
-
-        {/* Filter tabs + search */}
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex gap-1 overflow-x-auto pb-1">
-            {FILTERS.map(f => (
-              <button key={f.id} onClick={() => {
-                setFilter(f.id)
-                // ham haber sekmesinden dönerken onun filtreleri (kaynak, kuyruk…) taşınmasın
-                const params = new URLSearchParams(rawTab ? '' : searchParams.toString())
-                if (f.id === 'all') params.delete('filter')
-                else params.set('filter', f.id)
-                params.delete('category')
-                const qs = params.toString()
-                router.replace(qs ? `${ROUTES.ADMIN.NEWS}?${qs}` : ROUTES.ADMIN.NEWS, { scroll: false })
-              }}
-                className={cn('flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-semibold whitespace-nowrap transition-all',
-                  filter === f.id && !rawTab
-                    ? 'bg-blue-600 text-white shadow'
-                    : 'border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]'
-                )}>
-                {f.label}
-                {f.id === 'pending' && pendingCount > 0 && (
-                  <span className="rounded-full bg-amber-500 px-1.5 py-0.5 text-[9px] font-bold text-white">{pendingCount}</span>
-                )}
-              </button>
-            ))}
-            <button
-              type="button"
-              onClick={() => router.replace(`${ROUTES.ADMIN.NEWS}?filter=raw`, { scroll: false })}
-              className={cn('flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-semibold whitespace-nowrap transition-all',
-                rawTab
-                  ? 'bg-blue-600 text-white shadow'
-                  : 'border border-dashed border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]'
-              )}
-              title="Kaynak sitelerden gelen, henüz yazılmamış haberler"
-            >
-              Ham Haberler
-            </button>
-          </div>
-          {rawTab ? null : (<>
-          <div className="relative flex items-center gap-2 ml-auto">
-            <label className="sr-only" htmlFor="admin-news-sort">Sıralama</label>
-            <div className="relative">
-              <ArrowDownWideNarrow className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[rgb(var(--color-muted))]" />
-              <select
-                id="admin-news-sort"
-                value={sortBy}
-                onChange={(e) => {
-                  const next = e.target.value as AdminNewsSort
-                  setSortBy(next)
-                  const params = new URLSearchParams(searchParams.toString())
-                  if (next === 'views') params.set('sort', 'views')
-                  else params.delete('sort')
-                  const qs = params.toString()
-                  router.replace(qs ? `${ROUTES.ADMIN.NEWS}?${qs}` : ROUTES.ADMIN.NEWS, { scroll: false })
-                }}
-                className="appearance-none rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] py-2 pl-8 pr-8 text-sm font-medium text-[rgb(var(--color-text))] focus:outline-none focus:ring-2 focus:ring-blue-500"
-                title="Sıralama"
-              >
-                <option value="date">En yeni</option>
-                <option value="views">En çok görüntülenen</option>
-              </select>
-              <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[rgb(var(--color-muted))]" />
-            </div>
-            {sortBy === 'views' && (
-              <a
-                href={ROUTES.ADMIN.MOST_READ}
-                className="hidden items-center gap-1 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-2 text-xs font-semibold text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))] sm:inline-flex"
-                title="Kategori kırılımlı okunurluk panosu"
-              >
-                <BarChart3 className="h-3.5 w-3.5" />
-                Pano
-              </a>
-            )}
-            <div className="relative max-w-64 flex-1">
-              <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[rgb(var(--color-muted))]" />
-              <input ref={searchInputRef} type="text" value={search} onChange={e => {
-                const val = e.target.value
-                setSearch(val)
-                // Debounce — arama değişince kategori filtresi olmadan yeniden yükle
-                if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current)
-                searchDebounceRef.current = setTimeout(() => {
-                  pageCursorsRef.current = [null]
-                  setCurrentPage(0)
-                  setKnownPages(1)
-                  setHasNext(false)
-                  void load(0, val)
-                }, 350)
-              }}
-                placeholder="Başlıkta ara..."
-                className="w-full rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] py-2 pl-8 pr-3 text-sm text-[rgb(var(--color-text))] focus:outline-none focus:ring-2 focus:ring-blue-500" />
-            </div>
-          </div>
-          <button onClick={() => load(currentPage)}
-            className="flex items-center gap-1 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-2 text-sm text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]">
-            <RefreshCw className={cn('h-3.5 w-3.5', loading && 'animate-spin')} />
-          </button>
-          <DeskSettingsButton settings={deskSettings} onChange={setDeskSettings} />
-          </>)}
-        </div>
         {rawTab ? <RawArticlesPanel embedded /> : (<>
-        <DeskViewChips view={deskView} onView={(v) => { setDeskView(v); setFocusIdx(-1) }} fixCount={fixCount} sameCount={sameCount} />
 
         {/* Bulk actions */}
         {(selected.size > 0 || filter === 'draft' || filter === 'pending' || filter === 'review') && (

@@ -1,3 +1,5 @@
+import { getTemplateDefault, getTemplatePreset } from './templatePresetStore'
+import { fillFromPreset } from './templatePresets'
 import { resolveVoiceTone, toneForNews, type VoiceToneId } from './voiceTones'
 import { fixedCategoryVoice } from './categoryVoice'
 import { isReelLang, LANG_VOICE, translateReelTexts } from './reelTranslate'
@@ -238,6 +240,8 @@ export type ReelBuildOptions = {
   musicChoice?: 'on' | 'off' | null
   /** MÜZİK DEPOSU: stüdyoda depodan elle seçilen müzik */
   musicTrackId?: string | null
+  /** ŞABLON AYARI: kayıtlı tasarım / şablon ayarı (ses, hız, müzik, giriş-kapanış); boş alanları doldurur */
+  presetId?: string | null
   /** İmza: NaHaber (varsayılan) · imzasız · özel ad. NaHaber dışı imzalı video ayrı dosyaya yazılır, haberin videosu değişmez. */
   signature?: VideoSignature | null
   /**
@@ -631,6 +635,18 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
   // MÜZİK-SEÇİMİ (27.11.2026): hassas/ağır haberde otomatik müzik kapatma KALDIRILDI (yanlış tespit:
   // «veda etti» ölüm sanılıyordu). Müzikli / müziksiz kararını editör onay ekranında verir.
   if (opts.musicChoice === 'off' && !isReelMusic(opts.music)) opts = { ...opts, music: 'none' }
+  // ŞABLON AYARI (Aralık 2026): seçilen tasarımın ya da şablonun kayıtlı ayarı — yalnız boş alanları doldurur
+  {
+    const preset = opts.presetId
+      ? await getTemplatePreset(opts.presetId).catch(() => null)
+      : isReelTemplateId(opts.template)
+        ? await getTemplateDefault(opts.template).catch(() => null)
+        : null
+    if (preset) {
+      opts = fillFromPreset(opts, preset)
+      if (opts.presetId && (!opts.template || opts.template === 'auto')) opts = { ...opts, template: preset.base }
+    }
+  }
   const settings = await getReelVoiceSettings()
   let src = reelSourceFromDoc(d, { alwaysUseMedia: settings.alwaysUseMedia !== false })
   if (!src.headline) throw new Error('reels: news has no title')

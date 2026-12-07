@@ -56,6 +56,7 @@ export async function POST(request: Request) {
     template: s(body.template)?.slice(0, 32) ?? null,
     videoItemId: s(body.videoItemId)?.slice(0, 64) ?? null,
     musicTrackId: s(body.musicTrackId)?.slice(0, 20) ?? null,
+    presetId: s(body.presetId)?.slice(0, 40) ?? null,
     by: auth.ctx.uid,
   }
   // REELS-12: long renders run in the background (Cloudflare closes requests at 100 s)

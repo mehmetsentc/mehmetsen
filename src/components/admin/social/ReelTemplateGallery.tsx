@@ -375,7 +375,7 @@ function Thumb({ item, news, big = false }: { item: GalleryItem; news: GalleryNe
   const t = big ? 'text-[13px]' : 'text-[10px]'
   return (
     <div className={cn('relative aspect-[9/16] w-full overflow-hidden rounded-xl bg-slate-800 shadow ring-1 ring-black/10 transition group-hover:ring-2 group-hover:ring-red-500', item.look === 'kart' && 'bg-[#0b1f44]')}>
-      {news.imageUrl && item.look !== 'kart' && item.look !== 'auto' ? (
+      {news.imageUrl && item.look !== 'kart' && item.look !== 'auto' && item.look !== 'cerceve' && item.look !== 'kartpostal' && item.look !== 'dosya' ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={news.imageUrl} alt="" loading="lazy" className={cn('absolute inset-0 h-full w-full object-cover', item.look !== 'clean' && 'rtg-kb')} />
       ) : null}
@@ -462,6 +462,130 @@ function Thumb({ item, news, big = false }: { item: GalleryItem; news: GalleryNe
         </div>
       ) : null}
 
+      {item.look === 'kutulu' ? (
+        <>
+          <span className={cn('absolute left-2 top-6 bg-red-600 px-1 font-bold text-white', t)}>{news.category || 'Dünya'}</span>
+          <div className="absolute inset-x-2 top-[45%] space-y-0.5">
+            {wordLines(short, 22, 3).map((l, i) => (
+              <span key={i} className={cn('block w-fit bg-red-600 px-1 font-extrabold text-white', t)}>{l}</span>
+            ))}
+          </div>
+        </>
+      ) : null}
+
+      {item.look === 'ajans' ? (
+        <div className="absolute inset-x-2 top-1/3">
+          <span className={cn('mb-1 block w-fit rounded bg-red-600 px-1 font-black text-white', big ? 'text-[10px]' : 'text-[7px]')}>N</span>
+          <b className={cn('line-clamp-3 leading-tight text-white drop-shadow', big ? 'text-sm' : 'text-[11px]')}>{short}</b>
+          <div className="mt-1.5 border-l-2 border-red-600 pl-1">
+            <span className={cn('block font-bold uppercase text-white', big ? 'text-[10px]' : 'text-[7px]')}>{news.category || 'Gündem'}</span>
+            <span className={cn('block text-white/80', big ? 'text-[9px]' : 'text-[6px]')}>yer · tarih</span>
+          </div>
+        </div>
+      ) : null}
+
+      {item.look === 'cerceve' ? (
+        <div className="absolute inset-0 flex flex-col bg-gradient-to-br from-black via-red-900 to-black p-1.5">
+          <b className={cn('line-clamp-2 text-center font-black uppercase leading-tight text-white', t)}>{short}</b>
+          <div className="mt-1.5 flex-1 overflow-hidden rounded-lg border-2 border-red-600 bg-slate-700">
+            {news.imageUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={news.imageUrl} alt="" loading="lazy" className="h-full w-full object-cover" />
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
+      {item.look === 'bant' ? (
+        <>
+          <div className={cn('absolute inset-x-0 top-0 bg-gradient-to-b from-[#5c0a12] to-[#8e1020] py-1.5 text-center font-black text-white', big ? 'text-sm' : 'text-[11px]')}>NaHaber</div>
+          <b className={cn('absolute inset-x-2 bottom-3 line-clamp-4 font-black uppercase leading-tight text-white drop-shadow', t)}>{short}</b>
+        </>
+      ) : null}
+
+      {item.look === 'skor' ? (
+        <>
+          <div className={cn('absolute inset-x-2 top-6 flex items-center justify-between rounded border border-red-500 bg-slate-950/90 px-1 py-1 font-black text-white', t)}>
+            <span>EV</span>
+            <span className="rounded bg-yellow-400 px-1 text-slate-900">2-1</span>
+            <span>KONUK</span>
+          </div>
+          <b className={cn('absolute inset-x-0 top-[58%] text-center font-black text-white drop-shadow', big ? 'text-2xl' : 'text-lg')}>{short.split(' ')[0]}</b>
+        </>
+      ) : null}
+
+      {item.look === 'magazin' ? (
+        <>
+          <div className="absolute left-2 top-5 flex items-center gap-1">
+            <span className="h-5 w-5 rounded-full border-2 border-yellow-400 bg-white" />
+            <span className={cn('bg-red-600 px-1 font-bold text-white', big ? 'text-[10px]' : 'text-[7px]')}>NaHaber</span>
+          </div>
+          <b className={cn('absolute inset-x-2 top-[55%] -skew-x-12 text-center font-black leading-tight text-white drop-shadow', big ? 'text-sm' : 'text-[11px]')}>
+            {short.split(' ').slice(0, 2).join(' ')} <span className="text-yellow-300">{short.split(' ').slice(2, 3).join(' ')}</span>
+          </b>
+        </>
+      ) : null}
+
+      {item.look === 'manset' ? (
+        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black via-black/80 to-transparent p-2 pt-8">
+          <b className={cn('line-clamp-4 font-serif leading-[1.05] text-white', big ? 'text-base' : 'text-[13px]')}>{short}</b>
+        </div>
+      ) : null}
+
+      {item.look === 'teknoloji' ? (
+        <div className="absolute inset-0 flex flex-col gap-2 bg-gradient-to-b from-[#1b1038] to-[#2b0f3a] p-2">
+          <div className="overflow-hidden rounded-lg border border-red-400/60">
+            <div className={cn('truncate bg-[#e5484d] px-1 py-0.5 font-black uppercase text-white', big ? 'text-[10px]' : 'text-[7px]')}>{short}</div>
+            <div className={cn('py-3 text-center font-black text-[#ff5a5a] [text-shadow:0_0_10px_#ff3b3b]', big ? 'text-xl' : 'text-sm')}>{(short.split(' ').sort((a, b) => b.length - a.length)[0] ?? '').toLocaleUpperCase('tr-TR')}</div>
+          </div>
+          <span className={cn('mx-auto mt-auto mb-6 rounded bg-[#6b3df5] px-2 font-black text-white', big ? 'text-base' : 'text-xs')}>{short.split(' ')[1] ?? 'haber'}</span>
+        </div>
+      ) : null}
+
+      {item.look === 'kesif' ? (
+        <>
+          <span className={cn('absolute left-2 top-6 font-black text-white drop-shadow', t)}>📍 {(news.category || 'Gezi').toLocaleUpperCase('tr-TR')}</span>
+          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent p-2 pt-10">
+            <b className={cn('line-clamp-3 font-black uppercase leading-[0.95] text-white', big ? 'text-lg' : 'text-[13px]')}>{short}</b>
+            <span className="mt-1 block h-1 w-8 bg-amber-300" />
+          </div>
+        </>
+      ) : null}
+
+      {item.look === 'kartpostal' ? (
+        <div className="absolute inset-0 bg-[#F3EADB] p-2 pt-5">
+          <div className="relative overflow-hidden bg-white p-1 shadow">
+            <div className="aspect-square w-full bg-cover bg-center" style={news.imageUrl ? { backgroundImage: `url(${news.imageUrl})` } : { background: '#0F7C8A' }} />
+            <span className="absolute right-1.5 top-1.5 h-5 w-4 border border-dashed border-white bg-[#0F7C8A]" />
+          </div>
+          <b className={cn('mt-1.5 line-clamp-3 block font-serif italic leading-tight text-[#2A2622]', big ? 'text-sm' : 'text-[11px]')}>{short}</b>
+        </div>
+      ) : null}
+
+      {item.look === 'rota' ? (
+        <>
+          <div className="absolute inset-x-2 top-6 flex items-center gap-0.5">
+            <span className="h-1.5 w-1.5 rounded-full bg-amber-300" />
+            <span className="h-0.5 w-1/3 bg-amber-300" />
+            <span className="text-[10px]">📍</span>
+            <span className="flex-1 border-t-2 border-dotted border-white/70" />
+            <span className="h-1.5 w-1.5 rounded-full bg-white" />
+          </div>
+          <div className="absolute inset-x-2 top-[52%] rounded-md border-l-4 border-[#0F7C8A] bg-white p-1">
+            <b className={cn('line-clamp-3 font-extrabold leading-tight text-slate-900', t)}>{short}</b>
+          </div>
+        </>
+      ) : null}
+
+      {item.look === 'dosya' ? (
+        <div className="absolute inset-0 bg-gradient-to-b from-[#0d1a3d] to-[#070d1f] p-2 pt-6">
+          <div className="relative aspect-[4/3] w-full border-2 border-white/80 bg-cover bg-center" style={news.imageUrl ? { backgroundImage: `url(${news.imageUrl})` } : undefined}>
+            <span className={cn('absolute right-1 top-1 -rotate-6 border-2 border-red-600 px-1 font-black text-red-600', big ? 'text-xs' : 'text-[8px]')}>DOSYA</span>
+          </div>
+          <b className={cn('mt-2 line-clamp-4 block font-serif leading-tight text-white', t)}>{short}<span className="ml-0.5 inline-block h-3 w-0.5 bg-sky-300 align-middle" /></b>
+        </div>
+      ) : null}
+
       {item.look === 'gazete' ? (
         <div className="absolute inset-x-2 bottom-3 rounded bg-[#f6f1e7] p-1.5 text-slate-900 shadow">
           <span className={cn('block border-b border-slate-400 pb-0.5 font-serif font-bold uppercase tracking-wider', big ? 'text-[10px]' : 'text-[7px]')}>NaHaber Gazetesi</span>
@@ -470,6 +594,15 @@ function Thumb({ item, news, big = false }: { item: GalleryItem; news: GalleryNe
       ) : null}
     </div>
   )
+}
+
+function wordLines(text: string, max: number, n: number): string[] {
+  return text.split(' ').reduce<string[]>((acc, w) => {
+    const last = acc[acc.length - 1]
+    if (last && (last + ' ' + w).length <= max) acc[acc.length - 1] = `${last} ${w}`
+    else acc.push(w)
+    return acc
+  }, []).slice(0, n)
 }
 
 const GALLERY_CSS = `

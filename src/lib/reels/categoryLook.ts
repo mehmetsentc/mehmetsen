@@ -12,7 +12,7 @@ export type PhotoPlacement = 'bant' | 'kart' | 'buyuk'
 
 export type CategoryLookId =
   | 'gundem' | 'sondakika' | 'asayis' | 'yerel' | 'spor' | 'ekonomi' | 'siyaset' | 'dunya' | 'magazin'
-  | 'teknoloji' | 'saglik' | 'egitim' | 'hava' | 'kultur' | 'tarim' | 'anma' | 'etkinlik'
+  | 'teknoloji' | 'saglik' | 'egitim' | 'hava' | 'kultur' | 'tarim' | 'anma' | 'etkinlik' | 'turizm'
 
 export type Chip = { text: string; bg: string; fg: string; border?: string; /** solda renkli şerit */ strip?: string; /** yanıp sönen nokta (son dakika) */ pulse?: boolean }
 
@@ -69,6 +69,8 @@ const BASE: Record<CategoryLookId, CategoryLook> = {
   tarim: { id: 'tarim', placement: 'bant', accent: '#4D7C0F', chip: tag('#4D7C0F'), second: null, line: '#A3E635', serif: false, gray: false, placePill: true },
   anma: { id: 'anma', placement: 'kart', accent: '#52525B', chip: tag('#52525B'), second: null, line: '#a1a1aa', serif: true, gray: true, ribbon: true, placePill: false, chipText: 'ANMA' },
   etkinlik: { id: 'etkinlik', placement: 'buyuk', accent: '#9D174D', chip: tag('#9D174D'), second: PLACE, line: '#F472B6', serif: false, gray: false, placePill: false },
+  // TURİZM (Aralık 2026): deniz turkuazı + güneş sarısı çizgi
+  turizm: { id: 'turizm', placement: 'buyuk', accent: '#0F7C8A', chip: tag('#0F7C8A'), second: PLACE, line: '#FCD34D', serif: false, gray: false, placePill: false },
 }
 
 const fold = (s: string) => s.toLocaleLowerCase('tr-TR').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ı/g, 'i')
@@ -92,6 +94,7 @@ export function lookIdFor(categoryId: string | null | undefined): CategoryLookId
   if (/kultur|sanat|sinema|tiyatro|tarih/.test(c)) return 'kultur'
   if (/tarim|cevre|iklim|hayvan/.test(c)) return 'tarim'
   if (/etkinlik|festival|konser/.test(c)) return 'etkinlik'
+  if (/turizm|gezi|seyahat|tatil/.test(c)) return 'turizm'
   if (local) return 'yerel'
   return 'gundem'
 }
@@ -99,7 +102,7 @@ export function lookIdFor(categoryId: string | null | undefined): CategoryLookId
 export const LOOK_LABEL: Record<CategoryLookId, string> = {
   gundem: 'Gündem', sondakika: 'Son Dakika', asayis: 'Asayiş', yerel: 'Yerel', spor: 'Spor', ekonomi: 'Ekonomi', siyaset: 'Siyaset',
   dunya: 'Dünya', magazin: 'Magazin', teknoloji: 'Teknoloji', saglik: 'Sağlık', egitim: 'Eğitim', hava: 'Hava durumu', kultur: 'Kültür & Sanat',
-  tarim: 'Tarım', anma: 'Anma', etkinlik: 'Etkinlik',
+  tarim: 'Tarım', anma: 'Anma', etkinlik: 'Etkinlik', turizm: 'Turizm',
 }
 
 export type LookInput = {

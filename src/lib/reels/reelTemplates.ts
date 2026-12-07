@@ -21,9 +21,13 @@ export type ReelAudioMode = 'voice_then_video' | 'video_then_voice' | 'video_onl
  */
 /** scenes = (Aralık 2026) haberin bütün video ve fotoğrafları sahne sahne; her sahnede bir haber cümlesi (sol alt, kırmızı imleç) */
 export type ReelTextStyle = 'captions' | 'typewriter' | 'ticker' | 'intro' | 'clean' | 'akis' | 'vurgu' | 'gazete' | 'scenes'
+  | 'kutulu' | 'ajans' | 'cerceve' | 'bant' | 'skor' | 'magazin' | 'manset' | 'teknoloji'
+  | 'kesif' | 'kartpostal' | 'rota' | 'dosya'
 
 export type ReelTemplateId = 'klasik' | 'sahadan' | 'orijinal' | 'daktilo' | 'sondakika' | 'spor' | 'analiz' | 'temiz' | 'temiz_orijinal' | 'akis' | 'vurgu' | 'gazete' | 'altyazili' | 'altyazili_orijinal' | 'standart' | 'konum'
   | 'akis_muzikli' | 'vurgu_muzikli' | 'gazete_muzikli'
+  | 'kutulu' | 'ajans' | 'cerceve' | 'bant' | 'skor' | 'magazin' | 'manset' | 'teknoloji'
+  | 'kesif' | 'kartpostal' | 'rota' | 'dosya'
 
 export type ReelTemplate = {
   id: ReelTemplateId
@@ -104,8 +108,118 @@ export const REEL_TEMPLATES: ReelTemplate[] = [
     music: 'sakin',
     needsVideoAudio: false,
   },
+  // YENİ TARZLAR (Aralık 2026, ekran kayıtlarından — yalnız yerleşim fikri, NaHaber kimliğiyle)
+  {
+    id: 'kutulu',
+    label: 'Kutulu Altyazı',
+    description: 'Her altyazı satırı ayrı kırmızı kutuda belirir; sol üstte tarih ve yer etiketi. Yatay video kırpılmaz, bulanık zemin. Dünya, gündem, kaynak videolu haber.',
+    audioMode: 'voice_then_video',
+    textStyle: 'kutulu',
+    music: 'sakin',
+    needsVideoAudio: false,
+  },
+  {
+    id: 'ajans',
+    label: 'Ajans',
+    description: 'Simge + kalın başlık, altında kırmızı çizgili bant (yer · tarih), altta küçük konuşma altyazısı. Açıklama, röportaj, konuşan kişi videoları.',
+    audioMode: 'voice_then_video',
+    textStyle: 'ajans',
+    music: 'sakin',
+    needsVideoAudio: false,
+  },
+  {
+    id: 'cerceve',
+    label: 'Çerçeveli Kart',
+    description: 'Kırmızı-siyah çapraz zemin, üstte büyük harf başlık; video / fotoğraf kırmızı kenarlı kartın içinde. Son dakika, olay, asayiş.',
+    audioMode: 'voice_then_video',
+    textStyle: 'cerceve',
+    music: 'auto',
+    needsVideoAudio: false,
+  },
+  {
+    id: 'bant',
+    label: 'Marka Bandı',
+    description: 'Üstte NaHaber bandı, altta büyük harf kalın başlık; ardından aynı yerde kalın alt yazı. Genel haber.',
+    audioMode: 'voice_then_video',
+    textStyle: 'bant',
+    music: 'auto',
+    needsVideoAudio: false,
+  },
+  {
+    id: 'skor',
+    label: 'Skor',
+    description: 'Ortada tek büyük kelime (sesle eş zamanlı); başlıkta skor varsa skor kartı, tırnaklı söz varsa alıntı kartı, üstte kategori · tarih şeridi. Spor.',
+    audioMode: 'voice_then_video',
+    textStyle: 'skor',
+    music: 'enerjik',
+    needsVideoAudio: false,
+  },
+  {
+    id: 'magazin',
+    label: 'Magazin',
+    description: 'Eğik kalın alt yazı, kilit kelime sarı; köşede NaHaber rozeti. Magazin, yaşam, ünlüler.',
+    audioMode: 'voice_then_video',
+    textStyle: 'magazin',
+    music: 'auto',
+    needsVideoAudio: false,
+  },
+  {
+    id: 'manset',
+    label: 'Manşet',
+    description: 'Fotoğrafın alt yarısında büyük serif manşet, ardından serif alt yazı; üstte kategori · tarih. Fotoğraflı haber.',
+    audioMode: 'voice_then_video',
+    textStyle: 'manset',
+    music: 'sakin',
+    needsVideoAudio: false,
+  },
+  {
+    id: 'teknoloji',
+    label: 'Teknoloji Kartı',
+    description: 'Mor-lacivert zemin, kırmızı başlıklı kart; görsel yoksa kartta parlayan kilit kelime. Altta vurgulu tek kelime. Teknoloji, bilim; görselsiz haber.',
+    audioMode: 'voice_then_video',
+    textStyle: 'teknoloji',
+    music: 'auto',
+    needsVideoAudio: false,
+  },
   // YENİ ŞABLONLAR (Aralık 2026): mevcut haber tarzlarının seslendirmesiz, müzikli sürümleri. Seslendirme
   // olmadığında bu tarzlar zaten müzik kipine düşüyordu (renderDynamic); burada doğrudan seçilebilir.
+  // KATEGORİ TASARIMLARI (Aralık 2026): Turizm (Keşif · Kartpostal · Rota) ve Asayiş (Dosya)
+  {
+    id: 'kesif',
+    label: 'Keşif',
+    description: 'Turizm: tam ekran manzara, konum iğnesiyle büyük yer adı, iri başlık ve güneş sarısı çizgi. Gezi, tatil, yerel turizm.',
+    audioMode: 'voice_then_video',
+    textStyle: 'kesif',
+    music: 'akustik',
+    needsVideoAudio: false,
+  },
+  {
+    id: 'kartpostal',
+    label: 'Kartpostal',
+    description: 'Turizm: görüntü beyaz çerçeveli kartpostalda, pul ve posta damgası, kâğıt zemin, el yazısı gibi eğik başlık.',
+    audioMode: 'voice_then_video',
+    textStyle: 'kartpostal',
+    music: 'lofi',
+    needsVideoAudio: false,
+  },
+  {
+    id: 'rota',
+    label: 'Rota',
+    description: 'Turizm: üstte noktalı rota çizgisinde ilerleyen iğne, başlık beyaz kartta, her cümle numaralı bir «durak».',
+    audioMode: 'voice_then_video',
+    textStyle: 'rota',
+    music: 'modern',
+    needsVideoAudio: false,
+  },
+  {
+    id: 'dosya',
+    label: 'Dosya',
+    description: 'Asayiş: lacivert dosya panosu, görüntü ataşlı delil kutusunda, kırmızı DOSYA damgası, daktilo başlık. Sakin anlatım.',
+    audioMode: 'voice_then_video',
+    textStyle: 'dosya',
+    music: 'sakin',
+    needsVideoAudio: false,
+  },
   {
     id: 'akis_muzikli',
     label: 'Akış · Müzikli',
@@ -309,12 +423,22 @@ export function defaultTemplateFor(s: { videos: number; photos: number; sensitiv
   if (s.sensitive) return pick('kart', 'off', true)
   if (s.breaking || c === 'son-dakika') return pick('sondakika', 'off')
   if (/siyaset|secim|meclis/.test(c)) return pick('klasik', 'off')
+  // TEKNOLOJİ KARTI görselsiz de çalışır
+  if (/teknoloji|bilim|internet|yapay-zeka/.test(c)) return pick('teknoloji')
   if (s.videos + s.photos < 1) return pick('kart')
   // KONUM (Aralık 2026): yerel haber «81 İl / Konum» şablonuyla (harita açılışı, plaka); videolu habere ilk 5 sn kendi sesi
+  // TURİZM (Aralık 2026): Keşif (yerel turizm dahil)
+  if (/turizm|gezi|seyahat|tatil/.test(c)) return pick('kesif')
   if (c.startsWith('yerel')) return pick('konum', 'off')
-  if (/spor|futbol|basketbol|voleybol|tenis|formula/.test(c)) return pick(s.videos > 0 ? 'spor' : 'standart')
+  // DOSYA (Aralık 2026): asayiş / adliye (hassas olmayan) — sakin, müzik alçak
+  if (/^(asayis|polis|adliye)/.test(c)) return pick('dosya')
+  // SKOR (Aralık 2026): spor haberi tek kelime + skor / alıntı kartıyla
+  if (/spor|futbol|basketbol|voleybol|tenis|formula/.test(c)) return pick('skor')
   if (/ekonomi|finans|borsa|piyasa/.test(c)) return pick('analiz')
-  if (/magazin|muzik|kultur|sanat|eglence|sinema|dizi/.test(c)) return pick('vurgu')
+  if (/magazin|yasam|unlu|eglence|sinema|dizi/.test(c)) return pick('magazin')
+  if (/muzik|kultur|sanat/.test(c)) return pick('vurgu')
+  // KUTULU ALTYAZI: dünya haberleri
+  if (/dunya/.test(c)) return pick('kutulu')
   return pick('standart')
 }
 
@@ -334,4 +458,16 @@ export const VIDEO_STYLE_CHOICES: Array<{ id: 'auto' | ReelTemplateId | 'kart'; 
   { id: 'vurgu_muzikli', label: 'Vurgu · Müzikli — seslendirmesiz' },
   { id: 'gazete_muzikli', label: 'Gazete · Sakin müzik — seslendirmesiz' },
   { id: 'orijinal', label: 'Orijinal Ses — yazısız video' },
+  { id: 'kutulu', label: 'Kutulu Altyazı — seslendirmeli' },
+  { id: 'ajans', label: 'Ajans — seslendirmeli, isim bandı' },
+  { id: 'cerceve', label: 'Çerçeveli Kart — seslendirmeli' },
+  { id: 'bant', label: 'Marka Bandı — seslendirmeli' },
+  { id: 'skor', label: 'Skor — spor, seslendirmeli' },
+  { id: 'magazin', label: 'Magazin — seslendirmeli' },
+  { id: 'manset', label: 'Manşet — serif, seslendirmeli' },
+  { id: 'teknoloji', label: 'Teknoloji Kartı — seslendirmeli' },
+  { id: 'kesif', label: 'Keşif — turizm, seslendirmeli' },
+  { id: 'kartpostal', label: 'Kartpostal — turizm, seslendirmeli' },
+  { id: 'rota', label: 'Rota — turizm, seslendirmeli' },
+  { id: 'dosya', label: 'Dosya — asayiş, seslendirmeli' },
 ]

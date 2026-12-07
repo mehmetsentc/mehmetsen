@@ -9,11 +9,13 @@ export type GalleryId = 'auto' | 'kart' | ReelTemplateId
 export type GalleryFilter = 'tumu' | 'onerilen' | 'seslendirmeli' | 'muzikli' | 'orijinal' | 'yazisiz'
 
 /** Galeride şablonların bölümleri (haber türüne göre). Sıra = ekrandaki sıra. */
-export type GalleryGroup = 'haber' | 'sondakika' | 'spor' | 'ciddi' | 'muzikli' | 'video' | 'sade'
+export type GalleryGroup = 'haber' | 'sondakika' | 'turizm' | 'asayis' | 'spor' | 'ciddi' | 'muzikli' | 'video' | 'sade'
 
 export const GALLERY_GROUPS: Array<{ id: GalleryGroup; label: string; hint: string }> = [
   { id: 'haber', label: 'Haber anlatımı', hint: 'Gündem, yerel, dünya — spiker anlatır' },
   { id: 'sondakika', label: 'Son dakika', hint: 'Flaş gelişmeler' },
+  { id: 'turizm', label: 'Turizm · gezi', hint: 'Manzara, kartpostal, rota' },
+  { id: 'asayis', label: 'Asayiş · adliye', hint: 'Sakin, ağırbaşlı anlatım' },
   { id: 'spor', label: 'Spor · magazin · müzik', hint: 'Hızlı, enerjik, vurgulu' },
   { id: 'ciddi', label: 'Siyaset · ekonomi · analiz', hint: 'Sakin tempo, müzik yorum katmaz' },
   { id: 'muzikli', label: 'Yazılı · müzikli', hint: 'Seslendirme yok; sessiz izlenene uygun' },
@@ -42,6 +44,18 @@ const GROUP_OF: Record<GalleryId, GalleryGroup> = {
   altyazili_orijinal: 'video',
   temiz_orijinal: 'video',
   temiz: 'sade',
+  kutulu: 'haber',
+  ajans: 'ciddi',
+  cerceve: 'sondakika',
+  bant: 'haber',
+  skor: 'spor',
+  magazin: 'spor',
+  manset: 'ciddi',
+  teknoloji: 'haber',
+  kesif: 'turizm',
+  kartpostal: 'turizm',
+  rota: 'turizm',
+  dosya: 'asayis',
   kart: 'sade',
 }
 

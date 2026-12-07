@@ -9,7 +9,7 @@
  *  - Klavye kısayolları: j / k gezin, x seç, a onayla, e düzenle, / ara, ? yardım
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, Keyboard, Loader2, Settings2, Sparkles, X } from 'lucide-react'
+import { AlertTriangle, Check, Keyboard, Link2, Loader2, Settings2, Sparkles, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { SearchMenu, type SearchOption } from '@/components/admin/ui/SearchMenu'
 import { TURKISH_PROVINCES } from '@/constants/cities'
@@ -82,23 +82,26 @@ export function useIgnoredSuggestions(): [Set<string>, (id: string) => void] {
 }
 
 export function DeskViewChips({ view, onView, fixCount, sameCount }: { view: DeskView; onView: (v: DeskView) => void; fixCount: number; sameCount: number }) {
-  const chip = (v: DeskView, label: string, n: number | null, tone: string) => (
+  // sakin görünüm: dolu renk yok; seçili olan ince renkli çerçeve + yumuşak zemin alır
+  const chip = (v: DeskView, label: string, n: number | null, Icon: typeof AlertTriangle, tone: string) => (
     <button
       type="button"
       onClick={() => onView(view === v ? 'all' : v)}
+      aria-pressed={view === v}
       className={cn(
-        'flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-bold transition',
-        view === v ? tone : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]'
+        'flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition',
+        view === v ? tone : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]'
       )}
     >
+      <Icon className="h-3.5 w-3.5" />
       {label}
-      {n !== null ? <span className={cn('rounded-full px-1.5 text-[10px]', view === v ? 'bg-white/25' : 'bg-[rgb(var(--color-surface))]')}>{n}</span> : null}
+      {n !== null ? <span className="rounded-full bg-slate-500/10 px-1.5 text-[10px] font-semibold tabular-nums">{n}</span> : null}
     </button>
   )
   return (
     <div className="flex flex-wrap items-center gap-1.5" data-testid="news-desk-views">
-      {chip('fix', '⚠️ Düzeltilmesi gerekenler', fixCount, 'border-amber-500 bg-amber-500 text-white')}
-      {chip('same', '🔗 Aynı haber var', sameCount, 'border-violet-600 bg-violet-600 text-white')}
+      {chip('fix', 'Düzeltilmesi gerekenler', fixCount, AlertTriangle, 'border-amber-500/50 bg-amber-500/10 text-amber-700 dark:text-amber-300')}
+      {chip('same', 'Aynı haber var', sameCount, Link2, 'border-violet-500/50 bg-violet-500/10 text-violet-700 dark:text-violet-300')}
     </div>
   )
 }

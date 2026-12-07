@@ -83,21 +83,21 @@ export type NewsStyleFrame = {
   mark: Image | null
 }
 
-const up = (s: string) => s.toLocaleUpperCase('tr-TR')
+export const up = (s: string) => s.toLocaleUpperCase('tr-TR')
 const TX = SAFE.x
 const TW = REEL_W - SAFE.x - SAFE.right
 
-function shadowOn(ctx: SKRSContext2D, blur = 18, a = 0.6) {
+export function shadowOn(ctx: SKRSContext2D, blur = 18, a = 0.6) {
   ctx.shadowColor = `rgba(0,0,0,${a})`
   ctx.shadowBlur = blur
   ctx.shadowOffsetY = 2
 }
-function shadowOff(ctx: SKRSContext2D) {
+export function shadowOff(ctx: SKRSContext2D) {
   ctx.shadowColor = 'transparent'
   ctx.shadowBlur = 0
   ctx.shadowOffsetY = 0
 }
-function fitLines(ctx: SKRSContext2D, text: string, font: (s: number) => string, sizes: number[], width: number, maxLines: number): { size: number; lines: string[] } {
+export function fitLines(ctx: SKRSContext2D, text: string, font: (s: number) => string, sizes: number[], width: number, maxLines: number): { size: number; lines: string[] } {
   for (const s of sizes) {
     ctx.font = font(s)
     const lines = wrapLines((m) => ctx.measureText(m).width, text, width)
@@ -109,7 +109,7 @@ function fitLines(ctx: SKRSContext2D, text: string, font: (s: number) => string,
 }
 
 /** Okunurluk için hafif karartma (tam ekran görüntünün üstüne). */
-function scrim(ctx: SKRSContext2D, from: number, a: number) {
+export function scrim(ctx: SKRSContext2D, from: number, a: number) {
   const g = ctx.createLinearGradient(0, REEL_H * from, 0, REEL_H)
   g.addColorStop(0, 'rgba(0,0,0,0)')
   g.addColorStop(0.5, `rgba(0,0,0,${a * 0.6})`)
@@ -144,7 +144,7 @@ function stamp(ctx: SKRSContext2D, f: NewsStyleFrame, k: number, serif: boolean)
   ctx.restore()
 }
 
-function sensitivePill(ctx: SKRSContext2D, y: number, k: number) {
+export function sensitivePill(ctx: SKRSContext2D, y: number, k: number) {
   if (k <= 0) return
   ctx.save()
   ctx.globalAlpha *= k

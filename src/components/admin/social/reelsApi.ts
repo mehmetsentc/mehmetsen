@@ -4,7 +4,7 @@ import { auth } from '@/lib/firebase/auth'
 
 export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: string; status?: number }
 
-export async function reelsCall<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<ApiResult<T>> {
+export async function reelsCall<T>(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown): Promise<ApiResult<T>> {
   const token = (await auth.currentUser?.getIdToken()) ?? ''
   try {
     const res = await fetch(path, {
