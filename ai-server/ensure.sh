@@ -59,11 +59,12 @@ report() {
     echo "--- müzik ---"; ls -la $A/.ok-* $A/.fail-* 2>/dev/null
   } )
   echo "$txt"
+  echo "$txt" > /workspace/logs/disk-report.txt
   [ -n "$AI_SITE_BASE" ] && [ -n "$AI_WORKER_TOKEN" ] && REPORT="$txt" python3 - <<'PY' || true
 import json, os, urllib.request
 req = urllib.request.Request(os.environ["AI_SITE_BASE"].rstrip("/") + "/api/ai-studio/worker",
     data=json.dumps({"action": "log", "text": os.environ["REPORT"]}).encode(),
-    headers={"Authorization": "Bearer " + os.environ["AI_WORKER_TOKEN"], "X-Pod-Id": os.environ.get("RUNPOD_POD_ID", ""), "Content-Type": "application/json"})
+    headers={"Authorization": "Bearer " + os.environ["AI_WORKER_TOKEN"], "X-Pod-Id": os.environ.get("RUNPOD_POD_ID", ""), "Content-Type": "application/json", "User-Agent": "NaHaber-AI-Worker/1.0"})
 print("disk raporu gönderildi", urllib.request.urlopen(req, timeout=30).status)
 PY
 }

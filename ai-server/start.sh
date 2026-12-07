@@ -32,7 +32,7 @@ def tail(p, n=6000):
 df = subprocess.run(["df", "-h", "/workspace", "/"], capture_output=True, text=True).stdout
 text = f"çıkış kodu {sys.argv[2]}\n{df}\n--- worker ---\n{tail(sys.argv[1], 7000)}\n--- ensure ---\n{tail('/workspace/logs/ensure.log', 1500)}\n--- boot ---\n{tail('/workspace/logs/boot.log', 600)}"
 req = urllib.request.Request(os.environ["AI_SITE_BASE"].rstrip("/") + "/api/ai-studio/worker", data=json.dumps({"action": "log", "text": text}).encode(),
-    headers={"Authorization": "Bearer " + os.environ["AI_WORKER_TOKEN"], "X-Pod-Id": os.environ.get("RUNPOD_POD_ID", ""), "Content-Type": "application/json"})
+    headers={"Authorization": "Bearer " + os.environ["AI_WORKER_TOKEN"], "X-Pod-Id": os.environ.get("RUNPOD_POD_ID", ""), "Content-Type": "application/json", "User-Agent": "NaHaber-AI-Worker/1.0"})
 print("günlük gönderildi", urllib.request.urlopen(req, timeout=30).status)
 PY
 
