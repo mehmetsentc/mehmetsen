@@ -590,12 +590,15 @@ export async function withQuotaFallback<R extends { note?: string }>(newsId: str
 export const isQuotaError = (err: unknown): boolean => err instanceof Error && err.name === 'TtsQuotaError'
 
 /** AI yönetmen kararı: haberde kayıtlıysa (malzeme sayısı aynıysa) o, değilse yeni karar + kayıt. */
-async function directorFor(newsId: string, d: Record<string, unknown>, s: DirectorInput, local: boolean): Promise<DirectorDecision> {
+async function directorFor(newsId: string, d: Record<string, unknown>, s: DirectorInput, local: boolean, editor: boolean): Promise<DirectorDecision> {
   const key = `${s.videos}v${s.photos}p${s.sensitive ? 'h' : ''}${s.breaking ? 'b' : ''}${s.categoryId ?? ''}`
   const saved = d.reelDirector as (DirectorDecision & { key?: string }) | undefined
   if (saved && saved.key === key && typeof saved.template === 'string' && (saved.template === 'kart' || isReelTemplateId(saved.template))) return saved
   const { directReel } = await import('./aiDirector')
-  const dec = await directReel({ ...s, newsId })
+  // editörün başlattığı videoda AI «editör» hattında çalışır; otomatik akışta tarayıcı AI kuralı geçerli
+  const dec = editor
+    ? await (await import('@/lib/ai/usage/context')).runWithAiUsageContext({ ingestionLane: 'manual_editor' }, () => directReel({ ...s, newsId }))
+    : await directReel({ ...s, newsId })
   if (!local) {
     await getAdminFirestore().collection(Collections.NEWS).doc(newsId).set({ reelDirector: { ...dec, key, at: Date.now() } }, { merge: true }).catch(() => undefined)
   }
@@ -654,7 +657,7 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
   // sert kurallar (hassas, son dakika, siyaset, yerel, malzemesiz) AI'a bırakılmaz
   jobStep('yonetmen')
   // karar habere yazılır: aynı haber yeniden üretilirken model tekrar çağrılmaz, şablon değişmez
-  const directed = autoish && !opts.videoItemId ? await directorFor(newsId, d, { ...material, headline: src.headline, summary: src.summary, category: src.category, place: src.place }, !!opts.localOut) : null
+  const directed = autoish && !opts.videoItemId ? await directorFor(newsId, d, { ...material, headline: src.headline, summary: src.summary, category: src.category, place: src.place }, !!opts.localOut, !!opts.by && !opts.by.startsWith('system:')) : null
   const rule = directed ?? defaultTemplateFor(material)
   if (directed) jobNote('yonetmen', `${directed.source === 'ai' ? 'AI' : 'Kural'}: ${DIRECTOR_TEMPLATE_LABEL[directed.template] ?? directed.template}${directed.music === 'off' ? ', müziksiz' : ''} — ${directed.reason}`)
   else jobNote('yonetmen', 'Şablon editör tarafından seçildi')

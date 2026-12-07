@@ -70,7 +70,7 @@ export async function POST(request: Request) {
     try {
       return out({ lines: await translateLines(lines, job.input.lang) })
     } catch (e) {
-      return out({ error: (e as Error).message }, 502)
+      return out({ error: (e as Error).message }, 500)
     }
   }
   if (action === 'fail') {

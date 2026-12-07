@@ -71,7 +71,7 @@ export async function POST(request: Request) {
         p.input.scenes = plan.scenes
         p.input.character = plan.character || p.input.character
       } catch (e) {
-        return json({ error: (e as Error).message, code: 'plan' }, 502)
+        return json({ error: (e as Error).message, code: 'plan' }, 422)
       }
     }
     if (p.type === 'ceviri') {
@@ -95,7 +95,7 @@ export async function POST(request: Request) {
       const n = Number(body.scenes)
       return json(await planFilm(story, { character: typeof body.character === 'string' ? body.character : null, scenes: Number.isFinite(n) && n > 0 ? n : undefined }))
     } catch (e) {
-      return json({ error: (e as Error).message, code: 'plan' }, 502)
+      return json({ error: (e as Error).message, code: 'plan' }, 422)
     }
   }
   if (action === 'gpu-start') {
@@ -104,7 +104,7 @@ export async function POST(request: Request) {
       await keepWarm()
       return json({ gpu })
     } catch (e) {
-      return json({ error: (e as Error).message, code: 'gpu' }, 502)
+      return json({ error: (e as Error).message, code: 'gpu' }, 500)
     }
   }
   if (action === 'gpu-stop') {
@@ -112,7 +112,7 @@ export async function POST(request: Request) {
       await shutdownGpu('elle')
       return json({ ok: true })
     } catch (e) {
-      return json({ error: (e as Error).message, code: 'gpu' }, 502)
+      return json({ error: (e as Error).message, code: 'gpu' }, 500)
     }
   }
   if (action === 'keep-warm') {

@@ -7,8 +7,12 @@ import 'server-only'
  *    önceki sahnenin son karesinden başlar.
  *  - translateLines: çeviri işinde Whisper'ın çıkardığı cümleler → hedef dil (sıra ve sayı korunur).
  */
-import { deepseekChatCompletion, getDeepSeekApiKey } from '@/lib/ai/deepseekClient'
+import { deepseekChatCompletion as rawChat, getDeepSeekApiKey } from '@/lib/ai/deepseekClient'
+import { runWithAiUsageContext } from '@/lib/ai/usage/context'
 import { AI_LIMITS, TRANSLATE_LANGS, parseScenes, type FilmScene, type TranslateLang } from './model'
+
+/** AI Stüdyo işleri editörün başlattığı işlerdir: «editör» hattında çalışır (otomatik tarayıcı AI kapısı değil). */
+const deepseekChatCompletion = (opts: Parameters<typeof rawChat>[0]) => runWithAiUsageContext({ ingestionLane: 'manual_editor' }, () => rawChat(opts))
 
 function jsonOf(text: string): unknown {
   const m = /\{[\s\S]*\}/.exec(text)
