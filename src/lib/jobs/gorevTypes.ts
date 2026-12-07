@@ -16,4 +16,8 @@ export type GorevTask = {
   error: string | null
   outputUrl: string | null
   steps: JobSteps
+  /** haberin kategorisi (haber kaydından; haber dışı işlerde null) */
+  category: string | null
+  /** paylaşım işinin hedef hesabı (iş kimliğinden; adı `socialAccounts`'tan) — gizli değer yok */
+  account: { id: string; platform: string; name: string | null } | null
 }

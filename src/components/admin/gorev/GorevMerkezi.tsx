@@ -2,23 +2,49 @@
 
 /**
  * GÖREV MERKEZİ — verilen her işin (haber videosu, paylaşım, AI yazım, stüdyolar, AI Stüdyo GPU işleri)
- * adım adım ilerleyişi, animasyonla. Süren iş varken 3 sn'de bir, yoksa 20 sn'de bir yenilenir;
- * sekme gizliyken sormaz.
+ * adım adım ilerleyişi. Sıkı liste: her iş tek satır (tür ikonu, başlık, durum, süre, mini adım
+ * noktaları + o anki adım, «Videoyu aç» / «Stüdyoya git»); adım ayrıntısı satıra tıklayınca açılır.
+ * Süren işler en üstte. Tür / kategori / hesap filtresi ve gruplama adres satırında + localStorage'da.
+ * Süren iş varken 3 sn'de bir, yoksa 20 sn'de bir yenilenir; sekme gizliyken sormaz.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, Check, Clapperboard, Cpu, ExternalLink, Loader2, Minus, RefreshCw, X } from 'lucide-react'
+import { AlertTriangle, ArrowUpRight, Check, CheckCheck, ChevronDown, Clapperboard, Cpu, Loader2, Minus, PenLine, Play, RefreshCw, Send, X, type LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { reelsCall } from '@/components/admin/social/reelsApi'
 import { overallProgress, type JobStep } from '@/lib/jobs/jobSteps'
 import type { GorevTask } from '@/lib/jobs/gorevTypes'
+import {
+  DEFAULT_FILTER,
+  accountLabel,
+  applyFacetFilters,
+  applyFilter,
+  currentStepLabel,
+  facetsOf,
+  filterToQuery,
+  groupTasks,
+  isDefaultFilter,
+  parseFilter,
+  statusCounts,
+  taskKind,
+  type GorevFilterState,
+  type GorevGroupBy,
+  type GorevStatusFilter,
+} from '@/lib/jobs/gorevFilter'
 
-type Filter = 'tumu' | 'suren' | 'biten' | 'hata'
-const FILTERS: Array<{ id: Filter; label: string }> = [
-  { id: 'tumu', label: 'Tümü' },
-  { id: 'suren', label: 'Sürenler' },
-  { id: 'biten', label: 'Bitenler' },
-  { id: 'hata', label: 'Hatalı' },
+const STORE_KEY = 'nahaber.gorevMerkezi.filtre'
+
+const STATUS_TABS: Array<{ id: GorevStatusFilter; label: string; dot: string }> = [
+  { id: 'tumu', label: 'Tümü', dot: 'bg-slate-400' },
+  { id: 'suren', label: 'Süren', dot: 'bg-[#ff4d3d]' },
+  { id: 'biten', label: 'Biten (24 sa)', dot: 'bg-emerald-500' },
+  { id: 'hata', label: 'Hatalı', dot: 'bg-red-500' },
+]
+const GROUPS: Array<{ id: GorevGroupBy; label: string }> = [
+  { id: 'yok', label: 'Gruplama yok' },
+  { id: 'tur', label: 'Türe göre' },
+  { id: 'kategori', label: 'Kategoriye göre' },
+  { id: 'hesap', label: 'Hesaba göre' },
 ]
 
 const mmss = (ms: number) => {
@@ -30,52 +56,78 @@ const mmss = (ms: number) => {
 const clock = (t: number) => new Date(t).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })
 
 const CSS = `
-@keyframes gmPulse { 0% { box-shadow: 0 0 0 0 rgba(255,77,61,.55) } 70% { box-shadow: 0 0 0 12px rgba(255,77,61,0) } 100% { box-shadow: 0 0 0 0 rgba(255,77,61,0) } }
-@keyframes gmPop { 0% { transform: scale(.4); opacity: 0 } 60% { transform: scale(1.18); opacity: 1 } 100% { transform: scale(1) } }
-@keyframes gmStripes { from { background-position: 0 0 } to { background-position: 28px 0 } }
-@keyframes gmFlow { from { transform: translateX(-100%) } to { transform: translateX(100%) } }
-@keyframes gmIn { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: none } }
+@keyframes gmPulse { 0% { box-shadow: 0 0 0 0 rgba(255,77,61,.55) } 70% { box-shadow: 0 0 0 6px rgba(255,77,61,0) } 100% { box-shadow: 0 0 0 0 rgba(255,77,61,0) } }
+@keyframes gmStripes { from { background-position: 0 0 } to { background-position: 16px 0 } }
+@keyframes gmIn { from { opacity: 0 } to { opacity: 1 } }
 .gm-run { animation: gmPulse 1.6s ease-out infinite }
-.gm-pop { animation: gmPop .45s cubic-bezier(.2,.9,.3,1.3) both }
-.gm-bar-run { background-image: linear-gradient(135deg, rgba(255,255,255,.22) 25%, transparent 25%, transparent 50%, rgba(255,255,255,.22) 50%, rgba(255,255,255,.22) 75%, transparent 75%); background-size: 28px 28px; animation: gmStripes .8s linear infinite }
-.gm-flow::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255,77,61,.9), transparent); animation: gmFlow 1.2s linear infinite }
-.gm-in { animation: gmIn .3s ease-out both }
-@media (prefers-reduced-motion: reduce) { .gm-run, .gm-pop, .gm-bar-run, .gm-flow::after, .gm-in { animation: none } }
+.gm-bar-run { background-image: linear-gradient(135deg, rgba(255,255,255,.3) 25%, transparent 25%, transparent 50%, rgba(255,255,255,.3) 50%, rgba(255,255,255,.3) 75%, transparent 75%); background-size: 16px 16px; animation: gmStripes .8s linear infinite }
+.gm-in { animation: gmIn .25s ease-out both }
+@media (prefers-reduced-motion: reduce) { .gm-run, .gm-bar-run, .gm-in { animation: none } }
 `
 
-function StepDot({ s }: { s: JobStep }) {
-  const base = 'relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 text-[11px] font-bold'
-  if (s.state === 'done') return <span key={`${s.id}-d`} className={cn(base, 'gm-pop border-emerald-500 bg-emerald-500 text-white')}><Check className="h-4 w-4" /></span>
-  if (s.state === 'fail') return <span key={`${s.id}-f`} className={cn(base, 'gm-pop border-red-500 bg-red-500 text-white')}><X className="h-4 w-4" /></span>
-  if (s.state === 'run')
-    return (
-      <span className={cn(base, 'gm-run border-[#ff4d3d] bg-[rgb(var(--color-surface))] text-[#ff4d3d]')}>
-        {s.pct != null && s.pct > 0 ? `${Math.round(s.pct * 100)}` : <Loader2 className="h-4 w-4 animate-spin" />}
-      </span>
-    )
-  if (s.state === 'skip') return <span className={cn(base, 'border-dashed border-[rgb(var(--color-border))] text-[rgb(var(--color-muted))] opacity-60')}><Minus className="h-3.5 w-3.5" /></span>
-  return <span className={cn(base, 'border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))]')} />
+function kindIcon(t: GorevTask): LucideIcon {
+  if (t.source === 'gpu') return Cpu
+  if (t.label === 'Paylaşım') return Send
+  if (t.label === 'AI haber yazımı') return PenLine
+  if (t.label === 'Toplu onay') return CheckCheck
+  return Clapperboard
 }
 
+/** Satırdaki küçük adım noktaları. */
+function MiniDots({ steps }: { steps: JobStep[] }) {
+  return (
+    <span className="flex items-center gap-1" aria-hidden>
+      {steps.map((s) => (
+        <span
+          key={s.id}
+          title={s.label}
+          className={cn(
+            'h-1.5 w-1.5 shrink-0 rounded-full',
+            s.state === 'done' && 'bg-emerald-500',
+            s.state === 'run' && 'gm-run h-2 w-2 bg-[#ff4d3d]',
+            s.state === 'fail' && 'h-2 w-2 bg-red-500',
+            s.state === 'skip' && 'bg-[rgb(var(--color-border))] opacity-60',
+            s.state === 'wait' && 'border border-[rgb(var(--color-border))]',
+          )}
+        />
+      ))}
+    </span>
+  )
+}
+
+/** Açılan ayrıntıdaki adım çizelgesi (eski kart görünümünün küçültülmüş hâli). */
 function Timeline({ steps }: { steps: JobStep[] }) {
   return (
     <ol className="flex w-full items-start overflow-x-auto pb-1">
       {steps.map((s, i) => {
         const next = steps[i + 1]
         const lineDone = s.state === 'done' || s.state === 'skip'
-        const lineFlow = lineDone && next?.state === 'run'
+        const dot = 'relative z-10 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 text-[9px] font-bold'
         return (
-          <li key={s.id} className="flex min-w-[92px] flex-1 flex-col items-center text-center">
+          <li key={s.id} className="flex min-w-[84px] flex-1 flex-col items-center text-center">
             <div className="relative flex w-full items-center justify-center">
-              <StepDot s={s} />
-              {next && (
-                <span className={cn('absolute left-1/2 top-1/2 h-0.5 w-full -translate-y-1/2 overflow-hidden', lineDone ? 'bg-emerald-500/70' : 'bg-[rgb(var(--color-border))]', lineFlow && 'gm-flow')} />
+              {s.state === 'done' ? (
+                <span className={cn(dot, 'border-emerald-500 bg-emerald-500 text-white')}><Check className="h-3 w-3" /></span>
+              ) : s.state === 'fail' ? (
+                <span className={cn(dot, 'border-red-500 bg-red-500 text-white')}><X className="h-3 w-3" /></span>
+              ) : s.state === 'run' ? (
+                <span className={cn(dot, 'gm-run border-[#ff4d3d] bg-[rgb(var(--color-surface))] text-[#ff4d3d]')}>
+                  {s.pct != null && s.pct > 0 ? Math.round(s.pct * 100) : <Loader2 className="h-3 w-3 animate-spin" />}
+                </span>
+              ) : s.state === 'skip' ? (
+                <span className={cn(dot, 'border-dashed border-[rgb(var(--color-border))] text-[rgb(var(--color-muted))] opacity-60')}><Minus className="h-3 w-3" /></span>
+              ) : (
+                <span className={cn(dot, 'border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))]')} />
               )}
+              {next && <span className={cn('absolute left-1/2 top-1/2 h-0.5 w-full -translate-y-1/2', lineDone ? 'bg-emerald-500/60' : 'bg-[rgb(var(--color-border))]')} />}
             </div>
-            <span className={cn('mt-1.5 px-1 text-[11px] font-semibold leading-tight', s.state === 'run' ? 'text-[#ff4d3d]' : s.state === 'fail' ? 'text-red-500' : s.state === 'wait' || s.state === 'skip' ? 'text-[rgb(var(--color-muted))]' : '')}>
+            <span className={cn('mt-1 px-1 text-[10.5px] font-semibold leading-tight', s.state === 'run' ? 'text-[#ff4d3d]' : s.state === 'fail' ? 'text-red-500' : s.state === 'wait' || s.state === 'skip' ? 'text-[rgb(var(--color-muted))]' : '')}>
               {s.label}
             </span>
-            {s.note && <span className="mt-0.5 line-clamp-3 px-1 text-[10px] leading-snug text-[rgb(var(--color-muted))]">{s.note}</span>}
+            {s.note && <span className="mt-0.5 line-clamp-2 px-1 text-[10px] leading-snug text-[rgb(var(--color-muted))]">{s.note}</span>}
+            {s.startedAt && s.finishedAt && s.finishedAt > s.startedAt && (
+              <span className="text-[9.5px] text-[rgb(var(--color-muted))]">{mmss(s.finishedAt - s.startedAt)}</span>
+            )}
           </li>
         )
       })}
@@ -83,72 +135,209 @@ function Timeline({ steps }: { steps: JobStep[] }) {
   )
 }
 
-function TaskCard({ t, now }: { t: GorevTask; now: number }) {
-  const pct = t.status === 'done' ? 1 : overallProgress(t.steps)
-  const running = t.status === 'running'
-  const director = t.steps.steps.find((s) => s.id === 'yonetmen' && s.note)
-  const Icon = t.source === 'gpu' ? Cpu : Clapperboard
+function Chip({ children, tone = 'muted' }: { children: React.ReactNode; tone?: 'muted' | 'blue' | 'red' }) {
   return (
-    <article className="gm-in rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-4 shadow-sm">
-      <header className="flex items-start gap-3">
-        <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl', running ? 'bg-[#ff4d3d]/15 text-[#ff4d3d]' : t.status === 'failed' ? 'bg-red-500/15 text-red-500' : 'bg-emerald-500/15 text-emerald-600')}>
-          <Icon className="h-5 w-5" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-bold">{t.label}</span>
-            <span className={cn('rounded-full px-2 py-0.5 text-[10px] font-bold', running ? 'bg-[#ff4d3d] text-white' : t.status === 'failed' ? 'bg-red-500 text-white' : 'bg-emerald-500 text-white')}>
-              {running ? 'Sürüyor' : t.status === 'failed' ? 'Hata' : 'Tamamlandı'}
-            </span>
-          </div>
-          {t.title && <p className="mt-0.5 line-clamp-2 text-xs text-[rgb(var(--color-muted))]">{t.title}</p>}
-        </div>
-        <div className="shrink-0 text-right text-[11px] text-[rgb(var(--color-muted))]">
-          <div className="font-mono text-sm font-bold text-[rgb(var(--color-text))]">{mmss((t.finishedAt ?? now) - t.startedAt)}</div>
-          <div>{clock(t.startedAt)}</div>
-        </div>
-      </header>
+    <span
+      className={cn(
+        'inline-flex max-w-[180px] shrink-0 items-center truncate rounded px-1.5 py-px text-[10px] font-semibold',
+        tone === 'muted' && 'bg-[rgb(var(--color-border))]/50 text-[rgb(var(--color-muted))]',
+        tone === 'blue' && 'bg-sky-500/10 text-sky-700 dark:text-sky-300',
+        tone === 'red' && 'bg-red-500/10 text-red-600',
+      )}
+    >
+      {children}
+    </span>
+  )
+}
 
-      <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-[rgb(var(--color-border))]">
-        <div
-          className={cn('h-full rounded-full transition-[width] duration-700 ease-out', running ? 'gm-bar-run bg-[#ff4d3d]' : t.status === 'failed' ? 'bg-red-500' : 'bg-emerald-500')}
-          style={{ width: `${Math.max(running ? 6 : 0, Math.round(pct * 100))}%` }}
-        />
-      </div>
+function TaskRow({ t, now, open, onToggle }: { t: GorevTask; now: number; open: boolean; onToggle: () => void }) {
+  const running = t.status === 'running'
+  const failed = t.status === 'failed'
+  const pct = t.status === 'done' ? 1 : overallProgress(t.steps)
+  const director = t.steps.steps.find((s) => s.id === 'yonetmen' && s.note)
+  const Icon = kindIcon(t)
+  const stepName = currentStepLabel(t)
 
-      <div className="mt-4">
-        <Timeline steps={t.steps.steps} />
-      </div>
-
-      {(director || t.error || t.outputUrl) && (
-        <footer className="mt-3 flex flex-wrap items-center gap-2 border-t border-[rgb(var(--color-border))] pt-3 text-xs">
-          {director && <span className="rounded-lg bg-[#0a1a33] px-2 py-1 font-semibold text-white">🎬 {director.note}</span>}
-          {t.error && (
-            <span className="flex items-center gap-1 text-red-500">
-              <AlertTriangle className="h-3.5 w-3.5" /> {t.error}
-            </span>
+  return (
+    <li className={cn('gm-in border-b border-[rgb(var(--color-border))] last:border-b-0', running && 'bg-[#ff4d3d]/[0.04]')}>
+      <div
+        role="button"
+        tabIndex={0}
+        aria-expanded={open}
+        onClick={onToggle}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            onToggle()
+          }
+        }}
+        className={cn(
+          'grid cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 border-l-[3px] px-3 py-2 hover:bg-[rgb(var(--color-border))]/25 md:grid-cols-[auto_minmax(0,1fr)_170px_auto_auto]',
+          running ? 'border-l-[#ff4d3d]' : failed ? 'border-l-red-500' : 'border-l-transparent',
+        )}
+      >
+        {/* tür ikonu */}
+        <span
+          className={cn(
+            'flex h-7 w-7 shrink-0 items-center justify-center rounded-lg',
+            running ? 'bg-[#ff4d3d]/15 text-[#ff4d3d]' : failed ? 'bg-red-500/10 text-red-500' : 'bg-[rgb(var(--color-border))]/50 text-[rgb(var(--color-muted))]',
           )}
-          <span className="flex-1" />
+          title={taskKind(t)}
+        >
+          <Icon className="h-3.5 w-3.5" />
+        </span>
+
+        {/* başlık + etiketler */}
+        <div className="min-w-0">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span className={cn('shrink-0 text-[12px] font-bold', !running && !failed && 'text-[rgb(var(--color-muted))]')}>{t.label}</span>
+            {running && <span className="shrink-0 rounded-full bg-[#ff4d3d] px-1.5 py-px text-[9.5px] font-bold text-white">Sürüyor</span>}
+            {failed && <span className="shrink-0 rounded-full bg-red-500 px-1.5 py-px text-[9.5px] font-bold text-white">Hata</span>}
+            {!running && !failed && <Check className="h-3.5 w-3.5 shrink-0 text-emerald-500" aria-label="Tamamlandı" />}
+            <span className={cn('min-w-0 truncate text-[12.5px]', running ? 'font-semibold' : 'text-[rgb(var(--color-text))]/80')}>{t.title ?? '—'}</span>
+          </div>
+          <div className="mt-0.5 flex min-w-0 items-center gap-1 overflow-hidden">
+            {t.category && <Chip>{t.category}</Chip>}
+            {t.account && <Chip tone="blue">{accountLabel(t.account)}</Chip>}
+            {failed && t.error && <span className="truncate text-[10.5px] text-red-500">{t.error}</span>}
+            {/* dar ekranda ilerleme burada */}
+            <span className="truncate text-[10.5px] text-[rgb(var(--color-muted))] md:hidden">{stepName}</span>
+          </div>
+        </div>
+
+        {/* kompakt ilerleme */}
+        <div className="hidden min-w-0 md:block">
+          <div className="flex items-center gap-2">
+            <MiniDots steps={t.steps.steps} />
+            <span className={cn('truncate text-[10.5px] font-semibold', running ? 'text-[#ff4d3d]' : failed ? 'text-red-500' : 'text-[rgb(var(--color-muted))]')}>{stepName}</span>
+          </div>
+          <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-[rgb(var(--color-border))]">
+            <div
+              className={cn('h-full rounded-full transition-[width] duration-700 ease-out', running ? 'gm-bar-run bg-[#ff4d3d]' : failed ? 'bg-red-500' : 'bg-emerald-500/70')}
+              style={{ width: `${Math.max(running ? 6 : 0, Math.round(pct * 100))}%` }}
+            />
+          </div>
+        </div>
+
+        {/* süre / saat */}
+        <div className="hidden text-right leading-tight md:block">
+          <div className={cn('font-mono text-[12px] font-bold tabular-nums', running ? 'text-[#ff4d3d]' : 'text-[rgb(var(--color-text))]/80')}>{mmss((t.finishedAt ?? now) - t.startedAt)}</div>
+          <div className="text-[10px] text-[rgb(var(--color-muted))]">{clock(t.startedAt)}</div>
+        </div>
+
+        {/* eylemler (sabit genişlik: video düğmesi olmayan satırda sütunlar kaymasın) */}
+        <div className="flex items-center justify-end gap-1 md:w-[104px] xl:w-[128px]">
           {t.outputUrl && (
-            <a href={t.outputUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 font-bold text-white">
-              Videoyu aç <ExternalLink className="h-3 w-3" />
+            <a
+              href={t.outputUrl}
+              target="_blank"
+              rel="noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              title="Videoyu aç"
+              aria-label="Videoyu aç"
+              className="inline-flex h-7 items-center gap-1 rounded-md bg-emerald-600 px-2 text-[11px] font-bold text-white hover:bg-emerald-700"
+            >
+              <Play className="h-3 w-3 fill-current" />
+              <span className="hidden xl:inline">Video</span>
             </a>
           )}
-          <Link href={t.href} className="rounded-lg border border-[rgb(var(--color-border))] px-2.5 py-1 font-semibold">
-            Stüdyoya git
+          <Link
+            href={t.href}
+            onClick={(e) => e.stopPropagation()}
+            title="Stüdyoya git"
+            aria-label="Stüdyoya git"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[rgb(var(--color-border))] text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]"
+          >
+            <ArrowUpRight className="h-3.5 w-3.5" />
           </Link>
-        </footer>
+          <ChevronDown className={cn('ml-0.5 h-4 w-4 text-[rgb(var(--color-muted))] transition-transform', open && 'rotate-180')} />
+        </div>
+      </div>
+
+      {open && (
+        <div className="space-y-2 border-l-[3px] border-l-transparent bg-[rgb(var(--color-border))]/15 px-4 pb-3 pt-2">
+          <Timeline steps={t.steps.steps} />
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[rgb(var(--color-muted))]">
+            <span>Başladı: {clock(t.startedAt)}</span>
+            {t.finishedAt && <span>Bitti: {clock(t.finishedAt)}</span>}
+            <span>Süre: {mmss((t.finishedAt ?? now) - t.startedAt)}</span>
+            {t.category && <span>Kategori: {t.category}</span>}
+            {t.account && <span>Hesap: {accountLabel(t.account)}</span>}
+            {director && <span className="rounded bg-[#0a1a33] px-1.5 py-0.5 font-semibold text-white">🎬 {director.note}</span>}
+          </div>
+          {t.error && (
+            <p className="flex items-start gap-1 text-[11.5px] text-red-500">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {t.error}
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2 text-xs">
+            {t.outputUrl && (
+              <a href={t.outputUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 font-bold text-white">
+                Videoyu aç <ArrowUpRight className="h-3 w-3" />
+              </a>
+            )}
+            <Link href={t.href} className="rounded-lg border border-[rgb(var(--color-border))] px-2.5 py-1 font-semibold">
+              Stüdyoya git
+            </Link>
+          </div>
+        </div>
       )}
-    </article>
+    </li>
+  )
+}
+
+function Select({ value, onChange, label, children }: { value: string; onChange: (v: string) => void; label: string; children: React.ReactNode }) {
+  return (
+    <select
+      aria-label={label}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      className={cn(
+        'h-7 max-w-[200px] rounded-md border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 text-[12px]',
+        value && value !== 'yok' && 'border-[#0a1a33] font-semibold dark:border-white',
+      )}
+    >
+      {children}
+    </select>
   )
 }
 
 export function GorevMerkezi() {
   const [tasks, setTasks] = useState<GorevTask[] | null>(null)
   const [err, setErr] = useState<string | null>(null)
-  const [filter, setFilter] = useState<Filter>('tumu')
+  const [filter, setFilterState] = useState<GorevFilterState>(DEFAULT_FILTER)
+  const [openIds, setOpenIds] = useState<Set<string>>(() => new Set())
   const [now, setNow] = useState(() => Date.now())
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const last = useRef<GorevTask[] | null>(null)
+
+  // filtre: önce adres satırı, yoksa son seçim (localStorage)
+  useEffect(() => {
+    let f = parseFilter(window.location.search)
+    if (isDefaultFilter(f)) {
+      try {
+        f = parseFilter(window.localStorage.getItem(STORE_KEY) ?? '')
+      } catch {
+        /* gizli mod */
+      }
+    }
+    setFilterState(f)
+  }, [])
+
+  const setFilter = useCallback((patch: Partial<GorevFilterState>) => {
+    setFilterState((cur) => {
+      const next = { ...cur, ...patch }
+      const q = filterToQuery(next)
+      try {
+        window.localStorage.setItem(STORE_KEY, q)
+      } catch {
+        /* gizli mod */
+      }
+      const url = `${window.location.pathname}${q ? `?${q}` : ''}${window.location.hash}`
+      window.history.replaceState(window.history.state, '', url)
+      return next
+    })
+  }, [])
 
   const load = useCallback(async () => {
     const r = await reelsCall<{ tasks: GorevTask[] }>('GET', '/api/admin/gorev-merkezi')
@@ -158,13 +347,15 @@ export function GorevMerkezi() {
     }
     setErr(null)
     setTasks(r.data.tasks)
+    last.current = r.data.tasks
     return r.data.tasks
   }, [])
 
   useEffect(() => {
     let alive = true
     const tick = async () => {
-      const list = document.hidden ? (tasks ?? []) : await load()
+      // sekme gizliyken sorma — ama ilk yükleme her zaman (arka planda açılan sekme 20 sn boş kalmasın)
+      const list = document.hidden && last.current ? last.current : await load()
       if (!alive) return
       timer.current = setTimeout(tick, list.some((t) => t.status === 'running') ? 3000 : 20_000)
     }
@@ -173,7 +364,6 @@ export function GorevMerkezi() {
       alive = false
       if (timer.current) clearTimeout(timer.current)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load])
 
   // süren işlerin sayacı her saniye
@@ -182,61 +372,157 @@ export function GorevMerkezi() {
     return () => clearInterval(id)
   }, [])
 
-  const counts = useMemo(() => {
-    const l = tasks ?? []
-    return { suren: l.filter((t) => t.status === 'running').length, biten: l.filter((t) => t.status === 'done').length, hata: l.filter((t) => t.status === 'failed').length }
-  }, [tasks])
-  const shown = (tasks ?? []).filter((t) => filter === 'tumu' || (filter === 'suren' ? t.status === 'running' : filter === 'biten' ? t.status === 'done' : t.status === 'failed'))
+  const all = useMemo(() => tasks ?? [], [tasks])
+  const facets = useMemo(() => facetsOf(all), [all])
+  // sayaçlar diğer filtrelere göre (durum hariç)
+  const counts = useMemo(() => statusCounts(applyFacetFilters(all, filter)), [all, filter])
+  const groups = useMemo(() => groupTasks(applyFilter(all, filter), filter.group), [all, filter])
+  const shownCount = groups.reduce((n, g) => n + g.tasks.length, 0)
+  const facetActive = !!(filter.kind || filter.category || filter.account)
+
+  const toggle = useCallback((id: string) => {
+    setOpenIds((cur) => {
+      const next = new Set(cur)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }, [])
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <style>{CSS}</style>
-      <div className="grid grid-cols-3 gap-3">
-        {[
-          { k: 'Süren', v: counts.suren, c: 'text-[#ff4d3d]' },
-          { k: 'Biten (24 saat)', v: counts.biten, c: 'text-emerald-600' },
-          { k: 'Hatalı', v: counts.hata, c: 'text-red-500' },
-        ].map((m) => (
-          <div key={m.k} className="rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-3">
-            <div className={cn('text-2xl font-black', m.c)}>{m.v}</div>
-            <div className="text-xs text-[rgb(var(--color-muted))]">{m.k}</div>
-          </div>
-        ))}
-      </div>
 
+      {/* ince sayaç şeridi = durum filtresi */}
       <div className="flex flex-wrap items-center gap-2">
-        {FILTERS.map((f) => (
-          <button
-            key={f.id}
-            type="button"
-            onClick={() => setFilter(f.id)}
-            className={cn('rounded-full px-3 py-1 text-xs font-bold', filter === f.id ? 'bg-[#0a1a33] text-white' : 'border border-[rgb(var(--color-border))]')}
-          >
-            {f.label}
-          </button>
-        ))}
+        <div className="inline-flex items-center overflow-hidden rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]" role="tablist" aria-label="Durum">
+          {STATUS_TABS.map((s, i) => {
+            const active = filter.status === s.id
+            const n = counts[s.id]
+            return (
+              <button
+                key={s.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setFilter({ status: s.id })}
+                className={cn(
+                  'inline-flex h-8 items-center gap-1.5 px-3 text-[12px] font-semibold',
+                  i > 0 && 'border-l border-[rgb(var(--color-border))]',
+                  active ? 'bg-[#0a1a33] text-white' : 'hover:bg-[rgb(var(--color-border))]/30',
+                )}
+              >
+                <span className={cn('h-2 w-2 rounded-full', s.dot, s.id === 'suren' && n > 0 && 'gm-run')} />
+                {s.label}
+                <span className={cn('font-mono tabular-nums', active ? 'text-white' : s.id === 'suren' && n > 0 ? 'text-[#ff4d3d]' : s.id === 'hata' && n > 0 ? 'text-red-500' : 'text-[rgb(var(--color-muted))]')}>{n}</span>
+              </button>
+            )
+          })}
+        </div>
         <span className="flex-1" />
-        <button type="button" onClick={() => void load()} className="inline-flex items-center gap-1 rounded-full border border-[rgb(var(--color-border))] px-3 py-1 text-xs font-semibold">
+        <button type="button" onClick={() => void load()} className="inline-flex h-8 items-center gap-1 rounded-lg border border-[rgb(var(--color-border))] px-2.5 text-[12px] font-semibold">
           <RefreshCw className="h-3.5 w-3.5" /> Yenile
         </button>
       </div>
 
-      {err && <p className="rounded-xl bg-red-500/10 p-3 text-sm text-red-600">{err}</p>}
+      {/* tür / kategori / hesap filtresi + gruplama */}
+      <div className="flex flex-wrap items-center gap-2">
+        <Select label="İş türü" value={filter.kind} onChange={(v) => setFilter({ kind: v })}>
+          <option value="">Tüm türler</option>
+          {filter.kind && !facets.kinds.some((o) => o.value === filter.kind) && <option value={filter.kind}>{filter.kind} (0)</option>}
+          {facets.kinds.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label} ({o.count})
+            </option>
+          ))}
+        </Select>
+        <Select label="Kategori" value={filter.category} onChange={(v) => setFilter({ category: v })}>
+          <option value="">Tüm kategoriler</option>
+          {filter.category && !facets.categories.some((o) => o.value === filter.category) && <option value={filter.category}>{filter.category} (0)</option>}
+          {facets.categories.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label} ({o.count})
+            </option>
+          ))}
+        </Select>
+        <Select label="Platform / hesap" value={filter.account} onChange={(v) => setFilter({ account: v })}>
+          <option value="">Tüm hesaplar</option>
+          {filter.account && ![...facets.platforms, ...facets.accounts].some((o) => o.value === filter.account) && <option value={filter.account}>Seçili hesap (0)</option>}
+          {facets.platforms.length > 0 && (
+            <optgroup label="Platform">
+              {facets.platforms.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label} ({o.count})
+                </option>
+              ))}
+            </optgroup>
+          )}
+          {facets.accounts.length > 0 && (
+            <optgroup label="Hesap">
+              {facets.accounts.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label} ({o.count})
+                </option>
+              ))}
+            </optgroup>
+          )}
+        </Select>
+        <span className="mx-1 h-4 w-px bg-[rgb(var(--color-border))]" />
+        <Select label="Gruplama" value={filter.group} onChange={(v) => setFilter({ group: v as GorevGroupBy })}>
+          {GROUPS.map((g) => (
+            <option key={g.id} value={g.id}>
+              {g.label}
+            </option>
+          ))}
+        </Select>
+        {(facetActive || filter.status !== 'tumu') && (
+          <button type="button" onClick={() => setFilter({ ...DEFAULT_FILTER, group: filter.group })} className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-[12px] font-semibold text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]">
+            <X className="h-3.5 w-3.5" /> Filtreyi temizle
+          </button>
+        )}
+        <span className="flex-1" />
+        {tasks !== null && (
+          <span className="text-[11px] text-[rgb(var(--color-muted))]">
+            {shownCount} / {all.length} iş
+          </span>
+        )}
+      </div>
+
+      {err && <p className="rounded-lg bg-red-500/10 p-2.5 text-sm text-red-600">{err}</p>}
       {tasks === null && !err && (
         <p className="flex items-center gap-2 text-sm text-[rgb(var(--color-muted))]">
           <Loader2 className="h-4 w-4 animate-spin" /> Görevler yükleniyor…
         </p>
       )}
-      {tasks !== null && !shown.length && (
-        <p className="rounded-2xl border border-dashed border-[rgb(var(--color-border))] p-8 text-center text-sm text-[rgb(var(--color-muted))]">
-          {filter === 'tumu' ? 'Son 24 saatte görev yok. Bir video ya da AI işi başlattığınızda burada adım adım görünür.' : 'Bu filtrede görev yok.'}
+      {tasks !== null && !shownCount && (
+        <p className="rounded-xl border border-dashed border-[rgb(var(--color-border))] p-6 text-center text-sm text-[rgb(var(--color-muted))]">
+          {isDefaultFilter(filter) || (filter.group !== 'yok' && !facetActive && filter.status === 'tumu')
+            ? 'Son 24 saatte görev yok. Bir video ya da AI işi başlattığınızda burada adım adım görünür.'
+            : 'Bu filtrede görev yok.'}
         </p>
       )}
-      <div className="grid gap-3 xl:grid-cols-2">
-        {shown.map((t) => (
-          <TaskCard key={t.id} t={t} now={now} />
-        ))}
-      </div>
+
+      {groups.map((g) => (
+        <section key={g.key} className="overflow-hidden rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]">
+          {g.title && (
+            <header
+              className={cn(
+                'flex items-center gap-2 border-b border-[rgb(var(--color-border))] px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide',
+                g.key === '__suren' ? 'bg-[#ff4d3d]/10 text-[#ff4d3d]' : 'bg-[rgb(var(--color-border))]/25 text-[rgb(var(--color-muted))]',
+              )}
+            >
+              {g.key === '__suren' && <span className="gm-run h-2 w-2 rounded-full bg-[#ff4d3d]" />}
+              <span className="truncate">{g.title}</span>
+              <span className="font-mono">{g.tasks.length}</span>
+            </header>
+          )}
+          <ul>
+            {g.tasks.map((t) => (
+              <TaskRow key={t.id} t={t} now={now} open={openIds.has(t.id)} onToggle={() => toggle(t.id)} />
+            ))}
+          </ul>
+        </section>
+      ))}
     </div>
   )
 }

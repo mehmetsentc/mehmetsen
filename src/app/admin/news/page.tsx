@@ -63,6 +63,7 @@ import { parseApiResponse } from '@/lib/parseApiResponse'
 import { ManualShareFlow } from '@/components/admin/social/ManualShareFlow'
 import { ReelTemplateGallery, type GalleryNews } from '@/components/admin/social/ReelTemplateGallery'
 import { NewsCardPanel } from '@/components/admin/news/NewsCardPanel'
+import { NewsImageStrip } from '@/components/admin/news/NewsImageStrip'
 import { BulkAssign, DeskSettingsButton, DeskViewChips, SuggestionBox, useDeskSettings, useDeskShortcuts, useIgnoredSuggestions, type DeskSuggestion, type DeskView } from '@/components/admin/news/NewsDeskTools'
 import { newsProblems } from '@/lib/news/newsProblems'
 import { recommendTemplate, reelTemplate } from '@/lib/reels/reelTemplates'
@@ -849,6 +850,7 @@ function NewsRow({
   same,
   tabFilter,
   share,
+  onImagesSaved,
 }: {
   post: AdminNewsItem
   selected: boolean
@@ -869,6 +871,8 @@ function NewsRow({
   tabFilter?: AdminNewsFilter
   /** Paylaşım özeti (hesaplar, biçimler, üretilen video) — yalnız yayındaki haberler */
   share?: ShareStatus
+  /** Satırdaki görsel düzenlemesi kaydedilince listeyi günceller */
+  onImagesSaved?: (postId: string, patch: Partial<AdminNewsItem>) => void
 }) {
   const [expanded, setExpanded] = useState(false)
   const [showAi, setShowAi] = useState(false)
@@ -927,9 +931,12 @@ function NewsRow({
         <input type="checkbox" checked={selected} onChange={onToggleSelect}
           className="mt-1 h-3.5 w-3.5 shrink-0 accent-blue-600" />
 
-        {post.coverImageUrl && (
-          <img src={post.coverImageUrl} alt="" className="h-14 w-20 shrink-0 rounded-lg object-cover" />
-        )}
+        {/* tüm görseller kendi sırasında, kaydırmalı; kalemle sil / değiştir / ekle */}
+        <NewsImageStrip
+          post={post}
+          editable={post.adminSource !== 'newsQueue'}
+          onSaved={(patch) => onImagesSaved?.(post.id, patch as Partial<AdminNewsItem>)}
+        />
 
         <div className="min-w-0 flex-1 basis-[240px]">
           <div className="flex items-start gap-2 flex-wrap">
@@ -2947,6 +2954,7 @@ function AdminNewsDesktopPage() {
                 onFeaturedChange={handleFeaturedChange}
                 onLocalFeaturedChange={handleLocalFeaturedChange}
                 onBreakingChange={handleBreakingChange}
+                onImagesSaved={handleSaved}
                 actionLoading={actionLoading}
                 same={sameStory[post.id]}
                 tabFilter={filter}
