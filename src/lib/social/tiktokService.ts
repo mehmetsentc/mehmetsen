@@ -39,6 +39,7 @@ import { provinceOf } from './automation/types'
 import { buildReelCaption } from './reelPublish'
 import { buildPublicArticleUrl } from './articleUrl'
 import { withSocialUtm } from './utm'
+import { testModeAccountProblem, TEST_ENV_TEXT } from './testEnvironment'
 
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
 
@@ -204,6 +205,16 @@ export async function publishTikTokForNews(
   if (loaded.state !== 'ok') return { success: false, code: 'not_found', ledgerStatus: 'not_claimed', error: 'TikTok hesabı bulunamadı' }
   const problem = accountProblem(actor, loaded.account, news)
   if (problem) return { success: false, code: 'not_allowed', ledgerStatus: 'not_claimed', error: problem }
+  // Test (sandbox / preview) ortamı: yalnız SOCIAL_TEST_ALLOWED_ACCOUNT_IDS içindeki hesaba yayın (Meta yolu ile aynı kapı).
+  const testProblem = testModeAccountProblem(input.accountId)
+  if (testProblem) {
+    return {
+      success: false,
+      code: testProblem,
+      ledgerStatus: 'not_claimed',
+      error: testProblem === 'test_env_target_not_allowed' ? TEST_ENV_TEXT.targetNotAllowed : TEST_ENV_TEXT.misconfigured,
+    }
+  }
   const reel = await loadSavedReel(input.newsId)
   if (!reel) return { success: false, code: 'no_video', ledgerStatus: 'not_claimed', error: 'Bu haberin kayıtlı videosu yok; önce Reels stüdyosunda video oluşturun' }
   if (!input.settings.consent) return { success: false, code: 'no_consent', ledgerStatus: 'not_claimed', error: 'TikTok müzik kullanım onayı işaretlenmedi' }

@@ -40,5 +40,5 @@ export async function DELETE(request: Request, { params }: Ctx) {
   }
   const r = await disconnectAccountForActor(auth.actor, id)
   if (!r.ok) return json({ error: r.message, code: r.code }, r.status)
-  return json({ disconnected: true, rulesDisabled: r.rulesDisabled, jobsCancelled: r.jobsCancelled })
+  return json({ disconnected: true, rulesDisabled: r.rulesDisabled, jobsCancelled: r.jobsCancelled, ...('tiktokRevoke' in r ? { tiktokRevoke: r.tiktokRevoke } : {}) })
 }

@@ -15,7 +15,7 @@
  * tiktok-api-v2-get-user-info, content-posting-api-reference-query-creator-info.
  */
 import 'server-only'
-import { TIKTOK_API_BASE, TIKTOK_OAUTH_AUTHORIZE_URL, TIKTOK_OAUTH_TOKEN_URL } from '../../graphConfig'
+import { TIKTOK_API_BASE, TIKTOK_OAUTH_AUTHORIZE_URL, TIKTOK_OAUTH_REVOKE_URL, TIKTOK_OAUTH_TOKEN_URL } from '../../graphConfig'
 import { MetaCallError, query } from './metaHttp'
 import type { PlatformOAuthConfig } from './oauthConfig'
 
@@ -297,4 +297,32 @@ export async function refreshAndStoreTikTokToken(
       .catch(() => undefined)
   }
   return t
+}
+
+export type TikTokRevokeOutcome = 'revoked' | 'already_invalid' | 'failed'
+
+/**
+ * «Bağlantıyı kaldır» — revoke the app's access at TikTok (POST /v2/oauth/revoke/,
+ * form: client_key, client_secret, token = USER ACCESS TOKEN). NaHaber stores only
+ * the refresh token, so a fresh access token is minted first. A refresh token that
+ * TikTok already rejects (user removed the app, expired) means there is nothing
+ * left to revoke → `already_invalid`. Best effort: never throws; the local
+ * disconnect goes ahead whatever TikTok answers.
+ */
+export async function revokeTikTokAccess(
+  cfg: Pick<PlatformOAuthConfig, 'appId' | 'appSecret'>,
+  storedRefreshToken: string,
+  fetchFn?: FetchFn,
+): Promise<TikTokRevokeOutcome> {
+  let accessToken: string
+  try {
+    accessToken = (await refreshTikTokToken(cfg, storedRefreshToken, Date.now(), fetchFn)).accessToken
+  } catch (err) {
+    return err instanceof TikTokRefreshRejectedError ? 'already_invalid' : 'failed'
+  }
+  const r = await tiktokRequest<Record<string, never>>('tiktok.revoke', TIKTOK_OAUTH_REVOKE_URL, {
+    form: { client_key: cfg.appId, client_secret: cfg.appSecret, token: accessToken },
+    fetch: fetchFn,
+  })
+  return r.ok ? 'revoked' : 'failed'
 }

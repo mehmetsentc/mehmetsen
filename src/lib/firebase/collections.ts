@@ -145,6 +145,8 @@ export const Collections = {
   SOCIAL_MESSAGES: 'socialMessages',
   /** Social inbox: per-account daily auto-reply counters. Admin SDK only. */
   SOCIAL_INBOX_COUNTERS: 'socialInboxCounters',
+  /** Platform webhook deliveries already processed (idempotency key = body hash, 4-day expiry). Admin SDK only. */
+  SOCIAL_WEBHOOK_EVENTS: 'socialWebhookEvents',
   SMM_QUEUE: 'smmQueue',
   SMM_MATRIX: 'smmContentMatrix',
   AUTOMATION_RULES: 'automationRules',

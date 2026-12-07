@@ -42,7 +42,8 @@ export function isSocialTestMode(env: Env = process.env): boolean {
   return env.VERCEL_ENV === 'preview' || flag(env.SOCIAL_TEST_MODE)
 }
 
-const ACCOUNT_ID_RE = /^(facebook|instagram|threads)_[0-9]{1,40}$/
+/** Meta: sayısal kimlik; TikTok: open_id (accountIdFor ile aynı karakter kümesi). */
+const ACCOUNT_ID_RE = /^(?:(?:facebook|instagram|threads)_[0-9]{1,40}|tiktok_[0-9A-Za-z_-]{6,64})$/
 
 /** SOCIAL_TEST_ALLOWED_ACCOUNT_IDS → geçerli hesap kimlikleri (platform_dışKimlik). */
 export function testAllowedAccountIds(env: Env = process.env): Set<string> {
@@ -243,7 +244,7 @@ export function testModeAccountProblem(accountId: string, env: Env = process.env
   return testAllowedAccountIds(env).has(accountId) ? null : 'test_env_target_not_allowed'
 }
 
-const CONNECT_PLATFORMS = new Set(['facebook', 'instagram', 'threads', 'youtube'])
+const CONNECT_PLATFORMS = new Set(['facebook', 'instagram', 'threads', 'youtube', 'tiktok'])
 
 /** SOCIAL_TEST_CONNECT_PLATFORMS → açıkça adı verilen platformlar (joker yok). */
 export function testConnectPlatforms(env: Env = process.env): string[] {
