@@ -16,6 +16,7 @@ import { FONT_ANTON, FONT_CASLON, FONT_CASLON_B, FONT_MD, FONT_SERIF, FONT_XB, S
 import { REEL_H, REEL_W, wrapLines } from './timeline'
 import { categoryLook } from './categoryLook'
 import { chunkAt, emphasisIndex, fitLines, scrim, sensitivePill, shadowOff, shadowOn, up, type NewsStyleFrame } from './newsStyles'
+import { parseScore } from './newsStyles4'
 import { CATEGORY_STYLES, categoryChunking, categoryHeadStays, categoryKeepsBackdrop, drawCategoryStyle, type CategoryStyle } from './newsStyles3'
 
 export const EXTRA_STYLES = ['kutulu', 'ajans', 'cerceve', 'bant', 'skor', 'magazin', 'manset', 'teknoloji', ...CATEGORY_STYLES] as const
@@ -108,27 +109,8 @@ export function extraChunking(s: ExtraStyle): [number, number] {
 export const extraHeadStays = (s: ExtraStyle) => s === 'ajans' || s === 'cerceve' || (isCategoryStyle(s) && categoryHeadStays(s))
 const isCategoryStyle = (s: string): s is CategoryStyle => (CATEGORY_STYLES as readonly string[]).includes(s)
 
-/** Başlıkta maç skoru (ör. «Trabzonspor, Çorum FK'yi 3-0 mağlup etti»). */
-export function parseScore(headline: string): { home: string | null; away: string | null; a: number; b: number } | null {
-  const m = headline.match(/(?:^|\s)(\d{1,2})\s*[-–]\s*(\d{1,2})(?=\s|[,.!]|$)/)
-  if (!m) return null
-  const a = Number(m[1])
-  const b = Number(m[2])
-  const before = headline.slice(0, m.index ?? 0)
-  let home: string | null = null
-  let away: string | null = null
-  // «A, B'yi …» / «A, B ile …» / «A ile B …»
-  const comma = before.match(/^\s*([^,]{2,30}),\s*([^,]{2,30}?)(?:['’](?:[yn]?[iıuü]|[yn]?[ae]|d[ae]n|t[ae]n|l[ae]))?(?:\s+(?:ile|karşısında|deplasmanında))?\s*$/u)
-  const ile = before.match(/^\s*(.{2,30}?)\s+ile\s+(.{2,30}?)\s*$/u)
-  if (comma) {
-    home = comma[1]!.trim()
-    away = comma[2]!.trim()
-  } else if (ile) {
-    home = ile[1]!.trim()
-    away = ile[2]!.trim()
-  }
-  return { home, away, a, b }
-}
+/** Başlıkta maç skoru — newsStyles4'te (spor tasarımları da kullanır). */
+export { parseScore }
 
 /** Başlıktaki tırnak içi söz (alıntı kartı). */
 export function parseQuote(headline: string): string | null {

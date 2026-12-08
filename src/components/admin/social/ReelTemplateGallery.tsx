@@ -14,7 +14,9 @@ import { ArrowLeft, Bookmark, Heart, MessageCircle, Mic, Music2, Search, Send, S
 import { cn } from '@/lib/utils'
 import { isReelTemplateId } from '@/lib/reels/reelTemplates'
 import { avoidIncidentFootage } from '@/lib/social/sensitiveNews'
-import { GALLERY_FILTERS, GALLERY_ITEMS, filterGallery, groupGallery, suggestedGalleryId, templateClipUrl, templatePreviewUrl, type GalleryFilter, type GalleryItem } from '@/lib/reels/templateGallery'
+import { GALLERY_FILTERS, GALLERY_ITEMS, filterGallery, groupGallery, templateClipUrl, templatePreviewUrl, type GalleryFilter, type GalleryId, type GalleryItem } from '@/lib/reels/templateGallery'
+import { suggestTemplates, type TemplatePrefs } from '@/lib/reels/templatePrefs'
+import { reelsCall } from './reelsApi'
 import { ManualShareFlow } from './ManualShareFlow'
 import { ComposerTargetPicker, EMPTY_TARGETS, type TargetOption, type TargetSelection } from './ComposerTargetPicker'
 import { TikTokPostDialog } from './TikTokPostDialog'
@@ -30,6 +32,8 @@ export type GalleryNews = {
   categoryId?: string | null
   breaking?: boolean
   summary?: string | null
+  /** haberin ili / ilçesi — öneri motoru ilde seçilen şablonları da hesaba katar */
+  city?: string | null
 }
 
 export function ReelTemplateGallery({ news, onClose }: { news: GalleryNews; onClose: () => void }) {
@@ -46,18 +50,33 @@ export function ReelTemplateGallery({ news, onClose }: { news: GalleryNews; onCl
   const searchRef = useRef<HTMLInputElement>(null)
   const videos = news.videos ?? 0
   const photos = news.photos ?? 0
-  const suggested = suggestedGalleryId({
-    videos,
-    photos,
-    categoryId: news.categoryId,
-    breaking: news.breaking,
-    sensitive: avoidIncidentFootage({ title: news.title, summary: news.summary ?? '' }),
-  })
-  const items = useMemo(() => filterGallery(GALLERY_ITEMS, query, filter, suggested), [query, filter, suggested])
+  // ÖNERİ MOTORU (9 Ara): kategori kuralı + editörün bu kategoride / ilde geçmiş seçimleri + malzeme uyumu
+  const [prefs, setPrefs] = useState<TemplatePrefs | null>(null)
+  useEffect(() => {
+    let off = false
+    void reelsCall<{ prefs: TemplatePrefs }>('GET', '/api/admin/social/reels/template-prefs').then((r) => {
+      if (!off && r.ok) setPrefs(r.data.prefs)
+    })
+    return () => {
+      off = true
+    }
+  }, [])
+  const sensitive = avoidIncidentFootage({ title: news.title, summary: news.summary ?? '' })
+  const suggestions = useMemo(
+    () => suggestTemplates({ videos, photos, categoryId: news.categoryId, city: news.city, breaking: news.breaking, sensitive, headline: news.title }, prefs),
+    [videos, photos, news.categoryId, news.city, news.breaking, sensitive, prefs, news.title],
+  )
+  const suggestedIds = useMemo(() => suggestions.map((s) => s.id), [suggestions])
+  const reasonOf = useMemo(() => new Map<GalleryId, string>(suggestions.map((s) => [s.id, s.reasons.join(' · ')])), [suggestions])
+  const isSuggested = (id: GalleryId) => reasonOf.has(id)
+  const items = useMemo(() => filterGallery(GALLERY_ITEMS, query, filter, suggestedIds), [query, filter, suggestedIds])
   // bölümlü görünüm yalnız arama / filtre yokken; aksi halde düz sonuç ızgarası
   const grouped = !query.trim() && filter === 'tumu'
   const sections = useMemo(() => groupGallery(GALLERY_ITEMS), [])
-  const topPicks = useMemo(() => GALLERY_ITEMS.filter((it) => it.id === 'auto' || it.id === suggested), [suggested])
+  const topPicks = useMemo(() => {
+    const byId = new Map(GALLERY_ITEMS.map((it) => [it.id, it]))
+    return [byId.get('auto')!, ...suggestedIds.map((id) => byId.get(id)).filter((x): x is GalleryItem => !!x)]
+  }, [suggestedIds])
   const gridRef = useRef<HTMLDivElement>(null)
   const jumpTo = (id: string) => gridRef.current?.querySelector(`#rtg-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   // önizlemede görünen hesap: seçilen ilk Instagram hesabı (yoksa ilk seçilen)
@@ -209,10 +228,10 @@ export function ReelTemplateGallery({ news, onClose }: { news: GalleryNews; onCl
               {grouped ? (
                 <div className="space-y-7">
                   <section>
-                    <SectionHead title="Bu haber için" hint="Otomatik ve habere göre önerilen şablon" />
+                    <SectionHead title="Bu haber için" hint="Kategori kuralı, bu kategoride ve ilde daha önce seçtikleriniz ve haberin malzemesine göre" />
                     <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
                       {topPicks.map((it) => (
-                        <TemplateCard key={it.id} item={it} news={news} suggested={it.id === suggested} noVideo={videos === 0} onPick={() => setPicked(it)} />
+                        <TemplateCard key={it.id} item={it} news={news} suggested={isSuggested(it.id)} reason={reasonOf.get(it.id)} noVideo={videos === 0} onPick={() => setPicked(it)} />
                       ))}
                     </div>
                   </section>
@@ -221,7 +240,7 @@ export function ReelTemplateGallery({ news, onClose }: { news: GalleryNews; onCl
                       <SectionHead title={group.label} hint={group.hint} count={list.length} />
                       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
                         {list.map((it) => (
-                          <TemplateCard key={it.id} item={it} news={news} suggested={it.id === suggested} noVideo={videos === 0} onPick={() => setPicked(it)} />
+                          <TemplateCard key={it.id} item={it} news={news} suggested={isSuggested(it.id)} noVideo={videos === 0} onPick={() => setPicked(it)} />
                         ))}
                       </div>
                     </section>
@@ -230,7 +249,7 @@ export function ReelTemplateGallery({ news, onClose }: { news: GalleryNews; onCl
               ) : items.length ? (
                 <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
                   {items.map((it) => (
-                    <TemplateCard key={it.id} item={it} news={news} suggested={it.id === suggested} noVideo={videos === 0} onPick={() => setPicked(it)} />
+                    <TemplateCard key={it.id} item={it} news={news} suggested={isSuggested(it.id)} noVideo={videos === 0} onPick={() => setPicked(it)} />
                   ))}
                 </div>
               ) : (
@@ -284,7 +303,7 @@ export function ReelTemplateGallery({ news, onClose }: { news: GalleryNews; onCl
               {fmt === 'tiktok' ? (
                 <div className="space-y-1">
                   <p className="text-[11px] text-[rgb(var(--color-muted))]">TikTok gönderisi kendi kurallarıyla hazırlanır (gizlilik her gönderide elle seçilir).</p>
-                  <TikTokPostDialog key={news.id} newsId={news.id} />
+                  <TikTokPostDialog key={news.id} newsId={news.id} onClose={onClose} />
                 </div>
               ) : (
                 <ManualShareFlow key={`${fmt}-${picked.id}`} newsId={news.id} newsTitle={news.title} mode={fmt} onClose={onClose} initialStyle={picked.id} hideStyle initialTargets={targets} targetsLocked closeOnSend />
@@ -348,9 +367,9 @@ function PhonePreview({ item, news, handle, place }: { item: GalleryItem; news: 
   )
 }
 
-function TemplateCard({ item, news, suggested, noVideo, onPick }: { item: GalleryItem; news: GalleryNews; suggested: boolean; noVideo: boolean; onPick: () => void }) {
+function TemplateCard({ item, news, suggested, reason, noVideo, onPick }: { item: GalleryItem; news: GalleryNews; suggested: boolean; reason?: string; noVideo: boolean; onPick: () => void }) {
   return (
-    <button type="button" onClick={onPick} className="group text-left" title={item.description}>
+    <button type="button" onClick={onPick} className="group text-left" title={reason ? `${item.description}\n\nNeden önerildi: ${reason}` : item.description}>
       <div className="relative">
         <Thumb item={item} news={news} />
         {suggested ? <span className="absolute left-2 top-2 rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-extrabold text-white shadow">Önerilen</span> : null}
@@ -366,6 +385,7 @@ function TemplateCard({ item, news, suggested, noVideo, onPick }: { item: Galler
         ) : null}
         {item.original ? <span className="inline-flex items-center gap-0.5"><Volume2 className="h-3 w-3" /> Orijinal ses</span> : null}
       </div>
+      {reason ? <p className="mt-0.5 line-clamp-2 text-[10px] font-semibold text-red-600 dark:text-red-400">{reason}</p> : null}
     </button>
   )
 }
@@ -385,7 +405,7 @@ function Thumb({ item, news, big = false }: { item: GalleryItem; news: GalleryNe
   }
   return (
     <div className={cn('relative aspect-[9/16] w-full overflow-hidden rounded-xl bg-slate-800 shadow ring-1 ring-black/10 transition group-hover:ring-2 group-hover:ring-red-500', item.look === 'kart' && 'bg-[#0b1f44]')}>
-      {news.imageUrl && item.look !== 'kart' && item.look !== 'auto' && item.look !== 'cerceve' && item.look !== 'kartpostal' && item.look !== 'dosya' ? (
+      {news.imageUrl && item.look !== 'kart' && item.look !== 'auto' && item.look !== 'cerceve' && item.look !== 'kartpostal' && item.look !== 'dosya' && item.look !== 'mac_sonucu' && item.look !== 'futbol_analiz' ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={news.imageUrl} alt="" loading="lazy" className={cn('absolute inset-0 h-full w-full object-cover', item.look !== 'clean' && 'rtg-kb')} />
       ) : null}
@@ -521,6 +541,40 @@ function Thumb({ item, news, big = false }: { item: GalleryItem; news: GalleryNe
             <span>KONUK</span>
           </div>
           <b className={cn('absolute inset-x-0 top-[58%] text-center font-black text-white drop-shadow', big ? 'text-2xl' : 'text-lg')}>{short.split(' ')[0]}</b>
+        </>
+      ) : null}
+
+      {item.look === 'mac_sonucu' ? (
+        <div className="absolute inset-0 bg-gradient-to-b from-[#0f5a2a] to-[#0b3d1d] p-2 pt-5">
+          <span className={cn('rounded bg-yellow-400 px-1 font-black text-slate-900', big ? 'text-[10px]' : 'text-[7px]')}>MAÇ SONUCU</span>
+          <div className="mt-1 overflow-hidden border-2 border-white bg-slate-900">
+            <div className="aspect-[4/3] w-full bg-cover bg-center" style={news.imageUrl ? { backgroundImage: `url(${news.imageUrl})` } : undefined} />
+            <div className={cn('flex items-center justify-center gap-1 bg-slate-950 py-0.5 font-black text-white', t)}>
+              <span>EV</span><span className="rounded bg-yellow-400 px-1 text-slate-900">2-1</span><span>KONUK</span>
+            </div>
+          </div>
+          <b className={cn('mt-1 line-clamp-3 block font-black leading-tight text-white', big ? 'text-sm' : 'text-[10px]')}>{short}</b>
+        </div>
+      ) : null}
+
+      {item.look === 'futbol_analiz' ? (
+        <div className="absolute inset-0 bg-[#123524] p-2 pt-5">
+          <b className={cn('line-clamp-2 block font-black leading-tight text-white', big ? 'text-sm' : 'text-[10px]')}>{short}</b>
+          <div className="relative mt-1 overflow-hidden rounded-md border border-white/70">
+            <div className="aspect-[4/3] w-full bg-cover bg-center opacity-80" style={news.imageUrl ? { backgroundImage: `url(${news.imageUrl})` } : { background: '#1d5a3a' }} />
+            <span className={cn('absolute left-1 top-1 rounded bg-white px-1 font-black text-[#123524]', big ? 'text-[10px]' : 'text-[7px]')}>ANALİZ</span>
+            <span className="absolute bottom-2 right-3 font-black text-white">✕ → ◯</span>
+          </div>
+          <span className={cn('mt-1 block text-white/90', big ? 'text-[11px]' : 'text-[8px]')}>① Taktik · ② Oyuncu</span>
+        </div>
+      ) : null}
+
+      {item.look === 'spor_flas' ? (
+        <>
+          <span className="absolute -left-4 top-[30%] h-3 w-[140%] -rotate-12 bg-emerald-500/90" />
+          <span className="absolute -left-4 top-[36%] h-2 w-[140%] -rotate-12 bg-yellow-400/90" />
+          <span className={cn('absolute left-2 top-5 rounded bg-emerald-500 px-1 font-black text-white', big ? 'text-[10px]' : 'text-[7px]')}>SPOR</span>
+          <b className={cn('absolute inset-x-2 bottom-6 line-clamp-3 -skew-x-6 font-black uppercase leading-[0.95] text-white [text-shadow:0_2px_0_#000]', big ? 'text-lg' : 'text-[12px]')}>{short}</b>
         </>
       ) : null}
 

@@ -75,6 +75,7 @@ function AdminNewsEditInner() {
                 categoryId: post.categoryId ?? null,
                 breaking: !!post.isBreaking,
                 summary: post.summary ?? null,
+                city: post.city ?? null,
               }}
             />
           ) : null}

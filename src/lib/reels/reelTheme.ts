@@ -33,9 +33,9 @@ export const WHITE = '#ffffff'
 export const MUTED = '#c9d0de'
 export const STYLE_ACCENT: Record<ReelStyle, string> = {
   haber: RED,
-  magazin: '#d81b72',
-  spor: '#13a058',
-  analiz: '#e0a100',
+  magazin: '#B0306A', // okunurluk (9 Ara): beyaz yazıyla 6.0:1 (eski #d81b72 4.9)
+  spor: '#0B7A3B', // okunurluk (9 Ara): 5.4:1 (eski #13a058 3.4 — AA altı)
+  analiz: '#B45309', // okunurluk (9 Ara): 5.0:1 (eski #e0a100 2.3 — AA altı)
 }
 export const FONT_XB = 'NaHaberInterXB'
 export const FONT_MD = 'NaHaberInterMD'
@@ -781,7 +781,13 @@ export function writeFrame(stdin: NodeJS.WritableStream, data: Buffer): Promise<
  * ÇIKARTMA (8 Ara 2026): haber videosunun sağ üst köşesine konuya göre çıkartma. Tam kare saydam PNG
  * bir kez çizilir, ffmpeg'de 0,5 sn'de belirerek bindirilir (kare kare çizim yükü yok).
  */
-export function writeReelStickerPng(id: string | null | undefined, dir: string): string | null {
+/**
+ * Çıkartma yeri: «ust» sağ üst köşe (varsayılan); «orta» görselin sağ kenarı — üst köşesinde başlık, rota,
+ * küre ya da pul taşıyan şablonlar için (9 Ara 2026: Çerçeveli Kart'ta konum iğnesi başlığı kapatıyordu).
+ */
+export type StickerSlot = 'ust' | 'orta'
+
+export function writeReelStickerPng(id: string | null | undefined, dir: string, slot: StickerSlot = 'ust'): string | null {
   const s = stickerOf(id)
   if (!s) return null
   try {
@@ -791,7 +797,7 @@ export function writeReelStickerPng(id: string | null | undefined, dir: string):
     const g = cv.getContext('2d') as unknown as CanvasRenderingContext2D
     const size = s.w > 150 ? 84 : 150
     const b = stickerBox(s, size)
-    drawSticker(g, s.id, { cx: REEL_W - 48 - b.w / 2, cy: 190 + b.h / 2, size })
+    drawSticker(g, s.id, { cx: REEL_W - 48 - b.w / 2, cy: (slot === 'orta' ? 640 : 190) + b.h / 2, size })
     const file = path.join(dir, `stk-${s.id}-${process.pid}-${Date.now() % 1e6}.png`)
     writeFileSync(file, cv.encodeSync('png'))
     return file
@@ -802,7 +808,8 @@ export function writeReelStickerPng(id: string | null | undefined, dir: string):
 }
 
 /** Görüntü son işlem zinciri: efekt (videoEffects) → çıkartma bindirme. map = ffmpeg -map değeri. */
-export function reelVideoPost(effect: string | null | undefined, stickerPng: string | null | undefined): { graph: string | null; map: string } {
+/** untilSec: çıkartma kapanış kartından önce kaybolur (kapanışta amaçsız durmasın). */
+export function reelVideoPost(effect: string | null | undefined, stickerPng: string | null | undefined, untilSec?: number | null): { graph: string | null; map: string } {
   const parts: string[] = []
   let cur = '0:v'
   const vfx = reelEffectGraph(effect, cur, 'vfx', REEL_W, REEL_H)
@@ -812,15 +819,16 @@ export function reelVideoPost(effect: string | null | undefined, stickerPng: str
   }
   if (stickerPng) {
     const f = stickerPng.replace(/\\/g, '/').replace(/'/g, '')
-    parts.push(`movie='${f}':loop=0,setpts=N/${REEL_FPS}/TB,format=rgba,fade=t=in:st=0.5:d=0.35:alpha=1[stk];[${cur}][stk]overlay=0:0:eof_action=pass,format=yuv420p[vstk]`)
+    const out = untilSec && untilSec > 1.5 ? `,fade=t=out:st=${(untilSec - 0.3).toFixed(2)}:d=0.3:alpha=1` : ''
+    parts.push(`movie='${f}':loop=0,setpts=N/${REEL_FPS}/TB,format=rgba,fade=t=in:st=0.5:d=0.35:alpha=1${out}[stk];[${cur}][stk]overlay=0:0:eof_action=pass,format=yuv420p[vstk]`)
     cur = 'vstk'
   }
   return { graph: parts.length ? parts.join(';') : null, map: cur === '0:v' ? '0:v' : `[${cur}]` }
 }
 
 /** Spawn the H.264/AAC encoder: stdin = RGBA frames, voice + looped bed + fx mixed by `filter`. */
-export function spawnEncoder(ffmpeg: string, a: { voice: string; bed: string | null; fx: string; filter: string; total: number; out: string; bedStart?: number; effect?: string | null; sticker?: string | null }) {
-  const post = reelVideoPost(a.effect, writeReelStickerPng(a.sticker, path.dirname(a.out)))
+export function spawnEncoder(ffmpeg: string, a: { voice: string; bed: string | null; fx: string; filter: string; total: number; out: string; bedStart?: number; effect?: string | null; sticker?: string | null; stickerSlot?: StickerSlot; stickerUntil?: number | null }) {
+  const post = reelVideoPost(a.effect, writeReelStickerPng(a.sticker, path.dirname(a.out), a.stickerSlot), a.stickerUntil)
   const enc = spawn(ffmpeg, [
     '-v', 'error', '-y',
     '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${REEL_W}x${REEL_H}`, '-r', String(REEL_FPS), '-i', '-',

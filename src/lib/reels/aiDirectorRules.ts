@@ -45,6 +45,21 @@ export const DIRECTOR_TEMPLATE_LABEL: Partial<Record<ReelTemplateId | 'kart', st
   klasik: 'Klasik',
   sondakika: 'Son Dakika',
   kart: 'Kategori Kartı',
+  kutulu: 'Kutulu Altyazı',
+  ajans: 'Ajans',
+  cerceve: 'Çerçeveli Kart',
+  bant: 'Marka Bandı',
+  skor: 'Skor',
+  mac_sonucu: 'Maç Sonucu',
+  futbol_analiz: 'Futbol Analiz',
+  spor_flas: 'Spor Flaş',
+  magazin: 'Magazin',
+  manset: 'Manşet',
+  teknoloji: 'Teknoloji Kartı',
+  kesif: 'Keşif',
+  kartpostal: 'Kartpostal',
+  rota: 'Rota',
+  dosya: 'Dosya',
 }
 
 /** AI'ın seçebileceği şablonlar ve ne zaman uygun oldukları (istemde kullanılır). */
@@ -60,6 +75,22 @@ export const DIRECTOR_MENU: Array<{ id: ReelTemplateId | 'kart'; when: string; n
   { id: 'vurgu', when: 'magazin, kültür-sanat, eğlence, yaşam' },
   { id: 'klasik', when: 'spiker anlatımı, sade' },
   { id: 'kart', when: 'tek fotoğraf, az malzeme' },
+  // GLOBAL TASARIMLAR (Aralık 2026, «Global haber reels şablonları» araştırması) — varsayılan gönderim bunlardan
+  { id: 'kutulu', when: 'dünya haberi; satır satır kutulu altyazı' },
+  { id: 'ajans', when: 'resmi açıklama, asayiş, gündem; koyu bant ve alt şerit (yer · tarih)' },
+  { id: 'cerceve', when: 'tek güçlü görsel; görüntü çerçeveli kartta, büyük başlık' },
+  { id: 'bant', when: 'kısa gündem haberi; üstte marka bandı, büyük harf başlık' },
+  { id: 'manset', when: 'önemli manşet haberi; serif başlık, gazete manşeti' },
+  { id: 'skor', when: 'spor haberi (skorsuz); tek kelime vurgu ve skor kartı' },
+  { id: 'mac_sonucu', when: 'başlıkta maç skoru olan spor haberi; skor tabelası' },
+  { id: 'futbol_analiz', when: 'spor analizi, taktik, yorum, istatistik' },
+  { id: 'spor_flas', when: 'son dakika spor gelişmesi (sakatlık, transfer); «son dakika» yazısı yok' },
+  { id: 'magazin', when: 'magazin, ünlüler, yaşam, dizi-sinema' },
+  { id: 'teknoloji', when: 'teknoloji, bilim, internet, yapay zekâ' },
+  { id: 'kesif', when: 'turizm, gezi, doğa, manzara' },
+  { id: 'kartpostal', when: 'turizm, şehir tanıtımı; kartpostal görünümü' },
+  { id: 'rota', when: 'yol, ulaşım, gezi rotası' },
+  { id: 'dosya', when: 'asayiş, adliye, soruşturma (hassas olmayan)' },
 ]
 
 /** Sert kural var mı? Varsa AI çağrılmaz. */
@@ -71,7 +102,7 @@ export function hardRule(s: DirectorInput): DirectorDecision | null {
   if (rule.template === 'sondakika') return fixed('Son dakika haberi')
   if (rule.template === 'kart' && s.videos + s.photos < 1) return fixed('Haberde görsel ya da video yok')
   if (/siyaset|secim|seçim|meclis/.test(c)) return fixed('Siyaset haberi: sade anlatım, müziksiz')
-  if (c.startsWith('yerel')) return fixed('Yerel haber: il haritası ve plaka ile açılış')
+  // YEREL (9 Ara 2026): yerel haber artık sabit «Konum (81 İl)» değil — AI malzemeye göre seçer
   return null
 }
 
@@ -104,6 +135,8 @@ export function directorPrompt(s: DirectorInput): { system: string; user: string
   const menu = DIRECTOR_MENU.filter((m) => allowedTemplates(s).includes(m.id))
     .map((m) => `- ${m.id}: ${m.when}`)
     .join('\n')
+  // VARSAYILAN GÖNDERİM (9 Ara 2026): kategori kuralının global tasarım önerisi; AI özel bir neden yoksa bunu seçer
+  const rule = defaultTemplateFor(s)
   return {
     system:
       'Sen NaHaber haber videolarının yönetmenisin. Haberi okuyup konusuna en uygun video şablonunu, müziği ve tonu seçersin. ' +
@@ -114,6 +147,7 @@ export function directorPrompt(s: DirectorInput): { system: string; user: string
       `Özet: ${s.summary.slice(0, 600)}\n` +
       `Kategori: ${s.category}${s.place ? ` · Yer: ${s.place}` : ''}\n` +
       `Malzeme: ${s.videos} video, ${s.photos} fotoğraf\n\n` +
-      `Seçilebilecek şablonlar:\n${menu}`,
+      `Seçilebilecek şablonlar:\n${menu}\n\n` +
+      `Önerilen (global haber kanalı tasarımı, kategori kuralı): ${rule.template}. Haberin konusu başka bir şablonu açıkça gerektirmiyorsa bunu seç.`,
   }
 }

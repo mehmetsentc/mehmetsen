@@ -41,10 +41,11 @@ import { jobNote, jobPlan, jobStep } from '@/lib/jobs/jobContext'
 import { REEL_STEPS } from '@/lib/jobs/jobSteps'
 import { DIRECTOR_TEMPLATE_LABEL, type DirectorDecision, type DirectorInput } from './aiDirectorRules'
 import { screenCaptions } from './timeline'
-import { defaultTemplateFor, fallbackTemplate, isReelTemplateId, recommendTemplate, reelTemplate, templateEffect, templateHasVoice, type DefaultTemplateChoice, type ReelTemplate, type ReelTemplateId } from './reelTemplates'
+import { defaultTemplateFor, fallbackTemplate, isReelTemplateId, recommendTemplate, reelTemplate, templateEffect, templateHasVoice, templateStickerSlot, type DefaultTemplateChoice, type ReelTemplate, type ReelTemplateId } from './reelTemplates'
 import { parseCategoryRecipes, reelStickerFor, resolveCategoryRecipe } from './categoryRecipe'
 import { isValidVoiceName } from './voiceRules'
 import { getReelVoiceSettings } from './voiceSettings'
+import { topicEffectDefault, topicTheme } from './topicTheme'
 import { cityAccentFor, citySlugOf, resolveCityBranding } from './cityBranding'
 import { TURKISH_PROVINCES } from '@/constants/cities'
 import { articleBlocksToPlainText, type ArticleBlock } from '@/lib/articleBlocks'
@@ -257,6 +258,8 @@ export type ReelBuildOptions = {
   musicTrackId?: string | null
   /** ŞABLON AYARI: kayıtlı tasarım / şablon ayarı (ses, hız, müzik, giriş-kapanış); boş alanları doldurur */
   presetId?: string | null
+  /** KENDİ ŞABLONUN: stüdyoda sürükle-bırak ile kurulan şablon (c_…); seçilirse şablonun yerine geçer */
+  customTemplateId?: string | null
   /** İmza: NaHaber (varsayılan) · imzasız · özel ad. NaHaber dışı imzalı video ayrı dosyaya yazılır, haberin videosu değişmez. */
   signature?: VideoSignature | null
   /**
@@ -663,6 +666,10 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
       if (opts.presetId && (!opts.template || opts.template === 'auto')) opts = { ...opts, template: preset.base }
     }
   }
+  // KENDİ ŞABLONUN: özel düzen; ses akışı «seslendirme + video» (Akış) ya da «müzik + yazı» (Akış müzikli)
+  const custom = opts.customTemplateId ? await import('./customTemplateStore').then((m) => m.getCustomTemplate(opts.customTemplateId)).catch(() => null) : null
+  if (opts.customTemplateId && !custom) throw new Error('reels: özel şablon bulunamadı')
+  if (custom) opts = { ...opts, template: custom.audio === 'music' ? 'akis_muzikli' : 'akis' }
   const settings = await getReelVoiceSettings()
   let src = reelSourceFromDoc(d, { alwaysUseMedia: settings.alwaysUseMedia !== false })
   if (!src.headline) throw new Error('reels: news has no title')
@@ -696,6 +703,8 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
     sensitive: storySensitive,
     breaking: src.breaking,
     categoryId: src.categoryId,
+    headline: src.headline,
+    summary: src.summary,
   }
   // AI YÖNETMEN (Aralık 2026): şablon seçilmediyse haberi okuyup konusuna göre şablon / müzik / ton seçer;
   // sert kurallar (hassas, son dakika, siyaset, yerel, malzemesiz) AI'a bırakılmaz
@@ -829,10 +838,14 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
   if (opts.dryRun) return { ...base, url: '', reused: false, media: src.mediaAllowed ? (src.videoUrl ? 'video' : src.imageUrl ? 'image' : 'none') : 'none' }
 
   // VİDEO EFEKTİ ve ÇIKARTMA: stüdyo seçimi > kategori önerisi > şablon / konu varsayılanı; değişince önbellek yenilenir
-  const vEffect = reelEffectFor(opts.effect || (recipe && recipe.from.effect !== 'sistem' && recipe.effect !== 'template' ? recipe.effect : null), tpl ? templateEffect(tpl.id) : null, classifySensitivity({ title: src.headline, summary: src.summary }).level >= 2)
+  // KONU TEMASI: kar / yağmur / asayiş haberinde şablonun varsayılan efekti yerine konu efekti; editörün seçimi önce gelir
+  const topic = topicTheme({ headline: src.headline, summary: src.summary, categoryId: src.categoryId })
+  const reelSensitive = classifySensitivity({ title: src.headline, summary: src.summary }).level >= 2
+  const vEffect = reelEffectFor(opts.effect || (recipe && recipe.from.effect !== 'sistem' && recipe.effect !== 'template' ? recipe.effect : null), topicEffectDefault(topic, tpl ? templateEffect(tpl.id) : null, reelSensitive), reelSensitive)
+  const topicAccent = topic && !reelSensitive && vEffect === topic.effect && !plan.accent ? topic.accent : null
   const vSticker = reelStickerFor({ studio: opts.sticker, recipe: resolveCategoryRecipe(src.categoryId, parseCategoryRecipes(settings.categoryRecipes)).sticker, categoryId: src.categoryId, breaking: src.breaking, sensitive: classifySensitivity({ title: src.headline, summary: src.summary }).level >= 2 || storySensitive })
   const hashFx = `${vEffect ? `-e${vEffect}` : ''}${vSticker ? `-s${vSticker}` : ''}`
-  const hashCore = tpl ? `${optionsHash(plan)}-t${tpl.id}-w0${withVoice ? '' : '-nv'}` : `${optionsHash(plan)}${layout === 'kart' ? '' : layout === 'bulten' ? '-b' : layout === 'kategori' ? '-k6' : '-d'}`
+  const hashCore = tpl ? `${optionsHash(plan)}-t${tpl.id}${custom ? `-c${custom.id}${(custom.updatedAt ?? 0) % 1e7}` : ''}-w0${withVoice ? '' : '-nv'}` : `${optionsHash(plan)}${layout === 'kart' ? '' : layout === 'bulten' ? '-b' : layout === 'kategori' ? '-k6' : '-d'}`
   const hashLib = (lib ? `${hashCore}-m${lib.track.id.slice(-6)}${lib.track.updatedAt % 100000}` : hashCore) + hashFx
   const hash = opts.videoItemId ? `${hashLib}-v${opts.videoItemId.slice(-10)}` : hashLib
   if (!opts.force) {
@@ -891,19 +904,21 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
       ...(sig ? { signature: sig } : {}),
       // REELS-13: the spoken script as on-screen captions (sentence by sentence)
       captions: screenCaptions(plan.voiceText, [src.headline, src.summary, src.body]),
-      accent: plan.accent,
+      accent: plan.accent ?? topicAccent,
       sensitive: classifySensitivity({ title: src.headline, summary: src.summary }).level >= 2,
       ...(tpl ? { audioMode: tpl.audioMode, textStyle: tpl.textStyle } : {}),
+      ...(custom && tpl ? { textStyle: 'ozel' as const, custom } : {}),
       // VİDEO EFEKTİ: stüdyo seçimi > şablonun varsayılanı; hassas haberde vuruşlu efekt yok
       effect: vEffect,
       sticker: vSticker,
+      stickerSlot: templateStickerSlot(tpl?.id),
     })
     // REELS-14: a video reel that cannot finish inside the background job (800 s)
     // is stopped after its first frames and made from the story's photos instead.
     let r: Awaited<ReturnType<typeof renderReel>>
     let videoFallback = false
     let sceneNote: string | null = null
-    jobStep('cizim', undefined, tpl ? `Şablon: ${tpl.label}` : undefined)
+    jobStep('cizim', undefined, custom ? `Özel şablon: ${custom.name}` : tpl ? `Şablon: ${tpl.label}` : undefined)
     try {
       if (tpl?.textStyle === 'scenes') {
         // ALTYAZILI HABER: haberin bütün videoları ve fotoğrafları sahne sahne

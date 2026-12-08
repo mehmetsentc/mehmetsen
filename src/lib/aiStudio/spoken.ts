@@ -23,6 +23,12 @@ export function withSpokenText(type: AiJobType, input: AiJobInput): SpokenJobInp
   if (type === 'film' && input.scenes?.length) {
     return { ...input, scenes: input.scenes.map((s) => ({ ...s, spoken: say(s.narration) })) }
   }
+  if (type === 'sunum' && input.sunumPlan?.beats?.length) {
+    return { ...input, sunumPlan: { ...input.sunumPlan, beats: input.sunumPlan.beats.map((b) => ({ ...b, spoken: say(b.text) })) } }
+  }
+  if (type === 'skec' && input.skecPlan?.lines?.length) {
+    return { ...input, skecPlan: { ...input.skecPlan, lines: input.skecPlan.lines.map((l) => ({ ...l, spoken: say(l.text) })) } }
+  }
   if (type === 'uzun' && input.longPlan?.chapters?.length) {
     return {
       ...input,

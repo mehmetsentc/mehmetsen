@@ -558,6 +558,6 @@ export function autoStickerFor(input: { categoryId?: string | null; breaking?: b
   if (/etkinlik|festival|konser/.test(c)) return 'takvim'
   if (/gastronomi/.test(c)) return 'yemek'
   if (/magazin|muzik|kultur|sinema|dizi/.test(c)) return 'yildizlar'
-  if (c.startsWith('yerel') || c.startsWith('kibris')) return 'konum'
+  // yerel haberde otomatik konum iğnesi yok: yer adı taşımayan iğne amaçsızdı (9 Ara 2026); «Konum» şablonu yeri zaten gösterir
   return null
 }

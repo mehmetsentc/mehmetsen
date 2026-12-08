@@ -17,7 +17,8 @@ describe('ŞABLON AYARLARI', () => {
     expect(presetsForCategory(BUILTIN_PRESETS, 'yerel-turizm').length).toBe(3)
     expect(presetsForCategory(BUILTIN_PRESETS, 'yerel-asayis').map((p) => p.id)).toEqual(['asayis-dosya', 'asayis-ajans', 'asayis-saha', 'asayis-ozet'])
     expect(new Set(presetsForCategory(BUILTIN_PRESETS, 'asayis').map((p) => p.voice)).size).toBe(4)
-    expect(presetsForCategory(BUILTIN_PRESETS, 'spor')).toEqual([])
+    expect(presetsForCategory(BUILTIN_PRESETS, 'spor').map((p) => p.base)).toEqual(['mac_sonucu', 'futbol_analiz', 'spor_flas'])
+    expect(presetsForCategory(BUILTIN_PRESETS, 'ekonomi')).toEqual([])
   })
   it('kaydedilen hazır tasarım onun yerine geçer; şablon ayarı kategori listesinde çıkmaz', () => {
     const edited = sanitizePreset({ id: 'turizm-rota', base: 'rota', voice: 'tr-TR-Standard-A', rate: 1.1, music: 'sakin' })!
@@ -27,7 +28,7 @@ describe('ŞABLON AYARLARI', () => {
     const all = mergePresets([edited, tplDefault])
     expect(all.find((p) => p.id === 'turizm-rota')?.voice).toBe('tr-TR-Standard-A')
     expect(all.length).toBe(BUILTIN_PRESETS.length + 1)
-    expect(presetsForCategory(all, 'spor')).toEqual([])
+    expect(presetsForCategory(all, 'spor').map((p) => p.id)).toEqual(['spor-macsonucu', 'spor-analiz', 'spor-flas'])
   })
   it('geçersiz veri reddedilir / temizlenir', () => {
     expect(sanitizePreset({ id: 'x', base: 'kesif' })).toBeNull()
@@ -53,7 +54,7 @@ describe('KATEGORİ TASARIMLARI', () => {
     expect(defaultTemplateFor({ videos: 0, photos: 2, categoryId: 'turizm' }).template).toBe('kesif')
     expect(defaultTemplateFor({ videos: 1, photos: 2, categoryId: 'yerel-turizm' }).template).toBe('kesif')
     expect(defaultTemplateFor({ videos: 0, photos: 1, categoryId: 'asayis' }).template).toBe('dosya')
-    expect(defaultTemplateFor({ videos: 0, photos: 1, categoryId: 'yerel-asayis' }).template).toBe('konum')
+    expect(defaultTemplateFor({ videos: 0, photos: 1, categoryId: 'yerel-asayis' }).template).toBe('dosya')
     expect(defaultTemplateFor({ videos: 1, photos: 1, sensitive: true, categoryId: 'asayis' }).template).toBe('kart')
   })
   it('yeni tarzlar çizim listesinde ve alt yazı bölme kuralı var', () => {

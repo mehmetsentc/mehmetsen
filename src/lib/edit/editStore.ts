@@ -333,6 +333,37 @@ export async function editProjectForNewsVideo(uid: string, newsId: unknown, now:
   return { ok: true, value: p }
 }
 
+/**
+ * HABER MEDYASI KURGUSU (9 Ara 2026) — haber düzenleme penceresindeki «Medyayı düzenle»:
+ * haberin videosu (varsa) ve fotoğrafları sırayla zaman çizelgesine dizilir (fotoğraflar arası
+ * yumuşak geçiş). Kes, böl, kırp, boyut, geçiş KurguEditor'de; «Habere uygula» haberin videosu yapar.
+ * Aynı habere daha önce açılmış proje varsa o açılır (yarım kalan düzenleme kaybolmaz).
+ */
+export async function editProjectForNewsMedia(uid: string, newsId: unknown, now: number): Promise<StoreResult<EditProject>> {
+  if (typeof newsId !== 'string') return fail(400, 'invalid_news', 'Haber kimliği geçersiz')
+  const n = await newsMedia(newsId)
+  if (!n.ok) return n
+  if (!n.value.video && !n.value.images.length) return fail(409, 'no_media', 'Haberde düzenlenecek video ya da görsel yok — önce görsel veya video ekleyip kaydedin')
+  const existing = await col().where('linkedNewsId', '==', newsId).limit(10).get()
+  const found = existing.docs
+    .map((x) => withDefaults(x.data() as EditProject))
+    .filter((x) => x.newsVideo)
+    .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))[0]
+  if (found) return { ok: true, value: found }
+  const video: EditAsset | null = n.value.video
+    ? { id: newItemId(), kind: 'video', source: 'news', url: n.value.video, name: `${n.value.title.slice(0, 60)} — video`, durationMs: await probeDurationMs(n.value.video), posterUrl: n.value.poster, addedAt: now }
+    : null
+  const images: EditAsset[] = n.value.images.map((u, i) => ({ id: newItemId(), kind: 'image', source: 'news', url: u, name: `${n.value.title.slice(0, 60)} — görsel ${i + 1}`, durationMs: null, posterUrl: u, addedAt: now }))
+  const clips = [
+    ...(video ? [{ ...defaultClip(video), fit: 'contain' as const }] : []),
+    ...images.map((a) => ({ ...defaultClip(a), transition: 'fade' as const })),
+  ].map((c, i) => (i === 0 ? { ...c, transition: 'none' as const } : c))
+  const p = blank(uid, now, { title: n.value.title || 'Haber videosu', aspect: video ? 'original' : '16:9', assets: [...(video ? [video] : []), ...images], clips, closing: false, linkedNewsId: newsId, newsVideo: true })
+  await col().doc(p.id).set(p)
+  await audit(uid, 'create_news_media', p)
+  return { ok: true, value: p }
+}
+
 /** Show the rendered video on the news page (original fields kept and restorable), or restore. */
 export async function applyEditToNews(uid: string, id: string, raw: Record<string, unknown>, now: number): Promise<StoreResult<{ project: EditProject; slug: string | null }>> {
   const p = await getEditProject(id)
@@ -354,13 +385,15 @@ export async function applyEditToNews(uid: string, id: string, raw: Record<strin
     } else {
       const items = Array.isArray(orig.mediaItems) ? (orig.mediaItems as Array<Record<string, unknown>>) : []
       let done = false
-      const nextItems = items.map((m) => {
+      const replaced = items.map((m) => {
         if (!done && m && String(m.type ?? '').toLowerCase() === 'video') {
           done = true
           return { ...m, url: target }
         }
         return m
       })
+      // görsellerden kurulan video: haberde video öğesi yoksa eklenir (geri alınca yedekteki liste döner)
+      const nextItems = done ? replaced : [...replaced, { type: 'video', url: target }]
       patch = {
         videoUrl: target,
         ...(orig.playbackUrl ? { playbackUrl: target } : {}),

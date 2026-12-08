@@ -16,6 +16,7 @@ export const VIDEO_EFFECT_CATEGORIES = [
   { id: 'retro', label: 'Retro' },
   { id: 'renk', label: 'Renk · rüya' },
   { id: 'haber', label: 'Haber' },
+  { id: 'konu', label: 'Konu · hava' },
 ] as const
 export type VideoEffectCategory = (typeof VIDEO_EFFECT_CATEGORIES)[number]['id']
 
@@ -50,6 +51,21 @@ const shake = (c: EffectCtx, amp: string) => {
 // blend RGB'de yapılır (YUV'de «screen» renkleri mora kaydırır)
 const glow = (c: EffectCtx, sigma: number, opacity: number) => `format=gbrp,split=2[${c.p}a][${c.p}b];[${c.p}b]gblur=sigma=${sigma}[${c.p}g];[${c.p}a][${c.p}g]blend=all_mode=screen:all_opacity=${opacity},format=yuv420p`
 const SEPIA = 'colorchannelmixer=.393:.769:.189:0:.349:.686:.168:0:.272:.534:.131'
+
+/** düşen tanecik katmanı (kar / yağmur): sabit gürültüden seyrek noktalar, büyütülüp kaydırılır (gri → gbrp) */
+const particles = (c: EffectCtx, o: { div: number; thr: number; blur: string; gain: number; vx: number; vy: number }) =>
+  `format=yuv420p,scale=${even(c.W / o.div)}:${even(c.H / o.div)},lutyuv=y=128:u=128:v=128,noise=c0s=100:c0f=0,lutyuv=y='if(gt(val,${o.thr}),255,0)':u=128:v=128,scale=${c.W}:${c.H}:flags=bicubic,gblur=${o.blur},lutyuv=y='min(255,val*${o.gain})',scroll=h=${o.vx}:v=${o.vy},format=gbrp`
+const snow = (c: EffectCtx) =>
+  `format=gbrp,split=3[${c.p}a][${c.p}b][${c.p}c];[${c.p}b]${particles(c, { div: 4, thr: 252, blur: 'sigma=2.4', gain: 2.6, vx: 0.0007, vy: -0.004 })}[${c.p}s1];` +
+  `[${c.p}c]${particles(c, { div: 2, thr: 253, blur: 'sigma=1', gain: 1.8, vx: 0, vy: -0.0022 })}[${c.p}s2];[${c.p}s1][${c.p}s2]blend=all_mode=screen[${c.p}s];` +
+  `[${c.p}a]eq=brightness=0.02:saturation=0.85,colorbalance=bs=0.06:bm=0.04,format=gbrp[${c.p}k];[${c.p}k][${c.p}s]blend=all_mode=screen:all_opacity=0.9,format=yuv420p`
+const rain = (c: EffectCtx) =>
+  `format=gbrp,split=2[${c.p}a][${c.p}b];[${c.p}b]${particles(c, { div: 3, thr: 249, blur: 'sigma=0.8:sigmaV=16', gain: 5, vx: 0.004, vy: -0.045 })}[${c.p}s];` +
+  `[${c.p}a]eq=brightness=-0.05:saturation=0.85,colorbalance=bs=0.05:bm=0.03,format=gbrp[${c.p}k];[${c.p}k][${c.p}s]blend=all_mode=screen:all_opacity=0.55,format=yuv420p`
+/** kenarlardan dönüşümlü kırmızı / mavi polis ışığı (küçük katmanda geq, sonra büyütülür) */
+const policeLights = (c: EffectCtx) =>
+  `format=gbrp,split=2[${c.p}a][${c.p}b];[${c.p}b]scale=54:96,format=gbrp,geq=r='255*pow(max(0,1-X/(W*0.42)),2)*max(0,sin(T*9))':g='0':b='255*pow(max(0,(X-W*0.58)/(W*0.42)),2)*max(0,-sin(T*9))',scale=${c.W}:${c.H}:flags=bicubic,format=gbrp[${c.p}s];` +
+  `[${c.p}a]eq=brightness=-0.06:contrast=1.08:saturation=0.9,vignette=PI/5,format=gbrp[${c.p}k];[${c.p}k][${c.p}s]blend=all_mode=screen:all_opacity=0.6,format=yuv420p`
 
 const E = (id: string, label: string, category: VideoEffectCategory, kind: VideoEffect['kind'], desc: string, graph: VideoEffect['graph'], css: VideoEffect['css']): VideoEffect => ({ id, label, category, kind, desc, graph, css })
 
@@ -95,6 +111,10 @@ export const VIDEO_EFFECTS: VideoEffect[] = [
   E('sinema-bandi', 'Sinema bandı', 'haber', 'surekli', 'Üstte ve altta siyah sinema bantları.', () => `drawbox=x=0:y=0:w=iw:h=ih*0.09:color=black:t=fill,drawbox=x=0:y=ih*0.91:w=iw:h=ih*0.09:color=black:t=fill,vignette=PI/6`, { overlay: 'bars' }),
   E('bulanik-sansur', 'Bulanık (hassas görüntü)', 'haber', 'surekli', 'Hassas görüntüyü bütünüyle bulanıklaştırır.', () => `gblur=sigma=28,eq=brightness=-0.05`, { filter: 'blur(14px) brightness(0.95)' }),
   E('ayna', 'Ayna', 'haber', 'surekli', 'Sol yarı aynalanır (simetrik görüntü).', (c) => `crop=${even(c.W / 2)}:${c.H}:0:0,split=2[${c.p}l][${c.p}r];[${c.p}r]hflip[${c.p}f];[${c.p}l][${c.p}f]hstack,scale=${c.W}:${c.H}`, { filter: 'none' }),
+  // ── KONU · HAVA (9 Ara 2026): haberin konusuna göre otomatik (topicTheme.ts) ──
+  E('kar-yagisi', 'Kar yağışı', 'konu', 'surekli', 'Görüntünün üstüne iri ve ince kar taneleri yağar; soğuk ton.', snow, { filter: 'brightness(1.04) saturate(0.85) hue-rotate(-6deg)', animation: 'kfx-snow 6s linear infinite' }),
+  E('yagmur', 'Yağmur', 'konu', 'surekli', 'Eğik yağmur çizgileri, hafif karanlık ve soğuk ton.', rain, { filter: 'brightness(0.95) saturate(0.85)', animation: 'kfx-rain 0.6s linear infinite' }),
+  E('polis-isigi', 'Polis ışığı', 'konu', 'ritim', 'Kenarlardan dönüşümlü kırmızı-mavi ışık; asayiş haberleri için.', policeLights, { filter: 'brightness(0.94) contrast(1.08)', animation: 'kfx-police 0.7s steps(2) infinite' }),
 ]
 
 const BY_ID = new Map(VIDEO_EFFECTS.map((e) => [e.id, e]))

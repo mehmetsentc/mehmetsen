@@ -7,12 +7,14 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
-import { Clapperboard, Cpu, Film, Image as ImageIcon, Languages, Loader2, Mic, MonitorPlay, Music, Power, RefreshCw, Repeat, Sparkles, Upload, UserRound, Wand2, X } from 'lucide-react'
+import { Clapperboard, Cpu, Film, Image as ImageIcon, Languages, Loader2, Mic, MonitorPlay, Music, Power, Presentation, RefreshCw, Repeat, Smile, Sparkles, Upload, UserRound, Wand2, X } from 'lucide-react'
 import Link from 'next/link'
 import { ReelsVideoPicker, type PickedVideo } from '@/components/admin/social/ReelsVideoPicker'
 import { cn } from '@/lib/utils'
 import { reelsCall } from '@/components/admin/social/reelsApi'
 import { chunkUpload } from './chunkUpload'
+import { SkecForm, SunumForm } from './PresentationForms'
+import type { SkecCast } from '@/lib/aiStudio/presentation'
 import {
   AI_JOB_LABEL,
   AI_LIMITS,
@@ -52,8 +54,10 @@ const TAB_ICON: Record<AiJobType, typeof Cpu> = {
   kalite: Sparkles,
   muzik: Music,
   uzun: MonitorPlay,
+  sunum: Presentation,
+  skec: Smile,
 }
-const TAB_ORDER: AiJobType[] = ['video', 'v2v', 'film', 'uzun', 'avatar', 'ceviri', 'tts', 'muzik', 'image', 'kalite']
+const TAB_ORDER: AiJobType[] = ['sunum', 'skec', 'video', 'v2v', 'film', 'uzun', 'avatar', 'ceviri', 'tts', 'muzik', 'image', 'kalite']
 /** Ses seçimi olan sekmeler */
 const VOICE_TABS: AiJobType[] = ['tts', 'avatar', 'film', 'ceviri', 'uzun']
 const V2V_LABEL: Record<V2vStrength, string> = { hafif: 'Hafif (özgüne yakın)', orta: 'Orta', guclu: 'Güçlü (tamamen yeni görünüm)' }
@@ -82,6 +86,7 @@ type StateResp = {
   characters?: Array<{ id: string; name: string; role: string; path: string; url: string }>
   voices?: Array<{ id: string; name: string; gender: 'kadin' | 'erkek' }>
   gpuLog?: { podId: string; text: string; at: number } | null
+  skecCast?: Array<SkecCast & { preset: boolean }>
 }
 
 const field = 'w-full rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] px-3 py-2 text-sm text-[rgb(var(--color-text))]'
@@ -371,6 +376,11 @@ export function AiStudio() {
           <Link href="/admin/gorev-merkezi" className={cn(btn, 'ml-auto text-xs underline')}>Görev Merkezi →</Link>
         </div>
 
+        {tab === 'sunum' ? (
+          <SunumForm busy={busy} configured={st.configured} post={post} voices={st.voices ?? []} avatars={st.avatars ?? []} characters={st.characters ?? []} />
+        ) : tab === 'skec' ? (
+          <SkecForm busy={busy} configured={st.configured} post={post} voices={st.voices ?? []} cast={st.skecCast ?? []} reload={() => void load()} />
+        ) : (
         <div className="grid gap-4 md:grid-cols-[1fr_220px]">
           <div className="space-y-3">
             {tab === 'ceviri' ? (
@@ -773,6 +783,7 @@ export function AiStudio() {
             </div>
           ) : null}
         </div>
+        )}
       </section>
 
       {/* İşler */}

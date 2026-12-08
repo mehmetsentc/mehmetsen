@@ -11,6 +11,7 @@ import { storageService } from '@/services/storageService'
 import { auth } from '@/lib/firebase/auth'
 import { isDirectImageUrl, scrapeVideoUrl } from '@/lib/adminVideoScrapeClient'
 import { isEmbedPlayerUrl } from '@/lib/videoEmbed'
+import { NewsMediaEditorButton } from './NewsMediaEditorButton'
 
 /** Haber videosu en çok 200 MB (storage.rules ile aynı); görseller 50 MB. */
 const MAX_VIDEO_BYTES = 200 * 1024 * 1024
@@ -617,16 +618,14 @@ export function EditMediaSection({
             </div>
           </div>
         )}
-        {videoUrl && !isYouTube && postId ? (
-          <a
-            href={`/admin/video?editNewsVideo=${encodeURIComponent(postId)}`}
-            target="_blank"
-            rel="noreferrer"
-            className="mb-3 flex w-full items-center justify-center gap-2 rounded-xl border border-red-300 bg-red-50 py-2.5 text-sm font-bold text-red-700 transition-colors hover:bg-red-100 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300"
-            title="Haberin kayıtlı videosunu kes, böl, boyutunu değiştir; sonucu habere uygula (orijinal yedekte kalır)"
-          >
-            <Video className="h-4 w-4" /> Videoyu düzenle — kes, böl, boyut
-          </a>
+        {postId ? (
+          // HABER MEDYASI DÜZENLEYİCİ (9 Ara): yeni sekme yerine bu pencerenin üstünde açılır; görseller de dahil
+          <NewsMediaEditorButton
+            postId={postId}
+            videoUrl={videoUrl}
+            mediaCount={(videoUrl && !isYouTube ? 1 : 0) + (thumbnail ? 1 : 0) + additionalImages.length}
+            onVideoUrlChange={onVideoUrlChange}
+          />
         ) : null}
 
         <button

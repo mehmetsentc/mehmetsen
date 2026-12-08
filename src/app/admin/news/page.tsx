@@ -723,6 +723,7 @@ function galleryNewsOf(post: AdminNewsItem): GalleryNews {
     categoryId: post.categoryId ?? null,
     breaking: !!post.isBreaking,
     summary: post.summary ?? null,
+    city: post.city ?? null,
   }
 }
 
@@ -770,7 +771,7 @@ function ReelsPopoverBody({ newsId, newsTitle, categoryId, onClose }: { newsId: 
       {fmt === 'tiktok' ? (
         // TIKTOK-1 kuralları diyalogun içinde: hesap bilgisi her seçimde, gizlilik varsayılansız, onaysız gönderim yok.
         <div className="pt-1">
-          <TikTokPostDialog key={newsId} newsId={newsId} />
+          <TikTokPostDialog key={newsId} newsId={newsId} onClose={onClose} />
         </div>
       ) : (
         <ManualShareFlow key={fmt} newsId={newsId} newsTitle={newsTitle} mode={fmt} onClose={onClose} compact />

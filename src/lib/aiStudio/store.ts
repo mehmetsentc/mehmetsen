@@ -20,6 +20,7 @@ import {
   type AiJobType,
   type GpuState,
 } from './model'
+import { PRESENTATION_LIMITS, parseCastMember, type SkecCast } from './presentation'
 import { createPod, getPod, runpodConfigured, terminatePod } from './runpod'
 import { workerVoiceId, type AiVoice, type AiVoiceGender, type AiVoiceStatus } from './voices'
 import type { VoiceQualitySummary } from './voiceQuality'
@@ -268,7 +269,7 @@ function outputPlan(job: AiJob): AiJobOutput[] {
       { path: `${base}/altyazi.srt`, kind: 'text', contentType: 'text/plain; charset=utf-8' },
       { path: `${base}/aciklama.txt`, kind: 'text', contentType: 'text/plain; charset=utf-8' },
     ]
-  if (job.type === 'film' || job.type === 'ceviri')
+  if (job.type === 'film' || job.type === 'ceviri' || job.type === 'sunum' || job.type === 'skec')
     return [
       { path: `${base}/video.mp4`, kind: 'video', contentType: 'video/mp4' },
       { path: `${base}/altyazi.srt`, kind: 'text', contentType: 'text/plain; charset=utf-8' },
@@ -288,6 +289,10 @@ export type ClaimedJob = {
   voice: { id: string; url: string; text: string | null } | null
   /** ceviri / v2v / kalite: kaynak dosyanın okuma bağlantısı */
   sourceVideoUrl?: string | null
+  /** sunum: haberin fotoğrafları (plandaki `image` sırasıyla) */
+  mediaUrls?: string[]
+  /** skec: karakter başına klon ses (yoksa null → hazır ses + ses tonu) */
+  castVoices?: Array<{ id: string; url: string; text: string | null } | null>
   uploads: Array<AiJobOutput & { url: string }>
 }
 
@@ -310,7 +315,7 @@ export async function claimJob(podId: string): Promise<ClaimedJob | null> {
   const plan = outputPlan(job)
   const uploads = await Promise.all(plan.map(async (o) => ({ ...o, url: await writeUrl(o.path, o.contentType) })))
   let imageUrl: string | null = null
-  if (job.type === 'avatar') imageUrl = job.input.imagePath ? await readUrl(job.input.imagePath, 60) : await presetImageUrl(job.input.presetId, 60)
+  if (job.type === 'avatar' || job.type === 'sunum') imageUrl = job.input.imagePath ? await readUrl(job.input.imagePath, 60) : await presetImageUrl(job.input.presetId, 60)
   else if ((job.type === 'video' || job.type === 'film') && job.input.imagePath) imageUrl = await readUrl(job.input.imagePath, 12 * 60)
   let sourceVideoUrl: string | null = null
   if ((job.type === 'ceviri' || job.type === 'v2v' || job.type === 'kalite') && job.input.sourcePath) {
@@ -334,9 +339,64 @@ export async function claimJob(podId: string): Promise<ClaimedJob | null> {
     // kimlik örneğe bağlı: «Örneği değiştir» sonrası GPU önbelleği eski kaydı kullanmaz
     voice = { id: workerVoiceId(v.id, v.samplePath), url: await readUrl(v.samplePath, 60), text: v.sampleText }
   }
+  const mediaUrls = job.type === 'sunum' && job.input.newsId ? (await newsMediaForSunum(job.input.newsId)).urls : undefined
+  let castVoices: ClaimedJob['castVoices']
+  if (job.type === 'skec') {
+    castVoices = await Promise.all(
+      (job.input.cast ?? []).map(async (c) => {
+        if (!c.voiceId) return null
+        const v = await getVoice(c.voiceId).catch(() => null)
+        if (!v || v.status === 'reddedildi') return null
+        return { id: workerVoiceId(v.id, v.samplePath), url: await readUrl(v.samplePath, 60), text: v.sampleText }
+      }),
+    )
+  }
   // Türkçe okunuş (sayı, saat, kısaltma, ek) — yalnızca sentez için; özgün metin altyazıda kalır.
   const { withSpokenText } = await import('./spoken')
-  return { id: job.id, type: job.type, input: withSpokenText(job.type, job.input), imageUrl, voice, sourceVideoUrl, uploads }
+  return { id: job.id, type: job.type, input: withSpokenText(job.type, job.input), imageUrl, voice, sourceVideoUrl, mediaUrls, castVoices, uploads }
+}
+
+/**
+ * SPİKERLİ SUNUM: haberin metni + kullanılabilir fotoğrafları. Fotoğraflar yalnız haberin medya hakkı
+ * uygunsa (sosyal medya kuralıyla aynı) verilir; değilse sunum AI görsellerle (temsili) yapılır.
+ */
+export async function newsMediaForSunum(newsId: string): Promise<{
+  urls: string[]
+  news: { headline: string; summary: string; body: string; categoryId: string; category: string; place: string | null; breaking: boolean } | null
+}> {
+  const snap = await db().collection(Collections.NEWS).doc(newsId).get()
+  if (!snap.exists) return { urls: [], news: null }
+  const { reelSourceFromDoc } = await import('@/lib/reels/reelService')
+  const src = reelSourceFromDoc(snap.data() as Record<string, unknown>)
+  const urls = src.mediaAllowed ? [src.imageUrl, ...(src.imageUrls ?? [])].filter((u): u is string => typeof u === 'string' && /^https?:\/\//.test(u)) : []
+  return {
+    urls: [...new Set(urls)].slice(0, PRESENTATION_LIMITS.sunumPhotos),
+    news: { headline: src.headline, summary: src.summary, body: src.body ?? '', categoryId: src.categoryId, category: src.category, place: src.place, breaking: src.breaking },
+  }
+}
+
+// ───────── Skeç karakter kütüphanesi (editörün eklediği; hazır olanlar presentation.ts'de) ─────────
+
+const castCol = () => db().collection('aiSkecCast')
+
+export async function listSkecCast(): Promise<SkecCast[]> {
+  const snap = await castCol().orderBy('createdAt', 'desc').limit(60).get()
+  return snap.docs.map((d) => parseCastMember({ ...d.data(), id: d.id })).filter((c): c is SkecCast => !!c)
+}
+
+export async function saveSkecCast(c: SkecCast, by: string): Promise<SkecCast> {
+  const id = /^u[a-f0-9]{12}$/.test(c.id) ? c.id : `u${randomBytes(6).toString('hex')}`
+  const doc = { name: c.name, look: c.look, seed: c.seed, voiceId: c.voiceId, tone: c.tone, by, createdAt: Date.now() }
+  const ref = castCol().doc(id)
+  const old = await ref.get()
+  await ref.set(old.exists ? { ...doc, createdAt: (old.data() as { createdAt?: number }).createdAt ?? doc.createdAt } : doc)
+  return { ...c, id }
+}
+
+export async function deleteSkecCast(id: string): Promise<boolean> {
+  if (!/^u[a-f0-9]{12}$/.test(id)) return false
+  await castCol().doc(id).delete()
+  return true
 }
 
 /** Worker'ın çeviri isteği: iş bu pod'da çalışıyor olmalı. */

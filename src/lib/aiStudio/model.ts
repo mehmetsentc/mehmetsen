@@ -16,11 +16,27 @@
  *   muzik  — şarkı / müzik: tarz + sözler → şarkı (ACE-Step 1.5)
  *   uzun   — uzun konulu video (YouTube, 3–30 dk): AI bölüm bölüm metin yazar → seslendirme + bölüm görselleri
  *            (yavaş yakınlaşma) + altyazı + açıklama (bölüm zamanlarıyla) + kapak görseli
+ *   sunum  — spikerli haber sunumu (dikey): AI spiker + haber fotoğrafları / AI görseller, bölünmüş ekran,
+ *            manşet bandı, altyazı, logo, kapanış kartı (bkz. presentation.ts)
+ *   skec   — çizgi skeç: kütüphaneden özgün karakterler, karakter başına ses, yüz ifadeleri, altyazı
  */
 
 import { tidyScriptPunctuation } from '@/lib/reels/spokenScriptRules'
+import {
+  PRESENTATION_LIMITS,
+  parseCast,
+  parseSkecPlan,
+  parseSunumPlan,
+  skecChars,
+  skecSpriteCount,
+  sunumChars,
+  sunumPresenterChars,
+  type SkecCast,
+  type SkecPlan,
+  type SunumPlan,
+} from './presentation'
 
-export const AI_JOB_TYPES = ['tts', 'image', 'avatar', 'video', 'film', 'ceviri', 'v2v', 'kalite', 'muzik', 'uzun'] as const
+export const AI_JOB_TYPES = ['tts', 'image', 'avatar', 'video', 'film', 'ceviri', 'v2v', 'kalite', 'muzik', 'uzun', 'sunum', 'skec'] as const
 export type AiJobType = (typeof AI_JOB_TYPES)[number]
 
 export const AI_JOB_STATUSES = ['sirada', 'calisiyor', 'hazir', 'hata', 'iptal'] as const
@@ -37,6 +53,8 @@ export const AI_JOB_LABEL: Record<AiJobType, string> = {
   kalite: 'Kalite artırma',
   muzik: 'Şarkı / müzik',
   uzun: 'Uzun video (YouTube)',
+  sunum: 'Spikerli haber',
+  skec: 'Çizgi skeç',
 }
 
 export const AI_STATUS_LABEL: Record<AiJobStatus, string> = {
@@ -224,6 +242,14 @@ export interface AiJobInput {
   longPlan?: LongPlan
   /** uzun: görsel tarzı */
   look?: 'gercekci' | 'illustrasyon'
+  /** sunum: cümle cümle plan (düzen + görsel); newsId varsa haberin fotoğrafları kullanılır */
+  sunumPlan?: SunumPlan
+  /** skec: karakterler (2–3) */
+  cast?: SkecCast[]
+  /** skec: replikler */
+  skecPlan?: SkecPlan
+  /** skec: üstte başlık kutusu */
+  showTitle?: boolean
 }
 
 export interface AiJobOutput {
@@ -414,6 +440,24 @@ export function parseJobRequest(body: Record<string, unknown>): ParsedJob {
     const longPlan = parseLongPlan(body.longPlan)
     return { ok: true, type, input: { text, minutes, voiceId: v, look: body.look === 'illustrasyon' ? 'illustrasyon' : 'gercekci', videoSize: 'yatay', ...(longPlan ? { longPlan } : {}) } }
   }
+  if (type === 'sunum') {
+    const text = clean(body.text, PRESENTATION_LIMITS.sunumTopic)
+    const newsId = typeof body.newsId === 'string' && isNewsId(body.newsId) ? body.newsId : null
+    if (!newsId && text.length < 10) return { ok: false, error: 'Bir haber seçin ya da sunulacak haberi yazın' }
+    const pr = parsePresenter(body)
+    if (!pr.ok) return pr
+    const n = Number(body.photoCount)
+    const sunumPlan = parseSunumPlan(body.sunumPlan, Number.isFinite(n) ? n : PRESENTATION_LIMITS.sunumPhotos)
+    return { ok: true, type, input: { text: text || 'Haber', ...pr.input, videoSize: 'dikey', ...(newsId ? { newsId } : {}), ...(sunumPlan ? { sunumPlan } : {}) } }
+  }
+  if (type === 'skec') {
+    const text = clean(body.text, PRESENTATION_LIMITS.skecIdea)
+    if (text.length < 10) return { ok: false, error: 'Skeçin fikrini yazın' }
+    const cast = parseCast(body.cast)
+    if (!cast) return { ok: false, error: 'En az 2 karakter seçin' }
+    const skecPlan = parseSkecPlan(body.skecPlan, cast.length)
+    return { ok: true, type, input: { text, cast, showTitle: body.showTitle !== false, videoSize: 'dikey', ...(skecPlan ? { skecPlan } : {}) } }
+  }
   if (type === 'ceviri') {
     const id = typeof body.videoItemId === 'string' && /^[A-Za-z0-9_-]{4,64}$/.test(body.videoItemId) ? body.videoItemId : null
     const up = isAllowedMediaPath(body.sourcePath) && isVideoPath(body.sourcePath) ? body.sourcePath : null
@@ -433,6 +477,13 @@ export function parseJobRequest(body: Record<string, unknown>): ParsedJob {
   // avatar
   const text = clean(body.text, AI_LIMITS.avatarText)
   if (text.length < 2) return { ok: false, error: 'Avatarın okuyacağı metni yazın' }
+  const pr = parsePresenter(body)
+  if (!pr.ok) return pr
+  return { ok: true, type: 'avatar', input: { text, ...pr.input, quality: 'hizli' } }
+}
+
+/** Avatar / spiker: portre (yüklenen ya da Karakter Stüdyosu) veya hazır galeri avatarı + sahne tarifi + ses. */
+function parsePresenter(body: Record<string, unknown>): { ok: true; input: Pick<AiJobInput, 'imagePath' | 'presetId' | 'prompt' | 'voiceId'> } | { ok: false; error: string } {
   let imagePath: string | null = null
   if (body.imagePath != null && body.imagePath !== '') {
     if (!isAllowedImagePath(body.imagePath)) return { ok: false, error: 'Geçersiz portre' }
@@ -448,7 +499,7 @@ export function parseJobRequest(body: Record<string, unknown>): ParsedJob {
   const prompt = clean(body.prompt, AI_LIMITS.avatarPrompt) || (preset ? AVATAR_SCENE_PROMPT[preset.scene] : DEFAULT_AVATAR_PROMPT)
   const v = parseVoiceId(body.voiceId)
   if (v === false) return { ok: false, error: 'Geçersiz ses' }
-  return { ok: true, type: 'avatar', input: { text, imagePath, presetId, prompt, quality: 'hizli', voiceId: v } }
+  return { ok: true, input: { imagePath, presetId, prompt, voiceId: v } }
 }
 
 /**
@@ -465,6 +516,18 @@ export function estimateSeconds(type: AiJobType, input: AiJobInput): number {
   if (type === 'v2v') return 150 + 2 * 25 * 8
   if (type === 'kalite') return 90
   if (type === 'muzik') return 120 + (input.duration ?? 60) * 0.6
+  if (type === 'sunum') {
+    // avatar (spiker görünen konuşma, sn başı ~70 sn) + model yükleme + görseller + birleştirme
+    const chars = sunumChars(input.sunumPlan) || 700
+    const pres = sunumPresenterChars(input.sunumPlan) || chars * 0.55
+    const speech = Math.max(3, pres / 14)
+    const beats = input.sunumPlan?.beats.length ?? 7
+    return 240 + Math.ceil((speech * 25) / 72) * 70 + beats * 12 + (chars / 14) * 3
+  }
+  if (type === 'skec') {
+    const chars = skecChars(input.skecPlan) || 500
+    return 90 + skecSpriteCount(input.skecPlan, input.cast?.length ?? 2) * 6 + (chars / 14) * 3.5
+  }
   if (type === 'uzun') {
     const segs = longPlanSegments(input.longPlan) || Math.round(((input.minutes ?? 8) * 60) / 10)
     return 240 + segs * 14

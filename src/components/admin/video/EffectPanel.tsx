@@ -23,6 +23,9 @@ export const EFFECT_KEYFRAMES = `
 @keyframes kfx-strobe { 0% { filter: brightness(1.7) } 30% { filter: brightness(1) } }
 @keyframes kfx-shake { 0%,100% { transform: translate(0,0) } 25% { transform: translate(-0.6%,0.4%) } 50% { transform: translate(0.5%,-0.5%) } 75% { transform: translate(-0.4%,-0.3%) } }
 @keyframes kfx-quake { 0% { transform: translate(2.5%,-2%) } 10% { transform: translate(-2.5%,2%) } 20% { transform: translate(2%,1.5%) } 30% { transform: translate(-1.5%,-1.5%) } 50% { transform: translate(0.8%,0.6%) } 100% { transform: none } }
+@keyframes kfx-snow { 0%,100% { transform: translateY(0) } 50% { transform: translateY(0.4%) } }
+@keyframes kfx-rain { 0%,100% { filter: brightness(0.95) saturate(0.85) } 50% { filter: brightness(0.9) saturate(0.8) } }
+@keyframes kfx-police { 0% { filter: brightness(0.95) sepia(0.4) hue-rotate(-40deg) saturate(2) } 50% { filter: brightness(0.95) sepia(0.4) hue-rotate(190deg) saturate(2) } }
 @keyframes kfx-slowzoom { 0% { transform: scale(1) } 100% { transform: scale(1.12) } }
 @keyframes kfx-rgb { 0% { filter: saturate(1.2) hue-rotate(6deg) } 50% { filter: saturate(1.2) hue-rotate(-6deg) } }
 @keyframes kfx-negate { 0%,94% { filter: none } 95% { filter: invert(1) } }
@@ -160,14 +163,14 @@ export function ReelEffectPicker({ value, templateDefault, onChange }: { value: 
           <Wand2 className="h-4 w-4" /> Efekt
         </span>
         <span className="truncate text-[12px] text-[rgb(var(--color-muted))]">
-          {value === 'none' ? 'Efektsiz' : cur ? `${cur.label}${value === '' ? ' (şablonun)' : ''}` : 'Efektsiz (şablonda yok)'} · {open ? 'Kapat' : 'Değiştir'}
+          {value === 'none' ? 'Efektsiz' : cur ? `${cur.label}${value === '' ? (def?.category === 'konu' ? ' (habere göre)' : ' (şablonun)') : ''}` : 'Efektsiz (şablonda yok)'} · {open ? 'Kapat' : 'Değiştir'}
         </span>
       </button>
       {open ? (
         <div className="mt-3 flex flex-col gap-2">
           <div className="flex flex-wrap gap-1.5">
             <button type="button" onClick={() => onChange('')} className={cn('rounded-full border px-2.5 py-1 text-[12px] font-semibold', value === '' ? 'border-cyan-500 bg-cyan-500/15' : 'border-[rgb(var(--color-border))]')}>
-              Şablonun efekti{def ? `: ${def.label}` : ' (yok)'}
+              {def?.category === 'konu' ? 'Habere göre' : 'Şablonun efekti'}{def ? `: ${def.label}` : ' (yok)'}
             </button>
             <button type="button" onClick={() => onChange('none')} className={cn('rounded-full border px-2.5 py-1 text-[12px] font-semibold', value === 'none' ? 'border-cyan-500 bg-cyan-500/15' : 'border-[rgb(var(--color-border))]')}>
               Efektsiz

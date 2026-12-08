@@ -4,12 +4,14 @@
  *   POST /api/admin/ai-studio { action: 'job', type, text, … }   → iş oluştur, GPU kapalıysa aç
  *                              { action: 'gpu-start' | 'gpu-stop' | 'keep-warm' }
  *                              { action: 'cancel', id }
- *                              { action: 'film-plan' | 'long-plan' | 'lyrics', … } → AI metin planı (önizleme / düzeltme için)
+ *                              { action: 'film-plan' | 'long-plan' | 'lyrics' | 'sunum-plan' | 'skec-plan', … } → AI metin planı (önizleme / düzeltme için)
+ *                              { action: 'cast-save' | 'cast-delete' } → skeç karakter kütüphanesi
  * Yalnız sosyal hesap / medya yöneticileri.
  */
 import { json, readJsonBody, requireAccountManager } from '@/lib/social/accounts/connect/routeHelpers'
 import { AI_LIMITS, AVATAR_PRESETS, MUSIC_LANGS, isAiJobId, isNewsId, type MusicLang, type NewsAiBroll, parseJobRequest, estimateSeconds } from '@/lib/aiStudio/model'
-import { planBroll, planFilm, planLong, writeLyrics } from '@/lib/aiStudio/filmPlan'
+import { planBroll, planFilm, planLong, planSkec, planSunum, writeLyrics } from '@/lib/aiStudio/filmPlan'
+import { PRESENTATION_LIMITS, SKEC_CAST_PRESETS, parseCast, parseCastMember, type SunumPlan } from '@/lib/aiStudio/presentation'
 import { getBalance, runpodConfigured } from '@/lib/aiStudio/runpod'
 import {
   cancelJob,
@@ -26,6 +28,10 @@ import {
   DEFAULT_PRESENTER_URL,
   presetImageUrl,
   getGpuLog,
+  newsMediaForSunum,
+  listSkecCast,
+  saveSkecCast,
+  deleteSkecCast,
 } from '@/lib/aiStudio/store'
 
 export const runtime = 'nodejs'
@@ -37,12 +43,13 @@ export async function GET(request: Request) {
   if ('response' in auth) return auth.response
   const configured = runpodConfigured()
   const presenterUrl = DEFAULT_PRESENTER_URL
-  const [wd, jobs, balance, voices, gpuLog] = await Promise.all([
+  const [wd, jobs, balance, voices, gpuLog, cast] = await Promise.all([
     configured ? gpuWatchdog().catch((e) => ({ gpu: null, stopped: null, error: (e as Error).message })) : Promise.resolve(null),
     listJobs(40),
     configured ? getBalance() : Promise.resolve(null),
     listVoices().catch(() => []),
     getGpuLog().catch(() => null),
+    listSkecCast().catch(() => []),
   ])
   // AVATAR GALERİSİ: hazır özgün sunucular + Karakter Stüdyosu'nda onaylı, resmi olan karakterler
   const chars = await import('@/lib/characters/characterStore')
@@ -62,7 +69,21 @@ export async function GET(request: Request) {
       .slice(0, 60)
       .map((c) => ({ id: c.id, name: c.name, role: c.role, path: c.image!.path, url: c.image!.url })),
     voices: voices.filter((v) => v.status === 'onayli').map((v) => ({ id: v.id, name: v.name, gender: v.gender })),
+    // ÇİZGİ SKEÇ karakter kütüphanesi: hazır özgün karakterler + editörün ekledikleri
+    skecCast: [...SKEC_CAST_PRESETS.map((c) => ({ ...c, preset: true })), ...cast.map((c) => ({ ...c, preset: false }))],
   })
+}
+
+/** Spikerli sunum: haber (varsa) + spiker adı + kategori etiketi / rengi. */
+async function sunumContext(input: { text: string; newsId?: string | null; presetId?: string | null }, presenterName: unknown) {
+  const preset = AVATAR_PRESETS.find((p) => p.id === input.presetId)
+  const name = (preset?.name ?? (typeof presenterName === 'string' ? presenterName.replace(/\s+/g, ' ').trim().slice(0, 40) : '')) || 'NaHaber'
+  if (!input.newsId) return { name, photoCount: 0, news: { headline: input.text.slice(0, 200), summary: input.text, body: '' }, tag: 'Gündem', accent: '#e31b23' }
+  const m = await newsMediaForSunum(input.newsId)
+  if (!m.news) throw new Error('Haber bulunamadı')
+  const { categoryLook, LOOK_LABEL, lookIdFor } = await import('@/lib/reels/categoryLook')
+  const look = categoryLook({ categoryId: m.news.categoryId, breaking: m.news.breaking })
+  return { name, photoCount: m.urls.length, news: m.news, tag: look.chipText ?? LOOK_LABEL[lookIdFor(m.news.categoryId)], accent: look.accent }
 }
 
 export async function POST(request: Request) {
@@ -94,6 +115,38 @@ export async function POST(request: Request) {
         p.input.longPlan = await planLong(p.input.text, p.input.minutes ?? 8, { look: p.input.look })
       } catch (e) {
         return json({ error: (e as Error).message, code: 'plan' }, 422)
+      }
+    }
+    // SPİKERLİ SUNUM: plan yoksa AI yazar; plan varsa haber fotoğraf sayısına göre yeniden doğrulanır
+    if (p.type === 'sunum') {
+      try {
+        const ctx = await sunumContext(p.input, body.presenterName)
+        if (ctx.news && p.input.newsId) p.input.text = ctx.news.headline.slice(0, PRESENTATION_LIMITS.sunumTopic) || p.input.text
+        const fix = (pl: SunumPlan): SunumPlan => ({ ...pl, name: ctx.name, tag: ctx.tag, accent: ctx.accent })
+        if (p.input.sunumPlan) {
+          const { parseSunumPlan } = await import('@/lib/aiStudio/presentation')
+          const again = parseSunumPlan(p.input.sunumPlan, ctx.photoCount)
+          if (!again) return json({ error: 'Sunum planı boş', code: 'invalid' }, 400)
+          p.input.sunumPlan = fix(again)
+        } else {
+          p.input.sunumPlan = fix(await planSunum(ctx.news, { photoCount: ctx.photoCount, name: ctx.name, tag: ctx.tag, accent: ctx.accent }))
+        }
+      } catch (e) {
+        return json({ error: (e as Error).message, code: 'plan' }, 422)
+      }
+    }
+    if (p.type === 'skec') {
+      for (const c of p.input.cast ?? []) {
+        if (!c.voiceId) continue
+        const v = await getVoice(c.voiceId)
+        if (!v || v.status !== 'onayli') return json({ error: `${c.name}: seçilen ses henüz onaylanmadı`, code: 'invalid' }, 400)
+      }
+      if (!p.input.skecPlan) {
+        try {
+          p.input.skecPlan = await planSkec(p.input.text, p.input.cast ?? [])
+        } catch (e) {
+          return json({ error: (e as Error).message, code: 'plan' }, 422)
+        }
       }
     }
     if (p.type === 'ceviri' && p.input.videoItemId) {
@@ -128,6 +181,37 @@ export async function POST(request: Request) {
     } catch (e) {
       return json({ error: (e as Error).message, code: 'plan' }, 422)
     }
+  }
+  if (action === 'sunum-plan') {
+    const p = parseJobRequest({ ...body, type: 'sunum', sunumPlan: undefined })
+    if (!p.ok) return json({ error: p.error, code: 'invalid' }, 400)
+    try {
+      const ctx = await sunumContext(p.input, body.presenterName)
+      const plan = await planSunum(ctx.news, { photoCount: ctx.photoCount, name: ctx.name, tag: ctx.tag, accent: ctx.accent })
+      return json({ plan, photoCount: ctx.photoCount, headline: ctx.news.headline })
+    } catch (e) {
+      return json({ error: (e as Error).message, code: 'plan' }, 422)
+    }
+  }
+  if (action === 'skec-plan') {
+    const idea = typeof body.text === 'string' ? body.text.replace(/\s+/g, ' ').trim() : ''
+    if (idea.length < 10) return json({ error: 'Skeçin fikrini yazın', code: 'invalid' }, 400)
+    const cast = parseCast(body.cast)
+    if (!cast) return json({ error: 'En az 2 karakter seçin', code: 'invalid' }, 400)
+    try {
+      return json({ plan: await planSkec(idea, cast) })
+    } catch (e) {
+      return json({ error: (e as Error).message, code: 'plan' }, 422)
+    }
+  }
+  if (action === 'cast-save') {
+    const c = parseCastMember({ ...(body.cast as object), seed: Number((body.cast as { seed?: unknown })?.seed) || Math.floor(Math.random() * 1_000_000_000) + 1 })
+    if (!c) return json({ error: 'Karakterin adını ve görünüşünü (en az birkaç kelime, İngilizce daha iyi) yazın', code: 'invalid' }, 400)
+    return json({ cast: await saveSkecCast(c, auth.ctx.uid) })
+  }
+  if (action === 'cast-delete') {
+    const ok = await deleteSkecCast(typeof body.id === 'string' ? body.id : '')
+    return ok ? json({ ok: true }) : json({ error: 'Hazır karakterler silinemez', code: 'invalid' }, 400)
   }
   if (action === 'lyrics') {
     const style = typeof body.text === 'string' ? body.text.trim() : ''

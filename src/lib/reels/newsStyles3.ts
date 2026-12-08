@@ -11,8 +11,9 @@ import { FONT_ANTON, FONT_CASLON, FONT_CASLON_B, FONT_MD, FONT_SERIF, FONT_XB, S
 import { REEL_H, REEL_W, wrapLines } from './timeline'
 import { chunkAt, fitLines, scrim, sensitivePill, shadowOff, shadowOn, up, type WordChunk } from './newsStyles'
 import type { Image } from '@napi-rs/canvas'
+import { SPORT_STYLES, drawSportStyle, isSportStyle, sportChunking, sportHeadStays, sportKeepsBackdrop } from './newsStyles4'
 
-export const CATEGORY_STYLES = ['kesif', 'kartpostal', 'rota', 'dosya'] as const
+export const CATEGORY_STYLES = ['kesif', 'kartpostal', 'rota', 'dosya', ...SPORT_STYLES] as const
 export type CategoryStyle = (typeof CATEGORY_STYLES)[number]
 
 /** newsStyles2'deki ExtraFrame ile aynı alanlar (döngüsel içe aktarma olmasın diye yerel tip). */
@@ -582,6 +583,7 @@ function drawDosya(ctx: SKRSContext2D, f: CatFrame) {
 }
 
 export function categoryChunking(s: CategoryStyle): [number, number] {
+  if (isSportStyle(s)) return sportChunking(s)
   switch (s) {
     case 'kesif':
       return [5, 30]
@@ -595,11 +597,12 @@ export function categoryChunking(s: CategoryStyle): [number, number] {
 }
 
 /** Başlık cümleler boyunca kalır mı (Dosya: başlık üstte, cümleler altta). */
-export const categoryHeadStays = (s: CategoryStyle) => s === 'dosya'
+export const categoryHeadStays = (s: CategoryStyle) => s === 'dosya' || (isSportStyle(s) && sportHeadStays(s))
 /** Zemin video bittikten sonra da kalır (kutulu tasarımlar). */
-export const categoryKeepsBackdrop = (s: CategoryStyle) => s === 'kartpostal' || s === 'dosya'
+export const categoryKeepsBackdrop = (s: CategoryStyle) => s === 'kartpostal' || s === 'dosya' || (isSportStyle(s) && sportKeepsBackdrop(s))
 
 export function drawCategoryStyle(ctx: SKRSContext2D, f: CatFrame & { style: CategoryStyle }): void {
+  if (isSportStyle(f.style)) return drawSportStyle(ctx, { ...f, style: f.style })
   switch (f.style) {
     case 'kesif':
       return drawKesif(ctx, f)

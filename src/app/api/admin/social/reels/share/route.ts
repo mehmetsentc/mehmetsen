@@ -18,6 +18,8 @@ import { manualTargetsForNews } from '@/lib/social/accounts/manualTargets'
 import { publishOneSocial } from '@/lib/social/publishOneSocial'
 import { isReelJobId, readReelJob, reelJobId, startReelJob } from '@/lib/reels/reelJobs'
 import { runReelJobHandler } from '@/lib/reels/reelJobHandlers'
+import { recordTemplateUse } from '@/lib/reels/templatePrefsStore'
+import { after } from 'next/server'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -103,6 +105,8 @@ export async function POST(request: Request) {
     }
     return json({ error: target.reason ?? 'Hesap seçilemez', code: target.code }, 409)
   }
+  // ŞABLON TERCİHİ (9 Ara): editörün seçtiği şablon kategori / il bazında kaydedilir (öneri motoru)
+  if (style) after(() => recordTemplateUse(auth.actor.uid, newsId, style).catch(() => false))
   if (body.async === true) {
     // REELS-12: publish in the background (Instagram video processing alone can take ~2 min)
     const uid = auth.actor.uid

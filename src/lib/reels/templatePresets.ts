@@ -56,6 +56,10 @@ export const BUILTIN_PRESETS: TemplatePreset[] = [
   P({ id: 'turizm-kesif', name: 'Keşif', base: 'kesif', looks: ['turizm'], note: 'Tam ekran manzara, büyük başlık, yer · süre çipleri', voice: 'tr-TR-Wavenet-A', rate: 1, music: 'akustik', intro: 'zoom', outro: 'follow' }),
   P({ id: 'turizm-kartpostal', name: 'Kartpostal', base: 'kartpostal', looks: ['turizm'], note: 'Fotoğraf beyaz çerçeveli kartpostalda, pul ve damga', voice: 'tr-TR-Standard-C', rate: 0.95, music: 'lofi', intro: 'soft', outro: 'mini' }),
   P({ id: 'turizm-rota', name: 'Rota', base: 'rota', looks: ['turizm'], note: 'Konum iğnesi, noktalı rota çizgisi, durak durak anlatım', voice: 'tr-TR-Wavenet-B', rate: 1.05, music: 'modern', intro: 'slide', outro: 'follow' }),
+  // ── SPOR ──
+  P({ id: 'spor-macsonucu', name: 'Maç Sonucu', base: 'mac_sonucu', looks: ['spor'], note: 'Çim zemin, beyaz çerçeveli fotoğraf, sayan skor tabelası', voice: 'tr-TR-Wavenet-B', rate: 1.05, music: 'enerjik', intro: 'slide', outro: 'follow' }),
+  P({ id: 'spor-analiz', name: 'Futbol Analiz', base: 'futbol_analiz', looks: ['spor'], note: 'Taktik tahtası, tebeşir okları, numaralı maddeler', voice: 'tr-TR-Wavenet-E', rate: 0.95, music: 'sakin', intro: 'soft', outro: 'mini' }),
+  P({ id: 'spor-flas', name: 'Spor Flaş', base: 'spor_flas', looks: ['spor'], note: 'Yeşil-sarı çapraz bantlar, eğik büyük başlık («son dakika» yazısı yok)', voice: 'tr-TR-Wavenet-B', rate: 1.08, music: 'enerjik', intro: 'zoom', outro: 'follow' }),
   // ── ASAYİŞ ──
   P({ id: 'asayis-dosya', name: 'Dosya', base: 'dosya', looks: ['asayis'], note: 'Lacivert dosya kartı, «DOSYA» damgası, daktilo satırları', voice: 'tr-TR-Wavenet-E', rate: 0.95, music: 'sakin', intro: 'minimal', outro: 'mini' }),
   P({ id: 'asayis-ajans', name: 'Ajans Bülteni', base: 'ajans', looks: ['asayis'], note: 'Koyu bant, alt şerit (yer · tarih), erkek spiker', voice: 'tr-TR-Standard-B', rate: 1, music: 'kurumsal', intro: 'minimal', outro: 'mini' }),

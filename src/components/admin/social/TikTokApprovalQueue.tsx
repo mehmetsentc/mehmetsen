@@ -91,7 +91,7 @@ export function TikTokApprovalQueue() {
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <TikTokPostDialog key={open.jobId} newsId={open.newsId} defaultAccountId={open.accountId} onFinished={() => void load()} />
+            <TikTokPostDialog key={open.jobId} newsId={open.newsId} defaultAccountId={open.accountId} onFinished={() => void load()} onClose={() => setOpen(null)} />
           </div>
         </div>
       ) : null}

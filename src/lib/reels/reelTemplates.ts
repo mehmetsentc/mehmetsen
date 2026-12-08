@@ -6,6 +6,7 @@
  * only the storytelling changes, so different kinds of news get different reels.
  */
 import type { ReelMusic, ReelStyle } from './reelOptions'
+import { sportKind } from './scoreParse'
 
 /**
  * - voice_then_video: the presenter tells the story, then the story's own video sound (≤ 12 s)
@@ -23,11 +24,15 @@ export type ReelAudioMode = 'voice_then_video' | 'video_then_voice' | 'video_onl
 export type ReelTextStyle = 'captions' | 'typewriter' | 'ticker' | 'intro' | 'clean' | 'akis' | 'vurgu' | 'gazete' | 'scenes'
   | 'kutulu' | 'ajans' | 'cerceve' | 'bant' | 'skor' | 'magazin' | 'manset' | 'teknoloji'
   | 'kesif' | 'kartpostal' | 'rota' | 'dosya'
+  | 'mac_sonucu' | 'futbol_analiz' | 'spor_flas'
+  /** KENDİ ŞABLONUN (sürükle-bırak oluşturucu) */
+  | 'ozel'
 
 export type ReelTemplateId = 'klasik' | 'sahadan' | 'orijinal' | 'daktilo' | 'sondakika' | 'spor' | 'analiz' | 'temiz' | 'temiz_orijinal' | 'akis' | 'vurgu' | 'gazete' | 'altyazili' | 'altyazili_orijinal' | 'standart' | 'konum'
   | 'akis_muzikli' | 'vurgu_muzikli' | 'gazete_muzikli'
   | 'kutulu' | 'ajans' | 'cerceve' | 'bant' | 'skor' | 'magazin' | 'manset' | 'teknoloji'
   | 'kesif' | 'kartpostal' | 'rota' | 'dosya'
+  | 'mac_sonucu' | 'futbol_analiz' | 'spor_flas'
 
 export type ReelTemplate = {
   id: ReelTemplateId
@@ -220,6 +225,34 @@ export const REEL_TEMPLATES: ReelTemplate[] = [
     music: 'sakin',
     needsVideoAudio: false,
   },
+  // SPOR TASARIMLARI (Aralık 2026)
+  {
+    id: 'mac_sonucu',
+    label: 'Maç Sonucu',
+    description: 'Spor: çim yeşili zemin, üstte büyük skor tabelası (ev sahibi | skor | konuk), görüntü beyaz çerçeveli kartta, altında başlık. Maç sonucu haberleri.',
+    audioMode: 'voice_then_video',
+    textStyle: 'mac_sonucu',
+    music: 'enerjik',
+    needsVideoAudio: false,
+  },
+  {
+    id: 'futbol_analiz',
+    label: 'Futbol Analiz',
+    description: 'Spor: taktik tahtası — tebeşir saha çizgileri ve oklar, «ANALİZ» etiketi, görüntü çerçeveli kartta, cümleler numaralı maddeler. Analiz, yorum, istatistik.',
+    audioMode: 'voice_then_video',
+    textStyle: 'futbol_analiz',
+    music: 'sakin',
+    needsVideoAudio: false,
+  },
+  {
+    id: 'spor_flas',
+    label: 'Spor Flaş',
+    description: 'Spor: tam ekran görüntü, çapraz kayan yeşil-sarı şeritler, eğik iri başlık, nabız gibi «SPOR» etiketi. Son dakika spor haberleri için — «son dakika» yazısı yok.',
+    audioMode: 'voice_then_video',
+    textStyle: 'spor_flas',
+    music: 'enerjik',
+    needsVideoAudio: false,
+  },
   {
     id: 'akis_muzikli',
     label: 'Akış · Müzikli',
@@ -358,8 +391,17 @@ export const TEMPLATE_EFFECT: Partial<Record<ReelTemplateId, string>> = {
   gazete: 'film-greni',
   gazete_muzikli: 'film-greni',
   sahadan: 'zoom-vurus',
+  mac_sonucu: 'zoom-vurus',
+  spor_flas: 'flas-giris',
 }
 export const templateEffect = (id: ReelTemplateId): string | null => TEMPLATE_EFFECT[id] ?? null
+
+/**
+ * Çıkartmanın yeri. Sağ üst köşesi dolu şablonlar (başlık, rota çizgisi, küre, pul, üst şerit) çıkartmayı
+ * görselin sağ kenarına alır. Liste tüm şablonların kareleri üzerinde çıkartma kutusu çizilerek çıkarıldı (9 Ara 2026).
+ */
+const STICKER_MID: ReadonlySet<ReelTemplateId> = new Set<ReelTemplateId>(['cerceve', 'kartpostal', 'konum', 'rota', 'skor', 'mac_sonucu', 'futbol_analiz', 'teknoloji', 'vurgu', 'vurgu_muzikli'])
+export const templateStickerSlot = (id: ReelTemplateId | null | undefined): 'ust' | 'orta' => (id && STICKER_MID.has(id) ? 'orta' : 'ust')
 
 export function reelTemplate(id: ReelTemplateId): ReelTemplate {
   return BY_ID.get(id)!
@@ -437,28 +479,37 @@ function foldCat(c: string | null | undefined): string {
  *  - son dakika: Son Dakika (kayan bant), müziksiz
  *  - siyaset: Klasik, müziksiz (müzik habere yorum katmasın)
  *  - görsel / video yok: Kategori Kartı
- *  - yerel: Konum (81 İl) — harita açılışı + plaka; videoluysa ilk 5 sn olay yeri sesi; müziksiz
+ *  - yerel: alt türüne göre (yerel-asayiş → Dosya, yerel-spor → Skor …), yoksa Standart Haber.
+ *    Konum (81 İl) otomatik önerilmez (9 Ara 2026: haritalı açılış her yerel habere uymuyor);
+ *    yalnız editör seçerse ya da öneri motoru editörün geçmiş seçimlerinden öğrenirse.
  *  - spor: videolu → Spor, değilse Standart
  *  - ekonomi: Analiz · magazin / müzik / kültür-sanat: Vurgu
  *  - diğerleri (genel, videolu, görselli): Standart Haber
  */
-export function defaultTemplateFor(s: { videos: number; photos: number; sensitive?: boolean; breaking?: boolean; categoryId?: string | null }): DefaultTemplateChoice {
-  const c = foldCat(s.categoryId)
+export function defaultTemplateFor(s: { videos: number; photos: number; sensitive?: boolean; breaking?: boolean; categoryId?: string | null; headline?: string | null; summary?: string | null }): DefaultTemplateChoice {
+  let c = foldCat(s.categoryId)
+  const sport = /spor|futbol|basketbol|voleybol|tenis|formula/.test(c)
   const pick = (template: ReelTemplateId | 'kart', music: 'on' | 'off' = 'on', neutralMedia = false): DefaultTemplateChoice => ({ template, music, neutralMedia })
   if (s.sensitive) return pick('kart', 'off', true)
+  // SPOR FLAŞ (Aralık 2026): son dakika spor haberi «SON DAKİKA» bandı olmadan, enerjik tasarımla
+  if (s.breaking && sport && s.videos + s.photos > 0) return pick('spor_flas', 'off')
   if (s.breaking || c === 'son-dakika') return pick('sondakika', 'off')
   if (/siyaset|secim|meclis/.test(c)) return pick('klasik', 'off')
   // TEKNOLOJİ KARTI görselsiz de çalışır
   if (/teknoloji|bilim|internet|yapay-zeka/.test(c)) return pick('teknoloji')
   if (s.videos + s.photos < 1) return pick('kart')
-  // KONUM (Aralık 2026): yerel haber «81 İl / Konum» şablonuyla (harita açılışı, plaka); videolu habere ilk 5 sn kendi sesi
   // TURİZM (Aralık 2026): Keşif (yerel turizm dahil)
   if (/turizm|gezi|seyahat|tatil/.test(c)) return pick('kesif')
-  if (c.startsWith('yerel')) return pick('konum', 'off')
+  // YEREL (9 Ara 2026): Konum (81 İl) artık otomatik değil — yerel haber alt türünün kuralına gider
+  c = c.replace(/^yerel-/, '')
   // DOSYA (Aralık 2026): asayiş / adliye (hassas olmayan) — sakin, müzik alçak
   if (/^(asayis|polis|adliye)/.test(c)) return pick('dosya')
   // SKOR (Aralık 2026): spor haberi tek kelime + skor / alıntı kartıyla
-  if (/spor|futbol|basketbol|voleybol|tenis|formula/.test(c)) return pick('skor')
+  if (sport) {
+    // SPOR TASARIMLARI: başlıkta skor → Maç Sonucu · analiz / yorum dili → Futbol Analiz · diğer → Skor
+    const kind = sportKind(s.headline ?? '', s.summary ?? '')
+    return pick(kind === 'sonuc' ? 'mac_sonucu' : kind === 'analiz' ? 'futbol_analiz' : 'skor')
+  }
   if (/ekonomi|finans|borsa|piyasa/.test(c)) return pick('analiz')
   if (/magazin|yasam|unlu|eglence|sinema|dizi/.test(c)) return pick('magazin')
   if (/muzik|kultur|sanat/.test(c)) return pick('vurgu')
@@ -469,7 +520,7 @@ export function defaultTemplateFor(s: { videos: number; photos: number; sensitiv
 
 /** Stüdyo / paylaşımda seçilebilen video tarzları («auto» = AI medya editörü seçer). */
 export const VIDEO_STYLE_CHOICES: Array<{ id: 'auto' | ReelTemplateId | 'kart'; label: string }> = [
-  { id: 'auto', label: 'Otomatik (AI malzemeye göre seçer)' },
+  { id: 'auto', label: 'AI önerisi (varsayılan) — habere göre global tasarım' },
   { id: 'standart', label: 'Standart Haber — seslendirmeli, müzikli' },
   { id: 'konum', label: 'Konum (81 İl) — haritalı, seslendirmeli' },
   { id: 'altyazili', label: 'Altyazılı Haber — müzikli, seslendirmesiz' },
@@ -495,4 +546,7 @@ export const VIDEO_STYLE_CHOICES: Array<{ id: 'auto' | ReelTemplateId | 'kart'; 
   { id: 'kartpostal', label: 'Kartpostal — turizm, seslendirmeli' },
   { id: 'rota', label: 'Rota — turizm, seslendirmeli' },
   { id: 'dosya', label: 'Dosya — asayiş, seslendirmeli' },
+  { id: 'mac_sonucu', label: 'Maç Sonucu — spor, skor tabelası' },
+  { id: 'futbol_analiz', label: 'Futbol Analiz — spor, taktik tahtası' },
+  { id: 'spor_flas', label: 'Spor Flaş — son dakika spor, yazısız' },
 ]

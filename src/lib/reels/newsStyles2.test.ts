@@ -20,6 +20,7 @@ describe('YENİ HABER TARZLARI (Aralık 2026)', () => {
   it('başlıktan skor ve takımlar', () => {
     expect(parseScore("Trabzonspor, Çorum FK'yi 3-0 mağlup etti")).toEqual({ home: 'Trabzonspor', away: 'Çorum FK', a: 3, b: 0 })
     expect(parseScore('Galatasaray ile Fenerbahçe 2-2 berabere kaldı')).toEqual({ home: 'Galatasaray', away: 'Fenerbahçe', a: 2, b: 2 })
+    expect(parseScore('Kartalspor, Demirgücü deplasmanda 3-1 yendi')).toMatchObject({ home: 'Kartalspor', away: 'Demirgücü' })
     expect(parseScore('Beşiktaş deplasmanda 6-2 kazandı')).toMatchObject({ a: 6, b: 2 })
     expect(parseScore('Yeni sezon 2026-2027 programı açıklandı')).toBeNull()
     expect(parseScore('Arda Güler bu sezon 5. kez maçın oyuncusu seçildi')).toBeNull()

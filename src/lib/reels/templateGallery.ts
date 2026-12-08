@@ -66,6 +66,9 @@ const GROUP_OF: Record<GalleryId, GalleryGroup> = {
   kartpostal: 'turizm',
   rota: 'turizm',
   dosya: 'asayis',
+  mac_sonucu: 'spor',
+  futbol_analiz: 'spor',
+  spor_flas: 'spor',
   kart: 'sade',
 }
 
@@ -152,10 +155,11 @@ export function suggestedGalleryId(s: { videos: number; photos: number; sensitiv
   return defaultTemplateFor(s).template
 }
 
-export function filterGallery(items: GalleryItem[], query: string, filter: GalleryFilter, suggested?: GalleryId | null): GalleryItem[] {
+export function filterGallery(items: GalleryItem[], query: string, filter: GalleryFilter, suggested?: GalleryId | readonly GalleryId[] | null): GalleryItem[] {
   const words = foldTr(query).split(/\s+/).filter(Boolean)
+  const sugg = new Set<GalleryId>(suggested == null ? [] : Array.isArray(suggested) ? suggested : [suggested as GalleryId])
   return items.filter((it) => {
-    if (filter === 'onerilen' && it.id !== suggested && it.id !== 'auto') return false
+    if (filter === 'onerilen' && !sugg.has(it.id) && it.id !== 'auto') return false
     if (filter === 'seslendirmeli' && !it.voice) return false
     if (filter === 'muzikli' && (it.voice || it.original)) return false
     if (filter === 'orijinal' && !it.original) return false

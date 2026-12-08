@@ -33,6 +33,9 @@ import { drawNewsStyle, flashAlpha, isNewsStyle, slideTransitionOf, transitionSe
 import { alignWordsToWav, CAPTION_LEAD } from './wordAlign'
 import { CERCEVE_BOX, drawExtraStyle, extraChunking, extraHeadStays, extraPalette, isExtraStyle, TEKNO_CARD } from './newsStyles2'
 import { DOSYA_BOX, KARTPOSTAL_BOX } from './newsStyles3'
+import { ANALIZ_BOX, MAC_BOX } from './newsStyles4'
+import { customChunking, drawCustomStyle } from './customStyle'
+import { customPhotoBox } from './customTemplate'
 import { WATERMARK as STORY_WATERMARK } from '@/lib/story/storyFfmpeg'
 
 /** REELS-9: text is never cut — the size steps down until the whole headline fits. */
@@ -250,6 +253,8 @@ export const PHOTO_TOP = 150
 const PHOTO_MIN_H = 760
 const PHOTO_MAX_H = 1080
 let photoBox = { top: PHOTO_TOP, h: 900 }
+/** KENDİ ŞABLONUN: fotoğraf bu kutuya oturur (null = normal yerleşim) */
+let customBox: { x: number; y: number; w: number; h: number } | null = null
 /** Yazı bloğunun en üst noktasına göre fotoğraf kutusu (yazı fotoğrafın üstüne binmez). */
 export function photoBoxFor(textTop: number): { top: number; h: number } {
   return { top: PHOTO_TOP, h: Math.max(PHOTO_MIN_H, Math.min(PHOTO_MAX_H, textTop - 36 - PHOTO_TOP)) }
@@ -272,12 +277,23 @@ function makeSlide(img: Image): Slide {
   b.fillRect(0, 0, REEL_W, REEL_H)
   return { img, blur: big, focus }
 }
+/** KENDİ ŞABLONUN: görsel öğenin kutusunu doldurur (odak noktasına göre kadraj). */
+function drawBoxed(ctx: SKRSContext2D, s: Slide, k: number, b: { x: number; y: number; w: number; h: number }): void {
+  const z = 1.02 + 0.06 * k
+  const sc = Math.max(b.w / s.img.width, b.h / s.img.height) * z
+  drawCover(ctx, s.img, b.x, b.y, b.w, b.h, z, panFor(s.focus.x, s.img.width, b.w / sc), panFor(s.focus.y, s.img.height, b.h / sc))
+}
 function drawSlide(ctx: SKRSContext2D, s: Slide, k: number): void {
+  if (!s.blur && customBox) {
+    drawCover(ctx, s.img, 0, 0, REEL_W, REEL_H, 1.04, 0.5, 0.45)
+    return drawBoxed(ctx, s, k, customBox)
+  }
   if (!s.blur) {
     drawCover(ctx, s.img, 0, 0, REEL_W, REEL_H, 1.04 + 0.08 * k, 0.5, 0.45)
     return
   }
   ctx.drawImage(s.blur, 0, 0)
+  if (customBox) return drawBoxed(ctx, s, k, customBox)
   const { top, h } = photoBox
   const z = 1.02 + 0.06 * k
   const sc = Math.max(REEL_W / s.img.width, h / s.img.height) * z
@@ -505,8 +521,8 @@ function drawWatermark(ctx: SKRSContext2D, img: Image, t: number): void {
   ctx.restore()
 }
 
-function spawnDynamicEncoder(ffmpeg: string, a: { voice: string; bed: string | null; fx: string; media: string | null; filter: string; total: number; out: string; effect?: string | null; sticker?: string | null }) {
-  const post = reelVideoPost(a.effect, writeReelStickerPng(a.sticker, path.dirname(a.out)))
+function spawnDynamicEncoder(ffmpeg: string, a: { voice: string; bed: string | null; fx: string; media: string | null; filter: string; total: number; out: string; effect?: string | null; sticker?: string | null; stickerSlot?: 'ust' | 'orta'; stickerUntil?: number | null }) {
+  const post = reelVideoPost(a.effect, writeReelStickerPng(a.sticker, path.dirname(a.out), a.stickerSlot), a.stickerUntil)
   const enc = spawn(ffmpeg, [
     '-v', 'error', '-y',
     '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${REEL_W}x${REEL_H}`, '-r', String(REEL_FPS), '-i', '-',
@@ -564,6 +580,10 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
     const ns = isNewsStyle(textStyle) ? textStyle : null
     // YENİ HABER TARZLARI (Aralık 2026): Kutulu, Ajans, Çerçeve, Bant, Skor, Magazin, Manşet, Teknoloji
     const xs = isExtraStyle(textStyle) ? textStyle : null
+    // KENDİ ŞABLONUN (sürükle-bırak)
+    const cs = textStyle === 'ozel' && input.custom ? input.custom : null
+    const csBox = cs ? customPhotoBox(cs) : null
+    customBox = csBox && !csBox.full ? csBox : null
     const xPal = xs ? extraPalette(input.category, !!input.breaking, !!input.sensitive) : null
     const endS = END_S
     const hasVoiceWav = !!input.voiceWav && input.voiceWav.length > 44
@@ -640,7 +660,9 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
       ? wordChunks(capWin, ns === 'vurgu' ? 2 : ns === 'akis' ? 3 : 9, ns === 'vurgu' ? 14 : ns === 'akis' ? 22 : 64)
       : xs
         ? wordChunks(capWin, ...extraChunking(xs))
-        : []
+        : cs
+          ? wordChunks(capWin, ...customChunking(cs))
+          : []
     const sumAt = !spoken
       ? capStart
       : capWin.length > 1
@@ -706,8 +728,11 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
     else if (xs === 'teknoloji') photoBox = { top: TEKNO_CARD.top + TEKNO_CARD.head, h: TEKNO_CARD.h - TEKNO_CARD.head }
     else if (xs === 'kartpostal') photoBox = { top: KARTPOSTAL_BOX.top, h: KARTPOSTAL_BOX.h }
     else if (xs === 'dosya') photoBox = { top: DOSYA_BOX.top, h: DOSYA_BOX.h }
+    else if (xs === 'mac_sonucu') photoBox = { top: MAC_BOX.top, h: MAC_BOX.h }
+    else if (xs === 'futbol_analiz') photoBox = { top: ANALIZ_BOX.top, h: ANALIZ_BOX.h }
     // Keşif / Rota: manzara fotoğrafı ekranı tam kaplar (bulanık şerit yok)
-    else if (xs === 'kesif' || xs === 'rota') photoBox = { top: 0, h: REEL_H }
+    else if (xs === 'kesif' || xs === 'rota' || xs === 'spor_flas') photoBox = { top: 0, h: REEL_H }
+    if (csBox) photoBox = { top: csBox.y, h: csBox.h }
     const cat = input.category.toLocaleUpperCase('tr-TR')
     const right = input.breaking ? 'SON DAKİKA' : 'HABER'
     const tickerText = (input.captions?.trim() || input.summary || input.headline).replace(/\s+/g, ' ')
@@ -746,6 +771,8 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
       media: videoAudio && input.media.kind === 'video' ? input.media.path : null,
       effect: input.effect ?? null,
       sticker: input.sticker ?? null,
+      stickerSlot: input.stickerSlot,
+      stickerUntil: endStart,
       filter: templateAudioGraph({ mode, voiceStart, voiceEnd, endStart, bedVolume: music || input.musicFile ? (mode === 'video_then_voice' || mode === 'video_only' ? 0.5 : input.musicFile ? input.musicVolume ?? 0.9 : 0.9) : 0, videoAudio }),
       total,
       out: outPath,
@@ -777,11 +804,15 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
             ? { box: { top: KARTPOSTAL_BOX.top, h: KARTPOSTAL_BOX.h } }
             : xs === 'dosya'
               ? { box: { top: DOSYA_BOX.top, h: DOSYA_BOX.h } }
-              : { centerY: xs === 'bant' || xs === 'manset' ? 0.4 : 0.45 }
-      : ns && ns !== 'vurgu' && landscape ? { centerY: 0.3 } : !ns && !xs && landscape ? { box: photoBox } : undefined
+              : xs === 'mac_sonucu'
+                ? { box: { top: MAC_BOX.top, h: MAC_BOX.h } }
+                : xs === 'futbol_analiz'
+                  ? { box: { top: ANALIZ_BOX.top, h: ANALIZ_BOX.h } }
+                  : { centerY: xs === 'bant' || xs === 'manset' ? 0.4 : 0.45 }
+      : cs && csBox && !csBox.full ? { box: { top: csBox.y, h: csBox.h } } : ns && ns !== 'vurgu' && landscape ? { centerY: 0.3 } : !ns && !xs && landscape ? { box: photoBox } : undefined
     const vid = input.media.kind === 'video' ? videoFrames(ffmpeg, input.media.path, frames, REEL_W, REEL_H, fit) : null
-    const slideTr: SlideTransition = xs ? (xs === 'skor' ? 'punch' : xs === 'kutulu' || xs === 'bant' || xs === 'rota' ? 'push' : 'fade') : slideTransitionOf(ns)
-    const styled = !!(ns || xs)
+    const slideTr: SlideTransition = xs ? (xs === 'skor' ? 'punch' : xs === 'kutulu' || xs === 'bant' || xs === 'rota' ? 'push' : xs === 'spor_flas' ? 'punch' : 'fade') : slideTransitionOf(ns)
+    const styled = !!(ns || xs || cs)
     const trS = styled ? transitionSeconds(slideTr) : SLIDE_FADE_S
     const vidCanvas = createCanvas(REEL_W, REEL_H)
     const vctx = vidCanvas.getContext('2d')
@@ -853,6 +884,33 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
       }
       else brandBackground(ctx, brand, t, p, accent, input.category)
 
+      if (cs) {
+        drawCustomStyle(ctx, {
+          t,
+          style: 'ozel',
+          headline: input.headline,
+          category: input.category,
+          place: input.place ?? null,
+          dateLabel: input.dateLabel ?? null,
+          breaking: !!input.breaking,
+          sensitive: !!input.sensitive,
+          headOut: textOut,
+          textOut,
+          chunks: nsChunks,
+          mark: brand.sig && !brand.sig.name ? null : brand.mark,
+          landscape,
+          hasMedia: haveVid || slides.length > 0,
+          pal: extraPalette(input.category, !!input.breaking, !!input.sensitive),
+        }, cs)
+        ctx.fillStyle = 'rgba(255,255,255,0.18)'
+        ctx.fillRect(0, 0, REEL_W, 5)
+        ctx.fillStyle = input.breaking ? RED : accent
+        ctx.fillRect(0, 0, REEL_W * clamp01(t / endStart), 5)
+        if (aiVoice) drawAiVoiceBadge(ctx, 1 - span(t, endStart - 0.3, endStart))
+        endCard(ctx, brand, t - endStart, outro)
+        await enc.frame(canvas.data())
+        continue
+      }
       if (xs) {
         drawExtraStyle(ctx, {
           t,
@@ -1040,6 +1098,7 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
     await enc.finish()
     return { mp4: await fs.readFile(outPath), seconds: total, timeline: tl }
   } finally {
+    customBox = null
     await fs.rm(work, { recursive: true, force: true }).catch(() => {})
   }
 }

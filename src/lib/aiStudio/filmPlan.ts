@@ -10,6 +10,7 @@ import 'server-only'
 import { deepseekChatCompletion as rawChat, getDeepSeekApiKey } from '@/lib/ai/deepseekClient'
 import { runWithAiUsageContext } from '@/lib/ai/usage/context'
 import { SPOKEN_SCRIPT_RULES } from '@/lib/reels/spokenScriptRules'
+import { PRESENTATION_LIMITS, SKEC_EXPRESSIONS, parseSkecPlan, parseSunumPlan, type SkecCast, type SkecPlan, type SunumPlan } from './presentation'
 import { AI_LIMITS, MUSIC_LANGS, TRANSLATE_LANGS, parseLongPlan, parseScenes, type FilmScene, type LongPlan, type MusicLang, type TranslateLang } from './model'
 
 /** AI Stüdyo işleri editörün başlattığı işlerdir: «editör» hattında çalışır (otomatik tarayıcı AI kapısı değil). */
@@ -214,4 +215,78 @@ export async function writeLyrics(style: string, idea: string, lang: MusicLang, 
   const lyrics = typeof j?.lyrics === 'string' ? j.lyrics.replace(/\r/g, '').trim().slice(0, AI_LIMITS.lyrics) : ''
   if (lyrics.length < 20) throw new Error('AI söz yazamadı; yeniden deneyin')
   return lyrics
+}
+
+/**
+ * SPİKERLİ HABER SUNUMU: haber → cümle cümle sunum planı (düzen + görsel).
+ * Spikerin göründüğü cümleler avatarla üretilir (pahalı): ~%40'ı spiker / bölünmüş, gerisi görsel.
+ */
+export async function planSunum(
+  news: { headline: string; summary: string; body?: string; category?: string; place?: string | null },
+  opts: { photoCount: number; name: string; tag?: string; accent?: string },
+): Promise<SunumPlan> {
+  if (!getDeepSeekApiKey()) throw new Error('Metin modeli bağlı değil')
+  const photos = Math.max(0, Math.min(PRESENTATION_LIMITS.sunumPhotos, opts.photoCount))
+  const raw = await deepseekChatCompletion({
+    messages: [
+      {
+        role: 'system',
+        content:
+          'You plan a vertical (9:16) Turkish news video presented by an AI news anchor. Write 6-9 short beats (sentences) that tell the story factually and neutrally, ' +
+          `total 450-900 characters, each beat 50-200 characters. Use ONLY facts in the given news; no invented numbers, names or quotes. ` +
+          'Each beat has a layout: "spiker" (anchor full screen), "bolunmus" (anchor on top, image below), "gorsel" (full-screen image with captions). ' +
+          'First and last beats are "spiker" (first: short greeting + the main fact; last: one-sentence wrap-up). About 40% of beats show the anchor (spiker/bolunmus), the rest "gorsel". ' +
+          `There are ${photos} news photos numbered 0..${Math.max(0, photos - 1)}. For "gorsel"/"bolunmus" set "image" to a photo number when photos exist (spread them, reuse allowed), ` +
+          'otherwise null and write "prompt": English description of a REPRESENTATIVE still image (general setting, no real or identifiable people, no injuries, no text or logos). Always write a prompt as fallback. ' +
+          'Also "headline": a short Turkish headline for the band (max 60 chars). ' +
+          'Return ONLY JSON {"headline": "...", "beats": [{"text": "...", "layout": "spiker|bolunmus|gorsel", "image": 0, "prompt": "..."}]}\n' +
+          'The Turkish text is read by an AI voice. Follow these Turkish voice-writing rules:\n' +
+          SPOKEN_SCRIPT_RULES,
+      },
+      {
+        role: 'user',
+        content: `Başlık: ${news.headline.slice(0, 200)}\nÖzet: ${news.summary.slice(0, 800)}\n${news.body ? `Metin: ${news.body.slice(0, 2500)}\n` : ''}${news.category ? `Kategori: ${news.category}\n` : ''}${news.place ? `Yer: ${news.place}\n` : ''}Spikerin adı: ${opts.name}`,
+      },
+    ],
+    temperature: 0.4,
+    maxTokens: 3000,
+    timeoutMs: 50_000,
+    jsonMode: true,
+    telemetry: { agentName: 'ai_studio_sunum', operation: 'plan_beats' },
+  })
+  const j = jsonOf(raw) as Record<string, unknown> | null
+  const plan = parseSunumPlan({ ...(j ?? {}), name: opts.name, role: 'NaHaber', tag: opts.tag ?? '', accent: opts.accent }, photos)
+  if (!plan || plan.beats.length < 3) throw new Error('AI sunum planı çıkaramadı; yeniden deneyin')
+  return plan
+}
+
+/** ÇİZGİ SKEÇ: fikir + karakterler → başlık, zemin tarifi, replikler (konuşan + yüz ifadesi). */
+export async function planSkec(idea: string, cast: SkecCast[]): Promise<SkecPlan> {
+  if (!getDeepSeekApiKey()) throw new Error('Metin modeli bağlı değil')
+  const who = cast.map((c, i) => `${i}: ${c.name} (${c.look})`).join('\n')
+  const raw = await deepseekChatCompletion({
+    messages: [
+      {
+        role: 'system',
+        content:
+          'You write a short, funny, ORIGINAL Turkish comic sketch (dialogue) for a vertical cartoon video with simple doodle characters. ' +
+          '6-14 lines, each line max 14 words, natural everyday spoken Turkish, a clear punchline at the end. No insults toward real people or groups, no politics, no profanity. ' +
+          `Characters are numbered; use only these speakers:\n${who}\n` +
+          `Each line has "expression": one of ${SKEC_EXPRESSIONS.join(', ')}. ` +
+          'Also "title": short Turkish title (max 40 chars), and "scene": English description of a simple background setting (no people, no text). ' +
+          'Return ONLY JSON {"title": "...", "scene": "...", "lines": [{"speaker": 0, "text": "...", "expression": "normal"}]}\n' +
+          'The Turkish lines are read by AI voices. Follow these Turkish voice-writing rules:\n' +
+          SPOKEN_SCRIPT_RULES,
+      },
+      { role: 'user', content: `Skeç fikri:\n${idea.slice(0, PRESENTATION_LIMITS.skecIdea)}` },
+    ],
+    temperature: 0.8,
+    maxTokens: 2500,
+    timeoutMs: 45_000,
+    jsonMode: true,
+    telemetry: { agentName: 'ai_studio_skec', operation: 'plan_lines' },
+  })
+  const plan = parseSkecPlan(jsonOf(raw), cast.length)
+  if (!plan) throw new Error('AI skeç yazamadı; fikri biraz daha açık yazıp yeniden deneyin')
+  return plan
 }

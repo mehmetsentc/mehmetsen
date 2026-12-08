@@ -179,7 +179,7 @@ export async function renderCategory(input: ReelInput & { look: CategoryLook }, 
     const enc = spawnEncoder(ffmpeg, {
       voice: voicePath, bed, fx: fxPath, bedStart: input.musicStartSec ?? 0,
       filter: audioFilterGraph(tl.voiceStart, bed ? input.musicVolume ?? 0.9 : 0, { total: tl.total }), total: tl.total, out: outPath,
-      effect: input.effect ?? null, sticker: input.sticker ?? null,
+      effect: input.effect ?? null, sticker: input.sticker ?? null, stickerSlot: input.stickerSlot, stickerUntil: tl.endStart,
     })
 
     // ---- görsel

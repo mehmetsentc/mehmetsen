@@ -899,6 +899,191 @@ def run_long(job, tmp, ups):
     return [upload(ups["video.mp4"], final), upload(ups["kapak.jpg"], thumb), upload(ups["altyazi.srt"], srt), upload(ups["aciklama.txt"], desc)]
 
 
+# ───────── SPİKERLİ SUNUM ve ÇİZGİ SKEÇ (birleştirme: compose.py) ─────────
+
+SKEC_EXPR = {
+    "normal": "calm neutral expression",
+    "mutlu": "big happy smile",
+    "saskin": "surprised face, wide open eyes, raised eyebrows",
+    "kizgin": "angry face, frowning eyebrows",
+    "uzgun": "sad face, droopy eyes",
+    "dusunceli": "thoughtful face, one hand on chin",
+}
+
+
+def _composer():
+    if AI_DIR not in sys.path:
+        sys.path.insert(0, AI_DIR)
+    import compose
+
+    return compose
+
+
+def z_image(prompt, path, w, h, seed):
+    import torch
+
+    g = torch.Generator("cuda").manual_seed(int(seed) % 2**31)
+    im = image_pipe()(prompt=prompt, height=h, width=w, num_inference_steps=9, guidance_scale=0.0, generator=g).images[0]
+    im.convert("RGB").save(path, quality=92)
+    return path
+
+
+def fetch_image(url, path):
+    """Haber görselini indirir; resim değilse None."""
+    try:
+        download(url, path)
+        from PIL import Image
+
+        with Image.open(path) as im:
+            im.verify()
+        return path
+    except Exception as e:  # noqa: BLE001
+        log(f"haber görseli alınamadı: {str(e)[:120]}")
+        return None
+
+
+def avatar_video(job, wav, prompt, tmp, p0, p1):
+    """Tek ses dosyası için konuşan spiker videosu (InfiniteTalk). Döner: mp4 yolu."""
+    src = job["imageUrl"]
+    img = download(src, f"{tmp}/portre.img")
+    loaded = _avatar is not None and _avatar.poll() is None
+    msg = "Avatar modeli yükleniyor (ilk işte birkaç dakika)" if not loaded else "Spiker videosu üretiliyor"
+    api("progress", id=job["id"], progress=p0, message=msg)
+    with Keepalive(job["id"], p0, msg):
+        avatar_proc()
+    C = _composer()
+    dur = C.wav_seconds(wav)
+    chunks = max(1, -(-int(dur * 25) // 72))
+    tick = Ticker(job["id"], chunks * 75, f"Spiker videosu üretiliyor (~{dur:.0f} sn konuşma)")
+    try:
+        _avatar.stdin.write(json.dumps({"image": img, "audio": wav, "prompt": prompt, "out": f"{tmp}/spiker"}) + "\n")
+        _avatar.stdin.flush()
+        res = read_avatar(timeout=3 * 3600)
+    finally:
+        tick.done()
+    if not res or not res.get("ok"):
+        if res and res.get("event") == "died":
+            stop_avatar()
+        raise RuntimeError((res or {}).get("error") or f"Avatar motoru yanıt vermedi: {res}")
+    log(f"spiker videosu {res.get('seconds')} sn ({res.get('audioSeconds')} sn konuşma)")
+    api("progress", id=job["id"], progress=p1, message="Spiker videosu hazır")
+    return res["out"]
+
+
+def run_sunum(job, tmp, ups):
+    C = _composer()
+    inp, voice = job["input"], job.get("voice")
+    plan = inp.get("sunumPlan") or {}
+    beats_in = plan.get("beats") or []
+    if not beats_in:
+        raise RuntimeError("Sunum planı yok")
+    media = job.get("mediaUrls") or []
+    stop_avatar()
+    unload_video()
+    api("progress", id=job["id"], progress=0.02, message="Seslendiriliyor")
+    with Keepalive(job["id"], 0.02, "Ses modeli hazırlanıyor"):
+        tts_model()
+    beats = []
+    for i, b in enumerate(beats_in):
+        api("progress", id=job["id"], progress=round(0.03 + 0.12 * i / len(beats_in), 3), message=f"Seslendirme {i + 1}/{len(beats_in)}")
+        raw = f"{tmp}/b{i}_raw.wav"
+        synth((b.get("spoken") or "").strip() or b["text"], raw, voice)
+        wav = C.to_pcm(raw, f"{tmp}/b{i}.wav")
+        beats.append({"layout": b.get("layout") or "spiker", "text": b["text"], "wav": wav, "dur": C.wav_seconds(wav) + 0.3, "image": None, "presenter": None})
+    # görseller: önce haberin kendi fotoğrafı, yoksa AI görsel (temsili)
+    need = [i for i, b in enumerate(beats) if b["layout"] in ("gorsel", "bolunmus")]
+    seed = int(time.time()) % 2**31
+    for n, i in enumerate(need):
+        api("progress", id=job["id"], progress=round(0.15 + 0.1 * n / max(1, len(need)), 3), message=f"Görsel {n + 1}/{len(need)}")
+        src = beats_in[i]
+        idx = src.get("image")
+        path = None
+        if isinstance(idx, int) and 0 <= idx < len(media):
+            path = fetch_image(media[idx], f"{tmp}/foto{i}.jpg")
+        if not path:
+            prompt = (src.get("prompt") or plan.get("headline") or "city news scene").strip()
+            w, h = (720, 1280) if beats[i]["layout"] == "gorsel" else (1024, 1024)
+            path = z_image(f"{prompt}, photorealistic documentary photograph, natural light, no text, no logos", f"{tmp}/ai{i}.jpg", w, h, seed + i)
+        beats[i]["image"] = path
+    unload_image()
+    offs, ptotal = C.plan_presenter(beats)
+    if offs:
+        pres_wav = f"{tmp}/spiker.wav"
+        order = sorted(offs)
+        # cümleler arasında 0,3 sn sessizlik (parça süresiyle aynı) → kesim noktaları sesle örtüşür
+        starts = C.concat_wavs([beats[i]["wav"] for i in order], pres_wav, gap=0.3)
+        offs = dict(zip(order, starts))
+        pv = avatar_video(job, pres_wav, inp.get("prompt"), tmp, 0.27, 0.85)
+        for i, o in offs.items():
+            beats[i]["presenter"] = (pv, o)
+    stop_avatar()
+    api("progress", id=job["id"], progress=0.86, message="Sahneler birleştiriliyor")
+    final, srt = f"{tmp}/video.mp4", f"{tmp}/altyazi.srt"
+    C.build_sunum(
+        beats, tmp, final, srt,
+        headline=plan.get("headline") or inp["text"], name=plan.get("name") or "NaHaber", role=plan.get("role") or "NaHaber",
+        tag=plan.get("tag"), accent=plan.get("accent") or "#e31b23",
+        on_progress=lambda k, n: api("progress", id=job["id"], progress=round(0.86 + 0.12 * k / max(1, n), 3), message=f"Sahne {k + 1}/{n}"),
+    )
+    return [upload(ups["video.mp4"], final), upload(ups["altyazi.srt"], srt)]
+
+
+def run_skec(job, tmp, ups):
+    C = _composer()
+    inp = job["input"]
+    plan = inp.get("skecPlan") or {}
+    cast = inp.get("cast") or []
+    lines_in = plan.get("lines") or []
+    voices = job.get("castVoices") or []
+    if not lines_in or not cast:
+        raise RuntimeError("Skeç planı yok")
+    stop_avatar()
+    unload_video()
+    api("progress", id=job["id"], progress=0.02, message="Çizim modeli hazırlanıyor")
+    with Keepalive(job["id"], 0.02, "Çizim modeli hazırlanıyor"):
+        image_pipe()
+    bg = None
+    if plan.get("scene"):
+        bg = z_image(f"{plan['scene']}, simple hand-drawn pencil sketch background, minimal clean lines, white paper, soft pastel, no people, no text",
+                     f"{tmp}/zemin.jpg", 720, 1280, int(time.time()))
+    # karakter çizimleri: aynı tohum + aynı tarif → her skeçte aynı karakter
+    sprites = []
+    used = [{"normal"} | {ln.get("expression") or "normal" for ln in lines_in if ln.get("speaker") == ci} for ci in range(len(cast))]
+    total = sum(len(u) * 2 for u in used)
+    k = 0
+    for ci, c in enumerate(cast):
+        s = {}
+        for e in sorted(used[ci]):
+            s[e] = {}
+            for mouth, mtxt in (("closed", "mouth closed"), ("open", "mouth wide open while talking")):
+                api("progress", id=job["id"], progress=round(0.05 + 0.3 * k / max(1, total), 3), message=f"Karakter çizimi {k + 1}/{total}")
+                prompt = (f"{c['look']}, {SKEC_EXPR.get(e, SKEC_EXPR['normal'])}, {mtxt}, simple black ink line-art cartoon character, "
+                          "minimal doodle comic style, thick clean outlines, flat light colors, full body standing, facing viewer, centered, pure white background, no text")
+                s[e][mouth] = z_image(prompt, f"{tmp}/k{ci}_{e}_{mouth}.png", 768, 1152, c.get("seed") or 1234 + ci)
+                k += 1
+        sprites.append(s)
+    unload_image()
+    api("progress", id=job["id"], progress=0.36, message="Ses modeli hazırlanıyor")
+    with Keepalive(job["id"], 0.36, "Ses modeli hazırlanıyor"):
+        tts_model()
+    lines = []
+    for i, ln in enumerate(lines_in):
+        spk = int(ln.get("speaker") or 0)
+        spk = spk if 0 <= spk < len(cast) else 0
+        api("progress", id=job["id"], progress=round(0.37 + 0.3 * i / len(lines_in), 3), message=f"Replik {i + 1}/{len(lines_in)}")
+        v = voices[spk] if spk < len(voices) else None
+        raw = f"{tmp}/l{i}_raw.wav"
+        synth((ln.get("spoken") or "").strip() or ln["text"], raw, v)
+        # klon ses yoksa karakterler ses tonuyla ayrılır
+        wav = C.to_pcm(raw, f"{tmp}/l{i}.wav", tone=None if v else cast[spk].get("tone"))
+        lines.append({"speaker": spk, "text": ln["text"], "expression": ln.get("expression") or "normal", "wav": wav})
+    api("progress", id=job["id"], progress=0.7, message="Skeç çiziliyor")
+    final, srt = f"{tmp}/video.mp4", f"{tmp}/altyazi.srt"
+    C.build_skec(lines, sprites, tmp, final, srt, background=bg, title=plan.get("title") if inp.get("showTitle", True) else None,
+                 on_progress=lambda f, n: api("progress", id=job["id"], progress=round(0.7 + 0.28 * f / max(1, n), 3), message="Skeç çiziliyor"))
+    return [upload(ups["video.mp4"], final), upload(ups["altyazi.srt"], srt)]
+
+
 def stop_avatar():
     global _avatar
     if _avatar is not None:
@@ -1103,6 +1288,12 @@ def run_job(job, tmp):
     elif typ == "uzun":
         wait_ffmpeg()
         uploaded += run_long(job, tmp, ups)
+    elif typ == "sunum":
+        wait_ffmpeg()
+        uploaded += run_sunum(job, tmp, ups)
+    elif typ == "skec":
+        wait_ffmpeg()
+        uploaded += run_skec(job, tmp, ups)
     else:
         raise RuntimeError(f"Bilinmeyen iş türü: {typ}")
     return uploaded, time.time() - t0

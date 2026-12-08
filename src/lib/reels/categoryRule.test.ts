@@ -10,13 +10,16 @@ describe('KATEGORİ KURALI: şablon seçilmezse', () => {
     expect(defaultTemplateFor({ ...m(2, 3), sensitive: true, categoryId: 'yerel-asayis' })).toEqual({ template: 'kart', music: 'off', neutralMedia: true })
   })
   it('son dakika ve siyaset müziksiz', () => {
-    expect(defaultTemplateFor({ ...m(1, 1), breaking: true, categoryId: 'spor' })).toMatchObject({ template: 'sondakika', music: 'off' })
+    // son dakika spor haberi «SON DAKİKA» yazısız Spor Flaş ile çıkar; müziksiz kuralı korunur
+    expect(defaultTemplateFor({ ...m(1, 1), breaking: true, categoryId: 'spor' })).toMatchObject({ template: 'spor_flas', music: 'off' })
+    expect(defaultTemplateFor({ ...m(0, 0), breaking: true, categoryId: 'spor' })).toMatchObject({ template: 'sondakika', music: 'off' })
     expect(defaultTemplateFor({ ...m(0, 1), categoryId: 'son-dakika' })).toMatchObject({ template: 'sondakika', music: 'off' })
     expect(defaultTemplateFor({ ...m(0, 1), categoryId: 'siyaset' })).toMatchObject({ template: 'klasik', music: 'off' })
   })
-  it('yerel: videolu da videosuz da Konum (81 İl), müziksiz', () => {
-    expect(defaultTemplateFor({ ...m(1, 2), categoryId: 'yerel-yasam' })).toMatchObject({ template: 'konum', music: 'off' })
-    expect(defaultTemplateFor({ ...m(0, 2), categoryId: 'yerel-haber' })).toMatchObject({ template: 'konum', music: 'off' })
+  it('yerel: Konum (81 İl) otomatik seçilmez — alt türün kuralı, yoksa Standart', () => {
+    expect(defaultTemplateFor({ ...m(1, 2), categoryId: 'yerel-yasam' }).template).toBe('magazin')
+    expect(defaultTemplateFor({ ...m(0, 2), categoryId: 'yerel-haber' }).template).toBe('standart')
+    expect(defaultTemplateFor({ ...m(0, 2), categoryId: 'yerel-spor' }).template).toBe('skor')
     expect(defaultTemplateFor({ ...m(0, 0), categoryId: 'yerel-haber' }).template).toBe('kart')
   })
   it('spor, ekonomi, magazin, genel', () => {
@@ -64,5 +67,17 @@ describe('OLAY GÖRÜNTÜSÜ: ağır yaralanmalı haber', () => {
     expect(avoidIncidentFootage({ title: 'Kazada yaralanan sürücü hayati tehlikeyi atlatamadı' })).toBe(true)
     expect(avoidIncidentFootage({ title: 'İki otomobil çarpıştı, 2 kişi hafif yaralandı' })).toBe(false)
     expect(avoidIncidentFootage({ title: 'Demet Özdemir Mardin\'de halay çekti' })).toBe(false)
+  })
+})
+
+describe('SPOR TASARIMLARI (9 Ara 2026)', () => {
+  const m = (videos: number, photos: number) => ({ videos, photos })
+  it('skorlu maç haberi Maç Sonucu, analiz haberi Futbol Analiz, diğerleri Skor', () => {
+    expect(defaultTemplateFor({ ...m(0, 2), categoryId: 'spor', headline: 'Galatasaray, Konyaspor\'u 3-1 yendi' }).template).toBe('mac_sonucu')
+    expect(defaultTemplateFor({ ...m(0, 2), categoryId: 'spor', headline: 'Derbinin taktik analizi: orta saha neden çöktü?' }).template).toBe('futbol_analiz')
+    expect(defaultTemplateFor({ ...m(0, 2), categoryId: 'spor', headline: 'Milli takım kampa girdi' }).template).toBe('skor')
+  })
+  it('spor dışı haberde skor sayısı spor tasarımı seçtirmez', () => {
+    expect(defaultTemplateFor({ ...m(0, 2), categoryId: 'ekonomi', headline: 'Meclis oylaması 3-1 bitti' }).template).not.toBe('mac_sonucu')
   })
 })
