@@ -212,7 +212,7 @@ export async function renderScenes(
     const music = input.musicFile || originalOnly ? null : resolveMusic(needsMusicFallback && input.music === 'none' ? 'auto' : input.music, input.style ?? 'haber', input.breaking)
     const bed = originalOnly ? null : (input.musicFile ?? bedPath(root, music))
     const bedVol = bed ? (input.musicVolume ?? 0.9) : 0
-    const enc = spawnEncoder(ffmpeg, { voice: voicePath, bed, fx: fxPath, bedStart: input.musicStartSec ?? 0, filter: audioFilterGraph(0, bedVol, { bedFrom: voiceStart > 0 ? voiceStart : 0, total }), total, out: outPath })
+    const enc = spawnEncoder(ffmpeg, { voice: voicePath, bed, fx: fxPath, bedStart: input.musicStartSec ?? 0, effect: input.effect ?? null, sticker: input.sticker ?? null, filter: audioFilterGraph(0, bedVol, { bedFrom: voiceStart > 0 ? voiceStart : 0, total }), total, out: outPath })
 
     // ---- görsel malzeme
     const brand = await signatureBrand(await loadBrand(root), input.signature)

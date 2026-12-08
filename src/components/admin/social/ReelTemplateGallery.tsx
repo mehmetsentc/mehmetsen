@@ -7,12 +7,14 @@
  * Şablon seçilince aynı pencerede paylaşım adımı açılır: video o şablonla üretilir, hesaplar seçilir,
  * onaydan sonra gönderilir (ManualShareFlow — tek tuşla gönderimde de onay kuralları aynıdır).
  */
+import { HoverClip } from '@/components/admin/video/HoverClip'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { ArrowLeft, Bookmark, Heart, MessageCircle, Mic, Music2, Search, Send, Sparkles, Volume2, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { isReelTemplateId } from '@/lib/reels/reelTemplates'
 import { avoidIncidentFootage } from '@/lib/social/sensitiveNews'
-import { GALLERY_FILTERS, GALLERY_ITEMS, filterGallery, groupGallery, suggestedGalleryId, type GalleryFilter, type GalleryItem } from '@/lib/reels/templateGallery'
+import { GALLERY_FILTERS, GALLERY_ITEMS, filterGallery, groupGallery, suggestedGalleryId, templateClipUrl, templatePreviewUrl, type GalleryFilter, type GalleryItem } from '@/lib/reels/templateGallery'
 import { ManualShareFlow } from './ManualShareFlow'
 import { ComposerTargetPicker, EMPTY_TARGETS, type TargetOption, type TargetSelection } from './ComposerTargetPicker'
 import { TikTokPostDialog } from './TikTokPostDialog'
@@ -373,6 +375,14 @@ function Thumb({ item, news, big = false }: { item: GalleryItem; news: GalleryNe
   const title = news.title || 'Haber başlığı'
   const short = title.length > 70 ? `${title.slice(0, 68)}…` : title
   const t = big ? 'text-[13px]' : 'text-[10px]'
+  // Küçük kartlarda şablonun gerçek render karesi (public/reels/sablonlar); büyük önizleme bu haberin görseliyle çizilir.
+  if (!big && isReelTemplateId(item.id)) {
+    return (
+      <div className="relative aspect-[9/16] w-full overflow-hidden rounded-xl bg-slate-800 shadow ring-1 ring-black/10 transition group-hover:ring-2 group-hover:ring-red-500">
+        <HoverClip poster={templatePreviewUrl(item.id)} clip={templateClipUrl(item.id)} alt={`${item.label} şablonu örnek görüntüsü`} className="absolute inset-0" />
+      </div>
+    )
+  }
   return (
     <div className={cn('relative aspect-[9/16] w-full overflow-hidden rounded-xl bg-slate-800 shadow ring-1 ring-black/10 transition group-hover:ring-2 group-hover:ring-red-500', item.look === 'kart' && 'bg-[#0b1f44]')}>
       {news.imageUrl && item.look !== 'kart' && item.look !== 'auto' && item.look !== 'cerceve' && item.look !== 'kartpostal' && item.look !== 'dosya' ? (

@@ -11,12 +11,14 @@ import { spawn } from 'node:child_process'
 import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { createCanvas, loadImage } from '@napi-rs/canvas'
+import { createCanvas, loadImage, Path2D } from '@napi-rs/canvas'
 import { getAdminStorage } from '@/lib/firebase/admin'
 import { FONT_MD, FONT_XB, bedPath, ensureFonts, resolveFfmpegPath, roundRectPath } from '@/lib/reels/reelTheme'
 import { wrapLines } from '@/lib/reels/timeline'
 import { composeOutroStill } from '@/lib/story/storyOverlay'
 import { FRAMES } from '@/lib/story/storyProject'
+import { drawPreset, textPreset } from './textPresets'
+import { drawSticker, setStickerPath2D, sticker } from './stickers'
 import { canvasSize, timeline, voiceHoldMs, type EditAsset, type EditProject, type TextItem } from './editProject'
 import { autoEditPreset, editFfmpegArgs, hdrKindOf, type BuildClip, type EditPreset, type HdrKind } from './editFfmpeg'
 
@@ -156,6 +158,20 @@ export async function drawTextPng(t: TextItem, W: number, H: number, file: strin
   const ctx = canvas.getContext('2d')
   const k = Math.min(W, H) / 1080
   const size = Math.round(t.size * k)
+  if (t.sticker && sticker(t.sticker)) {
+    // ÇIKARTMA: editör galerisiyle aynı çizim kodu
+    setStickerPath2D(Path2D)
+    drawSticker(ctx as unknown as CanvasRenderingContext2D, t.sticker, { cx: t.x * W, cy: t.y * H, size })
+    await fs.writeFile(file, await canvas.encode('png'))
+    return
+  }
+  const preset = textPreset(t.preset)
+  if (preset) {
+    // YAZI ŞABLONU: editör önizlemesiyle aynı çizim kodu
+    drawPreset(ctx as unknown as CanvasRenderingContext2D, preset.spec, t.text, { cx: t.x * W, cy: t.y * H, size, maxW: W * 0.84, color: t.color })
+    await fs.writeFile(file, await canvas.encode('png'))
+    return
+  }
   const bold = t.style !== 'altyazi' && t.style !== 'sade'
   ctx.font = `${size}px ${bold ? FONT_XB : FONT_MD}`
   const maxW = W * (t.style === 'altbant' ? 0.86 : 0.84)

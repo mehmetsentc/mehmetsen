@@ -1,9 +1,10 @@
 import { getTemplateDefault, getTemplatePreset } from './templatePresetStore'
+import { isVideoEffectId, videoEffect } from '@/lib/edit/videoEffects'
 import { fillFromPreset } from './templatePresets'
 import { resolveVoiceTone, toneForNews, type VoiceToneId } from './voiceTones'
 import { fixedCategoryVoice } from './categoryVoice'
 import { isReelLang, LANG_VOICE, translateReelTexts } from './reelTranslate'
-import { STANDARD_SPEECH_RATE } from './voiceRules'
+import { speechRateFor } from './voiceRules'
 import type { ProsodyMood } from './newsProsody'
 import { categoryLook, lookIdFor, type CategoryLookId } from './categoryLook'
 import 'server-only'
@@ -40,8 +41,9 @@ import { jobNote, jobPlan, jobStep } from '@/lib/jobs/jobContext'
 import { REEL_STEPS } from '@/lib/jobs/jobSteps'
 import { DIRECTOR_TEMPLATE_LABEL, type DirectorDecision, type DirectorInput } from './aiDirectorRules'
 import { screenCaptions } from './timeline'
-import { defaultTemplateFor, fallbackTemplate, isReelTemplateId, recommendTemplate, reelTemplate, templateHasVoice, type ReelTemplate, type ReelTemplateId } from './reelTemplates'
-import { clampRate, isValidVoiceName } from './voiceRules'
+import { defaultTemplateFor, fallbackTemplate, isReelTemplateId, recommendTemplate, reelTemplate, templateEffect, templateHasVoice, type DefaultTemplateChoice, type ReelTemplate, type ReelTemplateId } from './reelTemplates'
+import { parseCategoryRecipes, reelStickerFor, resolveCategoryRecipe } from './categoryRecipe'
+import { isValidVoiceName } from './voiceRules'
 import { getReelVoiceSettings } from './voiceSettings'
 import { cityAccentFor, citySlugOf, resolveCityBranding } from './cityBranding'
 import { TURKISH_PROVINCES } from '@/constants/cities'
@@ -206,8 +208,21 @@ async function fetchBytes(url: string): Promise<Buffer> {
   return buf
 }
 
+/** stüdyo seçimi ('none' = kapalı) > şablon varsayılanı; hassas haberde yalnız sürekli (sakin) efektler */
+export function reelEffectFor(choice: string | null | undefined, templateDefault: string | null, sensitive: boolean): string | null {
+  const id = choice === 'none' ? null : isVideoEffectId(choice) ? choice : templateDefault
+  const e = videoEffect(id)
+  if (!e) return null
+  if (sensitive && e.kind !== 'surekli') return null
+  return e.id
+}
+
 export type ReelBuildOptions = {
   force?: boolean
+  /** VİDEO EFEKTİ: efekt kimliği · 'none' = efektsiz · boş = şablonun varsayılanı */
+  effect?: string | null
+  /** ÇIKARTMA: 'auto' | 'none' | çıkartma kimliği (boş = kategori önerisi / otomatik) */
+  sticker?: string | null
   voice?: string | null
   rate?: number | null
   personaId?: string | null
@@ -401,8 +416,9 @@ export async function planReel(src: ReelSource, opts: ReelBuildOptions = {}, one
             ? persona.voice
             : tone.voice,
     mood: tone.mood,
-    // HIZ (3 Ara 2026): bütün kategori ve illerde standart konuşma hızı (1,0); yalnız stüdyoda elle seçilen hız değiştirir
-    rate: (opts.rate != null ? clampRate(opts.rate) : null) ?? STANDARD_SPEECH_RATE,
+    // HIZ (8 Ara 2026): stüdyoda seçilen hız > Ayarlar › Sunucular'daki varsayılan hız > 1,0;
+    // «tarza göre hafif ayarla» açıksa tarzın çarpanı yarı etkiyle (0,92–1,10)
+    rate: speechRateFor({ studio: opts.rate, settingsRate: settings.rate, toneFactor: tone.rateFactor, toneRates: settings.toneRates }),
     // atanmış kategori sesi varsa o ses konuşur (Gemini devreye girmez)
     gemini: !opts.localOut && !fixedVoice && !isValidVoiceName(opts.voice) && settings.geminiEnabled && persona.useGemini && persona.geminiStyle
       ? { style: tone.prompt, voice: persona.geminiVoice, budgetUsd: settings.geminiMonthlyUsd ?? 10 }
@@ -685,10 +701,24 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
   // sert kurallar (hassas, son dakika, siyaset, yerel, malzemesiz) AI'a bırakılmaz
   jobStep('yonetmen')
   // karar habere yazılır: aynı haber yeniden üretilirken model tekrar çağrılmaz, şablon değişmez
-  const directed = autoish && !opts.videoItemId ? await directorFor(newsId, d, { ...material, headline: src.headline, summary: src.summary, category: src.category, place: src.place }, !!opts.localOut, !!opts.by && !opts.by.startsWith('system:')) : null
-  const rule = directed ?? defaultTemplateFor(material)
+  // KATEGORİ ÖNERİSİ (8 Ara 2026, Ayarlar › Kategori önerileri): editörün kategoriye verdiği şablon / müzik / efekt.
+  // Hassas ve son dakika güvenlik kuralları öneriden önce gelir; önerilen şablon varsa AI yönetmen çağrılmaz.
+  const recipe = autoish && !opts.videoItemId ? resolveCategoryRecipe(src.categoryId, parseCategoryRecipes(settings.categoryRecipes)) : null
+  const hardRule = !!(material.sensitive || material.breaking)
+  const recipeRule: DefaultTemplateChoice | null =
+    recipe && !hardRule && recipe.from.template !== 'sistem' && recipe.template !== 'auto'
+      ? {
+          template: recipe.template !== 'teknoloji' && material.videos + material.photos < 1 ? 'kart' : recipe.template,
+          music: recipe.music === 'auto' ? defaultTemplateFor(material).music : recipe.music,
+          neutralMedia: false,
+        }
+      : null
+  if (recipeRule) jobNote('yonetmen', `Kategori önerisi (${recipe!.from.template}): ${DIRECTOR_TEMPLATE_LABEL[recipeRule.template] ?? recipeRule.template}`)
+  const directed = recipeRule ? null : autoish && !opts.videoItemId ? await directorFor(newsId, d, { ...material, headline: src.headline, summary: src.summary, category: src.category, place: src.place }, !!opts.localOut, !!opts.by && !opts.by.startsWith('system:')) : null
+  let rule = recipeRule ?? directed ?? defaultTemplateFor(material)
+  if (recipe && !hardRule && recipe.from.music !== 'sistem' && recipe.music !== 'auto') rule = { ...rule, music: recipe.music }
   if (directed) jobNote('yonetmen', `${directed.source === 'ai' ? 'AI' : 'Kural'}: ${DIRECTOR_TEMPLATE_LABEL[directed.template] ?? directed.template}${directed.music === 'off' ? ', müziksiz' : ''} — ${directed.reason}`)
-  else jobNote('yonetmen', 'Şablon editör tarafından seçildi')
+  else if (!recipeRule) jobNote('yonetmen', 'Şablon editör tarafından seçildi')
   const autoStyle = autoish && !opts.videoItemId && src.mediaAllowed && rule.template !== 'kart' ? rule.template : null
   const categoryCard = opts.template === 'kart' || (autoish && !opts.videoItemId && !autoStyle)
   // HASSAS HABER: kartta olay anı videosu (kaza, şiddet) kullanılmaz; fotoğraf ya da düz kart
@@ -704,7 +734,7 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
 
   // YABANCI DİL: ayrı dosyaya yazılır; Türkçe ana video ve kütüphane kaydı değişmez
   const langCode = isReelLang(opts.lang) ? opts.lang : null
-  const hasStudioChoice = !!(langCode || opts.voice || opts.rate != null || opts.personaId || opts.intro || opts.outro || opts.music || opts.voiceText || opts.layout || opts.template || opts.videoItemId || opts.musicChoice)
+  const hasStudioChoice = !!(langCode || opts.voice || opts.rate != null || opts.personaId || opts.intro || opts.outro || opts.music || opts.voiceText || opts.layout || opts.template || opts.videoItemId || opts.musicChoice || opts.effect || opts.sticker)
   // KATEGORİ KURALI: müziksiz kategoriler (hassas, son dakika, siyaset, yerel) editör «Müzikli» demedikçe
   // müziksiz; kota yedeğinde de aynı kural geçerli (siyaset / hassas habere müzik eklenmez)
   if ((autoish || opts.quotaFallback) && opts.musicChoice == null && rule.music === 'off') {
@@ -798,8 +828,12 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
   }
   if (opts.dryRun) return { ...base, url: '', reused: false, media: src.mediaAllowed ? (src.videoUrl ? 'video' : src.imageUrl ? 'image' : 'none') : 'none' }
 
+  // VİDEO EFEKTİ ve ÇIKARTMA: stüdyo seçimi > kategori önerisi > şablon / konu varsayılanı; değişince önbellek yenilenir
+  const vEffect = reelEffectFor(opts.effect || (recipe && recipe.from.effect !== 'sistem' && recipe.effect !== 'template' ? recipe.effect : null), tpl ? templateEffect(tpl.id) : null, classifySensitivity({ title: src.headline, summary: src.summary }).level >= 2)
+  const vSticker = reelStickerFor({ studio: opts.sticker, recipe: resolveCategoryRecipe(src.categoryId, parseCategoryRecipes(settings.categoryRecipes)).sticker, categoryId: src.categoryId, breaking: src.breaking, sensitive: classifySensitivity({ title: src.headline, summary: src.summary }).level >= 2 || storySensitive })
+  const hashFx = `${vEffect ? `-e${vEffect}` : ''}${vSticker ? `-s${vSticker}` : ''}`
   const hashCore = tpl ? `${optionsHash(plan)}-t${tpl.id}-w0${withVoice ? '' : '-nv'}` : `${optionsHash(plan)}${layout === 'kart' ? '' : layout === 'bulten' ? '-b' : layout === 'kategori' ? '-k6' : '-d'}`
-  const hashLib = lib ? `${hashCore}-m${lib.track.id.slice(-6)}${lib.track.updatedAt % 100000}` : hashCore
+  const hashLib = (lib ? `${hashCore}-m${lib.track.id.slice(-6)}${lib.track.updatedAt % 100000}` : hashCore) + hashFx
   const hash = opts.videoItemId ? `${hashLib}-v${opts.videoItemId.slice(-10)}` : hashLib
   if (!opts.force) {
     const [exists] = await file.exists()
@@ -860,6 +894,9 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
       accent: plan.accent,
       sensitive: classifySensitivity({ title: src.headline, summary: src.summary }).level >= 2,
       ...(tpl ? { audioMode: tpl.audioMode, textStyle: tpl.textStyle } : {}),
+      // VİDEO EFEKTİ: stüdyo seçimi > şablonun varsayılanı; hassas haberde vuruşlu efekt yok
+      effect: vEffect,
+      sticker: vSticker,
     })
     // REELS-14: a video reel that cannot finish inside the background job (800 s)
     // is stopped after its first frames and made from the story's photos instead.

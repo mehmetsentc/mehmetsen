@@ -19,25 +19,47 @@ export const isNewsStyle = (v: unknown): v is NewsStyle => typeof v === 'string'
 
 /** Konuşma penceresinden kelime grupları: her grup kendi zamanında görünür. */
 export type WordChunk = { text: string; start: number; end: number }
-export function wordChunks(windows: Array<{ text: string; start: number; end: number }>, maxWords: number, maxChars: number): WordChunk[] {
+/** KARAOKE-1: `wordStarts` (pencerenin her kelimesi için ölçülen başlangıç, sn) varsa gruplar sesin gerçek zamanında değişir. */
+export type CaptionWindow = { text: string; start: number; end: number; wordStarts?: number[] }
+export function wordChunks(windows: CaptionWindow[], maxWords: number, maxChars: number): WordChunk[] {
   const out: WordChunk[] = []
   for (const w of windows) {
     const words = w.text.replace(/\s+/g, ' ').trim().split(' ').filter(Boolean)
     if (!words.length) continue
     const groups: string[] = []
+    const firstIdx: number[] = []
     let cur: string[] = []
-    for (const word of words) {
+    let curAt = 0
+    words.forEach((word, i) => {
       const next = [...cur, word].join(' ')
       if (cur.length && (cur.length >= maxWords || next.length > maxChars)) {
         groups.push(cur.join(' '))
+        firstIdx.push(curAt)
         cur = [word]
-      } else cur.push(word)
+        curAt = i
+      } else {
+        if (!cur.length) curAt = i
+        cur.push(word)
+      }
       if (/[.,!?;:]$/.test(word) && cur.length) {
         groups.push(cur.join(' '))
+        firstIdx.push(curAt)
         cur = []
       }
+    })
+    if (cur.length) {
+      groups.push(cur.join(' '))
+      firstIdx.push(curAt)
     }
-    if (cur.length) groups.push(cur.join(' '))
+    const ws = w.wordStarts && w.wordStarts.length === words.length ? w.wordStarts : null
+    if (ws) {
+      groups.forEach((g, k) => {
+        const start = k === 0 ? w.start : ws[firstIdx[k]!]!
+        const end = k + 1 < groups.length ? ws[firstIdx[k + 1]!]! : w.end
+        out.push({ text: g, start, end: Math.max(start + 0.05, end) })
+      })
+      continue
+    }
     const total = groups.reduce((a, g) => a + g.length + 2, 0)
     let t = w.start
     const dur = Math.max(0.3, w.end - w.start)

@@ -14,9 +14,9 @@ export const CHARACTER_STYLE_INFO: Record<CharacterStyle, { label: string; promp
   gercekci: { label: 'Gerçekçi', prompt: 'photorealistic, lifelike rendering with natural studio lighting (keep the exact species/creature described — it need not be a human)' },
 }
 
-export const CHARACTER_ROLES = ['hikaye', 'sunucu', 'maskot'] as const
+export const CHARACTER_ROLES = ['hikaye', 'sunucu', 'vlog', 'genclik', 'maskot'] as const
 export type CharacterRole = (typeof CHARACTER_ROLES)[number]
-export const CHARACTER_ROLE_LABEL: Record<CharacterRole, string> = { hikaye: 'Hikâye karakteri', sunucu: 'Haber sunucusu', maskot: 'Kanal maskotu' }
+export const CHARACTER_ROLE_LABEL: Record<CharacterRole, string> = { hikaye: 'Hikâye karakteri', sunucu: 'Haber sunucusu', vlog: 'Vlog · içerik üretici', genclik: 'Gençlik · müzik', maskot: 'Kanal maskotu' }
 
 export type CharacterStatus = 'taslak' | 'onayli' | 'arsiv'
 export type CharacterImage = { path: string; url: string }
@@ -52,7 +52,14 @@ const isOneOf = <T extends string>(list: readonly T[], v: unknown): v is T => ty
 /** Karakter kartı çizimi: tek karakter, tam boy, düz zemin, yazısız — referans olarak kullanılacak. */
 export function characterSheetPrompt(c: Pick<VideoCharacter, 'name' | 'description' | 'style' | 'role'>, englishDescription?: string): string {
   const desc = (englishDescription || c.description).trim()
-  const pose = c.role === 'sunucu' ? 'waist-up, facing the camera like a TV news presenter (the described creature itself presents; never replace it with a human), friendly expression' : 'full body, standing, three-quarter view, neutral pose, whole character visible head to toe'
+  const pose =
+    c.role === 'sunucu'
+      ? 'waist-up, facing the camera like a TV news presenter (the described creature itself presents; never replace it with a human), friendly expression'
+      : c.role === 'vlog'
+        ? 'chest-up, looking straight into the camera like a casual vlogger talking to followers, relaxed friendly expression, natural daylight'
+        : c.role === 'genclik'
+          ? 'waist-up, facing the camera, energetic and trendy youth / music presenter look, confident smile, vivid colours'
+          : 'full body, standing, three-quarter view, neutral pose, whole character visible head to toe'
   return [
     // Konu en başta: FLUX ilk sözcüklere en çok ağırlık verir. Ad bilerek verilmez (köşeye yazı basıyordu).
     `${desc}.`,

@@ -6,10 +6,11 @@
  * Stüdyonun sağ paneli artık yalnız o videonun adımlarını gösterir.
  */
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowLeft, AudioLines, BookOpen, Loader2, Mic2, Music2, Sparkles, Users } from 'lucide-react'
+import { ArrowLeft, AudioLines, BookOpen, LayoutTemplate, Loader2, Mic2, Music2, Sparkles, Users } from 'lucide-react'
 import { auth } from '@/lib/firebase/auth'
 import { cn } from '@/lib/utils'
 import type { VoiceToneOverrides } from '@/lib/reels/voiceTones'
+import { CategoryRecipesPanel } from './CategoryRecipesPanel'
 import { CategoryVoicesPanel } from './CategoryVoicesPanel'
 import { ReelsMusicLibrary } from './ReelsMusicLibrary'
 import { ReelsVoiceLibrary } from './ReelsVoiceLibrary'
@@ -21,6 +22,7 @@ import { TtsUsageMeters } from './TtsUsageMeters'
 import { VoiceClonePanel } from './VoiceClonePanel'
 
 const SECTIONS = [
+  { id: 'oneriler', label: 'Kategori önerileri', sub: 'Şablon, efekt, müzik, paylaşım türü', icon: LayoutTemplate },
   { id: 'sesler', label: 'Kategori sesleri', sub: 'Her kategoriye sabit ses', icon: Mic2 },
   { id: 'muzik', label: 'Müzik deposu', sub: 'Yükle, varsayılan yap', icon: Music2 },
   { id: 'sunucular', label: 'Sunucular ve sesler', sub: 'Spiker kartı, varsayılan ses', icon: Users },
@@ -111,6 +113,7 @@ export function ReelsStudioSettings() {
               </>
             ) : loading
           ) : null}
+          {ready && section === 'oneriler' ? (voices ? <CategoryRecipesPanel data={voices} onSaved={() => void loadVoices()} /> : loading) : null}
           {ready && section === 'muzik' ? <ReelsMusicLibrary /> : null}
           {ready && section === 'sunucular' ? (
             voices ? (

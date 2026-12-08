@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isAllowedSamplePath, parseVoiceCreate, sniffAudio, testText, DEFAULT_VOICE_TEST_TEXT } from './voices'
+import { classifyVoiceError, isAllowedSamplePath, parseVoiceCreate, parseVoiceReplace, sniffAudio, testText, workerVoiceId, DEFAULT_VOICE_TEST_TEXT } from './voices'
 import { parseJobRequest } from './model'
 
 const bytes = (head: number[] | string, len = 64) => {
@@ -35,7 +35,7 @@ describe('ses klonlama — doğrulama', () => {
     expect(parseVoiceCreate({ ...base }).ok).toBe(false)
     expect(parseVoiceCreate({ ...base, consent: 'true' }).ok).toBe(false)
     const ok = parseVoiceCreate({ ...base, consent: true, sampleText: '  merhaba   dünya ' })
-    expect(ok).toEqual({ ok: true, name: 'Spiker', gender: 'kadin', owner: 'Ayşe Y.', samplePath: base.samplePath, sampleText: 'merhaba dünya' })
+    expect(ok).toEqual({ ok: true, name: 'Spiker', gender: 'kadin', owner: 'Ayşe Y.', samplePath: base.samplePath, sampleText: 'merhaba dünya', quality: null })
     expect(parseVoiceCreate({ ...base, consent: true, gender: 'x' }).ok).toBe(false)
     expect(parseVoiceCreate({ ...base, consent: true, owner: '' }).ok).toBe(false)
   })
@@ -51,5 +51,33 @@ describe('ses klonlama — doğrulama', () => {
     expect(parseJobRequest({ type: 'tts', text: 'Merhaba', voiceId: 'kotu' }).ok).toBe(false)
     const b = parseJobRequest({ type: 'avatar', text: 'Merhaba' })
     expect(b.ok && b.input.voiceId).toBe(null)
+  })
+})
+
+describe('ses klonlama — değiştir / hata nedenleri', () => {
+  const path = 'ai-studio/voices/1765000000000-abcdef12.wav'
+  it('örnek değiştirmede aynı kişi onayı istenir', () => {
+    expect(parseVoiceReplace({ samplePath: path }).ok).toBe(false)
+    expect(parseVoiceReplace({ samplePath: 'x.wav', sameOwner: true }).ok).toBe(false)
+    expect(parseVoiceReplace({ samplePath: path, sameOwner: true, sampleText: ' a  b ' })).toEqual({ ok: true, samplePath: path, sampleText: 'a b', quality: null })
+  })
+
+  it('GPU önbellek kimliği örnekle değişir', () => {
+    const a = workerVoiceId('vc0123456789abcdef', path)
+    expect(a).toMatch(/^vc0123456789abcdef-[0-9a-f]{8}$/)
+    expect(workerVoiceId('vc0123456789abcdef', path)).toBe(a)
+    expect(workerVoiceId('vc0123456789abcdef', path.replace('abcdef12', 'abcdef13'))).not.toBe(a)
+  })
+
+  it('ham hata iletilerini anlaşılır nedenlere çevirir', () => {
+    expect(classifyVoiceError('Seçilen ses silinmiş ya da reddedilmiş').code).toBe('SAMPLE_MISSING')
+    expect(classifyVoiceError("Command '['ffmpeg', ...]' returned non-zero exit status 1 (CalledProcessError)").code).toBe('INVALID_AUDIO')
+    expect(classifyVoiceError('CUDA out of memory. Tried to allocate 2.00 GiB').code).toBe('GPU_MEMORY')
+    expect(classifyVoiceError('İş zaman aşımına uğradı').code).toBe('TIMEOUT')
+    expect(classifyVoiceError('HTTPSConnectionPool(host=...): Max retries exceeded').code).toBe('NETWORK')
+    expect(classifyVoiceError('Pod açılamadı').code).toBe('GPU_UNAVAILABLE')
+    const x = classifyVoiceError(null)
+    expect(x.code).toBe('INTERNAL_ERROR')
+    expect(x.fix.length).toBeGreaterThan(10)
   })
 })

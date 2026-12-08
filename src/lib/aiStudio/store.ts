@@ -21,7 +21,8 @@ import {
   type GpuState,
 } from './model'
 import { createPod, getPod, runpodConfigured, terminatePod } from './runpod'
-import type { AiVoice, AiVoiceGender, AiVoiceStatus } from './voices'
+import { workerVoiceId, type AiVoice, type AiVoiceGender, type AiVoiceStatus } from './voices'
+import type { VoiceQualitySummary } from './voiceQuality'
 
 const JOBS = 'aiStudioJobs'
 const VOICES = 'aiVoices'
@@ -330,7 +331,8 @@ export async function claimJob(podId: string): Promise<ClaimedJob | null> {
       await ref.update({ status: 'hata', error: 'Seçilen ses silinmiş ya da reddedilmiş', finishedAt: Date.now(), message: null })
       return null
     }
-    voice = { id: v.id, url: await readUrl(v.samplePath, 60), text: v.sampleText }
+    // kimlik örneğe bağlı: «Örneği değiştir» sonrası GPU önbelleği eski kaydı kullanmaz
+    voice = { id: workerVoiceId(v.id, v.samplePath), url: await readUrl(v.samplePath, 60), text: v.sampleText }
   }
   // Türkçe okunuş (sayı, saat, kısaltma, ek) — yalnızca sentez için; özgün metin altyazıda kalır.
   const { withSpokenText } = await import('./spoken')
@@ -405,7 +407,7 @@ export async function getVoice(id: string): Promise<AiVoice | null> {
 
 export async function createVoice(
   uid: string,
-  v: { name: string; gender: AiVoiceGender; samplePath: string; sampleText: string | null; owner: string },
+  v: { name: string; gender: AiVoiceGender; samplePath: string; sampleText: string | null; owner: string; quality?: VoiceQualitySummary | null },
 ): Promise<AiVoice> {
   const now = Date.now()
   const voice: AiVoice = {
@@ -423,6 +425,8 @@ export async function createVoice(
     reviewedAt: null,
     testJobId: null,
     testText: null,
+    quality: v.quality ?? null,
+    prev: null,
   }
   await voicesCol().doc(voice.id).set(voice)
   return voice
@@ -436,9 +440,55 @@ export async function reviewVoice(id: string, uid: string, status: AiVoiceStatus
   await voicesCol().doc(id).update({ status, reviewedBy: uid, reviewedAt: Date.now(), updatedAt: Date.now() })
 }
 
+/** Örnek kaydı değiştirir: eski kayıt «prev» olarak saklanır (bir adım geri alınabilir), ses yeniden test/onay bekler. */
+export async function replaceVoiceSample(
+  id: string,
+  uid: string,
+  r: { samplePath: string; sampleText: string | null; quality: VoiceQualitySummary | null },
+): Promise<AiVoice | null> {
+  const v = await getVoice(id)
+  if (!v) return null
+  if (v.prev?.samplePath && v.prev.samplePath !== v.samplePath) await bucket().file(v.prev.samplePath).delete({ ignoreNotFound: true })
+  const now = Date.now()
+  const next: Partial<AiVoice> = {
+    samplePath: r.samplePath,
+    sampleText: r.sampleText,
+    quality: r.quality,
+    prev: { samplePath: v.samplePath, sampleText: v.sampleText, quality: v.quality ?? null, status: v.status, testJobId: v.testJobId, testText: v.testText, at: now },
+    status: 'taslak',
+    testJobId: null,
+    reviewedBy: null,
+    reviewedAt: null,
+    updatedAt: now,
+  }
+  await voicesCol().doc(id).update({ ...next, replacedBy: uid })
+  return { ...v, ...next }
+}
+
+/** Önceki örneğe döner (durum ve son test de geri gelir); değiştirilen yeni kayıt silinir. */
+export async function revertVoiceSample(id: string): Promise<AiVoice | null> {
+  const v = await getVoice(id)
+  if (!v?.prev) return null
+  const p = v.prev
+  if (v.samplePath !== p.samplePath) await bucket().file(v.samplePath).delete({ ignoreNotFound: true })
+  const next: Partial<AiVoice> = {
+    samplePath: p.samplePath,
+    sampleText: p.sampleText,
+    quality: p.quality,
+    status: p.status,
+    testJobId: p.testJobId,
+    testText: p.testText,
+    prev: null,
+    updatedAt: Date.now(),
+  }
+  await voicesCol().doc(id).update(next)
+  return { ...v, ...next }
+}
+
 export async function deleteVoice(id: string): Promise<boolean> {
   const v = await getVoice(id)
   if (!v) return false
+  if (v.prev?.samplePath) await bucket().file(v.prev.samplePath).delete({ ignoreNotFound: true })
   await bucket().file(v.samplePath).delete({ ignoreNotFound: true })
   await voicesCol().doc(id).delete()
   return true

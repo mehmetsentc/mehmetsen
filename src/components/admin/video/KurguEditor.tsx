@@ -10,11 +10,13 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
 import {
+  AlertTriangle,
   ArrowLeft,
   AudioLines,
   Check,
   ChevronDown,
   Copy,
+  Cpu,
   Crop as CropIcon,
   Download,
   FlipHorizontal,
@@ -38,6 +40,11 @@ import {
   Undo2,
   Upload,
   Wand2,
+  X,
+  Smile,
+  LayoutTemplate,
+  UserRound,
+  Zap,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react'
@@ -82,29 +89,36 @@ import {
   type VideoClip,
 } from '@/lib/edit/editProject'
 
+import { EFFECT_KEYFRAMES, EffectOverlay, EffectPanel, effectCss } from './EffectPanel'
+import { autoEffects } from '@/lib/edit/videoEffects'
+import { PresetTextCanvas, TextPresetPanel, useTextPresetFonts } from './TextPresetPanel'
+import { StickerCanvas, StickerPanel } from './StickerPanel'
+import { cloneIdOf, VOICE_FILTERS, VoiceGallery, type VoiceFilter } from './VoiceGallery'
+import { StudioSide } from './StudioSide'
+import { AvatarPanel } from './AvatarPanel'
+import { TemplateGallerySection } from './TemplateGallerySection'
+import { sticker as stickerOf, type Sticker } from '@/lib/edit/stickers'
+import { presetPrimary, textPreset, type TextPreset } from '@/lib/edit/textPresets'
+
 export const KURGU_API = '/api/admin/video/projects'
 
 type Draft = Pick<EditProject, 'title' | 'caption' | 'aspect' | 'clips' | 'texts' | 'audio' | 'closing'>
 type Sel = { kind: 'clip' | 'text' | 'audio'; id: string } | null
-type Tool = 'media' | 'audio' | 'text' | 'transition' | 'filter' | 'adjust' | 'ai'
+type Tool = 'media' | 'audio' | 'text' | 'sticker' | 'effect' | 'transition' | 'filter' | 'adjust' | 'template' | 'avatar' | 'ai'
 type NewsHit = { newsId: string; title: string; imageUrl: string | null; hasVideo: boolean }
 
 const TOOLS: Array<[Tool, string, typeof Film]> = [
   ['media', 'Medya', Film],
   ['audio', 'Ses', Music],
   ['text', 'Metin', Type],
+  ['sticker', 'Çıkartma', Smile],
+  ['effect', 'Efektler', Zap],
   ['transition', 'Geçişler', Sparkles],
   ['filter', 'Filtreler', Wand2],
   ['adjust', 'Ayar', SlidersHorizontal],
-  ['ai', 'AI', Sparkles],
-]
-const VOICES: Array<[string, string]> = [
-  ['tr-TR-Chirp3-HD-Charon', 'Erkek · sunucu (HD)'],
-  ['tr-TR-Chirp3-HD-Kore', 'Kadın · sunucu (HD)'],
-  ['tr-TR-Chirp3-HD-Orus', 'Erkek · sakin (HD)'],
-  ['tr-TR-Chirp3-HD-Aoede', 'Kadın · sıcak (HD)'],
-  ['tr-TR-Wavenet-B', 'Erkek · standart'],
-  ['tr-TR-Wavenet-C', 'Kadın · standart'],
+  ['template', 'Şablonlar', LayoutTemplate],
+  ['avatar', 'YZ avatar', UserRound],
+  ['ai', 'AI video', Sparkles],
 ]
 const RATIO: Record<Exclude<Aspect, 'original'>, number> = { '9:16': 9 / 16, '16:9': 16 / 9, '1:1': 1, '4:5': 4 / 5, '4:3': 4 / 3 }
 const CSS_FILTER: Record<FilterPreset, string> = {
@@ -135,7 +149,8 @@ async function patch(id: string, body: Record<string, unknown>): Promise<{ proje
 
 // ── small UI bits (dark) ─────────────────────────────────────────────────────
 
-const panel = 'rounded-lg bg-[rgb(var(--color-card))]'
+/** Paneller: açık temada gri zemin üstünde beyaz kart, koyu temada kömür zemin üstünde bir ton açık kart; ince kenarlık iki temada da ayırır */
+const panel = 'rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]'
 const lbl = 'text-[11px] font-semibold text-[rgb(var(--color-muted))]'
 const inputCls = 'w-full rounded-md border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 py-1.5 text-[13px] text-[rgb(var(--color-text))] outline-none focus:border-cyan-400'
 const chip = (on: boolean) => cn('rounded-md border px-2.5 py-1.5 text-[12px] font-semibold transition', on ? 'border-cyan-400 bg-cyan-400/10 text-cyan-700 dark:text-cyan-300' : 'border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] text-[rgb(var(--color-muted))] hover:border-zinc-400')
@@ -181,6 +196,8 @@ export function KurguEditor({ projectId, onExit, initialMedia }: { projectId: st
   const [saveErr, setSaveErr] = useState<string | null>(null)
   const [sel, setSel] = useState<Sel>(null)
   const [tool, setTool] = useState<Tool>('media')
+  /** EKRAN YERLEŞİMİ: mobilde araç paneli alttan açılır; mobil/tablette denetçi (Özellikler) çekmecede */
+  const [sheet, setSheet] = useState<null | 'tools' | 'inspect'>(null)
   const [t, setT] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [zoom, setZoom] = useState(60) // px per second
@@ -392,6 +409,28 @@ export function KurguEditor({ projectId, onExit, initialMedia }: { projectId: st
     change((x) => ({ ...x, texts: [...x.texts, item] }))
     setSel({ kind: 'text', id: item.id })
   }
+  /** YAZI ŞABLONU: seçili yazıya uygular ya da şablonun örnek metniyle yeni yazı ekler */
+  const pickPreset = (p: TextPreset) => {
+    if (selText) {
+      updText(selText.id, { preset: p.id, color: presetPrimary(p.spec), size: p.size })
+      return
+    }
+    const start = Math.min(t, Math.max(0, total - 1000))
+    const item: TextItem = { id: newItemId(), text: p.sample, startMs: Math.round(start), endMs: Math.round(start + 3000), style: 'sade', x: 0.5, y: p.y, size: p.size, color: presetPrimary(p.spec), preset: p.id }
+    change((x) => ({ ...x, texts: [...x.texts, item] }))
+    setSel({ kind: 'text', id: item.id })
+  }
+  /** ÇIKARTMA: seçili çıkartmayı değiştirir ya da oynatma anına 3 sn'lik yeni çıkartma ekler */
+  const pickSticker = (s: Sticker) => {
+    if (selText?.sticker) {
+      updText(selText.id, { sticker: s.id, text: s.label })
+      return
+    }
+    const start = Math.min(t, Math.max(0, total - 1000))
+    const item: TextItem = { id: newItemId(), text: s.label, startMs: Math.round(start), endMs: Math.round(start + 3000), style: 'sade', x: 0.5, y: s.category === 'haber' || s.category === 'sosyal' ? 0.14 : 0.4, size: s.w > 150 ? 70 : 120, color: '#FFFFFF', sticker: s.id }
+    change((x) => ({ ...x, texts: [...x.texts, item] }))
+    setSel({ kind: 'text', id: item.id })
+  }
   const addMusic = (m: MusicPreset) => {
     const item: AudioItem = { id: newItemId(), kind: 'music', assetId: null, music: m, text: null, startMs: 0, endMs: null, volume: 0.25, fade: true }
     change((x) => ({ ...x, audio: [...x.audio.filter((a) => a.kind !== 'music'), item] }))
@@ -418,44 +457,75 @@ export function KurguEditor({ projectId, onExit, initialMedia }: { projectId: st
   const fresh = p.render.status === 'ready' && p.render.key === renderKeyFor({ ...p, ...d }) && !!p.render.outputUrl
 
   return (
-    <div className="fixed inset-0 z-[70] flex flex-col bg-[rgb(var(--color-bg))] text-[rgb(var(--color-text))]" role="dialog" aria-label="Video düzenleyici">
+    <div className="fixed inset-0 z-[70] flex flex-col bg-[rgb(var(--color-surface))] text-[rgb(var(--color-text))] dark:bg-[rgb(var(--color-bg))]" role="dialog" aria-label="Video düzenleyici">
       {/* header */}
-      <header className="flex h-12 shrink-0 items-center gap-3 border-b border-[rgb(var(--color-border))] px-3">
-        <button type="button" onClick={async () => (await flush(), onExit())} className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-[13px] font-semibold text-[rgb(var(--color-muted))] hover:bg-[rgb(var(--color-surface))]">
-          <ArrowLeft className="h-4 w-4" /> Video Merkezi
+      <header className="flex h-12 shrink-0 items-center gap-3 border-b border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3">
+        <button type="button" aria-label="Video Merkezi'ne dön" onClick={async () => (await flush(), onExit())} className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-[13px] font-semibold text-[rgb(var(--color-muted))] hover:bg-[rgb(var(--color-surface))]">
+          <ArrowLeft className="h-4 w-4" /> <span className="max-sm:hidden">Video Merkezi</span>
         </button>
         <span className="h-5 w-px bg-[rgb(var(--color-surface))]" />
-        <input value={d.title} onChange={(e) => change((x) => ({ ...x, title: e.target.value.slice(0, 140) }))} aria-label="Proje adı" className="w-72 max-w-[40vw] rounded-md bg-transparent px-2 py-1 text-[14px] font-bold text-white outline-none hover:bg-[rgb(var(--color-surface))] focus:bg-[rgb(var(--color-card))]" />
-        <span className={cn('text-[11px]', saving === 'error' ? 'text-red-700 dark:text-red-400' : 'text-[rgb(var(--color-muted))]')} title={saveErr ?? ''}>
+        <input value={d.title} onChange={(e) => change((x) => ({ ...x, title: e.target.value.slice(0, 140) }))} aria-label="Proje adı" className="w-72 min-w-0 max-w-[40vw] flex-1 rounded-md sm:flex-none bg-transparent px-2 py-1 text-[14px] font-bold text-[rgb(var(--color-text))] outline-none hover:bg-[rgb(var(--color-surface))] focus:bg-[rgb(var(--color-card))]" />
+        <span className={cn('text-[11px] max-md:hidden', saving === 'error' ? 'text-red-700 dark:text-red-400' : 'text-[rgb(var(--color-muted))]')} title={saveErr ?? ''}>
           {saving === 'saving' ? 'Kaydediliyor…' : saving === 'error' ? `Kaydedilemedi: ${saveErr}` : savedRef.current && sameDraft(d, savedRef.current) ? 'Kaydedildi' : 'Değişiklik var'}
         </span>
         {p.newsVideo ? <span className="rounded bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-700 dark:text-amber-300">Haberin videosu</span> : null}
         <div className="ml-auto flex items-center gap-2">
-          <button type="button" onClick={() => setExportOpen(true)} className="flex items-center gap-1.5 rounded-md bg-cyan-500 px-3.5 py-1.5 text-[13px] font-bold text-black hover:bg-cyan-400">
-            <Download className="h-4 w-4" /> Dışa aktar
+          <button type="button" onClick={() => setSheet((x) => (x === 'inspect' ? null : 'inspect'))} aria-label="Özellikler" aria-pressed={sheet === 'inspect'} className={cn('flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-[12px] font-semibold lg:hidden', sheet === 'inspect' ? 'border-cyan-400 text-cyan-700 dark:text-cyan-300' : 'border-[rgb(var(--color-border))]')}>
+            <SlidersHorizontal className="h-4 w-4" /> <span className="max-sm:hidden">Özellikler</span>
+          </button>
+          <button type="button" aria-label="Dışa aktar" onClick={() => setExportOpen(true)} className="flex items-center gap-1.5 rounded-md bg-cyan-500 px-3.5 py-1.5 text-[13px] font-bold text-black hover:bg-cyan-400">
+            <Download className="h-4 w-4" /> <span className="max-sm:hidden">Dışa aktar</span>
           </button>
         </div>
       </header>
 
       {/* top area */}
+      {/* ÜST ARAÇ SEKMELERİ (CapCut gibi): tablet ve üstünde tek satır, tam genişlik, eşit aralık, taşma yok.
+          Her aracın kategorileri altta soldaki yan menüde (StudioSide). Mobilde alttaki araç çubuğu. */}
+      <nav className="hidden shrink-0 items-stretch gap-0.5 border-b border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-1.5 py-1 md:flex" aria-label="Araçlar">
+        {TOOLS.map(([id, label, Icon]) => (
+          <button key={id} type="button" onClick={() => setTool(id)} aria-pressed={tool === id} className={cn('relative flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-md px-0.5 py-1 text-[11px] font-semibold leading-tight lg:max-w-[96px]', tool === id ? 'bg-cyan-400/15 text-cyan-700 dark:text-cyan-300' : 'text-[rgb(var(--color-muted))] hover:bg-[rgb(var(--color-surface))] hover:text-[rgb(var(--color-text))]')}>
+            <Icon className="h-[18px] w-[18px] shrink-0" />
+            <span className="max-w-full truncate">{label}</span>
+            {tool === id ? <span className="absolute inset-x-3 -bottom-1 h-[2px] rounded-full bg-cyan-500 dark:bg-cyan-400" aria-hidden="true" /> : null}
+          </button>
+        ))}
+      </nav>
+
+      {/* Ekran boyları: mobil (<768) oynatıcı + zaman çizelgesi + alt araç çubuğu, araç paneli alttan açılır ·
+          tablet (768–1023) araç paneli + oynatıcı, özellikler çekmecede · bilgisayar (≥1024) üç sütun · büyük ekran (≥1536) geniş paneller */}
       <div className="flex min-h-0 flex-1 gap-1 p-1">
         {/* left: tools */}
-        <section className={cn(panel, 'flex w-[360px] shrink-0 flex-col overflow-hidden')}>
-          <nav className="flex shrink-0 gap-0.5 overflow-x-auto border-b border-[rgb(var(--color-border))] px-1.5 pt-1.5" aria-label="Araçlar">
-            {TOOLS.map(([id, label, Icon]) => (
-              <button key={id} type="button" onClick={() => setTool(id)} className={cn('flex min-w-[46px] flex-col items-center gap-1 rounded-t-md px-1.5 pb-1.5 pt-1 text-[11px] font-semibold', tool === id ? 'text-cyan-700 dark:text-cyan-300' : 'text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]')}>
-                <Icon className="h-[18px] w-[18px]" />
-                {label}
-              </button>
-            ))}
-          </nav>
+        {sheet === 'tools' ? <button type="button" aria-label="Paneli kapat" onClick={() => setSheet(null)} className="fixed inset-0 z-[74] bg-black/50 md:hidden" /> : null}
+        <section className={cn(panel, 'flex shrink-0 flex-col overflow-hidden md:w-[360px] lg:w-[400px] xl:w-[440px] 2xl:w-[520px]', sheet === 'tools' ? 'max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-[75] max-md:h-[68dvh] max-md:rounded-b-none max-md:rounded-t-2xl max-md:shadow-2xl' : 'max-md:hidden')}>
+          <div className="flex shrink-0 items-center justify-between border-b border-[rgb(var(--color-border))] px-3 py-2 md:hidden">
+            <span className="text-[13px] font-bold">{TOOLS.find(([id]) => id === tool)?.[1]}</span>
+            <button type="button" onClick={() => setSheet(null)} className="rounded-md px-2 py-1 text-[12px] font-semibold text-[rgb(var(--color-muted))]">Kapat</button>
+          </div>
           <div className="min-h-0 flex-1 overflow-y-auto">
             {tool === 'media' ? <MediaTool p={p} onAdd={addClip} serverAction={serverAction} initial={initialMedia} /> : null}
-            {tool === 'audio' ? <AudioTool d={d} onMusic={addMusic} t={t} serverAction={serverAction} onPick={(id) => setSel({ kind: 'audio', id })} /> : null}
-            {tool === 'text' ? <TextTool onAdd={addText} /> : null}
+            {tool === 'audio' ? <AudioTool projectId={p.id} d={d} onMusic={addMusic} t={t} serverAction={serverAction} onPick={(id) => setSel({ kind: 'audio', id })} /> : null}
+            {tool === 'text' ? <TextTool onAdd={addText} onPreset={pickPreset} selPreset={selText ? selText.preset ?? null : undefined} /> : null}
+            {tool === 'sticker' ? <StickerPanel side onPick={pickSticker} activeId={selText?.sticker ?? null} note={selText?.sticker ? 'Seçili çıkartma değiştirilir.' : 'Tıklayınca oynatma anına eklenir; önizlemede sürükleyip taşıyın.'} /> : null}
+            {tool === 'effect' ? (
+              <EffectPanel
+                side
+                current={targetClip?.effect ?? null}
+                hasTarget={!!targetClip}
+                clipCount={d.clips.length}
+                onApply={(id, all) => change((x) => ({ ...x, clips: x.clips.map((c) => (all || c.id === targetClip?.id ? withEffect(c, id) : c)) }))}
+                onAuto={() => {
+                  const ids = autoEffects(d.clips.map((c) => ({ transition: c.transition, kind: assets.get(c.assetId)?.kind === 'image' ? 'image' : 'video' })))
+                  change((x) => ({ ...x, clips: x.clips.map((c, i) => withEffect(c, ids[i] ?? null)) }))
+                  toast.success(`Otomatik efekt: ${ids.filter(Boolean).length} klibe efekt kondu`)
+                }}
+              />
+            ) : null}
             {tool === 'transition' ? <TransitionTool clips={d.clips} target={targetClip} onApply={(tr, all) => change((x) => ({ ...x, clips: x.clips.map((c, i) => (i > 0 && (all || c.id === targetClip?.id) ? { ...c, transition: tr } : c)) }))} /> : null}
             {tool === 'filter' ? <FilterTool target={targetClip} asset={targetClip ? assets.get(targetClip.assetId) ?? null : null} onApply={(f, all) => change((x) => ({ ...x, clips: x.clips.map((c) => (all || c.id === targetClip?.id ? { ...c, filter: f } : c)) }))} /> : null}
             {tool === 'adjust' ? targetClip ? <AdjustPanel c={targetClip} upd={(v) => updClip(targetClip.id, v)} /> : <p className="p-4 text-[12px] text-[rgb(var(--color-muted))]">Ayar için zaman çizelgesinde bir klip seçin.</p> : null}
+            {tool === 'template' ? <TemplateGallerySection compact /> : null}
+            {tool === 'avatar' ? <AvatarPanel /> : null}
             {tool === 'ai' ? <AiTool /> : null}
           </div>
         </section>
@@ -471,15 +541,16 @@ export function KurguEditor({ projectId, onExit, initialMedia }: { projectId: st
             <span className="w-32 text-[12px] tabular-nums text-cyan-700 dark:text-cyan-300">
               {fmt(t)} <span className="text-[rgb(var(--color-muted))]">/ {fmt(total)}</span>
             </span>
-            <button type="button" onClick={() => setPlaying((x) => !x)} disabled={!d.clips.length} aria-label={playing ? 'Duraklat' : 'Oynat'} className="mx-auto flex h-8 w-8 items-center justify-center rounded-full bg-white text-black disabled:opacity-30">
+            <button type="button" onClick={() => setPlaying((x) => !x)} disabled={!d.clips.length} aria-label={playing ? 'Duraklat' : 'Oynat'} className="mx-auto flex h-9 w-9 items-center justify-center rounded-full bg-[rgb(var(--color-text))] text-[rgb(var(--color-bg))] shadow-sm disabled:opacity-30">
               {playing ? <Pause className="h-4 w-4" /> : <Play className="ml-0.5 h-4 w-4" />}
             </button>
             <span className="w-32 text-right text-[11px] text-[rgb(var(--color-muted))]">{d.closing ? `+ kapanış ${(CLOSING_MS / 1000).toFixed(1)} sn` : 'kapanış yok'}</span>
           </div>
         </section>
 
-        {/* right: inspector */}
-        <section className={cn(panel, 'flex w-[320px] shrink-0 flex-col overflow-hidden')}>
+        {/* right: inspector — bilgisayarda sütun, daha dar ekranda «Özellikler» çekmecesi */}
+        {sheet === 'inspect' ? <button type="button" aria-label="Özellikleri kapat" onClick={() => setSheet(null)} className="fixed inset-0 z-[74] bg-black/50 lg:hidden" /> : null}
+        <section className={cn(panel, 'flex shrink-0 flex-col overflow-hidden lg:w-[300px] xl:w-[320px] 2xl:w-[380px]', sheet === 'inspect' ? 'max-lg:fixed max-lg:z-[75] max-lg:shadow-2xl max-md:inset-x-0 max-md:bottom-0 max-md:h-[68dvh] max-md:rounded-b-none max-md:rounded-t-2xl md:max-lg:bottom-0 md:max-lg:right-0 md:max-lg:top-12 md:max-lg:w-[360px] md:max-lg:rounded-none' : 'max-lg:hidden')}>
           {selClip ? (
             <ClipInspector c={selClip} asset={assets.get(selClip.assetId) ?? null} upd={(v) => updClip(selClip.id, v)} onCrop={() => setCropFor(selClip.id)} isFirst={d.clips[0]?.id === selClip.id} />
           ) : selText ? (
@@ -493,8 +564,8 @@ export function KurguEditor({ projectId, onExit, initialMedia }: { projectId: st
       </div>
 
       {/* toolbar + timeline */}
-      <section className="flex h-[260px] shrink-0 flex-col border-t border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]">
-        <div className="flex h-10 shrink-0 items-center gap-0.5 border-b border-[rgb(var(--color-border))] px-2">
+      <section className="flex h-[200px] shrink-0 flex-col border-t md:h-[220px] lg:h-[250px] 2xl:h-[300px] border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]">
+        <div className="flex h-10 shrink-0 items-center gap-0.5 overflow-x-auto border-b border-[rgb(var(--color-border))] px-2">
           <ToolBtn title="Geri al (Ctrl+Z)" onClick={undo} disabled={!past.length}>
             <Undo2 className="h-4 w-4" />
           </ToolBtn>
@@ -528,7 +599,7 @@ export function KurguEditor({ projectId, onExit, initialMedia }: { projectId: st
             <FlipHorizontal className="h-4 w-4" />
           </ToolBtn>
           <div className="ml-auto flex items-center gap-1">
-            <span className="mr-2 text-[11px] text-[rgb(var(--color-muted))]">Sürükle: sırala · kenardan çek: kısalt</span>
+            <span className="mr-2 whitespace-nowrap text-[11px] max-lg:hidden text-[rgb(var(--color-muted))]">Sürükle: sırala · kenardan çek: kısalt</span>
             <ToolBtn title="Uzaklaştır" onClick={() => setZoom((z) => Math.max(10, Math.round(z / 1.5)))}>
               <ZoomOut className="h-4 w-4" />
             </ToolBtn>
@@ -539,6 +610,16 @@ export function KurguEditor({ projectId, onExit, initialMedia }: { projectId: st
         </div>
         <Timeline d={d} assets={assets} tl={tl} t={t} setT={(v) => (setPlaying(false), setT(v))} zoom={zoom} sel={sel} setSel={setSel} change={change} live={live} pushHistory={pushHistory} />
       </section>
+
+      {/* MOBİL: CapCut telefon düzeni gibi alt araç çubuğu — dokununca araç paneli alttan açılır */}
+      <nav className="flex shrink-0 gap-0.5 overflow-x-auto border-t border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-1 py-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] md:hidden" aria-label="Araçlar (mobil)">
+        {TOOLS.map(([id, label, Icon]) => (
+          <button key={id} type="button" onClick={() => (setTool(id), setSheet('tools'))} aria-pressed={sheet === 'tools' && tool === id} className={cn('flex min-w-[58px] shrink-0 flex-col items-center gap-0.5 rounded-md px-1 py-1 text-[10.5px] font-semibold', sheet === 'tools' && tool === id ? 'bg-cyan-400/15 text-cyan-700 dark:text-cyan-300' : 'text-[rgb(var(--color-muted))]')}>
+            <Icon className="h-5 w-5" />
+            {label}
+          </button>
+        ))}
+      </nav>
 
       {cropFor ? (
         <CropDialog
@@ -705,6 +786,7 @@ function Player(props: { d: Draft; assets: Map<string, EditAsset>; tl: TL; t: nu
   const mediaStyle = { transform, filter: cssFilter, opacity: anim.opacity, objectViewBox } as CSSProperties
   const visibleTexts = d.texts.filter((x) => t >= x.startMs && t < x.endMs)
   const short = Math.min(fw, fh)
+  const fontsReady = useTextPresetFonts()
 
   const dragText = (e: RPointerEvent, id: string) => {
     e.stopPropagation()
@@ -721,10 +803,13 @@ function Player(props: { d: Draft; assets: Map<string, EditAsset>; tl: TL; t: nu
       {!d.clips.length ? (
         <div className="flex flex-col items-center gap-2 text-center text-[rgb(var(--color-muted))]">
           <Film className="h-8 w-8" />
-          <p className="text-[13px]">Soldaki Medya’dan video ya da görsel ekleyin.</p>
+          <p className="text-[13px]">Medya aracından video ya da görsel ekleyin.</p>
         </div>
       ) : (
         <div className="relative overflow-hidden bg-black shadow-2xl" style={{ width: fw, height: fh }}>
+          {/* EFEKT: yaklaşık önizleme (dışa aktarmada gerçek ffmpeg efekti) */}
+          <style>{EFFECT_KEYFRAMES}</style>
+          <div key={clip?.effect ? `${clip.id}:${clip.effect}` : 'fx-yok'} className="absolute inset-0 overflow-hidden" style={effectCss(clip?.effect)}>
           {clip && asset && clip.fit === 'blur' ? (
             asset.kind === 'video' && !asset.posterUrl ? null : (
               // eslint-disable-next-line @next/next/no-img-element
@@ -751,7 +836,33 @@ function Player(props: { d: Draft; assets: Map<string, EditAsset>; tl: TL; t: nu
               <img src={asset.url} alt="" className={cn('absolute inset-0 h-full w-full', fitCls)} style={mediaStyle} />
             )
           ) : null}
-          {visibleTexts.map((x) => (
+          </div>
+          <EffectOverlay id={clip?.effect} />
+          {visibleTexts.map((x) => {
+            if (x.sticker && stickerOf(x.sticker))
+              return (
+                <div
+                  key={x.id}
+                  onPointerDown={(e) => dragText(e, x.id)}
+                  className={cn('absolute -translate-x-1/2 -translate-y-1/2 cursor-move select-none', props.sel?.id === x.id && 'outline outline-2 outline-cyan-400')}
+                  style={{ left: `${x.x * 100}%`, top: `${x.y * 100}%` }}
+                >
+                  <StickerCanvas id={x.sticker} size={(x.size * short) / 1080} fontsReady={fontsReady} className="pointer-events-none block" />
+                </div>
+              )
+            const pr = textPreset(x.preset)
+            if (pr)
+              return (
+                <div
+                  key={x.id}
+                  onPointerDown={(e) => dragText(e, x.id)}
+                  className={cn('absolute -translate-x-1/2 -translate-y-1/2 cursor-move select-none', props.sel?.id === x.id && 'outline outline-2 outline-cyan-400')}
+                  style={{ left: `${x.x * 100}%`, top: `${x.y * 100}%` }}
+                >
+                  <PresetTextCanvas spec={pr.spec} text={x.text} size={(x.size * short) / 1080} maxW={fw * 0.84} color={x.color} fontsReady={fontsReady} className="pointer-events-none block" />
+                </div>
+              )
+            return (
             <div
               key={x.id}
               onPointerDown={(e) => dragText(e, x.id)}
@@ -760,11 +871,20 @@ function Player(props: { d: Draft; assets: Map<string, EditAsset>; tl: TL; t: nu
             >
               {x.text}
             </div>
-          ))}
+            )
+          })}
         </div>
       )}
     </div>
   )
+}
+
+/** klibin efektini koyar ya da kaldırır (alan boş kalmaz) */
+function withEffect(c: VideoClip, id: string | null): VideoClip {
+  if (id) return { ...c, effect: id }
+  const { effect: _drop, ...rest } = c
+  void _drop
+  return rest
 }
 
 function textLook(x: Pick<TextItem, 'style' | 'color'>): CSSProperties {
@@ -993,8 +1113,8 @@ function Timeline(props: { d: Draft; assets: Map<string, EditAsset>; tl: TL; t: 
         </div>
 
         {/* playhead */}
-        <div className="pointer-events-none absolute bottom-0 top-0 z-20 w-px bg-white" style={{ left: HEAD + px(props.t) }}>
-          <span className="absolute -left-[5px] top-0 h-0 w-0 border-x-[5px] border-t-[7px] border-x-transparent border-t-white" />
+        <div className="pointer-events-none absolute bottom-0 top-0 z-20 w-0.5 bg-rose-500 dark:bg-rose-400" style={{ left: HEAD + px(props.t) }}>
+          <span className="absolute -left-[5px] top-0 h-0 w-0 border-x-[6px] border-t-[8px] border-x-transparent border-t-rose-500 dark:border-t-rose-400" />
         </div>
       </div>
     </div>
@@ -1014,7 +1134,7 @@ function Block(props: { left: number; w: number; on: boolean; cls: string; onSel
   return (
     <div
       onPointerDown={(e) => (props.onSelect(), props.onMove(e))}
-      className={cn('group absolute top-1 flex h-[38px] cursor-grab items-center overflow-hidden rounded-md border-2 px-2 text-white', props.cls, props.on && '!border-white')}
+      className={cn('group absolute top-1 flex h-[38px] cursor-grab items-center overflow-hidden rounded-md border-2 px-2 text-white', props.cls, props.on && '!border-[rgb(var(--color-text))] ring-2 ring-cyan-400 ring-offset-1 ring-offset-[rgb(var(--color-card))]')}
       style={{ left: props.left, width: Math.max(10, props.w) }}
     >
       {props.onLeft ? <span onPointerDown={(e) => (props.onSelect(), props.onLeft!(e))} className="absolute inset-y-0 left-0 w-2 cursor-ew-resize group-hover:bg-[rgb(var(--color-surface))]" /> : null}
@@ -1025,18 +1145,6 @@ function Block(props: { left: number; w: number; on: boolean; cls: string; onSel
 }
 
 // ── left tools ───────────────────────────────────────────────────────────────
-
-function SubNav<T extends string>({ items, value, onChange }: { items: Array<[T, string]>; value: T; onChange: (v: T) => void }) {
-  return (
-    <div className="flex flex-wrap gap-1 border-b border-[rgb(var(--color-border))] p-2">
-      {items.map(([id, l]) => (
-        <button key={id} type="button" onClick={() => onChange(id)} className={cn('rounded-md px-2.5 py-1 text-[12px] font-semibold', value === id ? 'bg-[rgb(var(--color-surface))] text-[rgb(var(--color-text))]' : 'text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]')}>
-          {l}
-        </button>
-      ))}
-    </div>
-  )
-}
 
 function MediaTool({ p, onAdd, serverAction, initial }: { p: EditProject; onAdd: (a: EditAsset) => void; serverAction: (path: string, body: Record<string, unknown>) => Promise<EditProject | null>; initial?: 'device' | 'library' }) {
   const [sub, setSub] = useState<'project' | 'device' | 'library' | 'news'>(initial ?? (p.assets.length ? 'project' : 'device'))
@@ -1081,17 +1189,7 @@ function MediaTool({ p, onAdd, serverAction, initial }: { p: EditProject; onAdd:
   }
 
   return (
-    <div>
-      <SubNav
-        items={[
-          ['project', 'Projede'],
-          ['device', 'Cihazdan'],
-          ['library', 'Video kütüphanesi'],
-          ['news', 'Haberden'],
-        ]}
-        value={sub}
-        onChange={setSub}
-      />
+    <StudioSide items={[{ id: 'project' as const, label: 'Projede' }, { id: 'device' as const, label: 'Cihazdan' }, { id: 'library' as const, label: 'Video kütüphanesi' }, { id: 'news' as const, label: 'Haberden' }]} value={sub} onChange={setSub}>
       {sub === 'project' ? (
         visual.length ? (
           <div className="grid grid-cols-2 gap-2 p-2">
@@ -1153,7 +1251,7 @@ function MediaTool({ p, onAdd, serverAction, initial }: { p: EditProject; onAdd:
         const n = next ? next.assets.filter((a) => !before.has(a.id)).length : 0
         if (n) toast.success(`${n} medya eklendi — «Projede» sekmesinden zaman çizelgesine ekleyin`)
       }} /> : null}
-    </div>
+    </StudioSide>
   )
 }
 
@@ -1189,23 +1287,92 @@ function NewsMedia({ onPick }: { onPick: (newsId: string) => Promise<void> }) {
   )
 }
 
-function AudioTool({ d, onMusic, t, serverAction, onPick }: { d: Draft; onMusic: (m: MusicPreset) => void; t: number; serverAction: (path: string, body: Record<string, unknown>) => Promise<EditProject | null>; onPick: (id: string) => void }) {
-  const [sub, setSub] = useState<'music' | 'voice'>('music')
+type ClonePending = { jobId: string; text: string; startMs: number; status: string; progress: number; message: string | null; error: string | null; fix: string | null }
+
+function AudioTool({ projectId, d, onMusic, t, serverAction, onPick }: { projectId: string; d: Draft; onMusic: (m: MusicPreset) => void; t: number; serverAction: (path: string, body: Record<string, unknown>) => Promise<EditProject | null>; onPick: (id: string) => void }) {
+  const [sub, setSub] = useState<'music' | VoiceFilter>('music')
   const [text, setText] = useState('')
-  const [voice, setVoice] = useState(VOICES[0]![0])
+  const [voice, setVoice] = useState('tr-TR-Wavenet-A')
+  const [defVoice, setDefVoice] = useState<string | null>(null)
+  useEffect(() => {
+    void reelsCall<{ settings?: { defaultVoice?: string | null } }>('GET', '/api/admin/social/reels/voices').then((r) => {
+      const v = r.ok ? r.data.settings?.defaultVoice ?? null : null
+      setDefVoice(v)
+      if (v) setVoice(v)
+    })
+  }, [])
   const [rate, setRate] = useState(1)
   const [busy, setBusy] = useState(false)
   const current = d.audio.find((a) => a.kind === 'music')
+  const cloneId = cloneIdOf(voice)
+
+  // klon ses işleri (GPU'da sürer; sayfa kapansa da kaldığı yerden izlenir)
+  const storeKey = `kurgu_clone_jobs_${projectId}`
+  const [pending, setPending] = useState<ClonePending[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(storeKey) ?? '[]') as ClonePending[]
+    } catch {
+      return []
+    }
+  })
+  useEffect(() => {
+    try {
+      if (pending.length) localStorage.setItem(storeKey, JSON.stringify(pending))
+      else localStorage.removeItem(storeKey)
+    } catch {
+      /* gizli sekme */
+    }
+  }, [pending, storeKey])
+  const importing = useRef(new Set<string>())
+  const poll = useCallback(async () => {
+    const list = pending.filter((x) => x.status === 'sirada' || x.status === 'calisiyor' || x.status === 'hazir')
+    for (const x of list) {
+      const r = await reelsCall<{ job: { status: string; progress: number; message: string | null; error: string | null; errorInfo: { title: string; fix: string } | null } }>('GET', `${KURGU_API}/${projectId}/clone-voice?job=${x.jobId}`)
+      const j = r.ok ? r.data.job : null
+      if (!j) continue
+      if (j.status === 'hazir' && !importing.current.has(x.jobId)) {
+        importing.current.add(x.jobId)
+        const before = new Set(d.audio.map((a) => a.id))
+        const next = await serverAction('clone-voice', { action: 'import', jobId: x.jobId, startMs: x.startMs })
+        importing.current.delete(x.jobId)
+        if (next) {
+          setPending((ps) => ps.filter((p) => p.jobId !== x.jobId))
+          const added = next.audio.find((a) => !before.has(a.id))
+          if (added) onPick(added.id)
+          toast.success('Klon seslendirme ses izine eklendi')
+          continue
+        }
+        setPending((ps) => ps.map((p) => (p.jobId === x.jobId ? { ...p, status: 'hata', error: 'Ses izine eklenemedi', fix: 'Çıktı AI Stüdyo iş listesinde duruyor; oradan indirip Medya’dan yükleyebilirsiniz.' } : p)))
+        continue
+      }
+      setPending((ps) =>
+        ps.map((p) => (p.jobId === x.jobId ? { ...p, status: j.status, progress: j.progress, message: j.message, error: j.errorInfo ? `${j.errorInfo.title}` : j.error, fix: j.errorInfo?.fix ?? null } : p)),
+      )
+    }
+  }, [pending, projectId, serverAction, d.audio, onPick])
+  const live = pending.some((x) => x.status === 'sirada' || x.status === 'calisiyor')
+  useEffect(() => {
+    if (!pending.length) return
+    void poll()
+    if (!live) return
+    const tm = setInterval(() => void poll(), 10_000)
+    return () => clearInterval(tm)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live, pending.length])
+
+  const startClone = async () => {
+    if (!cloneId) return
+    setBusy(true)
+    const r = await reelsCall<{ jobId: string; gpuError: string | null }>('POST', `${KURGU_API}/${projectId}/clone-voice`, { action: 'start', voiceId: cloneId, text: text.trim() })
+    setBusy(false)
+    if (!r.ok) return void toast.error(r.error)
+    if (r.data.gpuError) toast.error(`GPU açılamadı: ${r.data.gpuError}`)
+    else toast.success('Klon seslendirme sıraya alındı — hazır olunca ses izine eklenecek')
+    setPending((ps) => [...ps, { jobId: r.data.jobId, text: text.trim(), startMs: Math.round(t), status: 'sirada', progress: 0, message: null, error: null, fix: null }])
+    setText('')
+  }
   return (
-    <div>
-      <SubNav
-        items={[
-          ['music', 'Müzik'],
-          ['voice', 'Seslendirme'],
-        ]}
-        value={sub}
-        onChange={setSub}
-      />
+    <StudioSide items={[{ id: 'music' as const, label: 'Müzik' }, ...VOICE_FILTERS.map((f) => ({ id: f.id, label: f.id === 'tumu' ? 'Seslendirme · tüm sesler' : f.label }))]} value={sub} onChange={setSub}>
       {sub === 'music' ? (
         <div className="flex flex-col gap-1.5 p-2">
           <p className="px-1 text-[11px] text-[rgb(var(--color-muted))]">Telifsiz NaHaber müzikleri. Videonun sesi altında kısık çalar; önizlemede duyulmaz.</p>
@@ -1222,14 +1389,51 @@ function AudioTool({ d, onMusic, t, serverAction, onPick }: { d: Draft; onMusic:
             <span className={lbl}>Okunacak metin (oynatma çizgisinden başlar · {fmt(t)})</span>
             <textarea value={text} onChange={(e) => setText(e.target.value.slice(0, 1500))} rows={6} className={inputCls} placeholder="Örn. Antalya’da sabah saatlerinde başlayan yağış…" />
           </label>
-          <div className="grid grid-cols-2 gap-1.5">
-            {VOICES.map(([id, l]) => (
-              <button key={id} type="button" onClick={() => setVoice(id)} className={chip(voice === id)}>
-                {l}
+          {cloneId ? null : <Slider label="Konuşma hızı" value={rate} min={0.8} max={1.3} step={0.05} onChange={setRate} show={(v) => `${v.toFixed(2).replace('.', ',')}×`} />}
+          {pending.length ? (
+            <ul className="flex flex-col gap-1" aria-label="Klon seslendirme işleri">
+              {pending.map((x) => (
+                <li key={x.jobId} className="rounded-md border border-violet-400/40 bg-violet-500/10 px-2 py-1.5 text-[11px]">
+                  <span className="flex items-center gap-1.5 font-semibold">
+                    {x.status === 'hata' ? <AlertTriangle className="h-3.5 w-3.5 text-red-600 dark:text-red-400" /> : <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    <span className="min-w-0 flex-1 truncate">{x.text}</span>
+                    {x.status === 'hata' ? (
+                      <button type="button" onClick={() => setPending((ps) => ps.filter((p) => p.jobId !== x.jobId))} className="rounded px-1 text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]" aria-label="Kaldır">
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    ) : null}
+                  </span>
+                  <span className="block text-[rgb(var(--color-muted))]">
+                    {x.status === 'sirada'
+                      ? 'Sırada — GPU açılıyor olabilir (~5 dk)'
+                      : x.status === 'calisiyor'
+                        ? `${x.message ?? 'Üretiliyor'} (%${Math.round(x.progress * 100)})`
+                        : x.status === 'hazir'
+                          ? 'Hazır — ses izine ekleniyor…'
+                          : x.status === 'hata'
+                            ? `${x.error ?? 'Başarısız'}${x.fix ? ` — ${x.fix}` : ''}`
+                            : x.status}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <VoiceGallery value={voice} onSelect={setVoice} defaultVoice={defVoice} onDefaultSaved={setDefVoice} rate={rate} compact mood={sub} withClones />
+          {cloneId ? (
+            <>
+              <p className="rounded-md bg-violet-500/10 px-2 py-1.5 text-[11px] text-violet-800 dark:text-violet-200">
+                Klon ses kendi GPU sunucumuzda üretilir: sunucu kapalıysa açılır (~5 dk) ve <b>ücretlidir</b>. İş yalnız aşağıdaki düğmeyle başlar; hazır olunca oynatma çizgisindeki yere ({fmt(t)}) kendiliğinden eklenir.
+              </p>
+              <button
+                type="button"
+                disabled={busy || text.trim().length < 3}
+                onClick={() => void startClone()}
+                className="flex items-center justify-center gap-2 rounded-md bg-violet-500 py-2 text-[13px] font-bold text-white disabled:opacity-40"
+              >
+                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Cpu className="h-4 w-4" />} Klon sesle üret (GPU · ücretli)
               </button>
-            ))}
-          </div>
-          <Slider label="Konuşma hızı" value={rate} min={0.8} max={1.3} step={0.05} onChange={setRate} show={(v) => `${v.toFixed(2).replace('.', ',')}×`} />
+            </>
+          ) : (
           <button
             type="button"
             disabled={busy || text.trim().length < 3}
@@ -1249,26 +1453,28 @@ function AudioTool({ d, onMusic, t, serverAction, onPick }: { d: Draft; onMusic:
           >
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mic className="h-4 w-4" />} Seslendir ve ekle
           </button>
+          )}
         </div>
       )}
-    </div>
+    </StudioSide>
   )
 }
 
-function TextTool({ onAdd }: { onAdd: (s: TextStyle) => void }) {
-  return (
+function TextTool({ onAdd, onPreset, selPreset }: { onAdd: (s: TextStyle) => void; onPreset: (p: TextPreset) => void; selPreset?: string | null }) {
+  const basics = (
     <div className="grid grid-cols-2 gap-2 p-2">
       {TEXT_STYLES.map((s) => (
-        <button key={s} type="button" onClick={() => onAdd(s)} className="flex aspect-video flex-col items-center justify-center gap-1 rounded-md border border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] p-2 hover:border-cyan-400">
+        <button key={s} type="button" onClick={() => onAdd(s)} className="flex aspect-video flex-col items-center justify-center gap-1 rounded-md border border-[rgb(var(--color-border))] bg-zinc-800 p-2 hover:border-cyan-400">
           <span className="max-w-full truncate text-[13px]" style={{ ...textLook({ style: s, color: '#FFFFFF' }), fontSize: 13 }}>
             {s === 'altbant' ? 'SON DAKİKA' : s === 'etiket' ? 'CANLI' : 'Başlık'}
           </span>
-          <span className="text-[11px] text-[rgb(var(--color-muted))]">{TEXT_STYLE_LABEL[s]}</span>
+          <span className="text-[11px] text-zinc-300">{TEXT_STYLE_LABEL[s]}</span>
         </button>
       ))}
       <p className="col-span-2 px-1 text-[11px] text-[rgb(var(--color-muted))]">Metin oynatma çizgisinde eklenir. Oynatıcıda sürükleyerek yerini, zaman çizelgesinde süresini değiştirin.</p>
     </div>
   )
+  return <TextPresetPanel side sideExtra={{ label: 'Temel stiller', node: basics }} onPick={onPreset} applyToSelected={selPreset !== undefined} activeId={selPreset ?? null} />
 }
 
 function TransitionTool({ clips, target, onApply }: { clips: VideoClip[]; target: VideoClip | null; onApply: (t: (typeof TRANSITIONS)[number], all: boolean) => void }) {
@@ -1315,6 +1521,12 @@ function AiTool() {
   return (
     <div className="flex flex-col gap-2 p-2">
       <p className="px-1 text-[11px] text-[rgb(var(--color-muted))]">AI ile hazır video üret (anlatım, seslendirme, görseller). Üretilen video Video Merkezi projelerinde açılır.</p>
+      <a href="/admin/video?sekme=reels" className="flex flex-col gap-0.5 rounded-md border border-cyan-400/60 bg-cyan-400/10 p-2.5 text-left hover:border-cyan-400">
+        <span className="flex items-center gap-1.5 text-[13px] font-bold text-[rgb(var(--color-text))]">
+          <Zap className="h-4 w-4 text-cyan-600 dark:text-cyan-300" /> Hızlı Reels
+        </span>
+        <span className="text-[11px] text-[rgb(var(--color-muted))]">Haberi seç, şablon ve sesle tek tıkla Reels (Medya stüdyosu › Hızlı Reels sekmesi).</span>
+      </a>
       {(
         [
           ['news', 'Haberden video', 'Haberi seç; AI anlatımı yazar, fotoğraf ve videoları dizer.'],
@@ -1500,13 +1712,32 @@ function TextInspector({ x, upd, total }: { x: TextItem; upd: (v: Partial<TextIt
     <>
       <Tabs items={[['text', 'Metin']]} value="text" onChange={() => undefined} />
       <div className="min-h-0 flex-1 overflow-y-auto">
+        {x.sticker && stickerOf(x.sticker) ? (
+          <Section title="Çıkartma">
+            <p className="text-[12px]">
+              <b>{stickerOf(x.sticker)!.label}</b> — değiştirmek için soldan Çıkartmalar'dan başka birini seçin.
+            </p>
+            <Slider label="Boyut" value={x.size} min={20} max={200} step={1} onChange={(v) => upd({ size: v })} />
+          </Section>
+        ) : null}
+        {x.sticker ? null : (<>
         <Section title="Yazı">
           <textarea value={x.text} onChange={(e) => upd({ text: e.target.value.slice(0, 300) })} rows={3} className={inputCls} />
         </Section>
         <Section title="Stil">
+          {textPreset(x.preset) ? (
+            <div className="flex items-center justify-between gap-2 rounded-md border border-cyan-400/60 bg-cyan-400/10 px-2 py-1.5 text-[12px]">
+              <span>
+                Yazı şablonu: <b>{textPreset(x.preset)!.label}</b>
+              </span>
+              <button type="button" onClick={() => upd({ preset: undefined })} className="text-[11px] font-semibold text-cyan-700 hover:underline dark:text-cyan-200">
+                Şablonu kaldır
+              </button>
+            </div>
+          ) : null}
           <div className="flex flex-wrap gap-1.5">
             {TEXT_STYLES.map((s) => (
-              <button key={s} type="button" onClick={() => upd({ style: s })} className={chip(x.style === s)}>
+              <button key={s} type="button" onClick={() => upd({ style: s, preset: undefined })} className={chip(x.style === s && !x.preset)}>
                 {TEXT_STYLE_LABEL[s]}
               </button>
             ))}
@@ -1520,6 +1751,7 @@ function TextInspector({ x, upd, total }: { x: TextItem; upd: (v: Partial<TextIt
             <input type="color" value={x.color} onChange={(e) => upd({ color: e.target.value.toUpperCase() })} aria-label="Özel renk" className="h-6 w-8 bg-transparent" />
           </div>
         </Section>
+        </>)}
         <Section title="Konum">
           <div className="grid grid-cols-2 gap-2">
             <Slider label="Yatay" value={x.x} min={0} max={1} step={0.01} onChange={(v) => upd({ x: v })} show={(v) => `%${Math.round(v * 100)}`} />
@@ -1888,7 +2120,7 @@ function SharePanelK({ projectId, renderKey }: { projectId: string; renderKey: s
           </div>
         </div>
       ) : (
-        <button type="button" disabled={!sel.length || busy} onClick={() => setConfirm(true)} className="flex items-center justify-center gap-2 rounded-md bg-white py-2 text-[12px] font-bold text-black disabled:opacity-40">
+        <button type="button" disabled={!sel.length || busy} onClick={() => setConfirm(true)} className="flex items-center justify-center gap-2 rounded-md bg-[rgb(var(--color-text))] py-2 text-[12px] font-bold text-[rgb(var(--color-bg))] disabled:opacity-40">
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Share2 className="h-4 w-4" />} Seçili hesaplarda paylaş
         </button>
       )}

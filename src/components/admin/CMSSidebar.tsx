@@ -87,6 +87,14 @@ function revealSoon(selector: string) {
 const COLLAPSE_KEY = 'cms_nav_collapsed_groups'
 /** VIDEO-MERKEZI: the whole sidebar folds to the 72 px icon rail (remembered per browser). */
 const RAIL_KEY = 'cms_nav_rail'
+/**
+ * MEDYA STÜDYOSU YAN MENÜ AYARI (8 Ara 2026): video / Reels / AI stüdyo sayfalarında çalışma alanı geniş olsun diye
+ * sol menü varsayılan olarak 72 px ikon şeridine iner. Buradaki aç/daralt tercihi ayrı anahtarda saklanır;
+ * sitenin geri kalanındaki menü tercihini değiştirmez.
+ */
+const MEDIA_RAIL_KEY = 'cms_nav_rail_media'
+const MEDIA_STUDIO_PATHS = ['/admin/video', '/admin/videos', '/admin/media-studio', '/admin/social/reels', '/admin/reklam-studyosu', '/admin/liste-studyosu', '/admin/teknoloji-studyosu', '/admin/etkinlik-studyosu', '/admin/karakter-studyosu', '/admin/ai-studyo']
+export const isMediaStudioPath = (pathname: string) => MEDIA_STUDIO_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`))
 
 interface NavItem {
   href: string
@@ -373,17 +381,21 @@ export function CMSSidebar() {
   const { can, loading: authLoading, user } = useCmsAuth()
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
   const [rail, setRail] = useState(false)
+  const media = isMediaStudioPath(pathname)
+  const railKey = media ? MEDIA_RAIL_KEY : RAIL_KEY
   useEffect(() => {
     try {
-      setRail(localStorage.getItem(RAIL_KEY) === '1')
+      const v = localStorage.getItem(railKey)
+      // medya stüdyosunda kayıt yoksa dar şerit; başka sayfalarda geniş menü
+      setRail(v === null ? media : v === '1')
     } catch {
-      // storage unavailable: full sidebar
+      setRail(media)
     }
-  }, [])
+  }, [railKey, media])
   const toggleRail = () =>
     setRail((v) => {
       try {
-        localStorage.setItem(RAIL_KEY, v ? '0' : '1')
+        localStorage.setItem(railKey, v ? '0' : '1')
       } catch {
         // ignore
       }
@@ -568,7 +580,7 @@ export function CMSSidebar() {
         <button
           type="button"
           onClick={toggleRail}
-          title={rail ? 'Menüyü genişlet' : 'Menüyü daralt'}
+          title={media ? (rail ? 'Medya stüdyosunda menüyü genişlet (yalnız stüdyo sayfaları)' : 'Medya stüdyosunda menüyü daralt (yalnız stüdyo sayfaları)') : rail ? 'Menüyü genişlet' : 'Menüyü daralt'}
           aria-label={rail ? 'Menüyü genişlet' : 'Menüyü daralt'}
           aria-pressed={rail}
           className="mb-1 hidden w-full items-center gap-3 rounded-[10px] px-3 py-2 text-xs text-slate-400 transition-colors hover:bg-white/[0.06] hover:text-white max-xl:justify-center xl:flex"

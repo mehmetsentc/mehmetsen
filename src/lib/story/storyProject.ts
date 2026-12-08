@@ -1116,11 +1116,19 @@ export type CaptionChunk = { start: number; end: number; words: TimedWord[] }
 export type TimedScene = { index: number; start: number; length: number; voiceStart: number; voiceSec: number; chunks: CaptionChunk[]; labelAt: number }
 export type StoryTimeline = { scenes: TimedScene[]; total: number }
 
+/** reels/wordAlign CAPTION_LEAD ile aynı (bu dosya tarayıcıda da çalıştığı için ses modülü içe aktarılmaz). */
+const CAPTION_LEAD = 0.06
+
 const wordWeight = (w: string) => [...w].length * (/\d/.test(w) ? 3 : 1) + 1
 
-/** Caption chunks of at most ~2 lines (≈ 48 characters), words timed by spoken weight. */
-export function captionChunks(text: string, highlights: string[], voiceStart: number, voiceSec: number, maxChars = 48): CaptionChunk[] {
+/**
+ * Caption chunks of at most ~2 lines (≈ 48 characters), words timed by spoken weight.
+ * KARAOKE-1: `wordStarts` (seslendirme WAV'ından ölçülen kelime başları, sn, WAV başına göre) verilirse
+ * kelimeler tahmin yerine sesin gerçek zamanında yanar; sayı tutmazsa eski tahmine düşülür.
+ */
+export function captionChunks(text: string, highlights: string[], voiceStart: number, voiceSec: number, maxChars = 48, wordStarts?: number[] | null): CaptionChunk[] {
   const words = wordsOf(text)
+  const measured = wordStarts && wordStarts.length === words.length ? wordStarts : null
   const hl = new Set(highlights.map(normWord))
   const w = words.map(wordWeight)
   const total = w.reduce((a, b) => a + b, 0) || 1
@@ -1128,7 +1136,7 @@ export function captionChunks(text: string, highlights: string[], voiceStart: nu
   const span = Math.max(0.3, voiceSec - 0.15)
   let acc = 0
   const timed: TimedWord[] = words.map((word, i) => {
-    const t = { word, start: span0 + (span * acc) / total, highlight: hl.has(normWord(word)) }
+    const t = { word, start: measured ? voiceStart + Math.max(0, measured[i] - CAPTION_LEAD) : span0 + (span * acc) / total, highlight: hl.has(normWord(word)) }
     acc += w[i]
     return t
   })
@@ -1151,14 +1159,14 @@ export function captionChunks(text: string, highlights: string[], voiceStart: nu
   return chunks
 }
 
-export function buildTimeline(scenes: Pick<StoryScene, 'text' | 'highlights'>[], voiceSec: number[], maxChars = 48): StoryTimeline {
+export function buildTimeline(scenes: Pick<StoryScene, 'text' | 'highlights'>[], voiceSec: number[], maxChars = 48, wordStarts?: Array<number[] | null>): StoryTimeline {
   const lens = segmentLengths(voiceSec)
   let s = 0
   const out: TimedScene[] = scenes.map((sc, i) => {
     const start = s
     const voiceStart = start + LEAD
     s += lens[i] - XF
-    const chunks = captionChunks(sc.text, sc.highlights, voiceStart, voiceSec[i], maxChars)
+    const chunks = captionChunks(sc.text, sc.highlights, voiceStart, voiceSec[i], maxChars, wordStarts?.[i])
     // the last chunk of a scene stays until the next scene's transition ends
     if (chunks.length) chunks[chunks.length - 1].end = start + lens[i] - (i === scenes.length - 1 ? 0 : XF / 2)
     return { index: i, start, length: lens[i], voiceStart, voiceSec: voiceSec[i], chunks, labelAt: start + 0.35 }

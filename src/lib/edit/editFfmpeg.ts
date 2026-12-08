@@ -8,6 +8,7 @@
  * are mixed in, and the nahaber.com closing card is appended unless switched off.
  * Output: H.264 High yuv420p 30 fps, AAC 128 k 48 kHz stereo, moov first.
  */
+import { effectFilter } from './videoEffects'
 import { CLOSING_MS, clipMs, timeline, type AudioItem, type TextItem, type VideoClip } from './editProject'
 
 export interface BuildClip {
@@ -201,7 +202,13 @@ export function editFfmpegArgs(a: BuildInput): string[] {
     if (c.animIn === 'fade') post.push('fade=t=in:st=0:d=0.4')
     if (c.animOut === 'fade') post.push(`fade=t=out:st=${Math.max(0, D - 0.4).toFixed(3)}:d=0.4`)
     post.push('format=yuv420p', 'setsar=1', 'fps=30')
-    f.push(`[bg${i}][fg${i}]overlay=x='(W-w)/2+${c.posX}*W/2':y='(H-h)/2+${c.posY}*H/2':eval=init,${post.join(',')}[v${i}]`)
+    // VİDEO EFEKTİ: klip tuvale yerleştikten sonra (t = klibin başı)
+    const fx = effectFilter(c.effect, `o${i}`, `e${i}`, W, H, `fx${i}`)
+    if (fx) {
+      f.push(`[bg${i}][fg${i}]overlay=x='(W-w)/2+${c.posX}*W/2':y='(H-h)/2+${c.posY}*H/2':eval=init,${post.slice(0, 2).join(',')}[o${i}]`)
+      f.push(fx)
+      f.push(`[e${i}]${post.slice(2).join(',')}[v${i}]`)
+    } else f.push(`[bg${i}][fg${i}]overlay=x='(W-w)/2+${c.posX}*W/2':y='(H-h)/2+${c.posY}*H/2':eval=init,${post.join(',')}[v${i}]`)
     // audio of the clip
     const ad = D.toFixed(3)
     if (bc.kind === 'video' && bc.hasAudio && !c.mute && c.volume > 0) {

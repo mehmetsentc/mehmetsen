@@ -145,7 +145,19 @@ export function AiStudio() {
     if (!r.ok) return toast.error(r.error)
     setSt(r.data)
     if (r.data.stopped) toast(`GPU kapatıldı: ${r.data.stopped}`)
+    // Kurgu → YZ avatar → «Konuştur»: ?avatar=<hazır id> ya da ?karakter=<id> ile avatar seçili açılır (iş başlatmaz)
+    if (!deepLinked.current && typeof window !== 'undefined') {
+      deepLinked.current = true
+      const q = new URLSearchParams(window.location.search)
+      const av = q.get('avatar')
+      const ch = q.get('karakter')
+      const c = ch ? r.data.characters?.find((x) => x.id === ch) : null
+      if (c) setPortrait({ path: c.path, preview: c.url })
+      else if (av && r.data.avatars?.some((a) => a.id === av)) setPresetId(av)
+      if (c || av) setTab('avatar')
+    }
   }, [])
+  const deepLinked = useRef(false)
 
   // Uzun işler için seyrek yoklama: iş varken 15 sn, yokken 60 sn
   const active = st?.jobs.some((j) => j.status === 'sirada' || j.status === 'calisiyor') || (st?.gpu && st.gpu.status !== 'kapali')

@@ -23,12 +23,16 @@ import { ReelLibraryPanel } from './ReelLibraryPanel'
 import { GENDER_TEXT, reelsCall, reelsJob, voiceLabel, type VoicesResponse } from './reelsApi'
 import { PresenterCharacterPicker } from './PresenterCharacterPicker'
 import { TtsUsageMeters } from './TtsUsageMeters'
-import { REEL_TEMPLATES, defaultTemplateFor, isReelTemplateId, recommendTemplate, reelTemplate, templateHasVoice, type ReelTemplateId } from '@/lib/reels/reelTemplates'
+import { ReelEffectPicker } from '@/components/admin/video/EffectPanel'
+import { HoverClip } from '@/components/admin/video/HoverClip'
+import { ReelStickerPicker } from '@/components/admin/video/StickerPanel'
+import { REEL_TEMPLATES, defaultTemplateFor, templateEffect, isReelTemplateId, recommendTemplate, reelTemplate, templateHasVoice, type ReelTemplateId } from '@/lib/reels/reelTemplates'
+import { parseCategoryRecipes, reelStickerFor, resolveCategoryRecipe } from '@/lib/reels/categoryRecipe'
 import { avoidIncidentFootage } from '@/lib/social/sensitiveNews'
 import { TemplatePresetPanel, type PresetValues } from './TemplatePresetPanel'
 import { BUILTIN_PRESETS, templateDefaultId, type TemplatePreset } from '@/lib/reels/templatePresets'
 import { categoryLook, LOOK_LABEL } from '@/lib/reels/categoryLook'
-import { GALLERY_GROUPS, galleryGroupOf } from '@/lib/reels/templateGallery'
+import { GALLERY_GROUPS, galleryGroupOf, templateClipUrl, templatePreviewUrl } from '@/lib/reels/templateGallery'
 
 // ── types ────────────────────────────────────────────────────────────────────
 type NewsPick = {
@@ -321,14 +325,17 @@ function TemplatePicker({ value, onChange, suggested, lookLabel }: { value: 'aut
                     aria-checked={on}
                     title={`${t.label}${silent ? ' · seslendirme yok' : ''}\n${t.description}`}
                     onClick={() => onChange(t.id)}
-                    className={cn('relative flex min-h-[62px] flex-col items-center justify-center gap-1.5 rounded-xl border px-1.5 py-2 text-center transition', on ? 'border-red-500/70 bg-red-500/[0.06]' : 'border-[rgb(var(--color-border))] hover:border-slate-400/60 hover:bg-slate-500/[0.04]')}
+                    className={cn('group relative flex flex-col overflow-hidden rounded-xl border text-left transition', on ? 'border-red-500 ring-2 ring-red-500/60' : 'border-[rgb(var(--color-border))] hover:border-slate-400/70')}
                   >
-                    <span className={cn('flex h-7 w-7 items-center justify-center rounded-lg', on ? 'bg-red-600 text-white' : 'bg-slate-500/10 text-[rgb(var(--color-fg))] opacity-80')}>
-                      <Icon className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                    <span className="relative block aspect-[9/16] w-full overflow-hidden bg-slate-800">
+                      {/* gerçek render motorundan örnek kare; yüklenemezse simge kalır */}
+                      <span className="absolute inset-0 flex items-center justify-center text-white/70"><Icon className="h-6 w-6" strokeWidth={1.75} aria-hidden="true" /></span>
+                      <HoverClip poster={templatePreviewUrl(t.id)} clip={templateClipUrl(t.id)} alt="" className="absolute inset-0" />
+                      {silent ? <span className="absolute right-1 top-1 rounded-full bg-black/55 p-0.5"><VolumeX className="h-3 w-3 text-white" aria-label="Seslendirme yok" /></span> : null}
+                      {t.id === suggested && !on ? <span className="absolute left-1 top-1 rounded bg-red-600 px-1 text-[9px] font-bold text-white">Öneri</span> : null}
+                      {on ? <span className="absolute left-1 top-1 rounded-full bg-red-600 p-0.5"><Check className="h-3 w-3 text-white" /></span> : null}
                     </span>
-                    <span className="line-clamp-2 w-full text-[11px] font-semibold leading-tight">{t.label}</span>
-                    {silent ? <VolumeX className="absolute right-1.5 top-1.5 h-3 w-3 text-[rgb(var(--color-muted))]" aria-label="Seslendirme yok" /> : null}
-                    {t.id === suggested && !on ? <span className="absolute left-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-red-500" aria-label="Önerilen" /> : null}
+                    <span className={cn('line-clamp-2 block px-1.5 py-1 text-[11px] font-semibold leading-tight', on && 'text-red-600')}>{t.label}</span>
                   </button>
                 )
               })}
@@ -346,7 +353,7 @@ function TemplatePicker({ value, onChange, suggested, lookLabel }: { value: 'aut
         </button>
       </div>
       <p className="flex items-center gap-1 text-[10px] text-[rgb(var(--color-muted))]">
-        <VolumeX className="h-3 w-3" /> seslendirme yok · <span className="h-1.5 w-1.5 rounded-full bg-red-500" /> bu habere önerilen · ayrıntı için üzerine gelin
+        <VolumeX className="h-3 w-3" /> seslendirme yok · «Öneri» bu habere önerilen · görüntüler aynı örnek haberden gerçek şablon çıktısıdır (temsilî AI görseli)
       </p>
     </Section>
   )
@@ -398,6 +405,9 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
   const [layout, setLayout] = useState('dinamik')
   // REELS-T1: reel template ('auto' = suggested by the story)
   const [template, setTemplate] = useState<'auto' | 'none' | ReelTemplateId>('auto')
+  /** VİDEO EFEKTİ: '' = şablonun varsayılanı · 'none' = efektsiz */
+  const [effect, setEffect] = useState('')
+  const [sticker, setSticker] = useState('')
   // ŞABLON AYARLARI: hazır / kayıtlı tasarımlar, seçili olan ve konuşma hızı
   const [presets, setPresets] = useState<TemplatePreset[]>(BUILTIN_PRESETS)
   const [presetId, setPresetId] = useState('')
@@ -605,9 +615,16 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
   // Standart Haber, yoksa kategori kartı (hassas haberde sunucu yine karta düşebilir). Önceden burada
   // hep «kategori kartı» gösteriliyordu ama sunucu Standart Haber üretiyordu.
   // KATEGORİ KURALI (Aralık 2026): düğmedeki şablon adı sunucunun otomatik seçimiyle aynı (defaultTemplateFor)
+  // KATEGORİ ÖNERİSİ (8 Ara): Ayarlar › Kategori önerileri — sunucudaki sırayla aynı (hassas haber öneriyi geçer)
+  const recipe = picked ? resolveCategoryRecipe(picked.category || null, parseCategoryRecipes(voices?.settings.categoryRecipes)) : null
   const autoRule = template === 'auto' && !(mode === 'upload' && ownVideo) && !!picked && picked.mediaOk
-    ? defaultTemplateFor({ videos: picked.hasVideo && picked.videoKind !== 'youtube' && picked.videoKind !== 'embed' ? 1 : 0, photos: picked.imageUrl ? 1 : 0, sensitive: avoidIncidentFootage({ title: picked.title }), categoryId: picked.category || null }).template
+    ? (() => {
+        const m = { videos: picked.hasVideo && picked.videoKind !== 'youtube' && picked.videoKind !== 'embed' ? 1 : 0, photos: picked.imageUrl ? 1 : 0, sensitive: avoidIncidentFootage({ title: picked.title }), categoryId: picked.category || null }
+        if (!m.sensitive && recipe && recipe.from.template !== 'sistem' && recipe.template !== 'auto') return recipe.template !== 'teknoloji' && m.videos + m.photos < 1 ? 'kart' : recipe.template
+        return defaultTemplateFor(m).template
+      })()
     : null
+  const recipeEffect = template === 'auto' && recipe && recipe.from.effect !== 'sistem' && recipe.effect !== 'template' ? (recipe.effect === 'none' ? null : recipe.effect) : undefined
   const autoStandard = !!autoRule && autoRule !== 'kart'
   const categoryCard = template === 'auto' && !(mode === 'upload' && ownVideo) && !autoStandard
   const effectiveTpl: ReelTemplateId | null = categoryCard ? null : autoStandard ? (autoRule as ReelTemplateId) : template === 'auto' ? suggestedTpl : template === 'none' ? null : template
@@ -624,6 +641,8 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
     cover,
     layout,
     template: template === 'none' ? null : template,
+    effect: effect || null,
+    sticker: sticker || null,
     videoItemId: mode === 'upload' && ownVideo ? ownVideo.id : null,
     musicTrackId: musicTrackId || null,
     rate: rate !== 1 ? rate : null,
@@ -703,7 +722,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
   const videoUrl = mode === 'digest' ? digest?.url : result?.url
 
   return (
-    <div className="flex h-[calc(100vh-7rem)] min-h-[640px] flex-col overflow-hidden rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))]">
+    <div className="flex min-h-[640px] flex-col overflow-hidden rounded-2xl lg:h-[calc(100vh-7rem)] border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))]">
       {/* top bar */}
       <div className="flex flex-wrap items-center gap-3 border-b border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-4 py-2.5">
         {lockedMode ? (
@@ -761,7 +780,8 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
           <StoryStudioPro initialNewsId={storyNews?.newsId ?? null} initialStyle={storyNews?.style ?? null} onNewsConsumed={() => setStoryNews(null)} />
         </div>
       ) : (
-        <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-auto p-3 lg:grid-cols-[320px_minmax(0,1fr)_380px] lg:overflow-hidden">
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-auto p-2 sm:p-3 md:grid-cols-[minmax(260px,300px)_minmax(0,1fr)] md:[&>*:nth-child(3)]:col-span-2 lg:grid-cols-[300px_minmax(0,1fr)_360px] lg:overflow-hidden lg:[&>*:nth-child(3)]:col-span-1 2xl:grid-cols-[360px_minmax(0,1fr)_440px]">
+          {/* EKRAN YERLEŞİMİ: mobil tek sütun · tablet iki sütun (ayarlar alta yayılır) · bilgisayar üç sütun · büyük ekran geniş sütunlar */}
           {/* LEFT — news */}
           <section className="flex min-h-[320px] flex-col overflow-hidden rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]">
             <div className="space-y-2 border-b border-[rgb(var(--color-border))] p-3">
@@ -1051,6 +1071,8 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                     <AiBrollBox key={picked.newsId} newsId={picked.newsId} hasOwnVideo={picked.videoKind === 'file'} onChange={() => setResult(null)} />
                   ) : null}
                   <TemplatePicker value={template} onChange={chooseTemplate} suggested={suggestedTpl} lookLabel={categoryCard && picked ? LOOK_LABEL[categoryLook({ categoryId: picked.category, breaking: false, place: picked.city }).id] : null} />
+                  <ReelEffectPicker value={effect} templateDefault={recipeEffect !== undefined ? recipeEffect : effectiveTpl ? templateEffect(effectiveTpl) : null} onChange={(v) => (setEffect(v), setResult(null))} />
+                  <ReelStickerPicker value={sticker} autoId={picked ? reelStickerFor({ recipe: recipe?.sticker, categoryId: picked.category || null, sensitive: avoidIncidentFootage({ title: picked.title }) }) : null} onChange={(v) => (setSticker(v), setResult(null))} />
                   <TemplatePresetPanel
                     presets={presets}
                     onPresets={setPresets}

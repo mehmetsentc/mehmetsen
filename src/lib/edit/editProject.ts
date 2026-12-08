@@ -6,6 +6,10 @@
  * (bkz. editRender.ts); tarayıcı yalnız yaklaşık önizleme yapar.
  */
 
+import { isStickerId } from './stickers'
+import { isTextPresetId } from './textPresets'
+import { isVideoEffectId } from './videoEffects'
+
 export const EDIT_PROJECTS = 'editProjects'
 
 export const ASPECTS = ['9:16', '16:9', '1:1', '4:5', '4:3', 'original'] as const
@@ -74,6 +78,8 @@ export interface VideoClip {
   transition: Transition
   animIn: ClipAnim
   animOut: ClipAnim
+  /** VİDEO EFEKTİ (videoEffects.ts) */
+  effect?: string
 }
 
 export const TEXT_STYLES = ['baslik', 'altyazi', 'altbant', 'etiket', 'sade'] as const
@@ -92,6 +98,10 @@ export interface TextItem {
   /** font size in px at a 1080-px short side */
   size: number
   color: string
+  /** YAZI ŞABLONU (textPresets.ts); varsa `style` yerine bu görünüm çizilir */
+  preset?: string
+  /** ÇIKARTMA (stickers.ts); varsa yazı yerine çıkartma çizilir, `size` = yüksekliği, `text` = adı */
+  sticker?: string
 }
 
 export type AudioKind = 'music' | 'voice'
@@ -293,6 +303,7 @@ export function parseClip(raw: unknown, assets: EditAsset[]): Parsed<VideoClip> 
       transition: pick(o.transition, TRANSITIONS, 'none'),
       animIn: pick(o.animIn, ['none', 'fade', 'zoom'] as const, 'none'),
       animOut: pick(o.animOut, ['none', 'fade', 'zoom'] as const, 'none'),
+      ...(isVideoEffectId(o.effect) ? { effect: o.effect } : {}),
     },
   }
 }
@@ -307,7 +318,7 @@ export function parseText(raw: unknown): Parsed<TextItem> {
   if (!Number.isFinite(s) || !Number.isFinite(e) || e - s < 300) return bad('texts.range', 'Metin en az 0,3 sn görünmeli')
   return {
     ok: true,
-    value: { id: o.id, text, startMs: s, endMs: e, style: pick(o.style, TEXT_STYLES, 'altyazi'), x: num(o.x, 0.5, 0, 1), y: num(o.y, 0.8, 0, 1), size: Math.round(num(o.size, 64, 20, 200)), color: typeof o.color === 'string' && COLOR_RE.test(o.color) ? o.color : '#FFFFFF' },
+    value: { id: o.id, text, startMs: s, endMs: e, style: pick(o.style, TEXT_STYLES, 'altyazi'), x: num(o.x, 0.5, 0, 1), y: num(o.y, 0.8, 0, 1), size: Math.round(num(o.size, 64, 20, 200)), color: typeof o.color === 'string' && COLOR_RE.test(o.color) ? o.color : '#FFFFFF', ...(isTextPresetId(o.preset) ? { preset: o.preset } : {}), ...(isStickerId(o.sticker) ? { sticker: o.sticker } : {}) },
   }
 }
 

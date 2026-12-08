@@ -66,6 +66,10 @@ export type ReelInput = {
   musicVolume?: number
   /** editör «Müziksiz» dedi: hiçbir yedek kural müzik eklemez */
   musicOff?: boolean
+  /** VİDEO EFEKTİ (edit/videoEffects.ts): şablonun varsayılanı ya da stüdyoda seçilen; tüm videoya */
+  effect?: string | null
+  /** ÇIKARTMA (stickers.ts): sağ üst köşe, 0,5 sn'de belirir */
+  sticker?: string | null
   /** «Yapay zekâ seslendirmesi» etiketi; false = gösterme (varsayılan: seslendirme varsa gösterilir) */
   aiVoiceLabel?: boolean
 }
@@ -177,6 +181,7 @@ export async function renderReel(input: ReelInput, opts: { root?: string; budget
     const enc = spawnEncoder(ffmpeg, {
       voice: voicePath, bed: input.musicFile ?? bedPath(root, music), fx: fxPath,
       filter: audioFilterGraph(tl.voiceStart, input.musicFile ? input.musicVolume ?? 0.9 : music ? 0.9 : 0, { total: tl.total }), total: tl.total, out: outPath,
+      effect: input.effect ?? null, sticker: input.sticker ?? null,
     })
 
     const { canvas, ctx } = newCanvas()

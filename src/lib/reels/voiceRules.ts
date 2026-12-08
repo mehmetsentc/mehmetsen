@@ -37,6 +37,10 @@ export type ReelVoiceSettings = {
   voiceTones?: VoiceToneOverrides
   /** Otomatik haber videolarında varsayılan sunucu karakter (Karakter Stüdyosu, onaylı) */
   presenterCharacterId?: string | null
+  /** Hızı seslendirme tarzına göre hafif ayarla (spor biraz canlı, vefat biraz sakin). Varsayılan kapalı = herkes aynı hız. */
+  toneRates?: boolean
+  /** KATEGORİ ÖNERİLERİ: kategori → { şablon, efekt, müzik } (categoryRecipe.ts) */
+  categoryRecipes?: Record<string, { template?: string; effect?: string; music?: string; sticker?: string }>
   updatedAt?: number | null
   updatedBy?: string | null
 }
@@ -84,9 +88,51 @@ export function parseVoiceSettings(raw: unknown): ReelVoiceSettings {
     cityBranding: parseCityBranding(r.cityBranding),
     voiceTones: parseVoiceToneOverrides(r.voiceTones),
     presenterCharacterId: typeof r.presenterCharacterId === 'string' && /^ch[a-f0-9]{16}$/.test(r.presenterCharacterId) ? r.presenterCharacterId : null,
+    toneRates: r.toneRates === true,
+    categoryRecipes: parseRecipesLoose(r.categoryRecipes),
     updatedAt: typeof r.updatedAt === 'number' ? r.updatedAt : null,
     updatedBy: typeof r.updatedBy === 'string' ? r.updatedBy : null,
   }
+}
+
+// categoryRecipe.ts reelTemplates'e bağlı (ağır); burada yalnız biçim denetimi, geçerlilik categoryRecipe.parseCategoryRecipes'te
+function parseRecipesLoose(raw: unknown): Record<string, { template?: string; effect?: string; music?: string; sticker?: string }> {
+  const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
+  const out: Record<string, { template?: string; effect?: string; music?: string; sticker?: string }> = {}
+  const ok = (v: unknown) => typeof v === 'string' && /^[a-z0-9_-]{2,32}$/.test(v)
+  for (const [k, v] of Object.entries(r).slice(0, 300)) {
+    if (!/^[a-z0-9-]{2,40}$/.test(k) || !v || typeof v !== 'object') continue
+    const o = v as Record<string, unknown>
+    const rec = {
+      ...(ok(o.template) ? { template: o.template as string } : {}),
+      ...(ok(o.effect) ? { effect: o.effect as string } : {}),
+      ...(o.music === 'auto' || o.music === 'on' || o.music === 'off' ? { music: o.music } : {}),
+      ...(ok(o.sticker) ? { sticker: o.sticker as string } : {}),
+    }
+    if (Object.keys(rec).length) out[k] = rec
+  }
+  return out
+}
+
+/** Hız ön ayarları (Google speakingRate). 1,0 = sesin doğal hızı. */
+export const RATE_PRESETS = [
+  { id: 'sakin', label: 'Sakin', rate: 0.95 },
+  { id: 'standart', label: 'Standart', rate: 1.0 },
+  { id: 'canli', label: 'Canlı', rate: 1.05 },
+] as const
+
+/**
+ * Haber videosunun konuşma hızı. Öncelik: stüdyoda bu video için seçilen hız > ayarlardaki varsayılan hız > 1,0.
+ * toneRates açıksa ve hız elle seçilmediyse tarzın çarpanı yarı etkiyle uygulanır (ör. spor 1,08 → +%4),
+ * sonuç 0,92–1,10 aralığında tutulur: 3 Ara'daki «sunucu hızlı konuşuyor» şikâyeti (1,13) tekrar olmaz.
+ */
+export function speechRateFor(input: { studio?: number | null; settingsRate?: number | null; toneFactor?: number | null; toneRates?: boolean }): number {
+  const studio = input.studio != null ? clampRate(input.studio) : null
+  if (studio != null) return studio
+  const base = clampRate(input.settingsRate ?? STANDARD_SPEECH_RATE) ?? STANDARD_SPEECH_RATE
+  if (!input.toneRates || !input.toneFactor || !Number.isFinite(input.toneFactor)) return base
+  const r = base * (1 + (input.toneFactor - 1) / 2)
+  return Math.round(Math.min(1.1, Math.max(0.92, r)) * 100) / 100
 }
 
 export function resolveReelVoice(input: {

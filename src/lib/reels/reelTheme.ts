@@ -5,11 +5,15 @@ import 'server-only'
  * plumbing shared by the single-story reel (renderReel) and the multi-story
  * «Günün Öne Çıkanları» reel (renderDigest).
  */
+import { reelEffectGraph } from '@/lib/edit/videoEffects'
+import { drawSticker, setStickerPath2D, sticker as stickerOf, stickerBox } from '@/lib/edit/stickers'
+import { writeFileSync } from 'node:fs'
+import { PRESET_EXTRA_FONT_FILE, PRESET_FONT_FAMILY, type FontKey } from '@/lib/edit/textPresets'
 import { spawn } from 'node:child_process'
 import { logoFilterPrefix } from './watermark'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
-import { createCanvas, GlobalFonts, loadImage, type Canvas, type Image, type SKRSContext2D } from '@napi-rs/canvas'
+import { createCanvas, GlobalFonts, loadImage, Path2D, type Canvas, type Image, type SKRSContext2D } from '@napi-rs/canvas'
 import { REEL_FPS, REEL_H, REEL_W, ease } from './timeline'
 
 export type ReelMedia =
@@ -35,6 +39,8 @@ export const STYLE_ACCENT: Record<ReelStyle, string> = {
 }
 export const FONT_XB = 'NaHaberInterXB'
 export const FONT_MD = 'NaHaberInterMD'
+/** yazı şablonları (edit/textPresets.ts) */
+export const FONT_BLACK = 'NaHaberInterBlack'
 /** Haber tarzı şablonlar (Akış / Vurgu / Gazete) */
 export const FONT_ANTON = 'NaHaberAnton'
 export const FONT_CASLON = 'NaHaberCaslon'
@@ -56,6 +62,9 @@ export function ensureFonts(root: string): void {
   const dir = path.join(root, 'src/lib/reels/assets/fonts')
   GlobalFonts.registerFromPath(path.join(dir, 'Inter-ExtraBold.ttf'), FONT_XB)
   GlobalFonts.registerFromPath(path.join(dir, 'Inter-Medium.ttf'), FONT_MD)
+  GlobalFonts.registerFromPath(path.join(dir, 'Inter-Black.ttf'), FONT_BLACK)
+  // yazı şablonları için Google yazı tipleri (edit/textPresets.ts)
+  for (const [k, f] of Object.entries(PRESET_EXTRA_FONT_FILE)) if (f) GlobalFonts.registerFromPath(path.join(dir, f), PRESET_FONT_FAMILY[k as FontKey])
   GlobalFonts.registerFromPath(path.join(dir, 'Anton-Regular.ttf'), FONT_ANTON)
   GlobalFonts.registerFromPath(path.join(dir, 'LibreCaslonText-Regular.ttf'), FONT_CASLON)
   GlobalFonts.registerFromPath(path.join(dir, 'LibreCaslonText-Bold.ttf'), FONT_CASLON_B)
@@ -768,16 +777,58 @@ export function writeFrame(stdin: NodeJS.WritableStream, data: Buffer): Promise<
   })
 }
 
+/**
+ * ÇIKARTMA (8 Ara 2026): haber videosunun sağ üst köşesine konuya göre çıkartma. Tam kare saydam PNG
+ * bir kez çizilir, ffmpeg'de 0,5 sn'de belirerek bindirilir (kare kare çizim yükü yok).
+ */
+export function writeReelStickerPng(id: string | null | undefined, dir: string): string | null {
+  const s = stickerOf(id)
+  if (!s) return null
+  try {
+    ensureFonts(process.cwd())
+    setStickerPath2D(Path2D)
+    const cv = createCanvas(REEL_W, REEL_H)
+    const g = cv.getContext('2d') as unknown as CanvasRenderingContext2D
+    const size = s.w > 150 ? 84 : 150
+    const b = stickerBox(s, size)
+    drawSticker(g, s.id, { cx: REEL_W - 48 - b.w / 2, cy: 190 + b.h / 2, size })
+    const file = path.join(dir, `stk-${s.id}-${process.pid}-${Date.now() % 1e6}.png`)
+    writeFileSync(file, cv.encodeSync('png'))
+    return file
+  } catch (e) {
+    console.warn('[reels] çıkartma çizilemedi:', e instanceof Error ? e.message : e)
+    return null
+  }
+}
+
+/** Görüntü son işlem zinciri: efekt (videoEffects) → çıkartma bindirme. map = ffmpeg -map değeri. */
+export function reelVideoPost(effect: string | null | undefined, stickerPng: string | null | undefined): { graph: string | null; map: string } {
+  const parts: string[] = []
+  let cur = '0:v'
+  const vfx = reelEffectGraph(effect, cur, 'vfx', REEL_W, REEL_H)
+  if (vfx) {
+    parts.push(vfx)
+    cur = 'vfx'
+  }
+  if (stickerPng) {
+    const f = stickerPng.replace(/\\/g, '/').replace(/'/g, '')
+    parts.push(`movie='${f}':loop=0,setpts=N/${REEL_FPS}/TB,format=rgba,fade=t=in:st=0.5:d=0.35:alpha=1[stk];[${cur}][stk]overlay=0:0:eof_action=pass,format=yuv420p[vstk]`)
+    cur = 'vstk'
+  }
+  return { graph: parts.length ? parts.join(';') : null, map: cur === '0:v' ? '0:v' : `[${cur}]` }
+}
+
 /** Spawn the H.264/AAC encoder: stdin = RGBA frames, voice + looped bed + fx mixed by `filter`. */
-export function spawnEncoder(ffmpeg: string, a: { voice: string; bed: string | null; fx: string; filter: string; total: number; out: string; bedStart?: number }) {
+export function spawnEncoder(ffmpeg: string, a: { voice: string; bed: string | null; fx: string; filter: string; total: number; out: string; bedStart?: number; effect?: string | null; sticker?: string | null }) {
+  const post = reelVideoPost(a.effect, writeReelStickerPng(a.sticker, path.dirname(a.out)))
   const enc = spawn(ffmpeg, [
     '-v', 'error', '-y',
     '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${REEL_W}x${REEL_H}`, '-r', String(REEL_FPS), '-i', '-',
     '-i', a.voice,
     ...(a.bed ? ['-stream_loop', '-1', ...(a.bedStart && a.bedStart > 0 ? ['-ss', a.bedStart.toFixed(2)] : []), '-i', a.bed] : ['-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=mono']),
     '-i', a.fx,
-    '-filter_complex', a.filter,
-    '-map', '0:v', '-map', '[a]', '-t', a.total.toFixed(3),
+    '-filter_complex', post.graph ? `${a.filter};${post.graph}` : a.filter,
+    '-map', post.map, '-map', '[a]', '-t', a.total.toFixed(3),
     '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p',
     '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', a.out,
   ], { stdio: ['pipe', 'ignore', 'pipe'] })

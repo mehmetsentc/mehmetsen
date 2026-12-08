@@ -336,6 +336,31 @@ export function isReelTemplateId(v: unknown): v is ReelTemplateId {
   return typeof v === 'string' && BY_ID.has(v as ReelTemplateId)
 }
 
+/**
+ * ŞABLON EFEKTİ (Aralık 2026): şablonun varsayılan video efekti (edit/videoEffects.ts).
+ * Sakin / ciddi şablonlarda efekt yok; stüdyoda «Efekt» seçimi bunu değiştirir ya da kapatır.
+ */
+export const TEMPLATE_EFFECT: Partial<Record<ReelTemplateId, string>> = {
+  sondakika: 'flas-giris',
+  spor: 'zoom-vurus',
+  skor: 'zoom-vurus',
+  manset: 'zoom-vurus',
+  akis: 'zoom-vurus',
+  akis_muzikli: 'zoom-vurus',
+  vurgu: 'flas-giris',
+  vurgu_muzikli: 'flas-giris',
+  magazin: 'parlama',
+  teknoloji: 'glitch',
+  kesif: 'sicak-isik',
+  rota: 'sicak-isik',
+  kartpostal: 'sicak-isik',
+  dosya: 'film-greni',
+  gazete: 'film-greni',
+  gazete_muzikli: 'film-greni',
+  sahadan: 'zoom-vurus',
+}
+export const templateEffect = (id: ReelTemplateId): string | null => TEMPLATE_EFFECT[id] ?? null
+
 export function reelTemplate(id: ReelTemplateId): ReelTemplate {
   return BY_ID.get(id)!
 }

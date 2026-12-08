@@ -22,14 +22,15 @@ import { readingSeconds, type ReelAudioMode, type ReelTextStyle } from './reelTe
 import {
   FONT_MD, FONT_XB, RED, SAFE, STYLE_ACCENT, WHITE,
   audioDir, bedPath, brandBackground, clamp01, drawCover, ensureFonts, loadBrand, newCanvas,
-  resolveFfmpegPath, resolveMusic, roundRectPath, span, videoFrames, brandWord, drawAiVoiceBadge, brandWordWidth, signatureBrand, miniEndCard,
+  resolveFfmpegPath, resolveMusic, roundRectPath, span, videoFrames, brandWord, drawAiVoiceBadge, brandWordWidth, signatureBrand, miniEndCard, reelVideoPost, writeReelStickerPng,
   type Brand, type ReelOutro, type ReelStyle,
 } from './reelTheme'
 import type { ReelInput, ReelResult } from './renderReel'
 import { focusOf } from './renderCategory'
 import { summaryOptions } from './headlineCard'
 import { sentencesOf } from './director'
-import { drawNewsStyle, flashAlpha, isNewsStyle, slideTransitionOf, transitionSeconds, wordChunks, type SlideTransition } from './newsStyles'
+import { drawNewsStyle, flashAlpha, isNewsStyle, slideTransitionOf, transitionSeconds, wordChunks, type CaptionWindow, type SlideTransition } from './newsStyles'
+import { alignWordsToWav, CAPTION_LEAD } from './wordAlign'
 import { CERCEVE_BOX, drawExtraStyle, extraChunking, extraHeadStays, extraPalette, isExtraStyle, TEKNO_CARD } from './newsStyles2'
 import { DOSYA_BOX, KARTPOSTAL_BOX } from './newsStyles3'
 import { WATERMARK as STORY_WATERMARK } from '@/lib/story/storyFfmpeg'
@@ -110,6 +111,26 @@ export function captionWindows(chunks: string[], voiceStart: number, voiceSec: n
     acc += text.length
     return { text, start, end: voiceStart + (voiceSec * acc) / total }
   })
+}
+
+/**
+ * KARAOKE-1: seslendirmeden ölçülen kelime zamanlarıyla altyazı pencereleri. `words` tüm parçaların
+ * kelimeleri sırayla, WAV başına göre saniye. Sayı tutmazsa null (çağıran orantılı pencereye düşer).
+ */
+export function measuredWindows(chunks: string[], words: Array<{ start: number; end: number }>, voiceStart: number, voiceEnd: number): CaptionWindow[] | null {
+  const per = chunks.map((c) => c.replace(/\s+/g, ' ').trim().split(' ').filter(Boolean).length)
+  if (!chunks.length || per.reduce((a, b) => a + b, 0) !== words.length) return null
+  const out: CaptionWindow[] = []
+  let k = 0
+  chunks.forEach((text, i) => {
+    const ws = words.slice(k, k + per[i]!).map((w) => Math.max(voiceStart, voiceStart + w.start - CAPTION_LEAD))
+    k += per[i]!
+    out.push({ text, start: ws[0] ?? voiceStart, end: voiceEnd, wordStarts: ws })
+  })
+  // her pencere bir sonrakinin ilk kelimesine kadar kalır
+  for (let i = 0; i + 1 < out.length; i++) out[i]!.end = Math.max(out[i]!.start + 0.3, out[i + 1]!.start)
+  if (out.length) out[0]!.start = Math.min(out[0]!.start, voiceStart)
+  return out
 }
 
 /** Duration + audio presence of a local file or URL (ffmpeg -i banner). */
@@ -484,7 +505,8 @@ function drawWatermark(ctx: SKRSContext2D, img: Image, t: number): void {
   ctx.restore()
 }
 
-function spawnDynamicEncoder(ffmpeg: string, a: { voice: string; bed: string | null; fx: string; media: string | null; filter: string; total: number; out: string }) {
+function spawnDynamicEncoder(ffmpeg: string, a: { voice: string; bed: string | null; fx: string; media: string | null; filter: string; total: number; out: string; effect?: string | null; sticker?: string | null }) {
+  const post = reelVideoPost(a.effect, writeReelStickerPng(a.sticker, path.dirname(a.out)))
   const enc = spawn(ffmpeg, [
     '-v', 'error', '-y',
     '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${REEL_W}x${REEL_H}`, '-r', String(REEL_FPS), '-i', '-',
@@ -492,8 +514,8 @@ function spawnDynamicEncoder(ffmpeg: string, a: { voice: string; bed: string | n
     ...(a.bed ? ['-stream_loop', '-1', '-i', a.bed] : ['-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=mono']),
     '-i', a.fx,
     ...(a.media ? ['-vn', '-i', a.media] : []),
-    '-filter_complex', a.filter,
-    '-map', '0:v', '-map', '[a]', '-t', a.total.toFixed(3),
+    '-filter_complex', post.graph ? `${a.filter};${post.graph}` : a.filter,
+    '-map', post.map, '-map', '[a]', '-t', a.total.toFixed(3),
     '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p',
     '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', a.out,
   ], { stdio: ['pipe', 'ignore', 'pipe'] })
@@ -609,7 +631,11 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
     const capStart = spoken ? voiceStart : headRead
     const capSec = spoken ? voiceSec : Math.max(2, endStart - capStart - 0.4)
     const capText = input.captions?.trim() || (spoken ? '' : input.summary?.trim() || '')
-    const capWin = capText && textStyle !== 'ticker' && textStyle !== 'intro' ? captionWindows(captionChunks(capText), capStart, capSec) : []
+    const capParts = capText && textStyle !== 'ticker' && textStyle !== 'intro' ? captionChunks(capText) : []
+    const aligned = spoken && capParts.length && input.voiceWav ? alignWordsToWav(capParts.flatMap((c) => c.replace(/\s+/g, ' ').trim().split(' ').filter(Boolean)), input.voiceWav) : null
+    const capWin: CaptionWindow[] = capParts.length
+      ? (aligned && measuredWindows(capParts, aligned, voiceStart, voiceEnd)) || captionWindows(capParts, capStart, capSec)
+      : []
     const nsChunks = ns
       ? wordChunks(capWin, ns === 'vurgu' ? 2 : ns === 'akis' ? 3 : 9, ns === 'vurgu' ? 14 : ns === 'akis' ? 22 : 64)
       : xs
@@ -718,6 +744,8 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
       bed: input.musicFile ?? bedPath(root, music),
       fx: fxPath,
       media: videoAudio && input.media.kind === 'video' ? input.media.path : null,
+      effect: input.effect ?? null,
+      sticker: input.sticker ?? null,
       filter: templateAudioGraph({ mode, voiceStart, voiceEnd, endStart, bedVolume: music || input.musicFile ? (mode === 'video_then_voice' || mode === 'video_only' ? 0.5 : input.musicFile ? input.musicVolume ?? 0.9 : 0.9) : 0, videoAudio }),
       total,
       out: outPath,

@@ -273,6 +273,45 @@ export async function addVoiceOver(uid: string, id: string, raw: Record<string, 
   return { ok: true, value: project }
 }
 
+/**
+ * Klon ses (AI Stüdyo «tts» işi, GPU) çıktısını projenin ses izine ekler: dosya Kurgu klasörüne kopyalanır.
+ * Aynı iş ikinci kez eklenmez.
+ */
+export async function addAudioFromAiJob(
+  uid: string,
+  id: string,
+  job: { id: string; outputPath: string; contentType: string; text: string; voiceName: string },
+  startMsRaw: unknown,
+  now: number,
+): Promise<StoreResult<EditProject>> {
+  const p = await getEditProject(id)
+  if (!p) return fail(404, 'not_found', 'Proje bulunamadı')
+  const ext = job.contentType === 'audio/wav' ? 'wav' : 'mp3'
+  const name = `edit/${id}/clone-${job.id}.${ext}`
+  const url = `https://storage.googleapis.com/${BUCKET}/${name}`
+  if (p.assets.some((a) => a.url === url)) return fail(409, 'already_added', 'Bu seslendirme projede zaten var')
+  if (p.audio.length >= MAX_AUDIO) return fail(409, 'too_many', `En fazla ${MAX_AUDIO} ses`)
+  const startMs = typeof startMsRaw === 'number' && startMsRaw >= 0 && startMsRaw < MAX_TOTAL_MS ? Math.round(startMsRaw) : 0
+  const dst = getAdminStorage().bucket(BUCKET).file(name)
+  await getAdminStorage().bucket().file(job.outputPath).copy(dst)
+  await dst.setMetadata({ contentType: job.contentType, cacheControl: 'public, max-age=86400' })
+  await dst.makePublic()
+  const durationMs = await probeDurationMs(url)
+  const text = cleanText(job.text, 2000)
+  const asset: EditAsset = { id: newItemId(), kind: 'audio', source: 'tts', url, name: `Klon ses (${job.voiceName.slice(0, 30)}): ${text.slice(0, 30)}`, durationMs, posterUrl: null, addedAt: now }
+  const item = { id: newItemId(), kind: 'voice' as const, assetId: asset.id, music: null, text, startMs, endMs: durationMs ? startMs + durationMs : null, volume: 1, fade: false }
+  const ref = col().doc(id)
+  const project = await getAdminFirestore().runTransaction(async (tx) => {
+    const s = await tx.get(ref)
+    const cur = withDefaults(s.data() as EditProject)
+    const next = { ...cur, assets: [...cur.assets, asset], audio: [...cur.audio, item], updatedAt: now }
+    tx.set(ref, next)
+    return next
+  })
+  await audit(uid, 'clone_voice', project, { chars: text.length, aiJobId: job.id })
+  return { ok: true, value: project }
+}
+
 // ── news item's own video («Videoyu düzenle») ──────────────────────────────
 
 /** Open (or create) the edit project for a news item's own video; always built on the original file. */

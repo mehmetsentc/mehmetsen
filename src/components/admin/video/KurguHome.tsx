@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { Calendar, Cpu, FileText, Film, ListOrdered, ListVideo, Loader2, Megaphone, Newspaper, Plus, Scissors, Search, Sparkles, Trash2, Upload, UserRound } from 'lucide-react'
+import { Calendar, Cpu, FileText, Film, ListOrdered, ListVideo, Loader2, Megaphone, Newspaper, Plus, Scissors, Search, Sparkles, Trash2, Upload, UserRound, Zap, LayoutGrid } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { cn } from '@/lib/utils'
 import { reelsCall } from '@/components/admin/social/reelsApi'
@@ -15,6 +15,8 @@ import { auth } from '@/lib/firebase/auth'
 import { ASPECT_LABEL, CLOSING_MS, renderKeyFor, timeline, type Aspect, type EditProject } from '@/lib/edit/editProject'
 import { renderKeyFor as storyKeyFor, type StoryProject } from '@/lib/story/storyProject'
 import { KURGU_API } from './KurguEditor'
+import { TemplateGallerySection } from './TemplateGallerySection'
+import { ReelsStudio } from '@/components/admin/social/ReelsStudio'
 
 type Row = { kind: 'edit' | 'story'; id: string; title: string; cover: string | null; size: string; ms: number | null; status: 'ready' | 'draft' | 'error'; updatedAt: number }
 type Start = 'news' | 'text' | 'digest'
@@ -33,6 +35,18 @@ export function KurguHome(props: { onOpenEdit: (id: string, opts?: { media?: 'de
   const [creating, setCreating] = useState<string | null>(null)
   const [q, setQ] = useState('')
   const [del, setDel] = useState<string | null>(null)
+  /** SEKMELER: Ana sayfa (projeler, araçlar, şablonlar) · Hızlı Reels (haberden tek tıkla Reels) — ?sekme=reels */
+  const [tab, setTab] = useState<'ana' | 'reels'>('ana')
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('sekme') === 'reels') setTab('reels')
+  }, [])
+  const goTab = (t: 'ana' | 'reels') => {
+    setTab(t)
+    const u = new URL(window.location.href)
+    if (t === 'reels') u.searchParams.set('sekme', 'reels')
+    else u.searchParams.delete('sekme')
+    window.history.replaceState(window.history.state, '', u.toString())
+  }
 
   const load = useCallback(async () => {
     const [a, b] = await Promise.all([reelsCall<{ projects: EditProject[] }>('GET', KURGU_API), reelsCall<{ projects: StoryProject[] }>('GET', '/api/admin/social/story-projects')])
@@ -91,82 +105,81 @@ export function KurguHome(props: { onOpenEdit: (id: string, opts?: { media?: 'de
   ] as const
   return (
     <div className="min-h-[calc(100dvh-64px)] bg-[rgb(var(--color-bg))] text-[rgb(var(--color-text))]">
-      <main className="mx-auto flex w-full max-w-[1280px] min-w-0 flex-col gap-7 p-4 md:p-6">
-            {/* 1 · start fast */}
+      <div className="sticky top-0 z-20 border-b border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))]/95 backdrop-blur">
+        <div className={cn('mx-auto flex w-full gap-1 px-3 pt-2 md:px-6', tab === 'reels' ? 'max-w-[1920px]' : 'max-w-[1280px] 2xl:max-w-[1600px]')} role="tablist" aria-label="Medya stüdyosu">
+          {(
+            [
+              ['ana', 'Ana sayfa', LayoutGrid],
+              ['reels', 'Hızlı Reels', Zap],
+            ] as const
+          ).map(([id, l, Icon]) => (
+            <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => goTab(id)} className={cn('flex items-center gap-1.5 border-b-2 px-3 pb-2 pt-1.5 text-[13px] font-bold', tab === id ? 'border-[rgb(var(--color-brand))] text-[rgb(var(--color-text))]' : 'border-transparent text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]')}>
+              <Icon className="h-4 w-4" /> {l}
+            </button>
+          ))}
+        </div>
+      </div>
+      {tab === 'reels' ? (
+        <div className="mx-auto w-full max-w-[1920px] p-2 sm:p-3 lg:p-4">
+          <ReelsStudio />
+        </div>
+      ) : (
+      <main className="mx-auto flex w-full max-w-[1280px] min-w-0 flex-col gap-7 p-3 sm:p-4 md:p-6 2xl:max-w-[1600px]">
+            {/* 1 · CapCut ana sayfası gibi: büyük «Proje oluştur» + YZ araç kartları */}
             <section className="flex flex-col gap-3">
-              <div className="flex flex-wrap items-end justify-between gap-3">
-                <div>
-                  <h2 className="text-[17px] font-bold">Ne üretmek istiyorsunuz?</h2>
-                  <p className="text-[12px] text-[rgb(var(--color-muted))]">Bir kart seçin; gerisi adım adım ilerler. Her video nahaber.com kapanışıyla biter.</p>
+              <div className="grid gap-3 lg:grid-cols-[minmax(280px,1fr)_2fr] 2xl:grid-cols-[minmax(320px,1fr)_2.4fr]">
+                <div className="relative flex flex-col justify-between gap-4 overflow-hidden rounded-2xl bg-gradient-to-br from-cyan-500 via-sky-600 to-indigo-700 p-5 text-white shadow-sm">
+                  <div>
+                    <p className="text-[12px] font-semibold uppercase tracking-wider opacity-80">Medya stüdyosu</p>
+                    <h2 className="mt-1 text-[22px] font-extrabold leading-tight">Proje oluştur</h2>
+                    <p className="mt-1 max-w-[34ch] text-[12px] opacity-90">Medya, ses galerisi, metin, çıkartma, efekt, şablon ve YZ avatar — hepsi tek editörde, üst araç çubuğunda.</p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button type="button" disabled={!!creating} onClick={() => create('9:16')} className="flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-[13px] font-bold text-sky-700 shadow hover:bg-sky-50 disabled:opacity-50">
+                      {creating === '9:16' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Yeni proje · 9:16
+                    </button>
+                    {(['16:9', '1:1', '4:5'] as const).map((a) => (
+                      <button key={a} type="button" disabled={!!creating} onClick={() => create(a)} className="flex items-center gap-1.5 rounded-lg bg-white/15 px-2.5 py-2 text-[12px] font-semibold hover:bg-white/25 disabled:opacity-50">
+                        {ASPECT_LABEL[a]}
+                        {creating === a ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+                      </button>
+                    ))}
+                  </div>
+                  <Plus className="pointer-events-none absolute -right-6 -top-6 h-32 w-32 opacity-10" aria-hidden="true" />
                 </div>
-                <button type="button" disabled={!!creating} onClick={() => create('9:16')} className="flex items-center gap-2 rounded-xl bg-[rgb(var(--color-brand))] px-4 py-2.5 text-[13px] font-bold text-white shadow-sm hover:opacity-90 disabled:opacity-50">
-                  {creating === '9:16' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Boş proje (9:16)
-                </button>
-              </div>
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
-                <button type="button" onClick={() => props.onStart('news')} className={card}>
-                  <span className="flex items-center justify-between">
-                    <Newspaper className="h-6 w-6 text-red-500" />
-                    {AI}
-                  </span>
-                  <span className={title}>Haberden video</span>
-                  <span className={desc}>Haberi seç; anlatım, seslendirme ve görseller hazır gelsin.</span>
-                </button>
-                <button type="button" onClick={() => props.onStart('digest')} className={card}>
-                  <span className="flex items-center justify-between">
-                    <ListVideo className="h-6 w-6 text-amber-500" />
-                    {AI}
-                  </span>
-                  <span className={title}>Günün bülteni</span>
-                  <span className={desc}>2–7 haberi seç, tek videoda öne çıkanlar.</span>
-                </button>
-                <button type="button" onClick={() => props.onStart('text')} className={card}>
-                  <span className="flex items-center justify-between">
-                    <FileText className="h-6 w-6 text-violet-500" />
-                    {AI}
-                  </span>
-                  <span className={title}>Metinden video</span>
-                  <span className={desc}>Konu ya da metin yaz; belgesel, bilgi, sağlık… 1–10 dk.</span>
-                </button>
-                <button type="button" disabled={!!creating} onClick={() => create('9:16', 'device')} className={card}>
-                  <Upload className="h-6 w-6 text-sky-500" />
-                  <span className={title}>Kendi videon</span>
-                  <span className={desc}>Cihazdan yükle; yazı, alt bant, müzik ve seslendirme ekle.</span>
-                </button>
-                <button type="button" disabled={!!creating} onClick={() => create('original', 'library')} className={card}>
-                  <Scissors className="h-6 w-6 text-emerald-500" />
-                  <span className={title}>Video kes ve böl</span>
-                  <span className={desc}>Kütüphanedeki videoyu kısalt, böl, kırp.</span>
-                </button>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 text-[12px] text-[rgb(var(--color-muted))]">
-                <span>Boş proje, başka oran:</span>
-                {(['16:9', '1:1', '4:5'] as const).map((a) => (
-                  <button key={a} type="button" disabled={!!creating} onClick={() => create(a)} className="flex items-center gap-1.5 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2.5 py-1.5 font-semibold text-[rgb(var(--color-text))] hover:border-[rgb(var(--color-brand))] disabled:opacity-50">
-                    {ASPECT_LABEL[a]}
-                    {creating === a ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-                  </button>
-                ))}
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 xl:grid-cols-4">
+                  {(
+                    [
+                      { on: () => goTab('reels'), Icon: Zap, color: 'text-cyan-500', t: 'Hızlı Reels', d: 'Haberi seç, şablonla tek tıkla Reels.', ai: true },
+                      { on: () => props.onStart('news'), Icon: Newspaper, color: 'text-red-500', t: 'Haberden video', d: 'Haberi seç; anlatım, ses ve görseller hazır.', ai: true },
+                      { on: () => props.onStart('digest'), Icon: ListVideo, color: 'text-amber-500', t: 'Günün bülteni', d: '2–7 haber tek videoda.', ai: true },
+                      { on: () => props.onStart('text'), Icon: FileText, color: 'text-violet-500', t: 'Metinden video', d: 'Konu ya da metin; 1–10 dk.', ai: true },
+                      { href: '/admin/ai-studyo', Icon: UserRound, color: 'text-fuchsia-500', t: 'YZ avatar', d: 'Konuşan sunucu (GPU, ücretli).', ai: true },
+                      { on: () => create('9:16', 'device'), Icon: Upload, color: 'text-sky-500', t: 'Kendi videon', d: 'Cihazdan yükle, düzenle.', ai: false },
+                      { on: () => create('original', 'library'), Icon: Scissors, color: 'text-emerald-500', t: 'Video kes ve böl', d: 'Kütüphanedeki videoyu kısalt.', ai: false },
+                    ] as const
+                  ).map((x) => {
+                    const inner = (
+                      <>
+                        <span className="flex items-center justify-between">
+                          <x.Icon className={cn('h-6 w-6', x.color)} />
+                          {x.ai ? AI : null}
+                        </span>
+                        <span className={title}>{x.t}</span>
+                        <span className={desc}>{x.d}</span>
+                      </>
+                    )
+                    return 'href' in x ? (
+                      <Link key={x.t} href={x.href} prefetch={false} className={cn(card, 'p-3')}>{inner}</Link>
+                    ) : (
+                      <button key={x.t} type="button" disabled={!!creating} onClick={x.on} className={cn(card, 'p-3')}>{inner}</button>
+                    )
+                  })}
+                </div>
               </div>
             </section>
 
-            {/* 2 · special studios (were 5 separate menu items) */}
-            <section className="flex flex-col gap-3">
-              <h2 className="text-[15px] font-bold">Özel stüdyolar</h2>
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
-                {STUDIOS.map(([href, l, d, Icon, color]) => (
-                  <Link key={href} href={href} prefetch={false} className={cn(card, 'flex-row items-center gap-3')}>
-                    <Icon className={cn('h-6 w-6 shrink-0', color)} />
-                    <span className="flex min-w-0 flex-col">
-                      <span className={title}>{l}</span>
-                      <span className={cn(desc, 'line-clamp-1')}>{d}</span>
-                    </span>
-                  </Link>
-                ))}
-              </div>
-            </section>
-
-        {/* projects */}
+        {/* projects — CapCut'taki gibi araçların hemen altında */}
         <section className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-[15px] font-bold">Projeler</h2>
@@ -246,6 +259,25 @@ export function KurguHome(props: { onOpenEdit: (id: string, opts?: { media?: 'de
             </div>
           )}
         </section>
+            {/* ŞABLON GALERİSİ: kategorilere göre, şablonların gerçek görüntüsüyle */}
+            <TemplateGallerySection />
+
+            {/* 2 · special studios (were 5 separate menu items) */}
+            <section className="flex flex-col gap-3">
+              <h2 className="text-[15px] font-bold">Özel stüdyolar</h2>
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
+                {STUDIOS.map(([href, l, d, Icon, color]) => (
+                  <Link key={href} href={href} prefetch={false} className={cn(card, 'flex-row items-center gap-3')}>
+                    <Icon className={cn('h-6 w-6 shrink-0', color)} />
+                    <span className="flex min-w-0 flex-col">
+                      <span className={title}>{l}</span>
+                      <span className={cn(desc, 'line-clamp-1')}>{d}</span>
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            </section>
+
         <details className="text-[12px] text-[rgb(var(--color-muted))]">
           <summary className="cursor-pointer select-none font-semibold">Eski araçlar</summary>
           <div className="mt-2 flex flex-wrap gap-3">
@@ -255,6 +287,7 @@ export function KurguHome(props: { onOpenEdit: (id: string, opts?: { media?: 'de
           </div>
         </details>
       </main>
+      )}
     </div>
   )
 }

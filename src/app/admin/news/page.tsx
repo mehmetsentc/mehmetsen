@@ -130,6 +130,9 @@ const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
 }
 
 // ── AI Toolbar Drawer ──────────────────────────────────────────────────────
+/** satırlar arası: «şu satırın araçları açıldı» (detail = haber kimliği) */
+const ROW_TOOLS_EVENT = 'nahaber:row-tools-open'
+
 function AiToolbar({
   post,
   onClose,
@@ -893,6 +896,22 @@ function NewsRow({
   const postBtnRef = useRef<HTMLButtonElement>(null)
   const reelBtnRef = useRef<HTMLButtonElement>(null)
   const busy = actionLoading === post.id || sharingMode !== null
+  // TEK AÇIK SATIR: başka bir satırın «Paylaş ve araçlar»ı açılınca bu satırınki kapanır
+  // (süren paylaşım — sharingMode — kesilmez)
+  useEffect(() => {
+    const onOther = (e: Event) => {
+      if ((e as CustomEvent<string>).detail === post.id) return
+      setToolsOpen(false)
+      setPopoverMode(null)
+      setShowAi(false)
+      setShowSeo(false)
+      setShowCards(false)
+      setShowReelGallery(false)
+      setShowDeleteConfirm(false)
+    }
+    window.addEventListener(ROW_TOOLS_EVENT, onOther)
+    return () => window.removeEventListener(ROW_TOOLS_EVENT, onOther)
+  }, [post.id])
   const showTools =
     toolsOpen || popoverMode !== null || sharingMode !== null || showAi || showSeo || showCards || showReelGallery || showDeleteConfirm
   // Tekrar haber: yalnızca TEKRAR rozeti — Bekliyor/Arşiv yanıltıcı
@@ -1085,6 +1104,7 @@ function NewsRow({
                   setShowDeleteConfirm(false)
                 } else {
                   setToolsOpen(true)
+                  window.dispatchEvent(new CustomEvent(ROW_TOOLS_EVENT, { detail: post.id }))
                 }
               }}
               aria-expanded={showTools}
@@ -1424,6 +1444,7 @@ function PaginationBar({
 }
 
 // ── Main Page ──────────────────────────────────────────────────────────────
+
 export default function AdminNewsPage() {
   const isMobile = useIsMobileAdminViewport()
 
