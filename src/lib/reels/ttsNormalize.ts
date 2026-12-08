@@ -75,6 +75,13 @@ const LETTER: Record<string, string> = {
   R: 'Re', S: 'Se', Ş: 'Şe', T: 'Te', U: 'U', Ü: 'Ü', V: 'Ve', W: 'Dabılyu', X: 'İks', Y: 'Ye', Z: 'Ze',
 }
 const spell = (w: string) => [...w].map((c) => LETTER[c] ?? c).join(' ')
+const LETTER_NAMES = new Set(Object.values(LETTER).map((n) => n.toLocaleLowerCase('tr-TR')))
+
+/** «Ce He Pe», «ce he pe»: yalnız harf adlarından oluşan öbek (harf harf okunuş). */
+export function isSpelledLetters(s: string): boolean {
+  const parts = s.trim().split(/[\s-]+/).filter(Boolean)
+  return parts.length >= 2 && parts.every((p) => LETTER_NAMES.has(p.toLocaleLowerCase('tr-TR')))
+}
 
 /** Acronyms that are read as a word even though they could be spelled. */
 const READ_AS_WORD = new Set([
@@ -201,6 +208,8 @@ export function sanitizeLexicon(raw: unknown, text: string): SpokenLexicon {
     if (w.length < 2 || w.length > 40 || !say || say === w) continue
     if (!/^\p{Lu}/u.test(w) || !SPOKEN_RE.test(say) || say.length > Math.max(14, w.length * 4)) continue
     if (READ_AS_WORD.has(w) || SPELL_ALWAYS.has(w) || TR_ACRONYMS.has(w.replace(/'.*$/, ''))) continue
+    // «Ce He Pe» gibi zaten harf harf yazılmış okunuşa yeni (İngilizce) okunuş verilmez
+    if (isSpelledLetters(w)) continue
     if (TR_LOCAL_ACRONYM.test(w) && /[ÇĞİÖŞÜ]/u.test(w)) continue
     if (!new RegExp(`(?<![\\p{L}\\d])${escapeRe(w)}(?![\\p{L}\\d])`, 'u').test(text)) continue
     out[w] = say
@@ -220,7 +229,16 @@ export function applyLexicon(text: string, lex: SpokenLexicon | null | undefined
   return t
 }
 
-export function toSpokenTurkish(input: string, lexicon?: SpokenLexicon | null): string {
+export type SpokenOptions = {
+  /**
+   * Gemini gibi çok dilli yapay zekâ sesleri «Ce He Pe» yazımını İngilizce okuyabiliyor
+   * («Si He Pi»). Bu seslere kısaltma yazıldığı gibi (CHP) gider; nasıl okunacağı
+   * `pronunciationPrompt` notuyla söylenir.
+   */
+  keepAcronyms?: boolean
+}
+
+export function toSpokenTurkish(input: string, lexicon?: SpokenLexicon | null, opts: SpokenOptions = {}): string {
   // Ölüm / intihar dili seslendirmede asla söylenmez (kullanıcı kararı 26.11.2026).
   let t = ` ${applyLexicon(neutralizeSocialText(input), lexicon)} `
   // 1. noise the voice must not read
@@ -280,13 +298,15 @@ export function toSpokenTurkish(input: string, lexicon?: SpokenLexicon | null): 
   t = t.replace(/[$€₺]\s?(?=\p{L})/gu, (c) => (c.trim() === '$' ? 'dolar ' : c.trim() === '€' ? 'avro ' : 'lira '))
   // 9. acronyms (2+ capitals, incl. Turkish letters)
   t = t.replace(/(?<!\p{L})([A-ZÇĞİÖŞÜ]{2,}(?:-[A-ZÇĞİÖŞÜ]{2,})?)(?=('\p{L}+)?(?!\p{L}))/gu, (w) =>
-    w === 'TL' ? 'lira' : acronym(w),
+    w === 'TL' ? 'lira' : opts.keepAcronyms ? w : acronym(w),
   )
   // 9b. REELS-17: suffix apostrophe joins the word. Chirp/Neural voices read «Yılmaz'ın»
   //     as «Yılmaz… ı ı n» (the suffix spelled out after a pause); written Turkish attaches
   //     the suffix anyway, so the voice hears «Yılmazın», «Kurum'un» → «Kurumun»,
   //     «Ce He Pe'nin» → «Ce He Penin», «yüzde 15'i» → «yüzde 15i». Screen text is untouched.
-  t = t.replace(/(\p{L}|\d)'(?=\p{L})/gu, '$1')
+  t = opts.keepAcronyms
+    ? t.replace(/(?<![A-ZÇĞİÖŞÜ])(\p{L}|\d)'(?=\p{L})/gu, '$1')
+    : t.replace(/(\p{L}|\d)'(?=\p{L})/gu, '$1')
   // 10. symbols and pauses
   t = t
     .replace(/\s&\s/g, ' ve ')

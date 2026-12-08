@@ -27,6 +27,7 @@ import { NAHABER_HEADLINE_STYLE, NAHABER_SOCIAL_SHARE_STYLE, neutralNewsLine } f
 import { resolveDistributionFields } from '@/lib/news/distributionMeta'
 import { describeRoleFixes, guardRoles, ROLE_FIDELITY_RULES, type RoleFix } from '@/lib/ai/editorial/roleGuard'
 import { formatTrDate } from '@/lib/ai/editorial/followUp'
+import { ARTICLE_EAR_RULES } from '@/lib/ai/editorial/editorCharacter'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -441,6 +442,8 @@ export async function POST(request: Request) {
       suggestedCountrySlug?: string | null
     } | null = null
     let systemPrompt = SYSTEM_PROMPTS[mode]
+    // haber gövdesi yazan modlar: metin sesli de okunur (Sesli Dinle, Reels)
+    if (mode === 'create' || mode === 'rewrite') systemPrompt = `${systemPrompt}\n\n${ARTICLE_EAR_RULES}`
 
     if (
       (selectedAiEditorId || autoRoute) &&

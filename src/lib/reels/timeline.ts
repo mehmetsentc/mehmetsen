@@ -59,6 +59,9 @@ export function speakable(text: string): string {
 /**
  * EKRAN YAZISI (Aralık 2026): seslendirme metnindeki okunuşlar («Ce He Pe», «Add») altyazıda
  * haberdeki asıl yazımıyla («CHP», «ADD») gösterilir. Yalnız kaynak metinde geçen kısaltmalar geri çevrilir.
+ * Yeni seslendirme metinleri kısaltmayı zaten yazıldığı gibi saklar (okunuş yalnız sentezde,
+ * `toSpokenTurkish`); bu adım eski / stüdyoda elle yazılmış metinler içindir. Büyük-küçük harf
+ * ve ek («Ce He Pe'nin», «ce he penin») fark etmez.
  */
 export function screenCaptions(spoken: string, sources: Array<string | null | undefined>): string {
   const words = new Set<string>()
@@ -67,8 +70,15 @@ export function screenCaptions(spoken: string, sources: Array<string | null | un
   for (const w of [...words].sort((a, b) => b.length - a.length)) {
     const say = acronym(w)
     if (say === w) continue
-    const re = new RegExp(`(?<!\\p{L})${say.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\p{L})`, 'gu')
-    out = out.replace(re, w)
+    const parts = say.split(' ').map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    if (parts.length > 1) {
+      // harf adları (büyük-küçük harf fark etmez); son harfe yapışmış ek: «Ce He Penin» → «CHP'nin»
+      const re = new RegExp(`(?<!\\p{L})${parts.join('[\\s-]+')}(?:'?(\\p{Ll}+))?(?!\\p{L})`, 'giu')
+      out = out.replace(re, (_m, suf?: string) => (suf ? `${w}'${suf}` : w))
+    } else {
+      // «Add» gibi sözcük okunuşu: yalnız birebir yazım (sıradan «add» sözcüğüne dokunma)
+      out = out.replace(new RegExp(`(?<!\\p{L})${parts[0]}(?!\\p{L})`, 'gu'), w)
+    }
   }
   return out
 }
@@ -90,7 +100,8 @@ export function buildVoiceText(headline: string, summary: string, maxChars = VOI
     const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf(', '))
     out = end > h.length ? cut.slice(0, end + 1) : h
   }
-  return speakable(out)
+  // kısaltma yazıldığı gibi kalır (CHP); okunuş yalnız sentezde (toSpokenTurkish)
+  return out
 }
 
 /** Click timestamps for typed (non-space) characters. */

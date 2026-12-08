@@ -105,6 +105,8 @@ export interface RelatedNewsCandidate {
   title: string
   summary: string
   publishedAt: number | null
+  /** Haber sayfası bağlantısı (olayın gelişmeleri kutusu) */
+  slug?: string | null
 }
 
 export interface RelatedNews extends RelatedNewsCandidate {

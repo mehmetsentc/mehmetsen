@@ -139,7 +139,7 @@ export async function fetchRelatedNewsCandidates(input: {
   categoryId?: string | null
   editor?: AiEditorDocument | null
   limit?: number
-}): Promise<Array<{ id: string; title: string; summary: string; publishedAt: number | null }>> {
+}): Promise<Array<{ id: string; title: string; summary: string; publishedAt: number | null; slug: string | null }>> {
   const limit = Math.min(Math.max(input.limit ?? 30, 5), 60)
   const city = input.citySlug?.trim().toLowerCase() || (input.editor ? resolveEditorCitySlug(input.editor) : null)
   const category = input.categoryId?.trim() || (input.editor ? resolveManagedCategories(input.editor)[0] : '') || ''
@@ -154,7 +154,12 @@ export async function fetchRelatedNewsCandidates(input: {
     const db = getAdminFirestore()
     const base = db.collection(Collections.NEWS).where('status', '==', 'published')
     const q = city ? base.where('citySlug', '==', city) : base.where('categoryId', '==', category)
-    const snap = await q.orderBy('publishedAt', 'desc').limit(limit).get()
+    // yalnız gereken alanlar (tam haber gövdesi okunmaz)
+    const snap = await q
+      .orderBy('publishedAt', 'desc')
+      .select('title', 'summary', 'spot', 'publishedAt', 'slug')
+      .limit(limit)
+      .get()
     return snap.docs.map((d) => {
       const data = d.data() as Record<string, unknown>
       const pa = data.publishedAt
@@ -162,6 +167,7 @@ export async function fetchRelatedNewsCandidates(input: {
         id: d.id,
         title: String(data.title ?? ''),
         summary: String(data.summary ?? data.spot ?? '').slice(0, 200),
+        slug: typeof data.slug === 'string' && data.slug.trim() ? data.slug.trim() : null,
         publishedAt:
           pa && typeof (pa as { toMillis?: () => number }).toMillis === 'function'
             ? (pa as { toMillis: () => number }).toMillis()

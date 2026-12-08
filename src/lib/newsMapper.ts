@@ -7,6 +7,7 @@ import { buildFeedTeaser } from '@/lib/newsContentCleanup'
 import { shouldShowBreakingBadge } from '@/lib/newsBreaking'
 import { formatPublicSourceLabel } from '@/lib/postUtils'
 import { sanitizeArticleBlocks, type ArticleBlock } from '@/lib/articleBlocks'
+import { parseStoryLinks } from '@/lib/news/storyLinks'
 
 /** Matches the live Firestore `news` collection schema. */
 export interface NewsDocument {
@@ -142,6 +143,9 @@ export interface NewsDocument {
   }
   audioReady?: boolean
   isDuplicate?: boolean
+  /** OLAYIN GELİŞMELERİ: önceki haberler / sonraki gelişmeler */
+  relatedNews?: unknown
+  storyDevelopments?: unknown
   duplicateReason?: string
   aiAutoPublished?: boolean
   needsReview?: boolean
@@ -386,6 +390,13 @@ export function hasNewsVideoUrl(data: NewsDocument): boolean {
   )
 }
 
+/** Olayın gelişmeleri bağlantıları (yoksa alan eklenmez). */
+function storyFields(related: unknown, later: unknown): Pick<Post, 'relatedNews' | 'storyDevelopments'> {
+  const r = parseStoryLinks(related)
+  const l = parseStoryLinks(later)
+  return { ...(r.length ? { relatedNews: r } : {}), ...(l.length ? { storyDevelopments: l } : {}) }
+}
+
 export function newsDocToPost(id: string, data: NewsDocument): Post | null {
   if (!isDisplayableNews(data)) return null
 
@@ -558,6 +569,7 @@ export function newsDocToPost(id: string, data: NewsDocument): Post | null {
     createdAt,
     updatedAt,
     isDuplicate: data.isDuplicate === true,
+    ...storyFields(data.relatedNews, data.storyDevelopments),
     duplicateReason: data.duplicateReason?.trim() || undefined,
     aiAutoPublished: data.aiAutoPublished === true,
     needsReview: data.needsReview === true,

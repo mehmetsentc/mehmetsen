@@ -6,6 +6,7 @@ import type { Firestore } from 'firebase-admin/firestore'
 import { Collections, getAdminFirestore } from '@/lib/firebase/admin'
 import { buildNewsSlug, isPlaceholderDraftSlug, needsPublicSlug } from '@/lib/newsSlug'
 import { countPlainWords } from '@/lib/contentQuality'
+import { linkStoryDevelopments } from '@/services/news/storyDevelopments'
 import type { NewsDraftDocument } from '@/types/news'
 import {
   authorizePublication,
@@ -197,6 +198,12 @@ export interface NewsroomDraftFields {
   /** Persistent AI persona id (distinct from worker editorId) */
   aiEditorId?: string
   articleFormat?: 'standard' | 'column' | 'analysis'
+  /** OLAYIN GELİŞMELERİ: bu haber daha önceki haberlerin gelişmesi */
+  isFollowUp?: boolean
+  followUpOf?: string[]
+  followUpMarkers?: string[]
+  /** önceki haberler (id, başlık, slug, tarih) — sayfa kutusu, sosyal, Reels */
+  relatedNews?: Array<Record<string, unknown>>
   thumbnail: string
   videoUrl: string
   category: string
@@ -287,6 +294,20 @@ async function markRawArticlePublished(publishedFrom: unknown, newsId: string): 
   }).catch((err) => {
     console.warn('[approveDraft] crawler sync', err)
   })
+}
+
+/** Taslaktan yayına taşınan gelişme haberi alanları (yoksa boş). */
+export function followUpFieldsOf(draft: Record<string, unknown>): Record<string, unknown> {
+  const ids = Array.isArray(draft.followUpOf)
+    ? draft.followUpOf.filter((x): x is string => typeof x === 'string' && !!x.trim()).slice(0, 5)
+    : []
+  if (draft.isFollowUp !== true && ids.length === 0) return {}
+  return {
+    isFollowUp: true,
+    followUpOf: ids,
+    ...(Array.isArray(draft.followUpMarkers) ? { followUpMarkers: draft.followUpMarkers.slice(0, 10) } : {}),
+    ...(Array.isArray(draft.relatedNews) && draft.relatedNews.length ? { relatedNews: draft.relatedNews.slice(0, 5) } : {}),
+  }
 }
 
 export function draftToPublishedNews(
@@ -398,6 +419,8 @@ export function draftToPublishedNews(
       : {}),
     ...('needsReview' in draft && draft.needsReview === true ? { needsReview: true } : {}),
     ...('spot' in draft && draft.spot ? { spot: draft.spot } : {}),
+    // OLAYIN GELİŞMELERİ: gelişme haberi yayına geçince önceki haber bağlantıları korunur
+    ...followUpFieldsOf(draft as unknown as Record<string, unknown>),
     ...('content' in draft && draft.content ? { content: draft.content } : {}),
     ...('bodyBlocks' in draft && Array.isArray(draft.bodyBlocks) && draft.bodyBlocks.length > 0
       ? { bodyBlocks: draft.bodyBlocks }
@@ -569,10 +592,12 @@ export const newsDraftService = {
           : {}
 
       await ref.set({ ...payload, ...preserveFeatured })
+      await linkStoryDevelopments(db, options.newsId, payload as Record<string, unknown>)
       return { newsId: options.newsId, slug }
     }
 
     const newsRef = await db.collection(Collections.NEWS).add(payload)
+    await linkStoryDevelopments(db, newsRef.id, payload as Record<string, unknown>)
     return { newsId: newsRef.id, slug }
   },
 
@@ -747,6 +772,7 @@ export const newsDraftService = {
       ...publicationProvenanceFields(authz),
     }
     const newsRef = await db.collection(Collections.NEWS).add(publishedDoc)
+    await linkStoryDevelopments(db, newsRef.id, publishedDoc as Record<string, unknown>)
     await socialAutomationHook(newsRef.id, publishedDoc as Record<string, unknown>)
 
     await draftRef.update({
@@ -878,6 +904,7 @@ export const newsDraftService = {
         : {}),
     })
     await markRawArticlePublished(data, newsId)
+    await linkStoryDevelopments(db, newsId, { ...(data as Record<string, unknown>), slug, publishedAt: now })
     await socialAutomationHook(newsId, { ...(data as Record<string, unknown>), status: 'published', slug })
 
     return { newsId, slug }

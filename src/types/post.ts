@@ -200,6 +200,10 @@ export interface Post {
   imageCaption?: string | null
   /** AI editör tekrar haber tespiti */
   isDuplicate?: boolean
+  /** OLAYIN GELİŞMELERİ: bu haberin önceki haberleri (gelişme haberinde) */
+  relatedNews?: import('@/lib/news/storyLinks').StoryLink[]
+  /** OLAYIN GELİŞMELERİ: bu habere sonradan gelen gelişmeler */
+  storyDevelopments?: import('@/lib/news/storyLinks').StoryLink[]
   duplicateReason?: string
   /** AI auto-published; CMS İnceleme kuyruğu */
   aiAutoPublished?: boolean

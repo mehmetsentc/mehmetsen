@@ -123,6 +123,7 @@ import { editorRouteGeoFromResolved } from '@/lib/ai/editorial/editorRouteGeo'
 import { applyScaleQualityOutcome } from '@/lib/ai/editorial/aiEditorService'
 import { buildEditorPrompt } from '@/lib/ai/editorial/promptBuilder'
 import { buildFollowUpContext, pickRelatedNews, type FollowUpContext } from '@/lib/ai/editorial/followUp'
+import { storyLinkForStore } from '@/lib/news/storyLinks'
 import { fetchRelatedNewsCandidates } from '@/lib/ai/editorial/editorPastNews'
 import { resolveModelForEditor, recordAiUsage } from '@/lib/ai/editorial/modelRouter'
 import type { NewsroomArticleInput } from '@/services/newsroom/types'
@@ -2203,7 +2204,19 @@ export async function processNewsroomArticle(
       ingestedAt: now,
       sourcePublishedAt: workingInput.sourcePublishedAt ?? null,
       ...(followUp?.isFollowUp
-        ? { isFollowUp: true, followUpOf: followUp.related.map((r) => r.id), followUpMarkers: followUp.markers }
+        ? {
+            isFollowUp: true,
+            followUpOf: followUp.related.map((r) => r.id),
+            followUpMarkers: followUp.markers,
+            // OLAYIN GELİŞMELERİ: yeni habere önceki haberler bağlanır (sayfa kutusu, sosyal, Reels)
+            ...(followUp.related.length
+              ? {
+                  relatedNews: followUp.related.map((r) =>
+                    storyLinkForStore({ id: r.id, title: r.title, slug: r.slug ?? null, publishedAt: r.publishedAt, summary: r.summary }),
+                  ),
+                }
+              : {}),
+          }
         : {}),
       createdAt: now,
       updatedAt: now,
@@ -2240,7 +2253,18 @@ export async function processNewsroomArticle(
         rewritten.title,
         rewritten.description
       )
-      if (similar) {
+      // GELİŞME HABERİ eski haberin üstüne yazılmaz: kaynakta takip işareti var ve benzer
+      // haber, bu haberin «önceki haberleri» arasındaysa yeni haber ayrı yayımlanır, eskisine bağlanır.
+      const isDevelopmentOfSimilar =
+        !!similar &&
+        !!followUp?.isFollowUp &&
+        followUp.markers.length > 0 &&
+        followUp.related.some((r) => r.id === similar.newsId)
+      if (similar && isDevelopmentOfSimilar) {
+        console.log(
+          `[newsroom/dedupe] ${similar.similarity.toFixed(2)} similar ${similar.newsId} ama gelişme haberi (${followUp?.markers.join('|')}) → ayrı haber`
+        )
+      } else if (similar) {
         targetNewsId = similar.newsId
         console.log(
           `[newsroom/dedupe] ${similar.similarity.toFixed(2)} similar → update ${similar.newsId}`

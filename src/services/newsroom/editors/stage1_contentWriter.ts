@@ -25,6 +25,7 @@ import { hashAiInput } from '@/lib/ai/usage/hash'
 import { NAHABER_HEADLINE_STYLE } from '@/lib/ai/editorial/headlineStyle'
 import { DEATH_LANGUAGE_RULE } from '@/lib/social/sensitiveNews'
 import { cutAtSentence, cutAtWord } from './fallbackText'
+import { ARTICLE_EAR_RULES, VOICE_PRECEDENCE_NOTE } from '@/lib/ai/editorial/editorCharacter'
 
 export interface WrittenArticle {
   title: string
@@ -77,7 +78,7 @@ const HARD_RULES = `MUTLAK KURALLAR:
 - Tarih ve yer açık olsun: "dün/bugün" yerine gün ve ay; yerel haberde il ve ilçe adı ilk paragrafta
 - Başlıkta FLAŞ / SON DAKİKA / büyük harf spam yok
 - Manşet SES KARTINA uyar. En yeni ve en önemli doğrulanmış olgu başlıkta: sayı, isim, karar. Takip haberinde yeni gelişme başlıkta, eski olay değil. "Büyük kaza" gibi jenerik başlık yasak.
-- Tarafsız haber dili: yorum, taraf tutma, duygu sömürüsü yok; iddiayı sahibine atfet
+- Haber bölümü tarafsız: taraf tutma, duygu sömürüsü yok; iddiayı sahibine atfet. Editörün değerlendirmesi (istenmişse) yalnız sondaki ayrı ## bölümde ve yalnız kaynaktaki olgulara dayanarak
 - Ölüm dili: ${DEATH_LANGUAGE_RULE} (DSÖ, RTÜK). Tırnak içindeki doğrudan alıntı aynen kalır
 - ŞOK, SKANDAL, DEHŞET, hakaret ve kaynakta olmayan sır yok
 - Yarım cümle, kesilmiş kelime bırakma
@@ -125,9 +126,10 @@ export function normalizeStage1PromptPacking(raw: unknown): Stage1PromptPacking 
   return undefined
 }
 
+/** EDİTÖR KARAKTERİ: alt sınır 0.3 — 0.15'te her editör aynı kelimeleri seçiyordu. */
 function clampWriterTemperature(value: number | undefined): number {
-  if (typeof value !== 'number' || Number.isNaN(value)) return 0.4
-  return Math.min(0.7, Math.max(0.15, value))
+  if (typeof value !== 'number' || Number.isNaN(value)) return 0.45
+  return Math.min(0.75, Math.max(0.3, value))
 }
 
 const JSON_OUTPUT_CONTRACT = `GAZETE HABERİ yaz (ters piramit). Ansiklopedi / "Sonuç" bölümü yazma.
@@ -203,9 +205,10 @@ export function buildStage1WriterPrompt(
   const promptPacking: Stage1PromptPacking = pack ? 'source_once' : 'source_inline'
   const promptVersion = pack ? STAGE1_WRITER_PACKED_PROMPT_VERSION : STAGE1_WRITER_PROMPT_VERSION
   const ctx = input.editorialContext?.trim()
+  // persona varsa: ortak kurallar doğruluk sınırıdır, üslubu persona belirler (sonda hatırlatılır)
   const systemBase = input.systemPromptOverride?.trim()
-    ? `${input.systemPromptOverride.trim()}\n\n${HARD_RULES}`
-    : `${DEFAULT_NEWS_SYSTEM}\n\n${HARD_RULES}`
+    ? `${input.systemPromptOverride.trim()}\n\n${HARD_RULES}\n\n${VOICE_PRECEDENCE_NOTE}`
+    : `${DEFAULT_NEWS_SYSTEM}\n\n${ARTICLE_EAR_RULES}\n\n${HARD_RULES}`
   const systemContent = ctx ? `${systemBase}\n\n${ctx}` : systemBase
   const writerTail = buildPrompt(input, !pack)
   const userContent = override ? `${override}\n\n${writerTail}` : writerTail

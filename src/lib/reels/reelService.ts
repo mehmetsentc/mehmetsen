@@ -18,6 +18,7 @@ import 'server-only'
  * Idempotent: an existing reel with the same options is reused unless force.
  */
 import { splitBackgroundSection } from '@/lib/ai/editorial/followUp'
+import { storyHistoryOf } from '@/lib/news/storyLinks'
 import { avoidIncidentFootage, classifySensitivity, neutralizeSocialText } from '@/lib/social/sensitiveNews'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -97,6 +98,8 @@ export type ReelSource = {
   summary: string
   /** REELS-13: the article body as plain text (≤ NEWS_BODY_MAX), source of the anchor script. */
   body?: string
+  /** OLAYIN GEÇMİŞİ: gelişme haberinde önceki haberlerimiz (seslendirme eskiyi tekrar etmesin) */
+  history?: string
   category: string
   categoryId: string
   place: string | null
@@ -170,6 +173,7 @@ export function reelSourceFromDoc(d: Record<string, unknown>, policy: { alwaysUs
     headline: neutralizeSocialText(str(d.title)),
     summary: neutralizeSocialText(str(d.summary) || str(d.spot) || str(d.description)),
     body: neutralizeSocialText(newsBodyText(d)),
+    history: storyHistoryOf(d),
     category: getCategoryLabel(categoryId),
     categoryId,
     place: str(d.city) || null,
@@ -370,7 +374,7 @@ export async function planReel(src: ReelSource, opts: ReelBuildOptions = {}, one
     studioText && !scriptProblem(studioText, `${src.headline} ${src.summary} ${src.body ?? ''} ${studioText}`, NEWS_SCRIPT_MAX)
       ? { style: (await directReel({ title: src.headline, summary: src.summary, categoryId: src.categoryId, categoryLabel: src.category, breaking: src.breaking, postType: src.postType }, ruleFirst, null)).style, voiceText: studioText, source: 'studio' as const }
       : await directReel(
-          { title: src.headline, summary: src.summary, body: src.body ?? '', categoryId: src.categoryId, categoryLabel: src.category, breaking: src.breaking, postType: src.postType, toneHint: tone.script },
+          { title: src.headline, summary: src.summary, body: src.body ?? '', categoryId: src.categoryId, categoryLabel: src.category, breaking: src.breaking, postType: src.postType, toneHint: tone.script, history: src.history },
           ruleFirst,
           reelsEditorLlm(),
           { oneSentence },

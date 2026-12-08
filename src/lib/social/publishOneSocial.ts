@@ -17,6 +17,7 @@ import { publishToInstagram, publishInstagramStory } from '@/lib/social/instagra
 import { publishToTwitter } from '@/lib/social/twitter'
 import { publishToThreads } from '@/lib/social/threads'
 import { generateSocialContent } from '@/lib/social/aiSocialEditor'
+import { storyHistoryOf } from '@/lib/news/storyLinks'
 import type { SocialPublishPayload, SocialPublishResult } from '@/lib/social/types'
 import { clampAtWordBoundary, clampCompleteSentences, overlayHeadlineFromTitle } from '@/lib/social/feedCaption'
 import { isGarbledSocialCopy, repairSocialCopyAgainstSource } from '@/lib/social/socialFactualFidelity'
@@ -762,7 +763,7 @@ export async function publishOneSocial(
     // Otomasyon sürekli AI çağırmaz: CMS sosyal metni ya da başlık/spot kullanılır.
     let socialContent = hasFullOverride || cmsSocialReady || neutral
       ? null
-      : await generateSocialContent(title, bodyText.length > 100 ? bodyText : spot, cityName)
+      : await generateSocialContent(title, bodyText.length > 100 ? bodyText : spot, cityName, storyHistoryOf(data))
 
     if (!socialContent) {
       const fallbackSpot = spot.replace(/\s+/g, ' ').trim()

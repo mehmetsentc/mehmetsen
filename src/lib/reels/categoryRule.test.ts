@@ -55,6 +55,10 @@ describe('EKRAN YAZISI: okunuş altyazıya geçmez', () => {
     expect(spoken).toContain('Ce He Pe')
     expect(screenCaptions(spoken, [src])).toBe(src)
   })
+  it('eski / elle yazılmış okunuş: büyük-küçük harf ve ek fark etmez', () => {
+    const src = 'CHP Genel Başkanı açıklama yaptı'
+    expect(screenCaptions("ce he pe'nin açıklaması ve Ce He Penin kararı.", [src])).toBe("CHP'nin açıklaması ve CHP'nin kararı.")
+  })
   it('kaynakta olmayan kelimeye dokunmaz', () => {
     expect(screenCaptions('Pe Ce yazısı kalır.', ['başlık'])).toBe('Pe Ce yazısı kalır.')
   })

@@ -94,7 +94,8 @@ export async function synthesizeReelVoiceEx(
 ): Promise<{ wav: Buffer; engine: 'gemini' | 'google'; note?: string }> {
   const key = process.env.GOOGLE_TTS_API_KEY?.trim()
   if (choice.gemini && key) {
-    const input = (await spokenTurkish(text)).slice(0, 1500)
+    // Gemini «Ce He Pe» yazımını İngilizce okuyabiliyor: kısaltma yazıldığı gibi, okunuşu yönergede
+    const input = (await spokenTurkish(text, { keepAcronyms: true })).slice(0, 1500)
     let reservation: { month: string; usd: number } | null = null
     try {
       reservation = await reserveGeminiUsd(estimateGeminiUsd(input), choice.gemini.budgetUsd)

@@ -10,7 +10,7 @@ import { guardRoles } from '@/lib/ai/editorial/roleGuard'
 import { formatTrDate } from '@/lib/ai/editorial/followUp'
 import type { ReelStyle } from './reelOptions'
 import type { ReelPersona } from './personas'
-import { buildVoiceText, speakable, VOICE_MAX_CHARS } from './timeline'
+import { buildVoiceText, VOICE_MAX_CHARS } from './timeline'
 
 export type DirectorInput = {
   title: string
@@ -23,6 +23,8 @@ export type DirectorInput = {
   body?: string
   /** Kategori kartının yazım talimatı (voiceTones.script) */
   toneHint?: string
+  /** OLAYIN GEÇMİŞİ: gelişme haberinde önceki haberlerimiz (`followUpHistoryBlock`) */
+  history?: string
 }
 
 /**
@@ -93,13 +95,19 @@ export function directorPrompt(i: DirectorInput, persona: ReelPersona, oneSenten
       '\nYanıtı yalnızca JSON ver: {"style":"haber|spor|magazin|analiz","script":"..."}',
     user:
       `Bugün: ${formatTrDate(Date.now(), true)}\nKategori: ${i.categoryLabel}\nBaşlık: ${i.title}\nÖzet: ${i.summary.slice(0, 900)}` +
-      (!oneSentence && i.body?.trim() ? `\nHaber metni: ${i.body.replace(/\s+/g, ' ').trim().slice(0, NEWS_BODY_MAX)}` : ''),
+      (!oneSentence && i.body?.trim() ? `\nHaber metni: ${i.body.replace(/\s+/g, ' ').trim().slice(0, NEWS_BODY_MAX)}` : '') +
+      (i.history?.trim() ? `\n\n${i.history.trim().slice(0, 1500)}` : ''),
   }
 }
 
-/** "4-0" → "4 0" (TTS reads «dört sıfır»), all-caps names → readable. */
+/**
+ * Seslendirme metni EKRANDA da görünür (altyazı, stüdyo metin kutusu): yazıldığı gibi kalır.
+ * «CHP» → «Ce He Pe», «4-0» → «4 0» okunuşları yalnız sentezden hemen önce `toSpokenTurkish`
+ * ile yapılır. Önceden burada harf harf yazılıyordu; altyazıya «Ce He Pe» düşüyor, çok dilli
+ * sesler de onu İngilizce okuyordu.
+ */
 export function spokenForm(script: string): string {
-  return speakable(script.replace(/(\d+)\s*-\s*(\d+)/g, '$1 $2'))
+  return script.replace(/\s+/g, ' ').trim()
 }
 
 export async function directReel(
@@ -176,5 +184,5 @@ export function buildNewsScript(headline: string, summary: string, body: string,
     parts.push(sent)
     seen.add(k)
   }
-  return speakable(parts.join(' '))
+  return parts.join(' ')
 }

@@ -23,6 +23,7 @@ import { publishToInstagram } from '@/lib/social/instagram'
 import { publishToTwitter } from '@/lib/social/twitter'
 import { publishToThreads } from '@/lib/social/threads'
 import { generateSocialContent } from '@/lib/social/aiSocialEditor'
+import { storyHistoryOf } from '@/lib/news/storyLinks'
 import type { SocialPublishPayload } from '@/lib/social/types'
 import { clampAtWordBoundary, clampCompleteSentences, overlayHeadlineFromTitle } from '@/lib/social/feedCaption'
 import {
@@ -543,7 +544,7 @@ export async function POST(request: Request) {
     const cityName = typeof data.cityName === 'string' ? data.cityName : 'Çanakkale'
 
     const aiContext = bodyText.length > 100 ? bodyText : spot
-    let socialContent = await generateSocialContent(title, aiContext, cityName)
+    let socialContent = await generateSocialContent(title, aiContext, cityName, storyHistoryOf(data))
     if (!socialContent) {
       socialContent = {
         headline: overlayHeadlineFromTitle(title),
