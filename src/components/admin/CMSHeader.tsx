@@ -280,8 +280,10 @@ export function CMSHeader({ title, subtitle, actions }: CMSHeaderProps) {
 
   return (
     <>
-      <header className="sticky top-0 z-30 hidden items-center gap-3 border-b border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))]/95 px-4 py-3 backdrop-blur-md md:flex sm:px-6">
-        <div className="min-w-0 shrink">
+      {/* Telefon + tablet (< lg): üstte mobil başlık (ara, tema, bildirim, profil) zaten var. Bu çubuk yalnız
+          sayfanın kendi işlemleri varsa, başlıksız ince bir satır olarak çıkar; çift başlık görünmez. */}
+      <header className={cn('sticky top-0 z-30 items-center gap-3 border-b border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))]/95 px-4 backdrop-blur-md sm:px-6 lg:flex lg:py-3', actions ? 'hidden py-2 md:flex' : 'hidden')}>
+        <div className="min-w-0 shrink max-lg:hidden">
           <h1 className="truncate text-lg font-bold tracking-tight text-[rgb(var(--color-text))] sm:text-xl">
             {title}
           </h1>
@@ -293,7 +295,7 @@ export function CMSHeader({ title, subtitle, actions }: CMSHeaderProps) {
         <button
           type="button"
           onClick={openCommand}
-          className="mx-auto hidden min-w-0 max-w-md flex-1 items-center gap-2 rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-2 text-left text-sm text-[rgb(var(--color-muted))] transition-colors hover:border-[rgb(var(--color-brand))]/30 hover:text-[rgb(var(--color-text))] md:flex"
+          className="mx-auto hidden min-w-0 max-w-md flex-1 items-center gap-2 rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-2 text-left text-sm text-[rgb(var(--color-muted))] transition-colors hover:border-[rgb(var(--color-brand))]/30 hover:text-[rgb(var(--color-text))] lg:flex"
         >
           <Search className="h-4 w-4 shrink-0" />
           <span className="min-w-0 flex-1 truncate">Ara…</span>
@@ -305,6 +307,8 @@ export function CMSHeader({ title, subtitle, actions }: CMSHeaderProps) {
         <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
           {actions}
 
+          {/* genel düğmeler yalnız masaüstünde; altında mobil başlık sağlar */}
+          <div className="hidden items-center gap-1.5 sm:gap-2 lg:flex">
           <AdminThemeToggle />
 
           <button
@@ -386,6 +390,7 @@ export function CMSHeader({ title, subtitle, actions }: CMSHeaderProps) {
               </div>
             </div>
           ) : null}
+          </div>
         </div>
       </header>
       <AdminSectionTabs />

@@ -29,7 +29,7 @@ import type { ReelInput, ReelResult } from './renderReel'
 import { focusOf } from './renderCategory'
 import { summaryOptions } from './headlineCard'
 import { sentencesOf } from './director'
-import { drawNewsStyle, flashAlpha, isNewsStyle, slideTransitionOf, transitionSeconds, wordChunks, type CaptionWindow, type SlideTransition } from './newsStyles'
+import { drawNewsStyle, flashAlpha, isNewsStyle, slideTransitionOf, snapToClause, transitionSeconds, wordChunks, type CaptionWindow, type SlideTransition } from './newsStyles'
 import { alignWordsToWav, CAPTION_LEAD } from './wordAlign'
 import { CERCEVE_BOX, drawExtraStyle, extraChunking, extraHeadStays, extraPalette, isExtraStyle, TEKNO_CARD } from './newsStyles2'
 import { DOSYA_BOX, KARTPOSTAL_BOX } from './newsStyles3'
@@ -672,6 +672,8 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
     const textOut = textStyle === 'intro' ? INTRO_HEAD_S : mode === 'voice_then_video' && videoAudio ? voiceEnd + 0.35 : endStart
     // Aralık 2026: kayan kırmızı bant kaldırıldı (ekranı daraltıyordu) — «SON DAKİKA» etiketi başlıkta kalır
     const textBottom = TEXT_BOTTOM
+    // ALTYAZI: başlık kalkınca ilk altyazı cümle başından başlar (yarım cümle görünmez)
+    const headOutAt = Math.min(endStart, snapToClause(nsChunks, Math.min(endStart, Math.max(voiceStart + 3.5, Math.min(sumAt, voiceStart + 4.5)))))
     const tl: ReelTimeline = { total, frames, voiceStart, typeStart: 0.3, typeEnd: 0.9, summaryStart: sumAt, endStart }
 
     // layout
@@ -922,7 +924,7 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
           breaking: !!input.breaking,
           sensitive: !!input.sensitive,
           accent: input.breaking ? RED : accent,
-          headOut: extraHeadStays(xs) ? textOut : Math.min(endStart, Math.max(voiceStart + 3.5, Math.min(sumAt, voiceStart + 4.5))),
+          headOut: extraHeadStays(xs) ? textOut : headOutAt,
           textOut,
           chunks: nsChunks,
           mark: brand.sig && !brand.sig.name ? null : brand.mark,
@@ -951,7 +953,7 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
           sensitive: !!input.sensitive,
           accent: input.breaking ? RED : accent,
           // Akış / Vurgu: başlık en çok ~3,5 sn (konuşma başladıktan sonra); Gazete: başlık kutusu kalır
-          headOut: ns === 'gazete' ? textOut : Math.min(endStart, Math.max(voiceStart + 3.5, Math.min(sumAt, voiceStart + 4.5))),
+          headOut: ns === 'gazete' ? textOut : headOutAt,
           textOut,
           chunks: nsChunks,
           mark: brand.sig && !brand.sig.name ? null : brand.mark,

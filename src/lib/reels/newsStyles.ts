@@ -26,32 +26,15 @@ export function wordChunks(windows: CaptionWindow[], maxWords: number, maxChars:
   for (const w of windows) {
     const words = w.text.replace(/\s+/g, ' ').trim().split(' ').filter(Boolean)
     if (!words.length) continue
-    const groups: string[] = []
+    // ALTYAZI BÖLME: cümle/virgül sınırında dengeli gruplar (theirs) + KARAOKE-1 kelime zamanları (ours)
+    const groups = balancedGroups(words, maxWords, maxChars)
     const firstIdx: number[] = []
-    let cur: string[] = []
-    let curAt = 0
-    words.forEach((word, i) => {
-      const next = [...cur, word].join(' ')
-      if (cur.length && (cur.length >= maxWords || next.length > maxChars)) {
-        groups.push(cur.join(' '))
-        firstIdx.push(curAt)
-        cur = [word]
-        curAt = i
-      } else {
-        if (!cur.length) curAt = i
-        cur.push(word)
-      }
-      if (/[.,!?;:]$/.test(word) && cur.length) {
-        groups.push(cur.join(' '))
-        firstIdx.push(curAt)
-        cur = []
-      }
-    })
-    if (cur.length) {
-      groups.push(cur.join(' '))
-      firstIdx.push(curAt)
+    let at = 0
+    for (const g of groups) {
+      firstIdx.push(at)
+      at += g.split(' ').filter(Boolean).length
     }
-    const ws = w.wordStarts && w.wordStarts.length === words.length ? w.wordStarts : null
+    const ws = w.wordStarts && w.wordStarts.length === words.length && at === words.length ? w.wordStarts : null
     if (ws) {
       groups.forEach((g, k) => {
         const start = k === 0 ? w.start : ws[firstIdx[k]!]!
@@ -71,6 +54,79 @@ export function wordChunks(windows: CaptionWindow[], maxWords: number, maxChars:
   }
   return out
 }
+/**
+ * ALTYAZI BÖLME (Aralık 2026): parçalar cümle / virgül sınırında biter ve bir yan cümle eşit parçalara
+ * bölünür — «hedefliyor.» gibi tek kelime artık kalmaz. Kısa yan cümleler (ör. «Öte yandan,») sonrakine eklenir.
+ */
+export function balancedGroups(words: string[], maxWords: number, maxChars: number): string[] {
+  const len = (ws: string[]) => ws.join(' ').length
+  // 1) yan cümleler (noktalama ile biten kelimede kesilir)
+  const clauses: string[][] = []
+  let cur: string[] = []
+  for (const word of words) {
+    cur.push(word)
+    if (/[.,!?;:]$/.test(word)) {
+      clauses.push(cur)
+      cur = []
+    }
+  }
+  if (cur.length) clauses.push(cur)
+  // 2) sığıyorsa kısa yan cümleyi bir sonrakiyle birleştir (cümle sonunda — nokta — birleştirme yok)
+  const merged: string[][] = []
+  for (const c of clauses) {
+    const prev = merged[merged.length - 1]
+    if (prev && !/[.!?]$/.test(prev[prev.length - 1]!) && (prev.length <= 2 || c.length <= 1) && prev.length + c.length <= maxWords && len([...prev, ...c]) <= maxChars) {
+      merged[merged.length - 1] = [...prev, ...c]
+    } else merged.push(c)
+  }
+  // 3) uzun yan cümleyi eşit (karakter dengeli) parçalara böl
+  const out: string[] = []
+  for (const c of merged) {
+    const n = Math.max(1, Math.ceil(c.length / Math.max(1, maxWords)), Math.ceil(len(c) / Math.max(1, maxChars)))
+    if (n === 1 || c.length <= 1) {
+      out.push(c.join(' '))
+      continue
+    }
+    const parts = Math.min(n, c.length)
+    const target = len(c) / parts
+    let acc: string[] = []
+    let made = 0
+    c.forEach((word, i) => {
+      const left = c.length - i
+      const need = parts - made - 1
+      if (acc.length && made < parts - 1 && (len([...acc, word]) > target * 1.08 || acc.length >= maxWords || left <= need)) {
+        // sayı öbekleri bölünmez: «yüzde | 2,5», «5 | bin dolar» → kesme bir kelime önce yapılır
+        const last = acc[acc.length - 1]!
+        const keep = acc.length >= 2 && (/^(yüzde|binde|saat|tam)$/i.test(last) || (/^\d/.test(last) && /^(bin|milyon|milyar|dolar|lira|tl|euro|avro|kişi|yaşında|metre|kilometre|derece)/i.test(word)))
+        const carry = keep ? acc.pop()! : null
+        out.push(acc.join(' '))
+        made++
+        acc = carry ? [carry] : []
+      }
+      acc.push(word)
+    })
+    if (acc.length) out.push(acc.join(' '))
+  }
+  return out
+}
+
+/**
+ * Başlık kalktıktan sonraki ilk altyazı cümlenin ortasından başlamasın: `t` anında süren parça
+ * bir yan cümlenin devamıysa, bir sonraki yan cümle başına kadar (en çok `maxShift` sn) ertelenir.
+ */
+export function snapToClause(chunks: WordChunk[], t: number, maxShift = 3): number {
+  const i = chunks.findIndex((c) => t < c.end)
+  if (i <= 0) return t
+  if (chunks[i]!.start >= t - 0.05 || /[.,!?;:]$/.test(chunks[i - 1]!.text)) return t
+  for (let j = i; j < chunks.length; j++) {
+    const c = chunks[j]!
+    if (c.start - t > maxShift) break
+    const prev = chunks[j - 1]
+    if (c.start >= t && prev && /[.,!?;:]$/.test(prev.text)) return c.start
+  }
+  return t
+}
+
 export function chunkAt(chunks: WordChunk[], t: number): WordChunk | null {
   for (const c of chunks) if (t >= c.start && t < c.end + 0.05) return c
   return null

@@ -463,6 +463,12 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
   const [storyStyle, setStoryStyle] = useState<StoryStyle>('haber')
   const [storyNews, setStoryNews] = useState<{ newsId: string; style: StoryStyle } | null>(null)
   const single = mode === 'single' || mode === 'upload'
+  /** telefon: haber seçilince önizleme/üretim alanına kaydır (Instagram'daki «ileri» adımı gibi) */
+  const previewRef = useRef<HTMLElement | null>(null)
+  useEffect(() => {
+    if (!picked?.newsId || typeof window === 'undefined' || !window.matchMedia('(max-width: 767px)').matches) return
+    previewRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [picked?.newsId])
   const [result, setResult] = useState<ReelResult | null>(null)
   const [busy, setBusy] = useState<null | 'plan' | 'render' | 'approve' | 'digest'>(null)
   const [error, setError] = useState<string | null>(null)
@@ -758,7 +764,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
             <h2 className="text-base font-extrabold">Reels Stüdyosu</h2>
           </>
         )}
-        <div className={cn('flex rounded-xl bg-[rgb(var(--color-surface))] p-1 text-xs font-bold', lockedMode && 'hidden')}>
+        <div className={cn('flex max-w-full overflow-x-auto rounded-xl bg-[rgb(var(--color-surface))] p-1 text-xs font-bold [&::-webkit-scrollbar]:hidden', lockedMode && 'hidden')}>
           {([
             ['single', 'Tek haber'],
             ['digest', 'Günün Öne Çıkanları'],
@@ -767,19 +773,20 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
             ['media', 'Medya projesi'],
             ['story', 'Metinden Video'],
           ] as const).map(([k, l]) => (
-            <button key={k} type="button" onClick={() => setMode(k)} className={cn('rounded-lg px-3 py-1.5', mode === k ? 'bg-[rgb(var(--color-card))] shadow' : 'text-[rgb(var(--color-muted))]')}>
+            <button key={k} type="button" onClick={() => setMode(k)} className={cn('shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5', mode === k ? 'bg-[rgb(var(--color-card))] shadow' : 'text-[rgb(var(--color-muted))]')}>
               {l}
             </button>
           ))}
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-3 text-[11px] text-[rgb(var(--color-muted))]">
           {/* her ses türünün kalan hakkı: ücretsiz (Standard, WaveNet) ve profesyonel (Chirp 3 HD …) */}
-          <TtsUsageMeters usage={usage} compact />
+          {/* telefonda kota çubukları kalabalık yapar: Seslendirme stüdyosunda görünür */}
+          <span className="max-md:hidden"><TtsUsageMeters usage={usage} compact /></span>
           <a href="/admin/media-studio/reels/ayarlar" className="inline-flex items-center gap-1.5 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-1.5 text-xs font-extrabold text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]">
             <Settings2 className="h-3.5 w-3.5" /> Seslendirme stüdyosu
           </a>
           {pv?.gemini.enabled ? (
-            <span className="rounded-md border border-[rgb(var(--color-border))] px-2 py-0.5 font-bold">
+            <span className="rounded-md border border-[rgb(var(--color-border))] px-2 py-0.5 font-bold max-md:hidden">
               Gemini: {pv.gemini.usedUsd.toFixed(2)} $ / {pv.gemini.monthlyUsd} $
             </span>
           ) : null}
@@ -797,7 +804,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
           <StoryStudioPro initialNewsId={storyNews?.newsId ?? null} initialStyle={storyNews?.style ?? null} onNewsConsumed={() => setStoryNews(null)} />
         </div>
       ) : (
-        <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-auto p-2 sm:p-3 md:grid-cols-[minmax(260px,300px)_minmax(0,1fr)] md:[&>*:nth-child(3)]:col-span-2 lg:grid-cols-[300px_minmax(0,1fr)_360px] lg:overflow-hidden lg:[&>*:nth-child(3)]:col-span-1 2xl:grid-cols-[360px_minmax(0,1fr)_440px]">
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-auto p-2 sm:p-3 md:grid-cols-[minmax(260px,300px)_minmax(0,1fr)] md:[&>*:nth-child(3)]:col-span-2 lg:grid-cols-[300px_minmax(0,1fr)_360px] lg:overflow-hidden lg:[&>*:nth-child(3)]:col-span-1 2xl:grid-cols-[360px_minmax(0,1fr)_440px] 3xl:grid-cols-[420px_minmax(0,1fr)_520px]">
           {/* EKRAN YERLEŞİMİ: mobil tek sütun · tablet iki sütun (ayarlar alta yayılır) · bilgisayar üç sütun · büyük ekran geniş sütunlar */}
           {/* LEFT — news */}
           <section className="flex min-h-[320px] flex-col overflow-hidden rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]">
@@ -919,8 +926,15 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
           </section>
 
           {/* CENTER — preview */}
-          <section className="flex min-h-[560px] flex-col items-center gap-3 overflow-y-auto rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-4">
-            <div className="relative aspect-[9/16] w-full max-w-[320px] shrink-0 overflow-hidden rounded-[2rem] border-[10px] border-black bg-black shadow-2xl">
+          <section
+            ref={previewRef}
+            className={cn(
+              'flex min-h-[560px] scroll-mt-16 flex-col items-center gap-3 overflow-y-auto rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-4 max-md:min-h-0 max-md:p-3',
+              // telefon: henüz haber seçilmemişken boş telefon çerçevesi yer kaplamasın
+              !videoUrl && !(single && picked) && !(mode === 'digest' && selected.length > 0) && 'max-md:hidden',
+            )}
+          >
+            <div className="relative aspect-[9/16] w-full max-w-[320px] shrink-0 max-md:max-w-[260px] overflow-hidden rounded-[2rem] border-[10px] border-black bg-black shadow-2xl">
               {videoUrl ? (
                 <video key={videoUrl} src={videoUrl} controls playsInline autoPlay className="h-full w-full object-cover" />
               ) : single && picked?.imageUrl ? (

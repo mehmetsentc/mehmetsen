@@ -38,7 +38,7 @@ export type CatFrame = {
 /** Kartpostal: görüntünün oturduğu kart (beyaz kenar bunun dışına çizilir). */
 export const KARTPOSTAL_BOX = { x: 112, top: 300, w: REEL_W - 224, h: 900 } as const
 /** Dosya: «delil» fotoğraf kutusu. */
-export const DOSYA_BOX = { x: 84, top: 430, w: REEL_W - 168, h: 640 } as const
+export const DOSYA_BOX = { x: 84, top: 400, w: REEL_W - 168, h: 640 } as const
 
 const TX = SAFE.x
 const TW = REEL_W - SAFE.x - SAFE.right
@@ -121,10 +121,16 @@ function drawKesif(ctx: SKRSContext2D, f: CatFrame) {
     ctx.font = `46px ${FONT_XB}`
     ctx.fillStyle = '#fff'
     ctx.textBaseline = 'alphabetic'
-    ctx.fillText(up(f.place || f.category || 'GEZİ'), TX + 60, SAFE.top + 14)
-    ctx.font = `28px ${FONT_MD}`
-    ctx.globalAlpha *= 0.88
-    ctx.fillText([f.category, f.dateLabel].filter(Boolean).join(' · '), TX + 62, SAFE.top + 58)
+    if (f.place) {
+      ctx.fillText(up(f.place), TX + 60, SAFE.top + 14)
+      ctx.font = `28px ${FONT_MD}`
+      ctx.globalAlpha *= 0.88
+      ctx.fillText([f.category, f.dateLabel].filter(Boolean).join(' · '), TX + 62, SAFE.top + 58)
+    } else {
+      // il yoksa büyük yer adı yerine küçük kategori · tarih satırı (kategori adı yer adı gibi görünmesin)
+      ctx.font = `30px ${FONT_XB}`
+      ctx.fillText([up(f.category || 'GEZİ'), f.dateLabel].filter(Boolean).join('  ·  '), TX + 56, SAFE.top + 8)
+    }
     ctx.restore()
     shadowOff(ctx)
   }
@@ -535,13 +541,38 @@ function drawDosya(ctx: SKRSContext2D, f: CatFrame) {
     ctx.restore()
   }
   if (f.sensitive) sensitivePill(ctx, B.top + B.h + 24, span(t, 0.2, 0.6) * (1 - span(t, 6, 6.6)))
+  // alt bölüm (Instagram yazı alanı): tutanak kâğıdı çizgileri + kırmızı kenar çizgisi — boş lacivert kalmasın
+  {
+    const fy = SAFE.bottom + 50
+    ctx.save()
+    ctx.globalAlpha *= 0.9 * span(t, 0.2, 0.6)
+    ctx.fillStyle = 'rgba(255,255,255,0.045)'
+    ctx.fillRect(B.x, fy, B.w, REEL_H - fy)
+    ctx.strokeStyle = 'rgba(255,255,255,0.09)'
+    ctx.lineWidth = 2
+    for (let y = fy + 56; y < REEL_H; y += 56) {
+      ctx.beginPath()
+      ctx.moveTo(B.x, y)
+      ctx.lineTo(B.x + B.w, y)
+      ctx.stroke()
+    }
+    ctx.fillStyle = 'rgba(220,38,38,0.55)'
+    ctx.fillRect(B.x + 64, fy, 3, REEL_H - fy)
+    ctx.font = `26px ${FONT_XB}`
+    ctx.fillStyle = 'rgba(255,255,255,0.32)'
+    ctx.textBaseline = 'alphabetic'
+    ctx.fillText(['TUTANAK', up(f.category || 'ASAYİŞ'), f.dateLabel ? up(f.dateLabel) : null].filter(Boolean).join('  ·  '), B.x + 90, fy + 42)
+    ctx.restore()
+  }
   // başlık: daktilo gibi harf harf, imleçle
-  const y0 = B.top + B.h + (f.sensitive ? 110 : 60)
+  const y0 = B.top + B.h + (f.sensitive ? 110 : 54)
   const ok = outK(f)
+  const headFit = fitLines(ctx, f.headline, (s) => `${s}px ${FONT_SERIF}`, [60, 54, 50, 46], TW + 40, 4)
+  const headBottom = y0 + headFit.lines.length * Math.round(headFit.size * 1.18)
   if (ok > 0) {
     ctx.save()
     ctx.globalAlpha *= ok
-    const { size, lines } = fitLines(ctx, f.headline, (s) => `${s}px ${FONT_SERIF}`, [60, 54, 50, 46], TW + 40, 4)
+    const { size, lines } = headFit
     const lh = Math.round(size * 1.18)
     ctx.font = `${size}px ${FONT_SERIF}`
     ctx.fillStyle = '#fff'
@@ -568,9 +599,10 @@ function drawDosya(ctx: SKRSContext2D, f: CatFrame) {
   const c = f.t > 0.6 ? chunkAt(f.chunks, f.t) : null
   if (c) {
     ctx.save()
-    const { size, lines } = fitLines(ctx, c.text, (s) => `${s}px ${FONT_MD}`, [46, 42, 40], TW + 20, 3)
+    const { size, lines } = fitLines(ctx, c.text, (s) => `${s}px ${FONT_MD}`, [52, 48, 44, 40], TW + 20, 3)
     const lh = Math.round(size * 1.24)
-    const yy = SAFE.bottom - lines.length * lh
+    // başlığın hemen altında (alta yapışık değil); taşarsa güvenli alanın altına hizalanır
+    const yy = Math.min(headBottom + 34, SAFE.bottom - lines.length * lh)
     ctx.globalAlpha *= span(t, c.start, c.start + 0.15) * ok
     ctx.fillStyle = RED
     ctx.fillRect(TX, yy, 8, lines.length * lh - 10)
@@ -586,11 +618,11 @@ export function categoryChunking(s: CategoryStyle): [number, number] {
   if (isSportStyle(s)) return sportChunking(s)
   switch (s) {
     case 'kesif':
-      return [5, 30]
+      return [7, 40]
     case 'kartpostal':
-      return [6, 36]
+      return [7, 42]
     case 'rota':
-      return [5, 34]
+      return [6, 38]
     case 'dosya':
       return [6, 44]
   }

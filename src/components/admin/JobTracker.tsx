@@ -273,6 +273,8 @@ export function JobTracker() {
           running.length
             ? 'h-11 bg-fuchsia-600 px-4 text-sm text-white'
             : 'h-9 border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] px-3 text-xs text-[rgb(var(--color-muted))] opacity-80 hover:opacity-100',
+          // telefon/tablet: boşta «Üretim yok» düğmesi içeriğin üstüne binmesin — yalnız üretim varken görünür
+          !running.length && !finished.length && !open && 'max-lg:hidden',
         )}
       >
         {running.length ? <Loader2 className="h-4 w-4 animate-spin" /> : <span className="h-2 w-2 rounded-full bg-zinc-400" aria-hidden />}

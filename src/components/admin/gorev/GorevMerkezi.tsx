@@ -9,7 +9,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, ArrowUpRight, Check, CheckCheck, ChevronDown, Clapperboard, Cpu, Loader2, Minus, PenLine, Play, RefreshCw, Send, X, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, ArrowUpRight, Check, CheckCheck, ChevronDown, Clapperboard, Cpu, Loader2, Minus, PenLine, Play, RefreshCw, Send, SlidersHorizontal, X, type LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { reelsCall } from '@/components/admin/social/reelsApi'
 import { overallProgress, type JobStep } from '@/lib/jobs/jobSteps'
@@ -293,7 +293,7 @@ function Select({ value, onChange, label, children }: { value: string; onChange:
       value={value}
       onChange={(e) => onChange(e.target.value)}
       className={cn(
-        'h-7 max-w-[200px] rounded-md border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 text-[12px]',
+        'h-7 max-w-[200px] rounded-md border max-md:h-10 max-md:max-w-none max-md:w-full max-md:text-[14px] border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 text-[12px]',
         value && value !== 'yok' && 'border-[#0a1a33] font-semibold dark:border-white',
       )}
     >
@@ -306,6 +306,7 @@ export function GorevMerkezi() {
   const [tasks, setTasks] = useState<GorevTask[] | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [filter, setFilterState] = useState<GorevFilterState>(DEFAULT_FILTER)
+  const [showFilters, setShowFilters] = useState(false)
   const [openIds, setOpenIds] = useState<Set<string>>(() => new Set())
   const [now, setNow] = useState(() => Date.now())
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -395,7 +396,8 @@ export function GorevMerkezi() {
 
       {/* ince sayaç şeridi = durum filtresi */}
       <div className="flex flex-wrap items-center gap-2">
-        <div className="inline-flex items-center overflow-hidden rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]" role="tablist" aria-label="Durum">
+        {/* telefon: durum şeridi yatay kayar, satır kırılmaz */}
+        <div className="inline-flex max-w-full items-center overflow-x-auto rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] [&::-webkit-scrollbar]:hidden max-md:w-full" role="tablist" aria-label="Durum">
           {STATUS_TABS.map((s, i) => {
             const active = filter.status === s.id
             const n = counts[s.id]
@@ -407,7 +409,7 @@ export function GorevMerkezi() {
                 aria-selected={active}
                 onClick={() => setFilter({ status: s.id })}
                 className={cn(
-                  'inline-flex h-8 items-center gap-1.5 px-3 text-[12px] font-semibold',
+                  'inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap px-3 text-[12px] font-semibold max-md:h-10',
                   i > 0 && 'border-l border-[rgb(var(--color-border))]',
                   active ? 'bg-[#0a1a33] text-white' : 'hover:bg-[rgb(var(--color-border))]/30',
                 )}
@@ -420,13 +422,16 @@ export function GorevMerkezi() {
           })}
         </div>
         <span className="flex-1" />
-        <button type="button" onClick={() => void load()} className="inline-flex h-8 items-center gap-1 rounded-lg border border-[rgb(var(--color-border))] px-2.5 text-[12px] font-semibold">
+        <button type="button" onClick={() => setShowFilters((v) => !v)} aria-expanded={showFilters} className={cn('inline-flex h-10 items-center gap-1 rounded-lg border px-3 text-[13px] font-semibold md:hidden', facetActive ? 'border-[#0a1a33] dark:border-white' : 'border-[rgb(var(--color-border))]')}>
+          <SlidersHorizontal className="h-4 w-4" /> Filtre{facetActive ? ' •' : ''}
+        </button>
+        <button type="button" onClick={() => void load()} className="inline-flex h-8 items-center gap-1 rounded-lg border border-[rgb(var(--color-border))] px-2.5 text-[12px] font-semibold max-md:h-10">
           <RefreshCw className="h-3.5 w-3.5" /> Yenile
         </button>
       </div>
 
-      {/* tür / kategori / hesap filtresi + gruplama */}
-      <div className="flex flex-wrap items-center gap-2">
+      {/* tür / kategori / hesap filtresi + gruplama — telefonda «Filtre» ile açılan iki sütunlu kutu */}
+      <div className={cn('flex flex-wrap items-center gap-2 max-md:grid max-md:grid-cols-2 max-md:rounded-xl max-md:border max-md:border-[rgb(var(--color-border))] max-md:p-2', !showFilters && 'max-md:hidden')}>
         <Select label="İş türü" value={filter.kind} onChange={(v) => setFilter({ kind: v })}>
           <option value="">Tüm türler</option>
           {filter.kind && !facets.kinds.some((o) => o.value === filter.kind) && <option value={filter.kind}>{filter.kind} (0)</option>}
@@ -467,7 +472,7 @@ export function GorevMerkezi() {
             </optgroup>
           )}
         </Select>
-        <span className="mx-1 h-4 w-px bg-[rgb(var(--color-border))]" />
+        <span className="mx-1 h-4 w-px bg-[rgb(var(--color-border))] max-md:hidden" />
         <Select label="Gruplama" value={filter.group} onChange={(v) => setFilter({ group: v as GorevGroupBy })}>
           {GROUPS.map((g) => (
             <option key={g.id} value={g.id}>
