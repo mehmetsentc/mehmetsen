@@ -362,7 +362,7 @@ export async function claimJob(podId: string): Promise<ClaimedJob | null> {
  */
 export async function newsMediaForSunum(newsId: string): Promise<{
   urls: string[]
-  news: { headline: string; summary: string; body: string; categoryId: string; category: string; place: string | null; breaking: boolean } | null
+  news: { headline: string; summary: string; body: string; categoryId: string; category: string; place: string | null; breaking: boolean; history?: string } | null
 }> {
   const snap = await db().collection(Collections.NEWS).doc(newsId).get()
   if (!snap.exists) return { urls: [], news: null }
@@ -371,7 +371,7 @@ export async function newsMediaForSunum(newsId: string): Promise<{
   const urls = src.mediaAllowed ? [src.imageUrl, ...(src.imageUrls ?? [])].filter((u): u is string => typeof u === 'string' && /^https?:\/\//.test(u)) : []
   return {
     urls: [...new Set(urls)].slice(0, PRESENTATION_LIMITS.sunumPhotos),
-    news: { headline: src.headline, summary: src.summary, body: src.body ?? '', categoryId: src.categoryId, category: src.category, place: src.place, breaking: src.breaking },
+    news: { headline: src.headline, summary: src.summary, body: src.body ?? '', categoryId: src.categoryId, category: src.category, place: src.place, breaking: src.breaking, ...(src.history ? { history: src.history } : {}) },
   }
 }
 

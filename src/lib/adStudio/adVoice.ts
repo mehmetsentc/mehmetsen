@@ -31,8 +31,8 @@ export function adSpokenText(script: string): string {
 
 export async function synthesizeAdVoice(script: string, voice: AdVoiceId, tone: AdTone, speed: number, signal?: AbortSignal): Promise<{ wav: Buffer; seconds: number; usd: number; via: string }> {
   const clean = script.replace(/\s+/g, ' ').replace(/…/g, '...').trim()
-  // Gemini sesi: kısaltma yazıldığı gibi (CHP), Türkçe okunuşu pronunciationPrompt notunda
-  const input = toSpokenTurkish(clean, await foreignLexicon(clean), { keepAcronyms: true }).slice(0, 1500)
+  // Gemini sesi: kısaltma tek Türkçe sözcük olarak («Cehepe»; «CHP» açılıma kayıyordu)
+  const input = toSpokenTurkish(clean, await foreignLexicon(clean)).slice(0, 1500)
   if (input.length < 3) throw new AdVoiceError('Seslendirilecek metin boş', 400)
   const settings = await getReelVoiceSettings()
   const budget = settings.geminiMonthlyUsd ?? 10

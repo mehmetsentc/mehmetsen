@@ -43,11 +43,21 @@ describe('takip haberi tespiti', () => {
     const cands = [
       ORIGINAL,
       { id: 'n2', title: "Küçükçekmece'de belediye yeni park açtı", summary: 'Park açıldı.', publishedAt: NOW - 2 * DAY },
-      { id: 'n3', title: "Küçükçekmece'de motosiklet otomobille çarpıştı", summary: '', publishedAt: NOW - 60 * 60 * 1000 },
+      // 45 dakikadan yeni: aynı haberin kopyası, takip değil
+      { id: 'n3', title: "Küçükçekmece'de motosiklet otomobille çarpıştı", summary: '', publishedAt: NOW - 30 * 60 * 1000 },
       { id: 'n4', title: "Küçükçekmece'de motosiklet otomobille çarpıştı: sürücü öldü", summary: '', publishedAt: NOW - 45 * DAY },
     ]
     const r = pickRelatedNews(cands, { title: FOLLOW_TITLE, body: FOLLOW_BODY, now: NOW })
     expect(r.map((x) => x.id)).toEqual(['n1'])
+  })
+  it('aynı gün birkaç saat önceki olay haberi de gelişmenin geçmişidir (10 Ara 2026)', () => {
+    const sameDay = { ...ORIGINAL, id: 'n5', publishedAt: NOW - 3 * 60 * 60 * 1000 }
+    expect(pickRelatedNews([sameDay], { title: FOLLOW_TITLE, body: FOLLOW_BODY, now: NOW }).map((x) => x.id)).toEqual(['n5'])
+  })
+  it('hastane / sağlık durumu gelişmesi işaret sayılır', () => {
+    expect(followUpMarkers("Döşemealtı'nda kazada yaralanan motosikletli hayatını kaybetti", 'Sürücü 3 gündür yoğun bakımda tedavi görüyordu.')).toEqual(
+      expect.arrayContaining(['hastane / sağlık durumu', 'olayda yaralanan']),
+    )
   })
   it('takip kipinde talimat yeni gelişmeyi öne alır ve önceki haberi listeler', () => {
     const related = pickRelatedNews([ORIGINAL], { title: FOLLOW_TITLE, body: FOLLOW_BODY, now: NOW })

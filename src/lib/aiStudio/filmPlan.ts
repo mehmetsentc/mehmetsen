@@ -222,7 +222,7 @@ export async function writeLyrics(style: string, idea: string, lang: MusicLang, 
  * Spikerin göründüğü cümleler avatarla üretilir (pahalı): ~%40'ı spiker / bölünmüş, gerisi görsel.
  */
 export async function planSunum(
-  news: { headline: string; summary: string; body?: string; category?: string; place?: string | null },
+  news: { headline: string; summary: string; body?: string; category?: string; place?: string | null; history?: string },
   opts: { photoCount: number; name: string; tag?: string; accent?: string },
 ): Promise<SunumPlan> {
   if (!getDeepSeekApiKey()) throw new Error('Metin modeli bağlı değil')
@@ -245,7 +245,10 @@ export async function planSunum(
       },
       {
         role: 'user',
-        content: `Başlık: ${news.headline.slice(0, 200)}\nÖzet: ${news.summary.slice(0, 800)}\n${news.body ? `Metin: ${news.body.slice(0, 2500)}\n` : ''}${news.category ? `Kategori: ${news.category}\n` : ''}${news.place ? `Yer: ${news.place}\n` : ''}Spikerin adı: ${opts.name}`,
+        content: `Başlık: ${news.headline.slice(0, 200)}\nÖzet: ${news.summary.slice(0, 800)}\n${news.body ? `Metin: ${news.body.slice(0, 2500)}\n` : ''}${news.category ? `Kategori: ${news.category}\n` : ''}${news.place ? `Yer: ${news.place}\n` : ''}Spikerin adı: ${opts.name}${
+          // OLAYIN GEÇMİŞİ: gelişme haberinde önceki haberlerimiz — spiker yeni gelişmeyi anlatır, olayı tek cümleyle hatırlatır
+          news.history ? `\n\n${news.history.slice(0, 1500)}` : ''
+        }`,
       },
     ],
     temperature: 0.4,

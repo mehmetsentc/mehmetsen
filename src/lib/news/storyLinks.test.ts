@@ -27,7 +27,7 @@ describe('olayın gelişmeleri', () => {
     const b = followUpHistoryBlock([{ id: 'a', title: 'Çanakkale\'de kaza: 2 yaralı', publishedAt: D('2026-10-20T10:00:00Z') }], D('2026-10-25'))
     expect(b).toContain('YENİ GELİŞMESİDİR')
     expect(b).toContain('20 Ekim 2026')
-    expect(b).toContain('YALNIZCA YENİ GELİŞMEYİ')
+    expect(b).toContain('YENİ GELİŞMEYİ anlat')
     expect(storyHistoryOf({ title: 'gelişme değil' })).toBe('')
   })
 

@@ -4,6 +4,7 @@
  */
 
 import { getAdminFirestore } from '@/lib/firebase/admin'
+import type { Query } from 'firebase-admin/firestore'
 import { Collections } from '@/lib/firebase/collections'
 import type { AiEditorDocument } from '@/types/aiEditor'
 import { YEREL_HABER_CATEGORY_ID, YEREL_SUBCATEGORY_IDS } from '@/constants/config'
@@ -140,7 +141,7 @@ export async function fetchRelatedNewsCandidates(input: {
   editor?: AiEditorDocument | null
   limit?: number
 }): Promise<Array<{ id: string; title: string; summary: string; publishedAt: number | null; slug: string | null }>> {
-  const limit = Math.min(Math.max(input.limit ?? 30, 5), 60)
+  const limit = Math.min(Math.max(input.limit ?? 80, 5), 120)
   const city = input.citySlug?.trim().toLowerCase() || (input.editor ? resolveEditorCitySlug(input.editor) : null)
   const category = input.categoryId?.trim() || (input.editor ? resolveManagedCategories(input.editor)[0] : '') || ''
   if (!city && !category) return []
@@ -153,14 +154,17 @@ export async function fetchRelatedNewsCandidates(input: {
   try {
     const db = getAdminFirestore()
     const base = db.collection(Collections.NEWS).where('status', '==', 'published')
-    const q = city ? base.where('citySlug', '==', city) : base.where('categoryId', '==', category)
-    // yalnız gereken alanlar (tam haber gövdesi okunmaz)
-    const snap = await q
-      .orderBy('publishedAt', 'desc')
-      .select('title', 'summary', 'spot', 'publishedAt', 'slug')
-      .limit(limit)
-      .get()
-    return snap.docs.map((d) => {
+    // İl VE kategori ayrı ayrı sorulur, birleştirilir (10 Ara 2026): yoğun ilde son 30 haber
+    // ~1 güne denk geliyordu; iki gün önceki kaza aday olmuyordu. Yalnız başlık/özet alanları okunur.
+    const run = (q: Query, n: number) =>
+      q.orderBy('publishedAt', 'desc').select('title', 'summary', 'spot', 'publishedAt', 'slug').limit(n).get()
+    const snaps = await Promise.all([
+      city ? run(base.where('citySlug', '==', city), limit) : null,
+      category ? run(base.where('categoryId', '==', category), city ? Math.ceil(limit / 2) : limit) : null,
+    ])
+    const seen = new Set<string>()
+    const docs = snaps.flatMap((s) => s?.docs ?? []).filter((d) => (seen.has(d.id) ? false : (seen.add(d.id), true)))
+    return docs.map((d) => {
       const data = d.data() as Record<string, unknown>
       const pa = data.publishedAt
       return {

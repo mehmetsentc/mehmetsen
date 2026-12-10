@@ -103,6 +103,9 @@
     "src/app/api/admin/social/reels/render/route.ts": {
       "memory": 3009
     },
+    "src/app/api/admin/social/reels/share/route.ts": {
+      "memory": 3009
+    },
     "src/app/api/admin/social/reels/digest/route.ts": {
       "memory": 3009
     },

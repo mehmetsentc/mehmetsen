@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useRef, useState, useEffect } from 'react'
+import { useCallback, useRef, useState, useEffect, type RefObject } from 'react'
 import { useDropzone } from 'react-dropzone'
 import {
   Upload, Link2, X, Loader2,
@@ -13,6 +13,8 @@ import { isDirectImageUrl, scrapeVideoUrl } from '@/lib/adminVideoScrapeClient'
 import { isEmbedPlayerUrl } from '@/lib/videoEmbed'
 import { NewsMediaEditorButton } from './NewsMediaEditorButton'
 import { NewsImageEditor } from './NewsImageEditor'
+import { VideoTrimPanel } from './VideoTrimPanel'
+import type { VideoTrim } from '@/lib/media/videoTrim'
 
 /** Haber videosu en çok 200 MB (storage.rules ile aynı); görseller 50 MB. */
 const MAX_VIDEO_BYTES = 200 * 1024 * 1024
@@ -23,7 +25,7 @@ const MAX_IMAGE_BYTES = 50 * 1024 * 1024
  * External URLs (third-party news sites) may be blocked by the browser due to CORS.
  * In that case we show an "Dışarıda Aç" link instead of a broken player.
  */
-function VideoPlayer({ src }: { src: string }) {
+function VideoPlayer({ src, videoRef, trim }: { src: string; videoRef?: RefObject<HTMLVideoElement | null>; trim?: VideoTrim | null }) {
   const [errored, setErrored] = useState(false)
 
   // Reset error state when the src changes
@@ -54,11 +56,23 @@ function VideoPlayer({ src }: { src: string }) {
   return (
     // eslint-disable-next-line jsx-a11y/media-has-caption
     <video
+      ref={videoRef}
       src={src}
       controls
       crossOrigin="anonymous"
       className="max-h-48 w-full rounded-xl"
       onError={() => setErrored(true)}
+      // kırpılmış bölüm önizlemesi: oynatma seçilen aralıkta kalır
+      onPlay={(e) => {
+        const v = e.currentTarget
+        if (!trim) return
+        const end = trim.endMs != null ? trim.endMs / 1000 : null
+        if (v.currentTime < trim.startMs / 1000 || (end != null && v.currentTime >= end - 0.05)) v.currentTime = trim.startMs / 1000
+      }}
+      onTimeUpdate={(e) => {
+        const v = e.currentTarget
+        if (trim?.endMs != null && !v.paused && v.currentTime >= trim.endMs / 1000) v.pause()
+      }}
     />
   )
 }
@@ -101,6 +115,9 @@ interface EditMediaSectionProps {
   onThumbnailChange: (url: string) => void
   onThumbnailCaptionChange: (caption: string) => void
   onVideoUrlChange: (url: string) => void
+  /** HABER VİDEOSU KIRPMA: video oluşturulurken kullanılacak bölüm */
+  videoTrim?: VideoTrim | null
+  onVideoTrimChange?: (t: VideoTrim | null) => void
   onAdditionalImagesChange: (items: AdditionalImageItem[]) => void
   /** uploading durumunu dışarıya bildir (kaydet butonunu disable etmek için) */
   onUploadingChange?: (uploading: boolean) => void
@@ -119,9 +136,12 @@ export function EditMediaSection({
   onThumbnailChange,
   onThumbnailCaptionChange,
   onVideoUrlChange,
+  videoTrim = null,
+  onVideoTrimChange,
   onAdditionalImagesChange,
   onUploadingChange,
 }: EditMediaSectionProps) {
+  const videoElRef = useRef<HTMLVideoElement | null>(null)
   const [uploading, setUploading] = useState(false)
   const [progress, setProgress] = useState(0)
   const [seoGeneratingUrl, setSeoGeneratingUrl] = useState<string | null>(null)
@@ -630,7 +650,7 @@ export function EditMediaSection({
                 />
               </div>
             ) : (
-              <VideoPlayer src={videoUrl} />
+              <VideoPlayer src={videoUrl} videoRef={videoElRef} trim={videoTrim} />
             )}
             <div className="absolute right-2 top-2 flex gap-1.5">
               <button
@@ -650,6 +670,10 @@ export function EditMediaSection({
               </span>
             </div>
           </div>
+        )}
+
+        {videoUrl && !isYouTube && onVideoTrimChange && (
+          <VideoTrimPanel videoRef={videoElRef} value={videoTrim} onChange={onVideoTrimChange} />
         )}
 
         <button

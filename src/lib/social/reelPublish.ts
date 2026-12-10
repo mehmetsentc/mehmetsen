@@ -87,6 +87,9 @@ export function buildThreadsVideoText(d: Record<string, unknown>, articleUrl: st
   return [head, link, tags].filter(Boolean).join('\n\n')
 }
 
+/** Video hazırlandıktan sonra paylaşım için gereken en az süre (yükleme + platform işlemesi). */
+export const REEL_PUBLISH_MIN_MS = 4 * 60_000
+
 export async function publishReelOne(newsId: string, options: PublishOneSocialOptions): Promise<PublishOneSocialResult> {
   const format = options.mode === 'video_story' ? 'video_story' : 'reel'
   const skip = (reason: string): PublishOneSocialResult => ({ ok: false, newsId, skipped: true, reason })
@@ -106,12 +109,18 @@ export async function publishReelOne(newsId: string, options: PublishOneSocialOp
   let coverUrl: string | null = null
   try {
     const { buildReelForNews } = await import('@/lib/reels/reelService')
-    const built = await buildReelForNews(newsId, { by: options.actorUid, ...(options.reelSignature ? { signature: options.reelSignature } : {}), ...(options.reelLang ? { lang: options.reelLang } : {}), ...(options.reelTemplate ? { template: options.reelTemplate } : {}) })
+    const built = await buildReelForNews(newsId, { by: options.actorUid, ...(options.reelDeadlineAt ? { deadlineAt: options.reelDeadlineAt } : {}), ...(options.reelSignature ? { signature: options.reelSignature } : {}), ...(options.reelLang ? { lang: options.reelLang } : {}), ...(options.reelTemplate ? { template: options.reelTemplate } : {}) })
     videoUrl = built.url
     coverUrl = built.coverUrl ?? null
   } catch (err) {
     // Includes the TTS free-tier guard: no reel, nothing published, no ledger claim.
     return skip(`Reels videosu üretilemedi: ${safeErrorText(err).slice(0, 200)}`)
+  }
+
+  // ÇİZİM SIRASI: Instagram/Facebook videoyu işlerken ~1-3 dk bekletir. Süre yetmeyecekse kap açılmaz
+  // (yarım kalan iş 800 s'de öldürülüp «zaman aşımı» oluyordu). Video kaydedildi; yeniden paylaşım hemen gider.
+  if (options.reelDeadlineAt && options.reelDeadlineAt - Date.now() < REEL_PUBLISH_MIN_MS) {
+    return skip('Video hazırlandı ama bu denemede paylaşım süresi doldu. «Paylaş»a yeniden basın: hazır video kullanılır, hemen gider.')
   }
 
   // SOCIAL-UTM-1: per-platform tagged link (canonical stays the clean /haber URL).

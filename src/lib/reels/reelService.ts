@@ -19,6 +19,7 @@ import 'server-only'
  */
 import { splitBackgroundSection } from '@/lib/ai/editorial/followUp'
 import { storyHistoryOf } from '@/lib/news/storyLinks'
+import { sanitizeVideoTrim, trimKey, videoTrimArgs, type VideoTrim } from '@/lib/media/videoTrim'
 import { avoidIncidentFootage, classifySensitivity, neutralizeSocialText } from '@/lib/social/sensitiveNews'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -76,10 +77,21 @@ export function reelCoverStoragePath(newsId: string): string {
  * video file. `videoSource` remembers the video already tried, so a source that
  * cannot be read does not trigger a new render (and TTS) on every share.
  */
-export function needsVideoRebuild(src: Pick<ReelSource, 'videoUrl' | 'mediaAllowed'>, meta: Record<string, string>): boolean {
+export function needsVideoRebuild(src: Pick<ReelSource, 'videoUrl' | 'mediaAllowed' | 'videoTrim'>, meta: Record<string, string>): boolean {
   if (!src.videoUrl || !src.mediaAllowed) return false
-  if (meta.media === 'video') return false
-  return (meta.videoSource ?? '') !== src.videoUrl.slice(0, 500)
+  const key = videoSourceKey(src)
+  // kırpma değiştiyse video kullanılmış olsa da yeniden üretilir
+  if (meta.media === 'video') return src.videoTrim != null || (meta.videoSource ?? '').includes('#t=') ? (meta.videoSource ?? '') !== key : false
+  // ÇİZİM SIRASI: video zamanında çizilemeyip fotoğraflarla üretildiyse video bir kez daha denenir
+  // (eskiden fotoğraflı sürüm kalıcı kalıyor, haberin videosu bir daha kullanılmıyordu)
+  if (Number(meta.videoFallback || 0) === 1) return true
+  return (meta.videoSource ?? '') !== key
+}
+
+/** Üretimde kullanılan video kaynağının imzası: adres (+ kırpma aralığı). */
+export function videoSourceKey(src: Pick<ReelSource, 'videoUrl' | 'videoTrim'>): string {
+  const t = trimKey(src.videoTrim)
+  return `${(src.videoUrl ?? '').slice(0, t ? 470 : 500)}${t ? `#t=${t}` : ''}`
 }
 
 /** `v` (Storage generation) busts edge caches after a re-render. */
@@ -107,6 +119,8 @@ export type ReelSource = {
   /** REELS-9: the story's other photos (gallery, extra images, body images), cover excluded. */
   imageUrls?: string[]
   videoUrl: string | null
+  /** HABER VİDEOSU KIRPMA: editörün «Haberi Düzenle»de seçtiği aralık (yalnız haberin kendi videosu) */
+  videoTrim?: VideoTrim | null
   /** Where videoUrl lives: NaHaber storage or an external link (copied into Storage before use). */
   videoOrigin?: 'nahaber' | 'external' | null
   videoHls?: boolean
@@ -182,6 +196,7 @@ export function reelSourceFromDoc(d: Record<string, unknown>, policy: { alwaysUs
     photoTextCards: d.imagesAreTextCards === true,
     videoFiles: videoFilesFromDoc(d),
     videoUrl,
+    videoTrim: videoUrl ? sanitizeVideoTrim(d.videoTrim) : null,
     videoOrigin: video.kind === 'file' ? video.origin : null,
     videoHls: video.kind === 'file' ? video.hls : false,
     videoKind: video.kind,
@@ -223,6 +238,8 @@ export function reelEffectFor(choice: string | null | undefined, templateDefault
 }
 
 export type ReelBuildOptions = {
+  /** ÇİZİM SIRASI: işin bitmesi gereken an (ms); sırada bekleme buna göre sınırlanır */
+  deadlineAt?: number
   force?: boolean
   /** VİDEO EFEKTİ: efekt kimliği · 'none' = efektsiz · boş = şablonun varsayılanı */
   effect?: string | null
@@ -343,6 +360,10 @@ export const REEL_SCRIPT_VERSION = '13'
  * and a photo render (~2–3 min on Vercel) must still fit after an early abort.
  */
 export const VIDEO_RENDER_BUDGET_MS = 420_000
+/** ÇİZİM SIRASI: süresi verilmeyen işte sırada en çok bu kadar beklenir */
+export const RENDER_SLOT_MAX_WAIT_MS = 6 * 60_000
+/** Sıradan sonra çizim + yükleme + Instagram işlemesi için ayrılan süre */
+export const RENDER_AND_PUBLISH_MS = 9 * 60_000
 
 /** Plain article text: content / body HTML, else the article blocks. */
 export function newsBodyText(d: Record<string, unknown>): string {
@@ -511,7 +532,15 @@ export async function resolveReelMedia(src: ReelSource, tag: string, storeKey: s
         tag,
         storeKey,
       })
-      if (v.ok) return { media: { kind: 'video', path: v.path }, tmp: v.path }
+      if (v.ok) {
+        // editörün kırptığı aralık: yalnız o bölüm kullanılır (kesilemezse bütün video)
+        const cut = src.videoTrim ? await trimLocalVideo(v.path, src.videoTrim, tag) : null
+        if (cut) {
+          await fs.rm(v.path, { force: true }).catch(() => undefined)
+          return { media: { kind: 'video', path: cut }, tmp: cut }
+        }
+        return { media: { kind: 'video', path: v.path }, tmp: v.path }
+      }
       console.warn(`[reels] story video unusable (${v.reason}), using photos`)
     }
     if (src.imageUrl) {
@@ -525,6 +554,26 @@ export async function resolveReelMedia(src: ReelSource, tag: string, storeKey: s
     console.warn('[reels] media fetch failed, using brand panel:', err instanceof Error ? err.message : err)
   }
   return { media: { kind: 'none' }, tmp: null }
+}
+
+/** Yerel videonun bir aralığını yeni dosyaya keser; olmazsa null (bütün video kullanılır). */
+async function trimLocalVideo(input: string, trim: VideoTrim, tag: string): Promise<string | null> {
+  try {
+    const { resolveFfmpegPath } = await import('./reelTheme')
+    const ffmpeg = await resolveFfmpegPath()
+    const out = path.join(os.tmpdir(), `reel-trim-${tag}-${Date.now()}.mp4`)
+    const ok = await new Promise<boolean>((resolve) => {
+      const p = spawn(ffmpeg, videoTrimArgs(input, out, trim), { stdio: ['ignore', 'ignore', 'pipe'] })
+      const timer = setTimeout(() => p.kill('SIGKILL'), 120_000)
+      p.on('close', (code) => { clearTimeout(timer); resolve(code === 0) })
+      p.on('error', () => { clearTimeout(timer); resolve(false) })
+    })
+    if (ok && (await fs.stat(out)).size > 1000) return out
+    await fs.rm(out, { force: true }).catch(() => undefined)
+  } catch (err) {
+    console.warn('[reels] video trim failed, using the whole video:', err instanceof Error ? err.message : err)
+  }
+  return null
 }
 
 function optionsHash(p: ReelPlan): string {
@@ -734,8 +783,8 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
   else if (!recipeRule) jobNote('yonetmen', 'Şablon editör tarafından seçildi')
   const autoStyle = autoish && !opts.videoItemId && src.mediaAllowed && rule.template !== 'kart' ? rule.template : null
   const categoryCard = opts.template === 'kart' || (autoish && !opts.videoItemId && !autoStyle)
-  // HASSAS HABER: kartta olay anı videosu (kaza, şiddet) kullanılmaz; fotoğraf ya da düz kart
-  if (categoryCard && storySensitive && !opts.videoItemId) src = { ...src, videoUrl: null, videoFiles: [], videoHls: false, videoOrigin: null }
+  // HASSAS HABER (10 Ara 2026): haberin kendi videosu artık otomatik çıkarılmaz — videolu haberde önce video.
+  // Yayın kararı (RTÜK vb.) editöründür; istemezse «Videoyu kısalt» ya da videoyu kaldırarak seçer.
   // KOTA YEDEĞİ: videolu haber kendi sesiyle altyazılı (müzik eklenmez)
   if (opts.quotaFallback && opts.template === 'altyazili' && src.mediaAllowed && src.videoUrl) opts = { ...opts, template: 'altyazili_orijinal' }
   const layout: Layout = categoryCard ? 'kategori' : isLayout(opts.layout) ? opts.layout : isLayout(settings.layout) ? settings.layout : 'dinamik'
@@ -849,14 +898,16 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
   const topicAccent = topic && !reelSensitive && vEffect === topic.effect && !plan.accent ? topic.accent : null
   const vSticker = reelStickerFor({ studio: opts.sticker, recipe: resolveCategoryRecipe(src.categoryId, parseCategoryRecipes(settings.categoryRecipes)).sticker, categoryId: src.categoryId, breaking: src.breaking, sensitive: classifySensitivity({ title: src.headline, summary: src.summary }).level >= 2 || storySensitive })
   const hashFx = `${vEffect ? `-e${vEffect}` : ''}${vSticker ? `-s${vSticker}` : ''}`
-  const hashCore = tpl ? `${optionsHash(plan)}-t${tpl.id}${custom ? `-c${custom.id}${(custom.updatedAt ?? 0) % 1e7}` : ''}-w0${withVoice ? '' : '-nv'}` : `${optionsHash(plan)}${layout === 'kart' ? '' : layout === 'bulten' ? '-b' : layout === 'kategori' ? '-k6' : '-d'}`
+  const hashCore = tpl ? `${optionsHash(plan)}-t${tpl.id}${custom ? `-c${custom.id}${(custom.updatedAt ?? 0) % 1e7}` : ''}-w0${withVoice ? '' : '-nv'}` : `${optionsHash(plan)}${layout === 'kart' ? '' : layout === 'bulten' ? '-b' : layout === 'kategori' ? '-k6' : '-d'}${src.videoTrim ? `-vt${trimKey(src.videoTrim)}` : ''}`
   const hashLib = (lib ? `${hashCore}-m${lib.track.id.slice(-6)}${lib.track.updatedAt % 100000}` : hashCore) + hashFx
   const hash = opts.videoItemId ? `${hashLib}-v${opts.videoItemId.slice(-10)}` : hashLib
+  let prevVideoFallbacks = 0
   if (!opts.force) {
     const [exists] = await file.exists()
     if (exists) {
       const [meta] = await file.getMetadata()
       const m = (meta.metadata ?? {}) as Record<string, string>
+      prevVideoFallbacks = Number(m.videoFallback || 0) || 0
       if (m.optionsHash === hash && !needsVideoRebuild(src, m) && m.scriptVersion === REEL_SCRIPT_VERSION) {
         const url = langCode ? fileUrl(meta.generation ?? null) : reelPublicUrl(newsId, meta.generation ?? null)
         const cover = langCode ? { url: null, created: false } : await coverFor(newsId, src, plan.style, coverVariant, plan.accent)
@@ -919,10 +970,14 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
     })
     // REELS-14: a video reel that cannot finish inside the background job (800 s)
     // is stopped after its first frames and made from the story's photos instead.
-    let r: Awaited<ReturnType<typeof renderReel>>
+    let r!: Awaited<ReturnType<typeof renderReel>>
     let videoFallback = false
     let sceneNote: string | null = null
     jobStep('cizim', undefined, custom ? `Özel şablon: ${custom.name}` : tpl ? `Şablon: ${tpl.label}` : undefined)
+    // ÇİZİM SIRASI: aynı örnekte aynı anda tek çizim (bellek taşması / video yerine fotoğraf önlemi)
+    const slotWaitMs = opts.deadlineAt ? Math.max(0, opts.deadlineAt - Date.now() - RENDER_AND_PUBLISH_MS) : RENDER_SLOT_MAX_WAIT_MS
+    const { withRenderSlot } = await import('./renderGate')
+    await withRenderSlot(async () => {
     try {
       if (tpl?.textStyle === 'scenes') {
         // ALTYAZILI HABER: haberin bütün videoları ve fotoğrafları sahne sahne
@@ -946,6 +1001,7 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
       r = await renderReel(reelInput(media))
       videoFallback = true
     }
+    }, slotWaitMs, (ahead) => jobNote('cizim', `Sırada ${ahead} video var; sıra bekleniyor`))
     if (opts.localOut) {
       await fs.writeFile(opts.localOut, r.mp4)
       const note = [spoken.note, videoFallback ? 'Haberin videosu zamanında işlenemedi; Reels fotoğraflarla üretildi.' : null, sceneNote].filter(Boolean).join(' ')
@@ -969,7 +1025,8 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
           template: tpl?.id ?? '',
           optionsHash: hash,
           scriptVersion: REEL_SCRIPT_VERSION,
-          videoSource: (src.videoUrl ?? '').slice(0, 500),
+          videoSource: videoSourceKey(src),
+          videoFallback: videoFallback ? String(prevVideoFallbacks + 1) : '',
         },
       },
     })

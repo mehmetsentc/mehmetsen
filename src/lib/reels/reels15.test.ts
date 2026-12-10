@@ -18,7 +18,7 @@ describe('REELS-15 baş harfler sıra sayısı / Roma rakamı olarak okunmaz', (
     expect(toSpokenTurkish('T.C. vatandaşı')).toContain('Türkiye Cumhuriyeti')
     expect(toSpokenTurkish('Prof. Dr. A. Kaya')).toContain('Profesör Doktor A Kaya')
     expect(toSpokenTurkish('3. sırada')).toContain('üçüncü sırada')
-    expect(toSpokenTurkish('ABD ve AB')).toContain('A Be De ve A Be')
+    expect(toSpokenTurkish('ABD ve AB')).toContain('Abede ve Abe')
     expect(toSpokenTurkish('Saat 19.20 de')).toContain('on dokuz yirmi')
   })
 })

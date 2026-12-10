@@ -3,7 +3,7 @@
  * Length follows the voice-over: intro sting → voice → short tail → end card.
  */
 
-import { acronym } from './ttsNormalize'
+import { acronym, isSpelledLetters, spacedSpelling } from './ttsNormalize'
 
 export const REEL_W = 1080
 export const REEL_H = 1920
@@ -70,7 +70,14 @@ export function screenCaptions(spoken: string, sources: Array<string | null | un
   for (const w of [...words].sort((a, b) => b.length - a.length)) {
     const say = acronym(w)
     if (say === w) continue
-    const parts = say.split(' ').map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    // bitişik harf okunuşu («Cehepe», «Cehepenin»): büyük-küçük harf ve ek fark etmez
+    if (!say.includes(' ') && isSpelledLetters(say)) {
+      const re = new RegExp(`(?<!\\p{L})${say}(\\p{Ll}*)(?!\\p{L})`, 'giu')
+      out = out.replace(re, (_m, suf?: string) => (suf ? `${w}'${suf}` : w))
+    }
+    // eski ayrık okunuş («Ce He Pe») da çevrilir; «Afad» gibi sözcük okunuşu olduğu gibi
+    const spaced = say.includes(' ') || !isSpelledLetters(say) ? say : spacedSpelling(w)
+    const parts = spaced.split(' ').map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
     if (parts.length > 1) {
       // harf adları (büyük-küçük harf fark etmez); son harfe yapışmış ek: «Ce He Penin» → «CHP'nin»
       const re = new RegExp(`(?<!\\p{L})${parts.join('[\\s-]+')}(?:'?(\\p{Ll}+))?(?!\\p{L})`, 'giu')

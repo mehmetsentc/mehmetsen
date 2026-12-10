@@ -94,8 +94,9 @@ export async function synthesizeReelVoiceEx(
 ): Promise<{ wav: Buffer; engine: 'gemini' | 'google'; note?: string }> {
   const key = process.env.GOOGLE_TTS_API_KEY?.trim()
   if (choice.gemini && key) {
-    // Gemini «Ce He Pe» yazımını İngilizce okuyabiliyor: kısaltma yazıldığı gibi, okunuşu yönergede
-    const input = (await spokenTurkish(text, { keepAcronyms: true })).slice(0, 1500)
+    // Kısaltma tek Türkçe sözcük olarak gider («Cehepe»): «CHP» görünce Gemini açılımına başlayıp
+    // («Cumhuriyet…») harflere dönüyordu; ayrık «Ce He Pe» ise İngilizce okunabiliyordu (10 Ara 2026)
+    const input = (await spokenTurkish(text)).slice(0, 1500)
     let reservation: { month: string; usd: number } | null = null
     try {
       reservation = await reserveGeminiUsd(estimateGeminiUsd(input), choice.gemini.budgetUsd)

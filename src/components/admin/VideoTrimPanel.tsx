@@ -1,0 +1,110 @@
+'use client'
+
+/**
+ * HABER VİDEOSU KIRPMA (10 Ara 2026): «Haberi Düzenle»de videonun başını / sonunu kısaltma.
+ * Seçilen aralık haberle birlikte kaydedilir; video oluşturulurken yalnız bu bölüm kullanılır.
+ * Haber sayfasındaki asıl video değişmez.
+ */
+import { useEffect, useState, type RefObject } from 'react'
+import { RotateCcw, Scissors } from 'lucide-react'
+import { TRIM_MIN_MS, formatClock, parseClock, sanitizeVideoTrim, type VideoTrim } from '@/lib/media/videoTrim'
+
+export function VideoTrimPanel({
+  videoRef,
+  value,
+  onChange,
+}: {
+  videoRef: RefObject<HTMLVideoElement | null>
+  value: VideoTrim | null
+  onChange: (t: VideoTrim | null) => void
+}) {
+  const [duration, setDuration] = useState<number | null>(null)
+  const [startText, setStartText] = useState('')
+  const [endText, setEndText] = useState('')
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    setStartText(value ? formatClock(value.startMs) : '')
+    setEndText(value?.endMs != null ? formatClock(value.endMs) : '')
+  }, [value])
+
+  useEffect(() => {
+    const v = videoRef.current
+    if (!v) return
+    const read = () => setDuration(Number.isFinite(v.duration) && v.duration > 0 ? Math.round(v.duration * 1000) : null)
+    read()
+    v.addEventListener('loadedmetadata', read)
+    return () => v.removeEventListener('loadedmetadata', read)
+  }, [videoRef])
+
+  const commit = (startMs: number, endMs: number | null) => {
+    const end = endMs != null && duration != null && endMs >= duration - 100 ? null : endMs
+    if (end != null && end - startMs < TRIM_MIN_MS) {
+      setError(`Kalan bölüm en az ${TRIM_MIN_MS / 1000} saniye olmalı`)
+      return
+    }
+    if (duration != null && startMs >= duration - TRIM_MIN_MS) {
+      setError('Başlangıç videonun sonuna çok yakın')
+      return
+    }
+    setError(null)
+    onChange(sanitizeVideoTrim({ startMs, endMs: end }))
+  }
+
+  const now = () => Math.round((videoRef.current?.currentTime ?? 0) * 1000)
+  const curStart = value?.startMs ?? 0
+  const curEnd = value?.endMs ?? null
+
+  const applyText = () => {
+    const s = startText.trim() ? parseClock(startText) : 0
+    const e = endText.trim() ? parseClock(endText) : null
+    if (s == null || (endText.trim() && e == null)) {
+      setError('Zamanı dakika:saniye olarak yazın (ör. 0:12.5)')
+      return
+    }
+    commit(s, e)
+  }
+
+  const kept = (curEnd ?? duration ?? 0) - curStart
+  const box =
+    'w-20 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 py-1 text-xs tabular-nums text-[rgb(var(--color-text))] focus:outline-none focus:ring-2 focus:ring-blue-500'
+  const btn =
+    'rounded-lg border border-[rgb(var(--color-border))] px-2 py-1 text-[11px] font-semibold text-[rgb(var(--color-text))] hover:border-blue-400 hover:text-blue-500 transition-colors'
+
+  return (
+    <div className="mb-3 rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] p-3" data-testid="video-trim">
+      <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-[rgb(var(--color-text))]">
+        <Scissors className="h-3.5 w-3.5 text-[rgb(var(--color-muted))]" />
+        Videoyu kısalt
+        <span className="font-normal text-[rgb(var(--color-muted))]">· video oluşturulurken yalnız bu bölüm kullanılır</span>
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="flex items-center gap-1.5 text-[11px] text-[rgb(var(--color-muted))]">
+          Başlangıç
+          <input className={box} value={startText} placeholder="0:00.0" onChange={(e) => setStartText(e.target.value)} onBlur={applyText} />
+        </label>
+        <button type="button" className={btn} onClick={() => commit(now(), curEnd)}>
+          Buradan başlat
+        </button>
+        <label className="ml-1 flex items-center gap-1.5 text-[11px] text-[rgb(var(--color-muted))]">
+          Bitiş
+          <input className={box} value={endText} placeholder={duration ? formatClock(duration) : 'sonu'} onChange={(e) => setEndText(e.target.value)} onBlur={applyText} />
+        </label>
+        <button type="button" className={btn} onClick={() => commit(curStart, now())}>
+          Burada bitir
+        </button>
+        {value && (
+          <button type="button" className={`${btn} inline-flex items-center gap-1`} onClick={() => { setError(null); onChange(null) }}>
+            <RotateCcw className="h-3 w-3" /> Sıfırla
+          </button>
+        )}
+      </div>
+      <p className="mt-1.5 text-[10px] text-[rgb(var(--color-muted))]">
+        {value
+          ? `Kullanılacak bölüm: ${formatClock(curStart)} – ${curEnd != null ? formatClock(curEnd) : 'sonu'}${kept > 0 ? ` (${(kept / 1000).toFixed(1)} sn)` : ''}. Değişiklik «Kaydet» ile saklanır.`
+          : 'Videoyu oynatıp istediğiniz anda «Buradan başlat» / «Burada bitir»e basın ya da zamanı yazın.'}
+      </p>
+      {error && <p className="mt-1 text-[11px] font-semibold text-red-500">{error}</p>}
+    </div>
+  )
+}

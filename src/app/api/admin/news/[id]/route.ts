@@ -69,6 +69,7 @@ function extractGeoPatch(body: UpdatePayload): CanonicalArticleGeoPatch {
 }
 
 import { relatedNewsUpdate, removedLinks, sanitizeRelatedNews } from '@/lib/news/relatedNews'
+import { sanitizeVideoTrim } from '@/lib/media/videoTrim'
 import { linkStoryDevelopments, unlinkStoryDevelopments } from '@/services/news/storyDevelopments'
 
 type RouteContext = { params: Promise<{ id: string }> }
@@ -103,6 +104,8 @@ interface UpdatePayload {
   thumbnail?: string
   imageCaption?: string
   videoUrl?: string
+  /** HABER VİDEOSU KIRPMA: { startMs, endMs } ya da null (kırpma yok) */
+  videoTrim?: unknown
   additionalImages?: Array<{ url: string; caption?: string; alt?: string; filename?: string }>
   socialHeadline?: string
   socialStorySummary?: string
@@ -449,6 +452,10 @@ export async function PUT(request: Request, context: RouteContext) {
     const update = buildUpdatePayload(body, auth.uid)
     const pickedLinks = Array.isArray(body.relatedNews) ? sanitizeRelatedNews(body.relatedNews, id) : null
     if (pickedLinks) Object.assign(update, relatedNewsUpdate(pickedLinks))
+    if ('videoTrim' in body) {
+      const trim = sanitizeVideoTrim(body.videoTrim)
+      update.videoTrim = trim ?? FieldValue.delete()
+    }
 
     if ('aiEditorId' in body) {
       const selectedId = typeof body.aiEditorId === 'string' ? body.aiEditorId.trim() : ''

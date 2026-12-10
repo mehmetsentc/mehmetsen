@@ -132,7 +132,7 @@ export function followUpHistoryBlock(earlier: StoryLink[], now = Date.now()): st
   return [
     `OLAYIN GEÇMİŞİ — bu haber daha önce yayımladığımız bir olayın YENİ GELİŞMESİDİR (bugün: ${formatTrDate(now)}). Daha önce paylaştığımız haberler:`,
     ...rows,
-    'KURAL: Takipçi eski haberi zaten gördü. Paylaşımda ve seslendirmede YALNIZCA YENİ GELİŞMEYİ anlat (manşet, ilk cümle, özet). Eski olayı yeniden anlatma, eski manşeti ve eski sayıları tekrar etme; gerekiyorsa en fazla TEK cümleyle, tarihiyle ve geçmiş zamanla hatırlat ("20 Ekim\'de meydana gelen kazada…"). Bu listedeki bilgiyi yeni haberde yazmayan yeni olgu gibi sunma.',
+    'KURAL: Takipçi eski haberi zaten gördü. Paylaşımda ve seslendirmede YENİ GELİŞMEYİ anlat ve ilk cümlede olaya kısa bağla: "Döşemealtı\'ndaki kazada yaralanan motosikletli hastanede hayatını kaybetti" (olay yeni oluyormuş gibi değil). Eski olayı yeniden anlatma, eski manşeti ve eski sayıları tekrar etme; gerekiyorsa en fazla TEK cümleyle, tarihiyle ve geçmiş zamanla hatırlat ("20 Ekim\'de meydana gelen kazada…"). Bu listedeki bilgiyi yeni haberde yazmayan yeni olgu gibi sunma.',
   ].join('\n')
 }
 

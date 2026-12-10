@@ -18,7 +18,7 @@ describe('yabancı kısaltma ve adlar (26.11.2026)', () => {
     expect(toSpokenTurkish('CNN Türk ve BBC Türkçe')).toBe('Si En En Türk ve Bi Bi Si Türkçe.')
   })
   it('Türkçe kısaltmalar eskisi gibi', () => {
-    expect(toSpokenTurkish('CHP açıklama yaptı')).toBe('Ce He Pe açıklama yaptı.')
+    expect(toSpokenTurkish('CHP açıklama yaptı')).toBe('Cehepe açıklama yaptı.')
     expect(toSpokenTurkish('MİT operasyonu')).toBe('Mit operasyonu.')
   })
   it('Phu Quoc ve ph/q içeren adlar', () => {

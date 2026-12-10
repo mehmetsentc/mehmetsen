@@ -304,6 +304,8 @@ export interface SocialPublishOverrides {
 }
 
 export interface PublishOneSocialOptions {
+  /** ÇİZİM SIRASI (10 Ara 2026): arka plan işinin bitmesi gereken an (ms); yetişmeyecek paylaşım başlatılmaz */
+  reelDeadlineAt?: number
   /** Video (reel / video hikâye) imzası: NaHaber (varsayılan) · imzasız · özel. */
   reelSignature?: import('@/lib/reels/reelTheme').VideoSignature | null
   /** Video dili: en | ru | de (verilmezse Türkçe) — video ve açıklama o dilde */

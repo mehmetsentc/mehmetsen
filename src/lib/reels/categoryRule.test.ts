@@ -52,7 +52,7 @@ describe('EKRAN YAZISI: okunuş altyazıya geçmez', () => {
   it('kısaltmalar haberdeki yazımıyla gösterilir', () => {
     const src = "CHP Malatya il başkanına ADD ve TBMM'den destek"
     const spoken = speakable(src)
-    expect(spoken).toContain('Ce He Pe')
+    expect(spoken).toContain('Cehepe')
     expect(screenCaptions(spoken, [src])).toBe(src)
   })
   it('eski / elle yazılmış okunuş: büyük-küçük harf ve ek fark etmez', () => {

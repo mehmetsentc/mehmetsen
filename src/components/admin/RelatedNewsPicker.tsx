@@ -24,12 +24,17 @@ export function RelatedNewsPicker({
   value,
   onChange,
   context,
+  onRewrite,
+  rewriting = false,
 }: {
   selfId: string
   value: StoryLink[]
   onChange: (next: StoryLink[]) => void
   /** öneri için bu haberin başlığı, metni, kategorisi / ili */
   context: StoryContext
+  /** Geçmiş eklendikten sonra metni AI editörle gelişme haberi olarak yeniden yazdırır (seslendirmeden önce) */
+  onRewrite?: () => void
+  rewriting?: boolean
 }) {
   const [q, setQ] = useState('')
   const [results, setResults] = useState<Post[]>([])
@@ -120,6 +125,20 @@ export function RelatedNewsPicker({
             </li>
           ))}
         </ol>
+      ) : null}
+
+      {value.length > 0 && onRewrite ? (
+        <button
+          type="button"
+          onClick={onRewrite}
+          disabled={rewriting}
+          data-testid="related-news-rewrite"
+          className="mb-2 flex w-full items-center justify-center gap-1.5 rounded-lg bg-violet-600 px-2 py-1.5 text-xs font-semibold text-white hover:bg-violet-700 disabled:opacity-60"
+          title="Başlık, spot ve metin yeni gelişmeyi anlatacak, olay kısa hatırlatılacak biçimde yeniden yazılır. Seslendirme ve video bu metinden üretilir."
+        >
+          <Sparkles className="h-3.5 w-3.5" />
+          {rewriting ? 'AI editör yazıyor…' : 'AI ile gelişme haberi olarak yeniden yaz'}
+        </button>
       ) : null}
 
       <div className="mb-2 rounded-lg border border-dashed border-amber-400/60 bg-amber-50/60 p-2 dark:bg-amber-950/20">

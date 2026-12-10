@@ -6,6 +6,7 @@
  * burada yalnızca sabit güvenlik + haber biçimi kuralları eklenir.
  */
 
+import { guardFormerTitles } from '@/lib/ai/editorial/titleGuard'
 import { countPlainWords, MIN_NEWS_BODY_WORDS } from '@/lib/contentQuality'
 import { inputCharLimit, outputTokenLimit } from '@/lib/ai/usage/tokenBudget'
 import type { GenerationReason } from '@/lib/ai/usage/generationReason'
@@ -71,6 +72,7 @@ export interface WriterInput {
 /** Ortak güvenlik — persona ile birleşir, makale şişirme YOK */
 const HARD_RULES = `MUTLAK KURALLAR:
 - Kişilerin unvanı, partisi, kulübü ve kurumu YALNIZCA kaynaktan; kendi bilgin eski olabilir, kaynakta unvan yoksa yalnızca adını yaz, kaynak "eski" diyorsa koru
+- UNVANIN ZAMANI: Hayatını kaybetmiş, görevden ayrılmış, görevden alınmış kişiyi görevdeymiş gibi yazma. Ölen kişiden geçmiş zamanla söz et ("… Başkanlığını yürüten", "hayatını kaybeden eski Başkan"); ona bugün açıklama yaptırma. Kaynaktaki "eski", "merhum", "görevden uzaklaştırılan", "tutuklu" nitelikleri ASLA düşmez. Kaynakta unvanın şimdi mi geçmişte mi geçerli olduğu belli değilse unvanı yazma, yalnız adını yaz
 - Kaynakta OLMAYAN bilgi, rakam, alıntı, yasa adı uydurma
 - Ajans/gazete adını imza gibi kullanma; ama bilginin SAHİBİNİ metinde belirt (kurum, yetkili, açıklama, belge: "… Valiliği açıkladı", "… yaptığı açıklamada")
 - Kaynağın cümlelerini aynen kopyalama; kendi cümlelerinle yaz. Doğrudan alıntıyı yalnızca kaynakta tırnak içindeyse kullan
@@ -439,7 +441,8 @@ export async function writeArticle(input: WriterInput): Promise<WrittenArticle> 
         promptOtherTokens: promptParts.otherTokens,
       }).catch(() => undefined)
     }
-    return written
+    // UNVAN ZAMANI: kaynakta «eski / hayatını kaybeden … Başkanı X» ise metinde «eski» düşmez
+    return guardFormerTitles(written, `${input.originalTitle}\n${input.originalSummary}\n${input.originalContent}`)
   }
 
   console.warn(`[stage1] DeepSeek başarısız — ham fallback: "${input.originalTitle.slice(0, 60)}"`)

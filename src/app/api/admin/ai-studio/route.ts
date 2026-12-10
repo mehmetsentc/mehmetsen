@@ -244,7 +244,7 @@ export async function POST(request: Request) {
     const src = reelSourceFromDoc(d)
     const sensitive = avoidIncidentFootage({ title: src.headline, summary: src.summary })
     if (action === 'broll') {
-      if (sensitive) return json({ error: 'Hassas haber: AI ile temsili görüntü üretilmez', code: 'invalid' }, 400)
+      // HASSAS HABER (10 Ara 2026): engel yok, karar editörün (eskiden 400 dönüyordu)
       const n = Math.max(1, Math.min(3, Number(body.count) || 2))
       let shots: string[]
       try {

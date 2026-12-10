@@ -110,6 +110,8 @@ export async function POST(request: Request) {
   if (body.async === true) {
     // REELS-12: publish in the background (Instagram video processing alone can take ~2 min)
     const uid = auth.actor.uid
+    // ÇİZİM SIRASI: iş 800 s'de kesilir; 30 s pay bırakılır
+    const reelDeadlineAt = Date.now() + (maxDuration - 30) * 1000
     const job = await startReelJob({
       jobId: reelJobId(['share', newsId, target.accountId, format, ...(lang ? [lang] : []), ...(style ? [style] : [])]),
       kind: 'share',
@@ -123,6 +125,7 @@ export async function POST(request: Request) {
           actorUid: uid,
           force: body.force === true,
           trigger: 'studio',
+          reelDeadlineAt,
           ...(sigTag.length ? { reelSignature: signature } : {}),
           ...(lang ? { reelLang: lang } : {}),
           ...(style ? { reelTemplate: style } : {}),

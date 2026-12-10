@@ -62,6 +62,10 @@ const MARKERS: Array<[RegExp, string]> = [
   [new RegExp(`${B}(?:\\d{1,2})\\s+gün\\s+(?:önce|sonra)`, 'u'), 'gün önce/sonra'],
   [new RegExp(`${B}geçen\\s+(?:hafta|ay)`, 'u'), 'geçen hafta/ay'],
   [new RegExp(`${B}(?:hayatını\\s+kaybeden|yaralanan|öldürülen)\\s+[\\p{L}.\\s]{0,40}?(?:için|ailesi|cenazesi)`, 'u'), 'mağdur yakınları'],
+  // Hastane / sağlık durumu gelişmesi: «kazada yaralanan … hayatını kaybetti», «yoğun bakımda tedavisi sürüyor»
+  [new RegExp(`${B}(?:yoğun\\s+bakım|tedavisi\\s+sürüyor|tedavi\\s+altına|hayati\\s+tehlike|sağlık\\s+durumu|kurtarılamadı|tedavi\\s+gördüğü\\s+hastanede|kaldırıldığı\\s+hastanede)`, 'u'), 'hastane / sağlık durumu'],
+  [new RegExp(`${B}(?:kazada|kazasında|olayda|olayında|saldırıda|yangında|kavgada|bıçaklamada)\\s+(?:ağır\\s+)?(?:yaralanan|yaralanarak|yaralanmıştı)`, 'u'), 'olayda yaralanan'],
+  [new RegExp(`${B}(?:yeni\\s+görüntü|görüntüler\\s+ortaya\\s+çıktı|kaçan\\s+şüpheli|firari\\s+şüpheli|şüpheli\\s+yakalandı|serbest\\s+bırakıldı|ifadesi\\s+ortaya|kimliği\\s+belirlendi|olayın\\s+ardından|olayının\\s+ardından)`, 'u'), 'olayın yeni ayrıntısı'],
 ]
 
 /** Kaynakta takip işareti var mı (başlık + ilk 3000 karakter). */
@@ -115,8 +119,12 @@ export interface RelatedNews extends RelatedNewsCandidate {
 
 export const RELATED_LOOKBACK_DAYS = 30
 export const RELATED_MIN_SIMILARITY = 0.5
-/** Aynı haberin kopyası (son birkaç saat) takip sayılmaz — tekrar tespiti ayrıdır. */
-const RELATED_MIN_AGE_MS = 6 * 60 * 60 * 1000
+/**
+ * Aynı haberin kopyası (son 45 dakika) takip sayılmaz — tekrar tespiti ayrıdır.
+ * 10 Ara 2026: 6 saatti; kazadan 3 saat sonra gelen «hastanede hayatını kaybetti» haberi
+ * gelişme sayılmıyor, yeni olay gibi yazılıyordu.
+ */
+const RELATED_MIN_AGE_MS = 45 * 60 * 1000
 
 /**
  * Olay türü / yer kelimeleri: iki FARKLI olay da bunları paylaşır («Yatağan'da evinde
@@ -239,10 +247,12 @@ export function timeContextBlock(c: EditorialTimeContext): string {
 /** Takip haberi kuralları (yazar). */
 export const FOLLOW_UP_WRITER_RULES = `TAKİP (GELİŞME) HABERİ — bu kaynak daha önce yaşanmış bir olayın YENİ GELİŞMESİDİR:
 - Haberin konusu YENİ GELİŞMEDİR (tutuklama, rapor, karar, açıklama, cenaze, taburcu vb.). Ana olay haberin konusu DEĞİLDİR.
-- title (manşet) YENİ GELİŞMEYİ söyler. Eski olayın can kaybı/yaralı sayısını, "çarpıştı", "öldü" gibi ilk gün olgusunu manşete KOYMA.
+- title (manşet) = olaya KISA bağlam + YENİ GELİŞME. Bağlam yer ve olay türüdür, birkaç kelime ("Döşemealtı'ndaki kazada", "Güneysu'daki bıçaklı saldırıda"); gelişme manşetin özneyle yüklemidir. Okur manşetten hem hangi olay olduğunu hem yeni ne olduğunu anlar. İlk günün olgusunu ("çarpıştı", "2 kişi yaralandı") yeniden manşet yapma.
+  İYİ: "Döşemealtı'ndaki kazada ağır yaralanan motosikletli hayatını kaybetti"
   İYİ: "Küçükçekmece'deki kazada otomobil sürücüsü tutuklandı"
-  KÖTÜ: "Küçükçekmece'de motosiklet otomobille çarpıştı: 21 yaşındaki sürücü öldü"
-- spot ve ilk paragraf YALNIZCA yeni gelişmeyi anlatır: kim, ne karar verdi / ne açıkladı, ne zaman.
+  KÖTÜ: "Döşemealtı'nda otomobil motosiklete çarptı: sürücü hayatını kaybetti" (olay yeni oluyormuş gibi)
+- spot ve ilk paragraf yeni gelişmeyi anlatır ve olaya TEK yan cümleyle, tarihiyle bağlanır: "6 Aralık akşamı Yeniköy Mahallesi'nde kaçan otomobilin çarptığı motosiklet sürücüsü Sefa Köktürk, 3 gündür tedavi gördüğü hastanede hayatını kaybetti."
+- Sesli okunduğunda da gelişme olduğu anlaşılmalı: "hayatını kaybetti" değil "tedavi gördüğü hastanede hayatını kaybetti"; "yakalandı" değil "kazadan sonra kaçan sürücü yakalandı".
 - Ana olayı yalnızca gövdenin SONUNDA "## Olayın Geçmişi" alt başlığı altında, EN FAZLA 3 cümleyle, tarihiyle ve geçmiş zamanla hatırlat.
 - Kaynaktaki "hatırlanacağı üzere…" paragrafını yeni bilgi sayma; yalnızca hatırlatma bölümünde kullan.
 - UZUNLUK: Bu kural genel uzunluk hedefini ezer. Yeni gelişmeyi tam ve doğru anlatacak kadar yaz (hedef 220-380 kelime). Kelime sayısını doldurmak için ana olayı yeniden anlatma; hatırlatma bölümünü uzatma.`

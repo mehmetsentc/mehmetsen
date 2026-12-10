@@ -42,6 +42,7 @@ import type { ArticleBlock } from '@/lib/articleBlocks'
 import type { AdminNewsItem } from '@/services/adminNewsService'
 import { stripHtmlToNewsPlainText } from '@/lib/stripHtmlToNewsPlainText'
 import { parseApiResponse } from '@/lib/parseApiResponse'
+import { sanitizeVideoTrim, type VideoTrim } from '@/lib/media/videoTrim'
 import { getCachedStaffScope } from '@/lib/cms/staffScopeClient'
 import {
   SOCIAL_HEADLINE_MAX,
@@ -410,9 +411,14 @@ export function AdminNewsEditor({
   const [relatedNews, setRelatedNews] = useState<StoryLink[] | null>(
     Array.isArray(post?.relatedNews) ? sanitizeRelatedNews(post?.relatedNews, post?.id) : mode === 'create' ? [] : null,
   )
+  // HABER VİDEOSU KIRPMA: undefined = kayıttan henüz okunmadı (gönderilmez), null = kırpma yok
+  const postTrim = (post as { videoTrim?: unknown } | undefined)?.videoTrim
+  const [videoTrim, setVideoTrim] = useState<VideoTrim | null | undefined>(
+    postTrim !== undefined ? sanitizeVideoTrim(postTrim) : mode === 'create' ? null : undefined,
+  )
   const [tagInput, setTagInput] = useState('')
   useEffect(() => {
-    if (relatedNews !== null || !post?.id) return
+    if ((relatedNews !== null && videoTrim !== undefined) || !post?.id) return
     let alive = true
     void (async () => {
       try {
@@ -420,9 +426,12 @@ export function AdminNewsEditor({
         const res = await fetch(`/api/admin/news/${encodeURIComponent(post.id)}`, {
           headers: { Authorization: `Bearer ${token}` },
         })
-        const doc = res.ok ? ((await res.json()) as { relatedNews?: unknown }) : null
+        const doc = res.ok ? ((await res.json()) as { relatedNews?: unknown; videoTrim?: unknown }) : null
         // okunamazsa liste gönderilmez: kayıttaki ilgili haberler yanlışlıkla silinmesin
-        if (alive && doc) setRelatedNews(sanitizeRelatedNews(doc.relatedNews, post.id))
+        if (alive && doc) {
+          setRelatedNews((cur) => cur ?? sanitizeRelatedNews(doc.relatedNews, post.id))
+          setVideoTrim((cur) => (cur === undefined ? sanitizeVideoTrim(doc.videoTrim) : cur))
+        }
       } catch {
         /* liste null kalır */
       }
@@ -614,6 +623,7 @@ export function AdminNewsEditor({
     thumbnail,
     imageCaption,
     videoUrl,
+    ...(videoTrim !== undefined ? { videoTrim: videoUrl.trim() ? videoTrim : null } : {}),
     additionalImages,
     tags: payloadTags,
     ...(relatedNews ? { relatedNews } : {}),
@@ -1599,7 +1609,13 @@ export function AdminNewsEditor({
         articleSummary={summary}
         onThumbnailChange={setThumbnail}
         onThumbnailCaptionChange={setImageCaption}
-        onVideoUrlChange={setVideoUrl}
+        onVideoUrlChange={(url) => {
+          // başka video seçilince eski kırpma geçersiz
+          if (url !== videoUrl) setVideoTrim(null)
+          setVideoUrl(url)
+        }}
+        videoTrim={videoTrim ?? null}
+        onVideoTrimChange={setVideoTrim}
         onAdditionalImagesChange={setAdditionalImages}
         onUploadingChange={setMediaUploading}
       />
@@ -1617,6 +1633,8 @@ export function AdminNewsEditor({
           citySlug,
           publishedAt: storyPublishedMs(post),
         }}
+        onRewrite={() => void runProfessionalAi(false)}
+        rewriting={aiPreparing}
       />
     ) : null}
 
