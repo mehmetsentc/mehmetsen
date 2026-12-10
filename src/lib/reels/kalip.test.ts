@@ -62,3 +62,21 @@ describe('kalıp şablonları (10 Ara 2026)', () => {
     expect(suggestTemplates({ videos: 1, photos: 1, categoryId: 'asayis', sensitive: true, headline: 'Silahlı saldırı' }, null).map((s) => s.id)).toEqual(['kart'])
   })
 })
+
+describe('sabit yazı yok / skor (10 Ara)', () => {
+  it('yer eki takım adına karışmaz', async () => {
+    const { parseScore } = await import('./scoreParse')
+    const s = parseScore("Porto, Anfield'da Liverpool'u 2-1 yendi: İngiltere'deki 25 maçlık galibiyet hasreti bitti")
+    expect(s).toMatchObject({ home: 'Porto', away: 'Liverpool', a: 2, b: 1 })
+    expect(parseScore("Trabzonspor, Çorum FK'yi 3-0 mağlup etti")).toMatchObject({ home: 'Trabzonspor', away: 'Çorum FK' })
+  })
+  it('doğrulama damgası haberin kendi hükmünden', async () => {
+    const { verdictOf, saidIn } = await import('./newsStyles9')
+    expect(verdictOf('iddia gerçeği yansıtmıyor')).toBe('YANLIŞ')
+    expect(verdictOf('video bağlamından koparılarak yayıldı')).toBe('YANILTICI')
+    expect(verdictOf('köprü zammı iddiası doğru çıktı')).toBe('DOĞRU')
+    expect(verdictOf('belediye yeni park açtı')).toBeNull()
+    expect(saidIn('basın toplantısında açıkladı', 'Basın toplantısı')).toBe(true)
+    expect(saidIn('kar yağışı bekleniyor', 'Basın toplantısı')).toBe(false)
+  })
+})

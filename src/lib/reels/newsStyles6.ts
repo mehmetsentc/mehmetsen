@@ -253,7 +253,7 @@ function drawDiziTv(ctx: SKRSContext2D, f: KulturFrame, lk: Look) {
   ctx.globalAlpha *= ok
   ctx.save()
   ctx.globalAlpha *= span(t, 0.2, 0.5)
-  label(ctx, 'DİZİ · TV', TX, SAFE.top + 44, lk.accent, 32, 4)
+  label(ctx, up(f.category), TX, SAFE.top + 44, lk.accent, 32, 4)
   ctx.restore()
   if (k?.episode) {
     ctx.save()
@@ -324,7 +324,7 @@ function drawSanatci(ctx: SKRSContext2D, f: KulturFrame, lk: Look) {
   ctx.restore()
   ctx.save()
   ctx.globalAlpha *= ok * span(t, 0.2, 0.5)
-  label(ctx, 'SANATÇI', TX, SAFE.top + 44, lk.accent, 32, 4)
+  label(ctx, up(f.category), TX, SAFE.top + 44, lk.accent, 32, 4)
   ctx.restore()
   // ad + başlık (ortalı)
   const center = (text: string, y: number, font: (s: number) => string, sizes: number[], color: string, maxLines: number, a: number): number => {
@@ -450,7 +450,7 @@ function drawKonser(ctx: SKRSContext2D, f: KulturFrame, lk: Look) {
   ctx.fillStyle = 'rgba(7,7,15,0.78)'
   roundRectPath(ctx, TX - 16, SAFE.top + 28, 210, 64, 12)
   ctx.fill()
-  label(ctx, 'KONSER', TX, SAFE.top + 44, lk.accent, 32, 4)
+  label(ctx, up(f.category), TX, SAFE.top + 44, lk.accent, 32, 4)
   ctx.restore()
   // bilet
   const tk = span(t, 0.5, 0.9) * ok

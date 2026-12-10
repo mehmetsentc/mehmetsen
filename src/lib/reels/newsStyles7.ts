@@ -162,7 +162,7 @@ function drawKure(ctx: SKRSContext2D, f: DunyaFrame, lk: Look) {
   ctx.restore()
   ctx.save()
   ctx.globalAlpha *= ok * span(t, 0.2, 0.5)
-  label(ctx, 'DÜNYA', TX, SAFE.top + 44, lk.accent, 32, 4)
+  label(ctx, up(f.category), TX, SAFE.top + 44, lk.accent, 32, 4)
   ctx.restore()
   globe(ctx, t, span(t, 0.3, 0.9) * ok)
   // iğne
@@ -449,7 +449,7 @@ function drawNeler(ctx: SKRSContext2D, f: DunyaFrame, lk: Look) {
   ctx.restore()
   ctx.save()
   ctx.globalAlpha *= ok * span(t, 0.2, 0.5)
-  label(ctx, 'DÜNYA · NELER BİLİYORUZ', TX, SAFE.top + 44, lk.accent, 32, 4)
+  label(ctx, up(f.category), TX, SAFE.top + 44, lk.accent, 32, 4)
   ctx.restore()
   let y = headlineBlock(ctx, f.headline, B.top + B.h + 30, (s) => `${s}px ${FONT_XB}`, [58, 52, 46], lk.ink, 2, span(t, 0.5, 0.85) * ok) + 30
   const pts = d?.points ?? []
@@ -494,7 +494,7 @@ function drawTurkiye(ctx: SKRSContext2D, f: DunyaFrame, lk: Look) {
   ctx.restore()
   ctx.save()
   ctx.globalAlpha *= ok * span(t, 0.2, 0.5)
-  label(ctx, 'DÜNYADA', TX, SAFE.top + 44, lk.accent, 32, 4)
+  label(ctx, up(f.category), TX, SAFE.top + 44, lk.accent, 32, 4)
   ctx.restore()
   let y = headlineBlock(ctx, f.headline, B.top + B.h + 30, (s) => `${s}px ${FONT_XB}`, [56, 50, 46], lk.ink, 2, span(t, 0.5, 0.85) * ok) + 30
   const imp = d?.turkeyImpact
@@ -627,7 +627,7 @@ function drawKriz(ctx: SKRSContext2D, f: DunyaFrame, lk: Look) {
   ctx.restore()
   ctx.save()
   ctx.globalAlpha *= ok * span(t, 0.2, 0.5)
-  label(ctx, 'KRİZ MASASI', TX + 32, SAFE.top + 44, '#4ADE80', 32, 4)
+  label(ctx, up(f.category), TX + 32, SAFE.top + 44, '#4ADE80', 32, 4)
   ctx.restore()
   let y = 800
   if (d?.region) {

@@ -52,7 +52,7 @@ const COUNT_UNITS = [
   'şüpheli', 'gözaltı', 'kişi', 'tutuklama', 'zanlı', 'adres', 'paket', 'adet', 'araç', 'silah', 'fişek', 'kök', 'hap',
   'artçı', 'bina', 'yapı', 'ev', 'konut', 'çadır', 'ekip', 'personel', 'yaralı', 'ölü', 'gol', 'puan', 'asist', 'maç', 'galibiyet',
   'il', 'ilçe', 'mahalle', 'okul', 'sefer', 'durak', 'hane', 'abone', 'vatandaş', 'hisse', 'şirket', 'helikopter', 'arazöz',
-  'kabul', 'ret', 'oy', 'milletvekili', 'öğrenci', 'izleyici', 'yatak', 'vaka', 'köy', 'uçuş',
+  'kabul', 'ret', 'oy', 'milletvekili', 'gün', 'hafta', 'öğrenci', 'izleyici', 'yatak', 'vaka', 'köy', 'uçuş',
 ].join('|')
 const UNITS = 'dakika|saat|kilogram|kilo|kg|ton|gram|santimetre|santim|cm|metre|kilometre|km/s|km|saniye|mm|milimetre|litre|hektar|dönüm'
 const MONTHS = 'Ocak|Şubat|Mart|Nisan|Mayıs|Haziran|Temmuz|Ağustos|Eylül|Ekim|Kasım|Aralık'
@@ -88,9 +88,9 @@ function numbersIn(text: string): KalipNum[] {
       push({ value: v, label: labelBefore(s, m.index ?? 0) || 'tutar', dir: d, kind: 'money' })
     }
     for (const m of s.matchAll(new RegExp(`(-?${NUM.slice(1, -1)})\\s*(?:°C?|derece)`, 'gu'))) push({ value: `${m[1]}°`, label: labelBefore(s, m.index ?? 0) || 'sıcaklık', dir: null, kind: 'temp' })
-    for (const m of s.matchAll(new RegExp(`${NUM}\\s*(${UNITS})\\b`, 'giu'))) {
+    for (const m of s.matchAll(new RegExp(`${NUM}(\\s*(?:milyar|milyon|bin))?\\s*(${UNITS})\\b`, 'giu'))) {
       if (isYear(m[1]!)) continue
-      push({ value: `${m[1]} ${m[2]!.replace(/^kilogram$|^kilo$/iu, 'kg').replace(/^santimetre$|^santim$/iu, 'cm').replace(/^milimetre$/iu, 'mm')}`, label: labelBefore(s, m.index ?? 0) || '', dir: d, kind: 'unit' })
+      push({ value: `${m[1]}${m[2] ?? ''} ${m[3]!.replace(/^kilogram$|^kilo$/iu, 'kg').replace(/^santimetre$|^santim$/iu, 'cm').replace(/^milimetre$/iu, 'mm')}`, label: labelBefore(s, m.index ?? 0) || '', dir: d, kind: 'unit' })
     }
     for (const m of s.matchAll(new RegExp(`${NUM}(?:\\s+(milyar|milyon|bin))?\\s+((?:${COUNT_UNITS})[\\p{L}]*)`, 'giu'))) {
       if (isYear(m[1]!) || m[1] === '0') continue

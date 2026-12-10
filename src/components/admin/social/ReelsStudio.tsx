@@ -241,7 +241,7 @@ function MusicPreview({ name }: { name: string }) {
 
 // ── REELS-T1: template picker ───────────────────────────────────────────────
 /** Şablon simgeleri: tek renk, aynı çizgi kalınlığı (emoji yok). */
-const TEMPLATE_ICON: Record<ReelTemplateId, LucideIcon> = {
+const TEMPLATE_ICON: Partial<Record<ReelTemplateId, LucideIcon>> = {
   standart: Megaphone, klasik: Radio, sahadan: Video, orijinal: Volume2, daktilo: Keyboard, sondakika: Zap, spor: Medal, analiz: ChartColumn, temiz: Droplet, temiz_orijinal: Film, akis: Rows3, vurgu: Highlighter, gazete: Newspaper, altyazili: Captions, altyazili_orijinal: AudioLines, konum: MapPin, akis_muzikli: Music, vurgu_muzikli: Flame, gazete_muzikli: ScrollText, kutulu: SquareMenu, ajans: Mic, cerceve: RectangleVertical, bant: PanelTop, skor: Trophy, magazin: Star, manset: Heading, teknoloji: Cpu, kesif: Mountain, kartpostal: Mail, rota: Route, dosya: FolderLock, olay_yeri: Construction, olay_akisi: ListOrdered, olay_haritasi: MapPinned, operasyon: ShieldCheck, mahkeme: Scale, uyari: TriangleAlert, kure: Globe, canli_baglanti: RadioTower, zirve: Handshake, neler_biliyoruz: ListChecks, turkiye_etkisi: ArrowDownToDot, kriz_masasi: Radar, sektor_panosu: TrendingUp, doluluk: Gauge, yatirim: Building2, kalkis_panosu: PlaneTakeoff, binis_karti: TicketsPlane, turistik_tabela: Signpost, polaroid: Images, gezi_rehberi: Compass, retro_afis: Sunrise, paparazzi: Camera, dizi_tv: Tv, sanatci: UserRound, konser: Ticket, sinema: Clapperboard, tiyatro: Drama, mac_sonucu: Goal, futbol_analiz: ClipboardList, spor_flas: Siren,
 }
 
@@ -319,7 +319,8 @@ function TemplatePicker({ value, onChange, suggested, lookLabel }: { value: 'aut
             </p>
             <div className="grid grid-cols-3 gap-1.5">
               {items.map((t) => {
-                const Icon = TEMPLATE_ICON[t.id]
+                // kategori şablonlarının (k_…) kendi simgesi yok: ortak simge (yoksa sayfa çöküyordu)
+                const Icon = TEMPLATE_ICON[t.id] ?? Sparkles
                 const on = value === t.id
                 const silent = !templateHasVoice(t)
                 return (

@@ -52,6 +52,21 @@ export const GALLERY_GROUPS: Array<{ id: GalleryGroup; label: string; hint: stri
   { id: 'kalip_egitim', label: `${KALIP_CAT_LABEL.egitim} şablonları`, hint: 'Sınav, sonuç, tatil, tercih, burs, kayıt' },
   { id: 'kalip_trafik', label: `${KALIP_CAT_LABEL.trafik} şablonları`, hint: 'Yol durumu, akaryakıt, ücretler, uçuş, toplu taşıma' },
   { id: 'kalip_mevzuat', label: `${KALIP_CAT_LABEL.mevzuat} şablonları`, hint: 'Yeni düzenleme, maaş, harç, yürürlük' },
+  { id: 'kalip_is', label: `${KALIP_CAT_LABEL.is} şablonları`, hint: 'Şirketler, bilanço, yatırım, ihracat, atama' },
+  { id: 'kalip_gastronomi', label: `${KALIP_CAT_LABEL.gastronomi} şablonları`, hint: 'Tarif, besin değeri, yöresel lezzet, restoran' },
+  { id: 'kalip_astroloji', label: `${KALIP_CAT_LABEL.astroloji} şablonları`, hint: 'On iki burcun her birine ayrı kart' },
+  { id: 'kalip_hizmet', label: `${KALIP_CAT_LABEL.hizmet} şablonları`, hint: 'Nöbetçi eczane, kesintiler, hal ve pazar fiyatları' },
+  { id: 'kalip_teknoloji', label: `${KALIP_CAT_LABEL.teknoloji} şablonları`, hint: 'Ürün, uygulama, yapay zekâ, gökyüzü, güvenlik' },
+  { id: 'kalip_oyun', label: `${KALIP_CAT_LABEL.oyun} şablonları`, hint: 'Yeni oyunlar, inceleme, e-spor, turnuva' },
+  { id: 'kalip_kultur', label: `${KALIP_CAT_LABEL.kultur} şablonları`, hint: 'Tiyatro, sergi, kitap, müze, festival' },
+  { id: 'kalip_ozelgun', label: `${KALIP_CAT_LABEL.ozelgun} şablonları`, hint: 'Ramazan, kandil, bayram, resmî tatiller' },
+  { id: 'kalip_otomotiv', label: `${KALIP_CAT_LABEL.otomotiv} şablonları`, hint: 'Yeni model, fiyat, kampanya, satış, ÖTV' },
+  { id: 'kalip_emlak', label: `${KALIP_CAT_LABEL.emlak} şablonları`, hint: 'Kira, satış, m² fiyatı, kredi, TOKİ' },
+  { id: 'kalip_tarim', label: `${KALIP_CAT_LABEL.tarim} şablonları`, hint: 'Hasat, baraj, kuraklık, destek, ürün fiyatları' },
+  { id: 'kalip_hayvan', label: `${KALIP_CAT_LABEL.hayvan} şablonları`, hint: 'Hikâye, kayıp, sahiplendirme, barınak' },
+  { id: 'kalip_teyit', label: `${KALIP_CAT_LABEL.teyit} şablonları`, hint: 'Doğru, yanlış, yanıltıcı damgaları; yöntem' },
+  { id: 'kalip_ortak', label: `${KALIP_CAT_LABEL.ortak} şablonları`, hint: 'Günün özeti, olayın geçmişi, röportaj, seçim, anket' },
+  { id: 'kalip_cevre', label: `${KALIP_CAT_LABEL.cevre} şablonları`, hint: 'İklim, yangın, baraj, hava kirliliği, doğa' },
 ]
 
 const GROUP_OF: Record<GalleryId, GalleryGroup> = {

@@ -673,8 +673,11 @@ export function voiceEnvelope(pcm: { sampleRate: number; data: Float32Array }, o
 }
 
 /** Presenter chip: round photo (or initial) with a ring that follows the voice level. */
+/** Kullanıcı kararı (10 Ara 2026): videolarda sunucu kartı (ad + «Spor sunucusu» etiketi) gösterilmez; seslendirme sürer. */
+export const SHOW_PRESENTER_CARD = false
+
 export function presenterCard(ctx: SKRSContext2D, p: { name: string; title?: string | null }, photo: Image | null, accent: string, x: number, y: number, level: number, k: number): void {
-  if (k <= 0) return
+  if (!SHOW_PRESENTER_CARD || k <= 0) return
   ctx.save()
   ctx.globalAlpha *= k
   const r = 40
@@ -723,15 +726,18 @@ export function presenterCard(ctx: SKRSContext2D, p: { name: string; title?: str
 }
 
 /** Decode a video into full-frame RGBA frames (looped when short). */
-export async function* videoFrames(ffmpeg: string, file: string, n: number, w = REEL_W, h = REEL_H, fit?: { centerY: number } | { box: { top: number; h: number } }): AsyncGenerator<Uint8Array> {
+export async function* videoFrames(ffmpeg: string, file: string, n: number, w = REEL_W, h = REEL_H, fit?: { centerY: number } | { box: { top: number; h: number } } | { area: { top: number; h: number } }): AsyncGenerator<Uint8Array> {
   // REELS-11: fast scaler — the frame is redrawn under text anyway; big sources were the slow part
   const logo = await logoFilterPrefix(ffmpeg, file) // başka kanal logosu silinir
   const fill = `${logo}fps=${REEL_FPS},scale=${w}:${h}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${w}:${h}`
   // Haber tarzları: yatay video kırpılmaz — tam genişlik, bulanık / koyu zemin üstünde
   const bgBlur = `${logo}fps=${REEL_FPS},split[a][b];[a]scale=${Math.round(w / 8)}:${Math.round(h / 8)}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${Math.round(w / 8)}:${Math.round(h / 8)},boxblur=6:2,scale=${w}:${h}:flags=fast_bilinear,eq=brightness=-0.18[bg]`
   // GÖRSEL KUTUSU (Aralık 2026): yatay video üstten başlayan büyük kutuya (yazının üstüne kadar) hafif kırpılarak
+  // GÖRÜNTÜ ALANI: video tam genişlikte kendi yüksekliğinde (alan yüksekliği videonun oranından gelir)
   const contain = !fit
     ? ''
+    : 'area' in fit
+      ? `${bgBlur};[b]scale=${w}:${Math.round(fit.area.h)}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${w}:${Math.round(fit.area.h)}[fg];[bg][fg]overlay=0:${Math.round(fit.area.top)}`
     : 'box' in fit
       ? `${bgBlur};[b]scale=${w}:${Math.round(fit.box.h)}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${w}:${Math.round(fit.box.h)}[fg];[bg][fg]overlay=0:${Math.round(fit.box.top)}`
       : `${bgBlur};[b]scale=${w}:-2:flags=fast_bilinear[fg];[bg][fg]overlay=0:'max(0,min(H-h,${Math.round(h * fit.centerY)}-h/2))'`

@@ -11,7 +11,7 @@
  * Saf çizim (I/O yok).
  */
 import type { Image, SKRSContext2D } from '@napi-rs/canvas'
-import { FONT_BLACK, FONT_CASLON, FONT_CASLON_B, FONT_MD, FONT_XB, SAFE, presenterCard, roundRectPath, span } from './reelTheme'
+import { FONT_BLACK, FONT_CASLON, FONT_CASLON_B, FONT_MD, FONT_XB, SAFE, SHOW_PRESENTER_CARD, presenterCard, roundRectPath, span } from './reelTheme'
 import { REEL_H, REEL_W } from './timeline'
 import { chunkAt, emphasisIndex, fitLines, up } from './newsStyles'
 import type { CatFrame } from './newsStyles3'
@@ -83,7 +83,7 @@ export function headlineBlock(ctx: SKRSContext2D, text: string, y: number, font:
 
 export function presenter(ctx: SKRSContext2D, f: CatFrame, lk: Look) {
   const p = f.presenter
-  if (!p) return
+  if (!p || !SHOW_PRESENTER_CARD) return
   const k = span(f.t, 0.35, 0.7) * outK(f)
   if (k <= 0) return
   const title = `${p.title?.trim() || 'Spiker'} · ${lk.tone}`
@@ -107,13 +107,13 @@ export function presenter(ctx: SKRSContext2D, f: CatFrame, lk: Look) {
 }
 
 /** Karaoke altyazı: konuşulan parça altta; vurgu kelime şablon renginde. */
-export function karaoke(ctx: SKRSContext2D, f: CatFrame, lk: Look) {
+export function karaoke(ctx: SKRSContext2D, f: CatFrame, lk: Look, bottom: number = SAFE.bottom) {
   const c = chunkAt(f.chunks, f.t)
   if (!c) return
   ctx.save()
   const { size, lines } = fitLines(ctx, c.text, (s) => `${s}px ${FONT_XB}`, [48, 44, 40], TW, 2)
   const lh = Math.round(size * 1.22)
-  const y0 = SAFE.bottom - lines.length * lh
+  const y0 = bottom - lines.length * lh
   ctx.globalAlpha *= span(f.t, c.start, c.start + 0.12) * outK(f)
   const words = c.text.split(/\s+/).filter(Boolean)
   const em = words.length > 2 ? emphasisIndex(words) : -1
@@ -386,7 +386,7 @@ function drawOlayHaritasi(ctx: SKRSContext2D, f: AsayisFrame, lk: Look) {
   const ok = outK(f)
   ctx.save()
   ctx.globalAlpha *= ok * span(t, 0.2, 0.5)
-  label(ctx, 'OLAY HARİTASI', TX, SAFE.top + 40, lk.accent, 32, 4)
+  label(ctx, up(f.category), TX, SAFE.top + 40, lk.accent, 32, 4)
   ctx.font = `24px ${FONT_MD}`
   ctx.fillStyle = 'rgba(255,255,255,0.45)'
   ctx.textBaseline = 'top'
@@ -482,7 +482,7 @@ function drawOperasyon(ctx: SKRSContext2D, f: AsayisFrame, lk: Look) {
   const ok = outK(f)
   ctx.save()
   ctx.globalAlpha *= ok * span(t, 0.2, 0.5)
-  label(ctx, 'OPERASYON RAPORU', TX, SAFE.top + 40, lk.accent, 32, 4)
+  label(ctx, up(f.category), TX, SAFE.top + 40, lk.accent, 32, 4)
   ctx.restore()
   const hEnd = headlineBlock(ctx, f.headline, SAFE.top + 96, (s) => `${s}px ${FONT_XB}`, [66, 60, 54], lk.ink, 3, span(t, 0.3, 0.6) * ok)
   const stats = f.facts?.stats ?? []
@@ -599,7 +599,7 @@ function drawMahkeme(ctx: SKRSContext2D, f: AsayisFrame, lk: Look) {
   const c = f.facts?.court
   ctx.save()
   ctx.globalAlpha *= ok * span(t, 0.25, 0.55)
-  label(ctx, 'ADLİYE', TX, SAFE.top + 40, lk.accent, 32, 4)
+  label(ctx, up(f.category), TX, SAFE.top + 40, lk.accent, 32, 4)
   scales(ctx, TX + TW - 40, SAFE.top + 30, 'rgba(122,31,43,0.35)')
   ctx.restore()
   let y = headlineBlock(ctx, f.headline, SAFE.top + 100, (s) => `${s}px ${FONT_CASLON_B}`, [76, 68, 60], lk.ink, 3, span(t, 0.35, 0.7) * ok)
@@ -675,7 +675,7 @@ function drawUyari(ctx: SKRSContext2D, f: AsayisFrame, lk: Look) {
     ctx.fillRect(-(1 - bk) * REEL_W, y, REEL_W, 96)
     ctx.globalAlpha *= bk
     warnIcon(ctx, TX + 26, y + 48, 46, '#fff', lk.accent)
-    const text = s?.kind ?? 'DİKKAT: YENİ DOLANDIRICILIK'
+    const text = up(f.category)
     const { size } = fitLines(ctx, text, (z) => `${z}px ${FONT_XB}`, [48, 44, 40, 36, 32], TW - 50, 1)
     ctx.font = `${size}px ${FONT_XB}`
     ctx.fillStyle = '#fff'
@@ -714,7 +714,7 @@ function drawUyari(ctx: SKRSContext2D, f: AsayisFrame, lk: Look) {
   if (!tips.length) return
   ctx.save()
   ctx.globalAlpha *= ok * span(t, 1, 1.3)
-  label(ctx, 'NASIL KORUNURSUNUZ?', TX, y, lk.accent2, 32, 2)
+  label(ctx, 'ÖNERİLER', TX, y, lk.accent2, 32, 2)
   ctx.restore()
   y += 68
   const gap = Math.min(80, (CONTENT_END - y) / tips.length)

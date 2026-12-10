@@ -466,7 +466,7 @@ function drawBinis(ctx: SKRSContext2D, f: TurizmFrame, lk: Look) {
   const sy = ph.top + ph.h + dy
   ctx.fillStyle = lk.accent
   ctx.fillRect(BK.x, sy, BK.w, 70)
-  label(ctx, 'BİNİŞ KARTI', BK.x + 36, sy + 22, '#fff', 28, 4)
+  label(ctx, up(f.category), BK.x + 36, sy + 22, '#fff', 28, 4)
   ctx.font = `28px ${FONT_BLACK}`
   label(ctx, 'NaHaber', BK.x + BK.w - 36 - ctx.measureText('NaHaber').width - 30, sy + 22, '#fff', 28, 2)
   let y = sy + 100

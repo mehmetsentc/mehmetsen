@@ -19,6 +19,10 @@ export function parseScore(headline: string): { home: string | null; away: strin
     home = ile[1]!.trim()
     away = ile[2]!.trim()
   }
+  // yer eki takım adına karışmasın: «Anfield'da Liverpool» → «Liverpool»
+  const dropPlace = (x: string | null) => (x ? x.replace(/^(?:[\p{L}.]+\s+){0,2}[\p{L}.]+['’](?:d|t)[ae]\s+/u, '').trim() || x : x)
+  home = dropPlace(home)
+  away = dropPlace(away)
   return { home, away, a, b }
 }
 

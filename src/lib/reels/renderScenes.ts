@@ -22,6 +22,7 @@ import {
   bedPath, drawAiFootageBadge, drawAiVoiceBadge, drawCover, endCard, ensureFonts, loadBrand, newCanvas, resolveFfmpegPath, resolveMusic, signatureBrand, span, spawnEncoder,
 } from './reelTheme'
 import { drawFitted, focusOf } from './renderCategory'
+import { LAND_H, LAND_TOP, MEDIA_H } from './newsStyles9'
 import { alignScenesToVoice, planScenes, sceneSentences, type SceneMediaInfo } from './scenePlan'
 import type { ReelInput, ReelResult } from './renderReel'
 import type { ReelAudioMode } from './reelTemplates'
@@ -258,6 +259,17 @@ export async function renderScenes(
     // bütün sahnelerde aynı kutu (görsel sahneden sahneye zıplamasın): en uzun yazının üstünde biter
     const textTop = Math.min(...layouts.map((l) => l.top - 78 - 30))
     const box = { top: PHOTO_TOP, h: Math.max(760, Math.min(1080, textTop - PHOTO_TOP)) }
+    // GÖRSEL ŞEKLİ (10 Ara, tüm şablonlar): görsel/video tam genişlikte kendi oranında; dikeyde en çok
+    // ekranın 2/3'ü (yazının üstünde biter), yatayda ortaya yakın. Arkada aynı görselin bulanık hâli.
+    const areaFor = (w: number, h: number) => {
+      const nat = w > 0 && h > 0 ? (REEL_W * h) / w : MEDIA_H
+      if (nat <= 820) {
+        const top = Math.min(LAND_TOP, Math.max(0, textTop - 20 - LAND_H))
+        return { top, h: 2 * Math.round(Math.min(LAND_H, textTop - 20 - top) / 2) }
+      }
+      return { top: 0, h: 2 * Math.round(Math.min(MEDIA_H, textTop - 20, nat) / 2) }
+    }
+    let curArea = { top: 0, h: Math.min(MEDIA_H, textTop - 20) }
 
     // KONUM şablonu (81 İl): harita açılışı, plaka + il etiketi, konum merceği, mercan vurgu
     const konumOn = input.sceneLook === 'konum'
@@ -287,8 +299,8 @@ export async function renderScenes(
         haveVid = false
         const m = input.sceneMedia[sc.media]
         if (m?.kind === 'video') {
-          const landscape = !!m.width && !!m.height && m.width > m.height * 1.05
-          frameGen = clipFrames(ffmpeg, m.path, sc.offset, Math.ceil((sc.dur + 0.2) * REEL_FPS), landscape, box)
+          curArea = areaFor(m.width ?? 0, m.height ?? 0)
+          frameGen = clipFrames(ffmpeg, m.path, sc.offset, Math.ceil((sc.dur + 0.2) * REEL_FPS), true, curArea)
         }
       }
       ctx.fillStyle = '#05070b'
@@ -306,13 +318,15 @@ export async function renderScenes(
           const im = images.get(sc.media)
           // dikey (9:16'ya yakın) fotoğraf tam ekran; diğerleri kırpılmadan, yazının üstünde kalacak şekilde yukarıda
           if (im) {
-            const tall = im.img.height / im.img.width >= 1.6
+            const tall = false
+            curArea = areaFor(im.img.width, im.img.height)
+            const box = curArea
             if (!tall) {
               // ekranın tamamı aynı görselin flu, koyulaştırılmış kopyası (alt şerit boş kalmasın)
               ctx.save()
               ctx.imageSmoothingEnabled = true
               ctx.drawImage(im.blur, 0, 0, REEL_W, REEL_H)
-              ctx.fillStyle = 'rgba(0,0,0,0.45)'
+              ctx.fillStyle = 'rgba(0,0,0,0.3)'
               ctx.fillRect(0, 0, REEL_W, REEL_H)
               ctx.restore()
             }
@@ -338,19 +352,21 @@ export async function renderScenes(
           }
         }
         // okunurluk: üstte logo için, altta yazı için koyu geçiş
-        const gt = ctx.createLinearGradient(0, 0, 0, PHOTO_TOP + 60)
-        gt.addColorStop(0, 'rgba(0,0,0,0.4)')
-        gt.addColorStop(1, 'rgba(0,0,0,0)')
+        // hafif NaHaber laciverti: üstte logo için, altta yazı için (düz blok / çizgi yok)
+        const gtH = Math.max(PHOTO_TOP + 60, curArea.top)
+        const gt = ctx.createLinearGradient(0, 0, 0, gtH)
+        gt.addColorStop(0, 'rgba(7,21,48,0.45)')
+        gt.addColorStop(1, 'rgba(7,21,48,0)')
         ctx.fillStyle = gt
-        ctx.fillRect(0, 0, REEL_W, PHOTO_TOP + 60)
-        const ly = layouts[si]!
-        const gTop = ly.top - 260
+        ctx.fillRect(0, 0, REEL_W, gtH)
+        const gTop = Math.min(curArea.top + curArea.h, textTop) - 200
         const gb = ctx.createLinearGradient(0, gTop, 0, REEL_H)
-        gb.addColorStop(0, 'rgba(0,0,0,0)')
-        gb.addColorStop(0.4, 'rgba(0,0,0,0.62)')
-        gb.addColorStop(1, 'rgba(0,0,0,0.88)')
+        gb.addColorStop(0, 'rgba(7,21,48,0)')
+        gb.addColorStop(Math.min(0.9, 200 / (REEL_H - gTop)), 'rgba(7,21,48,0.42)')
+        gb.addColorStop(1, 'rgba(7,21,48,0.62)')
         ctx.fillStyle = gb
         ctx.fillRect(0, gTop, REEL_W, REEL_H - gTop)
+        const ly = layouts[si]!
 
         // logo: üstte yalnız küçük «N» işareti (ekranı aşağı itmez)
         if (!brand.sig || brand.sig.name) {

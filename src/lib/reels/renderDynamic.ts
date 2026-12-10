@@ -45,9 +45,9 @@ import { TURIZM_BOX, isTurizmStyle } from './newsStyles8'
 import { turizmFacts } from './turizmFacts'
 import { customChunking, drawCustomStyle } from './customStyle'
 import { customPhotoBox } from './customTemplate'
-import { kalipById } from './kalipCatalog'
+import { KALIP_DEFS, kalipById, kalipsForNews } from './kalipCatalog'
 import { kalipFacts } from './kalipFacts'
-import { drawKalip, kalipBox, kalipChunking, kalipFitsBox, kalipResolve } from './newsStyles9'
+import { drawKalip, kalipArea, kalipBox, LAND_H, LAND_TOP, MEDIA_H, kalipChunking, kalipFitsBox, kalipResolve } from './newsStyles9'
 import { WATERMARK as STORY_WATERMARK } from '@/lib/story/storyFfmpeg'
 
 /** REELS-9: text is never cut — the size steps down until the whole headline fits. */
@@ -267,6 +267,8 @@ const PHOTO_MAX_H = 1080
 let photoBox = { top: PHOTO_TOP, h: 900 }
 /** KENDİ ŞABLONUN: fotoğraf bu kutuya oturur (null = normal yerleşim) */
 let customBox: { x: number; y: number; w: number; h: number } | null = null
+/** KALIP görüntü alanı: görsel bu alana kırpılmadan sığar, yazı/dolgu üstüne binmez */
+let kArea: { top: number; h: number } | null = null
 /** Yazı bloğunun en üst noktasına göre fotoğraf kutusu (yazı fotoğrafın üstüne binmez). */
 export function photoBoxFor(textTop: number): { top: number; h: number } {
   return { top: PHOTO_TOP, h: Math.max(PHOTO_MIN_H, Math.min(PHOTO_MAX_H, textTop - 36 - PHOTO_TOP)) }
@@ -276,9 +278,9 @@ function panFor(f: number, imgLen: number, viewLen: number): number {
   const spare = imgLen - viewLen
   return spare <= 0 ? 0.5 : Math.max(0, Math.min(1, (f * imgLen - viewLen / 2) / spare))
 }
-function makeSlide(img: Image): Slide {
+function makeSlide(img: Image, alwaysBlur = false): Slide {
   const focus = focusOf(img)
-  if (img.height >= img.width * 1.25) return { img, blur: null, focus }
+  if (!alwaysBlur && img.height >= img.width * 1.25) return { img, blur: null, focus }
   const small = createCanvas(54, 96)
   drawCover(small.getContext('2d'), img, 0, 0, 54, 96, 1.15, 0.5, 0.5)
   const big = createCanvas(REEL_W, REEL_H)
@@ -296,6 +298,14 @@ function drawBoxed(ctx: SKRSContext2D, s: Slide, k: number, b: { x: number; y: n
   drawCover(ctx, s.img, b.x, b.y, b.w, b.h, z, panFor(s.focus.x, s.img.width, b.w / sc), panFor(s.focus.y, s.img.height, b.h / sc))
 }
 function drawSlide(ctx: SKRSContext2D, s: Slide, k: number): void {
+  if (kArea) {
+    // görsel kendi oranında, tam genişlikte: yatayda kırpılmaz; dikeyde en çok kArea.h (odak noktasına göre)
+    if (s.blur) ctx.drawImage(s.blur, 0, 0)
+    const z = 1 + 0.02 * k
+    const sc = Math.max(REEL_W / s.img.width, kArea.h / s.img.height) * z
+    drawCover(ctx, s.img, 0, kArea.top, REEL_W, kArea.h, z, panFor(s.focus.x, s.img.width, REEL_W / sc), panFor(s.focus.y, s.img.height, kArea.h / sc))
+    return
+  }
   if (!s.blur && customBox) {
     drawCover(ctx, s.img, 0, 0, REEL_W, REEL_H, 1.04, 0.5, 0.45)
     return drawBoxed(ctx, s, k, customBox)
@@ -597,10 +607,19 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
     const csBox = cs ? customPhotoBox(cs) : null
     customBox = csBox && !csBox.full ? csBox : null
     // KALIP ŞABLONLARI (10 Ara 2026): şablon tanımı + haberden bilgiler; bilgi yoksa daha sade düzen
-    const kDef = textStyle === 'kalip' ? kalipById(input.kalip) : null
+    const kDef0 = textStyle === 'kalip' ? kalipById(input.kalip) : null
+    // TÜM ŞABLONLAR (10 Ara): görsel/video olan haberde eski tarzlar da aynı düzeni kullanır —
+    // görsel kendi şeklinde üstte (yataysa ortada), yazılar altta hafif lacivert geçiş üstünde.
+    // Hariç: Temiz (yazısız), Giriş (başlıktan sonra temiz video), Kendi şablonun (kullanıcının tasarımı).
+    const uniDef = !kDef0 && !clean && !cs && textStyle !== 'intro' && (input.media.kind === 'image' || input.media.kind === 'video')
+      ? (kalipsForNews({ categoryId: input.category, headline: input.headline, summary: input.summary ?? '' })[0]?.def ?? KALIP_DEFS.find((d) => d.cat === 'yerel') ?? KALIP_DEFS[0]!)
+      : null
+    const kDef = kDef0 ?? uniDef
     const kalF = kDef ? kalipFacts({ headline: input.headline, body: input.captions?.trim() || input.summary || '', place: input.place }) : null
     const kPhotos = input.media.kind === 'image' ? 1 + (input.media.more?.length ?? 0) : 0
-    const kLayout = kDef && kalF ? kalipResolve(kDef, kalF, kPhotos) : null
+    const kLayout0 = kDef && kalF ? kalipResolve(kDef, kalF, kPhotos) : null
+    // eski tarzda kendi görsel düzeni olan kalıplar (kolaj, kartpostal…) yerine sade alt bölüm
+    const kLayout = uniDef && kLayout0 && !kalipArea(kLayout0) ? ('bant' as const) : kLayout0
     const xPal = xs ? extraPalette(input.category, !!input.breaking, !!input.sensitive) : null
     const endS = END_S
     const hasVoiceWav = !!input.voiceWav && input.voiceWav.length > 44
@@ -758,6 +777,7 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
     // Keşif / Rota: manzara fotoğrafı ekranı tam kaplar (bulanık şerit yok)
     else if (xs === 'kesif' || xs === 'rota' || xs === 'spor_flas' || xs === 'olay_yeri') photoBox = { top: 0, h: REEL_H }
     if (csBox) photoBox = { top: csBox.y, h: csBox.h }
+    kArea = kLayout ? kalipArea(kLayout) : null
     if (kLayout) photoBox = { ...kalipBox(kLayout) }
     const cat = input.category.toLocaleUpperCase('tr-TR')
     const right = input.breaking ? 'SON DAKİKA' : 'HABER'
@@ -813,7 +833,7 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
     if (input.media.kind === 'image') {
       for (const buf of [input.media.data, ...(input.media.more ?? [])]) {
         const img = await loadImage(buf).catch(() => null)
-        if (img && img.width > 0 && img.height > 0) slides.push(makeSlide(img))
+        if (img && img.width > 0 && img.height > 0) slides.push(makeSlide(img, !!kLayout && !!kalipArea(kLayout)))
       }
     }
     const nSlides = Math.max(1, Math.min(slides.length, Math.floor(endStart / SLIDE_MIN_S) || 1))
@@ -821,7 +841,19 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
     // yatay video Akış / Gazete'de kırpılmaz (tam genişlik, bulanık zemin); Vurgu yakın kadraj (doldurur)
     const landscape = !!pm?.width && !!pm?.height && pm.width > pm.height * 1.05
     // BULANIK ZEMİN: yatay video kırpılmaz; yeni tarzlarda ortada (Çerçeve / Teknoloji'de kartın içinde)
-    const fit = xs && landscape
+    // GÖRSEL ŞEKLİ (10 Ara): görsel/video tam genişlikte kendi yüksekliğinde (en çok MEDIA_H); yazı bölümü altından başlar
+    const kDims = input.media.kind === 'video' ? (pm?.width && pm?.height ? { w: pm.width, h: pm.height } : null) : slides[0] ? { w: slides[0].img.width, h: slides[0].img.height } : null
+    const kNatH = Math.min(MEDIA_H, kDims ? (REEL_W * kDims.h) / kDims.w : MEDIA_H)
+    // yatay görsel/video büyütülür (en az LAND_H yükseklik; kenarlardan odak korunarak hafif kırpılır),
+    // ekranın üst-ortasında durur; dolgu yalnız yazıların arkasında kalır
+    const kLand = kNatH <= 820
+    const kMediaH = 2 * Math.round((kLand ? LAND_H : kNatH) / 2)
+    const kMediaTop = kLand ? LAND_TOP : 0
+    if (kArea) kArea = { top: kMediaTop, h: kMediaH }
+    const kAreaV = kLayout && kalipArea(kLayout) ? { top: kMediaTop, h: kMediaH } : null
+    const fit = kAreaV
+      ? { area: kAreaV }
+      : xs && landscape
       ? xs === 'cerceve'
         ? { box: { top: CERCEVE_BOX.top, h: CERCEVE_BOX.h } }
         : xs === 'teknoloji'
@@ -960,7 +992,7 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
         await enc.frame(canvas.data())
         continue
       }
-      if (kDef && kalF && kLayout) {
+      if (kDef && kalF && kLayout && (!uniDef || haveVid || slides.length > 0)) {
         drawKalip(ctx, {
           t,
           style: 'kalip',
@@ -981,6 +1013,8 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
           layout: kLayout,
           kf: kalF,
           photos: kSlideImgs,
+          mediaH: kMediaH,
+          mediaTop: kMediaTop,
           presenter: input.presenter ? { name: input.presenter.name, title: input.presenter.title ?? null, photo: kPresPhoto, level: kPresLevel?.[i] ?? 0 } : null,
         })
         ctx.fillStyle = 'rgba(255,255,255,0.18)'
@@ -1183,6 +1217,7 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
     return { mp4: await fs.readFile(outPath), seconds: total, timeline: tl }
   } finally {
     customBox = null
+    kArea = null
     await fs.rm(work, { recursive: true, force: true }).catch(() => {})
   }
 }
