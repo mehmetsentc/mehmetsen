@@ -45,6 +45,9 @@ import { TURIZM_BOX, isTurizmStyle } from './newsStyles8'
 import { turizmFacts } from './turizmFacts'
 import { customChunking, drawCustomStyle } from './customStyle'
 import { customPhotoBox } from './customTemplate'
+import { kalipById } from './kalipCatalog'
+import { kalipFacts } from './kalipFacts'
+import { drawKalip, kalipBox, kalipChunking, kalipFitsBox, kalipResolve } from './newsStyles9'
 import { WATERMARK as STORY_WATERMARK } from '@/lib/story/storyFfmpeg'
 
 /** REELS-9: text is never cut — the size steps down until the whole headline fits. */
@@ -593,6 +596,11 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
     const cs = textStyle === 'ozel' && input.custom ? input.custom : null
     const csBox = cs ? customPhotoBox(cs) : null
     customBox = csBox && !csBox.full ? csBox : null
+    // KALIP ŞABLONLARI (10 Ara 2026): şablon tanımı + haberden bilgiler; bilgi yoksa daha sade düzen
+    const kDef = textStyle === 'kalip' ? kalipById(input.kalip) : null
+    const kalF = kDef ? kalipFacts({ headline: input.headline, body: input.captions?.trim() || input.summary || '', place: input.place }) : null
+    const kPhotos = input.media.kind === 'image' ? 1 + (input.media.more?.length ?? 0) : 0
+    const kLayout = kDef && kalF ? kalipResolve(kDef, kalF, kPhotos) : null
     const xPal = xs ? extraPalette(input.category, !!input.breaking, !!input.sensitive) : null
     const endS = END_S
     const hasVoiceWav = !!input.voiceWav && input.voiceWav.length > 44
@@ -671,7 +679,9 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
         ? wordChunks(capWin, ...extraChunking(xs))
         : cs
           ? wordChunks(capWin, ...customChunking(cs))
-          : []
+          : kLayout
+            ? wordChunks(capWin, ...kalipChunking(kLayout))
+            : []
     const sumAt = !spoken
       ? capStart
       : capWin.length > 1
@@ -748,6 +758,7 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
     // Keşif / Rota: manzara fotoğrafı ekranı tam kaplar (bulanık şerit yok)
     else if (xs === 'kesif' || xs === 'rota' || xs === 'spor_flas' || xs === 'olay_yeri') photoBox = { top: 0, h: REEL_H }
     if (csBox) photoBox = { top: csBox.y, h: csBox.h }
+    if (kLayout) photoBox = { ...kalipBox(kLayout) }
     const cat = input.category.toLocaleUpperCase('tr-TR')
     const right = input.breaking ? 'SON DAKİKA' : 'HABER'
     const tickerText = (input.captions?.trim() || input.summary || input.headline).replace(/\s+/g, ' ')
@@ -832,10 +843,11 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
                       : isTurizmStyle(xs) && xs !== 'polaroid'
                         ? { box: { ...TURIZM_BOX[xs] } }
                       : { centerY: xs === 'bant' || xs === 'manset' ? 0.4 : 0.45 }
+      : kLayout && landscape ? (kalipFitsBox(kLayout) ? { box: { ...kalipBox(kLayout) } } : { centerY: 0.4 })
       : cs && csBox && !csBox.full ? { box: { top: csBox.y, h: csBox.h } } : ns && ns !== 'vurgu' && landscape ? { centerY: 0.3 } : !ns && !xs && landscape ? { box: photoBox } : undefined
     const vid = input.media.kind === 'video' ? videoFrames(ffmpeg, input.media.path, frames, REEL_W, REEL_H, fit) : null
     const slideTr: SlideTransition = xs ? (xs === 'skor' ? 'punch' : xs === 'kutulu' || xs === 'bant' || xs === 'rota' ? 'push' : xs === 'spor_flas' ? 'punch' : 'fade') : slideTransitionOf(ns)
-    const styled = !!(ns || xs || cs)
+    const styled = !!(ns || xs || cs || kLayout)
     const trS = styled ? transitionSeconds(slideTr) : SLIDE_FADE_S
     // ASAYİŞ TASARIMLARI: haber metninden bilgiler + spiker kartı (konuşurken halka / ses çubukları)
     const kulturX = !!xs && isKulturStyle(xs)
@@ -846,6 +858,9 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
     const dFacts = dunyaX ? dunyaFacts({ headline: input.headline, body: input.captions?.trim() || input.summary || '' }) : null
     const kFacts = kulturX ? kulturFacts({ headline: input.headline, body: input.captions?.trim() || input.summary || '' }) : null
     const facts = asayis && !kulturX && !dunyaX && !turizmX ? asayisFacts({ headline: input.headline, body: input.captions?.trim() || input.summary || '', place: input.place }) : null
+    const kSlideImgs = slides.length ? slides.map((s) => s.img) : null
+    const kPresPhoto = kLayout && input.presenter?.photo ? await loadImage(input.presenter.photo).catch(() => null) : null
+    const kPresLevel = kLayout && input.presenter && spoken && input.voiceWav ? voiceEnvelope(readWav(input.voiceWav), voiceStart, frames, REEL_FPS) : null
     const presPhoto = asayis && input.presenter?.photo ? await loadImage(input.presenter.photo).catch(() => null) : null
     const presLevel = asayis && input.presenter && spoken && input.voiceWav ? voiceEnvelope(readWav(input.voiceWav), voiceStart, frames, REEL_FPS) : null
     const vidCanvas = createCanvas(REEL_W, REEL_H)
@@ -936,6 +951,38 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
           hasMedia: haveVid || slides.length > 0,
           pal: extraPalette(input.category, !!input.breaking, !!input.sensitive),
         }, cs)
+        ctx.fillStyle = 'rgba(255,255,255,0.18)'
+        ctx.fillRect(0, 0, REEL_W, 5)
+        ctx.fillStyle = input.breaking ? RED : accent
+        ctx.fillRect(0, 0, REEL_W * clamp01(t / endStart), 5)
+        if (aiVoice) drawAiVoiceBadge(ctx, 1 - span(t, endStart - 0.3, endStart))
+        endCard(ctx, brand, t - endStart, outro)
+        await enc.frame(canvas.data())
+        continue
+      }
+      if (kDef && kalF && kLayout) {
+        drawKalip(ctx, {
+          t,
+          style: 'kalip',
+          headline: input.headline,
+          category: input.category,
+          place: input.place ?? null,
+          dateLabel: input.dateLabel ?? null,
+          breaking: !!input.breaking,
+          sensitive: !!input.sensitive,
+          headOut: textOut,
+          textOut,
+          chunks: nsChunks,
+          mark: brand.sig && !brand.sig.name ? null : brand.mark,
+          landscape,
+          hasMedia: haveVid || slides.length > 0,
+          pal: extraPalette(input.category, !!input.breaking, !!input.sensitive),
+          def: kDef,
+          layout: kLayout,
+          kf: kalF,
+          photos: kSlideImgs,
+          presenter: input.presenter ? { name: input.presenter.name, title: input.presenter.title ?? null, photo: kPresPhoto, level: kPresLevel?.[i] ?? 0 } : null,
+        })
         ctx.fillStyle = 'rgba(255,255,255,0.18)'
         ctx.fillRect(0, 0, REEL_W, 5)
         ctx.fillStyle = input.breaking ? RED : accent

@@ -7,6 +7,7 @@
  */
 import type { ReelMusic, ReelStyle } from './reelOptions'
 import { sportKind } from './scoreParse'
+import { KALIP_DEFS, KALIP_CAT_LABEL } from './kalipCatalog'
 
 /**
  * - voice_then_video: the presenter tells the story, then the story's own video sound (≤ 12 s)
@@ -31,6 +32,8 @@ export type ReelTextStyle = 'captions' | 'typewriter' | 'ticker' | 'intro' | 'cl
   | 'sektor_panosu' | 'doluluk' | 'yatirim' | 'kalkis_panosu' | 'binis_karti' | 'turistik_tabela' | 'polaroid' | 'gezi_rehberi' | 'retro_afis'
   /** KENDİ ŞABLONUN (sürükle-bırak oluşturucu) */
   | 'ozel'
+  /** KALIP ŞABLONLARI (10 Ara 2026): ortak düzen + şablon tanımı (kalipCatalog) */
+  | 'kalip'
 
 export type ReelTemplateId = 'klasik' | 'sahadan' | 'orijinal' | 'daktilo' | 'sondakika' | 'spor' | 'analiz' | 'temiz' | 'temiz_orijinal' | 'akis' | 'vurgu' | 'gazete' | 'altyazili' | 'altyazili_orijinal' | 'standart' | 'konum'
   | 'akis_muzikli' | 'vurgu_muzikli' | 'gazete_muzikli'
@@ -41,6 +44,7 @@ export type ReelTemplateId = 'klasik' | 'sahadan' | 'orijinal' | 'daktilo' | 'so
   | 'paparazzi' | 'dizi_tv' | 'sanatci' | 'konser' | 'sinema' | 'tiyatro'
   | 'kure' | 'canli_baglanti' | 'zirve' | 'neler_biliyoruz' | 'turkiye_etkisi' | 'kriz_masasi'
   | 'sektor_panosu' | 'doluluk' | 'yatirim' | 'kalkis_panosu' | 'binis_karti' | 'turistik_tabela' | 'polaroid' | 'gezi_rehberi' | 'retro_afis'
+  | `k_${string}`
 
 export type ReelTemplate = {
   id: ReelTemplateId
@@ -54,6 +58,8 @@ export type ReelTemplate = {
   needsVideoAudio: boolean
   /** sahne şablonunun görünümü (yalnız textStyle 'scenes'): 'konum' = «81 İl / Konum» (harita açılışı, plaka, konum merceği) */
   sceneLook?: 'konum'
+  /** KALIP: şablon tanımının kimliği (textStyle 'kalip') */
+  kalip?: string
 }
 
 export const REEL_TEMPLATES: ReelTemplate[] = [
@@ -617,6 +623,20 @@ export const REEL_TEMPLATES: ReelTemplate[] = [
     needsVideoAudio: true,
   },
 ]
+
+/** KALIP ŞABLONLARI (10 Ara 2026): kategori şablonları — seslendirmeli, kendi müziğiyle */
+REEL_TEMPLATES.push(
+  ...KALIP_DEFS.map((d): ReelTemplate => ({
+    id: d.id,
+    label: d.name,
+    description: `${KALIP_CAT_LABEL[d.cat]} · ${d.subLabel}: ${d.note}`,
+    audioMode: 'voice_then_video',
+    textStyle: 'kalip',
+    music: d.music,
+    needsVideoAudio: false,
+    kalip: d.id,
+  })),
+)
 
 const BY_ID = new Map(REEL_TEMPLATES.map((t) => [t.id, t]))
 

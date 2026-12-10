@@ -14,6 +14,7 @@
 import { defaultTemplateFor } from './reelTemplates'
 import { lookIdFor } from './categoryLook'
 import { GALLERY_ITEMS, type GalleryId, type GalleryItem } from './templateGallery'
+import { kalipById, kalipsForNews } from './kalipCatalog'
 
 /** Bir şablonun bir anahtardaki (kategori ya da il) kullanımı. */
 export type UseStat = { n: number; at: number }
@@ -33,6 +34,8 @@ export type SuggestNews = {
   sensitive?: boolean
   /** spor tasarımı seçimi (skor → Maç Sonucu, analiz → Futbol Analiz) */
   headline?: string | null
+  /** kalıp şablonu alt türü için (ör. «gol», «deprem büyüklüğü») */
+  summary?: string | null
 }
 
 export type Suggestion = { id: GalleryId; score: number; reasons: string[] }
@@ -86,6 +89,8 @@ export function suggestTemplates(news: SuggestNews, prefs: TemplatePrefs | null 
   const placeUse = placeKey ? (prefs?.place?.[placeKey] ?? {}) : {}
   const catTotal = Object.values(catUse).reduce((a, s) => a + decayedWeight(s, now), 0)
   const placeTotal = Object.values(placeUse).reduce((a, s) => a + decayedWeight(s, now), 0)
+  // KALIP ŞABLONLARI (10 Ara 2026): haberin alt türüne uyan kategori şablonları (+2), yalnız kategoriye uyanlar (+0.6)
+  const kalip = new Map(kalipsForNews({ categoryId: news.categoryId, headline: news.headline, summary: news.summary }).map((k) => [k.def.id as string, k]))
   const out: Suggestion[] = []
   for (const it of GALLERY_ITEMS as GalleryItem[]) {
     if (it.id === 'auto') continue
@@ -109,6 +114,11 @@ export function suggestTemplates(news: SuggestNews, prefs: TemplatePrefs | null 
       score += 3 * (pw / placeTotal) * Math.min(1, placeTotal / 2)
       reasons.push(`Bu ilde ${pn} kez seçtiniz`)
     }
+    const km = kalip.get(it.id)
+    if (km) {
+      score += km.subMatch ? 2 : 0.6
+      reasons.push(km.subMatch ? `Haberin türüne uygun: ${km.def.subLabel}` : 'Haberin kategorisine uygun')
+    } else if (kalipById(it.id) && score <= 0) continue
     if (it.id === 'konum' && cn + pn < MIN_HISTORY_FOR_KONUM) continue
     if (score <= 0) continue
     // yapı uyumu: yalnız zaten aday olan şablonlara küçük artı (tek başına öneri yapmaz)

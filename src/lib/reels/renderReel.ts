@@ -70,6 +70,8 @@ export type ReelInput = {
   effect?: string | null
   /** KENDİ ŞABLONUN: textStyle 'ozel' iken ögelerin yerleşimi */
   custom?: import('./customTemplate').CustomTemplate | null
+  /** KALIP ŞABLONLARI: textStyle 'kalip' iken şablon tanımı (kalipCatalog kimliği) */
+  kalip?: string | null
   /** ÇIKARTMA (stickers.ts): sağ üst köşe, 0,5 sn'de belirir */
   sticker?: string | null
   /** çıkartmanın yeri (şablona göre; reelTemplates.templateStickerSlot) */

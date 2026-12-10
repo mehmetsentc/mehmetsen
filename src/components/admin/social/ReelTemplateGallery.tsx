@@ -14,7 +14,7 @@ import { ArrowLeft, Bookmark, Heart, MessageCircle, Mic, Music2, Search, Send, S
 import { cn } from '@/lib/utils'
 import { isReelTemplateId } from '@/lib/reels/reelTemplates'
 import { avoidIncidentFootage } from '@/lib/social/sensitiveNews'
-import { GALLERY_FILTERS, GALLERY_ITEMS, filterGallery, groupGallery, templateClipUrl, templatePreviewUrl, type GalleryFilter, type GalleryId, type GalleryItem } from '@/lib/reels/templateGallery'
+import { GALLERY_FILTERS, GALLERY_ITEMS, filterGallery, groupGallery, newsGalleryGroups, templateClipUrl, templatePreviewUrl, type GalleryFilter, type GalleryId, type GalleryItem } from '@/lib/reels/templateGallery'
 import { suggestTemplates, type TemplatePrefs } from '@/lib/reels/templatePrefs'
 import { reelsCall } from './reelsApi'
 import { ManualShareFlow } from './ManualShareFlow'
@@ -63,8 +63,8 @@ export function ReelTemplateGallery({ news, onClose }: { news: GalleryNews; onCl
   }, [])
   const sensitive = avoidIncidentFootage({ title: news.title, summary: news.summary ?? '' })
   const suggestions = useMemo(
-    () => suggestTemplates({ videos, photos, categoryId: news.categoryId, city: news.city, breaking: news.breaking, sensitive, headline: news.title }, prefs),
-    [videos, photos, news.categoryId, news.city, news.breaking, sensitive, prefs, news.title],
+    () => suggestTemplates({ videos, photos, categoryId: news.categoryId, city: news.city, breaking: news.breaking, sensitive, headline: news.title, summary: news.summary ?? null }, prefs),
+    [videos, photos, news.categoryId, news.city, news.breaking, sensitive, prefs, news.title, news.summary],
   )
   const suggestedIds = useMemo(() => suggestions.map((s) => s.id), [suggestions])
   const reasonOf = useMemo(() => new Map<GalleryId, string>(suggestions.map((s) => [s.id, s.reasons.join(' · ')])), [suggestions])
@@ -72,7 +72,11 @@ export function ReelTemplateGallery({ news, onClose }: { news: GalleryNews; onCl
   const items = useMemo(() => filterGallery(GALLERY_ITEMS, query, filter, suggestedIds), [query, filter, suggestedIds])
   // bölümlü görünüm yalnız arama / filtre yokken; aksi halde düz sonuç ızgarası
   const grouped = !query.trim() && filter === 'tumu'
-  const sections = useMemo(() => groupGallery(GALLERY_ITEMS), [])
+  // KALIP (10 Ara): haberin kategorisinin şablon bölümü en üstte
+  const sections = useMemo(
+    () => groupGallery(GALLERY_ITEMS, newsGalleryGroups({ categoryId: news.categoryId, headline: news.title, summary: news.summary ?? null })),
+    [news.categoryId, news.title, news.summary],
+  )
   const topPicks = useMemo(() => {
     const byId = new Map(GALLERY_ITEMS.map((it) => [it.id, it]))
     return [byId.get('auto')!, ...suggestedIds.map((id) => byId.get(id)).filter((x): x is GalleryItem => !!x)]

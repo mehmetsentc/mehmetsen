@@ -910,7 +910,7 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
       captions: screenCaptions(plan.voiceText, [src.headline, src.summary, src.body]),
       accent: plan.accent ?? topicAccent,
       sensitive: classifySensitivity({ title: src.headline, summary: src.summary }).level >= 2,
-      ...(tpl ? { audioMode: tpl.audioMode, textStyle: tpl.textStyle } : {}),
+      ...(tpl ? { audioMode: tpl.audioMode, textStyle: tpl.textStyle, ...(tpl.kalip ? { kalip: tpl.kalip } : {}) } : {}),
       ...(custom && tpl ? { textStyle: 'ozel' as const, custom } : {}),
       // VİDEO EFEKTİ: stüdyo seçimi > şablonun varsayılanı; hassas haberde vuruşlu efekt yok
       effect: vEffect,

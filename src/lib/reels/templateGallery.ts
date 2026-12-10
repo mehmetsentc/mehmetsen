@@ -4,6 +4,7 @@
  * Sunucu (/api/admin/social/reels/share) aynı kimlikleri kabul eder: 'kart' | ReelTemplateId.
  */
 import { REEL_TEMPLATES, defaultTemplateFor, templateHasVoice, type ReelTextStyle, type ReelTemplateId } from './reelTemplates'
+import { KALIP_CAT_LABEL, kalipById, kalipCatsFor, type KalipCat } from './kalipCatalog'
 
 export type GalleryId = 'auto' | 'kart' | ReelTemplateId
 
@@ -19,7 +20,7 @@ export const lookPreviewUrl = (lookId: string, ext: 'jpg' | 'mp4' = 'jpg'): stri
 export type GalleryFilter = 'tumu' | 'onerilen' | 'seslendirmeli' | 'muzikli' | 'orijinal' | 'yazisiz'
 
 /** Galeride şablonların bölümleri (haber türüne göre). Sıra = ekrandaki sıra. */
-export type GalleryGroup = 'haber' | 'sondakika' | 'turizm_is' | 'turizm_guncel' | 'turizm' | 'asayis' | 'dunya' | 'kultur' | 'spor' | 'ciddi' | 'muzikli' | 'video' | 'sade'
+export type GalleryGroup = `kalip_${KalipCat}` | 'haber' | 'sondakika' | 'turizm_is' | 'turizm_guncel' | 'turizm' | 'asayis' | 'dunya' | 'kultur' | 'spor' | 'ciddi' | 'muzikli' | 'video' | 'sade'
 
 export const GALLERY_GROUPS: Array<{ id: GalleryGroup; label: string; hint: string }> = [
   { id: 'haber', label: 'Haber anlatımı', hint: 'Gündem, yerel, dünya — spiker anlatır' },
@@ -35,6 +36,14 @@ export const GALLERY_GROUPS: Array<{ id: GalleryGroup; label: string; hint: stri
   { id: 'muzikli', label: 'Yazılı · müzikli', hint: 'Seslendirme yok; sessiz izlenene uygun' },
   { id: 'video', label: 'Orijinal video sesi', hint: 'Haberin kendi videosu ister' },
   { id: 'sade', label: 'Sade · kart', hint: 'Az malzeme ya da yazısız görüntü' },
+  // KALIP ŞABLONLARI (10 Ara 2026): kategori şablonları; haberin kategorisi en üste alınır
+  { id: 'kalip_asayis', label: `${KALIP_CAT_LABEL.asayis} şablonları`, hint: 'Cinayet, kaza, hırsızlık, operasyon, adliye' },
+  { id: 'kalip_futbol', label: `${KALIP_CAT_LABEL.futbol} şablonları`, hint: 'Skor, gol, puan durumu, kadro, transfer, fikstür' },
+  { id: 'kalip_spor', label: `${KALIP_CAT_LABEL.spor} şablonları`, hint: 'Basketbol, voleybol, tenis, motor sporları, atletizm' },
+  { id: 'kalip_meteo', label: `${KALIP_CAT_LABEL.meteo} şablonları`, hint: 'Hava durumu, uyarı kodları, kar, yağmur, sıcak, fırtına' },
+  { id: 'kalip_deprem', label: `${KALIP_CAT_LABEL.deprem} şablonları`, hint: 'Büyüklük, harita, artçılar, ne yapmalı' },
+  { id: 'kalip_yerel', label: `${KALIP_CAT_LABEL.yerel} şablonları`, hint: 'İl gündemi, kesinti, etkinlik, mahalle' },
+  { id: 'kalip_ekonomi', label: `${KALIP_CAT_LABEL.ekonomi} şablonları`, hint: 'Borsa, döviz, altın, faiz, enflasyon, cep' },
 ]
 
 const GROUP_OF: Record<GalleryId, GalleryGroup> = {
@@ -104,12 +113,25 @@ const GROUP_OF: Record<GalleryId, GalleryGroup> = {
 }
 
 export function galleryGroupOf(id: GalleryId): GalleryGroup {
+  const k = kalipById(id)
+  if (k) return `kalip_${k.cat}`
   return GROUP_OF[id]
 }
 
-/** Bölümlere ayrılmış liste (boş bölümler atlanır). Önerilen şablon kendi bölümünde de görünür. */
-export function groupGallery(items: GalleryItem[]): Array<{ group: (typeof GALLERY_GROUPS)[number]; items: GalleryItem[] }> {
-  return GALLERY_GROUPS.map((group) => ({ group, items: items.filter((it) => it.id !== 'auto' && GROUP_OF[it.id] === group.id) })).filter((g) => g.items.length > 0)
+/** Haberin kategorisine uyan kalıp bölümleri (galeride en üste alınır). */
+export function newsGalleryGroups(s: { categoryId?: string | null; headline?: string | null; summary?: string | null }): GalleryGroup[] {
+  return kalipCatsFor(s).map((c) => `kalip_${c}` as GalleryGroup)
+}
+
+/** Bölümlere ayrılmış liste (boş bölümler atlanır). Önerilen şablon kendi bölümünde de görünür.
+ *  `first`: haberin kategorisine ait bölümler en üstte. */
+export function groupGallery(items: GalleryItem[], first: readonly GalleryGroup[] = []): Array<{ group: (typeof GALLERY_GROUPS)[number]; items: GalleryItem[] }> {
+  const rank = (g: GalleryGroup) => {
+    const i = first.indexOf(g)
+    return i < 0 ? first.length : i
+  }
+  const order = GALLERY_GROUPS.map((g, i) => ({ g, i })).sort((a, b) => rank(a.g.id) - rank(b.g.id) || a.i - b.i).map((x) => x.g)
+  return order.map((group) => ({ group, items: items.filter((it) => it.id !== 'auto' && galleryGroupOf(it.id) === group.id) })).filter((g) => g.items.length > 0)
 }
 
 export type GalleryItem = {
@@ -153,7 +175,7 @@ export const GALLERY_ITEMS: GalleryItem[] = [
     voice: templateHasVoice(t),
     original: t.audioMode !== 'music_only' && t.audioMode !== 'voice_then_video',
     needsVideo: t.needsVideoAudio,
-    tags: [t.textStyle, t.textStyle === 'scenes' || t.textStyle === 'captions' ? 'altyazılı altyazı' : '', t.audioMode === 'music_only' ? 'müzik' : '', t.id === 'sondakika' ? 'son dakika flaş' : '', t.id === 'spor' ? 'maç gol' : ''].filter(Boolean),
+    tags: [t.textStyle, ...(kalipById(t.id) ? [KALIP_CAT_LABEL[kalipById(t.id)!.cat], kalipById(t.id)!.subLabel, 'kategori şablonu'] : []), t.textStyle === 'scenes' || t.textStyle === 'captions' ? 'altyazılı altyazı' : '', t.audioMode === 'music_only' ? 'müzik' : '', t.id === 'sondakika' ? 'son dakika flaş' : '', t.id === 'spor' ? 'maç gol' : ''].filter(Boolean),
   })),
   {
     id: 'kart',
