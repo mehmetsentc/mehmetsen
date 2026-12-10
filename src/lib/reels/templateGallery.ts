@@ -13,9 +13,11 @@ export type GalleryId = 'auto' | 'kart' | ReelTemplateId
  * ŞABLON ÖNİZLEME (Aralık 2026): her şablonun gerçek render motorundan alınmış örnek karesi
  * (aynı örnek haber: AI ile üretilmiş temsilî sel görüntüsü + Trendyol seslendirmesi).
  */
-export const templatePreviewUrl = (id: ReelTemplateId): string => `/reels/sablonlar/${id}.jpg`
+/** Önizlemeler yeniden üretilince artırılır: CDN dosyaları 1 yıl «immutable» saklıyor, aynı adla eski kare gelir. */
+const PREVIEW_REV = '20261210b'
+export const templatePreviewUrl = (id: ReelTemplateId): string => `/reels/sablonlar/${id}.jpg?v=${PREVIEW_REV}`
 /** Üzerine gelince oynayan 6 sn'lik sessiz örnek (aynı render çıktısından, 288×512). */
-export const templateClipUrl = (id: ReelTemplateId): string => `/reels/sablonlar/${id}.mp4`
+export const templateClipUrl = (id: ReelTemplateId): string => `/reels/sablonlar/${id}.mp4?v=${PREVIEW_REV}`
 /** Kategori (haber) kartı görünümünün durgun karesi ve örnek klibi */
 export const lookPreviewUrl = (lookId: string, ext: 'jpg' | 'mp4' = 'jpg'): string => `/reels/kartlar/${lookId}.${ext}`
 export type GalleryFilter = 'tumu' | 'onerilen' | 'seslendirmeli' | 'muzikli' | 'orijinal' | 'yazisiz'
