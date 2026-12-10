@@ -46,7 +46,7 @@ import { defaultTemplateFor, fallbackTemplate, isReelTemplateId, recommendTempla
 import { parseCategoryRecipes, reelStickerFor, resolveCategoryRecipe } from './categoryRecipe'
 import { isValidVoiceName } from './voiceRules'
 import { getReelVoiceSettings } from './voiceSettings'
-import { topicEffectDefault, topicTheme } from './topicTheme'
+import { topicEffectDefault, topicForcedEffect, topicTheme } from './topicTheme'
 import { cityAccentFor, citySlugOf, resolveCityBranding } from './cityBranding'
 import { TURKISH_PROVINCES } from '@/constants/cities'
 import { articleBlocksToPlainText, type ArticleBlock } from '@/lib/articleBlocks'
@@ -214,11 +214,11 @@ async function fetchBytes(url: string): Promise<Buffer> {
 }
 
 /** stüdyo seçimi ('none' = kapalı) > şablon varsayılanı; hassas haberde yalnız sürekli (sakin) efektler */
-export function reelEffectFor(choice: string | null | undefined, templateDefault: string | null, sensitive: boolean): string | null {
+export function reelEffectFor(choice: string | null | undefined, templateDefault: string | null, sensitive: boolean, allowSensitive: string | null = null): string | null {
   const id = choice === 'none' ? null : isVideoEffectId(choice) ? choice : templateDefault
   const e = videoEffect(id)
   if (!e) return null
-  if (sensitive && e.kind !== 'surekli') return null
+  if (sensitive && e.kind !== 'surekli' && e.id !== allowSensitive) return null
   return e.id
 }
 
@@ -845,7 +845,7 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
   // KONU TEMASI: kar / yağmur / asayiş haberinde şablonun varsayılan efekti yerine konu efekti; editörün seçimi önce gelir
   const topic = topicTheme({ headline: src.headline, summary: src.summary, categoryId: src.categoryId })
   const reelSensitive = classifySensitivity({ title: src.headline, summary: src.summary }).level >= 2
-  const vEffect = reelEffectFor(opts.effect || (recipe && recipe.from.effect !== 'sistem' && recipe.effect !== 'template' ? recipe.effect : null), topicEffectDefault(topic, tpl ? templateEffect(tpl.id) : null, reelSensitive), reelSensitive)
+  const vEffect = reelEffectFor(opts.effect || (recipe && recipe.from.effect !== 'sistem' && recipe.effect !== 'template' ? recipe.effect : null), topicEffectDefault(topic, tpl ? templateEffect(tpl.id) : null, reelSensitive), reelSensitive, topicForcedEffect(topic))
   const topicAccent = topic && !reelSensitive && vEffect === topic.effect && !plan.accent ? topic.accent : null
   const vSticker = reelStickerFor({ studio: opts.sticker, recipe: resolveCategoryRecipe(src.categoryId, parseCategoryRecipes(settings.categoryRecipes)).sticker, categoryId: src.categoryId, breaking: src.breaking, sensitive: classifySensitivity({ title: src.headline, summary: src.summary }).level >= 2 || storySensitive })
   const hashFx = `${vEffect ? `-e${vEffect}` : ''}${vSticker ? `-s${vSticker}` : ''}`
