@@ -56,6 +56,15 @@ export const BUILTIN_PRESETS: TemplatePreset[] = [
   P({ id: 'turizm-kesif', name: 'Keşif', base: 'kesif', looks: ['turizm'], note: 'Tam ekran manzara, büyük başlık, yer · süre çipleri', voice: 'tr-TR-Wavenet-A', rate: 1, music: 'akustik', intro: 'zoom', outro: 'follow' }),
   P({ id: 'turizm-kartpostal', name: 'Kartpostal', base: 'kartpostal', looks: ['turizm'], note: 'Fotoğraf beyaz çerçeveli kartpostalda, pul ve damga', voice: 'tr-TR-Standard-C', rate: 0.95, music: 'lofi', intro: 'soft', outro: 'mini' }),
   P({ id: 'turizm-rota', name: 'Rota', base: 'rota', looks: ['turizm'], note: 'Konum iğnesi, noktalı rota çizgisi, durak durak anlatım', voice: 'tr-TR-Wavenet-B', rate: 1.05, music: 'modern', intro: 'slide', outro: 'follow' }),
+  P({ id: 'turizm-sektor', name: 'Sektör Panosu', base: 'sektor_panosu', looks: ['turizm'], note: 'Turizm geliri, yüzde değişim, geçen yılla karşılaştırma', voice: 'tr-TR-Standard-E', rate: 1, music: 'kurumsal', intro: 'slide', outro: 'mini' }),
+  P({ id: 'turizm-doluluk', name: 'Doluluk', base: 'doluluk', looks: ['turizm'], note: 'Doluluk göstergesi, bölge ve dönem', voice: 'tr-TR-Wavenet-D', rate: 1.02, music: 'modern', intro: 'zoom', outro: 'mini' }),
+  P({ id: 'turizm-yatirim', name: 'Yatırım Kartı', base: 'yatirim', looks: ['turizm'], note: 'Kendini çizen bina, tutar, yatak ve açılış yılı', voice: 'tr-TR-Standard-B', rate: 0.98, music: 'kurumsal', intro: 'soft', outro: 'mini' }),
+  P({ id: 'turizm-kalkis', name: 'Kalkış Panosu', base: 'kalkis_panosu', looks: ['turizm'], note: 'Harfleri dönen pano: varış yeri ve durum', voice: 'tr-TR-Wavenet-C', rate: 1.06, music: 'modern', intro: 'slide', outro: 'follow' }),
+  P({ id: 'turizm-binis', name: 'Biniş Kartı', base: 'binis_karti', looks: ['turizm'], note: 'Nereden → nereye, tarih, ulaşım türü', voice: 'tr-TR-Wavenet-E', rate: 1.03, music: 'enerjik', intro: 'slide', outro: 'follow' }),
+  P({ id: 'turizm-tabela', name: 'Turistik Tabela', base: 'turistik_tabela', looks: ['turizm'], note: 'Kahverengi tabela, ziyaret saatleri', voice: 'tr-TR-Standard-A', rate: 1, music: 'akustik', intro: 'soft', outro: 'mini' }),
+  P({ id: 'turizm-polaroid', name: 'Polaroid', base: 'polaroid', looks: ['turizm'], note: 'Düşen üç polaroid kare, el yazısı notlar', voice: 'tr-TR-Standard-D', rate: 1, music: 'lofi', intro: 'soft', outro: 'follow' }),
+  P({ id: 'turizm-rehber', name: 'Gezi Rehberi', base: 'gezi_rehberi', looks: ['turizm'], note: 'Gör / ye / kal maddeleri', voice: 'tr-TR-Wavenet-A', rate: 1.05, music: 'akustik', intro: 'zoom', outro: 'follow' }),
+  P({ id: 'turizm-afis', name: 'Retro Afiş', base: 'retro_afis', looks: ['turizm'], note: 'Eski seyahat afişi, iri yer adı', voice: 'tr-TR-Standard-E', rate: 0.96, music: 'sakin', intro: 'soft', outro: 'mini' }),
   // ── SPOR ──
   P({ id: 'spor-macsonucu', name: 'Maç Sonucu', base: 'mac_sonucu', looks: ['spor'], note: 'Çim zemin, beyaz çerçeveli fotoğraf, sayan skor tabelası', voice: 'tr-TR-Wavenet-B', rate: 1.05, music: 'enerjik', intro: 'slide', outro: 'follow' }),
   P({ id: 'spor-analiz', name: 'Futbol Analiz', base: 'futbol_analiz', looks: ['spor'], note: 'Taktik tahtası, tebeşir okları, numaralı maddeler', voice: 'tr-TR-Wavenet-E', rate: 0.95, music: 'sakin', intro: 'soft', outro: 'mini' }),
@@ -65,6 +74,26 @@ export const BUILTIN_PRESETS: TemplatePreset[] = [
   P({ id: 'asayis-ajans', name: 'Ajans Bülteni', base: 'ajans', looks: ['asayis'], note: 'Koyu bant, alt şerit (yer · tarih), erkek spiker', voice: 'tr-TR-Standard-B', rate: 1, music: 'kurumsal', intro: 'minimal', outro: 'mini' }),
   P({ id: 'asayis-saha', name: 'Saha Kartı', base: 'cerceve', looks: ['asayis'], note: 'Görüntü çerçeveli kartta, büyük harf başlık, kadın spiker, müziksiz', voice: 'tr-TR-Wavenet-C', rate: 1, music: 'none', intro: 'soft', outro: 'mini' }),
   P({ id: 'asayis-ozet', name: 'Kutulu Özet', base: 'kutulu', looks: ['asayis'], note: 'Satır satır kutulu altyazı, sakin anlatım', voice: 'tr-TR-Standard-D', rate: 0.95, music: 'sakin', intro: 'soft', outro: 'mini' }),
+  P({ id: 'asayis-olayyeri', name: 'Olay Yeri', base: 'olay_yeri', looks: ['asayis'], note: 'Gri tonlu görüntü, sarı «olay yeri» şeritleri, ciddi kadın spiker', voice: 'tr-TR-Wavenet-C', rate: 0.97, music: 'sakin', intro: 'minimal', outro: 'mini' }),
+  P({ id: 'asayis-akis', name: 'Olay Akışı', base: 'olay_akisi', looks: ['asayis'], note: 'Lacivert pano, saatli zaman çizelgesi, adım adım anlatım', voice: 'tr-TR-Wavenet-B', rate: 1, music: 'sakin', intro: 'soft', outro: 'mini' }),
+  P({ id: 'asayis-harita', name: 'Olay Haritası', base: 'olay_haritasi', looks: ['asayis'], note: 'Temsili harita, düşen iğne, yer · sokak kartı', voice: 'tr-TR-Wavenet-A', rate: 1, music: 'sakin', intro: 'zoom', outro: 'mini' }),
+  P({ id: 'asayis-operasyon', name: 'Operasyon Raporu', base: 'operasyon', looks: ['asayis'], note: 'Kehribar rakam kartları, resmî erkek spiker', voice: 'tr-TR-Wavenet-E', rate: 0.98, music: 'kurumsal', intro: 'slide', outro: 'mini' }),
+  P({ id: 'asayis-mahkeme', name: 'Mahkeme Kararı', base: 'mahkeme', looks: ['asayis'], note: 'Krem kâğıt, bordo serif, karar rozeti; müziksiz, ağırbaşlı', voice: 'tr-TR-Wavenet-C', rate: 0.93, music: 'none', intro: 'minimal', outro: 'mini' }),
+  P({ id: 'asayis-uyari', name: 'Uyarı', base: 'uyari', looks: ['asayis'], note: 'Turuncu «dikkat» bandı, örnek mesaj, korunma maddeleri', voice: 'tr-TR-Wavenet-B', rate: 1.02, music: 'sakin', intro: 'slide', outro: 'follow' }),
+  // ── DÜNYA ── (her şablonun ayrı sesi)
+  P({ id: 'dunya-kure', name: 'Küre', base: 'kure', looks: ['dunya'], note: 'Dönen küre, ülke ve İstanbul\'a uzaklık; ciddi erkek spiker', voice: 'tr-TR-Wavenet-B', rate: 1, music: 'kurumsal', intro: 'zoom', outro: 'mini' }),
+  P({ id: 'dunya-canli', name: 'Canlı Bağlantı', base: 'canli_baglanti', looks: ['dunya'], note: 'Yerel saat ve Türkiye saati; canlı muhabir sesi', voice: 'tr-TR-Wavenet-C', rate: 1.06, music: 'none', intro: 'minimal', outro: 'mini' }),
+  P({ id: 'dunya-zirve', name: 'Zirve', base: 'zirve', looks: ['dunya'], note: 'İki ülke karşılıklı; resmi erkek spiker', voice: 'tr-TR-Standard-E', rate: 0.97, music: 'kurumsal', intro: 'soft', outro: 'mini' }),
+  P({ id: 'dunya-neler', name: 'Neler Biliyoruz', base: 'neler_biliyoruz', looks: ['dunya'], note: 'Üç kısa madde; açıklayıcı kadın spiker', voice: 'tr-TR-Standard-A', rate: 1, music: 'sakin', intro: 'soft', outro: 'mini' }),
+  P({ id: 'dunya-turkiye', name: "Türkiye'ye Etkisi", base: 'turkiye_etkisi', looks: ['dunya'], note: "Dünyadan Türkiye'ye etkisi; net kadın spiker", voice: 'tr-TR-Standard-D', rate: 1.02, music: 'modern', intro: 'slide', outro: 'mini' }),
+  P({ id: 'dunya-kriz', name: 'Kriz Masası', base: 'kriz_masasi', looks: ['dunya'], note: 'Radar ve gerilim göstergesi; derin erkek spiker', voice: 'tr-TR-Wavenet-E', rate: 0.95, music: 'sakin', intro: 'minimal', outro: 'mini' }),
+  // ── MAGAZİN · KÜLTÜR ── (her şablonun ayrı sesi)
+  P({ id: 'magazin-paparazzi', name: 'Paparazzi', base: 'paparazzi', looks: ['magazin'], note: 'Foto flaşları, pembe çerçeve; neşeli kadın spiker', voice: 'tr-TR-Wavenet-A', rate: 1.08, music: 'modern', intro: 'zoom', outro: 'follow' }),
+  P({ id: 'magazin-dizi', name: 'Bölüm Kartı', base: 'dizi_tv', looks: ['magazin'], note: 'TV ekranı çerçevesi, bölüm ve yayın saati; sıcak erkek anlatıcı', voice: 'tr-TR-Wavenet-E', rate: 1, music: 'modern', intro: 'slide', outro: 'follow' }),
+  P({ id: 'magazin-sanatci', name: 'Sanatçı Profili', base: 'sanatci', looks: ['magazin', 'kultur'], note: 'Yuvarlak portre, serif ad, alıntı; sakin kadın spiker', voice: 'tr-TR-Standard-C', rate: 0.97, music: 'akustik', intro: 'soft', outro: 'mini' }),
+  P({ id: 'kultur-konser', name: 'Sahne Bileti', base: 'konser', looks: ['kultur', 'etkinlik'], note: 'Sahne ışıkları, bilet kartı; enerjik erkek spiker', voice: 'tr-TR-Wavenet-B', rate: 1.1, music: 'enerjik', intro: 'zoom', outro: 'follow' }),
+  P({ id: 'kultur-sinema', name: 'Vizyon', base: 'sinema', looks: ['kultur'], note: 'Film şeridi, afiş başlığı; derin fragman sesi', voice: 'tr-TR-Standard-B', rate: 0.95, music: 'sakin', intro: 'minimal', outro: 'mini' }),
+  P({ id: 'kultur-tiyatro', name: 'Perde', base: 'tiyatro', looks: ['kultur', 'etkinlik'], note: 'Açılan perde, oyun programı; ağırbaşlı kadın spiker, müziksiz', voice: 'tr-TR-Wavenet-D', rate: 0.95, music: 'none', intro: 'soft', outro: 'mini' }),
 ]
 
 export const templateDefaultId = (base: ReelTemplateId) => `tpl_${base}`

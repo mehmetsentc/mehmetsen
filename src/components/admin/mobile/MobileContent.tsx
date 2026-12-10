@@ -29,7 +29,7 @@ import { cn } from '@/lib/utils'
 import { useCmsAuth } from '@/hooks/useCmsAuth'
 import type { QueryDocumentSnapshot } from 'firebase/firestore'
 import { MobileCategorySheet } from './MobileCategorySheet'
-import { SuggestionBox, type DeskSuggestion } from '@/components/admin/news/NewsDeskTools'
+import { SuggestionBox, sendGeoFeedback, type DeskSuggestion } from '@/components/admin/news/NewsDeskTools'
 import { newsProblems } from '@/lib/news/newsProblems'
 import { MobileSocialShareSheet, type SocialShareMode } from './MobileSocialShareSheet'
 
@@ -161,6 +161,7 @@ export function MobileContent() {
         return n
       })
       flash('Öneri uygulandı')
+      sendGeoFeedback(sg, 'accept', token)
     } catch {
       flash('Öneri uygulanamadı')
     }
@@ -449,7 +450,7 @@ export function MobileContent() {
 
                 {needsFix(post) ? (
                   <div className="-mx-2">
-                    <SuggestionBox problems={problemsOf(post)} suggestion={ignored.has(post.id) ? null : suggestions[post.id] ?? null} onApply={(sg) => applySuggestion(post, sg)} onIgnore={() => setIgnored((cur) => new Set(cur).add(post.id))} />
+                    <SuggestionBox problems={problemsOf(post)} suggestion={ignored.has(post.id) ? null : suggestions[post.id] ?? null} onApply={(sg) => applySuggestion(post, sg)} onIgnore={() => { const sg = suggestions[post.id]; setIgnored((cur) => new Set(cur).add(post.id)); void auth.currentUser?.getIdToken().then((t) => sendGeoFeedback(sg, 'reject', t)).catch(() => undefined) }} />
                   </div>
                 ) : null}
                 <div className="flex min-w-0 gap-2 border-t border-[rgb(var(--color-border))]/60 px-2 py-2">

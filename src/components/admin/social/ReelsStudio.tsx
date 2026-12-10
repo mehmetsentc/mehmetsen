@@ -10,7 +10,7 @@
  * Each pane scrolls on its own; the page itself does not scroll on desktop.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDown, ArrowLeft, ArrowUp, AudioLines, Captions, ChartColumn, Check, ChevronRight, Clapperboard, Cpu, Settings2, Download, Droplet, Film, Flame, Heading, Highlighter, Image as ImageIcon, Keyboard, Loader2, MapPin, Medal, Megaphone, Mic, Music, Newspaper, PanelTop, Pause, Play, Radio, RefreshCw, Rows3, ScrollText, Search, Send, Sparkles, SquareMenu, RectangleVertical, Star, Trophy, Video, Volume2, VolumeX, WandSparkles, X, Zap, Mountain, Mail, Route, FolderLock, Goal, ClipboardList, Siren, type LucideIcon } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowUp, AudioLines, Captions, ChartColumn, Check, ChevronRight, Clapperboard, Cpu, Settings2, Download, Droplet, Film, Flame, Heading, Highlighter, Image as ImageIcon, Keyboard, Loader2, MapPin, Medal, Megaphone, Mic, Music, Newspaper, PanelTop, Pause, Play, Radio, RefreshCw, Rows3, ScrollText, Search, Send, Sparkles, SquareMenu, RectangleVertical, Star, Trophy, Video, Volume2, VolumeX, WandSparkles, X, Zap, Mountain, Mail, Route, FolderLock, Goal, ClipboardList, Siren, Construction, ListOrdered, MapPinned, ShieldCheck, Scale, TriangleAlert, Globe, RadioTower, Handshake, ListChecks, ArrowDownToDot, Radar, Camera, Tv, UserRound, Ticket, Drama, TrendingUp, Gauge, Building2, PlaneTakeoff, TicketsPlane, Signpost, Images, Compass, Sunrise, type LucideIcon } from 'lucide-react'
 import { auth } from '@/lib/firebase/auth'
 import { cn } from '@/lib/utils'
 import { ManualShareFlow } from './ManualShareFlow'
@@ -102,7 +102,7 @@ type ReelResult = {
   coverUrl?: string | null
   template?: string
 }
-type Digest = { id: string; newsIds: string[]; title: string; url: string; caption: string; seconds: number; createdAt: number; lines: string[] }
+export type Digest = { id: string; newsIds: string[]; title: string; url: string; caption: string; seconds: number; createdAt: number; lines: string[] }
 type Usage = { month: string; overageApproved: boolean; tiers: Array<{ tier: string; used: number; cap: number }> }
 type Mode = 'single' | 'digest' | 'library' | 'upload' | 'media' | 'story'
 type Tab = 'settings' | 'share'
@@ -242,7 +242,7 @@ function MusicPreview({ name }: { name: string }) {
 // ── REELS-T1: template picker ───────────────────────────────────────────────
 /** Şablon simgeleri: tek renk, aynı çizgi kalınlığı (emoji yok). */
 const TEMPLATE_ICON: Record<ReelTemplateId, LucideIcon> = {
-  standart: Megaphone, klasik: Radio, sahadan: Video, orijinal: Volume2, daktilo: Keyboard, sondakika: Zap, spor: Medal, analiz: ChartColumn, temiz: Droplet, temiz_orijinal: Film, akis: Rows3, vurgu: Highlighter, gazete: Newspaper, altyazili: Captions, altyazili_orijinal: AudioLines, konum: MapPin, akis_muzikli: Music, vurgu_muzikli: Flame, gazete_muzikli: ScrollText, kutulu: SquareMenu, ajans: Mic, cerceve: RectangleVertical, bant: PanelTop, skor: Trophy, magazin: Star, manset: Heading, teknoloji: Cpu, kesif: Mountain, kartpostal: Mail, rota: Route, dosya: FolderLock, mac_sonucu: Goal, futbol_analiz: ClipboardList, spor_flas: Siren,
+  standart: Megaphone, klasik: Radio, sahadan: Video, orijinal: Volume2, daktilo: Keyboard, sondakika: Zap, spor: Medal, analiz: ChartColumn, temiz: Droplet, temiz_orijinal: Film, akis: Rows3, vurgu: Highlighter, gazete: Newspaper, altyazili: Captions, altyazili_orijinal: AudioLines, konum: MapPin, akis_muzikli: Music, vurgu_muzikli: Flame, gazete_muzikli: ScrollText, kutulu: SquareMenu, ajans: Mic, cerceve: RectangleVertical, bant: PanelTop, skor: Trophy, magazin: Star, manset: Heading, teknoloji: Cpu, kesif: Mountain, kartpostal: Mail, rota: Route, dosya: FolderLock, olay_yeri: Construction, olay_akisi: ListOrdered, olay_haritasi: MapPinned, operasyon: ShieldCheck, mahkeme: Scale, uyari: TriangleAlert, kure: Globe, canli_baglanti: RadioTower, zirve: Handshake, neler_biliyoruz: ListChecks, turkiye_etkisi: ArrowDownToDot, kriz_masasi: Radar, sektor_panosu: TrendingUp, doluluk: Gauge, yatirim: Building2, kalkis_panosu: PlaneTakeoff, binis_karti: TicketsPlane, turistik_tabela: Signpost, polaroid: Images, gezi_rehberi: Compass, retro_afis: Sunrise, paparazzi: Camera, dizi_tv: Tv, sanatci: UserRound, konser: Ticket, sinema: Clapperboard, tiyatro: Drama, mac_sonucu: Goal, futbol_analiz: ClipboardList, spor_flas: Siren,
 }
 
 /**
@@ -1422,7 +1422,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
 
 // ── saved reels (REELS-5) ────────────────────────────────────────────────────
 // ── digest share (central accounts, one request per account) ─────────────────
-function DigestShare({ digest }: { digest: Digest }) {
+export function DigestShare({ digest }: { digest: Digest }) {
   const [fmt, setFmt] = useState<'reel' | 'video_story'>('reel')
   const [accounts, setAccounts] = useState<Array<{ accountId: string; platform: 'instagram' | 'facebook' | 'threads'; displayName: string; username: string | null }>>([])
   const [sel, setSel] = useState<string[]>([])

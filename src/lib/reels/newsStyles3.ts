@@ -12,8 +12,17 @@ import { REEL_H, REEL_W, wrapLines } from './timeline'
 import { chunkAt, fitLines, scrim, sensitivePill, shadowOff, shadowOn, up, type WordChunk } from './newsStyles'
 import type { Image } from '@napi-rs/canvas'
 import { SPORT_STYLES, drawSportStyle, isSportStyle, sportChunking, sportHeadStays, sportKeepsBackdrop } from './newsStyles4'
+import { ASAYIS_STYLES, asayisChunking, asayisHeadStays, asayisKeepsBackdrop, drawAsayisStyle, isAsayisStyle, type PresenterFrame } from './newsStyles5'
+import type { AsayisFacts } from './asayisFacts'
+import { KULTUR_STYLES, drawKulturStyle, isKulturStyle, kulturChunking, kulturHeadStays, kulturKeepsBackdrop } from './newsStyles6'
+import type { KulturFacts } from './kulturFacts'
+import { DUNYA_STYLES, drawDunyaStyle, dunyaChunking, dunyaHeadStays, dunyaKeepsBackdrop, isDunyaStyle } from './newsStyles7'
+import type { DunyaFacts } from './dunyaFacts'
+import { TURIZM_STYLES, drawTurizmStyle, isTurizmStyle, turizmChunking, turizmHeadStays, turizmKeepsBackdrop } from './newsStyles8'
+import type { TurizmFacts } from './turizmFacts'
+import type { Image as CanvasImage } from '@napi-rs/canvas'
 
-export const CATEGORY_STYLES = ['kesif', 'kartpostal', 'rota', 'dosya', ...SPORT_STYLES] as const
+export const CATEGORY_STYLES = ['kesif', 'kartpostal', 'rota', 'dosya', ...SPORT_STYLES, ...ASAYIS_STYLES, ...KULTUR_STYLES, ...DUNYA_STYLES, ...TURIZM_STYLES] as const
 export type CategoryStyle = (typeof CATEGORY_STYLES)[number]
 
 /** newsStyles2'deki ExtraFrame ile aynı alanlar (döngüsel içe aktarma olmasın diye yerel tip). */
@@ -33,6 +42,16 @@ export type CatFrame = {
   landscape: boolean
   hasMedia: boolean
   pal: { id: string; main: string; light: string; deep: string; ink: string }
+  /** ASAYİŞ tarzları: haber metninden çıkan bilgiler + spiker kartı */
+  facts?: AsayisFacts | null
+  presenter?: PresenterFrame | null
+  /** MAGAZİN · KÜLTÜR tarzları: haber metninden çıkan çipler */
+  kultur?: KulturFacts | null
+  /** DÜNYA tarzları: ülke, saat, taraflar, maddeler */
+  dunya?: DunyaFacts | null
+  /** TURİZM tarzları: rakam, yer, rota, maddeler; Polaroid için haberin görselleri */
+  turizm?: TurizmFacts | null
+  photos?: CanvasImage[] | null
 }
 
 /** Kartpostal: görüntünün oturduğu kart (beyaz kenar bunun dışına çizilir). */
@@ -616,6 +635,10 @@ function drawDosya(ctx: SKRSContext2D, f: CatFrame) {
 
 export function categoryChunking(s: CategoryStyle): [number, number] {
   if (isSportStyle(s)) return sportChunking(s)
+  if (isAsayisStyle(s)) return asayisChunking(s)
+  if (isKulturStyle(s)) return kulturChunking(s)
+  if (isDunyaStyle(s)) return dunyaChunking(s)
+  if (isTurizmStyle(s)) return turizmChunking(s)
   switch (s) {
     case 'kesif':
       return [7, 40]
@@ -629,12 +652,16 @@ export function categoryChunking(s: CategoryStyle): [number, number] {
 }
 
 /** Başlık cümleler boyunca kalır mı (Dosya: başlık üstte, cümleler altta). */
-export const categoryHeadStays = (s: CategoryStyle) => s === 'dosya' || (isSportStyle(s) && sportHeadStays(s))
+export const categoryHeadStays = (s: CategoryStyle) => s === 'dosya' || (isSportStyle(s) && sportHeadStays(s)) || (isAsayisStyle(s) && asayisHeadStays(s)) || (isKulturStyle(s) && kulturHeadStays(s)) || (isDunyaStyle(s) && dunyaHeadStays(s)) || (isTurizmStyle(s) && turizmHeadStays(s))
 /** Zemin video bittikten sonra da kalır (kutulu tasarımlar). */
-export const categoryKeepsBackdrop = (s: CategoryStyle) => s === 'kartpostal' || s === 'dosya' || (isSportStyle(s) && sportKeepsBackdrop(s))
+export const categoryKeepsBackdrop = (s: CategoryStyle) => s === 'kartpostal' || s === 'dosya' || (isSportStyle(s) && sportKeepsBackdrop(s)) || (isAsayisStyle(s) && asayisKeepsBackdrop(s)) || (isKulturStyle(s) && kulturKeepsBackdrop(s)) || (isDunyaStyle(s) && dunyaKeepsBackdrop(s)) || (isTurizmStyle(s) && turizmKeepsBackdrop(s))
 
 export function drawCategoryStyle(ctx: SKRSContext2D, f: CatFrame & { style: CategoryStyle }): void {
   if (isSportStyle(f.style)) return drawSportStyle(ctx, { ...f, style: f.style })
+  if (isAsayisStyle(f.style)) return drawAsayisStyle(ctx, { ...f, style: f.style })
+  if (isKulturStyle(f.style)) return drawKulturStyle(ctx, { ...f, style: f.style })
+  if (isDunyaStyle(f.style)) return drawDunyaStyle(ctx, { ...f, style: f.style })
+  if (isTurizmStyle(f.style)) return drawTurizmStyle(ctx, { ...f, style: f.style })
   switch (f.style) {
     case 'kesif':
       return drawKesif(ctx, f)

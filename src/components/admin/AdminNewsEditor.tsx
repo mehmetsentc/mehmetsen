@@ -8,6 +8,9 @@ import {
 } from 'lucide-react'
 import { AdminSearchSelect } from '@/components/admin/AdminSearchSelect'
 import { EditMediaSection, type AdditionalImageItem } from '@/components/admin/EditMediaSection'
+import { RelatedNewsPicker } from '@/components/admin/RelatedNewsPicker'
+import { sanitizeRelatedNews } from '@/lib/news/relatedNews'
+import type { StoryLink } from '@/lib/news/storyLinks'
 import { ArticleBlockEditor } from '@/components/admin/ArticleBlockEditor'
 import { ArticleBlocksRenderer } from '@/components/news/ArticleBlocksRenderer'
 import { filterBodyBlocksForArticleDisplay } from '@/lib/articleBlocksFromAi'
@@ -65,7 +68,21 @@ function sanitizeCaptionValue(v: string | undefined | null): string {
   return s
 }
 
+/** yayımlanmış haberin yayın anı (öneride yalnız ondan önceki haberler aranır) */
+function storyPublishedMs(post: Post | undefined): number | null {
+  const raw = (post as { publishedAt?: unknown } | undefined)?.publishedAt
+  if (typeof raw === 'number') return raw
+  if (typeof raw === 'string') {
+    const t = Date.parse(raw)
+    return Number.isFinite(t) ? t : null
+  }
+  if (raw instanceof Date) return raw.getTime()
+  return null
+}
+
 interface ProfessionalAiResult {
+  /** OLAYIN GEÇMİŞİ: AI'ın yazarken kullandığı önceki haberler (elle seçilen ya da bulduğu) */
+  storyLinks?: StoryLink[]
   title?: string
   spot?: string
   summary?: string
@@ -389,7 +406,32 @@ export function AdminNewsEditor({
     (post as (Post & { additionalImages?: AdditionalImageItem[] }) | undefined)?.additionalImages ?? []
   )
   const [tags, setTags] = useState<string[]>(post?.tags ?? [])
+  // OLAYIN ÖNCEKİ HABERLERİ (10 Ara): null = kayıttan henüz okunmadı (o hâlde gönderilmez, mevcut liste silinmez)
+  const [relatedNews, setRelatedNews] = useState<StoryLink[] | null>(
+    Array.isArray(post?.relatedNews) ? sanitizeRelatedNews(post?.relatedNews, post?.id) : mode === 'create' ? [] : null,
+  )
   const [tagInput, setTagInput] = useState('')
+  useEffect(() => {
+    if (relatedNews !== null || !post?.id) return
+    let alive = true
+    void (async () => {
+      try {
+        const token = (await auth.currentUser?.getIdToken()) ?? ''
+        const res = await fetch(`/api/admin/news/${encodeURIComponent(post.id)}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+        const doc = res.ok ? ((await res.json()) as { relatedNews?: unknown }) : null
+        // okunamazsa liste gönderilmez: kayıttaki ilgili haberler yanlışlıkla silinmesin
+        if (alive && doc) setRelatedNews(sanitizeRelatedNews(doc.relatedNews, post.id))
+      } catch {
+        /* liste null kalır */
+      }
+    })()
+    return () => {
+      alive = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [post?.id])
   const storedSeoTitle = post?.seoTitle?.trim() ?? ''
   const storedSeoDescription = post?.seoDescription?.trim() ?? ''
   const [seoTitle, setSeoTitle] = useState(storedSeoTitle || post?.title?.trim() || '')
@@ -574,6 +616,7 @@ export function AdminNewsEditor({
     videoUrl,
     additionalImages,
     tags: payloadTags,
+    ...(relatedNews ? { relatedNews } : {}),
     seoTitle,
     seoDescription,
     seoKeywords,
@@ -708,6 +751,8 @@ export function AdminNewsEditor({
         body: JSON.stringify({
           mode: 'publish-ready',
           input: rawInput,
+          ...(post?.id ? { newsId: post.id } : {}),
+          ...(relatedNews?.length ? { storyLinks: relatedNews } : {}),
           imageUrls,
           videoUrls: videoUrl.trim() ? [videoUrl.trim()] : [],
           articleFormat,
@@ -780,6 +825,16 @@ export function AdminNewsEditor({
         void label
       }
       if (Array.isArray(data.tags)) setTags(data.tags)
+      // AI'ın bulduğu önceki haberler listeye eklenir (editör kaydetmeden önce çıkarabilir)
+      if (Array.isArray(data.storyLinks) && data.storyLinks.length) {
+        const found = sanitizeRelatedNews(data.storyLinks, post?.id)
+        setRelatedNews((cur) => {
+          const base = cur ?? []
+          const ids = new Set(base.map((l) => l.id))
+          return [...base, ...found.filter((l) => !ids.has(l.id))].slice(0, 5)
+        })
+        if (found.length) toast.success(`AI editör olayın ${found.length} önceki haberini dikkate aldı`)
+      }
       {
         const aiKeywords =
           Array.isArray(data.seoKeywords) && data.seoKeywords.length > 0
@@ -1549,6 +1604,21 @@ export function AdminNewsEditor({
         onUploadingChange={setMediaUploading}
       />
     </div>
+
+    {relatedNews ? (
+      <RelatedNewsPicker
+        selfId={post?.id ?? ''}
+        value={relatedNews}
+        onChange={setRelatedNews}
+        context={{
+          title,
+          body: spot.trim() || summary.trim() || content.trim() || articleBlocksToPlainText(bodyBlocks).trim(),
+          categoryId,
+          citySlug,
+          publishedAt: storyPublishedMs(post),
+        }}
+      />
+    ) : null}
 
     <ArticleBlockEditor
       value={bodyBlocks}

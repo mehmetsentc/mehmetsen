@@ -18,6 +18,7 @@ import {
   finalizeCanonicalArticleGeo,
 } from '@/lib/geo/finalizeCanonicalArticleGeo'
 import { Collections } from '@/lib/firebase/admin'
+import { applyLearnedGeo, loadBlockedDistricts } from '@/lib/ai/feedback/learnedGeo'
 import { aiNewsEditor, type AiRewriteResult } from '@/services/aiNewsEditor'
 import { geminiEditArticle, isGeminiConfigured } from '@/lib/ai/gemini'
 import {
@@ -1397,16 +1398,20 @@ export async function processNewsroomArticle(
     }
 
     // Geo: final kategori bilindikten sonra (dunya → ülke, yerel → ilçe)
-    const geo = geoEngine.enrich(rewritten, workingInput.extraTags ?? [], {
-      categoryId: classification.categoryId,
-      evidenceText: [
-        workingInput.originalTitle,
-        workingInput.originalSummary,
-        workingInput.originalContent,
-      ]
-        .filter(Boolean)
-        .join('\n'),
-    })
+    const geoEvidence = [workingInput.originalTitle, workingInput.originalSummary, workingInput.originalContent]
+      .filter(Boolean)
+      .join('\n')
+    // Gölge editör: editörün tekrar tekrar reddettiği ilçe (ör. «9 Aralık» → Aralık) öğrenilmiş kuralla düşer
+    const learnedGeo = applyLearnedGeo(
+      geoEngine.enrich(rewritten, workingInput.extraTags ?? [], {
+        categoryId: classification.categoryId,
+        evidenceText: geoEvidence,
+      }),
+      await loadBlockedDistricts(db),
+      geoEvidence,
+    )
+    const geo = learnedGeo.geo
+    if (learnedGeo.learned) classification.overrides.push(learnedGeo.learned)
 
     let city = geo.city
     let district = geo.district

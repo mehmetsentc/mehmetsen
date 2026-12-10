@@ -64,7 +64,7 @@ import { ManualShareFlow } from '@/components/admin/social/ManualShareFlow'
 import { ReelTemplateGallery, type GalleryNews } from '@/components/admin/social/ReelTemplateGallery'
 import { NewsCardPanel } from '@/components/admin/news/NewsCardPanel'
 import { NewsImageStrip } from '@/components/admin/news/NewsImageStrip'
-import { BulkAssign, DeskSettingsButton, DeskViewChips, SuggestionBox, useDeskSettings, useDeskShortcuts, useIgnoredSuggestions, type DeskSuggestion, type DeskView } from '@/components/admin/news/NewsDeskTools'
+import { BulkAssign, DeskSettingsButton, DeskViewChips, SuggestionBox, sendGeoFeedback, useDeskSettings, useDeskShortcuts, useIgnoredSuggestions, type DeskSuggestion, type DeskView } from '@/components/admin/news/NewsDeskTools'
 import { newsProblems } from '@/lib/news/newsProblems'
 import { recommendTemplate, reelTemplate } from '@/lib/reels/reelTemplates'
 
@@ -2396,6 +2396,7 @@ function AdminNewsDesktopPage() {
         return n
       })
       toast.success('Öneri uygulandı')
+      void auth.currentUser?.getIdToken().then((t) => sendGeoFeedback(sug, 'accept', t)).catch(() => undefined)
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Öneri uygulanamadı')
     }
@@ -2987,7 +2988,11 @@ function AdminNewsDesktopPage() {
                   problems={problemsById[post.id] ?? []}
                   suggestion={ignoredSug.has(post.id) ? null : suggestions[post.id] ?? null}
                   onApply={(sg) => applySuggestion(post.id, sg)}
-                  onIgnore={() => ignoreSug(post.id)}
+                  onIgnore={() => {
+                    const sg = suggestions[post.id]
+                    ignoreSug(post.id)
+                    void auth.currentUser?.getIdToken().then((t) => sendGeoFeedback(sg, 'reject', t)).catch(() => undefined)
+                  }}
                 />
               ) : null}
               </div>

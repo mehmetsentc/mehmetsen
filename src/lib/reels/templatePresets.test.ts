@@ -13,12 +13,17 @@ describe('ŞABLON AYARLARI', () => {
     }
   })
   it('turizm ve asayiş haberine birden çok tasarım önerilir', () => {
-    expect(presetsForCategory(BUILTIN_PRESETS, 'turizm').map((p) => p.base)).toEqual(['kesif', 'kartpostal', 'rota'])
-    expect(presetsForCategory(BUILTIN_PRESETS, 'yerel-turizm').length).toBe(3)
-    expect(presetsForCategory(BUILTIN_PRESETS, 'yerel-asayis').map((p) => p.id)).toEqual(['asayis-dosya', 'asayis-ajans', 'asayis-saha', 'asayis-ozet'])
-    expect(new Set(presetsForCategory(BUILTIN_PRESETS, 'asayis').map((p) => p.voice)).size).toBe(4)
+    expect(presetsForCategory(BUILTIN_PRESETS, 'turizm').map((p) => p.base)).toEqual(['kesif', 'kartpostal', 'rota', 'sektor_panosu', 'doluluk', 'yatirim', 'kalkis_panosu', 'binis_karti', 'turistik_tabela', 'polaroid', 'gezi_rehberi', 'retro_afis'])
+    expect(presetsForCategory(BUILTIN_PRESETS, 'yerel-turizm').length).toBe(12)
+    // turizmin her alt türünde (iş / güncel / gezi) üç farklı ses
+    const tv = presetsForCategory(BUILTIN_PRESETS, 'turizm').map((p) => p.voice)
+    for (const k of [3, 6, 9]) expect(new Set(tv.slice(k, k + 3)).size).toBe(3)
+    expect(presetsForCategory(BUILTIN_PRESETS, 'yerel-asayis').map((p) => p.id)).toEqual(['asayis-dosya', 'asayis-ajans', 'asayis-saha', 'asayis-ozet', 'asayis-olayyeri', 'asayis-akis', 'asayis-harita', 'asayis-operasyon', 'asayis-mahkeme', 'asayis-uyari'])
+    expect(new Set(presetsForCategory(BUILTIN_PRESETS, 'asayis').map((p) => p.voice)).size).toBe(6)
     expect(presetsForCategory(BUILTIN_PRESETS, 'spor').map((p) => p.base)).toEqual(['mac_sonucu', 'futbol_analiz', 'spor_flas'])
     expect(presetsForCategory(BUILTIN_PRESETS, 'ekonomi')).toEqual([])
+    expect(presetsForCategory(BUILTIN_PRESETS, 'dunya').map((p) => p.base)).toEqual(['kure', 'canli_baglanti', 'zirve', 'neler_biliyoruz', 'turkiye_etkisi', 'kriz_masasi'])
+    expect(new Set(presetsForCategory(BUILTIN_PRESETS, 'dunya').map((p) => p.voice)).size).toBe(6)
   })
   it('kaydedilen hazır tasarım onun yerine geçer; şablon ayarı kategori listesinde çıkmaz', () => {
     const edited = sanitizePreset({ id: 'turizm-rota', base: 'rota', voice: 'tr-TR-Standard-A', rate: 1.1, music: 'sakin' })!

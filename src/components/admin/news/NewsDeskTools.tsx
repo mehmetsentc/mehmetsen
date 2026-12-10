@@ -28,6 +28,19 @@ import { NEWS_PROBLEM_TEXT, type NewsProblemCode } from '@/lib/news/newsProblems
 
 export type DeskView = 'all' | 'fix' | 'same'
 export type DeskSuggestion = { citySlug?: string; city?: string; districtSlug?: string; district?: string; categoryId?: string; reasons: string[] }
+/**
+ * Gölge editör: «Yoksay» ilçe önerisine ret, «Öneriyi uygula» kabul. Sunucu öğrenir (learnedGeo);
+ * aynı ilçe tekrar tekrar reddedilince bir daha önerilmez. Hata akışı etkilemez.
+ */
+export function sendGeoFeedback(sug: DeskSuggestion | null | undefined, action: 'reject' | 'accept', token: string): void {
+  if (!sug?.districtSlug || !token) return
+  void fetch('/api/admin/news/suggest/feedback', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ districtSlug: sug.districtSlug, action }),
+  }).catch(() => undefined)
+}
+
 export type DeskSettings = { shortcuts: boolean; suggestions: boolean; compact: boolean }
 
 const SETTINGS_KEY = 'nahaber.newsDesk.settings'

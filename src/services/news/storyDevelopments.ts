@@ -72,3 +72,31 @@ export async function linkStoryDevelopments(
     return 0
   }
 }
+
+/**
+ * Editör bir önceki haberi listeden çıkarınca (10 Ara): o haberdeki «yeni gelişme» bağlantısı
+ * silinir. Hata kaydı asla bozmaz. Maliyet: haber başına bir okuma + bir yazma (en fazla 5).
+ */
+export async function unlinkStoryDevelopments(db: Firestore, newsId: string, fromIds: string[]): Promise<number> {
+  let n = 0
+  for (const id of [...new Set(fromIds)].filter((x) => x && x !== newsId).slice(0, 5)) {
+    try {
+      const ref = db.collection(Collections.NEWS).doc(id)
+      const slug = await db.runTransaction(async (tx) => {
+        const snap = await tx.get(ref)
+        if (!snap.exists) return null
+        const data = snap.data() as Record<string, unknown>
+        const cur = parseStoryLinks(data.storyDevelopments)
+        if (!cur.some((l) => l.id === newsId)) return null
+        tx.update(ref, { storyDevelopments: cur.filter((l) => l.id !== newsId).map(storyLinkForStore) })
+        return typeof data.slug === 'string' ? data.slug : ''
+      })
+      if (slug === null) continue
+      n++
+      if (slug) revalidatePublishedNews(slug)
+    } catch (err) {
+      console.warn('[story] bağlantı kaldırılamadı:', err instanceof Error ? err.message.slice(0, 160) : err)
+    }
+  }
+  return n
+}

@@ -18,6 +18,7 @@ import { ReelsStudio } from '@/components/admin/social/ReelsStudio'
 import { VideoCutHome } from './VideoCutEditor'
 import { KurguEditor, KURGU_API } from './KurguEditor'
 import { KurguHome } from './KurguHome'
+import { ScoreStudio } from './ScoreStudio'
 import { CMSHeader } from '@/components/admin/CMSHeader'
 import type { EditProject } from '@/lib/edit/editProject'
 import { renderKeyFor, STORY_STYLES, STYLE_THEME, TARGET_MINUTES, type StoryFormat, type StoryProject, type StoryStyle, type TargetMin } from '@/lib/story/storyProject'
@@ -43,7 +44,7 @@ export function VideoCenter() {
   const params = useSearchParams()
   const router = useRouter()
   const [editor, setEditor] = useState<EditorStart | null>(null)
-  const [view, setView] = useState<'hub' | 'start' | 'upload' | 'digest' | 'cut'>('hub')
+  const [view, setView] = useState<'hub' | 'start' | 'upload' | 'digest' | 'cut' | 'skor'>('hub')
   const [src, setSrc] = useState<'news' | 'text'>('news')
   const [presetNews, setPresetNews] = useState<string | null>(null)
   const [editNews, setEditNews] = useState<string | null>(null)
@@ -76,7 +77,7 @@ export function VideoCenter() {
     } else if (st === 'news' || st === 'text') {
       setSrc(st)
       setView('start')
-    } else if (st === 'upload' || st === 'digest' || st === 'cut') setView(st)
+    } else if (st === 'upload' || st === 'digest' || st === 'cut' || st === 'skor') setView(st)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -98,6 +99,7 @@ export function VideoCenter() {
 
   if (kurgu) return <KurguEditor key={kurgu.id} projectId={kurgu.id} initialMedia={kurgu.media} onExit={() => (setKurgu(null), setView('hub'), router.replace('/admin/video'))} />
   if (editor) return <VideoEditor start={editor} onExit={exitEditor} />
+  if (view === 'skor') return <ScoreStudio onBack={() => setView('hub')} />
   if (view === 'cut') return <VideoCutHome initialNewsId={editNews} onBack={() => (setEditNews(null), setView('hub'))} />
   if (view === 'upload' || view === 'digest')
     return (
@@ -113,7 +115,7 @@ export function VideoCenter() {
         <KurguHome
         onOpenEdit={(id, opts) => (setKurgu({ id, media: opts?.media }), router.replace(`/admin/video?e=${id}`))}
         onOpenStory={(id) => setEditor({ kind: 'project', id })}
-          onStart={(s) => (s === 'digest' ? setView('digest') : (setSrc(s), setView('start')))}
+          onStart={(s) => (s === 'digest' || s === 'skor' ? setView(s) : (setSrc(s), setView('start')))}
         />
       </>
     )

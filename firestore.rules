@@ -440,6 +440,10 @@ service cloud.firestore {
     match /aiFieldCorrections/{id} {
       allow read, write: if false;
     }
+    // Gölge editör öğrenilmiş konum kuralları — yalnız sunucu
+    match /aiLearned/{id} {
+      allow read, write: if false;
+    }
     match /socialDecisionLog/{id} {
       allow read, write: if false;
     }

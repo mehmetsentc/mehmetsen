@@ -24,6 +24,7 @@ import {
   audioDir, bedPath, brandBackground, clamp01, drawCover, ensureFonts, loadBrand, newCanvas,
   resolveFfmpegPath, resolveMusic, roundRectPath, span, videoFrames, brandWord, drawAiVoiceBadge, brandWordWidth, signatureBrand, miniEndCard, reelVideoPost, writeReelStickerPng,
   type Brand, type ReelOutro, type ReelStyle,
+  voiceEnvelope,
 } from './reelTheme'
 import type { ReelInput, ReelResult } from './renderReel'
 import { focusOf } from './renderCategory'
@@ -34,6 +35,14 @@ import { alignWordsToWav, CAPTION_LEAD } from './wordAlign'
 import { CERCEVE_BOX, drawExtraStyle, extraChunking, extraHeadStays, extraPalette, isExtraStyle, TEKNO_CARD } from './newsStyles2'
 import { DOSYA_BOX, KARTPOSTAL_BOX } from './newsStyles3'
 import { ANALIZ_BOX, MAC_BOX } from './newsStyles4'
+import { isAsayisStyle, OPERASYON_BOX } from './newsStyles5'
+import { asayisFacts } from './asayisFacts'
+import { isKulturStyle, KULTUR_BOX } from './newsStyles6'
+import { kulturFacts } from './kulturFacts'
+import { DUNYA_BOX, isDunyaStyle } from './newsStyles7'
+import { dunyaFacts } from './dunyaFacts'
+import { TURIZM_BOX, isTurizmStyle } from './newsStyles8'
+import { turizmFacts } from './turizmFacts'
 import { customChunking, drawCustomStyle } from './customStyle'
 import { customPhotoBox } from './customTemplate'
 import { WATERMARK as STORY_WATERMARK } from '@/lib/story/storyFfmpeg'
@@ -732,8 +741,12 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
     else if (xs === 'dosya') photoBox = { top: DOSYA_BOX.top, h: DOSYA_BOX.h }
     else if (xs === 'mac_sonucu') photoBox = { top: MAC_BOX.top, h: MAC_BOX.h }
     else if (xs === 'futbol_analiz') photoBox = { top: ANALIZ_BOX.top, h: ANALIZ_BOX.h }
+    else if (xs === 'operasyon') photoBox = { top: OPERASYON_BOX.top, h: OPERASYON_BOX.h }
+    else if (xs && isKulturStyle(xs)) photoBox = { ...KULTUR_BOX[xs] }
+    else if (xs && isDunyaStyle(xs)) photoBox = { ...DUNYA_BOX[xs] }
+    else if (xs && isTurizmStyle(xs)) photoBox = { ...TURIZM_BOX[xs] }
     // Keşif / Rota: manzara fotoğrafı ekranı tam kaplar (bulanık şerit yok)
-    else if (xs === 'kesif' || xs === 'rota' || xs === 'spor_flas') photoBox = { top: 0, h: REEL_H }
+    else if (xs === 'kesif' || xs === 'rota' || xs === 'spor_flas' || xs === 'olay_yeri') photoBox = { top: 0, h: REEL_H }
     if (csBox) photoBox = { top: csBox.y, h: csBox.h }
     const cat = input.category.toLocaleUpperCase('tr-TR')
     const right = input.breaking ? 'SON DAKİKA' : 'HABER'
@@ -810,12 +823,31 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
                 ? { box: { top: MAC_BOX.top, h: MAC_BOX.h } }
                 : xs === 'futbol_analiz'
                   ? { box: { top: ANALIZ_BOX.top, h: ANALIZ_BOX.h } }
-                  : { centerY: xs === 'bant' || xs === 'manset' ? 0.4 : 0.45 }
+                  : xs === 'operasyon'
+                    ? { box: { top: OPERASYON_BOX.top, h: OPERASYON_BOX.h } }
+                    : isKulturStyle(xs) && xs !== 'paparazzi'
+                      ? { box: { ...KULTUR_BOX[xs] } }
+                      : isDunyaStyle(xs) && xs !== 'canli_baglanti'
+                        ? { box: { ...DUNYA_BOX[xs] } }
+                      : isTurizmStyle(xs) && xs !== 'polaroid'
+                        ? { box: { ...TURIZM_BOX[xs] } }
+                      : { centerY: xs === 'bant' || xs === 'manset' ? 0.4 : 0.45 }
       : cs && csBox && !csBox.full ? { box: { top: csBox.y, h: csBox.h } } : ns && ns !== 'vurgu' && landscape ? { centerY: 0.3 } : !ns && !xs && landscape ? { box: photoBox } : undefined
     const vid = input.media.kind === 'video' ? videoFrames(ffmpeg, input.media.path, frames, REEL_W, REEL_H, fit) : null
     const slideTr: SlideTransition = xs ? (xs === 'skor' ? 'punch' : xs === 'kutulu' || xs === 'bant' || xs === 'rota' ? 'push' : xs === 'spor_flas' ? 'punch' : 'fade') : slideTransitionOf(ns)
     const styled = !!(ns || xs || cs)
     const trS = styled ? transitionSeconds(slideTr) : SLIDE_FADE_S
+    // ASAYİŞ TASARIMLARI: haber metninden bilgiler + spiker kartı (konuşurken halka / ses çubukları)
+    const kulturX = !!xs && isKulturStyle(xs)
+    const dunyaX = !!xs && isDunyaStyle(xs)
+    const turizmX = !!xs && isTurizmStyle(xs)
+    const asayis = (xs && isAsayisStyle(xs)) || kulturX || dunyaX || turizmX
+    const tFacts = turizmX ? turizmFacts({ headline: input.headline, body: input.captions?.trim() || input.summary || '', place: input.place }) : null
+    const dFacts = dunyaX ? dunyaFacts({ headline: input.headline, body: input.captions?.trim() || input.summary || '' }) : null
+    const kFacts = kulturX ? kulturFacts({ headline: input.headline, body: input.captions?.trim() || input.summary || '' }) : null
+    const facts = asayis && !kulturX && !dunyaX && !turizmX ? asayisFacts({ headline: input.headline, body: input.captions?.trim() || input.summary || '', place: input.place }) : null
+    const presPhoto = asayis && input.presenter?.photo ? await loadImage(input.presenter.photo).catch(() => null) : null
+    const presLevel = asayis && input.presenter && spoken && input.voiceWav ? voiceEnvelope(readWav(input.voiceWav), voiceStart, frames, REEL_FPS) : null
     const vidCanvas = createCanvas(REEL_W, REEL_H)
     const vctx = vidCanvas.getContext('2d')
     const vidData = vctx.createImageData(REEL_W, REEL_H)
@@ -931,6 +963,9 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
           landscape,
           hasMedia: haveVid || slides.length > 0,
           pal: xPal!,
+          ...(asayis
+            ? { facts, kultur: kFacts, dunya: dFacts, turizm: tFacts, photos: xs === 'polaroid' && slides.length > 1 ? slides.map((s) => s.img) : null, presenter: input.presenter ? { name: input.presenter.name, title: input.presenter.title ?? null, photo: presPhoto, level: presLevel?.[i] ?? 0 } : null }
+            : {}),
         })
         ctx.fillStyle = 'rgba(255,255,255,0.18)'
         ctx.fillRect(0, 0, REEL_W, 5)

@@ -22,10 +22,14 @@ export async function POST(request: Request) {
     .slice(0, 60)
     .map((x) => (x && typeof x === 'object' ? (x as Record<string, unknown>) : {}))
     .filter((x) => typeof x.id === 'string' && typeof x.title === 'string')
-  const [{ geoEngine }, { inferYerelSubcategoryFromText }] = await Promise.all([
+  const [{ geoEngine }, { inferYerelSubcategoryFromText }, learnedMod, { getAdminFirestore }] = await Promise.all([
     import('@/services/newsroom/geoEngine'),
     import('@/lib/news/yerelKeywordSubcategory'),
+    import('@/lib/ai/feedback/learnedGeo'),
+    import('@/lib/firebase/admin'),
   ])
+  // Gölge editör: editörün reddettiği ilçeler (Yoksay / elle silme) bir daha önerilmez
+  const blocked = await learnedMod.loadBlockedDistricts(getAdminFirestore()).catch(() => new Set<string>())
   const out: Record<string, Suggestion> = {}
   for (const it of items) {
     try {
@@ -35,11 +39,16 @@ export async function POST(request: Request) {
       const categoryId = str(it.categoryId, 80)
       const curCity = str(it.citySlug, 60)
       const curDistrict = str(it.districtSlug, 80)
-      const geo = geoEngine.enrich(
-        { title, description: content, summary, city: null, district: null, country: 'Türkiye', categoryId, tags: [] } as never,
-        [],
-        { categoryId, evidenceText: [title, summary, content].join('\n') },
-      )
+      const evidenceText = [title, summary, content].join('\n')
+      const geo = learnedMod.applyLearnedGeo(
+        geoEngine.enrich(
+          { title, description: content, summary, city: null, district: null, country: 'Türkiye', categoryId, tags: [] } as never,
+          [],
+          { categoryId, evidenceText },
+        ),
+        blocked,
+        evidenceText,
+      ).geo
       const s: Suggestion = { reasons: [] }
       const yerelCat = categoryId === 'yerel-haber' || categoryId.startsWith('yerel-')
       // Ulusal kategoride il zaten seçiliyse (ör. kupa maçları, birden çok il geçen haber) il / ilçe önerilmez

@@ -17,6 +17,10 @@ import { REEL_H, REEL_W, wrapLines } from './timeline'
 import { categoryLook } from './categoryLook'
 import { chunkAt, emphasisIndex, fitLines, scrim, sensitivePill, shadowOff, shadowOn, up, type NewsStyleFrame } from './newsStyles'
 import { parseScore } from './newsStyles4'
+import { isAsayisStyle } from './newsStyles5'
+import { isKulturStyle } from './newsStyles6'
+import { isDunyaStyle } from './newsStyles7'
+import { isTurizmStyle } from './newsStyles8'
 import { CATEGORY_STYLES, categoryChunking, categoryHeadStays, categoryKeepsBackdrop, drawCategoryStyle, type CategoryStyle } from './newsStyles3'
 
 export const EXTRA_STYLES = ['kutulu', 'ajans', 'cerceve', 'bant', 'skor', 'magazin', 'manset', 'teknoloji', ...CATEGORY_STYLES] as const
@@ -31,6 +35,13 @@ export type ExtraFrame = Omit<NewsStyleFrame, 'style'> & {
   hasMedia: boolean
   /** kategori renkleri (extraPalette) */
   pal: Palette
+  /** ASAYİŞ tarzları: haber metninden çıkan bilgiler + spiker kartı */
+  facts?: import('./asayisFacts').AsayisFacts | null
+  presenter?: import('./newsStyles5').PresenterFrame | null
+  kultur?: import('./kulturFacts').KulturFacts | null
+  dunya?: import('./dunyaFacts').DunyaFacts | null
+  turizm?: import('./turizmFacts').TurizmFacts | null
+  photos?: import('@napi-rs/canvas').Image[] | null
 }
 
 /**
@@ -872,7 +883,7 @@ export function drawExtraStyle(ctx: SKRSContext2D, f: ExtraFrame): void {
     default:
       if (isCategoryStyle(f.style)) drawCategoryStyle(ctx, { ...f, style: f.style })
   }
-  if (f.landscape && f.style !== 'cerceve' && f.style !== 'bant' && f.style !== 'teknoloji' && !(isCategoryStyle(f.style) && categoryKeepsBackdrop(f.style))) sideLabel(ctx, span(f.t, 0.2, 0.6))
+  if (f.landscape && f.style !== 'cerceve' && f.style !== 'bant' && f.style !== 'teknoloji' && !isAsayisStyle(f.style) && !isKulturStyle(f.style) && !isDunyaStyle(f.style) && !isTurizmStyle(f.style) && !(isCategoryStyle(f.style) && categoryKeepsBackdrop(f.style))) sideLabel(ctx, span(f.t, 0.2, 0.6))
   ctx.restore()
   shadowOff(ctx)
 }

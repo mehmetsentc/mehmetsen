@@ -4,7 +4,7 @@ import { useCallback, useRef, useState, useEffect } from 'react'
 import { useDropzone } from 'react-dropzone'
 import {
   Upload, Link2, X, Loader2,
-  Image as ImageIcon, Video, Youtube, Star, Plus, Pencil,
+  Image as ImageIcon, Video, Youtube, Star, Plus, Pencil, Crop,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { storageService } from '@/services/storageService'
@@ -12,6 +12,7 @@ import { auth } from '@/lib/firebase/auth'
 import { isDirectImageUrl, scrapeVideoUrl } from '@/lib/adminVideoScrapeClient'
 import { isEmbedPlayerUrl } from '@/lib/videoEmbed'
 import { NewsMediaEditorButton } from './NewsMediaEditorButton'
+import { NewsImageEditor } from './NewsImageEditor'
 
 /** Haber videosu en çok 200 MB (storage.rules ile aynı); görseller 50 MB. */
 const MAX_VIDEO_BYTES = 200 * 1024 * 1024
@@ -129,6 +130,8 @@ export function EditMediaSection({
   const [linkInput, setLinkInput] = useState('')
   const [linkLoading, setLinkLoading] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  /** GÖRSEL DÜZENLEYİCİ (9 Ara): hangi görsel açık — kapak ya da ek görsel sırası */
+  const [editing, setEditing] = useState<{ target: 'cover' } | { target: 'extra'; index: number } | null>(null)
 
   const setUploadingState = (v: boolean) => {
     setUploading(v)
@@ -377,8 +380,30 @@ export function EditMediaSection({
 
   const isYouTube = isEmbedPlayerUrl(videoUrl)
 
+  const editingSrc = editing ? (editing.target === 'cover' ? thumbnail : additionalImages[editing.index]?.url ?? '') : ''
+  const uploadEdited = (file: File) => storageService.uploadPostImage(file, userId, postId, () => {})
+  const applyEdited = (url: string) => {
+    if (!editing) return
+    if (editing.target === 'cover') onThumbnailChange(url)
+    else onAdditionalImagesChange(additionalImages.map((img, i) => (i === editing.index ? { ...img, url } : img)))
+  }
+  const editBtnCls =
+    'flex items-center gap-1 rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-red-600 transition-colors disabled:opacity-50'
+
   return (
     <div className="space-y-4">
+      {editing && editingSrc ? (
+        <NewsImageEditor src={editingSrc} upload={uploadEdited} onApply={applyEdited} onClose={() => setEditing(null)} />
+      ) : null}
+      {postId ? (
+        // HABER MEDYASI DÜZENLEYİCİ: formun en üstünde (9 Ara — önce video bölümünün altında kalıyordu)
+        <NewsMediaEditorButton
+          postId={postId}
+          videoUrl={videoUrl}
+          mediaCount={(videoUrl && !isYouTube ? 1 : 0) + (thumbnail ? 1 : 0) + additionalImages.length}
+          onVideoUrlChange={onVideoUrlChange}
+        />
+      ) : null}
       {/* ── Dosya input (gizli) ────────────────────────────── */}
       <input
         ref={fileInputRef}
@@ -408,6 +433,10 @@ export function EditMediaSection({
                 className="max-h-48 w-full rounded-xl object-cover"
               />
               <div className="absolute right-2 top-2 flex gap-1.5">
+                <button type="button" onClick={() => setEditing({ target: 'cover' })} disabled={uploading} className={editBtnCls} title="Kırp, döndür, renk ayarı">
+                  <Crop className="h-3 w-3" />
+                  Düzenle
+                </button>
                 <button
                   type="button"
                   onClick={() => triggerUpload('replace')}
@@ -528,6 +557,10 @@ export function EditMediaSection({
                     className="max-h-40 w-full object-cover"
                   />
                   <div className="absolute right-2 top-2 flex gap-1.5">
+                    <button type="button" onClick={() => setEditing({ target: 'extra', index })} disabled={uploading} className={editBtnCls} title="Kırp, döndür, renk ayarı">
+                      <Crop className="h-3 w-3" />
+                      Düzenle
+                    </button>
                     <button
                       type="button"
                       onClick={() => makeMain(index)}
@@ -618,15 +651,6 @@ export function EditMediaSection({
             </div>
           </div>
         )}
-        {postId ? (
-          // HABER MEDYASI DÜZENLEYİCİ (9 Ara): yeni sekme yerine bu pencerenin üstünde açılır; görseller de dahil
-          <NewsMediaEditorButton
-            postId={postId}
-            videoUrl={videoUrl}
-            mediaCount={(videoUrl && !isYouTube ? 1 : 0) + (thumbnail ? 1 : 0) + additionalImages.length}
-            onVideoUrlChange={onVideoUrlChange}
-          />
-        ) : null}
 
         <button
           type="button"

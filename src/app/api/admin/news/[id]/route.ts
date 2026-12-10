@@ -68,6 +68,9 @@ function extractGeoPatch(body: UpdatePayload): CanonicalArticleGeoPatch {
   return patch
 }
 
+import { relatedNewsUpdate, removedLinks, sanitizeRelatedNews } from '@/lib/news/relatedNews'
+import { linkStoryDevelopments, unlinkStoryDevelopments } from '@/services/news/storyDevelopments'
+
 type RouteContext = { params: Promise<{ id: string }> }
 
 interface UpdatePayload {
@@ -88,6 +91,8 @@ interface UpdatePayload {
   /** City-page carousel only — “Yerelde öne çıkan” */
   localFeatured?: boolean
   tags?: string[]
+  /** OLAYIN ÖNCEKİ HABERLERİ (10 Ara): editörün iliştirdiği önceki haberler (StoryLink) */
+  relatedNews?: unknown[]
   citySlug?: string
   city?: string
   districtSlug?: string
@@ -442,6 +447,8 @@ export async function PUT(request: Request, context: RouteContext) {
 
   try {
     const update = buildUpdatePayload(body, auth.uid)
+    const pickedLinks = Array.isArray(body.relatedNews) ? sanitizeRelatedNews(body.relatedNews, id) : null
+    if (pickedLinks) Object.assign(update, relatedNewsUpdate(pickedLinks))
 
     if ('aiEditorId' in body) {
       const selectedId = typeof body.aiEditorId === 'string' ? body.aiEditorId.trim() : ''
@@ -604,6 +611,15 @@ export async function PUT(request: Request, context: RouteContext) {
       }
 
       await newsRef.update(update)
+
+      // OLAYIN GELİŞMELERİ (10 Ara): elle iliştirilen önceki haberlere «yeni gelişme» bağlantısı;
+      // listeden çıkarılanlardan bağlantı silinir. Yalnız yayındaki haberde (taslak eski habere yazılmaz).
+      if (pickedLinks) {
+        const merged = { ...(prevData ?? {}), ...update } as Record<string, unknown>
+        const gone = removedLinks(prevData?.relatedNews, pickedLinks)
+        if (gone.length) await unlinkStoryDevelopments(db, id, gone)
+        if (pickedLinks.length && String(merged.status ?? '') === 'published') await linkStoryDevelopments(db, id, merged)
+      }
 
       // GÖREV 43: AI haberinde il / ilçe / kategori düzeltmesi → ölçüm + öğrenme kaydı
       await recordAiFieldCorrections(db, {

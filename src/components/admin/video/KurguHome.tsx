@@ -8,7 +8,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ArrowRight, Calendar, Cpu, FileText, Film, FolderOpen, ListOrdered, ListVideo, Loader2, Megaphone, Newspaper, Plus, Scissors, Shapes, Sparkles, Upload, UserRound, Zap, LayoutGrid } from 'lucide-react'
+import { ArrowRight, Calendar, Cpu, FileText, Film, FolderOpen, ListOrdered, ListVideo, Loader2, Megaphone, Newspaper, Plus, Scissors, Shapes, Sparkles, Upload, UserRound, Zap, LayoutGrid, Trophy } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { cn } from '@/lib/utils'
 import { reelsCall } from '@/components/admin/social/reelsApi'
@@ -20,7 +20,7 @@ import { TemplateGallerySection } from './TemplateGallerySection'
 import { ProjectLibrary, STATUS_LABEL, fmtMs, type ProjectRow } from './ProjectLibrary'
 import { ReelsStudio } from '@/components/admin/social/ReelsStudio'
 
-type Start = 'news' | 'text' | 'digest'
+type Start = 'news' | 'text' | 'digest' | 'skor'
 type Tab = 'ana' | 'projeler' | 'sablonlar' | 'reels'
 const TABS: ReadonlyArray<readonly [Tab, string, typeof LayoutGrid]> = [
   ['ana', 'Ana sayfa', LayoutGrid],
@@ -229,6 +229,7 @@ export function KurguHome(props: { onOpenEdit: (id: string, opts?: { media?: 'de
                   { on: () => goTab('reels'), Icon: Zap, color: 'text-cyan-500', t: 'Hızlı Reels', d: 'Haberi seç, şablonla tek tıkla Reels.', ai: true },
                   { on: () => props.onStart('news'), Icon: Newspaper, color: 'text-red-500', t: 'Haberden video', d: 'Haberi seç; anlatım, ses ve görseller hazır.', ai: true },
                   { on: () => props.onStart('digest'), Icon: ListVideo, color: 'text-amber-500', t: 'Günün bülteni', d: '2–7 haber tek videoda.', ai: true },
+                  { on: () => props.onStart('skor'), Icon: Trophy, color: 'text-green-600', t: 'Skor videosu', d: 'Günün/haftanın maçları, puan durumu.', ai: true },
                   { on: () => props.onStart('text'), Icon: FileText, color: 'text-violet-500', t: 'Metinden video', d: 'Konu ya da metin; 1–10 dk.', ai: true },
                   { href: '/admin/ai-studyo', Icon: UserRound, color: 'text-fuchsia-500', t: 'YZ avatar', d: 'Konuşan sunucu (GPU, ücretli).', ai: true },
                   { on: () => create('9:16', 'device'), Icon: Upload, color: 'text-sky-500', t: 'Kendi videon', d: 'Cihazdan yükle, düzenle.', ai: false },
