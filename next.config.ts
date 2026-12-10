@@ -29,6 +29,11 @@ const nextConfig: NextConfig = {
   // REELS-1: native canvas + ffmpeg binary stay external; the render route ships
   // its fonts/brand audio and the ffmpeg binary with the function.
   serverExternalPackages: ['@napi-rs/canvas', 'ffmpeg-static'],
+  // Şablon önizleme videoları (public/reels/sablonlar) CDN'den sunulur; hiçbir fonksiyon okumaz.
+  // process.cwd()+'public' okuyan kodlar yüzünden izlemeye giriyor ve 250 MB sınırını aşıyordu (10 Ara).
+  outputFileTracingExcludes: {
+    '*': ['./public/reels/sablonlar/**/*'],
+  },
   outputFileTracingIncludes: {
     // AI STÜDYO: pod açılışında işçi kodu siteden alınır (model diskine SSH'siz güncelleme)
     '/api/ai-studio/worker': ['./ai-server/*'],
