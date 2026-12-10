@@ -71,5 +71,8 @@ export function pronunciationPrompt(text: string): string {
       `Abbreviations are read letter by letter the way a Turkish newsreader says them, using TURKISH letter names (C = "ce" like the "je" in "jet", H = "he", P = "pe", K = "ka", S = "se"), never English letter names: ${acr.map((a) => `${a.word} = "${a.say}"`).join(', ')}`,
     )
   }
-  return hints.length ? ` Pronunciation: ${hints.join('; ')}.` : ''
+  // İSİM KURALI (10 Ara 2026): ses «Öğünç» gibi soyadlarını «Ö, yumuşak g, ü, n, ç» diye harf harf
+  // okuyor, kısaltmaların açılımını kendisi ekliyordu. Her seslendirmede söylenir.
+  const base = ' Read the text exactly as written, word by word. Read every person name, surname and place name as one normal Turkish word (e.g. Öğünç, Cumalıkızık); never spell a name letter by letter and never say letter names such as "yumuşak g". Never add, expand or explain abbreviations yourself.'
+  return base + (hints.length ? ` Pronunciation: ${hints.join('; ')}.` : '')
 }

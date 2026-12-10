@@ -43,11 +43,11 @@ import { jobNote, jobPlan, jobStep } from '@/lib/jobs/jobContext'
 import { REEL_STEPS } from '@/lib/jobs/jobSteps'
 import { DIRECTOR_TEMPLATE_LABEL, type DirectorDecision, type DirectorInput } from './aiDirectorRules'
 import { screenCaptions } from './timeline'
-import { defaultTemplateFor, fallbackTemplate, isReelTemplateId, recommendTemplate, reelTemplate, templateEffect, templateHasVoice, templateStickerSlot, type DefaultTemplateChoice, type ReelTemplate, type ReelTemplateId } from './reelTemplates'
+import { defaultTemplateFor, fallbackTemplate, isReelTemplateId, recommendTemplate, reelTemplate, templateHasVoice, templateStickerSlot, type DefaultTemplateChoice, type ReelTemplate, type ReelTemplateId } from './reelTemplates'
 import { parseCategoryRecipes, reelStickerFor, resolveCategoryRecipe } from './categoryRecipe'
 import { isValidVoiceName } from './voiceRules'
 import { getReelVoiceSettings } from './voiceSettings'
-import { topicEffectDefault, topicForcedEffect, topicTheme } from './topicTheme'
+import { topicTheme } from './topicTheme'
 import { cityAccentFor, citySlugOf, resolveCityBranding } from './cityBranding'
 import { TURKISH_PROVINCES } from '@/constants/cities'
 import { articleBlocksToPlainText, type ArticleBlock } from '@/lib/articleBlocks'
@@ -894,7 +894,10 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
   // KONU TEMASI: kar / yağmur / asayiş haberinde şablonun varsayılan efekti yerine konu efekti; editörün seçimi önce gelir
   const topic = topicTheme({ headline: src.headline, summary: src.summary, categoryId: src.categoryId })
   const reelSensitive = classifySensitivity({ title: src.headline, summary: src.summary }).level >= 2
-  const vEffect = reelEffectFor(opts.effect || (recipe && recipe.from.effect !== 'sistem' && recipe.effect !== 'template' ? recipe.effect : null), topicEffectDefault(topic, tpl ? templateEffect(tpl.id) : null, reelSensitive), reelSensitive, topicForcedEffect(topic))
+  // EFEKTLER YALNIZ ELLE (10 Ara 2026): otomatik üretimde şablonun / konunun efekti (polis ışığı, flaş, kar…)
+  // uygulanmaz. Efekt yalnız stüdyoda seçilirse ya da yönetici kategori ayarında açıkça bir efekt seçtiyse çalışır.
+  const manualEffect = opts.effect || (recipe && recipe.from.effect !== 'sistem' && recipe.effect !== 'template' ? recipe.effect : null)
+  const vEffect = reelEffectFor(manualEffect, null, reelSensitive, manualEffect && manualEffect !== 'none' ? manualEffect : null)
   const topicAccent = topic && !reelSensitive && vEffect === topic.effect && !plan.accent ? topic.accent : null
   const vSticker = reelStickerFor({ studio: opts.sticker, recipe: resolveCategoryRecipe(src.categoryId, parseCategoryRecipes(settings.categoryRecipes)).sticker, categoryId: src.categoryId, breaking: src.breaking, sensitive: classifySensitivity({ title: src.headline, summary: src.summary }).level >= 2 || storySensitive })
   const hashFx = `${vEffect ? `-e${vEffect}` : ''}${vSticker ? `-s${vSticker}` : ''}`

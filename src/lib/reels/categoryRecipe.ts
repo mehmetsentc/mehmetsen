@@ -14,13 +14,13 @@ import { getAdminCategoryGroups } from '@/constants/config'
 import { categoryVoiceChain } from './categoryVoice'
 import { defaultTemplateFor, isReelTemplateId, templateEffect, type ReelTemplateId } from './reelTemplates'
 import { isVideoEffectId } from '@/lib/edit/videoEffects'
-import { autoStickerFor, isStickerId } from '@/lib/edit/stickers'
+import { isStickerId } from '@/lib/edit/stickers'
 
 export type RecipeTemplate = 'auto' | 'kart' | ReelTemplateId
 /** 'template' = şablonun kendi efekti · 'none' = efektsiz · efekt kimliği */
 export type RecipeEffect = 'template' | 'none' | string
 export type RecipeMusic = 'auto' | 'on' | 'off'
-/** 'auto' = konuya göre (autoStickerFor) · 'none' = çıkartma yok · çıkartma kimliği */
+/** 'auto' = çıkartma yok (10 Ara: otomatik çıkartma kapalı) · 'none' = çıkartma yok · çıkartma kimliği */
 export type RecipeSticker = 'auto' | 'none' | string
 
 export interface CategoryRecipe {
@@ -106,7 +106,8 @@ export function reelStickerFor(input: { studio?: string | null; recipe?: RecipeS
   if (r === 'none') return null
   if (r !== 'auto' && isStickerId(r)) return r
   // son dakika şablonu / kartı zaten kırmızı bant taşır: otomatik «son dakika» rozeti tekrar olmasın
-  return input.breaking ? null : autoStickerFor({ categoryId: input.categoryId })
+  // otomatik çıkartma yok (10 Ara 2026): çıkartma yalnız stüdyoda ya da kategori ayarında elle seçilince
+  return null
 }
 
 /** Ayar ekranındaki kategori grupları — Kategori sesleri paneliyle aynı liste. */

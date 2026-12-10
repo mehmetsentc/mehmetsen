@@ -16,6 +16,6 @@ describe('telaffuz sözlüğü', () => {
   })
   it('Gemini yönergesine not yalnız gerektiğinde', () => {
     expect(pronunciationPrompt('Batman merkezde')).toMatch(/Turkish way/)
-    expect(pronunciationPrompt('Siirt merkezde')).toBe('')
+    expect(pronunciationPrompt('Siirt merkezde')).not.toContain('Pronunciation:')
   })
 })

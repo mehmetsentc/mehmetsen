@@ -91,7 +91,15 @@ const TEXT_X = SAFE.x + 20
 const TEXT_W = REEL_W - TEXT_X - SAFE.right
 const BAR_X = SAFE.x - 12
 
+const hasVisual = (m: ReelInput['media']): boolean => m.kind === 'image' || m.kind === 'video'
+
 export async function renderReel(input: ReelInput, opts: { root?: string; budgetMs?: number } = {}): Promise<ReelResult> {
+  // TÜM ŞABLONLAR (10 Ara 2026): görsel/video olan haberde Kategori Kartı ve klasik kart da aynı düzeni
+  // kullanır (görsel kendi şeklinde, yazılar altta hafif lacivert geçiş) — renderDynamic'teki ortak alt bölüm.
+  if (hasVisual(input.media)) {
+    const { renderDynamic } = await import('./renderDynamic')
+    return renderDynamic({ ...input, layout: 'dinamik' }, opts)
+  }
   // KATEGORİ KARTI: şablonsuz haber videosu (onaylanan kategori tasarımları)
   if (input.layout === 'kategori' && input.look && input.voiceWav) {
     const { renderCategory } = await import('./renderCategory')

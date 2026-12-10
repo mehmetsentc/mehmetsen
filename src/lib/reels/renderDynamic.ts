@@ -30,7 +30,7 @@ import type { ReelInput, ReelResult } from './renderReel'
 import { focusOf } from './renderCategory'
 import { summaryOptions } from './headlineCard'
 import { sentencesOf } from './director'
-import { drawNewsStyle, flashAlpha, isNewsStyle, slideTransitionOf, snapToClause, transitionSeconds, wordChunks, type CaptionWindow, type SlideTransition } from './newsStyles'
+import { drawNewsStyle, isNewsStyle, slideTransitionOf, snapToClause, transitionSeconds, wordChunks, type CaptionWindow, type SlideTransition } from './newsStyles'
 import { alignWordsToWav, CAPTION_LEAD } from './wordAlign'
 import { CERCEVE_BOX, drawExtraStyle, extraChunking, extraHeadStays, extraPalette, isExtraStyle, TEKNO_CARD } from './newsStyles2'
 import { DOSYA_BOX, KARTPOSTAL_BOX } from './newsStyles3'
@@ -950,8 +950,7 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
             drawSlide(ctx, slides[idx + 1]!, 0)
             ctx.restore()
           }
-          ctx.fillStyle = `rgba(255,255,255,${flashAlpha(fadeIn)})`
-          ctx.fillRect(0, 0, REEL_W, REEL_H)
+          // beyaz flaş kaldırıldı (10 Ara): yanıp sönme rahatsız ediyordu; geçiş yalnız yakınlaşma
         } else {
           drawSlide(ctx, slides[idx]!, local)
           // cross-fade into the next photo

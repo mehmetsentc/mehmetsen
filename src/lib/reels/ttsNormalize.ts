@@ -282,9 +282,48 @@ export type SpokenOptions = {
   keepAcronyms?: boolean
 }
 
+/**
+ * PARTİ ADLARI (10 Ara 2026): Gemini sesi «CHP»yi (ve «Cehepe»yi) görünce açılımına başlayıp yarıda
+ * harflere dönüyordu («Cumhuriyet CHP»). Metinde İLK geçişte tam ad söylenir («Cumhuriyet Halk
+ * Partisi»), sonraki geçişler harf harf («Cehepe»). Ek uyumu yalnız sık ekler için; tanınmayan
+ * ekli biçim kısaltma olarak kalır. Ekran yazısı değişmez.
+ */
+const PARTY_FULL: Record<string, { stem: string; poss: boolean }> = {
+  CHP: { stem: 'Cumhuriyet Halk Partisi', poss: true },
+  MHP: { stem: 'Milliyetçi Hareket Partisi', poss: true },
+  HDP: { stem: 'Halkların Demokratik Partisi', poss: true },
+  AKP: { stem: 'Ak Parti', poss: false },
+}
+function partyWithSuffix(stem: string, poss: boolean, suf: string): string | null {
+  const s = suf.toLocaleLowerCase('tr-TR')
+  const base = poss ? stem.slice(0, -1) : stem // «… Partis» / «Ak Parti»
+  const P = poss ? `${stem}n` : `${stem}y` // ek kaynaştırma: Partisi+n+e / Parti+y+e
+  if (!s) return stem
+  if (/^n?[iıuü]n$/.test(s)) return `${stem}nin`
+  if (/^y?[ea]$/.test(s)) return `${P}e`
+  if (/^y?[iıuü]$/.test(s)) return `${P}i`
+  if (/^[dt][ea]$/.test(s)) return poss ? `${stem}nde` : `${stem}de`
+  if (/^[dt][ea]n$/.test(s)) return poss ? `${stem}nden` : `${stem}den`
+  if (/^y?l[ea]$/.test(s)) return `${stem}yle`
+  const li = /^l[iı](ler|lar)?$/.exec(s)
+  if (li) return `${poss ? base.slice(0, -1) : base}li${li[1] ? 'ler' : ''}`
+  return null
+}
+export function expandFirstParty(text: string): string {
+  const done = new Set<string>()
+  return text.replace(/(?<![\p{L}])(CHP|MHP|HDP|AKP)(?:['’](\p{L}+))?(?![\p{L}])/gu, (m, w: string, suf: string | undefined) => {
+    if (done.has(w)) return m
+    const p = PARTY_FULL[w]!
+    const out = partyWithSuffix(p.stem, p.poss, suf ?? '')
+    if (!out) return m
+    done.add(w)
+    return out
+  })
+}
+
 export function toSpokenTurkish(input: string, lexicon?: SpokenLexicon | null, opts: SpokenOptions = {}): string {
   // Ölüm / intihar dili seslendirmede asla söylenmez (kullanıcı kararı 26.11.2026).
-  let t = ` ${applyLexicon(neutralizeSocialText(input), lexicon)} `
+  let t = ` ${applyLexicon(expandFirstParty(neutralizeSocialText(input)), lexicon)} `
   // 1. noise the voice must not read
   t = t
     .replace(/https?:\/\/\S+|www\.\S+/g, ' ')

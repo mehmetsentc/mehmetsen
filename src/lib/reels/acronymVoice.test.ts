@@ -5,10 +5,10 @@ import { spokenForm } from './director'
 
 describe('KISALTMA OKUNUŞU: CHP «Se Ha Pe» olmasın', () => {
   it('Google sesleri: Türkçe harf adlarıyla', () => {
-    expect(toSpokenTurkish("CHP'nin önerisi TBMM'de")).toBe('Cehepenin önerisi Tebememede.')
+    expect(toSpokenTurkish("CHP lideri, CHP'nin önerisi TBMM'de")).toBe('Cumhuriyet Halk Partisi lideri, Cehepenin önerisi Tebememede.')
   })
   it('Gemini sesi: kısaltma yazıldığı gibi gider, ek ayrı kalır', () => {
-    expect(toSpokenTurkish("CHP'nin önerisi, Yılmaz'ın açıklaması", null, { keepAcronyms: true })).toBe("CHP'nin önerisi, Yılmazın açıklaması.")
+    expect(toSpokenTurkish("CHP lideri, CHP'nin önerisi, Yılmaz'ın açıklaması", null, { keepAcronyms: true })).toBe("Cumhuriyet Halk Partisi lideri, CHP'nin önerisi, Yılmazın açıklaması.")
   })
   it('Gemini yönergesi Türkçe harf adlarını söyler', () => {
     expect(acronymsIn('CHP ve NATO ile BBC')).toEqual([
@@ -16,7 +16,8 @@ describe('KISALTMA OKUNUŞU: CHP «Se Ha Pe» olmasın', () => {
       { word: 'BBC', say: 'Bi Bi Si' },
     ])
     expect(pronunciationPrompt('CHP açıkladı')).toContain('CHP = "Cehepe"')
-    expect(pronunciationPrompt('Bugün hava güzel')).toBe('')
+    expect(pronunciationPrompt('Bugün hava güzel')).not.toContain('Pronunciation:')
+    expect(pronunciationPrompt('Bugün hava güzel')).toMatch(/never spell a name letter by letter/)
   })
   it('telaffuz sözlüğü harf harf yazılmış öbeğe İngilizce okunuş veremez', () => {
     expect(isSpelledLetters('Ce He Pe')).toBe(true)

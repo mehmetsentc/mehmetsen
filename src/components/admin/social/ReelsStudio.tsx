@@ -27,8 +27,7 @@ import { TtsUsageMeters } from './TtsUsageMeters'
 import { ReelEffectPicker } from '@/components/admin/video/EffectPanel'
 import { HoverClip } from '@/components/admin/video/HoverClip'
 import { ReelStickerPicker } from '@/components/admin/video/StickerPanel'
-import { topicEffectDefault, topicTheme } from '@/lib/reels/topicTheme'
-import { REEL_TEMPLATES, defaultTemplateFor, templateEffect, isReelTemplateId, recommendTemplate, reelTemplate, templateHasVoice, type ReelTemplateId } from '@/lib/reels/reelTemplates'
+import { REEL_TEMPLATES, defaultTemplateFor, isReelTemplateId, recommendTemplate, reelTemplate, templateHasVoice, type ReelTemplateId } from '@/lib/reels/reelTemplates'
 import { parseCategoryRecipes, reelStickerFor, resolveCategoryRecipe } from '@/lib/reels/categoryRecipe'
 import { avoidIncidentFootage } from '@/lib/social/sensitiveNews'
 import { TemplatePresetPanel, type PresetValues } from './TemplatePresetPanel'
@@ -978,7 +977,8 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
               <div className="flex max-w-xl flex-wrap justify-center gap-1.5 text-[11px] font-bold">
                 <span className="rounded-full border border-[rgb(var(--color-border))] px-2.5 py-1">{result.media === 'video' ? '🎬 Haber videosu' : result.media === 'image' ? '🖼 Haber görseli' : '🎨 Marka arka planı'}</span>
                 {result.seconds ? <span className="rounded-full border border-[rgb(var(--color-border))] px-2.5 py-1">⏱ {result.seconds.toFixed(1)} sn</span> : null}
-                {result.persona ? <span className="rounded-full border border-[rgb(var(--color-border))] px-2.5 py-1">🎙 {result.persona.name} · {result.engine === 'gemini' ? 'Gemini' : voiceLabel(result.voice ?? '')}</span> : null}
+                {/* sunucu adı gösterilmez (10 Ara): ad ile sesin cinsiyeti uyuşmayabiliyordu; yalnız ses */}
+                {result.voice || result.engine === 'gemini' ? <span className="rounded-full border border-[rgb(var(--color-border))] px-2.5 py-1">🎙 {result.engine === 'gemini' ? 'Gemini' : voiceLabel(result.voice ?? '')}</span> : null}
                 {result.musicTrack ? <span className="rounded-full border border-[rgb(var(--color-border))] px-2.5 py-1">🎵 {result.musicTrack.name} · depo</span> : result.music ? <span className="rounded-full border border-[rgb(var(--color-border))] px-2.5 py-1">🎵 {MUSIC_TEXT[result.music]?.[0] ?? result.music}</span> : null}
                 {result.intro ? <span className="rounded-full border border-[rgb(var(--color-border))] px-2.5 py-1">✨ {INTRO_TEXT[result.intro]?.[0]} · {OUTRO_TEXT[result.outro ?? 'mini']?.[0]}</span> : null}
                 {result.editor ? <span className="rounded-full border border-[rgb(var(--color-border))] px-2.5 py-1">📝 {result.editor === 'ai' ? 'AI editör' : result.editor === 'studio' ? 'Sizin metniniz' : 'Kural metni'}</span> : null}
@@ -1152,7 +1152,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                       onClose={() => setBuilderOpen(false)}
                     />
                   ) : null}
-                  <ReelEffectPicker value={effect} templateDefault={recipeEffect !== undefined ? recipeEffect : topicEffectDefault(picked ? topicTheme({ headline: picked.title, categoryId: picked.category || null }) : null, effectiveTpl ? templateEffect(effectiveTpl) : null, picked ? avoidIncidentFootage({ title: picked.title }) : false)} onChange={(v) => (setEffect(v), setResult(null))} />
+                  <ReelEffectPicker value={effect} templateDefault={recipeEffect !== undefined ? recipeEffect : null /* 10 Ara: otomatik efekt yok; yalnız elle seçilen */} onChange={(v) => (setEffect(v), setResult(null))} />
                   <ReelStickerPicker value={sticker} autoId={picked ? reelStickerFor({ recipe: recipe?.sticker, categoryId: picked.category || null, sensitive: avoidIncidentFootage({ title: picked.title }) }) : null} onChange={(v) => (setSticker(v), setResult(null))} />
                   <TemplatePresetPanel
                     presets={presets}
