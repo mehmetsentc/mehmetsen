@@ -42,6 +42,14 @@ describe('kalıp şablonları (10 Ara 2026)', () => {
     expect(groupGallery(GALLERY_ITEMS, first)[0]!.group.id).toBe('kalip_ekonomi')
   })
 
+  it('her kategoride o kategorinin bölümleri en üstte (eski şablonlar dahil)', () => {
+    expect(groupGallery(GALLERY_ITEMS, newsGalleryGroups({ categoryId: 'turizm', headline: 'Kapadokya balon turları başladı' }))[0]!.group.id).toBe('turizm_is')
+    const asayis = newsGalleryGroups({ categoryId: 'asayis', headline: 'Silahlı saldırı' })
+    expect(asayis.slice(0, 2)).toEqual(['kalip_asayis', 'asayis'])
+    expect(newsGalleryGroups({ categoryId: 'magazin', headline: 'Ünlü şarkıcı albüm açıkladı' }).slice(0, 2)).toEqual(['kalip_magazin', 'kultur'])
+    expect(newsGalleryGroups({ categoryId: 'egitim', headline: 'LGS sonuçları açıklandı' })[0]).toBe('kalip_egitim')
+  })
+
   it('öneri: alt türe uyan kalıp «Önerilen» listesinde', () => {
     const s = suggestTemplates({ videos: 0, photos: 2, categoryId: 'gundem', headline: "Malatya'da 5,8 büyüklüğünde deprem" }, null, Date.now(), 4)
     const k = s.filter((x) => kalipById(x.id))

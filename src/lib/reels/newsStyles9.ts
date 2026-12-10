@@ -24,7 +24,7 @@ const ease = (k: number) => 1 - (1 - k) ** 3
 
 /** Görüntünün oturduğu bölge (top, h); tam ekran düzenlerde tüm kare. */
 const PANEL_TOP = 640
-const FULL_LAYOUTS: ReadonlySet<KalipLayout> = new Set<KalipLayout>(['bant', 'flas', 'manset', 'soz', 'canli', 'kamera', 'muhur', 'kayan', 'plaka', 'uyari', 'harita'])
+const FULL_LAYOUTS: ReadonlySet<KalipLayout> = new Set<KalipLayout>(['bant', 'flas', 'manset', 'soz', 'canli', 'kamera', 'muhur', 'kayan', 'plaka', 'uyari', 'harita', 'perde', 'yorum', 'mozaik'])
 export function kalipBox(layout: KalipLayout): { top: number; h: number } {
   if (FULL_LAYOUTS.has(layout)) return { top: 0, h: REEL_H }
   if (layout === 'sade') return { top: 420, h: 560 }
@@ -67,6 +67,15 @@ export function bigNumFor(def: KalipDef, kf: KalipFacts): KalipNum | null {
       return unit(/kg|ton|gram/u) ?? by((n) => n.kind === 'count')
     case 'atletizm':
       return unit(/saniye|metre/u)
+    case 'oylama':
+    case 'sonuc':
+      return by((n) => n.kind === 'count') ?? by((n) => n.kind !== 'temp')
+    case 'yogunluk':
+      return def.layout === 'gosterge' ? by((n) => n.kind === 'pct') : by((n) => n.kind === 'count') ?? by((n) => n.kind === 'pct')
+    case 'burs':
+    case 'maas':
+    case 'akaryakit':
+      return by((n) => n.kind === 'money') ?? by((n) => n.kind === 'pct')
   }
   if (def.cat === 'deprem') return by((n) => n.kind === 'mag')
   return kf.nums.find((n) => n.kind !== 'temp') ?? null
@@ -167,6 +176,10 @@ export function kalipResolve(def: KalipDef, kf: KalipFacts, photos: number): Kal
         return photos >= 2
       case 'kadro':
         return kf.names11.length >= 11
+      case 'sayac':
+        return kf.daysTo != null
+      case 'mozaik':
+        return photos >= 3
       default:
         return true
     }
@@ -198,6 +211,8 @@ export function kalipResolve(def: KalipDef, kf: KalipFacts, photos: number): Kal
     rota: ['bant'],
     oncesonra: ['bant'],
     kadro: ['bant'],
+    sayac: ['takvim', 'bant'],
+    mozaik: ['polaroid'],
     liste: ['bant'],
     kayan: ['bant'],
   }
@@ -1445,6 +1460,123 @@ function drawDosya(ctx: SKRSContext2D, f: KalipFrame, lk: Look) {
   head(ctx, f, y + h + 40, span(t, 0.9, 1.3) * ok, [48, 44, 40], 2)
 }
 
+
+// ── İKİNCİ TUR DÜZENLERİ ────────────────────────────────────────────────────
+const MON_FULL: Record<string, string> = {}
+function drawSayac(ctx: SKRSContext2D, f: KalipFrame, lk: Look) {
+  const { t } = f
+  const ok = outK(f)
+  panelStart(ctx, f, lk)
+  const n = f.kf.daysTo!
+  const k = span(t, 0.4, 0.9) * ok
+  const y = PANEL_TOP - 80
+  ctx.save()
+  ctx.globalAlpha *= k
+  // sayaç: ilk saniyede sıfırdan yukarı sayar
+  const shown = Math.round(n * ease(Math.min(1, span(t, 0.4, 1.4))))
+  const txt = String(shown)
+  const { size } = fitOne(ctx, String(n), (s) => `${s}px ${FONT_BLACK}`, [260, 220, 190], FULLW - 260)
+  ctx.fillStyle = 'rgba(255,255,255,0.08)'
+  roundRectPath(ctx, TX - 20, y, FULLW + 40, size + 120, 24)
+  ctx.fill()
+  textAt(ctx, txt, TX + 20, y + 40, `${size}px ${FONT_BLACK}`, lk.accent)
+  ctx.font = `${size}px ${FONT_BLACK}`
+  const w = ctx.measureText(String(n)).width
+  textAt(ctx, 'GÜN', TX + 50 + w, y + 40 + size * 0.42, `64px ${FONT_BLACK}`, '#fff')
+  const d = f.kf.date
+  if (d) textAt(ctx, `${d.day} ${d.mon}${d.dow ? ` ${d.dow}` : ''}`, TX + 54 + w, y + 40 + size * 0.42 + 74, `34px ${FONT_XB}`, KALIP_LOOK[f.def.cat].sub)
+  ctx.restore()
+  head(ctx, f, y + size + 160, span(t, 0.9, 1.3) * ok, [54, 50, 46], 3)
+  void MON_FULL
+}
+
+function drawYorum(ctx: SKRSContext2D, f: KalipFrame, lk: Look) {
+  const { t } = f
+  const ok = outK(f)
+  ctx.save()
+  ctx.fillStyle = '#F4F1EA'
+  ctx.fillRect(0, 0, REEL_W, REEL_H)
+  ctx.restore()
+  const k = span(t, 0.2, 0.6) * ok
+  ctx.save()
+  ctx.globalAlpha *= k
+  chip(ctx, f.def.opt?.kicker ?? 'Yorum', TX, SAFE.top + 60, KALIP_LOOK[f.def.cat].panel, '#fff', 30)
+  ctx.fillStyle = '#1F2937'
+  ctx.fillRect(TX, SAFE.top + 160, 120, 6)
+  ctx.restore()
+  const yb = head(ctx, f, SAFE.top + 200, span(t, 0.35, 0.9) * ok, [86, 76, 68, 60], 5, '#111827', FONT_CASLON_B)
+  const dek = f.kf.items[0]
+  if (dek && yb + 120 < CONTENT_END) {
+    ctx.save()
+    ctx.globalAlpha *= span(t, 0.9, 1.4) * ok
+    const { size, lines } = fitLines(ctx, dek, (s) => `${s}px ${FONT_CASLON}`, [42, 38, 34], FULLW, 3)
+    lines.forEach((l, i) => textAt(ctx, l, TX, yb + 40 + i * size * 1.3, `${size}px ${FONT_CASLON}`, '#374151'))
+    ctx.restore()
+  }
+  void lk
+}
+
+function drawPerde(ctx: SKRSContext2D, f: KalipFrame, lk: Look) {
+  const { t } = f
+  const ok = outK(f)
+  const top = 360
+  const bot = 1000
+  const k = span(t, 0, 0.5)
+  ctx.save()
+  ctx.fillStyle = '#000'
+  ctx.fillRect(0, 0, REEL_W, top * ease(k))
+  ctx.fillRect(0, REEL_H - (REEL_H - bot) * ease(k), REEL_W, REEL_H - bot)
+  if (!f.hasMedia) ctx.fillRect(0, 0, REEL_W, REEL_H)
+  ctx.restore()
+  const tk = span(t, 0.4, 0.8) * ok
+  ctx.save()
+  ctx.globalAlpha *= tk
+  label(ctx, up(f.def.opt?.kicker ?? 'Sinema'), TX, top - 90, lk.accent, 30, 6)
+  ctx.fillStyle = lk.accent
+  ctx.fillRect(TX, top - 40, 80 * ease(tk), 4)
+  ctx.restore()
+  // tırnaklı film adı varsa büyük yazılır
+  const title = /[“"«]([^”"»]{2,40})[”"»]/u.exec(f.headline)?.[1] ?? null
+  let y = bot + 40
+  if (title) {
+    ctx.save()
+    ctx.globalAlpha *= tk
+    const { size } = fitOne(ctx, up(title), (s) => `${s}px ${FONT_ANTON}`, [110, 96, 84, 72, 60], FULLW)
+    textAt(ctx, up(title), TX, y, `${size}px ${FONT_ANTON}`, '#fff')
+    ctx.restore()
+    y += size + 20
+  }
+  head(ctx, f, y, span(t, 0.7, 1.1) * ok, title ? [40, 36] : [54, 48, 44], title ? 2 : 3, title ? KALIP_LOOK[f.def.cat].sub : '#fff')
+}
+
+function drawMozaik(ctx: SKRSContext2D, f: KalipFrame, lk: Look) {
+  const { t } = f
+  const ok = outK(f)
+  const ph = f.photos ?? []
+  ctx.save()
+  ctx.fillStyle = lk.bg
+  ctx.fillRect(0, 0, REEL_W, REEL_H)
+  const g = 10
+  const tiles: Array<[number, number, number, number]> = [
+    [0, 0, REEL_W, 640],
+    [0, 640 + g, REEL_W / 2 - g / 2, 420],
+    [REEL_W / 2 + g / 2, 640 + g, REEL_W / 2 - g / 2, 420],
+  ]
+  tiles.forEach(([x, y, w, h], i) => {
+    const img = ph[i]
+    if (!img) return
+    const kk = span(t, i * 0.15, 0.4 + i * 0.15)
+    ctx.globalAlpha = kk
+    const s = Math.max(w / img.width, h / img.height)
+    const sw = w / s
+    const sh = h / s
+    ctx.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, x, y + (1 - ease(kk)) * 30, w, h)
+  })
+  ctx.restore()
+  topKicker(ctx, f, lk, f.def.opt?.kicker ?? f.category)
+  head(ctx, f, 640 + g + 420 + 40, span(t, 0.6, 1) * ok, [48, 44, 40], 2)
+}
+
 // ── giriş ───────────────────────────────────────────────────────────────────
 export function drawKalip(ctx: SKRSContext2D, f: KalipFrame): void {
   const lk = lookOf(f)
@@ -1558,9 +1690,21 @@ export function drawKalip(ctx: SKRSContext2D, f: KalipFrame): void {
     case 'kadro':
       drawKadro(ctx, f, lk)
       break
+    case 'sayac':
+      drawSayac(ctx, f, lk)
+      break
+    case 'yorum':
+      drawYorum(ctx, f, lk)
+      break
+    case 'perde':
+      drawPerde(ctx, f, lk)
+      break
+    case 'mozaik':
+      drawMozaik(ctx, f, lk)
+      break
   }
   presenter(ctx, f, lk)
-  karaoke(ctx, f, f.layout === 'polaroid' ? { ...lk, bg: '#F3EEE4', sub: '#111111', accent2: '#B91C1C' } : lk)
+  karaoke(ctx, f, f.layout === 'polaroid' || f.layout === 'yorum' ? { ...lk, bg: '#F3EEE4', sub: '#111111', accent2: '#B91C1C' } : lk)
 }
 
 void FONT_CASLON

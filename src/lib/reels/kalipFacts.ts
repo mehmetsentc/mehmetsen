@@ -32,6 +32,8 @@ export type KalipFacts = {
   level: 'sari' | 'turuncu' | 'kirmizi' | null
   route: { a: string; b: string; info: string | null } | null
   date: { day: string; mon: string; dow: string | null } | null
+  /** metindeki ilk tarihe kalan gün (yalnız ileri tarihse; geri sayım düzeni için) */
+  daysTo: number | null
   timeRange: string | null
   fixtures: Array<{ time: string; a: string; b: string }>
   ranked: Array<{ name: string; value: string }>
@@ -50,8 +52,9 @@ const COUNT_UNITS = [
   'şüpheli', 'gözaltı', 'kişi', 'tutuklama', 'zanlı', 'adres', 'paket', 'adet', 'araç', 'silah', 'fişek', 'kök', 'hap',
   'artçı', 'bina', 'yapı', 'ev', 'konut', 'çadır', 'ekip', 'personel', 'yaralı', 'ölü', 'gol', 'puan', 'asist', 'maç', 'galibiyet',
   'il', 'ilçe', 'mahalle', 'okul', 'sefer', 'durak', 'hane', 'abone', 'vatandaş', 'hisse', 'şirket', 'helikopter', 'arazöz',
+  'kabul', 'ret', 'oy', 'milletvekili', 'öğrenci', 'izleyici', 'yatak', 'vaka', 'köy', 'uçuş',
 ].join('|')
-const UNITS = 'kilogram|kilo|kg|ton|gram|santimetre|santim|cm|metre|kilometre|km/s|km|saniye|mm|milimetre|litre|hektar|dönüm'
+const UNITS = 'dakika|saat|kilogram|kilo|kg|ton|gram|santimetre|santim|cm|metre|kilometre|km/s|km|saniye|mm|milimetre|litre|hektar|dönüm'
 const MONTHS = 'Ocak|Şubat|Mart|Nisan|Mayıs|Haziran|Temmuz|Ağustos|Eylül|Ekim|Kasım|Aralık'
 const DAYS = 'Pazartesi|Salı|Çarşamba|Perşembe|Cuma|Cumartesi|Pazar'
 
@@ -59,7 +62,8 @@ const clean = (s: string) => s.replace(/\s+/g, ' ').trim()
 const isYear = (v: string) => /^(19|20)\d\d$/.test(v)
 
 function labelBefore(s: string, idx: number, words = 3): string {
-  const pre = s.slice(0, idx).replace(/[«»"“”(]/g, ' ').trim().split(/\s+/).slice(-words)
+  const head = s.slice(0, idx).split(/[,;:]\s/u).pop() ?? ''
+  const pre = head.replace(/[«»"“”(]/g, ' ').trim().split(/\s+/).slice(-words)
   return pre.join(' ').replace(/^(ve|ile|de|da|ise|bu|bir)\s+/iu, '').replace(/[,;:]+$/u, '')
 }
 
@@ -88,9 +92,11 @@ function numbersIn(text: string): KalipNum[] {
       if (isYear(m[1]!)) continue
       push({ value: `${m[1]} ${m[2]!.replace(/^kilogram$|^kilo$/iu, 'kg').replace(/^santimetre$|^santim$/iu, 'cm').replace(/^milimetre$/iu, 'mm')}`, label: labelBefore(s, m.index ?? 0) || '', dir: d, kind: 'unit' })
     }
-    for (const m of s.matchAll(new RegExp(`${NUM}\\s+((?:${COUNT_UNITS})[\\p{L}]*)`, 'giu'))) {
+    for (const m of s.matchAll(new RegExp(`${NUM}(?:\\s+(milyar|milyon|bin))?\\s+((?:${COUNT_UNITS})[\\p{L}]*)`, 'giu'))) {
       if (isYear(m[1]!) || m[1] === '0') continue
-      push({ value: m[1]!, label: m[2]!.replace(/(?:sı|si|su|sü|ı|i|u|ü|ya|ye|na|ne|da|de|ta|te|dan|den)$/u, (x) => (m[2]!.length > 5 ? '' : x)), dir: null, kind: 'count' })
+      // kısa birimler (oy, il, ev, ret) yalnız bilinen eklerle: «oyun», «ilk», «retweet» sayılmaz
+      if (/^(oy|il|ev|ret)/iu.test(m[3]!) && !/^(oy|il|ev|ret)(?:lar|ler|a|e|u|ü|ı|i|da|de|uyla|iyle|le|la|de|den|in|un)?$/iu.test(m[3]!)) continue
+      push({ value: `${m[1]!}${m[2] ? ` ${m[2]}` : ''}`, label: m[3]!.replace(/(?:sı|si|su|sü|ı|i|u|ü|ya|ye|na|ne|da|de|ta|te|dan|den)$/u, (x) => (m[3]!.length > 5 ? '' : x)), dir: null, kind: 'count' })
     }
   }
   return out
@@ -165,11 +171,13 @@ function teamsOf(t: string): [string, string] | null {
 
 function routeOf(t: string): KalipFacts['route'] {
   const m = /([A-ZÇĞİÖŞÜ][\p{L}]+(?:\s+[A-ZÇĞİÖŞÜ][\p{L}]+)?)\s*(?:[-–]|ile)\s*([A-ZÇĞİÖŞÜ][\p{L}]+(?:\s+[A-ZÇĞİÖŞÜ][\p{L}]+)?)(?:['’][\p{L}]+)?\s+(?:arası|arasında|hattı|hattında|seferleri|yolu)/u.exec(t)
-  if (!m) return null
+  const m2 = m ? null : /([A-ZÇĞİÖŞÜ][\p{L}]+)['’](?:dan|den|tan|ten)\s+([A-ZÇĞİÖŞÜ][\p{L}]+)['’](?:a|e|ya|ye|na|ne)\b/u.exec(t)
+  if (!m && !m2) return null
   const dur = /(\d{1,3})\s*dakika/u.exec(t)
   const stops = /(\d{1,3})\s*durak/u.exec(t)
   const info = [stops ? `${stops[1]} durak` : null, dur ? `${dur[1]} dakika` : null].filter(Boolean).join(' · ')
-  return { a: m[1]!, b: m[2]!, info: info || null }
+  const r = (m ?? m2)!
+  return { a: r[1]!, b: r[2]!, info: info || null }
 }
 
 function fixturesOf(t: string): KalipFacts['fixtures'] {
@@ -185,10 +193,12 @@ function fixturesOf(t: string): KalipFacts['fixtures'] {
 function rankedOf(t: string): KalipFacts['ranked'] {
   const out: KalipFacts['ranked'] = []
   // «Kerem Arslan 14 golle», «Ali Veli (12 gol)», «X yüzde 9,9 yükselişle»
-  const re = new RegExp(`${NAME}\\s*\\(?\\s*(${NUM.slice(1, -1)}\\s*(?:gol|puan|asist|sayı)|%\\s?${NUM.slice(1, -1)}|yüzde\\s+${NUM.slice(1, -1)})`, 'gu')
+  const NAME1 = '([A-ZÇĞİÖŞÜ][\\p{L}.]+(?:\\s+[A-ZÇĞİÖŞÜ][\\p{L}.]+){0,3})'
+  const N = `(?:${NUM.slice(1, -1)})`
+  const re = new RegExp(`${NAME1}\\s*\\(?\\s*(${N}\\s*(?:gol|puan|asist|sayı|izleyici)|%\\s?${N}|yüzde\\s+${N})`, 'gu')
   for (const m of t.matchAll(re)) {
     if (out.some((o) => o.name === m[1])) continue
-    out.push({ name: m[1]!, value: m[2]!.replace(/^yüzde\s+/u, '%').replace(/(gol|puan|asist|sayı)$/u, ' $1').replace(/\s+/g, ' ') })
+    out.push({ name: m[1]!, value: m[2]!.replace(/^yüzde\s+/u, '%').replace(/(gol|puan|asist|sayı|izleyici)$/u, ' $1').replace(/\s+/g, ' ') })
     if (out.length >= 5) break
   }
   return out
@@ -219,12 +229,44 @@ const EVENT: Array<[RegExp, string]> = [
   [/uyuşturucu/iu, 'Uyuşturucu'],
 ]
 
-export function kalipFacts(input: { headline: string; body: string; place?: string | null }): KalipFacts {
+const MON_LIST = MONTHS.split('|')
+/** Tarihli süreç adımları: «3 Kasım'da teklif sunuldu» → { time: '3 Kas', text } (en az iki tarihli cümle). */
+function datedSteps(sentences: string[], max = 5): TimelineStep[] {
+  const re = new RegExp(`(\\d{1,2})\\s+(${MONTHS})(?:['’]?(?:da|de|ta|te|ında|inde|unda|ünde|nda|nde))?`, 'u')
+  const out: TimelineStep[] = []
+  for (const s of sentences) {
+    const m = re.exec(s)
+    if (!m) continue
+    const rest = clean(s.slice(0, m.index) + ' ' + s.slice(m.index + m[0].length)).replace(/^[\s,]+|[\s,.]+$/g, '')
+    if (!rest) continue
+    out.push({ time: `${m[1]} ${m[2]!.slice(0, 3)}`, text: shorten(rest.charAt(0).toLocaleUpperCase('tr-TR') + rest.slice(1), 46) })
+    if (out.length >= max) break
+  }
+  return out.length >= 2 ? out : []
+}
+
+/** Tarihe kalan gün: ay geçmişse gelecek yıl; 400 günden uzak ya da geçmiş tarih → null. */
+function daysUntil(day: number, mon: string, now: number): number | null {
+  const mi = MON_LIST.indexOf(mon)
+  if (mi < 0) return null
+  const d0 = new Date(now)
+  const today = Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth(), d0.getUTCDate())
+  let t = Date.UTC(d0.getUTCFullYear(), mi, day)
+  if (t < today) t = Date.UTC(d0.getUTCFullYear() + 1, mi, day)
+  const n = Math.round((t - today) / 86400000)
+  return n > 0 && n <= 400 ? n : null
+}
+
+export function kalipFacts(input: { headline: string; body: string; place?: string | null; now?: number }): KalipFacts {
   const body = clean(input.body || '')
   const all = clean(`${input.headline}. ${body}`)
   const sentences = sentencesOf(body).filter((s) => clean(s) !== clean(input.headline))
   const steps0 = timelineSteps(body, 4)
-  const steps = steps0.filter((s) => s.time).length >= 2 ? steps0.filter((s) => s.time) : []
+  const timed = steps0.filter((s) => s.time).map((s) => {
+    const t = s.text.replace(/^['’]?(?:teki|deki|daki|taki|te|de|ta|da)\s+/u, '')
+    return { ...s, text: t.charAt(0).toLocaleUpperCase('tr-TR') + t.slice(1) }
+  })
+  const steps = timed.length >= 2 ? timed : datedSteps(sentencesOf(body))
   const score = parseScore(input.headline) ?? parseScore(body.slice(0, 300))
   const minute = /(\d{1,3})\s*(?:\.|['’])\s*(?:dakika|dk)|(\d{1,3})\.\s*dakika|dakika\s*(\d{1,3})/u.exec(all)
   const tempM = new RegExp(`(-?\\d{1,2})\\s*(?:°C?|derece)`, 'u').exec(all)
@@ -254,6 +296,7 @@ export function kalipFacts(input: { headline: string; body: string; place?: stri
     level: lvl === 'sarı' ? 'sari' : lvl === 'turuncu' ? 'turuncu' : lvl === 'kırmızı' ? 'kirmizi' : null,
     route: routeOf(all),
     date: dm ? { day: dm[1]!, mon: dm[2]!, dow: dm[3] ?? null } : null,
+    daysTo: dm ? daysUntil(Number(dm[1]), dm[2]!, input.now ?? Date.now()) : null,
     timeRange: tr ? `${tr[1]!.padStart(2, '0')}.${tr[2]} – ${tr[3]!.padStart(2, '0')}.${tr[4]}` : null,
     fixtures: fixturesOf(all),
     ranked: rankedOf(all),

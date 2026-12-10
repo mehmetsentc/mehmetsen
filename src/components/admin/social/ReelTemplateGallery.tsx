@@ -72,11 +72,18 @@ export function ReelTemplateGallery({ news, onClose }: { news: GalleryNews; onCl
   const items = useMemo(() => filterGallery(GALLERY_ITEMS, query, filter, suggestedIds), [query, filter, suggestedIds])
   // bölümlü görünüm yalnız arama / filtre yokken; aksi halde düz sonuç ızgarası
   const grouped = !query.trim() && filter === 'tumu'
-  // KALIP (10 Ara): haberin kategorisinin şablon bölümü en üstte
-  const sections = useMemo(
-    () => groupGallery(GALLERY_ITEMS, newsGalleryGroups({ categoryId: news.categoryId, headline: news.title, summary: news.summary ?? null })),
-    [news.categoryId, news.title, news.summary],
+  // KALIP (10 Ara): haberin kategorisinin şablon bölümleri en üstte
+  const catGroups = useMemo(
+    () => newsGalleryGroups({ categoryId: news.categoryId, headline: news.title, summary: news.summary ?? null, breaking: news.breaking }),
+    [news.categoryId, news.title, news.summary, news.breaking],
   )
+  const sections = useMemo(
+    () => groupGallery(GALLERY_ITEMS, catGroups),
+    [catGroups],
+  )
+  // haberin kategorisinin bölümleri «Bu haber için»den de önce; bölüm içinde önerilenler başta
+  const catSet = useMemo(() => new Set<string>(catGroups), [catGroups])
+  const sortSuggested = (list: GalleryItem[]) => [...list].sort((a, b) => Number(isSuggested(b.id)) - Number(isSuggested(a.id)))
   const topPicks = useMemo(() => {
     const byId = new Map(GALLERY_ITEMS.map((it) => [it.id, it]))
     return [byId.get('auto')!, ...suggestedIds.map((id) => byId.get(id)).filter((x): x is GalleryItem => !!x)]
@@ -231,24 +238,31 @@ export function ReelTemplateGallery({ news, onClose }: { news: GalleryNews; onCl
             <div ref={gridRef} className="flex-1 overflow-y-auto p-4">
               {grouped ? (
                 <div className="space-y-7">
-                  <section>
-                    <SectionHead title="Bu haber için" hint="Kategori kuralı, bu kategoride ve ilde daha önce seçtikleriniz ve haberin malzemesine göre" />
-                    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-                      {topPicks.map((it) => (
-                        <TemplateCard key={it.id} item={it} news={news} suggested={isSuggested(it.id)} reason={reasonOf.get(it.id)} noVideo={videos === 0} onPick={() => setPicked(it)} />
-                      ))}
-                    </div>
-                  </section>
-                  {sections.map(({ group, items: list }) => (
-                    <section key={group.id} id={`rtg-${group.id}`} className="scroll-mt-2">
-                      <SectionHead title={group.label} hint={group.hint} count={list.length} />
-                      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-                        {list.map((it) => (
-                          <TemplateCard key={it.id} item={it} news={news} suggested={isSuggested(it.id)} noVideo={videos === 0} onPick={() => setPicked(it)} />
-                        ))}
-                      </div>
-                    </section>
-                  ))}
+                  {[...sections.filter((x) => catSet.has(x.group.id)), null, ...sections.filter((x) => !catSet.has(x.group.id))].map((sec) =>
+                    sec === null ? (
+                      <section key="bu-haber">
+                        <SectionHead title="Bu haber için" hint="Kategori kuralı, bu kategoride ve ilde daha önce seçtikleriniz ve haberin malzemesine göre" />
+                        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+                          {topPicks.map((it) => (
+                            <TemplateCard key={it.id} item={it} news={news} suggested={isSuggested(it.id)} reason={reasonOf.get(it.id)} noVideo={videos === 0} onPick={() => setPicked(it)} />
+                          ))}
+                        </div>
+                      </section>
+                    ) : (
+                      <section key={sec.group.id} id={`rtg-${sec.group.id}`} className="scroll-mt-2">
+                        <SectionHead
+                          title={catSet.has(sec.group.id) ? `Bu haberin kategorisi · ${sec.group.label}` : sec.group.label}
+                          hint={sec.group.hint}
+                          count={sec.items.length}
+                        />
+                        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+                          {(catSet.has(sec.group.id) ? sortSuggested(sec.items) : sec.items).map((it) => (
+                            <TemplateCard key={it.id} item={it} news={news} suggested={isSuggested(it.id)} reason={catSet.has(sec.group.id) ? reasonOf.get(it.id) : undefined} noVideo={videos === 0} onPick={() => setPicked(it)} />
+                          ))}
+                        </div>
+                      </section>
+                    ),
+                  )}
                 </div>
               ) : items.length ? (
                 <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">

@@ -5,6 +5,7 @@
  */
 import { REEL_TEMPLATES, defaultTemplateFor, templateHasVoice, type ReelTextStyle, type ReelTemplateId } from './reelTemplates'
 import { KALIP_CAT_LABEL, kalipById, kalipCatsFor, type KalipCat } from './kalipCatalog'
+import { lookIdFor, type CategoryLookId } from './categoryLook'
 
 export type GalleryId = 'auto' | 'kart' | ReelTemplateId
 
@@ -44,6 +45,13 @@ export const GALLERY_GROUPS: Array<{ id: GalleryGroup; label: string; hint: stri
   { id: 'kalip_deprem', label: `${KALIP_CAT_LABEL.deprem} şablonları`, hint: 'Büyüklük, harita, artçılar, ne yapmalı' },
   { id: 'kalip_yerel', label: `${KALIP_CAT_LABEL.yerel} şablonları`, hint: 'İl gündemi, kesinti, etkinlik, mahalle' },
   { id: 'kalip_ekonomi', label: `${KALIP_CAT_LABEL.ekonomi} şablonları`, hint: 'Borsa, döviz, altın, faiz, enflasyon, cep' },
+  { id: 'kalip_siyaset', label: `${KALIP_CAT_LABEL.siyaset} şablonları`, hint: 'Meclis, anket, oylama, yerel siyaset, yorum' },
+  { id: 'kalip_magazin', label: `${KALIP_CAT_LABEL.magazin} şablonları`, hint: 'Sanatçı, sinema, dizi, konser, etkinlik' },
+  { id: 'kalip_dunya', label: `${KALIP_CAT_LABEL.dunya} şablonları`, hint: 'Dış haber, kriz, diplomasi, Türkiye etkisi' },
+  { id: 'kalip_saglik', label: `${KALIP_CAT_LABEL.saglik} şablonları`, hint: 'Uzman, belirtiler, geri çağırma, aşı, hastane' },
+  { id: 'kalip_egitim', label: `${KALIP_CAT_LABEL.egitim} şablonları`, hint: 'Sınav, sonuç, tatil, tercih, burs, kayıt' },
+  { id: 'kalip_trafik', label: `${KALIP_CAT_LABEL.trafik} şablonları`, hint: 'Yol durumu, akaryakıt, ücretler, uçuş, toplu taşıma' },
+  { id: 'kalip_mevzuat', label: `${KALIP_CAT_LABEL.mevzuat} şablonları`, hint: 'Yeni düzenleme, maaş, harç, yürürlük' },
 ]
 
 const GROUP_OF: Record<GalleryId, GalleryGroup> = {
@@ -118,9 +126,27 @@ export function galleryGroupOf(id: GalleryId): GalleryGroup {
   return GROUP_OF[id]
 }
 
-/** Haberin kategorisine uyan kalıp bölümleri (galeride en üste alınır). */
-export function newsGalleryGroups(s: { categoryId?: string | null; headline?: string | null; summary?: string | null }): GalleryGroup[] {
-  return kalipCatsFor(s).map((c) => `kalip_${c}` as GalleryGroup)
+/** Kategoriye göre eski (kalıp dışı) şablon bölümleri. */
+const LOOK_GROUPS: Partial<Record<CategoryLookId, GalleryGroup[]>> = {
+  asayis: ['asayis'],
+  spor: ['spor'],
+  ekonomi: ['ciddi'],
+  siyaset: ['ciddi'],
+  dunya: ['dunya'],
+  magazin: ['kultur'],
+  kultur: ['kultur'],
+  etkinlik: ['kultur'],
+  turizm: ['turizm_is', 'turizm_guncel', 'turizm'],
+  yerel: ['haber'],
+  gundem: ['haber'],
+}
+
+/** Haberin kategorisine ait bütün şablon bölümleri (galeride en üste alınır): önce kalıp, sonra eski bölümler. */
+export function newsGalleryGroups(s: { categoryId?: string | null; headline?: string | null; summary?: string | null; breaking?: boolean }): GalleryGroup[] {
+  const out: GalleryGroup[] = kalipCatsFor(s).map((c) => `kalip_${c}` as GalleryGroup)
+  if (s.breaking) out.push('sondakika')
+  for (const g of LOOK_GROUPS[lookIdFor(s.categoryId)] ?? []) if (!out.includes(g)) out.push(g)
+  return out
 }
 
 /** Bölümlere ayrılmış liste (boş bölümler atlanır). Önerilen şablon kendi bölümünde de görünür.

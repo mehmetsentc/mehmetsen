@@ -7,9 +7,12 @@
  * (newsStyles9 → kalipResolve). Polis ışığı şablona bağlı değildir; yalnız cinayet haberinde konu kuralıyla yanar.
  *
  * İlk tur (10 Ara 2026): Asayiş, Futbol, Spor, Meteoroloji, Deprem, Yerel, Ekonomi — 84 şablon.
+ * İkinci tur (10 Ara 2026): Siyaset, Magazin, Dünya, Sağlık, Eğitim, Trafik, Resmî Gazete — 84 şablon.
  */
 
-export type KalipCat = 'asayis' | 'futbol' | 'spor' | 'meteo' | 'deprem' | 'yerel' | 'ekonomi'
+export type KalipCat =
+  | 'asayis' | 'futbol' | 'spor' | 'meteo' | 'deprem' | 'yerel' | 'ekonomi'
+  | 'siyaset' | 'magazin' | 'dunya' | 'saglik' | 'egitim' | 'trafik' | 'mevzuat'
 
 /** Ortak düzenler (çizim ailesi). */
 export const KALIP_LAYOUTS = [
@@ -17,6 +20,8 @@ export const KALIP_LAYOUTS = [
   'rakam', 'gosterge', 'grafik', 'gol', 'imza',
   'liste', 'duyuru', 'tablo', 'sira', 'fikstur', 'akis', 'hesap',
   'pano', 'skor', 'karsi', 'harita', 'dosya', 'uyari', 'cubuk', 'alinti', 'hava', 'kayan', 'takvim', 'oncesonra', 'rota', 'kadro',
+  // ikinci tur
+  'sayac', 'yorum', 'perde', 'mozaik',
 ] as const
 export type KalipLayout = (typeof KALIP_LAYOUTS)[number]
 
@@ -46,6 +51,13 @@ export const KALIP_CAT_LABEL: Record<KalipCat, string> = {
   deprem: 'Deprem',
   yerel: 'Yerel haberler',
   ekonomi: 'Ekonomi',
+  siyaset: 'Siyaset',
+  magazin: 'Magazin',
+  dunya: 'Dünya',
+  saglik: 'Sağlık',
+  egitim: 'Eğitim',
+  trafik: 'Trafik ve ulaşım',
+  mevzuat: 'Resmî Gazete',
 }
 
 export const KALIP_LOOK: Record<KalipCat, KalipLook> = {
@@ -56,6 +68,13 @@ export const KALIP_LOOK: Record<KalipCat, KalipLook> = {
   deprem: { bg: '#1A0D08', panel: '#8B2E16', accent: '#FFC233', ink: '#FFFFFF', sub: '#F1D9CF' },
   yerel: { bg: '#1F120A', panel: '#B5541C', accent: '#FFE0B2', ink: '#FFFFFF', sub: '#F3DCC9' },
   ekonomi: { bg: '#0E1116', panel: '#1C222B', accent: '#F2A900', ink: '#FFFFFF', sub: '#C9CDD4' },
+  siyaset: { bg: '#16181D', panel: '#3A3F4B', accent: '#8FB3E8', ink: '#FFFFFF', sub: '#CBD2DD' },
+  magazin: { bg: '#1D0D17', panel: '#B0306A', accent: '#FFC233', ink: '#FFFFFF', sub: '#F1D3E1' },
+  dunya: { bg: '#06222A', panel: '#0F5C6E', accent: '#7FD1C7', ink: '#FFFFFF', sub: '#CFE7E9' },
+  saglik: { bg: '#062A33', panel: '#00708A', accent: '#A7F3D0', ink: '#FFFFFF', sub: '#CDEBEE' },
+  egitim: { bg: '#0D1733', panel: '#2F4BA0', accent: '#FFC233', ink: '#FFFFFF', sub: '#D3DBF2' },
+  trafik: { bg: '#1C0F04', panel: '#B45309', accent: '#FDE68A', ink: '#FFFFFF', sub: '#F3DFC6' },
+  mevzuat: { bg: '#0F172A', panel: '#334155', accent: '#FCD34D', ink: '#FFFFFF', sub: '#CBD5E1' },
 }
 
 type Row = [layout: KalipLayout, sub: string, subLabel: string, name: string, note: string, music: KalipDef['music'], opt?: KalipDef['opt']]
@@ -159,6 +178,104 @@ const ROWS: Record<KalipCat, Row[]> = {
     ['bant', 'genel', 'Genel meteoroloji', 'Meteoroloji alt bandı', 'Sade alt bant.', 'lofi', { kicker: 'Hava durumu' }],
     ['liste', 'genel', 'Genel meteoroloji', 'Haftalık genel tahmin', 'Hafta boyunca beklenenler.', 'lofi', { kicker: 'Bu hafta hava' }],
   ],
+  siyaset: [
+    ['bant', 'genel', 'Genel siyaset', 'Meclis manşeti', 'Meclis görüntüsü ve ajans alt bandı.', 'kurumsal', { kicker: 'Meclis' }],
+    ['alinti', 'genel', 'Genel siyaset', 'Liderin sözleri', 'Büyük tırnak ve konuşmacı satırı.', 'kurumsal', { kicker: 'Açıklama' }],
+    ['karsi', 'genel', 'Genel siyaset', 'İki taraf karşılaştırma', 'İki tarafın görüşü karşı karşıya.', 'kurumsal', { kicker: 'Taraflar' }],
+    ['cubuk', 'anket', 'Anket', 'Anket sonuçları', 'Haberdeki yüzdeler çubuklarla.', 'kurumsal', { kicker: 'Anket' }],
+    ['canli', 'genel', 'Genel siyaset', 'Canlı bağlantı', 'CANLI rozeti ve yer bandı.', 'kurumsal', { kicker: 'Canlı' }],
+    ['rakam', 'oylama', 'Oylama', 'Oylama sonucu', 'Oy sonucu büyük rakamla.', 'kurumsal', { kicker: 'Oylama' }],
+    ['plaka', 'yerel', 'Yerel siyaset', 'Belediye meclisi', 'İl plakası ve ilçe etiketi.', 'kurumsal', { kicker: 'Belediye meclisi' }],
+    ['soz', 'yerel', 'Yerel siyaset', 'Başkanın açıklaması', 'Görüntü üzerinde söz, altında kimin söylediği.', 'kurumsal', { kicker: 'Yerel siyaset' }],
+    ['liste', 'yerel', 'Yerel siyaset', 'Vaat takip', 'Vaatler madde madde.', 'kurumsal', { kicker: 'Vaat takip' }],
+    ['yorum', 'yorum', 'Siyaset yorumu', 'Köşe yazısı', 'Yalnız tipografi, açık zemin, yazar satırı.', 'sakin', { kicker: 'Yorum' }],
+    ['liste', 'yorum', 'Siyaset yorumu', 'Analiz: neden önemli', 'Önemli noktalar madde madde.', 'kurumsal', { kicker: 'Analiz' }],
+    ['akis', 'surec', 'Süreç', 'Gündem zaman çizelgesi', 'Haberdeki tarihlerle süreç.', 'kurumsal', { kicker: 'Süreç' }],
+  ],
+  magazin: [
+    ['manset', 'sanatci', 'Sanatçı haberleri', 'Dergi kapağı', 'Dev harfli kapak manşeti.', 'modern', { kicker: 'Magazin' }],
+    ['polaroid', 'sanatci', 'Sanatçı haberleri', 'Polaroid anı', 'Eğik polaroid ve el yazısı not.', 'modern', { kicker: 'Magazin' }],
+    ['sade', 'hastalik', 'Sanatçı hastalık', 'Sağlık durumu', 'Sakin, renksiz kart.', 'sakin', { kicker: 'Sağlık durumu' }],
+    ['sade', 'vefat', 'Sanatçı ölüm', 'Vefat', 'Siyah zemin, siyah-beyaz görüntü; müzik yok.', 'none', { kicker: 'Vefat' }],
+    ['perde', 'sinema', 'Yerli sinema', 'Yerli film vizyonda', 'Sinemaskop bantlar ve film adı.', 'modern', { kicker: 'Yerli yapım' }],
+    ['perde', 'sinema', 'Yabancı sinema', 'Yabancı film tanıtımı', 'Sinemaskop görüntü, fragman etiketi.', 'modern', { kicker: 'Fragman' }],
+    ['sira', 'sinema', 'Sinema', 'Gişe listesi', 'Haberde sayılan filmler ve izleyici sayısı.', 'modern', { kicker: 'Gişe' }],
+    ['takvim', 'dizi', 'Dizi / TV', 'Dizi yeni bölüm', 'Gün-saat etiketiyle bölüm kartı.', 'modern', { kicker: 'Yeni bölüm' }],
+    ['takvim', 'konser', 'Konser', 'Konser bileti', 'Tarih, saat ve mekân.', 'modern', { kicker: 'Canlı konser' }],
+    ['takvim', 'etkinlik', 'Etkinlik', 'Etkinlik takvimi', 'Takvim yaprağı ve bilgi satırları.', 'modern', { kicker: 'Etkinlik' }],
+    ['alinti', 'influencer', 'Influencer', 'Influencer gönderisi', 'Paylaşılan söz büyük tırnakla.', 'modern', { kicker: 'Paylaşım' }],
+    ['mozaik', 'etkinlik', 'Etkinlik / sanatçı', 'Kırmızı halı mozaiği', 'Üç kareli kolaj (çok fotoğraflı haber).', 'modern', { kicker: 'Kırmızı halı' }],
+  ],
+  dunya: [
+    ['bant', 'dunya', 'Dünya', 'Küre ve konum', 'Tam ekran görüntü, alt bantta manşet.', 'kurumsal', { kicker: 'Dünya' }],
+    ['bant', 'dunya', 'Dünya', 'Dış haber alt bandı', 'Şehir adlı alt bant.', 'kurumsal', { kicker: 'Dış haber' }],
+    ['flas', 'sondakika', 'Son dakika', 'Dünyadan son dakika', 'Son dakika bandı ve saat.', 'kurumsal', { kicker: 'Dünyadan son dakika' }],
+    ['harita', 'bolge', 'Dünya', 'Bölge haritası', 'Türkiye sınırına yakın olaylarda harita.', 'kurumsal', { kicker: 'Bölge' }],
+    ['liste', 'turkiye', 'Türkiye etkisi', "Türkiye'yi nasıl etkiler?", 'Etkiler madde madde.', 'kurumsal', { kicker: 'Türkiye etkisi' }],
+    ['alinti', 'diplomasi', 'Diplomasi', 'Liderden açıklama', 'Alıntı kartı.', 'kurumsal', { kicker: 'Açıklama' }],
+    ['pano', 'dunya', 'Dünya', 'Rakamlarla', 'Ana rakamlar kartlarda.', 'kurumsal', { kicker: 'Rakamlarla' }],
+    ['akis', 'kriz', 'Kriz', 'Olay akışı', 'Haberdeki saat ya da tarihlerle süreç.', 'kurumsal', { kicker: 'Süreç' }],
+    ['canli', 'kriz', 'Kriz', 'Kriz masası', 'CANLI rozeti ve yer bandı.', 'kurumsal', { kicker: 'Kriz masası' }],
+    ['karsi', 'diplomasi', 'Diplomasi', 'Zirve', 'İki taraf karşı karşıya.', 'kurumsal', { kicker: 'Zirve' }],
+    ['liste', 'dunya', 'Dünya', 'Neler biliyoruz', 'Bilinenler madde madde.', 'kurumsal', { kicker: 'Neler biliyoruz' }],
+    ['polaroid', 'hafif', 'Dünya', 'Dünya kartı', 'Çerçeveli kart, hafif haberler için.', 'akustik', { kicker: 'Dünya' }],
+  ],
+  saglik: [
+    ['alinti', 'uzman', 'Uzman görüşü', 'Doktor açıklaması', 'Uzmanın sözü ve unvanı.', 'sakin', { kicker: 'Uzman görüşü' }],
+    ['liste', 'hastalik', 'Hastalık', 'Belirtiler', 'Belirtiler madde madde.', 'sakin', { kicker: 'Belirtiler' }],
+    ['grafik', 'salgin', 'Salgın', 'Vaka grafiği', 'Vaka sayısı ve değişim oku.', 'sakin', { kicker: 'Sağlık' }],
+    ['uyari', 'ilac', 'İlaç / ürün', 'Geri çağırma', 'Uyarı kartı ve kapsam etiketleri.', 'sakin', { kicker: 'Geri çağırma', level: 'GERİ ÇAĞIRMA' }],
+    ['duyuru', 'hizmet', 'Hizmet', 'Hastane hizmeti', 'Saat, yer ve tarih satırları.', 'sakin', { kicker: 'Yeni hizmet' }],
+    ['bant', 'genel', 'Genel', 'Sağlık alt bandı', 'Sade alt bant.', 'sakin', { kicker: 'Sağlık' }],
+    ['pano', 'yasam', 'Yaşam', 'Günlük öneriler', 'Rakamlı öneriler kartlarda.', 'sakin', { kicker: 'Sağlıklı yaşam' }],
+    ['liste', 'bilgi', 'Bilgilendirme', 'Doğru bilinen yanlışlar', 'Yanlış inanışlar madde madde.', 'sakin', { kicker: 'Doğru bilinen yanlışlar' }],
+    ['akis', 'asi', 'Aşı', 'Aşı takvimi', 'Aşı zamanları sırayla.', 'sakin', { kicker: 'Aşı takvimi' }],
+    ['liste', 'soru', 'Soru-cevap', 'Uzmana soruldu', 'Sorular ve yanıtlar.', 'sakin', { kicker: 'Soru-cevap' }],
+    ['sade', 'hassas', 'Hassas haber', 'Sakin bilgi kartı', 'Renksiz, sakin kart.', 'sakin', { kicker: 'Sağlık' }],
+    ['harita', 'hizmet', 'Hizmet', 'Hastane konumu', 'Türkiye haritasında il.', 'sakin', { kicker: 'Sağlık' }],
+  ],
+  egitim: [
+    ['sayac', 'sinav', 'Sınav', 'YKS geri sayım', 'Sınav tarihine kalan gün.', 'akustik', { kicker: 'Geri sayım' }],
+    ['rakam', 'sonuc', 'Sınav', 'LGS sonuçları', 'Büyük rakam ve sonuç satırları.', 'akustik', { kicker: 'Sınav sonuçları' }],
+    ['uyari', 'tatil', 'Okul tatili', 'Okullar tatil mi?', 'Uyarı kartı ve tatil olan iller.', 'akustik', { kicker: 'Okullar tatil', level: 'OKULLAR TATİL' }],
+    ['akis', 'tercih', 'Tercih', 'Tercih takvimi', 'Tarihlerle adım adım süreç.', 'akustik', { kicker: 'Tercih takvimi' }],
+    ['rakam', 'burs', 'Burs', 'Burs ve KYK', 'Burs tutarı büyük, diğerleri satırda.', 'akustik', { kicker: 'Burs' }],
+    ['takvim', 'takvim', 'Okul takvimi', 'Karne günü', 'Takvim yaprağı ve bilgi satırları.', 'akustik', { kicker: 'Okul takvimi' }],
+    ['alinti', 'politika', 'Eğitim politikası', 'Bakan açıklaması', 'Büyük tırnak ve konuşmacı.', 'akustik', { kicker: 'Açıklama' }],
+    ['bant', 'ogrenci', 'Öğrenci', 'Başarı hikâyesi', 'Görüntü üzerinde başarı bandı.', 'akustik', { kicker: 'Başarı' }],
+    ['liste', 'degisiklik', 'Sistem değişikliği', 'Ne değişti?', 'Değişiklikler madde madde.', 'akustik', { kicker: 'Ne değişti' }],
+    ['duyuru', 'kayit', 'Kayıt', 'Kayıt duyurusu', 'Tarih, saat ve yer satırları.', 'akustik', { kicker: 'Kayıt duyurusu' }],
+    ['tablo', 'sonuc', 'Sınav', 'İl başarı sıralaması', 'Haberdeki sıralama tablo halinde.', 'akustik', { kicker: 'Sıralama' }],
+    ['bant', 'genel', 'Genel', 'Eğitim alt bandı', 'Sade alt bant.', 'akustik', { kicker: 'Eğitim' }],
+  ],
+  trafik: [
+    ['harita', 'yol', 'Yol durumu', 'Kapanan yollar', 'Haritada etkilenen iller.', 'modern', { kicker: 'Yol durumu' }],
+    ['tablo', 'akaryakit', 'Akaryakıt', 'Akaryakıt panosu', 'Haberdeki fiyatlar tablo halinde.', 'modern', { kicker: 'Akaryakıt' }],
+    ['tablo', 'ucret', 'Ücretler', 'Köprü ve otoyol ücretleri', 'Güzergâh ve ücretler tablo halinde.', 'modern', { kicker: 'Geçiş ücretleri' }],
+    ['rakam', 'yogunluk', 'Yoğunluk', 'Bayram trafiği', 'Araç sayısı büyük rakamla.', 'modern', { kicker: 'Bayram trafiği' }],
+    ['akis', 'hava', 'Hava ulaşımı', 'Uçuş iptalleri', 'Saatlerle iptal edilen seferler.', 'modern', { kicker: 'İptal' }],
+    ['gosterge', 'yogunluk', 'Yoğunluk', 'Trafik yoğunluğu', 'Yüzde göstergesi.', 'modern', { kicker: 'Trafik' }],
+    ['rota', 'rota', 'Rota', 'Alternatif rota', 'İki nokta arasında güzergâh.', 'modern', { kicker: 'Alternatif rota' }],
+    ['duyuru', 'toplu', 'Toplu taşıma', 'Toplu taşıma duyurusu', 'Tarih, saat ve yer satırları.', 'modern', { kicker: 'Toplu taşıma' }],
+    ['grafik', 'akaryakit', 'Akaryakıt', 'Akaryakıt zammı', 'Fiyat ve değişim oku.', 'modern', { kicker: 'Akaryakıt' }],
+    ['canli', 'canli', 'Canlı', 'Canlı yol durumu', 'CANLI rozeti ve yer bandı.', 'modern', { kicker: 'Canlı' }],
+    ['kayan', 'genel', 'Genel', 'Trafik bandı', 'Altta kayan yol durumu satırları.', 'modern', { kicker: 'Yol durumu' }],
+    ['liste', 'bilgi', 'Bilgilendirme', 'Yola çıkmadan', 'Kontrol listesi.', 'modern', { kicker: 'Yola çıkmadan' }],
+  ],
+  mevzuat: [
+    ['duyuru', 'resmi', 'Resmî Gazete', 'Yeni düzenleme', 'Yayım, yürürlük ve kapsam satırları.', 'kurumsal', { kicker: 'Resmî Gazete' }],
+    ['hesap', 'hesap', 'Hesap', 'Emekli maaşı hesabı', 'Haberdeki tutar ve oranlar.', 'kurumsal', { kicker: 'Hesapla' }],
+    ['rakam', 'maas', 'Maaş', 'Memur zammı', 'Zam oranı büyük rakamla.', 'kurumsal', { kicker: 'Memur zammı' }],
+    ['rakam', 'maas', 'Maaş', 'Asgari ücret', 'Yeni tutar büyük, eskisi satırda.', 'kurumsal', { kicker: 'Asgari ücret' }],
+    ['tablo', 'harc', 'Harç / ceza', 'Harç ve ceza tablosu', 'Kalemler ve tutarlar tablo halinde.', 'kurumsal', { kicker: 'Yeni tutarlar' }],
+    ['sayac', 'yururluk', 'Yürürlük', 'Yürürlük sayacı', 'Yürürlük tarihine kalan gün.', 'kurumsal', { kicker: 'Yürürlük' }],
+    ['liste', 'degisiklik', 'Değişiklik', 'Ne değişti?', 'Değişiklikler madde madde.', 'kurumsal', { kicker: 'Ne değişti' }],
+    ['karsi', 'karsilastirma', 'Karşılaştırma', 'Eski ve yeni', 'Eski ve yeni kural karşı karşıya.', 'kurumsal', { kicker: 'Eski ve yeni' }],
+    ['pano', 'kapsam', 'Kapsam', 'Kimler yararlanacak', 'Kapsam rakamları kartlarda.', 'kurumsal', { kicker: 'Kapsam' }],
+    ['alinti', 'aciklama', 'Açıklama', 'Bakan açıklaması', 'Büyük tırnak ve konuşmacı.', 'kurumsal', { kicker: 'Açıklama' }],
+    ['bant', 'genel', 'Genel', 'Mevzuat alt bandı', 'Sade alt bant.', 'kurumsal', { kicker: 'Resmî Gazete' }],
+    ['akis', 'surec', 'Süreç', 'Yasalaşma süreci', 'Tarihlerle adım adım.', 'kurumsal', { kicker: 'Süreç' }],
+  ],
 }
 
 export const KALIP_DEFS: KalipDef[] = (Object.keys(ROWS) as KalipCat[]).flatMap((cat) =>
@@ -186,6 +303,8 @@ const fold = (s: string) =>
 
 const DEPREM = /\b(deprem|artci|sarsinti)|buyuklugunde/
 const FUTBOL = /futbol|super lig|\bgol|derbi|teknik direktor|\bfk\b|\bsk\b|bonservis|penalti|\bvar\b|sampiyonlar ligi|1\. lig|milli takim/
+const TRAFIK = /trafige kapa|ulasima kapa|yol kapandi|akaryakit|benzin|motorin|kopru ve otoyol|ucus iptal|seferler iptal|trafik yogunlugu|toplu tasima/
+const MEVZUAT = /resmi gazete|yonetmelik|yururluge gir|asgari ucret|memur zammi|harc|kanun teklifi/
 const HAVA = /meteoroloji|hava durumu|kar yagis|saganak|yagmur|firtina|sicak hava|hava sicaklig|derece|kuvvetli ruzgar|lodos|don olay|kar kalinlig/
 
 /** Haberin kalıp kategorileri (öncelik sırasıyla). Kategori ve başlık / özetten. */
@@ -202,11 +321,50 @@ export function kalipCatsFor(s: { categoryId?: string | null; headline?: string 
   if (/spor|basketbol|voleybol|tenis|atletizm|gures|motor|yuzme/.test(cc)) add('spor')
   if (/ekonomi|finans|borsa|piyasa|kripto|doviz|altin/.test(cc)) add('ekonomi')
   if (/meteoroloji|hava/.test(cc) || (!out.length && HAVA.test(t) && !/spor|ekonomi/.test(cc))) add('meteo')
+  if (/siyaset|politika|secim/.test(cc)) add('siyaset')
+  if (/magazin|muzik|sinema|dizi|televizyon/.test(cc)) add('magazin')
+  if (/^(dunya|kibris|dis-haber)/.test(cc)) add('dunya')
+  if (/saglik/.test(cc)) add('saglik')
+  if (/egitim/.test(cc) || /\b(yks|lgs|kpss|okullar tatil|karne|meb)\b/.test(t)) add('egitim')
+  if (/trafik|ulasim/.test(cc) || TRAFIK.test(t)) add('trafik')
+  if (/mevzuat|resmi-gazete/.test(cc) || MEVZUAT.test(t)) add('mevzuat')
   if (local) add('yerel')
   return out
 }
 
 const SUB_RULES: Record<KalipCat, Array<[string, RegExp]>> = {
+  siyaset: [
+    ['anket', /anket|oy orani|bugun secim olsa/], ['oylama', /kabul oyu|ret oyu|oylama|yasalasti/], ['yerel', /belediye|baskan|meclis uyesi|il genel meclisi/],
+    ['yorum', /yorum|analiz|neden onemli/], ['surec', /takvim|surec|adim adim/],
+  ],
+  magazin: [
+    ['vefat', /hayatini kaybetti|vefat|son yolculug|toprag/], ['hastalik', /yogun bakim|hastaneye kaldirildi|tedavi|ameliyat/],
+    ['sinema', /film|vizyon|gise|fragman|sinema/], ['dizi', /dizi|bolum|sezon finali|kanal/], ['konser', /konser|turne|sahne/],
+    ['etkinlik', /gala|kirmizi hali|odul toreni|festival|etkinlik/], ['influencer', /influencer|icerik uretici|takipci|sosyal medya/],
+  ],
+  dunya: [
+    ['sondakika', /son dakika/], ['turkiye', /turkiye'?yi|turkiye'?ye etki|turkiye'?ye/], ['kriz', /kriz|catisma|protesto|saldiri|savas/],
+    ['diplomasi', /zirve|gorusme|disisleri|diplomasi|anlasma imzala/], ['bolge', /sinir|bolge/],
+  ],
+  saglik: [
+    ['ilac', /geri cagir|toplatil|seri/], ['salgin', /vaka|salgin|basvuru sayisi/], ['asi', /asi takvimi|asisi|asilama/],
+    ['hizmet', /hastane|poliklinik|hizmete gir|yatakli/], ['uzman', /uzman|prof|doc\. dr|dr\./], ['hastalik', /belirti|hastalik|grip|enfeksiyon/],
+    ['yasam', /oneri|beslenme|uyku|yuruyus/], ['hassas', /organ bagis|bagisla/],
+  ],
+  egitim: [
+    ['tatil', /okullar tatil|tatil edildi/], ['tercih', /tercih/], ['burs', /burs|kyk|kredi/], ['kayit', /kayit|basvuru/],
+    ['takvim', /karne|yariyil|ders yili/], ['sinav', /yks|lgs|kpss|sinav/], ['degisiklik', /mufredat|yeni sistem|degisti/],
+    ['politika', /bakan/], ['ogrenci', /birincisi|basari|odul/],
+  ],
+  trafik: [
+    ['akaryakit', /akaryakit|benzin|motorin|lpg/], ['ucret', /kopru|otoyol|gecis ucret/], ['hava', /ucus|havalimani|sefer.*iptal/],
+    ['yol', /kapandi|kapatildi|ulasima kapa/], ['toplu', /metro|otobus|marmaray|toplu tasima|vapur/], ['yogunluk', /yogunluk|bayram trafigi|yogun/],
+    ['rota', /alternatif|guzergah/], ['canli', /canli/],
+  ],
+  mevzuat: [
+    ['maas', /asgari ucret|memur zammi|maas/], ['hesap', /hesapla|ne kadar olacak/], ['harc', /harc|ceza tutar|para cezasi/],
+    ['yururluk', /yururluge girecek|yururluk/], ['surec', /yasalasma|komisyon|genel kurul/], ['kapsam', /yararlanacak|kapsam/], ['resmi', /resmi gazete|yonetmelik/],
+  ],
   asayis: [
     ['cinayet', /cinayet|oldurul|oldurdu|katil|silahli saldiri|bicakli saldiri|olu bulundu|cesedi/],
     ['kaza', /kaza|carpis|devril|sarampol|zincirleme/],
