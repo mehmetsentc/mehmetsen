@@ -2,13 +2,14 @@
 
 import type { ReactNode } from 'react'
 import { useEffect, useState } from 'react'
-import { ExternalLink, Loader2, MessageSquare, MessagesSquare, AlertTriangle, RefreshCw, Instagram, Facebook } from 'lucide-react'
+import { ExternalLink, Loader2, MessageSquare, MessagesSquare, AlertTriangle, RefreshCw, Instagram, Facebook, Webhook } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { auth } from '@/lib/firebase/auth'
 import { cn } from '@/lib/utils'
 import type { SocialAccountStat } from '@/app/api/admin/social-platform-stats/route'
 
 const API = '/api/admin/social-platform-stats'
+const WEBHOOK_REGISTER_API = '/api/admin/meta-webhook-register'
 
 async function fetchStats(): Promise<{ accounts: SocialAccountStat[]; webhookConfigured: boolean }> {
   const token = (await auth.currentUser?.getIdToken()) ?? ''
@@ -47,11 +48,23 @@ function Badge({ count, variant }: { count: number; variant: 'red' | 'blue' | 's
   return <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-bold', cls)}>{count}</span>
 }
 
+async function registerWebhook(): Promise<void> {
+  const token = (await auth.currentUser?.getIdToken()) ?? ''
+  const res = await fetch(WEBHOOK_REGISTER_API, { method: 'POST', headers: { Authorization: `Bearer ${token}` } })
+  const data = await res.json() as { ok?: boolean; results?: Array<{ object: string; ok: boolean; error?: string }>; error?: string }
+  if (data.error) throw new Error(data.error)
+  const results = data.results ?? []
+  const failed = results.filter((r) => !r.ok)
+  if (failed.length === 0) return
+  throw new Error(failed.map((r) => `${r.object}: ${r.error}`).join(' | '))
+}
+
 export function SocialPlatformPanel() {
   const [data, setData] = useState<{ accounts: SocialAccountStat[]; webhookConfigured: boolean } | null>(null)
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState<'all' | 'pending'>('all')
   const [query, setQuery] = useState('')
+  const [registering, setRegistering] = useState(false)
 
   const load = () => {
     setLoading(true)
@@ -59,6 +72,14 @@ export function SocialPlatformPanel() {
       .then(setData)
       .catch((e: Error) => toast.error(e.message))
       .finally(() => setLoading(false))
+  }
+
+  const handleRegisterWebhook = () => {
+    setRegistering(true)
+    registerWebhook()
+      .then(() => toast.success('Meta webhook başarıyla kaydedildi (page + instagram)'))
+      .catch((e: Error) => toast.error(`Webhook kaydı başarısız: ${e.message}`))
+      .finally(() => setRegistering(false))
   }
 
   useEffect(load, [])
@@ -119,6 +140,16 @@ export function SocialPlatformPanel() {
         </button>
         <button type="button" onClick={load} disabled={loading} className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50" aria-label="Yenile">
           <RefreshCw className={cn('h-4 w-4', loading && 'animate-spin')} aria-hidden />
+        </button>
+        <button
+          type="button"
+          onClick={handleRegisterWebhook}
+          disabled={registering}
+          title="Meta Graph API üzerinden callback URL kaydeder (page + instagram)"
+          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-violet-200 bg-violet-50 px-3 text-sm font-semibold text-violet-800 hover:bg-violet-100 disabled:opacity-50"
+        >
+          {registering ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Webhook className="h-4 w-4" aria-hidden />}
+          Webhook Kayıt
         </button>
       </div>
 
