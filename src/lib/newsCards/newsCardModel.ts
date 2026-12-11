@@ -43,6 +43,8 @@ export type NewsCardContent = {
   source: string
   imageUrl: string | null
   note: string
+  /** manset şablonu için tema kimliği (CARD_THEMES anahtarı) */
+  theme?: string
 }
 
 const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık']
@@ -251,6 +253,8 @@ export function applyCardEdits(c: NewsCardContent, e: unknown): NewsCardContent 
   }
   const imageUrl = s(o.imageUrl, 2048)
   if (imageUrl) out.imageUrl = imageUrl
+  const theme = s(o.theme, 40)
+  if (theme) out.theme = theme
   if (Array.isArray(o.facts)) {
     out.facts = o.facts
       .map((x) => (x && typeof x === 'object' ? { value: s((x as Record<string, unknown>).value, 16) ?? '', label: s((x as Record<string, unknown>).label, 120) ?? '' } : null))

@@ -3,7 +3,7 @@
 /**
  * /admin/social/gorsel — Post Kartı Stüdyosu
  *
- * Canva-like arayüz: haber seç → stil + boyut seç → kart üret → paylaş.
+ * Canva-like arayüz: haber seç → tema + boyut seç → kart üret → paylaş.
  * Backend: /api/admin/news/[id]/cards (GET bilgi, POST render/share)
  */
 
@@ -11,7 +11,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { collection, query, where, orderBy, limit, getDocs } from 'firebase/firestore'
 import { db } from '@/lib/firebase/firestore'
 import { auth } from '@/lib/firebase/auth'
-import { ChevronDown, Download, ImageIcon, Layers, Loader2, RefreshCw, Send, X } from 'lucide-react'
+import { ChevronDown, Download, ImageIcon, Layers, Loader2, RefreshCw, Send, Sparkles } from 'lucide-react'
 import type { CardAspect } from '@/lib/newsCards/newsCardRender'
 import type { NewsCardContent, NewsCardTemplate } from '@/lib/newsCards/newsCardModel'
 
@@ -31,6 +31,63 @@ const CAT_LABEL: Record<string, string> = {
   asayis: 'Asayiş',
 }
 
+// ── Tema tanımları (newsCardRender.ts CARD_THEMES ile eşleşmeli) ─────────────
+type ThemeId = string
+interface ThemeMeta {
+  id: ThemeId
+  label: string
+  desc: string
+  g1: string   // gradient üst (CSS)
+  g2: string   // gradient alt (CSS)
+  accent: string
+  topBand?: string
+  leftStrip?: string
+  grayscale?: boolean
+  tint?: string
+  group: string
+}
+
+const THEMES: ThemeMeta[] = [
+  // ── Haberler
+  { id: 'haber',      label: 'Haber',        desc: 'Lacivert gradient',       g1: 'rgba(0,0,0,0)',     g2: 'rgba(7,21,58,0.95)',   accent: '#D91B1B',  group: 'Haberler' },
+  { id: 'sondakika',  label: 'Son Dakika',   desc: 'Kırmızı üst bant',        g1: 'rgba(0,0,0,0)',     g2: 'rgba(0,0,0,0.90)',     accent: '#e31b23',  topBand: '#e31b23', group: 'Haberler' },
+  { id: 'dunya',      label: 'Dünya',        desc: 'Derin mavi',               g1: 'rgba(0,0,0,0)',     g2: 'rgba(5,30,100,0.93)',  accent: '#1D4ED8',  group: 'Haberler' },
+  { id: 'siyaset',    label: 'Siyaset',      desc: 'Mor zemin',                g1: 'rgba(0,0,0,0)',     g2: 'rgba(40,5,80,0.93)',   accent: '#4C1D95',  group: 'Haberler' },
+  // ── Asayiş / Olay
+  { id: 'asayis',     label: 'Asayiş',       desc: 'Koyu mavi + şerit',        g1: 'rgba(0,0,0,0)',     g2: 'rgba(5,10,30,0.96)',   accent: '#1E3A8A',  leftStrip: '#1E3A8A', group: 'Asayiş / Olay' },
+  { id: 'kaza-olum',  label: 'Kaza / Ölüm',  desc: 'Gri tonlu fotoğraf',       g1: 'rgba(0,0,0,0)',     g2: 'rgba(0,0,0,0.95)',     accent: '#374151',  grayscale: true, group: 'Asayiş / Olay' },
+  { id: 'anma',       label: 'Anma / Vefat', desc: 'Siyah + gri ton',          g1: 'rgba(10,10,10,0)',  g2: 'rgba(10,10,10,0.95)',  accent: '#52525B',  grayscale: true, group: 'Asayiş / Olay' },
+  // ── Etkinlik / Kültür
+  { id: 'etkinlik',   label: 'Etkinlik',     desc: 'Fuşya alt gradient',       g1: 'rgba(0,0,0,0)',     g2: 'rgba(88,10,60,0.93)',  accent: '#BE185D',  tint: 'rgba(190,24,93,0.18)', group: 'Etkinlik / Kültür' },
+  { id: 'sinema',     label: 'Sinema',       desc: 'Mor sinema tonu',           g1: 'rgba(0,0,0,0)',     g2: 'rgba(60,5,80,0.93)',   accent: '#7E22CE',  tint: 'rgba(192,132,252,0.15)', group: 'Etkinlik / Kültür' },
+  { id: 'kultur',     label: 'Kültür / Tiyatro', desc: 'Koyu mor',             g1: 'rgba(0,0,0,0)',     g2: 'rgba(70,10,120,0.92)', accent: '#7E22CE',  group: 'Etkinlik / Kültür' },
+  { id: 'magazin',    label: 'Magazin',      desc: 'Pembe gradient',           g1: 'rgba(0,0,0,0)',     g2: 'rgba(80,5,50,0.92)',   accent: '#BE185D',  tint: 'rgba(244,114,182,0.15)', group: 'Etkinlik / Kültür' },
+  // ── Sağlık / Bilim
+  { id: 'saglik',     label: 'Sağlık',       desc: 'Yeşil-teal tonu',          g1: 'rgba(0,0,0,0)',     g2: 'rgba(5,80,70,0.93)',   accent: '#0F766E',  tint: 'rgba(45,212,191,0.12)', group: 'Sağlık / Bilim' },
+  { id: 'bilgi',      label: 'Bilgi / Teknoloji', desc: 'İndigo zemin',        g1: 'rgba(0,0,0,0)',     g2: 'rgba(15,20,80,0.93)',  accent: '#4338CA',  group: 'Sağlık / Bilim' },
+  { id: 'hava',       label: 'Hava Durumu',  desc: 'Mavi gök tonu',            g1: 'rgba(0,0,0,0)',     g2: 'rgba(2,30,65,0.92)',   accent: '#0369A1',  tint: 'rgba(56,189,248,0.12)', group: 'Sağlık / Bilim' },
+  // ── Ekonomi / Yaşam
+  { id: 'ekonomi',    label: 'Ekonomi',      desc: 'Altın-kahve tonu',         g1: 'rgba(0,0,0,0)',     g2: 'rgba(40,25,5,0.95)',   accent: '#B45309',  group: 'Ekonomi / Yaşam' },
+  { id: 'spor',       label: 'Spor',         desc: 'Yeşil + sol şerit',        g1: 'rgba(0,0,0,0)',     g2: 'rgba(5,40,15,0.95)',   accent: '#15803D',  leftStrip: '#15803D', group: 'Ekonomi / Yaşam' },
+  { id: 'tarim',      label: 'Tarım',        desc: 'Toprak yeşili',            g1: 'rgba(0,0,0,0)',     g2: 'rgba(15,45,5,0.95)',   accent: '#4D7C0F',  group: 'Ekonomi / Yaşam' },
+]
+
+// Kategori → önerilen tema
+const CAT_THEME: Record<string, ThemeId> = {
+  sondakika: 'sondakika', asayis: 'asayis', kaza: 'kaza-olum', anma: 'anma', vefat: 'anma',
+  etkinlik: 'etkinlik', festival: 'etkinlik', konser: 'etkinlik', tiyatro: 'kultur',
+  sinema: 'sinema', saglik: 'saglik', ekonomi: 'ekonomi', finans: 'ekonomi', borsa: 'ekonomi',
+  spor: 'spor', futbol: 'spor', basketbol: 'spor', voleybol: 'spor',
+  magazin: 'magazin', teknoloji: 'bilgi', bilim: 'bilgi', egitim: 'bilgi',
+  dunya: 'dunya', siyaset: 'siyaset', tarim: 'tarim', hava: 'hava',
+  kultur: 'kultur', 'kultur-sanat': 'kultur',
+}
+
+function suggestTheme(categoryId: string): ThemeId {
+  const c = categoryId.toLocaleLowerCase('tr-TR').replace(/[ğ]/g, 'g').replace(/[ı]/g, 'i').replace(/[ş]/g, 's').replace(/[ü]/g, 'u').replace(/[ö]/g, 'o').replace(/[ç]/g, 'c')
+  return CAT_THEME[c] ?? 'haber'
+}
+
 // ── Tipler ───────────────────────────────────────────────────────────────────
 interface NewsRow {
   id: string
@@ -41,8 +98,6 @@ interface NewsRow {
   slug?: string
 }
 
-type PostStyle = 'klasik' | 'lacivert' | 'cerceve' | 'minimal' | 'dramatik'
-
 interface AccountOption {
   accountId: string
   platform: 'instagram' | 'facebook'
@@ -50,19 +105,6 @@ interface AccountOption {
   username: string | null
   selectable: boolean
   reason: string | null
-}
-
-// ── Stil metadata ────────────────────────────────────────────────────────────
-const STYLES: { id: PostStyle; label: string; desc: string }[] = [
-  { id: 'klasik',   label: 'Klasik',   desc: 'Tam fotoğraf · gradient' },
-  { id: 'lacivert', label: 'Lacivert', desc: 'Fotoğraf + panel' },
-  { id: 'cerceve',  label: 'Çerçeve',  desc: 'Bordür + kırmızı band' },
-  { id: 'minimal',  label: 'Minimal',  desc: 'Beyaz zemin' },
-  { id: 'dramatik', label: 'Dramatik', desc: 'Koyu overlay' },
-]
-// Şimdilik tüm stiller manset şablonuna map oluyor (ileri versiyonda ayrı template)
-const STYLE_TO_TEMPLATE: Record<PostStyle, NewsCardTemplate> = {
-  klasik: 'manset', lacivert: 'manset', cerceve: 'manset', minimal: 'manset', dramatik: 'manset',
 }
 
 const ASPECTS: { id: CardAspect; label: string; w: number; h: number }[] = [
@@ -75,14 +117,11 @@ const ASPECTS: { id: CardAspect; label: string; w: number; h: number }[] = [
 function NahaberLogoSvg({ size = 28 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 100 100" fill="none">
-      {/* N harfi */}
       <rect x="6" y="10" width="14" height="60" rx="3" fill="white"/>
       <polygon points="20,10 34,70 48,10" fill="white"/>
       <rect x="34" y="10" width="14" height="60" rx="3" fill="white"/>
-      {/* Konuşma balonu */}
       <rect x="52" y="22" width="44" height="38" rx="8" fill="#D91B1B"/>
       <polygon points="62,60 56,72 70,60" fill="#D91B1B"/>
-      {/* 3 beyaz çizgi */}
       <rect x="60" y="31" width="28" height="4" rx="2" fill="white"/>
       <rect x="60" y="40" width="22" height="4" rx="2" fill="white"/>
       <rect x="60" y="49" width="25" height="4" rx="2" fill="white"/>
@@ -90,64 +129,54 @@ function NahaberLogoSvg({ size = 28 }: { size?: number }) {
   )
 }
 
-// ── Stil thumbnail SVG'leri ───────────────────────────────────────────────────
-function StyleThumb({ style, aspect, imageUrl, title }: { style: PostStyle; aspect: CardAspect; imageUrl?: string; title?: string }) {
-  const W = 72
-  const H = aspect === '9:16' ? 128 : aspect === '1:1' ? 72 : 90
-  const IMG_H = style === 'lacivert' ? H * 0.52 : H
+// ── Tema thumbnail SVG ────────────────────────────────────────────────────────
+function ThemeThumb({ th, aspect, imageUrl }: { th: ThemeMeta; aspect: CardAspect; imageUrl?: string }) {
+  const W = 68
+  const H = aspect === '9:16' ? 120 : aspect === '1:1' ? 68 : 85
+  const gradId = `tg_${th.id.replace(/-/g, '_')}`
+  const tintId = `tt_${th.id.replace(/-/g, '_')}`
 
-  if (style === 'klasik') return (
-    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ display: 'block' }}>
-      {imageUrl && <image href={imageUrl} x="0" y="0" width={W} height={H} preserveAspectRatio="xMidYMid slice"/>}
-      <rect x="0" y={H * 0.45} width={W} height={H * 0.55} fill="url(#g1)"/>
-      <defs><linearGradient id="g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#000" stopOpacity="0"/><stop offset="100%" stopColor="#07153A" stopOpacity="0.92"/></linearGradient></defs>
-      <text x="5" y={H - 18} fontSize="7" fontWeight="bold" fill="white" fontFamily="sans-serif">{(title ?? 'Başlık').slice(0, 22)}</text>
-      <rect x="5" y={H - 12} width="22" height="6" rx="1" fill="#D91B1B"/>
-      <text x="6" y={H - 7} fontSize="4" fill="white" fontFamily="sans-serif">NaHaber</text>
-    </svg>
-  )
-  if (style === 'lacivert') return (
-    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ display: 'block' }}>
-      {imageUrl && <image href={imageUrl} x="0" y="0" width={W} height={IMG_H} preserveAspectRatio="xMidYMid slice"/>}
-      <rect x="0" y={IMG_H} width={W} height={H - IMG_H} fill="#07153A"/>
-      <text x="5" y={IMG_H + 14} fontSize="6.5" fontWeight="bold" fill="white" fontFamily="sans-serif">{(title ?? 'Başlık').slice(0, 20)}</text>
-      <rect x="5" y={H - 10} width="18" height="5" rx="1" fill="#D91B1B"/>
-      <text x="6" y={H - 6} fontSize="3.5" fill="white" fontFamily="sans-serif">NaHaber</text>
-    </svg>
-  )
-  if (style === 'cerceve') return (
-    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ display: 'block' }}>
-      <rect x="0" y="0" width={W} height={H} fill="#07153A"/>
-      {imageUrl && <image href={imageUrl} x="5" y="12" width={W - 10} height={H - 36} preserveAspectRatio="xMidYMid slice"/>}
-      <rect x="0" y={H - 20} width={W} height="20" fill="#D91B1B"/>
-      <text x={W / 2} y={H - 8} fontSize="6" fontWeight="bold" fill="white" fontFamily="sans-serif" textAnchor="middle">NaHaber</text>
-      <rect x="5" y="4" width="34" height="7" rx="1" fill="none" stroke="white" strokeWidth="0.5"/>
-      <text x="22" y="9" fontSize="4.5" fontWeight="bold" fill="white" fontFamily="sans-serif" textAnchor="middle">{(title ?? 'MANŞET').slice(0, 14)}</text>
-    </svg>
-  )
-  if (style === 'minimal') return (
-    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ display: 'block' }}>
-      <rect x="0" y="0" width={W} height={H} fill="white"/>
-      <rect x="0" y="0" width={W} height="8" fill="#07153A"/>
-      {imageUrl && <image href={imageUrl} x="4" y="10" width={W - 8} height={H * 0.48} preserveAspectRatio="xMidYMid slice"/>}
-      <text x="5" y={H * 0.65} fontSize="6.5" fontWeight="bold" fill="#07153A" fontFamily="sans-serif">{(title ?? 'Başlık').slice(0, 20)}</text>
-      <rect x="5" y={H - 10} width={W - 10} height="1" fill="#07153A" opacity="0.3"/>
-      <text x="5" y={H - 4} fontSize="4" fill="#07153A" fontFamily="sans-serif">nahaber.com</text>
-    </svg>
-  )
-  // dramatik
   return (
     <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ display: 'block' }}>
-      {imageUrl && <image href={imageUrl} x="0" y="0" width={W} height={H} preserveAspectRatio="xMidYMid slice"/>}
-      <rect x="0" y="0" width={W} height={H} fill="#000" opacity="0.62"/>
-      <rect x="0" y="0" width="8" height={H} fill="#D91B1B"/>
-      <text x="14" y={H / 2 + 5} fontSize="7" fontWeight="bold" fill="white" fontFamily="sans-serif">{(title ?? 'Başlık').slice(0, 20)}</text>
-      <text x="14" y={H - 10} fontSize="4" fill="rgba(255,255,255,0.7)" fontFamily="sans-serif">NaHaber</text>
+      <defs>
+        <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="30%" stopColor={th.g1}/>
+          <stop offset="100%" stopColor={th.g2}/>
+        </linearGradient>
+        {th.tint && (
+          <radialGradient id={tintId} cx="1" cy="0" r="0.7">
+            <stop offset="0%" stopColor={th.tint}/>
+            <stop offset="100%" stopColor="rgba(0,0,0,0)"/>
+          </radialGradient>
+        )}
+      </defs>
+      {/* fotoğraf zemin */}
+      {imageUrl
+        ? <image href={imageUrl} x="0" y="0" width={W} height={H} preserveAspectRatio="xMidYMid slice" style={th.grayscale ? { filter: 'grayscale(100%) brightness(0.6)' } : undefined}/>
+        : <rect x="0" y="0" width={W} height={H} fill="#1a1a1a"/>
+      }
+      {/* tint */}
+      {th.tint && <rect x="0" y="0" width={W} height={H} fill={`url(#${tintId})`}/>}
+      {/* üst bant */}
+      {th.topBand && <rect x="0" y="0" width={W} height="12" fill={th.topBand}/>}
+      {/* gradient overlay */}
+      <rect x="0" y="0" width={W} height={H} fill={`url(#${gradId})`}/>
+      {/* sol şerit */}
+      {th.leftStrip && <rect x="0" y="0" width="5" height={H} fill={th.leftStrip}/>}
+      {/* kicker kutu */}
+      <rect x={th.leftStrip ? 9 : 5} y={H * 0.56} width="28" height="10" rx="2" fill={th.accent}/>
+      <text x={th.leftStrip ? 11 : 7} y={H * 0.56 + 7.5} fontSize="4.5" fontWeight="bold" fill="#fff" fontFamily="sans-serif">KIKER</text>
+      {/* başlık satırı */}
+      <rect x={th.leftStrip ? 9 : 5} y={H * 0.56 + 13} width={W - (th.leftStrip ? 18 : 10)} height="4" rx="1" fill="rgba(255,255,255,0.85)"/>
+      <rect x={th.leftStrip ? 9 : 5} y={H * 0.56 + 20} width={W - (th.leftStrip ? 28 : 20)} height="4" rx="1" fill="rgba(255,255,255,0.65)"/>
+      {/* logo alanı */}
+      <circle cx={W - 7} cy={H - 7} r="4" fill="rgba(0,0,0,0.5)"/>
+      <text x={W - 10} y={H - 4} fontSize="3.5" fill="white" fontFamily="sans-serif">N</text>
     </svg>
   )
 }
 
-// ── Auth token yardımcısı ────────────────────────────────────────────────────
+// ── Auth token ───────────────────────────────────────────────────────────────
 async function getToken(): Promise<string | null> {
   const user = auth.currentUser
   if (!user) return null
@@ -171,31 +200,27 @@ async function downloadImage(url: string, filename: string) {
 
 // ── Ana bileşen ──────────────────────────────────────────────────────────────
 export default function PostKartiStudioPage() {
-  // Haber listesi
   const [articles, setArticles] = useState<NewsRow[]>([])
   const [listLoading, setListLoading] = useState(true)
   const [catFilter, setCatFilter] = useState('all')
 
-  // Seçimler
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [selectedStyle, setSelectedStyle] = useState<PostStyle>('klasik')
+  const [selectedTheme, setSelectedTheme] = useState<ThemeId>('haber')
   const [selectedAspect, setSelectedAspect] = useState<CardAspect>('4:5')
+  const [suggestedTheme, setSuggestedTheme] = useState<ThemeId | null>(null)
 
-  // Backend verisi
   const [cardInfo, setCardInfo] = useState<{ content: NewsCardContent; accounts: AccountOption[]; suggested: NewsCardTemplate } | null>(null)
   const [infoLoading, setInfoLoading] = useState(false)
 
-  // Render sonucu
   const [renderResult, setRenderResult] = useState<{ key: string; urls: string[]; allKeys?: string[] } | null>(null)
   const [rendering, setRendering] = useState(false)
   const [renderError, setRenderError] = useState<string | null>(null)
+  const [previewIndex, setPreviewIndex] = useState(0)
 
-  // Paylaşım
   const [selectedAccount, setSelectedAccount] = useState<string>('')
   const [sharing, setSharing] = useState(false)
   const [shareMsg, setShareMsg] = useState<{ ok: boolean; text: string } | null>(null)
 
-  // Haber listesini yükle
   async function loadArticles() {
     setListLoading(true)
     try {
@@ -228,7 +253,6 @@ export default function PostKartiStudioPage() {
 
   useEffect(() => { void loadArticles() }, [])
 
-  // Haber seçilince kart bilgisini getir
   const fetchCardInfo = useCallback(async (newsId: string) => {
     setInfoLoading(true)
     setCardInfo(null)
@@ -236,6 +260,7 @@ export default function PostKartiStudioPage() {
     setRenderError(null)
     setShareMsg(null)
     setSelectedAccount('')
+    setPreviewIndex(0)
     try {
       const token = await getToken()
       const res = await fetch(`/api/admin/news/${newsId}/cards`, {
@@ -254,27 +279,41 @@ export default function PostKartiStudioPage() {
     if (selectedId) void fetchCardInfo(selectedId)
   }, [selectedId, fetchCardInfo])
 
-  // Boyut veya stil değişince render sonucunu temizle
-  useEffect(() => { setRenderResult(null); setRenderError(null); setShareMsg(null) }, [selectedStyle, selectedAspect])
+  // Haber seçilince kategori bazlı tema öner
+  useEffect(() => {
+    if (!selectedId) return
+    const article = articles.find(a => a.id === selectedId)
+    if (!article) return
+    const suggested = suggestTheme(article.categoryId)
+    setSuggestedTheme(suggested)
+    setSelectedTheme(suggested)
+  }, [selectedId, articles])
 
-  // Kartları üret — çoklu resim varsa her resim için ayrı render (kaydırmalı post)
+  useEffect(() => { setRenderResult(null); setRenderError(null); setShareMsg(null); setPreviewIndex(0) }, [selectedTheme, selectedAspect])
+
   async function handleRender() {
     if (!selectedId) return
     setRendering(true)
     setRenderError(null)
     setRenderResult(null)
     setShareMsg(null)
+    setPreviewIndex(0)
     try {
       const token = await getToken()
-      const template = STYLE_TO_TEMPLATE[selectedStyle]
       const headers = { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }
       const images = selected?.images ?? (selected?.imageUrl ? [selected.imageUrl] : [])
-      // Birden fazla resim varsa her biri için ayrı render (kaydırmalı post)
       const renders: { key: string; url: string }[] = []
+
       for (const img of images.slice(0, 10)) {
         const res = await fetch(`/api/admin/news/${selectedId}/cards`, {
           method: 'POST', headers,
-          body: JSON.stringify({ action: 'render', template, aspect: selectedAspect, signature: { mode: 'nahaber' }, ...(img ? { edits: { imageUrl: img } } : {}) }),
+          body: JSON.stringify({
+            action: 'render',
+            template: 'manset',
+            aspect: selectedAspect,
+            signature: { mode: 'nahaber' },
+            edits: { theme: selectedTheme, ...(img ? { imageUrl: img } : {}) },
+          }),
         })
         const data = await res.json() as { key?: string; urls?: string[]; error?: string; accounts?: AccountOption[] }
         if (!res.ok || !data.key || !data.urls?.[0]) {
@@ -282,27 +321,20 @@ export default function PostKartiStudioPage() {
           break
         }
         renders.push({ key: data.key, url: data.urls[0] })
-        // İlk render'da hesapları güncelle
         if (renders.length === 1 && data.accounts) {
           setCardInfo(prev => prev ? { ...prev, accounts: data.accounts! } : null)
           if (!selectedAccount && data.accounts!.length)
             setSelectedAccount(data.accounts!.find(a => a.selectable)?.accountId ?? '')
         }
-        if (images.length === 0) break
       }
+
       if (renders.length === 0) { setRenderError('Kartlar üretilemedi'); return }
       setRenderResult({ key: renders[0]!.key, urls: renders.map(r => r.url), allKeys: renders.map(r => r.key) })
-      if (first.data.accounts) {
-        setCardInfo(prev => prev ? { ...prev, accounts: first.data.accounts! } : null)
-        if (!selectedAccount && first.data.accounts!.length)
-          setSelectedAccount(first.data.accounts!.find(a => a.selectable)?.accountId ?? '')
-      }
     } finally {
       setRendering(false)
     }
   }
 
-  // Paylaş — çoklu resim varsa her key sırayla paylaşılıp kaydırmalı gönderim oluşturulur
   async function handleShare() {
     if (!selectedId || !renderResult?.key || !selectedAccount) return
     setSharing(true)
@@ -311,20 +343,13 @@ export default function PostKartiStudioPage() {
       const token = await getToken()
       const headers = { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }
       const keys = renderResult.allKeys ?? [renderResult.key]
-      // Çoklu key → tek key'e birleştirme yerine ilk key ile paylaş (backend tüm URL'leri carousel olarak gönderir)
-      // Şimdilik tek key paylaşımı: backend key'in URL'lerini bulur
       const res = await fetch(`/api/admin/news/${selectedId}/cards`, {
         method: 'POST', headers,
         body: JSON.stringify({ action: 'share', key: keys[0], accountId: selectedAccount }),
       })
       const data = await res.json() as { error?: string }
       if (!res.ok) { setShareMsg({ ok: false, text: data.error ?? 'Paylaşım başarısız' }); return }
-      // Kaydırmalı için ek URL'ler varsa bunları da sırayla paylaş (platform destekliyorsa)
-      if (keys.length > 1) {
-        setShareMsg({ ok: true, text: `İlk kart paylaşıldı. ${keys.length - 1} ek kart: Post Kartı Stüdyosu'ndan kaydırmalı gönderi oluşturun.` })
-      } else {
-        setShareMsg({ ok: true, text: 'Paylaşım başarılı!' })
-      }
+      setShareMsg({ ok: true, text: keys.length > 1 ? `İlk kart paylaşıldı. ${keys.length - 1} ek kart: kaydırmalı gönderi için elle ekleyin.` : 'Paylaşım başarılı!' })
     } finally {
       setSharing(false)
     }
@@ -334,19 +359,20 @@ export default function PostKartiStudioPage() {
   const filtered = catFilter === 'all' ? articles : articles.filter((a) => a.categoryId === catFilter)
   const selected = selectedId ? articles.find((a) => a.id === selectedId) : null
   const selectableAccounts = cardInfo?.accounts.filter(a => a.selectable) ?? []
-  const previewUrl = renderResult?.urls[0]
+  const previewUrl = renderResult?.urls[previewIndex]
   const isCarousel = (renderResult?.urls.length ?? 0) > 1
 
-  // Önizleme boyutları (ekran)
   const previewH = selectedAspect === '9:16' ? 420 : selectedAspect === '1:1' ? 280 : 350
   const previewW = selectedAspect === '9:16' ? 236 : selectedAspect === '1:1' ? 280 : 280
+
+  // Temaları gruplara ayır
+  const themeGroups = Array.from(new Map(THEMES.map(t => [t.group, THEMES.filter(tt => tt.group === t.group)])))
 
   return (
     <div className="flex h-[calc(100vh-7rem)] overflow-hidden">
 
       {/* ══ Sol: haber listesi ══════════════════════════════════════════════ */}
       <aside className="flex w-72 shrink-0 flex-col border-r border-[rgb(var(--color-border))]">
-        {/* Başlık */}
         <div className="border-b border-[rgb(var(--color-border))] p-3">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-[rgb(var(--color-text))]">Son 48 Saat</span>
@@ -368,7 +394,6 @@ export default function PostKartiStudioPage() {
           <p className="mt-1.5 text-[10px] text-[rgb(var(--color-muted))]">{filtered.length} haber</p>
         </div>
 
-        {/* Liste */}
         <div className="flex-1 overflow-y-auto">
           {listLoading && <div className="flex justify-center py-6"><Loader2 className="h-5 w-5 animate-spin text-[rgb(var(--color-muted))]"/></div>}
           {!listLoading && filtered.map((a) => (
@@ -410,8 +435,9 @@ export default function PostKartiStudioPage() {
       ) : (
         <div className="flex flex-1 overflow-hidden">
 
-          {/* ── Orta: şablon + boyut seçici ─────────────────────────────── */}
-          <div className="flex w-72 shrink-0 flex-col gap-0 overflow-y-auto border-r border-[rgb(var(--color-border))] p-4">
+          {/* ── Orta: tema + boyut seçici ───────────────────────────────── */}
+          <div className="flex w-80 shrink-0 flex-col overflow-y-auto border-r border-[rgb(var(--color-border))] p-4">
+
             {/* Boyut */}
             <div className="mb-4">
               <p className="mb-2 text-[11px] font-bold uppercase tracking-widest text-[rgb(var(--color-muted))]">Boyut</p>
@@ -432,36 +458,61 @@ export default function PostKartiStudioPage() {
               </p>
             </div>
 
-            {/* Stil */}
+            {/* Tema seçici */}
             <div>
-              <p className="mb-2 text-[11px] font-bold uppercase tracking-widest text-[rgb(var(--color-muted))]">Stil</p>
-              <div className="flex flex-col gap-2">
-                {STYLES.map((s) => {
-                  const thumbW = 72
-                  const thumbH = selectedAspect === '9:16' ? 128 : selectedAspect === '1:1' ? 72 : 90
-                  return (
-                    <button key={s.id} onClick={() => setSelectedStyle(s.id)}
-                      className={`flex items-center gap-3 rounded-xl border p-2.5 text-left transition-all ${
-                        selectedStyle === s.id
-                          ? 'border-blue-500 bg-blue-600/15 ring-1 ring-blue-500/40'
-                          : 'border-white/10 hover:border-white/20 hover:bg-white/5'
-                      }`}>
-                      {/* SVG thumbnail */}
-                      <div className="shrink-0 overflow-hidden rounded-lg" style={{ width: thumbW, height: thumbH }}>
-                        <StyleThumb style={s.id} aspect={selectedAspect} imageUrl={selected?.imageUrl} title={selected?.title}/>
-                      </div>
-                      <div className="min-w-0">
-                        <p className={`text-xs font-bold ${selectedStyle === s.id ? 'text-blue-300' : 'text-[rgb(var(--color-text))]'}`}>{s.label}</p>
-                        <p className="text-[10px] text-[rgb(var(--color-muted))]">{s.desc}</p>
-                      </div>
-                    </button>
-                  )
-                })}
+              <div className="mb-2 flex items-center justify-between">
+                <p className="text-[11px] font-bold uppercase tracking-widest text-[rgb(var(--color-muted))]">Tema</p>
+                {suggestedTheme && suggestedTheme !== selectedTheme && (
+                  <button onClick={() => setSelectedTheme(suggestedTheme)}
+                    className="flex items-center gap-1 rounded-full bg-blue-600/20 px-2 py-0.5 text-[9px] font-semibold text-blue-400 hover:bg-blue-600/30 transition-colors">
+                    <Sparkles className="h-2.5 w-2.5"/>
+                    Önerilen
+                  </button>
+                )}
               </div>
+
+              {themeGroups.map(([group, themes]) => (
+                <div key={group} className="mb-3">
+                  <p className="mb-1.5 text-[9px] font-bold uppercase tracking-widest text-[rgb(var(--color-muted))] opacity-60">{group}</p>
+                  <div className="flex flex-col gap-1.5">
+                    {themes.map((th) => {
+                      const isSelected = selectedTheme === th.id
+                      const isSuggested = suggestedTheme === th.id
+                      return (
+                        <button key={th.id} onClick={() => setSelectedTheme(th.id)}
+                          className={`flex items-center gap-2.5 rounded-xl border p-2 text-left transition-all ${
+                            isSelected
+                              ? 'border-blue-500 bg-blue-600/15 ring-1 ring-blue-500/40'
+                              : 'border-white/10 hover:border-white/20 hover:bg-white/5'
+                          }`}>
+                          {/* SVG thumbnail */}
+                          <div className="shrink-0 overflow-hidden rounded-lg" style={{ width: 68, height: selectedAspect === '9:16' ? 120 : selectedAspect === '1:1' ? 68 : 85 }}>
+                            <ThemeThumb th={th} aspect={selectedAspect} imageUrl={selected?.imageUrl}/>
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <p className={`text-xs font-bold ${isSelected ? 'text-blue-300' : 'text-[rgb(var(--color-text))]'}`}>{th.label}</p>
+                              {isSuggested && <span className="rounded-full bg-blue-600/25 px-1.5 py-0 text-[8px] font-bold text-blue-400">AI</span>}
+                            </div>
+                            <p className="text-[9px] text-[rgb(var(--color-muted))]">{th.desc}</p>
+                            {/* Renk noktalası */}
+                            <div className="mt-1 flex items-center gap-1">
+                              <div className="h-2.5 w-2.5 rounded-full ring-1 ring-white/20" style={{ backgroundColor: th.accent }}/>
+                              {th.topBand && <div className="h-2.5 w-5 rounded ring-1 ring-white/20" style={{ backgroundColor: th.topBand }}/>}
+                              {th.leftStrip && <div className="h-2.5 w-1 rounded ring-1 ring-white/20" style={{ backgroundColor: th.leftStrip }}/>}
+                              {th.grayscale && <span className="text-[8px] text-slate-500">gri ton</span>}
+                            </div>
+                          </div>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              ))}
             </div>
 
             {/* Üret butonu */}
-            <div className="mt-4">
+            <div className="sticky bottom-0 mt-3 bg-[rgb(var(--color-bg))] pb-2 pt-2">
               <button onClick={() => void handleRender()} disabled={rendering || infoLoading}
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#D91B1B] px-4 py-3 text-sm font-bold text-white shadow-lg transition-all hover:bg-red-600 disabled:opacity-50">
                 {rendering ? <Loader2 className="h-4 w-4 animate-spin"/> : <NahaberLogoSvg size={20}/>}
@@ -480,15 +531,20 @@ export default function PostKartiStudioPage() {
               )}
               <div className="min-w-0">
                 <p className="text-sm font-semibold leading-snug text-[rgb(var(--color-text))]">{selected?.title}</p>
-                <span className="mt-1 inline-block rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white"
-                  style={{ backgroundColor: CAT_COLOR[selected?.categoryId ?? ''] ?? '#3b82f6' }}>
-                  {CAT_LABEL[selected?.categoryId ?? ''] ?? selected?.categoryId}
-                </span>
+                <div className="mt-1 flex items-center gap-2">
+                  <span className="inline-block rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white"
+                    style={{ backgroundColor: CAT_COLOR[selected?.categoryId ?? ''] ?? '#3b82f6' }}>
+                    {CAT_LABEL[selected?.categoryId ?? ''] ?? selected?.categoryId}
+                  </span>
+                  <span className="text-[9px] text-[rgb(var(--color-muted))]">
+                    Tema: <span className="font-semibold text-blue-400">{THEMES.find(t => t.id === selectedTheme)?.label}</span>
+                  </span>
+                </div>
               </div>
             </div>
 
-            {/* Önizleme alanı */}
-            <div className="flex flex-1 items-start justify-center gap-6">
+            {/* Önizleme + paneller */}
+            <div className="flex flex-wrap items-start gap-6">
               {/* Kart önizleme */}
               <div className="flex flex-col items-center gap-3">
                 <div className="relative overflow-hidden rounded-xl shadow-2xl shadow-black/60"
@@ -496,25 +552,31 @@ export default function PostKartiStudioPage() {
                   {previewUrl ? (
                     <img src={previewUrl} alt={selected?.title} className="h-full w-full object-cover" key={previewUrl}/>
                   ) : (
-                    <div className="flex h-full flex-col items-center justify-center gap-2 bg-white/5">
-                      <StyleThumb style={selectedStyle} aspect={selectedAspect} imageUrl={selected?.imageUrl} title={selected?.title}/>
+                    <div className="flex h-full flex-col items-center justify-center gap-2 bg-white/5 p-3">
+                      <ThemeThumb th={THEMES.find(t => t.id === selectedTheme) ?? THEMES[0]!} aspect={selectedAspect} imageUrl={selected?.imageUrl}/>
                       <p className="text-[11px] text-[rgb(var(--color-muted))]">Önizleme (örnek)</p>
                     </div>
                   )}
                   <div className="absolute inset-0 rounded-xl ring-1 ring-white/10"/>
                 </div>
 
-                {/* Carousel göstergesi */}
+                {/* Carousel navigasyonu */}
                 {isCarousel && renderResult && (
-                  <div className="flex gap-1.5">
-                    {renderResult.urls.map((url, i) => (
-                      <div key={i} className="h-1.5 w-1.5 rounded-full bg-blue-500 opacity-80"/>
-                    ))}
-                    <span className="ml-1 text-[10px] text-[rgb(var(--color-muted))]">{renderResult.urls.length} kart · kaydırmalı</span>
+                  <div className="flex items-center gap-2">
+                    <button onClick={() => setPreviewIndex(i => Math.max(0, i - 1))} disabled={previewIndex === 0}
+                      className="rounded-full bg-white/10 px-2 py-1 text-xs disabled:opacity-30 hover:bg-white/20">‹</button>
+                    <div className="flex gap-1.5">
+                      {renderResult.urls.map((_, i) => (
+                        <button key={i} onClick={() => setPreviewIndex(i)}
+                          className={`h-2 w-2 rounded-full transition-all ${i === previewIndex ? 'bg-blue-500 scale-110' : 'bg-white/30 hover:bg-white/60'}`}/>
+                      ))}
+                    </div>
+                    <button onClick={() => setPreviewIndex(i => Math.min((renderResult.urls.length - 1), i + 1))} disabled={previewIndex === renderResult.urls.length - 1}
+                      className="rounded-full bg-white/10 px-2 py-1 text-xs disabled:opacity-30 hover:bg-white/20">›</button>
+                    <span className="ml-1 text-[10px] text-[rgb(var(--color-muted))]">{previewIndex + 1}/{renderResult.urls.length}</span>
                   </div>
                 )}
 
-                {/* İndirme */}
                 {previewUrl && (
                   <button onClick={() => void downloadImage(previewUrl, `nahaber-post-${selected?.slug ?? selectedId}.jpg`)}
                     className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/8 px-3 py-1.5 text-xs font-medium text-[rgb(var(--color-text))] hover:bg-white/15 transition-colors">
@@ -524,9 +586,8 @@ export default function PostKartiStudioPage() {
                 )}
               </div>
 
-              {/* Sağ: bilgi + paylaşım */}
+              {/* Bilgi + paylaşım paneli */}
               <div className="flex w-72 shrink-0 flex-col gap-4">
-                {/* İçerik bilgisi */}
                 {infoLoading && <div className="flex justify-center py-4"><Loader2 className="h-5 w-5 animate-spin text-[rgb(var(--color-muted))]"/></div>}
 
                 {cardInfo && !infoLoading && (
@@ -545,7 +606,7 @@ export default function PostKartiStudioPage() {
                       )}
                       {cardInfo.content.kicker && (
                         <div>
-                          <label className="text-[10px] text-[rgb(var(--color-muted))]">Kategori</label>
+                          <label className="text-[10px] text-[rgb(var(--color-muted))]">Kicker</label>
                           <p className="mt-0.5 text-xs text-[rgb(var(--color-text))]">{cardInfo.content.kicker}</p>
                         </div>
                       )}
@@ -553,17 +614,14 @@ export default function PostKartiStudioPage() {
                   </div>
                 )}
 
-                {/* Render durumu */}
                 {renderResult && (
                   <div className="rounded-xl border border-green-500/30 bg-green-500/10 p-3">
                     <p className="text-[11px] font-semibold text-green-400">
-                      ✓ {renderResult.urls.length} kart hazır
-                      {renderResult.urls.length > 1 && ' · kaydırmalı'}
+                      ✓ {renderResult.urls.length} kart hazır{renderResult.urls.length > 1 ? ' · kaydırmalı' : ''}
                     </p>
                   </div>
                 )}
 
-                {/* Paylaşım */}
                 {renderResult && (
                   <div className="rounded-xl border border-white/10 bg-white/5 p-4">
                     <p className="mb-3 text-[11px] font-bold uppercase tracking-widest text-[rgb(var(--color-muted))]">Paylaş</p>
@@ -586,7 +644,6 @@ export default function PostKartiStudioPage() {
                           <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[rgb(var(--color-muted))]"/>
                         </div>
 
-                        {/* Carousel uyarısı */}
                         {isCarousel && selectedAccount && (() => {
                           const acc = cardInfo?.accounts.find(a => a.accountId === selectedAccount)
                           return acc?.platform === 'facebook' ? (
@@ -613,7 +670,6 @@ export default function PostKartiStudioPage() {
                   </div>
                 )}
 
-                {/* Yeni kart bağlantısı */}
                 {renderResult && (
                   <div className="rounded-xl border border-white/10 bg-white/5 p-3">
                     <p className="mb-2 text-[11px] font-bold uppercase tracking-widest text-[rgb(var(--color-muted))]">Kart URL'leri</p>

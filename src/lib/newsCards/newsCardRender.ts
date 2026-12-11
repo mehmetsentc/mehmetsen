@@ -339,19 +339,135 @@ function rakam(e: Env) {
 }
 
 // ── Manşet ──────────────────────────────────────────────────────────────────
+// ── Manşet tema paleti ──────────────────────────────────────────────────────
+type MansetTh = {
+  g1: string; g2: string   // gradient üst/alt renk (rgba)
+  accent: string            // kicker kutu rengi
+  topBand?: string          // üst renkli bant (son dakika vb.)
+  topBandText?: string      // üst banttaki sabit metin
+  leftStrip?: string        // sol dikey şerit
+  bottomBand?: string       // alt sabit bant
+  grayscale?: boolean       // fotoğraf gri tonlu
+  tint?: string             // üst sağ köşe renk lekesi (rgba)
+  kickerFg?: string         // kicker yazı rengi (varsayılan #fff)
+  headlineFg?: string       // başlık rengi (varsayılan #fff)
+}
+
+export const CARD_THEMES: Record<string, MansetTh> = {
+  haber:        { g1: 'rgba(0,0,0,0)',       g2: 'rgba(7,21,58,0.95)',    accent: '#D91B1B' },
+  sondakika:    { g1: 'rgba(0,0,0,0)',       g2: 'rgba(0,0,0,0.90)',      accent: '#e31b23', topBand: '#e31b23', topBandText: 'SON DAKİKA' },
+  asayis:       { g1: 'rgba(0,0,0,0)',       g2: 'rgba(5,10,30,0.96)',    accent: '#1E3A8A', leftStrip: '#1E3A8A' },
+  'kaza-olum':  { g1: 'rgba(0,0,0,0)',       g2: 'rgba(0,0,0,0.95)',      accent: '#374151', grayscale: true },
+  anma:         { g1: 'rgba(10,10,10,0)',     g2: 'rgba(10,10,10,0.95)',   accent: '#52525B', grayscale: true, bottomBand: '#111111' },
+  etkinlik:     { g1: 'rgba(0,0,0,0)',       g2: 'rgba(88,10,60,0.93)',   accent: '#BE185D', tint: 'rgba(190,24,93,0.18)' },
+  saglik:       { g1: 'rgba(0,0,0,0)',       g2: 'rgba(5,80,70,0.93)',    accent: '#0F766E', tint: 'rgba(45,212,191,0.12)' },
+  ekonomi:      { g1: 'rgba(0,0,0,0)',       g2: 'rgba(40,25,5,0.95)',    accent: '#B45309' },
+  spor:         { g1: 'rgba(0,0,0,0)',       g2: 'rgba(5,40,15,0.95)',    accent: '#15803D', leftStrip: '#15803D' },
+  magazin:      { g1: 'rgba(0,0,0,0)',       g2: 'rgba(80,5,50,0.92)',    accent: '#BE185D', tint: 'rgba(244,114,182,0.15)' },
+  sinema:       { g1: 'rgba(0,0,0,0)',       g2: 'rgba(60,5,80,0.93)',    accent: '#7E22CE', tint: 'rgba(192,132,252,0.15)' },
+  bilgi:        { g1: 'rgba(0,0,0,0)',       g2: 'rgba(15,20,80,0.93)',   accent: '#4338CA' },
+  dunya:        { g1: 'rgba(0,0,0,0)',       g2: 'rgba(5,30,100,0.93)',   accent: '#1D4ED8' },
+  siyaset:      { g1: 'rgba(0,0,0,0)',       g2: 'rgba(40,5,80,0.93)',    accent: '#4C1D95' },
+  tarim:        { g1: 'rgba(0,0,0,0)',       g2: 'rgba(15,45,5,0.95)',    accent: '#4D7C0F' },
+  kultur:       { g1: 'rgba(0,0,0,0)',       g2: 'rgba(70,10,120,0.92)', accent: '#7E22CE' },
+  hava:         { g1: 'rgba(0,0,0,0)',       g2: 'rgba(2,30,65,0.92)',    accent: '#0369A1', tint: 'rgba(56,189,248,0.12)' },
+}
+
+/** Kategori kimliğinden varsayılan tema döndür */
+export function themeForCategory(categoryId: string): string {
+  const c = categoryId.toLocaleLowerCase('tr-TR')
+  if (c === 'sondakika' || c === 'son-dakika') return 'sondakika'
+  if (c === 'asayis') return 'asayis'
+  if (c === 'kaza' || c === 'olay' || c.includes('kaza')) return 'kaza-olum'
+  if (c === 'anma' || c === 'vefat') return 'anma'
+  if (c === 'etkinlik' || c === 'festival' || c === 'konser' || c === 'tiyatro') return 'etkinlik'
+  if (c === 'sinema') return 'sinema'
+  if (c === 'saglik') return 'saglik'
+  if (c === 'ekonomi' || c === 'finans' || c === 'borsa') return 'ekonomi'
+  if (c === 'spor' || c === 'futbol' || c === 'basketbol' || c === 'voleybol' || c.includes('spor')) return 'spor'
+  if (c === 'magazin') return 'magazin'
+  if (c === 'teknoloji' || c === 'bilim' || c === 'egitim') return 'bilgi'
+  if (c === 'dunya') return 'dunya'
+  if (c === 'siyaset') return 'siyaset'
+  if (c === 'tarim') return 'tarim'
+  if (c === 'kultur' || c === 'kultur-sanat') return 'kultur'
+  if (c === 'hava') return 'hava'
+  return 'haber'
+}
+
 function manset(e: Env) {
-  const { ctx, W, H, pal, c, photo } = e
-  ctx.fillStyle = pal.bg
+  const { ctx, W, H, c, photo } = e
+  const th = CARD_THEMES[(c as NewsCardContent & { theme?: string }).theme ?? 'haber'] ?? CARD_THEMES.haber!
+
+  // Zemin
+  ctx.fillStyle = '#080808'
   ctx.fillRect(0, 0, W, H)
-  if (photo) coverImg(ctx, photo, 0, 0, W, H)
-  const g = ctx.createLinearGradient(0, H * 0.35, 0, H)
-  g.addColorStop(0, 'rgba(0,0,0,0)')
-  g.addColorStop(1, 'rgba(0,0,0,0.92)')
+
+  // Fotoğraf (opsiyonel grayscale filtresi)
+  if (photo) {
+    if (th.grayscale) {
+      ctx.filter = 'grayscale(100%) brightness(0.65)'
+      coverImg(ctx, photo, 0, 0, W, H)
+      ctx.filter = 'none'
+    } else {
+      coverImg(ctx, photo, 0, 0, W, H)
+    }
+  }
+
+  // Renk lekesi — sağ üst köşe
+  if (th.tint) {
+    const tg = ctx.createRadialGradient(W, 0, 0, W, 0, W * 0.7)
+    tg.addColorStop(0, th.tint)
+    tg.addColorStop(1, 'rgba(0,0,0,0)')
+    ctx.fillStyle = tg
+    ctx.fillRect(0, 0, W, H)
+  }
+
+  // Ana gradient overlay (aşağıdan yukarıya)
+  const g = ctx.createLinearGradient(0, H * 0.3, 0, H)
+  g.addColorStop(0, th.g1)
+  g.addColorStop(1, th.g2)
   ctx.fillStyle = g
   ctx.fillRect(0, 0, W, H)
-  rr(ctx, 56, H * 0.56, Math.min(W - 112, 60 + c.kicker.length * 20), 62, 10, pal.accent)
-  txt(ctx, c.kicker, 82, H * 0.56 + 44, 30, FONT_XB, '#fff')
-  fitPara(ctx, c.headline, 56, H * 0.56 + 80, 78, 48, FONT_XB, '#fff', W - 112, 5, 1.12)
+
+  // Sol dikey şerit
+  if (th.leftStrip) {
+    ctx.fillStyle = th.leftStrip
+    ctx.fillRect(0, 0, 20, H)
+    ctx.fillStyle = 'rgba(255,255,255,0.1)'
+    ctx.fillRect(20, 0, 2, H)
+  }
+
+  // Üst bant (son dakika vb.)
+  const bandH = 80
+  const stripX = th.leftStrip ? 24 : 0
+  if (th.topBand) {
+    ctx.fillStyle = th.topBand
+    ctx.fillRect(0, 0, W, bandH)
+    if (th.topBandText) {
+      txt(ctx, th.topBandText, W / 2, bandH - 22, 34, FONT_XB, '#fff', 'center')
+    }
+  }
+
+  // Alt bant (anma)
+  if (th.bottomBand) {
+    ctx.fillStyle = th.bottomBand
+    ctx.fillRect(0, H - 50, W, 50)
+  }
+
+  // Kicker kutusu
+  const kickerX = 56 + stripX
+  const kickerY = H * 0.55
+  const kickerW = Math.min(W - 112 - stripX, 60 + c.kicker.length * 20)
+  rr(ctx, kickerX, kickerY, kickerW, 62, 10, th.accent)
+  txt(ctx, c.kicker, kickerX + 24, kickerY + 44, 30, FONT_XB, th.kickerFg ?? '#fff')
+
+  // Başlık
+  const headX = kickerX
+  const headY = kickerY + 80
+  const headW = W - 112 - stripX
+  fitPara(ctx, c.headline, headX, headY, 78, 46, FONT_XB, th.headlineFg ?? '#fff', headW, 5, 1.12)
+
   signature(e, '#fff')
 }
 
