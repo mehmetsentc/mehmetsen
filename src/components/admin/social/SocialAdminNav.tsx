@@ -12,6 +12,7 @@ const TABS = [
   { href: '/admin/social/shares', label: 'Paylaşımlar' },
   { href: '/admin/social/comments', label: 'Yorumlar' },
   { href: '/admin/social/inbox', label: 'Gelen kutusu' },
+  { href: '/admin/social/gorsel', label: 'Post Kartı' },
   { href: '/admin/social/reels', label: 'Reels' },
   { href: '/admin/social/studio', label: 'Video Stüdyosu' },
   { href: '/admin/social/sound', label: 'İl Ses ve Renk' },

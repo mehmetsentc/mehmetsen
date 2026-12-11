@@ -18,6 +18,13 @@ import Link from 'next/link'
 import { Loader2, RotateCcw, Send } from 'lucide-react'
 import { auth } from '@/lib/firebase/auth'
 import { cn } from '@/lib/utils'
+import type { CardAspect } from '@/lib/newsCards/newsCardRender'
+import type { NewsCardTemplate } from '@/lib/newsCards/newsCardModel'
+
+type PostStyle = 'klasik' | 'lacivert' | 'cerceve' | 'minimal' | 'dramatik'
+const POST_STYLE_LABEL: Record<PostStyle, string> = { klasik: 'Klasik', lacivert: 'Lacivert', cerceve: 'Çerçeve', minimal: 'Minimal', dramatik: 'Dramatik' }
+const POST_STYLE_TEMPLATE: Record<PostStyle, NewsCardTemplate> = { klasik: 'manset', lacivert: 'manset', cerceve: 'manset', minimal: 'manset', dramatik: 'manset' }
+const POST_ASPECTS: CardAspect[] = ['4:5', '9:16', '1:1']
 import {
   describeTargetRow,
   isSafelyRetryable,
@@ -139,6 +146,35 @@ export async function sendManualShare(input: { newsId: string; mode: ShareMode; 
   return { ok: overall === 'published' || overall === 'partial', status: 200, overall, rows, message: overall === 'failed' ? (messages[0] ?? null) : null }
 }
 
+async function sendPostCards(newsId: string, template: NewsCardTemplate, aspect: CardAspect, sel: TargetSelection, names: Map<string, string>): Promise<ManualShareResult> {
+  const token = (await auth.currentUser?.getIdToken()) ?? ''
+  const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }
+  let renderRes: Response
+  try {
+    renderRes = await fetch(`/api/admin/news/${newsId}/cards`, { method: 'POST', headers, body: JSON.stringify({ action: 'render', template, aspect, signature: { mode: 'nahaber' } }) })
+  } catch {
+    return { ok: false, status: 0, overall: 'error', rows: [], message: 'Kart üretilemedi' }
+  }
+  const renderData = await renderRes.json() as { key?: string; error?: string }
+  if (!renderRes.ok || !renderData.key) return { ok: false, status: renderRes.status, overall: 'error', rows: [], message: renderData.error ?? 'Kart üretilemedi' }
+  const key = renderData.key
+  const accounts = ([...sel.instagram.map((id) => ({ id, platform: 'instagram' as const })), ...sel.facebook.map((id) => ({ id, platform: 'facebook' as const }))])
+  const rows: TargetRowLike[] = []
+  for (const acc of accounts) {
+    let shareRes: Response
+    try {
+      shareRes = await fetch(`/api/admin/news/${newsId}/cards`, { method: 'POST', headers, body: JSON.stringify({ action: 'share', key, accountId: acc.id }) })
+    } catch {
+      rows.push({ platform: acc.platform, accountId: acc.id, accountName: names.get(acc.id) ?? null, format: 'post', success: false, code: null, error: 'Ağ hatası', ledgerStatus: 'uncertain', externalPostId: null })
+      continue
+    }
+    const shareData = await shareRes.json() as { error?: string; code?: string; externalPostId?: string }
+    rows.push({ platform: acc.platform, accountId: acc.id, accountName: names.get(acc.id) ?? null, format: 'post', success: shareRes.ok, code: shareData.code ?? null, error: shareRes.ok ? null : (shareData.error ?? 'Paylaşım başarısız'), ledgerStatus: null, externalPostId: shareData.externalPostId ?? null })
+  }
+  const overall = overallShareState(rows.map(rowAsResult))
+  return { ok: overall !== 'failed' && overall !== 'error', status: 200, overall, rows, message: null }
+}
+
 async function sendManualShareBatch(input: { newsId: string; mode: ShareMode; extra?: Record<string, unknown> }, sel: TargetSelection): Promise<ManualShareResult> {
   const token = (await auth.currentUser?.getIdToken()) ?? ''
   let res: Response
@@ -208,6 +244,8 @@ export function ManualShareFlow({
 }) {
   const [stage, setStage] = useState<'pick' | 'confirm' | 'sending' | 'result'>('pick')
   const [targets, setTargets] = useState<TargetSelection>(EMPTY_TARGETS)
+  const [postStyle, setPostStyle] = useState<PostStyle>('klasik')
+  const [postAspect, setPostAspect] = useState<CardAspect>('4:5')
   const [options, setOptions] = useState<TargetOption[]>([])
   const [result, setResult] = useState<ManualShareResult | null>(null)
   const [retry, setRetry] = useState<string[]>([])
@@ -240,7 +278,11 @@ export function ManualShareFlow({
     const names = new Map(options.map((o) => [o.accountId, o.username ? `${o.displayName} (@${o.username})` : o.displayName]))
     let r: ManualShareResult
     try {
-      r = await sendManualShare({ newsId, mode, targets: sel, names, ...(isVideo ? { music, ...(sig.mode !== 'nahaber' ? { signature: sig } : {}), ...(lang !== 'tr' ? { lang } : {}), ...(style !== 'auto' ? { style } : {}) } : {}) }, (done, total) => setProgress({ done, total }))
+      if (mode === 'post') {
+        r = await sendPostCards(newsId, POST_STYLE_TEMPLATE[postStyle], postAspect, sel, names)
+      } else {
+        r = await sendManualShare({ newsId, mode, targets: sel, names, ...(isVideo ? { music, ...(sig.mode !== 'nahaber' ? { signature: sig } : {}), ...(lang !== 'tr' ? { lang } : {}), ...(style !== 'auto' ? { style } : {}) } : {}) }, (done, total) => setProgress({ done, total }))
+      }
     } finally {
       sendingRef.current = false
     }
@@ -269,6 +311,27 @@ export function ManualShareFlow({
           <div className={cn('overflow-auto', compact ? 'max-h-80' : 'max-h-[55vh]')}>
             <ComposerTargetPicker newsId={newsId} mode={mode} value={targets} onChange={setTargets} onOptions={setOptions} />
           </div>
+          {mode === 'post' && (
+            <div className="space-y-1.5 rounded-lg border border-white/10 bg-white/5 p-2.5">
+              <p className="text-[10px] font-bold uppercase tracking-widest text-[rgb(var(--color-muted))]">Kart stili</p>
+              <div className="flex flex-wrap gap-1.5">
+                {(Object.keys(POST_STYLE_LABEL) as PostStyle[]).map((s) => (
+                  <button key={s} type="button" onClick={() => setPostStyle(s)}
+                    className={cn('rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors', postStyle === s ? 'border-red-500 bg-red-600/15 text-red-400' : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]')}>
+                    {POST_STYLE_LABEL[s]}
+                  </button>
+                ))}
+              </div>
+              <div className="flex gap-1.5">
+                {POST_ASPECTS.map((a) => (
+                  <button key={a} type="button" onClick={() => setPostAspect(a)}
+                    className={cn('flex-1 rounded-md border py-1 text-[11px] font-semibold transition-colors', postAspect === a ? 'border-blue-500 bg-blue-600/15 text-blue-400' : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-muted))]')}>
+                    {a}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           {isVideo ? (
             <label className="flex items-center gap-1.5">
               <span className="shrink-0 text-[rgb(var(--color-muted))]">Video tarzı:</span>
@@ -327,6 +390,11 @@ export function ManualShareFlow({
           <p>
             <span className="text-[rgb(var(--color-muted))]">Biçim:</span> <b>{MODE_TEXT[mode]}</b>
           </p>
+          {mode === 'post' && (
+            <p>
+              <span className="text-[rgb(var(--color-muted))]">Kart:</span> <b>{POST_STYLE_LABEL[postStyle]}</b> · <b>{postAspect}</b>
+            </p>
+          )}
           <div>
             <p className="text-[rgb(var(--color-muted))]">Hedef hesaplar ({count}):</p>
             <ul className="list-disc pl-4 font-semibold">

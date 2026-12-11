@@ -249,6 +249,8 @@ export function applyCardEdits(c: NewsCardContent, e: unknown): NewsCardContent 
     const w = o.weather as Record<string, unknown>
     out.weather = { place: s(w.place, 40) ?? out.weather?.place ?? '', temp: (s(w.temp, 12) ?? '').replace(/^(-?\d{1,2})$/, '$1°'), cond: s(w.cond, 40) ?? '', alert: s(w.alert, 120) ?? '' }
   }
+  const imageUrl = s(o.imageUrl, 2048)
+  if (imageUrl) out.imageUrl = imageUrl
   if (Array.isArray(o.facts)) {
     out.facts = o.facts
       .map((x) => (x && typeof x === 'object' ? { value: s((x as Record<string, unknown>).value, 16) ?? '', label: s((x as Record<string, unknown>).label, 120) ?? '' } : null))
