@@ -319,8 +319,8 @@ export function MobileRawArticles(p: MobileRawArticlesProps) {
         )}
       </div>
 
-      {/* list */}
-      <div className="flex flex-col gap-2.5">
+      {/* list — tablet (dikey) iki sütun */}
+      <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
         {p.loading && !p.rows.length
           ? Array.from({ length: 5 }).map((_, i) => (
               <div key={i} className="flex animate-pulse gap-3 rounded-2xl border border-[rgb(var(--color-border))] p-3">
@@ -412,7 +412,7 @@ export function MobileRawArticles(p: MobileRawArticlesProps) {
                 {!selectMode ? (
                   <div className="mt-0.5 flex items-center gap-2">
                     {row.editorialStatus === 'PUBLISHED' && row.editorialNewsId ? (
-                      <a href={`/admin/news/${row.editorialNewsId}/edit`} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-[13px] font-bold text-white">
+                      <a href={`/admin/news/${row.editorialNewsId}/edit`} className="inline-flex h-10 items-center whitespace-nowrap rounded-xl bg-emerald-600 px-3.5 text-[13px] font-bold text-white">
                         Yayında · Aç
                       </a>
                     ) : canAi(row) ? (
@@ -421,7 +421,7 @@ export function MobileRawArticles(p: MobileRawArticlesProps) {
                         disabled={p.aiDisabled || p.busyBulk}
                         title={p.aiHint}
                         onClick={() => p.onAiWrite(row.id)}
-                        className="rounded-lg bg-[rgb(var(--color-brand))] px-3 py-1.5 text-[13px] font-bold text-white disabled:opacity-50"
+                        className="inline-flex h-10 items-center whitespace-nowrap rounded-xl bg-[rgb(var(--color-brand))] px-3.5 text-[13px] font-bold text-white disabled:opacity-50"
                       >
                         AI ile yaz
                       </button>
@@ -431,15 +431,15 @@ export function MobileRawArticles(p: MobileRawArticlesProps) {
                         type="button"
                         disabled={p.busyId === row.id}
                         onClick={() => p.onEdit(row.id)}
-                        className="rounded-lg bg-[rgb(var(--color-surface))] px-3 py-1.5 text-[13px] font-bold"
+                        className="inline-flex h-10 items-center whitespace-nowrap rounded-xl bg-[rgb(var(--color-surface))] px-3.5 text-[13px] font-bold"
                       >
-                        {p.busyId === row.id ? 'Açılıyor…' : 'Kendim yazayım'}
+                        {p.busyId === row.id ? 'Açılıyor…' : 'Kendim yaz'}
                       </button>
                     ) : null}
                     <button
                       type="button"
                       aria-label="Diğer işlemler"
-                      className="ml-auto rounded-lg p-1.5"
+                      className="ml-auto flex h-10 w-10 items-center justify-center rounded-xl"
                       onClick={() => setSheet({ row })}
                     >
                       <MoreHorizontal className="h-5 w-5" />

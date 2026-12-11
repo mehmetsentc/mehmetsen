@@ -7,6 +7,8 @@
  * Metnin kendisi değişmez (altyazı / ekran yazısı aynı kalır).
  */
 
+import { acronym } from './ttsNormalize'
+
 export type Pronunciation = {
   /** yazılış (büyük harfle başlar; Türkçe ekleri «Batman'da», «Batmanlı» da yakalanır) */
   word: string
@@ -42,8 +44,35 @@ export function toPronunciationSsml(text: string): string | null {
   return `<speak>${s}</speak>`
 }
 
+/**
+ * Metindeki büyük harfli kısaltmalar ve Türk spikerin okunuşu (CHP → «Ce He Pe»,
+ * BBC → «Bi Bi Si»). Okunuşu yazılışıyla aynı olanlar (NATO, AFAD) listelenmez.
+ */
+export function acronymsIn(text: string): Array<{ word: string; say: string }> {
+  const out: Array<{ word: string; say: string }> = []
+  const seen = new Set<string>()
+  for (const m of text.matchAll(/(?<!\p{L})([A-ZÇĞİÖŞÜ]{2,6})(?!\p{L})/gu)) {
+    const w = m[1]!
+    if (seen.has(w) || w === 'TL') continue
+    seen.add(w)
+    const say = acronym(w)
+    if (say.toLocaleLowerCase('tr-TR') !== w.toLocaleLowerCase('tr-TR')) out.push({ word: w, say })
+    if (out.length >= 12) break
+  }
+  return out
+}
+
 /** Gemini TTS yönergesine eklenecek not (yoksa boş). */
 export function pronunciationPrompt(text: string): string {
-  const hits = pronunciationsIn(text)
-  return hits.length ? ` Pronunciation: ${hits.map((p) => p.hint).join('; ')}.` : ''
+  const hints = pronunciationsIn(text).map((p) => p.hint)
+  const acr = acronymsIn(text)
+  if (acr.length) {
+    hints.push(
+      `Abbreviations are read letter by letter the way a Turkish newsreader says them, using TURKISH letter names (C = "ce" like the "je" in "jet", H = "he", P = "pe", K = "ka", S = "se"), never English letter names: ${acr.map((a) => `${a.word} = "${a.say}"`).join(', ')}`,
+    )
+  }
+  // İSİM KURALI (10 Ara 2026): ses «Öğünç» gibi soyadlarını «Ö, yumuşak g, ü, n, ç» diye harf harf
+  // okuyor, kısaltmaların açılımını kendisi ekliyordu. Her seslendirmede söylenir.
+  const base = ' Read the text exactly as written, word by word. Read every person name, surname and place name as one normal Turkish word (e.g. Öğünç, Cumalıkızık); never spell a name letter by letter and never say letter names such as "yumuşak g". Never add, expand or explain abbreviations yourself.'
+  return base + (hints.length ? ` Pronunciation: ${hints.join('; ')}.` : '')
 }

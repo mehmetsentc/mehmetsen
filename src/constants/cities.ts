@@ -241,6 +241,11 @@ const AMBIGUOUS_SHORT_DISTRICT_SLUGS = new Set([
   'emre',
   'ece',
   'ada',
+  // Takvim kelimeleri: «9 Aralık'ta», «Çarşamba günü», «pazar» ≠ Iğdır/Aralık, Samsun/Çarşamba, Ordu/Perşembe, Rize/Pazar
+  'aralik',
+  'carsamba',
+  'persembe',
+  'pazar',
 ])
 
 /**
@@ -265,6 +270,11 @@ const ILCE_REQUIRED_DISTRICT_SLUGS = new Set([
   'bor',
   'cal',
   'cat',
+  // Takvim kelimeleri — yalnız «Aralık ilçesi» / «Iğdır'ın Aralık ilçesinde»
+  'aralik',
+  'carsamba',
+  'persembe',
+  'pazar',
 ])
 
 const APOSTROPHE_CLASS = `[''\u2019\u2018\u00B4]`

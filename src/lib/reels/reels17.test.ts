@@ -9,7 +9,7 @@ describe('REELS-17 kesme işaretli ekler seslendirmede ayrı okunmaz', () => {
     expect(s).not.toContain("'")
   })
   it('kısaltma, sayı ve yüzde ekleri de birleşir', () => {
-    expect(toSpokenTurkish("CHP'nin açıklaması")).toContain('Ce He Penin açıklaması')
+    expect(toSpokenTurkish("CHP açıkladı. CHP'nin açıklaması")).toContain('Cehepenin açıklaması')
     expect(toSpokenTurkish("NATO'nun zirvesi")).toContain('Natonun zirvesi')
     expect(toSpokenTurkish("2026'da açılacak")).not.toContain("'")
     expect(toSpokenTurkish("%15'i ayrıldı")).toContain('yüzde on beşi')

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import toast from 'react-hot-toast'
-import { AdminOsMetricGrid, AdminOsPageShell } from '@/components/admin/os/AdminOsPageShell'
+import { AdminOsPageShell } from '@/components/admin/os/AdminOsPageShell'
 import { CrawlerSubnav } from '@/components/admin/crawler/CrawlerSubnav'
 import { BulkToolbar } from '@/components/admin/crawler/BulkToolbar'
 import { CrawlerConfirmModal } from '@/components/admin/crawler/CrawlerConfirmModal'
@@ -15,7 +15,8 @@ import { auth } from '@/lib/firebase/auth'
 import { EDITORIAL_STATUS_LABELS, crawlerStatusLabel } from '@/services/crawler/editorial/labels'
 import { numberedPages, nextSortState, RAW_ARTICLE_PAGE_SIZES } from '@/services/crawler/editorial/query'
 import { RawArticleDrawer } from '@/components/admin/crawler/RawArticleDrawer'
-import { SourceChips } from '@/components/admin/crawler/SourceChips'
+import { ADMIN_FIELD, AdminSubTabs } from '@/components/admin/ui/AdminTabs'
+import { cn } from '@/lib/utils'
 import { AiPublishConfirmModal } from '@/components/admin/crawler/AiPublishConfirmModal'
 import { notifyAiPublishResult } from '@/components/admin/crawler/notifyAiPublish'
 import type { AiPublishBatchResult } from '@/services/crawler/editorial/aiPublish'
@@ -118,6 +119,33 @@ interface ListResponse {
   error?: string
 }
 
+/** Sakin tablo dili: tek vurgu rengi (marka), durumlar yumuşak rozet. */
+const MUTED_LINK = 'text-[rgb(var(--color-muted))] transition-colors hover:text-[rgb(var(--color-text))]'
+const BADGE = 'inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium'
+
+function qualityTone(row: { isExactDuplicate: boolean; qualityStatus: string }): string {
+  if (row.isExactDuplicate) return 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+  if (row.qualityStatus === 'GOOD') return 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
+  if (row.qualityStatus === 'PARTIAL' || row.qualityStatus === 'LOW_CONFIDENCE' || row.qualityStatus === 'TOO_SHORT')
+    return 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'
+  if (row.qualityStatus === 'FAILED' || row.qualityStatus === 'EXTRACTION_FAILED') return 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300'
+  return 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+}
+
+function editorialTone(status: string): string {
+  if (status === 'PUBLISHED') return 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
+  if (status === 'NEW') return 'bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300'
+  if (status === 'REJECTED' || status === 'DELETED') return 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300'
+  if (status === 'AI_QUEUED' || status === 'AI_PROCESSING' || status === 'AI_CANDIDATE') return 'bg-violet-50 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300'
+  return 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+}
+
+function confidenceTone(c: number): string {
+  if (c >= 0.85) return 'text-emerald-700 dark:text-emerald-400'
+  if (c >= 0.7) return 'text-amber-700 dark:text-amber-400'
+  return 'text-red-600 dark:text-red-400'
+}
+
 function qsFrom(params: URLSearchParams): string {
   const q = new URLSearchParams()
   params.forEach((v, k) => {
@@ -151,7 +179,7 @@ function Pager({
             key={item}
             type="button"
             onClick={() => onPage(item)}
-            className={`rounded-lg px-2 py-1 ${item === page ? 'bg-[rgb(var(--color-brand))] text-white' : ''}`}
+            className={`min-w-7 rounded-md px-2 py-1 ${item === page ? 'bg-slate-500/15 font-semibold text-[rgb(var(--color-text))]' : 'text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]'}`}
           >
             {item}
           </button>
@@ -183,6 +211,7 @@ export function RawArticlesPanel({ embedded = false }: { embedded?: boolean } = 
   const isMobile = useIsMobileAdminViewport()
   const [data, setData] = useState<ListResponse | null>(null)
   const [loadingList, setLoadingList] = useState(true)
+  const [moreFilters, setMoreFilters] = useState(false)
   const [detail, setDetail] = useState<ArticleRow | null>(null)
   const [detailMedia, setDetailMedia] = useState<
     Array<{
@@ -544,9 +573,11 @@ export function RawArticlesPanel({ embedded = false }: { embedded?: boolean } = 
     return sortOrder === 'asc' ? ' ↑' : ' ↓'
   }
 
+  const advancedActive = ['country', 'city', 'qualityStatus', 'dateFrom', 'dateTo', 'status'].some((k) => !!searchParams.get(k))
+  const showMore = moreFilters || advancedActive
   const filterBar = (
     <form
-      className="flex flex-wrap gap-2 text-sm"
+      className="flex flex-wrap items-center gap-2 text-sm"
       onSubmit={(e) => {
         e.preventDefault()
         const fd = new FormData(e.currentTarget)
@@ -569,27 +600,21 @@ export function RawArticlesPanel({ embedded = false }: { embedded?: boolean } = 
         )
       }}
     >
-      <input name="search" defaultValue={searchParams.get('search') || ''} placeholder="Başlıkta ara" className="rounded border px-2 py-1" />
-      <input name="country" defaultValue={searchParams.get('country') || ''} placeholder="Ülke" className="w-16 rounded border px-2 py-1" />
-      <input name="city" defaultValue={searchParams.get('city') || ''} placeholder="Şehir" className="w-28 rounded border px-2 py-1" />
-      <select name="status" defaultValue={searchParams.get('status') || ''} className="rounded border px-2 py-1">
-        <option value="">Durum</option>
-        <option value="extracted">Kayıtlı</option>
-        <option value="duplicate">Mükerrer</option>
-        <option value="failed">Başarısız</option>
+      <input name="search" defaultValue={searchParams.get('search') || ''} placeholder="Başlıkta ara" className={cn(ADMIN_FIELD, 'w-56')} />
+      <select name="source" defaultValue={searchParams.get('source') || ''} className={cn(ADMIN_FIELD, 'max-w-[220px]')} title="Kaynak">
+        <option value="">Tüm kaynaklar</option>
+        {(data?.sources || []).map((src) => (
+          <option key={src.sourceId} value={src.sourceId}>
+            {src.sourceName} ({src.articleCount})
+          </option>
+        ))}
       </select>
-      <select name="qualityStatus" defaultValue={searchParams.get('qualityStatus') || ''} className="rounded border px-2 py-1">
-        <option value="">Kalite</option>
-        <option value="EXTRACTED">Çıkarıldı</option>
-        <option value="LOW_CONFIDENCE">Düşük güven</option>
-        <option value="FAILED">Başarısız</option>
-      </select>
-      <select name="hasImage" defaultValue={searchParams.get('hasImage') || ''} className="rounded border px-2 py-1">
-        <option value="">Görsel</option>
+      <select name="hasImage" defaultValue={searchParams.get('hasImage') || ''} className={ADMIN_FIELD} title="Görsel">
+        <option value="">Görsel: hepsi</option>
         <option value="with">Görselli</option>
         <option value="without">Görselsiz</option>
       </select>
-      <select name="editorialStatus" defaultValue={searchParams.get('editorialStatus') || ''} className="rounded border px-2 py-1">
+      <select name="editorialStatus" defaultValue={searchParams.get('editorialStatus') || ''} className={ADMIN_FIELD} title="Haber durumu">
         <option value="">Haber durumu</option>
         {Object.entries(EDITORIAL_STATUS_LABELS).map(([k, v]) => (
           <option key={k} value={k}>
@@ -597,29 +622,52 @@ export function RawArticlesPanel({ embedded = false }: { embedded?: boolean } = 
           </option>
         ))}
       </select>
-      <input type="date" name="dateFrom" defaultValue={searchParams.get('dateFrom') || ''} className="rounded border px-2 py-1" />
-      <input type="date" name="dateTo" defaultValue={searchParams.get('dateTo') || ''} className="rounded border px-2 py-1" />
-      <select name="sort" defaultValue={searchParams.get('sort') || 'newest'} className="rounded border px-2 py-1">
-        <option value="newest">En Yeni Haber</option>
+      <select name="sort" defaultValue={searchParams.get('sort') || 'newest'} className={ADMIN_FIELD} title="Sıralama">
+        <option value="newest">En yeni</option>
         <option value="published">Yayın tarihi</option>
         <option value="oldest">En eski</option>
       </select>
-      <select name="pageSize" defaultValue={searchParams.get('pageSize') || '25'} className="rounded border px-2 py-1">
-        {RAW_ARTICLE_PAGE_SIZES.map((n) => (
-          <option key={n} value={n}>
-            {n}
-          </option>
-        ))}
-      </select>
-      <button type="submit" className="rounded-lg bg-[rgb(var(--color-brand))] px-3 py-1 text-white">
+      {showMore ? (
+        <>
+          <input name="country" defaultValue={searchParams.get('country') || ''} placeholder="Ülke" className={cn(ADMIN_FIELD, 'w-20')} />
+          <input name="city" defaultValue={searchParams.get('city') || ''} placeholder="Şehir" className={cn(ADMIN_FIELD, 'w-28')} />
+          <select name="status" defaultValue={searchParams.get('status') || ''} className={ADMIN_FIELD} title="Kayıt durumu">
+            <option value="">Kayıt durumu</option>
+            <option value="extracted">Kayıtlı</option>
+            <option value="duplicate">Mükerrer</option>
+            <option value="failed">Başarısız</option>
+          </select>
+          <select name="qualityStatus" defaultValue={searchParams.get('qualityStatus') || ''} className={ADMIN_FIELD} title="Kalite">
+            <option value="">Kalite</option>
+            <option value="EXTRACTED">Çıkarıldı</option>
+            <option value="LOW_CONFIDENCE">Düşük güven</option>
+            <option value="FAILED">Başarısız</option>
+          </select>
+          <input type="date" name="dateFrom" defaultValue={searchParams.get('dateFrom') || ''} className={ADMIN_FIELD} title="Başlangıç" />
+          <input type="date" name="dateTo" defaultValue={searchParams.get('dateTo') || ''} className={ADMIN_FIELD} title="Bitiş" />
+          <select name="pageSize" defaultValue={searchParams.get('pageSize') || '25'} className={ADMIN_FIELD} title="Sayfa başına">
+            {RAW_ARTICLE_PAGE_SIZES.map((n) => (
+              <option key={n} value={n}>
+                {n} / sayfa
+              </option>
+            ))}
+          </select>
+        </>
+      ) : (
+        <input type="hidden" name="pageSize" value={searchParams.get('pageSize') || '25'} />
+      )}
+      <button type="submit" className="h-9 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 dark:bg-white/10 dark:hover:bg-white/15">
         Uygula
+      </button>
+      <button type="button" className={cn('h-9 px-1 text-xs', MUTED_LINK)} onClick={() => setMoreFilters((v) => !v)} disabled={advancedActive && showMore}>
+        {showMore ? (advancedActive ? 'Ek filtreler açık' : 'Daha az filtre') : 'Daha fazla filtre'}
       </button>
       <button
         type="button"
-        className="rounded-lg px-3 py-1 underline"
+        className={cn('h-9 px-1 text-xs', MUTED_LINK)}
         onClick={() => router.replace(baseQs ? `${basePath}?${baseQs}` : basePath)}
       >
-        Filtreleri Temizle
+        Temizle
       </button>
     </form>
   )
@@ -630,14 +678,11 @@ export function RawArticlesPanel({ embedded = false }: { embedded?: boolean } = 
     const rowAiPublishEligible =
       (queue === 'active' || queue === 'ai_queue') && isRawArticleAiPublishEligible(row.editorialStatus)
     return (
-      <div className="flex flex-wrap gap-2 text-xs">
-        <button type="button" className="underline" onClick={() => openDrawer(row)}>
-          Görüntüle
-        </button>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
         {rowAiPublishEligible ? (
           <button
             type="button"
-            className="font-semibold text-[rgb(var(--color-brand))] underline disabled:cursor-not-allowed disabled:opacity-50 max-sm:hidden"
+            className="inline-flex items-center gap-1 rounded-md border border-red-500/40 px-2.5 py-1 font-semibold text-red-600 transition-colors hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-50 dark:text-red-300 max-sm:hidden"
             disabled={aiPublishDisabled || busyBulk}
             title={aiPublishHint}
             onClick={() => openAiPublishConfirm(row.id)}
@@ -645,8 +690,11 @@ export function RawArticlesPanel({ embedded = false }: { embedded?: boolean } = 
             AI ile yaz
           </button>
         ) : null}
+        <button type="button" className={MUTED_LINK} onClick={() => openDrawer(row)}>
+          Görüntüle
+        </button>
         {published && needsReview && row.editorialNewsId ? (
-          <button type="button" className="font-semibold text-violet-700 underline dark:text-violet-300" onClick={() => setReviewTarget(row)}>
+          <button type="button" className="font-medium text-violet-700 hover:underline dark:text-violet-300" onClick={() => setReviewTarget(row)}>
             Sınıflandır
           </button>
         ) : null}
@@ -654,7 +702,7 @@ export function RawArticlesPanel({ embedded = false }: { embedded?: boolean } = 
           <>
             <span className="text-emerald-600">Yayında</span>
             {row.editorialNewsId ? (
-              <a className="underline" href={`/admin/news/${row.editorialNewsId}/edit`}>
+              <a className={MUTED_LINK} href={`/admin/news/${row.editorialNewsId}/edit`}>
                 Haberi Aç
               </a>
             ) : null}
@@ -662,7 +710,7 @@ export function RawArticlesPanel({ embedded = false }: { embedded?: boolean } = 
         ) : (
           <button
             type="button"
-            className="underline"
+            className={MUTED_LINK}
             disabled={busyId === row.id}
             onClick={() => void openManual(row.id)}
           >
@@ -670,12 +718,12 @@ export function RawArticlesPanel({ embedded = false }: { embedded?: boolean } = 
           </button>
         )}
         {row.canonicalUrl || row.originalUrl ? (
-          <a className="underline" href={row.canonicalUrl || row.originalUrl} target="_blank" rel="noreferrer">
+          <a className={MUTED_LINK} href={row.canonicalUrl || row.originalUrl} target="_blank" rel="noreferrer">
             Kaynağı Aç
           </a>
         ) : null}
         {row.clusterId ? (
-          <a className="underline" href={`/admin/crawler/clusters/${row.clusterId}`}>
+          <a className={MUTED_LINK} href={`/admin/crawler/clusters/${row.clusterId}`}>
             Aynı olay haberleri
           </a>
         ) : null}
@@ -709,9 +757,9 @@ export function RawArticlesPanel({ embedded = false }: { embedded?: boolean } = 
 
   function renderTable(list: ArticleRow[]) {
     return (
-      <div className="overflow-x-auto rounded-2xl border border-[rgb(var(--color-border))]">
+      <div className="overflow-x-auto rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]">
         <table className="min-w-full text-left text-sm">
-          <thead className="bg-[rgb(var(--color-surface))] text-[11px] uppercase tracking-wide text-[rgb(var(--color-muted))]">
+          <thead className="border-b border-[rgb(var(--color-border))] text-[11px] font-semibold text-[rgb(var(--color-muted))]">
             <tr>
               <th className="px-3 py-2">
                 <input
@@ -765,7 +813,7 @@ export function RawArticlesPanel({ embedded = false }: { embedded?: boolean } = 
           </thead>
           <tbody>
             {list.map((row) => (
-              <tr key={row.id} className="border-t border-[rgb(var(--color-border))]">
+              <tr key={row.id} className="border-t border-[rgb(var(--color-border))] align-top transition-colors hover:bg-[rgb(var(--color-surface))]">
                 <td className="px-3 py-2">
                   <input
                     type="checkbox"
@@ -783,20 +831,20 @@ export function RawArticlesPanel({ embedded = false }: { embedded?: boolean } = 
                   )}
                 </td>
                 <td className="px-3 py-2">
-                  <button type="button" className="text-left font-medium underline" onClick={() => openDrawer(row)}>
+                  <button type="button" className="line-clamp-2 max-w-[420px] text-left font-medium leading-snug text-[rgb(var(--color-text))] underline-offset-2 hover:text-[rgb(var(--color-brand))] hover:underline" onClick={() => openDrawer(row)}>
                     {row.title || '(başlıksız)'}
                   </button>
                   {row.clusterId && (row.clusterArticleCount || 0) >= 2 ? (
                     <span className="mt-1 flex flex-wrap gap-1">
                       <a
                         href={`/admin/crawler/clusters/${row.clusterId}`}
-                        className="inline-block text-[11px] font-semibold text-amber-800 underline dark:text-amber-200"
+                        className="inline-block text-[11px] font-medium text-amber-700 hover:underline dark:text-amber-300"
                         title="Olay kümesini aç"
                       >
                         {sameEventBadgeLabel(row.clusterArticleCount || 0, row.clusterUniqueSourceCount || 1)}
                       </a>
                       {row.clusterRealAgenda ? (
-                        <span className="inline-block rounded bg-red-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                        <span className="inline-block rounded border border-red-500/40 px-1.5 py-0.5 text-[10px] font-semibold text-red-600 dark:text-red-300">
                           {realAgendaBadgeLabel(row.clusterUniqueSourceCount || 1)}
                         </span>
                       ) : null}
@@ -809,23 +857,29 @@ export function RawArticlesPanel({ embedded = false }: { embedded?: boolean } = 
                   ) : null}
                 </td>
                 <td className="px-3 py-2">
-                  <button type="button" className="underline" onClick={() => setParam({ source: row.sourceId }, true)}>
+                  <button type="button" className={`text-left text-[13px] ${MUTED_LINK}`} onClick={() => setParam({ source: row.sourceId }, true)}>
                     {row.sourceName}
                   </button>
                 </td>
-                <td className="px-3 py-2">{row.countryCode || '—'}</td>
-                <td className="px-3 py-2">
+                <td className="px-3 py-2 text-xs text-[rgb(var(--color-muted))]">{row.countryCode || '—'}</td>
+                <td className="whitespace-nowrap px-3 py-2 text-xs tabular-nums text-[rgb(var(--color-muted))]">
                   {row.publishedAt || row.fetchedAt
                     ? new Date(row.publishedAt || row.fetchedAt || '').toLocaleString('tr-TR')
                     : '—'}
                 </td>
-                <td className="px-3 py-2">{fmt(row.wordCount ?? undefined)}</td>
-                <td className="px-3 py-2">
-                  {row.extractionConfidence != null ? `${Math.round(row.extractionConfidence * 100)}%` : '—'}
+                <td className="px-3 py-2 text-xs tabular-nums text-[rgb(var(--color-muted))]">{fmt(row.wordCount ?? undefined)}</td>
+                <td className="px-3 py-2 text-xs font-semibold tabular-nums">
+                  {row.extractionConfidence != null ? (
+                    <span className={confidenceTone(row.extractionConfidence)}>{Math.round(row.extractionConfidence * 100)}%</span>
+                  ) : (
+                    <span className="text-[rgb(var(--color-muted))]">—</span>
+                  )}
                 </td>
-                <td className="px-3 py-2">{crawlerStatusLabel(row)}</td>
                 <td className="px-3 py-2">
-                  {EDITORIAL_STATUS_LABELS[row.editorialStatus] || row.editorialStatus}
+                  <span className={`${BADGE} ${qualityTone(row)}`}>{crawlerStatusLabel(row)}</span>
+                </td>
+                <td className="px-3 py-2">
+                  <span className={`${BADGE} ${editorialTone(row.editorialStatus)}`}>{EDITORIAL_STATUS_LABELS[row.editorialStatus] || row.editorialStatus}</span>
                   {aiSkipReasonLabel(row.aiSkipReason) ? (
                     <span className="mt-1 block text-[11px] text-amber-800 dark:text-amber-200">
                       {aiSkipReasonLabel(row.aiSkipReason)}
@@ -979,41 +1033,35 @@ export function RawArticlesPanel({ embedded = false }: { embedded?: boolean } = 
     <Shell title="Ham Haberler" subtitle="Kaynak sitelerden toplanan haberler. «AI ile yaz» haberi hemen yazar; taslak Onay bekleyenler’e düşer.">
       {embedded ? null : <CrawlerSubnav />}
       {error ? <p className="text-sm text-red-500">{error}</p> : null}
-      <AdminOsMetricGrid
-        items={[
-          { label: 'Toplam', value: fmt(data?.summary?.total) },
-          { label: 'Kaynak', value: fmt(data?.summary?.sourceCount) },
-          { label: 'Son 1 saat', value: fmt(data?.summary?.lastHour) },
-          { label: 'Görselli', value: fmt(data?.summary?.withImage) },
-          { label: 'Görselsiz', value: fmt(data?.summary?.withoutImage) },
-          { label: 'Mükerrer', value: fmt(data?.summary?.duplicates) },
-        ]}
-      />
-      <div className="mb-3 flex flex-wrap gap-2 text-sm">
+      {/* sade sayaç şeridi (eski büyük kartların yerine) */}
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-[rgb(var(--color-muted))]">
         {(
           [
-            ['active', 'Aktif kuyruk', data?.queueCounts?.active],
-            ['ai_queue', 'AI yazıyor', data?.queueCounts?.aiQueue],
-            ['review', 'İnceleme', data?.queueCounts?.review],
-            ['published', 'Yayınlananlar', data?.queueCounts?.published],
-            ['rejected', 'Reddedilenler', data?.queueCounts?.rejected],
-            ['archived', 'Arşivlenenler', data?.queueCounts?.archived],
+            ['Toplam', data?.summary?.total],
+            ['Kaynak', data?.summary?.sourceCount],
+            ['Son 1 saat', data?.summary?.lastHour],
+            ['Görselli', data?.summary?.withImage],
+            ['Görselsiz', data?.summary?.withoutImage],
+            ['Mükerrer', data?.summary?.duplicates],
           ] as const
-        ).map(([id, label, n]) => (
-          <button
-            key={id}
-            type="button"
-            className={queue === id ? 'font-semibold underline' : ''}
-            onClick={() => setParam({ queue: id === 'active' ? null : id }, true)}
-          >
-            {label} ({fmt(n)})
-          </button>
+        ).map(([label, n]) => (
+          <span key={label} className="flex items-baseline gap-1.5">
+            <b className="text-sm font-semibold tabular-nums text-[rgb(var(--color-text))]">{fmt(n)}</b>
+            {label}
+          </span>
         ))}
       </div>
-      <SourceChips
-        sources={data?.sources || []}
-        activeSourceId={searchParams.get('source')}
-        onSelect={(sourceId) => setParam({ source: sourceId }, true)}
+      <AdminSubTabs
+        items={[
+          { id: 'active', label: 'Aktif kuyruk', count: data?.queueCounts?.active },
+          { id: 'ai_queue', label: 'AI yazıyor', count: data?.queueCounts?.aiQueue },
+          { id: 'review', label: 'İnceleme', count: data?.queueCounts?.review },
+          { id: 'published', label: 'Yayınlananlar', count: data?.queueCounts?.published },
+          { id: 'rejected', label: 'Reddedilenler', count: data?.queueCounts?.rejected },
+          { id: 'archived', label: 'Arşivlenenler', count: data?.queueCounts?.archived },
+        ]}
+        value={queue}
+        onChange={(id) => setParam({ queue: id === 'active' ? null : id }, true)}
       />
       {filterBar}
       {queue === 'active' && (data?.queueCounts?.hiddenDuplicates || 0) > 0 ? (
@@ -1068,7 +1116,7 @@ export function RawArticlesPanel({ embedded = false }: { embedded?: boolean } = 
         <button type="button" className="rounded-lg bg-[rgb(var(--color-surface))] px-3 py-1" onClick={() => void runBulk('archive')}>
           Arşivle
         </button>
-        <button type="button" className="rounded-lg bg-red-600 px-3 py-1 text-white" onClick={() => setConfirmDelete(true)}>
+        <button type="button" className="rounded-lg border border-red-500/40 px-3 py-1 text-red-600 hover:bg-red-500/10 dark:text-red-300" onClick={() => setConfirmDelete(true)}>
           Sil
         </button>
       </BulkToolbar>

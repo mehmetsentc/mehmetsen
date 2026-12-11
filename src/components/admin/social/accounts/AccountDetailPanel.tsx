@@ -488,7 +488,27 @@ export function AccountDetailPanel({
   )
 }
 
-type LedgerRow = { newsId: string; accountId: string; platform: string; format: string; status: string; externalPostId: string | null; trigger: string | null; updatedAt: number }
+type LedgerRow = {
+  newsId: string
+  accountId: string
+  platform: string
+  format: string
+  status: string
+  externalPostId: string | null
+  trigger: string | null
+  updatedAt: number
+  errorCode?: string | null
+  errorText?: string | null
+  tiktokStatus?: { event: string; reason: string | null; at: number } | null
+}
+/** TikTok webhook status (post.publish.*) → editor text. */
+const TIKTOK_EVENT_TEXT: Record<string, string> = {
+  'post.publish.inbox_delivered': 'TikTok: taslak gelen kutusuna düştü',
+  'post.publish.complete': 'TikTok: paylaşım tamamlandı',
+  'post.publish.publicly_available': 'TikTok: herkese açık yayında',
+  'post.publish.no_longer_publicly_available': 'TikTok: artık herkese açık değil',
+  'post.publish.failed': 'TikTok: paylaşım başarısız',
+}
 const LEDGER_TEXT: Record<string, { text: string; tone: string }> = {
   succeeded: { text: 'Başarılı', tone: 'text-emerald-700 dark:text-emerald-300' },
   publishing: { text: 'Gönderiliyor', tone: 'text-blue-700 dark:text-blue-300' },
@@ -591,6 +611,17 @@ function HistoryTab({ account }: { account: SocialAccountRow }) {
                 </span>
                 <span className="ml-auto text-xs text-[rgb(var(--color-muted))]">{r.updatedAt ? fmtDate(r.updatedAt) : '—'}</span>
                 <span className="w-full truncate text-xs text-[rgb(var(--color-muted))]">Haber {r.newsId}</span>
+                {r.tiktokStatus ? (
+                  <span className="w-full text-xs text-[rgb(var(--color-muted))]">
+                    {TIKTOK_EVENT_TEXT[r.tiktokStatus.event] ?? `TikTok: ${r.tiktokStatus.event}`}
+                    {r.tiktokStatus.at ? ` · ${fmtDate(r.tiktokStatus.at)}` : ''}
+                  </span>
+                ) : null}
+                {r.status !== 'succeeded' && (r.errorText || r.errorCode) ? (
+                  <span className="w-full text-xs text-red-700 dark:text-red-300">
+                    Hata: {r.errorText ?? r.errorCode}
+                  </span>
+                ) : null}
               </li>
             )
           })}

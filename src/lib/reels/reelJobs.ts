@@ -26,6 +26,7 @@ import 'server-only'
 import { randomBytes } from 'node:crypto'
 import { after } from 'next/server'
 import { getAdminFirestore } from '@/lib/firebase/admin'
+import { runInJob } from '@/lib/jobs/jobContext'
 
 export const REEL_JOBS_COLLECTION = 'reelJobs'
 /** A running job older than this is considered dead (function limit 800 s + margin). */
@@ -106,7 +107,8 @@ type RunFn = () => Promise<{ result: unknown; httpStatus?: number }>
 export async function settleReelJob(jobId: string, run: RunFn): Promise<void> {
   const ref = getAdminFirestore().collection(REEL_JOBS_COLLECTION).doc(jobId)
   try {
-    const out = await run()
+    // GÖREV MERKEZİ: iş içindeki jobStep / jobProgress çağrıları bu işe yazılır
+    const out = await runInJob(jobId, run)
     await ref.set(
       {
         status: 'done',

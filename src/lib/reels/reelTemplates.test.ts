@@ -23,7 +23,7 @@ describe('REELS-T1 templates', () => {
   })
   it('falls back when the story has no video sound, keeping the voice rule', () => {
     expect(fallbackTemplate('sahadan')).toBe('klasik')
-    expect(fallbackTemplate('spor')).toBe('klasik')
+    expect(fallbackTemplate('spor')).toBe('standart')
     expect(fallbackTemplate('orijinal')).toBe('daktilo')
     expect(templateHasVoice(reelTemplate(fallbackTemplate('orijinal')))).toBe(false)
     expect(fallbackTemplate('analiz')).toBe('analiz')

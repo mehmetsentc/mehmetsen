@@ -7,7 +7,7 @@
  */
 import { json, readJsonBody, requireAccountManager } from '@/lib/social/accounts/connect/routeHelpers'
 import { parseCharacterPatch } from '@/lib/characters/characterModel'
-import { createCharacter, generateCandidates, listCharacters } from '@/lib/characters/characterStore'
+import { createCharacter, generateCandidates, setCharacterPhoto, listCharacters } from '@/lib/characters/characterStore'
 import { freeImageReady, imageProvider } from '@/lib/characters/freeImage'
 
 export const runtime = 'nodejs'
@@ -31,7 +31,14 @@ export async function POST(request: Request) {
   if (!p.value.name || !p.value.description) return json({ error: 'Ad ve tarif gerekli', code: 'invalid' }, 400)
   let c = await createCharacter(auth.ctx.uid, p.value)
   let errors: string[] = []
-  if (body.generate === true) {
+  // FOTOĞRAFTAN AVATAR: yüklenen fotoğraf doğrudan karakterin görseli olur (çizim yok, ücretsiz)
+  if (typeof body.photoPath === 'string' && body.photoPath) {
+    try {
+      c = await setCharacterPhoto(c, body.photoPath)
+    } catch (e) {
+      errors.push(e instanceof Error ? e.message : 'Fotoğraf eklenemedi')
+    }
+  } else if (body.generate === true) {
     const r = await generateCandidates(c, 2)
     c = r.character
     errors = r.errors

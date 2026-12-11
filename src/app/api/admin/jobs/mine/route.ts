@@ -6,7 +6,7 @@ import { json, requireAccountManager } from '@/lib/social/accounts/connect/route
 import { verifyCmsToken } from '@/lib/cmsAuthServer'
 import { getAdminFirestore } from '@/lib/firebase/admin'
 import { REEL_JOBS_COLLECTION, REEL_JOB_STALE_MS } from '@/lib/reels/reelJobs'
-import { trackedFrom, type TrackedJob } from '@/lib/reels/jobTracker'
+import { newsIdForTitle, trackedFrom, type TrackedJob } from '@/lib/reels/jobTracker'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -26,12 +26,33 @@ export async function GET(request: Request) {
   const now = Date.now()
   const snap = await getAdminFirestore().collection(REEL_JOBS_COLLECTION).where('startedAt', '>=', now - WINDOW_MS).orderBy('startedAt', 'desc').limit(80).get()
   const jobs: TrackedJob[] = []
+  const newsOf = new Map<string, string>()
   for (const doc of snap.docs) {
-    const d = doc.data() as { by?: string; status: string; startedAt: number; finishedAt?: number | null; error?: string | null; resultJson?: string | null; httpStatus?: number | null; progressJson?: string | null }
+    const d = doc.data() as { by?: string; newsId?: string; status: string; startedAt: number; finishedAt?: number | null; error?: string | null; resultJson?: string | null; httpStatus?: number | null; progressJson?: string | null }
     if (d.by !== uid) continue
     const t = trackedFrom(doc.id, d, now, REEL_JOB_STALE_MS)
-    if (t) jobs.push(t)
+    if (t) {
+      jobs.push(t)
+      const nid = newsIdForTitle(d.newsId)
+      if (nid) newsOf.set(t.jobId, nid)
+    }
     if (jobs.length >= 20) break
+  }
+  // hangi haberin işi: başlıklar tek toplu okumayla (en çok 20 haber); okunamazsa iş adı yine görünür
+  const ids = [...new Set(newsOf.values())]
+  if (ids.length) {
+    try {
+      const db = getAdminFirestore()
+      const docs = await db.getAll(...ids.map((id) => db.collection('news').doc(id)), { fieldMask: ['title'] })
+      const titles = new Map(docs.filter((x) => x.exists).map((x) => [x.id, String(x.get('title') ?? '').slice(0, 140)]))
+      for (const j of jobs) {
+        const nid = newsOf.get(j.jobId)
+        const title = nid ? titles.get(nid) : null
+        if (title) j.subtitle = title
+      }
+    } catch {
+      /* başlıksız devam */
+    }
   }
   return json({ jobs, now }, 200)
 }

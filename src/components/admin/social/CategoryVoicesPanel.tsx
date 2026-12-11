@@ -8,10 +8,11 @@
  * «Dinle» örneği, videoda okunacağı gibi okunur (aynı tonlama, standart hız). Her dinleme ≈ 100-200
  * karakter, aylık ücretsiz seslendirme kotasından düşer.
  */
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Check, Loader2, Lock, Play, Save, Square } from 'lucide-react'
 import { getAdminCategoryGroups } from '@/constants/config'
 import { cn } from '@/lib/utils'
+import { autoVoiceForCategory, type VoiceToneOverrides } from '@/lib/reels/voiceTones'
 import { GENDER_TEXT, reelsCall, TIER_TEXT, voiceLabel, type VoiceSettings, type VoicesResponse } from './reelsApi'
 
 const TIER_ORDER = ['wavenet', 'standard', 'chirp', 'neural2', 'studio']
@@ -39,6 +40,9 @@ export function CategoryVoicesPanel({
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [q, setQ] = useState('')
+  // TOPLU ATAMA: bir sesi bütün kategorilere / bir gruba tek seferde ver (kaydetmeden önce taslakta görünür)
+  const [bulkVoice, setBulkVoice] = useState('')
+  const [onlyEmpty, setOnlyEmpty] = useState(false)
 
   const groups = useMemo(() => getAdminCategoryGroups().map((g) => ({ ...g, categories: g.categories.filter((c) => c.id !== 'trend' && c.id !== 'tekrarlayan') })), [])
   const voicesByTier = useMemo(() => {
@@ -52,7 +56,10 @@ export function CategoryVoicesPanel({
   }, [saved, draft])
   const assigned = Object.keys(saved).length
 
+  // hızlı ikinci tıklamada geç gelen ilk yanıt çalmasın
+  const seq = useRef(0)
   const stop = () => {
+    seq.current++
     audioEl?.pause()
     setAudioEl(null)
     setPlaying(null)
@@ -63,8 +70,10 @@ export function CategoryVoicesPanel({
     stop()
     setPlaying(categoryId)
     setMsg(null)
+    const my = seq.current
     const r = await reelsCall<{ audio: string }>('POST', '/api/admin/social/reels/preview', { voice, categoryId })
     onUsageChange()
+    if (my !== seq.current) return
     if (!r.ok) {
       setPlaying(null)
       setMsg({ ok: false, text: r.error })
@@ -108,6 +117,39 @@ export function CategoryVoicesPanel({
 
   const needle = q.trim().toLocaleLowerCase('tr-TR')
 
+  /** ids kategorilerine bulkVoice'u uygular ('' = otomatiğe döndür). Yalnız taslağı değiştirir; «Kaydet» ile kalıcı olur. */
+  const applyBulk = (ids: string[], voice: string) => {
+    const next = { ...draft }
+    let n = 0
+    for (const id of ids) {
+      if (onlyEmpty && voice && next[id]) continue
+      if (voice) {
+        if (next[id] !== voice) n++
+        next[id] = voice
+      } else if (next[id]) {
+        delete next[id]
+        n++
+      }
+    }
+    setDraft(next)
+    setMsg({ ok: true, text: n ? `${n} kategori taslakta değişti — kalıcı olması için «Kaydet»e basın` : 'Değişen kategori yok' })
+  }
+  const allIds = groups.flatMap((g) => g.categories.map((c) => c.id))
+  const toneOverrides = (data.settings as { voiceTones?: VoiceToneOverrides }).voiceTones
+  const autoOf = (id: string) => autoVoiceForCategory(id, toneOverrides)
+  /** Önerilen: boş kategorilere o kategorinin tarz sesini sabitle (atanmışlara dokunmaz). */
+  const fillRecommended = () => {
+    const next = { ...draft }
+    let n = 0
+    for (const id of allIds) {
+      if (next[id]) continue
+      next[id] = autoOf(id).voice
+      n++
+    }
+    setDraft(next)
+    setMsg({ ok: true, text: n ? `${n} boş kategoriye önerilen ses yazıldı — kalıcı olması için «Kaydet»e basın` : 'Bütün kategorilerde zaten ses var' })
+  }
+
   return (
     <section className="flex flex-col text-sm" data-category-voices>
       <div className="space-y-2 border-b border-[rgb(var(--color-border))] p-3">
@@ -116,8 +158,57 @@ export function CategoryVoicesPanel({
           <span className="rounded-full bg-[rgb(var(--color-surface))] px-2 py-0.5 text-[11px] font-bold">{assigned} kategoride sabit</span>
         </div>
         <p className="text-[11px] leading-snug text-[rgb(var(--color-muted))]">
-          Her kategori için sesi dinleyip seçin ve kaydedin. Kaydedilen ses o kategorinin bütün haber videolarında kullanılır; il sesi, sunucu karakter ve otomatik seçim onu değiştirmez. Yalnız stüdyoda tek bir video için elle ses seçerseniz o video farklı okunur. «Yerel Haber» ve «Kıbrıs Haberleri» sesi bütün alt kategorilerinde geçerlidir; boş bırakılırsa konu kategorisinin sesi kullanılır (ör. Yerel Futbol → Futbol → Spor). Konuşma hızı her yerde standarttır.
+          Her kategori için sesi dinleyip seçin ve kaydedin. Kaydedilen ses o kategorinin bütün haber videolarında kullanılır; il sesi, sunucu karakter ve otomatik seçim onu değiştirmez. Yalnız stüdyoda tek bir video için elle ses seçerseniz o video farklı okunur. «Yerel Haber» ve «Kıbrıs Haberleri» sesi bütün alt kategorilerinde geçerlidir; boş bırakılırsa konu kategorisinin sesi kullanılır (ör. Yerel Futbol → Futbol → Spor). Konuşma hızı «Sunucular ve sesler» bölümünden ayarlanır (önerilen 1,00).
         </p>
+        <div className="space-y-1.5 rounded-xl border border-red-200 bg-red-50/50 p-2 dark:border-red-900 dark:bg-red-950/20" data-bulk-voice>
+          <p className="text-xs font-extrabold">Toplu ses ata</p>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <select value={bulkVoice} onChange={(e) => setBulkVoice(e.target.value)} aria-label="Toplu atanacak ses" className="min-w-0 flex-1 rounded-md border border-[rgb(var(--color-border))] bg-transparent px-1.5 py-1 text-xs">
+              <option value="">— Ses seçin —</option>
+              {voicesByTier.map(([tier, list]) => (
+                <optgroup key={tier} label={`${TIER_TEXT[tier] ?? tier} · ${TIER_NOTE[tier] ?? ''}`}>
+                  {list.map((x) => (
+                    <option key={x.name} value={x.name}>{voiceLabel(x.name)} ({GENDER_TEXT[x.gender]})</option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+            <button
+              type="button"
+              disabled={!bulkVoice || (!!playing && playing !== '__bulk')}
+              onClick={() => void listen('__bulk', bulkVoice)}
+              title="Bu sesi örnek haberle dinle"
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[rgb(var(--color-border))] disabled:opacity-30"
+            >
+              {playing === '__bulk' ? (audioEl ? <Square className="h-3 w-3" /> : <Loader2 className="h-3 w-3 animate-spin" />) : <Play className="h-3 w-3" />}
+            </button>
+          </div>
+          <label className="flex items-center gap-1.5 text-[11px]">
+            <input type="checkbox" checked={onlyEmpty} onChange={(e) => setOnlyEmpty(e.target.checked)} />
+            Yalnız sesi atanmamış kategorilere uygula
+          </label>
+          <div className="flex flex-wrap gap-1.5">
+            <button type="button" disabled={!bulkVoice} onClick={() => applyBulk(allIds, bulkVoice)} className="rounded-lg bg-red-600 px-2.5 py-1 text-xs font-extrabold text-white disabled:opacity-40">
+              Bütün kategorilere uygula ({allIds.length})
+            </button>
+            <button type="button" onClick={() => applyBulk(allIds, '')} className="rounded-lg border border-[rgb(var(--color-border))] px-2.5 py-1 text-xs font-bold">
+              Hepsini otomatiğe döndür
+            </button>
+          </div>
+          <div className="space-y-1 rounded-lg border border-emerald-300 bg-emerald-50/60 p-2 dark:border-emerald-900 dark:bg-emerald-950/20" data-recommended-voices>
+            <p className="text-[11px] font-extrabold">Önerilen yapılandırma</p>
+            <p className="text-[10px] leading-snug text-[rgb(var(--color-muted))]">
+              En iyi sonuç: kategorileri <b>otomatik</b> bırakın. Ses haberin tarzına göre seçilir (ör. Spor → WaveNet E, Ekonomi → WaveNet B, Magazin → WaveNet C) ve
+              spor kategorisindeki bir vefat haberi bile sakin sesle okunur. Hepsi ücretsiz WaveNet sesleridir (ayda 4 milyon karakter). Her kategoride bir sesi
+              kilitlemek isterseniz aşağıdaki düğme boş kategorilere bu önerilen sesleri yazar; o zaman tarz değişince ses değişmez.
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              <button type="button" onClick={() => applyBulk(allIds, '')} className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-extrabold text-white">Önerilen: hepsi otomatik</button>
+              <button type="button" onClick={fillRecommended} className="rounded-lg border border-emerald-600 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">Boşlara önerilen sesi sabitle</button>
+            </div>
+          </div>
+          <p className="text-[10px] text-[rgb(var(--color-muted))]">Gruplara tek tek vermek için aşağıda grup adının yanındaki «Bu gruba» düğmesini kullanın. Değişiklikler «Kaydet»e basınca kalıcı olur.</p>
+        </div>
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Kategori ara…" className="w-full rounded-lg border border-[rgb(var(--color-border))] bg-transparent px-2 py-1.5 text-xs" />
       </div>
 
@@ -127,9 +218,21 @@ export function CategoryVoicesPanel({
           if (!cats.length) return null
           return (
             <div key={g.label} className="space-y-1">
-              <p className="text-[10px] font-extrabold uppercase tracking-wider text-[rgb(var(--color-muted))]">{g.label}</p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[10px] font-extrabold uppercase tracking-wider text-[rgb(var(--color-muted))]">{g.label}</p>
+                <button
+                  type="button"
+                  disabled={!bulkVoice}
+                  onClick={() => applyBulk(g.categories.map((c) => c.id), bulkVoice)}
+                  title={bulkVoice ? `${voiceLabel(bulkVoice)} sesini bu gruptaki ${g.categories.length} kategoriye ver` : 'Önce yukarıdan toplu atanacak sesi seçin'}
+                  className="rounded-md border border-[rgb(var(--color-border))] px-1.5 py-0.5 text-[10px] font-bold disabled:opacity-30"
+                >
+                  Bu gruba ({g.categories.length})
+                </button>
+              </div>
               {cats.map((c) => {
                 const v = draft[c.id] ?? ''
+                const auto = autoOf(c.id)
                 const isSaved = !!saved[c.id] && saved[c.id] === v
                 const dirty = (saved[c.id] ?? '') !== v
                 return (
@@ -148,7 +251,7 @@ export function CategoryVoicesPanel({
                       }}
                       className="min-w-0 flex-1 rounded-md border border-[rgb(var(--color-border))] bg-transparent px-1.5 py-1 text-xs"
                     >
-                      <option value="">— Otomatik (atanmadı) —</option>
+                      <option value="">{`Otomatik · ${voiceLabel(auto.voice)} (${auto.label})`}</option>
                       {voicesByTier.map(([tier, list]) => (
                         <optgroup key={tier} label={`${TIER_TEXT[tier] ?? tier} · ${TIER_NOTE[tier] ?? ''}`}>
                           {list.map((x) => (
@@ -159,9 +262,9 @@ export function CategoryVoicesPanel({
                     </select>
                     <button
                       type="button"
-                      disabled={!v || (!!playing && playing !== c.id)}
-                      onClick={() => void listen(c.id, v)}
-                      title={v ? 'Bu kategorinin örnek haberini bu sesle dinle' : 'Önce bir ses seçin'}
+                      disabled={!!playing && playing !== c.id}
+                      onClick={() => void listen(c.id, v || auto.voice)}
+                      title={v ? 'Bu kategorinin örnek haberini bu sesle dinle' : `Otomatik sesi (${voiceLabel(auto.voice)}) dinle`}
                       className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[rgb(var(--color-border))] disabled:opacity-30"
                     >
                       {playing === c.id ? (audioEl ? <Square className="h-3 w-3" /> : <Loader2 className="h-3 w-3 animate-spin" />) : <Play className="h-3 w-3" />}

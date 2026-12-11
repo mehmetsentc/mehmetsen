@@ -1,0 +1,864 @@
+'use client'
+
+/**
+ * AI STÜDYO — kendi GPU sunucumuz (RunPod).
+ * Üstte GPU durumu (kapalı / açılıyor / hazır), bakiye ve saatlik ücret; ardından üretim formları ve iş listesi.
+ * İş gönderilince GPU kapalıysa otomatik açılır; iş bitip 10 dk boşta kalınca kendiliğinden kapanır.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react'
+import toast from 'react-hot-toast'
+import { Clapperboard, Cpu, Film, Image as ImageIcon, Languages, Loader2, Mic, MonitorPlay, Music, Power, Presentation, RefreshCw, Repeat, Smile, Sparkles, Upload, UserRound, Wand2, X } from 'lucide-react'
+import Link from 'next/link'
+import { ReelsVideoPicker, type PickedVideo } from '@/components/admin/social/ReelsVideoPicker'
+import { cn } from '@/lib/utils'
+import { reelsCall } from '@/components/admin/social/reelsApi'
+import { chunkUpload } from './chunkUpload'
+import { SkecForm, SunumForm } from './PresentationForms'
+import type { SkecCast } from '@/lib/aiStudio/presentation'
+import {
+  AI_JOB_LABEL,
+  AI_LIMITS,
+  AI_STATUS_LABEL,
+  AVATAR_SCENE_PROMPT,
+  avatarPreset,
+  DEFAULT_AVATAR_PROMPT,
+  IMAGE_SIZES,
+  MUSIC_LANGS,
+  TRANSLATE_LANGS,
+  V2V_STRENGTH,
+  longPlanChars,
+  longPlanSegments,
+  type LongPlan,
+  type MusicLang,
+  type V2vStrength,
+  VIDEO_SIZES,
+  estimateSeconds,
+  formatDuration,
+  type AiJob,
+  type AiJobType,
+  type GpuState,
+  type FilmScene,
+  type ImageSize,
+  type TranslateLang,
+  type VideoSize,
+} from '@/lib/aiStudio/model'
+
+const TAB_ICON: Record<AiJobType, typeof Cpu> = {
+  avatar: UserRound,
+  tts: Mic,
+  image: ImageIcon,
+  video: Clapperboard,
+  film: Film,
+  ceviri: Languages,
+  v2v: Repeat,
+  kalite: Sparkles,
+  muzik: Music,
+  uzun: MonitorPlay,
+  sunum: Presentation,
+  skec: Smile,
+}
+const TAB_ORDER: AiJobType[] = ['sunum', 'skec', 'video', 'v2v', 'film', 'uzun', 'avatar', 'ceviri', 'tts', 'muzik', 'image', 'kalite']
+/** Ses seçimi olan sekmeler */
+const VOICE_TABS: AiJobType[] = ['tts', 'avatar', 'film', 'ceviri', 'uzun']
+const V2V_LABEL: Record<V2vStrength, string> = { hafif: 'Hafif (özgüne yakın)', orta: 'Orta', guclu: 'Güçlü (tamamen yeni görünüm)' }
+
+/** Sekmeye göre metin kutusu örneği */
+const TEXT_PLACEHOLDER: Partial<Record<AiJobType, string>> = {
+  video: 'Ör: Aerial drone shot over the Bosphorus at sunrise, a ferry crossing the water, seagulls, slow forward camera move',
+  film: 'Ör: Genç bir balıkçı sabah erkenden teknesini denize açar. Boğaz’da ağlarını toplarken martılar etrafında uçar…',
+  avatar: 'Ör: İyi akşamlar, NaHaber ana haber bültenine hoş geldiniz…',
+  tts: 'Ör: İyi akşamlar, NaHaber ana haber bültenine hoş geldiniz…',
+  image: 'Ör: Gaziantep’te sağanak sonrası su basan cadde, akşam ışığı, gerçekçi haber fotoğrafı',
+  v2v: 'Ör: Same scene as a hand-painted watercolor animation, soft pastel colors',
+  muzik: 'Ör: duygusal Türkçe pop, piyano ve yaylılar, kadın vokal, 90 BPM',
+  uzun: 'Ör: Kapadokya’nın oluşumu: peri bacaları nasıl oluştu, yeraltı şehirleri ve bölgenin tarihi',
+}
+
+type JobRow = AiJob & { urls: string[] }
+type StateResp = {
+  configured: boolean
+  gpu: GpuState | null
+  stopped: string | null
+  jobs: JobRow[]
+  balance: { balance: number; spendPerHr: number } | null
+  presenterUrl: string | null
+  avatars?: Array<{ id: string; name: string; look: string; gender: 'kadin' | 'erkek'; url: string }>
+  characters?: Array<{ id: string; name: string; role: string; path: string; url: string }>
+  voices?: Array<{ id: string; name: string; gender: 'kadin' | 'erkek' }>
+  gpuLog?: { podId: string; text: string; at: number } | null
+  skecCast?: Array<SkecCast & { preset: boolean }>
+}
+
+const field = 'w-full rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] px-3 py-2 text-sm text-[rgb(var(--color-text))]'
+const card = 'rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] p-4'
+const btn = 'inline-flex min-h-[40px] items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold disabled:opacity-50'
+const muted = 'text-[rgb(var(--color-muted))]'
+
+const GPU_LABEL: Record<GpuState['status'], string> = {
+  kapali: 'Kapalı',
+  aciliyor: 'Açılıyor (model yükleniyor)',
+  hazir: 'Hazır',
+  kapaniyor: 'Kapanıyor',
+}
+
+function since(ts: number | null): string {
+  if (!ts) return '—'
+  return formatDuration((Date.now() - ts) / 1000)
+}
+
+export function AiStudio() {
+  const [st, setSt] = useState<StateResp | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [tab, setTab] = useState<AiJobType>('avatar')
+  const [text, setText] = useState('')
+  const [prompt, setPrompt] = useState('')
+  const [size, setSize] = useState<ImageSize>('dikey')
+  const [count, setCount] = useState(2)
+  const [portrait, setPortrait] = useState<{ path: string; preview: string } | null>(null)
+  // AVATAR GALERİSİ: hazır avatar (portre yüklenmemişse)
+  const [presetId, setPresetId] = useState<string>('selin')
+  const [voiceId, setVoiceId] = useState('')
+  // video / film / çeviri
+  const [vSize, setVSize] = useState<VideoSize>('dikey')
+  const [vQuality, setVQuality] = useState<'hizli' | 'iyi'>('hizli')
+  const [scenes, setScenes] = useState<FilmScene[] | null>(null)
+  const [character, setCharacter] = useState('')
+  const [srcVideo, setSrcVideo] = useState<PickedVideo | null>(null)
+  const [lang, setLang] = useState<TranslateLang>('en')
+  const [ownVoice, setOwnVoice] = useState(false)
+  const [consent, setConsent] = useState(false)
+  const fileRef = useRef<HTMLInputElement>(null)
+  // videodan video / kalite artırma / çeviri: yüklenen ya da önceki bir işten seçilen dosya
+  const [source, setSource] = useState<{ path: string; url: string; kind: 'video' | 'image' } | null>(null)
+  const [upPct, setUpPct] = useState<number | null>(null)
+  const srcRef = useRef<HTMLInputElement>(null)
+  const [strength, setStrength] = useState<V2vStrength>('orta')
+  const [scale, setScale] = useState<2 | 4>(2)
+  const [smooth, setSmooth] = useState(false)
+  // müzik
+  const [lyrics, setLyrics] = useState('')
+  const [idea, setIdea] = useState('')
+  const [duration, setDuration] = useState(60)
+  const [musicLang, setMusicLang] = useState<MusicLang>('tr')
+  // uzun video
+  const [minutes, setMinutes] = useState(8)
+  const [look, setLook] = useState<'gercekci' | 'illustrasyon'>('gercekci')
+  const [longPlan, setLongPlan] = useState<LongPlan | null>(null)
+
+  const load = useCallback(async () => {
+    const r = await reelsCall<StateResp>('GET', '/api/admin/ai-studio')
+    if (!r.ok) return toast.error(r.error)
+    setSt(r.data)
+    if (r.data.stopped) toast(`GPU kapatıldı: ${r.data.stopped}`)
+    // Kurgu → YZ avatar → «Konuştur»: ?avatar=<hazır id> ya da ?karakter=<id> ile avatar seçili açılır (iş başlatmaz)
+    if (!deepLinked.current && typeof window !== 'undefined') {
+      deepLinked.current = true
+      const q = new URLSearchParams(window.location.search)
+      const av = q.get('avatar')
+      const ch = q.get('karakter')
+      const c = ch ? r.data.characters?.find((x) => x.id === ch) : null
+      if (c) setPortrait({ path: c.path, preview: c.url })
+      else if (av && r.data.avatars?.some((a) => a.id === av)) setPresetId(av)
+      if (c || av) setTab('avatar')
+    }
+  }, [])
+  const deepLinked = useRef(false)
+
+  // Uzun işler için seyrek yoklama: iş varken 15 sn, yokken 60 sn
+  const active = st?.jobs.some((j) => j.status === 'sirada' || j.status === 'calisiyor') || (st?.gpu && st.gpu.status !== 'kapali')
+  useEffect(() => {
+    void load()
+  }, [load])
+  useEffect(() => {
+    const t = setInterval(() => {
+      if (document.visibilityState === 'visible') void load()
+    }, active ? 15_000 : 60_000)
+    return () => clearInterval(t)
+  }, [active, load])
+
+  const post = async (body: Record<string, unknown>, label: string) => {
+    setBusy(label)
+    const r = await reelsCall<Record<string, unknown>>('POST', '/api/admin/ai-studio', body)
+    setBusy(null)
+    if (!r.ok) {
+      toast.error(r.error)
+      return null
+    }
+    void load()
+    return r.data
+  }
+
+  const submit = async () => {
+    const body: Record<string, unknown> = { action: 'job', type: tab, text }
+    if (VOICE_TABS.includes(tab) && voiceId && !(tab === 'ceviri' && ownVoice)) body.voiceId = voiceId
+    if (tab === 'image') Object.assign(body, { size, count })
+    if (tab === 'avatar') Object.assign(body, { imagePath: portrait?.path ?? null, presetId: portrait ? null : presetId, prompt: prompt || undefined })
+    if (tab === 'video') Object.assign(body, { imagePath: portrait?.path ?? null, videoSize: vSize, videoQuality: vQuality })
+    if (tab === 'film') Object.assign(body, { imagePath: portrait?.path ?? null, videoSize: vSize, character: character || undefined, scenes: scenes ?? undefined })
+    if (tab === 'ceviri') Object.assign(body, source?.kind === 'video' ? { sourcePath: source.path } : { videoItemId: srcVideo?.id }, { lang, ownVoice, consent })
+    if (tab === 'v2v') Object.assign(body, { sourcePath: source?.path, strength })
+    if (tab === 'kalite') Object.assign(body, { sourcePath: source?.path, scale, smooth })
+    if (tab === 'muzik') Object.assign(body, { lyrics, duration, musicLang })
+    if (tab === 'uzun') Object.assign(body, { minutes, look, longPlan: longPlan ?? undefined })
+    const d = await post(body, 'job')
+    if (!d) return
+    if (d.gpuError) toast.error(`İş sıraya alındı ama GPU açılamadı: ${String(d.gpuError)}`)
+    else toast.success(`Sıraya alındı · tahmini ${formatDuration(Number(d.estimateSec) || 60)} (GPU kapalıysa +açılış) · Görev Merkezi’nden izleyebilirsiniz`)
+    setText('')
+    setScenes(null)
+    setLongPlan(null)
+  }
+
+  const planLong = async () => {
+    const d = await post({ action: 'long-plan', text, minutes, look }, 'plan')
+    if (d?.plan) setLongPlan(d.plan as LongPlan)
+  }
+
+  const makeLyrics = async () => {
+    const d = await post({ action: 'lyrics', text, idea, musicLang, duration }, 'lyrics')
+    if (typeof d?.lyrics === 'string') setLyrics(d.lyrics)
+  }
+
+  /** Film: karakter tarifinden özgün karakter resmi üret (sonuç «Son işler»de → «Karakter olarak kullan») */
+  const makeCharacter = async () => {
+    const desc = character.trim()
+    if (desc.length < 5) return toast.error('Önce karakter tarifini yazın')
+    const d = await post(
+      {
+        action: 'job',
+        type: 'image',
+        size: vSize === 'yatay' ? 'yatay' : 'dikey',
+        count: 2,
+        text: `Photorealistic cinematic portrait of an original fictional character (not a real person): ${desc}. Waist-up, facing the camera, face fully visible and sharp, neutral expression, simple background, soft film lighting. No text, no logo.`,
+      },
+      'char',
+    )
+    if (d) toast.success('Karakter resmi üretiliyor · hazır olunca «Son işler»de «Karakter olarak kullan»a basın')
+  }
+
+  /** Önceki bir işin çıktısını başka bir sekmede kullan */
+  const reuseOutput = (next: AiJobType, o: { path: string; kind: string }, url: string) => {
+    if (next === 'film' || next === 'video') setPortrait({ path: o.path, preview: url })
+    else setSource({ path: o.path, url, kind: o.kind === 'video' ? 'video' : 'image' })
+    setTab(next)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  const uploadSource = async (f: File) => {
+    const want = tab === 'kalite' ? ['video/', 'image/'] : ['video/']
+    if (!want.some((w) => f.type.startsWith(w))) return toast.error(tab === 'kalite' ? 'Video ya da görsel seçin' : 'Video seçin (MP4, MOV, WEBM)')
+    setBusy('src')
+    setUpPct(0)
+    try {
+      const j = await chunkUpload(f, 'media', setUpPct)
+      if (j.kind === 'audio') return toast.error('Ses dosyası bu sekmede kullanılamaz')
+      setSource({ path: j.path, url: URL.createObjectURL(f), kind: j.kind })
+      toast.success('Dosya yüklendi')
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setBusy(null)
+      setUpPct(null)
+    }
+  }
+
+  const planScenes = async () => {
+    const d = await post({ action: 'film-plan', text, character: character || undefined }, 'plan')
+    if (!d) return
+    setScenes((d.scenes as FilmScene[]) ?? null)
+    if (typeof d.character === 'string' && d.character) setCharacter(d.character)
+  }
+
+  const upload = async (f: File) => {
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(f.type)) return toast.error('Yalnız PNG, JPEG ya da WEBP')
+    setBusy('upload')
+    try {
+      const j = await chunkUpload(f, 'media')
+      setPortrait({ path: j.path, preview: URL.createObjectURL(f) })
+      toast.success('Resim yüklendi')
+    } catch (e) {
+      toast.error((e as Error).message || 'Resim yüklenemedi')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const gpu = st?.gpu
+  const est =
+    text.trim() || tab === 'ceviri' || tab === 'kalite'
+      ? estimateSeconds(tab, { text, count, size, videoQuality: vQuality, scenes: scenes ?? undefined, duration, minutes, longPlan: longPlan ?? undefined })
+      : null
+  const maxLen =
+    tab === 'tts' ? AI_LIMITS.ttsText
+    : tab === 'avatar' ? AI_LIMITS.avatarText
+    : tab === 'video' || tab === 'v2v' ? AI_LIMITS.videoPrompt
+    : tab === 'film' ? AI_LIMITS.filmStory
+    : tab === 'muzik' ? AI_LIMITS.musicStyle
+    : tab === 'uzun' ? AI_LIMITS.longTopic
+    : AI_LIMITS.imagePrompt
+  const canSubmit =
+    tab === 'ceviri' ? (!!srcVideo || source?.kind === 'video') && (!ownVoice || consent)
+    : tab === 'kalite' ? !!source
+    : tab === 'v2v' ? source?.kind === 'video' && text.trim().length >= 3
+    : text.trim().length >= (tab === 'film' || tab === 'uzun' ? 10 : 2)
+  const usesSource = tab === 'v2v' || tab === 'kalite' || tab === 'ceviri'
+  const usesImage = tab === 'avatar' || tab === 'video' || tab === 'film'
+
+  if (!st) return <div className={cn(card, 'flex items-center gap-2')}><Loader2 className="h-4 w-4 animate-spin" /> Yükleniyor…</div>
+
+  return (
+    <div className="space-y-4">
+      {/* GPU durumu */}
+      <section className={cn(card, 'flex flex-wrap items-center justify-between gap-4')} aria-label="GPU durumu">
+        <div className="flex items-center gap-3">
+          <span className={cn('flex h-10 w-10 items-center justify-center rounded-lg', gpu?.status === 'hazir' ? 'bg-green-600/15 text-green-600' : gpu?.status === 'aciliyor' ? 'bg-amber-500/15 text-amber-600' : 'bg-[rgb(var(--color-bg))]')}>
+            <Cpu className="h-5 w-5" aria-hidden />
+          </span>
+          <div>
+            <div className="text-sm font-semibold">
+              GPU: {st.configured ? GPU_LABEL[gpu?.status ?? 'kapali'] : 'Bağlı değil'}
+              {gpu?.gpuType ? <span className={cn('ml-2 font-normal', muted)}>{gpu.gpuType}{gpu.costPerHr ? ` · $${gpu.costPerHr.toFixed(2)}/sa` : ''}</span> : null}
+            </div>
+            <div className={cn('text-xs', muted)}>
+              {!st.configured
+                ? 'RunPod API anahtarı (RUNPOD_API_KEY) Vercel ortamına eklenmeli.'
+                : gpu?.podId
+                  ? `Açık: ${since(gpu.startedAt)} · son iş: ${since(gpu.lastActivityAt)} önce · iş yokken 10 dk sonra kendiliğinden kapanır${gpu.keepWarmUntil && gpu.keepWarmUntil > Date.now() ? ` · sıcak tutuluyor (${formatDuration((gpu.keepWarmUntil - Date.now()) / 1000)})` : ''}`
+                  : `İş gönderince otomatik açılır (ilk açılış ~5–10 dk).${gpu?.lastError ? ` Son durum: ${gpu.lastError}` : ''}`}
+              {st.balance ? ` · Bakiye $${st.balance.balance.toFixed(2)} · harcama $${st.balance.spendPerHr.toFixed(2)}/sa` : ''}
+            </div>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={cn(btn, 'border border-[rgb(var(--color-border))]')} onClick={() => void load()} aria-label="Yenile">
+            <RefreshCw className="h-4 w-4" />
+          </button>
+          {gpu?.podId ? (
+            <>
+              <button type="button" disabled={!!busy} className={cn(btn, 'border border-[rgb(var(--color-border))]')} onClick={() => void post({ action: 'keep-warm' }, 'warm')}>
+                30 dk sıcak tut
+              </button>
+              <button type="button" disabled={!!busy} className={cn(btn, 'bg-red-600 text-white')} onClick={() => void post({ action: 'gpu-stop' }, 'stop')}>
+                {busy === 'stop' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Power className="h-4 w-4" />} GPU’yu kapat
+              </button>
+            </>
+          ) : (
+            <button type="button" disabled={!!busy || !st.configured} className={cn(btn, 'border border-[rgb(var(--color-border))]')} onClick={() => void post({ action: 'gpu-start' }, 'start')}>
+              {busy === 'start' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Power className="h-4 w-4" />} GPU’yu şimdi aç (30 dk)
+            </button>
+          )}
+        </div>
+      </section>
+
+      {st.gpuLog ? (
+        <details className={cn(card, 'text-xs')}>
+          <summary className="cursor-pointer font-semibold">Son GPU günlüğü · {new Date(st.gpuLog.at).toLocaleString('tr-TR')}</summary>
+          <pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-all rounded bg-[rgb(var(--color-bg))] p-2 text-[11px]">{st.gpuLog.text}</pre>
+        </details>
+      ) : null}
+
+      {/* Üretim */}
+      <section className={card} aria-label="Yeni üretim">
+        <div className="mb-3 flex flex-wrap gap-2" role="tablist">
+          {TAB_ORDER.map((t) => { const Icon = TAB_ICON[t]; return (
+            <button
+              key={t}
+              type="button"
+              role="tab"
+              aria-selected={tab === t}
+              onClick={() => setTab(t)}
+              className={cn(btn, 'border', tab === t ? 'border-red-600 bg-red-600 text-white' : 'border-[rgb(var(--color-border))]')}
+            >
+              <Icon className="h-4 w-4" />
+              {AI_JOB_LABEL[t]}
+            </button>
+          )})}
+          <Link href="/admin/gorev-merkezi" className={cn(btn, 'ml-auto text-xs underline')}>Görev Merkezi →</Link>
+        </div>
+
+        {tab === 'sunum' ? (
+          <SunumForm busy={busy} configured={st.configured} post={post} voices={st.voices ?? []} avatars={st.avatars ?? []} characters={st.characters ?? []} />
+        ) : tab === 'skec' ? (
+          <SkecForm busy={busy} configured={st.configured} post={post} voices={st.voices ?? []} cast={st.skecCast ?? []} reload={() => void load()} />
+        ) : (
+        <div className="grid gap-4 md:grid-cols-[1fr_220px]">
+          <div className="space-y-3">
+            {tab === 'ceviri' ? (
+              <div className="space-y-3">
+                <div className="text-sm font-medium">Çevrilecek video: Video Kütüphanesi’nden seçin ya da sağdan yükleyin (en çok 50 MB)</div>
+                {source?.kind === 'video' ? (
+                  <p className={cn('text-xs', muted)}>Yüklenen video kullanılacak (kütüphane seçimi yok sayılır).</p>
+                ) : (
+                  <ReelsVideoPicker value={srcVideo} onChange={setSrcVideo} />
+                )}
+                <label className="block text-sm">
+                  Hedef dil
+                  <select value={lang} onChange={(e) => setLang(e.target.value as TranslateLang)} className={cn(field, 'mt-1')}>
+                    {(Object.keys(TRANSLATE_LANGS) as TranslateLang[]).map((k) => <option key={k} value={k}>{TRANSLATE_LANGS[k]}</option>)}
+                  </select>
+                </label>
+                <label className="flex items-start gap-2 text-sm">
+                  <input type="checkbox" checked={ownVoice} onChange={(e) => setOwnVoice(e.target.checked)} className="mt-1" />
+                  <span>Konuşmacının kendi sesiyle (videodaki ses örnek alınır)</span>
+                </label>
+                {ownVoice ? (
+                  <label className="flex items-start gap-2 rounded-lg bg-amber-500/10 p-2 text-xs">
+                    <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5" />
+                    <span>Videodaki konuşmacının sesinin klonlanması için iznim var (ya da ses bize ait). İzinsiz ses klonlanmaz.</span>
+                  </label>
+                ) : null}
+                <p className={cn('text-xs', muted)}>Akış: konuşma yazıya dökülür → çevrilir → seçtiğiniz sesle (hazır ses, onaylı klon ses ya da konuşmacının kendi sesi) hedef dilde seslendirilir → videonun sesi altta kısılarak yeni ses ve altyazı eklenir. Dudak senkronu sonraki aşamada.{est ? ` Tahmini ${formatDuration(est)}+ (video uzunluğuna göre).` : ''}</p>
+              </div>
+            ) : tab === 'kalite' ? (
+              <div className="space-y-3">
+                <p className="text-sm">Sağdan görsel ya da video yükleyin (en çok 50 MB) veya «Son işler»deki bir sonuçta «Kaliteyi artır»a basın.</p>
+                {source?.kind === 'image' ? (
+                  <label className="text-sm">
+                    Büyütme
+                    <select value={scale} onChange={(e) => setScale(Number(e.target.value) === 4 ? 4 : 2)} className={cn(field, 'mt-1')}>
+                      <option value={2}>2× (önerilen)</option>
+                      <option value={4}>4×</option>
+                    </select>
+                  </label>
+                ) : null}
+                {source?.kind === 'video' ? (
+                  <label className="flex items-start gap-2 text-sm">
+                    <input type="checkbox" checked={smooth} onChange={(e) => setSmooth(e.target.checked)} className="mt-1" />
+                    <span>Daha akıcı (kare sayısını 2× yap, en çok 60 fps)</span>
+                  </label>
+                ) : null}
+                <p className={cn('text-xs', muted)}>Real-ESRGAN ile çözünürlük artırılır, gürültü ve bulanıklık azalır. Video 2× büyütülür (uzun kenar en çok 4K), en çok 2 dakika. İlk kullanımda model GPU’ya bir kez kurulur (~5 dk).</p>
+              </div>
+            ) : (
+            <label className="block text-sm font-medium">
+              {tab === 'image' ? 'Görsel tarifi'
+                : tab === 'avatar' ? 'Avatarın okuyacağı metin'
+                : tab === 'video' ? 'Video tarifi (İngilizce daha iyi)'
+                : tab === 'v2v' ? 'Yeni görünümün tarifi (İngilizce daha iyi)'
+                : tab === 'film' ? 'Filmin hikâyesi'
+                : tab === 'muzik' ? 'Müziğin tarzı (tür, çalgılar, vokal, tempo)'
+                : tab === 'uzun' ? 'Videonun konusu'
+                : 'Seslendirilecek metin'}
+              <textarea
+                rows={tab === 'image' || tab === 'video' || tab === 'v2v' || tab === 'muzik' ? 3 : tab === 'film' ? 7 : 5}
+                maxLength={maxLen}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                className={cn(field, 'mt-1')}
+                placeholder={TEXT_PLACEHOLDER[tab] ?? TEXT_PLACEHOLDER.avatar}
+              />
+              <span className={cn('text-xs', muted)}>
+                {text.length}/{maxLen}
+                {est ? ` · tahmini üretim ${formatDuration(est)}` : ''}
+                {tab === 'avatar' ? ' · avatar videosu uzundur: kısa metinle başlayın (1–3 cümle)' : ''}
+                {tab === 'video' ? ' · 5 saniyelik klip; başlangıç resmi verirseniz video o kareden başlar (resimden video)' : ''}
+                {tab === 'v2v' ? ' · hareket ve kompozisyon korunur, görünüm tarife göre yeniden çizilir; en çok 10 sn işlenir' : ''}
+              </span>
+            </label>
+            )}
+
+            {tab === 'video' || tab === 'film' ? (
+              <div className="flex flex-wrap gap-3">
+                <label className="text-sm">
+                  Oran
+                  <select value={vSize} onChange={(e) => setVSize(e.target.value as VideoSize)} className={cn(field, 'mt-1')}>
+                    {(Object.keys(VIDEO_SIZES) as VideoSize[]).map((k) => <option key={k} value={k}>{VIDEO_SIZES[k].label}</option>)}
+                  </select>
+                </label>
+                {tab === 'video' ? (
+                  <label className="text-sm">
+                    Kalite
+                    <select value={vQuality} onChange={(e) => setVQuality(e.target.value as 'hizli' | 'iyi')} className={cn(field, 'mt-1')}>
+                      <option value="hizli">Hızlı (25 adım)</option>
+                      <option value="iyi">İyi (40 adım)</option>
+                    </select>
+                  </label>
+                ) : null}
+              </div>
+            ) : null}
+
+            {tab === 'film' ? (
+              <div className="space-y-2 rounded-lg border border-[rgb(var(--color-border))] p-3">
+                <label className="block text-sm">
+                  Ana karakter tarifi (isteğe bağlı; boşsa AI yazar — her sahnede aynı kalır)
+                  <input value={character} onChange={(e) => setCharacter(e.target.value)} maxLength={300} className={cn(field, 'mt-1')} placeholder="Ör: 30s woman teacher, short black hair, red scarf, beige coat" />
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" disabled={!!busy || character.trim().length < 5} onClick={() => void makeCharacter()} className={cn(btn, 'border border-[rgb(var(--color-border))]')}>
+                    {busy === 'char' ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserRound className="h-4 w-4" />} Karakteri oluştur (resim)
+                  </button>
+                  <button type="button" disabled={!!busy || text.trim().length < 10} onClick={() => void planScenes()} className={cn(btn, 'border border-[rgb(var(--color-border))]')}>
+                    {busy === 'plan' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wand2 className="h-4 w-4" />} AI sahne planı çıkar
+                  </button>
+                </div>
+                {scenes ? (
+                  <ol className="max-h-72 space-y-2 overflow-y-auto">
+                    {scenes.map((sc, i) => (
+                      <li key={i} className="rounded-lg bg-[rgb(var(--color-bg))] p-2 text-xs">
+                        <div className="mb-1 flex items-center justify-between font-semibold">
+                          Sahne {i + 1}
+                          <button type="button" aria-label={`Sahne ${i + 1} sil`} onClick={() => setScenes(scenes.filter((_, k) => k !== i))}><X className="h-3.5 w-3.5" /></button>
+                        </div>
+                        <input value={sc.prompt} onChange={(e) => setScenes(scenes.map((x, k) => (k === i ? { ...x, prompt: e.target.value } : x)))} className={cn(field, 'mb-1 text-xs')} aria-label="Görüntü tarifi" />
+                        <input value={sc.narration} onChange={(e) => setScenes(scenes.map((x, k) => (k === i ? { ...x, narration: e.target.value } : x)))} className={cn(field, 'text-xs')} aria-label="Seslendirme" />
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <p className={cn('text-xs', muted)}>Plan çıkarmadan da gönderebilirsiniz; AI planı iş başlarken yapar. Her sahne ~5 sn; sahneler bir öncekinin son karesinden başlar (karakter devamlılığı).</p>
+                )}
+              </div>
+            ) : null}
+
+            {tab === 'v2v' ? (
+              <label className="block text-sm">
+                Değişim gücü
+                <select value={strength} onChange={(e) => setStrength(e.target.value as V2vStrength)} className={cn(field, 'mt-1')}>
+                  {(Object.keys(V2V_STRENGTH) as V2vStrength[]).map((k) => <option key={k} value={k}>{V2V_LABEL[k]}</option>)}
+                </select>
+              </label>
+            ) : null}
+
+            {tab === 'muzik' ? (
+              <div className="space-y-3 rounded-lg border border-[rgb(var(--color-border))] p-3">
+                <div className="flex flex-wrap gap-3">
+                  <label className="text-sm">
+                    Süre
+                    <select value={duration} onChange={(e) => setDuration(Number(e.target.value))} className={cn(field, 'mt-1')}>
+                      {[30, 60, 90, 120, 180, 240].map((n) => <option key={n} value={n}>{n < 60 ? `${n} sn` : `${n / 60} dk`}</option>)}
+                    </select>
+                  </label>
+                  <label className="text-sm">
+                    Söz dili
+                    <select value={musicLang} onChange={(e) => setMusicLang(e.target.value as MusicLang)} className={cn(field, 'mt-1')}>
+                      {(Object.keys(MUSIC_LANGS) as MusicLang[]).map((k) => <option key={k} value={k}>{MUSIC_LANGS[k]}</option>)}
+                    </select>
+                  </label>
+                </div>
+                <label className="block text-sm">
+                  Şarkının konusu (AI söz yazsın diye, isteğe bağlı)
+                  <input value={idea} onChange={(e) => setIdea(e.target.value)} maxLength={600} className={cn(field, 'mt-1')} placeholder="Ör: İstanbul’da sonbahar, eski bir dostluk" />
+                </label>
+                <button type="button" disabled={!!busy || text.trim().length < 3} onClick={() => void makeLyrics()} className={cn(btn, 'border border-[rgb(var(--color-border))]')}>
+                  {busy === 'lyrics' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wand2 className="h-4 w-4" />} Sözleri AI yazsın
+                </button>
+                <label className="block text-sm">
+                  Sözler (boş bırakılırsa enstrümantal)
+                  <textarea rows={8} maxLength={AI_LIMITS.lyrics} value={lyrics} onChange={(e) => setLyrics(e.target.value)} className={cn(field, 'mt-1 font-mono text-xs')} placeholder={'[verse]\n...\n[chorus]\n...'} />
+                </label>
+                <p className={cn('text-xs', muted)}>ACE-Step 1.5 ile kendi GPU’muzda üretilir (özgün müzik; var olan şarkı ya da sanatçı taklit edilmez). Türkçe vokal desteği model kartında açıkça yazmıyor; ilk denemede dinleyip kontrol edin. İlk kullanımda model GPU’ya bir kez kurulur (~15 dk).</p>
+              </div>
+            ) : null}
+
+            {tab === 'uzun' ? (
+              <div className="space-y-3 rounded-lg border border-[rgb(var(--color-border))] p-3">
+                <div className="flex flex-wrap gap-3">
+                  <label className="text-sm">
+                    Süre
+                    <select value={minutes} onChange={(e) => { setMinutes(Number(e.target.value)); setLongPlan(null) }} className={cn(field, 'mt-1')}>
+                      {[3, 5, 8, 10, 15, 20, 30].map((n) => <option key={n} value={n}>{n} dk</option>)}
+                    </select>
+                  </label>
+                  <label className="text-sm">
+                    Görsel tarzı
+                    <select value={look} onChange={(e) => setLook(e.target.value as 'gercekci' | 'illustrasyon')} className={cn(field, 'mt-1')}>
+                      <option value="gercekci">Gerçekçi (belgesel fotoğrafı)</option>
+                      <option value="illustrasyon">İllüstrasyon</option>
+                    </select>
+                  </label>
+                </div>
+                <button type="button" disabled={!!busy || text.trim().length < 10} onClick={() => void planLong()} className={cn(btn, 'border border-[rgb(var(--color-border))]')}>
+                  {busy === 'plan' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wand2 className="h-4 w-4" />} AI bölüm planı ve metni yazsın
+                </button>
+                {longPlan ? (
+                  <div className="space-y-2 text-xs">
+                    <input value={longPlan.title} onChange={(e) => setLongPlan({ ...longPlan, title: e.target.value })} className={cn(field, 'font-semibold')} aria-label="Video başlığı" />
+                    <p className={muted}>
+                      {longPlan.chapters.length} bölüm · {longPlanSegments(longPlan)} parça · ~{formatDuration(longPlanChars(longPlan) / 14)} konuşma
+                    </p>
+                    <ol className="max-h-80 space-y-2 overflow-y-auto">
+                      {longPlan.chapters.map((c, ci) => (
+                        <li key={ci} className="rounded-lg bg-[rgb(var(--color-bg))] p-2">
+                          <input
+                            value={c.title}
+                            onChange={(e) => setLongPlan({ ...longPlan, chapters: longPlan.chapters.map((x, k) => (k === ci ? { ...x, title: e.target.value } : x)) })}
+                            className={cn(field, 'mb-1 text-xs font-semibold')}
+                            aria-label={`Bölüm ${ci + 1} başlığı`}
+                          />
+                          {c.segments.map((sg, si) => (
+                            <textarea
+                              key={si}
+                              rows={2}
+                              value={sg.narration}
+                              onChange={(e) =>
+                                setLongPlan({
+                                  ...longPlan,
+                                  chapters: longPlan.chapters.map((x, k) => (k === ci ? { ...x, segments: x.segments.map((y, m) => (m === si ? { ...y, narration: e.target.value } : y)) } : x)),
+                                })
+                              }
+                              className={cn(field, 'mb-1 text-xs')}
+                              aria-label={`Bölüm ${ci + 1} parça ${si + 1}`}
+                              title={sg.prompt}
+                            />
+                          ))}
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                ) : (
+                  <p className={cn('text-xs', muted)}>Plan çıkarmadan da gönderebilirsiniz; AI metni iş oluşturulurken yazar. Her parça bir AI görseli üzerinde yavaş yakınlaşmayla ~10 sn seslendirilir. Çıktı: 16:9 video, kapak görseli, altyazı (.srt) ve bölüm zamanlı YouTube açıklaması. YouTube’a otomatik yükleme yapılmaz.</p>
+                )}
+              </div>
+            ) : null}
+
+            {tab === 'image' ? (
+              <div className="flex flex-wrap gap-3">
+                <label className="text-sm">
+                  Boyut
+                  <select value={size} onChange={(e) => setSize(e.target.value as ImageSize)} className={cn(field, 'mt-1')}>
+                    {(Object.keys(IMAGE_SIZES) as ImageSize[]).map((k) => (
+                      <option key={k} value={k}>{IMAGE_SIZES[k].label}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="text-sm">
+                  Adet
+                  <select value={count} onChange={(e) => setCount(Number(e.target.value))} className={cn(field, 'mt-1')}>
+                    {[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n}</option>)}
+                  </select>
+                </label>
+              </div>
+            ) : null}
+
+            {VOICE_TABS.includes(tab) && !(tab === 'ceviri' && ownVoice) ? (
+              <label className="block text-sm">
+                Ses
+                <select value={voiceId} onChange={(e) => setVoiceId(e.target.value)} className={cn(field, 'mt-1')}>
+                  <option value="">{tab === 'ceviri' ? 'Hazır ses (hedef dilde)' : 'Hazır Türkçe ses (Trendyol-TTS)'}</option>
+                  {(st.voices ?? []).map((v) => (
+                    <option key={v.id} value={v.id}>
+                      Klon: {v.name} ({v.gender === 'kadin' ? 'kadın' : 'erkek'})
+                    </option>
+                  ))}
+                </select>
+                <span className="mt-1 block text-xs text-[rgb(var(--color-muted))]">
+                  Klon sesler Seslendirme Stüdyosu → Ses klonlama’da test edilip onaylanınca burada görünür.
+                </span>
+              </label>
+            ) : null}
+
+            {tab === 'avatar' ? (
+              <label className="block text-sm">
+                Sahne tarifi (isteğe bağlı, İngilizce daha iyi)
+                <input value={prompt} onChange={(e) => setPrompt(e.target.value)} maxLength={AI_LIMITS.avatarPrompt} className={cn(field, 'mt-1')} placeholder={!portrait && avatarPreset(presetId) ? AVATAR_SCENE_PROMPT[avatarPreset(presetId)!.scene] : DEFAULT_AVATAR_PROMPT} />
+              </label>
+            ) : null}
+
+            {usesImage && (tab === 'avatar' ? (st.avatars?.length ?? 0) + (st.characters?.length ?? 0) > 0 : (st.characters?.length ?? 0) > 0) ? (
+              <div className="text-sm">
+                <div className="mb-1 font-medium">{tab === 'avatar' ? 'Avatar seçin' : 'Karakterlerimizden seçin (isteğe bağlı)'}</div>
+                <div className="grid grid-cols-4 gap-2 sm:grid-cols-6 lg:grid-cols-8" role="listbox" aria-label="Avatar galerisi">
+                  {tab === 'avatar'
+                    ? (st.avatars ?? []).map((a) => {
+                        const on = !portrait && presetId === a.id
+                        return (
+                          <button
+                            key={a.id}
+                            type="button"
+                            role="option"
+                            aria-selected={on}
+                            title={`${a.name} — ${a.look}`}
+                            onClick={() => {
+                              setPortrait(null)
+                              setPresetId(a.id)
+                            }}
+                            className={cn('group overflow-hidden rounded-lg border-2 text-left transition', on ? 'border-red-600' : 'border-transparent hover:border-[rgb(var(--color-border))]')}
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={a.url} alt={a.name} loading="lazy" className="aspect-[9/16] w-full object-cover" />
+                            <div className="truncate px-1 py-0.5 text-[11px] font-semibold">{a.name}</div>
+                            <div className={cn('truncate px-1 pb-1 text-[10px]', muted)}>{a.look}</div>
+                          </button>
+                        )
+                      })
+                    : null}
+                  {(st.characters ?? []).map((c) => {
+                    const on = portrait?.path === c.path
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        role="option"
+                        aria-selected={on}
+                        title={`${c.name} (Karakter Stüdyosu)`}
+                        onClick={() => setPortrait(on ? null : { path: c.path, preview: c.url })}
+                        className={cn('overflow-hidden rounded-lg border-2 text-left transition', on ? 'border-red-600' : 'border-transparent hover:border-[rgb(var(--color-border))]')}
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={c.url} alt={c.name} loading="lazy" className="aspect-[9/16] w-full object-cover" />
+                        <div className="truncate px-1 py-0.5 text-[11px] font-semibold">{c.name}</div>
+                        <div className={cn('truncate px-1 pb-1 text-[10px]', muted)}>Karakter</div>
+                      </button>
+                    )
+                  })}
+                </div>
+                <p className={cn('mt-1 text-xs', muted)}>
+                  Hazır avatarlar tamamen AI ile üretilmiş özgün sunuculardır. Yeni karakter için{' '}
+                  <Link href="/admin/karakter-studyosu" className="underline">
+                    Karakter Stüdyosu
+                  </Link>
+                  ; onaylanan karakterler burada görünür.
+                </p>
+              </div>
+            ) : null}
+
+            <button type="button" disabled={!!busy || !st.configured || !canSubmit} onClick={() => void submit()} className={cn(btn, 'bg-red-600 text-white')}>
+              {busy === 'job' ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+              {tab === 'avatar' ? 'Avatar videosu üret'
+                : tab === 'tts' ? 'Seslendir'
+                : tab === 'video' ? 'Video üret'
+                : tab === 'v2v' ? 'Videoyu dönüştür'
+                : tab === 'film' ? `Filmi üret${scenes ? ` (${scenes.length} sahne)` : ''}`
+                : tab === 'ceviri' ? 'Videoyu çevir'
+                : tab === 'kalite' ? 'Kaliteyi artır'
+                : tab === 'muzik' ? (lyrics.trim() ? 'Şarkıyı üret' : 'Müziği üret (enstrümantal)')
+                : tab === 'uzun' ? `Uzun videoyu üret${longPlan ? ` (${longPlan.chapters.length} bölüm)` : ''}`
+                : 'Görsel üret'}
+            </button>
+          </div>
+
+          {usesSource ? (
+            <div className="space-y-2">
+              <div className="text-sm font-medium">{tab === 'kalite' ? 'Görsel ya da video' : 'Kaynak video'}{tab === 'ceviri' ? ' (isteğe bağlı)' : ''}</div>
+              <div className="aspect-[9/16] w-full overflow-hidden rounded-lg bg-[rgb(var(--color-bg))]">
+                {source ? (
+                  source.kind === 'video' ? (
+                    <video src={source.url} controls playsInline className="h-full w-full bg-black object-contain" />
+                  ) : (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={source.url} alt="Kaynak" className="h-full w-full object-contain" />
+                  )
+                ) : (
+                  <div className={cn('flex h-full items-center justify-center p-3 text-center text-xs', muted)}>Dosya yok</div>
+                )}
+              </div>
+              <input ref={srcRef} type="file" accept={tab === 'kalite' ? 'video/mp4,video/quicktime,video/webm,image/png,image/jpeg,image/webp' : 'video/mp4,video/quicktime,video/webm'} className="hidden" onChange={(e) => e.target.files?.[0] && void uploadSource(e.target.files[0])} />
+              <div className="flex gap-2">
+                <button type="button" disabled={!!busy} onClick={() => srcRef.current?.click()} className={cn(btn, 'flex-1 border border-[rgb(var(--color-border))] px-2 text-xs')}>
+                  {busy === 'src' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />} {busy === 'src' && upPct != null ? `%${Math.round(upPct * 100)}` : 'Yükle (≤ 50 MB)'}
+                </button>
+                {source ? (
+                  <button type="button" aria-label="Dosyayı kaldır" onClick={() => setSource(null)} className={cn(btn, 'border border-[rgb(var(--color-border))] px-2')}>
+                    <X className="h-4 w-4" />
+                  </button>
+                ) : null}
+              </div>
+              <p className={cn('text-xs', muted)}>Yalnız yayın hakkı bize ait ya da izni alınmış videolar. YouTube videosu indirilip kullanılmaz.</p>
+            </div>
+          ) : null}
+
+          {usesImage ? (
+            <div className="space-y-2">
+              <div className="text-sm font-medium">{tab === 'avatar' ? 'Portre' : tab === 'film' ? 'Karakter resmi (isteğe bağlı)' : 'Başlangıç resmi (isteğe bağlı)'}</div>
+              <div className="aspect-[9/16] w-full overflow-hidden rounded-lg bg-[rgb(var(--color-bg))]">
+                {portrait?.preview || (tab === 'avatar' && (st.avatars?.find((a) => a.id === presetId)?.url || st.presenterUrl)) ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={portrait?.preview || (tab === 'avatar' ? st.avatars?.find((a) => a.id === presetId)?.url || st.presenterUrl : '') || ''} alt={tab === 'avatar' ? 'Avatar portresi' : 'Başlangıç resmi'} className="h-full w-full object-cover" />
+                ) : (
+                  <div className={cn('flex h-full items-center justify-center p-3 text-center text-xs', muted)}>{tab === 'avatar' ? 'Varsayılan sunucu' : 'Resim yok — video yalnız tariften üretilir'}</div>
+                )}
+              </div>
+              <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => e.target.files?.[0] && void upload(e.target.files[0])} />
+              <div className="flex gap-2">
+                <button type="button" disabled={!!busy} onClick={() => fileRef.current?.click()} className={cn(btn, 'flex-1 border border-[rgb(var(--color-border))] px-2 text-xs')}>
+                  {busy === 'upload' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />} {tab === 'avatar' ? 'Portre yükle' : 'Resim yükle'}
+                </button>
+                {portrait ? (
+                  <button type="button" aria-label={tab === 'avatar' ? 'Galeriden avatara dön' : 'Resmi kaldır'} onClick={() => setPortrait(null)} className={cn(btn, 'border border-[rgb(var(--color-border))] px-2')}>
+                    <X className="h-4 w-4" />
+                  </button>
+                ) : null}
+              </div>
+              <p className={cn('text-xs', muted)}>{tab === 'film' ? 'Karakter Stüdyosu’ndaki özgün karakterleri kullanın. ' : ''}Yalnız AI ile üretilmiş ya da izni alınmış kişilerin portresi. Dikey, yüzü net, ağzı kapalı fotoğraf en iyi sonucu verir.</p>
+            </div>
+          ) : null}
+        </div>
+        )}
+      </section>
+
+      {/* İşler */}
+      <section className={card} aria-label="İşler">
+        <h2 className="mb-3 text-sm font-semibold">Son işler</h2>
+        {st.jobs.length === 0 ? <p className={cn('text-sm', muted)}>Henüz iş yok.</p> : null}
+        <ul className="space-y-3">
+          {st.jobs.map((j) => (
+            <li key={j.id} className="rounded-lg border border-[rgb(var(--color-border))] p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold">
+                    {AI_JOB_LABEL[j.type]} ·{' '}
+                    <span className={cn(j.status === 'hazir' ? 'text-green-600' : j.status === 'hata' ? 'text-red-600' : j.status === 'calisiyor' ? 'text-amber-600' : muted)}>
+                      {AI_STATUS_LABEL[j.status]}
+                      {j.status === 'calisiyor' ? ` %${Math.round(j.progress * 100)}` : ''}
+                    </span>
+                  </div>
+                  <div className={cn('truncate text-xs', muted)}>
+                    {new Date(j.createdAt).toLocaleString('tr-TR')} · {j.input.text.slice(0, 120)}
+                    {j.gpuSeconds ? ` · GPU ${formatDuration(j.gpuSeconds)}` : ''}
+                  </div>
+                  {j.message ? <div className={cn('text-xs', muted)}>{j.message}</div> : null}
+                  {j.error ? <div className="text-xs text-red-600">{j.error}</div> : null}
+                </div>
+                {j.status === 'sirada' ? (
+                  <button type="button" className={cn(btn, 'border border-[rgb(var(--color-border))] text-xs')} onClick={() => void post({ action: 'cancel', id: j.id }, 'cancel')}>
+                    İptal
+                  </button>
+                ) : null}
+              </div>
+              {j.status === 'calisiyor' ? (
+                <div className="mt-2 h-1.5 overflow-hidden rounded bg-[rgb(var(--color-bg))]">
+                  <div className="h-full bg-amber-500 transition-all" style={{ width: `${Math.round(j.progress * 100)}%` }} />
+                </div>
+              ) : null}
+              {j.status === 'hazir' ? (
+                <div className="mt-3 flex flex-wrap gap-3">
+                  {j.outputs.map((o, i) =>
+                    !j.urls[i] ? null : o.kind === 'video' ? (
+                      <div key={o.path} className={j.type === 'uzun' ? 'w-[360px]' : 'w-[220px]'}>
+                        <video src={j.urls[i]} controls playsInline className="w-full rounded-lg bg-black" />
+                        <div className="flex flex-wrap gap-x-3 text-xs">
+                          <a href={j.urls[i]} download className="underline">Videoyu indir</a>
+                          <button type="button" className="underline" onClick={() => reuseOutput('kalite', o, j.urls[i])}>Kaliteyi artır</button>
+                          <button type="button" className="underline" onClick={() => reuseOutput('v2v', o, j.urls[i])}>Videodan video</button>
+                        </div>
+                      </div>
+                    ) : o.kind === 'image' ? (
+                      <div key={o.path} className="w-[160px]">
+                        <a href={j.urls[i]} target="_blank" rel="noreferrer" className="block">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={j.urls[i]} alt={`Üretilen görsel ${i + 1}`} className="w-full rounded-lg" />
+                        </a>
+                        <div className="flex flex-col items-start text-xs">
+                          <button type="button" className="underline" onClick={() => reuseOutput('video', o, j.urls[i])}>Videoya dönüştür</button>
+                          <button type="button" className="underline" onClick={() => reuseOutput('film', o, j.urls[i])}>Karakter olarak kullan (film)</button>
+                          <button type="button" className="underline" onClick={() => reuseOutput('kalite', o, j.urls[i])}>Kaliteyi artır</button>
+                        </div>
+                      </div>
+                    ) : o.kind === 'text' ? (
+                      <a key={o.path} href={j.urls[i]} download className="self-end text-xs underline">{o.path.endsWith('.srt') ? 'Altyazıyı indir (.srt)' : 'YouTube açıklamasını indir (.txt)'}</a>
+                    ) : j.type === 'tts' || j.type === 'muzik' ? (
+                      <div key={o.path} className="w-full max-w-md">
+                        <audio src={j.urls[i]} controls className="w-full" />
+                        <a href={j.urls[i]} download className="text-xs underline">Sesi indir</a>
+                      </div>
+                    ) : null,
+                  )}
+                </div>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
+  )
+}

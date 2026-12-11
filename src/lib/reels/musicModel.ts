@@ -5,13 +5,13 @@
  */
 import type { CategoryLookId } from './categoryLook'
 
-export const MUSIC_CATEGORY_IDS = ['tum', 'gundem', 'sondakika', 'asayis', 'yerel', 'spor', 'ekonomi', 'siyaset', 'dunya', 'magazin', 'teknoloji', 'saglik', 'egitim', 'hava', 'kultur', 'tarim', 'anma', 'etkinlik'] as const
+export const MUSIC_CATEGORY_IDS = ['tum', 'gundem', 'sondakika', 'asayis', 'yerel', 'spor', 'ekonomi', 'siyaset', 'dunya', 'magazin', 'teknoloji', 'saglik', 'egitim', 'hava', 'kultur', 'tarim', 'anma', 'etkinlik', 'turizm'] as const
 export type MusicCategoryId = (typeof MUSIC_CATEGORY_IDS)[number]
 
 export const MUSIC_CATEGORY_LABEL: Record<MusicCategoryId, string> = {
   tum: 'Tüm kategoriler', gundem: 'Gündem', sondakika: 'Son Dakika', asayis: 'Asayiş', yerel: 'Yerel', spor: 'Spor', ekonomi: 'Ekonomi',
   siyaset: 'Siyaset', dunya: 'Dünya', magazin: 'Magazin', teknoloji: 'Teknoloji', saglik: 'Sağlık', egitim: 'Eğitim', hava: 'Hava durumu',
-  kultur: 'Kültür & Sanat', tarim: 'Tarım', anma: 'Anma / vefat', etkinlik: 'Etkinlik',
+  kultur: 'Kültür & Sanat', tarim: 'Tarım', anma: 'Anma / vefat', etkinlik: 'Etkinlik', turizm: 'Turizm',
 }
 
 export type LibraryTrack = {

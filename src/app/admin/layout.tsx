@@ -23,7 +23,7 @@ function IsolateAdminFromNewspaperTheme() {
 function AdminMain({ children }: { children: React.ReactNode }) {
   const { hideChrome } = useMobileAdmin()
   return (
-    <main className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto">
+    <main className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto [scrollbar-gutter:stable]">
       <div className={hideChrome ? 'min-w-0' : 'min-w-0 max-lg:pb-[calc(3.75rem+env(safe-area-inset-bottom,0px))]'}>
         {children}
       </div>

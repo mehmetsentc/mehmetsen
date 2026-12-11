@@ -404,7 +404,7 @@ export function VideoLibraryAdminClient() {
 
   return (
     <AdminOsPageShell
-      title="Video Kütüphanesi"
+      title="Medya Merkezi"
       subtitle="Kendi MP4/WebM dosyanızı yükleyin veya doğrudan dosya URL’sini alın. Sosyal kazıma ve otomatik yayın yok."
       actions={
         <button

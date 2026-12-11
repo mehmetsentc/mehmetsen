@@ -5,6 +5,8 @@
 export type TrackedJob = {
   jobId: string
   label: string
+  /** Hangi haberin / konunun işi (haber başlığı) — panelde işin adının altında görünür */
+  subtitle?: string | null
   href: string
   status: 'running' | 'done' | 'failed'
   startedAt: number
@@ -70,11 +72,46 @@ export function jobLabel(jobId: string): { label: string; href: string } | null 
   return { label: 'Haber videosu', href: '/admin/social/reels' }
 }
 
+/**
+ * İşin bağlı olduğu haber kimliği (başlığı okumak için). Liste / proje gibi önekli kimlikler
+ * («list_…») haber değildir; Firestore haber kimliklerinde alt çizgi yoktur.
+ */
+export function newsIdForTitle(newsId: unknown): string | null {
+  return typeof newsId === 'string' && /^[A-Za-z0-9-]{6,64}$/.test(newsId) ? newsId : null
+}
+
 /** Sonuç JSON'undan yalnız video adresi (büyük sonucu ayrıştırmadan). */
 export function outputUrlOf(resultJson: string | null | undefined): string | null {
   if (!resultJson) return null
   const m = /"(?:outputUrl|videoUrl|url)":"(https:\/\/[^"]{8,600}?\.mp4[^"]*)"/.exec(resultJson)
   return m ? m[1]! : null
+}
+
+const NOT_PUBLISHED_HINT = 'Haber yayında değil (kaldırılmış ya da taslak) — haberi yayına alıp yeniden paylaşın'
+
+/**
+ * Bitmiş ama reddedilmiş işin (ör. paylaşım 409) sonucundaki gerçek neden: iş kaydında
+ * `error` boş kalır, neden `resultJson` içindedir (result.reason / error / platform hatası).
+ */
+export function failureReasonOf(resultJson: string | null | undefined): string | null {
+  if (!resultJson) return null
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(resultJson)
+  } catch {
+    return null
+  }
+  const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null)
+  const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' ? (v as Record<string, unknown>) : null)
+  const top = obj(parsed)
+  const inner = obj(top?.result)
+  const reel = obj(inner?.reel)
+  const platformError = reel
+    ? Object.values(reel).map((p) => str(obj(p)?.error)).find((e): e is string => !!e) ?? null
+    : null
+  const reason = str(inner?.reason) ?? str(inner?.error) ?? platformError ?? str(top?.reason) ?? str(top?.error)
+  if (!reason) return null
+  return reason === 'Haber yayında değil' ? NOT_PUBLISHED_HINT : reason
 }
 
 export function trackedFrom(
@@ -94,7 +131,7 @@ export function trackedFrom(
     status: running && !stale ? 'running' : failed ? 'failed' : 'done',
     startedAt: d.startedAt,
     finishedAt: d.finishedAt ?? null,
-    error: stale ? 'İş yanıt vermeden durdu (süre sınırı); yeniden deneyin' : failed ? (d.error ?? 'İş başarısız').slice(0, 200) : null,
+    error: stale ? 'İş yanıt vermeden durdu (süre sınırı); yeniden deneyin' : failed ? (d.error ?? failureReasonOf(d.resultJson) ?? 'İş başarısız').slice(0, 200) : null,
     outputUrl: failed ? null : outputUrlOf(d.resultJson),
     progress: parseAiWriteProgress(d.progressJson),
   }

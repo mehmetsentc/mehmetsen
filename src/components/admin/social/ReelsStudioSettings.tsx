@@ -6,10 +6,11 @@
  * Stüdyonun sağ paneli artık yalnız o videonun adımlarını gösterir.
  */
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowLeft, BookOpen, Loader2, Mic2, Music2, Sparkles, Users } from 'lucide-react'
+import { ArrowLeft, AudioLines, BookOpen, LayoutTemplate, Loader2, Mic2, Music2, Sparkles, Users } from 'lucide-react'
 import { auth } from '@/lib/firebase/auth'
 import { cn } from '@/lib/utils'
 import type { VoiceToneOverrides } from '@/lib/reels/voiceTones'
+import { CategoryRecipesPanel } from './CategoryRecipesPanel'
 import { CategoryVoicesPanel } from './CategoryVoicesPanel'
 import { ReelsMusicLibrary } from './ReelsMusicLibrary'
 import { ReelsVoiceLibrary } from './ReelsVoiceLibrary'
@@ -18,11 +19,14 @@ import { StudioGuide } from './StudioGuide'
 import { PersonaEditor, type PersonasView } from './ReelsStudio'
 import { reelsCall, type VoicesResponse } from './reelsApi'
 import { TtsUsageMeters } from './TtsUsageMeters'
+import { VoiceClonePanel } from './VoiceClonePanel'
 
 const SECTIONS = [
+  { id: 'oneriler', label: 'Kategori önerileri', sub: 'Şablon, efekt, müzik, paylaşım türü', icon: LayoutTemplate },
   { id: 'sesler', label: 'Kategori sesleri', sub: 'Her kategoriye sabit ses', icon: Mic2 },
   { id: 'muzik', label: 'Müzik deposu', sub: 'Yükle, varsayılan yap', icon: Music2 },
   { id: 'sunucular', label: 'Sunucular ve sesler', sub: 'Spiker kartı, varsayılan ses', icon: Users },
+  { id: 'klon', label: 'Ses klonlama', sub: 'Örnek yükle, test et, onayla', icon: AudioLines },
   { id: 'tarzlar', label: 'Seslendirme tarzları', sub: 'Kategoriye göre AI talimatı', icon: Sparkles },
   { id: 'rehber', label: 'Rehber', sub: 'Şablonlar ve kurallar', icon: BookOpen },
 ] as const
@@ -72,7 +76,7 @@ export function ReelsStudioSettings() {
         <a href="/admin/media-studio/reels" className="inline-flex items-center gap-1.5 text-sm font-bold text-red-700 hover:underline dark:text-red-300">
           <ArrowLeft className="h-4 w-4" /> Reels Stüdyosu
         </a>
-        <h1 className="text-2xl font-extrabold">Stüdyo ayarları</h1>
+        <h1 className="text-2xl font-extrabold">Seslendirme Stüdyosu</h1>
         <span className="text-sm text-[rgb(var(--color-muted))]">Bütün haber videolarında geçerli varsayılanlar</span>
       </header>
 
@@ -109,6 +113,7 @@ export function ReelsStudioSettings() {
               </>
             ) : loading
           ) : null}
+          {ready && section === 'oneriler' ? (voices ? <CategoryRecipesPanel data={voices} onSaved={() => void loadVoices()} /> : loading) : null}
           {ready && section === 'muzik' ? <ReelsMusicLibrary /> : null}
           {ready && section === 'sunucular' ? (
             voices ? (
@@ -118,6 +123,7 @@ export function ReelsStudioSettings() {
               </div>
             ) : loading
           ) : null}
+          {ready && section === 'klon' ? <VoiceClonePanel /> : null}
           {ready && section === 'tarzlar' ? (
             voices ? (
               <div className="p-4">

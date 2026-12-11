@@ -30,6 +30,7 @@ import { publishToInstagram, publishInstagramStory } from '@/lib/social/instagra
 import { publishToTwitter } from '@/lib/social/twitter'
 import { publishToThreads } from '@/lib/social/threads'
 import { generateSocialContent } from '@/lib/social/aiSocialEditor'
+import { storyHistoryOf } from '@/lib/news/storyLinks'
 import { clampAtWordBoundary, clampCompleteSentences, overlayHeadlineFromTitle } from '@/lib/social/feedCaption'
 import { isGarbledSocialCopy, repairSocialCopyAgainstSource } from '@/lib/social/socialFactualFidelity'
 
@@ -358,7 +359,8 @@ async function runSocialCron(): Promise<SocialCronResult & { error?: string }> {
         const ai = await generateSocialContent(
           title,
           spot,
-          typeof data.cityName === 'string' ? data.cityName : 'Türkiye'
+          typeof data.cityName === 'string' ? data.cityName : 'Türkiye',
+          storyHistoryOf(data),
         )
         if (ai) {
           headline = ai.headline || headline
@@ -555,7 +557,7 @@ async function runSocialCron(): Promise<SocialCronResult & { error?: string }> {
     // AI'a spot değil tam haber içeriğini (bodyText) veriyoruz; bu sayede
     // daha zengin, bilgilendirici ve paragraflı bir açıklama üretiyor.
     const aiContext = bodyText.length > 100 ? bodyText : spot
-    let socialContent = await generateSocialContent(title, aiContext, cityName)
+    let socialContent = await generateSocialContent(title, aiContext, cityName, storyHistoryOf(data))
     if (!socialContent) {
       // Fallback: AI başarısız olursa spot'tan manuel bir caption oluştur
       const fallbackCaption = spot

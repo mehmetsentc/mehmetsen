@@ -12,7 +12,8 @@
  *   - Music Usage (and Branded Content Policy) declaration before the button
  *   - preview of the video, editable caption, no NaHaber watermark added
  *   - nothing is sent until the editor presses «TikTok’ta paylaş»
- *   - after sending: «processing may take a few minutes», status is polled
+ *   - after sending: the post runs as a background «Paylaşım» job (9 Ara): the dialog
+ *     closes at once (onClose) and the «Üretimler» panel shows the outcome
  */
 import { useEffect, useMemo, useState } from 'react'
 import { Loader2 } from 'lucide-react'
@@ -49,6 +50,7 @@ export function TikTokPostDialog({
   coverUrl = null,
   seconds: secondsProp,
   onFinished,
+  onClose,
   defaultAccountId,
 }: {
   newsId: string
@@ -57,6 +59,8 @@ export function TikTokPostDialog({
   coverUrl?: string | null
   seconds?: number | null
   onFinished?: () => void
+  /** Called once the background post job has started, so a parent modal can close. */
+  onClose?: () => void
   /** TIKTOK-AUTO-1: the approval job's account, pre-selected (the editor can still change it). */
   defaultAccountId?: string
 }) {
@@ -77,7 +81,8 @@ export function TikTokPostDialog({
   const [commercial, setCommercial] = useState(false)
   const [yourBrand, setYourBrand] = useState(false)
   const [brandedContent, setBrandedContent] = useState(false)
-  const [aiGenerated, setAiGenerated] = useState(false)
+  // YAPAY ZEKÂ SESİ ETİKETİ: haber videolarının seslendirmesi yapay zekâ sesidir; işaret açık gelir, editör kapatabilir
+  const [aiGenerated, setAiGenerated] = useState(true)
   const [title, setTitle] = useState('')
   const [consent, setConsent] = useState(false)
 
@@ -86,8 +91,7 @@ export function TikTokPostDialog({
   const copyCaption = async () => setCopied(await copyText(title.trim()))
 
   const [sending, setSending] = useState(false)
-  const [result, setResult] = useState<{ ok: boolean; text: string; publishId?: string } | null>(null)
-  const [statusText, setStatusText] = useState<string | null>(null)
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null)
 
   const [reloadKey, setReloadKey] = useState(0)
   const [building, setBuilding] = useState(false)
@@ -172,52 +176,27 @@ export function TikTokPostDialog({
     const copyPromise = mode === 'inbox' ? copyText(title.trim()) : Promise.resolve(null)
     setSending(true)
     setResult(null)
-    setStatusText(null)
-    const r = await reelsCall<{ result: { success: boolean; error?: string; publishId?: string; tiktokStatus?: string | null } }>('POST', '/api/admin/social/tiktok', {
+    const r = await reelsCall<{ job: { jobId: string } }>('POST', '/api/admin/social/tiktok', {
       newsId,
       accountId,
       settings: { mode, privacyLevel: mode === 'direct' ? privacy : null, allowComment, allowDuet, allowStitch, commercial, yourBrand, brandedContent, aiGenerated, title, consent },
     })
     setSending(false)
     if (!r.ok) return setResult({ ok: false, text: r.error })
-    const res = r.data.result
-    if (!res.success) return setResult({ ok: false, text: res.error ?? 'TikTok paylaşımı başarısız' })
+    // Arka plan işi: «Üretimler» paneli işi hemen gösterir; sonuç (gönderildi / neden olmadı) orada.
+    window.dispatchEvent(new CustomEvent('nahaber:job-started', { detail: { jobId: r.data.job.jobId } }))
     const didCopy = await copyPromise
     if (didCopy !== null) setCopied(didCopy)
     setResult({
       ok: true,
       text:
         mode === 'inbox'
-          ? `Taslak TikTok’a gönderildi. TikTok uygulamasındaki bildirimi açın ve açıklama alanına ${didCopy ? 'panoya kopyalanan açıklamayı yapıştırın' : '«Açıklamayı kopyala» ile kopyaladığınız metni yapıştırın'}.`
-          : 'TikTok’a gönderildi. İşlenmesi birkaç dakika sürebilir; durum aşağıda güncellenir.',
-      publishId: res.publishId,
+          ? `TikTok taslağı arka planda gönderiliyor (sağ alttaki «Üretimler»den izleyin). Bildirim gelince açıklama alanına ${didCopy ? 'panoya kopyalanan açıklamayı yapıştırın' : '«Açıklamayı kopyala» ile kopyaladığınız metni yapıştırın'}.`
+          : 'TikTok paylaşımı arka planda sürüyor; sonucu sağ alttaki «Üretimler» panelinden izleyebilirsiniz.',
     })
     onFinished?.()
+    onClose?.()
   }
-
-  // Poll TikTok's processing status (≤ 10 min, every 10 s).
-  useEffect(() => {
-    if (!result?.ok || !result.publishId) return
-    let off = false
-    let n = 0
-    const tick = async () => {
-      if (off || n++ > 60) return
-      const r = await reelsCall<{ status: string | null; text: string }>(
-        'GET',
-        `/api/admin/social/tiktok?accountId=${encodeURIComponent(accountId)}&publishId=${encodeURIComponent(result.publishId!)}`,
-      )
-      if (off) return
-      if (r.ok) {
-        setStatusText(r.data.text)
-        if (r.data.status === 'PUBLISH_COMPLETE' || r.data.status === 'FAILED' || r.data.status === 'SEND_TO_USER_INBOX') return
-      }
-      setTimeout(() => void tick(), 10_000)
-    }
-    void tick()
-    return () => {
-      off = true
-    }
-  }, [result, accountId])
 
   if (loadError) return <p className="rounded-lg bg-red-50 p-2 text-sm text-red-700">{loadError}</p>
   if (!accounts) return <p className="flex items-center gap-2 text-sm"><Loader2 className="h-4 w-4 animate-spin" /> Yükleniyor…</p>
@@ -346,7 +325,7 @@ export function TikTokPostDialog({
 
           <label className="flex items-center gap-1.5 text-xs">
             <input type="checkbox" checked={aiGenerated} onChange={(e) => setAiGenerated(e.target.checked)} />
-            Video yapay zekâ ile üretildi (sunucu / seslendirme)
+            Video yapay zekâ ile üretildi (sunucu / seslendirme) — seslendirmeli videolarda açık bırakın
           </label>
 
           <label className="flex items-start gap-1.5 text-xs">
@@ -382,7 +361,6 @@ export function TikTokPostDialog({
           {copied ? 'Açıklama kopyalandı — tekrar kopyala' : 'Açıklamayı kopyala'}
         </button>
       ) : null}
-      {statusText ? <p className="rounded-lg bg-[rgb(var(--color-surface))] p-2 text-xs">Durum: {statusText}</p> : null}
     </div>
   )
 }

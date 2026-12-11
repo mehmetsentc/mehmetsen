@@ -26,3 +26,27 @@ describe('ölüm dili (Karaman örneği)', () => {
     expect(NAHABER_HEADLINE_STYLE).not.toContain('"5 ölü" yaz')
   })
 })
+
+describe('fixIdentityHeadline (kimlik manşeti)', () => {
+  it('«X\'in kimliği belirlendi» → «kişinin X olduğu belirlendi»', async () => {
+    const { fixIdentityHeadline, neutralNewsLine } = await import('./headlineStyle')
+    expect(fixIdentityHeadline("Yatağan'da evinde hayatını kaybeden Adnan Demir'in kimliği belirlendi")).toBe(
+      "Yatağan'da evinde hayatını kaybeden kişinin Adnan Demir olduğu belirlendi",
+    )
+    expect(neutralNewsLine("Evinde hareketsiz bulunan 32 yaşındaki Ali Veli Kaya'nın kimliği belli oldu")).toBe(
+      'Evinde hareketsiz bulunan 32 yaşındaki kişinin Ali Veli Kaya olduğu belli oldu',
+    )
+  })
+  it('isimsiz ya da doğru kurulmuş manşete dokunmaz', async () => {
+    const { fixIdentityHeadline } = await import('./headlineStyle')
+    for (const t of [
+      "Yatağan'da evinde ölü bulunan kişinin kimliği belirlendi",
+      "Yatağan'da evinde ölü bulunan kişinin Adnan Demir olduğu belirlendi",
+      "Ankara'da kazada ölen sürücünün kimliği belli oldu",
+    ]) expect(fixIdentityHeadline(t)).toBe(t)
+  })
+  it('manşet sözleşmesinde kimlik ve olay karıştırma kuralı var', () => {
+    expect(NAHABER_HEADLINE_STYLE).toMatch(/KİMLİK HABERİ/)
+    expect(NAHABER_HEADLINE_STYLE).toMatch(/ikinci vaka/)
+  })
+})

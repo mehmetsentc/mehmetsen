@@ -298,7 +298,7 @@ export function ReelLibraryPanel() {
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <TikTokPostDialog key={tiktok.newsId} newsId={tiktok.newsId} videoUrl={tiktok.url} coverUrl={tiktok.coverUrl} seconds={tiktok.seconds} onFinished={() => void load()} />
+            <TikTokPostDialog key={tiktok.newsId} newsId={tiktok.newsId} videoUrl={tiktok.url} coverUrl={tiktok.coverUrl} seconds={tiktok.seconds} onFinished={() => void load()} onClose={() => setTiktok(null)} />
           </div>
         </div>
       ) : null}

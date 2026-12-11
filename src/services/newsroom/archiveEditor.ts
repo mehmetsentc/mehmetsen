@@ -5,6 +5,7 @@
  * Pipeline: RSS fetch → dedupe → AI rewrite (archive mode) → fact-check
  * → category/geo → write newsArchive (status: archived).
  */
+import { applyLearnedGeo, loadBlockedDistricts } from '@/lib/ai/feedback/learnedGeo'
 import type { Firestore } from 'firebase-admin/firestore'
 import { cityCategoryId, slugifyCity } from '@/lib/location'
 import { normalizeCitySlug } from '@/constants/cities'
@@ -122,9 +123,12 @@ async function processArchiveItem(
       rewritten,
     })
 
-    const geo = geoEngine.enrich(rewritten, [], {
-      evidenceText: `${item.title}\n${item.summary}\n${item.content}`,
-    })
+    const geoEvidence = `${item.title}\n${item.summary}\n${item.content}`
+    const geo = applyLearnedGeo(
+      geoEngine.enrich(rewritten, [], { evidenceText: geoEvidence }),
+      await loadBlockedDistricts(db),
+      geoEvidence,
+    ).geo
     const resolvedCategoryRaw = categoryEngine.resolve(rewritten.categoryId, 'local')
     const classification = categoryEngine.validate({
       aiCategoryId: resolvedCategoryRaw,

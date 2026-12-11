@@ -25,14 +25,14 @@ describe('REELS-4 AI editor', () => {
     expect(scriptProblem('Kısa', src)).toBe('too_short')
     expect(scriptProblem('Göztepe kazandı, detaylar için https://x.com adresine bakın lütfen.', src)).toBe('bad_chars')
   })
-  it('spoken form reads scores and all-caps names naturally', () => {
-    expect(spokenForm('GESTAŞ duyurdu: Göztepe 4-0 kazandı.')).toBe('Gestaş duyurdu: Göztepe 4 0 kazandı.')
+  it('seslendirme metni ekranda da görünür: kısaltma ve skor yazıldığı gibi kalır', () => {
+    expect(spokenForm('GESTAŞ duyurdu:  CHP ve Göztepe 4-0 kazandı.')).toBe('GESTAŞ duyurdu: CHP ve Göztepe 4-0 kazandı.')
   })
   it('uses the LLM script when safe, falls back to rules otherwise', async () => {
     const input = { title: "Göztepe Eyüpspor'u 4-0 yendi", summary: 'Henrique hat-trick yaptı.', categoryId: 'futbol', categoryLabel: 'Futbol' }
     const good = await directReel(input, ece, async () => JSON.stringify({ style: 'spor', script: "Göztepe, Eyüpspor'u 4-0 yendi! Henrique hat-trick yaptı." }))
     expect(good).toMatchObject({ source: 'ai', style: 'spor' })
-    expect(good.voiceText).toContain('4 0')
+    expect(good.voiceText).toContain('4-0')
     const bad = await directReel(input, ece, async () => JSON.stringify({ style: 'spor', script: "Göztepe, Eyüpspor'u 7-0 yendi ve rekor kırdı!" }))
     expect(bad.source).toBe('rules')
     const broken = await directReel(input, ece, async () => 'not json')

@@ -26,7 +26,7 @@ export type ReelPersona = {
 
 export const DEFAULT_PERSONAS: ReelPersona[] = [
   {
-    id: 'ece', name: 'Ece', title: 'Gündem sunucusu', styles: ['haber'], voice: 'tr-TR-Standard-D', rate: 1.0,
+    id: 'ece', name: 'Ece', title: 'Gündem sunucusu', styles: ['haber'], voice: 'tr-TR-Wavenet-D', rate: 1.0,
     writingStyle: 'Ciddi ve net haber spikeri dili. Kısa cümleler, önce en önemli bilgi. Abartı yok.',
     geminiStyle: 'Bir haber spikeri gibi ciddi, net ve güven veren bir tonla oku; cümle sonlarında kısa duraklamalar yap.',
     geminiVoice: 'Kore', useGemini: false, photoUrl: null, showCard: true,
@@ -44,7 +44,7 @@ export const DEFAULT_PERSONAS: ReelPersona[] = [
     geminiVoice: 'Leda', useGemini: false, photoUrl: null, showCard: true,
   },
   {
-    id: 'deniz', name: 'Deniz', title: 'Ekonomi ve analiz', styles: ['analiz'], voice: 'tr-TR-Chirp3-HD-Charon', rate: 0.98,
+    id: 'deniz', name: 'Deniz', title: 'Ekonomi ve analiz', styles: ['analiz'], voice: 'tr-TR-Wavenet-B', rate: 1.0,
     writingStyle: 'Ağırbaşlı, açıklayıcı analiz dili. Rakamları doğal oku, kimin söylediğini belirt.',
     geminiStyle: 'Ağırbaşlı bir ekonomi yorumcusu gibi sakin ve açıklayıcı oku; rakamları net söyle.',
     geminiVoice: 'Charon', useGemini: false, photoUrl: null, showCard: true,
@@ -69,7 +69,7 @@ export function parsePersona(raw: unknown): ReelPersona | null {
     title: str(r.title, 48),
     styles: [...new Set(styles)],
     voice: r.voice,
-    rate: clampRate(r.rate) ?? 1.05,
+    rate: clampRate(r.rate) ?? 1.0,
     writingStyle: str(r.writingStyle, 400),
     geminiStyle: str(r.geminiStyle, 400),
     geminiVoice: /^[A-Za-z]{2,20}$/.test(str(r.geminiVoice, 20)) ? str(r.geminiVoice, 20) : 'Kore',

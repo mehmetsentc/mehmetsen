@@ -7,17 +7,19 @@ import { renderToString } from 'react-dom/server'
 
 vi.mock('@/lib/firebase/auth', () => ({ auth: { currentUser: null } }))
 vi.mock('@/lib/firebase/storage', () => ({ storage: {} }))
+// CMSHeader needs the auth context; the page header itself is covered elsewhere.
+vi.mock('@/components/admin/CMSHeader', () => ({ CMSHeader: ({ title }: { title: string }) => createElement('h1', null, title) }))
 vi.mock('firebase/storage', () => ({ getDownloadURL: vi.fn(), ref: vi.fn(), uploadBytesResumable: vi.fn() }))
 const qs = vi.hoisted(() => ({ v: '' }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }), useSearchParams: () => new URLSearchParams(qs.v) }))
 
 describe('Video Merkezi (sunucu tarafı ilk çizim)', () => {
-  it('KURGU ana sayfa (CapCut düzeni): Proje oluştur, araçlar, projeler, eski araçlar', async () => {
+  it('MEDYA-MERKEZI «Video Üret»: kartlar, özel stüdyolar, projeler, eski araçlar', async () => {
     qs.v = ''
     const { VideoCenter } = await import('./VideoCenter')
     const html = renderToString(createElement(VideoCenter))
-    for (const t of ['Video Merkezi', 'Proje oluştur', 'Yeni proje', '9:16 Reels / Shorts', '16:9 YouTube', 'Videoyu yükle ve başla', 'Araçlar', 'Haberden video', 'Metinden video', 'Günün bülteni', 'Video kes ve böl', 'Kendi videon', 'Projeler', 'Eski araçlar', 'Eski Video Merkezi']) expect(html).toContain(t)
-    expect(html).toContain('/admin/media-studio/reels')
+    for (const t of ['Medya Merkezi', 'Ne üretmek istiyorsunuz?', 'Boş proje (9:16)', '16:9 YouTube', 'Haberden video', 'Metinden video', 'Günün bülteni', 'Video kes ve böl', 'Kendi videon', 'Özel stüdyolar', 'Liste videosu', 'Karakter', 'Projeler', 'Eski araçlar', 'Eski Video Merkezi']) expect(html).toContain(t)
+    for (const href of ['/admin/liste-studyosu', '/admin/teknoloji-studyosu', '/admin/etkinlik-studyosu', '/admin/reklam-studyosu', '/admin/karakter-studyosu']) expect(html).toContain(href)
   })
   it('KURGU editörü açılırken yükleme durumu', async () => {
     const { KurguEditor } = await import('./KurguEditor')

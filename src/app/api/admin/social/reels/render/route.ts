@@ -54,8 +54,12 @@ export async function POST(request: Request) {
     layout: s(body.layout),
     lang: s(body.lang),
     template: s(body.template)?.slice(0, 32) ?? null,
+      effect: s(body.effect)?.slice(0, 32) ?? null,
+      sticker: s(body.sticker)?.slice(0, 32) ?? null,
     videoItemId: s(body.videoItemId)?.slice(0, 64) ?? null,
     musicTrackId: s(body.musicTrackId)?.slice(0, 20) ?? null,
+    presetId: s(body.presetId)?.slice(0, 40) ?? null,
+    customTemplateId: s(body.customTemplateId)?.slice(0, 32) ?? null,
     by: auth.ctx.uid,
   }
   // REELS-12: long renders run in the background (Cloudflare closes requests at 100 s)
@@ -87,6 +91,8 @@ export async function POST(request: Request) {
       layout: s(body.layout),
       lang: s(body.lang),
       template: s(body.template)?.slice(0, 32) ?? null,
+      effect: s(body.effect)?.slice(0, 32) ?? null,
+      sticker: s(body.sticker)?.slice(0, 32) ?? null,
       videoItemId: s(body.videoItemId)?.slice(0, 64) ?? null,
       musicTrackId: s(body.musicTrackId)?.slice(0, 20) ?? null,
       by: auth.ctx.uid,

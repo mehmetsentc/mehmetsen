@@ -11,17 +11,29 @@ import { spawn } from 'node:child_process'
 import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { createCanvas, loadImage } from '@napi-rs/canvas'
+import { createCanvas, loadImage, Path2D } from '@napi-rs/canvas'
 import { getAdminStorage } from '@/lib/firebase/admin'
 import { FONT_MD, FONT_XB, bedPath, ensureFonts, resolveFfmpegPath, roundRectPath } from '@/lib/reels/reelTheme'
 import { wrapLines } from '@/lib/reels/timeline'
 import { composeOutroStill } from '@/lib/story/storyOverlay'
 import { FRAMES } from '@/lib/story/storyProject'
-import { canvasSize, timeline, type EditAsset, type EditProject, type TextItem } from './editProject'
-import { editFfmpegArgs, hdrKindOf, type BuildClip, type HdrKind } from './editFfmpeg'
+import { drawPreset, textPreset } from './textPresets'
+import { drawSticker, setStickerPath2D, sticker } from './stickers'
+import { canvasSize, timeline, voiceHoldMs, type EditAsset, type EditProject, type TextItem } from './editProject'
+import { autoEditPreset, editFfmpegArgs, hdrKindOf, type BuildClip, type EditPreset, type HdrKind } from './editFfmpeg'
 
 const BUCKET = process.env.FIREBASE_STORAGE_BUCKET ?? `${process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID}.firebasestorage.app`
-const FFMPEG_TIMEOUT_MS = 600_000
+/**
+ * KURGU SÜRE SINIRI: iş Vercel'de en fazla 800 sn sürer (maxDuration). ffmpeg'e indirme ve
+ * hazırlıktan kalan süre verilir; kapak + yükleme için 40 sn ayrılır. (Eskiden sabit 600 sn.)
+ */
+const EDIT_RENDER_BUDGET_MS = 770_000
+const UPLOAD_RESERVE_MS = 40_000
+const MIN_FFMPEG_MS = 120_000
+/** Railway video işçisinde Vercel'in 800 sn sınırı yok (iş kalp atışıyla izlenir): uzun proje 40 dk'ya kadar sürebilir. */
+const RAILWAY_FFMPEG_MS = 40 * 60 * 1000
+export const ffmpegBudgetMs = (elapsedMs: number, onRailway = !!process.env.RAILWAY_SERVICE_ID) =>
+  onRailway ? RAILWAY_FFMPEG_MS : Math.max(MIN_FFMPEG_MS, EDIT_RENDER_BUDGET_MS - UPLOAD_RESERVE_MS - Math.max(0, elapsedMs))
 const MAX_BYTES = 200 * 1024 * 1024
 const publicUrl = (name: string) => `https://storage.googleapis.com/${BUCKET}/${name}`
 
@@ -36,7 +48,7 @@ function run(bin: string, args: string[], timeoutMs: number): Promise<string> {
     })
     const timer = setTimeout(() => {
       child.kill('SIGKILL')
-      reject(new Error('Video işleme zaman aşımına uğradı'))
+      reject(new Error(`Video işleme zaman aşımına uğradı (${Math.round(timeoutMs / 60000)} dk). Proje çok uzun ya da kaynak videolar çok büyük; videoyu kısaltın ya da parçalara bölün.`))
     }, timeoutMs)
     child.on('error', (e) => {
       clearTimeout(timer)
@@ -146,6 +158,20 @@ export async function drawTextPng(t: TextItem, W: number, H: number, file: strin
   const ctx = canvas.getContext('2d')
   const k = Math.min(W, H) / 1080
   const size = Math.round(t.size * k)
+  if (t.sticker && sticker(t.sticker)) {
+    // ÇIKARTMA: editör galerisiyle aynı çizim kodu
+    setStickerPath2D(Path2D)
+    drawSticker(ctx as unknown as CanvasRenderingContext2D, t.sticker, { cx: t.x * W, cy: t.y * H, size })
+    await fs.writeFile(file, await canvas.encode('png'))
+    return
+  }
+  const preset = textPreset(t.preset)
+  if (preset) {
+    // YAZI ŞABLONU: editör önizlemesiyle aynı çizim kodu
+    drawPreset(ctx as unknown as CanvasRenderingContext2D, preset.spec, t.text, { cx: t.x * W, cy: t.y * H, size, maxW: W * 0.84, color: t.color })
+    await fs.writeFile(file, await canvas.encode('png'))
+    return
+  }
   const bold = t.style !== 'altyazi' && t.style !== 'sade'
   ctx.font = `${size}px ${bold ? FONT_XB : FONT_MD}`
   const maxW = W * (t.style === 'altbant' ? 0.86 : 0.84)
@@ -216,7 +242,7 @@ export interface EditRenderOptions {
   duckUnderVoice?: boolean
   /** H.264 CRF; reklamlar 17 ile daha yüksek kalitede kodlanır */
   crf?: number
-  preset?: 'veryfast' | 'superfast' | 'ultrafast'
+  preset?: EditPreset
 }
 
 /** kısa kenarı `short` olacak şekilde tuvali küçültür (çift sayılar) */
@@ -289,11 +315,13 @@ export async function cropOverlay(file: string): Promise<Array<{ png: string; x:
 }
 
 export async function renderEditProject(p: EditProject, key: string, onStep?: (s: string) => void, opts: EditRenderOptions = {}): Promise<EditRenderOutput> {
+  const startedAt = Date.now()
   const bucket = getAdminStorage().bucket(BUCKET)
   const mp4Name = editOutputPath(p.id, key, 'mp4')
   const jpgName = editOutputPath(p.id, key, 'jpg')
   const tl = timeline(p.clips)
-  const seconds = tl.total / 1000 + (p.closing ? 2.6 : 0)
+  const holdMs = voiceHoldMs(tl.total, p.audio, p.assets)
+  const seconds = (tl.total + holdMs) / 1000 + (p.closing ? 2.6 : 0)
   const [exists] = await bucket.file(mp4Name).exists().catch(() => [false] as [boolean])
   if (exists) {
     const [jpg] = await bucket.file(jpgName).exists().catch(() => [false] as [boolean])
@@ -333,7 +361,7 @@ export async function renderEditProject(p: EditProject, key: string, onStep?: (s
     // 3. audio items
     const audio: Array<{ item: (typeof p.audio)[number]; path: string; loop: boolean }> = []
     for (const x of p.audio) {
-      if (x.startMs >= tl.total) continue
+      if (x.startMs >= tl.total + holdMs) continue
       if (x.assetId) {
         const f = files.get(x.assetId)
         if (f) audio.push({ item: x, path: f, loop: false })
@@ -367,8 +395,16 @@ export async function renderEditProject(p: EditProject, key: string, onStep?: (s
     })
     const out = path.join(dir, 'out.mp4')
     const jpg = path.join(dir, 'cover.jpg')
+    // ağır projede daha hızlı kodlama (editör / reklam kendi hızını verirse o geçerli)
+    const preset = opts.preset ?? autoEditPreset({
+      seconds,
+      srcPixels: Math.max(0, ...[...info.values()].map((x) => x.w * x.h)),
+      hdrClips: clips.filter((c) => c.hdr).length,
+      zoomClips: p.clips.filter((c) => c.animIn === 'zoom' || c.animOut === 'zoom').length,
+    })
+    if (preset !== 'veryfast') console.info('[edit-render] ağır proje, hızlı kodlama', preset, Math.round(seconds), 'sn')
     onStep?.('video birleştiriliyor')
-    await run(ffmpeg, editFfmpegArgs({ W, H, clips, texts, audio, outro, output: out, duckUnderVoice: opts.duckUnderVoice, crf: opts.crf, preset: opts.preset }), FFMPEG_TIMEOUT_MS)
+    await run(ffmpeg, editFfmpegArgs({ W, H, clips, texts, audio, outro, output: out, holdMs, duckUnderVoice: opts.duckUnderVoice, crf: opts.crf, preset }), ffmpegBudgetMs(Date.now() - startedAt))
     await run(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-ss', Math.min(1, tl.total / 2000).toFixed(2), '-i', out, '-frames:v', '1', '-q:v', '3', jpg], 60_000).catch(() => '')
 
     onStep?.('yükleniyor')

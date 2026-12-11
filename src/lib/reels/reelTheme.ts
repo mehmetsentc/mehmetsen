@@ -5,10 +5,15 @@ import 'server-only'
  * plumbing shared by the single-story reel (renderReel) and the multi-story
  * «Günün Öne Çıkanları» reel (renderDigest).
  */
+import { reelEffectGraph } from '@/lib/edit/videoEffects'
+import { drawSticker, setStickerPath2D, sticker as stickerOf, stickerBox } from '@/lib/edit/stickers'
+import { writeFileSync } from 'node:fs'
+import { PRESET_EXTRA_FONT_FILE, PRESET_FONT_FAMILY, type FontKey } from '@/lib/edit/textPresets'
 import { spawn } from 'node:child_process'
+import { logoFilterPrefix } from './watermark'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
-import { createCanvas, GlobalFonts, loadImage, type Canvas, type Image, type SKRSContext2D } from '@napi-rs/canvas'
+import { createCanvas, GlobalFonts, loadImage, Path2D, type Canvas, type Image, type SKRSContext2D } from '@napi-rs/canvas'
 import { REEL_FPS, REEL_H, REEL_W, ease } from './timeline'
 
 export type ReelMedia =
@@ -28,12 +33,14 @@ export const WHITE = '#ffffff'
 export const MUTED = '#c9d0de'
 export const STYLE_ACCENT: Record<ReelStyle, string> = {
   haber: RED,
-  magazin: '#d81b72',
-  spor: '#13a058',
-  analiz: '#e0a100',
+  magazin: '#B0306A', // okunurluk (9 Ara): beyaz yazıyla 6.0:1 (eski #d81b72 4.9)
+  spor: '#0B7A3B', // okunurluk (9 Ara): 5.4:1 (eski #13a058 3.4 — AA altı)
+  analiz: '#B45309', // okunurluk (9 Ara): 5.0:1 (eski #e0a100 2.3 — AA altı)
 }
 export const FONT_XB = 'NaHaberInterXB'
 export const FONT_MD = 'NaHaberInterMD'
+/** yazı şablonları (edit/textPresets.ts) */
+export const FONT_BLACK = 'NaHaberInterBlack'
 /** Haber tarzı şablonlar (Akış / Vurgu / Gazete) */
 export const FONT_ANTON = 'NaHaberAnton'
 export const FONT_CASLON = 'NaHaberCaslon'
@@ -55,6 +62,9 @@ export function ensureFonts(root: string): void {
   const dir = path.join(root, 'src/lib/reels/assets/fonts')
   GlobalFonts.registerFromPath(path.join(dir, 'Inter-ExtraBold.ttf'), FONT_XB)
   GlobalFonts.registerFromPath(path.join(dir, 'Inter-Medium.ttf'), FONT_MD)
+  GlobalFonts.registerFromPath(path.join(dir, 'Inter-Black.ttf'), FONT_BLACK)
+  // yazı şablonları için Google yazı tipleri (edit/textPresets.ts)
+  for (const [k, f] of Object.entries(PRESET_EXTRA_FONT_FILE)) if (f) GlobalFonts.registerFromPath(path.join(dir, f), PRESET_FONT_FAMILY[k as FontKey])
   GlobalFonts.registerFromPath(path.join(dir, 'Anton-Regular.ttf'), FONT_ANTON)
   GlobalFonts.registerFromPath(path.join(dir, 'LibreCaslonText-Regular.ttf'), FONT_CASLON)
   GlobalFonts.registerFromPath(path.join(dir, 'LibreCaslonText-Bold.ttf'), FONT_CASLON_B)
@@ -663,8 +673,11 @@ export function voiceEnvelope(pcm: { sampleRate: number; data: Float32Array }, o
 }
 
 /** Presenter chip: round photo (or initial) with a ring that follows the voice level. */
+/** Kullanıcı kararı (10 Ara 2026): videolarda sunucu kartı (ad + «Spor sunucusu» etiketi) gösterilmez; seslendirme sürer. */
+export const SHOW_PRESENTER_CARD = false
+
 export function presenterCard(ctx: SKRSContext2D, p: { name: string; title?: string | null }, photo: Image | null, accent: string, x: number, y: number, level: number, k: number): void {
-  if (k <= 0) return
+  if (!SHOW_PRESENTER_CARD || k <= 0) return
   ctx.save()
   ctx.globalAlpha *= k
   const r = 40
@@ -713,13 +726,21 @@ export function presenterCard(ctx: SKRSContext2D, p: { name: string; title?: str
 }
 
 /** Decode a video into full-frame RGBA frames (looped when short). */
-export async function* videoFrames(ffmpeg: string, file: string, n: number, w = REEL_W, h = REEL_H, fit?: { centerY: number }): AsyncGenerator<Uint8Array> {
+export async function* videoFrames(ffmpeg: string, file: string, n: number, w = REEL_W, h = REEL_H, fit?: { centerY: number } | { box: { top: number; h: number } } | { area: { top: number; h: number } }): AsyncGenerator<Uint8Array> {
   // REELS-11: fast scaler — the frame is redrawn under text anyway; big sources were the slow part
-  const fill = `fps=${REEL_FPS},scale=${w}:${h}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${w}:${h}`
+  const logo = await logoFilterPrefix(ffmpeg, file) // başka kanal logosu silinir
+  const fill = `${logo}fps=${REEL_FPS},scale=${w}:${h}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${w}:${h}`
   // Haber tarzları: yatay video kırpılmaz — tam genişlik, bulanık / koyu zemin üstünde
-  const contain = fit
-    ? `fps=${REEL_FPS},split[a][b];[a]scale=${Math.round(w / 8)}:${Math.round(h / 8)}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${Math.round(w / 8)}:${Math.round(h / 8)},boxblur=6:2,scale=${w}:${h}:flags=fast_bilinear,eq=brightness=-0.18[bg];[b]scale=${w}:-2:flags=fast_bilinear[fg];[bg][fg]overlay=0:'max(0,min(H-h,${Math.round(h * fit.centerY)}-h/2))'`
-    : ''
+  const bgBlur = `${logo}fps=${REEL_FPS},split[a][b];[a]scale=${Math.round(w / 8)}:${Math.round(h / 8)}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${Math.round(w / 8)}:${Math.round(h / 8)},boxblur=6:2,scale=${w}:${h}:flags=fast_bilinear,eq=brightness=-0.18[bg]`
+  // GÖRSEL KUTUSU (Aralık 2026): yatay video üstten başlayan büyük kutuya (yazının üstüne kadar) hafif kırpılarak
+  // GÖRÜNTÜ ALANI: video tam genişlikte kendi yüksekliğinde (alan yüksekliği videonun oranından gelir)
+  const contain = !fit
+    ? ''
+    : 'area' in fit
+      ? `${bgBlur};[b]scale=${w}:${Math.round(fit.area.h)}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${w}:${Math.round(fit.area.h)}[fg];[bg][fg]overlay=0:${Math.round(fit.area.top)}`
+    : 'box' in fit
+      ? `${bgBlur};[b]scale=${w}:${Math.round(fit.box.h)}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${w}:${Math.round(fit.box.h)}[fg];[bg][fg]overlay=0:${Math.round(fit.box.top)}`
+      : `${bgBlur};[b]scale=${w}:-2:flags=fast_bilinear[fg];[bg][fg]overlay=0:'max(0,min(H-h,${Math.round(h * fit.centerY)}-h/2))'`
   const proc = spawn(ffmpeg, [
     '-v', 'error', '-stream_loop', '-1', '-i', file, '-t', (n / REEL_FPS).toFixed(3),
     ...(fit ? ['-filter_complex', contain] : ['-vf', fill]),
@@ -762,16 +783,66 @@ export function writeFrame(stdin: NodeJS.WritableStream, data: Buffer): Promise<
   })
 }
 
+/**
+ * ÇIKARTMA (8 Ara 2026): haber videosunun sağ üst köşesine konuya göre çıkartma. Tam kare saydam PNG
+ * bir kez çizilir, ffmpeg'de 0,5 sn'de belirerek bindirilir (kare kare çizim yükü yok).
+ */
+/**
+ * Çıkartma yeri: «ust» sağ üst köşe (varsayılan); «orta» görselin sağ kenarı — üst köşesinde başlık, rota,
+ * küre ya da pul taşıyan şablonlar için (9 Ara 2026: Çerçeveli Kart'ta konum iğnesi başlığı kapatıyordu).
+ */
+export type StickerSlot = 'ust' | 'orta'
+
+export function writeReelStickerPng(id: string | null | undefined, dir: string, slot: StickerSlot = 'ust'): string | null {
+  const s = stickerOf(id)
+  if (!s) return null
+  try {
+    ensureFonts(process.cwd())
+    setStickerPath2D(Path2D)
+    const cv = createCanvas(REEL_W, REEL_H)
+    const g = cv.getContext('2d') as unknown as CanvasRenderingContext2D
+    const size = s.w > 150 ? 84 : 150
+    const b = stickerBox(s, size)
+    drawSticker(g, s.id, { cx: REEL_W - 48 - b.w / 2, cy: (slot === 'orta' ? 640 : 190) + b.h / 2, size })
+    const file = path.join(dir, `stk-${s.id}-${process.pid}-${Date.now() % 1e6}.png`)
+    writeFileSync(file, cv.encodeSync('png'))
+    return file
+  } catch (e) {
+    console.warn('[reels] çıkartma çizilemedi:', e instanceof Error ? e.message : e)
+    return null
+  }
+}
+
+/** Görüntü son işlem zinciri: efekt (videoEffects) → çıkartma bindirme. map = ffmpeg -map değeri. */
+/** untilSec: çıkartma kapanış kartından önce kaybolur (kapanışta amaçsız durmasın). */
+export function reelVideoPost(effect: string | null | undefined, stickerPng: string | null | undefined, untilSec?: number | null): { graph: string | null; map: string } {
+  const parts: string[] = []
+  let cur = '0:v'
+  const vfx = reelEffectGraph(effect, cur, 'vfx', REEL_W, REEL_H)
+  if (vfx) {
+    parts.push(vfx)
+    cur = 'vfx'
+  }
+  if (stickerPng) {
+    const f = stickerPng.replace(/\\/g, '/').replace(/'/g, '')
+    const out = untilSec && untilSec > 1.5 ? `,fade=t=out:st=${(untilSec - 0.3).toFixed(2)}:d=0.3:alpha=1` : ''
+    parts.push(`movie='${f}':loop=0,setpts=N/${REEL_FPS}/TB,format=rgba,fade=t=in:st=0.5:d=0.35:alpha=1${out}[stk];[${cur}][stk]overlay=0:0:eof_action=pass,format=yuv420p[vstk]`)
+    cur = 'vstk'
+  }
+  return { graph: parts.length ? parts.join(';') : null, map: cur === '0:v' ? '0:v' : `[${cur}]` }
+}
+
 /** Spawn the H.264/AAC encoder: stdin = RGBA frames, voice + looped bed + fx mixed by `filter`. */
-export function spawnEncoder(ffmpeg: string, a: { voice: string; bed: string | null; fx: string; filter: string; total: number; out: string; bedStart?: number }) {
+export function spawnEncoder(ffmpeg: string, a: { voice: string; bed: string | null; fx: string; filter: string; total: number; out: string; bedStart?: number; effect?: string | null; sticker?: string | null; stickerSlot?: StickerSlot; stickerUntil?: number | null }) {
+  const post = reelVideoPost(a.effect, writeReelStickerPng(a.sticker, path.dirname(a.out), a.stickerSlot), a.stickerUntil)
   const enc = spawn(ffmpeg, [
     '-v', 'error', '-y',
     '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${REEL_W}x${REEL_H}`, '-r', String(REEL_FPS), '-i', '-',
     '-i', a.voice,
     ...(a.bed ? ['-stream_loop', '-1', ...(a.bedStart && a.bedStart > 0 ? ['-ss', a.bedStart.toFixed(2)] : []), '-i', a.bed] : ['-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=mono']),
     '-i', a.fx,
-    '-filter_complex', a.filter,
-    '-map', '0:v', '-map', '[a]', '-t', a.total.toFixed(3),
+    '-filter_complex', post.graph ? `${a.filter};${post.graph}` : a.filter,
+    '-map', post.map, '-map', '[a]', '-t', a.total.toFixed(3),
     '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p',
     '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', a.out,
   ], { stdio: ['pipe', 'ignore', 'pipe'] })
@@ -794,6 +865,44 @@ export function spawnEncoder(ffmpeg: string, a: { voice: string; bed: string | n
       if (code !== 0) throw new Error(`reels: ffmpeg failed (${code}): ${err.slice(-400)}`)
     },
   }
+}
+
+/**
+ * YAPAY ZEKÂ SESİ ETİKETİ (Aralık 2026): seslendirme yapay zekâ ile üretildiyse videonun üstünde,
+ * «N» işaretinin sağında küçük not. Meta ve TikTok gerçekçi yapay zekâ sesinin belirtilmesini ister;
+ * izleyiciye de açık olur. Paylaşım açıklamasına `AI_VOICE_CAPTION_LINE` eklenir.
+ */
+export const AI_VOICE_LABEL = 'Yapay zekâ seslendirmesi'
+export function drawAiVoiceBadge(ctx: SKRSContext2D, alpha = 1, x = SAFE.x - 30 + 84 + 14, cy = 44 + 42): void {
+  if (alpha <= 0) return
+  ctx.save()
+  ctx.globalAlpha *= alpha
+  ctx.font = `22px ${FONT_MD}`
+  ctx.textBaseline = 'middle'
+  const tw = ctx.measureText(AI_VOICE_LABEL).width
+  roundRectPath(ctx, x, cy - 19, tw + 28, 38, 19)
+  ctx.fillStyle = 'rgba(0,0,0,0.42)'
+  ctx.fill()
+  ctx.fillStyle = 'rgba(255,255,255,0.92)'
+  ctx.fillText(AI_VOICE_LABEL, x + 14, cy + 1)
+  ctx.restore()
+}
+
+/** HABERE AI GÖRÜNTÜ: temsili AI klibi oynarken görünen şeffaflık etiketi. */
+export const AI_FOOTAGE_LABEL = 'Temsili görüntü · AI'
+export function drawAiFootageBadge(ctx: SKRSContext2D, alpha = 1, x = SAFE.x - 30, cy = 44 + 84 + 40): void {
+  if (alpha <= 0) return
+  ctx.save()
+  ctx.globalAlpha *= alpha
+  ctx.font = `22px ${FONT_MD}`
+  ctx.textBaseline = 'middle'
+  const tw = ctx.measureText(AI_FOOTAGE_LABEL).width
+  roundRectPath(ctx, x, cy - 19, tw + 28, 38, 19)
+  ctx.fillStyle = 'rgba(0,0,0,0.55)'
+  ctx.fill()
+  ctx.fillStyle = 'rgba(255,255,255,0.95)'
+  ctx.fillText(AI_FOOTAGE_LABEL, x + 14, cy + 1)
+  ctx.restore()
 }
 
 export function newCanvas(): { canvas: Canvas; ctx: SKRSContext2D } {

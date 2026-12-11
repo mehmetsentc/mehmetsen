@@ -8,7 +8,8 @@
  * GET  ?queue=1                         → «TikTok onayı bekliyor» list (automation jobs the user may post)
  * POST { dismissJobId }                  → skip one approval job
  * POST { newsId, prepare: true }         → «Video oluştur»: build (or reuse) the story reel in the background
- * POST { newsId, accountId, settings, force? } → ONE post through the shared ledger
+ * POST { newsId, accountId, settings, force? } → ONE post through the shared ledger, run as a
+ *      background «Paylaşım» job (202 { job }); the dialog closes and «Üretimler» shows the outcome
  *
  * Settings are the editor's explicit choices (privacy without default, interaction
  * toggles, commercial disclosure, consent) and are re-validated server-side against
@@ -16,7 +17,7 @@
  */
 import { requireActor } from '@/lib/social/accounts/connect/actorRoute'
 import { json, readJsonBody } from '@/lib/social/accounts/connect/routeHelpers'
-import { isReelJobId, readReelJob } from '@/lib/reels/reelJobs'
+import { isReelJobId, readReelJob, reelJobId, startReelJob } from '@/lib/reels/reelJobs'
 import {
   parseTikTokSettings,
   publishTikTokForNews,
@@ -87,8 +88,21 @@ export async function POST(request: Request) {
   }
   const settings = parseTikTokSettings(body.settings)
   if (!settings) return json({ error: 'TikTok paylaşım ayarları eksik', code: 'invalid_settings' }, 400)
-  const result = await publishTikTokForNews(auth.actor, { newsId, accountId, settings, force: body.force === true })
-  // 422, not 502: Cloudflare replaces an origin 502 with its own HTML page, so the
-  // editor saw «HTTP 502» instead of TikTok's reason (e.g. private-account rule).
-  return json({ result, ...(result.success ? {} : { error: result.error }) }, result.success ? 200 : result.ledgerStatus === 'not_claimed' ? 409 : 422)
+  // Arka plan işi (9 Ara): editör ayarları onaylayınca beklemez; iş «Üretimler»de izlenir.
+  // Kimlik share_{haber}_{hesap}_tiktok → Görev Merkezi «Paylaşım» + hesap filtresi tanır.
+  // Aynı hesap için süren iş varsa ona katılır (çift gönderim yok; ledger da ayrıca korur).
+  const actor = auth.actor
+  const force = body.force === true
+  const job = await startReelJob({
+    jobId: reelJobId(['share', newsId, accountId, 'tiktok']),
+    kind: 'share',
+    newsId,
+    by: actor.uid,
+    run: async () => {
+      const result = await publishTikTokForNews(actor, { newsId, accountId, settings, force })
+      // 422, not 502 (Cloudflare page); the job keeps the same status codes as before.
+      return { result: { ...result, ...(result.success ? {} : { reason: result.error }) }, httpStatus: result.success ? 200 : result.ledgerStatus === 'not_claimed' ? 409 : 422 }
+    },
+  })
+  return json({ job }, 202)
 }

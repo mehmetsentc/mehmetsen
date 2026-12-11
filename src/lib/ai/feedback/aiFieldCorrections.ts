@@ -7,6 +7,7 @@
  * Kayıt token / e-posta / kişisel veri içermez; uid iç kimliktir.
  */
 import type { Firestore } from 'firebase-admin/firestore'
+import { recordDistrictFeedback } from './learnedGeo'
 
 export const AI_FIELD_CORRECTIONS_COLLECTION = 'aiFieldCorrections'
 
@@ -69,6 +70,10 @@ export async function recordAiFieldCorrections(
 ): Promise<number> {
   const changes = diffAiFields(input.prev, input.update)
   if (changes.length === 0) return 0
+  // Gölge editör: silinen / değiştirilen ilçe bir «ret» alır (learnedGeo)
+  for (const c of changes) {
+    if (c.field === 'districtSlug' && c.from) await recordDistrictFeedback(db, c.from, 'reject')
+  }
   const now = input.now ?? Date.now()
   const prev = input.prev ?? {}
   try {

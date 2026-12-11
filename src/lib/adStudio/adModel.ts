@@ -4,7 +4,7 @@
  * NaHaber logosu, yazısı ya da kapanış kartı ÇIKTIDA YOKTUR. Kapanışta yalnız firmanın kartı.
  * Ses: yalnız ücretli Gemini TTS (4 profesyonel ses); ücretsiz sese düşülmez.
  */
-import { TRANSITION_MS, newItemId, timeline, type Aspect, type EditAsset, type EditProject, type FilterPreset, type MusicPreset, type TextItem, type Transition, type VideoClip, EMPTY_RENDER, type RenderState } from '@/lib/edit/editProject'
+import { TRANSITION_MS, newItemId, timeline, voiceHoldMs, type Aspect, type EditAsset, type EditProject, type FilterPreset, type MusicPreset, type TextItem, type Transition, type VideoClip, EMPTY_RENDER, type RenderState } from '@/lib/edit/editProject'
 
 export const AD_PROJECTS = 'adProjects'
 
@@ -500,7 +500,10 @@ export function adRenderProblem(ad: AdProject): string | null {
 }
 
 export function adRenderKey(ad: AdProject): string {
-  return fnv(JSON.stringify(['ad3', ad.aspect, ad.fit, ad.look, ad.media, ad.textOn ? [ad.scenes, ad.textStyle, ad.textPos, ad.textSize] : 0, ad.accent, ad.ribbonOn, ad.voiceOn ? ad.voice?.url : 0, ad.voiceStartMs, usesOwnMusic(ad) ? 'own' : ad.music, ad.videoSound, ad.logoUrl, ad.logoPos, ad.card]))
+  // seslendirme videodan uzunsa son kare tutulur; yalnız o durumda anahtar değişir (eski kesik çıktı yeniden üretilir)
+  const p = ad.voiceOn && ad.voice ? compileAd(ad).project : null
+  const hold = p ? voiceHoldMs(timeline(p.clips).total, p.audio, p.assets) : 0
+  return fnv(JSON.stringify(['ad3', ...(hold ? [{ hold }] : []), ad.aspect, ad.fit, ad.look, ad.media, ad.textOn ? [ad.scenes, ad.textStyle, ad.textPos, ad.textSize] : 0, ad.accent, ad.ribbonOn, ad.voiceOn ? ad.voice?.url : 0, ad.voiceStartMs, usesOwnMusic(ad) ? 'own' : ad.music, ad.videoSound, ad.logoUrl, ad.logoPos, ad.card]))
 }
 
 /** Videonun kendi sesi (müziği) kullanılıyorsa bizim fon müziğimiz eklenmez. */

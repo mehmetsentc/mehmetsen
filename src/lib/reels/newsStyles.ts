@@ -19,25 +19,30 @@ export const isNewsStyle = (v: unknown): v is NewsStyle => typeof v === 'string'
 
 /** Konuşma penceresinden kelime grupları: her grup kendi zamanında görünür. */
 export type WordChunk = { text: string; start: number; end: number }
-export function wordChunks(windows: Array<{ text: string; start: number; end: number }>, maxWords: number, maxChars: number): WordChunk[] {
+/** KARAOKE-1: `wordStarts` (pencerenin her kelimesi için ölçülen başlangıç, sn) varsa gruplar sesin gerçek zamanında değişir. */
+export type CaptionWindow = { text: string; start: number; end: number; wordStarts?: number[] }
+export function wordChunks(windows: CaptionWindow[], maxWords: number, maxChars: number): WordChunk[] {
   const out: WordChunk[] = []
   for (const w of windows) {
     const words = w.text.replace(/\s+/g, ' ').trim().split(' ').filter(Boolean)
     if (!words.length) continue
-    const groups: string[] = []
-    let cur: string[] = []
-    for (const word of words) {
-      const next = [...cur, word].join(' ')
-      if (cur.length && (cur.length >= maxWords || next.length > maxChars)) {
-        groups.push(cur.join(' '))
-        cur = [word]
-      } else cur.push(word)
-      if (/[.,!?;:]$/.test(word) && cur.length) {
-        groups.push(cur.join(' '))
-        cur = []
-      }
+    // ALTYAZI BÖLME: cümle/virgül sınırında dengeli gruplar (theirs) + KARAOKE-1 kelime zamanları (ours)
+    const groups = balancedGroups(words, maxWords, maxChars)
+    const firstIdx: number[] = []
+    let at = 0
+    for (const g of groups) {
+      firstIdx.push(at)
+      at += g.split(' ').filter(Boolean).length
     }
-    if (cur.length) groups.push(cur.join(' '))
+    const ws = w.wordStarts && w.wordStarts.length === words.length && at === words.length ? w.wordStarts : null
+    if (ws) {
+      groups.forEach((g, k) => {
+        const start = k === 0 ? w.start : ws[firstIdx[k]!]!
+        const end = k + 1 < groups.length ? ws[firstIdx[k + 1]!]! : w.end
+        out.push({ text: g, start, end: Math.max(start + 0.05, end) })
+      })
+      continue
+    }
     const total = groups.reduce((a, g) => a + g.length + 2, 0)
     let t = w.start
     const dur = Math.max(0.3, w.end - w.start)
@@ -49,6 +54,79 @@ export function wordChunks(windows: Array<{ text: string; start: number; end: nu
   }
   return out
 }
+/**
+ * ALTYAZI BÖLME (Aralık 2026): parçalar cümle / virgül sınırında biter ve bir yan cümle eşit parçalara
+ * bölünür — «hedefliyor.» gibi tek kelime artık kalmaz. Kısa yan cümleler (ör. «Öte yandan,») sonrakine eklenir.
+ */
+export function balancedGroups(words: string[], maxWords: number, maxChars: number): string[] {
+  const len = (ws: string[]) => ws.join(' ').length
+  // 1) yan cümleler (noktalama ile biten kelimede kesilir)
+  const clauses: string[][] = []
+  let cur: string[] = []
+  for (const word of words) {
+    cur.push(word)
+    if (/[.,!?;:]$/.test(word)) {
+      clauses.push(cur)
+      cur = []
+    }
+  }
+  if (cur.length) clauses.push(cur)
+  // 2) sığıyorsa kısa yan cümleyi bir sonrakiyle birleştir (cümle sonunda — nokta — birleştirme yok)
+  const merged: string[][] = []
+  for (const c of clauses) {
+    const prev = merged[merged.length - 1]
+    if (prev && !/[.!?]$/.test(prev[prev.length - 1]!) && (prev.length <= 2 || c.length <= 1) && prev.length + c.length <= maxWords && len([...prev, ...c]) <= maxChars) {
+      merged[merged.length - 1] = [...prev, ...c]
+    } else merged.push(c)
+  }
+  // 3) uzun yan cümleyi eşit (karakter dengeli) parçalara böl
+  const out: string[] = []
+  for (const c of merged) {
+    const n = Math.max(1, Math.ceil(c.length / Math.max(1, maxWords)), Math.ceil(len(c) / Math.max(1, maxChars)))
+    if (n === 1 || c.length <= 1) {
+      out.push(c.join(' '))
+      continue
+    }
+    const parts = Math.min(n, c.length)
+    const target = len(c) / parts
+    let acc: string[] = []
+    let made = 0
+    c.forEach((word, i) => {
+      const left = c.length - i
+      const need = parts - made - 1
+      if (acc.length && made < parts - 1 && (len([...acc, word]) > target * 1.08 || acc.length >= maxWords || left <= need)) {
+        // sayı öbekleri bölünmez: «yüzde | 2,5», «5 | bin dolar» → kesme bir kelime önce yapılır
+        const last = acc[acc.length - 1]!
+        const keep = acc.length >= 2 && (/^(yüzde|binde|saat|tam)$/i.test(last) || (/^\d/.test(last) && /^(bin|milyon|milyar|dolar|lira|tl|euro|avro|kişi|yaşında|metre|kilometre|derece)/i.test(word)))
+        const carry = keep ? acc.pop()! : null
+        out.push(acc.join(' '))
+        made++
+        acc = carry ? [carry] : []
+      }
+      acc.push(word)
+    })
+    if (acc.length) out.push(acc.join(' '))
+  }
+  return out
+}
+
+/**
+ * Başlık kalktıktan sonraki ilk altyazı cümlenin ortasından başlamasın: `t` anında süren parça
+ * bir yan cümlenin devamıysa, bir sonraki yan cümle başına kadar (en çok `maxShift` sn) ertelenir.
+ */
+export function snapToClause(chunks: WordChunk[], t: number, maxShift = 3): number {
+  const i = chunks.findIndex((c) => t < c.end)
+  if (i <= 0) return t
+  if (chunks[i]!.start >= t - 0.05 || /[.,!?;:]$/.test(chunks[i - 1]!.text)) return t
+  for (let j = i; j < chunks.length; j++) {
+    const c = chunks[j]!
+    if (c.start - t > maxShift) break
+    const prev = chunks[j - 1]
+    if (c.start >= t && prev && /[.,!?;:]$/.test(prev.text)) return c.start
+  }
+  return t
+}
+
 export function chunkAt(chunks: WordChunk[], t: number): WordChunk | null {
   for (const c of chunks) if (t >= c.start && t < c.end + 0.05) return c
   return null
@@ -83,21 +161,21 @@ export type NewsStyleFrame = {
   mark: Image | null
 }
 
-const up = (s: string) => s.toLocaleUpperCase('tr-TR')
+export const up = (s: string) => s.toLocaleUpperCase('tr-TR')
 const TX = SAFE.x
 const TW = REEL_W - SAFE.x - SAFE.right
 
-function shadowOn(ctx: SKRSContext2D, blur = 18, a = 0.6) {
+export function shadowOn(ctx: SKRSContext2D, blur = 18, a = 0.6) {
   ctx.shadowColor = `rgba(0,0,0,${a})`
   ctx.shadowBlur = blur
   ctx.shadowOffsetY = 2
 }
-function shadowOff(ctx: SKRSContext2D) {
+export function shadowOff(ctx: SKRSContext2D) {
   ctx.shadowColor = 'transparent'
   ctx.shadowBlur = 0
   ctx.shadowOffsetY = 0
 }
-function fitLines(ctx: SKRSContext2D, text: string, font: (s: number) => string, sizes: number[], width: number, maxLines: number): { size: number; lines: string[] } {
+export function fitLines(ctx: SKRSContext2D, text: string, font: (s: number) => string, sizes: number[], width: number, maxLines: number): { size: number; lines: string[] } {
   for (const s of sizes) {
     ctx.font = font(s)
     const lines = wrapLines((m) => ctx.measureText(m).width, text, width)
@@ -109,7 +187,7 @@ function fitLines(ctx: SKRSContext2D, text: string, font: (s: number) => string,
 }
 
 /** Okunurluk için hafif karartma (tam ekran görüntünün üstüne). */
-function scrim(ctx: SKRSContext2D, from: number, a: number) {
+export function scrim(ctx: SKRSContext2D, from: number, a: number) {
   const g = ctx.createLinearGradient(0, REEL_H * from, 0, REEL_H)
   g.addColorStop(0, 'rgba(0,0,0,0)')
   g.addColorStop(0.5, `rgba(0,0,0,${a * 0.6})`)
@@ -144,7 +222,7 @@ function stamp(ctx: SKRSContext2D, f: NewsStyleFrame, k: number, serif: boolean)
   ctx.restore()
 }
 
-function sensitivePill(ctx: SKRSContext2D, y: number, k: number) {
+export function sensitivePill(ctx: SKRSContext2D, y: number, k: number) {
   if (k <= 0) return
   ctx.save()
   ctx.globalAlpha *= k
@@ -240,8 +318,8 @@ function drawVurgu(ctx: SKRSContext2D, f: NewsStyleFrame) {
   if (f.mark) {
     ctx.save()
     ctx.globalAlpha *= 0.9
-    const h = 58
-    ctx.drawImage(f.mark, REEL_W - SAFE.right - h * (f.mark.width / f.mark.height) + 60, SAFE.top - 40, h * (f.mark.width / f.mark.height), h)
+    const h = 84
+    ctx.drawImage(f.mark, SAFE.x - 30, 44, h * (f.mark.width / f.mark.height), h)
     ctx.restore()
   }
   if (f.sensitive) sensitivePill(ctx, SAFE.top - 10, span(t, 0.2, 0.6) * (1 - span(t, 6, 6.6)))
@@ -315,8 +393,8 @@ function drawGazete(ctx: SKRSContext2D, f: NewsStyleFrame) {
   if (f.mark) {
     ctx.save()
     ctx.globalAlpha *= 0.85
-    const h = 64
-    ctx.drawImage(f.mark, REEL_W - SAFE.right - h * (f.mark.width / f.mark.height) + 70, SAFE.top - 34, h * (f.mark.width / f.mark.height), h)
+    const h = 84
+    ctx.drawImage(f.mark, SAFE.x - 30, 44, h * (f.mark.width / f.mark.height), h)
     ctx.restore()
   }
   if (f.sensitive) sensitivePill(ctx, SAFE.top + 70, span(t, 0.2, 0.6) * (1 - span(t, 6, 6.6)))

@@ -5,6 +5,7 @@ import 'server-only'
  * Theme: ./reelTheme (navy + red + white, the app logo). Intro variant, theme
  * music and story style are inputs (the Reels AI editor / studio pick them).
  */
+import { jobProgress } from '@/lib/jobs/jobContext'
 import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -63,6 +64,20 @@ export type ReelInput = {
   musicFile?: string | null
   musicStartSec?: number
   musicVolume?: number
+  /** editör «Müziksiz» dedi: hiçbir yedek kural müzik eklemez */
+  musicOff?: boolean
+  /** VİDEO EFEKTİ (edit/videoEffects.ts): şablonun varsayılanı ya da stüdyoda seçilen; tüm videoya */
+  effect?: string | null
+  /** KENDİ ŞABLONUN: textStyle 'ozel' iken ögelerin yerleşimi */
+  custom?: import('./customTemplate').CustomTemplate | null
+  /** KALIP ŞABLONLARI: textStyle 'kalip' iken şablon tanımı (kalipCatalog kimliği) */
+  kalip?: string | null
+  /** ÇIKARTMA (stickers.ts): sağ üst köşe, 0,5 sn'de belirir */
+  sticker?: string | null
+  /** çıkartmanın yeri (şablona göre; reelTemplates.templateStickerSlot) */
+  stickerSlot?: 'ust' | 'orta'
+  /** «Yapay zekâ seslendirmesi» etiketi; false = gösterme (varsayılan: seslendirme varsa gösterilir) */
+  aiVoiceLabel?: boolean
 }
 
 export type ReelResult = { mp4: Buffer; seconds: number; timeline: ReelTimeline }
@@ -76,7 +91,15 @@ const TEXT_X = SAFE.x + 20
 const TEXT_W = REEL_W - TEXT_X - SAFE.right
 const BAR_X = SAFE.x - 12
 
+const hasVisual = (m: ReelInput['media']): boolean => m.kind === 'image' || m.kind === 'video'
+
 export async function renderReel(input: ReelInput, opts: { root?: string; budgetMs?: number } = {}): Promise<ReelResult> {
+  // TÜM ŞABLONLAR (10 Ara 2026): görsel/video olan haberde Kategori Kartı ve klasik kart da aynı düzeni
+  // kullanır (görsel kendi şeklinde, yazılar altta hafif lacivert geçiş) — renderDynamic'teki ortak alt bölüm.
+  if (hasVisual(input.media)) {
+    const { renderDynamic } = await import('./renderDynamic')
+    return renderDynamic({ ...input, layout: 'dinamik' }, opts)
+  }
   // KATEGORİ KARTI: şablonsuz haber videosu (onaylanan kategori tasarımları)
   if (input.layout === 'kategori' && input.look && input.voiceWav) {
     const { renderCategory } = await import('./renderCategory')
@@ -171,7 +194,8 @@ export async function renderReel(input: ReelInput, opts: { root?: string; budget
     const vid = input.media.kind === 'video' ? videoFrames(ffmpeg, input.media.path, tl.frames, card.w, card.h) : null
     const enc = spawnEncoder(ffmpeg, {
       voice: voicePath, bed: input.musicFile ?? bedPath(root, music), fx: fxPath,
-      filter: audioFilterGraph(tl.voiceStart, input.musicFile ? input.musicVolume ?? 0.9 : music ? 0.9 : 0), total: tl.total, out: outPath,
+      filter: audioFilterGraph(tl.voiceStart, input.musicFile ? input.musicVolume ?? 0.9 : music ? 0.9 : 0, { total: tl.total }), total: tl.total, out: outPath,
+      effect: input.effect ?? null, sticker: input.sticker ?? null, stickerSlot: input.stickerSlot, stickerUntil: tl.endStart,
     })
 
     const { canvas, ctx } = newCanvas()
@@ -340,6 +364,7 @@ export async function renderReel(input: ReelInput, opts: { root?: string; budget
       introOverlay(ctx, brand, intro, t)
       endCard(ctx, brand, intro, t - tl.endStart, t, 'Haberin tamamı', outro)
       await enc.frame(canvas)
+      if (i % 45 === 0) jobProgress(i / tl.frames, `Kare ${i} / ${tl.frames}`)
     }
     await enc.finish()
     return { mp4: await fs.readFile(outPath), seconds: tl.total, timeline: tl }

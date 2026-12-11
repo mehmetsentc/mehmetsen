@@ -37,6 +37,7 @@ import { clampAtWordBoundary, clampCompleteSentences, overlayHeadlineFromTitle }
 import { resolveFacebookPlaceId } from './placeResolver'
 import { isGarbledSocialCopy, repairSocialCopyAgainstSource } from './socialFactualFidelity'
 import { generateSocialContent } from './aiSocialEditor'
+import { storyHistoryOf } from '@/lib/news/storyLinks'
 import { rewriteForSocial, rewriteForPlatform, logAiRewrite } from '@/services/metaAiRewriteService'
 import { withLegacyPublishLock, type LegacyPublishOptions, type LockedPublishResult } from './accounts/legacyLock'
 import { singleImageGuard } from './imagePolicy'
@@ -807,7 +808,7 @@ export async function testFacebookPost(
     }
   }
 
-  let socialContent = await generateSocialContent(title, spot, cityName)
+  let socialContent = await generateSocialContent(title, spot, cityName, storyHistoryOf(data))
   if (!socialContent) {
     socialContent = {
       headline: overlayHeadlineFromTitle(title),

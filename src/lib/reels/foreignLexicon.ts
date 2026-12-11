@@ -9,7 +9,7 @@ import 'server-only'
  */
 import { geminiFastChat } from '@/lib/ai/providers/geminiChat'
 import { getGeminiApiKey } from '@/lib/ai/router/policy'
-import { sanitizeLexicon, toSpokenTurkish, type SpokenLexicon } from './ttsNormalize'
+import { sanitizeLexicon, toSpokenTurkish, type SpokenLexicon, type SpokenOptions } from './ttsNormalize'
 
 const SYSTEM = `Türkçe haber seslendirmesi için telaffuz sözlüğü hazırlıyorsun.
 Metindeki YABANCI özel adları (kişi, şehir, ülke, kurum, şirket, marka, medya kuruluşu, spor kulübü) ve YABANCI kısaltmaları bul.
@@ -55,6 +55,6 @@ export async function foreignLexicon(text: string): Promise<SpokenLexicon | null
 }
 
 /** Seslendirme metni: yapay zekâ telaffuz sözlüğü + sabit Türkçe okunuş kuralları. */
-export async function spokenTurkish(text: string): Promise<string> {
-  return toSpokenTurkish(text, await foreignLexicon(text))
+export async function spokenTurkish(text: string, opts: SpokenOptions = {}): Promise<string> {
+  return toSpokenTurkish(text, await foreignLexicon(text), opts)
 }

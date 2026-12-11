@@ -13,11 +13,39 @@ import { usePathname } from 'next/navigation'
 import { useCmsAuth } from '@/hooks/useCmsAuth'
 import type { CmsPermission } from '@/types/cms'
 import { cn } from '@/lib/utils'
+import { isMediaStudioEnabled } from '@/media-studio/featureFlag'
 
-export type SectionTab = { href: string; label: string; requiredPermissions?: CmsPermission[] }
+export type SectionTab = {
+  href: string
+  label: string
+  requiredPermissions?: CmsPermission[]
+  /** Other route prefixes that belong to this tab (e.g. the special studios under «Video Üret»). */
+  matches?: string[]
+  /** Hidden when this returns false (feature flags). */
+  enabled?: () => boolean
+}
 export type AdminSection = { id: string; label: string; tabs: SectionTab[] }
 
 export const ADMIN_SECTIONS: AdminSection[] = [
+  {
+    // MEDYA-MERKEZI — tek giriş: menüde tek satır, bütün medya sayfaları bu sekme satırından.
+    id: 'media',
+    label: 'Medya Merkezi',
+    tabs: [
+      {
+        href: '/admin/video',
+        label: 'Video Üret',
+        requiredPermissions: ['social:view'],
+        matches: ['/admin/reklam-studyosu', '/admin/liste-studyosu', '/admin/teknoloji-studyosu', '/admin/etkinlik-studyosu', '/admin/karakter-studyosu'],
+      },
+      { href: '/admin/media-studio/reels', label: 'Hızlı Reels', requiredPermissions: ['social:view'] },
+      { href: '/admin/videos', label: 'Video Kütüphanesi', requiredPermissions: ['video:read'] },
+      { href: '/admin/media-studio', label: 'Linkten İçe Aktar', requiredPermissions: ['video:read'], enabled: isMediaStudioEnabled },
+      { href: '/admin/media-studio/reels/ayarlar', label: 'Seslendirme Stüdyosu', requiredPermissions: ['social:view'] },
+      // Kendi GPU sunucumuz (RunPod): konuşan avatar, seslendirme, görsel
+      { href: '/admin/ai-studyo', label: 'AI Stüdyo (GPU)', requiredPermissions: ['social:view'] },
+    ],
+  },
   {
     id: 'ai',
     label: 'AI ve Otomasyon',
@@ -66,11 +94,27 @@ export const ADMIN_SECTIONS: AdminSection[] = [
   },
 ]
 
-const tabActive = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`)
+const prefixHit = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`)
+
+/** Length of the longest route prefix of `tab` that `pathname` falls under (0 = none). */
+function tabMatch(pathname: string, tab: SectionTab): number {
+  return [tab.href, ...(tab.matches ?? [])].reduce((best, h) => (prefixHit(pathname, h) && h.length > best ? h.length : best), 0)
+}
 
 /** The work area a path belongs to (pure; exported for tests). */
 export function sectionForPath(pathname: string): AdminSection | null {
-  return ADMIN_SECTIONS.find((s) => s.tabs.some((t) => tabActive(pathname, t.href))) ?? null
+  return ADMIN_SECTIONS.find((s) => s.tabs.some((t) => tabMatch(pathname, t) > 0)) ?? null
+}
+
+/** The one active tab: the most specific match wins (…/reels/ayarlar over …/reels over /admin/media-studio). */
+export function activeTabHref(pathname: string, tabs: SectionTab[]): string | null {
+  let best: SectionTab | null = null
+  let len = 0
+  for (const t of tabs) {
+    const m = tabMatch(pathname, t)
+    if (m > len) (best = t), (len = m)
+  }
+  return best?.href ?? null
 }
 
 export function AdminSectionTabs({ className }: { className?: string }) {
@@ -78,8 +122,9 @@ export function AdminSectionTabs({ className }: { className?: string }) {
   const { can } = useCmsAuth()
   const section = sectionForPath(pathname)
   if (!section) return null
-  const tabs = section.tabs.filter((t) => !t.requiredPermissions || t.requiredPermissions.some((p) => can(p)))
+  const tabs = section.tabs.filter((t) => (!t.enabled || t.enabled()) && (!t.requiredPermissions || t.requiredPermissions.some((p) => can(p))))
   if (tabs.length < 2) return null
+  const activeHref = activeTabHref(pathname, tabs)
   return (
     <nav
       aria-label={section.label}
@@ -90,7 +135,7 @@ export function AdminSectionTabs({ className }: { className?: string }) {
       )}
     >
       {tabs.map((t) => {
-        const active = tabActive(pathname, t.href)
+        const active = t.href === activeHref
         return (
           <Link
             key={t.href}

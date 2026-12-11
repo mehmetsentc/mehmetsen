@@ -75,6 +75,25 @@ export async function generateCandidates(c: VideoCharacter, n: number): Promise<
   return { character, errors }
 }
 
+/**
+ * FOTOĞRAFTAN AVATAR: AI Stüdyo'ya yüklenen fotoğraf (ai-studio/uploads/…) karakterin klasörüne
+ * kopyalanır, herkese açık yapılır ve karakterin seçili görseli olur. Ücretsiz (çizim yapılmaz);
+ * onaylanınca sunucu kartı ve AI Stüdyo konuşan avatarı olarak kullanılabilir.
+ */
+export async function setCharacterPhoto(c: VideoCharacter, uploadPath: string): Promise<VideoCharacter> {
+  if (!/^ai-studio\/uploads\/[A-Za-z0-9._\/-]{4,200}$/.test(uploadPath) || uploadPath.includes('..')) throw new Error('Fotoğraf yolu geçersiz')
+  const bucket = getAdminStorage().bucket(BUCKET)
+  const src = bucket.file(uploadPath)
+  const [exists] = await src.exists()
+  if (!exists) throw new Error('Yüklenen fotoğraf bulunamadı')
+  const ext = (uploadPath.split('.').pop() ?? 'jpg').toLowerCase().replace(/[^a-z]/g, '') || 'jpg'
+  const name = `characters/${c.id}/foto-${Date.now().toString(36)}.${ext}`
+  await src.copy(bucket.file(name))
+  await bucket.file(name).makePublic()
+  const img = { path: name, url: publicUrl(name) }
+  return (await updateCharacter(c.id, { image: img, candidates: [img, ...c.candidates].slice(0, CHARACTER_LIMITS.candidates) })) ?? { ...c, image: img }
+}
+
 const refCache = new Map<string, RefImage>()
 export async function loadRef(path: string): Promise<RefImage | null> {
   const hit = refCache.get(path)

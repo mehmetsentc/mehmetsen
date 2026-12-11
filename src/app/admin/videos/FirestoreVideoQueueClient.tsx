@@ -83,7 +83,7 @@ export function FirestoreVideoQueueClient() {
 
   return (
     <div className="flex flex-col">
-      <CMSHeader title="Video Yönetimi" subtitle="Video kuyruk ve yayın yönetimi" />
+      <CMSHeader title="Medya Merkezi" subtitle="Video kuyruğu ve yayın yönetimi" />
       <div className="p-6 space-y-4">
         <div className="flex gap-2 flex-wrap">
           {FILTERS.map(f => (

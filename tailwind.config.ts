@@ -21,6 +21,8 @@ const config: Config = {
   ],
   theme: {
     extend: {
+      /* büyük masaüstü (≥1920px) — admin düzenleri geniş ekranda ek sütun/genişlik kullanır */
+      screens: { '3xl': '1920px' },
       colors: {
         /* ── Brand ─────────────────────────────────────────────────── */
         brand: {

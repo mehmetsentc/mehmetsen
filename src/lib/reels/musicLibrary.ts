@@ -151,9 +151,13 @@ export async function libraryMusicFor(look: CategoryLookId, seed: string, trackI
   } catch {
     const r = await fetch(t.url, { signal: AbortSignal.timeout(30_000) })
     if (!r.ok) return null
-    await fs.writeFile(file, Buffer.from(await r.arrayBuffer()))
+    // yarım dosyayı başka bir iş okumasın: önce geçici ada yaz, sonra tek adımda yeniden adlandır
+    const tmp = `${file}.${process.pid}.${Date.now()}.part`
+    await fs.writeFile(tmp, Buffer.from(await r.arrayBuffer()))
+    await fs.rename(tmp, file)
   }
-  return { file, volume: Math.round(0.9 * t.volume * 100) / 100, track: t }
+  // ses düzeyi en çok 0.9 (depoda parça 1,6'ya kadar ayarlanabiliyor; seslendirmeyi bastırıyordu)
+  return { file, volume: Math.min(0.9, Math.round(0.9 * t.volume * 100) / 100), track: t }
 }
 
 export { candidatesFor, type MusicCategoryId }

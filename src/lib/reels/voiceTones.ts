@@ -142,3 +142,14 @@ export function parseVoiceToneOverrides(raw: unknown): VoiceToneOverrides {
 export function resolveVoiceTone(id: VoiceToneId, overrides?: VoiceToneOverrides): VoiceTone {
   return { ...VOICE_TONES[id], ...(overrides?.[id] ?? {}) }
 }
+
+/**
+ * Kategori sesi atanmamışsa o kategorideki sıradan bir haberi okuyacak ses (önerilen ses).
+ * Vefat / afet / asayiş haberleri yine kendi sakin sesine geçer; bu yüzden önerilen yapılandırma
+ * kategoriyi boş (otomatik) bırakmaktır, bu fonksiyon panelde «otomatik: …» etiketini verir.
+ */
+export function autoVoiceForCategory(categoryId: string, overrides?: VoiceToneOverrides): { voice: string; toneId: VoiceToneId; label: string } {
+  const toneId: VoiceToneId = categoryId === 'son-dakika' ? 'sondakika' : toneForNews({ categoryId, title: '' })
+  const t = resolveVoiceTone(toneId, overrides)
+  return { voice: t.voice, toneId, label: t.label }
+}

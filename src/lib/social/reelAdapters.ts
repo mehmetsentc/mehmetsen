@@ -26,8 +26,9 @@ export type ReelPublishInput = {
   locationId?: string | null
 }
 
-const IG_POLL_MS = 4000
-const IG_POLL_MAX = 30 // ~2 minutes of video processing
+const IG_POLL_MS = 5000
+// 7 Ara 2026: 2 dk yoğun saatlerde yetmedi (3 hesapta «işlenmedi (zaman aşımı)»); iş tek hesap için 800 sn içinde koşar
+const IG_POLL_MAX = 72 // ~6 minutes of video processing
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 async function form(url: string, params: Record<string, string>): Promise<{ status: number; json: Record<string, unknown> }> {

@@ -1,16 +1,20 @@
 'use client'
 
-import { useCallback, useRef, useState, useEffect } from 'react'
+import { useCallback, useRef, useState, useEffect, type RefObject } from 'react'
 import { useDropzone } from 'react-dropzone'
 import {
   Upload, Link2, X, Loader2,
-  Image as ImageIcon, Video, Youtube, Star, Plus, Pencil,
+  Image as ImageIcon, Video, Youtube, Star, Plus, Pencil, Crop,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { storageService } from '@/services/storageService'
 import { auth } from '@/lib/firebase/auth'
 import { isDirectImageUrl, scrapeVideoUrl } from '@/lib/adminVideoScrapeClient'
 import { isEmbedPlayerUrl } from '@/lib/videoEmbed'
+import { NewsMediaEditorButton } from './NewsMediaEditorButton'
+import { NewsImageEditor } from './NewsImageEditor'
+import { VideoTrimPanel } from './VideoTrimPanel'
+import type { VideoTrim } from '@/lib/media/videoTrim'
 
 /** Haber videosu en çok 200 MB (storage.rules ile aynı); görseller 50 MB. */
 const MAX_VIDEO_BYTES = 200 * 1024 * 1024
@@ -21,7 +25,7 @@ const MAX_IMAGE_BYTES = 50 * 1024 * 1024
  * External URLs (third-party news sites) may be blocked by the browser due to CORS.
  * In that case we show an "Dışarıda Aç" link instead of a broken player.
  */
-function VideoPlayer({ src }: { src: string }) {
+function VideoPlayer({ src, videoRef, trim }: { src: string; videoRef?: RefObject<HTMLVideoElement | null>; trim?: VideoTrim | null }) {
   const [errored, setErrored] = useState(false)
 
   // Reset error state when the src changes
@@ -52,11 +56,23 @@ function VideoPlayer({ src }: { src: string }) {
   return (
     // eslint-disable-next-line jsx-a11y/media-has-caption
     <video
+      ref={videoRef}
       src={src}
       controls
       crossOrigin="anonymous"
       className="max-h-48 w-full rounded-xl"
       onError={() => setErrored(true)}
+      // kırpılmış bölüm önizlemesi: oynatma seçilen aralıkta kalır
+      onPlay={(e) => {
+        const v = e.currentTarget
+        if (!trim) return
+        const end = trim.endMs != null ? trim.endMs / 1000 : null
+        if (v.currentTime < trim.startMs / 1000 || (end != null && v.currentTime >= end - 0.05)) v.currentTime = trim.startMs / 1000
+      }}
+      onTimeUpdate={(e) => {
+        const v = e.currentTarget
+        if (trim?.endMs != null && !v.paused && v.currentTime >= trim.endMs / 1000) v.pause()
+      }}
     />
   )
 }
@@ -99,6 +115,9 @@ interface EditMediaSectionProps {
   onThumbnailChange: (url: string) => void
   onThumbnailCaptionChange: (caption: string) => void
   onVideoUrlChange: (url: string) => void
+  /** HABER VİDEOSU KIRPMA: video oluşturulurken kullanılacak bölüm */
+  videoTrim?: VideoTrim | null
+  onVideoTrimChange?: (t: VideoTrim | null) => void
   onAdditionalImagesChange: (items: AdditionalImageItem[]) => void
   /** uploading durumunu dışarıya bildir (kaydet butonunu disable etmek için) */
   onUploadingChange?: (uploading: boolean) => void
@@ -117,9 +136,12 @@ export function EditMediaSection({
   onThumbnailChange,
   onThumbnailCaptionChange,
   onVideoUrlChange,
+  videoTrim = null,
+  onVideoTrimChange,
   onAdditionalImagesChange,
   onUploadingChange,
 }: EditMediaSectionProps) {
+  const videoElRef = useRef<HTMLVideoElement | null>(null)
   const [uploading, setUploading] = useState(false)
   const [progress, setProgress] = useState(0)
   const [seoGeneratingUrl, setSeoGeneratingUrl] = useState<string | null>(null)
@@ -128,6 +150,8 @@ export function EditMediaSection({
   const [linkInput, setLinkInput] = useState('')
   const [linkLoading, setLinkLoading] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  /** GÖRSEL DÜZENLEYİCİ (9 Ara): hangi görsel açık — kapak ya da ek görsel sırası */
+  const [editing, setEditing] = useState<{ target: 'cover' } | { target: 'extra'; index: number } | null>(null)
 
   const setUploadingState = (v: boolean) => {
     setUploading(v)
@@ -376,8 +400,30 @@ export function EditMediaSection({
 
   const isYouTube = isEmbedPlayerUrl(videoUrl)
 
+  const editingSrc = editing ? (editing.target === 'cover' ? thumbnail : additionalImages[editing.index]?.url ?? '') : ''
+  const uploadEdited = (file: File) => storageService.uploadPostImage(file, userId, postId, () => {})
+  const applyEdited = (url: string) => {
+    if (!editing) return
+    if (editing.target === 'cover') onThumbnailChange(url)
+    else onAdditionalImagesChange(additionalImages.map((img, i) => (i === editing.index ? { ...img, url } : img)))
+  }
+  const editBtnCls =
+    'flex items-center gap-1 rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-red-600 transition-colors disabled:opacity-50'
+
   return (
     <div className="space-y-4">
+      {editing && editingSrc ? (
+        <NewsImageEditor src={editingSrc} upload={uploadEdited} onApply={applyEdited} onClose={() => setEditing(null)} />
+      ) : null}
+      {postId ? (
+        // HABER MEDYASI DÜZENLEYİCİ: formun en üstünde (9 Ara — önce video bölümünün altında kalıyordu)
+        <NewsMediaEditorButton
+          postId={postId}
+          videoUrl={videoUrl}
+          mediaCount={(videoUrl && !isYouTube ? 1 : 0) + (thumbnail ? 1 : 0) + additionalImages.length}
+          onVideoUrlChange={onVideoUrlChange}
+        />
+      ) : null}
       {/* ── Dosya input (gizli) ────────────────────────────── */}
       <input
         ref={fileInputRef}
@@ -407,6 +453,10 @@ export function EditMediaSection({
                 className="max-h-48 w-full rounded-xl object-cover"
               />
               <div className="absolute right-2 top-2 flex gap-1.5">
+                <button type="button" onClick={() => setEditing({ target: 'cover' })} disabled={uploading} className={editBtnCls} title="Kırp, döndür, renk ayarı">
+                  <Crop className="h-3 w-3" />
+                  Düzenle
+                </button>
                 <button
                   type="button"
                   onClick={() => triggerUpload('replace')}
@@ -527,6 +577,10 @@ export function EditMediaSection({
                     className="max-h-40 w-full object-cover"
                   />
                   <div className="absolute right-2 top-2 flex gap-1.5">
+                    <button type="button" onClick={() => setEditing({ target: 'extra', index })} disabled={uploading} className={editBtnCls} title="Kırp, döndür, renk ayarı">
+                      <Crop className="h-3 w-3" />
+                      Düzenle
+                    </button>
                     <button
                       type="button"
                       onClick={() => makeMain(index)}
@@ -596,7 +650,7 @@ export function EditMediaSection({
                 />
               </div>
             ) : (
-              <VideoPlayer src={videoUrl} />
+              <VideoPlayer src={videoUrl} videoRef={videoElRef} trim={videoTrim} />
             )}
             <div className="absolute right-2 top-2 flex gap-1.5">
               <button
@@ -617,17 +671,10 @@ export function EditMediaSection({
             </div>
           </div>
         )}
-        {videoUrl && !isYouTube && postId ? (
-          <a
-            href={`/admin/video?editNewsVideo=${encodeURIComponent(postId)}`}
-            target="_blank"
-            rel="noreferrer"
-            className="mb-3 flex w-full items-center justify-center gap-2 rounded-xl border border-red-300 bg-red-50 py-2.5 text-sm font-bold text-red-700 transition-colors hover:bg-red-100 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300"
-            title="Haberin kayıtlı videosunu kes, böl, boyutunu değiştir; sonucu habere uygula (orijinal yedekte kalır)"
-          >
-            <Video className="h-4 w-4" /> Videoyu düzenle — kes, böl, boyut
-          </a>
-        ) : null}
+
+        {videoUrl && !isYouTube && onVideoTrimChange && (
+          <VideoTrimPanel videoRef={videoElRef} value={videoTrim} onChange={onVideoTrimChange} />
+        )}
 
         <button
           type="button"

@@ -40,7 +40,7 @@ export function MobileAdminBottomNav() {
                 type="button"
                 onClick={openCreate}
                 className="-mt-5 flex min-h-12 min-w-12 flex-1 flex-col items-center justify-center"
-                aria-label="Yeni haber"
+                aria-label="Oluştur: haber veya video"
               >
                 <span className="flex h-14 w-14 items-center justify-center rounded-full bg-[rgb(var(--color-brand))] text-white shadow-lg shadow-[rgb(var(--color-brand))]/30">
                   <Plus className="h-7 w-7" strokeWidth={2.5} />

@@ -7,7 +7,8 @@
  */
 import { Suspense, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { Clapperboard, ChevronRight, Newspaper, Settings2 } from 'lucide-react'
+import { AlertTriangle, Clapperboard, ChevronRight, Newspaper, Play, Send, Settings2 } from 'lucide-react'
+import { MobileSocialShareSheet } from './MobileSocialShareSheet'
 import { UncertainPublishPanel } from '@/components/admin/social/UncertainPublishPanel'
 import { ShareHistory } from '@/components/social/ShareHistory'
 import { reelsCall } from '@/components/admin/social/reelsApi'
@@ -15,11 +16,15 @@ import { useCmsAuth } from '@/hooks/useCmsAuth'
 
 type SavedReel = { newsId: string; headline: string; url: string; coverUrl: string | null; updatedAt: string | null }
 
-function RecentReels() {
+/**
+ * Son reels videoları — Instagram'daki gibi büyük dikey kapaklar. Kapağa dokunmak paylaşım penceresini
+ * (hesap seçimi → onay) açar; ▶ videoyu izletir. Paylaşımı her zaman kullanıcı onaylar.
+ */
+function RecentReels({ onShare }: { onShare: (r: SavedReel) => void }) {
   const [items, setItems] = useState<SavedReel[] | null>(null)
   useEffect(() => {
     let alive = true
-    void reelsCall<{ items: SavedReel[] }>('GET', '/api/admin/social/reels/library?limit=6').then((r) => {
+    void reelsCall<{ items: SavedReel[] }>('GET', '/api/admin/social/reels/library?limit=9').then((r) => {
       if (alive) setItems(r.ok ? r.data.items : [])
     })
     return () => {
@@ -35,17 +40,27 @@ function RecentReels() {
           Stüdyo
         </Link>
       </div>
-      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 hide-scrollbar">
+      <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4 md:grid-cols-5">
         {items.map((it) => (
-          <a key={it.newsId} href={it.url} target="_blank" rel="noreferrer" className="w-28 shrink-0">
-            <div className="aspect-[9/16] overflow-hidden rounded-xl bg-[rgb(var(--color-surface))]">
-              {it.coverUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={it.coverUrl} alt="" className="h-full w-full object-cover" loading="lazy" />
-              ) : null}
-            </div>
-            <p className="mt-1 line-clamp-2 text-[11px] font-semibold leading-snug text-[rgb(var(--color-text))]">{it.headline}</p>
-          </a>
+          <div key={it.newsId} className="relative min-w-0">
+            <button type="button" onClick={() => onShare(it)} className="block w-full text-left active:scale-[0.98]" aria-label={`${it.headline} — paylaş`}>
+              <span className="relative block aspect-[9/16] overflow-hidden rounded-xl bg-[rgb(var(--color-surface))]">
+                {it.coverUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={it.coverUrl} alt="" className="h-full w-full object-cover" loading="lazy" />
+                ) : null}
+                <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent p-1.5 pt-8">
+                  <span className="line-clamp-2 text-[11px] font-semibold leading-snug text-white">{it.headline}</span>
+                </span>
+                <span className="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-[rgb(var(--color-brand))] text-white shadow">
+                  <Send className="h-3.5 w-3.5" />
+                </span>
+              </span>
+            </button>
+            <a href={it.url} target="_blank" rel="noreferrer" aria-label="Videoyu izle" className="absolute left-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-black/55 text-white">
+              <Play className="h-3.5 w-3.5" />
+            </a>
+          </div>
         ))}
       </div>
     </section>
@@ -69,6 +84,7 @@ export function MobileShares() {
   const { can } = useCmsAuth()
   // central social-account managers (same rule as the APIs: system:settings)
   const manager = can('system:settings')
+  const [share, setShare] = useState<SavedReel | null>(null)
   return (
     <div className="mx-auto w-full max-w-2xl space-y-5 px-4 py-4">
       <div>
@@ -84,9 +100,22 @@ export function MobileShares() {
         <Row href="/admin/social" icon={<Settings2 className="h-4 w-4" />} title="Hesaplar ve otomatik paylaşım" desc="Kurulum ayrıntıları büyük ekranda daha rahat" />
       </section>
 
-      {manager ? <UncertainPublishPanel /> : null}
+      {/* önce görsel: hazır videolar (dokun → paylaş) */}
+      {manager ? <RecentReels onShare={setShare} /> : null}
 
-      {manager ? <RecentReels /> : null}
+      {/* sonucu belirsiz paylaşımlar: kalabalık yapmasın diye katlanır */}
+      {manager ? (
+        <details className="group rounded-2xl border border-amber-500/40 bg-amber-500/5">
+          <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-semibold text-[rgb(var(--color-text))] [&::-webkit-details-marker]:hidden">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-500" />
+            <span className="flex-1">Sonucu belirsiz paylaşımları kontrol et</span>
+            <ChevronRight className="h-4 w-4 text-[rgb(var(--color-muted))] transition group-open:rotate-90" />
+          </summary>
+          <div className="px-2 pb-2">
+            <UncertainPublishPanel />
+          </div>
+        </details>
+      ) : null}
 
       <section>
         <h2 className="mb-2 px-0.5 text-[13px] font-bold uppercase tracking-wide text-[rgb(var(--color-muted))]">Paylaşım geçmişi</h2>
@@ -96,6 +125,7 @@ export function MobileShares() {
           </Suspense>
         </div>
       </section>
+      <MobileSocialShareSheet open={!!share} mode="reel" postId={share?.newsId ?? ''} newsTitle={share?.headline} isAlreadyPublished onClose={() => setShare(null)} />
     </div>
   )
 }

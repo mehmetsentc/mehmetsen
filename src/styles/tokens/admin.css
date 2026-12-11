@@ -78,28 +78,35 @@
   color-scheme: light;
 }
 
+/*
+ * ADMIN-DARK-2: lacivert yerine nötr, hafif sıcak kömür grisi.
+ * Katmanlar arası fark küçük ve düzenli: kenar çubuğu < sayfa < kart < hover/yüzey.
+ * Yalnız admin; okur sitesinin koyu teması (colors.css) değişmez.
+ */
 .dark .admin-shell {
-  --bg-base:        17  25  43;
-  --bg-subtle:      21  30  49;
-  --bg-muted:       25  35  56;
-  --bg-card:        21  30  49;
-  --bg-elevated:    17  25  43;
-  --border-subtle:  32  42  60;
-  --border-default: 38  49  71;
-  --border-strong:  52  65  88;
-  --text-primary:  248 250 252;
-  --text-body:     229 231 235;
-  --text-secondary: 203 213 225;
-  --text-tertiary: 168 179 197;
-  --text-muted:    137 149 168;
-  --text-link:     252 165 172;
-  --nav-hover:      25  35  56;
-  --nav-active:    255  51  68;
-  --nav-inactive:  174 185 202;
-  --nav-bar-bg:     17  25  43;
-  --header-brand-bg: 17  25  43;
-  --header-navy-bg:  17  25  43;
+  --bg-base:         31  31  30;  /* #1F1F1E — sayfa */
+  --bg-subtle:       36  36  34;
+  --bg-muted:        44  44  42;  /* #2C2C2A — hover / ikincil yüzey */
+  --bg-card:         38  38  36;  /* #262624 — kart */
+  --bg-elevated:     26  26  25;  /* #1A1A19 — kenar çubuğu */
+  --border-subtle:   48  48  46;
+  --border-default:  60  60  57;  /* #3C3C39 */
+  --border-strong:   80  80  76;
+  --text-primary:   245 244 239;  /* #F5F4EF */
+  --text-body:      228 226 219;
+  --text-secondary: 200 198 190;
+  --text-tertiary:  168 166 158;
+  --text-muted:     150 148 140;  /* #96948C — en alt okunur kademe */
+  --text-link:      252 165 172;
+  --nav-hover:       44  44  42;
+  --nav-active:     255  51  68;
+  --nav-inactive:   176 174 166;
+  --nav-bar-bg:      26  26  25;
+  --header-brand-bg: 26  26  25;
+  --header-navy-bg:  26  26  25;
   --header-onbrand: 255 255 255;
+  --admin-sidebar:   26  26  25;
+  --admin-sidebar-text: 200 198 190;
   --color-brand: var(--nav-active);
   --color-primary: var(--nav-active);
   color-scheme: dark;

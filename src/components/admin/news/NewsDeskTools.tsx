@@ -9,7 +9,7 @@
  *  - Klavye kısayolları: j / k gezin, x seç, a onayla, e düzenle, / ara, ? yardım
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, Keyboard, Loader2, Settings2, Sparkles, X } from 'lucide-react'
+import { AlertTriangle, Check, Keyboard, Link2, Loader2, Settings2, Sparkles, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { SearchMenu, type SearchOption } from '@/components/admin/ui/SearchMenu'
 import { TURKISH_PROVINCES } from '@/constants/cities'
@@ -28,6 +28,19 @@ import { NEWS_PROBLEM_TEXT, type NewsProblemCode } from '@/lib/news/newsProblems
 
 export type DeskView = 'all' | 'fix' | 'same'
 export type DeskSuggestion = { citySlug?: string; city?: string; districtSlug?: string; district?: string; categoryId?: string; reasons: string[] }
+/**
+ * Gölge editör: «Yoksay» ilçe önerisine ret, «Öneriyi uygula» kabul. Sunucu öğrenir (learnedGeo);
+ * aynı ilçe tekrar tekrar reddedilince bir daha önerilmez. Hata akışı etkilemez.
+ */
+export function sendGeoFeedback(sug: DeskSuggestion | null | undefined, action: 'reject' | 'accept', token: string): void {
+  if (!sug?.districtSlug || !token) return
+  void fetch('/api/admin/news/suggest/feedback', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ districtSlug: sug.districtSlug, action }),
+  }).catch(() => undefined)
+}
+
 export type DeskSettings = { shortcuts: boolean; suggestions: boolean; compact: boolean }
 
 const SETTINGS_KEY = 'nahaber.newsDesk.settings'
@@ -82,23 +95,26 @@ export function useIgnoredSuggestions(): [Set<string>, (id: string) => void] {
 }
 
 export function DeskViewChips({ view, onView, fixCount, sameCount }: { view: DeskView; onView: (v: DeskView) => void; fixCount: number; sameCount: number }) {
-  const chip = (v: DeskView, label: string, n: number | null, tone: string) => (
+  // sakin görünüm: dolu renk yok; seçili olan ince renkli çerçeve + yumuşak zemin alır
+  const chip = (v: DeskView, label: string, n: number | null, Icon: typeof AlertTriangle, tone: string) => (
     <button
       type="button"
       onClick={() => onView(view === v ? 'all' : v)}
+      aria-pressed={view === v}
       className={cn(
-        'flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-bold transition',
-        view === v ? tone : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]'
+        'flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition',
+        view === v ? tone : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]'
       )}
     >
+      <Icon className="h-3.5 w-3.5" />
       {label}
-      {n !== null ? <span className={cn('rounded-full px-1.5 text-[10px]', view === v ? 'bg-white/25' : 'bg-[rgb(var(--color-surface))]')}>{n}</span> : null}
+      {n !== null ? <span className="rounded-full bg-slate-500/10 px-1.5 text-[10px] font-semibold tabular-nums">{n}</span> : null}
     </button>
   )
   return (
     <div className="flex flex-wrap items-center gap-1.5" data-testid="news-desk-views">
-      {chip('fix', '⚠️ Düzeltilmesi gerekenler', fixCount, 'border-amber-500 bg-amber-500 text-white')}
-      {chip('same', '🔗 Aynı haber var', sameCount, 'border-violet-600 bg-violet-600 text-white')}
+      {chip('fix', 'Düzeltilmesi gerekenler', fixCount, AlertTriangle, 'border-amber-500/50 bg-amber-500/10 text-amber-700 dark:text-amber-300')}
+      {chip('same', 'Aynı haber var', sameCount, Link2, 'border-violet-500/50 bg-violet-500/10 text-violet-700 dark:text-violet-300')}
     </div>
   )
 }
@@ -121,9 +137,9 @@ export function SuggestionBox({
   if (suggestion?.district) parts.push(`İlçe → ${suggestion.district}`)
   if (suggestion?.categoryId) parts.push(`Kategori → ${getCategoryLabel(suggestion.categoryId) || suggestion.categoryId}`)
   return (
-    <div className="mx-4 mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-[11px] text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100" data-testid="news-suggestion">
+    <div className="mx-4 mb-2 flex flex-wrap items-center gap-2 rounded-r-md border-l-2 border-amber-400 bg-[rgb(var(--color-surface))] px-3 py-1.5 text-[11px] text-[rgb(var(--color-text))] dark:border-amber-500/70" data-testid="news-suggestion">
       {problems.map((p) => (
-        <span key={p} className="rounded bg-amber-200/70 px-1.5 py-0.5 font-bold dark:bg-amber-800/60">
+        <span key={p} className="font-bold text-amber-700 dark:text-amber-300">
           {NEWS_PROBLEM_TEXT[p]}
         </span>
       ))}
@@ -133,7 +149,7 @@ export function SuggestionBox({
             <Sparkles className="h-3 w-3" aria-hidden />
             Öneri: {parts.join(' · ')}
           </span>
-          {suggestion.reasons.length ? <span className="text-amber-700 dark:text-amber-300">({suggestion.reasons.join(', ')})</span> : null}
+          {suggestion.reasons.length ? <span className="text-[rgb(var(--color-muted))]">({suggestion.reasons.join(', ')})</span> : null}
           <span className="ml-auto flex gap-1.5">
             <button
               type="button"
@@ -151,14 +167,14 @@ export function SuggestionBox({
               {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}
               Öneriyi uygula
             </button>
-            <button type="button" onClick={onIgnore} className="flex items-center gap-1 rounded-md border border-amber-400 px-2 py-0.5 font-bold">
+            <button type="button" onClick={onIgnore} className="flex items-center gap-1 rounded-md border border-[rgb(var(--color-border))] px-2 py-0.5 font-bold hover:bg-[rgb(var(--color-card))]">
               <X className="h-3 w-3" />
               Yoksay
             </button>
           </span>
         </>
       ) : (
-        <span className="text-amber-700 dark:text-amber-300">Otomatik öneri yok — satırdaki seçicilerden düzeltin.</span>
+        <span className="text-[rgb(var(--color-muted))]">Otomatik öneri yok — satırdaki seçicilerden düzeltin.</span>
       )}
     </div>
   )

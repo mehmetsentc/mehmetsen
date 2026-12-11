@@ -4,7 +4,7 @@ import { auth } from '@/lib/firebase/auth'
 
 export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: string; status?: number }
 
-export async function reelsCall<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<ApiResult<T>> {
+export async function reelsCall<T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<ApiResult<T>> {
   const token = (await auth.currentUser?.getIdToken()) ?? ''
   try {
     const res = await fetch(path, {
@@ -86,7 +86,14 @@ export async function reelsJob<T>(path: string, body: Record<string, unknown>, o
 }
 
 export type VoiceInfo = { name: string; gender: 'FEMALE' | 'MALE' | 'NEUTRAL' | 'UNKNOWN'; tier: string }
-export type VoiceSettings = { defaultVoice: string | null; rate: number | null; categoryVoices: Record<string, string>; updatedAt?: number | null }
+export type VoiceSettings = {
+  defaultVoice: string | null
+  rate: number | null
+  categoryVoices: Record<string, string>
+  toneRates?: boolean
+  categoryRecipes?: Record<string, { template?: string; effect?: string; music?: string; sticker?: string }>
+  updatedAt?: number | null
+}
 export type VoicesResponse = {
   voices: VoiceInfo[]
   catalogSource: 'google' | 'static'

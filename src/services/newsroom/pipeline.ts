@@ -18,6 +18,7 @@ import {
   finalizeCanonicalArticleGeo,
 } from '@/lib/geo/finalizeCanonicalArticleGeo'
 import { Collections } from '@/lib/firebase/admin'
+import { applyLearnedGeo, loadBlockedDistricts } from '@/lib/ai/feedback/learnedGeo'
 import { aiNewsEditor, type AiRewriteResult } from '@/services/aiNewsEditor'
 import { geminiEditArticle, isGeminiConfigured } from '@/lib/ai/gemini'
 import {
@@ -123,6 +124,7 @@ import { editorRouteGeoFromResolved } from '@/lib/ai/editorial/editorRouteGeo'
 import { applyScaleQualityOutcome } from '@/lib/ai/editorial/aiEditorService'
 import { buildEditorPrompt } from '@/lib/ai/editorial/promptBuilder'
 import { buildFollowUpContext, pickRelatedNews, type FollowUpContext } from '@/lib/ai/editorial/followUp'
+import { storyLinkForStore } from '@/lib/news/storyLinks'
 import { fetchRelatedNewsCandidates } from '@/lib/ai/editorial/editorPastNews'
 import { resolveModelForEditor, recordAiUsage } from '@/lib/ai/editorial/modelRouter'
 import type { NewsroomArticleInput } from '@/services/newsroom/types'
@@ -1396,16 +1398,20 @@ export async function processNewsroomArticle(
     }
 
     // Geo: final kategori bilindikten sonra (dunya → ülke, yerel → ilçe)
-    const geo = geoEngine.enrich(rewritten, workingInput.extraTags ?? [], {
-      categoryId: classification.categoryId,
-      evidenceText: [
-        workingInput.originalTitle,
-        workingInput.originalSummary,
-        workingInput.originalContent,
-      ]
-        .filter(Boolean)
-        .join('\n'),
-    })
+    const geoEvidence = [workingInput.originalTitle, workingInput.originalSummary, workingInput.originalContent]
+      .filter(Boolean)
+      .join('\n')
+    // Gölge editör: editörün tekrar tekrar reddettiği ilçe (ör. «9 Aralık» → Aralık) öğrenilmiş kuralla düşer
+    const learnedGeo = applyLearnedGeo(
+      geoEngine.enrich(rewritten, workingInput.extraTags ?? [], {
+        categoryId: classification.categoryId,
+        evidenceText: geoEvidence,
+      }),
+      await loadBlockedDistricts(db),
+      geoEvidence,
+    )
+    const geo = learnedGeo.geo
+    if (learnedGeo.learned) classification.overrides.push(learnedGeo.learned)
 
     let city = geo.city
     let district = geo.district
@@ -2203,7 +2209,19 @@ export async function processNewsroomArticle(
       ingestedAt: now,
       sourcePublishedAt: workingInput.sourcePublishedAt ?? null,
       ...(followUp?.isFollowUp
-        ? { isFollowUp: true, followUpOf: followUp.related.map((r) => r.id), followUpMarkers: followUp.markers }
+        ? {
+            isFollowUp: true,
+            followUpOf: followUp.related.map((r) => r.id),
+            followUpMarkers: followUp.markers,
+            // OLAYIN GELİŞMELERİ: yeni habere önceki haberler bağlanır (sayfa kutusu, sosyal, Reels)
+            ...(followUp.related.length
+              ? {
+                  relatedNews: followUp.related.map((r) =>
+                    storyLinkForStore({ id: r.id, title: r.title, slug: r.slug ?? null, publishedAt: r.publishedAt, summary: r.summary }),
+                  ),
+                }
+              : {}),
+          }
         : {}),
       createdAt: now,
       updatedAt: now,
@@ -2240,7 +2258,18 @@ export async function processNewsroomArticle(
         rewritten.title,
         rewritten.description
       )
-      if (similar) {
+      // GELİŞME HABERİ eski haberin üstüne yazılmaz: kaynakta takip işareti var ve benzer
+      // haber, bu haberin «önceki haberleri» arasındaysa yeni haber ayrı yayımlanır, eskisine bağlanır.
+      const isDevelopmentOfSimilar =
+        !!similar &&
+        !!followUp?.isFollowUp &&
+        followUp.markers.length > 0 &&
+        followUp.related.some((r) => r.id === similar.newsId)
+      if (similar && isDevelopmentOfSimilar) {
+        console.log(
+          `[newsroom/dedupe] ${similar.similarity.toFixed(2)} similar ${similar.newsId} ama gelişme haberi (${followUp?.markers.join('|')}) → ayrı haber`
+        )
+      } else if (similar) {
         targetNewsId = similar.newsId
         console.log(
           `[newsroom/dedupe] ${similar.similarity.toFixed(2)} similar → update ${similar.newsId}`

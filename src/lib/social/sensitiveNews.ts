@@ -248,6 +248,18 @@ export function classifySensitivity(input: { title?: string; summary?: string; b
   return { level: 0, reasons: [] }
 }
 
+/**
+ * VİDEO ŞABLONU KURALI: olay anı görüntüsü gösterilmesin mi? Hassas düzey ≥2 (ölüm / ağır şiddet)
+ * ya da AĞIR yaralanma (ağır yaralı, hayati tehlike, yoğun bakım). Yalnız Reels şablon seçimi içindir;
+ * otomatik paylaşım engeli (`automationSensitivityBlock`) bu kuraldan etkilenmez. Hafif yaralanmalı
+ * kaza normal haber gibi işlenir.
+ */
+const GRAVE_INJURY = W('ağır\\s+(?:şekilde\\s+)?yaralan|ağır\\s+yaralı|hayati\\s+tehlike|yoğun\\s+bakım|beyin\\s+ölümü')
+export function avoidIncidentFootage(input: { title?: string; summary?: string; body?: string }): boolean {
+  if (classifySensitivity(input).level >= 2) return true
+  return GRAVE_INJURY.test(tr(`${input.title ?? ''} ${input.summary ?? ''}`))
+}
+
 /** Haber belgesinden düzey (CMS alanları: title, spot/summary, content/bodyBlocks). */
 export function sensitivityFromDoc(d: Record<string, unknown>): Sensitivity {
   const s = (v: unknown) => (typeof v === 'string' ? v : '')

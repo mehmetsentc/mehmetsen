@@ -10,10 +10,12 @@
  * Each pane scrolls on its own; the page itself does not scroll on desktop.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDown, ArrowLeft, ArrowUp, Check, ChevronRight, Clapperboard, Settings2, Download, Film, Image as ImageIcon, Loader2, Pause, Play, RefreshCw, Search, Send, Sparkles, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowUp, AudioLines, Captions, ChartColumn, Check, ChevronRight, Clapperboard, Cpu, Settings2, Download, Droplet, Film, Flame, Heading, Highlighter, Image as ImageIcon, Keyboard, Loader2, MapPin, Medal, Megaphone, Mic, Music, Newspaper, PanelTop, Pause, Play, Radio, RefreshCw, Rows3, ScrollText, Search, Send, Sparkles, SquareMenu, RectangleVertical, Star, Trophy, Video, Volume2, VolumeX, WandSparkles, X, Zap, Mountain, Mail, Route, FolderLock, Goal, ClipboardList, Siren, Construction, ListOrdered, MapPinned, ShieldCheck, Scale, TriangleAlert, Globe, RadioTower, Handshake, ListChecks, ArrowDownToDot, Radar, Camera, Tv, UserRound, Ticket, Drama, TrendingUp, Gauge, Building2, PlaneTakeoff, TicketsPlane, Signpost, Images, Compass, Sunrise, type LucideIcon } from 'lucide-react'
 import { auth } from '@/lib/firebase/auth'
 import { cn } from '@/lib/utils'
 import { ManualShareFlow } from './ManualShareFlow'
+import { TikTokPostDialog } from './TikTokPostDialog'
+import { AiBrollBox } from './AiBrollBox'
 import { ReelsVideoPicker, type PickedVideo } from './ReelsVideoPicker'
 import { MediaProjectStudio } from './MediaProjectStudio'
 import { StoryStudioPro } from './StoryStudioPro'
@@ -22,8 +24,18 @@ import { ReelLibraryPanel } from './ReelLibraryPanel'
 import { GENDER_TEXT, reelsCall, reelsJob, voiceLabel, type VoicesResponse } from './reelsApi'
 import { PresenterCharacterPicker } from './PresenterCharacterPicker'
 import { TtsUsageMeters } from './TtsUsageMeters'
-import { REEL_TEMPLATES, recommendTemplate, reelTemplate, templateHasVoice, type ReelTemplateId } from '@/lib/reels/reelTemplates'
+import { ReelEffectPicker } from '@/components/admin/video/EffectPanel'
+import { HoverClip } from '@/components/admin/video/HoverClip'
+import { ReelStickerPicker } from '@/components/admin/video/StickerPanel'
+import { REEL_TEMPLATES, defaultTemplateFor, isReelTemplateId, recommendTemplate, reelTemplate, templateHasVoice, type ReelTemplateId } from '@/lib/reels/reelTemplates'
+import { parseCategoryRecipes, reelStickerFor, resolveCategoryRecipe } from '@/lib/reels/categoryRecipe'
+import { avoidIncidentFootage } from '@/lib/social/sensitiveNews'
+import { TemplatePresetPanel, type PresetValues } from './TemplatePresetPanel'
+import { CustomTemplateBuilder } from './CustomTemplateBuilder'
+import type { CustomTemplate } from '@/lib/reels/customTemplate'
+import { BUILTIN_PRESETS, templateDefaultId, type TemplatePreset } from '@/lib/reels/templatePresets'
 import { categoryLook, LOOK_LABEL } from '@/lib/reels/categoryLook'
+import { GALLERY_GROUPS, galleryGroupOf, templateClipUrl, templatePreviewUrl } from '@/lib/reels/templateGallery'
 
 // ── types ────────────────────────────────────────────────────────────────────
 type NewsPick = {
@@ -89,7 +101,7 @@ type ReelResult = {
   coverUrl?: string | null
   template?: string
 }
-type Digest = { id: string; newsIds: string[]; title: string; url: string; caption: string; seconds: number; createdAt: number; lines: string[] }
+export type Digest = { id: string; newsIds: string[]; title: string; url: string; caption: string; seconds: number; createdAt: number; lines: string[] }
 type Usage = { month: string; overageApproved: boolean; tiers: Array<{ tier: string; used: number; cap: number }> }
 type Mode = 'single' | 'digest' | 'library' | 'upload' | 'media' | 'story'
 type Tab = 'settings' | 'share'
@@ -131,7 +143,7 @@ const LAYOUT_TEXT: Record<string, [string, string]> = {
   kart: ['Kart', 'foto kartı, lacivert'],
 }
 const TRANSITION_TEXT: Record<string, string> = { fade: 'Yumuşak geçiş', slide: 'Kaydır', number: 'Numara kartı' }
-const STYLE_COLOR: Record<string, string> = { haber: '#e31b23', spor: '#13a058', magazin: '#d81b72', analiz: '#e0a100' }
+const STYLE_COLOR: Record<string, string> = { haber: '#e31b23', spor: '#0B7A3B', magazin: '#B0306A', analiz: '#B45309' }
 const DIGEST_TITLES = ['Günün Öne Çıkanları', 'Sabah Bülteni', 'Akşam Bülteni', 'Haftanın Özeti', "Çanakkale'de Bugün"]
 
 function fold(s: string): string {
@@ -227,8 +239,9 @@ function MusicPreview({ name }: { name: string }) {
 }
 
 // ── REELS-T1: template picker ───────────────────────────────────────────────
-const TEMPLATE_GLYPH: Record<ReelTemplateId, string> = {
-  standart: '📢', klasik: '🎙️', sahadan: '🎥', orijinal: '🔊', daktilo: '⌨️', sondakika: '⚡', spor: '🏟️', analiz: '📊', temiz: '💧', temiz_orijinal: '🎞️', akis: '📰', vurgu: '🔥', gazete: '🗞️', altyazili: '🎬', altyazili_orijinal: '🔉',
+/** Şablon simgeleri: tek renk, aynı çizgi kalınlığı (emoji yok). */
+const TEMPLATE_ICON: Partial<Record<ReelTemplateId, LucideIcon>> = {
+  standart: Megaphone, klasik: Radio, sahadan: Video, orijinal: Volume2, daktilo: Keyboard, sondakika: Zap, spor: Medal, analiz: ChartColumn, temiz: Droplet, temiz_orijinal: Film, akis: Rows3, vurgu: Highlighter, gazete: Newspaper, altyazili: Captions, altyazili_orijinal: AudioLines, konum: MapPin, akis_muzikli: Music, vurgu_muzikli: Flame, gazete_muzikli: ScrollText, kutulu: SquareMenu, ajans: Mic, cerceve: RectangleVertical, bant: PanelTop, skor: Trophy, magazin: Star, manset: Heading, teknoloji: Cpu, kesif: Mountain, kartpostal: Mail, rota: Route, dosya: FolderLock, olay_yeri: Construction, olay_akisi: ListOrdered, olay_haritasi: MapPinned, operasyon: ShieldCheck, mahkeme: Scale, uyari: TriangleAlert, kure: Globe, canli_baglanti: RadioTower, zirve: Handshake, neler_biliyoruz: ListChecks, turkiye_etkisi: ArrowDownToDot, kriz_masasi: Radar, sektor_panosu: TrendingUp, doluluk: Gauge, yatirim: Building2, kalkis_panosu: PlaneTakeoff, binis_karti: TicketsPlane, turistik_tabela: Signpost, polaroid: Images, gezi_rehberi: Compass, retro_afis: Sunrise, paparazzi: Camera, dizi_tv: Tv, sanatci: UserRound, konser: Ticket, sinema: Clapperboard, tiyatro: Drama, mac_sonucu: Goal, futbol_analiz: ClipboardList, spor_flas: Siren,
 }
 
 /**
@@ -276,51 +289,77 @@ function BindVideoBox({ pick, onBound }: { pick: NewsPick; onBound: (title: stri
   )
 }
 
-function TemplatePicker({ value, onChange, suggested, lookLabel }: { value: 'auto' | 'none' | ReelTemplateId; onChange: (v: 'auto' | 'none' | ReelTemplateId) => void; suggested: ReelTemplateId; lookLabel: string | null }) {
-  const sug = reelTemplate(suggested)
+function TemplatePicker({ value, onChange, suggested, lookLabel }: { value: 'auto' | 'none' | ReelTemplateId; onChange: (v: 'auto' | 'none' | ReelTemplateId) => void; suggested: ReelTemplateId | 'kart'; lookLabel: string | null }) {
+  const suggestedLabel = suggested === 'kart' ? 'Kategori Kartı' : reelTemplate(suggested).label
+  const groups = GALLERY_GROUPS.map((g) => ({ g, items: REEL_TEMPLATES.filter((t) => galleryGroupOf(t.id) === g.id) })).filter((x) => x.items.length > 0)
   return (
-    <Section title="Şablon" open value={value === 'auto' ? 'Otomatik · AI malzemeye göre seçer' : value === 'none' ? 'Şablonsuz (eski düzen)' : reelTemplate(value).label}>
-      <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="Reels şablonu">
+    <Section title="Şablon" open value={value === 'auto' ? `AI önerisi · ${suggestedLabel}` : value === 'none' ? 'Şablonsuz (eski düzen)' : reelTemplate(value).label}>
+      <div className="space-y-3" role="radiogroup" aria-label="Reels şablonu">
         <button
           type="button"
           role="radio"
           aria-checked={value === 'auto'}
           onClick={() => onChange('auto')}
           title="AI medya editörü: haberde video varsa «Orijinal Ses + Altyazı» (videoların kendi sesi, cümleler ekranda), 3+ fotoğraf / video varsa «Altyazılı Haber» (müzikli montaj), daha az malzemede seslendirmeli kategori kartı. Bütün videolar ve fotoğraflar kullanılır."
-          className={cn('col-span-3 flex items-center gap-2 rounded-xl border p-2 text-left', value === 'auto' ? 'border-red-600 bg-red-50 ring-2 ring-red-200 dark:bg-red-950/30' : 'border-[rgb(var(--color-border))]')}
+          className={cn('flex w-full items-center gap-3 rounded-xl border p-2.5 text-left transition', value === 'auto' ? 'border-red-500/70 bg-red-500/[0.06]' : 'border-[rgb(var(--color-border))] hover:border-slate-400/60')}
         >
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-800 text-white"><Sparkles className="h-4 w-4" /></span>
-          <span className="min-w-0 text-xs">
-            <b className="block">Otomatik</b>
-            <span className="block truncate text-[11px] text-[rgb(var(--color-muted))]">AI malzemeye göre seçer{lookLabel ? ` · az malzemede kategori kartı (${lookLabel})` : ''}</span>
+          <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-lg', value === 'auto' ? 'bg-red-600 text-white' : 'bg-slate-500/10 text-[rgb(var(--color-fg))]')}><WandSparkles className="h-[18px] w-[18px]" strokeWidth={1.75} /></span>
+          <span className="min-w-0 flex-1 text-xs">
+            <b className="block text-[13px]">AI önerisi (varsayılan): {suggestedLabel}</b>
+            <span className="block truncate text-[11px] text-[rgb(var(--color-muted))]">Global haber kanallarından uyarlanan tasarım, habere göre seçilir · istersen aşağıdan başka şablon seç{lookLabel ? ` · kart: ${lookLabel}` : ''}</span>
           </span>
+          {value === 'auto' ? <Check className="h-4 w-4 shrink-0 text-red-500" /> : null}
         </button>
-        {REEL_TEMPLATES.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="radio"
-            aria-checked={value === t.id}
-            title={t.description}
-            onClick={() => onChange(t.id)}
-            className={cn('flex min-h-[54px] flex-col items-center justify-center gap-1 rounded-xl border p-1.5 text-center', value === t.id ? 'border-red-600 bg-red-50 ring-2 ring-red-200 dark:bg-red-950/30' : 'border-[rgb(var(--color-border))] hover:bg-[rgb(var(--color-surface))]')}
-          >
-            <span aria-hidden="true" className="text-base leading-none">{TEMPLATE_GLYPH[t.id]}</span>
-            <span className="w-full truncate text-[11px] font-bold leading-tight">{t.label}</span>
-            {!templateHasVoice(t) ? <span className="rounded bg-emerald-100 px-1 text-[9px] font-bold text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200">sessiz</span> : null}
-          </button>
+        {groups.map(({ g, items }) => (
+          <div key={g.id} className="space-y-1.5">
+            <p className="flex items-baseline gap-2 text-[10px] font-bold uppercase tracking-wider text-[rgb(var(--color-muted))]">
+              {g.label}
+              <span className="truncate font-medium normal-case tracking-normal opacity-70">{g.hint}</span>
+            </p>
+            <div className="grid grid-cols-3 gap-1.5">
+              {items.map((t) => {
+                // kategori şablonlarının (k_…) kendi simgesi yok: ortak simge (yoksa sayfa çöküyordu)
+                const Icon = TEMPLATE_ICON[t.id] ?? Sparkles
+                const on = value === t.id
+                const silent = !templateHasVoice(t)
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    title={`${t.label}${silent ? ' · seslendirme yok' : ''}\n${t.description}`}
+                    onClick={() => onChange(t.id)}
+                    className={cn('group relative flex flex-col overflow-hidden rounded-xl border text-left transition', on ? 'border-red-500 ring-2 ring-red-500/60' : 'border-[rgb(var(--color-border))] hover:border-slate-400/70')}
+                  >
+                    <span className="relative block aspect-[9/16] w-full overflow-hidden bg-slate-800">
+                      {/* gerçek render motorundan örnek kare; yüklenemezse simge kalır */}
+                      <span className="absolute inset-0 flex items-center justify-center text-white/70"><Icon className="h-6 w-6" strokeWidth={1.75} aria-hidden="true" /></span>
+                      <HoverClip poster={templatePreviewUrl(t.id)} clip={templateClipUrl(t.id)} alt="" className="absolute inset-0" />
+                      {silent ? <span className="absolute right-1 top-1 rounded-full bg-black/55 p-0.5"><VolumeX className="h-3 w-3 text-white" aria-label="Seslendirme yok" /></span> : null}
+                      {t.id === suggested && !on ? <span className="absolute left-1 top-1 rounded bg-red-600 px-1 text-[9px] font-bold text-white">AI önerisi</span> : null}
+                      {on ? <span className="absolute left-1 top-1 rounded-full bg-red-600 p-0.5"><Check className="h-3 w-3 text-white" /></span> : null}
+                    </span>
+                    <span className={cn('line-clamp-2 block px-1.5 py-1 text-[11px] font-semibold leading-tight', on && 'text-red-600')}>{t.label}</span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
         ))}
         <button
           type="button"
           role="radio"
           aria-checked={value === 'none'}
           onClick={() => onChange('none')}
-          className={cn('col-span-3 rounded-lg border px-2 py-1.5 text-[11px] font-semibold', value === 'none' ? 'border-red-600 text-red-700' : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-muted))]')}
+          className={cn('w-full rounded-lg border border-dashed px-2 py-1.5 text-[11px] font-medium', value === 'none' ? 'border-red-500/70 text-red-500' : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-fg))]')}
         >
-          Şablonsuz — eski düzen seçimi (Dinamik / Bülten / Kart)
+          Şablonsuz — eski düzen (Dinamik / Bülten / Kart)
         </button>
       </div>
-      <p className="text-[10px] text-[rgb(var(--color-muted))]">Şablonun ayrıntısını görmek için üzerine gelin. «Sessiz» şablonlar seslendirme kullanmaz.</p>
+      <p className="flex items-center gap-1 text-[10px] text-[rgb(var(--color-muted))]">
+        <VolumeX className="h-3 w-3" /> seslendirme yok · «Öneri» bu habere önerilen · görüntüler aynı örnek haberden gerçek şablon çıktısıdır (temsilî AI görseli)
+      </p>
     </Section>
   )
 }
@@ -371,16 +410,69 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
   const [layout, setLayout] = useState('dinamik')
   // REELS-T1: reel template ('auto' = suggested by the story)
   const [template, setTemplate] = useState<'auto' | 'none' | ReelTemplateId>('auto')
+  /** VİDEO EFEKTİ: '' = şablonun varsayılanı · 'none' = efektsiz */
+  const [effect, setEffect] = useState('')
+  const [sticker, setSticker] = useState('')
+  // ŞABLON AYARLARI: hazır / kayıtlı tasarımlar, seçili olan ve konuşma hızı
+  const [presets, setPresets] = useState<TemplatePreset[]>(BUILTIN_PRESETS)
+  const [presetId, setPresetId] = useState('')
+  const [rate, setRate] = useState(1)
+  // KENDİ ŞABLONUN: sürükle-bırak ile kurulan şablonlar; seçili olan şablon seçiminin yerine geçer
+  const [customList, setCustomList] = useState<CustomTemplate[]>([])
+  const [customTpl, setCustomTpl] = useState<CustomTemplate | null>(null)
+  const [builderOpen, setBuilderOpen] = useState(false)
+  useEffect(() => {
+    void reelsCall<{ templates: CustomTemplate[] }>('GET', '/api/admin/social/reels/custom-templates').then((r) => {
+      if (r.ok) setCustomList(r.data.templates)
+    })
+  }, [])
+  useEffect(() => {
+    void reelsCall<{ presets: TemplatePreset[] }>('GET', '/api/admin/social/reels/presets').then((r) => {
+      if (r.ok) setPresets(r.data.presets)
+    })
+  }, [])
+  const applyPreset = useCallback((p: TemplatePreset) => {
+    setTemplate(p.base)
+    setPresetId(p.id)
+    setVoiceOverride(p.voice ?? '')
+    setRate(p.rate ?? 1)
+    setMusic(p.music ?? 'auto')
+    setMusicTrackId(p.musicTrackId ?? '')
+    if (p.intro) setIntro(p.intro)
+    if (p.outro) setOutro(p.outro)
+  }, [])
+  /** Şablon elle seçilince: o şablonun kayıtlı ayarı varsa onunla gelir. */
+  const chooseTemplate = (v: 'auto' | 'none' | ReelTemplateId) => {
+    const saved = v !== 'auto' && v !== 'none' ? presets.find((p) => p.id === templateDefaultId(v)) : null
+    if (saved) return applyPreset(saved)
+    setTemplate(v)
+    setPresetId('')
+  }
+  // ŞABLON GALERİSİ «Stüdyoda önizle»: ?template=<id>
+  useEffect(() => {
+    try {
+      const t = new URLSearchParams(window.location.search).get('template')
+      if (t && isReelTemplateId(t)) setTemplate(t)
+    } catch {
+      // ignore
+    }
+  }, [])
   // REELS-T1 «Video yükle»: the user's own / library video as the reel media
   const [ownVideo, setOwnVideo] = useState<PickedVideo | null>(null)
   // HABERDEN-VIDEO: «Tek haber» → «Metinden Video» with the chosen video type
   const [storyStyle, setStoryStyle] = useState<StoryStyle>('haber')
   const [storyNews, setStoryNews] = useState<{ newsId: string; style: StoryStyle } | null>(null)
   const single = mode === 'single' || mode === 'upload'
+  /** telefon: haber seçilince önizleme/üretim alanına kaydır (Instagram'daki «ileri» adımı gibi) */
+  const previewRef = useRef<HTMLElement | null>(null)
+  useEffect(() => {
+    if (!picked?.newsId || typeof window === 'undefined' || !window.matchMedia('(max-width: 767px)').matches) return
+    previewRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [picked?.newsId])
   const [result, setResult] = useState<ReelResult | null>(null)
   const [busy, setBusy] = useState<null | 'plan' | 'render' | 'approve' | 'digest'>(null)
   const [error, setError] = useState<string | null>(null)
-  const [shareFmt, setShareFmt] = useState<'reel' | 'video_story'>('reel')
+  const [shareFmt, setShareFmt] = useState<'reel' | 'video_story' | 'tiktok'>('reel')
 
   // digest
   const [selected, setSelected] = useState<NewsPick[]>([])
@@ -511,7 +603,13 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
     })
   }, [news, filter])
 
+  // AI'ın önerdiği sunucu yalnız o haber içindir; editörün elle seçtiği sunucu korunur
+  const autoPersona = useRef(false)
   const pickSingle = (n: NewsPick) => {
+    if (autoPersona.current) {
+      autoPersona.current = false
+      setPersonaId('')
+    }
     setPicked(n)
     setResult(null)
     setScript('')
@@ -533,9 +631,25 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
 
   // REELS-T1: the template the studio will use (Otomatik = suggested by the story)
   const suggestedTpl: ReelTemplateId = mode === 'upload' && ownVideo ? 'sahadan' : recommendTemplate({ hasVideo: picked?.videoKind === 'file' || (!!picked?.hasVideo && picked?.videoKind == null), categoryId: picked?.category ?? null })
-  // KATEGORİ KARTI: «Otomatik» = kategori kartı (kendi videosunu yükleme akışı hariç)
-  const categoryCard = template === 'auto' && !(mode === 'upload' && ownVideo)
-  const effectiveTpl: ReelTemplateId | null = categoryCard ? null : template === 'auto' ? suggestedTpl : template === 'none' ? null : template
+  // «Otomatik» sunucudaki AI medya editörüyle aynı karar: haberin kullanılabilir fotoğraf/videosu varsa
+  // Standart Haber, yoksa kategori kartı (hassas haberde sunucu yine karta düşebilir). Önceden burada
+  // hep «kategori kartı» gösteriliyordu ama sunucu Standart Haber üretiyordu.
+  // KATEGORİ KURALI (Aralık 2026): düğmedeki şablon adı sunucunun otomatik seçimiyle aynı (defaultTemplateFor)
+  // KATEGORİ ÖNERİSİ (8 Ara): Ayarlar › Kategori önerileri — sunucudaki sırayla aynı (hassas haber öneriyi geçer)
+  const recipe = picked ? resolveCategoryRecipe(picked.category || null, parseCategoryRecipes(voices?.settings.categoryRecipes)) : null
+  // AI ÖNERİSİ (varsayılan gönderim): editör başka şablon seçse de öneri ızgarada işaretli kalır
+  const aiPick = !(mode === 'upload' && ownVideo) && !!picked && picked.mediaOk
+    ? (() => {
+        const m = { videos: picked.hasVideo && picked.videoKind !== 'youtube' && picked.videoKind !== 'embed' ? 1 : 0, photos: picked.imageUrl ? 1 : 0, sensitive: avoidIncidentFootage({ title: picked.title }), categoryId: picked.category || null, headline: picked.title }
+        if (!m.sensitive && recipe && recipe.from.template !== 'sistem' && recipe.template !== 'auto') return recipe.template !== 'teknoloji' && m.videos + m.photos < 1 ? 'kart' : recipe.template
+        return defaultTemplateFor(m).template
+      })()
+    : null
+  const autoRule = template === 'auto' ? aiPick : null
+  const recipeEffect = template === 'auto' && recipe && recipe.from.effect !== 'sistem' && recipe.effect !== 'template' ? (recipe.effect === 'none' ? null : recipe.effect) : undefined
+  const autoStandard = !!autoRule && autoRule !== 'kart'
+  const categoryCard = template === 'auto' && !(mode === 'upload' && ownVideo) && !autoStandard
+  const effectiveTpl: ReelTemplateId | null = categoryCard ? null : autoStandard ? (autoRule as ReelTemplateId) : template === 'auto' ? suggestedTpl : template === 'none' ? null : template
   const tplVoice = !effectiveTpl || templateHasVoice(reelTemplate(effectiveTpl))
 
   const opts = () => ({
@@ -549,9 +663,15 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
     cover,
     layout,
     template: template === 'none' ? null : template,
+    effect: effect || null,
+    sticker: sticker || null,
     videoItemId: mode === 'upload' && ownVideo ? ownVideo.id : null,
     musicTrackId: musicTrackId || null,
-    voiceText: scriptSource === 'studio' && script.trim() ? script.trim() : null,
+    rate: rate !== 1 ? rate : null,
+    presetId: presetId || null,
+    customTemplateId: customTpl?.id ?? null,
+    // önizlenen metin (AI editörün ya da editörün yazdığı) aynen okunur; sunucu metni yeniden yazdırmaz
+    voiceText: script.trim() ? script.trim() : null,
   })
 
   const plan = async () => {
@@ -563,7 +683,10 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
     if (!r.ok) return setError(r.error)
     setScript(r.data.result.voiceText ?? '')
     setScriptSource(r.data.result.editor ?? 'rules')
-    if (!personaId && r.data.result.persona) setPersonaId(r.data.result.persona.id)
+    if (!personaId && r.data.result.persona) {
+      autoPersona.current = true
+      setPersonaId(r.data.result.persona.id)
+    }
   }
 
   const render = async (force: boolean) => {
@@ -622,7 +745,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
   const videoUrl = mode === 'digest' ? digest?.url : result?.url
 
   return (
-    <div className="flex h-[calc(100vh-7rem)] min-h-[640px] flex-col overflow-hidden rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))]">
+    <div className="flex min-h-[640px] flex-col overflow-hidden rounded-2xl lg:h-[calc(100vh-7rem)] border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))]">
       {/* top bar */}
       <div className="flex flex-wrap items-center gap-3 border-b border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-4 py-2.5">
         {lockedMode ? (
@@ -639,10 +762,9 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
           <>
             <Clapperboard className="h-5 w-5 text-red-600" />
             <h2 className="text-base font-extrabold">Reels Stüdyosu</h2>
-            <a href="/admin/video" className="rounded-lg border border-[rgb(var(--color-border))] px-2.5 py-1 text-[11px] font-bold text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]">Video Merkezi →</a>
           </>
         )}
-        <div className={cn('flex rounded-xl bg-[rgb(var(--color-surface))] p-1 text-xs font-bold', lockedMode && 'hidden')}>
+        <div className={cn('flex max-w-full overflow-x-auto rounded-xl bg-[rgb(var(--color-surface))] p-1 text-xs font-bold [&::-webkit-scrollbar]:hidden', lockedMode && 'hidden')}>
           {([
             ['single', 'Tek haber'],
             ['digest', 'Günün Öne Çıkanları'],
@@ -651,19 +773,20 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
             ['media', 'Medya projesi'],
             ['story', 'Metinden Video'],
           ] as const).map(([k, l]) => (
-            <button key={k} type="button" onClick={() => setMode(k)} className={cn('rounded-lg px-3 py-1.5', mode === k ? 'bg-[rgb(var(--color-card))] shadow' : 'text-[rgb(var(--color-muted))]')}>
+            <button key={k} type="button" onClick={() => setMode(k)} className={cn('shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5', mode === k ? 'bg-[rgb(var(--color-card))] shadow' : 'text-[rgb(var(--color-muted))]')}>
               {l}
             </button>
           ))}
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-3 text-[11px] text-[rgb(var(--color-muted))]">
           {/* her ses türünün kalan hakkı: ücretsiz (Standard, WaveNet) ve profesyonel (Chirp 3 HD …) */}
-          <TtsUsageMeters usage={usage} compact />
+          {/* telefonda kota çubukları kalabalık yapar: Seslendirme stüdyosunda görünür */}
+          <span className="max-md:hidden"><TtsUsageMeters usage={usage} compact /></span>
           <a href="/admin/media-studio/reels/ayarlar" className="inline-flex items-center gap-1.5 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-1.5 text-xs font-extrabold text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]">
-            <Settings2 className="h-3.5 w-3.5" /> Stüdyo ayarları
+            <Settings2 className="h-3.5 w-3.5" /> Seslendirme stüdyosu
           </a>
           {pv?.gemini.enabled ? (
-            <span className="rounded-md border border-[rgb(var(--color-border))] px-2 py-0.5 font-bold">
+            <span className="rounded-md border border-[rgb(var(--color-border))] px-2 py-0.5 font-bold max-md:hidden">
               Gemini: {pv.gemini.usedUsd.toFixed(2)} $ / {pv.gemini.monthlyUsd} $
             </span>
           ) : null}
@@ -681,7 +804,8 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
           <StoryStudioPro initialNewsId={storyNews?.newsId ?? null} initialStyle={storyNews?.style ?? null} onNewsConsumed={() => setStoryNews(null)} />
         </div>
       ) : (
-        <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-auto p-3 lg:grid-cols-[320px_minmax(0,1fr)_380px] lg:overflow-hidden">
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-auto p-2 sm:p-3 md:grid-cols-[minmax(260px,300px)_minmax(0,1fr)] md:[&>*:nth-child(3)]:col-span-2 lg:grid-cols-[300px_minmax(0,1fr)_360px] lg:overflow-hidden lg:[&>*:nth-child(3)]:col-span-1 2xl:grid-cols-[360px_minmax(0,1fr)_440px] 3xl:grid-cols-[420px_minmax(0,1fr)_520px]">
+          {/* EKRAN YERLEŞİMİ: mobil tek sütun · tablet iki sütun (ayarlar alta yayılır) · bilgisayar üç sütun · büyük ekran geniş sütunlar */}
           {/* LEFT — news */}
           <section className="flex min-h-[320px] flex-col overflow-hidden rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]">
             <div className="space-y-2 border-b border-[rgb(var(--color-border))] p-3">
@@ -721,7 +845,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                   ['canakkale', 'Çanakkale'],
                   ['featured', 'Öne çıkan'],
                 ] as const).map(([k, l]) => (
-                  <button key={k} type="button" onClick={() => { setFilter(k); void loadNews(q, { filter: k }) }} className={cn('rounded-full border px-2.5 py-0.5 text-[11px] font-bold', filter === k ? 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900' : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-muted))]')}>
+                  <button key={k} type="button" onClick={() => { setFilter(k); void loadNews(q, { filter: k }) }} className={cn('rounded-full border px-2.5 py-0.5 text-[11px] font-bold', filter === k ? 'border-slate-900 bg-slate-900 text-white dark:border-white/20 dark:bg-white/10 dark:text-white' : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-muted))]')}>
                     {l}
                   </button>
                 ))}
@@ -770,19 +894,19 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                           </span>
                         {n.hasVideo ? (
                           n.videoKind === 'youtube' || n.videoKind === 'embed' ? (
-                            <span title="Video YouTube / dış oynatıcıda: indirilip yeniden yüklenmez. Reels haberin fotoğraflarıyla üretilir; gönderide videoya yönlendirilir." className="rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-extrabold text-amber-800">
+                            <span title="Video YouTube / dış oynatıcıda: indirilip yeniden yüklenmez. Reels haberin fotoğraflarıyla üretilir; gönderide videoya yönlendirilir." className="rounded border px-1.5 py-0.5 text-[9px] font-bold tracking-wide border-amber-500/40 text-amber-600 dark:text-amber-300">
                               {n.videoKind === 'youtube' ? 'YOUTUBE' : 'DIŞ VİDEO'}
                             </span>
                           ) : (
-                            <span title="Reels haberin kendi videosuyla üretilir" className="rounded bg-red-100 px-1.5 py-0.5 text-[9px] font-extrabold text-red-700">VİDEO</span>
+                            <span title="Reels haberin kendi videosuyla üretilir" className="rounded border px-1.5 py-0.5 text-[9px] font-bold tracking-wide border-red-500/40 text-red-600 dark:text-red-300">VİDEO</span>
                           )
                         ) : null}
                         {n.mediaOk ? (
-                          <span className={cn('rounded px-1.5 py-0.5 text-[9px] font-extrabold', n.rightsOk === false ? 'bg-sky-100 text-sky-800' : 'bg-emerald-100 text-emerald-700')} title={n.rightsOk === false ? 'Başka kaynaktan — «her zaman kullan» ayarıyla kullanılıyor' : undefined}>
-                            {n.rightsOk === false ? 'GÖRSEL · KAYNAK' : 'GÖRSEL ✓'}
+                          <span className={cn('rounded border px-1.5 py-0.5 text-[9px] font-bold tracking-wide', n.rightsOk === false ? 'border-[rgb(var(--color-border))] text-[rgb(var(--color-muted))]' : 'border-emerald-500/40 text-emerald-600 dark:text-emerald-300')} title={n.rightsOk === false ? 'Başka kaynaktan — «her zaman kullan» ayarıyla kullanılıyor' : undefined}>
+                            {n.rightsOk === false ? 'Görsel · kaynak' : 'Görsel ✓'}
                           </span>
                         ) : n.imageUrl ? (
-                          <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-extrabold text-amber-800">HAK ONAYI</span>
+                          <span className="rounded border px-1.5 py-0.5 text-[9px] font-bold tracking-wide border-amber-500/40 text-amber-600 dark:text-amber-300">HAK ONAYI</span>
                         ) : null}
                         </span>
                       </span>
@@ -802,8 +926,15 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
           </section>
 
           {/* CENTER — preview */}
-          <section className="flex min-h-[560px] flex-col items-center gap-3 overflow-y-auto rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-4">
-            <div className="relative aspect-[9/16] w-full max-w-[320px] shrink-0 overflow-hidden rounded-[2rem] border-[10px] border-black bg-black shadow-2xl">
+          <section
+            ref={previewRef}
+            className={cn(
+              'flex min-h-[560px] scroll-mt-16 flex-col items-center gap-3 overflow-y-auto rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-4 max-md:min-h-0 max-md:p-3',
+              // telefon: henüz haber seçilmemişken boş telefon çerçevesi yer kaplamasın
+              !videoUrl && !(single && picked) && !(mode === 'digest' && selected.length > 0) && 'max-md:hidden',
+            )}
+          >
+            <div className="relative aspect-[9/16] w-full max-w-[320px] shrink-0 max-md:max-w-[260px] overflow-hidden rounded-[2rem] border-[10px] border-black bg-black shadow-2xl">
               {videoUrl ? (
                 <video key={videoUrl} src={videoUrl} controls playsInline autoPlay className="h-full w-full object-cover" />
               ) : single && picked?.imageUrl ? (
@@ -846,7 +977,8 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
               <div className="flex max-w-xl flex-wrap justify-center gap-1.5 text-[11px] font-bold">
                 <span className="rounded-full border border-[rgb(var(--color-border))] px-2.5 py-1">{result.media === 'video' ? '🎬 Haber videosu' : result.media === 'image' ? '🖼 Haber görseli' : '🎨 Marka arka planı'}</span>
                 {result.seconds ? <span className="rounded-full border border-[rgb(var(--color-border))] px-2.5 py-1">⏱ {result.seconds.toFixed(1)} sn</span> : null}
-                {result.persona ? <span className="rounded-full border border-[rgb(var(--color-border))] px-2.5 py-1">🎙 {result.persona.name} · {result.engine === 'gemini' ? 'Gemini' : voiceLabel(result.voice ?? '')}</span> : null}
+                {/* sunucu adı gösterilmez (10 Ara): ad ile sesin cinsiyeti uyuşmayabiliyordu; yalnız ses */}
+                {result.voice || result.engine === 'gemini' ? <span className="rounded-full border border-[rgb(var(--color-border))] px-2.5 py-1">🎙 {result.engine === 'gemini' ? 'Gemini' : voiceLabel(result.voice ?? '')}</span> : null}
                 {result.musicTrack ? <span className="rounded-full border border-[rgb(var(--color-border))] px-2.5 py-1">🎵 {result.musicTrack.name} · depo</span> : result.music ? <span className="rounded-full border border-[rgb(var(--color-border))] px-2.5 py-1">🎵 {MUSIC_TEXT[result.music]?.[0] ?? result.music}</span> : null}
                 {result.intro ? <span className="rounded-full border border-[rgb(var(--color-border))] px-2.5 py-1">✨ {INTRO_TEXT[result.intro]?.[0]} · {OUTRO_TEXT[result.outro ?? 'mini']?.[0]}</span> : null}
                 {result.editor ? <span className="rounded-full border border-[rgb(var(--color-border))] px-2.5 py-1">📝 {result.editor === 'ai' ? 'AI editör' : result.editor === 'studio' ? 'Sizin metniniz' : 'Kural metni'}</span> : null}
@@ -860,16 +992,16 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
 
             <div className="flex flex-wrap justify-center gap-2">
               {single ? (
-                <>
-                  <button type="button" disabled={!picked || !!busy} onClick={() => void render(false)} className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2 text-sm font-extrabold text-white disabled:opacity-50">
+                picked ? <>
+                  <button type="button" disabled={!picked || !!busy} onClick={() => void render(false)} className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2 text-sm font-extrabold text-white hover:bg-red-700 disabled:bg-slate-500/15 disabled:text-[rgb(var(--color-muted))] disabled:opacity-100">
                     <Clapperboard className="h-4 w-4" /> Videoyu üret
                   </button>
                   <button type="button" disabled={!picked || !!busy} onClick={() => void render(true)} className="inline-flex items-center gap-2 rounded-xl border border-[rgb(var(--color-border))] px-4 py-2 text-sm font-bold disabled:opacity-50">
                     <RefreshCw className="h-4 w-4" /> Yeniden üret
                   </button>
-                </>
+                </> : null
               ) : (
-                <button type="button" disabled={selected.length < 2 || !!busy} onClick={() => void buildDigest()} className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2 text-sm font-extrabold text-white disabled:opacity-50">
+                <button type="button" disabled={selected.length < 2 || !!busy} onClick={() => void buildDigest()} className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2 text-sm font-extrabold text-white hover:bg-red-700 disabled:bg-slate-500/15 disabled:text-[rgb(var(--color-muted))] disabled:opacity-100">
                   <Clapperboard className="h-4 w-4" /> Toplu videoyu üret ({selected.length})
                 </button>
               )}
@@ -890,6 +1022,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
               ) : null}
             </div>
             {error ? <p className="max-w-xl rounded-lg bg-red-500/10 px-3 py-2 text-xs text-red-600">{error}</p> : null}
+            {single && result?.note ? <p className="max-w-xl rounded-lg bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-800 dark:text-amber-200">{result.note}</p> : null}
 
             {mode === 'single' && picked ? (
               <div className="flex max-w-xl flex-wrap items-center gap-2 rounded-xl border border-[rgb(var(--color-border))] px-3 py-2 text-xs">
@@ -939,7 +1072,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                 ['settings', 2, 'Görünüm ve ses'],
                 ['share', 3, 'Paylaş'],
               ] as const).map(([k, n, l]) => (
-                <button key={k} type="button" onClick={() => setTab(k)} className={cn('flex flex-1 items-center justify-center gap-2 rounded-lg py-2', tab === k ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'text-[rgb(var(--color-muted))] hover:bg-[rgb(var(--color-surface))]')}>
+                <button key={k} type="button" onClick={() => setTab(k)} className={cn('flex flex-1 items-center justify-center gap-2 rounded-lg py-2', tab === k ? 'bg-slate-900 text-white dark:bg-white/10 dark:text-white' : 'text-[rgb(var(--color-muted))] hover:bg-[rgb(var(--color-surface))]')}>
                   <span className={cn('flex h-5 w-5 items-center justify-center rounded-full text-[11px]', tab === k ? 'bg-red-600 text-white' : 'bg-[rgb(var(--color-surface))]')}>{n}</span>
                   {l}
                 </button>
@@ -966,7 +1099,83 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                       }}
                     />
                   ) : null}
-                  <TemplatePicker value={template} onChange={setTemplate} suggested={suggestedTpl} lookLabel={categoryCard && picked ? LOOK_LABEL[categoryLook({ categoryId: picked.category, breaking: false, place: picked.city }).id] : null} />
+                  {mode !== 'upload' && picked && single ? (
+                    <AiBrollBox key={picked.newsId} newsId={picked.newsId} hasOwnVideo={picked.videoKind === 'file'} onChange={() => setResult(null)} />
+                  ) : null}
+                  <TemplatePicker value={template} onChange={chooseTemplate} suggested={aiPick ?? (picked ? 'kart' : suggestedTpl)} lookLabel={categoryCard && picked ? LOOK_LABEL[categoryLook({ categoryId: picked.category, breaking: false, place: picked.city }).id] : null} />
+                  <section className="rounded-xl border border-[rgb(var(--color-border))] p-3">
+                    <div className="flex items-center gap-2">
+                      <b className="text-[13px]">Kendi şablonun</b>
+                      {customTpl ? <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-bold text-emerald-700">Seçili: {customTpl.name}</span> : null}
+                      <button type="button" onClick={() => setBuilderOpen(true)} className="ml-auto rounded-lg bg-[rgb(var(--color-brand))] px-2.5 py-1 text-[12px] font-bold text-white">
+                        + Kendin şablon oluştur
+                      </button>
+                    </div>
+                    {customList.length ? (
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {customList.map((t) => (
+                          <button
+                            key={t.id}
+                            type="button"
+                            onClick={() => (setCustomTpl((c) => (c?.id === t.id ? null : t)), setResult(null))}
+                            className={cn('rounded-full border px-2.5 py-1 text-[12px] font-semibold', customTpl?.id === t.id ? 'border-emerald-500 bg-emerald-500/15' : 'border-[rgb(var(--color-border))]')}
+                          >
+                            {t.name}
+                          </button>
+                        ))}
+                        {customTpl ? (
+                          <button type="button" onClick={() => (setCustomTpl(null), setResult(null))} className="rounded-full px-2 py-1 text-[12px] text-[rgb(var(--color-muted))] underline">
+                            Hazır şablona dön
+                          </button>
+                        ) : null}
+                      </div>
+                    ) : (
+                      <p className="mt-1 text-[11px] text-[rgb(var(--color-muted))]">Ögeleri sürükleyip bırakarak kendi düzenini kur; kaydettiğin şablonlar burada listelenir.</p>
+                    )}
+                  </section>
+                  {builderOpen ? (
+                    <CustomTemplateBuilder
+                      sample={{
+                        headline: picked?.title || 'Sağanak yağış caddeleri göle çevirdi',
+                        caption: script.trim().split(/(?<=[.!?])\s+/)[0]?.slice(0, 90) || 'Ekipler sabahtan bu yana bölgede çalışıyor.',
+                        category: (picked?.category || 'Gündem').toLocaleUpperCase('tr-TR'),
+                        place: picked?.city ?? null,
+                        dateLabel: new Date().toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' }),
+                        imageUrl: picked?.imageUrl ?? null,
+                      }}
+                      activeId={customTpl?.id ?? null}
+                      onUse={(t) => (setCustomTpl(t), setResult(null))}
+                      onSaved={(l) => {
+                        setCustomList(l)
+                        setCustomTpl((c) => (c ? l.find((x) => x.id === c.id) ?? null : c))
+                      }}
+                      onClose={() => setBuilderOpen(false)}
+                    />
+                  ) : null}
+                  <ReelEffectPicker value={effect} templateDefault={recipeEffect !== undefined ? recipeEffect : null /* 10 Ara: otomatik efekt yok; yalnız elle seçilen */} onChange={(v) => (setEffect(v), setResult(null))} />
+                  <ReelStickerPicker value={sticker} autoId={picked ? reelStickerFor({ recipe: recipe?.sticker, categoryId: picked.category || null, sensitive: avoidIncidentFootage({ title: picked.title }) }) : null} onChange={(v) => (setSticker(v), setResult(null))} />
+                  <TemplatePresetPanel
+                    presets={presets}
+                    onPresets={setPresets}
+                    categoryId={picked?.category ?? null}
+                    template={template}
+                    activeId={presetId}
+                    onApply={applyPreset}
+                    values={{ voice: voiceOverride, rate, music, musicTrackId, intro, outro } satisfies PresetValues}
+                    onChange={(p) => {
+                      if (p.voice !== undefined) setVoiceOverride(p.voice)
+                      if (p.rate !== undefined) setRate(p.rate)
+                      if (p.music !== undefined) setMusic(p.music)
+                      if (p.musicTrackId !== undefined) setMusicTrackId(p.musicTrackId)
+                      if (p.intro !== undefined) setIntro(p.intro)
+                      if (p.outro !== undefined) setOutro(p.outro)
+                    }}
+                    voices={voices}
+                    tracks={libTracks}
+                    introText={INTRO_TEXT}
+                    outroText={OUTRO_TEXT}
+                    musicText={MUSIC_TEXT}
+                  />
                   {!tplVoice ? (
                     <p className="mx-4 my-3 rounded-lg bg-[rgb(var(--color-surface))] px-3 py-2 text-[11px] text-[rgb(var(--color-muted))]">
                       Bu şablonda seslendirme yok — sunucu ve seslendirme ayarları kullanılmaz, TTS kotası harcanmaz. Ekrandaki yazı aşağıdaki metinden (boşsa haber özetinden) gelir.
@@ -986,14 +1195,14 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                   <Section title="Sunucu karakter" value={presenterChar ? 'Seçili karakter (canlanır)' : 'Ayarlardaki varsayılan'}>
                     <PresenterCharacterPicker value={presenterChar} onChange={setPresenterChar} />
                   </Section>
-                  <Section title="Ses ve sunucu" value={(personaId ? `${personas.find((p) => p.id === personaId)?.name ?? 'Seçili sunucu'} · ` : '') + (voiceOverride ? `${voiceLabel(voiceOverride)} (bu video için)` : 'Kategori sesi (Stüdyo ayarları)') + ' · normal hız'}>
+                  <Section title="Ses ve sunucu" value={(personaId ? `${personas.find((p) => p.id === personaId)?.name ?? 'Seçili sunucu'} · ` : '') + (voiceOverride ? `${voiceLabel(voiceOverride)} (bu video için)` : 'Kategori sesi (Seslendirme stüdyosu)') + ' · normal hız'}>
                     <div className="grid grid-cols-2 gap-1.5">
-                      <button type="button" onClick={() => setPersonaId('')} className={cn('flex items-center gap-2 rounded-xl border p-2 text-left', !personaId ? 'border-red-600 ring-2 ring-red-200' : 'border-[rgb(var(--color-border))]')}>
+                      <button type="button" onClick={() => { autoPersona.current = false; setPersonaId('') }} className={cn('flex items-center gap-2 rounded-xl border p-2 text-left', !personaId ? 'border-red-600 ring-2 ring-red-200' : 'border-[rgb(var(--color-border))]')}>
                         <span className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-800 text-white"><Sparkles className="h-4 w-4" /></span>
                         <span className="text-xs"><b className="block">Otomatik</b><span className="text-[10px] text-[rgb(var(--color-muted))]">türe göre</span></span>
                       </button>
                       {personas.map((p) => (
-                        <button key={p.id} type="button" onClick={() => setPersonaId(p.id)} className={cn('flex items-center gap-2 rounded-xl border p-2 text-left', personaId === p.id ? 'border-red-600 ring-2 ring-red-200' : 'border-[rgb(var(--color-border))]')}>
+                        <button key={p.id} type="button" onClick={() => { autoPersona.current = false; setPersonaId(p.id) }} className={cn('flex items-center gap-2 rounded-xl border p-2 text-left', personaId === p.id ? 'border-red-600 ring-2 ring-red-200' : 'border-[rgb(var(--color-border))]')}>
                           {p.photoUrl ? (
                             // eslint-disable-next-line @next/next/no-img-element
                             <img src={p.photoUrl} alt="" className="h-8 w-8 rounded-full object-cover" />
@@ -1162,13 +1371,20 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                 result ? (
                   <div className="space-y-3 p-4">
                     <div className="flex gap-1.5 text-xs">
-                      {(['reel', 'video_story'] as const).map((f) => (
-                        <button key={f} type="button" onClick={() => setShareFmt(f)} className={cn('rounded-full border px-3 py-1 font-bold', shareFmt === f ? 'border-red-600 bg-red-600 text-white' : 'border-[rgb(var(--color-border))]')}>
-                          {f === 'reel' ? 'Reels' : 'Video hikâye'}
+                      {(['reel', 'video_story', 'tiktok'] as const).map((f) => (
+                        <button key={f} type="button" onClick={() => setShareFmt(f)} className={cn('rounded-full border px-3 py-1 font-bold', shareFmt === f ? (f === 'tiktok' ? 'border-black bg-black text-white dark:border-white dark:bg-white dark:text-black' : 'border-red-600 bg-red-600 text-white') : 'border-[rgb(var(--color-border))]')}>
+                          {f === 'reel' ? 'Reels' : f === 'video_story' ? 'Video hikâye' : 'TikTok'}
                         </button>
                       ))}
                     </div>
-                    <ManualShareFlow key={shareFmt} newsId={result.newsId} newsTitle={picked?.title ?? result.newsId} mode={shareFmt} onClose={() => setTab('settings')} />
+                    {shareFmt === 'tiktok' ? (
+                      <div className="space-y-1">
+                        <p className="text-[11px] text-[rgb(var(--color-muted))]">TikTok gönderisi kendi kurallarıyla hazırlanır: gizlilik her gönderide elle seçilir, «tek tuşla gönder»e dahil değildir.</p>
+                        <TikTokPostDialog key={`${result.newsId}-${result.url}`} newsId={result.newsId} videoUrl={result.url} coverUrl={result.coverUrl ?? null} seconds={result.seconds ?? null} />
+                      </div>
+                    ) : (
+                      <ManualShareFlow key={shareFmt} newsId={result.newsId} newsTitle={picked?.title ?? result.newsId} mode={shareFmt} onClose={() => setTab('settings')} />
+                    )}
                   </div>
                 ) : (
                   <p className="p-4 text-xs text-[rgb(var(--color-muted))]">Önce videoyu üretin.</p>
@@ -1182,9 +1398,9 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
             {tab === 'settings' ? (
               <div className="flex gap-2 border-t border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] p-3">
                 {single ? (
-                  <button type="button" disabled={!picked || !!busy} title={!picked ? 'Önce soldan bir haber seçin' : undefined} onClick={() => void render(false)} className="flex-1 rounded-xl bg-red-600 py-2 text-sm font-extrabold text-white disabled:opacity-50">{!picked ? 'Önce haber seçin' : mode === 'upload' && !ownVideo ? 'Önce video seçin' : busy === 'render' ? 'Üretiliyor…' : effectiveTpl ? `Videoyu üret · ${reelTemplate(effectiveTpl).label}` : categoryCard ? 'Videoyu üret · Otomatik (AI)' : 'Videoyu üret'}</button>
+                  <button type="button" disabled={!picked || !!busy} title={!picked ? 'Önce soldan bir haber seçin' : undefined} onClick={() => void render(false)} className="flex-1 rounded-xl bg-red-600 py-2 text-sm font-extrabold text-white hover:bg-red-700 disabled:bg-slate-500/15 disabled:text-[rgb(var(--color-muted))] disabled:opacity-100">{!picked ? 'Önce haber seçin' : mode === 'upload' && !ownVideo ? 'Önce video seçin' : busy === 'render' ? 'Üretiliyor…' : effectiveTpl ? `Videoyu üret · ${reelTemplate(effectiveTpl).label}` : categoryCard ? 'Videoyu üret · Otomatik (AI)' : 'Videoyu üret'}</button>
                 ) : (
-                  <button type="button" disabled={selected.length < 2 || !!busy} onClick={() => void buildDigest()} className="flex-1 rounded-xl bg-red-600 py-2 text-sm font-extrabold text-white disabled:opacity-50">Toplu videoyu üret</button>
+                  <button type="button" disabled={selected.length < 2 || !!busy} onClick={() => void buildDigest()} className="flex-1 rounded-xl bg-red-600 py-2 text-sm font-extrabold text-white hover:bg-red-700 disabled:bg-slate-500/15 disabled:text-[rgb(var(--color-muted))] disabled:opacity-100">Toplu videoyu üret</button>
                 )}
                 <button
                   type="button"
@@ -1207,7 +1423,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
 
 // ── saved reels (REELS-5) ────────────────────────────────────────────────────
 // ── digest share (central accounts, one request per account) ─────────────────
-function DigestShare({ digest }: { digest: Digest }) {
+export function DigestShare({ digest }: { digest: Digest }) {
   const [fmt, setFmt] = useState<'reel' | 'video_story'>('reel')
   const [accounts, setAccounts] = useState<Array<{ accountId: string; platform: 'instagram' | 'facebook' | 'threads'; displayName: string; username: string | null }>>([])
   const [sel, setSel] = useState<string[]>([])

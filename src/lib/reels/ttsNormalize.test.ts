@@ -18,7 +18,8 @@ describe('yabancı kısaltma ve adlar (26.11.2026)', () => {
     expect(toSpokenTurkish('CNN Türk ve BBC Türkçe')).toBe('Si En En Türk ve Bi Bi Si Türkçe.')
   })
   it('Türkçe kısaltmalar eskisi gibi', () => {
-    expect(toSpokenTurkish('CHP açıklama yaptı')).toBe('Ce He Pe açıklama yaptı.')
+    expect(toSpokenTurkish('CHP açıklama yaptı')).toBe('Cumhuriyet Halk Partisi açıklama yaptı.')
+    expect(toSpokenTurkish('CHP açıkladı, CHP lideri konuştu')).toBe('Cumhuriyet Halk Partisi açıkladı, Cehepe lideri konuştu.')
     expect(toSpokenTurkish('MİT operasyonu')).toBe('Mit operasyonu.')
   })
   it('Phu Quoc ve ph/q içeren adlar', () => {
@@ -46,5 +47,15 @@ describe('genel yabancı ad sözlüğü (yapay zekâ çıktısı süzgeci)', () 
   it('sözlük seste uygulanır, Türkçe ek korunur', () => {
     const out = toSpokenTurkish("Elon Musk'ın açıklaması Wall Street'i salladı", { 'Elon Musk': 'İlon Mask' })
     expect(out).toBe('İlon Maskın açıklaması Vol Striti salladı.')
+  })
+})
+
+describe('PARTİ ADLARI ilk geçişte tam ad (10 Ara 2026)', () => {
+  it('ekler uyumlu', () => {
+    expect(toSpokenTurkish("CHP'li vekil")).toBe('Cumhuriyet Halk Partili vekil.')
+    expect(toSpokenTurkish("CHP'nin önerisi")).toBe('Cumhuriyet Halk Partisinin önerisi.')
+    expect(toSpokenTurkish("MHP'ye göre")).toBe('Milliyetçi Hareket Partisine göre.')
+    expect(toSpokenTurkish("AKP'den açıklama")).toBe('Ak Partiden açıklama.')
+    expect(toSpokenTurkish("CHP'de ve AKP'de")).toBe('Cumhuriyet Halk Partisinde ve Ak Partide.')
   })
 })

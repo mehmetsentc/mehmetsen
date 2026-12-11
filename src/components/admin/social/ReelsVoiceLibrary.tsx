@@ -8,6 +8,7 @@
 import { useMemo, useState } from 'react'
 import { Check, Loader2, Play, Save } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { RATE_PRESETS } from '@/lib/reels/voiceRules'
 import { GENDER_TEXT, reelsCall, TIER_TEXT, voiceLabel, type VoiceSettings, type VoicesResponse } from './reelsApi'
 
 export function ReelsVoiceLibrary({
@@ -64,7 +65,7 @@ export function ReelsVoiceLibrary({
   const save = async () => {
     setSaving(true)
     // Kategori sesleri «Kategori sesleri» sekmesinde yönetilir; burası yalnız varsayılan ses ve hızı yazar.
-    const r = await reelsCall<{ settings: VoiceSettings }>('POST', '/api/admin/social/reels/voices', { defaultVoice: draft.defaultVoice, rate: draft.rate })
+    const r = await reelsCall<{ settings: VoiceSettings }>('POST', '/api/admin/social/reels/voices', { defaultVoice: draft.defaultVoice, rate: draft.rate, toneRates: draft.toneRates === true })
     setSaving(false)
     if (r.ok) {
       setDraft(r.data.settings)
@@ -112,6 +113,39 @@ export function ReelsVoiceLibrary({
           />
           <span className="w-9 tabular-nums">{rate.toFixed(2)}</span>
         </label>
+      </div>
+
+      <div className="space-y-1.5 rounded-lg border border-emerald-300 bg-emerald-50/60 p-2.5 text-xs dark:border-emerald-900 dark:bg-emerald-950/20" data-rate-presets>
+        <p className="font-extrabold">Konuşma hızı (bütün haber videoları)</p>
+        <div className="flex flex-wrap gap-1.5">
+          {RATE_PRESETS.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => setDraft({ ...draft, rate: p.rate })}
+              className={cn('rounded-full border px-2.5 py-0.5 font-bold', Math.abs(rate - p.rate) < 0.001 ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-[rgb(var(--color-border))]')}
+            >
+              {p.label} {p.rate.toFixed(2)}{p.id === 'standart' ? ' · önerilen' : ''}
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={() => setDraft({ ...draft, defaultVoice: 'tr-TR-Wavenet-D', rate: 1.0, toneRates: false })}
+            className="rounded-full border border-emerald-600 px-2.5 py-0.5 font-bold text-emerald-700 dark:text-emerald-300"
+            title="Varsayılan ses WaveNet D, hız 1,00, tarza göre hız kapalı"
+          >
+            Önerilen ayarlara dön
+          </button>
+        </div>
+        <label className="flex items-start gap-1.5">
+          <input type="checkbox" checked={draft.toneRates === true} onChange={(e) => setDraft({ ...draft, toneRates: e.target.checked })} className="mt-0.5" />
+          <span>
+            Tarza göre hafif ayarla — spor ve son dakika biraz canlı (en çok +%4), vefat ve afet biraz sakin. Kapalıyken her haber aynı hızda okunur.
+          </span>
+        </label>
+        <p className="text-[10px] text-[rgb(var(--color-muted))]">
+          Stüdyoda tek bir video için seçilen hız bunu geçer. Varsayılan ses, kategori sesi ve tarz sesi olmayan durumlarda kullanılır; WaveNet sesleri ayda 4 milyon karaktere kadar ücretsizdir.
+        </p>
       </div>
 
       <div className="flex flex-wrap gap-1.5 text-xs">

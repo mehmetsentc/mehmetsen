@@ -32,10 +32,10 @@ describe('altyazılı haber sahne planı', () => {
 
 import { chooseVideoStyle } from './reelTemplates'
 describe('AI medya editörü — otomatik video tarzı', () => {
-  it('videolu → orijinal ses + altyazı; 3+ malzeme → altyazılı; az malzeme / hassas → mevcut kural', () => {
-    expect(chooseVideoStyle({ videos: 1, photos: 0 })).toBe('altyazili_orijinal')
-    expect(chooseVideoStyle({ videos: 0, photos: 4 })).toBe('altyazili')
-    expect(chooseVideoStyle({ videos: 0, photos: 2 })).toBeNull()
+  it('medya varsa standart haber (Aralık 2026); medyasız / hassas → mevcut kural', () => {
+    expect(chooseVideoStyle({ videos: 1, photos: 0 })).toBe('standart')
+    expect(chooseVideoStyle({ videos: 0, photos: 4 })).toBe('standart')
+    expect(chooseVideoStyle({ videos: 0, photos: 0 })).toBeNull()
     expect(chooseVideoStyle({ videos: 2, photos: 5, sensitive: true })).toBeNull()
   })
 })

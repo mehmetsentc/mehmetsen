@@ -75,12 +75,16 @@ export async function disconnectAccount(a: SocialAccountRow): Promise<boolean> {
     )
   )
     return false
-  const r = await socialApi<{ disconnected: boolean }>(`/api/social/accounts/${encodeURIComponent(a.id)}`, { method: 'DELETE' })
+  const r = await socialApi<{ disconnected: boolean; tiktokRevoke?: string }>(`/api/social/accounts/${encodeURIComponent(a.id)}`, { method: 'DELETE' })
   if (!r.ok) {
     toast.error(r.error)
     return false
   }
-  toast.success('Bağlantı kaldırıldı; erişim anahtarı silindi.')
+  if (a.platform === 'tiktok' && r.data.tiktokRevoke && r.data.tiktokRevoke !== 'revoked' && r.data.tiktokRevoke !== 'already_invalid') {
+    toast.success('Bağlantı NaHaber’de kaldırıldı; TikTok tarafında izin iptal edilemedi. TikTok uygulamasında Ayarlar → Güvenlik → Uygulama izinleri bölümünden de kaldırabilirsiniz.')
+  } else {
+    toast.success('Bağlantı kaldırıldı; erişim anahtarı silindi.')
+  }
   return true
 }
 

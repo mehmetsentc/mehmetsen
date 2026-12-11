@@ -6,6 +6,10 @@
  * (bkz. editRender.ts); tarayıcı yalnız yaklaşık önizleme yapar.
  */
 
+import { isStickerId } from './stickers'
+import { isTextPresetId } from './textPresets'
+import { isVideoEffectId } from './videoEffects'
+
 export const EDIT_PROJECTS = 'editProjects'
 
 export const ASPECTS = ['9:16', '16:9', '1:1', '4:5', '4:3', 'original'] as const
@@ -74,6 +78,8 @@ export interface VideoClip {
   transition: Transition
   animIn: ClipAnim
   animOut: ClipAnim
+  /** VİDEO EFEKTİ (videoEffects.ts) */
+  effect?: string
 }
 
 export const TEXT_STYLES = ['baslik', 'altyazi', 'altbant', 'etiket', 'sade'] as const
@@ -92,6 +98,10 @@ export interface TextItem {
   /** font size in px at a 1080-px short side */
   size: number
   color: string
+  /** YAZI ŞABLONU (textPresets.ts); varsa `style` yerine bu görünüm çizilir */
+  preset?: string
+  /** ÇIKARTMA (stickers.ts); varsa yazı yerine çıkartma çizilir, `size` = yüksekliği, `text` = adı */
+  sticker?: string
 }
 
 export type AudioKind = 'music' | 'voice'
@@ -203,6 +213,29 @@ export function timeline(clips: Array<Pick<VideoClip, 'inMs' | 'outMs' | 'speed'
   return { starts, ends, overlaps, total: clips.length ? t : 0 }
 }
 
+/**
+ * SES-SÜRE (Aralık 2026): seslendirme kliplerden uzunsa video sesten önce bitmesin diye son kare
+ * tutulur. Dönen değer: kliplerin sonuna eklenecek bekleme (ms). Ses süresi item.endMs ya da
+ * seslendirme dosyasının ölçülmüş süresinden (asset.durationMs) gelir; toplam 3 dakikayı aşmaz.
+ */
+export const VOICE_TAIL_MS = 600
+export function voiceHoldMs(
+  clipsTotal: number,
+  audio: Array<Pick<AudioItem, 'kind' | 'assetId' | 'startMs' | 'endMs'>>,
+  assets: Array<Pick<EditAsset, 'id' | 'durationMs'>>,
+): number {
+  if (clipsTotal <= 0) return 0
+  let end = 0
+  for (const a of audio) {
+    if (a.kind !== 'voice') continue
+    const len = a.endMs != null ? a.endMs - a.startMs : (assets.find((x) => x.id === a.assetId)?.durationMs ?? 0)
+    if (len > 0) end = Math.max(end, a.startMs + len)
+  }
+  if (!end) return 0
+  const need = Math.min(MAX_TOTAL_MS, end + VOICE_TAIL_MS)
+  return Math.max(0, Math.round(need - clipsTotal))
+}
+
 // ── validation ───────────────────────────────────────────────────────────────
 
 const ID_RE = /^[a-z0-9]{4,16}$/
@@ -270,6 +303,7 @@ export function parseClip(raw: unknown, assets: EditAsset[]): Parsed<VideoClip> 
       transition: pick(o.transition, TRANSITIONS, 'none'),
       animIn: pick(o.animIn, ['none', 'fade', 'zoom'] as const, 'none'),
       animOut: pick(o.animOut, ['none', 'fade', 'zoom'] as const, 'none'),
+      ...(isVideoEffectId(o.effect) ? { effect: o.effect } : {}),
     },
   }
 }
@@ -284,7 +318,7 @@ export function parseText(raw: unknown): Parsed<TextItem> {
   if (!Number.isFinite(s) || !Number.isFinite(e) || e - s < 300) return bad('texts.range', 'Metin en az 0,3 sn görünmeli')
   return {
     ok: true,
-    value: { id: o.id, text, startMs: s, endMs: e, style: pick(o.style, TEXT_STYLES, 'altyazi'), x: num(o.x, 0.5, 0, 1), y: num(o.y, 0.8, 0, 1), size: Math.round(num(o.size, 64, 20, 200)), color: typeof o.color === 'string' && COLOR_RE.test(o.color) ? o.color : '#FFFFFF' },
+    value: { id: o.id, text, startMs: s, endMs: e, style: pick(o.style, TEXT_STYLES, 'altyazi'), x: num(o.x, 0.5, 0, 1), y: num(o.y, 0.8, 0, 1), size: Math.round(num(o.size, 64, 20, 200)), color: typeof o.color === 'string' && COLOR_RE.test(o.color) ? o.color : '#FFFFFF', ...(isTextPresetId(o.preset) ? { preset: o.preset } : {}), ...(isStickerId(o.sticker) ? { sticker: o.sticker } : {}) },
   }
 }
 
@@ -372,7 +406,9 @@ export function renderProblem(p: Pick<EditProject, 'clips'>): string | null {
 /** Deterministic key of everything that changes the output (FNV-1a, 12 hex). */
 export function renderKeyFor(p: Pick<EditProject, 'aspect' | 'clips' | 'texts' | 'audio' | 'closing' | 'assets'>): string {
   const urls = new Map(p.assets.map((a) => [a.id, a.url]))
-  const s = JSON.stringify(['kurgu1', p.aspect, p.closing, p.clips.map((c) => ({ ...c, url: urls.get(c.assetId) })), p.texts, p.audio.map((a) => ({ ...a, url: a.assetId ? urls.get(a.assetId) : null }))])
+  // ses bekleme yalnız gerektiğinde anahtara girer: eski (sesi kesik) çıktılar yeniden üretilir, diğerleri aynı kalır
+  const hold = voiceHoldMs(timeline(p.clips).total, p.audio, p.assets)
+  const s = JSON.stringify(['kurgu1', p.aspect, p.closing, p.clips.map((c) => ({ ...c, url: urls.get(c.assetId) })), p.texts, p.audio.map((a) => ({ ...a, url: a.assetId ? urls.get(a.assetId) : null })), ...(hold ? [{ hold }] : [])])
   let h1 = 0x811c9dc5
   let h2 = 0x01000193
   for (let i = 0; i < s.length; i++) {

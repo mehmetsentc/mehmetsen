@@ -68,6 +68,39 @@ export function selectedLabels(sel: TargetSelection, options: TargetOption[]): s
   return (Object.keys(sel) as TargetPlatform[]).flatMap((p) => sel[p].map((id) => `${PLATFORM_NAME[p]} · ${byId.has(id) ? accountLabel(byId.get(id)!) : id}`))
 }
 
+/**
+ * İLGİSİZ HESAPLAR (Aralık 2026): haberin konumu / kategorisi / editör kapsamı ya da biçim kapsamı
+ * dışında kalan hesaplar. «Zaten yayımlandı», «yeniden bağla» gibi durumlar ilgisiz sayılmaz (bilgi verir).
+ */
+export function isIrrelevantTarget(o: Pick<TargetOption, 'selectable' | 'code'>): boolean {
+  if (o.selectable || !o.code) return false
+  return o.code.startsWith('outside_') || o.code === 'format_not_allowed'
+}
+
+/** «İlgisizleri gizle» tercihi tarayıcıda kalır: bir kez açılınca kapatılana kadar her haberde geçerli. */
+export const HIDE_IRRELEVANT_KEY = 'nahaber:targets-hide-irrelevant'
+
+function useHideIrrelevant(): [boolean, (v: boolean) => void] {
+  const [hide, setHide] = useState(false)
+  useEffect(() => {
+    try {
+      setHide(localStorage.getItem(HIDE_IRRELEVANT_KEY) === '1')
+    } catch {
+      /* depolama kapalı */
+    }
+  }, [])
+  const set = (v: boolean) => {
+    setHide(v)
+    try {
+      if (v) localStorage.setItem(HIDE_IRRELEVANT_KEY, '1')
+      else localStorage.removeItem(HIDE_IRRELEVANT_KEY)
+    } catch {
+      /* yok */
+    }
+  }
+  return [hide, set]
+}
+
 type LoadState = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ok'; options: TargetOption[] }
 
 export function ComposerTargetPicker({
@@ -89,6 +122,7 @@ export function ComposerTargetPicker({
 }) {
   const [state, setState] = useState<LoadState>({ kind: 'loading' })
   const [dropped, setDropped] = useState<string[]>([])
+  const [hideIrrelevant, setHideIrrelevant] = useHideIrrelevant()
   const formats = mode === 'both' ? 'post,story' : mode
   const valueRef = useRef(value)
   valueRef.current = value
@@ -153,6 +187,7 @@ export function ComposerTargetPicker({
   }
   const allSelectable = platforms.reduce((n, p) => n + selectableIn(p).length, 0)
   const chosen = selectedLabels(value, state.options)
+  const irrelevantCount = state.options.filter((o) => platforms.includes(o.platform) && isIrrelevantTarget(o)).length
   return (
     <div className="space-y-2" aria-label="Hedef hesaplar">
       {!any && (
@@ -173,6 +208,15 @@ export function ComposerTargetPicker({
           </ul>
         </div>
       )}
+      {irrelevantCount > 0 && (
+        <label className="flex cursor-pointer items-center gap-2 rounded-md border border-[rgb(var(--color-border))] px-2 py-1.5 text-[11px]">
+          <input type="checkbox" checked={hideIrrelevant} onChange={(e) => setHideIrrelevant(e.target.checked)} />
+          <span className="font-semibold text-[rgb(var(--color-text))]">İlgisiz hesapları gizle</span>
+          <span className="text-[rgb(var(--color-muted))]">
+            {hideIrrelevant ? `${irrelevantCount} hesap gizli (konum / kategori kapsamı dışı) · her haberde gizli kalır` : `${irrelevantCount} hesap bu haberin kapsamı dışında`}
+          </span>
+        </label>
+      )}
       {allSelectable > 1 && (
         <div className="flex items-center gap-2 text-[11px]">
           <button type="button" onClick={selectAll} className="rounded-md bg-blue-600 px-2 py-1 font-bold text-white">
@@ -186,7 +230,7 @@ export function ComposerTargetPicker({
         </div>
       )}
       {platforms.map((p) => {
-        const opts = state.options.filter((o) => o.platform === p)
+        const opts = state.options.filter((o) => o.platform === p && !(hideIrrelevant && isIrrelevantTarget(o)))
         if (opts.length === 0) return null
         const sel = selectableIn(p)
         const allOn = sel.length > 0 && sel.every((id) => value[p].includes(id))

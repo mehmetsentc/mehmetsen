@@ -25,6 +25,7 @@ import { ArticleRelatedLinks } from '@/components/news/ArticleRelatedLinks'
 import { ArticleDesktopRail, ArticleInlineRelated } from '@/components/news/ArticleDesktopRail'
 import { HaberEndRecommendations } from '@/components/news/HaberEndRecommendations'
 import { InfographicBlock } from '@/components/news/InfographicBlock'
+import { ArticleStoryTimeline } from '@/components/news/ArticleStoryTimeline'
 import { NewsArticleBody, NewsArticleCard, NewsArticlePage } from '@/components/news/NewsArticlePage'
 import { NewsletterSignup } from '@/components/newsletter/NewsletterSignup'
 import type { ArticleSeoContext } from '@/lib/seo/articleSeoTypes'
@@ -374,6 +375,9 @@ export function NewsArticleStatic({
               {leadText}
             </p>
           )}
+
+          {/* OLAYIN GELİŞMELERİ: aynı olayın önceki haberleri / yeni gelişmeler */}
+          <ArticleStoryTimeline post={post} />
 
           {adSlots?.before ?? null}
 

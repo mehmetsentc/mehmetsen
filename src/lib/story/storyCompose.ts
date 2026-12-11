@@ -7,7 +7,8 @@ import 'server-only'
 import { spawn } from 'node:child_process'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
-import { buildTimeline, FRAMES, segmentLengths, type Frame, type StoryStyle, type StoryTimeline } from './storyProject'
+import { buildTimeline, FRAMES, segmentLengths, wordsOf, type Frame, type StoryStyle, type StoryTimeline } from './storyProject'
+import { alignWordsToWav } from '@/lib/reels/wordAlign'
 import { finalArgs, graphicSegmentArgs, joinArgs, overlayConcat, segmentConcat, stillSegmentArgs, videoSegmentArgs } from './storyFfmpeg'
 import { stillMoveFor, transitionFor, type ResolvedPack, type StillMove } from './storyMotion'
 import { renderOverlayStates } from './storyOverlay'
@@ -131,7 +132,15 @@ export async function composeStory(o: {
   }
   const F = o.frame ?? FRAMES.vertical
   const voice = o.scenes.map((s) => s.voiceSec)
-  const fullTl = buildTimeline(o.scenes, voice, F.capChars)
+  // KARAOKE-1: altyazı kelimeleri seslendirmenin ölçülen zamanında yanar (okunamazsa tahmin)
+  const starts = await Promise.all(
+    o.scenes.map(async (s) => {
+      if (!s.voiceWav || !s.text.trim()) return null
+      const wav = await fs.readFile(s.voiceWav).catch(() => null)
+      return wav ? alignWordsToWav(wordsOf(s.text), wav)?.map((w) => w.start) ?? null : null
+    }),
+  )
+  const fullTl = buildTimeline(o.scenes, voice, F.capChars, starts)
   const lens = segmentLengths(voice)
   const n = o.scenes.length
   const from = o.range?.from ?? 0

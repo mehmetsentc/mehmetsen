@@ -33,7 +33,7 @@ describe('REELS-1 voice text', () => {
   })
   it('headline + first summary sentence, capped, no invented text', () => {
     const v = buildVoiceText('GESTAŞ Bozcaada ve Gökçeada seferlerini iptal etti', 'Olumsuz hava nedeniyle yarın seferler yapılmayacak. Şirket açıklama yaptı.')
-    expect(v).toBe('Gestaş Bozcaada ve Gökçeada seferlerini iptal etti. Olumsuz hava nedeniyle yarın seferler yapılmayacak.')
+    expect(v).toBe('GESTAŞ Bozcaada ve Gökçeada seferlerini iptal etti. Olumsuz hava nedeniyle yarın seferler yapılmayacak.')
     expect(buildVoiceText('Başlık', 'x'.repeat(400)).length).toBeLessThanOrEqual(220)
   })
 })

@@ -69,7 +69,7 @@ export async function cutoutCharacter(bytes: Buffer): Promise<Buffer> {
   return out.encode('png')
 }
 
-export type SceneActor = { id: string; cutout: Buffer; role: 'hikaye' | 'sunucu' | 'maskot' }
+export type SceneActor = { id: string; cutout: Buffer; role: 'hikaye' | 'sunucu' | 'vlog' | 'genclik' | 'maskot' }
 
 /** Arka plan (kare ya da herhangi oran) çerçeveye «cover» kırpılır, karakterler yerleştirilir → JPEG. */
 export async function composeCharacterScene(background: Buffer, actors: SceneActor[], speakerId: string | null | undefined, frame: Frame): Promise<Buffer> {
@@ -90,7 +90,7 @@ export async function composeCharacterScene(background: Buffer, actors: SceneAct
   const drawOrder = ordered.map((o, k) => ({ ...o, k })).sort((p, q) => (p.k === 0 ? 1 : q.k === 0 ? -1 : 0))
   for (const { a, img, k } of drawOrder) {
     const speaking = a.id === speakerId || (k === 0 && !speakerId)
-    const presenter = a.role === 'sunucu'
+    const presenter = a.role === 'sunucu' || a.role === 'vlog' || a.role === 'genclik'
     const maxH = H * (presenter ? (vertical ? 0.5 : 0.62) : vertical ? (speaking ? 0.58 : 0.46) : speaking ? 0.78 : 0.64)
     const maxW = W * (ordered.length === 1 ? 0.8 : 0.5)
     const sc = Math.min(maxH / img.height, maxW / img.width)

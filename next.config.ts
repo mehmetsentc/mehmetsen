@@ -29,7 +29,14 @@ const nextConfig: NextConfig = {
   // REELS-1: native canvas + ffmpeg binary stay external; the render route ships
   // its fonts/brand audio and the ffmpeg binary with the function.
   serverExternalPackages: ['@napi-rs/canvas', 'ffmpeg-static'],
+  // Şablon önizleme videoları (public/reels/sablonlar) CDN'den sunulur; hiçbir fonksiyon okumaz.
+  // process.cwd()+'public' okuyan kodlar yüzünden izlemeye giriyor ve 250 MB sınırını aşıyordu (10 Ara).
+  outputFileTracingExcludes: {
+    '*': ['./public/reels/sablonlar/**/*'],
+  },
   outputFileTracingIncludes: {
+    // AI STÜDYO: pod açılışında işçi kodu siteden alınır (model diskine SSH'siz güncelleme)
+    '/api/ai-studio/worker': ['./ai-server/*'],
     '/api/admin/social/reels/render': ['./src/lib/reels/assets/**/*', './node_modules/ffmpeg-static/ffmpeg'],
     // Reels share (studio) and the automation worker render the reel too.
     '/api/admin/social/reels/share': ['./src/lib/reels/assets/**/*', './node_modules/ffmpeg-static/ffmpeg'],
@@ -474,7 +481,7 @@ const nextConfig: NextConfig = {
             key: 'Content-Security-Policy',
             value: [
               "default-src 'self'",
-              "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.googletagmanager.com https://www.google-analytics.com https://va.vercel-scripts.com https://apis.google.com https://www.gstatic.com https://accounts.google.com https://www.google.com https://cdn.onesignal.com https://s3.tradingview.com https://charting-library.tradingview-widget.com https://static.tradingview.com https://pagead2.googlesyndication.com https://static.cloudflareinsights.com",
+              "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.googletagmanager.com https://www.google-analytics.com https://va.vercel-scripts.com https://apis.google.com https://www.gstatic.com https://accounts.google.com https://www.google.com https://cdn.onesignal.com https://api.onesignal.com https://s3.tradingview.com https://charting-library.tradingview-widget.com https://static.tradingview.com https://pagead2.googlesyndication.com https://static.cloudflareinsights.com",
               "style-src 'self' 'unsafe-inline'",
               "img-src 'self' data: blob: https:",
               "media-src 'self' blob: https:",

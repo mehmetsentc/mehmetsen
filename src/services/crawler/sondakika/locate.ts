@@ -45,6 +45,23 @@ const COMMON_WORD_DISTRICTS = new Set([
   'saraykoy', 'turgutlu', 'polatli', 'kale', 'pazar', 'saray', 'merkez',
 ])
 
+/**
+ * Ay / gün adıyla aynı ilçeler: «9 Aralık'ta», «Çarşamba günü» tarih ifadesidir.
+ * İl metinde geçse de («10-16 Aralık raporuna göre Iğdır'da») yalnız «Aralık ilçesi» kabul edilir.
+ */
+const CALENDAR_DISTRICTS = new Set(['aralik', 'carsamba', 'persembe', 'pazar'])
+const ILCE_AFTER = /^['’]?\p{L}*\s+ilçe/u
+
+function calendarDistrictCount(name: string, s: string): number {
+  const g = new RegExp(`(?<![\\p{L}\\d])${escapeRe(name)}`, 'giu')
+  let n = 0
+  let m: RegExpExecArray | null
+  while ((m = g.exec(s))) {
+    if (ILCE_AFTER.test(s.slice(m.index + m[0].length).toLocaleLowerCase('tr-TR'))) n += 1
+  }
+  return n
+}
+
 function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
@@ -141,8 +158,11 @@ export function locateSondakikaArticle(input: LocateInput): LocateResult {
 
   const districtHits: Array<{ d: DistrictPattern; w: number; headIdx: number }> = []
   for (const d of DISTRICT_PATTERNS) {
-    const h = count(d.re, head)
-    const w = h * 5 + (count(d.re, desc) ? 2 : 0) + Math.min(count(d.re, body), 2)
+    const c = CALENDAR_DISTRICTS.has(d.slug)
+      ? (s: string) => calendarDistrictCount(d.name, s)
+      : (s: string) => count(d.re, s)
+    const h = c(head)
+    const w = h * 5 + (c(desc) ? 2 : 0) + Math.min(c(body), 2)
     if (!w) continue
     const provinceMentioned = Boolean(score.get(d.provinceSlug))
     if ((d.ambiguous || d.commonWord) && !provinceMentioned) continue

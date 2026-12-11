@@ -37,6 +37,7 @@ import {
   type TargetRowLike,
 } from '@/lib/social/shareResultText'
 import { showShareToast } from '@/lib/social/shareToast'
+import toast from 'react-hot-toast'
 import { runReelJob } from './reelsApi'
 import {
   ComposerTargetPicker,
@@ -234,6 +235,11 @@ export function ManualShareFlow({
   onClose,
   onFinished,
   compact = false,
+  initialStyle,
+  hideStyle = false,
+  initialTargets,
+  targetsLocked = false,
+  closeOnSend = false,
 }: {
   newsId: string
   newsTitle: string
@@ -241,9 +247,27 @@ export function ManualShareFlow({
   onClose: () => void
   onFinished?: (r: ManualShareResult) => void
   compact?: boolean
+  /** ŞABLON GALERİSİ: galeride seçilen video tarzı ('auto' | 'kart' | ReelTemplateId) */
+  initialStyle?: string
+  /** tarz galeride seçildiyse buradaki seçim kutusu gizlenir */
+  hideStyle?: boolean
+  /** REELS akışı: önceki adımda onaylanan hesaplar ön seçili gelir */
+  initialTargets?: TargetSelection
+  /**
+   * REELS akışı: hesaplar önceki adımda onaylandı — liste özet olarak görünür («Değiştir» ile açılır),
+   * «Tek tuşla tümüne gönder» gösterilmez (onaylanmayan hesaplara gitmesin).
+   */
+  targetsLocked?: boolean
+  /**
+   * Gönderim başlayınca pencere kapanır; iş sağ alttaki Üretimler panelinde (haber başlığıyla) izlenir,
+   * bitince bildirim gelir. Gönderim döngüsü sayfa açık kaldıkça arka planda sürer.
+   */
+  closeOnSend?: boolean
 }) {
   const [stage, setStage] = useState<'pick' | 'confirm' | 'sending' | 'result'>('pick')
-  const [targets, setTargets] = useState<TargetSelection>(EMPTY_TARGETS)
+  const [editTargets, setEditTargets] = useState(false)
+  const showSummary = targetsLocked && !editTargets
+  const [targets, setTargets] = useState<TargetSelection>(initialTargets ?? EMPTY_TARGETS)
   const [postStyle, setPostStyle] = useState<PostStyle>('klasik')
   const [postAspect, setPostAspect] = useState<CardAspect>('4:5')
   const [options, setOptions] = useState<TargetOption[]>([])
@@ -258,7 +282,7 @@ export function ManualShareFlow({
   // DİL: varsayılan Türkçe; başka dil seçilirse video, seslendirme ve açıklama o dile çevrilir
   const [lang, setLang] = useState<'tr' | 'en' | 'ru' | 'de'>('tr')
   // VİDEO TARZI: «Otomatik» = AI medya editörü haberin video / fotoğraflarına göre seçer
-  const [style, setStyle] = useState<string>('auto')
+  const [style, setStyle] = useState<string>(initialStyle ?? 'auto')
   const toConfirm = () => setStage('confirm')
   const effective: TargetSelection = mode === 'post' || mode === 'reel' ? targets : { ...targets, threads: [] }
   const count = targetCount(effective)
@@ -275,6 +299,10 @@ export function ManualShareFlow({
     if (sendingRef.current) return
     sendingRef.current = true
     setStage('sending')
+    if (closeOnSend) {
+      toast.success('Paylaşım başladı — ilerleme sağ altta, «Üretimler»de', { duration: 3500 })
+      onClose()
+    }
     const names = new Map(options.map((o) => [o.accountId, o.username ? `${o.displayName} (@${o.username})` : o.displayName]))
     let r: ManualShareResult
     try {
@@ -308,7 +336,29 @@ export function ManualShareFlow({
     <div className="space-y-2 text-xs">
       {stage === 'pick' && (
         <>
-          <div className={cn('overflow-auto', compact ? 'max-h-80' : 'max-h-[55vh]')}>
+          {showSummary ? (
+            <section className="rounded-xl border border-[rgb(var(--color-border))] p-3" aria-label="Paylaşılacak hesaplar">
+              <div className="mb-2 flex items-center justify-between">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-[rgb(var(--color-muted))]">Paylaşılacak hesaplar · {count}</p>
+                <button type="button" onClick={() => setEditTargets(true)} className="text-[11px] font-semibold text-blue-700 hover:underline dark:text-blue-300">
+                  Değiştir
+                </button>
+              </div>
+              {labels.length ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {labels.map((l) => (
+                    <span key={l} className="rounded-full bg-[rgb(var(--color-surface))] px-2.5 py-1 text-[11px] font-semibold text-[rgb(var(--color-text))]">
+                      {l}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-[11px] text-[rgb(var(--color-muted))]">{options.length ? 'Hesap seçilmedi.' : 'Hesaplar yükleniyor…'}</p>
+              )}
+            </section>
+          ) : null}
+          {/* özet görünürken de yüklü kalır: hesap adları ve uygunluk buradan gelir */}
+          <div className={cn('overflow-auto', compact ? 'max-h-80' : 'max-h-[55vh]', showSummary && 'hidden')}>
             <ComposerTargetPicker newsId={newsId} mode={mode} value={targets} onChange={setTargets} onOptions={setOptions} />
           </div>
           {mode === 'post' && (
@@ -332,7 +382,7 @@ export function ManualShareFlow({
               </div>
             </div>
           )}
-          {isVideo ? (
+          {isVideo && !hideStyle ? (
             <label className="flex items-center gap-1.5">
               <span className="shrink-0 text-[rgb(var(--color-muted))]">Video tarzı:</span>
               <select value={style} onChange={(e) => setStyle(e.target.value)} className="min-w-0 flex-1 rounded-md border border-[rgb(var(--color-border))] bg-transparent px-2 py-1 font-semibold">
@@ -342,7 +392,7 @@ export function ManualShareFlow({
               </select>
             </label>
           ) : null}
-          {isVideo && style === 'auto' ? (
+          {isVideo && style === 'auto' && !hideStyle ? (
             <p className="text-[10px] text-[rgb(var(--color-muted))]">Otomatik: haberde video varsa orijinal sesiyle altyazılı, 3+ fotoğraf / video varsa müzikli altyazılı montaj, az malzemede seslendirmeli kategori kartı. Bütün videolar ve fotoğraflar kullanılır.</p>
           ) : null}
           {isVideo ? (
@@ -355,24 +405,24 @@ export function ManualShareFlow({
               ))}
             </div>
           ) : null}
-          {eligibleCount > 0 ? (
+          {eligibleCount > 0 && !targetsLocked ? (
             <button
               type="button"
               onClick={() => void send(allEligible)}
-              className="flex w-full items-center justify-center gap-1 rounded-lg bg-red-600 px-2.5 py-2 text-[13px] font-extrabold text-white hover:bg-red-500"
+              className="flex items-center gap-1 rounded-lg border border-red-300 px-3 py-1.5 font-bold text-red-700 hover:bg-red-50 dark:border-red-500/40 dark:text-red-300 dark:hover:bg-red-500/10"
               title="Uygun bütün hesaplara varsayılan ayarlarla hemen gönderir"
             >
               Tek tuşla tümüne gönder ({eligibleCount} hesap{isVideo && lang !== 'tr' ? ` · ${lang.toUpperCase()}` : ''})
             </button>
           ) : null}
-          <div className="flex gap-1.5">
+          <div className="flex justify-end gap-1.5">
             <button
               type="button"
               disabled={count === 0}
               onClick={toConfirm}
-              className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-blue-600 px-2.5 py-1.5 font-bold text-white disabled:opacity-40"
+              className="flex items-center gap-1 rounded-lg bg-red-600 px-4 py-1.5 font-bold text-white hover:bg-red-500 disabled:opacity-40"
             >
-              {count === 0 ? 'Hesap seçin' : `Devam — ${count} hedef`}
+              {count === 0 ? 'Hesap seçin' : targetsLocked ? `Paylaşıma geç — ${count} hesap` : `Devam — ${count} hedef`}
             </button>
             <button type="button" onClick={onClose} className="rounded-lg border border-[rgb(var(--color-border))] px-2 py-1.5 font-bold text-[rgb(var(--color-muted))]">
               Vazgeç
@@ -404,9 +454,9 @@ export function ManualShareFlow({
             </ul>
           </div>
           {isVideo && (
-            <div role="radiogroup" aria-label="Videoda müzik" className="space-y-1">
-              <p className="text-[rgb(var(--color-muted))]">Videoda müzik:</p>
-              <div className="flex gap-1.5">
+            <div role="radiogroup" aria-label="Videoda müzik" className="flex flex-wrap items-center gap-2">
+              <p className="w-20 shrink-0 text-[rgb(var(--color-muted))]">Videoda müzik:</p>
+              <div className="inline-flex rounded-lg border border-[rgb(var(--color-border))] p-0.5">
                 {(['on', 'off'] as const).map((v) => (
                   <button
                     key={v}
@@ -414,7 +464,7 @@ export function ManualShareFlow({
                     role="radio"
                     aria-checked={music === v}
                     onClick={() => setMusic(v)}
-                    className={cn('flex-1 rounded-lg border px-2 py-1.5 font-bold', music === v ? 'border-blue-600 bg-blue-600 text-white' : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-text))]')}
+                    className={cn('rounded-md px-3 py-1 font-semibold transition-colors', music === v ? 'bg-[rgb(var(--color-text))] text-[rgb(var(--color-bg))]' : 'text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]')}
                   >
                     {v === 'on' ? 'Müzikli' : 'Müziksiz'}
                   </button>
@@ -423,9 +473,9 @@ export function ManualShareFlow({
             </div>
           )}
           {isVideo && (
-            <div role="radiogroup" aria-label="Videoda imza" className="space-y-1">
-              <p className="text-[rgb(var(--color-muted))]">İmza:</p>
-              <div className="flex gap-1.5">
+            <div role="radiogroup" aria-label="Videoda imza" className="flex flex-wrap items-center gap-2">
+              <p className="w-20 shrink-0 text-[rgb(var(--color-muted))]">İmza:</p>
+              <div className="inline-flex rounded-lg border border-[rgb(var(--color-border))] p-0.5">
                 {([['nahaber', 'NaHaber'], ['none', 'İmzasız'], ['custom', 'Özel']] as const).map(([v, l]) => (
                   <button
                     key={v}
@@ -433,14 +483,14 @@ export function ManualShareFlow({
                     role="radio"
                     aria-checked={sig.mode === v}
                     onClick={() => setSig((c) => ({ ...c, mode: v }))}
-                    className={cn('flex-1 rounded-lg border px-2 py-1.5 font-bold', sig.mode === v ? 'border-blue-600 bg-blue-600 text-white' : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-text))]')}
+                    className={cn('rounded-md px-3 py-1 font-semibold transition-colors', sig.mode === v ? 'bg-[rgb(var(--color-text))] text-[rgb(var(--color-bg))]' : 'text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]')}
                   >
                     {l}
                   </button>
                 ))}
               </div>
               {sig.mode === 'custom' ? (
-                <div className="flex gap-1.5">
+                <div className="flex w-full gap-1.5 pl-[88px]">
                   <input value={sig.name} maxLength={40} onChange={(e) => setSig((c) => ({ ...c, name: e.target.value }))} placeholder="Ad" className="min-w-0 flex-1 rounded-lg border border-[rgb(var(--color-border))] bg-transparent px-2 py-1" />
                   <input value={sig.handle} maxLength={31} onChange={(e) => setSig((c) => ({ ...c, handle: e.target.value }))} placeholder="@kullanici" className="min-w-0 flex-1 rounded-lg border border-[rgb(var(--color-border))] bg-transparent px-2 py-1" />
                 </div>
@@ -449,12 +499,12 @@ export function ManualShareFlow({
             </div>
           )}
           <p className="text-[11px] text-[rgb(var(--color-muted))]">Her hesap ayrı yayımlanır; bir hesabın hatası diğerlerini etkilemez. Bu haber bir hesapta zaten yayımlandıysa o hesaba tekrar gönderilmez.</p>
-          <div className="flex gap-1.5">
-            <button type="button" onClick={() => void send(effective)} className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-blue-600 px-2.5 py-1.5 font-bold text-white">
-              <Send className="h-3 w-3" aria-hidden /> {`${count} hesapta paylaş`}
-            </button>
-            <button type="button" onClick={() => setStage('pick')} className="rounded-lg border border-[rgb(var(--color-border))] px-2 py-1.5 font-bold text-[rgb(var(--color-muted))]">
+          <div className="flex justify-end gap-1.5">
+            <button type="button" onClick={() => setStage('pick')} className="rounded-lg border border-[rgb(var(--color-border))] px-3 py-1.5 font-semibold text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]">
               Geri
+            </button>
+            <button type="button" onClick={() => void send(effective)} className="flex items-center gap-1.5 rounded-lg bg-red-600 px-4 py-1.5 font-bold text-white hover:bg-red-500">
+              <Send className="h-3 w-3" aria-hidden /> {`${count} hesapta paylaş`}
             </button>
           </div>
         </div>
@@ -474,6 +524,7 @@ export function ManualShareFlow({
           <p className={cn('font-bold', result.overall === 'published' ? 'text-emerald-700 dark:text-emerald-300' : result.overall === 'partial' || result.overall === 'uncertain' ? 'text-amber-700 dark:text-amber-300' : 'text-red-700 dark:text-red-300')}>
             {result.overall === 'error' ? result.message : OVERALL_HEADLINE[result.overall]}
           </p>
+          {result.notice ? <p className="rounded-md bg-amber-500/10 px-2 py-1 text-[11px] font-semibold text-amber-800 dark:text-amber-200">{result.notice}</p> : null}
           {result.rows.length > 0 && (
             <TargetResultList rows={result.rows} retry={retry} onToggleRetry={(k) => setRetry((cur) => (cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k]))} />
           )}

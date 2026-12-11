@@ -29,9 +29,9 @@ describe('REELS-10 Turkish text for TTS', () => {
     expect(s('Göztepe 4-0 kazandı.')).toBe('Göztepe dört sıfır kazandı.')
     expect(s('Takım 3. sırada.')).toBe('Takım üçüncü sırada.')
     expect(s('Prof. Dr. Ayşe Kaya açıkladı.')).toBe('Profesör Doktor Ayşe Kaya açıkladı.')
-    expect(s('CHP ve MHP grubu')).toBe('Ce He Pe ve Me He Pe grubu.')
-    expect(s('ABD ve NATO')).toBe('A Be De ve Nato.')
-    expect(s('TBMM\'de görüşüldü')).toBe('Te Be Me Mede görüşüldü.')
+    expect(s('CHP ve MHP grubu, CHP ve MHP')).toBe('Cumhuriyet Halk Partisi ve Milliyetçi Hareket Partisi grubu, Cehepe ve Mehepe.')
+    expect(s('ABD ve NATO')).toBe('Abede ve Nato.')
+    expect(s('TBMM\'de görüşüldü')).toBe('Tebememede görüşüldü.')
   })
   it('noise and pauses', () => {
     expect(s('Son dakika 🚨 #deprem https://x.co')).toBe('Son dakika.')
@@ -39,6 +39,6 @@ describe('REELS-10 Turkish text for TTS', () => {
   })
   it('speakable keeps names readable and spells consonant acronyms', () => {
     expect(speakable('GESTAŞ seferleri')).toBe('Gestaş seferleri')
-    expect(speakable('CHP açıkladı')).toBe('Ce He Pe açıkladı')
+    expect(speakable('CHP açıkladı')).toBe('Cehepe açıkladı')
   })
 })

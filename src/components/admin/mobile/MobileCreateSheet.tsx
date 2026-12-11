@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { FileText, Zap, Bot, X, Sparkles } from 'lucide-react'
+import { FileText, Zap, Bot, X, Sparkles, Inbox, Clapperboard, Film, Upload } from 'lucide-react'
 import { useCmsAuth } from '@/hooks/useCmsAuth'
 import { useMobileAdmin } from './MobileAdminContext'
 
@@ -38,6 +38,17 @@ export const CREATE_OPTIONS = [
   },
 ]
 
+/**
+ * «+» düğmesi Instagram'daki gibi: haber ve video tek menüde. Video seçenekleri büyük kare kutucuklar,
+ * haber seçenekleri altta liste. Her seçenek tek dokunuşla ilgili ekrana gider.
+ */
+export const VIDEO_CREATE_OPTIONS = [
+  { href: '/admin/media-studio/reels', label: 'Hızlı Reels', desc: 'Haberden tek dokunuşla', icon: Clapperboard, perm: 'social:view' as const },
+  { href: '/admin/video?start=news', label: 'Haberden video', desc: 'Anlatımlı haber videosu', icon: Film, perm: 'social:view' as const },
+  { href: '/admin/video?olustur=cihaz', label: 'Kendi videon', desc: 'Telefondan yükle', icon: Upload, perm: 'social:view' as const },
+  { href: '/admin/crawler/raw-articles', label: 'Ham haberden', desc: 'Seç, AI ile yaz', icon: Inbox, perm: 'news:read' as const },
+]
+
 export function MobileCreateSheet() {
   const { createOpen, closeCreate } = useMobileAdmin()
   const { can } = useCmsAuth()
@@ -45,6 +56,7 @@ export function MobileCreateSheet() {
   if (!createOpen) return null
 
   const visible = CREATE_OPTIONS.filter((o) => can(o.perm))
+  const tiles = VIDEO_CREATE_OPTIONS.filter((o) => can(o.perm))
 
   return (
     <div className="fixed inset-0 z-[60] lg:hidden">
@@ -53,13 +65,13 @@ export function MobileCreateSheet() {
         className="absolute inset-x-0 bottom-0 rounded-t-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] shadow-2xl"
         style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}
         role="dialog"
-        aria-label="Yeni haber"
+        aria-label="Oluştur"
       >
         <div className="flex justify-center pt-2">
           <span className="h-1 w-10 rounded-full bg-[rgb(var(--color-border))]" />
         </div>
         <div className="flex items-center justify-between px-4 pb-2 pt-3">
-          <h2 className="text-base font-bold text-[rgb(var(--color-text))]">Yeni Haber</h2>
+          <h2 className="text-base font-bold text-[rgb(var(--color-text))]">Oluştur</h2>
           <button
             type="button"
             onClick={closeCreate}
@@ -69,7 +81,24 @@ export function MobileCreateSheet() {
             <X className="h-5 w-5" />
           </button>
         </div>
-        <div className="space-y-1 px-3 pb-3">
+        {tiles.length ? (
+          <div className="grid grid-cols-4 gap-2 px-3 pb-3">
+            {tiles.map((t) => {
+              const Icon = t.icon
+              return (
+                <Link key={t.href} href={t.href} onClick={closeCreate} className="flex min-w-0 flex-col items-center gap-1.5 rounded-2xl bg-[rgb(var(--color-surface))] px-1 py-3 text-center active:scale-[0.97]">
+                  <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[rgb(var(--color-card))] text-[rgb(var(--color-brand))] shadow-sm">
+                    <Icon className="h-5 w-5" />
+                  </span>
+                  <span className="w-full truncate text-[12px] font-bold text-[rgb(var(--color-text))]">{t.label}</span>
+                  <span className="line-clamp-2 w-full text-[10px] leading-tight text-[rgb(var(--color-muted))]">{t.desc}</span>
+                </Link>
+              )
+            })}
+          </div>
+        ) : null}
+        <p className="px-4 pb-1 text-[11px] font-bold uppercase tracking-wider text-[rgb(var(--color-muted))]">Haber</p>
+        <div className="max-h-[50dvh] space-y-1 overflow-y-auto px-3 pb-3">
           {visible.length === 0 ? (
             <p className="px-3 py-6 text-center text-sm text-[rgb(var(--color-muted))]">
               Haber oluşturma yetkiniz yok.

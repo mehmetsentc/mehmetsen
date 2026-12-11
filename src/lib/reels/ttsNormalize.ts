@@ -74,7 +74,47 @@ const LETTER: Record<string, string> = {
   I: 'I', İ: 'İ', J: 'Je', K: 'Ka', L: 'Le', M: 'Me', N: 'Ne', O: 'O', Ö: 'Ö', P: 'Pe', Q: 'Kü',
   R: 'Re', S: 'Se', Ş: 'Şe', T: 'Te', U: 'U', Ü: 'Ü', V: 'Ve', W: 'Dabılyu', X: 'İks', Y: 'Ye', Z: 'Ze',
 }
-const spell = (w: string) => [...w].map((c) => LETTER[c] ?? c).join(' ')
+/**
+ * Harf harf okunuş TEK SÖZCÜK olarak yazılır (10 Ara 2026): «CHP» → «Cehepe», «CHP'li» → «Cehepeli».
+ * Ayrık hece («Ce He Pe») bazı seslerde İngilizce harf adı gibi («si», «se») okunuyor, Gemini ise
+ * kısaltmayı görünce açılımına başlayıp («Cumhuriyet…») harflere dönüyordu. Tek Türkçe sözcük her seste
+ * aynı okunur. Ekran yazısı değişmez (`screenCaptions` «CHP»ye çevirir).
+ */
+const spell = (w: string) => {
+  const joined = [...w].map((c) => (LETTER[c] ?? c).replace(/\s+/g, '').toLocaleLowerCase('tr-TR')).join('')
+  return joined.charAt(0).toLocaleUpperCase('tr-TR') + joined.slice(1)
+}
+const LETTER_NAMES = new Set(Object.values(LETTER).map((n) => n.replace(/\s+/g, '').toLocaleLowerCase('tr-TR')))
+
+/** «cehepe» gibi bitişik harf adları dizisi mi (en az 2 harf adı)? */
+function isJoinedLetters(word: string): boolean {
+  const w = word.toLocaleLowerCase('tr-TR')
+  const ok: boolean[] = new Array(w.length + 1).fill(false)
+  const count: number[] = new Array(w.length + 1).fill(0)
+  ok[0] = true
+  for (let i = 0; i < w.length; i++) {
+    if (!ok[i]) continue
+    for (const n of LETTER_NAMES) {
+      if (w.startsWith(n, i) && (!ok[i + n.length] || count[i + n.length] < count[i] + 1)) {
+        ok[i + n.length] = true
+        count[i + n.length] = count[i] + 1
+      }
+    }
+  }
+  return ok[w.length] && count[w.length] >= 2 && /[bcçdfghjklmnprsştvyz]/.test(w)
+}
+
+/** «Ce He Pe», «ce he pe», «Cehepe»: yalnız harf adlarından oluşan öbek (harf harf okunuş). */
+export function isSpelledLetters(s: string): boolean {
+  const parts = s.trim().split(/[\s-]+/).filter(Boolean)
+  if (parts.length >= 2) return parts.every((p) => LETTER_NAMES.has(p.toLocaleLowerCase('tr-TR')))
+  return parts.length === 1 && /^\p{Lu}\p{Ll}+$/u.test(parts[0]!) && isJoinedLetters(parts[0]!)
+}
+
+/** Ayrık hece okunuşu («Ce He Pe») — eski seslendirme metinlerini altyazıda geri çevirmek için. */
+export function spacedSpelling(w: string): string {
+  return [...w].map((c) => LETTER[c] ?? c).join(' ')
+}
 
 /** Acronyms that are read as a word even though they could be spelled. */
 const READ_AS_WORD = new Set([
@@ -95,8 +135,8 @@ const FOREIGN_ACRONYMS: Record<string, string> = {
   BBC: 'Bi Bi Si', CNN: 'Si En En', CNBC: 'Si En Bi Si', NBC: 'En Bi Si', CBS: 'Si Bi Es', ABC: 'Ey Bi Si',
   MSNBC: 'Em Es En Bi Si', HBO: 'Eyç Bi O', FBI: 'Ef Bi Ay', CIA: 'Si Ay Ey', NSA: 'En Es Ey',
   NBA: 'En Bi Ey', NFL: 'En Ef El', NHL: 'En Eyç El', UFC: 'Yu Ef Si', MLS: 'Em El Es', WWE: 'Dabılyu Dabılyu İ',
-  NYT: 'Nyu York Tayms', NPR: 'En Pi Ar', ESPN: 'İ Es Pi En', UCLA: 'Yu Si El Ey',
-  NYPD: 'En Way Pi Di', BBCNEWS: 'Bi Bi Si Nyuz', CEO: 'Si İ O', SUV: 'Es Yu Vi',
+  NYT: 'Niyu York Tayms', NPR: 'En Pi Ar', ESPN: 'İ Es Pi En', UCLA: 'Yu Si El Ey',
+  NYPD: 'En Way Pi Di', BBCNEWS: 'Bi Bi Si Niyuz', CEO: 'Si İ O', SUV: 'Es Yu Vi',
 }
 
 export function acronym(w: string): string {
@@ -111,15 +151,26 @@ export function acronym(w: string): string {
 const FOREIGN_NAME_LIST: Array<[string, string]> = [
   ['Phu Quoc', 'Fu Kuok'], ['Ho Chi Minh', 'Ho Çi Min'], ['Hanoi', 'Hanoy'],
   ['Phuket', 'Puket'], ['Phnom Penh', 'Pınom Pen'], ['Thailand', 'Tayland'], ['Shanghai', 'Şanghay'],
-  ['Washington', 'Vaşington'], ['New York', 'Nyu York'], ['New Jersey', 'Nyu Cörsi'], ['Chicago', 'Şikago'],
+  ['Washington', 'Vaşington'], ['New York', 'Niyu York'], ['New Jersey', 'Niyu Cörsi'], ['Chicago', 'Şikago'],
   ['Los Angeles', 'Los Ancelıs'], ['San Francisco', 'San Fransisko'], ['Silicon Valley', 'Silikon Vadisi'],
   ['Wall Street', 'Vol Strit'], ['White House', 'Vayt Haus'], ['Downing Street', 'Dauning Strit'],
   ['Manchester', 'Mançester'], ['Chelsea', 'Çelsi'], ['Liverpool', 'Liverpul'], ['Tottenham', 'Totınım'],
   ['Champions League', 'Şampiyonlar Ligi'], ['Reuters', 'Roytırs'], ['Bloomberg', 'Blumberg'],
   ['The Guardian', 'Dı Gardiın'], ['Guardian', 'Gardiın'], ['Washington Post', 'Vaşington Post'],
   ['Wall Street Journal', 'Vol Strit Curnıl'], ['Financial Times', 'Faynenşıl Tayms'], ['Times', 'Tayms'],
-  ['Deutsche Welle', 'Doyçe Velle'], ['Al Jazeera', 'El Cezire'], ['Euronews', 'Yuronyuz'],
-  ['Associated Press', 'Asoşieytıd Pres'], ['Sky News', 'Skay Nyuz'], ['Fox News', 'Foks Nyuz'],
+  ['Deutsche Welle', 'Doyçe Velle'], ['Al Jazeera', 'El Cezire'], ['Euronews', 'Yuroniyuz'],
+  ['Associated Press', 'Asoşieytıd Pres'], ['Sky News', 'Skay Niyuz'], ['Fox News', 'Foks Niyuz'],
+  // 10 Ara 2026: «Nyu» hecesi Türkçe seste «ne-yor-k» diye bölünüyordu → «Niyu». Sık geçen yabancı adlar:
+  ['New York Times', 'Niyu York Tayms'], ['Le Monde', 'Lö Mond'], ['Le Figaro', 'Lö Figaro'], ['Der Spiegel', 'Der Şpigel'],
+  ['Politico', 'Politiko'], ['Axios', 'Aksios'], ['The Economist', 'Di İkonomist'], ['Economist', 'İkonomist'],
+  ['Google', 'Gugıl'], ['Apple', 'Epıl'], ['Microsoft', 'Maykrosoft'], ['OpenAI', 'Opın Ey Ay'], ['ChatGPT', 'Çet Ci Pi Ti'],
+  ['Facebook', 'Feysbuk'], ['WhatsApp', 'Vatsap'], ['YouTube', 'Yutub'], ['Twitter', 'Tivitır'], ['iPhone', 'Ayfon'],
+  ['Nvidia', 'Envidya'], ['Spotify', 'Spotifay'], ['Airbnb', 'Erbienbi'], ['PlayStation', 'Pleysteyşın'],
+  ['Trump', 'Tramp'], ['Biden', 'Baydın'], ['Kamala Harris', 'Kamala Herris'], ['Musk', 'Mask'], ['Zelensky', 'Zelenski'],
+  ['Netanyahu', 'Netanyahu'], ['Macron', 'Makron'], ['Starmer', 'Starmır'], ['Pentagon', 'Pentagon'],
+  ['Premier League', 'Premiır Lig'], ['Europa League', 'Avrupa Ligi'], ['Conference League', 'Konferans Ligi'],
+  ['Manchester United', 'Mançester Yunaytıd'], ['Manchester City', 'Mançester Siti'], ['Arsenal', 'Arsenal'],
+  ['Hollywood', 'Holivud'], ['Oscar', 'Oskar'], ['Grammy', 'Gremi'], ['Super Bowl', 'Super Bol'],
 ]
 const FOREIGN_NAMES: Array<[RegExp, string]> = FOREIGN_NAME_LIST
   .sort((a, b) => b[0].length - a[0].length)
@@ -201,6 +252,8 @@ export function sanitizeLexicon(raw: unknown, text: string): SpokenLexicon {
     if (w.length < 2 || w.length > 40 || !say || say === w) continue
     if (!/^\p{Lu}/u.test(w) || !SPOKEN_RE.test(say) || say.length > Math.max(14, w.length * 4)) continue
     if (READ_AS_WORD.has(w) || SPELL_ALWAYS.has(w) || TR_ACRONYMS.has(w.replace(/'.*$/, ''))) continue
+    // «Ce He Pe» gibi zaten harf harf yazılmış okunuşa yeni (İngilizce) okunuş verilmez
+    if (isSpelledLetters(w)) continue
     if (TR_LOCAL_ACRONYM.test(w) && /[ÇĞİÖŞÜ]/u.test(w)) continue
     if (!new RegExp(`(?<![\\p{L}\\d])${escapeRe(w)}(?![\\p{L}\\d])`, 'u').test(text)) continue
     out[w] = say
@@ -220,9 +273,57 @@ export function applyLexicon(text: string, lex: SpokenLexicon | null | undefined
   return t
 }
 
-export function toSpokenTurkish(input: string, lexicon?: SpokenLexicon | null): string {
+export type SpokenOptions = {
+  /**
+   * Gemini gibi çok dilli yapay zekâ sesleri «Ce He Pe» yazımını İngilizce okuyabiliyor
+   * («Si He Pi»). Bu seslere kısaltma yazıldığı gibi (CHP) gider; nasıl okunacağı
+   * `pronunciationPrompt` notuyla söylenir.
+   */
+  keepAcronyms?: boolean
+}
+
+/**
+ * PARTİ ADLARI (10 Ara 2026): Gemini sesi «CHP»yi (ve «Cehepe»yi) görünce açılımına başlayıp yarıda
+ * harflere dönüyordu («Cumhuriyet CHP»). Metinde İLK geçişte tam ad söylenir («Cumhuriyet Halk
+ * Partisi»), sonraki geçişler harf harf («Cehepe»). Ek uyumu yalnız sık ekler için; tanınmayan
+ * ekli biçim kısaltma olarak kalır. Ekran yazısı değişmez.
+ */
+const PARTY_FULL: Record<string, { stem: string; poss: boolean }> = {
+  CHP: { stem: 'Cumhuriyet Halk Partisi', poss: true },
+  MHP: { stem: 'Milliyetçi Hareket Partisi', poss: true },
+  HDP: { stem: 'Halkların Demokratik Partisi', poss: true },
+  AKP: { stem: 'Ak Parti', poss: false },
+}
+function partyWithSuffix(stem: string, poss: boolean, suf: string): string | null {
+  const s = suf.toLocaleLowerCase('tr-TR')
+  const base = poss ? stem.slice(0, -1) : stem // «… Partis» / «Ak Parti»
+  const P = poss ? `${stem}n` : `${stem}y` // ek kaynaştırma: Partisi+n+e / Parti+y+e
+  if (!s) return stem
+  if (/^n?[iıuü]n$/.test(s)) return `${stem}nin`
+  if (/^y?[ea]$/.test(s)) return `${P}e`
+  if (/^y?[iıuü]$/.test(s)) return `${P}i`
+  if (/^[dt][ea]$/.test(s)) return poss ? `${stem}nde` : `${stem}de`
+  if (/^[dt][ea]n$/.test(s)) return poss ? `${stem}nden` : `${stem}den`
+  if (/^y?l[ea]$/.test(s)) return `${stem}yle`
+  const li = /^l[iı](ler|lar)?$/.exec(s)
+  if (li) return `${poss ? base.slice(0, -1) : base}li${li[1] ? 'ler' : ''}`
+  return null
+}
+export function expandFirstParty(text: string): string {
+  const done = new Set<string>()
+  return text.replace(/(?<![\p{L}])(CHP|MHP|HDP|AKP)(?:['’](\p{L}+))?(?![\p{L}])/gu, (m, w: string, suf: string | undefined) => {
+    if (done.has(w)) return m
+    const p = PARTY_FULL[w]!
+    const out = partyWithSuffix(p.stem, p.poss, suf ?? '')
+    if (!out) return m
+    done.add(w)
+    return out
+  })
+}
+
+export function toSpokenTurkish(input: string, lexicon?: SpokenLexicon | null, opts: SpokenOptions = {}): string {
   // Ölüm / intihar dili seslendirmede asla söylenmez (kullanıcı kararı 26.11.2026).
-  let t = ` ${applyLexicon(neutralizeSocialText(input), lexicon)} `
+  let t = ` ${applyLexicon(expandFirstParty(neutralizeSocialText(input)), lexicon)} `
   // 1. noise the voice must not read
   t = t
     .replace(/https?:\/\/\S+|www\.\S+/g, ' ')
@@ -236,7 +337,8 @@ export function toSpokenTurkish(input: string, lexicon?: SpokenLexicon | null): 
   //     Roman ordinal (D. → «beş yüzüncü», C. → «yüzüncü»), so spell them as letters.
   t = t.replace(/(?<![\p{L}\d.])((?:[A-ZÇĞİÖŞÜ]\.\s?)+[A-ZÇĞİÖŞÜ]?)(?!\p{L})/gu, (m) => {
     const letters = m.replace(/[^A-ZÇĞİÖŞÜ]/g, '')
-    return ` ${spell(letters)} `
+    // kişi baş harfleri ayrık okunur («Ye De»); kurum kısaltması değil
+    return ` ${spacedSpelling(letters)} `
   })
   // 2c. yabancı adlar: Türkçe ses «Phu Quoc»u «Pe He Hu Quoc» diye okur. Önce sözlük,
   //     sonra Türkçede olmayan harf öbekleri (ph → f, q → k). Yalnızca ses değişir.
@@ -280,13 +382,15 @@ export function toSpokenTurkish(input: string, lexicon?: SpokenLexicon | null): 
   t = t.replace(/[$€₺]\s?(?=\p{L})/gu, (c) => (c.trim() === '$' ? 'dolar ' : c.trim() === '€' ? 'avro ' : 'lira '))
   // 9. acronyms (2+ capitals, incl. Turkish letters)
   t = t.replace(/(?<!\p{L})([A-ZÇĞİÖŞÜ]{2,}(?:-[A-ZÇĞİÖŞÜ]{2,})?)(?=('\p{L}+)?(?!\p{L}))/gu, (w) =>
-    w === 'TL' ? 'lira' : acronym(w),
+    w === 'TL' ? 'lira' : opts.keepAcronyms ? w : acronym(w),
   )
   // 9b. REELS-17: suffix apostrophe joins the word. Chirp/Neural voices read «Yılmaz'ın»
   //     as «Yılmaz… ı ı n» (the suffix spelled out after a pause); written Turkish attaches
   //     the suffix anyway, so the voice hears «Yılmazın», «Kurum'un» → «Kurumun»,
   //     «Ce He Pe'nin» → «Ce He Penin», «yüzde 15'i» → «yüzde 15i». Screen text is untouched.
-  t = t.replace(/(\p{L}|\d)'(?=\p{L})/gu, '$1')
+  t = opts.keepAcronyms
+    ? t.replace(/(?<![A-ZÇĞİÖŞÜ])(\p{L}|\d)'(?=\p{L})/gu, '$1')
+    : t.replace(/(\p{L}|\d)'(?=\p{L})/gu, '$1')
   // 10. symbols and pauses
   t = t
     .replace(/\s&\s/g, ' ve ')

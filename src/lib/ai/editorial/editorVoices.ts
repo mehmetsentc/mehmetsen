@@ -5,6 +5,8 @@
  * kalıbı manşeti ezemesin diye.
  */
 
+import { archetypeFor } from './editorCharacter'
+
 export interface EditorVoice {
   slug: string
   character: string
@@ -23,7 +25,7 @@ export function formatVoiceCard(voice: EditorVoice): string {
   return [
     `SES KARTI: ${voice.slug}`,
     HOUSE,
-    'Bu kart manşeti ve üslubu belirler; eski "yorum yapma" cümlesi manşeti kapsamaz. Gövdeye yeni siyasi hüküm ekleme. Gövde olgusaldır: kaynakta olmayan sayı, alıntı, isim, sır yazma.',
+    'Bu kart manşeti, üslubu ve değerlendirme bölümünün bakışını belirler; eski "yorum yapma" cümlesi bunu kapsamaz. Haber bölümü olgusaldır; editörün sesi kelime seçiminde, sıralamada ve sondaki değerlendirme bölümünde görünür. Yeni siyasi hüküm, suçlama, kaynakta olmayan sayı, alıntı, isim, sır yazma.',
     'Başlık 6-12 kelime. En yeni ve en önemli doğrulanmış olgu başlıkta: sayı, isim, karar, skor, tutar; takip haberinde yeni gelişme. Jenerik ve üstü kapalı manşet yasak. seoTitle de olayı söylesin, ŞOK kullanmasın.',
     `KARAKTER: ${voice.character}`,
     `HABER SUNUŞU: ${voice.presentation}`,
@@ -410,10 +412,12 @@ export function voiceCardForSlug(slug: string): string | null {
 }
 
 export function localEditorVoiceCard(editorName: string, cityName: string, slug: string): string {
+  // her il editörü addan sabit seçilen ayrı bir karakter taşır (81 il aynı kartla yazmasın)
+  const a = archetypeFor(slug)
   return formatVoiceCard({
     slug,
-    character: `${editorName}, ${cityName} yerel editörü. İlçe adını karıştırmaz, şehir övgüsü yazmaz.`,
-    presentation: `${cityName} gazetesi gibi: kurum, ilçe, saat, sürüyor mu. Ulusal önemde yükseltme bayrağı koy.`,
+    character: `${editorName}, ${cityName} yerel editörü. ${a.character} İlçe adını karıştırmaz, şehir övgüsü yazmaz.`,
+    presentation: `${a.presentation} Ulusal önemde yükseltme bayrağı koy.`,
     politics: `Belediye hangi partiden olursa hesap verir. ${cityName} iktidarı da muhalefeti de aynı mesafe. Hemşehri romantizmi yok.`,
     life: 'Su, yol, pazar, okul, emniyet, esnaf. Folklor doldurması yok.',
     headline: 'İlçe + somut olay (kesinti, kaza, karar, sayı). Her başlığa il adı koyma. ŞOK yok.',

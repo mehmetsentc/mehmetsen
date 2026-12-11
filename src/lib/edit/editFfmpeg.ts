@@ -8,6 +8,7 @@
  * are mixed in, and the nahaber.com closing card is appended unless switched off.
  * Output: H.264 High yuv420p 30 fps, AAC 128 k 48 kHz stereo, moov first.
  */
+import { effectFilter } from './videoEffects'
 import { CLOSING_MS, clipMs, timeline, type AudioItem, type TextItem, type VideoClip } from './editProject'
 
 export interface BuildClip {
@@ -60,10 +61,26 @@ export interface BuildInput {
   /** H.264 CRF (düşük = daha kaliteli, daha büyük dosya). Varsayılan 21. */
   crf?: number
   /** x264 hızı; uzun tek parça videolarda «superfast» (süre sınırına yetişir). Varsayılan veryfast. */
-  preset?: 'veryfast' | 'superfast' | 'ultrafast'
+  preset?: EditPreset
+  /** seslendirme kliplerden uzunsa son kare bu kadar (ms) tutulur — bkz. voiceHoldMs */
+  holdMs?: number
 }
 
 const sec = (ms: number) => (ms / 1000).toFixed(3)
+
+export type EditPreset = 'veryfast' | 'superfast' | 'ultrafast'
+/**
+ * KURGU SÜRE SINIRI (Aralık 2026): ağır projede x264 hızı otomatik seçilir. Uzun çıktı, 1080p üstü
+ * kaynak, HDR dönüşümü ve yakınlaşma animasyonu (zoompan) kodlama süresini katlar; Vercel'de iş
+ * ~13 dk içinde bitmezse durdurulur. Puan ≈ «1080p eşdeğeri saniye».
+ */
+export function autoEditPreset(s: { seconds: number; srcPixels: number; hdrClips: number; zoomClips: number }): EditPreset {
+  const res = Math.max(1, s.srcPixels / (1920 * 1080))
+  const score = s.seconds * res * (s.hdrClips > 0 ? 1.6 : 1) + s.zoomClips * 10
+  if (score > 300) return 'ultrafast'
+  if (score > 75) return 'superfast'
+  return 'veryfast'
+}
 const FMT_A = 'aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo'
 
 function atempo(speed: number): string[] {
@@ -120,7 +137,8 @@ export function colourFilters(c: Pick<VideoClip, 'brightness' | 'contrast' | 'sa
 export function editFfmpegArgs(a: BuildInput): string[] {
   const { W, H } = a
   const tl = timeline(a.clips.map((c) => c.clip))
-  const total = tl.total
+  const hold = Math.max(0, Math.round(a.holdMs ?? 0))
+  const total = tl.total + hold
   const args = ['-hide_banner', '-loglevel', 'error', '-y']
   // inputs: clips, texts, audio, outro
   for (const c of a.clips) {
@@ -133,7 +151,9 @@ export function editFfmpegArgs(a: BuildInput): string[] {
   // each text PNG is read only for its own window (was: the whole video per text → slow with many texts)
   const win = (t: { item: TextItem }) => {
     const from = Math.max(0, Math.min(t.item.startMs, total))
-    const to = Math.max(from + 40, Math.min(t.item.endMs, total))
+    // klibin sonuna kadar süren yazı, son kare tutulurken de ekranda kalır
+    const end = hold && t.item.endMs >= tl.total - 50 ? total : t.item.endMs
+    const to = Math.max(from + 40, Math.min(end, total))
     return { from, to }
   }
   for (const t of a.texts) args.push('-loop', '1', '-framerate', '30', '-t', sec(win(t).to - win(t).from), '-i', t.png)
@@ -165,7 +185,7 @@ export function editFfmpegArgs(a: BuildInput): string[] {
     }
     const s = c.scale
     const mode = c.fit === 'cover' ? 'increase' : 'decrease'
-    const fg = `scale=w=${Math.round(W * s)}:h=${Math.round(H * s)}:force_original_aspect_ratio=${mode}:force_divisible_by=2:flags=lanczos`
+    const fg = `scale=w=${Math.round(W * s)}:h=${Math.round(H * s)}:force_original_aspect_ratio=${mode}:force_divisible_by=2:flags=${a.preset && a.preset !== 'veryfast' ? 'bicubic' : 'lanczos'}`
     if (c.fit === 'blur') {
       f.push(`[${i}:v]${pre.join(',')},split=2[cf${i}][cb${i}]`)
       f.push(`[cb${i}]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},boxblur=24:2,eq=brightness=-0.08,format=yuv420p[bg${i}]`)
@@ -182,7 +202,13 @@ export function editFfmpegArgs(a: BuildInput): string[] {
     if (c.animIn === 'fade') post.push('fade=t=in:st=0:d=0.4')
     if (c.animOut === 'fade') post.push(`fade=t=out:st=${Math.max(0, D - 0.4).toFixed(3)}:d=0.4`)
     post.push('format=yuv420p', 'setsar=1', 'fps=30')
-    f.push(`[bg${i}][fg${i}]overlay=x='(W-w)/2+${c.posX}*W/2':y='(H-h)/2+${c.posY}*H/2':eval=init,${post.join(',')}[v${i}]`)
+    // VİDEO EFEKTİ: klip tuvale yerleştikten sonra (t = klibin başı)
+    const fx = effectFilter(c.effect, `o${i}`, `e${i}`, W, H, `fx${i}`)
+    if (fx) {
+      f.push(`[bg${i}][fg${i}]overlay=x='(W-w)/2+${c.posX}*W/2':y='(H-h)/2+${c.posY}*H/2':eval=init,${post.slice(0, 2).join(',')}[o${i}]`)
+      f.push(fx)
+      f.push(`[e${i}]${post.slice(2).join(',')}[v${i}]`)
+    } else f.push(`[bg${i}][fg${i}]overlay=x='(W-w)/2+${c.posX}*W/2':y='(H-h)/2+${c.posY}*H/2':eval=init,${post.join(',')}[v${i}]`)
     // audio of the clip
     const ad = D.toFixed(3)
     if (bc.kind === 'video' && bc.hasAudio && !c.mute && c.volume > 0) {
@@ -217,7 +243,12 @@ export function editFfmpegArgs(a: BuildInput): string[] {
     f.push(`[${pv}][tx${k}]overlay=${t.x ?? 0}:${t.y ?? 0}:eof_action=pass:enable='between(t,${from},${to})'[tv${k}]`)
     pv = `tv${k}`
   })
-  f.push(`[${pv}]format=yuv420p,setsar=1[main]`)
+  // son kare seslendirme bitene kadar tutulur; klip sesi sessizlikle uzar
+  f.push(`[${pv}]${hold ? `tpad=stop_mode=clone:stop_duration=${sec(hold)},` : ''}format=yuv420p,setsar=1[main]`)
+  if (hold) {
+    f.push(`[${pa}]apad,atrim=0:${sec(total)},asetpts=N/SR/TB[pz]`)
+    pa = 'pz'
+  }
 
   // 4. music + voice-over over the clips' own sound
   const mixIn = [`[${pa}]`]

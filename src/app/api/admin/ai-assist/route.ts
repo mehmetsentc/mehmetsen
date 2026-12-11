@@ -26,7 +26,10 @@ import { isScopeRestricted } from '@/lib/cms/rbacScope'
 import { NAHABER_HEADLINE_STYLE, NAHABER_SOCIAL_SHARE_STYLE, neutralNewsLine } from '@/lib/ai/editorial/headlineStyle'
 import { resolveDistributionFields } from '@/lib/news/distributionMeta'
 import { describeRoleFixes, guardRoles, ROLE_FIDELITY_RULES, type RoleFix } from '@/lib/ai/editorial/roleGuard'
-import { formatTrDate } from '@/lib/ai/editorial/followUp'
+import { buildFollowUpContext, formatTrDate, pickRelatedNews, type RelatedNews } from '@/lib/ai/editorial/followUp'
+import { fetchRelatedNewsCandidates } from '@/lib/ai/editorial/editorPastNews'
+import { sanitizeRelatedNews } from '@/lib/news/relatedNews'
+import { ARTICLE_EAR_RULES } from '@/lib/ai/editorial/editorCharacter'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -376,6 +379,9 @@ export async function POST(request: Request) {
     citySlug?: string
     districtSlug?: string
     isBreaking?: boolean
+    /** OLAYIN GEÇMİŞİ (10 Ara): düzenlenen haber ve editörün iliştirdiği önceki haberler */
+    newsId?: string
+    storyLinks?: unknown[]
   }
   try {
     body = await request.json() as {
@@ -391,6 +397,8 @@ export async function POST(request: Request) {
       citySlug?: string
       districtSlug?: string
       isBreaking?: boolean
+      newsId?: string
+      storyLinks?: unknown[]
     }
   }
   catch { return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 }) }
@@ -441,6 +449,8 @@ export async function POST(request: Request) {
       suggestedCountrySlug?: string | null
     } | null = null
     let systemPrompt = SYSTEM_PROMPTS[mode]
+    // haber gövdesi yazan modlar: metin sesli de okunur (Sesli Dinle, Reels)
+    if (mode === 'create' || mode === 'rewrite') systemPrompt = `${systemPrompt}\n\n${ARTICLE_EAR_RULES}`
 
     if (
       (selectedAiEditorId || autoRoute) &&
@@ -506,6 +516,29 @@ export async function POST(request: Request) {
         suggestedCitySlug: routeMeta?.citySlug ?? null,
         suggestedDistrictSlug: routeMeta?.districtSlug ?? null,
         suggestedCountrySlug: routeMeta?.countrySlug ?? null,
+      }
+    }
+
+    // OLAYIN GEÇMİŞİ (10 Ara): haber yazan modlarda AI editör aynı olayın önceki haberlerini bilir.
+    // Editör önceki haberleri iliştirdiyse onlar; yoksa pipeline'ın kuralıyla aranır (tek sınırlı sorgu).
+    let storyRelated: RelatedNews[] = []
+    let storyBlock = ''
+    if (mode === 'publish-ready' || mode === 'rewrite') {
+      const firstLine = input.split('\n').find((line) => line.trim())?.slice(0, 200) ?? ''
+      const picked = Array.isArray(body.storyLinks) ? sanitizeRelatedNews(body.storyLinks, body.newsId?.trim() || undefined) : null
+      if (picked && picked.length) {
+        storyRelated = picked.map((l) => ({ id: l.id, title: l.title, slug: l.slug ?? null, publishedAt: l.publishedAt, summary: l.summary ?? '', similarity: 1 }))
+      } else if (!picked) {
+        const candidates = await fetchRelatedNewsCandidates({
+          citySlug: personaMeta?.suggestedCitySlug || routeCitySlug,
+          categoryId: personaMeta?.suggestedCategoryId || body.categoryId || null,
+        }).catch(() => [])
+        const selfId = body.newsId?.trim() || ''
+        storyRelated = pickRelatedNews(candidates.filter((c) => c.id !== selfId), { title: firstLine, body: input, now: Date.now() })
+      }
+      if (storyRelated.length) {
+        const fu = buildFollowUpContext({ now: Date.now(), title: firstLine, body: input, related: storyRelated })
+        storyBlock = fu.block
       }
     }
 
@@ -587,7 +620,7 @@ export async function POST(request: Request) {
         : userMessage
     const writesNews = mode === 'create' || mode === 'rewrite' || mode === 'publish-ready'
     const finalSystemPrompt = writesNews
-      ? `${systemPrompt}\n\nBUGÜN: ${formatTrDate(Date.now(), true)} (Europe/Istanbul)\n${ROLE_FIDELITY_RULES}`
+      ? `${systemPrompt}\n\nBUGÜN: ${formatTrDate(Date.now(), true)} (Europe/Istanbul)\n${ROLE_FIDELITY_RULES}${storyBlock ? `\n\n${storyBlock}` : ''}`
       : systemPrompt
     const parsed = await callAi(finalSystemPrompt, enrichedUserMessage, deadlineMs)
 
@@ -721,6 +754,7 @@ export async function POST(request: Request) {
       return NextResponse.json({
         success: true,
         mode,
+        storyLinks: storyRelated.map((r) => ({ id: r.id, title: r.title, slug: r.slug ?? null, publishedAt: r.publishedAt, summary: r.summary })),
         title,
         spot,
         summary,

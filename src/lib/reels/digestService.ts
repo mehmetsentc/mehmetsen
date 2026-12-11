@@ -47,6 +47,8 @@ export type DigestRecord = {
   createdAt: number
   by: string
   lines: string[]
+  /** 'skor' = Skor bölümünden üretilen toplu skor videosu (haber yok) */
+  kind?: 'skor'
 }
 
 export function digestCaption(title: string, dateLabel: string, headlines: string[], sig?: VideoSignature | null): string {

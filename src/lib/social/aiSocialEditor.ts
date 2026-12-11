@@ -99,8 +99,8 @@ KURALLAR:
 - HASSAS HABER DİLİ: ${DEATH_LANGUAGE_RULE} Kan, yöntem ve sansasyonel ayrıntı verme; kan, yöntem ve sansasyonel ayrıntı verme; intiharda yöntem ve yer yazma; #cinayet #intihar #uyuşturucu #ölüm gibi hashtag kullanma (#asayiş + il/ilçe kullan). Kelimeleri yıldızla maskeleme.
 - ÇIKTI: Yalnızca geçerli JSON, başka hiçbir şey ekleme`
 
-function buildPrompt(title: string, description: string, cityName: string): string {
-  return `BUGÜN: ${formatTrDate(Date.now(), true)} (Europe/Istanbul). Metinde bugünden önceki tarihe ait olay geçmiştir; yeni olmuş gibi yazma.
+function buildPrompt(title: string, description: string, cityName: string, history = ''): string {
+  return `${history ? `${history}\n\n` : ''}BUGÜN: ${formatTrDate(Date.now(), true)} (Europe/Istanbul). Metinde bugünden önceki tarihe ait olay geçmiştir; yeni olmuş gibi yazma.
 Aşağıdaki haber için sosyal medya + hikaye görseli içeriği oluştur.
 ÖNEMLİ: Başlık ve açıklamalar hem DİKKAT ÇEKİCİ / MERAK UYANDIRICI hem BİLGİLENDİRİCİ olsun. Sıradan özet yapıştırma. Doğruluktan taviz yok: sayı, isim, "hava aracı" gibi tamlama isimlerini düşürme; Türkçe dilbilgisi doğru olsun.
 
@@ -222,7 +222,7 @@ function parseAISocialJSON(raw: string, title: string, description = ''): AISoci
 }
 
 async function generateWithGemini(
-  title: string, description: string, cityName: string
+  title: string, description: string, cityName: string, history = ''
 ): Promise<AISocialContent | null> {
   const apiKey = process.env.GEMINI_API_KEY?.trim()
   if (!apiKey) return null
@@ -232,7 +232,7 @@ async function generateWithGemini(
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: buildPrompt(title, description, cityName) }] }],
+        contents: [{ role: 'user', parts: [{ text: buildPrompt(title, description, cityName, history) }] }],
         systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
         generationConfig: { temperature: 0.4, topP: 0.85, maxOutputTokens: 1024, responseMimeType: 'application/json' },
         safetySettings: [
@@ -263,7 +263,7 @@ async function generateWithGemini(
 }
 
 async function generateWithDeepSeek(
-  title: string, description: string, cityName: string
+  title: string, description: string, cityName: string, history = ''
 ): Promise<AISocialContent | null> {
   const apiKey = process.env.DEEPSEEK_API_KEY?.trim()
   if (!apiKey) return null
@@ -276,7 +276,7 @@ async function generateWithDeepSeek(
         model: process.env.DEEPSEEK_NEWS_MODEL || 'deepseek-v4-flash',
         messages: [
           { role: 'system', content: SYSTEM_PROMPT },
-          { role: 'user', content: buildPrompt(title, description, cityName) },
+          { role: 'user', content: buildPrompt(title, description, cityName, history) },
         ],
         temperature: 0.4,
         max_tokens: 1024,
@@ -321,7 +321,9 @@ async function generateWithDeepSeek(
 export async function generateSocialContent(
   title: string,
   description: string,
-  cityName = 'Çanakkale'
+  cityName = 'Çanakkale',
+  /** OLAYIN GEÇMİŞİ: gelişme haberinde önceki haberler (`followUpHistoryBlock`); yoksa boş */
+  history = '',
 ): Promise<AISocialContent | null> {
   // Test (preview) ortamında sosyal AI çağrılmaz; yerel metin yedeği kullanılır.
   const { isSocialTestMode } = await import('./testEnvironment')
@@ -347,7 +349,7 @@ export async function generateSocialContent(
         taskType: 'social',
         messages: [
           { role: 'system', content: SYSTEM_PROMPT },
-          { role: 'user', content: buildPrompt(title, description, cityName) },
+          { role: 'user', content: buildPrompt(title, description, cityName, history) },
         ],
         temperature: 0.4,
         maxTokens: 1024,
@@ -372,7 +374,7 @@ export async function generateSocialContent(
     return null
   }
 
-  const result = await generateWithDeepSeek(title, description, cityName)
+  const result = await generateWithDeepSeek(title, description, cityName, history)
   if (result) {
     result.headline = overlayHeadlineFromTitle(title, HEADLINE_MAX, HEADLINE_SOFT_MAX)
     if (isGarbledSocialCopy(result.caption)) {

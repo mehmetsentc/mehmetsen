@@ -17,6 +17,7 @@ import { supportedFormats, scopeFormats, targetBlocker, TARGET_BLOCKER_TEXT, typ
 import { ownershipKind, toPublicSocialAccount, type SocialAccount } from './accounts/types'
 import { writeSocialAudit } from './accounts/audit'
 import { CLAIM_TEXT } from './accounts/publishLedger'
+import { TIKTOK_FAIL_REASON_TEXT, tiktokText } from './tiktokPublish'
 import { socialEligibility } from './eligibility'
 import { evaluateRuleConditions, newsFactsFrom, summarizeRule } from './automation/match'
 import { createRule, deleteRule, getRule, listRules, setRuleEnabled, updateRule } from './automation/ruleStore'
@@ -120,6 +121,8 @@ export async function disconnectAccountForActor(actor: SocialActor, accountId: s
   const a = await accountForActor(actor, accountId, 'manage')
   if ('ok' in a) return a
   if (a.connectionMethod === 'legacy') return err(409, 'legacy', 'Eski bağlantı bu panelden kaldırılamaz')
+  // TikTok: also withdraw the app's access at TikTok (best effort, before the token is deleted).
+  const tiktokRevoke = a.platform === 'tiktok' ? await revokeTikTokForAccount(a.id) : null
   const db = getAdminFirestore()
   const now = Date.now()
   const accRef = db.collection(Collections.SOCIAL_ACCOUNTS).doc(a.id)
@@ -152,9 +155,28 @@ export async function disconnectAccountForActor(actor: SocialActor, accountId: s
     action: 'social.account.disconnect',
     entityType: 'socialAccount',
     entityId: a.id,
-    meta: { rulesDisabled: rules.length, jobsCancelled: cancelled },
+    meta: { rulesDisabled: rules.length, jobsCancelled: cancelled, ...(tiktokRevoke ? { tiktokRevoke } : {}) },
   })
-  return { ok: true as const, rulesDisabled: rules.length, jobsCancelled: cancelled }
+  return { ok: true as const, rulesDisabled: rules.length, jobsCancelled: cancelled, ...(tiktokRevoke ? { tiktokRevoke } : {}) }
+}
+
+/** Decrypt the stored TikTok refresh token and revoke access at TikTok. Never throws. */
+async function revokeTikTokForAccount(accountId: string): Promise<'revoked' | 'already_invalid' | 'failed' | 'no_token' | 'not_configured'> {
+  try {
+    const [{ readSecretRecord, decryptAccessToken }, { tiktokClientCredentials }, { revokeTikTokAccess }] = await Promise.all([
+      import('./accounts/secretStore'),
+      import('./accounts/connect/oauthConfig'),
+      import('./accounts/connect/tiktokOAuth'),
+    ])
+    const creds = tiktokClientCredentials()
+    if (!creds) return 'not_configured'
+    const rec = await readSecretRecord(accountId)
+    const token = rec?.kind === 'encrypted' && rec.tokenType === 'tiktok_refresh' ? await decryptAccessToken(rec) : null
+    if (!token) return 'no_token'
+    return await revokeTikTokAccess(creds, token)
+  } catch {
+    return 'failed'
+  }
 }
 
 /**
@@ -411,6 +433,22 @@ function canStaffAccess(actor: SocialActor, data: Record<string, unknown>): bool
 
 // ── History ─────────────────────────────────────────────────────────────────
 
+/** Short Turkish reason for a failed / uncertain record (TikTok codes mapped; others: null). */
+function ledgerErrorText(d: Record<string, unknown>): string | null {
+  const code = typeof d.errorCode === 'string' ? d.errorCode : ''
+  if (!code || d.platform !== 'tiktok') return null
+  const reason = code.startsWith('tiktok_') ? code.slice('tiktok_'.length) : code
+  return TIKTOK_FAIL_REASON_TEXT[reason] || tiktokText(reason, '') || null
+}
+
+/** TikTok webhook status written on the record (tiktokWebhook.ts) → public subset. */
+function tiktokStatusOf(v: unknown): { event: string; reason: string | null; at: number } | null {
+  if (!v || typeof v !== 'object') return null
+  const o = v as Record<string, unknown>
+  if (typeof o.event !== 'string') return null
+  return { event: o.event.slice(0, 80), reason: typeof o.reason === 'string' ? o.reason.slice(0, 80) : null, at: typeof o.at === 'number' ? o.at : 0 }
+}
+
 export async function historyForActor(actor: SocialActor, accountId: string | null) {
   const accounts = (await listAccountsForActor(actor)).filter((a) => canPublishToAccount(actor, a.ownership))
   const ids = accountId ? accounts.filter((a) => a.id === accountId).map((a) => a.id) : accounts.map((a) => a.id)
@@ -428,6 +466,9 @@ export async function historyForActor(actor: SocialActor, accountId: string | nu
       externalPostId: typeof d.externalPostId === 'string' ? d.externalPostId : null,
       trigger: typeof d.lastTrigger === 'string' ? d.lastTrigger : null,
       updatedAt: typeof d.updatedAt === 'number' ? d.updatedAt : 0,
+      errorCode: typeof d.errorCode === 'string' ? d.errorCode.slice(0, 80) : null,
+      errorText: ledgerErrorText(d),
+      tiktokStatus: tiktokStatusOf(d.tiktokStatus),
     }))
     .sort((x, y) => y.updatedAt - x.updatedAt)
     .slice(0, 100)

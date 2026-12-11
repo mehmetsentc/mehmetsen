@@ -111,14 +111,29 @@ export function buildFxTrack(
  * Voice: highpass + EQ + compression, delayed to voiceStart; bed ducks under voice;
  * final loudness −15 LUFS (Instagram/TikTok level).
  */
-export function audioFilterGraph(voiceStartSec: number, bedVolume = 0.9): string {
+/**
+ * SES DENGESİ (Aralık 2026): canlı ölçümde müzik konuşmanın yalnız 8–10 dB altındaydı ve video sonunda
+ * −18 dB'de aniden kesiliyordu. Kısma daha derin (eşik 0.03, oran 8) ve müzik sonda 1,5 sn'de kısılır.
+ * Müzik sesi en çok 0.9 (depodaki parça 1,6'ya kadar ayarlanabiliyordu).
+ */
+export const BED_DUCK = 'sidechaincompress=threshold=0.03:ratio=8:attack=20:release=300'
+export const bedLevel = (v: number) => Math.max(0, Math.min(0.9, v))
+const bedFades = (o: { bedFrom?: number; total?: number }) =>
+  (o.bedFrom && o.bedFrom > 0 ? `,afade=t=in:st=${o.bedFrom.toFixed(3)}:d=0.8` : '') +
+  (o.total && o.total > 3 ? `,afade=t=out:st=${Math.max(0, o.total - 1.6).toFixed(3)}:d=1.5` : '')
+
+/**
+ * @param o.bedFrom müzik bu saniyeden önce susar (ör. ilk 5 sn haberin kendi sesi çalarken)
+ * @param o.total videonun süresi: müzik sonda kısılarak biter
+ */
+export function audioFilterGraph(voiceStartSec: number, bedVolume = 0.9, o: { bedFrom?: number; total?: number } = {}): string {
   const d = Math.round(voiceStartSec * 1000)
   return (
     `[1:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=mono,highpass=f=90,equalizer=f=250:t=q:w=1:g=-2,` +
     `equalizer=f=3200:t=q:w=1.2:g=3,acompressor=threshold=-22dB:ratio=3:attack=5:release=90:makeup=4,` +
     `adelay=${d}|${d},apad,asplit=2[v][vsc];` +
-    `[2:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=mono,volume=${bedVolume}[b];[b][vsc]sidechaincompress=threshold=0.04:ratio=5:attack=20:release=250[bd];` +
-    `[3:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=mono[fx];[v][bd][fx]amix=inputs=3:normalize=0:weights=1 0.6 0.75,loudnorm=I=-15:TP=-1.5:LRA=8[a]`
+    `[2:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=mono,volume=${bedLevel(bedVolume)}${bedFades(o)}[b];[b][vsc]${BED_DUCK}[bd];` +
+    `[3:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=mono[fx];[v][bd][fx]amix=inputs=3:normalize=0:weights=1 0.5 0.75,loudnorm=I=-15:TP=-1.5:LRA=8[a]`
   )
 }
 
@@ -134,9 +149,9 @@ export function dynamicAudioGraph(o: { voiceStart: number; voiceEnd: number; bed
     `[1:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=mono,highpass=f=90,equalizer=f=250:t=q:w=1:g=-2,` +
     `equalizer=f=3200:t=q:w=1.2:g=3,acompressor=threshold=-22dB:ratio=3:attack=5:release=90:makeup=4,` +
     `adelay=${d}|${d},apad,asplit=2[v][vsc];` +
-    `[2:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=mono,volume=${o.bedVolume}` +
+    `[2:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=mono,volume=${bedLevel(o.bedVolume)}` +
     (o.videoAudio ? `,afade=t=out:st=${ve}:d=0.9` : '') +
-    `[b];[b][vsc]sidechaincompress=threshold=0.04:ratio=5:attack=20:release=250[bd];` +
+    `[b];[b][vsc]${BED_DUCK}[bd];` +
     `[3:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=mono[fx];` +
     (o.videoAudio
       ? `[4:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=mono,atrim=start=${ve},asetpts=PTS-STARTPTS,` +
@@ -184,7 +199,11 @@ export function templateAudioGraph(o: {
       tail
     )
   }
-  const bed = `[2:a]${mono},volume=${o.bedVolume}[b];[b][vsc]sidechaincompress=threshold=0.04:ratio=5:attack=20:release=250[bd];`
+  // MÜZİK-ORİJİNAL SES (Aralık 2026): haberin kendi sesi çalarken üstüne müzik konmaz.
+  // video_only: müzik hiç yok · video_then_voice: müzik orijinal ses kısılıp sunucu başlayınca girer.
+  // Sesi olmayan videoda (videoAudio=false) müzik baştan çalar.
+  const bedGate = !o.videoAudio ? '' : o.mode === 'video_only' ? ',volume=0' : `,afade=t=in:st=${Math.max(0, o.voiceStart - 0.3).toFixed(3)}:d=0.8`
+  const bed = `[2:a]${mono},volume=${bedLevel(o.bedVolume)}${bedGate},afade=t=out:st=${out}:d=1.2[b];[b][vsc]${BED_DUCK}[bd];`
   if (!o.videoAudio) {
     return voice + bed + fx + `[v][bd][fx]amix=inputs=3:normalize=0:weights=1 0.6 0.75` + tail
   }

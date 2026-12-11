@@ -18,6 +18,8 @@ import { manualTargetsForNews } from '@/lib/social/accounts/manualTargets'
 import { publishOneSocial } from '@/lib/social/publishOneSocial'
 import { isReelJobId, readReelJob, reelJobId, startReelJob } from '@/lib/reels/reelJobs'
 import { runReelJobHandler } from '@/lib/reels/reelJobHandlers'
+import { recordTemplateUse } from '@/lib/reels/templatePrefsStore'
+import { after } from 'next/server'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -103,9 +105,13 @@ export async function POST(request: Request) {
     }
     return json({ error: target.reason ?? 'Hesap seçilemez', code: target.code }, 409)
   }
+  // ŞABLON TERCİHİ (9 Ara): editörün seçtiği şablon kategori / il bazında kaydedilir (öneri motoru)
+  if (style) after(() => recordTemplateUse(auth.actor.uid, newsId, style).catch(() => false))
   if (body.async === true) {
     // REELS-12: publish in the background (Instagram video processing alone can take ~2 min)
     const uid = auth.actor.uid
+    // ÇİZİM SIRASI: iş 800 s'de kesilir; 30 s pay bırakılır
+    const reelDeadlineAt = Date.now() + (maxDuration - 30) * 1000
     const job = await startReelJob({
       jobId: reelJobId(['share', newsId, target.accountId, format, ...(lang ? [lang] : []), ...(style ? [style] : [])]),
       kind: 'share',
@@ -119,6 +125,7 @@ export async function POST(request: Request) {
           actorUid: uid,
           force: body.force === true,
           trigger: 'studio',
+          reelDeadlineAt,
           ...(sigTag.length ? { reelSignature: signature } : {}),
           ...(lang ? { reelLang: lang } : {}),
           ...(style ? { reelTemplate: style } : {}),
