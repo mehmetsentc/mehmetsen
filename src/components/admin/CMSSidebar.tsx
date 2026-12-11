@@ -14,7 +14,7 @@ import {
   Mail, Inbox, Archive, FileText, Network,
   ListTodo, BookOpen, GraduationCap, ScrollText, Layers,
   LayoutGrid, Activity, SlidersHorizontal, Building2, Timer, Coins, Radar, Search, Clapperboard, Mic2, Send, PanelLeftClose, PanelLeftOpen, type LucideIcon,
-  ListChecks,
+  ListChecks, MessageSquare, MessagesSquare,
 } from 'lucide-react'
 import { getAdminCategoryGroups } from '@/constants/config'
 import { cn } from '@/lib/utils'
@@ -172,11 +172,18 @@ const NAV_GROUPS: NavGroup[] = [
     id: 'social',
     label: 'Sosyal Medya',
     items: [
+      { href: '/admin/hesap-merkezi', label: 'Hesap Merkezi', icon: Inbox, requiredPermissions: ['social:view'], matches: ['/admin/hesap-merkezi'] },
+      { href: '/admin/social/accounts', label: 'Sosyal Hesaplar', icon: Users, requiredPermissions: ['social:view'], exact: true },
       { href: '/admin/social', label: 'Paylaşım Masası', icon: Send, requiredPermissions: ['social:view'], exact: true },
       { href: '/admin/social/shares', label: 'Hesaplara Paylaş', icon: Share2, requiredPermissions: ['social:view'], exact: true },
       { href: '/admin/smm/queue', label: 'Paylaşım Kuyruğu', icon: ListTodo, requiredPermissions: ['social:view'], countKey: 'smmQueue' },
+      { href: '/admin/social/comments', label: 'Yorumlar', icon: MessageSquare, requiredPermissions: ['social:view'], exact: true },
+      { href: '/admin/social/inbox', label: 'Gelen Kutusu', icon: MessagesSquare, requiredPermissions: ['social:view'], exact: true },
       { href: '/admin/social/overview', label: 'Genel Bakış', icon: BarChart2, requiredPermissions: ['social:view'], exact: true },
       { href: '/admin/social/network', label: 'İl Ağı', icon: Map, requiredPermissions: ['social:view'], exact: true },
+      { href: '/admin/social/automation', label: 'Otomasyon Kuralları', icon: Zap, requiredPermissions: ['social:view'] },
+      { href: '/admin/social/agent', label: 'Vekil Editör', icon: Bot, requiredPermissions: ['social:view'], exact: true },
+      { href: '/admin/smm', label: 'İl SMM Ajanları', icon: Bot, requiredPermissions: ['social:view'], exact: true },
     ],
   },
   {
@@ -189,9 +196,6 @@ const NAV_GROUPS: NavGroup[] = [
       { href: '/admin/ai-tasks', label: 'AI Görevler', icon: ListTodo, requiredPermissions: ['ai:use'] },
       { href: '/admin/ai-usage', label: 'AI Maliyet', icon: Coins, requiredPermissions: ['ai:use'] },
       { href: '/admin/crawler', label: 'Crawler', icon: Radar, requiredPermissions: ['news:read'], matches: ['/admin/crawler/'] },
-      { href: '/admin/social/automation', label: 'Otomasyon Kuralları', icon: Zap, requiredPermissions: ['social:view'] },
-      { href: '/admin/social/agent', label: 'Vekil Editör', icon: Bot, requiredPermissions: ['social:view'], exact: true },
-      { href: '/admin/smm', label: 'İl SMM Ajanları', icon: Bot, requiredPermissions: ['social:view'], exact: true },
     ],
   },
   {
@@ -204,8 +208,6 @@ const NAV_GROUPS: NavGroup[] = [
       { href: '/admin/locations', label: '81 İl ve Lokasyon', icon: Building2, requiredPermissions: ['locations:manage'] },
       { href: '/admin/publishers', label: 'Yayıncılar', icon: Landmark, requiredPermissions: ['system:settings'] },
       { href: '/admin/canonical-drafts/rights', label: 'Yayın Hakları', icon: Shield, requiredPermissions: ['news:edit'] },
-      { href: '/admin/social/accounts', label: 'Sosyal Hesaplar', icon: Users, requiredPermissions: ['social:view'], exact: true },
-      { href: '/admin/hesap-merkezi', label: 'Hesap Merkezi', icon: Inbox, requiredPermissions: ['roles:manage'] },
       { href: '/admin/users', label: 'Ekip ve Yetkiler', icon: Shield, requiredPermissions: ['users:read', 'roles:manage'], matches: ['/admin/roles'] },
       { href: '/admin/ekip', label: 'İl Ekipleri', icon: Users, requiredPermissions: ['users:assign_role'] },
       { href: '/admin/page-controls', label: 'Sayfa ve Dizilim', icon: LayoutGrid, requiredPermissions: ['pages:manage'], matches: ['/admin/global-layout'] },
