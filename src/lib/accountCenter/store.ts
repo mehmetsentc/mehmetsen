@@ -589,6 +589,65 @@ export async function saveSettings(patch: unknown, actorUid: string): Promise<Ac
   return next
 }
 
+// ── Sync from social accounts ────────────────────────────────────────────────
+
+export interface SyncResult {
+  processed: number
+  added: number
+  skipped: number
+  failed: number
+  errors: string[]
+}
+
+/**
+ * Reads all `socialAccounts` docs, deduplicates by username/ownerUid, and calls
+ * `addManagedAccount` for each distinct identity. Already-managed accounts are
+ * refreshed (safe `.set()` overwrite). Accounts not found in Firebase or staff
+ * accounts are counted as `skipped`.
+ */
+export async function syncFromSocialAccounts(actorUid: string): Promise<SyncResult> {
+  const result: SyncResult = { processed: 0, added: 0, skipped: 0, failed: 0, errors: [] }
+  const snap = await db().collection(Collections.SOCIAL_ACCOUNTS).get().catch(() => null)
+  if (!snap) return result
+
+  const seen = new Set<string>()
+  const queries: string[] = []
+  for (const doc of snap.docs) {
+    const data = doc.data() as Record<string, unknown>
+    const ownership = data.ownership as Record<string, unknown> | undefined
+    const ownerUid = typeof ownership?.ownerUid === 'string' ? ownership.ownerUid : null
+    if (ownerUid && !seen.has(ownerUid)) {
+      seen.add(ownerUid)
+      queries.push(ownerUid)
+      continue
+    }
+    const username = typeof data.username === 'string' ? data.username : null
+    if (username && !seen.has(username)) {
+      seen.add(username)
+      queries.push(username)
+    }
+  }
+
+  result.processed = queries.length
+  for (const query of queries) {
+    const r = await addManagedAccount(query, actorUid).catch((e: unknown) => {
+      result.errors.push(`${query}: ${e instanceof Error ? e.message : 'hata'}`)
+      result.failed++
+      return null
+    })
+    if (r === null) continue
+    if (r.ok) {
+      result.added++
+    } else if (r.code === 'not_found' || r.code === 'ambiguous' || r.code === 'staff_account') {
+      result.skipped++
+    } else {
+      result.failed++
+      result.errors.push(`${query}: ${r.code}`)
+    }
+  }
+  return result
+}
+
 /** Env `ACCOUNT_CENTER_AUTO_REPLY=on` is the gate (default off); the panel can only pause, never open it. */
 export function autoReplyEnvEnabled(): boolean {
   return process.env.ACCOUNT_CENTER_AUTO_REPLY?.trim().toLowerCase() === 'on'

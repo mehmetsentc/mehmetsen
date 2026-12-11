@@ -591,6 +591,22 @@ function Dialog({ title, onClose, children }: { title: string; onClose: () => vo
 function AccountsDialog({ accounts, onClose, onChanged }: { accounts: AccountView[]; onClose: () => void; onChanged: () => void }) {
   const [query, setQuery] = useState('')
   const [busy, setBusy] = useState(false)
+  const [syncing, setSyncing] = useState(false)
+
+  const syncSocial = async () => {
+    setSyncing(true)
+    try {
+      const r = await post<{ processed: number; added: number; skipped: number; failed: number; errors: string[] }>({ action: 'sync_social' })
+      toast.success(`${r.added} hesap eklendi / güncellendi${r.skipped ? `, ${r.skipped} bulunamadı` : ''}${r.failed ? `, ${r.failed} hata` : ''}`)
+      if (r.errors.length) toast.error(r.errors.slice(0, 3).join('\n'), { duration: 6000 })
+      onChanged()
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setSyncing(false)
+    }
+  }
+
   const add = async () => {
     const names = [...new Set(query.split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean))].slice(0, 100)
     if (!names.length) return
@@ -623,7 +639,16 @@ function AccountsDialog({ accounts, onClose, onChanged }: { accounts: AccountVie
   }
   return (
     <Dialog title="Yönetilen hesaplar" onClose={onClose}>
-      <p className="text-sm text-slate-600">Kullanıcı adlarını (ör. <code>bursa.nahaber</code>) veya UID&apos;leri yazın; birden fazlası için virgül ya da alt satır kullanın. Her biri birebir eşleştirilir; ekip hesapları eklenemez.</p>
+      <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+        <div className="min-w-0">
+          <p className="text-sm font-semibold text-slate-800">Sosyal hesaplardan aktar</p>
+          <p className="mt-0.5 text-xs text-slate-500">Sosyal Hesaplar listesindeki tüm hesapları (İnstagram, Facebook…) NaHaber kullanıcı adıyla eşleştirip otomatik ekler.</p>
+        </div>
+        <button type="button" onClick={() => void syncSocial()} disabled={syncing} className="inline-flex shrink-0 min-h-[40px] items-center gap-1.5 rounded-lg bg-red-600 px-4 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60">
+          {syncing && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />} Aktar
+        </button>
+      </div>
+      <p className="text-sm text-slate-600">Ya da kullanıcı adlarını (ör. <code>bursa.nahaber</code>) veya UID&apos;leri elle yazın; birden fazlası için virgül ya da alt satır kullanın.</p>
       <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-start">
         <label className="flex-1">
           <span className="sr-only">Kullanıcı adları veya UID&apos;ler</span>

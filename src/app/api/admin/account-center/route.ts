@@ -22,6 +22,7 @@ import {
   replyToConversation,
   saveSettings,
   setCommentHidden,
+  syncFromSocialAccounts,
   type AcResult,
 } from '@/lib/accountCenter/store'
 
@@ -98,6 +99,10 @@ export async function POST(request: Request) {
         return send(await replyToConversation({ uid: body.uid, conversationId: key.slice(2), text: body.text, requestId: body.requestId, actorUid: ctx.uid, source }))
       }
       return NextResponse.json({ error: 'bad_request' }, { status: 400, headers: NO_STORE })
+    }
+    if (action === 'sync_social') {
+      const result = await syncFromSocialAccounts(ctx.uid)
+      return NextResponse.json({ ok: true, ...result }, { headers: NO_STORE })
     }
     if (action === 'settings') {
       return NextResponse.json({ ok: true, settings: await saveSettings(body.settings, ctx.uid), autoEnv: autoReplyEnvEnabled() }, { headers: NO_STORE })
