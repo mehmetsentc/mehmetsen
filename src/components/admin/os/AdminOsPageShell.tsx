@@ -18,7 +18,7 @@ export function AdminOsPageShell({
   children: React.ReactNode
 }) {
   return (
-    <div className="min-h-full">
+    <div>
       <CMSHeader title={title} subtitle={subtitle} actions={actions} />
       <div className="space-y-4 p-4 md:p-6">{children}</div>
     </div>
