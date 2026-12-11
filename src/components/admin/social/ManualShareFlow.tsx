@@ -173,7 +173,7 @@ async function sendPostCards(newsId: string, template: NewsCardTemplate, aspect:
     rows.push({ platform: acc.platform, accountId: acc.id, accountName: names.get(acc.id) ?? null, format: 'post', success: shareRes.ok, code: shareData.code ?? null, error: shareRes.ok ? null : (shareData.error ?? 'Paylaşım başarısız'), ledgerStatus: null, externalPostId: shareData.externalPostId ?? null })
   }
   const overall = overallShareState(rows.map(rowAsResult))
-  return { ok: overall !== 'failed' && overall !== 'error', status: 200, overall, rows, message: null }
+  return { ok: overall === 'published' || overall === 'partial', status: 200, overall, rows, message: null }
 }
 
 async function sendManualShareBatch(input: { newsId: string; mode: ShareMode; extra?: Record<string, unknown> }, sel: TargetSelection): Promise<ManualShareResult> {
