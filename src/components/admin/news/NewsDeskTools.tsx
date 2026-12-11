@@ -74,7 +74,8 @@ export function useIgnoredSuggestions(): [Set<string>, (id: string) => void] {
   const [ids, setIds] = useState<Set<string>>(new Set())
   useEffect(() => {
     try {
-      const v = window.sessionStorage.getItem(IGNORE_KEY)
+      // localStorage: sayfa yenilenince de hatırlar (eskiden sessionStorage — oturum kapanınca unutuyordu)
+      const v = window.localStorage.getItem(IGNORE_KEY)
       if (v) setIds(new Set(JSON.parse(v) as string[]))
     } catch {
       /* yok say */
@@ -85,7 +86,7 @@ export function useIgnoredSuggestions(): [Set<string>, (id: string) => void] {
       const next = new Set(cur)
       next.add(id)
       try {
-        window.sessionStorage.setItem(IGNORE_KEY, JSON.stringify(Array.from(next).slice(-500)))
+        window.localStorage.setItem(IGNORE_KEY, JSON.stringify(Array.from(next).slice(-2000)))
       } catch {
         /* yok say */
       }

@@ -29,7 +29,9 @@ const RULES: Rule[] = [
   },
   {
     id: 'yerel-meteoroloji',
-    words: ['meteoroloji', 'hava durumu', 'kar yagisi', 'kar yagis', 'sagnak', 'yagmur', 'firtina', 'kuvvetli ruzgar', 'sicaklik', 'sicakliklar', 'don olayi', 'buzlanma', 'sis', 'dolu yag', 'sari kod', 'turuncu kod', 'kirmizi kod', 'hava sicakligi', 'kar kalinligi', 'kar gun', 'kar etkisi', 'kar etkisini', 'kar bekleniyor'],
+    // 'yagmur', 'sis', 'sicaklik' kaldırıldı: asayiş/yaşam haberlerinde de geçen tek kelimeler
+    // 'kar gun', 'kar etkisi' kaldırıldı: kar tatili egitim haberlerinde yanliş öneriyordu
+    words: ['meteoroloji', 'hava durumu', 'kar yagisi', 'kar yagis', 'sagnak yagis', 'kuvvetli yagmur', 'firtina uyarisi', 'kuvvetli ruzgar', 'don olayi', 'buzlanma uyarisi', 'dolu yag', 'sari kod', 'turuncu kod', 'kirmizi kod', 'hava sicakligi', 'kar kalinligi', 'kar bekleniyor', 'meteoroloji uyardı', 'meteoroloji acikladi'],
   },
   {
     id: 'yerel-duyuru',
@@ -37,7 +39,8 @@ const RULES: Rule[] = [
   },
   {
     id: 'yerel-egitim',
-    words: ['okul', 'ogrenci', 'ogretmen', 'universite', 'lise', 'ilkokul', 'ortaokul', 'anaokulu', 'milli egitim', 'lgs', 'yks', 'karne', 'mezuniyet'],
+    // 'kar tatili', 'uzaktan egitim' eklendi: meteoroloji ile çakışan eğitim haberleri için
+    words: ['kar tatili', 'okul tatili', 'uzaktan egitim', 'yuz yuze egitim', 'egitim hayati', 'okula gidemiyor', 'okul kapandi', 'okul', 'ogrenci', 'ogretmen', 'universite', 'lise', 'ilkokul', 'ortaokul', 'anaokulu', 'milli egitim', 'lgs', 'yks', 'karne', 'mezuniyet'],
   },
   {
     id: 'yerel-saglik',
@@ -45,7 +48,8 @@ const RULES: Rule[] = [
   },
   {
     id: 'yerel-tarim',
-    words: ['ciftci', 'hasat', 'tarim', 'sera', 'zeytin', 'findik', 'bugday', 'hayvancilik', 'uretici', 'tarla', 'bag bozumu', 'sut ureticisi', 'kooperatif'],
+    // 'zeytin' kaldırıldı: Zeytinburnu / Zeytindağ yer adlarında yanlış eşleşiyordu
+    words: ['ciftci', 'hasat', 'tarim', 'zeytin ureticisi', 'zeytin hasati', 'zeytin bahcesi', 'findik', 'bugday', 'hayvancilik', 'uretici', 'tarla', 'bag bozumu', 'sut ureticisi', 'kooperatif'],
   },
   {
     id: 'yerel-siyaset',
@@ -65,16 +69,25 @@ const RULES: Rule[] = [
   },
 ]
 
-/** Kısa kelimeler (≤ 4 harf) tam kelime + yaygın ek ile eşleşir: «sis» «sistem»i, «mac» «macera»yı yakalamaz. */
+/** Kısa kelimeler (≤ 4 harf) tam kelime + yaygın ek ile eşleşir: «sis» «sistem»i, «mac» «macera»yı yakalamaz.
+ *  Uzun kelimeler (> 4 harf) ek alabilir ama başka bir harf köküne devam edemez:
+ *  «zeytin» «zeytinburnu»yu yakalamaz çünkü n'den sonra harf geliyor (tarim değil yer adı). */
 const SUFFIX = '(?:[aeiu]|[dt][ae]|[dt]an|[dt]en|n?in|n?un|lar|ler|lari|leri|nda|nde|ndan|nden|yi|yu|ya|ye)?'
 const matchers = new Map<string, (hay: string) => boolean>()
 function matcher(w: string): (hay: string) => boolean {
   let m = matchers.get(w)
   if (!m) {
-    if (w.length <= 4) {
+    // Çok kelimeli ifadeler tam eşleşme gerektirir (ör. 'kar tatili')
+    if (w.includes(' ')) {
+      m = (hay) => hay.includes(` ${w}`)
+    } else if (w.length <= 4) {
       const re = new RegExp(` ${w}${SUFFIX} `)
       m = (hay) => re.test(hay)
-    } else m = (hay) => hay.includes(` ${w}`)
+    } else {
+      // 5+ harfli tek kelime: ekler alabilir ama başka bir kök harfiyle devam edemez
+      const re = new RegExp(` ${w}${SUFFIX}(?![a-z])`)
+      m = (hay) => re.test(hay)
+    }
     matchers.set(w, m)
   }
   return m
