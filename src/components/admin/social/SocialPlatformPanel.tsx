@@ -212,31 +212,46 @@ export function SocialPlatformPanel() {
               </span>
             </div>
 
-            {/* Linkler */}
-            {(a.pendingComments > 0 || a.openDMs > 0) && (
-              <div className="mt-3 flex flex-wrap gap-2 border-t border-slate-100 pt-3">
-                {a.pendingComments > 0 && (
-                  <a
-                    href={`/admin/social/comments?accountId=${encodeURIComponent(a.id)}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-800 hover:bg-red-100"
-                  >
-                    <ExternalLink className="h-3 w-3" aria-hidden /> Yorumlara git
-                  </a>
+            {/* Linkler — her zaman görünür */}
+            <div className="mt-3 flex flex-wrap gap-2 border-t border-slate-100 pt-3">
+              <a
+                href={`/admin/social/comments?accountId=${encodeURIComponent(a.id)}`}
+                target="_blank"
+                rel="noreferrer"
+                className={cn(
+                  'inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold',
+                  a.pendingComments > 0
+                    ? 'border-red-200 bg-red-50 text-red-800 hover:bg-red-100'
+                    : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100',
                 )}
-                {a.openDMs > 0 && (
-                  <a
-                    href={`/admin/social/inbox`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-800 hover:bg-blue-100"
-                  >
-                    <ExternalLink className="h-3 w-3" aria-hidden /> Gelen kutusuna git
-                  </a>
+              >
+                <MessageSquare className="h-3 w-3" aria-hidden />
+                Yorumlar{a.pendingComments > 0 ? ` (${a.pendingComments})` : ''}
+              </a>
+              <a
+                href="/admin/social/inbox"
+                target="_blank"
+                rel="noreferrer"
+                className={cn(
+                  'inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold',
+                  a.openDMs > 0
+                    ? 'border-blue-200 bg-blue-50 text-blue-800 hover:bg-blue-100'
+                    : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100',
                 )}
-              </div>
-            )}
+              >
+                <MessagesSquare className="h-3 w-3" aria-hidden />
+                DM{a.openDMs > 0 ? ` (${a.openDMs})` : ''}
+              </a>
+              <a
+                href={`/admin/social/accounts`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100"
+              >
+                <ExternalLink className="h-3 w-3" aria-hidden />
+                Hesap
+              </a>
+            </div>
           </div>
         ))}
       </div>
