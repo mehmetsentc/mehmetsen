@@ -121,6 +121,10 @@ export function EventDesk() {
   const [range, setRange] = useState<Range>('all')
   const [noImg, setNoImg] = useState(false)
   const [q, setQ] = useState('')
+  // Büyük listeler tek seferde çizilmez (binlerce düğme sayfayı yavaşlatıyordu); «Daha fazla» ile açılır.
+  const PAGE = 80
+  const [shown, setShown] = useState(PAGE)
+  useEffect(() => setShown(PAGE), [city, cat, range, noImg, q, PAGE])
   const [sel, setSel] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>('haber')
   const [gen, setGen] = useState<Record<string, NewsGen>>({})
@@ -177,14 +181,14 @@ export function EventDesk() {
   }, [inCity, cat, noImg, range, q, now])
   const groups = useMemo(() => {
     const out: Array<{ label: string; items: DeskItem[] }> = []
-    for (const it of list) {
+    for (const it of list.slice(0, shown)) {
       const label = trDateParts(it.startsAt, now).date
       const g = out.find((x) => x.label === label)
       if (g) g.items.push(it)
       else out.push({ label, items: [it] })
     }
     return out
-  }, [list, now])
+  }, [list, now, shown])
   const item = (data?.items ?? []).find((i) => i.id === sel) ?? null
 
   const replaceItem = (next: DeskItem | null) => {
@@ -372,6 +376,14 @@ export function EventDesk() {
               })}
             </div>
           ))}
+          {list.length > shown ? (
+            <div className="flex items-center justify-center gap-3 border-t border-[rgb(var(--color-border))] px-4 py-3 text-sm">
+              <span className="text-[rgb(var(--color-muted))]">{shown} / {list.length} gösteriliyor</span>
+              <button type="button" onClick={() => setShown((s) => s + PAGE)} className="h-8 rounded-lg border border-[rgb(var(--color-border))] px-3 font-semibold">
+                Daha fazla göster
+              </button>
+            </div>
+          ) : null}
         </div>
 
         <div className="flex w-full min-w-0 max-w-[600px] flex-[1_1_440px] flex-col gap-3">

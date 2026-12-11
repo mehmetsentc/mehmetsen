@@ -42,6 +42,10 @@ export default function AiEditorsAdminPage() {
   const [layerFilter, setLayerFilter] = useState<AiEditorLayer | 'all'>('all')
   const [regionFilter, setRegionFilter] = useState('all')
   const [categoryFilter, setCategoryFilter] = useState('all')
+  // 2000+ editör tek seferde çizilince sayfa ağırlaşıp kayıyordu; satırlar sayfalı gösterilir.
+  const PAGE = 80
+  const [limit, setLimit] = useState(PAGE)
+  useEffect(() => setLimit(PAGE), [query, layerFilter, regionFilter, categoryFilter, PAGE])
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -195,13 +199,23 @@ export default function AiEditorsAdminPage() {
 
   const grouped = useMemo(() => {
     const order: AiEditorLayer[] = ['national', 'country', 'province', 'district']
-    return order
+    const base = order
       .map((layer) => ({
         layer,
         items: filtered.filter((editor) => inferEditorLayer(editor) === layer),
       }))
       .filter((group) => group.items.length > 0)
-  }, [filtered])
+    // Toplam «limit» satırı geçmeyecek şekilde kes; başlıktaki sayı gerçek toplamı göstermeye devam eder.
+    let left = limit
+    const out: Array<{ layer: AiEditorLayer; items: AiEditorDocument[]; total: number }> = []
+    for (const g of base) {
+      if (left <= 0) break
+      const items = g.items.slice(0, left)
+      left -= items.length
+      out.push({ layer: g.layer, items, total: g.items.length })
+    }
+    return out
+  }, [filtered, limit])
 
   return (
     <div className="flex flex-col">
@@ -335,7 +349,7 @@ export default function AiEditorsAdminPage() {
               {grouped.map((group) => (
                 <div key={group.layer}>
                   <div className="border-b border-[rgb(var(--color-border))] bg-black/[0.02] px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-[rgb(var(--color-muted))]">
-                    {LAYER_LABEL[group.layer]} · {group.items.length}
+                    {LAYER_LABEL[group.layer]} · {group.total}
                   </div>
                   <table className="w-full text-left text-sm">
                     <thead className="border-b border-[rgb(var(--color-border))] bg-black/[0.02] text-xs uppercase tracking-wide text-[rgb(var(--color-muted))]">
@@ -408,6 +422,14 @@ export default function AiEditorsAdminPage() {
                   </table>
                 </div>
               ))}
+              {filtered.length > limit ? (
+                <div className="flex items-center justify-center gap-3 border-t border-[rgb(var(--color-border))] px-4 py-3 text-sm">
+                  <span className="text-[rgb(var(--color-muted))]">{limit} / {filtered.length} gösteriliyor</span>
+                  <button type="button" onClick={() => setLimit((n) => n + PAGE)} className="h-8 rounded-lg border border-[rgb(var(--color-border))] px-3 font-semibold">
+                    Daha fazla göster
+                  </button>
+                </div>
+              ) : null}
             </div>
           )}
         </div>

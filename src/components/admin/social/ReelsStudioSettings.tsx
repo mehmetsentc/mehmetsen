@@ -103,7 +103,8 @@ export function ReelsStudioSettings() {
           })}
         </nav>
 
-        <section aria-label={current.label} className="min-w-0 flex-[999_1_560px] overflow-hidden rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]">
+        {/* min-h: veri gelmeden önceki «Yükleniyor» ile içerik arasında panelin zıplamaması için alan ayrılır. */}
+        <section aria-label={current.label} className="min-h-[420px] min-w-0 flex-[999_1_560px] overflow-hidden rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]">
           {!ready ? <p className="p-6 text-sm text-[rgb(var(--color-muted))]">Giriş bekleniyor…</p> : null}
           {ready && section === 'sesler' ? (
             voices ? (

@@ -203,12 +203,14 @@ export function StudioLiveBridge({ children }: { children: React.ReactNode }) {
       if (payload.session) mergeSnapshot(payload.session)
     }
     void refresh()
+    // Aktif iş varken 2,5 sn'de bir yenile; sekme gizliyken hiç istek atma (önceden 1,5 sn, gizlide de çalışıyordu).
     const timer = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return
       const session = getStudioSession()
       if (session.jobs.some((job) => job.status === 'DOWNLOADING' || job.status === 'QUEUED' || job.status === 'PROCESSING')) {
         void refresh()
       }
-    }, 1500)
+    }, 2500)
     return () => {
       stop = true
       window.clearInterval(timer)

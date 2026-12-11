@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useSearchParams } from 'next/navigation'
 import {
@@ -74,6 +74,9 @@ function buildSidebarCategories() {
 }
 
 const CATEGORIES = buildSidebarCategories()
+
+/** Sunucuda useEffect, istemcide useLayoutEffect (boyama öncesi uygulanır). */
+const useIsoLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect
 
 /** Scroll a just-opened sidebar block into view once it has rendered. */
 function revealSoon(selector: string) {
@@ -385,7 +388,9 @@ export function CMSSidebar() {
   const [rail, setRail] = useState(false)
   const media = isMediaStudioPath(pathname)
   const railKey = media ? MEDIA_RAIL_KEY : RAIL_KEY
-  useEffect(() => {
+  // Kayıtlı menü tercihleri (dar/geniş, açık gruplar) çizimden ÖNCE uygulanır: useEffect ile sonradan
+  // uygulanınca kenar çubuğu ilk karede yer değiştiriyor ve sayfadaki her şey kayıyordu.
+  useIsoLayoutEffect(() => {
     try {
       const v = localStorage.getItem(railKey)
       // medya stüdyosunda kayıt yoksa dar şerit; başka sayfalarda geniş menü
@@ -405,7 +410,7 @@ export function CMSSidebar() {
     })
   const [counts, setCounts] = useState<Partial<Record<NonNullable<NavItem['countKey']>, number>>>({})
 
-  useEffect(() => {
+  useIsoLayoutEffect(() => {
     try {
       const raw = localStorage.getItem(COLLAPSE_KEY)
       if (raw) setCollapsed(JSON.parse(raw) as Record<string, boolean>)

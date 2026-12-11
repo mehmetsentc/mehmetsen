@@ -43,7 +43,7 @@ import {
 } from '@/lib/social/accounts/accountListView'
 import { AccountDetailPanel, type DetailTab, type RuleRow } from './AccountDetailPanel'
 import { AccountAvatar, AutomationPill, PLATFORM_NAME, PlatformLabel, StatePill, provinceName } from './accountUi'
-import { startReconnect } from './accountActions'
+import { engagementMissing, inboxMissing, startReconnect } from './accountActions'
 
 type View = AccountView<SocialAccountRow>
 type Selected = { id: string; tab: DetailTab; danger?: boolean; returned: { district: string | null; prefill: ReturnedAccount['prefill'] } | null; nonce: number }
@@ -223,16 +223,16 @@ export function SocialAccountsWorkspace() {
       title="Sosyal hesaplar"
       subtitle="Tüm hesaplarını tek yerden yönet"
       actions={
-        canAdd ? (
-          <button
-            type="button"
-            onClick={() => setWizardOpen(true)}
-            aria-expanded={wizardOpen}
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-[rgb(var(--color-brand))] px-3 py-2 text-sm font-semibold text-white shadow-sm hover:opacity-90 sm:px-4"
-          >
-            <Plus className="h-4 w-4" aria-hidden /> <span>Yeni hesap ekle</span>
-          </button>
-        ) : null
+        // Always rendered (disabled until the session loads) so the header does not jump when /me arrives.
+        <button
+          type="button"
+          onClick={() => setWizardOpen(true)}
+          disabled={!canAdd}
+          aria-expanded={wizardOpen}
+          className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-[rgb(var(--color-brand))] px-3 py-2 text-sm font-semibold text-white shadow-sm hover:opacity-90 disabled:opacity-40 sm:px-4"
+        >
+          <Plus className="h-4 w-4" aria-hidden /> <span>Yeni hesap ekle</span>
+        </button>
       }
     >
       {/* The admin header is hidden below md: repeat the title and primary action on phones. */}
@@ -241,15 +241,15 @@ export function SocialAccountsWorkspace() {
           <h1 className="text-xl font-bold text-[rgb(var(--color-text))]">Sosyal hesaplar</h1>
           <p className="text-sm text-[rgb(var(--color-muted))]">Tüm hesaplarını tek yerden yönet</p>
         </div>
-        {canAdd && !wizardOpen && (
-          <button
-            type="button"
-            onClick={() => setWizardOpen(true)}
-            className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg bg-[rgb(var(--color-brand))] px-4 text-sm font-semibold text-white"
-          >
-            <Plus className="h-4 w-4" aria-hidden /> Yeni hesap ekle
-          </button>
-        )}
+        {/* Kept in place (invisible, not removed) while the wizard is open, so the content below does not shift. */}
+        <button
+          type="button"
+          onClick={() => setWizardOpen(true)}
+          disabled={!canAdd || wizardOpen}
+          className={cn('inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg bg-[rgb(var(--color-brand))] px-4 text-sm font-semibold text-white disabled:opacity-40', wizardOpen && 'invisible')}
+        >
+          <Plus className="h-4 w-4" aria-hidden /> Yeni hesap ekle
+        </button>
       </div>
 
       <SocialAdminNav />
@@ -456,6 +456,23 @@ export function SocialAccountsWorkspace() {
 
 // ── Pieces ──────────────────────────────────────────────────────────────────
 
+/**
+ * Yorum / beğeni / mesaj verisi bu izinlere bağlı. İzin yoksa hesap listesinde
+ * bunu açıkça göster: sayılar ve yorumlar "boş" görünmesin, nedeni belli olsun.
+ */
+function EngagementPill({ a }: { a: SocialAccountRow }) {
+  if (!a.canManage) return null
+  const eng = engagementMissing(a).length > 0
+  const inbox = inboxMissing(a).length > 0
+  if (!eng && !inbox) return null
+  const text = eng ? 'Yorum/beğeni izni eksik' : 'Mesaj izni eksik'
+  return (
+    <span title="Hesap detayında «Yorum, etkileşim ve mesaj izinleri» bölümünden izin verilir" className="mt-1 inline-flex max-w-full items-center gap-1 whitespace-nowrap rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800 ring-1 ring-inset ring-amber-200 dark:bg-amber-950/40 dark:text-amber-200 dark:ring-amber-900">
+      {text}
+    </span>
+  )
+}
+
 function SummaryCard({ label, value, loading, icon, tone, pressed, onClick, hint }: { label: string; value: number; loading: boolean; icon: React.ReactNode; tone: 'brand' | 'ok' | 'warn'; pressed: boolean; onClick: () => void; hint: string }) {
   return (
     <button
@@ -589,6 +606,7 @@ function AccountTable({ rows, selectedId, sort, onSort, onOpen, compact }: { row
                 <td className="px-3 py-2.5">
                   <StatePill state={v.state} title={a.statusReason ?? undefined} />
                   {v.state === 'ready' && !a.connectionCheckedAt && a.connectionMethod !== 'legacy' ? <span className="mt-0.5 block text-[11px] text-[rgb(var(--color-muted))]">kontrol edilmedi</span> : null}
+                  <EngagementPill a={a} />
                 </td>
                 {!compact && (
                   <td className="px-3 py-2.5">
@@ -647,6 +665,7 @@ function AccountCard({ v, selected, onOpen }: { v: View; selected: boolean; onOp
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         <StatePill state={v.state} />
         <AutomationPill count={v.enabledRules} />
+        <EngagementPill a={a} />
       </div>
       <div className="mt-3 flex gap-2">
         {showReconnect(v) && <ReconnectButton a={a} />}

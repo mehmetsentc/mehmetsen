@@ -352,7 +352,7 @@ export default function AnalyticsPage() {
             </div>
             <div className="divide-y divide-[rgb(var(--color-border))]">
               {loading
-                ? Array.from({ length: 5 }).map((_, i) => <div key={i} className="mx-4 my-2 h-10 animate-pulse rounded bg-[rgb(var(--color-surface))]" />)
+                ? Array.from({ length: 8 }).map((_, i) => <div key={i} className="mx-4 my-2 h-10 animate-pulse rounded bg-[rgb(var(--color-surface))]" />)
                 : (data?.topPosts ?? []).slice(0, 8).map((post, idx) => (
                   <div key={post.id} className="flex items-center gap-3 px-5 py-2.5">
                     <span className="w-5 text-xs font-black text-[rgb(var(--color-muted))]">{idx + 1}</span>

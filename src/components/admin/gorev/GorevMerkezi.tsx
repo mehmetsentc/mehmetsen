@@ -367,11 +367,13 @@ export function GorevMerkezi() {
     }
   }, [load])
 
-  // süren işlerin sayacı her saniye
+  // süren işlerin sayacı her saniye — yalnız süren iş varken (boşta tüm sayfa her saniye yeniden çizilmesin)
+  const anyRunning = !!tasks?.some((t) => t.status === 'running')
   useEffect(() => {
+    if (!anyRunning) return
     const id = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(id)
-  }, [])
+  }, [anyRunning])
 
   const all = useMemo(() => tasks ?? [], [tasks])
   const facets = useMemo(() => facetsOf(all), [all])
