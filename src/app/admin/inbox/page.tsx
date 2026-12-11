@@ -256,19 +256,26 @@ function NotConnectedState({ canManage }: { canManage: boolean }) {
 
 // ── Message Row ──────────────────────────────────────────────────────────────
 
-function MessageRow({ msg, selected, onClick }: {
-  msg: GmailMessageSummary; selected: boolean; onClick: () => void
+function MessageRow({ msg, selected, checked, onClick, onToggle }: {
+  msg: GmailMessageSummary; selected: boolean; checked: boolean; onClick: () => void; onToggle: () => void
 }) {
   const isUnread = msg.unread
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        'w-full border-b border-[rgb(var(--color-border))] px-4 py-3 text-left transition-colors hover:bg-[rgb(var(--color-surface))]',
-        selected && 'bg-[rgb(var(--color-brand))]/5',
-      )}
-    >
+    <div className={cn('flex items-start border-b border-[rgb(var(--color-border))]', selected && 'bg-[rgb(var(--color-brand))]/5')}>
+      <label className="flex shrink-0 items-center self-stretch pl-3 pr-1">
+        <input
+          type="checkbox"
+          checked={checked}
+          onChange={onToggle}
+          aria-label="Mailı seç"
+          className="h-4 w-4 cursor-pointer accent-[rgb(var(--color-brand))]"
+        />
+      </label>
+      <button
+        type="button"
+        onClick={onClick}
+        className="min-w-0 flex-1 px-3 py-3 text-left transition-colors hover:bg-[rgb(var(--color-surface))]"
+      >
       <div className="flex items-start gap-2">
         <span className={cn('mt-1.5 h-2 w-2 shrink-0 rounded-full', isUnread ? 'bg-[rgb(var(--color-brand))]' : 'opacity-0')} />
         <div className="min-w-0 flex-1">
@@ -287,7 +294,69 @@ function MessageRow({ msg, selected, onClick }: {
         </div>
         <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-[rgb(var(--color-muted))]" />
       </div>
-    </button>
+      </button>
+    </div>
+  )
+}
+
+interface GmailLabel { id: string; name: string }
+
+function BulkBar({
+  count, labels, busy, onClear, onAct, onCreateLabel,
+}: {
+  count: number
+  labels: GmailLabel[]
+  busy: boolean
+  onClear: () => void
+  onAct: (action: 'trash' | 'archive' | 'read' | 'unread' | 'move', labelId?: string) => void
+  onCreateLabel: (name: string) => Promise<GmailLabel | null>
+}) {
+  const [target, setTarget] = useState('')
+  const [newName, setNewName] = useState('')
+  const [creating, setCreating] = useState(false)
+  const btn = 'rounded-md border border-[rgb(var(--color-border))] px-2.5 py-1 text-xs text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))] disabled:opacity-50'
+
+  async function create() {
+    const name = newName.trim()
+    if (!name) return
+    setCreating(true)
+    const created = await onCreateLabel(name)
+    setCreating(false)
+    if (created) {
+      setTarget(created.id)
+      setNewName('')
+    }
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-2 border-b border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] px-3 py-2">
+      <span className="text-xs font-semibold text-[rgb(var(--color-text))]">{count} seçili</span>
+      <button type="button" onClick={() => onAct('archive')} disabled={busy} className={btn}>Arşivle</button>
+      <button type="button" onClick={() => onAct('trash')} disabled={busy} className={btn}>Çöp kutusu</button>
+      <button type="button" onClick={() => onAct('read')} disabled={busy} className={btn}>Okundu</button>
+      <button type="button" onClick={() => onAct('unread')} disabled={busy} className={btn}>Okunmadı</button>
+      <select
+        value={target}
+        onChange={(e) => setTarget(e.target.value)}
+        aria-label="Klasör seç"
+        className="rounded-md border border-[rgb(var(--color-border))] bg-transparent px-2 py-1 text-xs"
+      >
+        <option value="">Klasör seç…</option>
+        {labels.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+      </select>
+      <button type="button" onClick={() => target && onAct('move', target)} disabled={busy || !target} className={btn}>Klasöre taşı</button>
+      <input
+        value={newName}
+        onChange={(e) => setNewName(e.target.value)}
+        placeholder="Yeni klasör adı"
+        aria-label="Yeni klasör adı"
+        className="w-36 rounded-md border border-[rgb(var(--color-border))] bg-transparent px-2 py-1 text-xs"
+      />
+      <button type="button" onClick={create} disabled={creating || !newName.trim()} className={btn}>
+        {creating ? 'Ekleniyor…' : 'Klasör oluştur'}
+      </button>
+      <button type="button" onClick={onClear} className="ml-auto text-xs text-[rgb(var(--color-muted))] hover:underline">Seçimi temizle</button>
+    </div>
   )
 }
 
@@ -548,6 +617,72 @@ export default function AdminInboxPage() {
   const [compose, setCompose] = useState<ComposeData | null>(null)
   const locallyReadIds = useRef(new Set<string>())
   const [reconnecting, setReconnecting] = useState(false)
+  const [checkedIds, setCheckedIds] = useState<Set<string>>(new Set())
+  const [labels, setLabels] = useState<GmailLabel[]>([])
+  const [bulkBusy, setBulkBusy] = useState(false)
+
+  useEffect(() => {
+    let live = true
+    void authFetch('/api/admin/gmail/labels')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { labels?: GmailLabel[] } | null) => {
+        if (live && d?.labels) setLabels(d.labels)
+      })
+      .catch(() => undefined)
+    return () => { live = false }
+  }, [])
+
+  function toggleChecked(id: string) {
+    setCheckedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  async function createLabel(name: string): Promise<GmailLabel | null> {
+    const r = await authFetch('/api/admin/gmail/labels', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name }),
+    })
+    const d = (await r.json().catch(() => ({}))) as { label?: GmailLabel; error?: string }
+    if (!r.ok || !d.label) {
+      setMsgError(d.error ? `Klasör oluşturulamadı: ${d.error}` : 'Klasör oluşturulamadı')
+      return null
+    }
+    const created = d.label
+    setLabels((prev) => [...prev, created].sort((a, b) => a.name.localeCompare(b.name, 'tr')))
+    return created
+  }
+
+  async function runBulk(action: 'trash' | 'archive' | 'read' | 'unread' | 'move', labelId?: string) {
+    const ids = Array.from(checkedIds)
+    if (ids.length === 0) return
+    setBulkBusy(true)
+    try {
+      const r = await authFetch('/api/admin/gmail/messages/bulk', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids, action, labelId }),
+      })
+      if (!r.ok) {
+        setMsgError('Toplu işlem başarısız oldu')
+        return
+      }
+      const idSet = new Set(ids)
+      if (action === 'read' || action === 'unread') {
+        const unread = action === 'unread'
+        setMessages((prev) => prev.map((m) => (idSet.has(m.id) ? { ...m, unread } : m)))
+      } else {
+        setMessages((prev) => prev.filter((m) => !idSet.has(m.id)))
+      }
+      setCheckedIds(new Set())
+    } finally {
+      setBulkBusy(false)
+    }
+  }
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -895,11 +1030,23 @@ export default function AdminInboxPage() {
                   </div>
                 ) : (
                   <>
+                    {checkedIds.size > 0 && (
+                      <BulkBar
+                        count={checkedIds.size}
+                        labels={labels}
+                        busy={bulkBusy}
+                        onClear={() => setCheckedIds(new Set())}
+                        onAct={(action, labelId) => void runBulk(action, labelId)}
+                        onCreateLabel={createLabel}
+                      />
+                    )}
                     {messages.map(msg => (
                       <MessageRow
                         key={msg.id}
                         msg={msg}
                         selected={msg.id === selectedId}
+                        checked={checkedIds.has(msg.id)}
+                        onToggle={() => toggleChecked(msg.id)}
                         onClick={() => openMessage(msg)}
                       />
                     ))}

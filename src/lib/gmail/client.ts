@@ -243,3 +243,31 @@ export async function getMessageHeaders(
     threadId: msg.threadId,
   }
 }
+
+export async function batchModifyMessages(
+  accessToken: string,
+  messageIds: string[],
+  change: { addLabelIds?: string[]; removeLabelIds?: string[] },
+): Promise<void> {
+  const ids = messageIds.filter((id) => /^[a-zA-Z0-9_-]+$/.test(id))
+  if (ids.length === 0) return
+  await gmailFetch('/messages/batchModify', accessToken, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ids, ...change }),
+  })
+}
+
+export async function listLabels(accessToken: string): Promise<{ id: string; name: string; type: string }[]> {
+  const data = await gmailFetch('/labels', accessToken)
+  return ((data.labels ?? []) as { id: string; name: string; type: string }[]).map((l) => ({ id: l.id, name: l.name, type: l.type }))
+}
+
+export async function createLabel(accessToken: string, name: string): Promise<{ id: string; name: string }> {
+  const data = await gmailFetch('/labels', accessToken, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, labelListVisibility: 'labelShow', messageListVisibility: 'show' }),
+  })
+  return { id: String(data.id), name: String(data.name) }
+}

@@ -10,7 +10,7 @@ import { getAdminFirestore } from '@/lib/firebase/admin'
 import { Collections } from '@/lib/firebase/collections'
 import { encrypt, decrypt } from '@/lib/gmail/crypto'
 import { refreshAccessToken } from '@/lib/gmail/oauth'
-import { listInboxMessages, getMessage, getInboxLabelStats, markMessageRead, markMessageUnread, trashMessage as clientTrash, archiveMessage as clientArchive, setStarred as clientSetStarred, sendEmail, getMessageHeaders, type SendEmailParams } from '@/lib/gmail/client'
+import { listInboxMessages, getMessage, getInboxLabelStats, markMessageRead, markMessageUnread, trashMessage as clientTrash, archiveMessage as clientArchive, setStarred as clientSetStarred, sendEmail, getMessageHeaders, batchModifyMessages, listLabels, createLabel, type SendEmailParams } from '@/lib/gmail/client'
 import { hasGmailModifyScope } from '@/lib/gmail/scopes'
 import { GmailError, normalizeGmailError } from '@/lib/gmail/errors'
 import type { GmailIntegration, GmailMessageSummary, GmailMessageDetail } from '@/lib/gmail/types'
@@ -224,4 +224,32 @@ export async function setGmailStarred(messageId: string, starred: boolean): Prom
     throw new GmailError('INSUFFICIENT_SCOPE', { detail: 'missing_gmail_modify' })
   }
   await withRetryOn401((token) => clientSetStarred(token, messageId, starred))
+}
+
+export type BulkMailAction = 'trash' | 'archive' | 'read' | 'unread' | 'move'
+
+export async function bulkModifyGmailMessages(
+  messageIds: string[],
+  action: BulkMailAction,
+  labelId?: string,
+): Promise<void> {
+  const integration = await getIntegration()
+  if (integration && !hasGmailModifyScope(integration.scope)) {
+    throw new GmailError('INSUFFICIENT_SCOPE', { detail: 'missing_gmail_modify' })
+  }
+  const change =
+    action === 'trash' ? { addLabelIds: ['TRASH'], removeLabelIds: ['INBOX'] }
+    : action === 'archive' ? { removeLabelIds: ['INBOX'] }
+    : action === 'read' ? { removeLabelIds: ['UNREAD'] }
+    : action === 'unread' ? { addLabelIds: ['UNREAD'] }
+    : { addLabelIds: [labelId ?? ''], removeLabelIds: ['INBOX'] }
+  await withRetryOn401((token) => batchModifyMessages(token, messageIds, change))
+}
+
+export async function listGmailLabels(): Promise<{ id: string; name: string; type: string }[]> {
+  return withRetryOn401((token) => listLabels(token))
+}
+
+export async function createGmailLabel(name: string): Promise<{ id: string; name: string }> {
+  return withRetryOn401((token) => createLabel(token, name))
 }
