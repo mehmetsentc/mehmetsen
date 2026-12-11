@@ -1,6 +1,7 @@
 /** Firestore collection names — shared by client and Admin SDK (no Firebase imports). */
 export const Collections = {
   USERS:      'users',
+  READING_STATS: 'readingStats',
   POSTS:      'posts',
   NEWS:       'news',
   NEWS_DRAFTS: 'newsDrafts',

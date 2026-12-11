@@ -91,6 +91,7 @@ export const ROUTES = {
   SETTINGS_PRIVACY_POLICY: '/ayarlar/gizlilik-politikasi',
   SETTINGS_PROFILE: '/ayarlar/profil',
   SETTINGS_ACCOUNT_DELETE: '/ayarlar/hesap/sil',
+  SETTINGS_ACCOUNT_SECURITY: '/ayarlar/hesap/guvenlik',
   FEED_CONTENT_POLICY: '/feed/kurallar',
   SITE_MAP: '/site-haritasi',
   /** City tenant routes (served on city subdomains) */

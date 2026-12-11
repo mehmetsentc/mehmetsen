@@ -142,40 +142,40 @@ export function ProfileBadges({ user, showLocked = true }: ProfileBadgesProps) {
         </div>
       </CardHeader>
       <CardBody>
-        <div className="grid grid-cols-4 gap-2.5 sm:gap-3 md:grid-cols-4 lg:grid-cols-8">
+        <ul className="space-y-2">
           {visible.map((a, i) => {
             const cls = ACCENT_CLS[a.accent]
             return (
-              <motion.div
+              <motion.li
                 key={a.id}
-                initial={{ opacity: 0, y: 8 }}
+                initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.32, delay: i * 0.04, ease: [0.16, 1, 0.3, 1] }}
-                className="group relative flex flex-col items-center text-center"
-                title={a.description}
+                transition={{ duration: 0.28, delay: i * 0.03, ease: [0.16, 1, 0.3, 1] }}
+                className="flex items-start gap-3 rounded-xl p-2"
               >
                 <div
                   className={cn(
-                    'flex h-12 w-12 items-center justify-center rounded-2xl ring-1 transition-all',
+                    'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ring-1',
                     a.earned
                       ? `${cls.bg} ${cls.fg} ${cls.ring}`
-                      : 'bg-bg-subtle text-text-muted ring-border opacity-50 grayscale'
+                      : 'bg-bg-subtle text-text-muted ring-border grayscale'
                   )}
                 >
                   <a.icon className="h-5 w-5" />
                 </div>
-                <span
-                  className={cn(
-                    'mt-1.5 line-clamp-1 text-2xs font-semibold',
-                    a.earned ? 'text-text-secondary' : 'text-text-muted'
-                  )}
-                >
-                  {a.label}
-                </span>
-              </motion.div>
+                <div className="min-w-0 flex-1">
+                  <p className={cn('text-sm font-semibold', a.earned ? 'text-text-primary' : 'text-text-muted')}>
+                    {a.label}
+                    <span className="ml-2 text-2xs font-bold uppercase tracking-wider">
+                      {a.earned ? <span className="text-success">Kazanıldı</span> : <span className="text-text-tertiary">Kilitli</span>}
+                    </span>
+                  </p>
+                  <p className="mt-0.5 text-xs text-text-tertiary">{a.description}</p>
+                </div>
+              </motion.li>
             )
           })}
-        </div>
+        </ul>
       </CardBody>
     </Card>
   )

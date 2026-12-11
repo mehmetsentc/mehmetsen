@@ -463,6 +463,10 @@ service cloud.firestore {
     match /accountCenterState/{id} {
       allow read, write: if false;
     }
+    match /readingStats/{uid} {
+      allow read, write: if false;
+    }
+
     match /accountCenterReplies/{id} {
       allow read, write: if false;
     }

@@ -9,6 +9,7 @@ import { ProfileTabs } from './ProfileTabs'
 import { ProfileCompleteModal } from './ProfileCompleteModal'
 import { ProfileBadges } from './ProfileBadges'
 import { ProfileReadingStats } from './ProfileReadingStats'
+import { ProfileTopBar } from './ProfileTopBar'
 import { ProfileAboutCard } from './platform/ProfileAboutCard'
 import { ProfilePageSkeleton } from './platform/ProfilePageSkeleton'
 import { ROUTES } from '@/constants/routes'
@@ -84,6 +85,8 @@ export function ProfilePageClient({
   return (
     <div className="profile-page-shell w-full pb-[calc(var(--mobile-nav-pill-h,3rem)+var(--mobile-nav-float-gap,1.15rem)+env(safe-area-inset-bottom,0px)+1.5rem)]" data-profile-view={isOwnProfile ? 'own' : 'user'}>
       {isOwnProfile && authUser && <ProfileCompleteModal user={authUser} />}
+
+      <ProfileTopBar isOwnProfile={isOwnProfile} />
 
       <div className={isOwnProfile || about ? 'lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start lg:gap-8' : undefined}>
         <div className="min-w-0">

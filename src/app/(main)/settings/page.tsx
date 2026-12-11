@@ -241,6 +241,11 @@ export default function SettingsPage() {
       {user && (
         <SettingsSection title="Oturum" className="settings-hub-span">
           <SettingsItem
+            label="Hesap ve güvenlik"
+            description="Şifre, giriş yöntemleri ve şifre sıfırlama"
+            href={ROUTES.SETTINGS_ACCOUNT_SECURITY}
+          />
+          <SettingsItem
             label="Çıkış yap"
             onClick={handleLogout}
             destructive

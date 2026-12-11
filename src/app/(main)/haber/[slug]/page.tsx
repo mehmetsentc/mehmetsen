@@ -5,6 +5,7 @@ import { ArticleCopyGuard } from '@/components/news/ArticleCopyGuard'
 import { ArticlePageChrome } from '@/components/news/ArticlePageChrome'
 import { NewsArticleStatic } from '@/components/news/NewsArticleStatic'
 import { NewsArticleInteractive } from '@/components/news/NewsArticleInteractive'
+import { ArticleReadTracker } from '@/components/news/ArticleReadTracker'
 import {
   buildNewsArticleJsonLd,
   buildNewsBreadcrumbJsonLd,
@@ -273,6 +274,7 @@ export default async function NewsDetailPage({ params }: PageProps) {
         }
       />
       <NewsArticleInteractive post={post} />
+      <ArticleReadTracker postId={post.id} />
     </>
   )
 }

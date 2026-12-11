@@ -1,135 +1,81 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { BookOpen, Bookmark, Heart, Clock } from 'lucide-react'
+import { BookOpen, Clock } from 'lucide-react'
 import { Card, CardHeader, CardTitle, CardBody } from '@/components/ui/Card'
-import { cn } from '@/lib/utils'
+import { fetchReadingStats, type ReadingStatsSummary } from '@/lib/profile/readingStatsClient'
 
 interface ProfileReadingStatsProps {
   userId: string
-  /** Şu an profilini gezen kullanıcı kendi mi? (yalnız own profile'da göster) */
+  /** Yalnız kendi profilde gösterilir; çağıran taraf kontrol eder. */
   isOwnProfile: boolean
 }
 
-interface ReadingStats {
-  articlesRead: number
-  saved: number
-  liked: number
-  minutesRead: number
-}
-
-const STORAGE_KEY = 'nahaber:reading-stats'
-
 /**
- * ProfileReadingStats — F5
- *
- * Sadece kullanıcının kendi profilinde görünür okuma istatistikleri kartı.
- * Veri kaynağı: localStorage'a yazılan event'ler (`incrementReadingStat()`).
- *
- * Her haber detay sayfasında `incrementReadingStat('articlesRead', minutes)`
- * çağrısı yapıldığında sayaçlar artar. Bu sayım eski cihaz/oturumlardan
- * gelmez ama Instagram-tarzı bir "kendi okuma alışkanlığını gör" deneyimi
- * için yeterli.
- *
- * Gelecekte readingService ile sunucu tarafında persist edilebilir.
+ * Kendi profilde okuma özeti. Veri `readingStats/{uid}` içinde, haber detayında
+ * `ArticleReadTracker` tarafından yazılır.
  */
 export function ProfileReadingStats({ userId, isOwnProfile }: ProfileReadingStatsProps) {
-  const [stats, setStats] = useState<ReadingStats | null>(null)
+  const [stats, setStats] = useState<ReadingStatsSummary | null>(null)
+  const [failed, setFailed] = useState(false)
 
   useEffect(() => {
     if (!isOwnProfile) return
-    try {
-      const raw = localStorage.getItem(`${STORAGE_KEY}:${userId}`)
-      if (raw) {
-        setStats(JSON.parse(raw) as ReadingStats)
-      } else {
-        setStats({ articlesRead: 0, saved: 0, liked: 0, minutesRead: 0 })
-      }
-    } catch {
-      setStats({ articlesRead: 0, saved: 0, liked: 0, minutesRead: 0 })
+    let live = true
+    void fetchReadingStats().then((s) => {
+      if (!live) return
+      if (s) setStats(s)
+      else setFailed(true)
+    })
+    return () => {
+      live = false
     }
   }, [userId, isOwnProfile])
 
-  if (!isOwnProfile || !stats) return null
+  if (!isOwnProfile) return null
 
-  const cards: Array<{
-    icon: typeof BookOpen
-    label: string
-    value: number
-    suffix?: string
-    accentBg: string
-    accentFg: string
-  }> = [
-    { icon: BookOpen,  label: 'Okunan',     value: stats.articlesRead, accentBg: 'bg-brand-500/10',     accentFg: 'text-brand-500' },
-    { icon: Clock,     label: 'Dakika',     value: stats.minutesRead,  accentBg: 'bg-info/10',          accentFg: 'text-info' },
-    { icon: Heart,     label: 'Beğenilen',  value: stats.liked,        accentBg: 'bg-danger/10',        accentFg: 'text-danger' },
-    { icon: Bookmark,  label: 'Kaydedilen', value: stats.saved,        accentBg: 'bg-warning/10',       accentFg: 'text-warning' },
-  ]
+  const empty = stats !== null && stats.articlesRead === 0 && stats.minutesRead === 0
 
   return (
     <Card surface="elevated" radius="2xl">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <BookOpen className="h-5 w-5 text-brand-500" />
-          Okuma İstatistikleri
+          Okuma özetin
         </CardTitle>
       </CardHeader>
       <CardBody>
-        <div className="grid grid-cols-2 gap-3 sm:gap-3 md:grid-cols-4">
-          {cards.map((c) => (
-            <div
-              key={c.label}
-              className="flex flex-col items-center gap-1.5 rounded-xl bg-bg-subtle/60 px-2 py-3 text-center"
-            >
-              <span
-                className={cn(
-                  'flex h-8 w-8 items-center justify-center rounded-lg',
-                  c.accentBg,
-                  c.accentFg
-                )}
-              >
-                <c.icon className="h-4 w-4" />
+        {failed ? (
+          <p className="text-sm text-text-tertiary">Okuma özeti şu an yüklenemedi.</p>
+        ) : !stats ? (
+          <p className="text-sm text-text-tertiary">Yükleniyor…</p>
+        ) : empty ? (
+          <p className="text-sm text-text-tertiary">
+            Henüz okuma kaydın yok. Haber okudukça burada görünecek.
+          </p>
+        ) : (
+          <div className="grid grid-cols-2 gap-3">
+            <div className="flex flex-col items-center gap-1.5 rounded-xl bg-bg-subtle/60 px-2 py-3 text-center">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-500/10 text-brand-500">
+                <BookOpen className="h-4 w-4" />
               </span>
               <span className="text-lg font-black tabular-nums text-text-primary">
-                {c.value.toLocaleString('tr-TR')}
+                {stats.articlesRead.toLocaleString('tr-TR')}
               </span>
-              <span className="text-2xs font-medium text-text-tertiary">{c.label}</span>
+              <span className="text-2xs font-medium text-text-tertiary">Okunan haber</span>
             </div>
-          ))}
-        </div>
-        <p className="mt-3 text-2xs text-text-tertiary">
-          Bu istatistikler tarayıcına özeldir. Yakında bulutta senkronlanacak.
-        </p>
+            <div className="flex flex-col items-center gap-1.5 rounded-xl bg-bg-subtle/60 px-2 py-3 text-center">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-info/10 text-info">
+                <Clock className="h-4 w-4" />
+              </span>
+              <span className="text-lg font-black tabular-nums text-text-primary">
+                {stats.minutesRead.toLocaleString('tr-TR')}
+              </span>
+              <span className="text-2xs font-medium text-text-tertiary">Okuma dakikası</span>
+            </div>
+          </div>
+        )}
       </CardBody>
     </Card>
   )
-}
-
-/**
- * Reading stats tracker — haber detay sayfası okunduğunda çağrılır.
- *
- * @example
- *   useEffect(() => {
- *     incrementReadingStat(user?.uid, 'articlesRead', 1)
- *     incrementReadingStat(user?.uid, 'minutesRead', readingTimeMinutes)
- *   }, [post.id])
- */
-export function incrementReadingStat(
-  userId: string | null | undefined,
-  field: keyof ReadingStats,
-  amount = 1
-): void {
-  if (!userId) return
-  if (typeof window === 'undefined') return
-  try {
-    const key = `${STORAGE_KEY}:${userId}`
-    const raw = localStorage.getItem(key)
-    const current: ReadingStats = raw
-      ? (JSON.parse(raw) as ReadingStats)
-      : { articlesRead: 0, saved: 0, liked: 0, minutesRead: 0 }
-    current[field] = (current[field] ?? 0) + amount
-    localStorage.setItem(key, JSON.stringify(current))
-  } catch {
-    /* ignore */
-  }
 }

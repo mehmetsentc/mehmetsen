@@ -3,7 +3,9 @@
 import { useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import type { User } from '@/types/user'
+import Link from 'next/link'
 import { Avatar } from '@/components/ui/Avatar'
+import { ROUTES } from '@/constants/routes'
 import { FollowButton } from './FollowButton'
 import { MessageButton } from '@/components/messages/MessageButton'
 import { AvatarPickerSheet } from './AvatarPickerSheet'
@@ -176,7 +178,22 @@ export function ProfileHeader({
                   </h1>
                   <p className="truncate text-sm text-[rgb(var(--color-muted))]">@{user.username}</p>
                 </div>
-                {isOwnProfile ? null : (
+                {isOwnProfile ? (
+                  <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
+                    <Link
+                      href={ROUTES.SETTINGS_PROFILE}
+                      className="inline-flex min-h-9 items-center rounded-lg border border-[rgb(var(--color-border))] px-4 text-sm font-semibold text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]"
+                    >
+                      Profili düzenle
+                    </Link>
+                    <Link
+                      href={ROUTES.SETTINGS}
+                      className="inline-flex min-h-9 items-center rounded-lg border border-[rgb(var(--color-border))] px-4 text-sm font-semibold text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]"
+                    >
+                      Ayarlar
+                    </Link>
+                  </div>
+                ) : (
                   <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
                     <MessageButton targetUser={user} />
                     <FollowButton
