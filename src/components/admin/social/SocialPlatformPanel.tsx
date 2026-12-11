@@ -10,6 +10,7 @@ import type { SocialAccountStat } from '@/app/api/admin/social-platform-stats/ro
 
 const API = '/api/admin/social-platform-stats'
 const WEBHOOK_REGISTER_API = '/api/admin/meta-webhook-register'
+const ASSIGN_CITY_API = '/api/admin/social-platform-assign-city'
 
 async function fetchStats(): Promise<{ accounts: SocialAccountStat[]; webhookConfigured: boolean }> {
   const token = (await auth.currentUser?.getIdToken()) ?? ''
@@ -59,12 +60,29 @@ async function registerWebhook(): Promise<void> {
   throw new Error(failed.map((r) => `${r.object}: ${r.error}`).join(' | '))
 }
 
+type AssignRow = { id: string; username: string; platform: string; citySlug: string }
+type AssignPreview = { dryRun: boolean; matched: AssignRow[]; unmatched: { id: string; username: string | null; platform: string }[] }
+
+async function runAssignCity(dryRun: boolean): Promise<AssignPreview> {
+  const token = (await auth.currentUser?.getIdToken()) ?? ''
+  const res = await fetch(ASSIGN_CITY_API, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ dryRun }),
+  })
+  const d = (await res.json().catch(() => ({}))) as Partial<AssignPreview> & { error?: string }
+  if (!res.ok || !d.matched) throw new Error(d.error ?? 'İl eşleme başarısız')
+  return d as AssignPreview
+}
+
 export function SocialPlatformPanel() {
   const [data, setData] = useState<{ accounts: SocialAccountStat[]; webhookConfigured: boolean } | null>(null)
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState<'all' | 'pending'>('all')
   const [query, setQuery] = useState('')
   const [registering, setRegistering] = useState(false)
+  const [assignPreview, setAssignPreview] = useState<AssignPreview | null>(null)
+  const [assigning, setAssigning] = useState(false)
 
   const load = () => {
     setLoading(true)
@@ -72,6 +90,26 @@ export function SocialPlatformPanel() {
       .then(setData)
       .catch((e: Error) => toast.error(e.message))
       .finally(() => setLoading(false))
+  }
+
+  const previewAssign = () => {
+    setAssigning(true)
+    runAssignCity(true)
+      .then(setAssignPreview)
+      .catch((e: Error) => toast.error(e.message))
+      .finally(() => setAssigning(false))
+  }
+
+  const applyAssign = () => {
+    setAssigning(true)
+    runAssignCity(false)
+      .then((r) => {
+        toast.success(`${r.matched.length} hesaba il atandı`)
+        setAssignPreview(null)
+        load()
+      })
+      .catch((e: Error) => toast.error(e.message))
+      .finally(() => setAssigning(false))
   }
 
   const handleRegisterWebhook = () => {
@@ -151,7 +189,52 @@ export function SocialPlatformPanel() {
           {registering ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Webhook className="h-4 w-4" aria-hidden />}
           Webhook Kayıt
         </button>
+        <button
+          type="button"
+          onClick={previewAssign}
+          disabled={assigning}
+          title="Merkez hesaplara kullanıcı adından il ata (önce önizleme)"
+          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-sm font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
+        >
+          {assigning && !assignPreview ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+          İlleri eşle
+        </button>
       </div>
+
+      {assignPreview && (
+        <div className="mb-4 rounded-xl border border-emerald-200 bg-white p-4 text-sm shadow-sm">
+          <p className="font-semibold text-slate-900">
+            {assignPreview.matched.length} hesap ile eşleşti · {assignPreview.unmatched.length} hesap Merkez olarak kalacak
+          </p>
+          <p className="mt-1 text-xs text-slate-500">Yalnız önizleme — henüz hiçbir kayıt değişmedi.</p>
+          <ul className="mt-3 max-h-64 space-y-1 overflow-y-auto text-xs text-slate-700">
+            {assignPreview.matched.map((r) => (
+              <li key={r.id} className="flex justify-between gap-2 border-b border-slate-100 py-1">
+                <span className="truncate">@{r.username}</span>
+                <span className="shrink-0 font-semibold text-emerald-800">{r.citySlug}</span>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-3 flex gap-2">
+            <button
+              type="button"
+              onClick={applyAssign}
+              disabled={assigning || assignPreview.matched.length === 0}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+            >
+              {assigning ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+              {assignPreview.matched.length} hesaba uygula
+            </button>
+            <button
+              type="button"
+              onClick={() => setAssignPreview(null)}
+              className="min-h-[40px] rounded-lg border border-slate-200 bg-white px-4 text-sm text-slate-700 hover:bg-slate-50"
+            >
+              Vazgeç
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Yükleniyor */}
       {loading && !data && (
