@@ -12,7 +12,8 @@ import { encrypt, decrypt } from '@/lib/gmail/crypto'
 import { refreshAccessToken } from '@/lib/gmail/oauth'
 import { listInboxMessages, getMessage, getInboxLabelStats, markMessageRead, markMessageUnread, trashMessage as clientTrash, archiveMessage as clientArchive, setStarred as clientSetStarred, sendEmail, getMessageHeaders, batchModifyMessages, listLabels, createLabel, type SendEmailParams } from '@/lib/gmail/client'
 import { hasGmailModifyScope } from '@/lib/gmail/scopes'
-import { GmailError, normalizeGmailError } from '@/lib/gmail/errors'
+import { GmailError, normalizeGmailError, type GmailErrorCode } from '@/lib/gmail/errors'
+import { bulkChange, chunkIds, runLimited, TRASH_CONCURRENCY, type BulkAction } from '@/lib/gmail/bulk'
 import type { GmailIntegration, GmailMessageSummary, GmailMessageDetail } from '@/lib/gmail/types'
 
 const INTEGRATION_DOC = 'gmail_bilgi'
@@ -226,24 +227,49 @@ export async function setGmailStarred(messageId: string, starred: boolean): Prom
   await withRetryOn401((token) => clientSetStarred(token, messageId, starred))
 }
 
-export type BulkMailAction = 'trash' | 'archive' | 'read' | 'unread' | 'move'
+export interface BulkMailResult {
+  succeededIds: string[]
+  failedIds: string[]
+  errorCode?: GmailErrorCode
+}
 
 export async function bulkModifyGmailMessages(
   messageIds: string[],
-  action: BulkMailAction,
+  action: BulkAction,
   labelId?: string,
-): Promise<void> {
+): Promise<BulkMailResult> {
   const integration = await getIntegration()
   if (integration && !hasGmailModifyScope(integration.scope)) {
     throw new GmailError('INSUFFICIENT_SCOPE', { detail: 'missing_gmail_modify' })
   }
-  const change =
-    action === 'trash' ? { addLabelIds: ['TRASH'], removeLabelIds: ['INBOX'] }
-    : action === 'archive' ? { removeLabelIds: ['INBOX'] }
-    : action === 'read' ? { removeLabelIds: ['UNREAD'] }
-    : action === 'unread' ? { addLabelIds: ['UNREAD'] }
-    : { addLabelIds: [labelId ?? ''], removeLabelIds: ['INBOX'] }
-  await withRetryOn401((token) => batchModifyMessages(token, messageIds, change))
+  const succeededIds: string[] = []
+  const failedIds: string[] = []
+  let errorCode: GmailErrorCode | undefined
+  const change = bulkChange(action, labelId)
+
+  if (change === null) {
+    const results = await runLimited(messageIds, TRASH_CONCURRENCY, (id) =>
+      withRetryOn401((token) => clientTrash(token, id)),
+    )
+    results.forEach((r, i) => {
+      if (r.status === 'fulfilled') succeededIds.push(messageIds[i])
+      else {
+        failedIds.push(messageIds[i])
+        errorCode ??= normalizeGmailError(r.reason).code
+      }
+    })
+  } else {
+    for (const part of chunkIds(messageIds)) {
+      try {
+        await withRetryOn401((token) => batchModifyMessages(token, part, change))
+        succeededIds.push(...part)
+      } catch (err) {
+        failedIds.push(...part)
+        errorCode ??= normalizeGmailError(err).code
+      }
+    }
+  }
+  return { succeededIds, failedIds, errorCode }
 }
 
 export async function listGmailLabels(): Promise<{ id: string; name: string; type: string }[]> {

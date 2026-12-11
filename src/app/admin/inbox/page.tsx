@@ -620,6 +620,7 @@ export default function AdminInboxPage() {
   const [checkedIds, setCheckedIds] = useState<Set<string>>(new Set())
   const [labels, setLabels] = useState<GmailLabel[]>([])
   const [bulkBusy, setBulkBusy] = useState(false)
+  const [bulkNotice, setBulkNotice] = useState<{ tone: 'ok' | 'warn' | 'error'; text: string } | null>(null)
 
   useEffect(() => {
     let live = true
@@ -647,9 +648,9 @@ export default function AdminInboxPage() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name }),
     })
-    const d = (await r.json().catch(() => ({}))) as { label?: GmailLabel; error?: string }
+    const d = (await r.json().catch(() => ({}))) as { label?: GmailLabel; error?: string; message?: string }
     if (!r.ok || !d.label) {
-      setMsgError(d.error ? `Klasör oluşturulamadı: ${d.error}` : 'Klasör oluşturulamadı')
+      setBulkNotice({ tone: 'error', text: d.message ?? 'Klasör oluşturulamadı' })
       return null
     }
     const created = d.label
@@ -661,24 +662,35 @@ export default function AdminInboxPage() {
     const ids = Array.from(checkedIds)
     if (ids.length === 0) return
     setBulkBusy(true)
+    setBulkNotice(null)
     try {
       const r = await authFetch('/api/admin/gmail/messages/bulk', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ids, action, labelId }),
       })
-      if (!r.ok) {
-        setMsgError('Toplu işlem başarısız oldu')
-        return
+      const d = (await r.json().catch(() => ({}))) as {
+        ok?: boolean; succeededIds?: string[]; message?: string
       }
-      const idSet = new Set(ids)
-      if (action === 'read' || action === 'unread') {
-        const unread = action === 'unread'
-        setMessages((prev) => prev.map((m) => (idSet.has(m.id) ? { ...m, unread } : m)))
-      } else {
-        setMessages((prev) => prev.filter((m) => !idSet.has(m.id)))
+      const done = new Set<string>(d.succeededIds ?? [])
+      if (done.size > 0) {
+        if (action === 'read' || action === 'unread') {
+          const unread = action === 'unread'
+          setMessages((prev) => prev.map((m) => (done.has(m.id) ? { ...m, unread } : m)))
+        } else {
+          setMessages((prev) => prev.filter((m) => !done.has(m.id)))
+        }
       }
-      setCheckedIds(new Set())
+      setCheckedIds((prev) => {
+        const next = new Set<string>()
+        prev.forEach((id) => { if (!done.has(id)) next.add(id) })
+        return next
+      })
+      const text = d.message ?? `Toplu işlem tamamlanamadı (HTTP ${r.status})`
+      if (r.ok && d.ok) setBulkNotice({ tone: 'ok', text })
+      else setBulkNotice({ tone: done.size > 0 ? 'warn' : 'error', text })
+    } catch {
+      setBulkNotice({ tone: 'error', text: 'Bağlantı hatası oluştu. Tekrar deneyin.' })
     } finally {
       setBulkBusy(false)
     }
@@ -1030,6 +1042,20 @@ export default function AdminInboxPage() {
                   </div>
                 ) : (
                   <>
+                    {bulkNotice && (
+                      <div
+                        role="status"
+                        className={cn(
+                          'flex items-start gap-2 border-b border-[rgb(var(--color-border))] px-3 py-2 text-xs',
+                          bulkNotice.tone === 'ok' && 'bg-emerald-50 text-emerald-800',
+                          bulkNotice.tone === 'warn' && 'bg-amber-50 text-amber-800',
+                          bulkNotice.tone === 'error' && 'bg-red-50 text-red-800',
+                        )}
+                      >
+                        <span className="flex-1">{bulkNotice.text}</span>
+                        <button type="button" onClick={() => setBulkNotice(null)} className="shrink-0 font-semibold hover:underline">Kapat</button>
+                      </div>
+                    )}
                     {checkedIds.size > 0 && (
                       <BulkBar
                         count={checkedIds.size}
