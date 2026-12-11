@@ -25,6 +25,7 @@ import {
   type InboxItem,
   type InboxTab,
 } from '@/lib/accountCenter/model'
+import { SocialPlatformPanel } from '@/components/admin/social/SocialPlatformPanel'
 
 // ── API ──────────────────────────────────────────────────────────────────────
 
@@ -134,6 +135,7 @@ export default function HesapMerkeziPage() {
   const [showSettings, setShowSettings] = useState(false)
   const [showAdd, setShowAdd] = useState(false)
   const [mobilePane, setMobilePane] = useState<'accounts' | 'list' | 'detail'>('list')
+  const [topTab, setTopTab] = useState<'nahaber' | 'social'>('nahaber')
 
   const load = useCallback(async () => {
     if (tab === 'posts') return
@@ -210,13 +212,29 @@ export default function HesapMerkeziPage() {
         }
       />
 
-      <div className="flex flex-wrap gap-2 border-b border-slate-200 bg-white px-4 py-2 text-xs font-semibold sm:px-6">
-        <span className="rounded-full bg-red-100 px-2.5 py-1 text-red-800">{totals.c} yorum bekliyor</span>
-        <span className="rounded-full bg-blue-100 px-2.5 py-1 text-blue-800">{totals.m} mesaj bekliyor</span>
-        <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-700">{totals.a} beğeni / takip (özet)</span>
+      {/* Üst sekme */}
+      <div className="flex gap-1 border-b border-slate-200 bg-white px-4 py-2 sm:px-6" role="tablist" aria-label="Hesap merkezi sekmeleri">
+        <button role="tab" aria-selected={topTab === 'nahaber'} type="button" onClick={() => setTopTab('nahaber')} className={cn('min-h-[36px] rounded-lg px-4 text-sm font-semibold transition-colors', topTab === 'nahaber' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100')}>
+          NaHaber Hesapları
+        </button>
+        <button role="tab" aria-selected={topTab === 'social'} type="button" onClick={() => setTopTab('social')} className={cn('min-h-[36px] rounded-lg px-4 text-sm font-semibold transition-colors', topTab === 'social' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100')}>
+          Sosyal Platform
+        </button>
       </div>
 
-      <div className="flex min-h-0 flex-1">
+      {/* Sosyal Platform sekmesi */}
+      {topTab === 'social' && <SocialPlatformPanel />}
+
+      {/* NaHaber Hesapları sekmesi — istatistik çubuğu */}
+      {topTab === 'nahaber' && (
+        <div className="flex flex-wrap gap-2 border-b border-slate-200 bg-white px-4 py-2 text-xs font-semibold sm:px-6">
+          <span className="rounded-full bg-red-100 px-2.5 py-1 text-red-800">{totals.c} yorum bekliyor</span>
+          <span className="rounded-full bg-blue-100 px-2.5 py-1 text-blue-800">{totals.m} mesaj bekliyor</span>
+          <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-700">{totals.a} beğeni / takip (özet)</span>
+        </div>
+      )}
+
+      <div className={cn('flex min-h-0 flex-1', topTab === 'social' && 'hidden')}>
         {/* Accounts */}
         <aside className={cn('w-full shrink-0 flex-col border-r border-slate-200 bg-white md:flex md:w-72', mobilePane === 'accounts' ? 'flex' : 'hidden')}>
           <div className="space-y-2 p-3">

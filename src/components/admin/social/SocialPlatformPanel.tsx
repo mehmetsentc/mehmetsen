@@ -1,0 +1,221 @@
+'use client'
+
+import type { ReactNode } from 'react'
+import { useEffect, useState } from 'react'
+import { ExternalLink, Loader2, MessageSquare, MessagesSquare, AlertTriangle, RefreshCw, Instagram, Facebook } from 'lucide-react'
+import toast from 'react-hot-toast'
+import { auth } from '@/lib/firebase/auth'
+import { cn } from '@/lib/utils'
+import type { SocialAccountStat } from '@/app/api/admin/social-platform-stats/route'
+
+const API = '/api/admin/social-platform-stats'
+
+async function fetchStats(): Promise<{ accounts: SocialAccountStat[]; webhookConfigured: boolean }> {
+  const token = (await auth.currentUser?.getIdToken()) ?? ''
+  const res = await fetch(API, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' })
+  if (!res.ok) {
+    const d = (await res.json().catch(() => ({}))) as { error?: string }
+    throw new Error(d.error ?? 'İstek başarısız')
+  }
+  return res.json() as Promise<{ accounts: SocialAccountStat[]; webhookConfigured: boolean }>
+}
+
+const PLATFORM_ICON: Record<string, ReactNode> = {
+  instagram: <Instagram className="h-4 w-4 text-pink-600" aria-hidden />,
+  facebook: <Facebook className="h-4 w-4 text-blue-600" aria-hidden />,
+}
+const PLATFORM_LABEL: Record<string, string> = {
+  instagram: 'Instagram',
+  facebook: 'Facebook',
+  threads: 'Threads',
+  youtube: 'YouTube',
+  tiktok: 'TikTok',
+}
+const STATUS_TR: Record<string, string> = {
+  active: 'Aktif',
+  paused: 'Duraklatıldı',
+  needs_reauth: 'Yeniden bağlan',
+}
+
+function PlatformIcon({ platform }: { platform: string }) {
+  return PLATFORM_ICON[platform] ?? <span className="text-xs text-slate-400">{platform}</span>
+}
+
+function Badge({ count, variant }: { count: number; variant: 'red' | 'blue' | 'slate' }) {
+  if (!count) return null
+  const cls = variant === 'red' ? 'bg-red-100 text-red-800' : variant === 'blue' ? 'bg-blue-100 text-blue-800' : 'bg-slate-100 text-slate-700'
+  return <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-bold', cls)}>{count}</span>
+}
+
+export function SocialPlatformPanel() {
+  const [data, setData] = useState<{ accounts: SocialAccountStat[]; webhookConfigured: boolean } | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [filter, setFilter] = useState<'all' | 'pending'>('all')
+  const [query, setQuery] = useState('')
+
+  const load = () => {
+    setLoading(true)
+    fetchStats()
+      .then(setData)
+      .catch((e: Error) => toast.error(e.message))
+      .finally(() => setLoading(false))
+  }
+
+  useEffect(load, [])
+
+  const accounts = data?.accounts ?? []
+  const totalPending = accounts.reduce((s, a) => s + a.pendingComments, 0)
+  const totalDMs = accounts.reduce((s, a) => s + a.openDMs, 0)
+
+  const visible = accounts.filter((a) => {
+    if (filter === 'pending' && a.pendingComments === 0 && a.openDMs === 0) return false
+    if (query) {
+      const q = query.toLocaleLowerCase('tr-TR')
+      return (a.username ?? '').toLocaleLowerCase('tr-TR').includes(q) || a.displayName.toLocaleLowerCase('tr-TR').includes(q) || (a.citySlug ?? '').includes(q)
+    }
+    return true
+  })
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-slate-50 p-4 sm:p-6">
+
+      {/* Webhook uyarısı */}
+      {data && !data.webhookConfigured && (
+        <div className="mb-4 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden />
+          <div>
+            <p className="font-semibold text-amber-800">Meta webhook yapılandırılmamış</p>
+            <p className="mt-0.5 text-amber-700">
+              <code className="rounded bg-amber-100 px-1 text-xs">SOCIAL_META_WEBHOOK_VERIFY_TOKEN</code> ortam değişkeni eksik veya kısa. Instagram ve Facebook özel mesajları (DM) gelmez.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* İstatistik çubuğu */}
+      {data && (
+        <div className="mb-4 flex flex-wrap gap-2 text-xs font-semibold">
+          <span className="rounded-full bg-white px-3 py-1.5 text-slate-700 shadow-sm ring-1 ring-slate-200">{accounts.length} hesap</span>
+          {totalPending > 0 && <span className="rounded-full bg-red-100 px-3 py-1.5 text-red-800">{totalPending} bekleyen yorum</span>}
+          {totalDMs > 0 && <span className="rounded-full bg-blue-100 px-3 py-1.5 text-blue-800">{totalDMs} açık DM</span>}
+          {totalPending === 0 && totalDMs === 0 && <span className="rounded-full bg-green-100 px-3 py-1.5 text-green-800">Bekleyen yok</span>}
+        </div>
+      )}
+
+      {/* Araçlar */}
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Hesap ara…"
+          className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
+        />
+        <button
+          type="button"
+          onClick={() => setFilter(filter === 'pending' ? 'all' : 'pending')}
+          className={cn('min-h-[40px] rounded-lg border px-3 text-sm font-semibold', filter === 'pending' ? 'border-red-300 bg-red-50 text-red-800' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50')}
+        >
+          {filter === 'pending' ? 'Tümünü göster' : 'Yalnız bekleyenler'}
+        </button>
+        <button type="button" onClick={load} disabled={loading} className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50" aria-label="Yenile">
+          <RefreshCw className={cn('h-4 w-4', loading && 'animate-spin')} aria-hidden />
+        </button>
+      </div>
+
+      {/* Yükleniyor */}
+      {loading && !data && (
+        <div className="flex items-center justify-center py-20">
+          <Loader2 className="h-6 w-6 animate-spin text-slate-400" />
+        </div>
+      )}
+
+      {/* Hesap kartları */}
+      {!loading && visible.length === 0 && data && (
+        <p className="py-10 text-center text-sm text-slate-500">
+          {filter === 'pending' ? 'Bekleyen yorum veya DM yok.' : 'Hesap bulunamadı.'}
+        </p>
+      )}
+
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        {visible.map((a) => (
+          <div
+            key={a.id}
+            className={cn(
+              'flex flex-col rounded-xl border bg-white p-4 shadow-sm',
+              a.pendingComments > 0 || a.openDMs > 0 ? 'border-slate-300' : 'border-slate-200',
+            )}
+          >
+            {/* Başlık satırı */}
+            <div className="flex items-start gap-2">
+              <div className="mt-0.5 shrink-0">
+                <PlatformIcon platform={a.platform} />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold text-slate-900">
+                  {a.username ? `@${a.username}` : a.displayName}
+                </p>
+                <p className="truncate text-xs text-slate-500">
+                  {PLATFORM_LABEL[a.platform] ?? a.platform}
+                  {a.citySlug ? ` · ${a.citySlug}` : a.central ? ' · Merkez' : ''}
+                </p>
+              </div>
+              {a.status === 'needs_reauth' && (
+                <span className="shrink-0 rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-800">
+                  {STATUS_TR.needs_reauth}
+                </span>
+              )}
+            </div>
+
+            {/* Sayaçlar */}
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <span className={cn('flex items-center gap-1 text-xs', a.pendingComments > 0 ? 'text-red-700' : 'text-slate-400')}>
+                <MessageSquare className="h-3.5 w-3.5" aria-hidden />
+                <Badge count={a.pendingComments} variant="red" />
+                {a.pendingComments === 0 && <span>yorum yok</span>}
+              </span>
+              <span className={cn('flex items-center gap-1 text-xs', a.openDMs > 0 ? 'text-blue-700' : 'text-slate-400')}>
+                <MessagesSquare className="h-3.5 w-3.5" aria-hidden />
+                <Badge count={a.openDMs} variant="blue" />
+                {a.unreadDMs > 0 && <Badge count={a.unreadDMs} variant="blue" />}
+                {a.openDMs === 0 && <span>DM yok</span>}
+              </span>
+            </div>
+
+            {/* Linkler */}
+            {(a.pendingComments > 0 || a.openDMs > 0) && (
+              <div className="mt-3 flex flex-wrap gap-2 border-t border-slate-100 pt-3">
+                {a.pendingComments > 0 && (
+                  <a
+                    href={`/admin/social/comments?accountId=${encodeURIComponent(a.id)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-800 hover:bg-red-100"
+                  >
+                    <ExternalLink className="h-3 w-3" aria-hidden /> Yorumlara git
+                  </a>
+                )}
+                {a.openDMs > 0 && (
+                  <a
+                    href={`/admin/social/inbox`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-800 hover:bg-blue-100"
+                  >
+                    <ExternalLink className="h-3 w-3" aria-hidden /> Gelen kutusuna git
+                  </a>
+                )}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+
+      {/* Veri kaynağı notu */}
+      {data && (
+        <p className="mt-6 text-center text-xs text-slate-400">
+          Yorumlar: NaHaber üzerinden paylaşılan gönderilerin yorumları · Mesajlar: webhook ile gelen DM'ler
+        </p>
+      )}
+    </div>
+  )
+}
