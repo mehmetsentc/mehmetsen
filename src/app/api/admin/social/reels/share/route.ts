@@ -70,7 +70,8 @@ export async function POST(request: Request) {
   // DİL: Türkçe varsayılan; en / ru / de seçilirse video ve açıklama o dilde
   const lang = typeof body.lang === 'string' && /^(en|ru|de)$/.test(body.lang) ? body.lang : null
   // VİDEO TARZI (Aralık 2026): verilmezse / «auto» → AI medya editörü malzemeye göre seçer
-  const style = typeof body.style === 'string' && (body.style === 'kart' || isReelTemplateId(body.style)) ? body.style : null
+  // ORİJİNAL VİDEO: haber videosu değiştirilmeden paylaşılır (render yok)
+  const style = typeof body.style === 'string' && (body.style === 'kart' || body.style === 'orijinal_video' || isReelTemplateId(body.style)) ? body.style : null
   if (!NEWS_RE.test(newsId)) return json({ error: 'newsId gerekli' }, 400)
   const r = await manualTargetsForNews(auth.actor, newsId, [format], Date.now())
   if (!r.ok) return json({ error: r.code, code: r.code }, r.status)

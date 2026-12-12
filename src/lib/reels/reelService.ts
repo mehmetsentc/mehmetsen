@@ -360,6 +360,16 @@ export const REEL_SCRIPT_VERSION = '13'
  * and a photo render (~2–3 min on Vercel) must still fit after an early abort.
  */
 export const VIDEO_RENDER_BUDGET_MS = 420_000
+/** Time kept free at the end of a background job for the photo fallback render. */
+export const PHOTO_FALLBACK_RESERVE_MS = 180_000
+/**
+ * Video budget that still leaves room, inside the job's deadline, for the photo
+ * fallback. Without a deadline (sync callers) the full budget applies.
+ */
+export function videoBudgetMs(deadlineAt: number | undefined, now = Date.now()): number {
+  if (!deadlineAt) return VIDEO_RENDER_BUDGET_MS
+  return Math.max(60_000, Math.min(VIDEO_RENDER_BUDGET_MS, deadlineAt - now - PHOTO_FALLBACK_RESERVE_MS))
+}
 /** ÇİZİM SIRASI: süresi verilmeyen işte sırada en çok bu kadar beklenir */
 export const RENDER_SLOT_MAX_WAIT_MS = 6 * 60_000
 /** Sıradan sonra çizim + yükleme + Instagram işlemesi için ayrılan süre */
@@ -890,6 +900,16 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
   }
   if (opts.dryRun) return { ...base, url: '', reused: false, media: src.mediaAllowed ? (src.videoUrl ? 'video' : src.imageUrl ? 'image' : 'none') : 'none' }
 
+  // ORİJİNAL VİDEO: haber videosu hiçbir işlem görmeden paylaşılır. Render, kodlama ve
+  // seslendirme yok; Vercel'e yük binmez. Yalnız NaHaber depolamasındaki MP4 ve hakkı olan haber.
+  if (opts.template === 'orijinal_video') {
+    const u = src.videoUrl
+    if (!src.mediaAllowed || !u || src.videoOrigin !== 'nahaber' || src.videoHls || !/\.mp4(\?|$)/i.test(u)) {
+      throw new Error('Bu haberde değiştirilmeden paylaşılabilecek MP4 video yok (video hakkı yok ya da NaHaber depolamasında değil).')
+    }
+    return { ...base, url: u, coverUrl: null, reused: true, seconds: 0, media: 'video', engine: 'original' as never }
+  }
+
   // VİDEO EFEKTİ ve ÇIKARTMA: stüdyo seçimi > kategori önerisi > şablon / konu varsayılanı; değişince önbellek yenilenir
   // KONU TEMASI: kar / yağmur / asayiş haberinde şablonun varsayılan efekti yerine konu efekti; editörün seçimi önce gelir
   const topic = topicTheme({ headline: src.headline, summary: src.summary, categoryId: src.categoryId })
@@ -988,7 +1008,7 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
         sceneTmps.push(...sm.tmps)
         if (!sm.list.length) throw new Error('reels: altyazılı haber için görsel / video yok')
         const { renderScenes } = await import('./renderScenes')
-        const out = await renderScenes({ ...reelInput(media), sceneMedia: sm.list, audioMode: tpl.audioMode, sceneLook: tpl.sceneLook })
+        const out = await renderScenes({ ...reelInput(media), sceneMedia: sm.list, audioMode: tpl.audioMode, sceneLook: tpl.sceneLook, montaj: tpl.montaj })
         // not yalnız videolu habere düşülür (yalnız fotoğraflı haberde «videoda ses yok» yanıltıcı)
         if ((tpl.audioMode === 'video_only' || tpl.audioMode === 'video5_then_voice') && !out.usedOriginalSound && sm.list.some((x) => x.kind === 'video')) {
           sceneNote = tpl.audioMode === 'video5_then_voice'
@@ -996,7 +1016,7 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
             : 'Videoda duyulur ses yok; video haber müziğiyle hazırlandı.'
         }
         r = out
-      } else r = await renderReel(reelInput(media), media.kind === 'video' ? { budgetMs: VIDEO_RENDER_BUDGET_MS } : {})
+      } else r = await renderReel(reelInput(media), media.kind === 'video' ? { budgetMs: videoBudgetMs(opts.deadlineAt) } : {})
     } catch (err) {
       if (!(err instanceof Error && err.name === 'RenderBudgetError')) throw err
       console.warn(`[reels] ${newsId}: video render over budget (${err.message}), using photos`)

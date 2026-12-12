@@ -29,6 +29,7 @@ import type { ReelAudioMode } from './reelTemplates'
 import { KONUM_COLORS, resolveKonumPlace } from './konumLook'
 import { jobProgress } from '@/lib/jobs/jobContext'
 import { KONUM_INTRO_SECONDS, buildKonumMap, drawKonumBadge, drawKonumIntro, drawKonumLens } from './konumMap'
+import { chunkIndexAt, drawSourceCard, drawSplitBottom, drawVerticalWatermark, drawWordChunk, wordChunks, type MontajStyle } from './montageLayouts'
 
 export type SceneMedia =
   | { kind: 'video'; path: string; duration: number; hasAudio: boolean; width?: number; height?: number; /** temsili AI klibi (etiketlenir) */ ai?: boolean }
@@ -103,7 +104,7 @@ function peak(a: Float32Array): number {
 }
 
 export async function renderScenes(
-  input: ReelInput & { sceneMedia: SceneMedia[]; audioMode: ReelAudioMode; sceneLook?: 'konum' },
+  input: ReelInput & { sceneMedia: SceneMedia[]; audioMode: ReelAudioMode; sceneLook?: 'konum'; montaj?: MontajStyle; sourceName?: string | null },
   opts: { root?: string } = {},
 ): Promise<ReelResult & { usedOriginalSound: boolean }> {
   const root = opts.root ?? process.cwd()
@@ -278,6 +279,17 @@ export async function renderScenes(
     const lensMap = konum ? buildKonumMap(konum, 2400, 13) : null
     const accent = konumOn ? KONUM_COLORS.coral : RED
     const introEnd = konumOn ? KONUM_INTRO_SECONDS : 0
+    // MONTAJ (Aralık 2026): bölünmüş ekranın alt yarısı için aynı sahne dışındaki ilk fotoğraf
+    const montaj = input.montaj
+    const bottomImgFor = (si: number): Image | null => {
+      const cur = scenes[si]!.media
+      for (let k = 1; k <= scenes.length; k++) {
+        const other = scenes[(si + k) % scenes.length]!.media
+        const hit = other !== cur ? images.get(other) : undefined
+        if (hit) return hit.img as Image
+      }
+      return null
+    }
 
     const { canvas, ctx } = newCanvas()
     const vidCanvas = createCanvas(REEL_W, REEL_H)
@@ -391,13 +403,18 @@ export async function renderScenes(
           drawAiFootageBadge(ctx, fade, SAFE.x - 30, 44 + 84 + 40 + (konumOn && voiced && input.aiVoiceLabel !== false ? 48 : 0))
         }
 
+        // bölünmüş ekran: alt yarı sahne cümlesinden önce çizilir (cümle fotoğrafın üstünde kalsın)
+        if (montaj === 'bolunmus') {
+          const bi = bottomImgFor(si)
+          if (bi) drawSplitBottom(ctx as unknown as SKRSContext2D, bi, 1 + 0.06 * local)
+        }
         // sahne cümlesi: belirir, yukarı kayar; sahne sonunda söner
         // konum: ilk cümle açılış paneli kalkarken gelir
         const tStart = si === 0 && konumOn ? Math.max(sc.start, introEnd - 0.35) : sc.start
         const tin = span(t, tStart + 0.1, tStart + 0.45)
         const tout = si < scenes.length - 1 ? 1 - span(t, sc.start + sc.dur - 0.22, sc.start + sc.dur) : 1
         const a = Math.min(tin, tout)
-        if (a > 0) {
+        if (a > 0 && (!montaj || montaj === 'bolunmus')) {
           ctx.save()
           ctx.globalAlpha = a
           const dy = Math.round(22 * (1 - tin))
@@ -421,6 +438,17 @@ export async function renderScenes(
           ctx.shadowBlur = 0
           ctx.restore()
         }
+      }
+      if (montaj) {
+        const c = ctx as unknown as SKRSContext2D
+        const outA = si < scenes.length - 1 ? 1 - span(t, sc.start + sc.dur - 0.2, sc.start + sc.dur) : 1
+        if (montaj === 'hizli') {
+          const chunks = wordChunks(sc.text)
+          drawWordChunk(c, chunks[chunkIndexAt(chunks.length, local)] ?? '', Math.min(span(t, sc.start + 0.04, sc.start + 0.16), outA))
+        } else if (montaj === 'kaynak') {
+          drawSourceCard(c, sc.text, input.sourceName ?? null, Math.min(span(t, sc.start + 0.1, sc.start + 0.45), outA))
+        }
+        drawVerticalWatermark(c, 0.92)
       }
       if (introMap && t < introEnd) {
         drawKonumIntro(ctx, t, introMap, konum, input.headline, cat, (text, maxW) => wrapLines((x) => ctx.measureText(x).width, text, maxW))

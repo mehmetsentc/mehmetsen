@@ -5,7 +5,6 @@ import Link from 'next/link'
 import { CalendarDays, MapPin, PartyPopper } from 'lucide-react'
 import { SafeNewsImage } from '@/components/news/SafeNewsImage'
 import { useUserLocation } from '@/hooks/useUserLocation'
-import { getLocalEvents, getLocalNews } from '@/lib/news'
 import { FEED_FALLBACK_LOGO } from '@/lib/feedMediaUtils'
 import { newsItemDetailHref } from '@/lib/newsItemUtils'
 import { resolveEventImageUrl, formatEventDayBadge } from '@/lib/eventUtils'
@@ -116,7 +115,11 @@ export function LocalNewsSection() {
     let cancelled = false
     setLoading(true)
 
-    void Promise.all([getLocalNews(citySlug, 6), getLocalEvents(citySlug, 4)])
+    // Firestore modülü yalnızca istemcide, gerektiğinde yüklenir (ana sayfa paketini küçültür).
+    void import('@/lib/news')
+      .then(({ getLocalNews, getLocalEvents }) =>
+        Promise.all([getLocalNews(citySlug, 6), getLocalEvents(citySlug, 4)])
+      )
       .then(([localNews, localEvents]) => {
         if (cancelled) return
         setNews(localNews)

@@ -525,20 +525,23 @@ async function loadWatermark(root: string): Promise<Image | null> {
   }
 }
 
+/** Haber videosu filigranı: NaHaber logosu, marka renkleri, üst bölgede (üst %12–%22 arası) hafifçe süzülür. */
+export const REEL_WATERMARK = { width: 170, opacity: 0.9, topFrac: 0.12, driftPx: 14, periodX: 37, periodY: 53 } as const
+
 export function watermarkPos(t: number, w: number, h: number): { x: number; y: number } {
-  const W = STORY_WATERMARK
+  const W = REEL_WATERMARK
   return {
-    x: (REEL_W - w) / 2 + ((REEL_W - w) / 2 - W.margin) * Math.sin((2 * Math.PI * t) / W.periodX),
-    y: (REEL_H - h) / 2 + ((REEL_H - h) / 2 - W.margin) * Math.sin((2 * Math.PI * t) / W.periodY + 1),
+    x: REEL_W - w - 40 + W.driftPx * Math.sin((2 * Math.PI * t) / W.periodX),
+    y: REEL_H * W.topFrac + W.driftPx * Math.sin((2 * Math.PI * t) / W.periodY + 1),
   }
 }
 
 function drawWatermark(ctx: SKRSContext2D, img: Image, t: number): void {
-  const w = STORY_WATERMARK.width
+  const w = REEL_WATERMARK.width
   const h = Math.round((img.height / img.width) * w)
   const { x, y } = watermarkPos(t, w, h)
   ctx.save()
-  ctx.globalAlpha = STORY_WATERMARK.opacity
+  ctx.globalAlpha = REEL_WATERMARK.opacity
   ctx.drawImage(img, x, y, w, h)
   ctx.restore()
 }

@@ -11,6 +11,7 @@ import {
   Clapperboard,
   Newspaper,
   Loader2,
+  History,
   X,
   AlertCircle,
 } from 'lucide-react'
@@ -29,6 +30,30 @@ import type { SearchResults } from '@/services/searchService'
 import { SafeNewsImage } from '@/components/news/SafeNewsImage'
 
 const TRENDING = ['çanakkale', 'seçim', 'ekonomi', 'spor', 'teknoloji']
+
+const RECENT_SEARCHES_KEY = 'nahaber.recentSearches'
+const RECENT_SEARCHES_MAX = 6
+
+function readRecentSearches(): string[] {
+  if (typeof window === 'undefined') return []
+  try {
+    const raw = window.localStorage.getItem(RECENT_SEARCHES_KEY)
+    const parsed: unknown = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed)
+      ? parsed.filter((x): x is string => typeof x === 'string').slice(0, RECENT_SEARCHES_MAX)
+      : []
+  } catch {
+    return []
+  }
+}
+
+function writeRecentSearches(items: string[]) {
+  try {
+    window.localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(items.slice(0, RECENT_SEARCHES_MAX)))
+  } catch {
+    /* depolama kapalıysa sessizce geç */
+  }
+}
 
 type SearchTab = 'all' | 'news' | 'users' | 'videos' | 'categories'
 
@@ -180,6 +205,10 @@ function SearchPageContent() {
   const initialQ = searchParams.get('q') ?? ''
   const initialTagOnly = searchParams.get('tag') === '1'
   const [tab, setTab] = usePageState<SearchTab>(PAGE_STATE_KEYS.searchTab, 'all')
+  const [recent, setRecent] = useState<string[]>([])
+  useEffect(() => {
+    setRecent(readRecentSearches())
+  }, [])
   const { query, applyQuery, results, loading, error, searched, submit } = useSearch(initialQ, initialTagOnly)
 
   useEffect(() => {
@@ -227,7 +256,13 @@ function SearchPageContent() {
           e.preventDefault()
           submit()
           if (query.trim()) {
-            router.replace(`${ROUTES.SEARCH}?q=${encodeURIComponent(query.trim())}`)
+            const term = query.trim()
+            setRecent((prev) => {
+              const next = [term, ...prev.filter((x) => x !== term)].slice(0, RECENT_SEARCHES_MAX)
+              writeRecentSearches(next)
+              return next
+            })
+            router.replace(`${ROUTES.SEARCH}?q=${encodeURIComponent(term)}`)
           }
         }}
       >
@@ -289,6 +324,33 @@ function SearchPageContent() {
 
       {showDiscover && !loading && (
         <>
+          {recent.length > 0 && (
+            <section className="surface-card-padded">
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <History className="h-4 w-4 text-[rgb(var(--color-muted))]" />
+                  <h2 className="section-heading">Son Aramalar</h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRecent([])
+                    writeRecentSearches([])
+                  }}
+                  className="text-[12px] font-semibold text-[rgb(var(--color-muted))] hover:underline"
+                >
+                  Temizle
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {recent.map((term) => (
+                  <button key={term} type="button" onClick={() => updateQuery(term)} className="tag-pill">
+                    {term}
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
           <section className="surface-card-padded">
             <div className="mb-3 flex items-center gap-2">
               <TrendingUp className="h-4 w-4 text-blue-600 dark:text-blue-400" />

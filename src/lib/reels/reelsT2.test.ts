@@ -54,7 +54,8 @@ describe('REELS-T2 templates', () => {
       expect(p.y).toBeGreaterThanOrEqual(0)
       expect(p.x + 150).toBeLessThanOrEqual(REEL_W)
       expect(p.y + 156).toBeLessThanOrEqual(REEL_H)
-      seen.add(`${Math.round(p.x / 100)}:${Math.round(p.y / 100)}`)
+      // Logo üst bölgede küçük bir yolda süzülür: konum tam değerde farklılaşmalı (yerinde durmaz)
+      seen.add(`${p.x.toFixed(1)}:${p.y.toFixed(1)}`)
     }
     expect(seen.size).toBeGreaterThan(10)
   })

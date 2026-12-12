@@ -8,6 +8,7 @@
 import type { ReelMusic, ReelStyle } from './reelOptions'
 import { sportKind } from './scoreParse'
 import { KALIP_DEFS, KALIP_CAT_LABEL } from './kalipCatalog'
+import type { MontajStyle } from './montageLayouts'
 
 /**
  * - voice_then_video: the presenter tells the story, then the story's own video sound (≤ 12 s)
@@ -44,6 +45,7 @@ export type ReelTemplateId = 'klasik' | 'sahadan' | 'orijinal' | 'daktilo' | 'so
   | 'paparazzi' | 'dizi_tv' | 'sanatci' | 'konser' | 'sinema' | 'tiyatro'
   | 'kure' | 'canli_baglanti' | 'zirve' | 'neler_biliyoruz' | 'turkiye_etkisi' | 'kriz_masasi'
   | 'sektor_panosu' | 'doluluk' | 'yatirim' | 'kalkis_panosu' | 'binis_karti' | 'turistik_tabela' | 'polaroid' | 'gezi_rehberi' | 'retro_afis'
+  | 'montaj_hizli' | 'montaj_bolunmus' | 'montaj_kaynak'
   | `k_${string}`
 
 export type ReelTemplate = {
@@ -58,11 +60,43 @@ export type ReelTemplate = {
   needsVideoAudio: boolean
   /** sahne şablonunun görünümü (yalnız textStyle 'scenes'): 'konum' = «81 İl / Konum» (harita açılışı, plaka, konum merceği) */
   sceneLook?: 'konum'
+  /** MONTAJ (Aralık 2026): hızlı kesim / bölünmüş ekran / kaynak kartı; yalnız textStyle 'scenes' */
+  montaj?: MontajStyle
   /** KALIP: şablon tanımının kimliği (textStyle 'kalip') */
   kalip?: string
 }
 
 export const REEL_TEMPLATES: ReelTemplate[] = [
+  {
+    id: 'montaj_hizli',
+    label: 'Hızlı Kesim + Kelime Altyazı',
+    description: 'Seslendirme yok, haber müziği. Haberin videoları ve fotoğrafları hızlı kesimlerle akar; cümleler 2–3 kelimelik parçalar halinde belirir. Sağ üstte NaHaber.com filigranı.',
+    audioMode: 'music_only',
+    textStyle: 'scenes',
+    music: 'auto',
+    needsVideoAudio: false,
+    montaj: 'hizli',
+  },
+  {
+    id: 'montaj_bolunmus',
+    label: 'Bölünmüş Ekran',
+    description: 'Seslendirme yok, haber müziği. Üst yarıda haberin görüntüsü, alt yarıda başka bir fotoğraf; altta haber cümlesi. Sağ üstte NaHaber.com filigranı.',
+    audioMode: 'music_only',
+    textStyle: 'scenes',
+    music: 'auto',
+    needsVideoAudio: false,
+    montaj: 'bolunmus',
+  },
+  {
+    id: 'montaj_kaynak',
+    label: 'Kaynak Kartı',
+    description: 'Seslendirme yok, haber müziği. Haber cümlesi beyaz alıntı kartında, görüntünün üstünde; kaynak verilmişse kartın altında. Sağ üstte NaHaber.com filigranı.',
+    audioMode: 'music_only',
+    textStyle: 'scenes',
+    music: 'auto',
+    needsVideoAudio: false,
+    montaj: 'kaynak',
+  },
   {
     id: 'standart',
     label: 'Standart Haber',
