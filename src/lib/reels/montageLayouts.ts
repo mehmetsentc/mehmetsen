@@ -12,7 +12,8 @@ import type { Image, SKRSContext2D } from '@napi-rs/canvas'
 import { REEL_H, REEL_W, wrapLines } from './timeline'
 import { FONT_XB, RED, WHITE } from './reelTheme'
 
-export type MontajStyle = 'hizli' | 'bolunmus' | 'kaynak'
+/** sosyal = «Sosyal Haber» (12 Ara): tam ekran video, sola yaslı açılış başlığı, ortalı kelime altyazısı */
+export type MontajStyle = 'hizli' | 'bolunmus' | 'kaynak' | 'sosyal'
 
 /** Dikey filigranın sağ kenardaki yazı tabanı (x) ve üst konumu (y). */
 export const MONTAJ_WM = { x: REEL_W - 66, top: 230, size: 58 } as const
@@ -131,4 +132,48 @@ function roundRect(ctx: SKRSContext2D, x: number, y: number, w: number, h: numbe
   ctx.arcTo(x, y, x + w, y, r)
   ctx.closePath()
   ctx.fill()
+}
+
+/** SOSYAL HABER: açılış başlığı — sola yaslı, kalın beyaz, gölgeli; kutu yok (sağdaki filigrana değmez). */
+export function drawSocialHeadline(ctx: SKRSContext2D, headline: string, alpha: number): void {
+  if (!headline || alpha <= 0) return
+  ctx.save()
+  ctx.globalAlpha = Math.min(1, alpha)
+  let size = 68
+  let lines: string[] = []
+  for (const s of [68, 62, 56]) {
+    size = s
+    ctx.font = `${s}px ${FONT_XB}`
+    lines = wrapLines((x) => ctx.measureText(x).width, headline, REEL_W - 210, 4)
+    if (lines.length <= 3) break
+  }
+  const lh = Math.round(size * 1.18)
+  const bottom = 1440
+  const top = bottom - lines.length * lh
+  ctx.fillStyle = WHITE
+  ctx.textBaseline = 'top'
+  ctx.shadowColor = 'rgba(0,0,0,0.75)'
+  ctx.shadowBlur = 14
+  ctx.shadowOffsetY = 2
+  lines.forEach((l, i) => ctx.fillText(l, 62, top + i * lh))
+  ctx.restore()
+}
+
+/** SOSYAL HABER: anlatım altyazısı — ortalı, kalın beyaz, gölgeli, en çok 2 satır. */
+export function drawSocialChunk(ctx: SKRSContext2D, chunk: string, alpha: number): void {
+  if (!chunk || alpha <= 0) return
+  ctx.save()
+  ctx.globalAlpha = Math.min(1, alpha)
+  ctx.font = `60px ${FONT_XB}`
+  const lines = wrapLines((x) => ctx.measureText(x).width, chunk, REEL_W - 220, 2)
+  const lh = 74
+  const top = 1330
+  ctx.fillStyle = WHITE
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'top'
+  ctx.shadowColor = 'rgba(0,0,0,0.8)'
+  ctx.shadowBlur = 14
+  ctx.shadowOffsetY = 2
+  lines.forEach((l, i) => ctx.fillText(l, REEL_W / 2, top + i * lh))
+  ctx.restore()
 }

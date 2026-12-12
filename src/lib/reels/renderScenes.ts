@@ -29,7 +29,7 @@ import type { ReelAudioMode } from './reelTemplates'
 import { KONUM_COLORS, resolveKonumPlace } from './konumLook'
 import { jobProgress } from '@/lib/jobs/jobContext'
 import { KONUM_INTRO_SECONDS, buildKonumMap, drawKonumBadge, drawKonumIntro, drawKonumLens } from './konumMap'
-import { chunkIndexAt, drawSourceCard, drawSplitBottom, drawVerticalWatermark, drawWordChunk, wordChunks, type MontajStyle } from './montageLayouts'
+import { chunkIndexAt, drawSocialChunk, drawSocialHeadline, drawSourceCard, drawSplitBottom, drawVerticalWatermark, drawWordChunk, wordChunks, type MontajStyle } from './montageLayouts'
 
 export type SceneMedia =
   | { kind: 'video'; path: string; duration: number; hasAudio: boolean; width?: number; height?: number; /** temsili AI klibi (etiketlenir) */ ai?: boolean }
@@ -136,19 +136,40 @@ export async function renderScenes(
     const voiced = !!input.voiceWav && input.audioMode !== 'video_only'
     const tts = voiced ? readWav(input.voiceWav!) : null
     const voiceSec = tts ? tts.data.length / tts.sampleRate : 0
+    // SOSYAL HABER (12 Ara): ilk 10 sn haberin kendi sesi → seslendirme → kısa orijinal ses bölümü → kapanış
+    const sosyal = input.audioMode === 'video10_voice_video'
+    const introWanted = sosyal ? 10 : 5
     let first5: Float32Array | null = null
-    if (input.audioMode === 'video5_then_voice' && tts) {
+    if ((input.audioMode === 'video5_then_voice' || sosyal) && tts) {
       const firstVidSc = planned.find((sc) => input.sceneMedia[sc.media]?.kind === 'video')
       const m = firstVidSc ? input.sceneMedia[firstVidSc.media] : undefined
       if (firstVidSc && m?.kind === 'video' && m.hasAudio) {
-        const a = await clipAudio(ffmpeg, m.path, firstVidSc.offset, 5)
+        const len = Math.max(3, Math.min(introWanted, m.duration - firstVidSc.offset))
+        const a = await clipAudio(ffmpeg, m.path, firstVidSc.offset, len)
         if (a && peak(a) > 0.02) first5 = a
       }
     }
-    const voiceStart = first5 ? 5 : 0
+    const introSec = first5 ? Math.round((first5.length / SR) * 10) / 10 : 0
+    const voiceStart = introSec
     const scenes = voiced
       ? planScenes(sentences, infos, alignScenesToVoice(sentences, voiceStart, voiceSec))
       : planned
+    // SOSYAL HABER: seslendirme bitince videonun kendi sesiyle kısa bölüm (son ~4 sn), sonra kapanış
+    let tailAudio: Float32Array | null = null
+    if (sosyal) {
+      const vi = input.sceneMedia.findIndex((m) => m.kind === 'video' && m.hasAudio)
+      const m = vi >= 0 ? input.sceneMedia[vi] : undefined
+      if (m?.kind === 'video' && m.duration >= 2) {
+        const dur = Math.min(4, m.duration)
+        const offset = Math.max(0, m.duration - dur - 0.3)
+        const a = await clipAudio(ffmpeg, m.path, offset, dur)
+        if (a && peak(a) > 0.02) {
+          tailAudio = a
+          const start = scenes.reduce((sum, x) => sum + x.dur, 0)
+          scenes.push({ text: '', start, dur, media: vi, offset })
+        }
+      }
+    }
     const endStart = scenes.reduce((s, x) => s + x.dur, 0)
     const total = endStart + OUTRO_SECONDS[outro]
     const frames = Math.ceil(total * REEL_FPS)
@@ -175,12 +196,12 @@ export async function renderScenes(
         }
       }
       usedOriginalSound = audible
-    } else if (input.audioMode === 'video5_then_voice' && tts) {
-      // İlk 5 saniye: birinci video sahnesi orijinal ses; sonrası TTS sesi
+    } else if ((input.audioMode === 'video5_then_voice' || sosyal) && tts) {
+      // İlk 5 saniye (Sosyal Haber: 10 sn): birinci video sahnesi orijinal ses; sonrası TTS sesi
       if (first5) {
         audible = true
         const a = first5
-        const dur5 = Math.min(Math.floor(5 * SR), a.length)
+        const dur5 = Math.min(Math.floor(introSec * SR), a.length)
         const fadeOut = Math.floor(0.4 * SR)
         for (let i = 0; i < dur5 && i < n; i++) {
           const g = i > dur5 - fadeOut ? (dur5 - i) / fadeOut : 1
@@ -188,7 +209,7 @@ export async function renderScenes(
         }
       }
       // TTS sesi: 5 sn sonrası (video sesi yoksa hemen başlar); gerekirse 44100 Hz'e örnekleme
-      const delay = audible ? Math.floor(5 * SR) : 0
+      const delay = audible ? Math.floor(introSec * SR) : 0
       const srcLen = tts.data.length
       const dstLen = Math.min(n - delay, Math.round(srcLen * SR / tts.sampleRate))
       const ratio = tts.sampleRate / SR
@@ -201,6 +222,17 @@ export async function renderScenes(
         const fi = audible && i < fadeInSmp ? i / fadeInSmp : 1
         track[delay + i] = (track[delay + i] ?? 0) + v * fi
       }
+      // SOSYAL HABER: kapanıştan önce videonun kendi sesiyle kısa bölüm
+      const tailSc = sosyal && tailAudio ? scenes[scenes.length - 1] : null
+      if (tailSc && tailAudio) {
+        audible = true
+        const at = Math.floor(tailSc.start * SR)
+        const fade = Math.floor(0.25 * SR)
+        for (let i = 0; i < tailAudio.length && at + i < n; i++) {
+          const g = Math.min(1, i / fade, (tailAudio.length - i) / fade)
+          track[at + i] = (track[at + i] ?? 0) + tailAudio[i]! * g
+        }
+      }
       usedOriginalSound = audible
     }
 
@@ -210,7 +242,7 @@ export async function renderScenes(
 
     if (input.audioMode === 'video_only') {
       await fs.writeFile(voicePath, writeWav({ sampleRate: SR, data: audible ? track : new Float32Array(n) }))
-    } else if (input.audioMode === 'video5_then_voice' && input.voiceWav) {
+    } else if ((input.audioMode === 'video5_then_voice' || sosyal) && input.voiceWav) {
       await fs.writeFile(voicePath, writeWav({ sampleRate: SR, data: track }))
     } else if ((input.audioMode === 'voice_then_video' || input.audioMode === 'video_then_voice') && input.voiceWav) {
       await fs.writeFile(voicePath, input.voiceWav)
@@ -270,7 +302,7 @@ export async function renderScenes(
         size = s
         mc.font = `${s}px ${FONT_XB}`
         lines = wrapLines((x) => mc.measureText(x).width, sc.text, TEXT_W - 40, 7)
-        if (lines.length <= 6 && !lines[lines.length - 1]!.endsWith('…')) break
+        if (lines.length <= 6 && !(lines[lines.length - 1] ?? '').endsWith('…')) break
       }
       const lh = Math.round(size * 1.24)
       return { size, lines, lh, top: SAFE.bottom - lines.length * lh }
@@ -346,6 +378,21 @@ export async function renderScenes(
       chromeCache.set(key, c)
       return c
     }
+    let sosyalLayer: Canvas | null = null
+    const sosyalChrome = (): Canvas => {
+      if (sosyalLayer) return sosyalLayer
+      const c = createCanvas(REEL_W, REEL_H)
+      const x = c.getContext('2d')
+      const g = x.createLinearGradient(0, 1050, 0, REEL_H)
+      g.addColorStop(0, 'rgba(0,0,0,0)')
+      g.addColorStop(0.5, 'rgba(0,0,0,0.28)')
+      g.addColorStop(1, 'rgba(0,0,0,0.5)')
+      x.fillStyle = g
+      x.fillRect(0, 1050, REEL_W, REEL_H - 1050)
+      if (voiced && input.aiVoiceLabel !== false) drawAiVoiceBadge(x as unknown as SKRSContext2D)
+      sosyalLayer = c
+      return c
+    }
     // yazı katmanı: kategori etiketi + madde işareti + gölgeli cümle, tam görünür hâlde; karede yalnız saydamlık / kayma
     const textLayers = layouts.map((ly, si) => {
       const y0 = Math.max(0, ly.top - 100)
@@ -389,7 +436,8 @@ export async function renderScenes(
         const m = input.sceneMedia[sc.media]
         if (m?.kind === 'video') {
           curArea = areaFor(m.width ?? 0, m.height ?? 0)
-          frameGen = clipFrames(ffmpeg, m.path, sc.offset, Math.ceil((sc.dur + 0.2) * REEL_FPS), true, curArea)
+          // Sosyal Haber: video ekranı doldurur (kırpılır, flu kutu yok)
+          frameGen = clipFrames(ffmpeg, m.path, sc.offset, Math.ceil((sc.dur + 0.2) * REEL_FPS), montaj !== 'sosyal', curArea)
         }
       }
       ctx.fillStyle = '#05070b'
@@ -430,13 +478,17 @@ export async function renderScenes(
                 // yatay / kare fotoğraf: büyük kutuyu doldurur, odak noktası korunarak kenarlardan hafif kırpılır
                 const z = Math.max(1, ez)
                 const sc2 = Math.max(REEL_W / im.img.width, box.h / im.img.height) * z
-                drawCover(ctx as SKRSContext2D, im.img, 0, box.top, REEL_W, box.h, z, panFor(ef.x, im.img.width, REEL_W / sc2), panFor(ef.y, im.img.height, box.h / sc2))
+                if (montaj === 'sosyal') {
+                  const s3 = Math.max(REEL_W / im.img.width, REEL_H / im.img.height) * z
+                  drawCover(ctx as SKRSContext2D, im.img, 0, 0, REEL_W, REEL_H, z, panFor(ef.x, im.img.width, REEL_W / s3), panFor(ef.y, im.img.height, REEL_H / s3))
+                } else drawCover(ctx as SKRSContext2D, im.img, 0, box.top, REEL_W, box.h, z, panFor(ef.x, im.img.width, REEL_W / sc2), panFor(ef.y, im.img.height, box.h / sc2))
               }
             }
           }
         }
         // üst/alt geçiş + «N» işareti (+ AI ses etiketi): sahne başına hazırlanan katman
-        ctx.drawImage(chromeFor(curArea), 0, 0)
+        // Sosyal Haber: logo / geçiş yok — yalnız alt kısımda hafif koyulaştırma (yazı okunsun); filigran sağ üstte dikey
+        ctx.drawImage(montaj === 'sosyal' ? sosyalChrome() : chromeFor(curArea), 0, 0)
         const ly = layouts[si]!
 
         if (konumOn) {
@@ -474,7 +526,19 @@ export async function renderScenes(
       if (montaj) {
         const c = ctx as unknown as SKRSContext2D
         const outA = si < scenes.length - 1 ? 1 - span(t, sc.start + sc.dur - 0.2, sc.start + sc.dur) : 1
-        if (montaj === 'hizli') {
+        if (montaj === 'sosyal') {
+          if (t < Math.max(voiceStart, 3.5) && t < endStart) {
+            // açılış: haberin kendi sesi duyulurken başlık (sola yaslı, kalın, gölgeli)
+            const tailOut = Math.max(voiceStart, 3.5)
+            drawSocialHeadline(c, input.headline, Math.min(span(t, 0.15, 0.55), 1 - span(t, tailOut - 0.3, tailOut)))
+          } else if (sc.text && t < endStart) {
+            // anlatım: seslendirmeyle eş zamanlı 2–3 kelimelik altyazı (ortalı)
+            const from = Math.max(sc.start, voiceStart)
+            const chunks = wordChunks(sc.text)
+            const lv = Math.max(0, Math.min(1, (t - from) / Math.max(0.5, sc.start + sc.dur - from)))
+            drawSocialChunk(c, chunks[chunkIndexAt(chunks.length, lv)] ?? '', Math.min(span(t, from + 0.02, from + 0.14), outA))
+          }
+        } else if (montaj === 'hizli') {
           const chunks = wordChunks(sc.text)
           drawWordChunk(c, chunks[chunkIndexAt(chunks.length, local)] ?? '', Math.min(span(t, sc.start + 0.04, sc.start + 0.16), outA))
         } else if (montaj === 'kaynak') {

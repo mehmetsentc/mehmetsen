@@ -1010,8 +1010,8 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
         const { renderScenes } = await import('./renderScenes')
         const out = await renderScenes({ ...reelInput(media), sceneMedia: sm.list, audioMode: tpl.audioMode, sceneLook: tpl.sceneLook, montaj: tpl.montaj })
         // not yalnız videolu habere düşülür (yalnız fotoğraflı haberde «videoda ses yok» yanıltıcı)
-        if ((tpl.audioMode === 'video_only' || tpl.audioMode === 'video5_then_voice') && !out.usedOriginalSound && sm.list.some((x) => x.kind === 'video')) {
-          sceneNote = tpl.audioMode === 'video5_then_voice'
+        if ((tpl.audioMode === 'video_only' || tpl.audioMode === 'video5_then_voice' || tpl.audioMode === 'video10_voice_video') && !out.usedOriginalSound && sm.list.some((x) => x.kind === 'video')) {
+          sceneNote = tpl.audioMode === 'video5_then_voice' || tpl.audioMode === 'video10_voice_video'
             ? 'Videoda duyulur ses yok; seslendirme sıfırdan başladı.'
             : 'Videoda duyulur ses yok; video haber müziğiyle hazırlandı.'
         }

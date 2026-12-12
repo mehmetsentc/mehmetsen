@@ -628,7 +628,7 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
     const hasVoiceWav = !!input.voiceWav && input.voiceWav.length > 44
     // SES-SÜRE: «Standart Haber» (5 sn orijinal ses → seslendirme) bu yoldan gelirse seslendirme ölçülsün diye
     // en yakın kipe çevrilir; yoksa ses süresi 0 sayılıp anlatım kesiliyordu.
-    if (mode === 'video5_then_voice') mode = 'video_then_voice'
+    if (mode === 'video5_then_voice' || mode === 'video10_voice_video') mode = 'video_then_voice'
     if (!hasVoiceWav && (mode === 'voice_then_video' || mode === 'video_then_voice')) mode = 'music_only'
     const pm = input.media.kind === 'video' ? await probeMedia(ffmpeg, input.media.path) : null
     const audible = async (from: number, dur: number) =>

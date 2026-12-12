@@ -24,8 +24,9 @@ describe('ŞABLON GALERİSİ', () => {
     expect(filterGallery(GALLERY_ITEMS, '', 'orijinal').every((x) => x.original)).toBe(true)
     expect(ids(filterGallery(GALLERY_ITEMS, '', 'yazisiz'))).toEqual(expect.arrayContaining(['temiz', 'orijinal']))
   })
-  it('önerilen: medya varsa Standart Haber, yoksa kart; «Önerilen» filtresi Otomatik + öneri', () => {
-    expect(suggestedGalleryId({ videos: 1, photos: 0 })).toBe('standart')
+  it('önerilen: videolu → Sosyal Haber, fotoğraflı → Standart Haber, yoksa kart; «Önerilen» filtresi Otomatik + öneri', () => {
+    expect(suggestedGalleryId({ videos: 1, photos: 0 })).toBe('sosyal_haber')
+    expect(suggestedGalleryId({ videos: 0, photos: 3 })).toBe('standart')
     expect(suggestedGalleryId({ videos: 0, photos: 0 })).toBe('kart')
     expect(ids(filterGallery(GALLERY_ITEMS, '', 'onerilen', 'standart')).sort()).toEqual(['auto', 'standart'])
   })

@@ -14,10 +14,14 @@ describe('REELS-T1 templates', () => {
     expect(templateHasVoice(reelTemplate('sahadan'))).toBe(true)
   })
   it('suggests by story type', () => {
-    expect(recommendTemplate({ breaking: true, hasVideo: true })).toBe('sondakika')
+    // 12 Ara 2026: videolu haberde ilk öneri Sosyal Haber (hassas haber hariç)
+    expect(recommendTemplate({ breaking: true, hasVideo: true })).toBe('sosyal_haber')
+    expect(recommendTemplate({ breaking: true })).toBe('sondakika')
+    expect(recommendTemplate({ hasVideo: true, sensitive: true })).toBe('gazete')
     // Aralık 2026: otomatik seçim haber tarzlarına (Akış / Vurgu / Gazete) geçti
-    expect(recommendTemplate({ style: 'spor', hasVideo: true })).toBe('vurgu')
-    expect(recommendTemplate({ hasVideo: true })).toBe('akis')
+    expect(recommendTemplate({ style: 'spor', hasVideo: true })).toBe('sosyal_haber')
+    expect(recommendTemplate({ style: 'spor' })).toBe('vurgu')
+    expect(recommendTemplate({ hasVideo: true })).toBe('sosyal_haber')
     expect(recommendTemplate({ style: 'analiz' })).toBe('gazete')
     expect(recommendTemplate({})).toBe('akis')
   })

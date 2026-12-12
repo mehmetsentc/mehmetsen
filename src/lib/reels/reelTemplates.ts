@@ -16,7 +16,8 @@ import type { MontajStyle } from './montageLayouts'
  * - video_only: no voice-over — the video's original sound only, the story on screen as text
  * - music_only: no voice-over — theme music under on-screen text (photos or muted video)
  */
-export type ReelAudioMode = 'voice_then_video' | 'video_then_voice' | 'video_only' | 'music_only' | 'video5_then_voice'
+/** video10_voice_video = Sosyal Haber: ilk 10 sn videonun kendi sesi → seslendirme → kısa orijinal ses → kapanış */
+export type ReelAudioMode = 'voice_then_video' | 'video_then_voice' | 'video_only' | 'music_only' | 'video5_then_voice' | 'video10_voice_video'
 /**
  * captions = the spoken sentence · typewriter = letters typed one by one · ticker = scrolling news band ·
  * intro = REELS-16: the headline only for the first 3 s, then the clean original video (the story is in the post text) ·
@@ -45,7 +46,7 @@ export type ReelTemplateId = 'klasik' | 'sahadan' | 'orijinal' | 'daktilo' | 'so
   | 'paparazzi' | 'dizi_tv' | 'sanatci' | 'konser' | 'sinema' | 'tiyatro'
   | 'kure' | 'canli_baglanti' | 'zirve' | 'neler_biliyoruz' | 'turkiye_etkisi' | 'kriz_masasi'
   | 'sektor_panosu' | 'doluluk' | 'yatirim' | 'kalkis_panosu' | 'binis_karti' | 'turistik_tabela' | 'polaroid' | 'gezi_rehberi' | 'retro_afis'
-  | 'montaj_hizli' | 'montaj_bolunmus' | 'montaj_kaynak'
+  | 'montaj_hizli' | 'montaj_bolunmus' | 'montaj_kaynak' | 'sosyal_haber'
   | `k_${string}`
 
 export type ReelTemplate = {
@@ -67,6 +68,17 @@ export type ReelTemplate = {
 }
 
 export const REEL_TEMPLATES: ReelTemplate[] = [
+  {
+    // SOSYAL HABER (12 Ara 2026): global haber sitelerinin sosyal video düzeni — videolu haberde ilk öneri
+    id: 'sosyal_haber',
+    label: 'Sosyal Haber (Orijinal Ses + Anlatım)',
+    description: 'Video tam ekran. İlk 10 saniye haberin kendi sesi ve kalın başlık; ardından spiker anlatır, cümleler 2–3 kelimelik altyazıyla akar; anlatım bitince videonun kendi sesiyle kısa bir bölüm ve kapanış. Sağ üstte dikey NaHaber.com.',
+    audioMode: 'video10_voice_video',
+    textStyle: 'scenes',
+    music: 'none',
+    needsVideoAudio: true,
+    montaj: 'sosyal',
+  },
   {
     id: 'montaj_hizli',
     label: 'Hızlı Kesim + Kelime Altyazı',
@@ -724,7 +736,7 @@ export function reelTemplate(id: ReelTemplateId): ReelTemplate {
 
 /** True when the template is made without a voice-over (no TTS is spent). */
 export function templateHasVoice(t: Pick<ReelTemplate, 'audioMode'>): boolean {
-  return t.audioMode === 'voice_then_video' || t.audioMode === 'video_then_voice' || t.audioMode === 'video5_then_voice'
+  return t.audioMode === 'voice_then_video' || t.audioMode === 'video_then_voice' || t.audioMode === 'video5_then_voice' || t.audioMode === 'video10_voice_video'
 }
 
 /**
@@ -733,6 +745,7 @@ export function templateHasVoice(t: Pick<ReelTemplate, 'audioMode'>): boolean {
  * diğer (gündem, asayiş, dünya, yerel) → Akış.
  */
 export function recommendTemplate(s: { breaking?: boolean; style?: ReelStyle | null; hasVideo?: boolean; categoryId?: string | null; sensitive?: boolean }): ReelTemplateId {
+  if (s.hasVideo && !s.sensitive) return 'sosyal_haber'
   if (s.breaking) return 'sondakika'
   const c = (s.categoryId ?? '').toLocaleLowerCase('tr').replace(/ğ/g, 'g').replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/ç/g, 'c')
   if (s.sensitive) return 'gazete'
@@ -752,6 +765,8 @@ export function fallbackTemplate(id: ReelTemplateId): ReelTemplateId {
   if (id === 'spor') return 'standart'
   if (id === 'orijinal') return 'daktilo'
   if (id === 'altyazili_orijinal') return 'altyazili'
+  // Sosyal Haber: videoda duyulur ses yoksa seslendirmeli Standart Haber
+  if (id === 'sosyal_haber') return 'standart'
   // temiz_orijinal stays clean and without voice-over (photos, no text) when there is no video
   return id
 }
@@ -806,6 +821,8 @@ export function defaultTemplateFor(s: { videos: number; photos: number; sensitiv
   const sport = /spor|futbol|basketbol|voleybol|tenis|formula/.test(c)
   const pick = (template: ReelTemplateId | 'kart', music: 'on' | 'off' = 'on', neutralMedia = false): DefaultTemplateChoice => ({ template, music, neutralMedia })
   if (s.sensitive) return pick('kart', 'off', true)
+  // SOSYAL HABER (12 Ara 2026): videolu haberde ilk öneri — haberin kendi sesi + anlatım + kendi sesi
+  if (s.videos > 0) return pick('sosyal_haber', 'off')
   // SPOR FLAŞ (Aralık 2026): son dakika spor haberi «SON DAKİKA» bandı olmadan, enerjik tasarımla
   if (s.breaking && sport && s.videos + s.photos > 0) return pick('spor_flas', 'off')
   if (s.breaking || c === 'son-dakika') return pick('sondakika', 'off')
@@ -836,6 +853,7 @@ export function defaultTemplateFor(s: { videos: number; photos: number; sensitiv
 /** Stüdyo / paylaşımda seçilebilen video tarzları («auto» = AI medya editörü seçer). */
 export const VIDEO_STYLE_CHOICES: Array<{ id: 'auto' | ReelTemplateId | 'kart'; label: string }> = [
   { id: 'auto', label: 'AI önerisi (varsayılan) — habere göre global tasarım' },
+  { id: 'sosyal_haber', label: 'Sosyal Haber — orijinal ses + anlatım (videolu haber)' },
   { id: 'standart', label: 'Standart Haber — seslendirmeli, müzikli' },
   { id: 'konum', label: 'Konum (81 İl) — haritalı, seslendirmeli' },
   { id: 'altyazili', label: 'Altyazılı Haber — müzikli, seslendirmesiz' },

@@ -79,6 +79,7 @@ const GROUP_OF: Record<GalleryId, GalleryGroup> = {
   montaj_hizli: 'haber',
   montaj_bolunmus: 'haber',
   montaj_kaynak: 'haber',
+  sosyal_haber: 'haber',
   akis: 'haber',
   sondakika: 'sondakika',
   vurgu: 'spor',
