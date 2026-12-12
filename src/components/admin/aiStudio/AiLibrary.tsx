@@ -78,6 +78,29 @@ export function AiLibrary(props: {
   const [sel, setSel] = useState<Set<string>>(new Set())
   const [folders, setFolders] = useState<FolderState>(EMPTY_FOLDERS)
   const [menu, setMenu] = useState<string | null>(null)
+  // menü sayfaya sabit konumda açılır (kartın içinde kırpılmaz); altta yer yoksa yukarı açılır
+  const [menuPos, setMenuPos] = useState<{ left: number; top?: number; bottom?: number; maxH: number } | null>(null)
+  const openMenu = (id: string, el: HTMLElement) => {
+    if (menu === id) return setMenu(null)
+    const r = el.getBoundingClientRect()
+    const W = 240
+    const left = Math.max(8, Math.min(window.innerWidth - W - 8, r.right - W))
+    const below = window.innerHeight - r.bottom - 8
+    const above = r.top - 8
+    setMenuPos(below >= 360 || below >= above ? { left, top: r.bottom + 4, maxH: Math.max(200, below) } : { left, bottom: window.innerHeight - r.top + 4, maxH: Math.max(200, above) })
+    setMenu(id)
+  }
+  useEffect(() => {
+    if (!menu) return
+    // menünün kendi içindeki kaydırma kapatmaz
+    const close = (e: Event) => !(e.target instanceof Element && e.target.closest('[data-lib-menu]')) && setMenu(null)
+    window.addEventListener('scroll', close, true)
+    window.addEventListener('resize', close)
+    return () => {
+      window.removeEventListener('scroll', close, true)
+      window.removeEventListener('resize', close)
+    }
+  }, [menu])
   const [renaming, setRenaming] = useState<string | null>(null)
   const [confirmDel, setConfirmDel] = useState<string[] | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
@@ -248,7 +271,7 @@ export function AiLibrary(props: {
     })
     items.push({ label: 'Sil', Icon: Trash2, on: () => (setMenu(null), setConfirmDel([j.id])), danger: true, sep: true })
     return (
-      <div data-lib-menu className="absolute right-1 top-9 z-30 w-60 overflow-hidden rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] py-1 shadow-xl" role="menu">
+      <div data-lib-menu style={menuPos ? { left: menuPos.left, top: menuPos.top, bottom: menuPos.bottom, maxHeight: menuPos.maxH } : undefined} className="fixed z-[80] w-60 overflow-y-auto rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] py-1 shadow-xl" role="menu">
         {items.map((it, k) => (
           <button key={k} type="button" role="menuitem" onClick={it.on} className={cn('flex w-full items-center gap-2 px-3 py-1.5 text-left text-[13px] hover:bg-[rgb(var(--color-surface))]', it.danger && 'text-red-600', it.sep && k > 0 && 'border-t border-[rgb(var(--color-border))]')}>
             <it.Icon className="h-4 w-4 shrink-0" /> {it.label}
@@ -289,7 +312,7 @@ export function AiLibrary(props: {
     const actions = (
       <div className="relative flex shrink-0 items-center" data-lib-menu>
         {working ? <Loader2 className="mx-2 h-4 w-4 animate-spin" /> : null}
-        <button type="button" aria-label="İşlemler" aria-haspopup="menu" aria-expanded={menu === j.id} onClick={() => setMenu(menu === j.id ? null : j.id)} className={iconBtn}><MoreHorizontal className="h-4 w-4" /></button>
+        <button type="button" aria-label="İşlemler" aria-haspopup="menu" aria-expanded={menu === j.id} onClick={(e) => openMenu(j.id, e.currentTarget)} className={iconBtn}><MoreHorizontal className="h-4 w-4" /></button>
         {menu === j.id ? renderMenu(j) : null}
       </div>
     )
@@ -299,7 +322,7 @@ export function AiLibrary(props: {
       </button>
     )
     if (view === 'list') return (
-      <li key={j.id} className={cn('flex items-center gap-3 rounded-lg border p-2', picked ? 'border-[rgb(var(--color-brand))]' : 'border-[rgb(var(--color-border))]')}>
+      <li key={j.id} className={cn('relative flex items-center gap-3 rounded-lg border p-2', menu === j.id && 'z-30', picked ? 'border-[rgb(var(--color-brand))]' : 'border-[rgb(var(--color-border))]')}>
         {check}
         <div className="h-14 w-24 shrink-0 overflow-hidden rounded bg-[rgb(var(--color-surface))]">{renderPreview(j, false)}</div>
         <div className="min-w-0 flex-1">{Title}{meta}{j.error ? <div className="line-clamp-1 text-[11px] text-red-600" title={j.error}>{j.error}</div> : null}</div>
@@ -308,8 +331,8 @@ export function AiLibrary(props: {
       </li>
     )
     return (
-      <li key={j.id} className={cn('group flex min-w-0 flex-col overflow-hidden rounded-xl border bg-[rgb(var(--color-card))]', picked ? 'border-[rgb(var(--color-brand))] ring-1 ring-[rgb(var(--color-brand))]' : 'border-[rgb(var(--color-border))]')}>
-        <div className={cn('relative w-full overflow-hidden bg-[rgb(var(--color-surface))]', j.type === 'uzun' ? 'aspect-video' : 'aspect-[4/5]')}>
+      <li key={j.id} className={cn('group relative flex min-w-0 flex-col rounded-xl border bg-[rgb(var(--color-card))]', menu === j.id && 'z-30', picked ? 'border-[rgb(var(--color-brand))] ring-1 ring-[rgb(var(--color-brand))]' : 'border-[rgb(var(--color-border))]')}>
+        <div className={cn('relative w-full overflow-hidden rounded-t-xl bg-[rgb(var(--color-surface))]', j.type === 'uzun' ? 'aspect-video' : 'aspect-[4/5]')}>
           {renderPreview(j, false)}
           <span className="absolute left-2 top-2">{check}</span>
           <span className={cn('absolute right-2 top-2 rounded-full px-2 py-0.5 text-[10px] font-bold backdrop-blur', STATUS_TONE[j.status])}>{AI_STATUS_LABEL[j.status]}{j.status === 'calisiyor' ? ` %${Math.round(j.progress * 100)}` : ''}</span>

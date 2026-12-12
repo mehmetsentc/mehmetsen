@@ -283,15 +283,19 @@ export function filterTemplateGroups<T extends { id: string; label: string; desc
   o: { group: string; q: string },
 ): Array<{ g: G; items: T[] }> {
   const words = foldTemplateText(o.q).split(' ').filter(Boolean)
-  return groups
-    .filter((x) => o.group === 'tum' || x.g.id === o.group)
-    .map((x) => {
-      if (!words.length) return x
-      const groupText = foldTemplateText(`${x.g.label} ${x.g.hint}`)
-      return { g: x.g, items: x.items.filter((t) => {
-        const hay = `${foldTemplateText(`${t.label} ${t.description}`)} ${groupText}`
-        return words.every((w) => hay.includes(w))
-      }) }
-    })
-    .filter((x) => x.items.length > 0)
+  const scoped = groups.filter((x) => o.group === 'tum' || x.g.id === o.group)
+  if (!words.length) return scoped
+  const run = (withGroup: boolean) =>
+    scoped
+      .map((x) => {
+        const groupText = withGroup ? foldTemplateText(`${x.g.label} ${x.g.hint}`) : ''
+        return { g: x.g, items: x.items.filter((t) => {
+          const hay = `${foldTemplateText(`${t.label} ${t.description}`)} ${groupText}`
+          return words.every((w) => hay.includes(w))
+        }) }
+      })
+      .filter((x) => x.items.length > 0)
+  // önce şablonun kendi adı / açıklaması («polaroid» → yalnız Polaroid); hiç yoksa grup adı da sayılır («asayiş»)
+  const own = run(false)
+  return own.length ? own : run(true)
 }
