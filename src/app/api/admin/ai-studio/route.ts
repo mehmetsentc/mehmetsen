@@ -6,10 +6,14 @@
  *                              { action: 'cancel', id }
  *                              { action: 'film-plan' | 'long-plan' | 'lyrics' | 'sunum-plan' | 'skec-plan', … } → AI metin planı (önizleme / düzeltme için)
  *                              { action: 'cast-save' | 'cast-delete' } → skeç karakter kütüphanesi
+ *   KÜTÜPHANE                  { action: 'rename', id, title } · { action: 'delete', ids[] } · { action: 'retry', id }
+ *                              { action: 'to-project', id, index } → Medya Merkezi projesi (düzenle / paylaş)
+ *                              { action: 'to-music', id, index, name? } → Müzik deposu (haber videolarında kullanılır)
+ *   GET ?limit=1–300 (varsayılan 150)
  * Yalnız sosyal hesap / medya yöneticileri.
  */
 import { json, readJsonBody, requireAccountManager } from '@/lib/social/accounts/connect/routeHelpers'
-import { AI_LIMITS, AVATAR_PRESETS, MUSIC_LANGS, isAiJobId, isNewsId, type MusicLang, type NewsAiBroll, parseJobRequest, estimateSeconds } from '@/lib/aiStudio/model'
+import { AI_LIMITS, AVATAR_PRESETS, MUSIC_LANGS, cleanJobTitle, isAiJobId, isNewsId, type MusicLang, type NewsAiBroll, parseJobRequest, estimateSeconds } from '@/lib/aiStudio/model'
 import { planBroll, planFilm, planLong, planSkec, planSunum, writeLyrics } from '@/lib/aiStudio/filmPlan'
 import { PRESENTATION_LIMITS, SKEC_CAST_PRESETS, parseCast, parseCastMember, type SunumPlan } from '@/lib/aiStudio/presentation'
 import { getBalance, runpodConfigured } from '@/lib/aiStudio/runpod'
@@ -32,6 +36,13 @@ import {
   listSkecCast,
   saveSkecCast,
   deleteSkecCast,
+  renameJob,
+  deleteJobs,
+  retryJob,
+  jobOutput,
+  copyOutputToProject,
+  auditShare,
+  readUrl,
 } from '@/lib/aiStudio/store'
 
 export const runtime = 'nodejs'
@@ -43,9 +54,10 @@ export async function GET(request: Request) {
   if ('response' in auth) return auth.response
   const configured = runpodConfigured()
   const presenterUrl = DEFAULT_PRESENTER_URL
+  const limit = Number(new URL(request.url).searchParams.get('limit')) || 150
   const [wd, jobs, balance, voices, gpuLog, cast] = await Promise.all([
     configured ? gpuWatchdog().catch((e) => ({ gpu: null, stopped: null, error: (e as Error).message })) : Promise.resolve(null),
-    listJobs(40),
+    listJobs(limit),
     configured ? getBalance() : Promise.resolve(null),
     listVoices().catch(() => []),
     getGpuLog().catch(() => null),
@@ -266,7 +278,6 @@ export async function POST(request: Request) {
       return json({ jobs, gpuError, estimateSec: jobs.length * estimateSeconds('video', { text: '', videoQuality: 'hizli' }) })
     }
     // durum: bağlı klipler + bu haber için süren işler
-    const { readUrl, listJobs } = await import('@/lib/aiStudio/store')
     const [urls, recent] = await Promise.all([Promise.all(clips.map((c) => readUrl(c.path, 120).catch(() => ''))), listJobs(40)])
     return json({
       sensitive,
@@ -294,6 +305,54 @@ export async function POST(request: Request) {
   if (action === 'keep-warm') {
     await keepWarm()
     return json({ ok: true })
+  }
+  // ───── KÜTÜPHANE ─────
+  if (action === 'rename') {
+    if (!isAiJobId(body.id)) return json({ error: 'Geçersiz iş', code: 'invalid' }, 400)
+    const title = cleanJobTitle(body.title)
+    return (await renameJob(auth.ctx.uid, body.id, title)) ? json({ ok: true, title }) : json({ error: 'İş bulunamadı', code: 'not_found' }, 404)
+  }
+  if (action === 'delete') {
+    const ids = Array.isArray(body.ids) ? [...new Set(body.ids.filter(isAiJobId))] : []
+    if (!ids.length || ids.length > 200) return json({ error: '1–200 iş seçilmeli', code: 'invalid' }, 400)
+    return json(await deleteJobs(auth.ctx.uid, ids))
+  }
+  if (action === 'retry') {
+    if (!isAiJobId(body.id)) return json({ error: 'Geçersiz iş', code: 'invalid' }, 400)
+    const r = await retryJob(auth.ctx.uid, body.id)
+    if ('error' in r) return json({ error: r.error, code: 'invalid' }, 409)
+    let gpuError: string | null = null
+    try {
+      await ensureGpu(siteBase(request))
+    } catch (e) {
+      gpuError = (e as Error).message
+    }
+    return json({ job: r, gpuError })
+  }
+  if (action === 'to-project' || action === 'to-music') {
+    if (!isAiJobId(body.id)) return json({ error: 'Geçersiz iş', code: 'invalid' }, 400)
+    const index = Math.max(0, Math.min(20, Math.round(Number(body.index) || 0)))
+    const o = await jobOutput(body.id, index)
+    if ('error' in o) return json({ error: o.error, code: 'invalid' }, 409)
+    const name = (cleanJobTitle(body.name) ?? o.job.title ?? `${o.job.input.text}`.slice(0, 60)) || 'AI Stüdyo'
+    if (action === 'to-music') {
+      if (o.kind !== 'audio') return json({ error: 'Yalnız ses çıktısı müzik deposuna eklenir', code: 'invalid' }, 400)
+      const { addTrackFromServerUrl } = await import('@/lib/reels/musicLibrary')
+      const r = await addTrackFromServerUrl(auth.ctx.uid, await readUrl(o.path, 15), { name: name.slice(0, 60), categories: ['tum'] })
+      if (!r.ok) return json({ error: r.message, code: 'music' }, r.status)
+      await auditShare(auth.ctx.uid, body.id, 'music')
+      return json({ track: { id: r.track.id, name: r.track.name } })
+    }
+    if (o.kind !== 'video' && o.kind !== 'image') return json({ error: 'Yalnız video ve görsel projeye eklenir', code: 'invalid' }, 400)
+    const { createEditProject, addAssets } = await import('@/lib/edit/editStore')
+    const now = Date.now()
+    const p = await createEditProject(auth.ctx.uid, { aspect: 'original', title: `AI · ${name}`.slice(0, 80) }, now)
+    if (!p.ok) return json({ error: p.message, code: p.code }, p.status)
+    const url = await copyOutputToProject(auth.ctx.uid, p.value.id, o.path, o.kind)
+    const a = await addAssets(auth.ctx.uid, p.value.id, { kind: 'upload', type: o.kind, url, name: name.slice(0, 80) }, now)
+    if (!a.ok) return json({ error: a.message, code: a.code }, a.status)
+    await auditShare(auth.ctx.uid, body.id, 'project')
+    return json({ projectId: p.value.id })
   }
   if (action === 'cancel') {
     if (!isAiJobId(body.id)) return json({ error: 'Geçersiz iş', code: 'invalid' }, 400)

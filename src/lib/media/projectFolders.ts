@@ -30,12 +30,13 @@ export const FOLDER_NAME_MAX = 40
 export const MAX_MOVE_KEYS = 200
 const MAX_ASSIGN = 3000
 const FOLDER_ID_RE = /^f[a-z0-9]{6,24}$/
-const PROJECT_KEY_RE = /^(edit|story):[A-Za-z0-9_-]{1,80}$/
+/** edit:<Kurgu projesi> · story:<AI video projesi> · ai:<AI Stüdyo işi> — klasörler bütün Medya Merkezi'nde ortak */
+const PROJECT_KEY_RE = /^(edit|story|ai):[A-Za-z0-9_-]{1,80}$/
 
 export const EMPTY_FOLDERS: FolderState = { folders: [], assign: {} }
 export const isFolderColor = (v: unknown): v is FolderColor => typeof v === 'string' && FOLDER_COLORS.some((c) => c.id === v)
 export const colorOf = (id: FolderColor | string) => FOLDER_COLORS.find((c) => c.id === id) ?? FOLDER_COLORS[0]
-export const projectKey = (kind: 'edit' | 'story', id: string) => `${kind}:${id}`
+export const projectKey = (kind: 'edit' | 'story' | 'ai', id: string) => `${kind}:${id}`
 export const newFolderId = () => `f${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
 
 const cleanName = (v: unknown) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, FOLDER_NAME_MAX) : '')

@@ -8,7 +8,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ArrowRight, Calendar, Cpu, FileText, Film, FolderOpen, ListOrdered, ListVideo, Loader2, Megaphone, Newspaper, Plus, Scissors, Shapes, Sparkles, Upload, UserRound, Zap, LayoutGrid, Trophy } from 'lucide-react'
+import { ArrowRight, Calendar, Cpu, FileText, Film, FolderOpen, ListOrdered, ListVideo, Loader2, Megaphone, Newspaper, Plus, Scissors, Shapes, Sparkles, Upload, UserRound, Zap, LayoutGrid, LayoutTemplate, Trophy } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { cn } from '@/lib/utils'
 import { reelsCall } from '@/components/admin/social/reelsApi'
@@ -235,6 +235,7 @@ export function KurguHome(props: { onOpenEdit: (id: string, opts?: { media?: 'de
                   { on: () => create('9:16', 'device'), Icon: Upload, color: 'text-sky-500', t: 'Kendi videon', d: 'Cihazdan yükle, düzenle.', ai: false },
                   { on: () => create('original', 'library'), Icon: Scissors, color: 'text-emerald-500', t: 'Video kes ve böl', d: 'Kütüphanedeki videoyu kısalt.', ai: false },
                   { on: () => goTab('sablonlar'), Icon: Shapes, color: 'text-orange-500', t: 'Şablonlar', d: 'Video, haber kartı, yazı, efekt galerisi.', ai: false },
+                  { href: '/admin/kart-studyosu', Icon: LayoutTemplate, color: 'text-rose-500', t: 'Kart / Post', d: 'Haber kartı şablonları; görsel ve kaydırmalı gönderi.', ai: true },
                 ] as const
               ).map((x) => {
                 const inner = (

@@ -275,6 +275,69 @@ export interface AiJob {
   /** GPU'da geçen süre (sn) */
   gpuSeconds: number | null
   podId: string | null
+  /** Editörün verdiği ad (listede iş türünün yanında görünür) */
+  title?: string | null
+}
+
+/** İş adı: tek satır, en çok 80 karakter; boşsa null. */
+export function cleanJobTitle(v: unknown): string | null {
+  if (typeof v !== 'string') return null
+  const t = v.replace(/\s+/g, ' ').trim().slice(0, 80)
+  return t || null
+}
+
+/** Silinince dosyası korunacak çıktı yolları: hazır avatar portreleri. */
+export const PROTECTED_OUTPUT_PATHS: ReadonlySet<string> = new Set<string>(
+  AVATAR_PRESETS.flatMap((p): string[] => (typeof p.path === 'string' ? [p.path] : [])),
+)
+
+/** Kütüphane kategorileri (soldaki liste): iş türlerini kullanıcının aradığı biçimde gruplar. */
+export const AI_LIBRARY_CATS = [
+  { id: 'video', label: 'Videolar', types: ['video', 'v2v', 'film', 'uzun', 'ceviri'] },
+  { id: 'sunum', label: 'Spikerli haber ve skeç', types: ['sunum', 'skec'] },
+  { id: 'avatar', label: 'Konuşan avatar', types: ['avatar'] },
+  { id: 'gorsel', label: 'Görseller', types: ['image'] },
+  { id: 'ses', label: 'Seslendirme', types: ['tts'] },
+  { id: 'muzik', label: 'Şarkı / müzik', types: ['muzik'] },
+  { id: 'kalite', label: 'Kalite artırma', types: ['kalite'] },
+] as const satisfies ReadonlyArray<{ id: string; label: string; types: readonly AiJobType[] }>
+export type AiLibraryCat = (typeof AI_LIBRARY_CATS)[number]['id']
+export function libraryCatOf(type: AiJobType): AiLibraryCat {
+  return (AI_LIBRARY_CATS.find((c) => (c.types as readonly AiJobType[]).includes(type))?.id ?? 'video') as AiLibraryCat
+}
+
+export type AiJobSort = 'yeni' | 'eski' | 'tur' | 'durum' | 'gpu'
+export const AI_JOB_SORTS: Array<{ id: AiJobSort; label: string }> = [
+  { id: 'yeni', label: 'En yeni' },
+  { id: 'eski', label: 'En eski' },
+  { id: 'tur', label: 'Türe göre' },
+  { id: 'durum', label: 'Duruma göre' },
+  { id: 'gpu', label: 'GPU süresi' },
+]
+const STATUS_RANK: Record<AiJobStatus, number> = { calisiyor: 0, sirada: 1, hata: 2, hazir: 3, iptal: 4 }
+
+/** Liste: filtre (durum / tür / arama) + sıralama. Saf fonksiyon (test edilebilir). */
+export function sortFilterJobs<T extends Pick<AiJob, 'type' | 'status' | 'createdAt' | 'gpuSeconds' | 'input'> & { title?: string | null }>(
+  jobs: T[],
+  o: { sort: AiJobSort; status?: AiJobStatus | 'tum'; type?: AiJobType | 'tum'; cat?: AiLibraryCat | 'tum'; q?: string },
+): T[] {
+  const q = (o.q ?? '').trim().toLocaleLowerCase('tr-TR')
+  const out = jobs.filter(
+    (j) =>
+      (!o.status || o.status === 'tum' || j.status === o.status) &&
+      (!o.type || o.type === 'tum' || j.type === o.type) &&
+      (!o.cat || o.cat === 'tum' || libraryCatOf(j.type) === o.cat) &&
+      (!q || `${j.title ?? ''} ${j.input.text}`.toLocaleLowerCase('tr-TR').includes(q)),
+  )
+  const byNew = (a: T, b: T) => b.createdAt - a.createdAt
+  const cmp: Record<AiJobSort, (a: T, b: T) => number> = {
+    yeni: byNew,
+    eski: (a, b) => a.createdAt - b.createdAt,
+    tur: (a, b) => AI_JOB_LABEL[a.type].localeCompare(AI_JOB_LABEL[b.type], 'tr') || byNew(a, b),
+    durum: (a, b) => STATUS_RANK[a.status] - STATUS_RANK[b.status] || byNew(a, b),
+    gpu: (a, b) => (b.gpuSeconds ?? -1) - (a.gpuSeconds ?? -1) || byNew(a, b),
+  }
+  return [...out].sort(cmp[o.sort])
 }
 
 export const isAiJobId = (v: unknown): v is string => typeof v === 'string' && /^aj[a-f0-9]{16}$/.test(v)

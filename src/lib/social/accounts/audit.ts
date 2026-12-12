@@ -75,12 +75,16 @@ export type SocialAuditAction =
   | 'reels.music.save'
   | 'reels.music.remove'
   | 'news.reel_video.bind'
+  | 'ai_studio.job.rename'
+  | 'ai_studio.job.delete'
+  | 'ai_studio.job.retry'
+  | 'ai_studio.job.share'
 
 export interface SocialAuditEntry {
   actorId: string
   actorType?: 'HUMAN' | 'SYSTEM'
   action: SocialAuditAction
-  entityType: 'socialAccount' | 'socialConfig' | 'socialOAuth' | 'socialAutomationRule' | 'socialAutomationJob' | 'news' | 'socialComment' | 'socialConversation' | 'mediaProject' | 'storyProject' | 'editProject' | 'adProject' | 'listProject' | 'accountCenter' | 'reelMusic'
+  entityType: 'socialAccount' | 'socialConfig' | 'socialOAuth' | 'socialAutomationRule' | 'socialAutomationJob' | 'news' | 'socialComment' | 'socialConversation' | 'mediaProject' | 'storyProject' | 'editProject' | 'adProject' | 'listProject' | 'accountCenter' | 'reelMusic' | 'aiStudioJob'
   entityId: string
   before?: Record<string, unknown> | null
   after?: Record<string, unknown> | null

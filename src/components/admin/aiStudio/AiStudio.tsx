@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils'
 import { reelsCall } from '@/components/admin/social/reelsApi'
 import { chunkUpload } from './chunkUpload'
 import { SkecForm, SunumForm } from './PresentationForms'
+import { AiLibrary } from './AiLibrary'
 import type { SkecCast } from '@/lib/aiStudio/presentation'
 import {
   AI_JOB_LABEL,
@@ -241,6 +242,31 @@ export function AiStudio() {
     if (next === 'film' || next === 'video') setPortrait({ path: o.path, preview: url })
     else setSource({ path: o.path, url, kind: o.kind === 'video' ? 'video' : 'image' })
     setTab(next)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  /** Kütüphaneden «Formda düzenle»: işin türü ve ayarları forma geri yüklenir; editör değiştirip yeniden üretir. */
+  const editInForm = (j: JobRow) => {
+    const i = j.input
+    setTab(j.type)
+    setText(i.text ?? '')
+    if (typeof i.prompt === 'string') setPrompt(i.prompt)
+    if (i.size) setSize(i.size)
+    if (typeof i.count === 'number') setCount(i.count)
+    if (i.videoSize) setVSize(i.videoSize)
+    if (i.videoQuality) setVQuality(i.videoQuality)
+    if (i.voiceId) setVoiceId(i.voiceId)
+    if (i.presetId) setPresetId(i.presetId)
+    if (i.strength) setStrength(i.strength)
+    if (i.scale) setScale(i.scale)
+    if (typeof i.smooth === 'boolean') setSmooth(i.smooth)
+    if (typeof i.lyrics === 'string') setLyrics(i.lyrics)
+    if (typeof i.duration === 'number') setDuration(i.duration)
+    if (i.musicLang) setMusicLang(i.musicLang)
+    if (i.lang) setLang(i.lang)
+    if (j.type === 'film' && i.scenes) setScenes(i.scenes)
+    if (typeof i.character === 'string') setCharacter(i.character)
+    toast.success(`${AI_JOB_LABEL[j.type]} ayarları forma yüklendi — değiştirip yeniden üretin`)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
@@ -786,79 +812,8 @@ export function AiStudio() {
         )}
       </section>
 
-      {/* İşler */}
-      <section className={card} aria-label="İşler">
-        <h2 className="mb-3 text-sm font-semibold">Son işler</h2>
-        {st.jobs.length === 0 ? <p className={cn('text-sm', muted)}>Henüz iş yok.</p> : null}
-        <ul className="space-y-3">
-          {st.jobs.map((j) => (
-            <li key={j.id} className="rounded-lg border border-[rgb(var(--color-border))] p-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="text-sm font-semibold">
-                    {AI_JOB_LABEL[j.type]} ·{' '}
-                    <span className={cn(j.status === 'hazir' ? 'text-green-600' : j.status === 'hata' ? 'text-red-600' : j.status === 'calisiyor' ? 'text-amber-600' : muted)}>
-                      {AI_STATUS_LABEL[j.status]}
-                      {j.status === 'calisiyor' ? ` %${Math.round(j.progress * 100)}` : ''}
-                    </span>
-                  </div>
-                  <div className={cn('truncate text-xs', muted)}>
-                    {new Date(j.createdAt).toLocaleString('tr-TR')} · {j.input.text.slice(0, 120)}
-                    {j.gpuSeconds ? ` · GPU ${formatDuration(j.gpuSeconds)}` : ''}
-                  </div>
-                  {j.message ? <div className={cn('text-xs', muted)}>{j.message}</div> : null}
-                  {j.error ? <div className="text-xs text-red-600">{j.error}</div> : null}
-                </div>
-                {j.status === 'sirada' ? (
-                  <button type="button" className={cn(btn, 'border border-[rgb(var(--color-border))] text-xs')} onClick={() => void post({ action: 'cancel', id: j.id }, 'cancel')}>
-                    İptal
-                  </button>
-                ) : null}
-              </div>
-              {j.status === 'calisiyor' ? (
-                <div className="mt-2 h-1.5 overflow-hidden rounded bg-[rgb(var(--color-bg))]">
-                  <div className="h-full bg-amber-500 transition-all" style={{ width: `${Math.round(j.progress * 100)}%` }} />
-                </div>
-              ) : null}
-              {j.status === 'hazir' ? (
-                <div className="mt-3 flex flex-wrap gap-3">
-                  {j.outputs.map((o, i) =>
-                    !j.urls[i] ? null : o.kind === 'video' ? (
-                      <div key={o.path} className={j.type === 'uzun' ? 'w-[360px]' : 'w-[220px]'}>
-                        <video src={j.urls[i]} controls playsInline className="w-full rounded-lg bg-black" />
-                        <div className="flex flex-wrap gap-x-3 text-xs">
-                          <a href={j.urls[i]} download className="underline">Videoyu indir</a>
-                          <button type="button" className="underline" onClick={() => reuseOutput('kalite', o, j.urls[i])}>Kaliteyi artır</button>
-                          <button type="button" className="underline" onClick={() => reuseOutput('v2v', o, j.urls[i])}>Videodan video</button>
-                        </div>
-                      </div>
-                    ) : o.kind === 'image' ? (
-                      <div key={o.path} className="w-[160px]">
-                        <a href={j.urls[i]} target="_blank" rel="noreferrer" className="block">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={j.urls[i]} alt={`Üretilen görsel ${i + 1}`} className="w-full rounded-lg" />
-                        </a>
-                        <div className="flex flex-col items-start text-xs">
-                          <button type="button" className="underline" onClick={() => reuseOutput('video', o, j.urls[i])}>Videoya dönüştür</button>
-                          <button type="button" className="underline" onClick={() => reuseOutput('film', o, j.urls[i])}>Karakter olarak kullan (film)</button>
-                          <button type="button" className="underline" onClick={() => reuseOutput('kalite', o, j.urls[i])}>Kaliteyi artır</button>
-                        </div>
-                      </div>
-                    ) : o.kind === 'text' ? (
-                      <a key={o.path} href={j.urls[i]} download className="self-end text-xs underline">{o.path.endsWith('.srt') ? 'Altyazıyı indir (.srt)' : 'YouTube açıklamasını indir (.txt)'}</a>
-                    ) : j.type === 'tts' || j.type === 'muzik' ? (
-                      <div key={o.path} className="w-full max-w-md">
-                        <audio src={j.urls[i]} controls className="w-full" />
-                        <a href={j.urls[i]} download className="text-xs underline">Sesi indir</a>
-                      </div>
-                    ) : null,
-                  )}
-                </div>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      </section>
+      {/* KÜTÜPHANE: kategoriler, klasörler, sıralama, sil / taşı / düzenle / paylaş */}
+      <AiLibrary jobs={st.jobs} reload={load} reuse={reuseOutput} editInForm={editInForm} onCancel={(id) => void post({ action: 'cancel', id }, 'cancel')} />
     </div>
   )
 }

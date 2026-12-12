@@ -3,7 +3,8 @@ import 'server-only'
  * AI STÜDYO — Firestore `aiStudioJobs` (işler) + `aiStudio/gpu` (GPU durumu), Storage `ai-studio/…`.
  * Koleksiyonlar yalnız sunucudan erişilir (firestore.rules'ta eşleşme yok → istemciye kapalı).
  */
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
+import { writeSocialAudit } from '@/lib/social/accounts/audit'
 import { getAdminFirestore, getAdminStorage } from '@/lib/firebase/admin'
 import { Collections } from '@/lib/firebase/collections'
 import {
@@ -14,6 +15,7 @@ import {
   shouldShutdown,
   MODEL_LOADING_RE,
   isVideoPath,
+  PROTECTED_OUTPUT_PATHS,
   type AiJob,
   type AiJobInput,
   type AiJobOutput,
@@ -190,6 +192,7 @@ export async function createJob(uid: string, type: AiJobType, input: AiJobInput)
 }
 
 export async function listJobs(limit = 40): Promise<AiJob[]> {
+  limit = Math.max(1, Math.min(300, Math.round(limit)))
   const snap = await jobsCol().orderBy('createdAt', 'desc').limit(limit).get()
   return snap.docs.map((d) => d.data() as AiJob)
 }
@@ -209,6 +212,104 @@ export async function cancelJob(id: string): Promise<boolean> {
     tx.update(ref, { status: 'iptal', finishedAt: Date.now() })
     return true
   })
+}
+
+// ───────── KÜTÜPHANE: ad, silme, tekrar deneme, paylaşım ─────────
+
+export async function renameJob(uid: string, id: string, title: string | null): Promise<boolean> {
+  const ref = jobsCol().doc(id)
+  const s = await ref.get()
+  if (!s.exists) return false
+  await ref.update({ title })
+  await writeSocialAudit({ actorId: uid, action: 'ai_studio.job.rename', entityType: 'aiStudioJob', entityId: id, meta: { hasTitle: !!title } })
+  return true
+}
+
+/**
+ * İşleri siler (kayıt + depodaki çıktı dosyaları). Üretilmekte olan iş silinmez.
+ * Başka yerde kullanılan çıktının DOSYASI korunur (kayıt yine silinir):
+ * hazır avatar portresi, habere bağlanmış AI görüntüsü (b-roll), ses klonu deneme işi.
+ */
+export async function deleteJobs(uid: string, ids: string[]): Promise<{ deleted: string[]; skipped: Array<{ id: string; reason: string }>; keptFiles: number }> {
+  const deleted: string[] = []
+  const skipped: Array<{ id: string; reason: string }> = []
+  let keptFiles = 0
+  const voiceTests = new Set<string>()
+  for (let i = 0; i < ids.length; i += 30) {
+    const snap = await voicesCol().where('testJobId', 'in', ids.slice(i, i + 30)).get().catch(() => null)
+    snap?.docs.forEach((d) => voiceTests.add(String(d.get('testJobId'))))
+  }
+  for (const id of ids) {
+    const ref = jobsCol().doc(id)
+    const s = await ref.get()
+    if (!s.exists) {
+      deleted.push(id)
+      continue
+    }
+    const j = s.data() as AiJob
+    if (j.status === 'calisiyor') {
+      skipped.push({ id, reason: 'Üretiliyor — bitince silinebilir' })
+      continue
+    }
+    const keepAll = !!j.input.newsId || voiceTests.has(id)
+    for (const o of j.outputs ?? []) {
+      if (keepAll || PROTECTED_OUTPUT_PATHS.has(o.path) || !o.path.startsWith(`${OUT_DIR}/${id}/`)) {
+        keptFiles++
+        continue
+      }
+      await bucket().file(o.path).delete({ ignoreNotFound: true }).catch(() => undefined)
+    }
+    await ref.delete()
+    deleted.push(id)
+  }
+  if (deleted.length) {
+    await writeSocialAudit({ actorId: uid, action: 'ai_studio.job.delete', entityType: 'aiStudioJob', entityId: deleted[0], meta: { count: deleted.length, keptFiles } })
+    // klasör eşlemesinden de çıkar (klasörler Medya Merkezi'nde ortak)
+    const { applyFolderChange } = await import('@/lib/media/projectFolderStore')
+    for (let i = 0; i < deleted.length; i += 200) {
+      await applyFolderChange(uid, { op: 'move', keys: deleted.slice(i, i + 200).map((d) => `ai:${d}`), folderId: null }, Date.now()).catch(() => undefined)
+    }
+  }
+  return { deleted, skipped, keptFiles }
+}
+
+/** Aynı ayarlarla yeni iş (önceki iş olduğu gibi kalır). */
+export async function retryJob(uid: string, id: string): Promise<AiJob | { error: string }> {
+  const j = await getJob(id)
+  if (!j) return { error: 'İş bulunamadı' }
+  if (j.status === 'sirada' || j.status === 'calisiyor') return { error: 'İş zaten sırada ya da üretiliyor' }
+  const job = await createJob(uid, j.type, j.input)
+  if (j.title) await jobsCol().doc(job.id).update({ title: j.title })
+  await writeSocialAudit({ actorId: uid, action: 'ai_studio.job.retry', entityType: 'aiStudioJob', entityId: job.id, meta: { from: id, type: j.type } })
+  return { ...job, title: j.title ?? null }
+}
+
+/** Hazır işin bir çıktısı (paylaşım için). */
+export async function jobOutput(id: string, index: number): Promise<{ job: AiJob; path: string; kind: AiJobOutput['kind'] } | { error: string }> {
+  const j = await getJob(id)
+  if (!j) return { error: 'İş bulunamadı' }
+  if (j.status !== 'hazir') return { error: 'İş hazır değil' }
+  const o = j.outputs[index]
+  if (!o) return { error: 'Çıktı bulunamadı' }
+  return { job: j, path: o.path, kind: o.kind }
+}
+
+/**
+ * Çıktıyı Medya Merkezi projesinin kendi klasörüne kopyalar (news-videos|news-images/{uid}/edit/{projeId}/…)
+ * ve kalıcı indirme bağlantısını döndürür — editör ve çizici bu adresi kullanır (imzalı bağlantı gibi süresi dolmaz).
+ */
+export async function copyOutputToProject(uid: string, projectId: string, path: string, kind: 'video' | 'image'): Promise<string> {
+  const ext = (path.match(/\.([a-z0-9]{2,4})$/i)?.[1] ?? (kind === 'video' ? 'mp4' : 'jpg')).toLowerCase()
+  const dest = `${kind === 'video' ? 'news-videos' : 'news-images'}/${uid}/edit/${projectId}/ai-${randomBytes(6).toString('hex')}.${ext}`
+  const token = randomUUID()
+  const b = bucket()
+  await b.file(path).copy(b.file(dest))
+  await b.file(dest).setMetadata({ metadata: { firebaseStorageDownloadTokens: token } })
+  return `https://firebasestorage.googleapis.com/v0/b/${b.name}/o/${encodeURIComponent(dest)}?alt=media&token=${token}`
+}
+
+export async function auditShare(uid: string, id: string, target: 'project' | 'music'): Promise<void> {
+  await writeSocialAudit({ actorId: uid, action: 'ai_studio.job.share', entityType: 'aiStudioJob', entityId: id, meta: { target } })
 }
 
 /** Tarayıcıda oynatmak için kısa ömürlü okuma bağlantısı. */

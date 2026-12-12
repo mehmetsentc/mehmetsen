@@ -40,7 +40,13 @@ import os, sys
 from huggingface_hub import HfApi, hf_hub_download
 repo = os.environ.get("AI_MUSIC_MODEL", "ACE-Step/acestep-v15-xl-turbo-diffusers")
 missing = []
-for f in HfApi().list_repo_files(repo):
+try:
+    files = HfApi().list_repo_files(repo)
+except Exception as e:
+    # Hub'a ulaşılamadı: model eksik SAYILMAZ (önceden kurulmuş modelin işareti silinip 30 GB boş yer istenmesin)
+    print("müzik dosya listesi alınamadı, kurulu kabul edildi:", type(e).__name__)
+    sys.exit(0)
+for f in files:
     try:
         hf_hub_download(repo, f, local_files_only=True)
     except Exception:
@@ -69,13 +75,24 @@ print("disk raporu gönderildi", urllib.request.urlopen(req, timeout=30).status)
 PY
 }
 
+# Müzik modeli için gereken boş yer: tam model ~30 GB; yarım inmişse yalnız kalan kısım (+3 GB pay)
+music_need_gb() {
+  local have
+  have=$(du -scBG /workspace/hf/hub/models--ACE-Step--* 2>/dev/null | tail -1 | cut -f1 | tr -dc '0-9')
+  have=${have:-0}
+  local need=$((30 - have + 3))
+  [ "$need" -lt 5 ] && need=5
+  [ "$need" -gt 30 ] && need=30
+  echo "$need"
+}
+
 step() {
   local name=$1 min_gb=$2
   shift 2
   [ -f $A/.ok-$name ] && return 0
   rm -f $A/.fail-$name
   if [ "$(free_gb)" -lt "$min_gb" ]; then
-    echo "Model diskinde yer yok: $(free_gb) GB boş, en az ${min_gb} GB gerekli" > $A/.fail-$name
+    echo "GPU model diskinde yer yok: $(free_gb) GB boş, ${min_gb} GB gerekli. AI Stüdyo → Son GPU günlüğü'ndeki disk raporuna bakın; gerekirse RunPod ağ diski büyütülmeli (ücretli, onayınızla)." > $A/.fail-$name
     return 1
   fi
   echo "== $name kuruluyor ($(date))"
@@ -117,6 +134,6 @@ if [ -f $A/.ok-music ] && ! music_complete >>/workspace/logs/ensure-music.log 2>
   rm -f $A/.ok-music   # snapshot_download eksikleri tamamlar
 fi
 step upscale 3 upscale
-step music 30 music
+step music "$(music_need_gb)" music
 report "kurulum sonrası"
 echo "ensure bitti ($(date)) · boş: $(free_gb) GB"

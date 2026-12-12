@@ -46,6 +46,18 @@ export type AddResult = { ok: true; track: LibraryTrack } | { ok: false; status:
 
 export async function addTrack(uid: string, raw: Record<string, unknown>, now = Date.now()): Promise<AddResult> {
   if (!ownMusicUploadUrl(raw.url, uid)) return { ok: false, status: 400, message: 'Yüklenen dosyanın yeri geçersiz' }
+  return importTrack(uid, raw.url, raw, now)
+}
+
+/**
+ * Sunucunun kendi ürettiği ses (ör. AI Stüdyo şarkı/müzik çıktısı) → müzik deposu.
+ * Adres çağıran sunucu kodundan gelir (kısa ömürlü imzalı okuma bağlantısı); istemciden alınmaz.
+ */
+export async function addTrackFromServerUrl(uid: string, srcUrl: string, raw: Record<string, unknown>, now = Date.now()): Promise<AddResult> {
+  return importTrack(uid, srcUrl, raw, now)
+}
+
+async function importTrack(uid: string, srcUrl: string, raw: Record<string, unknown>, now: number): Promise<AddResult> {
   const bin = await ffmpegBin()
   if (!bin) return { ok: false, status: 500, message: 'ffmpeg yok' }
   const startMs = Math.max(0, Math.min(30 * 60_000, Math.round(Number(raw.startMs) || 0)))
@@ -60,7 +72,7 @@ export async function addTrack(uid: string, raw: Record<string, unknown>, now = 
   try {
     let err = ''
     const ok = await new Promise<boolean>((resolve) => {
-      const p = spawn(bin, ['-hide_banner', '-loglevel', 'error', '-y', '-ss', String(startMs / 1000), '-i', raw.url as string, '-t', '300', '-vn',
+      const p = spawn(bin, ['-hide_banner', '-loglevel', 'error', '-y', '-ss', String(startMs / 1000), '-i', srcUrl, '-t', '300', '-vn',
         '-af', 'loudnorm=I=-20:TP=-2:LRA=11', '-ac', '2', '-ar', '44100', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', out], { stdio: ['ignore', 'ignore', 'pipe'] })
       p.stderr!.on('data', (d) => { if (err.length < 4000) err += String(d) })
       const t = setTimeout(() => p.kill('SIGKILL'), 150_000)

@@ -96,7 +96,7 @@ const RAIL_KEY = 'cms_nav_rail'
  * sitenin geri kalanındaki menü tercihini değiştirmez.
  */
 const MEDIA_RAIL_KEY = 'cms_nav_rail_media'
-const MEDIA_STUDIO_PATHS = ['/admin/video', '/admin/videos', '/admin/media-studio', '/admin/social/reels', '/admin/reklam-studyosu', '/admin/liste-studyosu', '/admin/teknoloji-studyosu', '/admin/etkinlik-studyosu', '/admin/karakter-studyosu', '/admin/ai-studyo']
+const MEDIA_STUDIO_PATHS = ['/admin/video', '/admin/videos', '/admin/media-studio', '/admin/social/reels', '/admin/reklam-studyosu', '/admin/liste-studyosu', '/admin/teknoloji-studyosu', '/admin/etkinlik-studyosu', '/admin/karakter-studyosu', '/admin/ai-studyo', '/admin/kart-studyosu']
 export const isMediaStudioPath = (pathname: string) => MEDIA_STUDIO_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`))
 
 interface NavItem {
@@ -160,7 +160,7 @@ const NAV_GROUPS: NavGroup[] = [
         label: 'Medya Merkezi',
         icon: Clapperboard,
         requiredPermissions: ['social:view', 'video:read'],
-        matches: ['/admin/video', '/admin/videos', '/admin/media-studio', '/admin/reklam-studyosu', '/admin/liste-studyosu', '/admin/teknoloji-studyosu', '/admin/etkinlik-studyosu', '/admin/karakter-studyosu', '/admin/ai-studyo'],
+        matches: ['/admin/video', '/admin/videos', '/admin/media-studio', '/admin/reklam-studyosu', '/admin/liste-studyosu', '/admin/teknoloji-studyosu', '/admin/etkinlik-studyosu', '/admin/karakter-studyosu', '/admin/ai-studyo', '/admin/kart-studyosu'],
         notMatches: ['/admin/media-studio/reels/ayarlar'],
       },
       // GÖREV MERKEZİ: verilen her işin adım adım, animasyonlu ilerleyişi
