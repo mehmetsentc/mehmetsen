@@ -14,7 +14,7 @@ import {
   Newspaper, BarChart3, Clock, Tag, Globe, Pencil, X,
   ChevronLeft, ChevronRight, Eye, Share2, Smartphone, Star, Zap, MapPin,
   Facebook, Instagram, ChevronDown, ArrowDownWideNarrow, Clapperboard,
-  LayoutTemplate, MoreHorizontal, Filter,
+  LayoutTemplate, MoreHorizontal,
 } from 'lucide-react'
 import { CMSHeader } from '@/components/admin/CMSHeader'
 import { AnchoredMenu } from '@/components/admin/ui/AnchoredMenu'
@@ -58,6 +58,7 @@ import {
   KIBRIS_HABERLERI_CATEGORY_ID,
 } from '@/constants/config'
 import { getCategoryLabel } from '@/lib/newsMapper'
+import { CategoryFilterPicker } from '@/components/admin/news/CategoryFilterPicker'
 import { adminCategoryFilterGroups, categoryFamily, categoryRootOf, hasSubcategories } from '@/lib/news/adminCategoryTree'
 import { isAdminLocalFeatured, isNationalFeaturedEligible } from '@/lib/featuredScope'
 import { parseApiResponse } from '@/lib/parseApiResponse'
@@ -2674,32 +2675,12 @@ function AdminNewsDesktopPage() {
           ) : null}
           <DeskViewChips view={deskView} onView={(v) => { setDeskView(v); setFocusIdx(-1) }} fixCount={fixCount} sameCount={sameCount} />
           <div className="ml-auto flex flex-wrap items-center gap-2">
-            <label className="sr-only" htmlFor="admin-news-category">Kategori</label>
-            <div className="relative">
-              <Filter className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[rgb(var(--color-muted))]" />
-              <select
-                id="admin-news-category"
-                value={subcategoryFilter || categoryFilter}
-                onChange={(e) => selectAnyCategory(e.target.value)}
-                className={cn(ADMIN_FIELD, 'max-w-[240px] appearance-none pl-8 pr-8 font-medium', categoryFilter && 'border-slate-400/60')}
-                title="Kategori (ana kategori seçilirse alt kategorileri de listelenir)"
-              >
-                <option value="">Tüm kategoriler</option>
-                {CATEGORY_FILTER_GROUPS.map((g) => (
-                  <optgroup key={g.label} label={g.label}>
-                    {g.options.map((o) => (
-                      <option key={o.id} value={o.id}>
-                        {'\u00A0\u00A0\u00A0'.repeat(o.depth)}
-                        {o.depth ? '└ ' : ''}
-                        {o.label}
-                        {!o.depth && hasSubcategories(o.id) ? ' (tümü)' : ''}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
-              <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[rgb(var(--color-muted))]" />
-            </div>
+            <CategoryFilterPicker
+              value={subcategoryFilter || categoryFilter}
+              onChange={selectAnyCategory}
+              groups={CATEGORY_FILTER_GROUPS}
+              hasChildren={hasSubcategories}
+            />
             <label className="sr-only" htmlFor="admin-news-sort">Sıralama</label>
             <div className="relative">
               <ArrowDownWideNarrow className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[rgb(var(--color-muted))]" />
