@@ -10,7 +10,7 @@ const st = vi.hoisted(() => ({
 }))
 
 vi.mock('@/services/newsMirror/newsMirrorReads', () => ({
-  isMirrorReadEnabled: (s: string) => s === 'sitemap' && st.enabled,
+  mirrorReadEnabled: async (s: string) => s === 'sitemap' && st.enabled,
   loadMirrorMonthDocs: vi.fn(async (...args: unknown[]) => {
     st.mirrorCalls.push(args)
     if (st.mirrorFail) throw new Error('neon down')

@@ -27,6 +27,7 @@ import { isExcludedFromCityLocalPrimaryFeed } from '@/lib/gastronomyRouting'
 import { slimNewsItemsForFeed } from '@/lib/newsItemUtils'
 import { isPostgresReadsEnabled } from '@/db'
 import { DISTRICT_DISPLAY_NAMES } from '@/constants/cities'
+import { loadMirrorCityDocs, mirrorReadEnabled } from '@/services/newsMirror/newsMirrorReads'
 
 interface NewsDocument {
   title?: string
@@ -265,6 +266,22 @@ const getCityNewsCached = unstable_cache(
     if (isPostgresReadsEnabled()) {
       const pgItems = await getCityNewsFromPostgres(citySlug, limitCount)
       if (pgItems.length > 0) return pgItems
+    }
+
+    // FinOps 13 Dec 2026: city feed from news_read_mirror (Firestore fallback on error).
+    if (await mirrorReadEnabled('city')) {
+      try {
+        const rows = await loadMirrorCityDocs(citySlug, Math.min(limitCount * 3, 120), CITY_NEWS_CARD_FIELDS)
+        const items: NewsItem[] = []
+        for (const row of rows) {
+          const item = docToNewsItem(row.id, row.data as NewsDocument)
+          if (item && !isExcludedFromCityLocalPrimaryFeed(item.category)) items.push(item)
+          if (items.length >= limitCount) break
+        }
+        return items
+      } catch (mirrorError) {
+        console.warn('[cityNewsService] mirror city read failed, using Firestore:', mirrorError)
+      }
     }
 
     try {
@@ -767,15 +784,30 @@ async function fetchCityFeaturedNews(citySlug: string, limit: number): Promise<N
   // Prefer a direct city scan when global featured scan missed older pins.
   if (byId.size < limit) {
     try {
-      const snap = await db
-        .collection(NEWS_COLLECTION)
-        .where('status', '==', 'published')
-        .where('citySlug', '==', normalized)
-        .orderBy('publishedAt', 'desc')
-        .select(...CITY_NEWS_CARD_FIELDS).limit(Math.max(limit * 10, 100))
-        .get()
-      for (const doc of snap.docs) {
-        const item = docToNewsItem(doc.id, doc.data() as NewsDocument)
+      // FinOps 13 Dec 2026: same city scan from news_read_mirror when the city surface is on.
+      const docs: { id: string; data: NewsDocument }[] = []
+      let fromMirror = false
+      if (await mirrorReadEnabled('city')) {
+        try {
+          const rows = await loadMirrorCityDocs(normalized, Math.max(limit * 10, 100), CITY_NEWS_CARD_FIELDS)
+          for (const row of rows) docs.push({ id: row.id, data: row.data as NewsDocument })
+          fromMirror = true
+        } catch (mirrorError) {
+          console.warn('[cityNewsService] mirror city featured scan failed, using Firestore:', mirrorError)
+        }
+      }
+      if (!fromMirror) {
+        const snap = await db
+          .collection(NEWS_COLLECTION)
+          .where('status', '==', 'published')
+          .where('citySlug', '==', normalized)
+          .orderBy('publishedAt', 'desc')
+          .select(...CITY_NEWS_CARD_FIELDS).limit(Math.max(limit * 10, 100))
+          .get()
+        for (const doc of snap.docs) docs.push({ id: doc.id, data: doc.data() as NewsDocument })
+      }
+      for (const doc of docs) {
+        const item = docToNewsItem(doc.id, doc.data)
         if (!accept(item)) continue
         byId.set(item.id, item)
       }

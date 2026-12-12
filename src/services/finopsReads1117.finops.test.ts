@@ -38,8 +38,8 @@ describe('FinOps 17 Nov: Neon phase 2.2 (tag + author lists)', () => {
 
   it('reads the mirror first behind its own flag and falls back to Firestore', () => {
     for (const block of [tagBlock, authorBlock]) {
-      expect(block).toContain("isMirrorReadEnabled('tagAuthor')")
-      expect(block.indexOf("isMirrorReadEnabled('tagAuthor')")).toBeLessThan(block.indexOf('getAdminFirestore()'))
+      expect(block).toContain("mirrorReadEnabled('tagAuthor')")
+      expect(block.indexOf("mirrorReadEnabled('tagAuthor')")).toBeLessThan(block.indexOf('getAdminFirestore()'))
       expect(block).toMatch(/catch \(mirrorError\)/)
     }
     expect(tagBlock).toContain('loadMirrorTagDocs(variants, TAG_LIST_LIMIT, newsCardFields())')

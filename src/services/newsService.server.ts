@@ -12,7 +12,7 @@ import {
   selectNewsDayFeedFields,
 } from '@/lib/news/cardFirestoreFields'
 import {
-  isMirrorReadEnabled,
+  mirrorReadEnabled,
   loadMirrorAuthorDocs,
   loadMirrorTagDocs,
 } from '@/services/newsMirror/newsMirrorReads'
@@ -1237,7 +1237,7 @@ const getPostsByTagCached = unstable_cache(
     if (variants.length === 0) return []
 
     // FinOps Neon phase 2.2 (17 Nov 2026): tag lists from news_read_mirror.
-    if (isMirrorReadEnabled('tagAuthor')) {
+    if (await mirrorReadEnabled('tagAuthor')) {
       try {
         const rows = await loadMirrorTagDocs(variants, TAG_LIST_LIMIT, newsCardFields())
         return rows
@@ -1414,7 +1414,7 @@ export async function getAuthorByUsername(username: string): Promise<PublicAutho
 const getPostsByAuthorIdCached = unstable_cache(
   async (authorId: string, limitCount: number): Promise<Post[]> => {
     // FinOps Neon phase 2.2 (17 Nov 2026): author lists from news_read_mirror.
-    if (isMirrorReadEnabled('tagAuthor')) {
+    if (await mirrorReadEnabled('tagAuthor')) {
       try {
         const rows = await loadMirrorAuthorDocs(authorId, limitCount, newsCardFields())
         return rows

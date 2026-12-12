@@ -16,11 +16,12 @@ import { getDb, hasDatabaseUrl } from '@/db'
  * mirror queries filter on `jsonb_typeof(doc->'publishedAt') = 'number'` too.
  */
 
-export type MirrorSurface = 'sitemap' | 'tagAuthor'
+export type MirrorSurface = 'sitemap' | 'tagAuthor' | 'city'
 
 const FLAGS: Record<MirrorSurface, string> = {
   sitemap: 'NEWS_PG_READ_SITEMAP',
   tagAuthor: 'NEWS_PG_READ_TAG_AUTHOR',
+  city: 'NEWS_PG_READ_CITY',
 }
 
 const TRUTHY = new Set(['1', 'true', 'yes', 'on'])
@@ -45,6 +46,56 @@ export function isMirrorReadEnabled(surface: MirrorSurface): boolean {
     console.warn(`[newsMirror] ${name} is set but not recognised as on (length ${raw.length})`)
   }
   return on && hasDatabaseUrl()
+}
+
+/**
+ * FinOps 13 Dec 2026: NEWS_PG_READ_TAG_AUTHOR has been set in Vercel since 21 Nov, yet the
+ * mirror tag/author queries never reached Neon (pg_stat_statements: 0 calls; Firestore
+ * tags IN still ~55k reads/day). Environment values are hidden and need a redeploy to
+ * change, so a surface can now also be switched on in Neon, with no redeploy:
+ *
+ *   on:  insert into news_read_mirror_state (key, value, updated_at) values ('mirror_read_tagAuthor', 'on', now())
+ *        on conflict (key) do update set value = 'on', updated_at = now();
+ *   off: update news_read_mirror_state set value = 'off', updated_at = now() where key = 'mirror_read_tagAuthor';
+ *
+ * The environment variable still wins: '1'/'true'/'yes'/'on' turns a surface on; an
+ * explicit '0'/'off'/'false'/'no' is a kill switch that keeps it off whatever Neon says.
+ * Neon is read at most once per 30 s per instance; any read error means off (Firestore).
+ */
+const FALSY = new Set(['0', 'off', 'false', 'no'])
+const STATE_CACHE_MS = 30_000
+let stateCache: { at: number; values: Map<string, string> } | null = null
+
+export function mirrorStateKey(surface: MirrorSurface): string {
+  return `mirror_read_${surface}`
+}
+
+export function __resetMirrorStateCacheForTests(): void {
+  stateCache = null
+}
+
+async function readMirrorState(now: number): Promise<Map<string, string>> {
+  if (stateCache && now - stateCache.at < STATE_CACHE_MS) return stateCache.values
+  const values = new Map<string, string>()
+  try {
+    const res = await getDb().execute(
+      sql`select key, value from news_read_mirror_state where key like 'mirror_read_%'`
+    )
+    for (const r of rowsOf(res)) values.set(String(r.key), String(r.value ?? ''))
+  } catch (error) {
+    console.warn('[newsMirror] state read failed, mirror reads off', error instanceof Error ? error.message : error)
+  }
+  stateCache = { at: now, values }
+  return values
+}
+
+export async function mirrorReadEnabled(surface: MirrorSurface, now = Date.now()): Promise<boolean> {
+  if (!hasDatabaseUrl()) return false
+  const raw = process.env[FLAGS[surface]]
+  if (isFlagOn(raw)) return true
+  if (FALSY.has((raw ?? '').trim().toLowerCase())) return false
+  const values = await readMirrorState(now)
+  return isFlagOn(values.get(mirrorStateKey(surface)))
 }
 
 type Row = Record<string, unknown>
@@ -145,6 +196,31 @@ export async function loadMirrorAuthorDocs(
     from news_read_mirror
     where status = 'published'
       and author_id = ${id}
+      and published_at is not null
+    order by published_at desc, id desc
+    limit ${clampLimit(limit)}
+  `)
+  return rowsOf(res).map((r) => ({ id: String(r.id), data: (r.data ?? {}) as Record<string, unknown> }))
+}
+
+/**
+ * City list (replaces `status == published AND citySlug == slug ORDER BY publishedAt DESC
+ * LIMIT n`, the largest Firestore read on 13 Dec 2026: ~74k reads/day across the city
+ * feed and the city featured scan). Firestore's orderBy drops docs without publishedAt,
+ * so the mirror does too.
+ */
+export async function loadMirrorCityDocs(
+  citySlug: string,
+  limit: number,
+  fields: readonly string[]
+): Promise<{ id: string; data: Record<string, unknown> }[]> {
+  const slug = citySlug.trim()
+  if (!slug) return []
+  const res = await getDb().execute(sql`
+    select id, ${pickFields(fields)} as data
+    from news_read_mirror
+    where status = 'published'
+      and city_slug = ${slug}
       and published_at is not null
     order by published_at desc, id desc
     limit ${clampLimit(limit)}

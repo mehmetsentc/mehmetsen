@@ -29,7 +29,7 @@ import {
 import { recordSitemapError, recordSitemapGeneration } from '@/lib/seo/observability'
 import {
   discoverMirrorMonths,
-  isMirrorReadEnabled,
+  mirrorReadEnabled,
   loadMirrorMonthDocs,
 } from '@/services/newsMirror/newsMirrorReads'
 import {
@@ -104,7 +104,7 @@ export async function loadFirestoreMonthDocs(
   if (upperMs <= startMs) return []
 
   // FinOps Neon phase 2.1: same rows from news_read_mirror (no Firestore reads).
-  if (isMirrorReadEnabled('sitemap')) {
+  if (await mirrorReadEnabled('sitemap')) {
     try {
       return await loadMirrorMonthDocs(startMs, upperMs, ARTICLE_SITEMAP_FIRESTORE_FIELDS)
     } catch (error) {
@@ -234,7 +234,7 @@ export async function getArticleMonth(
  * strictly before the previous month's start. Cost = 1 read per non-empty month.
  */
 export async function discoverFirestoreMonths(nowMs: number): Promise<MonthKey[]> {
-  if (isMirrorReadEnabled('sitemap')) {
+  if (await mirrorReadEnabled('sitemap')) {
     try {
       const months = await discoverMirrorMonths(nowMs + 1)
       return months.filter((m) => Number(m.slice(0, 4)) >= MIN_DISCOVERY_YEAR).slice(0, MAX_DISCOVERY_STEPS)
