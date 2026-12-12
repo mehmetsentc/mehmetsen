@@ -25,7 +25,7 @@ import { redactSecrets, writeSocialAudit } from '../accounts/audit'
 import { metaCodeFromSafeError } from '../shareResultText'
 import type { SocialPublishResult } from '../types'
 import type { PublishOneSocialOptions, PublishOneSocialResult } from '../publishOneSocial'
-import { cancelQueuedForAccount, claimDueJobs, finishJob, MAX_JOB_ATTEMPTS, recoverExpiredLeases, type AutomationJob, type JobOutcome } from './jobs'
+import { cancelQueuedForAccount, claimDueJobs, finishJob, MAX_JOB_ATTEMPTS, recoverExpiredLeases, SCHEDULED_SHARE_KIND, type AutomationJob, type JobOutcome } from './jobs'
 import { VIDEO_DAILY_CAP, quietDeferral, releaseSlot, reserveSlot, strictestLimits, videoCounterId, type SlotResult } from './limits'
 import { evaluateRule, newsFactsFrom } from './match'
 import { reconcile, type ReconcileReport } from './reconcile'
@@ -206,7 +206,9 @@ export async function runClaimedJob(
 ): Promise<JobOutcome> {
   let outcome: JobOutcome
   try {
-    outcome = await processJob(job, rules, publish, contentProblem, now)
+    // PLANLI PAYLAŞIM: editörün planı — kural / sessiz saat / sınır uygulanmaz
+    if (job.kind === SCHEDULED_SHARE_KIND) outcome = await (await import('../scheduledShares')).runScheduledShare(job)
+    else outcome = await processJob(job, rules, publish, contentProblem, now)
   } catch (err) {
     // An exception may have happened after the platform call → uncertain, never retried.
     socialLog('error', 'cron', 'job_error', { job: job.id, error: safeErrorText(err).slice(0, 200) })

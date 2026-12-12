@@ -15,7 +15,8 @@
 import { VIDEO_STYLE_CHOICES } from '@/lib/reels/reelTemplates'
 import { useRef, useState } from 'react'
 import Link from 'next/link'
-import { Loader2, RotateCcw, Send } from 'lucide-react'
+import { CalendarClock, Loader2, RotateCcw, Send } from 'lucide-react'
+import { epochToIstanbul, formatIstanbul, istanbulToEpoch, quickSlots, scheduleProblem } from '@/lib/social/scheduledShareModel'
 import { auth } from '@/lib/firebase/auth'
 import { cn } from '@/lib/utils'
 import type { CardAspect } from '@/lib/newsCards/newsCardRender'
@@ -293,6 +294,13 @@ export function ManualShareFlow({
   const [lang, setLang] = useState<'tr' | 'en' | 'ru' | 'de'>('tr')
   // VİDEO TARZI: «Otomatik» = AI medya editörü haberin video / fotoğraflarına göre seçer
   const [style, setStyle] = useState<string>(initialStyle ?? 'auto')
+  // PLANLA: «Hemen paylaş» ya da ileri bir tarih/saat (Türkiye saati)
+  const [when, setWhen] = useState<'now' | 'plan'>('now')
+  const [planDate, setPlanDate] = useState(() => epochToIstanbul(quickSlots(Date.now())[0]!.at).date)
+  const [planTime, setPlanTime] = useState(() => epochToIstanbul(quickSlots(Date.now())[0]!.at).time)
+  const [planned, setPlanned] = useState<{ at: number; count: number; rejected: string[] } | null>(null)
+  const planAt = istanbulToEpoch(planDate, planTime)
+  const planErr = when === 'plan' ? scheduleProblem(planAt, Date.now()) : null
   const toConfirm = () => setStage('confirm')
   const effective: TargetSelection = mode === 'post' || mode === 'reel' ? targets : { ...targets, threads: [] }
   const count = targetCount(effective)
@@ -332,6 +340,46 @@ export function ManualShareFlow({
     if (r.overall === 'error') showShareToast('failed', [r.message ?? 'Paylaşım başarısız'])
     else showShareToast(r.overall, lines)
     onFinished?.(r)
+  }
+
+  /**
+   * PLANLA: video / kart ŞİMDİ hazırlanır, paylaşım seçilen saatte (5 dk içinde) kuyruktaki çalışan tarafından yapılır.
+   * Planlı videoda NaHaber imzası ve Türkçe kullanılır (saatinde kayıtlı video gönderilir).
+   */
+  const plan = async (sel: TargetSelection) => {
+    if (sendingRef.current || !planAt || planErr) return
+    sendingRef.current = true
+    setStage('sending')
+    try {
+      const accountIds = (['instagram', 'facebook', 'threads', 'youtube'] as const).flatMap((p) => sel[p])
+      let cardKey: string | null = null
+      let cardFrames = 1
+      if (isVideo && !savedVideo) {
+        const prep = await runReelJob('/api/admin/social/reels/share', { newsId, format: mode, prepare: true, music, ...(style !== 'auto' ? { style } : {}) })
+        if (!prep.ok) throw new Error(`Video hazırlanamadı: ${prep.error}`)
+      }
+      if (mode === 'post') {
+        const token = (await auth.currentUser?.getIdToken()) ?? ''
+        const rr = await fetch(`/api/admin/news/${newsId}/cards`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ action: 'render', template: POST_STYLE_TEMPLATE[postStyle], aspect: postAspect, signature: { mode: 'nahaber' } }) })
+        const rd = (await rr.json().catch(() => ({}))) as { key?: string; urls?: string[]; error?: string }
+        if (!rr.ok || !rd.key) throw new Error(rd.error ?? 'Kart üretilemedi')
+        cardKey = rd.key
+        cardFrames = Array.isArray(rd.urls) ? Math.max(1, rd.urls.length) : 1
+      }
+      const token = (await auth.currentUser?.getIdToken()) ?? ''
+      const res = await fetch('/api/admin/social/scheduled-shares', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ newsId, mode, dueAt: planAt, accountIds, ...(cardKey ? { cardKey, cardFrames } : {}) }) })
+      const d = (await res.json().catch(() => ({}))) as { created?: string[]; updated?: string[]; rejected?: Array<{ reason: string }>; error?: string }
+      if (!res.ok) throw new Error(d.error ?? 'Planlanamadı')
+      const n = (d.created?.length ?? 0) + (d.updated?.length ?? 0)
+      setPlanned({ at: planAt, count: n, rejected: (d.rejected ?? []).map((x) => x.reason) })
+      toast.success(`${n} hesap için planlandı · ${formatIstanbul(planAt)}`)
+      setStage('result')
+    } catch (e) {
+      toast.error((e as Error).message)
+      setStage('confirm')
+    } finally {
+      sendingRef.current = false
+    }
   }
 
   const retrySelection = (): TargetSelection => {
@@ -511,14 +559,57 @@ export function ManualShareFlow({
               {sig.mode !== 'nahaber' ? <p className="text-[10px] text-[rgb(var(--color-muted))]">Bu imzayla ayrı video üretilir; NaHaber logosu, adresi ve bağlantısı olmaz.</p> : null}
             </div>
           )}
+          {/* NE ZAMAN: hemen ya da planla */}
+          <div className="space-y-2 rounded-lg border border-[rgb(var(--color-border))] p-2">
+            <div role="radiogroup" aria-label="Ne zaman paylaşılsın" className="inline-flex rounded-lg border border-[rgb(var(--color-border))] p-0.5">
+              {([['now', 'Hemen paylaş'], ['plan', 'Planla']] as const).map(([v, l]) => (
+                <button key={v} type="button" role="radio" aria-checked={when === v} onClick={() => setWhen(v)} className={cn('flex items-center gap-1 rounded-md px-3 py-1 font-semibold transition-colors', when === v ? 'bg-[rgb(var(--color-text))] text-[rgb(var(--color-bg))]' : 'text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]')}>
+                  {v === 'plan' ? <CalendarClock className="h-3 w-3" aria-hidden /> : <Send className="h-3 w-3" aria-hidden />} {l}
+                </button>
+              ))}
+            </div>
+            {when === 'plan' ? (
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-end gap-2">
+                  <label className="flex flex-col gap-0.5">
+                    <span className="text-[10px] font-semibold text-[rgb(var(--color-muted))]">Tarih</span>
+                    <input type="date" value={planDate} min={epochToIstanbul(Date.now()).date} onChange={(e) => setPlanDate(e.target.value)} className="rounded-md border border-[rgb(var(--color-border))] bg-transparent px-2 py-1" />
+                  </label>
+                  <label className="flex flex-col gap-0.5">
+                    <span className="text-[10px] font-semibold text-[rgb(var(--color-muted))]">Saat</span>
+                    <input type="time" step={300} value={planTime} onChange={(e) => setPlanTime(e.target.value)} className="rounded-md border border-[rgb(var(--color-border))] bg-transparent px-2 py-1" />
+                  </label>
+                  <span className="pb-1 text-[10px] text-[rgb(var(--color-muted))]">Türkiye saati</span>
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {quickSlots(Date.now()).map((q) => (
+                    <button key={q.label} type="button" onClick={() => { const v = epochToIstanbul(q.at); setPlanDate(v.date); setPlanTime(v.time) }} className="rounded-full border border-[rgb(var(--color-border))] px-2 py-0.5 text-[11px] font-semibold hover:border-red-500/60">
+                      {q.label}
+                    </button>
+                  ))}
+                </div>
+                <p className={cn('text-[11px] font-semibold', planErr ? 'text-red-600' : 'text-emerald-700 dark:text-emerald-300')}>
+                  {planErr ?? `${formatIstanbul(planAt!)} · seçilen saatten sonraki 5 dakika içinde paylaşılır`}
+                </p>
+                {isVideo ? <p className="text-[10px] text-[rgb(var(--color-muted))]">Video şimdi hazırlanır ve kaydedilir; saatinde hazır video gönderilir (NaHaber imzası, Türkçe).</p> : null}
+                {mode === 'post' ? <p className="text-[10px] text-[rgb(var(--color-muted))]">Kart şimdi üretilir; saatinde aynı kart gönderilir.</p> : null}
+              </div>
+            ) : null}
+          </div>
           <p className="text-[11px] text-[rgb(var(--color-muted))]">Her hesap ayrı yayımlanır; bir hesabın hatası diğerlerini etkilemez. Bu haber bir hesapta zaten yayımlandıysa o hesaba tekrar gönderilmez.</p>
           <div className="flex justify-end gap-1.5">
             <button type="button" onClick={() => setStage('pick')} className="rounded-lg border border-[rgb(var(--color-border))] px-3 py-1.5 font-semibold text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]">
               Geri
             </button>
-            <button type="button" onClick={() => void send(effective)} className="flex items-center gap-1.5 rounded-lg bg-red-600 px-4 py-1.5 font-bold text-white hover:bg-red-500">
-              <Send className="h-3 w-3" aria-hidden /> {`${count} hesapta paylaş`}
-            </button>
+            {when === 'plan' ? (
+              <button type="button" disabled={!!planErr} onClick={() => void plan(effective)} className="flex items-center gap-1.5 rounded-lg bg-red-600 px-4 py-1.5 font-bold text-white hover:bg-red-500 disabled:opacity-50">
+                <CalendarClock className="h-3 w-3" aria-hidden /> {`${count} hesap için planla`}
+              </button>
+            ) : (
+              <button type="button" onClick={() => void send(effective)} className="flex items-center gap-1.5 rounded-lg bg-red-600 px-4 py-1.5 font-bold text-white hover:bg-red-500">
+                <Send className="h-3 w-3" aria-hidden /> {`${count} hesapta paylaş`}
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -526,10 +617,24 @@ export function ManualShareFlow({
       {stage === 'sending' && (
         <p className="flex items-center gap-1.5 text-[rgb(var(--color-muted))]">
           <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />{' '}
-          {mode === 'reel' || mode === 'video_story'
+          {when === 'plan'
+            ? isVideo ? 'Video hazırlanıyor ve plan kaydediliyor (video 1–4 dk sürebilir)…' : mode === 'post' ? 'Kart üretiliyor ve plan kaydediliyor…' : 'Plan kaydediliyor…'
+            : mode === 'reel' || mode === 'video_story'
             ? `Haber videosu hazırlanıyor ve ${progress ? `${Math.min(progress.done + 1, progress.total)}/${progress.total}` : count} hesaba gönderiliyor (hesap başına ~30–90 sn)…`
             : `${count} hedefe sırayla gönderiliyor…`}
         </p>
+      )}
+
+      {stage === 'result' && planned && (
+        <div className="space-y-2" aria-label="Plan sonucu">
+          <p className="font-bold text-emerald-700 dark:text-emerald-300">{planned.count} hesap için planlandı</p>
+          <p className="text-[12px]"><CalendarClock className="mr-1 inline h-3.5 w-3.5" aria-hidden />{formatIstanbul(planned.at)} (Türkiye saati)</p>
+          {planned.rejected.length ? <p className="text-[11px] text-amber-700 dark:text-amber-300">Planlanmayan: {planned.rejected.join(' · ')}</p> : null}
+          <div className="flex gap-1.5">
+            <Link href="/admin/planlananlar" className="flex flex-1 items-center justify-center rounded-lg border border-[rgb(var(--color-border))] px-2.5 py-1.5 font-bold">Planlananlar</Link>
+            <button type="button" onClick={onClose} className="rounded-lg border border-[rgb(var(--color-border))] px-2 py-1.5 font-bold text-[rgb(var(--color-muted))]">Kapat</button>
+          </div>
+        </div>
       )}
 
       {stage === 'result' && result && (

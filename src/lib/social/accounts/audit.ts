@@ -75,6 +75,8 @@ export type SocialAuditAction =
   | 'reels.music.save'
   | 'reels.music.remove'
   | 'news.reel_video.bind'
+  | 'social.schedule.create'
+  | 'social.schedule.update'
   | 'ai_studio.job.rename'
   | 'ai_studio.job.delete'
   | 'ai_studio.job.retry'

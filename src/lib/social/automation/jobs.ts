@@ -23,6 +23,10 @@ import type { AutomationFormat } from '../accounts/capabilities'
 import type { SocialAccountPlatform } from '../accounts/types'
 
 export const AUTOMATION_JOB_KIND = 'account_automation' as const
+/** PLANLI PAYLAŞIM (Aralık 2026): editörün ileri bir saate planladığı paylaşım — aynı kuyruk, aynı çalışan. */
+export const SCHEDULED_SHARE_KIND = 'scheduled_share' as const
+/** Çalışanın aldığı / kurtardığı iş türleri */
+const WORKER_KINDS = new Set<string>([AUTOMATION_JOB_KIND, SCHEDULED_SHARE_KIND])
 export const JOB_LEASE_MS = 10 * 60 * 1000
 export const MAX_JOB_ATTEMPTS = 3
 const HISTORY_LIMIT = 10
@@ -33,7 +37,7 @@ export type AutomationJobStatus = 'queued' | 'processing' | 'published' | 'faile
 
 export interface AutomationJob {
   id: string
-  kind: typeof AUTOMATION_JOB_KIND
+  kind: typeof AUTOMATION_JOB_KIND | typeof SCHEDULED_SHARE_KIND
   newsId: string
   accountId: string
   platform: SocialAccountPlatform
@@ -223,7 +227,7 @@ export async function claimDueJobs(now: number, max: number): Promise<Automation
       const s = await tx.get(ref)
       if (!s.exists) return null
       const j = s.data() as AutomationJob
-      if (j.kind !== AUTOMATION_JOB_KIND || j.status !== 'queued' || j.autoDueAt === null || j.autoDueAt > now) return null
+      if (!WORKER_KINDS.has(j.kind) || j.status !== 'queued' || j.autoDueAt === null || j.autoDueAt > now) return null
       const attemptId = randomBytes(12).toString('hex')
       const next: Partial<AutomationJob> = {
         status: 'processing',
@@ -290,7 +294,7 @@ export async function recoverExpiredLeases(
   let n = 0
   for (const doc of snap.docs) {
     const j = doc.data() as AutomationJob
-    if (j.kind !== AUTOMATION_JOB_KIND) continue
+    if (!WORKER_KINDS.has(j.kind)) continue
     const ledger = await readLedgerStatus(j).catch(() => ({ status: 'unknown', externalPostId: null }))
     const ref = col().doc(doc.id)
     const done = await db.runTransaction(async (tx) => {

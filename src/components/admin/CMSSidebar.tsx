@@ -142,7 +142,7 @@ const NAV_GROUPS: NavGroup[] = [
       { href: '/admin/news', label: 'Haberler', icon: Newspaper, requiredPermissions: ['news:read'], countKey: 'published', exact: true },
       { href: '/admin/approvals', label: 'Onay Bekleyenler', icon: Clock, requiredPermissions: ['news:read'], countKey: 'pending' },
       { href: '/admin/news?filter=draft', label: 'Taslaklar', icon: FileText, requiredPermissions: ['news:read'], countKey: 'draft' },
-      { href: '/admin/news?filter=scheduled', label: 'Planlananlar', icon: Calendar, requiredPermissions: ['news:read'], countKey: 'scheduled' },
+      { href: '/admin/planlananlar', label: 'Planlananlar', icon: Calendar, requiredPermissions: ['news:read'] },
       { href: '/admin/submissions', label: 'Okur Haberleri', icon: Inbox, requiredPermissions: ['news:read'] },
       { href: '/admin/inbox', label: 'Mail Kutusu', icon: Mail, requiredPermissions: ['news:read'], countKey: 'inbox' },
       { href: '/admin/events', label: 'Etkinlikler', icon: Calendar, requiredPermissions: ['news:read'] },
