@@ -120,6 +120,13 @@ export function karaoke(ctx: SKRSContext2D, f: CatFrame, lk: Look, bottom: numbe
   ctx.font = `${size}px ${FONT_XB}`
   ctx.textBaseline = 'top'
   const sp = ctx.measureText(' ').width
+  if (top !== undefined) {
+    // alt bölüm altyazısı (12 Ara onaylı tasarım): hafif kutu içinde
+    const bw = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 44
+    ctx.fillStyle = 'rgba(255,255,255,0.08)'
+    roundRectPath(ctx, TX - 18, y0 - 16, Math.min(bw, TW + 36), lines.length * lh + 28, 18)
+    ctx.fill()
+  }
   let wi = 0
   lines.forEach((l, li) => {
     let x = TX

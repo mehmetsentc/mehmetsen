@@ -18,11 +18,11 @@ import { createCanvas, loadImage, type Canvas, type Image, type SKRSContext2D } 
 import { REEL_FPS, REEL_H, REEL_W, wrapLines } from './timeline'
 import { audioFilterGraph, readWav, writeWav } from './audio'
 import {
-  FONT_XB, OUTRO_SECONDS, RED, SAFE, WHITE,
+  FONT_BLACK, FONT_MD, FONT_XB, OUTRO_SECONDS, RED, SAFE, WHITE,
   bedPath, drawAiFootageBadge, drawAiVoiceBadge, drawCover, endCard, ensureFonts, loadBrand, newCanvas, resolveFfmpegPath, resolveMusic, signatureBrand, span, spawnEncoder,
 } from './reelTheme'
 import { drawFitted, focusOf } from './renderCategory'
-import { LOWER_BG, MEDIA_H } from './newsStyles9'
+import { LOWER_BG, LOWER_FADE, MEDIA_H } from './newsStyles9'
 import { alignScenesToVoice, planScenes, sceneSentences, type SceneMediaInfo } from './scenePlan'
 import type { ReelInput, ReelResult } from './renderReel'
 import type { ReelAudioMode } from './reelTemplates'
@@ -358,10 +358,15 @@ export async function renderScenes(
       x.fillRect(0, 0, REEL_W, gtH)
       // alt bölüm: düz lacivert zemin + görselin bittiği çizgide ince vurgu
       const pTop = area.top + area.h
+      // ara çizgi yok: lacivert zemin görsele doğru giderek azalarak karışır
+      const fade = x.createLinearGradient(0, pTop - LOWER_FADE, 0, pTop)
+      fade.addColorStop(0, 'rgba(11,26,51,0)')
+      fade.addColorStop(0.55, 'rgba(11,26,51,0.55)')
+      fade.addColorStop(1, 'rgba(11,26,51,1)')
+      x.fillStyle = fade
+      x.fillRect(0, pTop - LOWER_FADE, REEL_W, LOWER_FADE)
       x.fillStyle = LOWER_BG
       x.fillRect(0, pTop, REEL_W, REEL_H - pTop)
-      x.fillStyle = accent
-      x.fillRect(0, pTop, REEL_W, 6)
       if (!brand.sig || brand.sig.name) {
         x.save()
         x.shadowColor = 'rgba(0,0,0,0.55)'
@@ -391,31 +396,46 @@ export async function renderScenes(
     // yazı katmanı: kategori etiketi + madde işareti + gölgeli cümle, tam görünür hâlde; karede yalnız saydamlık / kayma
     // ALT BÖLÜM (12 Ara): etiket + manşet görselin bittiği çizgiden başlar, sahne cümlesi altında 2–4 kelimelik
     // dönen altyazı olarak akar
+    const LOW_TOP = MEDIA_H - 140
     const lower = (() => {
-      const c = createCanvas(REEL_W, REEL_H - MEDIA_H)
+      // onaylı tasarım (12 Ara): etiket görselin alt kısmına biner, manşet 2/3 çizgisinden başlar
+      const c = createCanvas(REEL_W, REEL_H - LOW_TOP)
       const x = c.getContext('2d')
       x.font = `28px ${FONT_XB}`
       const lab = input.place && !input.breaking ? `${cat}  ·  ${input.place.toLocaleUpperCase('tr-TR')}` : cat
       const cw = x.measureText(lab).width + 36
       x.fillStyle = accent
-      x.fillRect(TEXT_X, 32, cw, 50)
+      x.fillRect(TEXT_X, 0, cw, 50)
       x.fillStyle = WHITE
       x.textBaseline = 'middle'
-      x.fillText(lab, TEXT_X + 18, 58)
-      let size = 62
+      x.fillText(lab, TEXT_X + 18, 26)
+      let size = 68
       let hl: string[] = []
-      for (const s of [62, 56, 50, 46]) {
+      for (const s of [68, 62, 56, 50]) {
         size = s
-        x.font = `${s}px ${FONT_XB}`
+        x.font = `${s}px ${FONT_BLACK}`
         hl = wrapLines((q) => x.measureText(q).width, input.headline, TEXT_W + 60, 3)
         if (!(hl[hl.length - 1] ?? '').endsWith('…')) break
       }
       const lh = Math.round(size * 1.16)
-      x.font = `${size}px ${FONT_XB}`
+      x.font = `${size}px ${FONT_BLACK}`
       x.fillStyle = WHITE
       x.textBaseline = 'top'
-      hl.forEach((l, k) => x.fillText(l, TEXT_X, 104 + k * lh))
-      return { canvas: c, subY: MEDIA_H + 104 + hl.length * lh + 22 }
+      x.shadowColor = 'rgba(0,0,0,0.5)'
+      x.shadowBlur = 16
+      hl.forEach((l, k) => x.fillText(l, TEXT_X, 72 + k * lh))
+      x.shadowBlur = 0
+      let yy = 72 + hl.length * lh + 14
+      // kısa açıklama: tek satır
+      const sum = (input.summary ?? '').replace(/\s+/g, ' ').trim()
+      if (sum) {
+        x.font = `34px ${FONT_MD}`
+        x.fillStyle = 'rgba(255,255,255,0.78)'
+        const sl = wrapLines((q) => x.measureText(q).width, sum, TEXT_W + 60, 1)[0] ?? ''
+        x.fillText(sl, TEXT_X, yy)
+        yy += 48
+      }
+      return { canvas: c, subY: LOW_TOP + yy + 18 }
     })()
     const drawNarration = (text: string, local: number, alpha: number) => {
       const chunks = wordChunks(text)
@@ -559,7 +579,7 @@ export async function renderScenes(
         const tout = si < scenes.length - 1 ? 1 - span(t, sc.start + sc.dur - 0.22, sc.start + sc.dur) : 1
         const a = Math.min(tin, tout)
         if (!montaj && (!konumOn || t >= introEnd - 0.35)) {
-          ctx.drawImage(lower.canvas, 0, MEDIA_H)
+          ctx.drawImage(lower.canvas, 0, LOW_TOP)
           drawNarration(sc.text, local, a)
         } else if (a > 0 && montaj === 'bolunmus') {
           const dy = Math.round(22 * (1 - tin))

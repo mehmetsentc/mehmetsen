@@ -51,6 +51,8 @@ const AREA_END: Partial<Record<KalipLayout, number>> = {
 export const MEDIA_H = 1280
 /** Alt bölümün düz zemini (12 Ara: bulanık zemin yok) */
 export const LOWER_BG = '#0b1a33'
+/** zeminin görsele doğru yumuşak geçiş yüksekliği */
+export const LOWER_FADE = 300
 /** yatay görselin ekrandaki yüksekliği ve üst boşluğu (10 Ara: görsel büyük, dolgu az) */
 export const LAND_H = 900
 export const LAND_TOP = 190
@@ -1910,15 +1912,22 @@ function drawLower(ctx: SKRSContext2D, f: KalipFrame, lk: Look): number {
   const top = mTop + (f.mediaH ?? MEDIA_H)
   // ZEMİN (12 Ara, kullanıcı kararı): görsel üstteki 2/3'ü kırpılarak doldurur; alt bölüm düz lacivert,
   // bulanık kopya yok. Yazılar görselin bittiği çizgiden başlar.
+  // ara çizgi yok: lacivert zemin görsele doğru giderek azalarak karışır
   ctx.save()
+  const fade = ctx.createLinearGradient(0, top - LOWER_FADE, 0, top)
+  fade.addColorStop(0, hexA(LOWER_BG, 0))
+  fade.addColorStop(0.55, hexA(LOWER_BG, 0.55))
+  fade.addColorStop(1, hexA(LOWER_BG, 1))
+  ctx.fillStyle = fade
+  ctx.fillRect(0, top - LOWER_FADE, REEL_W, LOWER_FADE)
   ctx.fillStyle = LOWER_BG
   ctx.fillRect(0, top, REEL_W, REEL_H - top)
-  ctx.fillStyle = lk.accent
-  ctx.fillRect(0, top, REEL_W, 6)
   ctx.restore()
+  void lk
   // etiket + yer
   const kk = span(t, 0.2, 0.5) * ok
-  let y = top + 34
+  // onaylı tasarım (12 Ara): etiket görselin alt kısmına biner, manşet 2/3 çizgisinden başlar
+  let y = top - 130
   if (kk > 0) {
     ctx.save()
     ctx.globalAlpha *= kk
@@ -1932,7 +1941,8 @@ function drawLower(ctx: SKRSContext2D, f: KalipFrame, lk: Look): number {
   }
   y += 70
   // başlık
-  y = head(ctx, f, y, span(t, 0.3, 0.7) * ok, [58, 54, 50, 46], 3) + 16
+  y = top - 58
+  y = head(ctx, f, y, span(t, 0.3, 0.7) * ok, [68, 62, 56, 50], 3, '#FFFFFF', FONT_BLACK) + 18
   // numaralı satırlar akışta okunmuyordu (12 Ara): alt bölümde gösterilmez
   const d0 = datumFor(f)
   const d = d0 && d0.kind === 'rows' ? null : d0
