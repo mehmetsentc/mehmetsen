@@ -13,6 +13,7 @@
  * - Kaynak adı bazlı zorunlu kategori atamasının içeriği ezmesi
  */
 
+import { CATEGORY_GUIDE_TR } from '@/lib/news/categoryGuide'
 import { applyAstrologyCategoryOverride, applyMasterChefCategoryOverride } from '@/lib/categoryOverrides'
 import { completeClassifierJson } from '@/lib/ai/classifierLlm'
 import { mayAutomatedCrawlerUseAi, isManualEditorAiEnabled } from '@/services/crawler/automatedAiPolicy'
@@ -93,9 +94,9 @@ const CATEGORY_DESCRIPTIONS: Record<NewsCategory, string> = {
   gures:         'Güreş haberleri, wrestling, dünya güreş şampiyonası',
   teknoloji:     'Teknoloji, yapay zeka, yazılım, internet, telefon, bilgisayar, donanım (oyun/espor değil)',
   'oyun-espor':  'Video oyunları, konsol, espor, Twitch, Steam, oyun turnuvaları',
-  saglik:        'Sağlık, hastalık, ilaç, hastane, tıp, pandemi, beslenme, diyet',
+  saglik:        'Sağlık hizmeti ve tıbbın kendisi: hastalık, ilaç, aşı, tedavi, hastane açılışı/hizmeti, pandemi, beslenme. Kaza/suç sonrası «hastaneye kaldırıldı» sağlık DEĞİL → asayis.',
   bilim:         'Bilim, uzay, NASA, araştırma, keşif, fizik, kimya (iklim politikası → cevre-iklim)',
-  egitim:        'Okul, üniversite, YKS, LGS, MEB, öğretmen, eğitim politikası',
+  egitim:        'Eğitimin kendisi: okul, üniversite, YKS, LGS, MEB, öğretmen, tatil, burs, eğitim politikası. Okulda/yurtta yangın, kaza, kavga → asayis.',
   'cevre-iklim': 'İklim değişikliği, çevre kirliliği, orman yangını (ekolojik boyut), sera gazı, sürdürülebilirlik',
   'din-inanc':   'Din, diyanet, ibadet, bayram dinî boyut, inanç haberleri',
   magazin:       'Ünlülerin özel hayatı, skandal, dedikodu (moda/ilişki rehberi değil)',
@@ -197,6 +198,7 @@ TEMEL KURALLAR (hepsini uygula):
    - "Fenerbahçe Beko şampiyon" → basketbol. "Fenerbahçe 3-1 Galatasaray" → futbol.
 8. Yemek/restoran/şef/tarif haberi → "gastronomi" (ASLA yerel-gastronomi; city yalnızca kanıtlıysa)
 9. Araba/otomobil/araç/TOGG/elektrikli araç → "otomobil" (ASLA yerel-otomobil)
+10. ${CATEGORY_GUIDE_TR}
 10. Sinema filmi/vizyona girenler → "sinema", tiyatro oyunu → "tiyatro", konser haberi → "konser"
 11. Magazin = SADECE ünlülerin kişisel hayatı, ilişkisi, skandalı, dedikodu
 12. ASTROLOJİ / BURÇ — KESİN:
@@ -282,7 +284,8 @@ KURALLAR:
 - ${YEREL_HABER_CATEGORY_ID} kullanma — mutlaka en uygun alt kategoriyi seç.
 - Belediye/siyaset → yerel-siyaset. Kaza/suç/operasyon → yerel-asayis. Yerel/amatör spor kulübü → branşa göre yerel-futbol/yerel-basketbol/yerel-voleybol/yerel-tenis/…; branş belirsizse yerel-spor.
 - Süper Lig / Trendyol 1. Lig kulüpleri (Galatasaray, Fenerbahçe, Beşiktaş, …) → yerel-spor DEĞİL; pipeline ulusal futbol'a yönlendirir.
-- Okul/üniversite → yerel-egitim. Hastane/sağlık/yerel sağlık etkinliği → yerel-saglik.
+- Okul/üniversite KONULU haber (tatil, sınav, açılış, karar) → yerel-egitim. Sağlık hizmeti/tıp KONULU haber → yerel-saglik. Okulda/yurtta/hastanede yaşanan yangın, kaza, kavga, suç → yerel-asayis.
+${CATEGORY_GUIDE_TR}
 - Tek şehir konut/emlak/kira/satış istatistiği → yerel-emlak (ulusal emlak-konut DEĞİL).
 - Tek şehir/göl çevre temizliği, yerel atık, yerel kirlilik → yerel-cevre-iklim.
 - Etkinlik/festival → yerel-etkinlik veya yerel-festival. Yöresel yemek → yerel-gastronomi.

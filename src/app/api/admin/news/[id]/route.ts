@@ -617,6 +617,15 @@ export async function PUT(request: Request, context: RouteContext) {
         }
       }
 
+      // AI ÖNERİ KİLİDİ: editör kategoriyi / konumu değiştirdiyse (elle, toplu ya da öneriyi uygulayarak)
+      // Haberler ekranı o alan için bir daha öneri göstermez.
+      {
+        const now = Date.now()
+        if (typeof update.categoryId === 'string' && update.categoryId !== prevData?.categoryId) update['suggestLock.category'] = now
+        const geoChanged = (['citySlug', 'districtSlug'] as const).some((k) => typeof update[k] === 'string' && update[k] !== ((prevData?.[k] as string | undefined) ?? ''))
+        if (geoChanged) update['suggestLock.geo'] = now
+      }
+
       await newsRef.update(update)
 
       // OLAYIN GELİŞMELERİ (10 Ara): elle iliştirilen önceki haberlere «yeni gelişme» bağlantısı;

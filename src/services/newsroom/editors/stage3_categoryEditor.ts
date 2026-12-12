@@ -11,6 +11,7 @@
  * Dedike AI çağrısı: tek prompt, net kurallar, net çıktı.
  */
 
+import { CATEGORY_GUIDE_TR } from '@/lib/news/categoryGuide'
 import type { WrittenArticle } from './stage1_contentWriter'
 import {
   applyAstrologyCategoryOverride,
@@ -115,7 +116,9 @@ DİĞER KATEGORİLER:
 - borsa: Hisse, borsa, BİST, yatırım piyasası
 - kripto: Bitcoin, kripto para, blockchain
 - teknoloji: Apple/Google/Meta/AI/yazılım/siber/uzay/drone/robot
-- saglik: Hastalık, ilaç, aşı, pandemi, WHO, sağlık bakanlığı
+- saglik: Hastalık, ilaç, aşı, pandemi, WHO, sağlık bakanlığı (sağlığın KENDİSİ; kaza/suç sonrası hastane → asayiş)
+- asayis: Suç, kaza, yangın, patlama, gözaltı, tutuklama, operasyon, dava — okulda/hastanede geçse bile
+${CATEGORY_GUIDE_TR}
 - bilim: Araştırma, keşif, NASA, iklim bilimi
 - dunya: Türkiye DIŞINDA gerçekleşen tüm haberler
 - magazin: Ünlü kişisel hayatı, evlilik/boşanma, ilişki, skandal. isBreaking: false ZORUNLU.

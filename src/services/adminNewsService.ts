@@ -92,6 +92,8 @@ export interface AdminNewsItem extends Post {
   storyPublished?: boolean
   /** CMS “Genelde öne çıkan” pin time — tab sort */
   featuredAtMs?: number
+  /** Haberler ekranı AI önerisi kilidi: editör alanı elle düzeltti ya da öneriyi yoksaydı */
+  suggestLock?: { category?: boolean; geo?: boolean }
 }
 
 function withSocialFlags(post: Post, data: Record<string, unknown>, adminSource: AdminNewsSource): AdminNewsItem {
@@ -104,7 +106,14 @@ function withSocialFlags(post: Post, data: Record<string, unknown>, adminSource:
     needsReview: data.needsReview === true || post.needsReview === true,
     aiAutoPublished: data.aiAutoPublished === true || post.aiAutoPublished === true,
     featuredAtMs: timestampToMs(data.featuredAt) || timestampToMs(data.updatedAt) || 0,
+    suggestLock: suggestLockOf(data.suggestLock),
   }
+}
+
+function suggestLockOf(v: unknown): AdminNewsItem['suggestLock'] {
+  if (!v || typeof v !== 'object') return undefined
+  const o = v as Record<string, unknown>
+  return { category: !!o.category, geo: !!o.geo }
 }
 
 async function adminFetch(path: string, method: 'POST' | 'DELETE', body?: object): Promise<void> {

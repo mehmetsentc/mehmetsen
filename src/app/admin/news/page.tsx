@@ -64,7 +64,7 @@ import { ManualShareFlow } from '@/components/admin/social/ManualShareFlow'
 import { ReelTemplateGallery, type GalleryNews } from '@/components/admin/social/ReelTemplateGallery'
 import { NewsCardPanel } from '@/components/admin/news/NewsCardPanel'
 import { NewsImageStrip } from '@/components/admin/news/NewsImageStrip'
-import { BulkAssign, DeskSettingsButton, DeskViewChips, SuggestionBox, sendGeoFeedback, useDeskSettings, useDeskShortcuts, useIgnoredSuggestions, type DeskSuggestion, type DeskView } from '@/components/admin/news/NewsDeskTools'
+import { BulkAssign, DeskSettingsButton, DeskViewChips, SuggestionBox, lockSuggestion, sendGeoFeedback, useDeskSettings, useDeskShortcuts, useIgnoredSuggestions, type DeskSuggestion, type DeskView } from '@/components/admin/news/NewsDeskTools'
 import { newsProblems } from '@/lib/news/newsProblems'
 import { recommendTemplate, reelTemplate } from '@/lib/reels/reelTemplates'
 
@@ -2337,7 +2337,7 @@ function AdminNewsDesktopPage() {
   const fixCount = filtered.filter((p) => needsFix(p.id)).length
   const sameCount = filtered.filter((p) => !!sameStory[p.id]).length
   const shown = deskView === 'fix' ? filtered.filter((p) => needsFix(p.id)) : deskView === 'same' ? filtered.filter((p) => !!sameStory[p.id]) : filtered
-  const sugKey = posts.map((p) => `${p.id}:${p.categoryId}:${p.citySlug ?? ''}`).join(',')
+  const sugKey = posts.map((p) => `${p.id}:${p.categoryId}:${p.citySlug ?? ''}:${p.suggestLock?.category ? 1 : 0}${p.suggestLock?.geo ? 1 : 0}`).join(',')
   useEffect(() => {
     if (!deskSettings.suggestions || !posts.length) return
     let cancelled = false
@@ -2356,6 +2356,8 @@ function AdminNewsDesktopPage() {
               categoryId: p.categoryId,
               citySlug: p.citySlug ?? '',
               districtSlug: (p as { districtSlug?: string | null }).districtSlug ?? '',
+              // elle düzeltilen / yoksayılan alan için öneri yapılmaz
+              lock: p.suggestLock ?? null,
             })),
           }),
         })
@@ -2381,7 +2383,17 @@ function AdminNewsDesktopPage() {
     }
   }
   const patchLocal = (id: string, body: Record<string, unknown>) =>
-    setPosts((prev) => prev.map((p) => (p.id === id ? ({ ...p, ...Object.fromEntries(Object.entries(body).map(([k, v]) => [k, v === '' ? null : v])) } as AdminNewsItem) : p)))
+    setPosts((prev) =>
+      prev.map((p) => {
+        if (p.id !== id) return p
+        // sunucu da aynı kilidi yazar (PUT): elle değiştirilen alan için bir daha öneri gösterilmez
+        const lock = {
+          category: !!p.suggestLock?.category || (typeof body.categoryId === 'string' && body.categoryId !== p.categoryId),
+          geo: !!p.suggestLock?.geo || 'citySlug' in body || 'districtSlug' in body,
+        }
+        return { ...p, ...Object.fromEntries(Object.entries(body).map(([k, v]) => [k, v === '' ? null : v])), suggestLock: lock } as AdminNewsItem
+      }),
+    )
   const applySuggestion = async (id: string, sug: DeskSuggestion) => {
     const body: Record<string, unknown> = {}
     if (sug.citySlug) Object.assign(body, { citySlug: sug.citySlug, city: sug.city ?? sug.citySlug, districtSlug: sug.districtSlug ?? '', district: sug.district ?? '' })
@@ -2991,7 +3003,7 @@ function AdminNewsDesktopPage() {
                   onIgnore={() => {
                     const sg = suggestions[post.id]
                     ignoreSug(post.id)
-                    void auth.currentUser?.getIdToken().then((t) => sendGeoFeedback(sg, 'reject', t)).catch(() => undefined)
+                    void auth.currentUser?.getIdToken().then((t) => (sendGeoFeedback(sg, 'reject', t), lockSuggestion(post.id, sg, t))).catch(() => undefined)
                   }}
                 />
               ) : null}

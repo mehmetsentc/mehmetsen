@@ -41,6 +41,21 @@ export function sendGeoFeedback(sug: DeskSuggestion | null | undefined, action: 
   }).catch(() => undefined)
 }
 
+/**
+ * «Yoksay»: bu haberde öneriyi kalıcı kapatır (haberin `suggestLock` alanı; tarayıcıdan bağımsız, bütün editörler için).
+ * Kategori önerisi yoksayılırsa kategori, il/ilçe önerisi yoksayılırsa konum kilitlenir.
+ */
+export function lockSuggestion(newsId: string, sug: DeskSuggestion | null | undefined, token: string): void {
+  if (!sug || !token) return
+  const lock = [...(sug.categoryId ? ['category'] : []), ...(sug.citySlug || sug.districtSlug ? ['geo'] : [])]
+  if (!lock.length) return
+  void fetch('/api/admin/news/suggest/feedback', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ newsId, lock }),
+  }).catch(() => undefined)
+}
+
 export type DeskSettings = { shortcuts: boolean; suggestions: boolean; compact: boolean }
 
 const SETTINGS_KEY = 'nahaber.newsDesk.settings'
