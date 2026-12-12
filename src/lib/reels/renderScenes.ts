@@ -52,21 +52,33 @@ async function* clipFrames(ffmpeg: string, file: string, offset: number, n: numb
   const w = REEL_W
   const h = REEL_H
   const logo = await logoFilterPrefix(ffmpeg, file) // başka kanal logosu silinir
-  const fill = `${logo}fps=${REEL_FPS},scale=${w}:${h}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${w}:${h}`
+  const fillVf = `${logo}fps=${REEL_FPS},scale=${w}:${h}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${w}:${h}`
   const contain = `${logo}fps=${REEL_FPS},split[a][b];[a]scale=${w / 8}:${h / 8}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${w / 8}:${h / 8},boxblur=6:2,scale=${w}:${h}:flags=fast_bilinear,eq=brightness=-0.2[bg];[b]scale=${w}:${Math.round(box.h)}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${w}:${Math.round(box.h)}[fg];[bg][fg]overlay=0:${Math.round(box.top)}`
   const proc = spawn(ffmpeg, [
     '-v', 'error', '-ss', offset.toFixed(2), '-stream_loop', '-1', '-i', file, '-t', (n / REEL_FPS).toFixed(3),
-    ...(landscape ? ['-filter_complex', contain] : ['-vf', fill]),
+    ...(landscape ? ['-filter_complex', contain] : ['-vf', fillVf]),
     '-an', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-',
   ], { stdio: ['ignore', 'pipe', 'ignore'] })
   const size = w * h * 4
-  let buf: Buffer = Buffer.alloc(0)
+  // HIZ (12 Ara): gelen parçalar önceden ayrılmış kare tamponuna kopyalanır. Eskiden her 64 KB'lık
+  // parçada biriken kare baştan birleştiriliyordu (kare başına yüzlerce MB kopya — çizimin en yavaş adımı).
+  // Tampon iki tane: tüketici bir kareyi çizerken sonraki kare ötekine dolar.
+  const frames = [Buffer.allocUnsafe(size), Buffer.allocUnsafe(size)]
+  let which = 0
+  let fill = 0
   try {
     for await (const chunk of proc.stdout as AsyncIterable<Buffer>) {
-      buf = buf.length ? Buffer.concat([buf, chunk]) : Buffer.from(chunk)
-      while (buf.length >= size) {
-        yield new Uint8Array(buf.subarray(0, size))
-        buf = buf.subarray(size)
+      let off = 0
+      while (off < chunk.length) {
+        const take = Math.min(size - fill, chunk.length - off)
+        chunk.copy(frames[which]!, fill, off, off + take)
+        fill += take
+        off += take
+        if (fill === size) {
+          yield frames[which]!
+          which ^= 1
+          fill = 0
+        }
       }
     }
   } finally {
@@ -223,10 +235,17 @@ export async function renderScenes(
       if (m.kind !== 'image') continue
       const img = await loadImage(m.data).catch(() => null)
       if (img && img.width > 0) {
-        const blur = createCanvas(27, 48)
-        const bx = blur.getContext('2d')
+        const small = createCanvas(27, 48)
+        const bx = small.getContext('2d')
         const sc = Math.max(27 / img.width, 48 / img.height)
         bx.drawImage(img, (27 - img.width * sc) / 2, (48 - img.height * sc) / 2, img.width * sc, img.height * sc)
+        // HIZ: tam ekran flu + koyu zemin bir kez hazırlanır (her karede büyütülüp koyulaştırılmıyordu)
+        const blur = createCanvas(REEL_W, REEL_H)
+        const fx = blur.getContext('2d')
+        fx.imageSmoothingEnabled = true
+        fx.drawImage(small, 0, 0, REEL_W, REEL_H)
+        fx.fillStyle = 'rgba(0,0,0,0.3)'
+        fx.fillRect(0, 0, REEL_W, REEL_H)
         images.set(i, { img, focus: focusOf(img), blur })
       }
     }
@@ -292,9 +311,67 @@ export async function renderScenes(
     }
 
     const { canvas, ctx } = newCanvas()
-    const vidCanvas = createCanvas(REEL_W, REEL_H)
-    const vctx = vidCanvas.getContext('2d')
-    const vidData = vctx.createImageData(REEL_W, REEL_H)
+    const vidData = ctx.createImageData(REEL_W, REEL_H)
+
+    // ---- HIZ (12 Ara): her karede aynı kalan katmanlar sahne başına bir kez çizilir.
+    // chrome: üst/alt geçiş + «N» işareti (+ konum yoksa AI ses etiketi); görsel alanına göre önbellekte.
+    const chromeCache = new Map<string, Canvas>()
+    const chromeFor = (area: { top: number; h: number }): Canvas => {
+      const key = `${area.top}:${area.h}`
+      const hit = chromeCache.get(key)
+      if (hit) return hit
+      const c = createCanvas(REEL_W, REEL_H)
+      const x = c.getContext('2d')
+      const gtH = Math.max(PHOTO_TOP + 60, area.top)
+      const gt = x.createLinearGradient(0, 0, 0, gtH)
+      gt.addColorStop(0, 'rgba(7,21,48,0.45)')
+      gt.addColorStop(1, 'rgba(7,21,48,0)')
+      x.fillStyle = gt
+      x.fillRect(0, 0, REEL_W, gtH)
+      const gTop = Math.min(area.top + area.h, textTop) - 200
+      const gb = x.createLinearGradient(0, gTop, 0, REEL_H)
+      gb.addColorStop(0, 'rgba(7,21,48,0)')
+      gb.addColorStop(Math.min(0.9, 200 / (REEL_H - gTop)), 'rgba(7,21,48,0.42)')
+      gb.addColorStop(1, 'rgba(7,21,48,0.62)')
+      x.fillStyle = gb
+      x.fillRect(0, gTop, REEL_W, REEL_H - gTop)
+      if (!brand.sig || brand.sig.name) {
+        x.save()
+        x.shadowColor = 'rgba(0,0,0,0.55)'
+        x.shadowBlur = 12
+        x.drawImage(brand.mark, SAFE.x - 30, 44, 84, 84)
+        x.restore()
+      }
+      if (!konumOn && voiced && input.aiVoiceLabel !== false) drawAiVoiceBadge(x as unknown as SKRSContext2D)
+      chromeCache.set(key, c)
+      return c
+    }
+    // yazı katmanı: kategori etiketi + madde işareti + gölgeli cümle, tam görünür hâlde; karede yalnız saydamlık / kayma
+    const textLayers = layouts.map((ly, si) => {
+      const y0 = Math.max(0, ly.top - 100)
+      const hgt = Math.min(REEL_H - y0, ly.top - y0 + ly.lines.length * ly.lh + 60)
+      const c = createCanvas(REEL_W, hgt)
+      const x = c.getContext('2d')
+      x.translate(0, -y0)
+      if (si === 0) {
+        x.font = `26px ${FONT_XB}`
+        const cw = x.measureText(cat).width + 32
+        x.fillStyle = input.breaking || konumOn ? accent : 'rgba(255,255,255,0.16)'
+        x.fillRect(TEXT_X, ly.top - 78, cw, 46)
+        x.fillStyle = WHITE
+        x.textBaseline = 'middle'
+        x.fillText(cat, TEXT_X + 16, ly.top - 55)
+      }
+      x.fillStyle = accent
+      x.fillRect(TEXT_X, ly.top + Math.round(ly.size * 0.28), BULLET, BULLET)
+      x.font = `${ly.size}px ${FONT_XB}`
+      x.fillStyle = WHITE
+      x.textBaseline = 'top'
+      x.shadowColor = 'rgba(0,0,0,0.45)'
+      x.shadowBlur = 10
+      ly.lines.forEach((line, k) => x.fillText(line, TEXT_X + BULLET + 18, ly.top + k * ly.lh))
+      return { canvas: c, y0 }
+    })
     let cur = -1
     let frameGen: AsyncGenerator<Uint8Array> | null = null
     let haveVid = false
@@ -322,10 +399,10 @@ export async function renderScenes(
           const nx = await frameGen.next()
           if (!nx.done) {
             vidData.data.set(nx.value)
-            vctx.putImageData(vidData, 0, 0)
             haveVid = true
           }
-          if (haveVid) ctx.drawImage(vidCanvas, 0, 0)
+          // video tam ekran zemin: doğrudan ana tuvale (ara tuval + ikinci kopya yok)
+          if (haveVid) ctx.putImageData(vidData, 0, 0)
         } else {
           const im = images.get(sc.media)
           // dikey (9:16'ya yakın) fotoğraf tam ekran; diğerleri kırpılmadan, yazının üstünde kalacak şekilde yukarıda
@@ -335,12 +412,7 @@ export async function renderScenes(
             const box = curArea
             if (!tall) {
               // ekranın tamamı aynı görselin flu, koyulaştırılmış kopyası (alt şerit boş kalmasın)
-              ctx.save()
-              ctx.imageSmoothingEnabled = true
-              ctx.drawImage(im.blur, 0, 0, REEL_W, REEL_H)
-              ctx.fillStyle = 'rgba(0,0,0,0.3)'
-              ctx.fillRect(0, 0, REEL_W, REEL_H)
-              ctx.restore()
+              ctx.drawImage(im.blur, 0, 0)
             }
             {
               let ez: number
@@ -363,39 +435,15 @@ export async function renderScenes(
             }
           }
         }
-        // okunurluk: üstte logo için, altta yazı için koyu geçiş
-        // hafif NaHaber laciverti: üstte logo için, altta yazı için (düz blok / çizgi yok)
-        const gtH = Math.max(PHOTO_TOP + 60, curArea.top)
-        const gt = ctx.createLinearGradient(0, 0, 0, gtH)
-        gt.addColorStop(0, 'rgba(7,21,48,0.45)')
-        gt.addColorStop(1, 'rgba(7,21,48,0)')
-        ctx.fillStyle = gt
-        ctx.fillRect(0, 0, REEL_W, gtH)
-        const gTop = Math.min(curArea.top + curArea.h, textTop) - 200
-        const gb = ctx.createLinearGradient(0, gTop, 0, REEL_H)
-        gb.addColorStop(0, 'rgba(7,21,48,0)')
-        gb.addColorStop(Math.min(0.9, 200 / (REEL_H - gTop)), 'rgba(7,21,48,0.42)')
-        gb.addColorStop(1, 'rgba(7,21,48,0.62)')
-        ctx.fillStyle = gb
-        ctx.fillRect(0, gTop, REEL_W, REEL_H - gTop)
+        // üst/alt geçiş + «N» işareti (+ AI ses etiketi): sahne başına hazırlanan katman
+        ctx.drawImage(chromeFor(curArea), 0, 0)
         const ly = layouts[si]!
 
-        // logo: üstte yalnız küçük «N» işareti (ekranı aşağı itmez)
-        if (!brand.sig || brand.sig.name) {
-          ctx.save()
-          ctx.shadowColor = 'rgba(0,0,0,0.55)'
-          ctx.shadowBlur = 12
-          ctx.drawImage(brand.mark, SAFE.x - 30, 44, 84, 84)
-          ctx.restore()
-        }
         if (konumOn) {
           drawKonumBadge(ctx, konum, SAFE.x - 30 + 84 + 14, 86)
           if (lensMap) drawKonumLens(ctx, t, lensMap, span(t, introEnd - 0.2, introEnd + 0.4))
         }
-        if (voiced && input.aiVoiceLabel !== false) {
-          if (konumOn) drawAiVoiceBadge(ctx, 1, SAFE.x - 30, 44 + 84 + 40)
-          else drawAiVoiceBadge(ctx)
-        }
+        if (konumOn && voiced && input.aiVoiceLabel !== false) drawAiVoiceBadge(ctx, 1, SAFE.x - 30, 44 + 84 + 40)
         // HABERE AI GÖRÜNTÜ: temsili klip oynarken şeffaflık etiketi (olayın kendi görüntüsü sanılmasın)
         const curMedia = input.sceneMedia[sc.media]
         if (curMedia?.kind === 'video' && curMedia.ai) {
@@ -415,27 +463,11 @@ export async function renderScenes(
         const tout = si < scenes.length - 1 ? 1 - span(t, sc.start + sc.dur - 0.22, sc.start + sc.dur) : 1
         const a = Math.min(tin, tout)
         if (a > 0 && (!montaj || montaj === 'bolunmus')) {
+          const dy = Math.round(22 * (1 - tin))
+          const tl = textLayers[si]!
           ctx.save()
           ctx.globalAlpha = a
-          const dy = Math.round(22 * (1 - tin))
-          if (si === 0) {
-            ctx.font = `26px ${FONT_XB}`
-            const cw = ctx.measureText(cat).width + 32
-            ctx.fillStyle = input.breaking || konumOn ? accent : 'rgba(255,255,255,0.16)'
-            ctx.fillRect(TEXT_X, ly.top - 78 + dy, cw, 46)
-            ctx.fillStyle = WHITE
-            ctx.textBaseline = 'middle'
-            ctx.fillText(cat, TEXT_X + 16, ly.top - 55 + dy)
-          }
-          ctx.fillStyle = accent
-          ctx.fillRect(TEXT_X, ly.top + Math.round(ly.size * 0.28) + dy, BULLET, BULLET)
-          ctx.font = `${ly.size}px ${FONT_XB}`
-          ctx.fillStyle = WHITE
-          ctx.textBaseline = 'top'
-          ctx.shadowColor = 'rgba(0,0,0,0.45)'
-          ctx.shadowBlur = 10
-          ly.lines.forEach((line, k) => ctx.fillText(line, TEXT_X + BULLET + 18, ly.top + k * ly.lh + dy))
-          ctx.shadowBlur = 0
+          ctx.drawImage(tl.canvas, 0, tl.y0 + dy)
           ctx.restore()
         }
       }
