@@ -7,6 +7,7 @@ import 'server-only'
  * at videos/reels/digest_<id>.mp4 with a reelDigests/<id> record for sharing.
  */
 import { createHash } from 'node:crypto'
+import { SPORT_DIGEST_TITLES } from './digestTitles'
 import { promises as fs } from 'node:fs'
 import { getAdminFirestore, getAdminStorage } from '@/lib/firebase/admin'
 import { Collections } from '@/lib/firebase/collections'
@@ -21,7 +22,7 @@ import { getReelVoiceSettings } from './voiceSettings'
 const BUCKET =
   process.env.FIREBASE_STORAGE_BUCKET ?? `${process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID}.firebasestorage.app`
 export const DIGEST_COLLECTION = 'reelDigests'
-export const DIGEST_TITLES = ['Günün Öne Çıkanları', 'Sabah Bülteni', 'Akşam Bülteni', 'Haftanın Özeti', "Çanakkale'de Bugün"]
+export const DIGEST_TITLES = ['Günün Öne Çıkanları', 'Sabah Bülteni', 'Akşam Bülteni', 'Haftanın Özeti', "Çanakkale'de Bugün", ...SPORT_DIGEST_TITLES]
 
 export type DigestOptions = {
   newsIds: string[]

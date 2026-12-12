@@ -107,7 +107,14 @@ export async function publishReelOne(newsId: string, options: PublishOneSocialOp
 
   let videoUrl: string
   let coverUrl: string | null = null
-  try {
+  // KAYITLI VİDEO (Kaydedilenler): reelVideos/{newsId} kaydındaki MP4 olduğu gibi paylaşılır — üretim yok
+  if (options.reelTemplate === 'kayitli') {
+    const rec = await getAdminFirestore().collection('reelVideos').doc(newsId).get()
+    const url = rec.exists ? str(rec.get('url')) : ''
+    if (!url) return skip('Bu haberin kayıtlı videosu yok — önce Reels Stüdyosu\'nda video üretin.')
+    videoUrl = url
+    coverUrl = str(rec.get('coverUrl')) || null
+  } else try {
     const { buildReelForNews } = await import('@/lib/reels/reelService')
     const built = await buildReelForNews(newsId, { by: options.actorUid, ...(options.reelDeadlineAt ? { deadlineAt: options.reelDeadlineAt } : {}), ...(options.reelSignature ? { signature: options.reelSignature } : {}), ...(options.reelLang ? { lang: options.reelLang } : {}), ...(options.reelTemplate ? { template: options.reelTemplate } : {}) })
     videoUrl = built.url

@@ -28,6 +28,7 @@ export async function GET(request: Request) {
   const auth = await requireActor(request, { mutation: false })
   if ('response' in auth) return auth.response
   const sp = new URL(request.url).searchParams
+  const idsParam = sp.get('ids')
   const tokens = queryTokens((sp.get('q') ?? '').slice(0, 80))
   const filter = parsePickerFilter(sp.get('filter'))
   const now = Date.now()
@@ -66,6 +67,14 @@ export async function GET(request: Request) {
   let exhausted = false
   // İlk sayfa «≤ şimdi» (gelecek tarihli/zamanlanmış kayıtlar hariç); devamı «< imleç».
   let first = !sp.get('before')
+  // ?ids=a,b,c — seçili haberlerin başlıkları (Haberler'den «Tek videoda» ile gelen, listede olmayan haberler)
+  if (idsParam) {
+    const ids = [...new Set(idsParam.split(',').map((x) => x.trim()).filter((x) => /^[A-Za-z0-9_-]{4,128}$/.test(x)))].slice(0, 10)
+    if (!ids.length) return json({ items: [], nextBefore: null, scanned: 0 })
+    const snaps = await db.getAll(...ids.map((id) => db.collection(Collections.NEWS).doc(id)))
+    return json({ items: snaps.filter((d) => d.exists).map((d) => toItem(d as QueryDocumentSnapshot)), nextBefore: null, scanned: snaps.length })
+  }
+
   while (items.length < WANT && scanned < scanLimit) {
     const size = Math.min(PAGE, scanLimit - scanned)
     const snap = await db

@@ -35,6 +35,7 @@ import { CustomTemplateBuilder } from './CustomTemplateBuilder'
 import type { CustomTemplate } from '@/lib/reels/customTemplate'
 import { BUILTIN_PRESETS, templateDefaultId, type TemplatePreset } from '@/lib/reels/templatePresets'
 import { categoryLook, LOOK_LABEL } from '@/lib/reels/categoryLook'
+import { SPORT_DIGEST_TITLES, suggestDigestTitle } from '@/lib/reels/digestTitles'
 import { GALLERY_GROUPS, filterTemplateGroups, galleryGroupOf, templateClipUrl, templatePreviewUrl } from '@/lib/reels/templateGallery'
 
 // ── types ────────────────────────────────────────────────────────────────────
@@ -144,7 +145,7 @@ const LAYOUT_TEXT: Record<string, [string, string]> = {
 }
 const TRANSITION_TEXT: Record<string, string> = { fade: 'Yumuşak geçiş', slide: 'Kaydır', number: 'Numara kartı' }
 const STYLE_COLOR: Record<string, string> = { haber: '#e31b23', spor: '#0B7A3B', magazin: '#B0306A', analiz: '#B45309' }
-const DIGEST_TITLES = ['Günün Öne Çıkanları', 'Sabah Bülteni', 'Akşam Bülteni', 'Haftanın Özeti', "Çanakkale'de Bugün"]
+const DIGEST_TITLES = ['Günün Öne Çıkanları', 'Sabah Bülteni', 'Akşam Bülteni', 'Haftanın Özeti', "Çanakkale'de Bugün", ...SPORT_DIGEST_TITLES]
 
 function fold(s: string): string {
   return s.toLocaleLowerCase('tr-TR').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ı/g, 'i')
@@ -645,6 +646,29 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
       // ignore
     }
   }, [news])
+
+  // SPOR BÜLTENİ: seçilenlerin hepsi futbol/spor ise başlık kendiliğinden spor başlığı olur (elle seçilen başlığa dokunulmaz)
+  const titleTouched = useRef(false)
+  useEffect(() => {
+    if (titleTouched.current || !selected.length) return
+    const sug = suggestDigestTitle(selected.map((x) => x.category))
+    setDTitle((cur) => (sug && (cur === DIGEST_TITLES[0] || SPORT_DIGEST_TITLES.includes(cur as never)) ? sug : !sug && SPORT_DIGEST_TITLES.includes(cur as never) ? DIGEST_TITLES[0]! : cur))
+  }, [selected])
+
+  // BAŞLIK TAMAMLAMA: listede olmayan haber (ör. Haberler'den «Tek videoda» ile gelen) önce kimliğiyle eklenir;
+  // başlık, kategori ve görsel sunucudan alınıp yerine konur (önizlemede ve bültende kimlik yazmasın).
+  const titleFetched = useRef(new Set<string>())
+  useEffect(() => {
+    const missing = [...selected, ...(picked ? [picked] : [])].filter((x) => x.title === x.newsId && !titleFetched.current.has(x.newsId)).map((x) => x.newsId)
+    if (!missing.length) return
+    missing.forEach((id) => titleFetched.current.add(id))
+    void reelsCall<{ items: NewsPick[] }>('GET', `/api/admin/social/reels/news?ids=${encodeURIComponent(missing.join(','))}`).then((r) => {
+      if (!r.ok || !r.data.items.length) return
+      const by = new Map(r.data.items.map((x) => [x.newsId, x]))
+      setSelected((cur) => cur.map((x) => by.get(x.newsId) ?? x))
+      setPicked((cur) => (cur && by.has(cur.newsId) && cur.title === cur.newsId ? by.get(cur.newsId)! : cur))
+    })
+  }, [selected, picked])
 
   // ?newsId= from the news list «Stüdyoda önizle»
   useEffect(() => {
@@ -1380,12 +1404,13 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
               {tab === 'settings' && mode === 'digest' ? (
                 <>
                   <Section title="Başlık" open value={dTitle}>
-                    <select value={DIGEST_TITLES.includes(dTitle) ? dTitle : '__custom'} onChange={(e) => setDTitle(e.target.value === '__custom' ? '' : e.target.value)} className="w-full rounded-lg border border-[rgb(var(--color-border))] bg-transparent px-2 py-1.5 text-xs font-bold">
-                      {DIGEST_TITLES.map((t) => <option key={t} value={t}>{t}</option>)}
+                    <select value={DIGEST_TITLES.includes(dTitle) ? dTitle : '__custom'} onChange={(e) => { titleTouched.current = true; setDTitle(e.target.value === '__custom' ? '' : e.target.value) }} className="w-full rounded-lg border border-[rgb(var(--color-border))] bg-transparent px-2 py-1.5 text-xs font-bold">
+                      <optgroup label="Genel">{DIGEST_TITLES.filter((t) => !SPORT_DIGEST_TITLES.includes(t as never)).map((t) => <option key={t} value={t}>{t}</option>)}</optgroup>
+                      <optgroup label="Futbol · spor">{SPORT_DIGEST_TITLES.map((t) => <option key={t} value={t}>{t}</option>)}</optgroup>
                       <option value="__custom">Özel başlık…</option>
                     </select>
                     {!DIGEST_TITLES.includes(dTitle) ? (
-                      <input value={dTitle} onChange={(e) => setDTitle(e.target.value.slice(0, 40))} placeholder="Özel başlık" className="w-full rounded-lg border border-[rgb(var(--color-border))] bg-transparent px-2 py-1.5 text-xs" />
+                      <input value={dTitle} onChange={(e) => { titleTouched.current = true; setDTitle(e.target.value.slice(0, 40)) }} placeholder="Özel başlık" className="w-full rounded-lg border border-[rgb(var(--color-border))] bg-transparent px-2 py-1.5 text-xs" />
                     ) : null}
                   </Section>
                   <Section title="Giriş efekti">

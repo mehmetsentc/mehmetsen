@@ -71,7 +71,8 @@ export async function POST(request: Request) {
   const lang = typeof body.lang === 'string' && /^(en|ru|de)$/.test(body.lang) ? body.lang : null
   // VİDEO TARZI (Aralık 2026): verilmezse / «auto» → AI medya editörü malzemeye göre seçer
   // ORİJİNAL VİDEO: haber videosu değiştirilmeden paylaşılır (render yok)
-  const style = typeof body.style === 'string' && (body.style === 'kart' || body.style === 'orijinal_video' || isReelTemplateId(body.style)) ? body.style : null
+  // KAYITLI: Kaydedilenler'deki hazır video olduğu gibi paylaşılır (render yok, müzik/imza/dil yok)
+  const style = typeof body.style === 'string' && (body.style === 'kart' || body.style === 'orijinal_video' || body.style === 'kayitli' || isReelTemplateId(body.style)) ? body.style : null
   if (!NEWS_RE.test(newsId)) return json({ error: 'newsId gerekli' }, 400)
   const r = await manualTargetsForNews(auth.actor, newsId, [format], Date.now())
   if (!r.ok) return json({ error: r.code, code: r.code }, r.status)
@@ -107,7 +108,7 @@ export async function POST(request: Request) {
     return json({ error: target.reason ?? 'Hesap seçilemez', code: target.code }, 409)
   }
   // ŞABLON TERCİHİ (9 Ara): editörün seçtiği şablon kategori / il bazında kaydedilir (öneri motoru)
-  if (style) after(() => recordTemplateUse(auth.actor.uid, newsId, style).catch(() => false))
+  if (style && style !== 'kayitli') after(() => recordTemplateUse(auth.actor.uid, newsId, style).catch(() => false))
   if (body.async === true) {
     // REELS-12: publish in the background (Instagram video processing alone can take ~2 min)
     const uid = auth.actor.uid

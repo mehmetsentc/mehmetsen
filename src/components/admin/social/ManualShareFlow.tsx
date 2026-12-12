@@ -91,9 +91,13 @@ async function sendVideoShare(input: { newsId: string; mode: 'reel' | 'video_sto
   // REELS-5 / REELS-12: build (or reuse) the video + cover once, as a background job that is
   // polled — a video reel can take minutes and Cloudflare closes plain requests at 100 s.
   onProgress?.(0, list.length + 1)
-  const prep = await runReelJob('/api/admin/social/reels/share', { newsId: input.newsId, format: input.mode, prepare: true, ...(input.music ? { music: input.music } : {}), ...(input.signature ? { signature: input.signature } : {}), ...(input.lang ? { lang: input.lang } : {}), ...(input.style ? { style: input.style } : {}) })
-  if (!prep.ok) return { ok: false, status: prep.status ?? 500, overall: 'error', rows: [], message: `Video hazırlanamadı: ${prep.error}` }
-  const notice = (prep.job.result as { notice?: string | null } | null)?.notice ?? null
+  // KAYITLI VİDEO (Kaydedilenler): video hazır — hazırlama adımı yok, yeniden üretilmez
+  let notice: string | null = null
+  if (input.style !== 'kayitli') {
+    const prep = await runReelJob('/api/admin/social/reels/share', { newsId: input.newsId, format: input.mode, prepare: true, ...(input.music ? { music: input.music } : {}), ...(input.signature ? { signature: input.signature } : {}), ...(input.lang ? { lang: input.lang } : {}), ...(input.style ? { style: input.style } : {}) })
+    if (!prep.ok) return { ok: false, status: prep.status ?? 500, overall: 'error', rows: [], message: `Video hazırlanamadı: ${prep.error}` }
+    notice = (prep.job.result as { notice?: string | null } | null)?.notice ?? null
+  }
   let i = 1
   for (const t of list) {
     onProgress?.(i++, list.length + 1)
@@ -240,6 +244,7 @@ export function ManualShareFlow({
   initialTargets,
   targetsLocked = false,
   closeOnSend = false,
+  savedVideo = false,
 }: {
   newsId: string
   newsTitle: string
@@ -263,6 +268,11 @@ export function ManualShareFlow({
    * bitince bildirim gelir. Gönderim döngüsü sayfa açık kaldıkça arka planda sürer.
    */
   closeOnSend?: boolean
+  /**
+   * KAYDEDİLENLER: kayıtlı video olduğu gibi paylaşılır — müzik, imza, dil, tarz seçimi yok,
+   * video yeniden üretilmez (sunucuda style «kayitli»).
+   */
+  savedVideo?: boolean
 }) {
   const [stage, setStage] = useState<'pick' | 'confirm' | 'sending' | 'result'>('pick')
   const [editTargets, setEditTargets] = useState(false)
@@ -309,7 +319,7 @@ export function ManualShareFlow({
       if (mode === 'post') {
         r = await sendPostCards(newsId, POST_STYLE_TEMPLATE[postStyle], postAspect, sel, names)
       } else {
-        r = await sendManualShare({ newsId, mode, targets: sel, names, ...(isVideo ? { music, ...(sig.mode !== 'nahaber' ? { signature: sig } : {}), ...(lang !== 'tr' ? { lang } : {}), ...(style !== 'auto' ? { style } : {}) } : {}) }, (done, total) => setProgress({ done, total }))
+        r = await sendManualShare({ newsId, mode, targets: sel, names, ...(isVideo ? (savedVideo ? { style: 'kayitli' } : { music, ...(sig.mode !== 'nahaber' ? { signature: sig } : {}), ...(lang !== 'tr' ? { lang } : {}), ...(style !== 'auto' ? { style } : {}) }) : {}) }, (done, total) => setProgress({ done, total }))
       }
     } finally {
       sendingRef.current = false
@@ -382,7 +392,10 @@ export function ManualShareFlow({
               </div>
             </div>
           )}
-          {isVideo && !hideStyle ? (
+          {isVideo && savedVideo ? (
+            <p className="rounded-md bg-emerald-500/10 px-2 py-1.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">Kayıtlı video hazırlandığı gibi paylaşılır — yeniden üretilmez, müzik / imza / dil değişmez.</p>
+          ) : null}
+          {isVideo && !hideStyle && !savedVideo ? (
             <label className="flex items-center gap-1.5">
               <span className="shrink-0 text-[rgb(var(--color-muted))]">Video tarzı:</span>
               <select value={style} onChange={(e) => setStyle(e.target.value)} className="min-w-0 flex-1 rounded-md border border-[rgb(var(--color-border))] bg-transparent px-2 py-1 font-semibold">
@@ -392,10 +405,10 @@ export function ManualShareFlow({
               </select>
             </label>
           ) : null}
-          {isVideo && style === 'auto' && !hideStyle ? (
+          {isVideo && style === 'auto' && !hideStyle && !savedVideo ? (
             <p className="text-[10px] text-[rgb(var(--color-muted))]">Otomatik: haberde video varsa orijinal sesiyle altyazılı, 3+ fotoğraf / video varsa müzikli altyazılı montaj, az malzemede seslendirmeli kategori kartı. Bütün videolar ve fotoğraflar kullanılır.</p>
           ) : null}
-          {isVideo ? (
+          {isVideo && !savedVideo ? (
             <div className="flex items-center gap-1" role="radiogroup" aria-label="Video dili">
               <span className="text-[rgb(var(--color-muted))]">Dil:</span>
               {([['tr', 'Türkçe'], ['en', 'English'], ['ru', 'Русский'], ['de', 'Deutsch']] as const).map(([k, l]) => (
@@ -453,7 +466,7 @@ export function ManualShareFlow({
               ))}
             </ul>
           </div>
-          {isVideo && (
+          {isVideo && !savedVideo && (
             <div role="radiogroup" aria-label="Videoda müzik" className="flex flex-wrap items-center gap-2">
               <p className="w-20 shrink-0 text-[rgb(var(--color-muted))]">Videoda müzik:</p>
               <div className="inline-flex rounded-lg border border-[rgb(var(--color-border))] p-0.5">
@@ -472,7 +485,7 @@ export function ManualShareFlow({
               </div>
             </div>
           )}
-          {isVideo && (
+          {isVideo && !savedVideo && (
             <div role="radiogroup" aria-label="Videoda imza" className="flex flex-wrap items-center gap-2">
               <p className="w-20 shrink-0 text-[rgb(var(--color-muted))]">İmza:</p>
               <div className="inline-flex rounded-lg border border-[rgb(var(--color-border))] p-0.5">

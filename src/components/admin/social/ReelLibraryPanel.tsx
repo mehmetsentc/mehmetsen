@@ -284,7 +284,7 @@ export function ReelLibraryPanel() {
             <p className="mb-2 text-[11px] text-[rgb(var(--color-muted))]">
               Kayıtlı video yeniden üretilmeden kullanılır. Daha önce bu biçimde paylaşılan hesaplar «zaten paylaşıldı» olarak görünür; aynı hesaba ikinci kez gönderilmez.
             </p>
-            <ManualShareFlow key={`${share.item.newsId}-${share.mode}`} newsId={share.item.newsId} newsTitle={share.item.headline} mode={share.mode} onClose={() => setShare(null)} onFinished={() => void load()} />
+            <ManualShareFlow key={`${share.item.newsId}-${share.mode}`} newsId={share.item.newsId} newsTitle={share.item.headline} mode={share.mode} savedVideo onClose={() => setShare(null)} onFinished={() => void load()} />
           </div>
         </div>
       ) : null}
