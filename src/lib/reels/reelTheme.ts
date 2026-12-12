@@ -737,7 +737,7 @@ export async function* videoFrames(ffmpeg: string, file: string, n: number, w = 
   const contain = !fit
     ? ''
     : 'area' in fit
-      ? `${bgBlur};[b]scale=${w}:${Math.round(fit.area.h)}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${w}:${Math.round(fit.area.h)}[fg];[bg][fg]overlay=0:${Math.round(fit.area.top)}`
+      ? `${logo}fps=${REEL_FPS},scale=${w}:${Math.round(fit.area.h)}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${w}:${Math.round(fit.area.h)},pad=${w}:${h}:0:${Math.round(fit.area.top)}:color=0x0b1a33`
     : 'box' in fit
       ? `${bgBlur};[b]scale=${w}:${Math.round(fit.box.h)}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${w}:${Math.round(fit.box.h)}[fg];[bg][fg]overlay=0:${Math.round(fit.box.top)}`
       : `${bgBlur};[b]scale=${w}:-2:flags=fast_bilinear[fg];[bg][fg]overlay=0:'max(0,min(H-h,${Math.round(h * fit.centerY)}-h/2))'`

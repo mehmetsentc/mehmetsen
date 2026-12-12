@@ -107,13 +107,13 @@ export function presenter(ctx: SKRSContext2D, f: CatFrame, lk: Look) {
 }
 
 /** Karaoke altyazı: konuşulan parça altta; vurgu kelime şablon renginde. */
-export function karaoke(ctx: SKRSContext2D, f: CatFrame, lk: Look, bottom: number = SAFE.bottom) {
+export function karaoke(ctx: SKRSContext2D, f: CatFrame, lk: Look, bottom: number = SAFE.bottom, top?: number) {
   const c = chunkAt(f.chunks, f.t)
   if (!c) return
   ctx.save()
   const { size, lines } = fitLines(ctx, c.text, (s) => `${s}px ${FONT_XB}`, [48, 44, 40], TW, 2)
   const lh = Math.round(size * 1.22)
-  const y0 = bottom - lines.length * lh
+  const y0 = top ?? bottom - lines.length * lh
   ctx.globalAlpha *= span(f.t, c.start, c.start + 0.12) * outK(f)
   const words = c.text.split(/\s+/).filter(Boolean)
   const em = words.length > 2 ? emphasisIndex(words) : -1

@@ -22,7 +22,7 @@ import {
   bedPath, drawAiFootageBadge, drawAiVoiceBadge, drawCover, endCard, ensureFonts, loadBrand, newCanvas, resolveFfmpegPath, resolveMusic, signatureBrand, span, spawnEncoder,
 } from './reelTheme'
 import { drawFitted, focusOf } from './renderCategory'
-import { LAND_H, LAND_TOP, MEDIA_H } from './newsStyles9'
+import { LOWER_BG, MEDIA_H } from './newsStyles9'
 import { alignScenesToVoice, planScenes, sceneSentences, type SceneMediaInfo } from './scenePlan'
 import type { ReelInput, ReelResult } from './renderReel'
 import type { ReelAudioMode } from './reelTemplates'
@@ -53,7 +53,8 @@ async function* clipFrames(ffmpeg: string, file: string, offset: number, n: numb
   const h = REEL_H
   const logo = await logoFilterPrefix(ffmpeg, file) // başka kanal logosu silinir
   const fillVf = `${logo}fps=${REEL_FPS},scale=${w}:${h}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${w}:${h}`
-  const contain = `${logo}fps=${REEL_FPS},split[a][b];[a]scale=${w / 8}:${h / 8}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${w / 8}:${h / 8},boxblur=6:2,scale=${w}:${h}:flags=fast_bilinear,eq=brightness=-0.2[bg];[b]scale=${w}:${Math.round(box.h)}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${w}:${Math.round(box.h)}[fg];[bg][fg]overlay=0:${Math.round(box.top)}`
+  // 12 Ara: video alanı kırpılarak doldurur, altı düz lacivert (bulanık zemin yok)
+  const contain = `${logo}fps=${REEL_FPS},scale=${w}:${Math.round(box.h)}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${w}:${Math.round(box.h)},pad=${w}:${h}:0:${Math.round(box.top)}:color=0x0b1a33`
   const proc = spawn(ffmpeg, [
     '-v', 'error', '-ss', offset.toFixed(2), '-stream_loop', '-1', '-i', file, '-t', (n / REEL_FPS).toFixed(3),
     ...(landscape ? ['-filter_complex', contain] : ['-vf', fillVf]),
@@ -313,15 +314,10 @@ export async function renderScenes(
     const box = { top: PHOTO_TOP, h: Math.max(760, Math.min(1080, textTop - PHOTO_TOP)) }
     // GÖRSEL ŞEKLİ (10 Ara, tüm şablonlar): görsel/video tam genişlikte kendi oranında; dikeyde en çok
     // ekranın 2/3'ü (yazının üstünde biter), yatayda ortaya yakın. Arkada aynı görselin bulanık hâli.
-    const areaFor = (w: number, h: number) => {
-      const nat = w > 0 && h > 0 ? (REEL_W * h) / w : MEDIA_H
-      if (nat <= 820) {
-        const top = Math.min(LAND_TOP, Math.max(0, textTop - 20 - LAND_H))
-        return { top, h: 2 * Math.round(Math.min(LAND_H, textTop - 20 - top) / 2) }
-      }
-      return { top: 0, h: 2 * Math.round(Math.min(MEDIA_H, textTop - 20, nat) / 2) }
-    }
-    let curArea = { top: 0, h: Math.min(MEDIA_H, textTop - 20) }
+    // 12 Ara (kullanıcı kararı): görsel/video her zaman üstteki 2/3'ü doldurur (gerekirse kırpılır); bulanık alan yok
+    const areaFor = (_w: number, _h: number) => ({ top: 0, h: MEDIA_H })
+    void textTop
+    let curArea = { top: 0, h: MEDIA_H }
 
     // KONUM şablonu (81 İl): harita açılışı, plaka + il etiketi, konum merceği, mercan vurgu
     const konumOn = input.sceneLook === 'konum'
@@ -360,13 +356,12 @@ export async function renderScenes(
       gt.addColorStop(1, 'rgba(7,21,48,0)')
       x.fillStyle = gt
       x.fillRect(0, 0, REEL_W, gtH)
-      const gTop = Math.min(area.top + area.h, textTop) - 200
-      const gb = x.createLinearGradient(0, gTop, 0, REEL_H)
-      gb.addColorStop(0, 'rgba(7,21,48,0)')
-      gb.addColorStop(Math.min(0.9, 200 / (REEL_H - gTop)), 'rgba(7,21,48,0.42)')
-      gb.addColorStop(1, 'rgba(7,21,48,0.62)')
-      x.fillStyle = gb
-      x.fillRect(0, gTop, REEL_W, REEL_H - gTop)
+      // alt bölüm: düz lacivert zemin + görselin bittiği çizgide ince vurgu
+      const pTop = area.top + area.h
+      x.fillStyle = LOWER_BG
+      x.fillRect(0, pTop, REEL_W, REEL_H - pTop)
+      x.fillStyle = accent
+      x.fillRect(0, pTop, REEL_W, 6)
       if (!brand.sig || brand.sig.name) {
         x.save()
         x.shadowColor = 'rgba(0,0,0,0.55)'
@@ -394,6 +389,58 @@ export async function renderScenes(
       return c
     }
     // yazı katmanı: kategori etiketi + madde işareti + gölgeli cümle, tam görünür hâlde; karede yalnız saydamlık / kayma
+    // ALT BÖLÜM (12 Ara): etiket + manşet görselin bittiği çizgiden başlar, sahne cümlesi altında 2–4 kelimelik
+    // dönen altyazı olarak akar
+    const lower = (() => {
+      const c = createCanvas(REEL_W, REEL_H - MEDIA_H)
+      const x = c.getContext('2d')
+      x.font = `28px ${FONT_XB}`
+      const lab = input.place && !input.breaking ? `${cat}  ·  ${input.place.toLocaleUpperCase('tr-TR')}` : cat
+      const cw = x.measureText(lab).width + 36
+      x.fillStyle = accent
+      x.fillRect(TEXT_X, 32, cw, 50)
+      x.fillStyle = WHITE
+      x.textBaseline = 'middle'
+      x.fillText(lab, TEXT_X + 18, 58)
+      let size = 62
+      let hl: string[] = []
+      for (const s of [62, 56, 50, 46]) {
+        size = s
+        x.font = `${s}px ${FONT_XB}`
+        hl = wrapLines((q) => x.measureText(q).width, input.headline, TEXT_W + 60, 3)
+        if (!(hl[hl.length - 1] ?? '').endsWith('…')) break
+      }
+      const lh = Math.round(size * 1.16)
+      x.font = `${size}px ${FONT_XB}`
+      x.fillStyle = WHITE
+      x.textBaseline = 'top'
+      hl.forEach((l, k) => x.fillText(l, TEXT_X, 104 + k * lh))
+      return { canvas: c, subY: MEDIA_H + 104 + hl.length * lh + 22 }
+    })()
+    const drawNarration = (text: string, local: number, alpha: number) => {
+      const chunks = wordChunks(text)
+      const chunk = chunks[chunkIndexAt(chunks.length, local)] ?? ''
+      if (!chunk || alpha <= 0) return
+      ctx.save()
+      ctx.globalAlpha = alpha
+      let size = 50
+      for (const s of [50, 44, 40]) { size = s; ctx.font = `${s}px ${FONT_XB}`; if (ctx.measureText(chunk).width <= TEXT_W + 40) break }
+      ctx.fillStyle = 'rgba(255,255,255,0.08)'
+      ctx.beginPath()
+      ctx.roundRect(TEXT_X - 14, lower.subY - 14, Math.min(REEL_W - TEXT_X * 2 + 28, ctx.measureText(chunk).width + 40), size + 30, 18)
+      ctx.fill()
+      const words = chunk.split(' ')
+      const em = words.reduce((bi, w, i) => (w.length > (words[bi]?.length ?? 0) ? i : bi), 0)
+      ctx.textBaseline = 'top'
+      let cx = TEXT_X + 6
+      words.forEach((w, i) => {
+        const tx = (i ? ' ' : '') + w
+        ctx.fillStyle = i === em && words.length > 1 ? '#ffc81a' : WHITE
+        ctx.fillText(tx, cx, lower.subY)
+        cx += ctx.measureText(tx).width
+      })
+      ctx.restore()
+    }
     const textLayers = layouts.map((ly, si) => {
       const y0 = Math.max(0, ly.top - 100)
       const hgt = Math.min(REEL_H - y0, ly.top - y0 + ly.lines.length * ly.lh + 60)
@@ -458,10 +505,7 @@ export async function renderScenes(
             const tall = false
             curArea = areaFor(im.img.width, im.img.height)
             const box = curArea
-            if (!tall) {
-              // ekranın tamamı aynı görselin flu, koyulaştırılmış kopyası (alt şerit boş kalmasın)
-              ctx.drawImage(im.blur, 0, 0)
-            }
+            // 12 Ara: bulanık kopya çizilmez; alt bölüm düz zemin (chrome katmanı)
             {
               let ez: number
               let ef: { x: number; y: number }
@@ -514,7 +558,10 @@ export async function renderScenes(
         const tin = span(t, tStart + 0.1, tStart + 0.45)
         const tout = si < scenes.length - 1 ? 1 - span(t, sc.start + sc.dur - 0.22, sc.start + sc.dur) : 1
         const a = Math.min(tin, tout)
-        if (a > 0 && (!montaj || montaj === 'bolunmus')) {
+        if (!montaj && (!konumOn || t >= introEnd - 0.35)) {
+          ctx.drawImage(lower.canvas, 0, MEDIA_H)
+          drawNarration(sc.text, local, a)
+        } else if (a > 0 && montaj === 'bolunmus') {
           const dy = Math.round(22 * (1 - tin))
           const tl = textLayers[si]!
           ctx.save()

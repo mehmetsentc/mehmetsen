@@ -47,7 +47,7 @@ import { customChunking, drawCustomStyle } from './customStyle'
 import { customPhotoBox } from './customTemplate'
 import { KALIP_DEFS, kalipById, kalipsForNews } from './kalipCatalog'
 import { kalipFacts } from './kalipFacts'
-import { drawKalip, kalipArea, kalipBox, LAND_H, LAND_TOP, MEDIA_H, kalipChunking, kalipFitsBox, kalipResolve } from './newsStyles9'
+import { drawKalip, kalipArea, kalipBox, MEDIA_H, kalipChunking, kalipFitsBox, kalipResolve } from './newsStyles9'
 import { WATERMARK as STORY_WATERMARK } from '@/lib/story/storyFfmpeg'
 
 /** REELS-9: text is never cut — the size steps down until the whole headline fits. */
@@ -300,10 +300,13 @@ function drawBoxed(ctx: SKRSContext2D, s: Slide, k: number, b: { x: number; y: n
 function drawSlide(ctx: SKRSContext2D, s: Slide, k: number): void {
   if (kArea) {
     // görsel kendi oranında, tam genişlikte: yatayda kırpılmaz; dikeyde en çok kArea.h (odak noktasına göre)
-    if (s.blur) ctx.drawImage(s.blur, 0, 0)
+    // 12 Ara: bulanık zemin yok; kırpılan geniş görsel slayt boyunca yavaşça yana kayar (tamamı görülsün)
     const z = 1 + 0.02 * k
     const sc = Math.max(REEL_W / s.img.width, kArea.h / s.img.height) * z
-    drawCover(ctx, s.img, 0, kArea.top, REEL_W, kArea.h, z, panFor(s.focus.x, s.img.width, REEL_W / sc), panFor(s.focus.y, s.img.height, kArea.h / sc))
+    const wide = s.img.width - REEL_W / sc > s.img.width * 0.15
+    const px = panFor(s.focus.x, s.img.width, REEL_W / sc)
+    const pan = wide ? Math.max(0, Math.min(1, px + (k - 0.5) * 0.5)) : px
+    drawCover(ctx, s.img, 0, kArea.top, REEL_W, kArea.h, z, pan, panFor(s.focus.y, s.img.height, kArea.h / sc))
     return
   }
   if (!s.blur && customBox) {
@@ -849,9 +852,10 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
     const kNatH = Math.min(MEDIA_H, kDims ? (REEL_W * kDims.h) / kDims.w : MEDIA_H)
     // yatay görsel/video büyütülür (en az LAND_H yükseklik; kenarlardan odak korunarak hafif kırpılır),
     // ekranın üst-ortasında durur; dolgu yalnız yazıların arkasında kalır
-    const kLand = kNatH <= 820
-    const kMediaH = 2 * Math.round((kLand ? LAND_H : kNatH) / 2)
-    const kMediaTop = kLand ? LAND_TOP : 0
+    // 12 Ara (kullanıcı kararı): görsel/video her zaman üstteki 2/3'ü doldurur — gerekirse kırpılır, bulanık alan yok
+    void kNatH
+    const kMediaH = MEDIA_H
+    const kMediaTop = 0
     if (kArea) kArea = { top: kMediaTop, h: kMediaH }
     const kAreaV = kLayout && kalipArea(kLayout) ? { top: kMediaTop, h: kMediaH } : null
     const fit = kAreaV

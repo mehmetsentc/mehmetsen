@@ -48,7 +48,9 @@ const AREA_END: Partial<Record<KalipLayout, number>> = {
 }
 /** görüntüyü kendi çerçevesinde/zemininde çizen düzenler (alan yok) */
 /** Kullanıcı kararı (10 Ara): görsel varsa ekranın üst 2/3'ü görselin; yazılar alttaki bölümde. */
-export const MEDIA_H = 1240
+export const MEDIA_H = 1280
+/** Alt bölümün düz zemini (12 Ara: bulanık zemin yok) */
+export const LOWER_BG = '#0b1a33'
 /** yatay görselin ekrandaki yüksekliği ve üst boşluğu (10 Ara: görsel büyük, dolgu az) */
 export const LAND_H = 900
 export const LAND_TOP = 190
@@ -1906,34 +1908,17 @@ function drawLower(ctx: SKRSContext2D, f: KalipFrame, lk: Look): number {
   const ok = outK(f)
   const mTop = f.mediaTop ?? 0
   const top = mTop + (f.mediaH ?? MEDIA_H)
-  // zemin (10 Ara): düz blok yok. Arkada görselin bulanık hâli kalır; NaHaber laciverti yalnız
-  // yazıların arkasında hafif bir geçiş olarak durur ve yazının bittiği yerde yeniden açılır.
-  const dPre = datumFor(f)
-  const dhPre = !dPre ? 0 : dPre.kind === 'score' ? 100 : dPre.kind === 'num' ? 110 : dPre.kind === 'rows' ? dPre.rows.length * 62 : dPre.kind === 'quote' ? 140 : dPre.kind === 'dek' ? 50 : 72
-  const textEnd = Math.min(REEL_H, top + 30 + 70 + 120 + 20 + dhPre + 170)
+  // ZEMİN (12 Ara, kullanıcı kararı): görsel üstteki 2/3'ü kırpılarak doldurur; alt bölüm düz lacivert,
+  // bulanık kopya yok. Yazılar görselin bittiği çizgiden başlar.
   ctx.save()
-  ctx.globalAlpha *= fadeIn(f)
-  if (mTop > 0) {
-    const u = ctx.createLinearGradient(0, 0, 0, mTop)
-    u.addColorStop(0, hexA(NAVY, 0.4))
-    u.addColorStop(1, hexA(NAVY, 0))
-    ctx.fillStyle = u
-    ctx.fillRect(0, 0, REEL_W, mTop)
-  }
-  const gTop = top - 160
-  const gEnd = Math.min(REEL_H, textEnd + 220)
-  const g = ctx.createLinearGradient(0, gTop, 0, gEnd)
-  const at = (y: number) => Math.max(0, Math.min(1, (y - gTop) / (gEnd - gTop)))
-  g.addColorStop(0, hexA(NAVY, 0))
-  g.addColorStop(at(top + 20), hexA(NAVY, 0.45))
-  g.addColorStop(at(textEnd), hexA(NAVY, 0.52))
-  g.addColorStop(1, hexA(NAVY, gEnd >= REEL_H ? 0.45 : 0))
-  ctx.fillStyle = g
-  ctx.fillRect(0, gTop, REEL_W, gEnd - gTop)
+  ctx.fillStyle = LOWER_BG
+  ctx.fillRect(0, top, REEL_W, REEL_H - top)
+  ctx.fillStyle = lk.accent
+  ctx.fillRect(0, top, REEL_W, 6)
   ctx.restore()
   // etiket + yer
   const kk = span(t, 0.2, 0.5) * ok
-  let y = top + 30
+  let y = top + 34
   if (kk > 0) {
     ctx.save()
     ctx.globalAlpha *= kk
@@ -1947,10 +1932,12 @@ function drawLower(ctx: SKRSContext2D, f: KalipFrame, lk: Look): number {
   }
   y += 70
   // başlık
-  y = head(ctx, f, y, span(t, 0.3, 0.7) * ok, [48, 44, 40, 36], 2) + 20
-  const d = datumFor(f)
+  y = head(ctx, f, y, span(t, 0.3, 0.7) * ok, [58, 54, 50, 46], 3) + 16
+  // numaralı satırlar akışta okunmuyordu (12 Ara): alt bölümde gösterilmez
+  const d0 = datumFor(f)
+  const d = d0 && d0.kind === 'rows' ? null : d0
   const dk = span(t, 0.7, 1.1) * ok
-  const dh = !d ? 0 : d.kind === 'score' ? 100 : d.kind === 'num' ? 110 : d.kind === 'rows' ? d.rows.length * 62 : d.kind === 'quote' ? 140 : d.kind === 'dek' ? 50 : 72
+  const dh = !d ? 0 : d.kind === 'score' ? 100 : d.kind === 'num' ? 110 : d.kind === 'quote' ? 140 : d.kind === 'dek' ? 50 : 72
   const yEnd = y + dh
   if (d && dk > 0) {
     ctx.save()
@@ -1981,17 +1968,6 @@ function drawLower(ctx: SKRSContext2D, f: KalipFrame, lk: Look): number {
         }
         break
       }
-      case 'rows':
-        d.rows.forEach(([a, b], i) => {
-          const yy = y + i * 62
-          const aw = fitOne(ctx, a, (s) => `${s}px ${FONT_XB}`, [36, 32, 28], FULLW * 0.5)
-          textAt(ctx, aw.text, TX, yy, `${aw.size}px ${FONT_XB}`, KALIP_LOOK[f.def.cat].sub)
-          ctx.font = `${aw.size}px ${FONT_XB}`
-          const x2 = TX + Math.min(FULLW * 0.5, ctx.measureText(aw.text).width) + 24
-          const bw = fitOne(ctx, b, (s) => `${s}px ${FONT_BLACK}`, [38, 34, 30, 26], REEL_W - SAFE.right - x2)
-          textAt(ctx, bw.text, x2, yy - 1, `${bw.size}px ${FONT_BLACK}`, '#fff')
-        })
-        break
       case 'quote': {
         const { size, lines } = fitLines(ctx, `“${d.text}”`, (s) => `${s}px ${FONT_CASLON}`, [40, 36, 32], FULLW, 2)
         lines.forEach((l, i) => textAt(ctx, l, TX, y + i * size * 1.2, `${size}px ${FONT_CASLON}`, '#fff'))
@@ -2029,7 +2005,8 @@ export function drawKalip(ctx: SKRSContext2D, f: KalipFrame): void {
   const lk = lookOf(f)
   if (f.hasMedia && kalipArea(f.layout)) {
     const yEnd = drawLower(ctx, f, lk)
-    karaoke(ctx, f, lk, Math.min(LOWER_CAPTION_BOTTOM, yEnd + 150))
+    // 12 Ara: anlatım altyazısı kısa açıklamanın hemen altından başlar (üstüne binmez)
+    karaoke(ctx, f, lk, LOWER_CAPTION_BOTTOM, yEnd + 26)
     return
   }
   switch (f.layout) {
