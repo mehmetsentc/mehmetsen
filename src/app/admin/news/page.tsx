@@ -58,6 +58,7 @@ import {
   KIBRIS_HABERLERI_CATEGORY_ID,
 } from '@/constants/config'
 import { getCategoryLabel } from '@/lib/newsMapper'
+import { adminCategoryFilterGroups, categoryFamily, categoryRootOf, hasSubcategories } from '@/lib/news/adminCategoryTree'
 import { isAdminLocalFeatured, isNationalFeaturedEligible } from '@/lib/featuredScope'
 import { parseApiResponse } from '@/lib/parseApiResponse'
 import { ManualShareFlow } from '@/components/admin/social/ManualShareFlow'
@@ -1468,19 +1469,10 @@ export default function AdminNewsPage() {
   )
 }
 
-const CATEGORY_CHIPS: { id: string; label: string }[] = [
-  { id: 'son-dakika', label: '🔴 Son Dakika' },
-  { id: 'gundem', label: 'Gündem' },
-  { id: 'siyaset', label: 'Siyaset' },
-  { id: 'dunya', label: 'Dünya' },
-  { id: 'spor', label: 'Spor' },
-  { id: 'ekonomi', label: 'Ekonomi' },
-  { id: 'teknoloji', label: 'Teknoloji' },
-  { id: 'saglik', label: 'Sağlık' },
-  { id: 'yerel-haber', label: 'Yerel' },
-]
-
 const YEREL_CATEGORY_ID = 'yerel-haber'
+
+/** Kategori filtresi: bütün ana ve alt kategoriler, gruplu ve girintili (bir kez hesaplanır). */
+const CATEGORY_FILTER_GROUPS = adminCategoryFilterGroups()
 
 function hydrateAdminNewsCategory(param: string): { parent: string; sub: string } {
   if (!param) return { parent: '', sub: '' }
@@ -1490,6 +1482,9 @@ function hydrateAdminNewsCategory(param: string): { parent: string; sub: string 
   if (isNationalSporCategory(param) && param !== SPOR_CATEGORY_ID) {
     return { parent: SPOR_CATEGORY_ID, sub: param }
   }
+  // Diğer alt kategoriler (ör. yasam → astroloji, kibris-haberleri → kibris-asayis): kök + alt
+  const root = categoryRootOf(param)
+  if (root !== param) return { parent: root, sub: param }
   return { parent: param, sub: '' }
 }
 
@@ -1566,11 +1561,8 @@ function AdminNewsDesktopPage() {
       if (cityFilter) setCityFilter('')
       cachedCitiesRef.current = []
     }
-    if (
-      categoryFilter !== YEREL_CATEGORY_ID &&
-      categoryFilter !== SPOR_CATEGORY_ID &&
-      subcategoryFilter
-    ) {
+    // Alt kategori yalnız seçili ana kategorinin ağacında değilse temizlenir
+    if (subcategoryFilter && categoryFilter && categoryRootOf(subcategoryFilter) !== categoryFilter && categoryFilter !== YEREL_CATEGORY_ID) {
       setSubcategoryFilter('')
     }
   }, [categoryFilter, cityFilter, subcategoryFilter])
@@ -1655,6 +1647,18 @@ function AdminNewsDesktopPage() {
     syncCategoryToUrl(nextCategory)
   }, [syncCategoryToUrl])
 
+  /** Açılır listeden herhangi bir kategori: ana kategori → ağacıyla, alt kategori → yalnız o kategori. */
+  const selectAnyCategory = useCallback((id: string) => {
+    if (!id) return selectCategory('')
+    const root = categoryRootOf(id)
+    if (root === id) return selectCategory(id)
+    pendingCategoryRef.current = id
+    if (root !== YEREL_CATEGORY_ID) setCityFilter('')
+    setCategoryFilter(root)
+    setSubcategoryFilter(id)
+    syncCategoryToUrl(id)
+  }, [selectCategory, syncCategoryToUrl])
+
   const selectSubcategory = useCallback((subId: string) => {
     const parent = categoryFilterRef.current || YEREL_CATEGORY_ID
     const next = subId === subcategoryFilterRef.current ? '' : subId
@@ -1681,14 +1685,20 @@ function AdminNewsDesktopPage() {
       const expandYerelTree =
         rawCat === YEREL_CATEGORY_ID && !citySlugFilter && (!subFilter || yerelSportSub)
       const expandSporTree = rawCat === SPOR_CATEGORY_ID && !subFilter
+      // Alt kategorisi olan diğer kategoriler (ana kategori ya da alt kategorisi olan alt kategori seçiliyse) → ağaç
+      const treeRoot = subFilter && !yerelSportSub ? subFilter : !subFilter ? rawCat : undefined
+      const expandGenericTree =
+        !!treeRoot && !citySlugFilter && treeRoot !== YEREL_CATEGORY_ID && treeRoot !== SPOR_CATEGORY_ID && !treeRoot.startsWith('yerel-') && hasSubcategories(treeRoot)
       const catFilter =
         searchTerm.trim() || citySlugFilter
           ? undefined
-          : subFilter && !yerelSportSub
-            ? subFilter
-            : expandYerelTree || expandSporTree
-              ? undefined
-              : rawCat
+          : expandGenericTree
+            ? undefined
+            : subFilter && !yerelSportSub
+              ? subFilter
+              : expandYerelTree || expandSporTree
+                ? undefined
+                : rawCat
       const sort = sortByRef.current
       const bulkLimit =
         filter === 'duplicate' ||
@@ -1698,7 +1708,8 @@ function AdminNewsDesktopPage() {
         citySlugFilter ||
         sort === 'views' ||
         expandYerelTree ||
-        expandSporTree
+        expandSporTree ||
+        expandGenericTree
           ? 500
           : undefined
       const tagTerm =
@@ -1733,6 +1744,10 @@ function AdminNewsDesktopPage() {
         const family = new Set(getNationalSporFamilyIds())
         filtered = filtered.filter((p) => family.has(p.categoryId))
       }
+      if (expandGenericTree && treeRoot && !searchTerm.trim()) {
+        const family = new Set(categoryFamily(treeRoot))
+        filtered = filtered.filter((p) => family.has(p.categoryId))
+      }
       if (yerelSportSub && subFilter) {
         filtered = filtered.filter((p) => postYerelSportChipId(p) === subFilter)
       }
@@ -1747,6 +1762,7 @@ function AdminNewsDesktopPage() {
         !citySlugFilter &&
         !expandYerelTree &&
         !expandSporTree &&
+        !expandGenericTree &&
         sort !== 'views' &&
         result.hasMore &&
         filtered.length > 0
@@ -2663,14 +2679,23 @@ function AdminNewsDesktopPage() {
               <Filter className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[rgb(var(--color-muted))]" />
               <select
                 id="admin-news-category"
-                value={categoryFilter}
-                onChange={(e) => selectCategory(e.target.value)}
-                className={cn(ADMIN_FIELD, 'appearance-none pl-8 pr-8 font-medium', categoryFilter && 'border-slate-400/60')}
-                title="Kategori"
+                value={subcategoryFilter || categoryFilter}
+                onChange={(e) => selectAnyCategory(e.target.value)}
+                className={cn(ADMIN_FIELD, 'max-w-[240px] appearance-none pl-8 pr-8 font-medium', categoryFilter && 'border-slate-400/60')}
+                title="Kategori (ana kategori seçilirse alt kategorileri de listelenir)"
               >
                 <option value="">Tüm kategoriler</option>
-                {CATEGORY_CHIPS.map((c) => (
-                  <option key={c.id} value={c.id}>{c.label.replace(/^\S*🔴\s*/, '')}</option>
+                {CATEGORY_FILTER_GROUPS.map((g) => (
+                  <optgroup key={g.label} label={g.label}>
+                    {g.options.map((o) => (
+                      <option key={o.id} value={o.id}>
+                        {'\u00A0\u00A0\u00A0'.repeat(o.depth)}
+                        {o.depth ? '└ ' : ''}
+                        {o.label}
+                        {!o.depth && hasSubcategories(o.id) ? ' (tümü)' : ''}
+                      </option>
+                    ))}
+                  </optgroup>
                 ))}
               </select>
               <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[rgb(var(--color-muted))]" />
