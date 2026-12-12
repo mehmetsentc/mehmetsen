@@ -35,7 +35,7 @@ import { CustomTemplateBuilder } from './CustomTemplateBuilder'
 import type { CustomTemplate } from '@/lib/reels/customTemplate'
 import { BUILTIN_PRESETS, templateDefaultId, type TemplatePreset } from '@/lib/reels/templatePresets'
 import { categoryLook, LOOK_LABEL } from '@/lib/reels/categoryLook'
-import { GALLERY_GROUPS, galleryGroupOf, templateClipUrl, templatePreviewUrl } from '@/lib/reels/templateGallery'
+import { GALLERY_GROUPS, filterTemplateGroups, galleryGroupOf, templateClipUrl, templatePreviewUrl } from '@/lib/reels/templateGallery'
 
 // ── types ────────────────────────────────────────────────────────────────────
 type NewsPick = {
@@ -291,7 +291,29 @@ function BindVideoBox({ pick, onBound }: { pick: NewsPick; onBound: (title: stri
 
 function TemplatePicker({ value, onChange, suggested, lookLabel }: { value: 'auto' | 'none' | ReelTemplateId; onChange: (v: 'auto' | 'none' | ReelTemplateId) => void; suggested: ReelTemplateId | 'kart'; lookLabel: string | null }) {
   const suggestedLabel = suggested === 'kart' ? 'Kategori Kartı' : reelTemplate(suggested).label
-  const groups = GALLERY_GROUPS.map((g) => ({ g, items: REEL_TEMPLATES.filter((t) => galleryGroupOf(t.id) === g.id) })).filter((x) => x.items.length > 0)
+  const allGroups = useMemo(() => GALLERY_GROUPS.map((g) => ({ g, items: REEL_TEMPLATES.filter((t) => galleryGroupOf(t.id) === g.id) })).filter((x) => x.items.length > 0), [])
+  // ŞABLON SÜZGECİ: başlık (grup) + arama; seçim tarayıcıda hatırlanır
+  const [tq, setTq] = useState('')
+  const [tg, setTg] = useState<string>('tum')
+  useEffect(() => {
+    try {
+      const v = window.localStorage.getItem('reels.templateGroup')
+      if (v && (v === 'tum' || allGroups.some((x) => x.g.id === v))) setTg(v)
+    } catch {
+      /* depolama kapalı */
+    }
+  }, [allGroups])
+  const pickGroup = (id: string) => {
+    setTg(id)
+    try {
+      window.localStorage.setItem('reels.templateGroup', id)
+    } catch {
+      /* depolama kapalı */
+    }
+  }
+  const groups = useMemo(() => filterTemplateGroups(allGroups, { group: tg, q: tq }), [allGroups, tg, tq])
+  const shownCount = groups.reduce((n, x) => n + x.items.length, 0)
+  const totalCount = allGroups.reduce((n, x) => n + x.items.length, 0)
   return (
     <Section title="Şablon" open value={value === 'auto' ? `AI önerisi · ${suggestedLabel}` : value === 'none' ? 'Şablonsuz (eski düzen)' : reelTemplate(value).label}>
       <div className="space-y-3" role="radiogroup" aria-label="Reels şablonu">
@@ -310,6 +332,51 @@ function TemplatePicker({ value, onChange, suggested, lookLabel }: { value: 'aut
           </span>
           {value === 'auto' ? <Check className="h-4 w-4 shrink-0 text-red-500" /> : null}
         </button>
+        {/* ŞABLON ARAMA + BAŞLIK SÜZGECİ */}
+        <div className="sticky top-0 z-10 -mx-1 space-y-1.5 bg-[rgb(var(--color-card))] px-1 pb-1.5 pt-0.5">
+          <label className="relative block">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[rgb(var(--color-muted))]" aria-hidden="true" />
+            <input
+              type="search"
+              value={tq}
+              onChange={(e) => setTq(e.target.value)}
+              placeholder={`Şablon ara (${totalCount}) — ör. polaroid, asayiş, müzikli`}
+              aria-label="Şablon ara"
+              className="w-full rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] py-1.5 pl-8 pr-7 text-[12px]"
+            />
+            {tq ? (
+              <button type="button" aria-label="Aramayı temizle" onClick={() => setTq('')} className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-fg))]">
+                <X className="h-3.5 w-3.5" />
+              </button>
+            ) : null}
+          </label>
+          <div className="flex gap-1 overflow-x-auto pb-0.5 [scrollbar-width:thin]" role="tablist" aria-label="Şablon başlıkları">
+            {[{ id: 'tum', label: 'Tümü', n: totalCount }, ...allGroups.map((x) => ({ id: x.g.id, label: x.g.label.replace(/ şablonları$/, ''), n: x.items.length }))].map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                role="tab"
+                aria-selected={tg === c.id}
+                onClick={() => pickGroup(c.id)}
+                className={cn('shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-semibold transition', tg === c.id ? 'border-red-500/70 bg-red-500/10 text-red-600' : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-fg))]')}
+              >
+                {c.label} <span className="opacity-60">{c.n}</span>
+              </button>
+            ))}
+          </div>
+          {tq || tg !== 'tum' ? (
+            <p className="text-[10px] text-[rgb(var(--color-muted))]">
+              {shownCount} şablon gösteriliyor
+              {value !== 'auto' && value !== 'none' && !groups.some((x) => x.items.some((t) => t.id === value)) ? ' · seçili şablon bu süzgecin dışında' : ''}
+            </p>
+          ) : null}
+        </div>
+        {!groups.length ? (
+          <p className="rounded-lg border border-dashed border-[rgb(var(--color-border))] p-4 text-center text-[12px] text-[rgb(var(--color-muted))]">
+            Eşleşen şablon yok.{' '}
+            <button type="button" className="font-semibold underline" onClick={() => (setTq(''), pickGroup('tum'))}>Süzgeci temizle</button>
+          </p>
+        ) : null}
         {groups.map(({ g, items }) => (
           <div key={g.id} className="space-y-1.5">
             <p className="flex items-baseline gap-2 text-[10px] font-bold uppercase tracking-wider text-[rgb(var(--color-muted))]">

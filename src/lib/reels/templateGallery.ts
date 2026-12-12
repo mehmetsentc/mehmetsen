@@ -268,3 +268,30 @@ export function filterGallery(items: GalleryItem[], query: string, filter: Galle
     return words.every((w) => hay.includes(w))
   })
 }
+
+/** Şablon araması için metni sadeleştirir (Türkçe harf, büyük/küçük, noktalama farkı yok). */
+export function foldTemplateText(t: string): string {
+  return t.toLocaleLowerCase('tr-TR').replace(/ı/g, 'i').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim()
+}
+
+/**
+ * Şablon galerisi süzgeci: başlık (grup) ve arama. Aramada her kelime şablon adı, açıklaması,
+ * grup adı ya da grup ipucunda geçmeli («asayiş kaza», «müzikli», «polaroid»).
+ */
+export function filterTemplateGroups<T extends { id: string; label: string; description: string }, G extends { id: string; label: string; hint: string }>(
+  groups: Array<{ g: G; items: T[] }>,
+  o: { group: string; q: string },
+): Array<{ g: G; items: T[] }> {
+  const words = foldTemplateText(o.q).split(' ').filter(Boolean)
+  return groups
+    .filter((x) => o.group === 'tum' || x.g.id === o.group)
+    .map((x) => {
+      if (!words.length) return x
+      const groupText = foldTemplateText(`${x.g.label} ${x.g.hint}`)
+      return { g: x.g, items: x.items.filter((t) => {
+        const hay = `${foldTemplateText(`${t.label} ${t.description}`)} ${groupText}`
+        return words.every((w) => hay.includes(w))
+      }) }
+    })
+    .filter((x) => x.items.length > 0)
+}
