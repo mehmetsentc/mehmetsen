@@ -7,6 +7,7 @@
  * Eski Video Merkezi ana sayfası ?eski=1, eski kes/böl ?start=cut.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useLiveSearch } from '@/hooks/useLiveSearch'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { ArrowLeft, ArrowRight, FileText, Film, ListVideo, Loader2, Newspaper, Scissors, Search, Upload } from 'lucide-react'
@@ -256,6 +257,8 @@ function StartView(props: { src: 'news' | 'text'; setSrc: (s: 'news' | 'text') =
   useEffect(() => {
     void search('')
   }, [search])
+  // CANLI ARAMA: 2 harften itibaren yazdıkça aranır
+  const searchNow = useLiveSearch(q, (v) => search(v))
   const picked = hits?.find((h) => h.newsId === newsId) ?? null
 
   const go = async () => {
@@ -312,12 +315,12 @@ function StartView(props: { src: 'news' | 'text'; setSrc: (s: 'news' | 'text') =
               <form
                 onSubmit={(e) => {
                   e.preventDefault()
-                  void search(q)
+                  searchNow(q)
                 }}
                 className="flex h-11 items-center gap-2 rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3"
               >
                 <Search className="h-4 w-4 text-[rgb(var(--color-muted))]" />
-                <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Haber başlığında ara — Enter" aria-label="Haber ara" className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
+                <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Haber başlığında ara (2 harften itibaren)" aria-label="Haber ara" className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
               </form>
               {props.presetNews && !picked ? <p className="text-xs text-[rgb(var(--color-muted))]">Haberler listesinden seçilen haber: {props.presetNews}</p> : null}
               <div className="flex max-h-[560px] flex-col gap-2 overflow-y-auto pr-1">

@@ -10,6 +10,7 @@
  * Each pane scrolls on its own; the page itself does not scroll on desktop.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useLiveSearch } from '@/hooks/useLiveSearch'
 import { ArrowDown, ArrowLeft, ArrowUp, AudioLines, Captions, ChartColumn, Check, ChevronRight, Clapperboard, Cpu, Settings2, Download, Droplet, Film, Flame, Heading, Highlighter, Image as ImageIcon, Keyboard, Loader2, MapPin, Medal, Megaphone, Mic, Music, Newspaper, PanelTop, Pause, Play, Radio, RefreshCw, Rows3, ScrollText, Search, Send, Sparkles, SquareMenu, RectangleVertical, Star, Trophy, Video, Volume2, VolumeX, WandSparkles, X, Zap, Mountain, Mail, Route, FolderLock, Goal, ClipboardList, Siren, Construction, ListOrdered, MapPinned, ShieldCheck, Scale, TriangleAlert, Globe, RadioTower, Handshake, ListChecks, ArrowDownToDot, Radar, Camera, Tv, UserRound, Ticket, Drama, TrendingUp, Gauge, Building2, PlaneTakeoff, TicketsPlane, Signpost, Images, Compass, Sunrise, type LucideIcon } from 'lucide-react'
 import { auth } from '@/lib/firebase/auth'
 import { cn } from '@/lib/utils'
@@ -576,6 +577,8 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
     })
     setNewsNext(r.data.nextBefore ?? null)
   }, [])
+  // CANLI ARAMA: 2 harften itibaren yazdıkça aranır (Enter beklenmez)
+  const searchNow = useLiveSearch(q, (v) => loadNews(v))
   const loadPersonas = useCallback(async () => {
     const r = await reelsCall<PersonasView>('GET', '/api/admin/social/reels/personas')
     if (r.ok) {
@@ -917,15 +920,15 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                   value={q}
                   onChange={(e) => setQ(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter') void loadNews(q)
+                    if (e.key === 'Enter') searchNow(q)
                   }}
-                  placeholder="Başlıkta ara — Enter"
+                  placeholder="Başlıkta ara (2 harften itibaren)"
                   className="min-w-0 flex-1 bg-transparent text-sm outline-none"
                 />
                 {newsLoading ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
-                  <button type="button" title="Listeyi yenile" aria-label="Listeyi yenile" onClick={() => void loadNews(q)} className="text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-fg))]">
+                  <button type="button" title="Listeyi yenile" aria-label="Listeyi yenile" onClick={() => searchNow(q)} className="text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-fg))]">
                     <RefreshCw className="h-4 w-4" />
                   </button>
                 )}

@@ -5,6 +5,7 @@
  * (Google TTS voice, brand audio, typewriter headline), pick the voice per reel,
  * manage the voice library, watch / download, and share to Instagram / Facebook.
  */
+import { useLiveSearch } from '@/hooks/useLiveSearch'
 import { useEffect, useState } from 'react'
 import { Clapperboard, Film, Image as ImageIcon, Loader2, RefreshCw, Search } from 'lucide-react'
 import { auth } from '@/lib/firebase/auth'
@@ -74,7 +75,9 @@ export function ReelsStudioPanel() {
     const r = await call<{ items: NewsPick[] }>('GET', undefined, `/api/admin/social/reels/news?q=${encodeURIComponent(query)}`)
     setNewsLoading(false)
     if (r.ok) setNews(r.data.items)
-  }
+  }  // CANLI ARAMA: 2 harften itibaren yazdıkça aranır
+  const searchNow = useLiveSearch(q, (v) => loadNews(v))
+
 
   const loadVoices = async () => {
     const v = await call<VoicesResponse>('GET', undefined, '/api/admin/social/reels/voices')
@@ -215,12 +218,12 @@ export function ReelsStudioPanel() {
             value={q}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') void loadNews(q)
+              if (e.key === 'Enter') searchNow(q)
             }}
-            placeholder="Haber ara (başlıktan) — Enter"
+            placeholder="Haber ara (2 harften itibaren)"
             className="flex-1 bg-transparent text-sm outline-none"
           />
-          <button type="button" onClick={() => void loadNews(q)} className="rounded-lg border border-[rgb(var(--color-border))] px-2 py-1 text-xs font-semibold">
+          <button type="button" onClick={() => searchNow(q)} className="rounded-lg border border-[rgb(var(--color-border))] px-2 py-1 text-xs font-semibold">
             {newsLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Ara'}
           </button>
         </div>

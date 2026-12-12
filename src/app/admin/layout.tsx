@@ -11,6 +11,7 @@ import { MobileCreateSheet } from '@/components/admin/mobile/MobileCreateSheet'
 import { MobileSearchSheet } from '@/components/admin/mobile/MobileSearchSheet'
 import { MobileNotificationsSheet } from '@/components/admin/mobile/MobileNotificationsSheet'
 import { JobTracker } from '@/components/admin/JobTracker'
+import { SelectSearchEnhancer } from '@/components/admin/SelectSearchEnhancer'
 
 /** Keep gazette paper-lock tokens off the CMS, including the auth spinner. */
 function IsolateAdminFromNewspaperTheme() {
@@ -52,6 +53,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               <MobileSearchSheet />
               <MobileNotificationsSheet />
               <JobTracker />
+              {/* YAZARAK BUL: bütün uzun açılır listelerde arama */}
+              <SelectSearchEnhancer />
             </div>
           </div>
         </MobileAdminProvider>
