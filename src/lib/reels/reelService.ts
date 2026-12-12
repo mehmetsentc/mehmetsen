@@ -621,8 +621,16 @@ async function saveReelCover(newsId: string, src: ReelSource, style: ReelStyle, 
       if (src.imageUrl) image = await fetchBytes(src.imageUrl).catch(() => null)
       else if (src.videoUrl) image = await videoFrameJpeg(src.videoUrl)
     }
-    const { renderReelCover } = await import('./reelCover')
-    const jpg = await renderReelCover({ headline: src.headline, summary: src.summary, category: src.category, place: src.place, style, breaking: src.breaking, image, variant, accent })
+    let jpg: Buffer
+    // KATEGORİ KAPAKLARI (12 Ara 2026): her kategori kendi kapak ailesiyle; hassas haber düz «Foto» kapakta kalır
+    const sensitiveCover = variant === 'kategori' && classifySensitivity({ title: src.headline, summary: src.summary }).level >= 2
+    if (variant === 'kategori' && !sensitiveCover) {
+      const { renderCategoryCover, coverFamilyFor, coverLayoutFor } = await import('./categoryCovers')
+      jpg = await renderCategoryCover({ headline: src.headline, categoryLabel: src.breaking ? 'Son Dakika' : src.category, place: src.place, image, family: coverFamilyFor({ categoryId: src.categoryId, breaking: src.breaking }), layout: coverLayoutFor(newsId) })
+    } else {
+      const { renderReelCover } = await import('./reelCover')
+      jpg = await renderReelCover({ headline: src.headline, summary: src.summary, category: src.category, place: src.place, style, breaking: src.breaking, image, variant: variant === 'kategori' ? 'foto' : variant, accent })
+    }
     const file = getAdminStorage().bucket(BUCKET).file(reelCoverStoragePath(newsId))
     await file.save(jpg, { resumable: false, metadata: { contentType: 'image/jpeg', cacheControl: 'public, max-age=86400', metadata: { variant, accent: accent ?? '' } } })
     await file.makePublic()
@@ -657,8 +665,8 @@ async function coverFor(newsId: string, src: ReelSource, style: ReelStyle, varia
   return { url: await saveReelCover(newsId, src, style, variant, null, accent), created: true }
 }
 
-type CoverVariant = 'foto' | 'manset' | 'panel' | 'bulten'
-const isCoverVariant = (v: unknown): v is CoverVariant => v === 'foto' || v === 'manset' || v === 'panel' || v === 'bulten'
+type CoverVariant = 'kategori' | 'foto' | 'manset' | 'panel' | 'bulten'
+const isCoverVariant = (v: unknown): v is CoverVariant => v === 'kategori' || v === 'foto' || v === 'manset' || v === 'panel' || v === 'bulten'
 type Layout = 'kart' | 'bulten' | 'dinamik' | 'kategori'
 const isLayout = (v: unknown): v is Layout => v === 'kart' || v === 'bulten' || v === 'dinamik' || v === 'kategori'
 
@@ -752,7 +760,7 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
     if ('error' in lv) throw new Error(`reels: ${lv.error}`)
     src = { ...src, videoUrl: lv.url, videoOrigin: 'nahaber', videoHls: /\.m3u8(\?|$)/i.test(lv.url), mediaAllowed: true }
   }
-  const coverVariant: CoverVariant = isCoverVariant(opts.cover) ? opts.cover : isCoverVariant(settings.cover) ? settings.cover : 'foto'
+  const coverVariant: CoverVariant = isCoverVariant(opts.cover) ? opts.cover : isCoverVariant(settings.cover) ? settings.cover : 'kategori'
   // KATEGORİ KARTI: şablon seçilmediyse (otomasyon / stüdyoda «otomatik») kategoriye göre kart düzeni
   // (stüdyoda kendi videosunu yükleyen «Video yükle» akışı eski önerili şablonla kalır)
   // AI MEDYA EDİTÖRÜ (Aralık 2026): «Otomatik» tarz haberin malzemesine göre — videolu haber orijinal

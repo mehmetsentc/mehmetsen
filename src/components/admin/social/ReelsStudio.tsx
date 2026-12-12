@@ -134,6 +134,7 @@ const MUSIC_TEXT: Record<string, [string, string]> = {
   none: ['Müziksiz', ''],
 }
 const COVER_TEXT: Record<string, [string, string]> = {
+  kategori: ['Kategori', 'her kategoriye ayrı tasarım'],
   foto: ['Foto', 'tam foto, manşet + özet'],
   manset: ['Manşet', 'foto + büyük başlık'],
   panel: ['Panel', 'foto kartı + lacivert'],
@@ -475,7 +476,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
   // MÜZİK DEPOSU: '' = haberin kategorisinin müziği (otomatik)
   const [musicTrackId, setMusicTrackId] = useState('')
   const [libTracks, setLibTracks] = useState<Array<{ id: string; name: string; active: boolean; categories: string[]; isDefault?: boolean; url?: string }>>([])
-  const [cover, setCover] = useState('foto')
+  const [cover, setCover] = useState('kategori')
   const [layout, setLayout] = useState('dinamik')
   // REELS-T1: reel template ('auto' = suggested by the story)
   const [template, setTemplate] = useState<'auto' | 'none' | ReelTemplateId>('auto')
@@ -586,7 +587,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
       setIntro((v) => (v === 'soft' ? r.data.defaults.intro : v))
       setOutro((v) => (v === 'mini' ? r.data.defaults.outro : v))
       setMusic((v) => (v === 'auto' ? r.data.defaults.music : v))
-      setCover((v) => (v === 'foto' ? r.data.defaults.cover ?? 'foto' : v))
+      setCover((v) => (v === 'kategori' ? r.data.defaults.cover ?? 'kategori' : v))
       setLayout((v) => (v === 'dinamik' ? r.data.defaults.layout ?? 'dinamik' : v))
     }
   }, [])
@@ -1370,7 +1371,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                     <OptionGrid items={pv?.options.music ?? Object.keys(MUSIC_TEXT)} value={music} onChange={setMusic} labels={MUSIC_TEXT} />
                   </Section>
                   <Section title="Instagram kapağı" value={`${COVER_TEXT[cover]?.[0] ?? cover} · profil ızgarası ve Reels sekmesi`}>
-                    <OptionGrid items={(pv?.options.covers ?? [{ id: 'foto', label: '' }, { id: 'bulten', label: '' }, { id: 'manset', label: '' }, { id: 'panel', label: '' }]).map((c) => c.id)} value={cover} onChange={setCover} labels={COVER_TEXT} cols={2} />
+                    <OptionGrid items={(pv?.options.covers ?? [{ id: 'kategori', label: '' }, { id: 'foto', label: '' }, { id: 'bulten', label: '' }, { id: 'manset', label: '' }, { id: 'panel', label: '' }]).map((c) => c.id)} value={cover} onChange={setCover} labels={COVER_TEXT} cols={2} />
                     {result?.coverUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={result.coverUrl} alt="Reels kapağı" className="mt-2 h-40 rounded-lg border border-[rgb(var(--color-border))] object-cover" />
