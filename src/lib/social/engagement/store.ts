@@ -13,7 +13,6 @@ import { fetchEngagement, type FetchOutcome } from './fetchers'
 import { ENGAGEMENT, ENGAGEMENT_QUEUE, SOCIAL_COMMENTS } from './collections'
 import {
   commentDocId,
-  ENGAGEMENT_WINDOW_MS,
   engagementQueueRow,
   MAX_APPROVED_COMMENTS,
   MAX_KNOWN_COMMENT_IDS,
@@ -68,21 +67,28 @@ export interface EngagementTickReport {
  * guarded by a state flag so it never runs twice.
  */
 export async function seedEngagementQueueOnce(now: number): Promise<number | null> {
-  const stateRef = db().collection(Collections.SOCIAL_AUTOMATION_STATE).doc('engagementSeed')
+  // Paged over every publish record (not only the last 7 days), 200 per tick,
+  // resumable via a cursor stored in the state doc. Runs to completion once.
+  const stateRef = db().collection(Collections.SOCIAL_AUTOMATION_STATE).doc('engagementBackfill')
   const st = await stateRef.get()
-  if (st.exists) return null
-  const snap = await db().collection(Collections.SOCIAL_PUBLISH_RECORDS).where('updatedAt', '>=', now - ENGAGEMENT_WINDOW_MS).limit(500).get()
+  const state = (st.exists ? st.data() : {}) as { cursor?: string | null; done?: boolean; seededTotal?: number }
+  if (state.done) return null
+  let q = db().collection(Collections.SOCIAL_PUBLISH_RECORDS).orderBy('updatedAt', 'asc').limit(200)
+  if (typeof state.cursor === 'number') q = q.startAfter(state.cursor)
+  const snap = await q.get()
   let seeded = 0
   for (const doc of snap.docs) {
     const d = doc.data() as { status?: string; newsId?: string; accountId?: string; platform?: EngagementTarget['platform']; format?: string; externalPostId?: string | null; updatedAt?: number }
     if (d.status !== 'succeeded' || !d.newsId || !d.accountId || !d.platform || !d.format) continue
     const row = engagementQueueRow(doc.id, { newsId: d.newsId, accountId: d.accountId, platform: d.platform, format: d.format }, d.externalPostId ?? null, d.updatedAt ?? now, now)
     if (!row) continue
-    // Stagger the first reads so the backlog spreads over a few ticks.
-    await db().collection(ENGAGEMENT_QUEUE).doc(doc.id).set({ ...row, nextAt: now + seeded * 60_000 })
+    // Spread the backlog: 15 s between first reads of consecutive rows.
+    await db().collection(ENGAGEMENT_QUEUE).doc(doc.id).set({ ...row, nextAt: now + seeded * 15_000 })
     seeded++
   }
-  await stateRef.set({ at: now, seeded })
+  const last = snap.docs[snap.docs.length - 1]?.data() as { updatedAt?: number } | undefined
+  const done = snap.docs.length < 200
+  await stateRef.set({ at: now, cursor: last?.updatedAt ?? state.cursor ?? null, done, seededTotal: (state.seededTotal ?? 0) + seeded }, { merge: true })
   return seeded
 }
 

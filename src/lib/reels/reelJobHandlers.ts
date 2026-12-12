@@ -46,6 +46,13 @@ export const REEL_JOB_HANDLERS = {
     return { result: { result: await buildReelForNews(str(a.newsId), opts as any) } }
   },
 
+  /** Günün Öne Çıkanları (POST /api/admin/social/reels/digest, async). */
+  'reels.digest': async (a: Args): Promise<ReelJobOut> => {
+    const { buildDigest } = await import('@/lib/reels/digestService')
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return { result: { digest: await buildDigest((a.opts ?? {}) as any) } }
+  },
+
   /** Share flow «prepare» (POST /api/admin/social/reels/share { prepare: true }). */
   'reels.prepare': async (a: Args): Promise<ReelJobOut> => {
     const newsId = str(a.newsId)

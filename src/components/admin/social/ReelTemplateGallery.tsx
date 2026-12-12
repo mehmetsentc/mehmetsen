@@ -83,13 +83,23 @@ export function ReelTemplateGallery({ news, onClose }: { news: GalleryNews; onCl
   )
   // haberin kategorisinin bölümleri «Bu haber için»den de önce; bölüm içinde önerilenler başta
   const catSet = useMemo(() => new Set<string>(catGroups), [catGroups])
+  // KATEGORİ MENÜSÜ (onaylı tasarım): solda açılır başlıklar; varsayılan açık: «Bu haber için» + haberin kategorisi
+  const defaultOpen = useMemo(() => new Set<string>(['bu-haber', ...catGroups]), [catGroups])
+  const [openGroups, setOpenGroups] = useState<Set<string> | null>(null)
+  const openSet = openGroups ?? defaultOpen
+  const toggleGroup = (key: string) =>
+    setOpenGroups((cur) => {
+      const next = new Set(cur ?? defaultOpen)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
   const sortSuggested = (list: GalleryItem[]) => [...list].sort((a, b) => Number(isSuggested(b.id)) - Number(isSuggested(a.id)))
   const topPicks = useMemo(() => {
     const byId = new Map(GALLERY_ITEMS.map((it) => [it.id, it]))
     return [byId.get('auto')!, ...suggestedIds.map((id) => byId.get(id)).filter((x): x is GalleryItem => !!x)]
   }, [suggestedIds])
   const gridRef = useRef<HTMLDivElement>(null)
-  const jumpTo = (id: string) => gridRef.current?.querySelector(`#rtg-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   // önizlemede görünen hesap: seçilen ilk Instagram hesabı (yoksa ilk seçilen)
   const previewHandle = useMemo(() => {
     const ids = [...targets.instagram, ...targets.facebook, ...targets.threads, ...targets.youtube]
@@ -219,16 +229,6 @@ export function ReelTemplateGallery({ news, onClose }: { news: GalleryNews; onCl
                   </button>
                 ))}
               </div>
-              {grouped ? (
-                <div className="flex flex-wrap items-center gap-1.5 text-[11px]" aria-label="Şablon bölümleri">
-                  <span className="font-semibold text-[rgb(var(--color-muted))]">Bölüme git:</span>
-                  {sections.map(({ group }) => (
-                    <button key={group.id} type="button" onClick={() => jumpTo(group.id)} className="rounded-md px-2 py-0.5 font-semibold text-[rgb(var(--color-muted))] hover:bg-[rgb(var(--color-surface))] hover:text-[rgb(var(--color-text))]">
-                      {group.label}
-                    </button>
-                  ))}
-                </div>
-              ) : null}
               <p className="text-[11px] text-[rgb(var(--color-muted))]">
                 Küçük resimler temsilidir: haberin fotoğrafı ve başlığıyla şablonun düzenini gösterir. Bu haberde {videos} video, {photos} fotoğraf var.
               </p>
@@ -237,32 +237,47 @@ export function ReelTemplateGallery({ news, onClose }: { news: GalleryNews; onCl
             {/* ızgara */}
             <div ref={gridRef} className="flex-1 overflow-y-auto p-4">
               {grouped ? (
-                <div className="space-y-7">
-                  {[...sections.filter((x) => catSet.has(x.group.id)), null, ...sections.filter((x) => !catSet.has(x.group.id))].map((sec) =>
-                    sec === null ? (
+                <div className="flex items-start gap-4">
+                  <nav aria-label="Şablon kategorileri" className="sticky top-0 w-40 shrink-0 space-y-0.5 md:w-56">
+                    <CategoryButton label="Bu haber için" count={topPicks.length} open={openSet.has('bu-haber')} onClick={() => toggleGroup('bu-haber')} />
+                    {[...sections.filter((x) => catSet.has(x.group.id)), ...sections.filter((x) => !catSet.has(x.group.id))].map(({ group, items: gi }) => (
+                      <CategoryButton
+                        key={group.id}
+                        label={catSet.has(group.id) ? `${group.label} · haber kategorisi` : group.label}
+                        count={gi.length}
+                        open={openSet.has(group.id)}
+                        onClick={() => toggleGroup(group.id)}
+                      />
+                    ))}
+                  </nav>
+                  <div className="min-w-0 flex-1 space-y-7">
+                    {openSet.has('bu-haber') ? (
                       <section key="bu-haber">
                         <SectionHead title="Bu haber için" hint="Kategori kuralı, bu kategoride ve ilde daha önce seçtikleriniz ve haberin malzemesine göre" />
-                        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+                        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
                           {topPicks.map((it) => (
                             <TemplateCard key={it.id} item={it} news={news} suggested={isSuggested(it.id)} reason={reasonOf.get(it.id)} noVideo={videos === 0} onPick={() => setPicked(it)} />
                           ))}
                         </div>
                       </section>
-                    ) : (
-                      <section key={sec.group.id} id={`rtg-${sec.group.id}`} className="scroll-mt-2">
-                        <SectionHead
-                          title={catSet.has(sec.group.id) ? `Bu haberin kategorisi · ${sec.group.label}` : sec.group.label}
-                          hint={sec.group.hint}
-                          count={sec.items.length}
-                        />
-                        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-                          {(catSet.has(sec.group.id) ? sortSuggested(sec.items) : sec.items).map((it) => (
-                            <TemplateCard key={it.id} item={it} news={news} suggested={isSuggested(it.id)} reason={catSet.has(sec.group.id) ? reasonOf.get(it.id) : undefined} noVideo={videos === 0} onPick={() => setPicked(it)} />
-                          ))}
-                        </div>
-                      </section>
-                    ),
-                  )}
+                    ) : null}
+                    {[...sections.filter((x) => catSet.has(x.group.id)), ...sections.filter((x) => !catSet.has(x.group.id))]
+                      .filter((sec) => openSet.has(sec.group.id))
+                      .map((sec) => (
+                        <section key={sec.group.id} id={`rtg-${sec.group.id}`} className="scroll-mt-2">
+                          <SectionHead
+                            title={catSet.has(sec.group.id) ? `Bu haberin kategorisi · ${sec.group.label}` : sec.group.label}
+                            hint={sec.group.hint}
+                            count={sec.items.length}
+                          />
+                          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
+                            {(catSet.has(sec.group.id) ? sortSuggested(sec.items) : sec.items).map((it) => (
+                              <TemplateCard key={it.id} item={it} news={news} suggested={isSuggested(it.id)} reason={catSet.has(sec.group.id) ? reasonOf.get(it.id) : undefined} noVideo={videos === 0} onPick={() => setPicked(it)} />
+                            ))}
+                          </div>
+                        </section>
+                      ))}
+                  </div>
                 </div>
               ) : items.length ? (
                 <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
@@ -331,6 +346,23 @@ export function ReelTemplateGallery({ news, onClose }: { news: GalleryNews; onCl
         )}
       </div>
     </div>
+  )
+}
+
+function CategoryButton({ label, count, open, onClick }: { label: string; count: number; open: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      onClick={onClick}
+      className={cn(
+        'flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold',
+        open ? 'bg-[rgb(var(--color-surface))] text-[rgb(var(--color-text))]' : 'text-[rgb(var(--color-muted))] hover:bg-[rgb(var(--color-surface))]'
+      )}
+    >
+      <span className="truncate">{label}</span>
+      <span className="shrink-0 text-[10px] tabular-nums">{count}</span>
+    </button>
   )
 }
 

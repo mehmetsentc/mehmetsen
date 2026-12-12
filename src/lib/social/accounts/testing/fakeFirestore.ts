@@ -140,6 +140,12 @@ class FakeQuery {
   limit(n: number) {
     return new FakeQuery(this.db, this.name, this.filters, n, this.order)
   }
+  /** Cursor on the ordering field (exclusive), like the real SDK's startAfter(value). */
+  startAfter(value: unknown) {
+    if (!this.order) throw new Error('startAfter needs orderBy')
+    const [f] = this.order
+    return new FakeQuery(this.db, this.name, [...this.filters, [f, '>', value]], this.max, this.order)
+  }
   select() {
     return this
   }

@@ -83,6 +83,7 @@ export function SocialPlatformPanel() {
   const [registering, setRegistering] = useState(false)
   const [assignPreview, setAssignPreview] = useState<AssignPreview | null>(null)
   const [assigning, setAssigning] = useState(false)
+  const [subscribing, setSubscribing] = useState(false)
 
   const load = () => {
     setLoading(true)
@@ -110,6 +111,29 @@ export function SocialPlatformPanel() {
       })
       .catch((e: Error) => toast.error(e.message))
       .finally(() => setAssigning(false))
+  }
+
+  const subscribeAllDMs = async () => {
+    const targets = (data?.accounts ?? []).filter((a) => !a.messagesSubscribed && (a.platform === 'instagram' || a.platform === 'facebook'))
+    if (!targets.length) return toast.success('DM aboneliği bekleyen hesap yok')
+    setSubscribing(true)
+    const token = (await auth.currentUser?.getIdToken()) ?? ''
+    let ok = 0
+    const failed: string[] = []
+    for (const a of targets) {
+      const res = await fetch('/api/admin/social/inbox/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ action: 'subscribe', accountId: a.id }),
+      }).catch(() => null)
+      if (res?.ok) ok++
+      else failed.push(`${a.username ?? a.displayName}: ${res ? ((await res.json().catch(() => ({}))) as { code?: string }).code ?? res.status : 'ağ hatası'}`)
+      await new Promise((r) => setTimeout(r, 300))
+    }
+    setSubscribing(false)
+    if (failed.length) toast.error(`${ok} hesap açıldı, ${failed.length} hesap açılamadı (${failed.slice(0, 3).join(' · ')})`)
+    else toast.success(`${ok} hesapta DM aboneliği açıldı`)
+    load()
   }
 
   const handleRegisterWebhook = () => {
@@ -188,6 +212,16 @@ export function SocialPlatformPanel() {
         >
           {registering ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Webhook className="h-4 w-4" aria-hidden />}
           Webhook Kayıt
+        </button>
+        <button
+          type="button"
+          onClick={subscribeAllDMs}
+          disabled={subscribing || !data}
+          title="Mesaj aboneliği kapalı olan Instagram/Facebook hesaplarında DM aboneliğini açar"
+          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 text-sm font-semibold text-blue-800 hover:bg-blue-100 disabled:opacity-50"
+        >
+          {subscribing ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <MessagesSquare className="h-4 w-4" aria-hidden />}
+          DM aboneliği aç ({(data?.accounts ?? []).filter((a) => !a.messagesSubscribed && (a.platform === 'instagram' || a.platform === 'facebook')).length})
         </button>
         <button
           type="button"
@@ -294,6 +328,21 @@ export function SocialPlatformPanel() {
                 {a.openDMs === 0 && <span>DM yok</span>}
               </span>
             </div>
+
+            {/* Neden boş: izin / abonelik durumu */}
+            {(a.engagementMissing > 0 || a.inboxMissing > 0 || !a.messagesSubscribed) && (
+              <div className="mt-2 flex flex-wrap gap-1.5 text-[11px]">
+                {a.engagementMissing > 0 && (
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-800">Yorum/beğeni izni eksik</span>
+                )}
+                {a.inboxMissing > 0 && (
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-800">Mesaj izni eksik</span>
+                )}
+                {!a.messagesSubscribed && (a.platform === 'instagram' || a.platform === 'facebook') && (
+                  <span className="rounded-full bg-slate-100 px-2 py-0.5 font-semibold text-slate-700">DM aboneliği kapalı</span>
+                )}
+              </div>
+            )}
 
             {/* Linkler — her zaman görünür */}
             <div className="mt-3 flex flex-wrap gap-2 border-t border-slate-100 pt-3">

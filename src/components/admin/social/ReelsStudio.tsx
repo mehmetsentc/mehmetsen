@@ -722,7 +722,8 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
     if (selected.length < 2) return
     setBusy('digest')
     setError(null)
-    const r = await reelsCall<{ digest: Digest }>('POST', '/api/admin/social/reels/digest', {
+    // arka plan işi: 1–3 dakikalık toplu video 100 s'lik istek sınırına takılmaz
+    const r = await reelsJob<{ digest: Digest }>('/api/admin/social/reels/digest', {
       newsIds: selected.map((s) => s.newsId),
       title: dTitle,
       intro: dIntro,
@@ -732,6 +733,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
       personaMode: dPersonaMode,
       personaId: personaId || null,
       signature: dSig,
+      async: true,
     })
     setBusy(null)
     void loadUsage()

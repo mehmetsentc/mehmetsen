@@ -1,6 +1,5 @@
 'use client'
 
-import dynamic from 'next/dynamic'
 import { useEffect, useState } from 'react'
 import { LikeButton } from '@/components/post/LikeButton'
 import { SaveButton } from '@/components/post/SaveButton'
@@ -52,11 +51,6 @@ function newsItemToPost(item: CategoryFeedPage['items'][number]): Post {
     featured: false,
   } as unknown as Post
 }
-
-const ArticleReactions = dynamic(
-  () => import('@/components/news/ArticleReactions').then((m) => m.ArticleReactions),
-  { ssr: false }
-)
 
 interface NewsArticleInteractiveProps {
   post: Post
@@ -144,8 +138,6 @@ export function NewsArticleInteractive({ post, citySlug }: NewsArticleInteractiv
           <div className="-mt-2 mb-3 flex w-full flex-wrap items-center gap-2">
             <ArticleSourceBadge post={post} />
           </div>
-
-          <ArticleReactions postId={post.id} />
 
           <div className="mt-5 flex w-full flex-wrap items-center gap-2 border-t border-[rgb(var(--color-border))] pt-5">
             <LikeButton

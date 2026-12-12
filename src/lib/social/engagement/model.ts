@@ -121,14 +121,14 @@ export function isEngagementFormat(format: string): boolean {
 }
 
 /**
- * Refresh cadence by post age — fresh posts more often, older posts rarely:
- *   < 6 h → 30 min · < 48 h → 2 h · < 7 days → 12 h · afterwards: no refresh (null).
+ * Refresh cadence by post age — fresh posts more often, older posts daily:
+ *   < 6 h → 30 min · < 48 h → 2 h · < 7 days → 12 h · afterwards → once a day, forever.
+ * Every shared post keeps its totals and comments up to date.
  */
 export function nextRefreshAt(publishedAt: number, now: number): number | null {
   const age = now - publishedAt
-  if (age >= ENGAGEMENT_WINDOW_MS) return null
-  const step = age < 6 * 3600_000 ? 30 * 60_000 : age < 48 * 3600_000 ? 2 * 3600_000 : 12 * 3600_000
-  return Math.min(now + step, publishedAt + ENGAGEMENT_WINDOW_MS)
+  const step = age < 6 * 3600_000 ? 30 * 60_000 : age < 48 * 3600_000 ? 2 * 3600_000 : age < ENGAGEMENT_WINDOW_MS ? 12 * 3600_000 : 24 * 3600_000
+  return now + step
 }
 
 export function sumMetrics(targets: Iterable<Pick<EngagementTarget, 'metrics'>>): EngagementMetrics {
@@ -197,7 +197,6 @@ export function engagementQueueRow(
   now: number,
 ): EngagementQueueRow | null {
   if (!externalPostId || !isEngagementFormat(rec.format)) return null
-  if (now - publishedAt >= ENGAGEMENT_WINDOW_MS) return null
   // First read 30 minutes after publishing: platforms need a moment to count.
   return { ledgerId, newsId: rec.newsId, accountId: rec.accountId, platform: rec.platform, format: rec.format, externalPostId, publishedAt, nextAt: Math.max(now, publishedAt + 30 * 60_000), failures: 0 }
 }

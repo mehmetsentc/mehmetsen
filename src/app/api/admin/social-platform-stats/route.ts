@@ -8,6 +8,9 @@ import { getAdminFirestore } from '@/lib/firebase/admin'
 import { Collections } from '@/lib/firebase/collections'
 import type { ConversationDoc } from '@/lib/social/inbox/store'
 import type { SocialCommentDoc } from '@/lib/social/engagement/store'
+import { allEngagementScopes } from '@/lib/social/engagement/model'
+import { allInboxScopes } from '@/lib/social/inbox/model'
+import { Collections as Cols } from '@/lib/firebase/collections'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -29,6 +32,11 @@ export interface SocialAccountStat {
   pendingComments: number
   openDMs: number
   unreadDMs: number
+  /** izin eksik mi: yorum/beğeni ve mesaj kapsamları (Meta'da verilmemiş) */
+  engagementMissing: number
+  inboxMissing: number
+  /** Meta mesaj aboneliği (subscribed_apps) bu hesap için açıldı mı */
+  messagesSubscribed: boolean
 }
 
 export async function GET(request: Request) {
@@ -42,6 +50,10 @@ export async function GET(request: Request) {
     db().collection(Collections.SOCIAL_COMMENTS).where('status', '==', 'pending').limit(2000).get(),
     db().collection(Collections.SOCIAL_CONVERSATIONS).where('status', '==', 'open').limit(2000).get(),
   ])
+  const settingsSnaps = accountsSnap.docs.length
+    ? await db().getAll(...accountsSnap.docs.map((d) => db().collection(Cols.SOCIAL_INBOX_SETTINGS).doc(d.id)))
+    : []
+  const subscribed = new Set(settingsSnaps.filter((s) => s.exists && (s.data() as { messagesSubscribedAt?: unknown }).messagesSubscribedAt).map((s) => s.id))
 
   const commentCounts = new Map<string, number>()
   for (const doc of commentsSnap.docs) {
@@ -68,7 +80,13 @@ export async function GET(request: Request) {
     const citySlug = typeof ownership.citySlug === 'string' ? ownership.citySlug : null
     const central = ownership.central === true
     if (status === 'disabled') continue
+    const granted = new Set(Array.isArray(d.grantedPermissions) ? (d.grantedPermissions as string[]) : [])
+    const method = (typeof d.connectionMethod === 'string' ? d.connectionMethod : 'page') as Parameters<typeof allEngagementScopes>[1]
+    const platformKey = platform as Parameters<typeof allEngagementScopes>[0]
     accounts.push({
+      engagementMissing: allEngagementScopes(platformKey, method).filter((p) => !granted.has(p)).length,
+      inboxMissing: allInboxScopes(platformKey, method).filter((p) => !granted.has(p)).length,
+      messagesSubscribed: subscribed.has(doc.id),
       id: doc.id,
       platform,
       username,

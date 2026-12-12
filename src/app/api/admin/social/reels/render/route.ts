@@ -70,7 +70,12 @@ export async function POST(request: Request) {
       newsId,
       by: auth.ctx.uid,
       // same body as the synchronous answer: { result }
-      run: () => runReelJobHandler('reels.render', { newsId, opts: buildOpts }),
+      // ÇİZİM SIRASI: iş 800 s'de kesilir; sıra beklemesi bu süreye göre sınırlanır (paylaşım rotasıyla aynı).
+      // Yalnız Vercel çalıştırıcısına verilir; uzak (Railway) argümanları değişmez.
+      run: () => runReelJobHandler('reels.render', {
+        newsId,
+        opts: { ...buildOpts, deadlineAt: Date.now() + (maxDuration - 30) * 1000 },
+      }),
       remote: { handler: 'reels.render', args: { newsId, opts: buildOpts } },
     })
     return json({ job }, 202)

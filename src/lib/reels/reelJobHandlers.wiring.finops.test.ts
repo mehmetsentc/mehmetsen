@@ -23,7 +23,8 @@ describe('FinOps reel worker wiring', () => {
   it('finds the queued call sites', () => {
     // 12: + LİSTE STÜDYOSU list.segment / list.concat (27 Kasım 2026)
     // 14: + ETKİNLİK list.whole (tek parça geçişli video) / list.cards (kart şablonları)
-    expect(names.size).toBe(14)
+    // 15: + GÜNÜN ÖNE ÇIKANLARI reels.digest (toplu video arka plan işi)
+    expect(names.size).toBe(15)
     expect(files.length).toBeGreaterThanOrEqual(8)
   })
   for (const p of files) {

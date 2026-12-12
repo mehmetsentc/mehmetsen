@@ -95,7 +95,8 @@ describe('model', () => {
     expect(nextRefreshAt(T0, T0 + H)).toBe(T0 + H + 30 * 60_000)
     expect(nextRefreshAt(T0, T0 + 10 * H)).toBe(T0 + 12 * H)
     expect(nextRefreshAt(T0, T0 + 72 * H)).toBe(T0 + 84 * H)
-    expect(nextRefreshAt(T0, T0 + 7 * 24 * H)).toBeNull()
+    expect(nextRefreshAt(T0, T0 + 7 * 24 * H)).toBe(T0 + 8 * 24 * H)
+    expect(nextRefreshAt(T0, T0 + 400 * 24 * H)).toBe(T0 + 401 * 24 * H)
   })
 
   it('platform vermediği sayıyı 0 yazmaz; metin düz ve sınırlı', () => {
@@ -110,7 +111,7 @@ describe('model', () => {
   it('hikâye ve 7 günden eski yayın kuyruğa girmez', () => {
     expect(engagementQueueRow('r', { newsId: 'n', accountId: 'a', platform: 'instagram', format: 'story' }, 'm1', T0, T0)).toBeNull()
     expect(engagementQueueRow('r', { newsId: 'n', accountId: 'a', platform: 'instagram', format: 'post' }, null, T0, T0)).toBeNull()
-    expect(engagementQueueRow('r', { newsId: 'n', accountId: 'a', platform: 'instagram', format: 'post' }, 'm1', T0 - 8 * 24 * H, T0)).toBeNull()
+    expect(engagementQueueRow('r', { newsId: 'n', accountId: 'a', platform: 'instagram', format: 'post' }, 'm1', T0 - 8 * 24 * H, T0)).toMatchObject({ nextAt: T0 })
     expect(engagementQueueRow('r', { newsId: 'n', accountId: 'a', platform: 'instagram', format: 'reel' }, 'm1', T0, T0)).toMatchObject({ nextAt: T0 + 30 * 60_000 })
   })
 })

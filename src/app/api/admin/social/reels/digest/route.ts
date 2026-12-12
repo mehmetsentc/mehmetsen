@@ -1,10 +1,14 @@
 /**
  * GET  /api/admin/social/reels/digest → recent «Günün Öne Çıkanları» videos.
- * POST /api/admin/social/reels/digest { newsIds[2–7], title?, intro?, transition?, outro?, music?, personaMode?, personaId? }
+ *      GET ?job=… → poll a background digest job.
+ * POST /api/admin/social/reels/digest { newsIds[2–7], title?, intro?, transition?, outro?, music?, personaMode?, personaId?, async? }
  *      → builds the multi-story reel (one sentence per story by the AI editor).
+ *      async: true → 202 { job }; the studio polls ?job= (Cloudflare closes plain requests at 100 s).
  */
 import { json, readJsonBody, requireAccountManager } from '@/lib/social/accounts/connect/routeHelpers'
-import { buildDigest, DIGEST_TITLES, listDigests, parseVideoSignature } from '@/lib/reels/digestService'
+import { buildDigest, DIGEST_TITLES, listDigests, parseVideoSignature, type DigestOptions } from '@/lib/reels/digestService'
+import { isReelJobId, readReelJob, reelJobId, startReelJob } from '@/lib/reels/reelJobs'
+import { runReelJobHandler } from '@/lib/reels/reelJobHandlers'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -15,6 +19,14 @@ export const maxDuration = 800
 export async function GET(request: Request) {
   const auth = await requireAccountManager(request, { mutation: false })
   if ('response' in auth) return auth.response
+  // poll a background digest job (?job=…)
+  const job = new URL(request.url).searchParams.get('job')
+  if (job !== null) {
+    if (!isReelJobId(job)) return json({ error: 'job geçersiz' }, 400)
+    const j = await readReelJob(job)
+    if (!j) return json({ error: 'İş bulunamadı' }, 404)
+    return json({ job: { jobId: j.jobId, status: j.status, result: j.result, error: j.error, httpStatus: j.httpStatus } })
+  }
   return json({ digests: await listDigests(10).catch(() => []), titles: DIGEST_TITLES })
 }
 
@@ -23,19 +35,31 @@ export async function POST(request: Request) {
   if ('response' in auth) return auth.response
   const b = await readJsonBody(request)
   const s = (v: unknown) => (typeof v === 'string' ? v : null)
-  try {
-    const digest = await buildDigest({
-      newsIds: Array.isArray(b.newsIds) ? b.newsIds.filter((x): x is string => typeof x === 'string') : [],
-      title: s(b.title),
-      intro: s(b.intro),
-      transition: s(b.transition),
-      outro: s(b.outro),
-      music: s(b.music),
-      personaMode: b.personaMode === 'perStyle' ? 'perStyle' : 'single',
-      personaId: s(b.personaId),
-      signature: parseVideoSignature(b.signature),
-      actorUid: auth.ctx.uid,
+  const opts: DigestOptions = {
+    newsIds: Array.isArray(b.newsIds) ? b.newsIds.filter((x): x is string => typeof x === 'string') : [],
+    title: s(b.title),
+    intro: s(b.intro),
+    transition: s(b.transition),
+    outro: s(b.outro),
+    music: s(b.music),
+    personaMode: b.personaMode === 'perStyle' ? 'perStyle' : 'single',
+    personaId: s(b.personaId),
+    signature: parseVideoSignature(b.signature),
+    actorUid: auth.ctx.uid,
+  }
+  // ARKA PLAN: yapay zekâ planı, seslendirme, medya ve render tek istekte 100 s'yi aşıyor (524)
+  if (b.async === true) {
+    const job = await startReelJob({
+      jobId: reelJobId(null),
+      kind: 'render',
+      newsId: opts.newsIds[0] ?? '',
+      by: auth.ctx.uid,
+      run: () => runReelJobHandler('reels.digest', { opts }),
     })
+    return json({ job }, 202)
+  }
+  try {
+    const digest = await buildDigest(opts)
     return json({ digest })
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
