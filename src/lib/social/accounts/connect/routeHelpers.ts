@@ -33,6 +33,15 @@ export function isSameOriginRequest(request: Request): boolean {
   } catch {
     /* ignore */
   }
+  // FinOps 13 Dec (Hetzner/Coolify): behind a reverse proxy request.url carries the
+  // internal http://host:3000 origin; the public origin is in the forwarded headers.
+  const fwdHost = (request.headers.get('x-forwarded-host') || request.headers.get('host') || '')
+    .split(',')[0]
+    .trim()
+  const fwdProto = (request.headers.get('x-forwarded-proto') || 'https').split(',')[0].trim()
+  if (fwdHost && /^[a-z0-9.-]+(:\d+)?$/i.test(fwdHost) && (fwdProto === 'https' || fwdProto === 'http')) {
+    allowed.add(`${fwdProto}://${fwdHost.toLowerCase()}`)
+  }
   return allowed.has(origin)
 }
 
