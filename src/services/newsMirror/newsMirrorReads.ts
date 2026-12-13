@@ -16,12 +16,13 @@ import { getDb, hasDatabaseUrl } from '@/db'
  * mirror queries filter on `jsonb_typeof(doc->'publishedAt') = 'number'` too.
  */
 
-export type MirrorSurface = 'sitemap' | 'tagAuthor' | 'city'
+export type MirrorSurface = 'sitemap' | 'tagAuthor' | 'city' | 'feed'
 
 const FLAGS: Record<MirrorSurface, string> = {
   sitemap: 'NEWS_PG_READ_SITEMAP',
   tagAuthor: 'NEWS_PG_READ_TAG_AUTHOR',
   city: 'NEWS_PG_READ_CITY',
+  feed: 'NEWS_PG_READ_FEED',
 }
 
 const TRUTHY = new Set(['1', 'true', 'yes', 'on'])
@@ -226,4 +227,84 @@ export async function loadMirrorCityDocs(
     limit ${clampLimit(limit)}
   `)
   return rowsOf(res).map((r) => ({ id: String(r.id), data: (r.data ?? {}) as Record<string, unknown> }))
+}
+
+
+/**
+ * FinOps 13 Dec (Firebase exit G2): generic list read for the public news feeds
+ * (home pool, category rails, featured, breaking, day feed, most read, suggested).
+ * Mirrors `status == published [AND filter] ORDER BY publishedAt desc LIMIT n`.
+ */
+export type MirrorFeedSpec = {
+  categoryIds?: readonly string[]
+  citySlug?: string
+  /** Boolean doc field that must be true (featured / isBreaking / isEditorPick). */
+  flag?: 'featured' | 'isBreaking' | 'isEditorPick'
+  /** published_at >= sinceMs */
+  sinceMs?: number
+  /** published_at < beforeMs */
+  beforeMs?: number
+  order?: 'published' | 'featuredAt' | 'views'
+  limit: number
+  /** Omit for the full document. */
+  fields?: readonly string[]
+}
+
+const MAX_FEED_LIMIT = 1000
+
+export async function loadMirrorFeedDocs(
+  spec: MirrorFeedSpec
+): Promise<{ id: string; data: Record<string, unknown> }[]> {
+  const conds = [sql`status = 'published'`]
+  const cats = (spec.categoryIds ?? []).map((c) => c.trim()).filter(Boolean)
+  if (spec.categoryIds && cats.length === 0) return []
+  if (cats.length === 1) conds.push(sql`category_id = ${cats[0]}`)
+  else if (cats.length > 1) conds.push(sql`category_id in (${sql.join(cats.map((c) => sql`${c}`), sql`, `)})`)
+  if (spec.citySlug !== undefined) {
+    const slug = spec.citySlug.trim().toLowerCase()
+    if (!slug) return []
+    conds.push(sql`city_slug = ${slug}`)
+  }
+  if (spec.flag) {
+    if (!/^[A-Za-z]+$/.test(spec.flag)) throw new Error('bad flag')
+    conds.push(sql.raw(`doc->'${spec.flag}' = 'true'::jsonb`))
+  }
+  if (spec.sinceMs !== undefined) conds.push(sql`published_at >= ${new Date(spec.sinceMs).toISOString()}::timestamptz`)
+  if (spec.beforeMs !== undefined) conds.push(sql`published_at < ${new Date(spec.beforeMs).toISOString()}::timestamptz`)
+  if (spec.order !== 'views') conds.push(sql`published_at is not null`)
+
+  const order =
+    spec.order === 'views'
+      ? sql`views desc, published_at desc nulls last, id desc`
+      : spec.order === 'featuredAt'
+        ? sql.raw(
+            `(case when jsonb_typeof(doc->'featuredAt') = 'number' then (doc->>'featuredAt')::double precision ` +
+              `when jsonb_typeof(doc->'featuredAt') = 'string' and doc->>'featuredAt' ~ '^\\d{4}-\\d{2}-\\d{2}' ` +
+              `then extract(epoch from (doc->>'featuredAt')::timestamptz) * 1000 end) desc nulls last, published_at desc, id desc`
+          )
+        : sql`published_at desc, id desc`
+  const limit = Math.max(1, Math.min(MAX_FEED_LIMIT, Math.floor(spec.limit)))
+  const data = spec.fields ? pickFields(spec.fields) : sql`doc`
+
+  const res = await getDb().execute(sql`
+    select id, ${data} as data
+    from news_read_mirror
+    where ${sql.join(conds, sql` and `)}
+    order by ${order}
+    limit ${limit}
+  `)
+  return rowsOf(res).map((r) => ({ id: String(r.id), data: (r.data ?? {}) as Record<string, unknown> }))
+}
+
+/** Mirror rows shaped like Firestore QueryDocumentSnapshots (id / data() / get()). */
+export function mirrorRowsAsDocs<T>(rows: { id: string; data: Record<string, unknown> }[]): T[] {
+  return rows.map(
+    (r) =>
+      ({
+        id: r.id,
+        exists: true,
+        data: () => r.data,
+        get: (field: string) => r.data[field],
+      }) as unknown as T
+  )
 }

@@ -8,13 +8,17 @@ import { NEWS_COLLECTION } from '@/lib/newsQueries'
 import { newsDocToPost, type NewsDocument } from '@/lib/newsMapper'
 import {
   newsCardFields,
+  newsDayFeedFields,
   selectNewsCardFields,
   selectNewsDayFeedFields,
 } from '@/lib/news/cardFirestoreFields'
 import {
   mirrorReadEnabled,
   loadMirrorAuthorDocs,
+  loadMirrorFeedDocs,
   loadMirrorTagDocs,
+  mirrorRowsAsDocs,
+  type MirrorFeedSpec,
 } from '@/services/newsMirror/newsMirrorReads'
 import { docToNewsItem, slimNewsItemForFeed, slimNewsItemsForFeed } from '@/lib/newsItemUtils'
 import {
@@ -51,6 +55,25 @@ import type { Post } from '@/types/post'
 import { tagLookupVariants } from '@/lib/tags'
 import type { FeedSliderItem } from '@/types/feedSlider'
 import { getCanonicalNewsBySlug } from '@/lib/canonical/canonicalEligibility'
+
+/**
+ * FinOps 13 Dec (Firebase exit G2): public feed lists read from Neon news_read_mirror
+ * when `mirror_read_feed` is on (env NEWS_PG_READ_FEED=0 is the kill switch).
+ * Any mirror error falls back to the original Firestore query.
+ */
+async function feedDocs(
+  spec: MirrorFeedSpec,
+  firestore: () => Promise<QueryDocumentSnapshot[]>
+): Promise<QueryDocumentSnapshot[]> {
+  if (await mirrorReadEnabled('feed')) {
+    try {
+      return mirrorRowsAsDocs<QueryDocumentSnapshot>(await loadMirrorFeedDocs(spec))
+    } catch (mirrorError) {
+      console.warn('[newsService.server] mirror feed read failed, using Firestore:', mirrorError)
+    }
+  }
+  return firestore()
+}
 import {
   HOME_CATEGORY_RAILS,
   HOME_CATEGORY_RAIL_FETCH,
@@ -96,16 +119,21 @@ async function queryPublishedByCategory(
   try {
     const family = getHomeFeedCategoryFamily(categoryId)
     const baseQuery = db.collection(NEWS_COLLECTION).where('status', '==', 'published')
-    const snap = await selectNewsCardFields(
-      (
-        family.length > 1
-          ? baseQuery.where('categoryId', 'in', family)
-          : baseQuery.where('categoryId', '==', categoryId)
-      )
-        .orderBy('publishedAt', 'desc')
-        .limit(itemLimit)
-    ).get()
-    return snap.docs
+    return await feedDocs(
+      { categoryIds: family.length > 1 ? family : [categoryId], limit: itemLimit, fields: newsCardFields() },
+      async () =>
+        (
+          await selectNewsCardFields(
+            (
+              family.length > 1
+                ? baseQuery.where('categoryId', 'in', family)
+                : baseQuery.where('categoryId', '==', categoryId)
+            )
+              .orderBy('publishedAt', 'desc')
+              .limit(itemLimit)
+          ).get()
+        ).docs
+    )
   } catch (error) {
     const code = (error as { code?: number }).code
     if (code === 8) {
@@ -127,14 +155,18 @@ function isFreshBreakingItem(publishedAt: number, now = Date.now()): boolean {
 async function fetchBreakingSliderRaw(scanLimit: number): Promise<FeedSliderItem[]> {
   const db = getAdminFirestore()
   try {
-    const snap = await db
-      .collection(NEWS_COLLECTION)
-      .where('status', '==', 'published')
-      .where('isBreaking', '==', true)
-      .orderBy('publishedAt', 'desc')
-      .limit(scanLimit)
-      .get()
-    const items = snap.docs
+    const docs = await feedDocs({ flag: 'isBreaking', limit: scanLimit }, async () =>
+      (
+        await db
+          .collection(NEWS_COLLECTION)
+          .where('status', '==', 'published')
+          .where('isBreaking', '==', true)
+          .orderBy('publishedAt', 'desc')
+          .limit(scanLimit)
+          .get()
+      ).docs
+    )
+    const items = docs
       .map((doc) => {
         const data = doc.data() as NewsDocument
         if (
@@ -154,14 +186,18 @@ async function fetchBreakingSliderRaw(scanLimit: number): Promise<FeedSliderItem
     console.warn('[newsService.server] breaking slider query failed:', error)
   }
   try {
-    const snap = await db
-      .collection(NEWS_COLLECTION)
-      .where('status', '==', 'published')
-      .where('categoryId', '==', 'son-dakika')
-      .orderBy('publishedAt', 'desc')
-      .limit(scanLimit)
-      .get()
-    return snap.docs
+    const docs = await feedDocs({ categoryIds: ['son-dakika'], limit: scanLimit }, async () =>
+      (
+        await db
+          .collection(NEWS_COLLECTION)
+          .where('status', '==', 'published')
+          .where('categoryId', '==', 'son-dakika')
+          .orderBy('publishedAt', 'desc')
+          .limit(scanLimit)
+          .get()
+      ).docs
+    )
+    return docs
       .map((doc) => {
         const data = doc.data() as NewsDocument
         if (
@@ -389,14 +425,18 @@ let lastSuccessfulPoolAt = 0
 
 async function fetchHomeNewsPool(poolSize: number): Promise<NewsItem[]> {
   try {
-    const snap = await selectNewsCardFields(
-      getAdminFirestore()
-        .collection(NEWS_COLLECTION)
-        .where('status', '==', 'published')
-        .orderBy('publishedAt', 'desc')
-        .limit(poolSize)
-    ).get()
-    const items = mapAdminDocs(snap.docs)
+    const docs = await feedDocs({ limit: poolSize, fields: newsCardFields() }, async () =>
+      (
+        await selectNewsCardFields(
+          getAdminFirestore()
+            .collection(NEWS_COLLECTION)
+            .where('status', '==', 'published')
+            .orderBy('publishedAt', 'desc')
+            .limit(poolSize)
+        ).get()
+      ).docs
+    )
+    const items = mapAdminDocs(docs)
     if (items.length > 0) {
       lastSuccessfulPool = items
       lastSuccessfulPoolAt = Date.now()
@@ -543,27 +583,37 @@ async function fetchFeaturedNews(limit: number): Promise<NewsItem[]> {
   // Prefer pin time when indexed (status + featured + featuredAt).
   // Docs missing featuredAt are omitted by this query — merge a second scan.
   try {
-    const snap = await selectNewsCardFields(
-      db.collection(NEWS_COLLECTION)
-      .where('status', '==', 'published')
-      .where('featured', '==', true)
-      .orderBy('featuredAt', 'desc')
-      .limit(scan)
-      ).get()
-    mergeDocs(snap.docs)
+    mergeDocs(
+      await feedDocs({ flag: 'featured', order: 'featuredAt', limit: scan, fields: newsCardFields() }, async () =>
+        (
+          await selectNewsCardFields(
+            db.collection(NEWS_COLLECTION)
+            .where('status', '==', 'published')
+            .where('featured', '==', true)
+            .orderBy('featuredAt', 'desc')
+            .limit(scan)
+          ).get()
+        ).docs
+      )
+    )
   } catch (error) {
     console.warn('[newsService.server] featuredAt order failed, using publishedAt scan:', error)
   }
 
   try {
-    const snap = await selectNewsCardFields(
-      db.collection(NEWS_COLLECTION)
-      .where('status', '==', 'published')
-      .where('featured', '==', true)
-      .orderBy('publishedAt', 'desc')
-      .limit(scan)
-      ).get()
-    mergeDocs(snap.docs)
+    mergeDocs(
+      await feedDocs({ flag: 'featured', limit: scan, fields: newsCardFields() }, async () =>
+        (
+          await selectNewsCardFields(
+            db.collection(NEWS_COLLECTION)
+            .where('status', '==', 'published')
+            .where('featured', '==', true)
+            .orderBy('publishedAt', 'desc')
+            .limit(scan)
+          ).get()
+        ).docs
+      )
+    )
   } catch (error) {
     console.warn('[newsService.server] featured query failed, trying isEditorPick:', error)
     try {
@@ -702,15 +752,21 @@ const getHomeFeedRailItemsCached = unstable_cache(
       const db = getAdminFirestore()
       const family = getHomeFeedCategoryFamily(category)
       const base = db.collection(NEWS_COLLECTION).where('status', '==', 'published')
-      const snap = await (
-        family.length > 1
-          ? base.where('categoryId', 'in', family)
-          : base.where('categoryId', '==', category)
+      const docs = await feedDocs(
+        { categoryIds: family.length > 1 ? family : [category], limit: limitCount },
+        async () =>
+          (
+            await (
+              family.length > 1
+                ? base.where('categoryId', 'in', family)
+                : base.where('categoryId', '==', category)
+            )
+              .orderBy('publishedAt', 'desc')
+              .limit(limitCount)
+              .get()
+          ).docs
       )
-        .orderBy('publishedAt', 'desc')
-        .limit(limitCount)
-        .get()
-      return mapAdminDocs(snap.docs)
+      return mapAdminDocs(docs)
     } catch (error) {
       console.warn('[newsService.server] getHomeFeedRailItems failed:', category, error)
       return []
@@ -816,15 +872,21 @@ const getHomeCategoryItemsCached = unstable_cache(
       const db = getAdminFirestore()
       const family = getHomeFeedCategoryFamily(category)
       const base = db.collection(NEWS_COLLECTION).where('status', '==', 'published')
-      const snap = await (
-        family.length > 1
-          ? base.where('categoryId', 'in', family)
-          : base.where('categoryId', '==', category)
+      const docs = await feedDocs(
+        { categoryIds: family.length > 1 ? family : [category], limit: limitCount },
+        async () =>
+          (
+            await (
+              family.length > 1
+                ? base.where('categoryId', 'in', family)
+                : base.where('categoryId', '==', category)
+            )
+              .orderBy('publishedAt', 'desc')
+              .limit(limitCount)
+              .get()
+          ).docs
       )
-        .orderBy('publishedAt', 'desc')
-        .limit(limitCount)
-        .get()
-      return mapAdminDocs(snap.docs)
+      return mapAdminDocs(docs)
     } catch (error) {
       console.warn('[newsService.server] getHomeCategoryItems failed:', category, error)
       return []
@@ -847,15 +909,21 @@ const getCategoryStoryPoolCached = unstable_cache(
       // FinOps 6 Oct: card fields only — full docs (body/html) made this ~200+
       // doc pool the heaviest Firestore egress per call, and too large for the
       // data cache, so it re-ran ~250x/day.
-      const snap = await selectNewsCardFields(
-        getAdminFirestore()
-          .collection(NEWS_COLLECTION)
-          .where('status', '==', 'published')
-          .where('publishedAt', '>=', since)
-          .orderBy('publishedAt', 'desc')
-          .limit(CATEGORY_STORY_FETCH_LIMIT)
-      ).get()
-      return mapAdminDocs(snap.docs)
+      const docs = await feedDocs(
+        { sinceMs: since, limit: CATEGORY_STORY_FETCH_LIMIT, fields: newsCardFields() },
+        async () =>
+          (
+            await selectNewsCardFields(
+              getAdminFirestore()
+                .collection(NEWS_COLLECTION)
+                .where('status', '==', 'published')
+                .where('publishedAt', '>=', since)
+                .orderBy('publishedAt', 'desc')
+                .limit(CATEGORY_STORY_FETCH_LIMIT)
+            ).get()
+          ).docs
+      )
+      return mapAdminDocs(docs)
     } catch (error) {
       console.warn('[newsService.server] category story pool failed:', error)
       return []
@@ -884,14 +952,18 @@ const getHomeLocalNewsCached = unstable_cache(
   async (citySlug: string, limitCount: number) => {
     try {
       const db = getAdminFirestore()
-      const snap = await db
-        .collection(NEWS_COLLECTION)
-        .where('status', '==', 'published')
-        .where('citySlug', '==', citySlug)
-        .orderBy('publishedAt', 'desc')
-        .limit(Math.min(limitCount * 3, 40))
-        .get()
-      return mapAdminDocs(snap.docs)
+      const docs = await feedDocs({ citySlug, limit: Math.min(limitCount * 3, 40) }, async () =>
+        (
+          await db
+            .collection(NEWS_COLLECTION)
+            .where('status', '==', 'published')
+            .where('citySlug', '==', citySlug)
+            .orderBy('publishedAt', 'desc')
+            .limit(Math.min(limitCount * 3, 40))
+            .get()
+        ).docs
+      )
+      return mapAdminDocs(docs)
         .filter((item) => !isExcludedFromCityLocalPrimaryFeed(item.category))
         .slice(0, limitCount)
     } catch (error) {
@@ -947,8 +1019,17 @@ async function hasPublishedBefore(beforeMs: number, categoryId?: string): Promis
     }
 
     // FinOps 17 Nov: existence check only — no need to ship the whole document.
-    const snap = await (typeof q.select === 'function' ? q.select('publishedAt') : q).get()
-    return !snap.empty
+    const family = categoryId ? getHomeFeedCategoryFamily(categoryId) : []
+    const docs = await feedDocs(
+      {
+        ...(categoryId ? { categoryIds: family.length > 1 ? family : [categoryId] } : {}),
+        beforeMs,
+        limit: 1,
+        fields: ['publishedAt'],
+      },
+      async () => (await (typeof q.select === 'function' ? q.select('publishedAt') : q).get()).docs
+    )
+    return docs.length > 0
   } catch (error) {
     console.warn('[newsService.server] hasPublishedBefore failed:', error)
     return false
@@ -979,8 +1060,12 @@ async function fetchPublishedInDay(
       .where('publishedAt', '<', endMs)
       .orderBy('publishedAt', 'desc')
       .limit(DAY_FEED_MAX_ITEMS)
-    const snap = await selectNewsDayFeedFields(q).get()
-    return mapAdminDocs(snap.docs)
+    const breakingQuery = q
+    const docs = await feedDocs(
+      { flag: 'isBreaking', sinceMs: startMs, beforeMs: endMs, limit: DAY_FEED_MAX_ITEMS, fields: newsDayFeedFields() },
+      async () => (await selectNewsDayFeedFields(breakingQuery).get()).docs
+    )
+    return mapAdminDocs(docs)
       .filter((item) =>
         isNationalBreakingEligible({
           category: item.category,
@@ -1006,8 +1091,19 @@ async function fetchPublishedInDay(
       .limit(DAY_FEED_MAX_ITEMS)
   }
 
-  const snap = await selectNewsDayFeedFields(q).get()
-  return mapAdminDocs(snap.docs).map(slimNewsItemForFeed)
+  const family = categoryId ? getHomeFeedCategoryFamily(categoryId) : []
+  const dayQuery = q
+  const docs = await feedDocs(
+    {
+      ...(categoryId ? { categoryIds: family.length > 1 ? family : [categoryId] } : {}),
+      sinceMs: startMs,
+      beforeMs: endMs,
+      limit: DAY_FEED_MAX_ITEMS,
+      fields: newsDayFeedFields(),
+    },
+    async () => (await selectNewsDayFeedFields(dayQuery).get()).docs
+  )
+  return mapAdminDocs(docs).map(slimNewsItemForFeed)
 }
 
 /**
@@ -1072,16 +1168,22 @@ const getOnThisDayNewsCached = unstable_cache(
       // Only show articles from PREVIOUS years — exclude current year
       const startOfCurrentYear = new Date(new Date().getFullYear(), 0, 1).getTime()
 
-      const snap = await selectNewsDayFeedFields(
-        db
-          .collection(NEWS_COLLECTION)
-          .where('status', '==', 'published')
-          .where('publishedAt', '<', startOfCurrentYear)
-          .orderBy('publishedAt', 'desc')
-          .limit(300)
-      ).get()
+      const docs = await feedDocs(
+        { beforeMs: startOfCurrentYear, limit: 300, fields: newsDayFeedFields() },
+        async () =>
+          (
+            await selectNewsDayFeedFields(
+              db
+                .collection(NEWS_COLLECTION)
+                .where('status', '==', 'published')
+                .where('publishedAt', '<', startOfCurrentYear)
+                .orderBy('publishedAt', 'desc')
+                .limit(300)
+            ).get()
+          ).docs
+      )
 
-      return mapAdminDocs(snap.docs).filter((item) => {
+      return mapAdminDocs(docs).filter((item) => {
         const ts = item.publishedAt ?? item.createdAt
         if (!ts) return false
         const d = new Date(ts)
@@ -1144,21 +1246,31 @@ const getSuggestedPostsCached = unstable_cache(
       let q = db.collection(NEWS_COLLECTION).where('status', '==', 'published')
 
       if (citySlug) {
-        const snap = await selectNewsCardFields(
-          q.where('citySlug', '==', citySlug).orderBy('publishedAt', 'desc').limit(fetchLimit)
-        ).get()
-        return snap.docs
+        const cityDocs = await feedDocs({ citySlug, limit: fetchLimit, fields: newsCardFields() }, async () =>
+          (
+            await selectNewsCardFields(
+              q.where('citySlug', '==', citySlug).orderBy('publishedAt', 'desc').limit(fetchLimit)
+            ).get()
+          ).docs
+        )
+        return cityDocs
           .map((doc) => newsDocToPost(doc.id, doc.data() as NewsDocument))
           .filter((post): post is Post => post !== null)
       }
 
-      const snap = categoryId
-        ? await selectNewsCardFields(
-            q.where('categoryId', '==', categoryId).orderBy('publishedAt', 'desc').limit(fetchLimit)
-          ).get()
-        : await selectNewsCardFields(q.orderBy('publishedAt', 'desc').limit(fetchLimit)).get()
+      const suggestedDocs = await feedDocs(
+        { ...(categoryId ? { categoryIds: [categoryId] } : {}), limit: fetchLimit, fields: newsCardFields() },
+        async () =>
+          (
+            categoryId
+              ? await selectNewsCardFields(
+                  q.where('categoryId', '==', categoryId).orderBy('publishedAt', 'desc').limit(fetchLimit)
+                ).get()
+              : await selectNewsCardFields(q.orderBy('publishedAt', 'desc').limit(fetchLimit)).get()
+          ).docs
+      )
 
-      return snap.docs
+      return suggestedDocs
         .map((doc) => newsDocToPost(doc.id, doc.data() as NewsDocument))
         .filter((post): post is Post => post !== null)
     } catch (error) {
@@ -1593,30 +1705,39 @@ const getMostReadPostsCached = unstable_cache(
 
       // Son 24h makaleleri publishedAt'e göre çek; viewsCount'u bellekte sırala
       // FinOps 8 Oct: card fields + view counters only (was full docs incl. article HTML).
-      const snap24h = await selectMostReadFields(
-        db
-          .collection(NEWS_COLLECTION)
-          .where('status', '==', 'published')
-          .where('publishedAt', '>=', since24h)
-          .orderBy('publishedAt', 'desc')
-          .limit(200)
-      ).get()
+      const mostReadFields = [...newsCardFields(), 'viewsCount', 'views']
+      const docs24h = await feedDocs({ sinceMs: since24h, limit: 200, fields: mostReadFields }, async () =>
+        (
+          await selectMostReadFields(
+            db
+              .collection(NEWS_COLLECTION)
+              .where('status', '==', 'published')
+              .where('publishedAt', '>=', since24h)
+              .orderBy('publishedAt', 'desc')
+              .limit(200)
+          ).get()
+        ).docs
+      )
 
-      if (!snap24h.empty) {
-        const items24h = mapAdminDocs(snap24h.docs)
+      if (docs24h.length > 0) {
+        const items24h = mapAdminDocs(docs24h)
         items24h.sort((a, b) => (b.viewsCount ?? b.views ?? 0) - (a.viewsCount ?? a.views ?? 0))
         if (items24h.length > 0) return items24h.slice(0, limitCount)
       }
 
       // Fallback: tüm zamanların en çok okunanları (24h'de yeterli haber yoksa)
-      const snapAll = await selectMostReadFields(
-        db
-          .collection(NEWS_COLLECTION)
-          .where('status', '==', 'published')
-          .orderBy('viewsCount', 'desc')
-          .limit(limitCount)
-      ).get()
-      const itemsAll = mapAdminDocs(snapAll.docs)
+      const docsAll = await feedDocs({ order: 'views', limit: limitCount, fields: mostReadFields }, async () =>
+        (
+          await selectMostReadFields(
+            db
+              .collection(NEWS_COLLECTION)
+              .where('status', '==', 'published')
+              .orderBy('viewsCount', 'desc')
+              .limit(limitCount)
+          ).get()
+        ).docs
+      )
+      const itemsAll = mapAdminDocs(docsAll)
       if (itemsAll.length > 0) return itemsAll
     } catch (error) {
       console.warn('[newsService.server] getMostReadPosts query failed:', error)

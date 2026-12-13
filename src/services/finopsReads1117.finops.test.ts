@@ -25,7 +25,7 @@ describe('FinOps 17 Nov: day feed projection', () => {
   })
 
   it('projects both day queries and the existence check', () => {
-    expect(dayFeed.match(/selectNewsDayFeedFields\(q\)\.get\(\)/g)?.length).toBe(2)
+    expect(dayFeed.match(/selectNewsDayFeedFields\((?:breakingQuery|dayQuery)\)\.get\(\)/g)?.length).toBe(2)
     expect(dayFeed).not.toMatch(/const snap = await q\.get\(\)/)
     expect(dayFeed).toContain("q.select('publishedAt')")
   })
