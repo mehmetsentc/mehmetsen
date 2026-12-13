@@ -4,9 +4,8 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
 import { Trophy, Loader2 } from 'lucide-react'
-import { collection, query, where, orderBy, limit, getDocs } from 'firebase/firestore'
-import { db } from '@/lib/firebase/firestore'
-import { Collections } from '@/lib/firebase/collections'
+import { newsListUrl } from '@/lib/publicNewsList'
+import type { Post } from '@/types/post'
 import { ROUTES } from '@/constants/routes'
 
 interface StripNews {
@@ -68,26 +67,19 @@ export function WorldCupStrip() {
 
     async function load() {
       try {
-        const snap = await getDocs(
-          query(
-            collection(db, Collections.NEWS),
-            where('categoryId', '==', 'spor'),
-            orderBy('publishedAt', 'desc'),
-            limit(40),
-          )
-        )
+        // FinOps 13 Dec: CDN-cached Neon list instead of a Firestore query per visitor.
+        const res = await fetch(newsListUrl({ cats: ['spor'], limit: 40 }))
+        if (!res.ok) throw new Error(`news-list ${res.status}`)
+        const { posts } = (await res.json()) as { posts?: Post[] }
 
-        const all = snap.docs.map((d) => {
-          const data = d.data()
-          return {
-            id: d.id,
-            title: (data.title as string) ?? '',
-            slug: (data.slug as string) ?? d.id,
-            imageUrl: (data.featuredImage as string | undefined) ?? (data.imageUrl as string | undefined),
-            publishedAt: typeof data.publishedAt === 'number' ? data.publishedAt : Date.parse(data.publishedAt as string) || 0,
-            sourceName: (data.sourceName as string | undefined),
-          } as StripNews
-        })
+        const all = (Array.isArray(posts) ? posts : []).map((p) => ({
+          id: p.id,
+          title: p.title ?? '',
+          slug: p.slug ?? p.id,
+          imageUrl: p.coverImageUrl ?? undefined,
+          publishedAt: Date.parse(p.publishedAt ?? p.createdAt) || 0,
+          sourceName: p.source || undefined,
+        }) as StripNews)
 
         const filtered = all.filter((n) => isWorldCup(n.title))
         const result = (filtered.length >= 3 ? filtered : all).slice(0, 15)

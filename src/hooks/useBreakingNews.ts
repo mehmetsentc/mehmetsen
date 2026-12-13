@@ -1,9 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { collection, getDocs, limit, orderBy, query, where } from 'firebase/firestore'
-import { db, VIDEO_FEED_COLLECTION } from '@/lib/firebase/firestore'
-import { mapNewsSnapshot } from '@/lib/newsMapper'
+import { newsListUrl } from '@/lib/publicNewsList'
 import { isNationalBreakingEligible } from '@/lib/featuredScope'
 import type { Post } from '@/types/post'
 
@@ -51,17 +49,13 @@ async function fetchBreakingPosts(): Promise<Post[]> {
 
   inflight = (async () => {
     try {
-      const snap = await getDocs(
-        query(
-          collection(db, VIDEO_FEED_COLLECTION),
-          where('status', '==', 'published'),
-          orderBy('publishedAt', 'desc'),
-          limit(LIVE_SCAN_LIMIT)
-        )
-      )
+      // FinOps 13 Dec: CDN-cached Neon list instead of a Firestore query per visitor.
+      const res = await fetch(newsListUrl({ limit: LIVE_SCAN_LIMIT }))
+      if (!res.ok) throw new Error(`news-list ${res.status}`)
+      const { posts } = (await res.json()) as { posts?: Post[] }
 
       const now = Date.now()
-      const candidates = mapNewsSnapshot(snap.docs)
+      const candidates: Post[] = Array.isArray(posts) ? posts : []
       const freshBreaking = candidates
         .filter((post) => {
           const publishedAt = Date.parse(post.publishedAt ?? post.createdAt)

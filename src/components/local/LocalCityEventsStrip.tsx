@@ -2,17 +2,14 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { collection, getDocs, limit, orderBy, query, where } from 'firebase/firestore'
 import { CalendarDays, ChevronRight, Film, MapPin, PartyPopper, Ticket } from 'lucide-react'
 import { ROUTES } from '@/constants/routes'
 import { dedupeEvents } from '@/lib/eventDedupe'
-import { db, Collections } from '@/lib/firebase/firestore'
 import { resolveEventFilterCategory } from '@/lib/cityEventFilters'
 import {
   formatEventDayBadge,
   getEventCategoryLabel,
   getEventCategoryStyle,
-  getUpcomingStartsAtLowerBound,
   resolveEventImageUrl,
 } from '@/lib/eventUtils'
 import {
@@ -25,7 +22,6 @@ import type { NaEvent } from '@/types/event'
 
 const STRIP_TIMEOUT_MS = 8_000
 /** Oversample — many synced rows may be soft-cancelled and filtered client-side. */
-const FETCH_LIMIT = 80
 
 interface LocalCityEventsStripProps {
   citySlug: string
@@ -178,21 +174,19 @@ export function LocalCityEventsStrip({
     const timer = setTimeout(() => controller.abort(), STRIP_TIMEOUT_MS)
 
     const nowIso = new Date().toISOString()
-    const q = query(
-      collection(db, Collections.EVENTS),
-      where('citySlug', '==', citySlug),
-      where('startsAt', '>=', getUpcomingStartsAtLowerBound(nowIso)),
-      orderBy('startsAt', 'asc'),
-      limit(FETCH_LIMIT)
-    )
 
     async function fetchStrip() {
       let docs: NaEvent[] = []
       try {
-        const snap = await getDocs(q)
+        // FinOps 13 Dec: server query, CDN-cached 15 min (was a Firestore read per visitor).
+        const res = await fetch(`/api/public/city-events?citySlug=${encodeURIComponent(citySlug)}`, {
+          signal: controller.signal,
+        })
         if (cancelled) return
-        docs = snap.docs.map((d) => ({ id: d.id, ...d.data() } as NaEvent))
-        docs = filterLocalCityStripEvents(docs, filter, nowIso)
+        if (res.ok) {
+          const data = (await res.json()) as { events?: NaEvent[] }
+          docs = filterLocalCityStripEvents(Array.isArray(data.events) ? data.events : [], filter, nowIso)
+        }
       } catch {
         // Firestore failed (likely missing composite index) — try aggregate
       }

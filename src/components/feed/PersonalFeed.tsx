@@ -3,42 +3,33 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Sparkles, Settings } from 'lucide-react'
-import {
-  collection, getDocs, orderBy, query, where, limit, startAfter,
-  type QueryDocumentSnapshot,
-} from 'firebase/firestore'
-import { db, Collections } from '@/lib/firebase/firestore'
+import { newsListUrl } from '@/lib/publicNewsList'
 import { useAuth } from '@/hooks/useAuth'
 import { useInfiniteScroll } from '@/hooks/useInfiniteScroll'
 import { TimelineItem } from '@/components/feed/TimelineItem'
 import { TimelineItemSkeleton } from '@/components/ui/Skeleton'
 import { rankFeedPosts } from '@/lib/feedRanking'
-import { newsDocToPost, type NewsDocument } from '@/lib/newsMapper'
 import { ROUTES } from '@/constants/routes'
 import type { TimelinePost } from '@/types/post'
 
 const PAGE_SIZE = 15
 
 // Firestore 'in' max 30 — kullanıcı max 13 kategori seçebildiği için güvende
+// FinOps 13 Dec: CDN-cached Neon list (was a Firestore query from the browser).
+// Paging cursor = publishedAt (ms) of the last card.
+type PageCursor = number
+
 async function fetchPersonalPage(
   categories: string[],
-  lastDoc?: QueryDocumentSnapshot
-): Promise<{ posts: TimelinePost[]; lastDoc: QueryDocumentSnapshot | null }> {
-  const constraints = [
-    where('status', '==', 'published'),
-    where('categoryId', 'in', categories),
-    orderBy('publishedAt', 'desc'),
-    limit(PAGE_SIZE),
-    ...(lastDoc ? [startAfter(lastDoc)] : []),
-  ]
-  const snap = await getDocs(query(collection(db, Collections.NEWS), ...constraints))
-  const posts = snap.docs
-    .map(d => newsDocToPost(d.id, d.data() as NewsDocument))
-    .filter((p): p is NonNullable<typeof p> => p !== null) as TimelinePost[]
-  return {
-    posts,
-    lastDoc: snap.docs[snap.docs.length - 1] ?? null,
-  }
+  lastDoc?: PageCursor
+): Promise<{ posts: TimelinePost[]; lastDoc: PageCursor | null }> {
+  const res = await fetch(newsListUrl({ cats: [...categories].sort(), beforeMs: lastDoc, limit: PAGE_SIZE }))
+  if (!res.ok) throw new Error(`news-list ${res.status}`)
+  const data = (await res.json()) as { posts?: TimelinePost[] }
+  const posts = Array.isArray(data.posts) ? data.posts : []
+  const last = posts[posts.length - 1]
+  const cursor = last ? Date.parse(last.publishedAt ?? last.createdAt) : NaN
+  return { posts, lastDoc: posts.length === PAGE_SIZE && Number.isFinite(cursor) ? cursor : null }
 }
 
 // ── Giriş yapmamış / kategori seçilmemiş ekranı ──────────────────────────────
@@ -83,7 +74,7 @@ export function PersonalFeed() {
   const [loading, setLoading] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
   const [hasMore, setHasMore] = useState(true)
-  const lastDocRef = useRef<QueryDocumentSnapshot | null>(null)
+  const lastDocRef = useRef<PageCursor | null>(null)
   const didFetchRef = useRef(false)
 
   const categories = useMemo(
