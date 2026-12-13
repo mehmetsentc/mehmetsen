@@ -88,8 +88,14 @@ export async function POST(request: Request) {
       newsId,
       by: uid,
       run: () => runReelJobHandler('reels.prepare', { newsId, uid, music, signature, lang, style }),
-      // imzalı / dilli / tarzı seçilmiş video yalnız bu sunucuda üretilir (uzak çalışan eski sürümde bilmez)
-      ...(sigTag.length || lang || style ? {} : { remote: { handler: 'reels.prepare', args: { newsId, uid, music } } }),
+      // FinOps 13 Dec 2026: imzalı / dilli / şablonlu video da Railway'de üretilebilir. reel-worker
+      // artık production dalından her push'ta otomatik deploy oluyor (aynı kod), 'reels.prepare'
+      // signature / lang / style argümanlarını zaten okuyor. Eskiden bu üç durumda iş hep Vercel'de
+      // kalıyordu; stüdyo şablonu varsayılan seçtiği için neredeyse hiçbir iş Railway'e gitmiyordu.
+      remote: {
+        handler: 'reels.prepare',
+        args: { newsId, uid, music, ...(sigTag.length ? { signature } : {}), ...(lang ? { lang } : {}), ...(style ? { style } : {}) },
+      },
     })
     return json({ job }, 202)
   }
