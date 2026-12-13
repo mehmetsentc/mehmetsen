@@ -2,6 +2,7 @@ import { ingestDiscoveredArticle } from '../ingestDiscoveredArticle'
 import { parseRssOrAtom } from './rss'
 import { parseSitemapXml } from './sitemap'
 import { parseListingPage } from './listing'
+import { isFeedHubOrTemplateUrl } from './hubPages'
 import { fetchDocument, type FetchImpl } from '../http/fetchDocument'
 import { crawlerTickLimits } from '../enabled'
 import { logCrawler } from '../log'
@@ -83,8 +84,10 @@ export async function discoverSource(opts: {
 
   const unique = new Map<string, DiscoveredFeedItem>()
   for (const item of items) {
+    // Akışa düşen bölüm / şablon sayfaları (yazı değil) — ör. astrostyle /horoscopes/daily/
+    if (isFeedHubOrTemplateUrl(item.url)) continue
     const normalized = normalizeArticleUrl(item.url, source.baseUrl)
-    if (!normalized) continue
+    if (!normalized || isFeedHubOrTemplateUrl(normalized)) continue
     if (!unique.has(normalized)) unique.set(normalized, { ...item, url: normalized })
   }
 

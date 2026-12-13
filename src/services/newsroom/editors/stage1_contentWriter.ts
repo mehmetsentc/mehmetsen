@@ -74,6 +74,7 @@ const HARD_RULES = `MUTLAK KURALLAR:
 - Kişilerin unvanı, partisi, kulübü ve kurumu YALNIZCA kaynaktan; kendi bilgin eski olabilir, kaynakta unvan yoksa yalnızca adını yaz, kaynak "eski" diyorsa koru
 - UNVANIN ZAMANI: Hayatını kaybetmiş, görevden ayrılmış, görevden alınmış kişiyi görevdeymiş gibi yazma. Ölen kişiden geçmiş zamanla söz et ("… Başkanlığını yürüten", "hayatını kaybeden eski Başkan"); ona bugün açıklama yaptırma. Kaynaktaki "eski", "merhum", "görevden uzaklaştırılan", "tutuklu" nitelikleri ASLA düşmez. Kaynakta unvanın şimdi mi geçmişte mi geçerli olduğu belli değilse unvanı yazma, yalnız adını yaz
 - Kaynakta OLMAYAN bilgi, rakam, alıntı, yasa adı uydurma
+- Kaynak WEB SAYFASININ kendisini konu etme: sayfa düzeni, bağlantılar, abonelik / e-posta çağrısı, görsel künyesi, "sayfada X görünmüyor" gibi cümleler yazma; kaynakta anlatılacak içerik yoksa kısa yaz, sayfayı anlatma
 - Ajans/gazete adını imza gibi kullanma; ama bilginin SAHİBİNİ metinde belirt (kurum, yetkili, açıklama, belge: "… Valiliği açıkladı", "… yaptığı açıklamada")
 - Kaynağın cümlelerini aynen kopyalama; kendi cümlelerinle yaz. Doğrudan alıntıyı yalnızca kaynakta tırnak içindeyse kullan
 - DOLDURMA YASAK: kaynakta yeterli olgu yoksa KISA yaz. Genel ansiklopedik bilgi, tekrar, "vatandaşlar dikkatli olmalı" türü nutukla uzatma

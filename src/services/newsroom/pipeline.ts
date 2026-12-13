@@ -124,6 +124,8 @@ import { editorRouteGeoFromResolved } from '@/lib/ai/editorial/editorRouteGeo'
 import { applyScaleQualityOutcome } from '@/lib/ai/editorial/aiEditorService'
 import { buildEditorPrompt } from '@/lib/ai/editorial/promptBuilder'
 import { buildFollowUpContext, pickRelatedNews, type FollowUpContext } from '@/lib/ai/editorial/followUp'
+import { stripLeadingCity } from '@/lib/ai/editorial/cityDesk'
+import { ASTROLOGY_WRITER_RULES, astrologyOutputDescribesPage, astrologySourceIsEmptyList, isAstrologyInput } from '@/lib/ai/editorial/astrology'
 import { storyLinkForStore } from '@/lib/news/storyLinks'
 import { fetchRelatedNewsCandidates } from '@/lib/ai/editorial/editorPastNews'
 import { resolveModelForEditor, recordAiUsage } from '@/lib/ai/editorial/modelRouter'
@@ -985,8 +987,23 @@ export async function processNewsroomArticle(
       }
     }
 
+    // ── ASTROLOJİ (14 Ara 2026): burç içeriği haber değil yorum olarak yazılır ─────────
+    // Kaynakta yorum metni yoksa (yalnız burç adı + tarih listesi) yazılmaz: yazar sayfayı haber yapıyordu.
+    const astrology =
+      !workingInput.skipAiRewrite &&
+      isAstrologyInput({
+        title: workingInput.originalTitle,
+        body: workingInput.originalContent || workingInput.originalSummary,
+        categoryId: workingInput.forcedCategoryId,
+        sourceUrl: workingInput.sourceUrl,
+      })
+    if (astrology && astrologySourceIsEmptyList(workingInput.originalContent || workingInput.originalSummary || '') && !editorApproved) {
+      console.warn(`[pipeline] astroloji kaynağında yorum metni yok, atlandı: ${workingInput.sourceUrl?.slice(0, 80)}`)
+      return { outcome: 'skipped', skipReason: 'astrology_no_readings' }
+    }
+
     const stageInputBase = {
-      editorialContext: followUp?.block,
+      editorialContext: [followUp?.block, astrology ? ASTROLOGY_WRITER_RULES : null].filter(Boolean).join('\n\n') || undefined,
       previousTitles: followUp?.isFollowUp ? followUp.related.map((r) => r.title) : undefined,
       sourceLabel: workingInput.sourceLabel,
       originalTitle: workingInput.originalTitle,
@@ -1187,6 +1204,20 @@ export async function processNewsroomArticle(
 
     // AiRewriteResult uyumluluğu için tip cast
     const rewritten: AiRewriteResult & { gateDecision?: string; gateReasons?: string[]; publishScore?: number } = rewrittenRaw
+
+    // İL MASASI (14 Ara): il hesabında paylaşılan haberin başlığı/spotu «Antalya'da …» diye başlamaz
+    if (!workingInput.skipAiRewrite && routedEditor?.citySlug) {
+      const cityName = getCityCategoryName(routedEditor.citySlug)
+      if (rewritten.title) rewritten.title = stripLeadingCity(rewritten.title, cityName)
+      const sp = (rewritten as AiRewriteResult).spot
+      if (sp) (rewritten as AiRewriteResult).spot = stripLeadingCity(sp, cityName)
+    }
+
+    // ASTROLOJİ: burç yorumu yerine kaynak sayfayı anlatan yazı (bağlantı, abonelik, ziyaretçi…) yayımlanmaz
+    if (astrology && astrologyOutputDescribesPage(`${rewritten.title}\n${rewritten.description ?? ''}`) && !editorApproved) {
+      console.warn(`[pipeline] astroloji yazısı kaynak sayfayı anlatıyor, atlandı: ${workingInput.sourceUrl?.slice(0, 80)}`)
+      return { outcome: 'skipped', skipReason: 'astrology_page_meta' }
+    }
 
     const failFast = decideStage1FailFast({
       // Editör AI onayla: fail-fast kapalı — kısa/kesik AI çıktısı taslağa düşebilir, atlanmaz.

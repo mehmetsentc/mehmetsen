@@ -7,6 +7,7 @@ import { generateImageAnalysis, type ImageAnalysis } from '@/lib/ai/imageSeo'
 import { researchLiveNews } from '@/lib/ai/liveResearch'
 import { DEFAULT_CATEGORIES, isKibrisCategoryTree } from '@/constants/config'
 import { applyAstrologyCategoryOverride } from '@/lib/categoryOverrides'
+import { ASTROLOGY_WRITER_RULES, isAstrologyInput } from '@/lib/ai/editorial/astrology'
 import { contentHasIncompleteSegments, titleLooksIncomplete } from '@/lib/ai/textCompleteness'
 import { getAiEditorById } from '@/lib/ai/editorial/aiEditorService'
 import { buildEditorPrompt } from '@/lib/ai/editorial/promptBuilder'
@@ -539,6 +540,10 @@ export async function POST(request: Request) {
       if (storyRelated.length) {
         const fu = buildFollowUpContext({ now: Date.now(), title: firstLine, body: input, related: storyRelated })
         storyBlock = fu.block
+      }
+      // ASTROLOJİ (14 Ara 2026): burç içeriği haber değil astrolojik yorum olarak yazılır
+      if (isAstrologyInput({ title: firstLine, body: input, categoryId: personaMeta?.suggestedCategoryId || body.categoryId || null })) {
+        storyBlock = [storyBlock, ASTROLOGY_WRITER_RULES].filter(Boolean).join('\n\n')
       }
     }
 

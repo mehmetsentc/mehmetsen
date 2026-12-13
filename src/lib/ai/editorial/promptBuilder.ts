@@ -1,4 +1,5 @@
 import { ROLE_FIDELITY_RULES } from './roleGuard'
+import { cityDeskRules } from './cityDesk'
 import type { AiEditorDocument, AiPromptType } from '@/types/aiEditor'
 import { getActivePrompt } from './aiEditorService'
 import {
@@ -86,7 +87,7 @@ export async function buildEditorPrompt(input: PromptBuildInput): Promise<BuiltP
           'YEREL MASA BAĞLAMI (dinamik — persona promptuna gömülü sabit olay bilgisi değil):',
           input.province ? `İl: ${input.province}` : '',
           input.district ? `İlçe: ${input.district}` : '',
-          'Konumu doğal kullan; genel şehir övgüsü doldurma; il/ilçe karıştırma.',
+          'Konumu doğal kullan; içi boş şehir övgüsü doldurma; il/ilçe karıştırma.',
           'Ulusal önemdeyse yükseltme bayrağı öner.',
         ]
           .filter(Boolean)
@@ -127,6 +128,8 @@ export async function buildEditorPrompt(input: PromptBuildInput): Promise<BuiltP
     editorProfileBlock(input.editor),
     input.task === 'news' || input.task === 'breaking' ? deskShape(input.editor, input.categoryId) : '',
     input.task === 'news' || input.task === 'breaking' ? REBUILD_SOURCE_RULES : '',
+    // İL MASASI (14 Ara): il editörü şehrini sahiplenir, yerel kulübe taraftar, başlık il adıyla başlamaz
+    input.task !== 'review' ? cityDeskRules(input.editor.citySlug) : '',
     input.task === 'news' ? EDITORIAL_LENS_RULES : '',
     // haber gövdesi sesli okunur (Sesli Dinle, Reels): editör kulak için yazar
     input.task === 'news' || input.task === 'breaking' || input.task === 'column' ? ARTICLE_EAR_RULES : '',
