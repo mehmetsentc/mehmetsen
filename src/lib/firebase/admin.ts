@@ -10,6 +10,19 @@ let adminDb: Firestore | undefined
 let adminAuth: Auth | undefined
 let adminStorage: Storage | undefined
 
+/**
+ * FinOps 13 Dec (Hetzner/Coolify): the key may arrive wrapped in quotes and with
+ * escaped newlines (copied from a dotenv file), or with real newlines (Vercel).
+ */
+export function normalizePrivateKey(raw: string | undefined): string | undefined {
+  if (!raw) return undefined
+  let key = raw.trim()
+  if ((key.startsWith('"') && key.endsWith('"')) || (key.startsWith("'") && key.endsWith("'"))) {
+    key = key.slice(1, -1)
+  }
+  return key.replace(/\\\\n/g, '\n').replace(/\\n/g, '\n').trim() || undefined
+}
+
 function readServiceAccountFromEnv():
   | { projectId: string; clientEmail: string; privateKey: string }
   | null {
@@ -35,7 +48,7 @@ function readServiceAccountFromEnv():
 
   const projectId = process.env.FIREBASE_ADMIN_PROJECT_ID?.trim()
   const clientEmail = process.env.FIREBASE_ADMIN_CLIENT_EMAIL?.trim()
-  const privateKey = process.env.FIREBASE_ADMIN_PRIVATE_KEY?.replace(/\\n/g, '\n').trim()
+  const privateKey = normalizePrivateKey(process.env.FIREBASE_ADMIN_PRIVATE_KEY)
 
   if (projectId && clientEmail && privateKey) {
     return { projectId, clientEmail, privateKey }

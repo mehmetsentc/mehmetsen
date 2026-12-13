@@ -77,3 +77,18 @@ describe('FinOps 13 Dec: mirror feed reads', () => {
     expect(doc.get('title')).toBe('A')
   })
 })
+
+describe('FinOps 13 Dec: field projection stays under the 100-argument limit', () => {
+  it('splits long field lists into several jsonb_build_object calls', async () => {
+    const fields = Array.from({ length: 95 }, (_, i) => `f${i}`)
+    await loadMirrorFeedDocs({ limit: 5, fields })
+    const q = last()
+    const calls = q.sql.match(/jsonb_build_object\(/g) ?? []
+    expect(calls.length).toBe(3)
+    expect(q.sql).toContain(' || ')
+    for (const part of q.sql.split('jsonb_build_object(').slice(1)) {
+      const args = part.split(')')[0].split(',').length
+      expect(args).toBeLessThanOrEqual(100)
+    }
+  })
+})

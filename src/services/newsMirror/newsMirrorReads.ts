@@ -107,12 +107,23 @@ function rowsOf(res: unknown): Row[] {
 }
 
 /** jsonb_build_object('a', doc->'a', …) — only the fields a surface needs leave Neon. */
+/**
+ * FinOps 13 Dec: Postgres functions take at most 100 arguments, so jsonb_build_object
+ * can carry 50 fields; card field lists are ~55 → build in chunks and merge with ||.
+ */
+const PICK_CHUNK = 40
+
 function pickFields(fields: readonly string[]) {
   const parts = fields.map((f) => {
     if (!/^[A-Za-z0-9_]+$/.test(f)) throw new Error(`bad field name: ${f}`)
     return sql.raw(`'${f}', doc->'${f}'`)
   })
-  return sql`jsonb_build_object(${sql.join(parts, sql`, `)})`
+  if (parts.length === 0) return sql`'{}'::jsonb`
+  const chunks = []
+  for (let i = 0; i < parts.length; i += PICK_CHUNK) {
+    chunks.push(sql`jsonb_build_object(${sql.join(parts.slice(i, i + PICK_CHUNK), sql`, `)})`)
+  }
+  return chunks.length === 1 ? chunks[0] : sql`(${sql.join(chunks, sql` || `)})`
 }
 
 /**
