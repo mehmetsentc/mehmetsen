@@ -309,8 +309,58 @@ function partyWithSuffix(stem: string, poss: boolean, suf: string): string | nul
   if (li) return `${poss ? base.slice(0, -1) : base}li${li[1] ? 'ler' : ''}`
   return null
 }
+/**
+ * PARANTEZLİ KISALTMA (13 Ara 2026): «Cumhuriyet Halk Partisi (CHP)» iki kez okunuyordu
+ * («Cumhuriyet Halk Partisi, Cumhuriyet Halk Partisi»). Açılımın hemen ardındaki parantezli
+ * kısaltma düşer; açılımı metinde zaten geçen parti bir daha tam ada açılmaz.
+ */
+function initialsOf(phrase: string): string {
+  return phrase
+    .split(/\s+/)
+    .filter((w) => w && !/^(ve|ile|de|da)$/iu.test(w))
+    .map((w) => w.charAt(0).toLocaleUpperCase('tr-TR'))
+    .join('')
+}
+export function dropParenAcronyms(text: string): string {
+  return text.replace(/((?:\p{Lu}[\p{L}'’]*\s+){1,7}\p{Lu}[\p{L}'’]*)\s*\(\s*([A-ZÇĞİÖŞÜ]{2,8})\s*\)/gu, (m, full: string, acr: string) => {
+    const words = full.trim().split(/\s+/)
+    // açılım kısaltmanın harf sayısı kadar kelimeyle biter («İstanbul Cumhuriyet Halk Partisi (CHP)»)
+    for (let k = Math.min(words.length, acr.length + 2); k >= 2; k--) {
+      const tail = words.slice(-k).join(' ')
+      if (initialsOf(tail) === acr.toLocaleUpperCase('tr-TR')) return full
+    }
+    const party = PARTY_FULL[acr]
+    if (party && full.trim().endsWith(party.stem)) return full
+    return m
+  })
+}
+/**
+ * YAŞ (13 Ara 2026): haber dilinde ad + parantezli yaş («Berat Çakar (10)», «A.T. (10)»)
+ * sesli okunurken «Berat Çakar, on» / «A Te, on» oluyordu. Sese «10 yaşındaki Berat Çakar»
+ * gider; yalnız baş harfi verilen kişi (çoğunlukla çocuk) adıyla değil yaşıyla söylenir.
+ */
+export function spokenAges(text: string): string {
+  let t = text.replace(/(?<![\p{L}\d.])((?:[A-ZÇĞİÖŞÜ]\.\s?){1,4})\s*\(\s*(\d{1,3})\s*\)/gu, (_m, _ini: string, n: string) => {
+    const age = Number(n)
+    return `${n} yaşındaki ${age < 18 ? 'çocuk' : 'kişi'}`
+  })
+  // ad + soyad (en az iki büyük harfli kelime); tek kelime («Fenerbahçe (3)») yaş sayılmaz
+  t = t.replace(/(^|[.!?]\s+|\s)((?:\p{Lu}[\p{Ll}'’]+\s+){1,3}\p{Lu}[\p{Ll}]+)\s*\(\s*(\d{1,3})\s*\)/gu, (m, pre: string, name: string, n: string) => {
+    const age = Number(n)
+    if (age < 1 || age > 110) return m
+    const words = name.split(/\s+/)
+    // cümle başındaki büyük harfli sözcük (ör. «Kazada») addan sayılmaz
+    const sentenceStart = pre === '' || /[.!?]/.test(pre)
+    const lead = sentenceStart && words.length >= 3 ? `${words.shift()} ` : ''
+    return `${pre}${lead}${n} yaşındaki ${words.join(' ')}`
+  })
+  return t
+}
+
 export function expandFirstParty(text: string): string {
   const done = new Set<string>()
+  // açılımı metinde zaten geçen parti tekrar tam ada açılmaz
+  for (const [k, v] of Object.entries(PARTY_FULL)) if (text.includes(v.stem.slice(0, -1))) done.add(k)
   return text.replace(/(?<![\p{L}])(CHP|MHP|HDP|AKP)(?:['’](\p{L}+))?(?![\p{L}])/gu, (m, w: string, suf: string | undefined) => {
     if (done.has(w)) return m
     const p = PARTY_FULL[w]!
@@ -323,7 +373,7 @@ export function expandFirstParty(text: string): string {
 
 export function toSpokenTurkish(input: string, lexicon?: SpokenLexicon | null, opts: SpokenOptions = {}): string {
   // Ölüm / intihar dili seslendirmede asla söylenmez (kullanıcı kararı 26.11.2026).
-  let t = ` ${applyLexicon(expandFirstParty(neutralizeSocialText(input)), lexicon)} `
+  let t = ` ${applyLexicon(expandFirstParty(spokenAges(dropParenAcronyms(neutralizeSocialText(input)))), lexicon)} `
   // 1. noise the voice must not read
   t = t
     .replace(/https?:\/\/\S+|www\.\S+/g, ' ')
@@ -344,7 +394,8 @@ export function toSpokenTurkish(input: string, lexicon?: SpokenLexicon | null, o
   //     sonra Türkçede olmayan harf öbekleri (ph → f, q → k). Yalnızca ses değişir.
   for (const [re, w] of FOREIGN_NAMES) t = t.replace(re, w)
   t = t.replace(/(?<![\p{L}])[\p{L}]*\p{Ll}[\p{L}]*(?![\p{L}])/gu, (w) =>
-    /[pP][hH]|[qQ]/.test(w)
+    // Türkçe harfli kelime yabancı ad değildir («şüpheli» → «şüfeli» oluyordu)
+    /[pP][hH]|[qQ]/.test(w) && !/[çğıöşüÇĞİÖŞÜ]/.test(w)
       ? w.replace(/Ph/g, 'F').replace(/PH/g, 'F').replace(/ph/g, 'f').replace(/Qu/g, 'Ku').replace(/qu/g, 'ku').replace(/Q/g, 'K').replace(/q/g, 'k')
       : w,
   )

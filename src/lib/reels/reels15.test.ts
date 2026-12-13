@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { toSpokenTurkish } from './ttsNormalize'
 
 describe('REELS-15 baş harfler sıra sayısı / Roma rakamı olarak okunmaz', () => {
-  it('«Y.D. (31)» harf harf okunur', () => {
+  // 13 Ara 2026 kullanıcı kararı: baş harfli kişi harf harf değil yaşıyla söylenir
+  it('«Y.D. (31)» → «31 yaşındaki kişi»', () => {
     const s = toSpokenTurkish('Şüpheli Y.D. (31) gözaltına alındı.')
-    expect(s).toContain('Ye De')
+    expect(s).toContain('yaşındaki kişi')
     expect(s).not.toMatch(/yüzüncü|Y\.|D\./)
     expect(s).toContain('otuz bir')
   })

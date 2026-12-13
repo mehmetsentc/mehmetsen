@@ -20,6 +20,6 @@ describe('REELS-17 kesme işaretli ekler seslendirmede ayrı okunmaz', () => {
   it('eski kurallar bozulmaz', () => {
     expect(toSpokenTurkish("19.20'de başladı")).toContain('on dokuz yirmide')
     expect(toSpokenTurkish("15'inci kez")).toContain('on beşinci kez')
-    expect(toSpokenTurkish('Y.D. (31) gözaltında')).toContain('Ye De')
+    expect(toSpokenTurkish('Y.D. (31) gözaltında')).toContain('otuz bir yaşındaki kişi')
   })
 })

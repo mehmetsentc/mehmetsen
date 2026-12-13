@@ -16,6 +16,9 @@ export const SPOKEN_SCRIPT_RULES = `SESLENDİRME YAZIMI (bu metin yapay zekâ se
 - Kısaltmayı aç: Doktor, Profesör, Mahallesi, Caddesi, ve benzeri. Okunuşu yerleşik kurum adları (CHP, AFAD, TBMM) kalabilir.
 - Rakam, tarih, saat, yüzde ve para kaynakta yazıldığı gibi RAKAMLA kalsın; okunuşa sistem çevirir. Okunuşu kendin harflerle yazma. Bir cümleye üçten fazla sayı koyma, dinleyen kaçırır.
 - Yabancı ad ve markaları kaynaktaki yazımıyla bırak; okunuşunu sistem düzeltir.
+- HER BİLGİ BİR KEZ: başlıktaki, özetteki ve haber metnindeki aynı olayı ayrı ayrı anlatma; olayı bir kez söyle, sonra yalnız YENİ bilgi ekle. Aynı cümleyi ya da aynı sonucu ("3-1 yendi", "dereye düştü") ikinci kez kurma.
+- YAŞ: kaynaktaki "Berat Çakar (10)" biçimini "10 yaşındaki Berat Çakar" diye yaz. Baş harfle verilen kişiyi (A.T., B.Y.) baş harfleriyle okutma; "10 yaşındaki çocuk", "34 yaşındaki şüpheli" diye anlat.
+- KURUM ADI: açılımı ve parantezli kısaltmayı birlikte yazma ("Cumhuriyet Halk Partisi (CHP)" değil). İlk geçişte açılımı yaz, sonra kısaltmayı kullan.
 - VURGU: Türkçede vurgu yüklemin hemen önündeki öğededir. En önemli bilgiyi (sayı, isim, sonuç) yüklemin hemen önüne koy: "Kazada 3 kişi yaralandı." Yüklemi cümlenin sonunda tut; devrik cümle kurma.
 - RİTİM: kısa ve orta cümleleri karıştır. Art arda cümleleri aynı kalıpla başlatma; "Öte yandan", "Ayrıca", "Bunun yanı sıra" tekrarı yok. Geçişi doğal sözle yap ("Bu sırada", "Ekipler daha sonra").
 - Dil tutuk okunmasın: uzun ad tamlaması zinciri, iç içe yan cümle, "-mekte olduğu", "-dığı belirtilen" yığını kurma. Etken ve kısa yapı kullan.

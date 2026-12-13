@@ -147,7 +147,8 @@ export function sentencesOf(text: string): string[] {
   return text
     .replace(/\s+/g, ' ')
     .trim()
-    .split(/(?<=[.!?…]["'»”’)\]]*)\s+(?=[^\s])/u)
+    // sıra sayısı («15. haftasında», «2. Lig») cümle sonu değildir: noktadan sonra küçük harf gelirse bölünmez
+    .split(/(?<=(?<!\d)[.!?…]["'»”’)\]]*|\d[!?…]["'»”’)\]]*|\d\.(?=\s+[^\p{Ll}\s]))\s+(?=[^\s])/u)
     .map((x) => x.trim())
     .filter((x) => x.length > 1)
 }
@@ -165,24 +166,46 @@ export function trimToSentences(text: string, max: number): string {
   return out || t.slice(0, max)
 }
 
+/** Bir cümlenin içerik kökleri (Türkçe eklerden bağımsız: kelimenin ilk 5 harfi, kısa bağlaçlar hariç). */
+const STOP = new Set(['için', 'ile', 'olan', 'oldu', 'olarak', 'gibi', 'daha', 'sonra', 'önce', 'kadar', 'göre', 'bir', 'iki', 'üç', 'ise', 'veya', 'yapılan', 'günü', 'saat'])
+export function contentStems(text: string): Set<string> {
+  const out = new Set<string>()
+  for (const w of text.toLocaleLowerCase('tr-TR').replace(/['’][\p{L}]+/gu, '').split(/[^\p{L}\p{N}]+/u)) {
+    if (!w || STOP.has(w)) continue
+    if (/^\p{N}+$/u.test(w)) out.add(w)
+    else if (w.length >= 3) out.add(w.slice(0, 5))
+  }
+  return out
+}
+/** Cümledeki bilginin ne kadarı daha önce söylendi (0–1). */
+export function repeatedShare(sentence: string, said: Set<string>): number {
+  const st = contentStems(sentence)
+  if (!st.size) return 1
+  let hit = 0
+  for (const x of st) if (said.has(x)) hit++
+  return hit / st.size
+}
+
 /**
  * REELS-13 rule script (no AI): headline, the summary and the opening sentences of
  * the article, whole sentences only, up to the target length. Never invents text.
+ * TEKRAR (13 Ara 2026): haber metni çoğu zaman başlığı ve özeti yeniden anlatır; bilgisinin
+ * çoğu (%60+) zaten söylenmiş cümle atlanır — aynı olay 2-3 kez okunmaz.
  */
 export function buildNewsScript(headline: string, summary: string, body: string, max = NEWS_SCRIPT_TARGET_MAX): string {
   const h = headline.replace(/\s+/g, ' ').trim().replace(/[.!?…]*$/, '.')
-  const seen = new Set<string>()
-  const key = (x: string) => x.toLocaleLowerCase('tr-TR').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().slice(0, 60)
   const parts: string[] = [h]
-  seen.add(key(h))
+  const said = contentStems(h)
   for (const sent of [...sentencesOf(summary), ...sentencesOf(body)]) {
     if (sent.length < 25 || /https?:|@|#/.test(sent)) continue
-    const k = key(sent)
-    if (!k || seen.has(k)) continue
+    // rakamlarının hepsi zaten söylenmiş cümle (aynı sonucu yeniden anlatan) daha düşük eşikle atlanır
+    const nums = sent.match(/\d+/g) ?? []
+    const oldNums = nums.length > 0 && nums.every((n) => said.has(n))
+    if (repeatedShare(sent, said) >= (oldNums ? 0.3 : 0.6)) continue
     const next = [...parts, sent].join(' ')
     if (next.length > max) break
     parts.push(sent)
-    seen.add(k)
+    for (const x of contentStems(sent)) said.add(x)
   }
   return parts.join(' ')
 }
