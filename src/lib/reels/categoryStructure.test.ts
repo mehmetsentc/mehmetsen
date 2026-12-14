@@ -57,4 +57,17 @@ describe('kategoriye göre yazım yapısı (14 Ara 2026)', () => {
     expect(genel).toContain('ters piramit')
     expect(genel).toContain("Bursa'nın İnegöl ilçesinde")
   })
+
+  it('takip haberi kuralı her kategoride, kategori yapısından önce gelir', () => {
+    for (const id of VOICE_TONE_IDS) {
+      const sys = directorPrompt({ ...base, categoryId: id, structure: TONE_STRUCTURE[id] } as any, persona, false).system
+      const focus = sys.indexOf('HABERİN ODAĞI')
+      expect(focus).toBeGreaterThan(-1)
+      expect(focus).toBeLessThan(sys.indexOf('KATEGORİYE GÖRE YAPI'))
+    }
+    const linked = directorPrompt({ ...base, categoryId: 'spor', structure: TONE_STRUCTURE.spor, history: 'OLAYIN GEÇMİŞİ — ...' } as any, persona, false).system
+    expect(linked).toContain('KESİN OLARAK BİR TAKİP HABERİDİR')
+    const plain = directorPrompt({ ...base, categoryId: 'spor', structure: TONE_STRUCTURE.spor } as any, persona, false).system
+    expect(plain).not.toContain('KESİN OLARAK')
+  })
 })

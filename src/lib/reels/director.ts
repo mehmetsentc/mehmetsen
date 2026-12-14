@@ -10,7 +10,7 @@ import { guardRoles } from '@/lib/ai/editorial/roleGuard'
 import { formatTrDate } from '@/lib/ai/editorial/followUp'
 import type { ReelStyle } from './reelOptions'
 import type { ReelPersona } from './personas'
-import { TONE_STRUCTURE } from './voiceTones'
+import { NEWS_FOCUS_RULE, TONE_STRUCTURE } from './voiceTones'
 import { buildVoiceText, VOICE_MAX_CHARS } from './timeline'
 
 export type DirectorInput = {
@@ -84,6 +84,8 @@ export function directorPrompt(i: DirectorInput, persona: ReelPersona, oneSenten
         : 'PROFESYONEL ANLATIM: güvenilir bir sunucunun 40-60 saniyelik anlatımı; ' +
           'izleyici konuyu ilk kez duyuyormuş gibi açık, sakin ve anlaşılır anlat; kendi yorumunu katma, taraf tutma, duygu sömürüsü ve abartı yok; ' +
           `${NEWS_SCRIPT_TARGET_MIN}-${NEWS_SCRIPT_TARGET_MAX} karakter, 5-7 cümle. ` +
+          NEWS_FOCUS_RULE + ' ' +
+          (i.history?.trim() ? 'BU HABER KESİN OLARAK BİR TAKİP HABERİDİR (kullanıcı mesajında OLAYIN GEÇMİŞİ var): orada yazan bilgiyi yeniden anlatma. ' : '') +
           'KATEGORİYE GÖRE YAPI VE SUNUM (bu kategorinin anlatımı budur, başka kategorinin kalıbını kullanma): ' + (i.structure?.trim() || TONE_STRUCTURE.genel) + ' ' +
           'KONUM (haberde yer varsa): yer girişte BİR KEZ ve açık söylenir, ilçe haberinde il de verilir ("Bursa\'nın İnegöl ilçesinde"); mahalle, yol, mevki gibi ayrıntı ikinci cümleye kalır; il ve ilçe adını sonraki cümlelerde yeniden söyleme; ' +
           'geçmiş olayı en fazla tek cümleyle, tarihiyle ve geçmiş zamanla hatırlat ("20 Ekim\'de meydana gelen kazada…"); ' +

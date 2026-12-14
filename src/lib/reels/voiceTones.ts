@@ -156,8 +156,23 @@ export const TONE_STRUCTURE: Record<VoiceToneId, string> = {
   turizm: 'TURİZM ANLATIMI: davetkâr ama haber dili. 1) yer (il, ilçe ya da ülke) ve haberin özü tek cümlede (yeni rota, rekor ziyaretçi, sezon açılışı, festival); 2) yeri ilgi çekici yapan somut bilgi (tarih, doğa, etkinlik) haberde yazdığı kadar; 3) rakamlar: ziyaretçi sayısı, doluluk, fiyat, tarih; 4) açıklayan kurum ya da işletmeci, sonra ziyaretçiye pratik bir kapanış (ne zaman, nasıl gidilir; haberde varsa). «Cennet», «muhteşem», «kaçırılmayacak» gibi reklam sıfatları yok; tur ya da otel tanıtımı yapma.',
   yasam: 'YAŞAM ANLATIMI: sohbet tadında, sıcak ve pratik. 1) konuyu günlük hayata bağlayan bir bilgi cümlesi (soru değil); 2) haberdeki öneri ve bilgiler, madde sayar gibi değil akıcı cümlelerle; 3) uzman ya da kaynak varsa sahibine atfet; 4) izleyicinin uygulayabileceği bir kapanış. Kesin sağlık vaadi ve ürün reklamı yok.',
   astroloji: 'BU BİR HABER DEĞİL, BURÇ YORUMUDUR. Haber kalıplarını kullanma («açıklandı», «yetkililer», «son dakika», yer adıyla giriş yok). 1) giriş: günün ya da haftanın genel gökyüzü teması tek cümlede, yorum olduğu belli («astrolojik yorumlara göre», «gökyüzünde bugün»); 2) metinde geçen burçlar için, burç adıyla başlayan birer kısa cümle; 3) yumuşak bir kapanış. Dil: «olabilir», «uygun bir gün», «dikkatli olmak iyi olur». Kesin kehanet, olay ya da tarih öngörüsü, sağlık, para ve yatırım tavsiyesi yok; metinde olmayan burç için yorum uydurma.',
-  genel: 'HABER ANLATIMI (ters piramit): 1) giriş: haberin özü tek cümlede (ne oldu, nerede); takip haberinde giriş BUGÜNKÜ GELİŞMEDİR (tutuklama, rapor, karar), ana olay değil; 2) ayrıntılar: kim, ne zaman, nasıl, rakamlar ve somut bilgiler; 3) açıklamalar: yetkililerin ya da tarafların söyledikleri, sahibine atfederek; 4) kapanış: son durum ya da beklenen gelişme (yalnızca haberde yazıyorsa).',
+  genel: 'HABER ANLATIMI (ters piramit): 1) giriş: haberin özü tek cümlede (ne oldu, nerede); 2) ayrıntılar: kim, ne zaman, nasıl, rakamlar ve somut bilgiler; 3) açıklamalar: yetkililerin ya da tarafların söyledikleri, sahibine atfederek; 4) kapanış: son durum ya da beklenen gelişme (yalnızca haberde yazıyorsa).',
 }
+
+/**
+ * HABERİN ODAĞI (14 Ara 2026) — tüm kategoriler için. Maç sonucundan sonra gelen yorum ya da
+ * gelişme haberi, «kayboldu» haberinden sonra gelen «arama sürüyor» haberi baştan ana olay gibi
+ * anlatılmaz. Kategori yapısındaki sıra yalnız ana olay haberi içindir.
+ */
+export const NEWS_FOCUS_RULE =
+  'HABERİN ODAĞI (TÜM KATEGORİLER, kategori yapısından önce gelir): önce başlığa ve haber metnine bakıp bu haberin ASIL KONUSUNU bul. ' +
+  'Haber daha önce olmuş bir olayın gelişmesi, sonucu, devamı ya da o olay hakkında yapılan yorum, değerlendirme, açıklama veya tepki ise bu bir TAKİP HABERİDİR: ' +
+  'giriş cümlesi BUGÜNKÜ GELİŞMEDİR, ana olay değil; ana olay yalnızca bağlam için en fazla bir yan cümleyle ve geçmiş zamanla geçer, ayrıntısı (skor, sayı, saat, olay anı) yeniden anlatılmaz. ' +
+  'Kategori yapısındaki sıra ANA OLAY haberi içindir; takip haberinde 1. adımın yerine gelişme gelir, kalan adımlar gelişmeyi anlatır. ' +
+  'Örnekler: maç sonrası hakem yorumu → "Eski hakemler, Fenerbahçe-Trabzonspor maçındaki tartışmalı pozisyonları değerlendirdi." (skorla açma); ' +
+  'kayıp haberinin devamı → "Iğdır\'da iki gündür haber alınamayan çoban için arama çalışmaları sürüyor." ("kayboldu" diye açma); ' +
+  'kaza sonrası → "kazada yaralanan sürücü hastanede hayatını kaybetti"; soruşturma → "gözaltına alınan şüpheli tutuklandı"; ' +
+  'açıklanmış bir karara tepki → tepkiyle aç; transfer görüşmesinin devamı → bugünkü adımla aç.'
 
 /** Kapsam notu: yerel, Kıbrıs ya da ulusal haber (kategori yapısına eklenir). */
 export function scopeNote(categoryId: string): string {
