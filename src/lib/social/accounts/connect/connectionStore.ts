@@ -45,6 +45,12 @@ export interface ConnectedAccountInput {
   reconnectAccountId: string | null
   actorUid: string
   now: number
+  /**
+   * App-scoped id of the platform USER who authorized (Facebook person id,
+   * Instagram token-exchange user_id, Threads user id). Lets Meta deauthorize /
+   * data deletion callbacks find exactly this connection. Optional, digits only.
+   */
+  authorizedPlatformUserId?: string | null
 }
 
 export type SaveConnectionResult =
@@ -175,7 +181,10 @@ export async function saveConnectedAccount(input: ConnectedAccountInput): Promis
       const kept: Record<string, unknown> = {}
       if (prev && prev.publishScope && typeof prev.publishScope === 'object') kept.publishScope = prev.publishScope
       if (prev && typeof prev.migratedFromLegacyAt === 'number') kept.migratedFromLegacyAt = prev.migratedFromLegacyAt
-      tx.set(accountRef, { ...account, ...kept, ...(existing?.connectionMethod === 'legacy' ? { migratedFromLegacyAt: input.now } : {}) })
+      const authz = typeof input.authorizedPlatformUserId === 'string' && /^[0-9]{1,40}$/.test(input.authorizedPlatformUserId)
+        ? { authorizedPlatformUserId: input.authorizedPlatformUserId }
+        : {}
+      tx.set(accountRef, { ...account, ...kept, ...authz, ...(existing?.connectionMethod === 'legacy' ? { migratedFromLegacyAt: input.now } : {}) })
       return {
         ok: true as const,
         accountId,

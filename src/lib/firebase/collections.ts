@@ -148,6 +148,8 @@ export const Collections = {
   SOCIAL_INBOX_COUNTERS: 'socialInboxCounters',
   /** Platform webhook deliveries already processed (idempotency key = body hash, 4-day expiry). Admin SDK only. */
   SOCIAL_WEBHOOK_EVENTS: 'socialWebhookEvents',
+  /** Meta deauthorize / data deletion callbacks (hashed user id + hashed confirmation code). Admin SDK only. */
+  SOCIAL_COMPLIANCE_REQUESTS: 'socialComplianceRequests',
   SMM_QUEUE: 'smmQueue',
   SMM_MATRIX: 'smmContentMatrix',
   AUTOMATION_RULES: 'automationRules',

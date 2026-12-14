@@ -38,6 +38,8 @@ export type SocialAuditAction =
   | 'social.publish.share'
   | 'social.token.refresh'
   | 'social.comment.moderate'
+  | 'social.account.platform_revoke'
+  | 'social.compliance.callback'
   | 'social.webhook.tiktok'
   | 'social.inbox.reply'
   | 'social.inbox.hide'

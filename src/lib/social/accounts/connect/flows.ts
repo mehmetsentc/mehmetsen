@@ -53,6 +53,7 @@ import {
   exchangeFacebookCode,
   fetchFacebookPageToken,
   fetchFacebookPermissions,
+  fetchFacebookUserId,
   FACEBOOK_REQUIRED_PAGE_TASK,
   listFacebookPages,
 } from './facebookLogin'
@@ -388,7 +389,7 @@ async function instagramCallback(
   consumed: Consumed,
   now: number,
 ): Promise<CallbackOutcome> {
-  const { shortToken, permissions } = await exchangeInstagramCode(cfg, code)
+  const { shortToken, permissions, userId: igAuthUserId } = await exchangeInstagramCode(cfg, code)
   const required = requiredPermissionsFor('instagram', 'instagram_login')
   if (permissions && !required.every((p) => permissions.includes(p))) return outcome('permission_missing', {}, [], consumed.returnTo)
   if (!permissions && consumed.reconnectAccountId) return outcome('permission_unverified', {}, [], consumed.returnTo)
@@ -412,6 +413,7 @@ async function instagramCallback(
     reconnectAccountId: consumed.reconnectAccountId,
     actorUid: consumed.uid,
     now,
+    authorizedPlatformUserId: igAuthUserId,
   })
   return finishSave(save, consumed)
 }
@@ -442,6 +444,7 @@ async function threadsCallback(
     tokenExpiryVerified: long.expiresAt !== null,
     grantedPermissions: scopes,
     permissionsVerifiedAt: scopes ? now : null,
+    authorizedPlatformUserId: userId,
     ownership: consumed.ownership,
     reconnectAccountId: consumed.reconnectAccountId,
     actorUid: consumed.uid,
@@ -590,6 +593,7 @@ export async function selectFacebookPage(input: {
   if (!page.tasks.includes(FACEBOOK_REQUIRED_PAGE_TASK)) return { ok: false, status: 400, code: 'page_not_eligible' }
   const dbg = await debugFacebookPageToken(cfg, page.accessToken, pageId, now)
   if (!dbg.valid) return { ok: false, status: 400, code: 'page_token_invalid' }
+  const fbAuthUserId = await fetchFacebookUserId(consumed.userToken)
 
   const save = await saveConnectedAccount({
     platform: 'facebook',
@@ -608,6 +612,7 @@ export async function selectFacebookPage(input: {
     reconnectAccountId: consumed.reconnectAccountId,
     actorUid: input.actor.uid,
     now,
+    authorizedPlatformUserId: fbAuthUserId,
   })
   if (!save.ok) return { ok: false, status: 409, code: SAVE_RESULT_CODE[save.code] }
   await writeSocialAudit({

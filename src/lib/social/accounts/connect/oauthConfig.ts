@@ -156,7 +156,13 @@ export function getPlatformOAuthConfig(
     appId: env[names.id]!.trim(),
     appSecret: env[names.secret]!.trim(),
     redirectUri: status.redirectUri,
-    facebookLoginConfigId: platform === 'facebook' ? env.SOCIAL_FB_LOGIN_CONFIG_ID?.trim() || null : null,
+    // Feature flag (Faz 04A): the configuration ID may be stored ahead of time;
+    // the login dialog switches from `scope` to `config_id` only when
+    // SOCIAL_FB_LOGIN_USE_CONFIG=1, so the working scope flow stays the default.
+    facebookLoginConfigId:
+      platform === 'facebook' && env.SOCIAL_FB_LOGIN_USE_CONFIG?.trim() === '1'
+        ? env.SOCIAL_FB_LOGIN_CONFIG_ID?.trim() || null
+        : null,
   }
 }
 

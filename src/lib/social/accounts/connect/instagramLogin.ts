@@ -32,7 +32,7 @@ export function buildInstagramAuthorizeUrl(cfg: PlatformOAuthConfig, state: stri
 export async function exchangeInstagramCode(
   cfg: PlatformOAuthConfig,
   code: string,
-): Promise<{ shortToken: string; permissions: string[] | null }> {
+): Promise<{ shortToken: string; permissions: string[] | null; userId: string | null }> {
   const r = await metaRequired<Record<string, unknown>>('instagram.code_exchange', INSTAGRAM_OAUTH_TOKEN_URL, {
     method: 'POST',
     form: {
@@ -53,7 +53,8 @@ export async function exchangeInstagramCode(
       : Array.isArray(perms)
         ? perms.filter((p): p is string => typeof p === 'string')
         : null
-  return { shortToken, permissions }
+  const uid = row?.user_id != null ? String(row.user_id) : ''
+  return { shortToken, permissions, userId: /^[0-9]{1,40}$/.test(uid) ? uid : null }
 }
 
 export async function exchangeInstagramLongLived(

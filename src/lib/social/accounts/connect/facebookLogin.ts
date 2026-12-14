@@ -77,6 +77,17 @@ export async function exchangeFacebookCode(
   }
 }
 
+/** App-scoped id of the person who logged in (best effort; null on any error). */
+export async function fetchFacebookUserId(userToken: string): Promise<string | null> {
+  try {
+    const r = await metaRequest<{ id?: string | number }>('facebook.me', query(`${FACEBOOK_GRAPH_BASE}/me`, { fields: 'id', access_token: userToken }))
+    const id = r.ok && r.data?.id != null ? String(r.data.id) : ''
+    return /^[0-9]{1,40}$/.test(id) ? id : null
+  } catch {
+    return null
+  }
+}
+
 export async function fetchFacebookPermissions(
   userToken: string,
 ): Promise<{ granted: string[]; declined: string[] }> {

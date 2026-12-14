@@ -341,8 +341,20 @@ describe('bağlantı başlatma', () => {
     expect((await mk({ platform: 'myspace', ownership: { citySlug: 'antalya' } })).status).toBe(400)
   })
 
-  it('Facebook Login for Business: config_id tanımlıysa scope yerine config_id + code akışı', async () => {
+  it('Facebook Login for Business: config_id tanımlı ama bayrak kapalı → klasik scope akışı korunur', async () => {
     process.env.SOCIAL_FB_LOGIN_CONFIG_ID = '987654321'
+    try {
+      const q = new URL((await begin('facebook')).authorizeUrl).searchParams
+      expect(q.get('config_id')).toBeNull()
+      expect(q.get('scope')).toContain('pages_manage_posts')
+    } finally {
+      delete process.env.SOCIAL_FB_LOGIN_CONFIG_ID
+    }
+  })
+
+  it('Facebook Login for Business: config_id + SOCIAL_FB_LOGIN_USE_CONFIG=1 → scope yerine config_id + code akışı', async () => {
+    process.env.SOCIAL_FB_LOGIN_CONFIG_ID = '987654321'
+    process.env.SOCIAL_FB_LOGIN_USE_CONFIG = '1'
     try {
       const fb = await begin('facebook')
       const q = new URL(fb.authorizeUrl).searchParams
@@ -355,6 +367,7 @@ describe('bağlantı başlatma', () => {
       expect(bad).toMatchObject({ ok: false, code: 'not_configured', missing: ['SOCIAL_FB_LOGIN_CONFIG_ID'] })
     } finally {
       delete process.env.SOCIAL_FB_LOGIN_CONFIG_ID
+      delete process.env.SOCIAL_FB_LOGIN_USE_CONFIG
     }
   })
 
