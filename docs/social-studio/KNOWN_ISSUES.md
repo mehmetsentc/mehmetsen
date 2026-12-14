@@ -84,9 +84,13 @@
 - Restart başarılı.
 - Bağlantı sihirbazındaki kimlik `sbaw…` ile başlıyor.
 - "TikTok'da giriş yap" artık hata yerine "NaHaber (Sandbox) erişim istiyor" izin ekranını açıyor.
-- **Kalan iş:**
-  - Gerçek hesapla bağlantıyı proje sahibi tamamlar: "Haber | Türkiye'nin Gündemi" hesabında "Yeniden bağla".
-  - Sandbox sınırları geçerli: yalnız hedef kullanıcılar, paylaşımlar özel.
+- **Kapandı (15 Ara 2026):**
+  - Proje sahibi iki merkezî TikTok hesabını admin panelinden yeniden bağladı: "Haber | Türkiye'nin Gündemi" ve "MAGAZİN TİVİ" (eski adı "influencerI Haber").
+  - Firestore'da ikisi de `active`, `statusReason` boş.
+  - İzinler: user.info.basic, video.publish, video.upload. Token süresi doğrulandı.
+  - Sahiplik değişmedi (central).
+  - Kişisel ayarlardan yapılan deneme `owned_elsewhere` ile reddedildi ve hiçbir şey yazılmadı (beklenen davranış).
+  - Sandbox sınırları sürüyor: yalnız hedef kullanıcılar bağlanabilir, paylaşımlar özel. Public kullanım için Production sürümü yapılandırılıp incelemeye gönderilmeli; son gönderim proje sahibinde.
 
 - Geliştirici portalındaki iki uygulamanın hiçbiri nahaber.com için onaylı değil:
   - NaHaber: Draft
