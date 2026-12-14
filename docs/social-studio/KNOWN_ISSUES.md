@@ -81,4 +81,16 @@
 - Geliştirici portalındaki iki uygulamanın hiçbiri nahaber.com için onaylı değil:
   - NaHaber: Draft
   - AIpostBee: In review, yönlendirme adresi aipostbee.com
-- Mevcut bağlantılar 8 ve 12 Aralık'ta kurulmuştu. O tarihte başka bir uygulama veya anahtar kullanılmış olabilir.
+- Mevcut bağlantılar 8 ve 12 Aralık'ta kurulmuştu.
+- **Kök neden (14 Ara 2026):** Coolify, NaHaber uygulamasının production anahtarını (`awqi…`) gönderiyor. Bu sürüm taslak halinde; ürünü, kapsamı ve yönlendirme adresi yok.
+- Çalışan yapılandırma aynı uygulamanın **Sandbox "NaHaber Test"** sürümünde:
+  - Login Kit ve Content Posting API ekli.
+  - Kapsamlar: user.info.basic, video.publish, video.upload.
+  - Yönlendirme: `https://www.nahaber.com/api/admin/social/oauth/tiktok/callback`.
+  - Hedef kullanıcılar: nahabercom, magazin.tivi.
+- Büyük olasılıkla 13 Aralık'taki Coolify taşımasında production anahtarı girildi.
+- **Çözüm:** Coolify'daki `SOCIAL_TIKTOK_CLIENT_KEY` ve `SOCIAL_TIKTOK_CLIENT_SECRET` değerleri Sandbox anahtarlarıyla değiştirilmeli. Sır değeri olduğu için proje sahibi girer.
+- Sandbox sınırları:
+  - Yalnız hedef kullanıcılar bağlanabilir.
+  - Gönderiler yalnız özel (SELF_ONLY) görünür.
+  - Herkese açık kullanım için production sürümünün incelemeye gönderilmesi gerekir.
