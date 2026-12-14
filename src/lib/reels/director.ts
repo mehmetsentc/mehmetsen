@@ -70,6 +70,29 @@ export function scriptProblem(script: string, source: string, maxChars = VOICE_M
   return null
 }
 
+/**
+ * GİRİŞ ODAĞI (14 Ara 2026): takip / yorum haberinde AI bazen ana olayla açıyor
+ * («Fenerbahçe 3-1 yendi. Maçın ardından eski hakemler…»). Giriş cümlesi başlığın konusundan
+ * uzak, sonraki cümle başlığa çok daha yakınsa ya da başlıkta olmayan bir skorla açılıyorsa
+ * sorun döner; editör bir kez düzeltme ister.
+ */
+export function leadProblem(script: string, title: string): string | null {
+  const [first, second] = sentencesOf(script)
+  if (!first || !second) return null
+  const score = /\b\d{1,2}\s*-\s*\d{1,2}\b/
+  if (score.test(first) && !score.test(title)) return 'lead_recaps_score'
+  const t = contentStems(title)
+  const hit = (x: string) => [...contentStems(x)].filter((w) => t.has(w)).length
+  const a = hit(first)
+  const b = hit(second)
+  if (a <= 1 && b >= a + 2) return 'lead_off_topic'
+  return null
+}
+
+const LEAD_FIX =
+  'DÜZELT: yazdığın metnin ilk cümlesi başlıktaki asıl konuyu değil, ana olayı / arka planı anlatıyor. ' +
+  'Metni yeniden yaz: ilk cümle başlığın konusu olan BUGÜNKÜ gelişme olsun; ana olay (skor, ilk olay) en fazla bir yan cümleyle ve geçmiş zamanla geçsin. Aynı JSON biçiminde yanıt ver.'
+
 export function directorPrompt(i: DirectorInput, persona: ReelPersona, oneSentence: boolean): { system: string; user: string } {
   return {
     system:
@@ -124,13 +147,24 @@ export async function directReel(
   if (!llm) return { style: ruleStyle, voiceText: fallbackText, source: 'rules' }
   try {
     const p = directorPrompt(i, persona, !!opts.oneSentence)
-    const raw = await llm(p.system, p.user)
-    const j = JSON.parse(raw.replace(/^```(?:json)?|```$/g, '').trim()) as { style?: string; script?: string }
-    const raw0 = typeof j.script === 'string' ? pruneSpokenScript(tidyScriptPunctuation(j.script.replace(/\s+/g, ' ').trim())) : ''
-    // A slightly long script is cut at the last whole sentence instead of being thrown away.
     const source = `${i.title} ${i.summary} ${i.body ?? ''}`
-    // AI-ROLE-1: kaynakta olmayan / eski unvan seslendirmeye girmez
-    const script = guardRoles(opts.oneSentence ? raw0 : trimToSentences(raw0, NEWS_SCRIPT_MAX), source).text
+    const draft = (raw: string) => {
+      const j = JSON.parse(raw.replace(/^```(?:json)?|```$/g, '').trim()) as { style?: string; script?: string }
+      const raw0 = typeof j.script === 'string' ? pruneSpokenScript(tidyScriptPunctuation(j.script.replace(/\s+/g, ' ').trim())) : ''
+      // A slightly long script is cut at the last whole sentence instead of being thrown away.
+      // AI-ROLE-1: kaynakta olmayan / eski unvan seslendirmeye girmez
+      return { j, script: guardRoles(opts.oneSentence ? raw0 : trimToSentences(raw0, NEWS_SCRIPT_MAX), source).text }
+    }
+    let { j, script } = draft(await llm(p.system, p.user))
+    // GİRİŞ ODAĞI: ana olayla açan metin bir kez düzelttirilir; düzeltme bozuksa ilk metin kalır
+    if (!opts.oneSentence && leadProblem(script, i.title)) {
+      try {
+        const fixed = draft(await llm(p.system, `${p.user}\n\nÖNCEKİ METNİN: ${script}\n\n${LEAD_FIX}`))
+        if (fixed.script && !scriptProblem(fixed.script, source, NEWS_SCRIPT_MAX)) ({ j, script } = fixed)
+      } catch {
+        /* ilk metin kalır */
+      }
+    }
     let problem = scriptProblem(script, source, opts.oneSentence ? 140 : NEWS_SCRIPT_MAX)
     // A story with real body text must get a real news piece, not a one-liner.
     if (!problem && !opts.oneSentence && (i.body ?? '').length >= 300 && script.length < NEWS_SCRIPT_MIN) problem = 'too_short_for_story'
