@@ -1,5 +1,10 @@
 # Social Studio — Değişiklik Günlüğü
 
+## 2026-12-14 — Faz 00.4 (Meta Public Access Readiness, salt okunur)
+- Meta panelinde 4 kullanım durumu, FB Login for Business, Instagram/Threads ayarları, Test, roller, Tech Provider ve WhatsApp ekleme ekranı incelendi; hiçbir ayar değişmedi, beyan/başvuru yok.
+- Yeni: META_PERMISSION_MATRIX, META_PUBLIC_ACCESS_PLAN, META_APP_REVIEW_PACK (EN+TR taslak), TECH_PROVIDER_STATUS, OAUTH_PUBLIC_FLOW, DATA_DELETION_COMPLIANCE, WHATSAPP_ONBOARDING.
+- KNOWN_ISSUES K30–K34.
+
 ## 2026-12-14 — Faz 00.3 (Production Stabilization)
 - Faz 00 + 00.1 + 00.2 canlıya alındı: canlı dal `8b77afd → d5f4220` (fast-forward), Coolify derlemesi Success (6 dk 49 sn).
 - Canlı doğrulama (salt okunur): test-facebook GET 405; `?secret=` 401; otomasyon turu v25 ile hatasız (token kontrolü 0 hata, etkileşim okuma 6/0); Genel Bakış belirsiz sayacı 46 = masa; Coolify zamanlanmış görevleri Success.

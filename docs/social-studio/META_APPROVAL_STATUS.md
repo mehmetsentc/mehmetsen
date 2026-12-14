@@ -1,5 +1,7 @@
 # Meta Onay Durumu
 
+> **Güncel (Faz 00.4, 14 Ara 2026):** izin başına ayrıntı [META_PERMISSION_MATRIX.md](META_PERMISSION_MATRIX.md), plan [META_PUBLIC_ACCESS_PLAN.md](META_PUBLIC_ACCESS_PLAN.md), Tech Provider [TECH_PROVIDER_STATUS.md](TECH_PROVIDER_STATUS.md). Advanced Access 0; Tech Provider beyanı yok (geri alınamaz, proje sahibi kararı).
+
 > 14 Ara 2026. Meta Developer Dashboard ve Business Settings salt okunur incelendi (iki tur). Hiçbir ayar değiştirilmedi, başvuru gönderilmedi, yeni uygulama oluşturulmadı. Uygulama sırları ve kişisel e-posta adresleri bu belgeye yazılmadı.
 
 ## Uygulamalar

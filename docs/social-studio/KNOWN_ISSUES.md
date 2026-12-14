@@ -33,6 +33,11 @@
 | K27 | Threads Uninstall/Delete callback URL'leri boş; Meta Data Deletion signed-request callback kodda yok. | Meta paneli + kod | Yüksek (App Review ön koşulu) |
 | K28 | TikTok canlıda Sandbox ("NaHaber Test", 2 hedef kullanıcı) ile çalışıyor; Production uygulaması taslak, ürün/kapsam yok, incelemeye gönderilmemiş. | TikTok portalı | Faz 09 |
 | K29 | Sayfaya bağlı Instagram (`facebook_login`) için yeni bağlantı yolu yok (`flows.ts:83`); bir seçim oturumu tek Facebook sayfası bağlıyor (`connectSessions.ts:183`). | CODE_AUDIT §9 | Düşük |
+| K30 | Meta panelinde Deauthorize / Data Deletion (FB ve IG) ve Threads Uninstall / Delete callback alanları boş; kodda `signed_request` endpoint'i yok. | Faz 00.4, DATA_DELETION_COMPLIANCE | Yüksek (App Review engeli) |
+| K31 | `instagram_content_publish` IG kullanım durumuna eklenmemiş; kod FB Login ile bağlanan IG hesabı için bu izni zorunlu sayıyor (`accounts/types.ts:221`). | Faz 00.4, META_PERMISSION_MATRIX | Orta |
+| K32 | Facebook Login for Business'ta configuration yok; `SOCIAL_FB_LOGIN_CONFIG_ID` tanımsız, klasik scope akışı kullanılıyor. | Faz 00.4, OAUTH_PUBLIC_FLOW | Orta |
+| K33 | Instagram Login kurulumu panelde "legacy" olarak işaretli; yeni özellikler yalnız Unified login'de. | Faz 00.4 | Orta (Faz 06) |
+| K34 | IG webhook alanları v26.0/v27.0 sürümünde işaretli, kod Graph v25.0 kullanıyor; güncel sürüm tablosu yeniden kontrol edilmeli. | Faz 00.4 | Düşük |
 
 ## Ortam (geliştirme) sorunları
 

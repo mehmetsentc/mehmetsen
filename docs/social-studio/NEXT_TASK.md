@@ -3,7 +3,7 @@
 **Durum (14 Ara 2026):**
 - Faz 00, 00.1 ve 00.2 canlıda (`d5f4220`).
 - Faz 00.3 raporlandı: READY WITH LIMITATIONS ([rapor](reports/PHASE-00.3.md)).
-- Sıradaki faz **00.4 — Meta Public Access Readiness**. Ayrı onayla başlar; kendiliğinden başlatılmaz.
+- Faz 00.4 raporlandı. Sıradaki faz proje sahibinin seçimine bağlı: 04A (önerilen) veya 01.
 
 ## Proje sahibinden beklenenler
 
@@ -16,27 +16,18 @@
    - Railway `crawler-tick` servisini güncel commit'e almak.
    - Hetzner 2FA'yı açmak.
 
-## Faz 00.4 — Meta Public Access Readiness (önerilen kapsam)
+## Faz 00.4 — tamamlandı ([rapor](reports/PHASE-00.4.md), READY WITH LIMITATIONS)
 
-- **Meta Developer paneli (salt okunur):**
-  - Dört kullanım durumunun Özelleştir ekranlarında izin başına Standard/Advanced, App Review uygunluğu, bağımlılıklar ve test çağrısı gereksinimi.
-  - Facebook Login for Business: Configurations, scope ve redirect'lerin kodla karşılaştırılması.
-  - WhatsApp kullanım durumunun eklenebilirliği; yalnız inceleme, ekleme yapılmaz.
-  - Tech Provider ve Access Verification gereksinimi.
-  - Data Use Checkup, Privacy, Data Deletion ve Uninstall alanları.
-- **Belgeler:**
-  - `META_PUBLIC_ACCESS_PLAN.md`
-  - `META_PERMISSION_MATRIX.md` (izin başına 12 sütun)
-  - `META_APP_REVIEW_PACK.md` (İngilizce + Türkçe)
-  - `TECH_PROVIDER_STATUS.md`
-  - `OAUTH_PUBLIC_FLOW.md`
-  - `DATA_DELETION_COMPLIANCE.md`
-  - `WHATSAPP_ONBOARDING.md`
-- **Eksik callback'lerin tasarımı:** Data Deletion, Deauthorize ve Threads Uninstall/Delete. İmza doğrulamalı uygulama Faz 04'te.
-- **Kabul:**
-  - Panel ekran görüntüleri maskelenmiş olarak `evidence/phase-00.4/` altında.
-  - Her izin için kaynaklı durum.
-  - Hiçbir başvuru gönderilmez, hiçbir ayar değiştirilmez.
+Bulgular:
+- Advanced Access 0.
+- App Review'ın ön koşulu Tech Provider beyanı; beyan geri alınamaz.
+- Silme ve deauthorize callback'leri yok.
+- FB Login configuration'ı yok.
+- `instagram_content_publish` izni eklenmemiş.
+
+## Önerilen sıradaki iş: Faz 04A — Meta compliance endpoint'leri (Faz 01'den önce)
+
+Gerekçe ve kapsam: [PHASE-00.4 §29](reports/PHASE-00.4.md). Proje sahibinin seçimi bekleniyor: 04A önce mi, yoksa plandaki sırayla Faz 01 mi?
 
 ## Sonra: Faz 01 — Profesyonel admin paneli
 
