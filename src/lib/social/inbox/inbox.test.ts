@@ -25,7 +25,7 @@ vi.mock('../accounts/resolvePublishTarget', () => ({
   resolvePublishTarget: vi.fn(async (id: string) => {
     const a = h.accounts[id]
     if (!a || a.status !== 'active') return { ok: false, code: 'not_found' }
-    const base = { facebook: 'https://graph.facebook.com/v21.0', instagram: 'https://graph.instagram.com/v21.0', threads: 'https://graph.threads.net/v1.0', youtube: 'https://www.googleapis.com/youtube/v3' }[a.platform as string]
+    const base = { facebook: 'https://graph.facebook.com/v25.0', instagram: 'https://graph.instagram.com/v25.0', threads: 'https://graph.threads.net/v1.0', youtube: 'https://www.googleapis.com/youtube/v3' }[a.platform as string]
     const target: Record<string, unknown> = { platform: a.platform, accountId: id, connectionMethod: a.connectionMethod, apiBase: base, igUserId: a.externalId, pageId: a.externalId, threadsUserId: a.externalId, channelId: a.externalId }
     Object.defineProperty(target, 'accessToken', { value: `TOKEN_${id}`, enumerable: false })
     return { ok: true, target }
@@ -212,7 +212,7 @@ describe('yorum cevabı ve gizleme', () => {
     expect(r).toMatchObject({ ok: true, status: 'sent', duplicate: false })
     const post = calls.filter((c) => c.method === 'POST')
     expect(post).toHaveLength(1)
-    expect(post[0].url).toBe('https://graph.instagram.com/v21.0/c1/replies')
+    expect(post[0].url).toBe('https://graph.instagram.com/v25.0/c1/replies')
     expect(new URLSearchParams(post[0].body).get('message')).toBe('Teşekkür ederiz!')
     // Aynı istek tekrar → platforma ikinci çağrı yok
     const again = await replyToCommentFromPanel({ commentDocId: 'instagram_c1', text: 'Teşekkür ederiz!', source: 'editor', actorUid: 'u1', requestId: 'req-00000001', now: T0 })
@@ -250,7 +250,7 @@ describe('yorum cevabı ve gizleme', () => {
     const r = await hideCommentFromPanel({ commentDocId: 'facebook_c4', hidden: true, actorUid: 'u1', now: T0 })
     expect(r).toEqual({ ok: true })
     const post = calls.find((c) => c.method === 'POST')!
-    expect(post.url).toBe('https://graph.facebook.com/v21.0/c4')
+    expect(post.url).toBe('https://graph.facebook.com/v25.0/c4')
     expect(new URLSearchParams(post.body).get('is_hidden')).toBe('true')
     const d = fs.docs(Collections.SOCIAL_COMMENTS)[0].data as Record<string, unknown>
     expect(d.hidden).toBe(true)
@@ -291,7 +291,7 @@ describe('DM (webhook + cevap)', () => {
     const r1 = await replyToConversationFromPanel({ conversationId: convId, text: 'Merhaba', source: 'editor', actorUid: 'u1', requestId: 'req-dm-0001', now: T0 + H })
     expect(r1).toMatchObject({ ok: true, status: 'sent' })
     const send1 = calls.filter((c) => c.method === 'POST').at(-1)!
-    expect(send1.url).toBe('https://graph.instagram.com/v21.0/100/messages')
+    expect(send1.url).toBe('https://graph.instagram.com/v25.0/100/messages')
     const p1 = new URLSearchParams(send1.body)
     expect(p1.get('messaging_type')).toBe('RESPONSE')
     expect(JSON.parse(p1.get('recipient')!)).toEqual({ id: '555' })

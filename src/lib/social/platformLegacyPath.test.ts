@@ -84,14 +84,14 @@ const endpoints = (calls: RecordedCall[]) =>
   metaCalls(calls).map((c) => `${c.method} ${c.url.split('?')[0]}`)
 
 describe('legacy (hedefsiz) yayın yolu — Onyeditivi', () => {
-  it('Facebook post: legacy sayfa + token, graph.facebook.com/v21.0', async () => {
+  it('Facebook post: legacy sayfa + token, graph.facebook.com/v25.0', async () => {
     const { publishToFacebook } = await import('./facebook')
     const r = await publishToFacebook(payload)
     expect(r.success).toBe(true)
     expect(r.platformId).toBe('fb-post-1')
     expect(endpoints(rec.calls)).toEqual([
-      'POST https://graph.facebook.com/v21.0/LEGACY_PAGE_ID/photos',
-      'POST https://graph.facebook.com/v21.0/fb-post-1/comments',
+      'POST https://graph.facebook.com/v25.0/LEGACY_PAGE_ID/photos',
+      'POST https://graph.facebook.com/v25.0/fb-post-1/comments',
     ])
     for (const c of metaCalls(rec.calls)) expect(accessTokenOf(c)).toBe('LEGACY_FB_TOKEN')
     const photoBody = JSON.parse(metaCalls(rec.calls)[0].body) as Record<string, unknown>
@@ -110,22 +110,22 @@ describe('legacy (hedefsiz) yayın yolu — Onyeditivi', () => {
     const r = await publishFacebookStory(payload)
     expect(r.success).toBe(true)
     expect(endpoints(rec.calls)).toEqual([
-      'POST https://graph.facebook.com/v21.0/LEGACY_PAGE_ID/photos',
-      'POST https://graph.facebook.com/v21.0/LEGACY_PAGE_ID/photo_stories',
+      'POST https://graph.facebook.com/v25.0/LEGACY_PAGE_ID/photos',
+      'POST https://graph.facebook.com/v25.0/LEGACY_PAGE_ID/photo_stories',
     ])
     for (const c of metaCalls(rec.calls)) expect(accessTokenOf(c)).toBe('LEGACY_FB_TOKEN')
   })
 
-  it('Instagram tek görsel: env IG kimliği + legacy token, graph.facebook.com/v21.0', async () => {
+  it('Instagram tek görsel: env IG kimliği + legacy token, graph.facebook.com/v25.0', async () => {
     const { publishToInstagram } = await import('./instagram')
     const r = await publishToInstagram(payload)
     expect(r.success).toBe(true)
     expect(r.platformId).toBe('ig-media-1')
     expect(endpoints(rec.calls)).toEqual([
-      'POST https://graph.facebook.com/v21.0/LEGACY_IG_USER_ID/media',
+      'POST https://graph.facebook.com/v25.0/LEGACY_IG_USER_ID/media',
       // waits for FINISHED before media_publish (Instagram 9007 / 2207027 otherwise)
-      'GET https://graph.facebook.com/v21.0/ig-container-1',
-      'POST https://graph.facebook.com/v21.0/LEGACY_IG_USER_ID/media_publish',
+      'GET https://graph.facebook.com/v25.0/ig-container-1',
+      'POST https://graph.facebook.com/v25.0/LEGACY_IG_USER_ID/media_publish',
     ])
     for (const c of metaCalls(rec.calls)) expect(accessTokenOf(c)).toBe('LEGACY_IG_TOKEN')
   })
@@ -138,13 +138,13 @@ describe('legacy (hedefsiz) yayın yolu — Onyeditivi', () => {
     })
     expect(r.success).toBe(true)
     expect(endpoints(rec.calls)).toEqual([
-      'POST https://graph.facebook.com/v21.0/LEGACY_IG_USER_ID/media',
-      'GET https://graph.facebook.com/v21.0/ig-container-1',
-      'POST https://graph.facebook.com/v21.0/LEGACY_IG_USER_ID/media',
-      'GET https://graph.facebook.com/v21.0/ig-container-1',
-      'POST https://graph.facebook.com/v21.0/LEGACY_IG_USER_ID/media',
-      'GET https://graph.facebook.com/v21.0/ig-container-1',
-      'POST https://graph.facebook.com/v21.0/LEGACY_IG_USER_ID/media_publish',
+      'POST https://graph.facebook.com/v25.0/LEGACY_IG_USER_ID/media',
+      'GET https://graph.facebook.com/v25.0/ig-container-1',
+      'POST https://graph.facebook.com/v25.0/LEGACY_IG_USER_ID/media',
+      'GET https://graph.facebook.com/v25.0/ig-container-1',
+      'POST https://graph.facebook.com/v25.0/LEGACY_IG_USER_ID/media',
+      'GET https://graph.facebook.com/v25.0/ig-container-1',
+      'POST https://graph.facebook.com/v25.0/LEGACY_IG_USER_ID/media_publish',
     ])
   })
 
@@ -154,8 +154,8 @@ describe('legacy (hedefsiz) yayın yolu — Onyeditivi', () => {
     expect(r.success).toBe(true)
     const calls = metaCalls(rec.calls)
     expect(endpoints(rec.calls)).toEqual([
-      'POST https://graph.facebook.com/v21.0/LEGACY_IG_USER_ID/media',
-      'POST https://graph.facebook.com/v21.0/LEGACY_IG_USER_ID/media_publish',
+      'POST https://graph.facebook.com/v25.0/LEGACY_IG_USER_ID/media',
+      'POST https://graph.facebook.com/v25.0/LEGACY_IG_USER_ID/media_publish',
     ])
     const story = new URLSearchParams(calls[0].body)
     expect(story.get('media_type')).toBe('STORIES')

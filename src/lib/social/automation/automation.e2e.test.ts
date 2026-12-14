@@ -327,7 +327,7 @@ describe('eşzamanlılık: manuel + otomasyon + legacy tek gönderi', () => {
     await enabledRule({ accountId: FB_ONY.id, geo: { kind: 'provinces', citySlugs: ['antalya'] } })
     await seedNews('n1')
     const legacy = withLegacyPublishLock({ platform: 'facebook', format: 'post', newsId: 'n1', options: { trigger: 'cron' } }, async () => {
-      calls.push({ url: 'https://graph.facebook.com/v21.0/1001/photos', method: 'POST', body: '' })
+      calls.push({ url: 'https://graph.facebook.com/v25.0/1001/photos', method: 'POST', body: '' })
       return { success: true, platformId: 'fb-post-legacy' }
     })
     await Promise.all([tick(), legacy])

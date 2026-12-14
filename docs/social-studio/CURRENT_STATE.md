@@ -1,7 +1,9 @@
 # NaHaber Social Studio — Mevcut Durum
 
 > Son güncelleme: 14 Ara 2026 (Faz 00 denetimi). Kaynak: kod incelemesi (`8b77afd`), canlı CMS (salt okunur, süper admin oturumu), Meta / TikTok / X geliştirici panelleri (salt okunur).
-> Ayrıntılı kanıt ve test çıktıları: [reports/PHASE-00.md](reports/PHASE-00.md).
+> Ayrıntılı kanıt ve test çıktıları: [reports/PHASE-00.md](reports/PHASE-00.md), [reports/PHASE-00.1.md](reports/PHASE-00.1.md).
+>
+> **Faz 00.1 (lokal, canlıda değil):** Graph API v25.0, güçlendirilmiş BYO Facebook OAuth state, cron sırrı yalnız başlıkta.
 
 ## 1. Altyapı (doğrulanmış)
 
@@ -9,7 +11,7 @@
 |---|---|---|
 | Canlı site | `www.nahaber.com`, 13 Ara 2026'dan beri **Hetzner + Coolify** (Cloudflare önde). Vercel projesi duruyor ama canlıyı sunmuyor. | Proje hafızası; `/api/health` `env: production`, `region: local` |
 | `/api/health` `version` | `3c88434` gösteriyor — **güvenilmez** (Coolify'da sürüm değişkeni güncellenmiyor). Canlı commit Coolify Deployments'tan okunmalı. | 14 Ara 12:43 UTC curl |
-| Zamanlı görevler | Coolify "Scheduled Tasks" (vercel.json cron karşılıkları). Sosyal otomasyon tick'i **çalışıyor**: son çalışma 14/12 15:45, 6,2 sn. | `/admin/social/automation` ekranı |
+| Zamanlı görevler | Coolify "Scheduled Tasks": 9 görev (antalya-eczane, canakkale-eczane, crawler-tick, events-sync, iskur-antalya, iskur-canakkale, news-mirror-reconcile, reel-jobs-sweep, social-automation */5). Hepsi yerel `fetch('http://127.0.0.1:3000/api/…')` + `Authorization: Bearer CRON_SECRET`. Sosyal otomasyon tick'i **çalışıyor**: son çalışma 14/12 15:45, 6,2 sn. | Coolify paneli, `/admin/social/automation` |
 | Workers | Railway `nahaber-workers`: `crawler-tick` (sabit commit), `reel-worker` (yalnız reels render, paylaşım yapmaz). | Proje hafızası, `scripts/worker/*` |
 | Veri | Sosyal veriler **Firestore** (Admin SDK; istemci kuralları `deny`). Postgres (Neon/drizzle) yalnız site içi sosyal grafiği tutar. | `firestore.rules`, `src/db/schema/socialGraph.ts` |
 | Kuyruk | Firestore `smmQueue` + `socialPublishRecords` defteri. Redis/BullMQ **yok**. | `src/lib/social/automation/jobs.ts`, `accounts/publishLedger.ts` |

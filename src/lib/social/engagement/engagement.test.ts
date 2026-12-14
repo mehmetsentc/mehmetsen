@@ -19,7 +19,7 @@ vi.mock('../accounts/resolvePublishTarget', () => ({
   resolvePublishTarget: vi.fn(async (id: string) => {
     const a = h.accounts[id]
     if (!a || a.status !== 'active') return { ok: false, code: 'not_found' }
-    const base = { facebook: 'https://graph.facebook.com/v21.0', instagram: 'https://graph.instagram.com/v21.0', threads: 'https://graph.threads.net/v1.0', youtube: 'https://www.googleapis.com/youtube/v3' }[a.platform as string]
+    const base = { facebook: 'https://graph.facebook.com/v25.0', instagram: 'https://graph.instagram.com/v25.0', threads: 'https://graph.threads.net/v1.0', youtube: 'https://www.googleapis.com/youtube/v3' }[a.platform as string]
     const target: Record<string, unknown> = { platform: a.platform, accountId: id, connectionMethod: a.connectionMethod, apiBase: base }
     Object.defineProperty(target, 'accessToken', { value: `TOKEN_${id}`, enumerable: false })
     return { ok: true, target }
@@ -126,13 +126,13 @@ describe('yayın → kuyruk → okuma', () => {
   })
 
   it('Instagram: temel izinle beğeni + yorum sayısı; görüntülenme/yorum metni için eksik izin açıkça kaydedilir', async () => {
-    routes = [[/graph\.instagram\.com\/v21\.0\/m1$/, () => ({ body: { like_count: 42, comments_count: 3, permalink: 'https://www.instagram.com/p/abc/' } })]]
+    routes = [[/graph\.instagram\.com\/v25\.0\/m1$/, () => ({ body: { like_count: 42, comments_count: 3, permalink: 'https://www.instagram.com/p/abc/' } })]]
     await fs.collection('news').doc('n1').set({ slug: 'antalya-tramvay', title: 'Antalya tramvay' })
     const id = await publish('n1', 'instagram_100', 'instagram', 'post', 'm1')
     const r = await tick(T0 + 31 * 60_000)
     expect(r.refreshed).toBe(1)
     // İzin verilmemiş uç noktalar hiç çağrılmaz.
-    expect(calls).toEqual(['graph.instagram.com/v21.0/m1'])
+    expect(calls).toEqual(['graph.instagram.com/v25.0/m1'])
     const e = eng('n1')!
     expect(e.slug).toBe('antalya-tramvay')
     expect(e.totals).toEqual({ likes: 42, comments: 3 })
@@ -146,15 +146,15 @@ describe('yayın → kuyruk → okuma', () => {
 
   it('izinli Instagram + Threads + YouTube + Facebook: sayılar toplanır, yorumlar onay bekler, sitede görünmez', async () => {
     routes = [
-      [/graph\.instagram\.com\/v21\.0\/m2$/, () => ({ body: { like_count: 10, comments_count: 2, permalink: 'https://www.instagram.com/p/m2/' } })],
-      [/graph\.instagram\.com\/v21\.0\/m2\/insights$/, () => ({ body: { data: [{ name: 'views', values: [{ value: 900 }] }, { name: 'shares', values: [{ value: 4 }] }] } })],
-      [/graph\.instagram\.com\/v21\.0\/m2\/comments$/, () => ({ body: { data: [{ id: 'c1', text: 'Harika haber', timestamp: '2026-06-01T10:00:00+0000', username: 'ayse' }, { id: 'c2', text: '', username: 'bos' }] } })],
+      [/graph\.instagram\.com\/v25\.0\/m2$/, () => ({ body: { like_count: 10, comments_count: 2, permalink: 'https://www.instagram.com/p/m2/' } })],
+      [/graph\.instagram\.com\/v25\.0\/m2\/insights$/, () => ({ body: { data: [{ name: 'views', values: [{ value: 900 }] }, { name: 'shares', values: [{ value: 4 }] }] } })],
+      [/graph\.instagram\.com\/v25\.0\/m2\/comments$/, () => ({ body: { data: [{ id: 'c1', text: 'Harika haber', timestamp: '2026-06-01T10:00:00+0000', username: 'ayse' }, { id: 'c2', text: '', username: 'bos' }] } })],
       [/graph\.threads\.net\/v1\.0\/t1$/, () => ({ body: { permalink: 'https://www.threads.com/@onyeditivi/post/x' } })],
       [/graph\.threads\.net\/v1\.0\/t1\/insights$/, () => ({ body: { data: [{ name: 'views', values: [{ value: 100 }] }, { name: 'likes', values: [{ value: 5 }] }, { name: 'replies', values: [{ value: 1 }] }, { name: 'reposts', values: [{ value: 2 }] }, { name: 'quotes', values: [{ value: 1 }] }] } })],
       [/graph\.threads\.net\/v1\.0\/t1\/replies$/, () => ({ body: { data: [{ id: 'r1', text: 'Takipteyiz', timestamp: '2026-06-01T11:00:00+0000', username: 'mehmet' }] } })],
       [/www\.googleapis\.com\/youtube\/v3\/videos$/, () => ({ body: { items: [{ statistics: { viewCount: '1000', likeCount: '50', commentCount: '1' } }] } })],
       [/www\.googleapis\.com\/youtube\/v3\/commentThreads$/, () => ({ body: { items: [{ id: 'y1', snippet: { topLevelComment: { snippet: { authorDisplayName: 'Ali', textOriginal: 'Teşekkürler', publishedAt: '2026-06-01T12:00:00Z' } } } }] } })],
-      [/graph\.facebook\.com\/v21\.0\/300_9$/, () => ({ body: { reactions: { summary: { total_count: 7 } }, comments: { summary: { total_count: 0 } }, shares: { count: 1 }, permalink_url: 'https://facebook.com/300/posts/9' } })],
+      [/graph\.facebook\.com\/v25\.0\/300_9$/, () => ({ body: { reactions: { summary: { total_count: 7 } }, comments: { summary: { total_count: 0 } }, shares: { count: 1 }, permalink_url: 'https://facebook.com/300/posts/9' } })],
     ]
     await publish('n2', 'instagram_200', 'instagram', 'post', 'm2')
     await publish('n2', 'threads_400', 'threads', 'post', 't1')
@@ -178,9 +178,9 @@ describe('yayın → kuyruk → okuma', () => {
   it('moderasyon: onaylanan görünür, reddedilen görünmez, platformda silinen kalkar; denetim kaydında metin yok', async () => {
     let list = [{ id: 'c1', text: 'İlk yorum', username: 'ayse' }, { id: 'c2', text: 'Kötü yorum', username: 'troll' }]
     routes = [
-      [/graph\.instagram\.com\/v21\.0\/m3$/, () => ({ body: { like_count: 1, comments_count: list.length } })],
-      [/graph\.instagram\.com\/v21\.0\/m3\/insights$/, () => ({ body: { data: [] } })],
-      [/graph\.instagram\.com\/v21\.0\/m3\/comments$/, () => ({ body: { data: list } })],
+      [/graph\.instagram\.com\/v25\.0\/m3$/, () => ({ body: { like_count: 1, comments_count: list.length } })],
+      [/graph\.instagram\.com\/v25\.0\/m3\/insights$/, () => ({ body: { data: [] } })],
+      [/graph\.instagram\.com\/v25\.0\/m3\/comments$/, () => ({ body: { data: list } })],
     ]
     await publish('n3', 'instagram_200', 'instagram', 'post', 'm3')
     await tick(T0 + 31 * 60_000)
@@ -203,7 +203,7 @@ describe('yayın → kuyruk → okuma', () => {
   })
 
   it('kanonik kimlikli sayfa slug ile bulur; bilinmeyen haber boş döner', async () => {
-    routes = [[/graph\.instagram\.com\/v21\.0\/m4$/, () => ({ body: { like_count: 3 } })]]
+    routes = [[/graph\.instagram\.com\/v25\.0\/m4$/, () => ({ body: { like_count: 3 } })]]
     await fs.collection('news').doc('n4').set({ slug: 'kanonik-haber' })
     await publish('n4', 'instagram_100', 'instagram', 'post', 'm4')
     await tick(T0 + 31 * 60_000)
@@ -213,7 +213,7 @@ describe('yayın → kuyruk → okuma', () => {
 
   it('hesap kullanılamıyorsa son sayılar korunur; gönderi silinmişse takip biter; token reddi döngüye girmez', async () => {
     let fail: 'none' | 'gone' = 'none'
-    routes = [[/graph\.instagram\.com\/v21\.0\/m5$/, () => (fail === 'gone' ? { status: 400, body: { error: { code: 100, error_subcode: 33 } } } : { body: { like_count: 8 } })]]
+    routes = [[/graph\.instagram\.com\/v25\.0\/m5$/, () => (fail === 'gone' ? { status: 400, body: { error: { code: 100, error_subcode: 33 } } } : { body: { like_count: 8 } })]]
     const id = await publish('n5', 'instagram_100', 'instagram', 'post', 'm5')
     await tick(T0 + 31 * 60_000)
     h.accounts.instagram_100.status = 'needs_reauth'
@@ -262,12 +262,12 @@ describe('etkileşim izni yalnız istenince', () => {
 describe('gelen kutusu kuyruğu', () => {
   it('yeni yorumlar yalnız hesap taslak/otomatik seçtiyse gelen kutusu kuyruğuna girer', async () => {
     routes = [
-      [/graph\.instagram\.com\/v21\.0\/m7$/, () => ({ body: { like_count: 1, comments_count: 1 } })],
-      [/graph\.instagram\.com\/v21\.0\/m7\/insights$/, () => ({ body: { data: [] } })],
-      [/graph\.instagram\.com\/v21\.0\/m7\/comments$/, () => ({ body: { data: [{ id: 'c71', text: 'Teşekkürler', timestamp: '2026-05-28T10:00:00+0000', username: 'okur' }] } })],
-      [/graph\.instagram\.com\/v21\.0\/m8$/, () => ({ body: { like_count: 1, comments_count: 1 } })],
-      [/graph\.instagram\.com\/v21\.0\/m8\/insights$/, () => ({ body: { data: [] } })],
-      [/graph\.instagram\.com\/v21\.0\/m8\/comments$/, () => ({ body: { data: [{ id: 'c81', text: 'Merhaba', timestamp: '2026-05-28T10:00:00+0000', username: 'okur' }] } })],
+      [/graph\.instagram\.com\/v25\.0\/m7$/, () => ({ body: { like_count: 1, comments_count: 1 } })],
+      [/graph\.instagram\.com\/v25\.0\/m7\/insights$/, () => ({ body: { data: [] } })],
+      [/graph\.instagram\.com\/v25\.0\/m7\/comments$/, () => ({ body: { data: [{ id: 'c71', text: 'Teşekkürler', timestamp: '2026-05-28T10:00:00+0000', username: 'okur' }] } })],
+      [/graph\.instagram\.com\/v25\.0\/m8$/, () => ({ body: { like_count: 1, comments_count: 1 } })],
+      [/graph\.instagram\.com\/v25\.0\/m8\/insights$/, () => ({ body: { data: [] } })],
+      [/graph\.instagram\.com\/v25\.0\/m8\/comments$/, () => ({ body: { data: [{ id: 'c81', text: 'Merhaba', timestamp: '2026-05-28T10:00:00+0000', username: 'okur' }] } })],
     ]
     await fs.collection('socialInboxSettings').doc('instagram_200').set({ commentMode: 'draft' })
     await publish('n7', 'instagram_200', 'instagram', 'post', 'm7')

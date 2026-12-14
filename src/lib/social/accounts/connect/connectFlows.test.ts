@@ -129,7 +129,7 @@ async function metaFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
           data: [pg('5001', 'Antalya Haber', ['CREATE_CONTENT', 'MANAGE']), pg('5002', 'Salt Okunur Sayfa', ['ANALYZE'])],
           paging: {
             cursors: { after: 'CUR1' },
-            next: 'https://graph.facebook.com/v21.0/me/accounts?access_token=EAAG_LONG_USER&after=CUR1',
+            next: 'https://graph.facebook.com/v25.0/me/accounts?access_token=EAAG_LONG_USER&after=CUR1',
           },
         })
       }

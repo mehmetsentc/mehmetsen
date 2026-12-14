@@ -1,6 +1,13 @@
 /**
  * Auth helpers for newsroom cron API routes.
+ *
+ * Faz 00.1: the cron secret is accepted ONLY in headers
+ * (`Authorization: Bearer …` or `x-vercel-cron-auth-token`), compared in
+ * constant time. The former `?secret=` / `?cron_secret=` query parameters were
+ * removed — query strings end up in access logs, proxies and browser history.
+ * Verified 14 Dec 2026: all 9 Coolify scheduled tasks send the Bearer header.
  */
+import { createHash, timingSafeEqual } from 'node:crypto'
 import { isSyncSecretAuthorized } from '@/lib/eventSyncAuth'
 import { getBootstrapAdminUids } from '@/lib/cmsSecrets.server'
 import { verifyCmsToken } from '@/lib/cmsAuthServer'
@@ -14,25 +21,24 @@ export function getNewsroomSecret(): string | undefined {
   )
 }
 
+/** Constant-time string comparison (hashing first equalises lengths). */
+export function secretsEqual(provided: string | null | undefined, expected: string): boolean {
+  if (typeof provided !== 'string' || !provided || !expected) return false
+  const a = createHash('sha256').update(provided, 'utf8').digest()
+  const b = createHash('sha256').update(expected, 'utf8').digest()
+  return timingSafeEqual(a, b)
+}
+
 export async function isNewsroomAuthorized(request: Request): Promise<boolean> {
   if (isSyncSecretAuthorized(request)) return true
 
   const newsroomSecret = getNewsroomSecret()
   if (newsroomSecret) {
     const authHeader = request.headers.get('authorization')
-    if (authHeader === `Bearer ${newsroomSecret}`) return true
+    if (authHeader?.startsWith('Bearer ') && secretsEqual(authHeader.slice(7).trim(), newsroomSecret)) return true
 
     // Vercel Cron may also use x-vercel-cron-auth-token header
-    const vercelCronToken = request.headers.get('x-vercel-cron-auth-token')
-    if (vercelCronToken === newsroomSecret) return true
-
-    try {
-      const url = new URL(request.url)
-      const qSecret = url.searchParams.get('secret') || url.searchParams.get('cron_secret')
-      if (qSecret === newsroomSecret) return true
-    } catch {
-      // invalid URL — ignore
-    }
+    if (secretsEqual(request.headers.get('x-vercel-cron-auth-token'), newsroomSecret)) return true
   }
 
   // Operate (run pipeline): cron:trigger or ai:configure

@@ -1,10 +1,11 @@
 # Sonraki Görev
 
-**Durum:** Faz 00 bitti. Kullanıcının talimatı bekleniyor — sonraki faz kendiliğinden başlatılmaz.
+**Durum:** Faz 00 ve Faz 00.1 (lokal) bitti. Kullanıcının talimatı bekleniyor — sonraki faz kendiliğinden başlatılmaz.
 
 ## Kullanıcının karar vermesi gerekenler
 
-1. Faz sıralaması önerisi (D-004): "Faz 00.1 Kritik bakım" eklensin mi, Faz 04 öne alınsın mı?
+0. Faz 00.1'in canlıya alınması (21 Oca 2027'den önce şart) ve `CRON_SECRET` rotasyonu (S11) — ikisi de onay ister. Bkz. [reports/PHASE-00.1.md](reports/PHASE-00.1.md).
+1. Faz 04'ün öne alınması (D-004).
 2. Kullanıcı işi: TikTok "Haber | Türkiye'nin Gündemi" hesabını CMS'den yeniden bağlamak.
 3. Kullanıcı işi (önceden bilinen): Railway `crawler-tick` güncel commit'e alınması; Hetzner 2FA.
 

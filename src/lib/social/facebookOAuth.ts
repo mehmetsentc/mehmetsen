@@ -4,7 +4,6 @@
  */
 import 'server-only'
 import { platformError } from './safeLog'
-import { encryptSecret, decryptSecret } from '@/lib/crypto/secretCrypto'
 import { getSiteUrl } from '@/lib/seo'
 import { FACEBOOK_GRAPH_BASE, FACEBOOK_OAUTH_DIALOG_BASE } from './graphConfig'
 
@@ -22,29 +21,7 @@ export function facebookAppOAuthRedirectUri(): string {
   return `${getSiteUrl()}/api/admin/social/facebook-app/callback`
 }
 
-export async function buildFacebookOAuthState(payload: {
-  siteId: string
-  uid: string
-}): Promise<string> {
-  const raw = `${payload.siteId}:${payload.uid}:${Date.now()}`
-  return encryptSecret(raw)
-}
-
-export async function parseFacebookOAuthState(
-  state: string,
-): Promise<{ siteId: string; uid: string; ts: number } | null> {
-  try {
-    const raw = await decryptSecret(state)
-    const [siteId, uid, tsStr] = raw.split(':')
-    const ts = Number(tsStr)
-    if (!siteId || !uid || !Number.isFinite(ts)) return null
-    // 30 min window
-    if (Date.now() - ts > 30 * 60 * 1000) return null
-    return { siteId, uid, ts }
-  } catch {
-    return null
-  }
-}
+// OAuth state: see legacyFacebookAppOAuthState.ts (browser-bound, single use, 10 min).
 
 export function buildFacebookLoginUrl(appId: string, state: string): string {
   const params = new URLSearchParams({

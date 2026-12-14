@@ -25,7 +25,7 @@ Railway reel-worker → yalnız video render (reelJobs), paylaşım yapmaz
 | Yetkiler (sahiplik) | `src/lib/social/accounts/access.ts`, `actor.ts`, `authz.ts` |
 | Yetenek matrisi | `src/lib/social/accounts/capabilities.ts` |
 | OAuth akışları | `src/lib/social/accounts/connect/*` (`flows.ts`, `facebookLogin.ts`, `instagramLogin.ts`, `threadsOAuth.ts`, `googleOAuth.ts`, `tiktokOAuth.ts`) |
-| OAuth state | `src/lib/social/accounts/oauthState.ts` |
+| OAuth state | `src/lib/social/accounts/oauthState.ts`; eski BYO FB akışı: `src/lib/social/legacyFacebookAppOAuthState.ts` |
 | Token şifreleme | `src/lib/crypto/secretCrypto.ts`, `accounts/secretStore*.ts` |
 | Yayın defteri (idempotency) | `src/lib/social/accounts/publishLedger.ts`, `uncertainRecords.ts` |
 | Kuyruk / worker | `src/lib/social/automation/{jobs,worker,limits,events,handoff}.ts` |
@@ -33,7 +33,7 @@ Railway reel-worker → yalnız video render (reelJobs), paylaşım yapmaz
 | Gelen kutusu | `src/lib/social/inbox/*` |
 | Etkileşim | `src/lib/social/engagement/*` |
 | Denetim kaydı | `src/lib/social/accounts/audit.ts` → `cmsAuditLogs` |
-| Graph sürümü | `src/lib/social/graphConfig.ts` (`v21.0`), ayrıca `src/app/api/admin/meta-webhook-register/route.ts` içinde sabit |
+| Graph sürümü | `src/lib/social/graphConfig.ts` — tek kaynak (Faz 00.1: `v25.0`; başka yerde sabit sürüm test ile engellenir) |
 | Admin navigasyon | `src/components/admin/CMSSidebar.tsx` (NAV_GROUPS), `src/components/admin/social/SocialAdminNav.tsx`, `mobile/MobileAdminBottomNav.tsx` |
 
 ### Güçlü yanlar (korunmalı)

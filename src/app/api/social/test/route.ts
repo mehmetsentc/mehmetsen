@@ -6,7 +6,7 @@
  * AI içerik + görsel overlay + Facebook/Instagram paylaşımı yapar.
  *
  * Body (isteğe bağlı): { newsId?: string }
- * Auth: Bearer CRON_SECRET veya ?secret=CRON_SECRET
+ * Auth: Authorization: Bearer CRON_SECRET (sorgu parametresi kabul edilmez)
  *
  * DİKKAT: Bu route sadece test içindir. Production'da kaldırın.
  */

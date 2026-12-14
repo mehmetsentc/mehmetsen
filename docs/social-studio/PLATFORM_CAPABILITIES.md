@@ -22,4 +22,4 @@ Kod içi yetenek modeli: biçimler `post | story | reel | video_story`; `publish
 Açıklamalar:
 - ✅ = kodda uygulanmış; canlıda her hesap için izin durumu ayrıca gerekir (ör. 60 IG hesabının çoğunda yorum izni eksik).
 - Overview ekranı kullanıcıya dürüstçe "Reels/video, kaydırmalı otomatik gönderi ve TikTok: henüz doğrulanmış yayın bağdaştırıcısı yok" diyor.
-- Graph API `v21.0` (kod yorumu: 21 Oca 2027'ye kadar). Threads `v1.0`.
+- Graph API: canlıda `v21.0` (21 Oca 2027'de sona erer); lokal dalda `v25.0` (Faz 00.1, 29 Tem 2028'e kadar). Threads `v1.0`.

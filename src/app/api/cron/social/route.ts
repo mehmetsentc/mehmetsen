@@ -13,7 +13,7 @@
  *   5. Facebook ve Instagram'a paylaş
  *   6. Firestore'da socialPublished=true olarak işaretle
  *
- * Auth: Bearer CRON_SECRET  veya ?secret=CRON_SECRET
+ * Auth: Authorization: Bearer CRON_SECRET (sorgu parametresi kabul edilmez)
  */
 import { testModeAutomationBlock } from '@/lib/social/testEnvironment'
 import { NextResponse } from 'next/server'

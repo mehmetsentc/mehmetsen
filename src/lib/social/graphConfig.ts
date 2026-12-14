@@ -6,10 +6,16 @@
  * version. Threads has its own versioning and host.
  *
  * Changing META_GRAPH_API_VERSION affects every Facebook/Instagram call.
- * v21.0 is available until 2027-01-21 (Graph API changelog); the upgrade is a
- * separate, tested task.
+ * Never hardcode a version elsewhere — import from this file.
+ *
+ * Faz 00.1 (14 Dec 2026): v21.0 → v25.0. Per the Graph API changelog
+ * (versions table, read 2026-12-14): v21.0 expires 2027-01-21; v25.0 released
+ * 2026-02-18, available until 2028-07-29. Changelogs v22.0–v25.0 (and the
+ * "all versions" items of v26/v27, Instagram Platform and Messenger changelogs)
+ * list no breaking change for the endpoints this codebase calls. See
+ * docs/social-studio/reports/PHASE-00.1.md.
  */
-export const META_GRAPH_API_VERSION = 'v21.0'
+export const META_GRAPH_API_VERSION = 'v25.0'
 
 /** graph.facebook.com — Facebook Login, Pages API, Instagram API with Facebook Login. */
 export const FACEBOOK_GRAPH_BASE = `https://graph.facebook.com/${META_GRAPH_API_VERSION}`

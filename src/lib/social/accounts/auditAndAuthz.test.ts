@@ -45,7 +45,7 @@ describe('denetim kaydı — sır sızmaz', () => {
         appSecret: 'shh',
         code: 'AQB-oauth-code',
         state: 'xyz',
-        oauthUrl: 'https://www.facebook.com/v21.0/dialog/oauth?client_id=1&state=abc',
+        oauthUrl: 'https://www.facebook.com/v25.0/dialog/oauth?client_id=1&state=abc',
         note: 'see https://graph.facebook.com/me?access_token=EAAGzzzzzzzzzzzzzzzzzzzzz&x=1',
         nested: [{ refresh_token: 'r' }, 'IGQWRPabcdefghijklmnopqrstuvwxyz0123'],
         hasFacebookPageToken: true,

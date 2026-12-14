@@ -15,8 +15,16 @@ import {
   exchangeCodeForUserToken,
   exchangeForLongLivedUserToken,
   fetchPageAccessToken,
-  parseFacebookOAuthState,
 } from '@/lib/social/facebookOAuth'
+import {
+  consumeLegacyFacebookAppOAuthState,
+  LEGACY_FB_APP_COOKIE_DEV,
+  LEGACY_FB_APP_COOKIE_SECURE,
+  readLegacyFacebookAppBindingCookie,
+} from '@/lib/social/legacyFacebookAppOAuthState'
+import { clearCookie, CMS_SESSION_COOKIE } from '@/lib/social/accounts/connect/flows'
+import { verifyCmsSessionToken } from '@/lib/cmsSession'
+import { resolveCmsAuthForUid } from '@/lib/cmsAuthServer'
 import { getSiteUrl } from '@/lib/seo'
 
 export const runtime = 'nodejs'
@@ -25,7 +33,21 @@ export const dynamic = 'force-dynamic'
 function redirectAdmin(query: Record<string, string>): NextResponse {
   const base = getSiteUrl()
   const q = new URLSearchParams(query)
-  return NextResponse.redirect(`${base}/admin/social?${q.toString()}`)
+  const res = NextResponse.redirect(`${base}/admin/social?${q.toString()}`)
+  // The binding cookie is single use: always cleared, whatever the outcome.
+  for (const c of [clearCookie(LEGACY_FB_APP_COOKIE_SECURE), clearCookie(LEGACY_FB_APP_COOKIE_DEV)]) {
+    res.cookies.set(c.name, c.value, c.options)
+  }
+  return res
+}
+
+function readCookie(header: string | null, name: string): string | undefined {
+  if (!header) return undefined
+  for (const part of header.split(';')) {
+    const i = part.indexOf('=')
+    if (i > 0 && part.slice(0, i).trim() === name) return decodeURIComponent(part.slice(i + 1).trim())
+  }
+  return undefined
 }
 
 export async function GET(request: Request) {
@@ -36,6 +58,19 @@ export async function GET(request: Request) {
   const state = url.searchParams.get('state')?.trim() || ''
   const oauthError = url.searchParams.get('error')?.trim()
   const oauthErrorDesc = url.searchParams.get('error_description')?.trim()
+
+  // Faz 00.1: state is browser-bound (HttpOnly cookie), single use, 10 min, and
+  // must belong to the signed cms_session user. It is burnt even when the user
+  // cancelled on Facebook.
+  const cookieHeader = request.headers.get('cookie')
+  const session = await verifyCmsSessionToken(readCookie(cookieHeader, CMS_SESSION_COOKIE))
+  const consumed = state
+    ? await consumeLegacyFacebookAppOAuthState({
+        state,
+        bindingCookie: readLegacyFacebookAppBindingCookie(cookieHeader),
+        sessionUid: session?.uid ?? null,
+      })
+    : ({ ok: false, code: 'invalid' } as const)
 
   if (oauthError) {
     return redirectAdmin({
@@ -48,10 +83,22 @@ export async function GET(request: Request) {
     return redirectAdmin({ fbApp: 'error', message: 'OAuth code/state eksik' })
   }
 
-  const parsed = await parseFacebookOAuthState(state)
-  if (!parsed) {
-    return redirectAdmin({ fbApp: 'error', message: 'OAuth state geçersiz veya süresi dolmuş' })
+  if (!consumed.ok) {
+    const message =
+      consumed.code === 'expired'
+        ? 'OAuth oturumunun süresi doldu, yeniden deneyin'
+        : consumed.code === 'user_mismatch'
+          ? 'CMS oturumu bağlantıyı başlatan kullanıcıya ait değil'
+          : 'OAuth state geçersiz veya daha önce kullanılmış'
+    return redirectAdmin({ fbApp: 'error', message })
   }
+
+  // CURRENT rights of the initiator (role may have changed since the start).
+  const actor = await resolveCmsAuthForUid(consumed.uid, 'system:settings')
+  if (!actor) {
+    return redirectAdmin({ fbApp: 'error', message: 'Bu işlem için yetkiniz yok' })
+  }
+  const parsed = { siteId: consumed.siteId, uid: consumed.uid }
 
   const siteId = parsed.siteId || PRIMARY_FACEBOOK_SITE_ID
   const stored = await getSiteFacebookApp(siteId)

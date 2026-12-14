@@ -9,10 +9,9 @@ import {
   getDecryptedAppSecret,
   getSiteFacebookApp,
 } from '@/lib/social/facebookAppStore'
-import {
-  buildFacebookLoginUrl,
-  buildFacebookOAuthState,
-} from '@/lib/social/facebookOAuth'
+import { buildFacebookLoginUrl } from '@/lib/social/facebookOAuth'
+import { createLegacyFacebookAppOAuthState } from '@/lib/social/legacyFacebookAppOAuthState'
+import { applyCookies } from '@/lib/social/accounts/connect/routeHelpers'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -42,10 +41,11 @@ export async function GET(request: Request) {
     )
   }
 
-  const state = await buildFacebookOAuthState({ siteId, uid: auth.uid })
+  // Browser-bound, single-use state (HttpOnly cookie set on this same-origin response).
+  const { state, cookie } = await createLegacyFacebookAppOAuthState({ siteId, uid: auth.uid })
   const oauthUrl = buildFacebookLoginUrl(appId, state)
 
-  return NextResponse.json({
+  const res = NextResponse.json({
     ok: true,
     siteId,
     appId,
@@ -53,4 +53,5 @@ export async function GET(request: Request) {
     redirectUriNote:
       'Facebook App → Facebook Login → Valid OAuth Redirect URIs listesine callback URL ekleyin.',
   })
+  return applyCookies(res, [cookie])
 }

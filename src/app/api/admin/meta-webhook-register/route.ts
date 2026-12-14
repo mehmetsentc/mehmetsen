@@ -7,11 +7,12 @@
  */
 import { NextResponse } from 'next/server'
 import { verifyCmsToken } from '@/lib/cmsAuthServer'
+import { FACEBOOK_GRAPH_BASE } from '@/lib/social/graphConfig'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
-const GRAPH = 'https://graph.facebook.com/v21.0'
+const GRAPH = FACEBOOK_GRAPH_BASE
 const CALLBACK_URL = 'https://www.nahaber.com/api/social/webhooks/meta'
 
 /** Fields we want per object type */

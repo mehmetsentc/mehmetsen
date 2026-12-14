@@ -4,7 +4,7 @@
 
 | # | Sorun | Kanıt | Öncelik |
 |---|---|---|---|
-| K1 | **Meta Graph API `v21.0`** kullanılıyor; kod yorumuna göre 21 Oca 2027'de sona eriyor (≈5 hafta). Sürüm ayrıca `meta-webhook-register` içinde sabit. Güncel sürüm resmî changelog'dan doğrulanmalı. | `src/lib/social/graphConfig.ts` | **Yüksek** |
+| K1 | ~~Meta Graph API `v21.0` (21 Oca 2027'de sona eriyor)~~ → **v25.0 (Faz 00.1, lokal)**. Canlıya alınması 21 Oca 2027'den önce şart. | `src/lib/social/graphConfig.ts` | **Yüksek — deploy onayı bekliyor** |
 | K2 | İki paralel yayın sistemi: eski Onyeditivi (env + `config/*` tokenları, `/api/cron/social`, haber belgesindeki bayraklar) ve hesap bazlı yeni sistem (defter + `smmQueue`). `legacyLock` ile köprülü. | Backend denetimi | Yüksek |
 | K3 | `/admin/smm/queue` "Paylaşım Kuyruğu" ekranı son kaydı 24.11 gösteriyor; Overview "son 24 saat 14 yayın" diyor. Ekran farklı bir kaynağı (Newsroom OS `smm-queue`) gösteriyor olabilir → kullanıcı yanıltıcı. | Canlı ekranlar | Orta |
 | K4 | Kuyrukta eski hata: `ENOENT /var/task/src/lib/reels/assets/audio/broadcast/outro-soft.wav` (Vercel dönemi, 22–23 Kas). Hetzner'da tekrarlanıp tekrarlanmadığı doğrulanmadı. | `/admin/smm/queue` | Düşük |

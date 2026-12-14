@@ -17,6 +17,7 @@ Hedef platformlar: Facebook, Instagram, Threads, WhatsApp Business, TikTok, X (s
 | Faz | Ad | Durum |
 |---|---|---|
 | 00 | Sistem denetimi | ✅ Tamamlandı (READY WITH LIMITATIONS) — [rapor](reports/PHASE-00.md) |
+| 00.1 | Kritik bakım (Graph v25, OAuth state, cron sırrı) | ✅ Lokal tamam, deploy onayı bekliyor — [rapor](reports/PHASE-00.1.md) |
 | 01 | Profesyonel admin paneli ve navigasyon | Bekliyor |
 | 02 | Multi-Tenant Foundation | Bekliyor |
 | 03 | Universal Account Center | Bekliyor |
@@ -41,7 +42,7 @@ Hedef platformlar: Facebook, Instagram, Threads, WhatsApp Business, TikTok, X (s
 
 Ayrıntı ve gerekçe: [DECISIONS.md](DECISIONS.md) D-004.
 
-1. **Faz 00.1 — Kritik bakım (küçük, önce):** Graph API sürüm yükseltmesi (v21 süresi ~21 Oca 2027), sürümün tek yerden okunması, eski BYO OAuth state düzeltmesi, `?secret=` kabulünün kaldırılması.
+1. ✅ **Faz 00.1 — Kritik bakım (kullanıcı onayladı, 14 Ara 2026):** Graph API sürüm yükseltmesi (v21 süresi ~21 Oca 2027), sürümün tek yerden okunması, eski BYO OAuth state düzeltmesi, `?secret=` kabulünün kaldırılması.
 2. **Faz 01 — Admin paneli/navigasyon** (değişmedi; referans ürün incelemesi bu faza dahil).
 3. **Faz 04 öne alınsın (Faz 02'den önce veya paralel hazırlık):** Tech Provider + App Review haftalar sürer; başvuru materyalleri erken hazırlanırsa bekleme süresi geliştirmeyle örtüşür. Gönderimin kendisi onaya bağlı.
 4. Faz 02 → 03 sırası korunur (workspace olmadan Account Center'ın çok kiracılı hali yapılamaz).

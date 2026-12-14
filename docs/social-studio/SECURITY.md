@@ -9,6 +9,8 @@
 | Token şifreleme | ✅ AES-256-GCM, rastgele 12 bayt IV; anahtar yoksa yazmayı reddeder | `src/lib/crypto/secretCrypto.ts` |
 | OAuth state | ✅ 32 bayt state + `__Host-` HttpOnly çerez bağı, hash saklanır, 10 dk, tek kullanım, callback'te yetki yeniden kontrol | `accounts/oauthState.ts` |
 | PKCE | ❌ hiçbir akışta yok | — |
+| Eski BYO FB OAuth state | ✅ Faz 00.1'den beri bağlama çerezi + tek kullanım | `src/lib/social/legacyFacebookAppOAuthState.ts` |
+| Cron sırrı | ✅ Faz 00.1'den beri yalnız başlık, timing-safe | `src/lib/newsroomAuth.ts` |
 | CSRF | ✅ Bearer Firebase ID token + mutasyonlarda same-origin | `connect/routeHelpers.ts` |
 | Webhook imzası | ✅ Meta `X-Hub-Signature-256` (timing-safe), TikTok HMAC + yaş kontrolü | `/api/social/webhooks/{meta,tiktok}` |
 | Replay koruması | ✅ webhook olayları mesaj/olay kimliğiyle idempotent; TikTok 73 sa yaş sınırı | — |
@@ -25,8 +27,8 @@
 | # | Risk | Etki | Öneri | Faz |
 |---|---|---|---|---|
 | S1 | Eski `config/socialMedia` içinde Facebook/Instagram tokenları **düz metin** | Firestore sızıntısında doğrudan hesap ele geçirme | Şifreli secret store'a taşı, alanı sil | 03 |
-| S2 | Eski BYO Facebook OAuth state tarayıcıya bağlı değil, tek kullanımlık değil (30 dk), callback'te oturum kontrolü yok | Login CSRF / hesap karıştırma | Yeni `oauthState` mekanizmasına geçir ya da akışı kapat | 03/05 |
-| S3 | `isNewsroomAuthorized` sırrı `?secret=` sorgu parametresinde kabul ediyor, `===` karşılaştırma | Sır loglarda/proxylerde görünür; zamanlama saldırısı (düşük) | Yalnız Authorization başlığı + timing-safe | 01 sonrası küçük düzeltme |
+| S2 | ~~Eski BYO Facebook OAuth state tarayıcıya bağlı değil, tek kullanımlık değil~~ | — | ✅ **Çözüldü (Faz 00.1)**: bağlama çerezi, tek kullanım, 10 dk, cms_session + güncel yetki | 00.1 |
+| S3 | ~~`isNewsroomAuthorized` `?secret=` kabul ediyor~~ | — | ✅ **Çözüldü (Faz 00.1)**: yalnız başlık, timing-safe. Kalan: `football-sync`, `on-this-day` kendi `?secret=` kontrolleri | 00.1 / sonraki |
 | S4 | `/api/admin/social/update-token` yalnız CRON_SECRET ile korunuyor ve düz metin token yazıyor | S1'i büyütür | Kaldır veya CMS yetkisi + şifreli depo | 03 |
 | S5 | X global anahtarı hesap modeli ve yayın defteri dışında | Mükerrer tweet, sahipsiz kimlik | Faz 10'da hesap modeline al | 10 |
 | S6 | Tek şifreleme anahtarı, anahtar kimliği/rotasyon yok; Gmail anahtarına geri düşüyor | Anahtar sızıntısında tüm tokenlar | Anahtar kimliği + rotasyon, ayrı anahtar | 02 |
@@ -34,6 +36,7 @@
 | S8 | Meta/Google grant'ları disconnect'te revoke edilmiyor | Kullanıcı bağlantıyı kestiğini sanır | Platform revoke çağrısı ekle | 03 |
 | S9 | TikTok refresh token rotasyonu kilitsiz yazılıyor | Eşzamanlı yayında token kaybı | Transaksiyon/lease | 09 |
 | S10 | Admin gelen kutusu/kayıtlar merkez yöneticilere global | Çok kiracılıda veri sızıntısı | Workspace filtresi | 02 |
+| S11 | `push_football_fix3.command` içinde açık 64 haneli cron sırrı git geçmişinde (GitHub'a gönderilmiş). Çalışma kopyasında maskelendi (Faz 00.1). Geçerliliği doğrulanmadı. | Sır geçerliyse cron uçlarına yetkisiz çağrı | `CRON_SECRET` rotasyonu — **kullanıcı onayı** | Onay bekliyor |
 
 ## KVKK / GDPR
 

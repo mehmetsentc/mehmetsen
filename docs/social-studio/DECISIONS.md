@@ -11,7 +11,7 @@ Mevcut idempotency (deterministik iş kimliği + transaksiyonel claim + "uncerta
 ## D-003 — Platform kimlikleri string kalır (14 Ara 2026, Kabul — mevcut kod zaten uyumlu)
 `accounts/types.ts` regex doğrulaması korunur; yeni kod `Number()` dönüşümü yapmaz, test ile korunur.
 
-## D-004 — Faz sıralaması (14 Ara 2026, Önerildi — kullanıcı onayı bekliyor)
+## D-004 — Faz sıralaması (14 Ara 2026, Kısmen kabul — kullanıcı Faz 00.1'i onayladı; Faz 04'ün öne alınması henüz karara bağlanmadı)
 - Graph API v21.0'ın ~21 Oca 2027 sona ermesi nedeniyle küçük bir "Faz 00.1 Kritik bakım" önerilir.
 - Meta App Review / Tech Provider süreci uzun olduğu için Faz 04 hazırlığının Faz 02'den önce yapılması önerilir.
 - Diğer sıralama aynı kalır.
@@ -21,3 +21,9 @@ Mevcut idempotency (deterministik iş kimliği + transaksiyonel claim + "uncerta
 
 ## D-006 — Kanıt dosyaları (14 Ara 2026, Kabul)
 Ekran görüntüleri `docs/social-studio/evidence/phase-NN/` altında; kişisel mesaj, token, e-posta içeren görüntü depoya eklenmez.
+
+## D-007 — Graph API hedef sürümü v25.0 (14 Ara 2026, Uygulandı — lokal)
+Resmî sürüm tablosu: v21.0 → 21 Oca 2027 sona erer; v25.0 → 29 Tem 2028; en güncel v27.0 (bitiş TBD). Belgelenmiş bitiş tarihi olan en uzun ömürlü sürüm seçildi; v26/v27 değişikliklerinin "tüm sürümler" kısmı zaten v25'e de uygulanıyor. Kodun çağırdığı uçlar için v22–v27 arasında kırıcı değişiklik bulunmadı. Sonraki yükseltme v25 bitişinden en az 3 ay önce planlanmalı.
+
+## D-008 — Cron sırrı yalnız HTTP başlığında (14 Ara 2026, Uygulandı — lokal)
+`isNewsroomAuthorized` sorgu parametresini kabul etmez; Coolify'daki 9 görev başlık kullandığı için kırılma yok. Kendi `?secret=` kontrolü olan `football-sync`, `on-this-day` rotaları dış çağıran ihtimali nedeniyle bu fazda değiştirilmedi.
