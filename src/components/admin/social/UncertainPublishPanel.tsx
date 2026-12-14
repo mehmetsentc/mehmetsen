@@ -53,6 +53,7 @@ async function authedFetch(input: string, init: RequestInit = {}): Promise<Respo
 export function UncertainPublishPanel() {
   const [rows, setRows] = useState<UncertainRow[] | null>(null)
   const [loading, setLoading] = useState(true)
+  const [total, setTotal] = useState<{ n: number; capped: boolean } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [confirming, setConfirming] = useState<string | null>(null)
   const [checked, setChecked] = useState(false)
@@ -69,8 +70,9 @@ export function UncertainPublishPanel() {
         return
       }
       if (!res.ok) throw new Error('load')
-      const body = (await res.json()) as { records: UncertainRow[] }
+      const body = (await res.json()) as { records: UncertainRow[]; total?: number; totalCapped?: boolean }
       setRows(body.records)
+      setTotal(typeof body.total === 'number' ? { n: body.total, capped: body.totalCapped === true } : null)
     } catch {
       setError('Liste yüklenemedi.')
     } finally {
@@ -137,6 +139,12 @@ export function UncertainPublishPanel() {
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
       {rows && rows.length === 0 && <p className="text-sm text-[rgb(var(--color-muted))]">Belirsiz kayıt yok.</p>}
 
+      {rows && rows.length > 0 && total ? (
+        <p className="mb-2 text-xs font-semibold text-[rgb(var(--color-text))]">
+          Toplam {total.n}{total.capped ? '+' : ''} kayıt karar bekliyor
+          {total.n > rows.length ? ` — en yeni ${rows.length} tanesi gösteriliyor` : ''}.
+        </p>
+      ) : null}
       {rows && rows.length > 0 && (
         <ul className="space-y-3">
           {rows.map((r) => (

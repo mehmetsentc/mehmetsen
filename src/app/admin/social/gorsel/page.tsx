@@ -14,6 +14,8 @@ import { auth } from '@/lib/firebase/auth'
 import { ChevronDown, Download, ImageIcon, Layers, Loader2, RefreshCw, Send, Sparkles } from 'lucide-react'
 import type { CardAspect } from '@/lib/newsCards/newsCardRender'
 import type { NewsCardContent, NewsCardTemplate } from '@/lib/newsCards/newsCardModel'
+import { SocialAdminNav } from '@/components/admin/social/SocialAdminNav'
+import { CMSHeader } from '@/components/admin/CMSHeader'
 
 // ── Kategori renk/isim haritası ─────────────────────────────────────────────
 const CAT_COLOR: Record<string, string> = {
@@ -369,7 +371,10 @@ export default function PostKartiStudioPage() {
   const themeGroups = Array.from(new Map(THEMES.map(t => [t.group, THEMES.filter(tt => tt.group === t.group)])))
 
   return (
-    <div className="flex h-[calc(100vh-7rem)] overflow-hidden">
+    <>
+    <CMSHeader title="Kreatif Stüdyo — Post Kartı" subtitle="Son 48 saatin haberlerinden görsel kart üretimi" />
+    <div className="px-4 pt-4 sm:px-6"><SocialAdminNav /></div>
+    <div className="flex h-[calc(100vh-12rem)] overflow-hidden">
 
       {/* ══ Sol: haber listesi ══════════════════════════════════════════════ */}
       <aside className="flex w-72 shrink-0 flex-col border-r border-[rgb(var(--color-border))]">
@@ -688,5 +693,6 @@ export default function PostKartiStudioPage() {
         </div>
       )}
     </div>
+    </>
   )
 }

@@ -23,8 +23,9 @@ export default function SocialOverviewPage() {
   const [uncertainCount, setUncertainCount] = useState<number | null>(null)
   useEffect(() => {
     let alive = true
-    void socialApi<{ records: unknown[] }>('/api/admin/social/publish-records').then((res) => {
-      if (alive) setUncertainCount(res.ok && Array.isArray(res.data.records) ? res.data.records.length : null)
+    void socialApi<{ records: unknown[]; total?: number }>('/api/admin/social/publish-records').then((res) => {
+      // K43: `total` (ledger count) — not records.length, which is capped at 50.
+      if (alive) setUncertainCount(res.ok ? (typeof res.data.total === 'number' ? res.data.total : Array.isArray(res.data.records) ? res.data.records.length : null) : null)
     })
     return () => {
       alive = false

@@ -45,6 +45,7 @@ import { formatDistanceToNow } from 'date-fns'
 import { tr } from 'date-fns/locale'
 import toast from 'react-hot-toast'
 import { useAuth } from '@/hooks/useAuth'
+import { SocialAdminNav } from '@/components/admin/social/SocialAdminNav'
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 type TabKey = 'post' | 'story'
@@ -1229,11 +1230,12 @@ export default function SocialPage() {
   return (
     <div className="flex min-h-screen flex-col bg-[rgb(var(--color-bg))]">
       <CMSHeader
-        title="Sosyal Medya"
+        title="İçerik Stüdyosu — Paylaşım Masası"
         subtitle="Haber seç → manşet / özet düzenle → platformlara paylaş"
       />
 
       <div className="mx-auto w-full max-w-[1480px] space-y-5 p-5 lg:p-6">
+        <SocialAdminNav />
         {/* Top: tabs + stats */}
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="inline-flex gap-1 rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-1 shadow-sm">

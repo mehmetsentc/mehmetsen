@@ -24,6 +24,7 @@ import { isMediaStudioEnabled } from '@/media-studio/featureFlag'
 import { adminNewsService } from '@/services/adminNewsService'
 import { auth } from '@/lib/firebase/auth'
 import { getCachedStaffScope, scopeHasRight, subscribeStaffScope, type MyStaffScope } from '@/lib/cms/staffScopeClient'
+import { findSocialStudioLocation, isPlannedSection, resolveSocialTabHref, visibleSocialStudioSections, type SocialStudioAccess, type SocialStudioSectionId } from '@/lib/admin/socialStudioNav'
 
 const CATEGORY_ICON_MAP: Record<string, LucideIcon> = {
   trend: Flame,
@@ -112,6 +113,8 @@ interface NavItem {
   matches?: string[]
   /** bu öneklerde etkin sayılmaz (ör. Medya Merkezi, Seslendirme Stüdyosu sayfasında yanmaz) */
   notMatches?: string[]
+  /** Faz 01: Social Studio bölümü — etkinlik tek kaynaktan (socialStudioNav) hesaplanır. */
+  socialSection?: SocialStudioSectionId
 }
 
 interface NavGroup {
@@ -172,22 +175,11 @@ const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    // Faz 01: 14 bölümlük Social Studio menüsü tek kaynaktan (src/lib/admin/socialStudioNav.ts)
+    // üretilir — bkz. buildSocialGroupItems. Eski rotalar değişmedi; yalnız menüdeki yerleri değişti.
     id: 'social',
     label: 'Sosyal Medya',
-    items: [
-      { href: '/admin/hesap-merkezi', label: 'Hesap Merkezi', icon: Inbox, requiredPermissions: ['social:view'], matches: ['/admin/hesap-merkezi'] },
-      { href: '/admin/social/accounts', label: 'Sosyal Hesaplar', icon: Users, requiredPermissions: ['social:view'], exact: true },
-      { href: '/admin/social', label: 'Paylaşım Masası', icon: Send, requiredPermissions: ['social:view'], exact: true },
-      { href: '/admin/social/shares', label: 'Hesaplara Paylaş', icon: Share2, requiredPermissions: ['social:view'], exact: true },
-      { href: '/admin/smm/queue', label: 'Paylaşım Kuyruğu', icon: ListTodo, requiredPermissions: ['social:view'], countKey: 'smmQueue' },
-      { href: '/admin/social/comments', label: 'Yorumlar', icon: MessageSquare, requiredPermissions: ['social:view'], exact: true },
-      { href: '/admin/social/inbox', label: 'Gelen Kutusu', icon: MessagesSquare, requiredPermissions: ['social:view'], exact: true },
-      { href: '/admin/social/overview', label: 'Genel Bakış', icon: BarChart2, requiredPermissions: ['social:view'], exact: true },
-      { href: '/admin/social/network', label: 'İl Ağı', icon: Map, requiredPermissions: ['social:view'], exact: true },
-      { href: '/admin/social/automation', label: 'Otomasyon Kuralları', icon: Zap, requiredPermissions: ['social:view'] },
-      { href: '/admin/social/agent', label: 'Vekil Editör', icon: Bot, requiredPermissions: ['social:view'], exact: true },
-      { href: '/admin/smm', label: 'İl SMM Ajanları', icon: Bot, requiredPermissions: ['social:view'], exact: true },
-    ],
+    items: [],
   },
   {
     id: 'ai',
@@ -269,7 +261,41 @@ function isActive(pathname: string, search: string, href: string, exact = false)
   return pathname === path && search.includes(query)
 }
 
+const SOCIAL_SECTION_ICONS: Record<SocialStudioSectionId, React.ComponentType<{ className?: string }>> = {
+  overview: BarChart2,
+  accounts: Users,
+  content: Send,
+  calendar: Calendar,
+  queue: ListTodo,
+  inbox: MessagesSquare,
+  engagement: MessageSquare,
+  analytics: BarChart3,
+  automation: Zap,
+  creative: Clapperboard,
+  network: Map,
+  team: Shield,
+  health: Activity,
+  settings: Settings,
+}
+
+/** Faz 01: Social Studio bölümleri → menü satırları (bölüm başına tek satır; sekmeler sayfanın üstünde). */
+function buildSocialGroupItems(access: SocialStudioAccess): NavItem[] {
+  const media = isMediaStudioEnabled()
+  return visibleSocialStudioSections(access).map((section) => ({
+    href: resolveSocialTabHref(section.tabs[0].href, media),
+    label: section.label,
+    icon: SOCIAL_SECTION_ICONS[section.id],
+    badge: isPlannedSection(section) ? 'Yakında' : undefined,
+    countKey: section.id === 'queue' ? ('smmQueue' as const) : undefined,
+    socialSection: section.id,
+  }))
+}
+
 function isItemActive(item: NavItem, pathname: string, search: string): boolean {
+  if (item.socialSection) {
+    if (item.socialSection === 'content' && pathname === '/admin/social' && search.includes('panel=')) return false
+    return findSocialStudioLocation(pathname)?.section.id === item.socialSection
+  }
   if ((item.notMatches ?? []).some((m) => pathname === m || pathname.startsWith(`${m}/`))) return false
   return (
     isActive(pathname, search, item.href, item.exact) ||
@@ -383,7 +409,7 @@ export function CMSSidebar() {
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const search = searchParams.toString()
-  const { can, loading: authLoading, user } = useCmsAuth()
+  const { can, isSuperAdmin, loading: authLoading, user } = useCmsAuth()
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
   const [rail, setRail] = useState(false)
   const media = isMediaStudioPath(pathname)
@@ -507,16 +533,12 @@ export function CMSSidebar() {
     () =>
       (staffScope?.scoped ? scopedNavGroups(staffScope) : NAV_GROUPS).map((group) => ({
         ...group,
-        items: group.items
-          .map((item) =>
-            // Reels has one home: inside Medya Stüdyosu when it is on, else the social page
-            item.href === '/admin/social/reels' && isMediaStudioEnabled()
-              ? { ...item, href: '/admin/media-studio/reels', matches: ['/admin/social/reels'] }
-              : item
-          )
-          .filter((item) => !item.requiredPermissions || item.requiredPermissions.some((p) => can(p))),
+        // Social Studio bölümleri izin süzgecinden geçmiş olarak üretilir (sekme izinleri tek kaynakta).
+        items: group.id === 'social'
+          ? buildSocialGroupItems({ can, isSuperAdmin })
+          : group.items.filter((item) => !item.requiredPermissions || item.requiredPermissions.some((p) => can(p))),
       })).filter((group) => group.items.length > 0),
-    [can, staffScope]
+    [can, isSuperAdmin, staffScope]
   )
 
   // ADMIN-UX-1: 1024–1279 px (tablet yatay / küçük laptop) → 72 px ikon çubuğu; 1280+ tam sidebar

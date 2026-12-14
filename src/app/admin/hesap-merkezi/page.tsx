@@ -26,6 +26,7 @@ import {
   type InboxTab,
 } from '@/lib/accountCenter/model'
 import { SocialPlatformPanel } from '@/components/admin/social/SocialPlatformPanel'
+import { SocialAdminNav } from '@/components/admin/social/SocialAdminNav'
 
 // ── API ──────────────────────────────────────────────────────────────────────
 
@@ -198,7 +199,7 @@ export default function HesapMerkeziPage() {
   return (
     <div className="flex min-h-[calc(100dvh-4rem)] flex-col bg-slate-100">
       <CMSHeader
-        title="Hesap Merkezi"
+        title="Hesap Merkezi — Site Hesapları ve Mesajlar"
         subtitle={`${accounts.length} hesap · ${totals.c + totals.m} cevap bekliyor`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
@@ -212,13 +213,17 @@ export default function HesapMerkeziPage() {
         }
       />
 
+      <div className="bg-[rgb(var(--color-bg))] px-4 pt-4 sm:px-6">
+        <SocialAdminNav />
+      </div>
+
       {/* Üst sekme */}
       <div className="flex gap-1 border-b border-slate-200 bg-white px-4 py-2 sm:px-6" role="tablist" aria-label="Hesap merkezi sekmeleri">
         <button role="tab" aria-selected={topTab === 'nahaber'} type="button" onClick={() => setTopTab('nahaber')} className={cn('min-h-[36px] rounded-lg px-4 text-sm font-semibold transition-colors', topTab === 'nahaber' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100')}>
           NaHaber Hesapları
         </button>
         <button role="tab" aria-selected={topTab === 'social'} type="button" onClick={() => setTopTab('social')} className={cn('min-h-[36px] rounded-lg px-4 text-sm font-semibold transition-colors', topTab === 'social' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100')}>
-          Sosyal Platform
+          Sosyal Platform (eski görünüm)
         </button>
       </div>
 

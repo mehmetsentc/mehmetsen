@@ -307,6 +307,21 @@ export async function listOpenUncertain(now: number, max = 50): Promise<OpenUnce
   return out.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, max)
 }
 
+/**
+ * K43 (Faz 01): every counter shows the SAME number. The panel list is capped at 50,
+ * so counters must not use `records.length`. Reads only ids / leaseUntil (field mask),
+ * on demand, up to `cap`; `capped` = there may be more.
+ */
+export async function countOpenUncertain(now: number, cap = 500): Promise<{ count: number; capped: boolean }> {
+  const [unc, pub] = await Promise.all([
+    col().where('status', '==', 'uncertain').select().limit(cap).get(),
+    col().where('status', '==', 'publishing').select('leaseUntil').limit(cap).get(),
+  ])
+  let count = unc.size
+  for (const doc of pub.docs) if (((doc.data() as { leaseUntil?: number }).leaseUntil ?? 0) <= now) count++
+  return { count, capped: unc.size >= cap || pub.size >= cap }
+}
+
 export async function readLedgerById(recordId: string): Promise<LedgerRecord | null> {
   if (!/^[A-Za-z0-9_-]{1,128}__[a-z]+_[0-9A-Za-z_-]{1,64}__(post|story)$/.test(recordId)) return null
   const snap = await col().doc(recordId).get()

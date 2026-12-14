@@ -85,8 +85,10 @@ export function MobileHome() {
         if (!token) return
         const res = await fetch('/api/admin/social/publish-records', { headers: { Authorization: `Bearer ${token}` } })
         if (!res.ok) return
-        const data = (await res.json().catch(() => null)) as { records?: unknown[] } | null
-        if (alive && Array.isArray(data?.records)) setUncertainCount(data!.records!.length)
+        const data = (await res.json().catch(() => null)) as { records?: unknown[]; total?: number } | null
+        // K43: same count as the desk/overview (`total`), not the capped page length.
+        if (alive && typeof data?.total === 'number') setUncertainCount(data.total)
+        else if (alive && Array.isArray(data?.records)) setUncertainCount(data!.records!.length)
       } catch {
         // not a manager / offline
       }

@@ -29,6 +29,7 @@ import { cn } from '@/lib/utils'
 import { formatDistanceToNow } from 'date-fns'
 import { tr } from 'date-fns/locale'
 import { ROUTES } from '@/constants/routes'
+import { SocialAdminNav } from '@/components/admin/social/SocialAdminNav'
 
 type AgentRow = {
   id: string
@@ -307,22 +308,10 @@ export default function SmmNetworkPage() {
 
   return (
     <AdminOsPageShell
-      title="81 İl Sosyal Medya Ağı"
+      title="İl ve Marka Ağı — İl SMM Ajanları"
       subtitle="Haritadan il seç → paylaşılan haberler · City SMM ajanları"
       actions={
         <div className="flex flex-wrap gap-2">
-          <Link
-            href="/admin/social"
-            className="rounded-lg border border-[rgb(var(--color-border))] px-3 py-2 text-xs font-semibold text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]"
-          >
-            Hesaplar
-          </Link>
-          <Link
-            href="/admin/smm/queue"
-            className="rounded-lg border border-[rgb(var(--color-border))] px-3 py-2 text-xs font-semibold text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]"
-          >
-            Kuyruk
-          </Link>
           {(can('agents:manage') || can('ai:configure')) && (
             <button
               type="button"
@@ -336,6 +325,7 @@ export default function SmmNetworkPage() {
         </div>
       }
     >
+      <SocialAdminNav />
       <AdminOsMetricGrid
         items={[
           { label: 'SMM ajan', value: `${active}/81`, tone: active === 81 ? 'ok' : 'warn' },

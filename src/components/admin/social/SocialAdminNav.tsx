@@ -1,72 +1,86 @@
 'use client'
 
+/**
+ * Faz 01 — Social Studio sayfa içi gezinme.
+ *
+ * Sol menü bölümü seçer (Genel Bakış, Hesap Merkezi, …); bu satır yalnız o bölümün
+ * sekmelerini gösterir. Küçük ekranda (sol menü yokken) bölüm seçici de burada çıkar.
+ * Tek kaynak: src/lib/admin/socialStudioNav.ts. Eski URL'ler değişmedi.
+ */
+
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
+import { useMemo } from 'react'
 import { cn } from '@/lib/utils'
+import { useCmsAuth } from '@/hooks/useCmsAuth'
+import { isMediaStudioEnabled } from '@/media-studio/featureFlag'
+import {
+  findSocialStudioLocation,
+  resolveSocialTabHref,
+  tabMatchesPath,
+  visibleSocialStudioSections,
+} from '@/lib/admin/socialStudioNav'
 
-/** Sekmeler mantıksal gruplara ayrılır: aynı işi yapan sayfalar yan yana durur. */
-const GROUPS = [
-  {
-    label: 'Yönetim',
-    tabs: [
-      { href: '/admin/social/overview', label: 'Genel Bakış' },
-      { href: '/admin/social/accounts', label: 'Hesaplar' },
-      { href: '/admin/social/automation', label: 'Otomasyon' },
-      { href: '/admin/social/agent', label: 'Vekil Editör' },
-    ],
-  },
-  {
-    label: 'Yayın ve etkileşim',
-    tabs: [
-      { href: '/admin/social/shares', label: 'Paylaşımlar' },
-      { href: '/admin/social/comments', label: 'Yorumlar' },
-      { href: '/admin/social/inbox', label: 'Gelen kutusu' },
-    ],
-  },
-  {
-    label: 'Stüdyolar',
-    tabs: [
-      { href: '/admin/social/gorsel', label: 'Post Kartı' },
-      { href: '/admin/social/reels', label: 'Reels' },
-      { href: '/admin/social/studio', label: 'Video Stüdyosu' },
-      { href: '/admin/social/sound', label: 'İl Ses ve Renk' },
-    ],
-  },
-  {
-    label: 'İller',
-    tabs: [
-      { href: '/admin/social/network', label: 'İl Ağı' },
-      { href: '/admin/social/places', label: 'Konumlar' },
-    ],
-  },
-] as const
-
-/** Sosyal medya yönetimi sekmeleri (merkez / il yöneticisi). */
 export function SocialAdminNav() {
-  const path = usePathname()
+  const pathname = usePathname() ?? ''
+  const router = useRouter()
+  const { can, isSuperAdmin } = useCmsAuth()
+  const media = isMediaStudioEnabled()
+
+  const sections = useMemo(() => visibleSocialStudioSections({ can, isSuperAdmin }), [can, isSuperAdmin])
+  const location = findSocialStudioLocation(pathname)
+  const current = sections.find((s) => s.id === location?.section.id) ?? null
+
   return (
-    <nav className="mb-4 flex items-end gap-1 overflow-x-auto border-b border-[rgb(var(--color-border))]" aria-label="Sosyal medya yönetimi">
-      {GROUPS.map((g, gi) => (
-        <div key={g.label} className={cn('flex shrink-0 items-end gap-1', gi > 0 && 'ml-2 border-l border-[rgb(var(--color-border))] pl-2')}>
-          {g.tabs.map((t) => (
-            <Link
-              key={t.href}
-              href={t.href}
-              aria-current={path === t.href ? 'page' : undefined}
-              title={`${g.label} · ${t.label}`}
-              className={cn(
-                'whitespace-nowrap border-b-2 px-2.5 py-2 text-sm font-semibold',
-                path === t.href ? 'border-blue-600 text-[rgb(var(--color-text))]' : 'border-transparent text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]',
-              )}
-            >
-              {t.label}
-            </Link>
+    <nav className="mb-4" aria-label="Social Studio">
+      {/* Küçük ekran: bölüm seçici (sol menü bu genişlikte görünmez) */}
+      <div className="mb-2 lg:hidden">
+        <label className="sr-only" htmlFor="social-studio-section">Social Studio bölümü</label>
+        <select
+          id="social-studio-section"
+          value={current?.id ?? ''}
+          onChange={(e) => {
+            const next = sections.find((s) => s.id === e.target.value)
+            if (next) router.push(resolveSocialTabHref(next.tabs[0].href, media))
+          }}
+          className="w-full rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-2 text-sm font-semibold text-[rgb(var(--color-text))]"
+        >
+          {current ? null : <option value="">Bölüm seçin…</option>}
+          {sections.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.label}
+              {s.tabs.every((t) => t.planned) ? ' (yakında)' : ''}
+            </option>
           ))}
+        </select>
+      </div>
+
+      {current && current.tabs.length > 1 ? (
+        <div className="flex items-end gap-1 overflow-x-auto border-b border-[rgb(var(--color-border))]" role="tablist" aria-label={current.label}>
+          {current.tabs.map((t) => {
+            const active = tabMatchesPath(t, pathname) || (t.href === '/admin/social/reels' && pathname.startsWith('/admin/media-studio/reels'))
+            return (
+              <Link
+                key={t.href}
+                href={resolveSocialTabHref(t.href, media)}
+                role="tab"
+                aria-selected={active}
+                aria-current={active ? 'page' : undefined}
+                className={cn(
+                  'whitespace-nowrap border-b-2 px-3 py-2 text-sm font-semibold',
+                  active
+                    ? 'border-[rgb(var(--color-brand))] text-[rgb(var(--color-text))]'
+                    : 'border-transparent text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]',
+                )}
+              >
+                {t.label}
+              </Link>
+            )
+          })}
         </div>
-      ))}
-      <Link href="/admin/social" className="ml-auto shrink-0 whitespace-nowrap px-3 py-2 text-xs text-[rgb(var(--color-muted))] underline">
-        Haber paylaşım masası
-      </Link>
+      ) : (
+        <div className="border-b border-[rgb(var(--color-border))]" aria-hidden />
+      )}
     </nav>
   )
 }

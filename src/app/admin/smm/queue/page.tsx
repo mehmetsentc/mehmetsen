@@ -1,7 +1,6 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import Link from 'next/link'
 import { format } from 'date-fns'
 import {
   AdminOsEmptyState,
@@ -9,6 +8,7 @@ import {
   AdminOsPageShell,
 } from '@/components/admin/os/AdminOsPageShell'
 import { auth } from '@/lib/firebase/auth'
+import { SocialAdminNav } from '@/components/admin/social/SocialAdminNav'
 
 type QueueItem = {
   id: string
@@ -55,19 +55,10 @@ export default function SmmQueuePage() {
 
   return (
     <AdminOsPageShell
-      title="SMM Paylaşım Kuyruğu"
-      subtitle="Idempotent publish · retry · dead-letter — smmQueue koleksiyonu"
-      actions={
-        <div className="flex gap-2">
-          <Link href="/admin/social/automation" className="rounded-lg border border-[rgb(var(--color-border))] px-3 py-2 text-xs font-semibold">
-            Otomasyon kuralları
-          </Link>
-          <Link href="/admin/social" className="rounded-lg border border-[rgb(var(--color-border))] px-3 py-2 text-xs font-semibold">
-            Sosyal hesaplar
-          </Link>
-        </div>
-      }
+      title="Yayın Kuyruğu"
+      subtitle="Eski yol (smmQueue) paylaşımları: bekleyen, yayınlanan, başarısız"
     >
+      <SocialAdminNav />
       <AdminOsMetricGrid
         items={[
           { label: 'Kuyruk', value: loading ? '…' : String(counts.queued), tone: 'warn' },
