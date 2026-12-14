@@ -1,5 +1,15 @@
 # Social Studio — Değişiklik Günlüğü
 
+## 2026-12-15 — Faz 01 (Admin UI)
+
+- K40: gelen kutusu AI aktarımı sunucu tarafında sınırlandı (DM kapalı, yorum yalnız editör, gemini, maskeleme).
+- Tek kaynaklı gezinme (14 bölüm, sekme başına yetki, K13).
+- Yeni: Yayın Takvimi, Yayın Geçmişi, Belirsiz Yayınlar, Ekip, Ayarlar, Analiz notu, Sistem Sağlığı ve Uyum.
+- Genel Bakış operasyon panosu; K43 tek sayaç.
+- Hesap Merkezi: Tablo/Kart, gruplama, Yetenekler sekmesi.
+- Reels şablon galerisi sadeleşti.
+- Özellik dalı `b1c18c4`; canlı `e3d8bfb` (yayın onay bekliyor).
+
 ## 2026-12-14 — Faz 04A.1 (finalization + production)
 
 - Canlı `d5f4220` → `e3d8bfb` (fast-forward; Coolify Success).

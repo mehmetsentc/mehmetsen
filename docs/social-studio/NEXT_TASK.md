@@ -1,5 +1,11 @@
 # Sonraki Görev
 
+**Durum (15 Ara 2026):**
+- Faz 01 kodu hazır: `b1c18c4` (özellik dalı). Sonuç: READY WITH LIMITATIONS ([rapor](reports/PHASE-01.md)).
+- Bekleyen: canlı dala fast-forward gönderim onayı → Coolify yayını → Chrome E2E (masaüstü/tablet/mobil, açık/koyu) ve "sonra" ekran görüntüleri.
+- Faz 02 otomatik başlatılmadı.
+
+
 **Durum (14 Ara 2026):**
 - Faz 04A.1 tamamlandı. Canlı commit: `e3d8bfb`.
 - Sonuç: READY WITH LIMITATIONS ([rapor](reports/PHASE-04A.1.md)).
