@@ -1,127 +1,117 @@
-# Faz 00 — Sistem Denetimi Raporu
+# Faz 00 — Tam Sistem Denetimi ve Social Studio Ana Planı
 
-## Faz bilgileri
+## 1. Faz bilgileri
 
 | | |
 |---|---|
-| Faz | 00 — Sistem denetimi |
+| Faz | 00 — Full System Audit & Social Studio Master Plan (genişletilmiş ikinci tur) |
 | Tarih | 14 Ara 2026 |
-| Başlangıç durumu | Social Studio belgesi yok; sosyal modüller canlıda çalışıyor |
-| Son durum | Denetim tamamlandı, `docs/social-studio/` oluşturuldu |
-| Branch | `claude/nahaber-social-studio-32cc1c` (worktree), taban `8b77afd` |
-| Commit SHA | Belgeler yerel commit'te (push yok); SHA commit mesajında/`git log`'da |
-| Deployment URL | Yok |
-| Production değişikliği | **Hayır** — kod, veritabanı, platform ayarı değişmedi |
+| Dal / commit | `claude/nahaber-social-studio-32cc1c`, taban `1744ccc` (Faz 00.1 dahil, canlıda değil) |
+| Tür | Salt okunur denetim + belge. Uygulama kodu, veritabanı, platform ayarı, hesap bağlantısı değiştirilmedi |
+| Production deploy | Yok |
 
-## Tamamlanan işlemler
+## 2. Tamamlanan işler
 
-1. Depo ve dal durumu doğrulandı (temiz, `8b77afd`).
-2. Sosyal medya admin arayüzü envanteri (rotalar, menüler, tekrarlar, tasarım sistemi, yetki) — [CURRENT_STATE](../CURRENT_STATE.md) §4.
-3. Sosyal backend envanteri (veri modeli, OAuth, token güvenliği, kuyruk, idempotency, tenancy, testler) — [ARCHITECTURE](../ARCHITECTURE.md), [SECURITY](../SECURITY.md).
-4. Canlı CMS salt okunur incelemesi; hesap sayısı doğrulandı.
-5. Meta Developer, Business Settings, TikTok Developer, X Developer Console salt okunur incelemesi.
-6. TypeScript ve sosyal test süiti çalıştırıldı (taban çizgisi).
-7. 11 kalıcı belge + bu rapor + kanıt dizini.
+- **A. Ortam:** depo/dal/SHA, sürümler, veri katmanları, sunucu mimarisi, tarayıcı ve MCP bağlantıları → CURRENT_STATE §7.
+- **B. CMS modülleri:** 16 modül + 2 ek sayfa canlıda tek tek incelendi, 21 ekran görüntüsü → [ADMIN_REDESIGN.md](../ADMIN_REDESIGN.md) §1. 65 hesap doğrulandı.
+- **C. Kod denetimi:** 25 başlık, dosya + satır numaralı → [CODE_AUDIT.md](../CODE_AUDIT.md). En kritik bulgu (S12) kendim de kodda doğruladım.
+- **D. Meta:** uygulama, mod, BV, Tech Provider, App Review geçmişi, izin başına erişim ve çağrı sayıları, FB Login redirect, IG webhook, Threads ayarları, Privacy/Terms/Deletion URL'leri, roller → [META_APPROVAL_STATUS.md](../META_APPROVAL_STATUS.md).
+- **E. TikTok ve X:** iki portal salt okunur incelendi; resmî belgeler araştırması → CURRENT_STATE §8, [research/PLATFORM_API_SUPPORT.md](../research/PLATFORM_API_SUPPORT.md).
+- **F. Rakip analizi:** 8 ürün, yalnız herkese açık kaynaklar → [COMPETITOR_ANALYSIS.md](../COMPETITOR_ANALYSIS.md).
+- **G. Admin yeniden yapılandırma:** birleştir/koru/geliştir/tekrar analizi, yeni navigasyon, 10 wireframe → [ADMIN_REDESIGN.md](../ADMIN_REDESIGN.md) §2–4.
+- **H. Yetenek matrisi:** 6 platform, kod ve platform ayrı sütun → [PLATFORM_CAPABILITIES.md](../PLATFORM_CAPABILITIES.md).
+- **I. Mimari plan:** 19 başlık, her biri için "yeniden yazma gerekli mi / neden" → [ARCHITECTURE.md](../ARCHITECTURE.md) "Mimari geliştirme planı".
+- **J. Belgeler:** MASTER_PLAN, CURRENT_STATE, ARCHITECTURE, PLATFORM_CAPABILITIES, META_APPROVAL_STATUS, KNOWN_ISSUES (K17–K29 eklendi), SECURITY (S12–S15 eklendi), NEXT_TASK, CHANGELOG ve bu rapor güncellendi.
 
-## Değiştirilen dosyalar
+## 3. Değişen dosyalar (yalnız `docs/social-studio/`)
 
-Yalnız yeni belge dosyaları (`docs/social-studio/**`). Uygulama kodu değişmedi.
+Yeni: `ADMIN_REDESIGN.md`, `CODE_AUDIT.md`, `COMPETITOR_ANALYSIS.md`, `research/PLATFORM_API_SUPPORT.md`, `evidence/phase-00/cms-01…cms-21`, `dev-01…dev-03`.
+Güncellenen: `CURRENT_STATE.md`, `ARCHITECTURE.md`, `PLATFORM_CAPABILITIES.md`, `META_APPROVAL_STATUS.md`, `KNOWN_ISSUES.md`, `SECURITY.md`, `MASTER_PLAN.md`, `NEXT_TASK.md`, `CHANGELOG.md`, `reports/PHASE-00.md`.
+`src/` altında değişiklik yok.
 
-## Tarayıcı üzerinden yapılan işlemler (Chrome, kullanıcının oturumu)
+## 4. Tarayıcı işlemleri
 
-| Sayfa | İşlem | Sonuç |
-|---|---|---|
-| `/admin/social` (Paylaşım Masası) | Okuma, menü bağlantıları çıkarıldı | 12 öğeli Sosyal Medya menüsü |
-| `/admin/social/accounts` | Okuma; platform/sahiplik/kapsam filtreleri (yalnız istemci filtresi, kayıt yok) | 65 hesap: IG 60, TikTok 2, FB 1, Threads 1, YT 1 |
-| `/admin/social/overview` | Okuma, ekran görüntüsü | 64 hazır, 1 işlem gerekli, 0 açık kural, son 24 sa 14 yayın, 0 belirsiz; konsol hatası yok |
-| `/admin/smm/queue` | Okuma | 0 kuyrukta, 69 yayınlandı, 3 başarısız (son kayıt 24.11) |
-| `/admin/social/automation` | Okuma | 0 açık kural, tick 14/12 15:45 çalıştı, token kontrolü 0 sorun |
-| `/admin/social/inbox`, `/comments`, `/shares`, `/admin/smm` | Okuma | Gelen kutusu boş, onay bekleyen yorum 0, 81/81 il SMM ajanı aktif |
-| `/admin/system-health` | Okuma | 5 sağlıklı, 1 uyarı (Cron UNKNOWN) |
-| developers.facebook.com | Uygulama listesi, NaHaber panosu, Instagram use case izinleri | Bkz. META_APPROVAL_STATUS |
-| business.facebook.com Güvenlik Merkezi | Okuma | Business Verification: Doğrulandı (12 Kas 2026) |
-| developers.tiktok.com | Uygulama listesi | NaHaber, AIpostBee (KSD Organizasyon) |
-| console.x.com | Pano | Bakiye ≈ $9,98, 2 uygulama; satın alma/auto-recharge yapılmadı |
+Tümü Claude in Chrome ile, kullanıcının mevcut oturumlarında, salt okunur:
+- `www.nahaber.com/admin/*` — 18 sayfa açıldı, okundu, ekran görüntüsü alındı. Hiçbir kayıt/ayar butonuna basılmadı, onay penceresi tetiklenmedi.
+- `developers.facebook.com` — NaHaber uygulamasının pano, ayarlar, kullanım durumları, izinler, App Review, roller sayfaları.
+- `developers.tiktok.com` — uygulama listesi, NaHaber (Production taslağı + Sandbox), AIpostBee sayfaları. Sandbox görünümüne geçildi, hiçbir şey kaydedilmedi ("Apply changes" kullanılmadı).
+- `console.x.com` — pano ve OnyediTivi uygulama anahtar sayfası. Kredi satın alınmadı, otomatik yükleme açılmadı, anahtar oluşturulmadı/yenilenmedi.
+- Sırlar (client secret, consumer key, tokenlar) okunmadı ve yazılmadı; sayfa metinleri çekilirken e-posta ve uzun anahtar desenleri maskelendi.
 
-Ayar değişikliği: **yok**. Ekran görüntüsü: `evidence/phase-00/cms-social-overview-2026-12-14.jpg` (kişisel mesaj/token içermez). Not: hesap API'si (`/api/social/accounts`) çerezle 401 verdi; yetkilendirme tokenı çıkarılmadı, sayılar UI filtreleriyle alındı.
+## 5. Platform izinleri (özet)
 
-## Platform izinleri
-
-- **Onaylanmış (Advanced Access):** yok.
-- **Standard Access ("Ready for testing"):** instagram_business_basic, instagram_business_content_publish, instagram_business_manage_comments/messages/insights, instagram_basic, instagram_manage_comments/messages, pages_show_list, pages_read_engagement, business_management, public_profile; Human Agent ve Instagram Public Content Access özellikleri.
-- **Bekleyen:** yok (başvuru yapılmamış).
-- **Eksik:** Advanced Access (tüm izinler), Tech Provider statüsü; Threads/Pages/Messenger use case izinlerinin ayrıntısı bu fazda açılmadı.
-- **Desteklenmeyen (kodda):** WhatsApp, LinkedIn, Pinterest; FB carousel/düz video; Threads carousel.
-- **Doğrulanamayan:** Privacy Policy/Data Deletion URL'leri, redirect URI listesi, TikTok uygulama audit durumu, X uygulama erişim seviyesi.
-
-## Veritabanı
-
-Migration yok, değişiklik yok, veri kaybı riski yok. Geri dönüş gerekmez.
-
-## Test sonuçları
-
-| Komut | Sonuç |
+| Platform | Durum |
 |---|---|
-| `../../../node_modules/.bin/tsc -p tsconfig.json --noEmit --incremental false` | **54 hata** (çıkış 2). 46'sı TS2307 eksik modül (`@napi-rs/canvas` 38, `ffmpeg-static` 7, `@anthropic-ai/sdk` 1 — ana checkout `node_modules` eksik, kod hatası değil); 8'i önceden var olan test/tip hataları (KNOWN_ISSUES). Sosyal kodda tip hatası yok. |
-| `vitest run` — sosyal süit (`src/lib/social/**`, `src/services/social/**`, `src/components/admin/social/**`, `src/app/api/admin/social/**`, `src/lib/accountCenter/**`; geçici config, sonra silindi) | **53 dosya: 51 geçti, 2 yüklenemedi; 579/579 test geçti.** Yüklenemeyen: `newsVideo.test.ts` (`@anthropic-ai/sdk` yok), `reels/branding/route.test.ts` (`@napi-rs/canvas` yok) — ortam sorunu. |
-| Build | Çalıştırılmadı (salt okunur faz; ortamda eksik paketler var) — NOT TESTED |
-| Browser test | Manuel salt okunur inceleme yapıldı; otomatik UI testi yok |
-| Yeni hata | Yok (kod değişmedi) |
+| Meta (FB/IG/Threads/Messenger) | BV ✅, Live ✅, App Review hiç gönderilmemiş, tüm izinler Standard ("Ready for testing"), Tech Provider değil, 62 tester |
+| WhatsApp | Kullanım durumu yok |
+| TikTok | Production taslak; canlı bağlantılar Sandbox ile (2 hedef kullanıcı) |
+| X | Kullandıkça öde, Development uygulaması, tek hesap tokenı |
 
-Tüm testler mock/fake Firestore ile çalışır (`accounts/testing/fakeFirestore.ts`); gerçek API testi yapılmadı.
+## 6. Veritabanı
 
-## Güvenlik
+Okuma/yazma yapılmadı. Şema bilgisi koddan: [CODE_AUDIT.md](../CODE_AUDIT.md) §1. Migration yok.
 
-- Tespit edilen riskler: S1–S10 ([SECURITY.md](../SECURITY.md)). En önemlileri: düz metin eski tokenlar, eski BYO OAuth state zayıflığı, `?secret=` kabulü, X'in defter dışı olması, tenant katmanı yokluğu.
-- Çözülen: yok (denetim fazı).
-- Kalan: hepsi; faz eşlemesi SECURITY.md'de.
+## 7. Test sonuçları
 
-## Mevcut hesapların durumu
-
-| | |
+| Test | Sonuç |
 |---|---|
-| Faz öncesi hesap sayısı | 65 |
-| Faz sonrası hesap sayısı | 65 |
-| Bağlantı kaybı | Yok (faz kaynaklı). 1 TikTok hesabı zaten "yeniden bağla" durumunda |
-| Token durumu | Süresi dolmuş 0, yenileme penceresinde 0 (14/12 15:45 kontrolü) |
-| Yayın sistemi | Çalışıyor (son 24 sa 14 yayın); otomasyon kuralları kapalı |
+| Bu turda otomatik test | **NOT TESTED** — yalnız belge değişikliği; kod değişmedi |
+| Faz 00.1 (önceki tur, aynı commit tabanı) | vitest sosyal + cron: 597/597 geçti (2 dosya bağımlılık eksikliğinden yüklenemedi); tsc 54 hata = taban, yeni hata yok |
+| Canlı webhook GET doğrulaması | 403 (verify token env eksik — K20) |
+| Privacy / Terms / Deletion URL | HTTP 200 (üçü de) |
 
-## Maliyet
+## 8. Güvenlik
 
-Yeni altyapı maliyeti yok; API kullanım maliyeti yok; yeni abonelik gereksinimi yok.
+Yeni tespitler (SECURITY.md):
+- **S12 (yüksek):** `author`/`video_editor` rolünün `ai:use` izniyle GET üzerinden gerçek Facebook paylaşımı ve yayın döngüsü tetiklenebiliyor (`newsroomAuth.ts:51-54`, `test-facebook/route.ts:45-47`). Kodda doğrulandı, canlıda denenmedi.
+- S4 genişledi: `/api/admin/social/token` da düz metin yazıyor; `update-token` timing-safe değil ve denetimsiz.
+- S13 denetim kaydı boşlukları, S14 AAD yok, S15 `===` sır karşılaştırmaları ve çerez temizliği.
+- S11 (sızmış cron sırrı) rotasyonu hâlâ kullanıcı onayı bekliyor.
+Raporlarda ve ekran görüntülerinde sır, token, kişisel mesaj içeriği yok.
 
-## Engeller
+## 9. Hesap durumu
 
-- Meta App Review/Tech Provider: kullanıcı onayı ve Meta incelemesi gerektirir (Faz 04).
-- Ana checkout'ta eksik npm paketleri tam tsc/build doğrulamasını engelliyor (`npm ci` ana checkout'ta, kullanıcının commit edilmemiş değişiklikleri korunarak yapılmalı).
-- Referans ürün incelemesi bu fazda yapılmadı (Faz 01'e taşındı).
-- Coolify/Hetzner/Cloudflare/Neon/Firebase panelleri bu fazda açılmadı; altyapı bilgisi proje hafızası + canlı tick kanıtına dayanıyor.
+65 hesap (IG 60, TikTok 2, FB 1, Threads 1, YouTube 1); 64 hazır, 1 yeniden bağlanmalı (TikTok "Haber | Türkiye'nin Gündemi"). Hiçbir hesabın bağlantısı kesilmedi, hiçbir hesapta paylaşım yapılmadı.
 
-## Kabul kriterleri
+## 10. Maliyet
 
-| Kriter | Sonuç |
+Bu fazda ücretli işlem yok. Gözlenen: X kredisi ≈ $9,98 (30 günde 0 ücretli gönderi). TTS kotaları Reels ekranında (Standard 2,9 M, WaveNet 2,84 M, Chirp3HD 55 bin karakter kalan). AI token kullanımı ölçülmüyor.
+
+## 11. Engeller
+
+1. Meta App Review hiç gönderilmemiş → dış müşteriler bağlanamaz (tester zorunluluğu).
+2. Data Deletion callback ve Threads Uninstall/Delete callback yok → App Review ön koşulu.
+3. Webhook verify token env eksik → DM/yorum webhook'ları çalışmıyor.
+4. TikTok Production uygulaması boş/taslak; audit yok.
+5. Data Use Checkup durumu panelde bulunamadı (UNKNOWN).
+6. Faz 00.1 ve Graph sürüm yükseltmesi canlıda değil (son tarih 21 Oca 2027).
+
+## 12. Kabul kriterleri
+
+| Kriter | Durum |
 |---|---|
-| Aktif dal/commit doğrulandı | PASS |
-| Sosyal hesap sayısı canlıda doğrulandı | PASS (65) |
-| Sosyal UI modülleri ve tekrarlar envanterlendi | PASS |
-| Backend veri modeli, OAuth, kuyruk, idempotency belgelendi | PASS |
-| Platform ID'lerinin string tutulduğu doğrulandı | PASS (kod incelemesi) |
-| Meta Business Verification / App Mode / App Review ayrımı yapıldı | PASS |
-| Tester zorunluluğunun nedeni tespit edildi | PASS |
-| Privacy/Data Deletion/Redirect URI kontrolü | NOT TESTED |
-| Threads/Pages/Messenger izin ayrıntısı | NOT TESTED |
-| TikTok/X uygulama izin/audit ayrıntısı | NOT TESTED |
-| Referans uygulama incelemesi | NOT TESTED |
-| Altyapı panelleri (Coolify, Hetzner, Cloudflare, Neon, Firebase) | NOT TESTED |
-| Sosyal test süiti çalıştırıldı | PASS (579/579; 2 dosya ortam nedeniyle BLOCKED) |
-| TypeScript | FAIL (önceden var olan + ortam hataları; sosyal kodda hata yok) |
-| docs/social-studio belge seti | PASS |
-| Production'a dokunulmadı | PASS |
+| A. Ortam bilgileri (sırsız) | PASS |
+| B. 16 CMS modülü incelendi + ekran görüntüsü | PASS |
+| B. 65 hesap doğrulandı, bağlantı kesilmedi | PASS |
+| C. Kod denetimi, dosya + satır numarası | PASS |
+| D. Meta: mod, BV, Tech Provider, App Review, izinler, Standard/Advanced, redirect, webhook, Privacy/Deletion/Terms | PASS |
+| D. Data Use Checkup | NOT TESTED (panelde bulunamadı) |
+| D. Ayar değişikliği yapılmadı | PASS |
+| E. TikTok: durum, ürünler, kapsamlar, redirect, review | PASS |
+| E. X: durum, erişim, OAuth anahtar türleri, kredi | PASS |
+| E. X: callback URL / User authentication settings ayrıntısı | NOT TESTED (Settings sekmesi açılmadı) |
+| E. Resmî belgelerle doğrulama, doğrulanamayan UNKNOWN | PASS |
+| F. 8 rakip, uydurma yok, erişilemeyenler belirtilmiş | PASS |
+| G. Birleştirme planı + 10 wireframe | PASS |
+| H. 6 platform yetenek matrisi, kod/platform ayrı | PASS |
+| I. Mimari plan, yeniden yazma gerekçeleri | PASS |
+| J. Belgeler ve rapor | PASS |
+| Production'da değişiklik yok, commit yalnız lokal | PASS |
 
-## Nihai durum
+## 13. Son durum
 
-**READY WITH LIMITATIONS**
+**READY WITH LIMITATIONS** — denetim tamam; Data Use Checkup ve X callback ayarı doğrulanamadı. S12 acil güvenlik düzeltmesi gerektiriyor.
 
-## Sonraki faz önerisi
+## 14. Sonraki faz önerisi
 
-Bkz. [NEXT_TASK.md](../NEXT_TASK.md). Önce kullanıcı kararı: "Faz 00.1 Kritik bakım" (Graph API v21 → güncel sürüm, eski OAuth/secret düzeltmeleri) eklensin mi; ardından Faz 01 (admin paneli + navigasyon + referans ürün incelemesi). Otomatik başlatılmadı.
+Önce **Faz 00.2 — Acil güvenlik düzeltmesi** (küçük, lokal): yayın yapan rotalarda GET'i kaldırmak ve `ai:use` iznini yayın için kabul etmemek (S12); `update-token`/`token` düz metin yazımını kapatmak (S4); kalan `===` sır karşılaştırmaları (S15); Paylaşım Kuyruğu sıralı sorgu (K3); belirsiz sayacının tek kaynaktan okunması (K17). Ardından Faz 01 (admin paneli ve navigasyon, ADMIN_REDESIGN.md planı). Ayrıntı: [NEXT_TASK.md](../NEXT_TASK.md).

@@ -6,7 +6,7 @@
 |---|---|---|---|
 | K1 | ~~Meta Graph API `v21.0` (21 Oca 2027'de sona eriyor)~~ → **v25.0 (Faz 00.1, lokal)**. Canlıya alınması 21 Oca 2027'den önce şart. | `src/lib/social/graphConfig.ts` | **Yüksek — deploy onayı bekliyor** |
 | K2 | İki paralel yayın sistemi: eski Onyeditivi (env + `config/*` tokenları, `/api/cron/social`, haber belgesindeki bayraklar) ve hesap bazlı yeni sistem (defter + `smmQueue`). `legacyLock` ile köprülü. | Backend denetimi | Yüksek |
-| K3 | `/admin/smm/queue` "Paylaşım Kuyruğu" ekranı son kaydı 24.11 gösteriyor; Overview "son 24 saat 14 yayın" diyor. Ekran farklı bir kaynağı (Newsroom OS `smm-queue`) gösteriyor olabilir → kullanıcı yanıltıcı. | Canlı ekranlar | Orta |
+| K3 | `/admin/smm/queue` "Paylaşım Kuyruğu" ekranı son kaydı 24.11 gösteriyor (toplam 100'de kesik). **Kök neden:** `services/newsroomOs/smmQueueService.ts:27` sıralamasız `limit(150)` okuyup bellekte sıralıyor → belge kimliği sırasına göre eski alt küme. | Canlı ekranlar | Orta |
 | K4 | Kuyrukta eski hata: `ENOENT /var/task/src/lib/reels/assets/audio/broadcast/outro-soft.wav` (Vercel dönemi, 22–23 Kas). Hetzner'da tekrarlanıp tekrarlanmadığı doğrulanmadı. | `/admin/smm/queue` | Düşük |
 | K5 | TikTok "Haber \| Türkiye'nin Gündemi" hesabı yeniden bağlanmalı. | `/admin/social/overview` | Orta (kullanıcı işlemi) |
 | K6 | 60 IG hesabının çoğunda "Yorum/beğeni izni eksik" ve "kontrol edilmedi". | `/admin/social/accounts` | Orta |
@@ -20,6 +20,19 @@
 | K14 | `/api/health` `version` alanı canlı commit'i göstermiyor (`3c88434`). | curl | Düşük |
 | K15 | Tüm otomasyon/token/etkileşim/gelen kutusu işi tek 5 dk tick'te, tick başına 3 yayın → ölçek sınırı. | `automation/worker.ts` | Faz 17 |
 | K16 | Yetim bileşenler: `StoryVideoStudio.tsx`, `ReelsStudioPanel.tsx`. | UI denetimi | Düşük |
+| K17 | **Belirsiz sayacı tutarsız:** Genel Bakış "Belirsiz sonuç 0", Paylaşım Masası aynı anda 46 belirsiz Instagram kaydı (3–14 Ara, "platform sunucu hatası") listeliyor. İki ekran farklı kaynak okuyor. | cms-01, cms-03 | Yüksek |
+| K18 | Eski yol otomasyonları AÇIK (Otomatik Post — yalnız Çanakkale, Otomatik Hikâye, Yayında anlık) ama Otomasyon/Genel Bakış "0 kural" gösteriyor → kullanıcı otomasyon kapalı sanabilir. | cms-03, cms-09 | Yüksek |
+| K19 | Otomasyon ekranı: "Çalışanın son değerlendirmesi 24/11 23:10" — bir alt süreç 20 gündür değerlendirme yazmıyor (tick çalışıyor). | cms-20 | Orta |
+| K20 | Meta webhook verify token eksik/kısa (CMS uyarısı); 61 hesapta DM aboneliği kapalı, 63 hesapta mesaj izni yok, 62 hesapta yorum izni yok. | cms-19 | Orta |
+| K21 | Meta webhook yalnız `entry.messaging` işliyor; `entry.changes` (yorum, mention) yok sayılıyor (`inbox/store.ts:448-450`). Yorumlar yalnız 7 günlük polling. | CODE_AUDIT §16–18 | Orta |
+| K22 | os-ops'tan eklenen kuyruk kayıtları `kind` alanı olmadan yazılıyor (`smmQueueService.ts:41-55`); worker yalnız `account_automation | scheduled_share` alıyor → hiç işlenmiyor. | CODE_AUDIT §25 | Orta |
+| K23 | Token yenileme açlığı: süresi dolmuş hesaplar durum filtresiz `limit(10)` ile okunuyor (`tokenRefresh.ts:65`); 10+ kalıcı kopuk hesap varsa yeni dolanlar işaretlenmez. | CODE_AUDIT §8 | Orta |
+| K24 | X paylaşımı yayın defteri dışında ve varsayılan açık; mükerrer koruma transaksiyonsuz `twitterTweetId` kontrolü (`publishOneSocial.ts:623-628`). | CODE_AUDIT §12 | Orta |
+| K25 | Sayfa yerleşimi tutarsız: Kuyruk (SocialAdminNav yok), Post Kartı (üst bar yok), Reels (menü daralmış). | cms-05, cms-11, cms-12 | Faz 01 |
+| K26 | Reels sayfası ağır: 6937 DOM düğümü, 553 buton. | Canlı ölçüm | Düşük |
+| K27 | Threads Uninstall/Delete callback URL'leri boş; Meta Data Deletion signed-request callback kodda yok. | Meta paneli + kod | Yüksek (App Review ön koşulu) |
+| K28 | TikTok canlıda Sandbox ("NaHaber Test", 2 hedef kullanıcı) ile çalışıyor; Production uygulaması taslak, ürün/kapsam yok, incelemeye gönderilmemiş. | TikTok portalı | Faz 09 |
+| K29 | Sayfaya bağlı Instagram (`facebook_login`) için yeni bağlantı yolu yok (`flows.ts:83`); bir seçim oturumu tek Facebook sayfası bağlıyor (`connectSessions.ts:183`). | CODE_AUDIT §9 | Düşük |
 
 ## Ortam (geliştirme) sorunları
 

@@ -1,6 +1,6 @@
 # NaHaber Social Studio — Mevcut Durum
 
-> Son güncelleme: 14 Ara 2026 (Faz 00 denetimi). Kaynak: kod incelemesi (`8b77afd`), canlı CMS (salt okunur, süper admin oturumu), Meta / TikTok / X geliştirici panelleri (salt okunur).
+> Son güncelleme: 14 Ara 2026 (Faz 00 genişletilmiş denetimi, ~16:10–17:30). Kaynak: kod incelemesi (`1744ccc`), canlı CMS (salt okunur, süper admin oturumu), Meta / TikTok / X geliştirici panelleri (salt okunur).
 > Ayrıntılı kanıt ve test çıktıları: [reports/PHASE-00.md](reports/PHASE-00.md), [reports/PHASE-00.1.md](reports/PHASE-00.1.md).
 >
 > **Faz 00.1 (lokal, canlıda değil):** Graph API v25.0, güçlendirilmiş BYO Facebook OAuth state, cron sırrı yalnız başlıkta.
@@ -32,8 +32,9 @@
 | Yayına hazır | 64 |
 | İşlem gerekli | 1 — "Haber \| Türkiye'nin Gündemi" (TikTok, Merkez) **yeniden bağlanmalı** |
 | Açık otomasyon kuralı | 0 |
-| Son 24 saat yayın | 14 |
-| Belirsiz sonuç | 0 |
+| Son 24 saat yayın | 15 (16:10) |
+| Belirsiz sonuç | Genel Bakış **0**, ama Paylaşım Masası **46** belirsiz IG kaydı listeliyor (K17) |
+| İl Ağı | 43/81 ilde bağlı hesap, 43 yayına hazır, 0 otomasyon, 45 il hesabı |
 | IG hesaplarının çoğunda | "Yorum/beğeni izni eksik" ve "kontrol edilmedi" (bağlantı kontrolü yapılmamış) |
 
 ## 3. Platform yetenekleri (kodda)
@@ -41,7 +42,7 @@
 | Platform | Bağlantı | Yayın | Okuma / etkileşim | Not |
 |---|---|---|---|---|
 | Facebook Sayfa | FB Login for Business (+ eski BYO app akışı) | Fotoğraf gönderi, fotoğraf hikâye, reel, video hikâye | Tepki/yorum/paylaşım sayısı, yorum cevap/gizle, Messenger DM | Çoklu fotoğraf / düz video yok |
-| Instagram | FB Login (sayfaya bağlı) **ve** Instagram Login | Tek görsel, carousel, story, reels, video story | Insights (views/shares/saved), yorum, DM | Overview ekranı: reels/carousel otomasyonu için "doğrulanmış bağdaştırıcı yok", etkin gösterilmiyor |
+| Instagram | Instagram Login (FB Login ile IG yalnız eski kayıtlarda; yeni bağlantı yolu yok) | Tek görsel, carousel, story, reels, video story | Insights (views/shares/saved), yorum, DM | Overview ekranı: reels/carousel otomasyonu için "doğrulanmış bağdaştırıcı yok", etkin gösterilmiyor |
 | Threads | Threads OAuth | Metin, görsel, video | Insights, cevap | Carousel yok |
 | YouTube | Google OAuth | Shorts / video yükleme | İstatistik, yorum | Yalnız refresh token saklanır |
 | TikTok | TikTok OAuth | Direct Post (video), editör onayı + gönderi başına gizlilik | — | Bağlantı kesince platformda revoke edilir |
@@ -50,7 +51,7 @@
 
 ## 4. Admin arayüzü
 
-- Sosyal menü üç ayrı navigasyonla sunuluyor: sol menü "Sosyal Medya" grubu (12 öğe), sosyal sayfalardaki `SocialAdminNav` sekme satırı (13 öğe), mobil alt menü.
+- Sosyal menü üç ayrı navigasyonla sunuluyor: sol menü "Sosyal Medya" grubu (13 öğe), sosyal sayfalardaki `SocialAdminNav` sekme satırı (13 öğe), mobil alt menü.
 - Tekrarlar: Reels (2 rota), Post Kartı (2 uygulama), Video Stüdyosu (2), il haritası (`/admin/social/network` ve `/admin/smm`), manuel paylaşım (`/admin/social` eski masa ve `/admin/social/shares`).
 - "Hesap Merkezi" (`/admin/hesap-merkezi`) **sosyal medya değil**, NaHaber'in kendi uygulama içi hesaplarıdır; içinde Meta istatistik/webhook sekmesi de var.
 - "Paylaşım Kuyruğu" (`/admin/smm/queue`) son kaydı 24.11 — güncel yayınlar `socialPublishRecords` üzerinden; ekranın hangi kaynağı gösterdiği kullanıcıyı yanıltıyor (bkz. KNOWN_ISSUES).
@@ -70,4 +71,23 @@
 - Gelen Kutusu: "Mesaj yok" — hesapların mesaj izni ve webhook aboneliği yapılmamış.
 - Yorumlar: onay bekleyen 0.
 - Otomasyon: tüm kurallar kapalı (0 açık).
-- Referans ürün incelemesi (Hootsuite, Buffer vb.) bu fazda **yapılmadı** → Faz 01'e taşındı.
+- Eski yol otomasyonları (Otomatik Post — Çanakkale, Otomatik Hikâye, Yayında anlık) **açık**; Otomasyon ekranı bunları saymıyor (K18).
+- Otomasyon alt süreci son değerlendirme 24/11 (K19). Meta webhook verify token eksik (K20).
+- Modül modül denetim: [ADMIN_REDESIGN.md](ADMIN_REDESIGN.md). Kod denetimi: [CODE_AUDIT.md](CODE_AUDIT.md). Rakip analizi: [COMPETITOR_ANALYSIS.md](COMPETITOR_ANALYSIS.md).
+
+## 7. Ortam (Bölüm A)
+
+| Öğe | Değer |
+|---|---|
+| Depo / dal | `nahaber`, worktree `claude/nahaber-social-studio-32cc1c`, HEAD `1744ccc` (canlı dal `claude/nahabber-project-architecture-NZhLO`) |
+| Çerçeve | Next.js ^15 (App Router), React ^19, TypeScript ^5.7, Tailwind ^3.4, Node ≥20 |
+| Veri | firebase-admin ^13.10, firebase ^12.14, drizzle-orm ^0.45 + @neondatabase/serverless ^1.1 |
+| Test | vitest 3.2.4 (yapılandırma worktree içinde `.tmpv/` ile) |
+| Sunucu | Hetzner + Coolify (canlı), Cloudflare önde; Railway `nahaber-workers` (crawler-tick, reel-worker); Vercel projesi duruyor |
+| Tarayıcı | Claude in Chrome (kullanıcı oturumu: CMS süper admin, Meta, TikTok, X geliştirici panelleri) |
+| MCP bağlantıları | Chrome, Vercel, Railway, Neon, Firebase, Cloudflare, Gmail, Google Drive/Docs/Sheets/Slides, Figma, RunPod; GitHub MCP **bağlanamıyor** (yetki başlığı hatası) |
+
+## 8. TikTok ve X (salt okunur, 14 Ara)
+
+- **TikTok:** KSD Organizasyon altında 2 uygulama. *NaHaber* (7705024628783286292): Production = **Draft** (ürün yok, kapsam yok, hiç gönderilmemiş); **Sandbox "NaHaber Test"**: Login Kit (redirect `…/oauth/tiktok/callback`, kodla aynı) + Content Posting API, hedef kullanıcılar `nahabercom`, `magazin.tivi`. Canlıdaki TikTok bağlantıları bu sandbox ile çalışıyor. *AIpostBee*: In review (Login Kit + Content Posting, user.info.basic / video.publish / video.upload) — NaHaber dışı ürün.
+- **X:** Konsolda 2 uygulama: *OnyediTivi* (Development, kullandıkça öde, @OnyediTivi için okuma+yazma OAuth 1.0a tokenı, 7 Ağu 2026) ve *AIpostBee* (Production). Bakiye ≈ $9,98 (5 kredi + 4,98 ücretsiz); son 30 günde 0 ücretli gönderi, 1 istek. Otomatik yükleme **kapalı** (açılmadı).

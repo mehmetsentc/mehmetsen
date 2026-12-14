@@ -16,9 +16,10 @@ Hedef platformlar: Facebook, Instagram, Threads, WhatsApp Business, TikTok, X (s
 
 | Faz | Ad | Durum |
 |---|---|---|
-| 00 | Sistem denetimi | ✅ Tamamlandı (READY WITH LIMITATIONS) — [rapor](reports/PHASE-00.md) |
+| 00 | Sistem denetimi (genişletilmiş, 2. tur) | ✅ Tamamlandı (READY WITH LIMITATIONS) — [rapor](reports/PHASE-00.md) |
 | 00.1 | Kritik bakım (Graph v25, OAuth state, cron sırrı) | ✅ Lokal tamam, deploy onayı bekliyor — [rapor](reports/PHASE-00.1.md) |
-| 01 | Profesyonel admin paneli ve navigasyon | Bekliyor |
+| 00.2 | Acil güvenlik (S12 GET ile yayın, S4, S15, K3, K17) | Önerildi — onay bekliyor |
+| 01 | Profesyonel admin paneli ve navigasyon ([plan](ADMIN_REDESIGN.md)) | Bekliyor |
 | 02 | Multi-Tenant Foundation | Bekliyor |
 | 03 | Universal Account Center | Bekliyor |
 | 04 | Meta Public Access ve App Review hazırlığı | Bekliyor |
