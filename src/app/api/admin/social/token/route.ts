@@ -9,7 +9,11 @@ import { FACEBOOK_GRAPH_BASE } from '@/lib/social/graphConfig'
 import { verifyCmsToken } from '@/lib/cmsAuthServer'
 import { getAdminFirestore } from '@/lib/firebase/admin'
 import { FieldValue } from 'firebase-admin/firestore'
-import { invalidateTokenCache } from '@/lib/social/tokenStore'
+import {
+  LegacyTokenEncryptionUnavailableError,
+  legacyTokenPresence,
+  writeLegacySocialTokens,
+} from '@/lib/social/tokenStore'
 import { writeSocialAudit } from '@/lib/social/accounts/audit'
 
 export const runtime = 'nodejs'
@@ -63,15 +67,14 @@ export async function GET(request: Request) {
   const doc = await db.collection('config').doc('socialMedia').get()
   const data = doc.data() ?? {}
 
-  const fbToken = (data.facebookPageToken as string | undefined) ?? ''
-  const igToken = (data.instagramToken as string | undefined) ?? ''
+  const { hasFbToken, hasIgToken } = legacyTokenPresence(data as Record<string, unknown>)
 
   return NextResponse.json({
-    hasFbToken: !!fbToken,
-    hasIgToken: !!igToken,
+    hasFbToken,
+    hasIgToken,
     updatedAt: data.updatedAt ?? null,
     updatedBy: data.updatedBy ?? null,
-    source: fbToken ? 'firestore' : 'env',
+    source: hasFbToken ? 'firestore' : 'env',
   })
 }
 
@@ -102,21 +105,26 @@ export async function POST(request: Request) {
     }, { status: 400 })
   }
 
-  // Firestore'a kaydet
-  const db = getAdminFirestore()
-  await db.collection('config').doc('socialMedia').set({
-    facebookPageToken: fbToken,
-    ...(igToken ? { instagramToken: igToken } : {}),
-    updatedAt: FieldValue.serverTimestamp(),
-    updatedBy: auth.uid,
-    validation: {
-      name: validation.name,
-      permissions: validation.permissions,
-    },
-  }, { merge: true })
-
-  // Bellek cache'i temizle
-  invalidateTokenCache()
+  // Firestore'a ŞİFRELİ kaydet (Faz 00.2 / S4) — düz metin alanlar silinir.
+  try {
+    await writeLegacySocialTokens({
+      facebookPageToken: fbToken,
+      instagramToken: igToken || undefined,
+      extra: {
+        updatedAt: FieldValue.serverTimestamp(),
+        updatedBy: auth.uid,
+        validation: {
+          name: validation.name ?? null,
+          permissions: validation.permissions ?? [],
+        },
+      },
+    })
+  } catch (e) {
+    if (e instanceof LegacyTokenEncryptionUnavailableError) {
+      return NextResponse.json({ error: e.message }, { status: 503 })
+    }
+    throw e
+  }
 
   await writeSocialAudit({
     actorId: auth.uid,

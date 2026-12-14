@@ -6,7 +6,7 @@
 |---|---|---|---|
 | K1 | ~~Meta Graph API `v21.0` (21 Oca 2027'de sona eriyor)~~ → **v25.0 (Faz 00.1, lokal)**. Canlıya alınması 21 Oca 2027'den önce şart. | `src/lib/social/graphConfig.ts` | **Yüksek — deploy onayı bekliyor** |
 | K2 | İki paralel yayın sistemi: eski Onyeditivi (env + `config/*` tokenları, `/api/cron/social`, haber belgesindeki bayraklar) ve hesap bazlı yeni sistem (defter + `smmQueue`). `legacyLock` ile köprülü. | Backend denetimi | Yüksek |
-| K3 | `/admin/smm/queue` "Paylaşım Kuyruğu" ekranı son kaydı 24.11 gösteriyor (toplam 100'de kesik). **Kök neden:** `services/newsroomOs/smmQueueService.ts:27` sıralamasız `limit(150)` okuyup bellekte sıralıyor → belge kimliği sırasına göre eski alt küme. | Canlı ekranlar | Orta |
+| K3 | `/admin/smm/queue` "Paylaşım Kuyruğu" ekranı son kaydı 24.11 gösteriyor (toplam 100'de kesik). **Kök neden:** `services/newsroomOs/smmQueueService.ts:27` sıralamasız `limit(150)` okuyup bellekte sıralıyor → belge kimliği sırasına göre eski alt küme. | Canlı ekranlar | ✅ Çözüldü (Faz 00.2, lokal) — sunucuda `orderBy(createdAt desc)` |
 | K4 | Kuyrukta eski hata: `ENOENT /var/task/src/lib/reels/assets/audio/broadcast/outro-soft.wav` (Vercel dönemi, 22–23 Kas). Hetzner'da tekrarlanıp tekrarlanmadığı doğrulanmadı. | `/admin/smm/queue` | Düşük |
 | K5 | TikTok "Haber \| Türkiye'nin Gündemi" hesabı yeniden bağlanmalı. | `/admin/social/overview` | Orta (kullanıcı işlemi) |
 | K6 | 60 IG hesabının çoğunda "Yorum/beğeni izni eksik" ve "kontrol edilmedi". | `/admin/social/accounts` | Orta |
@@ -20,7 +20,7 @@
 | K14 | `/api/health` `version` alanı canlı commit'i göstermiyor (`3c88434`). | curl | Düşük |
 | K15 | Tüm otomasyon/token/etkileşim/gelen kutusu işi tek 5 dk tick'te, tick başına 3 yayın → ölçek sınırı. | `automation/worker.ts` | Faz 17 |
 | K16 | Yetim bileşenler: `StoryVideoStudio.tsx`, `ReelsStudioPanel.tsx`. | UI denetimi | Düşük |
-| K17 | **Belirsiz sayacı tutarsız:** Genel Bakış "Belirsiz sonuç 0", Paylaşım Masası aynı anda 46 belirsiz Instagram kaydı (3–14 Ara, "platform sunucu hatası") listeliyor. İki ekran farklı kaynak okuyor. | cms-01, cms-03 | Yüksek |
+| K17 | **Belirsiz sayacı tutarsız:** Genel Bakış "Belirsiz sonuç 0", Paylaşım Masası aynı anda 46 belirsiz Instagram kaydı (3–14 Ara, "platform sunucu hatası") listeliyor. İki ekran farklı kaynak okuyor. | cms-01, cms-03 Kök neden: Genel Bakış `/api/social/history` örneğinden (en çok 20 hesap × 30 kayıt) sayıyordu. | ✅ Çözüldü (Faz 00.2, lokal) — masa ile aynı kaynak (`/api/admin/social/publish-records`); yetki yoksa "—" |
 | K18 | Eski yol otomasyonları AÇIK (Otomatik Post — yalnız Çanakkale, Otomatik Hikâye, Yayında anlık) ama Otomasyon/Genel Bakış "0 kural" gösteriyor → kullanıcı otomasyon kapalı sanabilir. | cms-03, cms-09 | Yüksek |
 | K19 | Otomasyon ekranı: "Çalışanın son değerlendirmesi 24/11 23:10" — bir alt süreç 20 gündür değerlendirme yazmıyor (tick çalışıyor). | cms-20 | Orta |
 | K20 | Meta webhook verify token eksik/kısa (CMS uyarısı); 61 hesapta DM aboneliği kapalı, 63 hesapta mesaj izni yok, 62 hesapta yorum izni yok. | cms-19 | Orta |

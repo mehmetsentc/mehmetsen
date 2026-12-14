@@ -91,12 +91,19 @@ describe('/api/admin/social/token', () => {
       new Response(JSON.stringify(String(url).includes('/permissions') ? { data: [] } : { id: 'p1', name: 'Onyeditivi' }), { status: 200 }),
     )
     vi.stubGlobal('fetch', fetchMock)
+    // Faz 00.2 (S4): the route stores the token encrypted, so a key is required.
+    const prevKey = process.env.SECRET_ENCRYPTION_KEY
+    process.env.SECRET_ENCRYPTION_KEY = 'b'.repeat(64)
     const { POST } = await import('@/app/api/admin/social/token/route')
     const res = await POST(req('POST', { facebookPageToken: 'EAAG_NEW_SECRET_TOKEN_789', instagramToken: 'IGQ_NEW_SECRET' }))
     const text = await res.text()
     vi.unstubAllGlobals()
+    if (prevKey === undefined) delete process.env.SECRET_ENCRYPTION_KEY
+    else process.env.SECRET_ENCRYPTION_KEY = prevKey
     expect(res.status).toBe(200)
     expect(text).not.toContain('EAAG_NEW_SECRET')
+    // Stored config holds no plaintext token.
+    expect(JSON.stringify(fs.docs('config'))).not.toMatch(/EAAG_NEW|IGQ_NEW/)
     const audits = fs.docs('cmsAuditLogs')
     expect(audits).toHaveLength(1)
     expect(audits[0].data).toMatchObject({ action: 'social.legacy_token.update', actorId: 'admin-1', after: { hasFacebookPageToken: true, hasInstagramToken: true } })

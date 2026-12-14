@@ -1,5 +1,12 @@
 # Social Studio — Değişiklik Günlüğü
 
+## 2026-12-14 — Faz 00.2 (Acil güvenlik, lokal)
+- S12: `isNewsroomAuthorized` görüntüleme izni (`ai:use`) artık yalnız `allowViewerRead` ile açıkça izin veren GET rotalarında geçer (`ai/status`, `ai/logs`, `ai/queue`); `test-facebook` GET kaldırıldı.
+- S4: eski Onyeditivi tokenları şifreli yazılır (`facebookPageTokenEnc`, `instagramTokenEnc`), düz metin alanlar silinir; anahtar yoksa 503. `update-token` sabit zamanlı sır + denetim kaydı.
+- S15: sosyal rotalarda CRON_SECRET karşılaştırması `secretsEqual`.
+- K3: SMM kuyruğu sunucuda `createdAt` azalan sıralı. K17: Genel Bakış belirsiz sayacı masa ile aynı kaynaktan.
+- 13 yeni regresyon testi (`securityHotfix.p002.test.ts`). Canlıya alınmadı.
+
 ## 2026-12-14 — Faz 00 genişletilmiş denetim (2. tur)
 - Yeni: ADMIN_REDESIGN (modül denetimi, navigasyon, 10 wireframe), CODE_AUDIT (25 başlık, satır numaralı), COMPETITOR_ANALYSIS (8 ürün), research/PLATFORM_API_SUPPORT (resmî kaynaklar).
 - PLATFORM_CAPABILITIES altı durumlu, kod/platform ayrı sütunlu yeniden yazıldı; META_APPROVAL_STATUS izin başına değerlendirme; ARCHITECTURE mimari geliştirme planı.

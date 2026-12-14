@@ -14,6 +14,7 @@ import { NextResponse } from 'next/server'
 import { safeErrorText } from '@/lib/social/safeLog'
 import { singleCoverPayload } from '@/lib/social/imagePolicy'
 import { verifyCmsToken } from '@/lib/cmsAuthServer'
+import { secretsEqual } from '@/lib/newsroomAuth'
 import { decisionsFromPublish, recordShareDecisions } from '@/lib/social/agent/store'
 import { getAdminFirestore } from '@/lib/firebase/admin'
 import { Collections } from '@/lib/firebase/collections'
@@ -170,7 +171,9 @@ export async function POST(request: Request) {
   // CMS token VEYA CRON_SECRET ile çalışır
   const cronSecret = process.env.CRON_SECRET?.trim()
   const authHeader = request.headers.get('authorization') ?? ''
-  const isCron = cronSecret && authHeader === `Bearer ${cronSecret}`
+  // Faz 00.2 (S15): constant-time comparison.
+  const isCron =
+    !!cronSecret && authHeader.startsWith('Bearer ') && secretsEqual(authHeader.slice(7).trim(), cronSecret)
 
   let actor: Awaited<ReturnType<typeof verifyCmsToken>> = null
   if (!isCron) {

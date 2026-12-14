@@ -1,11 +1,12 @@
 'use client'
 
 import Link from 'next/link'
+import { useEffect, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { AdminOsMetricGrid, AdminOsPageShell } from '@/components/admin/os/AdminOsPageShell'
 import { SocialAdminNav } from '@/components/admin/social/SocialAdminNav'
 import { useSocialNetwork } from '@/components/admin/social/useSocialNetwork'
-import { PLATFORM_LABEL, ownerLabel } from '@/components/social/socialClient'
+import { PLATFORM_LABEL, ownerLabel, socialApi } from '@/components/social/socialClient'
 import { TARGET_BLOCKER_TEXT } from '@/lib/social/accounts/capabilities'
 
 export default function SocialOverviewPage() {
@@ -15,6 +16,20 @@ export default function SocialOverviewPage() {
   const needsAction = accounts.filter((a) => a.status === 'needs_reauth' || a.health.tokenWarning || a.health.publishBlocker)
   const enabled = rules.filter((r) => r.enabled)
   const last24 = records.filter((r) => r.updatedAt >= dayAgo)
+  // Faz 00.2 (K17): the uncertain count comes from the SAME source as the desk's
+  // "Sonucu belirsiz paylaşımlar" panel (all ledger records awaiting a decision).
+  // `records` above is a per-account sample (history API) and undercounted to 0.
+  // null = not permitted / not loaded → shown as "—", never as a false 0.
+  const [uncertainCount, setUncertainCount] = useState<number | null>(null)
+  useEffect(() => {
+    let alive = true
+    void socialApi<{ records: unknown[] }>('/api/admin/social/publish-records').then((res) => {
+      if (alive) setUncertainCount(res.ok && Array.isArray(res.data.records) ? res.data.records.length : null)
+    })
+    return () => {
+      alive = false
+    }
+  }, [])
 
   return (
     <AdminOsPageShell title="Sosyal Medya — Genel Bakış" subtitle="Bağlı hesaplar, açık kurallar ve son yayınlar (gerçek veri)">
@@ -32,9 +47,15 @@ export default function SocialOverviewPage() {
               { label: 'İşlem gerekli', value: String(needsAction.length), tone: needsAction.length ? 'warn' : 'default' },
               { label: 'Açık kural', value: String(enabled.length) },
               { label: 'Son 24 saat yayın', value: String(last24.filter((r) => r.status === 'succeeded').length) },
-              { label: 'Belirsiz sonuç', value: String(records.filter((r) => r.status === 'uncertain').length), tone: records.some((r) => r.status === 'uncertain') ? 'warn' : 'default' },
+              { label: 'Belirsiz sonuç', value: uncertainCount === null ? '—' : String(uncertainCount), tone: uncertainCount ? 'warn' : 'default' },
             ]}
           />
+          {uncertainCount ? (
+            <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              {uncertainCount} paylaşımın sonucu belirsiz — platformda kontrol edilmeden yeniden yayımlanmaz.{' '}
+              <Link href="/admin/social" className="underline">Paylaşım masasında incele</Link>
+            </p>
+          ) : null}
           <section className="rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-3">
             <h2 className="mb-2 text-sm font-bold">İşlem gerektiren hesaplar</h2>
             {needsAction.length === 0 ? (

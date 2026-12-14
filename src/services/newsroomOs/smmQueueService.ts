@@ -24,10 +24,11 @@ function col() {
 }
 
 export async function listSmmQueue(limit = 80): Promise<SmmQueueItem[]> {
-  const snap = await col().limit(Math.min(limit, 150)).get()
-  const rows = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<SmmQueueItem, 'id'>) }))
-  rows.sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))
-  return rows
+  // Faz 00.2 (K3): order on the server. The former unordered `limit(150)` returned
+  // an arbitrary (document-id ordered) subset, so the screen showed stale rows.
+  // All writers store `createdAt` as epoch ms (number); single-field index is automatic.
+  const snap = await col().orderBy('createdAt', 'desc').limit(Math.min(limit, 150)).get()
+  return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<SmmQueueItem, 'id'>) }))
 }
 
 export async function enqueueSmmItem(input: {

@@ -29,7 +29,20 @@ export function secretsEqual(provided: string | null | undefined, expected: stri
   return timingSafeEqual(a, b)
 }
 
-export async function isNewsroomAuthorized(request: Request): Promise<boolean> {
+export type NewsroomAuthOptions = {
+  /**
+   * Faz 00.2 (S12): accept view-only CMS staff (`ai:use` — includes `author`
+   * and `video_editor`) on GET/HEAD. Opt-in ONLY for read-only status/list
+   * handlers. Cron and publish routes keep the default (false), because many of
+   * them run side effects on GET (Coolify scheduled tasks call them with GET).
+   */
+  allowViewerRead?: boolean
+}
+
+export async function isNewsroomAuthorized(
+  request: Request,
+  options: NewsroomAuthOptions = {},
+): Promise<boolean> {
   if (isSyncSecretAuthorized(request)) return true
 
   const newsroomSecret = getNewsroomSecret()
@@ -47,8 +60,8 @@ export async function isNewsroomAuthorized(request: Request): Promise<boolean> {
     (await verifyCmsToken(request, 'ai:configure'))
   if (cmsOperate) return true
 
-  // View-only CMS staff with ai:use (GET status/queue)
-  if (request.method === 'GET' || request.method === 'HEAD') {
+  // View-only CMS staff with ai:use — read-only routes that opted in.
+  if (options.allowViewerRead === true && (request.method === 'GET' || request.method === 'HEAD')) {
     const cmsView = await verifyCmsToken(request, 'ai:use')
     if (cmsView) return true
   }

@@ -42,6 +42,5 @@ export async function POST(request: Request) {
   })
 }
 
-export async function GET(request: Request) {
-  return POST(request)
-}
+// Faz 00.2 (S12): GET removed. This route publishes a real Facebook post, so it
+// must not be reachable through a link, prefetch or view-only (GET) permission.

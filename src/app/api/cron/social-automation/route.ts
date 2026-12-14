@@ -11,7 +11,7 @@
  * Nothing is published unless a rule is ENABLED; rules are created disabled.
  */
 import { NextResponse } from 'next/server'
-import { isNewsroomAuthorized } from '@/lib/newsroomAuth'
+import { isNewsroomAuthorized, secretsEqual } from '@/lib/newsroomAuth'
 import { testModeAutomationBlock } from '@/lib/social/testEnvironment'
 import { safeErrorText } from '@/lib/social/safeLog'
 import { runAutomationTick } from '@/lib/social/automation/worker'
@@ -24,7 +24,9 @@ export const maxDuration = 300
 
 function isVercelCron(request: Request): boolean {
   const secret = process.env.CRON_SECRET?.trim()
-  return !!secret && request.headers.get('authorization') === `Bearer ${secret}`
+  const auth = request.headers.get('authorization') ?? ''
+  // Faz 00.2 (S15): constant-time comparison.
+  return !!secret && auth.startsWith('Bearer ') && secretsEqual(auth.slice(7).trim(), secret)
 }
 
 async function handle(request: Request) {

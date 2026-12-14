@@ -11,7 +11,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 export async function GET(request: Request) {
-  if (!(await isNewsroomAuthorized(request))) {
+  if (!(await isNewsroomAuthorized(request, { allowViewerRead: true }))) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 

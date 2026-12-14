@@ -1,17 +1,17 @@
 # Sonraki Görev
 
-**Durum:** Faz 00 (genişletilmiş 2. tur) ve Faz 00.1 (lokal) bitti. Kullanıcının talimatı bekleniyor — sonraki faz kendiliğinden başlatılmaz.
+**Durum:** Faz 00, 00.1 ve 00.2 (lokal) bitti. Kullanıcının talimatı bekleniyor — sonraki faz kendiliğinden başlatılmaz.
 
 ## Kullanıcının karar vermesi gerekenler
 
 0. Faz 00.1'in canlıya alınması (21 Oca 2027'den önce şart) ve `CRON_SECRET` rotasyonu (S11) — ikisi de onay ister.
-1. **Faz 00.2 — Acil güvenlik** (aşağıda) önce mi yapılsın?
+1. Faz 00.1 + 00.2 birlikte canlıya alınsın mı (tek deploy)?
 2. Coolify'da `SOCIAL_META_WEBHOOK_VERIFY_TOKEN` tanımlanması (ortam değişkeni — onay).
 3. Eski yol otomasyonlarının (Otomatik Post / Hikâye / Yayında anlık) açık kalması bilerek mi? (K18)
 4. 46 belirsiz Instagram kaydının platformda elle kontrolü (kullanıcı işi; otomatik tekrar yapılmaz).
 5. Kullanıcı işi: TikTok "Haber | Türkiye'nin Gündemi" yeniden bağlama; Railway `crawler-tick` güncel commit; Hetzner 2FA.
 
-## Önerilen: Faz 00.2 — Acil güvenlik ve veri doğruluğu (lokal)
+## Faz 00.2 — tamamlandı (lokal, [rapor](reports/PHASE-00.2.md))
 
 - S12: yayın yapan rotalarda (`test-facebook`, `cron/social`, `cron/social-automation`, benzerleri) GET kaldırılır veya yalnız cron sırrıyla çalışır; `ai:use` yayın için yetki sayılmaz. Regresyon testi: `author` rolü GET → 401/405.
 - S4: `update-token` ve `token` uçları düz metin yazmayı bırakır (şifreli depoya yazar ya da kapatılır), sır karşılaştırması `secretsEqual`, denetim kaydı.
