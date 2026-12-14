@@ -5,7 +5,7 @@
 >
 > **Faz 00.1 (lokal, canlıda değil):** Graph API v25.0, güçlendirilmiş BYO Facebook OAuth state, cron sırrı yalnız başlıkta.
 
-> **Faz 01 (15 Ara 2026):** Social Studio arayüzü özellik dalında (`b1c18c4`); canlı hâlâ `e3d8bfb`. Ayrıntı: [reports/PHASE-01.md](reports/PHASE-01.md).
+> **Faz 01 (15 Ara 2026):** Social Studio arayüzü canlıda (`c9ecbf8`, Coolify). Ayrıntı: [reports/PHASE-01.md](reports/PHASE-01.md).
 >
 > **Faz 04A.1 (14 Ara 2026):** Canlı `e3d8bfb` (Coolify Success). Yalnız `facebook:data-deletion` veri değiştirir; diğer 5 callback yalnız kayıt modunda. FB panelinde iki callback kayıtlı. Verify token eksik (kullanıcı). Cron sırrı uyuşmazlığı: `EVENTS_SYNC_SECRET` ≠ `CRON_SECRET` → news-mirror-reconcile 401. Ayrıntı: [reports/PHASE-04A.1.md](reports/PHASE-04A.1.md).
 >

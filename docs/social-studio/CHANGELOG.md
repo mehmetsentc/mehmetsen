@@ -8,7 +8,7 @@
 - Genel Bakış operasyon panosu; K43 tek sayaç.
 - Hesap Merkezi: Tablo/Kart, gruplama, Yetenekler sekmesi.
 - Reels şablon galerisi sadeleşti.
-- Özellik dalı `b1c18c4`; canlı `e3d8bfb` (yayın onay bekliyor).
+- Canlı `e3d8bfb` → `c9ecbf8` (ilk derleme OOM, yeniden derleme başarılı).
 
 ## 2026-12-14 — Faz 04A.1 (finalization + production)
 

@@ -2,8 +2,8 @@
 
 > **Tarih:** 15 Ara 2026
 > **Dal:** `claude/nahaber-social-studio-32cc1c`. Özellik dalı gönderildi: `b1c18c4` ve sonrası.
-> **Canlı:** `e3d8bfb` (değişmedi; yayın onay bekliyor, bkz. §9).
-> **Genel sonuç:** **READY WITH LIMITATIONS**. Kod, build, TS ve testler hazır. Production yayını ve canlı tarayıcı E2E testi, canlı dala gönderim onaylandıktan sonra yapılacak.
+> **Canlı:** `c9ecbf8` (15 Ara, Coolify; ilk derleme bellek yetmezliğiyle düştü, elle yeniden derleme başarılı).
+> **Genel sonuç:** **READY WITH LIMITATIONS**. Kod, build, TS, testler ve canlı tarayıcı kontrolü geçti. Kalan sınırlar §16'da.
 
 ## 1. Özet
 
@@ -44,7 +44,7 @@
 | 01.5 İletişim | PASS (kod) | Gelen Kutusu ve Etkileşim Merkezi üstünde platform başına yetenek özeti; hesap bazlı göstergeler zaten vardı |
 | 01.6 Kreatif ve marka | READY WITH LIMITATIONS | Reels galerisi sadeleşti. Diğer kreatif ekranlar bölüm sekmelerine bağlandı, içleri değişmedi |
 | 01.7 Sağlık ve Uyum | PASS (kod) / canlı NOT TESTED | Gerçek veri silme otomatik değil (tenant izolasyonu yok) |
-| 01.8 QA ve yayın | PARTIAL | Build, TS ve testler PASS. Production yayını ve canlı tarayıcı E2E: BLOCKED (canlı dala gönderim onayı) |
+| 01.8 QA ve yayın | PASS | Build, TS, testler PASS. Canlıya alındı (`c9ecbf8`); canlı tarayıcı kontrolü PASS (§12) |
 
 ## 3. Eski ve yeni gezinme
 
@@ -61,7 +61,7 @@
 ## 4. Ekran görüntüleri
 
 - **Önce** (canlı, 15 Ara): `docs/social-studio/evidence/phase-01/before/01-overview.jpg`, `02-accounts.jpg`, `03-smm-queue.jpg`, `04-reels.jpg`.
-- **Sonra:** NOT TESTED. Yeni sürüm yayınlanınca alınacak. Lokal sunucu, `.env.local` üretim bilgileri kullanılmadan veri gösteremiyor.
+- **Sonra** (canlı `c9ecbf8`, 15 Ara): `evidence/phase-01/after/01-overview.jpg`, `02-health.jpg`, `03-calendar.jpg`, `04-accounts-cards-region.jpg`, `05-account-capabilities.jpg`, `06-overview-dark.jpg`, `07-health-dark.jpg`.
 
 ## 5. Gerçek veri kaynakları
 
@@ -121,10 +121,12 @@
 | TypeScript | **PASS**: 7 hata = taban (yeni hata yok) |
 | Sosyal + AI router + admin + reels testleri | 1051 PASS / **5 FAIL**. Beşi de canlı commit `e3d8bfb`'de aynı şekilde başarısız (reels12 ×2, reelJobHandlers.wiring, templatePresets, wordAlign); yeni değil |
 | Yeni testler | socialStudioNav 4, platformStatus 4, publishStats 1, capabilityMatrix 4, accountGrouping 4, aiPolicy 6, allowedProviders 3, ai (K40) 4 → PASS |
-| Tarayıcı E2E (masaüstü / tablet / mobil, açık / koyu) | **NOT TESTED** (yayın bekliyor) |
-| Yetki testi (canlı, editör rolüyle) | NOT TESTED; birim testi PASS |
-| Eski URL'ler | PASS (birim); canlı NOT TESTED |
-| Production smoke | NOT TESTED |
+| Tarayıcı E2E (canlı, süper admin) | **PASS**: masaüstünde Genel Bakış, Sağlık, Takvim, Hesaplar (bölgeye göre + kart), Yetenekler sekmesi açıldı, gerçek veri geldi. 375 ve 768 px genişlikte 8 sayfa (aynı köken iframe): yatay taşma 0, bölüm seçici görünür. Koyu tema: Genel Bakış ve Sağlık okunaklı. Konsol hatası yok |
+| Reels galerisi (canlı ölçüm) | PASS: 6.904 → 5.047 DOM düğümü, 567 → 451 buton |
+| K43 canlı | PASS: Genel Bakış kartı ve uyarı aynı sayıyı (52) gösteriyor |
+| Yetki testi (canlı, editör rolüyle) | NOT TESTED (editör hesabıyla oturum açılmadı); birim testi PASS |
+| Eski URL'ler | PASS: canlıda 9 eski adres 200 |
+| Production smoke | PASS: `/`, `/api/health` 200; yeni API'ler oturumsuz 401 |
 
 ## 13. Production yayını
 
@@ -136,7 +138,9 @@
   - haber sistemi dokunulmadı
   - Public OAuth kapalı (`SOCIAL_PUBLIC_ACCESS` değişmedi)
   - geri alma planı hazır (§15)
-- Canlı dala fast-forward gönderim (`e3d8bfb → b1c18c4`) bu oturumda araç izni tarafından durduruldu. Proje sahibinin onayıyla yapılacak. **Durum: BLOCKED (onay).**
+- Kullanıcı onayıyla canlı dala fast-forward gönderildi: `e3d8bfb → c9ecbf8`.
+- İlk Coolify derlemesi `next build` sırasında bellek yetmezliğiyle düştü (exit 137, "Killed"). Kod hatası değil; 14 Ara'daki `e3d8bfb` derlemesi de aynı nedenle bir kez düşmüştü. Aynı commit elle yeniden derlendi: başarılı. Bu sürede eski sürüm yayında kaldı, kesinti olmadı.
+- **Durum: PASS.** Öneri: sunucuda derleme belleği (swap veya `NODE_OPTIONS=--max-old-space-size`) ayarı ayrı iş olarak ele alınmalı (altyapı değişikliği, onay gerekir).
 
 ## 14. Hesapların korunması ve maliyet
 
@@ -150,11 +154,12 @@ Coolify → Deployments → önceki `e3d8bfb` dağıtımına "Redeploy". Ya da `
 
 ## 16. Bilinen eksikler
 
-1. Canlı tarayıcı E2E ve "sonra" ekran görüntüleri (yayın sonrası).
-2. Hesap Merkezi'nin "Site Hesapları" ile bileşen düzeyinde birleşmesi → Faz 03.
-3. Kreatif ekranların iç sadeleşmesi (Reels galerisi dışında) yapılmadı.
-4. K40 hukuk metni, K41 yedek onayı.
-5. Platform ortam/onay durumları belgeden geliyor (API yok).
+1. Editör rolüyle canlı yetki testi yapılmadı. Gerçek mobil cihazda dokunmatik test yapılmadı (iframe ile genişlik testi yapıldı).
+2. Coolify derlemesi bellek sınırında; derlemeler ara sıra düşüyor.
+3. Hesap Merkezi'nin "Site Hesapları" ile bileşen düzeyinde birleşmesi → Faz 03.
+4. Kreatif ekranların iç sadeleşmesi (Reels galerisi dışında) yapılmadı.
+5. K40 hukuk metni, K41 yedek onayı.
+6. Platform ortam/onay durumları belgeden geliyor (API yok).
 
 ## 17. Faz 02 hazırlığı
 
@@ -173,7 +178,7 @@ Gezinmede "Ekip ve Yetkiler" ve tenant bağımlı alanlar ayrıldı; Sistem Sağ
 | Yetkilendirme | PASS (birim) |
 | Public OAuth kapalı | PASS |
 | Geri alma planı | PASS |
-| Production yayını | BLOCKED (onay) |
-| Tarayıcı E2E | NOT TESTED |
+| Production yayını | PASS (`c9ecbf8`) |
+| Tarayıcı E2E | PASS (editör rolü NOT TESTED) |
 
 **Sonuç: READY WITH LIMITATIONS.**
