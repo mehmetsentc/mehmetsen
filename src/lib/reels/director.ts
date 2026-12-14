@@ -5,7 +5,7 @@
  * number must exist in the source, length is bounded — otherwise the rule script is used.
  */
 import { DEATH_LANGUAGE_RULE } from '@/lib/social/sensitiveNews'
-import { SPOKEN_SCRIPT_RULES, tidyScriptPunctuation } from './spokenScriptRules'
+import { SPOKEN_SCRIPT_RULES, pruneSpokenScript, tidyScriptPunctuation } from './spokenScriptRules'
 import { guardRoles } from '@/lib/ai/editorial/roleGuard'
 import { formatTrDate } from '@/lib/ai/editorial/followUp'
 import type { ReelStyle } from './reelOptions'
@@ -117,13 +117,13 @@ export async function directReel(
   opts: { oneSentence?: boolean } = {},
 ): Promise<DirectorResult> {
   const ruleStyle = i.breaking ? 'haber' : styleByRules(i)
-  const fallbackText = opts.oneSentence ? buildVoiceText(i.title, '', 120) : buildNewsScript(i.title, i.summary, i.body ?? '')
+  const fallbackText = opts.oneSentence ? buildVoiceText(i.title, '', 120) : pruneSpokenScript(buildNewsScript(i.title, i.summary, i.body ?? ''))
   if (!llm) return { style: ruleStyle, voiceText: fallbackText, source: 'rules' }
   try {
     const p = directorPrompt(i, persona, !!opts.oneSentence)
     const raw = await llm(p.system, p.user)
     const j = JSON.parse(raw.replace(/^```(?:json)?|```$/g, '').trim()) as { style?: string; script?: string }
-    const raw0 = typeof j.script === 'string' ? tidyScriptPunctuation(j.script.replace(/\s+/g, ' ').trim()) : ''
+    const raw0 = typeof j.script === 'string' ? pruneSpokenScript(tidyScriptPunctuation(j.script.replace(/\s+/g, ' ').trim())) : ''
     // A slightly long script is cut at the last whole sentence instead of being thrown away.
     const source = `${i.title} ${i.summary} ${i.body ?? ''}`
     // AI-ROLE-1: kaynakta olmayan / eski unvan seslendirmeye girmez

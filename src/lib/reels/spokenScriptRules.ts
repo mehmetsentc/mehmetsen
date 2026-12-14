@@ -17,7 +17,9 @@ export const SPOKEN_SCRIPT_RULES = `SESLENDİRME YAZIMI (bu metin yapay zekâ se
 - Rakam, tarih, saat, yüzde ve para kaynakta yazıldığı gibi RAKAMLA kalsın; okunuşa sistem çevirir. Okunuşu kendin harflerle yazma. Bir cümleye üçten fazla sayı koyma, dinleyen kaçırır.
 - Yabancı ad ve markaları kaynaktaki yazımıyla bırak; okunuşunu sistem düzeltir.
 - HER BİLGİ BİR KEZ: başlıktaki, özetteki ve haber metnindeki aynı olayı ayrı ayrı anlatma; olayı bir kez söyle, sonra yalnız YENİ bilgi ekle. Aynı cümleyi ya da aynı sonucu ("3-1 yendi", "dereye düştü") ikinci kez kurma.
-- YAŞ: kaynaktaki "Berat Çakar (10)" biçimini "10 yaşındaki Berat Çakar" diye yaz. Baş harfle verilen kişiyi (A.T., B.Y.) baş harfleriyle okutma; "10 yaşındaki çocuk", "34 yaşındaki şüpheli" diye anlat.
+- YAŞ: kaynaktaki "Berat Çakar (10)" biçimini "10 yaşındaki Berat Çakar" diye yaz.
+- BAŞ HARF YOK: Baş harfle verilen kişiyi (M.E.K., A.T., "Seyithan Ç.") ASLA baş harfleriyle yazma, "baş harfleri ... olan" deme. Rolüyle anlat: "sürücü", "34 yaşındaki şüpheli", "10 yaşındaki çocuk"; soyadı baş harfle verilmişse yalnız adını yaz ("Seyithan").
+- "BİLGİ YOK" EN FAZLA BİR KEZ: "açıklama yapılmadı", "bilgi paylaşılmadı", "neden belirlenemedi" türü cümleden metinde en fazla BİR tane olsun; ikisini tek cümlede birleştir ("Sürücünün sağlık durumu ve kazanın nedeni henüz açıklanmadı."). Metne bununla başlama; bilinen bir bilgiyle bitir ya da bunu son cümle yap.
 - KURUM ADI: açılımı ve parantezli kısaltmayı birlikte yazma ("Cumhuriyet Halk Partisi (CHP)" değil). İlk geçişte açılımı yaz, sonra kısaltmayı kullan.
 - VURGU: Türkçede vurgu yüklemin hemen önündeki öğededir. En önemli bilgiyi (sayı, isim, sonuç) yüklemin hemen önüne koy: "Kazada 3 kişi yaralandı." Yüklemi cümlenin sonunda tut; devrik cümle kurma.
 - RİTİM: kısa ve orta cümleleri karıştır. Art arda cümleleri aynı kalıpla başlatma; "Öte yandan", "Ayrıca", "Bunun yanı sıra" tekrarı yok. Geçişi doğal sözle yap ("Bu sırada", "Ekipler daha sonra").
@@ -44,4 +46,35 @@ export function tidyScriptPunctuation(s: string): string {
     .replace(/(?<=\p{Ll})\.(?=\p{Lu})/gu, '. ')
     .replace(/[ \t]{2,}/g, ' ')
     .trim()
+}
+
+const INITIALS = String.raw`(?:[A-ZÇĞİÖŞÜ]\.\s?){1,4}`
+/** «açıklama yapılmadı», «bilgi paylaşılmadı», «belirlenemedi» türü «henüz bilinmiyor» cümleleri. */
+const NO_INFO = /(açıklama|bilgi|ayrıntı|detay)\p{L}*\s(?:[^.!?]*\s)?(yapılmadı|paylaşılmadı|verilmedi|açıklanmadı|bulunmuyor|yok)(?!\p{L})|belirlenemedi|henüz (bilinmiyor|netlik kazanmadı|açıklanmadı)/iu
+
+/**
+ * Seslendirme metnine son düzeltme (AI ve kural metni): baş harfli kişi rolüyle ya da adıyla
+ * anılır («baş harfleri M.E.K. olan sürücü» → «sürücü», «Seyithan Ç.» → «Seyithan»);
+ * «bilgi yok» cümlesinden yalnız ilki kalır.
+ */
+export function pruneSpokenScript(text: string): string {
+  if (!text) return text
+  let t = text.replace(/\s+/g, ' ').trim()
+  // «Baş harfleri M.E.K. olan sürücünün» → «Sürücünün»
+  t = t.replace(new RegExp(String.raw`(^|[.!?]\s+|\s)(baş harfleri|ismi|adı)\s+${INITIALS}\s*olan\s+(\p{L})`, 'giu'), (_m, pre: string, _w: string, c: string) =>
+    `${pre}${/^$|[.!?]/.test(pre) ? c.toLocaleUpperCase('tr-TR') : c}`)
+  // «sürücü M.E.K.» / «M.E.K. isimli sürücü» → «sürücü»
+  t = t.replace(new RegExp(String.raw`(?<![\p{L}\d.])${INITIALS}\s*(?:isimli|adlı|olarak bilinen)\s+`, 'gu'), '')
+  t = t.replace(/(\p{Ll}{2,}) ((?:[A-ZÇĞİÖŞÜ]\.){2,4})(?=(\s+\p{Lu}|\s*$)?)/gu, (_m, w: string, _i: string, end: string | undefined) => (end !== undefined ? `${w}.` : w))
+  // «Seyithan Ç.» → «Seyithan» (soyadı yalnız baş harfle verilmiş ad)
+  t = t.replace(/(\p{Lu}\p{Ll}{2,}) ([A-ZÇĞİÖŞÜ])\.(?=\s+\p{Ll}|,)/gu, '$1')
+  // «bilgi yok» cümlesinden yalnız ilki
+  let seen = false
+  t = t.replace(/[^.!?]+[.!?]+(?=\s|$)/g, (sent) => {
+    if (!NO_INFO.test(sent)) return sent
+    if (seen) return ''
+    seen = true
+    return sent
+  })
+  return t.replace(/\s{2,}/g, ' ').replace(/\s+([,.!?])/g, '$1').trim()
 }
