@@ -1,20 +1,29 @@
 # Sonraki Görev
 
 **Durum (14 Ara 2026):**
-- Faz 00, 00.1 ve 00.2 canlıda (`d5f4220`).
-- Faz 00.3 raporlandı: READY WITH LIMITATIONS ([rapor](reports/PHASE-00.3.md)).
-- Faz 00.4 raporlandı. Sıradaki faz proje sahibinin seçimine bağlı: 04A (önerilen) veya 01.
+- Faz 04A.1 tamamlandı. Canlı commit: `e3d8bfb`.
+- Sonuç: READY WITH LIMITATIONS ([rapor](reports/PHASE-04A.1.md)).
+- Faz 01 otomatik başlatılmadı; proje sahibinin onayını bekliyor.
 
-## Proje sahibinden beklenenler
+## Proje sahibinden beklenenler (öncelik sırası)
 
-1. ~~CRON_SECRET rotasyonu (S11)~~ — ✅ 14 Ara 17:25'te uygulandı ve doğrulandı.
-2. **`SOCIAL_META_WEBHOOK_VERIFY_TOKEN`:** Coolify'da tanımlı değil. Meta webhook doğrulaması (GET) şu an 403 dönüyor. Bu bir ortam değişkeni değişikliği; 00.4'te webhook incelemesiyle birlikte yapılabilir.
-3. **K18:** Eski yol otomasyonlarının açık kalması bilinçli mi?
-4. **Kullanıcının yapacakları:**
-   - 46 belirsiz Instagram kaydını platformda elle kontrol etmek.
-   - TikTok "Haber | Türkiye'nin Gündemi" hesabını yeniden bağlamak.
-   - Railway `crawler-tick` servisini güncel commit'e almak.
-   - Hetzner 2FA'yı açmak.
+1. **Cron sırrı uyuşmazlığı (K45)**
+   - `EVENTS_SYNC_SECRET`, `CRON_SECRET` ile aynı değil.
+   - Etkisi: news-mirror-reconcile 14:40 UTC'den beri 401 alıyor. events-sync, eczane, iskur ve paribu görevleri de etkileniyor.
+   - Önerilen çözüm: Coolify'dan `EVENTS_SYNC_SECRET`'i silip yeniden başlatmak (onay gerekli).
+2. **`SOCIAL_META_WEBHOOK_VERIFY_TOKEN`**
+   - Üretin: `openssl rand -hex 32 | tr -d '\n' | pbcopy`
+   - Coolify'a Runtime değişkeni olarak ekleyin, ardından Restart.
+   - İsteğe bağlı: Meta → Webhooks → "Verify and save".
+3. **TikTok (K46)**
+   - Portaldaki iki uygulama (NaHaber: Draft; AIpostBee: In review, aipostbee.com) nahaber.com için çalışmıyor.
+   - nahaber.com callback'ini kullanan TikTok uygulamasının hangi geliştirici hesabında olduğunu bildirin.
+4. IG ve Threads callback protokolleri için kanıt; ardından paneldeki kayıt.
+5. Tech Provider beyanı ve App Review gönderimi (proje sahibi).
+6. Önceki listeden açık kalanlar:
+   - K18
+   - Railway `crawler-tick`
+   - Hetzner 2FA
 
 ## Faz 00.4 — tamamlandı ([rapor](reports/PHASE-00.4.md), READY WITH LIMITATIONS)
 
@@ -25,7 +34,7 @@ Bulgular:
 - FB Login configuration'ı yok.
 - `instagram_content_publish` izni eklenmemiş.
 
-## Faz 04A — devam ediyor ([rapor](reports/PHASE-04A.md))
+## Faz 04A — canlıda (`e3d8bfb`), 04A.1 ile kapandı ([rapor](reports/PHASE-04A.md))
 
 Kalan (sırayla):
 1. Canlı dala push (`e592a92` + belgeler) → Coolify build → smoke test (imzasız POST 400, GET 405, ana sayfa/CMS, 65 hesap, cron).

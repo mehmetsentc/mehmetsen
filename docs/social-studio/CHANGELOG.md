@@ -1,5 +1,17 @@
 # Social Studio — Değişiklik Günlüğü
 
+## 2026-12-14 — Faz 04A.1 (finalization + production)
+
+- Canlı `d5f4220` → `e3d8bfb` (fast-forward; Coolify Success).
+- Uyum callback'leri:
+  - İstek başına idempotency (`issued_at`).
+  - Yarım kalan işlem sürdürülüyor; retry yardımcısı eklendi.
+  - Silme durumu (`erasureState`) ayrı tutuluyor.
+  - `SOCIAL_COMPLIANCE_ENFORCE` kapısı (varsayılan: yalnız FB data-deletion).
+  - IG/Threads için Meta app secret yedeği.
+- Meta FB Login ayarlarına deauthorize ve data-deletion URL'leri kaydedildi.
+- Bulgu: cron sırrı uyuşmazlığı (K45), TikTok uygulaması onaysız (K46).
+
 ## 2026-12-14 — Faz 04A (Meta compliance)
 - Kod (`e592a92`): `/api/social/compliance/{facebook|instagram|threads}/{deauthorize|data-deletion}`, `signed_request` doğrulama, idempotent `socialComplianceRequests`, hesap eşleme + platform kaynaklı bağlantı kesme, onay kodlu durum sayfası, `authorizedPlatformUserId` kaydı, `SOCIAL_FB_LOGIN_USE_CONFIG` bayrağı. 16 yeni test.
 - Meta paneli: FB Login for Business configuration `2143064796394645` oluşturuldu; `instagram_content_publish` IG kullanım durumuna eklendi.

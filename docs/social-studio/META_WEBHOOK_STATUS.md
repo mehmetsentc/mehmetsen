@@ -18,3 +18,13 @@ Kontrol tarihi: 14 Ara 2026.
 Graph API changelog (https://developers.facebook.com/docs/graph-api/changelog): **v27.0** en güncel (4 Kas 2026), v26.0 (29 Tem 2026), **v25.0 29 Tem 2028'e kadar geçerli.** Paneldeki v26/v27 alan işaretleri abonelik sürümüdür; kodun v25.0 kullanması bugün hata değildir. Sürüm yükseltme Faz 05/06 işi (K34 → düşük).
 
 Abonelikler değiştirilmedi.
+
+## Faz 04A.1 (14 Ara 2026, canlı `e3d8bfb`)
+
+- Verify token Coolify'da hâlâ tanımlı değil. Proje sahibi ekleyecek (D-016).
+- Canlı testler:
+  - Yanlış token ile GET 403.
+  - İmzasız POST 403.
+  - Yanlış imzalı POST 403.
+- Doğru token ile challenge testi yapılmadı (NOT TESTED).
+- Aboneliklere dokunulmadı.

@@ -1,7 +1,7 @@
 # Faz 04A — Meta Compliance, Business Login ve Public Access Temeli · Rapor
 
 **Tarih:** 14 Ara 2026
-**Durum:** Kod, test ve panel hazırlığı tamam. Canlıya alma, push onayı bekliyor.
+**Durum:** Kod, test ve panel hazırlığı tamam. **Güncelleme (04A.1):** canlıda `e3d8bfb` (Coolify Success). FB callback'leri panelde kayıtlı. Ayrıntı: [PHASE-04A.1.md](PHASE-04A.1.md).
 **Nihai durum (şimdilik):** ⚠️ **READY WITH LIMITATIONS**
 
 Bu rapor canlıya alma ve smoke test sonrasında güncellenecek. §6, §29 ve §31'deki bekleyen satırlar o zaman dolacak.
@@ -291,8 +291,8 @@ Sonra Faz 01 (admin panel). App Review gönderimi; Tech Provider beyanı, review
 | Eksik test çağrıları | NOT TESTED |
 | Reviewer workspace | PASS (tasarım); production BLOCKED (Faz 02) |
 | Privacy değerlendirmesi | PASS (taslak); yayın BLOCKED (hukuki onay) |
-| Tam build | NOT TESTED (yerel), Coolify'da bekliyor |
-| Production deploy | BLOCKED (push onayı) |
-| Panel callback URL'leri | NOT TESTED (deploy sonrası) |
+| Tam build | PASS (04A.1: izole + Coolify) |
+| Production deploy | PASS (04A.1, `e3d8bfb`) |
+| Panel callback URL'leri | FB PASS; IG/Threads BLOCKED (protokol belgesiz) — 04A.1 |
 | Production smoke test | NOT TESTED |
 | 65 hesap korunumu | PASS (değişiklik yok) |

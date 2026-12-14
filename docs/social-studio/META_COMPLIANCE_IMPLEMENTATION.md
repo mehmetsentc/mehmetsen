@@ -29,3 +29,16 @@ Faz 02 tenant izolasyonu yok; yayın defteri ve audit kayıtları hesap kimliği
 ## Testler
 
 `src/lib/social/compliance/compliance.test.ts` — 16 test: geçerli imza, başka ürünün sırrı (çapraz platform), değiştirilmiş payload, algoritma, bozuk girdi, eksik sır, eski/ileri tarih, büyük kimlik, onay kodu biçimi, IG eşleme ve izolasyon (başka müşteri, legacy, aynı sayıda Threads kimliği), Threads izolasyonu, FB sayfa kimliği karışmaması, tekrar teslim idempotency, rota yanıt biçimleri (200/400/404/503).
+
+## Faz 04A.1 (14 Ara 2026)
+
+**Canlı:** `e3d8bfb`.
+
+**Değişiklikler:**
+- İdempotency anahtarı `provider|event|user|issued_at`.
+- Durum alanları: `processed`, `attempts`, `lastError`, `erasureState`.
+- Yarım kalan işlem tekrar teslimde sürdürülüyor; ayrıca `retryPendingComplianceRequests` var (henüz cron'a bağlı değil, K42).
+- `SOCIAL_COMPLIANCE_ENFORCE`: varsayılan yalnız `facebook:data-deletion`. Diğer callback'ler kaydeder ve eşler, veri değiştirmez (`pending_review`).
+- IG/Threads imzası önce ürün sırrıyla, olmazsa Meta app secret ile doğrulanıyor. Kullanılan sır `signedWith` alanına yazılıyor.
+
+**Canlı smoke test:** 6 rota, imzasız/geçersiz istekte 400 ve GET'te 405 döndü. Kayıt sayısı 0.

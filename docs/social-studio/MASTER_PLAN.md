@@ -24,6 +24,7 @@ Hedef platformlar: Facebook, Instagram, Threads, WhatsApp Business, TikTok, X (s
 | 00.3 | Production Stabilization (yayın + canlı doğrulama + rotasyon hazırlığı) | ⚠️ READY WITH LIMITATIONS — [rapor](reports/PHASE-00.3.md) |
 | 00.4 | Meta Public Access Readiness (izin matrisi, App Review / Tech Provider, callback'ler) | ⚠️ READY WITH LIMITATIONS — [rapor](reports/PHASE-00.4.md) |
 | 04A | Meta compliance callback'leri, FB Login config, izin, webhook token | ⚠️ READY WITH LIMITATIONS — [rapor](reports/PHASE-04A.md) |
+| 04A.1 | Compliance finalization, production deploy ve doğrulama | ⚠️ READY WITH LIMITATIONS — canlı `e3d8bfb` — [rapor](reports/PHASE-04A.1.md) |
 | 01 | Profesyonel admin paneli ve navigasyon ([plan](ADMIN_REDESIGN.md)) | Bekliyor |
 | 02 | Multi-Tenant Foundation | Bekliyor |
 | 03 | Universal Account Center | Bekliyor |

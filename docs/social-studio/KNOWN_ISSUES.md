@@ -63,3 +63,21 @@
 | K42 | `retryPendingComplianceRequests` zamanlanmış göreve bağlı değil (tekrar teslimde sürdürülüyor). | Faz 04A.1 | Düşük |
 | K43 | Belirsiz yayın: defterde 44 kayıt (39 `platform_server_error`, 5 `transport_error`), sayaç 46 — 2 fark açıklanmadı; hiçbir kayıtta container/medya kimliği yok → INSUFFICIENT_EVIDENCE. | Faz 04A.1 | Orta |
 | K44 | Tech Provider resmî belgeleri çelişkili (blog: Access Verification kaldırıldı; docs sayfası hâlâ anlatıyor). | Faz 04A.1 | Düşük |
+
+## Faz 04A.1 ekleri (14 Ara 2026)
+
+### K45 — Cron sırrı uyuşmazlığı (Yüksek)
+
+- `getSyncSecret()` önce `EVENTS_SYNC_SECRET`'i okuyor. Coolify'daki görevler ise `Bearer CRON_SECRET` gönderiyor.
+- CRON_SECRET rotasyonundan sonra bu iki değer farklı.
+- Sonuç: news-mirror-reconcile 14:40, 15:40 ve 16:40 UTC'de başarısız oldu.
+- Aynı yardımcıyı kullanan rotalar da etkileniyor: events-sync, eczane, iskur, paribu, boxoffice, backfill-images.
+- `EVENTS_SYNC_SECRET` eski cron değeriyse hâlâ geçerli bir sır demektir.
+- **Çözüm:** Değişkeni silip yeniden başlatmak. Bu bir production sır değişikliği; proje sahibinin onayı gerekiyor.
+
+### K46 — TikTok yeniden bağlama "client_key" hatası (Orta)
+
+- Geliştirici portalındaki iki uygulamanın hiçbiri nahaber.com için onaylı değil:
+  - NaHaber: Draft
+  - AIpostBee: In review, yönlendirme adresi aipostbee.com
+- Mevcut bağlantılar 8 ve 12 Aralık'ta kurulmuştu. O tarihte başka bir uygulama veya anahtar kullanılmış olabilir.
