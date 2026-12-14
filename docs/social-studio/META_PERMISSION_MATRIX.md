@@ -89,3 +89,11 @@ Threads ayrı bir uygulama kimliğiyle çalışıyor (Threads app ID 10750998220
   2. Veri silme ve deauthorize callback'lerinin eksikliği.
   3. Facebook Login for Business configuration'ının olmaması.
   4. `instagram_content_publish` izninin eklenmemiş olması.
+
+
+---
+
+## Faz 04A değişikliği (14 Ara 2026)
+
+- `instagram_content_publish` Instagram kullanım durumuna **eklendi** → "Ready for testing" (Advanced değil, başvuru yok). 0 çağrı.
+- FB Login for Business configuration `2143064796394645`: pages_show_list, pages_read_engagement, pages_manage_posts, business_management.

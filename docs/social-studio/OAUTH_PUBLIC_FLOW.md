@@ -42,6 +42,12 @@
 - Uninstall ve Delete callback'leri boş (`DATA_DELETION_COMPLIANCE.md`).
 - "Threads Webhooks" ürünü eklenmemiş.
 
+## Faz 04A güncellemesi
+
+- FB Login configuration `2143064796394645` oluşturuldu; `SOCIAL_FB_LOGIN_CONFIG_ID` Coolify'da. `config_id` yalnız `SOCIAL_FB_LOGIN_USE_CONFIG=1` ile kullanılır (FACEBOOK_BUSINESS_LOGIN.md).
+- Instagram Login resmî belgede kullanımdan kaldırılmış değil (INSTAGRAM_UNIFIED_LOGIN_PLAN.md).
+- Bağlantılarda `authorizedPlatformUserId` kaydediliyor (uyum callback eşlemesi).
+
 ## Hedef public akış (direktif §3)
 
 ```

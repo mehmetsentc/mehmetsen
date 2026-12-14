@@ -25,9 +25,16 @@ Bulgular:
 - FB Login configuration'ı yok.
 - `instagram_content_publish` izni eklenmemiş.
 
-## Önerilen sıradaki iş: Faz 04A — Meta compliance endpoint'leri (Faz 01'den önce)
+## Faz 04A — devam ediyor ([rapor](reports/PHASE-04A.md))
 
-Gerekçe ve kapsam: [PHASE-00.4 §29](reports/PHASE-00.4.md). Proje sahibinin seçimi bekleniyor: 04A önce mi, yoksa plandaki sırayla Faz 01 mi?
+Kalan (sırayla):
+1. Canlı dala push (`e592a92` + belgeler) → Coolify build → smoke test (imzasız POST 400, GET 405, ana sayfa/CMS, 65 hesap, cron).
+2. Meta paneline callback URL'leri (META_CALLBACK_INVENTORY): FB Login for Business Ayarlar, Instagram business login settings, Threads Settings.
+3. **Proje sahibi — webhook verify token:**
+   - Üret: `openssl rand -hex 32 | tr -d '\n' | pbcopy`
+   - Coolify → Environment Variables → Add: `SOCIAL_META_WEBHOOK_VERIFY_TOKEN` (Runtime). Ardından Restart.
+   - İsteğe bağlı: Meta → Instagram → Webhooks → Verify token alanına aynı değer → "Verify and save" (abonelikler korunur).
+4. **Proje sahibi — Graph API Explorer test çağrıları (salt okunur, izin başına 1):** instagram_business_manage_insights (`/{ig-user-id}/insights`), instagram_business_manage_comments (`/{media-id}/comments` GET), instagram_basic, instagram_manage_comments (GET), pages_read_user_content (`/{page-id}/feed`), pages_manage_metadata (`/{page-id}/subscribed_apps` GET), threads_manage_insights (`/{threads-user-id}/threads_insights`), threads_read_replies (`/{thread-id}/replies`). Yazma isteyenler (pages_manage_engagement, pages_messaging, threads_manage_replies) için test hesabı gerekli.
 
 ## Sonra: Faz 01 — Profesyonel admin paneli
 

@@ -92,3 +92,22 @@ NaHaber Social Studio is a social media management tool for news publishers and 
 - **EN:** Tokens are stored encrypted (AES-256-GCM) and used only to perform actions the user requested. Users can disconnect an account at any time; Meta deauthorization and data deletion callbacks remove stored tokens and profile data (see Privacy Policy and https://www.nahaber.com/sosyal-hesap-veri-silme).
 - **TR:** Tokenlar şifreli saklanır ve yalnız kullanıcının istediği işlemler için kullanılır. Kullanıcı bağlantıyı her an kesebilir. Deauthorize ve silme callback'leri token ile profil verisini siler.
 - **Durum:** Callback'ler henüz yok. Bu cümle, Faz 04'te endpoint'ler canlıya alınmadan gönderilemez.
+
+
+---
+
+## Faz 04A — readiness sınıflandırması (14 Ara 2026)
+
+| İzin | Durum | Eksik |
+|---|---|---|
+| instagram_business_basic | SCREEN_RECORDING_REQUIRED | Reviewer workspace, ekran kaydı, Tech Provider |
+| instagram_business_content_publish | SCREEN_RECORDING_REQUIRED | Aynı |
+| pages_show_list | SCREEN_RECORDING_REQUIRED | Aynı; FB bağlantısı bugün yalnız rol sahiplerinde |
+| pages_manage_posts | SCREEN_RECORDING_REQUIRED | Aynı |
+| pages_read_engagement | SCREEN_RECORDING_REQUIRED | Aynı |
+| threads_basic | SCREEN_RECORDING_REQUIRED | Aynı |
+| threads_content_publish | SCREEN_RECORDING_REQUIRED | Aynı |
+
+Hepsi için: izin tanımlı ✅, test çağrısı ≤30 gün ✅ (panel "Completed"), gerçek akış çalışıyor ✅ (rol sahibi hesaplarla), OAuth izni hesaplarda verilmiş ✅ (`grantedPermissions`), uyum callback'leri kodda ✅ / panelde ⏳, reviewer workspace ❌ (REVIEWER_WORKSPACE_PLAN), ekran kaydı ❌. Hiçbiri READY_FOR_SUBMISSION değil; SUBMITTED/APPROVED/REJECTED yok.
+
+`instagram_content_publish`: PERMISSION eklendi → TEST_CALL_REQUIRED + IMPLEMENTATION_REQUIRED (FB Login ile IG bağlama akışı yok, K29).

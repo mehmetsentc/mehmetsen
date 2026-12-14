@@ -55,3 +55,11 @@
 - Gizlilik politikasında Meta, Threads, TikTok ve X verisinin hangi amaçla işlendiği açıkça yazılmalı. Mevcut `/gizlilik` metni bu açıdan Faz 04'te gözden geçirilecek.
 
 **Not:** Teknik uygulama, yasal uyumu tek başına kanıtlamaz. KVKK ve GDPR değerlendirmesi için hukuki görüş önerilir.
+
+
+---
+
+## Faz 04A — uygulandı (kod), panel kaydı bekliyor
+
+Ayrıntı: `META_COMPLIANCE_IMPLEMENTATION.md`, `META_CALLBACK_INVENTORY.md`, `DATA_RETENTION_POLICY_DRAFT.md`.
+Fark: önceki taslaktaki rota adları `/api/social/compliance/{provider}/{deauthorize|data-deletion}` olarak birleştirildi. Gerçek kalan-veri silme otomatik değil (Faz 02 bağımlılığı); talep kaydı ile silme ayrıldı.

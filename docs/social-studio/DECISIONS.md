@@ -27,3 +27,16 @@ Resmî sürüm tablosu: v21.0 → 21 Oca 2027 sona erer; v25.0 → 29 Tem 2028; 
 
 ## D-008 — Cron sırrı yalnız HTTP başlığında (14 Ara 2026, Uygulandı — lokal)
 `isNewsroomAuthorized` sorgu parametresini kabul etmez; Coolify'daki 9 görev başlık kullandığı için kırılma yok. Kendi `?secret=` kontrolü olan `football-sync`, `on-this-day` rotaları dış çağıran ihtimali nedeniyle bu fazda değiştirilmedi.
+
+## D-010 — Meta uyum callback'leri tek dinamik rota (14 Ara 2026, Kabul — Faz 04A)
+`/api/social/compliance/{facebook|instagram|threads}/{deauthorize|data-deletion}`; ürün başına ayrı app secret; eşleme yalnız platform + OAuth yöntemi + aynı app-scoped kimlik; legacy hiç eşleşmez.
+
+## D-011 — Talep kaydı ile gerçek silme ayrı (14 Ara 2026, Kabul — Faz 04A)
+Callback token + profil verisini hemen siler ve bağlantıyı kapatır; kalan kayıtların silinmesi Faz 02 izolasyonu ve saklama politikası onayından sonra. Durum sayfası `completed` göstermez.
+
+## D-012 — FB Login for Business: user token configuration + bayrak (14 Ara 2026, Kabul — Faz 04A)
+Mevcut kodla uyumlu User access token configuration; `SOCIAL_FB_LOGIN_USE_CONFIG=1` olmadan klasik scope. System-user configuration Faz 05'te değerlendirilir.
+
+## D-013 — Instagram Login korunur, Unified Login ayrı yöntem olarak eklenir (14 Ara 2026, Önerildi — Faz 06)
+Resmî belgede Instagram Login için kapanış tarihi yok; mevcut 60 bağlantıya dokunulmaz.
+

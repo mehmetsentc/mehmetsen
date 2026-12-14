@@ -46,3 +46,10 @@
 
 - Mesaj ve yorum içerikleri Firestore'da saklanıyor (`socialMessages`, `socialComments`). Saklama süresi ve silme politikası **belgelenmemiş** — Faz 13/14'te tanımlanmalı.
 - Meta Data Deletion callback'i bu fazda doğrulanmadı (Faz 04).
+
+## Faz 04A (14 Ara 2026)
+
+- Meta uyum callback'leri: imzalı (`signed_request`, ürün başına sır), sabit zamanlı karşılaştırma, replay penceresi (24 sa / +10 dk), idempotent kayıt, IP başına 60/dk, ham kimlik ve onay kodu saklanmaz (sha256), payload loglanmaz.
+- Çapraz platform izolasyonu testli (FB sırrıyla IG callback'i reddedilir; aynı sayısal kimlikli Threads hesabı IG talebinden etkilenmez; legacy hiç eşleşmez).
+- Açık: webhook verify token Coolify'da yok (GET doğrulaması 403) — proje sahibi değeri girecek.
+

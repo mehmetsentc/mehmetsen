@@ -33,11 +33,16 @@
 | K27 | Threads Uninstall/Delete callback URL'leri boş; Meta Data Deletion signed-request callback kodda yok. | Meta paneli + kod | Yüksek (App Review ön koşulu) |
 | K28 | TikTok canlıda Sandbox ("NaHaber Test", 2 hedef kullanıcı) ile çalışıyor; Production uygulaması taslak, ürün/kapsam yok, incelemeye gönderilmemiş. | TikTok portalı | Faz 09 |
 | K29 | Sayfaya bağlı Instagram (`facebook_login`) için yeni bağlantı yolu yok (`flows.ts:83`); bir seçim oturumu tek Facebook sayfası bağlıyor (`connectSessions.ts:183`). | CODE_AUDIT §9 | Düşük |
-| K30 | Meta panelinde Deauthorize / Data Deletion (FB ve IG) ve Threads Uninstall / Delete callback alanları boş; kodda `signed_request` endpoint'i yok. | Faz 00.4, DATA_DELETION_COMPLIANCE | Yüksek (App Review engeli) |
-| K31 | `instagram_content_publish` IG kullanım durumuna eklenmemiş; kod FB Login ile bağlanan IG hesabı için bu izni zorunlu sayıyor (`accounts/types.ts:221`). | Faz 00.4, META_PERMISSION_MATRIX | Orta |
-| K32 | Facebook Login for Business'ta configuration yok; `SOCIAL_FB_LOGIN_CONFIG_ID` tanımsız, klasik scope akışı kullanılıyor. | Faz 00.4, OAUTH_PUBLIC_FLOW | Orta |
-| K33 | Instagram Login kurulumu panelde "legacy" olarak işaretli; yeni özellikler yalnız Unified login'de. | Faz 00.4 | Orta (Faz 06) |
-| K34 | IG webhook alanları v26.0/v27.0 sürümünde işaretli, kod Graph v25.0 kullanıyor; güncel sürüm tablosu yeniden kontrol edilmeli. | Faz 00.4 | Düşük |
+| K30 | Meta panelinde Deauthorize / Data Deletion (FB ve IG) ve Threads Uninstall / Delete callback alanları boş; kodda `signed_request` endpoint'i yok. **Faz 04A:** kod hazır (`e592a92`); canlıya alma ve panel kaydı bekliyor. | Faz 00.4, DATA_DELETION_COMPLIANCE | Yüksek (App Review engeli) |
+| K31 | `instagram_content_publish` IG kullanım durumuna eklenmemiş; kod FB Login ile bağlanan IG hesabı için bu izni zorunlu sayıyor (`accounts/types.ts:221`). **Faz 04A:** izin eklendi (Ready for testing); FB Login ile IG akışı yok (K29). | Faz 00.4, META_PERMISSION_MATRIX | Orta |
+| K32 | Facebook Login for Business'ta configuration yok; `SOCIAL_FB_LOGIN_CONFIG_ID` tanımsız, klasik scope akışı kullanılıyor. **Faz 04A:** configuration `2143064796394645` oluşturuldu, env eklendi; bayrak `SOCIAL_FB_LOGIN_USE_CONFIG` kapalı. | Faz 00.4, OAUTH_PUBLIC_FLOW | Orta |
+| K33 | Instagram Login kurulumu panelde "legacy" olarak işaretli; yeni özellikler yalnız Unified login'de. **Faz 04A:** resmî belgede kapanış tarihi yok; plan INSTAGRAM_UNIFIED_LOGIN_PLAN. | Faz 00.4 | Orta (Faz 06) |
+| K34 | IG webhook alanları v26.0/v27.0 sürümünde işaretli, kod Graph v25.0 kullanıyor; güncel sürüm tablosu yeniden kontrol edilmeli. **Faz 04A:** v25.0 29 Tem 2028'e kadar geçerli; risk düşük. | Faz 00.4 | Düşük |
+| K35 | Instagram ve Threads uyum callback'lerinin imza sırrı ve `user_id` anlamı resmî belgede yok; IG/Threads app secret varsayıldı. İlk gerçek çağrı logla doğrulanmalı. | Faz 04A | Orta |
+| K36 | `authorizedPlatformUserId` yalnız Faz 04A sonrası bağlantılarda var; önceki FB sayfaları uyum callback'inde otomatik eşleşmez (güvenli taraf, elle inceleme). | Faz 04A | Orta |
+| K37 | Uyum talebinde kalan kayıtların (DM, yorum, defter) silinmesi/anonimleştirilmesi otomatik değil; `completed` yazan yönetici aracı yok. | Faz 04A | Orta |
+| K38 | Gizlilik politikası Social Studio'yu tam kapsamıyor (YouTube, AI işleme, saklama süreleri, alt işleyiciler, GDPR). Taslak: DATA_RETENTION_POLICY_DRAFT. | Faz 04A | Orta (App Review) |
+| K39 | Uyum rotası hız sınırı süreç içi (tek container'da yeterli; ölçeklenirse paylaşımlı sınır gerekir). | Faz 04A | Düşük |
 
 ## Ortam (geliştirme) sorunları
 

@@ -1,5 +1,11 @@
 # Social Studio — Değişiklik Günlüğü
 
+## 2026-12-14 — Faz 04A (Meta compliance)
+- Kod (`e592a92`): `/api/social/compliance/{facebook|instagram|threads}/{deauthorize|data-deletion}`, `signed_request` doğrulama, idempotent `socialComplianceRequests`, hesap eşleme + platform kaynaklı bağlantı kesme, onay kodlu durum sayfası, `authorizedPlatformUserId` kaydı, `SOCIAL_FB_LOGIN_USE_CONFIG` bayrağı. 16 yeni test.
+- Meta paneli: FB Login for Business configuration `2143064796394645` oluşturuldu; `instagram_content_publish` IG kullanım durumuna eklendi.
+- Coolify: `SOCIAL_FB_LOGIN_CONFIG_ID` eklendi.
+- Belgeler: META_COMPLIANCE_IMPLEMENTATION, META_CALLBACK_INVENTORY, META_WEBHOOK_STATUS, FACEBOOK_BUSINESS_LOGIN, INSTAGRAM_UNIFIED_LOGIN_PLAN, REVIEWER_WORKSPACE_PLAN, DATA_RETENTION_POLICY_DRAFT; KNOWN_ISSUES K35–K39.
+
 ## 2026-12-14 — Faz 00.4 (Meta Public Access Readiness, salt okunur)
 - Meta panelinde 4 kullanım durumu, FB Login for Business, Instagram/Threads ayarları, Test, roller, Tech Provider ve WhatsApp ekleme ekranı incelendi; hiçbir ayar değişmedi, beyan/başvuru yok.
 - Yeni: META_PERMISSION_MATRIX, META_PUBLIC_ACCESS_PLAN, META_APP_REVIEW_PACK (EN+TR taslak), TECH_PROVIDER_STATUS, OAUTH_PUBLIC_FLOW, DATA_DELETION_COMPLIANCE, WHATSAPP_ONBOARDING.

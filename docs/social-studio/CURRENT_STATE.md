@@ -5,6 +5,8 @@
 >
 > **Faz 00.1 (lokal, canlıda değil):** Graph API v25.0, güçlendirilmiş BYO Facebook OAuth state, cron sırrı yalnız başlıkta.
 
+> **Faz 04A (14 Ara 2026):** Meta uyum callback'leri kodda (`e592a92`); FB Login config `2143064796394645` (bayrak kapalı); `instagram_content_publish` eklendi (Ready for testing). Ayrıntı: [reports/PHASE-04A.md](reports/PHASE-04A.md).
+
 ## 1. Altyapı (doğrulanmış)
 
 | Bileşen | Durum | Kanıt |

@@ -15,6 +15,10 @@
 | Advanced Access | ❌ 0 izin | Rolsüz kullanıcı erişimi |
 | Test çağrısı | 7 çekirdek izinde var, diğerlerinde yok | Başvurudan önce son 30 gün içinde ≥1 başarılı çağrı |
 
+## Faz 04A sonrası durum (14 Ara 2026)
+
+Adım 1 (endpoint'ler) kodda tamam; adım 2 (panel URL) canlıya alımdan sonra; adım 3 (configuration) oluşturuldu, bayrak kapalı; adım 4 (`instagram_content_publish`) eklendi; adım 5 (test çağrıları) yapılmadı (üretim token'ı kullanmak gerekir); Access Verification artık yok (Meta, Eki 2026).
+
 ## Yol
 
 | Adım | İş | Faz | Onay gerektirir mi |
