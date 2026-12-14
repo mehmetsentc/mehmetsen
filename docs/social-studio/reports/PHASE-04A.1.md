@@ -1,6 +1,13 @@
 # Faz 04A.1 — Meta Compliance Finalization & Production Validation · Rapor
 
-**Tarih:** 14 Ara 2026 · **Nihai durum:** ⚠️ **READY WITH LIMITATIONS**
+**Tarih:** 14 Ara 2026 · **Güncelleme:** 15 Ara 2026 · **Nihai durum:** ⚠️ **READY WITH LIMITATIONS**
+
+> **15 Ara 2026 güncellemesi:** Rapordan sonra açık kalan üç operasyonel engel kapandı.
+> 1. **Cron sırrı uyuşmazlığı (K45):** `EVENTS_SYNC_SECRET` silindi, Restart yapıldı. İlk deneme bellek hatası verdi, ikincisi başarılı oldu. `news-mirror-reconcile` elle çalıştırıldı → Success.
+> 2. **Webhook verify token:** Proje sahibi değeri üretti ve yalnız runtime için Coolify'a ekledi. Restart rebuild yapmadan 1 dk 13 sn sürdü. Meta Instagram webhook ekranında "Verify and save" başarılı oldu → **doğru token ile challenge PASS**. Yanlış token 403 dönüyor. Abonelikler değişmedi.
+> 3. **TikTok (K46):** Kök neden: Coolify, NaHaber uygulamasının taslak Production anahtarını kullanıyordu. Çalışan yapılandırma aynı uygulamanın Sandbox sürümü "NaHaber Test". Proje sahibi key/secret değerlerini Sandbox değerleriyle değiştirdi (yalnız runtime). İki merkezî TikTok hesabını admin panelinden yeniden bağladı. Firestore'da ikisi de `active`. Paylaşım yapılmadı.
+>
+> Değiştirilen belgeler: KNOWN_ISSUES (K45, K46), META_WEBHOOK_STATUS. Feature dalı commitleri: `2080fc6`, `e516745`, `41aba74`, `619d5b3`, `3acad79`. Canlı dala kod gönderilmedi; canlı commit hâlâ `e3d8bfb`.
 
 ## 1. Executive Summary
 
@@ -22,9 +29,9 @@
 **Smoke test:** Tamamı geçti. 65 hesap korunmuş.
 
 **Açık kalanlar:**
-- Webhook verify token: gizli değer, proje sahibi girecek.
-- **Faz 00.3 rotasyonundan kalma yeni bir cron hatası** bulundu (§24).
-- TikTok yeniden bağlama hatasının kaynağı geliştirici uygulamasının durumu (§24).
+- ~~Webhook verify token~~ — 15 Ara: eklendi, Meta doğrulaması PASS.
+- ~~**Faz 00.3 rotasyonundan kalma cron hatası** (§24)~~ — düzeltildi.
+- ~~TikTok yeniden bağlama hatası (§24)~~ — 15 Ara: Sandbox anahtarıyla çözüldü, iki hesap active.
 
 ## 2. Faz 04A eksiklerinin kapanma durumu
 
@@ -33,7 +40,7 @@
 | Production deploy | ✅ Kapandı |
 | Tam build | ✅ Kapandı (izole) |
 | Panel callback URL'leri | ⚠️ FB 2/2 kaydedildi; IG 0/2, Threads 0/2 (protokol belgesiz) |
-| Verify token | ❌ Açık (sır; kullanıcı) |
+| Verify token | ✅ Kapandı (15 Ara; Meta "Verify and save" başarılı) |
 | Smoke test | ✅ Kapandı |
 | K35 protokol belirsizliği | ⚠️ Belge yok. Kod güvenli moda alındı (yalnız kayıt + kanıt toplama). |
 
@@ -114,7 +121,7 @@ Aradaki commit'ler: `12b1a4d` `c512f3e` `e209e3e` `e113800` `e592a92` `2d04f05` 
 - Mevcut abonelikler etkilenmez: token yalnız yeniden doğrulamada kullanılır.
 - Yanlış token ile GET 403 dönüyor (canlıda doğrulandı).
 
-Doğru token ile challenge testi: **NOT TESTED** (token yok).
+Doğru token ile challenge testi: ~~NOT TESTED~~ → **PASS (15 Ara)**. Token Coolify'a yalnız runtime için eklendi; Meta "Verify and save" başarılı.
 
 ## 11. Webhook signature verification
 
@@ -213,7 +220,7 @@ Configuration değiştirilmedi. Bayrak **kapalı**; public OAuth da kapalı.
 |---|---|---|
 | Toplam | 65 | 65 |
 | Yayına hazır | 64 | 64 |
-| İşlem gerekli | 1 (TikTok) | 1 (TikTok) |
+| İşlem gerekli | 1 (TikTok) | 1 (TikTok) → 15 Ara: 0 (yeniden bağlandı) |
 | Otomasyon açık | 0 | 0 |
 
 `updatedBy = system:meta-compliance` olan hesap: **0**.
@@ -270,6 +277,13 @@ Diğer gözlemler:
 - Coolify'daki anahtarın değeri görüntülenmedi.
 - Bu sürüm TikTok koduna dokunmadı.
 
+**15 Ara düzeltmesi:** Yukarıdaki "başka geliştirici hesabı" tahmini yanlış çıktı.
+- Aynı NaHaber uygulamasının **Sandbox** sürümü ("NaHaber Test") tam yapılandırılmış: Login Kit, Content Posting, doğru redirect ve hedef kullanıcılar.
+- Coolify ise Production (Draft) anahtarını kullanıyordu.
+- Proje sahibi key ve secret değerlerini Sandbox değerleriyle değiştirdi.
+- İzin ekranı açıldı ve iki merkezî hesap yeniden bağlandı (`active`).
+- Kişisel ayarlardan yapılan deneme `owned_elsewhere` ile reddedildi; hiçbir şey yazılmadı.
+
 ## 25. Meta panelinde yapılan değişiklikler
 
 FB Login for Business → Ayarlar:
@@ -322,33 +336,31 @@ Yok. Tek bir production build yapıldı.
 
 ## 31. Kalan engeller
 
-1. Webhook verify token (kullanıcı).
+1. ~~Webhook verify token~~ — kapandı (15 Ara).
 2. ~~Cron sırrı uyuşmazlığı~~ — düzeltildi.
 3. IG/Threads callback protokol kanıtı.
 4. Tenant izolasyonu (Faz 02) → gerçek silme ve public OAuth.
 5. Reviewer workspace ve ekran kayıtları.
-6. TikTok production uygulama onayı.
+6. TikTok production uygulama onayı. Şimdilik Sandbox: yalnız hedef kullanıcılar bağlanabiliyor, paylaşımlar özel.
 7. Gizlilik metni (hukuk).
 
 ## 32. Kullanıcının yapması zorunlu olan işlemler
 
-1. **Cron düzeltmesi:**
+1. ~~**Cron düzeltmesi**~~ — yapıldı (14 Ara).
    - Coolify → Environment Variables → `EVENTS_SYNC_SECRET` → Delete → Restart.
    - Ya da onay verin, ben yapayım.
-2. **Verify token:**
+2. ~~**Verify token**~~ — yapıldı (15 Ara).
    - Üretin: `openssl rand -hex 32 | tr -d '\n' | pbcopy`.
    - Coolify'a `SOCIAL_META_WEBHOOK_VERIFY_TOKEN` (Runtime) olarak ekleyin, sonra Restart.
    - İsteğe bağlı: Meta → Instagram → Webhooks → Verify token → "Verify and save".
-3. **TikTok:** nahaber.com callback'ini kullanan TikTok uygulamasının hangi geliştirici hesabında olduğunu söyleyin.
+3. ~~**TikTok**~~ — Sandbox anahtarı girildi, hesaplar yeniden bağlandı (15 Ara). Public kullanım için Production sürümünün doldurulup incelemeye gönderilmesi gerekiyor (proje sahibi).
 4. **Tech Provider beyanı ve App Review gönderimi:** proje sahibi.
 
 ## 33. Faz 01 hazırlık durumu
 
 **Hazır, iki önkoşulla.** Uyum kayıtlarını inceleyecek yönetici ekranı (pending_review / erasure) Faz 01'e eklenmeli.
 
-Önce şunlar kapanmalı:
-- Cron sırrı uyuşmazlığı.
-- Verify token.
+~~Önce şunlar kapanmalı: cron sırrı uyuşmazlığı, verify token~~ → **15 Ara itibarıyla ikisi de kapandı.** Faz 01 için operasyonel önkoşul kalmadı.
 
 Faz 01 otomatik başlatılmadı.
 
@@ -363,9 +375,9 @@ Faz 01 otomatik başlatılmadı.
 | Unit / integration testleri | PASS |
 | Production deploy | PASS |
 | Rollback planı | PASS |
-| Verify token | BLOCKED |
+| Verify token | PASS (15 Ara) |
 | Webhook imza / challenge reddi | PASS |
-| Doğru token ile challenge | NOT TESTED |
+| Doğru token ile challenge | PASS (15 Ara, Meta doğrulaması) |
 | FB data deletion callback | PASS (VERIFIED + REGISTERED) |
 | FB deauthorize | PASS (kayıt modunda REGISTERED; PROTOCOL_UNCONFIRMED) |
 | IG callback'leri | BLOCKED (PROTOCOL_UNCONFIRMED) |
