@@ -60,6 +60,7 @@
     "video:process-worker": "tsx scripts/video-processing-worker.ts --once"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
     "@capacitor/android": "^8.4.2",
     "@capacitor/cli": "^8.4.1",
     "@capacitor/core": "^8.4.1",

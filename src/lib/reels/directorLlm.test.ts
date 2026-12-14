@@ -1,0 +1,69 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('server-only', () => ({}))
+const create = vi.fn()
+vi.mock('@anthropic-ai/sdk', () => ({ default: class { beta = { messages: { create } } } }))
+const geminiFastChat = vi.fn()
+vi.mock('@/lib/ai/providers/geminiChat', () => ({ geminiFastChat: (...a: unknown[]) => geminiFastChat(...a) }))
+let geminiKey = ''
+vi.mock('@/lib/ai/router/policy', () => ({ getGeminiApiKey: () => geminiKey }))
+
+import { claudeEditorModel, reelsEditorLlm, reelsEditorProvider } from './directorLlm'
+
+const KEYS = ['ANTHROPIC_API_KEY', 'REELS_AI_EDITOR', 'REELS_AI_EDITOR_PROVIDER', 'REELS_CLAUDE_MODEL'] as const
+const saved: Record<string, string | undefined> = {}
+
+beforeEach(() => {
+  for (const k of KEYS) { saved[k] = process.env[k]; delete process.env[k] }
+  geminiKey = ''
+  create.mockReset()
+  geminiFastChat.mockReset()
+})
+afterEach(() => {
+  for (const k of KEYS) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k] }
+})
+
+describe('Reels AI editör sağlayıcısı', () => {
+  it('anahtar yoksa AI editör yok (kural metni)', () => {
+    expect(reelsEditorProvider()).toBe('none')
+    expect(reelsEditorLlm()).toBeNull()
+  })
+
+  it('Claude anahtarı varsa Claude seçilir, Gemini yedekte kalır', () => {
+    process.env.ANTHROPIC_API_KEY = 'x'
+    geminiKey = 'g'
+    expect(reelsEditorProvider()).toBe('claude')
+    process.env.REELS_AI_EDITOR_PROVIDER = 'gemini'
+    expect(reelsEditorProvider()).toBe('gemini')
+    process.env.REELS_AI_EDITOR = 'off'
+    expect(reelsEditorProvider()).toBe('none')
+  })
+
+  it('varsayılan model claude-opus-5-5, ortam değişkeniyle değişir', () => {
+    expect(claudeEditorModel()).toBe('claude-opus-5-5')
+    process.env.REELS_CLAUDE_MODEL = 'claude-haiku-5-5'
+    expect(claudeEditorModel()).toBe('claude-haiku-5-5')
+  })
+
+  it('Claude yanıtındaki JSON metni döner; istek şema ve düşük çaba ile gider', async () => {
+    process.env.ANTHROPIC_API_KEY = 'x'
+    create.mockResolvedValue({ stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: '{"style":"haber","script":"Metin."}' }] })
+    const out = await reelsEditorLlm()!('SYS', 'USER')
+    expect(out).toBe('{"style":"haber","script":"Metin."}')
+    const req = create.mock.calls[0][0]
+    expect(req.system).toBe('SYS')
+    expect(req.messages).toEqual([{ role: 'user', content: 'USER' }])
+    expect(req.output_config.effort).toBe('low')
+    expect(req.output_config.format.type).toBe('json_schema')
+  })
+
+  it('Claude hata verirse aynı istem Gemini ile denenir', async () => {
+    process.env.ANTHROPIC_API_KEY = 'x'
+    geminiKey = 'g'
+    create.mockResolvedValue({ stop_reason: 'refusal', content: [] })
+    geminiFastChat.mockResolvedValue({ text: '{"style":"spor","script":"G."}' })
+    const out = await reelsEditorLlm()!('SYS', 'USER')
+    expect(out).toBe('{"style":"spor","script":"G."}')
+    expect(geminiFastChat).toHaveBeenCalledOnce()
+  })
+})
