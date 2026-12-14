@@ -183,7 +183,9 @@ export async function runAI<T>(input: RunAiInput<T>): Promise<RunAiResult<T>> {
     }
   }
 
-  const chain = resolveProviderChain(input.taskType, input.cohortKey)
+  const fullChain = resolveProviderChain(input.taskType, input.cohortKey)
+  const chain = input.allowedProviders ? fullChain.filter((p) => input.allowedProviders!.includes(p)) : fullChain
+  if (chain.length === 0) return { value: null, provider: null, fallback: false }
   const canaryBucket = groqCohortBucket(classifierCohortKey(input.cohortKey))
   const inputHash = hashMessages(input.messages)
   const cacheKey =

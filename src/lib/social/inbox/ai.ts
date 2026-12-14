@@ -18,6 +18,7 @@ import {
   isAutoSafe,
   type InboxCategory,
 } from './model'
+import { inboxAiDecision, redactForAi } from './aiPolicy'
 
 export interface DraftInput {
   kind: 'comment' | 'dm'
@@ -36,7 +37,7 @@ export interface DraftResult {
   category: InboxCategory
   needsHuman: boolean
   provider: string | null
-  reason: 'ok' | 'ai_off' | 'ai_failed' | 'unsafe_output' | 'test_mode'
+  reason: 'ok' | 'ai_off' | 'ai_failed' | 'unsafe_output' | 'test_mode' | 'ai_policy_blocked'
 }
 
 const SYSTEM = `Sen NaHaber haber sitesinin sosyal medya editör asistanısın.
@@ -58,9 +59,10 @@ function buildUser(i: DraftInput): string {
   if (i.newsUrl) lines.push(`Haber adresi: ${i.newsUrl}`)
   if (i.history?.length) {
     lines.push('Önceki mesajlar:')
-    for (const m of i.history.slice(-6)) lines.push(`${m.direction === 'in' ? 'Kişi' : 'NaHaber'}: ${m.text.slice(0, 300)}`)
+    // K40: geçmiş mesajlar da maskelenir.
+    for (const m of i.history.slice(-6)) lines.push(`${m.direction === 'in' ? 'Kişi' : 'NaHaber'}: ${redactForAi(m.text.slice(0, 300)).text}`)
   }
-  lines.push(`Cevaplanacak metin: """${i.text.slice(0, 1000)}"""`)
+  lines.push(`Cevaplanacak metin: """${redactForAi(i.text.slice(0, 1000)).text}"""`)
   return lines.join('\n')
 }
 
@@ -88,6 +90,9 @@ export async function draftReply(input: DraftInput): Promise<DraftResult> {
   const rules = classifyByRules(input.text)
   const { isSocialTestMode } = await import('../testEnvironment')
   if (isSocialTestMode()) return { text: null, category: rules, needsHuman: !isAutoSafe(rules), provider: null, reason: 'test_mode' }
+  // K40: sunucu politikası — DM varsayılan kapalı, otomatik yorum taslağı kapalı, yalnız izinli sağlayıcılar.
+  const policy = inboxAiDecision(input.kind, input.lane)
+  if (!policy.allowed) return { text: null, category: rules, needsHuman: !isAutoSafe(rules), provider: null, reason: 'ai_policy_blocked' }
 
   const ctx = { ingestionLane: input.lane === 'manual_editor' ? ('manual_editor' as const) : ('crawler' as const), agentName: 'social_inbox', operation: 'draft_reply', promptVersion: 'social-inbox:v1' }
   let routed: Awaited<ReturnType<typeof runAI<ReturnType<typeof parse>>>>
@@ -106,7 +111,9 @@ export async function draftReply(input: DraftInput): Promise<DraftResult> {
         maxTokens: 300,
         jsonMode: true,
         validate: parse,
-        cohortKey: input.text.slice(0, 64),
+        // Kohort anahtarı yalnız yönlendirme içindir; ham metin yerine maskelenmiş metin kullanılır.
+        cohortKey: redactForAi(input.text.slice(0, 64)).text,
+        allowedProviders: policy.providers,
       }),
     )
   } catch {

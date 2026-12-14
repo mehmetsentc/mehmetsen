@@ -35,6 +35,11 @@ export type RunAiInput<T> = {
   jsonMode?: boolean
   validate?: (raw: string) => T | null
   cohortKey?: string
+  /**
+   * K40: yalnız bu sağlayıcılar denenir (verilmezse görev zinciri aynen kullanılır).
+   * Hassas veri taşıyan ajanlar (ör. sosyal gelen kutusu) için.
+   */
+  allowedProviders?: RouterProviderId[]
 }
 
 export type RunAiResult<T> = {
