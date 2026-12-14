@@ -375,14 +375,21 @@ export const RENDER_SLOT_MAX_WAIT_MS = 6 * 60_000
 /** Sıradan sonra çizim + yükleme + Instagram işlemesi için ayrılan süre */
 export const RENDER_AND_PUBLISH_MS = 9 * 60_000
 
+/** HTML ara başlıklarını (h1–h6) ve markdown başlık satırlarını metinden çıkarır. */
+export function dropHeadings(html: string): string {
+  return html.replace(/<h[1-6]\b[^>]*>[\s\S]*?<\/h[1-6]>/gi, '\n').replace(/(^|\n)[ \t]*#{1,6}[ \t][^\n]*/g, '$1')
+}
+
 /** Plain article text: content / body HTML, else the article blocks. */
 export function newsBodyText(d: Record<string, unknown>): string {
   // AI-FOLLOWUP-1: «Olayın Geçmişi» hatırlatma bölümü seslendirmeye girmez (takip haberinde eski olay öne geçmesin).
   const html = splitBackgroundSection(str(d.content) || str(d.body) || str(d.htmlContent)).main
-  let text = html ? stripHtmlToNewsPlainText(html).replace(/(^|\n)#{1,6}\s*/g, '$1') : ''
+  // ARA BAŞLIK (14 Ara 2026): «Downdetector verileri ne gösteriyor» gibi ara başlıklar seslendirmeye
+  // girmez; noktasız oldukları için sonraki cümleye yapışıp soru gibi okunuyordu.
+  let text = html ? stripHtmlToNewsPlainText(dropHeadings(html)).replace(/(^|\n)#{1,6}[^\n]*/g, '$1') : ''
   if (!text && Array.isArray(d.bodyBlocks)) {
     try {
-      text = articleBlocksToPlainText(d.bodyBlocks as ArticleBlock[])
+      text = articleBlocksToPlainText((d.bodyBlocks as ArticleBlock[]).filter((b) => b.type !== 'heading'))
     } catch {
       text = ''
     }

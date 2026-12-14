@@ -64,7 +64,7 @@ describe('REELS-13 profesyonel haber anlatımı', () => {
   })
 
   it('haber metni HTML / bloklardan düz metin olarak okunur', () => {
-    expect(newsBodyText({ content: '<p>Birinci paragraf.</p><h2>Ara başlık</h2><p>İkinci <b>paragraf</b>.</p>' })).toBe('Birinci paragraf. Ara başlık İkinci paragraf.')
+    expect(newsBodyText({ content: '<p>Birinci paragraf.</p><h2>Ara başlık</h2><p>İkinci <b>paragraf</b>.</p>' })).toBe('Birinci paragraf. İkinci paragraf.') // ara başlık okunmaz (14 Ara 2026)
     expect(newsBodyText({ bodyBlocks: [{ id: '1', type: 'paragraph', text: 'Blok metni.' }] })).toContain('Blok metni.')
   })
 

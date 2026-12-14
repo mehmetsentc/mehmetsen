@@ -20,6 +20,9 @@ export const SPOKEN_SCRIPT_RULES = `SESLENDİRME YAZIMI (bu metin yapay zekâ se
 - YAŞ: kaynaktaki "Berat Çakar (10)" biçimini "10 yaşındaki Berat Çakar" diye yaz.
 - BAŞ HARF YOK: Baş harfle verilen kişiyi (M.E.K., A.T., "Seyithan Ç.") ASLA baş harfleriyle yazma, "baş harfleri ... olan" deme. Rolüyle anlat: "sürücü", "34 yaşındaki şüpheli", "10 yaşındaki çocuk"; soyadı baş harfle verilmişse yalnız adını yaz ("Seyithan").
 - "BİLGİ YOK" EN FAZLA BİR KEZ: "açıklama yapılmadı", "bilgi paylaşılmadı", "neden belirlenemedi" türü cümleden metinde en fazla BİR tane olsun; ikisini tek cümlede birleştir ("Sürücünün sağlık durumu ve kazanın nedeni henüz açıklanmadı."). Metne bununla başlama; bilinen bir bilgiyle bitir ya da bunu son cümle yap.
+- SORU YOK: Retorik soru, soru biçimli giriş ya da kanca kurma ("Peki ne oldu?", "… ne gösteriyor?"). Kaynaktaki ara başlıkları (çoğu soru biçimlidir) okuma; bilgiyi düz haber cümlesiyle ver.
+- OKUNMAYACAKLAR: Araç plakası, telefon, kapı numarası, T.C. kimlik ve benzeri numaraları yazma ("16 S 6505 plakalı midibüs" değil "midibüs").
+- İÇ NOT YOK: "kaynak metin", "haber metni", "metinde", "verilen bilgilere göre bilgi sınırlı" gibi yazım sürecine ait ifadeler kullanma; izleyici yalnız haberi duyar.
 - KURUM ADI: açılımı ve parantezli kısaltmayı birlikte yazma ("Cumhuriyet Halk Partisi (CHP)" değil). İlk geçişte açılımı yaz, sonra kısaltmayı kullan.
 - VURGU: Türkçede vurgu yüklemin hemen önündeki öğededir. En önemli bilgiyi (sayı, isim, sonuç) yüklemin hemen önüne koy: "Kazada 3 kişi yaralandı." Yüklemi cümlenin sonunda tut; devrik cümle kurma.
 - RİTİM: kısa ve orta cümleleri karıştır. Art arda cümleleri aynı kalıpla başlatma; "Öte yandan", "Ayrıca", "Bunun yanı sıra" tekrarı yok. Geçişi doğal sözle yap ("Bu sırada", "Ekipler daha sonra").
@@ -50,6 +53,7 @@ export function tidyScriptPunctuation(s: string): string {
 
 const INITIALS = String.raw`(?:[A-ZÇĞİÖŞÜ]\.\s?){1,4}`
 /** «açıklama yapılmadı», «bilgi paylaşılmadı», «belirlenemedi» türü «henüz bilinmiyor» cümleleri. */
+const INNER_NOTE = /kaynak metin|haber metni|metinde (?:yer )?(?:almıyor|geçmiyor|sınırlı)/iu
 const NO_INFO = /(açıklama|bilgi|ayrıntı|detay)\p{L}*\s(?:[^.!?]*\s)?(yapılmadı|paylaşılmadı|verilmedi|açıklanmadı|bulunmuyor|yok)(?!\p{L})|belirlenemedi|henüz (bilinmiyor|netlik kazanmadı|açıklanmadı)/iu
 
 /**
@@ -68,9 +72,12 @@ export function pruneSpokenScript(text: string): string {
   t = t.replace(/(\p{Ll}{2,}) ((?:[A-ZÇĞİÖŞÜ]\.){2,4})(?=(\s+\p{Lu}|\s*$)?)/gu, (_m, w: string, _i: string, end: string | undefined) => (end !== undefined ? `${w}.` : w))
   // «Seyithan Ç.» → «Seyithan» (soyadı yalnız baş harfle verilmiş ad)
   t = t.replace(/(\p{Lu}\p{Ll}{2,}) ([A-ZÇĞİÖŞÜ])\.(?=\s+\p{Ll}|,)/gu, '$1')
-  // «bilgi yok» cümlesinden yalnız ilki
+  // plaka okunmaz: «16 S 6505 plakalı midibüs» → «midibüs»
+  t = t.replace(/(?<![\p{L}\d])\d{2} ?[A-ZÇĞİÖŞÜ]{1,3} ?\d{2,5} plakalı /gu, '')
+  // «bilgi yok» cümlesinden yalnız ilki; yazım sürecine ait iç not («kaynak metinde sınırlı») atılır
   let seen = false
   t = t.replace(/[^.!?]+[.!?]+(?=\s|$)/g, (sent) => {
+    if (INNER_NOTE.test(sent)) return ''
     if (!NO_INFO.test(sent)) return sent
     if (seen) return ''
     seen = true

@@ -81,7 +81,7 @@ export function directorPrompt(i: DirectorInput, persona: ReelPersona, oneSenten
         : 'PROFESYONEL HABER ANLATIMI: tarafsız, güvenilir bir haber sunucusunun 40-60 saniyelik anlatımı; ' +
           'izleyici haberi ilk kez duyuyormuş gibi açık, sakin ve anlaşılır anlat; yorum, taraf tutma, duygu sömürüsü ve abartı yok; ' +
           `${NEWS_SCRIPT_TARGET_MIN}-${NEWS_SCRIPT_TARGET_MAX} karakter, 5-7 cümle. Yapı: ` +
-          '1) giriş: haberin özü tek cümlede (ne oldu, nerede); takip haberinde giriş BUGÜNKÜ GELİŞMEDİR (tutuklama, rapor, karar), ana olay değil; ' +
+          '1) giriş: haberin özü tek cümlede (ne oldu, nerede); KONUM: yer girişte BİR KEZ ve açık söylenir, ilçe haberinde il de verilir ("Bursa\'nın İnegöl ilçesinde"); mahalle, yol, mevki gibi ayrıntı ikinci cümleye kalır; il ve ilçe adını sonraki cümlelerde yeniden söyleme; takip haberinde giriş BUGÜNKÜ GELİŞMEDİR (tutuklama, rapor, karar), ana olay değil; ' +
           '2) ayrıntılar: kim, ne zaman, nasıl, rakamlar ve somut bilgiler haber metninden; ' +
           '3) açıklamalar: yetkililerin ya da tarafların söyledikleri, sahibine atfederek; ' +
           '4) kapanış: son durum ya da beklenen gelişme (yalnızca haberde yazıyorsa); ' +
@@ -89,7 +89,7 @@ export function directorPrompt(i: DirectorInput, persona: ReelPersona, oneSenten
           'başlığı aynen tekrar etme, özetin cümlelerini kopyalama, kendi haber dilinle anlat; ' +
           'selamlama, "merhaba", "bu haberde", "detaylar linkte" gibi kalıplar kullanma. ') +
       (i.toneHint ? `KATEGORİ TALİMATI: ${i.toneHint} ` : '') +
-      'SUNUM: global haber kanalı spikeri gibi; ilk cümle dinleyeni yakalayan kanca, sonra akıcı ve ritmik cümleler; son cümle haberi bağlayan net bir kapanış. ' +
+      'SUNUM: global haber kanalı spikeri gibi; ilk cümle dinleyeni yakalayan bir BİLGİ cümlesi (soru değil), sonra akıcı ve ritmik cümleler; son cümle haberi bağlayan net bir kapanış. ' +
       `Sunucu: ${persona.name} (${persona.title}). Yazım tarzı: ${persona.writingStyle}\n` +
       SPOKEN_SCRIPT_RULES +
       '\nYanıtı yalnızca JSON ver: {"style":"haber|spor|magazin|analiz","script":"..."}',
