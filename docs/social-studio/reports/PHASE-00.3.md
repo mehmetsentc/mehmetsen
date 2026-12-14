@@ -33,7 +33,7 @@ Deploy sonrası salt okunur doğrulamada altı kontrolün beşi PASS çıktı. K
 
 **Sınırlamalar:**
 
-- **CRON_SECRET rotasyonu uygulanmadı.** 14 Ara direktifi bunun "önceki Faz 00.3 talimatında" yetkilendirildiğini söylüyor. Ancak o talimatın metni bu oturuma hiç ulaşmadı. Secret değeri değiştirmek, birden fazla tüketiciyi aynı anda etkileyen bir production işlemi. Bu yüzden plan hazırlandı ve son adım onaya bırakıldı (§26).
+- **CRON_SECRET rotasyonu ilk aşamada uygulanmadı (sonradan onayla uygulandı, §0).** 14 Ara direktifi bunun "önceki Faz 00.3 talimatında" yetkilendirildiğini söylüyor. Ancak o talimatın metni bu oturuma hiç ulaşmadı. Secret değeri değiştirmek, birden fazla tüketiciyi aynı anda etkileyen bir production işlemi. Bu yüzden plan hazırlandı ve son adım onaya bırakıldı (§26).
 - **`SOCIAL_META_WEBHOOK_VERIFY_TOKEN` hâlâ tanımsız.**
 
 ## 2. Faz
@@ -188,7 +188,7 @@ Yok.
 
 ## 25. Bilinen eksikler
 
-1. **S11:** CRON_SECRET rotasyonu bekliyor.
+1. ~~**S11:** CRON_SECRET rotasyonu~~ — 17:25 itibarıyla uygulandı (bkz. §0).
 2. **Meta webhook doğrulama tokenı tanımsız:** Abonelik yenilenirse veya Meta yeniden doğrularsa başarısız olur. Mevcut olay teslimini etkilemez.
 3. **`SECRET_ENCRYPTION_KEY` yok:** Şifreleme `GMAIL_TOKEN_ENCRYPTION_KEY` ile yapılıyor. Çalışıyor, ama ileride anahtar ayrımı önerilir; ayrı onay gerekir.
 4. **`smmQueue` ekranı eski veri gösteriyor:** 24.11 sonrası kayıt yok (§18 #4).
