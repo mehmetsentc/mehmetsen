@@ -1,6 +1,24 @@
 # Faz 00.3 — Production Stabilization · Rapor
 
-**Tarih:** 14 Ara 2026 · **Nihai durum:** ⚠️ **READY WITH LIMITATIONS**
+**Tarih:** 14 Ara 2026 · **Nihai durum:** ⚠️ **READY WITH LIMITATIONS** (rotasyon sonrası güncellendi: S11 kapandı; kalan sınırlama webhook verify token)
+
+## 0. Güncelleme — CRON_SECRET rotasyonu uygulandı (14 Ara 2026, 17:13–17:25)
+
+Proje sahibi onayladı ("Evet, rotasyonu uygula").
+
+1. **Değişken envanteri:** Kod `CRON_SECRET` ve `NEWSROOM_CRON_SECRET` adlarını okuyor. Coolify'da yalnız `CRON_SECRET` tanımlı (ad düzeyinde kontrol).
+2. **Yeni değer:** Kullanıcı kendi terminalinde ürettirdi (`openssl rand -hex 32 | pbcopy`). Değer ekrana, sohbete veya loglara yazılmadı.
+3. **Girişler:**
+   - Coolify `CRON_SECRET` değerini kullanıcı kendisi girdi ve kaydetti. Asistan forma sır girmez.
+   - `.env.local` dosyasını da kullanıcı güncelledi. Asistan yalnız uzunluğu (64) ve değişiklik saatini kontrol etti.
+4. **Redeploy:** Asistan Coolify Redeploy başlattı; aynı commit `d5f4220`, Manual, **Success**, 07 dk 32 sn.
+5. **Doğrulama:**
+   - Redeploy sonrası ilk `social-automation` turu (14:25 UTC / 17:25 TR) Coolify'da **Success**. Görev, sırrı konteynerdeki `process.env.CRON_SECRET` değerinden okur; Success = API yeni sırrı kabul ediyor.
+   - Otomasyon panelinde 17:25 turu: token kontrolü 0 başarısız, etkileşim okuma 6 gönderi.
+6. **Sonuç:** **S11 kapandı.** Git geçmişindeki eski değer artık geçersiz.
+7. **Doğrulanmayanlar:**
+   - Eski değerle 401 testi yapılmadı. Asistan production `.env.local` değerini kullanmaz ve eski değer artık hiçbir yerde tutulmuyor; tek değişken değiştiği için mantıksal olarak geçersiz.
+   - Yerel `.env.local` değerinin sunucuyla eşleştiği test edilmedi. Kullanıcı `ai_api_health.command` çalıştırırsa 4. adımın 200 dönmesi bunu doğrular.
 
 ## 1. Executive Summary
 
@@ -228,7 +246,7 @@ Coolify → Rollback ile `8b77afd` görüntüsüne dönülür veya `git revert 1
 | Kuyruk sıralaması | PASS (veri güncelliği ayrı eksik) |
 | Zamanlanmış görevler 401 almıyor | PASS |
 | Hesap başına bağlantı kontrolü düğmesi | NOT TESTED |
-| CRON_SECRET rotasyonu | BLOCKED (talimat metni ve kapsam teyidi) |
+| CRON_SECRET rotasyonu | PASS (onaylı uygulandı; yeni sırla zamanlanmış görev Success) |
 | Webhook verify token | BLOCKED (ortam değişkeni, onay) |
 | Gerçek hesapta paylaşım yapılmadı | PASS |
 | Direktif CLAUDE.md ve belgelere işlendi | PASS |

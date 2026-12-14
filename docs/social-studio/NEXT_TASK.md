@@ -7,7 +7,7 @@
 
 ## Proje sahibinden beklenenler
 
-1. **CRON_SECRET rotasyonu (S11):** Uygulama planı [PHASE-00.3 §26](reports/PHASE-00.3.md) içinde. Rotasyon "uygula" denildiği an yapılır. Bu faz için yazılı Faz 00.3 talimatı oturumda yok; bu yüzden kapsamı teyit edilmeden production secret değiştirilmedi.
+1. ~~CRON_SECRET rotasyonu (S11)~~ — ✅ 14 Ara 17:25'te uygulandı ve doğrulandı.
 2. **`SOCIAL_META_WEBHOOK_VERIFY_TOKEN`:** Coolify'da tanımlı değil. Meta webhook doğrulaması (GET) şu an 403 dönüyor. Bu bir ortam değişkeni değişikliği; 00.4'te webhook incelemesiyle birlikte yapılabilir.
 3. **K18:** Eski yol otomasyonlarının açık kalması bilinçli mi?
 4. **Kullanıcının yapacakları:**

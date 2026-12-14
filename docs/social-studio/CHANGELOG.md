@@ -4,7 +4,7 @@
 - Faz 00 + 00.1 + 00.2 canlıya alındı: canlı dal `8b77afd → d5f4220` (fast-forward), Coolify derlemesi Success (6 dk 49 sn).
 - Canlı doğrulama (salt okunur): test-facebook GET 405; `?secret=` 401; otomasyon turu v25 ile hatasız (token kontrolü 0 hata, etkileşim okuma 6/0); Genel Bakış belirsiz sayacı 46 = masa; Coolify zamanlanmış görevleri Success.
 - 14 Ara direktifi eklendi: `MASTER_DIRECTIVE.md`, CLAUDE.md sonuna özet; MASTER_PLAN'a 00.3 / 00.4.
-- CRON_SECRET rotasyonu için uygulama planı hazırlandı (uygulanmadı — rapordaki gerekçe).
+- CRON_SECRET rotasyonu (S11) onayla uygulandı: Coolify değeri kullanıcı tarafından değiştirildi, redeploy `d5f4220` Success, yeni sırla `social-automation` Success.
 
 ## 2026-12-14 — Faz 00.2 (Acil güvenlik, lokal)
 - S12: `isNewsroomAuthorized` görüntüleme izni (`ai:use`) artık yalnız `allowViewerRead` ile açıkça izin veren GET rotalarında geçer (`ai/status`, `ai/logs`, `ai/queue`); `test-facebook` GET kaldırıldı.

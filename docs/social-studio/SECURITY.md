@@ -40,7 +40,7 @@
 | S13 | Denetim kaydı eksik: `update-token`, `facebook-app*`, `auto-share`, `category-rules`, `test-facebook`; yazılan kayıtlarda IP/UA yok (`accounts/audit.ts:99-123`) | Olay sonrası iz sürülemez | Tüm mutasyonlara audit | 02 |
 | S14 | Şifrelemede AAD yok — şifreli metin hesap kimliğine bağlı değil (`crypto/secretCrypto.ts`) | Kayıtlar arası şifreli metin takası | AAD = hesap kimliği | 02 |
 | S15 | Sosyal rotalardaki `===` CRON_SECRET karşılaştırmaları | — | ✅ **Çözüldü (Faz 00.2)**: `cron/social-automation`, `force-reshare`, `update-token` → `secretsEqual`. Bağlama çerezi iddiası yanlış çıktı: ana OAuth callback çerezi zaten siliyor (`flows.ts:248`). Kalan (sosyal dışı): `football-sync`, `skor-*`, `on-this-day`, `youtube-rss`, `push/send`, `editorial-review`, `admin/migrate/*`, `recategorize` hâlâ `===` (+ bazılarında `?secret=`) | 00.2 / sonraki |
-| S11 | `push_football_fix3.command` içinde açık 64 haneli cron sırrı git geçmişinde (GitHub'a gönderilmiş). Çalışma kopyasında maskelendi (Faz 00.1). Geçerliliği doğrulanmadı. | Sır geçerliyse cron uçlarına yetkisiz çağrı | `CRON_SECRET` rotasyonu — **kullanıcı onayı** | Onay bekliyor |
+| S11 | `push_football_fix3.command` içinde açık 64 haneli cron sırrı git geçmişinde (GitHub'a gönderilmiş). Çalışma kopyasında maskelendi (Faz 00.1). Geçerliliği doğrulanmadı. | Sır geçerliyse cron uçlarına yetkisiz çağrı | `CRON_SECRET` rotasyonu | ✅ Çözüldü — 14 Ara 2026 17:15–17:23 rotasyon (Faz 00.3); git geçmişindeki eski değer artık geçersiz |
 
 ## KVKK / GDPR
 
