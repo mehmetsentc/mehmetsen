@@ -922,7 +922,31 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
     if (!src.mediaAllowed || !u || src.videoOrigin !== 'nahaber' || src.videoHls || !/\.mp4(\?|$)/i.test(u)) {
       throw new Error('Bu haberde değiştirilmeden paylaşılabilecek MP4 video yok (video hakkı yok ya da NaHaber depolamasında değil).')
     }
-    return { ...base, url: u, coverUrl: null, reused: true, seconds: 0, media: 'video', engine: 'original' as never }
+    if (!src.videoTrim) return { ...base, url: u, coverUrl: null, reused: true, seconds: 0, media: 'video', engine: 'original' as never }
+    // KESME / KIRPMA (14 Ara 2026): editör aralık ya da kenar kırpma seçtiyse yalnız o bölüm paylaşılır
+    // (önceden ayar yok sayılıyor, kaynağın kapanış logosu da gidiyordu). Kesilemezse hata: bütün video gitmez.
+    jobStep('medya', undefined, 'Video kesiliyor')
+    const got = await prepareSourceVideo({ url: u, origin: 'nahaber', hls: false, tag: `${newsId}-o`, storeKey: null })
+    if (!got.ok) throw new Error(`Haber videosu indirilemedi (${got.reason}).`)
+    const cut = await trimLocalVideo(got.path, src.videoTrim, `${newsId}-o`)
+    await fs.rm(got.path, { force: true }).catch(() => undefined)
+    if (!cut) throw new Error('Video seçilen aralıkta kesilemedi; kesme ayarını kontrol edin.')
+    try {
+      jobStep('yukle')
+      await file.save(await fs.readFile(cut), {
+        resumable: false,
+        metadata: {
+          contentType: 'video/mp4',
+          cacheControl: 'public, max-age=86400',
+          metadata: { media: 'video', mediaBasis: src.mediaBasis, template: 'orijinal_video', videoSource: videoSourceKey(src), scriptVersion: REEL_SCRIPT_VERSION },
+        },
+      })
+      await file.makePublic()
+      const [m] = await file.getMetadata().catch(() => [{ generation: null }] as never)
+      return { ...base, url: fileUrl((m as { generation?: string | number | null }).generation ?? Date.now()), coverUrl: null, reused: false, seconds: 0, media: 'video', engine: 'original' as never }
+    } finally {
+      await fs.rm(cut, { force: true }).catch(() => undefined)
+    }
   }
 
   // VİDEO EFEKTİ ve ÇIKARTMA: stüdyo seçimi > kategori önerisi > şablon / konu varsayılanı; değişince önbellek yenilenir
@@ -1098,7 +1122,9 @@ async function sceneMediaFor(src: ReelSource, newsId: string, first: ReelMedia, 
   const list: import('./renderScenes').SceneMedia[] = []
   const tmps: string[] = []
   if (!src.mediaAllowed) return { list, tmps }
-  const files = src.videoFiles?.length ? src.videoFiles : src.videoUrl ? [{ url: src.videoUrl, origin: (src.videoOrigin ?? 'external') as 'nahaber' | 'external', hls: !!src.videoHls }] : []
+  // KESİLMİŞ VİDEO (14 Ara 2026): editör aralık / kırpma seçtiyse yalnız o (kesilmiş) video kullanılır;
+  // aynı videonun başka adresteki kesilmemiş kopyası sahnelere girmez.
+  const files = src.videoTrim && src.videoUrl ? [{ url: src.videoUrl, origin: (src.videoOrigin ?? 'external') as 'nahaber' | 'external', hls: !!src.videoHls }] : src.videoFiles?.length ? src.videoFiles : src.videoUrl ? [{ url: src.videoUrl, origin: (src.videoOrigin ?? 'external') as 'nahaber' | 'external', hls: !!src.videoHls }] : []
   for (const [i, v] of files.entries()) {
     let filePath: string | null = null
     if (i === 0 && first.kind === 'video' && v.url === src.videoUrl) filePath = first.path

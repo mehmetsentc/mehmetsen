@@ -48,6 +48,9 @@ function panFor(f: number, imgLen: number, viewLen: number): number {
 }
 
 /** Bir video bölümünün kareleri: yatay video kırpılmaz (tam genişlik, flu zemin), dikey video ekranı doldurur. */
+/** Kapanıştaki orijinal ses bölümünde videonun sonundan atlanan süre (kaynak logosu / tanıtım). */
+export const TAIL_GUARD_SEC = 3
+
 async function* clipFrames(ffmpeg: string, file: string, offset: number, n: number, landscape: boolean, box: { top: number; h: number } = { top: PHOTO_TOP, h: 900 }): AsyncGenerator<Uint8Array> {
   const w = REEL_W
   const h = REEL_H
@@ -162,7 +165,8 @@ export async function renderScenes(
       const m = vi >= 0 ? input.sceneMedia[vi] : undefined
       if (m?.kind === 'video' && m.duration >= 2) {
         const dur = Math.min(4, m.duration)
-        const offset = Math.max(0, m.duration - dur - 0.3)
+        // kaynakların kapanış logosu / tanıtımı videonun son saniyelerindedir: uzun videoda son 3 sn alınmaz
+        const offset = Math.max(0, m.duration - dur - (m.duration >= dur + 6 ? TAIL_GUARD_SEC : 0.3))
         const a = await clipAudio(ffmpeg, m.path, offset, dur)
         if (a && peak(a) > 0.02) {
           tailAudio = a
