@@ -28,3 +28,16 @@ Abonelikler değiştirilmedi.
   - Yanlış imzalı POST 403.
 - Doğru token ile challenge testi yapılmadı (NOT TESTED).
 - Aboneliklere dokunulmadı.
+
+## 15 Ara 2026 — verify token eklendi
+
+- Proje sahibi `SOCIAL_META_WEBHOOK_VERIFY_TOKEN` değerini Coolify'a ekledi. Değişken yalnız runtime'da tanımlı, build'e dahil değil.
+- Restart herhangi bir rebuild yapmadan 1 dk 13 sn'de başarıyla tamamlandı.
+- Instagram API → "API setup with Instagram login" → Configure webhooks bölümünde aynı değer girildi ve "Verify and save" başarıyla tamamlandı.
+  - Meta, ayarı yalnız doğru challenge yanıtı alınca kaydeder.
+  - **Doğru token ile challenge: PASS** (Meta doğrulaması).
+- Canlı kontrol:
+  - Yanlış token ile GET 403.
+  - `/api/health` 200.
+- Callback URL ve mevcut abonelikler değişmedi.
+- Token değeri hiçbir belgeye yazılmadı.
