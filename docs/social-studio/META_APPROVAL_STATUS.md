@@ -1,5 +1,7 @@
 # Meta Onay Durumu
 
+> **Faz 04A.1 (14 Ara 2026):** Advanced Access 0, App Review başvurusu yok, Tech Provider beyanı yok. FB Login configuration `2143064796394645` (User token, bayrak kapalı); `instagram_content_publish` "Ready for testing" (onay değil). Uyum callback durumu: [META_CALLBACK_INVENTORY.md](META_CALLBACK_INVENTORY.md).
+
 > **Güncel (Faz 00.4, 14 Ara 2026):** izin başına ayrıntı [META_PERMISSION_MATRIX.md](META_PERMISSION_MATRIX.md), plan [META_PUBLIC_ACCESS_PLAN.md](META_PUBLIC_ACCESS_PLAN.md), Tech Provider [TECH_PROVIDER_STATUS.md](TECH_PROVIDER_STATUS.md). Advanced Access 0; Tech Provider beyanı yok (geri alınamaz, proje sahibi kararı).
 
 > 14 Ara 2026. Meta Developer Dashboard ve Business Settings salt okunur incelendi (iki tur). Hiçbir ayar değiştirilmedi, başvuru gönderilmedi, yeni uygulama oluşturulmadı. Uygulama sırları ve kişisel e-posta adresleri bu belgeye yazılmadı.

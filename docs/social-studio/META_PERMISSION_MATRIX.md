@@ -97,3 +97,6 @@ Threads ayrı bir uygulama kimliğiyle çalışıyor (Threads app ID 10750998220
 
 - `instagram_content_publish` Instagram kullanım durumuna **eklendi** → "Ready for testing" (Advanced değil, başvuru yok). 0 çağrı.
 - FB Login for Business configuration `2143064796394645`: pages_show_list, pages_read_engagement, pages_manage_posts, business_management.
+
+## Faz 04A.1 (14 Ara 2026)
+Değişiklik yok. Graph API Explorer'daki mevcut token izinleri: pages_show_list, business_management, pages_read_engagement, pages_manage_posts. Yeni izin onayı (OAuth) açılmadı.

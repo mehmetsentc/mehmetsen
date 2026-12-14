@@ -66,3 +66,30 @@ Gerçek sisteme dayanır; bilinmeyenler **[DOLDURULACAK]**.
 6. **Deletion?** — EN: Users can disconnect in the app (token deleted); Meta deauthorize and data deletion callbacks revoke the connection and delete tokens; status page with confirmation code. TR: Uygulamada bağlantı kesme; Meta callback'leri; onay kodlu durum sayfası.
 7. **Data processors / sub-processors?** — **[DOLDURULACAK: AI sağlayıcıları listesi — proje sahibi doğrulamalı]**.
 8. **Security incident process / DPO contact** — **[DOLDURULACAK]**.
+
+---
+
+## Faz 04A.1 — yeniden doğrulama ve altyapı gerçekleri (14 Ara 2026)
+
+**Access Verification:** Blog (https://developers.facebook.com/blog/post/2026/10/09/retiring-access-verification-for-tech-provider-apps/, 9 Eki 2026) onboarding akışında artık istenmediğini söylüyor. **Ancak** https://developers.facebook.com/docs/development/release/tech-providers sayfası hâlâ Access Verification'ı anlatıyor ve geri çekilme notu yok — iki resmî kaynak çelişiyor. Karar: zorunlu kabul edilmez; panelde istenirse yapılır.
+
+**Hâlâ geçerli:** Business Verification, App Review, Data Use Checkup (yıllık), Data Handling Questionnaire, Data Protection Assessment.
+
+### Doğrulanmış altyapı (veri soruları için)
+
+| Konu | Değer | Kaynak |
+|---|---|---|
+| Firestore | `nahaberapp` (default), konum **eur3** (AB çoklu bölge), PITR **kapalı**, sürüm saklama 1 saat, silme koruması kapalı | Firestore Admin API (salt okunur, 14 Ara) |
+| PostgreSQL | Okur profili/takip grafiği (`socialGraph`) — Meta hesap verisi tutmuyor. Bölge **[DOLDURULACAK]** | Kod |
+| Uygulama sunucusu | Hetzner + Coolify. Konum **[DOLDURULACAK: Hetzner veri merkezi]** | Proje hafızası |
+| CDN / WAF | Cloudflare | Proje hafızası |
+| R2 | Bölge **[DOLDURULACAK]** | — |
+| Railway | `crawler-tick`, `reel-worker` (sosyal hesap verisi işlemez; bölge **[DOLDURULACAK]**) | — |
+| AI alt işleyiciler | Ortak AI yönlendiricisi: DeepSeek, Google Gemini, OpenAI, Groq, OpenRouter, Anthropic; Google TTS. **Gelen kutusu DM/yorum metinleri yanıt taslağı için bu yönlendiriciye gider** (`src/lib/social/inbox/ai.ts`) | Kod |
+| DPO | Atanmış DPO **bulunamadı** — atanmış gösterilmez | — |
+| Kurumsal iletişim | **[DOLDURULACAK]** | — |
+
+### Beyanın yükümlülükleri (özet)
+Beyan geri alınamaz; uygulama "başka işletmelere hizmet veren" sınıfına girer. Sonuçlar: advanced izin başvurularında Business Verification zorunlu; yıllık Data Use Checkup; DPA kapsamında güvenlik soruları ve gerekirse kanıt; politika ihlalinde tüm müşterilerin erişimi etkilenebilir; müşteri verisinin yalnız müşteri adına işlenmesi sözleşmesel yükümlülük. AI alt işleyicilerine DM gönderimi DPA'da açıklanmalı.
+
+**Beyan yapılmadı.** Düğme: Pano → "Become a Tech Provider" → "Yes, I'm a Tech Provider" — proje sahibi.

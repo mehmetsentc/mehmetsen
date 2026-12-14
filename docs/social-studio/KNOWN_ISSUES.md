@@ -49,3 +49,17 @@
 - Ana checkout `node_modules` içinde `@napi-rs/canvas`, `@anthropic-ai/sdk`, `ffmpeg-static` kurulu değil (package.json'da var) → tsc'de 46 TS2307 hatası ve 2 test dosyasının yüklenememesi. Kod hatası değil; `npm ci` ana checkout'ta yapılmalı (kullanıcının commit edilmemiş değişikliklerine dokunmadan).
 - CLAUDE.md'deki `.tmpv/vitest.src.mts` bu worktree'de yok.
 - Kod dışı TS hataları (önceden var): `aiStudio/library.test.ts` (3), `finops/deployGate*.finops.test.ts` (2), `reels/directorLlm.ts` (1, modül eksikliğine bağlı), `seo/feedPublicAuthor.seo3c2.test.ts` (1), `newsroom/factChecker.test.ts` (1).
+
+## Faz 04A.1 güncellemesi (14 Ara 2026)
+
+- K35: Belge tekrar incelendi — IG/Threads ve **FB deauthorize** protokolü belgesiz. Kod bu callback'lerde yalnız kayıt + eşleme yapıyor (`SOCIAL_COMPLIANCE_ENFORCE`); IG/Threads için Meta app secret yedeği ve `signedWith` kanıtı eklendi.
+- K36: Strateji DATA_DELETION_COMPLIANCE §K36. Backfill (salt okunur `/me` + alan yazma) ayrı onay ister.
+- K37: Yaşam döngüsü eklendi (processed/attempts/retry, erasureState). Gerçek silme hâlâ BLOCKED (Faz 02).
+
+| No | Sorun | Kaynak | Önem |
+|---|---|---|---|
+| K40 | Gelen kutusu DM/yorum metinleri yanıt taslağı için AI sağlayıcılarına gidiyor (DeepSeek, Gemini, OpenAI, Groq, OpenRouter, Anthropic); gizlilik politikasında ve DPA'da açıklanmalı. | Faz 04A.1 | Orta (App Review/DPA) |
+| K41 | Firestore PITR kapalı, sürüm saklama 1 saat; yedek politikası belgelenmemiş. | Faz 04A.1 | Orta |
+| K42 | `retryPendingComplianceRequests` zamanlanmış göreve bağlı değil (tekrar teslimde sürdürülüyor). | Faz 04A.1 | Düşük |
+| K43 | Belirsiz yayın: defterde 44 kayıt (39 `platform_server_error`, 5 `transport_error`), sayaç 46 — 2 fark açıklanmadı; hiçbir kayıtta container/medya kimliği yok → INSUFFICIENT_EVIDENCE. | Faz 04A.1 | Orta |
+| K44 | Tech Provider resmî belgeleri çelişkili (blog: Access Verification kaldırıldı; docs sayfası hâlâ anlatıyor). | Faz 04A.1 | Düşük |

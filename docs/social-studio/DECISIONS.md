@@ -40,3 +40,12 @@ Mevcut kodla uyumlu User access token configuration; `SOCIAL_FB_LOGIN_USE_CONFIG
 ## D-013 — Instagram Login korunur, Unified Login ayrı yöntem olarak eklenir (14 Ara 2026, Önerildi — Faz 06)
 Resmî belgede Instagram Login için kapanış tarihi yok; mevcut 60 bağlantıya dokunulmaz.
 
+
+## D-014 — Belgelenmemiş uyum callback'leri yalnız kayıt modunda (14 Ara 2026, Kabul — Faz 04A.1)
+Varsayılan olarak yalnız `facebook:data-deletion` veri değiştirir. Diğerleri kaydedilir, eşlenir, `pending_review` döner; kanıtla `SOCIAL_COMPLIANCE_ENFORCE` açılır.
+
+## D-015 — Uyum idempotency'si istek başına (14 Ara 2026, Kabul — Faz 04A.1)
+Anahtar `issued_at` içerir; aynı kullanıcının sonraki talebi yutulmaz. Yarım kalan işlem tekrar teslimde sürdürülür.
+
+## D-016 — Webhook verify token değerini asistan girmez (14 Ara 2026, Kabul — Faz 04A.1)
+Değer bir sır; araç güvenlik kuralı asistanın form alanına token girmesini yasaklıyor. Proje sahibi üretip Coolify'a (ve isteğe bağlı Meta formuna) girer; asistan ekranı hazırlar ve sonucu doğrular.

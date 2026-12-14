@@ -63,3 +63,60 @@
 
 Ayrıntı: `META_COMPLIANCE_IMPLEMENTATION.md`, `META_CALLBACK_INVENTORY.md`, `DATA_RETENTION_POLICY_DRAFT.md`.
 Fark: önceki taslaktaki rota adları `/api/social/compliance/{provider}/{deauthorize|data-deletion}` olarak birleştirildi. Gerçek kalan-veri silme otomatik değil (Faz 02 bağımlılığı); talep kaydı ile silme ayrıldı.
+
+---
+
+## Faz 04A.1 — yaşam döngüsü ve legacy eşleme (14 Ara 2026)
+
+### Deauthorize ile veri silme ayrımı
+
+| | Deauthorize | Data deletion |
+|---|---|---|
+| Bağlantı kapatma (token silme, `disabled`, kural kapatma, kuyruk iptali) | Evet (protokol doğrulanmışsa) | Evet (protokol doğrulanmışsa) |
+| `erasureState` | `null` | `pending` → yalnız insan/araç tamamlayınca `completed` |
+| Meta yanıtı | `{ok:true}` | `{url, confirmation_code}` |
+| Durum sayfası | — | "kalan kayıtların silinmesi henüz tamamlanmadı" |
+
+Otomatik veri değiştirme yalnız `facebook:data-deletion` için açık (tek resmî belgelenmiş protokol). Diğer 5 callback kaydeder + eşler, `pending_review` döner (`SOCIAL_COMPLIANCE_ENFORCE` ile açılır).
+
+### İstek idempotency'si
+Anahtar `sha256(provider|event|userId|issued_at)`: aynı istek tekrar gelirse yeni etki yok; aynı kullanıcının sonraki ayrı isteği yeni kayıt (test: "a later, separate request…").
+
+### Hata ve yeniden deneme
+`processed/attempts/lastError`. Başarısız revoke → `pending_review`, `processed=false`; aynı isteğin tekrar teslimi veya `retryPendingComplianceRequests()` kaldığı yerden sürdürür (saklanan `matchedAccountIds` ile; ham kimlik saklanmaz). Zamanlanmış çağrı henüz bağlanmadı (Faz 01 yönetici ekranıyla birlikte).
+
+### Veri deposu envanteri ve karar taslağı
+
+| Depo | İçerik | Silme talebinde | Gerekçe |
+|---|---|---|---|
+| Firestore `socialAccountSecrets` | Şifreli token | **Sil** (uygulandı) | — |
+| `socialAccounts` | Profil, izinler | Kişisel alanlar temizlenir (uygulandı); kayıt `disabled` kalır | Defter bütünlüğü |
+| `smmQueue` | Bekleyen işler | **İptal** (uygulandı) | — |
+| `socialAutomationRules` | Kurallar | Kapat (uygulandı); sil — taslak | — |
+| `socialPublishRecords` (defter) | Yayın sonuçları, harici gönderi kimliği | Anonimleştir — taslak | Çift yayın koruması, denetim |
+| Inbox: `socialConversations`, `socialMessages`, `socialComments`, `socialReplies` | DM / yorum içeriği | **Sil** — taslak (otomatik değil) | — |
+| `socialEngagement`, `socialEngagementQueue` | Etkileşim kayıtları | Sil — taslak | — |
+| `socialWebhookEvents` | Gövde hash'i, olay kimliği | Süreli sil (TTL) — taslak | — |
+| Analitik / insights önbelleği | Metrik | Sil — taslak | — |
+| Medya meta verisi (R2/Firebase Storage) | Üretilen görsel/video yolları | Haber içeriğine ait: saklanır; hesaba özel: sil — taslak | — |
+| `socialAuditLog` | Eylem kaydı (token yok) | Saklanır (süreli) | Güvenlik/hesap verebilirlik |
+| `socialComplianceRequests` | Hash'li kimlik + kod | Saklanır | Talebin kanıtı |
+| PostgreSQL (`src/db/schema/socialGraph.ts`) | NaHaber **okur** profili/takip grafiği — Meta hesap verisi değil | Kapsam dışı | — |
+| Yedekler | Firestore PITR/yedek politikası **doğrulanmadı** | Süre dolunca düşer | — |
+
+**Gerçek silme aktivasyonu: BLOCKED** — tenant izolasyonu (Faz 02) yok; DM/yorum/defter kayıtları hesaba bağlı ama müşteri sınırı tanımlı değil; saklama politikası hukuki onay bekliyor.
+
+### K36 — legacy ve eski OAuth bağlantılarının kimlik eşlemesi
+
+Mevcut 65 hesap:
+- 60 IG `instagram_login`: `externalId` = IG profesyonel kullanıcı kimliği (`/me` id). IG callback'inin hangi kimliği gönderdiği **belgesiz**; `authorizedPlatformUserId` yok. → Eşleme ancak IG callback'i kanıtla doğrulanınca `externalId` üzerinden yapılabilir; o zamana kadar kayıt + elle inceleme.
+- 1 FB (legacy, sayfa): yalnız Page ID var; kişi (app-scoped user) kimliği yok → **hiçbir zaman** Page ID ile eşlenmez.
+- 1 Threads `threads_oauth`: `externalId` = Threads kullanıcı kimliği; callback kimliği belgesiz.
+- TikTok 2, YouTube 1: Meta callback'i kapsamı dışında.
+
+Kanıtlanabilir strateji:
+1. **Doğal yenileme:** Her yeni / yeniden bağlantı `authorizedPlatformUserId` yazar (04A). Toplu yeniden yetkilendirme yapılmaz.
+2. **Salt okunur doldurma (backfill) — onaylanırsa:** Token zaten saklı; `GET /me?fields=id` (IG/Threads) ile dönen kimlik `authorizedPlatformUserId`'ye yazılır. Bu bir production veri değişikliği (toplu güncelleme) olduğundan **ayrı onay** gerekir; bu fazda yapılmadı.
+3. **Kanıt toplama:** IG/Threads callback'leri kayıt modunda; ilk gerçek çağrıda `signedWith` ve eşleşen hesap sayısı kanıt olur. Kanıtla `SOCIAL_COMPLIANCE_ENFORCE` açılır.
+4. **Eşleşmeyen talep:** `no_matching_account` / `pending_review` kaydı; durum sayfası "tamamlandı" demez; yönetici elle inceler (Faz 01'de araç).
+5. Kullanıcı adı veya yalnız `externalId` eşleşmesi tek başına aynı kişi kabul edilmez (FB Page ID ≠ kişi kimliği).

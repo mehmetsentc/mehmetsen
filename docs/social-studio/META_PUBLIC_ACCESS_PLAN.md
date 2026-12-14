@@ -39,3 +39,8 @@ Adım 1 (endpoint'ler) kodda tamam; adım 2 (panel URL) canlıya alımdan sonra;
 - Adım 1–5 kod ve ayar işidir; Faz 01 (UI) ile bağımsızdır.
 - App Review'ın birkaç hafta sürdüğü düşünülürse, **Faz 04'ün callback kısmının Faz 01'den önce veya paralel yapılması** önerilir.
 - Ekran kayıtları ise Faz 01 arayüzünü bekler.
+
+## Faz 04A.1 (14 Ara 2026)
+- Access Verification: blog kaldırıldı diyor, docs sayfası hâlâ anlatıyor (K44) — zorunlu sayılmadı.
+- Uyum callback'leri: FB data deletion etkin; diğer 5 kayıt modunda (D-014).
+- Public OAuth erişimi kapalı kalır (tenant izolasyonu yok).

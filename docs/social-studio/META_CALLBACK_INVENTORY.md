@@ -23,3 +23,25 @@ Panel alanları bugün boş. Geri dönüş = alanı yeniden boşaltmak; endpoint
 - FB deauthorize callback sayfası (`/docs/facebook-login/guides/advanced/deauth-callback`) **404**. Biçim, veri silme callback'iyle aynı `signed_request` kabul edildi (doğrulanmadı).
 - Instagram Login callback'leri: alanlar https://developers.facebook.com/documentation/instagram-platform/create-an-instagram-app.md adım 9'da. **Payload biçimi ve imza sırrı belgelenmemiş.** IG app secret varsayıldı; ilk gerçek çağrı `compliance_callback_rejected reason=bad_signature` loguyla doğrulanacak.
 - Threads: belgelerde alan adları "Deauthorize callback URL" ve "Data Deletion Requests URL" (panelde "Uninstall / Delete"). **Protokol belgelenmemiş.** Threads app secret varsayıldı.
+
+---
+
+## Faz 04A.1 — protokol doğrulaması ve davranış (14 Ara 2026)
+
+Resmî belge yeniden incelendi (kaynaklar aşağıda). **Yalnız Facebook Data Deletion Request Callback belgelenmiş.**
+
+| Callback | Belge durumu | Kod davranışı (varsayılan) |
+|---|---|---|
+| FB Data Deletion | POST, `signed_request` (base64url sig.payload), HMAC-SHA256, "app secret", `user_id` = app-scoped kullanıcı kimliği, yanıt `{url, confirmation_code}`, HTTPS. İçerik türü (form), retry, timeout belgesiz. | **Etkin** (eşleşirse bağlantı kapatılır) |
+| FB Deauthorize | Güncel resmî sayfa **yok** (eski sayfa 404). Yalnız genel signed_request referansı. | Kayıt + eşleme, değişiklik yok |
+| IG Deauthorize / Data deletion | Panel alanları belgede var; yöntem, payload, sır, `user_id` anlamı **belgesiz** | Kayıt + eşleme, değişiklik yok; IG sırrı olmazsa Meta app secret denenir, `signedWith` kaydedilir |
+| Threads Deauthorize / Data deletion | Alan adları "Deauthorize callback URL" / "Data Deletion Requests URL"; protokol **belgesiz** | Aynı (Threads sırrı, yedek Meta app secret) |
+
+Etkinleştirme: `SOCIAL_COMPLIANCE_ENFORCE` (örn. `facebook:data-deletion,instagram`). İlk gerçek çağrıların logu (`compliance_callback` → `signedWith`, `matched`) kanıt olmadan açılmaz.
+
+Kaynaklar (14 Ara 2026):
+- https://developers.facebook.com/docs/development/create-an-app/app-dashboard/data-deletion-callback
+- https://developers.facebook.com/docs/reference/login/signed-request
+- https://developers.facebook.com/documentation/instagram-platform/create-an-instagram-app
+- https://developers.facebook.com/documentation/threads/get-started/create-an-app.md
+- https://developers.facebook.com/docs/graph-api/webhooks/getting-started

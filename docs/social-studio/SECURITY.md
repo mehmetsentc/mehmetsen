@@ -53,3 +53,11 @@
 - Çapraz platform izolasyonu testli (FB sırrıyla IG callback'i reddedilir; aynı sayısal kimlikli Threads hesabı IG talebinden etkilenmez; legacy hiç eşleşmez).
 - Açık: webhook verify token Coolify'da yok (GET doğrulaması 403) — proje sahibi değeri girecek.
 
+
+## Faz 04A.1 (14 Ara 2026)
+
+- Uyum callback'lerinde belgelenmemiş protokoller veri değiştirmez (yalnız kayıt).
+- IG/Threads için Meta app secret yedeği yalnız kayıt modunda; FB için yedek yok (test).
+- Release diff'i sır taraması: temiz (EAA/IGQ/THQ/sk-/AIza/özel anahtar/64-hex kalıpları).
+- Firestore: `eur3`, PITR kapalı (K41).
+- Webhook verify token hâlâ yok (K/D-016) — GET doğrulaması 403; mevcut abonelikler etkilenmez (token yalnız yeniden doğrulamada kullanılır).

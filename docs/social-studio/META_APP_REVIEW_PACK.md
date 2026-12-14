@@ -111,3 +111,19 @@ NaHaber Social Studio is a social media management tool for news publishers and 
 Hepsi için: izin tanımlı ✅, test çağrısı ≤30 gün ✅ (panel "Completed"), gerçek akış çalışıyor ✅ (rol sahibi hesaplarla), OAuth izni hesaplarda verilmiş ✅ (`grantedPermissions`), uyum callback'leri kodda ✅ / panelde ⏳, reviewer workspace ❌ (REVIEWER_WORKSPACE_PLAN), ekran kaydı ❌. Hiçbiri READY_FOR_SUBMISSION değil; SUBMITTED/APPROVED/REJECTED yok.
 
 `instagram_content_publish`: PERMISSION eklendi → TEST_CALL_REQUIRED + IMPLEMENTATION_REQUIRED (FB Login ile IG bağlama akışı yok, K29).
+
+---
+
+## Faz 04A.1 — izin bazında kontrol (14 Ara 2026)
+
+| İzin | Kod | Gerçek akış | Test çağrısı | Uyum | Reviewer erişimi | Ekran kaydı | Bağımlılık | EN gerekçe | Durum |
+|---|---|---|---|---|---|---|---|---|---|
+| instagram_business_basic | ✅ | ✅ (60 hesap, rol sahibi) | ✅ panel "Completed" (00.4) | ⚠️ IG callback kayıt modunda | ❌ | ❌ | — | ✅ gerçek işlev | REVIEWER_WORKSPACE_REQUIRED |
+| instagram_business_content_publish | ✅ | ✅ | ✅ | ⚠️ aynı | ❌ | ❌ | business_basic | ✅ | REVIEWER_WORKSPACE_REQUIRED |
+| pages_show_list | ✅ | ✅ | ✅ | ✅ FB data deletion etkin | ❌ | ❌ | — | ✅ | REVIEWER_WORKSPACE_REQUIRED |
+| pages_manage_posts | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ | pages_show_list, pages_read_engagement | ✅ | REVIEWER_WORKSPACE_REQUIRED |
+| pages_read_engagement | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ | pages_show_list | ✅ | REVIEWER_WORKSPACE_REQUIRED |
+| threads_basic | ✅ | ✅ (1 hesap) | ✅ | ⚠️ Threads callback kayıt modunda | ❌ | ❌ | — | ✅ | REVIEWER_WORKSPACE_REQUIRED |
+| threads_content_publish | ✅ | ✅ | ✅ | ⚠️ aynı | ❌ | ❌ | threads_basic | ✅ | REVIEWER_WORKSPACE_REQUIRED |
+
+Gerekçe metinlerinde **yazılmayacaklar:** otomatik veri silme "tamamlandı", tenant izolasyonu, token iptali (Meta'ya revoke çağrısı yok), Unified Login. Hiçbir izin READY_FOR_SUBMISSION değil. Başvuru gönderilmedi.
