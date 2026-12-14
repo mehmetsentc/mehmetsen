@@ -78,6 +78,16 @@
 
 ### K46 — TikTok yeniden bağlama "client_key" hatası (Orta)
 
+**Durum (15 Ara 2026): Uygulandı.**
+
+- Proje sahibi Coolify'daki `SOCIAL_TIKTOK_CLIENT_KEY` ve `SOCIAL_TIKTOK_CLIENT_SECRET` değerlerini Sandbox ("NaHaber Test") değerleriyle değiştirdi. İkisi de yalnız runtime'da.
+- Restart başarılı.
+- Bağlantı sihirbazındaki kimlik `sbaw…` ile başlıyor.
+- "TikTok'da giriş yap" artık hata yerine "NaHaber (Sandbox) erişim istiyor" izin ekranını açıyor.
+- **Kalan iş:**
+  - Gerçek hesapla bağlantıyı proje sahibi tamamlar: "Haber | Türkiye'nin Gündemi" hesabında "Yeniden bağla".
+  - Sandbox sınırları geçerli: yalnız hedef kullanıcılar, paylaşımlar özel.
+
 - Geliştirici portalındaki iki uygulamanın hiçbiri nahaber.com için onaylı değil:
   - NaHaber: Draft
   - AIpostBee: In review, yönlendirme adresi aipostbee.com
