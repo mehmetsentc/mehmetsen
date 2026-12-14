@@ -21,11 +21,13 @@ import { confirmDiscard, createLatestGuard, type AccountState } from '@/lib/soci
 import type { AutomationGeo } from '@/lib/social/automation/types'
 import type { AutomationJobPublic } from '@/lib/social/automation/jobs'
 import { checkConnection, deleteDisconnectedAccount, disconnectAccount, engagementMissing, inboxMissing, setAccountStatus, startReconnect } from './accountActions'
+import { CapabilityTab } from './CapabilityTab'
 import { AccountAvatar, AutomationPill, PlatformLabel, StatePill, expiryText, fmtDate, ownershipText, provinceName } from './accountUi'
 
-export type DetailTab = 'general' | 'scope' | 'automation' | 'history'
+export type DetailTab = 'general' | 'capabilities' | 'scope' | 'automation' | 'history'
 const TABS: Array<{ id: DetailTab; label: string }> = [
   { id: 'general', label: 'Genel' },
+  { id: 'capabilities', label: 'Yetenekler' },
   { id: 'scope', label: 'Yayın kapsamı' },
   { id: 'automation', label: 'Otomasyon' },
   { id: 'history', label: 'Geçmiş' },
@@ -483,6 +485,7 @@ export function AccountDetailPanel({
         )}
 
         {tab === 'history' && <HistoryTab account={a} />}
+        {tab === 'capabilities' && <CapabilityTab account={a} />}
       </div>
     </div>
   )

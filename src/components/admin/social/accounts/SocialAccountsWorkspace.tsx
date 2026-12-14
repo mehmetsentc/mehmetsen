@@ -42,6 +42,7 @@ import {
   type SortKey,
 } from '@/lib/social/accounts/accountListView'
 import { AccountDetailPanel, type DetailTab, type RuleRow } from './AccountDetailPanel'
+import { GROUP_BY_LABEL, groupAccounts, type AccountGroupBy } from '@/lib/social/accounts/accountGrouping'
 import { AccountAvatar, AutomationPill, PLATFORM_NAME, PlatformLabel, StatePill, provinceName } from './accountUi'
 import { engagementMissing, inboxMissing, startReconnect } from './accountActions'
 
@@ -79,6 +80,27 @@ export function SocialAccountsWorkspace() {
   const [selected, setSelected] = useState<Selected | null>(null)
   const [wizardOpen, setWizardOpen] = useState(false)
   const [filtersOpen, setFiltersOpen] = useState(false)
+  // Faz 01.3: Tablo / Kart görünümü (masaüstü) ve gruplama. Tercih tarayıcıda tutulur.
+  const [viewMode, setViewMode] = useState<'table' | 'cards'>('table')
+  const [groupBy, setGroupBy] = useState<AccountGroupBy>('none')
+  useEffect(() => {
+    try {
+      const v = window.localStorage.getItem('socialAccounts.view')
+      if (v === 'cards' || v === 'table') setViewMode(v)
+      const g = window.localStorage.getItem('socialAccounts.group') as AccountGroupBy | null
+      if (g && g in GROUP_BY_LABEL) setGroupBy(g)
+    } catch {
+      /* storage kapalı */
+    }
+  }, [])
+  const chooseView = (v: 'table' | 'cards') => {
+    setViewMode(v)
+    try { window.localStorage.setItem('socialAccounts.view', v) } catch { /* */ }
+  }
+  const chooseGroup = (g: AccountGroupBy) => {
+    setGroupBy(g)
+    try { window.localStorage.setItem('socialAccounts.group', g) } catch { /* */ }
+  }
   const dirtyRef = useRef(false)
   const openerRef = useRef<HTMLElement | null>(null)
   const listGuard = useRef(createLatestGuard())
@@ -128,6 +150,13 @@ export function SocialAccountsWorkspace() {
   const filtered = useMemo(() => views.filter((v) => matchesFilters(v, effectiveFilters, provinceName)), [views, effectiveFilters])
   const sorted = useMemo(() => sortViews(filtered, sort.key, sort.dir), [filtered, sort])
   const paged = useMemo(() => paginate(sorted, page, pageSize), [sorted, page, pageSize])
+  const publisherNames = useMemo(() => Object.fromEntries((me?.publishers ?? []).map((p) => [p.id, p.name])), [me])
+  // Gruplu görünüm sayfalanmaz (her grup tam görünür); grupsuzda mevcut sayfalama.
+  const groups = useMemo(
+    () => (groupBy === 'none' ? null : groupAccounts(sorted.map((v) => ({ ...v.account, __v: v })), groupBy, provinceName, publisherNames).map((g) => ({ key: g.key, items: g.items.map((x) => x.__v) }))),
+    [sorted, groupBy, publisherNames],
+  )
+  const useTable = desktopTable && viewMode === 'table'
   const active = hasActiveFilters(filters)
   const extraFilterCount = [filters.platform, filters.scope, filters.owner, filters.status, filters.automation].filter(Boolean).length
 
@@ -362,7 +391,34 @@ export function SocialAccountsWorkspace() {
             <p aria-live="polite" className="text-[rgb(var(--color-muted))]">
               {loading ? 'Hesaplar yükleniyor…' : active ? `${filtered.length} / ${views.length} hesap eşleşti` : `${views.length} hesap`}
             </p>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="sr-only" htmlFor="social-accounts-group">Gruplama</label>
+              <select
+                id="social-accounts-group"
+                value={groupBy}
+                onChange={(e) => chooseGroup(e.target.value as AccountGroupBy)}
+                className="min-h-9 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 text-xs font-semibold"
+              >
+                {(Object.keys(GROUP_BY_LABEL) as AccountGroupBy[]).map((g) => (
+                  <option key={g} value={g}>{GROUP_BY_LABEL[g]}</option>
+                ))}
+              </select>
+              {desktopTable ? (
+                <div role="radiogroup" aria-label="Görünüm" className="inline-flex rounded-lg border border-[rgb(var(--color-border))] p-0.5">
+                  {(['table', 'cards'] as const).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      role="radio"
+                      aria-checked={viewMode === m}
+                      onClick={() => chooseView(m)}
+                      className={cn('rounded-md px-2.5 py-1 text-xs font-semibold', viewMode === m ? 'bg-[rgb(var(--color-brand))] text-white' : 'text-[rgb(var(--color-muted))]')}
+                    >
+                      {m === 'table' ? 'Tablo' : 'Kart'}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
               {sort.key !== 'default' && (
                 <button type="button" onClick={() => setSort({ key: 'default', dir: 'asc' })} className="text-xs font-semibold text-[rgb(var(--color-muted))] underline">
                   Varsayılan sıralama
@@ -391,17 +447,37 @@ export function SocialAccountsWorkspace() {
             <EmptyState title="Henüz bağlı hesap yok" text="İlk hesabı «Yeni hesap ekle» ile platformun kendi giriş ekranından bağlayın." action={<button type="button" onClick={() => setWizardOpen(true)} className="rounded-lg bg-[rgb(var(--color-brand))] px-4 py-2 text-sm font-semibold text-white">Yeni hesap ekle</button>} />
           ) : filtered.length === 0 ? (
             <EmptyState title="Eşleşen hesap yok" text="Arama ya da filtrelerle eşleşen hesap bulunamadı." action={<button type="button" onClick={clearFilters} className="rounded-lg border border-[rgb(var(--color-border))] px-4 py-2 text-sm font-semibold">Filtreleri temizle</button>} />
-          ) : desktopTable ? (
+          ) : groups ? (
+            <div className="space-y-5">
+              {groups.map((g) => (
+                <section key={g.key} aria-label={`${g.key} (${g.items.length} hesap)`}>
+                  <h3 className="mb-2 flex items-baseline gap-2 text-sm font-bold">
+                    {g.key}
+                    <span className="text-xs font-normal text-[rgb(var(--color-muted))]">{g.items.length} hesap</span>
+                  </h3>
+                  {useTable ? (
+                    <AccountTable rows={g.items} selectedId={selected?.id ?? null} sort={sort} onSort={toggleSort} onOpen={openAccount} compact={!!selectedView && docked} />
+                  ) : (
+                    <ul className={cn('gap-2', desktopTable ? 'grid sm:grid-cols-2 2xl:grid-cols-3' : 'space-y-2')}>
+                      {g.items.map((v) => (
+                        <AccountCard key={v.account.id} v={v} selected={selected?.id === v.account.id} onOpen={openAccount} />
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              ))}
+            </div>
+          ) : useTable ? (
             <AccountTable rows={paged.items} selectedId={selected?.id ?? null} sort={sort} onSort={toggleSort} onOpen={openAccount} compact={!!selectedView && docked} />
           ) : (
-            <ul className="space-y-2" aria-label="Sosyal hesaplar">
+            <ul className={cn('gap-2', desktopTable ? 'grid sm:grid-cols-2 2xl:grid-cols-3' : 'space-y-2')} aria-label="Sosyal hesaplar">
               {paged.items.map((v) => (
                 <AccountCard key={v.account.id} v={v} selected={selected?.id === v.account.id} onOpen={openAccount} />
               ))}
             </ul>
           )}
 
-          {!loading && !error && filtered.length > 0 && (
+          {!loading && !error && filtered.length > 0 && !groups && (
             <Pager page={paged.page} pages={paged.pages} from={paged.from} to={paged.to} total={paged.total} pageSize={pageSize} onPage={setPage} onPageSize={setPageSize} />
           )}
 
