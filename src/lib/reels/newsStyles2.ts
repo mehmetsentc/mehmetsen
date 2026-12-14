@@ -192,8 +192,8 @@ function boxedLines(ctx: SKRSContext2D, lines: string[], x: number, y: number, s
   return lines.length * lh
 }
 
-/** Yatay videoda sağ üst kenarda dikey marka yazısı. */
-function sideLabel(ctx: SKRSContext2D, k: number) {
+/** Yatay videoda sağ üst kenarda dikey marka yazısı (artık kullanılmıyor; ortak filigran). */
+export function sideLabel(ctx: SKRSContext2D, k: number) {
   if (k <= 0) return
   ctx.save()
   ctx.globalAlpha *= 0.85 * k
@@ -883,7 +883,7 @@ export function drawExtraStyle(ctx: SKRSContext2D, f: ExtraFrame): void {
     default:
       if (isCategoryStyle(f.style)) drawCategoryStyle(ctx, { ...f, style: f.style })
   }
-  if (f.landscape && f.style !== 'cerceve' && f.style !== 'bant' && f.style !== 'teknoloji' && !isAsayisStyle(f.style) && !isKulturStyle(f.style) && !isDunyaStyle(f.style) && !isTurizmStyle(f.style) && !(isCategoryStyle(f.style) && categoryKeepsBackdrop(f.style))) sideLabel(ctx, span(f.t, 0.2, 0.6))
+  // 14 Ara 2026: yatay videodaki dikey «NAHABER.COM» yerine bütün şablonların ortak filigranı (drawBrandWatermark) çizilir
   ctx.restore()
   shadowOff(ctx)
 }

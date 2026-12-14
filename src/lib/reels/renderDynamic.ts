@@ -44,6 +44,7 @@ import { dunyaFacts } from './dunyaFacts'
 import { TURIZM_BOX, isTurizmStyle } from './newsStyles8'
 import { turizmFacts } from './turizmFacts'
 import { customChunking, drawCustomStyle } from './customStyle'
+import { drawBrandWatermark } from './montageLayouts'
 import { customPhotoBox } from './customTemplate'
 import { KALIP_DEFS, kalipById, kalipsForNews } from './kalipCatalog'
 import { kalipFacts } from './kalipFacts'
@@ -994,6 +995,7 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
         ctx.fillStyle = input.breaking ? RED : accent
         ctx.fillRect(0, 0, REEL_W * clamp01(t / endStart), 5)
         if (aiVoice) drawAiVoiceBadge(ctx, 1 - span(t, endStart - 0.3, endStart))
+        drawBrandWatermark(ctx, t, endStart, brand)
         endCard(ctx, brand, t - endStart, outro)
         await enc.frame(canvas.data())
         continue
@@ -1028,6 +1030,7 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
         ctx.fillStyle = input.breaking ? RED : accent
         ctx.fillRect(0, 0, REEL_W * clamp01(t / endStart), 5)
         if (aiVoice) drawAiVoiceBadge(ctx, 1 - span(t, endStart - 0.3, endStart))
+        drawBrandWatermark(ctx, t, endStart, brand)
         endCard(ctx, brand, t - endStart, outro)
         await enc.frame(canvas.data())
         continue
@@ -1059,6 +1062,7 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
         ctx.fillStyle = input.breaking ? RED : accent
         ctx.fillRect(0, 0, REEL_W * clamp01(t / endStart), 5)
         if (aiVoice) drawAiVoiceBadge(ctx, 1 - span(t, endStart - 0.3, endStart))
+        drawBrandWatermark(ctx, t, endStart, brand)
         endCard(ctx, brand, t - endStart, outro)
         await enc.frame(canvas.data())
         continue
@@ -1085,6 +1089,7 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
         ctx.fillStyle = input.breaking ? RED : accent
         ctx.fillRect(0, 0, REEL_W * clamp01(t / endStart), 5)
         if (aiVoice) drawAiVoiceBadge(ctx, 1 - span(t, endStart - 0.3, endStart))
+        drawBrandWatermark(ctx, t, endStart, brand)
         endCard(ctx, brand, t - endStart, outro)
         await enc.frame(canvas.data())
         continue
@@ -1092,6 +1097,7 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
       if (clean) {
         if (watermark && t < endStart) drawWatermark(ctx, watermark, t)
         if (aiVoice) drawAiVoiceBadge(ctx, 1 - span(t, endStart - 0.3, endStart))
+        drawBrandWatermark(ctx, t, endStart, brand)
         endCard(ctx, brand, t - endStart, outro)
         await enc.frame(canvas.data())
         continue
@@ -1216,6 +1222,7 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
       ctx.fillStyle = RED
       ctx.fillRect(0, 0, REEL_W * clamp01(t / endStart), 6)
       if (aiVoice) drawAiVoiceBadge(ctx, 1 - span(t, endStart - 0.3, endStart))
+      drawBrandWatermark(ctx, t, endStart, brand)
       endCard(ctx, brand, t - endStart, outro)
       await enc.frame(canvas.data())
     }

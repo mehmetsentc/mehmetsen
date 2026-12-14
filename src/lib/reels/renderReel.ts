@@ -12,6 +12,7 @@ import path from 'node:path'
 import { createCanvas, loadImage, type Canvas, type Image } from '@napi-rs/canvas'
 import { REEL_FPS, REEL_H, REEL_W, TYPE_CPS, buildTimeline, clickTimes, wrapLines, type ReelTimeline } from './timeline'
 import { audioFilterGraph, buildFxTrack, readWav, wavSeconds, writeWav } from './audio'
+import { drawBrandWatermark } from './montageLayouts'
 import {
   FONT_MD, FONT_XB, INTRO_SECONDS, MUTED, NAVY, OUTRO_SECONDS, RED, SAFE, STYLE_ACCENT, TICKER_H, TICKER_Y, WHITE,
   audioDir, bedPath, brandBackground, bulletinBand, categoryTag, clamp01, drawCover, endCard, ensureFonts, header, introOverlay,
@@ -362,6 +363,7 @@ export async function renderReel(input: ReelInput, opts: { root?: string; budget
       }
       ticker(ctx, brand, tickerText, t, span(t, introS, introS + 0.45), bulten ? 'red' : 'navy', tickerY)
       introOverlay(ctx, brand, intro, t)
+      drawBrandWatermark(ctx, t, tl.endStart, brand)
       endCard(ctx, brand, intro, t - tl.endStart, t, 'Haberin tamamı', outro)
       await enc.frame(canvas)
       if (i % 45 === 0) jobProgress(i / tl.frames, `Kare ${i} / ${tl.frames}`)

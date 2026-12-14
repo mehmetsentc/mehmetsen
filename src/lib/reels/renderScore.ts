@@ -21,6 +21,7 @@ import {
   bigMatchNote, biggestWin, groupByKickoff, isFinished, kickoffHm, shortTeam, standingsWindow, teamCode, teamColor, weekStats, type ScoreMatch, type ScoreVideoData,
 } from '@/lib/skor/scoreVideo'
 import type { SportsStandingRow } from '@/lib/skor/types'
+import { drawBrandWatermark } from './montageLayouts'
 
 export type ScoreRenderInput = {
   data: ScoreVideoData
@@ -242,6 +243,8 @@ export async function renderScore(input: ScoreRenderInput, opts: { root?: string
         }
         ctx.restore()
       }
+      const endScene = scenes.find((s) => s.kind === 'end')
+      if (endScene) drawBrandWatermark(ctx, t, endScene.start + XFADE, brand)
       await enc.frame(canvas)
     }
     await enc.finish()

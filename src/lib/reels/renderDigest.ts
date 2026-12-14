@@ -12,6 +12,7 @@ import path from 'node:path'
 import { createCanvas, loadImage, type Image, type SKRSContext2D } from '@napi-rs/canvas'
 import { REEL_FPS, REEL_W, wrapLines } from './timeline'
 import { audioFilterGraph, readWav, writeWav, type Pcm } from './audio'
+import { drawBrandWatermark } from './montageLayouts'
 import {
   FONT_MD, FONT_XB, MUTED, NAVY, NAVY2, RED, SAFE, STYLE_ACCENT, TICKER_Y, WHITE,
   INTRO_SECONDS, OUTRO_SECONDS, audioDir, bands, bedPath, brandBackground, categoryTag, clamp01, drawCover, endCard,
@@ -320,6 +321,8 @@ export async function renderDigest(input: DigestInput, opts: { root?: string } =
         const it = input.items[cur0.index]!
         presenterCard(ctx, input.presenter, presenterPhoto, STYLE_ACCENT[it.style ?? 'haber'], SAFE.x, SAFE.top + 130, level[f] ?? 0, span(t - cur0.start, XFADE, XFADE + 0.4))
       }
+      const endScene = scenes.find((s) => s.kind === 'end')
+      if (endScene) drawBrandWatermark(ctx, t, endScene.start + XFADE, brand)
       await enc.frame(canvas)
     }
     await enc.finish()

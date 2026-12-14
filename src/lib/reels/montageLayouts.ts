@@ -16,7 +16,11 @@ import { FONT_XB, RED, WHITE } from './reelTheme'
 export type MontajStyle = 'hizli' | 'bolunmus' | 'kaynak' | 'sosyal'
 
 /** Dikey filigranın sağ kenardaki yazı tabanı (x) ve üst konumu (y). */
-export const MONTAJ_WM = { x: REEL_W - 66, top: 230, size: 58 } as const
+/**
+ * DİKEY FİLİGRAN (14 Ara 2026): bütün şablonlarda aynı, sağ üst kenarda yukarıdan aşağı «NaHaber.com».
+ * Önce yalnız altyazılı haberde 58 px idi; editör isteğiyle tüm şablonlara ve biraz küçük (46 px).
+ */
+export const MONTAJ_WM = { x: REEL_W - 56, top: 230, size: 46 } as const
 
 /** Haber cümlesini en fazla `perChunk` kelimelik parçalara böler (hızlı kesim). */
 export function wordChunks(text: string, perChunk = 3): string[] {
@@ -34,6 +38,16 @@ export function chunkIndexAt(count: number, local: number): number {
 
 /** Bölünmüş ekranda alt yarının üstüne oturduğu sınır (y). */
 export const SPLIT_Y = Math.round(REEL_H / 2)
+
+/**
+ * Bütün şablonların ortak filigranı: yalnız NaHaber imzalı videoda (imzasız / özel imzada çizilmez),
+ * kapanış kartından önce söner (kapanış kartının kendi markası var).
+ */
+export function drawBrandWatermark(ctx: SKRSContext2D, t: number, endStart: number, brand: { sig?: unknown }): void {
+  if (brand.sig) return
+  const k = 1 - Math.max(0, Math.min(1, (t - (endStart - 0.4)) / 0.4))
+  if (k > 0) drawVerticalWatermark(ctx, 0.92 * k)
+}
 
 /** Sağ üstte dikey NaHaber.com filigranı: metin yukarıdan aşağıya okunur (saat yönünde 90°). */
 export function drawVerticalWatermark(ctx: SKRSContext2D, alpha = 1): void {

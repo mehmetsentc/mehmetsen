@@ -29,7 +29,7 @@ import type { ReelAudioMode } from './reelTemplates'
 import { KONUM_COLORS, resolveKonumPlace } from './konumLook'
 import { jobProgress } from '@/lib/jobs/jobContext'
 import { KONUM_INTRO_SECONDS, buildKonumMap, drawKonumBadge, drawKonumIntro, drawKonumLens } from './konumMap'
-import { chunkIndexAt, drawSocialChunk, drawSocialHeadline, drawSourceCard, drawSplitBottom, drawVerticalWatermark, drawWordChunk, wordChunks, type MontajStyle } from './montageLayouts'
+import { chunkIndexAt, drawSocialChunk, drawSocialHeadline, drawSourceCard, drawSplitBottom, drawBrandWatermark, drawWordChunk, wordChunks, type MontajStyle } from './montageLayouts'
 
 export type SceneMedia =
   | { kind: 'video'; path: string; duration: number; hasAudio: boolean; width?: number; height?: number; /** temsili AI klibi (etiketlenir) */ ai?: boolean }
@@ -615,8 +615,9 @@ export async function renderScenes(
         } else if (montaj === 'kaynak') {
           drawSourceCard(c, sc.text, input.sourceName ?? null, Math.min(span(t, sc.start + 0.1, sc.start + 0.45), outA))
         }
-        drawVerticalWatermark(c, 0.92)
       }
+      // DİKEY FİLİGRAN: her sahne düzeninde (montaj olsun olmasın) aynı; yalnız NaHaber imzalı videoda
+      drawBrandWatermark(ctx as unknown as SKRSContext2D, t, endStart, brand)
       if (introMap && t < introEnd) {
         drawKonumIntro(ctx, t, introMap, konum, input.headline, cat, (text, maxW) => wrapLines((x) => ctx.measureText(x).width, text, maxW))
         if (!brand.sig || brand.sig.name) ctx.drawImage(brand.mark, SAFE.x - 30, 44, 84, 84)
