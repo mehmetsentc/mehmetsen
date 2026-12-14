@@ -12,6 +12,13 @@ import type { ChatMessage, ProviderAttemptResult } from '@/lib/ai/router/types'
 import type { AiUsageTelemetryMeta } from '@/lib/ai/usage/types'
 
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta/models'
+const THINKING_HEADROOM = 2048
+
+/** Gemini 3 ve sonrası varsayılan olarak düşünür (thinkingLevel ile ayarlanır). */
+export function isThinkingByDefault(model: string): boolean {
+  const m = /gemini-(\d+)/i.exec(model)
+  return !!m && Number(m[1]) >= 3
+}
 
 function extractText(data: {
   candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>
@@ -61,7 +68,10 @@ export async function geminiFastChat(opts: {
         ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}),
         generationConfig: {
           temperature: opts.temperature,
-          maxOutputTokens: opts.maxTokens,
+          // Gemini 3.x düşünerek yanıtlar; düşünme çıktı sınırından yer. Düzeyi düşük
+          // tutup sınıra pay eklenmezse JSON yarıda kesilir (14 Ara 2026, okunuş sözlüğü).
+          maxOutputTokens: isThinkingByDefault(model) ? opts.maxTokens + THINKING_HEADROOM : opts.maxTokens,
+          ...(isThinkingByDefault(model) ? { thinkingConfig: { thinkingLevel: 'low' } } : {}),
           ...(opts.jsonMode ? { responseMimeType: 'application/json' } : {}),
         },
       }),

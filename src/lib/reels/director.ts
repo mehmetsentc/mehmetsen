@@ -10,6 +10,7 @@ import { guardRoles } from '@/lib/ai/editorial/roleGuard'
 import { formatTrDate } from '@/lib/ai/editorial/followUp'
 import type { ReelStyle } from './reelOptions'
 import type { ReelPersona } from './personas'
+import { TONE_STRUCTURE } from './voiceTones'
 import { buildVoiceText, VOICE_MAX_CHARS } from './timeline'
 
 export type DirectorInput = {
@@ -23,6 +24,8 @@ export type DirectorInput = {
   body?: string
   /** Kategori kartının yazım talimatı (voiceTones.script) */
   toneHint?: string
+  /** Kategoriye göre yazım yapısı ve sunum (voiceTones TONE_STRUCTURE); yoksa genel haber yapısı. */
+  structure?: string
   /** OLAYIN GEÇMİŞİ: gelişme haberinde önceki haberlerimiz (`followUpHistoryBlock`) */
   history?: string
 }
@@ -78,18 +81,16 @@ export function directorPrompt(i: DirectorInput, persona: ReelPersona, oneSenten
       'özne ve yüklem net olsun, iç içe yan cümle kurma; kişi adını ilk geçtiği yerde haber metnindeki unvanıyla söyle; haber metninde unvan yoksa yalnızca adını söyle, kendi bildiğin unvanı ekleme (bilgin eski olabilir). ' +
       (oneSentence
         ? 'tek cümle, en fazla 120 karakter. '
-        : 'PROFESYONEL HABER ANLATIMI: tarafsız, güvenilir bir haber sunucusunun 40-60 saniyelik anlatımı; ' +
-          'izleyici haberi ilk kez duyuyormuş gibi açık, sakin ve anlaşılır anlat; yorum, taraf tutma, duygu sömürüsü ve abartı yok; ' +
-          `${NEWS_SCRIPT_TARGET_MIN}-${NEWS_SCRIPT_TARGET_MAX} karakter, 5-7 cümle. Yapı: ` +
-          '1) giriş: haberin özü tek cümlede (ne oldu, nerede); KONUM: yer girişte BİR KEZ ve açık söylenir, ilçe haberinde il de verilir ("Bursa\'nın İnegöl ilçesinde"); mahalle, yol, mevki gibi ayrıntı ikinci cümleye kalır; il ve ilçe adını sonraki cümlelerde yeniden söyleme; takip haberinde giriş BUGÜNKÜ GELİŞMEDİR (tutuklama, rapor, karar), ana olay değil; ' +
-          '2) ayrıntılar: kim, ne zaman, nasıl, rakamlar ve somut bilgiler haber metninden; ' +
-          '3) açıklamalar: yetkililerin ya da tarafların söyledikleri, sahibine atfederek; ' +
-          '4) kapanış: son durum ya da beklenen gelişme (yalnızca haberde yazıyorsa); ' +
+        : 'PROFESYONEL ANLATIM: güvenilir bir sunucunun 40-60 saniyelik anlatımı; ' +
+          'izleyici konuyu ilk kez duyuyormuş gibi açık, sakin ve anlaşılır anlat; kendi yorumunu katma, taraf tutma, duygu sömürüsü ve abartı yok; ' +
+          `${NEWS_SCRIPT_TARGET_MIN}-${NEWS_SCRIPT_TARGET_MAX} karakter, 5-7 cümle. ` +
+          'KATEGORİYE GÖRE YAPI VE SUNUM (bu kategorinin anlatımı budur, başka kategorinin kalıbını kullanma): ' + (i.structure?.trim() || TONE_STRUCTURE.genel) + ' ' +
+          'KONUM (haberde yer varsa): yer girişte BİR KEZ ve açık söylenir, ilçe haberinde il de verilir ("Bursa\'nın İnegöl ilçesinde"); mahalle, yol, mevki gibi ayrıntı ikinci cümleye kalır; il ve ilçe adını sonraki cümlelerde yeniden söyleme; ' +
           'geçmiş olayı en fazla tek cümleyle, tarihiyle ve geçmiş zamanla hatırlat ("20 Ekim\'de meydana gelen kazada…"); ' +
-          'başlığı aynen tekrar etme, özetin cümlelerini kopyalama, kendi haber dilinle anlat; ' +
+          'başlığı aynen tekrar etme, özetin cümlelerini kopyalama, kendi cümlelerinle anlat; ' +
           'selamlama, "merhaba", "bu haberde", "detaylar linkte" gibi kalıplar kullanma. ') +
       (i.toneHint ? `KATEGORİ TALİMATI: ${i.toneHint} ` : '') +
-      'SUNUM: global haber kanalı spikeri gibi; ilk cümle dinleyeni yakalayan bir BİLGİ cümlesi (soru değil), sonra akıcı ve ritmik cümleler; son cümle haberi bağlayan net bir kapanış. ' +
+      'SUNUM: kategoriye yakışan deneyimli bir sunucu gibi; ilk cümle dinleyeni yakalayan bir BİLGİ cümlesi (soru değil), sonra akıcı ve ritmik cümleler; son cümle haberi bağlayan net bir kapanış. ' +
       `Sunucu: ${persona.name} (${persona.title}). Yazım tarzı: ${persona.writingStyle}\n` +
       SPOKEN_SCRIPT_RULES +
       '\nYanıtı yalnızca JSON ver: {"style":"haber|spor|magazin|analiz","script":"..."}',

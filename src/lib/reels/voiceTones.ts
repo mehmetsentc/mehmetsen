@@ -10,7 +10,7 @@
 import type { ReelMusic } from './reelOptions'
 import type { ProsodyMood } from './newsProsody'
 
-export const VOICE_TONE_IDS = ['vefat', 'afet', 'asayis', 'sondakika', 'spor', 'tarim', 'ekonomi', 'siyaset', 'saglik', 'egitim', 'hava', 'magazin', 'kultur', 'teknoloji', 'yerel', 'genel'] as const
+export const VOICE_TONE_IDS = ['vefat', 'afet', 'asayis', 'sondakika', 'spor', 'tarim', 'ekonomi', 'siyaset', 'saglik', 'egitim', 'hava', 'magazin', 'kultur', 'teknoloji', 'yerel', 'duyuru', 'dunya', 'bilim', 'cevre', 'din', 'gastronomi', 'otomobil', 'tarih', 'oyun', 'turizm', 'yasam', 'astroloji', 'genel'] as const
 export type VoiceToneId = (typeof VOICE_TONE_IDS)[number]
 
 export type VoiceTone = {
@@ -77,6 +77,42 @@ export const VOICE_TONES: Record<VoiceToneId, VoiceTone> = {
   yerel: { label: 'Yerel haber', voice: 'tr-TR-Wavenet-D', mood: 'lively', rateFactor: 1.04, music: 'auto',
     prompt: ANCHOR + 'Yakın ve samimi bir yerel sunucu; mahalle ve ilçe adları doğru.',
     script: 'Yer adı ilk cümlede; mahalleliyi doğrudan ilgilendiren bilgi önce (yol, su, etkinlik, karar).' },
+  duyuru: { label: 'Duyuru / kesinti', voice: 'tr-TR-Wavenet-D', mood: 'calm', rateFactor: 1.02, music: 'sakin',
+    prompt: ANCHOR + 'Net ve yardımsever; tarih ve saatleri vurgulu ve anlaşılır söyle.',
+    script: 'Ne, nerede, ne zaman ve kimi etkiliyor; hizmet bilgisi önce, süs yok.' },
+  dunya: { label: 'Dünya', voice: 'tr-TR-Wavenet-B', mood: 'calm', rateFactor: 1.03, music: 'kurumsal',
+    prompt: ANCHOR + 'Ciddi ve dengeli; yabancı adları sakin ve net söyle.',
+    script: 'Ülke ve gelişme önce; bağlamı tek cümlede ver; tarafları sahibine atfet, taraf tutma.' },
+  bilim: { label: 'Bilim', voice: 'tr-TR-Wavenet-A', mood: 'lively', rateFactor: 1.03, music: 'modern',
+    prompt: ANCHOR + 'Meraklı ve açıklayıcı; anlatır gibi, abartısız.',
+    script: 'Ne bulundu, kim buldu, ne anlama geliyor; terimi sade dille aç, abartma.' },
+  cevre: { label: 'Çevre / iklim', voice: 'tr-TR-Wavenet-C', mood: 'calm', rateFactor: 1.02, music: 'akustik',
+    prompt: ANCHOR + 'Ciddi ama sakin; endişe değil bilgi veren ton.',
+    script: 'Veri ve kaynağı önce; kıyamet dili ve suçlama yok.' },
+  din: { label: 'Din / inanç', voice: 'tr-TR-Wavenet-B', mood: 'calm', rateFactor: 0.99, music: 'none',
+    prompt: ANCHOR + 'Saygılı, sakin ve ölçülü; vaaz tonu değil haber tonu.',
+    script: 'Saygılı ve tarafsız; resmî açıklamayı sahibine atfet, hüküm kurma.' },
+  gastronomi: { label: 'Gastronomi', voice: 'tr-TR-Wavenet-C', mood: 'lively', rateFactor: 1.04, music: 'akustik',
+    prompt: ANCHOR + 'Sıcak ve iştah açan; gülümseyen ama abartısız.',
+    script: 'Lezzeti özel kılan somut bilgi önce; mekân reklamı ve «en iyi» iddiası yok.' },
+  otomobil: { label: 'Otomobil', voice: 'tr-TR-Wavenet-E', mood: 'lively', rateFactor: 1.05, music: 'modern',
+    prompt: ANCHOR + 'Dinamik ve net; rakamları vurgulu söyle.',
+    script: 'Marka, model, fiyat ve özellik net; reklam dili yok, güvenlik bilgisi önce.' },
+  tarih: { label: 'Tarih', voice: 'tr-TR-Wavenet-B', mood: 'calm', rateFactor: 0.99, music: 'lofi',
+    prompt: 'Belgesel anlatıcısı gibi oku: sakin, derin ve akıcı; acele etme.',
+    script: 'Olay ve tarih önce, kısa öykü geçmiş zamanla, sonra bugünle bağı.' },
+  oyun: { label: 'Oyun / e-spor', voice: 'tr-TR-Wavenet-E', mood: 'lively', rateFactor: 1.08, music: 'enerjik',
+    prompt: ANCHOR + 'Genç, enerjik ve canlı; yine de haber tonu.',
+    script: 'Oyun, turnuva ya da takım ve sonuç önce; argo ve reklam yok.' },
+  turizm: { label: 'Turizm / gezi', voice: 'tr-TR-Wavenet-D', mood: 'lively', rateFactor: 1.04, music: 'akustik',
+    prompt: ANCHOR + 'Ferah, davetkâr ve canlı; heyecanlı reklam tonu değil.',
+    script: 'Yeri ve neyi görülmeye değer kıldığını önce ver; sayı, tarih, fiyat net. Reklam ve abartılı sıfat yok.' },
+  yasam: { label: 'Yaşam', voice: 'tr-TR-Wavenet-C', mood: 'lively', rateFactor: 1.03, music: 'akustik',
+    prompt: ANCHOR + 'Sıcak, samimi ve rahat; gülümseyen ama abartısız.',
+    script: 'Günlük hayata dokunan pratik bilgi önce; sıcak ve samimi dil, öğüt verir gibi değil. Reklam ve kesin vaat yok.' },
+  astroloji: { label: 'Astroloji / burç yorumu', voice: 'tr-TR-Wavenet-A', mood: 'calm', rateFactor: 1.0, music: 'lofi',
+    prompt: 'Haber spikeri gibi değil; sakin, sıcak ve hafif gizemli bir anlatıcı gibi oku. Acele etme, kesinlik vurgusu yapma.',
+    script: 'Yorum dili kullan; kesin kehanet, tarih ve tavsiye yok; her burç için tek kısa cümle.' },
   genel: { label: 'Genel haber', voice: 'tr-TR-Wavenet-A', mood: 'lively', rateFactor: 1.04, music: 'auto',
     prompt: ANCHOR + 'Ciddi, net, güven veren; giriş cümlesi vurgulu, kapanış inen tonda.',
     script: 'Klasik ters piramit: ne oldu, nerede, kim; sonra ayrıntı ve açıklamalar; son durumla kapat.' },
@@ -86,6 +122,57 @@ function fold(t: string): string {
   return ` ${t.toLocaleLowerCase('tr-TR').replace(/ı/g, 'i').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ')} `
 }
 const has = (hay: string, words: string[]) => words.some((w) => hay.includes(` ${w}`))
+
+/**
+ * Kategoriye göre YAZIM YAPISI ve SUNUM (14 Ara 2026). AI editörün genel haber yapısının
+ * yerine geçer: astroloji haber değildir, asayiş ile magazin ve yaşam aynı anlatılmaz.
+ * Ayarlardan değiştirilmez (kısa kategori talimatı «script» ayrıca eklenir).
+ */
+export const TONE_STRUCTURE: Record<VoiceToneId, string> = {
+  vefat: 'VEFAT ANLATIMI: 1) kim (haberdeki unvanıyla), nerede, ne zaman hayatını kaybetti; 2) kısaca kim olduğu (yalnızca haberde yazan); 3) varsa cenaze ya da taziye bilgisi. Ölüm nedeninin ayrıntısı, acı tasviri, kaza ya da şiddet sahnesi yok. Kısa, sakin cümleler.',
+  afet: 'AFET ANLATIMI: 1) afetin türü ya da büyüklüğü, yer ve saat; 2) can kaybı ve hasar yalnızca resmî açıklamayla (AFAD, valilik), açıklayan kurumla birlikte; 3) yetkililerin uyarısı ve yönlendirmesi (toplanma alanı, kapanan yol); 4) son durum. Panik ve felaket dili yok; doğrulanmamış sayı yok.',
+  asayis: 'ASAYİŞ ANLATIMI: soğukkanlı adli haber dili. 1) olay ve yer tek cümlede; 2) müdahale ve sonuç: yaralı ya da gözaltı sayısı, kaldırıldıkları hastane; 3) resmî açıklama (emniyet, valilik, savcılık) sahibine atfedilerek; 4) soruşturma ya da tedavinin son durumu. Şüpheliye «şüpheli», iddiaya «iddia edilen» de, kimseyi suçlu ilan etme; kan, şiddet ayrıntısı, silah ya da yöntem tarifi yok; mağdurun kimliğini belli edecek ayrıntı ve çocukların adı söylenmez.',
+  sondakika: 'SON DAKİKA ANLATIMI: 1) gelişmenin kendisi tek kısa cümlede; 2) şu ana kadar bilinen somut ayrıntılar; 3) kimin açıkladığı. Bilinmeyeni tahmin etme; «gelişmeleri aktarmaya devam edeceğiz» gibi kalıp yok. Kısa ve net cümleler.',
+  spor: 'SPOR ANLATIMI: canlı tempolu ama tarafsız. 1) sonuç ve skor (transferde kim, nereye); 2) maçın kırılma anı ve öne çıkan oyuncu; 3) teknik direktör ya da oyuncu açıklaması; 4) puan durumu ya da sonraki maç. Hakem ve pozisyon tartışmasında görüşleri sahibine atfet; taraftar dili ve takım tutma yok.',
+  tarim: 'TARIM ANLATIMI: 1) ürün ve üreticiye etkisi (fiyat, verim, destek); 2) rakamlar; 3) açıklayan kurum; 4) başvuru tarihi ya da yürürlük (haberde varsa). Net haber dili.',
+  ekonomi: 'EKONOMİ ANLATIMI: 1) rakam ve değişim (ne kadar arttı ya da düştü); 2) vatandaşın cebine etkisi (maaş, fatura, kredi, fiyat); 3) açıklayan kurum; 4) yürürlük tarihi ya da beklenti (haberde yazıyorsa). Terimi tek cümlede aç; yatırım tavsiyesi ya da «al, sat» yönlendirmesi yok.',
+  siyaset: 'SİYASET ANLATIMI: 1) kim ne söyledi ya da ne karar verildi; 2) bağlam tek cümlede; 3) karşı tarafın tepkisi haberde varsa ona da yer ver; 4) sonraki adım (oylama, görüşme, yürürlük). Sözleri sahibine atfet; sıfat, yorum ve taraf yok.',
+  saglik: 'SAĞLIK ANLATIMI: 1) ne değişti ya da ne öneriliyor; 2) kimi ilgilendiriyor (yaş grubu, hasta grubu); 3) uzman ya da kurum açıklaması, unvanıyla; 4) pratik bilgi (belirti, başvuru yeri) haberde varsa. Korku dili, kesin tedavi vaadi, ilaç ya da doz önerisi, «mucize» gibi sözcük yok.',
+  egitim: 'EĞİTİM ANLATIMI: 1) ne değişiyor (sınav, takvim, başvuru); 2) tarih ve koşullar net; 3) kimi etkiliyor; 4) nereden başvurulur ya da bakılır (haberde varsa). Veliye ve öğrenciye konuşur gibi açık.',
+  hava: 'HAVA DURUMU ANLATIMI: 1) uyarı ve etkilenecek iller; 2) ne zaman (gün, saat aralığı) ve ne bekleniyor (yağış, rüzgâr, sıcaklık); 3) yetkililerin önerisi. Sayıları kaynakta olduğu gibi ver.',
+  magazin: 'MAGAZİN ANLATIMI: sıcak ve akıcı, ama yine haber dili. 1) ünlünün adı ve olay tek cümlede, merak uyandıran ama abartısız; 2) ne oldu, nerede (proje, konser, açıklama); 3) ünlünün kendi sözleri, sahibine atfedilerek; 4) hafif ve olumlu bir kapanış (yeni proje, tarih). Dedikodu, özel hayat tahmini, dış görünüş yorumu yok; iddiayı gerçek gibi sunma.',
+  kultur: 'KÜLTÜR-SANAT ANLATIMI: 1) eser ya da etkinlik, kim, nerede, ne zaman; 2) içeriği kısaca; 3) sanatçının ya da düzenleyicinin sözü; 4) davet eden ama reklam olmayan kapanış (tarih, yer).',
+  teknoloji: 'TEKNOLOJİ ANLATIMI: 1) ne yeni ve kime ne kazandırıyor; 2) nasıl çalıştığı, teknik terim tek cümlede açılır; 3) fiyat, tarih, hangi cihaz; 4) şirket açıklaması. Reklam dili yok.',
+  yerel: 'YEREL HABER ANLATIMI: 1) yer (il ve ilçe) ve olay; 2) mahalleliyi ilgilendiren pratik bilgi (yol, su kesintisi, etkinlik saati); 3) belediye ya da kurum açıklaması; 4) ne zaman başlayacağı ya da biteceği.',
+  duyuru: 'DUYURU ANLATIMI: kısa ve hizmet odaklı. 1) ne duyuruldu (su ya da elektrik kesintisi, yol kapanması, başvuru, etkinlik) ve nerede; 2) tarih ve saat aralığı net; 3) etkilenen mahalle ya da kişiler; 4) duyuran kurum ve varsa alternatif ya da başvuru yolu (haberde yazıyorsa). Süs, yorum ve uzun giriş yok.',
+  dunya: 'DÜNYA ANLATIMI: 1) ülke (gerekirse şehir) ve gelişme tek cümlede; 2) bağlam: izleyicinin bilmeyebileceği arka plan tek cümlede, haberde yazdığı kadar; 3) tarafların açıklamaları sahibine ve kaynağına (resmî kurum, ajans) atfedilerek; 4) Türkiye\'yi ilgilendiren yanı haberde varsa, sonra son durum. Yabancı kişi ve kurumu ilk geçişte kim olduğuyla söyle; taraf tutan sıfat yok; savaş ve çatışmada doğrulanmamış kayıp sayısı yok.',
+  bilim: 'BİLİM ANLATIMI: 1) ne bulundu ya da ne yapıldı, sade dille tek cümlede; 2) kim yaptı (kurum, üniversite) ve nerede yayımlandı (haberde varsa); 3) bulgunun ne anlama geldiği, terim tek cümlede açılarak; 4) sınırlılık ya da sonraki adım haberde varsa. «Çığır açtı», «kesin çözüm» gibi abartı yok; ön sonucu kesin bilgi gibi sunma.',
+  cevre: 'ÇEVRE-İKLİM ANLATIMI: 1) gelişme ve yer; 2) ölçülen veri (sıcaklık, kirlilik, etkilenen alan) kaynağıyla; 3) uzman ya da kurum açıklaması; 4) alınan ya da önerilen önlem. Kıyamet dili ve suçlama yok; bulguyu abartma.',
+  din: 'DİN-İNANÇ ANLATIMI: saygılı ve ölçülü haber dili. 1) ne, nerede, ne zaman (kandil, bayram, ibadet takvimi, açıklama); 2) haberdeki bilgi ve varsa resmî kurumun açıklaması sahibine atfedilerek; 3) pratik bilgi (vakit, tarih) haberde varsa. Hiçbir inancı ya da mezhebi yüceltme veya küçümseme; dinî hüküm verir gibi konuşma.',
+  gastronomi: 'GASTRONOMİ ANLATIMI: iştah açan ama ölçülü. 1) yemek, ürün ya da etkinlik ve yer; 2) onu özel kılan somut bilgi (yöresel geçmiş, malzeme, coğrafi işaret); 3) usta, üretici ya da kurumun sözü; 4) etkinlik tarihi ya da nerede bulunacağı (haberde varsa). Mekân reklamı, fiyat övgüsü ve «en iyi» iddiası yok.',
+  otomobil: 'OTOMOBİL ANLATIMI: 1) marka, model ve yenilik (tanıtım, fiyat, geri çağırma, yasal düzenleme); 2) somut özellikler: fiyat, menzil, motor, tarih, kaynaktaki rakamlarla; 3) şirket ya da kurum açıklaması; 4) sürücüyü ne zaman ve nasıl etkilediği. Geri çağırma ve güvenlik bilgisini öne al; reklam ve marka övgüsü yok.',
+  tarih: 'TARİH ANLATIMI: belgesel anlatıcısı gibi sakin. 1) hangi olay ya da yer, ne zaman (yıl, yüzyıl); 2) kısa öyküsü, geçmiş zamanla ve haberde yazdığı kadar; 3) bugünle bağı (yıl dönümü, kazı, sergi, restorasyon); 4) kapanış. Tarihî tartışmada taraf tutma; haberde olmayan tarih bilgisi ekleme.',
+  oyun: 'OYUN-ESPOR ANLATIMI: genç ve canlı ama haber dili. 1) oyun, turnuva ya da takım ve gelişme (çıkış tarihi, sonuç, ödül); 2) somut bilgi: platform, tarih, fiyat, skor; 3) geliştirici ya da oyuncu açıklaması; 4) sonraki adım. Argo ve reklam yok; terim tek cümlede açılır.',
+  turizm: 'TURİZM ANLATIMI: davetkâr ama haber dili. 1) yer (il, ilçe ya da ülke) ve haberin özü tek cümlede (yeni rota, rekor ziyaretçi, sezon açılışı, festival); 2) yeri ilgi çekici yapan somut bilgi (tarih, doğa, etkinlik) haberde yazdığı kadar; 3) rakamlar: ziyaretçi sayısı, doluluk, fiyat, tarih; 4) açıklayan kurum ya da işletmeci, sonra ziyaretçiye pratik bir kapanış (ne zaman, nasıl gidilir; haberde varsa). «Cennet», «muhteşem», «kaçırılmayacak» gibi reklam sıfatları yok; tur ya da otel tanıtımı yapma.',
+  yasam: 'YAŞAM ANLATIMI: sohbet tadında, sıcak ve pratik. 1) konuyu günlük hayata bağlayan bir bilgi cümlesi (soru değil); 2) haberdeki öneri ve bilgiler, madde sayar gibi değil akıcı cümlelerle; 3) uzman ya da kaynak varsa sahibine atfet; 4) izleyicinin uygulayabileceği bir kapanış. Kesin sağlık vaadi ve ürün reklamı yok.',
+  astroloji: 'BU BİR HABER DEĞİL, BURÇ YORUMUDUR. Haber kalıplarını kullanma («açıklandı», «yetkililer», «son dakika», yer adıyla giriş yok). 1) giriş: günün ya da haftanın genel gökyüzü teması tek cümlede, yorum olduğu belli («astrolojik yorumlara göre», «gökyüzünde bugün»); 2) metinde geçen burçlar için, burç adıyla başlayan birer kısa cümle; 3) yumuşak bir kapanış. Dil: «olabilir», «uygun bir gün», «dikkatli olmak iyi olur». Kesin kehanet, olay ya da tarih öngörüsü, sağlık, para ve yatırım tavsiyesi yok; metinde olmayan burç için yorum uydurma.',
+  genel: 'HABER ANLATIMI (ters piramit): 1) giriş: haberin özü tek cümlede (ne oldu, nerede); takip haberinde giriş BUGÜNKÜ GELİŞMEDİR (tutuklama, rapor, karar), ana olay değil; 2) ayrıntılar: kim, ne zaman, nasıl, rakamlar ve somut bilgiler; 3) açıklamalar: yetkililerin ya da tarafların söyledikleri, sahibine atfederek; 4) kapanış: son durum ya da beklenen gelişme (yalnızca haberde yazıyorsa).',
+}
+
+/** Kapsam notu: yerel, Kıbrıs ya da ulusal haber (kategori yapısına eklenir). */
+export function scopeNote(categoryId: string): string {
+  const cat = (categoryId || '').toLowerCase()
+  if (cat.startsWith('yerel')) return 'KAPSAM: yerel haber; il ve ilçe adı girişte bir kez, o ilde yaşayanları ilgilendiren bilgi önce; yerel kurum ve kişileri haberdeki unvanıyla an.'
+  if (cat.startsWith('kibris')) return 'KAPSAM: Kıbrıs haberi; KKTC ve Güney Kıbrıs adlandırmasını haberde yazıldığı gibi koru, yer ve kurumu açık söyle.'
+  if (/^dunya/.test(cat)) return ''
+  return 'KAPSAM: ulusal haber; Türkiye genelindeki izleyiciye anlatılır.'
+}
+
+/** Haber için tam yazım yapısı: kategori yapısı + kapsam notu. */
+export function structureForNews(categoryId: string, toneId: VoiceToneId): string {
+  const scope = scopeNote(categoryId)
+  return scope && toneId !== 'astroloji' ? `${TONE_STRUCTURE[toneId]} ${scope}` : TONE_STRUCTURE[toneId]
+}
 
 const AFET = ['deprem', 'sarsinti', 'afad', 'sel ', 'selde', 'heyelan', 'cig ', 'orman yangini', 'tsunami', 'kasirga']
 
@@ -97,20 +184,32 @@ export function toneForNews(input: { categoryId: string; title: string; summary?
   const cat = (input.categoryId || '').toLowerCase()
   const text = fold(`${input.title} ${input.summary ?? ''}`)
   const sens = input.sensitivity?.level ?? 0
+  if (/astroloji|burc/.test(cat)) return 'astroloji'
   if (sens >= 3 || input.sensitivity?.reasons.includes('ölüm')) return 'vefat'
   if (/deprem|afet/.test(cat) || has(text, AFET)) return 'afet'
   if (/asayis/.test(cat) || sens >= 2) return 'asayis'
   if (input.breaking) return 'sondakika'
+  if (/oyun|espor/.test(cat)) return 'oyun'
   if (/spor|futbol|basketbol|voleybol|hentbol|tenis|atletizm|gures|motor|yuzme|karate/.test(cat)) return 'spor'
+  if (/duyuru|kesinti/.test(cat)) return 'duyuru'
+  if (/^dunya|-dunya$|uluslararasi/.test(cat)) return 'dunya'
   if (/tarim/.test(cat)) return 'tarim'
   if (/ekonomi|finans|borsa|emlak|enerji|kariyer/.test(cat)) return 'ekonomi'
   if (/siyaset/.test(cat)) return 'siyaset'
   if (/saglik/.test(cat)) return 'saglik'
   if (/egitim/.test(cat)) return 'egitim'
   if (/meteoroloji|hava/.test(cat)) return 'hava'
-  if (/magazin/.test(cat)) return 'magazin'
-  if (/kultur|sinema|tiyatro|konser|festival|sanat/.test(cat)) return 'kultur'
-  if (/teknoloji|bilim|otomobil|oyun/.test(cat)) return 'teknoloji'
+  if (/magazin|influencer/.test(cat)) return 'magazin'
+  if (/cevre|iklim/.test(cat)) return 'cevre'
+  if (/(^|-)din(-|$)|inanc/.test(cat)) return 'din'
+  if (/gastronomi|yemek|mutfak/.test(cat)) return 'gastronomi'
+  if (/otomobil|otomotiv/.test(cat)) return 'otomobil'
+  if (/bilim|uzay/.test(cat)) return 'bilim'
+  if (/tarih|arkeoloji/.test(cat)) return 'tarih'
+  if (/kultur|sinema|tiyatro|konser|festival|sanat|muzik/.test(cat)) return 'kultur'
+  if (/teknoloji/.test(cat)) return 'teknoloji'
+  if (/turizm|seyahat|gezi|tatil/.test(cat)) return 'turizm'
+  if (/yasam|kadin|aile|moda|guzellik|dekorasyon|evcil/.test(cat)) return 'yasam'
   if (cat.startsWith('yerel')) return 'yerel'
   return 'genel'
 }

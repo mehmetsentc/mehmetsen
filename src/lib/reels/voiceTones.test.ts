@@ -18,7 +18,7 @@ describe('seslendirme tarzı seçimi', () => {
     expect(t('yerel-meteoroloji', 'Afyonkarahisar’da kar başladı')).toBe('hava')
     expect(t('siyaset', 'Meclis yeni haftaya başlıyor')).toBe('siyaset')
     expect(t('yerel-haber', 'Bünyan’da cam teraslara isim verildi')).toBe('yerel')
-    expect(t('dunya', 'Trump: Türkiye’ye F-35’leri vereceğiz')).toBe('genel')
+    expect(t('dunya', 'Trump: Türkiye’ye F-35’leri vereceğiz')).toBe('dunya') // 14 Ara 2026: dünya haberi kendi anlatımını alır
   })
   it('«oldu» fiili vefat sayılmaz', () => {
     expect(t('gundem', 'Galatasaray lider oldu')).toBe('genel')
