@@ -317,6 +317,16 @@ function TemplatePicker({ value, onChange, suggested, lookLabel }: { value: 'aut
   const groups = useMemo(() => filterTemplateGroups(allGroups, { group: tg, q: tq }), [allGroups, tg, tq])
   const shownCount = groups.reduce((n, x) => n + x.items.length, 0)
   const totalCount = allGroups.reduce((n, x) => n + x.items.length, 0)
+  // Faz 01.6: 380 şablon bir anda çizilince sayfada ~550 buton / ~6.900 DOM düğümü oluyordu.
+  // Arama yokken her grupta ilk PREVIEW_PER_GROUP şablon (seçili ve AI önerisi her zaman) gösterilir; «Tümünü göster» açar.
+  const PREVIEW_PER_GROUP = 6
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
+  const visibleItems = (gid: string, items: typeof REEL_TEMPLATES) => {
+    if (tq.trim() || expanded.has(gid) || items.length <= PREVIEW_PER_GROUP) return items
+    const head = items.slice(0, PREVIEW_PER_GROUP)
+    const extra = items.filter((t, i) => i >= PREVIEW_PER_GROUP && (t.id === value || t.id === suggested))
+    return [...head, ...extra]
+  }
   return (
     <Section title="Şablon" open value={value === 'auto' ? `AI önerisi · ${suggestedLabel}` : value === 'none' ? 'Şablonsuz (eski düzen)' : reelTemplate(value).label}>
       <div className="space-y-3" role="radiogroup" aria-label="Reels şablonu">
@@ -387,7 +397,7 @@ function TemplatePicker({ value, onChange, suggested, lookLabel }: { value: 'aut
               <span className="truncate font-medium normal-case tracking-normal opacity-70">{g.hint}</span>
             </p>
             <div className="grid grid-cols-3 gap-1.5">
-              {items.map((t) => {
+              {visibleItems(g.id, items).map((t) => {
                 // kategori şablonlarının (k_…) kendi simgesi yok: ortak simge (yoksa sayfa çöküyordu)
                 const Icon = TEMPLATE_ICON[t.id] ?? Sparkles
                 const on = value === t.id
@@ -415,6 +425,16 @@ function TemplatePicker({ value, onChange, suggested, lookLabel }: { value: 'aut
                 )
               })}
             </div>
+            {!tq.trim() && items.length > PREVIEW_PER_GROUP ? (
+              <button
+                type="button"
+                onClick={() => setExpanded((cur) => { const n = new Set(cur); if (n.has(g.id)) n.delete(g.id); else n.add(g.id); return n })}
+                className="w-full rounded-lg py-1 text-[11px] font-semibold text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-fg))]"
+                aria-expanded={expanded.has(g.id)}
+              >
+                {expanded.has(g.id) ? 'Daha az göster' : `Tümünü göster (${items.length})`}
+              </button>
+            ) : null}
           </div>
         ))}
         <button
