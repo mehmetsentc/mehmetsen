@@ -30,6 +30,7 @@ async function DeletionStatus({ code }: { code: string }) {
   return (
     <div role="status" className="rounded border p-4">
       <p><strong>Talep durumu:</strong> {found.text}</p>
+      {found.erasurePending ? <p>Veri silme talebi: kalan kayıtların silinmesi/anonimleştirilmesi henüz tamamlanmadı.</p> : null}
       <p>Talep alındı: {fmt(found.receivedAt)} · Son güncelleme: {fmt(found.updatedAt)}</p>
       <p>Onay kodu: <code>{code}</code></p>
     </div>

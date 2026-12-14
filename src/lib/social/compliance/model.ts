@@ -79,13 +79,25 @@ export const COMPLIANCE_STATUS_TEXT: Record<ComplianceStatus, string> = {
   connection_revoked:
     'Hesap bağlantısı kapatıldı ve şifreli erişim anahtarı silindi. Kalan kayıtların silinmesi/anonimleştirilmesi inceleme sırasında.',
   no_matching_account: 'Talep alındı. Bu platform kimliğiyle NaHaber’de saklanan bir hesap bağlantısı bulunamadı.',
-  pending_review: 'Talep alındı; kayıtlar elle inceleniyor.',
+  pending_review: 'Talep alındı; kayıtlar elle inceleniyor. İşlem tamamlanmadı.',
   completed: 'Silme işlemi tamamlandı.',
 }
 
 /** Firestore doc id for idempotency: one record per provider+event+user (no raw ids in the key). */
-export function complianceKey(sha256Hex: (s: string) => string, provider: ComplianceProvider, event: ComplianceEvent, userId: string): string {
-  return sha256Hex(`${provider}|${event}|${userId}`)
+/**
+ * Idempotency key of ONE platform request: provider + event + user + issued_at.
+ * The same signed_request delivered again (retry / replay) maps to the same
+ * record; a later, separate request of the same user (e.g. after reconnecting)
+ * has a new issued_at and is processed as a new request.
+ */
+export function complianceKey(
+  sha256Hex: (s: string) => string,
+  provider: ComplianceProvider,
+  event: ComplianceEvent,
+  userId: string,
+  issuedAt: number | null = null,
+): string {
+  return sha256Hex(`${provider}|${event}|${userId}|${issuedAt ?? ''}`)
 }
 
 /** Confirmation codes: 20 chars of Crockford-like base32 from 100 random bits; never derived from ids. */
@@ -99,4 +111,31 @@ export const CONFIRMATION_CODE_RE = /^[A-HJ-KMNP-TV-Z2-9]{20}$/
 
 export function statusUrl(baseUrl: string, code: string): string {
   return `${baseUrl.replace(/\/+$/, '')}/sosyal-hesap-veri-silme?code=${encodeURIComponent(code)}`
+}
+
+/**
+ * Callbacks whose protocol is confirmed by official documentation and may
+ * change data automatically ("provider:event"). Others are recorded + matched
+ * only (status `pending_review`) until confirmed — see META_CALLBACK_INVENTORY.md.
+ * Only the Facebook Data Deletion Request Callback is documented (14 Dec 2026).
+ * Override: SOCIAL_COMPLIANCE_ENFORCE="facebook:data-deletion,instagram" (a bare
+ * provider name enables both of its events).
+ */
+export const DEFAULT_ENFORCED: readonly string[] = ['facebook:data-deletion']
+
+export function enforcedCallbacks(env: Record<string, string | undefined> = process.env): Set<string> {
+  const raw = env.SOCIAL_COMPLIANCE_ENFORCE
+  if (raw == null || raw.trim() === '') return new Set(DEFAULT_ENFORCED)
+  const out = new Set<string>()
+  for (const item of raw.split(',').map((x) => x.trim().toLowerCase())) {
+    const [p, e] = item.split(':')
+    if (!(COMPLIANCE_PROVIDERS as readonly string[]).includes(p)) continue
+    if (e == null) for (const ev of COMPLIANCE_EVENTS) out.add(`${p}:${ev}`)
+    else if ((COMPLIANCE_EVENTS as readonly string[]).includes(e)) out.add(`${p}:${e}`)
+  }
+  return out
+}
+
+export function isEnforced(provider: ComplianceProvider, event: ComplianceEvent, env: Record<string, string | undefined> = process.env): boolean {
+  return enforcedCallbacks(env).has(`${provider}:${event}`)
 }

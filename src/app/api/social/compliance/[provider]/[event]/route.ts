@@ -50,14 +50,25 @@ export async function POST(request: Request, ctx: { params: Promise<{ provider: 
 
   const secret = process.env[PROVIDER_SPECS[provider].secretEnv]
   const signed = await readSignedRequest(request)
-  const v = verifySignedRequest(signed, secret)
+  let v = verifySignedRequest(signed, secret)
+  let signedWith: 'product' | 'meta_app' = 'product'
+  // Instagram/Threads: which secret signs these callbacks is undocumented. Also
+  // accept the Meta app secret and record which one matched (these callbacks
+  // are record-only by default — see model.isEnforced).
+  if (!v.ok && v.error === 'bad_signature' && provider !== 'facebook' && process.env.SOCIAL_FB_APP_SECRET) {
+    const alt = verifySignedRequest(signed, process.env.SOCIAL_FB_APP_SECRET)
+    if (alt.ok) {
+      v = alt
+      signedWith = 'meta_app'
+    }
+  }
   if (!v.ok) {
     socialLog('warn', 'cron', 'compliance_callback_rejected', { provider, event, reason: v.error })
     return json({ error: v.error === 'not_configured' ? 'not_configured' : 'invalid_request' }, v.error === 'not_configured' ? 503 : 400)
   }
   try {
-    const r = await handleVerifiedCallback(provider, event, v.payload.userId, v.payload.issuedAt)
-    socialLog('log', 'cron', 'compliance_callback', { provider, event, status: r.status, matched: r.matched, duplicate: r.duplicate })
+    const r = await handleVerifiedCallback(provider, event, v.payload.userId, v.payload.issuedAt, Date.now(), signedWith)
+    socialLog('log', 'cron', 'compliance_callback', { provider, event, status: r.status, matched: r.matched, duplicate: r.duplicate, signedWith })
     if (event === 'data-deletion') {
       return json({ url: statusUrl(getSiteUrl(), r.confirmationCode), confirmation_code: r.confirmationCode })
     }

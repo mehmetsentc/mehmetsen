@@ -2,8 +2,11 @@
  * Meta compliance callbacks — persistence and effects (server only).
  *
  * Every verified callback is recorded in `socialComplianceRequests/{key}`
- * (key = sha256(provider|event|userId), so a repeated or replayed delivery
- * finds the same record and changes nothing twice). The platform user id is
+ * (key = sha256(provider|event|userId|issued_at): a repeated or replayed
+ * delivery of the same request finds the same record and changes nothing
+ * twice; a new request of the same user later is a new record).
+ * Providers whose protocol is not confirmed (model.enforcedProviders) are
+ * recorded and matched only — no automatic change. The platform user id is
  * stored only as a sha256 hash; the confirmation code only as a hash.
  *
  * Effects on matched accounts (exact match, OAuth connections only — see
@@ -16,6 +19,7 @@
  */
 import 'server-only'
 import { createHash, randomBytes } from 'node:crypto'
+import type { DocumentReference } from 'firebase-admin/firestore'
 import { getAdminFirestore } from '@/lib/firebase/admin'
 import { Collections } from '@/lib/firebase/collections'
 import { writeSocialAudit } from '../accounts/audit'
@@ -24,6 +28,8 @@ import {
   PROVIDER_SPECS,
   complianceKey,
   confirmationCodeFrom,
+  enforcedCallbacks,
+  isEnforced,
   type ComplianceEvent,
   type ComplianceProvider,
   type ComplianceStatus,
@@ -43,11 +49,23 @@ export interface ComplianceRecord {
   userIdHash: string
   confirmationCodeHash: string
   status: ComplianceStatus
-  matchedAccountIds: string[]
+  /** null until matching ran; then the accounts this request covers. */
+  matchedAccountIds: string[] | null
+  revokedAccountIds?: string[]
+  /** true when every effect allowed for this provider ran; false → retried. */
+  processed?: boolean
+  /** false when the provider's protocol is unconfirmed: record + match only. */
+  enforced?: boolean
+  /** data-deletion only: erasure of remaining records (never automatic yet). */
+  erasureState?: 'pending' | 'completed' | null
+  attempts?: number
+  lastError?: string | null
   deliveries: number
   receivedAt: number
   updatedAt: number
   issuedAt: number | null
+  /** Which secret verified it (IG/Threads protocol undocumented — evidence for K35). */
+  signedWith?: 'product' | 'meta_app'
 }
 
 /** Account ids that an app-scoped user id of this provider really authorized. */
@@ -126,11 +144,76 @@ export interface HandleResult {
   matched: number
 }
 
+function finalStatus(matched: string[], revoked: string[], enforced: boolean, failed: boolean): ComplianceStatus {
+  if (matched.length === 0) return 'no_matching_account'
+  if (!enforced || failed) return 'pending_review'
+  return revoked.length > 0 ? 'connection_revoked' : 'pending_review'
+}
+
 /**
- * Record a verified callback and apply its effects once. A repeat for the same
- * provider+event+user returns the existing state (a NEW confirmation code is
- * issued only when the stored one cannot be returned — codes are kept hashed,
- * so a duplicate gets a fresh code that is added to the record).
+ * Apply (or resume) the effects of one recorded request. Safe to run again:
+ * accounts already revoked are skipped, a failed revoke leaves processed=false
+ * so a repeated delivery or retryPendingComplianceRequests() continues it.
+ */
+async function processRecord(
+  ref: DocumentReference,
+  key: string,
+  rec: ComplianceRecord,
+  userId: string | null,
+  enforced: boolean,
+  now: number,
+): Promise<ComplianceRecord> {
+  let matched = rec.matchedAccountIds
+  if (matched == null) {
+    if (userId == null) return rec // cannot re-match without the raw id: stays for manual review
+    matched = await findMatchingAccounts(rec.provider, userId)
+    await ref.update({ matchedAccountIds: matched, updatedAt: Date.now() })
+  }
+  const revoked = new Set(rec.revokedAccountIds ?? [])
+  let failed = false
+  let lastError: string | null = null
+  if (enforced) {
+    for (const id of matched) {
+      if (revoked.has(id)) continue
+      try {
+        await revokeAccountForPlatform(id, rec.provider, now)
+        revoked.add(id) // null result (legacy / gone) also counts as handled: nothing to revoke
+      } catch (e) {
+        failed = true
+        lastError = e instanceof Error ? e.message.slice(0, 200) : 'revoke_failed'
+      }
+    }
+  }
+  const revokedIds = [...revoked].sort()
+  const status = finalStatus(matched, revokedIds, enforced, failed)
+  const patch: Partial<ComplianceRecord> = {
+    status,
+    matchedAccountIds: matched,
+    revokedAccountIds: revokedIds,
+    processed: !failed,
+    enforced,
+    attempts: (rec.attempts ?? 0) + 1,
+    lastError,
+    updatedAt: Date.now(),
+  }
+  await ref.update(patch)
+  await writeSocialAudit({
+    actorId: COMPLIANCE_ACTOR,
+    actorType: 'SYSTEM',
+    action: 'social.compliance.callback',
+    entityType: 'socialAccount',
+    entityId: key,
+    meta: { provider: rec.provider, event: rec.event, status, matched: matched.length, revoked: revokedIds.length, enforced, failed },
+  })
+  return { ...rec, ...patch } as ComplianceRecord
+}
+
+/**
+ * Record a verified callback and apply its effects once per platform request
+ * (key includes issued_at — see complianceKey). A repeated delivery of the same
+ * request does not repeat finished effects; it resumes unfinished ones. A
+ * duplicate gets a fresh confirmation code that is added to the record (codes
+ * are stored hashed, so the first one cannot be returned again).
  */
 export async function handleVerifiedCallback(
   provider: ComplianceProvider,
@@ -138,11 +221,13 @@ export async function handleVerifiedCallback(
   userId: string,
   issuedAt: number | null,
   now = Date.now(),
+  signedWith: 'product' | 'meta_app' = 'product',
 ): Promise<HandleResult> {
-  const key = complianceKey(sha256Hex, provider, event, userId)
+  const key = complianceKey(sha256Hex, provider, event, userId, issuedAt)
   const ref = col().doc(key)
   const code = confirmationCodeFrom(randomBytes(20))
   const codeHash = sha256Hex(code)
+  const enforced = isEnforced(provider, event)
 
   const existing = await getAdminFirestore().runTransaction(async (tx) => {
     const snap = await tx.get(ref)
@@ -161,45 +246,66 @@ export async function handleVerifiedCallback(
       userIdHash: sha256Hex(`${provider}|${userId}`),
       confirmationCodeHash: codeHash,
       status: 'received',
-      matchedAccountIds: [],
+      matchedAccountIds: null,
+      revokedAccountIds: [],
+      processed: false,
+      enforced,
+      erasureState: event === 'data-deletion' ? 'pending' : null,
+      attempts: 0,
+      lastError: null,
       deliveries: 1,
       receivedAt: now,
       updatedAt: now,
       issuedAt,
+      signedWith,
     }
     tx.create(ref, rec)
     return null
   })
+
   if (existing) {
-    // Second delivery: effects already applied (or still being applied by the first).
-    return { status: existing.status, confirmationCode: code, duplicate: true, matched: existing.matchedAccountIds?.length ?? 0 }
+    if (existing.processed === true) {
+      return { status: existing.status, confirmationCode: code, duplicate: true, matched: existing.matchedAccountIds?.length ?? 0 }
+    }
+    const done = await processRecord(ref, key, existing, userId, enforced, now)
+    return { status: done.status, confirmationCode: code, duplicate: true, matched: done.matchedAccountIds?.length ?? 0 }
   }
 
-  const accountIds = await findMatchingAccounts(provider, userId)
-  let revoked = 0
-  for (const id of accountIds) {
-    const r = await revokeAccountForPlatform(id, provider, now).catch(() => null)
-    if (r) revoked++
+  const fresh = (await ref.get()).data() as ComplianceRecord
+  const done = await processRecord(ref, key, fresh, userId, enforced, now)
+  return { status: done.status, confirmationCode: code, duplicate: false, matched: done.matchedAccountIds?.length ?? 0 }
+}
+
+/**
+ * Resume requests whose effects did not finish (e.g. a Firestore error during a
+ * revoke). Uses the stored matchedAccountIds — the raw user id is never stored.
+ */
+export async function retryPendingComplianceRequests(limit = 20, now = Date.now()): Promise<{ scanned: number; resumed: number }> {
+  const snap = await col().where('processed', '==', false).limit(limit).get()
+  const enforcedSet = enforcedCallbacks()
+  let resumed = 0
+  for (const d of snap.docs) {
+    const rec = d.data() as ComplianceRecord
+    if (rec.matchedAccountIds == null) continue
+    if (!enforcedSet.has(`${rec.provider}:${rec.event}`)) continue
+    await processRecord(col().doc(d.id), d.id, rec, null, true, now).catch(() => undefined)
+    resumed++
   }
-  const status: ComplianceStatus = accountIds.length === 0 ? 'no_matching_account' : revoked > 0 ? 'connection_revoked' : 'pending_review'
-  await ref.update({ status, matchedAccountIds: accountIds, updatedAt: Date.now() })
-  await writeSocialAudit({
-    actorId: COMPLIANCE_ACTOR,
-    actorType: 'SYSTEM',
-    action: 'social.compliance.callback',
-    entityType: 'socialAccount',
-    entityId: key,
-    meta: { provider, event, status, matched: accountIds.length, revoked },
-  })
-  return { status, confirmationCode: code, duplicate: false, matched: accountIds.length }
+  return { scanned: snap.docs.length, resumed }
 }
 
 /** Status lookup for the public page: by confirmation code only, no account or user data. */
-export async function lookupByConfirmationCode(code: string): Promise<{ status: ComplianceStatus; text: string; receivedAt: number; updatedAt: number } | null> {
+export async function lookupByConfirmationCode(code: string): Promise<{ status: ComplianceStatus; text: string; receivedAt: number; updatedAt: number; erasurePending: boolean } | null> {
   const h = sha256Hex(code)
   let snap = await col().where('confirmationCodeHash', '==', h).limit(1).get()
   if (snap.empty) snap = await col().where('extraCodeHashes', 'array-contains', h).limit(1).get()
   if (snap.empty) return null
   const r = snap.docs[0].data() as ComplianceRecord
-  return { status: r.status, text: COMPLIANCE_STATUS_TEXT[r.status] ?? COMPLIANCE_STATUS_TEXT.received, receivedAt: r.receivedAt, updatedAt: r.updatedAt }
+  return {
+    status: r.status,
+    text: COMPLIANCE_STATUS_TEXT[r.status] ?? COMPLIANCE_STATUS_TEXT.received,
+    receivedAt: r.receivedAt,
+    updatedAt: r.updatedAt,
+    erasurePending: r.erasureState === 'pending',
+  }
 }

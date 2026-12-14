@@ -2,12 +2,20 @@
  * Faz 04A — Meta compliance callbacks: signature, replay, idempotency,
  * ownership mapping and cross-platform isolation. Isolated fixtures only.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeFirestore } from '../accounts/testing/fakeFirestore'
 
-const h = vi.hoisted(() => ({ db: null as unknown, rulesOff: [] as string[], cancelled: [] as string[], audits: [] as Array<{ action: string; meta?: unknown }> }))
+const h = vi.hoisted(() => ({ db: null as unknown, rulesOff: [] as string[], cancelled: [] as string[], audits: [] as Array<{ action: string; meta?: unknown }>, failRevokeAudit: 0 }))
 vi.mock('@/lib/firebase/admin', () => ({ getAdminFirestore: () => h.db }))
-vi.mock('../accounts/audit', () => ({ writeSocialAudit: async (e: { action: string; meta?: unknown }) => void h.audits.push(e) }))
+vi.mock('../accounts/audit', () => ({
+  writeSocialAudit: async (e: { action: string; meta?: unknown }) => {
+    if (e.action === 'social.account.platform_revoke' && h.failRevokeAudit > 0) {
+      h.failRevokeAudit--
+      throw new Error('firestore unavailable')
+    }
+    h.audits.push(e)
+  },
+}))
 vi.mock('../automation/ruleStore', () => ({
   listRules: async () => [
     { id: 'r1', accountId: 'instagram_17841400000000001', enabled: true },
@@ -19,8 +27,8 @@ vi.mock('../automation/jobs', () => ({ cancelQueuedForAccount: async (id: string
 vi.mock('@/lib/seo', () => ({ getSiteUrl: () => 'https://www.nahaber.com' }))
 
 import { buildSignedRequest, verifySignedRequest } from './signedRequest'
-import { CONFIRMATION_CODE_RE, confirmationCodeFrom } from './model'
-import { handleVerifiedCallback, lookupByConfirmationCode } from './store'
+import { CONFIRMATION_CODE_RE, confirmationCodeFrom, enforcedCallbacks, isEnforced } from './model'
+import { handleVerifiedCallback, lookupByConfirmationCode, retryPendingComplianceRequests } from './store'
 import { POST } from '@/app/api/social/compliance/[provider]/[event]/route'
 
 const FB = 'fb-secret-test-0123456789'
@@ -42,6 +50,7 @@ beforeEach(() => {
   h.rulesOff = []
   h.cancelled = []
   h.audits = []
+  h.failRevokeAudit = 0
   // IG Login account, authorizer recorded at connect
   seed('instagram_17841400000000001', { platform: 'instagram', connectionMethod: 'instagram_login', externalId: '17841400000000001', authorizedPlatformUserId: '26000000000000001' })
   // unrelated IG Login account of another customer
@@ -100,6 +109,12 @@ describe('confirmation code', () => {
 })
 
 describe('handleVerifiedCallback — ownership mapping', () => {
+  beforeEach(() => {
+    process.env.SOCIAL_COMPLIANCE_ENFORCE = 'facebook,instagram,threads'
+  })
+  afterEach(() => {
+    delete process.env.SOCIAL_COMPLIANCE_ENFORCE
+  })
   it('Instagram deauthorize revokes exactly the authorizing account', async () => {
     const r = await handleVerifiedCallback('instagram', 'deauthorize', '26000000000000001', nowS, now)
     expect(r).toMatchObject({ status: 'connection_revoked', matched: 1, duplicate: false })
@@ -151,6 +166,69 @@ describe('handleVerifiedCallback — ownership mapping', () => {
   })
 })
 
+describe('handleVerifiedCallback — lifecycle (04A.1)', () => {
+  afterEach(() => {
+    delete process.env.SOCIAL_COMPLIANCE_ENFORCE
+  })
+
+  it('default gate: unconfirmed protocol (Instagram) is recorded + matched, nothing changed', async () => {
+    const r = await handleVerifiedCallback('instagram', 'deauthorize', '26000000000000001', nowS, now)
+    expect(r).toMatchObject({ status: 'pending_review', matched: 1, duplicate: false })
+    expect(fs().store.get('socialAccounts/instagram_17841400000000001')).toMatchObject({ status: 'active' })
+    expect(fs().store.has('socialAccountSecrets/instagram_17841400000000001')).toBe(true)
+    expect(h.cancelled).toEqual([])
+    expect(fs().docs('socialComplianceRequests')[0].data).toMatchObject({ enforced: false, processed: true })
+  })
+
+  it('a later, separate request of the same user is processed (not swallowed as duplicate)', async () => {
+    process.env.SOCIAL_COMPLIANCE_ENFORCE = 'instagram'
+    await handleVerifiedCallback('instagram', 'deauthorize', '26000000000000001', nowS, now)
+    // user reconnects later (new token), then removes the app again
+    seed('instagram_17841400000000001', { platform: 'instagram', connectionMethod: 'instagram_login', externalId: '17841400000000001', authorizedPlatformUserId: '26000000000000001' })
+    h.cancelled = []
+    const b = await handleVerifiedCallback('instagram', 'deauthorize', '26000000000000001', nowS + 3600, now + 3_600_000)
+    expect(b).toMatchObject({ duplicate: false, status: 'connection_revoked' })
+    expect(h.cancelled).toEqual(['instagram_17841400000000001'])
+    expect(fs().docs('socialComplianceRequests')).toHaveLength(2)
+  })
+
+  it('a failed revoke is not reported as done; the next delivery resumes it', async () => {
+    process.env.SOCIAL_COMPLIANCE_ENFORCE = 'instagram'
+    h.failRevokeAudit = 1
+    const a = await handleVerifiedCallback('instagram', 'data-deletion', '26000000000000001', nowS, now)
+    expect(a.status).toBe('pending_review')
+    const rec = fs().docs('socialComplianceRequests')[0].data
+    expect(rec).toMatchObject({ processed: false, erasureState: 'pending' })
+    expect(rec.lastError).toBeTruthy()
+    const b = await handleVerifiedCallback('instagram', 'data-deletion', '26000000000000001', nowS, now + 1000)
+    expect(b).toMatchObject({ duplicate: true, status: 'connection_revoked' })
+    expect(fs().docs('socialComplianceRequests')[0].data).toMatchObject({ processed: true, attempts: 2, erasureState: 'pending' })
+    const st = await lookupByConfirmationCode(a.confirmationCode)
+    expect(st).toMatchObject({ status: 'connection_revoked', erasurePending: true })
+    expect(st?.status).not.toBe('completed')
+  })
+
+  it('retryPendingComplianceRequests resumes from stored account ids (no raw id needed)', async () => {
+    process.env.SOCIAL_COMPLIANCE_ENFORCE = 'instagram'
+    h.failRevokeAudit = 1
+    await handleVerifiedCallback('instagram', 'deauthorize', '26000000000000001', nowS, now)
+    const r = await retryPendingComplianceRequests(10, now + 5000)
+    expect(r).toEqual({ scanned: 1, resumed: 1 })
+    expect(fs().docs('socialComplianceRequests')[0].data).toMatchObject({ processed: true, status: 'connection_revoked' })
+  })
+
+  it('enforcement: default only the documented FB data deletion; env parsed strictly', () => {
+    expect([...enforcedCallbacks({})]).toEqual(['facebook:data-deletion'])
+    expect(isEnforced('facebook', 'deauthorize', {})).toBe(false)
+    expect(isEnforced('instagram', 'data-deletion', {})).toBe(false)
+    expect([...enforcedCallbacks({ SOCIAL_COMPLIANCE_ENFORCE: 'Instagram, x, threads:deauthorize, threads:bogus' })].sort()).toEqual([
+      'instagram:data-deletion',
+      'instagram:deauthorize',
+      'threads:deauthorize',
+    ])
+  })
+})
+
 describe('POST /api/social/compliance/[provider]/[event]', () => {
   const call = (provider: string, event: string, body: string, ip = '10.0.0.1') =>
     POST(
@@ -173,11 +251,24 @@ describe('POST /api/social/compliance/[provider]/[event]', () => {
   })
 
   it('invalid signature → 400, nothing stored, nothing revoked', async () => {
-    const sr = buildSignedRequest({ algorithm: 'HMAC-SHA256', issued_at: Math.floor(Date.now() / 1000), user_id: '26000000000000001' }, FB)
+    const sr = buildSignedRequest({ algorithm: 'HMAC-SHA256', issued_at: Math.floor(Date.now() / 1000), user_id: '26000000000000001' }, 'not-the-secret-0123456789abcdef')
     const res = await call('instagram', 'deauthorize', form(sr), '10.0.0.2')
     expect(res.status).toBe(400)
     expect(fs().docs('socialComplianceRequests')).toHaveLength(0)
     expect(fs().store.get('socialAccounts/instagram_17841400000000001')).toMatchObject({ status: 'active' })
+  })
+
+  it('IG callback signed with the Meta app secret: accepted, marked meta_app, record-only (no change)', async () => {
+    const sr = buildSignedRequest({ algorithm: 'HMAC-SHA256', issued_at: Math.floor(Date.now() / 1000), user_id: '26000000000000001' }, FB)
+    const res = await call('instagram', 'deauthorize', form(sr), '10.0.0.5')
+    expect(res.status).toBe(200)
+    expect(fs().docs('socialComplianceRequests')[0].data).toMatchObject({ signedWith: 'meta_app', enforced: false, status: 'pending_review' })
+    expect(fs().store.get('socialAccounts/instagram_17841400000000001')).toMatchObject({ status: 'active' })
+  })
+
+  it('FB callback is verified only with the FB secret (no fallback)', async () => {
+    const sr = buildSignedRequest({ algorithm: 'HMAC-SHA256', issued_at: Math.floor(Date.now() / 1000), user_id: '100000000000001' }, IG)
+    expect((await call('facebook', 'data-deletion', form(sr), '10.0.0.6')).status).toBe(400)
   })
 
   it('unknown provider/event → 404; missing secret → 503', async () => {
