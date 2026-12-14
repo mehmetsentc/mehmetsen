@@ -323,7 +323,7 @@ Yok. Tek bir production build yapıldı.
 ## 31. Kalan engeller
 
 1. Webhook verify token (kullanıcı).
-2. Cron sırrı uyuşmazlığı (onay).
+2. ~~Cron sırrı uyuşmazlığı~~ — düzeltildi.
 3. IG/Threads callback protokol kanıtı.
 4. Tenant izolasyonu (Faz 02) → gerçek silme ve public OAuth.
 5. Reviewer workspace ve ekran kayıtları.
@@ -380,4 +380,4 @@ Faz 01 otomatik başlatılmadı.
 | 65 hesap korunumu | PASS |
 | Belirsiz yayın reconciliation | INSUFFICIENT_EVIDENCE |
 | Production smoke test | PASS |
-| Cron görevleri | FAIL (önceden var olan sır uyuşmazlığı) |
+| Cron görevleri | PASS (K45 düzeltildi: `EVENTS_SYNC_SECRET` silindi, yeniden derlendi, news-mirror-reconcile 17:17 UTC Success) |

@@ -73,7 +73,8 @@
 - Sonuç: news-mirror-reconcile 14:40, 15:40 ve 16:40 UTC'de başarısız oldu.
 - Aynı yardımcıyı kullanan rotalar da etkileniyor: events-sync, eczane, iskur, paribu, boxoffice, backfill-images.
 - `EVENTS_SYNC_SECRET` eski cron değeriyse hâlâ geçerli bir sır demektir.
-- **Çözüm:** Değişkeni silip yeniden başlatmak. Bu bir production sır değişikliği; proje sahibinin onayı gerekiyor.
+- **Uygulandı (14 Ara 2026, proje sahibi onayıyla):** `EVENTS_SYNC_SECRET` Coolify'dan silindi ve uygulama yeniden derlendi. Rotalar artık `CRON_SECRET` kullanıyor. İlk yeniden derleme sunucu belleği yetmediği için başarısız oldu (`cannot allocate memory`); ikinci deneme başarılı. news-mirror-reconcile 17:17 UTC'de elle çalıştırıldı: Success.
+- **Yeni risk:** Sunucu belleği, site çalışırken derleme yapmaya yetmeyebilir; bundan sonraki deploy'lar da aynı hatayla düşebilir.
 
 ### K46 — TikTok yeniden bağlama "client_key" hatası (Orta)
 
