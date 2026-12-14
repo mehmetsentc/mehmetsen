@@ -1,0 +1,47 @@
+# NaHaber Social Studio — Master Plan
+
+Mevcut NaHaber CMS sosyal medya modüllerini, çok kullanıcılı ve çok platformlu profesyonel bir yönetim sistemine dönüştürmek. Sıfırdan proje yok; çalışan özellikler korunur, aynı işi yapan ikinci sistem kurulmaz.
+
+Hedef platformlar: Facebook, Instagram, Threads, WhatsApp Business, TikTok, X (sonra YouTube, LinkedIn, Pinterest).
+
+## Kurallar (özet)
+
+- Her faz ayrı yürütülür, sonunda durulur; sonraki faza kendiliğinden geçilmez.
+- Production migration, veri silme, token iptali, secret/DNS değişikliği, production deploy, ücretli servis, gerçek hesapta test paylaşımı, App Review son gönderimi → **kullanıcı onayı**.
+- Gerçek sosyal hesaplarda **asla** paylaşım yapılmaz (CLAUDE.md).
+- Yalnız resmî API ve OAuth; kullanıcı adı/şifre toplanmaz.
+- Mock veri gerçek gibi gösterilmez; test edilmeyen şey PASSED yazılmaz.
+
+## Fazlar
+
+| Faz | Ad | Durum |
+|---|---|---|
+| 00 | Sistem denetimi | ✅ Tamamlandı (READY WITH LIMITATIONS) — [rapor](reports/PHASE-00.md) |
+| 01 | Profesyonel admin paneli ve navigasyon | Bekliyor |
+| 02 | Multi-Tenant Foundation | Bekliyor |
+| 03 | Universal Account Center | Bekliyor |
+| 04 | Meta Public Access ve App Review hazırlığı | Bekliyor |
+| 05 | Facebook | Bekliyor |
+| 06 | Instagram | Bekliyor |
+| 07 | Threads | Bekliyor |
+| 08 | WhatsApp Business | Bekliyor |
+| 09 | TikTok | Bekliyor |
+| 10 | X | Bekliyor |
+| 11 | Universal Composer | Bekliyor |
+| 12 | Publishing Calendar | Bekliyor |
+| 13 | Unified Inbox | Bekliyor |
+| 14 | Community Management | Bekliyor |
+| 15 | Social Analytics | Bekliyor |
+| 16 | AI ve Automation | Bekliyor |
+| 17 | Worker Infrastructure | Bekliyor |
+| 18 | Commercial SaaS | Bekliyor |
+| 19 | Production Launch | Bekliyor |
+
+## Faz 00 sonrası sıralama önerisi (karar kullanıcıda)
+
+Ayrıntı ve gerekçe: [DECISIONS.md](DECISIONS.md) D-004.
+
+1. **Faz 00.1 — Kritik bakım (küçük, önce):** Graph API sürüm yükseltmesi (v21 süresi ~21 Oca 2027), sürümün tek yerden okunması, eski BYO OAuth state düzeltmesi, `?secret=` kabulünün kaldırılması.
+2. **Faz 01 — Admin paneli/navigasyon** (değişmedi; referans ürün incelemesi bu faza dahil).
+3. **Faz 04 öne alınsın (Faz 02'den önce veya paralel hazırlık):** Tech Provider + App Review haftalar sürer; başvuru materyalleri erken hazırlanırsa bekleme süresi geliştirmeyle örtüşür. Gönderimin kendisi onaya bağlı.
+4. Faz 02 → 03 sırası korunur (workspace olmadan Account Center'ın çok kiracılı hali yapılamaz).
