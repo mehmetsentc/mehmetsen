@@ -16,7 +16,7 @@
 | K10 | Hesap Merkezi ve `SocialPlatformPanel` koyu temayı desteklemiyor (sabit slate/white sınıfları). | UI denetimi | Faz 01 |
 | K11 | Hesap listesi tüm hesapları tek seferde çekiyor; sunucu tarafı sayfalama yok. | `SocialAccountsWorkspace.tsx` | Faz 03 |
 | K12 | Overview ilk yüklemede 3 sn'den uzun "Yükleniyor…" kalıyor (8 sn içinde doldu). | Canlı | Düşük |
-| K13 | Menüde sosyal öğeler `social:view` ile görünüyor, sunucu `system:settings` istiyor → editörler reddedilen sayfalar görebilir (managing_editor için belirsiz). | UI denetimi | Faz 01/02 |
+| K13 | ~~Menüde sosyal öğeler `social:view` ile görünüyor, sunucu `system:settings` istiyor~~ → **Faz 01'de düzeltildi:** sekme başına yetki `src/lib/admin/socialStudioNav.ts` içinde sunucu korumasıyla eşlendi (editör yönetici-sayfalarını görmez; test: socialStudioNav.test.ts). | UI denetimi | Kapandı (Faz 01) |
 | K14 | `/api/health` `version` alanı canlı commit'i göstermiyor (`3c88434`). | curl | Düşük |
 | K15 | Tüm otomasyon/token/etkileşim/gelen kutusu işi tek 5 dk tick'te, tick başına 3 yayın → ölçek sınırı. | `automation/worker.ts` | Faz 17 |
 | K16 | Yetim bileşenler: `StoryVideoStudio.tsx`, `ReelsStudioPanel.tsx`. | UI denetimi | Düşük |
@@ -59,9 +59,9 @@
 | No | Sorun | Kaynak | Önem |
 |---|---|---|---|
 | K40 | ~~Gelen kutusu DM/yorum metinleri yanıt taslağı için AI sağlayıcılarına gidiyor~~ → **Faz 01'de sunucu tarafında sınırlandı** (`src/lib/social/inbox/aiPolicy.ts`): DM varsayılan kapalı (`SOCIAL_INBOX_AI_DM=1` ile açılır); arka plan işçisi yorumları göndermez (`SOCIAL_INBOX_AI_COMMENTS=off\|manual\|all`, varsayılan manual); yalnız izinli sağlayıcı (`SOCIAL_INBOX_AI_PROVIDERS`, varsayılan gemini, router `allowedProviders`); e-posta/telefon/TC/IBAN/kart/bağlantı/@kullanıcı maskelenir. Haber AI'si etkilenmez. Kalan: gizlilik metni ve DPA'da açıklama (hukuk). | Faz 04A.1 | Düşük (kalan: hukuk metni) |
-| K41 | Firestore PITR kapalı, sürüm saklama 1 saat; yedek politikası belgelenmemiş. | Faz 04A.1 | Orta |
+| K41 | Firestore PITR kapalı, sürüm saklama 1 saat. Faz 01: yedek planı yazıldı ([FIRESTORE_BACKUP_PLAN.md](FIRESTORE_BACKUP_PLAN.md)); PITR/zamanlanmış yedek ücretli → proje sahibi onayı bekliyor. | Faz 04A.1 | Orta (onay bekliyor) |
 | K42 | `retryPendingComplianceRequests` zamanlanmış göreve bağlı değil (tekrar teslimde sürdürülüyor). | Faz 04A.1 | Düşük |
-| K43 | Belirsiz yayın: defterde 44 kayıt (39 `platform_server_error`, 5 `transport_error`), sayaç 46 — 2 fark açıklanmadı; hiçbir kayıtta container/medya kimliği yok → INSUFFICIENT_EVIDENCE. | Faz 04A.1 | Orta |
+| K43 | Belirsiz yayın sayaçları farklıydı (44/46/50). Faz 01: **tek sayaç** — `/api/admin/social/publish-records` artık `total` (belirsiz + kirası dolmuş `publishing`) döndürüyor; Genel Bakış, Paylaşım Masası paneli, mobil ana sayfa ve Sistem Sağlığı aynı sayıyı gösterir. Eski panel listesi 50 ile sınırlı olduğundan sayaç 50'de takılıyordu. 44↔46 farkının kirası dolmuş 2 `publishing` kaydı olması muhtemel, kayıt bazında doğrulanmadı. Kayıtlarda container/medya kimliği yok → hâlâ INSUFFICIENT_EVIDENCE (yeniden yayın kararı operatörde). | Faz 04A.1 | Düşük (sayaç tutarlı) |
 | K44 | Tech Provider resmî belgeleri çelişkili (blog: Access Verification kaldırıldı; docs sayfası hâlâ anlatıyor). | Faz 04A.1 | Düşük |
 
 ## Faz 04A.1 ekleri (14 Ara 2026)
