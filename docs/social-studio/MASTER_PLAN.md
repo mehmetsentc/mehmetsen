@@ -1,5 +1,7 @@
 # NaHaber Social Studio — Master Plan
 
+Güncel ana direktif: [MASTER_DIRECTIVE.md](MASTER_DIRECTIVE.md) (14 Ara 2026).
+
 Mevcut NaHaber CMS sosyal medya modüllerini, çok kullanıcılı ve çok platformlu profesyonel bir yönetim sistemine dönüştürmek. Sıfırdan proje yok; çalışan özellikler korunur, aynı işi yapan ikinci sistem kurulmaz.
 
 Hedef platformlar: Facebook, Instagram, Threads, WhatsApp Business, TikTok, X (sonra YouTube, LinkedIn, Pinterest).
@@ -17,8 +19,10 @@ Hedef platformlar: Facebook, Instagram, Threads, WhatsApp Business, TikTok, X (s
 | Faz | Ad | Durum |
 |---|---|---|
 | 00 | Sistem denetimi (genişletilmiş, 2. tur) | ✅ Tamamlandı (READY WITH LIMITATIONS) — [rapor](reports/PHASE-00.md) |
-| 00.1 | Kritik bakım (Graph v25, OAuth state, cron sırrı) | ✅ Lokal tamam, deploy onayı bekliyor — [rapor](reports/PHASE-00.1.md) |
-| 00.2 | Acil güvenlik (S12 GET ile yayın, S4, S15, K3, K17) | ✅ Lokal tamam, deploy onayı bekliyor — [rapor](reports/PHASE-00.2.md) |
+| 00.1 | Kritik bakım (Graph v25, OAuth state, cron sırrı) | ✅ Canlıda (`d5f4220`, 14 Ara) — [rapor](reports/PHASE-00.1.md) |
+| 00.2 | Acil güvenlik (S12 GET ile yayın, S4, S15, K3, K17) | ✅ Canlıda (`d5f4220`, 14 Ara) — [rapor](reports/PHASE-00.2.md) |
+| 00.3 | Production Stabilization (yayın + canlı doğrulama + rotasyon hazırlığı) | ⚠️ READY WITH LIMITATIONS — [rapor](reports/PHASE-00.3.md) |
+| 00.4 | Meta Public Access Readiness (izin matrisi, App Review / Tech Provider, callback'ler) | Bekliyor — ayrı onayla başlar |
 | 01 | Profesyonel admin paneli ve navigasyon ([plan](ADMIN_REDESIGN.md)) | Bekliyor |
 | 02 | Multi-Tenant Foundation | Bekliyor |
 | 03 | Universal Account Center | Bekliyor |

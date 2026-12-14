@@ -117,3 +117,40 @@ Her production deploy ISR ve süreç içi önbellekleri sıfırlar. 17–25 Kas'
 ## Son yapılanlar (ayrıntı: git log)
 
 Toplu onay düzeltmesi, kategori sesleri (sabit ses, Stüdyo ayarları), müzik deposunda varsayılan müzik, onayda düzenlemelerin korunması, çok görselli slayt ve oran bazlı görsel yerleşimi, Reels Stüdyosu yeni düzeni, kaynaklarda "Şimdi dene" canlı testi, ham haber görsel temizliği, ses türü başına kota sayaçları.
+
+---
+
+# Social Studio — güncel ana direktif (14 Ara 2026)
+
+Tam metin: `docs/social-studio/MASTER_DIRECTIVE.md`. Faz durumu: `docs/social-studio/MASTER_PLAN.md`, sıradaki iş: `docs/social-studio/NEXT_TASK.md`. Önceki kurallar geçerli; çelişkide bu bölüm önceliklidir.
+
+- **Hedef:** NaHaber içinde Hootsuite/Metricool/Buffer/Sprout seviyesinde, çok kiracılı Social Studio. Yeni repo yok, ikinci yayın motoru yok, mevcut sistemler korunur.
+- **Kesin hedef:** Kullanıcı hesap bağlamak için Meta'da tester olmak zorunda kalmamalı. Yalnız resmî OAuth, SDK ve API kullanılır; şifre toplanmaz.
+- **Operasyon yetkisi:** Chrome, MCP, terminal, kod, test, feature branch commit/push, staging, developer panellerini inceleme, form hazırlama. Küçük işler için onay istenmez; tarayıcıda yapılabilen iş kullanıcıya yaptırılmaz. CAPTCHA/2FA atlatılmaz, şifre ve 2FA kodu istenmez.
+- **Son onay gerekenler** (hazırlığı yap, son adımı bırak):
+  - bağlayıcı sözleşme kabulü
+  - App Review son gönderimi
+  - ücretli paket alımı veya ücretli WhatsApp mesajı
+  - gerçek müşteriye mesaj
+  - hesap bağlantısı kaldırma veya token iptali
+  - production veri silme ya da toplu migration
+  - yetkilendirilmiş kapsam dışı production release
+  - Meta uygulaması veya tester silme
+  - geri alınamaz altyapı değişikliği
+- **Koruma:** 65 hesap, tester hesapları ve mevcut Meta uygulaması (App ID 1854667422370044) korunur. İkinci Meta uygulaması açılmaz. Eski Onyeditivi bağlantıları ve tokenların okunabilirliği korunur. Haber otomasyonları izinsiz değişmez. YouTube desteği bozulmaz.
+- **Kavram ayrımı:** Published ≠ Business Verification ≠ App Review ≠ Advanced Access. Published durumu public erişimin kanıtı sayılmaz. İzin "tanımlı" ile "onaylı" ayrı raporlanır.
+- **Yayın:** Belirsiz yayın otomatik tekrar gönderilmez. API'nin başarılı dönmesi tek başına yayın kanıtı değildir. Desteklenmeyen özellik destekleniyor gibi gösterilmez. Olmayan metrik 0 değil NOT_AVAILABLE / PERMISSION_REQUIRED / NOT_SYNCED gösterilir.
+- **Faz sırası:**
+  - 00.3 Production Stabilization
+  - 00.4 Meta Public Access Readiness
+  - 01 Admin UI
+  - 02 Multi-Tenant
+  - 03 Account Center
+  - 04 Meta App Review
+  - 05–10 FB / IG / Threads / WhatsApp / TikTok / X
+  - 11–19 Composer → Launch
+  - Her faz sonunda durulur, 29 başlıklı Türkçe rapor verilir (PASS / FAIL / NOT TESTED / BLOCKED; READY / READY WITH LIMITATIONS / BLOCKED).
+- **Canlı altyapı notu (bu dosyadaki Vercel bölümünü günceller):**
+  - Site 13 Ara 2026'dan beri Hetzner + Coolify'da.
+  - Canlı dala push edildiğinde Coolify webhook ile derler. Canlı commit Coolify → Deployments'tan okunur.
+  - Vercel `[deploy]` etiket kuralları artık derlemeyi belirlemez, ama deploy onayı kuralı aynen geçerlidir.

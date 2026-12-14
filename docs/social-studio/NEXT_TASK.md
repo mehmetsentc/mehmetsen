@@ -1,32 +1,46 @@
 # Sonraki Görev
 
-**Durum:** Faz 00, 00.1 ve 00.2 (lokal) bitti. Kullanıcının talimatı bekleniyor — sonraki faz kendiliğinden başlatılmaz.
+**Durum (14 Ara 2026):**
+- Faz 00, 00.1 ve 00.2 canlıda (`d5f4220`).
+- Faz 00.3 raporlandı: READY WITH LIMITATIONS ([rapor](reports/PHASE-00.3.md)).
+- Sıradaki faz **00.4 — Meta Public Access Readiness**. Ayrı onayla başlar; kendiliğinden başlatılmaz.
 
-## Kullanıcının karar vermesi gerekenler
+## Proje sahibinden beklenenler
 
-0. Faz 00.1'in canlıya alınması (21 Oca 2027'den önce şart) ve `CRON_SECRET` rotasyonu (S11) — ikisi de onay ister.
-1. Faz 00.1 + 00.2 birlikte canlıya alınsın mı (tek deploy)?
-2. Coolify'da `SOCIAL_META_WEBHOOK_VERIFY_TOKEN` tanımlanması (ortam değişkeni — onay).
-3. Eski yol otomasyonlarının (Otomatik Post / Hikâye / Yayında anlık) açık kalması bilerek mi? (K18)
-4. 46 belirsiz Instagram kaydının platformda elle kontrolü (kullanıcı işi; otomatik tekrar yapılmaz).
-5. Kullanıcı işi: TikTok "Haber | Türkiye'nin Gündemi" yeniden bağlama; Railway `crawler-tick` güncel commit; Hetzner 2FA.
+1. **CRON_SECRET rotasyonu (S11):** Uygulama planı [PHASE-00.3 §26](reports/PHASE-00.3.md) içinde. Rotasyon "uygula" denildiği an yapılır. Bu faz için yazılı Faz 00.3 talimatı oturumda yok; bu yüzden kapsamı teyit edilmeden production secret değiştirilmedi.
+2. **`SOCIAL_META_WEBHOOK_VERIFY_TOKEN`:** Coolify'da tanımlı değil. Meta webhook doğrulaması (GET) şu an 403 dönüyor. Bu bir ortam değişkeni değişikliği; 00.4'te webhook incelemesiyle birlikte yapılabilir.
+3. **K18:** Eski yol otomasyonlarının açık kalması bilinçli mi?
+4. **Kullanıcının yapacakları:**
+   - 46 belirsiz Instagram kaydını platformda elle kontrol etmek.
+   - TikTok "Haber | Türkiye'nin Gündemi" hesabını yeniden bağlamak.
+   - Railway `crawler-tick` servisini güncel commit'e almak.
+   - Hetzner 2FA'yı açmak.
 
-## Faz 00.2 — tamamlandı (lokal, [rapor](reports/PHASE-00.2.md))
+## Faz 00.4 — Meta Public Access Readiness (önerilen kapsam)
 
-- S12: yayın yapan rotalarda (`test-facebook`, `cron/social`, `cron/social-automation`, benzerleri) GET kaldırılır veya yalnız cron sırrıyla çalışır; `ai:use` yayın için yetki sayılmaz. Regresyon testi: `author` rolü GET → 401/405.
-- S4: `update-token` ve `token` uçları düz metin yazmayı bırakır (şifreli depoya yazar ya da kapatılır), sır karşılaştırması `secretsEqual`, denetim kaydı.
-- S15: kalan `===` CRON_SECRET karşılaştırmaları; OAuth callback sonrası bağlama çerezi silinir.
-- K3: kuyruk ekranı `orderBy(createdAt desc)` ile okur. K17: belirsiz sayacı tek kaynaktan.
-- Kabul: yeni testler + mevcut sosyal suite geçer, tsc yeni hata yok, canlı deploy yok.
+- **Meta Developer paneli (salt okunur):**
+  - Dört kullanım durumunun Özelleştir ekranlarında izin başına Standard/Advanced, App Review uygunluğu, bağımlılıklar ve test çağrısı gereksinimi.
+  - Facebook Login for Business: Configurations, scope ve redirect'lerin kodla karşılaştırılması.
+  - WhatsApp kullanım durumunun eklenebilirliği; yalnız inceleme, ekleme yapılmaz.
+  - Tech Provider ve Access Verification gereksinimi.
+  - Data Use Checkup, Privacy, Data Deletion ve Uninstall alanları.
+- **Belgeler:**
+  - `META_PUBLIC_ACCESS_PLAN.md`
+  - `META_PERMISSION_MATRIX.md` (izin başına 12 sütun)
+  - `META_APP_REVIEW_PACK.md` (İngilizce + Türkçe)
+  - `TECH_PROVIDER_STATUS.md`
+  - `OAUTH_PUBLIC_FLOW.md`
+  - `DATA_DELETION_COMPLIANCE.md`
+  - `WHATSAPP_ONBOARDING.md`
+- **Eksik callback'lerin tasarımı:** Data Deletion, Deauthorize ve Threads Uninstall/Delete. İmza doğrulamalı uygulama Faz 04'te.
+- **Kabul:**
+  - Panel ekran görüntüleri maskelenmiş olarak `evidence/phase-00.4/` altında.
+  - Her izin için kaynaklı durum.
+  - Hiçbir başvuru gönderilmez, hiçbir ayar değiştirilmez.
 
-## Sonra: Faz 01 — Profesyonel admin paneli ve navigasyon
+## Sonra: Faz 01 — Profesyonel admin paneli
 
-Kapsam önerisi:
-- Uygulanacak plan: [ADMIN_REDESIGN.md](ADMIN_REDESIGN.md) (rakip analizi Faz 00'da tamamlandı).
-- Tek "Social Studio" bilgi mimarisi: Overview · Hesaplar · Composer · Takvim · Gelen Kutusu · Topluluk · Analitik · Otomasyon · Sistem Sağlığı.
-- Üç ayrı menünün (CMSSidebar Sosyal grubu, SocialAdminNav, mobil) tek kaynaktan üretilmesi; tekrar eden rotalar yönlendirme ile birleştirilir (eski URL'ler çalışmaya devam eder).
-- Hesap Merkezi yeniden adlandırma (D-005), koyu tema eksikleri (K10), menü/yetki uyumsuzluğu (K13).
-- Loading/empty/error durumları, mobil Safari/Chrome taşma testleri.
-- Kabul: mevcut tüm sosyal sayfalar yeni navigasyondan erişilebilir, eski URL'ler 200/yönlendirme, testler + tsc yeni hata yok, mobil ekran görüntüleri.
+- Plan: [ADMIN_REDESIGN.md](ADMIN_REDESIGN.md).
+- Direktif §16'daki 14 öğeli navigasyon esas alınır.
 
-Çalışma dalı: `claude/nahaber-social-studio-32cc1c` (worktree). Production deploy yok.
+**Çalışma dalı:** `claude/nahaber-social-studio-32cc1c` (worktree).
