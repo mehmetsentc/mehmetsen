@@ -39,6 +39,12 @@ export function reelJobPollDelay(elapsedMs: number): number {
 }
 export const REEL_JOB_MAX_MS = 14 * 60 * 1000
 
+/** Ara sunucunun «uygulama şu an yanıt vermiyor» kodları (yayın / yeniden başlatma sırasında). */
+export function isTransientStatus(status: number | undefined): boolean {
+  return status === 502 || status === 503 || status === 504
+}
+export const START_RETRY_MS = [3000, 6000, 12000, 20000, 20000]
+
 /**
  * REELS-12: start a background reel job (POST {..., async: true} or a prepare call that
  * answers 202 { job }) and poll `${path}?job=` until it finishes. Cloudflare closes plain
@@ -50,7 +56,14 @@ export async function runReelJob(
   body: Record<string, unknown>,
   onTick?: (elapsedMs: number) => void,
 ): Promise<{ ok: true; job: ReelJobState } | { ok: false; error: string; status?: number }> {
-  const started = await reelsCall<{ job?: ReelJobState }>('POST', path, body)
+  // SUNUCU YENİDEN BAŞLARKEN (14 Ara 2026): yayın sırasında site birkaç saniye 502/503/504 verir; isteği
+  // uygulamaya hiç ulaşmamış olur. İş başlatma bu durumda bekleyip yeniden denenir (en çok ~1 dk).
+  // Paylaşımın kendisi burada değil; o çift gönderi riski nedeniyle yeniden denenmez.
+  let started = await reelsCall<{ job?: ReelJobState }>('POST', path, body)
+  for (let i = 0; !started.ok && isTransientStatus(started.status) && i < START_RETRY_MS.length; i++) {
+    await new Promise((r) => setTimeout(r, START_RETRY_MS[i]))
+    started = await reelsCall<{ job?: ReelJobState }>('POST', path, body)
+  }
   if (!started.ok) return started
   const first = started.data.job
   // an older server that answers synchronously: wrap the body as a finished job
@@ -67,8 +80,9 @@ export async function runReelJob(
     onTick?.(Date.now() - t0)
     const r = await reelsCall<{ job: ReelJobState }>('GET', `${path}${sep}job=${encodeURIComponent(first.jobId)}`)
     if (!r.ok) {
-      // a short network hiccup must not lose a job that keeps running on the server
-      if (++misses >= 5) return r
+      // a short network hiccup must not lose a job that keeps running on the server;
+      // sunucu yeniden başlarken (502/503/504) iş Railway'de sürer: daha uzun beklenir
+      if (++misses >= (isTransientStatus(r.status) ? 20 : 5)) return r
       continue
     }
     misses = 0
