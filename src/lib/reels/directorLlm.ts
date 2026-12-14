@@ -33,17 +33,19 @@ function anthropicClient(): Anthropic {
 }
 
 export function claudeEditorModel(): string {
-  return (process.env.REELS_CLAUDE_MODEL ?? '').trim() || 'claude-opus-5-5'
+  return (process.env.REELS_CLAUDE_MODEL ?? '').trim() || 'claude-haiku-5-5'
 }
 
 function claudeEditor(): EditorLlm {
   return async (system, user) => {
+    const model = claudeEditorModel()
+    // Server-side refusal fallbacks exist for Opus/Sonnet/Fable, not for Haiku.
+    const withFallback = !model.startsWith('claude-haiku')
     const msg = await anthropicClient().beta.messages.create({
-      model: claudeEditorModel(),
-      // Thinking is always on for Opus 5.5 and counts toward max_tokens.
+      model,
+      // Adaptive thinking is on by default and counts toward max_tokens.
       max_tokens: 8000,
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
+      ...(withFallback ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
       output_config: {
         effort: 'low',
         format: { type: 'json_schema', schema: SCRIPT_SCHEMA },

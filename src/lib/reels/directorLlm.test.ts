@@ -39,10 +39,10 @@ describe('Reels AI editör sağlayıcısı', () => {
     expect(reelsEditorProvider()).toBe('none')
   })
 
-  it('varsayılan model claude-opus-5-5, ortam değişkeniyle değişir', () => {
-    expect(claudeEditorModel()).toBe('claude-opus-5-5')
-    process.env.REELS_CLAUDE_MODEL = 'claude-haiku-5-5'
+  it('varsayılan model claude-haiku-5-5, ortam değişkeniyle değişir', () => {
     expect(claudeEditorModel()).toBe('claude-haiku-5-5')
+    process.env.REELS_CLAUDE_MODEL = 'claude-opus-5-5'
+    expect(claudeEditorModel()).toBe('claude-opus-5-5')
   })
 
   it('Claude yanıtındaki JSON metni döner; istek şema ve düşük çaba ile gider', async () => {
@@ -55,6 +55,16 @@ describe('Reels AI editör sağlayıcısı', () => {
     expect(req.messages).toEqual([{ role: 'user', content: 'USER' }])
     expect(req.output_config.effort).toBe('low')
     expect(req.output_config.format.type).toBe('json_schema')
+    expect(req.model).toBe('claude-haiku-5-5')
+    expect(req.fallbacks).toBeUndefined()
+  })
+
+  it('Opus seçilirse sunucu tarafı yedek model açılır', async () => {
+    process.env.ANTHROPIC_API_KEY = 'x'
+    process.env.REELS_CLAUDE_MODEL = 'claude-opus-5-5'
+    create.mockResolvedValue({ stop_reason: 'end_turn', content: [{ type: 'text', text: '{}' }] })
+    await reelsEditorLlm()!('S', 'U')
+    expect(create.mock.calls[0][0].fallbacks).toBe('default')
   })
 
   it('Claude hata verirse aynı istem Gemini ile denenir', async () => {
