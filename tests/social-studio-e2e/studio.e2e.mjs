@@ -3,80 +3,17 @@
  * Çalıştırma: emülatörler açıkken `node --test studio.e2e.mjs` (önce env.sh ile `npm run build`).
  */
 import assert from 'node:assert/strict'
-import { mkdirSync } from 'node:fs'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { after, before, test } from 'node:test'
-import { chromium } from 'playwright-core'
-import { blocked, startGateway, TLS_PORT } from './gateway.mjs'
-import { startApp } from './server.mjs'
-import { A, B, db, emailOf, password, REV, seed, setMember, USERS } from './studio-seed.mjs'
+import { blocked } from './gateway.mjs'
+import { api, as, connect, ctxs, h1, O, open, restart, shots, startAll, state, stopAll, T } from './harness.mjs'
+import { A, B, db, emailOf, REV, setMember, USERS } from './studio-seed.mjs'
 
-const O = 'https://studio.nahaber.test'
-const SHOTS = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../docs/social-studio/evidence/phase-03')
-mkdirSync(SHOTS, { recursive: true })
-let gw, app, browser
-let logs = ''
-const ctxs = {}
-const T = { timeout: 120_000 }
-
-before(async () => {
-  await seed()
-  gw = await startGateway()
-  app = await startApp({ onLog: (s) => (logs += s) })
-  browser = await chromium.launch({ channel: 'chrome', args: [`--host-resolver-rules=MAP * 127.0.0.1:${TLS_PORT}`, '--ignore-certificate-errors'] })
-}, { timeout: 120_000 })
-after(async () => {
-  await browser?.close()
-  app?.close()
-  gw?.close()
-  if (process.env.E2E_LOG) console.log(logs.slice(-6000))
-})
-
-/** Sitenin çerez penceresi: zorunlu olmayanlar reddedilir. */
-async function rejectCookies(page) {
-  const b = page.getByRole('button', { name: /^(Sadece Zorunlu|Reddet|Sadece Zorunlu Çerezler)/ }).first()
-  await b.waitFor()
-  await b.click()
-}
-
-/** Gerçek giriş formuyla oturum açar; rol başına tek bağlam. */
-async function as(k, opt = {}) {
-  if (ctxs[k] && !opt.fresh) return ctxs[k]
-  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'tr-TR', viewport: { width: 1440, height: 900 }, ...opt.ctx })
-  ctx.setDefaultTimeout(12_000)
-  const page = await ctx.newPage()
-  page.responses = []
-  page.on('response', async (r) => { if (r.url().includes('/api/social-studio/')) page.responses.push({ url: r.url(), status: r.status(), text: await r.text().catch(() => '') }) })
-  await page.goto(`${O}/social-studio`)
-  await rejectCookies(page)
-  await page.getByRole('link', { name: 'Giriş yap' }).first().click()
-  await page.locator('input[type=email]').first().fill(emailOf(k))
-  await page.locator('input[type=password]').first().fill(password)
-  await page.locator('form button[type=submit]').first().click()
-  await page.waitForURL(`${O}/social-studio`)
-  page.k = k
-  if (!opt.fresh) ctxs[k] = page
-  return page
-}
-/** Tarayıcının kendi oturumuyla API isteği (adres çubuğundan oynama benzetimi). */
-const api = (page, p, o = {}) =>
-  page.evaluate(async ({ p, o }) => {
-    const open = () => new Promise((res, rej) => { const r = indexedDB.open('firebaseLocalStorageDb'); r.onsuccess = () => res(r.result); r.onerror = rej })
-    const idb = await open()
-    const rows = await new Promise((res) => { const q = idb.transaction('firebaseLocalStorage').objectStore('firebaseLocalStorage').getAll(); q.onsuccess = () => res(q.result) })
-    const token = rows.map((r) => r.value?.stsTokenManager?.accessToken).find(Boolean)
-    const r = await fetch(`/api/social-studio/workspaces${p}`, { method: o.method ?? 'GET', headers: { authorization: `Bearer ${token}`, ...(o.body ? { 'content-type': 'application/json' } : {}) }, body: o.body ? JSON.stringify(o.body) : undefined })
-    return { status: r.status, body: await r.json().catch(() => null) }
-  }, { p, o })
-const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, `${name}.png`) })
-const h1 = (page, t) => page.getByRole('heading', { level: 1, name: t }).waitFor()
-async function open(page, label) {
-  await page.getByRole('navigation', { name: 'Social Studio' }).getByRole('link', { name: label }).click()
-}
+const shot = shots('phase-03')
+before(() => startAll(), { timeout: 120_000 })
+after(stopAll)
 
 test('girişsiz kullanıcı yalnız giriş çağrısı görür', T, async () => {
-  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1440, height: 900 } })
+  const ctx = await state.browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1440, height: 900 } })
   const page = await ctx.newPage()
   await page.goto(`${O}/social-studio/accounts`)
   await page.getByRole('link', { name: 'Giriş yap' }).first().waitFor()
@@ -152,16 +89,6 @@ test('platform durumu alanları ayrı gösterir; bağlan penceresi', T, async ()
   await shot(p, '08-hesap-bagla')
   await p.getByRole('dialog').getByRole('button', { name: 'Kapat' }).click()
 })
-
-async function connect(p, provider, choice = '#ok', hook) {
-  await p.goto(`${O}/social-studio/accounts`)
-  await p.getByRole('button', { name: 'Hesap bağla' }).click()
-  await p.getByRole('button', { name: `${provider} ile bağlan` }).click()
-  await p.getByText('TAKLİT platform izin sayfası').waitFor()
-  await hook?.()
-  await p.locator(choice).click()
-  await p.waitForURL(/\/social-studio\/accounts/)
-}
 
 test('OAuth: Threads bağlanır, adres temizlenir, sahiplik başlatılan alandır', T, async () => {
   const p = await as('managerA')
@@ -373,15 +300,13 @@ test('sızıntı: hiçbir yanıtta, depoda, günlükte anahtar ya da başka alan
   for (const r of ctxs.viewerA.responses) assert.doesNotMatch(r.text, /B GİZLİ/)
   const ls = await ctxs.ownerA.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }))
   assert.doesNotMatch(ls, /SAHTE_|accessToken/)
-  assert.doesNotMatch(logs, /SAHTE_|E2ECODE/)
+  assert.doesNotMatch(state.logs, /SAHTE_|E2ECODE/)
   for (const d of (await db.collection('socialWorkspaceAudit').get()).docs) assert.doesNotMatch(JSON.stringify(d.data()), /SAHTE_|E2ECODE/)
 })
 
 test('bayrak kapalı (canlıdaki durum): panel ve API 404', T, async () => {
-  app.close()
-  await new Promise((r) => setTimeout(r, 1500))
-  app = await startApp({ onLog: (s) => (logs += s), env: { SOCIAL_WORKSPACES_ENABLED: '' } })
-  const ctx = await browser.newContext({ ignoreHTTPSErrors: true })
+  await restart({ SOCIAL_WORKSPACES_ENABLED: '' })
+  const ctx = await state.browser.newContext({ ignoreHTTPSErrors: true })
   const p = await ctx.newPage()
   for (const u of ['/social-studio', '/social-studio/accounts']) assert.equal((await p.goto(O + u)).status(), 404, u)
   await ctx.close()

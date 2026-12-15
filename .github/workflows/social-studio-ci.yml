@@ -1,76 +1,77 @@
-# Faz 03 §16 — İZOLE derleme hattı. Canlı dalda ÇALIŞMAZ, dağıtım YAPMAZ, Coolify'a bağlı DEĞİLDİR.
-# Yalnız `ci/**` dallarında ya da elle çalışır. İmaj, `push_image` elle seçilmedikçe kayıt deposuna gitmez.
+# İZOLE doğrulama hattı (Faz 03.1). Canlı dalda ÇALIŞMAZ, dağıtım YAPMAZ, Coolify'a bağlı DEĞİLDİR,
+# hiçbir gizli değer kullanmaz ve imajı kayıt deposuna göndermez.
+# Eylemler etiketle değil commit kimliğiyle sabitlenir (etiket sonradan değiştirilebilir).
 name: social-studio-ci
 on:
   push:
     branches: ['ci/**']
   workflow_dispatch:
-    inputs:
-      push_image:
-        description: 'İmajı GHCR deposuna gönder'
-        type: boolean
-        default: false
 permissions:
   contents: read
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
+env:
+  FIREBASE_TOOLS: firebase-tools@13.31.2
 jobs:
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
+      - run: bash deploy/ci/tools.sh gitleaks
+      - name: İzlenen dosyalarda gizli anahtar yok
+        run: node scripts/secret-scan.mjs tree
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: { persist-credentials: false }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: 22, cache: npm }
       - run: npm ci --no-audit --no-fund
       - name: Tip denetimi (yalnız bilinen 7 eski hata kabul)
         run: node deploy/ci/tsc-baseline.mjs
       - name: Sosyal modül testleri
         run: npx vitest run src/lib/social
-      - uses: actions/setup-java@v4
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with: { distribution: temurin, java-version: 21 }
-      - name: Firestore / Storage kuralları (emülatör, gerçek istemci SDK)
+      - run: npm ci --no-audit --no-fund && npm ci --no-audit --no-fund --prefix tests/social-studio-e2e
+      - name: Production derlemesi (sahte açık yapılandırma)
+        run: . tests/social-studio-e2e/env.sh && npm run build
+      - name: Firestore / Storage kuralları ve tarayıcı testleri (platformlar taklit)
         run: |
-          (cd tests/social-studio-e2e && npm ci --no-audit --no-fund)
-          npx --yes firebase-tools@13.31.2 emulators:exec --project demo-nahaber --config firebase.emulator.json "cd tests/social-studio-e2e && node --test rules.test.mjs"
+          npx --yes "$FIREBASE_TOOLS" emulators:exec --project demo-nahaber --config firebase.emulator.json \
+            "cd tests/social-studio-e2e && node --test rules.test.mjs && node --test --test-force-exit studio.e2e.mjs && node --test --test-force-exit publish.e2e.mjs && node --test --test-force-exit stale-build.e2e.mjs"
   image:
-    needs: test
+    needs: [secrets, test]
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    permissions:
-      contents: read
-      packages: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: { persist-credentials: false }
+      - run: bash deploy/ci/tools.sh gitleaks syft
       - name: Herkese açık derleme değişkenleri
         env:
           VARS: ${{ toJSON(vars) }}
         # Değişken tanımlı değilse yer tutucu kullanılır: imaj derlemeyi kanıtlar ama canlıya uygun değildir.
         run: node deploy/ci/public-env.mjs > .env.production
-      - uses: docker/setup-buildx-action@v3
-      - name: İmajı derle
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - run: deploy/ci/image.sh build "nahaber-ci:$GITHUB_SHA"
+      - run: deploy/ci/image.sh check "nahaber-ci:$GITHUB_SHA"
+      - name: Bağımlılık dökümü (SBOM)
         run: |
-          docker buildx build -f deploy/ci/Dockerfile --build-arg GIT_SHA=$GITHUB_SHA \
-            --load -t ghcr.io/${GITHUB_REPOSITORY,,}:$GITHUB_SHA .
-          docker image inspect ghcr.io/${GITHUB_REPOSITORY,,}:$GITHUB_SHA --format 'boyut={{.Size}} bayt'
-      - name: İmajda sır dosyası yok
-        run: |
-          docker run --rm --entrypoint sh ghcr.io/${GITHUB_REPOSITORY,,}:$GITHUB_SHA -c \
-            'find / -xdev \( -name ".env*" -o -name "*.key" -o -name "*.p12" -o -name "*.p8" -o -name "google-services.json" \) -not -path "/proc/*" -not -path "*/node_modules/*" | tee /tmp/x; test ! -s /tmp/x'
-      - name: Açılış denemesi (sırsız)
-        run: |
-          docker run -d --name app -p 3000:3000 ghcr.io/${GITHUB_REPOSITORY,,}:$GITHUB_SHA
-          for i in $(seq 1 30); do curl -fsS -o /dev/null http://127.0.0.1:3000/robots.txt && break; sleep 2; done
-          curl -fsS -o /dev/null -w 'robots=%{http_code}\n' http://127.0.0.1:3000/robots.txt
-          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/social-studio)" = 404
-      - name: GHCR'a gönder (yalnız elle)
-        if: github.event_name == 'workflow_dispatch' && inputs.push_image
-        env:
-          TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker push ghcr.io/${GITHUB_REPOSITORY,,}:$GITHUB_SHA
-          docker image inspect ghcr.io/${GITHUB_REPOSITORY,,}:$GITHUB_SHA --format '{{index .RepoDigests 0}}' >> "$GITHUB_STEP_SUMMARY"
+          syft "docker:nahaber-ci:$GITHUB_SHA" -o cyclonedx-json=sbom.json -q
+          node -e 'const s=require("./sbom.json");console.log("bileşen:",s.components.length)'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: { name: sbom, path: sbom.json, retention-days: 7 }

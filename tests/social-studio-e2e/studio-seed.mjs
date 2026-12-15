@@ -18,6 +18,8 @@ export const USERS = {
   adminB: { uid: 'e2e_admin_b' },
   reviewer: { uid: 'e2e_reviewer' },
   superAdmin: { uid: 'e2e_super', cms: 'super_admin' },
+  editorA: { uid: 'e2e_content_a' },
+  approverA: { uid: 'e2e_approver_a' },
   invited: { uid: 'e2e_invited' },
 }
 export const emailOf = (k) => `${USERS[k].uid.replaceAll('_', '.')}@example.test`
@@ -37,7 +39,7 @@ export async function account(id, ws, name, extra = {}) {
   })
 }
 export async function seed() {
-  for (const c of ['socialWorkspaces', 'socialWorkspaceMembers', 'socialWorkspaceInvitations', 'socialWorkspaceBrands', 'socialWorkspaceAudit', 'socialWorkspaceContent', 'socialWorkspaceMedia', 'socialAccounts', 'socialOAuthStates'])
+  for (const c of ['socialWorkspaces', 'socialWorkspaceMembers', 'socialWorkspaceInvitations', 'socialWorkspaceBrands', 'socialWorkspaceAudit', 'socialWorkspaceContent', 'socialWorkspaceMedia', 'socialAccounts', 'socialOAuthStates', 'socialAccountSecrets', 'smmQueue', 'socialPublishRecords', 'socialAutomationCounters'])
     for (const d of (await db.collection(c).get()).docs) await d.ref.delete()
   for (const [k, u] of Object.entries(USERS)) {
     await auth.deleteUser(u.uid).catch(() => {})

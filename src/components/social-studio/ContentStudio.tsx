@@ -236,7 +236,7 @@ export function ContentQueue() {
                   </div>
                 </div>
               ) : null}
-              <div className="mt-4 flex flex-wrap gap-2">
+              <div className="mt-4 flex flex-wrap gap-2 empty:hidden">
                 {canSend && confirm !== c.id ? <button className={btnPrimary} disabled={off} onClick={() => { setWhen(''); setConfirm(c.id) }}>{targets.length ? 'Kalanları yayınla' : 'Yayınla'}</button> : null}
                 {can('content:cancel') && targets.some(([, t]) => t.status === 'QUEUED') ? <button className={btn} disabled={off} onClick={() => void act(c.id, 'cancel', 'Yayın iptal edildi.')}>Yayını iptal et</button> : null}
                 {can('content:draft') && EDITABLE.includes(c.status) ? <Link className={btn} href={`/social-studio/create?id=${encodeURIComponent(c.id)}`}>Düzenle</Link> : null}

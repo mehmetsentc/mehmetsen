@@ -169,7 +169,7 @@ function Workbench({ path, children }: { path: string; children: React.ReactNode
         </div>
         {ws.isTest ? (
           <p className="flex flex-wrap items-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900 lg:px-8">
-            <TestTag /> Bu alandan hiçbir platforma içerik gönderilmez.{ws.expiresAt ? ` Erişim bitişi: ${fmtDate(ws.expiresAt)}.` : ''}
+            <TestTag /> {ws.publishOpen ? 'Yayın açık: «Yayınla» dediğiniz içerik bağlı hesaplarda gerçekten paylaşılır.' : 'Bu alandan hiçbir platforma içerik gönderilmez.'}{ws.expiresAt ? ` Erişim bitişi: ${fmtDate(ws.expiresAt)}.` : ''}
           </p>
         ) : null}
         {/* key: alan değişince sayfa durumu (form, süzgeç, açık pencere) sıfırlanır */}

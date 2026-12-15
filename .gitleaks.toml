@@ -56,3 +56,14 @@ paths = [
   '''^(?:\./)?src/services/crawler/canary/(?:repairPolicy|types)\.ts$''',
   '''^(?:\./)?src/services/crawler/eventDraft/executeEventDraft\.ts$''',
 ]
+
+[[allowlists]]
+description = "İmaj taraması: Next.js'in her derlemede yeniden ürettiği anahtarlar. Sır sayılır ama derlemeye özeldir; bu yüzden imaj yalnız ÖZEL kayıt deposuna gönderilir."
+targetRules = ["generic-api-key"]
+paths = ['''(^|/)next-build/(?:prerender-manifest|server/(?:middleware-manifest|server-reference-manifest))\.json$''']
+
+[[allowlists]]
+description = "Derlenmiş hata kodu sabitleri (BÜYÜK_HARF_SABIT); anahtar biçimi değildir"
+targetRules = ["generic-api-key"]
+regexTarget = "secret"
+regexes = ['''^[A-Z]+(?:_[A-Z0-9]+)+$''']

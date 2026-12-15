@@ -1,0 +1,40 @@
+# HAZIRLIK — imajı GHCR'a gönderir. Yalnız elle ve yalnız depo ÖZELKEN çalışır: imaj, uygulama
+# kaynağını ve Next.js'in derlemeye özel anahtarlarını içerir. Coolify'a dokunmaz, dağıtım yapmaz.
+name: image-publish
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  publish:
+    if: github.event.repository.private
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
+      - run: bash deploy/ci/tools.sh gitleaks
+      - env:
+          VARS: ${{ toJSON(vars) }}
+          STRICT: '1'
+        run: node deploy/ci/public-env.mjs > .env.production
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - run: |
+          IMG="ghcr.io/${GITHUB_REPOSITORY,,}:$GITHUB_SHA"; echo "IMG=$IMG" >> "$GITHUB_ENV"
+          deploy/ci/image.sh build "$IMG"
+          deploy/ci/image.sh check "$IMG"
+      - name: Gönder ve özeti doğrula
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMG"
+          DIGEST=$(docker image inspect "$IMG" --format '{{index .RepoDigests 0}}')
+          ID=$(docker image inspect "$IMG" --format '{{.Id}}')
+          docker image rm "$IMG" && docker pull -q "$DIGEST"
+          test "$(docker image inspect "$DIGEST" --format '{{.Id}}')" = "$ID"
+          echo "Coolify'a girilecek imaj: \`$DIGEST\`" >> "$GITHUB_STEP_SUMMARY"
+          docker logout ghcr.io

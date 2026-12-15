@@ -31,7 +31,10 @@ COPY --from=build --chown=node:node /app/src ./src
 COPY --from=build --chown=node:node /app/ai-server ./ai-server
 COPY --from=build --chown=node:node /app/data ./data
 ARG GIT_SHA=unknown
+ENV GIT_SHA=$GIT_SHA
 LABEL org.opencontainers.image.revision=$GIT_SHA
 USER node
 EXPOSE 3000
+# Yalnız sürecin yanıt verdiğini ölçer; Firestore ya da ücretli bir servise dokunmaz.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
 CMD ["node_modules/.bin/next", "start", "-H", "0.0.0.0"]
