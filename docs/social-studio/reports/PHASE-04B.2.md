@@ -225,7 +225,7 @@ Yan bulgu: bazı Instagram hesaplarının adı panelde eski (ör. `adana_nahaber
 | 2 | Yalnız inceleme alanını açan sunucu ayarı ve yeniden başlatma | Claude |
 | 3 | CMS yetkisi olmayan bir NaHaber test kullanıcısı; şifresini siz belirlersiniz | Proje sahibi |
 | 4 | Marmara Nahaber Sayfasını (20 takipçi, panelde kayıtlı değil) inceleme alanına bağlamak | Birlikte |
-| 5 | Bu Sayfada herkese açık 2 gönderi: (a) `NaHaber Social Studio test post 1. Please ignore.` yayınla, metni düzenle, sil; (b) düz renkli "TEST" görseli + `test post 2` | Claude |
+| 5 | Bu Sayfada herkese açık 2 gönderi: (a) "Marmara'dan güncel haberler bu sayfada." yayınla, sonuna "Takipte kalın." ekleyerek düzenle, sonra sil; (b) aynı metin ve NaHaber logolu görsel, sayfada kalır | Claude |
 
 **B paketi: sırası gelince**
 
