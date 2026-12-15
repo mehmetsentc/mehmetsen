@@ -1,0 +1,33 @@
+# Coolify sunucusuna 8 GB swap — uygulama planı
+
+> 15 Ara 2026. **Durum: hazırlandı, uygulanmadı.** Uygulama proje sahibinin onayına bağlı.
+> Betik: `scripts/ops/server-swap.sh`. Gerekçe: [BUILD_MEMORY_REPORT.md](BUILD_MEMORY_REPORT.md).
+
+## Ne değişir
+
+| Öğe | Değişiklik |
+|---|---|
+| `/swapfile-nahaber` | 8 GB swap dosyası (yetki 600) |
+| `/etc/fstab` | Tek satır eklenir; yedeği `/etc/fstab.nahaber-swap.bak` |
+| `/etc/sysctl.d/99-nahaber-swap.conf` | `vm.swappiness=10` (swap yalnız bellek daralınca kullanılır) |
+
+Yeniden başlatma gerekmez; Coolify ve site kapatılmaz. Ek ücret yok. Dosya yazılırken disk birkaç dakika yoğun çalışabilir.
+
+## Adımlar (sunucuda root, derleme yokken)
+
+1. `bash server-swap.sh check` — salt okuma.
+2. Çıktı uygunsa `bash server-swap.sh apply`.
+3. `bash server-swap.sh check` ile doğrula.
+4. Sonraki onaylı yayında derlemeyi izle.
+
+Betik şu durumlarda hiçbir şeyi değiştirmeden durur: başka swap varsa, boş disk 23 GB'ın altındaysa, dosya sistemi ext4/xfs değilse, aynı adlı dosya varsa.
+
+## Geri alma
+
+`bash server-swap.sh rollback` — swap'ı kapatır, dosyayı, fstab satırını ve sysctl dosyasını siler, swappiness'i 60 yapar. Swap'taki veri belleğe sığmıyorsa durur. `check` ilk çıktısında swappiness 60 değilse eski değer elle geri verilir.
+
+## Sınırlar
+
+- Swap derlemeyi hızlandırmaz; bellek dolunca yavaşlatır ve canlı site de yavaşlayabilir. Kalıcı çözüm derlemeyi sunucu dışına almaktır.
+- Derleme kapsayıcısında ayrı bir bellek sınırı varsa swap tek başına yetmeyebilir. `check` bu sınırı gösterir.
+- Betik yalnız yerelde, sahte sistem komutlarıyla denendi (az disk, uygunsuz dosya sistemi, yarıda hata, tekrar çalıştırma, geri alma). Gerçek Linux sunucuda çalıştırılmadı.
