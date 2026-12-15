@@ -59,7 +59,7 @@
 | No | Sorun | Kaynak | Önem |
 |---|---|---|---|
 | K40 | ~~Gelen kutusu DM/yorum metinleri yanıt taslağı için AI sağlayıcılarına gidiyor~~ → **Faz 01'de sunucu tarafında sınırlandı** (`src/lib/social/inbox/aiPolicy.ts`): DM varsayılan kapalı (`SOCIAL_INBOX_AI_DM=1` ile açılır); arka plan işçisi yorumları göndermez (`SOCIAL_INBOX_AI_COMMENTS=off\|manual\|all`, varsayılan manual); yalnız izinli sağlayıcı (`SOCIAL_INBOX_AI_PROVIDERS`, varsayılan gemini, router `allowedProviders`); e-posta/telefon/TC/IBAN/kart/bağlantı/@kullanıcı maskelenir. Haber AI'si etkilenmez. Kalan: gizlilik metni ve DPA'da açıklama (hukuk). | Faz 04A.1 | Düşük (kalan: hukuk metni) |
-| K41 | Firestore PITR kapalı, sürüm saklama 1 saat. Faz 01: yedek planı yazıldı ([FIRESTORE_BACKUP_PLAN.md](FIRESTORE_BACKUP_PLAN.md)); PITR/zamanlanmış yedek ücretli → proje sahibi onayı bekliyor. | Faz 04A.1 | Orta (onay bekliyor) |
+| K41 | Firestore PITR kapalı, sürüm saklama 1 saat. Faz 01: yedek planı yazıldı ([FIRESTORE_BACKUP_PLAN.md](FIRESTORE_BACKUP_PLAN.md)); 15 Ara: onayla PITR ve günlük/haftalık yedek açıldı; geri yükleme provası bekliyor. | Faz 04A.1 | Orta (onay bekliyor) |
 | K42 | `retryPendingComplianceRequests` zamanlanmış göreve bağlı değil (tekrar teslimde sürdürülüyor). | Faz 04A.1 | Düşük |
 | K43 | Belirsiz yayın sayaçları farklıydı (44/46/50). Faz 01: **tek sayaç** — `/api/admin/social/publish-records` artık `total` (belirsiz + kirası dolmuş `publishing`) döndürüyor; Genel Bakış, Paylaşım Masası paneli, mobil ana sayfa ve Sistem Sağlığı aynı sayıyı gösterir. Eski panel listesi 50 ile sınırlı olduğundan sayaç 50'de takılıyordu. 44↔46 farkının kirası dolmuş 2 `publishing` kaydı olması muhtemel, kayıt bazında doğrulanmadı. Kayıtlarda container/medya kimliği yok → hâlâ INSUFFICIENT_EVIDENCE (yeniden yayın kararı operatörde). | Faz 04A.1 | Düşük (sayaç tutarlı) |
 | K44 | Tech Provider resmî belgeleri çelişkili (blog: Access Verification kaldırıldı; docs sayfası hâlâ anlatıyor). | Faz 04A.1 | Düşük |
@@ -113,7 +113,7 @@
 
 | # | Sorun | Kaynak | Önem |
 |---|---|---|---|
-| K47 | Workspace migration Apply yapılmadı. Ön koşullar: onay, doğrulanmış yedek (K41) ve 6 hesabın sahiplik teyidi. Çalışma alanı çalışma anında `ownership`'ten türetildiği için işlev eksik değil. | Faz 02 | Düşük |
+| K47 | Workspace migration Apply yapılmadı. Ön koşullar: onay, doğrulanmış yedek (K41). 6 hesabın sahipliği 15 Ara'da teyit edildi (D-024). Çalışma alanı çalışma anında `ownership`'ten türetildiği için işlev eksik değil. | Faz 02 | Düşük |
 | K48 | Kurumsal işaretli ama adında NaHaber markası olmayan 6 hesap var (Radyo Pegai Biga, TELEVOLE, Astroloji Tivi, Onyedi Tivi (Threads), 2 TikTok). Sahiplik teyidi bekliyor. | Faz 02 dry run | Orta |
 | K49 | Müşteri ve reviewer kullanıcıları `/admin` arayüzüne CMS rolü olmadan giremez. CMS'siz Social Studio girişi Faz 03'te. | Faz 02 | Orta (dış erişim için engel) |
 | K50 | Rol bazlı tarayıcı E2E ve Faz 01'den kalan editör rolü testi yapılmadı (izole emülatör ortamı yok). | Faz 02 | Orta |

@@ -61,3 +61,6 @@ Platform kullanıcısı izni geri aldığında o bağlantının tokenı zaten ge
 
 ## D-023 — Davet bağlantısı e-postasız, tek kullanımlık (15 Ara 2026, Kabul)
 Gerçek müşterilere e-posta gönderilmez. Bağlantı bir kez gösterilir; token URL'nin `#` kısmında taşınır, sunucuda yalnız hash'i tutulur.
+
+## D-024 — Yedekleme paketi ve 6 hesabın sahipliği (15 Ara 2026, Kabul)
+Proje sahibi iki bekleyen kararı onayladı. (1) Firestore PITR, günlük (7 gün) ve haftalık (8 hafta) yedek açıldı. (2) Adında NaHaber markası olmayan 6 kurumsal hesap (Radyo Pegai Biga, TELEVOLE, Astroloji Tivi, Onyedi Tivi Threads, MAGAZİN TİVİ TikTok, "Haber | Türkiye'nin Gündemi" TikTok) NaHaber'e aittir; Apply sırasında `--owner-confirmed` ile verilir. Migration Apply bu onayın kapsamında değildir.

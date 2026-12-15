@@ -2,12 +2,11 @@
 
 **Durum (15 Ara 2026, Faz 02):**
 - Faz 02 kodu canlıda (`a0fc0141`, bayraklar kapalı). Sonuç: READY WITH LIMITATIONS ([rapor](reports/PHASE-02.md)).
-- Canlıya alınmadı; bayraklar kapalı. Faz 03 otomatik başlatılmadı.
+- Faz 03 otomatik başlatılmadı.
 - Proje sahibinden beklenen kararlar:
   1. Coolify derleme belleği: swap 12 GB yapıldı (15 Ara); sonraki yayında izlenecek. Kalıcı çözüm sunucu dışı derleme (altyapı onayı).
-  2. Yedekleme karar paketi: PITR + günlük/haftalık yedek + bir izole geri yükleme provası ([plan](FIRESTORE_BACKUP_PLAN.md)). Ücretli.
-  3. Kurumsal görünen ama adında marka olmayan 6 hesabın sahiplik teyidi ([liste](MIGRATION_DRY_RUN.md)).
-  4. 1–3 tamamlanınca workspace migration Apply onayı (ayrı onay).
+  2. Yedekleme açıldı, 6 hesap teyit edildi (D-024). Sıradaki iş: ilk yedek oluşunca izole geri yükleme provası ([plan](FIRESTORE_BACKUP_PLAN.md)).
+  3. Prova geçince workspace migration Apply onayı (ayrı onay).
   5. İzole E2E ortamı: emülatör + test Postgres + test CMS kullanıcıları. Editör rolü testi bunu bekliyor.
 
 **Durum (15 Ara 2026):**

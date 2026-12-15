@@ -1,7 +1,7 @@
 # FAZ 02 — Multi-Tenant Foundation & Workspace Security — Rapor
 
 > Tarih: 15 Ara 2026 · Dal: `claude/nahaber-social-studio-32cc1c` · Commit: bu raporu ekleyen commit (`git log -1 -- docs/social-studio/reports/PHASE-02.md`)
-> Canlı sürüm: `a0fc0141` (bayraklar kapalı). Production migration yapılmadı. Public OAuth kapalı. Ücretli hizmet açılmadı. Faz 03 başlatılmadı.
+> Canlı sürüm: `a0fc0141` (bayraklar kapalı). Production migration yapılmadı. Public OAuth kapalı. Firestore yedekleme onayla açıldı (§22). Faz 03 başlatılmadı.
 
 ## Nihai durum: **READY WITH LIMITATIONS**
 
@@ -37,7 +37,7 @@ Bu sınırlamalar giderilmeden dış müşteri onboarding'i ve public erişim a�
 | 19 | Legacy migration stratejisi | PASS |
 | 20 | Dry run sonucu | PASS |
 | 21 | Mevcut 65 hesabın durumu | PASS |
-| 22 | Backup ve PITR maliyetleri | PASS (veri boyutu ölçülmedi) |
+| 22 | Backup ve PITR maliyetleri | PASS (açıldı; 19.04 GiB) |
 | 23 | Restore planı | PASS (plan); prova BLOCKED (ücretli, onay) |
 | 24 | Coolify build memory analizi | PASS (analiz; ayar değiştirilmedi) |
 | 25 | API maliyet ve performans | PASS (sentetik) |
@@ -278,7 +278,7 @@ Ayrıntı: [MIGRATION_DRY_RUN.md](../MIGRATION_DRY_RUN.md). Okuma Firebase MCP i
 - Bayrak açılsa bile hepsi `ws_nahaber`'e çözüldüğü için işçi ve webhook korumaları bu hesapları durdurmaz.
 - Teyit bekleyen 6 hesap: Radyo Pegai Biga, TELEVOLE, Astroloji Tivi, Onyedi Tivi (Threads), MAGAZİN TİVİ (TikTok), Haber · Türkiye'nin Gündemi (TikTok).
 
-## 22. Backup ve PITR maliyetleri — PASS (veri boyutu ölçülmedi)
+## 22. Backup ve PITR maliyetleri — PASS
 
 Fiyatlar resmî sayfalardan okundu (15 Ara 2026). Ayrıntı: [FIRESTORE_BACKUP_PLAN.md](../FIRESTORE_BACKUP_PLAN.md).
 
@@ -290,7 +290,7 @@ Fiyatlar resmî sayfalardan okundu (15 Ara 2026). Ayrıntı: [FIRESTORE_BACKUP_P
 
 Aylık tahmin (önerilen paket: PITR + günlük 7 gün + haftalık 8 hafta): veritabanı 5 GiB ise ≈ $3, 20 GiB ise ≈ $12. Tek bir izole geri yükleme provası $1–4.
 
-**Hiçbir şey açılmadı.** Fiyat tablosundaki birimin saatlik olup olmadığı sayfada açıkça yazmıyor; tahmin bu varsayımla yapıldı.
+**Rapor sonrası (15 Ara, onayla):** PITR, günlük ve haftalık yedek açıldı. Ölçülen boyut 19.04 GiB, tahmin ≈ $11.4/ay. Fiyat tablosundaki birimin saatlik olup olmadığı sayfada açıkça yazmıyor; tahmin bu varsayımla yapıldı.
 
 ## 23. Restore planı — PASS (plan) / prova BLOCKED
 
@@ -298,7 +298,7 @@ Aylık tahmin (önerilen paket: PITR + günlük 7 gün + haftalık 8 hafta): ver
 - **RPO:** PITR ile dakika düzeyinde; yalnız günlük yedekle 24 saat.
 - **RTO hedefi:** 4 saat.
 - **Migration kapısı:** Apply için `--backup-verified` gerekir.
-- Prova ücretlidir; onay bekliyor.
+- Prova onaylandı; ilk yedek oluşunca yapılacak.
 
 ## 24. Coolify build memory analizi — PASS (analiz; ayar değiştirilmedi)
 
@@ -419,9 +419,9 @@ Canlıda yazma uçları (POST/PATCH/DELETE) denenmedi; yetkileri route testleriy
 
 Apply yapılmadı. Ön koşullar:
 
-1. Onay.
-2. Doğrulanmış yedek.
-3. 6 hesabın sahiplik teyidi.
+1. Apply için ayrı onay.
+2. Doğrulanmış yedek (geri yükleme provası).
+3. ~~6 hesabın sahiplik teyidi.~~ Alındı (D-024).
 
 ## 36. Public OAuth durumu — PASS
 
@@ -439,8 +439,7 @@ Kapalı kaldı. Tech Provider beyanı ve App Review gönderimi yapılmadı.
 
 ## 38. Kalan engeller
 
-- Yedek ve PITR kararı (ücretli).
-- 6 hesabın teyidi.
+- Geri yükleme provası (ilk yedek bekleniyor).
 - Migration Apply onayı.
 - İzole E2E ortamı ve editör rolü testi.
 - CMS'siz Social Studio girişi (Faz 03).
@@ -449,8 +448,8 @@ Kapalı kaldı. Tech Provider beyanı ve App Review gönderimi yapılmadı.
 ## 39. Kullanıcı onayı gerektiren işlemler
 
 1. ~~Faz 02 kodunun bayrak kapalı olarak canlıya alınması.~~ Onaylandı ve yapıldı (§34). Yeni karar: derleme belleği için swap ya da sunucu dışı derleme (§24).
-2. Firestore PITR, günlük ve haftalık yedek, izole geri yükleme provası (ücretli).
-3. 6 hesabın NaHaber'e ait olduğunun teyidi.
+2. ~~Firestore PITR, günlük ve haftalık yedek, izole geri yükleme provası (ücretli).~~ Onaylandı (D-024).
+3. ~~6 hesabın NaHaber'e ait olduğunun teyidi.~~ Alındı (D-024).
 4. Production workspace migration Apply.
 5. Bayrakların açılması (`SOCIAL_WORKSPACES_ENABLED`, `SOCIAL_WORKSPACE_ONBOARDING`).
 6. Reviewer hesabının dışarıya açılması.

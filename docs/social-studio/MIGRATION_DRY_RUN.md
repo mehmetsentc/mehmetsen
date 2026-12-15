@@ -1,5 +1,7 @@
 # Migration Dry Run — canlı veri (salt okuma)
 
+> 15 Ara 2026: teyit bekleyen 6 hesabın NaHaber'e ait olduğu proje sahibince onaylandı (D-024). Apply yapılmadı.
+
 > 15 Ara 2026. **Hiçbir yazma yapılmadı.** `socialAccounts` koleksiyonu Firebase MCP ile okundu. Analize yalnız platform, durum, bağlantı yöntemi, sahiplik ve görünen ad alanları alındı; token alanları okunmadı ve rapora yazılmadı. Sınıflandırma, `planFrom()` motorunun üretimde kullanılacak koduyla yapıldı (`src/lib/social/workspace/migration.ts`).
 
 ## Özet
