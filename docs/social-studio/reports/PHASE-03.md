@@ -1,7 +1,7 @@
 # FAZ 03 — Universal Account Center & Customer Social Studio — Rapor
 
 > Tarih: 15 Ara 2026 · Dal: `claude/nahaber-social-studio-32cc1c` · Commit: bu raporu ekleyen commit (`git log -1 -- docs/social-studio/reports/PHASE-03.md`)
-> Canlı sürüm değişmedi: `a0fc0141`. Bayraklar, public OAuth, Firestore kural yayını, migration ve yedekleme kapalı. Faz 04B başlatılmadı.
+> Canlı sürüm: `6df4750` (15 Ara 18:17, proje sahibinin onayıyla). Bayraklar, public OAuth, Firestore kural yayını, migration ve yedekleme kapalı. Faz 04B başlatılmadı.
 
 ## Nihai durum: **READY WITH LIMITATIONS**
 
@@ -30,8 +30,8 @@
 | 21 | Branch ve commit SHA | — |
 | 22 | Build ve TypeScript | PASS |
 | 23 | Otomatik testler | PASS (yeni kod hatası 0; 54 eski hata) |
-| 24 | Production deployment | Yapılmadı |
-| 25 | 65 hesabın durumu | Değiştirilmedi |
+| 24 | Production deployment | PASS (`6df4750`, bayraklar kapalı) |
+| 25 | 65 hesabın durumu | PASS (65 / 65 hazır, yayın sonrası) |
 | 26 | Yeni maliyetler | 0 |
 | 27 | Bilinen eksikler | — |
 | 28 | FAZ 04B hazırlık durumu | BLOCKED |
@@ -119,10 +119,17 @@ Aynı makinede, tam paket, canlı commit (`a0fc0141`) ile karşılaştırma:
 - Kaybolan test yok.
 
 ## 24. Production deployment
-Yapılmadı. §20–21'deki üç değişiklik mevcut kullanıcıları etkilediği için "mevcut sistemi etkilemiyor" koşulu tam sağlanmıyor; yayın proje sahibinin onayına bırakıldı.
+Proje sahibinin onayıyla 15 Ara 2026 18:11'de canlı dala ileri sarıldı (`a0fc0141` → `6df4750`). Coolify: Success, ilk denemede, 7 dk 1 sn. Geçişte ana sayfa kesilmedi (10 sn aralıklı ölçüm).
+
+Canlı kontrol:
+- PASS: ana sayfa, giriş, yönetici sosyal ekranları, Hesap Merkezi 65 / 65 hazır, Genel Bakış sayıları.
+- PASS: `/social-studio` 404; girişsiz API 401; imzasız webhook 403, uyum ucu 400, cron 401.
+- PASS: oturum açıkken `?next=` hedefe gidiyor; `/\\example.com` ana sayfaya düşüyor.
+- NOT TESTED: canlıda sıfırdan şifreyle giriş; canlı YouTube bağlama (PKCE).
+- Bulgu: geçişten hemen sonra eski sürümden kalan bir yönetici sayfası hata ekranı gösterdi, yenilenince düzeldi (K61).
 
 ## 25. 65 hesap
-Bu fazda canlı hesaplara yazılmadı, anahtar yenilenmedi. Canlı sayım bu fazda yeniden alınmadı; son doğrulanmış değer Faz 02'den 65 / 65.
+Yayından sonra canlı panelde 65 hesap, 65 hazır, 0 işlem gerekli. Hesap kayıtlarına elle yazılmadı.
 
 ## 26. Maliyet
 Yeni ücretli servis yok.

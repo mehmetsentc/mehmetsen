@@ -43,5 +43,5 @@ Not: `time -l` ana süreci ve en büyük alt süreci ölçer. Paralel derleme i�
 ## Faz 03 (15 Ara 2026)
 
 - Yerel derleme: exit 0, tepe 5,2 GB (ölçüm yöntemi yukarıdakiyle aynı). Faz 03 bellek ihtiyacını artırmadı.
-- 12 GB swap ile henüz canlı derleme gözlenmedi.
+- 12 GB swap ile ilk canlı derleme (`6df4750`) ilk denemede geçti: 7 dk 1 sn. Tek gözlem; kesin kanıt sayılmaz.
 - Seçenek A'nın hattı hazırlandı: [CI_BUILD_ARCHITECTURE.md](CI_BUILD_ARCHITECTURE.md).

@@ -4,7 +4,7 @@
 
 Proje sahibinden beklenenler:
 1. **K54:** depodaki eski anahtar dosyaları ve deponun görünürlüğü.
-2. Faz 03'ün canlıya alınması (bayraklar kapalı kalır).
+2. ✅ Faz 03 canlıda (`6df4750`). İlk yeni YouTube bağlantısı izlenmeli.
 3. Faz 04B kararı: gerçek yayın test alanıyla sınırlı olarak müşteri paneline bağlansın mı.
 4. Sunucu dışı derlemeye geçiş (CI_BUILD_ARCHITECTURE).
 5. Migration Apply: manifest yedek yerine kabul ediliyor mu.

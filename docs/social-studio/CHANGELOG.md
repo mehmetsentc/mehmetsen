@@ -1,6 +1,6 @@
 # Social Studio — Değişiklik Günlüğü
 
-## 2026-12-15 — Faz 03 (Universal Account Center & Customer Social Studio) — özellik dalında, bayraklar kapalı
+## 2026-12-15 — Faz 03 (Universal Account Center & Customer Social Studio) — canlıda `6df4750`, bayraklar kapalı
 
 - `/social-studio` müşteri paneli ve alan yetkili API; Evrensel Hesap Merkezi; 7 platformluk kayıt.
 - OAuth: Google PKCE, uygulama kimliği eşleşmesi, dönüşte ve kayıt anında yetki denetimi.
