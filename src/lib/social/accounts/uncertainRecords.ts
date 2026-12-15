@@ -80,7 +80,7 @@ export async function republishUncertainRecord(input: {
   now: number
 }): Promise<RepublishOutcome> {
   const rec = await readLedgerById(input.recordId)
-  if (!rec) return { ok: false, status: 404, code: 'not_found', message: 'Kayıt bulunamadı' }
+  if (!rec || rec.workspaceId) return { ok: false, status: 404, code: 'not_found', message: 'Kayıt bulunamadı' }
   if (`${rec.newsId}__${rec.accountId}__${rec.format}` !== input.recordId || !rec.accountId.startsWith(`${rec.platform}_`)) {
     return { ok: false, status: 400, code: 'invalid', message: 'Geçersiz kayıt' }
   }

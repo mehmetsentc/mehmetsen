@@ -16,6 +16,9 @@ import { testModeAutomationBlock } from '@/lib/social/testEnvironment'
 import { safeErrorText } from '@/lib/social/safeLog'
 import { runAutomationTick } from '@/lib/social/automation/worker'
 import { runAgentShadowTick } from '@/lib/social/agent/tick'
+import { getAdminFirestore, getAdminStorage } from '@/lib/firebase/admin'
+import { runWorkspacePublishTick } from '@/lib/social/studio/publish'
+import { isWorkspacePublishingEnabled } from '@/lib/social/workspace/flags'
 import { runAccountCenterTick } from '@/lib/accountCenter/store'
 
 export const runtime = 'nodejs'
@@ -60,7 +63,14 @@ async function handle(request: Request) {
     } catch (err) {
       console.error('[cron/social-automation] account-center:', safeErrorText(err))
     }
-    return NextResponse.json({ ...report, agent, accountCenter }, { headers: { 'Cache-Control': 'no-store' } })
+    // Müşteri yayınları (Faz 03.1): SOCIAL_WORKSPACE_PUBLISHING kapalıyken hiçbir okuma yapmaz.
+    let workspacePublish: Awaited<ReturnType<typeof runWorkspacePublishTick>> | null = null
+    try {
+      if (isWorkspacePublishingEnabled()) workspacePublish = await runWorkspacePublishTick({ db: getAdminFirestore(), bucket: getAdminStorage().bucket() })
+    } catch (err) {
+      console.error('[cron/social-automation] workspace-publish:', safeErrorText(err))
+    }
+    return NextResponse.json({ ...report, agent, accountCenter, ...(workspacePublish ? { workspacePublish } : {}) }, { headers: { 'Cache-Control': 'no-store' } })
   } catch (err) {
     console.error('[cron/social-automation] fatal:', safeErrorText(err))
     return NextResponse.json({ error: 'automation tick failed' }, { status: 500 })

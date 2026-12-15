@@ -15,7 +15,7 @@ import { testModeAccountProblem, TEST_ENV_TEXT } from '../testEnvironment'
 import { isWellFormedAccountId, loadSocialAccount } from './accountStore'
 import { resolvePublishTarget, type ResolveTargetErrorCode } from './resolvePublishTarget'
 import { formatsForMode, requiredFormats, type ComposerMode, type AutomationFormat } from './capabilities'
-import { CLAIM_TEXT, claimPublish, classifyOutcome, finishPublish, UNCERTAIN_TEXT, type LedgerStatus } from './publishLedger'
+import { CLAIM_TEXT, claimPublish, classifyOutcome, finishPublish, noteProgress, UNCERTAIN_TEXT, type LedgerProgress, type LedgerStatus, type WorkspaceLedgerLink } from './publishLedger'
 import { redactSecrets, writeSocialAudit } from './audit'
 import { legacyAccountId, legacyNewsFieldFor } from './legacyLock'
 import type { SocialAccountPlatform } from './types'
@@ -176,6 +176,13 @@ function safeError(text: string | undefined): string | undefined {
   return String(redactSecrets(text)).slice(0, 300)
 }
 
+export interface PublishAttempt {
+  recordId: string
+  attemptId: string
+  /** Platform kimliklerini (kapsayıcı vb.) deftere işler; false = bu deneme artık geçerli değil. */
+  note(patch: LedgerProgress): Promise<boolean>
+}
+
 export async function publishToTarget(input: {
   newsId: string
   platform: TargetablePlatform
@@ -189,7 +196,9 @@ export async function publishToTarget(input: {
   acknowledgeUncertainAttemptId?: string | null
   actorUid: string
   trigger?: string
-  publish: (target: PublishTarget) => Promise<SocialPublishResult>
+  /** Müşteri yayını: defter kaydı bu alana bağlanır. */
+  workspace?: WorkspaceLedgerLink
+  publish: (target: PublishTarget, attempt: PublishAttempt) => Promise<SocialPublishResult>
   now?: () => number
 }): Promise<TargetedPublishResult> {
   const now = input.now ?? Date.now
@@ -220,6 +229,7 @@ export async function publishToTarget(input: {
     acknowledgeAttemptId: input.acknowledgeUncertainAttemptId ?? null,
     actorUid: input.actorUid,
     trigger: input.trigger ?? 'composer',
+    ...(input.workspace ? { workspace: input.workspace } : {}),
     now: now(),
   })
   if (!claim.ok) {
@@ -255,7 +265,7 @@ export async function publishToTarget(input: {
   let result: SocialPublishResult | null = null
   let threw = false
   try {
-    result = await input.publish(resolved.target)
+    result = await input.publish(resolved.target, { recordId: claim.recordId, attemptId: claim.attemptId, note: (patch) => noteProgress(claim.recordId, claim.attemptId, patch, now()) })
   } catch {
     threw = true
   }

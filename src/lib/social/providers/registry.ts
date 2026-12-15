@@ -63,6 +63,18 @@ export interface ProviderConnectionMethod {
   note?: string
 }
 
+/**
+ * Müşteri panelinden gönderilebilen türler (Faz 03.1). Kurum yayınlarının desteklediği
+ * ama müşteri akışında doğrulanmamış türler burada yer ALMAZ.
+ */
+export type CustomerPostKind = 'text' | 'link' | 'image' | 'video'
+export interface CustomerPublishSpec {
+  kinds: readonly CustomerPostKind[]
+  imageTypes: readonly string[]
+  imageMaxBytes: number
+  textMax: number
+}
+
 export interface ProviderDefinition {
   id: ProviderId
   name: string
@@ -71,8 +83,12 @@ export interface ProviderDefinition {
   accountNoun: string
   methods: readonly ProviderConnectionMethod[]
   capabilities: Record<ProviderCapability, ProviderCapabilityInfo>
+  /** null: müşteri yayını yok; `customerPublishNote` nedenini söyler. */
+  customerPublish: CustomerPublishSpec | null
+  customerPublishNote?: string
 }
 
+const MB = 1024 * 1024
 const ok: ProviderCapabilityInfo = { state: 'available' }
 const limited = (note: string): ProviderCapabilityInfo => ({ state: 'limited', note })
 const planned = (phase: string, note?: string): ProviderCapabilityInfo => ({ state: 'planned', note: note ? `${phase}: ${note}` : phase })
@@ -93,6 +109,7 @@ const connected = {
 export const PROVIDERS: Record<ProviderId, ProviderDefinition> = {
   facebook: {
     id: 'facebook',
+    customerPublish: { kinds: ['text', 'link', 'image'], imageTypes: ['image/jpeg', 'image/png'], imageMaxBytes: 8 * MB, textMax: 63_206 },
     name: 'Facebook',
     accountPlatform: 'facebook',
     accountNoun: 'Sayfa',
@@ -111,6 +128,7 @@ export const PROVIDERS: Record<ProviderId, ProviderDefinition> = {
   },
   instagram: {
     id: 'instagram',
+    customerPublish: { kinds: ['image', 'video'], imageTypes: ['image/jpeg'], imageMaxBytes: 8 * MB, textMax: 2200 },
     name: 'Instagram',
     accountPlatform: 'instagram',
     accountNoun: 'Profesyonel hesap',
@@ -132,6 +150,7 @@ export const PROVIDERS: Record<ProviderId, ProviderDefinition> = {
   },
   threads: {
     id: 'threads',
+    customerPublish: { kinds: ['text', 'link', 'image'], imageTypes: ['image/jpeg', 'image/png'], imageMaxBytes: 8 * MB, textMax: 500 },
     name: 'Threads',
     accountPlatform: 'threads',
     accountNoun: 'Profil',
@@ -150,6 +169,8 @@ export const PROVIDERS: Record<ProviderId, ProviderDefinition> = {
   },
   whatsapp: {
     id: 'whatsapp',
+    customerPublish: null,
+    customerPublishNote: 'WhatsApp’ta gönderi yayını yok',
     name: 'WhatsApp Business',
     accountPlatform: null,
     accountNoun: 'İşletme numarası',
@@ -158,6 +179,8 @@ export const PROVIDERS: Record<ProviderId, ProviderDefinition> = {
   },
   tiktok: {
     id: 'tiktok',
+    customerPublish: null,
+    customerPublishNote: 'TikTok uygulaması sandbox aşamasında; müşteri yayını kapalı',
     name: 'TikTok',
     accountPlatform: 'tiktok',
     accountNoun: 'Hesap',
@@ -176,6 +199,8 @@ export const PROVIDERS: Record<ProviderId, ProviderDefinition> = {
   },
   x: {
     id: 'x',
+    customerPublish: null,
+    customerPublishNote: 'X bağlantısı henüz yok',
     name: 'X',
     accountPlatform: null,
     accountNoun: 'Hesap',
@@ -184,6 +209,8 @@ export const PROVIDERS: Record<ProviderId, ProviderDefinition> = {
   },
   youtube: {
     id: 'youtube',
+    customerPublish: null,
+    customerPublishNote: 'YouTube müşteri yayını henüz yok',
     name: 'YouTube',
     accountPlatform: 'youtube',
     accountNoun: 'Kanal',

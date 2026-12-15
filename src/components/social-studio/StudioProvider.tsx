@@ -21,6 +21,9 @@ export interface StudioWorkspace {
   isTest: boolean
   expiresAt: number | null
   role: WorkspaceRole
+  /** Sunucu bayrağı: bu alan platforma gönderebilir mi? Yalnız gösterim; sunucu yeniden denetler. */
+  publishOpen: boolean
+  approvalRequired: boolean
   permissions: WorkspacePermission[]
 }
 

@@ -11,7 +11,8 @@ import { checkAccountConnection } from '../accounts/connectionCheck'
 import { refreshDueTokens } from '../accounts/tokenRefresh'
 import { disconnectAccountForActor } from '../actorSocial'
 import { getPlatformConfigStatus } from '../accounts/connect/oauthConfig'
-import { connectablePlatform, type ProviderId } from './registry'
+import { isCustomerPublishPlatform, publishCustomerPost, readPost, reconcileCustomerPost } from './customerPublish'
+import { connectablePlatform, PROVIDERS, type CustomerPublishSpec, type ProviderId } from './registry'
 
 export interface ProviderAdapter {
   platform: SocialAccountPlatform
@@ -24,6 +25,8 @@ export interface ProviderAdapter {
   /** Ortak zamanlanmış yenileme turu (Instagram, Threads). TikTok ve YouTube anahtarı kullanım anında yenilenir. */
   refreshDue: typeof refreshDueTokens
   disconnect: typeof disconnectAccountForActor
+  /** Müşteri yayını. Registry türleri + platform çağrıları; null = bu platformda yok. */
+  customer: { spec: CustomerPublishSpec; publish: typeof publishCustomerPost; read: typeof readPost; reconcile: typeof reconcileCustomerPost } | null
 }
 
 export function providerAdapter(id: ProviderId): ProviderAdapter | null {
@@ -45,5 +48,6 @@ export function providerAdapter(id: ProviderId): ProviderAdapter | null {
     check: checkAccountConnection,
     refreshDue: refreshDueTokens,
     disconnect: disconnectAccountForActor,
+    customer: PROVIDERS[id].customerPublish && isCustomerPublishPlatform(platform) ? { spec: PROVIDERS[id].customerPublish, publish: publishCustomerPost, read: readPost, reconcile: reconcileCustomerPost } : null,
   }
 }

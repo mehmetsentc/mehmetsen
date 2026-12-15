@@ -78,8 +78,8 @@ export async function seedEngagementQueueOnce(now: number): Promise<number | nul
   const snap = await q.get()
   let seeded = 0
   for (const doc of snap.docs) {
-    const d = doc.data() as { status?: string; newsId?: string; accountId?: string; platform?: EngagementTarget['platform']; format?: string; externalPostId?: string | null; updatedAt?: number }
-    if (d.status !== 'succeeded' || !d.newsId || !d.accountId || !d.platform || !d.format) continue
+    const d = doc.data() as { status?: string; newsId?: string; accountId?: string; platform?: EngagementTarget['platform']; format?: string; externalPostId?: string | null; updatedAt?: number; workspaceId?: string }
+    if (d.status !== 'succeeded' || d.workspaceId || !d.newsId || !d.accountId || !d.platform || !d.format) continue
     const row = engagementQueueRow(doc.id, { newsId: d.newsId, accountId: d.accountId, platform: d.platform, format: d.format }, d.externalPostId ?? null, d.updatedAt ?? now, now)
     if (!row) continue
     // Spread the backlog: 15 s between first reads of consecutive rows.

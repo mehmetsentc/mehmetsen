@@ -50,7 +50,30 @@ export interface LedgerRecord {
   acknowledgedBy?: string
   acknowledgedAt?: number
   history: Array<{ attemptId: string; status: LedgerStatus; at: number; by: string; externalPostId: string | null; errorCode: string | null }>
+  /** Faz 03.1: yalnız müşteri (çalışma alanı) yayınlarında dolu. Haber kayıtlarında alan hiç yoktur. */
+  workspaceId?: string
+  contentId?: string
+  approvalId?: string | null
+  idempotencyKey?: string
+  createdAt?: number
+  publishedAt?: number | null
+  containerId?: string | null
+  externalMediaId?: string | null
+  permalink?: string | null
+  providerRequestId?: string | null
+  verifiedAt?: number | null
+  errorCategory?: string | null
 }
+
+/** Müşteri yayınının deftere yazılan bağı. Metin, medya adresi ya da anahtar içermez. */
+export interface WorkspaceLedgerLink {
+  workspaceId: string
+  contentId: string
+  approvalId: string | null
+  idempotencyKey: string
+}
+/** Yayın sürerken öğrenilen platform kimlikleri. */
+export type LedgerProgress = Partial<Pick<LedgerRecord, 'containerId' | 'externalMediaId' | 'permalink' | 'providerRequestId' | 'verifiedAt' | 'errorCategory'>>
 
 export function ledgerRecordId(newsId: string, accountId: string, format: AutomationFormat): string {
   if (!NEWS_ID_RE.test(newsId)) throw new Error('invalid news id')
@@ -93,6 +116,7 @@ export async function claimPublish(input: {
   actorUid: string
   /** Free-form trigger label for diagnostics (composer, cron, after, …). */
   trigger?: string
+  workspace?: WorkspaceLedgerLink
   now: number
 }): Promise<ClaimResult> {
   let recordId: string
@@ -119,6 +143,8 @@ export async function claimPublish(input: {
         return { ok: false as const, code: 'already_published' as const, externalPostId: prior.trim() }
       }
     }
+    // Kayıt bir alana aitse başka alan (ya da haber yolu) onu devralamaz.
+    if (d && (d.workspaceId ?? null) !== (input.workspace?.workspaceId ?? null)) return { ok: false as const, code: 'invalid' as const }
     if (d) {
       if (d.status === 'publishing' && (d.leaseUntil ?? 0) > input.now) return { ok: false as const, code: 'in_progress' as const }
       if (d.status === 'publishing' && !acknowledged) {
@@ -159,6 +185,7 @@ export async function claimPublish(input: {
       history: (d?.history ?? []).slice(-HISTORY_LIMIT),
       ...(input.trigger ? { lastTrigger: input.trigger.slice(0, 40) } : {}),
       ...(acknowledged ? { acknowledgedBy: input.actorUid, acknowledgedAt: input.now } : {}),
+      ...(input.workspace ? { ...input.workspace, createdAt: d?.createdAt ?? input.now, publishedAt: null, containerId: null, externalMediaId: null, permalink: null, providerRequestId: null, verifiedAt: null, errorCategory: null } : {}),
     }
     tx.set(ref, { ...base })
     return { ok: true as const, recordId, attemptId }
@@ -194,6 +221,7 @@ export async function finishPublish(input: {
       errorCode: input.errorCode,
       updatedAt: input.now,
       updatedBy: input.actorUid,
+      ...(d.workspaceId && input.status === 'succeeded' ? { publishedAt: input.now } : {}),
       history: [
         ...(d.history ?? []),
         { attemptId: input.attemptId, status: input.status, at: input.now, by: input.actorUid, externalPostId: input.externalPostId, errorCode: input.errorCode },
@@ -201,10 +229,62 @@ export async function finishPublish(input: {
     })
     // Social engagement on NaHaber: a verified post/reel gets one queue row (same
     // transaction, one extra write per publish). The shared worker reads it back later.
-    if (input.status === 'succeeded') {
+    // Müşteri gönderileri NaHaber haber etkileşimine karışmaz.
+    if (input.status === 'succeeded' && !d.workspaceId) {
       const row = engagementQueueRow(input.recordId, d, input.externalPostId, input.now, input.now)
       if (row) tx.set(db.collection(ENGAGEMENT_QUEUE).doc(input.recordId), { ...row })
     }
+    return true
+  })
+}
+
+/** Yalnız bu denemeyi sürdüren çalışan yazabilir; false = kayıt artık onun değil. */
+export async function noteProgress(recordId: string, attemptId: string, patch: LedgerProgress, now: number): Promise<boolean> {
+  const ref = col().doc(recordId)
+  return getAdminFirestore().runTransaction(async (tx) => {
+    const snap = await tx.get(ref)
+    const d = snap.exists ? (snap.data() as LedgerRecord) : null
+    if (!d || d.attemptId !== attemptId || d.status !== 'publishing') return false
+    tx.update(ref, { ...patch, updatedAt: now })
+    return true
+  })
+}
+
+/**
+ * Belirsiz müşteri kaydını platformdan OKUNAN kanıtla kapatır. Platforma gönderim yapmaz.
+ * Aynı deneme hâlâ belirsiz değilse dokunmaz.
+ */
+export async function settleUncertain(
+  input: { recordId: string; attemptId: string; workspaceId: string; actorUid: string; now: number } & ({ status: 'succeeded'; externalPostId: string; permalink: string | null } | { status: 'failed'; errorCode: string }),
+): Promise<boolean> {
+  const ref = col().doc(input.recordId)
+  return getAdminFirestore().runTransaction(async (tx) => {
+    const snap = await tx.get(ref)
+    const d = snap.exists ? (snap.data() as LedgerRecord) : null
+    const open = d?.status === 'uncertain' || (d?.status === 'publishing' && (d.leaseUntil ?? 0) <= input.now)
+    if (!d || !open || d.attemptId !== input.attemptId || d.workspaceId !== input.workspaceId) return false
+    const ok = input.status === 'succeeded'
+    tx.update(ref, {
+      status: input.status,
+      leaseUntil: null,
+      errorCode: ok ? null : input.errorCode,
+      ...(ok ? { externalPostId: input.externalPostId, permalink: input.permalink, publishedAt: input.now, verifiedAt: input.now } : {}),
+      updatedAt: input.now,
+      updatedBy: input.actorUid,
+      history: [...(d.history ?? []), { attemptId: input.attemptId, status: input.status, at: input.now, by: input.actorUid, externalPostId: ok ? input.externalPostId : null, errorCode: ok ? 'reconciled' : input.errorCode }].slice(-HISTORY_LIMIT),
+    })
+    return true
+  })
+}
+
+/** Platform kimliği alınmış ama gönderi geri okunamamış kaydı, sonradan okunan kanıtla doğrular. */
+export async function markVerified(input: { recordId: string; workspaceId: string; externalPostId: string; permalink: string | null; now: number }): Promise<boolean> {
+  const ref = col().doc(input.recordId)
+  return getAdminFirestore().runTransaction(async (tx) => {
+    const snap = await tx.get(ref)
+    const d = snap.exists ? (snap.data() as LedgerRecord) : null
+    if (!d || d.workspaceId !== input.workspaceId || d.status !== 'succeeded' || d.externalPostId !== input.externalPostId) return false
+    tx.update(ref, { verifiedAt: input.now, permalink: input.permalink, updatedAt: input.now })
     return true
   })
 }
@@ -299,10 +379,11 @@ export async function listOpenUncertain(now: number, max = 50): Promise<OpenUnce
       updatedAt: d.updatedAt ?? 0,
       lastTrigger: d.lastTrigger ?? null,
     })
-  for (const doc of unc.docs) push(doc.id, doc.data() as LedgerRecord, 'uncertain')
+  // Müşteri kayıtları kurum panelinde listelenmez; müşteri kendi panelinde denetler.
+  for (const doc of unc.docs) if (!(doc.data() as LedgerRecord).workspaceId) push(doc.id, doc.data() as LedgerRecord, 'uncertain')
   for (const doc of pub.docs) {
     const d = doc.data() as LedgerRecord
-    if ((d.leaseUntil ?? 0) <= now) push(doc.id, d, 'lease_expired')
+    if (!d.workspaceId && (d.leaseUntil ?? 0) <= now) push(doc.id, d, 'lease_expired')
   }
   return out.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, max)
 }
@@ -314,11 +395,12 @@ export async function listOpenUncertain(now: number, max = 50): Promise<OpenUnce
  */
 export async function countOpenUncertain(now: number, cap = 500): Promise<{ count: number; capped: boolean }> {
   const [unc, pub] = await Promise.all([
-    col().where('status', '==', 'uncertain').select().limit(cap).get(),
-    col().where('status', '==', 'publishing').select('leaseUntil').limit(cap).get(),
+    col().where('status', '==', 'uncertain').select('workspaceId').limit(cap).get(),
+    col().where('status', '==', 'publishing').select('leaseUntil', 'workspaceId').limit(cap).get(),
   ])
-  let count = unc.size
-  for (const doc of pub.docs) if (((doc.data() as { leaseUntil?: number }).leaseUntil ?? 0) <= now) count++
+  const corporate = (doc: { data(): unknown }) => !(doc.data() as { workspaceId?: string }).workspaceId
+  let count = unc.docs.filter(corporate).length
+  for (const doc of pub.docs) if (corporate(doc) && ((doc.data() as { leaseUntil?: number }).leaseUntil ?? 0) <= now) count++
   return { count, capped: unc.size >= cap || pub.size >= cap }
 }
 

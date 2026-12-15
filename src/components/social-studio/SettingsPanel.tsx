@@ -17,6 +17,11 @@ const ACTION: Record<string, string> = {
   'content.approve': 'İçerik onaylandı',
   'content.reject': 'İçerik reddedildi',
   'content.test_publish': 'Deneme yayını yapıldı',
+  'content.publish': 'Yayın istendi',
+  'content.schedule': 'Yayın zamanlandı',
+  'content.publish_cancel': 'Yayın iptal edildi',
+  'content.publish_result': 'Yayın sonuçlandı',
+  'content.publish_check': 'Yayın sonucu denetlendi',
   'media.upload': 'Dosya yüklendi',
   'media.delete': 'Dosya silindi',
 }

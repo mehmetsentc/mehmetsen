@@ -1,19 +1,46 @@
 /**
- * Çalışma alanı içerik taslakları ve DENEME yayını (Faz 03 §17).
+ * Çalışma alanı içerikleri: taslak, onay ve DENEME yayını (Faz 03 §17, Faz 03.1 §14).
  *
  * Deneme yayını hiçbir platforma istek göndermez: hedef, izin, medya ve metin
- * kurallarını denetler, sonucu «deneme» olarak kaydeder. Gerçek müşteri yayını
- * Composer fazındadır (Faz 11) ve mevcut yayın defterini kullanacaktır; burada
- * ikinci bir yayın motoru kurulmaz.
+ * kurallarını denetler, sonucu «deneme» olarak kaydeder. Gerçek yayın publish.ts'tedir.
+ *
+ * Onay, içeriğin ÖZETİNE bağlıdır: metin, bağlantı, medya ya da hedef değişirse
+ * özet değişir ve eski onay kullanılamaz.
  */
+import { createHash, randomBytes } from 'node:crypto'
 import { Collections } from '@/lib/firebase/collections'
 import { parseSocialAccount, type SocialAccount, type SocialAccountPlatform } from '../accounts/types'
 import { writeWorkspaceAudit, type Db } from '../workspace/store'
+import { PROVIDERS, type CustomerPostKind } from '../providers/registry'
+import type { WorkspaceRole } from '../workspace/types'
 import { toStudioAccount } from './view'
 import { parseMedia, type WorkspaceMedia } from './media'
 
-export const CONTENT_STATUSES = ['draft', 'submitted', 'approved', 'rejected', 'test_published'] as const
+export const CONTENT_STATUSES = ['draft', 'submitted', 'approved', 'rejected', 'test_published', 'scheduled', 'publishing', 'published', 'partial', 'failed', 'uncertain', 'cancelled'] as const
 export type ContentStatus = (typeof CONTENT_STATUSES)[number]
+
+/** Platforma giden ya da gitmiş olabilecek içerik değiştirilemez. */
+export const LOCKED_STATUSES: readonly ContentStatus[] = ['publishing', 'published', 'partial', 'uncertain']
+
+export type TargetStatus = 'QUEUED' | 'PROCESSING' | 'PUBLISHED' | 'FAILED' | 'UNCERTAIN' | 'CANCELLED'
+/** Hedef hesabın son yayın durumu (gösterim). Doğrunun kaynağı yayın defteridir. */
+export interface ContentTarget {
+  platform: SocialAccountPlatform
+  label: string
+  status: TargetStatus
+  code: string | null
+  message: string | null
+  category: string | null
+  externalPostId: string | null
+  permalink: string | null
+  at: number
+}
+export interface ContentApproval {
+  id: string
+  by: string
+  at: number
+  hash: string
+}
 
 export interface TestTargetResult {
   accountId: string
@@ -26,13 +53,21 @@ export interface WorkspaceContent {
   id: string
   workspaceId: string
   text: string
+  /** Facebook / Threads bağlantı kartı. */
+  link: string | null
   mediaIds: string[]
   accountIds: string[]
   status: ContentStatus
   createdBy: string
+  /** Son düzenleyen: onay zorunluyken kendi içeriğini onaylayamaz (sahip hariç). */
+  updatedBy: string
   createdAt: number
   updatedAt: number
+  revision: number
   decidedBy: string | null
+  approval: ContentApproval | null
+  scheduledAt: number | null
+  targets: Record<string, ContentTarget>
   /** Son deneme. `simulated` her zaman true: platforma gönderilmedi. */
   test: { at: number; by: string; simulated: true; results: TestTargetResult[] } | null
 }
@@ -50,26 +85,56 @@ export function parseContent(id: string, raw: unknown): WorkspaceContent | null 
     id,
     workspaceId: r.workspaceId,
     text: r.text,
+    link: typeof r.link === 'string' ? r.link : null,
     mediaIds: strs(r.mediaIds),
     accountIds: strs(r.accountIds),
     status: r.status as ContentStatus,
     createdBy: r.createdBy,
+    updatedBy: typeof r.updatedBy === 'string' ? r.updatedBy : r.createdBy,
     createdAt: Number(r.createdAt) || 0,
     updatedAt: Number(r.updatedAt) || 0,
+    revision: Number(r.revision) || 1,
+    approval: r.approval && typeof r.approval === 'object' ? (r.approval as ContentApproval) : null,
+    scheduledAt: typeof r.scheduledAt === 'number' ? r.scheduledAt : null,
+    targets: r.targets && typeof r.targets === 'object' ? (r.targets as Record<string, ContentTarget>) : {},
     decidedBy: typeof r.decidedBy === 'string' ? r.decidedBy : null,
     test: r.test && typeof r.test === 'object' ? (r.test as WorkspaceContent['test']) : null,
   }
 }
 
+/** Onayın bağlandığı özet. */
+export function contentHash(c: Pick<WorkspaceContent, 'text' | 'link' | 'mediaIds' | 'accountIds'>): string {
+  return createHash('sha256').update(JSON.stringify([c.text, c.link, c.mediaIds, [...c.accountIds].sort()])).digest('hex')
+}
+export const approvalValid = (c: WorkspaceContent): boolean => !!c.approval && c.approval.hash === contentHash(c)
+
+function parseLink(v: unknown): string | null | undefined {
+  if (v === undefined || v === null || v === '') return null
+  if (typeof v !== 'string' || v.length > 2000) return undefined
+  try {
+    const u = new URL(v.trim())
+    return u.protocol === 'https:' && !u.username && !u.password ? u.toString() : undefined
+  } catch {
+    return undefined
+  }
+}
+
 const col = (db: Db) => db.collection(Collections.SOCIAL_WORKSPACE_CONTENT)
 
-async function accountsOf(db: Db, workspaceId: string, ids: string[]): Promise<SocialAccount[] | null> {
+export async function loadContent(db: Db, workspaceId: string, id: string): Promise<WorkspaceContent | null> {
+  if (!ID.test(id)) return null
+  const snap = await col(db).doc(id).get()
+  const c = snap.exists ? parseContent(snap.id, snap.data()) : null
+  return c && c.workspaceId === workspaceId ? c : null
+}
+
+export async function accountsOf(db: Db, workspaceId: string, ids: string[]): Promise<SocialAccount[] | null> {
   if (ids.length === 0) return []
   const snaps = (await db.getAll(...ids.map((id) => db.collection(Collections.SOCIAL_ACCOUNTS).doc(id)))) as Array<{ id: string; exists: boolean; data: () => unknown }>
   const rows = snaps.map((s) => (s.exists ? parseSocialAccount(s.id, s.data()) : null))
   return rows.every((a) => a && a.ownership.workspaceId === workspaceId) ? (rows as SocialAccount[]) : null
 }
-async function mediaOf(db: Db, workspaceId: string, ids: string[]): Promise<WorkspaceMedia[] | null> {
+export async function mediaOf(db: Db, workspaceId: string, ids: string[]): Promise<WorkspaceMedia[] | null> {
   if (ids.length === 0) return []
   const snaps = (await db.getAll(...ids.map((id) => db.collection(Collections.SOCIAL_WORKSPACE_MEDIA).doc(id)))) as Array<{ id: string; exists: boolean; data: () => unknown }>
   const rows = snaps.map((s) => (s.exists ? parseMedia(s.id, s.data()) : null))
@@ -94,9 +159,11 @@ export async function saveContent(
 ): Promise<{ ok: true; content: WorkspaceContent } | Err> {
   const text = typeof input.raw.text === 'string' ? input.raw.text.trim() : ''
   if (text.length > 5000) return fail(400, 'text_too_long', 'Metin en çok 5.000 karakter olabilir')
+  const link = parseLink(input.raw.link)
+  if (link === undefined) return fail(400, 'invalid_link', 'Bağlantı https:// ile başlayan geçerli bir adres olmalı')
   const mediaIds = [...new Set(strs(input.raw.mediaIds))].slice(0, 10)
   const accountIds = [...new Set(strs(input.raw.accountIds))].slice(0, 50)
-  if (!text && mediaIds.length === 0) return fail(400, 'empty', 'Metin yazın ya da medya ekleyin')
+  if (!text && !link && mediaIds.length === 0) return fail(400, 'empty', 'Metin yazın ya da medya ekleyin')
   if (mediaIds.some((i) => !ID.test(i)) || accountIds.some((i) => !ID.test(i) && !/^[a-z]+_[0-9A-Za-z_-]{1,64}$/.test(i))) return fail(404, 'not_found', 'Kayıt bulunamadı')
   if (!(await accountsOf(db, input.workspaceId, accountIds))) return fail(404, 'account_not_found', 'Hesap bulunamadı')
   if (!(await mediaOf(db, input.workspaceId, mediaIds))) return fail(404, 'media_not_found', 'Medya bulunamadı')
@@ -106,17 +173,25 @@ export async function saveContent(
     const snap = input.id ? await tx.get(ref) : null
     const prev = snap?.exists ? parseContent(snap.id, snap.data()) : null
     if (input.id && (!prev || prev.workspaceId !== input.workspaceId)) return fail(404, 'not_found', 'İçerik bulunamadı')
+    if (prev && LOCKED_STATUSES.includes(prev.status)) return fail(409, 'content_locked', 'Yayına giden içerik değiştirilemez; yeni bir içerik oluşturun')
     const doc = {
       workspaceId: input.workspaceId,
       text,
+      link,
       mediaIds,
       accountIds,
       // Düzenlenen içerik yeniden taslaktır: eski onay yeni metne taşınmaz.
       status: 'draft' as ContentStatus,
       createdBy: prev?.createdBy ?? input.actorUid,
       createdAt: prev?.createdAt ?? now,
+      updatedBy: input.actorUid,
       updatedAt: now,
+      // Kuyruktaki eski iş bu sayıyla eşleşmediği için çalışmadan iptal olur.
+      revision: (prev?.revision ?? 0) + 1,
       decidedBy: null,
+      approval: null,
+      scheduledAt: null,
+      targets: {},
       test: prev?.test ?? null,
     }
     if (prev) tx.update(ref, doc)
@@ -128,12 +203,12 @@ export async function saveContent(
 }
 
 const NEXT: Record<'submit' | 'approve' | 'reject', { from: ContentStatus[]; to: ContentStatus }> = {
-  submit: { from: ['draft', 'rejected'], to: 'submitted' },
+  submit: { from: ['draft', 'rejected', 'test_published', 'failed', 'cancelled'], to: 'submitted' },
   approve: { from: ['submitted'], to: 'approved' },
-  reject: { from: ['submitted', 'approved'], to: 'rejected' },
+  reject: { from: ['submitted', 'approved', 'scheduled', 'failed', 'cancelled'], to: 'rejected' },
 }
 
-export async function moveContent(db: Db, input: { workspaceId: string; actorUid: string; id: string; action: 'submit' | 'approve' | 'reject' }, now = Date.now()): Promise<{ ok: true; status: ContentStatus } | Err> {
+export async function moveContent(db: Db, input: { workspaceId: string; actorUid: string; id: string; action: 'submit' | 'approve' | 'reject'; role?: WorkspaceRole; requireApproval?: boolean }, now = Date.now()): Promise<{ ok: true; status: ContentStatus } | Err> {
   if (!ID.test(input.id)) return fail(404, 'not_found', 'İçerik bulunamadı')
   const ref = col(db).doc(input.id)
   const step = NEXT[input.action]
@@ -142,23 +217,44 @@ export async function moveContent(db: Db, input: { workspaceId: string; actorUid
     const c = snap.exists ? parseContent(snap.id, snap.data()) : null
     if (!c || c.workspaceId !== input.workspaceId) return fail(404, 'not_found', 'İçerik bulunamadı')
     if (!step.from.includes(c.status)) return fail(409, 'invalid_state', 'İçerik bu adım için uygun durumda değil')
-    tx.update(ref, { status: step.to, updatedAt: now, ...(input.action === 'submit' ? {} : { decidedBy: input.actorUid }) })
+    if (input.action === 'approve' && input.requireApproval && c.updatedBy === input.actorUid && input.role !== 'WORKSPACE_OWNER') return fail(403, 'self_approval', 'Kendi hazırladığınız içeriği onaylayamazsınız')
+    const approval = input.action === 'approve' ? { id: randomBytes(9).toString('hex'), by: input.actorUid, at: now, hash: contentHash(c) } : null
+    tx.update(ref, { status: step.to, updatedAt: now, approval, ...(input.action === 'submit' ? {} : { decidedBy: input.actorUid }) })
     return { ok: true as const, status: step.to }
   })
   if (r.ok) await writeWorkspaceAudit(db, { workspaceId: input.workspaceId, actorUid: input.actorUid, action: `content.${input.action}`, targetType: 'content', targetId: input.id }, now)
   return r
 }
 
-const TEXT_MAX: Record<SocialAccountPlatform, number> = { facebook: 63_206, instagram: 2200, threads: 500, tiktok: 2200, youtube: 5000 }
-const NAME: Record<SocialAccountPlatform, string> = { facebook: 'Facebook', instagram: 'Instagram', threads: 'Threads', tiktok: 'TikTok', youtube: 'YouTube' }
+export type PostParts = Pick<WorkspaceContent, 'text' | 'link'>
+export const postKind = (c: PostParts, media: WorkspaceMedia[]): CustomerPostKind => (media[0] ? (media[0].contentType.startsWith('video/') ? 'video' : 'image') : c.link ? 'link' : 'text')
+const KIND_TR: Record<CustomerPostKind, string> = { text: 'yalnız metin', link: 'bağlantı', image: 'görsel', video: 'video' }
 
-export function targetProblem(a: SocialAccount, text: string, media: WorkspaceMedia[], now: number): string | null {
+/** Threads sınırı: emojiler UTF-8 bayt sayısıyla ölçülür (platform belgesi). */
+export function threadsLength(text: string): number {
+  let n = 0
+  for (const ch of text) n += /\p{Extended_Pictographic}/u.test(ch) ? Buffer.byteLength(ch) : 1
+  return n
+}
+
+/** Bu hesap bu içeriği yayınlayabilir mi? Türler ve sınırlar yalnız Provider Registry'den okunur. */
+export function targetProblem(a: SocialAccount, c: PostParts, media: WorkspaceMedia[], now: number): string | null {
+  const { text } = c
+  const def = PROVIDERS[a.platform]
+  const spec = def.customerPublish
+  if (!spec) return def.customerPublishNote ?? `${def.name} yayını yok`
   const v = toStudioAccount(a, now)
   if (!v.publishReady) return v.connection === 'paused' ? 'Hesap duraklatılmış' : 'Hesap yayına hazır değil; yeniden bağlayın'
-  const video = media.some((m) => m.contentType.startsWith('video/'))
-  if ((a.platform === 'tiktok' || a.platform === 'youtube') && !video) return `${NAME[a.platform]} video ister`
-  if (a.platform === 'instagram' && media.length === 0) return 'Instagram görsel ya da video ister'
-  if (text.length > TEXT_MAX[a.platform]) return `${NAME[a.platform]} metin sınırı ${TEXT_MAX[a.platform]} karakter`
+  if (media.length > 1) return 'Şimdilik gönderi başına tek dosya desteklenir'
+  const kind = postKind(c, media)
+  if (!spec.kinds.includes(kind)) return a.platform === 'instagram' && !media.length ? 'Instagram görsel ya da video ister' : `${def.name} için ${KIND_TR[kind]} gönderisi desteklenmiyor`
+  if (media.length && c.link) return 'Bağlantı kartı ile dosya aynı gönderide kullanılamaz'
+  const m = media[0]
+  if (m && kind === 'image' && !spec.imageTypes.includes(m.contentType)) return `${def.name} bu görsel türünü kabul etmez; ${spec.imageTypes.includes('image/png') ? 'JPEG ya da PNG' : 'JPEG'} yükleyin`
+  if (m && kind === 'image' && m.size > spec.imageMaxBytes) return `${def.name} görsel sınırı ${Math.round(spec.imageMaxBytes / 1024 / 1024)} MB`
+  if ((a.platform === 'threads' ? threadsLength(text) : text.length) > spec.textMax) return `${def.name} metin sınırı ${spec.textMax.toLocaleString('tr-TR')} karakter`
+  if (a.platform === 'instagram' && (text.match(/#[\p{L}\p{N}_]+/gu)?.length ?? 0) > 30) return 'Instagram en çok 30 etiket kabul eder'
+  if (a.platform === 'threads' && new Set([...(text.match(/https?:\/\/\S+/g) ?? []), ...(c.link ? [c.link] : [])]).size > 5) return 'Threads en çok 5 bağlantı kabul eder'
   return null
 }
 
@@ -167,23 +263,24 @@ export async function testPublish(
   input: { workspaceId: string; actorUid: string; id: string; isTestWorkspace: boolean; requireApproval: boolean },
   now = Date.now(),
 ): Promise<{ ok: true; simulated: true; results: TestTargetResult[] } | Err> {
-  if (!input.isTestWorkspace) return fail(409, 'composer_not_released', 'Müşteri yayını henüz açılmadı')
+  if (!input.isTestWorkspace) return fail(409, 'composer_not_released', 'Deneme yayını yalnız test alanlarında kullanılır')
   if (!ID.test(input.id)) return fail(404, 'not_found', 'İçerik bulunamadı')
   const ref = col(db).doc(input.id)
   const snap = await ref.get()
   const c = snap.exists ? parseContent(snap.id, snap.data()) : null
   if (!c || c.workspaceId !== input.workspaceId) return fail(404, 'not_found', 'İçerik bulunamadı')
-  if (input.requireApproval && c.status !== 'approved') return fail(409, 'approval_required', 'Bu çalışma alanında yayın için onay gerekiyor')
+  if (LOCKED_STATUSES.includes(c.status) || c.status === 'scheduled') return fail(409, 'invalid_state', 'Yayına giden içerik denenemez')
+  if (input.requireApproval && !approvalValid(c)) return fail(409, 'approval_required', 'Bu çalışma alanında yayın için onay gerekiyor')
   if (c.accountIds.length === 0) return fail(400, 'no_target', 'En az bir hesap seçin')
   const [accounts, media] = await Promise.all([accountsOf(db, input.workspaceId, c.accountIds), mediaOf(db, input.workspaceId, c.mediaIds)])
   if (!accounts) return fail(404, 'account_not_found', 'Hesap bulunamadı')
   if (!media) return fail(404, 'media_not_found', 'Medya bulunamadı')
   const results: TestTargetResult[] = accounts.map((a) => {
-    const reason = targetProblem(a, c.text, media, now)
+    const reason = targetProblem(a, c, media, now)
     return { accountId: a.id, platform: a.platform, label: a.username ? `@${a.username}` : a.displayName, ok: !reason, reason }
   })
   const passed = results.every((r) => r.ok)
-  await ref.update({ status: passed ? 'test_published' : c.status, updatedAt: now, test: { at: now, by: input.actorUid, simulated: true, results } })
+  await ref.update({ status: passed && !input.requireApproval ? 'test_published' : c.status, updatedAt: now, test: { at: now, by: input.actorUid, simulated: true, results } })
   await writeWorkspaceAudit(db, { workspaceId: input.workspaceId, actorUid: input.actorUid, action: 'content.test_publish', targetType: 'content', targetId: c.id, detail: { simulated: true, ok: results.filter((r) => r.ok).length, failed: results.filter((r) => !r.ok).length } }, now)
   return { ok: true, simulated: true, results }
 }

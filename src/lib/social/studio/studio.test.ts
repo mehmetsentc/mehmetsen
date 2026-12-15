@@ -30,6 +30,7 @@ vi.mock('@/lib/firebase/admin', () => ({
 }))
 vi.mock('@/lib/cmsSecrets.server', () => ({ isSuperAdminEmailServer: () => false, getBootstrapAdminUids: () => [] }))
 
+import { signCmsSessionToken } from '@/lib/cmsSession'
 import { Collections } from '@/lib/firebase/collections'
 import { handleOAuthCallback } from '../accounts/connect/flows'
 import { createWorkspace, upsertBrand } from '../workspace/store'
@@ -72,6 +73,8 @@ const ENV: Record<string, string> = {
   SOCIAL_YT_CLIENT_ID: '4444444-abcdefgh12345678.apps.googleusercontent.com',
   SOCIAL_YT_CLIENT_SECRET: 'YT_CLIENT_SECRET_VALUE',
 }
+/** Yalnız bağlantı matrisi: beş platformun tamamı yapılandırılmış sayılır. */
+const OAUTH_ENV = { SOCIAL_IG_APP_ID: '2222222', SOCIAL_IG_APP_SECRET: 'IG_APP_SECRET_VALUE', SOCIAL_TIKTOK_CLIENT_KEY: 'awtestclientkey01', SOCIAL_TIKTOK_CLIENT_SECRET: 'TT_SECRET_VALUE' }
 const A = 'ws_test_a'
 const B = 'ws_test_b'
 const LIVE = 'ws_customer'
@@ -167,7 +170,7 @@ afterEach(() => {
   for (const [path, doc] of fs.store) for (const s of ['THQ_LONG', 'EAAG_PAGE_5001', 'EAAG_USER', 'GOOG_REFRESH', 'FB_APP_SECRET_VALUE']) expect(JSON.stringify(doc), path).not.toContain(s)
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
-  for (const k of [...Object.keys(ENV), 'SOCIAL_WORKSPACE_ONBOARDING']) delete process.env[k]
+  for (const k of [...Object.keys(ENV), ...Object.keys(OAUTH_ENV), 'SOCIAL_WORKSPACE_ONBOARDING']) delete process.env[k]
 })
 
 /** Her çalışma alanı uç noktası, yöntem ve gövdesiyle. */
@@ -381,6 +384,42 @@ describe('OAuth: müşteri akışı', () => {
     expect((await post(A)).status).toBe(200)
     expect((await post(A)).status).toBe(410)
     expect((await fs.collection(Collections.SOCIAL_ACCOUNTS).doc('facebook_5001').get()).data()!.ownership).toMatchObject({ workspaceId: A })
+  })
+  it.each(['facebook', 'instagram', 'threads', 'tiktok', 'youtube'])('regresyon matrisi: %s', async (p) => {
+    Object.assign(process.env, OAUTH_ENV)
+    const social = async (c: Promise<{ redirect: string }>) => res(await c).searchParams.get('social')
+    const at = (s: { state: string; cookie: string }, now: number) => handleOAuthCallback({ platform: p, params: new URLSearchParams({ state: s.state, code: 'CODE' }), cookieHeader: s.cookie, now })
+    // Dönüş adresi sunucudan gelir; istemcinin gönderdiği adres ve alan yok sayılır.
+    const s = await start({ provider: p, body: { redirectUri: 'https://evil.example/cb', redirect_uri: 'https://evil.example/cb', workspaceId: B } })
+    expect(s.status).toBe(200)
+    expect(s.url!.searchParams.get('redirect_uri')).toBe(`${ORIGIN}/api/admin/social/oauth/${p}/callback`)
+    expect(s.url!.toString()).not.toContain('evil.example')
+    expect(s.state.length).toBeGreaterThanOrEqual(32)
+    net = []
+    // çerezsiz · yanlış çerez · yanlış state · başka platform
+    expect(await social(cb({ ...s, cookie: '' }, p))).toBe('state_invalid')
+    expect(await social(cb({ ...(await start({ provider: p })), cookie: 'nh_social_oauth=yanlis' }, p))).toBe('state_invalid')
+    expect(await social(cb({ ...(await start({ provider: p })), state: 'x'.repeat(43) }, p))).toBe('state_invalid')
+    expect(await social(cb(await start({ provider: p }), p === 'threads' ? 'facebook' : 'threads'))).toBe('state_invalid')
+    // süresi geçmiş · başka kullanıcının oturumu
+    expect(await social(at(await start({ provider: p }), Date.now() + 11 * 60_000))).toBe('state_expired')
+    const other = await start({ provider: p })
+    const session = await signCmsSessionToken({ uid: 'ownerB', role: 'editor', exp: Math.floor(Date.now() / 1000) + 3600 })
+    expect(await social(cb({ ...other, cookie: `${other.cookie}; cms_session=${session}` }, p))).toBe('session_mismatch')
+    // üyeliği kaldırılan kişi · platformda iptal, sonra aynı state
+    const m = await start({ provider: p, uid: 'managerA' })
+    await member(A, 'managerA', 'SOCIAL_MEDIA_MANAGER', 'removed')
+    expect(await social(cb(m, p))).toBe('forbidden')
+    await member(A, 'managerA', 'SOCIAL_MEDIA_MANAGER')
+    const c = await start({ provider: p })
+    expect(await social(cb(c, p, { error: 'access_denied' }))).toBe('cancelled')
+    expect(await social(cb(c, p))).toBe('state_invalid')
+    // Hiçbir ret durumunda platforma kod gönderilmez ve hesap yazılmaz.
+    expect(net).toEqual([])
+    expect(fs.docs(Collections.SOCIAL_ACCOUNTS).map((d) => d.id).sort()).toEqual(['facebook_1002', 'facebook_9001', 'threads_1001', 'threads_2001'])
+    // Alan değişse de sonuç, akışın başlatıldığı alana aittir.
+    await member(B, 'ownerA', 'WORKSPACE_ADMIN')
+    expect(res(await cb(await start({ provider: p }), p, { error: 'access_denied' })).searchParams.get('ws')).toBe(A)
   })
   it('gerçek müşteri alanı, herkese açık bağlantı bayrağı kapalıyken hesap bağlayamaz', async () => {
     expect((await start({ ws: LIVE, uid: 'ownerL' })).j.code).toBe('public_onboarding_closed')

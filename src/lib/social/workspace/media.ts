@@ -17,6 +17,11 @@ import { randomBytes } from 'node:crypto'
 import { isWorkspaceIdShape } from './types'
 
 export const SIGNED_URL_TTL_MS = 5 * 60_000
+/**
+ * Yayın için platforma verilen adres: Meta dosyayı kapsayıcıyı işlerken çeker, beş dakika
+ * yetmeyebilir. Yalnız sunucu üretir; yanıta, deftere, günlüğe ya da denetim kaydına yazılmaz.
+ */
+export const PUBLISH_URL_TTL_MS = 60 * 60_000
 export const MAX_UPLOAD_BYTES = 200 * 1024 * 1024
 const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/quicktime'] as const
 

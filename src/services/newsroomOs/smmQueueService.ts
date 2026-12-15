@@ -28,7 +28,8 @@ export async function listSmmQueue(limit = 80): Promise<SmmQueueItem[]> {
   // an arbitrary (document-id ordered) subset, so the screen showed stale rows.
   // All writers store `createdAt` as epoch ms (number); single-field index is automatic.
   const snap = await col().orderBy('createdAt', 'desc').limit(Math.min(limit, 150)).get()
-  return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<SmmQueueItem, 'id'>) }))
+  // Müşteri yayın işleri aynı kuyruktadır ama haber merkezi ekranında görünmez.
+  return snap.docs.filter((d) => (d.data() as { kind?: string }).kind !== 'workspace_publish').map((d) => ({ id: d.id, ...(d.data() as Omit<SmmQueueItem, 'id'>) }))
 }
 
 export async function enqueueSmmItem(input: {

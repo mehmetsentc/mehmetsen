@@ -13,7 +13,10 @@ export interface PublishWindowStats {
   byPlatform: Record<string, Record<string, number>>
 }
 
-export function summarizePublishRecords(rows: Array<{ status?: unknown; platform?: unknown }>, since: number, capped: boolean): PublishWindowStats {
+/** Kurum sayaçlarına müşteri (çalışma alanı) yayınları girmez. */
+const corporate = (r: { workspaceId?: unknown }) => !r.workspaceId
+
+export function summarizePublishRecords(rows: Array<{ status?: unknown; platform?: unknown; workspaceId?: unknown }>, since: number, capped: boolean): PublishWindowStats {
   const byStatus: Record<string, number> = {}
   const byPlatform: Record<string, Record<string, number>> = {}
   for (const r of rows) {
@@ -31,10 +34,10 @@ export async function publishWindowStats(now: number, hours: number, cap = 3000)
   const snap = await getAdminFirestore()
     .collection(Collections.SOCIAL_PUBLISH_RECORDS)
     .where('updatedAt', '>=', since)
-    .select('status', 'platform')
+    .select('status', 'platform', 'workspaceId')
     .limit(cap)
     .get()
-  return summarizePublishRecords(snap.docs.map((d) => d.data()), since, snap.size >= cap)
+  return summarizePublishRecords(snap.docs.map((d) => d.data()).filter(corporate), since, snap.size >= cap)
 }
 
 const OVERVIEW_TTL_MS = 60_000
@@ -54,12 +57,12 @@ export async function publishOverviewStats(now: number, cap = 3000): Promise<{ g
     .collection(Collections.SOCIAL_PUBLISH_RECORDS)
     .where('updatedAt', '>=', weekSince)
     .orderBy('updatedAt', 'desc')
-    .select('status', 'platform', 'updatedAt')
+    .select('status', 'platform', 'updatedAt', 'workspaceId')
     .limit(cap)
     .get()
-  const rows = snap.docs.map((d) => d.data() as { status?: unknown; platform?: unknown; updatedAt?: unknown })
+  const rows = snap.docs.map((d) => d.data() as { status?: unknown; platform?: unknown; updatedAt?: unknown; workspaceId?: unknown }).filter(corporate)
   const day = rows.filter((r) => typeof r.updatedAt === 'number' && r.updatedAt >= daySince)
-  const capped = rows.length >= cap
+  const capped = snap.docs.length >= cap
   const value = {
     generatedAt: now,
     day: summarizePublishRecords(day, daySince, capped && day.length === rows.length),
