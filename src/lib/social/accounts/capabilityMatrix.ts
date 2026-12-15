@@ -64,8 +64,8 @@ export function accountCapabilities(a: AccountLike): CapabilityRow[] {
     {
       key: 'comments_read',
       label: CAPABILITY_LABEL.comments_read,
-      // YouTube: youtube.readonly bağlanırken zaten verilir (yorum dizileri dahil).
-      state: a.platform === 'youtube' ? (a.grantedPermissions ? 'granted' : 'unknown') : capability(a.grantedPermissions, inbox.read.length ? inbox.read : eng.comments),
+      // YouTube yorum dizileri youtube.force-ssl ister; youtube.readonly yetmez (K68).
+      state: capability(a.grantedPermissions, inbox.read.length ? inbox.read : eng.comments),
       missing: missingOf(a, inbox.read.length ? inbox.read : eng.comments),
     },
     { key: 'comments_reply', label: CAPABILITY_LABEL.comments_reply, state: capability(a.grantedPermissions, inbox.reply), missing: missingOf(a, inbox.reply) },

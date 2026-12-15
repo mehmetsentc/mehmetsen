@@ -59,7 +59,7 @@ beforeEach(() => {
     instagram_200: { id: 'instagram_200', platform: 'instagram', connectionMethod: 'instagram_login', status: 'active', displayName: 'NaHaber', username: 'nahaber_com', grantedPermissions: ['instagram_business_basic', 'instagram_business_content_publish', 'instagram_business_manage_insights', 'instagram_business_manage_comments'] },
     facebook_300: { id: 'facebook_300', platform: 'facebook', connectionMethod: 'facebook_login', status: 'active', displayName: 'Onyeditivi', username: null, grantedPermissions: ['pages_show_list', 'pages_read_engagement', 'pages_manage_posts'] },
     threads_400: { id: 'threads_400', platform: 'threads', connectionMethod: 'threads_oauth', status: 'active', displayName: 'Onyeditivi', username: 'onyeditivi', grantedPermissions: ['threads_basic', 'threads_content_publish', 'threads_manage_insights', 'threads_read_replies'] },
-    youtube_500: { id: 'youtube_500', platform: 'youtube', connectionMethod: 'google_oauth', status: 'active', displayName: 'NaHaber TV', username: null, grantedPermissions: [] },
+    youtube_500: { id: 'youtube_500', platform: 'youtube', connectionMethod: 'google_oauth', status: 'active', displayName: 'NaHaber TV', username: null, grantedPermissions: [YT_READ, YT_SSL] },
   }
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input))
@@ -82,13 +82,17 @@ async function publish(newsId: string, accountId: string, platform: string, form
 const tick = (now: number) => refreshDueEngagement(() => now, { deadline: now + 60_000 })
 const eng = (newsId: string) => fs.store.get(`socialEngagement/${newsId}`) as Record<string, any> | undefined
 
+const YT_READ = 'https://www.googleapis.com/auth/youtube.readonly'
+const YT_SSL = 'https://www.googleapis.com/auth/youtube.force-ssl'
+
 describe('model', () => {
   it('etkileşim izinleri yayın zorunluluğuna eklenmez (mevcut yayın etkilenmez)', () => {
     for (const m of ['instagram_login', 'facebook_login', 'threads_oauth'] as const) {
       const req = REQUIRED_PUBLISH_PERMISSIONS[m]
       for (const p of allEngagementScopes(m === 'instagram_login' ? 'instagram' : m === 'facebook_login' ? 'facebook' : 'threads', m)) expect(req).not.toContain(p)
     }
-    expect(allEngagementScopes('youtube', 'google_oauth')).toEqual([])
+    expect(allEngagementScopes('youtube', 'google_oauth')).toEqual([YT_SSL])
+    expect(REQUIRED_PUBLISH_PERMISSIONS.google_oauth).not.toContain(YT_SSL)
   })
 
   it('yenileme sıklığı yaşla azalır, 7 günde durur', () => {
@@ -173,6 +177,16 @@ describe('yayın → kuyruk → okuma', () => {
     expect(pub!.comments).toEqual([])
     expect(pub!.totals.views).toBe(2000)
     expect(JSON.stringify(pub)).not.toContain('accountId')
+  })
+
+  it('K68: YouTube yorum izni yoksa yorum uç noktası çağrılmaz, sayılar kalır, eksik izin bildirilir', async () => {
+    h.accounts.youtube_500!.grantedPermissions = [YT_READ]
+    routes = [[/youtube\/v3\/videos$/, () => ({ body: { items: [{ statistics: { viewCount: '10' } }] } })]]
+    await publish('n9', 'youtube_500', 'youtube', 'reel', 'vid9')
+    await tick(T0 + 31 * 60_000)
+    expect(calls.some((c) => c.endsWith('/commentThreads'))).toBe(false)
+    const target = Object.values(eng('n9')!.targets)[0]!
+    expect(target).toMatchObject({ state: 'partial', missing: [YT_SSL], metrics: { views: 10 } })
   })
 
   it('moderasyon: onaylanan görünür, reddedilen görünmez, platformda silinen kalkar; denetim kaydında metin yok', async () => {

@@ -96,7 +96,8 @@ export const ENGAGEMENT_SCOPES: Partial<Record<SocialConnectionMethod, { insight
 /** Instagram connected through Facebook Login uses the FB-Login permission names. */
 export function engagementScopesFor(platform: SocialAccountPlatform, method: SocialConnectionMethod): { insights: string[]; comments: string[] } {
   if (platform === 'instagram' && method === 'facebook_login') return { insights: ['instagram_manage_insights'], comments: ['instagram_manage_comments'] }
-  if (platform === 'youtube') return { insights: [], comments: [] } // youtube.readonly already covers statistics + comment threads
+  // Statistics: youtube.readonly (publish requirement). Comment threads: Google documents youtube.force-ssl only (K68).
+  if (platform === 'youtube') return { insights: [], comments: ['https://www.googleapis.com/auth/youtube.force-ssl'] }
   return ENGAGEMENT_SCOPES[method] ?? { insights: [], comments: [] }
 }
 

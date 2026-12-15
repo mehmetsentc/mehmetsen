@@ -11,7 +11,7 @@
  *                       comment texts — instagram_business_manage_comments (optional)
  *   Threads: views / likes / replies / reposts / quotes / shares — threads_manage_insights (optional)
  *            reply texts — threads_read_replies (optional)
- *   YouTube: statistics + comment threads — youtube.readonly (already granted)
+ *   YouTube: statistics — youtube.readonly; comment texts — youtube.force-ssl (optional)
  */
 import 'server-only'
 import { metaRequest, query, type MetaErrorInfo } from '../accounts/connect/metaHttp'
@@ -236,7 +236,7 @@ async function googleGet<T>(url: string, token: string): Promise<{ ok: true; dat
   }
 }
 
-async function youtube(t: Extract<PublishTarget, { platform: 'youtube' }>, videoId: string): Promise<FetchOutcome> {
+async function youtube(t: Extract<PublishTarget, { platform: 'youtube' }>, account: SocialAccount, videoId: string): Promise<FetchOutcome> {
   const id = encodeURIComponent(videoId)
   const s = await googleGet<{ items?: Array<{ statistics?: Record<string, unknown> }> }>(`${t.apiBase}/videos?part=statistics&id=${id}`, t.accessToken)
   if (!s.ok) {
@@ -254,6 +254,13 @@ async function youtube(t: Extract<PublishTarget, { platform: 'youtube' }>, video
   if (comments !== undefined) metrics.comments = comments
   let list: RawComment[] | null = null
   let complete = false
+  const watch = `https://www.youtube.com/watch?v=${videoId}`
+  const needed = engagementScopesFor('youtube', account.connectionMethod).comments
+  // Known missing scope → no pointless 403; statistics stay usable and the gap is reported.
+  if (scopeState(account.grantedPermissions, needed) === 'missing') {
+    return { metrics, permalink: watch, comments: null, commentsComplete: false, state: settle(metrics, needed, null), missing: needed, code: null }
+  }
+  const missing: string[] = []
   const c = await googleGet<{ items?: Array<{ id?: string; snippet?: { topLevelComment?: { snippet?: Record<string, unknown> } } }>; nextPageToken?: string }>(
     `${t.apiBase}/commentThreads?part=snippet&videoId=${id}&maxResults=${COMMENTS_PER_FETCH}&order=time&textFormat=plainText`,
     t.accessToken,
@@ -269,8 +276,10 @@ async function youtube(t: Extract<PublishTarget, { platform: 'youtube' }>, video
   } else if (c.reason === 'commentsDisabled') {
     list = []
     complete = true
+  } else if (c.reason === 'insufficientPermissions') {
+    missing.push(...needed)
   }
-  return { metrics, permalink: `https://www.youtube.com/watch?v=${videoId}`, comments: list, commentsComplete: complete, state: settle(metrics, [], null), missing: [], code: null }
+  return { metrics, permalink: watch, comments: list, commentsComplete: complete, state: settle(metrics, missing, null), missing, code: null }
 }
 
 export async function fetchEngagement(target: PublishTarget, account: SocialAccount, externalPostId: string): Promise<FetchOutcome> {
@@ -282,7 +291,7 @@ export async function fetchEngagement(target: PublishTarget, account: SocialAcco
     case 'threads':
       return threads(target, account, externalPostId)
     case 'youtube':
-      return youtube(target, externalPostId)
+      return youtube(target, account, externalPostId)
     case 'tiktok':
       // TIKTOK-1: no engagement read-back yet (needs video.list; not requested).
       return { metrics: {}, permalink: null, comments: [], commentsComplete: true, state: 'permission_missing', missing: ['video.list'], code: null }

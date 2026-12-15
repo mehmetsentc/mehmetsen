@@ -171,6 +171,25 @@ describe('handleVerifiedCallback — lifecycle (04A.1)', () => {
     delete process.env.SOCIAL_COMPLIANCE_ENFORCE
   })
 
+  it('Faz 04B #15: inceleme alanındaki silme talebi (varsayılan ayar) kurumsal ve başka müşteri hesaplarına dokunmaz', async () => {
+    seed('facebook_900000000000001', { platform: 'facebook', connectionMethod: 'facebook_login', externalId: '900000000000001', authorizedPlatformUserId: '31000000000000001', workspaceId: 'ws_review' })
+    seed('facebook_900000000000002', { platform: 'facebook', connectionMethod: 'facebook_login', externalId: '900000000000002', authorizedPlatformUserId: '31000000000000002', workspaceId: 'ws_other' })
+    const untouched = () => JSON.stringify([...fs().store.entries()].filter(([k]) => /^socialAccount/.test(k) && !k.endsWith('facebook_900000000000001')).sort(([a], [b]) => a.localeCompare(b)))
+    const before = untouched()
+    const r = await handleVerifiedCallback('facebook', 'data-deletion', '31000000000000001', nowS, now)
+    expect(r).toMatchObject({ status: 'connection_revoked', matched: 1 })
+    expect(fs().store.get('socialAccounts/facebook_900000000000001')).toMatchObject({ status: 'disabled' })
+    expect(fs().store.has('socialAccountSecrets/facebook_900000000000001')).toBe(false)
+    expect(untouched()).toBe(before)
+  })
+
+  it('Faz 04B: Facebook deauthorize varsayılan ayarda yalnız kaydeder; «silindi» denmez', async () => {
+    seed('facebook_900000000000001', { platform: 'facebook', connectionMethod: 'facebook_login', externalId: '900000000000001', authorizedPlatformUserId: '31000000000000001', workspaceId: 'ws_review' })
+    const r = await handleVerifiedCallback('facebook', 'deauthorize', '31000000000000001', nowS, now)
+    expect(r).toMatchObject({ status: 'pending_review', matched: 1 })
+    expect(fs().store.get('socialAccounts/facebook_900000000000001')).toMatchObject({ status: 'active' })
+  })
+
   it('default gate: unconfirmed protocol (Instagram) is recorded + matched, nothing changed', async () => {
     const r = await handleVerifiedCallback('instagram', 'deauthorize', '26000000000000001', nowS, now)
     expect(r).toMatchObject({ status: 'pending_review', matched: 1, duplicate: false })
