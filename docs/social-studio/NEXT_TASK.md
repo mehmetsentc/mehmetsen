@@ -1,5 +1,7 @@
 # Sonraki Görev
 
+**Sonraki yayına girecek (proje sahibi kararı, 15 Ara 2026):** K61 otomatik yenileme düzeltmesi. Özellik dalında hazır; tek başına yayınlanmayacak. Yayından sonra canlıda bir yönetici sayfası ve ana sayfa kontrol edilmeli.
+
 **Durum (15 Ara 2026, Faz 03):** READY WITH LIMITATIONS ([rapor](reports/PHASE-03.md)). Faz 04B otomatik başlatılmadı.
 
 Proje sahibinden beklenenler:
