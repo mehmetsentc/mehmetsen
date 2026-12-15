@@ -69,3 +69,38 @@ describe('garbled overlay / caption copy', () => {
     expect(isGarbledSocialCopy(short)).toBe(false)
   })
 })
+
+describe('binli sayılar (Kirazlı, 15 Ara 2026)', () => {
+  const title = 'Kirazlı altın madeninde 230 bin ağaç kesildi, çalışmalar sürüyor'
+  const body =
+    'ÇED raporunda 45 bin 650 ağaç kesimi öngörülüyordu. Sahada 230 bin 314 ağacın kesildiğini belirten Girgin, sürecin takipçisi olacaklarını söyledi.'
+  const spot =
+    'ÇED raporunda 45 bin 650 ağaç kesimi öngörülürken 230 bin 314 ağacın kesildiği belirtildi.'
+
+  it('doğru cümleye kelime eklemez', () => {
+    expect(repairSocialCopyAgainstSource(spot, title, '')).toBe(spot)
+    expect(repairSocialCopyAgainstSource(spot, title, body)).toBe(spot)
+  })
+
+  it('sayıyı bütün okur', () => {
+    const phrases = extractFactualPhrases(`${title}. ${body}`)
+    expect(phrases).toContain('230 bin ağaç kesildi')
+    expect(phrases.some((p) => p.startsWith('230 bin 314 ağacın'))).toBe(true)
+    expect(phrases.some((p) => /^(314|650)\s/.test(p))).toBe(false)
+  })
+
+  it('farklı kurulmuş cümleye dokunmaz', () => {
+    const t = 'Bölgede 230 bin ağaç yok edildi.'
+    expect(repairSocialCopyAgainstSource(t, title, body)).toBe(t)
+  })
+
+  it('büyük sayının içindeki küçük sayıyı eşleştirmez', () => {
+    const t = 'Toplam 45 bin 650 ağaç dikildi.'
+    expect(repairSocialCopyAgainstSource(t, 'Parkta 650 ağaç fidanı dikildi', '')).toBe(t)
+  })
+
+  it('binli sayıda gerçekten düşen kelimeyi geri koyar', () => {
+    expect(repairSocialCopyAgainstSource('12 bin 500 konut teslim edildi', '12 bin 500 konut sahibine teslim edildi', ''))
+      .toBe('12 bin 500 konut sahibine teslim edildi')
+  })
+})
