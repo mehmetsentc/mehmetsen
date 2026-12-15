@@ -1,6 +1,6 @@
 # Coolify build belleği — Faz 02 analizi (salt okuma)
 
-> 15 Ara 2026. **Hiçbir sunucu ayarı değiştirilmedi.**
+> 15 Ara 2026. Analiz salt okumaydı. Ardından onayla 8 GB swap eklendi: [SWAP_PLAN.md](SWAP_PLAN.md).
 
 ## Gözlem
 

@@ -4,7 +4,7 @@
 - Faz 02 kodu canlıda (`a0fc0141`, bayraklar kapalı). Sonuç: READY WITH LIMITATIONS ([rapor](reports/PHASE-02.md)).
 - Canlıya alınmadı; bayraklar kapalı. Faz 03 otomatik başlatılmadı.
 - Proje sahibinden beklenen kararlar:
-  1. Coolify derleme belleği: swap ya da sunucu dışı derleme (altyapı onayı).
+  1. Coolify derleme belleği: swap 12 GB yapıldı (15 Ara); sonraki yayında izlenecek. Kalıcı çözüm sunucu dışı derleme (altyapı onayı).
   2. Yedekleme karar paketi: PITR + günlük/haftalık yedek + bir izole geri yükleme provası ([plan](FIRESTORE_BACKUP_PLAN.md)). Ücretli.
   3. Kurumsal görünen ama adında marka olmayan 6 hesabın sahiplik teyidi ([liste](MIGRATION_DRY_RUN.md)).
   4. 1–3 tamamlanınca workspace migration Apply onayı (ayrı onay).

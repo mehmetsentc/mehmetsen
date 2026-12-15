@@ -1,7 +1,14 @@
 # Coolify sunucusuna 8 GB swap — uygulama planı
 
-> 15 Ara 2026. **Durum: hazırlandı, uygulanmadı.** Uygulama proje sahibinin onayına bağlı.
+> 15 Ara 2026. **Durum: proje sahibinin onayıyla uygulandı** (mevcut 4 GB yanına 8 GB). Derleme sırasındaki etkisi henüz ölçülmedi.
 > Betik: `scripts/ops/server-swap.sh`. Gerekçe: [BUILD_MEMORY_REPORT.md](BUILD_MEMORY_REPORT.md).
+
+## Uygulama sonucu (15 Ara 2026, 12:55 UTC)
+
+- `/swapfile` 4 GB (dokunulmadı) + `/swapfile-nahaber` 8 GB; ikisi de açık, öncelik -1. swappiness 10.
+- `/etc/fstab`: yalnız bir boş satır ve swap satırı eklendi; `findmnt --verify` 0 hata. Yeniden başlatma denenmedi.
+- Boş disk 93 GB. Kapsayıcılar yeniden başlamadı; site 200 (5/5 istek).
+- Betik sunucuda: `/root/server-swap.sh` (geri alma için).
 
 ## Sunucu kontrolü (15 Ara 2026, salt okuma)
 
@@ -13,7 +20,7 @@
 | swappiness | 60 |
 | Son OOM | 12:34:34 UTC, `node`, 3.47 GB RSS; sunucu geneli "Out of memory" |
 
-Sonuç: `apply` çalıştırılmadı. Plan swap olmadığı varsayımıyla yazılmıştı; varsayım yanlıştı. Derleme 4 GB swap varken düştü. Yeni öneri: mevcut dosyaya dokunmadan yanına 8 GB eklemek (toplam 12 GB), `ALLOW_EXISTING_SWAP=1 bash server-swap.sh apply`. Ayrı onay bekliyor. Derleme kapsayıcısı o anda listelenmediği için bellek sınırı görülemedi.
+Sonuç: bu ilk kontrolde `apply` çalıştırılmadı. Plan swap olmadığı varsayımıyla yazılmıştı; varsayım yanlıştı. Derleme 4 GB swap varken düştü. Yeni öneri: mevcut dosyaya dokunmadan yanına 8 GB eklemek (toplam 12 GB), `ALLOW_EXISTING_SWAP=1 bash server-swap.sh apply`. Ayrı onay alındı ve uygulandı. Derleme kapsayıcısı o anda listelenmediği için bellek sınırı görülemedi.
 
 ## Ne değişir
 
@@ -42,4 +49,4 @@ Betik şu durumlarda hiçbir şeyi değiştirmeden durur: başka swap varsa, bo�
 
 - Swap derlemeyi hızlandırmaz; bellek dolunca yavaşlatır ve canlı site de yavaşlayabilir. Kalıcı çözüm derlemeyi sunucu dışına almaktır.
 - Derleme kapsayıcısında ayrı bir bellek sınırı varsa swap tek başına yetmeyebilir. `check` bu sınırı gösterir.
-- Betik yalnız yerelde, sahte sistem komutlarıyla denendi (az disk, uygunsuz dosya sistemi, yarıda hata, tekrar çalıştırma, geri alma). Gerçek Linux sunucuda çalıştırılmadı.
+- Betik yalnız yerelde, sahte sistem komutlarıyla denendi (az disk, uygunsuz dosya sistemi, yarıda hata, tekrar çalıştırma, geri alma). Sonra gerçek sunucuda `check` ve `apply` çalıştırıldı; `rollback` sunucuda denenmedi.
