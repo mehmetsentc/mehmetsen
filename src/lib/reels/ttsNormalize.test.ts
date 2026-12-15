@@ -59,3 +59,18 @@ describe('PARTİ ADLARI ilk geçişte tam ad (10 Ara 2026)', () => {
     expect(toSpokenTurkish("CHP'de ve AKP'de")).toBe('Cumhuriyet Halk Partisinde ve Ak Partide.')
   })
 })
+
+describe('parti adı her geçişte (Gemini, 15 Ara 2026)', () => {
+  it('partyFullEvery: sonraki MHP geçişleri de tam adıyla gider', () => {
+    const s = "MHP Genel Başkanı Devlet Bahçeli açıklama yaptı. Bahçeli, MHP'nin tutumunu anlattı. MHP'li vekiller de katıldı."
+    const out = toSpokenTurkish(s, null, { partyFullEvery: true })
+    expect(out).not.toMatch(/MHP|Mehepe/)
+    expect(out).toContain('Milliyetçi Hareket Partisinin tutumunu')
+    expect(out).toContain('Milliyetçi Hareket Partili vekiller')
+  })
+  it('varsayılan: ilk geçiş açılır, sonrakiler kısaltma okunuşu', () => {
+    const out = toSpokenTurkish("CHP açıklama yaptı. CHP'ye tepki geldi.", null, {})
+    expect(out).toContain('Cumhuriyet Halk Partisi açıklama')
+    expect(out).not.toContain('Cumhuriyet Halk Partisine')
+  })
+})

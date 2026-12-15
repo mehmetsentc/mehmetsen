@@ -23,6 +23,7 @@ export const SPOKEN_SCRIPT_RULES = `SESLENDİRME YAZIMI (bu metin yapay zekâ se
 - SORU YOK: Retorik soru, soru biçimli giriş ya da kanca kurma ("Peki ne oldu?", "… ne gösteriyor?"). Kaynaktaki ara başlıkları (çoğu soru biçimlidir) okuma; bilgiyi düz haber cümlesiyle ver.
 - OKUNMAYACAKLAR: Araç plakası, telefon, kapı numarası, T.C. kimlik ve benzeri numaraları yazma ("16 S 6505 plakalı midibüs" değil "midibüs").
 - İÇ NOT YOK: "kaynak metin", "haber metni", "metinde", "verilen bilgilere göre bilgi sınırlı" gibi yazım sürecine ait ifadeler kullanma; izleyici yalnız haberi duyar.
+- KİŞİ, PARTİ, UNVAN YALNIZ METİNDEN: kişinin partisini ve unvanını yukarıdaki haberde yazdığı gibi kullan. Kendi bildiğin eski partiyi ya da unvanı ASLA yazma (kişi parti değiştirmiş olabilir: metin "Yeni Parti Genel Başkanı" diyorsa "CHP" yazma).
 - KURUM ADI: açılımı ve parantezli kısaltmayı birlikte yazma ("Cumhuriyet Halk Partisi (CHP)" değil). İlk geçişte açılımı yaz, sonra kısaltmayı kullan.
 - VURGU: Türkçede vurgu yüklemin hemen önündeki öğededir. En önemli bilgiyi (sayı, isim, sonuç) yüklemin hemen önüne koy: "Kazada 3 kişi yaralandı." Yüklemi cümlenin sonunda tut; devrik cümle kurma.
 - RİTİM: kısa ve orta cümleleri karıştır. Art arda cümleleri aynı kalıpla başlatma; "Öte yandan", "Ayrıca", "Bunun yanı sıra" tekrarı yok. Geçişi doğal sözle yap ("Bu sırada", "Ekipler daha sonra").

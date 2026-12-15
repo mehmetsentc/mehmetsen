@@ -96,7 +96,7 @@ export async function synthesizeReelVoiceEx(
   if (choice.gemini && key) {
     // Kısaltma tek Türkçe sözcük olarak gider («Cehepe»): «CHP» görünce Gemini açılımına başlayıp
     // («Cumhuriyet…») harflere dönüyordu; ayrık «Ce He Pe» ise İngilizce okunabiliyordu (10 Ara 2026)
-    const input = (await spokenTurkish(text)).slice(0, 1500)
+    const input = (await spokenTurkish(text, { partyFullEvery: true })).slice(0, 1500)
     let reservation: { month: string; usd: number } | null = null
     try {
       reservation = await reserveGeminiUsd(estimateGeminiUsd(input), choice.gemini.budgetUsd)
