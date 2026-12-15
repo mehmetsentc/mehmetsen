@@ -1,17 +1,8 @@
 # Firestore yedekleme planı (K41)
 
-> **UYGULANDI (15 Ara 2026, 13:02 UTC, proje sahibinin onayıyla).** Aşağıdaki "açılmadı" ifadeleri karar öncesine aittir.
+> **KAPALI (15 Ara 2026).** 13:02 UTC'de açıldı, proje sahibinin "ek maliyet çıkartma" talimatıyla 13:05 UTC'de tamamen geri alındı (PITR kapalı, yedek zamanlaması yok, yedek oluşmadı). PITR için en fazla 1 günlük ücret (≈ $0.1) yansıyabilir.
 >
-> | Ayar | Durum |
-> |---|---|
-> | PITR | Açık; saklama 7 gün (geçmiş 15 Ara 12:03 UTC'den birikiyor) |
-> | Günlük yedek | Açık, 7 gün saklama |
-> | Haftalık yedek | Açık, pazar (UTC), 8 hafta saklama |
-> | Ölçülen boyut (veri + indeks) | **19.04 GiB**, bölge `eur3` |
-> | Tahmini aylık maliyet | PITR ≈ $2.9 + günlük ≈ $4.0 + haftalık ≈ $4.6 = **≈ $11.4** (haftalık yedekler 8 haftada birikir) |
-> | Geri yükleme provası | **Yapılmadı**; ilk yedek bekleniyor. Tek seferlik ≈ $3.8 |
->
-> Tahmin, fiyatın saatlik olduğu varsayımına dayanır; `eur3` için ayrı fiyat doğrulanmadı. İlk faturada kontrol edilmeli. Migration kapısı için prova hâlâ gerekli.
+> Ölçülen boyut (veri + indeks): **19.04 GiB**, bölge `eur3`. Paket açılsaydı tahmin ≈ $11.4/ay, geri yükleme provası ≈ $3.8. Yeniden açmak ayrı ve açık ücret onayı ister.
 
 > Faz 01, 15 Ara 2026. **Plan belgesidir: hiçbir ayar değiştirilmedi.** Yedek zamanlaması ve PITR ücretli Firestore özellikleridir. Bu yüzden açılmaları proje sahibinin onayına bağlıdır (ana direktif: ücretli servis ve ayar değişikliği onaylıdır).
 

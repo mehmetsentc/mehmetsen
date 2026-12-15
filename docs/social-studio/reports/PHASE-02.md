@@ -1,7 +1,7 @@
 # FAZ 02 — Multi-Tenant Foundation & Workspace Security — Rapor
 
 > Tarih: 15 Ara 2026 · Dal: `claude/nahaber-social-studio-32cc1c` · Commit: bu raporu ekleyen commit (`git log -1 -- docs/social-studio/reports/PHASE-02.md`)
-> Canlı sürüm: `a0fc0141` (bayraklar kapalı). Production migration yapılmadı. Public OAuth kapalı. Firestore yedekleme onayla açıldı (§22). Faz 03 başlatılmadı.
+> Canlı sürüm: `a0fc0141` (bayraklar kapalı). Production migration yapılmadı. Public OAuth kapalı. Firestore yedekleme kapalı (§22). Faz 03 başlatılmadı.
 
 ## Nihai durum: **READY WITH LIMITATIONS**
 
@@ -37,7 +37,7 @@ Bu sınırlamalar giderilmeden dış müşteri onboarding'i ve public erişim a�
 | 19 | Legacy migration stratejisi | PASS |
 | 20 | Dry run sonucu | PASS |
 | 21 | Mevcut 65 hesabın durumu | PASS |
-| 22 | Backup ve PITR maliyetleri | PASS (açıldı; 19.04 GiB) |
+| 22 | Backup ve PITR maliyetleri | PASS (kapalı; 19.04 GiB) |
 | 23 | Restore planı | PASS (plan); prova BLOCKED (ücretli, onay) |
 | 24 | Coolify build memory analizi | PASS (analiz; ayar değiştirilmedi) |
 | 25 | API maliyet ve performans | PASS (sentetik) |
@@ -290,7 +290,7 @@ Fiyatlar resmî sayfalardan okundu (15 Ara 2026). Ayrıntı: [FIRESTORE_BACKUP_P
 
 Aylık tahmin (önerilen paket: PITR + günlük 7 gün + haftalık 8 hafta): veritabanı 5 GiB ise ≈ $3, 20 GiB ise ≈ $12. Tek bir izole geri yükleme provası $1–4.
 
-**Rapor sonrası (15 Ara, onayla):** PITR, günlük ve haftalık yedek açıldı. Ölçülen boyut 19.04 GiB, tahmin ≈ $11.4/ay. Fiyat tablosundaki birimin saatlik olup olmadığı sayfada açıkça yazmıyor; tahmin bu varsayımla yapıldı.
+**Rapor sonrası (15 Ara, onayla):** PITR ve yedek kısa süre açıldı, maliyet nedeniyle aynı gün kapatıldı (D-025). Ölçülen boyut 19.04 GiB, tahmin ≈ $11.4/ay. Fiyat tablosundaki birimin saatlik olup olmadığı sayfada açıkça yazmıyor; tahmin bu varsayımla yapıldı.
 
 ## 23. Restore planı — PASS (plan) / prova BLOCKED
 
@@ -298,7 +298,7 @@ Aylık tahmin (önerilen paket: PITR + günlük 7 gün + haftalık 8 hafta): ver
 - **RPO:** PITR ile dakika düzeyinde; yalnız günlük yedekle 24 saat.
 - **RTO hedefi:** 4 saat.
 - **Migration kapısı:** Apply için `--backup-verified` gerekir.
-- Prova onaylandı; ilk yedek oluşunca yapılacak.
+- Prova yapılmayacak: ek maliyet istenmiyor (D-025).
 
 ## 24. Coolify build memory analizi — PASS (analiz; ayar değiştirilmedi)
 
@@ -439,7 +439,7 @@ Kapalı kaldı. Tech Provider beyanı ve App Review gönderimi yapılmadı.
 
 ## 38. Kalan engeller
 
-- Geri yükleme provası (ilk yedek bekleniyor).
+- Yedek yok (maliyet kararı, D-025); migration Apply bu yüzden bekliyor.
 - Migration Apply onayı.
 - İzole E2E ortamı ve editör rolü testi.
 - CMS'siz Social Studio girişi (Faz 03).
@@ -448,7 +448,7 @@ Kapalı kaldı. Tech Provider beyanı ve App Review gönderimi yapılmadı.
 ## 39. Kullanıcı onayı gerektiren işlemler
 
 1. ~~Faz 02 kodunun bayrak kapalı olarak canlıya alınması.~~ Onaylandı ve yapıldı (§34). Yeni karar: derleme belleği için swap ya da sunucu dışı derleme (§24).
-2. ~~Firestore PITR, günlük ve haftalık yedek, izole geri yükleme provası (ücretli).~~ Onaylandı (D-024).
+2. ~~Firestore PITR, günlük ve haftalık yedek, izole geri yükleme provası (ücretli).~~ Açıldı, sonra maliyet nedeniyle geri alındı (D-025).
 3. ~~6 hesabın NaHaber'e ait olduğunun teyidi.~~ Alındı (D-024).
 4. Production workspace migration Apply.
 5. Bayrakların açılması (`SOCIAL_WORKSPACES_ENABLED`, `SOCIAL_WORKSPACE_ONBOARDING`).

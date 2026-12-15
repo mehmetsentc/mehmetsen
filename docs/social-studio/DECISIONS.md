@@ -64,3 +64,6 @@ Gerçek müşterilere e-posta gönderilmez. Bağlantı bir kez gösterilir; toke
 
 ## D-024 — Yedekleme paketi ve 6 hesabın sahipliği (15 Ara 2026, Kabul)
 Proje sahibi iki bekleyen kararı onayladı. (1) Firestore PITR, günlük (7 gün) ve haftalık (8 hafta) yedek açıldı. (2) Adında NaHaber markası olmayan 6 kurumsal hesap (Radyo Pegai Biga, TELEVOLE, Astroloji Tivi, Onyedi Tivi Threads, MAGAZİN TİVİ TikTok, "Haber | Türkiye'nin Gündemi" TikTok) NaHaber'e aittir; Apply sırasında `--owner-confirmed` ile verilir. Migration Apply bu onayın kapsamında değildir.
+
+## D-025 — Ek maliyet yok; yedekleme geri alındı (15 Ara 2026, Kabul)
+Proje sahibi ek maliyet istemiyor. D-024'ün (1). maddesi geçersizdir: PITR ve yedek zamanlamaları kapatıldı, ücretli geri yükleme provası yapılmayacak. Sonuç: workspace migration Apply bekler (doğrulanmış yedek şartı). Çalışma alanı `ownership`'ten türetildiği için mevcut sistem Apply olmadan çalışır.

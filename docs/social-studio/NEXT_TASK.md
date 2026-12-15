@@ -5,9 +5,8 @@
 - Faz 03 otomatik başlatılmadı.
 - Proje sahibinden beklenen kararlar:
   1. Coolify derleme belleği: swap 12 GB yapıldı (15 Ara); sonraki yayında izlenecek. Kalıcı çözüm sunucu dışı derleme (altyapı onayı).
-  2. Yedekleme açıldı, 6 hesap teyit edildi (D-024). Sıradaki iş: ilk yedek oluşunca izole geri yükleme provası ([plan](FIRESTORE_BACKUP_PLAN.md)).
-  3. Prova geçince workspace migration Apply onayı (ayrı onay).
-  5. İzole E2E ortamı: emülatör + test Postgres + test CMS kullanıcıları. Editör rolü testi bunu bekliyor.
+  2. Yedekleme kapalı, ek maliyet istenmiyor (D-025). 6 hesap teyit edildi (D-024). Migration Apply bekliyor; sistem onsuz çalışır.
+  3. İzole E2E ortamı: emülatör + test Postgres + test CMS kullanıcıları. Editör rolü testi bunu bekliyor.
 
 **Durum (15 Ara 2026):**
 - Faz 01 kodu hazır: `b1c18c4` (özellik dalı). Sonuç: READY WITH LIMITATIONS ([rapor](reports/PHASE-01.md)).
