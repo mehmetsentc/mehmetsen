@@ -1,13 +1,13 @@
 # FAZ 02 — Multi-Tenant Foundation & Workspace Security — Rapor
 
 > Tarih: 15 Ara 2026 · Dal: `claude/nahaber-social-studio-32cc1c` · Commit: bu raporu ekleyen commit (`git log -1 -- docs/social-studio/reports/PHASE-02.md`)
-> Canlı sürüm değişmedi (`c9ecbf8`). Production migration yapılmadı. Public OAuth kapalı. Ücretli hizmet açılmadı. Faz 03 başlatılmadı.
+> Canlı sürüm: `a0fc0141` (bayraklar kapalı). Production migration yapılmadı. Public OAuth kapalı. Ücretli hizmet açılmadı. Faz 03 başlatılmadı.
 
 ## Nihai durum: **READY WITH LIMITATIONS**
 
 Altyapı kodda hazır, bayrak arkasında ve test edildi. 24 çapraz kiracı senaryosunun 24'ü de PASS. Sınırlamalar:
 
-- Canlıya alınmadı (deploy onayı bekleniyor).
+- Canlıda, ama bayraklar kapalı. Derleme ilk denemede sunucu belleği yetmediği için düştü (§24, §34).
 - Production migration Apply yapılmadı (yedek ve onay bekleniyor).
 - Rol bazlı tarayıcı E2E yapılamadı (izole ortam yok).
 - Müşteri ve reviewer kullanıcıları için CMS'siz giriş yok (Faz 03).
@@ -20,7 +20,7 @@ Bu sınırlamalar giderilmeden dış müşteri onboarding'i ve public erişim a�
 | 2 | Multi-tenant mimarisi | PASS |
 | 3 | Workspace veri modeli | PASS |
 | 4 | Mevcut veri kaynakları | PASS |
-| 5 | Workspace yönetim ekranı | PASS (kod + tip denetimi); tarayıcıda NOT TESTED |
+| 5 | Workspace yönetim ekranı | PASS (canlıda bayrak kapalı görünüm); bayrak açık ekranlar NOT TESTED |
 | 6 | Role-based access control | PASS |
 | 7 | Platform Super Admin sınırları | PASS |
 | 8 | Server-side authorization | PASS |
@@ -49,7 +49,7 @@ Bu sınırlamalar giderilmeden dış müşteri onboarding'i ve public erişim a�
 | 31 | Build ve TypeScript | PASS |
 | 32 | Unit / integration testleri | PASS |
 | 33 | E2E testleri | NOT TESTED |
-| 34 | Deployment durumu | BLOCKED (onay bekliyor) |
+| 34 | Deployment durumu | PASS (`a0fc0141`, bayraklar kapalı) |
 | 35 | Production migration durumu | BLOCKED (onay + yedek) |
 | 36 | Public OAuth durumu | PASS (kapalı kaldı) |
 | 37 | Güvenlik riskleri | PASS (listelendi) |
@@ -103,7 +103,7 @@ Bütün sosyal veriler Firestore'da; Postgres'te kullanıcılar ve yayıncı üy
 
 Media Studio'nun kendi `workspaceId` alanı ayrı bir kavramdır; ona dokunulmadı.
 
-## 5. Workspace yönetim ekranı — PASS (tarayıcıda NOT TESTED)
+## 5. Workspace yönetim ekranı — PASS (bayrak açık ekranlar NOT TESTED)
 
 `/admin/social/workspace` sayfası (`WorkspaceCenter.tsx`) şunları içerir:
 
@@ -118,7 +118,7 @@ Diğer eklemeler:
 - Menüye "Çalışma Alanları" eklendi; Ekip sayfası güncellendi.
 - Yıkıcı işlemler iki adımlıdır; tarayıcı onay penceresi kullanılmaz.
 
-Tip denetimi temiz. Ekran tarayıcıda açılmadı (§27).
+Tip denetimi temiz. Canlıda yalnız bayrak kapalı görünüm, süper admin oturumuyla açıldı (§34). Üye, davet, marka, güvenlik ve denetim sekmeleri tarayıcıda denenmedi (§27).
 
 ## 6. Role-based access control — PASS
 
@@ -348,7 +348,7 @@ Rol mantığı sunucu ve route testleriyle doğrulandı; bu, tarayıcı testinin
 
 ## 28. Önceki ve sonraki ekran görüntüleri — NOT TESTED
 
-Ekran canlıda değil ve yerelde çalıştırılmadı (§27). Faz 01 ekran görüntüleri: `docs/social-studio/evidence/`.
+Canlı kontrolde ekranlar görüldü (§34), ama depoya ekran görüntüsü eklenmedi. Bayrak açık ekranlar çalıştırılmadı (§27). Faz 01 ekran görüntüleri: `docs/social-studio/evidence/`.
 
 ## 29. Değiştirilen dosyalar — PASS
 
@@ -374,7 +374,7 @@ Ekran canlıda değil ve yerelde çalıştırılmadı (§27). Faz 01 ekran gör�
 
 - Dal: `claude/nahaber-social-studio-32cc1c`.
 - Commit: bu raporu ekleyen commit (`git log -1 -- docs/social-studio/reports/PHASE-02.md`).
-- Push: yalnız özellik dalına. Canlı dala push yapılmadı.
+- Özellik commit'i `80d8fb9`; canlı dal birleşimi `a0fc0141`. Onayla canlı dala fast-forward gönderildi (force push yok).
 
 ## 31. Build ve TypeScript sonucu — PASS
 
@@ -399,9 +399,21 @@ Ekran canlıda değil ve yerelde çalıştırılmadı (§27). Faz 01 ekran gör�
 
 Bkz. §27.
 
-## 34. Deployment durumu — BLOCKED (onay bekliyor)
+## 34. Deployment durumu — PASS
 
-Canlı sürüm `c9ecbf8` olarak kaldı. Kod geriye uyumlu, migration gerektirmiyor ve bayrak kapalı; bu yüzden güvenle canlıya alınabilir. Ancak CLAUDE.md gereği canlı dala push açık deploy onayı ister. Onay gelince tek commit ile canlıya alınır, sonra Coolify Deployments ve `/admin/social/accounts` salt okunur kontrol edilir.
+Proje sahibinin onayıyla 15 Ara 2026'da canlıya alındı. Canlı commit: `a0fc0141` (Faz 02 + canlı daldaki `91c324c` birleşimi). Bayraklar kapalı, migration yok.
+
+| Adım | Sonuç |
+|---|---|
+| Birleşik kod, push öncesi | build exit 0 (434/434); 1474 test PASS, 6 bilinen FAIL, 6 skip; TypeScript 7 bilinen hata |
+| 1. Coolify derlemesi (webhook, 15:31) | FAIL, 2 dk 54 sn: `Killed … cannot allocate memory` |
+| 2. Coolify derlemesi (elle, aynı commit, 15:36) | PASS, 6 dk 12 sn |
+| Site erişimi | Derleme düşerken tek bir istek yanıtsız kaldı (15:34:22); diğer ölçümler 200 |
+| Yeni API uçları, girişsiz ve geçersiz token | 9 GET ucunda 401; yalnız yazma kabul eden `settings` ve `support` GET'e 405 |
+| `/admin/social/workspace` (süper admin, salt okuma) | Açılıyor; bayrağın kapalı olduğunu gösteriyor, NaHaber alanı salt okunur |
+| `/admin/social/accounts` (süper admin, salt okuma) | 65 hesap, 65 yayına hazır, 0 işlem gerekli |
+
+Canlıda yazma uçları (POST/PATCH/DELETE) denenmedi; yetkileri route testleriyle doğrulandı. `/api/health` yanıtından sürüm okunmadı; canlı commit Coolify'dan okundu.
 
 ## 35. Production migration durumu — BLOCKED
 
@@ -427,7 +439,6 @@ Kapalı kaldı. Tech Provider beyanı ve App Review gönderimi yapılmadı.
 
 ## 38. Kalan engeller
 
-- Deploy onayı.
 - Yedek ve PITR kararı (ücretli).
 - 6 hesabın teyidi.
 - Migration Apply onayı.
@@ -437,7 +448,7 @@ Kapalı kaldı. Tech Provider beyanı ve App Review gönderimi yapılmadı.
 
 ## 39. Kullanıcı onayı gerektiren işlemler
 
-1. Faz 02 kodunun bayrak kapalı olarak canlıya alınması.
+1. ~~Faz 02 kodunun bayrak kapalı olarak canlıya alınması.~~ Onaylandı ve yapıldı (§34). Yeni karar: derleme belleği için swap ya da sunucu dışı derleme (§24).
 2. Firestore PITR, günlük ve haftalık yedek, izole geri yükleme provası (ücretli).
 3. 6 hesabın NaHaber'e ait olduğunun teyidi.
 4. Production workspace migration Apply.

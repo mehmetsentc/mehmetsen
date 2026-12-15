@@ -1,6 +1,6 @@
 # Social Studio — Değişiklik Günlüğü
 
-## 2026-12-15 — Faz 02 (Multi-Tenant Foundation) — özellik dalı, canlıya alınmadı
+## 2026-12-15 — Faz 02 (Multi-Tenant Foundation) — canlıda `a0fc0141`, bayraklar kapalı
 
 - Workspace modeli, 8 rol / 31 izin, merkezi koruma, 13 API ucu, `/admin/social/workspace` ve davet kabul sayfası.
 - Mevcut yollarda izolasyon: hesap erişimi, liste, OAuth, işçi, planlı paylaşım, webhook ve gelen kutusu, yorumlar, AI taslak, uyum, platform istatistiği.

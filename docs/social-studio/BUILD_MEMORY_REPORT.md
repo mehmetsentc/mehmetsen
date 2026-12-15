@@ -5,7 +5,7 @@
 ## Gözlem
 
 - **Coolify (salt okunur):** Tek sunucu var ("localhost", Hetzner CPX32, 8 GB sınıfı). Coolify'ın kendisi, 3 kaynak ve derlemeler aynı makinede çalışıyor. Sunucu metrikleri kapalı olduğu için bellek grafiği yok.
-- **Geçmiş:** 14 Ara'da `e3d8bfb`, 15 Ara'da `c9ecbf8` derlemesinin ilk denemesi `next build` sırasında exit 137 ("Killed") ile düştü. İkisi de yeniden denemede geçti.
+- **Geçmiş:** 14 Ara'da `e3d8bfb`, 15 Ara'da `c9ecbf8` derlemesinin ilk denemesi `next build` sırasında exit 137 ("Killed") ile düştü. İkisi de yeniden denemede geçti. 15 Ara'da `a0fc0141` (Faz 02) aynı nedenle düştü (`Killed … cannot allocate memory`, tip denetimi adımında) ve yeniden denemede geçti.
 
 ## Ölçüm (yerel, Faz 02 kodu)
 

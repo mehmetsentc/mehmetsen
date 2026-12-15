@@ -5,7 +5,7 @@
 >
 > **Faz 00.1 (lokal, canlıda değil):** Graph API v25.0, güçlendirilmiş BYO Facebook OAuth state, cron sırrı yalnız başlıkta.
 
-> **Faz 02 (15 Ara 2026, özellik dalı, canlıda değil):**
+> **Faz 02 (15 Ara 2026, canlıda `a0fc0141`, bayraklar kapalı):**
 > - Çok kiracılı workspace altyapısı kodda; bayraklar kapalı.
 > - Canlı dry run: 65 hesabın 65'i kanıtla NaHaber kurumsal alanına eşleşti; karantina yok; 6 hesap sahip teyidi bekliyor.
 > - Migration Apply yapılmadı.
