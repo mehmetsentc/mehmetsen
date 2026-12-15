@@ -1,4 +1,4 @@
-# Sunucu dışı derleme — Faz 03 hazırlığı
+# Sunucu dışı derleme — Faz 03 / 03.1 hazırlığı
 
 **Durum: hazır, canlıya bağlı değil.** Coolify bugünkü gibi kendi sunucusunda derler. Geçiş, dağıtım mimarisi değişikliği olduğu için ayrı onay ister.
 
@@ -55,3 +55,20 @@ Derleme ve testler ~10–20 dk sürer. Depo özel yapılırsa ayda kabaca 100 ko
 
 - İmaj sürümü: önceki digest'i seç ve yeniden başlat; derleme gerekmez.
 - Mimari: alan adını eski kaynağa geri al. Eski derleme yolu silinmez.
+
+## Faz 03.1 güncellemesi (15 Ara 2026)
+
+İmaj gönderimi ayrı iş akışına taşındı (`image-publish.yml`: yalnız elle, yalnız depo özelken). Doğrulama hattı artık yazma yetkisi ve gizli değer kullanmaz. Geçiş ayrıntısı: [CONTAINER_REGISTRY_PLAN.md](CONTAINER_REGISTRY_PLAN.md).
+
+| İş | Ne yapar | Süre |
+|---|---|---|
+| `secrets` | İzlenen dosyalarda anahtar taraması | 20 sn |
+| `test` | Kilit dosyasından kurulum, tip denetimi, sosyal testler | 2 dk |
+| `browser` | Production derlemesi, kural emülatörü 19, tarayıcı 20 + 13 + 5 | 6,5 dk |
+| `image` | Docker derlemesi, `deploy/ci/image.sh check`, bağımlılık dökümü | 6 dk |
+
+Eylemler commit kimliğiyle, gitleaks ve syft sürüm + özetle sabitlendi.
+
+**PASS.** `7ee4f97`, [koşu 49595274394](https://github.com/mehmetsentc/mehmetsen/actions/runs/49595274394). İmaj 499 MB, `node` kullanıcısı. Denetlenenler: anahtar yok, sürüm = commit, durağan dosya, 404/401 davranışı (bayrak kapalı ve açık), Canvas, FFmpeg, ortam denetimi, sağlık denetimi. Boşta bellek ~690 MB. Önceki koşu, denetimin yanlış beklentisi (404 yerine 401) yüzünden düştü; uygulama davranışı doğruydu.
+
+**NOT TESTED:** GHCR'a gönderim, özetle geri çekme, Coolify'ın imajı çalıştırması, gerçek açık yapılandırmayla imaj, yük altında bellek.

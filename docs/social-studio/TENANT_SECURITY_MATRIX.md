@@ -43,3 +43,14 @@ Her satır: tehdit → kontrol → kanıt (test). Testler: `src/lib/social/works
 | 32 | İzleyicinin rolünü yükseltmesi | 403, kayıt değişmez | E2E 12 |
 | 33 | İnceleyici süresi dolunca erişim | Üyelik süresi her istekte okunur | E2E 17 |
 | 34 | Giriş sonrası dış siteye yönlendirme | `sanitizeReturnPath` ters eğik çizgi ve denetim karakterini reddeder | p3.test |
+
+## Faz 03.1 ekleri
+
+| # | Tehdit | Kontrol | Test |
+|---|---|---|---|
+| 35 | Başka alanın hesabı ya da medyasıyla yayın | İstekte, iş başında ve yayından hemen önce sahiplik | publish.test S01, S02, S15; E2E yayın 10 |
+| 36 | Onayı atlama ya da eski onayı kullanma | Onay içerik özetine bağlı | S04, S05, S16; E2E yayın 3–4 |
+| 37 | Yetkisi alınan kişinin bekleyen işi | Çalışma anında üyelik okunur | S06 |
+| 38 | Çift gönderi | Deterministik iş kimliği + defterde tek hak | S10, S11; E2E yayın 7 |
+| 39 | Müşteri kaydının kurum ekranına karışması | Liste, sayaç ve etkileşim kuyruğu ayrımı | S19 |
+| 40 | İmzalı medya adresinin sızması | Yalnız bellekte; 60 dk | S13; E2E yayın 12 |

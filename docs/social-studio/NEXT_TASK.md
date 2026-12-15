@@ -1,5 +1,16 @@
 # Sonraki Görev
 
+**Durum (15 Ara 2026, Faz 03.1):** READY WITH LIMITATIONS ([rapor](reports/PHASE-03.1.md)). Canlıya alınmadı. Faz 04B otomatik başlatılmadı.
+
+Proje sahibinden beklenenler:
+1. S-03: mobil imza parolasını değiştirmek ([plan](SECRET_ROTATION_PLAN.md)).
+2. S-02: Apple portalında eski sertifikayı kontrol etmek.
+3. Deponun özele alınması kararı; önce Coolify ve Railway yetkisi ([plan](PRIVATE_REPOSITORY_MIGRATION.md)).
+4. Faz 03.1 + K61 yayını (bayraklar kapalı).
+5. Faz 04B için: test Facebook Sayfası, Instagram ve Threads hesapları; Tech Provider beyanı.
+
+Birleştirmeden önce: yerel imza dosyaları depodan çıkarıldığı için ana klasörde silinecek. Kullanılıyorsa önce depo dışına kopyalanmalı.
+
 **Sonraki yayına girecek (proje sahibi kararı, 15 Ara 2026):** K61 otomatik yenileme düzeltmesi. Özellik dalında hazır; tek başına yayınlanmayacak. Yayından sonra canlıda bir yönetici sayfası ve ana sayfa kontrol edilmeli.
 
 **Durum (15 Ara 2026, Faz 03):** READY WITH LIMITATIONS ([rapor](reports/PHASE-03.md)). Faz 04B otomatik başlatılmadı.

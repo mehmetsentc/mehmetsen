@@ -52,3 +52,14 @@ CMS'siz giriş engeli kalktı: inceleyici `/social-studio` üzerinden yalnız ke
 | Gerçek yayın | BLOCKED | Faz 11 ya da 04B kararı |
 
 **App Review için önemli:** Meta, izinlerin gerçek kullanımını görmek ister. Deneme yayını `*_content_publish` ve `pages_manage_posts` kaydı için yeterli değildir.
+
+## Faz 03.1 durumu (15 Ara 2026)
+
+"Gerçek yayın" satırı artık **kodda hazır**: inceleyici kendi test alanında Facebook, Instagram ve Threads'e yayınlayabilir. Taklit platformla PASS; gerçek Meta hesabıyla NOT TESTED. Production'da reviewer hesabı açılmadı, kimlik bilgisi gönderilmedi.
+
+Açılış sırası (her adım ayrı onay):
+1. Reviewer'a ait olmayan, müşteri olmayan test Facebook Sayfası, Instagram profesyonel hesabı ve Threads profili.
+2. Canlıda `SOCIAL_WORKSPACES_ENABLED` ve `SOCIAL_WORKSPACE_PUBLISHING` açılır. `SOCIAL_WORKSPACE_ONBOARDING` **kapalı kalır**: yalnız test alanları yayınlayabilir.
+3. Süreli reviewer alanı ve CMS rolü olmayan kullanıcı.
+4. Üç platformda birer gerçek deneme gönderisi; ekran kaydı.
+5. Kimlik bilgisi yalnız App Review formuna girilir.

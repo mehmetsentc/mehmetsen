@@ -161,3 +161,35 @@ Yedi izin değişmedi. **Başvuru gönderilmedi, ekran kaydı hazırlanmadı.** 
 3. Production'da bayrak ve reviewer alanı (onay ister).
 4. Tech Provider beyanı (proje sahibi).
 5. Gerçek akışla ekran kaydı.
+
+---
+
+## Faz 03.1 — yayın akışıyla güncelleme (15 Ara 2026)
+
+**Başvuru gönderilmedi, ekran kaydı yapılmadı.** Aşağıdaki adımlar önceki "Reviewer test steps" bölümlerinin yerine geçer. Akış taklit platformla doğrulandı; gerçek Meta hesabıyla NOT TESTED olduğu için hiçbir yayın izni hazır sayılmaz.
+
+### Reviewer test steps (EN)
+
+1. Open https://www.nahaber.com/social-studio and sign in with the test account from the "Test credentials" field.
+2. Open "Hesap Merkezi" (Account Center), click "Hesap bağla" (Connect account), choose Facebook, Instagram or Threads and complete the official Meta dialog. For Facebook, select the Page.
+3. Open "Kreatif Stüdyo" (Creative Studio) and upload a JPEG image.
+4. Open "İçerik Oluştur" (Create content), write a text, select the image and the connected accounts, then click "Taslağı kaydet" (Save draft).
+5. Open "Yayın Kuyruğu" (Publishing queue), click "Yayınla" (Publish) and confirm with "Şimdi yayınla" (Publish now).
+6. Each account shows its own result. Click "Gönderiyi aç" (Open post) to see the post on the platform.
+
+### İzin → ekran → kayıt senaryosu
+
+| İzin | Ekran | Kayıtta gösterilecek | Durum |
+|---|---|---|---|
+| pages_show_list | Sayfa seçimi | Meta penceresi → sayfa listesi → seçim | Gerçek akış kaydı eksik |
+| pages_read_engagement | Hesap ayrıntısı; yayın sonrası gönderinin okunması | Sonuç satırı ve bağlantı | Gerekçe metni düzeltilmeli (aşağıda) |
+| pages_manage_posts | Yayın Kuyruğu | Metin + görsel gönder → Sayfada aç | NOT TESTED (gerçek) |
+| instagram_business_basic | Hesap Merkezi | Giriş → hesap adı ve durumu | Gerçek akış kaydı eksik |
+| instagram_business_content_publish | Yayın Kuyruğu | Görsel gönder → Instagram'da aç | NOT TESTED (gerçek) |
+| threads_basic | Hesap Merkezi | Giriş → profil adı ve durumu | Gerçek akış kaydı eksik |
+| threads_content_publish | Yayın Kuyruğu | Metin gönder → Threads'te aç | NOT TESTED (gerçek) |
+
+### Gerekçelerde düzeltilecekler
+
+- "Carousel" ve Facebook/Threads videosu **yazılmamalı**: müşteri panelinde yok.
+- `pages_read_engagement`: müşteri panelinde etkileşim özeti yok. Doğru gerekçe: *used to read back a post published through NaHaber to confirm that it is live and show its link*.

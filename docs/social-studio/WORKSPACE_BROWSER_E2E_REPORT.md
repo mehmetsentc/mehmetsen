@@ -66,3 +66,9 @@ cd tests/social-studio-e2e && npm ci && node --test --test-force-exit studio.e2e
 ```
 
 Ekran görüntüleri: [evidence/phase-03](evidence/phase-03).
+
+## Faz 03.1 — yayın akışı
+
+`publish.e2e.mjs`: **13/13**, yerelde ve GitHub Actions'ta. Önceki 20 test de geçiyor. **Platformlar taklittir**; gerçek gönderi oluşmadı. Gerçek Safari: NOT TESTED.
+
+Kapsam: üç hesabı bağlama, medya, içerik, onay, yayın, başarı, ret, belirsiz ve çözümü, sekme kapanması, zamanlama ve iptal, izleyici, başka alanın hesabı ve medyası, inceleme alanı, mobil genişlik, sızıntı taraması, bayrak kapalı. Görüntüler: [evidence/phase-03.1](evidence/phase-03.1).

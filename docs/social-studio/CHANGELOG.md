@@ -3,6 +3,10 @@
 ## Yayın bekleyen
 
 - K61: yayın geçişinde eski sürümü açık kalan sayfa bir kez kendiliğinden yenilenir (tüm site).
+- Faz 03.1 — müşteri yayın geçidi (Facebook, Instagram, Threads): onay, zamanlama, iptal, belirsizi denetleme. `SOCIAL_WORKSPACE_PUBLISHING` kapalı.
+- Faz 03.1 — anahtar dosyaları depodan çıkarıldı; commit kancası ve CI taraması.
+- Faz 03.1 — CI: sabitlenmiş eylemler, tarayıcı testleri, imaj içerik ve açılış denetimi, bağımlılık dökümü.
+- Düzeltme: yayın açıkken test alanı şeridi "hiçbir platforma gönderilmez" demiyor.
 
 ## 2026-12-15 — Faz 03 (Universal Account Center & Customer Social Studio) — canlıda `6df4750`, bayraklar kapalı
 

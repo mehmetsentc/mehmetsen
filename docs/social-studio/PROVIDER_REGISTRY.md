@@ -1,4 +1,4 @@
-# Platform kaydı — Faz 03
+# Platform kaydı — Faz 03 / 03.1
 
 - `src/lib/social/providers/registry.ts`: 7 platform, 15 yetenek, OAuth yöntemleri. Saf veri; istemci de kullanır.
 - `status.ts`: onay ve ortam durumları (kaynak + tarih).
@@ -48,3 +48,14 @@ Instagram'ın iki yöntemi ayrı kayıttır. Birleşik giriş Faz 06'da ekleninc
 2. Servis yazıldığında `adapters.ts` bağlantısı.
 3. `status.ts` alanları, kaynak ve tarihle.
 4. `studio.test.ts` kayıt tutarlılığı testi eksik alanı yakalar.
+
+## Müşteri yayını (Faz 03.1)
+
+Yukarıdaki matriste "Yayın: Var / Sınırlı" kurumsal motoru da kapsar. Müşterinin gönderebildiği türleri `customerPublish` alanı belirler; denetim, arayüz ve adaptör aynı alanı okur.
+
+| Platform | Türler | Görsel | Metin sınırı |
+|---|---|---|---|
+| Facebook | metin, bağlantı, görsel | JPEG, PNG ≤ 8 MB | 63.206 |
+| Instagram | görsel, Reels | JPEG ≤ 8 MB | 2.200 |
+| Threads | metin, bağlantı, görsel | JPEG, PNG ≤ 8 MB | 500 (emoji bayt sayılır) |
+| WhatsApp, TikTok, X, YouTube | yok (`customerPublishNote` nedeni söyler) | — | — |

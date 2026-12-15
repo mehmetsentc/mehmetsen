@@ -70,3 +70,9 @@
 - Giriş sonrası yönlendirmede dış siteye kaçış (`/\\alan`) kapatıldı.
 - Müşteri medyası: içerikten tür denetimi, özel nesne, 5 dk bağlantı.
 - Deponun görünürlüğü ve geçmişindeki anahtar dosyaları: K54. Ayrıntı proje sahibine doğrudan iletildi; bu depo herkese açık olduğu için burada yazılmaz.
+
+## Faz 03.1
+
+- Depo ve anahtar güvenliği: [REPOSITORY_SECURITY_REPORT](REPOSITORY_SECURITY_REPORT.md), [envanter](SECRET_EXPOSURE_INVENTORY.md), [değiştirme planı](SECRET_ROTATION_PLAN.md).
+- Müşteri yayını: [CUSTOMER_PUBLISHING_SECURITY](CUSTOMER_PUBLISHING_SECURITY.md).
+- CI eylemleri commit kimliğiyle, araçlar sürüm ve özetle sabitlendi. Hat gizli değer kullanmaz.

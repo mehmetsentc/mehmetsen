@@ -85,3 +85,18 @@ Google'da açıldı. Meta ve TikTok'ta resmî destek doğrulanmadan gönderilmez
 
 ## D-031 — CI dosyaları kök dizinde değil (15 Ara 2026, Kabul)
 Kökte Dockerfile bulunması Coolify'ın yapı türünü etkileyebilir. Hat yalnız `ci/**` dalında ya da elle çalışır.
+
+## D-032 — Müşteri yayını mevcut motora bağlandı, bayrakla kapalı (15 Ara 2026, Kabul — Faz 03.1 direktifi)
+D-027'nin yerine geçer. Aynı kuyruk ve defter; müşteri işleri ayrı zaman alanlarıyla kurumsal sorgulardan ayrılır. Yeni bayrak: `SOCIAL_WORKSPACE_PUBLISHING`.
+
+## D-033 — "Yayınlandı" yalnız geri okumayla (15 Ara 2026, Kabul)
+Platformun başarılı yanıtı yetmez; gönderi geri okunamazsa sonuç belirsizdir ve yeniden gönderilmez.
+
+## D-034 — Onay içerik özetine bağlı, kendi içeriğini onaylama yok (15 Ara 2026, Kabul)
+Onay zorunluyken son düzenleyen onaylayamaz. Tek kişilik alanlar kilitlenmesin diye alan sahibi istisnadır.
+
+## D-035 — İmaj yalnız özel kayıt deposuna (15 Ara 2026, Kabul)
+Derleme çıktısı kaynak kod ve derlemeye özel anahtar içerir. Depo herkese açıkken gönderim iş akışı çalışmaz.
+
+## D-036 — Depo belgelerinde sızıntının yeri yazılmaz (15 Ara 2026, Kabul)
+Depo herkese açık; dosya adı ve commit yalnız proje sahibine verilir.
