@@ -1,4 +1,5 @@
 import { getTemplateDefault, getTemplatePreset } from './templatePresetStore'
+import { guardPartyTitles } from '@/services/newsroom/partyTitleGuard'
 import { isVideoEffectId, videoEffect } from '@/lib/edit/videoEffects'
 import { fillFromPreset } from './templatePresets'
 import { resolveVoiceTone, toneForNews, structureForNews, type VoiceToneId } from './voiceTones'
@@ -442,7 +443,9 @@ export async function planReel(src: ReelSource, opts: ReelBuildOptions = {}, one
   return {
     style: dir.style,
     persona,
-    voiceText: dir.voiceText,
+    // PARTİ / UNVAN (15 Ara 2026): yazar model «Yeni Parti Genel Başkanı Özgür Özel»i kendi eski bilgisiyle
+    // «CHP Genel Başkanı» yapıyordu; kişinin partisi haberde yazdığı gibi kalır.
+    voiceText: dir.source === 'studio' ? dir.voiceText : guardPartyTitles(`${src.headline}\n${src.summary}\n${src.body ?? ''}`, { v: dir.voiceText }).fields.v ?? dir.voiceText,
     editor: dir.source,
     intro,
     outro,

@@ -83,6 +83,7 @@ import {
   recordStoryInLibrary,
 } from '@/services/newsroom/dedupe/storyLibraryService'
 import { factChecker } from '@/services/newsroom/factChecker'
+import { guardPartyTitles } from '@/services/newsroom/partyTitleGuard'
 import { geoEngine, extractCityFromText, hasExplicitPlaceEvidence, resolveEventCountryFromText } from '@/services/newsroom/geoEngine'
 import { resolveSourceContentGeo, sourceGeoOverride } from '@/lib/geo/sourceContentGeo'
 import { resolveCountryFromText } from '@/constants/countries'
@@ -1260,6 +1261,31 @@ export async function processNewsroomArticle(
       }
     }
 
+    // PARTİ / UNVAN (15 Ara 2026): kişiye kaynağın gövdesindeki parti yazılır; kaynak çelişkiliyse onaya düşer.
+    const partyGuard = guardPartyTitles(
+      `${workingInput.originalTitle ?? ''}\n${workingInput.originalContent || workingInput.originalSummary || ''}`,
+      {
+        title: rewritten.title,
+        spot: (rewritten as AiRewriteResult).spot,
+        summary: rewritten.summary,
+        description: rewritten.description,
+        seoTitle: rewritten.seoTitle,
+        seoDescription: rewritten.seoDescription,
+      },
+    )
+    if (partyGuard.changes.length) {
+      const f = partyGuard.fields
+      rewritten.title = f.title ?? rewritten.title
+      ;(rewritten as AiRewriteResult).spot = f.spot ?? (rewritten as AiRewriteResult).spot
+      rewritten.summary = f.summary ?? rewritten.summary
+      rewritten.description = f.description ?? rewritten.description
+      rewritten.seoTitle = f.seoTitle ?? rewritten.seoTitle
+      rewritten.seoDescription = f.seoDescription ?? rewritten.seoDescription
+      console.warn(
+        `[newsroom/pipeline] parti/unvan kaynağa göre düzeltildi: ${partyGuard.changes.map((c) => `${c.name}: ${c.from}→${c.to}`).join('; ').slice(0, 200)}`
+      )
+    }
+
     const factCheck = await factChecker.check(
       {
         sourceLabel: workingInput.sourceLabel,
@@ -1271,6 +1297,7 @@ export async function processNewsroomArticle(
       },
       { heuristicOnly: editorApproved }
     )
+    if (partyGuard.conflicts.length && !factCheck.flags.includes('party_conflict')) factCheck.flags.push('party_conflict')
 
     if (isCmsFeatureEnabled('aiNewsroomEnabled')) {
       void recordPipelineStageTask({
@@ -2008,7 +2035,8 @@ export async function processNewsroomArticle(
       factCheck.confidenceScore < 35 ||
       factCheck.flags.includes('speculation') ||
       factCheck.flags.includes('title_mismatch') ||
-      factCheck.flags.includes('unsupported_claims')
+      factCheck.flags.includes('unsupported_claims') ||
+      factCheck.flags.includes('party_conflict')
 
     // ── YAYINLAMA KARARI ─────────────────────────────────────────────────────────
     // Gate keeper 'draft' kararı → ham içerik / kalite sorunu → taslağa al

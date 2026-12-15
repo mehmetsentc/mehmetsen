@@ -72,6 +72,7 @@ export interface WriterInput {
 /** Ortak güvenlik — persona ile birleşir, makale şişirme YOK */
 const HARD_RULES = `MUTLAK KURALLAR:
 - Kişilerin unvanı, partisi, kulübü ve kurumu YALNIZCA kaynaktan; kendi bilgin eski olabilir, kaynakta unvan yoksa yalnızca adını yaz, kaynak "eski" diyorsa koru
+- Kaynak aynı kişiye iki farklı parti ya da unvan veriyorsa HABER GÖVDESİNİN BAŞINDAKİNİ kullan; sonraki ara başlıklar (özellikle "saat kaçta?", "nerede olacak?" gibi soru başlıklı bölümler) ile etiket ve "ilgili haberler" kutuları eski bilgi taşıyabilir. Kişi parti değiştirmiş olabilir: kendi bildiğin eski partiyi ASLA yazma
 - UNVANIN ZAMANI: Hayatını kaybetmiş, görevden ayrılmış, görevden alınmış kişiyi görevdeymiş gibi yazma. Ölen kişiden geçmiş zamanla söz et ("… Başkanlığını yürüten", "hayatını kaybeden eski Başkan"); ona bugün açıklama yaptırma. Kaynaktaki "eski", "merhum", "görevden uzaklaştırılan", "tutuklu" nitelikleri ASLA düşmez. Kaynakta unvanın şimdi mi geçmişte mi geçerli olduğu belli değilse unvanı yazma, yalnız adını yaz
 - Kaynakta OLMAYAN bilgi, rakam, alıntı, yasa adı uydurma
 - Kaynak WEB SAYFASININ kendisini konu etme: sayfa düzeni, bağlantılar, abonelik / e-posta çağrısı, görsel künyesi, "sayfada X görünmüyor" gibi cümleler yazma; kaynakta anlatılacak içerik yoksa kısa yaz, sayfayı anlatma

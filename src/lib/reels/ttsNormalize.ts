@@ -280,6 +280,11 @@ export type SpokenOptions = {
    * `pronunciationPrompt` notuyla söylenir.
    */
   keepAcronyms?: boolean
+  /**
+   * Parti kısaltması (CHP, MHP, HDP, AKP) her geçişte tam adıyla söylenir. Gemini sesi
+   * «Mehepenin»i yarıda açıp «Milliyetçi MHP» diyordu (15 Ara 2026).
+   */
+  partyFullEvery?: boolean
 }
 
 /**
@@ -357,23 +362,27 @@ export function spokenAges(text: string): string {
   return t
 }
 
-export function expandFirstParty(text: string): string {
+/**
+ * `every` (15 Ara 2026): Gemini sesi metinde kalan «MHP'nin»i de yarıda açıp harflere dönüyordu
+ * («Milliyetçi MHP»). Bu seslere kısaltma hiç gitmez; partinin her geçişi tam adıyla söylenir.
+ */
+export function expandFirstParty(text: string, every = false): string {
   const done = new Set<string>()
   // açılımı metinde zaten geçen parti tekrar tam ada açılmaz
-  for (const [k, v] of Object.entries(PARTY_FULL)) if (text.includes(v.stem.slice(0, -1))) done.add(k)
+  if (!every) for (const [k, v] of Object.entries(PARTY_FULL)) if (text.includes(v.stem.slice(0, -1))) done.add(k)
   return text.replace(/(?<![\p{L}])(CHP|MHP|HDP|AKP)(?:['’](\p{L}+))?(?![\p{L}])/gu, (m, w: string, suf: string | undefined) => {
     if (done.has(w)) return m
     const p = PARTY_FULL[w]!
     const out = partyWithSuffix(p.stem, p.poss, suf ?? '')
     if (!out) return m
-    done.add(w)
+    if (!every) done.add(w)
     return out
   })
 }
 
 export function toSpokenTurkish(input: string, lexicon?: SpokenLexicon | null, opts: SpokenOptions = {}): string {
   // Ölüm / intihar dili seslendirmede asla söylenmez (kullanıcı kararı 26.11.2026).
-  let t = ` ${applyLexicon(expandFirstParty(spokenAges(dropParenAcronyms(neutralizeSocialText(input)))), lexicon)} `
+  let t = ` ${applyLexicon(expandFirstParty(spokenAges(dropParenAcronyms(neutralizeSocialText(input))), !!opts.partyFullEvery), lexicon)} `
   // 1. noise the voice must not read
   t = t
     .replace(/https?:\/\/\S+|www\.\S+/g, ' ')
