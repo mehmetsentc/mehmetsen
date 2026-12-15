@@ -1,5 +1,7 @@
 # Anahtar değiştirme planı — Faz 03.1
 
+**Ertelendi:** proje sahibi 15 Ara 2026'da S-02 ve S-03 için şu anda işlem istemedi. Risk açık kalır.
+
 **Hiçbir anahtar değiştirilmedi.** İki işlem de proje sahibinin onayını ve kendi oturumunu gerektirir. Yeni değerler sohbete, belgeye ya da depoya yazılmaz.
 
 ## S-03 — Mobil imza deposu parolası
