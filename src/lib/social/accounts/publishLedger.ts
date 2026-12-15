@@ -63,6 +63,11 @@ export interface LedgerRecord {
   providerRequestId?: string | null
   verifiedAt?: number | null
   errorCategory?: string | null
+  /** Silme isteği platforma gitti (sonuç henüz doğrulanmamış olabilir). */
+  removeSentAt?: number | null
+  /** Gönderinin silindiği platformdan geri okunarak doğrulandı. */
+  removedAt?: number | null
+  removedBy?: string | null
 }
 
 /** Müşteri yayınının deftere yazılan bağı. Metin, medya adresi ya da anahtar içermez. */
@@ -285,6 +290,18 @@ export async function markVerified(input: { recordId: string; workspaceId: strin
     const d = snap.exists ? (snap.data() as LedgerRecord) : null
     if (!d || d.workspaceId !== input.workspaceId || d.status !== 'succeeded' || d.externalPostId !== input.externalPostId) return false
     tx.update(ref, { verifiedAt: input.now, permalink: input.permalink, updatedAt: input.now })
+    return true
+  })
+}
+
+/** Yayınlanmış müşteri gönderisinin silinmesini işler. Durum `succeeded` kalır: aynı içerik yeniden gönderilmez. */
+export async function noteRemoval(input: { recordId: string; workspaceId: string; externalPostId: string; patch: Pick<LedgerRecord, 'removeSentAt' | 'removedAt' | 'removedBy'>; now: number }): Promise<boolean> {
+  const ref = col().doc(input.recordId)
+  return getAdminFirestore().runTransaction(async (tx) => {
+    const snap = await tx.get(ref)
+    const d = snap.exists ? (snap.data() as LedgerRecord) : null
+    if (!d || d.workspaceId !== input.workspaceId || d.status !== 'succeeded' || d.externalPostId !== input.externalPostId) return false
+    tx.update(ref, { ...input.patch, updatedAt: input.now })
     return true
   })
 }

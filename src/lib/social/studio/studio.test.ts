@@ -470,6 +470,17 @@ describe('medya izolasyonu (K51)', () => {
     expect((await media.POST(req({ method: 'POST', body: {} }), ctx(A))).status).toBe(411)
     expect((await media.POST(req({ method: 'POST', body: {}, headers: { 'content-length': '99999999' } }), ctx(A))).status).toBe(413)
   })
+  it('görsel ölçüsü dosyadan okunur; EXIF yönü uygulanır; bozuk görselde boş kalır', async () => {
+    const { default: sharp } = await import('sharp')
+    const img = sharp({ create: { width: 80, height: 60, channels: 3, background: '#123' } }).jpeg()
+    const ok = (b: Buffer) => up(Uint8Array.from(b), 'ownerA', 'a.jpg').then(body)
+    expect((await ok(await img.clone().toBuffer())).media).toMatchObject({ width: 80, height: 60 })
+    expect((await ok(await img.clone().withMetadata({ orientation: 6 }).toBuffer())).media).toMatchObject({ width: 60, height: 80 })
+    expect((await body(await up(PNG))).media).toMatchObject({ width: null, height: null })
+  })
+  it('saat dilimi yalnız geçerli IANA adı olabilir', async () => {
+    for (const [timezone, want] of [['Europe/Berlin', 200], ['Mars/Olympus', 400], ['../etc', 400], [3, 400]] as const) expect((await settings.PATCH(req({ method: 'PATCH', body: { timezone } }), ctx(A))).status, String(timezone)).toBe(want)
+  })
   it('kayıttaki anahtar başka alanı gösteriyorsa dosya yok sayılır', async () => {
     await fs.collection(Collections.SOCIAL_WORKSPACE_MEDIA).doc('abcdefgh1234').set({ workspaceId: A, key: `workspaces/${B}/media/abcdefgh1234/x.png`, contentType: 'image/png', fileName: 'x.png' })
     expect((await mediaItem.GET(req(), ctx(A, { assetId: 'abcdefgh1234' }))).status).toBe(404)

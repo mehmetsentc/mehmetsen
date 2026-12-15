@@ -73,6 +73,22 @@ export interface CustomerPublishSpec {
   imageTypes: readonly string[]
   imageMaxBytes: number
   textMax: number
+  /** En / boy sınırı (platform belgesi). Yoksa belgelenmiş sınır yok. */
+  imageRatio?: { min: number; max: number; label: string }
+  /** Yayınlanmış gönderide yapılabilenler. Neden, desteklenmiyorsa kullanıcıya gösterilir. */
+  manage: { edit: PostActionSpec; remove: PostActionSpec }
+}
+/** `kinds`: işlemin desteklendiği türler; boşsa platform ya da alınan izin bunu vermiyor. */
+export interface PostActionSpec {
+  kinds: readonly CustomerPostKind[]
+  note?: string
+}
+export type PostAction = 'edit' | 'remove'
+
+/** null = yapılabilir; metin = neden yapılamadığı. Arayüz ve sunucu aynı kaynağı kullanır. */
+export function postActionProblem(id: ProviderId, action: PostAction, kind: CustomerPostKind): string | null {
+  const s = PROVIDERS[id].customerPublish?.manage[action]
+  return s?.kinds.includes(kind) ? null : (s?.note ?? `${PROVIDERS[id].name} bu işlemi desteklemiyor`)
 }
 
 export interface ProviderDefinition {
@@ -109,7 +125,10 @@ const connected = {
 export const PROVIDERS: Record<ProviderId, ProviderDefinition> = {
   facebook: {
     id: 'facebook',
-    customerPublish: { kinds: ['text', 'link', 'image'], imageTypes: ['image/jpeg', 'image/png'], imageMaxBytes: 8 * MB, textMax: 63_206 },
+    customerPublish: { kinds: ['text', 'link', 'image'], imageTypes: ['image/jpeg', 'image/png'], imageMaxBytes: 8 * MB, textMax: 63_206, manage: {
+      edit: { kinds: ['text', 'link'], note: 'Facebook, fotoğraflı gönderinin metnini API ile düzenlemeyi belgelemiyor; gönderiyi Facebook’ta düzenleyin' },
+      remove: { kinds: ['text', 'link', 'image'] },
+    } },
     name: 'Facebook',
     accountPlatform: 'facebook',
     accountNoun: 'Sayfa',
@@ -128,7 +147,10 @@ export const PROVIDERS: Record<ProviderId, ProviderDefinition> = {
   },
   instagram: {
     id: 'instagram',
-    customerPublish: { kinds: ['image', 'video'], imageTypes: ['image/jpeg'], imageMaxBytes: 8 * MB, textMax: 2200 },
+    customerPublish: { kinds: ['image', 'video'], imageTypes: ['image/jpeg'], imageMaxBytes: 8 * MB, textMax: 2200, imageRatio: { min: 0.8, max: 1.91, label: '4:5 ile 1,91:1 arası' }, manage: {
+      edit: { kinds: [], note: 'Instagram, yayınlanmış gönderinin metnini API ile değiştirmeye izin vermiyor; Instagram’da düzenleyin' },
+      remove: { kinds: [], note: 'Instagram ile girişte API’den silme belgelenmemiş; gönderiyi Instagram’da silin' },
+    } },
     name: 'Instagram',
     accountPlatform: 'instagram',
     accountNoun: 'Profesyonel hesap',
@@ -150,7 +172,10 @@ export const PROVIDERS: Record<ProviderId, ProviderDefinition> = {
   },
   threads: {
     id: 'threads',
-    customerPublish: { kinds: ['text', 'link', 'image'], imageTypes: ['image/jpeg', 'image/png'], imageMaxBytes: 8 * MB, textMax: 500 },
+    customerPublish: { kinds: ['text', 'link', 'image'], imageTypes: ['image/jpeg', 'image/png'], imageMaxBytes: 8 * MB, textMax: 500, imageRatio: { min: 0.1, max: 10, label: 'en çok 10:1' }, manage: {
+      edit: { kinds: [], note: 'Threads API’sinde düzenleme yok; Threads’te düzenleyin' },
+      remove: { kinds: [], note: 'Silme için ayrı bir Threads izni gerekir ve bu izin istenmiyor; Threads’te silin' },
+    } },
     name: 'Threads',
     accountPlatform: 'threads',
     accountNoun: 'Profil',

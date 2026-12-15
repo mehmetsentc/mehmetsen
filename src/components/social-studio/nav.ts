@@ -3,7 +3,7 @@
  * «Yakında» işaretiyle durur, sayfası ne zaman geleceğini söyler.
  * Görünürlük yalnız kolaylıktır; yetki her istekte sunucuda denetlenir.
  */
-import { BarChart3, Building2, CalendarDays, Images, Inbox, LayoutDashboard, ListChecks, MessagesSquare, PenSquare, Settings, Share2, Users, type LucideIcon } from 'lucide-react'
+import { BarChart3, Building2, CalendarDays, Images, Inbox, LayoutDashboard, ListChecks, MessagesSquare, Newspaper, PenSquare, Settings, Share2, Users, type LucideIcon } from 'lucide-react'
 import type { WorkspacePermission } from '@/lib/social/workspace/permissions'
 
 export interface StudioNavItem {
@@ -21,6 +21,7 @@ export const STUDIO_NAV: StudioNavItem[] = [
   { href: '/social-studio/create', label: 'İçerik Oluştur', icon: PenSquare, any: ['content:draft'], state: 'ready' },
   { href: '/social-studio/calendar', label: 'Yayın Takvimi', icon: CalendarDays, any: ['content:schedule', 'content:publish'], state: 'planned' },
   { href: '/social-studio/queue', label: 'Yayın Kuyruğu', icon: ListChecks, any: ['workspace:view'], state: 'ready' },
+  { href: '/social-studio/posts', label: 'Gönderi Merkezi', icon: Newspaper, any: ['workspace:view'], state: 'ready' },
   { href: '/social-studio/inbox', label: 'Gelen Kutusu', icon: Inbox, any: ['inbox:read'], state: 'planned' },
   { href: '/social-studio/engagement', label: 'Etkileşim Merkezi', icon: MessagesSquare, any: ['comments:read'], state: 'planned' },
   { href: '/social-studio/analytics', label: 'Analiz ve Raporlar', icon: BarChart3, any: ['analytics:view'], state: 'planned' },

@@ -29,7 +29,7 @@ import { PUBLISH_URL_TTL_MS } from '../workspace/media'
 import { writeWorkspaceAudit, type Db } from '../workspace/store'
 import { isWorkspaceOwned, workerTargetCheck } from '../workspace/workerGuard'
 import { safeErrorText, socialLog } from '../safeLog'
-import { accountsOf, approvalValid, contentHash, loadContent, mediaOf, parseContent, postKind, targetProblem, type ContentStatus, type ContentTarget, type TargetStatus, type WorkspaceContent } from './content'
+import { accountsOf, approvalValid, contentHash, loadContent, mediaOf, parseContent, postKind, targetProblem, textFor, type ContentStatus, type ContentTarget, type TargetStatus, type WorkspaceContent } from './content'
 import type { BucketLike, WorkspaceMedia } from './media'
 
 export const WORKSPACE_JOB_KIND = 'workspace_publish' as const
@@ -88,6 +88,7 @@ const TEXT: Record<string, string> = {
   verification_pending: 'Platform gönderi kimliği verdi ama gönderi henüz okunamadı',
   uncertain: 'Sonuç belirsiz: platform gönderiyi almış olabilir. Yeniden gönderilmedi',
   cancelled_by_user: 'Yayın iptal edildi',
+  token_invalid: 'Platform hesabın erişim anahtarını kabul etmedi; hesabı yeniden bağlayıp tekrar gönderin',
 }
 
 export type ErrorCategory = 'AUTHORIZATION' | 'ACCOUNT' | 'VALIDATION' | 'RATE_LIMIT' | 'PLATFORM' | 'NETWORK' | 'UNCERTAIN'
@@ -111,12 +112,16 @@ interface Outcome {
 
 /** İçerik durumu hedeflerden türetilir; elle «yayınlandı» yazılamaz. */
 export function aggregateStatus(targets: Record<string, ContentTarget>, scheduledAt: number | null): ContentStatus {
-  const s = Object.values(targets).map((t) => t.status)
+  const all = Object.values(targets).map((t) => t.status)
+  const s = all.filter((x) => x !== 'REMOVED')
+  const removed = s.length < all.length
+  if (removed && s.length === 0) return 'removed'
   if (s.includes('PROCESSING')) return 'publishing'
   if (s.includes('QUEUED')) return scheduledAt ? 'scheduled' : 'publishing'
   if (s.includes('UNCERTAIN')) return 'uncertain'
   if (s.every((x) => x === 'PUBLISHED')) return 'published'
-  if (s.includes('PUBLISHED')) return 'partial'
+  // Silinmiş gönderisi olan içerik kilitli kalır: yeniden düzenlenip aynı hesaba gönderilemez.
+  if (s.includes('PUBLISHED') || removed) return 'partial'
   return s.includes('FAILED') ? 'failed' : 'cancelled'
 }
 
@@ -163,7 +168,7 @@ export async function enqueuePublish(
   if (!media) return fail(404, 'media_not_found', 'Medya bulunamadı')
   // Onaysız istek, hesap ayrıntısı göstermeden durur.
   if (ws.settings.requirePublishApproval && !approvalValid(c)) return fail(409, 'approval_required', 'Bu çalışma alanında yayın için onay gerekiyor')
-  const done = (id: string) => ['PUBLISHED', 'UNCERTAIN', 'QUEUED', 'PROCESSING'].includes(c.targets[id]?.status ?? '')
+  const done = (id: string) => ['PUBLISHED', 'REMOVED', 'UNCERTAIN', 'QUEUED', 'PROCESSING'].includes(c.targets[id]?.status ?? '')
   for (const a of accounts) {
     const problem = done(a.id) ? null : targetProblem(a, c, media, now)
     if (problem) return fail(422, 'target_problem', `${label(a)}: ${problem}`)
@@ -182,7 +187,7 @@ export async function enqueuePublish(
     const targets = { ...cur.targets }
     const ids: string[] = []
     for (const a of accounts) {
-      if (['PUBLISHED', 'UNCERTAIN'].includes(targets[a.id]?.status ?? '')) continue
+      if (['PUBLISHED', 'REMOVED', 'UNCERTAIN'].includes(targets[a.id]?.status ?? '')) continue
       const job: WorkspaceJob = {
         kind: WORKSPACE_JOB_KIND,
         workspaceId: ws.id,
@@ -355,7 +360,7 @@ export async function runWorkspaceJob(deps: RunDeps, id: string): Promise<Outcom
       now,
       publish: async (t, attempt) => {
         const m = media[0]
-        const post: CustomerPost = { text: c.text, link: c.link, media: null }
+        const post: CustomerPost = { text: textFor(c, j.platform), link: c.link, media: null }
         if (m) {
           // İmzalı adres yalnız bu değişkende yaşar; deftere, günlüğe, yanıta yazılmaz.
           const [url] = await deps.bucket.file(m.key).getSignedUrl({ version: 'v4', action: 'read', expires: Date.now() + PUBLISH_URL_TTL_MS, responseType: m.contentType })
@@ -384,7 +389,7 @@ export async function runWorkspaceJob(deps: RunDeps, id: string): Promise<Outcom
       requeueAt = now() + PUBLISH_LEASE_MS
     } else {
       const code = res.code === 'platform_rejected' && innerCode ? innerCode : res.code
-      outcome = { status: 'FAILED', code, message: res.error ?? 'Platform gönderiyi reddetti' }
+      outcome = { status: 'FAILED', code, message: (code === 'token_invalid' ? TEXT.token_invalid : res.error) ?? 'Platform gönderiyi reddetti' }
     }
   }
   await settleJob(db, id, j, outcome, now(), requeueAt)
@@ -473,7 +478,7 @@ export async function checkTarget(db: Db, input: { access: WorkspaceAccess; id: 
     if (seen && (await markVerified({ recordId, workspaceId: ws.id, externalPostId: rec.externalPostId, permalink: seen.permalink, now }))) o = { status: 'PUBLISHED', code: null, message: null, externalPostId: rec.externalPostId, permalink: seen.permalink }
   } else if (rec.status !== 'failed') {
     const startedAt = j.claimedAt ?? rec.updatedAt
-    const r = await adapter.reconcile({ target: resolved.target, text: c.text, containerId: rec.containerId ?? null, startedAt, now })
+    const r = await adapter.reconcile({ target: resolved.target, text: textFor(c, a.platform), containerId: rec.containerId ?? null, startedAt, now })
     const base = { recordId, attemptId: rec.attemptId, workspaceId: ws.id, actorUid: input.access.uid, now }
     if (r.state === 'published' && (await settleUncertain({ ...base, status: 'succeeded', externalPostId: r.externalPostId, permalink: r.permalink }))) o = { status: 'PUBLISHED', code: null, message: null, externalPostId: r.externalPostId, permalink: r.permalink }
     else if (r.state === 'not_published' && (await settleUncertain({ ...base, status: 'failed', errorCode: r.code }))) o = { status: 'FAILED', code: r.code, message: 'Platformda yayınlanmadığı doğrulandı; yeniden gönderebilirsiniz' }

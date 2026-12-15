@@ -7,6 +7,7 @@
  * `db` is injected (tests use FakeFirestore); production passes
  * getAdminFirestore().
  */
+import { isTimezone } from '../studio/time'
 import { createHash, randomBytes } from 'node:crypto'
 import { Collections } from '@/lib/firebase/collections'
 import { canActOnMember, canGrantRole } from './permissions'
@@ -61,6 +62,7 @@ export function parseWorkspace(id: string, raw: unknown): Workspace | null {
     allowSupportAccess: s.allowSupportAccess === true,
     inviteDomain: str(s.inviteDomain),
     requirePublishApproval: s.requirePublishApproval === true,
+    timezone: isTimezone(s.timezone) ? s.timezone : DEFAULT_SECURITY_SETTINGS.timezone,
   }
   const status = r.status === 'active' || r.status === 'suspended' || r.status === 'archived' ? r.status : null
   if (!status || !str(r.name) || !str(r.kind)) return null
@@ -310,6 +312,10 @@ export async function updateWorkspaceSettings(
   }
   if (patch.allowSupportAccess !== undefined) next.allowSupportAccess = patch.allowSupportAccess === true
   if (patch.requirePublishApproval !== undefined) next.requirePublishApproval = patch.requirePublishApproval === true
+  if (patch.timezone !== undefined) {
+    if (!isTimezone(patch.timezone)) return fail(400, 'invalid_timezone', 'Saat dilimi geçersiz')
+    next.timezone = patch.timezone
+  }
   if (patch.inviteDomain !== undefined) {
     if (patch.inviteDomain === null || patch.inviteDomain === '') next.inviteDomain = null
     else if (typeof patch.inviteDomain === 'string' && /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(patch.inviteDomain.trim())) next.inviteDomain = patch.inviteDomain.trim().toLowerCase()

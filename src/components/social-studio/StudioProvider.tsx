@@ -24,6 +24,8 @@ export interface StudioWorkspace {
   /** Sunucu bayrağı: bu alan platforma gönderebilir mi? Yalnız gösterim; sunucu yeniden denetler. */
   publishOpen: boolean
   approvalRequired: boolean
+  /** Yayın saatlerinin yazıldığı ve gösterildiği saat dilimi. */
+  timezone: string
   permissions: WorkspacePermission[]
 }
 

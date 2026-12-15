@@ -19,10 +19,13 @@ export interface WorkspaceMedia {
   fileName: string
   contentType: string
   size: number
+  /** Görsel ölçüsü (EXIF yönü uygulanmış). null: video ya da okunamadı. */
+  width: number | null
+  height: number | null
   uploadedBy: string
   createdAt: number
 }
-export type PublicMedia = Pick<WorkspaceMedia, 'id' | 'fileName' | 'contentType' | 'size' | 'createdAt'>
+export type PublicMedia = Pick<WorkspaceMedia, 'id' | 'fileName' | 'contentType' | 'size' | 'width' | 'height' | 'createdAt'>
 
 /** Depo arayüzü: @google-cloud/storage Bucket'ın kullanılan kısmı. */
 export interface BucketLike {
@@ -46,11 +49,13 @@ export function parseMedia(id: string, raw: unknown): WorkspaceMedia | null {
     fileName: typeof r.fileName === 'string' ? r.fileName : 'dosya',
     contentType: r.contentType,
     size: Number(r.size) || 0,
+    width: Number(r.width) > 0 ? Number(r.width) : null,
+    height: Number(r.height) > 0 ? Number(r.height) : null,
     uploadedBy: typeof r.uploadedBy === 'string' ? r.uploadedBy : '',
     createdAt: Number(r.createdAt) || 0,
   }
 }
-export const toPublicMedia = (m: WorkspaceMedia): PublicMedia => ({ id: m.id, fileName: m.fileName, contentType: m.contentType, size: m.size, createdAt: m.createdAt })
+export const toPublicMedia = (m: WorkspaceMedia): PublicMedia => ({ id: m.id, fileName: m.fileName, contentType: m.contentType, size: m.size, width: m.width, height: m.height, createdAt: m.createdAt })
 
 /** Tür, istemcinin söylediğinden değil dosyanın ilk baytlarından belirlenir. */
 export function sniffMedia(b: Uint8Array): string | null {
@@ -60,6 +65,18 @@ export function sniffMedia(b: Uint8Array): string | null {
   if (b.length > 12 && ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WEBP') return 'image/webp'
   if (b.length > 12 && ascii(4, 8) === 'ftyp') return ascii(8, 12) === 'qt  ' ? 'video/quicktime' : 'video/mp4'
   return null
+}
+
+/** Görselin ekranda göründüğü ölçü. Bozuk ya da okunamayan dosyada null. */
+export async function imageSize(bytes: Uint8Array): Promise<{ width: number; height: number } | null> {
+  try {
+    const { default: sharp } = await import('sharp')
+    const m = await sharp(bytes).metadata()
+    if (!m.width || !m.height) return null
+    return (m.orientation ?? 1) >= 5 ? { width: m.height, height: m.width } : { width: m.width, height: m.height }
+  } catch {
+    return null
+  }
 }
 
 const col = (db: Db) => db.collection(Collections.SOCIAL_WORKSPACE_MEDIA)
@@ -83,10 +100,11 @@ export async function uploadMedia(
   if (input.bytes.length > STUDIO_UPLOAD_MAX) return fail(413, 'too_large', 'Dosya 25 MB sınırını aşıyor')
   const contentType = sniffMedia(input.bytes)
   if (!contentType) return fail(415, 'unsupported_type', 'Yalnız JPEG, PNG, WebP, MP4 ve MOV yüklenebilir')
+  const dims = contentType.startsWith('image/') ? await imageSize(input.bytes) : null
   let id = newAssetId()
   while (id.length < 8) id = newAssetId()
   const key = workspaceMediaKey(input.workspaceId, id, input.fileName)
-  const doc = { workspaceId: input.workspaceId, key, fileName: key.split('/').pop()!, contentType, size: input.bytes.length, uploadedBy: input.actorUid, createdAt: now }
+  const doc = { workspaceId: input.workspaceId, key, fileName: key.split('/').pop()!, contentType, size: input.bytes.length, width: dims?.width ?? null, height: dims?.height ?? null, uploadedBy: input.actorUid, createdAt: now }
   const file = bucket.file(key)
   await file.save(Buffer.from(input.bytes), { resumable: false, contentType, metadata: { cacheControl: 'private, no-store', metadata: { workspaceId: input.workspaceId } } })
   try {

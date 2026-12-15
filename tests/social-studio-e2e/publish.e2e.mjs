@@ -9,6 +9,7 @@ import { api, as, connect, ctxs, h1, O, open, restart, shots, startAll, state, s
 import { A, B, db, gate, REV, setMember } from './studio-seed.mjs'
 
 const shot = shots('phase-03.1')
+const shot2 = shots('phase-04b.2')
 const JPEG = Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=', 'base64')
 const FB = 'facebook_5001', IG = 'instagram_6001', TH = 'threads_4440001'
 const platformPosts = () => state.logs.split('\n').filter((l) => l.includes('[e2e-platform] POST')).map((l) => l.split('POST ')[1].trim())
@@ -21,7 +22,7 @@ async function until(f, label, ms = 40_000) {
 }
 async function draft(p, text, names, { media, link } = {}) {
   await open(p, 'İçerik Oluştur')
-  await p.getByLabel('Metin').fill(text)
+  await p.getByLabel('Metin', { exact: true }).fill(text)
   if (link) await p.getByLabel(/^Bağlantı/).fill(link)
   if (media) await p.getByLabel(media).check()
   for (const n of names) await p.getByRole('checkbox', { name: new RegExp(n) }).check()
@@ -108,7 +109,7 @@ test('onaydan sonra düzenlenen içerik yeniden onay ister', T, async () => {
   await row(m, 'Onaylı metin').getByRole('link', { name: 'Düzenle' }).click()
   await h1(m, 'İçeriği Düzenle')
   await m.waitForFunction(() => document.querySelector('#content-text')?.value === 'Onaylı metin')
-  await m.getByLabel('Metin').fill('Onaydan sonra değişen metin')
+  await m.getByLabel('Metin', { exact: true }).fill('Onaydan sonra değişen metin')
   await m.getByRole('button', { name: 'Değişikliği kaydet' }).click()
   await m.getByText('Önceki onay artık geçerli değil.').waitFor()
   await open(m, 'Yayın Kuyruğu')
@@ -183,6 +184,76 @@ test('zamanlanır ve iptal edilir; platforma istek gitmez', T, async () => {
   await p.getByText('Yayın iptal edildi.').waitFor()
   assert.equal((await content(await idByText('Yarının gönderisi'))).status, 'cancelled')
   assert.equal(platformPosts().length, n)
+})
+
+test('platforma özel metin yazılır; her platform kendi metnini alır', T, async () => {
+  const p = await as('managerA')
+  await draft(p, 'Uzun ortak duyuru', ['E2E Threads', 'E2E Sayfası'])
+  await p.getByLabel('Threads için ayrı metin yaz').check()
+  await p.getByLabel('Threads metni').fill('Kısa Threads duyurusu')
+  await shot2(p, '15-platforma-ozel-metin')
+  await save(p)
+  await publishNow(p, 'Uzun ortak')
+  const id = await idByText('Uzun ortak duyuru')
+  await until(async () => (await content(id)).status === 'published', 'iki platformda yayınlandı')
+  assert.deepEqual((await content(id)).texts, { threads: 'Kısa Threads duyurusu' })
+})
+
+test('Gönderi Merkezi: süzgeç, ayrıntı, Facebook’ta düzenleme ve silme', T, async () => {
+  const p = await as('managerA')
+  await open(p, 'Gönderi Merkezi')
+  const list = p.getByRole('list', { name: 'Gönderiler' })
+  await p.getByLabel('Platform').selectOption('threads')
+  await list.getByText('Kısa Threads duyurusu').waitFor()
+  assert.equal(await list.getByText('Uzun ortak duyuru').count(), 0)
+  await list.getByRole('button', { name: /Kısa Threads duyurusu/ }).click()
+  const dlg = p.getByRole('dialog')
+  await dlg.getByText(/Threads API’sinde düzenleme yok/).waitFor()
+  assert.equal(await dlg.getByRole('button', { name: 'Platformdan sil' }).count(), 0)
+  await dlg.getByRole('button', { name: 'Kapat' }).click()
+  await p.getByLabel('Platform').selectOption('facebook')
+  await list.getByText('Uzun ortak duyuru').waitFor()
+  await shot2(p, '16-gonderi-merkezi')
+  await list.getByRole('button', { name: /Uzun ortak duyuru/ }).click()
+  await dlg.getByText('Platform gönderi kimliği').waitFor()
+  await dlg.getByText(/Yayın geçmişi/).waitFor()
+  await shot2(p, '17-gonderi-ayrintisi')
+  await dlg.getByRole('button', { name: 'Metni düzenle' }).click()
+  await dlg.getByLabel('Yeni metin').fill('Düzeltilmiş duyuru')
+  await dlg.getByRole('button', { name: 'Platformda güncelle' }).click()
+  await p.getByText('Gönderi platformda güncellendi.').waitFor()
+  await list.getByRole('button', { name: /Düzeltilmiş duyuru/ }).click()
+  await dlg.getByRole('button', { name: 'Platformdan sil' }).click()
+  await dlg.getByRole('button', { name: 'Evet, platformdan sil' }).click()
+  await p.getByText('Gönderi platformdan silindi.').waitFor()
+  const id = await idByText('Uzun ortak duyuru')
+  assert.deepEqual(Object.values((await content(id)).targets).map((t) => t.status).sort(), ['PUBLISHED', 'REMOVED'])
+  assert.equal((await api(p, `/${A}/content/${id}`, { method: 'POST', body: { action: 'publish' } })).status, 409)
+  await p.getByLabel('Durum').selectOption('removed')
+  await list.getByText('Düzeltilmiş duyuru').waitFor()
+  await shot2(p, '18-silindi')
+  // İzleyici listeyi görür, değiştiremez; başka alan hiç göremez.
+  const v = await as('viewerA')
+  assert.equal((await api(v, `/${A}/posts`)).status, 200)
+  for (const action of ['edit_post', 'remove_post']) assert.equal((await api(v, `/${A}/content/${id}`, { method: 'POST', body: { action, accountId: FB, text: 'x' } })).status, 403, action)
+  assert.equal((await api(await as('adminB'), `/${A}/posts`)).status, 404)
+})
+
+test('Gönderi Merkezi: tablet, mobil ve koyu tema (Chrome öykünmesi) taşmaz', T, async () => {
+  for (const [name, width, height, colorScheme] of [['tablet', 820, 1180, 'light'], ['mobil', 375, 812, 'light'], ['masaustu-koyu', 1360, 900, 'dark'], ['mobil-koyu', 375, 812, 'dark']]) {
+    const p = await as('managerA', { fresh: true, ctx: { viewport: { width, height }, colorScheme } })
+    // Uygulamanın kendi tema tercihi (src/lib/theme.ts).
+    await p.evaluate((t) => localStorage.setItem('nahaber-theme', t), colorScheme)
+    await p.goto(`${O}/social-studio/posts`)
+    await p.getByRole('list', { name: 'Gönderiler' }).waitFor()
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name)
+    assert.equal(await p.evaluate(() => document.documentElement.classList.contains('dark')), colorScheme === 'dark', `${name} tema`)
+    await shot2(p, `19-${name}-liste`)
+    await p.getByRole('button', { name: /^Ayrıntı/ }).first().click()
+    await p.getByRole('dialog').getByText('Oluşturan').waitFor()
+    await shot2(p, `19-${name}`)
+    await p.context().close()
+  }
 })
 
 test('izleyici sonuçları görür, yayınlayamaz', T, async () => {

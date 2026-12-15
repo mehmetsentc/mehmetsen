@@ -19,10 +19,10 @@ import { INVALID_TARGET_ERROR, isUsableFacebookTarget, isUsableInstagramTarget, 
 import type { PublishTarget } from '../accounts/targetTypes'
 import type { LedgerProgress } from '../accounts/publishLedger'
 import { PlatformApiError, platformError, safeErrorText } from '../safeLog'
+import { CUSTOMER_PUBLISH_PLATFORMS, type CustomerPublishPlatform } from './platforms'
 import type { SocialPublishResult } from '../types'
 
-export const CUSTOMER_PUBLISH_PLATFORMS = ['facebook', 'instagram', 'threads'] as const
-export type CustomerPublishPlatform = (typeof CUSTOMER_PUBLISH_PLATFORMS)[number]
+export { CUSTOMER_PUBLISH_PLATFORMS, type CustomerPublishPlatform }
 
 export interface CustomerPost {
   text: string
@@ -56,6 +56,7 @@ interface Call {
   /** before: kapsayıcı hazırlığı · publish: gönderinin oluştuğu çağrı · read: salt okuma */
   stage: 'before' | 'publish' | 'read'
   post?: Record<string, string>
+  remove?: true
   query?: Record<string, string>
 }
 
@@ -68,6 +69,7 @@ async function call(c: Call): Promise<{ json: Json; requestId: string | null }> 
     const url = new URL(`${t.apiBase}/${c.path}`)
     let init: RequestInit = { method: 'GET' }
     if (c.post) init = { method: 'POST', body: new URLSearchParams({ ...c.post, access_token: t.accessToken }) }
+    else if (c.remove) init = { method: 'DELETE', body: new URLSearchParams({ access_token: t.accessToken }) }
     else for (const [k, v] of Object.entries({ ...c.query, access_token: t.accessToken })) url.searchParams.set(k, v)
     const res = await fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS), cache: 'no-store' })
     status = res.status
@@ -105,6 +107,35 @@ export async function readPost(target: PublishTarget, externalPostId: string): P
     return idOf(json.id) === externalPostId ? { permalink: safePermalink(json[field]) } : null
   } catch {
     return null
+  }
+}
+
+/** gone: platform «böyle bir nesne yok» dedi · unknown: okunamadı, hiçbir sonuç çıkarılamaz. */
+export type PostLook = { state: 'found'; text: string; permalink: string | null } | { state: 'gone' } | { state: 'unknown' }
+export async function lookPost(target: PublishTarget, externalPostId: string): Promise<PostLook> {
+  if (!isCustomerPublishPlatform(target.platform) || !/^[0-9A-Za-z_-]{1,128}$/.test(externalPostId)) return { state: 'unknown' }
+  const f = FEED[target.platform]
+  try {
+    const { json } = await call({ target, path: externalPostId, op: 'gönderi okuma', stage: 'read', query: { fields: `id,${f.text},${f.link}` } })
+    return idOf(json.id) === externalPostId ? { state: 'found', text: typeof json[f.text] === 'string' ? (json[f.text] as string) : '', permalink: safePermalink(json[f.link]) } : { state: 'unknown' }
+  } catch (err) {
+    return err instanceof PlatformApiError && err.fields.code === 100 && (err.fields.subcode === 33 || err.fields.status === 404) ? { state: 'gone' } : { state: 'unknown' }
+  }
+}
+
+/**
+ * Yayınlanmış gönderiyi düzenler ya da siler. Platformun «tamam» yanıtı tek başına kanıt
+ * değildir: çağıran `lookPost` ile geri okur. unknown: istek gitmiş olabilir.
+ */
+export type ManageResult = { state: 'accepted' } | { state: 'rejected'; error: string } | { state: 'unknown' }
+export async function manageCustomerPost(target: PublishTarget, externalPostId: string, change: { text: string } | 'remove'): Promise<ManageResult> {
+  if (!isUsableFacebookTarget(target) || !/^[0-9_]{1,128}$/.test(externalPostId)) return { state: 'rejected', error: INVALID_TARGET_ERROR }
+  try {
+    const { json } = await call({ target, path: externalPostId, op: change === 'remove' ? 'gönderi silme' : 'gönderi düzenleme', stage: 'publish', ...(change === 'remove' ? { remove: true } : { post: { message: change.text } }) })
+    return json.success === false ? { state: 'rejected', error: 'Platform isteği kabul etmedi' } : { state: 'accepted' }
+  } catch (err) {
+    if (err instanceof PlatformApiError && err.fields.status < 500 && err.fields.code !== 1 && err.fields.code !== 2) return { state: 'rejected', error: safeErrorText(err) }
+    return { state: 'unknown' }
   }
 }
 
@@ -218,6 +249,7 @@ export async function publishCustomerPost(post: CustomerPost, target: PublishTar
 
 /** Geciken bir yayın çağrısı hâlâ işleniyor olabilir: «yayınlanmadı» demeden önce beklenen süre. */
 export const RECONCILE_SETTLE_MS = 10 * 60_000
+export const sameText = (a: unknown, b: unknown) => norm(a) === norm(b)
 const norm = (s: unknown) => (typeof s === 'string' ? s.replace(/\s+/g, ' ').trim() : '')
 
 const FEED = {

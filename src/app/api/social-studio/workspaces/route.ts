@@ -27,7 +27,7 @@ export async function GET(request: Request) {
   )
   const workspaces = rows.flatMap(({ m, ws, gate }) =>
     isWorkspaceUsable(ws)
-      ? [{ id: ws.id, name: ws.name, kind: ws.kind, logoUrl: ws.logoUrl, isTest: ws.isTest, expiresAt: m.expiresAt ?? ws.expiresAt, role: m.role, publishOpen: publishOpen(ws, gate), approvalRequired: ws.settings.requirePublishApproval, permissions: WORKSPACE_ROLE_PERMISSIONS[m.role] }]
+      ? [{ id: ws.id, name: ws.name, kind: ws.kind, logoUrl: ws.logoUrl, isTest: ws.isTest, expiresAt: m.expiresAt ?? ws.expiresAt, role: m.role, publishOpen: publishOpen(ws, gate), approvalRequired: ws.settings.requirePublishApproval, timezone: ws.settings.timezone, permissions: WORKSPACE_ROLE_PERMISSIONS[m.role] }]
       : [],
   )
   return wsJson({ workspaces })

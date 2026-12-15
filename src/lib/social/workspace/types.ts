@@ -74,6 +74,8 @@ export interface WorkspaceSecuritySettings {
   inviteDomain: string | null
   /** Membership changes / sensitive actions require an approver. */
   requirePublishApproval: boolean
+  /** Yayın saatlerinin yazıldığı ve gösterildiği saat dilimi (IANA). */
+  timezone: string
 }
 
 export interface Workspace {
@@ -154,6 +156,7 @@ export const DEFAULT_SECURITY_SETTINGS: WorkspaceSecuritySettings = {
   allowSupportAccess: false,
   inviteDomain: null,
   requirePublishApproval: false,
+  timezone: 'Europe/Istanbul',
 }
 
 export function isWorkspaceRole(v: unknown): v is WorkspaceRole {

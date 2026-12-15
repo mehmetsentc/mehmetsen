@@ -12,17 +12,18 @@ import { Collections } from '@/lib/firebase/collections'
 import { parseSocialAccount, type SocialAccount, type SocialAccountPlatform } from '../accounts/types'
 import { writeWorkspaceAudit, type Db } from '../workspace/store'
 import { PROVIDERS, type CustomerPostKind } from '../providers/registry'
+import { CUSTOMER_PUBLISH_PLATFORMS, type CustomerPublishPlatform } from '../providers/platforms'
 import type { WorkspaceRole } from '../workspace/types'
 import { toStudioAccount } from './view'
 import { parseMedia, type WorkspaceMedia } from './media'
 
-export const CONTENT_STATUSES = ['draft', 'submitted', 'approved', 'rejected', 'test_published', 'scheduled', 'publishing', 'published', 'partial', 'failed', 'uncertain', 'cancelled'] as const
+export const CONTENT_STATUSES = ['draft', 'submitted', 'approved', 'rejected', 'test_published', 'scheduled', 'publishing', 'published', 'partial', 'failed', 'uncertain', 'cancelled', 'removed'] as const
 export type ContentStatus = (typeof CONTENT_STATUSES)[number]
 
 /** Platforma giden ya da gitmiş olabilecek içerik değiştirilemez. */
-export const LOCKED_STATUSES: readonly ContentStatus[] = ['publishing', 'published', 'partial', 'uncertain']
+export const LOCKED_STATUSES: readonly ContentStatus[] = ['publishing', 'published', 'partial', 'uncertain', 'removed']
 
-export type TargetStatus = 'QUEUED' | 'PROCESSING' | 'PUBLISHED' | 'FAILED' | 'UNCERTAIN' | 'CANCELLED'
+export type TargetStatus = 'QUEUED' | 'PROCESSING' | 'PUBLISHED' | 'FAILED' | 'UNCERTAIN' | 'CANCELLED' | 'REMOVED'
 /** Hedef hesabın son yayın durumu (gösterim). Doğrunun kaynağı yayın defteridir. */
 export interface ContentTarget {
   platform: SocialAccountPlatform
@@ -34,7 +35,12 @@ export interface ContentTarget {
   externalPostId: string | null
   permalink: string | null
   at: number
+  /** Yayından sonra platformda değiştirilen ve geri okunarak doğrulanan metin. */
+  edited?: { at: number; by: string; text: string }
+  /** Platformdan silinen ve silindiği geri okunarak doğrulanan gönderi. */
+  removed?: { at: number; by: string }
 }
+export type PlatformTexts = Partial<Record<CustomerPublishPlatform, string>>
 export interface ContentApproval {
   id: string
   by: string
@@ -53,6 +59,8 @@ export interface WorkspaceContent {
   id: string
   workspaceId: string
   text: string
+  /** Platforma özel metin; yoksa `text` gönderilir. */
+  texts: PlatformTexts
   /** Facebook / Threads bağlantı kartı. */
   link: string | null
   mediaIds: string[]
@@ -77,6 +85,13 @@ const fail = (status: number, code: string, message: string): Err => ({ ok: fals
 const ID = /^[A-Za-z0-9_-]{1,64}$/
 const strs = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
 
+function parseTexts(v: unknown): PlatformTexts {
+  const r = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>
+  return Object.fromEntries(CUSTOMER_PUBLISH_PLATFORMS.flatMap((p) => (typeof r[p] === 'string' && (r[p] as string).trim() ? [[p, (r[p] as string).trim()]] : [])))
+}
+/** Bu platforma gidecek metin. */
+export const textFor = (c: Pick<WorkspaceContent, 'text' | 'texts'>, platform: SocialAccountPlatform): string => c.texts[platform as CustomerPublishPlatform] ?? c.text
+
 export function parseContent(id: string, raw: unknown): WorkspaceContent | null {
   const r = (raw && typeof raw === 'object' ? raw : null) as Record<string, unknown> | null
   if (!r || typeof r.workspaceId !== 'string' || typeof r.text !== 'string' || typeof r.createdBy !== 'string') return null
@@ -85,6 +100,7 @@ export function parseContent(id: string, raw: unknown): WorkspaceContent | null 
     id,
     workspaceId: r.workspaceId,
     text: r.text,
+    texts: parseTexts(r.texts),
     link: typeof r.link === 'string' ? r.link : null,
     mediaIds: strs(r.mediaIds),
     accountIds: strs(r.accountIds),
@@ -103,8 +119,8 @@ export function parseContent(id: string, raw: unknown): WorkspaceContent | null 
 }
 
 /** Onayın bağlandığı özet. */
-export function contentHash(c: Pick<WorkspaceContent, 'text' | 'link' | 'mediaIds' | 'accountIds'>): string {
-  return createHash('sha256').update(JSON.stringify([c.text, c.link, c.mediaIds, [...c.accountIds].sort()])).digest('hex')
+export function contentHash(c: Pick<WorkspaceContent, 'text' | 'texts' | 'link' | 'mediaIds' | 'accountIds'>): string {
+  return createHash('sha256').update(JSON.stringify([c.text, c.link, c.mediaIds, [...c.accountIds].sort(), CUSTOMER_PUBLISH_PLATFORMS.map((p) => c.texts[p] ?? null)])).digest('hex')
 }
 export const approvalValid = (c: WorkspaceContent): boolean => !!c.approval && c.approval.hash === contentHash(c)
 
@@ -163,7 +179,10 @@ export async function saveContent(
   if (link === undefined) return fail(400, 'invalid_link', 'Bağlantı https:// ile başlayan geçerli bir adres olmalı')
   const mediaIds = [...new Set(strs(input.raw.mediaIds))].slice(0, 10)
   const accountIds = [...new Set(strs(input.raw.accountIds))].slice(0, 50)
-  if (!text && !link && mediaIds.length === 0) return fail(400, 'empty', 'Metin yazın ya da medya ekleyin')
+  // Yalnız seçili hesapların platformları: görünmeyen bir metin onaya ya da yayına karışmaz.
+  const texts = Object.fromEntries(Object.entries(parseTexts(input.raw.texts)).filter(([p, t]) => t !== text && accountIds.some((a) => a.startsWith(`${p}_`)))) as PlatformTexts
+  if (Object.values(texts).some((t) => t.length > 5000)) return fail(400, 'text_too_long', 'Metin en çok 5.000 karakter olabilir')
+  if (!text && !link && mediaIds.length === 0 && Object.keys(texts).length === 0) return fail(400, 'empty', 'Metin yazın ya da medya ekleyin')
   if (mediaIds.some((i) => !ID.test(i)) || accountIds.some((i) => !ID.test(i) && !/^[a-z]+_[0-9A-Za-z_-]{1,64}$/.test(i))) return fail(404, 'not_found', 'Kayıt bulunamadı')
   if (!(await accountsOf(db, input.workspaceId, accountIds))) return fail(404, 'account_not_found', 'Hesap bulunamadı')
   if (!(await mediaOf(db, input.workspaceId, mediaIds))) return fail(404, 'media_not_found', 'Medya bulunamadı')
@@ -177,6 +196,7 @@ export async function saveContent(
     const doc = {
       workspaceId: input.workspaceId,
       text,
+      texts,
       link,
       mediaIds,
       accountIds,
@@ -226,8 +246,8 @@ export async function moveContent(db: Db, input: { workspaceId: string; actorUid
   return r
 }
 
-export type PostParts = Pick<WorkspaceContent, 'text' | 'link'>
-export const postKind = (c: PostParts, media: WorkspaceMedia[]): CustomerPostKind => (media[0] ? (media[0].contentType.startsWith('video/') ? 'video' : 'image') : c.link ? 'link' : 'text')
+export type PostParts = Pick<WorkspaceContent, 'text' | 'texts' | 'link'>
+export const postKind = (c: Pick<WorkspaceContent, 'link'>, media: WorkspaceMedia[]): CustomerPostKind => (media[0] ? (media[0].contentType.startsWith('video/') ? 'video' : 'image') : c.link ? 'link' : 'text')
 const KIND_TR: Record<CustomerPostKind, string> = { text: 'yalnız metin', link: 'bağlantı', image: 'görsel', video: 'video' }
 
 /** Threads sınırı: emojiler UTF-8 bayt sayısıyla ölçülür (platform belgesi). */
@@ -239,7 +259,7 @@ export function threadsLength(text: string): number {
 
 /** Bu hesap bu içeriği yayınlayabilir mi? Türler ve sınırlar yalnız Provider Registry'den okunur. */
 export function targetProblem(a: SocialAccount, c: PostParts, media: WorkspaceMedia[], now: number): string | null {
-  const { text } = c
+  const text = textFor(c, a.platform)
   const def = PROVIDERS[a.platform]
   const spec = def.customerPublish
   if (!spec) return def.customerPublishNote ?? `${def.name} yayını yok`
@@ -248,10 +268,12 @@ export function targetProblem(a: SocialAccount, c: PostParts, media: WorkspaceMe
   if (media.length > 1) return 'Şimdilik gönderi başına tek dosya desteklenir'
   const kind = postKind(c, media)
   if (!spec.kinds.includes(kind)) return a.platform === 'instagram' && !media.length ? 'Instagram görsel ya da video ister' : `${def.name} için ${KIND_TR[kind]} gönderisi desteklenmiyor`
+  if (kind === 'text' && !text) return `${def.name} için metin yazın`
   if (media.length && c.link) return 'Bağlantı kartı ile dosya aynı gönderide kullanılamaz'
   const m = media[0]
   if (m && kind === 'image' && !spec.imageTypes.includes(m.contentType)) return `${def.name} bu görsel türünü kabul etmez; ${spec.imageTypes.includes('image/png') ? 'JPEG ya da PNG' : 'JPEG'} yükleyin`
   if (m && kind === 'image' && m.size > spec.imageMaxBytes) return `${def.name} görsel sınırı ${Math.round(spec.imageMaxBytes / 1024 / 1024)} MB`
+  if (m && kind === 'image' && spec.imageRatio && m.width && m.height && (m.width / m.height < spec.imageRatio.min - 0.005 || m.width / m.height > spec.imageRatio.max + 0.005)) return `${def.name} en-boy oranı ${spec.imageRatio.label} olmalı; bu görsel ${m.width}×${m.height}`
   if ((a.platform === 'threads' ? threadsLength(text) : text.length) > spec.textMax) return `${def.name} metin sınırı ${spec.textMax.toLocaleString('tr-TR')} karakter`
   if (a.platform === 'instagram' && (text.match(/#[\p{L}\p{N}_]+/gu)?.length ?? 0) > 30) return 'Instagram en çok 30 etiket kabul eder'
   if (a.platform === 'threads' && new Set([...(text.match(/https?:\/\/\S+/g) ?? []), ...(c.link ? [c.link] : [])]).size > 5) return 'Threads en çok 5 bağlantı kabul eder'

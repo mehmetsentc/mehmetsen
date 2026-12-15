@@ -60,7 +60,7 @@ const TOKEN_TONE: Record<TokenHealth, Tone> = { valid: 'ok', no_expiry: 'ok', ex
 export const ConnectionPill = ({ state }: { state: ConnectionState }) => <Pill tone={CONN_TONE[state]}>{CONNECTION_LABEL[state]}</Pill>
 export const TokenPill = ({ state }: { state: TokenHealth }) => <Pill tone={TOKEN_TONE[state]}>{TOKEN_LABEL[state]}</Pill>
 
-export const fmtDate = (ms: number | null) => (ms ? new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Istanbul' }).format(ms) : '—')
+export const fmtDate = (ms: number | null, timeZone = 'Europe/Istanbul') => (ms ? new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone }).format(ms) : '—')
 
 export function PageHead({ title, children, actions }: { title: string; children?: React.ReactNode; actions?: React.ReactNode }) {
   return (

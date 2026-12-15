@@ -3,9 +3,10 @@
 import { useEffect, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { useResource, useStudio, useWorkspace } from './StudioProvider'
+import { TIMEZONE_OPTIONS } from '@/lib/social/studio/time'
 import { btnPrimary, card, fmtDate, input, Loading, Notice, PageHead } from './ui'
 
-type Settings = { aiMessageProcessing: boolean; allowSupportAccess: boolean; inviteDomain: string | null; requirePublishApproval: boolean }
+type Settings = { aiMessageProcessing: boolean; allowSupportAccess: boolean; inviteDomain: string | null; requirePublishApproval: boolean; timezone: string }
 type Detail = { workspace: { name: string; settings: Settings } }
 type Entry = { id?: string; action: string; createdAt: number; targetType?: string }
 
@@ -22,6 +23,8 @@ const ACTION: Record<string, string> = {
   'content.publish_cancel': 'Yayın iptal edildi',
   'content.publish_result': 'Yayın sonuçlandı',
   'content.publish_check': 'Yayın sonucu denetlendi',
+  'content.post_edit': 'Yayındaki gönderi düzenlendi',
+  'content.post_remove': 'Yayındaki gönderi silindi',
   'media.upload': 'Dosya yüklendi',
   'media.delete': 'Dosya silindi',
 }
@@ -81,6 +84,15 @@ export function SettingsPanel() {
                 </span>
               </label>
             ))}
+            <div className="py-4">
+              <label className="text-sm font-semibold">
+                Saat dilimi
+                <select className={cn(input, 'mt-1.5 max-w-md font-normal')} value={s.timezone} disabled={busy || !can('workspace:settings')} onChange={(e) => void send('/settings', { timezone: e.target.value }, 'Saat dilimi kaydedildi.').then((ok) => (ok ? refresh(workspace?.id) : undefined))}>
+                  {[...new Set([s.timezone, ...TIMEZONE_OPTIONS])].map((z) => <option key={z} value={z}>{z.replace('_', ' ')}</option>)}
+                </select>
+              </label>
+              <p className="mt-1 text-sm text-[rgb(var(--text-secondary))]">Yayın saatleri bu dilimde yazılır ve gösterilir. Daha önce zamanlanan yayınların anı değişmez.</p>
+            </div>
             <form className="py-4" onSubmit={(e) => { e.preventDefault(); void send('/settings', { inviteDomain: domain.trim() || null }, 'Davet alan adı kaydedildi.') }}>
               <label className="text-sm font-semibold">
                 Davet alan adı

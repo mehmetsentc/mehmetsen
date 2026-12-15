@@ -4,8 +4,10 @@ import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { ListChecks } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { CUSTOMER_PUBLISH_PLATFORMS } from '@/lib/social/providers/platforms'
 import { PROVIDERS } from '@/lib/social/providers/registry'
-import type { ContentStatus, ContentTarget, TargetStatus, TestTargetResult, WorkspaceContent } from '@/lib/social/studio/content'
+import type { ContentStatus, ContentTarget, PlatformTexts, TargetStatus, TestTargetResult, WorkspaceContent } from '@/lib/social/studio/content'
+import { fromZonedInput } from '@/lib/social/studio/time'
 import type { PublicMedia } from '@/lib/social/studio/media'
 import type { StudioAccount } from '@/lib/social/studio/view'
 import { useResource, useWorkspace } from './StudioProvider'
@@ -24,6 +26,7 @@ const STATUS: Record<ContentStatus, [Tone, string]> = {
   failed: ['bad', 'Yayınlanamadı'],
   uncertain: ['warn', 'Sonuç belirsiz'],
   cancelled: ['off', 'İptal edildi'],
+  removed: ['off', 'Platformdan silindi'],
 }
 const TARGET: Record<TargetStatus, [Tone, string]> = {
   QUEUED: ['off', 'Sırada'],
@@ -32,6 +35,7 @@ const TARGET: Record<TargetStatus, [Tone, string]> = {
   FAILED: ['bad', 'Yayınlanamadı'],
   UNCERTAIN: ['warn', 'Belirsiz'],
   CANCELLED: ['off', 'İptal'],
+  REMOVED: ['off', 'Silindi'],
 }
 const EDITABLE: ContentStatus[] = ['draft', 'submitted', 'approved', 'rejected', 'test_published', 'scheduled', 'failed', 'cancelled']
 
@@ -40,6 +44,7 @@ export function ContentComposer() {
   const accounts = useResource<{ accounts: StudioAccount[]; nextCursor: string | null }>('/accounts?limit=100&status=active')
   const media = useResource<{ media: PublicMedia[] }>('/media')
   const [text, setText] = useState('')
+  const [texts, setTexts] = useState<PlatformTexts>({})
   const [link, setLink] = useState('')
   const [editing, setEditing] = useState<string | null>(null)
   const existing = useResource<{ content: WorkspaceContent[] }>(editing ? '/content' : null)
@@ -53,6 +58,7 @@ export function ContentComposer() {
     const c = editing && !filled ? existing.data?.content.find((x) => x.id === editing) : null
     if (!c) return
     setText(c.text)
+    setTexts(c.texts)
     setLink(c.link ?? '')
     setTargets(c.accountIds)
     setFiles(c.mediaIds)
@@ -63,16 +69,19 @@ export function ContentComposer() {
   async function save(e: React.FormEvent) {
     e.preventDefault()
     setBusy(true)
-    const r = await call(editing ? `/content/${encodeURIComponent(editing)}` : '/content', { method: editing ? 'PATCH' : 'POST', body: { text, link: link.trim(), accountIds: targets, mediaIds: files } })
+    const r = await call(editing ? `/content/${encodeURIComponent(editing)}` : '/content', { method: editing ? 'PATCH' : 'POST', body: { text, texts, link: link.trim(), accountIds: targets, mediaIds: files } })
     setBusy(false)
     if (!r.ok) return setNotice({ ok: false, text: r.error })
     if (editing) return setNotice({ ok: true, text: 'Değişiklik kaydedildi. Önceki onay artık geçerli değil.' })
     setText('')
+    setTexts({})
     setLink('')
     setTargets([])
     setFiles([])
     setNotice({ ok: true, text: 'Taslak kaydedildi.' })
   }
+
+  const variants = CUSTOMER_PUBLISH_PLATFORMS.filter((p) => targets.some((t) => t.startsWith(`${p}_`)))
 
   return (
     <>
@@ -87,6 +96,29 @@ export function ContentComposer() {
           <label htmlFor="content-text" className="text-sm font-semibold">Metin</label>
           <textarea id="content-text" rows={9} maxLength={5000} value={text} onChange={(e) => setText(e.target.value)} className={cn(input, 'mt-2 h-auto py-2 leading-relaxed')} />
           <p className="mt-1 text-right text-xs tabular-nums text-[rgb(var(--text-secondary))]">{text.length} / 5.000</p>
+          {variants.length ? (
+            <fieldset className="mt-3">
+              <legend className="text-sm font-semibold">Platforma özel metin <span className="font-normal text-[rgb(var(--text-secondary))]">(isteğe bağlı)</span></legend>
+              <div className="mt-2 grid gap-2">
+                {variants.map((p) => {
+                  const own = texts[p]
+                  const len = (own ?? text).length
+                  const max = PROVIDERS[p].customerPublish!.textMax
+                  return (
+                    <div key={p}>
+                      <label className="flex min-h-10 items-center gap-3 text-sm">
+                        <input type="checkbox" className="h-4 w-4" checked={own !== undefined} onChange={(e) => setTexts(({ [p]: _old, ...rest }) => (e.target.checked ? { ...rest, [p]: text } : rest))} />
+                        <ProviderMark id={p} />
+                        <span className="min-w-0 flex-1">{PROVIDERS[p].name} için ayrı metin yaz</span>
+                        <span className={cn('text-xs tabular-nums', len > max ? 'font-semibold text-red-700' : 'text-[rgb(var(--text-secondary))]')}>{len.toLocaleString('tr-TR')} / {max.toLocaleString('tr-TR')}</span>
+                      </label>
+                      {own !== undefined ? <textarea aria-label={`${PROVIDERS[p].name} metni`} rows={4} maxLength={5000} value={own} onChange={(e) => setTexts((v) => ({ ...v, [p]: e.target.value }))} className={cn(input, 'h-auto py-2 leading-relaxed')} /> : null}
+                    </div>
+                  )
+                })}
+              </div>
+            </fieldset>
+          ) : null}
           <label htmlFor="content-link" className="mt-4 block text-sm font-semibold">Bağlantı <span className="font-normal text-[rgb(var(--text-secondary))]">(Facebook ve Threads, dosyasız gönderide)</span></label>
           <input id="content-link" type="url" inputMode="url" placeholder="https://" maxLength={2000} value={link} onChange={(e) => setLink(e.target.value)} className={cn(input, 'mt-2')} />
           <fieldset className="mt-4">
@@ -98,6 +130,7 @@ export function ContentComposer() {
                 <label key={m.id} className="flex min-h-10 items-center gap-3 rounded-lg px-2 text-sm hover:bg-[rgb(var(--color-surface))]">
                   <input type="checkbox" className="h-4 w-4" checked={files.includes(m.id)} onChange={() => toggle(setFiles, m.id)} />
                   <span className="min-w-0 flex-1 truncate">{m.fileName}</span>
+                  {m.width && m.height ? <span className="text-xs tabular-nums text-[rgb(var(--text-secondary))]">{m.width}×{m.height}</span> : null}
                 </label>
               ))}
             </div>
@@ -120,7 +153,7 @@ export function ContentComposer() {
             </div>
             {accounts.data?.nextCursor ? <p className="mt-2 text-xs text-[rgb(var(--text-secondary))]">İlk 100 etkin hesap gösteriliyor.</p> : null}
           </fieldset>
-          <button type="submit" className={cn(btnPrimary, 'mt-5 w-full')} disabled={busy || (!text.trim() && !link.trim() && files.length === 0)}>
+          <button type="submit" className={cn(btnPrimary, 'mt-5 w-full')} disabled={busy || (!text.trim() && !Object.values(texts).some((t) => t?.trim()) && !link.trim() && files.length === 0)}>
             {busy ? 'Kaydediliyor' : editing ? 'Değişikliği kaydet' : 'Taslağı kaydet'}
           </button>
         </div>
@@ -148,12 +181,13 @@ export function ContentQueue() {
   }, [running])
 
   async function publish(id: string) {
-    const at = when ? new Date(when).getTime() : null
+    const at = when ? fromZonedInput(when, ws.timezone) : null
+    if (when && !at) return setNotice({ ok: false, text: 'Bu saat, saat değişikliği nedeniyle o gün yok. Başka bir saat seçin.' })
     setBusy(id)
     const res = await call(`/content/${encodeURIComponent(id)}`, { method: 'POST', body: { action: 'publish', ...(at ? { scheduledAt: at } : {}) } })
     setBusy(null)
     if (res.ok) setConfirm(null)
-    setNotice(res.ok ? { ok: true, text: at ? `Yayın zamanlandı: ${fmtDate(at)}` : 'Yayın başladı. Sonuç her hesap için aşağıda görünür.' } : { ok: false, text: res.error })
+    setNotice(res.ok ? { ok: true, text: at ? `Yayın zamanlandı: ${fmtDate(at, ws.timezone)}` : 'Yayın başladı. Sonuç her hesap için aşağıda görünür.' } : { ok: false, text: res.error })
     r.reload()
   }
   async function check(id: string, accountId: string) {
@@ -192,11 +226,12 @@ export function ContentQueue() {
             <li key={c.id} className={cn(card, 'p-5')}>
               <div className="flex flex-wrap items-center gap-2 text-sm text-[rgb(var(--text-secondary))]">
                 <Pill tone={tone}>{label}</Pill>
-                <span>{fmtDate(c.updatedAt)}</span>
+                <span>{fmtDate(c.updatedAt, ws.timezone)}</span>
                 <span>{c.accountIds.length} hesap, {c.mediaIds.length} medya</span>
-                {c.status === 'scheduled' && c.scheduledAt ? <span className="font-semibold text-[rgb(var(--color-text))]">Yayın saati: {fmtDate(c.scheduledAt)}</span> : null}
+                {c.status === 'scheduled' && c.scheduledAt ? <span className="font-semibold text-[rgb(var(--color-text))]">Yayın saati: {fmtDate(c.scheduledAt, ws.timezone)}</span> : null}
               </div>
               <p className="mt-3 max-w-[75ch] whitespace-pre-wrap break-words text-sm leading-relaxed">{c.text || 'Metinsiz içerik'}</p>
+              {CUSTOMER_PUBLISH_PLATFORMS.map((p) => (c.texts[p] ? <p key={p} className="mt-2 max-w-[75ch] whitespace-pre-wrap break-words text-sm"><span className="font-semibold">{providerName(p)} metni:</span> {c.texts[p]}</p> : null))}
               {c.link ? <p className="mt-1 break-all text-sm text-[rgb(var(--text-secondary))]">{c.link}</p> : null}
               {targets.length ? (
                 <ul aria-label="Yayın sonuçları" className="mt-4 grid gap-2 rounded-[10px] bg-[rgb(var(--color-surface))] p-3 text-sm">
@@ -206,6 +241,7 @@ export function ContentQueue() {
                       <span className="font-medium">{providerName(t.platform)} {t.label}</span>
                       {t.permalink ? <a href={t.permalink} target="_blank" rel="noopener noreferrer" className="font-semibold underline">Gönderiyi aç</a> : null}
                       {t.message ? <span className="text-[rgb(var(--text-secondary))]">{t.message}</span> : null}
+                      {t.status === 'FAILED' && t.category === 'ACCOUNT' ? <Link href="/social-studio/accounts" className="font-semibold underline">Hesabı yeniden bağla</Link> : null}
                       {t.status === 'UNCERTAIN' && can('content:publish') ? <button type="button" className={btn} disabled={off} onClick={() => void check(c.id, id)}>Platformda denetle</button> : null}
                     </li>
                   ))}
@@ -213,7 +249,7 @@ export function ContentQueue() {
               ) : null}
               {c.test ? (
                 <div className="mt-4 rounded-[10px] bg-[rgb(var(--color-surface))] p-3 text-sm">
-                  <p className="font-semibold">Deneme — platforma gönderilmedi. {fmtDate(c.test.at)}</p>
+                  <p className="font-semibold">Deneme — platforma gönderilmedi. {fmtDate(c.test.at, ws.timezone)}</p>
                   <ul className="mt-2 grid gap-1.5">
                     {c.test.results.map((t) => (
                       <li key={t.accountId} className="flex flex-wrap items-center gap-2">
@@ -227,8 +263,8 @@ export function ContentQueue() {
               ) : null}
               {confirm === c.id ? (
                 <div className="mt-4 rounded-[10px] border border-[rgb(var(--color-border))] p-4 text-sm">
-                  <p className="font-semibold">{c.accountIds.length} hesapta yayınlanacak. Yayınlanan gönderi buradan geri alınamaz.</p>
-                  <label htmlFor={`when-${c.id}`} className="mt-3 block">Yayın saati <span className="text-[rgb(var(--text-secondary))]">(boş bırakırsanız şimdi)</span></label>
+                  <p className="font-semibold">{c.accountIds.length} hesapta yayınlanacak. Yayın geri alınamaz; gönderiyi sonradan silmek platforma göre değişir.</p>
+                  <label htmlFor={`when-${c.id}`} className="mt-3 block">Yayın saati <span className="text-[rgb(var(--text-secondary))]">({ws.timezone} saati; boş bırakırsanız şimdi)</span></label>
                   <input id={`when-${c.id}`} type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} className={cn(input, 'mt-1 max-w-[260px]')} />
                   <div className="mt-3 flex flex-wrap gap-2">
                     <button type="button" className={btnPrimary} disabled={off} onClick={() => void publish(c.id)}>{when ? 'Zamanla' : 'Şimdi yayınla'}</button>

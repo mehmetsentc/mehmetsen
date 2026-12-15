@@ -299,7 +299,7 @@ describe('Faz 02 çapraz kiracı izolasyonu', () => {
   it('T24 AI veri aktarımı kiracı sınırını aşmaz; yeni workspace\'te varsayılan kapalı', async () => {
     const wsA = (await db.collection(Collections.SOCIAL_WORKSPACES).doc(A).get()).data() as { settings: never }
     expect(workspaceAiDecision(A, wsA.settings, ['gemini'])).toEqual({ allowed: false, reason: 'workspace_ai_off' })
-    const on = { aiMessageProcessing: true, aiAllowedProviders: ['gemini'], aiDpaAccepted: true, aiPolicyUpdatedBy: 'ownerA', aiPolicyUpdatedAt: T0, allowSupportAccess: false, inviteDomain: null, requirePublishApproval: false }
+    const on = { aiMessageProcessing: true, aiAllowedProviders: ['gemini'], aiDpaAccepted: true, aiPolicyUpdatedBy: 'ownerA', aiPolicyUpdatedAt: T0, allowSupportAccess: false, inviteDomain: null, requirePublishApproval: false, timezone: 'Europe/Istanbul' }
     expect(workspaceAiDecision(A, on, ['gemini', 'groq'])).toEqual({ allowed: true, providers: ['gemini'] })
     expect(workspaceAiDecision(A, { ...on, aiDpaAccepted: false }, ['gemini'])).toMatchObject({ allowed: false, reason: 'workspace_dpa_missing' })
     expect(workspaceAiDecision(A, { ...on, aiAllowedProviders: ['openrouter'] }, ['gemini'])).toMatchObject({ allowed: false, reason: 'no_common_provider' })

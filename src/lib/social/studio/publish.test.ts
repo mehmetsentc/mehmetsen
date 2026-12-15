@@ -40,9 +40,11 @@ import { providerAdapter } from '../providers/adapters'
 import { createWorkspace } from '../workspace/store'
 import { membershipDocId, type WorkspaceRole } from '../workspace/types'
 import { targetProblem, threadsLength, type WorkspaceContent } from './content'
+import { fromZonedInput, toZonedInput } from './time'
 import { authorizeCore } from '../workspace/authorize'
 import { aggregateStatus, enqueuePublish, runWorkspaceJob, runWorkspacePublishTick, workspaceJobId, WS_LEASE_MS, type WorkspaceJob } from './publish'
 import * as list from '@/app/api/social-studio/workspaces/[workspaceId]/content/route'
+import * as postsRoute from '@/app/api/social-studio/workspaces/[workspaceId]/posts/route'
 import * as item from '@/app/api/social-studio/workspaces/[workspaceId]/content/[contentId]/route'
 
 const ORIGIN = 'https://www.nahaber.com'
@@ -59,7 +61,7 @@ const MIN = 60_000
 let fs: FakeFirestore
 
 // ── Taklit platform ────────────────────────────────────────────────────────
-type Mode = 'ok' | 'reject' | 'timeout_after_accept' | 'timeout_lost' | 'server_error' | 'no_id' | 'token_dead' | 'container_error' | 'container_slow' | 'unreadable'
+type Mode = 'ok' | 'reject' | 'timeout_after_accept' | 'timeout_lost' | 'server_error' | 'no_id' | 'token_dead' | 'container_error' | 'container_slow' | 'unreadable' | 'ignored'
 let mode: Mode
 let calls: Array<{ method: string; host: string; path: string; body: URLSearchParams }>
 let posts: Array<{ id: string; owner: string; text: string; at: number }>
@@ -73,6 +75,19 @@ async function platform(input: RequestInfo | URL, init?: RequestInit): Promise<R
   const body = new URLSearchParams(init?.body ? String(init.body) : '')
   calls.push({ method, host: u.host, path: u.pathname, body })
   const seg = u.pathname.split('/').filter(Boolean).slice(1)
+  if (method === 'DELETE' || (method === 'POST' && seg.length === 1)) {
+    const i = posts.findIndex((x) => x.id === seg[0])
+    if (mode === 'token_dead') return metaError(190)
+    if (mode === 'reject') return metaError(200, 403)
+    if (mode === 'timeout_lost') throw new TypeError('fetch failed')
+    if (i < 0) return metaError(100, 404)
+    if (mode !== 'ignored') {
+      if (method === 'DELETE') posts.splice(i, 1)
+      else posts[i]!.text = body.get('message') ?? ''
+    }
+    if (mode === 'timeout_after_accept') throw new TypeError('fetch failed')
+    return res({ success: true })
+  }
   if (method === 'POST') {
     const [owner, op] = seg as [string, string]
     if (mode === 'token_dead') return metaError(190)
@@ -98,9 +113,9 @@ async function platform(input: RequestInfo | URL, init?: RequestInit): Promise<R
   const c = containers.get(id)
   if (c) return res({ status_code: c.status, status: c.status, id })
   const p = posts.find((x) => x.id === id)
-  return p && mode !== 'unreadable' ? res({ id, permalink: `https://www.threads.com/@x/post/${id}`, permalink_url: `https://www.facebook.com/${id}` }) : metaError(100, 404)
+  return p && mode !== 'unreadable' ? res({ id, message: p.text, permalink: `https://www.threads.com/@x/post/${id}`, permalink_url: `https://www.facebook.com/${id}` }) : metaError(100, 404)
 }
-const writes = () => calls.filter((c) => c.method === 'POST')
+const writes = () => calls.filter((c) => c.method !== 'GET')
 
 // ── Kurulum ────────────────────────────────────────────────────────────────
 const member = (ws: string, uid: string, role: WorkspaceRole, status = 'active') =>
@@ -290,7 +305,7 @@ describe('§22 zorunlu güvenlik testleri', () => {
       expect(providerAdapter(id)?.customer ?? null, id).toBeNull()
     }
     const tiktok = { platform: 'tiktok', status: 'active' } as never
-    expect(targetProblem(tiktok, { text: 'x', link: null }, [], 1)).toMatch(/sandbox/)
+    expect(targetProblem(tiktok, { text: 'x', texts: {}, link: null }, [], 1)).toMatch(/sandbox/)
   })
   it('S10 aynı istek ikinci gönderi üretmez: çift tıklama, iki çalışan, yeniden istek', async () => {
     const id = await newId({ text: 'tek', accountIds: [FB] })
@@ -599,4 +614,175 @@ describe('belirsiz sonucu denetleme (yalnız okur)', () => {
 it('içerik durumu yalnız hedeflerden türetilir', () => {
   const t = (...s: string[]) => Object.fromEntries(s.map((status, i) => [i, { status }])) as never
   expect([aggregateStatus(t('PUBLISHED', 'PUBLISHED'), null), aggregateStatus(t('PUBLISHED', 'FAILED'), null), aggregateStatus(t('PUBLISHED', 'UNCERTAIN'), null), aggregateStatus(t('QUEUED'), 5), aggregateStatus(t('QUEUED', 'PROCESSING'), 5), aggregateStatus(t('CANCELLED'), null), aggregateStatus(t('FAILED', 'CANCELLED'), null)]).toEqual(['published', 'partial', 'uncertain', 'scheduled', 'publishing', 'cancelled', 'failed'])
+})
+
+describe('platforma özel metin, görsel ölçüsü, saat dilimi', () => {
+  it('her platform kendi metnini alır; özel metin onay özetine girer', async () => {
+    const id = await newId({ text: 'Ortak', texts: { threads: 'Yalnız Threads', instagram: 'seçili değil', tiktok: 'x' }, accountIds: [FB, TH] })
+    expect(content(id).texts).toEqual({ threads: 'Yalnız Threads' })
+    await act(id, 'submit')
+    await act(id, 'approve')
+    await fs.collection(Collections.SOCIAL_WORKSPACE_CONTENT).doc(id).update({ texts: { threads: 'sonradan' } })
+    await requireApproval()
+    expect((await act(id, 'publish')).status).toBe(409)
+    await fs.collection(Collections.SOCIAL_WORKSPACE_CONTENT).doc(id).update({ texts: { threads: 'Yalnız Threads' } })
+    expect((await act(id, 'publish')).status).toBe(202)
+    for (const a of [FB, TH]) await run(id, a)
+    expect(posts.map((p) => [p.owner, p.text])).toEqual([['1001', 'Ortak'], ['1003', 'Yalnız Threads']])
+  })
+  it('uzun ortak metin, kısa özel metinle Threads’e gider; belirsiz sonuç özel metinle aranır', async () => {
+    const text = 'a'.repeat(600)
+    expect((await act(await newId({ text, accountIds: [TH] }), 'publish')).status).toBe(422)
+    mode = 'timeout_after_accept'
+    const id = await newId({ text, texts: { threads: 'kısa' }, accountIds: [TH] })
+    await act(id, 'publish')
+    await run(id, TH)
+    mode = 'ok'
+    expect((await act(id, 'check', 'ownerA', { accountId: TH })).target.status).toBe('PUBLISHED')
+  })
+  it('belgelenen en-boy sınırı dışındaki görsel Instagram’a gönderilmez; Facebook’a gönderilir', async () => {
+    const dims = (width: number, height: number) => fs.collection(Collections.SOCIAL_WORKSPACE_MEDIA).doc(IMG).update({ width, height })
+    for (const [w, h2, want] of [[1080, 1350, 202], [1080, 1440, 422], [1910, 1000, 202], [2000, 1000, 422]] as const) {
+      await dims(w, h2)
+      const r = await act(await newId({ text: 'x', mediaIds: [IMG], accountIds: [IG] }), 'publish')
+      expect(r.status, `${w}x${h2}`).toBe(want)
+      if (want === 422) expect(r.error).toContain(`${w}×${h2}`)
+    }
+    expect((await act(await newId({ text: 'x', mediaIds: [IMG], accountIds: [FB] }), 'publish')).status).toBe(202)
+  })
+  it('duvar saati alanın diliminde çevrilir; var olmayan saat reddedilir', () => {
+    expect(fromZonedInput('2027-01-10T09:30', 'Europe/Istanbul')).toBe(Date.UTC(2027, 0, 10, 6, 30))
+    expect(fromZonedInput('2027-07-10T09:30', 'America/New_York')).toBe(Date.UTC(2027, 6, 10, 13, 30))
+    expect(fromZonedInput('2027-03-14T02:30', 'America/New_York')).toBeNull()
+    expect(fromZonedInput('2027-11-07T01:30', 'America/New_York')).toBe(Date.UTC(2027, 10, 7, 5, 30))
+    expect(fromZonedInput('2027-02-31T10:00', 'UTC')).toBeNull()
+    expect(toZonedInput(Date.UTC(2027, 0, 9, 21, 0), 'Europe/Istanbul')).toBe('2027-01-10T00:00')
+  })
+})
+
+describe('Gönderi Merkezi', () => {
+  const posted = async (extra: Record<string, unknown> = {}, accountIds = [FB]) => {
+    const id = await newId({ text: 'İlk metin', accountIds, ...extra })
+    await act(id, 'publish')
+    for (const a of accountIds) await run(id, a)
+    calls = []
+    return id
+  }
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const rows = async (q = '', uid = 'ownerA', ws = A): Promise<any> => json(await postsRoute.GET(new Request(`${ORIGIN}/api/x${q}`, { headers: { authorization: `Bearer tok-${uid}`, origin: ORIGIN } }), ctx(ws)))
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const detail = async (id: string, acc: string, uid = 'ownerA', ws = A): Promise<any> => json(await item.GET(new Request(`${ORIGIN}/api/x?account=${acc}`, { headers: { authorization: `Bearer tok-${uid}`, origin: ORIGIN } }), ctx(ws, id)))
+  const manage = (id: string, action: 'edit_post' | 'remove_post', uid = 'ownerA', extra: Record<string, unknown> = {}) => act(id, action, uid, { accountId: FB, ...extra })
+
+  it('hesap başına satır, süzgeç ve sayfalama; başka alan görünmez', async () => {
+    const id = await posted({}, [FB, TH])
+    await newId({ text: 'hesapsız taslak' })
+    await newId({ text: 'B gizli' }, 'ownerB', B)
+    const all = await rows()
+    expect(all.posts.map((p: { state: string; accountId: string | null }) => [p.state, p.accountId]).sort()).toEqual([['draft', null], ['published', FB], ['published', TH]])
+    expect((await rows('?state=published&platform=threads')).posts).toMatchObject([{ contentId: id, accountId: TH }])
+    expect((await rows(`?account=${FB}`)).posts).toHaveLength(1)
+    for (const bad of ['?state=x', '?platform=__proto__', '?cursor=../x']) expect((await rows(bad)).status, bad).toBe(400)
+    expect(JSON.stringify(await rows('', 'ownerB', B))).not.toContain('İlk metin')
+    expect((await rows('', 'ownerB', A)).status).toBe(404)
+    for (let i = 0; i < 60; i++) await newId({ text: `t${i}` })
+    const seen: string[] = []
+    let cursor = ''
+    do {
+      const r = await rows(cursor ? `?cursor=${cursor}` : '')
+      seen.push(...r.posts.map((p: { contentId: string; accountId: string }) => `${p.contentId}:${p.accountId}`))
+      cursor = r.nextCursor ?? ''
+    } while (cursor)
+    expect(seen).toHaveLength(63)
+    expect(new Set(seen).size).toBe(63)
+  })
+  it('ayrıntı: kim, ne zaman, geçmiş, yapılabilenler; sır ve nesne anahtarı yok', async () => {
+    const id = await posted({ mediaIds: [IMG] }, [FB, IG])
+    const f = await detail(id, FB)
+    expect(f).toMatchObject({ status: 200, attempts: 1, history: [{ status: 'succeeded' }], actions: { remove: null } })
+    expect(f.actions.edit).toMatch(/fotoğraflı/)
+    expect((await detail(id, IG)).actions).toMatchObject({ edit: expect.stringMatching(/Instagram/), remove: expect.stringMatching(/Instagram/) })
+    expect(JSON.stringify(f)).not.toMatch(/workspaces\/|PLAINTOKEN/)
+    expect((await detail(id, 'facebook_2001')).status).toBe(404)
+    expect((await detail(id, FB, 'ownerB', B)).status).toBe(404)
+  })
+  it('Facebook metni düzenlenir ve geri okunarak doğrulanır', async () => {
+    const id = await posted()
+    expect(await manage(id, 'edit_post', 'ownerA', { text: 'Yeni metin' })).toMatchObject({ status: 200, state: 'edited' })
+    expect(writes()).toMatchObject([{ method: 'POST', path: '/v25.0/1001_9000' }])
+    expect(posts[0]!.text).toBe('Yeni metin')
+    expect(content(id)).toMatchObject({ status: 'published', text: 'İlk metin', targets: { [FB]: { status: 'PUBLISHED', edited: { text: 'Yeni metin', by: 'ownerA' } } } })
+    expect((await rows()).posts[0]).toMatchObject({ text: 'Yeni metin' })
+    mode = 'ignored'
+    expect(await manage(id, 'edit_post', 'ownerA', { text: 'Üçüncü' })).toMatchObject({ status: 409, code: 'unconfirmed' })
+    expect(content(id).targets[FB]!.edited!.text).toBe('Yeni metin')
+  })
+  it('Facebook gönderisi silinir; silinen içerik bir daha gönderilemez', async () => {
+    const id = await posted()
+    expect(await manage(id, 'remove_post')).toMatchObject({ status: 200, state: 'removed' })
+    expect(writes()).toMatchObject([{ method: 'DELETE', path: '/v25.0/1001_9000' }])
+    expect(content(id)).toMatchObject({ status: 'removed', targets: { [FB]: { status: 'REMOVED', permalink: null } } })
+    expect(ledger(id, FB)).toMatchObject({ status: 'succeeded', removedBy: 'ownerA' })
+    for (const a of ['publish', 'submit']) expect((await act(id, a)).status, a).toBe(409)
+    expect((await edit(id, { text: 'yeniden', accountIds: [FB] })).status).toBe(409)
+    expect((await manage(id, 'remove_post')).status).toBe(409)
+    expect(posts).toHaveLength(0)
+  })
+  it('kısmen yayınlanmış içerikte silinen hedef yeniden gönderilmez', async () => {
+    const id = await newId({ text: 'x', accountIds: [FB, TH] })
+    await act(id, 'publish')
+    await run(id, FB)
+    mode = 'reject'
+    await run(id, TH)
+    mode = 'ok'
+    await manage(id, 'remove_post')
+    expect(content(id).status).toBe('partial')
+    expect(await act(id, 'publish')).toMatchObject({ status: 202, queued: 1 })
+    await run(id, TH)
+    expect(posts.map((p) => p.owner)).toEqual(['1003'])
+    expect(content(id).status).toBe('published')
+  })
+  it('silme kanıtlanmadan «silindi» denmez; kaybolan yanıt sonradan çözülür', async () => {
+    const id = await posted()
+    mode = 'ignored'
+    expect(await manage(id, 'remove_post')).toMatchObject({ status: 409, code: 'unconfirmed' })
+    expect(content(id).targets[FB]!.status).toBe('PUBLISHED')
+    mode = 'reject'
+    expect(await manage(id, 'remove_post')).toMatchObject({ status: 409, code: 'platform_rejected' })
+    mode = 'timeout_after_accept'
+    expect(await manage(id, 'remove_post')).toMatchObject({ status: 200, state: 'removed' })
+    // Platformda elle silinmiş gönderi: bizim sildiğimiz kanıtlanamaz.
+    const other = await (mode = 'ok', posted())
+    posts = []
+    expect(await manage(other, 'remove_post')).toMatchObject({ status: 409, code: 'missing_on_platform' })
+    expect(content(other).targets[FB]!.status).toBe('PUBLISHED')
+  })
+  it('yetki: editör, izleyici ve başka alan yapamaz; onay zorunluysa metni yalnız sahip değiştirir', async () => {
+    const id = await posted()
+    for (const uid of ['editor', 'viewer']) for (const a of ['edit_post', 'remove_post'] as const) expect((await manage(id, a, uid, { text: 'y' })).status, uid).toBe(403)
+    expect((await act(id, 'remove_post', 'ownerB', { accountId: FB }, B)).status).toBe(404)
+    for (const accountId of ['__proto__', 'facebook_9001', null]) expect((await act(id, 'remove_post', 'ownerA', { accountId })).status).toBe(404)
+    await requireApproval()
+    expect((await manage(id, 'edit_post', 'manager', { text: 'y' })).status).toBe(403)
+    expect((await detail(id, FB, 'manager')).actions.edit).toMatch(/Onay zorunlu/)
+    delete process.env.SOCIAL_WORKSPACE_PUBLISHING
+    expect((await manage(id, 'remove_post')).status).toBe(409)
+    expect(writes()).toHaveLength(0)
+  })
+  it('yalnız defterdeki gönderiye dokunur: içerik belgesindeki sahte kimlik işe yaramaz', async () => {
+    const id = await posted()
+    const t = content(id).targets[FB]!
+    await fs.collection(Collections.SOCIAL_WORKSPACE_CONTENT).doc(id).update({ targets: { [FB]: { ...t, externalPostId: '1001_1' } } })
+    expect(await manage(id, 'remove_post')).toMatchObject({ status: 409, code: 'no_record' })
+    expect(writes()).toHaveLength(0)
+  })
+  it('desteklenmeyen platformda istek gitmez; geçersiz anahtar hesabı yeniden bağlantıya düşürür', async () => {
+    const t = await posted({}, [TH])
+    expect(await act(t, 'remove_post', 'ownerA', { accountId: TH })).toMatchObject({ status: 409, code: 'unsupported' })
+    expect(writes()).toHaveLength(0)
+    const id = await posted()
+    mode = 'token_dead'
+    expect(await manage(id, 'remove_post')).toMatchObject({ status: 409, code: 'token_invalid' })
+    expect(doc(Collections.SOCIAL_ACCOUNTS, FB)!.status).toBe('needs_reauth')
+  })
 })

@@ -22,8 +22,8 @@
  *       still unknown       → UNCERTAIN (never re-uploaded automatically)
  *
  * Privacy: YOUTUBE_PRIVACY_STATUS (public | unlisted | private), default
- * `private`. Uploads from an API project that has not passed the YouTube API
- * compliance audit are locked to private by YouTube regardless of the request.
+ * `private`; it is always sent, because YouTube treats a missing value as public.
+ * Since 2 Nov 2026 unaudited API projects are no longer locked to private uploads.
  *
  * Tokens, session URIs and YouTube error messages are never logged.
  */

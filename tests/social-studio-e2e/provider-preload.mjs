@@ -17,10 +17,20 @@ async function publishing(u, init) {
     if (containers.has(seg[0])) return json({ id: seg[0], status: containers.get(seg[0]).status, status_code: containers.get(seg[0]).status })
     const hit = posts.find((x) => x.id === seg[0])
     if (hit) return json(view(hit))
+    if (/^\d+_\d+$/.test(seg[0])) return json({ error: { message: 'SAHTE_HAM_PLATFORM_METNI', code: 100, error_subcode: 33 } }, 400)
     if (['published_posts', 'media', 'threads'].includes(seg[1])) return json({ data: posts.filter((x) => x.owner === seg[0]).map(view) })
     return null
   }
   const b = new URLSearchParams(String(init.body ?? ''))
+  // Yayınlanmış Facebook gönderisini düzenleme / silme.
+  if (u.host === 'graph.facebook.com' && /^\d+_\d+$/.test(seg[0]) && !seg[1]) {
+    const i = posts.findIndex((x) => x.id === seg[0])
+    console.error(`[e2e-platform] ${init.method} ${seg[0]}`)
+    if (i < 0) return json({ error: { message: 'SAHTE_HAM_PLATFORM_METNI', code: 100, error_subcode: 33 } }, 400)
+    if (init.method === 'DELETE') posts.splice(i, 1)
+    else posts[i].text = b.get('message') ?? ''
+    return json({ success: true })
+  }
   if (!['feed', 'photos', 'media', 'media_publish', 'threads', 'threads_publish'].includes(seg[1])) return null
   console.error(`[e2e-platform] POST ${seg.join('/')}`)
   if (seg[1] === 'media' || seg[1] === 'threads') {
