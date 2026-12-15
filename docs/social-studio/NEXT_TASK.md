@@ -1,5 +1,7 @@
 # Sonraki Görev
 
+**Durum (16 Ara 2026, Faz 04B.2):** READY WITH LIMITATIONS ([rapor](reports/PHASE-04B.2.md)). Kod özellik dalında, canlıda değil. Sıradaki iş: raporun 33. başlığındaki A paketi (Facebook gerçek testi, Marmara Nahaber). Onay bekliyor; sonraki faz başlatılmadı.
+
 **Durum (15 Ara 2026, Faz 04B):** READY WITH LIMITATIONS ([rapor](reports/PHASE-04B.md)). Kod özellik dalında, canlıda değil. Faz 05 başlatılmadı.
 
 Proje sahibinin karar paketi:

@@ -1,5 +1,11 @@
 # Social Studio — Değişiklik Günlüğü
 
+## Yayın bekleyen — Faz 04B.2 (özellik dalı, bayrak kapalı)
+
+- Gönderi Merkezi: süzgeç, ayrıntı, yayın geçmişi.
+- Facebook gönderisini düzenleme ve silme; sonuç geri okunarak doğrulanır (K71).
+- Platforma özel metin, görsel oranı denetimi (K62), çalışma alanı saat dilimi.
+
 ## Yayın bekleyen — Faz 04B (özellik dalı, bayrak kapalı)
 
 - Meta inceleyici erişimi: süper yönetici ekranı, izin listesi, süre, günlük sınır, kapatma anahtarı. `SOCIAL_REVIEWER_ACCESS` kapalı.

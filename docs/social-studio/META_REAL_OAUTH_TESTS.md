@@ -53,3 +53,17 @@ Not: mevcut FB Login yapılandırması `business_management` iznini de istiyor. 
 ## Instagram Unified Login
 
 Panel hem "Unified login" hem "Instagram login" kurulumunu gösteriyor. Mevcut 60 hesabın yolu değiştirilmedi, toplu yeniden yetkilendirme yok. Yedi izin bugünkü Instagram login yoluna ait. Ayrıntı: [INSTAGRAM_UNIFIED_LOGIN_PLAN](INSTAGRAM_UNIFIED_LOGIN_PLAN.md).
+
+---
+
+## Faz 04B.2 — kullanılabilir varlıklar (16 Ara 2026, salt okunur)
+
+| Platform | Panelde | NaHaber'de | Boşta |
+|---|---|---|---|
+| Facebook | 19 yönetilen Sayfa | 1 (Çanakkale) | 18. Öneri: **Marmara Nahaber**, 20 takipçi, "Nahaber.com" portföyünde değil |
+| Instagram | 60 test kullanıcısı | 60 | **0** |
+| Threads | 1 test kullanıcısı | 1 | **0** |
+
+"Nahaber.com" portföyünde yalnız NaHaber İstanbul Sayfası ve istanbul.nahaber var, Threads hesabı yok. Facebook test kullanıcısı oluşturma belgede kapalı.
+
+Instagram ve Threads testi, proje sahibinin 65 hesabın dışında bir hesap göstermesine bağlı. Mevcut hesap inceleme alanına taşınmaz.

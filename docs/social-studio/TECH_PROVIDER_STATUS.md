@@ -125,3 +125,13 @@ WhatsApp için Business Suite "daha fazla bilgi gerekli" uyarısı gösteriyor; 
 3. **Yes, I'm a Tech Provider.** Bu düğmeye yalnız proje sahibi basar.
 
 **Öneri:** Gerçek test yayınları başarılı olduktan sonra. Beyan tek başına hiçbir izni açmaz; testler beyanı beklemez.
+
+---
+
+## Faz 04B.2 — yeniden kontrol (16 Ara 2026)
+
+**Beyan yapılmadı.** Panodaki kart aynı; gerekli işlem 0.
+
+- **Access Verification kalktı.** [Meta duyurusu, 9 Eki 2026](https://developers.facebook.com/blog/post/2026/10/09/retiring-access-verification-for-tech-provider-apps/). Yukarıdaki "çelişki sürüyor" satırı yerine bu geçerli; panel yine de isterse yapılır.
+- Hâlâ gerekli: Business Verification (tamam), App Review, yıllık Data Use Checkup, veri işleme soruları.
+- Kalan tek adım: Pano → **Become a Tech Provider** → **Yes, I'm a Tech Provider**. Geri alınamaz; proje sahibi basar.

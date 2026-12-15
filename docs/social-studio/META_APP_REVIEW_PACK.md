@@ -231,3 +231,25 @@ Gerekçe, veri işleme ve silme metinleri (EN + TR) yukarıdaki "İzin başına 
 3. **threads_basic:** kullanım amacı, gönderinin yalnız sahibine gösterilmesidir. Alan üyeleri aynı hesabın yöneticileri olmalı; talimatta böyle yazıldı.
 4. Arayüz Türkçe. Meta İngilizce arayüz önerir, değilse açıklama ister. Kayıtta İngilizce altyazı zorunlu.
 5. Test çağrısı gönderimden önceki 30 gün içinde yapılmış olmalı.
+
+---
+
+## Faz 04B.2 — güncelleme (16 Ara 2026)
+
+**Başvuru gönderilmedi, kayıt yok.** Panel sayıları ve durumlar değişmedi.
+
+- **pages_manage_posts:** müşteri paneli artık metin ve bağlantı gönderisini oluşturuyor, düzenliyor, siliyor (Gönderi Merkezi). Yukarıdaki 1 numaralı risk kodda kapandı; gerçek Sayfada NOT TESTED. Fotoğraflı gönderide düzenleme yok.
+- Meta her izin için **ayrı** kayıt istiyor: en az 1080p, son 30 gün içinde başarılı çağrı.
+- `business_management` giriş ekranında görünürse gerekçe istenebilir; kayıttan önce onsuz ayrı yapılandırma önerilir.
+
+### pages_manage_posts — geçerli gerekçe
+
+- **EN:** Used to create, edit and delete the user's own posts on the Pages they selected. The user writes a text, link or single-photo post and publishes it immediately or at a chosen time. Text and link posts published through NaHaber can later be edited, and any post published through NaHaber can be deleted, from the Post Center. NaHaber does not act without the user's instruction.
+- **TR:** Kullanıcının seçtiği Sayfalarda kendi gönderilerini oluşturmak, düzenlemek ve silmek için. Metin ve bağlantı gönderileri Gönderi Merkezi'nden düzenlenir; NaHaber'den yayınlanan her gönderi oradan silinebilir. Kullanıcının talimatı olmadan işlem yapılmaz.
+
+### Kayıt adımları (Facebook)
+
+1. Giriş → "Hesap Merkezi" → Facebook → Meta ekranı → Sayfa seçimi (`pages_show_list`).
+2. "İçerik Oluştur" → metin → "Yayın Kuyruğu" → yayınla → Sayfada aç.
+3. "Gönderi Merkezi" (Post Center) → "Ayrıntı" (Details): gönderinin Sayfadan okunan sonucu (`pages_read_engagement`).
+4. "Metni düzenle" (Edit text) → Sayfada yeni metin. "Platformdan sil" (Delete from platform) → Sayfada gönderi yok (`pages_manage_posts`).
