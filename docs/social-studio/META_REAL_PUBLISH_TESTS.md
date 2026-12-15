@@ -1,6 +1,6 @@
 # Gerçek Yayın Testleri — Faz 04B
 
-**Durum (15 Ara 2026, 23:13): üç gerçek gönderi yapıldı, üçü de platformda görüldü. Facebook metni bozuk çıktı.** Test hesabı açılamadığı için proje sahibi üç mevcut hesabı ve gerçek bir haberi seçti, yayını onayladı.
+**Durum (15 Ara 2026, 23:13): üç gerçek gönderi yapıldı, üçü de platformda görüldü. Facebook metni bozuk çıktı, aynı gece gönderi silinmeden düzeltildi.** Test hesabı açılamadığı için proje sahibi üç mevcut hesabı ve gerçek bir haberi seçti, yayını onayladı.
 
 ## Yapılan gönderiler
 
@@ -8,13 +8,13 @@ Haber: "Kirazlı altın madeninde 230 bin ağaç kesildi, çalışmalar sürüyo
 
 | Platform | Hesap | Gönderi kimliği | Platformda | Metin |
 |---|---|---|---|---|
-| Facebook | Çanakkale NaHaber | `167304713122153_122261918312091929` | PASS (herkese açık) | **FAIL**: sayı cümlesi bozuldu |
+| Facebook | Çanakkale NaHaber | `167304713122153_122261918312091929` | PASS (herkese açık) | Yayın anında **FAIL** (sayı cümlesi bozuldu); proje sahibinin onayıyla Meta Business Suite'ten düzeltildi, yayında doğru |
 | Instagram | canakkale.nahaber | `18093610439274548` | PASS | PASS |
 | Threads | onyeditivi | `18588179695078653` | PASS | Eksik: özet paragrafı yok; başlık, bağlantı ve görsel var |
 
 Müşteri panelinden yayın, Meta panel sayacı ve App Review kaydı: NOT TESTED.
 
-### Bulunan hatalar (düzeltilmedi)
+### Bulunan hatalar (kodda düzeltilmedi)
 
 1. `restoreNumberedPhrases` (`src/lib/social/socialFactualFidelity.ts`): "230 bin 314 ağacın kesildiği" ifadesini eksik sayıp araya "ağaç kesildi" ve "ağacın kesildiğini belirten Girgin" ekliyor. Yerelde birebir üretildi. Binli sayı içeren başka haberleri de bozabilir. Instagram metninin neden bozulmadığı belirlenmedi.
 2. Threads: özet paragrafı gönderiye girmedi. Yerelde üretildi: gerçek uzunlukta hesap kimliği taşıyan izleme bağlantısı metni 500 karakterin üstüne çıkarıyor, `buildThreadsCaption` özeti kısaltmak yerine tümüyle atıyor.
