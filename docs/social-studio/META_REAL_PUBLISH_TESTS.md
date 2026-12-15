@@ -1,8 +1,27 @@
 # Gerçek Yayın Testleri — Faz 04B
 
-**Durum: NOT TESTED. Hiçbir gönderi yapılmadı.** Her gönderi, hesap adı kesinleştikten sonra proje sahibinin onayıyla yapılır.
+**Durum (15 Ara 2026, 23:13): üç gerçek gönderi yapıldı, üçü de platformda görüldü. Facebook metni bozuk çıktı.** Test hesabı açılamadığı için proje sahibi üç mevcut hesabı ve gerçek bir haberi seçti, yayını onayladı.
 
-## Onaya sunulan gönderiler (toplam 5)
+## Yapılan gönderiler
+
+Haber: "Kirazlı altın madeninde 230 bin ağaç kesildi, çalışmalar sürüyor". Yol: kurumsal panel, Hesaplara Paylaş, görselli gönderi. Hesap başına tek gönderim, tekrar yok.
+
+| Platform | Hesap | Gönderi kimliği | Platformda | Metin |
+|---|---|---|---|---|
+| Facebook | Çanakkale NaHaber | `167304713122153_122261918312091929` | PASS (herkese açık) | **FAIL**: sayı cümlesi bozuldu |
+| Instagram | canakkale.nahaber | `18093610439274548` | PASS | PASS |
+| Threads | onyeditivi | `18588179695078653` | PASS | Eksik: özet paragrafı yok; başlık, bağlantı ve görsel var |
+
+Müşteri panelinden yayın, Meta panel sayacı ve App Review kaydı: NOT TESTED.
+
+### Bulunan hatalar (düzeltilmedi)
+
+1. `restoreNumberedPhrases` (`src/lib/social/socialFactualFidelity.ts`): "230 bin 314 ağacın kesildiği" ifadesini eksik sayıp araya "ağaç kesildi" ve "ağacın kesildiğini belirten Girgin" ekliyor. Yerelde birebir üretildi. Binli sayı içeren başka haberleri de bozabilir. Instagram metninin neden bozulmadığı belirlenmedi.
+2. Threads: özet paragrafı gönderiye girmedi. 500 karakter sınırı ve uzun izleme bağlantısı olası neden; kesinleşmedi.
+3. Haberler ekranındaki Post penceresi seçili Threads hesabını uyarmadan atlıyor.
+4. Önizleme ucu ile yayınlanan görselin şablonu farklı (17 logosu / NaHaber logosu).
+
+## İlk öneri: test gönderileri (toplam 5, yapılmadı)
 
 | # | Hesap | Tür | İçerik |
 |---|---|---|---|
@@ -26,7 +45,7 @@ Platform · maskeli hesap kimliği · alan kimliği · izin · tür · deneme ki
 
 | # | Sonuç |
 |---|---|
-| 1–5 | NOT TESTED |
+| 1–5 (ilk öneri) | NOT TESTED, yerine yukarıdaki üç gönderi yapıldı |
 
 ## Belirsiz Facebook sonucu (K64)
 
