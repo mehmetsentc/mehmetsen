@@ -14,7 +14,7 @@ Haber: "Kirazlı altın madeninde 230 bin ağaç kesildi, çalışmalar sürüyo
 
 Müşteri panelinden yayın, Meta panel sayacı ve App Review kaydı: NOT TESTED.
 
-### Bulunan hatalar (1 ve 2 özellik dalında düzeltildi, canlıda değil; 3 ve 4 açık)
+### Bulunan hatalar (1 ve 2 düzeltildi, 15 Ara 23:47'de canlıda `32151fe`; canlıda yeni paylaşımla denenmedi; 3 ve 4 açık)
 
 1. `restoreNumberedPhrases` (`src/lib/social/socialFactualFidelity.ts`): "230 bin 314 ağacın kesildiği" ifadesini eksik sayıp araya "ağaç kesildi" ve "ağacın kesildiğini belirten Girgin" ekliyor. Yerelde birebir üretildi. Binli sayı içeren başka haberleri de bozabilir. Instagram metninin neden bozulmadığı belirlenmedi. Düzeltme: sayı bütün okunur; kelime yalnız metin kaynak öbekle yeniden buluşuyorsa eklenir.
 2. Threads: özet paragrafı gönderiye girmedi. Yerelde üretildi: gerçek uzunlukta hesap kimliği taşıyan izleme bağlantısı metni 500 karakterin üstüne çıkarıyor, `buildThreadsCaption` özeti kısaltmak yerine tümüyle atıyordu. Düzeltme: özet kalan bütçeye göre tam cümlede kısalır.

@@ -5,7 +5,9 @@
 >
 > **Faz 00.1 (lokal, canlıda değil):** Graph API v25.0, güçlendirilmiş BYO Facebook OAuth state, cron sırrı yalnız başlıkta.
 
-> **Faz 04B (15 Ara 2026, canlıda değil):** inceleyici erişim kapısı, App Review paketi. Gerçek OAuth ve yayın yapılmadı; Advanced Access 0. Ayrıntı: [reports/PHASE-04B.md](reports/PHASE-04B.md).
+> **Sosyal metin düzeltmesi (15 Ara 2026, canlıda `32151fe`):** binli sayılarda metin bozulması ve Threads özet kaybı. Yalnız bu iki düzeltme; Faz 04B dahil değil. Ayrıntı: [META_REAL_PUBLISH_TESTS.md](META_REAL_PUBLISH_TESTS.md).
+>
+> **Faz 04B (15 Ara 2026, canlıda değil):** inceleyici erişim kapısı, App Review paketi. Üç mevcut hesapta yeniden bağlama ve birer gerçek yayın yapıldı (kurumsal panelden); Advanced Access 0. Ayrıntı: [reports/PHASE-04B.md](reports/PHASE-04B.md).
 >
 > **Faz 03.1 (15 Ara 2026, canlıda `783b720`):** müşteri yayın geçidi, depo güvenliği, CI ve imaj denetimleri. Bayraklar kapalı, gerçek yayın yapılmadı. Ayrıntı: [reports/PHASE-03.1.md](reports/PHASE-03.1.md).
 >
