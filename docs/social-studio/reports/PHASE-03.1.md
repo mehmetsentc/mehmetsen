@@ -1,7 +1,7 @@
 # FAZ 03.1 — Security Closure, Customer Publishing Engine & Review Readiness — Rapor
 
 > Tarih: 15 Ara 2026 · Dal: `claude/nahaber-social-studio-32cc1c`
-> **Canlıya alınmadı.** Canlı dal bu faz sürerken başka bir çalışmayla `6df4750` → `ffd21cd` ilerledi (yapay zekâ sağlayıcı sırası; bu fazın parçası değil). Coolify'da hangi sürümün çalıştığı kontrol edilmedi. Gerçek sosyal medya yayını yapılmadı, anahtar değiştirilmedi, bayrak açılmadı. Faz 04B başlatılmadı.
+> **Canlıda:** `783b720`, 15 Ara 2026 20:25 (ayrı onayla). Bayraklar kapalı; müşteri paneli 404. Ayrıntı: bölüm 36. Gerçek sosyal medya yayını yapılmadı, anahtar değiştirilmedi, bayrak açılmadı. Faz 04B başlatılmadı.
 
 ## Nihai durum: **READY WITH LIMITATIONS**
 
@@ -37,8 +37,8 @@
 | 28 | Ekran görüntüleri | PASS |
 | 29 | Build ve TypeScript | PASS; lint NOT TESTED |
 | 30 | Branch ve commit SHA | — |
-| 31 | Production deployment hazırlığı | PASS (dal); canlı dalla birleşik sürüm NOT TESTED; yayın BLOCKED (onay) |
-| 32 | 65 hesabın durumu | Dokunulmadı; canlı sayım bu fazda NOT TESTED |
+| 31 | Production deployment hazırlığı | PASS — yayınlandı (`783b720`) |
+| 32 | 65 hesabın durumu | PASS: yayından sonra 65/65 hazır |
 | 33 | Kalan güvenlik riskleri | — |
 | 34 | Onay gerektiren işlemler | — |
 | 35 | FAZ 04B hazırlık | BLOCKED |
@@ -116,12 +116,12 @@ Production derlemesi başarılı. Tip denetimi: 7 eski, 0 yeni. Lint: depoda yap
 ## 31. Yayın hazırlığı
 Kapsam: Faz 03.1 ve bekleyen K61 düzeltmesi. Migration, kural yayını ve yeni ortam değişkeni gerekmez; bayraklar kapalı kaldığı için müşteri paneli 404 döner. 
 
-Canlı dal `ffd21cd`'ye ilerlediği için önce birleştirme gerekir. Deneme birleştirmesinde çakışma ve ortak dosya yok; birleşik sürüm **henüz test edilmedi**. Geri dönüş: yayın anındaki canlı sürüm.
+Canlı dal `ffd21cd`'ye ilerlediği için önce birleştirme gerekir. Deneme birleştirmesinde çakışma ve ortak dosya yok; birleşik sürüm yayından önce test edildi (bölüm 36). Geri dönüş: `ffd21cd`.
 
 Birleştirmeden önce ana klasördeki yerel imza dosyaları depo dışına kopyalanmalı; birleştirme onları siler.
 
 ## 32. 65 hesap
-Hesap, anahtar, otomasyon ve sahiplik verisine yazılmadı. Son canlı sayım Faz 03'te 65/65 hazırdı; yayından sonra yeniden sayılmalı.
+Hesap, anahtar, otomasyon ve sahiplik verisine yazılmadı. Yayından sonra canlı sayım: 65 hesap, 65 hazır, 0 işlem gerekli.
 
 ## 33. Kalan riskler
 1. Depo herkese açık (kaynak kod ve geçmiş).
@@ -131,7 +131,25 @@ Hesap, anahtar, otomasyon ve sahiplik verisine yazılmadı. Son canlı sayım Fa
 5. Coolify ve Railway depo yetkisi bilinmiyor (K65).
 
 ## 34. Onay gerektiren işlemler
-Canlıya alma · depoyu özele alma · iki anahtar işlemi · test hesaplarıyla gerçek yayın · bayrakları ve reviewer erişimini açma · GHCR / Coolify geçişi · Firestore kural yayını ve migration · Tech Provider beyanı ve App Review gönderimi.
+Depoyu özele alma · iki anahtar işlemi · test hesaplarıyla gerçek yayın · bayrakları ve reviewer erişimini açma · GHCR / Coolify geçişi · Firestore kural yayını ve migration · Tech Provider beyanı ve App Review gönderimi.
 
 ## 35. FAZ 04B
-**BLOCKED.** Teknik engel kalktı. Gerekenler: canlı yayın, test hesapları, bayrak onayı, Tech Provider beyanı.
+**BLOCKED.** Teknik engel kalktı. Gerekenler: test hesapları, bayrak onayı, Tech Provider beyanı.
+
+## 36. Yayın sonucu (15 Ara 2026)
+
+Canlı dal (`ffd21cd`) birleştirildi: `783b720`.
+
+| Kontrol | Sonuç |
+|---|---|
+| Birleşik sürüm: tam test paketi | PASS: yeni hata yok (5.379 geçti; 55 düşen testin 54'ü canlı tabanda da var, `ogStoryRender` yalnız yük altında) |
+| Birleşik sürüm: GitHub hattı | PASS, dört iş ([koşu 49598677874](https://github.com/mehmetsentc/mehmetsen/actions/runs/49598677874)) |
+| Coolify derlemesi | PASS, 7 dk 02 sn, ilk denemede |
+| Yayın sırasında kesinti | Sağlık ucu ~15 sn arayla denetlendi, hata 0 |
+| Ana sayfa, haber sayfaları, site haritası, JS dosyaları | PASS |
+| Müşteri paneli / API | 404 / girişsiz 401 |
+| Sosyal hesaplar | 65 / 65 hazır, açık otomasyon 0 (önceki durumla aynı) |
+| Son 24 saatte belirsiz yayın | 0 |
+| Zamanlanmış görev | Yeni sürümde hatasız çalıştı |
+
+Günlükte bir YouTube etkileşim okuması izin eksikliğiyle (403) reddedildi. Bu yayının değiştirdiği bir akış değil; K68 olarak kaydedildi.
