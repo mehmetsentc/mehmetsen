@@ -33,7 +33,7 @@ Not: `time -l` ana süreci ve en büyük alt süreci ölçer. Paralel derleme i�
 | # | Seçenek | Etki | Maliyet / risk |
 |---|---|---|---|
 | A | Derlemeyi sunucu dışında yapmak: CI'da (ör. GitHub Actions) Docker imajı üretip Coolify'a imaj olarak vermek | Canlı sunucuda derleme belleği tamamen kalkar | CI dakikası; kurulum işi |
-| B | Sunucuya 4–8 GB swap eklemek | OOM yerine yavaşlama | Ücretsiz; disk G/Ç artar, derleme uzar |
+| B | Mevcut 4 GB swap'ın yanına 8 GB eklemek ([plan](SWAP_PLAN.md)) | OOM yerine yavaşlama | Ücretsiz; disk G/Ç artar, derleme uzar |
 | C | Derleme paralelliğini sınırlamak (`experimental.cpus`, `webpackMemoryOptimizations`) | Tepe belleği düşürür | Derleme uzar; ölçülmeli |
 | D | Sunucuyu büyütmek (ör. CPX42, 16 GB) | En basit çözüm | Aylık ücret artar |
 | E | Ayrı bir derleme sunucusu (Coolify build server) | Canlı trafik etkilenmez | Ek sunucu ücreti |

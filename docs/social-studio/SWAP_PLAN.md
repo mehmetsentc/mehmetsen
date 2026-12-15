@@ -3,6 +3,18 @@
 > 15 Ara 2026. **Durum: hazırlandı, uygulanmadı.** Uygulama proje sahibinin onayına bağlı.
 > Betik: `scripts/ops/server-swap.sh`. Gerekçe: [BUILD_MEMORY_REPORT.md](BUILD_MEMORY_REPORT.md).
 
+## Sunucu kontrolü (15 Ara 2026, salt okuma)
+
+| Ölçü | Değer |
+|---|---|
+| Bellek | 7.6 GB toplam, 4.4 GB kullanılabilir |
+| Mevcut swap | **`/swapfile` 4 GB, 1.1 GB kullanımda** (önceden vardı) |
+| Boş disk, dosya sistemi | 100 GB, ext4 |
+| swappiness | 60 |
+| Son OOM | 12:34:34 UTC, `node`, 3.47 GB RSS; sunucu geneli "Out of memory" |
+
+Sonuç: `apply` çalıştırılmadı. Plan swap olmadığı varsayımıyla yazılmıştı; varsayım yanlıştı. Derleme 4 GB swap varken düştü. Yeni öneri: mevcut dosyaya dokunmadan yanına 8 GB eklemek (toplam 12 GB), `ALLOW_EXISTING_SWAP=1 bash server-swap.sh apply`. Ayrı onay bekliyor. Derleme kapsayıcısı o anda listelenmediği için bellek sınırı görülemedi.
+
 ## Ne değişir
 
 | Öğe | Değişiklik |

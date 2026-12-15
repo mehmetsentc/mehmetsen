@@ -39,7 +39,8 @@ apply() {
   need_root
   active && { echo "Zaten açık: $SWAP_FILE"; return 0; }
   [ -e "$SWAP_FILE" ] && die "$SWAP_FILE var ama açık değil; önce elle inceleyin"
-  [ "$(awk 'NR>1' "$SWAPS" | wc -l)" -eq 0 ] || die "sunucuda başka swap var; plan yeniden değerlendirilmeli"
+  [ "${ALLOW_EXISTING_SWAP:-0}" = 1 ] || [ "$(awk 'NR>1' "$SWAPS" | wc -l)" -eq 0 ] \
+    || die "sunucuda başka swap var; yanına eklemek için ALLOW_EXISTING_SWAP=1 (önce onay)"
   case "$(fs_type)" in ext4|xfs) ;; *) die "dosya sistemi $(fs_type); yalnız ext4/xfs destekleniyor" ;; esac
   [ "$(free_gb)" -ge $((SIZE_GB + MIN_FREE_AFTER_GB)) ] || die "boş disk $(free_gb) GB; en az $((SIZE_GB + MIN_FREE_AFTER_GB)) GB gerekli"
 
