@@ -17,7 +17,7 @@ Müşteri panelinden yayın, Meta panel sayacı ve App Review kaydı: NOT TESTED
 ### Bulunan hatalar (düzeltilmedi)
 
 1. `restoreNumberedPhrases` (`src/lib/social/socialFactualFidelity.ts`): "230 bin 314 ağacın kesildiği" ifadesini eksik sayıp araya "ağaç kesildi" ve "ağacın kesildiğini belirten Girgin" ekliyor. Yerelde birebir üretildi. Binli sayı içeren başka haberleri de bozabilir. Instagram metninin neden bozulmadığı belirlenmedi.
-2. Threads: özet paragrafı gönderiye girmedi. 500 karakter sınırı ve uzun izleme bağlantısı olası neden; kesinleşmedi.
+2. Threads: özet paragrafı gönderiye girmedi. Yerelde üretildi: gerçek uzunlukta hesap kimliği taşıyan izleme bağlantısı metni 500 karakterin üstüne çıkarıyor, `buildThreadsCaption` özeti kısaltmak yerine tümüyle atıyor.
 3. Haberler ekranındaki Post penceresi seçili Threads hesabını uyarmadan atlıyor.
 4. Önizleme ucu ile yayınlanan görselin şablonu farklı (17 logosu / NaHaber logosu).
 
