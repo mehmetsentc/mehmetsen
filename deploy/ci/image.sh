@@ -43,7 +43,7 @@ expect 'robots.txt' "$(code $base/robots.txt)" 200
 asset=$(curl -s $base/social-studio | grep -o '/_next/static/[^"]*\.js' | head -1)
 expect 'durağan dosya' "$(code "$base$asset")" 200
 expect 'panel kapalı' "$(code $base/social-studio)" 404
-expect 'API kapalı' "$(code $base/api/social-studio/workspaces)" 404
+expect 'API girişsiz (önce oturum, sonra bayrak)' "$(code $base/api/social-studio/workspaces)" 401
 expect 'cron yetkisiz' "$(code $base/api/cron/social-automation)" "${CRON_DENIED:-401}"
 docker exec nh-off sh -c 'grep -rlq "NEXT_PUBLIC_FIREBASE_PROJECT_ID\|demo-nahaber" .next/static' && echo 'ok   Firebase açık yapılandırması pakette'
 docker exec nh-off node -e '
