@@ -4,11 +4,14 @@
  *   npx tsx scripts/social-workspace-migration.mts inventory --target=emulator
  *   npx tsx scripts/social-workspace-migration.mts dry-run   --target=emulator|production [--out=plan.md]
  *   npx tsx scripts/social-workspace-migration.mts validate  --target=…
- *   npx tsx scripts/social-workspace-migration.mts apply     --target=… --run=mig_xxx --confirm=mig_xxx [--max=10] [--owner-confirmed=id1,id2]
- *   npx tsx scripts/social-workspace-migration.mts verify    --target=…
- *   npx tsx scripts/social-workspace-migration.mts rollback  --target=… --run=mig_xxx --confirm=mig_xxx
+ *   npx tsx scripts/social-workspace-migration.mts manifest  --target=… --run=mig_xxx --manifest=dosya [--owner-confirmed=id1,id2]
+ *   npx tsx scripts/social-workspace-migration.mts apply     --target=… --run=mig_xxx --confirm=mig_xxx --manifest=dosya [--max=10]
+ *   npx tsx scripts/social-workspace-migration.mts verify    --target=… --run=mig_xxx --manifest=dosya
+ *   npx tsx scripts/social-workspace-migration.mts rollback  --target=… --run=mig_xxx --confirm=mig_xxx --manifest=dosya
  *
  * Güvenlik:
+ *   - Manifest şifrelidir (SOCIAL_MIGRATION_MANIFEST_KEY, 64 hex; site anahtarından ayrı). Manifest
+ *     olmadan apply ve rollback çalışmaz. Manifest tam veritabanı yedeği DEĞİLDİR.
  *   - inventory / dry-run / validate / verify: yalnız okur, alan maskesiyle (token alanı okunmaz).
  *   - apply / rollback production'da ayrıca SOCIAL_WORKSPACE_MIGRATION_APPLY=1 ve
  *     --backup-verified=<yedek-adı> ister. Proje sahibinin onayı olmadan çalıştırılmaz.
@@ -30,8 +33,19 @@ async function main() {
   const { getAdminFirestore } = await import('../src/lib/firebase/admin')
   const { FieldValue } = await import('firebase-admin/firestore')
   const m = await import('../src/lib/social/workspace/migration')
-  m.setDeleteSentinel(() => FieldValue.delete())
+  const mf = await import('../src/lib/social/workspace/migrationManifest')
+  const { readFileSync, writeFileSync, existsSync } = await import('node:fs')
   const db = getAdminFirestore()
+  const projectId = String((db as unknown as { projectId?: string }).projectId || process.env.GCLOUD_PROJECT || '')
+  const key = process.env.SOCIAL_MIGRATION_MANIFEST_KEY
+  const runId = arg('run') ?? ''
+  const file = () => {
+    const f = arg('manifest')
+    if (!f) throw new Error('--manifest=<dosya> zorunlu')
+    return f
+  }
+  const run = () => ({ runId, confirmRunId: arg('confirm') ?? '', projectId })
+  const print = (v: unknown) => console.log(JSON.stringify(v, null, 2))
   switch (mode) {
     case 'inventory':
     case 'dry-run':
@@ -40,26 +54,37 @@ async function main() {
       console.log(JSON.stringify(plan.summary, null, 2))
       const out = arg('out')
       if (out) {
-        const { writeFileSync } = await import('node:fs')
         writeFileSync(out, m.planToMarkdown(plan.rows))
         console.log(`plan → ${out}`)
       }
       break
     }
-    case 'apply': {
-      const runId = arg('run') ?? ''
-      const max = arg('max')
-      console.log(JSON.stringify(await m.applyPlan(db, { runId, confirmRunId: arg('confirm') ?? '', actor: 'cli', maxWrites: max ? Number(max) : undefined, ownerConfirmedIds: (arg('owner-confirmed') ?? '').split(',').filter(Boolean) }), null, 2))
+    case 'manifest': {
+      const f = file()
+      if (existsSync(f)) throw new Error('manifest dosyası zaten var; üzerine yazılmaz')
+      const man = await mf.buildManifest(db, { runId, projectId, ownerConfirmedIds: (arg('owner-confirmed') ?? '').split(',').filter(Boolean) })
+      writeFileSync(f, mf.sealManifest(man, key), { mode: 0o600, flag: 'wx' })
+      // Geri okunur: açılamayan manifestle göçe başlanmaz.
+      mf.assertManifest(mf.openManifest(readFileSync(f, 'utf8'), key), { runId, projectId })
+      print({ runId, projectId, entries: man.entries.length, total: man.inventory.total, checksum: man.checksum })
       break
     }
-    case 'verify':
-      console.log(JSON.stringify(await m.verify(db), null, 2))
+    case 'apply': {
+      const max = arg('max')
+      print(await mf.applyManifest(db, mf.openManifest(readFileSync(file(), 'utf8'), key), { ...run(), actor: 'cli', maxWrites: max ? Number(max) : undefined }))
       break
+    }
+    case 'verify': {
+      const r = await mf.verifyManifest(db, mf.openManifest(readFileSync(file(), 'utf8'), key), { runId, projectId })
+      print(r)
+      if (!r.ok) process.exitCode = 2
+      break
+    }
     case 'rollback':
-      console.log(JSON.stringify(await m.rollback(db, { runId: arg('run') ?? '', confirmRunId: arg('confirm') ?? '' }), null, 2))
+      print(await mf.rollbackManifest(db, mf.openManifest(readFileSync(file(), 'utf8'), key), { ...run(), deleteField: () => FieldValue.delete() }))
       break
     default:
-      throw new Error('mod: inventory | dry-run | validate | apply | verify | rollback')
+      throw new Error('mod: inventory | dry-run | validate | manifest | apply | verify | rollback')
   }
 }
 

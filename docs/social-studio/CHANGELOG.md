@@ -1,5 +1,15 @@
 # Social Studio — Değişiklik Günlüğü
 
+## 2026-12-15 — Faz 03 (Universal Account Center & Customer Social Studio) — özellik dalında, bayraklar kapalı
+
+- `/social-studio` müşteri paneli ve alan yetkili API; Evrensel Hesap Merkezi; 7 platformluk kayıt.
+- OAuth: Google PKCE, uygulama kimliği eşleşmesi, dönüşte ve kayıt anında yetki denetimi.
+- Hesap listesi imleçli sayfalama; Genel Bakış tek sorgu + önbellek.
+- Müşteri medya deposu (özel, 5 dk bağlantı).
+- Göç manifesti: şifreli, devam edebilen, çakışmaya duyarlı geri alma; emülatör provası.
+- Sunucu dışı derleme hattı (canlıya bağlı değil).
+- Düzeltme: giriş sonrası `next` adresi kaybolmuyor; ters eğik çizgili dış yönlendirme kapalı.
+
 ## 2026-12-15 — Faz 02 (Multi-Tenant Foundation) — canlıda `a0fc0141`, bayraklar kapalı
 
 - Workspace modeli, 8 rol / 31 izin, merkezi koruma, 13 API ucu, `/admin/social/workspace` ve davet kabul sayfası.

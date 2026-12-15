@@ -131,21 +131,32 @@ class FakeQuery {
     private filters: Array<[string, FilterOp, unknown]>,
     private max: number | null,
     private order: [string, 'asc' | 'desc'] | null = null,
+    /** Second ordering field (tie-break) and a multi-value cursor. */
+    private order2: [string, 'asc' | 'desc'] | null = null,
+    private cursor: unknown[] | null = null,
   ) {}
   where(field: string, op: FilterOp, value: unknown) {
-    return new FakeQuery(this.db, this.name, [...this.filters, [field, op, value]], this.max, this.order)
+    return new FakeQuery(this.db, this.name, [...this.filters, [field, op, value]], this.max, this.order, this.order2, this.cursor)
   }
   orderBy(field: string, dir: 'asc' | 'desc' = 'asc') {
+    if (this.order) return new FakeQuery(this.db, this.name, this.filters, this.max, this.order, [field, dir], this.cursor)
     return new FakeQuery(this.db, this.name, this.filters, this.max, [field, dir])
   }
+  count() {
+    return {
+      get: async () => {
+        const n = (await this.get()).size
+        return { data: () => ({ count: n }) }
+      },
+    }
+  }
   limit(n: number) {
-    return new FakeQuery(this.db, this.name, this.filters, n, this.order)
+    return new FakeQuery(this.db, this.name, this.filters, n, this.order, this.order2, this.cursor)
   }
   /** Cursor on the ordering field (exclusive), like the real SDK's startAfter(value). */
-  startAfter(value: unknown) {
+  startAfter(...values: unknown[]) {
     if (!this.order) throw new Error('startAfter needs orderBy')
-    const [f] = this.order
-    return new FakeQuery(this.db, this.name, [...this.filters, [f, '>', value]], this.max, this.order)
+    return new FakeQuery(this.db, this.name, this.filters, this.max, this.order, this.order2, values)
   }
   select() {
     return this
@@ -154,8 +165,27 @@ class FakeQuery {
     this.db.reads += 1
     let docs = this.db.docs(this.name).filter((d) => this.filters.every(([f, op, v]) => passes(fieldOf(d.data, f), op, v)))
     if (this.order) {
-      const [f, dir] = this.order
-      docs = docs.filter((d) => d.data[f] !== undefined).sort((a, b) => (dir === 'asc' ? 1 : -1) * cmp(a.data[f], b.data[f]))
+      const keys = [this.order, this.order2].filter((o): o is [string, 'asc' | 'desc'] => !!o)
+      const val = (d: { id: string; data: Data }, f: string) => (f === '__name__' ? d.id : fieldOf(d.data, f))
+      docs = docs.filter((d) => keys.every(([f]) => val(d, f) !== undefined))
+      const compare = (get: (i: number) => [unknown, unknown]) => {
+        for (let i = 0; i < keys.length; i++) {
+          const c = (keys[i]![1] === 'asc' ? 1 : -1) * cmp(...get(i))
+          if (c !== 0) return c
+        }
+        return 0
+      }
+      docs.sort((a, b) => compare((i) => [val(a, keys[i]![0]), val(b, keys[i]![0])]))
+      const cur = this.cursor
+      if (cur) {
+        docs = docs.filter((d) => {
+          for (let i = 0; i < Math.min(cur.length, keys.length); i++) {
+            const c = (keys[i]![1] === 'asc' ? 1 : -1) * cmp(val(d, keys[i]![0]), cur[i])
+            if (c !== 0) return c > 0
+          }
+          return false
+        })
+      }
     }
     if (this.max !== null) docs = docs.slice(0, this.max)
     return { docs: docs.map((d) => ({ id: d.id, data: () => structuredClone(d.data) })), size: docs.length, empty: docs.length === 0 }

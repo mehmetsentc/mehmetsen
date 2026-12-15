@@ -38,7 +38,7 @@ export function RegisterForm() {
         router.push(ROUTES.ONBOARDING)
         return
       }
-      router.push(consumeReturnPath() ?? ROUTES.FEED)
+      router.push(consumeReturnPath() ?? nextFromQuery ?? ROUTES.FEED)
     }
 
     const {

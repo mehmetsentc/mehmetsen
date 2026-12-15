@@ -18,6 +18,9 @@ describe('P3 auth intent returnUrl safety', () => {
   it('rejects malicious external returnUrl', () => {
     expect(sanitizeReturnPath('https://evil.com')).toBeNull()
     expect(sanitizeReturnPath('//evil.com')).toBeNull()
+    expect(sanitizeReturnPath('/\\evil.com')).toBeNull()
+    expect(sanitizeReturnPath('/\t/evil.com')).toBeNull()
+    expect(sanitizeReturnPath('/social-studio/accounts?x=1')).toBe('/social-studio/accounts?x=1')
     expect(buildAuthIntent('LIKE', 'article', 'abc', 'https://evil.com')).toBeNull()
   })
 

@@ -62,7 +62,7 @@ export function useTrackPageview(postId?: string) {
   }, [])
 
   useEffect(() => {
-    if (!pathname || pathname.startsWith('/admin') || pathname.startsWith('/api')) return
+    if (!pathname || pathname.startsWith('/admin') || pathname.startsWith('/social-studio') || pathname.startsWith('/api')) return
     if (!getConsent()?.categories.analytics) return
 
     const resolvedPostId =

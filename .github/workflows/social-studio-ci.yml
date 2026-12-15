@@ -1,0 +1,76 @@
+# Faz 03 §16 — İZOLE derleme hattı. Canlı dalda ÇALIŞMAZ, dağıtım YAPMAZ, Coolify'a bağlı DEĞİLDİR.
+# Yalnız `ci/**` dallarında ya da elle çalışır. İmaj, `push_image` elle seçilmedikçe kayıt deposuna gitmez.
+name: social-studio-ci
+on:
+  push:
+    branches: ['ci/**']
+  workflow_dispatch:
+    inputs:
+      push_image:
+        description: 'İmajı GHCR deposuna gönder'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - name: Tip denetimi (yalnız bilinen 7 eski hata kabul)
+        run: node deploy/ci/tsc-baseline.mjs
+      - name: Sosyal modül testleri
+        run: npx vitest run src/lib/social
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: Firestore / Storage kuralları (emülatör, gerçek istemci SDK)
+        run: |
+          (cd tests/social-studio-e2e && npm ci --no-audit --no-fund)
+          npx --yes firebase-tools@13.31.2 emulators:exec --project demo-nahaber --config firebase.emulator.json "cd tests/social-studio-e2e && node --test rules.test.mjs"
+  image:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: Herkese açık derleme değişkenleri
+        env:
+          VARS: ${{ toJSON(vars) }}
+        # Değişken tanımlı değilse yer tutucu kullanılır: imaj derlemeyi kanıtlar ama canlıya uygun değildir.
+        run: node deploy/ci/public-env.mjs > .env.production
+      - uses: docker/setup-buildx-action@v3
+      - name: İmajı derle
+        run: |
+          docker buildx build -f deploy/ci/Dockerfile --build-arg GIT_SHA=$GITHUB_SHA \
+            --load -t ghcr.io/${GITHUB_REPOSITORY,,}:$GITHUB_SHA .
+          docker image inspect ghcr.io/${GITHUB_REPOSITORY,,}:$GITHUB_SHA --format 'boyut={{.Size}} bayt'
+      - name: İmajda sır dosyası yok
+        run: |
+          docker run --rm --entrypoint sh ghcr.io/${GITHUB_REPOSITORY,,}:$GITHUB_SHA -c \
+            'find / -xdev \( -name ".env*" -o -name "*.key" -o -name "*.p12" -o -name "*.p8" -o -name "google-services.json" \) -not -path "/proc/*" -not -path "*/node_modules/*" | tee /tmp/x; test ! -s /tmp/x'
+      - name: Açılış denemesi (sırsız)
+        run: |
+          docker run -d --name app -p 3000:3000 ghcr.io/${GITHUB_REPOSITORY,,}:$GITHUB_SHA
+          for i in $(seq 1 30); do curl -fsS -o /dev/null http://127.0.0.1:3000/robots.txt && break; sleep 2; done
+          curl -fsS -o /dev/null -w 'robots=%{http_code}\n' http://127.0.0.1:3000/robots.txt
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/social-studio)" = 404
+      - name: GHCR'a gönder (yalnız elle)
+        if: github.event_name == 'workflow_dispatch' && inputs.push_image
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push ghcr.io/${GITHUB_REPOSITORY,,}:$GITHUB_SHA
+          docker image inspect ghcr.io/${GITHUB_REPOSITORY,,}:$GITHUB_SHA --format '{{index .RepoDigests 0}}' >> "$GITHUB_STEP_SUMMARY"

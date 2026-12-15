@@ -114,9 +114,21 @@
 | # | Sorun | Kaynak | Önem |
 |---|---|---|---|
 | K47 | Workspace migration Apply yapılmadı. Ön koşullar: onay, doğrulanmış yedek (K41). 6 hesabın sahipliği 15 Ara'da teyit edildi (D-024). Çalışma alanı çalışma anında `ownership`'ten türetildiği için işlev eksik değil. | Faz 02 | Düşük |
-| K48 | Kurumsal işaretli ama adında NaHaber markası olmayan 6 hesap var (Radyo Pegai Biga, TELEVOLE, Astroloji Tivi, Onyedi Tivi (Threads), 2 TikTok). Sahiplik teyidi bekliyor. | Faz 02 dry run | Orta |
-| K49 | Müşteri ve reviewer kullanıcıları `/admin` arayüzüne CMS rolü olmadan giremez. CMS'siz Social Studio girişi Faz 03'te. | Faz 02 | Orta (dış erişim için engel) |
-| K50 | Rol bazlı tarayıcı E2E ve Faz 01'den kalan editör rolü testi yapılmadı (izole emülatör ortamı yok). | Faz 02 | Orta |
-| K51 | Stüdyo medyası ve projelerinde sahip öneki ya da `workspaceId` yok. Müşteri alanına medya üretimi açılmadan önce gerekli. | Faz 02 | Düşük (bugün yalnız NaHaber) |
-| K52 | Firestore toplam veri boyutu ölçülmedi. Yedek maliyeti boyut aralığıyla verildi. | Faz 02 | Düşük |
+| K48 | ✅ Teyit edildi (D-024).  Kurumsal işaretli ama adında NaHaber markası olmayan 6 hesap var (Radyo Pegai Biga, TELEVOLE, Astroloji Tivi, Onyedi Tivi (Threads), 2 TikTok). Sahiplik teyidi bekliyor. | Faz 02 dry run | Orta |
+| K49 | ✅ Çözüldü (Faz 03): `/social-studio`; canlıda bayrak kapalı.  Müşteri ve reviewer kullanıcıları `/admin` arayüzüne CMS rolü olmadan giremez. CMS'siz Social Studio girişi Faz 03'te. | Faz 02 | Orta (dış erişim için engel) |
+| K50 | ✅ Çözüldü (Faz 03): izole tarayıcı testi, editör dahil. Gerçek Safari hâlâ NOT TESTED.  Rol bazlı tarayıcı E2E ve Faz 01'den kalan editör rolü testi yapılmadı (izole emülatör ortamı yok). | Faz 02 | Orta |
+| K51 | ⚠️ Kısmen (Faz 03): yeni müşteri medyası izole; eski stüdyo medyası için göç planı var, uygulanmadı.  Stüdyo medyası ve projelerinde sahip öneki ya da `workspaceId` yok. Müşteri alanına medya üretimi açılmadan önce gerekli. | Faz 02 | Düşük (bugün yalnız NaHaber) |
+| K52 | ✅ Ölçüldü: 19,04 GiB.  Firestore toplam veri boyutu ölçülmedi. Yedek maliyeti boyut aralığıyla verildi. | Faz 02 | Düşük |
 | K53 | `videoEditor.ssr.test.ts`: beklediği metin ("Ne üretmek istiyorsunuz?") kaynakta yok. Önceden bozuk test, sosyal kodla ilgisiz. | Faz 02 test koşusu | Düşük |
+
+## Faz 03 ekleri (15 Ara 2026)
+
+| # | Sorun | Etki / sonraki adım | Önem |
+|---|---|---|---|
+| K54 | GitHub deposu herkese açık ve geçmişinde anahtar dosyaları var. Ayrıntı proje sahibine doğrudan iletildi. | Anahtarların iptal durumu proje sahibince doğrulanmalı; deponun görünürlüğü karar ister | **Yüksek** |
+| K55 | Müşteri içeriği platforma yayınlanmıyor; yalnız deneme var. | App Review yayın izinleri için engel (Faz 11 ya da 04B) | Orta |
+| K56 | `firestore.rules` ve 3 dizin yayınlanmadı. | `sort=recent` dizinsiz çalışmaz; arayüz kullanmıyor | Düşük |
+| K57 | Aynı tarayıcıda 10 dk içinde kullanıcı değiştirilirse OAuth bağlantısı akışı başlatan kişiye yazılır. | Belgelendi (OAUTH_SECURITY_MATRIX) | Düşük |
+| K58 | Yönetici Hesap Merkezi ana listesi 65 hesabın tamamını okur. | Sayfalama müşteri ve alan listelerinde; ana liste sonraki iş | Düşük |
+| K59 | Gerçek Safari testi ve gerçek GCS imza süresi testi yapılmadı. | Elle test | Düşük |
+| K60 | Tam test paketinde sosyal kodla ilgisiz eski hatalar var; canlı commit'te de aynıları düşüyor. | Faz 03 raporu §23 | Düşük |

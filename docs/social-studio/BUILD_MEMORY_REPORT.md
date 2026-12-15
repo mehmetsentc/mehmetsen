@@ -39,3 +39,9 @@ Not: `time -l` ana süreci ve en büyük alt süreci ölçer. Paralel derleme i�
 | E | Ayrı bir derleme sunucusu (Coolify build server) | Canlı trafik etkilenmez | Ek sunucu ücreti |
 
 Önerilen sıra: kısa vadede **B**, kalıcı olarak **A** ya da **E**. C yerel ölçümle denenebilir. Hepsi altyapı değişikliği olduğu için proje sahibinin onayına bağlı.
+
+## Faz 03 (15 Ara 2026)
+
+- Yerel derleme: exit 0, tepe 5,2 GB (ölçüm yöntemi yukarıdakiyle aynı). Faz 03 bellek ihtiyacını artırmadı.
+- 12 GB swap ile henüz canlı derleme gözlenmedi.
+- Seçenek A'nın hattı hazırlandı: [CI_BUILD_ARCHITECTURE.md](CI_BUILD_ARCHITECTURE.md).

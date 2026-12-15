@@ -26,6 +26,10 @@ import {
   type SocialAccountStatus,
 } from '../types'
 import type { OAuthConnectionMethod } from '../oauthState'
+import { invalidateAccountCounts } from '../../studio/accountPages'
+import { roleAllows } from '../../workspace/permissions'
+import { isMembershipActive, isWorkspaceUsable, parseMembership, parseWorkspace } from '../../workspace/store'
+import { membershipDocId } from '../../workspace/types'
 
 export interface ConnectedAccountInput {
   platform: SocialAccountPlatform
@@ -66,6 +70,7 @@ export type SaveConnectionResult =
         | 'invalid_input'
         | 'write_failed'
         | 'test_account_not_allowed'
+        | 'membership_revoked'
     }
 
 export function sameOwnership(a: SocialAccountOwnership, b: SocialAccountOwnership): boolean {
@@ -122,7 +127,7 @@ export async function saveConnectedAccount(input: ConnectedAccountInput): Promis
   const { status, reason } = statusAfterConnect(input)
 
   try {
-    return await db.runTransaction(async (tx) => {
+    const saved: SaveConnectionResult = await db.runTransaction(async (tx) => {
       const snap = await tx.get(accountRef)
       const existing = snap.exists ? parseSocialAccount(accountId, snap.data()) : null
       if (snap.exists && !existing) return { ok: false as const, code: 'write_failed' as const }
@@ -140,6 +145,26 @@ export async function saveConnectedAccount(input: ConnectedAccountInput): Promis
       }
 
       const ownership = existing ? existing.ownership : input.ownership
+      // Workspace-owned accounts: membership, role and workspace state are read
+      // again INSIDE the writing transaction. Removing a member (or lowering the
+      // role) while the platform's consent screen is open — or while the token
+      // exchange is running — means nothing is stored.
+      if (ownership.workspaceId) {
+        const [mSnap, wSnap] = [
+          await tx.get(db.collection(Collections.SOCIAL_WORKSPACE_MEMBERS).doc(membershipDocId(ownership.workspaceId, input.actorUid))),
+          await tx.get(db.collection(Collections.SOCIAL_WORKSPACES).doc(ownership.workspaceId)),
+        ]
+        const member = mSnap.exists ? parseMembership(mSnap.id, mSnap.data()) : null
+        const workspace = wSnap.exists ? parseWorkspace(wSnap.id, wSnap.data()) : null
+        const allowed =
+          !!member &&
+          member.uid === input.actorUid &&
+          member.workspaceId === ownership.workspaceId &&
+          isMembershipActive(member, input.now) &&
+          isWorkspaceUsable(workspace, input.now) &&
+          roleAllows(member.role, 'accounts:connect')
+        if (!allowed) return { ok: false as const, code: 'membership_revoked' as const }
+      }
       const common = {
         id: accountId,
         externalId: input.externalId,
@@ -195,6 +220,8 @@ export async function saveConnectedAccount(input: ConnectedAccountInput): Promis
         ...(existing?.connectionMethod === 'legacy' ? { migratedFromLegacy: true } : {}),
       }
     })
+    if (saved.ok && saved.ownership.workspaceId) invalidateAccountCounts(saved.ownership.workspaceId)
+    return saved
   } catch {
     return { ok: false, code: 'write_failed' }
   }

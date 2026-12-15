@@ -8,7 +8,7 @@
 |---|---|---|
 | Token şifreleme | ✅ AES-256-GCM, rastgele 12 bayt IV; anahtar yoksa yazmayı reddeder | `src/lib/crypto/secretCrypto.ts` |
 | OAuth state | ✅ 32 bayt state + `__Host-` HttpOnly çerez bağı, hash saklanır, 10 dk, tek kullanım, callback'te yetki yeniden kontrol | `accounts/oauthState.ts` |
-| PKCE | ❌ hiçbir akışta yok | — |
+| PKCE | ⚠️ Faz 03: Google/YouTube'da S256. Meta ve TikTok'ta yok ([gerekçe](OAUTH_SECURITY_MATRIX.md)) | `connect/googleOAuth.ts` |
 | Eski BYO FB OAuth state | ✅ Faz 00.1'den beri bağlama çerezi + tek kullanım | `src/lib/social/legacyFacebookAppOAuthState.ts` |
 | Cron sırrı | ✅ Faz 00.1'den beri yalnız başlık, timing-safe | `src/lib/newsroomAuth.ts` |
 | CSRF | ✅ Bearer Firebase ID token + mutasyonlarda same-origin | `connect/routeHelpers.ts` |
@@ -61,3 +61,12 @@
 - Release diff'i sır taraması: temiz (EAA/IGQ/THQ/sk-/AIza/özel anahtar/64-hex kalıpları).
 - Firestore: `eur3`, PITR kapalı (K41).
 - Webhook verify token hâlâ yok (K/D-016) — GET doğrulaması 403; mevcut abonelikler etkilenmez (token yalnız yeniden doğrulamada kullanılır).
+
+## Faz 03 (15 Ara 2026)
+
+- Kurallar gerçek emülatör ve istemci SDK ile doğrulandı: 19/19. Kural değişikliği yayınlanmadı.
+- Müşteri API'si ayrı yetki katmanında; `/api/admin` korumaları gevşetilmedi. 168 sosyal rota için yetki envanteri çıkarıldı.
+- OAuth: uygulama kimliği eşleşmesi, Google PKCE, dönüşte ve kayıt anında üyelik denetimi ([OAUTH_SECURITY_MATRIX.md](OAUTH_SECURITY_MATRIX.md)).
+- Giriş sonrası yönlendirmede dış siteye kaçış (`/\\alan`) kapatıldı.
+- Müşteri medyası: içerikten tür denetimi, özel nesne, 5 dk bağlantı.
+- Deponun görünürlüğü ve geçmişindeki anahtar dosyaları: K54. Ayrıntı proje sahibine doğrudan iletildi; bu depo herkese açık olduğu için burada yazılmaz.

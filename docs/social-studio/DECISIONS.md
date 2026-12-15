@@ -67,3 +67,21 @@ Proje sahibi iki bekleyen kararı onayladı. (1) Firestore PITR, günlük (7 gü
 
 ## D-025 — Ek maliyet yok; yedekleme geri alındı (15 Ara 2026, Kabul)
 Proje sahibi ek maliyet istemiyor. D-024'ün (1). maddesi geçersizdir: PITR ve yedek zamanlamaları kapatıldı, ücretli geri yükleme provası yapılmayacak. Sonuç: workspace migration Apply bekler (doğrulanmış yedek şartı). Çalışma alanı `ownership`'ten türetildiği için mevcut sistem Apply olmadan çalışır.
+
+## D-026 — Müşteri paneli ayrı kabuk, ortak servis (15 Ara 2026, Kabul — Faz 03 direktifi)
+`/social-studio` CMS'ten bağımsızdır; `/api/admin` korumaları gevşetilmez. Sağlayıcı, OAuth ve hesap servisleri ortaktır. Müşteriye CMS rolü verilmez.
+
+## D-027 — Gerçek yayın müşteri paneline bağlanmadı (15 Ara 2026, Kabul)
+Test alanında yalnız deneme yapılır ve bu açıkça yazılır. Gerçek yayın mevcut motora Faz 11'de bağlanır; ikinci motor yazılmaz.
+
+## D-028 — Varsayılan sıralama belge kimliği (15 Ara 2026, Kabul)
+Bileşik dizin ve yazma maliyeti eklemez. En yeni sıralaması dizin yayınlanana kadar açık hata verir; sessiz tam tarama yapılmaz.
+
+## D-029 — Göç yalnız manifestle (15 Ara 2026, Kabul)
+Apply ve rollback manifest olmadan çalışmaz. Manifest yedek değildir; yedek şartının yerine geçip geçmeyeceğine proje sahibi karar verir.
+
+## D-030 — PKCE yalnız desteği kanıtlı platformda (15 Ara 2026, Kabul)
+Google'da açıldı. Meta ve TikTok'ta resmî destek doğrulanmadan gönderilmez.
+
+## D-031 — CI dosyaları kök dizinde değil (15 Ara 2026, Kabul)
+Kökte Dockerfile bulunması Coolify'ın yapı türünü etkileyebilir. Hat yalnız `ci/**` dalında ya da elle çalışır.

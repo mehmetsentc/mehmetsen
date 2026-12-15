@@ -26,6 +26,7 @@ import { writeSocialAudit } from '../audit'
 import { getSocialAccount, isWellFormedAccountId, loadSocialAccount } from '../accountStore'
 import {
   consumeSocialOAuthState,
+  createPkcePair,
   createSocialOAuthState,
   oauthCookieIsSecure,
   OAUTH_BINDING_COOKIE_DEV,
@@ -172,6 +173,12 @@ export async function startConnection(input: {
   const status = getPlatformConfigStatus(platform)
   if (!status.ready) return { ok: false, status: 409, code: 'not_configured', missing: status.missing }
   const cfg = getPlatformOAuthConfig(platform)
+  const returnTo: OAuthReturnTo =
+    input.returnTo ?? (ownershipKind(ownership) === 'user' ? 'profile' : ownershipKind(ownership) === 'publisher' ? 'publisher' : ownershipKind(ownership) === 'workspace' ? 'studio' : 'admin')
+  // PKCE: Google supports S256 for confidential web clients. Used for Studio
+  // flows only — the working admin YouTube flow keeps its exact request. Meta and
+  // TikTok (web) do not document PKCE for these flows, so it is not sent there.
+  const pkce = platform === 'youtube' && returnTo === 'studio' ? createPkcePair() : null
 
   const { state, cookie } = await createSocialOAuthState({
     uid: input.actor.uid,
@@ -179,7 +186,9 @@ export async function startConnection(input: {
     connectionMethod: METHOD_FOR_PLATFORM[platform],
     ownership,
     reconnectAccountId,
-    returnTo: input.returnTo ?? (ownershipKind(ownership) === 'user' ? 'profile' : ownershipKind(ownership) === 'publisher' ? 'publisher' : 'admin'),
+    returnTo,
+    providerAppId: cfg.appId,
+    codeVerifier: pkce?.verifier ?? null,
     now,
   })
   const method = METHOD_FOR_PLATFORM[platform]
@@ -195,7 +204,7 @@ export async function startConnection(input: {
       : platform === 'instagram'
         ? buildInstagramAuthorizeUrl(cfg, state, extra)
         : platform === 'youtube'
-          ? buildGoogleAuthorizeUrl(cfg, state, extra)
+          ? buildGoogleAuthorizeUrl(cfg, state, extra, pkce?.challenge ?? null)
           : platform === 'tiktok'
             ? buildTikTokAuthorizeUrl(cfg, state)
             : buildThreadsAuthorizeUrl(cfg, state, extra)
@@ -259,14 +268,26 @@ const SAVE_RESULT_CODE: Record<Exclude<SaveConnectionResult, { ok: true }>['code
   invalid_input: 'platform_error',
   write_failed: 'write_failed',
   test_account_not_allowed: 'test_account_not_allowed',
+  membership_revoked: 'forbidden',
 }
 
-export async function handleOAuthCallback(input: {
+export interface OAuthCallbackInput {
   platform: string
   params: URLSearchParams
   cookieHeader: string | null
   now?: number
-}): Promise<CallbackOutcome> {
+}
+
+export async function handleOAuthCallback(input: OAuthCallbackInput): Promise<CallbackOutcome> {
+  const ctx: { workspaceId: string | null } = { workspaceId: null }
+  const r = await runOAuthCallback(input, ctx)
+  // The account always goes to the workspace stored with the state, even when the
+  // user switched workspace in the meantime; tell the Studio which one it was.
+  if (ctx.workspaceId && r.redirect.includes('/social-studio/')) return { ...r, redirect: `${r.redirect}&ws=${encodeURIComponent(ctx.workspaceId)}` }
+  return r
+}
+
+async function runOAuthCallback(input: OAuthCallbackInput, ctx: { workspaceId: string | null }): Promise<CallbackOutcome> {
   const now = input.now ?? Date.now()
   if (!isSocialAccountPlatform(input.platform)) return outcome('state_invalid')
   const platform = input.platform
@@ -285,11 +306,13 @@ export async function handleOAuthCallback(input: {
   })
   const userCancelled = input.params.get('error') === 'access_denied' || !!input.params.get('error')
   if (!consumed.ok) {
-    if (consumed.code === 'user_mismatch') return outcome('session_mismatch')
-    if (consumed.code === 'expired') return outcome('state_expired')
-    return outcome(userCancelled ? 'cancelled' : 'state_invalid')
+    const to = consumed.returnTo ?? 'admin'
+    if (consumed.code === 'user_mismatch') return outcome('session_mismatch', {}, [], to)
+    if (consumed.code === 'expired') return outcome('state_expired', {}, [], to)
+    return outcome(userCancelled ? 'cancelled' : 'state_invalid', {}, [], to)
   }
   const back = consumed.returnTo
+  ctx.workspaceId = consumed.ownership.workspaceId ?? null
   const corporate = ownershipKind(consumed.ownership) === 'central' || ownershipKind(consumed.ownership) === 'province'
   if (corporate && session?.uid !== consumed.uid) return outcome('session_required', {}, [], back)
   if (userCancelled) {
@@ -304,6 +327,9 @@ export async function handleOAuthCallback(input: {
   const status = getPlatformConfigStatus(platform)
   if (!status.ready) return outcome('not_configured', {}, [], back)
   const cfg = getPlatformOAuthConfig(platform)
+  // The code belongs to the app the flow was started with. If the configured app
+  // changed in between, the exchange is refused instead of being tried.
+  if (consumed.providerAppId && consumed.providerAppId !== cfg.appId) return outcome('app_mismatch', {}, [], back)
   const code = cleanAuthCode(input.params.get('code'))
   if (!code) return outcome('missing_code', {}, [], back)
 
@@ -465,7 +491,7 @@ async function youtubeCallback(
   consumed: Consumed,
   now: number,
 ): Promise<CallbackOutcome> {
-  const { accessToken, refreshToken, scopes } = await exchangeGoogleCode(cfg, code)
+  const { accessToken, refreshToken, scopes } = await exchangeGoogleCode(cfg, code, consumed.codeVerifier)
   const required = requiredPermissionsFor('youtube', 'google_oauth')
   if (!scopes) return outcome('permission_unverified', {}, [], consumed.returnTo)
   if (!required.every((p) => scopes.includes(p))) return outcome('permission_missing', {}, [], consumed.returnTo)
@@ -544,12 +570,15 @@ export async function listSelectablePages(input: {
   sessionId: string | null
   cookieHeader: string | null
   offset: number
+  /** Studio: the session must belong to this workspace (a foreign session reads as missing). */
+  workspaceId?: string
   now?: number
 }) {
   const r = await readFacebookSelectSession({
     sessionId: input.sessionId,
     binding: readSelectCookie(input.cookieHeader),
     uid: input.actor.uid,
+    workspaceId: input.workspaceId,
     now: input.now ?? Date.now(),
     offset: input.offset,
     limit: 25,
@@ -563,6 +592,7 @@ export async function selectFacebookPage(input: {
   sessionId: unknown
   pageId: unknown
   cookieHeader: string | null
+  workspaceId?: string
   now?: number
 }): Promise<{ ok: true; accountId: string; status: string } | { ok: false; status: number; code: string }> {
   const now = input.now ?? Date.now()
@@ -571,6 +601,7 @@ export async function selectFacebookPage(input: {
     sessionId: typeof input.sessionId === 'string' ? input.sessionId : null,
     binding: readSelectCookie(input.cookieHeader),
     uid: input.actor.uid,
+    workspaceId: input.workspaceId,
     pageId,
     now,
   })
@@ -614,7 +645,7 @@ export async function selectFacebookPage(input: {
     now,
     authorizedPlatformUserId: fbAuthUserId,
   })
-  if (!save.ok) return { ok: false, status: 409, code: SAVE_RESULT_CODE[save.code] }
+  if (!save.ok) return { ok: false, status: save.code === 'membership_revoked' ? 403 : 409, code: SAVE_RESULT_CODE[save.code] }
   await writeSocialAudit({
     actorId: input.actor.uid,
     action: consumed.reconnectAccountId ? 'social.account.connect' : 'social.account.create',

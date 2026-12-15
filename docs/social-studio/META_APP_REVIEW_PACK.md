@@ -127,3 +127,37 @@ Hepsi için: izin tanımlı ✅, test çağrısı ≤30 gün ✅ (panel "Complet
 | threads_content_publish | ✅ | ✅ | ✅ | ⚠️ aynı | ❌ | ❌ | threads_basic | ✅ | REVIEWER_WORKSPACE_REQUIRED |
 
 Gerekçe metinlerinde **yazılmayacaklar:** otomatik veri silme "tamamlandı", tenant izolasyonu, token iptali (Meta'ya revoke çağrısı yok), Unified Login. Hiçbir izin READY_FOR_SUBMISSION değil. Başvuru gönderilmedi.
+
+---
+
+## Faz 03 — yeni arayüze göre güncelleme (15 Ara 2026)
+
+Yedi izin değişmedi. **Başvuru gönderilmedi, ekran kaydı hazırlanmadı.** Önceki "Reviewer test steps" yerine aşağıdaki adımlar geçerlidir.
+
+### Reviewer test steps (EN)
+
+1. Open https://www.nahaber.com/social-studio and sign in with the test account from the "Test credentials" field. The account has no newsroom access and sees a single test workspace.
+2. Open "Hesap Merkezi" (Account Center) and click "Hesap bağla" (Connect account).
+3. Choose Facebook, Instagram or Threads and complete the official Meta dialog.
+4. For Facebook, select the Page to connect. The account appears in the list with its connection status, granted permissions and capabilities.
+5. *(Pending, see below)* Create a post in "İçerik Oluştur", approve it in "Yayın Kuyruğu", publish it and open the published post.
+
+### İzin bazında hazırlık
+
+| İzin | Arayüzde gösterilebilir | Eksik |
+|---|---|---|
+| instagram_business_basic | Evet: bağlama, hesap ayrıntısı | Reviewer erişimi, kayıt |
+| pages_show_list | Evet: sayfa seçimi | Aynı |
+| threads_basic | Evet: bağlama, hesap ayrıntısı | Aynı |
+| pages_read_engagement | Kısmen: yetenek durumu | Müşteri panelinde etkileşim verisi yok |
+| instagram_business_content_publish | **Hayır** | Müşteri panelinde gerçek yayın |
+| pages_manage_posts | **Hayır** | Aynı |
+| threads_content_publish | **Hayır** | Aynı |
+
+### Faz 04B teknik hazırlık listesi
+
+1. Karar: gerçek yayın müşteri paneline mi bağlanacak (test alanıyla sınırlı), yoksa inceleme kurumsal panelde mi gösterilecek. Öneri: ilki; reviewer CMS görmemeli.
+2. Test Facebook Sayfası, Instagram ve Threads hesapları (onay ister).
+3. Production'da bayrak ve reviewer alanı (onay ister).
+4. Tech Provider beyanı (proje sahibi).
+5. Gerçek akışla ekran kaydı.

@@ -28,4 +28,18 @@ Her satır: tehdit → kontrol → kanıt (test). Testler: `src/lib/social/works
 | 22 | Bayrak kapalıyken yeni uçlar açık kalır | Önce oturum (401), sonra bayrak (404) | routes.test |
 | 23 | CSRF / başka kaynaktan değişiklik | Mutasyonlarda aynı kaynak kontrolü | routes.test |
 | 24 | Davet tokenı loglara ya da listeye sızar | Token URL'nin `#` kısmında; doc ID hash; liste tokensız; `no-store`, `no-referrer` | T16, routes.test |
-| 25 | Firestore istemci SDK ile doğrudan okuma | Yeni koleksiyonlar kurallarda `if false` | Kural dosyası (emülatörde test edilmedi) |
+| 25 | Firestore istemci SDK ile doğrudan okuma | Yeni koleksiyonlar kurallarda `if false` | Emülatör, gerçek istemci SDK: 19/19 ([rapor](FIRESTORE_EMULATOR_TEST_REPORT.md)) |
+
+## Faz 03 ekleri
+
+| # | Tehdit | Kontrol | Test |
+|---|---|---|---|
+| 26 | CMS rolüyle müşteri alanına giriş | Yalnız açık üyelik | studio.test (29 uç), E2E 2–3 |
+| 27 | İmleçle başka alana geçiş | İmleç yalnız konum taşır; alan süzgeci her istekte sunucudan | studio.test |
+| 28 | Marka kimliğiyle başka alanın hesapları | Marka alanı doğrulanır, 404 | studio.test, E2E 15 |
+| 29 | A'nın medyasını B'nin içeriğine ekleme | Kimlikler kayıttan doğrulanır | studio.test, E2E 15 |
+| 30 | Sahte dosya türü | İçerik imzası denetlenir, uzantıya bakılmaz | studio.test, E2E 13 |
+| 31 | Üyelik kaldırıldıktan sonra açık sekme | Sonraki istek 404, panel alan listesini yeniler | E2E 16 |
+| 32 | İzleyicinin rolünü yükseltmesi | 403, kayıt değişmez | E2E 12 |
+| 33 | İnceleyici süresi dolunca erişim | Üyelik süresi her istekte okunur | E2E 17 |
+| 34 | Giriş sonrası dış siteye yönlendirme | `sanitizeReturnPath` ters eğik çizgi ve denetim karakterini reddeder | p3.test |

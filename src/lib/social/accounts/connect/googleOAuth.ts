@@ -95,7 +95,7 @@ function required<T>(step: string, r: GoogleResult<T>): T {
   return r.data
 }
 
-export function buildGoogleAuthorizeUrl(cfg: PlatformOAuthConfig, state: string, extraScopes: readonly string[] = []): string {
+export function buildGoogleAuthorizeUrl(cfg: PlatformOAuthConfig, state: string, extraScopes: readonly string[] = [], codeChallenge: string | null = null): string {
   return query(GOOGLE_OAUTH_AUTHORIZE_URL, {
     client_id: cfg.appId,
     redirect_uri: cfg.redirectUri,
@@ -109,6 +109,7 @@ export function buildGoogleAuthorizeUrl(cfg: PlatformOAuthConfig, state: string,
     prompt: 'consent select_account',
     include_granted_scopes: 'false',
     state,
+    ...(codeChallenge ? { code_challenge: codeChallenge, code_challenge_method: 'S256' } : {}),
   })
 }
 
@@ -121,6 +122,7 @@ export function parseGrantedScopes(scope: unknown): string[] | null {
 export async function exchangeGoogleCode(
   cfg: PlatformOAuthConfig,
   code: string,
+  codeVerifier: string | null = null,
 ): Promise<{ accessToken: string; refreshToken: string | null; scopes: string[] | null }> {
   const r = required(
     'youtube.code_exchange',
@@ -132,6 +134,7 @@ export async function exchangeGoogleCode(
         code,
         grant_type: 'authorization_code',
         redirect_uri: cfg.redirectUri,
+        ...(codeVerifier ? { code_verifier: codeVerifier } : {}),
       },
     }),
   )

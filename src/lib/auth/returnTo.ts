@@ -7,6 +7,8 @@ export function sanitizeReturnPath(raw: string | null | undefined): string | nul
   const path = raw.trim()
   if (!path.startsWith('/')) return null
   if (path.startsWith('//')) return null
+  // Tarayıcı «\» karakterini «/» sayar ve sekme/satır sonunu atar: «/\\evil.com» dış siteye gider.
+  if (/[\\\u0000-\u001f]/.test(path)) return null
   if (path.startsWith('/login') || path.startsWith('/register')) return null
   if (path.includes('://')) return null
   return path

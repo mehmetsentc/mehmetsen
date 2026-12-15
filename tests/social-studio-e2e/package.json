@@ -1,0 +1,11 @@
+{
+  "name": "nahaber-social-studio-e2e",
+  "private": true,
+  "description": "İzole emülatör, kural ve tarayıcı testleri. Ana uygulamanın bağımlılıklarına ve production derlemesine girmez.",
+  "type": "module",
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "5.0.0",
+    "firebase": "12.0.0",
+    "playwright-core": "1.66.0"
+  }
+}

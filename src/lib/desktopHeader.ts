@@ -9,6 +9,7 @@ export function hasDesktopWebHeader(pathname: string): boolean {
   }
   if (pathname.startsWith('/messages')) return false
   if (pathname.startsWith('/admin')) return false
+  if (pathname.startsWith('/social-studio')) return false
   if (pathname.startsWith('/login') || pathname.startsWith('/register') || pathname.startsWith('/onboarding')) {
     return false
   }

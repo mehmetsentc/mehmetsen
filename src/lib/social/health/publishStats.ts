@@ -36,3 +36,39 @@ export async function publishWindowStats(now: number, hours: number, cap = 3000)
     .get()
   return summarizePublishRecords(snap.docs.map((d) => d.data()), since, snap.size >= cap)
 }
+
+const OVERVIEW_TTL_MS = 60_000
+let overviewCache: { at: number; value: { generatedAt: number; day: PublishWindowStats; week: PublishWindowStats } } | null = null
+
+/**
+ * Genel Bakış: 24 saat ve 7 gün. Faz 03 — eskiden iki ayrı sorguydu ve son 24
+ * saatin kayıtları iki kez okunuyordu (alan maskesi okuma ücretini düşürmez).
+ * Şimdi tek sorgu, en yeniden eskiye (tek alan dizini) ve 60 sn süreç içi önbellek.
+ * `capped` yalnız pencerenin kendisi kesildiyse true olur.
+ */
+export async function publishOverviewStats(now: number, cap = 3000): Promise<{ generatedAt: number; day: PublishWindowStats; week: PublishWindowStats }> {
+  if (overviewCache && now - overviewCache.at < OVERVIEW_TTL_MS && now >= overviewCache.at) return overviewCache.value
+  const weekSince = now - 7 * 24 * 3_600_000
+  const daySince = now - 24 * 3_600_000
+  const snap = await getAdminFirestore()
+    .collection(Collections.SOCIAL_PUBLISH_RECORDS)
+    .where('updatedAt', '>=', weekSince)
+    .orderBy('updatedAt', 'desc')
+    .select('status', 'platform', 'updatedAt')
+    .limit(cap)
+    .get()
+  const rows = snap.docs.map((d) => d.data() as { status?: unknown; platform?: unknown; updatedAt?: unknown })
+  const day = rows.filter((r) => typeof r.updatedAt === 'number' && r.updatedAt >= daySince)
+  const capped = rows.length >= cap
+  const value = {
+    generatedAt: now,
+    day: summarizePublishRecords(day, daySince, capped && day.length === rows.length),
+    week: summarizePublishRecords(rows, weekSince, capped),
+  }
+  overviewCache = { at: now, value }
+  return value
+}
+
+export function resetOverviewCache(): void {
+  overviewCache = null
+}

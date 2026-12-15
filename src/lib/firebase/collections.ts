@@ -162,6 +162,10 @@ export const Collections = {
   SOCIAL_WORKSPACE_AUDIT: 'socialWorkspaceAudit',
   /** Time-boxed, reason-bound platform support access grants. Admin SDK only. */
   SOCIAL_SUPPORT_GRANTS: 'socialSupportGrants',
+  /** Faz 03: content prepared in a customer workspace (drafts + test-publish records). Admin SDK only. */
+  SOCIAL_WORKSPACE_CONTENT: 'socialWorkspaceContent',
+  /** Faz 03: private customer media metadata (object lives under workspaces/{ws}/media/). Admin SDK only. */
+  SOCIAL_WORKSPACE_MEDIA: 'socialWorkspaceMedia',
   /** Webhook events whose account / workspace could not be matched safely. Admin SDK only. */
   SOCIAL_WEBHOOK_REVIEW: 'socialWebhookReview',
   SMM_QUEUE: 'smmQueue',

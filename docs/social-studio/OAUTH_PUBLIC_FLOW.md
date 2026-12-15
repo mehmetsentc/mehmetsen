@@ -64,3 +64,19 @@ Kullanıcı → Hesap Merkezi → Platform seç
 - Advanced Access yok: rolsüz kullanıcılar reddedilir.
 - Workspace izolasyonu yok (Faz 02).
 - Deauthorize ve silme callback'leri yok.
+
+## Faz 03 — müşteri akışı (15 Ara 2026)
+
+Aynı callback adresleri kullanılır; Meta panelinde değişiklik gerekmez.
+
+```
+/social-studio/accounts → POST /api/social-studio/workspaces/{ws}/accounts/connect
+  → platformun resmî izin sayfası
+  → /api/admin/social/oauth/{platform}/callback   (CMS oturumu yalnız kurumsal/il bağlantısında aranır)
+  → /social-studio/accounts (sonuç gösterilir, adres temizlenir)
+```
+
+- Dönüş adresi, `state` kaydındaki sabit listeden seçilir; istemciden adres alınmaz.
+- Bağlantı, başlatılan alana yazılır. Dönüşten önce başka sekmede alan değiştirmek sonucu değiştirmez (E2E 10).
+- **Public OAuth kapalıdır.** Advanced Access 0. Rolü olmayan kullanıcı Meta tarafından reddedilir; arayüz bunu açıkça yazar.
+- Taklit OAuth yalnız `tests/social-studio-e2e` içindedir. Uygulama kodunda taklit yolu yoktur, production derlemesinde açılamaz.

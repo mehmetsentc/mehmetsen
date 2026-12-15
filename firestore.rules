@@ -446,6 +446,13 @@ service cloud.firestore {
     match /socialSupportGrants/{grantId} {
       allow read, write: if false;
     }
+    // Faz 03: müşteri içerik taslakları ve özel medya kayıtları — yalnız Admin SDK.
+    match /socialWorkspaceContent/{contentId} {
+      allow read, write: if false;
+    }
+    match /socialWorkspaceMedia/{assetId} {
+      allow read, write: if false;
+    }
     match /socialWebhookReview/{entryId} {
       allow read, write: if false;
     }

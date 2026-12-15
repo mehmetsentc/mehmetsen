@@ -35,3 +35,20 @@ Faz 02 workspace; test FB/IG/Threads hesapları (oluşturma onay ister); Faz 01 
   - Kurumsal, il ve diğer müşteri hesaplarında görme ve yayın yetkisi yoktur; `ws_nahaber` yetkisi reddedilir.
   - Süre dolunca rolü düşer.
 - **Kalan engel:** `/admin` arayüzü CMS oturumu istiyor. CMS rolü olmayan bir reviewer'ın yalnız Social Studio'yu kullanabileceği ayrı giriş ve kabuk Faz 03'te (Account Center) yapılacak. Reviewer hesabının dışarıya açılması proje sahibinin onayına bağlı.
+
+## Faz 03 durumu (15 Ara 2026)
+
+CMS'siz giriş engeli kalktı: inceleyici `/social-studio` üzerinden yalnız kendi alanını görür. **Production'da reviewer hesabı açılmadı.**
+
+| Gereksinim | Durum | Kanıt |
+|---|---|---|
+| CMS rolü yok | PASS | E2E 17 |
+| Yalnız kendi test alanı; 65 hesap, haber, mesaj, anahtar görünmez | PASS | E2E 17, 19 |
+| Süreli üyelik | PASS | Süre bitince 404 |
+| Denetim kaydı | PASS | Üyelik, bağlantı, içerik eylemleri |
+| Hesap Merkezi ve yetenekler | PASS | E2E 17 |
+| OAuth bağlantı akışı | PASS (taklit platform) | Gerçek Meta ekranıyla NOT TESTED |
+| İçerik hazırlama, deneme yayını, geçmiş | PASS | Deneme platforma gitmez |
+| Gerçek yayın | BLOCKED | Faz 11 ya da 04B kararı |
+
+**App Review için önemli:** Meta, izinlerin gerçek kullanımını görmek ister. Deneme yayını `*_content_publish` ve `pages_manage_posts` kaydı için yeterli değildir.

@@ -30,6 +30,7 @@ export function useAuthRedirectIfLoggedIn() {
       router.replace(ROUTES.ONBOARDING)
       return
     }
-    router.replace(consumeReturnPath() ?? ROUTES.FEED)
-  }, [user, loading, router, user?.onboardingCompleted])
+    // Giriş formu da aynı anda yönlendirir; hangisi önce tüketirse tüketsin ikisi aynı adrese gider.
+    router.replace(consumeReturnPath() ?? sanitizeReturnPath(searchParams.get('next')) ?? ROUTES.FEED)
+  }, [user, loading, router, searchParams, user?.onboardingCompleted])
 }

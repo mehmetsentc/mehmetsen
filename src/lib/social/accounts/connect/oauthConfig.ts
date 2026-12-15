@@ -167,9 +167,13 @@ export function getPlatformOAuthConfig(
 }
 
 /** Fixed panel return URL — no caller-provided return URLs are accepted. */
-export function panelReturnUrl(params: Record<string, string>, returnTo: 'admin' | 'profile' | 'publisher' = 'admin'): string {
+export function panelReturnUrl(params: Record<string, string>, returnTo: 'admin' | 'profile' | 'publisher' | 'studio' = 'admin'): string {
   // Test ortamında güvenilir kök yoksa production sitesine değil, göreli panele dönülür.
   const base = oauthBaseUrl() ?? (isSocialTestMode() ? '' : getSiteUrl())
+  if (returnTo === 'studio') {
+    // Faz 03: CMS'den bağımsız müşteri paneli (çalışma alanı hesapları).
+    return `${base}/social-studio/accounts?${new URLSearchParams(params).toString()}`
+  }
   if (returnTo !== 'admin') {
     // Kişisel / yayıncı hesapları: kullanıcı ayarlarındaki «Sosyal hesaplarım».
     return `${base}/settings/social?${new URLSearchParams(params).toString()}`

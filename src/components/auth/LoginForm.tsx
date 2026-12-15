@@ -35,7 +35,7 @@ export function LoginForm() {
   }, [nextFromQuery])
 
   const goHome = () => {
-    router.push(consumeReturnPath() ?? ROUTES.FEED)
+    router.push(consumeReturnPath() ?? nextFromQuery ?? ROUTES.FEED)
   }
 
   const {

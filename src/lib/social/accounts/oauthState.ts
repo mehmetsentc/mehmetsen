@@ -46,7 +46,7 @@ export interface OAuthBindingCookie {
   }
 }
 
-export const OAUTH_RETURN_TARGETS = ['admin', 'profile', 'publisher'] as const
+export const OAUTH_RETURN_TARGETS = ['admin', 'profile', 'publisher', 'studio'] as const
 export type OAuthReturnTo = (typeof OAUTH_RETURN_TARGETS)[number]
 
 export interface CreatedOAuthState {
@@ -66,9 +66,15 @@ export type ConsumeOAuthStateResult =
       reconnectAccountId: string | null
       /** Where the browser returns after the callback (admin / profile / publisher panel). */
       returnTo: OAuthReturnTo
+      /** OAuth client id the flow was started with (null: state written before Faz 03). */
+      providerAppId: string | null
+      /** PKCE code_verifier (null: flow started without PKCE). Server-side only. */
+      codeVerifier: string | null
     }
   | {
       ok: false
+      /** Set only for customer Studio flows, so a failed callback never lands on an admin page. */
+      returnTo?: 'studio'
       code:
         | 'invalid'
         | 'not_found'
@@ -82,6 +88,12 @@ export type ConsumeOAuthStateResult =
 const sha256 = (v: string) => createHash('sha256').update(v, 'utf8').digest('hex')
 const random = () => randomBytes(32).toString('base64url')
 const STATE_RE = /^[A-Za-z0-9_-]{43}$/
+
+/** RFC 7636: 43-char base64url verifier + S256 challenge. */
+export function createPkcePair(): { verifier: string; challenge: string } {
+  const verifier = random()
+  return { verifier, challenge: createHash('sha256').update(verifier, 'ascii').digest('base64url') }
+}
 
 /**
  * Secure cookies in production / https; plain `nh_social_oauth` only for
@@ -112,6 +124,8 @@ export async function createSocialOAuthState(input: {
   ownership: SocialAccountOwnership
   reconnectAccountId?: string | null
   returnTo?: OAuthReturnTo
+  providerAppId?: string | null
+  codeVerifier?: string | null
   now?: number
   secure?: boolean
 }): Promise<CreatedOAuthState> {
@@ -144,6 +158,8 @@ export async function createSocialOAuthState(input: {
     ownership,
     reconnectAccountId: input.reconnectAccountId ?? null,
     returnTo,
+    providerAppId: input.providerAppId ?? null,
+    codeVerifier: input.codeVerifier ?? null,
     bindingHash: sha256(binding),
     createdAt: now,
     expiresAt,
@@ -184,17 +200,19 @@ export async function consumeSocialOAuthState(input: {
     const snap = await tx.get(ref)
     if (!snap.exists) return { ok: false, code: 'not_found' } as const
     const d = (snap.data() ?? {}) as Record<string, unknown>
-    if (d.consumedAt !== null && d.consumedAt !== undefined) return { ok: false, code: 'already_used' } as const
+    const studio = d.returnTo === 'studio' ? ({ returnTo: 'studio' } as const) : {}
+    if (d.consumedAt !== null && d.consumedAt !== undefined) return { ok: false, code: 'already_used', ...studio } as const
 
-    // Single use: consume before evaluating anything else.
-    tx.update(ref, { consumedAt: now })
+    // Single use: consume before evaluating anything else. The PKCE verifier is
+    // erased with it (it has no use after this attempt).
+    tx.update(ref, { consumedAt: now, ...(typeof d.codeVerifier === 'string' ? { codeVerifier: null } : {}) })
 
     const expiresAt = typeof d.expiresAt === 'number' ? d.expiresAt : 0
-    if (!(expiresAt > now)) return { ok: false, code: 'expired' } as const
-    if (d.platform !== input.expectedPlatform) return { ok: false, code: 'platform_mismatch' } as const
+    if (!(expiresAt > now)) return { ok: false, code: 'expired', ...studio } as const
+    if (d.platform !== input.expectedPlatform) return { ok: false, code: 'platform_mismatch', ...studio } as const
     const storedBinding = typeof d.bindingHash === 'string' ? d.bindingHash : ''
     if (!binding || !hashesEqual(storedBinding, sha256(binding))) {
-      return { ok: false, code: 'binding_mismatch' } as const
+      return { ok: false, code: 'binding_mismatch', ...studio } as const
     }
     const method = d.connectionMethod as OAuthConnectionMethod
     if (!ALLOWED_CONNECTION_METHODS[input.expectedPlatform].includes(method) || (method as string) === 'legacy') {
@@ -204,7 +222,7 @@ export async function consumeSocialOAuthState(input: {
     const uid = typeof d.uid === 'string' ? d.uid : ''
     if (!uid) return { ok: false, code: 'invalid' } as const
     if (input.expectedUid != null && input.expectedUid !== uid) {
-      return { ok: false, code: 'user_mismatch' } as const
+      return { ok: false, code: 'user_mismatch', ...studio } as const
     }
     return {
       ok: true,
@@ -220,6 +238,8 @@ export async function consumeSocialOAuthState(input: {
       }),
       reconnectAccountId: typeof d.reconnectAccountId === 'string' ? d.reconnectAccountId : null,
       returnTo: (OAUTH_RETURN_TARGETS as readonly string[]).includes(d.returnTo as string) ? (d.returnTo as OAuthReturnTo) : 'admin',
+      providerAppId: typeof d.providerAppId === 'string' ? d.providerAppId : null,
+      codeVerifier: typeof d.codeVerifier === 'string' ? d.codeVerifier : null,
     } as const
   })
 }

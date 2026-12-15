@@ -97,13 +97,14 @@ function hashEq(a: string, b: string): boolean {
 
 function check(
   d: StoredSession | null,
-  input: { binding: string | null | undefined; uid: string; now: number },
+  input: { binding: string | null | undefined; uid: string; now: number; workspaceId?: string },
 ): SelectSessionError | null {
   if (!d) return 'not_found'
   if (d.consumedAt !== null && d.consumedAt !== undefined) return 'already_used'
   if (!(d.expiresAt > input.now)) return 'expired'
   if (!input.binding || !hashEq(d.bindingHash, sha256(input.binding))) return 'binding_mismatch'
   if (d.uid !== input.uid) return 'user_mismatch'
+  if (input.workspaceId && d.ownership?.workspaceId !== input.workspaceId) return 'not_found'
   return null
 }
 
@@ -112,6 +113,7 @@ export async function readFacebookSelectSession(input: {
   sessionId: string | null | undefined
   binding: string | null | undefined
   uid: string
+  workspaceId?: string
   now: number
   offset: number
   limit: number
@@ -155,6 +157,7 @@ export async function consumeFacebookSelectSession(input: {
   sessionId: string | null | undefined
   binding: string | null | undefined
   uid: string
+  workspaceId?: string
   pageId: string
   now: number
 }): Promise<

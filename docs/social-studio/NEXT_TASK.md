@@ -1,5 +1,14 @@
 # Sonraki Görev
 
+**Durum (15 Ara 2026, Faz 03):** READY WITH LIMITATIONS ([rapor](reports/PHASE-03.md)). Faz 04B otomatik başlatılmadı.
+
+Proje sahibinden beklenenler:
+1. **K54:** depodaki eski anahtar dosyaları ve deponun görünürlüğü.
+2. Faz 03'ün canlıya alınması (bayraklar kapalı kalır).
+3. Faz 04B kararı: gerçek yayın test alanıyla sınırlı olarak müşteri paneline bağlansın mı.
+4. Sunucu dışı derlemeye geçiş (CI_BUILD_ARCHITECTURE).
+5. Migration Apply: manifest yedek yerine kabul ediliyor mu.
+
 **Durum (15 Ara 2026, Faz 02):**
 - Faz 02 kodu canlıda (`a0fc0141`, bayraklar kapalı). Sonuç: READY WITH LIMITATIONS ([rapor](reports/PHASE-02.md)).
 - Faz 03 otomatik başlatılmadı.

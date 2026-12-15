@@ -1,0 +1,23 @@
+# Yalnız bu Dockerfile için geçerlidir (BuildKit); Coolify derlemesini etkilemez.
+# Önce her şeyi dışla, yalnız derleme için gerekenleri al: yeni bir anahtar dosyası
+# depoya girse bile imaj katmanına giremez.
+*
+!package.json
+!package-lock.json
+!next.config.ts
+!tsconfig.json
+!tailwind.config.ts
+!postcss.config.mjs
+!.env.production
+!src
+!public
+!data
+!ai-server
+**/.env.local
+**/*.pem
+**/*.key
+**/*.p8
+**/*.p12
+**/node_modules
+**/*.test.ts
+**/*.test.tsx
