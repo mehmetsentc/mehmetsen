@@ -1,6 +1,26 @@
 # Gerçek OAuth Testleri — Faz 04B
 
-**Durum: NOT TESTED (üç platform).** Engel: onaylı test hesabı yok, inceleyici erişimi canlıda değil. Taklit platform sonuçları gerçek sayılmaz. Mevcut 65 hesapla deneme yapılmadı.
+**Durum (15 Ara 2026):**
+
+| Kapsam | Sonuç |
+|---|---|
+| Mevcut kurumsal hesaplarda gerçek OAuth yeniden bağlama (canlı panel, `783b720`) | PASS, üç platform |
+| İnceleme alanında gerçek OAuth (Faz 04B kodu) | NOT TESTED: kod canlıda değil, ayrı test hesabı yok |
+
+## Canlı yeniden bağlama sonuçları
+
+Proje sahibi yeni hesap açamadı (Meta sınırı) ve bu üç mevcut hesabı seçti; yeniden bağlamayı açıkça onayladı.
+
+| | Facebook Sayfası | Instagram | Threads |
+|---|---|---|---|
+| Hesap | Çanakkale NaHaber | canakkale.nahaber | onyeditivi |
+| Resmî giriş ekranı, doğru hesap | PASS | PASS | PASS |
+| Yayın izinleri yeniden doğrulandı | 22:58 | 23:00 | 23:01 |
+| Yeni anahtarla platform okuması | PASS | PASS | PASS |
+| Yeni bitiş | Süresiz | 13.02.2027 | 13.02.2027 |
+| Sahiplik (İl ekibi · Çanakkale) | Aynı | Aynı | Aynı |
+
+Toplam hesap 65 / hazır 65, öncesi ve sonrası aynı. Yayın yapılmadı. Giriş ekranları "daha önce bağladınız" ekranıydı; ilk kez izin verme ekranı görülmedi. Bu hesaplar kurumsal kayıtta olduğu için inceleme alanına bağlanamaz ve Meta inceleyicisine açılamaz. Facebook için yedek aday: Marmara Nahaber Sayfası (panelde kayıtlı değil).
 
 ## Gerekli test hesapları (proje sahibi açar)
 
