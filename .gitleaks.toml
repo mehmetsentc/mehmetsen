@@ -1,0 +1,58 @@
+# Gizli anahtar taraması (Faz 03.1, K54). Yerel kanca ve CI aynı kuralları kullanır.
+# Geçmiş bulguların yeri burada YAZILMAZ: depo herkese açıktır.
+title = "nahaber"
+[extend]
+useDefault = true
+
+[[rules]]
+id = "nahaber-signing-password"
+description = "İmza / anahtar deposu parolası"
+regex = '''(?i)\b(?:storePassword|keyPassword|keystorePassword|p12Password)[ \t]*[=:][ \t]*["']?([^\s"'$\[{<]{4,})'''
+secretGroup = 1
+
+[[rules]]
+id = "nahaber-meta-token"
+description = "Meta / Instagram / Threads erişim anahtarı"
+regex = '''\b((?:EAA[A-Za-z0-9]|IGAA|IGQV|THAA|THQV)[A-Za-z0-9_-]{60,})'''
+secretGroup = 1
+
+[[rules]]
+id = "nahaber-db-url"
+description = "Parolalı veritabanı adresi"
+regex = '''\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis(?:s)?)://[^\s:/@"']+:([^\s@"'$<{]{8,})@[^\s"']+'''
+secretGroup = 1
+[rules.allowlist]
+regexes = ['''(?i)@(?:127\.0\.0\.1|localhost|[\w.-]*example[\w.-]*|[\w.-]+\.test)[:/]''', '''(?i):(?:password|parola|sifre|xxxx+)@''']
+regexTarget = "match"
+
+[[rules]]
+id = "nahaber-named-secret"
+description = "Adı belli sunucu sırrına düz değer atanmış"
+regex = '''\b(?:CRON_SECRET|SECRET_ENCRYPTION_KEY|CMS_SESSION_SECRET|[A-Z_]*APP_SECRET|[A-Z_]*CLIENT_SECRET|[A-Z_]*VERIFY_TOKEN|R2_SECRET_ACCESS_KEY|[A-Z]+_API_KEY)[ \t]*[=:][ \t]*["']?([A-Za-z0-9+/_=-]{32,})'''
+secretGroup = 1
+entropy = 3.5
+
+[[allowlists]]
+description = "Gizli olmayan, tek tek incelenmiş içerik"
+paths = [
+  '''(^|/)package-lock\.json$''',
+  '''(^|/)node_modules/''',
+  '''(^|/)\.next/''',
+  # Android istemci yapılandırması: anahtar tarayıcıya/uygulamaya zaten gider (PUBLIC_CONFIGURATION).
+  '''(^|/)google-services\.json$''',
+  # Eski tanı çıktıları: olay kimlikleri, sır değil.
+  '''^tmp-(?:phase4|import-local-sources)[\w.-]*\.json$''',
+  '''^artifacts/_p17_9_draft_audits\.json$''',
+]
+
+[[allowlists]]
+description = "Uydurma test değerleri ve sabit adları; yalnız bu iki genel kural için, diğer kurallar bu dosyalarda da çalışır"
+targetRules = ["generic-api-key", "nahaber-named-secret"]
+paths = [
+  '''^(?:\./)?src/lib/cmsSession\.p1c2_failclosed\.test\.ts$''',
+  '''^(?:\./)?src/lib/reels/geminiTts\.test\.ts$''',
+  '''^(?:\./)?src/lib/publisher/rolloutMatrix\.ts$''',
+  '''^(?:\./)?src/lib/social/securityHotfix\.p002\.test\.ts$''',
+  '''^(?:\./)?src/services/crawler/canary/(?:repairPolicy|types)\.ts$''',
+  '''^(?:\./)?src/services/crawler/eventDraft/executeEventDraft\.ts$''',
+]

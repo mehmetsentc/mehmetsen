@@ -19,6 +19,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
+    "secrets:scan": "node scripts/secret-scan.mjs tree",
+    "hooks:install": "git config core.hooksPath .githooks",
     "test": "vitest run",
     "test:watch": "vitest",
     "sync-events": "node scripts/sync-events.mjs",

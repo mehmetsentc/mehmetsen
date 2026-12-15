@@ -16,6 +16,10 @@ dist/
 .env.development.local
 .env.test.local
 .env.production.local
+.env.*
+!.env.example
+!.env.local.example
+!.env.*.example
 
 # Firebase
 .firebase/
@@ -34,7 +38,16 @@ distribution.key
 Thumbs.db
 commit-*.sh
 
-# Apple Developer secrets — ASLA commit etme
+# Anahtar ve imza dosyaları — ASLA commit etme
+*.key
+*.pfx
+*.certSigningRequest
+keystore.properties
+*service-account*.json
+*serviceAccount*.json
+*-adminsdk-*.json
+credentials.json
+.netrc
 *.p8
 *.p12
 *.mobileprovision
