@@ -68,6 +68,8 @@ import {
 import { buildThreadsAuthorizeUrl, exchangeThreadsCode, exchangeThreadsLongLived, fetchThreadsProfile, verifyThreadsScopes } from './threadsOAuth'
 import { buildGoogleAuthorizeUrl, exchangeGoogleCode, fetchMyYouTubeChannels } from './googleOAuth'
 import { buildTikTokAuthorizeUrl, exchangeTikTokCode, fetchTikTokUser } from './tiktokOAuth'
+import { isWorkspaceOnboardingEnabled } from '../../workspace/flags'
+import { REVIEWER_PLATFORMS } from '../../workspace/reviewerGate'
 import { saveConnectedAccount, type SaveConnectionResult } from './connectionStore'
 import {
   consumeFacebookSelectSession,
@@ -170,6 +172,13 @@ export async function startConnection(input: {
   }
   if (!canManageAccount(input.actor, ownership)) return { ok: false, status: 403, code: 'forbidden' }
 
+  // Meta, uygulamaya genel erişim verdiğinde NaHaber üyeliği tek başına hesap bağlamaya
+  // yetmemelidir: yeni kişisel Meta bağlantısı herkese açık onboarding'e kadar kapalıdır.
+  // Mevcut hesabı yeniden bağlama ve çalışanların akışı değişmez.
+  if (!reconnectAccountId && ownershipKind(ownership) === 'user' && !input.actor.isStaff && (REVIEWER_PLATFORMS as readonly string[]).includes(platform) && !isWorkspaceOnboardingEnabled()) {
+    return { ok: false, status: 409, code: 'public_onboarding_closed' }
+  }
+
   const status = getPlatformConfigStatus(platform)
   if (!status.ready) return { ok: false, status: 409, code: 'not_configured', missing: status.missing }
   const cfg = getPlatformOAuthConfig(platform)
@@ -269,6 +278,7 @@ const SAVE_RESULT_CODE: Record<Exclude<SaveConnectionResult, { ok: true }>['code
   write_failed: 'write_failed',
   test_account_not_allowed: 'test_account_not_allowed',
   membership_revoked: 'forbidden',
+  account_not_allowlisted: 'account_not_allowlisted',
 }
 
 export interface OAuthCallbackInput {
@@ -645,7 +655,7 @@ export async function selectFacebookPage(input: {
     now,
     authorizedPlatformUserId: fbAuthUserId,
   })
-  if (!save.ok) return { ok: false, status: save.code === 'membership_revoked' ? 403 : 409, code: SAVE_RESULT_CODE[save.code] }
+  if (!save.ok) return { ok: false, status: save.code === 'membership_revoked' || save.code === 'account_not_allowlisted' ? 403 : 409, code: SAVE_RESULT_CODE[save.code] }
   await writeSocialAudit({
     actorId: input.actor.uid,
     action: consumed.reconnectAccountId ? 'social.account.connect' : 'social.account.create',

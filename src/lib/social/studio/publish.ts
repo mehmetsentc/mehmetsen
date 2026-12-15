@@ -23,7 +23,8 @@ import type { SocialAccount, SocialAccountPlatform } from '../accounts/types'
 import type { CustomerPost } from '../providers/customerPublish'
 import { providerAdapter } from '../providers/adapters'
 import { authorizeCore, type WorkspaceAccess } from '../workspace/authorize'
-import { isWorkspacePublishingEnabled, publishOpen } from '../workspace/flags'
+import { reviewerAccountAllowed } from '../workspace/reviewerGate'
+import { isAnyWorkspacePublishingPossible, publishOpen } from '../workspace/flags'
 import { PUBLISH_URL_TTL_MS } from '../workspace/media'
 import { writeWorkspaceAudit, type Db } from '../workspace/store'
 import { isWorkspaceOwned, workerTargetCheck } from '../workspace/workerGuard'
@@ -79,6 +80,7 @@ const TEXT: Record<string, string> = {
   content_changed: 'İçerik bu istekten sonra değişti; gönderilmedi',
   approval_required: 'Geçerli onay yok; gönderilmedi',
   account_not_in_workspace: 'Hesap artık bu çalışma alanında değil; gönderilmedi',
+  account_not_allowlisted: 'Hesap inceleme izin listesinde değil; gönderilmedi',
   account_not_ready: 'Hesap bağlantısı etkin değil; gönderilmedi',
   media_not_found: 'Medya bulunamadı; gönderilmedi',
   daily_limit: 'Günlük yayın sınırına ulaşıldı; gönderilmedi',
@@ -145,7 +147,7 @@ export async function enqueuePublish(
   now = Date.now(),
 ): Promise<{ ok: true; jobIds: string[]; scheduledAt: number | null } | Err> {
   const ws = input.access.workspace
-  if (!publishOpen(ws)) return fail(409, 'publishing_closed', TEXT.publishing_closed!)
+  if (!publishOpen(ws, input.access.reviewer)) return fail(409, 'publishing_closed', TEXT.publishing_closed!)
   let dueAt: number | null = null
   if (input.scheduledAt !== undefined && input.scheduledAt !== null) {
     if (typeof input.scheduledAt !== 'number' || !Number.isSafeInteger(input.scheduledAt) || input.scheduledAt < now + MIN_LEAD_MS || input.scheduledAt > now + MAX_LEAD_MS) return fail(400, 'invalid_schedule', 'Saat en az 5 dakika, en çok 60 gün sonrası olmalı')
@@ -157,6 +159,7 @@ export async function enqueuePublish(
   if (c.accountIds.length > MAX_TARGETS) return fail(400, 'too_many_targets', `Bir içerik en çok ${MAX_TARGETS} hesaba gönderilebilir`)
   const [accounts, media] = await Promise.all([accountsOf(db, ws.id, c.accountIds), mediaOf(db, ws.id, c.mediaIds)])
   if (!accounts) return fail(404, 'account_not_found', 'Hesap bulunamadı')
+  if (accounts.some((a) => !reviewerAccountAllowed(ws, input.access.reviewer, a.id))) return fail(403, 'account_not_allowlisted', TEXT.account_not_allowlisted!)
   if (!media) return fail(404, 'media_not_found', 'Medya bulunamadı')
   // Onaysız istek, hesap ayrıntısı göstermeden durur.
   if (ws.settings.requirePublishApproval && !approvalValid(c)) return fail(409, 'approval_required', 'Bu çalışma alanında yayın için onay gerekiyor')
@@ -257,12 +260,13 @@ async function recheck(db: Db, j: WorkspaceJob, now: number): Promise<Ready | St
   const auth = await authorizeCore(db, j.requestedBy, j.workspaceId, 'content:publish', now)
   if (!auth.ok) return stop('CANCELLED', 'member_not_allowed')
   const ws = auth.access.workspace
-  if (!publishOpen(ws)) return stop('CANCELLED', 'publishing_closed')
+  if (!publishOpen(ws, auth.access.reviewer)) return stop('CANCELLED', 'publishing_closed')
   const c = await loadContent(db, ws.id, j.contentId)
   if (!c || c.revision !== j.revision || contentHash(c) !== j.hash || !c.accountIds.includes(j.accountId)) return stop('CANCELLED', 'content_changed')
   if ((ws.settings.requirePublishApproval || j.approvalId) && (!approvalValid(c) || (j.approvalId && c.approval!.id !== j.approvalId))) return stop('CANCELLED', 'approval_required')
   const a = (await accountsOf(db, ws.id, [j.accountId]))?.[0]
   if (!a || a.platform !== j.platform || !isWorkspaceOwned(a.ownership) || !workerTargetCheck({ jobWorkspaceId: ws.id, account: a }).ok) return stop('CANCELLED', 'account_not_in_workspace')
+  if (!reviewerAccountAllowed(ws, auth.access.reviewer, a.id)) return stop('CANCELLED', 'account_not_allowlisted')
   if (a.status !== 'active') return stop('CANCELLED', 'account_not_ready')
   const media = await mediaOf(db, ws.id, c.mediaIds)
   if (!media) return stop('FAILED', 'media_not_found')
@@ -333,7 +337,7 @@ export async function runWorkspaceJob(deps: RunDeps, id: string): Promise<Outcom
   const adapter = first.ok ? providerAdapter(j.platform)?.customer : null
   if (!first.ok) outcome = first.outcome
   else if (!adapter) outcome = stop('FAILED', 'validation', 'Bu platforma müşteri yayını yok').outcome
-  else if (!(await reserveSlot(`ws__${j.workspaceId}`, { dailyLimit: DAILY_PER_WORKSPACE, minIntervalMinutes: 0, quietHours: [] }, now())).ok || !(await reserveSlot(`ws__${j.accountId}`, { dailyLimit: DAILY_PER_ACCOUNT[j.platform] ?? 25, minIntervalMinutes: 0, quietHours: [] }, now())).ok) outcome = stop('FAILED', 'daily_limit').outcome
+  else if (!(await reserveSlot(`ws__${j.workspaceId}`, { dailyLimit: DAILY_PER_WORKSPACE, minIntervalMinutes: 0, quietHours: [] }, now())).ok || !(await reserveSlot(`ws__${j.accountId}`, { dailyLimit: first.access.reviewer?.dailyPerAccount ?? DAILY_PER_ACCOUNT[j.platform] ?? 25, minIntervalMinutes: 0, quietHours: [] }, now())).ok) outcome = stop('FAILED', 'daily_limit').outcome
   else {
     const { content: c, media } = first
     let blocked: Stop | null = null
@@ -429,7 +433,7 @@ async function recoverJobs(db: Db, now: number): Promise<number> {
 
 /** Beş dakikalık ortak turdan çağrılır. Bayrak kapalıyken hiçbir okuma yapmaz. */
 export async function runWorkspacePublishTick(deps: RunDeps, options: { max?: number } = {}): Promise<{ enabled: boolean; recovered: number; processed: number }> {
-  if (!isWorkspacePublishingEnabled()) return { enabled: false, recovered: 0, processed: 0 }
+  if (!isAnyWorkspacePublishingPossible()) return { enabled: false, recovered: 0, processed: 0 }
   const now = (deps.now ?? Date.now)()
   const recovered = await recoverJobs(deps.db, now)
   const due = await jobs(deps.db).where('wsDueAt', '<=', now).orderBy('wsDueAt', 'asc').limit(options.max ?? 6).get()
@@ -454,6 +458,7 @@ export async function checkTarget(db: Db, input: { access: WorkspaceAccess; id: 
   const a = (await accountsOf(db, ws.id, [accountId]))?.[0]
   const adapter = a && isWorkspaceOwned(a.ownership) ? providerAdapter(a.platform)?.customer : null
   if (!a || !adapter) return fail(409, 'account_not_in_workspace', 'Hesap artık bu çalışma alanında değil; platformda elle denetleyin')
+  if (!reviewerAccountAllowed(ws, input.access.reviewer, a.id)) return fail(403, 'account_not_allowlisted', 'Bu hesap inceleme izin listesinde değil')
   const js = await jobs(db).doc(workspaceJobId(c.id, accountId)).get()
   const j = js.exists ? (js.data() as WorkspaceJob) : null
   const rec = j ? await readLedger(c.id, accountId, j.format) : null

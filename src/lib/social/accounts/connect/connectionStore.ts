@@ -28,7 +28,8 @@ import {
 import type { OAuthConnectionMethod } from '../oauthState'
 import { invalidateAccountCounts } from '../../studio/accountPages'
 import { roleAllows } from '../../workspace/permissions'
-import { isMembershipActive, isWorkspaceUsable, parseMembership, parseWorkspace } from '../../workspace/store'
+import { parseReviewerGate, reviewerAccountAllowed, reviewerGateOpen, reviewerGateRef } from '../../workspace/reviewerGate'
+import { isMembershipActive, isWorkspaceUsable, parseMembership, parseWorkspace, writeWorkspaceAudit } from '../../workspace/store'
 import { membershipDocId } from '../../workspace/types'
 
 export interface ConnectedAccountInput {
@@ -71,6 +72,7 @@ export type SaveConnectionResult =
         | 'write_failed'
         | 'test_account_not_allowed'
         | 'membership_revoked'
+        | 'account_not_allowlisted'
     }
 
 export function sameOwnership(a: SocialAccountOwnership, b: SocialAccountOwnership): boolean {
@@ -164,6 +166,13 @@ export async function saveConnectedAccount(input: ConnectedAccountInput): Promis
           isWorkspaceUsable(workspace, input.now) &&
           roleAllows(member.role, 'accounts:connect')
         if (!allowed) return { ok: false as const, code: 'membership_revoked' as const }
+        // İnceleme alanı: kapı ve test hesabı listesi de yazma işleminin İÇİNDE okunur.
+        if (workspace!.kind === 'reviewer') {
+          const gSnap = await tx.get(reviewerGateRef(db, ownership.workspaceId) as FirebaseFirestore.DocumentReference)
+          const gate = gSnap.exists ? parseReviewerGate(gSnap.id, gSnap.data()) : null
+          if (!reviewerGateOpen(gate, workspace!, input.actorUid, input.now)) return { ok: false as const, code: 'membership_revoked' as const }
+          if (!reviewerAccountAllowed(workspace!, gate, accountId)) return { ok: false as const, code: 'account_not_allowlisted' as const }
+        }
       }
       const common = {
         id: accountId,
@@ -220,6 +229,8 @@ export async function saveConnectedAccount(input: ConnectedAccountInput): Promis
         ...(existing?.connectionMethod === 'legacy' ? { migratedFromLegacy: true } : {}),
       }
     })
+    // Hesap kimliği sır değildir; süper yönetici listeye eklemeyi buradan görür.
+    if (!saved.ok && saved.code === 'account_not_allowlisted') await writeWorkspaceAudit(db, { workspaceId: input.ownership.workspaceId!, actorUid: input.actorUid, action: 'reviewer.account_refused', targetType: 'account', targetId: accountId }, input.now).catch(() => undefined)
     if (saved.ok && saved.ownership.workspaceId) invalidateAccountCounts(saved.ownership.workspaceId)
     return saved
   } catch {

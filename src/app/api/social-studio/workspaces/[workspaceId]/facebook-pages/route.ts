@@ -54,6 +54,7 @@ export async function POST(request: Request, { params }: Ctx) {
     owned_elsewhere: 'Bu sayfa başka bir sahibe bağlı; taşınmadı.',
     forbidden: 'Bu çalışma alanına hesap bağlama yetkiniz yok.',
     page_not_eligible: 'Bu sayfada içerik oluşturma yetkiniz yok.',
+    account_not_allowlisted: 'Bu sayfa inceleme için izinli test hesapları arasında değil; bağlanmadı.',
     page_not_in_session: 'Sayfa bu girişte listelenmedi.',
   }
   return wsJson({ error: text[r.code] ?? 'Sayfa bağlanamadı', code: r.code }, r.status)

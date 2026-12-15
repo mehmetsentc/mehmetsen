@@ -48,6 +48,7 @@ export async function POST(request: Request) {
   if (!(await isPlatformSuperAdmin(auth.user.uid))) return wsJson({ error: 'Bu işlem için yetkiniz yok', code: 'forbidden' }, 403)
   const body = await readBody(request)
   if (!isExplicitWorkspaceKind(body.kind)) return wsJson({ error: 'Çalışma alanı türü geçersiz', code: 'invalid_kind' }, 400)
+  if (body.kind === 'reviewer') return wsJson({ error: 'İnceleme alanı «Meta inceleyici erişimi» bölümünden açılır', code: 'invalid_kind' }, 400)
   const ownerUid = typeof body.ownerUid === 'string' && body.ownerUid.trim() ? body.ownerUid.trim() : auth.user.uid
   // Faz 02: only synthetic / test workspaces may be created (no real customer onboarding).
   if (!isWorkspaceOnboardingEnabled() && body.isTest !== true) {

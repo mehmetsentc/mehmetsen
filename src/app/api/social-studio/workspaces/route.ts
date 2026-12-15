@@ -2,8 +2,9 @@
  * GET — kullanıcının AÇIK (müşteri) çalışma alanları. Yalnız doğrulanmış, etkin
  * üyelikler; CMS rolünden türetilen NaHaber alanları burada listelenmez.
  */
-import { requireSignedInUser } from '@/lib/social/workspace/guard'
-import { isWorkspacesEnabled, publishOpen } from '@/lib/social/workspace/flags'
+import { hasCmsRole, requireSignedInUser } from '@/lib/social/workspace/guard'
+import { isStudioReachable, isWorkspacesEnabled, publishOpen } from '@/lib/social/workspace/flags'
+import { loadReviewerGate } from '@/lib/social/workspace/reviewerGate'
 import { getWorkspace, isWorkspaceUsable, listActiveMembershipsForUser } from '@/lib/social/workspace/store'
 import { WORKSPACE_ROLE_PERMISSIONS } from '@/lib/social/workspace/permissions'
 import { db, wsJson } from '@/lib/social/workspace/routeKit'
@@ -14,12 +15,19 @@ export const dynamic = 'force-dynamic'
 export async function GET(request: Request) {
   const auth = await requireSignedInUser(request, { mutation: false })
   if ('response' in auth) return auth.response
-  if (!isWorkspacesEnabled()) return wsJson({ error: 'Özellik kapalı', code: 'feature_disabled' }, 404)
+  if (!isStudioReachable()) return wsJson({ error: 'Özellik kapalı', code: 'feature_disabled' }, 404)
   const memberships = (await listActiveMembershipsForUser(db(), auth.user.uid)).slice(0, 50)
-  const rows = await Promise.all(memberships.map(async (m) => ({ m, ws: await getWorkspace(db(), m.workspaceId) })))
-  const workspaces = rows.flatMap(({ m, ws }) =>
+  const rows = await Promise.all(
+    memberships.map(async (m) => {
+      const ws = await getWorkspace(db(), m.workspaceId)
+      if (ws?.kind !== 'reviewer') return { m, ws: isWorkspacesEnabled() ? ws : null, gate: null }
+      const gate = await loadReviewerGate(db(), ws, auth.user.uid)
+      return { m, ws: gate && !(await hasCmsRole(auth.user.uid)) ? ws : null, gate }
+    }),
+  )
+  const workspaces = rows.flatMap(({ m, ws, gate }) =>
     isWorkspaceUsable(ws)
-      ? [{ id: ws.id, name: ws.name, kind: ws.kind, logoUrl: ws.logoUrl, isTest: ws.isTest, expiresAt: m.expiresAt ?? ws.expiresAt, role: m.role, publishOpen: publishOpen(ws), approvalRequired: ws.settings.requirePublishApproval, permissions: WORKSPACE_ROLE_PERMISSIONS[m.role] }]
+      ? [{ id: ws.id, name: ws.name, kind: ws.kind, logoUrl: ws.logoUrl, isTest: ws.isTest, expiresAt: m.expiresAt ?? ws.expiresAt, role: m.role, publishOpen: publishOpen(ws, gate), approvalRequired: ws.settings.requirePublishApproval, permissions: WORKSPACE_ROLE_PERMISSIONS[m.role] }]
       : [],
   )
   return wsJson({ workspaces })

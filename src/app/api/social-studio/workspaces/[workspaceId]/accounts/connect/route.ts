@@ -30,6 +30,8 @@ export async function POST(request: Request, { params }: Ctx) {
     if (!isProviderId(body.provider)) return wsJson({ error: 'Platform geçersiz', code: 'invalid_platform' }, 400)
     provider = body.provider
   }
+  const closedPlatform = connectGate(g.access, provider)
+  if (closedPlatform) return closedPlatform
   const adapter = providerAdapter(provider)
   if (!adapter) return wsJson({ error: 'Bu platform henüz bağlanamıyor', code: 'provider_not_available' }, 409)
   const actor = await workspaceActor(g.access)

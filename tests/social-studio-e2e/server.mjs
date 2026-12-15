@@ -15,7 +15,7 @@ export async function startApp({ onLog = () => {}, env: extra = {} } = {}) {
     FIREBASE_SERVICE_ACCOUNT_JSON: JSON.stringify({ type: 'service_account', project_id: 'demo-nahaber', client_email: 'e2e@demo-nahaber.iam.gserviceaccount.com', private_key: privateKey }),
     FIREBASE_STORAGE_BUCKET: 'demo-nahaber.appspot.com', NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: 'demo-nahaber.appspot.com', NEXT_PUBLIC_FIREBASE_PROJECT_ID: 'demo-nahaber',
     NEXT_PUBLIC_APP_URL: 'https://studio.nahaber.test', SOCIAL_OAUTH_BASE_URL: 'https://studio.nahaber.test',
-    SOCIAL_WORKSPACES_ENABLED: 'true', SECRET_ENCRYPTION_KEY: randomBytes(32).toString('hex'), CMS_SESSION_SECRET: randomBytes(32).toString('hex'),
+    SOCIAL_WORKSPACES_ENABLED: 'true', SOCIAL_REVIEWER_ACCESS: 'true', SECRET_ENCRYPTION_KEY: randomBytes(32).toString('hex'), CMS_SESSION_SECRET: randomBytes(32).toString('hex'),
     SOCIAL_FB_APP_ID: '1111111', SOCIAL_FB_APP_SECRET: randomBytes(16).toString('hex'), SOCIAL_THREADS_APP_ID: '3333333', SOCIAL_THREADS_APP_SECRET: randomBytes(16).toString('hex'),
     ...extra,
   }

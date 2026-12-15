@@ -13,5 +13,7 @@ export async function requireActor(
   }
   const actor = await resolveSocialActor(request)
   if (!actor) return { response: json({ error: 'Giriş gerekli', code: 'unauthorized' }, 401) }
-  return { actor }
+  // Çalışma alanı hesapları yalnız Social Studio uçlarından (üyelik, onay, yayın bayrağı,
+  // inceleyici kapısı) kullanılır. Bu eski uçlar o denetimleri yapmaz; alan rolü taşımaz.
+  return { actor: { ...actor, workspaceRoles: {} } }
 }

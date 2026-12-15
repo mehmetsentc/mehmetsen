@@ -55,6 +55,11 @@ export async function isPlatformSuperAdmin(uid: string): Promise<boolean> {
   return !!ctx && ctx.role === 'super_admin' && ctx.scope.kind === 'unscoped'
 }
 
+export async function hasCmsRole(uid: string): Promise<boolean> {
+  const { resolveCmsAuthForUid } = await import('@/lib/cmsAuthServer')
+  return !!(await resolveCmsAuthForUid(uid).catch(() => null))
+}
+
 /**
  * Full guard. Order: origin → auth (401) → feature flag (404) → membership /
  * role (404 / 403).
@@ -67,10 +72,15 @@ export async function requireWorkspace(
 ): Promise<{ access: WorkspaceAccess; user: VerifiedUser } | Fail> {
   const auth = await requireSignedInUser(request, options)
   if ('response' in auth) return auth
-  const { isWorkspacesEnabled } = await import('./flags')
-  if (!isWorkspacesEnabled()) return { response: wsJson({ error: 'Özellik kapalı', code: 'feature_disabled' }, 404) }
+  const { isStudioReachable, isWorkspacesEnabled } = await import('./flags')
+  const closed = () => ({ response: wsJson({ error: 'Özellik kapalı', code: 'feature_disabled' }, 404) })
+  if (!isStudioReachable()) return closed()
   const { getAdminFirestore } = await import('@/lib/firebase/admin')
   const r = await authorizeCore(getAdminFirestore(), auth.user.uid, workspaceId, permission)
   if (!r.ok) return { response: wsJson({ error: r.message, code: r.code }, r.status) }
+  // Genel bayrak kapalıyken yalnız inceleyici kapısından geçen istek kalır.
+  if (!isWorkspacesEnabled() && !r.access.reviewer) return closed()
+  // İnceleyici kullanıcısına sonradan yönetim rolü verildiyse erişim durur.
+  if (r.access.reviewer && (await hasCmsRole(auth.user.uid))) return { response: wsJson({ error: 'Çalışma alanı bulunamadı', code: 'not_found' }, 404) }
   return { access: r.access, user: auth.user }
 }

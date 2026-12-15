@@ -305,7 +305,7 @@ test('sızıntı: hiçbir yanıtta, depoda, günlükte anahtar ya da başka alan
 })
 
 test('bayrak kapalı (canlıdaki durum): panel ve API 404', T, async () => {
-  await restart({ SOCIAL_WORKSPACES_ENABLED: '' })
+  await restart({ SOCIAL_WORKSPACES_ENABLED: '', SOCIAL_REVIEWER_ACCESS: '' })
   const ctx = await state.browser.newContext({ ignoreHTTPSErrors: true })
   const p = await ctx.newPage()
   for (const u of ['/social-studio', '/social-studio/accounts']) assert.equal((await p.goto(O + u)).status(), 404, u)

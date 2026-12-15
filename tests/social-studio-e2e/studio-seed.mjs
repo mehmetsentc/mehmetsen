@@ -38,8 +38,11 @@ export async function account(id, ws, name, extra = {}) {
     permissionsVerifiedAt: now, connectedBy: 'seed', connectedAt: now, createdAt: now, updatedAt: now, ...extra,
   })
 }
+/** İnceleyici kapısı (üretimde süper yönetici ekranından yönetilir). */
+export const gate = (patch = {}) =>
+  db.collection('socialReviewerAccess').doc(REV).set({ workspaceId: REV, enabled: true, publishing: false, userIds: [USERS.reviewer.uid], accountIds: ['facebook_9300'], dailyPerAccount: 5, until: now + 7 * 864e5, updatedAt: now, updatedBy: 'seed', ...patch })
 export async function seed() {
-  for (const c of ['socialWorkspaces', 'socialWorkspaceMembers', 'socialWorkspaceInvitations', 'socialWorkspaceBrands', 'socialWorkspaceAudit', 'socialWorkspaceContent', 'socialWorkspaceMedia', 'socialAccounts', 'socialOAuthStates', 'socialAccountSecrets', 'smmQueue', 'socialPublishRecords', 'socialAutomationCounters'])
+  for (const c of ['socialWorkspaces', 'socialWorkspaceMembers', 'socialWorkspaceInvitations', 'socialWorkspaceBrands', 'socialWorkspaceAudit', 'socialWorkspaceContent', 'socialWorkspaceMedia', 'socialAccounts', 'socialOAuthStates', 'socialAccountSecrets', 'smmQueue', 'socialPublishRecords', 'socialAutomationCounters', 'socialReviewerAccess'])
     for (const d of (await db.collection(c).get()).docs) await d.ref.delete()
   for (const [k, u] of Object.entries(USERS)) {
     await auth.deleteUser(u.uid).catch(() => {})
@@ -59,6 +62,7 @@ export async function seed() {
   await account('threads_7201', A, 'A Threads')
   await account('facebook_8200', B, 'B GİZLİ Facebook')
   await account('facebook_9300', REV, 'İnceleme Sayfası')
+  await gate()
   // NaHaber kurum hesapları: hiçbir müşteri görmemeli.
   for (let i = 0; i < 5; i++) await account(`instagram_${9900 + i}`, null, `KURUM HESABI ${i}`)
   await db.collection('socialWorkspaceBrands').doc('brand_a').set({ workspaceId: A, name: 'Marka Kahve', logoUrl: null, colors: { primary: null, secondary: null }, accountIds: ['threads_7201', 'instagram_7100'], templateIds: [], language: 'tr', voice: { provider: null, voiceId: null }, defaultHashtags: [], automation: { autoShare: false, approvalRequired: true }, managedBy: 'workspace', createdAt: now, updatedAt: now })

@@ -52,7 +52,7 @@ jobs:
       - name: Firestore / Storage kuralları ve tarayıcı testleri (platformlar taklit)
         run: |
           npx --yes "$FIREBASE_TOOLS" emulators:exec --project demo-nahaber --config firebase.emulator.json \
-            "cd tests/social-studio-e2e && node --test rules.test.mjs && node --test --test-force-exit studio.e2e.mjs && node --test --test-force-exit publish.e2e.mjs && node --test --test-force-exit stale-build.e2e.mjs"
+            "cd tests/social-studio-e2e && node --test rules.test.mjs && node --test --test-force-exit studio.e2e.mjs && node --test --test-force-exit publish.e2e.mjs && node --test --test-force-exit reviewer.e2e.mjs && node --test --test-force-exit stale-build.e2e.mjs"
   image:
     needs: [secrets, test]
     runs-on: ubuntu-latest

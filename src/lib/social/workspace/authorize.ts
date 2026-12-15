@@ -4,6 +4,7 @@
  */
 import { roleAllows, type WorkspacePermission } from './permissions'
 import { getMembership, getWorkspace, isMembershipActive, isWorkspaceUsable, type Db } from './store'
+import { loadReviewerGate, type ReviewerGate } from './reviewerGate'
 import { isWorkspaceIdShape, type Workspace, type WorkspaceMembership, type WorkspaceRole } from './types'
 
 export interface WorkspaceAccess {
@@ -11,6 +12,8 @@ export interface WorkspaceAccess {
   workspace: Workspace
   membership: WorkspaceMembership
   role: WorkspaceRole
+  /** Yalnız `reviewer` alanında dolu: geçerli izin listesi. */
+  reviewer: ReviewerGate | null
 }
 
 export type AuthzResult = { ok: true; access: WorkspaceAccess } | { ok: false; status: number; code: string; message: string }
@@ -23,8 +26,10 @@ export async function authorizeCore(db: Db, uid: string, workspaceId: unknown, p
   if (!membership || membership.uid !== uid || membership.workspaceId !== workspaceId) return NOT_FOUND
   if (!isMembershipActive(membership, now)) return NOT_FOUND
   if (!isWorkspaceUsable(workspace, now)) return NOT_FOUND
+  const reviewer = await loadReviewerGate(db, workspace!, uid, now)
+  if (workspace!.kind === 'reviewer' && !reviewer) return NOT_FOUND
   if (!roleAllows(membership.role, permission)) return { ok: false, status: 403, code: 'forbidden', message: 'Bu işlem için yetkiniz yok' }
-  return { ok: true, access: { uid, workspace: workspace!, membership, role: membership.role } }
+  return { ok: true, access: { uid, workspace: workspace!, membership, role: membership.role, reviewer } }
 }
 
 /**

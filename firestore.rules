@@ -453,6 +453,9 @@ service cloud.firestore {
     match /socialWorkspaceMedia/{assetId} {
       allow read, write: if false;
     }
+    match /socialReviewerAccess/{workspaceId} {
+      allow read, write: if false;
+    }
     match /socialWebhookReview/{entryId} {
       allow read, write: if false;
     }

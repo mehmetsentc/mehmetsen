@@ -15,6 +15,8 @@ import { readTabWorkspace, WorkspaceScopedCache, writeTabWorkspace } from '@/lib
 import { ROLE_LABELS_TR, WORKSPACE_ROLE_PERMISSIONS, PERMISSION_LABELS_TR, canGrantRole, type WorkspacePermission } from '@/lib/social/workspace/permissions'
 import { WORKSPACE_ROLES, type WorkspaceRole } from '@/lib/social/workspace/types'
 
+import { ReviewerAccessPanel } from './ReviewerAccessPanel'
+
 type WsItem = { id: string; name: string; kind: string; role: WorkspaceRole; source: 'legacy' | 'explicit'; isTest: boolean }
 type ListResp = { workspaces: WsItem[]; enabled: boolean; onboarding: boolean; platformAdmin: boolean }
 type Member = { uid: string; role: WorkspaceRole; status: string; email: string | null; displayName: string | null; isMe: boolean }
@@ -108,6 +110,7 @@ export function WorkspaceCenter() {
         {current && <span className="text-xs text-[rgb(var(--color-muted))]">Rolünüz: {ROLE_LABELS_TR[current.role]}</span>}
         <span className="text-xs text-[rgb(var(--color-muted))]">Seçim yalnız bu sekmede geçerlidir.</span>
       </div>
+      {list.platformAdmin && <ReviewerAccessPanel />}
       {list.platformAdmin && list.enabled && <CreateTestWorkspace onCreated={(id) => { setList(null); void call<ListResp>('/api/admin/social/workspaces').then((r) => { if (r.ok) { setList(r.data); choose(id) } }) }} onboarding={list.onboarding} />}
       {current && (current.source === 'explicit' ? <ExplicitWorkspace key={current.id} ws={current} cache={cache.current} /> : <LegacyWorkspace ws={current} />)}
     </div>
@@ -136,7 +139,7 @@ function CreateTestWorkspace({ onCreated, onboarding }: { onCreated: (id: string
       <div className="mt-3 flex flex-wrap gap-2">
         <input className={input} placeholder="Ad" value={name} onChange={(e) => setName(e.target.value)} />
         <select className={input} value={kind} onChange={(e) => setKind(e.target.value)}>
-          {['agency', 'business', 'creator', 'enterprise', 'reviewer'].map((k) => (
+          {['agency', 'business', 'creator', 'enterprise'].map((k) => (
             <option key={k} value={k}>{KIND_LABEL[k]}</option>
           ))}
         </select>

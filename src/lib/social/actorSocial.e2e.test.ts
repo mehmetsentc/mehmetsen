@@ -185,6 +185,13 @@ describe('hesap görünürlüğü ve bağlantı (rol bazlı)', () => {
   })
   it('kişisel bağlantı başlatılır; normal kullanıcı merkez / il hesabı başlatamaz; istemci ownerUid gönderemez', async () => {
     const { POST } = await import('@/app/api/social/accounts/connect/route')
+    // Faz 04B: herkese açık bağlama kapalıyken rolsüz kullanıcı yeni Meta hesabı bağlayamaz (hiçbir kayıt oluşmaz).
+    const closed = await POST(req('/api/social/accounts/connect', 'u1', { method: 'POST', body: { platform: 'instagram', ownership: { kind: 'user' } } }))
+    expect(closed.status).toBe(409)
+    expect((await closed.json()).code).toBe('public_onboarding_closed')
+    expect(fs.docs('socialOAuthStates')).toHaveLength(0)
+    vi.stubEnv('SOCIAL_WORKSPACES_ENABLED', 'true')
+    vi.stubEnv('SOCIAL_WORKSPACE_ONBOARDING', 'true')
     const ok = await POST(req('/api/social/accounts/connect', 'u1', { method: 'POST', body: { platform: 'instagram', ownership: { kind: 'user', ownerUid: 'u2' } } }))
     expect(ok.status, JSON.stringify(await ok.clone().json())).toBe(200)
     const st = fs.docs('socialOAuthStates')[0].data as { ownership: SocialAccountOwnership; returnTo: string }
@@ -195,6 +202,7 @@ describe('hesap görünürlüğü ve bağlantı (rol bazlı)', () => {
       expect(r.status).toBe(403)
     }
     expect((await POST(req('/api/social/accounts/connect', null, { method: 'POST', body: { platform: 'instagram', ownership: { kind: 'user' } } }))).status).toBe(401)
+    vi.unstubAllEnvs()
   })
   it('başkasının hesabını duraklatma / yeniden bağlama yok (404, varlığı sızdırmaz)', async () => {
     const { PATCH } = await import('@/app/api/social/accounts/[id]/route')

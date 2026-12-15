@@ -3,7 +3,7 @@
  * In-memory Firestore (FakeFirestore); gerçek hesap, gerçek kullanıcı yok.
  * Her test başlığı direktifteki madde numarasını taşır (T01…T24).
  */
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeFirestore } from '../accounts/testing/fakeFirestore'
 import { canManageAccount, canPublishToAccount, canUseForManual, canViewAccount, ownershipFor, ruleScopeProblem, type SocialActor } from '../accounts/access'
 import type { SocialAccountOwnership } from '../accounts/types'
@@ -53,6 +53,7 @@ async function rolesOf(uid: string, now = T0) {
   return resolveWorkspaceRoles(db, uid, now)
 }
 
+afterEach(() => vi.unstubAllEnvs())
 beforeEach(async () => {
   db = new FakeFirestore()
   const a = await createWorkspace(db, { name: 'Ajans A', kind: 'agency', ownerUid: 'ownerA', createdBy: 'platform', isTest: true, id: 'ws_test_a' }, T0)
@@ -242,6 +243,11 @@ describe('Faz 02 çapraz kiracı izolasyonu', () => {
   })
 
   it('T20 Reviewer NaHaber kurumsal hesaplarını göremez', async () => {
+    // Faz 04B: kapı kaydı ve ortam bayrağı olmadan inceleme alanı hiç açılmaz.
+    expect(await rolesOf('reviewer1')).toEqual({})
+    await db.collection(Collections.SOCIAL_REVIEWER_ACCESS).doc(R).set({ workspaceId: R, enabled: true, publishing: false, userIds: ['reviewer1'], accountIds: [], dailyPerAccount: 5, until: T0 + 90 * 86_400_000 })
+    expect(await rolesOf('reviewer1')).toEqual({})
+    vi.stubEnv('SOCIAL_REVIEWER_ACCESS', 'true')
     const rv = actor('reviewer1', await rolesOf('reviewer1'))
     expect(Object.keys(rv.workspaceRoles ?? {})).toEqual([R])
     for (const o of [CORPORATE, PROVINCE, own(A), own(B)]) {

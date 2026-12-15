@@ -46,10 +46,10 @@ async function publishersFor(uid: string): Promise<Array<{ id: string; role: Pub
 
 /** Faz 02: explicit workspace memberships (flag-gated; fail closed). */
 async function workspaceRolesFor(uid: string) {
-  const { isWorkspacesEnabled } = await import('../workspace/flags')
-  if (!isWorkspacesEnabled()) return {}
+  const { isStudioReachable, isWorkspacesEnabled } = await import('../workspace/flags')
+  if (!isStudioReachable()) return {}
   const [{ resolveWorkspaceRoles }, { getAdminFirestore }] = await Promise.all([import('../workspace/membership'), import('@/lib/firebase/admin')])
-  return resolveWorkspaceRoles(getAdminFirestore(), uid)
+  return resolveWorkspaceRoles(getAdminFirestore(), uid, Date.now(), { reviewerOnly: !isWorkspacesEnabled() })
 }
 
 /** Current rights of a uid (also used to re-check at OAuth callback time). */

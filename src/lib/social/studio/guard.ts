@@ -10,6 +10,7 @@ import { resolveSocialActorForUid } from '../accounts/actor'
 import type { SocialActor } from '../accounts/access'
 import { assertInWorkspace, requireWorkspace, wsJson } from '../workspace/guard'
 import { isWorkspaceOnboardingEnabled } from '../workspace/flags'
+import { REVIEWER_PLATFORMS, reviewerAccountAllowed } from '../workspace/reviewerGate'
 import type { WorkspacePermission } from '../workspace/permissions'
 import type { WorkspaceAccess } from '../workspace/authorize'
 import { db } from '../workspace/routeKit'
@@ -36,6 +37,8 @@ export async function requireWorkspaceAccount(
   const a = snap.exists ? parseSocialAccount(snap.id, snap.data()) : null
   const own = assertInWorkspace(a ? { workspaceId: a.ownership.workspaceId } : null, g.access.workspace.id)
   if (!own.ok || !a) return missing
+  // İnceleme alanında platforma giden işlemler (kontrol, yeniden bağlama) yalnız izin listesindeki hesapla.
+  if ((permission === 'accounts:health' || permission === 'accounts:connect') && !reviewerAccountAllowed(g.access.workspace, g.access.reviewer, a.id)) return { response: wsJson({ error: 'Bu hesap inceleme izin listesinde değil', code: 'account_not_allowlisted' }, 403) }
   return { access: g.access, account: a }
 }
 
@@ -51,7 +54,11 @@ export async function workspaceActor(access: WorkspaceAccess): Promise<SocialAct
  * Gerçek müşteri alanlarında hesap bağlama, herkese açık onboarding bayrağı
  * açılana kadar kapalıdır. Test / inceleme alanları yalnız bayraklı ortamda vardır.
  */
-export function connectGate(access: WorkspaceAccess): Response | null {
+export function connectGate(access: WorkspaceAccess, provider?: string): Response | null {
+  if (access.workspace.kind === 'reviewer') {
+    if (access.reviewer && (!provider || (REVIEWER_PLATFORMS as readonly string[]).includes(provider))) return null
+    return wsJson({ error: 'Bu platform inceleme alanında kapalı', code: 'provider_not_available' }, 409)
+  }
   if (access.workspace.isTest || isWorkspaceOnboardingEnabled()) return null
   return wsJson({ error: 'Hesap bağlama henüz açılmadı', code: 'public_onboarding_closed' }, 409)
 }

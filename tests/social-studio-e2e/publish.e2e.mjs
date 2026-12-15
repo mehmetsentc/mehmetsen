@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 import { api, as, connect, ctxs, h1, O, open, restart, shots, startAll, state, stopAll, T } from './harness.mjs'
-import { A, B, db, REV, setMember } from './studio-seed.mjs'
+import { A, B, db, gate, REV, setMember } from './studio-seed.mjs'
 
 const shot = shots('phase-03.1')
 const JPEG = Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=', 'base64')
@@ -196,6 +196,7 @@ test('izleyici sonuçları görür, yayınlayamaz', T, async () => {
 })
 
 test('başka alan ve inceleme hesabı: A’nın hesabı, medyası ve içeriğiyle yayın yapılamaz', T, async () => {
+  await gate({ publishing: true }) // red nedeni kapalı yayın değil, izolasyon olmalı
   const n = platformPosts().length
   const id = await idByText('Deneme [reddet]')
   const mediaId = (await db.collection('socialWorkspaceMedia').where('workspaceId', '==', A).get()).docs[0].id

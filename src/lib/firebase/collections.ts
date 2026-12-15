@@ -166,6 +166,8 @@ export const Collections = {
   SOCIAL_WORKSPACE_CONTENT: 'socialWorkspaceContent',
   /** Faz 03: private customer media metadata (object lives under workspaces/{ws}/media/). Admin SDK only. */
   SOCIAL_WORKSPACE_MEDIA: 'socialWorkspaceMedia',
+  /** İnceleyici izin listesi (Faz 04B) — yalnız Admin SDK. */
+  SOCIAL_REVIEWER_ACCESS: 'socialReviewerAccess',
   /** Webhook events whose account / workspace could not be matched safely. Admin SDK only. */
   SOCIAL_WEBHOOK_REVIEW: 'socialWebhookReview',
   SMM_QUEUE: 'smmQueue',

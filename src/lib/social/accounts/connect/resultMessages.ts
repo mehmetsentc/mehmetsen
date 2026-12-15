@@ -27,6 +27,8 @@ export const RESULT_MESSAGES: Record<string, { ok: boolean; text: string }> = {
   account_mismatch: { ok: false, text: 'Yeniden bağlamada farklı bir hesapla giriş yapıldı. Mevcut bağlantı değişmedi.' },
   owned_elsewhere: { ok: false, text: 'Bu hesap başka bir il/yayıncıya bağlı. Sessizce yeniden atanmadı.' },
   test_account_not_allowed: { ok: false, text: 'Test ortamı: bu hesap izin listesinde değil; kaydedilmedi.' },
+  account_not_allowlisted: { ok: false, text: 'Bu hesap inceleme için izinli test hesapları arasında değil; kaydedilmedi.' },
+  public_onboarding_closed: { ok: false, text: 'Hesap bağlama henüz herkese açık değil.' },
   legacy_account_exists: { ok: false, text: 'Bu hesap mevcut (legacy) Onyeditivi bağlantısına ait; değiştirilmedi. Geçiş için hesabın satırındaki “Platform girişiyle yeniden bağla”yı kullanın.' },
   reconnect_target_missing: { ok: false, text: 'Yeniden bağlanacak hesap kaydı bulunamadı.' },
   encryption_unavailable: { ok: false, text: 'Sunucuda şifreleme anahtarı yok; bağlantı kaydedilmedi.' },
