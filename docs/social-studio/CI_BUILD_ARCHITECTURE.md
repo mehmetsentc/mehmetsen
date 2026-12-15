@@ -40,7 +40,10 @@ Derleme ve testler ~10–20 dk sürer. Depo özel yapılırsa ayda kabaca 100 ko
 
 ## Çalıştırma sonucu
 
-@@CI@@
+**PASS.** `a84d175`, [koşu 49569636813](https://github.com/mehmetsentc/mehmetsen/actions/runs/49569636813) (15 Ara 2026):
+- Test işi 2 dk 49 sn: tip denetimi (yeni 0), sosyal testler, kural emülatörü 19/19.
+- İmaj işi 7 dk 29 sn: 434/434 sayfa, ~499 MB imaj, sır dosyası yok, sırsız açılış başarılı, `/social-studio` 404.
+- İmaj yer tutucu değerlerle derlendi ve depoya gönderilmedi; canlıya uygun değildir. GHCR gönderimi, digest ve Coolify'ın imajı çekmesi NOT TESTED.
 
 ## Geçiş planı (onaydan sonra)
 

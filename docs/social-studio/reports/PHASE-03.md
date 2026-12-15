@@ -24,7 +24,7 @@
 | 15 | Firestore okuma maliyeti | PASS (sayım); canlı fatura NOT TESTED |
 | 16 | Migration rollback manifest | PASS |
 | 17 | İzole migration ve rollback testi | PASS |
-| 18 | GitHub Actions build hazırlığı | @@CISTAT@@ |
+| 18 | GitHub Actions build hazırlığı | PASS (imaj gönderimi NOT TESTED) |
 | 19 | Coolify bellek çözümü | PASS (hazırlık); geçiş BLOCKED (onay) |
 | 20 | Değiştirilen dosyalar | — |
 | 21 | Branch ve commit SHA | — |
@@ -87,7 +87,10 @@ Instagram Login ve Unified Login ayrı yöntem kaydıdır; mevcut 60 hesap dön�
 65 sentetik hesap: yarıda kesme, devam, doğrulama ve geri alma geçti; sonradan değişen 1 kayıt korundu. Yedek değildir. [Belge](../MIGRATION_ROLLBACK_MANIFEST.md), [kontrol listesi](../PRODUCTION_MIGRATION_CHECKLIST.md).
 
 ## 18–19. CI ve Coolify belleği
-@@CI@@
+**PASS.** `a84d175`, [koşu 49569636813](https://github.com/mehmetsentc/mehmetsen/actions/runs/49569636813) (15 Ara 2026):
+- Test işi 2 dk 49 sn: tip denetimi (yeni 0), sosyal testler, kural emülatörü 19/19.
+- İmaj işi 7 dk 29 sn: 434/434 sayfa, ~499 MB imaj, sır dosyası yok, sırsız açılış başarılı, `/social-studio` 404.
+- İmaj yer tutucu değerlerle derlendi ve depoya gönderilmedi; canlıya uygun değildir. GHCR gönderimi, digest ve Coolify'ın imajı çekmesi NOT TESTED.
 
 Coolify ayarı değişmedi. [Mimari ve geçiş planı](../CI_BUILD_ARCHITECTURE.md).
 
