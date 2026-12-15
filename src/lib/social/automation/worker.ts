@@ -257,6 +257,14 @@ export async function processJob(
   // ── Account publishable for this format ──
   const loaded = await loadSocialAccount(job.accountId)
   if (loaded.state !== 'ok') return { status: 'cancelled', code: 'account_missing', message: 'Hesap kaydı yok' }
+  // ── Faz 02 tenant isolation: job / rules must belong to the account's workspace ──
+  const { workerTargetCheck } = await import('../workspace/workerGuard')
+  const wsCheck = workerTargetCheck({
+    jobWorkspaceId: (job as { workspaceId?: string | null }).workspaceId ?? null,
+    ruleOwnerships: matching.map((r) => r.ownership),
+    account: loaded.account,
+  })
+  if (!wsCheck.ok) return { status: 'cancelled', code: wsCheck.code, message: wsCheck.message }
   const blocker = automationBlocker(toPublicSocialAccount(loaded.account), job.format, t)
   if (blocker) {
     const cancel = blocker === 'status_paused' || blocker === 'status_disabled'

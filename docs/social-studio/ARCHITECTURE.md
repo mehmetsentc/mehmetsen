@@ -78,3 +78,13 @@ Railway reel-worker → yalnız video render (reelJobs), paylaşım yapmaz
 | Database migration | Firestore şemasız; Postgres yalnız site grafiği | Göçler betik + kuru çalıştırma (dry-run) + ileri/geri; `workspaceId` doldurma idempotent; **production göçü kullanıcı onayıyla** | — | 02 |
 | Deployment | Coolify (Hetzner); `[deploy]` etiket kuralları CLAUDE.md'de (Vercel dönemi) | Faz başına tek toplu deploy, öncesinde lokal tsc + test; deploy sonrası salt okunur doğrulama listesi | — | her faz |
 | Rollback | Elle commit geri alma | Her faz raporunda geri dönüş adımı; özellik bayrağı (Firestore `config/socialFlags`) ile yeni ekranlar kapatılabilir; veri göçleri ters betikli | — | her faz |
+
+## Faz 02 — Çok kiracılı temel (15 Ara 2026)
+
+Workspace katmanı mevcut sahiplik modelinin üstüne eklendi; ikinci bir sistem kurulmadı. Ayrıntılar:
+
+- [WORKSPACE_ARCHITECTURE.md](WORKSPACE_ARCHITECTURE.md): alan türleri, 7 adımlı koruma, mevcut uçlara etkisi.
+- [TENANT_DATA_MODEL.md](TENANT_DATA_MODEL.md): koleksiyonlar ve alanlar.
+- [ROLE_PERMISSION_MATRIX.md](ROLE_PERMISSION_MATRIX.md): 8 rol, 31 izin.
+- [WORKSPACE_API_INVENTORY.md](WORKSPACE_API_INVENTORY.md): uçlar.
+- İzolasyon: [WORKER_ISOLATION.md](WORKER_ISOLATION.md), [MEDIA_ISOLATION.md](MEDIA_ISOLATION.md), [AI_MESSAGE_PRIVACY.md](AI_MESSAGE_PRIVACY.md).

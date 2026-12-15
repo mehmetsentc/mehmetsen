@@ -108,3 +108,15 @@
   - Yalnız hedef kullanıcılar bağlanabilir.
   - Gönderiler yalnız özel (SELF_ONLY) görünür.
   - Herkese açık kullanım için production sürümünün incelemeye gönderilmesi gerekir.
+
+## Faz 02 ekleri (15 Ara 2026)
+
+| # | Sorun | Kaynak | Önem |
+|---|---|---|---|
+| K47 | Workspace migration Apply yapılmadı. Ön koşullar: onay, doğrulanmış yedek (K41) ve 6 hesabın sahiplik teyidi. Çalışma alanı çalışma anında `ownership`'ten türetildiği için işlev eksik değil. | Faz 02 | Düşük |
+| K48 | Kurumsal işaretli ama adında NaHaber markası olmayan 6 hesap var (Radyo Pegai Biga, TELEVOLE, Astroloji Tivi, Onyedi Tivi (Threads), 2 TikTok). Sahiplik teyidi bekliyor. | Faz 02 dry run | Orta |
+| K49 | Müşteri ve reviewer kullanıcıları `/admin` arayüzüne CMS rolü olmadan giremez. CMS'siz Social Studio girişi Faz 03'te. | Faz 02 | Orta (dış erişim için engel) |
+| K50 | Rol bazlı tarayıcı E2E ve Faz 01'den kalan editör rolü testi yapılmadı (izole emülatör ortamı yok). | Faz 02 | Orta |
+| K51 | Stüdyo medyası ve projelerinde sahip öneki ya da `workspaceId` yok. Müşteri alanına medya üretimi açılmadan önce gerekli. | Faz 02 | Düşük (bugün yalnız NaHaber) |
+| K52 | Firestore toplam veri boyutu ölçülmedi. Yedek maliyeti boyut aralığıyla verildi. | Faz 02 | Düşük |
+| K53 | `videoEditor.ssr.test.ts`: beklediği metin ("Ne üretmek istiyorsunuz?") kaynakta yok. Önceden bozuk test, sosyal kodla ilgisiz. | Faz 02 test koşusu | Düşük |

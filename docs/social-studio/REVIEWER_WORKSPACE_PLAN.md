@@ -1,6 +1,6 @@
 # Reviewer Workspace Planı
 
-Kontrol tarihi: 14 Ara 2026. **Production'da reviewer hesabı açılmadı** (Faz 02 tenant izolasyonu yok).
+Kontrol tarihi: 14 Ara 2026; Faz 02 ile güncellendi (15 Ara 2026). **Production'da reviewer hesabı açılmadı.** Altyapı hazır, dış erişim ayrı onay ister.
 
 ## Gereksinim
 
@@ -25,3 +25,13 @@ Reviewer yalnız kendi alanını görür; 65 hesap, haber CMS'i, production mesa
 ## Ön koşullar
 
 Faz 02 workspace; test FB/IG/Threads hesapları (oluşturma onay ister); Faz 01 arayüzü.
+
+## Faz 02 durumu (15 Ara 2026)
+
+- **Model:** `reviewer` türünde workspace (`ws_<rastgele>`). Her zaman `isTest:true` ve 30 gün sonra kendiliğinden sona erer (`store.ts → createWorkspace`). Sahibi reviewer kullanıcısıdır. CMS rolü **verilmez**.
+- **Açılış:** Yalnız platform super admin açabilir (`POST /api/admin/social/workspaces`, `kind: reviewer`). Bayrak (`SOCIAL_WORKSPACES_ENABLED`) kapalı olduğu için production'da kapalı.
+- **Kanıt:** `crossTenant.test.ts` T20.
+  - Reviewer yalnız kendi alanını görür.
+  - Kurumsal, il ve diğer müşteri hesaplarında görme ve yayın yetkisi yoktur; `ws_nahaber` yetkisi reddedilir.
+  - Süre dolunca rolü düşer.
+- **Kalan engel:** `/admin` arayüzü CMS oturumu istiyor. CMS rolü olmayan bir reviewer'ın yalnız Social Studio'yu kullanabileceği ayrı giriş ve kabuk Faz 03'te (Account Center) yapılacak. Reviewer hesabının dışarıya açılması proje sahibinin onayına bağlı.

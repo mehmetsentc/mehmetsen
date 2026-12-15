@@ -44,6 +44,14 @@ async function publishersFor(uid: string): Promise<Array<{ id: string; role: Pub
   }
 }
 
+/** Faz 02: explicit workspace memberships (flag-gated; fail closed). */
+async function workspaceRolesFor(uid: string) {
+  const { isWorkspacesEnabled } = await import('../workspace/flags')
+  if (!isWorkspacesEnabled()) return {}
+  const [{ resolveWorkspaceRoles }, { getAdminFirestore }] = await Promise.all([import('../workspace/membership'), import('@/lib/firebase/admin')])
+  return resolveWorkspaceRoles(getAdminFirestore(), uid)
+}
+
 /** Current rights of a uid (also used to re-check at OAuth callback time). */
 export async function resolveSocialActorForUid(uid: string): Promise<SocialActor | null> {
   if (typeof uid !== 'string' || !uid.trim()) return null
@@ -54,11 +62,12 @@ export async function resolveSocialActorForUid(uid: string): Promise<SocialActor
   } catch {
     return null
   }
-  const [cms, publishers] = await Promise.all([
+  const [cms, publishers, workspaceRoles] = await Promise.all([
     resolveCmsAuthForUid(uid, undefined, { scopeAware: true }).catch(() => null),
     publishersFor(uid),
+    workspaceRolesFor(uid),
   ])
-  return actorFromCms(uid, cms, publishers)
+  return { ...actorFromCms(uid, cms, publishers), workspaceRoles }
 }
 
 export async function resolveSocialActor(request: Request): Promise<SocialActor | null> {

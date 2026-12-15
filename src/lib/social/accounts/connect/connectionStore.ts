@@ -75,7 +75,8 @@ export function sameOwnership(a: SocialAccountOwnership, b: SocialAccountOwnersh
     ownershipKind(x) === ownershipKind(y) &&
     (x.citySlug ?? null) === (y.citySlug ?? null) &&
     (x.publisherId ?? null) === (y.publisherId ?? null) &&
-    (x.ownerUid ?? null) === (y.ownerUid ?? null)
+    (x.ownerUid ?? null) === (y.ownerUid ?? null) &&
+    (x.workspaceId ?? null) === (y.workspaceId ?? null)
   )
 }
 

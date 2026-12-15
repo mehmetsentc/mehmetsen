@@ -172,9 +172,17 @@ async function processRecord(
   const revoked = new Set(rec.revokedAccountIds ?? [])
   let failed = false
   let lastError: string | null = null
+  // Faz 02: scope each matched account to its workspace. An account whose
+  // workspace can't be verified is still revoked (exact id match) but flagged for review.
+  const { accountWorkspaceById, partitionForCompliance } = await import('../workspace/complianceScope')
+  const workspaceOf = new Map<string, Awaited<ReturnType<typeof accountWorkspaceById>>>()
+  for (const id of matched) workspaceOf.set(id, await accountWorkspaceById(id).catch(() => null))
+  const scope = partitionForCompliance(matched, workspaceOf)
+  const reviewIds = scope.review.filter((id) => !revoked.has(id))
   if (enforced) {
     for (const id of matched) {
       if (revoked.has(id)) continue
+      if (!scope.act.includes(id)) continue
       try {
         await revokeAccountForPlatform(id, rec.provider, now)
         revoked.add(id) // null result (legacy / gone) also counts as handled: nothing to revoke
@@ -196,6 +204,8 @@ async function processRecord(
     lastError,
     updatedAt: Date.now(),
   }
+  ;(patch as Record<string, unknown>).matchedWorkspaceIds = scope.workspaces
+  ;(patch as Record<string, unknown>).reviewAccountIds = reviewIds
   await ref.update(patch)
   await writeSocialAudit({
     actorId: COMPLIANCE_ACTOR,

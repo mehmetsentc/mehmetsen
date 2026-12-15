@@ -113,6 +113,8 @@ export interface ConversationDoc extends InboxFields {
   unread: number
   status: 'open' | 'done'
   updatedAt: number
+  /** Faz 02: tenant of the account at ingest time (server-derived). */
+  workspaceId?: string | null
 }
 
 export interface MessageDoc {
@@ -126,6 +128,7 @@ export interface MessageDoc {
   at: number
   source?: ReplySource | 'platform'
   deleted?: boolean
+  workspaceId?: string | null
 }
 
 interface ReplyRecord {
@@ -347,6 +350,7 @@ export async function replyToCommentFromPanel(input: {
   const snap = await ref.get()
   if (!snap.exists) return { ok: false, code: 'not_found', status: 404 }
   const c = snap.data() as CommentRow
+  if (await isCustomerConversation(c)) return { ok: false, code: 'not_found', status: 404 }
   if (c.status === 'removed') return { ok: false, code: 'comment_removed', status: 409 }
   if (c.platform === 'tiktok') return { ok: false, code: 'unsupported', status: 422 }
   const v = validateText(input.text, REPLY_MAX[c.platform])
@@ -372,6 +376,7 @@ export async function hideCommentFromPanel(input: { commentDocId: string; hidden
   const snap = await ref.get()
   if (!snap.exists) return { ok: false, code: 'not_found', status: 404 }
   const c = snap.data() as CommentRow
+  if (await isCustomerConversation(c)) return { ok: false, code: 'not_found', status: 404 }
   if (c.platform !== 'instagram' && c.platform !== 'facebook' && c.platform !== 'threads') return { ok: false, code: 'unsupported', status: 422 }
   const resolved = await resolveAccount(c.accountId, c.platform, input.now)
   const r: PlatformResult = resolved.ok ? await setCommentHidden(resolved.target, c.commentId, input.hidden) : { ok: false, code: resolved.code, uncertain: false }
@@ -395,8 +400,9 @@ export async function draftForComment(commentDocId: string, now: number): Promis
   const snap = await ref.get()
   if (!snap.exists) return { ok: false, code: 'not_found', status: 404 }
   const c = snap.data() as CommentRow
+  if (await isCustomerConversation(c)) return { ok: false, code: 'not_found', status: 404 }
   const news = await newsContext(c.newsId)
-  const ai = await draftReply({ kind: 'comment', platform: c.platform, text: c.text, newsTitle: news.title, newsUrl: news.url, lane: 'manual_editor', maxLength: REPLY_MAX[c.platform] })
+  const ai = await draftReply({ kind: 'comment', platform: c.platform, text: c.text, newsTitle: news.title, newsUrl: news.url, lane: 'manual_editor', maxLength: REPLY_MAX[c.platform], accountId: c.accountId })
   const draft = ai.text
     ? { text: ai.text, source: 'ai' as const, provider: ai.provider, at: now }
     : templateFor(ai.category, news.url, 'comment', now)
@@ -461,8 +467,19 @@ export async function ingestMessagingWebhook(body: unknown, now: number): Promis
       report.unknownAccounts++
       continue
     }
+    // Faz 02 tenant routing: signature already verified by the route. The account
+    // is matched by the deterministic id; its workspace comes from the server-side
+    // account record, never from the payload. Unresolvable → review, nothing stored.
+    const { accountWorkspaceOf } = await import('../workspace/workerGuard')
+    const workspaceId = accountWorkspaceOf(account)
+    if (!workspaceId) {
+      report.unknownAccounts++
+      const { recordWebhookReview } = await import('../workspace/webhookRouting')
+      await recordWebhookReview(db(), { provider: 'meta', platform, accountId, reason: 'workspace_unresolved', events: entry.messaging.length }, now).catch(() => undefined)
+      continue
+    }
     for (const ev of entry.messaging.slice(0, 100) as WebhookMessaging[]) {
-      const ok = await ingestOne(account, ownerId, ev, now).catch((err) => {
+      const ok = await ingestOne(account, ownerId, ev, now, workspaceId).catch((err) => {
         socialLog('error', 'cron', 'inbox_ingest_error', { platform, ...errorLogFields(err) })
         return false
       })
@@ -473,7 +490,7 @@ export async function ingestMessagingWebhook(body: unknown, now: number): Promis
   return report
 }
 
-async function ingestOne(account: SocialAccount, ownerId: string, ev: WebhookMessaging, now: number): Promise<boolean> {
+async function ingestOne(account: SocialAccount, ownerId: string, ev: WebhookMessaging, now: number, workspaceId: string | null = null): Promise<boolean> {
   const m = ev.message
   const mid = typeof m?.mid === 'string' ? m.mid : ''
   if (!m || !mid) return false // reads, reactions, postbacks: not stored
@@ -497,7 +514,7 @@ async function ingestOne(account: SocialAccount, ownerId: string, ev: WebhookMes
   await db().runTransaction(async (tx) => {
     const [ms, cs] = await Promise.all([tx.get(msgRef), tx.get(convRef)])
     if (ms.exists) return // Meta retries deliveries — already stored (or our own send echoed back)
-    const msg: MessageDoc = { messageId: mid, conversationId: convId, accountId: account.id, platform: account.platform, direction, text, attachments, at, source: echo ? 'platform' : undefined }
+    const msg: MessageDoc = { messageId: mid, conversationId: convId, accountId: account.id, platform: account.platform, direction, text, attachments, at, source: echo ? 'platform' : undefined, workspaceId }
     if (!echo) delete msg.source
     tx.create(msgRef, { ...msg })
     const prev = cs.exists ? (cs.data() as ConversationDoc) : null
@@ -522,6 +539,7 @@ async function ingestOne(account: SocialAccount, ownerId: string, ev: WebhookMes
       draft: direction === 'in' ? null : prev?.draft ?? null,
       autoBlock: direction === 'in' ? null : prev?.autoBlock ?? null,
       reply: prev?.reply ?? null,
+      workspaceId,
     }
     tx.set(convRef, conv)
   })
@@ -541,7 +559,10 @@ export async function listConversations(opts: { status: 'open' | 'done' | 'all';
   const q = opts.status === 'all' ? col.convs().orderBy('lastMessageAt', 'desc').limit(opts.limit ?? 100) : col.convs().where('status', '==', opts.status).limit(300)
   const snap = await q.get()
   const now = Date.now()
-  const rows = snap.docs.map((d) => d.data() as ConversationDoc).sort((a, b) => b.lastMessageAt - a.lastMessageAt).slice(0, opts.limit ?? 100)
+  const all = snap.docs.map((d) => d.data() as ConversationDoc).sort((a, b) => b.lastMessageAt - a.lastMessageAt).slice(0, opts.limit ?? 100)
+  // Faz 02 §9: central admin inbox never shows customer-workspace conversations.
+  const { dropCustomerWorkspaceRows } = await import('../workspace/platformBoundary')
+  const rows = await dropCustomerWorkspaceRows(db(), all)
   const names = await accountNames([...new Set(rows.map((r) => r.accountId))])
   return rows.map((r) => ({ ...r, window: messagingWindow(r.lastInboundAt, now), accountName: names.get(r.accountId) ?? null }))
 }
@@ -550,16 +571,24 @@ export async function getConversation(convId: string): Promise<{ conversation: C
   const s = await col.convs().doc(convId).get()
   if (!s.exists) return null
   const conv = s.data() as ConversationDoc
+  if (await isCustomerConversation(conv)) return null
   const m = await col.messages().where('conversationId', '==', convId).limit(300).get()
   const messages = m.docs.map((d) => d.data() as MessageDoc).sort((a, b) => a.at - b.at).slice(-200)
   if (conv.unread) await col.convs().doc(convId).update({ unread: 0 }).catch(() => undefined)
   return { conversation: { ...conv, unread: 0, window: messagingWindow(conv.lastInboundAt, Date.now()) }, messages }
 }
 
+/** Customer-workspace conversation → invisible to the central admin panel (same answer as "missing"). */
+async function isCustomerConversation(conv: { accountId: string }): Promise<boolean> {
+  const { customerWorkspaceAccountIds } = await import('../workspace/platformBoundary')
+  return (await customerWorkspaceAccountIds(db(), [conv.accountId])).has(conv.accountId)
+}
+
 export async function setConversationStatus(convId: string, status: 'open' | 'done'): Promise<boolean> {
   const ref = col.convs().doc(convId)
   const s = await ref.get()
   if (!s.exists) return false
+  if (await isCustomerConversation(s.data() as ConversationDoc)) return false
   await ref.update({ status, unread: 0 })
   return true
 }
@@ -589,6 +618,7 @@ export async function replyToConversationFromPanel(input: {
   const snap = await ref.get()
   if (!snap.exists) return { ok: false, code: 'not_found', status: 404 }
   const c = snap.data() as ConversationDoc
+  if (await isCustomerConversation(c)) return { ok: false, code: 'not_found', status: 404 }
   const v = validateText(input.text, DM_MAX)
   if (!v.ok) return { ok: false, code: v.code, status: 400 }
   const window = messagingWindow(c.lastInboundAt, input.now)
@@ -616,7 +646,7 @@ export async function draftForConversation(convId: string, now: number): Promise
   if (!got) return { ok: false, code: 'not_found', status: 404 }
   const { conversation: c, messages } = got
   const history = messages.filter((m) => !m.deleted && m.text).map((m) => ({ direction: m.direction, text: m.text }))
-  const ai = await draftReply({ kind: 'dm', platform: c.platform, text: c.lastInboundText, newsTitle: null, newsUrl: null, history, lane: 'manual_editor', maxLength: DM_MAX })
+  const ai = await draftReply({ kind: 'dm', platform: c.platform, text: c.lastInboundText, newsTitle: null, newsUrl: null, history, lane: 'manual_editor', maxLength: DM_MAX, accountId: c.accountId })
   const draft = ai.text ? { text: ai.text, source: 'ai' as const, provider: ai.provider, at: now } : templateFor(ai.category, null, 'dm', now)
   await col.convs().doc(convId).update({ draft, category: ai.category })
   return { ok: true, draft, category: ai.category, reason: ai.text ? 'ok' : ai.reason }
@@ -776,7 +806,7 @@ async function processComment(id: string, c: CommentRow, settings: InboxSettings
   let draft: InboxDraft | null = null
   let finalCategory = category
   if (category !== 'spam') {
-    const ai = await draftReply({ kind: 'comment', platform: c.platform, text: c.text, newsTitle: news.title, newsUrl: news.url, lane: 'automated', maxLength: REPLY_MAX[c.platform] })
+    const ai = await draftReply({ kind: 'comment', platform: c.platform, text: c.text, newsTitle: news.title, newsUrl: news.url, lane: 'automated', maxLength: REPLY_MAX[c.platform], accountId: c.accountId })
     finalCategory = ai.category
     draft = ai.text ? { text: ai.text, source: 'ai', provider: ai.provider, at: now } : templateFor(ai.category, news.url, 'comment', now)
   }
@@ -846,7 +876,7 @@ async function processConversation(id: string, c: ConversationDoc, settings: Inb
   if (category !== 'spam') {
     const m = await col.messages().where('conversationId', '==', id).limit(50).get()
     const history = m.docs.map((d) => d.data() as MessageDoc).filter((x) => !x.deleted && x.text).sort((a, b) => a.at - b.at).map((x) => ({ direction: x.direction, text: x.text }))
-    const ai = await draftReply({ kind: 'dm', platform: c.platform, text: c.lastInboundText, newsTitle: null, newsUrl: null, history, lane: 'automated', maxLength: DM_MAX })
+    const ai = await draftReply({ kind: 'dm', platform: c.platform, text: c.lastInboundText, newsTitle: null, newsUrl: null, history, lane: 'automated', maxLength: DM_MAX, accountId: c.accountId })
     finalCategory = ai.category
     draft = ai.text ? { text: ai.text, source: 'ai', provider: ai.provider, at: now } : templateFor(ai.category, null, 'dm', now)
   }

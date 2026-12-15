@@ -120,11 +120,32 @@ export async function updateScheduledShare(uid: string, id: string, change: { ca
 }
 
 /** Çalışan: zamanı gelen planı gönderir (kurallar, sessiz saat ve günlük sınır UYGULANMAZ — editör kararı). */
+async function scheduledWorkspaceGate(job: AutomationJob, by: string): Promise<JobOutcome | null> {
+  const { loadSocialAccount } = await import('./accounts/accountStore')
+  const loaded = await loadSocialAccount(job.accountId)
+  if (loaded.state !== 'ok') return null // existing publish path reports the missing account
+  const { workerTargetCheck, isWorkspaceOwned } = await import('./workspace/workerGuard')
+  const check = workerTargetCheck({ jobWorkspaceId: (job as { workspaceId?: string | null }).workspaceId ?? null, account: loaded.account })
+  if (!check.ok) return { status: 'cancelled', code: check.code, message: check.message }
+  if (!isWorkspaceOwned(loaded.account.ownership)) return null
+  const { resolveSocialActorForUid } = await import('./accounts/actor')
+  const { canPublishToAccount } = await import('./accounts/access')
+  const actor = await resolveSocialActorForUid(by)
+  if (!actor || !canPublishToAccount(actor, loaded.account.ownership)) {
+    return { status: 'cancelled', code: 'member_no_access', message: 'Planlayan kullanıcının bu çalışma alanında yayın yetkisi kalmadı — yayın yapılmadı' }
+  }
+  return null
+}
+
 export async function runScheduledShare(job: AutomationJob): Promise<JobOutcome> {
   const p = (job.payload ?? {}) as Partial<ScheduledPayload>
   const mode = (p.mode ?? job.format) as ScheduledMode
   const by = typeof p.by === 'string' && p.by ? p.by : null
   if (!by) return { status: 'failed', code: 'no_actor', message: 'Planlayan kullanıcı bilinmiyor' }
+  // Faz 02: workspace-owned accounts — the scheduler must STILL be an active
+  // member with content:publish, and the job must belong to that workspace.
+  const wsGate = await scheduledWorkspaceGate(job, by)
+  if (wsGate) return wsGate
   const snap = await getAdminFirestore().collection(Collections.NEWS).doc(job.newsId).get()
   if (!snap.exists) return { status: 'cancelled', code: 'news_removed', message: 'Haber silinmiş' }
   if ((snap.get('status') as string) !== 'published') return { status: 'cancelled', code: 'news_unpublished', message: 'Haber yayında değil' }

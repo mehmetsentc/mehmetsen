@@ -705,6 +705,12 @@ export async function listAccountsForActor(actor: SocialActor) {
   ]
   const pubIds = [...new Set([...actor.publisherManage, ...actor.publisherPublish])].slice(0, 30)
   if (pubIds.length > 0) queries.push(col.where('ownership.publisherId', 'in', pubIds).limit(200).get() as Promise<FirebaseFirestore.QuerySnapshot>)
+  // Faz 02: workspace-owned accounts — scoped query by the actor's ACTIVE memberships only.
+  const wsIds = Object.keys(actor.workspaceRoles ?? {}).slice(0, 30)
+  // Firestore `in` accepts at most 30 values: query in chunks.
+  for (let i = 0; i < wsIds.length; i += 30) {
+    queries.push(col.where('ownership.workspaceId', 'in', wsIds.slice(i, i + 30)).limit(500).get() as Promise<FirebaseFirestore.QuerySnapshot>)
+  }
   if (actor.central) queries.push(col.limit(500).get() as Promise<FirebaseFirestore.QuerySnapshot>)
   else if (actor.provinces.length > 0) queries.push(col.where('ownership.citySlug', 'in', actor.provinces.slice(0, 30)).limit(200).get() as Promise<FirebaseFirestore.QuerySnapshot>)
   const snaps = await Promise.all(queries)

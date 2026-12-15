@@ -60,8 +60,9 @@ export class FakeFirestore {
 
 class FakeCollection {
   constructor(private db: FakeFirestore, readonly name: string) {}
-  doc(id: string) {
-    return new FakeDocRef(this.db, `${this.name}/${id}`, id)
+  doc(id?: string) {
+    const docId = id ?? this.db.nextId()
+    return new FakeDocRef(this.db, `${this.name}/${docId}`, docId)
   }
   async add(data: Data) {
     const ref = this.doc(this.db.nextId())

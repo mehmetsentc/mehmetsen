@@ -57,12 +57,21 @@ export interface SocialAccountOwnership {
   ownerUid?: string | null
   /** NaHaber central / national corporate account. */
   central?: boolean
+  /**
+   * Faz 02: explicit customer workspace (`ws_…`). Workspace-owned accounts
+   * carry no other owner field; rights come only from workspace membership.
+   */
+  workspaceId?: string | null
 }
 
-export type OwnershipKind = 'user' | 'publisher' | 'central' | 'province'
+export type OwnershipKind = 'user' | 'publisher' | 'central' | 'province' | 'workspace'
 
 export function ownershipKind(o: SocialAccountOwnership | null | undefined): OwnershipKind | null {
   if (!o) return null
+  if (o.workspaceId) {
+    // A workspace owner never co-exists with a legacy owner field (ambiguous → none).
+    return o.ownerUid || o.publisherId || o.central === true || o.citySlug ? null : 'workspace'
+  }
   if (o.ownerUid) return 'user'
   if (o.publisherId) return 'publisher'
   if (o.central === true) return 'central'
@@ -73,6 +82,7 @@ export function ownershipKind(o: SocialAccountOwnership | null | undefined): Own
 /** Normalised copy (only the fields of the owner kind). */
 export function normalizeOwnership(o: SocialAccountOwnership): SocialAccountOwnership {
   const kind = ownershipKind(o)
+  if (kind === 'workspace') return { citySlug: null, publisherId: null, workspaceId: o.workspaceId ?? null }
   if (kind === 'user') return { citySlug: null, publisherId: null, ownerUid: o.ownerUid ?? null }
   if (kind === 'publisher') return { citySlug: null, publisherId: o.publisherId }
   if (kind === 'central') return { citySlug: null, publisherId: null, central: true }
@@ -286,6 +296,7 @@ export function parseSocialAccount(id: string, raw: unknown): SocialAccount | nu
     publisherId: str(own.publisherId),
     ...(str(own.ownerUid) ? { ownerUid: str(own.ownerUid) } : {}),
     ...(own.central === true ? { central: true } : {}),
+    ...(str(own.workspaceId) ? { workspaceId: str(own.workspaceId) } : {}),
   }
   if (!ownershipKind(ownership)) return null
 

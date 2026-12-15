@@ -17,8 +17,9 @@ export default function SocialTeamPage() {
     <AdminOsPageShell title="Ekip ve Yetkiler" subtitle="Sosyal medya ekranlarına hangi rolün erişebildiği">
       <SocialAdminNav />
       <SocialStudioHub
-        status={{ tone: 'info', text: 'Müşteri çalışma alanı (workspace) ve ekip davetleri çok kiracılı yapıyla gelecek (Faz 02). Bugün yetkiler NaHaber CMS rolleriyle belirleniyor; tablo canlı rol tanımlarından üretilir.' }}
+        status={{ tone: 'info', text: 'NaHaber kurumsal yetkileri CMS rolleriyle belirlenir (tablo canlı rol tanımlarından üretilir). Müşteri çalışma alanlarının üyeleri ve rolleri Çalışma Alanları sayfasında yönetilir.' }}
         links={[
+          { href: '/admin/social/workspace', label: 'Çalışma Alanları', description: 'Müşteri alanları, üyeler, davetler', requiredPermissions: ['social:view'] },
           { href: '/admin/users', label: 'Kullanıcılar ve roller', description: 'CMS kullanıcılarına rol atama', requiredPermissions: ['users:read', 'roles:manage'] },
           { href: '/admin/ekip', label: 'İl ekipleri', description: 'İl / kategori kapsamlı personel', requiredPermissions: ['users:assign_role'] },
         ]}

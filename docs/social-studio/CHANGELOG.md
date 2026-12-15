@@ -1,5 +1,13 @@
 # Social Studio — Değişiklik Günlüğü
 
+## 2026-12-15 — Faz 02 (Multi-Tenant Foundation) — özellik dalı, canlıya alınmadı
+
+- Workspace modeli, 8 rol / 31 izin, merkezi koruma, 13 API ucu, `/admin/social/workspace` ve davet kabul sayfası.
+- Mevcut yollarda izolasyon: hesap erişimi, liste, OAuth, işçi, planlı paylaşım, webhook ve gelen kutusu, yorumlar, AI taslak, uyum, platform istatistiği.
+- Migration aracı (inventory / dry-run / validate / apply / verify / rollback). Canlı dry run: 65/65 kanıtla `ws_nahaber`, karantina 0, teyit 6.
+- Testler: 51 yeni test (24 çapraz kiracı senaryosu dahil), sentetik yük testi.
+- Bayraklar `SOCIAL_WORKSPACES_ENABLED` ve `SOCIAL_WORKSPACE_ONBOARDING` varsayılan kapalı.
+
 ## 2026-12-15 — Faz 01 (Admin UI)
 
 - K40: gelen kutusu AI aktarımı sunucu tarafında sınırlandı (DM kapalı, yorum yalnız editör, gemini, maskeleme).

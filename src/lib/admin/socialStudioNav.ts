@@ -153,7 +153,10 @@ export const SOCIAL_STUDIO_SECTIONS: SocialStudioSection[] = [
     id: 'team',
     label: 'Ekip ve Yetkiler',
     description: 'Sosyal medya ekranlarına kimin erişebildiği',
-    tabs: [{ href: '/admin/social/team', label: 'Ekip ve Yetkiler', requiredPermissions: VIEW }],
+    tabs: [
+      { href: '/admin/social/team', label: 'Ekip ve Yetkiler', requiredPermissions: VIEW },
+      { href: '/admin/social/workspace', label: 'Çalışma Alanları', requiredPermissions: VIEW },
+    ],
   },
   {
     id: 'health',

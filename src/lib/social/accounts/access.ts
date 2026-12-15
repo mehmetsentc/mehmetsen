@@ -19,6 +19,8 @@
  */
 import { ownershipKind, type OwnershipKind, type SocialAccountOwnership } from './types'
 import type { AutomationGeo } from '../automation/types'
+import { roleAllows, type WorkspacePermission } from '../workspace/permissions'
+import type { WorkspaceRole } from '../workspace/types'
 
 export interface SocialActor {
   uid: string
@@ -38,6 +40,20 @@ export interface SocialActor {
   newsPublisher?: boolean
   /** CMS staff content scope; null/undefined = unscoped (global) staff. */
   staffScope?: { provinces: string[]; districts: string[]; categories: string[] } | null
+  /**
+   * Faz 02: ACTIVE explicit workspace memberships (workspaceId → role),
+   * resolved server-side from `socialWorkspaceMembers`. Suspended, removed or
+   * expired memberships are never present here. Central (platform) admins get
+   * NO implicit rights on workspace-owned accounts.
+   */
+  workspaceRoles?: Record<string, WorkspaceRole>
+}
+
+/** Workspace permission of the actor on a workspace-owned account. */
+export function workspaceAllows(actor: SocialActor, workspaceId: string | null | undefined, permission: WorkspacePermission): boolean {
+  if (!workspaceId) return false
+  const role = actor.workspaceRoles?.[workspaceId]
+  return roleAllows(role, permission)
 }
 
 /**
@@ -61,6 +77,8 @@ export function canUseForManual(actor: SocialActor, ownership: SocialAccountOwne
 
 export function canManageAccount(actor: SocialActor, ownership: SocialAccountOwnership): boolean {
   switch (ownershipKind(ownership)) {
+    case 'workspace':
+      return workspaceAllows(actor, ownership.workspaceId, 'accounts:connect')
     case 'user':
       return !!ownership.ownerUid && ownership.ownerUid === actor.uid
     case 'publisher':
@@ -75,11 +93,13 @@ export function canManageAccount(actor: SocialActor, ownership: SocialAccountOwn
 }
 
 export function canPublishToAccount(actor: SocialActor, ownership: SocialAccountOwnership): boolean {
+  if (ownershipKind(ownership) === 'workspace') return workspaceAllows(actor, ownership.workspaceId, 'content:publish')
   if (canManageAccount(actor, ownership)) return true
   return ownershipKind(ownership) === 'publisher' && !!ownership.publisherId && actor.publisherPublish.includes(ownership.publisherId)
 }
 
 export function canViewAccount(actor: SocialActor, ownership: SocialAccountOwnership): boolean {
+  if (ownershipKind(ownership) === 'workspace') return workspaceAllows(actor, ownership.workspaceId, 'accounts:view')
   if (canPublishToAccount(actor, ownership)) return true
   return actor.central && ownershipKind(ownership) === 'publisher'
 }
@@ -89,6 +109,7 @@ export type OwnershipRequest =
   | { kind: 'publisher'; publisherId: string }
   | { kind: 'central' }
   | { kind: 'province'; citySlug: string }
+  | { kind: 'workspace'; workspaceId: string }
 
 /** Ownership for a NEW connection, built only from the actor's rights (never trusted from the client). */
 export function ownershipFor(actor: SocialActor, req: OwnershipRequest): SocialAccountOwnership | null {
@@ -101,6 +122,9 @@ export function ownershipFor(actor: SocialActor, req: OwnershipRequest): SocialA
       return actor.central ? { citySlug: null, publisherId: null, central: true } : null
     case 'province':
       return actor.central || actor.provinces.includes(req.citySlug) ? { citySlug: req.citySlug, publisherId: null } : null
+    case 'workspace':
+      // Only an active member with accounts:connect — never a platform admin by default.
+      return workspaceAllows(actor, req.workspaceId, 'accounts:connect') ? { citySlug: null, publisherId: null, workspaceId: req.workspaceId } : null
   }
 }
 
@@ -112,6 +136,9 @@ export function parseOwnershipRequest(raw: unknown): OwnershipRequest | null {
   const kind = typeof r.kind === 'string' ? r.kind : typeof r.citySlug === 'string' ? 'province' : ''
   if (kind === 'user') return { kind }
   if (kind === 'central') return { kind }
+  if (kind === 'workspace' && typeof r.workspaceId === 'string' && /^ws_[A-Za-z0-9_-]{3,80}$/.test(r.workspaceId)) {
+    return { kind, workspaceId: r.workspaceId }
+  }
   if (kind === 'publisher' && typeof r.publisherId === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(r.publisherId)) {
     return { kind, publisherId: r.publisherId }
   }
@@ -135,6 +162,9 @@ export const PERSONAL_DAILY_LIMIT_MAX = 10
  */
 export function ruleScopeProblem(actor: SocialActor, ownership: SocialAccountOwnership, rule: RuleScopeInput): string | null {
   const kind: OwnershipKind | null = ownershipKind(ownership)
+  if (kind === 'workspace') {
+    return workspaceAllows(actor, ownership.workspaceId, 'automation:manage') ? null : 'Otomasyon yönetimi yetkiniz yok'
+  }
   if (kind === 'user') {
     return rule.dailyLimit > PERSONAL_DAILY_LIMIT_MAX ? `Kişisel hesapta günlük sınır en fazla ${PERSONAL_DAILY_LIMIT_MAX}` : null
   }

@@ -17,7 +17,7 @@
 | `appsecret_proof` | ❌ Graph çağrılarında gönderilmiyor | — |
 | Platform ID'leri | ✅ string, regex doğrulamalı | `accounts/types.ts` |
 | RBAC | ⚠️ CMS izinleri (`system:settings` vb.); `social:manage` tanımlı ama kullanılmıyor; menü `social:view` ile gösteriliyor, sunucu `system:settings` istiyor | `src/types/cms.ts`, `accounts/authz.ts` |
-| Tenant izolasyonu | ❌ workspace kavramı yok (sahiplik: merkez/il/yayıncı/kişisel) | `accounts/access.ts` |
+| Tenant izolasyonu | ✅ Faz 02: workspace + üyelik + 8 rol / 31 izin, merkezi 7 adımlı koruma, işçi/webhook/medya/AI/uyum izolasyonu; bayrak arkasında (varsayılan kapalı). 24 çapraz kiracı testi PASS | `src/lib/social/workspace/*`, [TENANT_SECURITY_MATRIX.md](TENANT_SECURITY_MATRIX.md) |
 | Denetim kaydı | ✅ ~25 eylem türü, sırlar maskeli; yazma hatası işlemi durdurmaz | `accounts/audit.ts` |
 | Disconnect | ⚠️ yerelde sır silinir; platformda yalnız TikTok revoke edilir | `actorSocial.ts` |
 | Rate limit | ⚠️ hesap başına günlük sınır/aralık/sessiz saat var; API uçlarında genel rate limit kontrol edilmedi | `automation/limits.ts` |

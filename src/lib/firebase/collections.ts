@@ -150,6 +150,20 @@ export const Collections = {
   SOCIAL_WEBHOOK_EVENTS: 'socialWebhookEvents',
   /** Meta deauthorize / data deletion callbacks (hashed user id + hashed confirmation code). Admin SDK only. */
   SOCIAL_COMPLIANCE_REQUESTS: 'socialComplianceRequests',
+  /** Faz 02 multi-tenant: explicit customer workspaces. Admin SDK only. */
+  SOCIAL_WORKSPACES: 'socialWorkspaces',
+  /** Workspace memberships, doc id `${workspaceId}__${uid}`. Admin SDK only. */
+  SOCIAL_WORKSPACE_MEMBERS: 'socialWorkspaceMembers',
+  /** Invitations, doc id = sha256(token); raw token never stored. Admin SDK only. */
+  SOCIAL_WORKSPACE_INVITATIONS: 'socialWorkspaceInvitations',
+  /** Brands inside a workspace. Admin SDK only. */
+  SOCIAL_WORKSPACE_BRANDS: 'socialWorkspaceBrands',
+  /** Workspace-scoped audit trail (membership, roles, settings, support access). Admin SDK only. */
+  SOCIAL_WORKSPACE_AUDIT: 'socialWorkspaceAudit',
+  /** Time-boxed, reason-bound platform support access grants. Admin SDK only. */
+  SOCIAL_SUPPORT_GRANTS: 'socialSupportGrants',
+  /** Webhook events whose account / workspace could not be matched safely. Admin SDK only. */
+  SOCIAL_WEBHOOK_REVIEW: 'socialWebhookReview',
   SMM_QUEUE: 'smmQueue',
   SMM_MATRIX: 'smmContentMatrix',
   AUTOMATION_RULES: 'automationRules',

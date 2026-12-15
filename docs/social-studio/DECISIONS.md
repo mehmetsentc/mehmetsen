@@ -49,3 +49,15 @@ Anahtar `issued_at` içerir; aynı kullanıcının sonraki talebi yutulmaz. Yar�
 
 ## D-016 — Webhook verify token değerini asistan girmez (14 Ara 2026, Kabul — Faz 04A.1)
 Değer bir sır; araç güvenlik kuralı asistanın form alanına token girmesini yasaklıyor. Proje sahibi üretip Coolify'a (ve isteğe bağlı Meta formuna) girer; asistan ekranı hazırlar ve sonucu doğrular.
+
+## D-020 — Workspace mevcut sahipliğin üstüne katman olarak eklenir (15 Ara 2026, Kabul — Faz 02 direktifi)
+`ownership` kaynak olmaya devam eder. NaHaber, yayıncı ve kişisel alanlar türetilir; yalnız müşteri alanları kayıtlıdır. Merkez yöneticinin müşteri verisinde örtük yetkisi yoktur.
+
+## D-021 — Eksik workspaceId NaHaber sayılmaz; marka kanıtı ek koşul (15 Ara 2026, Kabul)
+Sınıflandırma yalnız `central` bayrağı ya da 81 il kanıtıyla yapılır. Adında marka olmayan kurumsal hesap sahip teyidi ister. Belirsiz kayıt karantinaya alınır.
+
+## D-022 — Uyum callback'i birebir eşleşen hesabı her durumda işler (15 Ara 2026, Kabul)
+Platform kullanıcısı izni geri aldığında o bağlantının tokenı zaten geçersizdir ve Meta işlenmesini ister. İzolasyonu uygulamaya özel kullanıcı ID'siyle birebir eşleşme sağlar. Alanı belirsiz hesap yine iptal edilir, ayrıca inceleme listesine yazılır. Gerçek veri silme kapısı (`SOCIAL_COMPLIANCE_ENFORCE`) değişmedi; IG ve Threads yıkıcı moda alınmadı.
+
+## D-023 — Davet bağlantısı e-postasız, tek kullanımlık (15 Ara 2026, Kabul)
+Gerçek müşterilere e-posta gönderilmez. Bağlantı bir kez gösterilir; token URL'nin `#` kısmında taşınır, sunucuda yalnız hash'i tutulur.

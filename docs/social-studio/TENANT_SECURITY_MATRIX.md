@@ -1,0 +1,31 @@
+# Tenant güvenlik matrisi — Faz 02
+
+Her satır: tehdit → kontrol → kanıt (test). Testler: `src/lib/social/workspace/{crossTenant,legacyAndRbac,migration,routes}.test.ts`.
+
+| # | Tehdit | Kontrol | Test |
+|---|---|---|---|
+| 1 | A, B hesabını okur | `canViewAccount` rol izni; `authorizeCore` üyelik | T01 |
+| 2 | A, B hesabını günceller / B adına bağlar | `canManageAccount`, `ownershipFor` üyelik kontrolü | T02 |
+| 3 | A, B hesabıyla yayın yapar | `canPublishToAccount`; planlı işte yeniden doğrulama | T03, T09 |
+| 4 | A, B tokenını kullanır | Token yalnız hedef yetkisinden sonra çözülür; işçide alan eşleşmesi | T04, T21 |
+| 5 | B'nin DM'leri sızar | Üyelik + `dropCustomerWorkspaceRows`; merkez yöneticiye örtük erişim yok | T05 |
+| 6 | B'nin yorumları sızar | Aynı | T06 |
+| 7 | B'nin analizleri sızar | `analytics:view` + üyelik | T07 |
+| 8 | B'nin medyası alınır | Anahtar alana bağlı (`workspaces/{ws}/media/…`), katı regex, `..`/`%2e`/`%2f` reddi, 5 dk imzalı URL | T08 |
+| 9 | B'nin otomasyonu değiştirilir | `ruleScopeProblem` + `automation:manage` | T10 |
+| 10 | B'nin üyeleri yönetilir | Üye kaydı alana bağlı ID ile okunur; başka alanın üyesi 404 | T11 |
+| 11 | Viewer yayın yapar | Rol matrisi | T12 |
+| 12 | Yetki yükseltme | `canGrantRole`, `canActOnMember`, kendi rolünü değiştirememe | T13 |
+| 13 | Pasif ya da kaldırılmış üye erişir | `isMembershipActive`; rol çözümünde süzülür | T14 |
+| 14 | Süresi dolmuş, kullanılmış ya da başka e-postalı davet | Transaction içinde tek kullanım + süre + doğrulanmış e-posta eşleşmesi | T15, T16 |
+| 15 | Sahte workspaceId | Biçim kontrolü + üyelik; NaHaber kimliği müşteriye açık değil | T17 |
+| 16 | Başka alanın kayıt ID'si (IDOR/BOLA) | Kayıt alanı kontrolü (davet, marka, hesap bağlama) | T18 |
+| 17 | Alan değişiminde önbellek sızıntısı | Sekme bazlı seçim, alan + nesil anahtarlı önbellek, geç yanıt atılır | T19 |
+| 18 | Reviewer kurumsal hesapları görür | Reviewer yalnız kendi alanında; CMS rolü yok; süre sınırlı | T20 |
+| 19 | Webhook yanlış alana yazılır | Yük ID'si = yüklenen hesap; alan çözülemezse yazılmaz, incelemeye gider | T22 |
+| 20 | Veri silme ilgisiz hesabı etkiler | Uygulamaya özel kullanıcı ID'siyle birebir eşleşme; alan kaydı | T23 |
+| 21 | AI kiracı sınırını aşar | Alan politikası (varsayılan kapalı, DPA + sağlayıcı kesişimi) | T24 |
+| 22 | Bayrak kapalıyken yeni uçlar açık kalır | Önce oturum (401), sonra bayrak (404) | routes.test |
+| 23 | CSRF / başka kaynaktan değişiklik | Mutasyonlarda aynı kaynak kontrolü | routes.test |
+| 24 | Davet tokenı loglara ya da listeye sızar | Token URL'nin `#` kısmında; doc ID hash; liste tokensız; `no-store`, `no-referrer` | T16, routes.test |
+| 25 | Firestore istemci SDK ile doğrudan okuma | Yeni koleksiyonlar kurallarda `if false` | Kural dosyası (emülatörde test edilmedi) |

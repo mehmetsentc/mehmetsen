@@ -27,6 +27,64 @@ Faz 02 öncesi en az 1 ve 2 önerilir. Faz 02 çok kiracılı veri modeli ve mig
 3. Test veritabanını silin (ücret durur).
 4. Sonucu bu belgeye tarih ve süreyle yazın.
 
+## Faz 02 — maliyet ve karar paketi (15 Ara 2026)
+
+**Hiçbir ücretli hizmet açılmadı.** Fiyatlar 15 Ara 2026'da resmî sayfalardan okundu:
+- https://cloud.google.com/firestore/pricing (Standard edition)
+- https://firebase.google.com/docs/firestore/pitr
+- https://firebase.google.com/docs/firestore/backups
+
+Bölge bazlı fiyat tabloları sayfadan ayrı ayrı okunamadı. Aşağıdaki değerler sayfadaki tek tablodandır; proje bölgesinde küçük fark olabilir.
+
+| Kalem | Resmî fiyat | Not |
+|---|---|---|
+| Okuma / yazma / silme | 100.000 doküman başına $0.03 / $0.09 / $0.01 | Günlük ücretsiz: 50k okuma, 20k yazma, 20k silme |
+| Saklanan veri | GiB başına $0.000205479 | Tabloda zaman birimi yok; saatlik kabul edilirse ≈ **$0.15 / GiB-ay** |
+| PITR verisi | Saklanan veriyle aynı birim fiyat, ayrı faturalanır | 7 günlük pencere. Kapatılsa bile en fazla 1 günlük ücret çıkabilir. Açılış ücreti sayfada yazmıyor. |
+| Yedek verisi | GiB başına $0.000041096 | Saatlik kabul edilirse ≈ **$0.03 / GiB-ay** |
+| Geri yükleme / klon | GiB başına $0.20 | Tek seferlik |
+| Ücretsiz katman | PITR, yedek, geri yükleme ve klon ücretsiz katmanda yok | Blaze planı gerekir |
+
+### Tahmin (veri boyutu ölçülmedi)
+
+Veritabanının toplam boyutu bu fazda ölçülmedi: konsol kullanım sayfası okunmadı ve MCP'de boyut aracı yok. Bu yüzden tahmin farklı boyutlar için verildi. Formül:
+
+- PITR ≈ boyut × $0.15/ay (+ 7 gündeki değişim)
+- Günlük yedek (7 gün saklama) ≈ 7 × boyut × $0.03/ay
+- Haftalık yedek (8 hafta saklama) ≈ 8 × boyut × $0.03/ay
+
+| Veritabanı boyutu | PITR / ay | Günlük yedek (7 g) / ay | Haftalık yedek (8 h) / ay | Tek izole geri yükleme testi |
+|---|---|---|---|---|
+| 1 GiB | ≈ $0.15 | ≈ $0.21 | ≈ $0.24 | $0.20 |
+| 5 GiB | ≈ $0.75 | ≈ $1.05 | ≈ $1.20 | $1.00 |
+| 20 GiB | ≈ $3.00 | ≈ $4.20 | ≈ $4.80 | $4.00 |
+
+Sosyal koleksiyonlar küçüktür (ör. `socialAccounts` 65 kayıt). Toplam boyutu haber koleksiyonları belirler.
+
+### RPO / RTO hedefi (öneri)
+
+- **RPO:** PITR ile dakika düzeyinde (7 gün içinde). Yalnız günlük yedekle en fazla 24 saat.
+- **RTO:** Yeni veritabanına geri yükleme süresi boyuta bağlıdır (dakikalar–saatler). Sonrasında uygulama yönlendirmesi ya da seçici veri kopyalama gerekir; hedef 4 saat.
+
+### Migration kapısı
+
+Production workspace Apply'ı ancak şu sırayla yapılabilir:
+
+1. PITR açık **ya da** Apply'dan hemen önce alınmış bir yedek var.
+2. Bu yedek izole veritabanına geri yüklenip doğrulanmış.
+3. Apply komutuna `--backup-verified=<yedek-adı>` verilir.
+
+Migration yalnız iki üst düzey alan ekler ve runId ile geri alınabilir (`rollback`). Bu yüzden yedek ikinci güvenlik katmanıdır.
+
+### Tek karar paketi (önerilen)
+
+- (a) PITR'yi aç.
+- (b) Günlük yedek, 7 gün saklama.
+- (c) Haftalık yedek, 8 hafta saklama.
+- (d) Bir kez izole geri yükleme provası.
+
+Beklenen aylık maliyet: veritabanı 5 GiB ise ≈ $3, 20 GiB ise ≈ $12; buna bir kerelik geri yükleme provası ($1–4) eklenir. **Onay sizde.**
+
 ## Onay bekleyen adım
 
 Proje sahibi şu adımları onaylarsa uygulanır: (a) PITR'yi açma, (b) günlük ve haftalık yedek zamanlaması. Komutlar Firebase/GCP konsolundan ya da `gcloud` ile tek seferde verilir. Bu Faz 01'de yapılmadı.

@@ -30,6 +30,26 @@ export interface DraftInput {
   history?: Array<{ direction: 'in' | 'out'; text: string }>
   lane: 'manual_editor' | 'automated'
   maxLength: number
+  /** Faz 02: account the item belongs to — its workspace policy is applied server-side. */
+  accountId?: string
+}
+
+/** Workspace layer of the AI policy (stricter of platform and workspace). */
+async function workspaceProviders(accountId: string | undefined, platformProviders: string[]): Promise<string[] | null> {
+  if (!accountId) return platformProviders
+  const { getAdminFirestore } = await import('@/lib/firebase/admin')
+  const { Collections } = await import('@/lib/firebase/collections')
+  const { effectiveWorkspaceId } = await import('../workspace/legacyClassification')
+  const { workspaceAiDecision, isLegacyWorkspaceId } = await import('../workspace/aiPolicy')
+  const db = getAdminFirestore()
+  const acc = await db.collection(Collections.SOCIAL_ACCOUNTS).doc(accountId).get()
+  if (!acc.exists) return null
+  const wsId = effectiveWorkspaceId({ id: acc.id, ownership: (acc.data() as Record<string, unknown>).ownership })
+  if (isLegacyWorkspaceId(wsId)) return platformProviders
+  const { getWorkspace } = await import('../workspace/store')
+  const ws = wsId ? await getWorkspace(db, wsId) : null
+  const d = workspaceAiDecision(wsId, ws?.settings ?? null, platformProviders)
+  return d.allowed ? d.providers : null
 }
 
 export interface DraftResult {
@@ -93,6 +113,8 @@ export async function draftReply(input: DraftInput): Promise<DraftResult> {
   // K40: sunucu politikası — DM varsayılan kapalı, otomatik yorum taslağı kapalı, yalnız izinli sağlayıcılar.
   const policy = inboxAiDecision(input.kind, input.lane)
   if (!policy.allowed) return { text: null, category: rules, needsHuman: !isAutoSafe(rules), provider: null, reason: 'ai_policy_blocked' }
+  const wsProviders = await workspaceProviders(input.accountId, policy.providers).catch(() => null)
+  if (!wsProviders || wsProviders.length === 0) return { text: null, category: rules, needsHuman: !isAutoSafe(rules), provider: null, reason: 'ai_policy_blocked' }
 
   const ctx = { ingestionLane: input.lane === 'manual_editor' ? ('manual_editor' as const) : ('crawler' as const), agentName: 'social_inbox', operation: 'draft_reply', promptVersion: 'social-inbox:v1' }
   let routed: Awaited<ReturnType<typeof runAI<ReturnType<typeof parse>>>>
@@ -113,7 +135,7 @@ export async function draftReply(input: DraftInput): Promise<DraftResult> {
         validate: parse,
         // Kohort anahtarı yalnız yönlendirme içindir; ham metin yerine maskelenmiş metin kullanılır.
         cohortKey: redactForAi(input.text.slice(0, 64)).text,
-        allowedProviders: policy.providers,
+        allowedProviders: wsProviders as typeof policy.providers,
       }),
     )
   } catch {

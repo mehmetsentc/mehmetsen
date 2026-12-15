@@ -99,6 +99,8 @@ export function ownershipText(a: SocialAccountRow, publisherNames: Record<string
       return `İl ekibi · ${provinceName(a.ownership.citySlug)}`
     case 'publisher':
       return `Yayıncı · ${publisherNames[a.ownership.publisherId ?? ''] ?? a.ownership.publisherId ?? ''}`
+    case 'workspace':
+      return 'Müşteri çalışma alanı'
     default:
       return 'Kişisel'
   }

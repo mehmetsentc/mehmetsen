@@ -15,7 +15,7 @@ export interface ListAccount {
   platform: ListPlatform
   displayName: string
   username: string | null
-  ownerKind: 'user' | 'publisher' | 'central' | 'province'
+  ownerKind: 'user' | 'publisher' | 'central' | 'province' | 'workspace'
   ownership: { citySlug: string | null; publisherId: string | null }
   connectionMethod: string
   status: 'active' | 'paused' | 'needs_reauth' | 'disabled'

@@ -425,6 +425,36 @@ service cloud.firestore {
     match /socialInboxCounters/{counterId} {
       allow read, write: if false;
     }
+    // Faz 02 çok kiracılı çalışma alanları — yalnızca Admin SDK. Tarayıcı
+    // istemcisi workspace, üyelik, davet, marka, denetim ve destek erişimi
+    // kayıtlarını okuyamaz/yazamaz; erişim sunucu guard'ından geçer.
+    match /socialWorkspaces/{workspaceId} {
+      allow read, write: if false;
+    }
+    match /socialWorkspaceMembers/{membershipId} {
+      allow read, write: if false;
+    }
+    match /socialWorkspaceInvitations/{inviteId} {
+      allow read, write: if false;
+    }
+    match /socialWorkspaceBrands/{brandId} {
+      allow read, write: if false;
+    }
+    match /socialWorkspaceAudit/{entryId} {
+      allow read, write: if false;
+    }
+    match /socialSupportGrants/{grantId} {
+      allow read, write: if false;
+    }
+    match /socialWebhookReview/{entryId} {
+      allow read, write: if false;
+    }
+    match /socialWebhookEvents/{eventId} {
+      allow read, write: if false;
+    }
+    match /socialComplianceRequests/{requestId} {
+      allow read, write: if false;
+    }
     match /mediaProjects/{projectId} {
       allow read, write: if false;
     }

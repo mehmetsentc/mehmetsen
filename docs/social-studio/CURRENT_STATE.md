@@ -5,6 +5,12 @@
 >
 > **Faz 00.1 (lokal, canlıda değil):** Graph API v25.0, güçlendirilmiş BYO Facebook OAuth state, cron sırrı yalnız başlıkta.
 
+> **Faz 02 (15 Ara 2026, özellik dalı, canlıda değil):**
+> - Çok kiracılı workspace altyapısı kodda; bayraklar kapalı.
+> - Canlı dry run: 65 hesabın 65'i kanıtla NaHaber kurumsal alanına eşleşti; karantina yok; 6 hesap sahip teyidi bekliyor.
+> - Migration Apply yapılmadı.
+> - Ayrıntı: [reports/PHASE-02.md](reports/PHASE-02.md).
+>
 > **Faz 01 (15 Ara 2026):** Social Studio arayüzü canlıda (`c9ecbf8`, Coolify). Ayrıntı: [reports/PHASE-01.md](reports/PHASE-01.md).
 >
 > **Faz 04A.1 (14 Ara 2026):** Canlı `e3d8bfb` (Coolify Success). Yalnız `facebook:data-deletion` veri değiştirir; diğer 5 callback yalnız kayıt modunda. FB panelinde iki callback kayıtlı. Verify token eksik (kullanıcı). Cron sırrı uyuşmazlığı: `EVENTS_SYNC_SECRET` ≠ `CRON_SECRET` → news-mirror-reconcile 401. Ayrıntı: [reports/PHASE-04A.1.md](reports/PHASE-04A.1.md).

@@ -253,10 +253,13 @@ export interface ModerationComment extends SocialCommentDoc {
 export async function listCommentsForModeration(status: CommentStatus, limit = 100): Promise<ModerationComment[]> {
   // Equality only (no composite index); newest first in memory.
   const snap = await db().collection(SOCIAL_COMMENTS).where('status', '==', status).limit(300).get()
-  const rows = snap.docs
+  const sorted = snap.docs
     .map((d) => ({ id: d.id, ...(d.data() as SocialCommentDoc) }))
     .sort((a, b) => (b.createdAt ?? b.fetchedAt) - (a.createdAt ?? a.fetchedAt))
     .slice(0, limit)
+  // Faz 02 §9: the central moderation queue never shows customer-workspace comments.
+  const { dropCustomerWorkspaceRows } = await import('../workspace/platformBoundary')
+  const rows = await dropCustomerWorkspaceRows(db(), sorted)
   const newsIds = [...new Set(rows.map((r) => r.newsId))].slice(0, 100)
   const titles = new Map<string, string>()
   if (newsIds.length) {

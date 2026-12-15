@@ -80,6 +80,8 @@ export async function GET(request: Request) {
     const citySlug = typeof ownership.citySlug === 'string' ? ownership.citySlug : null
     const central = ownership.central === true
     if (status === 'disabled') continue
+    // Faz 02 §9: customer-workspace accounts are not part of the central platform panel.
+    if (typeof ownership.workspaceId === 'string' && ownership.workspaceId) continue
     const granted = new Set(Array.isArray(d.grantedPermissions) ? (d.grantedPermissions as string[]) : [])
     const method = (typeof d.connectionMethod === 'string' ? d.connectionMethod : 'page') as Parameters<typeof allEngagementScopes>[1]
     const platformKey = platform as Parameters<typeof allEngagementScopes>[0]

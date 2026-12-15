@@ -126,6 +126,7 @@ export async function createSocialOAuthState(input: {
     publisherId: input.ownership.publisherId?.trim() || null,
     ownerUid: input.ownership.ownerUid?.trim() || null,
     central: input.ownership.central === true,
+    workspaceId: input.ownership.workspaceId?.trim() || null,
   })
   if (!ownershipKind(ownership)) throw new Error('OAuth state: sahiplik kapsamı gerekli')
   if (ownership.ownerUid && ownership.ownerUid !== uid) throw new Error('OAuth state: kişisel hesap yalnızca kendi kullanıcısına bağlanır')
@@ -215,6 +216,7 @@ export async function consumeSocialOAuthState(input: {
         publisherId: typeof own.publisherId === 'string' ? own.publisherId : null,
         ownerUid: typeof own.ownerUid === 'string' ? own.ownerUid : null,
         central: own.central === true,
+        workspaceId: typeof own.workspaceId === 'string' ? own.workspaceId : null,
       }),
       reconnectAccountId: typeof d.reconnectAccountId === 'string' ? d.reconnectAccountId : null,
       returnTo: (OAUTH_RETURN_TARGETS as readonly string[]).includes(d.returnTo as string) ? (d.returnTo as OAuthReturnTo) : 'admin',
