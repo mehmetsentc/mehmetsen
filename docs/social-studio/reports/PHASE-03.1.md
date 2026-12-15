@@ -1,7 +1,7 @@
 # FAZ 03.1 — Security Closure, Customer Publishing Engine & Review Readiness — Rapor
 
 > Tarih: 15 Ara 2026 · Dal: `claude/nahaber-social-studio-32cc1c`
-> **Canlıya alınmadı.** Canlı sürüm hâlâ `6df4750`. Gerçek sosyal medya yayını yapılmadı, anahtar değiştirilmedi, bayrak açılmadı. Faz 04B başlatılmadı.
+> **Canlıya alınmadı.** Canlı dal bu faz sürerken başka bir çalışmayla `6df4750` → `ffd21cd` ilerledi (yapay zekâ sağlayıcı sırası; bu fazın parçası değil). Coolify'da hangi sürümün çalıştığı kontrol edilmedi. Gerçek sosyal medya yayını yapılmadı, anahtar değiştirilmedi, bayrak açılmadı. Faz 04B başlatılmadı.
 
 ## Nihai durum: **READY WITH LIMITATIONS**
 
@@ -37,7 +37,7 @@
 | 28 | Ekran görüntüleri | PASS |
 | 29 | Build ve TypeScript | PASS; lint NOT TESTED |
 | 30 | Branch ve commit SHA | — |
-| 31 | Production deployment hazırlığı | PASS (hazır); yayın BLOCKED (onay) |
+| 31 | Production deployment hazırlığı | PASS (dal); canlı dalla birleşik sürüm NOT TESTED; yayın BLOCKED (onay) |
 | 32 | 65 hesabın durumu | Dokunulmadı; canlı sayım bu fazda NOT TESTED |
 | 33 | Kalan güvenlik riskleri | — |
 | 34 | Onay gerektiren işlemler | — |
@@ -114,7 +114,9 @@ Production derlemesi başarılı. Tip denetimi: 7 eski, 0 yeni. Lint: depoda yap
 `6a41bfc` depo güvenliği · `e0f7be6` yayın geçidi · `6373f98`, `7ee4f97` CI · belgeler: bu raporu ekleyen commit.
 
 ## 31. Yayın hazırlığı
-Kapsam: Faz 03.1 ve bekleyen K61 düzeltmesi. Migration, kural yayını ve yeni ortam değişkeni gerekmez; bayraklar kapalı kaldığı için müşteri paneli 404 döner. Geri dönüş: `6df4750`.
+Kapsam: Faz 03.1 ve bekleyen K61 düzeltmesi. Migration, kural yayını ve yeni ortam değişkeni gerekmez; bayraklar kapalı kaldığı için müşteri paneli 404 döner. 
+
+Canlı dal `ffd21cd`'ye ilerlediği için önce birleştirme gerekir. Deneme birleştirmesinde çakışma ve ortak dosya yok; birleşik sürüm **henüz test edilmedi**. Geri dönüş: yayın anındaki canlı sürüm.
 
 Birleştirmeden önce ana klasördeki yerel imza dosyaları depo dışına kopyalanmalı; birleştirme onları siler.
 
