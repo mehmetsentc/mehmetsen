@@ -132,4 +132,4 @@
 | K58 | Yönetici Hesap Merkezi ana listesi 65 hesabın tamamını okur. | Sayfalama müşteri ve alan listelerinde; ana liste sonraki iş | Düşük |
 | K59 | Gerçek Safari testi ve gerçek GCS imza süresi testi yapılmadı. | Elle test | Düşük |
 | K60 | Tam test paketinde sosyal kodla ilgisiz eski hatalar var; canlı commit'te de aynıları düşüyor. | Faz 03 raporu §23 | Düşük |
-| K61 | Yayın geçişinde eski sürümü açık kalan sekme, silinmiş JS dosyasını isteyip hata ekranı gösterebiliyor (`ChunkLoadError`). Sayfa yenilenince düzelir; "Tekrar dene" düğmesi sayfayı yenilemez. | Öneri: bu hatada bir kez otomatik yenileme | Orta |
+| K61 | ✅ Düzeltildi (özellik dalında, henüz canlıda değil): sayfa bir kez kendiliğinden yenilenir, 10 dk içinde tekrarlamaz (`src/lib/staleBuild.ts`). İlk kayıt: Yayın geçişinde eski sürümü açık kalan sekme, silinmiş JS dosyasını isteyip hata ekranı gösterebiliyor (`ChunkLoadError`). Sayfa yenilenince düzelir; "Tekrar dene" düğmesi sayfayı yenilemez. | Öneri: bu hatada bir kez otomatik yenileme | Orta |

@@ -1,5 +1,9 @@
 # Social Studio — Değişiklik Günlüğü
 
+## Yayın bekleyen
+
+- K61: yayın geçişinde eski sürümü açık kalan sayfa bir kez kendiliğinden yenilenir (tüm site).
+
 ## 2026-12-15 — Faz 03 (Universal Account Center & Customer Social Studio) — canlıda `6df4750`, bayraklar kapalı
 
 - `/social-studio` müşteri paneli ve alan yetkili API; Evrensel Hesap Merkezi; 7 platformluk kayıt.

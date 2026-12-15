@@ -4,6 +4,7 @@ import { useEffect } from 'react'
 import Link from 'next/link'
 import { AlertTriangle, Home, RefreshCcw } from 'lucide-react'
 import { ROUTES } from '@/constants/routes'
+import { isStaleBuildError, reloadOnceIfStaleBuild } from '@/lib/staleBuild'
 
 /**
  * Route-level error boundary — sayfa içi hata için.
@@ -24,6 +25,7 @@ export default function Error({
         digest: error.digest,
       })
     }
+    reloadOnceIfStaleBuild(error)
   }, [error])
 
   return (
@@ -49,7 +51,7 @@ export default function Error({
       <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
         <button
           type="button"
-          onClick={reset}
+          onClick={() => (isStaleBuildError(error) ? window.location.reload() : reset())}
           className="inline-flex items-center gap-2 rounded-xl bg-brand-500 px-4 py-2.5 text-sm font-semibold text-white shadow-brand transition-colors hover:bg-brand-600"
         >
           <RefreshCcw className="h-4 w-4" />

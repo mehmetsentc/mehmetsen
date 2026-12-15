@@ -8,6 +8,7 @@ import { ThemeProvider } from '@/store/themeContext'
 import { ThemeScript } from '@/components/theme/ThemeScript'
 import { CityPreviewScript } from '@/components/layout/CityPreviewScript'
 import { PlatformScript } from '@/components/layout/PlatformScript'
+import { STALE_BUILD_BOOT_SCRIPT } from '@/lib/staleBuild'
 import { NativeShellMark } from '@/components/layout/NativeShellMark'
 import { AnalyticsTracker } from '@/components/layout/AnalyticsTracker'
 import { DeferredThirdParty } from '@/components/layout/DeferredThirdParty'
@@ -261,6 +262,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="tr" className="dark" suppressHydrationWarning data-sidebar="closed" data-desktop-header="newspaper">
       <head>
+        {/* Yayın geçişi: eski sürümün silinmiş dosyası istenirse sayfa bir kez yenilenir. */}
+        <script dangerouslySetInnerHTML={{ __html: STALE_BUILD_BOOT_SCRIPT }} />
         {/* Google Consent Mode v2 — default to denied BEFORE any Google scripts.
             DeferredThirdParty upgrades to 'granted' once the user accepts. */}
         <script

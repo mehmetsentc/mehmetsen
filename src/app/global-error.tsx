@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect } from 'react'
+import { isStaleBuildError, reloadOnceIfStaleBuild } from '@/lib/staleBuild'
 
 /**
  * Root-level error boundary — root layout'un kendisi çökerse devreye girer.
@@ -24,6 +25,7 @@ export default function GlobalError({
         stack: error.stack,
       })
     }
+    reloadOnceIfStaleBuild(error)
   }, [error])
 
   return (
@@ -84,7 +86,7 @@ export default function GlobalError({
         ) : null}
         <button
           type="button"
-          onClick={reset}
+          onClick={() => (isStaleBuildError(error) ? window.location.reload() : reset())}
           style={{
             marginTop: '24px',
             background: '#E50914',
