@@ -45,3 +45,16 @@ Kaynaklar (14 Ara 2026):
 - https://developers.facebook.com/documentation/instagram-platform/create-an-instagram-app
 - https://developers.facebook.com/documentation/threads/get-started/create-an-app.md
 - https://developers.facebook.com/docs/graph-api/webhooks/getting-started
+
+---
+
+## Faz 04B — panel ve belge yeniden kontrolü (15 Ara 2026)
+
+| Callback | Panel | Protokol | Davranış |
+|---|---|---|---|
+| Facebook data deletion | Kayıtlı | Belgeli | Eşleşen bağlantıyı kapatır; kalan veri "tamamlanmadı" |
+| Facebook deauthorize | Kayıtlı | Veri silme belgesinde anlatılmıyor | Yalnız kayıt ve eşleme |
+| Instagram deauthorize / deletion | Bu turda açılmadı (14 Ara: boş) | Belgesiz | Yalnız kayıt ve eşleme |
+| Threads uninstall / delete | **Boş** | Alan adları var, gövde biçimi belgesiz | Yalnız kayıt ve eşleme |
+
+Veri silme belgesi Threads ve Instagram'ın aynı biçimi kullandığını söylemiyor; varsayım yapılmadı. Gerçek biçim ancak test hesabıyla bir kaldırma denemesinde görülebilir (onay sonrası, yalnız test hesabı).

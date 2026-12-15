@@ -5,6 +5,8 @@
 >
 > **Faz 00.1 (lokal, canlıda değil):** Graph API v25.0, güçlendirilmiş BYO Facebook OAuth state, cron sırrı yalnız başlıkta.
 
+> **Faz 04B (15 Ara 2026, canlıda değil):** inceleyici erişim kapısı, App Review paketi. Gerçek OAuth ve yayın yapılmadı; Advanced Access 0. Ayrıntı: [reports/PHASE-04B.md](reports/PHASE-04B.md).
+>
 > **Faz 03.1 (15 Ara 2026, canlıda `783b720`):** müşteri yayın geçidi, depo güvenliği, CI ve imaj denetimleri. Bayraklar kapalı, gerçek yayın yapılmadı. Ayrıntı: [reports/PHASE-03.1.md](reports/PHASE-03.1.md).
 >
 > **Faz 03 (15 Ara 2026, canlıda `6df4750`, bayraklar kapalı):** müşteri paneli `/social-studio`, Evrensel Hesap Merkezi, platform kaydı, sayfalama, göç manifesti. Müşteri erişimi, public OAuth, kural yayını ve migration yok. Ayrıntı: [reports/PHASE-03.md](reports/PHASE-03.md).

@@ -120,3 +120,16 @@ Kanıtlanabilir strateji:
 3. **Kanıt toplama:** IG/Threads callback'leri kayıt modunda; ilk gerçek çağrıda `signedWith` ve eşleşen hesap sayısı kanıt olur. Kanıtla `SOCIAL_COMPLIANCE_ENFORCE` açılır.
 4. **Eşleşmeyen talep:** `no_matching_account` / `pending_review` kaydı; durum sayfası "tamamlandı" demez; yönetici elle inceler (Faz 01'de araç).
 5. Kullanıcı adı veya yalnız `externalId` eşleşmesi tek başına aynı kişi kabul edilmez (FB Page ID ≠ kişi kimliği).
+
+---
+
+## Faz 04B (15 Ara 2026)
+
+**Testler (izole):** inceleme alanındaki Facebook silme talebi yalnız o kişinin bağlantısını kapatır; kurumsal ve başka müşteri kayıtları bayt düzeyinde aynı kalır. Facebook deauthorize varsayılan ayarda hiçbir kaydı değiştirmez ve "silindi" demez. Gerçek kullanıcıda deneme yapılmadı.
+
+**Silme ve anonimleştirme kapsamı:** Faz 04A.1'deki tablo geçerli; hukuki onay bekliyor.
+
+**App Review açısından kalan engeller:**
+1. Instagram ve Threads callback biçimi belgesiz; panelde Threads alanları boş.
+2. Mevcut 65 hesapta kişi kimliği eşlemesi yok (K36). Yeni bağlantılarda var; test hesapları bu engelden etkilenmez.
+3. Yayındaki veri silme sayfası gerçek davranıştan fazlasını söylüyor (K69). Düzeltme taslağı: [PRIVACY_TEXT_DRAFT](PRIVACY_TEXT_DRAFT.md).

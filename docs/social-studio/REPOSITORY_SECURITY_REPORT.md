@@ -42,3 +42,7 @@ Kendini sınama: yerleştirilen 5 sahte anahtarın 5'i yakalandı; kanca sahte a
 ## Derleme çıktısında bulunan
 
 Next.js her derlemede önizleme ve sunucu eylemi anahtarları üretir ve bunları imajın içine yazar. Tarayıcıya gitmezler, ama **imaj herkese açık bir kayıt deposuna konulamaz**. `image-publish` iş akışı depo özel değilse çalışmaz.
+
+## Faz 04B
+
+Durum: **açık.** Depo PUBLIC, S-02 ve S-03 kapanmadı. Yeni commit'lerde tarama temiz. Coolify ve Railway erişimi kanıtlandı ([geçiş planı](PRIVATE_REPOSITORY_MIGRATION.md)).

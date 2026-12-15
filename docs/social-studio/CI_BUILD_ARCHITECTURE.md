@@ -72,3 +72,7 @@ Eylemler commit kimliğiyle, gitleaks ve syft sürüm + özetle sabitlendi.
 **PASS.** `7ee4f97`, [koşu 49595274394](https://github.com/mehmetsentc/mehmetsen/actions/runs/49595274394). İmaj 499 MB, `node` kullanıcısı. Denetlenenler: anahtar yok, sürüm = commit, durağan dosya, 404/401 davranışı (bayrak kapalı ve açık), Canvas, FFmpeg, ortam denetimi, sağlık denetimi. Boşta bellek ~690 MB. Önceki koşu, denetimin yanlış beklentisi (404 yerine 401) yüzünden düştü; uygulama davranışı doğruydu.
 
 **NOT TESTED:** GHCR'a gönderim, özetle geri çekme, Coolify'ın imajı çalıştırması, gerçek açık yapılandırmayla imaj, yük altında bellek.
+
+## Faz 04B
+
+`browser` işine inceleyici senaryosu eklendi (5 test, kendi sunucusuyla). Depo özele alınırsa aylık ücretsiz kota ~100 koşuya yeter.

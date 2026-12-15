@@ -93,3 +93,35 @@ Gerçek sisteme dayanır; bilinmeyenler **[DOLDURULACAK]**.
 Beyan geri alınamaz; uygulama "başka işletmelere hizmet veren" sınıfına girer. Sonuçlar: advanced izin başvurularında Business Verification zorunlu; yıllık Data Use Checkup; DPA kapsamında güvenlik soruları ve gerekirse kanıt; politika ihlalinde tüm müşterilerin erişimi etkilenebilir; müşteri verisinin yalnız müşteri adına işlenmesi sözleşmesel yükümlülük. AI alt işleyicilerine DM gönderimi DPA'da açıklanmalı.
 
 **Beyan yapılmadı.** Düğme: Pano → "Become a Tech Provider" → "Yes, I'm a Tech Provider" — proje sahibi.
+
+---
+
+## Faz 04B — beyan paketi (15 Ara 2026)
+
+**Beyan yapılmadı.** Panodaki kart hâlâ duruyor: Tech Provider olmadan App Review'a gönderim yok.
+
+| Konu | Durum | Kaynak |
+|---|---|---|
+| Business Verification | Doğrulanmış, 12 Kas 2026 | Business Suite |
+| Access Verification | 9 Eki 2026 tarihli blog "artık gerekmeyecek" diyor, yürürlük tarihi vermiyor; Tech Providers belgesi hâlâ istiyor | Çelişki sürüyor. Panelde istenirse yapılır |
+| Data Use Checkup | Yıllık; Advanced Access alan uygulamalar için | [Belge](https://developers.facebook.com/documentation/resp-plat-initiatives/individual-processes/data-use-checkup) |
+| Standard Access | Yalnız uygulamada rolü olan kişiler kullanabilir | [Belge](https://developers.facebook.com/docs/graph-api/overview/access-levels) |
+| Geri alma | Panel penceresi: karar geri alınamaz | Panel (14 Ara) |
+
+WhatsApp için Business Suite "daha fazla bilgi gerekli" uyarısı gösteriyor; bu fazın konusu değil (Faz 08).
+
+### İş modeli metni
+
+**TR:** NaHaber Social Studio, haber yayıncıları, içerik üreticileri, işletmeler ve ajansların kendi yetkili sosyal medya hesaplarını resmî OAuth aracılığıyla bağlayıp yönetebildikleri çok kiracılı bir sosyal medya yönetim hizmetidir.
+
+**EN:** NaHaber Social Studio is a multi-tenant social media management service. News publishers, content creators, businesses and agencies connect the social media accounts they are authorised to manage through official OAuth, and manage them from one place.
+
+**EN (why we need other businesses' data):** Our customers are separate businesses. With their permission, NaHaber reads the identity of the Pages and profiles they connect and publishes the posts they create. Each customer's data is kept in its own workspace and is not visible to other customers. We do not sell this data or use it for advertising.
+
+### Proje sahibinin ekranı
+
+1. [Uygulama panosu](https://developers.facebook.com/apps/1854667422370044/dashboard/) → en alttaki **Become a Tech Provider** kartı.
+2. Soru: "Are you building this app to provide services for a client or another business?"
+3. **Yes, I'm a Tech Provider.** Bu düğmeye yalnız proje sahibi basar.
+
+**Öneri:** Gerçek test yayınları başarılı olduktan sonra. Beyan tek başına hiçbir izni açmaz; testler beyanı beklemez.

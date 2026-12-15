@@ -29,7 +29,7 @@ Hedef platformlar: Facebook, Instagram, Threads, WhatsApp Business, TikTok, X (s
 | 02 | Multi-Tenant Foundation | ⚠️ READY WITH LIMITATIONS — kod özellik dalında, bayrak kapalı; production migration onay bekliyor — [rapor](reports/PHASE-02.md) |
 | 03 | Universal Account Center & Customer Social Studio | ⚠️ READY WITH LIMITATIONS — canlı `6df4750`, bayrak kapalı — [rapor](reports/PHASE-03.md) |
 | 03.1 | Security Closure, Customer Publishing & Review Readiness | ⚠️ READY WITH LIMITATIONS — canlıda (`783b720`), bayraklar kapalı — [rapor](reports/PHASE-03.1.md) |
-| 04 | Meta Public Access ve App Review hazırlığı | Bekliyor |
+| 04B | Meta Tech Provider, gerçek platform doğrulaması, App Review | ⚠️ READY WITH LIMITATIONS — kod özellik dalında, kapalı; gerçek testler onay bekliyor — [rapor](reports/PHASE-04B.md) |
 | 05 | Facebook | Bekliyor |
 | 06 | Instagram | Bekliyor |
 | 07 | Threads | Bekliyor |

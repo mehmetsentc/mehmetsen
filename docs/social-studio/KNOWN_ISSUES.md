@@ -135,8 +135,17 @@
 | K61 | ✅ Düzeltildi, canlıda (`783b720`): sayfa bir kez kendiliğinden yenilenir, 10 dk içinde tekrarlamaz (`src/lib/staleBuild.ts`). İlk kayıt: Yayın geçişinde eski sürümü açık kalan sekme, silinmiş JS dosyasını isteyip hata ekranı gösterebiliyor (`ChunkLoadError`). Sayfa yenilenince düzelir; "Tekrar dene" düğmesi sayfayı yenilemez. | Öneri: bu hatada bir kez otomatik yenileme | Orta |
 | K62 | Görselin ölçüsü ve en-boy oranı yayından önce denetlenmiyor; platform reddeder ve neden gösterilir. | Faz 11 | Düşük |
 | K63 | Müşteri yayınında kaydırmalı gönderi, Facebook/Threads videosu ve takvim görünümü yok. | Faz 11 | Orta |
-| K64 | Facebook'ta belirsiz kalan gönderinin yayınlanmadığı kanıtlanamaz; elle denetim gerekir. | Platform sınırı | Düşük |
-| K65 | Coolify ve Railway GitHub uygulamalarının depo yetkisi doğrulanmadı (GitHub yeniden giriş istedi). | Depo özele alınmadan önce | Orta |
+| K64 | ✅ İncelendi (Faz 04B): gönderi kimliği varsa doğrudan okunur; yoksa son 25 gönderide metin ve zaman eşleşmesi aranır. Tek eşleşme yoksa UNCERTAIN kalır, yeniden gönderilmez. Facebook'ta belirsiz kalan gönderinin yayınlanmadığı kanıtlanamaz; elle denetim gerekir. | Platform sınırı | Düşük |
+| K65 | ✅ Kapandı (Faz 04B): ikisi de depodan derliyor, uygulamalar kurulu. İlk kayıt: Coolify ve Railway GitHub uygulamalarının depo yetkisi doğrulanmadı (GitHub yeniden giriş istedi). | Depo özele alınmadan önce | Orta |
 | K66 | Depoda ESLint yapılandırması yok; lint çalışmıyor. | Ayrı iş | Düşük |
 | K67 | `ogStoryRender` ve `aiPublish` eşzamanlılık testi tam yük altında düşebiliyor, tek başına geçiyor. | Test | Düşük |
-| K68 | YouTube etkileşim okuması 403 `insufficientPermissions` dönüyor; yayını etkilemez. | Hesap izinleri incelenmeli | Düşük |
+| K68 | ✅ Kodda düzeltildi (Faz 04B), canlıda değil. Neden: yorum okuma `youtube.force-ssl` ister, hesapta yalnız `youtube.readonly` var; yetenek yanlışlıkla "verildi" görünüyordu. Artık çağrı yapılmaz, eksik izin gösterilir, sayılar okunur. İlk kayıt: YouTube etkileşim okuması 403 `insufficientPermissions` dönüyor; yayını etkilemez. | Hesap izinleri incelenmeli | Düşük |
+
+## Faz 04B ekleri (15 Ara 2026)
+
+| # | Sorun | Etki / sonraki adım | Önem |
+|---|---|---|---|
+| K69 | Yayındaki yasal sayfalar gerçek davranışla tam uyuşmuyor: silme sayfası üç platformun talebinde bağlantının kapandığını söylüyor (yalnız Facebook veri silme kapatıyor); gizlilik sayfası barındırıcı olarak Vercel'i yazıyor, AI işleme ve YouTube yok. | Taslak hazır ([metin](PRIVACY_TEXT_DRAFT.md)); yayını proje sahibi onaylar. App Review öncesi gerekli | **Yüksek** |
+| K70 | Meta incelemede kendi test hesaplarını kullanabilir; izin listesi bunları reddeder. | Talimat önceden bağlı hesapları kullandırır; Meta isterse kimlik listeye eklenir | Orta |
+| K71 | Müşteri panelinde Facebook gönderisini düzenleme ve silme yok; izin belgesi kayıtta isteyebilir. | Başvurudan önce teyit | Orta |
+| K72 | Facebook test kullanıcısı oluşturma belgede "geçici olarak kapalı", panelde düğme açık. Instagram ve Threads için test kullanıcısı sistemi bulunamadı. | Test hesaplarını proje sahibi açar | Orta |

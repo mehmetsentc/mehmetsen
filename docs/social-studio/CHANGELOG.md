@@ -1,8 +1,12 @@
 # Social Studio — Değişiklik Günlüğü
 
-## Yayın bekleyen
+## Yayın bekleyen — Faz 04B (özellik dalı, bayrak kapalı)
 
-(yok)
+- Meta inceleyici erişimi: süper yönetici ekranı, izin listesi, süre, günlük sınır, kapatma anahtarı. `SOCIAL_REVIEWER_ACCESS` kapalı.
+- Güvenlik: eski `/api/social/*` uçları çalışma alanı hesaplarını kullanamaz.
+- Personel olmayan kullanıcı yeni kişisel Facebook, Instagram, Threads bağlantısı başlatamaz (yeniden bağlama çalışır).
+- Düzeltme: YouTube yorum izni eksikse "eksik" görünür, gereksiz 403 çağrısı yapılmaz (K68).
+- App Review gerekçeleri gerçek özelliklere göre düzeltildi.
 
 ## 15 Ara 2026 — `783b720` (Faz 03.1 + K61)
 

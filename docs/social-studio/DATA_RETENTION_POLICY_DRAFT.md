@@ -39,3 +39,7 @@ Mevcut `/gizlilik` metninde eksikler: YouTube, yapay zekâ ile metin işleme (sa
 8. Kullanıcı hakları (KVKK m.11, GDPR) ve başvuru adresi.
 
 Gerçekte uygulanmamış özellik (ör. DM'nin anında silinmesi) metinde vaat edilmemeli.
+
+## Faz 04B (15 Ara 2026)
+
+Süreler hâlâ öneri; otomatik silme işi yok. Bu yüzden gizlilik metni taslağında yalnız bugün uygulanan süreler yazıldı. Metin: [PRIVACY_TEXT_DRAFT](PRIVACY_TEXT_DRAFT.md).

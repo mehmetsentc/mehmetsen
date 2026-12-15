@@ -59,8 +59,8 @@ NaHaber Social Studio is a social media management tool for news publishers and 
 
 ### instagram_business_content_publish
 
-- **EN:** Used to publish photos, carousels and Reels that the user creates or approves in NaHaber Content Studio to their own Instagram professional account, immediately or at a scheduled time. Every publish is user-initiated or created by a user-defined schedule; NaHaber does not post without the account owner's instruction.
-- **TR:** Kullanıcının İçerik Stüdyosu'nda oluşturduğu veya onayladığı fotoğraf, carousel ve Reels içeriklerini kendi IG hesabına hemen ya da zamanlı yayınlamak için. Her yayın kullanıcı tarafından başlatılır veya kullanıcının kurduğu zamanlamadan gelir.
+- **EN:** Used to publish a single photo (JPEG) or a Reel that the user creates and approves in NaHaber Social Studio to their own Instagram professional account, immediately or at a time the user chooses. NaHaber does not post without the user's instruction.
+- **TR:** Kullanıcının hazırlayıp onayladığı tek fotoğrafı (JPEG) ya da Reels videosunu kendi Instagram profesyonel hesabında hemen veya seçtiği saatte yayınlamak için. Kullanıcının talimatı olmadan yayın yapılmaz.
 
 ### pages_show_list
 
@@ -69,13 +69,13 @@ NaHaber Social Studio is a social media management tool for news publishers and 
 
 ### pages_manage_posts
 
-- **EN:** Used to publish the user's own posts (text, link, photo, video) to the Pages they selected, immediately or on schedule.
-- **TR:** Kullanıcının seçtiği sayfalara kendi gönderilerini hemen veya zamanlı yayınlamak için.
+- **EN:** Used to publish the user's own posts (text, link or a single photo) to the Pages they selected, immediately or at a time the user chooses.
+- **TR:** Kullanıcının seçtiği sayfalara kendi gönderilerini (metin, bağlantı, tek fotoğraf) hemen veya seçtiği saatte yayınlamak için.
 
 ### pages_read_engagement
 
-- **EN:** Required together with pages_manage_posts to read Page metadata and the engagement (reactions, comments count, shares) of posts published through NaHaber, shown in the post history.
-- **TR:** NaHaber'den yayınlanan gönderilerin etkileşim özetini (tepki, yorum sayısı, paylaşım) yayın geçmişinde göstermek ve sayfa bilgisini okumak için.
+- **EN:** Used to read back a post right after it is published through NaHaber, to confirm that it is live on the Page and to show its link to the user. It is also a dependency of pages_manage_posts.
+- **TR:** NaHaber'den yayınlanan gönderiyi hemen ardından geri okuyup sayfada yayında olduğunu doğrulamak ve bağlantısını kullanıcıya göstermek için. Ayrıca pages_manage_posts bu izne bağlıdır.
 
 ### threads_basic
 
@@ -84,14 +84,14 @@ NaHaber Social Studio is a social media management tool for news publishers and 
 
 ### threads_content_publish
 
-- **EN:** Used to publish text, image and video posts that the user creates in NaHaber to their own Threads profile, immediately or on schedule.
-- **TR:** Kullanıcının NaHaber'de oluşturduğu gönderileri kendi Threads profiline yayınlamak için.
+- **EN:** Used to publish text posts, with an optional link or a single image, that the user creates in NaHaber to their own Threads profile, immediately or at a time the user chooses.
+- **TR:** Kullanıcının NaHaber'de oluşturduğu metin gönderilerini (isteğe bağlı bağlantı ya da tek görselle) kendi Threads profilinde yayınlamak için.
 
 ## Veri işleme ve silme (her izin için ortak)
 
-- **EN:** Tokens are stored encrypted (AES-256-GCM) and used only to perform actions the user requested. Users can disconnect an account at any time; Meta deauthorization and data deletion callbacks remove stored tokens and profile data (see Privacy Policy and https://www.nahaber.com/sosyal-hesap-veri-silme).
-- **TR:** Tokenlar şifreli saklanır ve yalnız kullanıcının istediği işlemler için kullanılır. Kullanıcı bağlantıyı her an kesebilir. Deauthorize ve silme callback'leri token ile profil verisini siler.
-- **Durum:** Callback'ler henüz yok. Bu cümle, Faz 04'te endpoint'ler canlıya alınmadan gönderilemez.
+- **EN:** Tokens are stored encrypted (AES-256-GCM) and used only to perform actions the user requested. Users can disconnect an account at any time; this deletes the stored token and clears the profile data. A verified Facebook data deletion request closes the matching connection and returns a confirmation code; remaining records are reviewed manually (https://www.nahaber.com/sosyal-hesap-veri-silme).
+- **TR:** Tokenlar şifreli saklanır ve yalnız kullanıcının istediği işlemler için kullanılır. Kullanıcı bağlantıyı her an kesebilir; token silinir, profil bilgisi temizlenir. Doğrulanmış Facebook silme talebi eşleşen bağlantıyı kapatır ve onay kodu verir; kalan kayıtlar elle incelenir.
+- **Durum (Faz 04B):** Metin bugünkü davranışla uyumlu. Instagram ve Threads talepleri yalnız kaydedilip eşlenir; otomatik silme **yazılmaz**.
 
 
 ---
@@ -189,7 +189,45 @@ Yedi izin değişmedi. **Başvuru gönderilmedi, ekran kaydı hazırlanmadı.** 
 | threads_basic | Hesap Merkezi | Giriş → profil adı ve durumu | Gerçek akış kaydı eksik |
 | threads_content_publish | Yayın Kuyruğu | Metin gönder → Threads'te aç | NOT TESTED (gerçek) |
 
-### Gerekçelerde düzeltilecekler
+### Gerekçelerde düzeltilecekler (✅ Faz 04B'de yukarıdaki metinlerde düzeltildi)
 
 - "Carousel" ve Facebook/Threads videosu **yazılmamalı**: müşteri panelinde yok.
 - `pages_read_engagement`: müşteri panelinde etkileşim özeti yok. Doğru gerekçe: *used to read back a post published through NaHaber to confirm that it is live and show its link*.
+
+---
+
+## Faz 04B — izin dosyaları (15 Ara 2026)
+
+**Başvuru gönderilmedi. Ekran kaydı yok. Yedi iznin hiçbiri gönderime hazır değil.** Bugünkü düzey hepsinde "Ready for testing" (yalnız uygulamada rolü olanlar); istenen düzey Advanced Access. Adlar ve bağımlılıklar güncel [izin belgesinden](https://developers.facebook.com/docs/permissions/) doğrulandı.
+
+### Gönderim grupları (öneri)
+
+Ayrı gönderimin serbest olup olmadığı belgede yazmıyor; panelde başvuru açılınca teyit edilecek.
+
+| Grup | İzinler | Neden ayrı |
+|---|---|---|
+| 1 Instagram | instagram_business_basic, instagram_business_content_publish | Ayrı giriş ekranı |
+| 2 Facebook | pages_show_list, pages_read_engagement, pages_manage_posts | Birbirine bağımlı |
+| 3 Threads | threads_basic, threads_content_publish | Ayrı uygulama kimliği |
+
+### İzin başına dosya
+
+| İzin | Bağımlılık | Kullanıcı yararı | Kullanılan özellik | Panel çağrı sayısı | Kayıtta gösterilecek | Test hesabı |
+|---|---|---|---|---|---|---|
+| instagram_business_basic | — | Hangi hesabın bağlı olduğunu görür | Hesap Merkezi: ad, kullanıcı adı, durum | 120,4 k | Giriş, izin ekranı, hesap adı ve kimliği | IG profesyonel |
+| instagram_business_content_publish | business_basic | Tek ekrandan yayınlar | Yayın Kuyruğu | 75,9 k | Görsel ve metin → yayınla → Instagram'da aç | IG profesyonel |
+| pages_show_list | — | Sayfasını seçer | Sayfa seçim ekranı | 97 | Giriş → sayfa listesi → seçim | FB Sayfası |
+| pages_read_engagement | pages_show_list | Gönderinin gerçekten yayında olduğunu görür | Yayın sonrası geri okuma, "Gönderiyi aç" | 97 | Sonuç satırı ve bağlantı | FB Sayfası |
+| pages_manage_posts | pages_read_engagement, pages_show_list | Sayfasına yayın yapar | Yayın Kuyruğu | 97 | Metin, sonra tek görsel → Sayfada aç | FB Sayfası |
+| threads_basic | — | Hangi profilin bağlı olduğunu görür | Hesap Merkezi; yayınlanan gönderinin geri okunması | 128 | Giriş → profil adı → yayınlanan gönderi | Threads profili |
+| threads_content_publish | threads_basic | Tek ekrandan yayınlar | Yayın Kuyruğu | 24 | Metin, sonra tek görsel → Threads'te aç | Threads profili |
+
+Gerekçe, veri işleme ve silme metinleri (EN + TR) yukarıdaki "İzin başına gerekçe" ve "Veri işleme ve silme" bölümlerindedir. Panel sayıları uygulamanın toplam çağrısıdır; hangi akıştan geldiğini göstermez ve müşteri panelinin kanıtı **sayılmaz**.
+
+### Açık riskler
+
+1. **pages_manage_posts:** izin belgesinin özetine göre kayıt gönderi oluşturma yanında **düzenleme ve silme** de gösterebilir. Müşteri panelinde ikisi de yok (K71). Başvurudan önce belge metni yeniden okunmalı; gerekirse özellik eklenmeli ya da formda yalnız oluşturma kullanıldığı açıkça yazılmalı.
+2. **İnceleyicinin kendi hesabı:** Meta, uygulamayı kendi test hesaplarıyla deneyebileceğini yazıyor. Bizim kapımız yalnız izin listesindeki hesapları kabul eder (K70). Talimat, önceden bağlanmış test hesaplarını kullandırır.
+3. **threads_basic:** kullanım amacı, gönderinin yalnız sahibine gösterilmesidir. Alan üyeleri aynı hesabın yöneticileri olmalı; talimatta böyle yazıldı.
+4. Arayüz Türkçe. Meta İngilizce arayüz önerir, değilse açıklama ister. Kayıtta İngilizce altyazı zorunlu.
+5. Test çağrısı gönderimden önceki 30 gün içinde yapılmış olmalı.

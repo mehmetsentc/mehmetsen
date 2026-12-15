@@ -54,3 +54,13 @@ Her satır: tehdit → kontrol → kanıt (test). Testler: `src/lib/social/works
 | 38 | Çift gönderi | Deterministik iş kimliği + defterde tek hak | S10, S11; E2E yayın 7 |
 | 39 | Müşteri kaydının kurum ekranına karışması | Liste, sayaç ve etkileşim kuyruğu ayrımı | S19 |
 | 40 | İmzalı medya adresinin sızması | Yalnız bellekte; 60 dk | S13; E2E yayın 12 |
+
+## Faz 04B ekleri
+
+| # | Tehdit | Kontrol | Test |
+|---|---|---|---|
+| 41 | İnceleyicinin kurum hesabını görmesi ya da kullanması | Alan sınırı + izin listesi | reviewerGate R01–R14; E2E inceleyici |
+| 42 | Listede olmayan hesabın bağlanması | Kayıttan önce ret; anahtar yazılmaz | E2E inceleyici |
+| 43 | Süre bitimi ya da kapatma sonrası erişim | Her istekte, önbelleksiz okuma | reviewerGate; E2E inceleyici |
+| 44 | Eski uçlardan onaysız yayın | Alan rolü taşınmaz | actorSocial.e2e, crossTenant T20 |
+| 45 | Silme talebinin başka hesabı etkilemesi | Kişi kimliği eşleşmesi | compliance #15 |

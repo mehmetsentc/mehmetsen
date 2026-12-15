@@ -63,3 +63,30 @@ Açılış sırası (her adım ayrı onay):
 3. Süreli reviewer alanı ve CMS rolü olmayan kullanıcı.
 4. Üç platformda birer gerçek deneme gönderisi; ekran kaydı.
 5. Kimlik bilgisi yalnız App Review formuna girilir.
+
+## Faz 04B durumu (15 Ara 2026)
+
+**Kod hazır, canlıda değil, kapalı.** Dışarıya erişim açılmadı. Genel bayrakları açmak artık gerekmiyor; önceki "Açılış sırası" yerine bu bölüm geçerli.
+
+İki anahtar birlikte gerekir:
+1. Sunucu: `SOCIAL_REVIEWER_ACCESS` (onaylı yayınla).
+2. Kayıt: `socialReviewerAccess/{alan}` — süper yönetici ekranından. Açık/kapalı, ayrı yayın izni, kullanıcı listesi, test hesabı listesi (`platform_kimlik`), günlük sınır (varsayılan 5, en çok 20), bitiş (en çok 30 gün).
+
+| Özellik | Davranış |
+|---|---|
+| Kapsam | Yalnız daraltır; alan sınırını ve rolleri aşmaz |
+| Rol | Sosyal medya sorumlusu; davet, ayar ve kendi içeriğini onaylama yok |
+| CMS | CMS rolü ya da başka alanı olan kişi listeye alınmaz; sonradan rol alırsa erişim düşer |
+| Kapatma | Sunucu bayrağı kapalıyken de çalışır; yayın izni de kapanır, yeniden açınca kendiliğinden gelmez |
+| Hata | Kayıt okunamazsa erişim yok |
+| Migration | Gerekmez; yalnız yeni kayıtlar |
+
+### Açılış sırası (tek onay paketi)
+
+1. Kodun canlıya alınması (bayrak kapalı).
+2. `SOCIAL_REVIEWER_ACCESS` açılır.
+3. CMS rolü olmayan test kullanıcısı; şifreyi proje sahibi belirler.
+4. Alan ve izin listesi; üç test hesabı bağlanır. Yayın izni hâlâ kapalı.
+5. Onaylanan gönderiler için yayın izni açılır, bitince kapatılır.
+
+Geri dönüş: ekrandan "kapat" ya da bayrağı kaldırmak. Güvenlik kanıtı: [REVIEWER_SECURITY_VALIDATION](REVIEWER_SECURITY_VALIDATION.md).

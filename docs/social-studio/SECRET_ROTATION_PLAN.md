@@ -42,3 +42,11 @@ Google Cloud → Credentials: Android anahtarına paket adı + imza özeti, web 
 ## Dokunulmayacaklar
 
 Token şifreleme anahtarı, cron sırrı, webhook doğrulama değeri ve TikTok anahtarları sızmadı ya da daha önce yenilendi. 65 hesabın yeniden yetkilendirilmesi gerekmez.
+
+## Faz 04B — doğrulama (15 Ara 2026)
+
+Hiçbir anahtar değiştirilmedi; erteleme kararı geçerli. Türleri ve bugünkü durumları salt okunur denetlendi; sonuçlar depo herkese açık olduğu için yalnız proje sahibine iletildi.
+
+- **S-03:** Google Play'de uygulama imzalama anahtarını **Google** tutuyor; yükleme anahtarı ayrı. Yerel depo parolasını değiştirmek imza anahtarını değiştirmez ve kullanıcı güncellemelerini bozmaz. Yükleme anahtarı gerekirse Play üzerinden ayrıca sıfırlanır.
+- **S-02:** Apple portalı yeniden giriş istedi; sertifikanın portaldaki durumu NOT TESTED.
+- CI mobil derleme yapmıyor; iki işlem de CI'ı etkilemez.

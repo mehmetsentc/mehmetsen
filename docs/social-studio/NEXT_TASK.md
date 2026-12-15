@@ -1,5 +1,14 @@
 # Sonraki Görev
 
+**Durum (15 Ara 2026, Faz 04B):** READY WITH LIMITATIONS ([rapor](reports/PHASE-04B.md)). Kod özellik dalında, canlıda değil. Faz 05 başlatılmadı.
+
+Proje sahibinin karar paketi:
+1. Deponun özele alınması ([plan](PRIVATE_REPOSITORY_MIGRATION.md)).
+2. Üç test hesabı, sonra bağlama ve 5 deneme gönderisi ([hesaplar](META_REAL_OAUTH_TESTS.md), [içerik](META_REAL_PUBLISH_TESTS.md)).
+3. Faz 04B'nin canlıya alınması ve inceleyici bayrağı ([sıra](REVIEWER_WORKSPACE_PLAN.md)).
+4. Yasal metinler ([taslak](PRIVACY_TEXT_DRAFT.md)).
+5. Testlerden sonra: Tech Provider beyanı, en son App Review gönderimi.
+
 **Durum (15 Ara 2026, Faz 03.1):** READY WITH LIMITATIONS ([rapor](reports/PHASE-03.1.md)). Canlıda (`783b720`), bayraklar kapalı. Faz 04B otomatik başlatılmadı.
 
 Proje sahibinden beklenenler:

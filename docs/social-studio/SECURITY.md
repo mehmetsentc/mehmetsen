@@ -76,3 +76,9 @@
 - Depo ve anahtar güvenliği: [REPOSITORY_SECURITY_REPORT](REPOSITORY_SECURITY_REPORT.md), [envanter](SECRET_EXPOSURE_INVENTORY.md), [değiştirme planı](SECRET_ROTATION_PLAN.md).
 - Müşteri yayını: [CUSTOMER_PUBLISHING_SECURITY](CUSTOMER_PUBLISHING_SECURITY.md).
 - CI eylemleri commit kimliğiyle, araçlar sürüm ve özetle sabitlendi. Hat gizli değer kullanmaz.
+
+## Faz 04B
+
+- Meta inceleyici erişimi iki anahtarlı, süreli ve izin listeli ([doğrulama](REVIEWER_SECURITY_VALIDATION.md)). Canlıda kapalı.
+- Kapatılan açık: eski `/api/social/*` uçları çalışma alanı rolünü taşıyordu; alan hesabıyla yayın bayrağını, onayı ve günlük sınırı atlayarak paylaşım yapılabilirdi. Bayraklar kapalı olduğu için canlıda kullanılamıyordu. Bu uçlar artık alan rolü taşımıyor.
+- Herkese açık müşteri kaydı açılana kadar personel olmayan kullanıcı yeni kişisel Facebook, Instagram veya Threads bağlantısı başlatamaz. Yeniden bağlama etkilenmez.

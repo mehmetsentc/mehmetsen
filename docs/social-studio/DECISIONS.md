@@ -100,3 +100,15 @@ Derleme çıktısı kaynak kod ve derlemeye özel anahtar içerir. Depo herkese 
 
 ## D-036 — Depo belgelerinde sızıntının yeri yazılmaz (15 Ara 2026, Kabul)
 Depo herkese açık; dosya adı ve commit yalnız proje sahibine verilir.
+
+## D-037 — İnceleyici erişimi ayrı kapıyla (15 Ara 2026, Kabul — Faz 04B direktifi)
+Genel müşteri bayrakları açılmadan, yalnız listelenen kullanıcı ve test hesapları için. İki anahtar birlikte gerekir; kapı yalnız daraltır.
+
+## D-038 — Eski uçlar çalışma alanı rolü taşımaz (15 Ara 2026, Kabul)
+Alan hesapları yalnız yeni yayın geçidinden kullanılır; onay ve sınır başka yoldan atlanamaz.
+
+## D-039 — Yeni kişisel Meta bağlantısı kayıt açılana kadar kapalı (15 Ara 2026, Kabul)
+Public OAuth kapalı kuralının sunucu tarafı. Yeniden bağlama ve personel etkilenmez.
+
+## D-040 — Firestore kuralları inceleyici için yayınlanmaz (15 Ara 2026, Kabul)
+Canlı kurallar listelenmeyen koleksiyonu zaten reddediyor. Kural yayını ayrı ve acil olmayan bir iştir.

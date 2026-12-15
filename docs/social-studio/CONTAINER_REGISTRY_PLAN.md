@@ -33,3 +33,7 @@ Derleme 5–6 GB bellek istiyor ve sunucuda çıkış kodu 137 (bellek yetersiz)
 ## Maliyet
 
 Bugün 0. Depo özel olunca ücretsiz Actions kotası kullanılır; ödeme yöntemi yoksa kota dolunca iş durur, ücret oluşmaz. Container Registry şu an ücretsiz; ücretlenirse ~1,5 GB (3 imaj) ücretsiz 500 MB sınırını aşar ve karar gerekir.
+
+## Faz 04B (15 Ara 2026)
+
+Değişiklik yok: depo herkese açık olduğu için gönderim yapılmadı. Depo özel olunca sıra: CI koşusu → `image-publish` (elle) → özetle geri çekme → SBOM karşılaştırması → alan adı bağlanmamış ikinci Coolify kaynağı. Gönderim ve sunucudan çekme ayrı onay ister.

@@ -100,3 +100,19 @@ Threads ayrı bir uygulama kimliğiyle çalışıyor (Threads app ID 10750998220
 
 ## Faz 04A.1 (14 Ara 2026)
 Değişiklik yok. Graph API Explorer'daki mevcut token izinleri: pages_show_list, business_management, pages_read_engagement, pages_manage_posts. Yeni izin onayı (OAuth) açılmadı.
+
+## Faz 04B — panelden yeniden okuma (15 Ara 2026, salt okunur)
+
+Uygulama **Published**. İşletme doğrulaması **Doğrulanmış** (12 Kas 2026). Dört kullanım durumu duruyor. Zorunlu işlem 0. **Advanced Access: 0.**
+
+| İzin | Durum | Çağrı |
+|---|---|---|
+| instagram_business_basic | Ready for testing | 120,4 k |
+| instagram_business_content_publish | Ready for testing | 75,9 k |
+| pages_show_list | Ready for testing | 97 |
+| pages_manage_posts | Ready for testing | 97 |
+| pages_read_engagement | Ready for testing | 97 |
+| threads_basic | Ready for testing | 128 |
+| threads_content_publish | Ready for testing | 24 |
+
+Test sayfasında dört kullanım durumu "Testing in progress". Test sayfası bir testin 30 gün geçerli olduğunu, verinin 24 saat içinde göründüğünü yazıyor. Facebook test kullanıcısı: 0. Threads test hesabı: 1 (mevcut kurumsal hesap). Hiçbir ayar değiştirilmedi, tester silinmedi.
