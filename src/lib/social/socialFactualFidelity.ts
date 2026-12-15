@@ -48,6 +48,12 @@ const COMPOUND_REPAIRS: Array<{
   },
 ]
 
+/** Türkçe sayı tek parçadır: «15», «1.250», «230 bin», «230 bin 314», «2 milyon 150 bin». */
+const MAGNITUDE = '(?:bin|milyon|milyar|trilyon)'
+const NUMBER = `\\d+(?:[.,]\\d+)*(?:\\s+${MAGNITUDE}${WE}(?:\\s+\\d+(?:[.,]\\d+)*(?![\\p{L}\\p{N}'’]))?)*`
+/** Eşleşme daha büyük bir sayının içinden başlayamaz («45 bin 650 ağaç» içindeki «650 ağaç»). */
+const NOT_INSIDE_NUMBER = `(?<![\\p{L}\\p{N}.,])(?<!${WB}${MAGNITUDE}\\s+)`
+
 function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
@@ -65,7 +71,7 @@ export function extractFactualPhrases(source: string): string[] {
   const text = normalizeWs(source)
   if (!text) return []
   const out: string[] = []
-  const re = /\b(\d+[.,]?\d*)\s+([\p{L}'’-]+(?:\s+[\p{L}'’-]+){1,3})/gu
+  const re = new RegExp(`${NOT_INSIDE_NUMBER}(${NUMBER})\\s+([\\p{L}'’-]+(?:\\s+[\\p{L}'’-]+){1,3})`, 'gu')
   let m: RegExpExecArray | null
   while ((m = re.exec(text)) !== null) {
     const num = m[1]
@@ -82,39 +88,27 @@ export function extractFactualPhrases(source: string): string[] {
 }
 
 /**
- * Kaynakta olan sayı+tamlama öbeği çıktıda eksikse (örn. "15 hava" varken
- * kaynak "15 hava araçı"), eksik kelimeleri geri koy.
+ * Kaynakta olan sayı+tamlama öbeğinin ortasından kelime düşmüşse geri koyar:
+ * kaynak "15 hava aracı müdahale", metin "15 hava müdahale" → "aracı" eklenir.
+ * Yalnız metnin sonraki kelimesi öbeğin devamıyla buluşuyorsa eklenir; buluşmuyorsa
+ * cümle farklı kurulmuştur ve kelime eklemek metni bozar.
  */
 function restoreNumberedPhrases(text: string, source: string): string {
-  const phrases = extractFactualPhrases(source)
-  if (phrases.length === 0) return text
-
   let out = text
-  for (const phrase of phrases) {
-    const words = phrase.split(/\s+/)
-    if (words.length < 3) continue
-    const num = words[0]
-    const first = words[1]
-    const rest = words.slice(2)
-    const fullRe = new RegExp(escapeRegExp(phrase), 'iu')
-    if (fullRe.test(out)) continue
+  for (const phrase of extractFactualPhrases(source)) {
+    const num = phrase.match(new RegExp(`^${NUMBER}`, 'u'))?.[0]
+    if (!num) continue
+    const [first, ...rest] = phrase.slice(num.length).trim().split(/\s+/)
+    if (!first || rest.length === 0) continue
+    if (new RegExp(`${NOT_INSIDE_NUMBER}${escapeRegExp(phrase)}${WE}`, 'iu').test(out)) continue
 
     const stemRe = new RegExp(
-      `(${escapeRegExp(num)}\\s+${escapeRegExp(first)})(?!\\s+${escapeRegExp(rest[0])})`,
+      `${NOT_INSIDE_NUMBER}(${escapeRegExp(num)}\\s+${escapeRegExp(first)})\\s+([\\p{L}'’-]+)`,
       'iu',
     )
-    if (!stemRe.test(out)) continue
-
-    out = out.replace(stemRe, (match, stemMatch: string, offset: number) => {
-      const after = out.slice(offset + match.length)
-      const nextWord = after.match(/^\s*([\p{L}'’-]+)/u)?.[1]
-      const insert: string[] = []
-      for (const w of rest) {
-        if (nextWord && toTrLower(w) === toTrLower(nextWord)) break
-        insert.push(w)
-      }
-      if (insert.length === 0) return match
-      return `${stemMatch} ${insert.join(' ')}`
+    out = out.replace(stemRe, (match, stem: string, nextWord: string) => {
+      const joinAt = rest.findIndex((w) => toTrLower(w) === toTrLower(nextWord))
+      return joinAt > 0 ? `${stem} ${rest.slice(0, joinAt).join(' ')} ${nextWord}` : match
     })
   }
   return out

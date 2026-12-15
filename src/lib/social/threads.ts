@@ -78,7 +78,8 @@ export function buildThreadsCaption(payload: SocialPublishPayload): string {
   // 3. Açıklamayı tam cümle sınırında kısalt (CTA + URL + manşet sabit)
   const overhead = assemble(title, '', false).length + (body ? 2 : 0)
   const bodyBudget = Math.max(40, THREADS_CAPTION_LIMIT - overhead - 4)
-  const shortBody = clampCompleteSentences(body, bodyBudget)
+  // softMax = bütçe: esneme payı 500 sınırını aşırıp özeti tümüyle düşürüyordu.
+  const shortBody = clampCompleteSentences(body, bodyBudget, bodyBudget)
   caption = assemble(title, shortBody, false)
   if (caption.length <= THREADS_CAPTION_LIMIT) return caption
 
