@@ -64,7 +64,7 @@
 | Facebook Sayfa | FB Login for Business (+ eski BYO app akışı) | Fotoğraf gönderi, fotoğraf hikâye, reel, video hikâye | Tepki/yorum/paylaşım sayısı, yorum cevap/gizle, Messenger DM | Çoklu fotoğraf / düz video yok |
 | Instagram | Instagram Login (FB Login ile IG yalnız eski kayıtlarda; yeni bağlantı yolu yok) | Tek görsel, carousel, story, reels, video story | Insights (views/shares/saved), yorum, DM | Overview ekranı: reels/carousel otomasyonu için "doğrulanmış bağdaştırıcı yok", etkin gösterilmiyor |
 | Threads | Threads OAuth | Metin, görsel, video | Insights, cevap | Carousel yok |
-| YouTube | Google OAuth | Shorts / video yükleme | İstatistik, yorum | Yalnız refresh token saklanır |
+| YouTube | Google OAuth | Shorts / video yükleme | İstatistik, yorum | Yalnız refresh token saklanır. Canlıda `YOUTUBE_PRIVACY_STATUS=public` (16 Ara 2026, proje sahibinin onayıyla): yeni yüklemeler herkese açık istenir; ilk yüklemede sonuç doğrulanmalı |
 | TikTok | TikTok OAuth | Direct Post (video), editör onayı + gönderi başına gizlilik | — | Bağlantı kesince platformda revoke edilir |
 | X | Tek global OAuth 1.0a env anahtarı (hesap modeli dışında) | Tweet | — | Defter/kilit dışında → mükerrer paylaşım riski |
 | WhatsApp, LinkedIn, Pinterest | **Yok** | — | — | |
