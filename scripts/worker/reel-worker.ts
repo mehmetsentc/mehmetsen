@@ -15,6 +15,10 @@
  * --check loads every module and exits (CI / image smoke test).
  */
 import { drainAfter } from './shims/nextServer'
+import { installClaudeFirstFetch } from '@/lib/ai/claudeFirst'
+
+// FinOps 15 Dec 2026: DeepSeek calls go to Claude first (credit), DeepSeek on any failure.
+installClaudeFirstFetch()
 
 const CONCURRENCY = Math.max(1, Number(process.env.REEL_WORKER_CONCURRENCY || 2))
 const SCAN_MS = Number(process.env.REEL_WORKER_SCAN_MS || 15_000)

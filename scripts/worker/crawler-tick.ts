@@ -9,6 +9,10 @@
  * flag and the night cadence for a manual run. --check only loads the modules and exits.
  */
 import { drainAfter } from './shims/nextServer'
+import { installClaudeFirstFetch } from '@/lib/ai/claudeFirst'
+
+// FinOps 15 Dec 2026: DeepSeek calls go to Claude first (credit), DeepSeek on any failure.
+installClaudeFirstFetch()
 
 const HARD_TIMEOUT_MS = Number(process.env.WORKER_HARD_TIMEOUT_MS || 9 * 60 * 1000)
 
