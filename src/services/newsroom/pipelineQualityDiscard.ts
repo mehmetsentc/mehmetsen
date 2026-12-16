@@ -15,6 +15,8 @@ export type ArticleCompletenessInput = {
   spot?: string | null
   summary?: string | null
   description?: string | null
+  /** Kaynağa göre en az gövde (newsBodyFloor); yoksa 220 */
+  minWords?: number
 }
 
 export type ArticleCompleteness = {
@@ -46,7 +48,7 @@ export function qualityDiscardSkipReason(reason: QualityDiscardReason): string {
  */
 export function evaluateArticleCompleteness(article: ArticleCompletenessInput): ArticleCompleteness {
   const description = article.description || ''
-  const bodyTooShort = isNewsBodyTooShort(description)
+  const bodyTooShort = isNewsBodyTooShort(description, article.minWords)
   const incompleteText =
     titleLooksIncomplete(article.title || '') ||
     contentHasIncompleteSegments(description) ||

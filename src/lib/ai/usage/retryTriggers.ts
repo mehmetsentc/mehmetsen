@@ -68,6 +68,7 @@ export function looksLikeActualTruncation(content: string): boolean {
 }
 
 export function classifyContinuationTriggers(input: {
+  minWords?: number
   title?: string | null
   spot?: string | null
   summary?: string | null
@@ -75,7 +76,7 @@ export function classifyContinuationTriggers(input: {
 }): ContinuationTrigger[] {
   const out: ContinuationTrigger[] = []
   if (titleLooksIncomplete(input.title || '')) out.push('title_incomplete')
-  if (isNewsBodyTooShort(input.content)) out.push('body_too_short')
+  if (isNewsBodyTooShort(input.content, input.minWords)) out.push('body_too_short')
   if (
     contentHasIncompleteSegments(input.spot || '') ||
     contentHasIncompleteSegments(input.summary || '') ||
@@ -89,6 +90,7 @@ export function classifyContinuationTriggers(input: {
 }
 
 export function classifyQualityRetryTriggers(input: {
+  minWords?: number
   gateDecision?: string | null
   publishScore?: number | null
   categoryConfidence?: number | null
@@ -101,7 +103,7 @@ export function classifyQualityRetryTriggers(input: {
   if (input.gateDecision === 'draft') out.push('draft')
   if ((input.publishScore ?? 0) < 60) out.push('publish_score_low')
   if ((input.categoryConfidence ?? 0) === 0) out.push('category_confidence_zero')
-  if (isNewsBodyTooShort(input.description)) out.push('body_short')
+  if (isNewsBodyTooShort(input.description, input.minWords)) out.push('body_short')
   if (
     titleLooksIncomplete(input.title || '') ||
     contentHasIncompleteSegments(input.spot || '') ||

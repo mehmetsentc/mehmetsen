@@ -1,8 +1,8 @@
 /**
  * POST /api/admin/news-queue/[id]/approve
  *
- * Directly publishes a newsQueue item using its original content (no AI rewrite).
- * This unblocks admins from a stuck AI cron — items can be enriched later.
+ * Writes the newsQueue item with AI, then publishes it. Raw source text is never published:
+ * if AI cannot write, the item stays in the queue and the route answers 503 (16 Dec 2026).
  *
  * P18.1: HUMAN_EDITOR authority with authenticated admin actor + provenance.
  */
@@ -15,6 +15,7 @@ import { revalidateHomeFeedCaches, revalidatePublishedNews } from '@/lib/revalid
 import { buildNewsSlug } from '@/lib/newsSlug'
 import { normalizePublishedLocalCategory } from '@/lib/news/nationalLocalCategoryRouting'
 import { notifyPublishedArticle } from '@/lib/indexNow'
+import { writeRawFallbackDoc } from '@/services/news/rawFallbackDraft'
 import type { NewsroomArticleInput } from '@/services/newsroom/types'
 import {
   authorizePublication,
@@ -79,7 +80,36 @@ export async function POST(request: Request, context: RouteContext) {
     return NextResponse.json({ error: message }, { status: 403 })
   }
 
-  const slug = buildNewsSlug(title)
+  if (queueData.status === 'published') {
+    return NextResponse.json({ error: 'Bu haber zaten yayınlanmış' }, { status: 409 })
+  }
+
+  // Trend / influencer girdisi kendi metnini üretmiştir; diğerleri önce AI ile yazılır.
+  let written: Record<string, unknown> = {}
+  if (!input.skipAiRewrite) {
+    try {
+      written = await writeRawFallbackDoc({
+        title,
+        originalTitle: title,
+        summary,
+        content,
+        sourceUrl: input.sourceUrl ?? '',
+        sourceLabel,
+        categoryId,
+        city,
+        citySlug,
+        district: input.forcedDistrict?.trim() || '',
+        isBreaking,
+        coverImageUrl: imageUrl,
+        aiEditorId: input.preferredAiEditorId ?? '',
+      })
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      return NextResponse.json({ error: message }, { status: 503 })
+    }
+  }
+
+  const slug = buildNewsSlug(String(written.title || title))
 
   const newsDoc = {
     title,
@@ -110,7 +140,7 @@ export async function POST(request: Request, context: RouteContext) {
     type: 'news',
     postType: 'news',
     status: 'published',
-    aiGenerated: false,
+    aiGenerated: !input.skipAiRewrite,
     featured: false,
     visibility: 'public',
     likesCount: 0,
@@ -123,6 +153,7 @@ export async function POST(request: Request, context: RouteContext) {
     mediaItems: imageUrl ? [{ type: 'image', url: imageUrl, order: 0 }] : [],
     approvedFromQueue: true,
     queueJobId: id,
+    ...written,
     ...publicationProvenanceFields(authz),
   }
 

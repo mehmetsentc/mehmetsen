@@ -255,7 +255,7 @@ export const FOLLOW_UP_WRITER_RULES = `TAKİP (GELİŞME) HABERİ — bu kaynak 
 - Sesli okunduğunda da gelişme olduğu anlaşılmalı: "hayatını kaybetti" değil "tedavi gördüğü hastanede hayatını kaybetti"; "yakalandı" değil "kazadan sonra kaçan sürücü yakalandı".
 - Ana olayı yalnızca gövdenin SONUNDA "## Olayın Geçmişi" alt başlığı altında, EN FAZLA 3 cümleyle, tarihiyle ve geçmiş zamanla hatırlat.
 - Kaynaktaki "hatırlanacağı üzere…" paragrafını yeni bilgi sayma; yalnızca hatırlatma bölümünde kullan.
-- UZUNLUK: Bu kural genel uzunluk hedefini ezer. Yeni gelişmeyi tam ve doğru anlatacak kadar yaz (hedef 220-380 kelime). Kelime sayısını doldurmak için ana olayı yeniden anlatma; hatırlatma bölümünü uzatma.`
+- UZUNLUK: UZUNLUK kuralındaki aralığın alt yarısında kal; yeni gelişmeyi tam ve doğru anlatacak kadar yaz. Kelime sayısını doldurmak için ana olayı yeniden anlatma; hatırlatma bölümünü uzatma.`
 
 export function relatedNewsBlock(related: RelatedNews[]): string {
   if (related.length === 0) return ''

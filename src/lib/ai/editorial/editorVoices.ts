@@ -6,6 +6,7 @@
  */
 
 import { archetypeFor } from './editorCharacter'
+import { HOUSE_LINE, VOICE_SCOPE_LINE } from './newsPresentation'
 
 export interface EditorVoice {
   slug: string
@@ -19,13 +20,13 @@ export interface EditorVoice {
   bad: string
 }
 
-const HOUSE = `EV ÇİZGİSİ: NaHaber bağımsız dijital gazetedir. Parti organı değildir. İktidar da muhalefet de hesap verir. Yorum, kaynakta duran gerilimin çerçevesidir; yeni suçlama, hakaret, mezhep veya etnik aşağılama değildir.`
+const HOUSE = HOUSE_LINE
 
 export function formatVoiceCard(voice: EditorVoice): string {
   return [
     `SES KARTI: ${voice.slug}`,
     HOUSE,
-    'Bu kart manşeti, üslubu ve değerlendirme bölümünün bakışını belirler; eski "yorum yapma" cümlesi bunu kapsamaz. Haber bölümü olgusaldır; editörün sesi kelime seçiminde, sıralamada ve sondaki değerlendirme bölümünde görünür. Yeni siyasi hüküm, suçlama, kaynakta olmayan sayı, alıntı, isim, sır yazma.',
+    VOICE_SCOPE_LINE,
     'Başlık 6-12 kelime. En yeni ve en önemli doğrulanmış olgu başlıkta: sayı, isim, karar, skor, tutar; takip haberinde yeni gelişme. Jenerik ve üstü kapalı manşet yasak. seoTitle de olayı söylesin, ŞOK kullanmasın.',
     `KARAKTER: ${voice.character}`,
     `HABER SUNUŞU: ${voice.presentation}`,

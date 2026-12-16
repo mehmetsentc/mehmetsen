@@ -102,6 +102,10 @@ vi.mock('@/services/newsroom/queue/queueProcessor', () => ({
   processNewsQueue: vi.fn().mockResolvedValue({ picked: 0, published: 0, drafted: 0, skipped: 0, failed: 0 }),
 }))
 // draft-reprocess AI side — mocked; asserts UGC never reaches it
+const writeArticle = vi.hoisted(() => vi.fn())
+vi.mock('@/services/newsroom/editors/stage1_contentWriter', () => ({ writeArticle }))
+vi.mock('@/lib/ai/editorial/editorRouter', () => ({ routeAiEditor: vi.fn().mockResolvedValue(null) }))
+vi.mock('@/services/rss/articleFetcher', () => ({ fetchArticleEnrichment: vi.fn().mockResolvedValue(null) }))
 vi.mock('@/services/newsroom/pipeline', () => ({ processNewsroomArticle }))
 vi.mock('@/lib/ai/editorial/aiEditorService', () => ({
   enableAutoPublishForActiveEditors: vi.fn().mockResolvedValue({ updated: [] }),
@@ -302,6 +306,49 @@ describe('approveDraft — UGC at the canonical publication boundary', () => {
     drafts().set('d-ai', aiDraft())
     await newsDraftService.approveDraft('d-ai', { uid: 'u-me' }, { mode: 'bulk' })
     expect(syncCrawlerEditorial).toHaveBeenCalledWith(expect.objectContaining({ rawArticleId: 'raw_ai1', status: 'published' }))
+  })
+})
+
+describe('approveDraft — ham metin yayımlanmaz', () => {
+  const raw = (extra: Doc = {}) =>
+    aiDraft({ aiGenerated: true, aiFallback: true, originalTitle: 'AI taslak başlık', content: BODY, sourceUrl: 'https://example.invalid/a', citySlug: 'usak', ...extra })
+  const ok = {
+    title: 'Yeni manşet', spot: 'Spot.', summary: 'Özet.', content: `## Ara başlık\n\n${BODY}`,
+    seoTitle: 'Seo', seoDescription: 'Seo açıklama', aiWritten: true,
+  }
+  beforeEach(() => {
+    writeArticle.mockReset()
+    vi.stubEnv('MANUAL_EDITOR_AI_ENABLED', 'true')
+  })
+
+  it('onayda önce AI yazar, sonra yayımlar; il seçimi korunur', async () => {
+    writeArticle.mockResolvedValue(ok)
+    drafts().set('d-raw', raw())
+    const r = await newsDraftService.approveDraft('d-raw', { uid: 'u-me' })
+    const pub = colMap('news').get(r.newsId)!
+    expect(pub).toMatchObject({ title: 'Yeni manşet', citySlug: 'usak', status: 'published' })
+    expect(String(pub.content)).toContain('Ara başlık')
+  })
+
+  it('AI yazamazsa yayımlanmaz, taslak bekler', async () => {
+    writeArticle.mockResolvedValue({ ...ok, aiWritten: false })
+    drafts().set('d-raw', raw())
+    await expect(newsDraftService.approveDraft('d-raw', { uid: 'u-me' })).rejects.toThrow('yayımlanmadı')
+    expect(news()).toHaveLength(0)
+    expect(drafts().get('d-raw')?.draftStatus).toBe('pending_review')
+  })
+
+  it('yazılmış ya da insanın düzenlediği taslakta AI yeniden çağrılmaz', async () => {
+    drafts().set('d-ok', raw({ aiFallback: false }))
+    await newsDraftService.approveDraft('d-ok', { uid: 'u-me' })
+    expect(writeArticle).not.toHaveBeenCalled()
+  })
+
+  it('taslağa düşmüş haber kaydı da önce yazılır', async () => {
+    writeArticle.mockResolvedValue(ok)
+    colMap('news').set('n-raw', raw({ status: 'draft' }))
+    await newsDraftService.approveLegacyPending('n-raw', { uid: 'u-me' })
+    expect(colMap('news').get('n-raw')).toMatchObject({ title: 'Yeni manşet', status: 'published' })
   })
 })
 

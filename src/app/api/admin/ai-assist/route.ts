@@ -31,7 +31,8 @@ import { buildFollowUpContext, formatTrDate, pickRelatedNews, type RelatedNews }
 import { fetchRelatedNewsCandidates } from '@/lib/ai/editorial/editorPastNews'
 import { sanitizeRelatedNews } from '@/lib/news/relatedNews'
 import { ARTICLE_EAR_RULES } from '@/lib/ai/editorial/editorCharacter'
-import { manualLengthRule, SOURCE_FIDELITY_RULES } from '@/lib/ai/editorial/sourceFidelity'
+import { NEWS_PRESENTATION_RULES, stripEditorialSection, TOPIC_ONLY_RULES } from '@/lib/ai/editorial/newsPresentation'
+import { SOURCE_FIDELITY_RULES, sourceLengthRule } from '@/lib/ai/editorial/sourceFidelity'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -92,10 +93,10 @@ function clampAtSentenceBoundary(text: string, maxLen: number): string {
 const CATEGORY_LIST = DEFAULT_CATEGORIES.map((category) => `${category.id}: ${category.name}`).join(', ')
 
 /** CMS tek-tuş: editör tarzı + net manşet, JSON şeması korunur */
-const PERSONA_ATTENTION_LOCK = `
+const personaAttentionLock = (opinion: boolean) => `
 CMS TEK-TUŞ GÖREVİ — UZMAN AI EDİTÖR:
 - Bu AI editörün karakter, ton ve yazım talimatlarına SIKI uy; genel anonim haber dili kullanma
-- ${NAHABER_HEADLINE_STYLE}
+${opinion ? '- Başlık yazının tezini söyler; ŞOK, SKANDAL, hakaret yok' : `- ${NAHABER_HEADLINE_STYLE}`}
 - Spot okuyucuyu ilk 2 cümlede bilgilendirsin; 5N1K'dan kaynakta olanları ver (nerede: il ve ilçe), olmayanı yazma
 - Gövde editörün tarzında olsun (kelime seçimi, tempo, vurgu); ansiklopedi / okul kompozisyonu yazma
 - Kaynakta olmayan sayı, alıntı, olay uydurma
@@ -502,7 +503,7 @@ export async function POST(request: Request) {
       })
       systemPrompt = [
         built.system,
-        PERSONA_ATTENTION_LOCK,
+        personaAttentionLock(articleFormat === 'column' || articleFormat === 'analysis'),
         PUBLISH_JSON_SCHEMA,
       ].join('\n\n')
       personaMeta = {
@@ -631,9 +632,12 @@ export async function POST(request: Request) {
     // Köşe/analiz yorum yazısıdır; persona «news» promptu sadakat bölümünü zaten taşır.
     const fromSource =
       (mode === 'rewrite' || mode === 'publish-ready') && articleFormat !== 'column' && articleFormat !== 'analysis'
+    const topicOnly = mode === 'create' && articleFormat !== 'column' && articleFormat !== 'analysis'
     const groundedSystemPrompt = fromSource
-      ? [finalSystemPrompt, personaMeta ? '' : SOURCE_FIDELITY_RULES, manualLengthRule(input)].filter(Boolean).join('\n\n')
-      : finalSystemPrompt
+      ? [finalSystemPrompt, personaMeta ? '' : `${NEWS_PRESENTATION_RULES}\n\n${SOURCE_FIDELITY_RULES}`, sourceLengthRule(input)].filter(Boolean).join('\n\n')
+      : topicOnly
+        ? [finalSystemPrompt, personaMeta ? '' : `${NEWS_PRESENTATION_RULES}\n\n${SOURCE_FIDELITY_RULES}`, TOPIC_ONLY_RULES].filter(Boolean).join('\n\n')
+        : finalSystemPrompt
     const parsed = await callAi(groundedSystemPrompt, enrichedUserMessage, deadlineMs)
 
     // AI-ROLE-1: yeniden yazımda kişi unvanları ham metne (ve canlı araştırma notuna) göre denetlenir.
@@ -661,7 +665,9 @@ export async function POST(request: Request) {
     if (mode === 'create' || mode === 'rewrite' || mode === 'publish-ready') {
       // Ölüm dili: başlık, spot ve özette "öldü" → "hayatını kaybetti" (gövde talimatla)
       const title = neutralNewsLine(stripAiHtmlLeak(String(parsed.title ?? '')))
-      const content = stripAiHtmlLeak(String(parsed.content ?? ''))
+      const rawContent = stripAiHtmlLeak(String(parsed.content ?? ''))
+      const opinionFormat = articleFormat === 'column' || articleFormat === 'analysis'
+      const content = opinionFormat ? rawContent : stripEditorialSection(rawContent)
       const spot = neutralNewsLine(stripAiHtmlLeak(String(parsed.spot ?? '')))
       const summary = neutralNewsLine(stripAiHtmlLeak(String(parsed.summary ?? '')))
       const requestedOrder = Array.isArray(parsed.imageOrder)

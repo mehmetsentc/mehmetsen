@@ -4,7 +4,11 @@ vi.mock('./aiEditorService', () => ({ getActivePrompt: vi.fn(async () => null) }
 vi.mock('./editorPastNews', () => ({ fetchEditorPastNews: vi.fn(async () => []), formatPastNewsForPrompt: () => '' }))
 
 import { buildEditorPrompt } from './promptBuilder'
-import { allowsEditorialLens, isCasualtyStory, manualLengthRule, SOURCE_FIDELITY_RULES } from './sourceFidelity'
+import { getActivePrompt } from './aiEditorService'
+import { NEWS_PRESENTATION_RULES, stripEditorialSection } from './newsPresentation'
+import { sourceLengthRule, SOURCE_FIDELITY_RULES } from './sourceFidelity'
+
+const OLD_CARD = 'SES KARTI: x\nBu kart manşeti, üslubu ve değerlendirme bölümünün bakışını belirler; eski "yorum yapma" cümlesi bunu kapsamaz. Sondaki değerlendirme bölümünde görünür.\nKARAKTER: y'
 
 const KAZA =
   "Balıkesir'in Gönen ilçesinde otomobilin kamyona arkadan çarpması sonucu ağır yaralanan 39 yaşındaki kadın, hastanede 10 gündür sürdürdüğü hayat mücadelesini kaybetti."
@@ -12,33 +16,44 @@ const LONG = 'Belediye meclisi yeni ulaşım planını oy çokluğuyla kabul ett
 const editor = { id: 'e1', slug: 'yerel-canakkale', name: 'Test', title: 'Editör', version: 1, citySlug: 'canakkale' } as never
 
 describe('kaynağa sadakat', () => {
-  it('kaza/ölüm haberini tanır, «kazandı» ile karıştırmaz', () => {
-    expect(isCasualtyStory(KAZA)).toBe(true)
-    expect(isCasualtyStory('Trafik kazasında 5 kişi yaralandı')).toBe(true)
-    expect(isCasualtyStory('Takım maçı 3-1 kazandı, kazanç arttı')).toBe(false)
-    expect(isCasualtyStory('Metin', 'yerel-asayis')).toBe(true)
-  })
-
-  it('değerlendirme yalnız dolu ve acısız kaynakta istenir', () => {
-    expect(allowsEditorialLens(KAZA)).toBe(false)
-    expect(allowsEditorialLens(`${KAZA} ${LONG}`)).toBe(false)
-    expect(allowsEditorialLens(LONG)).toBe(true)
-  })
-
   it('kısa kaynakta uzun metin istenmez', () => {
-    expect(manualLengthRule(KAZA)).toContain('90-220 kelime')
-    expect(manualLengthRule(LONG)).not.toContain('90-220')
+    expect(sourceLengthRule(KAZA)).toContain('90-220 kelime')
+    expect(sourceLengthRule(LONG)).not.toContain('90-220')
   })
 
-  it('kaza haberi promptunda yorum bölümü yok, sadakat bölümü sonda', async () => {
-    const p = await buildEditorPrompt({ editor, task: 'news', sourceTitle: 'Kaza', sourceBody: KAZA })
-    expect(p.system).not.toContain('EDİTÖRÜN DEĞERLENDİRMESİ (karakterin')
-    expect(p.system.endsWith(SOURCE_FIDELITY_RULES)).toBe(true)
-    expect(p.user).toContain('Değerlendirme ve yorum bölümü YAZMA')
+  it('hiçbir haber promptu değerlendirme bölümü istemez; sadakat bölümü sonda', async () => {
+    vi.mocked(getActivePrompt).mockResolvedValue({ version: 1, content: OLD_CARD } as never)
+    for (const [title, body] of [['Kaza', KAZA], ['Ulaşım planı', LONG]] as const) {
+      const p = await buildEditorPrompt({ editor, task: 'news', sourceTitle: title, sourceBody: body })
+      expect(p.system).not.toContain('değerlendirme bölümünün bakışını')
+      expect(p.system).not.toMatch(/değerlendirmede |değerlendirme bölümünde/)
+      expect(p.system).toContain(NEWS_PRESENTATION_RULES)
+      expect(p.system.endsWith(SOURCE_FIDELITY_RULES)).toBe(true)
+      expect(p.user).toContain('Değerlendirme ve yorum bölümü YAZMA')
+    }
   })
 
-  it('dolu kaynakta değerlendirme bölümü sürer', async () => {
-    const p = await buildEditorPrompt({ editor, task: 'news', sourceTitle: 'Ulaşım planı', sourceBody: LONG })
-    expect(p.system).toContain('EDİTÖRÜN DEĞERLENDİRMESİ (karakterin')
+  it('köşe yazısı yorum kalır', async () => {
+    const p = await buildEditorPrompt({ editor, task: 'column', sourceTitle: 'Köşe', sourceBody: LONG })
+    expect(p.system).not.toContain('HABER SUNUMU (bütün')
+  })
+})
+
+describe('editör değerlendirmesi bölümünü silme', () => {
+  const haber = '## Yasaklı haklar geri verildi\n\nMahkeme kararını açıkladı.\n\n## Kayyım çağrısı\n\nZeydan konuştu.'
+  it('«Editörün Değerlendirmesi» ve benzeri kapanışlar silinir', () => {
+    for (const h of ['## Editörün Değerlendirmesi', '### Editörün Yorumu:', '**Editörün Değerlendirmesi**', 'Editörün Değerlendirmesi', '## Değerlendirme', '## Bu Karar Ne Anlama Geliyor?', '## Açık Kalan Soru']) {
+      expect(stripEditorialSection(`${haber}\n\n${h}\n\nKarar tartışılacağını gösteriyor.`), h).toBe(haber)
+    }
+  })
+  it('ortadaki editör bölümü silinir, sonraki olgu kalır', () => {
+    const out = stripEditorialSection('## A olgusu\n\nBir.\n\n## Editörün Notu\n\nYorum.\n\n## B olgusu\n\nİki.')
+    expect(out).not.toContain('Yorum.')
+    expect(out).toContain('İki.')
+  })
+  it('kişi ve kurumun değerlendirmesi ile sıradan haber değişmez', () => {
+    for (const t of [haber, `${haber}\n\n## Bakanın Değerlendirmesi\n\nBakan konuştu.`, `${haber}\n\n## Zeydan'ın Açıklaması\n\nSöz.`, '## Sonuç\n\nTek bölüm.']) {
+      expect(stripEditorialSection(t)).toBe(t)
+    }
   })
 })

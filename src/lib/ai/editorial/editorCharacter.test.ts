@@ -30,9 +30,9 @@ describe('editör karakteri', () => {
     expect(deskShape({ slug: 's', name: 'x' }, 'ekonomi')).toContain('rakam başta')
   })
 
-  it('ses kartı artık gövdeyi tamamen yorumsuz bırakmaz, doğruluk sınırı kalır', () => {
+  it('ses kartı haberde değerlendirme bölümü istemez, doğruluk sınırı kalır', () => {
     const c = formatVoiceCard({ slug: 'x', character: '', presentation: '', politics: '', life: '', headline: '', forbidden: '', good: '', bad: '' })
-    expect(c).toContain('değerlendirme bölümünde')
+    expect(c).toContain('değerlendirme bölümü YOKTUR')
     expect(c).toContain('kaynakta olmayan sayı')
   })
 

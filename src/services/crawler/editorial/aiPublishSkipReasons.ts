@@ -27,6 +27,7 @@ export function formatAiPublishSkipReasonTr(skipReason: string | undefined | nul
     ai_output_too_short: 'AI çıktısı çok kısa',
     translation_failed: 'Çeviri yapılamadı',
     ai_unavailable: 'AI anahtarı yok',
+    ai_write_failed: 'AI şu an yazamadı — haber sırada, yeniden denenecek',
     'görsel yok': 'Kapak görseli yok',
   }
 

@@ -18,7 +18,7 @@ import { describeRoleFixes, guardArticleRoles } from '@/lib/ai/editorial/roleGua
 import type { AiRewriteResult } from '@/services/aiNewsEditor'
 import type { GenerationReason } from '@/lib/ai/usage/generationReason'
 import { recordAiRequestUsage } from '@/lib/ai/usage/telemetry'
-import { countPlainWords } from '@/lib/contentQuality'
+import { combinedSourceText, countPlainWords, newsBodyFloor } from '@/lib/contentQuality'
 import {
   attachStage1RetryOptimizationContext,
   normalizeQualityRetryTriggers,
@@ -139,7 +139,9 @@ export async function runMultiStageEditor(input: MultiStageInput): Promise<Multi
     written,
   })
 
+  const minWords = newsBodyFloor(combinedSourceText(input.originalContent, input.originalSummary))
   const completeness = evaluateArticleCompleteness({
+    minWords,
     title: written.title,
     spot: written.spot,
     summary: written.summary,
@@ -219,6 +221,7 @@ export async function runMultiStageEditor(input: MultiStageInput): Promise<Multi
     requiredFieldsPresent: Boolean(written.title && written.spot && written.summary && written.content),
     schemaValid: written.aiWritten,
     retryTriggers: normalizeQualityRetryTriggers({
+      minWords,
       gateDecision: gate.decision,
       gateReasons: gate.reasons,
       publishScore: gate.publishScore,

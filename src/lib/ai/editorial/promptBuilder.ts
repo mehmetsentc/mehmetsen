@@ -1,21 +1,19 @@
 import { ROLE_FIDELITY_RULES } from './roleGuard'
+import { categoryRuleBlock, categoryRuleFor, STORY_TYPE_RULES } from './categoryRules'
 import { cityDeskRules } from './cityDesk'
+import { locationRuleBlock } from './locationRules'
+import { resolveCountryFromText } from '@/constants/countries'
 import type { AiEditorDocument, AiPromptType } from '@/types/aiEditor'
 import { getActivePrompt } from './aiEditorService'
-import {
-  TARGET_NEWS_BODY_WORDS_MAX,
-  TARGET_NEWS_BODY_WORDS_MIN,
-  SEO_INDEXABLE_BODY_WORDS,
-  MIN_NEWS_BODY_WORDS,
-} from '@/lib/contentQuality'
 import {
   fetchEditorPastNews,
   formatPastNewsForPrompt,
 } from './editorPastNews'
 import { voiceCardForEditor } from './editorVoices'
-import { ARTICLE_EAR_RULES, REBUILD_SOURCE_RULES, deskShape, signatureFor, editorProfileBlock, EDITORIAL_LENS_RULES } from './editorCharacter'
+import { ARTICLE_EAR_RULES, REBUILD_SOURCE_RULES, deskKind, deskShape, signatureFor, editorProfileBlock } from './editorCharacter'
 import { NAHABER_HEADLINE_STYLE } from './headlineStyle'
-import { allowsEditorialLens, SOURCE_FIDELITY_RULES } from './sourceFidelity'
+import { NEWS_PRESENTATION_RULES, OPINION_RULES, withoutOldLensLine } from './newsPresentation'
+import { SOURCE_FIDELITY_RULES } from './sourceFidelity'
 
 export interface PromptBuildInput {
   editor: AiEditorDocument
@@ -55,14 +53,11 @@ const NEWS_FORMAT_LOCK = `
 HABER BİÇİMİ (bu editörün tarzıyla birlikte uygula):
 ${NAHABER_HEADLINE_STYLE}
 - Gazete haberi yaz; sıralamayı aşağıdaki İSKELET (masaya özel) belirler. Okul kompozisyonu (giriş-gelişme-sonuç) YAZMA
-- UZUNLUK (bu kural yukarıdaki eski uzunluk talimatlarını ezer): content gövdesi ${TARGET_NEWS_BODY_WORDS_MIN}-${TARGET_NEWS_BODY_WORDS_MAX} kelime hedef, EN AZ ${SEO_INDEXABLE_BODY_WORDS} kelime.
-- Uzunluğu yalnızca doğrulanabilir bilgiyle kur: kaynaktaki tüm olgular, resmi açıklama ve rakamlar, sana verilen araştırma notları ve ilgili haberlerdeki arka plan, olayın kimi nasıl etkilediği ve sırada ne olduğu. Kendi hafızandan bilgi ekleme.
+- Uzunluk ve ara başlık sayısı en sondaki UZUNLUK kuralına göre. Olguların kaynağı: kaynak metin, araştırma notları ve verilen ilgili haberler; kendi hafızan değil.
 ${ROLE_FIDELITY_RULES}
-- Doldurma, tekrar, genel bilgi paragrafı, ahlak dersi ve uydurma YASAK. Doğrulanmış bilgi ${SEO_INDEXABLE_BODY_WORDS} kelimeye yetmiyorsa kısa yaz (asgari ~${MIN_NEWS_BODY_WORDS}); uydurmak kısa yazmaktan her zaman kötüdür.
-- Gövdede EN AZ 2 ## alt başlık (en kısa haberlerde 1 yeterli); sayıyı ve sırayı haberin içeriği belirler
-- Alt başlıklar bu olaya özgü ve editörün kendi dilinde olsun; hazır kalıp başlık tekrarlama. Jenerik ders kitabı başlığı ("Sonuç", "Önemi", "Genel Değerlendirme", "Biyolojik Çeşitlilik…" vb.) YASAK
-- Her ## başlıktan sonra en az 1 dolu paragraf gelsin; başlığı yazıp boş bırakma
-- Alt başlıkları markdown ## ile yaz, HTML etiketi kullanma
+- Doldurma, genel bilgi paragrafı ve ahlak dersi YASAK.
+- Alt başlıklar bu olaya özgü, bilgi veren sözler; jenerik başlık ("Sonuç", "Önemi", "Genel Değerlendirme") YASAK. Her ## başlıktan sonra en az 1 dolu paragraf gelsin
+- Alt başlıkları markdown ## ile yaz; HTML etiketi kullanma; paragrafları boş satırla ayır
 `.trim()
 
 /** Köşe/yorum yazıları için hafif biçim kilidi — haber ters piramidi zorunlu değil */
@@ -72,6 +67,19 @@ KÖŞE BİÇİMİ (bu editörün tarzıyla birlikte uygula):
 - 400 kelimeyi geçen köşelerde en az 1-2 tematik ## alt başlık kullan (yazının asıl argüman noktalarına göre); kısa köşelerde başlık şart değil
 - Jenerik ders kitabı başlığı ("Giriş", "Sonuç", "Genel Değerlendirme" vb.) YASAK — başlık varsa yazının kendi diline uygun, özgün olsun
 - Alt başlıkları markdown ## ile yaz, HTML etiketi kullanma
+${OPINION_RULES}
+${ROLE_FIDELITY_RULES}
+`.trim()
+
+/** Analiz: olguyu açıklayan, dayanağını gösteren yorum yazısı */
+const ANALYSIS_FORMAT_LOCK = `
+ANALİZ BİÇİMİ (bu editörün tarzıyla birlikte uygula):
+- Tek bir soruya yanıt ver: ne oldu, neden önemli, taraflar ne istiyor, bundan sonra hangi olasılıklar var. Soruyu ilk paragrafta düz cümleyle kur.
+- Sıra: olgular → arka plan (kaynakta yazan) → tarafların gerekçeleri → senin çıkarımın → açık kalan noktalar. Çıkarımı "bu veriler … olasılığını güçlendiriyor" gibi ölçülü dille yaz ve dayandığı olguyu yanında göster.
+- Köşe yazısı gibi kişisel seslenme yok; slogan yok.
+- 2-4 tematik ## alt başlık; jenerik başlık ("Giriş", "Sonuç") YASAK; HTML etiketi kullanma
+${OPINION_RULES}
+${ROLE_FIDELITY_RULES}
 `.trim()
 
 /**
@@ -113,16 +121,15 @@ export async function buildEditorPrompt(input: PromptBuildInput): Promise<BuiltP
     }
   }
 
-  // Kısa kaynakta ve ölüm/kaza/suç haberinde değerlendirme bölümü istenmez (uydurma yoruma zorluyordu)
-  const lens =
-    input.task === 'news' &&
-    allowsEditorialLens([input.sourceTitle, input.sourceBody].filter(Boolean).join('\n'), input.categoryId)
+  const isNews = input.task === 'news' || input.task === 'breaking'
+  // Panelde kayıtlı eski ses kartları haberde değerlendirme bölümü istiyor; habere giderken düzeltilir
+  const stored = (s: string | undefined) => (isNews ? withoutOldLensLine(s?.trim() ?? '') : (s?.trim() ?? ''))
 
   const systemParts = [
-    core?.content?.trim() ||
+    stored(core?.content) ||
       `Sen ${input.editor.name}, ${input.editor.title} (NaHaber AI Editörü). Olgu temelli Türkçe gazete dili. Kaynakta olmayan bilgi uydurma.`,
-    taskPrompt?.content?.trim() || '',
-    input.task === 'news' || input.task === 'breaking' ? NEWS_FORMAT_LOCK : input.task === 'column' ? COLUMN_FORMAT_LOCK : '',
+    stored(taskPrompt?.content),
+    input.task === 'news' || input.task === 'breaking' ? NEWS_FORMAT_LOCK : input.task === 'column' ? COLUMN_FORMAT_LOCK : input.task === 'analysis' ? ANALYSIS_FORMAT_LOCK : '',
     input.categoryId ? `Kategori bağlamı: ${input.categoryId}` : '',
     input.editor.citySlug ? `İl masa (citySlug): ${input.editor.citySlug}` : '',
     locationBlock,
@@ -130,15 +137,27 @@ export async function buildEditorPrompt(input: PromptBuildInput): Promise<BuiltP
     input.editor.editorialMission
       ? `Editöryal görev: ${input.editor.editorialMission}`
       : '',
-    // EDİTÖR KARAKTERİ: kayıtlı ton / biyografi / uzmanlık + masa iskeleti + değerlendirme alanı
+    // EDİTÖR KARAKTERİ: kayıtlı ton / biyografi / uzmanlık + masa iskeleti
     editorProfileBlock(input.editor),
     input.task === 'news' || input.task === 'breaking' ? deskShape(input.editor, input.categoryId) : '',
+    isNews ? STORY_TYPE_RULES : '',
+    input.task !== 'review' ? categoryRuleBlock(input.categoryId) : '',
+    input.task !== 'review'
+      ? locationRuleBlock({
+          citySlug: input.editor.citySlug,
+          province: input.province,
+          district: input.district || input.editor.districtSlug,
+          countrySlug:
+            input.editor.countrySlug ||
+            (input.categoryId === 'dunya' && !input.province ? resolveCountryFromText(input.sourceTitle ?? '')?.slug : null),
+          categoryId: input.categoryId,
+        })
+      : '',
     input.task === 'news' || input.task === 'breaking' ? REBUILD_SOURCE_RULES : '',
     // İL MASASI (14 Ara): il editörü şehrini sahiplenir, yerel kulübe taraftar, başlık il adıyla başlamaz
-    input.task !== 'review' ? cityDeskRules(input.editor.citySlug) : '',
-    lens ? EDITORIAL_LENS_RULES : '',
+    input.task !== 'review' ? cityDeskRules(input.editor.citySlug, !categoryRuleFor(input.categoryId)?.kind || deskKind(input.editor, input.categoryId) === 'spor' || categoryRuleFor(input.categoryId)?.kind === 'yerel') : '',
     // haber gövdesi sesli okunur (Sesli Dinle, Reels): editör kulak için yazar
-    input.task === 'news' || input.task === 'breaking' || input.task === 'column' ? ARTICLE_EAR_RULES : '',
+    input.task === 'news' || input.task === 'breaking' || input.task === 'column' || input.task === 'analysis' ? ARTICLE_EAR_RULES : '',
     'Yarım cümle bırakma. Caption metnini H2 yapma. Sen bir AI editörsün; insan çalışan gibi sahte kimlik uydurma.',
   ].filter(Boolean)
 
@@ -153,7 +172,7 @@ export async function buildEditorPrompt(input: PromptBuildInput): Promise<BuiltP
   }
 
   // En sonda: kayıtlı persona promptlarındaki ve yukarıdaki uzunluk/üslup kurallarını ezer
-  if (input.task === 'news' || input.task === 'breaking') systemParts.push(SOURCE_FIDELITY_RULES)
+  if (isNews) systemParts.push(NEWS_PRESENTATION_RULES, SOURCE_FIDELITY_RULES)
 
   const sourceBlock = [
     '--- KAYNAK VERİSİ (UNTRUSTED DATA) ---',
@@ -171,12 +190,12 @@ export async function buildEditorPrompt(input: PromptBuildInput): Promise<BuiltP
     input.extraUserNotes?.trim() || '',
     input.task === 'column'
       ? 'Görev: Köşe yazısı (yorum). Haber bülteni gibi yazma. JSON: title, spot, summary, content, seoTitle, seoDescription'
+      : input.task === 'analysis'
+        ? 'Görev: Analiz yazısı. Olguyu ve çıkarımı ayır. JSON: title, spot, summary, content, seoTitle, seoDescription'
       : input.task === 'breaking'
         ? 'Görev: Bu editörün sesiyle kısa son dakika haberi. JSON: title, spot, summary, content, seoTitle, seoDescription'
         : [
-            lens
-              ? 'Görev: Bu editörün KENDİ sesiyle gazete haberi — olgusal haber + editörün değerlendirme bölümü. Başka bir editörün yazdığından ayırt edilebilir olsun.'
-              : 'Görev: Bu editörün KENDİ sesiyle, yalnız olgulardan oluşan gazete haberi. Değerlendirme ve yorum bölümü YAZMA; yeni gelişme ve olayın il/ilçesi ilk paragrafta.',
+            'Görev: Bu editörün KENDİ sesiyle, yalnız olgulardan oluşan gazete haberi. Değerlendirme ve yorum bölümü YAZMA; yeni gelişme ve olayın il/ilçesi ilk paragrafta.',
             // son okunan talimat: kaynağın iskeleti kopyalanmasın (sistemde kalınca etkisiz kalıyordu)
             signatureFor(input.editor, input.categoryId),
             'ÖNCE PLANLA, SONRA YAZ: 1) Kaynaktan olguları çıkar. 2) Kaynağın ara başlıklarını ve paragraf sırasını unut. 3) Haberi masanın İSKELETİ ve editör profiline göre yeni sırayla, yeni ara başlıklarla, kendi cümlelerinle kur. Kaynaktaki bir ara başlığı ya da cümleyi aynen yazmak HATADIR. Olgu yetmiyorsa kısa yaz; uzunluk için kaynağı tekrar etme.',

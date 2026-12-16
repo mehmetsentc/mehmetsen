@@ -99,6 +99,7 @@ import {
   countPlainWords,
   combinedSourceText,
   MIN_NEWS_BODY_WORDS,
+  newsBodyFloor,
 } from '@/lib/contentQuality'
 import { isRssContentTruncated } from '@/lib/rssTruncation'
 import {
@@ -1003,6 +1004,11 @@ export async function processNewsroomArticle(
       return { outcome: 'skipped', skipReason: 'astrology_no_readings' }
     }
 
+    // Yayın tabanı kaynağın taşıdığı kadar; AI'sız ham metinde eski taban (220) kalır
+    const bodyFloor = workingInput.skipAiRewrite
+      ? MIN_NEWS_BODY_WORDS
+      : newsBodyFloor(combinedSourceText(workingInput.originalContent, workingInput.originalSummary))
+
     const stageInputBase = {
       editorialContext: [followUp?.block, astrology ? ASTROLOGY_WRITER_RULES : null].filter(Boolean).join('\n\n') || undefined,
       previousTitles: followUp?.isFollowUp ? followUp.related.map((r) => r.title) : undefined,
@@ -1061,9 +1067,10 @@ export async function processNewsroomArticle(
       contentHasIncompleteSegments(r.spot || '') ||
       contentHasIncompleteSegments(r.summary || '') ||
       contentHasIncompleteSegments(r.description || '') ||
-      isNewsBodyTooShort(r.description || '')
+      isNewsBodyTooShort(r.description || '', bodyFloor)
 
     const qualityRetryInput = (r: typeof rewrittenRaw) => ({
+      minWords: bodyFloor,
       gateDecision: r.gateDecision,
       gateReasons: r.gateReasons,
       publishScore: r.publishScore,
@@ -1088,8 +1095,8 @@ export async function processNewsroomArticle(
       const qualityRetryHints = (current: typeof rewrittenRaw) =>
         [
           ...(current.gateReasons ?? []),
-          isNewsBodyTooShort(current.description || '')
-            ? `Gövde çok kısa (<${MIN_NEWS_BODY_WORDS} kelime) — olgu ve bağlam ekle`
+          isNewsBodyTooShort(current.description || '', bodyFloor)
+            ? `Gövde çok kısa (<${bodyFloor} kelime) — kaynakta olup yazılmayan olguları ekle, uydurma`
             : '',
           current.categoryConfidence === 0
             ? 'Önceki çıktı AI fallback — kaynak metinden profesyonel haber yaz'
@@ -1180,6 +1187,12 @@ export async function processNewsroomArticle(
       rewriteAttempt = loop.attempts
     }
 
+    // Editör onayı: AI yazamadıysa ham metin taslak OLMAZ; haber AI kuyruğunda kalır, sonra yeniden denenir.
+    if (editorApproved && !workingInput.skipAiRewrite && rewrittenRaw.categoryConfidence === 0) {
+      console.warn(`[pipeline] AI yazamadı — taslak oluşturulmadı: ${workingInput.sourceUrl?.slice(0, 80)}`)
+      return { outcome: 'failed', skipReason: 'ai_write_failed' }
+    }
+
     if (routedEditor && !workingInput.skipAiRewrite) {
       void recordAiUsage({
         editorId: routedEditor.id,
@@ -1225,6 +1238,7 @@ export async function processNewsroomArticle(
       enabled: editorApproved ? false : undefined,
       skipAiRewrite: workingInput.skipAiRewrite,
       article: {
+        minWords: bodyFloor,
         title: rewritten.title,
         spot: (rewritten as AiRewriteResult).spot,
         summary: rewritten.summary,
@@ -2057,6 +2071,7 @@ export async function processNewsroomArticle(
     }
 
     const completeness = evaluateArticleCompleteness({
+      minWords: bodyFloor,
       title: rewritten.title,
       spot: (rewritten as AiRewriteResult).spot,
       summary: rewritten.summary,
@@ -2066,7 +2081,7 @@ export async function processNewsroomArticle(
     const bodyTooShort = completeness.bodyTooShort
     if (bodyTooShort) {
       console.warn(
-        `[pipeline] short body (${completeness.wordCount} < ${MIN_NEWS_BODY_WORDS}): ${workingInput.sourceUrl?.slice(0, 80)}`
+        `[pipeline] short body (${completeness.wordCount} < ${bodyFloor}): ${workingInput.sourceUrl?.slice(0, 80)}`
       )
     }
 
@@ -2260,6 +2275,10 @@ export async function processNewsroomArticle(
         ...(chiefEditorResult?.issues ?? []),
       ],
       aiGenerated: true,
+      // Ham yedek metin: onayda önce AI yazar (rawFallbackDraft.ts)
+      aiFallback: isFallbackContent,
+      // Kısa kaynaktan yazılan haber «ince içerik» işine düşüp yeniden yazılmasın
+      minBodyWords: bodyFloor,
       rssFingerprint: fingerprint,
       rssGuid: workingInput.rssGuid ?? workingInput.sourceUrl ?? '',
       ingestionSourceId: workingInput.ingestionSourceId ?? workingInput.editorId ?? '',
@@ -2337,6 +2356,8 @@ export async function processNewsroomArticle(
     }
 
     if (targetNewsId) {
+      // Ham metin, AI ile yazılmış mevcut haberin üstüne yazılmaz.
+      if (isFallbackContent) return { outcome: 'failed', skipReason: 'ai_write_failed' }
       if (needsDraft) {
         // Mevcut canlı haberi ince bırakma — gövdeyi güncelleyip taslağa al (AdSense / kalite)
         const { createdAt: existingCreatedAt, ingestedAt: _ingestedAt, ...draftFields } = doc

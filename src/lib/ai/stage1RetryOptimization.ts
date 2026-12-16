@@ -112,6 +112,8 @@ export function isOptimizedStage1RetryCohort(): boolean {
 }
 
 export type ContinuationArticle = {
+  /** Kaynağa göre en az gövde (newsBodyFloor); yoksa 220 */
+  minWords?: number
   title?: string | null
   spot?: string | null
   summary?: string | null
@@ -146,7 +148,7 @@ export function shouldRunStage1Continuation(
       contentHasIncompleteSegments(article.spot || '') ||
       contentHasIncompleteSegments(article.summary || '') ||
       contentHasIncompleteSegments(article.content || '') ||
-      isNewsBodyTooShort(article.content)
+      isNewsBodyTooShort(article.content, article.minWords)
     )
   }
   if (articleHasStructuralFailure(article)) return true
@@ -171,6 +173,8 @@ const SHORT_BODY_GATE_REASON = /içerik çok kısa|min gövde|kelime/i
 const INDEPENDENT_GATE_REASON = /fact-check|kategori|uyumsuz|teknik|fallback|AI içerik üretemedi/i
 
 export type QualityRetryArticle = {
+  /** Kaynağa göre en az gövde (newsBodyFloor); yoksa 220 */
+  minWords?: number
   gateDecision?: string | null
   gateReasons?: string[] | null
   publishScore?: number | null
@@ -193,7 +197,7 @@ export function hasIncompleteContentIssue(input: QualityRetryArticle): boolean {
 }
 
 export function isShortBodyQualityCluster(input: QualityRetryArticle): boolean {
-  const short = Boolean(input.shortContent) || isNewsBodyTooShort(input.description)
+  const short = Boolean(input.shortContent) || isNewsBodyTooShort(input.description, input.minWords)
   if (!short) return false
   if (input.aiWritten === false) return false
   if ((input.categoryConfidence ?? 1) === 0) return false
@@ -246,7 +250,7 @@ export function shouldRunQualityRetry(input: QualityRetryArticle, optimized: boo
       (input.publishScore ?? 0) < 60 ||
       (input.categoryConfidence ?? 1) === 0 ||
       hasIncompleteContentIssue(input) ||
-      isNewsBodyTooShort(input.description) ||
+      isNewsBodyTooShort(input.description, input.minWords) ||
       Boolean(input.shortContent)
     )
   }
