@@ -195,6 +195,9 @@ export default function GizlilikPage() {
             <strong>Hetzner Online GmbH</strong> — uygulama sunucusu
           </li>
           <li>
+            <strong>Railway Corporation</strong> — video işleme ve haber toplama sunucuları
+          </li>
+          <li>
             <strong>Cloudflare, Inc.</strong> — ağ güvenliği ve içerik dağıtımı
           </li>
           <li>
@@ -238,7 +241,7 @@ export default function GizlilikPage() {
             off by default.
           </p>
           <p>
-            <strong>Service providers.</strong> Google Firebase (sign-in, database and files), Hetzner (application server),
+            <strong>Service providers.</strong> Google Firebase (sign-in, database and files), Hetzner (application server), Railway (video processing and news collection servers),
             Cloudflare (network security and delivery) and the platforms you connect.
           </p>
           <p>

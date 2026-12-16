@@ -89,7 +89,7 @@ export default function KVKKPage() {
         Kişisel verileriniz; altyapı hizmetleri için <strong>Google Firebase</strong> (Alphabet
         Inc.) ile paylaşılmaktadır. Bu aktarım, Türkiye Kişisel Verileri Koruma Kurulu
         kararları ve standart sözleşme maddeleri çerçevesinde gerçekleştirilmektedir. Uygulama
-        sunucusu Hetzner Online GmbH, ağ güvenliği ve içerik dağıtımı Cloudflare, Inc. tarafından
+        sunucusu Hetzner Online GmbH, video işleme ve haber toplama sunucuları Railway Corporation, ağ güvenliği ve içerik dağıtımı Cloudflare, Inc. tarafından
         sağlanır.
       </p>
 
