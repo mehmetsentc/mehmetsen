@@ -1,7 +1,12 @@
 # Social Studio — Değişiklik Günlüğü
 
-## Yayında değil (Faz 04C.1)
+## 16 Ara 2026 — `d1d3a71`
 
+- İnceleyici erişiminin süresi panelden güncellenir (en çok 30 gün).
+
+## 16 Ara 2026 — `6ca58ed` (Faz 04C.1)
+
+- Yasal sayfalar gerçek davranışla eşlendi; veri silme ve koşullar sayfası girişsiz açılır.
 - `/api/health` canlı commit'i gösterir (K14).
 - Hesap bağlama penceresinde iç faz adları görünmez.
 

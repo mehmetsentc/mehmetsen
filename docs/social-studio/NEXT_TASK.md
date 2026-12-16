@@ -1,6 +1,6 @@
 # Sonraki Görev
 
-**Durum (16 Ara 2026, Faz 04C.1):** BLOCKED ([rapor](reports/PHASE-04C.1.md)). Sıradaki iş raporun sonundaki ortak oturum. Yeni faz başlatılmadı.
+**Durum (16 Ara 2026, Faz 04C.1):** READY WITH LIMITATIONS ([rapor](reports/PHASE-04C.1.md)). App Review gönderildi, Meta incelemesi sürüyor. İnceleyici erişimi 15 Ocak 2027'den önce yenilenmeli. Yeni faz başlatılmadı.
 
 **Durum (16 Ara 2026, Faz 04B.3):** READY WITH LIMITATIONS ([rapor](reports/PHASE-04B.3.md)). Canlıda (`4fe8927`), K75 kapandı. Sıradaki iş proje sahibinin kararlarını bekliyor (rapor §14). Faz 05 başlatılmadı.
 
