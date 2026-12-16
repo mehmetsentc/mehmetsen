@@ -1,5 +1,11 @@
 # Social Studio — Değişiklik Günlüğü
 
+## Yayında değil (K80)
+
+- Reels ve video hikâye paylaşımı, platform kimliğini ve "gönderiliyor" işaretini yayından önce deftere yazar.
+- Sunucu kapanırken yeni yayın çağrısı başlatılmaz.
+- Belirsiz video kaydı panelden "Platformda denetle" ile netleştirilir (salt okuma).
+
 ## 16 Ara 2026 — `d1d3a71`
 
 - İnceleyici erişiminin süresi panelden güncellenir (en çok 30 gün).

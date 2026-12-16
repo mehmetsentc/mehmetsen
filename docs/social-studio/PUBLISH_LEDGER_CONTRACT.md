@@ -7,6 +7,7 @@ Mevcut koleksiyonlar kullanılır: `smmQueue` (iş) ve `socialPublishRecords` (k
 | workspaceId, contentId, accountId, platform, approvalId | ikisi | Kurumsal kayıtlarda `workspaceId` **yoktur**; eksikliği NaHaber anlamına getirilmez |
 | attemptId, idempotencyKey | ikisi | Anahtar: alan + içerik + hesap + içerik özeti |
 | containerId | defter | Yayın çağrısından **önce** yazılır |
+| publishSentAt | defter (kurumsal video) | Yayın çağrısından hemen önce. `null`: çağrı yapılmadı; alan yok: bilinmiyor (K80, henüz canlıda değil) |
 | externalMediaId, externalPostId, permalink, providerRequestId | defter | Anahtar ve ham yanıt yazılmaz |
 | errorCategory, errorCode | ikisi | AUTHORIZATION, ACCOUNT, VALIDATION, RATE_LIMIT, PLATFORM, NETWORK, UNCERTAIN |
 | createdAt, updatedAt, publishedAt, verifiedAt | defter | |

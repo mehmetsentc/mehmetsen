@@ -156,6 +156,6 @@
 | K77 | Meta uygulamasında simge yüklü değil; veri koruma görevlisi alanı boş. | ✅ Simge yüklendi. Görevli alanı proje sahibinin kararıyla boş | Orta |
 | K78 | Kullanım koşulları işletme müşterisiyle çelişiyor. | ✅ Yayında (16 Ara) | Orta |
 | K79 | Hesap silme ekranı tüm verilerin silindiğini söylüyor; gerçekte yalnız profil ve giriş silinir, bağlı sosyal hesaplar ve diğer kayıtlar kalır. | Metin canlıda düzeldi. Silme davranışı ayrı iş; kurumsal hesaplara dokunmamalı | Orta |
-| K80 | Sürüm geçişi web sunucusunda süren Reels paylaşımını yarıda bırakır; kaydı "yayınlanıyor" kalır. | Yayından önce süren iş kontrol edilir ve paylaşım durdurulur. Kalıcı çözüm: paylaşımı işçi sunucusuna taşımak | Orta |
-| K81 | Yasal sayfalar Cloudflare'de uzun süre eski kalıyor. | Metin değişince dört adres önek ile elle temizlenir | Düşük |
-| K82 | Meta inceleyici erişimi en çok 30 gün; form bir yıl geçerlilik istiyor. | 15 Ocak 2027'den önce panelden yenilenmeli | Orta |
+| K80 | Sürüm geçişi web sunucusunda süren Reels paylaşımını yarıda bırakır; kaydı "yayınlanıyor" kalır. | Çözüm dalda hazır, canlıda değil ([ayrıntı](APP_REVIEW_MONITORING.md)). O güne kadar yayından önce paylaşım durdurulur | Orta |
+| K81 | Yasal sayfalar Cloudflare'de uzun süre eski kalıyor. | Neden: 6 saatlik Cloudflare kuralı site başlığını yok sayıyor. Dört adresi kapsam dışı bırakan ifade hazır, onay bekliyor | Düşük |
+| K82 | Meta inceleyici erişimi en çok 30 gün; form bir yıl geçerlilik istiyor. | Denetim tarihi 10 Ocak 2027; yenileme adımları [burada](APP_REVIEW_MONITORING.md) | Orta |

@@ -94,6 +94,9 @@ export async function republishUncertainRecord(input: {
   if (!input.attemptId || rec.attemptId !== input.attemptId) {
     return { ok: false, status: 409, code: 'stale_record', message: 'Kayıt siz baktıktan sonra değişti — listeyi yenileyip tekrar kontrol edin' }
   }
+  if (rec.format === 'reel' || rec.format === 'video_story') {
+    return { ok: false, status: 409, code: 'check_first', message: 'Video paylaşımı buradan yeniden gönderilmez. Önce «Platformda denetle»yi kullanın; yayınlanmadığı kanıtlanırsa haberden yeniden paylaşabilirsiniz' }
+  }
   if (rec.platform === 'threads' && rec.format === 'story') {
     return { ok: false, status: 409, code: 'format_unsupported', message: 'Threads hikâyesi desteklenmiyor' }
   }
@@ -140,9 +143,7 @@ export async function republishUncertainRecord(input: {
     ...(targets ? { targets } : {}),
   })
   const result =
-    rec.format === 'reel' || rec.format === 'video_story'
-      ? (rec.platform === 'threads' || rec.platform === 'tiktok' ? null : (r.reel?.[rec.platform] ?? null))
-      : rec.format === 'post'
+    rec.format === 'post'
       ? (r.post?.[rec.platform as 'facebook' | 'instagram' | 'threads'] ?? null)
       : rec.platform === 'threads'
         ? null

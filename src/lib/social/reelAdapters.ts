@@ -15,6 +15,8 @@ import { INVALID_TARGET_ERROR, isUsableFacebookTarget, isUsableInstagramTarget, 
 import { parseMetaJson } from './accounts/connect/metaHttp'
 import { META_GRAPH_API_VERSION } from './graphConfig'
 import { platformError, safeErrorText, socialLog } from './safeLog'
+import { DRAINING_TEXT, isDraining } from './publishDrain'
+import type { PublishAttempt } from './accounts/targetedPublish'
 
 /** coverUrl (REELS-5): NaHaber cover JPEG for the Instagram grid / Reels tab. */
 export type ReelPublishInput = {
@@ -24,6 +26,20 @@ export type ReelPublishInput = {
   coverUrl?: string | null
   /** SOCIAL-SEO-1: Facebook place id → Instagram reel location tag. */
   locationId?: string | null
+}
+
+/** Yayın denemesinin defter bağı (publishToTarget verir). Yoksa davranış eskisi gibidir. */
+export type ReelAttempt = Pick<PublishAttempt, 'note'>
+const STALE: SocialPublishResult = { success: false, code: 'stale_attempt', error: 'Bu paylaşım denemesi artık geçerli değil; gönderilmedi' }
+const DRAINING: SocialPublishResult = { success: false, code: 'server_draining', error: DRAINING_TEXT }
+
+/** K80: platform kimliği, yayın çağrısından önce deftere yazılır; yazılamazsa gönderilmez. */
+const track = async (a: ReelAttempt | undefined, containerId: string) => !a || (await a.note({ containerId }).catch(() => false))
+
+/** Yayın çağrısından hemen önce: kapanış ve kilit denetimi + «gönderiliyor» işareti. */
+async function holdBack(a: ReelAttempt | undefined): Promise<SocialPublishResult | null> {
+  if (isDraining()) return DRAINING
+  return !a || (await a.note({ publishSentAt: Date.now() }).catch(() => false)) ? null : STALE
 }
 
 const IG_POLL_MS = 5000
@@ -41,16 +57,16 @@ async function form(url: string, params: Record<string, string>): Promise<{ stat
   return { status: res.status, json }
 }
 
-export async function publishInstagramReel(input: ReelPublishInput, target: InstagramPublishTarget): Promise<SocialPublishResult> {
-  return publishInstagramVideo(input, target, 'REELS')
+export async function publishInstagramReel(input: ReelPublishInput, target: InstagramPublishTarget, attempt?: ReelAttempt): Promise<SocialPublishResult> {
+  return publishInstagramVideo(input, target, 'REELS', attempt)
 }
 
 /** REELS-3: the reel MP4 as an Instagram story (no caption on stories). */
-export async function publishInstagramVideoStory(input: ReelPublishInput, target: InstagramPublishTarget): Promise<SocialPublishResult> {
-  return publishInstagramVideo(input, target, 'STORIES')
+export async function publishInstagramVideoStory(input: ReelPublishInput, target: InstagramPublishTarget, attempt?: ReelAttempt): Promise<SocialPublishResult> {
+  return publishInstagramVideo(input, target, 'STORIES', attempt)
 }
 
-async function publishInstagramVideo(input: ReelPublishInput, target: InstagramPublishTarget, kind: 'REELS' | 'STORIES'): Promise<SocialPublishResult> {
+async function publishInstagramVideo(input: ReelPublishInput, target: InstagramPublishTarget, kind: 'REELS' | 'STORIES', attempt?: ReelAttempt): Promise<SocialPublishResult> {
   if (!isUsableInstagramTarget(target)) return { success: false, error: INVALID_TARGET_ERROR }
   if (!input.videoUrl.startsWith('https://')) return { success: false, error: 'Video için herkese açık https video URL gerekli' }
   const base = target.apiBase
@@ -73,10 +89,12 @@ async function publishInstagramVideo(input: ReelPublishInput, target: InstagramP
     const containerId = typeof c.json.id === 'string' ? c.json.id : ''
     if (c.status >= 400 || c.json.error || !containerId) throw platformError('instagram', 'reels kapsayıcısı', c.status, c.json)
     socialLog('log', 'instagram', 'reel_container', { corr: input.newsId, account: target.accountId, result: 'created' })
+    if (!(await track(attempt, containerId))) return STALE
 
     for (let i = 0; ; i++) {
       if (i >= IG_POLL_MAX) throw new Error('Instagram reels videosu işlenmedi (zaman aşımı); yayınlama adımına geçilmedi')
       await sleep(IG_POLL_MS)
+      if (isDraining()) return DRAINING
       const res = await fetch(`${base}/${containerId}?fields=status_code&access_token=${encodeURIComponent(token)}`)
       const json = (await res.json().catch(() => ({}))) as { status_code?: string; error?: unknown }
       if (json.error) throw platformError('instagram', 'reels durumu', res.status, json)
@@ -85,6 +103,8 @@ async function publishInstagramVideo(input: ReelPublishInput, target: InstagramP
       if (st === 'ERROR' || st === 'EXPIRED') throw new Error(`Instagram reels videosu işlenemedi (durum ${st})`)
     }
 
+    const held = await holdBack(attempt)
+    if (held) return held
     const p = await form(`${base}/${target.igUserId}/media_publish`, { creation_id: containerId, access_token: token })
     const mediaId = typeof p.json.id === 'string' ? p.json.id : ''
     if (p.status >= 400 || p.json.error || !mediaId) throw platformError('instagram', 'reels yayınlama', p.status, p.json)
@@ -96,7 +116,7 @@ async function publishInstagramVideo(input: ReelPublishInput, target: InstagramP
   }
 }
 
-export async function publishFacebookReel(input: ReelPublishInput, target: FacebookPublishTarget): Promise<SocialPublishResult> {
+export async function publishFacebookReel(input: ReelPublishInput, target: FacebookPublishTarget, attempt?: ReelAttempt): Promise<SocialPublishResult> {
   if (!isUsableFacebookTarget(target)) return { success: false, error: INVALID_TARGET_ERROR }
   if (!input.videoUrl.startsWith('https://')) return { success: false, error: 'Reels için herkese açık https video URL gerekli' }
   const base = target.apiBase
@@ -105,6 +125,7 @@ export async function publishFacebookReel(input: ReelPublishInput, target: Faceb
     const s = await form(`${base}/${target.pageId}/video_reels`, { upload_phase: 'start', access_token: token })
     const videoId = typeof s.json.video_id === 'string' ? s.json.video_id : ''
     if (s.status >= 400 || s.json.error || !videoId) throw platformError('facebook', 'reels başlatma', s.status, s.json)
+    if (!(await track(attempt, videoId))) return STALE
 
     const up = await fetch(`https://rupload.facebook.com/video-upload/${META_GRAPH_API_VERSION}/${videoId}`, {
       method: 'POST',
@@ -113,6 +134,8 @@ export async function publishFacebookReel(input: ReelPublishInput, target: Faceb
     const upJson = (await up.json().catch(() => ({}))) as Record<string, unknown>
     if (up.status >= 400 || upJson.error || upJson.success === false) throw platformError('facebook', 'reels yükleme', up.status, upJson)
 
+    const held = await holdBack(attempt)
+    if (held) return held
     const f = await form(`${base}/${target.pageId}/video_reels`, {
       upload_phase: 'finish',
       video_id: videoId,
@@ -133,7 +156,7 @@ export async function publishFacebookReel(input: ReelPublishInput, target: Faceb
  * REELS-3: the reel MP4 as a Facebook Page story.
  * POST /{page-id}/video_stories upload_phase=start → rupload file_url → upload_phase=finish.
  */
-export async function publishFacebookVideoStory(input: ReelPublishInput, target: FacebookPublishTarget): Promise<SocialPublishResult> {
+export async function publishFacebookVideoStory(input: ReelPublishInput, target: FacebookPublishTarget, attempt?: ReelAttempt): Promise<SocialPublishResult> {
   if (!isUsableFacebookTarget(target)) return { success: false, error: INVALID_TARGET_ERROR }
   if (!input.videoUrl.startsWith('https://')) return { success: false, error: 'Video için herkese açık https video URL gerekli' }
   const base = target.apiBase
@@ -142,12 +165,15 @@ export async function publishFacebookVideoStory(input: ReelPublishInput, target:
     const s = await form(`${base}/${target.pageId}/video_stories`, { upload_phase: 'start', access_token: token })
     const videoId = typeof s.json.video_id === 'string' ? s.json.video_id : ''
     if (s.status >= 400 || s.json.error || !videoId) throw platformError('facebook', 'video hikâye başlatma', s.status, s.json)
+    if (!(await track(attempt, videoId))) return STALE
     const up = await fetch(`https://rupload.facebook.com/video-upload/${META_GRAPH_API_VERSION}/${videoId}`, {
       method: 'POST',
       headers: { Authorization: `OAuth ${token}`, file_url: input.videoUrl },
     })
     const upJson = (await up.json().catch(() => ({}))) as Record<string, unknown>
     if (up.status >= 400 || upJson.error || upJson.success === false) throw platformError('facebook', 'video hikâye yükleme', up.status, upJson)
+    const held = await holdBack(attempt)
+    if (held) return held
     const f = await form(`${base}/${target.pageId}/video_stories`, { upload_phase: 'finish', video_id: videoId, access_token: token })
     if (f.status >= 400 || f.json.error || f.json.success === false) throw platformError('facebook', 'video hikâye yayınlama', f.status, f.json)
     const postId = typeof f.json.post_id === 'string' ? f.json.post_id : videoId
@@ -180,7 +206,7 @@ export function threadsVideoText(caption: string): string {
   return `${(at > 300 ? cut.slice(0, at) : cut).trim()}…`
 }
 
-export async function publishThreadsVideo(input: ReelPublishInput, target: ThreadsPublishTarget): Promise<SocialPublishResult> {
+export async function publishThreadsVideo(input: ReelPublishInput, target: ThreadsPublishTarget, attempt?: ReelAttempt): Promise<SocialPublishResult> {
   if (!isUsableThreadsTarget(target)) return { success: false, error: INVALID_TARGET_ERROR }
   if (!input.videoUrl.startsWith('https://')) return { success: false, error: 'Video için herkese açık https video URL gerekli' }
   const base = target.apiBase
@@ -195,10 +221,12 @@ export async function publishThreadsVideo(input: ReelPublishInput, target: Threa
     const containerId = typeof c.json.id === 'string' ? c.json.id : ''
     if (c.status >= 400 || c.json.error || !containerId) throw platformError('threads', 'video kapsayıcısı', c.status, c.json)
     socialLog('log', 'threads', 'video_container', { corr: input.newsId, account: target.accountId, result: 'created' })
+    if (!(await track(attempt, containerId))) return STALE
 
     for (let i = 0; ; i++) {
       if (i >= TH_POLL_MAX) throw new Error('Threads videosu işlenmedi (zaman aşımı); yayınlama adımına geçilmedi')
       await sleep(TH_POLL_MS)
+      if (isDraining()) return DRAINING
       const res = await fetch(`${base}/${containerId}?fields=status,error_message&access_token=${encodeURIComponent(token)}`)
       const json = (await res.json().catch(() => ({}))) as { status?: string; error?: unknown }
       if (json.error) throw platformError('threads', 'video durumu', res.status, json)
@@ -208,6 +236,8 @@ export async function publishThreadsVideo(input: ReelPublishInput, target: Threa
       if (st === 'ERROR' || st === 'EXPIRED') throw new Error(`Threads videosu işlenemedi (durum ${st})`)
     }
 
+    const held = await holdBack(attempt)
+    if (held) return held
     const p = await formExact(`${base}/${target.threadsUserId}/threads_publish`, { creation_id: containerId, access_token: token })
     const mediaId = typeof p.json.id === 'string' ? p.json.id : ''
     if (p.status >= 400 || p.json.error || !mediaId) throw platformError('threads', 'video yayınlama', p.status, p.json)

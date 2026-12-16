@@ -17,6 +17,7 @@ import { buildSeoDescription, buildSeoHashtags, socialLocationFromDoc, type Soci
 import { resolveFacebookPlaceId } from './placeResolver'
 import { FACEBOOK_GRAPH_BASE } from './graphConfig'
 import { getCategoryLabel } from '@/lib/newsMapper'
+import { DRAINING_TEXT, isDraining, watchShutdown } from './publishDrain'
 
 function str(v: unknown): string {
   return typeof v === 'string' ? v.trim() : ''
@@ -87,10 +88,15 @@ export function buildThreadsVideoText(d: Record<string, unknown>, articleUrl: st
   return [head, link, tags].filter(Boolean).join('\n\n')
 }
 
+/** SOCIAL-UTM-1: per-platform tagged link (canonical stays the clean /haber URL). */
+export const reelArticleUrl = (newsId: string, d: Record<string, unknown>, platform: 'instagram' | 'facebook' | 'threads' | 'youtube', format: 'reel' | 'video_story', accountId: string): string | null =>
+  withSocialUtm(buildPublicArticleUrl(newsId, d), { platform, format, accountId }) ?? null
+
 /** Video hazırlandıktan sonra paylaşım için gereken en az süre (yükleme + platform işlemesi). */
 export const REEL_PUBLISH_MIN_MS = 4 * 60_000
 
 export async function publishReelOne(newsId: string, options: PublishOneSocialOptions): Promise<PublishOneSocialResult> {
+  watchShutdown()
   const format = options.mode === 'video_story' ? 'video_story' : 'reel'
   const skip = (reason: string): PublishOneSocialResult => ({ ok: false, newsId, skipped: true, reason })
   const entries = Object.entries(options.targets ?? {}).filter(([, v]) => !!v) as Array<[string, string]>
@@ -130,13 +136,7 @@ export async function publishReelOne(newsId: string, options: PublishOneSocialOp
     return skip('Video hazırlandı ama bu denemede paylaşım süresi doldu. «Paylaş»a yeniden basın: hazır video kullanılır, hemen gider.')
   }
 
-  // SOCIAL-UTM-1: per-platform tagged link (canonical stays the clean /haber URL).
-  const articleUrl =
-    withSocialUtm(buildPublicArticleUrl(newsId, d), {
-      platform,
-      format: format === 'video_story' ? 'video_story' : 'reel',
-      accountId,
-    }) ?? null
+  const articleUrl = reelArticleUrl(newsId, d, platform, format, accountId)
   const signed = !!options.reelSignature && options.reelSignature.mode !== 'nahaber'
   let caption = signed ? buildSignedReelCaption(d, options.reelSignature!) : buildReelCaption(d, articleUrl)
   // YABANCI DİL: açıklama da o dilde (çevrilemezse paylaşım yapılmaz — Türkçe açıklamalı yabancı video gitmesin)
@@ -150,6 +150,8 @@ export async function publishReelOne(newsId: string, options: PublishOneSocialOp
       }
     }
   }
+  // K80: sistem kapanırken kilit alınmaz; hazır video sonraki denemede kullanılır.
+  if (isDraining()) return skip(DRAINING_TEXT)
   const res = await publishToTarget({
     newsId,
     platform,
@@ -161,15 +163,17 @@ export async function publishReelOne(newsId: string, options: PublishOneSocialOp
     acknowledgeUncertainAttemptId: options.acknowledgeUncertainAttemptId ?? null,
     actorUid: options.actorUid,
     trigger: options.trigger ?? (options.automation ? 'automation' : 'studio'),
-    publish: (t) =>
-      platform === 'threads'
-        ? publishThreadsVideo({ newsId, videoUrl, caption: buildThreadsVideoText(d, articleUrl) }, t as ThreadsPublishTarget)
+    publish: async (t, attempt) => {
+      // YouTube'da yükleme ile yayın tek çağrıdır; ayrı «gönderiliyor» adımı yoktur.
+      if (platform !== 'youtube' && !(await attempt.note({ publishSentAt: null }).catch(() => false))) return { success: false, error: 'Yayın kaydı yazılamadı; gönderilmedi' }
+      return platform === 'threads'
+        ? publishThreadsVideo({ newsId, videoUrl, caption: buildThreadsVideoText(d, articleUrl) }, t as ThreadsPublishTarget, attempt)
         : platform === 'youtube'
         ? publishYouTubeShort({ newsId, videoUrl, ...buildYouTubeShortMeta(d, articleUrl) }, t as YouTubePublishTarget)
         : format === 'video_story'
         ? platform === 'instagram'
-          ? publishInstagramVideoStory({ newsId, videoUrl, caption }, t as InstagramPublishTarget)
-          : publishFacebookVideoStory({ newsId, videoUrl, caption }, t as FacebookPublishTarget)
+          ? publishInstagramVideoStory({ newsId, videoUrl, caption }, t as InstagramPublishTarget, attempt)
+          : publishFacebookVideoStory({ newsId, videoUrl, caption }, t as FacebookPublishTarget, attempt)
         : platform === 'instagram'
           ? (async () => {
               const ig = t as InstagramPublishTarget
@@ -177,9 +181,10 @@ export async function publishReelOne(newsId: string, options: PublishOneSocialOp
                 socialLocationFromDoc(d),
                 ig.apiBase === FACEBOOK_GRAPH_BASE ? ig.accessToken : null,
               )
-              return publishInstagramReel({ newsId, videoUrl, caption, coverUrl, locationId }, ig)
+              return publishInstagramReel({ newsId, videoUrl, caption, coverUrl, locationId }, ig, attempt)
             })()
-          : publishFacebookReel({ newsId, videoUrl, caption }, t as FacebookPublishTarget),
+          : publishFacebookReel({ newsId, videoUrl, caption }, t as FacebookPublishTarget, attempt)
+    },
   })
   return {
     ok: res.success,
