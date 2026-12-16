@@ -319,3 +319,42 @@ describe('slug-only CMS docs', () => {
     expect(canonicalGeoIdentityConsistent(r.state)).toBe(true)
   })
 })
+
+describe('CMS form sends districtSlug without the district name', () => {
+  const bandirma: ExistingCanonicalArticleGeo = {
+    city: 'Balıkesir',
+    citySlug: 'balikesir',
+    district: 'Bandırma',
+    districtSlug: 'bandirma',
+    locality: 'Havutça',
+    canonicalGeoId: 'TR:balikesir:bandirma',
+  }
+  const opts = { rejectInvalidCompound: true, editorialGeoLocked: true }
+
+  it('accepts a valid pair in another province (Bandırma → Biga)', () => {
+    const r = applyCanonicalArticleGeoWrite(
+      bandirma,
+      { city: 'Çanakkale', citySlug: 'canakkale', districtSlug: 'biga' },
+      opts
+    )
+    expect(r).toMatchObject({
+      ok: true,
+      state: { citySlug: 'canakkale', district: 'Biga', districtSlug: 'biga', locality: '', canonicalGeoId: 'TR:canakkale:biga' },
+    })
+  })
+
+  it('changes the district inside the same province', () => {
+    const r = applyCanonicalArticleGeoWrite(bandirma, { citySlug: 'balikesir', districtSlug: 'edremit' }, opts)
+    expect(r).toMatchObject({ ok: true, state: { district: 'Edremit', districtSlug: 'edremit' } })
+  })
+
+  it('clears the district', () => {
+    const r = applyCanonicalArticleGeoWrite(bandirma, { citySlug: 'balikesir', districtSlug: '' }, opts)
+    expect(r).toMatchObject({ ok: true, state: { citySlug: 'balikesir', district: '', districtSlug: '' } })
+  })
+
+  it('still rejects a wrong pair', () => {
+    const r = applyCanonicalArticleGeoWrite(bandirma, { citySlug: 'canakkale', districtSlug: 'edremit' }, opts)
+    expect(r.ok).toBe(false)
+  })
+})

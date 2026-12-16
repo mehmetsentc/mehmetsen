@@ -6,7 +6,7 @@
  *
  * Reuses finalizeCanonicalArticleGeo — does not invent a second resolver.
  */
-import { getDistrictsForProvince } from '@/constants/cities'
+import { DISTRICT_DISPLAY_NAMES, getDistrictsForProvince } from '@/constants/cities'
 import {
   finalizeCanonicalArticleGeo,
   type FinalizeCanonicalArticleGeoResult,
@@ -210,6 +210,18 @@ export function mergeCanonicalArticleGeoPatch(
       district = ''
       districtSlug = ''
       locality = ''
+    }
+  }
+
+  // The CMS form sends districtSlug without the display name. Keeping the old name made the
+  // editorial-lock path resolve the OLD district: a province change was rejected
+  // ("canakkale + biga") and a change inside one province silently kept the old district.
+  if (has('districtSlug') && !has('district')) {
+    const slug = normalizeGeoSlug(districtSlug)
+    if (slug !== normalizeGeoSlug(base.districtSlug)) {
+      district = slug ? DISTRICT_DISPLAY_NAMES[slug] ?? districtSlug : ''
+      // Old neighbourhood/village belongs to the old district.
+      if (!has('locality')) locality = ''
     }
   }
 
