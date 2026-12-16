@@ -19,7 +19,7 @@ export interface LegalDocument {
 export const TERMS_OF_USE: LegalDocument = {
   title: 'Kullanım Koşulları',
   subtitle: `${APP_CONFIG.NAME} platformunu kullanmadan önce lütfen bu koşulları okuyun.`,
-  lastUpdated: LEGAL_LAST_UPDATED,
+  lastUpdated: '16 Aralık 2026',
   sections: [
     {
       id: 'acceptance',
@@ -35,7 +35,7 @@ export const TERMS_OF_USE: LegalDocument = {
       paragraphs: [
         'Platformu kullanmak için en az 13 yaşında olmanız gerekir. 18 yaşından küçükseniz, ebeveyn veya yasal vasinizin bu Koşulları kabul etmiş olması gerekir.',
         'Hesap oluştururken doğru, güncel ve eksiksiz bilgi vermeyi; hesap bilgilerinizin gizliliğini korumayı ve hesabınız üzerinden gerçekleşen tüm faaliyetlerden sorumlu olmayı kabul edersiniz.',
-        'Bir kişi yalnızca bir hesap açabilir. Sahte, yanıltıcı veya başkası adına açılan hesaplar askıya alınabilir veya kalıcı olarak kapatılabilir.',
+        'Bir kişi yalnızca bir hesap açabilir; işletmeler, ekip üyeleri ve hizmet testleri için açılan Social Studio hesapları bu kuralın dışındadır. Sahte, yanıltıcı veya başkası adına açılan hesaplar askıya alınabilir veya kalıcı olarak kapatılabilir.',
       ],
     },
     {
@@ -74,7 +74,7 @@ export const TERMS_OF_USE: LegalDocument = {
       title: '6. Fikri mülkiyet',
       paragraphs: [
         `${APP_CONFIG.NAME} adı, logosu, arayüz tasarımı ve Platform yazılımı dahil olmak üzere Platforma ait tüm fikri mülkiyet hakları bize veya lisans verenlerimize aittir.`,
-        'Koşullar size Platformu kişisel ve ticari olmayan amaçlarla kullanma hakkı verir; kaynak kodunu kopyalama, tersine mühendislik yapma veya Platformu yeniden satma hakkı vermez.',
+        'Koşullar size Platformu kişisel ve ticari olmayan amaçlarla kullanma hakkı verir. Social Studio, ticari kullanım dahil, çalışma alanı üyelerine açıktır (10. bölüm). Koşullar kaynak kodunu kopyalama, tersine mühendislik yapma veya Platformu yeniden satma hakkı vermez.',
       ],
     },
     {
@@ -100,6 +100,24 @@ export const TERMS_OF_USE: LegalDocument = {
       paragraphs: [
         'Bu Koşullar Türkiye Cumhuriyeti kanunlarına tabidir. Uyuşmazlıklarda İstanbul (Merkez) mahkeme ve icra daireleri yetkilidir.',
         'Sorularınız için bilgi@nahaber.com adresine yazabilirsiniz.',
+      ],
+    },
+    {
+      id: 'social-studio',
+      title: '10. Social Studio',
+      paragraphs: [
+        'Social Studio, yetkili olduğunuz sosyal medya hesaplarını platformların resmî giriş ekranıyla bağlamanızı, içerik hazırlamanızı, yayınlamanızı, zamanlamanızı ve desteklenen platformlarda düzenleyip silmenizi sağlar.',
+        'Yalnız yönetme yetkiniz olan hesapları bağlayabilir, yalnız paylaşma hakkına sahip olduğunuz içerikleri yayınlayabilirsiniz. Bağladığınız platformların kendi koşulları da geçerlidir.',
+        'Platform kaynaklı kesinti, ret veya kısıtlama durumunda sonuç size gösterilir. Bağlantıyı dilediğiniz zaman kaldırabilirsiniz.',
+      ],
+    },
+    {
+      id: 'social-studio-en',
+      title: '11. Social Studio (English summary)',
+      paragraphs: [
+        'Social Studio lets you connect the social media accounts you are authorised to manage through the official login screen of each platform, and prepare, publish and schedule content. On supported platforms you can also edit and delete your posts.',
+        'You may connect only accounts you are authorised to manage and publish only content you have the right to share. The terms of the connected platforms also apply. Business use of Social Studio by workspace members is permitted.',
+        'If a platform rejects or interrupts an action, the result is shown to you. You can disconnect an account at any time. The Turkish text prevails. Contact: bilgi@nahaber.com.',
       ],
     },
   ],

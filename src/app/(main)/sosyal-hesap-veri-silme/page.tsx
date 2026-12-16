@@ -53,10 +53,10 @@ export default async function SosyalHesapVeriSilmePage({ searchParams }: { searc
           şifreli tutulur, hiçbir ekranda gösterilmez.
         </p>
         <p>
-          Bu bilgiler yalnız sizin seçtiğiniz haberleri, sizin onayınızla ya da sizin açtığınız otomatik paylaşım
+          Bu bilgiler yalnız seçtiğiniz haberleri ya da hazırladığınız içerikleri, sizin onayınızla ya da sizin açtığınız otomatik paylaşım
           kurallarına göre bu hesapta yayımlamak ve bağlantının sağlığını kontrol etmek için kullanılır. Yapılan
-          her paylaşım için haber, hesap, biçim, sonuç ve platformun verdiği gönderi kimliği kaydedilir; bu kayıt
-          aynı haberin ikinci kez gönderilmesini önler.
+          her paylaşım için içerik, hesap, biçim, sonuç ve platformun verdiği gönderi kimliği kaydedilir; bu kayıt
+          aynı içeriğin ikinci kez gönderilmesini önler.
         </p>
 
         <h2>Bağlantıyı NaHaber’den kaldırma</h2>
@@ -64,6 +64,7 @@ export default async function SosyalHesapVeriSilmePage({ searchParams }: { searc
           <li>NaHaber’de oturum açın.</li>
           <li>
             Kişisel ve yayıncı hesapları için <a href="/settings/social" className="text-[rgb(var(--color-brand))] underline">Ayarlar → Sosyal hesaplarım</a>,
+            Social Studio çalışma alanındaki hesaplar için <strong>Social Studio → Hesap Merkezi</strong>,
             kurumsal (merkez/il) hesaplar için yönetim panelinde <strong>Sosyal Medya → Hesaplar</strong> sayfasını açın.
           </li>
           <li>İlgili hesabın kartında <strong>«Bağlantıyı kaldır»</strong> düğmesine basın ve onaylayın.</li>
@@ -85,11 +86,20 @@ export default async function SosyalHesapVeriSilmePage({ searchParams }: { searc
 
         <h2>Platform üzerinden gelen silme talepleri</h2>
         <p>
-          Facebook, Instagram veya Threads ayarlarından NaHaber erişimini kaldırdığınızda ya da veri silme talebi
-          gönderdiğinizde platform bu talebi NaHaber’e otomatik iletir. Talep imzası doğrulanır; o platform
-          kimliğiyle bağlanmış hesap bağlantısı kapatılır ve şifreli erişim anahtarı silinir. Size verilen onay
-          koduyla bu sayfada talebin durumunu görebilirsiniz. Kalan kayıtların silinmesi veya anonimleştirilmesi
-          elle incelenerek yapılır; tamamlanmadan «tamamlandı» olarak gösterilmez.
+          Facebook üzerinden gönderdiğiniz veri silme talebinin imzası doğrulanır; o kimlikle bağlanmış hesapların
+          bağlantısı kapatılır ve şifreli erişim anahtarları silinir. Size verilen onay koduyla bu sayfada talebin
+          durumunu görebilirsiniz. Instagram ve Threads tarafından iletilen talepler kaydedilir ve elle incelenir.
+          Yalnız uygulama erişimini kaldırmak veri silme talebi sayılmaz; verilerinizin silinmesi için aşağıdaki adrese
+          yazın. Kalan kayıtların silinmesi veya anonimleştirilmesi elle incelenerek yapılır; tamamlanmadan «tamamlandı»
+          olarak gösterilmez.
+        </p>
+
+        <h2>NaHaber hesabınızı kapatma</h2>
+        <p>
+          Hesabınızı <a href="/settings/account/delete" className="text-[rgb(var(--color-brand))] underline">Ayarlar → Hesabı sil</a>{' '}
+          sayfasından kapatabilirsiniz. Kullanıcı profiliniz ve giriş bilginiz silinir. Hesabı kapatmak bağlı sosyal
+          hesapların bağlantısını kendiliğinden kaldırmaz: önce yukarıdaki adımlarla bağlantıları kaldırın. Hesabınızı
+          kapattıysanız bağlantıların kaldırılması için bize yazın.
         </p>
 
         <h2>Tüm verilerin silinmesini talep etme</h2>
@@ -99,6 +109,32 @@ export default async function SosyalHesapVeriSilmePage({ searchParams }: { searc
           bağlı hesabın platformunu ve kullanıcı adını belirterek yazın. 6698 sayılı KVKK kapsamındaki haklarınız
           saklıdır.
         </p>
+
+        <h2 id="english" lang="en">Disconnecting accounts and deleting data (English)</h2>
+        <div lang="en" className="space-y-4">
+          <p>
+            <strong>Disconnect in NaHaber.</strong> Sign in, open Social Studio → Hesap Merkezi (Account Center), open the
+            account and choose «Bağlantıyı kaldır» (Disconnect). The encrypted access token is deleted; the name, username,
+            permission list and expiry are cleared; automatic publishing rules are turned off and queued posts are
+            cancelled. Records of posts already published and audit records are kept to prevent duplicates and to meet
+            legal obligations.
+          </p>
+          <p>
+            <strong>Data deletion requests sent through Facebook.</strong> We verify the signature, close the connections
+            made with that Facebook identity and delete their access tokens. You receive a confirmation code and can see the
+            status on this page. Requests received from Instagram and Threads are recorded and reviewed manually. Removing
+            the app on the platform is not by itself a data deletion request.
+          </p>
+          <p>
+            <strong>Closing your NaHaber account.</strong> Your user profile and sign-in are deleted. This does not disconnect
+            social accounts automatically, so please disconnect them first.
+          </p>
+          <p>
+            <strong>Delete everything else.</strong> Write to{' '}
+            <a href="mailto:bilgi@nahaber.com" className="text-[rgb(var(--color-brand))] underline">bilgi@nahaber.com</a> with
+            the platform and username. Remaining records are reviewed manually and are not shown as completed until they are.
+          </p>
+        </div>
       </div>
     </NewspaperEditorialPage>
   )
