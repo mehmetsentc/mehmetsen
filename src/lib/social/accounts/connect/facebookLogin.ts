@@ -25,7 +25,11 @@ export const FACEBOOK_REQUIRED_PAGE_TASK = 'CREATE_CONTENT'
 export const FACEBOOK_PAGES_PER_REQUEST = 100
 export const FACEBOOK_MAX_PAGE_REQUESTS = 10
 
-export function buildFacebookAuthorizeUrl(cfg: PlatformOAuthConfig, state: string, rerequest = false, extraScopes: readonly string[] = []): string {
+/**
+ * `minimal`: customer workspaces ask only for the three publish permissions —
+ * the same set submitted to App Review. NaHaber's own accounts keep the wider set.
+ */
+export function buildFacebookAuthorizeUrl(cfg: PlatformOAuthConfig, state: string, rerequest = false, extraScopes: readonly string[] = [], minimal = false): string {
   const params: Record<string, string> = {
     client_id: cfg.appId,
     redirect_uri: cfg.redirectUri,
@@ -40,7 +44,7 @@ export function buildFacebookAuthorizeUrl(cfg: PlatformOAuthConfig, state: strin
   } else {
     // Optional engagement permissions (comment texts) are added only on request.
     // With a Login-for-Business configuration they come from the configuration.
-    params.scope = [...new Set([...FACEBOOK_LOGIN_SCOPES, ...extraScopes])].join(',')
+    params.scope = [...new Set([...(minimal ? REQUIRED_PUBLISH_PERMISSIONS.facebook_login : FACEBOOK_LOGIN_SCOPES), ...extraScopes])].join(',')
     if (rerequest) params.auth_type = 'rerequest'
   }
   return query(FACEBOOK_OAUTH_DIALOG_BASE, params)

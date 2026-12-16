@@ -209,7 +209,7 @@ export async function startConnection(input: {
   ]
   const authorizeUrl =
     platform === 'facebook'
-      ? buildFacebookAuthorizeUrl(cfg, state, !!reconnectAccountId, extra)
+      ? buildFacebookAuthorizeUrl(cfg, state, !!reconnectAccountId, extra, ownershipKind(ownership) === 'workspace')
       : platform === 'instagram'
         ? buildInstagramAuthorizeUrl(cfg, state, extra)
         : platform === 'youtube'

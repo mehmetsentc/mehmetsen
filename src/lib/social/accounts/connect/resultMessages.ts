@@ -17,7 +17,7 @@ export const RESULT_MESSAGES: Record<string, { ok: boolean; text: string }> = {
   permission_unverified: { ok: false, text: 'Yayın izinleri doğrulanamadı; mevcut bağlantı korunarak işlem durduruldu.' },
   no_pages: {
     ok: false,
-    text: 'Facebook bu girişte hiç sayfa döndürmedi. Sayfa bir işletme portföyü (Business Suite) üzerinden yönetiliyorsa girişte işletme erişimine izin verip sayfayı seçerek yeniden deneyin.',
+    text: 'Facebook bu girişte hiç sayfa döndürmedi. Girişte sayfayı seçtiğinizden ve sayfada doğrudan yönetici olduğunuzdan emin olun. Yalnız işletme portföyü (Business Suite) üzerinden yönetilen sayfalar, işletme erişimi verilmeden görünmeyebilir.',
   },
   no_eligible_pages: { ok: false, text: 'İçerik oluşturma yetkiniz olan sayfa bulunamadı.' },
   not_professional: { ok: false, text: 'Instagram hesabı profesyonel (İşletme/İçerik Üretici) değil.' },

@@ -299,6 +299,11 @@ describe('OAuth: müşteri akışı', () => {
   const cb = (s: { state: string; cookie: string }, platform = 'threads', extra: Record<string, string> = { code: 'CODE' }) => handleOAuthCallback({ platform, params: new URLSearchParams({ state: s.state, ...extra }), cookieHeader: s.cookie })
   const res = (o: { redirect: string }) => new URL(o.redirect)
 
+  it('Facebook: müşteri girişinde yalnız üç yayın izni istenir (business_management istenmez)', async () => {
+    const s = await start({ provider: 'facebook' })
+    expect(s.url?.searchParams.get('scope')).toBe('pages_show_list,pages_read_engagement,pages_manage_posts')
+  })
+
   it('bağlanan hesap başlatılan alana yazılır; istemcinin gönderdiği sahiplik yok sayılır; CMS oturumu gerekmez', async () => {
     const s = await start({ body: { workspaceId: B, ownership: { workspaceId: B, central: true } } })
     const u = res(await cb(s))
