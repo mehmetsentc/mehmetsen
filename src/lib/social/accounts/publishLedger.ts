@@ -421,8 +421,12 @@ export async function countOpenUncertain(now: number, cap = 500): Promise<{ coun
   return { count, capped: unc.size >= cap || pub.size >= cap }
 }
 
+/** Tür listesi AutomationFormat ile aynı olmalı: eksik tür, var olan kaydı «bulunamadı» gösterir. */
+const RECORD_FORMATS: Record<AutomationFormat, true> = { post: true, story: true, reel: true, video_story: true }
+const RECORD_ID_RE = new RegExp(`^[A-Za-z0-9_-]{1,128}__[a-z]+_[0-9A-Za-z_-]{1,64}__(${Object.keys(RECORD_FORMATS).join('|')})$`)
+
 export async function readLedgerById(recordId: string): Promise<LedgerRecord | null> {
-  if (!/^[A-Za-z0-9_-]{1,128}__[a-z]+_[0-9A-Za-z_-]{1,64}__(post|story)$/.test(recordId)) return null
+  if (!RECORD_ID_RE.test(recordId)) return null
   const snap = await col().doc(recordId).get()
   return snap.exists ? (snap.data() as LedgerRecord) : null
 }

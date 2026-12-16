@@ -58,3 +58,15 @@ describe('ekran metinleri', () => {
     expect(formatLabel('yeni')).toBe('yeni')
   })
 })
+
+describe('kayıt kimliği okuma (gerçek işlev)', () => {
+  it('listelenen her türün kaydı bulunur; bozuk kimlik sorgulanmaz', async () => {
+    const { readLedgerById } = await vi.importActual<typeof import('./publishLedger')>('./publishLedger')
+    h.saved = 'var'
+    for (const f of ['post', 'story', 'reel', 'video_story']) {
+      expect(await readLedgerById(`n1__instagram_17841__${f}`), f).not.toBeNull()
+    }
+    expect(await readLedgerById('n1__instagram_17841__baska')).toBeNull()
+    expect(await readLedgerById('n1/x__instagram_17841__reel')).toBeNull()
+  })
+})
