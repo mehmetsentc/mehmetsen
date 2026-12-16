@@ -36,7 +36,7 @@ import {
   nextRefreshAt,
   sumMetrics,
 } from './model'
-import { listCommentsForModeration, moderateComments, readPublicEngagement, refreshDueEngagement, seedEngagementQueueOnce } from './store'
+import { ENGAGEMENT_PER_TICK, listCommentsForModeration, moderateComments, readPublicEngagement, refreshDueEngagement, seedEngagementQueueOnce } from './store'
 
 const T0 = 1_780_000_000_000
 const H = 3600_000
@@ -95,12 +95,18 @@ describe('model', () => {
     expect(REQUIRED_PUBLISH_PERMISSIONS.google_oauth).not.toContain(YT_SSL)
   })
 
-  it('yenileme sıklığı yaşla azalır, 7 günde durur', () => {
-    expect(nextRefreshAt(T0, T0 + H)).toBe(T0 + H + 30 * 60_000)
-    expect(nextRefreshAt(T0, T0 + 10 * H)).toBe(T0 + 12 * H)
-    expect(nextRefreshAt(T0, T0 + 72 * H)).toBe(T0 + 84 * H)
-    expect(nextRefreshAt(T0, T0 + 7 * 24 * H)).toBe(T0 + 8 * 24 * H)
-    expect(nextRefreshAt(T0, T0 + 400 * 24 * H)).toBe(T0 + 401 * 24 * H)
+  it('yenileme sıklığı yaşla azalır', () => {
+    const D = 24 * H
+    expect(nextRefreshAt(T0, T0 + H)).toBe(T0 + H + D)
+    expect(nextRefreshAt(T0, T0 + 3 * D)).toBe(T0 + 6 * D)
+    expect(nextRefreshAt(T0, T0 + 7 * D)).toBe(T0 + 21 * D)
+    expect(nextRefreshAt(T0, T0 + 400 * D)).toBe(T0 + 460 * D)
+  })
+
+  it('takvim çalışanın kapasitesine sığar: günde 200 yeni gönderi, ilk 30 gün', () => {
+    let reads = 0
+    for (let at = 30 * 60_000; at < 30 * 24 * H; at = nextRefreshAt(0, at)!) reads++
+    expect(reads * 200).toBeLessThan(ENGAGEMENT_PER_TICK * 288)
   })
 
   it('platform vermediği sayıyı 0 yazmaz; metin düz ve sınırlı', () => {
@@ -145,7 +151,7 @@ describe('yayın → kuyruk → okuma', () => {
     // Token hiçbir kayıtta yok.
     expect(JSON.stringify([...fs.store.values()])).not.toContain('TOKEN_')
     const q = fs.store.get(`socialEngagementQueue/${id}`) as { nextAt: number }
-    expect(q.nextAt).toBe(T0 + 61 * 60_000)
+    expect(q.nextAt).toBe(T0 + 31 * 60_000 + 24 * H)
   })
 
   it('izinli Instagram + Threads + YouTube + Facebook: sayılar toplanır, yorumlar onay bekler, sitede görünmez', async () => {
@@ -207,7 +213,7 @@ describe('yayın → kuyruk → okuma', () => {
     expect(h.audits[0]).toMatchObject({ action: 'social.comment.moderate', entityType: 'socialComment' })
     // Yorum platformda silindi → bir sonraki okumada NaHaber'den kalkar.
     list = [{ id: 'c2', text: 'Kötü yorum', username: 'troll' }]
-    await tick(T0 + 2 * H)
+    await tick(T0 + 25 * H)
     pub = await readPublicEngagement('n3', null)
     expect(pub!.comments).toEqual([])
     expect((fs.store.get('socialComments/instagram_c1') as { status: string }).status).toBe('removed')
@@ -231,16 +237,26 @@ describe('yayın → kuyruk → okuma', () => {
     const id = await publish('n5', 'instagram_100', 'instagram', 'post', 'm5')
     await tick(T0 + 31 * 60_000)
     h.accounts.instagram_100.status = 'needs_reauth'
-    const r = await tick(T0 + 2 * H)
+    const r = await tick(T0 + 25 * H)
     expect(r.failed).toBe(1)
     expect(eng('n5')!.targets[id]).toMatchObject({ state: 'account_unavailable', metrics: { likes: 8 } })
-    expect((fs.store.get(`socialEngagementQueue/${id}`) as { nextAt: number }).nextAt).toBeGreaterThanOrEqual(T0 + 4 * H)
+    expect((fs.store.get(`socialEngagementQueue/${id}`) as { nextAt: number }).nextAt).toBeGreaterThanOrEqual(T0 + 27 * H)
     h.accounts.instagram_100.status = 'active'
     fail = 'gone'
-    const r2 = await tick(T0 + 5 * H)
+    const r2 = await tick(T0 + 50 * H)
     expect(r2.dropped).toBe(1)
     expect(fs.store.has(`socialEngagementQueue/${id}`)).toBe(false)
     expect(eng('n5')!.totals).toEqual({ likes: 8 })
+  })
+
+  it('yeni gönderi birikmiş eskileri beklemez; en uzun bekleyen de atlanmaz', async () => {
+    routes = [[/graph\.instagram\.com/, () => ({ body: { like_count: 1 } })]]
+    for (let i = 0; i < 20; i++) await publish(`e${i}`, 'instagram_100', 'instagram', 'post', `e${i}`)
+    for (const [i, d] of fs.docs('socialEngagementQueue').entries()) fs.store.set(`socialEngagementQueue/${d.id}`, { ...d.data, nextAt: T0 - (i + 1) * H })
+    await publish('yeni', 'instagram_100', 'instagram', 'post', 'yeni')
+    expect((await tick(T0 + 31 * 60_000)).refreshed).toBe(6)
+    expect(eng('yeni')!.totals).toEqual({ likes: 1 })
+    expect(eng('e19')!.totals).toEqual({ likes: 1 })
   })
 
   it('tek tick en fazla 6 satır okur; ilk kurulum son 7 günün yayınlarını bir kez sıraya alır', async () => {

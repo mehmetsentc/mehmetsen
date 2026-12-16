@@ -133,7 +133,7 @@ export function SocialCommentsModeration() {
       </div>
 
       <p className="text-xs text-[rgb(var(--color-muted))]">
-        Yorumlar, paylaşımdan sonraki 7 gün boyunca ortak çalışanla platformlardan okunur. Onaylanan yorum haberin ve videonun altında, platformu ve kullanıcı adıyla
+        Yorumlar, paylaşımdan sonra giderek seyrekleşen aralıklarla ortak çalışanla platformlardan okunur. Onaylanan yorum haberin ve videonun altında, platformu ve kullanıcı adıyla
         «sosyal medyadan» bölümünde görünür. Platformda silinen yorum NaHaber’den de kalkar. Instagram ve Threads yorumları için hesabın «Etkileşim ve yorum izni»
         vermiş olması gerekir (Hesaplar ekranı). Yorumlara buradan cevap vermek ve platformda gizlemek için «Mesaj ve cevap izni» gerekir; gönderilen her cevap
         kayda geçer, otomatik cevap ayarları «Gelen kutusu» sekmesindedir.

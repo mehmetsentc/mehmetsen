@@ -1,5 +1,11 @@
 # Social Studio — Değişiklik Günlüğü
 
+## Yayında değil — Analiz ve Raporlar
+
+- Analiz sayfası gerçek rapor oldu: 7 / 14 / 30 gün, platform ve şehir süzgeci, hesap tablosu, en çok etkileşim alan gönderiler, gün tablosu, CSV. Yalnız kurum hesapları; okunmamış sayı «—».
+- Etkileşim okuma sırası: günlük kapasite (~1.700 okuma) talebin altında kaldığı için yeni gönderiler yaklaşık 2 gün okunmuyordu. Okumaların yarısı artık yeni gönderilere ayrılır; takvim seyreltildi (günde 1 → 3 günde 1 → 14 günde 1 → 60 günde 1). Platform isteği sayısı artmaz.
+- «PDF olarak kaydet»: süzgeçteki raporun tamamı A4 düzeninde, tarayıcının yazdırma penceresinden kaydedilir (ek kütüphane ve sunucu işi yok). Paylaşım yapılmayan bağlı hesaplar ayrıca yazılır.
+
 ## Yayında değil (Faz 04C.1)
 
 - `/api/health` canlı commit'i gösterir (K14).
