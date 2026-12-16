@@ -1,12 +1,13 @@
 # App Review sonrası izleme ve güvenlik
 
-Başvuru: 16 Ara 2026, 18:36 (`pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `public_profile`). Canlı sürüm: `d1d3a71`.
+Başvuru: 16 Ara 2026, 18:36 (`pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `public_profile`). Başvuru anındaki sürüm: `d1d3a71`. 16 Ara 19:17'de canlıda `b05d59c` var (başka oturumun panel düzeltmesi; inceleyici akışına dokunmuyor).
 
 ## 1. Durum kaydı
 
 | Tarih | Meta durumu | Uyarı kutusu |
 |---|---|---|
 | 16 Ara 2026, 18:48 | Review in progress | Yalnız "başvurunuz alındı" bildirimi; ek bilgi isteği yok |
+| 16 Ara 2026, 19:06 | Review in progress ("çoğu 20 gün içinde") | Değişiklik yok; gerekli işlem 0 |
 
 Bakılacak yer: Meta paneli → Review → Uygulama İncelemesi, ayrıca Alert Inbox ve Required actions. Yalnız okunur; "cancel submission" kullanılmaz.
 
@@ -47,7 +48,7 @@ Süresiz erişim, yeni hesap ekleme ve diğer müşterilere açma bu prosedürü
 - Reels yolu kapsayıcı kimliğini ve yayın çağrısının yapılıp yapılmadığını deftere yazmıyordu; müşteri yolu kapsayıcıyı yazıyordu.
 - Paneldeki "yeniden yayımla" düğmesi Reels kayıtlarında çalışmıyordu: kayıt kimliği kuralı `reel` biçimini tanımıyordu.
 - Panel ekranının Reels kaydında çökmesini başka bir oturum `b05d59c` ile ayrıca düzeltti; iki değişiklik dalda birleştirildi. O sürümde Reels kimliği hâlâ reddedildiği için panelden yinelenen Reels çıkamaz.
-- Sorun tek kayda özgü değil: ilk 50 belirsiz kayıtta kilidi dolmuş 10 `publishing` kaydı var. Kalanların çoğu Instagram'ın sunucu hatası döndürdüğü Reels denemeleri.
+- Sorun tek kayda özgü değil: kilidi dolmuş 11 `publishing` kaydı var (8 Reels, 3 hikâye; hepsi Instagram). Diğer belirsiz kayıtların çoğu Instagram'ın sunucu hatası döndürdüğü Reels denemeleri.
 
 **Hazırlanan çözüm (dalda, canlıda değil)**
 
