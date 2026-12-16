@@ -406,6 +406,9 @@ service cloud.firestore {
     match /socialEngagement/{newsId} {
       allow read, write: if false;
     }
+    match /socialAccountMetrics/{accountId} {
+      allow read, write: if false;
+    }
     match /socialComments/{commentId} {
       allow read, write: if false;
     }

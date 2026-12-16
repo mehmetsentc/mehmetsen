@@ -1,6 +1,7 @@
 'use client'
 
 import { AdminOsPageShell } from '@/components/admin/os/AdminOsPageShell'
+import { AccountReports } from '@/components/admin/social/AccountReports'
 import { SocialAdminNav } from '@/components/admin/social/SocialAdminNav'
 import { SocialReportPanel } from '@/components/admin/social/SocialReportPanel'
 
@@ -10,6 +11,7 @@ export default function SocialAnalyticsPage() {
     <AdminOsPageShell title="Analiz ve Raporlar" subtitle="Kurum hesaplarının beğeni, yorum ve görüntülenme raporu">
       <SocialAdminNav />
       <SocialReportPanel />
+      <AccountReports />
     </AdminOsPageShell>
   )
 }

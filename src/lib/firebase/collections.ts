@@ -134,6 +134,8 @@ export const Collections = {
   SOCIAL_ENGAGEMENT_QUEUE: 'socialEngagementQueue',
   /** Per-news platform counts + approved comments shown on NaHaber. Admin SDK only. */
   SOCIAL_ENGAGEMENT: 'socialEngagement',
+  /** Hesap başına günlük takipçi / görüntülenme / beğeni (lib/social/accountMetrics). Admin SDK only. */
+  SOCIAL_ACCOUNT_METRICS: 'socialAccountMetrics',
   /** Comments read from platforms; pending until an editor approves. Admin SDK only. */
   SOCIAL_COMMENTS: 'socialComments',
   /** Social inbox: per-account reply / auto-reply settings. Admin SDK only. */

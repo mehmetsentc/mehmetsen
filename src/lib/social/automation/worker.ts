@@ -84,6 +84,7 @@ export interface TickReport {
   tokens?: { refreshed: number; failed: number; expired: number; skipped: number }
   processed: Array<{ jobId: string; status: string; code: string }>
   engagement?: { refreshed: number; failed: number; dropped: number; seeded: number | null } | null
+  accountMetrics?: { enrolled: number; measured: number; failed: number } | null
   inbox?: { comments: number; conversations: number; autoReplies: number; drafts: number; threadsPublished: number; purged: number } | null
   durationMs: number
 }
@@ -154,6 +155,18 @@ export async function runAutomationTick(deps: WorkerDeps = {}): Promise<TickRepo
   }
   report.engagement = engagement
 
+  // Hesap raporları: günde bir hesap ölçümü (bayrak kapalıyken hiçbir okuma yapılmaz).
+  let accountMetrics: TickReport['accountMetrics'] = null
+  if (deps.engagement !== false && process.env.SOCIAL_ACCOUNT_METRICS_ENABLED === 'true' && now() - started < TICK_BUDGET_MS - 60_000) {
+    try {
+      const mod = await import('../accountMetrics/store')
+      accountMetrics = await mod.runAccountMetricsTick(now, { deadline: started + TICK_BUDGET_MS - 45_000 })
+    } catch (err) {
+      socialLog('error', 'cron', 'account_metrics_tick_error', { error: safeErrorText(err).slice(0, 200) })
+    }
+  }
+  report.accountMetrics = accountMetrics
+
   // Social inbox: queued comments / DMs (drafts, opt-in auto replies), pending Threads replies.
   let inbox: TickReport['inbox'] = null
   if (deps.inbox !== false && now() - started < TICK_BUDGET_MS - 45_000) {
@@ -169,6 +182,7 @@ export async function runAutomationTick(deps: WorkerDeps = {}): Promise<TickRepo
   report.durationMs = now() - started
   await writeWorkerHeartbeat({
     engagement,
+    accountMetrics,
     inbox,
     lastRunAt: started,
     durationMs: report.durationMs,
