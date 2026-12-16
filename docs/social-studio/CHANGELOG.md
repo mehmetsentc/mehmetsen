@@ -1,14 +1,20 @@
 # Social Studio — Değişiklik Günlüğü
 
-## Yayın bekleyen — Faz 04B.2 (özellik dalı, bayrak kapalı)
+## Yayın bekleyen — K75
+
+- Düzeltme: silinen Facebook gönderisi artık "Silindi" olarak kapanır.
+
+## 16 Ara 2026 — `584cc84` (Faz 04B ve 04B.2), yalnız `SOCIAL_REVIEWER_ACCESS` açık
+
+Faz 04B.2:
 
 - Gönderi Merkezi: süzgeç, ayrıntı, yayın geçmişi.
 - Facebook gönderisini düzenleme ve silme; sonuç geri okunarak doğrulanır (K71).
 - Platforma özel metin, görsel oranı denetimi (K62), çalışma alanı saat dilimi.
 
-## Yayın bekleyen — Faz 04B (özellik dalı, bayrak kapalı)
+Faz 04B:
 
-- Meta inceleyici erişimi: süper yönetici ekranı, izin listesi, süre, günlük sınır, kapatma anahtarı. `SOCIAL_REVIEWER_ACCESS` kapalı.
+- Meta inceleyici erişimi: süper yönetici ekranı, izin listesi, süre, günlük sınır, kapatma anahtarı.
 - Güvenlik: eski `/api/social/*` uçları çalışma alanı hesaplarını kullanamaz.
 - Personel olmayan kullanıcı yeni kişisel Facebook, Instagram, Threads bağlantısı başlatamaz (yeniden bağlama çalışır).
 - Düzeltme: YouTube yorum izni eksikse "eksik" görünür, gereksiz 403 çağrısı yapılmaz (K68).

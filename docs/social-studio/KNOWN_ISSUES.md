@@ -133,7 +133,7 @@
 | K59 | Gerçek Safari testi ve gerçek GCS imza süresi testi yapılmadı. | Elle test | Düşük |
 | K60 | Tam test paketinde sosyal kodla ilgisiz eski hatalar var; canlı commit'te de aynıları düşüyor. | Faz 03 raporu §23 | Düşük |
 | K61 | ✅ Düzeltildi, canlıda (`783b720`): sayfa bir kez kendiliğinden yenilenir, 10 dk içinde tekrarlamaz (`src/lib/staleBuild.ts`). İlk kayıt: Yayın geçişinde eski sürümü açık kalan sekme, silinmiş JS dosyasını isteyip hata ekranı gösterebiliyor (`ChunkLoadError`). Sayfa yenilenince düzelir; "Tekrar dene" düğmesi sayfayı yenilemez. | Öneri: bu hatada bir kez otomatik yenileme | Orta |
-| K62 | ✅ Kodda düzeltildi (Faz 04B.2), canlıda değil: ölçü yüklemede okunur, belgelenmiş en-boy sınırı yayından önce denetlenir. | — | Düşük |
+| K62 | ✅ Canlıda (`584cc84`): ölçü yüklemede okunur, belgelenmiş en-boy sınırı yayından önce denetlenir. | — | Düşük |
 | K63 | Müşteri yayınında kaydırmalı gönderi, Facebook/Threads videosu ve takvim görünümü yok. | Faz 11 | Orta |
 | K64 | ✅ İncelendi (Faz 04B): gönderi kimliği varsa doğrudan okunur; yoksa son 25 gönderide metin ve zaman eşleşmesi aranır. Tek eşleşme yoksa UNCERTAIN kalır, yeniden gönderilmez. Facebook'ta belirsiz kalan gönderinin yayınlanmadığı kanıtlanamaz; elle denetim gerekir. | Platform sınırı | Düşük |
 | K65 | ✅ Kapandı (Faz 04B): ikisi de depodan derliyor, uygulamalar kurulu. İlk kayıt: Coolify ve Railway GitHub uygulamalarının depo yetkisi doğrulanmadı (GitHub yeniden giriş istedi). | Depo özele alınmadan önce | Orta |
@@ -147,7 +147,8 @@
 |---|---|---|---|
 | K69 | Yayındaki yasal sayfalar gerçek davranışla tam uyuşmuyor: silme sayfası üç platformun talebinde bağlantının kapandığını söylüyor (yalnız Facebook veri silme kapatıyor); gizlilik sayfası barındırıcı olarak Vercel'i yazıyor, AI işleme ve YouTube yok. | Taslak hazır ([metin](PRIVACY_TEXT_DRAFT.md)); yayını proje sahibi onaylar. App Review öncesi gerekli | **Yüksek** |
 | K70 | Meta incelemede kendi test hesaplarını kullanabilir; izin listesi bunları reddeder. | Talimat önceden bağlı hesapları kullandırır; Meta isterse kimlik listeye eklenir | Orta |
-| K71 | ✅ Kodda (Faz 04B.2), canlıda değil: metin ve bağlantı gönderisi düzenlenir, gönderi silinir. Gerçek Sayfada NOT TESTED; Meta belgeleri silme erişiminde çelişiyor. | Gerçek test | Orta |
+| K71 | ✅ Canlıda (`584cc84`): metin ve bağlantı gönderisi düzenlenir, gönderi silinir. Gerçek Sayfada ikisi de çalıştı (16 Ara); kayıt sorunu K75. | — | Orta |
 | K72 | Facebook test kullanıcısı oluşturma belgede "geçici olarak kapalı", panelde düğme açık. Instagram ve Threads için test kullanıcısı sistemi bulunamadı. | Test hesaplarını proje sahibi açar | Orta |
 | K73 | Adı değişen bazı Instagram hesapları panelde eski kullanıcı adıyla görünüyor (ör. `adana_nahaber_com`). Yayın kimlikle yapıldığı için etkilenmez. | Bağlantı kontrolü adı güncellesin | Düşük |
 | K74 | X bağlantısı OAuth 1.0a kullanıyor; 31 Mar 2027'de kapanıyor. | OAuth 2.0 geçişi | Orta |
+| K75 | Silinen Facebook gönderisi NaHaber'de "Yayınlandı" kalıyor: okuma isteği sonuçsuz dönüyor, ikinci silme isteğinin "böyle bir nesne yok" (100/33) yanıtı kanıt sayılmıyordu. Kodda düzeltildi, canlıda değil. | Canlıya al, aynı gönderide silmeyi bir kez daha dene | Orta |

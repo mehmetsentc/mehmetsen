@@ -5,7 +5,7 @@
 | Kapsam | Sonuç |
 |---|---|
 | Mevcut kurumsal hesaplarda gerçek OAuth yeniden bağlama (canlı panel, `783b720`) | PASS, üç platform |
-| İnceleme alanında gerçek OAuth (Faz 04B kodu) | NOT TESTED: kod canlıda değil, ayrı test hesabı yok |
+| İnceleme alanında gerçek OAuth | Facebook PASS (16 Ara, Marmara Nahaber, 5 izin verildi; bağlanan kişi uygulamada rol sahibi). Instagram ve Threads NOT TESTED: boşta hesap yok |
 
 ## Canlı yeniden bağlama sonuçları
 

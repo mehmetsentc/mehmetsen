@@ -61,14 +61,14 @@ const MIN = 60_000
 let fs: FakeFirestore
 
 // ── Taklit platform ────────────────────────────────────────────────────────
-type Mode = 'ok' | 'reject' | 'timeout_after_accept' | 'timeout_lost' | 'server_error' | 'no_id' | 'token_dead' | 'container_error' | 'container_slow' | 'unreadable' | 'ignored'
+type Mode = 'ok' | 'reject' | 'timeout_after_accept' | 'timeout_lost' | 'server_error' | 'no_id' | 'token_dead' | 'container_error' | 'container_slow' | 'unreadable' | 'ignored' | 'gone_unreadable'
 let mode: Mode
 let calls: Array<{ method: string; host: string; path: string; body: URLSearchParams }>
 let posts: Array<{ id: string; owner: string; text: string; at: number }>
 let containers: Map<string, { status: string; text: string }>
 let onContainer: (() => Promise<void>) | null
 const res = (d: unknown, status = 200) => new Response(JSON.stringify(d), { status, headers: { 'x-fb-trace-id': 'TraceAbc123' } })
-const metaError = (code: number, status = 400) => res({ error: { message: 'ham platform metni EAAG_LEAK', code, type: 'OAuthException' } }, status)
+const metaError = (code: number, status = 400, error_subcode?: number) => res({ error: { message: 'ham platform metni EAAG_LEAK', code, error_subcode, type: 'OAuthException' } }, status)
 async function platform(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const u = new URL(String(input))
   const method = init?.method ?? 'GET'
@@ -80,7 +80,7 @@ async function platform(input: RequestInfo | URL, init?: RequestInit): Promise<R
     if (mode === 'token_dead') return metaError(190)
     if (mode === 'reject') return metaError(200, 403)
     if (mode === 'timeout_lost') throw new TypeError('fetch failed')
-    if (i < 0) return metaError(100, 404)
+    if (i < 0) return mode === 'gone_unreadable' ? metaError(100, 400, 33) : metaError(100, 404)
     if (mode !== 'ignored') {
       if (method === 'DELETE') posts.splice(i, 1)
       else posts[i]!.text = body.get('message') ?? ''
@@ -113,7 +113,7 @@ async function platform(input: RequestInfo | URL, init?: RequestInit): Promise<R
   const c = containers.get(id)
   if (c) return res({ status_code: c.status, status: c.status, id })
   const p = posts.find((x) => x.id === id)
-  return p && mode !== 'unreadable' ? res({ id, message: p.text, permalink: `https://www.threads.com/@x/post/${id}`, permalink_url: `https://www.facebook.com/${id}` }) : metaError(100, 404)
+  return p && mode !== 'unreadable' ? res({ id, message: p.text, permalink: `https://www.threads.com/@x/post/${id}`, permalink_url: `https://www.facebook.com/${id}` }) : mode === 'gone_unreadable' ? metaError(10, 400) : metaError(100, 404)
 }
 const writes = () => calls.filter((c) => c.method !== 'GET')
 
@@ -756,6 +756,25 @@ describe('Gönderi Merkezi', () => {
     posts = []
     expect(await manage(other, 'remove_post')).toMatchObject({ status: 409, code: 'missing_on_platform' })
     expect(content(other).targets[FB]!.status).toBe('PUBLISHED')
+  })
+  it('silinen gönderi okunamıyorsa ikinci silme isteğinin «yok» yanıtı kanıttır', async () => {
+    const id = await posted()
+    mode = 'gone_unreadable'
+    expect(await manage(id, 'remove_post')).toMatchObject({ status: 200, state: 'removed' })
+    expect(writes().map((c) => c.method)).toEqual(['DELETE', 'DELETE'])
+    expect(content(id).targets[FB]!.status).toBe('REMOVED')
+    // Canlıdaki kayıt: istek önceden kabul edildi, sonuç belirsiz kaldı; yeniden deneme çözer.
+    const stuck = await (mode = 'ok', posted())
+    mode = 'ignored'
+    expect(await manage(stuck, 'remove_post')).toMatchObject({ code: 'unconfirmed' })
+    mode = 'gone_unreadable'
+    posts = []
+    expect(await manage(stuck, 'remove_post')).toMatchObject({ status: 200, state: 'removed' })
+    // Bizim silme isteğimiz yoksa «yok» yanıtı silindi sayılmaz.
+    const other = await (mode = 'ok', posted())
+    mode = 'gone_unreadable'
+    posts = []
+    expect(await manage(other, 'remove_post')).toMatchObject({ status: 409, code: 'missing_on_platform' })
   })
   it('yetki: editör, izleyici ve başka alan yapamaz; onay zorunluysa metni yalnız sahip değiştirir', async () => {
     const id = await posted()

@@ -1,35 +1,53 @@
 # FAZ 04B.2 — Meta Production Validation & Public Access Completion — Rapor
 
 > Tarih: 16 Ara 2026 · Dal: `claude/nahaber-social-studio-32cc1c`
-> **Canlıda değil.** Canlı sürüm `32151fe`. Bu fazda hesap bağlanmadı, gerçek gönderi yapılmadı, panelde ayar değişmedi, beyan ve başvuru gönderilmedi. Sonraki faz başlatılmadı.
+> **Canlıda:** `584cc84` (16 Ara). Aşağıdaki bölümler A paketinden önce yazıldı; güncel sonuç hemen aşağıda. Beyan ve başvuru gönderilmedi, sonraki faz başlatılmadı.
+
+## Ek: A paketi sonucu (16 Ara 2026, 13:24–13:36)
+
+| Adım | Sonuç |
+|---|---|
+| Kodun canlıya alınması, `SOCIAL_REVIEWER_ACCESS` açılması | PASS. `SOCIAL_WORKSPACES_ENABLED`, `SOCIAL_WORKSPACE_PUBLISHING`, `SOCIAL_WORKSPACE_ONBOARDING` tanımsız: genel müşteri erişimi kapalı |
+| Yönetici yetkisi olmayan test kullanıcısı | PASS. Kurumsal hesapları görmüyor |
+| İnceleme alanı | PASS. 14 gün, bitiş 30 Ara 13:24; izin listesinde yalnız Marmara Nahaber; günde 5 |
+| Müşteri panelinden ilk gerçek Facebook OAuth | PASS. Çanakkale'nin izni korunarak Marmara eklendi; alana yalnız Marmara bağlandı |
+| Metin gönderisi (…21540989) | PASS. Facebook'ta doğru metin, herkese açık |
+| Metni düzenleme | PASS. Yeni metin Facebook'ta görüldü |
+| Silme | Facebook'ta PASS (içerik açılmıyor, API 100/33). **NaHaber kaydı FAIL:** durum "Yayınlandı" kaldı (K75) |
+| Logolu görselli gönderi (…24041540989) | PASS. Sayfada duruyor |
+| 65 hesap | PASS. 65/65 kayıt önceki dökümle alan alan aynı; yeni tek kayıt inceleme alanının |
+
+K75 kodda düzeltildi, **canlıda değil**. Düzeltme canlıya alınınca aynı gönderide "Platformdan sil" bir kez daha denenerek kayıt kapatılır.
+
+Sınır: bağlanan Facebook kullanıcısı uygulamada rol sahibi. Bu test, rolü olmayan kullanıcıların bağlanabildiğini **kanıtlamaz**. Ekran kaydı alınmadı, yalnız ekran görüntüleri var.
 
 ## Nihai durum: **READY WITH LIMITATIONS**
 
-Kod tarafı tamam. **App Review gönderimi BLOCKED:** müşteri panelinden gerçek yayın ve ekran kaydı yok.
+Kod tarafı tamam. **App Review gönderimi BLOCKED:** ekran kaydı, Instagram ve Threads gerçek testi ve Tech Provider beyanı yok.
 
 | # | Başlık | Durum |
 |---|---|---|
-| 5 | Gerçek Facebook OAuth | PASS (mevcut hesapta yeniden bağlama, 15 Ara); ilk bağlantı NOT TESTED |
+| 5 | Gerçek Facebook OAuth | PASS (yeniden bağlama 15 Ara; müşteri panelinden ilk bağlantı 16 Ara) |
 | 6 | Gerçek Instagram OAuth | Aynı; ilk bağlantı BLOCKED (boşta hesap yok) |
 | 7 | Gerçek Threads OAuth | Aynı; ilk bağlantı BLOCKED (boşta hesap yok) |
-| 8 | Gerçek yayın | Müşteri paneli NOT TESTED; kurumsal panel 3 gönderi (15 Ara) |
+| 8 | Gerçek yayın | Facebook müşteri paneli PASS (2 gönderi, 16 Ara); Instagram ve Threads müşteri paneli NOT TESTED |
 | 9 | Zamanlanmış yayın | PASS (taklit platform); gerçek NOT TESTED |
-| 10 | Reviewer Workspace | PASS (izole); canlı NOT TESTED |
+| 10 | Reviewer Workspace | PASS (izole ve canlı, 16 Ara) |
 | 11 | Tenant isolation | PASS (izole) |
-| 12 | Gönderi Yönetim Merkezi | PASS (taklit platform) |
+| 12 | Gönderi Yönetim Merkezi | Düzenleme PASS (gerçek); silme kaydı FAIL, kodda düzeltildi (K75) |
 | 13 | Medya izolasyonu | PASS (izole); gerçek imza süresi NOT TESTED |
 | 14 | Güvenlik kontrolleri | PASS (kod); depo görünürlüğü BLOCKED (onay) |
 | 15 | Meta compliance | PASS (kod); yasal metinler BLOCKED (onay) |
 | 16 | Data deletion callback | Facebook PASS; Instagram ve Threads yalnız kayıt |
 | 17 | Tech Provider | BLOCKED (beyan proje sahibinde) |
 | 18 | Yedi izin matrisi | PASS (belge); gönderim BLOCKED |
-| 19 | Ekran kayıtları | BLOCKED (gerçek test yok) |
+| 19 | Ekran kayıtları | NOT TESTED (Facebook için artık alınabilir) |
 | 20–23 | TikTok, X, WhatsApp, YouTube | İncelendi; değişiklik yok |
 | 24 | Build ve TypeScript | PASS |
 | 25 | Unit ve integration | PASS (yeni hata 0) |
 | 26 | Browser E2E | PASS (Chrome); Safari NOT TESTED |
 | 27 | GitHub Actions | PASS |
-| 29 | Deployment | NOT APPLICABLE (onay yok) |
+| 29 | Deployment | PASS (`584cc84`, 16 Ara); K75 düzeltmesi bekliyor |
 | 30 | Mevcut 65 hesap | PASS (değişmedi) |
 
 ## 1. Executive Summary
@@ -180,8 +198,8 @@ Bağlı ve yayın yapıyor. Google, 2 Kas 2026'dan beri denetlenmemiş projeleri
 | TypeScript, derleme, birim, entegrasyon, emülatör | PASS |
 | Çalışma alanı, medya, işçi, inceleyici izolasyonu | PASS (izole) |
 | Çift yayın önleme, zamanlanmış yayın | PASS (taklit platform) |
-| Gerçek OAuth | PASS yeniden bağlama; ilk bağlantı NOT TESTED |
-| Gerçek yayın (müşteri paneli) | NOT TESTED |
+| Gerçek OAuth | PASS (Facebook ilk bağlantı); Instagram ve Threads yalnız yeniden bağlama |
+| Gerçek yayın (müşteri paneli) | Facebook PASS; diğerleri NOT TESTED |
 | Anahtar yenileme | PASS (birim); gerçek NOT TESTED |
 | Mobil tarayıcı | PASS (Chrome öykünmesi); gerçek cihaz NOT TESTED |
 | Safari | NOT TESTED |
@@ -217,7 +235,7 @@ Yan bulgu: bazı Instagram hesaplarının adı panelde eski (ör. `adana_nahaber
 
 ## 33. Kullanıcı müdahalesi gereken işlemler
 
-**A paketi: Facebook gerçek testi (birlikte onaylanabilir)**
+**A paketi: Facebook gerçek testi — ✅ yapıldı (16 Ara, sonuç en üstte)**
 
 | # | İşlem | Kim |
 |---|---|---|
@@ -247,4 +265,4 @@ Yan bulgu: bazı Instagram hesaplarının adı panelde eski (ör. `adana_nahaber
 
 ## 35. Sonraki faz önerisi
 
-Önce A paketi. Facebook kanıtı çıkınca üç Facebook izninin kaydı hazırlanabilir. Yeni platform işi başlatılmadı.
+A paketi yapıldı. K75 düzeltmesi canlıya alınınca üç Facebook izninin kaydı hazırlanabilir. Yeni platform işi başlatılmadı.

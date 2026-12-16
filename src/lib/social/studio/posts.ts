@@ -14,6 +14,7 @@ import { parseSocialAccount, type SocialAccount, type SocialAccountPlatform } fr
 import { providerAdapter } from '../providers/adapters'
 import { sameText } from '../providers/customerPublish'
 import { postActionProblem, PROVIDERS, type PostAction } from '../providers/registry'
+import type { ManageResult } from '../providers/customerPublish'
 import { metaCodeFromSafeError } from '../shareResultText'
 import type { WorkspaceAccess } from '../workspace/authorize'
 import { publishOpen } from '../workspace/flags'
@@ -160,6 +161,12 @@ const approvalBlocks = (a: PostAction, access: WorkspaceAccess): string | null =
 
 // ── Düzenleme ve silme ──────────────────────────────────────────────────────
 
+/** Platform silme isteğini «böyle bir nesne yok» (100/33) diye mi reddetti? */
+function saysMissing(r: ManageResult): boolean {
+  const code = r.state === 'rejected' ? metaCodeFromSafeError(r.error) : null
+  return code?.code === 100 && code.subcode === 33
+}
+
 export async function managePost(
   db: Db,
   input: { access: WorkspaceAccess; id: string; accountId: unknown; change: { text: unknown } | 'remove' },
@@ -208,13 +215,18 @@ export async function managePost(
     return fail(409, 'token_invalid', 'Platform hesabın erişim anahtarını kabul etmedi; hesabı yeniden bağlayın')
   }
   const look = await adapter.look(resolved.target, postId)
+  // Facebook silinmiş gönderinin OKUNMASINA «yok» yerine başka bir hata dönebiliyor; aynı
+  // kimliğe ikinci silme isteği ise 100/33 («böyle bir nesne yok») alır (16 Ara 2026, canlı).
+  // Okuma sonuçsuzsa kanıt budur; gönderi hâlâ okunuyorsa asla «silindi» denmez.
+  let gone = look.state === 'gone'
+  if (action === 'remove' && look.state === 'unknown') gone = saysMissing(r.state === 'accepted' ? await adapter.manage(resolved.target, postId, 'remove') : r)
   let done: boolean
   // Daha önce gönderilmiş silme isteğinin sonucu ancak şimdi görülmüş olabilir.
-  if (action === 'remove') done = look.state === 'gone' && (r.state !== 'rejected' || !!led.rec.removeSentAt)
+  if (action === 'remove') done = gone && (r.state !== 'rejected' || !!led.rec.removeSentAt)
   else done = r.state !== 'rejected' && look.state === 'found' && sameText(look.text, text)
   if (!done) {
     await audit(r.state === 'rejected' ? 'rejected' : 'unconfirmed')
-    if (r.state === 'rejected') return look.state === 'gone' ? fail(409, 'missing_on_platform', 'Gönderi platformda bulunamadı; silinmiş olabilir. Platformda elle denetleyin') : fail(409, 'platform_rejected', r.error)
+    if (r.state === 'rejected') return gone ? fail(409, 'missing_on_platform', 'Gönderi platformda bulunamadı; silinmiş olabilir. Platformda elle denetleyin') : fail(409, 'platform_rejected', r.error)
     return fail(409, 'unconfirmed', action === 'remove' ? 'Silme isteği gönderildi ama silindiği doğrulanamadı. Biraz sonra yeniden deneyin' : 'Düzenleme isteği gönderildi ama yeni metin platformda doğrulanamadı. Gönderiyi platformda denetleyin')
   }
   if (action === 'remove') await noteRemoval({ ...ledgerKey, patch: { removedAt: now, removedBy: access.uid } })

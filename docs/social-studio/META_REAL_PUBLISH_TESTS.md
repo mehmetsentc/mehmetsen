@@ -12,7 +12,16 @@ Haber: "Kirazlı altın madeninde 230 bin ağaç kesildi, çalışmalar sürüyo
 | Instagram | canakkale.nahaber | `18093610439274548` | PASS | PASS |
 | Threads | onyeditivi | `18588179695078653` | PASS | Eksik: özet paragrafı yok; başlık, bağlantı ve görsel var |
 
-Müşteri panelinden yayın, Meta panel sayacı ve App Review kaydı: NOT TESTED.
+Meta panel sayacı ve App Review kaydı: NOT TESTED.
+
+### Müşteri paneli, Facebook (16 Ara 2026, Marmara Nahaber …50732)
+
+| Gönderi | Yayın | Düzenleme | Silme |
+|---|---|---|---|
+| Metin …21540989 | PASS 13:31 | PASS 13:32 | Facebook'ta silindi; NaHaber kaydı "Yayınlandı" kaldı (K75) |
+| Logolu görsel …24041540989 | PASS 13:35 | — | Sayfada kalacak |
+
+Her sonuç gönderinin Facebook adresinden doğrulandı. Her gönderi bir kez gönderildi.
 
 ### Bulunan hatalar (1 ve 2 düzeltildi, 15 Ara 23:47'de canlıda `32151fe`; canlıda yeni paylaşımla denenmedi; 3 ve 4 açık)
 
