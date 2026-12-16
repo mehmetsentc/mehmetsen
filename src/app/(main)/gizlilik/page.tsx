@@ -17,7 +17,7 @@ export default function GizlilikPage() {
     <NewspaperEditorialPage
       title="Gizlilik Politikası"
       kicker="Yasal"
-      updated="Son güncelleme: Ekim 2026"
+      updated="Son güncelleme: Aralık 2026"
     >
       <div className="space-y-6">
         <h2>1. Toplanan Veriler</h2>
@@ -100,10 +100,23 @@ export default function GizlilikPage() {
           bağladığınızda giriş ve izin onayı platformun (Meta) kendi ekranında yapılır; şifreniz
           {' '}{siteName} tarafından görülmez ve saklanmaz. Hesap/sayfa kimliği, görünen ad, kullanıcı adı,
           verdiğiniz izinlerin listesi, erişim anahtarının geçerlilik süresi ve şifrelenmiş erişim anahtarı
-          saklanır. Bu bilgiler yalnız sizin seçtiğiniz haberleri sizin onayınızla veya sizin açtığınız
-          otomatik paylaşım kurallarına göre bu hesapta yayımlamak ve bağlantı sağlığını kontrol etmek için
-          kullanılır; üçüncü taraflarla paylaşılmaz ve reklam amacıyla kullanılmaz. Her paylaşım için
-          haber, hesap, sonuç ve platform gönderi kimliği kaydedilir.
+          saklanır. Bu bilgiler yalnız seçtiğiniz haberleri ya da hazırladığınız metin, bağlantı ve görselleri
+          sizin onayınızla veya sizin açtığınız otomatik paylaşım kurallarına göre bu hesapta yayımlamak,
+          gönderiyi talebinizle düzenlemek veya silmek, sonucun platformda göründüğünü doğrulamak ve bağlantı
+          sağlığını kontrol etmek için kullanılır. İçerik, yayımlanması için seçtiğiniz platforma gönderilir;
+          bağlantı bilgileri satılmaz ve reklam amacıyla kullanılmaz. Her paylaşım için içerik, hesap, sonuç ve
+          platform gönderi kimliği kaydedilir.
+        </p>
+        <p>
+          <strong>Social Studio çalışma alanları.</strong> Social Studio&apos;da hazırladığınız içerik, yüklediğiniz
+          medya ve bağladığınız hesaplar yalnız çalışma alanınızın üyelerine görünür. Destek veya güvenlik için
+          yetkili {siteName} yöneticileri de erişebilir.
+        </p>
+        <p>
+          <strong>Yapay zekâ.</strong> {siteName} haber üretiminde yapay zekâ hizmetleri kullanır. Müşteri çalışma
+          alanlarında mesaj ve yorumların yapay zekâ hizmetlerine gönderilmesi varsayılan olarak kapalıdır.
+          {' '}{siteName}&apos;in kendi hesaplarında bir editör yanıt taslağı isterse mesaj veya yorum metni, e-posta ve
+          telefon gibi bilgiler maskelendikten sonra yapay zekâ hizmetine gönderilir.
         </p>
         <p>
           Bağlantıyı kaldırma ve verilerin silinmesi için{' '}
@@ -173,7 +186,10 @@ export default function GizlilikPage() {
             <strong>Firebase / Google LLC</strong> — kimlik doğrulama ve veritabanı
           </li>
           <li>
-            <strong>Vercel Inc.</strong> — hosting ve performans izleme
+            <strong>Hetzner Online GmbH</strong> — uygulama sunucusu
+          </li>
+          <li>
+            <strong>Cloudflare, Inc.</strong> — ağ güvenliği ve içerik dağıtımı
           </li>
           <li>
             <strong>Meta Platforms (Instagram, Facebook, Threads)</strong> — yalnız hesabınızı bağlarsanız, seçtiğiniz içeriğin yayımlanması —{' '}
@@ -190,6 +206,40 @@ export default function GizlilikPage() {
           </a>{' '}
           ziyaret edebilirsiniz.
         </p>
+
+        <h2 id="english" lang="en">Privacy of connected social accounts (English)</h2>
+        <div lang="en" className="space-y-4">
+          <p>
+            <strong>Connecting accounts.</strong> You connect a Facebook Page, Instagram professional account or Threads
+            profile on the platform&apos;s own official login screen. {siteName} never sees or stores your password. We store
+            the account or Page ID, display name, username, the permissions you granted, token expiry and the encrypted
+            access token. The token is used only on our servers.
+          </p>
+          <p>
+            <strong>Purpose.</strong> We use this data only to show the connected account, to publish, edit or delete the
+            content you prepare on your instruction, to confirm that a post is live and to check the health of the
+            connection. Content is sent to the platform you select. We do not sell connection data or use it for advertising.
+          </p>
+          <p>
+            <strong>Workspaces.</strong> Your content, media and connected accounts are visible only to members of your
+            workspace, and to authorised {siteName} administrators for support or security.
+          </p>
+          <p>
+            <strong>Artificial intelligence.</strong> In customer workspaces, sending messages or comments to AI services is
+            off by default.
+          </p>
+          <p>
+            <strong>Service providers.</strong> Google Firebase (sign-in, database and files), Hetzner (application server),
+            Cloudflare (network security and delivery) and the platforms you connect.
+          </p>
+          <p>
+            <strong>Retention and deletion.</strong> The access token is kept while the account is connected and is deleted
+            when you disconnect it. Records of published posts are kept to prevent duplicates and for audit. See{' '}
+            <a href="/sosyal-hesap-veri-silme#english" className="text-[rgb(var(--color-brand))] underline">data deletion</a>{' '}
+            or write to{' '}
+            <a href="mailto:bilgi@nahaber.com" className="text-[rgb(var(--color-brand))] underline">bilgi@nahaber.com</a>.
+          </p>
+        </div>
       </div>
     </NewspaperEditorialPage>
   )

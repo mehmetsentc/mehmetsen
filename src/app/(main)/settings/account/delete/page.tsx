@@ -115,8 +115,9 @@ export default function DeleteAccountPage() {
             <h2 className="text-base font-black text-red-300">Bu işlem geri alınamaz</h2>
           </div>
           <p className="text-sm leading-relaxed text-red-200/90">
-            Hesabınızı sildiğinizde profiliniz, beğenileriniz, kayıtlı haberleriniz ve
-            yorumlarınız ile ilişkili tüm kişisel verileriniz kalıcı olarak silinir. Bu
+            Hesabınızı sildiğinizde profil bilgileriniz ve giriş hesabınız kalıcı olarak silinir.
+            Bağlı sosyal medya hesaplarınız varsa önce bağlantılarını kaldırın; hesap silmek
+            bu bağlantıları kendiliğinden kaldırmaz. Bu
             işlemi geri alamayız ve aynı kullanıcı adıyla yeniden kayıt olmanız mümkün
             olmayabilir.
           </p>
