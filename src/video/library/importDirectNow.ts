@@ -3,10 +3,11 @@ import { parseBulkVideoUrls } from '@/video/library/parseBulkUrls'
 import type { VideoLibraryRepository } from '@/video/library/types'
 import { enqueueDownloadJob } from '@/video/importer/enqueue'
 import { resolveImportSource } from '@/video/importer/resolveSource'
-import { processOneImportJob } from '@/video/importer/worker'
+import { processImportJobById, type ImportWorkerDeps } from '@/video/importer/worker'
 import type { VideoImportStore } from '@/video/importer/types'
 import type { StorageProvider } from '@/lib/storage/types'
 import type { VideoLibraryItem } from '@/video/domain/types'
+import type { VideoImportJob } from '@/video/storage/jobs'
 
 const SKIP_CODES = new Set([
   'PLATFORM_METADATA_ONLY',
@@ -25,12 +26,23 @@ export function pickDirectImportUrls(
     .map((row) => row.originalUrl)
 }
 
+/** İşi başlatan kişi. Eski işlerde kayıtlı değildir; o zaman kaydı ekleyen kişi sayılır. */
+function jobOwner(job: VideoImportJob, item: VideoLibraryItem): string | null {
+  return typeof job.payload.requestedBy === 'string' ? job.payload.requestedBy : item.createdBy
+}
+
+/**
+ * Adresi kaydeder ve YALNIZ bu isteğin kendi indirme işini hemen yürütür.
+ * Kuyruktaki başka işler alınmaz; aynı video için başkasının bekleyen işi varsa ona da dokunulmaz.
+ * Hak durumu değiştirilmez: bir adresin indirilebilmesi, videonun bize ait olduğunu göstermez.
+ */
 export async function importDirectNow(input: {
   url: string
   createdBy: string
   repository: VideoLibraryRepository
   store: VideoImportStore
   storage: Pick<StorageProvider, 'upload' | 'exists'>
+  download?: ImportWorkerDeps['download']
 }): Promise<{
   outcome: 'SUCCEEDED' | 'ALREADY_IMPORTED' | 'FAILED' | 'REQUEUED' | 'IDLE'
   item: VideoLibraryItem | null
@@ -43,34 +55,23 @@ export async function importDirectNow(input: {
     throw new Error(source.code)
   }
 
-  const queued = await enqueueDownloadJob(registered.item.id, input.store)
+  const queued = await enqueueDownloadJob(registered.item.id, input.store, input.createdBy)
   if (queued.outcome === 'ALREADY_IMPORTED') {
-    const owned = await input.store.updateItem(queued.item.id, {
-      rightsStatus: 'OWNED',
-      updatedAt: new Date(),
-    })
-    return { outcome: 'ALREADY_IMPORTED', item: owned, jobId: null }
+    return { outcome: 'ALREADY_IMPORTED', item: queued.item, jobId: null }
+  }
+  if (jobOwner(queued.job, queued.item) !== input.createdBy) {
+    return { outcome: 'IDLE', item: queued.item, jobId: null, code: 'JOB_OWNED_BY_OTHER' }
   }
 
-  const tick = await processOneImportJob({
-    store: input.store,
-    storage: input.storage,
-    workerId: 'vl-owned-direct',
-  })
-
+  const tick = await processImportJobById(
+    { store: input.store, storage: input.storage, workerId: 'vl-owned-direct', download: input.download },
+    queued.job.id
+  )
+  const item = await input.store.findItemById(registered.item.id)
   if (tick.outcome === 'IDLE') {
-    return { outcome: 'IDLE', item: registered.item, jobId: 'job' in queued ? queued.job.id : null }
+    // Aynı iş o anda başka bir istekte çalışıyor ya da yeniden deneme süresi dolmadı.
+    return { outcome: 'IDLE', item, jobId: queued.job.id, code: 'JOB_IN_PROGRESS' }
   }
-
-  const item = await input.store.findItemById(tick.itemId)
-  if (tick.outcome === 'SUCCEEDED' && item) {
-    const owned = await input.store.updateItem(item.id, {
-      rightsStatus: 'OWNED',
-      updatedAt: new Date(),
-    })
-    return { outcome: 'SUCCEEDED', item: owned, jobId: tick.jobId }
-  }
-
   return {
     outcome: tick.outcome,
     item,

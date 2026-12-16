@@ -362,7 +362,9 @@ export function VideoLibraryAdminClient() {
       const body = (await res.json()) as { outcome?: string; error?: string; code?: string }
       if (!res.ok) throw new Error(body.error || body.code || 'Doğrudan import başarısız')
       if (body.outcome === 'ALREADY_IMPORTED') toast('Bu video zaten R2’de')
-      else if (body.outcome === 'SUCCEEDED') toast.success('Dosya kütüphaneye alındı')
+      else if (body.outcome === 'SUCCEEDED') toast.success('Dosya kütüphaneye alındı. Yayın hakkı henüz onaylı değil.')
+      else if (body.code === 'JOB_OWNED_BY_OTHER') toast('Bu video başka bir kullanıcının indirme sırasında')
+      else if (body.code === 'JOB_IN_PROGRESS') toast('Bu videonun indirmesi zaten sürüyor')
       else throw new Error(body.code || 'Doğrudan import başarısız')
       setTab('library')
       void load()

@@ -23,7 +23,7 @@ export async function PATCH(request: Request, { params }: Ctx) {
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null
   if (!body || typeof body !== 'object' || Array.isArray(body)) return json({ error: 'Gövde geçersiz', code: 'invalid' }, 400)
   const r = await patchAd(auth.ctx.uid, (await params).id, body, Date.now())
-  if (!r.ok) return json({ error: r.error, code: r.code }, r.status)
+  if (!r.ok) return json({ error: r.error, code: r.code, ...(r.rev !== undefined ? { rev: r.rev } : {}) }, r.status)
   return json({ ad: r.value })
 }
 

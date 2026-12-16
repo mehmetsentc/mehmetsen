@@ -17,7 +17,7 @@ import { reelsCall } from '@/components/admin/social/reelsApi'
 import { VideoEditor, type EditorStart } from './VideoEditor'
 import { ReelsStudio } from '@/components/admin/social/ReelsStudio'
 import { VideoCutHome } from './VideoCutEditor'
-import { KurguEditor, KURGU_API } from './KurguEditor'
+import { KurguEditor, KURGU_API, type NewEditDraft } from './KurguEditor'
 import { KurguHome } from './KurguHome'
 import { ScoreStudio } from './ScoreStudio'
 import { CMSHeader } from '@/components/admin/CMSHeader'
@@ -49,7 +49,7 @@ export function VideoCenter() {
   const [src, setSrc] = useState<'news' | 'text'>('news')
   const [presetNews, setPresetNews] = useState<string | null>(null)
   const [editNews, setEditNews] = useState<string | null>(null)
-  const [kurgu, setKurgu] = useState<{ id: string; media?: 'device' | 'library' } | null>(null)
+  const [kurgu, setKurgu] = useState<{ id: string; media?: 'device' | 'library'; isNew?: NewEditDraft } | null>(null)
   const legacyHub = params.get('eski') === '1'
 
   // deep links: ?news=<id> (Haberler listesi) · ?p=<projectId> · ?start=news|text
@@ -98,7 +98,7 @@ export function VideoCenter() {
     router.replace('/admin/video')
   }
 
-  if (kurgu) return <KurguEditor key={kurgu.id} projectId={kurgu.id} initialMedia={kurgu.media} onExit={() => (setKurgu(null), setView('hub'), router.replace('/admin/video'))} />
+  if (kurgu) return <KurguEditor key={kurgu.id} projectId={kurgu.id} initialMedia={kurgu.media} isNew={kurgu.isNew} onCreated={() => router.replace(`/admin/video?e=${kurgu.id}`)} onExit={() => (setKurgu(null), setView('hub'), router.replace('/admin/video'))} />
   if (editor) return <VideoEditor start={editor} onExit={exitEditor} />
   if (view === 'skor') return <ScoreStudio onBack={() => setView('hub')} />
   if (view === 'cut') return <VideoCutHome initialNewsId={editNews} onBack={() => (setEditNews(null), setView('hub'))} />
@@ -114,7 +114,10 @@ export function VideoCenter() {
       <>
         <CMSHeader title="Medya Merkezi" subtitle="Haberden, metinden veya kendi videonuzdan sosyal medyaya hazır video" />
         <KurguHome
-        onOpenEdit={(id, opts) => (setKurgu({ id, media: opts?.media }), router.replace(`/admin/video?e=${id}`))}
+        onOpenEdit={(id, opts) => {
+          setKurgu({ id, media: opts?.media, isNew: opts?.isNew })
+          if (!opts?.isNew) router.replace(`/admin/video?e=${id}`)
+        }}
         onOpenStory={(id) => setEditor({ kind: 'project', id })}
           onStart={(s) => (s === 'digest' || s === 'skor' ? setView(s) : (setSrc(s), setView('start')))}
         />

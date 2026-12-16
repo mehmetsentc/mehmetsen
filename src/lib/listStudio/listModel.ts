@@ -8,6 +8,7 @@
  * Çıktıda NaHaber logosu / yazısı / kapanışı YOKTUR; kapanışta yayıncının (sayfanın) kartı vardır.
  * Seslendirme: Gemini TTS (ücretli, ortak aylık ses bütçesi). Anons metinleri ücretsiz şablonla yazılır.
  */
+import type { EditRev } from '@/lib/drafts/editRev'
 import { EMPTY_RENDER, FILTERS, TRANSITIONS, newItemId, timeline, type Aspect, type EditAsset, type EditProject, type FilterPreset, type RenderState, type TextItem, type Transition, type VideoClip, type AudioItem } from '@/lib/edit/editProject'
 import { AD_TEXT_STYLES, AD_VOICES, AD_VOICE_IDS, type AdOverlay, type AdTextStyle, type AdVoiceId } from '@/lib/adStudio/adModel'
 import { MUSIC_PRESETS, TRANSITION_MS, voiceHoldMs, type MusicPreset } from '@/lib/edit/editProject'
@@ -300,6 +301,8 @@ export interface ListProject {
   cards: CardsState
   segments: Record<string, SegmentRender>
   render: RenderState
+  /** kullanıcı düzenlemesinin sürümü (lib/drafts/editRev) */
+  edit?: EditRev
   createdBy: string
   createdAt: number
   updatedAt: number

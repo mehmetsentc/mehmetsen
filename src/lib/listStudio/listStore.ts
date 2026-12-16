@@ -8,6 +8,8 @@ import 'server-only'
 import { randomBytes } from 'node:crypto'
 import { getAdminFirestore, getAdminStorage } from '@/lib/firebase/admin'
 import { writeSocialAudit } from '@/lib/social/accounts/audit'
+import { checkGuard, EDIT_CONFLICT, EDIT_CONFLICT_MESSAGE, revOf, splitGuard } from '@/lib/drafts/editRev'
+import { applyRev } from '@/lib/drafts/sameContent'
 import { EMPTY_RENDER, type RenderState } from '@/lib/edit/editProject'
 import { probeSize } from '@/lib/adStudio/adModel'
 import { importLinkMedia, LinkMediaError } from './linkMedia'
@@ -44,7 +46,7 @@ import {
 const BUCKET = process.env.FIREBASE_STORAGE_BUCKET ?? `${process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID}.firebasestorage.app`
 const col = () => getAdminFirestore().collection(LIST_PROJECTS)
 const publicUrl = (name: string) => `https://storage.googleapis.com/${BUCKET}/${name}`
-export type StoreResult<T> = { ok: true; value: T } | { ok: false; status: number; code: string; error: string }
+export type StoreResult<T> = { ok: true; value: T } | { ok: false; status: number; code: string; error: string; rev?: number }
 const fail = (status: number, code: string, error: string): { ok: false; status: number; code: string; error: string } => ({ ok: false, status, code, error })
 
 type ListAction = 'lists.project.save' | 'lists.project.delete' | 'lists.voice' | 'lists.render' | 'lists.share'
@@ -71,14 +73,15 @@ export async function createList(uid: string, raw: Record<string, unknown>, now:
   const studio: Studio = isOneOf(STUDIOS, raw.studio) ? raw.studio : 'muzik'
   const type = isOneOf(LIST_TYPES, raw.listType) && studioOf(raw.listType) === studio ? raw.listType : studio === 'teknoloji' ? 'tek-telefon' : 'pop'
   const count = typeof raw.count === 'number' && Number.isFinite(raw.count) ? Math.max(1, Math.min(LIST_LIMITS.items, Math.round(raw.count))) : LIST_TYPE_INFO[type].count
-  const id = `ls${randomBytes(9).toString('base64url').replace(/[^A-Za-z0-9]/g, '').padEnd(12, '0').slice(0, 14)}`
+  const id = typeof raw.id === 'string' && LIST_ID_RE.test(raw.id) ? raw.id : `ls${randomBytes(9).toString('base64url').replace(/[^A-Za-z0-9]/g, '').padEnd(12, '0').slice(0, 14)}`
   if (studio === 'etkinlik' && typeof raw.copyOf !== 'string') return fail(400, 'invalid', 'Etkinlik videosu Etkinlik Masası\'ndan etkinlik seçilerek kurulur')
   let list = defaultList(id, uid, now, type, count)
   // «geçen haftanın listesini kopyala»: sıralar, klipler ve görünüm kopyalanır; ses ve render yeniden
   if (typeof raw.copyOf === 'string') {
     const src = await getList(raw.copyOf)
     if (!src) return fail(404, 'not_found', 'Kopyalanacak liste bulunamadı')
-    list = { ...src, id, title: `${src.title} (kopya)`, segments: {}, render: { ...EMPTY_RENDER }, createdBy: uid, createdAt: now, updatedAt: now, items: src.items.map((x) => ({ ...x, change: 'none' as const, prevRank: src.items.indexOf(x) + 1 })) }
+    const { edit: _edit, ...base } = src
+    list = { ...base, id, title: `${src.title} (kopya)`, segments: {}, render: { ...EMPTY_RENDER }, createdBy: uid, createdAt: now, updatedAt: now, items: src.items.map((x) => ({ ...x, change: 'none' as const, prevRank: src.items.indexOf(x) + 1 })) }
   } else if (typeof raw.fromNewsId === 'string') {
     if (studio !== 'teknoloji') return fail(400, 'invalid', 'Haberden proje yalnız Teknoloji Stüdyosu\'nda')
     const draft = await newsDraft(raw.fromNewsId)
@@ -89,7 +92,16 @@ export async function createList(uid: string, raw: Record<string, unknown>, now:
     const p = applyListPatch(list, { title: raw.title }, now)
     if (p.ok) list = p.value
   }
-  await col().doc(id).set(list)
+  // kimliği istemci verdiyse tekrarlanan istek (çift tıklama, yolda kalan cevap) ikinci liste açmaz
+  const ref = col().doc(id)
+  const fresh = list
+  const prev = await getAdminFirestore().runTransaction(async (tx) => {
+    const s = await tx.get(ref)
+    if (s.exists) return withListDefaults({ ...(s.data() as ListProject), id })
+    tx.set(ref, fresh)
+    return null
+  })
+  if (prev) return prev.createdBy === uid ? { ok: true, value: prev } : fail(409, 'id_taken', 'Liste kimliği kullanımda')
   await listAudit(uid, 'lists.project.save', list, { what: raw.copyOf ? 'copy' : raw.fromNewsId ? 'from_news' : 'create', count: list.items.length, studio })
   return { ok: true, value: list }
 }
@@ -102,21 +114,27 @@ export const newListId = () => `ls${randomBytes(9).toString('base64url').replace
 
 export async function patchList(uid: string, id: string, raw: Record<string, unknown>, now: number): Promise<StoreResult<ListProject>> {
   if (!LIST_ID_RE.test(id)) return fail(404, 'not_found', 'Liste bulunamadı')
+  const { guard, fields } = splitGuard(raw)
   const ref = col().doc(id)
   try {
     const l = await getAdminFirestore().runTransaction(async (tx) => {
       const s = await tx.get(ref)
       if (!s.exists) throw Object.assign(new Error('Liste bulunamadı'), { code: 'not_found', status: 404 })
-      const r = applyListPatch(withListDefaults({ ...(s.data() as ListProject), id }), raw, now)
+      const cur = withListDefaults({ ...(s.data() as ListProject), id })
+      const g = checkGuard(cur.edit, guard)
+      if (g === 'conflict') throw Object.assign(new Error(EDIT_CONFLICT_MESSAGE), { code: EDIT_CONFLICT, status: 409, rev: revOf(cur) })
+      if (g === 'stale') return cur
+      const r = applyListPatch(cur, fields, now)
       if (!r.ok) throw Object.assign(new Error(r.error), { code: 'invalid', status: 400 })
-      tx.set(ref, r.value)
-      return r.value
+      const next = applyRev<ListProject>(cur, r.value, guard)
+      if (next !== cur) tx.set(ref, next)
+      return next
     })
-    await listAudit(uid, 'lists.project.save', l, { what: 'patch', fields: Object.keys(raw).slice(0, 20) })
+    await listAudit(uid, 'lists.project.save', l, { what: 'patch', fields: Object.keys(fields).slice(0, 20) })
     return { ok: true, value: l }
   } catch (err) {
-    const e = err as { message?: string; code?: string; status?: number }
-    if (e.status) return fail(e.status, e.code ?? 'error', e.message ?? 'Hata')
+    const e = err as { message?: string; code?: string; status?: number; rev?: number }
+    if (e.status) return { ...fail(e.status, e.code ?? 'error', e.message ?? 'Hata'), ...(e.rev !== undefined ? { rev: e.rev } : {}) }
     throw err
   }
 }

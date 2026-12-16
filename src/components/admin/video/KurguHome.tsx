@@ -8,14 +8,15 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ArrowRight, Calendar, Cpu, FileText, Film, FolderOpen, ListOrdered, ListVideo, Loader2, Megaphone, Newspaper, Plus, Scissors, Shapes, Sparkles, Upload, UserRound, Zap, LayoutGrid, LayoutTemplate, Trophy } from 'lucide-react'
+import { ArrowRight, Calendar, Cpu, FileText, Film, FolderOpen, ListOrdered, ListVideo, Megaphone, Newspaper, Plus, Scissors, Shapes, Sparkles, Upload, UserRound, Zap, LayoutGrid, LayoutTemplate, Trophy } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { cn } from '@/lib/utils'
 import { reelsCall } from '@/components/admin/social/reelsApi'
 import { ASPECT_LABEL, CLOSING_MS, renderKeyFor, timeline, type Aspect, type EditProject } from '@/lib/edit/editProject'
 import { renderKeyFor as storyKeyFor, type StoryProject } from '@/lib/story/storyProject'
 import { EMPTY_FOLDERS, applyFolderOp, colorOf, normalizeFolderState, projectKey, type FolderOp, type FolderState } from '@/lib/media/projectFolders'
-import { KURGU_API } from './KurguEditor'
+import { newDraftId } from '@/lib/drafts/editRev'
+import { KURGU_API, type NewEditDraft } from './KurguEditor'
 import { TemplateGallerySection } from './TemplateGallerySection'
 import { ProjectLibrary, STATUS_LABEL, fmtMs, type ProjectRow } from './ProjectLibrary'
 import { ReelsStudio } from '@/components/admin/social/ReelsStudio'
@@ -32,11 +33,10 @@ const isTab = (v: string | null): v is Tab => !!v && TABS.some(([id]) => id === 
 const STORY_API = '/api/admin/social/story-projects'
 const FOLDER_API = '/api/admin/video/folders'
 
-export function KurguHome(props: { onOpenEdit: (id: string, opts?: { media?: 'device' | 'library' }) => void; onOpenStory: (id: string) => void; onStart: (s: Start) => void }) {
+export function KurguHome(props: { onOpenEdit: (id: string, opts?: { media?: 'device' | 'library'; isNew?: NewEditDraft }) => void; onOpenStory: (id: string) => void; onStart: (s: Start) => void }) {
   const [edits, setEdits] = useState<EditProject[] | null>(null)
   const [stories, setStories] = useState<StoryProject[] | null>(null)
   const [folders, setFolders] = useState<FolderState>(EMPTY_FOLDERS)
-  const [creating, setCreating] = useState<string | null>(null)
   /**
    * SEKMELER (?sekme=projeler|sablonlar|reels). Ziyaret edilen sekme bir kez açılır ve gizli tutulur:
    * geri dönünce yeniden yüklenmez, içindeki seçim/arama korunur; her sekmenin kaydırma yeri ayrı saklanır.
@@ -90,12 +90,10 @@ export function KurguHome(props: { onOpenEdit: (id: string, opts?: { media?: 'de
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const create = async (aspect: Aspect, media?: 'device' | 'library') => {
-    setCreating(aspect + (media ?? ''))
-    const r = await reelsCall<{ project: EditProject }>('POST', KURGU_API, { aspect, title: media === 'device' ? 'Kendi videom' : undefined })
-    setCreating(null)
-    if (!r.ok) return void toast.error(r.error)
-    props.onOpenEdit(r.data.project.id, media ? { media } : undefined)
+  /** Kayıt burada açılmaz: editör, ilk medya ya da metin eklenince projeyi oluşturur (boş taslak kalmaz). */
+  const create = (aspect: Aspect, media?: 'device' | 'library') => {
+    const title = media === 'device' ? 'Kendi videom' : `Proje ${new Date().toLocaleDateString('tr-TR')}`
+    props.onOpenEdit(newDraftId('ep'), { media, isNew: { aspect, title } })
   }
 
   /** Kurgu ve AI video projeleri birlikte silinir; haberde kullanılan Kurgu projesi sunucuda reddedilir. */
@@ -210,13 +208,12 @@ export function KurguHome(props: { onOpenEdit: (id: string, opts?: { media?: 'de
                 <p className="mt-1 max-w-[34ch] text-[12px] opacity-90 max-sm:hidden">Medya, ses galerisi, metin, çıkartma, efekt, şablon ve YZ avatar — hepsi tek editörde, üst araç çubuğunda.</p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <button type="button" disabled={!!creating} onClick={() => create('9:16')} className="flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-[13px] font-bold text-sky-700 shadow hover:bg-sky-50 disabled:opacity-50">
-                  {creating === '9:16' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Yeni proje · 9:16
+                <button type="button" onClick={() => create('9:16')} className="flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-[13px] font-bold text-sky-700 shadow hover:bg-sky-50 disabled:opacity-50">
+                  <Plus className="h-4 w-4" /> Yeni proje · 9:16
                 </button>
                 {(['16:9', '1:1', '4:5'] as const).map((a) => (
-                  <button key={a} type="button" disabled={!!creating} onClick={() => create(a)} className="flex items-center gap-1.5 rounded-lg bg-white/15 px-2.5 py-2 text-[12px] font-semibold hover:bg-white/25 disabled:opacity-50">
+                  <button key={a} type="button" onClick={() => create(a)} className="flex items-center gap-1.5 rounded-lg bg-white/15 px-2.5 py-2 text-[12px] font-semibold hover:bg-white/25 disabled:opacity-50">
                     {ASPECT_LABEL[a]}
-                    {creating === a ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
                   </button>
                 ))}
               </div>
@@ -251,7 +248,7 @@ export function KurguHome(props: { onOpenEdit: (id: string, opts?: { media?: 'de
                 return 'href' in x ? (
                   <Link key={x.t} href={x.href} prefetch={false} className={cn(card, 'p-3 max-sm:items-center max-sm:px-1 max-sm:py-2.5')}>{inner}</Link>
                 ) : (
-                  <button key={x.t} type="button" disabled={!!creating} onClick={x.on} className={cn(card, 'p-3 max-sm:items-center max-sm:px-1 max-sm:py-2.5')}>{inner}</button>
+                  <button key={x.t} type="button" onClick={x.on} className={cn(card, 'p-3 max-sm:items-center max-sm:px-1 max-sm:py-2.5')}>{inner}</button>
                 )
               })}
             </div>

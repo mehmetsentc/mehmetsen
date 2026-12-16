@@ -6,6 +6,7 @@
  * (bkz. editRender.ts); tarayıcı yalnız yaklaşık önizleme yapar.
  */
 
+import type { EditRev } from '@/lib/drafts/editRev'
 import { isStickerId } from './stickers'
 import { isTextPresetId } from './textPresets'
 import { isVideoEffectId } from './videoEffects'
@@ -143,6 +144,8 @@ export interface EditProject {
   newsVideo: boolean
   newsApplied: { url: string; at: number; by: string } | null
   render: RenderState
+  /** kullanıcı düzenlemesinin sürümü (lib/drafts/editRev) */
+  edit?: EditRev
   createdBy: string
   createdAt: number
   updatedAt: number

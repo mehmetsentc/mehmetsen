@@ -15,6 +15,8 @@ const SAFE_ERROR: Record<string, string> = {
   NOT_DIRECT_MEDIA: 'Yalnızca doğrudan video dosyası indirilebilir.',
   INVALID_URL: 'Geçersiz indirme adresi.',
   INVALID_PROTOCOL: 'Yalnızca HTTP/HTTPS adresler indirilebilir.',
+  URL_CREDENTIALS: 'Adres kullanıcı bilgisi içeremez.',
+  BLOCKED_PORT: 'Bu bağlantı noktası kabul edilmiyor.',
   BLOCKED_HOST: 'Bu adres güvenlik nedeniyle reddedildi.',
   PRIVATE_IP: 'Özel ağ adresleri indirilemez.',
   FILE_TOO_LARGE: 'Dosya boyutu limiti aşıldı.',
@@ -54,7 +56,23 @@ export async function processOneImportJob(deps: ImportWorkerDeps): Promise<Impor
     leaseMs: deps.leaseMs ?? LEASE_MS,
   })
   if (!job) return { outcome: 'IDLE' }
+  return runClaimedJob(deps, job, now)
+}
 
+/** Yalnız verilen işi yürütür; kuyruktaki başka bir işe dokunmaz. */
+export async function processImportJobById(deps: ImportWorkerDeps, jobId: string): Promise<ImportTickResult> {
+  const now = deps.now ?? new Date()
+  const job = await deps.store.claimDownloadJobById({
+    jobId,
+    workerId: deps.workerId ?? `vlw_${now.getTime()}`,
+    now,
+    leaseMs: deps.leaseMs ?? LEASE_MS,
+  })
+  if (!job) return { outcome: 'IDLE' }
+  return runClaimedJob(deps, job, now)
+}
+
+async function runClaimedJob(deps: ImportWorkerDeps, job: VideoImportJob, now: Date): Promise<ImportTickResult> {
   const item = await deps.store.findItemById(job.itemId)
   if (!item) {
     await failJob(deps.store, job, 'NOT_FOUND', now, deps.maxAttempts ?? MAX_ATTEMPTS)
@@ -89,7 +107,7 @@ export async function processOneImportJob(deps: ImportWorkerDeps): Promise<Impor
         originalStorageKey: existing.originalStorageKey,
         mimeType: existing.mimeType ?? downloaded.mimeType,
         fileSizeBytes: existing.fileSizeBytes ?? downloaded.fileSizeBytes,
-        contentHash: downloaded.contentHash,
+        // contentHash yazılmaz: tabloda benzersizdir ve asıl kayda aittir; yazmak bu yolu hep hataya düşürüyordu.
         importedAt: now,
         importErrorCode: null,
         importErrorMessage: null,

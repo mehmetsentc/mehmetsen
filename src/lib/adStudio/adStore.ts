@@ -6,6 +6,8 @@ import 'server-only'
 import { randomBytes } from 'node:crypto'
 import { getAdminFirestore, getAdminStorage } from '@/lib/firebase/admin'
 import { writeSocialAudit } from '@/lib/social/accounts/audit'
+import { checkGuard, EDIT_CONFLICT, EDIT_CONFLICT_MESSAGE, revOf, serverRev, splitGuard } from '@/lib/drafts/editRev'
+import { applyRev } from '@/lib/drafts/sameContent'
 import { newItemId } from '@/lib/edit/editProject'
 import { EMPTY_RENDER, type RenderState } from '@/lib/edit/editProject'
 import {
@@ -32,7 +34,7 @@ import { alignScenes, analyzeVoice, type VoiceTiming } from './adAlign'
 const BUCKET = process.env.FIREBASE_STORAGE_BUCKET ?? `${process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID}.firebasestorage.app`
 const col = () => getAdminFirestore().collection(AD_PROJECTS)
 export const AD_ID_RE = /^ad[A-Za-z0-9]{10,30}$/
-export type StoreResult<T> = { ok: true; value: T } | { ok: false; status: number; code: string; error: string }
+export type StoreResult<T> = { ok: true; value: T } | { ok: false; status: number; code: string; error: string; rev?: number }
 const fail = (status: number, code: string, error: string): { ok: false; status: number; code: string; error: string } => ({ ok: false, status, code, error })
 
 async function audit(uid: string, action: 'ads.project.save' | 'ads.project.delete' | 'ads.voice' | 'ads.render', ad: Pick<AdProject, 'id' | 'kind' | 'look'>, meta: Record<string, unknown> = {}) {
@@ -52,33 +54,47 @@ export async function getAd(id: string): Promise<AdProject | null> {
 
 export async function createAd(uid: string, raw: Record<string, unknown>, now: number): Promise<StoreResult<AdProject>> {
   const kind = isOneOf(AD_KINDS, raw.kind) ? raw.kind : 'firma'
-  const id = `ad${randomBytes(9).toString('base64url').replace(/[^A-Za-z0-9]/g, '').padEnd(12, '0').slice(0, 14)}`
+  const id = typeof raw.id === 'string' && AD_ID_RE.test(raw.id) ? raw.id : `ad${randomBytes(9).toString('base64url').replace(/[^A-Za-z0-9]/g, '').padEnd(12, '0').slice(0, 14)}`
   let ad = defaultAd(id, uid, now, kind)
   const p = applyAdPatch(ad, { title: raw.title ?? 'Yeni reklam', script: raw.script ?? '' }, now)
   if (p.ok) ad = p.value
-  await col().doc(id).set(ad)
+  // kimliği istemci verdiyse tekrarlanan istek (çift tıklama, yolda kalan cevap) ikinci reklam açmaz
+  const ref = col().doc(id)
+  const fresh = ad
+  const prev = await getAdminFirestore().runTransaction(async (tx) => {
+    const s = await tx.get(ref)
+    if (s.exists) return withAdDefaults({ ...(s.data() as AdProject), id })
+    tx.set(ref, fresh)
+    return null
+  })
+  if (prev) return prev.createdBy === uid ? { ok: true, value: prev } : fail(409, 'id_taken', 'Reklam kimliği kullanımda')
   await audit(uid, 'ads.project.save', ad, { what: 'create' })
   return { ok: true, value: ad }
 }
 
 export async function patchAd(uid: string, id: string, raw: Record<string, unknown>, now: number): Promise<StoreResult<AdProject>> {
   if (!AD_ID_RE.test(id)) return fail(404, 'not_found', 'Reklam bulunamadı')
+  const { guard, fields } = splitGuard(raw)
   const ref = col().doc(id)
   try {
     const ad = await getAdminFirestore().runTransaction(async (tx) => {
       const s = await tx.get(ref)
       if (!s.exists) throw Object.assign(new Error('Reklam bulunamadı'), { code: 'not_found', status: 404 })
       const cur = withAdDefaults({ ...(s.data() as AdProject), id })
-      const r = applyAdPatch(cur, raw, now)
+      const g = checkGuard(cur.edit, guard)
+      if (g === 'conflict') throw Object.assign(new Error(EDIT_CONFLICT_MESSAGE), { code: EDIT_CONFLICT, status: 409, rev: revOf(cur) })
+      if (g === 'stale') return cur
+      const r = applyAdPatch(cur, fields, now)
       if (!r.ok) throw Object.assign(new Error(r.error), { code: 'invalid', status: 400 })
-      tx.set(ref, r.value)
-      return r.value
+      const next = applyRev<AdProject>(cur, r.value, guard)
+      if (next !== cur) tx.set(ref, next)
+      return next
     })
-    await audit(uid, 'ads.project.save', ad, { what: 'patch', fields: Object.keys(raw).slice(0, 20) })
+    await audit(uid, 'ads.project.save', ad, { what: 'patch', fields: Object.keys(fields).slice(0, 20) })
     return { ok: true, value: ad }
   } catch (err) {
-    const e = err as { message?: string; code?: string; status?: number }
-    if (e.status) return fail(e.status, e.code ?? 'error', e.message ?? 'Hata')
+    const e = err as { message?: string; code?: string; status?: number; rev?: number }
+    if (e.status) return { ...fail(e.status, e.code ?? 'error', e.message ?? 'Hata'), ...(e.rev !== undefined ? { rev: e.rev } : {}) }
     throw err
   }
 }
@@ -134,11 +150,13 @@ export async function addAdMedia(uid: string, id: string, raw: Record<string, un
   const ad = await getAd(id)
   if (!ad) return fail(404, 'not_found', 'Reklam bulunamadı')
   if (!ownAdUploadUrl(raw.url, uid, id)) return fail(400, 'invalid_url', 'Yüklenen dosyanın yeri geçersiz')
+  // medya dizisini eski haliyle tutan başka pencere, eklenen dosyayı sessizce silmesin
+  const { guard } = splitGuard(raw)
   const url = raw.url
   const name = typeof raw.name === 'string' ? raw.name.replace(/[^\p{L}\p{N} ._-]/gu, '').slice(0, 80) || 'Dosya' : 'Dosya'
   if (raw.role === 'logo') {
     if (!decodeURIComponent(new URL(url).pathname).includes('news-images/')) return fail(400, 'invalid_url', 'Logo bir görsel olmalı')
-    return patchAdRaw(uid, id, (cur) => ({ ...cur, logoUrl: url, updatedAt: now }), 'logo')
+    return patchAdRaw(uid, id, (cur) => ({ ...cur, logoUrl: url, edit: serverRev(cur.edit, guard), updatedAt: now }), 'logo')
   }
   if (ad.media.length >= AD_LIMITS.media) return fail(409, 'too_many', `En fazla ${AD_LIMITS.media} medya`)
   let m: AdMedia
@@ -156,7 +174,7 @@ export async function addAdMedia(uid: string, id: string, raw: Record<string, un
     id,
     (cur) => {
       if (cur.media.length >= AD_LIMITS.media) return null
-      const next = { ...cur, media: [...cur.media, m], updatedAt: now }
+      const next = { ...cur, media: [...cur.media, m], edit: serverRev(cur.edit, guard), updatedAt: now }
       // videonun kendi müziği var: bizim müziğimiz eklenmez, video sesi kapalıysa açılır
       if (m.hasAudio) return { ...next, music: 'yok' as const, videoSound: cur.videoSound === 'kapali' ? ('kisik' as const) : cur.videoSound }
       return next

@@ -14,6 +14,10 @@ import { cn } from '@/lib/utils'
 import { auth } from '@/lib/firebase/auth'
 import { storage } from '@/lib/firebase/storage'
 import { runReelJob } from '@/components/admin/social/reelsApi'
+import { DraftNotice, DraftStatusText } from '@/components/admin/drafts/DraftStatus'
+import { draftCall, useDraftSaver } from '@/components/admin/drafts/useDraftSaver'
+import type { DraftSaver, Fields } from '@/lib/drafts/draftSaver'
+import { newDraftId, revOf } from '@/lib/drafts/editRev'
 import {
   AD_ASPECTS,
   AD_KINDS,
@@ -33,6 +37,7 @@ import {
   VIDEO_SOUNDS,
   VIDEO_SOUND_LABEL,
   adRenderProblem,
+  defaultAd,
   adTotalMs,
   ribbonFor,
   splitScript,
@@ -84,7 +89,7 @@ const PALETTE = ['#ff5a1f', '#e11d48', '#facc15', '#22d3ee', '#2563eb', '#16a34a
 export function AdStudio() {
   const [ads, setAds] = useState<AdProject[] | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
-  const [creating, setCreating] = useState<AdKind | null>(null)
+  const [fresh, setFresh] = useState<NewAd | null>(null)
 
   const load = useCallback(async () => {
     const r = await call<{ ads: AdProject[] }>('GET', API)
@@ -97,24 +102,27 @@ export function AdStudio() {
     void load()
   }, [load])
 
-  const open = (id: string | null) => {
-    setOpenId(id)
+  const showInUrl = (id: string | null) => {
     const u = new URL(window.location.href)
     if (id) u.searchParams.set('reklam', id)
     else u.searchParams.delete('reklam')
     window.history.replaceState(null, '', u.toString())
+  }
+  const open = (id: string | null) => {
+    setFresh(null)
+    setOpenId(id)
+    showInUrl(id)
     if (!id) void load()
   }
 
-  const create = async (kind: AdKind) => {
-    setCreating(kind)
-    const r = await call<{ ad: AdProject }>('POST', API, { kind, title: `${AD_KIND_INFO[kind].label} — yeni` })
-    setCreating(null)
-    if (!r.ok) return toast.error(r.error)
-    open(r.data.ad.id)
+  /** Kayıt burada açılmaz: ilk medya ya da metin eklenince oluşur (boş ve mükerrer taslak kalmaz). */
+  const create = (kind: AdKind) => {
+    const at = new Date().toLocaleString('tr-TR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
+    setFresh({ kind, title: `${AD_KIND_INFO[kind].label} — ${at}` })
+    setOpenId(newDraftId('ad'))
   }
 
-  if (openId) return <AdEditor id={openId} onBack={() => open(null)} />
+  if (openId) return <AdEditor key={openId} id={openId} isNew={fresh ?? undefined} onCreated={() => showInUrl(openId)} onBack={() => open(null)} />
 
   return (
     <div className="space-y-5">
@@ -126,10 +134,10 @@ export function AdStudio() {
         <h2 className="text-base font-extrabold">Yeni reklam — türünü seçin</h2>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {AD_KINDS.map((k) => (
-            <button key={k} type="button" disabled={!!creating} onClick={() => void create(k)} className="group rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-4 text-left hover:border-orange-400 disabled:opacity-60">
+            <button key={k} type="button" onClick={() => create(k)} className="group rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-4 text-left hover:border-orange-400 disabled:opacity-60">
               <div className="flex items-center justify-between">
                 <span className="text-[15px] font-extrabold">{AD_KIND_INFO[k].label}</span>
-                {creating === k ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4 text-orange-600 opacity-0 group-hover:opacity-100" />}
+                <Plus className="h-4 w-4 text-orange-600 opacity-0 group-hover:opacity-100" />
               </div>
               <p className="mt-1 text-[13px] text-[rgb(var(--color-muted))]">{AD_KIND_INFO[k].desc}</p>
               <p className="mt-2 text-[12px] font-semibold text-orange-700">Şablon: {AD_LOOK_INFO[AD_KIND_INFO[k].look].label} · Ses: {AD_VOICES[AD_KIND_INFO[k].voice].name}</p>
@@ -166,70 +174,115 @@ export function AdStudio() {
 }
 
 // ── düzenleyici ──────────────────────────────────────────────────────────────
-function AdEditor({ id, onBack }: { id: string; onBack: () => void }) {
+type NewAd = { kind: AdKind; title: string }
+
+function AdEditor({ id, isNew, onCreated, onBack }: { id: string; isNew?: NewAd; onCreated: () => void; onBack: () => void }) {
   const [ad, setAd] = useState<AdProject | null>(null)
   const [step, setStep] = useState<Step>('video')
-  const [saving, setSaving] = useState(false)
-  const pending = useRef<Record<string, unknown>>({})
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [leaving, setLeaving] = useState(false)
+  const newRef = useRef(isNew)
+  const pending = useRef<Fields>({})
+  const saverRef = useRef<Pick<DraftSaver<AdProject>, 'reset' | 'seen'> | null>(null)
 
   useEffect(() => {
-    void call<{ ad: AdProject }>('GET', `${API}/${id}`).then((r) => (r.ok ? setAd(r.data.ad) : toast.error(r.error)))
+    const n = newRef.current
+    if (n) return setAd((cur) => cur ?? { ...defaultAd(id, '', Date.now(), n.kind), title: n.title })
+    void call<{ ad: AdProject }>('GET', `${API}/${id}`).then((r) => {
+      if (!r.ok) return void toast.error(r.error)
+      setAd(r.data.ad)
+      saverRef.current?.reset(revOf(r.data.ad))
+    })
   }, [id])
 
   /** sunucudan gelen yalnız sunucunun ürettiği alanlar alınır (yazılan metin ezilmez) */
-  const takeServer = useCallback((s: AdProject, withScenes = false) => setAd((cur) => (cur ? { ...cur, voice: s.voice, render: s.render, media: s.media, logoUrl: s.logoUrl, music: s.music, videoSound: s.videoSound, updatedAt: s.updatedAt, ...(withScenes ? { scenes: s.scenes } : {}) } : s)), [])
+  const takeServer = useCallback((s: AdProject, withScenes = false) => {
+    saverRef.current?.seen(s.edit)
+    setAd((cur) => (cur ? { ...cur, voice: s.voice, render: s.render, media: s.media, logoUrl: s.logoUrl, music: s.music, videoSound: s.videoSound, updatedAt: s.updatedAt, ...(withScenes ? { scenes: s.scenes } : {}), ...pending.current } : s))
+  }, [])
 
+  const pathOf = `${API}/${id}`
+  // bekleyen alanlar sunucu onaylayana kadar silinmez; hata olursa yeniden denenir (lib/drafts)
+  const { saver, state: save } = useDraftSaver<AdProject>(pathOf, {
+    peek: () => (Object.keys(pending.current).length ? { ...pending.current } : null),
+    saved: (sent: Fields, project) => {
+      for (const k of Object.keys(sent)) if (pending.current[k] === sent[k]) delete pending.current[k]
+      takeServer(project)
+    },
+    send: (body) => draftCall('PATCH', pathOf, body, (j) => j.ad as AdProject | undefined),
+    ...(isNew
+      ? {
+          create: async () => {
+            const r = await draftCall('POST', API, { id, kind: isNew.kind, title: isNew.title }, (j) => j.ad as AdProject | undefined)
+            if (r.ok) onCreated()
+            return r
+          },
+        }
+      : {}),
+  })
+  saverRef.current = saver
+  /** Sunucu işleminden önce: kaydeder, yeni projeyi açar. */
   const flush = useCallback(async () => {
-    if (timer.current) clearTimeout(timer.current)
-    timer.current = null
-    const body = pending.current
-    if (!Object.keys(body).length) return true
-    pending.current = {}
-    setSaving(true)
-    const r = await call<{ ad: AdProject }>('PATCH', `${API}/${id}`, body)
-    setSaving(false)
-    if (!r.ok) {
-      toast.error(r.error)
-      return false
-    }
-    takeServer(r.data.ad)
-    return true
-  }, [id, takeServer])
+    const ok = await saver.ensure()
+    if (!ok) toast.error(saver.state.error ?? 'Kaydedilemedi')
+    return ok
+  }, [saver])
 
   const patch = useCallback(
     (p: Partial<AdProject>) => {
       setAd((cur) => (cur ? { ...cur, ...p } : cur))
       Object.assign(pending.current, p)
-      if (timer.current) clearTimeout(timer.current)
-      timer.current = setTimeout(() => void flush(), 700)
+      saver.touch()
     },
-    [flush],
+    [saver],
   )
+  /** Çıkış: kaydedilemeyen iş varsa düzenleyici açık kalır ve sorulur. */
+  const leave = async () => {
+    if (await saver.flush()) onBack()
+    else setLeaving(true)
+  }
+  /** Çakışmada diğer pencerenin sürümünü açar (buradaki kaydedilmemiş değişiklik bırakılır). */
+  const loadOther = async (merged = false) => {
+    const r = await call<{ ad: AdProject }>('GET', pathOf)
+    if (!r.ok) return void toast.error(r.error)
+    if (merged && saver.hasUnsaved()) return
+    pending.current = {}
+    setAd(r.data.ad)
+    saver.reset(revOf(r.data.ad))
+    setLeaving(false)
+  }
 
   if (!ad) return <Loader2 className="h-6 w-6 animate-spin" />
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <button type="button" onClick={() => void flush().then(onBack)} className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[rgb(var(--color-border))] px-3 text-sm font-semibold">
+        <button type="button" onClick={() => void leave()} className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[rgb(var(--color-border))] px-3 text-sm font-semibold">
           <ArrowLeft className="h-4 w-4" /> Reklamlar
         </button>
         <input value={ad.title} onChange={(e) => patch({ title: e.target.value })} className="h-9 min-w-[240px] flex-1 rounded-xl border border-[rgb(var(--color-border))] bg-transparent px-3 text-[15px] font-extrabold" />
-        <span className="text-[12px] text-[rgb(var(--color-muted))]">{saving ? 'Kaydediliyor…' : 'Kaydedildi'}</span>
+        <DraftStatusText state={save} className="text-[12px]" />
         <button
           type="button"
           onClick={async () => {
             if (!window.confirm('Bu reklam projesi silinsin mi? (Üretilmiş video dosyası etkilenmez)')) return
-            const r = await call('DELETE', `${API}/${id}`)
-            if (r.ok) onBack()
-            else toast.error(r.error)
+            const r = save.created ? await call('DELETE', pathOf) : ({ ok: true } as const)
+            if (!r.ok) return void toast.error(r.error)
+            saver.close(true)
+            onBack()
           }}
           className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[rgb(var(--color-border))] px-3 text-sm font-semibold text-red-600"
         >
           <Trash2 className="h-4 w-4" /> Sil
         </button>
       </div>
+      <DraftNotice
+        state={save}
+        leaving={leaving}
+        onRetry={() => void saver.flush()}
+        onKeepMine={() => void saver.keepMine().then((ok) => (ok ? loadOther(true) : undefined))}
+        onLoadOther={() => void loadOther()}
+        onLeave={() => (saver.close(true), onBack())}
+      />
 
       <div className="flex flex-wrap gap-2">
         {STEPS.map(([k, label, Icon], i) => (
@@ -242,12 +295,12 @@ function AdEditor({ id, onBack }: { id: string; onBack: () => void }) {
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
         <section className="min-w-0 space-y-4 rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-4">
-          {step === 'video' && <VideoStep ad={ad} patch={patch} takeServer={takeServer} />}
+          {step === 'video' && <VideoStep ad={ad} patch={patch} flush={flush} stamp={saver.stamp} takeServer={takeServer} />}
           {step === 'sablon' && <TemplateStep ad={ad} patch={patch} />}
           {step === 'metin' && <TextStep ad={ad} patch={patch} flush={flush} takeServer={takeServer} />}
           {step === 'ses' && <VoiceStep ad={ad} patch={patch} flush={flush} takeServer={takeServer} />}
           {step === 'stil' && <StyleStep ad={ad} patch={patch} />}
-          {step === 'cikti' && <OutputStep ad={ad} patch={patch} flush={flush} takeServer={takeServer} />}
+          {step === 'cikti' && <OutputStep ad={ad} patch={patch} flush={flush} stamp={saver.stamp} takeServer={takeServer} />}
           <div className="flex justify-between border-t border-[rgb(var(--color-border))] pt-3">
             <button type="button" disabled={step === 'video'} onClick={() => setStep(STEPS[Math.max(0, STEPS.findIndex((s) => s[0] === step) - 1)]![0])} className="h-9 rounded-xl border border-[rgb(var(--color-border))] px-3 text-sm font-semibold disabled:opacity-40">
               Geri
@@ -284,7 +337,7 @@ async function uploadFile(file: File, adId: string, onPct: (n: number) => void):
   return getDownloadURL(task.snapshot.ref)
 }
 
-function VideoStep({ ad, patch, takeServer }: StepProps & { takeServer: (a: AdProject, withScenes?: boolean) => void }) {
+function VideoStep({ ad, patch, flush, stamp, takeServer }: StepProps & { stamp: () => Fields; flush: () => Promise<boolean>; takeServer: (a: AdProject, withScenes?: boolean) => void }) {
   const input = useRef<HTMLInputElement>(null)
   const [pct, setPct] = useState<number | null>(null)
   const add = async (files: FileList | null) => {
@@ -301,7 +354,8 @@ function VideoStep({ ad, patch, takeServer }: StepProps & { takeServer: (a: AdPr
       try {
         setPct(0)
         const url = await uploadFile(file, ad.id, setPct)
-        const r = await call<{ ad: AdProject }>('POST', `${API}/${ad.id}/media`, { url, type: isVideo ? 'video' : 'image', name: file.name })
+        if (!(await flush())) return
+        const r = await call<{ ad: AdProject }>('POST', `${API}/${ad.id}/media`, { url, type: isVideo ? 'video' : 'image', name: file.name, ...stamp() })
         if (!r.ok) toast.error(r.error)
         else takeServer(r.data.ad)
       } catch (e) {
@@ -780,7 +834,7 @@ function StyleStep({ ad, patch }: StepProps) {
   )
 }
 
-function OutputStep({ ad, patch, flush, takeServer }: StepProps & { flush: () => Promise<boolean>; takeServer: (a: AdProject, withScenes?: boolean) => void }) {
+function OutputStep({ ad, patch, flush, stamp, takeServer }: StepProps & { stamp: () => Fields; flush: () => Promise<boolean>; takeServer: (a: AdProject, withScenes?: boolean) => void }) {
   const [busy, setBusy] = useState(false)
   const [elapsed, setElapsed] = useState(0)
   const [pct, setPct] = useState<number | null>(null)
@@ -794,7 +848,8 @@ function OutputStep({ ad, patch, flush, takeServer }: StepProps & { flush: () =>
     try {
       setPct(0)
       const url = await uploadFile(f, ad.id, setPct)
-      const r = await call<{ ad: AdProject }>('POST', `${API}/${ad.id}/media`, { url, type: 'image', name: f.name, role: 'logo' })
+      if (!(await flush())) return
+      const r = await call<{ ad: AdProject }>('POST', `${API}/${ad.id}/media`, { url, type: 'image', name: f.name, role: 'logo', ...stamp() })
       if (!r.ok) toast.error(r.error)
       else takeServer(r.data.ad)
     } catch {

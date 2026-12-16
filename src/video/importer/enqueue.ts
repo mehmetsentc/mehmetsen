@@ -5,7 +5,8 @@ import type { EnqueueDownloadResult, VideoImportStore } from './types'
 
 export async function enqueueDownloadJob(
   itemId: string,
-  store: VideoImportStore
+  store: VideoImportStore,
+  requestedBy?: string
 ): Promise<EnqueueDownloadResult> {
   const item = await store.findItemById(itemId)
   if (!item) throw new Error('NOT_FOUND')
@@ -22,7 +23,7 @@ export async function enqueueDownloadJob(
     job = await store.insertJob({
       itemId,
       kind: 'DOWNLOAD',
-      payload: buildDownloadJobPayload(itemId, item.originalUrl),
+      payload: buildDownloadJobPayload(itemId, item.originalUrl, requestedBy),
     })
   } catch {
     const raced = await store.findActiveDownloadJob(itemId)

@@ -11,6 +11,7 @@ import {
   UnsafeDownloadUrlError,
   type DnsLookup,
 } from '@/video/security/ssrf'
+import { createPublicFetch, type PublicFetch } from '@/video/security/publicFetch'
 
 export type DownloadedFile = {
   tempPath: string
@@ -66,22 +67,22 @@ function mimeFromHeader(raw: string | null, fallbackExt: string): string {
   throw new DownloadFailedError('INVALID_MIME')
 }
 
-type FetchLike = typeof fetch
-
 export async function downloadVideoFile(input: {
   url: string
   suggestedExt: string
   maxBytes?: number
   timeoutMs?: number
   maxRedirects?: number
-  fetchImpl?: FetchLike
+  fetchImpl?: PublicFetch | typeof fetch
   lookup?: DnsLookup
 }): Promise<DownloadedFile> {
   const maxBytes = input.maxBytes ?? videoLibraryMaxBytes()
   const timeoutMs = input.timeoutMs ?? 60_000
   const maxRedirects = input.maxRedirects ?? 3
-  const fetchImpl = input.fetchImpl ?? fetch
+  const fetchImpl = input.fetchImpl ?? createPublicFetch(input.lookup)
 
+  // Süre sınırı yönlendirmeler ve gövde dâhil tüm indirme içindir.
+  const signal = AbortSignal.timeout(timeoutMs)
   let current = input.url
   let res: Response | null = null
   for (let hop = 0; hop <= maxRedirects; hop++) {
@@ -90,7 +91,7 @@ export async function downloadVideoFile(input: {
       res = await fetchImpl(current, {
         method: 'GET',
         redirect: 'manual',
-        signal: AbortSignal.timeout(timeoutMs),
+        signal,
         headers: { Accept: 'video/*,application/octet-stream;q=0.9,*/*;q=0.1' },
       })
     } catch (err) {
@@ -103,8 +104,13 @@ export async function downloadVideoFile(input: {
     }
     if (res.status >= 300 && res.status < 400) {
       const loc = res.headers.get('location')
+      await res.body?.cancel().catch(() => undefined)
       if (!loc) throw new DownloadFailedError('REDIRECT_MISSING')
-      current = new URL(loc, current).href
+      try {
+        current = new URL(loc, current).href
+      } catch {
+        throw new UnsafeDownloadUrlError('INVALID_URL')
+      }
       continue
     }
     break
@@ -146,7 +152,7 @@ export async function downloadVideoFile(input: {
   } catch (err) {
     await cleanupTempFile(tempPath)
     if (err instanceof DownloadFailedError || err instanceof UnsafeDownloadUrlError) throw err
-    throw new DownloadFailedError('DOWNLOAD_FAILED')
+    throw new DownloadFailedError(signal.aborted ? 'TIMEOUT' : 'DOWNLOAD_FAILED')
   }
 
   if (fileSizeBytes <= 0) {

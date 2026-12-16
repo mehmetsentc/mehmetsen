@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { verifyCmsToken } from '@/lib/cmsAuthServer'
 import { getAdminStorage } from '@/lib/firebase/admin'
 import { scrapeVideoFromUrl, type ScrapedVideo } from '@/lib/videoScrape'
+import { fetchPublicFollow, PublicFetchError, readBodyLimited, supportedMedia } from '@/video/security/publicFetch'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -41,7 +42,7 @@ export async function POST(request: Request) {
     try {
       video = await downloadToStorage(video)
     } catch (err) {
-      console.warn('[scrape-video] storage download failed:', err)
+      console.warn('[scrape-video] storage download failed:', err instanceof Error ? err.message : 'unknown')
       // Embed/play URL yine döner; storage opsiyonel
     }
   }
@@ -67,24 +68,17 @@ export async function POST(request: Request) {
 }
 
 async function downloadToStorage(video: ScrapedVideo): Promise<ScrapedVideo> {
-  const res = await fetch(video.playUrl, {
+  const { response: res, finalUrl } = await fetchPublicFollow(video.playUrl, {
     headers: { 'User-Agent': 'NaHaber-Bot/1.0' },
-    signal: AbortSignal.timeout(25_000),
+    timeoutMs: 25_000,
   })
-  if (!res.ok) throw new Error(`HTTP ${res.status}`)
-
-  const contentType = res.headers.get('content-type') ?? 'video/mp4'
-  if (!contentType.startsWith('video/') && !/\.(mp4|webm)(\?|$)/i.test(video.playUrl)) {
-    throw new Error('Not a video file')
+  const media = res.ok ? supportedMedia(res.headers.get('content-type'), finalUrl) : null
+  if (media?.type !== 'video') {
+    await res.body?.cancel().catch(() => undefined)
+    throw new PublicFetchError(res.ok ? 'NOT_A_VIDEO' : 'HTTP_ERROR', res.status)
   }
-
-  const MAX = 50 * 1024 * 1024
-  const buffer = await res.arrayBuffer()
-  if (buffer.byteLength > MAX) throw new Error('File too large')
-
-  const ext =
-    new URL(video.playUrl).pathname.match(/\.(mp4|webm|mov|m4v)$/i)?.[1]?.toLowerCase() ?? 'mp4'
-  const storagePath = `news-videos/admin/${Date.now()}_scraped.${ext}`
+  const buffer = await readBodyLimited(res, 50 * 1024 * 1024)
+  const storagePath = `news-videos/admin/${Date.now()}_scraped.${media.ext}`
 
   const adminStorage = getAdminStorage()
   const bucketName =
@@ -93,8 +87,8 @@ async function downloadToStorage(video: ScrapedVideo): Promise<ScrapedVideo> {
   const bucket = adminStorage.bucket(bucketName)
   const file = bucket.file(storagePath)
 
-  await file.save(Buffer.from(buffer), {
-    contentType: contentType.startsWith('video/') ? contentType : `video/${ext}`,
+  await file.save(buffer, {
+    contentType: media.mime,
     metadata: { cacheControl: 'public, max-age=31536000' },
     public: true,
   })
