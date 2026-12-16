@@ -350,6 +350,8 @@ export async function publishRawArticlesWithAi(opts: {
   concurrency?: number
   /** Arka plan yazımı: her haber bitince (bildirim / ilerleme için). Hata işi durdurmaz. */
   onItem?: (item: AiPublishItemResult) => void | Promise<void>
+  /** true dönerse yeni habere başlanmaz (iş başka sürece geçti). */
+  shouldStop?: () => boolean
 }): Promise<AiPublishBatchResult> {
   const unique = [...new Set(opts.ids.map((id) => id.trim()).filter(Boolean))]
   const batch = unique.slice(0, AI_PUBLISH_BATCH_CAP)
@@ -370,6 +372,7 @@ export async function publishRawArticlesWithAi(opts: {
 
   const workers = Array.from({ length: concurrency }, async () => {
     while (queue.length > 0) {
+      if (opts.shouldStop?.()) break
       if (Date.now() - startedAt > budgetMs) {
         const remaining = queue.splice(0, queue.length)
         if (remaining.length > 0) {

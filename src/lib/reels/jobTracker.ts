@@ -114,16 +114,21 @@ export function failureReasonOf(resultJson: string | null | undefined): string |
   return reason === 'Haber yayında değil' ? NOT_PUBLISHED_HINT : reason
 }
 
+/** reelJobs REEL_JOB_HEARTBEAT_STALE_MS ile aynı (bu dosya tarayıcıda da çalışır). */
+const HEARTBEAT_SILENT_MS = 3 * 60 * 1000
+
 export function trackedFrom(
   jobId: string,
-  d: { status: string; startedAt: number; finishedAt?: number | null; error?: string | null; resultJson?: string | null; httpStatus?: number | null; progressJson?: string | null },
+  d: { status: string; startedAt: number; finishedAt?: number | null; error?: string | null; resultJson?: string | null; httpStatus?: number | null; progressJson?: string | null; heartbeatAt?: number | null },
   now: number,
   staleMs: number,
 ): TrackedJob | null {
   const l = jobLabel(jobId)
   if (!l) return null
   const running = d.status === 'running' || d.status === 'queued'
-  const stale = running && now - d.startedAt > staleMs
+  // Canlılık sinyali veren iş (AI yazımı, Railway) susarsa süre sınırı beklenmez.
+  const silent = d.status === 'running' && !!d.heartbeatAt && now - Math.max(d.startedAt, d.heartbeatAt) > HEARTBEAT_SILENT_MS
+  const stale = running && (silent || now - d.startedAt > staleMs)
   const failed = d.status === 'failed' || stale || (d.status === 'done' && (d.httpStatus ?? 200) >= 400)
   return {
     jobId,
@@ -131,7 +136,7 @@ export function trackedFrom(
     status: running && !stale ? 'running' : failed ? 'failed' : 'done',
     startedAt: d.startedAt,
     finishedAt: d.finishedAt ?? null,
-    error: stale ? 'İş yanıt vermeden durdu (süre sınırı); yeniden deneyin' : failed ? (d.error ?? failureReasonOf(d.resultJson) ?? 'İş başarısız').slice(0, 200) : null,
+    error: stale ? silent ? 'İş yarıda kaldı (sunucu yenilendi); kalanları yeniden başlatın' : 'İş yanıt vermeden durdu (süre sınırı); yeniden deneyin' : failed ? (d.error ?? failureReasonOf(d.resultJson) ?? 'İş başarısız').slice(0, 200) : null,
     outputUrl: failed ? null : outputUrlOf(d.resultJson),
     progress: parseAiWriteProgress(d.progressJson),
   }

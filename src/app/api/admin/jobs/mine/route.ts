@@ -6,6 +6,7 @@ import { json, requireAccountManager } from '@/lib/social/accounts/connect/route
 import { verifyCmsToken } from '@/lib/cmsAuthServer'
 import { getAdminFirestore } from '@/lib/firebase/admin'
 import { REEL_JOBS_COLLECTION, REEL_JOB_STALE_MS } from '@/lib/reels/reelJobs'
+import { resumeAiWriteJobIfDead } from '@/services/crawler/editorial/aiWriteJob'
 import { newsIdForTitle, trackedFrom, type TrackedJob } from '@/lib/reels/jobTracker'
 
 export const runtime = 'nodejs'
@@ -28,8 +29,10 @@ export async function GET(request: Request) {
   const jobs: TrackedJob[] = []
   const newsOf = new Map<string, string>()
   for (const doc of snap.docs) {
-    const d = doc.data() as { by?: string; newsId?: string; status: string; startedAt: number; finishedAt?: number | null; error?: string | null; resultJson?: string | null; httpStatus?: number | null; progressJson?: string | null }
+    const d = doc.data() as { by?: string; newsId?: string; status: string; startedAt: number; finishedAt?: number | null; error?: string | null; resultJson?: string | null; httpStatus?: number | null; progressJson?: string | null; heartbeatAt?: number | null }
     if (d.by !== uid) continue
+    // Yayın sırasında sunucu yenilenince yarıda kalan AI yazımı kaldığı yerden sürer
+    if (await resumeAiWriteJobIfDead(doc.id, d, now)) d.heartbeatAt = now
     const t = trackedFrom(doc.id, d, now, REEL_JOB_STALE_MS)
     if (t) {
       jobs.push(t)

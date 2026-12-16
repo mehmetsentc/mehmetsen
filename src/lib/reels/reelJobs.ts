@@ -101,7 +101,8 @@ function isQueuedJobAbandoned(d: Pick<ReelJobDoc, 'status' | 'queuedAt' | 'start
   return d.status === 'queued' && now - (d.queuedAt ?? d.startedAt) > REEL_JOB_STALE_MS
 }
 
-type RunFn = () => Promise<{ result: unknown; httpStatus?: number }>
+/** `handedOver`: işi başka bir süreç devraldı; sonucu o yazar, bu süreç kaydı kapatmaz. */
+type RunFn = () => Promise<{ result: unknown; httpStatus?: number; handedOver?: boolean }>
 
 /** Write the outcome of a run, the same shape for every runner. */
 export async function settleReelJob(jobId: string, run: RunFn): Promise<void> {
@@ -109,6 +110,7 @@ export async function settleReelJob(jobId: string, run: RunFn): Promise<void> {
   try {
     // GÖREV MERKEZİ: iş içindeki jobStep / jobProgress çağrıları bu işe yazılır
     const out = await runInJob(jobId, run)
+    if (out.handedOver) return
     await ref.set(
       {
         status: 'done',
@@ -145,6 +147,8 @@ export async function startReelJob(input: {
   by: string
   run: RunFn
   remote?: ReelJobRemote
+  /** Burada çalışan işin, kesilirse devam edebilmesi için saklanan girdisi. */
+  resumeArgs?: Record<string, unknown>
 }): Promise<ReelJobView> {
   const ref = getAdminFirestore().collection(REEL_JOBS_COLLECTION).doc(input.jobId)
   const now = Date.now()
@@ -169,10 +173,10 @@ export async function startReelJob(input: {
       error: null,
       httpStatus: null,
       handler: queue && input.remote ? input.remote.handler : null,
-      argsJson: queue && input.remote ? JSON.stringify(input.remote.args) : null,
+      argsJson: queue && input.remote ? JSON.stringify(input.remote.args) : input.resumeArgs ? JSON.stringify(input.resumeArgs) : null,
       queuedAt: queue ? now : null,
       runner: queue ? null : 'vercel',
-      heartbeatAt: null,
+      heartbeatAt: !queue && input.resumeArgs ? now : null,
     }
     tx.set(ref, doc)
     return null

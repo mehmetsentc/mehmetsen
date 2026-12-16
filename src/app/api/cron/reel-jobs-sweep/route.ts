@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { sweepQueuedReelJobs } from '@/lib/reels/reelJobs'
+import { sweepDeadAiWriteJobs } from '@/services/crawler/editorial/aiWriteJob'
 
 /**
  * GET/POST /api/cron/reel-jobs-sweep  (every 5 minutes, vercel.json)
@@ -23,9 +24,11 @@ function isVercelCron(request: Request): boolean {
 async function handle(request: Request) {
   if (!isVercelCron(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   try {
+    const resumed = await sweepDeadAiWriteJobs()
+    if (resumed.length) console.log(`[cron/reel-jobs-sweep] resumed=${resumed.join(',')}`)
     const ran = await sweepQueuedReelJobs({ max: 2 })
     if (ran.length) console.log(`[cron/reel-jobs-sweep] ran=${ran.join(',')}`)
-    return NextResponse.json({ ok: true, ran })
+    return NextResponse.json({ ok: true, ran, resumed })
   } catch (err) {
     console.error('[cron/reel-jobs-sweep] failed:', err instanceof Error ? err.message : err)
     return NextResponse.json({ ok: false }, { status: 500 })
