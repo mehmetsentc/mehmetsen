@@ -151,4 +151,7 @@
 | K72 | Facebook test kullanıcısı oluşturma belgede "geçici olarak kapalı", panelde düğme açık. Instagram ve Threads için test kullanıcısı sistemi bulunamadı. | Test hesaplarını proje sahibi açar | Orta |
 | K73 | Adı değişen bazı Instagram hesapları panelde eski kullanıcı adıyla görünüyor (ör. `adana_nahaber_com`). Yayın kimlikle yapıldığı için etkilenmez. | Bağlantı kontrolü adı güncellesin | Düşük |
 | K74 | X bağlantısı OAuth 1.0a kullanıyor; 31 Mar 2027'de kapanıyor. | OAuth 2.0 geçişi | Orta |
-| K75 | Silinen Facebook gönderisi NaHaber'de "Yayınlandı" kalıyor: okuma isteği sonuçsuz dönüyor, ikinci silme isteğinin "böyle bir nesne yok" (100/33) yanıtı kanıt sayılmıyordu. Kodda düzeltildi, canlıda değil. | Canlıya al, aynı gönderide silmeyi bir kez daha dene | Orta |
+| K75 | ✅ Canlıda (`4fe8927`): silinen gönderinin kaydı "Silindi" oldu, yeniden yayın yok. Erişim kaybı silinme sayılmaz. | Kapandı | — |
+| K76 | Müşteri girişi `business_management` istemediği için yalnız işletme portföyüne bağlı Sayfalar listelenmez. | Genel açılıştan önce izin ikinci pakette istenir | Orta |
+| K77 | Meta uygulamasında simge yüklü değil; veri koruma görevlisi alanı boş. | Simge hazır (`public/brand/app-icon-1024.png`); görevli hukuki karar | Orta |
+| K78 | Kullanım koşulları "kişisel ve ticari olmayan" kullanım ve "bir kişi bir hesap" diyor; işletme müşterisiyle çelişir. | Metin onayı ([taslak](PRIVACY_TEXT_DRAFT.md)) | Orta |

@@ -1,8 +1,9 @@
 # Social Studio — Değişiklik Günlüğü
 
-## Yayın bekleyen — K75
+## 16 Ara 2026 — `4fe8927` (Faz 04B.3)
 
-- Düzeltme: silinen Facebook gönderisi artık "Silindi" olarak kapanır.
+- Silinen Facebook gönderisi "Silindi" olarak kapanır; erişim kaybı silinme sayılmaz (K75).
+- Müşteri Facebook girişi yalnız üç yayın izni ister. Kurumsal giriş değişmedi.
 
 ## 16 Ara 2026 — `584cc84` (Faz 04B ve 04B.2), yalnız `SOCIAL_REVIEWER_ACCESS` açık
 

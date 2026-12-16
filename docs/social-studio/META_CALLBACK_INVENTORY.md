@@ -58,3 +58,17 @@ Kaynaklar (14 Ara 2026):
 | Threads uninstall / delete | **Boş** | Alan adları var, gövde biçimi belgesiz | Yalnız kayıt ve eşleme |
 
 Veri silme belgesi Threads ve Instagram'ın aynı biçimi kullandığını söylemiyor; varsayım yapılmadı. Gerçek biçim ancak test hesabıyla bir kaldırma denemesinde görülebilir (onay sonrası, yalnız test hesabı).
+
+---
+
+## Faz 04B.3 (16 Ara 2026)
+
+Altı uç da panelde kayıtlı; kaydetme sonrası sayfa yenilenerek (Threads) ve panelin onay iletisiyle (Instagram) görüldü. Canlıda altısı da GET'e 405, bozuk imzaya 400 dönüyor.
+
+| Uç | Panel | Davranış |
+|---|---|---|
+| Facebook silme / izin kaldırma | Kayıtlı (önceden) | Silme talebi bağlantıyı kapatır; izin kaldırma yalnız kaydedilir |
+| Instagram izin kaldırma / silme | **Bugün yazıldı** | Yalnız kayıt ve eşleme; hiçbir hesabı değiştirmez |
+| Threads kaldırma / silme | **Bugün yazıldı** | Aynı |
+
+Gerçek Instagram ve Threads çağrısı gelmedi: NOT TESTED. Gövde biçimi belgede yok. Geri alma: dört alanı boşaltmak.

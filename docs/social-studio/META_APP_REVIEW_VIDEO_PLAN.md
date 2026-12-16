@@ -1,5 +1,7 @@
 # App Review Ekran Kaydı Planı — Faz 04B
 
+> Facebook metinlerinin güncel hali: [META_APP_REVIEW_SUBMISSION_FB](META_APP_REVIEW_SUBMISSION_FB.md) (Faz 04B.3).
+
 **Kayıt yok.** Yalnız gerçek testler başarılı olunca çekilir; taklit ekran kullanılmaz.
 
 Kurallar ([Meta kılavuzu](https://developers.facebook.com/docs/app-review/submission-guide)): 1080p ya da üstü, ses yok, fare ile kullanım, her iznin verildiği an görünür. Arayüz Türkçe olduğu için **İngilizce altyazı** zorunlu.

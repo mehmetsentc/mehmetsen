@@ -52,3 +52,11 @@ Bayrağı kaldırmak = klasik akış. Configuration silinmez (zararsız).
 | 7 | config_id ↔ OAuth callback uyumu | Callback aynı: `/api/admin/social/oauth/facebook/callback` (panelde "Valid OAuth Redirect URIs" listesinde tek kayıt, Strict Mode). `config_id` yalnız diyalog parametresini değiştirir; state/PKCE/callback değişmez. Testler: `connectFlows.test.ts` (bayrak kapalı → scope, açık → config_id). |
 
 **Bayrak:** `SOCIAL_FB_LOGIN_USE_CONFIG` production'da **açılmadı**. Açmadan önce: rol sahibi hesapla tek bağlantı denemesi (yeni bağlantı = gerçek hesap değişikliği değil, ama mevcut FB sayfası legacy olduğundan etkilenmez). Public OAuth erişimi kapalı kalır (tenant izolasyonu yok).
+
+---
+
+## Faz 04B.3 — en az izinli giriş (16 Ara 2026)
+
+- **Müşteri alanları** artık yalnız `pages_show_list, pages_read_engagement, pages_manage_posts` ister. NaHaber'in kendi hesaplarının girişi değişmedi. Yeni configuration gerekmedi; mevcut configuration'a dokunulmadı.
+- **Bedeli:** Meta, `business_management` verilmeden işletme portföyüne bağlı Sayfaları `/me/accounts` listesinde döndürmüyor ([v17 değişiklik notu](https://developers.facebook.com/docs/graph-api/changelog/version17.0/)). Bu Sayfaların sahipleri bağlanamaz; ekranda nedeni yazıyor. Genel açılıştan önce bu izin ikinci pakette istenmeli.
+- **Kanıt sınırı:** mevcut test kullanıcısı `business_management` iznini daha önce verdiği için, bu kullanıcıyla yapılan deneme izinsiz listelemeyi kanıtlamaz. İzni geri almak Çanakkale bağlantısını da etkiler; yapılmadı. Kanıt için izni hiç vermemiş ikinci bir kullanıcı gerekir.

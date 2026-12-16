@@ -1,5 +1,7 @@
 # Meta App Review Paketi — Taslak (Faz 00.4)
 
+> Facebook metinlerinin güncel hali: [META_APP_REVIEW_SUBMISSION_FB](META_APP_REVIEW_SUBMISSION_FB.md) (Faz 04B.3).
+
 **Durum:** Taslak. **Hiçbir şey gönderilmedi.** Gönderim için önce Tech Provider beyanı (`TECH_PROVIDER_STATUS.md`) ve proje sahibinin son onayı gerekir.
 
 **Ekran kayıtları:** Henüz yok. Çalışmayan özellik için kayıt yapılmaz.

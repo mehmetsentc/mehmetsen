@@ -17,7 +17,7 @@
 | Logolu görselli gönderi (…24041540989) | PASS. Sayfada duruyor |
 | 65 hesap | PASS. 65/65 kayıt önceki dökümle alan alan aynı; yeni tek kayıt inceleme alanının |
 
-K75 kodda düzeltildi, **canlıda değil**. Düzeltme canlıya alınınca aynı gönderide "Platformdan sil" bir kez daha denenerek kayıt kapatılır.
+**Güncelleme (Faz 04B.3):** K75 `4fe8927` ile canlıda ve kayıt kapandı ([rapor](PHASE-04B.3.md)). O günkü durum: kodda düzeltildi, canlıda değildi. Düzeltme canlıya alınınca aynı gönderide "Platformdan sil" bir kez daha denenerek kayıt kapatılır.
 
 Sınır: bağlanan Facebook kullanıcısı uygulamada rol sahibi. Bu test, rolü olmayan kullanıcıların bağlanabildiğini **kanıtlamaz**. Ekran kaydı alınmadı, yalnız ekran görüntüleri var.
 
