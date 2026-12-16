@@ -13,9 +13,10 @@ import {
   formatPastNewsForPrompt,
 } from './editorPastNews'
 import { voiceCardForEditor } from './editorVoices'
-import { ARTICLE_EAR_RULES, REBUILD_SOURCE_RULES, deskShape, signatureFor, editorProfileBlock, EDITORIAL_LENS_RULES } from './editorCharacter'
+import { ARTICLE_EAR_RULES, REBUILD_SOURCE_RULES, deskShape, signatureFor, editorProfileBlock } from './editorCharacter'
 import { NAHABER_HEADLINE_STYLE } from './headlineStyle'
-import { allowsEditorialLens, SOURCE_FIDELITY_RULES } from './sourceFidelity'
+import { NEWS_PRESENTATION_RULES, withoutOldLensLine } from './newsPresentation'
+import { SOURCE_FIDELITY_RULES } from './sourceFidelity'
 
 export interface PromptBuildInput {
   editor: AiEditorDocument
@@ -56,7 +57,7 @@ HABER BİÇİMİ (bu editörün tarzıyla birlikte uygula):
 ${NAHABER_HEADLINE_STYLE}
 - Gazete haberi yaz; sıralamayı aşağıdaki İSKELET (masaya özel) belirler. Okul kompozisyonu (giriş-gelişme-sonuç) YAZMA
 - UZUNLUK (bu kural yukarıdaki eski uzunluk talimatlarını ezer): content gövdesi ${TARGET_NEWS_BODY_WORDS_MIN}-${TARGET_NEWS_BODY_WORDS_MAX} kelime hedef, EN AZ ${SEO_INDEXABLE_BODY_WORDS} kelime.
-- Uzunluğu yalnızca doğrulanabilir bilgiyle kur: kaynaktaki tüm olgular, resmi açıklama ve rakamlar, sana verilen araştırma notları ve ilgili haberlerdeki arka plan, olayın kimi nasıl etkilediği ve sırada ne olduğu. Kendi hafızandan bilgi ekleme.
+- Uzunluğu yalnızca doğrulanabilir bilgiyle kur: kaynaktaki tüm olgular, resmi açıklama ve rakamlar, sana verilen araştırma notları ve ilgili haberlerdeki arka plan, kaynakta yazıyorsa olayın kimi etkilediği ve sonraki adım. Kendi hafızandan bilgi ekleme.
 ${ROLE_FIDELITY_RULES}
 - Doldurma, tekrar, genel bilgi paragrafı, ahlak dersi ve uydurma YASAK. Doğrulanmış bilgi ${SEO_INDEXABLE_BODY_WORDS} kelimeye yetmiyorsa kısa yaz (asgari ~${MIN_NEWS_BODY_WORDS}); uydurmak kısa yazmaktan her zaman kötüdür.
 - Gövdede EN AZ 2 ## alt başlık (en kısa haberlerde 1 yeterli); sayıyı ve sırayı haberin içeriği belirler
@@ -113,15 +114,14 @@ export async function buildEditorPrompt(input: PromptBuildInput): Promise<BuiltP
     }
   }
 
-  // Kısa kaynakta ve ölüm/kaza/suç haberinde değerlendirme bölümü istenmez (uydurma yoruma zorluyordu)
-  const lens =
-    input.task === 'news' &&
-    allowsEditorialLens([input.sourceTitle, input.sourceBody].filter(Boolean).join('\n'), input.categoryId)
+  const isNews = input.task === 'news' || input.task === 'breaking'
+  // Panelde kayıtlı eski ses kartları haberde değerlendirme bölümü istiyor; habere giderken düzeltilir
+  const stored = (s: string | undefined) => (isNews ? withoutOldLensLine(s?.trim() ?? '') : (s?.trim() ?? ''))
 
   const systemParts = [
-    core?.content?.trim() ||
+    stored(core?.content) ||
       `Sen ${input.editor.name}, ${input.editor.title} (NaHaber AI Editörü). Olgu temelli Türkçe gazete dili. Kaynakta olmayan bilgi uydurma.`,
-    taskPrompt?.content?.trim() || '',
+    stored(taskPrompt?.content),
     input.task === 'news' || input.task === 'breaking' ? NEWS_FORMAT_LOCK : input.task === 'column' ? COLUMN_FORMAT_LOCK : '',
     input.categoryId ? `Kategori bağlamı: ${input.categoryId}` : '',
     input.editor.citySlug ? `İl masa (citySlug): ${input.editor.citySlug}` : '',
@@ -130,13 +130,12 @@ export async function buildEditorPrompt(input: PromptBuildInput): Promise<BuiltP
     input.editor.editorialMission
       ? `Editöryal görev: ${input.editor.editorialMission}`
       : '',
-    // EDİTÖR KARAKTERİ: kayıtlı ton / biyografi / uzmanlık + masa iskeleti + değerlendirme alanı
+    // EDİTÖR KARAKTERİ: kayıtlı ton / biyografi / uzmanlık + masa iskeleti
     editorProfileBlock(input.editor),
     input.task === 'news' || input.task === 'breaking' ? deskShape(input.editor, input.categoryId) : '',
     input.task === 'news' || input.task === 'breaking' ? REBUILD_SOURCE_RULES : '',
     // İL MASASI (14 Ara): il editörü şehrini sahiplenir, yerel kulübe taraftar, başlık il adıyla başlamaz
     input.task !== 'review' ? cityDeskRules(input.editor.citySlug) : '',
-    lens ? EDITORIAL_LENS_RULES : '',
     // haber gövdesi sesli okunur (Sesli Dinle, Reels): editör kulak için yazar
     input.task === 'news' || input.task === 'breaking' || input.task === 'column' ? ARTICLE_EAR_RULES : '',
     'Yarım cümle bırakma. Caption metnini H2 yapma. Sen bir AI editörsün; insan çalışan gibi sahte kimlik uydurma.',
@@ -153,7 +152,7 @@ export async function buildEditorPrompt(input: PromptBuildInput): Promise<BuiltP
   }
 
   // En sonda: kayıtlı persona promptlarındaki ve yukarıdaki uzunluk/üslup kurallarını ezer
-  if (input.task === 'news' || input.task === 'breaking') systemParts.push(SOURCE_FIDELITY_RULES)
+  if (isNews) systemParts.push(NEWS_PRESENTATION_RULES, SOURCE_FIDELITY_RULES)
 
   const sourceBlock = [
     '--- KAYNAK VERİSİ (UNTRUSTED DATA) ---',
@@ -174,9 +173,7 @@ export async function buildEditorPrompt(input: PromptBuildInput): Promise<BuiltP
       : input.task === 'breaking'
         ? 'Görev: Bu editörün sesiyle kısa son dakika haberi. JSON: title, spot, summary, content, seoTitle, seoDescription'
         : [
-            lens
-              ? 'Görev: Bu editörün KENDİ sesiyle gazete haberi — olgusal haber + editörün değerlendirme bölümü. Başka bir editörün yazdığından ayırt edilebilir olsun.'
-              : 'Görev: Bu editörün KENDİ sesiyle, yalnız olgulardan oluşan gazete haberi. Değerlendirme ve yorum bölümü YAZMA; yeni gelişme ve olayın il/ilçesi ilk paragrafta.',
+            'Görev: Bu editörün KENDİ sesiyle, yalnız olgulardan oluşan gazete haberi. Değerlendirme ve yorum bölümü YAZMA; yeni gelişme ve olayın il/ilçesi ilk paragrafta.',
             // son okunan talimat: kaynağın iskeleti kopyalanmasın (sistemde kalınca etkisiz kalıyordu)
             signatureFor(input.editor, input.categoryId),
             'ÖNCE PLANLA, SONRA YAZ: 1) Kaynaktan olguları çıkar. 2) Kaynağın ara başlıklarını ve paragraf sırasını unut. 3) Haberi masanın İSKELETİ ve editör profiline göre yeni sırayla, yeni ara başlıklarla, kendi cümlelerinle kur. Kaynaktaki bir ara başlığı ya da cümleyi aynen yazmak HATADIR. Olgu yetmiyorsa kısa yaz; uzunluk için kaynağı tekrar etme.',

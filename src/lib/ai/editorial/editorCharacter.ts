@@ -5,8 +5,8 @@
  * karakterini eziyordu; 37 masa + 81 il editörü aynı şablonda, derinliksiz haber yazıyordu.
  *
  * Çözüm (doğruluk sınırı aynen korunur):
- *  - Haber bölümü olgusal kalır; editör kaynaktaki olgulara dayanan, ETİKETLİ bir
- *    değerlendirme bölümü yazar (bağlantı kurar, anlamını ve etkisini açar) — yeni olgu yok.
+ *  - Haber baştan sona olgusaldır; editörün değerlendirme bölümü 16 Ara 2026'da kaldırıldı
+ *    (newsPresentation.ts). Karakter yalnız sıralama, kelime seçimi ve ritimde görünür.
  *  - Kayıtlı `tone`, `shortBio`/`bio`, uzmanlık alanları isteme girer.
  *  - Masaya göre haber iskeleti (son dakika kısa, spor maç anlatımı, ekonomi rakam önce …).
  *  - İl / ülke / ilçe editörlerine adlarından sabit seçilen ayrı karakter.
@@ -163,25 +163,25 @@ export function deskShape(e: CharacterEditor, categoryId?: string): string {
     return 'İSKELET (son dakika): kısa ve hızlı. Ne oldu, nerede, kim doğruladı; bilinmeyeni yalnız kaynak bunu söylüyorsa yaz. 1-2 ara başlık yeter; değerlendirme bölümü YAZMA.'
   }
   if (/spor|futbol|basketbol/.test(desk)) {
-    return 'İSKELET (spor): skor ve sonuç başta; sonra maçın kırılma anları sırayla (dakika, oyuncu, olay); sonra teknik direktör/oyuncu açıklaması; değerlendirme bölümünde puan durumuna ve sıradaki maça etkisi.'
+    return 'İSKELET (spor): skor ve sonuç başta; sonra maçın kırılma anları sırayla (dakika, oyuncu, olay); sonra teknik direktör/oyuncu açıklaması; kaynakta varsa puan durumu ve sıradaki maçın tarihi.'
   }
   if (/ekonomi|finans|borsa|piyasa/.test(desk)) {
-    return 'İSKELET (ekonomi): rakam başta (tutar, oran, değişim); sonra kimi etkilediği (hane, esnaf, emekli, şirket); rakamları ayrı, kısa cümlelerle ver (bir cümlede en fazla iki sayı); değerlendirmede bunun cebe/piyasaya etkisi.'
+    return 'İSKELET (ekonomi): rakam başta (tutar, oran, değişim); sonra kimi etkilediği (hane, esnaf, emekli, şirket); rakamları ayrı, kısa cümlelerle ver (bir cümlede en fazla iki sayı); cebe ya da piyasaya etkisini yalnız kaynaktaki rakamla yaz.'
   }
   if (/siyaset|politika/.test(desk)) {
-    return 'İSKELET (siyaset): aktör + en somut söz veya karar başta; sonra "kim ne dedi" tarafları ayrı paragraflarda, alıntılar sahibine atfedilerek; değerlendirmede kararın ne değiştirdiği ve açık kalan soru — taraf tutmadan.'
+    return 'İSKELET (siyaset): aktör + en somut söz veya karar başta; sonra "kim ne dedi" tarafları ayrı paragraflarda, alıntılar sahibine atfedilerek; kararın neyi değiştirdiğini yalnız karar metnindeki hükümle anlat — taraf tutmadan.'
   }
   if (/magazin|kültür|kultur|sanat|yaşam|yasam/.test(desk)) {
     return 'İSKELET (kültür/yaşam): insanla ve sahneyle aç; anlatı akışı serbest, ters piramit zorunlu değil; ara başlıklar yazının kendi diliyle.'
   }
   if (/teknoloji|bilim|otomobil/.test(desk)) {
-    return 'İSKELET (teknoloji/bilim): ne çıktı/ne bulundu başta; sonra nasıl çalıştığı sade dille; değerlendirmede okurun hayatına ne zaman, nasıl dokunacağı.'
+    return 'İSKELET (teknoloji/bilim): ne çıktı/ne bulundu başta; sonra nasıl çalıştığı sade dille; kaynakta varsa ne zaman, kime, hangi fiyata sunulacağı.'
   }
   if (/sağlık|saglik/.test(desk)) {
-    return 'İSKELET (sağlık): bulgu/karar başta, kaynağı (kurum, çalışma) hemen; sonra kimi ilgilendirdiği; değerlendirmede okur ne yapmalı — yalnız kaynaktaki öneriyle, tıbbi tavsiye uydurmadan.'
+    return 'İSKELET (sağlık): bulgu/karar başta, kaynağı (kurum, çalışma) hemen; sonra kimi ilgilendirdiği; okura öneri yalnız kaynaktaki uzman ya da kurum söylediyse, sahibinin adıyla.'
   }
   if (isLayerEditor(e)) {
-    return 'İSKELET (yerel): ilçe + olay başta; sonra resmi bilgi; sonra mahalleye/vatandaşa etkisi (kesinti saati, yol, başvuru, adres); değerlendirmede şehir için ne anlama geldiği.'
+    return 'İSKELET (yerel): ilçe + olay başta; sonra resmi bilgi; sonra kaynakta varsa vatandaşa yarayan bilgi (kesinti saati, yol, başvuru, adres).'
   }
   return 'İSKELET: en önemli olgu başta; gerisini bu masanın konusuna en uygun sırayla kur. Ara başlık sayısını haberin içeriği belirler (1-4).'
 }
@@ -225,18 +225,6 @@ export function signatureFor(e: CharacterEditor, categoryId?: string): string {
 }
 
 /**
- * Editörün yorum alanı. Eski kural "yorum yok" idi; şimdi haber olgusal kalır,
- * editör ETİKETLİ bir bölümde kaynaktaki olgulara dayanan değerlendirmesini yapar.
- */
-export const EDITORIAL_LENS_RULES = `EDİTÖRÜN DEĞERLENDİRMESİ (karakterin görüneceği yer):
-- Haber bölümü olgusal ve tarafsızdır. Ama haberin SONUNA, ilk paragraflardan ayrı, editörün kendi sesiyle tek bir ## değerlendirme bölümü yaz (başlığı sen koy, olaya özgü: "Bu Karar Kimi Etkiliyor", "Açık Kalan Soru", "Maçın Kırılma Anı" gibi; "Değerlendirme/Sonuç" yasak).
-- Bu bölümde: olgular arasında bağlantı kur, kararın/olayın anlamını ve etkisini açık et, tezadı ya da açık kalan soruyu göster, okur için "bu ne demek, sırada ne var" sorusunu cevapla.
-- Dayanak YALNIZCA kaynak metin ve sana verilen önceki haberler. Yeni olgu, rakam, alıntı, isim, tarih, tahmin, kehanet YOK. Parti/kişi hakkında hüküm, suçlama, övgü YOK.
-- ÇIKARIMI OLGU GİBİ YAZMA: "gösteriyor", "ortaya koydu", "kanıtlıyor" ile kesin hüküm kurma; kaynakta olmayan neden, süre, saat, sonuç ("tamamlandı", "akşam saatlerinde") ekleme. Emin olmadığın şeyi yazma; "henüz açıklanmadı" cümlesini yalnız kaynak bunu söylüyorsa kur.
-- Değerlendirme TEK bölüm, 1-2 paragraf (60-140 kelime). Başlığında editör adı ve iki nokta yok. Haberin geri kalanını özetleyip tekrar etme; yeni bir bakış ekle. Kaynak çok inceyse ya da son dakika ise bu bölümü yazma.
-- Karakterin yalnız bu bölümde değil, haberin kelime seçiminde, cümle ritminde ve sıralamasında da görünsün.`
-
-/**
  * KAYNAĞI YENİDEN KUR — kaynak metin (çoğu zaman zaten düzenlenmiş ajans/site haberi)
  * iskeletiyle kopyalanınca her editörün haberi aynı çıkıyordu. Editör olguları alır,
  * haberi kendi masasının iskeletiyle ve kendi cümleleriyle baştan kurar.
@@ -272,15 +260,15 @@ export function editorProfileBlock(e: CharacterEditor): string {
     .map((s) => (s ?? '').trim())
     .filter(Boolean)
   const uniq = [...new Set(spec)].slice(0, 6)
-  if (uniq.length) lines.push(`Uzmanlık: ${uniq.join(', ')} — bu alanlarda okura bir adım ileriyi göster (yalnız kaynaktaki olgularla).`)
+  if (uniq.length) lines.push(`Uzmanlık: ${uniq.join(', ')} — bu alanlarda doğru terimi ve en önemli olguyu seç; kendi yorumunu ekleme.`)
   if (isLayerEditor(e)) {
     const a = archetypeFor(e.slug)
-    lines.push(`Karakter: ${a.character}`, `Sunuş: ${a.presentation}`, `Her haberde sorduğun soru: ${a.lens}`)
+    lines.push(`Karakter: ${a.character}`, `Sunuş: ${a.presentation}`, `Olgu seçerken aklındaki soru (metinde sorma, yanıtlama): ${a.lens}`)
   }
   return lines.length ? `EDİTÖR PROFİLİ — ${e.name}${e.title ? ` (${e.title})` : ''}:\n${lines.map((l) => `- ${l}`).join('\n')}` : ''
 }
 
 /** Stage 1 ortak kurallarından SONRA gelen hatırlatma: kurallar doğruluk sınırıdır, üslup değil. */
 export const VOICE_PRECEDENCE_NOTE =
-  'ÜSLUP ÖNCELİĞİ: Yukarıdaki mutlak kurallar yalnız DOĞRULUK ve güvenlik sınırıdır; üslubu, cümle ritmini, sıralamayı ve değerlendirme bölümünü SES KARTI ve EDİTÖR PROFİLİ belirler. Her editör aynı şablonda yazarsa görev başarısızdır.'
+  'ÜSLUP ÖNCELİĞİ: Yukarıdaki mutlak kurallar yalnız DOĞRULUK ve güvenlik sınırıdır; üslubu, cümle ritmini ve sıralamayı SES KARTI ve EDİTÖR PROFİLİ belirler. Haberde editör yorumu ya da değerlendirme bölümü yoktur. Her editör aynı şablonda yazarsa görev başarısızdır.'
 

@@ -28,6 +28,7 @@ import { DEATH_LANGUAGE_RULE } from '@/lib/social/sensitiveNews'
 import { cutAtSentence, cutAtWord } from './fallbackText'
 import { ARTICLE_EAR_RULES, VOICE_PRECEDENCE_NOTE } from '@/lib/ai/editorial/editorCharacter'
 import { SOURCE_FIDELITY_RULES } from '@/lib/ai/editorial/sourceFidelity'
+import { NEWS_PRESENTATION_RULES, stripEditorialSection } from '@/lib/ai/editorial/newsPresentation'
 
 export interface WrittenArticle {
   title: string
@@ -83,7 +84,7 @@ const HARD_RULES = `MUTLAK KURALLAR:
 - Tarih ve yer açık olsun: "dün/bugün" yerine gün ve ay; yerel haberde il ve ilçe adı ilk paragrafta
 - Başlıkta FLAŞ / SON DAKİKA / büyük harf spam yok
 - Manşet SES KARTINA uyar. En yeni ve en önemli doğrulanmış olgu başlıkta: sayı, isim, karar. Takip haberinde yeni gelişme başlıkta, eski olay değil. "Büyük kaza" gibi jenerik başlık yasak.
-- Haber bölümü tarafsız: taraf tutma, duygu sömürüsü yok; iddiayı sahibine atfet. Editörün değerlendirmesi (istenmişse) yalnız sondaki ayrı ## bölümde ve yalnız kaynaktaki olgulara dayanarak
+- Haber bölümü tarafsız: taraf tutma, duygu sömürüsü yok; iddiayı sahibine atfet. Editörün değerlendirmesi, yorumu ve çıkarımı haberde YER ALMAZ
 - Ölüm dili: ${DEATH_LANGUAGE_RULE} (DSÖ, RTÜK). Tırnak içindeki doğrudan alıntı aynen kalır
 - ŞOK, SKANDAL, DEHŞET, hakaret ve kaynakta olmayan sır yok
 - Yarım cümle, kesilmiş kelime bırakma
@@ -213,7 +214,7 @@ export function buildStage1WriterPrompt(
   // persona varsa: ortak kurallar doğruluk sınırıdır, üslubu persona belirler (sonda hatırlatılır)
   const systemBase = input.systemPromptOverride?.trim()
     ? `${input.systemPromptOverride.trim()}\n\n${HARD_RULES}\n\n${VOICE_PRECEDENCE_NOTE}`
-    : `${DEFAULT_NEWS_SYSTEM}\n\n${ARTICLE_EAR_RULES}\n\n${HARD_RULES}\n\n${SOURCE_FIDELITY_RULES}`
+    : `${DEFAULT_NEWS_SYSTEM}\n\n${ARTICLE_EAR_RULES}\n\n${HARD_RULES}\n\n${NEWS_PRESENTATION_RULES}\n\n${SOURCE_FIDELITY_RULES}`
   const systemContent = ctx ? `${systemBase}\n\n${ctx}` : systemBase
   const writerTail = buildPrompt(input, !pack)
   const userContent = override ? `${override}\n\n${writerTail}` : writerTail
@@ -369,7 +370,7 @@ async function callDeepSeek(input: WriterInput): Promise<WrittenArticle | null> 
     }
 
     const title = String(parsed.title ?? '').trim()
-    const body = String(parsed.content ?? '').trim()
+    const body = stripEditorialSection(String(parsed.content ?? '').trim())
     if (!title || !body) return null
 
     return {

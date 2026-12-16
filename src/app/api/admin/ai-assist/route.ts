@@ -31,6 +31,7 @@ import { buildFollowUpContext, formatTrDate, pickRelatedNews, type RelatedNews }
 import { fetchRelatedNewsCandidates } from '@/lib/ai/editorial/editorPastNews'
 import { sanitizeRelatedNews } from '@/lib/news/relatedNews'
 import { ARTICLE_EAR_RULES } from '@/lib/ai/editorial/editorCharacter'
+import { NEWS_PRESENTATION_RULES, stripEditorialSection } from '@/lib/ai/editorial/newsPresentation'
 import { manualLengthRule, SOURCE_FIDELITY_RULES } from '@/lib/ai/editorial/sourceFidelity'
 
 export const runtime = 'nodejs'
@@ -632,7 +633,7 @@ export async function POST(request: Request) {
     const fromSource =
       (mode === 'rewrite' || mode === 'publish-ready') && articleFormat !== 'column' && articleFormat !== 'analysis'
     const groundedSystemPrompt = fromSource
-      ? [finalSystemPrompt, personaMeta ? '' : SOURCE_FIDELITY_RULES, manualLengthRule(input)].filter(Boolean).join('\n\n')
+      ? [finalSystemPrompt, personaMeta ? '' : `${NEWS_PRESENTATION_RULES}\n\n${SOURCE_FIDELITY_RULES}`, manualLengthRule(input)].filter(Boolean).join('\n\n')
       : finalSystemPrompt
     const parsed = await callAi(groundedSystemPrompt, enrichedUserMessage, deadlineMs)
 
@@ -661,7 +662,9 @@ export async function POST(request: Request) {
     if (mode === 'create' || mode === 'rewrite' || mode === 'publish-ready') {
       // Ölüm dili: başlık, spot ve özette "öldü" → "hayatını kaybetti" (gövde talimatla)
       const title = neutralNewsLine(stripAiHtmlLeak(String(parsed.title ?? '')))
-      const content = stripAiHtmlLeak(String(parsed.content ?? ''))
+      const rawContent = stripAiHtmlLeak(String(parsed.content ?? ''))
+      const opinionFormat = articleFormat === 'column' || articleFormat === 'analysis'
+      const content = opinionFormat ? rawContent : stripEditorialSection(rawContent)
       const spot = neutralNewsLine(stripAiHtmlLeak(String(parsed.spot ?? '')))
       const summary = neutralNewsLine(stripAiHtmlLeak(String(parsed.summary ?? '')))
       const requestedOrder = Array.isArray(parsed.imageOrder)

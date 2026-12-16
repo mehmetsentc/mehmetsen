@@ -7,10 +7,10 @@
  * kaza haberine «ne anlama geliyor» yorumu ekledi. Saf modül; I/O yok.
  */
 
-/** Bu kelime sayısının altındaki kaynak «kısa kaynak»tır: yorum bölümü istenmez. */
+/** Bu kelime sayısının altındaki kaynak «kısa kaynak»tır: uzun metin istenmez. */
 export const THIN_SOURCE_WORDS = 180
 
-export const SOURCE_FIDELITY_RULES = `KAYNAĞA SADAKAT (yukarıdaki uzunluk, ara başlık, imza, üslup ve değerlendirme talimatlarıyla çelişirse BU BÖLÜM geçerlidir):
+export const SOURCE_FIDELITY_RULES = `KAYNAĞA SADAKAT (yukarıdaki uzunluk, ara başlık, imza, üslup talimatlarıyla çelişirse BU BÖLÜM geçerlidir):
 - YENİ GELİŞME ÖNCE: başlık, spot ve gövdenin ilk paragrafı bugünkü yeni gelişmeyi söyler (ölüm, karar, gözaltı, sonuç). Olayın nasıl olduğu ondan sonra gelir. Eski olayı haberin başına koyup yeni gelişmeyi alt bölüme gömme.
 - OLAY YERİ: kaynağın gövdesinde yazan il VE ilçe spotta ve ilk paragrafta geçer; hiçbir zaman atlanmaz. Yol adı olay yeri değildir: "Çanakkale-Biga kara yolu" kazanın Biga'da olduğunu göstermez. Hastanenin, kurumun ya da yayını yapan sitenin şehri de olay yeri değildir. Verilen il/ilçe bağlamı kaynağın gövdesiyle çelişirse kaynağın gövdesini kullan.
 - OLMAYAN KAYNAK YAZMA: "hastane kaynaklarından edinilen bilgiye göre", "yetkililer açıkladı", "görgü tanıklarına göre", "öğrenildi" gibi ifadeleri yalnız kaynak metin bunu söylüyorsa kullan. Bilginin sahibi yazmıyorsa olguyu doğrudan yaz.
@@ -20,25 +20,11 @@ export const SOURCE_FIDELITY_RULES = `KAYNAĞA SADAKAT (yukarıdaki uzunluk, ara
 - GENEL BİLGİ YOK: "bölgede yoğun kullanılan güzergâh" gibi kaynakta olmayan niteleme ekleme.
 - TEKRAR YOK: her olgu bir kez yazılır (yaş, yaralı sayısı, tedavi süresi, hastane adı). Aynı bilgiyi başka cümleyle yeniden anlatma.
 - ANLATILAN ŞEYİ İNKÂR ETME: olayın oluş şekli kaynakta yazıyorsa ("kamyona arkadan çarptı") ayrıca "oluş şekli bilinmiyor" yazma.
-- ÖLÜM, KAZA, YARALANMA, SUÇ haberinde yorum ve değerlendirme bölümü YAZMA; "ne anlama geliyor", "neyi gösteriyor", "yeniden gündemde" türü başlık ve cümle kullanma. Acılı aileye saygılı, yalın haber dili yeterlidir.
+- ÖLÜM, KAZA, YARALANMA, SUÇ haberinde acılı aileye saygılı, yalın haber dili kullan; "neyi gösteriyor", "yeniden gündemde" türü başlık ve cümle kurma.
 - Göndermeden önce denetle: metindeki her cümlenin dayanağını kaynakta göster. Gösteremediğin cümleyi sil. Kaynaktaki her önemli olgunun (kim, yaş, il, ilçe, ne oldu, sonuç, kurum) metinde olduğunu doğrula.`
 
 export function sourceWordCount(text: string | null | undefined): number {
   return (text ?? '').trim().split(/\s+/).filter(Boolean).length
-}
-
-const CASUALTY_RE =
-  /(?<!\p{L})(kaza(?:da|dan|sı|sın\p{L}*|nın|ya|yı|lar\p{L}*)?(?!\p{L})|yaralan|yaralı|hayatını kaybe|yaşamını yitir|ölü(?!\p{L})|ölüm|öldür|cinayet|cansız beden|cenaze|bıçakla|silahlı saldırı)/u
-
-/** Ölüm / kaza / suç haberi mi? Yalnız metnin başına bakar; ileride geçen söz haberi bu türe sokmaz. */
-export function isCasualtyStory(text: string | null | undefined, categoryId?: string | null): boolean {
-  if (/asayis/.test(categoryId ?? '')) return true
-  return CASUALTY_RE.test((text ?? '').slice(0, 600).toLocaleLowerCase('tr-TR'))
-}
-
-/** Editörün değerlendirme bölümü istenir mi: kaynak yeterince dolu ve acılı bir olay değilse. */
-export function allowsEditorialLens(text: string | null | undefined, categoryId?: string | null): boolean {
-  return sourceWordCount(text) >= THIN_SOURCE_WORDS && !isCasualtyStory(text, categoryId)
 }
 
 /**

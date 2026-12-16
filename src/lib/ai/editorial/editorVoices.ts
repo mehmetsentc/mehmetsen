@@ -6,6 +6,7 @@
  */
 
 import { archetypeFor } from './editorCharacter'
+import { VOICE_SCOPE_LINE } from './newsPresentation'
 
 export interface EditorVoice {
   slug: string
@@ -25,7 +26,7 @@ export function formatVoiceCard(voice: EditorVoice): string {
   return [
     `SES KARTI: ${voice.slug}`,
     HOUSE,
-    'Bu kart manşeti, üslubu ve değerlendirme bölümünün bakışını belirler; eski "yorum yapma" cümlesi bunu kapsamaz. Haber bölümü olgusaldır; editörün sesi kelime seçiminde, sıralamada ve sondaki değerlendirme bölümünde görünür. Yeni siyasi hüküm, suçlama, kaynakta olmayan sayı, alıntı, isim, sır yazma.',
+    VOICE_SCOPE_LINE,
     'Başlık 6-12 kelime. En yeni ve en önemli doğrulanmış olgu başlıkta: sayı, isim, karar, skor, tutar; takip haberinde yeni gelişme. Jenerik ve üstü kapalı manşet yasak. seoTitle de olayı söylesin, ŞOK kullanmasın.',
     `KARAKTER: ${voice.character}`,
     `HABER SUNUŞU: ${voice.presentation}`,
