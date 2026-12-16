@@ -31,6 +31,7 @@ import { buildFollowUpContext, formatTrDate, pickRelatedNews, type RelatedNews }
 import { fetchRelatedNewsCandidates } from '@/lib/ai/editorial/editorPastNews'
 import { sanitizeRelatedNews } from '@/lib/news/relatedNews'
 import { ARTICLE_EAR_RULES } from '@/lib/ai/editorial/editorCharacter'
+import { manualLengthRule, SOURCE_FIDELITY_RULES } from '@/lib/ai/editorial/sourceFidelity'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -95,10 +96,10 @@ const PERSONA_ATTENTION_LOCK = `
 CMS TEK-TUŞ GÖREVİ — UZMAN AI EDİTÖR:
 - Bu AI editörün karakter, ton ve yazım talimatlarına SIKI uy; genel anonim haber dili kullanma
 - ${NAHABER_HEADLINE_STYLE}
-- Spot okuyucuyu ilk 2 cümlede bilgilendirsin; 5W+1H eksiksiz
+- Spot okuyucuyu ilk 2 cümlede bilgilendirsin; 5N1K'dan kaynakta olanları ver (nerede: il ve ilçe), olmayanı yazma
 - Gövde editörün tarzında olsun (kelime seçimi, tempo, vurgu); ansiklopedi / okul kompozisyonu yazma
 - Kaynakta olmayan sayı, alıntı, olay uydurma
-- content: ## H2 kullan (# H1 yok); 2-4 bölüm; 450-650 kelime hedef, en az 400 (yalnızca doğrulanabilir bilgiyle; yetmiyorsa asgari ~220)
+- content: ## H2 kullan (# H1 yok); uzunluk ve bölüm sayısı en sondaki UZUNLUK kuralına göre
 - HTML (<p>, <div>, <br>…) ASLA — yalnızca düz metin + markdown
 - summary en fazla 280 karakter
 - seoTitle KESİNLİKLE 50-65 karakter arasında olsun; 65 karakteri ASLA AŞMA
@@ -134,16 +135,15 @@ JSON: {"title":"...","content":"...","summary":"...","spot":"..."}
 content kuralları: ## / ### başlıklar kendi satırında (max 6 kelime), ardından boş satır + tam paragraf; # H1 yok; HTML (<p> vb.) yasak; spot ve giriş paragrafını content'e kopyalama; görsel caption'ını H2/H3 yapma.
 MUTLAK: Yarım cümle, kesilmiş kelime veya bağlaçla biten paragraf bırakma; her birimi noktalama ile tamamla.`,
 
-  'publish-ready': `Sen NaHaber'in deneyimli genel yayın yönetmenisin. Kullanıcının verdiği ham metni yayıma hazır, kapsamlı ve bilgilendirici bir Türkçe habere dönüştür.
+  'publish-ready': `Sen NaHaber'in deneyimli genel yayın yönetmenisin. Kullanıcının verdiği ham metni yayıma hazır, kaynağa sadık ve bilgilendirici bir Türkçe habere dönüştür.
 Kurallar:
 - Ana başlık gazete manşeti olsun: merak kancası + doğru olgu; hikâyenin tamamını başlıkta dökme; ŞOK/SKANDAL yasak.
 - spot 5W+1H'yi karşılayan 2-4 cümle olsun; spot yalnızca spot alanında, content içinde tekrar etmesin.
 - summary en fazla 280 karakter olsun.
-- content KAPSAMLI ve BİLGİLENDİRİCİ olsun:
-  * En az 4-6 bölüm (## H2) yaz; her bölüm 2-3 tam paragraf içersin
-  * Haberin arka planını, önemini ve bağlamını yalnızca ham metin ve canlı araştırma notlarındaki bilgilerle açıkla
+- content BİLGİLENDİRİCİ olsun:
+  * Uzunluk ve bölüm sayısı en sondaki UZUNLUK kuralına göre
+  * Haberin arka planını (varsa) yalnızca ham metin ve canlı araştırma notlarındaki bilgilerle açıkla
   * Kendi genel bilgini güncel olgu gibi ekleme: kişilerin unvanı, partisi, görevi ve kurumlar hakkındaki bilgin eski olabilir
-  * Okuyucuya haberin neden önemli olduğunu anlat
   * Kapak görseli veya manşet açıklamasını content'e ekleme
 - content markdown yapısı ZORUNLU:
   * HTML etiketleri (<p>, <div>, <br>, <span> vb.) ASLA yazma — yalnızca düz metin + ## / ### markdown
@@ -627,7 +627,14 @@ export async function POST(request: Request) {
     const finalSystemPrompt = writesNews
       ? `${systemPrompt}\n\nBUGÜN: ${formatTrDate(Date.now(), true)} (Europe/Istanbul)\n${ROLE_FIDELITY_RULES}${storyBlock ? `\n\n${storyBlock}` : ''}`
       : systemPrompt
-    const parsed = await callAi(finalSystemPrompt, enrichedUserMessage, deadlineMs)
+    // Kaynaktan yazan modlarda son söz: kaynağa sadakat + kaynağın taşıdığı uzunluk.
+    // Köşe/analiz yorum yazısıdır; persona «news» promptu sadakat bölümünü zaten taşır.
+    const fromSource =
+      (mode === 'rewrite' || mode === 'publish-ready') && articleFormat !== 'column' && articleFormat !== 'analysis'
+    const groundedSystemPrompt = fromSource
+      ? [finalSystemPrompt, personaMeta ? '' : SOURCE_FIDELITY_RULES, manualLengthRule(input)].filter(Boolean).join('\n\n')
+      : finalSystemPrompt
+    const parsed = await callAi(groundedSystemPrompt, enrichedUserMessage, deadlineMs)
 
     // AI-ROLE-1: yeniden yazımda kişi unvanları ham metne (ve canlı araştırma notuna) göre denetlenir.
     // "create" modunda kaynak metin yok (yalnızca konu), orada yalnızca talimat geçerli.

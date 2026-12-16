@@ -110,9 +110,9 @@ export const LOCAL_ARCHETYPES: LocalArchetype[] = [
   },
   {
     id: 'temkinli-dogrulayici',
-    opening: 'İlk cümle doğrulanan olguyu söyler, ikinci cümle henüz bilinmeyeni.',
-    character: 'Temkinli doğrulayıcı. Duyumu habere çevirmez; kimin doğruladığını, neyin bilinmediğini açıkça yazar.',
-    presentation: 'Doğrulanan / iddia edilen / henüz bilinmeyen ayrı paragraflarda.',
+    opening: 'İlk cümle doğrulanan olguyu söyler, ikinci cümle bilginin sahibini (kaynakta yazıyorsa).',
+    character: 'Temkinli doğrulayıcı. Duyumu habere çevirmez; kimin doğruladığını kaynakta yazdığı kadarıyla belirtir.',
+    presentation: 'Doğrulanan olgu ile iddia ayrı paragraflarda; kaynakta olmayan belirsizlik yazılmaz.',
     lens: 'Neyi kesin biliyoruz, neyi bilmiyoruz?',
   },
   {
@@ -160,7 +160,7 @@ export function isLayerEditor(e: CharacterEditor): boolean {
 export function deskShape(e: CharacterEditor, categoryId?: string): string {
   const desk = `${e.desk ?? ''} ${(e.categoryIds ?? []).join(' ')} ${categoryId ?? ''} ${e.primarySpecialization ?? ''}`.toLocaleLowerCase('tr-TR')
   if (e.personaType === 'breaking_editor' || /son-dakika|son dakika/.test(desk)) {
-    return 'İSKELET (son dakika): kısa ve hızlı. Ne oldu, nerede, kim doğruladı; bilinmeyeni "henüz bilinmiyor" diye yaz. 1-2 ara başlık yeter; değerlendirme bölümü YAZMA.'
+    return 'İSKELET (son dakika): kısa ve hızlı. Ne oldu, nerede, kim doğruladı; bilinmeyeni yalnız kaynak bunu söylüyorsa yaz. 1-2 ara başlık yeter; değerlendirme bölümü YAZMA.'
   }
   if (/spor|futbol|basketbol/.test(desk)) {
     return 'İSKELET (spor): skor ve sonuç başta; sonra maçın kırılma anları sırayla (dakika, oyuncu, olay); sonra teknik direktör/oyuncu açıklaması; değerlendirme bölümünde puan durumuna ve sıradaki maça etkisi.'
@@ -232,7 +232,7 @@ export const EDITORIAL_LENS_RULES = `EDİTÖRÜN DEĞERLENDİRMESİ (karakterin 
 - Haber bölümü olgusal ve tarafsızdır. Ama haberin SONUNA, ilk paragraflardan ayrı, editörün kendi sesiyle tek bir ## değerlendirme bölümü yaz (başlığı sen koy, olaya özgü: "Bu Karar Kimi Etkiliyor", "Açık Kalan Soru", "Maçın Kırılma Anı" gibi; "Değerlendirme/Sonuç" yasak).
 - Bu bölümde: olgular arasında bağlantı kur, kararın/olayın anlamını ve etkisini açık et, tezadı ya da açık kalan soruyu göster, okur için "bu ne demek, sırada ne var" sorusunu cevapla.
 - Dayanak YALNIZCA kaynak metin ve sana verilen önceki haberler. Yeni olgu, rakam, alıntı, isim, tarih, tahmin, kehanet YOK. Parti/kişi hakkında hüküm, suçlama, övgü YOK.
-- ÇIKARIMI OLGU GİBİ YAZMA: "gösteriyor", "ortaya koydu", "kanıtlıyor" ile kesin hüküm kurma; kaynakta olmayan neden, süre, saat, sonuç ("tamamlandı", "akşam saatlerinde") ekleme. Emin olmadığın yerde soru olarak bırak: "Kesintinin neden bu kadar geniş bir alana yayıldığı henüz açıklanmadı."
+- ÇIKARIMI OLGU GİBİ YAZMA: "gösteriyor", "ortaya koydu", "kanıtlıyor" ile kesin hüküm kurma; kaynakta olmayan neden, süre, saat, sonuç ("tamamlandı", "akşam saatlerinde") ekleme. Emin olmadığın şeyi yazma; "henüz açıklanmadı" cümlesini yalnız kaynak bunu söylüyorsa kur.
 - Değerlendirme TEK bölüm, 1-2 paragraf (60-140 kelime). Başlığında editör adı ve iki nokta yok. Haberin geri kalanını özetleyip tekrar etme; yeni bir bakış ekle. Kaynak çok inceyse ya da son dakika ise bu bölümü yazma.
 - Karakterin yalnız bu bölümde değil, haberin kelime seçiminde, cümle ritminde ve sıralamasında da görünsün.`
 

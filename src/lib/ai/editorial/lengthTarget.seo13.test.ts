@@ -16,7 +16,8 @@ describe('SEO-13 AI news length target', () => {
       'src/lib/ai/editorial/seedEditors.ts',
       'src/services/newsroom/trendEditor.ts',
       'src/services/aiNewsEditor.ts',
-      'src/app/api/admin/ai-assist/route.ts',
+      // CMS düğmesi uzunluğu kaynağa göre seçer (16 Ara 2026): dolu kaynakta 450-650, kısa kaynakta kısa
+      'src/lib/ai/editorial/sourceFidelity.ts',
     ]) {
       const src = readFileSync(f, 'utf8')
       expect(src, f).toContain('450-650')

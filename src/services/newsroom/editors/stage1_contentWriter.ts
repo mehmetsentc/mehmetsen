@@ -27,6 +27,7 @@ import { NAHABER_HEADLINE_STYLE } from '@/lib/ai/editorial/headlineStyle'
 import { DEATH_LANGUAGE_RULE } from '@/lib/social/sensitiveNews'
 import { cutAtSentence, cutAtWord } from './fallbackText'
 import { ARTICLE_EAR_RULES, VOICE_PRECEDENCE_NOTE } from '@/lib/ai/editorial/editorCharacter'
+import { SOURCE_FIDELITY_RULES } from '@/lib/ai/editorial/sourceFidelity'
 
 export interface WrittenArticle {
   title: string
@@ -212,7 +213,7 @@ export function buildStage1WriterPrompt(
   // persona varsa: ortak kurallar doğruluk sınırıdır, üslubu persona belirler (sonda hatırlatılır)
   const systemBase = input.systemPromptOverride?.trim()
     ? `${input.systemPromptOverride.trim()}\n\n${HARD_RULES}\n\n${VOICE_PRECEDENCE_NOTE}`
-    : `${DEFAULT_NEWS_SYSTEM}\n\n${ARTICLE_EAR_RULES}\n\n${HARD_RULES}`
+    : `${DEFAULT_NEWS_SYSTEM}\n\n${ARTICLE_EAR_RULES}\n\n${HARD_RULES}\n\n${SOURCE_FIDELITY_RULES}`
   const systemContent = ctx ? `${systemBase}\n\n${ctx}` : systemBase
   const writerTail = buildPrompt(input, !pack)
   const userContent = override ? `${override}\n\n${writerTail}` : writerTail
