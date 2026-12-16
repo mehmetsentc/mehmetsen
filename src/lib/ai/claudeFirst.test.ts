@@ -48,14 +48,25 @@ describe('claudeFirst', () => {
     expect(isDeepSeekChatRequest('https://api.anthropic.com/v1/messages', { method: 'POST', body: '{}' })).toBe(false)
   })
 
-  it('converts system messages, clamps temperature, adds JSON instruction', () => {
+  it('converts system messages, adds JSON instruction', () => {
     const r = toClaudeRequest(JSON.parse(dsBody({ response_format: { type: 'json_object' } })), 'm')!
     expect(r.json).toBe(true)
     expect(r.req.system).toContain('Sen bir editörsün.')
     expect(r.req.system).toContain('JSON')
     expect(r.req.messages).toEqual([{ role: 'user', content: 'Haberi yaz.' }])
-    expect(r.req.temperature).toBe(1)
     expect(r.req.max_tokens).toBe(1000)
+  })
+
+  it('never forwards sampling params (Claude 5.x returns HTTP 400)', () => {
+    const r = toClaudeRequest(JSON.parse(dsBody({ top_p: 0.9 })), 'claude-haiku-5-5')!
+    expect(r.req).not.toHaveProperty('temperature')
+    expect(r.req).not.toHaveProperty('top_p')
+  })
+
+  it('turns thinking off only on Haiku 5.5', () => {
+    const body = JSON.parse(dsBody())
+    expect(toClaudeRequest(body, 'claude-haiku-5-5')!.req.thinking).toEqual({ type: 'disabled' })
+    expect(toClaudeRequest(body, 'claude-sonnet-5-5')!.req).not.toHaveProperty('thinking')
   })
 
   it('passes through streaming, tools and non-string content', () => {

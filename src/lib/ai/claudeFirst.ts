@@ -97,7 +97,7 @@ type ClaudeRequest = {
   max_tokens: number
   system?: string
   messages: Array<{ role: 'user' | 'assistant'; content: string }>
-  temperature?: number
+  thinking?: { type: 'disabled' }
   stop_sequences?: string[]
 }
 
@@ -141,7 +141,11 @@ export function toClaudeRequest(body: OaBody, model: string): { req: ClaudeReque
     messages,
   }
   if (system.length) req.system = system.join('\n\n')
-  if (typeof body.temperature === 'number') req.temperature = Math.min(Math.max(body.temperature, 0), 1)
+  // temperature / top_p are never forwarded: Claude 5.x answers HTTP 400 ("temperature is
+  // deprecated for this model"), which silently sent every request to DeepSeek (16 Dec 2026).
+  // Haiku 5.5 thinks by default and thinking counts against max_tokens; callers size
+  // max_tokens for the answer only, so turn it off. Other 5.5 models reject `disabled`.
+  if (model.startsWith('claude-haiku-5-5')) req.thinking = { type: 'disabled' }
   if (body.stop) {
     const stops = (Array.isArray(body.stop) ? body.stop : [body.stop]).filter((s) => typeof s === 'string' && s.trim())
     if (stops.length) req.stop_sequences = stops.slice(0, 4)
