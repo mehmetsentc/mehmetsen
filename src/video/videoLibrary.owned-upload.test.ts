@@ -17,6 +17,13 @@ import {
 import { createMemoryImportStore } from '@/video/importer/memoryStore'
 import { parseDownloadUrl, UnsafeDownloadUrlError } from '@/video/security/ssrf'
 import { videoLibraryMaxBytes } from '@/video/featureFlag'
+import { writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { registerVideoUrl } from '@/video/library/register'
+import { enqueueDownloadJob } from '@/video/importer/enqueue'
+import { DownloadFailedError } from '@/video/importer/download'
+import { processOneImportJob } from '@/video/importer/worker'
 import { POST as libraryPOST } from '@/app/api/admin/videos/library/route'
 
 const HASH = 'ab'.repeat(32)
@@ -393,6 +400,105 @@ describe('import-direct-now social URLs', () => {
       'PLATFORM_METADATA_ONLY',
       'YOUTUBE_NOT_DIRECT_MEDIA',
     ])
+  })
+})
+
+describe('import-direct-now iş kimliği', () => {
+  const URL_A = 'https://cdn.example.com/a.mp4'
+  const URL_B = 'https://cdn.example.com/b.mp4'
+  const fakeDownload = (log: string[], hashOf: (url: string) => string = (u) => u) => async ({ url }: { url: string }) => {
+    log.push(url)
+    const tempPath = join(tmpdir(), `vl-test-${crypto.randomUUID()}.mp4`)
+    await writeFile(tempPath, 'video')
+    return { tempPath, mimeType: 'video/mp4', fileSizeBytes: 5, contentHash: hashOf(url), ext: 'mp4' }
+  }
+  const setup = () => {
+    const repo = memoryRepo()
+    const store = createMemoryImportStore(repo.items)
+    const log: string[] = []
+    const uploads: string[] = []
+    const storage = { ...dummyStorage(), upload: async (key: string) => void uploads.push(key) } as never
+    const run = (url: string, createdBy: string, download = fakeDownload(log)) =>
+      importDirectNow({ url, createdBy, repository: repo, store, storage, download })
+    return { repo, store, log, uploads, run }
+  }
+  const queueFor = async (t: ReturnType<typeof setup>, url: string, uid: string) => {
+    const { item } = await registerVideoUrl(url, uid, t.repo)
+    const r = await enqueueDownloadJob(item.id, t.store, uid)
+    if (r.outcome !== 'QUEUED') throw new Error(r.outcome)
+    return { item, job: r.job }
+  }
+
+  it('kuyrukta daha eski bir iş olsa da yalnız kendi işini yürütür', async () => {
+    const t = setup()
+    const other = await queueFor(t, URL_A, 'ayse')
+    const r = await t.run(URL_B, 'mehmet')
+    expect(r).toMatchObject({ outcome: 'SUCCEEDED', item: { originalUrl: URL_B } })
+    expect(r.jobId).not.toBe(other.job.id)
+    expect(t.log).toEqual([URL_B])
+    expect(t.store.jobs.find((j) => j.id === other.job.id)).toMatchObject({ status: 'QUEUED', attempts: 0, claimedBy: null })
+    expect(t.repo.items.find((i) => i.id === other.item.id)).toMatchObject({ rightsStatus: 'UNKNOWN', originalStorageKey: null })
+  })
+
+  it('aynı video için başkasının bekleyen işini almaz', async () => {
+    const t = setup()
+    const other = await queueFor(t, URL_A, 'ayse')
+    const r = await t.run(URL_A, 'mehmet')
+    expect(r).toMatchObject({ outcome: 'IDLE', code: 'JOB_OWNED_BY_OTHER', jobId: null })
+    expect(t.log).toEqual([])
+    expect(t.store.jobs).toHaveLength(1)
+    expect(t.store.jobs[0]).toMatchObject({ id: other.job.id, status: 'QUEUED' })
+  })
+
+  it('hak durumunu kendiliğinden değiştirmez (yeni, önceden alınmış ve lisanslı)', async () => {
+    const t = setup()
+    expect((await t.run(URL_A, 'mehmet')).item?.rightsStatus).toBe('UNKNOWN')
+    expect(await t.run(URL_A, 'mehmet')).toMatchObject({ outcome: 'ALREADY_IMPORTED', item: { rightsStatus: 'UNKNOWN' } })
+    t.repo.items[0]!.rightsStatus = 'LICENSED'
+    expect((await t.run(URL_A, 'ayse')).item?.rightsStatus).toBe('LICENSED')
+    expect(t.uploads).toHaveLength(1)
+  })
+
+  it('yeniden deneme aynı iş kimliğiyle sürer; dosya bir kez yüklenir', async () => {
+    const t = setup()
+    const failing = async () => {
+      throw new DownloadFailedError('HTTP_ERROR')
+    }
+    const first = await t.run(URL_A, 'mehmet', failing as never)
+    expect(first.outcome).toBe('REQUEUED')
+    expect(await t.run(URL_A, 'mehmet')).toMatchObject({ outcome: 'IDLE', code: 'JOB_IN_PROGRESS', jobId: first.jobId })
+    t.store.jobs[0]!.payload = { ...t.store.jobs[0]!.payload, retryAfter: 0 }
+    expect(await t.run(URL_A, 'mehmet')).toMatchObject({ outcome: 'SUCCEEDED', jobId: first.jobId })
+    expect(t.store.jobs).toHaveLength(1)
+    expect(t.uploads).toHaveLength(1)
+  })
+
+  it('aynı anda iki istek tek iş ve tek dosya üretir', async () => {
+    const t = setup()
+    // Gerçek tabloda adres benzersizdir (vli_normalized_url_uidx); sahte depo bunu taklit etmez, kayıt önceden açılır.
+    await registerVideoUrl(URL_A, 'mehmet', t.repo)
+    const r = await Promise.all([t.run(URL_A, 'mehmet'), t.run(URL_A, 'mehmet')])
+    expect(r.map((x) => x.outcome).sort()).toEqual(['IDLE', 'SUCCEEDED'])
+    expect([t.store.jobs.length, t.log.length, t.uploads.length]).toEqual([1, 1, 1])
+  })
+
+  it('aynı içerik ikinci adresten gelirse dosya çoğalmaz ve benzersiz özet asıl kayıtta kalır', async () => {
+    const t = setup()
+    const same = fakeDownload(t.log, () => 'ayni-ozet')
+    await t.run(URL_A, 'mehmet', same)
+    const r = await t.run(URL_B, 'mehmet', same)
+    expect(r).toMatchObject({ outcome: 'SUCCEEDED', item: { status: 'READY', originalStorageKey: t.repo.items[0]!.originalStorageKey } })
+    expect(t.uploads).toHaveLength(1)
+    expect(t.repo.items.filter((i) => i.contentHash === 'ayni-ozet')).toHaveLength(1)
+  })
+
+  it('arka plan işçisi kuyruğu eskisi gibi sırayla işler', async () => {
+    const t = setup()
+    const a = await queueFor(t, URL_A, 'ayse')
+    a.job.createdAt = new Date(a.job.createdAt.getTime() - 1_000)
+    await queueFor(t, URL_B, 'mehmet')
+    const tick = await processOneImportJob({ store: t.store, storage: { upload: async () => undefined } as never, download: fakeDownload(t.log) })
+    expect(tick).toMatchObject({ outcome: 'SUCCEEDED', jobId: a.job.id })
   })
 })
 

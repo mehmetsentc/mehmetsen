@@ -123,6 +123,9 @@ export function createDrizzleImportStore(): VideoImportStore {
     async claimNextDownloadJob(input) {
       return claimNextJobByKind('DOWNLOAD', input)
     },
+    async claimDownloadJobById(input) {
+      return claimNextJobByKind('DOWNLOAD', input, input.jobId)
+    },
     async claimNextProcessJob(input) {
       return claimNextJobByKind('PROCESS', input)
     },
@@ -212,7 +215,8 @@ async function findActiveJobByKind(itemId: string, kind: VideoImportJobKind) {
 
 async function claimNextJobByKind(
   kind: VideoImportJobKind,
-  input: { workerId: string; now: Date; leaseMs: number }
+  input: { workerId: string; now: Date; leaseMs: number },
+  onlyJobId?: string
 ) {
   if (!hasDatabaseUrl()) return null
   const db = getDb()
@@ -222,6 +226,7 @@ async function claimNextJobByKind(
     .where(
       and(
         eq(videoLibraryJobs.kind, kind),
+        onlyJobId ? eq(videoLibraryJobs.id, onlyJobId) : undefined,
         sql`(
           ${videoLibraryJobs.status} in ('QUEUED','PENDING')
           or (

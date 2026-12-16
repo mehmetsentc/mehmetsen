@@ -38,11 +38,12 @@ export type VideoImportJob = {
 /**
  * V1A: jobs are typed only. Enqueue/run lives in a worker, never in a Next.js request.
  */
-export function buildDownloadJobPayload(itemId: string, sourceUrl: string) {
+export function buildDownloadJobPayload(itemId: string, sourceUrl: string, requestedBy?: string) {
   return {
     itemId,
     sourceUrl,
     kind: 'DOWNLOAD' as const,
+    ...(requestedBy ? { requestedBy } : {}),
   }
 }
 

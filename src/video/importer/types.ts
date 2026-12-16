@@ -40,6 +40,13 @@ export interface VideoImportStore {
     now: Date
     leaseMs: number
   }): Promise<VideoImportJob | null>
+  /** Yalnız bu kimlikteki indirme işini alır; alınamıyorsa (bitmiş, başkası çalıştırıyor, bekleme süresinde) null. */
+  claimDownloadJobById(input: {
+    jobId: string
+    workerId: string
+    now: Date
+    leaseMs: number
+  }): Promise<VideoImportJob | null>
   claimNextProcessJob(input: {
     workerId: string
     now: Date

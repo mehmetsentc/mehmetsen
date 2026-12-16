@@ -1,4 +1,5 @@
-import { assertSafeUrl, UnsafeUrlError } from '@/services/crawler/url/ssrf'
+import { parseDownloadUrl, UnsafeDownloadUrlError } from '@/video/security/ssrf'
+import { PublicFetchError, publicFetch } from '@/video/security/publicFetch'
 
 const MAX_REDIRECTS = 4
 export const MAX_DOWNLOAD_BYTES = 40 * 1024 * 1024
@@ -10,12 +11,29 @@ export class StudioHttpError extends Error {
   }
 }
 
-async function assertPublic(url: string): Promise<URL> {
+/** Tek adım. Hedef, ortak politikayla bağlantı anında denetlenir (yönlendirmede yeniden çağrılır). */
+async function openPublic(
+  rawUrl: string,
+  init: { headers: Record<string, string>; signal: AbortSignal }
+): Promise<{ url: URL; response: Response }> {
   try {
-    return await assertSafeUrl(url)
+    const url = parseDownloadUrl(rawUrl)
+    return { url, response: await publicFetch(url, init) }
   } catch (error) {
-    if (error instanceof UnsafeUrlError) throw new StudioHttpError('Bu adres indirilemez.')
+    if (error instanceof UnsafeDownloadUrlError) throw new StudioHttpError('Bu adres indirilemez.')
+    if (error instanceof PublicFetchError) throw new StudioHttpError(`Kaynak yanıtı ${error.status ?? error.code}.`)
     throw error
+  }
+}
+
+async function nextHop(response: Response, from: URL): Promise<string> {
+  await response.body?.cancel().catch(() => undefined)
+  const location = response.headers.get('location')
+  if (!location) throw new StudioHttpError('Yönlendirme adresi yok.')
+  try {
+    return new URL(location, from).href
+  } catch {
+    throw new StudioHttpError('Yönlendirme adresi geçersiz.')
   }
 }
 
@@ -26,21 +44,18 @@ export async function safeFetch(
   const maxBytes = options?.maxBytes ?? 500_000
   const timeoutMs = options?.timeoutMs ?? 15_000
   const truncate = options?.truncate === true
+  const signal = AbortSignal.timeout(timeoutMs)
   let current = rawUrl
   for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
-    const url = await assertPublic(current)
-    const response = await fetch(url, {
-      redirect: 'manual',
+    const { url, response } = await openPublic(current, {
       headers: {
         'User-Agent': 'NaHaberMediaStudio/1.0',
         Accept: 'text/html,application/xhtml+xml,image/*,video/*,*/*;q=0.8',
       },
-      signal: AbortSignal.timeout(timeoutMs),
+      signal,
     })
     if (response.status >= 300 && response.status < 400) {
-      const location = response.headers.get('location')
-      if (!location) throw new StudioHttpError('Yönlendirme adresi yok.')
-      current = new URL(location, url).href
+      current = await nextHop(response, url)
       continue
     }
     if (!response.ok) throw new StudioHttpError(`Kaynak yanıtı ${response.status}.`)
@@ -73,18 +88,15 @@ export async function safeDownload(
   rawUrl: string,
   onProgress: (loaded: number, total: number | null) => void
 ): Promise<{ finalUrl: string; contentType: string; body: Buffer; total: number | null }> {
+  const signal = AbortSignal.timeout(50_000)
   let current = rawUrl
   for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
-    const url = await assertPublic(current)
-    const response = await fetch(url, {
-      redirect: 'manual',
+    const { url, response } = await openPublic(current, {
       headers: { 'User-Agent': 'NaHaberMediaStudio/1.0', Accept: '*/*' },
-      signal: AbortSignal.timeout(50_000),
+      signal,
     })
     if (response.status >= 300 && response.status < 400) {
-      const location = response.headers.get('location')
-      if (!location) throw new StudioHttpError('Yönlendirme adresi yok.')
-      current = new URL(location, url).href
+      current = await nextHop(response, url)
       continue
     }
     if (!response.ok) throw new StudioHttpError(`İndirme yanıtı ${response.status}.`)

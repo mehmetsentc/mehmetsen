@@ -312,7 +312,7 @@ export async function POST(request: Request) {
       }
       const id = typeof body.id === 'string' ? body.id : ''
       if (!id) return NextResponse.json({ error: 'id gerekli', code: 'INVALID_ID' }, { status: 400 })
-      const result = await enqueueDownloadJob(id, videoImportStore)
+      const result = await enqueueDownloadJob(id, videoImportStore, auth.uid)
       return NextResponse.json({
         outcome: result.outcome,
         job: 'job' in result ? { id: result.job.id, status: result.job.status } : null,

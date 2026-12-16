@@ -2,6 +2,13 @@ import { NextResponse } from 'next/server'
 import { verifyCmsToken } from '@/lib/cmsAuthServer'
 import { allStaffRights } from '@/lib/cms/rbacScope'
 import { getAdminStorage } from '@/lib/firebase/admin'
+import {
+  fetchPublicFollow,
+  PublicFetchError,
+  publicFetchMessage,
+  readBodyLimited,
+  supportedMedia,
+} from '@/video/security/publicFetch'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -36,26 +43,26 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Geçersiz URL' }, { status: 400 })
   }
 
-  // Dosyayı indir
+  // Dosyayı indir: hedef, ortak politikayla her adımda ve bağlantı anında denetlenir.
   let response: Response
+  let finalUrl: string
   try {
-    response = await fetch(url, {
+    ;({ response, finalUrl } = await fetchPublicFollow(url, {
       headers: { 'User-Agent': 'NaHaber-Bot/1.0' },
-      signal: AbortSignal.timeout(20_000),
-    })
-    if (!response.ok) throw new Error(`HTTP ${response.status}`)
+      timeoutMs: 20_000,
+    }))
+    if (!response.ok) throw new PublicFetchError('HTTP_ERROR', response.status)
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'İndirme hatası'
-    return NextResponse.json({ error: `URL indirilemedi: ${msg}` }, { status: 422 })
+    return NextResponse.json({ error: `URL indirilemedi: ${publicFetchMessage(err)}` }, { status: 422 })
   }
 
-  const contentType = response.headers.get('content-type') ?? ''
-  const isImage = contentType.startsWith('image/')
-  const isVideo = contentType.startsWith('video/')
+  const contentType = (response.headers.get('content-type') ?? '').toLowerCase()
+  const media = supportedMedia(contentType, finalUrl) ?? supportedMedia(contentType, url)
   const isHtml = contentType.includes('text/html') || contentType.includes('application/xhtml')
 
   // HTML sayfa → video scrap'e yönlendir (haber siteleri vb.)
-  if (isHtml || (!isImage && !isVideo && !urlPathLooksLikeMedia(url))) {
+  if (!media) {
+    await response.body?.cancel().catch(() => undefined)
     const { scrapeVideoFromUrl } = await import('@/lib/videoScrape')
     const scraped = await scrapeVideoFromUrl(url)
     if (scraped.ok) {
@@ -73,40 +80,27 @@ export async function POST(request: Request) {
     }
   }
 
-  // URL'den uzantı tahmin et
-  const urlPath = new URL(url).pathname
-  const ext = urlPath.match(/\.(jpe?g|png|gif|webp|mp4|webm)$/i)?.[1]?.toLowerCase() ?? (
-    isImage ? 'jpg' : isVideo ? 'mp4' : 'bin'
-  )
+  if (!media) {
+    return NextResponse.json(
+      { error: 'Desteklenmeyen medya türü. Yalnızca görsel veya video URL kabul edilir.' },
+      { status: 415 }
+    )
+  }
 
-  if (!isImage && !isVideo) {
-    // content-type güvenilir değilse uzantıya bak
-    const imgExts = ['jpg', 'jpeg', 'png', 'gif', 'webp']
-    const vidExts = ['mp4', 'webm']
-    if (!imgExts.includes(ext) && !vidExts.includes(ext)) {
-      return NextResponse.json(
-        { error: 'Desteklenmeyen medya türü. Yalnızca görsel veya video URL kabul edilir.' },
-        { status: 415 }
-      )
+  // 50 MB limit (akış sırasında uygulanır)
+  let buffer: Buffer
+  try {
+    buffer = await readBodyLimited(response, 50 * 1024 * 1024)
+  } catch (err) {
+    if (err instanceof PublicFetchError && err.code === 'FILE_TOO_LARGE') {
+      return NextResponse.json({ error: 'Dosya boyutu 50 MB sınırını aşıyor' }, { status: 413 })
     }
+    return NextResponse.json({ error: `URL indirilemedi: ${publicFetchMessage(err)}` }, { status: 422 })
   }
 
-  // 50 MB limit
-  const MAX = 50 * 1024 * 1024
-  const buffer = await response.arrayBuffer()
-  if (buffer.byteLength > MAX) {
-    return NextResponse.json({ error: 'Dosya boyutu 50 MB sınırını aşıyor' }, { status: 413 })
-  }
-
-  const finalContentType = isImage
-    ? (contentType || `image/${ext}`)
-    : isVideo
-      ? (contentType || `video/${ext}`)
-      : ext.match(/^(jpe?g|png|gif|webp)$/) ? `image/${ext}` : `video/${ext}`
-
-  const mediaType = finalContentType.startsWith('video/') ? 'video' : 'image'
+  const mediaType = media.type
   const folder = mediaType === 'video' ? 'news-videos' : 'news-images'
-  const fileName = `${Date.now()}_imported.${ext}`
+  const fileName = `${Date.now()}_imported.${media.ext}`
   const storagePath = `${folder}/admin/${fileName}`
 
   // Firebase Admin Storage'a yükle
@@ -118,8 +112,8 @@ export async function POST(request: Request) {
     const bucket = adminStorage.bucket(bucketName)
     const file = bucket.file(storagePath)
 
-    await file.save(Buffer.from(buffer), {
-      contentType: finalContentType,
+    await file.save(buffer, {
+      contentType: media.mime,
       metadata: { cacheControl: 'public, max-age=31536000' },
       public: true,
     })
@@ -131,14 +125,5 @@ export async function POST(request: Request) {
   } catch (err) {
     console.error('[media/import] Storage upload failed:', err)
     return NextResponse.json({ error: 'Storage yükleme başarısız' }, { status: 500 })
-  }
-}
-
-function urlPathLooksLikeMedia(url: string): boolean {
-  try {
-    const path = new URL(url).pathname.toLowerCase()
-    return /\.(jpe?g|png|gif|webp|svg|avif|mp4|webm|mov|m4v)$/.test(path)
-  } catch {
-    return false
   }
 }

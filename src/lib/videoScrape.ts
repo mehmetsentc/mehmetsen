@@ -9,6 +9,8 @@
  */
 import * as cheerio from 'cheerio'
 import { parseYouTubeVideoId } from '@/lib/postUtils'
+import { assertPublicDownloadUrl, parseDownloadUrl } from '@/video/security/ssrf'
+import { fetchPublicFollow, publicFetchMessage } from '@/video/security/publicFetch'
 
 export type VideoProvider =
   | 'youtube'
@@ -241,11 +243,7 @@ export function resolveDirectVideoUrl(rawUrl: string): ScrapedVideo | null {
 
 async function fetchHtml(url: string): Promise<string | null> {
   try {
-    const res = await fetch(url, {
-      headers: FETCH_HEADERS,
-      redirect: 'follow',
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    })
+    const { response: res } = await fetchPublicFollow(url, { headers: FETCH_HEADERS, timeoutMs: FETCH_TIMEOUT_MS })
     if (!res.ok) return null
     const ct = (res.headers.get('content-type') || '').toLowerCase()
     // Direct video Content-Type
@@ -276,12 +274,7 @@ async function fetchHtml(url: string): Promise<string | null> {
 
 async function probeContentType(url: string): Promise<string | null> {
   try {
-    const res = await fetch(url, {
-      method: 'HEAD',
-      headers: FETCH_HEADERS,
-      redirect: 'follow',
-      signal: AbortSignal.timeout(8_000),
-    })
+    const { response: res } = await fetchPublicFollow(url, { method: 'HEAD', headers: FETCH_HEADERS, timeoutMs: 8_000 })
     return res.headers.get('content-type')
   } catch {
     return null
@@ -300,6 +293,12 @@ function metaContent($: cheerio.CheerioAPI, ...keys: string[]): string | null {
 
 function pushCandidate(list: ScrapedVideo[], candidate: ScrapedVideo | null) {
   if (!candidate?.playUrl) return
+  // Sayfadaki adres habere kaydedilip sonra sunucudan indirilebilir: iç adresler aday olamaz.
+  try {
+    parseDownloadUrl(candidate.playUrl)
+  } catch {
+    return
+  }
   if (list.some((v) => v.playUrl === candidate.playUrl || v.watchUrl === candidate.watchUrl)) return
   list.push(candidate)
 }
@@ -660,6 +659,13 @@ export async function scrapeVideoFromUrl(
   // 1) Doğrudan platform / dosya
   const direct = resolveDirectVideoUrl(parsed.href)
   if (direct) {
+    if (direct.provider === 'mp4' || direct.provider === 'hls') {
+      try {
+        await assertPublicDownloadUrl(direct.playUrl)
+      } catch (err) {
+        return { ok: false, error: publicFetchMessage(err) }
+      }
+    }
     const enriched = await enrichYouTubeOEmbed(direct)
     return { ok: true, video: enriched, alternatives: [] }
   }

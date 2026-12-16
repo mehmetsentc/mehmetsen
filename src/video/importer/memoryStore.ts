@@ -53,6 +53,9 @@ export function createMemoryImportStore(seedItems: VideoLibraryItem[] = []): Vid
     async claimNextDownloadJob(input) {
       return claimNextKind(jobs, 'DOWNLOAD', input)
     },
+    async claimDownloadJobById(input) {
+      return claimNextKind(jobs.filter((j) => j.id === input.jobId), 'DOWNLOAD', input)
+    },
     async claimNextProcessJob(input) {
       return claimNextKind(jobs, 'PROCESS', input)
     },
