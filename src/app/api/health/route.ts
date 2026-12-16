@@ -13,11 +13,17 @@ export const revalidate = 0
  * Vercel / UptimeRobot / Better Stack / Pingdom monitor'leri için sabit endpoint.
  * Edge runtime: <50ms p50, hiç dış servise dokunmaz, idempotent.
  *
- * GIT_SHA env / Vercel'in VERCEL_GIT_COMMIT_SHA üzerinden hangi commit'in canlı
- * olduğu görülebilir.
+ * Canlı commit: Coolify her yayında SOURCE_COMMIT yazar. GIT_SHA elle girilmiş
+ * sabit bir değer olabildiği için yalnız SOURCE_COMMIT yoksa okunur.
  */
+function commitSha(value: string | undefined): string | null {
+  const v = value?.trim() ?? ''
+  return /^[0-9a-f]{7,40}$/i.test(v) ? v.slice(0, 7) : null
+}
+
 export function GET() {
   const sha =
+    commitSha(process.env.SOURCE_COMMIT) ||
     process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ||
     process.env.GIT_SHA?.slice(0, 7) ||
     'dev'
