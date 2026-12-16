@@ -11,7 +11,7 @@
 | Metin: yayın, okuma, düzenleme, silme | PASS | Gerçek Sayfa |
 | Görsel: yayın, silme | PASS | Gerçek Sayfa |
 | Zamanlama ve iptal | PASS | Gönderi platforma gitmedi |
-| Zamanı gelen gönderi | NOT TESTED | 17:30 denemesi günlük sınır (5) dolduğu için gönderilmedi. Yeni deneme 16 Ara 19:00, sonucu bekleniyor |
+| Zamanı gelen gönderi | PASS | 16 Ara 19:00 gönderisi 19:00:16'da çıktı: tek deneme, tek defter kaydı, iş `PUBLISHED`, Facebook Sayfasında tek gönderi. Onayla silindi; Sayfada kalmadığı görüldü. 17:30 denemesi günlük sınır (o gün 5) yüzünden gönderilmemişti |
 | Ekran kayıtları | PASS | Üç kayıt, gerçek oturum, İngilizce altyazı. Bağlayan kişinin Facebook adı ve diğer Sayfa adları görünüyor |
 | Yasal metinler | PASS | Yayında. Hukukçu incelemesi yapılmadı; hukuki uygunluk iddia edilmez |
 | Meta paneli | PASS | Simge, alan adı, adresler, Website platformu. Veri koruma görevlisi boş |
@@ -37,9 +37,9 @@
 
 ## Bu fazda görülen sorunlar
 
-- **K80:** `6ca58ed` canlıya geçerken süren bir Instagram Reels paylaşımı yarıda kaldı. Proje sahibi gönderinin yayında olduğunu doğruladı; kaydı tamamlanmadı, yeniden paylaşılmamalı.
+- **K80:** `6ca58ed` canlıya geçerken süren bir Instagram Reels paylaşımı yarıda kaldı. Proje sahibi gönderinin yayında olduğunu doğruladı; kaydı tamamlanmadı, yeniden paylaşılmamalı. Çözüm hazır, yayın onayı bekliyor: [izleme belgesi](../APP_REVIEW_MONITORING.md).
 - **K81:** Yasal sayfalar sürüm değişince Cloudflare'de eski kalıyor. Metin değişirse dört adres önek ile elle temizlenmeli; URL ile temizleme işe yaramadı.
-- **K82:** İnceleyici erişimi en çok 30 gün.
+- **K82:** İnceleyici erişimi en çok 30 gün. Denetim tarihi 10 Ocak 2027; [yenileme adımları](../APP_REVIEW_MONITORING.md).
 
 ## Kalanlar
 

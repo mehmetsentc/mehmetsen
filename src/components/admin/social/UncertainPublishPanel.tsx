@@ -15,6 +15,9 @@ import { AlertTriangle, Loader2, RefreshCw } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { auth } from '@/lib/firebase/auth'
 import { cn } from '@/lib/utils'
+import type { AutomationFormat } from '@/lib/social/accounts/capabilities'
+import type { SocialAccountPlatform } from '@/lib/social/accounts/types'
+import { formatLabel, platformLabel } from './uncertainLabels'
 
 type UncertainRow = {
   id: string
@@ -22,8 +25,8 @@ type UncertainRow = {
   accountId: string
   accountLabel: string
   isLegacyAccount: boolean
-  platform: 'facebook' | 'instagram' | 'threads' | 'youtube' | 'tiktok'
-  format: 'post' | 'story' | 'reel' | 'video_story'
+  platform: SocialAccountPlatform
+  format: AutomationFormat
   state: 'uncertain' | 'lease_expired'
   attemptId: string | null
   errorCode: string | null
@@ -32,8 +35,6 @@ type UncertainRow = {
   newsTitle: string | null
 }
 
-const PLATFORM_LABEL = { facebook: 'Facebook', instagram: 'Instagram', threads: 'Threads', youtube: 'YouTube', tiktok: 'TikTok' } as const
-const FORMAT_LABEL = { post: 'Gönderi', story: 'Hikâye', reel: 'Reels / video', video_story: 'Video hikâye' } as const
 const isVideo = (r: UncertainRow) => r.format === 'reel' || r.format === 'video_story'
 const canCheck = (r: UncertainRow) => r.platform === 'instagram' || r.platform === 'facebook' || r.platform === 'threads'
 const REASON_TEXT: Record<string, string> = {
@@ -121,6 +122,8 @@ export function UncertainPublishPanel() {
       else if (body.result?.success) toast.success('Yeniden yayımlandı (platform gönderi kimliği döndü)')
       else if (body.result?.ledgerStatus === 'uncertain') toast.error('Sonuç yine belirsiz — platformda kontrol edin')
       else toast.error(body.result?.error ?? 'Platform paylaşımı reddetti')
+    } catch {
+      toast.error('Sunucudan yanıt alınamadı; paylaşım yapılmış olabilir — platformda kontrol edin')
     } finally {
       setBusy(null)
       setConfirming(null)
@@ -170,7 +173,7 @@ export function UncertainPublishPanel() {
             <li key={r.id} className="rounded-lg border border-amber-300 bg-amber-50/60 p-3 text-sm dark:border-amber-700 dark:bg-amber-950/30">
               <div className="font-semibold">{r.newsTitle ?? `Haber ${r.newsId}`}</div>
               <div className="mt-1 text-xs">
-                {PLATFORM_LABEL[r.platform]} · {FORMAT_LABEL[r.format]} · Hesap: <strong>{r.accountLabel}</strong>
+                {platformLabel(r.platform)} · {formatLabel(r.format)} · Hesap: <strong>{r.accountLabel}</strong>
                 {r.isLegacyAccount && ' (Onyeditivi)'}
               </div>
               <div className="mt-1 text-xs text-[rgb(var(--color-muted))]">
@@ -178,20 +181,17 @@ export function UncertainPublishPanel() {
                 {r.attempts} deneme · {r.updatedAt ? new Date(r.updatedAt).toLocaleString('tr-TR') : '—'}
               </div>
 
-              {isVideo(r) ? (
-                canCheck(r) ? (
-                  <button
-                    type="button"
-                    disabled={busy !== null}
-                    onClick={() => void check(r)}
-                    className="mt-2 rounded-md border border-amber-600 px-2 py-1 text-xs font-semibold text-amber-800 disabled:opacity-50 dark:text-amber-200"
-                  >
-                    {busy === r.id ? 'Denetleniyor…' : 'Platformda denetle'}
-                  </button>
-                ) : (
-                  <p className="mt-2 text-xs">Hesabı platformda elle kontrol edin.</p>
-                )
-              ) : confirming !== r.id ? (
+              {isVideo(r) && canCheck(r) && (
+                <button
+                  type="button"
+                  disabled={busy !== null}
+                  onClick={() => void check(r)}
+                  className="mr-2 mt-2 rounded-md border border-amber-600 px-2 py-1 text-xs font-semibold text-amber-800 disabled:opacity-50 dark:text-amber-200"
+                >
+                  {busy === r.id ? 'Denetleniyor…' : 'Platformda denetle'}
+                </button>
+              )}
+              {confirming !== r.id ? (
                 <button
                   type="button"
                   onClick={() => {
@@ -206,11 +206,11 @@ export function UncertainPublishPanel() {
                 <div className="mt-2 rounded-md border border-red-300 bg-white p-2 text-xs dark:bg-transparent">
                   <p className="font-semibold text-red-700">
                     Uyarı: Gönderi platformda zaten varsa yeniden yayımlamak YİNELENEN gönderi oluşturur. Bu onay yalnızca
-                    bu kayıt ({PLATFORM_LABEL[r.platform]} · {FORMAT_LABEL[r.format]} · {r.accountLabel}) için geçerlidir.
+                    bu kayıt ({platformLabel(r.platform)} · {formatLabel(r.format)} · {r.accountLabel}) için geçerlidir.
                   </p>
                   <label className="mt-2 flex items-start gap-2">
                     <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
-                    <span>{r.accountLabel} hesabını platformda kontrol ettim; bu haberin {FORMAT_LABEL[r.format].toLowerCase()} paylaşımı orada YOK.</span>
+                    <span>{r.accountLabel} hesabını platformda kontrol ettim; bu haberin {formatLabel(r.format).toLocaleLowerCase('tr')} paylaşımı orada YOK.</span>
                   </label>
                   <div className="mt-2 flex gap-2">
                     <button

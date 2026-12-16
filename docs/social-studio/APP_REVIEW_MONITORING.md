@@ -46,6 +46,7 @@ Süresiz erişim, yeni hesap ekleme ve diğer müşterilere açma bu prosedürü
 
 - Reels yolu kapsayıcı kimliğini ve yayın çağrısının yapılıp yapılmadığını deftere yazmıyordu; müşteri yolu kapsayıcıyı yazıyordu.
 - Paneldeki "yeniden yayımla" düğmesi Reels kayıtlarında çalışmıyordu: kayıt kimliği kuralı `reel` biçimini tanımıyordu.
+- Panel ekranının Reels kaydında çökmesini başka bir oturum `b05d59c` ile ayrıca düzeltti; iki değişiklik dalda birleştirildi. O sürümde Reels kimliği hâlâ reddedildiği için panelden yinelenen Reels çıkamaz.
 - Sorun tek kayda özgü değil: ilk 50 belirsiz kayıtta kilidi dolmuş 10 `publishing` kaydı var. Kalanların çoğu Instagram'ın sunucu hatası döndürdüğü Reels denemeleri.
 
 **Hazırlanan çözüm (dalda, canlıda değil)**
@@ -55,7 +56,7 @@ Süresiz erişim, yeni hesap ekleme ve diğer müşterilere açma bu prosedürü
 | Kimlik ve işaret | Kapsayıcı kimliği ve "gönderiliyor" işareti yayın çağrısından önce yazılır; yazılamazsa gönderilmez |
 | Güvenli kapanış | Kapatma sinyali gelince yeni yayın çağrısı başlamaz; kayıt "gönderilmedi" olur ve yeniden paylaşılabilir |
 | Platformda denetle | Belirsiz video kaydını yalnız okuyarak netleştirir; kanıt yoksa belirsiz bırakır |
-| Yineleme koruması | Belirsiz video panelden yeniden gönderilemez; önce denetlenir |
+| Yineleme koruması | Panelden yeniden gönderimde sunucu önce platformu okur; yayınlanmış, işlenen ya da okunamayan video gönderilmez |
 
 **Sınırlar**
 
