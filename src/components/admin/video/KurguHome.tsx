@@ -24,6 +24,9 @@ import { ReelsStudio } from '@/components/admin/social/ReelsStudio'
 import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
 import { StudioLoadError } from '@/components/media-studio/shell/StudioStates'
 import { STUDIO_REELS_HREF } from '@/media-studio/studioNav'
+import { STUDIO_CONTENT } from '@/components/media-studio/shell/layout'
+import { DashboardV2 } from '@/components/media-studio/views/DashboardV2'
+import { ProjectsV2 } from '@/components/media-studio/views/ProjectsV2'
 
 type Start = 'news' | 'text' | 'digest' | 'skor'
 type Tab = 'ana' | 'projeler' | 'sablonlar' | 'reels'
@@ -200,6 +203,18 @@ export function KurguHome(props: { onOpenEdit: (id: string, opts?: { media?: 'de
     return [...a, ...b].sort((x, y) => y.updatedAt - x.updatedAt)
   }, [edits, stories])
   const openRow = (r: ProjectRow) => (r.kind === 'edit' ? props.onOpenEdit(r.id) : props.onOpenStory(r.id))
+
+  // MEDYA STÜDYOSU V2 görünümü. Açılmış bölümler gizli tutulur: arama ve seçimler korunur.
+  if (shell) {
+    const pane = (t: Tab) => cn(STUDIO_CONTENT, tab !== t && 'hidden')
+    return (
+      <div ref={rootRef}>
+        <div className={pane('ana')}><DashboardV2 visible={tab === 'ana'} rows={rows} loadError={loadError} onReload={() => void load()} onOpen={openRow} onCreate={() => create('9:16')} goProjects={() => goTab('projeler')} /></div>
+        {seen.has('projeler') ? <div className={pane('projeler')}><ProjectsV2 visible={tab === 'projeler'} rows={rows} folders={folders} loadError={loadError} onReload={() => void load()} onFolderOp={folderOp} onOpen={openRow} onDelete={removeRows} onRename={renameRow} onCreate={() => create('9:16')} /></div> : null}
+        {seen.has('sablonlar') ? <div className={pane('sablonlar')}><TemplateGallerySection /></div> : null}
+      </div>
+    )
+  }
 
   const card = 'group flex min-w-0 flex-col gap-1.5 rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-4 text-left transition hover:border-[rgb(var(--color-brand))] hover:shadow-sm disabled:opacity-50'
   const title = 'text-[14px] font-bold text-[rgb(var(--color-text))]'

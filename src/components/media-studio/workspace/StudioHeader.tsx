@@ -93,6 +93,7 @@ export function StudioHeader() {
             </button>
           ))}
         </Popover>
+        <div data-studio-jobs="" className="flex empty:hidden" />
         <div className="relative">
           <button type="button" onClick={n.openNotifications} aria-label="Bildirimler" title="Bildirimler" className="st-icon-btn relative">
             <Bell aria-hidden="true" />

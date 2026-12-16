@@ -12,6 +12,8 @@ import Link from 'next/link'
 import { AlertTriangle, ArrowUpRight, Check, CheckCheck, ChevronDown, Clapperboard, Cpu, Loader2, Minus, PenLine, Play, RefreshCw, Send, SlidersHorizontal, X, type LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { StudioLoadError } from '@/components/media-studio/shell/StudioStates'
+import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
+import { ProductionCenterV2 } from '@/components/media-studio/views/ProductionCenterV2'
 import { reelsCall } from '@/components/admin/social/reelsApi'
 import { overallProgress, type JobStep } from '@/lib/jobs/jobSteps'
 import type { GorevTask } from '@/lib/jobs/gorevTypes'
@@ -392,6 +394,9 @@ export function GorevMerkezi() {
       return next
     })
   }, [])
+
+  const { active: shell } = useStudioShell()
+  if (shell) return <ProductionCenterV2 tasks={tasks} error={err} now={now} filter={filter} setFilter={setFilter} facets={facets} counts={counts} groups={groups} shownCount={shownCount} openIds={openIds} toggle={toggle} reload={() => void load()} />
 
   return (
     <div className="space-y-3">

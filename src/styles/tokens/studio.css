@@ -111,7 +111,7 @@ html :where(.st-icon-btn[aria-pressed='true']) { @apply bg-[rgb(var(--color-surf
 html :where(.st-label) { @apply mb-1.5 block text-[13px] font-semibold text-[rgb(var(--color-text))]; }
 html :where(.st-input) { @apply h-10 w-full min-w-0 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 text-[14px] text-[rgb(var(--color-text))] placeholder:text-[rgb(var(--color-muted))] hover:border-[rgb(var(--border-strong))]; }
 html :where(textarea.st-input) { @apply h-auto py-2.5 leading-5; }
-html :where(select.st-input) { @apply cursor-pointer pr-8; }
+html :where(select.st-input) { @apply cursor-pointer appearance-none truncate pr-9; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238492a8' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center; background-size: 18px; }
 html :where(.st-range) { @apply h-2 w-full cursor-pointer; accent-color: rgb(var(--color-brand)); }
 html :where(.st-check) { @apply h-4 w-4 shrink-0 cursor-pointer rounded; accent-color: rgb(var(--color-brand)); }
 
@@ -161,3 +161,8 @@ html[data-studio-v2] .st-scroll { scrollbar-width: thin; scrollbar-color: rgb(va
 @media (prefers-reduced-motion: reduce) {
   html[data-studio-v2] * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+/* Ortak CMS iş paneli stüdyoda açılınca marka rengini kullanır. */
+html[data-studio-v2] [data-job-tracker] :is([class*='text-fuchsia']) { color: rgb(var(--st-brand-ink)); }
+html[data-studio-v2] [data-job-tracker] .bg-fuchsia-600 { background: rgb(var(--color-brand)); }
+html[data-studio-v2] [data-job-tracker] .bg-fuchsia-100 { background: rgb(var(--color-surface)); }

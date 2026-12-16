@@ -12,12 +12,14 @@
  * - Yalnız süren iş varken sorar (AI yazımında 6 sn, videoda 15 sn).
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import Link from 'next/link'
 import toast from 'react-hot-toast'
 import { pushFeed } from '@/lib/admin/notificationFeed'
 import { Check, ChevronDown, Clapperboard, Loader2, Trash2, X, XCircle } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { reelsCall } from '@/components/admin/social/reelsApi'
+import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
 import type { TrackedJob } from '@/lib/reels/jobTracker'
 
 const SEEN_KEY = 'nahaber:jobs-seen'
@@ -65,6 +67,7 @@ function stillFresh(j: TrackedJob, now: number): boolean {
 }
 
 export function JobTracker() {
+  const { active: studio } = useStudioShell()
   const [jobs, setJobs] = useState<TrackedJob[]>([])
   const [open, setOpen] = useState(false)
   const [dismissed, setDismissed] = useState<Set<string>>(() => new Set())
@@ -187,8 +190,22 @@ export function JobTracker() {
 
   // süren işler üstte, sonra en yeni biten
   const shown = [...running, ...finished].slice(0, 8)
+  // Medya Stüdyosu: içeriğin üstünde yüzen düğme yok; süren iş sayısı üst çubukta görünür.
+  const slot = studio && typeof document !== 'undefined' ? document.querySelector('[data-studio-jobs]') : null
+  const studioButton = slot && (visible.length || open)
+    ? createPortal(
+        <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label={running.length ? `${running.length} üretim sürüyor` : `${finished.length} üretim bitti`} className="st-btn st-btn-secondary st-btn-sm h-9">
+          {running.length ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Check aria-hidden="true" />}
+          <span className="tabular-nums">{running.length || finished.length}</span>
+          <span className="max-md:hidden">{running.length ? 'üretim sürüyor' : 'üretim bitti'}</span>
+        </button>,
+        slot,
+      )
+    : null
+  if (studio && !open) return studioButton
   return (
-    <div className="pointer-events-none fixed bottom-4 right-4 z-[90] flex w-[340px] max-w-[calc(100vw-2rem)] flex-col items-end gap-2 max-lg:bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))]">
+    <div data-job-tracker="" className={cn('pointer-events-none fixed right-4 z-[90] flex w-[340px] max-w-[calc(100vw-2rem)] flex-col items-end gap-2', studio ? 'top-[72px]' : 'bottom-4 max-lg:bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))]')}>
+      {studioButton}
       {open ? (
         <section aria-label="Üretimler" className="pointer-events-auto w-full overflow-hidden rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] shadow-2xl">
           <header className="flex items-center gap-2 border-b border-[rgb(var(--color-border))] px-3 py-2">
@@ -263,7 +280,7 @@ export function JobTracker() {
           </ul>
         </section>
       ) : null}
-      <button
+      {studio ? null : <button
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-label={running.length ? `${running.length} üretim sürüyor` : 'Süren üretim yok'}
@@ -279,7 +296,7 @@ export function JobTracker() {
       >
         {running.length ? <Loader2 className="h-4 w-4 animate-spin" /> : <span className="h-2 w-2 rounded-full bg-zinc-400" aria-hidden />}
         {running.length ? `${running.length} üretim sürüyor` : finished.length ? `Üretimler · ${finished.length}` : 'Üretim yok'}
-      </button>
+      </button>}
       <style>{'@keyframes jobslide{0%{transform:translateX(-110%)}100%{transform:translateX(320%)}}'}</style>
     </div>
   )
