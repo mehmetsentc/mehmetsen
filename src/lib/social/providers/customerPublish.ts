@@ -258,6 +258,22 @@ const FEED = {
   threads: { path: 'threads', text: 'text', time: 'timestamp', link: 'permalink' },
 } as const
 
+const ownerId = (target: PublishTarget): string => (target.platform === 'facebook' && 'pageId' in target ? target.pageId : target.platform === 'instagram' && 'igUserId' in target ? target.igUserId : 'threadsUserId' in target ? target.threadsUserId : '')
+
+/**
+ * Hesabın son gönderileri okunabiliyor VE bu gönderi aralarında yok mu? Meta 100/33 kodunu
+ * hem «nesne yok» hem «erişimin yok» için döner; liste okunuyorsa erişim var demektir.
+ */
+export async function absentFromFeed(target: PublishTarget, externalPostId: string): Promise<boolean> {
+  if (!isCustomerPublishPlatform(target.platform)) return false
+  try {
+    const { json } = await call({ target, path: `${ownerId(target)}/${FEED[target.platform].path}`, op: 'gönderi okuma', stage: 'read', query: { fields: 'id', limit: '25' } })
+    return Array.isArray(json.data) && !(json.data as Json[]).some((r) => idOf(r?.id) === externalPostId)
+  } catch {
+    return false
+  }
+}
+
 /**
  * Yalnız OKUR; hiçbir şey göndermez. Metin birebir aynı ve denemeden sonra oluşmuş TEK
  * gönderi varsa kanıt sayılır. Facebook'ta kapsayıcı olmadığından «yayınlanmadı» kanıtlanamaz.
@@ -265,7 +281,7 @@ const FEED = {
 export async function reconcileCustomerPost(input: { target: PublishTarget; text: string; containerId: string | null; startedAt: number; now: number }): Promise<ReconcileResult> {
   const { target } = input
   if (!isCustomerPublishPlatform(target.platform)) return { state: 'unknown', code: 'unsupported' }
-  const owner = target.platform === 'facebook' && 'pageId' in target ? target.pageId : target.platform === 'instagram' && 'igUserId' in target ? target.igUserId : 'threadsUserId' in target ? target.threadsUserId : ''
+  const owner = ownerId(target)
   const settled = input.now - input.startedAt >= RECONCILE_SETTLE_MS
   try {
     let container: string | null = null

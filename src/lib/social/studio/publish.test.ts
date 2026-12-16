@@ -61,7 +61,7 @@ const MIN = 60_000
 let fs: FakeFirestore
 
 // ── Taklit platform ────────────────────────────────────────────────────────
-type Mode = 'ok' | 'reject' | 'timeout_after_accept' | 'timeout_lost' | 'server_error' | 'no_id' | 'token_dead' | 'container_error' | 'container_slow' | 'unreadable' | 'ignored' | 'gone_unreadable'
+type Mode = 'ok' | 'reject' | 'timeout_after_accept' | 'timeout_lost' | 'server_error' | 'no_id' | 'token_dead' | 'container_error' | 'container_slow' | 'unreadable' | 'ignored' | 'gone_unreadable' | 'access_lost'
 let mode: Mode
 let calls: Array<{ method: string; host: string; path: string; body: URLSearchParams }>
 let posts: Array<{ id: string; owner: string; text: string; at: number }>
@@ -80,6 +80,7 @@ async function platform(input: RequestInfo | URL, init?: RequestInit): Promise<R
     if (mode === 'token_dead') return metaError(190)
     if (mode === 'reject') return metaError(200, 403)
     if (mode === 'timeout_lost') throw new TypeError('fetch failed')
+    if (mode === 'access_lost') return metaError(100, 400, 33)
     if (i < 0) return mode === 'gone_unreadable' ? metaError(100, 400, 33) : metaError(100, 404)
     if (mode !== 'ignored') {
       if (method === 'DELETE') posts.splice(i, 1)
@@ -109,6 +110,7 @@ async function platform(input: RequestInfo | URL, init?: RequestInit): Promise<R
     return op === 'photos' ? res({ id: '777', post_id: id }) : res({ id })
   }
   const [id, feed] = seg as [string, string | undefined]
+  if (mode === 'access_lost') return feed ? metaError(10, 403) : metaError(100, 400, 33)
   if (feed) return res({ data: posts.filter((p) => p.owner === id).map((p) => ({ id: p.id, message: p.text, caption: p.text, text: p.text, created_time: new Date(p.at).toISOString(), timestamp: new Date(p.at).toISOString(), permalink: `https://www.instagram.com/p/${p.id}/`, permalink_url: `https://www.facebook.com/${p.id}` })) })
   const c = containers.get(id)
   if (c) return res({ status_code: c.status, status: c.status, id })
@@ -770,6 +772,15 @@ describe('Gönderi Merkezi', () => {
     mode = 'gone_unreadable'
     posts = []
     expect(await manage(stuck, 'remove_post')).toMatchObject({ status: 200, state: 'removed' })
+    // Erişim düştüyse aynı 100/33 gelir; gönderi hâlâ yayındadır, «silindi» denmez.
+    const live = await (mode = 'ok', posted())
+    mode = 'ignored'
+    expect(await manage(live, 'remove_post')).toMatchObject({ code: 'unconfirmed' })
+    mode = 'access_lost'
+    expect((await manage(live, 'remove_post')).status).toBe(409)
+    expect(content(live).targets[FB]!.status).toBe('PUBLISHED')
+    expect(posts).toHaveLength(1)
+    posts = []
     // Bizim silme isteğimiz yoksa «yok» yanıtı silindi sayılmaz.
     const other = await (mode = 'ok', posted())
     mode = 'gone_unreadable'

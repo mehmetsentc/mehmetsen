@@ -216,10 +216,12 @@ export async function managePost(
   }
   const look = await adapter.look(resolved.target, postId)
   // Facebook silinmiş gönderinin OKUNMASINA «yok» yerine başka bir hata dönebiliyor; aynı
-  // kimliğe ikinci silme isteği ise 100/33 («böyle bir nesne yok») alır (16 Ara 2026, canlı).
-  // Okuma sonuçsuzsa kanıt budur; gönderi hâlâ okunuyorsa asla «silindi» denmez.
+  // kimliğe ikinci silme isteği ise 100/33 alır (16 Ara 2026, canlı). Bu kod «erişimin yok»
+  // anlamına da geldiğinden, hesabın gönderi listesi okunup gönderinin orada olmadığı da
+  // görülmeden «silindi» denmez. Gönderi hâlâ okunuyorsa zaten silinmemiştir.
   let gone = look.state === 'gone'
   if (action === 'remove' && look.state === 'unknown') gone = saysMissing(r.state === 'accepted' ? await adapter.manage(resolved.target, postId, 'remove') : r)
+  if (action === 'remove' && gone) gone = await adapter.absent(resolved.target, postId)
   let done: boolean
   // Daha önce gönderilmiş silme isteğinin sonucu ancak şimdi görülmüş olabilir.
   if (action === 'remove') done = gone && (r.state !== 'rejected' || !!led.rec.removeSentAt)

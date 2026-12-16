@@ -11,7 +11,7 @@ import { checkAccountConnection } from '../accounts/connectionCheck'
 import { refreshDueTokens } from '../accounts/tokenRefresh'
 import { disconnectAccountForActor } from '../actorSocial'
 import { getPlatformConfigStatus } from '../accounts/connect/oauthConfig'
-import { isCustomerPublishPlatform, lookPost, manageCustomerPost, publishCustomerPost, readPost, reconcileCustomerPost } from './customerPublish'
+import { absentFromFeed, isCustomerPublishPlatform, lookPost, manageCustomerPost, publishCustomerPost, readPost, reconcileCustomerPost } from './customerPublish'
 import { connectablePlatform, PROVIDERS, type CustomerPublishSpec, type ProviderId } from './registry'
 
 export interface ProviderAdapter {
@@ -26,7 +26,7 @@ export interface ProviderAdapter {
   refreshDue: typeof refreshDueTokens
   disconnect: typeof disconnectAccountForActor
   /** Müşteri yayını. Registry türleri + platform çağrıları; null = bu platformda yok. */
-  customer: { spec: CustomerPublishSpec; publish: typeof publishCustomerPost; read: typeof readPost; look: typeof lookPost; manage: typeof manageCustomerPost; reconcile: typeof reconcileCustomerPost } | null
+  customer: { spec: CustomerPublishSpec; publish: typeof publishCustomerPost; read: typeof readPost; look: typeof lookPost; absent: typeof absentFromFeed; manage: typeof manageCustomerPost; reconcile: typeof reconcileCustomerPost } | null
 }
 
 export function providerAdapter(id: ProviderId): ProviderAdapter | null {
@@ -48,6 +48,6 @@ export function providerAdapter(id: ProviderId): ProviderAdapter | null {
     check: checkAccountConnection,
     refreshDue: refreshDueTokens,
     disconnect: disconnectAccountForActor,
-    customer: PROVIDERS[id].customerPublish && isCustomerPublishPlatform(platform) ? { spec: PROVIDERS[id].customerPublish, publish: publishCustomerPost, read: readPost, look: lookPost, manage: manageCustomerPost, reconcile: reconcileCustomerPost } : null,
+    customer: PROVIDERS[id].customerPublish && isCustomerPublishPlatform(platform) ? { spec: PROVIDERS[id].customerPublish, publish: publishCustomerPost, read: readPost, look: lookPost, absent: absentFromFeed, manage: manageCustomerPost, reconcile: reconcileCustomerPost } : null,
   }
 }
