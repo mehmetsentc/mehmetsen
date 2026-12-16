@@ -4,10 +4,10 @@
  * Stüdyo kabuğunun ortak durumu. Bayrak kapalıyken sağlayıcı hiçbir şey eklemez ve
  * useStudioShell() «kapalı» döner; mevcut ekranlar eskisi gibi çizilir.
  */
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { isStudioV2ShellEnabled } from '@/media-studio/featureFlag'
-import { isStudioHandoff, studioBack, studioCanonical, studioLocation, type StudioBack, type StudioLocation } from '@/media-studio/studioNav'
+import { isStudioHandoff, isStudioWork, studioBack, studioCanonical, studioLocation, type StudioBack, type StudioLocation } from '@/media-studio/studioNav'
 
 interface StudioShellState {
   /** Bayrak açık mı (menü her sayfada yeni düzende). */
@@ -29,14 +29,18 @@ interface StudioShellState {
   navigated: (href: string) => void
   actionsEl: HTMLElement | null
   setActionsEl: (el: HTMLElement | null) => void
-  /** Yan menünün daraltma durumu CMSSidebar'dadır; üst çubuktaki düğme aynı işlevi çağırır. */
+  /** Üretim tezgâhı: ekran yüksekliğini doldurur, bölümler kendi içinde kayar. */
+  work: boolean
+  /** Stüdyo menüsü daraltılmış mı (masaüstü). */
   rail: boolean
-  setRail: (v: boolean) => void
-  railToggle: MutableRefObject<() => void>
+  toggleRail: () => void
+  /** Telefon / tablet: menü çekmecesi. */
+  menuOpen: boolean
+  setMenuOpen: (v: boolean) => void
 }
 
 const noop = () => undefined
-const OFF: StudioShellState = { enabled: false, active: false, location: null, back: null, handoff: false, redirecting: false, contentKey: 0, createOpen: false, openCreate: noop, closeCreate: noop, navigated: noop, actionsEl: null, setActionsEl: noop, rail: false, setRail: noop, railToggle: { current: noop } }
+const OFF: StudioShellState = { enabled: false, active: false, location: null, back: null, handoff: false, redirecting: false, contentKey: 0, createOpen: false, openCreate: noop, closeCreate: noop, navigated: noop, actionsEl: null, setActionsEl: noop, work: false, rail: false, toggleRail: noop, menuOpen: false, setMenuOpen: noop }
 const Ctx = createContext<StudioShellState>(OFF)
 export const useStudioShell = () => useContext(Ctx)
 
@@ -48,6 +52,7 @@ export function StudioShellProvider({ children }: { children: ReactNode }) {
 /** Bu sayfa adres değişimini kendisi izler; yeniden kurulursa açık liste ve seçimler kaybolur. */
 const SELF_SYNCED = '/admin/video'
 /** Son açık stüdyo bölümü: üretim ekranından ve Sosyal Medya'dan buraya dönülür. Yalnız bu sekmede, oturum boyunca. */
+const RAIL_KEY = 'nh_studio_rail'
 const LAST_KEY = 'cms_studio_last'
 function readLast(): StudioBack | null {
   try {
@@ -68,8 +73,37 @@ function Provider({ children }: { children: ReactNode }) {
   const [actionsEl, setActionsEl] = useState<HTMLElement | null>(null)
   const [contentKey, setContentKey] = useState(0)
 
+  const active = Boolean(location) || Boolean(canonical)
+  // Tasarım sistemi (styles/tokens/studio.css) yalnız stüdyo sayfalarında geçerlidir. html'dedir: body'ye çizilen pencereler de alır.
+  useLayoutEffect(() => {
+    if (!active) return
+    const el = document.documentElement
+    el.setAttribute('data-studio-v2', '')
+    return () => el.removeAttribute('data-studio-v2')
+  }, [active])
+
+  const [menuOpen, setMenuOpen] = useState(false)
   const [rail, setRail] = useState(false)
-  const railToggle = useRef<() => void>(noop)
+  useEffect(() => {
+    let v: string | null = null
+    try {
+      v = localStorage.getItem(RAIL_KEY)
+    } catch {
+      /* saklama kapalı */
+    }
+    setRail(v === null ? window.innerWidth < 1280 : v === '1')
+  }, [])
+  const toggleRail = useCallback(() => {
+    setRail((x) => {
+      try {
+        localStorage.setItem(RAIL_KEY, x ? '0' : '1')
+      } catch {
+        /* yok say */
+      }
+      return !x
+    })
+  }, [])
+  useEffect(() => setMenuOpen(false), [pathname, search])
   const [last, setLast] = useState<StudioBack | null>(null)
   useEffect(() => {
     if (!location?.section || location.editor) {
@@ -117,8 +151,8 @@ function Provider({ children }: { children: ReactNode }) {
   const openCreate = useCallback(() => setCreateOpen(true), [])
   const closeCreate = useCallback(() => setCreateOpen(false), [])
   const value = useMemo<StudioShellState>(
-    () => ({ enabled: true, active: Boolean(location) || Boolean(canonical), location, back, handoff, redirecting: Boolean(canonical), contentKey, createOpen, openCreate, closeCreate, navigated, actionsEl, setActionsEl, rail, setRail, railToggle }),
-    [location, back, handoff, rail, canonical, contentKey, createOpen, openCreate, closeCreate, navigated, actionsEl],
+    () => ({ enabled: true, active, location, back, handoff, redirecting: Boolean(canonical), contentKey, createOpen, openCreate, closeCreate, navigated, actionsEl, setActionsEl, work: isStudioWork(location), rail, toggleRail, menuOpen, setMenuOpen }),
+    [active, location, back, handoff, rail, toggleRail, menuOpen, canonical, contentKey, createOpen, openCreate, closeCreate, navigated, actionsEl],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

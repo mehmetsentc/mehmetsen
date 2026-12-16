@@ -2,8 +2,7 @@
 
 /** Stüdyo ekranlarının ortak yükleniyor / hata görünümleri. Boş durum ekranların kendi metnidir; hata ondan ayrıdır. */
 import { Component, type ReactNode } from 'react'
-import { AdminOsErrorState } from '@/components/admin/os/AdminOsPageShell'
-import { StudioSkeleton } from '@/components/media-studio/StudioSkeleton'
+import { ErrorState, Skeleton } from '../ui'
 import RootRouteLoading from '@/components/layout/RootRouteLoading'
 import { useStudioShell } from './StudioShellContext'
 import { STUDIO_CONTENT } from './layout'
@@ -11,7 +10,9 @@ import { STUDIO_CONTENT } from './layout'
 export function StudioLoading() {
   return (
     <div className={STUDIO_CONTENT} role="status" aria-label="Yükleniyor">
-      <StudioSkeleton rows={6} />
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => <Skeleton key={i} className="h-44" />)}
+      </div>
     </div>
   )
 }
@@ -29,7 +30,7 @@ export function StudioSuspenseFallback() {
 /** Liste alınamadı: yeni kabukta hata ve «Yeniden dene»; değilse (ya da kabuk kapalıysa) `children` aynen çizilir. */
 export function StudioLoadError({ error, onRetry, children = null }: { error: string | null; onRetry: () => void; children?: ReactNode }) {
   if (!useStudioShell().active || !error) return <>{children}</>
-  return <AdminOsErrorState title="Yüklenemedi" description={error} onRetry={onRetry} />
+  return <ErrorState className="st-panel" text={error} onRetry={onRetry} />
 }
 
 /** Next'in kendi yönlendirme / bulunamadı işaretleri hata değildir; üst sınıra bırakılır. */
@@ -53,7 +54,7 @@ export class StudioErrorBoundary extends Component<{ children: ReactNode; resetK
     if (isNextSignal(error)) throw error
     return (
       <div className={STUDIO_CONTENT}>
-        <AdminOsErrorState title="Bu ekran açılamadı" description="Menü çalışmaya devam ediyor. Yeniden deneyin ya da başka bir bölüme geçin." onRetry={() => this.setState({ error: null })} />
+        <ErrorState className="st-panel" title="Bu ekran açılamadı" text="Menü çalışmaya devam ediyor. Yeniden deneyin ya da başka bir bölüme geçin." onRetry={() => this.setState({ error: null })} />
       </div>
     )
   }

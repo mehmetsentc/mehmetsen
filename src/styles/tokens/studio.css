@@ -1,0 +1,163 @@
+/* ─────────────────────────────────────────────────────────────────────────
+ * NaHaber MEDIA STUDIO V2 — tasarım sistemi.
+ * Yalnız html[data-studio-v2] iken geçerlidir (StudioShellContext ekler/kaldırır);
+ * diğer CMS sayfaları ve okur sitesi etkilenmez. Nitelik html'dedir: body'ye çizilen
+ * pencere, çekmece ve ipuçları da aynı renkleri alır.
+ * Ölçü: 8 px ızgara (4/8/12/16/24/32) · denetim 40 px · köşe 8 (denetim) / 12 (kart).
+ * ───────────────────────────────────────────────────────────────────────── */
+html[data-studio-v2] :is(.admin-shell, body) {
+  --st-navy: 15 27 46;
+  --st-navy-hover: 29 43 66;
+  --st-navy-active: 43 57 82;
+  --st-navy-line: 49 63 88;
+  --st-navy-text: 218 225 236;
+  --bg-base: 243 245 249;
+  --bg-subtle: 248 249 252;
+  --bg-muted: 238 241 246;
+  --bg-card: 255 255 255;
+  --border-subtle: 232 236 242;
+  --border-default: 220 226 235;
+  --border-strong: 190 200 214;
+  --text-primary: 13 22 38;
+  --text-body: 38 50 70;
+  --text-secondary: 66 80 102;
+  --text-muted: 90 103 125;
+  --color-brand: 214 12 32;
+  --color-primary: 214 12 32;
+  --color-bg: var(--bg-base);
+  --color-surface: var(--bg-muted);
+  --color-card: var(--bg-card);
+  --color-border: var(--border-default);
+  --color-text: var(--text-primary);
+  --color-muted: var(--text-muted);
+  --color-body: var(--text-body);
+  --st-brand-ink: 190 9 27;
+  --st-brand-soft: 253 235 237;
+  --st-ok: 18 122 74;
+  --st-ok-soft: 222 246 233;
+  --st-warn: 146 84 4;
+  --st-warn-soft: 255 241 214;
+  --st-err: 185 18 34;
+  --st-err-soft: 253 228 230;
+  --st-info: 30 84 170;
+  --st-info-soft: 226 237 253;
+  --st-shadow: 0 1px 2px rgb(13 22 38 / 0.05);
+  --st-shadow-lift: 0 8px 24px rgb(13 22 38 / 0.12);
+}
+html.dark[data-studio-v2] :is(.admin-shell, body) {
+  --st-navy: 8 15 28;
+  --st-navy-hover: 20 31 50;
+  --st-navy-active: 32 45 68;
+  --st-navy-line: 34 47 70;
+  --bg-base: 12 20 34;
+  --bg-subtle: 15 24 40;
+  --bg-muted: 30 42 63;
+  --bg-card: 20 30 48;
+  --border-subtle: 33 46 68;
+  --border-default: 43 57 82;
+  --border-strong: 70 87 116;
+  --text-primary: 239 243 250;
+  --text-body: 214 222 235;
+  --text-secondary: 186 197 214;
+  --text-muted: 154 168 190;
+  --color-brand: 222 30 48;
+  --color-primary: 222 30 48;
+  --st-brand-ink: 255 122 134;
+  --st-brand-soft: 66 24 38;
+  --st-ok: 110 222 164;
+  --st-ok-soft: 17 58 45;
+  --st-warn: 250 200 110;
+  --st-warn-soft: 66 48 18;
+  --st-err: 255 146 156;
+  --st-err-soft: 70 24 36;
+  --st-info: 150 192 255;
+  --st-info-soft: 24 46 84;
+  --st-shadow: none;
+  --st-shadow-lift: 0 12px 32px rgb(0 0 0 / 0.45);
+}
+
+/* Bileşen sınıfları `html :where(…)` ile yazılır: Tailwind'in temel stilini geçer, yardımcı sınıflar (h-12, w-full…) her zaman üstün gelir. */
+/* — metin — */
+html :where(.st-h1) { @apply text-[26px] font-bold leading-8 tracking-[-0.02em] text-[rgb(var(--color-text))] max-sm:text-[22px] max-sm:leading-7; }
+html :where(.st-h2) { @apply text-[17px] font-bold leading-6 tracking-[-0.01em] text-[rgb(var(--color-text))]; }
+html :where(.st-h3) { @apply text-[14px] font-semibold leading-5 text-[rgb(var(--color-text))]; }
+html :where(.st-text) { @apply text-[14px] leading-5 text-[rgb(var(--color-body))]; }
+html :where(.st-meta) { @apply text-[13px] leading-[18px] text-[rgb(var(--color-muted))]; }
+html :where(.st-link) { @apply inline-flex items-center gap-1 rounded text-[14px] font-semibold text-[rgb(var(--st-brand-ink))] hover:underline; }
+
+/* — yüzey — */
+html :where(.st-panel) { @apply min-w-0 rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]; box-shadow: var(--st-shadow); }
+html :where(.st-panel-head) { @apply flex min-h-12 items-center justify-between gap-3 border-b border-[rgb(var(--border-subtle))] px-4; }
+html :where(.st-inset) { @apply rounded-lg bg-[rgb(var(--color-surface))]; }
+html :where(.st-tile) { @apply min-w-0 overflow-hidden rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] text-left transition-[border-color,box-shadow]; }
+html :where(.st-tile:is(a, button, [data-interactive]):hover) { @apply border-[rgb(var(--border-strong))]; box-shadow: var(--st-shadow-lift); }
+html :where(.st-tile[aria-pressed='true'], .st-tile[aria-selected='true'], .st-tile[aria-checked='true'], .st-tile[data-selected='true']) { @apply border-[rgb(var(--color-brand))] ring-1 ring-[rgb(var(--color-brand))]; }
+html :where(.st-media) { @apply relative flex items-center justify-center overflow-hidden bg-[rgb(var(--st-navy))] text-white/50; }
+
+/* — düğme — */
+html :where(.st-btn) { @apply inline-flex h-10 shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 text-[14px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45; }
+html :where(.st-btn > svg) { @apply h-[18px] w-[18px] shrink-0; }
+html :where(.st-btn-sm) { @apply h-8 gap-1.5 px-3 text-[13px]; }
+html :where(.st-btn-sm > svg) { @apply h-4 w-4; }
+html :where(.st-btn-primary) { @apply bg-[rgb(var(--color-brand))] text-white hover:brightness-90; }
+html :where(.st-btn-secondary) { @apply border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] text-[rgb(var(--color-text))] hover:border-[rgb(var(--border-strong))] hover:bg-[rgb(var(--bg-subtle))]; }
+html :where(.st-btn-ghost) { @apply text-[rgb(var(--text-secondary))] hover:bg-[rgb(var(--color-surface))] hover:text-[rgb(var(--color-text))]; }
+html :where(.st-btn-danger) { @apply border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] text-[rgb(var(--st-err))] hover:bg-[rgb(var(--st-err-soft))]; }
+html :where(.st-icon-btn) { @apply inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[rgb(var(--text-secondary))] transition-colors hover:bg-[rgb(var(--color-surface))] hover:text-[rgb(var(--color-text))] disabled:cursor-not-allowed disabled:opacity-40; }
+html :where(.st-icon-btn > svg) { @apply h-[18px] w-[18px]; }
+html :where(.st-icon-btn[aria-pressed='true']) { @apply bg-[rgb(var(--color-surface))] text-[rgb(var(--st-brand-ink))]; }
+
+/* — form — */
+html :where(.st-label) { @apply mb-1.5 block text-[13px] font-semibold text-[rgb(var(--color-text))]; }
+html :where(.st-input) { @apply h-10 w-full min-w-0 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 text-[14px] text-[rgb(var(--color-text))] placeholder:text-[rgb(var(--color-muted))] hover:border-[rgb(var(--border-strong))]; }
+html :where(textarea.st-input) { @apply h-auto py-2.5 leading-5; }
+html :where(select.st-input) { @apply cursor-pointer pr-8; }
+html :where(.st-range) { @apply h-2 w-full cursor-pointer; accent-color: rgb(var(--color-brand)); }
+html :where(.st-check) { @apply h-4 w-4 shrink-0 cursor-pointer rounded; accent-color: rgb(var(--color-brand)); }
+
+/* — seçim çubukları — */
+html :where(.st-segment) { @apply inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg bg-[rgb(var(--color-surface))] p-1; scrollbar-width: none; }
+html :where(.st-segment > button, .st-segment > a) { @apply inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3 text-[13px] font-semibold text-[rgb(var(--text-secondary))] hover:text-[rgb(var(--color-text))]; }
+html :where(.st-segment > :is([aria-selected='true'], [aria-pressed='true'], [aria-checked='true'], [aria-current='page'])) { @apply bg-[rgb(var(--color-card))] text-[rgb(var(--color-text))]; box-shadow: 0 1px 3px rgb(13 22 38 / 0.14); }
+html.dark :where(.st-segment > :is([aria-selected='true'], [aria-pressed='true'], [aria-checked='true'], [aria-current='page'])) { @apply bg-[rgb(var(--border-default))]; }
+html :where(.st-segment svg) { @apply h-4 w-4; }
+html :where(.st-tabs) { @apply flex min-w-0 items-stretch gap-6 overflow-x-auto border-b border-[rgb(var(--color-border))]; scrollbar-width: none; }
+html :where(.st-tabs > :is(a, button)) { @apply relative flex h-11 shrink-0 items-center gap-2 whitespace-nowrap text-[14px] font-semibold text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]; }
+html :where(.st-tabs > :is([aria-selected='true'], [aria-current='page'])) { @apply text-[rgb(var(--color-text))]; }
+html :where(.st-tabs > :is([aria-selected='true'], [aria-current='page']))::after { content: ''; @apply absolute inset-x-0 bottom-0 h-[3px] rounded-t bg-[rgb(var(--color-brand))]; }
+html :where(.st-chip) { @apply inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 text-[13px] font-medium text-[rgb(var(--color-body))] hover:border-[rgb(var(--border-strong))]; }
+html :where(.st-chip:is([aria-pressed='true'], [aria-selected='true'], [aria-checked='true'])) { @apply border-[rgb(var(--color-brand))] bg-[rgb(var(--st-brand-soft))] text-[rgb(var(--st-brand-ink))]; }
+
+/* — durum — */
+html :where(.st-pill) { @apply inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 text-[12px] font-semibold; }
+html :where(.st-pill > svg) { @apply h-3.5 w-3.5; }
+html :where(.st-pill-neutral) { @apply bg-[rgb(var(--color-surface))] text-[rgb(var(--text-secondary))]; }
+html :where(.st-pill-ok) { @apply bg-[rgb(var(--st-ok-soft))] text-[rgb(var(--st-ok))]; }
+html :where(.st-pill-warn) { @apply bg-[rgb(var(--st-warn-soft))] text-[rgb(var(--st-warn))]; }
+html :where(.st-pill-err) { @apply bg-[rgb(var(--st-err-soft))] text-[rgb(var(--st-err))]; }
+html :where(.st-pill-info) { @apply bg-[rgb(var(--st-info-soft))] text-[rgb(var(--st-info))]; }
+html :where(.st-note) { @apply flex items-start gap-2.5 rounded-lg px-3 py-2.5 text-[13px] leading-[18px]; }
+html :where(.st-note > svg) { @apply mt-px h-4 w-4 shrink-0; }
+html :where(.st-note-neutral) { @apply bg-[rgb(var(--color-surface))] text-[rgb(var(--color-body))]; }
+html :where(.st-note-warn) { @apply bg-[rgb(var(--st-warn-soft))] text-[rgb(var(--st-warn))]; }
+html :where(.st-note-err) { @apply bg-[rgb(var(--st-err-soft))] text-[rgb(var(--st-err))]; }
+html :where(.st-progress) { @apply h-2 w-full overflow-hidden rounded-full bg-[rgb(var(--color-surface))]; }
+html :where(.st-progress > span) { @apply block h-full rounded-full bg-[rgb(var(--color-brand))] transition-[width] duration-500; }
+html :where(.st-skeleton) { @apply animate-pulse rounded-lg bg-[rgb(var(--color-surface))]; }
+
+/* — açılır menü — */
+html :where(.st-menu) { @apply z-[90] min-w-[200px] overflow-hidden rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-1.5; box-shadow: var(--st-shadow-lift); }
+html :where(.st-menu-item) { @apply flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[14px] text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))] disabled:opacity-45; }
+html :where(.st-menu-item > svg) { @apply h-4 w-4 shrink-0 text-[rgb(var(--color-muted))]; }
+
+/* Odak halkası tek yerde: kabuk içindeki bütün denetimler. */
+html[data-studio-v2] :is(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid rgb(var(--color-brand));
+  outline-offset: 2px;
+}
+html[data-studio-v2] :is(input, select, textarea):focus-visible { outline-offset: 0; }
+html[data-studio-v2] [data-st-nav] :is(a, button):focus-visible { outline-color: #fff; }
+html[data-studio-v2] .st-scroll { scrollbar-width: thin; scrollbar-color: rgb(var(--border-strong)) transparent; }
+@media (prefers-reduced-motion: reduce) {
+  html[data-studio-v2] * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

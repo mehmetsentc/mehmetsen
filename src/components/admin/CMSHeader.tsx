@@ -80,7 +80,7 @@ const FEED_DOT: Record<FeedItem['kind'], string> = {
   info: 'bg-sky-500',
 }
 
-function NotificationDropdown({ onClose, feed }: { onClose: () => void; feed: FeedItem[] }) {
+export function NotificationDropdown({ onClose, feed }: { onClose: () => void; feed: FeedItem[] }) {
   const [notifs, setNotifs] = useState<CmsNotification[]>([])
   const boxRef = useRef<HTMLDivElement>(null)
 
@@ -231,21 +231,15 @@ export function CMSHeader(props: CMSHeaderProps) {
   return <CMSHeaderBar {...props} />
 }
 
-/** `breadcrumb` verilirse stüdyo düzeni: sabit yükseklik, arama sağda sabit yerde, alt sekme satırı yok. */
-export function CMSHeaderBar({ title, subtitle, actions, breadcrumb, leading }: CMSHeaderProps & { breadcrumb?: React.ReactNode; leading?: React.ReactNode }) {
-  const studio = breadcrumb !== undefined
-  const { can, user, role, roleLabel } = useCmsAuth()
+/** Üst çubuğun ortak durumu: bekleyen onaylar + tarayıcıdaki bildirim geçmişi. */
+export function useHeaderNotifications() {
   const [notifOpen, setNotifOpen] = useState(false)
-  const [cmdOpen, setCmdOpen] = useState(false)
   const [pendingCount, setPendingCount] = useState(0)
-  const [seenAt, setSeenAt] = useState(0)
+  const [, setSeenAt] = useState(0)
   const feed = useAdminFeed()
   const [feedSeenAt, setFeedSeenAt] = useState(0)
   useEffect(() => setFeedSeenAt(readFeedSeenAt()), [feed])
   const feedUnseen = unseenCount(feed, feedSeenAt)
-
-  const openCommand = useCallback(() => setCmdOpen(true), [])
-  useAdminCommandHotkey(openCommand)
 
   useEffect(() => {
     try {
@@ -286,6 +280,16 @@ export function CMSHeaderBar({ title, subtitle, actions, breadcrumb, leading }: 
     markFeedSeen(now)
     setNotifOpen((o) => !o)
   }
+  return { feed, badge: pendingCount + feedUnseen, notifOpen, setNotifOpen, openNotifications }
+}
+
+export function CMSHeaderBar({ title, subtitle, actions }: CMSHeaderProps) {
+  const { can, user, role, roleLabel } = useCmsAuth()
+  const [cmdOpen, setCmdOpen] = useState(false)
+  const { feed, badge, notifOpen, setNotifOpen, openNotifications } = useHeaderNotifications()
+
+  const openCommand = useCallback(() => setCmdOpen(true), [])
+  useAdminCommandHotkey(openCommand)
 
   const roleBadge = roleLabel || (role ? String(role) : 'Editör')
 
@@ -293,10 +297,8 @@ export function CMSHeaderBar({ title, subtitle, actions, breadcrumb, leading }: 
     <>
       {/* Telefon + tablet (< lg): üstte mobil başlık (ara, tema, bildirim, profil) zaten var. Bu çubuk yalnız
           sayfanın kendi işlemleri varsa, başlıksız ince bir satır olarak çıkar; çift başlık görünmez. */}
-      <header className={studio ? 'relative z-30 hidden h-16 items-center gap-4 border-b border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] px-4 md:px-6 lg:flex' : cn('sticky top-0 z-30 items-center gap-3 border-b border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))]/95 px-4 backdrop-blur-md sm:px-6 lg:flex lg:py-3', actions ? 'hidden py-2 md:flex' : 'hidden')}>
-        {leading ? <div className="-ml-2 flex shrink-0 items-center gap-1.5">{leading}</div> : null}
-        <div className={studio ? 'min-w-0 flex-1' : 'min-w-0 shrink max-lg:hidden'}>
-          {studio ? <nav aria-label="Konum" className="text-xs text-[rgb(var(--color-muted))]">{breadcrumb}</nav> : null}
+      <header className={cn('sticky top-0 z-30 items-center gap-3 border-b border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))]/95 px-4 backdrop-blur-md sm:px-6 lg:flex lg:py-3', actions ? 'hidden py-2 md:flex' : 'hidden')}>
+        <div className="min-w-0 shrink max-lg:hidden">
           <h1 className="truncate text-lg font-bold tracking-tight text-[rgb(var(--color-text))] sm:text-xl">
             {title}
           </h1>
@@ -308,7 +310,7 @@ export function CMSHeaderBar({ title, subtitle, actions, breadcrumb, leading }: 
         <button
           type="button"
           onClick={openCommand}
-          className={cn(studio ? 'w-56 shrink-0 xl:w-72' : 'mx-auto min-w-0 max-w-md flex-1', 'hidden items-center gap-2 rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-2 text-left text-sm text-[rgb(var(--color-muted))] transition-colors hover:border-[rgb(var(--color-brand))]/30 hover:text-[rgb(var(--color-text))] lg:flex')}
+          className="mx-auto hidden min-w-0 max-w-md flex-1 items-center gap-2 rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-2 text-left text-sm text-[rgb(var(--color-muted))] transition-colors hover:border-[rgb(var(--color-brand))]/30 hover:text-[rgb(var(--color-text))] lg:flex"
         >
           <Search className="h-4 w-4 shrink-0" />
           <span className="min-w-0 flex-1 truncate">Ara…</span>
@@ -333,7 +335,7 @@ export function CMSHeaderBar({ title, subtitle, actions, breadcrumb, leading }: 
             <Search className="h-4 w-4" />
           </button>
 
-          {can('news:create') && !studio ? (
+          {can('news:create') ? (
             <Link
               href="/admin/news/create"
               className="hidden items-center gap-1.5 rounded-lg bg-[rgb(var(--color-brand))] px-3 py-2 text-sm font-semibold text-white transition-colors hover:opacity-90 sm:flex"
@@ -351,9 +353,9 @@ export function CMSHeaderBar({ title, subtitle, actions, breadcrumb, leading }: 
               aria-label="Bildirimler"
             >
               <Bell className="h-4 w-4" />
-              {pendingCount + feedUnseen > 0 ? (
+              {badge > 0 ? (
                 <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[rgb(var(--color-brand))] px-0.5 text-[9px] font-bold text-white">
-                  {pendingCount + feedUnseen > 9 ? '9+' : pendingCount + feedUnseen}
+                  {badge > 9 ? '9+' : badge}
                 </span>
               ) : null}
             </button>
@@ -406,7 +408,7 @@ export function CMSHeaderBar({ title, subtitle, actions, breadcrumb, leading }: 
           </div>
         </div>
       </header>
-      {studio ? null : <AdminSectionTabs />}
+      <AdminSectionTabs />
 
       <AdminCommandPalette open={cmdOpen} onOpenChange={setCmdOpen} />
     </>

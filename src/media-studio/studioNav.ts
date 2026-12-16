@@ -7,7 +7,7 @@ import type { CmsPermission } from '@/types/cms'
 import type { AiJobType } from '@/lib/aiStudio/model'
 import { isMediaStudioEnabled } from './featureFlag'
 
-export type StudioSectionId = 'genel' | 'projeler' | 'kutuphane' | 'sablonlar' | 'ai' | 'uretimler' | 'takvim'
+export type StudioSectionId = 'genel' | 'projeler' | 'kutuphane' | 'sablonlar' | 'ai' | 'uretimler' | 'takvim' | 'ayarlar'
 
 export interface StudioTab {
   href: string
@@ -21,6 +21,9 @@ export interface StudioSection {
   label: string
   href: string
   requiredPermissions: CmsPermission[]
+  enabled?: () => boolean
+  /** Menünün altında, ana bölümlerden ayrı durur. */
+  footer?: boolean
   tabs?: StudioTab[]
 }
 
@@ -51,7 +54,6 @@ export const STUDIO_SECTIONS: StudioSection[] = [
       { href: '/admin/media-studio/jobs', label: 'İndirmeler', requiredPermissions: VIDEO, enabled: isMediaStudioEnabled },
       { href: '/admin/media-studio/library', label: 'İndirilenler', requiredPermissions: VIDEO, enabled: isMediaStudioEnabled },
       { href: '/admin/media-studio/failed', label: 'Hatalar', requiredPermissions: VIDEO, enabled: isMediaStudioEnabled },
-      { href: '/admin/media-studio/settings', label: 'İçe Aktarma Ayarları', requiredPermissions: VIDEO, enabled: isMediaStudioEnabled },
     ],
   },
   {
@@ -70,13 +72,14 @@ export const STUDIO_SECTIONS: StudioSection[] = [
     href: '/admin/ai-studyo',
     requiredPermissions: SOCIAL,
     tabs: [
-      { href: '/admin/ai-studyo', label: 'AI Stüdyo (GPU)', requiredPermissions: SOCIAL },
+      { href: '/admin/ai-studyo', label: 'AI Stüdyo', requiredPermissions: SOCIAL },
       { href: '/admin/karakter-studyosu', label: 'Karakterler', requiredPermissions: SOCIAL },
-      { href: '/admin/media-studio/reels/ayarlar', label: 'Seslendirme', requiredPermissions: SOCIAL, enabled: isMediaStudioEnabled },
+      { href: '/admin/media-studio/reels/ayarlar', label: 'Seslendirme Stüdyosu', requiredPermissions: SOCIAL, enabled: isMediaStudioEnabled },
     ],
   },
-  { id: 'uretimler', label: 'Üretimler', href: '/admin/gorev-merkezi', requiredPermissions: SOCIAL },
+  { id: 'uretimler', label: 'Üretim Merkezi', href: '/admin/gorev-merkezi', requiredPermissions: SOCIAL },
   { id: 'takvim', label: 'Yayın Takvimi', href: STUDIO_CALENDAR_HREF, requiredPermissions: ['news:read'] },
+  { id: 'ayarlar', label: 'Ayarlar', href: '/admin/media-studio/settings', requiredPermissions: VIDEO, enabled: isMediaStudioEnabled, footer: true },
 ]
 
 export type StudioCreateId =
@@ -172,13 +175,13 @@ const START: Record<string, StudioLocation> = {
 }
 /** Uzun önek önce: ilk eşleşen kazanır. */
 const SCREENS: Array<[prefix: string, StudioLocation]> = [
-  ['/admin/media-studio/reels/ayarlar', { section: 'ai', title: 'Seslendirme', tab: '/admin/media-studio/reels/ayarlar' }],
+  ['/admin/media-studio/reels/ayarlar', { section: 'ai', title: 'Seslendirme Stüdyosu', tab: '/admin/media-studio/reels/ayarlar' }],
   ['/admin/media-studio/reels', making('reels', 'Reels / Shorts')],
   ['/admin/media-studio/jobs', { section: 'kutuphane', title: 'İndirmeler', tab: '/admin/media-studio/jobs' }],
   ['/admin/media-studio/library', { section: 'kutuphane', title: 'İndirilenler', tab: '/admin/media-studio/library' }],
   ['/admin/media-studio/workspaces', { section: 'kutuphane', title: 'Medya dosyası', tab: '/admin/media-studio/library' }],
   ['/admin/media-studio/failed', { section: 'kutuphane', title: 'Hatalar', tab: '/admin/media-studio/failed' }],
-  ['/admin/media-studio/settings', { section: 'kutuphane', title: 'İçe Aktarma Ayarları', tab: '/admin/media-studio/settings' }],
+  ['/admin/media-studio/settings', { section: 'ayarlar', title: 'Ayarlar' }],
   ['/admin/media-studio', { section: 'kutuphane', title: 'Linkten İçe Aktar', tab: '/admin/media-studio' }],
   ['/admin/videos/queue', { section: 'kutuphane', title: 'AI Video Kuyruğu' }],
   ['/admin/videos', { section: 'kutuphane', title: 'Video Kütüphanesi', tab: '/admin/videos' }],
@@ -189,7 +192,7 @@ const SCREENS: Array<[prefix: string, StudioLocation]> = [
   ['/admin/teknoloji-studyosu', making('teknoloji', 'Teknoloji videosu')],
   ['/admin/liste-studyosu', making('liste', 'Liste videosu')],
   ['/admin/reklam-studyosu', making('reklam', 'Reklam videosu')],
-  ['/admin/gorev-merkezi', { section: 'uretimler', title: 'Üretimler' }],
+  ['/admin/gorev-merkezi', { section: 'uretimler', title: 'Üretim Merkezi' }],
 ]
 const under = (pathname: string, p: string) => pathname === p || pathname.startsWith(`${p}/`)
 
@@ -213,6 +216,28 @@ export function studioLocation(pathname: string, search: string): StudioLocation
   if (pathname === '/admin/planlananlar') return q.get('studyo') === '1' ? { section: 'takvim', title: 'Yayın Takvimi' } : null
   return SCREENS.find(([p]) => under(pathname, p))?.[1] ?? null
 }
+
+/** Ekran yüksekliğini dolduran üretim tezgâhları (sol · orta · sağ bölümler kendi içinde kayar). */
+const WORK = new Set<StudioCreateId>(['reels', 'bulten', 'haber-video', 'metin-video', 'skor', 'etkinlik', 'teknoloji', 'liste', 'reklam'])
+export const isStudioWork = (l: StudioLocation | null) => Boolean((l?.create && WORK.has(l.create)) || l?.title === 'Kendi videonu yükle' || l?.title === 'Haber Kartları')
+
+/** Sayfa başlığının altındaki tek satır açıklama. */
+const DESC: Record<string, string> = {
+  Projelerim: 'Kurgu ve AI video projeleriniz, klasörleriyle birlikte',
+  'Video Kütüphanesi': 'Haberlerde kullanılan ve yüklenen videolar',
+  'Linkten İçe Aktar': 'Bağlantıyı yapıştırın; video, görsel ya da ses dosyası olarak indirin',
+  İndirmeler: 'Süren ve sırada bekleyen indirmeler',
+  İndirilenler: 'Bağlantıdan indirilen medya dosyaları',
+  Hatalar: 'Tamamlanamayan indirmeler ve nedenleri',
+  Şablonlar: 'Video, yazı ve efekt şablonları',
+  'AI Stüdyo': 'Yapay zekâ ile video, görsel, ses ve sunucu',
+  Karakterler: 'Özgün karakter ve sunucular',
+  'Seslendirme Stüdyosu': 'Ses, müzik ve sunucu varsayılanları',
+  'Üretim Merkezi': 'Son 24 saatte başlattığınız üretimler ve adımları',
+  'Yayın Takvimi': 'Planlanan haber ve paylaşımlar',
+  Ayarlar: 'İçe aktarma ve üretim varsayılanları',
+}
+export const studioDesc = (l: StudioLocation | null) => (l ? DESC[l.title] : undefined)
 
 /** Üretim ekranının «+ Yeni İçerik» penceresindeki grubu (konum satırında görünür). */
 export const studioCreateGroup = (id: StudioCreateId) => STUDIO_CREATE_GROUPS.find((g) => g.items.some((i) => i.id === id))?.label ?? ''
