@@ -1,4 +1,5 @@
 import { getTemplateDefault, getTemplatePreset } from './templatePresetStore'
+import { isSourceVideo } from './sourceEndCard'
 import { guardPartyTitles } from '@/services/newsroom/partyTitleGuard'
 import { isVideoEffectId, videoEffect } from '@/lib/edit/videoEffects'
 import { fillFromPreset } from './templatePresets'
@@ -559,7 +560,9 @@ export async function resolveReelMedia(src: ReelSource, tag: string, storeKey: s
           await fs.rm(v.path, { force: true }).catch(() => undefined)
           return { media: { kind: 'video', path: cut }, tmp: cut }
         }
-        return { media: { kind: 'video', path: v.path }, tmp: v.path }
+        const fromSource = !src.videoTrim && isSourceVideo({ url: src.videoUrl, origin: src.videoOrigin })
+        const own = fromSource ? await withoutSourceEnd(v.path, tag) : v.path
+        return { media: { kind: 'video', path: own }, tmp: own }
       }
       console.warn(`[reels] story video unusable (${v.reason}), using photos`)
     }
@@ -574,6 +577,23 @@ export async function resolveReelMedia(src: ReelSource, tag: string, storeKey: s
     console.warn('[reels] media fetch failed, using brand panel:', err instanceof Error ? err.message : err)
   }
   return { media: { kind: 'none' }, tmp: null }
+}
+
+/** Kaynaktan alınan videonun sonu (logo kartı) atılmış hali; gerek yoksa aynı dosya. Kesilirse eski dosya silinir. */
+async function withoutSourceEnd(file: string, tag: string): Promise<string> {
+  try {
+    const { resolveFfmpegPath } = await import('./reelTheme')
+    const { probeMedia } = await import('./renderDynamic')
+    const { cutSourceEnd } = await import('./sourceEndCard')
+    const ffmpeg = await resolveFfmpegPath()
+    const out = path.join(os.tmpdir(), `reel-src-${tag}-${Date.now()}.mp4`)
+    if (!(await cutSourceEnd(ffmpeg, file, (await probeMedia(ffmpeg, file)).duration, out))) return file
+    await fs.rm(file, { force: true }).catch(() => undefined)
+    return out
+  } catch (err) {
+    console.warn('[reels] source end cut failed, using the whole video:', err instanceof Error ? err.message : err)
+    return file
+  }
 }
 
 /** Yerel videonun bir aralığını yeni dosyaya keser; olmazsa null (bütün video kullanılır). */
@@ -925,14 +945,16 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
     if (!src.mediaAllowed || !u || src.videoOrigin !== 'nahaber' || src.videoHls || !/\.mp4(\?|$)/i.test(u)) {
       throw new Error('Bu haberde değiştirilmeden paylaşılabilecek MP4 video yok (video hakkı yok ya da NaHaber depolamasında değil).')
     }
-    if (!src.videoTrim) return { ...base, url: u, coverUrl: null, reused: true, seconds: 0, media: 'video', engine: 'original' as never }
+    // kaynaktan alınan videonun sonu (logo kartı) burada da atılır; cihazdan yüklenen video olduğu gibi gider
+    const fromSource = !src.videoTrim && isSourceVideo({ url: u, origin: src.videoOrigin })
+    if (!src.videoTrim && !fromSource) return { ...base, url: u, coverUrl: null, reused: true, seconds: 0, media: 'video', engine: 'original' as never }
     // KESME / KIRPMA (14 Ara 2026): editör aralık ya da kenar kırpma seçtiyse yalnız o bölüm paylaşılır
     // (önceden ayar yok sayılıyor, kaynağın kapanış logosu da gidiyordu). Kesilemezse hata: bütün video gitmez.
     jobStep('medya', undefined, 'Video kesiliyor')
     const got = await prepareSourceVideo({ url: u, origin: 'nahaber', hls: false, tag: `${newsId}-o`, storeKey: null })
     if (!got.ok) throw new Error(`Haber videosu indirilemedi (${got.reason}).`)
-    const cut = await trimLocalVideo(got.path, src.videoTrim, `${newsId}-o`)
-    await fs.rm(got.path, { force: true }).catch(() => undefined)
+    const cut = src.videoTrim ? await trimLocalVideo(got.path, src.videoTrim, `${newsId}-o`) : await withoutSourceEnd(got.path, `${newsId}-o`)
+    if (cut !== got.path) await fs.rm(got.path, { force: true }).catch(() => undefined)
     if (!cut) throw new Error('Video seçilen aralıkta kesilemedi; kesme ayarını kontrol edin.')
     try {
       jobStep('yukle')
@@ -1134,8 +1156,8 @@ async function sceneMediaFor(src: ReelSource, newsId: string, first: ReelMedia, 
     else {
       const got = await prepareSourceVideo({ url: v.url, origin: v.origin, hls: v.hls, tag: `${newsId}-s${i}`, storeKey: noStore ? null : `${newsId}_s${i}` }).catch(() => null)
       if (got?.ok) {
-        filePath = got.path
-        tmps.push(got.path)
+        filePath = !src.videoTrim && isSourceVideo(v) ? await withoutSourceEnd(got.path, `${newsId}-s${i}`) : got.path
+        tmps.push(filePath)
       }
     }
     if (!filePath) continue
