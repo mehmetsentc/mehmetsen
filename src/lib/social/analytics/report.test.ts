@@ -6,6 +6,7 @@ vi.mock('server-only', () => ({}))
 vi.mock('@/lib/firebase/admin', () => ({ getAdminFirestore: () => h.db }))
 
 import { accountsCsv, buildReport, istanbulDay, periodStart, summarize, type ReportAccount, type ReportPost } from './report'
+import { reportHtml } from './print'
 import { loadSocialReport, resetReportCache } from './load'
 
 const NOW = Date.parse('2026-12-16T21:00:00+03:00')
@@ -41,6 +42,28 @@ describe('rapor hesabı', () => {
   it('CSV: okunmamış sayı boş, formül etkisiz, ayraç kaçışlı', () => {
     const { accounts } = buildReport({ now: NOW, days: 7, capped: false, posts: [post('a', { metrics: { likes: 3 } }), post('b', { metrics: { likes: 4 } })], accounts: new Map([['instagram_1', acc('instagram_1', { name: '=1+1;x' })]]) })
     expect(accountsCsv(accounts).split('\r\n')[1]).toBe(`"'=1+1;x";instagram;;2;2;2;7;;;;;3,5`)
+  })
+})
+
+describe('PDF çıktısı', () => {
+  const html = (posts: ReportPost[], accounts: Map<string, ReportAccount>) => {
+    const r = { ...buildReport({ now: NOW, days: 7, capped: false, posts, accounts }), top: [] }
+    return reportHtml({ ...r, top: posts.map((p) => ({ ...p, title: '<img src=x onerror=alert(1)>', accountName: 'x' })) }, { title: 't', rows: r.accounts, scope: 'Bütün hesaplar', platformLabel: (p) => p, formatLabel: (f) => f })
+  }
+  it('okunmamış sayı 0 yazılmaz; metin kaçışlı; yalnız https bağlantı', () => {
+    const out = html([post('a', { metrics: { likes: 1234 }, permalink: 'javascript:alert(1)' })], new Map([['instagram_1', acc('instagram_1', { name: '<b>x</b>', active: true })]]))
+    expect(out).toContain('1.234')
+    expect(out).toContain('izin yok')
+    expect(out).toContain('<td class="n">1.234</td><td class="n">—</td><td class="n">—</td></tr>')
+    expect(out).not.toContain('<img')
+    expect(out).not.toContain('<b>x</b></b>')
+    expect(out).not.toContain('javascript:')
+  })
+  it('paylaşım yapılmayan bağlı hesap ayrı yazılır; bağlı olmayan yazılmaz', () => {
+    const accounts = new Map([['instagram_1', acc('instagram_1', { active: true })], ['b', acc('bos', { active: true })], ['k', acc('kapali', { active: false })]])
+    const r = buildReport({ now: NOW, days: 7, capped: false, posts: [post('a')], accounts })
+    expect(r.idle.map((a) => a.id)).toEqual(['bos'])
+    expect(html([post('a')], accounts)).toContain('@bos (instagram)')
   })
 })
 

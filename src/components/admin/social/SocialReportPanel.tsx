@@ -5,10 +5,11 @@
  * Yalnız platformdan okunmuş sayılar gösterilir; okunmamış ya da izni olmayan sayı «—» olur, 0 yazılmaz.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Download, ExternalLink, Loader2, RefreshCw } from 'lucide-react'
+import { Download, ExternalLink, FileText, Loader2, RefreshCw } from 'lucide-react'
 import { AdminOsErrorState, AdminOsMetricGrid } from '@/components/admin/os/AdminOsPageShell'
 import { PLATFORM_LABEL, socialApi } from '@/components/social/socialClient'
 import { accountsCsv, istanbulDay, NO_CITY, REPORT_DAYS, type AccountLine, type ReportDays, type ReportLine, type SocialReport } from '@/lib/social/analytics/report'
+import { reportHtml } from '@/lib/social/analytics/print'
 import { cn } from '@/lib/utils'
 import { formatLabel } from './uncertainLabels'
 
@@ -71,6 +72,31 @@ export function SocialReportPanel() {
     setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
 
+  /** Ek kütüphane yok: rapor gizli çerçevede açılır, tarayıcının yazdırma penceresinden PDF kaydedilir. */
+  const savePdf = () => {
+    if (!data) return
+    const title = `nahaber-sosyal-rapor-${istanbulDay(data.generatedAt)}-${data.days}gun`
+    const cityName = city === NO_CITY ? 'Şehri olmayan hesaplar' : city ? data.cities.find((c) => c.slug === city)?.name ?? city : null
+    const scope = [platform ? PLATFORM_LABEL[platform as keyof typeof PLATFORM_LABEL] ?? platform : null, cityName].filter(Boolean).join(' · ') || 'Bütün hesaplar'
+    const frame = document.createElement('iframe')
+    frame.setAttribute('aria-hidden', 'true')
+    frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'
+    const pageTitle = document.title
+    frame.onload = () => {
+      const w = frame.contentWindow
+      if (!w) return
+      w.onafterprint = () => {
+        document.title = pageTitle
+        setTimeout(() => frame.remove(), 500)
+      }
+      document.title = title // önerilen dosya adı
+      w.focus()
+      w.print()
+    }
+    frame.srcdoc = reportHtml(data, { title, rows, scope, platformLabel: (p) => PLATFORM_LABEL[p as keyof typeof PLATFORM_LABEL] ?? p, formatLabel })
+    document.body.appendChild(frame)
+  }
+
   const t = data?.total
   const head = (k: SortKey, label: string) => (
     <th className="px-2 py-2 text-right font-semibold" aria-sort={sort === k ? 'descending' : 'none'}>
@@ -99,6 +125,9 @@ export function SocialReportPanel() {
         </button>
         <button type="button" onClick={download} disabled={!rows.length} className={cn(control, 'inline-flex items-center gap-1.5 disabled:opacity-50')}>
           <Download className="h-4 w-4" aria-hidden /> Excel için indir (CSV)
+        </button>
+        <button type="button" onClick={savePdf} disabled={!data || loading} className={cn(control, 'inline-flex items-center gap-1.5 disabled:opacity-50')}>
+          <FileText className="h-4 w-4" aria-hidden /> PDF olarak kaydet
         </button>
       </div>
 

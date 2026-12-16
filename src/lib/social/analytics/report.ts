@@ -34,6 +34,8 @@ export interface ReportAccount {
   cityName: string | null
   /** Hesapta verilmemiş istatistik izni var (ör. Instagram görüntülenme). */
   insightsMissing: boolean
+  /** Hesap şu anda bağlı ve etkin. */
+  active?: boolean
 }
 
 export type MetricSums = Record<EngagementMetricKey, number | null>
@@ -74,6 +76,8 @@ export interface SocialReport {
   capped: boolean
   total: ReportLine
   accounts: AccountLine[]
+  /** Bağlı olup dönemde paylaşım yapılmayan hesaplar. */
+  idle: ReportAccount[]
   daily: DayLine[]
   top: TopPost[]
   /** Sayıların platformdan en son okunduğu an. */
@@ -128,11 +132,9 @@ export function buildReport(input: {
   const of = (p: ReportPost): ReportAccount =>
     accounts.get(p.accountId) ?? { id: p.accountId, name: 'Bağlantısı kaldırılmış hesap', platform: p.platform, citySlug: null, cityName: null, insightsMissing: false }
   const all = input.posts.filter((p) => p.publishedAt >= since)
-  const posts = all.filter((p) => {
-    if (input.platform && p.platform !== input.platform) return false
-    if (input.city) return input.city === NO_CITY ? !of(p).citySlug : of(p).citySlug === input.city
-    return true
-  })
+  const inScope = (platform: string, citySlug: string | null) =>
+    (!input.platform || platform === input.platform) && (!input.city || (input.city === NO_CITY ? !citySlug : citySlug === input.city))
+  const posts = all.filter((p) => inScope(p.platform, of(p).citySlug))
 
   const byAccount = new Map<string, ReportPost[]>()
   const byDay = new Map<string, ReportPost[]>()
@@ -166,6 +168,9 @@ export function buildReport(input: {
     accounts: [...byAccount.values()]
       .map((l) => ({ account: of(l[0]!), ...summarize(l) }))
       .sort((a, b) => (b.sums.likes ?? -1) - (a.sums.likes ?? -1) || b.published - a.published),
+    idle: [...accounts.values()]
+      .filter((a) => a.active && !byAccount.has(a.id) && inScope(a.platform, a.citySlug))
+      .sort((a, b) => a.name.localeCompare(b.name, 'tr')),
     daily: [...byDay.entries()].map(([day, l]) => ({ day, ...summarize(l) })).reverse(),
     top: posts
       .filter((p) => score(p) > 0)

@@ -63,6 +63,7 @@ async function loadBase(now: number, days: ReportDays, cap: number): Promise<Bas
       citySlug,
       cityName: citySlug ? getCityCategoryName(citySlug) || citySlug : null,
       insightsMissing: platform === 'facebook' || platform === 'tiktok' || scopeState(granted, engagementScopesFor(platform, d.connectionMethod as SocialConnectionMethod).insights) !== 'granted',
+      active: d.status === 'active',
     })
   }
 
