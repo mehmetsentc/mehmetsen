@@ -1,5 +1,13 @@
 # Social Studio — Değişiklik Günlüğü
 
+## Yayın bekleyen — AI yazımı
+
+- Yayın sırasında sunucu yenilenince yarıda kalan toplu AI yazımı kaldığı yerden sürer.
+
+## 16 Ara 2026 — `5529245`
+
+- Bağımlılık güncellemesi: next 15.5.31, sharp 0.35.6.
+
 ## 16 Ara 2026 — `4fe8927` (Faz 04B.3)
 
 - Silinen Facebook gönderisi "Silindi" olarak kapanır; erişim kaybı silinme sayılmaz (K75).
