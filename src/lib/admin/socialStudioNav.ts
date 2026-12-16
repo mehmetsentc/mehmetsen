@@ -116,8 +116,8 @@ export const SOCIAL_STUDIO_SECTIONS: SocialStudioSection[] = [
   {
     id: 'analytics',
     label: 'Analiz ve Raporlar',
-    description: 'Hesap ve gönderi metrikleri, il karşılaştırması, dışa aktarma',
-    tabs: [{ href: '/admin/social/analytics', label: 'Analiz', requiredPermissions: VIEW, planned: { phase: '15' } }],
+    description: 'Hesap ve gönderi beğeni, yorum, görüntülenme raporu; dışa aktarma',
+    tabs: [{ href: '/admin/social/analytics', label: 'Analiz', requiredPermissions: VIEW }],
   },
   {
     id: 'automation',
