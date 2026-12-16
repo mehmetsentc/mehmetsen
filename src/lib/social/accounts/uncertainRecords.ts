@@ -98,12 +98,18 @@ export async function republishUncertainRecord(input: {
     return { ok: false, status: 409, code: 'format_unsupported', message: 'Threads hikâyesi desteklenmiyor' }
   }
 
+  if (rec.platform === 'tiktok') {
+    return { ok: false, status: 409, code: 'format_unsupported', message: 'TikTok paylaşımında gizlilik elle seçilir; haberi TikTok penceresinden yeniden gönderin' }
+  }
+  const video = rec.format === 'reel' || rec.format === 'video_story'
+
   // Current account state: the record's account must still be what we would publish to.
   const loaded = await loadSocialAccount(rec.accountId)
   const legacyId = await legacyAccountId(rec.platform)
   const isLegacy = legacyId === rec.accountId
   let targets: PublishTargets | undefined
-  if (isLegacy) {
+  // Video paylaşımı her zaman açık hedef ister (reelPublish); eski bağlantı yolu yalnız gönderi / hikâye içindir.
+  if (isLegacy && !video) {
     if (loaded.state === 'ok' && loaded.account.status !== 'active') {
       return { ok: false, status: 409, code: `status_${loaded.account.status}`, message: 'Hesap etkin değil' }
     }
@@ -115,6 +121,10 @@ export async function republishUncertainRecord(input: {
     const pre = await preflightTargets(targets, rec.format, input.now)
     if (!pre.ok) return { ok: false, status: 409, code: pre.code, message: 'Hesap şu anda yayın için uygun değil' }
   }
+
+  // Hazır video varsa o gider: yeniden üretim süreyi aşıp aynı belirsiz kaydı doğurmasın.
+  const saved = video ? await getAdminFirestore().collection('reelVideos').doc(rec.newsId).get().catch(() => null) : null
+  const savedUrl = saved?.exists ? (saved.data() as Record<string, unknown>)?.url : null
 
   const r = await publishOneSocial(rec.newsId, {
     mode: rec.format,
@@ -138,15 +148,16 @@ export async function republishUncertainRecord(input: {
       },
     },
     ...(targets ? { targets } : {}),
+    ...(typeof savedUrl === 'string' && savedUrl ? { reelTemplate: 'kayitli' } : {}),
   })
   const result =
     rec.format === 'reel' || rec.format === 'video_story'
-      ? (rec.platform === 'threads' || rec.platform === 'tiktok' ? null : (r.reel?.[rec.platform] ?? null))
+      ? (rec.platform === 'threads' ? null : (r.reel?.[rec.platform] ?? null))
       : rec.format === 'post'
       ? (r.post?.[rec.platform as 'facebook' | 'instagram' | 'threads'] ?? null)
       : rec.platform === 'threads'
         ? null
-        : rec.platform === 'youtube' || rec.platform === 'tiktok'
+        : rec.platform === 'youtube'
           ? null
           : (r.story?.[rec.platform] ?? null)
 
