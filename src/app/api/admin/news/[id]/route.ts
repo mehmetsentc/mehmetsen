@@ -10,6 +10,7 @@ import { Collections } from '@/lib/firebase/collections'
 import { FieldValue } from 'firebase-admin/firestore'
 import { hasPermission } from '@/types/cms'
 import { sanitizeGroundingSources, type GroundingSource } from '@/lib/ai/liveResearch'
+import { humanEditClearsRawFallback } from '@/services/news/rawFallbackDraft'
 import { newsDraftService } from '@/services/newsDraftService'
 import { isUgcDraft } from '@/lib/editorial/ugcPublicationBoundary'
 import { getScopedAdminDoc } from '@/lib/cms/scopedAdminDocs'
@@ -714,6 +715,10 @@ export async function PUT(request: Request, context: RouteContext) {
     if (draftSnap.exists) {
       const draftUpdate = { ...update }
       delete draftUpdate.status
+      // Metni insan değiştirdiyse onayda AI üzerine yazmaz.
+      if (humanEditClearsRawFallback(draftSnap.data(), draftUpdate as Record<string, unknown>)) {
+        ;(draftUpdate as Record<string, unknown>).aiFallback = false
+      }
 
       const draftDenied = denyIfOutsideStaffScope(
         auth,

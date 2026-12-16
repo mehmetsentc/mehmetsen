@@ -95,6 +95,26 @@ describe('claudeFirst', () => {
     expect(bad).toBeNull()
   })
 
+  it('repairs raw line breaks, unescaped quotes and trailing commas in long text', () => {
+    const broken = '{"title":"Avukat "dekontlar sahte" dedi","content":"## Ara başlık\n\nAvukat, "Suç duyurusu yaptık", dedi.","tags":["a","b",],}'
+    expect(JSON.parse(extractJsonObject(broken)!)).toEqual({
+      title: 'Avukat "dekontlar sahte" dedi',
+      content: '## Ara başlık\n\nAvukat, "Suç duyurusu yaptık", dedi.',
+      tags: ['a', 'b'],
+    })
+    expect(extractJsonObject('{"title":"x","content":"yarım kal')).toBeNull()
+  })
+
+  it('asks Claude once more with more room when the JSON is cut', async () => {
+    const replies = ['{"title":"x","content":"yarım', '{"title":"x","content":"tam"}']
+    const f = vi.fn(async () => claudeOk(replies.shift()!))
+    const res = await tryClaude(dsBody({ response_format: { type: 'json_object' } }), undefined, f as unknown as typeof fetch)
+    expect((await res!.json()).choices[0].message.content).toBe('{"title":"x","content":"tam"}')
+    expect(f).toHaveBeenCalledTimes(2)
+    const second = (f.mock.calls[1] as unknown as [string, RequestInit])[1]
+    expect(JSON.parse(second.body as string).max_tokens).toBe(2000)
+  })
+
   it('credit exhausted: falls back and pauses Claude', async () => {
     const f = vi.fn(async () => new Response('{"error":{"message":"Your credit balance is too low"}}', { status: 400 }))
     expect(await tryClaude(dsBody(), undefined, f as unknown as typeof fetch)).toBeNull()

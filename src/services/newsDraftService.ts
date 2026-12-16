@@ -8,6 +8,7 @@ import { buildNewsSlug, isPlaceholderDraftSlug, needsPublicSlug } from '@/lib/ne
 import { countPlainWords } from '@/lib/contentQuality'
 import { linkStoryDevelopments } from '@/services/news/storyDevelopments'
 import type { NewsDraftDocument } from '@/types/news'
+import { isRawFallbackDoc, writeRawFallbackDoc } from '@/services/news/rawFallbackDraft'
 import {
   authorizePublication,
   publicationProvenanceFields,
@@ -728,6 +729,16 @@ export const newsDraftService = {
       ) as unknown as NewsDraftDocument
     }
 
+    // HAM METİN YAYIMLANMAZ: AI yazmamış taslak önce yazdırılır; yazılamazsa onay hata verir.
+    if (isRawFallbackDoc(draft as unknown as Record<string, unknown>)) {
+      const patch = await writeRawFallbackDoc(draft as unknown as Record<string, unknown>)
+      // Yazım saniyeler sürer: bu arada başka bir onay yayımladıysa ikinci kez yayımlanmaz.
+      const latest = (await draftRef.get()).data() as NewsDraftDocument | undefined
+      if (latest?.draftStatus !== storedDraft.draftStatus) throw new Error('Draft already approved')
+      await draftRef.update(patch)
+      draft = { ...draft, ...patch } as unknown as NewsDraftDocument
+    }
+
     // Boş spot/içerik ile yayın engeli (bulk-approve / flush dahil)
     if (!draftHasPublishableBody(draft)) {
       // Özetten gövde kurtarma — hâlâ çok kısa ise reddet
@@ -819,7 +830,7 @@ export const newsDraftService = {
     const snap = await ref.get()
     if (!snap.exists) throw new Error('News not found')
 
-    const data = snap.data() as {
+    let data = snap.data() as {
       title?: string
       status?: string
       slug?: string
@@ -837,6 +848,12 @@ export const newsDraftService = {
       rightsStatus?: string
       rightsBasis?: string
       rssGuid?: string
+    }
+    // Taslağa düşmüş ham haber de önce AI ile yazılır (yayındakine dokunulmaz).
+    if (data.status !== 'published' && isRawFallbackDoc(data as Record<string, unknown>)) {
+      const patch = await writeRawFallbackDoc(data as Record<string, unknown>)
+      await ref.update(patch)
+      data = { ...data, ...patch }
     }
     const now = Date.now()
     const authz = authorizePublication({

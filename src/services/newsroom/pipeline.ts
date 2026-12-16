@@ -1180,6 +1180,12 @@ export async function processNewsroomArticle(
       rewriteAttempt = loop.attempts
     }
 
+    // Editör onayı: AI yazamadıysa ham metin taslak OLMAZ; haber AI kuyruğunda kalır, sonra yeniden denenir.
+    if (editorApproved && !workingInput.skipAiRewrite && rewrittenRaw.categoryConfidence === 0) {
+      console.warn(`[pipeline] AI yazamadı — taslak oluşturulmadı: ${workingInput.sourceUrl?.slice(0, 80)}`)
+      return { outcome: 'failed', skipReason: 'ai_write_failed' }
+    }
+
     if (routedEditor && !workingInput.skipAiRewrite) {
       void recordAiUsage({
         editorId: routedEditor.id,
@@ -2260,6 +2266,8 @@ export async function processNewsroomArticle(
         ...(chiefEditorResult?.issues ?? []),
       ],
       aiGenerated: true,
+      // Ham yedek metin: onayda önce AI yazar (rawFallbackDraft.ts)
+      aiFallback: isFallbackContent,
       rssFingerprint: fingerprint,
       rssGuid: workingInput.rssGuid ?? workingInput.sourceUrl ?? '',
       ingestionSourceId: workingInput.ingestionSourceId ?? workingInput.editorId ?? '',
@@ -2337,6 +2345,8 @@ export async function processNewsroomArticle(
     }
 
     if (targetNewsId) {
+      // Ham metin, AI ile yazılmış mevcut haberin üstüne yazılmaz.
+      if (isFallbackContent) return { outcome: 'failed', skipReason: 'ai_write_failed' }
       if (needsDraft) {
         // Mevcut canlı haberi ince bırakma — gövdeyi güncelleyip taslağa al (AdSense / kalite)
         const { createdAt: existingCreatedAt, ingestedAt: _ingestedAt, ...draftFields } = doc

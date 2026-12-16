@@ -93,6 +93,8 @@ async function drainApprovedAiQueue(store: DrizzleCrawlerStore): Promise<EditorQ
     const batch = await processEditorAiQueue(store, 8, WORKER_CONCURRENCY)
     last = batch
     if (batch.claimed === 0) break
+    // AI yanıt vermiyorsa aynı haberleri döngüde yeniden deneme; sonraki tur alır.
+    if (batch.published + batch.drafted === 0) break
   }
   return last
 }
