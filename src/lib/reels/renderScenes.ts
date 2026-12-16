@@ -23,7 +23,7 @@ import {
 } from './reelTheme'
 import { drawFitted, focusOf } from './renderCategory'
 import { LOWER_BG, LOWER_FADE, MEDIA_H } from './newsStyles9'
-import { alignScenesToVoice, planScenes, sceneSentences, type SceneMediaInfo } from './scenePlan'
+import { alignScenesToVoice, planScenes, sceneSentences, tailOffset, type SceneMediaInfo } from './scenePlan'
 import type { ReelInput, ReelResult } from './renderReel'
 import type { ReelAudioMode } from './reelTemplates'
 import { KONUM_COLORS, resolveKonumPlace } from './konumLook'
@@ -48,9 +48,6 @@ function panFor(f: number, imgLen: number, viewLen: number): number {
 }
 
 /** Bir video bölümünün kareleri: yatay video kırpılmaz (tam genişlik, flu zemin), dikey video ekranı doldurur. */
-/** Kapanıştaki orijinal ses bölümünde videonun sonundan atlanan süre (kaynak logosu / tanıtım). */
-export const TAIL_GUARD_SEC = 3
-
 async function* clipFrames(ffmpeg: string, file: string, offset: number, n: number, landscape: boolean, box: { top: number; h: number } = { top: PHOTO_TOP, h: 900 }): AsyncGenerator<Uint8Array> {
   const w = REEL_W
   const h = REEL_H
@@ -158,15 +155,18 @@ export async function renderScenes(
     const scenes = voiced
       ? planScenes(sentences, infos, alignScenesToVoice(sentences, voiceStart, voiceSec))
       : planned
-    // SOSYAL HABER: seslendirme bitince videonun kendi sesiyle kısa bölüm (son ~4 sn), sonra kapanış
+    // SOSYAL HABER: seslendirme bitince videonun kendi sesiyle kısa bölüm (~4 sn), sonra kapanış
     let tailAudio: Float32Array | null = null
     if (sosyal) {
-      const vi = input.sceneMedia.findIndex((m) => m.kind === 'video' && m.hasAudio)
+      const sounded = (i: number) => { const x = input.sceneMedia[i]; return x?.kind === 'video' && x.hasAudio }
+      // ekrandaki son video sürer; sesi yoksa sesli ilk video
+      const lastMedia = scenes.at(-1)?.media ?? -1
+      const vi = sounded(lastMedia) ? lastMedia : input.sceneMedia.findIndex((_, i) => sounded(i))
       const m = vi >= 0 ? input.sceneMedia[vi] : undefined
       if (m?.kind === 'video' && m.duration >= 2) {
         const dur = Math.min(4, m.duration)
-        // kaynakların kapanış logosu / tanıtımı videonun son saniyelerindedir: uzun videoda son 3 sn alınmaz
-        const offset = Math.max(0, m.duration - dur - (m.duration >= dur + 6 ? TAIL_GUARD_SEC : 0.3))
+        // seslendirmenin bittiği yerden sürer; kaynak tanıtımı zaten kesilmiştir (sourceEndCard)
+        const offset = tailOffset(scenes, vi, m.duration, dur)
         const a = await clipAudio(ffmpeg, m.path, offset, dur)
         if (a && peak(a) > 0.02) {
           tailAudio = a

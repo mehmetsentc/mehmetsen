@@ -109,3 +109,14 @@ export function planScenes(sentences: string[], media: SceneMediaInfo[], duratio
     return m?.kind === 'video' ? m.duration - (used.get(i) ?? 0) : -1
   }
 }
+
+/**
+ * Seslendirmeden sonraki orijinal ses bölümünün yeri: son video sahnesinin KALDIĞI YERDEN sürer
+ * (videonun sonuna atlamaz). Kalan görüntü yetmezse videonun sonundan alınır.
+ */
+export function tailOffset(scenes: Pick<ScenePlanItem, 'media' | 'offset' | 'dur'>[], media: number, duration: number, dur: number): number {
+  const last = scenes.filter((s) => s.media === media).at(-1)
+  const next = last ? last.offset + last.dur : 0
+  const limit = duration - dur - 0.3
+  return Math.round(Math.max(0, next <= limit ? next : limit) * 100) / 100
+}
