@@ -249,12 +249,14 @@ describe('yayın → kuyruk → okuma', () => {
     expect(eng('n5')!.totals).toEqual({ likes: 8 })
   })
 
-  it('yeni gönderi birikmiş eskileri beklemez; en uzun bekleyen de atlanmaz', async () => {
+  it('yeni gönderi, yenilemesi aynı anda gelen eskileri beklemez; en uzun bekleyen de atlanmaz', async () => {
     routes = [[/graph\.instagram\.com/, () => ({ body: { like_count: 1 } })]]
     for (let i = 0; i < 20; i++) await publish(`e${i}`, 'instagram_100', 'instagram', 'post', `e${i}`)
-    for (const [i, d] of fs.docs('socialEngagementQueue').entries()) fs.store.set(`socialEngagementQueue/${d.id}`, { ...d.data, nextAt: T0 - (i + 1) * H })
+    for (const [i, d] of fs.docs('socialEngagementQueue').entries()) fs.store.set(`socialEngagementQueue/${d.id}`, { ...d.data, publishedAt: T0 - 240 * H, nextAt: i < 10 ? T0 + 31 * 60_000 - i * 1000 : T0 - (i + 1) * H })
     await publish('yeni', 'instagram_100', 'instagram', 'post', 'yeni')
+    // Turlar sırayla en yeni gönderilere ve son 48 saatin bir dilimine bakar.
     expect((await tick(T0 + 31 * 60_000)).refreshed).toBe(6)
+    expect((await tick(T0 + 36 * 60_000)).refreshed).toBe(6)
     expect(eng('yeni')!.totals).toEqual({ likes: 1 })
     expect(eng('e19')!.totals).toEqual({ likes: 1 })
   })

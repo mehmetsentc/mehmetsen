@@ -1,6 +1,10 @@
 # Social Studio — Değişiklik Günlüğü
 
-## Yayında değil — Analiz ve Raporlar
+## Yayında değil — Yeni gönderilerin ilk okuması
+
+- Okuma sırası canlıda yetmedi: yeni gönderiler, aynı anda vadesi gelen eski yenilemelerin gerisinde kalıyordu. Yeni şerit artık vadeye değil yayın saatine bakar ve hiç okunmamış gönderiyi önce alır. Platform isteği artmaz.
+
+## 16 Ara 2026 — `207267c` — Analiz ve Raporlar
 
 - Analiz sayfası gerçek rapor oldu: 7 / 14 / 30 gün, platform ve şehir süzgeci, hesap tablosu, en çok etkileşim alan gönderiler, gün tablosu, CSV. Yalnız kurum hesapları; okunmamış sayı «—».
 - Etkileşim okuma sırası: günlük kapasite (~1.700 okuma) talebin altında kaldığı için yeni gönderiler yaklaşık 2 gün okunmuyordu. Okumaların yarısı artık yeni gönderilere ayrılır; takvim seyreltildi (günde 1 → 3 günde 1 → 14 günde 1 → 60 günde 1). Platform isteği sayısı artmaz.

@@ -50,6 +50,19 @@ const NEWS_ID_RE = /^[A-Za-z0-9_-]{1,128}$/
 const SLUG_RE = /^[a-z0-9ğüşıöç-]{1,200}$/i
 
 export const ENGAGEMENT_PER_TICK = 6
+/** Yeni gönderi şeridi: tur başına en çok 40 küçük satır okunur (günde ~11 bin Firestore okuması). */
+const FRESH_SCAN = 40
+const FRESH_MS = 48 * 3600_000
+const FIRST_READ_MS = 30 * 60_000
+const TICK_MS = 5 * 60_000
+/** Turların yarısı en yeni gönderilere, yarısı son 48 saati 4'er saatlik adımlarla dolaşmaya ayrılır. */
+export function freshWindowEnd(at: number): number {
+  const tick = Math.floor(at / TICK_MS)
+  const step = tick % 2 === 0 ? 0 : Math.floor(tick / 2) % 12
+  return at - FIRST_READ_MS - step * 4 * 3600_000
+}
+/** İlk okuma yayından 30 dk sonraya yazılır; yenilemeler en az bir gün sonradır. */
+const isFirstRead = (r: EngagementQueueRow) => r.nextAt - r.publishedAt < 6 * 3600_000
 const FAILURE_LIMIT = 6
 
 // ── Refresh (shared worker) ───────────────────────────────────────────────────
@@ -93,18 +106,24 @@ export async function seedEngagementQueueOnce(now: number): Promise<number | nul
 }
 
 /**
- * Refresh due rows only: bounded count and time, single-field index on `nextAt`.
- * Yarısı en son vadesi gelenler (yeni gönderiler birikmiş eskilerin arkasında beklemesin),
- * yarısı en uzun bekleyenler (hiçbir satır sonsuza dek atlanmasın). Platform isteği artmaz.
+ * Refresh due rows only: bounded count and time, single-field indexes on `nextAt` and `publishedAt`.
+ * Yarısı son iki günün gönderileri, önce hiç okunmamışlar (vadeye göre seçmek yetmez: eski gönderilerin
+ * yenilemeleri de aynı anda vadesine gelir ve yeniyi geride bırakır); yarısı en uzun bekleyenler
+ * (hiçbir satır sonsuza dek atlanmasın). Platform isteği artmaz.
  */
 export async function refreshDueEngagement(now: () => number, opts: { max?: number; deadline: number }): Promise<EngagementTickReport> {
   const report: EngagementTickReport = { refreshed: 0, failed: 0, dropped: 0, seeded: null }
   const max = opts.max ?? ENGAGEMENT_PER_TICK
   const at = now()
-  const due = (dir: 'asc' | 'desc', n: number) => db().collection(ENGAGEMENT_QUEUE).where('nextAt', '<=', at).orderBy('nextAt', dir).limit(n).get()
-  const fresh = (await due('desc', Math.ceil(max / 2))).docs
-  // Az satır varsa iki sorgu aynı satırları verir; tur yine `max` satırla doldurulur.
-  const waiting = fresh.length === Math.ceil(max / 2) ? (await due('asc', max)).docs : []
+  const waiting = (await db().collection(ENGAGEMENT_QUEUE).where('nextAt', '<=', at).orderBy('nextAt', 'asc').limit(max).get()).docs
+  if (!waiting.length) return report // vadesi gelen yok: ikinci sorgu yapılmaz
+  const recent = await db().collection(ENGAGEMENT_QUEUE).where('publishedAt', '<=', freshWindowEnd(at)).orderBy('publishedAt', 'desc').limit(FRESH_SCAN).get()
+  const fresh = recent.docs
+    .map((doc) => ({ doc, row: doc.data() as EngagementQueueRow }))
+    .filter(({ row }) => row.nextAt <= at && at - row.publishedAt < FRESH_MS)
+    .sort((a, b) => Number(isFirstRead(b.row)) - Number(isFirstRead(a.row)) || b.row.publishedAt - a.row.publishedAt)
+    .slice(0, Math.ceil(max / 2))
+    .map(({ doc }) => doc)
   const seen = new Set<string>()
   for (const doc of [...fresh, ...waiting]) {
     if (now() > opts.deadline || seen.size >= max) break
