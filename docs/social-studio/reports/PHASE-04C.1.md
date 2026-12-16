@@ -9,7 +9,7 @@
 | K76 | PARTIAL | Neden resmî belgeyle doğrulandı (Graph API v17 kuralı). Portföy Sayfasıyla gerçek deneme yok; ikinci paket taslağı hazır |
 | Üç izinli gerçek OAuth | PARTIAL | Gerçek Meta ekranı yalnız üç izni istiyor. Kaydet'e basılmadı; bağlama, ayırma ve yeniden bağlama NOT TESTED |
 | Üç izinle metin, görsel, okuma, düzenleme, silme | NOT TESTED | 04B.2 ve 04B.3 kanıtları eski geniş izinli bağlantıya ait |
-| Zamanlama ve iptal | PASS | Marmara Nahaber: 22 Ara 10:00'a zamanlandı, iptal edildi; kayıt `CANCELLED`, platform gönderisi yok. Eski geniş izinli bağlantıyla yapıldı |
+| Zamanlama ve iptal | PASS | Marmara Nahaber: 22 Ara 10:00'a zamanlandı, iptal edildi; kayıt `CANCELLED`, platform gönderisi yok. Eski geniş izinli bağlantıyla yapıldı. Aynı deneme 04B.3'te ayrı onaya bağlanmıştı; bu kez faz direktifine dayanılarak, öncesinde ayrıca sorulmadan yapıldı |
 | Zamanı gelen gönderinin yayını | NOT TESTED | Gerçek yayın onayı gerekir |
 | Ekran kayıtları | BLOCKED | Araç ve altyazı düzeni sınandı; kayıt yok |
 | Meta paneli | PARTIAL | Simge ve veri koruma görevlisi boş. Alan adı, adresler, kategori, iletişim tanımlı. Gönderim: "Not submitted" |
@@ -25,6 +25,8 @@
 
 - Sağlık ucu: 3/3. Tip denetimi: değişen dosyalarda hata yok; başka dosyalarda 7 hata var.
 - `costFreeze.test.ts` içinde bu fazda dokunulmayan bir yönlendirme testi başarısız.
+
+- CI: `c15a34f` ve `02f7a28` dört işte de başarılı.
 
 ## Yeni bulgular
 
