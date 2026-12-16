@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { FormEvent, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { AlertCircle, ArrowDownToLine, LayoutGrid, Plus, Search, Settings } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { CMSHeader } from '@/components/admin/CMSHeader'
@@ -40,7 +41,7 @@ export function MediaStudioShell({
   const router = useRouter()
   const links = useStudioLinks()
   const actions = useStudioActions()
-  const { active: shell } = useStudioShell()
+  const { active: shell, actionsEl } = useStudioShell()
   const session = useStudio()
   const quota = sessionSummary(session).quota
   const [query, setQuery] = useState('')
@@ -55,6 +56,31 @@ export function MediaStudioShell({
   const isSettings = pathname.startsWith('/admin/media-studio/reels/ayarlar')
 
   // MEDYA-MERKEZI: ayrı sol ikon çubuğu ve ikinci başlık yok. Tek başlık + tek sekme satırı (CMSHeader → AdminSectionTabs).
+  const tools = (id: string) => (
+    <div className="flex items-center gap-3">
+      <form onSubmit={onSearch} className="relative w-56 min-w-0">
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[rgb(var(--color-muted))]" aria-hidden="true" />
+        <label className="sr-only" htmlFor={id}>
+          İndirilenlerde ara
+        </label>
+        <input
+          id={id}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="İndirilenlerde ara"
+          className={`h-9 w-full rounded-xl bg-[rgb(var(--color-surface))] pl-9 pr-3 text-sm text-[rgb(var(--color-text))] placeholder:text-[rgb(var(--color-muted))] ${focusRing}`}
+        />
+      </form>
+      <div className="shrink-0 text-right" title="Kullanılan depolama">
+        <p className="text-xs font-semibold tabular-nums text-[rgb(var(--color-text))]">
+          {quota.usedLabel} / {quota.capLabel}
+        </p>
+        <div className="mt-1.5 ml-auto h-1.5 w-20 overflow-hidden rounded-full bg-[rgb(var(--color-surface))]" aria-hidden="true">
+          <div className="h-full rounded-full" style={{ width: `${Math.round(quota.usedRatio * 100)}%`, backgroundColor: 'rgb(var(--admin-info))' }} />
+        </div>
+      </div>
+    </div>
+  )
   return (
     <div className="min-h-full min-w-0 bg-[rgb(var(--color-bg))]">
       <CMSHeader
@@ -62,7 +88,10 @@ export function MediaStudioShell({
         subtitle={isSettings ? 'Ses, müzik ve sunucu varsayılanları' : isReels ? 'Haberden hızlı dikey video' : 'Linkten medya indirin, kütüphanede saklayın'}
       />
       {!isReels ? (
-        <div className={shell ? undefined : 'px-4 pt-4 sm:px-6 lg:px-8'}>
+        <>
+        {/* V2 kabuğunda masaüstünde bağlam satırında durur (ayrı satır açmaz); telefonda içeriğin üstünde kalır */}
+        {shell && actionsEl ? createPortal(<div className="max-lg:hidden">{tools('studio-search-bar')}</div>, actionsEl) : null}
+        <div className={shell ? 'lg:hidden' : 'px-4 pt-4 sm:px-6 lg:px-8'}>
           <div className={cn('flex flex-wrap items-center gap-3', shell ? cn(STUDIO_CONTENT, 'justify-end pb-0 sm:pb-0 md:pb-0') : 'mx-auto w-full max-w-[1480px] justify-between')}>
             {/* V2 kabuğunda alt sayfalar bağlam satırındadır */}
             <div className={cn('gap-1 overflow-x-auto rounded-xl bg-[rgb(var(--color-surface))] p-1', shell ? 'hidden' : 'flex')} aria-label="İçe aktarma">
@@ -89,31 +118,10 @@ export function MediaStudioShell({
                 )
               })}
             </div>
-            <div className="flex items-center gap-3">
-              <form onSubmit={onSearch} className="relative w-56 min-w-0">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[rgb(var(--color-muted))]" aria-hidden="true" />
-                <label className="sr-only" htmlFor="studio-search">
-                  İndirilenlerde ara
-                </label>
-                <input
-                  id="studio-search"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="İndirilenlerde ara"
-                  className={`h-9 w-full rounded-xl bg-[rgb(var(--color-surface))] pl-9 pr-3 text-sm text-[rgb(var(--color-text))] placeholder:text-[rgb(var(--color-muted))] ${focusRing}`}
-                />
-              </form>
-              <div className="shrink-0 text-right" title="Kullanılan depolama">
-                <p className="text-xs font-semibold tabular-nums text-[rgb(var(--color-text))]">
-                  {quota.usedLabel} / {quota.capLabel}
-                </p>
-                <div className="mt-1.5 ml-auto h-1.5 w-20 overflow-hidden rounded-full bg-[rgb(var(--color-surface))]" aria-hidden="true">
-                  <div className="h-full rounded-full" style={{ width: `${Math.round(quota.usedRatio * 100)}%`, backgroundColor: 'rgb(var(--admin-info))' }} />
-                </div>
-              </div>
-            </div>
+            {tools('studio-search')}
           </div>
         </div>
+        </>
       ) : null}
       {session.notice ? (
         <div className="px-4 pt-4 sm:px-6 lg:px-8">

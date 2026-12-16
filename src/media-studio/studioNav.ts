@@ -28,6 +28,10 @@ export const STUDIO_ROOT_LABEL = 'Medya Stüdyosu'
 /** Planlananlar haber masasının da sayfası: stüdyo menüsünden açılınca bu işaretle stüdyo kabuğunda kalır. */
 export const STUDIO_CALENDAR_HREF = '/admin/planlananlar?studyo=1'
 export const STUDIO_REELS_HREF = '/admin/media-studio/reels'
+/** Sosyal Medya'nın kendi sayfası. İşaret yalnız «stüdyoya dön» şeridini gösterir; sayfa ve Sosyal Medya menüsü değişmez. */
+const HANDOFF_PATH = '/admin/social/gorsel'
+export const STUDIO_HANDOFF_HREF = `${HANDOFF_PATH}?donus=studyo`
+export const isStudioHandoff = (pathname: string, search: string) => pathname === HANDOFF_PATH && new URLSearchParams(search).get('donus') === 'studyo'
 
 const SOCIAL: CmsPermission[] = ['social:view']
 const VIDEO: CmsPermission[] = ['video:read']
@@ -88,6 +92,8 @@ export interface StudioCreateItem {
   href: string
   requiredPermissions: CmsPermission[]
   enabled?: () => boolean
+  /** Stüdyo dışındaki bir çalışma alanında açılır. */
+  external?: boolean
 }
 
 const ai = (t: AiJobType) => `/admin/ai-studyo?tur=${t}`
@@ -131,7 +137,7 @@ export const STUDIO_CREATE_GROUPS: Array<{ id: string; label: string; items: Stu
     items: [
       { id: 'haber-karti', label: 'Haber kartı ve carousel', desc: 'Tek görsel ya da kaydırmalı set', href: '/admin/kart-studyosu', requiredPermissions: SOCIAL },
       // Sosyal Medya › Kreatif Stüdyo'nun kendi sayfası: oraya götürür, kabuğu değişmez.
-      { id: 'post-karti', label: 'Görsel gönderi', desc: 'Son haberlerden post kartı', href: '/admin/social/gorsel', requiredPermissions: ['social:manage'] },
+      { id: 'post-karti', label: 'Görsel gönderi', desc: 'Sosyal Medya bölümünde açılır', href: STUDIO_HANDOFF_HREF, requiredPermissions: ['social:manage'], external: true },
     ],
   },
 ]
@@ -145,17 +151,29 @@ export const visibleCreateGroups = (can: Can) =>
   STUDIO_CREATE_GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => allowed(i, can)) })).filter((g) => g.items.length > 0)
 
 export interface StudioLocation {
-  section: StudioSectionId
+  /** Üretim ekranları hiçbir kalıcı bölüme ait değildir: null olur ve `create` doludur. */
+  section: StudioSectionId | null
   title: string
+  create?: StudioCreateId
+  /** Tam ekran editör açık: dönüş adresi olarak hatırlanmaz. */
+  editor?: boolean
   /** Alt sekme satırında etkin olan adres. */
   tab?: string
 }
 
-const START_TITLE: Record<string, string> = { news: 'Haber videosu', text: 'Metinden video', digest: 'Günün bülteni', skor: 'Skor videosu', upload: 'Kendi videonu yükle', cut: 'Video kes ve böl' }
+const making = (create: StudioCreateId, title: string): StudioLocation => ({ section: null, create, title })
+const START: Record<string, StudioLocation> = {
+  news: making('haber-video', 'Haber videosu'),
+  text: making('metin-video', 'Metinden video'),
+  digest: making('bulten', 'Günün bülteni'),
+  skor: making('skor', 'Skor videosu'),
+  upload: making('kurgu', 'Kendi videonu yükle'),
+  cut: making('kurgu', 'Video kes ve böl'),
+}
 /** Uzun önek önce: ilk eşleşen kazanır. */
 const SCREENS: Array<[prefix: string, StudioLocation]> = [
   ['/admin/media-studio/reels/ayarlar', { section: 'ai', title: 'Seslendirme', tab: '/admin/media-studio/reels/ayarlar' }],
-  ['/admin/media-studio/reels', { section: 'genel', title: 'Reels / Shorts' }],
+  ['/admin/media-studio/reels', making('reels', 'Reels / Shorts')],
   ['/admin/media-studio/jobs', { section: 'kutuphane', title: 'İndirmeler', tab: '/admin/media-studio/jobs' }],
   ['/admin/media-studio/library', { section: 'kutuphane', title: 'İndirilenler', tab: '/admin/media-studio/library' }],
   ['/admin/media-studio/workspaces', { section: 'kutuphane', title: 'Medya dosyası', tab: '/admin/media-studio/library' }],
@@ -167,10 +185,10 @@ const SCREENS: Array<[prefix: string, StudioLocation]> = [
   ['/admin/kart-studyosu', { section: 'sablonlar', title: 'Haber Kartları', tab: '/admin/kart-studyosu' }],
   ['/admin/ai-studyo', { section: 'ai', title: 'AI Stüdyo', tab: '/admin/ai-studyo' }],
   ['/admin/karakter-studyosu', { section: 'ai', title: 'Karakterler', tab: '/admin/karakter-studyosu' }],
-  ['/admin/etkinlik-studyosu', { section: 'genel', title: 'Etkinlik videosu' }],
-  ['/admin/teknoloji-studyosu', { section: 'genel', title: 'Teknoloji videosu' }],
-  ['/admin/liste-studyosu', { section: 'genel', title: 'Liste videosu' }],
-  ['/admin/reklam-studyosu', { section: 'genel', title: 'Reklam videosu' }],
+  ['/admin/etkinlik-studyosu', making('etkinlik', 'Etkinlik videosu')],
+  ['/admin/teknoloji-studyosu', making('teknoloji', 'Teknoloji videosu')],
+  ['/admin/liste-studyosu', making('liste', 'Liste videosu')],
+  ['/admin/reklam-studyosu', making('reklam', 'Reklam videosu')],
   ['/admin/gorev-merkezi', { section: 'uretimler', title: 'Üretimler' }],
 ]
 const under = (pathname: string, p: string) => pathname === p || pathname.startsWith(`${p}/`)
@@ -180,8 +198,13 @@ export function studioLocation(pathname: string, search: string): StudioLocation
   const q = new URLSearchParams(search)
   if (pathname === '/admin/video') {
     const start = q.get('start')
-    if (q.get('news')) return { section: 'genel', title: START_TITLE.news! }
-    if (start && START_TITLE[start]) return { section: 'genel', title: START_TITLE[start]! }
+    // Sıra VideoCenter'ın ekran önceliğiyle aynıdır. Açık proje «Projelerim»e aittir.
+    if (q.get('editNewsVideo')) return START.cut!
+    if (q.get('e')) return { section: 'projeler', title: 'Video kurgu', editor: true }
+    if (q.get('p')) return { section: 'projeler', title: 'AI video projesi', editor: true }
+    if (q.get('news')) return START.news!
+    if (start && Object.hasOwn(START, start)) return START[start]!
+    if (q.get('eski') === '1') return making('kurgu', 'Eski Video Merkezi')
     const tab = q.get('sekme')
     if (tab === 'projeler') return { section: 'projeler', title: 'Projelerim' }
     if (tab === 'sablonlar') return { section: 'sablonlar', title: 'Şablonlar', tab: '/admin/video?sekme=sablonlar' }
@@ -189,6 +212,26 @@ export function studioLocation(pathname: string, search: string): StudioLocation
   }
   if (pathname === '/admin/planlananlar') return q.get('studyo') === '1' ? { section: 'takvim', title: 'Yayın Takvimi' } : null
   return SCREENS.find(([p]) => under(pathname, p))?.[1] ?? null
+}
+
+/** Üretim ekranının «+ Yeni İçerik» penceresindeki grubu (konum satırında görünür). */
+export const studioCreateGroup = (id: StudioCreateId) => STUDIO_CREATE_GROUPS.find((g) => g.items.some((i) => i.id === id))?.label ?? ''
+
+export interface StudioBack {
+  href: string
+  label: string
+}
+export const STUDIO_HOME: StudioBack = { href: '/admin/video', label: 'Genel Bakış' }
+/**
+ * Geri dönüş hedefi: üretim ekranından gelinen bölüme, alt sekmeden bölümün kendisine, bölümden Genel Bakış'a.
+ * Genel Bakış'ta null (stüdyonun üstü yoktur).
+ */
+export function studioBack(location: StudioLocation | null, last: StudioBack | null): StudioBack | null {
+  if (!location) return last ?? STUDIO_HOME
+  if (!location.section) return last ?? STUDIO_HOME
+  if (location.section === 'genel') return null
+  const s = STUDIO_SECTIONS.find((x) => x.id === location.section)!
+  return location.editor || (location.tab && location.tab !== s.href) ? { href: s.href, label: s.label } : STUDIO_HOME
 }
 
 /**

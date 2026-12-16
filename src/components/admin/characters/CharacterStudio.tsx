@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import toast from 'react-hot-toast'
 import { Archive, Check, Loader2, Mic, Plus, RefreshCw, Sparkles, UserRound, Video } from 'lucide-react'
+import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
 import { cn } from '@/lib/utils'
 import { StudioLoadError } from '@/components/media-studio/shell/StudioStates'
 import { reelsCall } from '@/components/admin/social/reelsApi'
@@ -31,6 +32,7 @@ const field = 'w-full rounded-lg border border-[rgb(var(--color-border))] bg-[rg
 const voiceLabel = (v: VoiceRow) => `${v.tier === 'chirp' ? '★ ' : ''}${v.name.replace('tr-TR-', '').replace('Chirp3-HD-', '')} (${v.gender === 'MALE' ? 'erkek' : v.gender === 'FEMALE' ? 'kadın' : '—'})`
 
 export function CharacterStudio() {
+  const { active: shell } = useStudioShell()
   const [list, setList] = useState<VideoCharacter[]>([])
   const [loading, setLoading] = useState(true)
   const [free, setFree] = useState<boolean | null>(null)
@@ -119,7 +121,7 @@ export function CharacterStudio() {
         ) : free ? (
           <p className="rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-900 dark:bg-emerald-900/30 dark:text-emerald-100">Sıfır maliyet: çizimler Cloudflare'in günlük ücretsiz kotasıyla yapılır.</p>
         ) : null}
-        <div className="flex items-center gap-2">
+        <div className={cn('flex items-center gap-2', shell && 'flex-wrap')}>
           <button type="button" onClick={() => setTab('hazir')} className={cn('rounded-full border px-3 py-1 text-xs font-bold', tab === 'hazir' ? 'border-blue-600 bg-blue-600 text-white' : 'border-[rgb(var(--color-border))]')}>
             ✨ Hazır karakterler ({CHARACTER_PRESETS.length})
           </button>

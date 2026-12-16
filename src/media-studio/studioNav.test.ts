@@ -4,7 +4,7 @@ import type { CmsPermission } from '@/types/cms'
 import { ADMIN_SECTIONS } from '@/components/admin/AdminSectionTabs'
 import { AI_JOB_LABEL } from '@/lib/aiStudio/model'
 import { isStudioV2ShellEnabled } from './featureFlag'
-import { STUDIO_CREATE_GROUPS, STUDIO_REELS_HREF, STUDIO_SECTIONS, centerTarget, studioCanonical, studioLocation, visibleCreateGroups, visibleStudioSections, visibleStudioTabs } from './studioNav'
+import { STUDIO_CREATE_GROUPS, STUDIO_HOME, STUDIO_REELS_HREF, STUDIO_SECTIONS, centerTarget, isStudioHandoff, studioBack, studioCanonical, studioCreateGroup, studioLocation, visibleCreateGroups, visibleStudioSections, visibleStudioTabs } from './studioNav'
 
 vi.mock('@/hooks/useCmsAuth', () => ({ useCmsAuth: () => ({ can: () => true }) }))
 afterEach(() => vi.unstubAllEnvs())
@@ -63,6 +63,47 @@ describe('menü ve «+ Yeni İçerik»', () => {
     expect(visibleStudioTabs('kutuphane', all).map((t) => t.href)).toEqual(['/admin/videos'])
     expect(visibleCreateGroups(all).flatMap((g) => g.items.map((i) => i.id))).not.toContain('reels')
     expect(studioCanonical('/admin/social/reels', '')).toBeNull()
+  })
+})
+
+describe('etkin menü ve geri dönüş', () => {
+  it('Genel Bakış yalnız kendi sayfasında yanar', () => {
+    expect(studioLocation('/admin/video', '')).toEqual({ section: 'genel', title: 'Genel Bakış' })
+    const others = ['start=news', 'start=text', 'start=digest', 'start=skor', 'start=upload', 'start=cut', 'news=n1', 'editNewsVideo=n1', 'e=ep1', 'p=s1', 'eski=1', 'sekme=projeler', 'sekme=sablonlar']
+    for (const q of others) expect(studioLocation('/admin/video', q)?.section, q).not.toBe('genel')
+    for (const p of [STUDIO_REELS_HREF, '/admin/liste-studyosu', '/admin/teknoloji-studyosu', '/admin/etkinlik-studyosu', '/admin/reklam-studyosu']) {
+      const l = studioLocation(p, '')!
+      expect(l.section, p).toBeNull()
+      expect(studioCreateGroup(l.create!), p).not.toBe('')
+    }
+    expect(studioLocation('/admin/video', 'start=toString')?.section).toBe('genel')
+  })
+  it('stüdyodaki her üretim öğesi ya kendi bölümünü ya da kendi üretim satırını gösterir', () => {
+    for (const i of STUDIO_CREATE_GROUPS.flatMap((g) => g.items)) {
+      if (i.external) {
+        expect(isStudioHandoff(...split(i.href))).toBe(true)
+        continue
+      }
+      const l = studioLocation(...split(i.href))!
+      if (i.id === 'kurgu') continue // boş projeyle editörü açar; kalıcı ekranı yoktur
+      expect(l.section ?? l.create, i.id).toBe(l.section ?? i.id)
+      expect(l.section, i.id).not.toBe('genel')
+    }
+  })
+  it('geri: üretimden gelinen bölüme, alt sekmeden bölüme, bölümden Genel Bakış’a', () => {
+    const at = (href: string) => studioLocation(...split(href))
+    const last = { href: '/admin/video?sekme=projeler', label: 'Projelerim' }
+    expect(studioBack(at('/admin/liste-studyosu'), last)).toEqual(last)
+    expect(studioBack(at(STUDIO_REELS_HREF), null)).toEqual(STUDIO_HOME)
+    expect(studioBack(at('/admin/media-studio/jobs'), last)).toEqual({ href: '/admin/videos', label: 'Medya Kütüphanesi' })
+    expect(studioBack(at('/admin/videos'), last)).toEqual(STUDIO_HOME)
+    expect(studioBack(at('/admin/video?e=ep1'), null)?.href).toBe('/admin/video?sekme=projeler')
+    expect(studioBack(at('/admin/video'), last)).toBeNull()
+  })
+  it('Sosyal Medya geçişi yalnız stüdyodan gelince dönüş şeridi gösterir', () => {
+    expect(isStudioHandoff('/admin/social/gorsel', '')).toBe(false)
+    expect(isStudioHandoff('/admin/social/calendar', 'donus=studyo')).toBe(false)
+    expect(studioLocation('/admin/social/gorsel', 'donus=studyo')).toBeNull()
   })
 })
 

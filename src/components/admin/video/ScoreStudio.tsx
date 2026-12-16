@@ -7,6 +7,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, BarChart3, CalendarClock, Layers, ListOrdered, Loader2, Table2, Trophy } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
+import { STUDIO_CONTENT } from '@/components/media-studio/shell/layout'
 import { cn } from '@/lib/utils'
 import { reelsCall } from '@/components/admin/social/reelsApi'
 import { DigestShare, type Digest } from '@/components/admin/social/ReelsStudio'
@@ -35,6 +37,7 @@ const MUSIC: Array<[string, string]> = [['auto', 'Otomatik (enerjik)'], ['enerji
 const todayTr = () => new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10)
 
 export function ScoreStudio({ onBack }: { onBack: () => void }) {
+  const { active: shell } = useStudioShell()
   const [tpl, setTpl] = useState<ScoreTemplateId>('gunun_sonuclari')
   const info = scoreTemplate(tpl)
   const [date, setDate] = useState(todayTr())
@@ -94,16 +97,19 @@ export function ScoreStudio({ onBack }: { onBack: () => void }) {
 
   const card = 'rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))]'
   return (
-    <div className="space-y-4 p-3 lg:p-4" data-testid="score-studio">
-      <div className="flex items-center gap-3">
-        <button type="button" onClick={onBack} className="inline-flex items-center gap-1 rounded-lg border border-[rgb(var(--color-border))] px-2.5 py-1.5 text-sm font-semibold">
-          <ArrowLeft className="h-4 w-4" /> Geri
-        </button>
-        <div>
-          <h1 className="text-lg font-extrabold text-[rgb(var(--color-text))]">Skor videosu</h1>
-          <p className="text-xs text-[rgb(var(--color-muted))]">Maçları seç, şablonu seç; skorlar ve puan durumu Skor sayfasındaki veriden gelir.</p>
+    <div className={cn('space-y-4', shell ? STUDIO_CONTENT : 'p-3 lg:p-4')} data-testid="score-studio">
+      {/* V2 kabuğunda başlık ve geri düğmesi üst çubuktadır */}
+      {shell ? null : (
+        <div className="flex items-center gap-3">
+          <button type="button" onClick={onBack} className="inline-flex items-center gap-1 rounded-lg border border-[rgb(var(--color-border))] px-2.5 py-1.5 text-sm font-semibold">
+            <ArrowLeft className="h-4 w-4" /> Geri
+          </button>
+          <div>
+            <h1 className="text-lg font-extrabold text-[rgb(var(--color-text))]">Skor videosu</h1>
+            <p className="text-xs text-[rgb(var(--color-muted))]">Maçları seç, şablonu seç; skorlar ve puan durumu Skor sayfasındaki veriden gelir.</p>
+          </div>
         </div>
-      </div>
+      )}
 
       <section className={cn(card, 'p-3')}>
         <h2 className="mb-2 text-sm font-bold">1 · Şablon</h2>

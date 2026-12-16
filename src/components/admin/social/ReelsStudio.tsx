@@ -13,6 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLiveSearch } from '@/hooks/useLiveSearch'
 import { ArrowDown, ArrowLeft, ArrowUp, AudioLines, AudioWaveform, Captions, ChartColumn, Check, ChevronRight, Clapperboard, Cpu, Settings2, Download, Droplet, Film, Flame, Heading, Highlighter, Image as ImageIcon, Keyboard, Loader2, MapPin, Medal, Megaphone, Mic, Music, Newspaper, PanelTop, Pause, Play, Radio, RefreshCw, Rows3, ScrollText, Search, Send, Sparkles, SquareMenu, RectangleVertical, Star, Trophy, Video, Volume2, VolumeX, WandSparkles, X, Zap, Mountain, Mail, Route, FolderLock, Goal, ClipboardList, Siren, Construction, ListOrdered, MapPinned, ShieldCheck, Scale, TriangleAlert, Globe, RadioTower, Handshake, ListChecks, ArrowDownToDot, Radar, Camera, Tv, UserRound, Ticket, Drama, TrendingUp, Gauge, Building2, PlaneTakeoff, TicketsPlane, Signpost, Images, Compass, Sunrise, type LucideIcon } from 'lucide-react'
 import { auth } from '@/lib/firebase/auth'
+import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
 import { cn } from '@/lib/utils'
 import { ManualShareFlow } from './ManualShareFlow'
 import { TikTokPostDialog } from './TikTokPostDialog'
@@ -469,6 +470,8 @@ function pickerTime(ms: number): string {
 }
 
 export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'digest'; onBack?: () => void } = {}) {
+  // V2 kabuğunda ekran adı ve geri düğmesi üst çubuktadır; ikinci kez yazılmaz
+  const { active: shell } = useStudioShell()
   const [mode, setMode] = useState<Mode>(lockedMode ?? 'single')
   const [tab, setTab] = useState<Tab>('settings')
   const [ready, setReady] = useState(false)
@@ -867,18 +870,18 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
       <div className="flex flex-wrap items-center gap-3 border-b border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-4 py-2.5">
         {lockedMode ? (
           <>
-            <button type="button" onClick={onBack} className="flex items-center gap-1.5 text-sm font-semibold text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]">
+            <button type="button" onClick={onBack} className={cn('items-center gap-1.5 text-sm font-semibold text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]', shell ? 'hidden' : 'flex')}>
               <ArrowLeft className="h-4 w-4" /> Video Merkezi
             </button>
-            <h2 className="text-base font-extrabold">{lockedMode === 'upload' ? 'Kendi videonu yükle' : 'Günün bülteni'}</h2>
+            <h2 className={cn('text-base font-extrabold', shell && 'hidden')}>{lockedMode === 'upload' ? 'Kendi videonu yükle' : 'Günün bülteni'}</h2>
             <span className="text-xs text-[rgb(var(--color-muted))]">
               {lockedMode === 'upload' ? '1 Videoyu yükle · 2 Haberi seç · 3 Şablonu seç ve üret · 4 Paylaş' : '1 Haberleri seç (2–7) · 2 Sırala · 3 Üret · 4 Paylaş'}
             </span>
           </>
         ) : (
           <>
-            <Clapperboard className="h-5 w-5 text-red-600" />
-            <h2 className="text-base font-extrabold">Reels Stüdyosu</h2>
+            <Clapperboard className={cn('h-5 w-5 text-red-600', shell && 'hidden')} />
+            <h2 className={cn('text-base font-extrabold', shell && 'hidden')}>Reels Stüdyosu</h2>
           </>
         )}
         <div className={cn('flex max-w-full overflow-x-auto rounded-xl bg-[rgb(var(--color-surface))] p-1 text-xs font-bold [&::-webkit-scrollbar]:hidden', lockedMode && 'hidden')}>

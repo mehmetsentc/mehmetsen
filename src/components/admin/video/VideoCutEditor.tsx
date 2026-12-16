@@ -10,6 +10,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Copy, Download, Film, Loader2, Pause, Play, Plus, Save, Scissors, SkipBack, SkipForward, Trash2, Wand2 } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
+import { STUDIO_CONTENT } from '@/components/media-studio/shell/layout'
 import { cn } from '@/lib/utils'
 import { reelsCall, runReelJob } from '@/components/admin/social/reelsApi'
 import { NewProject, SharePanel } from '@/components/admin/social/MediaProjectStudio'
@@ -70,6 +72,7 @@ async function patchProject(id: string, body: Record<string, unknown>): Promise<
 // ── list / new ───────────────────────────────────────────────────────────────
 
 export function VideoCutHome({ onBack, initialNewsId = null }: { onBack: () => void; initialNewsId?: string | null }) {
+  const { active: shell } = useStudioShell()
   const [projects, setProjects] = useState<MediaProject[] | null>(null)
   const [creating, setCreating] = useState(false)
   const [openId, setOpenId] = useState<string | null>(null)
@@ -103,12 +106,12 @@ export function VideoCutHome({ onBack, initialNewsId = null }: { onBack: () => v
       </div>
     )
   return (
-    <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-6 p-6 lg:p-8">
+    <div className={cn('flex flex-col gap-6', shell ? STUDIO_CONTENT : 'mx-auto w-full max-w-[1400px] p-6 lg:p-8')}>
       <header className="flex flex-wrap items-center gap-4">
-        <button type="button" onClick={onBack} className="flex items-center gap-1.5 text-sm font-semibold text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]">
+        <button type="button" onClick={onBack} className={cn('items-center gap-1.5 text-sm font-semibold text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]', shell ? 'hidden' : 'flex')}>
           <ArrowLeft className="h-4 w-4" /> Video Merkezi
         </button>
-        <h1 className="text-xl font-extrabold text-[rgb(var(--color-text))]">Video kes ve böl</h1>
+        <h1 className={cn('text-xl font-extrabold text-[rgb(var(--color-text))]', shell && 'hidden')}>Video kes ve böl</h1>
         <span className="text-xs text-[rgb(var(--color-muted))]">Uzun videoyu kısalt, böl, ortasından parça çıkar; biçimini ve boyutunu ayarla.</span>
         <button type="button" onClick={() => setCreating(true)} className="ml-auto inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2 text-sm font-extrabold text-white hover:bg-red-500">
           <Plus className="h-4 w-4" /> Yeni video

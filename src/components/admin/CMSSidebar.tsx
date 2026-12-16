@@ -14,7 +14,7 @@ import {
   Mail, Inbox, Archive, FileText, Network,
   ListTodo, BookOpen, GraduationCap, ScrollText, Layers,
   LayoutGrid, Activity, SlidersHorizontal, Building2, Timer, Coins, Radar, Search, Clapperboard, Mic2, Send, PanelLeftClose, PanelLeftOpen, type LucideIcon,
-  ListChecks, MessageSquare, MessagesSquare, FolderOpen, Shapes, Sparkles,
+  Home, ListChecks, MessageSquare, MessagesSquare, FolderOpen, Shapes, Sparkles,
 } from 'lucide-react'
 import { getAdminCategoryGroups } from '@/constants/config'
 import { cn } from '@/lib/utils'
@@ -24,6 +24,8 @@ import { isMediaStudioEnabled } from '@/media-studio/featureFlag'
 import { STUDIO_CALENDAR_HREF, STUDIO_ROOT_LABEL, STUDIO_SECTIONS, studioLocation, type StudioSectionId } from '@/media-studio/studioNav'
 import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
 import { StudioCreateButton } from '@/components/media-studio/shell/StudioShell'
+import { STUDIO_CREATE_ICON } from '@/components/media-studio/shell/StudioCreateMenu'
+import { RailTooltips, railTip } from '@/components/media-studio/shell/RailTooltips'
 import { adminNewsService } from '@/services/adminNewsService'
 import { auth } from '@/lib/firebase/auth'
 import { getCachedStaffScope, scopeHasRight, subscribeStaffScope, type MyStaffScope } from '@/lib/cms/staffScopeClient'
@@ -123,6 +125,8 @@ interface NavItem {
   socialSection?: SocialStudioSectionId
   /** MEDYA STÜDYOSU V2: etkinlik tek kaynaktan (studioNav) hesaplanır. */
   studioSection?: StudioSectionId
+  /** MEDYA STÜDYOSU V2: şu an açık üretim ekranı (geçici satır). */
+  studioOpen?: boolean
 }
 
 interface NavGroup {
@@ -300,7 +304,7 @@ function buildSocialGroupItems(access: SocialStudioAccess): NavItem[] {
 }
 
 const STUDIO_SECTION_ICONS: Record<StudioSectionId, React.ComponentType<{ className?: string }>> = {
-  genel: LayoutGrid,
+  genel: Home,
   projeler: FolderOpen,
   kutuphane: Film,
   sablonlar: Shapes,
@@ -322,6 +326,7 @@ function studioNavGroup(group: NavGroup): NavGroup {
 }
 
 function isItemActive(item: NavItem, pathname: string, search: string): boolean {
+  if (item.studioOpen) return true
   if (item.studioSection) return studioLocation(pathname, search)?.section === item.studioSection
   // Yayın Takvimi stüdyo menüsünden açıldıysa yalnız oradaki satır yanar
   if (item.href === '/admin/planlananlar' && `${pathname}?${search}` === STUDIO_CALENDAR_HREF) return false
@@ -342,12 +347,15 @@ function NavItemRow({
   search,
   counts,
   onNavigate,
+  tips = false,
 }: {
   item: NavItem
   pathname: string
   search: string
   counts: Partial<Record<NonNullable<NavItem['countKey']>, number>>
   onNavigate?: (href: string) => void
+  /** V2 kabuğu: daraltılmış menüde anında görünen ipucu; yoksa tarayıcının kendi ipucu. */
+  tips?: boolean
 }) {
   const active = isItemActive(item, pathname, search)
   const Icon = item.icon
@@ -356,7 +364,7 @@ function NavItemRow({
   return (
     <Link
       href={item.href}
-      title={item.label}
+      {...railTip(item.label, tips)}
       onClick={item.studioSection && onNavigate ? () => onNavigate(item.href) : undefined}
       aria-current={active ? 'page' : undefined}
       className={cn(
@@ -472,6 +480,13 @@ export function CMSSidebar() {
       }
       return !v
     })
+  // V2 kabuğunun üst çubuğundaki düğme aynı daraltmayı kullanır
+  const { setRail: reportRail, railToggle } = studio
+  useIsoLayoutEffect(() => {
+    if (!studio.enabled) return
+    railToggle.current = toggleRail
+    reportRail(rail)
+  })
   const [counts, setCounts] = useState<Partial<Record<NonNullable<NavItem['countKey']>, number>>>({})
 
   useIsoLayoutEffect(() => {
@@ -568,6 +583,13 @@ export function CMSSidebar() {
   const [staffScope, setStaffScope] = useState<MyStaffScope | null>(() => getCachedStaffScope())
   useEffect(() => subscribeStaffScope(setStaffScope), [])
 
+  // Açık üretim ekranı grubun SONUNDA tek geçici satırdır: kalıcı bölümlerin yeri değişmez, menü kalabalıklaşmaz.
+  const making = studio.location?.create ? studio.location : null
+  const openRow = useMemo<NavItem[]>(
+    () => (making?.create ? [{ href: search ? `${pathname}?${search}` : pathname, label: making.title, icon: STUDIO_CREATE_ICON[making.create], studioOpen: true }] : []),
+    [making, pathname, search]
+  )
+
   const visibleGroups = useMemo(
     () =>
       (staffScope?.scoped ? scopedNavGroups(staffScope) : studio.enabled ? NAV_GROUPS.map((g) => (g.id === 'media' ? studioNavGroup(g) : g)) : NAV_GROUPS).map((group) => ({
@@ -575,9 +597,9 @@ export function CMSSidebar() {
         // Social Studio bölümleri izin süzgecinden geçmiş olarak üretilir (sekme izinleri tek kaynakta).
         items: group.id === 'social'
           ? buildSocialGroupItems({ can, isSuperAdmin })
-          : group.items.filter((item) => !item.requiredPermissions || item.requiredPermissions.some((p) => can(p))),
+          : [...group.items.filter((item) => !item.requiredPermissions || item.requiredPermissions.some((p) => can(p))), ...(group.id === 'media' ? openRow : [])],
       })).filter((group) => group.items.length > 0),
-    [can, isSuperAdmin, staffScope, studio.enabled]
+    [can, isSuperAdmin, staffScope, studio.enabled, openRow]
   )
 
   // ADMIN-UX-1: 1024–1279 px (tablet yatay / küçük laptop) → 72 px ikon çubuğu; 1280+ tam sidebar
@@ -619,7 +641,7 @@ export function CMSSidebar() {
                 type="button"
                 onClick={() => toggleGroup(group)}
                 aria-expanded={!isCollapsed}
-                title={group.label}
+                {...railTip(group.label, studio.enabled)}
                 className="mb-1 flex w-full items-center gap-2 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500 hover:text-slate-300 max-xl:justify-center max-xl:px-0"
               >
                 <span className="flex-1 text-left max-xl:hidden">{group.label}</span>
@@ -636,6 +658,7 @@ export function CMSSidebar() {
                       search={search}
                       counts={counts}
                       onNavigate={studio.navigated}
+                      tips={studio.enabled}
                     />
                   ))}
                   {group.id === 'newsroom' && can('news:read') ? <div className="max-xl:hidden"><CategoryMenu pathname={pathname} /></div> : null}
@@ -650,7 +673,7 @@ export function CMSSidebar() {
         <button
           type="button"
           onClick={toggleRail}
-          title={media ? (rail ? 'Medya stüdyosunda menüyü genişlet (yalnız stüdyo sayfaları)' : 'Medya stüdyosunda menüyü daralt (yalnız stüdyo sayfaları)') : rail ? 'Menüyü genişlet' : 'Menüyü daralt'}
+          {...railTip('Menüyü genişlet', studio.enabled, media ? (rail ? 'Medya stüdyosunda menüyü genişlet (yalnız stüdyo sayfaları)' : 'Medya stüdyosunda menüyü daralt (yalnız stüdyo sayfaları)') : rail ? 'Menüyü genişlet' : 'Menüyü daralt')}
           aria-label={rail ? 'Menüyü genişlet' : 'Menüyü daralt'}
           aria-pressed={rail}
           className="mb-1 hidden w-full items-center gap-3 rounded-[10px] px-3 py-2 text-xs text-slate-400 transition-colors hover:bg-white/[0.06] hover:text-white max-xl:justify-center xl:flex"
@@ -660,13 +683,14 @@ export function CMSSidebar() {
         </button>
         <Link
           href="/"
-          title="Uygulamaya Dön"
+          {...railTip('Uygulamaya Dön', studio.enabled)}
           className="flex items-center gap-3 rounded-[10px] px-3 py-2 text-xs text-slate-400 transition-colors hover:bg-white/[0.06] hover:text-white max-xl:justify-center"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           <span className="max-xl:hidden">Uygulamaya Dön</span>
         </Link>
       </div>
+      {studio.enabled ? <RailTooltips /> : null}
     </aside>
   )
 }

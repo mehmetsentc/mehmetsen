@@ -168,3 +168,17 @@ html[data-theme='oled'] .admin-shell {
   border-bottom: 1px solid rgb(var(--admin-border));
   padding: 0.75rem 1.25rem;
 }
+
+/*
+ * MEDYA STÜDYOSU V2 — kabuk açıkken Liste, Teknoloji, Etkinlik, Reklam ve Karakter ekranlarının mor / turuncu / mavi
+ * vurguları: eylem ve seçim marka rengine, ikincil metin ve bilgi kutuları nötre iner. Bileşen dosyaları değişmez;
+ * kabuk kapalıyken eşleşmez. Durum renkleri (yeşil: hazır, sarı: uyarı) bilerek dışarıdadır.
+ * Çift nitelik: `dark:` sınıflarından önce gelir.
+ */
+[data-studio-accent][data-studio-accent] :is(.bg-fuchsia-600, .bg-orange-600, .bg-blue-600) { background-color: rgb(var(--color-brand)); }
+[data-studio-accent][data-studio-accent] :is(.border-fuchsia-400, .border-fuchsia-500, .border-fuchsia-600, .border-orange-400, .border-orange-500, .border-orange-600, .border-blue-400, .border-blue-500, .border-blue-600, .hover\:border-fuchsia-300:hover, .hover\:border-fuchsia-400:hover, .hover\:border-orange-300:hover, .hover\:border-orange-400:hover, .hover\:border-blue-300:hover, .hover\:border-blue-400:hover) { border-color: rgb(var(--color-brand)); }
+[data-studio-accent][data-studio-accent] :is(.text-fuchsia-600, .text-orange-600, .text-blue-600) { color: rgb(var(--color-brand)); }
+[data-studio-accent][data-studio-accent] :is(.text-fuchsia-700, .text-fuchsia-800, .text-fuchsia-900, .text-fuchsia-950, .text-orange-700, .text-orange-800, .text-orange-900, .text-orange-950, .text-blue-700, .text-blue-800, .text-blue-900, .text-blue-950) { color: rgb(var(--color-text)); }
+[data-studio-accent][data-studio-accent] :is(.bg-fuchsia-50, .bg-fuchsia-100, .bg-orange-50, .bg-orange-100, .bg-blue-50, .bg-blue-100, .bg-fuchsia-50\/40, .bg-orange-50\/50) { background-color: rgb(var(--color-surface)); }
+[data-studio-accent][data-studio-accent] :is(.border-fuchsia-200, .border-fuchsia-300, .border-orange-200, .border-orange-300, .border-blue-200, .border-blue-300, .border-fuchsia-300\/60) { border-color: rgb(var(--color-border)); }
+[data-studio-accent][data-studio-accent] :is(.ring-fuchsia-500, .ring-fuchsia-500\/30, .ring-fuchsia-500\/40, .ring-orange-500\/30, .ring-blue-200) { --tw-ring-color: rgb(var(--color-brand) / 0.35); }

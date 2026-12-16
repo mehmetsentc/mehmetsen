@@ -13,6 +13,7 @@ import { tr } from 'date-fns/locale'
 import { cn } from '@/lib/utils'
 import toast from 'react-hot-toast'
 import { useCmsAuth } from '@/hooks/useCmsAuth'
+import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
 import { getCategoryLabel } from '@/lib/newsMapper'
 
 interface VideoQueueItem {
@@ -37,6 +38,7 @@ const FILTERS = [
 
 export function FirestoreVideoQueueClient() {
   const { can } = useCmsAuth()
+  const { active: shell } = useStudioShell()
   const [filter, setFilter] = useState('all')
   const [videos, setVideos] = useState<VideoQueueItem[]>([])
   const [loading, setLoading] = useState(true)
@@ -89,7 +91,7 @@ export function FirestoreVideoQueueClient() {
           {FILTERS.map(f => (
             <button key={f.id} onClick={() => setFilter(f.id)}
               className={cn('rounded-lg px-4 py-2 text-sm font-semibold transition-colors',
-                filter === f.id ? 'bg-blue-600 text-white' : 'bg-[rgb(var(--color-card))] border border-[rgb(var(--color-border))] text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]'
+                filter === f.id ? (shell ? 'bg-[rgb(var(--color-brand))] text-white' : 'bg-blue-600 text-white') : 'bg-[rgb(var(--color-card))] border border-[rgb(var(--color-border))] text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]'
               )}>
               {f.label}
             </button>

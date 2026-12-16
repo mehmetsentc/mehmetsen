@@ -22,6 +22,7 @@ import { KurguHome } from './KurguHome'
 import { ScoreStudio } from './ScoreStudio'
 import { CMSHeader } from '@/components/admin/CMSHeader'
 import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
+import { STUDIO_CONTENT } from '@/components/media-studio/shell/layout'
 import { centerTarget } from '@/media-studio/studioNav'
 import type { EditProject } from '@/lib/edit/editProject'
 import { renderKeyFor, STORY_STYLES, STYLE_THEME, TARGET_MINUTES, type StoryFormat, type StoryProject, type StoryStyle, type TargetMin } from '@/lib/story/storyProject'
@@ -145,7 +146,7 @@ export function VideoCenter() {
   if (view === 'cut') return <VideoCutHome initialNewsId={editNews} onBack={() => (setEditNews(null), home())} />
   if (view === 'upload' || view === 'digest')
     return (
-      <div className="p-3 lg:p-4">
+      <div className={shell ? STUDIO_CONTENT : 'p-3 lg:p-4'}>
         <ReelsStudio key={view} lockedMode={view} onBack={home} />
       </div>
     )
@@ -286,6 +287,7 @@ function Hub(props: { projects: StoryProject[] | null; onStart: (s: 'news' | 'te
 }
 
 function StartView(props: { src: 'news' | 'text'; setSrc: (s: 'news' | 'text') => void; presetNews: string | null; onBack: () => void; onGo: (s: EditorStart) => void; onUpload: () => void }) {
+  const { active: shell } = useStudioShell()
   const [q, setQ] = useState('')
   const [hits, setHits] = useState<NewsHit[] | null>(null)
   const [newsId, setNewsId] = useState<string | null>(props.presetNews)
@@ -333,12 +335,12 @@ function StartView(props: { src: 'news' | 'text'; setSrc: (s: 'news' | 'text') =
 
   const seg = (on: boolean) => cn('rounded-lg px-3.5 py-2 text-[13px] font-semibold', on ? 'bg-[rgb(var(--color-card))] text-[rgb(var(--color-text))] shadow' : 'text-[rgb(var(--color-muted))]')
   return (
-    <div className="mx-auto flex w-full max-w-[1360px] flex-col gap-6 p-6 lg:p-8">
+    <div className={cn('flex flex-col gap-6', shell ? STUDIO_CONTENT : 'mx-auto w-full max-w-[1360px] p-6 lg:p-8')}>
       <header className="flex flex-wrap items-center gap-4">
-        <button type="button" onClick={props.onBack} className="flex items-center gap-1.5 text-sm font-semibold text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]">
+        <button type="button" onClick={props.onBack} className={cn('items-center gap-1.5 text-sm font-semibold text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]', shell ? 'hidden' : 'flex')}>
           <ArrowLeft className="h-4 w-4" /> Video Merkezi
         </button>
-        <h1 className="text-xl font-extrabold text-[rgb(var(--color-text))]">Yeni video</h1>
+        <h1 className={cn('text-xl font-extrabold text-[rgb(var(--color-text))]', shell && 'hidden')}>Yeni video</h1>
         <ol className="ml-auto flex items-center gap-2 text-[13px] font-semibold">
           <li className="flex items-center gap-2 text-[rgb(var(--color-text))]"><span className="flex h-6 w-6 items-center justify-center rounded-full bg-red-600 text-xs text-white">1</span>Başlat</li>
           <li className="text-zinc-300">—</li>

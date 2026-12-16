@@ -70,11 +70,11 @@ export function MobileAdminHeader() {
   const { hideChrome, pendingBadge, openSearch, openNotif } = useMobileAdmin()
   const pathname = usePathname()
   const router = useRouter()
-  const { active: studio, location } = useStudioShell()
+  const { active: studio, location, back, navigated } = useStudioShell()
 
   if (hideChrome) return null
 
-  const nested = studio && location ? { title: location.title, backHref: '/admin/video' } : resolveNestedMeta(pathname)
+  const nested = studio && location ? { title: location.title, backHref: back?.href ?? '/admin/menu' } : resolveNestedMeta(pathname)
   const initial =
     user?.displayName?.[0]?.toUpperCase() ?? user?.email?.[0]?.toUpperCase() ?? 'N'
 
@@ -89,6 +89,12 @@ export function MobileAdminHeader() {
             <button
               type="button"
               onClick={() => {
+                if (studio) {
+                  // stüdyoda hedef bellidir: gelinen bölüm, bölümün kendisi ya da Genel Bakış
+                  navigated(nested.backHref)
+                  router.push(nested.backHref)
+                  return
+                }
                 if (typeof window !== 'undefined' && window.history.length > 1) {
                   router.back()
                   return
@@ -96,7 +102,7 @@ export function MobileAdminHeader() {
                 router.push(nested.backHref)
               }}
               className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[rgb(var(--color-text))]"
-              aria-label="Geri"
+              aria-label={studio && back ? `Geri: ${back.label}` : 'Geri'}
             >
               <ArrowLeft className="h-5 w-5" />
             </button>
