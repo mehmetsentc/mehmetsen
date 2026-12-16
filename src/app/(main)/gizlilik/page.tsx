@@ -153,6 +153,12 @@ export default function GizlilikPage() {
             className="text-[rgb(var(--color-brand))] underline">TikTok Gizlilik Politikası</a>
           {' '}geçerlidir.
         </p>
+        <p>
+          <strong>YouTube bağlantısı.</strong> Bir {siteName} editörü YouTube kanalını Google&apos;ın kendi giriş ekranında
+          bağlar; şifre {siteName}&apos;e gelmez. Kanal kimliği, kanal adı, verilen izinler ve şifrelenmiş erişim anahtarı
+          saklanır; haber videosu yüklemek ve sonucunu izlemek için kullanılır. Erişim {siteName} panelinden veya Google
+          hesabınızdaki üçüncü taraf erişimi ayarlarından kaldırılabilir.
+        </p>
 
         <h2>6. KVKK Hakları</h2>
         <p>
@@ -190,6 +196,9 @@ export default function GizlilikPage() {
           </li>
           <li>
             <strong>Cloudflare, Inc.</strong> — ağ güvenliği ve içerik dağıtımı
+          </li>
+          <li>
+            <strong>OneSignal, Inc.</strong> — izin verirseniz tarayıcı bildirimleri
           </li>
           <li>
             <strong>Meta Platforms (Instagram, Facebook, Threads)</strong> — yalnız hesabınızı bağlarsanız, seçtiğiniz içeriğin yayımlanması —{' '}

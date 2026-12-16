@@ -88,13 +88,15 @@ export default function KVKKPage() {
       <p>
         Kişisel verileriniz; altyapı hizmetleri için <strong>Google Firebase</strong> (Alphabet
         Inc.) ile paylaşılmaktadır. Bu aktarım, Türkiye Kişisel Verileri Koruma Kurulu
-        kararları ve standart sözleşme maddeleri çerçevesinde gerçekleştirilmektedir.
+        kararları ve standart sözleşme maddeleri çerçevesinde gerçekleştirilmektedir. Uygulama
+        sunucusu Hetzner Online GmbH, ağ güvenliği ve içerik dağıtımı Cloudflare, Inc. tarafından
+        sağlanır.
       </p>
 
       <h2>7. Veri Saklama Süresi</h2>
       <ul>
         <li>Hesap verileri: Hesap silinene kadar veya son aktiviteden itibaren 3 yıl</li>
-        <li>Analitik veriler: 13 ay</li>
+        <li>Sitedeki ayrıntılı analitik olayları: en fazla 90 gün</li>
         <li>Çerez verileri: İzin kararına göre en fazla 12 ay</li>
         <li>Hukuki yükümlülükler kapsamındaki veriler: Kanunun öngördüğü süre boyunca</li>
       </ul>

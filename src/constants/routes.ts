@@ -251,6 +251,9 @@ export function isPublicRoute(pathname: string): boolean {
   if (pathname.startsWith('/hakkimizda')) return true
   if (pathname.startsWith('/iletisim')) return true
   if (pathname.startsWith('/gizlilik')) return true
+  // Platform incelemeleri bu iki yasal sayfayı girişsiz açar.
+  if (pathname === '/sosyal-hesap-veri-silme') return true
+  if (pathIs(pathname, '/ayarlar/kosullar', '/settings/terms')) return true
   if (pathname.startsWith('/hukuk/')) return true
   if (pathname.startsWith('/aydinlatma-metni')) return true
   if (pathname.startsWith('/editoryal-ilkeler')) return true

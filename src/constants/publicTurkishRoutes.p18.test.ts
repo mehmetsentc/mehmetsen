@@ -51,6 +51,15 @@ describe('Türkçe kamu yolları', () => {
     expect(shouldShowSiteFooter('/post/create')).toBe(false)
   })
 
+  it('yasal sayfalar girişsiz açılır, hesap ayarları açılmaz', () => {
+    for (const p of ['/gizlilik', '/aydinlatma-metni', '/sosyal-hesap-veri-silme', '/ayarlar/kosullar']) {
+      expect(isPublicRoute(p), p).toBe(true)
+    }
+    for (const p of ['/ayarlar', '/ayarlar/hesap/sil', '/ayarlar/profil', '/ayarlar/gizlilik']) {
+      expect(isPublicRoute(p), p).toBe(false)
+    }
+  })
+
   it('eski İngilizce yollar hâlâ kamu ve eşleşir', () => {
     expect(isPublicRoute('/')).toBe(true)
     expect(isPublicRoute('/feed')).toBe(true)
