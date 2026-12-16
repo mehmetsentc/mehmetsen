@@ -4,6 +4,7 @@
  *   GET  ?job=<id>                                  → iş durumu (sırada / çalışıyor / hazır / hata + anlaşılır neden)
  *   POST { action: 'import', jobId, startMs? }      → hazır çıktı projenin ses izine eklenir → { project }
  */
+import { splitGuard } from '@/lib/drafts/editRev'
 import { json, readJsonBody, requireAccountManager } from '@/lib/social/accounts/connect/routeHelpers'
 import { isAiJobId, AI_LIMITS } from '@/lib/aiStudio/model'
 import { classifyVoiceError, isAiVoiceId } from '@/lib/aiStudio/voices'
@@ -74,6 +75,7 @@ export async function POST(request: Request, { params }: Ctx) {
       { id: job.id, outputPath: out.path, contentType: out.contentType, text: job.input.text, voiceName: voice?.name ?? 'Klon ses' },
       body.startMs,
       Date.now(),
+      splitGuard(body).guard,
     )
     if (!r.ok) return json({ error: r.message, code: r.code }, r.status)
     return json({ project: r.value })

@@ -87,11 +87,16 @@ import {
   type TextItem,
   type TextStyle,
   type VideoClip,
+  EMPTY_RENDER,
 } from '@/lib/edit/editProject'
 
 import { EFFECT_KEYFRAMES, EffectOverlay, EffectPanel, effectCss } from './EffectPanel'
 import { autoEffects } from '@/lib/edit/videoEffects'
 import { PresetTextCanvas, TextPresetPanel, useTextPresetFonts } from './TextPresetPanel'
+import { DraftNotice, DraftStatusText } from '@/components/admin/drafts/DraftStatus'
+import { draftCall, useDraftSaver } from '@/components/admin/drafts/useDraftSaver'
+import type { DraftSaver } from '@/lib/drafts/draftSaver'
+import { revOf } from '@/lib/drafts/editRev'
 import { StickerCanvas, StickerPanel } from './StickerPanel'
 import { cloneIdOf, VOICE_FILTERS, VoiceGallery, type VoiceFilter } from './VoiceGallery'
 import { StudioSide } from './StudioSide'
@@ -137,15 +142,33 @@ const fmt = (ms: number) => {
   return `${String(m).padStart(2, '0')}:${(s - m * 60).toFixed(1).padStart(4, '0')}`
 }
 const draftOf = (p: EditProject): Draft => ({ title: p.title, caption: p.caption, aspect: p.aspect, clips: p.clips, texts: p.texts, audio: p.audio, closing: p.closing })
-const sameDraft = (a: Draft, b: Draft) => JSON.stringify(a) === JSON.stringify(b)
 
-async function patch(id: string, body: Record<string, unknown>): Promise<{ project?: EditProject; error?: string }> {
-  const token = (await auth.currentUser?.getIdToken()) ?? ''
-  const res = await fetch(`${KURGU_API}/${id}`, { method: 'PATCH', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify(body) }).catch(() => null)
-  const json = res ? ((await res.json().catch(() => null)) as { project?: EditProject; error?: string } | null) : null
-  if (!res?.ok || !json?.project) return { error: json?.error ?? 'Kaydedilemedi' }
-  return { project: json.project }
+/** Kaydedilmemiş alanlar (yalnız değişenler gönderilir). */
+const draftDiff = (d: Draft, saved: Draft): Record<string, unknown> | null => {
+  const out: Record<string, unknown> = {}
+  for (const k of Object.keys(d) as Array<keyof Draft>) if (d[k] !== saved[k] && JSON.stringify(d[k]) !== JSON.stringify(saved[k])) out[k] = d[k]
+  return Object.keys(out).length ? out : null
 }
+/** Yeni proje: ilk içerik gelene kadar yalnız tarayıcıda durur (boş taslak kaydı oluşmaz). */
+export type NewEditDraft = { aspect: Aspect; title: string }
+const localProject = (id: string, n: NewEditDraft): EditProject => ({
+  id,
+  title: n.title,
+  caption: '',
+  aspect: n.aspect,
+  assets: [],
+  clips: [],
+  texts: [],
+  audio: [],
+  closing: true,
+  linkedNewsId: null,
+  newsVideo: false,
+  newsApplied: null,
+  render: { ...EMPTY_RENDER },
+  createdBy: '',
+  createdAt: Date.now(),
+  updatedAt: Date.now(),
+})
 
 // ── small UI bits (dark) ─────────────────────────────────────────────────────
 
@@ -187,13 +210,12 @@ function ToolBtn(props: { title: string; onClick: () => void; disabled?: boolean
 
 // ── editor ───────────────────────────────────────────────────────────────────
 
-export function KurguEditor({ projectId, onExit, initialMedia }: { projectId: string; onExit: () => void; initialMedia?: 'device' | 'library' }) {
+export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated }: { projectId: string; onExit: () => void; initialMedia?: 'device' | 'library'; isNew?: NewEditDraft; onCreated?: () => void }) {
   const [p, setP] = useState<EditProject | null>(null)
   const [d, setDraft] = useState<Draft | null>(null)
   const [past, setPast] = useState<Draft[]>([])
   const [future, setFuture] = useState<Draft[]>([])
-  const [saving, setSaving] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
-  const [saveErr, setSaveErr] = useState<string | null>(null)
+  const [leaving, setLeaving] = useState(false)
   const [sel, setSel] = useState<Sel>(null)
   const [tool, setTool] = useState<Tool>('media')
   /** EKRAN YERLEŞİMİ: mobilde araç paneli alttan açılır; mobil/tablette denetçi (Özellikler) çekmecede */
@@ -209,8 +231,36 @@ export function KurguEditor({ projectId, onExit, initialMedia }: { projectId: st
 
   const exitRef = useRef(onExit)
   exitRef.current = onExit
+  const onCreatedRef = useRef(onCreated)
+  onCreatedRef.current = onCreated
+  const newRef = useRef(isNew)
+  const saverRef = useRef<DraftSaver<EditProject> | null>(null)
+
+  const load = useCallback((project: EditProject) => {
+    const x = draftOf(project)
+    dRef.current = x
+    savedRef.current = x
+    setP(project)
+    setDraft(x)
+    setPast([])
+    setFuture([])
+    setSel(null)
+  }, [])
+  /** Çakışmada diğer pencerenin sürümünü açar (buradaki kaydedilmemiş değişiklik bırakılır). */
+  const loadOther = async (merged = false) => {
+    const r = await reelsCall<{ project: EditProject }>('GET', `${KURGU_API}/${projectId}`)
+    if (!r.ok) return void toast.error(r.error)
+    if (merged && saver.hasUnsaved()) return
+    load(r.data.project)
+    saver.reset(revOf(r.data.project))
+    setLeaving(false)
+  }
   useEffect(() => {
     let off = false
+    if (newRef.current) {
+      if (!dRef.current) load(localProject(projectId, newRef.current))
+      return
+    }
     void reelsCall<{ project: EditProject }>('GET', `${KURGU_API}/${projectId}`).then((r) => {
       if (off) return
       if (!r.ok) {
@@ -218,15 +268,13 @@ export function KurguEditor({ projectId, onExit, initialMedia }: { projectId: st
         exitRef.current()
         return
       }
-      setP(r.data.project)
-      setDraft(draftOf(r.data.project))
-      dRef.current = draftOf(r.data.project)
-      savedRef.current = draftOf(r.data.project)
+      load(r.data.project)
+      saverRef.current?.reset(revOf(r.data.project))
     })
     return () => {
       off = true
     }
-  }, [projectId])
+  }, [projectId, load])
 
   /** Change the draft (pushes undo history). */
   const change = useCallback((fn: (x: Draft) => Draft) => {
@@ -263,40 +311,34 @@ export function KurguEditor({ projectId, onExit, initialMedia }: { projectId: st
     setFuture((f) => f.slice(1))
   }
 
-  // autosave (debounced)
+  // otomatik kayıt (lib/drafts): hata olursa yeniden dener, başka pencerenin kaydını ezmez
+  const { saver, state: save } = useDraftSaver<EditProject>(`${KURGU_API}/${projectId}`, {
+    delayMs: 1200,
+    peek: () => (dRef.current && savedRef.current ? draftDiff(dRef.current, savedRef.current) : null),
+    saved: (sent, project) => {
+      savedRef.current = { ...(savedRef.current ?? draftOf(project)), ...(sent as Partial<Draft>) }
+      setP(project)
+    },
+    send: (body) => draftCall('PATCH', `${KURGU_API}/${projectId}`, body, (j) => j.project as EditProject | undefined),
+    ...(isNew
+      ? {
+          create: async () => {
+            const r = await draftCall('POST', KURGU_API, { id: projectId, ...isNew }, (j) => j.project as EditProject | undefined)
+            if (r.ok) onCreatedRef.current?.()
+            return r
+          },
+        }
+      : {}),
+  })
+  saverRef.current = saver
   useEffect(() => {
-    if (!d || !p || !savedRef.current || sameDraft(d, savedRef.current)) return
-    const timer = setTimeout(async () => {
-      setSaving('saving')
-      const r = await patch(p.id, d as unknown as Record<string, unknown>)
-      if (r.project) {
-        savedRef.current = d
-        setP(r.project)
-        setSaving('saved')
-        setSaveErr(null)
-      } else {
-        setSaving('error')
-        setSaveErr(r.error ?? 'Kaydedilemedi')
-      }
-    }, 1200)
-    return () => clearTimeout(timer)
-  }, [d, p])
+    if (d) saver.touch()
+  }, [d, saver])
 
-  const flush = async (): Promise<EditProject | null> => {
-    if (!p || !d) return null
-    if (savedRef.current && sameDraft(d, savedRef.current)) return p
-    setSaving('saving')
-    const r = await patch(p.id, d as unknown as Record<string, unknown>)
-    if (!r.project) {
-      setSaving('error')
-      setSaveErr(r.error ?? 'Kaydedilemedi')
-      toast.error(r.error ?? 'Kaydedilemedi')
-      return null
-    }
-    savedRef.current = d
-    setP(r.project)
-    setSaving('saved')
-    return r.project
+  /** Çıkış: kaydedilemeyen iş varsa editör açık kalır ve sorulur. */
+  const leave = async () => {
+    if (await saver.flush()) exitRef.current()
+    else setLeaving(true)
   }
 
   const assets = useMemo(() => new Map((p?.assets ?? []).map((a) => [a.id, a])), [p?.assets])
@@ -440,17 +482,28 @@ export function KurguEditor({ projectId, onExit, initialMedia }: { projectId: st
 
   /** Server-side change (assets, voice) — saves the timeline first, then takes the new project. */
   const serverAction = async (path: string, body: Record<string, unknown>): Promise<EditProject | null> => {
-    const fresh = await flush()
-    if (!fresh) return null
-    const r = await reelsCall<{ project: EditProject; added?: EditAsset[] }>('POST', `${KURGU_API}/${fresh.id}/${path}`, body)
+    if (!(await saver.ensure())) {
+      toast.error(saver.state.error ?? 'Kaydedilemedi')
+      return null
+    }
+    const r = await reelsCall<{ project: EditProject; added?: EditAsset[] }>('POST', `${KURGU_API}/${projectId}/${path}`, { ...body, ...saver.stamp() })
     if (!r.ok) {
       toast.error(r.error)
       return null
     }
     setP(r.data.project)
-    // keep the local timeline (just saved); take new server-made audio items (voice)
-    if (dRef.current) live({ ...dRef.current, audio: r.data.project.audio })
-    savedRef.current = { ...(savedRef.current ?? draftOf(r.data.project)), audio: r.data.project.audio }
+    saver.seen(r.data.project.edit)
+    // yerel çizelge kalır; sunucunun eklediği ses (seslendirme) alınır, işlem sürerken yapılan ses düzenlemesi korunur
+    const server = r.data.project.audio
+    const before = new Set((savedRef.current?.audio ?? []).map((a) => a.id))
+    if (dRef.current) {
+      const mine = new Set(dRef.current.audio.map((a) => a.id))
+      const added = server.filter((a) => !before.has(a.id) && !mine.has(a.id))
+      if (added.length) {
+        savedRef.current = { ...(savedRef.current ?? draftOf(r.data.project)), audio: server }
+        live({ ...dRef.current, audio: [...dRef.current.audio, ...added] })
+      }
+    }
     return r.data.project
   }
 
@@ -460,14 +513,12 @@ export function KurguEditor({ projectId, onExit, initialMedia }: { projectId: st
     <div className="fixed inset-0 z-[70] flex flex-col bg-[rgb(var(--color-surface))] text-[rgb(var(--color-text))] dark:bg-[rgb(var(--color-bg))]" role="dialog" aria-label="Video düzenleyici">
       {/* header */}
       <header className="flex h-12 shrink-0 items-center gap-3 border-b border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3">
-        <button type="button" aria-label="Video Merkezi'ne dön" onClick={async () => (await flush(), onExit())} className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-[13px] font-semibold text-[rgb(var(--color-muted))] hover:bg-[rgb(var(--color-surface))]">
+        <button type="button" aria-label="Video Merkezi'ne dön" onClick={() => void leave()} className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-[13px] font-semibold text-[rgb(var(--color-muted))] hover:bg-[rgb(var(--color-surface))]">
           <ArrowLeft className="h-4 w-4" /> <span className="max-sm:hidden">Video Merkezi</span>
         </button>
         <span className="h-5 w-px bg-[rgb(var(--color-surface))]" />
         <input value={d.title} onChange={(e) => change((x) => ({ ...x, title: e.target.value.slice(0, 140) }))} aria-label="Proje adı" className="w-72 min-w-0 max-w-[40vw] flex-1 rounded-md sm:flex-none bg-transparent px-2 py-1 text-[14px] font-bold text-[rgb(var(--color-text))] outline-none hover:bg-[rgb(var(--color-surface))] focus:bg-[rgb(var(--color-card))]" />
-        <span className={cn('text-[11px] max-md:hidden', saving === 'error' ? 'text-red-700 dark:text-red-400' : 'text-[rgb(var(--color-muted))]')} title={saveErr ?? ''}>
-          {saving === 'saving' ? 'Kaydediliyor…' : saving === 'error' ? `Kaydedilemedi: ${saveErr}` : savedRef.current && sameDraft(d, savedRef.current) ? 'Kaydedildi' : 'Değişiklik var'}
-        </span>
+        <DraftStatusText state={save} className="text-[11px]" />
         {p.newsVideo ? <span className="rounded bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-700 dark:text-amber-300">Haberin videosu</span> : null}
         <div className="ml-auto flex items-center gap-2">
           <button type="button" onClick={() => setSheet((x) => (x === 'inspect' ? null : 'inspect'))} aria-label="Özellikler" aria-pressed={sheet === 'inspect'} className={cn('flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-[12px] font-semibold lg:hidden', sheet === 'inspect' ? 'border-cyan-400 text-cyan-700 dark:text-cyan-300' : 'border-[rgb(var(--color-border))]')}>
@@ -478,6 +529,14 @@ export function KurguEditor({ projectId, onExit, initialMedia }: { projectId: st
           </button>
         </div>
       </header>
+      <DraftNotice
+        state={save}
+        leaving={leaving}
+        onRetry={() => void saver.flush()}
+        onKeepMine={() => void saver.keepMine().then((ok) => (ok ? loadOther(true) : undefined))}
+        onLoadOther={() => void loadOther()}
+        onLeave={() => (saver.close(true), exitRef.current())}
+      />
 
       {/* top area */}
       {/* ÜST ARAÇ SEKMELERİ (CapCut gibi): tablet ve üstünde tek satır, tam genişlik, eşit aralık, taşma yok.
@@ -504,7 +563,7 @@ export function KurguEditor({ projectId, onExit, initialMedia }: { projectId: st
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto">
             {tool === 'media' ? <MediaTool p={p} onAdd={addClip} serverAction={serverAction} initial={initialMedia} /> : null}
-            {tool === 'audio' ? <AudioTool projectId={p.id} d={d} onMusic={addMusic} t={t} serverAction={serverAction} onPick={(id) => setSel({ kind: 'audio', id })} /> : null}
+            {tool === 'audio' ? <AudioTool projectId={p.id} ensure={() => saver.ensure()} d={d} onMusic={addMusic} t={t} serverAction={serverAction} onPick={(id) => setSel({ kind: 'audio', id })} /> : null}
             {tool === 'text' ? <TextTool onAdd={addText} onPreset={pickPreset} selPreset={selText ? selText.preset ?? null : undefined} /> : null}
             {tool === 'sticker' ? <StickerPanel side onPick={pickSticker} activeId={selText?.sticker ?? null} note={selText?.sticker ? 'Seçili çıkartma değiştirilir.' : 'Tıklayınca oynatma anına eklenir; önizlemede sürükleyip taşıyın.'} /> : null}
             {tool === 'effect' ? (
@@ -635,7 +694,7 @@ export function KurguEditor({ projectId, onExit, initialMedia }: { projectId: st
           }}
         />
       ) : null}
-      {exportOpen ? <ExportDialog p={p} d={d} fresh={fresh} flush={flush} setP={setP} onClose={() => setExportOpen(false)} /> : null}
+      {exportOpen ? <ExportDialog p={p} d={d} fresh={fresh} flush={() => saver.ensure()} setP={setP} onClose={() => setExportOpen(false)} /> : null}
     </div>
   )
 }
@@ -1289,7 +1348,7 @@ function NewsMedia({ onPick }: { onPick: (newsId: string) => Promise<void> }) {
 
 type ClonePending = { jobId: string; text: string; startMs: number; status: string; progress: number; message: string | null; error: string | null; fix: string | null }
 
-function AudioTool({ projectId, d, onMusic, t, serverAction, onPick }: { projectId: string; d: Draft; onMusic: (m: MusicPreset) => void; t: number; serverAction: (path: string, body: Record<string, unknown>) => Promise<EditProject | null>; onPick: (id: string) => void }) {
+function AudioTool({ projectId, ensure, d, onMusic, t, serverAction, onPick }: { projectId: string; ensure: () => Promise<boolean>; d: Draft; onMusic: (m: MusicPreset) => void; t: number; serverAction: (path: string, body: Record<string, unknown>) => Promise<EditProject | null>; onPick: (id: string) => void }) {
   const [sub, setSub] = useState<'music' | VoiceFilter>('music')
   const [text, setText] = useState('')
   const [voice, setVoice] = useState('tr-TR-Wavenet-A')
@@ -1362,6 +1421,7 @@ function AudioTool({ projectId, d, onMusic, t, serverAction, onPick }: { project
 
   const startClone = async () => {
     if (!cloneId) return
+    if (!(await ensure())) return void toast.error('Önce proje kaydedilmeli')
     setBusy(true)
     const r = await reelsCall<{ jobId: string; gpuError: string | null }>('POST', `${KURGU_API}/${projectId}/clone-voice`, { action: 'start', voiceId: cloneId, text: text.trim() })
     setBusy(false)
@@ -1967,18 +2027,17 @@ type ShareAccount = { accountId: string; platform: 'facebook' | 'instagram' | 't
 type ShareRow = { accountId: string; label: string; state: 'sending' | 'ok' | 'failed' | 'uncertain'; text: string }
 const PNAME = { facebook: 'Facebook', instagram: 'Instagram', threads: 'Threads', youtube: 'YouTube' } as const
 
-function ExportDialog({ p, d, fresh, flush, setP, onClose }: { p: EditProject; d: Draft; fresh: boolean; flush: () => Promise<EditProject | null>; setP: (p: EditProject) => void; onClose: () => void }) {
+function ExportDialog({ p, d, fresh, flush, setP, onClose }: { p: EditProject; d: Draft; fresh: boolean; flush: () => Promise<boolean>; setP: (p: EditProject) => void; onClose: () => void }) {
   const [busy, setBusy] = useState(false)
   const [elapsed, setElapsed] = useState(0)
   const [newsBusy, setNewsBusy] = useState(false)
   const problem = renderProblem(d)
   const render = async () => {
-    const saved = await flush()
-    if (!saved) return
+    if (!(await flush())) return void toast.error('Önce değişiklikler kaydedilmeli')
     setBusy(true)
     setElapsed(0)
-    const r = await runReelJob(`${KURGU_API}/${saved.id}/render`, {}, setElapsed)
-    const after = await reelsCall<{ project: EditProject }>('GET', `${KURGU_API}/${saved.id}`)
+    const r = await runReelJob(`${KURGU_API}/${p.id}/render`, {}, setElapsed)
+    const after = await reelsCall<{ project: EditProject }>('GET', `${KURGU_API}/${p.id}`)
     if (after.ok) setP(after.data.project)
     setBusy(false)
     if (!r.ok) toast.error(r.error)

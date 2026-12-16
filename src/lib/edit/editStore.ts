@@ -7,6 +7,8 @@ import { randomBytes, createHash } from 'node:crypto'
 import { getAdminFirestore, getAdminStorage } from '@/lib/firebase/admin'
 import { Collections } from '@/lib/firebase/collections'
 import { writeSocialAudit } from '@/lib/social/accounts/audit'
+import { checkGuard, EDIT_CONFLICT, EDIT_CONFLICT_MESSAGE, revOf, serverRev, splitGuard, type EditGuard } from '@/lib/drafts/editRev'
+import { applyRev } from '@/lib/drafts/sameContent'
 import { libraryVideoMeta } from '@/lib/media/mediaStore'
 import {
   EDIT_PROJECTS,
@@ -33,7 +35,7 @@ const col = () => getAdminFirestore().collection(EDIT_PROJECTS)
 const NEWS_ID_RE = /^[A-Za-z0-9_-]{4,128}$/
 const BUCKET = process.env.FIREBASE_STORAGE_BUCKET ?? `${process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID}.firebasestorage.app`
 
-export type StoreResult<T> = { ok: true; value: T } | { ok: false; status: number; code: string; message: string; field?: string }
+export type StoreResult<T> = { ok: true; value: T } | { ok: false; status: number; code: string; message: string; field?: string; rev?: number }
 const fail = <T,>(status: number, code: string, message: string, field?: string): StoreResult<T> => ({ ok: false, status, code, message, ...(field ? { field } : {}) })
 
 async function audit(uid: string, what: string, p: EditProject, extra: Record<string, unknown> = {}) {
@@ -83,8 +85,16 @@ function blank(uid: string, now: number, over: Partial<EditProject> = {}): EditP
 
 export async function createEditProject(uid: string, raw: Record<string, unknown>, now: number): Promise<StoreResult<EditProject>> {
   const aspect = (ASPECTS as readonly unknown[]).includes(raw.aspect) ? (raw.aspect as Aspect) : '9:16'
-  const p = blank(uid, now, { title: cleanText(raw.title, TITLE_MAX) || `Proje ${new Date(now).toLocaleDateString('tr-TR')}`, aspect })
-  await col().doc(p.id).set(p)
+  const p = blank(uid, now, { title: cleanText(raw.title, TITLE_MAX) || `Proje ${new Date(now).toLocaleDateString('tr-TR')}`, aspect, ...(isEditProjectId(raw.id) ? { id: raw.id } : {}) })
+  // kimliği istemci verdiyse tekrarlanan istek (çift tıklama, yolda kalan cevap) ikinci proje açmaz
+  const ref = col().doc(p.id)
+  const prev = await getAdminFirestore().runTransaction(async (tx) => {
+    const s = await tx.get(ref)
+    if (s.exists) return withDefaults(s.data() as EditProject)
+    tx.set(ref, p)
+    return null
+  })
+  if (prev) return prev.createdBy === uid ? { ok: true, value: prev } : fail(409, 'id_taken', 'Proje kimliği kullanımda')
   await audit(uid, 'create', p)
   return { ok: true, value: p }
 }
@@ -194,23 +204,37 @@ export async function addAssets(uid: string, id: string, raw: Record<string, unk
 
 export async function removeAsset(uid: string, id: string, assetId: unknown, now: number): Promise<StoreResult<EditProject>> {
   if (!isItemId(assetId)) return fail(400, 'invalid_asset', 'Medya kimliği geçersiz')
-  const p = await getEditProject(id)
-  if (!p) return fail(404, 'not_found', 'Proje bulunamadı')
-  if (p.clips.some((c) => c.assetId === assetId) || p.audio.some((a) => a.assetId === assetId)) return fail(409, 'asset_in_use', 'Bu medya zaman çizelgesinde kullanılıyor; önce klibi silin')
-  const next = { ...p, assets: p.assets.filter((a) => a.id !== assetId), updatedAt: now }
-  await col().doc(id).set(next)
-  return { ok: true, value: next }
+  if (!isEditProjectId(id)) return fail(404, 'not_found', 'Proje bulunamadı')
+  const ref = col().doc(id)
+  return getAdminFirestore().runTransaction(async (tx): Promise<StoreResult<EditProject>> => {
+    const s = await tx.get(ref)
+    if (!s.exists) return fail(404, 'not_found', 'Proje bulunamadı')
+    const p = withDefaults(s.data() as EditProject)
+    if (p.clips.some((c) => c.assetId === assetId) || p.audio.some((a) => a.assetId === assetId)) return fail(409, 'asset_in_use', 'Bu medya zaman çizelgesinde kullanılıyor; önce klibi silin')
+    const next = { ...p, assets: p.assets.filter((a) => a.id !== assetId), updatedAt: now }
+    tx.set(ref, next)
+    return { ok: true, value: next }
+  })
 }
 
-/** Save the timeline (clips / texts / audio), title, caption, aspect, closing. */
+/** Save the timeline (clips / texts / audio), title, caption, aspect, closing. Başka pencerenin kaydı ezilmez (editRev). */
 export async function updateEditProject(uid: string, id: string, raw: Record<string, unknown>, now: number): Promise<StoreResult<EditProject>> {
-  const p = await getEditProject(id)
-  if (!p) return fail(404, 'not_found', 'Proje bulunamadı')
-  const m = parseEdit(raw, p)
-  if (!m.ok) return fail(400, 'invalid', m.message, m.field)
-  const next: EditProject = { ...p, ...m.value, updatedAt: now }
-  await col().doc(id).set(next)
-  return { ok: true, value: next }
+  if (!isEditProjectId(id)) return fail(404, 'not_found', 'Proje bulunamadı')
+  const { guard, fields } = splitGuard(raw)
+  const ref = col().doc(id)
+  return getAdminFirestore().runTransaction(async (tx): Promise<StoreResult<EditProject>> => {
+    const s = await tx.get(ref)
+    if (!s.exists) return fail(404, 'not_found', 'Proje bulunamadı')
+    const p = withDefaults(s.data() as EditProject)
+    const g = checkGuard(p.edit, guard)
+    if (g === 'conflict') return { ok: false, status: 409, code: EDIT_CONFLICT, message: EDIT_CONFLICT_MESSAGE, rev: revOf(p) }
+    if (g === 'stale') return { ok: true, value: p }
+    const m = parseEdit(fields, p)
+    if (!m.ok) return fail(400, 'invalid', m.message, m.field)
+    const next = applyRev<EditProject>(p, { ...p, ...m.value, updatedAt: now }, guard)
+    if (next !== p) tx.set(ref, next)
+    return { ok: true, value: next }
+  })
 }
 
 export async function deleteEditProject(uid: string, id: string): Promise<boolean | 'news_applied'> {
@@ -265,7 +289,7 @@ export async function addVoiceOver(uid: string, id: string, raw: Record<string, 
   const project = await getAdminFirestore().runTransaction(async (tx) => {
     const s = await tx.get(ref)
     const cur = withDefaults(s.data() as EditProject)
-    const next = { ...cur, assets: [...cur.assets, asset], audio: [...cur.audio, item], updatedAt: now }
+    const next = { ...cur, assets: [...cur.assets, asset], audio: [...cur.audio, item], edit: serverRev(cur.edit, splitGuard(raw).guard), updatedAt: now }
     tx.set(ref, next)
     return next
   })
@@ -283,6 +307,7 @@ export async function addAudioFromAiJob(
   job: { id: string; outputPath: string; contentType: string; text: string; voiceName: string },
   startMsRaw: unknown,
   now: number,
+  guard: EditGuard | null = null,
 ): Promise<StoreResult<EditProject>> {
   const p = await getEditProject(id)
   if (!p) return fail(404, 'not_found', 'Proje bulunamadı')
@@ -304,7 +329,7 @@ export async function addAudioFromAiJob(
   const project = await getAdminFirestore().runTransaction(async (tx) => {
     const s = await tx.get(ref)
     const cur = withDefaults(s.data() as EditProject)
-    const next = { ...cur, assets: [...cur.assets, asset], audio: [...cur.audio, item], updatedAt: now }
+    const next = { ...cur, assets: [...cur.assets, asset], audio: [...cur.audio, item], edit: serverRev(cur.edit, guard), updatedAt: now }
     tx.set(ref, next)
     return next
   })

@@ -4,6 +4,7 @@
  * NaHaber logosu, yazısı ya da kapanış kartı ÇIKTIDA YOKTUR. Kapanışta yalnız firmanın kartı.
  * Ses: yalnız ücretli Gemini TTS (4 profesyonel ses); ücretsiz sese düşülmez.
  */
+import type { EditRev } from '@/lib/drafts/editRev'
 import { TRANSITION_MS, newItemId, timeline, voiceHoldMs, type Aspect, type EditAsset, type EditProject, type FilterPreset, type MusicPreset, type TextItem, type Transition, type VideoClip, EMPTY_RENDER, type RenderState } from '@/lib/edit/editProject'
 
 export const AD_PROJECTS = 'adProjects'
@@ -214,6 +215,8 @@ export interface AdProject {
   logoPos: LogoPos
   card: AdCard
   render: RenderState
+  /** kullanıcı düzenlemesinin sürümü (lib/drafts/editRev) */
+  edit?: EditRev
   createdBy: string
   createdAt: number
   updatedAt: number

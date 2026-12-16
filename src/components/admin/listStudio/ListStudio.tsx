@@ -14,6 +14,10 @@ import { cn } from '@/lib/utils'
 import { auth } from '@/lib/firebase/auth'
 import { storage } from '@/lib/firebase/storage'
 import { runReelJob } from '@/components/admin/social/reelsApi'
+import { DraftNotice, DraftStatusText } from '@/components/admin/drafts/DraftStatus'
+import { draftCall, useDraftSaver } from '@/components/admin/drafts/useDraftSaver'
+import type { Fields } from '@/lib/drafts/draftSaver'
+import { newDraftId, revOf } from '@/lib/drafts/editRev'
 import { FILTERS, FILTER_LABEL, MUSIC_LABEL, MUSIC_PRESETS } from '@/lib/edit/editProject'
 import { CARD_TEMPLATES, TEMPLATE_INFO, VIDEO_TEMPLATES, cardCount, isCardTemplate, suggestTemplates, type CardTemplate, type EventTemplate } from '@/lib/listStudio/eventTemplates'
 import { AD_TEXT_STYLES, AD_TEXT_STYLE_INFO, AD_VOICES, AD_VOICE_IDS, isLowResMedia } from '@/lib/adStudio/adModel'
@@ -71,6 +75,7 @@ import {
   modeOf,
   packsOf,
   typesOf,
+  defaultList,
 } from '@/lib/listStudio/listModel'
 
 const API = '/api/admin/list-studio'
@@ -154,23 +159,33 @@ export function ListStudio({ studio = 'muzik' }: { studio?: Studio }) {
     void load()
   }, [load])
 
-  const open = (id: string | null) => {
-    setOpenId(id)
+  const [fresh, setFresh] = useState<NewList | null>(null)
+  const showInUrl = (id: string | null) => {
     const u = new URL(window.location.href)
     if (id) u.searchParams.set('liste', id)
     else u.searchParams.delete('liste')
     window.history.replaceState(null, '', u.toString())
+  }
+  /** Boş liste tarayıcıda açılır; kayıt ilk içerikle oluşur (boş ve mükerrer taslak kalmaz). */
+  const startNew = () => {
+    setFresh({ studio, listType: type, count })
+    setOpenId(newDraftId('ls'))
+  }
+  const open = (id: string | null) => {
+    setFresh(null)
+    setOpenId(id)
+    showInUrl(id)
     if (!id) void load()
   }
   const create = async (body: Record<string, unknown>) => {
     setBusy(true)
-    const r = await call<{ list: ListProject }>('POST', API, { studio, ...body })
+    const r = await call<{ list: ListProject }>('POST', API, { id: newDraftId('ls'), studio, ...body })
     setBusy(false)
     if (!r.ok) return toast.error(r.error)
     open(r.data.list.id)
   }
 
-  if (openId) return <ListEditor id={openId} onBack={() => open(null)} />
+  if (openId) return <ListEditor key={openId} id={openId} isNew={fresh ?? undefined} onCreated={() => showInUrl(openId)} onBack={() => open(null)} />
 
   if (studio === 'etkinlik')
     return (
@@ -253,7 +268,7 @@ export function ListStudio({ studio = 'muzik' }: { studio?: Studio }) {
             ya da
             <input type="number" min={1} max={LIST_LIMITS.items} value={count} onChange={(e) => setCount(Math.max(1, Math.min(LIST_LIMITS.items, Math.round(Number(e.target.value) || 1))))} className="w-20 rounded-lg border border-[rgb(var(--color-border))] bg-transparent px-2 py-1.5" />
           </label>
-          <button type="button" disabled={busy} onClick={() => void create({ listType: type, count })} className="ml-auto inline-flex h-10 items-center gap-2 rounded-xl bg-fuchsia-600 px-4 text-sm font-bold text-white disabled:opacity-60">
+          <button type="button" disabled={busy} onClick={startNew} className="ml-auto inline-flex h-10 items-center gap-2 rounded-xl bg-fuchsia-600 px-4 text-sm font-bold text-white disabled:opacity-60">
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} {LIST_TYPE_INFO[type].label} {modeOf(type) === 'urun' ? `(${count} bölüm)` : count} oluştur
           </button>
         </div>
@@ -341,16 +356,27 @@ function NewsImport({ busy, onPick }: { busy: boolean; onPick: (newsId: string) 
 type StepProps = { l: ListProject; patch: (p: Partial<ListProject>) => void }
 type ServerProps = { flush: () => Promise<boolean>; takeServer: (s: ListProject) => void }
 
-function ListEditor({ id, onBack }: { id: string; onBack: () => void }) {
+type NewList = { studio: Studio; listType: ListType; count: number }
+
+function ListEditor({ id, isNew, onCreated, onBack }: { id: string; isNew?: NewList; onCreated: () => void; onBack: () => void }) {
   const [l, setL] = useState<ListProject | null>(null)
   const [step, setStep] = useState<Step>('liste')
   const [sel, setSel] = useState(0)
-  const [saving, setSaving] = useState(false)
-  const pending = useRef<Record<string, unknown>>({})
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [leaving, setLeaving] = useState(false)
+  const newRef = useRef(isNew)
+  const lRef = useRef<ListProject | null>(null)
+  lRef.current = l
+  const pending = useRef<Fields>({})
+  const saverRef = useRef<{ reset: (rev: number) => void } | null>(null)
 
   useEffect(() => {
-    void call<{ list: ListProject }>('GET', `${API}/${id}`).then((r) => (r.ok ? setL(r.data.list) : toast.error(r.error)))
+    const n = newRef.current
+    if (n) return setL((cur) => cur ?? defaultList(id, '', Date.now(), n.listType, n.count))
+    void call<{ list: ListProject }>('GET', `${API}/${id}`).then((r) => {
+      if (!r.ok) return void toast.error(r.error)
+      setL(r.data.list)
+      saverRef.current?.reset(revOf(r.data.list))
+    })
   }, [id])
 
   /** sunucunun ürettiği alanlar (ses, medya, render) alınır; yazılan metin ezilmez */
@@ -359,6 +385,7 @@ function ListEditor({ id, onBack }: { id: string; onBack: () => void }) {
       setL((cur) => {
         if (!cur) return s
         const byId = new Map(s.items.map((x) => [x.id, x]))
+        const { items: _items, ...mine } = pending.current
         return {
           ...cur,
           introVoice: s.introVoice,
@@ -369,6 +396,7 @@ function ListEditor({ id, onBack }: { id: string; onBack: () => void }) {
           segments: s.segments,
           render: s.render,
           updatedAt: s.updatedAt,
+          ...(mine as Partial<ListProject>),
           items: cur.items.map((x) => {
             const sv = byId.get(x.id)
             const same = !!x.media && !!sv?.media && x.media.url === sv.media.url
@@ -384,32 +412,60 @@ function ListEditor({ id, onBack }: { id: string; onBack: () => void }) {
     [],
   )
 
+  const pathOf = `${API}/${id}`
+  // bekleyen alanlar sunucu onaylayana kadar silinmez; hata olursa yeniden denenir (lib/drafts)
+  const { saver, state: save } = useDraftSaver<ListProject>(pathOf, {
+    peek: () => (Object.keys(pending.current).length ? { ...pending.current } : null),
+    saved: (sent: Fields, project) => {
+      for (const k of Object.keys(sent)) if (pending.current[k] === sent[k]) delete pending.current[k]
+      takeServer(project)
+    },
+    send: (body) => draftCall('PATCH', pathOf, body, (j) => j.list as ListProject | undefined),
+    ...(isNew
+      ? {
+          create: async () => {
+            const r = await draftCall('POST', API, { id, studio: isNew.studio, listType: isNew.listType, count: isNew.count }, (j) => j.list as ListProject | undefined)
+            if (r.ok) {
+              // sıraların kimliği tarayıcıda üretildi: ilk kayıtta sunucuya aynı kimliklerle yazılır
+              pending.current = { items: lRef.current?.items ?? [], ...pending.current }
+              onCreated()
+            }
+            return r
+          },
+        }
+      : {}),
+  })
+  saverRef.current = saver
+  /** Sunucu işleminden önce: kaydeder, yeni projeyi açar. */
   const flush = useCallback(async () => {
-    if (timer.current) clearTimeout(timer.current)
-    timer.current = null
-    const body = pending.current
-    if (!Object.keys(body).length) return true
-    pending.current = {}
-    setSaving(true)
-    const r = await call<{ list: ListProject }>('PATCH', `${API}/${id}`, body)
-    setSaving(false)
-    if (!r.ok) {
-      toast.error(r.error)
-      return false
-    }
-    takeServer(r.data.list)
-    return true
-  }, [id, takeServer])
+    const ok = await saver.ensure()
+    if (!ok) toast.error(saver.state.error ?? 'Kaydedilemedi')
+    return ok
+  }, [saver])
 
   const patch = useCallback(
     (p: Partial<ListProject>) => {
       setL((cur) => (cur ? { ...cur, ...p } : cur))
       Object.assign(pending.current, p)
-      if (timer.current) clearTimeout(timer.current)
-      timer.current = setTimeout(() => void flush(), 700)
+      saver.touch()
     },
-    [flush],
+    [saver],
   )
+  /** Çıkış: kaydedilemeyen iş varsa düzenleyici açık kalır ve sorulur. */
+  const leave = async () => {
+    if (await saver.flush()) onBack()
+    else setLeaving(true)
+  }
+  /** Çakışmada diğer pencerenin sürümünü açar (buradaki kaydedilmemiş değişiklik bırakılır). */
+  const loadOther = async (merged = false) => {
+    const r = await call<{ list: ListProject }>('GET', pathOf)
+    if (!r.ok) return void toast.error(r.error)
+    if (merged && saver.hasUnsaved()) return
+    pending.current = {}
+    setL(r.data.list)
+    saver.reset(revOf(r.data.list))
+    setLeaving(false)
+  }
 
   if (!l) return <Loader2 className="h-6 w-6 animate-spin" />
   const selItem = l.items[Math.min(sel, l.items.length - 1)]!
@@ -417,24 +473,33 @@ function ListEditor({ id, onBack }: { id: string; onBack: () => void }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <button type="button" onClick={() => void flush().then(onBack)} className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[rgb(var(--color-border))] px-3 text-sm font-semibold">
+        <button type="button" onClick={() => void leave()} className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[rgb(var(--color-border))] px-3 text-sm font-semibold">
           <ArrowLeft className="h-4 w-4" /> {l.studio === 'etkinlik' ? 'Etkinlik videoları' : 'Listeler'}
         </button>
         <input value={l.title} onChange={(e) => patch({ title: e.target.value })} className="h-9 min-w-[240px] flex-1 rounded-xl border border-[rgb(var(--color-border))] bg-transparent px-3 text-[15px] font-extrabold" />
-        <span className="text-[12px] text-[rgb(var(--color-muted))]">{saving ? 'Kaydediliyor…' : 'Kaydedildi'}</span>
+        <DraftStatusText state={save} className="text-[12px]" />
         <button
           type="button"
           onClick={async () => {
             if (!window.confirm('Bu liste projesi silinsin mi? (Üretilmiş video dosyası etkilenmez)')) return
-            const r = await call('DELETE', `${API}/${id}`)
-            if (r.ok) onBack()
-            else toast.error(r.error)
+            const r = save.created ? await call('DELETE', pathOf) : ({ ok: true } as const)
+            if (!r.ok) return void toast.error(r.error)
+            saver.close(true)
+            onBack()
           }}
           className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[rgb(var(--color-border))] px-3 text-sm font-semibold text-red-600"
         >
           <Trash2 className="h-4 w-4" /> Sil
         </button>
       </div>
+      <DraftNotice
+        state={save}
+        leaving={leaving}
+        onRetry={() => void saver.flush()}
+        onKeepMine={() => void saver.keepMine().then((ok) => (ok ? loadOther(true) : undefined))}
+        onLoadOther={() => void loadOther()}
+        onLeave={() => (saver.close(true), onBack())}
+      />
 
       <div className="flex flex-wrap gap-2">
         {STEPS.map(([k, label, Icon], i) => (
@@ -754,7 +819,7 @@ function PlatformLogo({ l, patch, flush, takeServer }: StepProps & ServerProps) 
     if (!f) return
     if (!f.type.startsWith('image/')) return toast.error('Logo bir görsel olmalı (PNG / SVG / JPG)')
     try {
-      await flush()
+      if (!(await flush())) return
       setPct(0)
       const url = await uploadFile(f, l.id, setPct)
       const r = await call<{ list: ListProject }>('POST', `${API}/${l.id}/media`, { url, type: 'image', role: 'platformLogo', name: f.name })
@@ -863,7 +928,7 @@ function ItemClip({ l, i, patch, flush, takeServer }: StepProps & ServerProps & 
     if (!isVideo && !f.type.startsWith('image/')) return toast.error('Yalnız video ya da görsel')
     if (f.size > (isVideo ? 200 : 50) * 1024 * 1024) return toast.error(`${isVideo ? 200 : 50} MB sınırını aşıyor`)
     try {
-      await flush()
+      if (!(await flush())) return
       setPct(0)
       const url = await uploadFile(f, l.id, setPct)
       const r = await call<{ list: ListProject }>('POST', `${API}/${l.id}/media`, { url, type: isVideo ? 'video' : 'image', role, itemId: x.id, name: f.name })
@@ -879,7 +944,7 @@ function ItemClip({ l, i, patch, flush, takeServer }: StepProps & ServerProps & 
   const [link, setLink] = useState('')
   const addLink = async () => {
     if (!link.trim()) return
-    await flush()
+    if (!(await flush())) return
     setPct(0)
     const r = await call<{ list: ListProject }>('POST', `${API}/${l.id}/media`, { link: link.trim(), role: 'clip', itemId: x.id })
     setPct(null)
@@ -1576,7 +1641,7 @@ function MusicPicker({ l, patch, flush, takeServer }: StepProps & ServerProps) {
   const [startSec, setStartSec] = useState(0)
   const [link, setLink] = useState('')
   const send = async (body: Record<string, unknown>) => {
-    await flush()
+    if (!(await flush())) return setPct(null)
     setPct((v) => v ?? 100)
     const r = await call<{ list: ListProject }>('POST', `${API}/${l.id}/media`, { role: 'music', startMs: Math.round(startSec * 1000), ...body })
     setPct(null)
@@ -1641,7 +1706,7 @@ function ExtrasEditor({ l, x, upd, flush, takeServer }: { l: ListProject; x: Lis
   const [link, setLink] = useState('')
   const extras = x.extras ?? []
   const add = async (body: Record<string, unknown>) => {
-    await flush()
+    if (!(await flush())) return setPct(null)
     const r = await call<{ list: ListProject }>('POST', `${API}/${l.id}/media`, { role: 'extra', itemId: x.id, ...body })
     setPct(null)
     if (!r.ok) return toast.error(r.error)

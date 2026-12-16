@@ -18,7 +18,7 @@ export async function PATCH(request: Request, { params }: Ctx) {
   const auth = await requireAccountManager(request, { mutation: true })
   if ('response' in auth) return auth.response
   const r = await updateEditProject(auth.ctx.uid, (await params).id, await readJsonBody(request), Date.now())
-  if (!r.ok) return json({ error: r.message, code: r.code, field: r.field ?? null }, r.status)
+  if (!r.ok) return json({ error: r.message, code: r.code, field: r.field ?? null, ...(r.rev !== undefined ? { rev: r.rev } : {}) }, r.status)
   return json({ project: r.value })
 }
 
