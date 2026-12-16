@@ -334,7 +334,7 @@ function ConnectDialog({ providers, onClose }: { providers: StudioProviderInfo[]
               <span className="min-w-[160px] flex-1">
                 <span className="block font-semibold">{p.name}</span>
                 <span className="block text-sm text-[rgb(var(--text-secondary))]">
-                  {p.canConnect ? (method?.note ?? method?.label) : p.accountPlatform ? 'Bu platform şu anda yeni bağlantıya kapalı.' : `Bağlantı ${method?.phase ?? 'sonraki fazda'} ile gelecek.`}
+                  {p.canConnect ? (method?.note ?? method?.label) : p.accountPlatform ? 'Bu platform şu anda yeni bağlantıya kapalı.' : 'Bağlantı henüz yok.'}
                 </span>
                 {p.canConnect && p.status.advanced_access.tone === 'warn' ? <span className="mt-1 block text-xs text-amber-900">Platform onayı yok: yalnız uygulamada rolü olan hesaplar bağlanabilir.</span> : null}
                 {p.canConnect && p.id === 'tiktok' ? <span className="mt-1 block text-xs text-amber-900">TikTok uygulaması sandbox ortamında.</span> : null}

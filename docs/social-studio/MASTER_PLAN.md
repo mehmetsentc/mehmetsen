@@ -32,6 +32,7 @@ Hedef platformlar: Facebook, Instagram, Threads, WhatsApp Business, TikTok, X (s
 | 04B | Meta Tech Provider, gerçek platform doğrulaması, App Review | ⚠️ READY WITH LIMITATIONS — kod özellik dalında, kapalı; gerçek testler onay bekliyor — [rapor](reports/PHASE-04B.md) |
 | 04B.2 | Meta üretim doğrulaması, Gönderi Merkezi, test varlıkları | ⚠️ READY WITH LIMITATIONS — canlıda (`584cc84`), genel erişim kapalı; Facebook gerçek testi yapıldı; K75 04B.3 ile kapandı — [rapor](reports/PHASE-04B.2.md) |
 | 04B.3 | Production stabilization, App Review hazırlığı | ⚠️ READY WITH LIMITATIONS — canlıda (`4fe8927`); gönderim BLOCKED — [rapor](reports/PHASE-04B.3.md) |
+| 04C.1 | Facebook App Review yürütme | ⛔ BLOCKED — Tech Provider beyanı, üç izinli gerçek bağlantı, üç kayıt, simge ve yasal metin onayı bekliyor — [rapor](reports/PHASE-04C.1.md) |
 | 05 | Facebook | Bekliyor |
 | 06 | Instagram | Bekliyor |
 | 07 | Threads | Bekliyor |

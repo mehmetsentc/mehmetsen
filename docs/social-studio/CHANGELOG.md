@@ -1,5 +1,10 @@
 # Social Studio — Değişiklik Günlüğü
 
+## Yayında değil (Faz 04C.1)
+
+- `/api/health` canlı commit'i gösterir (K14).
+- Hesap bağlama penceresinde iç faz adları görünmez.
+
 ## 16 Ara 2026 — `314af73`
 
 - Yayın sırasında sunucu yenilenince yarıda kalan toplu AI yazımı kaldığı yerden sürer.

@@ -1,5 +1,7 @@
 # Sonraki Görev
 
+**Durum (16 Ara 2026, Faz 04C.1):** BLOCKED ([rapor](reports/PHASE-04C.1.md)). Sıradaki iş raporun sonundaki ortak oturum. Yeni faz başlatılmadı.
+
 **Durum (16 Ara 2026, Faz 04B.3):** READY WITH LIMITATIONS ([rapor](reports/PHASE-04B.3.md)). Canlıda (`4fe8927`), K75 kapandı. Sıradaki iş proje sahibinin kararlarını bekliyor (rapor §14). Faz 05 başlatılmadı.
 
 **Durum (16 Ara 2026, Faz 04B.2):** READY WITH LIMITATIONS ([rapor](reports/PHASE-04B.2.md)). Canlıda (`584cc84`). A paketi yapıldı: Facebook bağlama, yayın ve düzenleme gerçek Sayfada çalıştı. Sıradaki iş: K75 düzeltmesinin canlıya alınması ve silme kaydının kapatılması (onay bekliyor), sonra B paketi. Sonraki faz başlatılmadı.

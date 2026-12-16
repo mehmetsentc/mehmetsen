@@ -1,4 +1,4 @@
-# Facebook App Review: forma yapıştırılacak metinler (Faz 04B.3)
+# Facebook App Review: forma yapıştırılacak metinler (Faz 04C.1)
 
 **Gönderilmedi.** Üç izin: `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`. Müşteri girişi artık yalnız bu üçünü ister. Önceki paketlerdeki Facebook metinlerinin yerine geçer.
 
@@ -40,7 +40,27 @@ The interface is in Turkish. English meanings are given in parentheses.
 
 Only listed Pages can be connected in the test workspace. To connect your own test Page, please send us its Page ID.
 
+## Data handling answers (draft, owner confirms before submitting)
+
+| Question area | Draft answer |
+|---|---|
+| Who processes the data | Google Firebase (sign-in, database, files), Hetzner (application server), Cloudflare (network). The owner confirms that this list is complete. |
+| Data shared with others | Post content is sent only to the platform the user selects. Platform data is not sold or used for advertising. |
+| AI | In customer workspaces, sending messages or comments to AI services is off by default. |
+| Deletion | See "Data handling" above. |
+| Data protection officer | **Owner decides. Not filled in.** |
+
+## Second package, later: `business_management` (not part of this submission)
+
+Draft: *Many businesses and agencies hold their Pages in a Meta business portfolio. Since Graph API v17, `/me/accounts` leaves out those Pages unless the person has granted `business_management` and has a role in that business. NaHaber would use the permission only to list those Pages so the person can choose the one to connect. NaHaber does not manage ads, people, roles or other business assets.*
+
+Needed first: the customer login must ask for this permission in a test build, with its own recording showing a portfolio Page that appears only after the grant. Until it is approved, NaHaber must tell customers that portfolio-only Pages may not be listed.
+
 ## Üç ayrı kayıt
+
+**Deneme (16 Ara 2026):** Projeyi yöneten kişinin hesabında "Ayarları düzenle" yolu Sayfa seçimini ve yalnız üç izni gösteriyor. Kayıt için ikinci kişi gerekmiyor. Kaydedilmedi.
+
+**Araç:** `scripts/app-review/build.py` ham kayda İngilizce altyazı koyar, sesi atar, şifre bölümünü keser, 1080p çıktı verir. Yalnız deneme görüntüsüyle sınandı. `caption.swift` önce `swiftc -O caption.swift -o caption` ile derlenir. Chrome penceresi en çok 1440 genişlikte olmalı ve kayıt boyunca önde kalmalı.
 
 Meta her izin için ayrı kayıt ister: 1080p ya da üstü, ses yok, İngilizce altyazı, giriş öncesinden başlar, izin verilen an görünür ([kayıt kuralları](https://developers.facebook.com/docs/app-review/submission-guide/screen-recordings), [izinler](https://developers.facebook.com/docs/permissions)). Ekran genişliği en çok 1440. Süre ve dosya sınırı belgede bulunamadı.
 
@@ -48,7 +68,7 @@ Meta her izin için ayrı kayıt ister: 1080p ya da üstü, ses yok, İngilizce 
 |---|---|---|
 | Ortak başlangıç | Çıkış yapılmış giriş sayfası | The user opens NaHaber Social Studio and signs in. |
 | | Hesap Merkezi → Hesap bağla → Facebook | The user starts the official Facebook Login. |
-| | Meta izin ekranı, üç izin | The user grants the three Page permissions. |
+| | Meta ekranı: Ayarları düzenle → Sayfa → üç izin → Kaydet | The user grants the three Page permissions. |
 | 1 `pages_show_list` | Sayfa listesi → seçim | NaHaber lists the Pages the user manages. The user selects one. |
 | | Hesap kartı | The selected Page is now connected. |
 | 2 `pages_read_engagement` | Yayınlanmış gönderi → Ayrıntı | NaHaber reads the post from the Page and shows its content and status. |
@@ -69,4 +89,5 @@ Görünmeyecekler: şifre (yazılırken kayıt kesilir), kod, çerez, geliştiri
 | Veri koruma görevlisi alanı | Boş. AB'de iş yapan şirketlerden isteniyor; hukuki karar |
 | `public_profile` Advanced Access | Belge, canlıya açılmadan önce ister; başvuruya eklenmeli |
 | Tech Provider | Beyan yok; başvuru açılmıyor |
+| Yasal metinler | Hazır, yayınlanmadı: `claude/yasal-metin-onay-bekliyor` dalı |
 | Üç kayıt | Yok |
