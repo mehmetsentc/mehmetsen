@@ -8,6 +8,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { ArrowRight, Calendar, Cpu, FileText, Film, FolderOpen, ListOrdered, ListVideo, Megaphone, Newspaper, Plus, Scissors, Shapes, Sparkles, Upload, UserRound, Zap, LayoutGrid, LayoutTemplate, Trophy } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { cn } from '@/lib/utils'
@@ -20,6 +21,9 @@ import { KURGU_API, type NewEditDraft } from './KurguEditor'
 import { TemplateGallerySection } from './TemplateGallerySection'
 import { ProjectLibrary, STATUS_LABEL, fmtMs, type ProjectRow } from './ProjectLibrary'
 import { ReelsStudio } from '@/components/admin/social/ReelsStudio'
+import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
+import { StudioLoadError } from '@/components/media-studio/shell/StudioStates'
+import { STUDIO_REELS_HREF } from '@/media-studio/studioNav'
 
 type Start = 'news' | 'text' | 'digest' | 'skor'
 type Tab = 'ana' | 'projeler' | 'sablonlar' | 'reels'
@@ -50,7 +54,13 @@ export function KurguHome(props: { onOpenEdit: (id: string, opts?: { media?: 'de
     const t = new URLSearchParams(window.location.search).get('sekme')
     if (isTab(t)) (setTab(t), setSeen((s) => new Set(s).add(t)))
   }, [])
+  // MEDYA STÜDYOSU V2: sekmeler sol menüdedir; sekme adresten okunur, geri/ileri çalışır.
+  const { active: shell } = useStudioShell()
+  const router = useRouter()
+  const search = useSearchParams().toString()
+  const seenSearch = useRef(search)
   const goTab = (t: Tab) => {
+    if (shell) return router.push(t === 'reels' ? STUDIO_REELS_HREF : t === 'ana' ? '/admin/video' : `/admin/video?sekme=${t}`)
     if (t === tab) return
     const sc = scroller()
     if (sc) scrollPos.current[tab] = sc.scrollTop
@@ -61,6 +71,24 @@ export function KurguHome(props: { onOpenEdit: (id: string, opts?: { media?: 'de
     else u.searchParams.set('sekme', t)
     window.history.replaceState(window.history.state, '', u.toString())
   }
+  useEffect(() => {
+    if (!shell || seenSearch.current === search) return
+    seenSearch.current = search
+    const q = new URLSearchParams(search)
+    if (q.get('olustur') === 'cihaz') {
+      window.history.replaceState(window.history.state, '', '/admin/video')
+      create('9:16', 'device')
+      return
+    }
+    const want = q.get('sekme')
+    const next: Tab = isTab(want) && want !== 'reels' ? want : 'ana'
+    if (next === tab) return
+    const sc = scroller()
+    if (sc) scrollPos.current[tab] = sc.scrollTop
+    setSeen((s) => (s.has(next) ? s : new Set(s).add(next)))
+    setTab(next)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shell, search])
   useLayoutEffect(() => {
     const sc = scroller()
     if (!sc) return
@@ -68,6 +96,7 @@ export function KurguHome(props: { onOpenEdit: (id: string, opts?: { media?: 'de
     sc.scrollTop = scrollPos.current[tab] ?? 0
   }, [tab])
 
+  const [loadError, setLoadError] = useState<string | null>(null)
   const load = useCallback(async () => {
     const [a, b, f] = await Promise.all([
       reelsCall<{ projects: EditProject[] }>('GET', KURGU_API),
@@ -78,6 +107,7 @@ export function KurguHome(props: { onOpenEdit: (id: string, opts?: { media?: 'de
     setStories(b.ok ? b.data.projects : [])
     if (f.ok) setFolders(normalizeFolderState(f.data.state))
     if (!a.ok) toast.error(a.error)
+    setLoadError(!a.ok ? a.error : !b.ok ? b.error : null)
   }, [])
   useEffect(() => void load(), [load])
   // «+» menüsündeki «Kendi videon»: /admin/video?olustur=cihaz → boş 9:16 proje, cihazdan yükleme açık
@@ -185,8 +215,8 @@ export function KurguHome(props: { onOpenEdit: (id: string, opts?: { media?: 'de
   const recent = rows?.slice(0, 8) ?? null
   const panel = (t: Tab, extra?: string) => cn('mx-auto w-full max-w-[1680px] 3xl:max-w-[2240px] min-w-0 p-3 sm:p-4 md:p-6', extra, tab !== t && 'hidden')
   return (
-    <div ref={rootRef} className="min-h-[calc(100dvh-64px)] bg-[rgb(var(--color-bg))] text-[rgb(var(--color-text))]">
-      <div className="sticky top-0 z-20 border-b border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))]/95 backdrop-blur">
+    <div ref={rootRef} className={cn('bg-[rgb(var(--color-bg))] text-[rgb(var(--color-text))]', !shell && 'min-h-[calc(100dvh-64px)]')}>
+      <div className={cn('sticky top-0 z-20 border-b border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))]/95 backdrop-blur', shell && 'hidden')}>
         <div className="mx-auto flex w-full max-w-[1680px] 3xl:max-w-[2240px] gap-1 overflow-x-auto px-3 pt-2 sm:px-4 md:px-6" role="tablist" aria-label="Medya stüdyosu">
           {TABS.map(([id, l, Icon]) => (
             <button key={id} type="button" role="tab" id={`mm-tab-${id}`} aria-controls={`mm-panel-${id}`} aria-selected={tab === id} onClick={() => goTab(id)} className={cn('flex shrink-0 items-center gap-1.5 border-b-2 px-3 pb-2 pt-1.5 text-[13px] font-bold transition-colors', tab === id ? 'border-[rgb(var(--color-brand))] text-[rgb(var(--color-text))]' : 'border-transparent text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]')}>
@@ -267,7 +297,7 @@ export function KurguHome(props: { onOpenEdit: (id: string, opts?: { media?: 'de
             {recent === null
               ? [0, 1, 2, 3].map((i) => <div key={i} className="h-[176px] animate-pulse rounded-xl bg-[rgb(var(--color-surface))]" />)
               : !recent.length
-                ? <p className="col-span-full rounded-xl border border-dashed border-[rgb(var(--color-border))] p-8 text-center text-[13px] text-[rgb(var(--color-muted))]">Henüz proje yok. Yukarıdan bir kart seçerek başlayın.</p>
+                ? shell && loadError ? <div className="col-span-full"><StudioLoadError error={loadError} onRetry={() => void load()} /></div> : <p className="col-span-full rounded-xl border border-dashed border-[rgb(var(--color-border))] p-8 text-center text-[13px] text-[rgb(var(--color-muted))]">Henüz proje yok. Yukarıdan bir kart seçerek başlayın.</p>
                 : recent.map((r) => {
                     const f = folders.assign[r.key] ? folders.folders.find((x) => x.id === folders.assign[r.key]) : undefined
                     return (
@@ -324,6 +354,7 @@ export function KurguHome(props: { onOpenEdit: (id: string, opts?: { media?: 'de
       {/* PROJELER */}
       {seen.has('projeler') ? (
         <section id="mm-panel-projeler" role="tabpanel" aria-labelledby="mm-tab-projeler" className={panel('projeler')}>
+          {loadError && shell ? <div className="mb-4"><StudioLoadError error={loadError} onRetry={() => void load()} /></div> : null}
           <ProjectLibrary rows={rows} folders={folders} onFolderOp={folderOp} onOpen={openRow} onDelete={removeRows} onRename={renameRow} />
         </section>
       ) : null}

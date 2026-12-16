@@ -11,6 +11,7 @@ import { ArrowDown, ArrowLeft, ArrowUp, Check, Clapperboard, Download, ImageIcon
 import toast from 'react-hot-toast'
 import { getDownloadURL, ref as storageRef, uploadBytesResumable } from 'firebase/storage'
 import { cn } from '@/lib/utils'
+import { StudioLoadError } from '@/components/media-studio/shell/StudioStates'
 import { auth } from '@/lib/firebase/auth'
 import { storage } from '@/lib/firebase/storage'
 import { runReelJob } from '@/components/admin/social/reelsApi'
@@ -88,11 +89,13 @@ const PALETTE = ['#ff5a1f', '#e11d48', '#facc15', '#22d3ee', '#2563eb', '#16a34a
 // ── liste ────────────────────────────────────────────────────────────────────
 export function AdStudio() {
   const [ads, setAds] = useState<AdProject[] | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
   const [fresh, setFresh] = useState<NewAd | null>(null)
 
   const load = useCallback(async () => {
     const r = await call<{ ads: AdProject[] }>('GET', API)
+    setLoadError(r.ok ? null : r.error)
     if (r.ok) setAds(r.data.ads)
     else toast.error(r.error)
   }, [])
@@ -148,7 +151,9 @@ export function AdStudio() {
       <section className="space-y-3">
         <h2 className="text-base font-extrabold">Reklamlar</h2>
         {!ads ? (
-          <Loader2 className="h-5 w-5 animate-spin" />
+          <StudioLoadError error={loadError} onRetry={() => void load()}>
+            <Loader2 className="h-5 w-5 animate-spin" />
+          </StudioLoadError>
         ) : !ads.length ? (
           <p className="text-sm text-[rgb(var(--color-muted))]">Henüz reklam yok.</p>
         ) : (

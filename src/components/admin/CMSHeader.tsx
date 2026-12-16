@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react'
 import Link from 'next/link'
+import { createPortal } from 'react-dom'
 import { Bell, Search, Plus, ExternalLink, RefreshCw, HelpCircle } from 'lucide-react'
 import { useCmsAuth } from '@/hooks/useCmsAuth'
 import { cn } from '@/lib/utils'
@@ -15,6 +16,7 @@ import { tr } from 'date-fns/locale'
 import { AdminCommandPalette, useAdminCommandHotkey } from '@/components/admin/AdminCommandPalette'
 import { AdminThemeToggle } from '@/components/admin/AdminThemeToggle'
 import { AdminSectionTabs } from '@/components/admin/AdminSectionTabs'
+import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
 import { countVisiblePendingApprovals, isDuplicateNewsData } from '@/services/adminNewsService'
 import { FEED_EVENT, clearFeed, markFeedSeen, readFeed, readFeedSeenAt, unseenCount, type FeedItem } from '@/lib/admin/notificationFeed'
 
@@ -222,7 +224,16 @@ interface CMSHeaderProps {
   actions?: React.ReactNode
 }
 
-export function CMSHeader({ title, subtitle, actions }: CMSHeaderProps) {
+/** Stüdyo kabuğunda başlığı kabuk çizer; sayfanın yalnız kendi işlemleri bağlam satırına taşınır. */
+export function CMSHeader(props: CMSHeaderProps) {
+  const { active, actionsEl } = useStudioShell()
+  if (active) return props.actions && actionsEl ? createPortal(props.actions, actionsEl) : null
+  return <CMSHeaderBar {...props} />
+}
+
+/** `breadcrumb` verilirse stüdyo düzeni: sabit yükseklik, arama sağda sabit yerde, alt sekme satırı yok. */
+export function CMSHeaderBar({ title, subtitle, actions, breadcrumb }: CMSHeaderProps & { breadcrumb?: React.ReactNode }) {
+  const studio = breadcrumb !== undefined
   const { can, user, role, roleLabel } = useCmsAuth()
   const [notifOpen, setNotifOpen] = useState(false)
   const [cmdOpen, setCmdOpen] = useState(false)
@@ -282,8 +293,9 @@ export function CMSHeader({ title, subtitle, actions }: CMSHeaderProps) {
     <>
       {/* Telefon + tablet (< lg): üstte mobil başlık (ara, tema, bildirim, profil) zaten var. Bu çubuk yalnız
           sayfanın kendi işlemleri varsa, başlıksız ince bir satır olarak çıkar; çift başlık görünmez. */}
-      <header className={cn('sticky top-0 z-30 items-center gap-3 border-b border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))]/95 px-4 backdrop-blur-md sm:px-6 lg:flex lg:py-3', actions ? 'hidden py-2 md:flex' : 'hidden')}>
-        <div className="min-w-0 shrink max-lg:hidden">
+      <header className={studio ? 'relative z-30 hidden h-16 items-center gap-4 border-b border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] px-4 md:px-6 lg:flex' : cn('sticky top-0 z-30 items-center gap-3 border-b border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))]/95 px-4 backdrop-blur-md sm:px-6 lg:flex lg:py-3', actions ? 'hidden py-2 md:flex' : 'hidden')}>
+        <div className={studio ? 'min-w-0 flex-1' : 'min-w-0 shrink max-lg:hidden'}>
+          {studio ? <nav aria-label="Konum" className="text-xs text-[rgb(var(--color-muted))]">{breadcrumb}</nav> : null}
           <h1 className="truncate text-lg font-bold tracking-tight text-[rgb(var(--color-text))] sm:text-xl">
             {title}
           </h1>
@@ -295,7 +307,7 @@ export function CMSHeader({ title, subtitle, actions }: CMSHeaderProps) {
         <button
           type="button"
           onClick={openCommand}
-          className="mx-auto hidden min-w-0 max-w-md flex-1 items-center gap-2 rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-2 text-left text-sm text-[rgb(var(--color-muted))] transition-colors hover:border-[rgb(var(--color-brand))]/30 hover:text-[rgb(var(--color-text))] lg:flex"
+          className={cn(studio ? 'w-56 shrink-0 xl:w-72' : 'mx-auto min-w-0 max-w-md flex-1', 'hidden items-center gap-2 rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-2 text-left text-sm text-[rgb(var(--color-muted))] transition-colors hover:border-[rgb(var(--color-brand))]/30 hover:text-[rgb(var(--color-text))] lg:flex')}
         >
           <Search className="h-4 w-4 shrink-0" />
           <span className="min-w-0 flex-1 truncate">Ara…</span>
@@ -320,7 +332,7 @@ export function CMSHeader({ title, subtitle, actions }: CMSHeaderProps) {
             <Search className="h-4 w-4" />
           </button>
 
-          {can('news:create') ? (
+          {can('news:create') && !studio ? (
             <Link
               href="/admin/news/create"
               className="hidden items-center gap-1.5 rounded-lg bg-[rgb(var(--color-brand))] px-3 py-2 text-sm font-semibold text-white transition-colors hover:opacity-90 sm:flex"
@@ -393,7 +405,7 @@ export function CMSHeader({ title, subtitle, actions }: CMSHeaderProps) {
           </div>
         </div>
       </header>
-      <AdminSectionTabs />
+      {studio ? null : <AdminSectionTabs />}
 
       <AdminCommandPalette open={cmdOpen} onOpenChange={setCmdOpen} />
     </>

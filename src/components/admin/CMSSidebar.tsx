@@ -14,13 +14,16 @@ import {
   Mail, Inbox, Archive, FileText, Network,
   ListTodo, BookOpen, GraduationCap, ScrollText, Layers,
   LayoutGrid, Activity, SlidersHorizontal, Building2, Timer, Coins, Radar, Search, Clapperboard, Mic2, Send, PanelLeftClose, PanelLeftOpen, type LucideIcon,
-  ListChecks, MessageSquare, MessagesSquare,
+  ListChecks, MessageSquare, MessagesSquare, FolderOpen, Shapes, Sparkles,
 } from 'lucide-react'
 import { getAdminCategoryGroups } from '@/constants/config'
 import { cn } from '@/lib/utils'
 import { useCmsAuth } from '@/hooks/useCmsAuth'
 import type { CmsPermission } from '@/types/cms'
 import { isMediaStudioEnabled } from '@/media-studio/featureFlag'
+import { STUDIO_CALENDAR_HREF, STUDIO_ROOT_LABEL, STUDIO_SECTIONS, studioLocation, type StudioSectionId } from '@/media-studio/studioNav'
+import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
+import { StudioCreateButton } from '@/components/media-studio/shell/StudioShell'
 import { adminNewsService } from '@/services/adminNewsService'
 import { auth } from '@/lib/firebase/auth'
 import { getCachedStaffScope, scopeHasRight, subscribeStaffScope, type MyStaffScope } from '@/lib/cms/staffScopeClient'
@@ -97,6 +100,9 @@ const RAIL_KEY = 'cms_nav_rail'
  * sitenin geri kalanındaki menü tercihini değiştirmez.
  */
 const MEDIA_RAIL_KEY = 'cms_nav_rail_media'
+/** V2 kabuğu: bölümler menüde göründüğü için stüdyoda menü geniş başlar; açık gruplar da ayrı saklanır. */
+const STUDIO_RAIL_KEY = 'cms_nav_rail_studio'
+const STUDIO_COLLAPSE_KEY = 'cms_nav_groups_studio'
 const MEDIA_STUDIO_PATHS = ['/admin/video', '/admin/videos', '/admin/media-studio', '/admin/social/reels', '/admin/reklam-studyosu', '/admin/liste-studyosu', '/admin/teknoloji-studyosu', '/admin/etkinlik-studyosu', '/admin/karakter-studyosu', '/admin/ai-studyo', '/admin/kart-studyosu']
 export const isMediaStudioPath = (pathname: string) => MEDIA_STUDIO_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`))
 
@@ -115,6 +121,8 @@ interface NavItem {
   notMatches?: string[]
   /** Faz 01: Social Studio bölümü — etkinlik tek kaynaktan (socialStudioNav) hesaplanır. */
   socialSection?: SocialStudioSectionId
+  /** MEDYA STÜDYOSU V2: etkinlik tek kaynaktan (studioNav) hesaplanır. */
+  studioSection?: StudioSectionId
 }
 
 interface NavGroup {
@@ -291,7 +299,32 @@ function buildSocialGroupItems(access: SocialStudioAccess): NavItem[] {
   }))
 }
 
+const STUDIO_SECTION_ICONS: Record<StudioSectionId, React.ComponentType<{ className?: string }>> = {
+  genel: LayoutGrid,
+  projeler: FolderOpen,
+  kutuphane: Film,
+  sablonlar: Shapes,
+  ai: Sparkles,
+  uretimler: ListChecks,
+  takvim: Calendar,
+}
+
+/** MEDYA STÜDYOSU V2: medya grubunun satırları. Reklam banner alanları (stüdyo dışı sayfa) yerinde kalır. */
+function studioNavGroup(group: NavGroup): NavGroup {
+  return {
+    ...group,
+    label: STUDIO_ROOT_LABEL,
+    items: [
+      ...STUDIO_SECTIONS.map((s) => ({ href: s.href, label: s.label, icon: STUDIO_SECTION_ICONS[s.id], requiredPermissions: s.requiredPermissions, studioSection: s.id })),
+      ...group.items.filter((i) => i.href === '/admin/ads'),
+    ],
+  }
+}
+
 function isItemActive(item: NavItem, pathname: string, search: string): boolean {
+  if (item.studioSection) return studioLocation(pathname, search)?.section === item.studioSection
+  // Yayın Takvimi stüdyo menüsünden açıldıysa yalnız oradaki satır yanar
+  if (item.href === '/admin/planlananlar' && `${pathname}?${search}` === STUDIO_CALENDAR_HREF) return false
   if (item.socialSection) {
     if (item.socialSection === 'content' && pathname === '/admin/social' && search.includes('panel=')) return false
     return findSocialStudioLocation(pathname)?.section.id === item.socialSection
@@ -308,11 +341,13 @@ function NavItemRow({
   pathname,
   search,
   counts,
+  onNavigate,
 }: {
   item: NavItem
   pathname: string
   search: string
   counts: Partial<Record<NonNullable<NavItem['countKey']>, number>>
+  onNavigate?: (href: string) => void
 }) {
   const active = isItemActive(item, pathname, search)
   const Icon = item.icon
@@ -322,6 +357,7 @@ function NavItemRow({
     <Link
       href={item.href}
       title={item.label}
+      onClick={item.studioSection && onNavigate ? () => onNavigate(item.href) : undefined}
       aria-current={active ? 'page' : undefined}
       className={cn(
         'group relative flex items-center gap-3 rounded-[10px] px-3 py-2 text-[13px] font-medium transition-colors duration-150 max-xl:justify-center max-xl:px-0 max-xl:py-2.5',
@@ -412,8 +448,10 @@ export function CMSSidebar() {
   const { can, isSuperAdmin, loading: authLoading, user } = useCmsAuth()
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
   const [rail, setRail] = useState(false)
-  const media = isMediaStudioPath(pathname)
-  const railKey = media ? MEDIA_RAIL_KEY : RAIL_KEY
+  const studio = useStudioShell()
+  const media = isMediaStudioPath(pathname) && !studio.active
+  const railKey = studio.active ? STUDIO_RAIL_KEY : media ? MEDIA_RAIL_KEY : RAIL_KEY
+  const collapseKey = studio.active ? STUDIO_COLLAPSE_KEY : COLLAPSE_KEY
   // Kayıtlı menü tercihleri (dar/geniş, açık gruplar) çizimden ÖNCE uygulanır: useEffect ile sonradan
   // uygulanınca kenar çubuğu ilk karede yer değiştiriyor ve sayfadaki her şey kayıyordu.
   useIsoLayoutEffect(() => {
@@ -438,12 +476,13 @@ export function CMSSidebar() {
 
   useIsoLayoutEffect(() => {
     try {
-      const raw = localStorage.getItem(COLLAPSE_KEY)
+      const raw = localStorage.getItem(collapseKey)
       if (raw) setCollapsed(JSON.parse(raw) as Record<string, boolean>)
+      else if (studio.enabled) setCollapsed({})
     } catch {
       /* ignore */
     }
-  }, [])
+  }, [collapseKey, studio.enabled])
 
   useEffect(() => {
     if (authLoading) return
@@ -507,7 +546,7 @@ export function CMSSidebar() {
   // ADMIN-UX-2: yönetim grupları (Otomasyon, Ayarlar) kullanıcı açana kadar kapalı durur;
   // açık sayfa o gruptaysa grup açık gelir. Kullanıcının kendi seçimi her zaman önce gelir.
   const isGroupCollapsed = (group: NavGroup) =>
-    collapsed[group.id] ?? (Boolean(group.admin) && !group.items.some((item) => isItemActive(item, pathname, search)))
+    collapsed[group.id] ?? ((Boolean(group.admin) || studio.active) && !group.items.some((item) => isItemActive(item, pathname, search)))
 
   const toggleGroup = (group: NavGroup) => {
     const id = group.id
@@ -517,7 +556,7 @@ export function CMSSidebar() {
     setCollapsed((prev) => {
       const next = { ...prev, [id]: !wasCollapsed }
       try {
-        localStorage.setItem(COLLAPSE_KEY, JSON.stringify(next))
+        localStorage.setItem(collapseKey, JSON.stringify(next))
       } catch {
         /* ignore */
       }
@@ -531,14 +570,14 @@ export function CMSSidebar() {
 
   const visibleGroups = useMemo(
     () =>
-      (staffScope?.scoped ? scopedNavGroups(staffScope) : NAV_GROUPS).map((group) => ({
+      (staffScope?.scoped ? scopedNavGroups(staffScope) : studio.enabled ? NAV_GROUPS.map((g) => (g.id === 'media' ? studioNavGroup(g) : g)) : NAV_GROUPS).map((group) => ({
         ...group,
         // Social Studio bölümleri izin süzgecinden geçmiş olarak üretilir (sekme izinleri tek kaynakta).
         items: group.id === 'social'
           ? buildSocialGroupItems({ can, isSuperAdmin })
           : group.items.filter((item) => !item.requiredPermissions || item.requiredPermissions.some((p) => can(p))),
       })).filter((group) => group.items.length > 0),
-    [can, isSuperAdmin, staffScope]
+    [can, isSuperAdmin, staffScope, studio.enabled]
   )
 
   // ADMIN-UX-1: 1024–1279 px (tablet yatay / küçük laptop) → 72 px ikon çubuğu; 1280+ tam sidebar
@@ -565,6 +604,7 @@ export function CMSSidebar() {
       </div>
 
       <nav className="flex-1 overflow-y-auto pb-8 pt-3 scrollbar-thin scrollbar-track-transparent scrollbar-thumb-white/10">
+        {studio.active ? <div className="mb-3 px-2.5 max-xl:px-2"><StudioCreateButton /></div> : null}
         {visibleGroups.map((group, index) => {
           const isCollapsed = isGroupCollapsed(group)
           const firstAdmin = Boolean(group.admin) && !visibleGroups.slice(0, index).some((g) => g.admin)
@@ -595,6 +635,7 @@ export function CMSSidebar() {
                       pathname={pathname}
                       search={search}
                       counts={counts}
+                      onNavigate={studio.navigated}
                     />
                   ))}
                   {group.id === 'newsroom' && can('news:read') ? <div className="max-xl:hidden"><CategoryMenu pathname={pathname} /></div> : null}

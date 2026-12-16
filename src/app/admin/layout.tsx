@@ -12,6 +12,8 @@ import { MobileSearchSheet } from '@/components/admin/mobile/MobileSearchSheet'
 import { MobileNotificationsSheet } from '@/components/admin/mobile/MobileNotificationsSheet'
 import { JobTracker } from '@/components/admin/JobTracker'
 import { SelectSearchEnhancer } from '@/components/admin/SelectSearchEnhancer'
+import { StudioShellProvider } from '@/components/media-studio/shell/StudioShellContext'
+import { StudioContent, StudioTopBar } from '@/components/media-studio/shell/StudioShell'
 
 /** Keep gazette paper-lock tokens off the CMS, including the auth spinner. */
 function IsolateAdminFromNewspaperTheme() {
@@ -26,7 +28,7 @@ function AdminMain({ children }: { children: React.ReactNode }) {
   return (
     <main className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto [scrollbar-gutter:stable]">
       <div className={hideChrome ? 'min-w-0' : 'min-w-0 max-lg:pb-[calc(3.75rem+env(safe-area-inset-bottom,0px))]'}>
-        {children}
+        <StudioContent>{children}</StudioContent>
       </div>
     </main>
   )
@@ -37,6 +39,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     <>
       <IsolateAdminFromNewspaperTheme />
       <AdminGuard>
+        <StudioShellProvider>
         <MobileAdminProvider>
           <div className="admin-shell flex h-screen min-w-0 supports-[height:100dvh]:h-[100dvh] overflow-hidden bg-[rgb(var(--color-bg))]">
             <div className="hidden lg:block">
@@ -47,6 +50,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
             <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-hidden">
               <MobileAdminHeader />
+              {/* MEDYA STÜDYOSU V2: kaydırılan alanın üstünde, bayrak kapalıyken yok */}
+              <StudioTopBar />
               <AdminMain>{children}</AdminMain>
               <MobileAdminBottomNav />
               <MobileCreateSheet />
@@ -58,6 +63,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             </div>
           </div>
         </MobileAdminProvider>
+        </StudioShellProvider>
       </AdminGuard>
     </>
   )

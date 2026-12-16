@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import toast from 'react-hot-toast'
 import { Archive, Check, Loader2, Mic, Plus, RefreshCw, Sparkles, UserRound, Video } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { StudioLoadError } from '@/components/media-studio/shell/StudioStates'
 import { reelsCall } from '@/components/admin/social/reelsApi'
 import {
   CHARACTER_ROLE_LABEL,
@@ -34,6 +35,7 @@ export function CharacterStudio() {
   const [loading, setLoading] = useState(true)
   const [free, setFree] = useState<boolean | null>(null)
   const [sel, setSel] = useState<VideoCharacter | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [form, setForm] = useState<Form>(EMPTY)
   const [busy, setBusy] = useState<null | 'create' | 'gen' | 'approve' | 'save' | 'presenter'>(null)
   const [voices, setVoices] = useState<VoiceRow[]>([])
@@ -43,6 +45,7 @@ export function CharacterStudio() {
     setLoading(true)
     const r = await reelsCall<{ characters: VideoCharacter[]; free: boolean }>('GET', '/api/admin/characters?status=all')
     setLoading(false)
+    setLoadError(r.ok ? null : r.error)
     if (!r.ok) return toast.error(r.error)
     const live = r.data.characters.filter((c) => c.status !== 'arsiv')
     setList(live)
@@ -158,9 +161,11 @@ export function CharacterStudio() {
         ) : loading ? (
           <div className="flex items-center gap-2 py-10 text-sm text-[rgb(var(--color-muted))]"><Loader2 className="h-4 w-4 animate-spin" /> Yükleniyor…</div>
         ) : shown.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-[rgb(var(--color-border))] px-4 py-10 text-center text-sm text-[rgb(var(--color-muted))]">
-            {tab === 'onayli' ? 'Henüz onaylı karakter yok. Sağdan yeni karakter oluşturun.' : 'Taslak yok.'}
-          </p>
+          <StudioLoadError error={loadError} onRetry={() => void load()}>
+            <p className="rounded-xl border border-dashed border-[rgb(var(--color-border))] px-4 py-10 text-center text-sm text-[rgb(var(--color-muted))]">
+              {tab === 'onayli' ? 'Henüz onaylı karakter yok. Sağdan yeni karakter oluşturun.' : 'Taslak yok.'}
+            </p>
+          </StudioLoadError>
         ) : (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
             {shown.map((c) => (

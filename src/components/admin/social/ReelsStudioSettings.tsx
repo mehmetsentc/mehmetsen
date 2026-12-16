@@ -20,6 +20,7 @@ import { PersonaEditor, type PersonasView } from './ReelsStudio'
 import { reelsCall, type VoicesResponse } from './reelsApi'
 import { TtsUsageMeters } from './TtsUsageMeters'
 import { VoiceClonePanel } from './VoiceClonePanel'
+import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
 
 const SECTIONS = [
   { id: 'oneriler', label: 'Kategori önerileri', sub: 'Şablon, efekt, müzik, paylaşım türü', icon: LayoutTemplate },
@@ -33,6 +34,7 @@ const SECTIONS = [
 type SectionId = (typeof SECTIONS)[number]['id']
 
 export function ReelsStudioSettings() {
+  const { active: shell } = useStudioShell()
   const [section, setSection] = useState<SectionId>('sesler')
   const [voices, setVoices] = useState<VoicesResponse | null>(null)
   const [pv, setPv] = useState<PersonasView | null>(null)
@@ -72,7 +74,7 @@ export function ReelsStudioSettings() {
 
   return (
     <div className="space-y-4">
-      <header className="flex flex-wrap items-center gap-3">
+      <header className={shell ? 'hidden' : 'flex flex-wrap items-center gap-3'}>
         <a href="/admin/media-studio/reels" className="inline-flex items-center gap-1.5 text-sm font-bold text-red-700 hover:underline dark:text-red-300">
           <ArrowLeft className="h-4 w-4" /> Reels Stüdyosu
         </a>

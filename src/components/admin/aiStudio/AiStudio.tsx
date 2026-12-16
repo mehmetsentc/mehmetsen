@@ -11,6 +11,7 @@ import { Clapperboard, Cpu, Film, Image as ImageIcon, Languages, Loader2, Mic, M
 import Link from 'next/link'
 import { ReelsVideoPicker, type PickedVideo } from '@/components/admin/social/ReelsVideoPicker'
 import { cn } from '@/lib/utils'
+import { StudioLoadError } from '@/components/media-studio/shell/StudioStates'
 import { reelsCall } from '@/components/admin/social/reelsApi'
 import { chunkUpload } from './chunkUpload'
 import { SkecForm, SunumForm } from './PresentationForms'
@@ -109,6 +110,7 @@ function since(ts: number | null): string {
 
 export function AiStudio() {
   const [st, setSt] = useState<StateResp | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [tab, setTab] = useState<AiJobType>('avatar')
   const [text, setText] = useState('')
@@ -148,6 +150,7 @@ export function AiStudio() {
 
   const load = useCallback(async () => {
     const r = await reelsCall<StateResp>('GET', '/api/admin/ai-studio')
+    setLoadError(r.ok ? null : r.error)
     if (!r.ok) return toast.error(r.error)
     setSt(r.data)
     if (r.data.stopped) toast(`GPU kapatıldı: ${r.data.stopped}`)
@@ -161,6 +164,9 @@ export function AiStudio() {
       if (c) setPortrait({ path: c.path, preview: c.url })
       else if (av && r.data.avatars?.some((a) => a.id === av)) setPresetId(av)
       if (c || av) setTab('avatar')
+      // «+ Yeni İçerik»: ?tur=<iş türü> yalnız sekmeyi seçer, iş ya da GPU başlatmaz
+      const tur = TAB_ORDER.find((t) => t === q.get('tur'))
+      if (tur && !c && !av) setTab(tur)
     }
   }, [])
   const deepLinked = useRef(false)
@@ -330,7 +336,12 @@ export function AiStudio() {
   const usesSource = tab === 'v2v' || tab === 'kalite' || tab === 'ceviri'
   const usesImage = tab === 'avatar' || tab === 'video' || tab === 'film'
 
-  if (!st) return <div className={cn(card, 'flex items-center gap-2')}><Loader2 className="h-4 w-4 animate-spin" /> Yükleniyor…</div>
+  if (!st)
+    return (
+      <StudioLoadError error={loadError} onRetry={() => void load()}>
+        <div className={cn(card, 'flex items-center gap-2')}><Loader2 className="h-4 w-4 animate-spin" /> Yükleniyor…</div>
+      </StudioLoadError>
+    )
 
   return (
     <div className="space-y-4">

@@ -6,6 +6,7 @@ import { ArrowLeft, Bell, Search } from 'lucide-react'
 import { useCmsAuth } from '@/hooks/useCmsAuth'
 import { AdminThemeToggle } from '@/components/admin/AdminThemeToggle'
 import { useMobileAdmin } from './MobileAdminContext'
+import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
 import { cn } from '@/lib/utils'
 
 /** Primary bottom-nav roots — brand chrome, no back. */
@@ -69,10 +70,11 @@ export function MobileAdminHeader() {
   const { hideChrome, pendingBadge, openSearch, openNotif } = useMobileAdmin()
   const pathname = usePathname()
   const router = useRouter()
+  const { active: studio, location } = useStudioShell()
 
   if (hideChrome) return null
 
-  const nested = resolveNestedMeta(pathname)
+  const nested = studio && location ? { title: location.title, backHref: '/admin/video' } : resolveNestedMeta(pathname)
   const initial =
     user?.displayName?.[0]?.toUpperCase() ?? user?.email?.[0]?.toUpperCase() ?? 'N'
 
@@ -102,7 +104,7 @@ export function MobileAdminHeader() {
               <p className="truncate text-[15px] font-bold leading-tight tracking-tight text-[rgb(var(--color-text))]">
                 {nested.title}
               </p>
-              <p className="truncate text-[11px] text-[rgb(var(--color-muted))]">Menü</p>
+              <p className="truncate text-[11px] text-[rgb(var(--color-muted))]">{studio ? 'Medya Stüdyosu' : 'Menü'}</p>
             </div>
           </>
         ) : (

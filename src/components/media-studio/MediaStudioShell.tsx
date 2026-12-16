@@ -13,6 +13,8 @@ import { cn } from '@/lib/utils'
 import { focusRing } from './styles'
 import { useStudioActions } from './studioActions'
 import { useStudioLinks } from './studioLinks'
+import { useStudioShell } from './shell/StudioShellContext'
+import { STUDIO_CONTENT } from './shell/layout'
 
 const SUB_ICON: Record<string, LucideIcon> = {
   '/admin/media-studio': Plus,
@@ -38,6 +40,7 @@ export function MediaStudioShell({
   const router = useRouter()
   const links = useStudioLinks()
   const actions = useStudioActions()
+  const { active: shell } = useStudioShell()
   const session = useStudio()
   const quota = sessionSummary(session).quota
   const [query, setQuery] = useState('')
@@ -59,9 +62,10 @@ export function MediaStudioShell({
         subtitle={isSettings ? 'Ses, müzik ve sunucu varsayılanları' : isReels ? 'Haberden hızlı dikey video' : 'Linkten medya indirin, kütüphanede saklayın'}
       />
       {!isReels ? (
-        <div className="px-4 pt-4 sm:px-6 lg:px-8">
-          <div className="mx-auto flex w-full max-w-[1480px] flex-wrap items-center justify-between gap-3">
-            <div className="flex gap-1 overflow-x-auto rounded-xl bg-[rgb(var(--color-surface))] p-1" aria-label="İçe aktarma">
+        <div className={shell ? undefined : 'px-4 pt-4 sm:px-6 lg:px-8'}>
+          <div className={cn('flex flex-wrap items-center gap-3', shell ? cn(STUDIO_CONTENT, 'justify-end pb-0 sm:pb-0 md:pb-0') : 'mx-auto w-full max-w-[1480px] justify-between')}>
+            {/* V2 kabuğunda alt sayfalar bağlam satırındadır */}
+            <div className={cn('gap-1 overflow-x-auto rounded-xl bg-[rgb(var(--color-surface))] p-1', shell ? 'hidden' : 'flex')} aria-label="İçe aktarma">
               {IMPORT_NAV.map((item) => {
                 const active = isStudioNavActive(pathname, item.href, item.exact)
                 const Icon = SUB_ICON[item.href] ?? Plus
@@ -121,7 +125,7 @@ export function MediaStudioShell({
           </div>
         </div>
       ) : null}
-      <div className={cn('mx-auto w-full min-w-0 max-w-[1480px] px-4 sm:px-6 lg:px-8', isReels ? 'py-4' : 'py-6')}>{children}</div>
+      <div className={shell ? STUDIO_CONTENT : cn('mx-auto w-full min-w-0 max-w-[1480px] px-4 sm:px-6 lg:px-8', isReels ? 'py-4' : 'py-6')}>{children}</div>
     </div>
   )
 }

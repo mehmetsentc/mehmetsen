@@ -1,1 +1,1 @@
-export { default } from '@/components/layout/RootRouteLoading'
+export { AdminRouteLoading as default } from '@/components/media-studio/shell/StudioStates'

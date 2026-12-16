@@ -11,6 +11,8 @@ import Link from 'next/link'
 import { Calendar, ImageIcon, LayoutTemplate, Loader2, Search, Star, Video } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { cn } from '@/lib/utils'
+import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
+import { StudioLoadError } from '@/components/media-studio/shell/StudioStates'
 import { reelsCall } from '@/components/admin/social/reelsApi'
 import { NewsCardPanel } from '@/components/admin/news/NewsCardPanel'
 import { NEWS_CARD_INFO, NEWS_CARD_TEMPLATES } from '@/lib/newsCards/newsCardModel'
@@ -36,9 +38,11 @@ function ago(ts: number | null): string {
 }
 
 export function CardStudio() {
+  const { active: shell } = useStudioShell()
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
   const [items, setItems] = useState<Item[] | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [next, setNext] = useState<number | null>(null)
   const [more, setMore] = useState(false)
   const [open, setOpen] = useState<string | null>(null)
@@ -54,6 +58,7 @@ export function CardStudio() {
     const r = await reelsCall<{ items: Item[]; nextBefore: number | null }>('GET', `/api/admin/social/reels/news?${p}`)
     if (my !== seq.current) return
     setMore(false)
+    setLoadError(r.ok || append ? null : r.error)
     if (!r.ok) {
       toast.error(r.error)
       if (!append) setItems([])
@@ -69,7 +74,7 @@ export function CardStudio() {
   }, [load, q])
 
   return (
-    <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-6">
+    <div className={cn('mx-auto flex w-full flex-col gap-6', !shell && 'max-w-[1400px]')}>
       {/* ŞABLON GALERİSİ */}
       <section className="flex flex-col gap-3">
         <div className="flex flex-wrap items-end justify-between gap-2">
@@ -117,7 +122,9 @@ export function CardStudio() {
         {items === null ? (
           <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{[0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="h-[76px] animate-pulse rounded-lg bg-[rgb(var(--color-surface))]" />)}</div>
         ) : !items.length ? (
-          <p className={cn('rounded-lg border border-dashed border-[rgb(var(--color-border))] p-8 text-center text-sm', muted)}>Eşleşen haber yok.</p>
+          <StudioLoadError error={loadError} onRetry={() => void load(false)}>
+            <p className={cn('rounded-lg border border-dashed border-[rgb(var(--color-border))] p-8 text-center text-sm', muted)}>Eşleşen haber yok.</p>
+          </StudioLoadError>
         ) : (
           <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
             {items.map((n) => (

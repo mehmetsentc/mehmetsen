@@ -6,7 +6,7 @@
  * KURGU: ana sayfa CapCut düzeninde (KurguHome); kurgu projeleri KurguEditor’da (?e=<id>).
  * Eski Video Merkezi ana sayfası ?eski=1, eski kes/böl ?start=cut.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLiveSearch } from '@/hooks/useLiveSearch'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -21,6 +21,8 @@ import { KurguEditor, KURGU_API, type NewEditDraft } from './KurguEditor'
 import { KurguHome } from './KurguHome'
 import { ScoreStudio } from './ScoreStudio'
 import { CMSHeader } from '@/components/admin/CMSHeader'
+import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
+import { centerTarget } from '@/media-studio/studioNav'
 import type { EditProject } from '@/lib/edit/editProject'
 import { renderKeyFor, STORY_STYLES, STYLE_THEME, TARGET_MINUTES, type StoryFormat, type StoryProject, type StoryStyle, type TargetMin } from '@/lib/story/storyProject'
 
@@ -82,6 +84,45 @@ export function VideoCenter() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // MEDYA STÜDYOSU V2: menü, geri/ileri ve kart tıklamaları adresi değiştirir; ekran adresi izler.
+  // İlk açılış yukarıdaki etkinin işidir. Kabuk kapalıyken bu bölüm çalışmaz.
+  const { active: shell } = useStudioShell()
+  const search = params.toString()
+  const seenSearch = useRef(search)
+  /** Editörden çıkınca geldiği bölüme (Projelerim / Şablonlar / Genel Bakış) döner. */
+  const returnTo = useRef('/admin/video')
+  useEffect(() => {
+    if (!shell || seenSearch.current === search) return
+    seenSearch.current = search
+    const t = centerTarget(search)
+    if (t.kind === 'edit') {
+      setEditor(null)
+      setKurgu((k) => (k?.id === t.id ? k : { id: t.id }))
+      return
+    }
+    if (t.kind === 'story') {
+      setKurgu(null)
+      setEditor((c) => (c?.kind === 'project' && c.id === t.id ? c : { kind: 'project', id: t.id }))
+      return
+    }
+    setEditor(null)
+    setEditNews(null)
+    returnTo.current = '/admin/video'
+    // «create»: boş taslağı KurguHome açar; burada yalnız ana ekrana dönülür
+    if (t.kind !== 'create') setKurgu(null)
+    if (t.kind === 'start') {
+      setPresetNews(t.news)
+      setSrc(t.src)
+    }
+    setView(t.kind === 'start' ? 'start' : t.kind === 'view' ? t.view : 'hub')
+  }, [shell, search])
+  const openAt = (query: string) => {
+    const tab = new URLSearchParams(window.location.search).get('sekme')
+    returnTo.current = tab ? `/admin/video?sekme=${tab}` : '/admin/video'
+    router.push(`/admin/video?${query}`)
+  }
+  const home = () => (shell ? router.push('/admin/video') : setView('hub'))
+
   const [projects, setProjects] = useState<StoryProject[] | null>(null)
   const load = useCallback(async () => {
     const r = await reelsCall<{ projects: StoryProject[] }>('GET', API)
@@ -95,20 +136,20 @@ export function VideoCenter() {
   const exitEditor = () => {
     setEditor(null)
     setView('hub')
-    router.replace('/admin/video')
+    router.replace(returnTo.current)
   }
 
-  if (kurgu) return <KurguEditor key={kurgu.id} projectId={kurgu.id} initialMedia={kurgu.media} isNew={kurgu.isNew} onCreated={() => router.replace(`/admin/video?e=${kurgu.id}`)} onExit={() => (setKurgu(null), setView('hub'), router.replace('/admin/video'))} />
+  if (kurgu) return <KurguEditor key={kurgu.id} projectId={kurgu.id} initialMedia={kurgu.media} isNew={kurgu.isNew} onCreated={() => router.replace(`/admin/video?e=${kurgu.id}`)} onExit={() => (setKurgu(null), setView('hub'), router.replace(returnTo.current))} />
   if (editor) return <VideoEditor start={editor} onExit={exitEditor} />
-  if (view === 'skor') return <ScoreStudio onBack={() => setView('hub')} />
-  if (view === 'cut') return <VideoCutHome initialNewsId={editNews} onBack={() => (setEditNews(null), setView('hub'))} />
+  if (view === 'skor') return <ScoreStudio onBack={home} />
+  if (view === 'cut') return <VideoCutHome initialNewsId={editNews} onBack={() => (setEditNews(null), home())} />
   if (view === 'upload' || view === 'digest')
     return (
       <div className="p-3 lg:p-4">
-        <ReelsStudio key={view} lockedMode={view} onBack={() => setView('hub')} />
+        <ReelsStudio key={view} lockedMode={view} onBack={home} />
       </div>
     )
-  if (view === 'start') return <StartView src={src} setSrc={setSrc} presetNews={presetNews} onBack={() => setView('hub')} onGo={(s) => setEditor(s)} onUpload={() => setView('upload')} />
+  if (view === 'start') return <StartView src={src} setSrc={setSrc} presetNews={presetNews} onBack={home} onGo={(s) => setEditor(s)} onUpload={() => (shell ? router.push('/admin/video?start=upload') : setView('upload'))} />
   if (!legacyHub)
     return (
       <>
@@ -116,10 +157,12 @@ export function VideoCenter() {
         <KurguHome
         onOpenEdit={(id, opts) => {
           setKurgu({ id, media: opts?.media, isNew: opts?.isNew })
-          if (!opts?.isNew) router.replace(`/admin/video?e=${id}`)
+          if (opts?.isNew) returnTo.current = '/admin/video'
+          else if (shell) openAt(`e=${encodeURIComponent(id)}`)
+          else router.replace(`/admin/video?e=${id}`)
         }}
-        onOpenStory={(id) => setEditor({ kind: 'project', id })}
-          onStart={(s) => (s === 'digest' || s === 'skor' ? setView(s) : (setSrc(s), setView('start')))}
+        onOpenStory={(id) => (setEditor({ kind: 'project', id }), shell && openAt(`p=${encodeURIComponent(id)}`))}
+          onStart={(s) => (shell ? router.push(`/admin/video?start=${s}`) : s === 'digest' || s === 'skor' ? setView(s) : (setSrc(s), setView('start')))}
         />
       </>
     )

@@ -18,3 +18,12 @@ export function isMediaStudioEnabled(): boolean {
   if (env !== null) return env
   return isCmsFeatureEnabled('mediaStudioEnabled')
 }
+
+/**
+ * MEDIA_STUDIO_V2_SHELL_ENABLED — ortak stüdyo kabuğu (FAZ 01). Varsayılan KAPALI.
+ * Kabuk tarayıcıda çalışır; değer derleme sırasında gömülür. Bu yüzden ad NEXT_PUBLIC_ ile başlar:
+ * ön eksiz değişken yalnız sunucuda görünür, etkisi yoktur.
+ */
+export function isStudioV2ShellEnabled(): boolean {
+  return parseTriState(process.env.NEXT_PUBLIC_MEDIA_STUDIO_V2_SHELL_ENABLED) === true
+}

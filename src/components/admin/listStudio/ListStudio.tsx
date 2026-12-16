@@ -11,6 +11,7 @@ import { ArrowDown, ArrowLeft, ArrowUp, CalendarDays, Check, Link2, ClipboardPas
 import toast from 'react-hot-toast'
 import { getDownloadURL, ref as storageRef, uploadBytesResumable } from 'firebase/storage'
 import { cn } from '@/lib/utils'
+import { StudioLoadError } from '@/components/media-studio/shell/StudioStates'
 import { auth } from '@/lib/firebase/auth'
 import { storage } from '@/lib/firebase/storage'
 import { runReelJob } from '@/components/admin/social/reelsApi'
@@ -142,6 +143,7 @@ async function uploadAudio(file: File, listId: string, onPct: (n: number) => voi
 // ── ana ekran ────────────────────────────────────────────────────────────────
 export function ListStudio({ studio = 'muzik' }: { studio?: Studio }) {
   const [lists, setLists] = useState<ListProject[] | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
   const types = typesOf(studio)
   const [type, setType] = useState<ListType>(types[0]!)
@@ -150,6 +152,7 @@ export function ListStudio({ studio = 'muzik' }: { studio?: Studio }) {
 
   const load = useCallback(async () => {
     const r = await call<{ lists: ListProject[] }>('GET', `${API}?studio=${studio}`)
+    setLoadError(r.ok ? null : r.error)
     if (r.ok) setLists(r.data.lists)
     else toast.error(r.error)
   }, [studio])
@@ -202,7 +205,9 @@ export function ListStudio({ studio = 'muzik' }: { studio?: Studio }) {
         <section className="space-y-3">
           <h2 className="text-base font-extrabold">Etkinlik videoları</h2>
           {!lists ? (
-            <Loader2 className="h-5 w-5 animate-spin" />
+            <StudioLoadError error={loadError} onRetry={() => void load()}>
+              <Loader2 className="h-5 w-5 animate-spin" />
+            </StudioLoadError>
           ) : !lists.length ? (
             <p className="text-sm text-[rgb(var(--color-muted))]">Henüz etkinlik videosu yok.</p>
           ) : (
@@ -277,7 +282,9 @@ export function ListStudio({ studio = 'muzik' }: { studio?: Studio }) {
       <section className="space-y-3">
         <h2 className="text-base font-extrabold">{studio === 'teknoloji' ? 'Projeler' : 'Listeler'}</h2>
         {!lists ? (
-          <Loader2 className="h-5 w-5 animate-spin" />
+          <StudioLoadError error={loadError} onRetry={() => void load()}>
+            <Loader2 className="h-5 w-5 animate-spin" />
+          </StudioLoadError>
         ) : !lists.length ? (
           <p className="text-sm text-[rgb(var(--color-muted))]">Henüz liste yok.</p>
         ) : (

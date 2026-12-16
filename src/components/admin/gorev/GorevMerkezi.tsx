@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { AlertTriangle, ArrowUpRight, Check, CheckCheck, ChevronDown, Clapperboard, Cpu, Loader2, Minus, PenLine, Play, RefreshCw, Send, SlidersHorizontal, X, type LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { StudioLoadError } from '@/components/media-studio/shell/StudioStates'
 import { reelsCall } from '@/components/admin/social/reelsApi'
 import { overallProgress, type JobStep } from '@/lib/jobs/jobSteps'
 import type { GorevTask } from '@/lib/jobs/gorevTypes'
@@ -495,7 +496,11 @@ export function GorevMerkezi() {
         )}
       </div>
 
-      {err && <p className="rounded-lg bg-red-500/10 p-2.5 text-sm text-red-600">{err}</p>}
+      {err && (
+        <StudioLoadError error={err} onRetry={() => void load()}>
+          <p className="rounded-lg bg-red-500/10 p-2.5 text-sm text-red-600">{err}</p>
+        </StudioLoadError>
+      )}
       {tasks === null && !err && (
         <p className="flex items-center gap-2 text-sm text-[rgb(var(--color-muted))]">
           <Loader2 className="h-4 w-4 animate-spin" /> Görevler yükleniyor…

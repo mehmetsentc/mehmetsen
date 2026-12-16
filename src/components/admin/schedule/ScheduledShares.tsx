@@ -9,6 +9,8 @@ import Link from 'next/link'
 import toast from 'react-hot-toast'
 import { CalendarClock, CheckCircle2, Clock, Loader2, RefreshCw, Search, XCircle } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
+import { StudioLoadError } from '@/components/media-studio/shell/StudioStates'
 import { reelsCall } from '@/components/admin/social/reelsApi'
 import { MODE_LABEL, epochToIstanbul, formatIstanbul, istanbulToEpoch, scheduleProblem, type ScheduledMode } from '@/lib/social/scheduledShareModel'
 
@@ -30,7 +32,9 @@ const dayLabel = (ms: number) => new Intl.DateTimeFormat('tr-TR', { timeZone: 'E
 const timeLabel = (ms: number) => epochToIstanbul(ms).time
 
 export function ScheduledShares() {
+  const { active: shell } = useStudioShell()
   const [items, setItems] = useState<Item[] | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [tab, setTab] = useState<'bekleyen' | 'gecmis'>('bekleyen')
   const [q, setQ] = useState('')
   const [edit, setEdit] = useState<{ id: string; date: string; time: string } | null>(null)
@@ -39,6 +43,7 @@ export function ScheduledShares() {
 
   const load = useCallback(async () => {
     const r = await reelsCall<{ items: Item[] }>('GET', API)
+    setLoadError(r.ok ? null : r.error)
     if (!r.ok) return (toast.error(r.error), setItems([]))
     setItems(r.data.items)
   }, [])
@@ -85,7 +90,7 @@ export function ScheduledShares() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-4">
+    <div className={cn('mx-auto flex w-full flex-col gap-4', !shell && 'max-w-[1100px]')}>
       <div className="flex flex-wrap items-center gap-2">
         <div className="inline-flex rounded-lg border border-[rgb(var(--color-border))] p-0.5" role="tablist">
           {([['bekleyen', `Bekleyen (${waiting})`], ['gecmis', 'Geçmiş']] as const).map(([k, l]) => (
@@ -105,10 +110,12 @@ export function ScheduledShares() {
       {items === null ? (
         <div className="flex justify-center p-10"><Loader2 className="h-6 w-6 animate-spin" /></div>
       ) : !list.length ? (
+        <StudioLoadError error={loadError} onRetry={() => void load()}>
         <div className="rounded-xl border border-dashed border-[rgb(var(--color-border))] p-10 text-center">
           <CalendarClock className={cn('mx-auto mb-2 h-8 w-8', muted)} />
           <p className={cn('text-sm', muted)}>{tab === 'bekleyen' ? 'Bekleyen planlı paylaşım yok.' : 'Son 14 günde sonuçlanan plan yok.'}</p>
         </div>
+        </StudioLoadError>
       ) : (
         days.map(([k, rows]) => (
           <section key={k} className="flex flex-col gap-2">
