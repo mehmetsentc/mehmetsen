@@ -1,6 +1,6 @@
 import type { AiEditorDocument, AiPersonaType } from '@/types/aiEditor'
 import { getAiEditorById, listAiEditors } from './aiEditorService'
-import { hintCategoryFromText } from './categoryHint'
+import { hintForEditorRouting } from './categoryHint'
 import { normalizeCitySlug } from '@/constants/cities'
 import { slugifyCity } from '@/lib/location'
 import { isYerelCategoryTree, isKibrisCategoryTree } from '@/constants/config'
@@ -220,10 +220,10 @@ export function pickAiEditorFromList(
   editors: AiEditorDocument[],
   input: EditorRouteInput
 ): AiEditorDocument | null {
-  const assignable = filterEditorsForCurrentHierarchy(
+  const allAssignable = filterEditorsForCurrentHierarchy(
     editors.filter((e) => e.status === 'active' && isAssignableNewsEditor(e))
   )
-  if (assignable.length === 0) return null
+  if (allAssignable.length === 0) return null
 
   if (input.preferredAiEditorId) {
     const forced = editors.find((e) => e.id === input.preferredAiEditorId && e.status === 'active')
@@ -233,9 +233,9 @@ export function pickAiEditorFromList(
   let categoryId = (input.categoryId || '').trim()
   const hint =
     !categoryId && input.text
-      ? hintCategoryFromText(input.text)
+      ? hintForEditorRouting(input.text)
       : input.text
-        ? hintCategoryFromText(input.text)
+        ? hintForEditorRouting(input.text)
         : null
 
   if (!categoryId && hint) categoryId = hint.categoryId
@@ -261,6 +261,14 @@ export function pickAiEditorFromList(
   )
     .trim()
     .toLowerCase()
+
+  // İlçe masası yalnız haberde kendi ilçesi geçiyorsa aday olur; ilçesi bilinmeyen
+  // Rize haberi Hemşin editörüne değil, il masasına gider.
+  const assignable = allAssignable.filter((e) => {
+    if (inferEditorLayer(e) !== 'district') return true
+    const own = (e.districtSlug || e.slug.split('-')[2] || '').toLowerCase()
+    return Boolean(district) && own === district
+  })
 
   // SCALE P1.1: ilçe → il zinciri. Flag default false — existing city desks unchanged.
   if (isExpandedEditorHierarchyEnabled() && city && district) {
@@ -418,7 +426,7 @@ export function routeEditorialFromList(
   editors: AiEditorDocument[],
   input: EditorRouteInput
 ): EditorialRouteResult {
-  const hint = input.text ? hintCategoryFromText(input.text) : null
+  const hint = input.text ? hintForEditorRouting(input.text) : null
   const categoryId = (input.categoryId || hint?.categoryId || '').trim() || null
   const cityRaw = input.citySlug || hint?.citySlug
   const citySlug = cityRaw

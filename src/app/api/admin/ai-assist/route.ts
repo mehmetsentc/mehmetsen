@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server'
 import { runWithAiUsageContext } from '@/lib/ai/usage/context'
 import { verifyCmsToken } from '@/lib/cmsAuthServer'
+import { getCityCategoryName } from '@/constants/cities'
+import { stripLeadingCity } from '@/lib/ai/editorial/cityDesk'
 import { buildBodyBlocksFromAi } from '@/lib/articleBlocksFromAi'
 import { articleBlocksToPlainText } from '@/lib/articleBlocks'
 import { generateImageAnalysis, type ImageAnalysis } from '@/lib/ai/imageSeo'
@@ -451,6 +453,7 @@ export async function POST(request: Request) {
       suggestedCountrySlug?: string | null
     } | null = null
     let systemPrompt = SYSTEM_PROMPTS[mode]
+    let deskCityName = ''
     // haber gövdesi yazan modlar: metin sesli de okunur (Sesli Dinle, Reels)
     if (mode === 'create' || mode === 'rewrite') systemPrompt = `${systemPrompt}\n\n${ARTICLE_EAR_RULES}`
 
@@ -479,6 +482,7 @@ export async function POST(request: Request) {
       if (!editor || editor.status === 'archived') {
         return NextResponse.json({ error: 'Geçersiz veya arşivlenmiş AI editör' }, { status: 400 })
       }
+      deskCityName = editor.citySlug ? getCityCategoryName(editor.citySlug) : ''
       const task: AiPromptType =
         articleFormat === 'column'
           ? 'column'
@@ -664,11 +668,13 @@ export async function POST(request: Request) {
 
     if (mode === 'create' || mode === 'rewrite' || mode === 'publish-ready') {
       // Ölüm dili: başlık, spot ve özette "öldü" → "hayatını kaybetti" (gövde talimatla)
-      const title = neutralNewsLine(stripAiHtmlLeak(String(parsed.title ?? '')))
+      // İl masası: otomatik akıştaki gibi başlık ve spot «Rize'de …» diye başlamaz
+      const withoutCity = (line: string) => (deskCityName ? stripLeadingCity(line, deskCityName) : line)
+      const title = withoutCity(neutralNewsLine(stripAiHtmlLeak(String(parsed.title ?? ''))))
       const rawContent = stripAiHtmlLeak(String(parsed.content ?? ''))
       const opinionFormat = articleFormat === 'column' || articleFormat === 'analysis'
       const content = opinionFormat ? rawContent : stripEditorialSection(rawContent)
-      const spot = neutralNewsLine(stripAiHtmlLeak(String(parsed.spot ?? '')))
+      const spot = withoutCity(neutralNewsLine(stripAiHtmlLeak(String(parsed.spot ?? ''))))
       const summary = neutralNewsLine(stripAiHtmlLeak(String(parsed.summary ?? '')))
       const requestedOrder = Array.isArray(parsed.imageOrder)
         ? parsed.imageOrder.map(String).filter((url) => requestedUrls.includes(url))

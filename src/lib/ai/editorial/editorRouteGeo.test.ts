@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { pickAiEditorFromList } from '@/lib/ai/editorial/editorRouter'
+import { pickAiEditorFromList, routeEditorialFromList } from '@/lib/ai/editorial/editorRouter'
+import { hintCategoryFromText, hintForEditorRouting } from '@/lib/ai/editorial/categoryHint'
 import { editorRouteGeoFromResolved } from '@/lib/ai/editorial/editorRouteGeo'
 import {
   DEFAULT_AI_CAPABILITIES,
@@ -209,5 +210,56 @@ describe('pickAiEditorFromList geo precedence', () => {
       }),
     ]
     expect(pickAiEditorFromList(editors, { categoryId: 'asayis' })?.slug).toBe('arda-sahin')
+  })
+})
+
+describe('ilçe masası yalnız kendi ilçesinin haberini alır', () => {
+  const OLD = process.env.EXPANDED_EDITOR_HIERARCHY_ENABLED
+  afterEach(() => {
+    if (OLD === undefined) delete process.env.EXPANDED_EDITOR_HIERARCHY_ENABLED
+    else process.env.EXPANDED_EDITOR_HIERARCHY_ENABLED = OLD
+  })
+  const hemsin = desk({ id: 'h', slug: 'ilce-rize-hemsin', name: 'Hemşin', citySlug: 'rize', districtSlug: 'hemsin', categoryIds: ['yerel-haber'] })
+  const rize = desk({ id: 'r', slug: 'yerel-rize', name: 'Rize', citySlug: 'rize', categoryIds: ['yerel-haber'] })
+  const list = [hemsin, rize]
+
+  it('ilçe yoksa ya da başka ilçeyse il masası, kendi ilçesiyse ilçe masası', () => {
+    process.env.EXPANDED_EDITOR_HIERARCHY_ENABLED = 'true'
+    const pick = (districtSlug?: string) =>
+      pickAiEditorFromList(list, { citySlug: 'rize', categoryId: 'yerel-haber', districtSlug })?.slug
+    expect(pick()).toBe('yerel-rize')
+    expect(pick('ardesen')).toBe('yerel-rize')
+    expect(pick('hemsin')).toBe('ilce-rize-hemsin')
+  })
+})
+
+describe('konu kelimeleri doğru masayı bulur', () => {
+  const health =
+    'Uzmanı uyardı: Kış aylarında D vitamini eksikliğine dikkat. İç hastalıkları uzmanı Dr. Selma Denemeci, kan tahlili yapılmadan takviye kullanılmamasını önerdi.'
+
+  it.each([
+    [health, 'saglik'],
+    ['Çiftçiler hasat için tarlaya indi, rekolte beklentisi düştü', 'tarim'],
+    ['Öğretmen ve öğrenci sayısı açıklandı, yeni müfredat başlıyor', 'egitim'],
+    ['Ressamın yeni sergisi müze salonunda açıldı', 'kultur'],
+  ])('%s', (text, expected) => {
+    expect(hintForEditorRouting(text)?.categoryId).toBe(expected)
+  })
+
+  it('sağlık haberi Genel Yayın yerine sağlık editörüne gider', () => {
+    const list = [
+      desk({ id: 's', slug: 'selin-aras', name: 'Selin', personaType: 'senior_editor' }),
+      desk({ id: 'i', slug: 'ipek-demir', name: 'İpek', personaType: 'desk_editor', categoryIds: ['saglik'] }),
+    ]
+    expect(routeEditorialFromList(list, { text: health }).editor?.slug).toBe('ipek-demir')
+  })
+
+  it('tek zayıf kelime ya da benzer yazılış konu belirlemez', () => {
+    expect(hintForEditorRouting('Nisan ayında masanın altında bulunan not herkesi şaşırttı')).toBeNull()
+    expect(hintForEditorRouting('Yeni vitamin deneyimi üzerine kısa bir duyuru yapıldı')).toBeNull()
+  })
+
+  it('haber toplayıcının kullandığı tahmin değişmez', () => {
+    expect(hintCategoryFromText(health)).toBeNull()
   })
 })

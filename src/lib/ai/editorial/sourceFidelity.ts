@@ -16,7 +16,7 @@ export const SOURCE_FIDELITY_RULES = `KAYNAĞA SADAKAT (yukarıdaki uzunluk, ara
 - OLMAYAN SÜREÇ EKLEME: kaynakta geçmeyen soruşturma, dava, gözaltı, önlem, tartışma ya da "yeniden gündemde" iddiası yazma. Kurumun rolünü büyütme: kaynak "ölüm nedeninin belirlenmesi için" diyorsa "hukuki boyut açısından belirleyici olacak" deme.
 - TARİH: kaynağın yayın tarihini olayın ya da ölümün tarihi gibi yazma. Olay tarihi yazmıyorsa "10 gün önce" gibi kaynaktaki ifadeyi kullan.
 - GENEL BİLGİ YOK: "bölgede yoğun kullanılan güzergâh" gibi kaynakta olmayan niteleme ekleme.
-- TEKRAR YOK: her olgu bir kez yazılır (yaş, yaralı sayısı, tedavi süresi, hastane adı). Aynı bilgiyi başka cümleyle yeniden anlatma.
+- TEKRAR YOK: her olgu bir kez yazılır (yaş, yaralı sayısı, tedavi süresi, hastane adı). Aynı bilgiyi başka cümleyle yeniden anlatma. İlk paragrafta verdiğin sonucu (hayatını kaybetti, tutuklandı, karar çıktı) oluş sırasını anlatırken sonda yeniden haber verme.
 - ANLATILAN ŞEYİ İNKÂR ETME: olayın oluş şekli kaynakta yazıyorsa ("kamyona arkadan çarptı") ayrıca "oluş şekli bilinmiyor" yazma.
 - ÖLÜM, KAZA, YARALANMA, SUÇ haberinde acılı aileye saygılı, yalın haber dili kullan; "neyi gösteriyor", "yeniden gündemde" türü başlık ve cümle kurma.
 - Göndermeden önce denetle: metindeki her cümlenin dayanağını kaynakta göster. Gösteremediğin cümleyi sil. Kaynaktaki her önemli olgunun (kim, yaş, il, ilçe, ne oldu, sonuç, kurum) metinde olduğunu doğrula.`

@@ -277,3 +277,62 @@ export function hintCategoryFromText(raw: string): CategoryHint | null {
 
   return null
 }
+
+/**
+ * Konu kelimeleri (köken, Türkçe harfsiz). Tek başına zayıf işaretlerdir: en az iki ayrı
+ * kelime aranır. Yalnız editör seçiminde kullanılır; haber toplayıcı eski kuralla çalışır.
+ */
+const TOPIC_WORDS: Record<string, string[]> = {
+  saglik: ['vitamin', 'doktor', 'dr', 'hekim', 'hastalig', 'hastalik', 'hastalar', 'tahlil', 'takviye', 'belirtiler', 'ilac', 'diyabet', 'tansiyon', 'kalp kriz', 'bagisiklik', 'grip', 'virus', 'beslenme', 'ameliyat', 'klinik', 'teshis', 'eczane', 'poliklinik', 'bobrek'],
+  magazin: ['oyuncu', 'sarkici', 'evlilig', 'evlilik', 'evleni', 'bosan', 'sevgili', 'gala', 'galasi', 'nisanlan', 'dugun', 'unlu isim', 'album'],
+  kultur: ['sergi', 'tiyatro', 'muze', 'konser', 'festival', 'sanatci', 'romani', 'yazari', 'yonetmen', 'opera', 'kitap', 'sinema', 'heykel', 'ressam'],
+  gastronomi: ['tarif', 'malzeme', 'pisir', 'yemek', 'mutfak', 'sef', 'lezzet', 'firin', 'corba', 'tatli', 'hamur'],
+  tarim: ['ciftci', 'hasat', 'tarla', 'bugday', 'gubre', 'tarim', 'uretici', 'hayvancilik', 'findik', 'sulama', 'rekolte', 'besici', 'zeytin'],
+  ekonomi: ['zam', 'ihracat', 'ithalat', 'asgari ucret', 'vergi', 'emekli', 'maas', 'piyasa', 'gram altin', 'altin fiyat', 'sirket', 'yatirim', 'milyar', 'butce', 'kredi', 'bankalar'],
+  egitim: ['ogrenci', 'ogretmen', 'sinav', 'sinif', 'mufredat', 'burs', 'ders', 'okullar', 'mezun', 'rektor'],
+  teknoloji: ['yazilim', 'siber', 'internet', 'telefon', 'guncelleme', 'robot', 'islemci', 'dijital', 'veri merkezi'],
+  bilim: ['arastirmacilar', 'bilim', 'gezegen', 'teleskop', 'deneyler', 'fosil', 'laboratuvar', 'uydu', 'kesfe', 'genetik'],
+  otomobil: ['otomobil', 'suv', 'sedan', 'beygir', 'menzil', 'sarj', 'motorlu', 'hibrit', 'sanziman'],
+  siyaset: ['genel baskan', 'meclis', 'milletvek', 'bakan', 'muhalefet', 'iktidar', 'kanun teklifi', 'parti', 'grup toplanti', 'anayasa'],
+  spor: ['gol', 'teknik direktor', 'lig', 'sampiyon', 'takim', 'antrenman', 'hakem', 'formasi', 'turnuva', 'sporcu', 'madalya', 'rakib'],
+  meteoroloji: ['hava durumu', 'sicaklik', 'yagis', 'ruzgar', 'saganak', 'meteoroloji', 'firtina', 'sis', 'buzlanma'],
+  turizm: ['turist', 'plaj', 'ziyaretci', 'rezervasyon', 'konaklama', 'kruvaziyer', 'tatilci', 'turizmci'],
+  'din-inanc': ['diyanet', 'namaz', 'ramazan', 'camii', 'hutbe', 'kandil', 'iftar', 'umre', 'muftu'],
+  asayis: ['gozalti', 'tutuklan', 'supheli', 'polis', 'cinayet', 'hirsiz', 'uyusturucu', 'operasyon', 'dolandir', 'bicak', 'silahli'],
+}
+
+/** Kısa kökler yalnız tam kelime olarak sayılır («sef» → «sefer» değil). */
+const WHOLE_WORD_MAX = 4
+
+function topicFromWords(raw: string): { categoryId: string; score: number } | null {
+  const text = normalizeTr(raw).replace(/i\u0307/g, 'i')
+  const ranked = Object.entries(TOPIC_WORDS)
+    .map(([categoryId, words]) => ({
+      categoryId,
+      score: words.filter((w) => new RegExp(`\\b${w}${w.length <= WHOLE_WORD_MAX ? '\\b' : ''}`).test(text)).length,
+    }))
+    .sort((a, b) => b.score - a.score)
+  const [first, second] = ranked
+  // Eşitlikte tahmin yürütülmez: Genel Yayın karar verir
+  if (!first || first.score < 2 || first.score === second?.score) return null
+  return first
+}
+
+/**
+ * Editör seçimi için konu tahmini: önce güçlü kurallar, sonuç yoksa konu kelimeleri.
+ * Yalnız konumu bilinen haber, ancak her zaman ulusal olan bir konuda (sağlık, magazin…)
+ * ve en az üç kelimeyle il masasından alınır.
+ */
+export function hintForEditorRouting(raw: string): CategoryHint | null {
+  const hint = hintCategoryFromText(raw)
+  const locationOnly = hint?.categoryId === 'yerel-haber' && hint.confidence <= 0.7
+  if (hint && !locationOnly) return hint
+  const topic = raw.trim().length >= 12 ? topicFromWords(raw) : null
+  if (!topic) return hint
+  if (locationOnly && (topic.score < 3 || !isNeverLocalNationalCategory(topic.categoryId))) return hint
+  return {
+    categoryId: topic.categoryId,
+    confidence: topic.score >= 3 ? 0.8 : 0.65,
+    reason: `konu kelimeleri: ${topic.categoryId}`,
+  }
+}

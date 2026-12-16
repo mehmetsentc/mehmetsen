@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildBodyBlocksFromAi } from '@/lib/articleBlocksFromAi'
+import { buildBodyBlocksFromAi, filterBodyBlocksForArticleDisplay } from '@/lib/articleBlocksFromAi'
 import { sanitizeArticleBlocks, textToArticleBlocks } from '@/lib/articleBlocks'
 
 describe('sanitizeArticleBlocks', () => {
@@ -276,5 +276,40 @@ describe('buildBodyBlocksFromAi', () => {
       ])
       expect(blocks.some((b) => b.type === 'heading' && b.level === 1)).toBe(false)
     }
+  })
+})
+
+describe('spot tekrarı yeni bilgiyi silmez', () => {
+  const first =
+    'İç hastalıkları uzmanı Dr. Selma Denemeci, kış aylarında güneş ışığının azalmasıyla D vitamini eksikliğinin daha sık görüldüğünü söyledi.'
+  const spot = `${first} Denemeci, kan tahlili yapılmadan takviye kullanılmamasını önerdi.`
+  const fresh = 'Eksiklik halsizlik, kas ağrısı ve sık hastalanmayla kendini gösterebiliyor.'
+  const texts = (blocks: ReturnType<typeof buildBodyBlocksFromAi>) =>
+    blocks.map((b) => ('text' in b ? b.text : ''))
+
+  it('yalnız tekrar eden cümle gider, aynı paragraftaki yeni olgu kalır', () => {
+    const blocks = buildBodyBlocksFromAi({
+      title: 'D vitamini uyarısı',
+      spot,
+      content: `${first} ${fresh}\n\n## Risk grupları\n\nYaşlılar ve kapalı ortamda çalışanlar risk grubunda.`,
+    })
+    expect(texts(blocks)[0]).toBe(fresh)
+  })
+
+  it('cümlenin kendisi spottan fazlasını söylüyorsa paragraf olduğu gibi kalır', () => {
+    const longer = first.replace('söyledi.', 'söyledi ve emziren annelerin risk grubunda olduğunu anlattı.')
+    const blocks = buildBodyBlocksFromAi({ title: 'D vitamini', spot, content: `${longer}\n\nİkinci paragraf başka bir bilgi verir.` })
+    expect(texts(blocks)[0]).toBe(longer)
+  })
+
+  it('tümü spotta olan paragraf yine gösterilmez', () => {
+    const blocks = buildBodyBlocksFromAi({ title: 'D vitamini', spot, content: `${spot}\n\n${fresh}` })
+    expect(texts(blocks)).toEqual([fresh])
+  })
+
+  it('haber sayfasındaki süzgeç de yeni olguyu korur, kaydı değiştirmez', () => {
+    const stored = [{ id: 'a', type: 'paragraph' as const, text: `${first} ${fresh}` }]
+    expect(texts(filterBodyBlocksForArticleDisplay(stored, { spot }))).toEqual([fresh])
+    expect(stored[0]!.text).toBe(`${first} ${fresh}`)
   })
 })

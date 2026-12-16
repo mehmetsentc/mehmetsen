@@ -68,6 +68,41 @@ function textsSimilar(a: string, b: string): boolean {
   return ka.slice(0, prefixLen) === kb.slice(0, prefixLen)
 }
 
+const ABBREVIATION_END = /(?:^|[\s("“‘'])(?:\p{Lu}|Dr|Prof|Doç|Op|Uzm|Av|Yrd|Öğr|Gör|Sn|St|No|Mah|Cad|Sok|vb|vs|\d+)\.$/u
+
+/** Cümlelere böler; «Dr. Selma», «H. K.», «6. sınıf» ortadan bölünmez. */
+function splitSentences(text: string): string[] {
+  const out: string[] = []
+  let current = ''
+  for (const part of text.split(/(?<=[.!?…]["”’']?)\s+(?=["“‘'(]?[\p{Lu}\d])/u)) {
+    current = current ? `${current} ${part}` : part
+    if (ABBREVIATION_END.test(current)) continue
+    out.push(current)
+    current = ''
+  }
+  if (current) out.push(current)
+  return out
+}
+
+/**
+ * Paragraf spotun (ya da önceki paragrafın) tekrarıyla başlıyorsa yalnız tekrar eden
+ * baştaki cümleleri atar. Yeni bilgi taşıyan metin hiçbir zaman silinmez (16 Ara 2026:
+ * ilk 100 harfi spotla aynı olan giriş paragrafı bütünüyle siliniyordu).
+ * Boş dize: paragrafta yeni bilgi yok.
+ */
+function withoutRepeatedLead(text: string, refs: string[]): string {
+  if (!refs.some((ref) => textsSimilar(text, ref))) return text
+  const refWords = refs.map((ref) => new Set(compareKey(ref).split(' ')))
+  const isRepeat = (sentence: string) => {
+    const words = compareKey(sentence).split(' ').filter(Boolean)
+    return refWords.some((set) => words.every((w) => set.has(w)))
+  }
+  const sentences = splitSentences(text.trim())
+  let start = 0
+  while (start < sentences.length && isRepeat(sentences[start]!)) start++
+  return start === 0 ? text : sentences.slice(start).join(' ').trim()
+}
+
 function splitParagraphs(text: string): string[] {
   return text
     .replace(/\r\n/g, '\n')
@@ -112,12 +147,13 @@ function stripDuplicateSectionsFromMarkdown(content: string, refs: string[]): st
 
       if (bodyLines) {
         const key = compareKey(bodyLines)
-        if (refs.some((ref) => textsSimilar(bodyLines, ref))) {
-          kept.push(headingLine)
-          continue
-        }
         if (seenParagraphKeys.has(key)) continue
         seenParagraphKeys.add(key)
+        const fresh = withoutRepeatedLead(bodyLines, refs)
+        if (fresh !== bodyLines) {
+          kept.push(fresh ? `${headingLine}\n\n${fresh}` : headingLine)
+          continue
+        }
       }
 
       kept.push(trimmed)
@@ -126,10 +162,11 @@ function stripDuplicateSectionsFromMarkdown(content: string, refs: string[]): st
 
     const plain = trimmed.replace(/^#{1,4}\s+/m, '').replace(/\n/g, ' ').trim()
     const key = compareKey(plain)
-    if (refs.some((ref) => textsSimilar(plain, ref))) continue
     if (seenParagraphKeys.has(key)) continue
     seenParagraphKeys.add(key)
-    kept.push(trimmed)
+    const fresh = withoutRepeatedLead(plain, refs)
+    if (!fresh) continue
+    kept.push(fresh === plain ? trimmed : fresh)
   }
 
   return kept.join('\n\n')
@@ -151,10 +188,10 @@ export function filterBodyBlocksForArticleDisplay(
     const block = blocks[i]
 
     if (block.type === 'paragraph') {
-      if (refs.some((ref) => textsSimilar(block.text, ref))) continue
       const prev = out[out.length - 1]
-      if (prev?.type === 'paragraph' && textsSimilar(prev.text, block.text)) continue
-      out.push(block)
+      const text = withoutRepeatedLead(block.text, prev?.type === 'paragraph' ? [...refs, prev.text] : refs)
+      if (!text) continue
+      out.push(text === block.text ? block : { ...block, text })
       continue
     }
 
@@ -183,9 +220,11 @@ function dedupeBlocks(blocks: ArticleBlock[], refs: string[]): ArticleBlock[] {
   const out: ArticleBlock[] = []
   for (const block of blocks) {
     if (block.type === 'paragraph') {
-      if (refs.some((ref) => textsSimilar(block.text, ref))) continue
       const prev = out[out.length - 1]
-      if (prev?.type === 'paragraph' && textsSimilar(prev.text, block.text)) continue
+      const text = withoutRepeatedLead(block.text, prev?.type === 'paragraph' ? [...refs, prev.text] : refs)
+      if (!text) continue
+      out.push(text === block.text ? block : { ...block, text })
+      continue
     }
     if (block.type === 'heading' && refs.some((ref) => textsSimilar(block.text, ref))) {
       continue
