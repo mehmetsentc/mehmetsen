@@ -1,6 +1,6 @@
 # Social Studio — Değişiklik Günlüğü
 
-## Yayın bekleyen — AI yazımı
+## 16 Ara 2026 — `314af73`
 
 - Yayın sırasında sunucu yenilenince yarıda kalan toplu AI yazımı kaldığı yerden sürer.
 
