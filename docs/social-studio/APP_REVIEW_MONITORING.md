@@ -67,6 +67,8 @@ Süresiz erişim, yeni hesap ekleme ve diğer müşterilere açma bu prosedürü
 - Video çizimi sırasında kesilen iş baştan başlar; paylaşım yapılmamış olur.
 - Kapatma sinyalinin canlı kapsayıcıda Node sürecine ulaştığı ve bekleme süresi doğrulanmadı.
 
+**Karar (16 Ara 2026):** Proje sahibi yayını Meta kararına kadar erteledi. O güne kadar her sürüm geçişinden önce paylaşımlara ara verilir.
+
 **Canlıya alma riski**
 
 | Risk | Etki | Önlem |

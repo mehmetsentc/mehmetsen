@@ -1,6 +1,6 @@
 # Sonraki Görev
 
-**Durum (16 Ara 2026, Faz 04C.1):** READY WITH LIMITATIONS ([rapor](reports/PHASE-04C.1.md)). App Review gönderildi, Meta incelemesi sürüyor. **10 Ocak 2027'de inceleyici erişimi denetlenmeli** (bitiş 15 Ocak). Karar bekleyen iki iş: K80 kodunun yayını ve K81 için Cloudflare kuralı. Adımlar: [izleme belgesi](APP_REVIEW_MONITORING.md). Yeni faz başlatılmadı.
+**Durum (16 Ara 2026, Faz 04C.1):** READY WITH LIMITATIONS ([rapor](reports/PHASE-04C.1.md)). App Review gönderildi, Meta incelemesi sürüyor. **10 Ocak 2027'de inceleyici erişimi denetlenmeli** (bitiş 15 Ocak). **Proje sahibi kararı (16 Ara 2026): K80 kodu Meta kararı gelene kadar canlıya alınmaz;** karar gelince yeniden sorulur. K81 için Cloudflare kuralı ayrıca onay bekliyor. Adımlar: [izleme belgesi](APP_REVIEW_MONITORING.md). Yeni faz başlatılmadı.
 
 **Durum (16 Ara 2026, Faz 04B.3):** READY WITH LIMITATIONS ([rapor](reports/PHASE-04B.3.md)). Canlıda (`4fe8927`), K75 kapandı. Sıradaki iş proje sahibinin kararlarını bekliyor (rapor §14). Faz 05 başlatılmadı.
 
