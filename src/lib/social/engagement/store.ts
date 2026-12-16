@@ -92,12 +92,24 @@ export async function seedEngagementQueueOnce(now: number): Promise<number | nul
   return seeded
 }
 
-/** Refresh due rows only: one indexed query (`nextAt <= now`), bounded count and time. */
+/**
+ * Refresh due rows only: bounded count and time, single-field index on `nextAt`.
+ * Yarısı en son vadesi gelenler (yeni gönderiler birikmiş eskilerin arkasında beklemesin),
+ * yarısı en uzun bekleyenler (hiçbir satır sonsuza dek atlanmasın). Platform isteği artmaz.
+ */
 export async function refreshDueEngagement(now: () => number, opts: { max?: number; deadline: number }): Promise<EngagementTickReport> {
   const report: EngagementTickReport = { refreshed: 0, failed: 0, dropped: 0, seeded: null }
-  const snap = await db().collection(ENGAGEMENT_QUEUE).where('nextAt', '<=', now()).orderBy('nextAt', 'asc').limit(opts.max ?? ENGAGEMENT_PER_TICK).get()
-  for (const doc of snap.docs) {
-    if (now() > opts.deadline) break
+  const max = opts.max ?? ENGAGEMENT_PER_TICK
+  const at = now()
+  const due = (dir: 'asc' | 'desc', n: number) => db().collection(ENGAGEMENT_QUEUE).where('nextAt', '<=', at).orderBy('nextAt', dir).limit(n).get()
+  const fresh = (await due('desc', Math.ceil(max / 2))).docs
+  // Az satır varsa iki sorgu aynı satırları verir; tur yine `max` satırla doldurulur.
+  const waiting = fresh.length === Math.ceil(max / 2) ? (await due('asc', max)).docs : []
+  const seen = new Set<string>()
+  for (const doc of [...fresh, ...waiting]) {
+    if (now() > opts.deadline || seen.size >= max) break
+    if (seen.has(doc.id)) continue
+    seen.add(doc.id)
     const row = doc.data() as EngagementQueueRow
     try {
       const r = await refreshOne(row, now())

@@ -120,7 +120,7 @@ export function ReelLibraryPanel() {
       <TikTokApprovalQueue />
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <p className="text-sm font-extrabold">Kaydedilen videolar</p>
-        <span className="text-xs text-[rgb(var(--color-muted))]">Haber videoları; sosyal medya sayıları video paylaşımlarından okunur (7 gün boyunca güncellenir).</span>
+        <span className="text-xs text-[rgb(var(--color-muted))]">Haber videoları; sosyal medya sayıları video paylaşımlarından okunur (eski paylaşımlarda daha seyrek güncellenir).</span>
         <button type="button" onClick={() => void load()} className="ml-auto inline-flex items-center gap-1 rounded-lg border border-[rgb(var(--color-border))] px-2.5 py-1 text-xs font-bold">
           <RefreshCw className="h-3.5 w-3.5" /> Yenile
         </button>

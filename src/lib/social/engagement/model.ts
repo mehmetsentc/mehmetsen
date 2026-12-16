@@ -122,13 +122,15 @@ export function isEngagementFormat(format: string): boolean {
 }
 
 /**
- * Refresh cadence by post age — fresh posts more often, older posts daily:
- *   < 6 h → 30 min · < 48 h → 2 h · < 7 days → 12 h · afterwards → once a day, forever.
- * Every shared post keeps its totals and comments up to date.
+ * Yaşa göre okuma aralığı: < 48 sa → günde 1 · < 7 gün → 3 günde 1 · < 30 gün → 14 günde 1 · sonra 60 günde 1.
+ *
+ * Aralık, çalışanın kapasitesine göre seçildi (tur başına 6, günde en çok ~1.700 okuma; günde ~200 yeni
+ * gönderi). Daha sık takvim kuyruğu biriktiriyor ve yeni gönderinin ilk okuması günlerce gecikiyordu.
  */
 export function nextRefreshAt(publishedAt: number, now: number): number | null {
+  const DAY = 24 * 3600_000
   const age = now - publishedAt
-  const step = age < 6 * 3600_000 ? 30 * 60_000 : age < 48 * 3600_000 ? 2 * 3600_000 : age < ENGAGEMENT_WINDOW_MS ? 12 * 3600_000 : 24 * 3600_000
+  const step = age < 2 * DAY ? DAY : age < ENGAGEMENT_WINDOW_MS ? 3 * DAY : age < 30 * DAY ? 14 * DAY : 60 * DAY
   return now + step
 }
 
