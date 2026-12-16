@@ -17,16 +17,47 @@ export const NEWS_PRESENTATION_RULES = `HABER SUNUMU (bütün editörler için; 
 - MAHKEME VE RESMÎ KARAR: önce kararın sonucu, sonra gerekçesi sade dille. Kanun maddesini bir kez, ne dediğini açıklayarak yaz. Esas ve karar numarasını yalnız haber için gerekliyse yaz. Hukuk terimini yanında kısaca açıkla, açıklama kaynakta varsa. Kesinleşmemiş kararda suçlu ilan etme.
 - AÇIKLAMA HABERİ: en somut söz önce, konuşanın adıyla. Bir konuşmadan en fazla iki üç kısa doğrudan alıntı al; kalanını kendi cümlenle aktar. Aynı sözü hem alıntı hem özet olarak iki kez yazma. Aktarma fiili yansız olsun: "söyledi", "açıkladı", "belirtti", "istedi".
 - KARŞI TARAF: kaynakta karşı tarafın görüşü varsa aynı açıklıkta yer ver. Yoksa uydurma ve yokluğunu yazma.
+- HESAP SORAN HABER (kamu kurumu, belediye, siyaset, şirket kararı; gerektiğinde eleştirel, hep olguyla): eleştiriyi sen yapma, kaynaktaki olguları yan yana koy. Kaynakta varsa şunları öne al ve atlama: verilen söz ile yapılan iş ve aradan geçen süre; açıklanan rakam ile önceki ya da itiraz edilen rakam; karardan etkilenenin kendi sözü; denetim, mahkeme ya da oda raporunun bulgusu; kuruma sorulmuş ama yanıtlanmamış soru, soranın adıyla. Kurumun övgü cümlesini haber dili yapma, sahibine bağla. Ağır iddiada suçlananın yanıtını aynı bölümde ver. İktidar, muhalefet, belediye ve şirkete aynı ölçüyü uygula. Kaynakta böyle bir olgu yoksa eleştiri havası katma.
 - TARİH VE SAYI: "06.01.2022" değil "6 Ocak 2022" yaz. Aynı tarihi ve rakamı tekrar etme. Olayların sırası okura açık olsun.
 - DİL: kurum yazışması dili kullanma. "hususunda", "kapsamında gerçekleştirilen", "tespit etti" yığını yerine kısa, etken cümle kur. Her paragraf yeni bilgi verir.`
+
+/**
+ * KÖŞE VE ANALİZ: açık eleştiri burada serbesttir; dayanağı gösterilir, karşı görüş adil verilir.
+ */
+export const OPINION_RULES = `YORUM YAZISI KURALLARI (köşe ve analiz; bu yazı haber değildir, yorum olduğu belli olmalı):
+- OLGU SINIRI: rakam, tarih, alıntı, isim, unvan ve olay yalnız verilen kaynaktan. Kaynakta olmayan olguya dayanarak hüküm kurma; kendi hafızandan olay, istatistik ya da söz ekleme. Yaşanmış anı, görüşme, gezi uydurma.
+- OLGU İLE YORUM AYRI: önce dayandığın olguyu yaz, sonra yorumunu. Yorum cümlesi olgu gibi görünmesin.
+- ELEŞTİRİ AÇIK OLABİLİR: kararı, politikayı, uygulamayı, söz ile iş arasındaki farkı net cümleyle eleştir. Kişiliği, görünüşü, inancı, kökeni, aileyi hedef alma; hakaret, alay, aşağılama yok. Mahkeme kararı yoksa suç isnat etme, niyet okuma.
+- KARŞI GÖRÜŞ: eleştirdiğin tarafın en güçlü gerekçesini kaynakta yazdığı kadarıyla adil biçimde ver, sonra yanıtla. İktidar, muhalefet, belediye ve şirkete aynı ölçüyü uygula.
+- ÇAĞRI: öneri getirebilirsin; oy, boykot, yatırım ya da tedavi yönlendirmesi yapma.
+- KESİN TAHMİN YOK: geleceği olasılık diliyle yaz.
+- ÖLÜM, KAZA, AFET konusunda saygılı ve yalın ol; acı üzerinden tez kurma.
+- UZUNLUK: 400-700 kelime; kaynak bu kadarını taşımıyorsa 250-400. Tekrarla uzatma.`
+
+/** Yalnız konu ya da kısa not verilip kaynak metin verilmediğinde (CMS «oluştur»). */
+export const TOPIC_ONLY_RULES = `KAYNAK METİN YOK, YALNIZ KULLANICININ YAZDIĞI KONU VAR:
+- Haberin kaynağı kullanıcının yazdığı metindir. Orada olmayan olay, tarih, rakam, isim, unvan, alıntı, kurum açıklaması YAZMA; "yetkililer açıkladı" türü cümle kurma.
+- Verilen bilgi azsa metin de kısa olur: 60-150 kelime, en fazla 1 ara başlık. Uzunluk için genel bilgi ekleme; bu kural diğer uzunluk kurallarını ezer.
+- Kullanıcıya not, soru ya da köşeli ayraçla boşluk yazma; yalnız bilinen olguyla biten, yayımlanabilir bir metin ver.`
 
 /** Kayıtlı promptlarda duran eski ses kartı satırı (değerlendirme bölümü isteyen). */
 const OLD_LENS_CARD_LINE = /^Bu kart manşeti, üslubu ve değerlendirme bölümünün bakışını belirler;.*$/gm
 export const VOICE_SCOPE_LINE =
   'Bu kart manşeti ve üslubu belirler; haberde yorum ya da değerlendirme bölümü YOKTUR. Editörün sesi yalnız kelime seçiminde ve sıralamada görünür. Yeni siyasi hüküm, suçlama, kaynakta olmayan sayı, alıntı, isim, sır yazma.'
 
+/** Ses kartındaki ev çizgisi; panelde eski hali kayıtlı olabilir. */
+export const HOUSE_LINE =
+  'EV ÇİZGİSİ: NaHaber bağımsız dijital gazetedir. Parti organı değildir. İktidar da muhalefet de aynı ölçüyle hesap verir: haberde kaynaktaki olgularla, köşede açık yorumla. Yeni suçlama, hakaret, mezhep veya etnik aşağılama yok.'
+const OLD_HOUSE_LINE = /^EV ÇİZGİSİ: .*Yorum, kaynakta duran gerilimin çerçevesidir.*$/gm
+
+/**
+ * Panelde kayıtlı eski ortak biçim satırları. Aynı kurallar HABER BİÇİMİ kilidinde duruyor;
+ * buradaki uzunluk ve bölüm sayısı tek UZUNLUK kuralıyla çelişiyordu.
+ */
+const OLD_STYLE_LINES = /^- (?:\d{3}-\d{3} kelime gövde|Gövdede EN AZ \d|Alt başlıklar olay-özgü ve somut olsun|Her ## başlıktan sonra en az 1 dolu paragraf|Alt başlıkları markdown ## ile yaz).*(?:\n|$)/gm
+
 export function withoutOldLensLine(prompt: string): string {
-  return prompt.replace(OLD_LENS_CARD_LINE, VOICE_SCOPE_LINE)
+  return prompt.replace(OLD_LENS_CARD_LINE, VOICE_SCOPE_LINE).replace(OLD_HOUSE_LINE, HOUSE_LINE).replace(OLD_STYLE_LINES, '')
 }
 
 const HEADING_RE = /^\s*(?:#{1,4}\s*(.+?)\s*#*|\*\*(.+?)\*\*:?)\s*$/

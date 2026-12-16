@@ -108,7 +108,8 @@ export async function runThinContentBackfillWorker(): Promise<ThinContentBackfil
   const candidates = snap.docs
     .filter((doc) => {
       const data = doc.data()
-      if (newsBodyWordCount(data) >= MIN_WORDS) return false
+      const floor = Math.min(MIN_WORDS, Number(data.minBodyWords) || MIN_WORDS)
+      if (newsBodyWordCount(data) >= floor) return false
       const lastAttempt = Number(data.contentBackfillAt ?? 0)
       const cooldown = isScraperArticle(doc.id, data)
         ? SCRAPER_RETRY_COOLDOWN_MS

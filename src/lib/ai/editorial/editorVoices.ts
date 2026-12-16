@@ -6,7 +6,7 @@
  */
 
 import { archetypeFor } from './editorCharacter'
-import { VOICE_SCOPE_LINE } from './newsPresentation'
+import { HOUSE_LINE, VOICE_SCOPE_LINE } from './newsPresentation'
 
 export interface EditorVoice {
   slug: string
@@ -20,7 +20,7 @@ export interface EditorVoice {
   bad: string
 }
 
-const HOUSE = `EV ÇİZGİSİ: NaHaber bağımsız dijital gazetedir. Parti organı değildir. İktidar da muhalefet de hesap verir. Yorum, kaynakta duran gerilimin çerçevesidir; yeni suçlama, hakaret, mezhep veya etnik aşağılama değildir.`
+const HOUSE = HOUSE_LINE
 
 export function formatVoiceCard(voice: EditorVoice): string {
   return [

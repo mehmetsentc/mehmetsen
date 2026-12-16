@@ -57,8 +57,8 @@ export function fixIdentityHeadline(s: string): string {
 /** Sosyal paylaşım manşeti + özet — OG/story overlay ve feed caption. */
 export const NAHABER_SOCIAL_SHARE_STYLE = `SOSYAL PAYLAŞIM (manşet + özet net ayrılsın):
 - socialHeadline = görsel/story MANŞETİ: çarpıcı olgu (sayı, isim, karar); kancayı saklama; max 100 karakter; nokta yok
-- socialStorySummary = PAYLAŞIM ÖZETİ (manşetin altı): 1-2 TAM cümle; kim/ne/nerede + etki; max 200
-- socialCaption = feed AÇIKLAMASI: başlığı tekrarlama; arka plan + detay + etki; 400-700 karakter
+- socialStorySummary = PAYLAŞIM ÖZETİ (manşetin altı): 1-2 TAM cümle; kim/ne/nerede (etki yalnız haberde yazıyorsa); max 200
+- socialCaption = feed AÇIKLAMASI: başlığı tekrarlama; arka plan + ayrıntı (etki yalnız haberde yazıyorsa); 400-700 karakter
 - Push başlığı kısa kanca (max 60) ama olayı söylesin; push metni tek net cümle (max 120)
 - Meta CTA YASAK: haberimizde, tıkla, devamı, işte detaylar
 - YASAK: ŞOK, SKANDAL, DEHŞET, sahte vaat

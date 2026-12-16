@@ -5,6 +5,27 @@
  */
 
 import { recordDirectDeepSeekObservation } from '@/lib/ai/deepseekClient'
+import { PRESENTER_RULES } from '@/lib/ai/editorial/followUp'
+import { ROLE_FIDELITY_RULES } from '@/lib/ai/editorial/roleGuard'
+import { SPOKEN_SCRIPT_RULES, pruneSpokenScript, tidyScriptPunctuation } from '@/lib/reels/spokenScriptRules'
+import { structureForNews, toneForNews } from '@/lib/reels/voiceTones'
+import { classifySensitivity } from '@/lib/social/sensitiveNews'
+
+/** Reels ile aynı kurallar: kategoriye göre anlatım, sunucu dili, kulak için yazım. */
+export function newsVoiceRules(input: VideoScriptInput): string {
+  const categoryId = input.categoryId ?? ''
+  const summary = input.spot || input.summary || ''
+  const tone = toneForNews({ categoryId, title: input.title, summary, sensitivity: classifySensitivity({ title: input.title, summary }) })
+  return [
+    structureForNews(categoryId, tone),
+    PRESENTER_RULES,
+    ROLE_FIDELITY_RULES,
+    SPOKEN_SCRIPT_RULES,
+    'KAYNAK: yalnız verilen haber. Haberde olmayan bilgi, uzman görüşü, etki ya da arka plan ekleme. Haber kısaysa metin de hedef süreden kısa olur; süre doldurmak için tekrar etme. Takip et, beğen, detaylar sitede gibi çağrı yazma.',
+  ].join('\n\n')
+}
+
+const spoken = (t: string | undefined) => (t ? tidyScriptPunctuation(pruneSpokenScript(t)) : (t ?? ''))
 
 function observeVideoCall(
   operation: string,
@@ -54,17 +75,17 @@ Sana bir haber veriyorum. 60 saniyelik dikey format (TikTok/Instagram Reels) vid
 
 JSON formatında yanıt ver:
 {
-  "videoTitle": "Dikkat çekici video başlığı, 60 karakter max",
-  "videoDescription": "Video açıklaması, 150 karakter, izleyiciyi merak uyandırır",
+  "videoTitle": "Haberin en önemli olgusunu söyleyen başlık, 60 karakter max",
+  "videoDescription": "Video açıklaması, 150 karakter, ne olduğunu anlatan tam cümle",
   "voiceText": "Spikerın okuyacağı tam metin, 60 saniyede okunabilir (~140 kelime), akıcı Türkçe, haber dili",
   "hashtags": ["#haber", "#nahaber", "#türkiye", "#kategori_etiketi"],
   "thumbnailPrompt": "İngilizce thumbnail image generation prompt, cinematic, news style, no text",
   "durationSeconds": 60,
   "segments": [
-    {"label": "Hook", "text": "İlk 5 saniyede izleyiciyi yakalayan cümle", "durationSeconds": 5},
+    {"label": "Giriş", "text": "Yeni gelişme ve yeri, tek cümle, soru değil", "durationSeconds": 5},
     {"label": "Ana Haber", "text": "Haberin özü, 5W+1H", "durationSeconds": 30},
-    {"label": "Bağlam", "text": "Arka plan ve önemi", "durationSeconds": 15},
-    {"label": "Kapanış", "text": "CTA ve nahaber.com atıfı", "durationSeconds": 10}
+    {"label": "Bağlam", "text": "Haberde yazan arka plan", "durationSeconds": 15},
+    {"label": "Kapanış", "text": "Haberdeki son durum", "durationSeconds": 10}
   ]
 }`
 
@@ -93,7 +114,7 @@ export async function generateVideoScript(input: VideoScriptInput): Promise<Vide
       body: JSON.stringify({
         model: process.env.DEEPSEEK_NEWS_MODEL || 'deepseek-v4-flash',
         messages: [
-          { role: 'system', content: SYSTEM_PROMPT },
+          { role: 'system', content: `${SYSTEM_PROMPT}\n\n${newsVoiceRules(input)}` },
           { role: 'user', content: articleText },
         ],
         response_format: { type: 'json_object' },
@@ -116,7 +137,8 @@ export async function generateVideoScript(input: VideoScriptInput): Promise<Vide
     const content = json.choices[0]?.message?.content
     if (!content) return null
 
-    return JSON.parse(content) as VideoScript
+    const script = JSON.parse(content) as VideoScript
+    return { ...script, voiceText: spoken(script.voiceText) }
   } catch (err) {
     observeVideoCall('generate_video_script', startedAt, { status: 0, ok: false } as Response)
     console.error('[videoScript] generation failed:', err)
@@ -138,11 +160,11 @@ Sana bir haber veriyorum. 3 farklı uzunlukta video spikerı metni oluştur.
 
 JSON formatında yanıt ver:
 {
-  "script30s": "30 saniyelik (~65 kelime) metin: çarpıcı hook + en önemli tek gerçek. TikTok Shorts formatı.",
-  "script60s": "60 saniyelik (~140 kelime) metin: hook + olayın özü (5W+1H) + bağlam + NaHaber CTA.",
-  "script90s": "90 saniyelik (~210 kelime) metin: hook + detaylı haber + arka plan + uzman bağlamı + CTA."
+  "script30s": "30 saniyelik (~65 kelime) metin: yeni gelişme + en önemli tek olgu.",
+  "script60s": "60 saniyelik (~140 kelime) metin: yeni gelişme + olayın özü (5N1K) + haberdeki son durum.",
+  "script90s": "90 saniyelik (~210 kelime) metin: yeni gelişme + ayrıntılar + haberde yazan arka plan ve açıklamalar + son durum."
 }
-Tüm metinler akıcı, spikerın okuduğu gibi, noktalama dahil. Haber dilinde, canlı, enerjik Türkçe.`
+Tüm metinler akıcı, spikerın okuduğu gibi, noktalama dahil. Haber dilinde, doğal Türkçe.`
 }
 
 /** Generate 30s/60s/90s voice scripts in one API call. */
@@ -167,7 +189,7 @@ export async function generateMultiLengthScripts(
       body: JSON.stringify({
         model: process.env.DEEPSEEK_NEWS_MODEL || 'deepseek-v4-flash',
         messages: [
-          { role: 'system', content: buildMultiLengthSystemPrompt() },
+          { role: 'system', content: `${buildMultiLengthSystemPrompt()}\n\n${newsVoiceRules(input)}` },
           { role: 'user', content: articleText },
         ],
         response_format: { type: 'json_object' },
@@ -184,7 +206,8 @@ export async function generateMultiLengthScripts(
     const raw = json.choices[0]?.message?.content
     observeVideoCall('generate_multi_length_scripts', startedAt, res, json, raw)
     if (!raw) return null
-    return JSON.parse(raw) as MultiLengthScripts
+    const m = JSON.parse(raw) as MultiLengthScripts
+    return { ...m, script30s: spoken(m.script30s), script60s: spoken(m.script60s), script90s: spoken(m.script90s) }
   } catch {
     return null
   }
@@ -204,11 +227,13 @@ Verilen haber için 3 farklı platform için Türkçe paylaşım metni oluştur.
 
 JSON formatında yanıt ver:
 {
-  "twitter": "Tweet metni ≤280 karakter, merak uyandıran, 2-3 hashtag, 🔴 veya emoji kullan, nahaber.com linki için yer bırak.",
-  "instagram": "Instagram açıklaması 150-200 karakter, duygusal/merak uyandıran dil, 5-8 Türkçe hashtag. Emoji kullan.",
-  "whatsapp": "WhatsApp için paylaşılabilir 1-2 cümle, sade dil, hashtag yok, insanın 'wow' diyeceği bir ifade."
+  "twitter": "Tweet metni ≤280 karakter, en önemli olguyla başlayan, 2-3 hashtag, nahaber.com linki için yer bırak.",
+  "instagram": "Instagram açıklaması 150-200 karakter, ne olduğunu anlatan açık dil, 5-8 Türkçe hashtag. Ağır haberde emoji yok.",
+  "whatsapp": "WhatsApp için paylaşılabilir 1-2 cümle, sade dil, hashtag yok, olgunun kendisi."
 }
-Her platform için tonunu optimize et. Hepsinde haber doğruluğunu koru.`
+Her platform için tonunu optimize et. Hepsinde haber doğruluğunu koru; etki ve sonucu yalnız haberde yazıyorsa söyle.
+${PRESENTER_RULES}
+${ROLE_FIDELITY_RULES}`
 }
 
 /** Generate social media captions for Twitter, Instagram, and WhatsApp. */
@@ -257,14 +282,13 @@ export function fallbackVideoScript(input: VideoScriptInput): VideoScript {
   return {
     videoTitle: input.title.slice(0, 60),
     videoDescription: (input.summary ?? input.title).slice(0, 150),
-    voiceText: `${input.title}. ${words}. Devamı için NaHaber'i takip edin.`,
+    voiceText: spoken(`${input.title.replace(/[.!?]+$/, '')}. ${words.replace(/[.!?]+$/, '')}.`),
     hashtags: ['#haber', '#nahaber', '#türkiye'],
     thumbnailPrompt: 'Breaking news background, Turkish flag, professional news studio lighting, cinematic',
     durationSeconds: 60,
     segments: [
-      { label: 'Hook', text: input.title, durationSeconds: 5 },
-      { label: 'Ana Haber', text: words.slice(0, 400), durationSeconds: 45 },
-      { label: 'Kapanış', text: 'Devamı için NaHaber\'i takip edin.', durationSeconds: 10 },
+      { label: 'Giriş', text: input.title, durationSeconds: 5 },
+      { label: 'Ana Haber', text: words.slice(0, 400), durationSeconds: 55 },
     ],
   }
 }

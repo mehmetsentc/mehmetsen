@@ -21,6 +21,21 @@ export const SEO_INDEXABLE_BODY_WORDS = 400
 export const REVIEW_REJECT_BELOW_WORDS = 120
 export const REVIEW_APPROVE_MIN_WORDS = 200
 
+/** Bu kelime sayısının altındaki kaynak «kısa kaynak»tır. */
+export const THIN_SOURCE_WORDS = 180
+/** Bu ve üstü «dolu kaynak»tır: tam boy haber istenir. */
+export const FULL_SOURCE_WORDS = 400
+
+/**
+ * Yayın için en az gövde, kaynağın taşıdığı kadar (17 Ara 2026). Kısa kaynakta 220 kelime
+ * istemek metni şişirtiyordu. Kaynak bilinmiyorsa eski taban (220) geçerlidir.
+ */
+export function newsBodyFloor(source: string | null | undefined): number {
+  const words = countPlainWords(source)
+  if (words === 0 || words >= FULL_SOURCE_WORDS) return MIN_NEWS_BODY_WORDS
+  return words < THIN_SOURCE_WORDS ? 90 : 150
+}
+
 export function countPlainWords(text: string | null | undefined): number {
   if (!text) return 0
   const plain = text

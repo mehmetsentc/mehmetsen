@@ -12,19 +12,27 @@ describe('SEO-13 AI news length target', () => {
   })
   it('every news writer prompt asks for ≥400 words without padding', () => {
     for (const f of [
-      'src/services/newsroom/editors/stage1_contentWriter.ts',
-      'src/lib/ai/editorial/seedEditors.ts',
       'src/services/newsroom/trendEditor.ts',
       'src/services/aiNewsEditor.ts',
-      // CMS düğmesi uzunluğu kaynağa göre seçer (16 Ara 2026): dolu kaynakta 450-650, kısa kaynakta kısa
+      // CMS ve otomatik hat uzunluğu buradan alır (16 Ara 2026): dolu kaynakta 450-650, kısa kaynakta kısa
       'src/lib/ai/editorial/sourceFidelity.ts',
     ]) {
       const src = readFileSync(f, 'utf8')
       expect(src, f).toContain('450-650')
       expect(src, f).not.toContain('250-450')
     }
-    const lock = readFileSync('src/lib/ai/editorial/promptBuilder.ts', 'utf8')
-    expect(lock).toContain('eski uzunluk talimatlarını ezer')
-    expect(lock).toContain('uydurmak kısa yazmaktan her zaman kötüdür')
+    // Uzunluk tek yerde durur; diğer talimatlar ona gönderir
+    for (const f of [
+      'src/services/newsroom/editors/stage1_contentWriter.ts',
+      'src/lib/ai/editorial/seedEditors.ts',
+      'src/lib/ai/editorial/promptBuilder.ts',
+    ]) {
+      const src = readFileSync(f, 'utf8')
+      expect(src, f).toContain('UZUNLUK kuralına göre')
+      expect(src, f).not.toContain('450-650')
+    }
+    const rule = readFileSync('src/lib/ai/editorial/sourceFidelity.ts', 'utf8')
+    expect(rule).toContain('önceki bütün uzunluk ve bölüm sayısı talimatlarını ezer')
+    expect(rule).toContain('uydurmak kısa yazmaktan her zaman kötüdür')
   })
 })

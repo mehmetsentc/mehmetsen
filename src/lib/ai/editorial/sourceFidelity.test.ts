@@ -6,7 +6,7 @@ vi.mock('./editorPastNews', () => ({ fetchEditorPastNews: vi.fn(async () => []),
 import { buildEditorPrompt } from './promptBuilder'
 import { getActivePrompt } from './aiEditorService'
 import { NEWS_PRESENTATION_RULES, stripEditorialSection } from './newsPresentation'
-import { manualLengthRule, SOURCE_FIDELITY_RULES } from './sourceFidelity'
+import { sourceLengthRule, SOURCE_FIDELITY_RULES } from './sourceFidelity'
 
 const OLD_CARD = 'SES KARTI: x\nBu kart manşeti, üslubu ve değerlendirme bölümünün bakışını belirler; eski "yorum yapma" cümlesi bunu kapsamaz. Sondaki değerlendirme bölümünde görünür.\nKARAKTER: y'
 
@@ -17,8 +17,8 @@ const editor = { id: 'e1', slug: 'yerel-canakkale', name: 'Test', title: 'Editö
 
 describe('kaynağa sadakat', () => {
   it('kısa kaynakta uzun metin istenmez', () => {
-    expect(manualLengthRule(KAZA)).toContain('90-220 kelime')
-    expect(manualLengthRule(LONG)).not.toContain('90-220')
+    expect(sourceLengthRule(KAZA)).toContain('90-220 kelime')
+    expect(sourceLengthRule(LONG)).not.toContain('90-220')
   })
 
   it('hiçbir haber promptu değerlendirme bölümü istemez; sadakat bölümü sonda', async () => {

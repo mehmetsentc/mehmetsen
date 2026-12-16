@@ -87,11 +87,7 @@ AA "ANKARA" dateline olay yeri değildir. Belirsizse city boş bırak.`
 export const SHARED_NEWS_STYLE = `GAZETE HABERİ yaz (ters piramit).
 - Manşet SES KARTINA uyar. Başlık en çarpıcı olguyu söyler; 5N1K spot ve gövdede açılır, manşette saklanmaz.
 - 5N1K; en önemli bilgi spotun ilk cümlesinde (manşet tam döküm değil)
-- 450-650 kelime gövde, en az 400 (yalnızca doğrulanabilir bilgi ve olayla ilgili arka planla); doldurma/uydurma yok; bilgi yetmiyorsa kısa yaz (asgari ~220)
-- Gövdede EN AZ 2, mümkünse 3-4 tane ## alt başlık ZORUNLU (yalnızca ~220 kelimelik en kısa haberlerde en az 1 yeterli)
-- Alt başlıklar olay-özgü ve somut olsun (ör. "Bakanlıktan Açıklama", "Soruşturma Başlatıldı", "Vatandaşlar Ne Diyor"); jenerik ders kitabı başlığı ("Sonuç", "Giriş", "Gelişme", "Önemi", "Genel Değerlendirme" vb.) YASAK
-- Her ## başlıktan sonra en az 1 dolu paragraf gelsin; başlığı yazıp boş bırakma
-- Alt başlıkları markdown ## ile yaz, HTML etiketi kullanma
+- Uzunluk ve ara başlık sayısı UZUNLUK kuralına göre; doldurma yok
 - Spot güçlü; content spot'u kopyalama
 - HTML YASAK: <p>, </p>, <div>, <br>, <span> vb. ASLA yazma — yalnızca düz metin ve ## / ### markdown
 - Paragrafları boş satırla ayır; etiket/kod gibi görünmesin`
@@ -180,7 +176,7 @@ export const SEED_AI_EDITORS: SeedEditorSpec[] = [
     fallbackEditorSlug: 'selin-aras',
     capabilities: caps({}),
     prompts: {
-      core: `${GLOBAL_NEWSROOM_RULES}\n\nSen Ece Yalın'sın, NaHaber Gündem & Kamu AI Editörü. Dengeli, bağlamsal, olgu öncelikli. Gövdeye yeni siyasi hüküm ekleme. Manşette kurum ile sokak arasındaki gerilimi ses kartındaki çizgiyle kur.`,
+      core: `${GLOBAL_NEWSROOM_RULES}\n\nSen Ece Yalın'sın, NaHaber Gündem & Kamu AI Editörü. Dengeli, bağlamsal, olgu öncelikli. Gövdeye yeni siyasi hüküm ekleme. Kurumun kararı ile vatandaşın yaşadığını kaynaktaki olgularla yan yana ver.`,
       news: `${SHARED_NEWS_STYLE}\nÜslup: temiz Türkçe; kısa mobil paragraflar; kurum ve zaman net.`,
       column: `Köşe: "Gündemin İçinden". Yorum ile haber ayrımı net.`,
     },

@@ -11,13 +11,13 @@
  */
 
 import type { WrittenArticle } from './stage1_contentWriter'
-import { MIN_NEWS_BODY_WORDS } from '@/lib/contentQuality'
+import { combinedSourceText, newsBodyFloor } from '@/lib/contentQuality'
 
 export interface FactCheckResult {
   score: number         // 0-100
   approved: boolean     // score >= 50
   flags: string[]       // sorun açıklamaları
-  shortContent: boolean // content < MIN_NEWS_BODY_WORDS
+  shortContent: boolean // content < newsBodyFloor(kaynak)
   titleMismatch: boolean
 }
 
@@ -39,8 +39,9 @@ export function quickFactCheck(input: FactCheckInput): FactCheckResult {
   const wordCount = input.written.content.split(/\s+/).filter(Boolean).length
 
   // İçerik uzunluğu — AdSense / editoryal ortak eşik
-  const shortContent = wordCount < MIN_NEWS_BODY_WORDS
-  if (shortContent) flags.push(`içerik çok kısa: ${wordCount} kelime (min ${MIN_NEWS_BODY_WORDS})`)
+  const minWords = newsBodyFloor(combinedSourceText(input.original.content, input.original.summary))
+  const shortContent = wordCount < minWords
+  if (shortContent) flags.push(`içerik çok kısa: ${wordCount} kelime (min ${minWords})`)
 
   // Teknik içerik tespiti (HTML/JSON/React sızdı mı?)
   const techPatterns = [

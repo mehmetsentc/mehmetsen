@@ -7,7 +7,7 @@
  */
 
 import { guardFormerTitles } from '@/lib/ai/editorial/titleGuard'
-import { countPlainWords, MIN_NEWS_BODY_WORDS } from '@/lib/contentQuality'
+import { combinedSourceText, countPlainWords, newsBodyFloor } from '@/lib/contentQuality'
 import { inputCharLimit, outputTokenLimit } from '@/lib/ai/usage/tokenBudget'
 import type { GenerationReason } from '@/lib/ai/usage/generationReason'
 import { runStage1Shadow } from '@/lib/ai/stage1Shadow'
@@ -27,7 +27,8 @@ import { NAHABER_HEADLINE_STYLE } from '@/lib/ai/editorial/headlineStyle'
 import { DEATH_LANGUAGE_RULE } from '@/lib/social/sensitiveNews'
 import { cutAtSentence, cutAtWord } from './fallbackText'
 import { ARTICLE_EAR_RULES, VOICE_PRECEDENCE_NOTE } from '@/lib/ai/editorial/editorCharacter'
-import { SOURCE_FIDELITY_RULES } from '@/lib/ai/editorial/sourceFidelity'
+import { STORY_TYPE_RULES, TOPIC_GUIDE } from '@/lib/ai/editorial/categoryRules'
+import { SOURCE_FIDELITY_RULES, sourceLengthRule } from '@/lib/ai/editorial/sourceFidelity'
 import { NEWS_PRESENTATION_RULES, stripEditorialSection } from '@/lib/ai/editorial/newsPresentation'
 
 export interface WrittenArticle {
@@ -103,9 +104,8 @@ ${NAHABER_HEADLINE_STYLE}
 HABER BİÇİMİ (zorunlu):
 - Ters piramit: en önemli bilgi başta (kim, ne, nerede, ne zaman) — manşette çarpıcı olgu, spotta ayrıntı
 - spot: 2-4 cümle lider; content spot'u tekrarlama
-- content: 450-650 kelime hedef, en az 400 (Google'a açık kalma eşiği). Uzunluğu kaynaktaki olgular, resmi veriler ve yalnızca kaynakta ya da sana verilen ilgili haberlerde yazan önceki gelişmelerle kur; kendi hafızandan bilgi ekleme. Doğrulanmış bilgi yetmiyorsa kısa yaz (asgari ~220). Uzunluk için uydurma/doldurma YASAK
-- Gövdede EN AZ 2, mümkünse 3-4 tane ## alt başlık ZORUNLU (yalnızca asgari ~220 kelimeye yakın en kısa haberlerde en az 1 yeterli)
-- Alt başlıklar olay-özgü ve somut olsun (ör. "Ceza Tutarı", "Resmi Açıklama", "Vatandaşlar Ne Diyor"); jenerik ders kitabı / ansiklopedi başlığı YASAK: "Sonuç", "Giriş", "Gelişme", "Önemi", "Biyolojik Çeşitliliğin Korunması", "Genel Değerlendirme" ve benzeri
+- content: uzunluk ve ara başlık sayısı en sondaki UZUNLUK kuralına göre. Metni kaynaktaki olgular ve sana verilen ilgili haberlerde yazan önceki gelişmelerle kur; kendi hafızandan bilgi ekleme
+- Alt başlıklar olay-özgü ve bilgi veren söz olsun (ör. "Yasaklı haklar geri verildi", "Su kesintisi yarın bitiyor"); jenerik ders kitabı / ansiklopedi başlığı YASAK: "Sonuç", "Giriş", "Gelişme", "Önemi", "Biyolojik Çeşitliliğin Korunması", "Genel Değerlendirme" ve benzeri
 - Her ## başlıktan sonra en az 1 dolu paragraf gelsin; başlığı yazıp boş bırakma
 - YASAK: uzun genel bilgi paragrafları, ahlak dersi, "bu nedenle vatandaşların…" nutukları
 - Kaynak inceyse arka planı yalnızca kaynakta ve sana verilen ilgili haberlerde yazan bilgiyle ekle; kişi ve kurumlar hakkında kendi hafızandaki bilgi (unvan, parti, görev, memleket) güncel olmayabilir, ekleme; yetmiyorsa kısa yaz
@@ -115,15 +115,15 @@ ALANLAR:
 - title: gazete manşeti, 6-12 kelime, ideal 50-75 karakter (en fazla 85); ana kişi/kurum/yer adı başa yakın; çarpıcı olgu başlıkta; jenerik veya tıklama tuzağı başlık yasak
 - spot: lider paragraf
 - summary: feed teaser max 120 karakter, title'dan farklı
-- content: gövde (markdown ## ZORUNLU — en az 2 alt başlık; # H1 kullanma)
+- content: gövde (markdown ## ara başlıklarla; # H1 kullanma)
 - seoTitle: 50-60 karakter; insanların arayacağı ana ifade + (yerel haberde) il/ilçe adı; marka adı ekleme
-- seoDescription: 140-155 karakter; olayın özü + okura etkisi; soru veya ünlemle bitirme`
+- seoDescription: 140-155 karakter; olayın özü + kaynaktaki en önemli ayrıntı; soru veya ünlemle bitirme`
 
 export const STAGE1_PROMPT_PACKINGS = ['source_inline', 'source_once'] as const
 export type Stage1PromptPacking = (typeof STAGE1_PROMPT_PACKINGS)[number]
 
-export const STAGE1_WRITER_PROMPT_VERSION = 'stage1-writer:v3-seo11'
-export const STAGE1_WRITER_PACKED_PROMPT_VERSION = 'stage1-writer:source_once_v2-seo11'
+export const STAGE1_WRITER_PROMPT_VERSION = 'stage1-writer:v4-len'
+export const STAGE1_WRITER_PACKED_PROMPT_VERSION = 'stage1-writer:source_once_v3-len'
 
 export function normalizeStage1PromptPacking(raw: unknown): Stage1PromptPacking | undefined {
   if (typeof raw === 'string' && (STAGE1_PROMPT_PACKINGS as readonly string[]).includes(raw)) {
@@ -140,9 +140,9 @@ function clampWriterTemperature(value: number | undefined): number {
 
 const JSON_OUTPUT_CONTRACT = `GAZETE HABERİ yaz (ters piramit). Ansiklopedi / "Sonuç" bölümü yazma.
 title 6-12 kelime; en çarpıcı olgu başlıkta, jenerik manşet yasak. seoTitle de olayı söylesin, ŞOK yok.
-content gövdesi ZORUNLU en az 220 kelime; kaynakta yeterli olgu varsa 400-650 kelime. Uzatmak için uydurma/doldurma YASAK; spot'u tekrarlama; olgu + bilginin sahibi + doğrudan ilgili bağlam.
+content: spot'u tekrarlama; olgu + bilginin sahibi + doğrudan ilgili bağlam; uzunluk en sondaki UZUNLUK kuralına göre.
 Yerel haberde il/ilçe adı title veya spot'ta geçsin. seoTitle 50-60 karakter: aranacak ana ifade + yer.
-content içinde EN AZ 2 olay-özgü ## markdown alt başlık ZORUNLU (jenerik "Sonuç/Giriş/Genel Değerlendirme" başlığı YASAK); başlıksız düz paragraf yığını KABUL EDİLMEZ.
+content içinde olay-özgü ## markdown alt başlıklar kullan (jenerik "Sonuç/Giriş/Genel Değerlendirme" başlığı YASAK); başlıksız düz paragraf yığını KABUL EDİLMEZ.
 JSON:
 {
   "title": "string",
@@ -162,10 +162,15 @@ YENİDEN DÜZENLEME GÖREVİ:
 Önceki taslak kalite kapısından geçmedi. Aynı olay için DAHA İYİ bir gazete haberi yaz.
 ${hints ? `Düzeltilecek noktalar:\n${hints}` : ''}
 ${prev ? `Önceki başlık: ${prev.title}\nÖnceki spot: ${prev.spot.slice(0, 400)}\nÖnceki gövde (özet):\n${prev.content.slice(0, 2500)}` : ''}
-- Gövdeyi en az 220 kelime yap; kaynakta yeterli olgu varsa 400-650; doldurma yok; yarım cümle bırakma
+- Uzunluk UZUNLUK kuralına göre; doldurma yok; yarım cümle bırakma
 - Kaynakta olmayan bilgi uydurma
 - Önceki taslağın hatalarını tekrarlama
 `
+}
+
+/** Uzunluk ve yayın tabanı için kaynak: gövde + özet (aynı metin iki kez sayılmaz). */
+function writerSource(input: Pick<WriterInput, 'originalContent' | 'originalSummary'>): string {
+  return combinedSourceText(input.originalContent, input.originalSummary)
 }
 
 function buildSourceBlock(input: WriterInput): string {
@@ -182,12 +187,14 @@ ${content.slice(0, inputCharLimit('AI_STAGE1_MAX_INPUT_CHARS', 6000))}`
 
 function buildPrompt(input: WriterInput, includeSourceBlock: boolean): string {
   const revisionBlock = buildRevisionBlock(input)
+  // Son okunan talimat: kaynağa göre tek uzunluk kuralı
+  const contract = `${JSON_OUTPUT_CONTRACT}\n\n${sourceLengthRule(writerSource(input))}`
   if (!includeSourceBlock) {
-    return `${revisionBlock}\n${JSON_OUTPUT_CONTRACT}`.replace(/^\n+/, '')
+    return `${revisionBlock}\n${contract}`.replace(/^\n+/, '')
   }
   return `${buildSourceBlock(input)}
 ${revisionBlock}
-${JSON_OUTPUT_CONTRACT}`
+${contract}`
 }
 
 export type Stage1WriterPromptBundle = {
@@ -214,7 +221,7 @@ export function buildStage1WriterPrompt(
   // persona varsa: ortak kurallar doğruluk sınırıdır, üslubu persona belirler (sonda hatırlatılır)
   const systemBase = input.systemPromptOverride?.trim()
     ? `${input.systemPromptOverride.trim()}\n\n${HARD_RULES}\n\n${VOICE_PRECEDENCE_NOTE}`
-    : `${DEFAULT_NEWS_SYSTEM}\n\n${ARTICLE_EAR_RULES}\n\n${HARD_RULES}\n\n${NEWS_PRESENTATION_RULES}\n\n${SOURCE_FIDELITY_RULES}`
+    : `${DEFAULT_NEWS_SYSTEM}\n\n${STORY_TYPE_RULES}\n\n${TOPIC_GUIDE}\n\n${ARTICLE_EAR_RULES}\n\n${HARD_RULES}\n\n${NEWS_PRESENTATION_RULES}\n\n${SOURCE_FIDELITY_RULES}`
   const systemContent = ctx ? `${systemBase}\n\n${ctx}` : systemBase
   const writerTail = buildPrompt(input, !pack)
   const userContent = override ? `${override}\n\n${writerTail}` : writerTail
@@ -394,23 +401,24 @@ export async function writeArticle(input: WriterInput): Promise<WrittenArticle> 
   const generationReason: GenerationReason = input.generationReason ?? 'initial'
   const optimized = isOptimizedStage1RetryCohort()
   let written = await callDeepSeek(input)
+  const minWords = newsBodyFloor(writerSource(input))
 
-  // Yarım / kısa çıktı → bir kez daha yaz. Canary: <220 kelime tek başına continuation değil.
+  // Yarım / kısa çıktı → bir kez daha yaz. Canary: kısa gövde tek başına continuation değil.
   if (
     written &&
-    shouldRunStage1Continuation(written, optimized) &&
+    shouldRunStage1Continuation({ ...written, minWords }, optimized) &&
     remainingStage1LogicalCalls(getAiUsageContext()?.stage1CallBudget) > 0
   ) {
     console.warn('[stage1] yarım/kısa çıktı — tamamlamak için yeniden yazılıyor')
     const repaired = await callDeepSeek({
       ...input,
       generationReason: 'continuation',
-      retryTriggers: classifyContinuationTriggers(written),
+      retryTriggers: classifyContinuationTriggers({ ...written, minWords }),
       revisionHints: [
         ...(input.revisionHints ?? []),
         'Önceki çıktı YARIM KESİLMİŞ — tüm alanları (title, spot, summary, content) eksiksiz tamamla',
         'Hiçbir cümleyi ortada bırakma; spot ve content nokta ile bitsin',
-        `content en az ${MIN_NEWS_BODY_WORDS} kelime olsun`,
+        `content en az ${minWords} kelime olsun; kaynakta olmayan bilgi ekleme`,
       ],
       previousDraft: {
         title: written.title,
@@ -418,7 +426,7 @@ export async function writeArticle(input: WriterInput): Promise<WrittenArticle> 
         content: written.content,
       },
     })
-    if (repaired && !shouldRunStage1Continuation(repaired, optimized)) {
+    if (repaired && !shouldRunStage1Continuation({ ...repaired, minWords }, optimized)) {
       written = repaired
     } else if (repaired && countPlainWords(repaired.content) > countPlainWords(written.content)) {
       written = repaired

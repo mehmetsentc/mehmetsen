@@ -158,7 +158,7 @@ export const STYLE_THEME: Record<StoryStyle, StyleTheme> = {
     genre: true,
     variant: null,
     colors: ['#E30613'],
-    tone: 'Araştırmacı haber dili: olayı merak uyandıran bir soruyla aç, adım adım anlat (kim, ne yaptı, nasıl ortaya çıktı, sonra ne oldu). Kesinleşmemiş her bilgi «iddiaya göre», «iddia ediliyor» diye; şüpheli adını baş harfle (Tolga K. Ç. gibi) ver. Kısa, vurucu cümleler; abartı ve yorum yok.',
+    tone: 'Araştırmacı haber dili: olayı en somut olgusuyla aç (soru değil), adım adım anlat (kim, ne yaptı, nasıl ortaya çıktı, sonra ne oldu). Kesinleşmemiş her bilgi «iddiaya göre», «iddia ediliyor» diye; şüpheliyi seslendirmede rolüyle an («34 yaşındaki şüpheli»), baş harf okutma. Kısa, vurucu cümleler; abartı ve yorum yok.',
     defaults: { music: 'sakin', sfx: true, voice: 'tr-TR-Chirp3-HD-Charon', rate: 1.0 },
     cardBg: ['#0B0B0D', '#000000'],
     imageStyle:
@@ -238,7 +238,7 @@ export const STYLE_THEME: Record<StoryStyle, StyleTheme> = {
     genre: true,
     variant: 'fact',
     colors: ['#FFD60A', '#00C2FF', '#FF6B6B', '#7CFC00'],
-    tone: 'Merak uyandıran bilgi kanalı: «Biliyor muydunuz?» havasında, her sahnede tek ve şaşırtıcı ama DOĞRULANMIŞ bir bilgi; numaralı sırayla ilerle; abartma, efsaneyi gerçek gibi sunma.',
+    tone: 'Merak uyandıran bilgi kanalı: her sahnede düz cümleyle (soru sorma) tek ve şaşırtıcı ama DOĞRULANMIŞ bir bilgi; numaralı sırayla ilerle; abartma, efsaneyi gerçek gibi sunma.',
     defaults: { music: 'lofi', sfx: true, voice: 'tr-TR-Chirp3-HD-Achird', rate: 1.0 },
     cardBg: ['#102A43', '#06121F'],
     imageStyle:
@@ -809,7 +809,7 @@ export const GRAPHIC_RULE =
   'Sayıları YALNIZ o sahnenin cümlesinden al, uydurma. title 1–3 kelime BÜYÜK HARF bölüm adı (ör. «İHALE ÖNCESİ»). Videonun en fazla üçte biri grafik olsun; sahneye uyan fotoğraf/video varsa onu tercih et.'
 
 export const DOSSIER_RULE =
-  '- Bu türde "label" bölüm başlığıdır: 1–3 kelime BÜYÜK HARF (ör. «HESAP SAHİBİ», «İHALE ÖNCESİ», «SAVCILIĞA TAŞINDI», «ALDIĞI ARAÇLAR»); yalnız yeni bölümün ilk sahnesine yaz, sonraki sahnelerde null. Cümleler kısa olsun (ortalama 6–10 kelime); şüpheli adını baş harfle ver.'
+  '- Bu türde "label" bölüm başlığıdır: 1–3 kelime BÜYÜK HARF (ör. «HESAP SAHİBİ», «İHALE ÖNCESİ», «SAVCILIĞA TAŞINDI», «ALDIĞI ARAÇLAR»); yalnız yeni bölümün ilk sahnesine yaz, sonraki sahnelerde null. Cümleler kısa olsun (ortalama 6–10 kelime); şüpheliyi rolüyle an, baş harf yazma.'
 
 export function planSystemPrompt(p: { targetMin?: TargetMin; format?: StoryFormat; style?: StoryStyle; news?: boolean; gravity?: 'agir' | null; characters?: boolean } = {}): string {
   const t = p.targetMin ?? 1
@@ -824,8 +824,8 @@ export function planSystemPrompt(p: { targetMin?: TargetMin; format?: StoryForma
     p.news
       ? NEWS_PRESENTER_RULE
       : long
-        ? '- Uzun anlatım düzeni: güçlü bir giriş (merak sorusu), bölümler hâlinde gelişme (her bölüm bir alt başlık gibi akar), ara özetler ve net bir kapanış. Tekrara düşme; her sahne yeni bir bilgi versin.'
-        : '- İlk sahne merak uyandıran bir soru ya da çarpıcı bir bilgi olsun. Son sahne net bir kapanış.',
+        ? '- Uzun anlatım düzeni: güçlü bir giriş (en çarpıcı doğru bilgi, düz cümleyle; soru değil), bölümler hâlinde gelişme (her bölüm bir alt başlık gibi akar), ara özetler ve net bir kapanış. Tekrara düşme; her sahne yeni bir bilgi versin.'
+        : '- İlk sahne çarpıcı ve doğru bir bilgiyle açılsın; soru cümlesi kurma. Son sahne net bir kapanış.',
     ...VIDEO_ETHICS_RULES,
     ...(p.gravity === 'agir' ? [GRAVE_NEWS_RULE] : []),
     ...(p.characters
@@ -1227,7 +1227,7 @@ export function scriptSystemPrompt(t: TargetMin, style?: StoryStyle, opts: { new
     `Sen NaHaber için ${t} dakikalık anlatım videosu metni yazan Türkçe bir editörsün.`,
     ...(tone ? [`Video türü: ${STYLE_THEME[style!].label}. Ton: ${tone}`] : []),
     `Metni TAM ${n} bölüm olarak yaz. Her bölüm ${SECTION_CHARS - 40}–${SECTION_CHARS + 40} karakter (4–6 cümle), kendi içinde tek bir alt konuyu anlatır.`,
-    'İlk bölüm merak uyandıran bir giriş, son bölüm net bir kapanış olsun; aradaki bölümler kronolojik ya da mantıklı sırayla ilerlesin, tekrar etmesin.',
+    'İlk bölüm konunun en çarpıcı doğru bilgisiyle açılan bir giriş (soru değil), son bölüm net bir kapanış olsun; aradaki bölümler kronolojik ya da mantıklı sırayla ilerlesin, tekrar etmesin.',
     'Doğru, kanıtlanmış bilgi kullan; uydurma rakam, tarih, isim yazma; emin olmadığını yazma. Tartışmalı konularda farklı görüşleri adil aktar.',
     'Suç, kaza gibi hassas konularda masumiyet karinesine uy, mağdur ve çocuk kimliği verme, şiddeti ayrıntılı anlatma.',
     ...VIDEO_ETHICS_RULES.map((r) => r.slice(2)),

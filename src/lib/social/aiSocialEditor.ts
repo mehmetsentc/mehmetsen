@@ -80,14 +80,14 @@ KURALLAR:
   * Karakter sınırı için kelime atmak zorundaysan önce sıfat/bağlaç at; sayı + isim tamlamasını ASLA atma.
 - storySummary: Manşetin ALTINDA görünecek TAM FAYDALI ÖZET. 1 veya 2 TAM cümle; toplam max ${STORY_SUMMARY_MAX} karakter. Her cümle nokta, ünlem veya soru işareti ile bitsin. Asla cümleyi veya kelimeyi ortadan kesme.
   * 1. görev — ANLAŞILIRLIK: Ne olduğu net olsun (kim/ne/nerede + haberin konusu olan olay; takip haberinde YENİ GELİŞME, ana olay en fazla yarım cümle ve tarihiyle). Okuyucu özetten haberi anlamalı; teaser / "ipuucu verip sakla" YASAK.
-  * 2. görev — MERAK + DERİNLİK İŞTAHI: Özetin kendisi de ilgi çekici olsun; monoton "X açıklandı, Y yapıldı" kalıplarına düşme. Etki, sonuç veya sürpriz detayı öne çıkar — "git oku" demeden.
+  * 2. görev — MERAK + DERİNLİK İŞTAHI: Özetin kendisi de ilgi çekici olsun; monoton "X açıklandı, Y yapıldı" kalıplarına düşme. Haberdeki en somut ayrıntıyı öne çıkar; etki ve sonucu yalnız haberde yazıyorsa söyle — "git oku" demeden.
   * YASAK meta CTA kalıpları (özetten ASLA kullanma): "haberimizde", "detayları haberimizde", "detaylar için", "devamı için", "devamını oku", "tıklayın", "tıkla", "linkten", "haberi oku", "ayrıntılar", "işte detaylar" vb.
   * Sade, akıcı, dilbilgisi doğru Türkçe; jargon ve abartı yok. Olgu kelimelerini düşürme.
 - caption: Facebook/Instagram POST açıklama gövdesi (URL ve hashtag YOK — sistem ekler).
   * ÖNEMLİ — TEKRAR YASAK: Sistem otomatik olarak "📰 {başlık}" ekliyor ve görselde de başlık var.
     Caption'da başlığı ASLA tekrarlama, başlıkla aynı anlama gelen cümle kurma.
   * AMAÇ: Feed'de kaydıran kullanıcıyı yakalamak — başlıktan SONRA gelen bilgi/bağlam/derinlik olsun.
-  * İçerik: Olayın DETAY + ETKİSİ + kısa ARKA PLANI — başlıkta olmayan ek bilgiyi öne çıkar. Takip haberinde ilk paragraf yeni gelişme; geçmiş olay en fazla bir cümle, tarihiyle ve geçmiş zamanla.
+  * İçerik: Olayın AYRINTISI + kısa ARKA PLANI (etkisi yalnız haberde yazıyorsa) — başlıkta olmayan ek bilgiyi öne çıkar. Takip haberinde ilk paragraf yeni gelişme; geçmiş olay en fazla bir cümle, tarihiyle ve geçmiş zamanla.
     Ne zaman, nerede, nasıl, neden, kim etkilendi; sayı/isim/tamlama doğru.
   * Toplam ~400–700 karakter. 1. paragraf emoji ile başlasın (🔴 değil — başlıkta kullanılmış olabilir).
     Paragraflar arasında boş satır (\\n\\n).
@@ -112,7 +112,7 @@ GÖRSEL FORMAT: Post 4:5 (1080×1350) — tam sayfa haber fotoğrafı; manşet+�
 JSON şeması:
 {
   "headline": "string (max ${HEADLINE_MAX}: BAŞLIĞIN kısaltılmış hali; uydurma manşet yok; nokta yok)",
-  "storySummary": "string (1-2 tam cümle, max ${STORY_SUMMARY_MAX} karakter: ne oldu + etki/sonuç net; olgu sadık; meta CTA YASAK — haberimizde/tıkla/devamı yok; noktalama ile bitsin; merak uyandırıcı)",
+  "storySummary": "string (1-2 tam cümle, max ${STORY_SUMMARY_MAX} karakter: ne oldu, nerede, kim; etki yalnız haberde yazıyorsa; olgu sadık; meta CTA YASAK — haberimizde/tıkla/devamı yok; noktalama ile bitsin; merak uyandırıcı)",
   "caption": "string (2-3 paragraf: tam manşet anlamı + tam kısa özet; 400-800 karakter; emoji ile başlar; \\n\\n; URL yok; yarım cümle yok; ilk cümle yakalayıcı + doğru)",
   "hashtags": ["#hashtag1", "#hashtag2", "#hashtag3", "#hashtag4", "#hashtag5"],
   "altText": "string (10-20 kelime, SEO açıklaması)"

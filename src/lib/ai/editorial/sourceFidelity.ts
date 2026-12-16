@@ -6,9 +6,7 @@
  * bir kaynak yazdı, «kaynakta bilgi yok», «resmi açıklama yapılmadı» gibi cümlelerle metni uzattı ve
  * kaza haberine «ne anlama geliyor» yorumu ekledi. Saf modül; I/O yok.
  */
-
-/** Bu kelime sayısının altındaki kaynak «kısa kaynak»tır: uzun metin istenmez. */
-export const THIN_SOURCE_WORDS = 180
+import { FULL_SOURCE_WORDS, THIN_SOURCE_WORDS } from '@/lib/contentQuality'
 
 export const SOURCE_FIDELITY_RULES = `KAYNAĞA SADAKAT (yukarıdaki uzunluk, ara başlık, imza, üslup talimatlarıyla çelişirse BU BÖLÜM geçerlidir):
 - YENİ GELİŞME ÖNCE: başlık, spot ve gövdenin ilk paragrafı bugünkü yeni gelişmeyi söyler (ölüm, karar, gözaltı, sonuç). Olayın nasıl olduğu ondan sonra gelir. Eski olayı haberin başına koyup yeni gelişmeyi alt bölüme gömme.
@@ -28,16 +26,17 @@ export function sourceWordCount(text: string | null | undefined): number {
 }
 
 /**
- * CMS'te editörün başlattığı haber için uzunluk: kaynağın taşıdığı kadar.
- * Otomatik haber hattı kullanmaz; orada 220 kelimelik yayın tabanı geçerlidir.
+ * TEK UZUNLUK KURALI (CMS ve otomatik haber hattı): kaynağın taşıdığı kadar.
+ * Alt sınırlar yayın kapısıyla aynıdır (contentQuality → newsBodyFloor). Talimatın en sonunda durur.
  */
-export function manualLengthRule(source: string | null | undefined): string {
+export function sourceLengthRule(source: string | null | undefined): string {
   const words = sourceWordCount(source)
+  const head = 'UZUNLUK (tek geçerli uzunluk kuralı; önceki bütün uzunluk ve bölüm sayısı talimatlarını ezer):'
   if (words < THIN_SOURCE_WORDS) {
-    return `UZUNLUK (önceki bütün uzunluk ve bölüm sayısı talimatlarını ezer): kaynak kısa, yaklaşık ${words} kelime. Gövde 90-220 kelime, 1-2 ara başlık. Canlı araştırma notları AYNI olay için doğrulanmış yeni olgu veriyorsa biraz uzayabilir. Kelime hedefi tutturmak için cümle ekleme.`
+    return `${head} kaynak kısa, yaklaşık ${words} kelime. Gövde 90-220 kelime, 1-2 ara başlık. Araştırma notları AYNI olay için doğrulanmış yeni olgu veriyorsa biraz uzayabilir. Kelime hedefi tutturmak için cümle ekleme.`
   }
-  if (words < 400) {
-    return 'UZUNLUK (önceki bütün uzunluk ve bölüm sayısı talimatlarını ezer): gövde 200-400 kelime, 2-3 ara başlık; yalnız kaynaktaki ve araştırma notlarındaki olgularla.'
+  if (words < FULL_SOURCE_WORDS) {
+    return `${head} gövde 200-400 kelime, 2-3 ara başlık; yalnız kaynaktaki ve araştırma notlarındaki olgularla. Olgu yetmiyorsa kısa yaz.`
   }
-  return 'UZUNLUK: gövde 450-650 kelime hedef, en az 400, 2-4 ara başlık; yalnız kaynaktaki ve araştırma notlarındaki olgularla. Olgu yetmiyorsa kısa yaz.'
+  return `${head} gövde 450-650 kelime hedef, en az 400, 2-4 ara başlık; takip haberinde 250-400 yeterli. Yalnız kaynaktaki ve araştırma notlarındaki olgularla. Olgu yetmiyorsa kısa yaz; uydurmak kısa yazmaktan her zaman kötüdür.`
 }
