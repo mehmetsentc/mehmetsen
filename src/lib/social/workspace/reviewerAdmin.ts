@@ -10,6 +10,7 @@ import { parseReviewerGate, REVIEWER_ACCOUNT_ID, REVIEWER_MAX_ACCOUNTS, REVIEWER
 
 const fail = (status: number, code: string, message: string): StoreErr => ({ ok: false, status, code, message })
 const DAY = 86_400_000
+const validDays = (d: unknown): d is number => typeof d === 'number' && Number.isInteger(d) && d >= 1 && d <= REVIEWER_MAX_DAYS
 /** Alanın sahibi gerçek bir kişi değildir: inceleyici üye davet edemez, ayar değiştiremez. */
 export const REVIEWER_WORKSPACE_OWNER = 'platform:reviewer'
 
@@ -26,7 +27,7 @@ export async function createReviewerAccess(
 ): Promise<{ ok: true; workspaceId: string } | StoreErr> {
   if (input.user.isCms) return fail(409, 'user_has_cms_role', 'Bu kullanıcının yönetim rolü var; inceleyici için rolsüz bir kullanıcı seçin')
   const days = input.days === undefined ? 14 : input.days
-  if (typeof days !== 'number' || !Number.isInteger(days) || days < 1 || days > REVIEWER_MAX_DAYS) return fail(400, 'invalid_days', `Süre 1–${REVIEWER_MAX_DAYS} gün olmalı`)
+  if (!validDays(days)) return fail(400, 'invalid_days', `Süre 1–${REVIEWER_MAX_DAYS} gün olmalı`)
   const until = now + days * DAY
   const others = await db.collection(Collections.SOCIAL_WORKSPACE_MEMBERS).where('uid', '==', input.user.uid).where('status', '==', 'active').limit(1).get()
   if (!others.empty) return fail(409, 'user_has_workspace', 'Bu kullanıcı başka bir çalışma alanının üyesi; ayrı bir kullanıcı seçin')
@@ -44,7 +45,7 @@ export async function createReviewerAccess(
 
 export async function updateReviewerAccess(
   db: Db,
-  input: { workspaceId: unknown; actorUid: string; enabled?: unknown; publishing?: unknown; accountIds?: unknown; dailyPerAccount?: unknown },
+  input: { workspaceId: unknown; actorUid: string; enabled?: unknown; publishing?: unknown; accountIds?: unknown; dailyPerAccount?: unknown; days?: unknown },
   now = Date.now(),
 ): Promise<{ ok: true; gate: ReviewerGate } | StoreErr> {
   const id = typeof input.workspaceId === 'string' && /^ws_[a-z0-9_]{1,60}$/.test(input.workspaceId) ? input.workspaceId : ''
@@ -62,6 +63,9 @@ export async function updateReviewerAccess(
     }
   }
   if (input.dailyPerAccount !== undefined && (typeof input.dailyPerAccount !== 'number' || !Number.isInteger(input.dailyPerAccount) || input.dailyPerAccount < 1 || input.dailyPerAccount > REVIEWER_MAX_DAILY)) return fail(400, 'invalid_quota', `Günlük sınır 1–${REVIEWER_MAX_DAILY} olmalı`)
+  // Süre bugünden sayılır, birikmez: erişim hiçbir zaman REVIEWER_MAX_DAYS'ten uzun açık kalamaz.
+  if (input.days !== undefined && !validDays(input.days)) return fail(400, 'invalid_days', `Süre 1–${REVIEWER_MAX_DAYS} gün olmalı`)
+  const until = input.days === undefined ? null : now + (input.days as number) * DAY
   const r = await db.runTransaction(async (tx: Db) => {
     const snap = await tx.get(reviewerGateRef(db, id))
     const g = snap.exists ? parseReviewerGate(id, snap.data()) : null
@@ -72,6 +76,7 @@ export async function updateReviewerAccess(
       ...(typeof input.publishing === 'boolean' ? { publishing: input.publishing } : {}),
       ...(accountIds ? { accountIds } : {}),
       ...(input.dailyPerAccount !== undefined ? { dailyPerAccount: input.dailyPerAccount as number } : {}),
+      ...(until ? { until } : {}),
       updatedAt: now,
       updatedBy: input.actorUid,
     }
@@ -80,6 +85,11 @@ export async function updateReviewerAccess(
     if (next.enabled && next.until <= now) return fail(409, 'expired', 'Süresi dolmuş; yeni inceleme erişimi oluşturun')
     if (next.userIds.length === 0 || next.userIds.length > REVIEWER_MAX_USERS) return fail(409, 'invalid_users', 'İzinli kullanıcı yok')
     tx.set(reviewerGateRef(db, id), next)
+    if (until) {
+      // Kapı, alan ve üyelik ayrı ayrı denetlenir; üçü birlikte uzamazsa erişim yine kesilir.
+      tx.update(db.collection(Collections.SOCIAL_WORKSPACES).doc(id), { expiresAt: until, updatedAt: now })
+      for (const uid of next.userIds) tx.update(db.collection(Collections.SOCIAL_WORKSPACE_MEMBERS).doc(membershipDocId(id, uid)), { expiresAt: until, updatedAt: now })
+    }
     return { ok: true as const, gate: next }
   })
   if (r.ok) await writeWorkspaceAudit(db, { workspaceId: id, actorUid: input.actorUid, action: 'reviewer.update', targetType: 'workspace', targetId: id, detail: { enabled: r.gate.enabled, publishing: r.gate.publishing, accounts: r.gate.accountIds.join(','), daily: r.gate.dailyPerAccount } }, now)

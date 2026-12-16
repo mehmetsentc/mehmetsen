@@ -273,6 +273,22 @@ describe('kapı kaydı', () => {
     expect((await adminPost({ action: 'update', workspaceId: CUSTOMER, enabled: true })).status).toBe(404)
     expect((await adminPost({ action: 'create', email: 'r2@example.com', name: 'X X', days: 31 })).status).toBe(400)
   })
+  it('süre güncelleme kapı, alan ve üyeliği birlikte uzatır; 30 günü aşamaz ve birikmez', async () => {
+    const ends = () => [`${Collections.SOCIAL_REVIEWER_ACCESS}/${W}`, `${Collections.SOCIAL_WORKSPACES}/${W}`, `${Collections.SOCIAL_WORKSPACE_MEMBERS}/${membershipDocId(W, 'rev')}`].map((k) => { const d = fs.store.get(k)! as Record<string, unknown>; return (d.until ?? d.expiresAt) as number })
+    for (const days of [0, 31, 1.5, '30', null]) expect((await update({ days })).status, String(days)).toBe(400)
+    // Süresi dolmuş erişim de aynı yolla yeniden geçerli olur.
+    for (const [c, d, f] of [[Collections.SOCIAL_REVIEWER_ACCESS, W, 'until'], [Collections.SOCIAL_WORKSPACES, W, 'expiresAt'], [Collections.SOCIAL_WORKSPACE_MEMBERS, membershipDocId(W, 'rev'), 'expiresAt']] as const) await fs.collection(c).doc(d).update({ [f]: Date.now() - 1 })
+    expect(await spaces('rev')).toEqual([])
+    for (let i = 0; i < 2; i++) expect((await update({ days: 30 })).status).toBe(200)
+    const e = ends()
+    expect(new Set(e).size).toBe(1)
+    expect(e[0]).toBeGreaterThan(Date.now() + 29 * 86_400_000)
+    expect(e[0]).toBeLessThanOrEqual(Date.now() + 30 * 86_400_000)
+    expect((await spaces('rev')).map((w) => w.id)).toContain(W)
+    // Süre verilmeyen güncelleme bitişi değiştirmez.
+    await update({ dailyPerAccount: 6 })
+    expect(ends()).toEqual(e)
+  })
   it('bozuk kayıt kapalı sayılır; genel bayraklar açıkken de kapı gerekir', async () => {
     expect(parseReviewerGate('w', { workspaceId: 'w', enabled: true })).toBeNull()
     expect(parseReviewerGate('w', { workspaceId: 'x', enabled: true, until: 9e15 })).toBeNull()

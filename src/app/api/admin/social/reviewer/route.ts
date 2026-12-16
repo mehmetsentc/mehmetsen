@@ -1,7 +1,7 @@
 /**
  * İnceleyici erişimi — yalnız platform süper yöneticisi.
  * GET  liste + ortam bayrağı
- * POST { action: 'create', email, name, days? } | { action: 'update', workspaceId, enabled?, publishing?, accountIds?, dailyPerAccount? }
+ * POST { action: 'create', email, name, days? } | { action: 'update', workspaceId, enabled?, publishing?, accountIds?, dailyPerAccount?, days? }
  *
  * «Kapat» (enabled:false) ortam bayrağından bağımsız her zaman çalışır.
  */

@@ -64,6 +64,7 @@ type Send = (body: unknown, done: string) => Promise<void>
 function ReviewerItem({ item, flag, busy, send }: { item: Item; flag: boolean; busy: boolean; send: Send }) {
   const [accounts, setAccounts] = useState(item.accountIds.join('\n'))
   const [daily, setDaily] = useState(item.dailyPerAccount)
+  const [days, setDays] = useState(30)
   const expired = item.until <= Date.now()
   const update = (patch: Record<string, unknown>, done: string) => send({ action: 'update', workspaceId: item.workspaceId, ...patch }, done)
   return (
@@ -90,6 +91,12 @@ function ReviewerItem({ item, flag, busy, send }: { item: Item; flag: boolean; b
           Hesap başına günlük yayın <input type="number" min={1} max={20} className={`${field} ml-1 w-20`} value={daily} onChange={(e) => setDaily(Number(e.target.value))} />
         </label>
         <button className={btn} disabled={busy || !flag} onClick={() => update({ accountIds: accounts.split(/[\s,]+/).filter(Boolean), dailyPerAccount: daily }, 'Liste kaydedildi.')}>Listeyi kaydet</button>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="text-sm">
+          Bugünden itibaren gün <input type="number" min={1} max={30} className={`${field} ml-1 w-20`} value={days} onChange={(e) => setDays(Number(e.target.value))} />
+        </label>
+        <button className={btn} disabled={busy || !flag} onClick={() => update({ days }, 'Süre güncellendi.')}>Süreyi güncelle</button>
       </div>
     </div>
   )
