@@ -1278,9 +1278,9 @@ function MediaTool({ p, onAdd, serverAction, initial }: { p: EditProject; onAdd:
         const task = uploadBytesResumable(storageRef(storage, path), file, { contentType: file.type })
         await new Promise<void>((resolve, reject) => task.on('state_changed', (s) => setUploads((u) => ({ ...u, [file.name]: Math.round((s.bytesTransferred / s.totalBytes) * 100) })), reject, () => resolve()))
         const url = await getDownloadURL(task.snapshot.ref)
-        const before = new Set(p.assets.map((a) => a.id))
         const next = await serverAction('assets', { action: 'add', kind: 'upload', type: isVideo ? 'video' : 'image', url, name: file.name })
-        const added = next?.assets.find((a) => !before.has(a.id))
+        // adresle bulunur: döngüde `p` eskidir, kimlik karşılaştırması ikinci dosyada ilkini yeniden eklerdi
+        const added = next?.assets.find((a) => a.url === url)
         if (added) onAdd(added)
       } catch (e) {
         toast.error(`${file.name}: yüklenemedi (${e instanceof Error ? e.message.slice(0, 80) : 'hata'})`)
