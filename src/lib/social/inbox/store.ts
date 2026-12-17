@@ -111,7 +111,8 @@ export interface ConversationDoc extends InboxFields {
   lastInboundText: string
   preview: string
   unread: number
-  status: 'open' | 'done'
+  /** archived: hidden from the working lists; a new inbound message re-opens it. */
+  status: 'open' | 'done' | 'archived'
   updatedAt: number
   /** Faz 02: tenant of the account at ingest time (server-derived). */
   workspaceId?: string | null
@@ -395,6 +396,64 @@ export async function hideCommentFromPanel(input: { commentDocId: string; hidden
   return r.ok ? { ok: true } : { ok: false, code: r.code, status: r.uncertain ? 502 : 422 }
 }
 
+/**
+ * Social Studio: a comment on a post that was NOT published through NaHaber (read on demand from
+ * the platform, see studio/platformReads). The same idempotent send pipeline is used; the item
+ * document keeps only ids and the reply summary — never the comment text or the author.
+ */
+export const PLATFORM_COMMENTS = 'socialPlatformComments'
+const EXT_ID_RE = /^[A-Za-z0-9_.-]{1,120}$/
+
+export async function replyToPlatformComment(input: {
+  accountId: string
+  postId: string
+  commentId: string
+  text: unknown
+  actorUid: string
+  requestId: string
+  acceptUncertain?: boolean
+  now: number
+}): Promise<ReplyOutcome> {
+  if (!EXT_ID_RE.test(input.commentId) || !EXT_ID_RE.test(input.postId)) return { ok: false, code: 'invalid_id', status: 400 }
+  const loaded = await loadSocialAccount(input.accountId).catch(() => null)
+  if (!loaded || loaded.state !== 'ok') return { ok: false, code: 'not_found', status: 404 }
+  const a = loaded.account
+  if (await isCustomerConversation({ accountId: a.id })) return { ok: false, code: 'not_found', status: 404 }
+  if (a.platform === 'tiktok') return { ok: false, code: 'unsupported', status: 422 }
+  const v = validateText(input.text, REPLY_MAX[a.platform])
+  if (!v.ok) return { ok: false, code: v.code, status: 400 }
+  const itemId = `${a.platform}_${input.commentId.replace(/[^A-Za-z0-9_-]/g, '_')}`
+  const itemRef = db().collection(PLATFORM_COMMENTS).doc(itemId)
+  await itemRef.set({ commentId: input.commentId, postId: input.postId, accountId: a.id, platform: a.platform, createdAt: input.now }, { merge: true })
+  return sendReply({
+    kind: 'comment',
+    itemRef,
+    itemId,
+    accountId: a.id,
+    platform: a.platform,
+    text: v.text,
+    source: 'editor',
+    actorUid: input.actorUid,
+    requestId: input.requestId,
+    acceptUncertain: input.acceptUncertain,
+    now: input.now,
+    call: (t) => replyToComment(t, input.commentId, v.text),
+  })
+}
+
+export async function hidePlatformComment(input: { accountId: string; commentId: string; hidden: boolean; actorUid: string; now: number }): Promise<{ ok: true } | { ok: false; code: string; status: number }> {
+  if (!EXT_ID_RE.test(input.commentId)) return { ok: false, code: 'invalid_id', status: 400 }
+  const loaded = await loadSocialAccount(input.accountId).catch(() => null)
+  if (!loaded || loaded.state !== 'ok') return { ok: false, code: 'not_found', status: 404 }
+  const a = loaded.account
+  if (await isCustomerConversation({ accountId: a.id })) return { ok: false, code: 'not_found', status: 404 }
+  if (a.platform !== 'instagram' && a.platform !== 'facebook' && a.platform !== 'threads') return { ok: false, code: 'unsupported', status: 422 }
+  const resolved = await resolveAccount(a.id, a.platform, input.now)
+  const r: PlatformResult = resolved.ok ? await setCommentHidden(resolved.target, input.commentId, input.hidden) : { ok: false, code: resolved.code, uncertain: false }
+  await writeSocialAudit({ actorId: input.actorUid, action: 'social.inbox.hide', entityType: 'socialComment', entityId: `${a.platform}_${input.commentId}`.slice(0, 200), meta: { accountId: a.id, platform: a.platform, hidden: input.hidden, ok: r.ok, errorCode: r.ok ? null : r.code, origin: 'platform' } })
+  return r.ok ? { ok: true } : { ok: false, code: r.code, status: r.uncertain ? 502 : 422 }
+}
+
 export async function draftForComment(commentDocId: string, now: number): Promise<{ ok: true; draft: InboxDraft | null; category: InboxCategory; reason: string } | { ok: false; code: string; status: number }> {
   const ref = col.comments().doc(commentDocId)
   const snap = await ref.get()
@@ -555,11 +614,20 @@ async function recordOutgoingMessage(convId: string, accountId: string, platform
 
 // ── Direct messages: panel ───────────────────────────────────────────────────
 
-export async function listConversations(opts: { status: 'open' | 'done' | 'all'; limit?: number }): Promise<Array<ConversationDoc & { window: WindowState; accountName: string | null }>> {
-  const q = opts.status === 'all' ? col.convs().orderBy('lastMessageAt', 'desc').limit(opts.limit ?? 100) : col.convs().where('status', '==', opts.status).limit(300)
+export async function listConversations(opts: { status: 'open' | 'done' | 'archived' | 'all'; limit?: number; accountId?: string | null }): Promise<Array<ConversationDoc & { window: WindowState; accountName: string | null }>> {
+  // Account workspace (Social Studio): the query itself is limited to one account — equality only, no composite index.
+  const q = opts.accountId
+    ? col.convs().where('accountId', '==', opts.accountId).limit(400)
+    : opts.status === 'all'
+      ? col.convs().orderBy('lastMessageAt', 'desc').limit(opts.limit ?? 100)
+      : col.convs().where('status', '==', opts.status).limit(300)
   const snap = await q.get()
   const now = Date.now()
-  const all = snap.docs.map((d) => d.data() as ConversationDoc).sort((a, b) => b.lastMessageAt - a.lastMessageAt).slice(0, opts.limit ?? 100)
+  const all = snap.docs
+    .map((d) => d.data() as ConversationDoc)
+    .filter((c) => !opts.accountId || opts.status === 'all' || c.status === opts.status)
+    .sort((a, b) => b.lastMessageAt - a.lastMessageAt)
+    .slice(0, opts.limit ?? 100)
   // Faz 02 §9: central admin inbox never shows customer-workspace conversations.
   const { dropCustomerWorkspaceRows } = await import('../workspace/platformBoundary')
   const rows = await dropCustomerWorkspaceRows(db(), all)
@@ -584,7 +652,7 @@ async function isCustomerConversation(conv: { accountId: string }): Promise<bool
   return (await customerWorkspaceAccountIds(db(), [conv.accountId])).has(conv.accountId)
 }
 
-export async function setConversationStatus(convId: string, status: 'open' | 'done'): Promise<boolean> {
+export async function setConversationStatus(convId: string, status: 'open' | 'done' | 'archived'): Promise<boolean> {
   const ref = col.convs().doc(convId)
   const s = await ref.get()
   if (!s.exists) return false

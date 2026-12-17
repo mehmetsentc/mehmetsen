@@ -1,6 +1,6 @@
 /**
  * PLANLI PAYLAŞIM
- *   GET   /api/admin/social/scheduled-shares → kullanıcının paylaşabildiği hesaplardaki planlar (bekleyen + son sonuçlar)
+ *   GET   /api/admin/social/scheduled-shares[?accountId=] → kullanıcının paylaşabildiği hesaplardaki planlar (bekleyen + son sonuçlar)
  *   POST  { newsId, mode, dueAt, accountIds[], cardKey?, cardFrames? } → planla (hesap başına bir iş)
  *   PATCH { id, cancel: true } | { id, dueAt } → iptal / saat değiştir
  * Yetki: elle paylaşımla aynı (il yöneticisi yalnız kendi hesapları). Video ve kart istemcide planlama anında hazırlanır.
@@ -22,7 +22,9 @@ export async function GET(request: Request) {
   const auth = await requireActor(request, { mutation: false })
   if ('response' in auth) return auth.response
   const [jobs, accounts] = await Promise.all([listScheduledShares(), listManualTargetAccounts(auth.actor)])
-  const mine = new Map(accounts.map((a) => [a.id, a]))
+  // Social Studio account workspace: ?accountId= narrows the list on the server.
+  const only = new URL(request.url).searchParams.get('accountId')
+  const mine = new Map(accounts.filter((a) => !only || a.id === only).map((a) => [a.id, a]))
   const since = Date.now() - 14 * 24 * 3600_000
   const items = jobs
     .filter((j) => mine.has(j.accountId) && ((j.scheduledAt ?? 0) >= since || j.status === 'queued' || j.status === 'processing'))
