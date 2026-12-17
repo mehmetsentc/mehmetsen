@@ -1,0 +1,117 @@
+'use client'
+
+/** Orta alan: gerçek 9:16 oranında önizleme, üretim adımları ve sonuç. */
+import { useEffect, useState } from 'react'
+import { Clapperboard, Download, Image as ImageIcon, Newspaper } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { voiceLabel } from '@/components/admin/social/reelsApi'
+import { LOOK_LABEL } from '@/lib/reels/categoryLook'
+import { lookPreviewUrl, templateClipUrl, templatePreviewUrl } from '@/lib/reels/templateGallery'
+import { reelTemplate } from '@/lib/reels/reelTemplates'
+import { Button, btn, EmptyState, Note, Pill, PreviewStage, Segmented, Thumb } from '../../ui'
+import { JobProgress, useRunningJob } from './JobProgress'
+import type { ReelsCtl } from './types'
+
+type View = 'video' | 'kapak' | 'haber' | 'sablon'
+
+export function PreviewPanel({ c }: { c: ReelsCtl }) {
+  const digest = c.mode === 'digest'
+  const url = digest ? c.digest?.url ?? null : c.result?.url ?? null
+  const cover = digest ? null : c.result?.coverUrl ?? null
+  const rendering = c.busy === 'render' || c.busy === 'digest'
+  const jobId = useRunningJob(rendering)
+  const [view, setView] = useState<View>('haber')
+  const [askRights, setAskRights] = useState(false)
+  useEffect(() => setView(url ? 'video' : 'haber'), [url])
+  useEffect(() => setAskRights(false), [c.picked?.newsId])
+  const has = digest ? c.selected.length > 0 : !!c.picked
+  const sample = digest ? null : c.effectiveTpl ? { name: reelTemplate(c.effectiveTpl).label, jpg: templatePreviewUrl(c.effectiveTpl), mp4: templateClipUrl(c.effectiveTpl) } : c.lookId ? { name: `Kategori kartı · ${c.lookLabel ?? LOOK_LABEL[c.lookId as keyof typeof LOOK_LABEL] ?? ''}`, jpg: lookPreviewUrl(c.lookId), mp4: lookPreviewUrl(c.lookId, 'mp4') } : null
+  const views = [url ? { id: 'video' as const, label: 'Video' } : null, cover ? { id: 'kapak' as const, label: 'Kapak' } : null, has && (digest || !url) ? { id: 'haber' as const, label: digest ? 'Akış' : 'Haber' } : null, sample && !c.customTpl ? { id: 'sablon' as const, label: 'Şablon' } : null].filter((x): x is { id: View; label: string } => !!x)
+  const at = views.some((x) => x.id === view) ? view : views[0]?.id ?? 'haber'
+  const r = c.result
+  return (
+    <div className="st-panel flex min-h-0 flex-1 flex-col max-lg:min-h-[70dvh]">
+      <div className="st-panel-head shrink-0 gap-2">
+        {views.length > 1 && !rendering ? <Segmented label="Önizleme" options={views} value={at} onChange={setView} /> : <h2 className="st-h3">{rendering ? 'Üretim' : 'Önizleme'}</h2>}
+      </div>
+      {rendering ? (
+        <div className="st-scroll flex min-h-0 flex-1 overflow-y-auto"><JobProgress jobId={jobId} title={digest ? 'Bülten hazırlanıyor' : 'Video hazırlanıyor'} hint={digest ? 'Genellikle 1–3 dakika sürer' : 'Genellikle 20–60 saniye; videolu haberde birkaç dakika'} /></div>
+      ) : !has && !url && at !== 'sablon' ? (
+        <div className="flex min-h-0 flex-1 items-center justify-center">
+          <EmptyState icon={digest ? Clapperboard : Newspaper} title={digest ? '2–7 haber seçin' : c.mode === 'upload' ? 'Video ve haber seçin' : 'Haber seçin'} text={digest ? 'Seçtiğiniz haberler tek dikey videoda, belirlediğiniz sırayla okunur.' : c.mode === 'upload' ? 'Görüntü videonuzdan, başlık ve metin haberden alınır.' : 'Soldaki listeden bir haber seçtiğinizde önizlemesi burada açılır.'} />
+        </div>
+      ) : (
+        <div className="min-h-0 flex-1 bg-[rgb(var(--bg-subtle))] p-4 max-lg:h-[62dvh] max-lg:flex-none">
+          <PreviewStage ratio={9 / 16}>
+            {at === 'video' && url ? (
+              // eslint-disable-next-line jsx-a11y/media-has-caption
+              <video key={url} src={url} poster={cover ?? undefined} controls playsInline className="h-full w-full object-contain" />
+            ) : at === 'kapak' && cover ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={cover} alt="Instagram kapağı" className="h-full w-full object-contain" />
+            ) : at === 'sablon' && sample ? (
+              <video key={sample.mp4} src={sample.mp4} poster={sample.jpg} muted loop autoPlay playsInline aria-label={`${sample.name} örneği`} className="h-full w-full object-cover" />
+            ) : digest ? (
+              <div className="flex h-full flex-col p-[8%]">
+                <p className="pt-[10%] text-center text-[15px] font-bold">{c.dTitle || 'Başlıksız bülten'}</p>
+                <ol className="mt-[8%] min-h-0 flex-1 space-y-2.5 overflow-hidden">
+                  {c.selected.map((n, i) => <li key={n.newsId} className="flex gap-2 text-[12px] leading-snug"><b className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-[rgb(var(--color-brand))]">{i + 1}</b><span className="line-clamp-2">{n.title}</span></li>)}
+                </ol>
+              </div>
+            ) : c.picked ? (
+              <>
+                <Thumb src={(c.mode === 'upload' ? c.ownVideo?.poster : null) ?? c.picked.imageUrl} icon={Newspaper} className={cn('h-full w-full', !c.picked.mediaOk && c.mode !== 'upload' && 'opacity-50 grayscale')} />
+                <span className="absolute inset-x-0 bottom-0 bg-[rgb(var(--st-navy)/0.88)] p-4 text-[14px] font-bold leading-snug">{c.picked.title}</span>
+              </>
+            ) : null}
+          </PreviewStage>
+        </div>
+      )}
+      {!rendering && (url || c.error || has || at === 'sablon') ? (
+        <div className="st-scroll max-h-[38%] shrink-0 space-y-2 overflow-y-auto border-t border-[rgb(var(--border-subtle))] px-4 py-3 empty:hidden">
+          {c.error ? <Note tone="err">{c.error}</Note> : null}
+          {url ? (
+            <div className="-mx-2 flex flex-wrap gap-1">
+              <a href={url} target="_blank" rel="noreferrer" className={btn('ghost', 'sm')}><Download aria-hidden="true" />MP4’ü aç</a>
+              {cover ? <a href={cover} target="_blank" rel="noreferrer" className={btn('ghost', 'sm')}><ImageIcon aria-hidden="true" />Kapağı aç</a> : null}
+            </div>
+          ) : null}
+          {at === 'sablon' && sample ? <p className="st-meta">{sample.name}: örnek haberle üretilmiş gerçek şablon çıktısı.</p> : null}
+          {at === 'haber' && has && !url ? <p className="st-meta">{digest ? 'Haberlerin videodaki sırası. Kesin görünüm üretimden sonra oluşur.' : 'Haberin görseli. Kesin görünüm üretimden sonra oluşur.'}</p> : null}
+          {!digest && r && at !== 'sablon' ? (
+            <div className="flex flex-wrap gap-1.5">
+              {r.reused ? <Pill tone="info">Kayıtlı video</Pill> : null}
+              <Pill>{r.media === 'video' ? 'Haber videosu' : r.media === 'image' ? 'Haber görseli' : 'Marka arka planı'}</Pill>
+              {r.seconds ? <Pill>{r.seconds.toFixed(1)} sn</Pill> : null}
+              {r.voice || r.engine === 'gemini' ? <Pill>{r.engine === 'gemini' ? 'Gemini sesi' : voiceLabel(r.voice ?? '')}</Pill> : null}
+              {r.musicTrack || r.music ? <Pill>{r.musicTrack?.name ?? c.text.music[r.music!]?.[0] ?? r.music}</Pill> : null}
+              {r.outro ? <Pill>{c.text.outro[r.outro]?.[0] ?? r.outro}</Pill> : null}
+              {r.editor ? <Pill>{r.editor === 'ai' ? 'AI metni' : r.editor === 'studio' ? 'Sizin metniniz' : 'Kural metni'}</Pill> : null}
+            </div>
+          ) : null}
+          {digest && c.digest ? <div className="flex flex-wrap gap-1.5"><Pill>{c.digest.newsIds.length} haber</Pill><Pill>{c.digest.seconds.toFixed(0)} sn</Pill><Pill>{c.digest.title}</Pill></div> : null}
+          {!digest && r?.note ? <Note tone="warn">{r.note}</Note> : null}
+          {!digest && c.picked?.imageUrl && !c.picked.mediaOk ? (
+            <Note tone="warn">
+              <p>Görsel başka bir kaynaktan. Hak onayı verilmezse videoda marka arka planı kullanılır.</p>
+              {askRights ? (
+                <div className="mt-2 space-y-2">
+                  <p className="font-semibold">Bu haberin görselini ve videosunu kullanma hakkımız olduğunu onaylıyor musunuz? Onay sizin adınıza kaydedilir.</p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button size="sm" busy={c.busy === 'approve'} onClick={() => c.approveMedia(true)}>Onaylıyorum</Button>
+                    <Button size="sm" variant="ghost" onClick={() => setAskRights(false)}>Vazgeç</Button>
+                  </div>
+                </div>
+              ) : (
+                <Button size="sm" className="mt-2" onClick={() => setAskRights(true)}>Hakkımız var, görseli kullan</Button>
+              )}
+            </Note>
+          ) : null}
+          {!digest && c.picked?.approved ? (
+            <div className="flex flex-wrap items-center justify-between gap-2"><span className="st-meta">Görsel kullanımı onaylandı.</span><Button size="sm" variant="ghost" busy={c.busy === 'approve'} onClick={() => c.approveMedia(false)}>Onayı kaldır</Button></div>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  )
+}

@@ -8,6 +8,8 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowUp, Copy, Eye, EyeOff, Image as ImageIcon, Loader2, Plus, Save, Trash2, Type, X } from 'lucide-react'
+import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
+import { BuilderV2 } from '@/components/media-studio/views/reels/BuilderV2'
 import { cn } from '@/lib/utils'
 import { reelsCall } from './reelsApi'
 import {
@@ -152,6 +154,7 @@ export function CustomTemplateBuilder({
   onClose: () => void
   onSaved?: (list: CustomTemplate[]) => void
 }) {
+  const { active: shell } = useStudioShell()
   const [list, setList] = useState<CustomTemplate[]>([])
   const [tpl, setTpl] = useState<CustomTemplate>(() => starterTemplate(draftId()))
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set())
@@ -314,6 +317,67 @@ export function CustomTemplateBuilder({
 
   const field = 'w-full rounded-md border border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] px-2 py-1 text-[12px]'
   const bgGrad = `linear-gradient(180deg, ${tpl.bg.color1}, ${tpl.bg.color2})`
+  const loadTpl = (id: string) => {
+    setTpl(list.find((x) => x.id === id) ?? starterTemplate(draftId()))
+    setSel(null)
+    setDirty(false)
+    setArmDelete(false)
+  }
+  const use = async () => {
+    const t = dirty || !savedIds.has(tpl.id) ? await save() : tpl
+    if (t) {
+      onUse(t)
+      onClose()
+    }
+  }
+  const canvas = (
+    <div
+      ref={canvasRef}
+      className="relative shrink-0 touch-none select-none overflow-hidden rounded-xl shadow-lg"
+      style={{ width: VIEW_W, height: VIEW_H, background: !hasPhoto && sample.imageUrl ? `center/cover url(${sample.imageUrl})` : bgGrad }}
+      onPointerMove={onPointerMove}
+      onPointerUp={endDrag}
+      onPointerCancel={endDrag}
+    >
+      {/* fotoğraf dışı «fotoğraf» zemini: karartılmış görsel */}
+      {hasPhoto && tpl.backdrop === 'foto' && sample.imageUrl ? <div className="absolute inset-0 bg-cover bg-center brightness-[0.45]" style={{ backgroundImage: `url(${sample.imageUrl})` }} /> : null}
+      {tpl.elements.map((e) => (
+        <div
+          key={e.id}
+          className={cn('absolute cursor-move', sel === e.id ? cn('outline outline-2', shell ? 'outline-[rgb(var(--color-brand))]' : 'outline-cyan-400') : cn('hover:outline hover:outline-1', shell ? 'hover:outline-white/70' : 'hover:outline-cyan-300/70'))}
+          style={{ left: e.x * K, top: e.y * K, width: e.w * K, height: e.h * K }}
+          onPointerDown={(ev) => onPointerDown(ev, e, 'move')}
+        >
+          <ElementView e={e} sample={sample} />
+          {sel === e.id ? (
+            <span
+              className={cn('absolute cursor-nwse-resize rounded-sm border-2 border-white', shell ? '-bottom-2.5 -right-2.5 h-5 w-5 bg-[rgb(var(--color-brand))]' : '-bottom-1.5 -right-1.5 h-3.5 w-3.5 bg-cyan-500')}
+              onPointerDown={(ev) => onPointerDown(ev, e, 'resize')}
+              aria-label="Boyutlandır"
+            />
+          ) : null}
+        </div>
+      ))}
+      {safe ? (
+        <>
+          <div className="pointer-events-none absolute inset-x-0 top-0 border-b border-dashed border-amber-300/80 bg-amber-300/10" style={{ height: 140 * K }} />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 border-t border-dashed border-amber-300/80 bg-amber-300/10" style={{ height: 300 * K }} />
+          <div className="pointer-events-none absolute right-0 border-l border-dashed border-amber-300/80 bg-amber-300/10" style={{ top: 900 * K, height: 720 * K, width: 120 * K }} />
+          <div className="pointer-events-none absolute inset-y-0 left-1/2 w-px bg-cyan-300/30" />
+        </>
+      ) : null}
+    </div>
+  )
+
+  if (shell)
+    return (
+      <BuilderV2
+        c={{
+          tpl, list, saved: savedIds.has(tpl.id), busy, msg, dirty, selected, select: setSel, hasPhoto, warnings, safe, setSafe, update, patchEl, addEl, removeEl, dupEl, moveLayer,
+          load: loadTpl, save: () => void save(), use: () => void use(), remove: () => void remove(), armDelete, setArmDelete, onClose, canvas, swatches: SWATCHES,
+        }}
+      />
+    )
 
   return (
     <div className="fixed inset-0 z-[80] flex items-stretch justify-center bg-black/60 p-2 md:p-6" role="dialog" aria-modal="true" aria-label="Kendin şablon oluştur">
@@ -325,11 +389,7 @@ export function CustomTemplateBuilder({
           <select
             value={savedIds.has(tpl.id) ? tpl.id : ''}
             onChange={(ev) => {
-              const t = list.find((x) => x.id === ev.target.value)
-              setTpl(t ?? starterTemplate(draftId()))
-              setSel(null)
-              setDirty(false)
-              setArmDelete(false)
+              loadTpl(ev.target.value)
             }}
             className={cn(field, 'w-52')}
             aria-label="Kayıtlı şablonlar"
@@ -350,13 +410,7 @@ export function CustomTemplateBuilder({
             <button
               type="button"
               disabled={!!busy}
-              onClick={async () => {
-                const t = dirty || !savedIds.has(tpl.id) ? await save() : tpl
-                if (t) {
-                  onUse(t)
-                  onClose()
-                }
-              }}
+              onClick={() => void use()}
               className="rounded-lg bg-emerald-600 px-3 py-1.5 text-[12px] font-bold text-white disabled:opacity-50"
             >
               Bu şablonla video hazırla
@@ -399,42 +453,7 @@ export function CustomTemplateBuilder({
               </button>
               <span className="text-[rgb(var(--color-muted))]">Önizleme: «{sample.headline.slice(0, 40)}{sample.headline.length > 40 ? '…' : ''}»</span>
             </div>
-            <div
-              ref={canvasRef}
-              className="relative shrink-0 touch-none select-none overflow-hidden rounded-xl shadow-lg"
-              style={{ width: VIEW_W, height: VIEW_H, background: !hasPhoto && sample.imageUrl ? `center/cover url(${sample.imageUrl})` : bgGrad }}
-              onPointerMove={onPointerMove}
-              onPointerUp={endDrag}
-              onPointerCancel={endDrag}
-            >
-              {/* fotoğraf dışı «fotoğraf» zemini: karartılmış görsel */}
-              {hasPhoto && tpl.backdrop === 'foto' && sample.imageUrl ? <div className="absolute inset-0 bg-cover bg-center brightness-[0.45]" style={{ backgroundImage: `url(${sample.imageUrl})` }} /> : null}
-              {tpl.elements.map((e) => (
-                <div
-                  key={e.id}
-                  className={cn('absolute cursor-move', sel === e.id ? 'outline outline-2 outline-cyan-400' : 'hover:outline hover:outline-1 hover:outline-cyan-300/70')}
-                  style={{ left: e.x * K, top: e.y * K, width: e.w * K, height: e.h * K }}
-                  onPointerDown={(ev) => onPointerDown(ev, e, 'move')}
-                >
-                  <ElementView e={e} sample={sample} />
-                  {sel === e.id ? (
-                    <span
-                      className="absolute -bottom-1.5 -right-1.5 h-3.5 w-3.5 cursor-nwse-resize rounded-sm border-2 border-white bg-cyan-500"
-                      onPointerDown={(ev) => onPointerDown(ev, e, 'resize')}
-                      aria-label="Boyutlandır"
-                    />
-                  ) : null}
-                </div>
-              ))}
-              {safe ? (
-                <>
-                  <div className="pointer-events-none absolute inset-x-0 top-0 border-b border-dashed border-amber-300/80 bg-amber-300/10" style={{ height: 140 * K }} />
-                  <div className="pointer-events-none absolute inset-x-0 bottom-0 border-t border-dashed border-amber-300/80 bg-amber-300/10" style={{ height: 300 * K }} />
-                  <div className="pointer-events-none absolute right-0 border-l border-dashed border-amber-300/80 bg-amber-300/10" style={{ top: 900 * K, height: 720 * K, width: 120 * K }} />
-                  <div className="pointer-events-none absolute inset-y-0 left-1/2 w-px bg-cyan-300/30" />
-                </>
-              ) : null}
-            </div>
+            {canvas}
             {warnings.length ? (
               <ul className="max-w-[340px] text-[11px] text-amber-700">
                 {warnings.map((w) => (

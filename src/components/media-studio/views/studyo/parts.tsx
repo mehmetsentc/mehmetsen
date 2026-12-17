@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils'
 import type { SaverState } from '@/lib/drafts/draftSaver'
 import { DraftStatusText } from '@/components/admin/drafts/DraftStatus'
 import { StudioActions } from '../../shell/StudioActions'
-import { Button, Drawer, EmptyState, ErrorState, IconButton, OverflowMenu, Pill, SearchInput, Skeleton, StepBar, Thumb, Workbench, type MenuItem, type Step, type WorkbenchSide } from './kit'
+import { Button, Drawer, EmptyState, ErrorState, IconButton, OverflowMenu, Pill, SearchInput, Skeleton, StepBar, Thumb, Workbench, type MenuItem, type Pane, type Step, type WorkbenchSide } from './kit'
 
 /* ── ayar bölümü ───────────────────────────────────────────────────────── */
 export function Section({ title, hint, action, children, fold, open = false }: { title: ReactNode; hint?: ReactNode; action?: ReactNode; children: ReactNode; fold?: boolean; open?: boolean }) {
@@ -240,19 +240,23 @@ export interface EditorFrameProps {
 export function EditorFrame(p: EditorFrameProps) {
   const i = p.steps.findIndex((s) => s.id === p.step)
   const last = i === p.steps.length - 1
+  const [pane, setPane] = useState<Pane>('right')
+  const go = (id: string) => (p.onStep(id), setPane('right'))
   return (
     <div className="flex min-h-0 flex-col gap-3 lg:h-full">
       <StudioActions>
         <DraftStatusText state={p.save} className="text-[13px] max-sm:hidden" />
         <input aria-label="Proje adı" value={p.title} onChange={(e) => p.onTitle(e.target.value)} className="st-input w-[260px] font-semibold max-sm:w-auto max-sm:min-w-0 max-sm:flex-1" />
-        <Button icon={ArrowLeft} onClick={p.onBack}>{p.backLabel}</Button>
-        <OverflowMenu label="Proje işlemleri" items={[{ label: 'Projeyi sil', icon: Trash2, danger: true, onSelect: p.onDelete }]} />
+        <Button icon={ArrowLeft} onClick={p.onBack} className="max-sm:hidden">{p.backLabel}</Button>
+        <OverflowMenu label="Proje işlemleri" items={[{ label: p.backLabel, icon: ArrowLeft, onSelect: p.onBack }, { label: 'Projeyi sil', icon: Trash2, danger: true, onSelect: p.onDelete }]} />
       </StudioActions>
-      <StepBar steps={p.steps} current={p.step} onStep={p.onStep} className="shrink-0" />
+      <StepBar steps={p.steps} current={p.step} onStep={go} className="shrink-0" />
       {p.notice}
       <Workbench
         id={p.id}
         className="max-lg:h-auto lg:min-h-0 lg:flex-1"
+        pane={pane}
+        onPane={setPane}
         left={p.left}
         center={p.center}
         right={{
@@ -262,11 +266,11 @@ export function EditorFrame(p: EditorFrameProps) {
             <div className="flex min-h-full flex-col">
               <div className="flex-1">{p.settings}</div>
               <div className="sticky bottom-0 z-10 flex items-center justify-between gap-2 border-t border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-3">
-                <Button icon={ChevronLeft} disabled={i <= 0} onClick={() => p.onStep(p.steps[i - 1]!.id)}>Geri</Button>
+                <Button icon={ChevronLeft} disabled={i <= 0} onClick={() => go(p.steps[i - 1]!.id)}>Geri</Button>
                 {last && p.final ? (
                   <div ref={p.final} className="flex min-w-0" />
                 ) : (
-                  <Button variant="primary" disabled={last} onClick={() => p.onStep(p.steps[i + 1]!.id)}>
+                  <Button variant="primary" disabled={last} onClick={() => go(p.steps[i + 1]!.id)}>
                     {p.steps[i + 1]?.label ?? 'Son adım'} <ChevronRight aria-hidden="true" />
                   </Button>
                 )}

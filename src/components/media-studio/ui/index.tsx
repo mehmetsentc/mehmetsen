@@ -126,8 +126,14 @@ export interface Step {
   disabled?: boolean
 }
 export function StepBar({ steps, current, onStep, className }: { steps: readonly Step[]; current: string; onStep?: (id: string) => void; className?: string }) {
+  const bar = useRef<HTMLOListElement>(null)
+  // dar ekranda seçili adım görünür kalır (yalnız çubuk kayar, sayfa kaymaz)
+  useEffect(() => {
+    const el = bar.current?.querySelector<HTMLElement>('[aria-current=step]')
+    if (bar.current && el) bar.current.scrollTo({ left: el.offsetLeft - bar.current.offsetLeft - 24, behavior: 'smooth' })
+  }, [current])
   return (
-    <ol aria-label="Üretim adımları" className={cn('flex min-w-0 items-center gap-1 overflow-x-auto scrollbar-hide', className)}>
+    <ol ref={bar} aria-label="Üretim adımları" className={cn('flex min-w-0 items-center gap-1 overflow-x-auto scrollbar-hide', className)}>
       {steps.map((s, i) => {
         const on = s.id === current
         return (

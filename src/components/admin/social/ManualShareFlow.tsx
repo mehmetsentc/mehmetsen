@@ -18,6 +18,8 @@ import Link from 'next/link'
 import { CalendarClock, Loader2, RotateCcw, Send } from 'lucide-react'
 import { epochToIstanbul, formatIstanbul, istanbulToEpoch, quickSlots, scheduleProblem } from '@/lib/social/scheduledShareModel'
 import { auth } from '@/lib/firebase/auth'
+import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
+import { ShareFlowV2 } from '@/components/media-studio/views/reels/ShareFlowV2'
 import { cn } from '@/lib/utils'
 import type { CardAspect } from '@/lib/newsCards/newsCardRender'
 import type { NewsCardTemplate } from '@/lib/newsCards/newsCardModel'
@@ -275,6 +277,7 @@ export function ManualShareFlow({
    */
   savedVideo?: boolean
 }) {
+  const { active: shell } = useStudioShell()
   const [stage, setStage] = useState<'pick' | 'confirm' | 'sending' | 'result'>('pick')
   const [editTargets, setEditTargets] = useState(false)
   const showSummary = targetsLocked && !editTargets
@@ -389,6 +392,35 @@ export function ManualShareFlow({
     }
     return sel
   }
+
+  if (shell)
+    return (
+      <ShareFlowV2
+        c={{
+          stage, setStage, onClose, title: newsTitle, modeText: mode === 'post' ? `${MODE_TEXT[mode]} · ${POST_STYLE_LABEL[postStyle]} · ${postAspect}` : MODE_TEXT[mode], isVideo, savedVideo, count, labels,
+          picker: <ComposerTargetPicker newsId={newsId} mode={mode} value={targets} onChange={setTargets} onOptions={setOptions} />,
+          post: mode === 'post' ? { styles: (Object.keys(POST_STYLE_LABEL) as PostStyle[]).map((id) => ({ id, label: POST_STYLE_LABEL[id] })), style: postStyle, setStyle: (v) => setPostStyle(v as PostStyle), aspects: POST_ASPECTS, aspect: postAspect, setAspect: (v) => setPostAspect(v as CardAspect) } : null,
+          summary: showSummary ? { loading: !options.length, edit: () => setEditTargets(true) } : null,
+          styles: isVideo && !hideStyle && !savedVideo ? VIDEO_STYLE_CHOICES.map((x) => ({ id: x.id, label: x.label })) : null, style, setStyle, lang, setLang,
+          eligible: eligibleCount, sendAll: targetsLocked ? null : () => void send(allEligible), music, setMusic, sig, setSig, when, setWhen,
+          date: planDate, minDate: epochToIstanbul(Date.now()).date, setDate: setPlanDate, time: planTime, setTime: setPlanTime,
+          slots: quickSlots(Date.now()).map((q) => ({ label: q.label, pick: () => { const v = epochToIstanbul(q.at); setPlanDate(v.date); setPlanTime(v.time) } })),
+          planErr, planText: planAt ? `${formatIstanbul(planAt)}, Türkiye saati. ${isVideo ? 'Video şimdi NaHaber imzasıyla Türkçe hazırlanır, saatinde gönderilir.' : mode === 'post' ? 'Kart şimdi üretilir, saatinde gönderilir.' : 'Seçilen saatten sonraki 5 dakika içinde paylaşılır.'}` : '',
+          confirm: () => void (when === 'plan' ? plan(effective) : send(effective)),
+          sendingText: when === 'plan'
+            ? isVideo ? 'Video hazırlanıyor ve plan kaydediliyor. Video 1–4 dakika sürebilir.' : mode === 'post' ? 'Kart üretiliyor ve plan kaydediliyor.' : 'Plan kaydediliyor.'
+            : isVideo ? `Video hazırlanıyor ve ${progress ? `${Math.min(progress.done + 1, progress.total)}/${progress.total}` : count} hesaba gönderiliyor. Hesap başına 30–90 saniye sürebilir.` : `${count} hedefe sırayla gönderiliyor.`,
+          planned: planned ? { text: formatIstanbul(planned.at), count: planned.count, rejected: planned.rejected } : null,
+          result: result ? {
+            tone: result.overall === 'published' ? 'neutral' : result.overall === 'partial' || result.overall === 'uncertain' ? 'warn' : 'err',
+            headline: (result.overall === 'error' ? result.message : OVERALL_HEADLINE[result.overall]) ?? 'Paylaşım başarısız', notice: result.notice ?? null,
+            rows: result.rows.length ? <TargetResultList rows={result.rows} retry={retry} onToggleRetry={(k) => setRetry((cur) => (cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k]))} /> : null,
+            uncertain: result.rows.some((r) => r.ledgerStatus === 'uncertain' || r.code === 'uncertain_previous_attempt'), retryable: result.rows.some(isSafelyRetryable),
+          } : null,
+          retryCount: retry.length, retry: () => void send(retrySelection()),
+        }}
+      />
+    )
 
   return (
     <div className="space-y-2 text-xs">

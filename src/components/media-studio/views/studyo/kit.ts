@@ -1,2 +1,2 @@
 export * from '../../ui'
-export { Workbench, type WorkbenchSide } from '../../ui/Workbench'
+export { Workbench, type Pane, type WorkbenchSide } from '../../ui/Workbench'

@@ -8,12 +8,15 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Check, Loader2 } from 'lucide-react'
+import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
+import { PresenterV2 } from '@/components/media-studio/views/reels/PickersV2'
 import { cn } from '@/lib/utils'
 import { reelsCall } from './reelsApi'
 
 type Row = { id: string; name: string; role: string; image: { url: string } | null; cutout?: { url: string } | null }
 
 export function PresenterCharacterPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const { active: shell } = useStudioShell()
   const [rows, setRows] = useState<Row[] | null>(null)
   const [def, setDef] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -29,6 +32,7 @@ export function PresenterCharacterPicker({ value, onChange }: { value: string; o
     if (r.ok) setDef(chosen === 'none' ? null : chosen)
   }
   const sorted = (rows ?? []).slice().sort((a, b) => Number(b.role === 'sunucu') - Number(a.role === 'sunucu'))
+  if (shell) return <PresenterV2 c={{ rows: rows && sorted.map((r) => ({ id: r.id, name: r.name, img: r.cutout?.url || r.image?.url || null })), chosen, def, pick: onChange, saving, saveDefault: () => void saveDefault() }} />
   return (
     <div className="space-y-2">
       <div className="grid grid-cols-3 gap-1.5">

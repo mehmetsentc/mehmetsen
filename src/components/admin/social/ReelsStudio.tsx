@@ -14,6 +14,11 @@ import { useLiveSearch } from '@/hooks/useLiveSearch'
 import { ArrowDown, ArrowLeft, ArrowUp, AudioLines, AudioWaveform, Captions, ChartColumn, Check, ChevronRight, Clapperboard, Cpu, Settings2, Download, Droplet, Film, Flame, Heading, Highlighter, Image as ImageIcon, Keyboard, Loader2, MapPin, Medal, Megaphone, Mic, Music, Newspaper, PanelTop, Pause, Play, Radio, RefreshCw, Rows3, ScrollText, Search, Send, Sparkles, SquareMenu, RectangleVertical, Star, Trophy, Video, Volume2, VolumeX, WandSparkles, X, Zap, Mountain, Mail, Route, FolderLock, Goal, ClipboardList, Siren, Construction, ListOrdered, MapPinned, ShieldCheck, Scale, TriangleAlert, Globe, RadioTower, Handshake, ListChecks, ArrowDownToDot, Radar, Camera, Tv, UserRound, Ticket, Drama, TrendingUp, Gauge, Building2, PlaneTakeoff, TicketsPlane, Signpost, Images, Compass, Sunrise, type LucideIcon } from 'lucide-react'
 import { auth } from '@/lib/firebase/auth'
 import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
+import { ReelsStudioV2 } from '@/components/media-studio/views/reels/ReelsStudioV2'
+import { DigestShareV2, ShareFrame } from '@/components/media-studio/views/reels/SharePanels'
+import { BindVideoV2 } from '@/components/media-studio/views/reels/PickersV2'
+import { SHARE_SKIN } from '@/components/media-studio/views/reels/skin'
+import type { ReelsCtl } from '@/components/media-studio/views/reels/types'
 import { cn } from '@/lib/utils'
 import { ManualShareFlow } from './ManualShareFlow'
 import { TikTokPostDialog } from './TikTokPostDialog'
@@ -41,7 +46,7 @@ import { SPORT_DIGEST_TITLES, suggestDigestTitle } from '@/lib/reels/digestTitle
 import { GALLERY_GROUPS, filterTemplateGroups, galleryGroupOf, templateClipUrl, templatePreviewUrl } from '@/lib/reels/templateGallery'
 
 // ── types ────────────────────────────────────────────────────────────────────
-type NewsPick = {
+export type NewsPick = {
   newsId: string
   title: string
   category: string
@@ -82,7 +87,7 @@ export type PersonasView = {
   gemini: { enabled: boolean; monthlyUsd: number; usedUsd: number; month: string }
   options: { intros: string[]; outros: string[]; music: string[]; transitions: string[]; covers?: Array<{ id: string; label: string }> }
 }
-type ReelResult = {
+export type ReelResult = {
   newsId: string
   url: string
   reused: boolean
@@ -105,9 +110,9 @@ type ReelResult = {
   template?: string
 }
 export type Digest = { id: string; newsIds: string[]; title: string; url: string; caption: string; seconds: number; createdAt: number; lines: string[] }
-type Usage = { month: string; overageApproved: boolean; tiers: Array<{ tier: string; used: number; cap: number }> }
-type Mode = 'single' | 'digest' | 'library' | 'upload' | 'media' | 'story'
-type Tab = 'settings' | 'share'
+export type Usage = { month: string; overageApproved: boolean; tiers: Array<{ tier: string; used: number; cap: number }> }
+export type Mode = 'single' | 'digest' | 'library' | 'upload' | 'media' | 'story'
+export type Tab = 'settings' | 'share'
 
 const INTRO_TEXT: Record<string, [string, string]> = {
   list: ['Liste kartı', 'haberler sırayla'],
@@ -254,6 +259,7 @@ const TEMPLATE_ICON: Partial<Record<ReelTemplateId, LucideIcon>> = {
  * Bundan sonra stüdyo ve otomatik paylaşım bu haberi o dosyayla hazırlar.
  */
 function BindVideoBox({ pick, onBound }: { pick: NewsPick; onBound: (title: string | null) => void }) {
+  const { active: shell } = useStudioShell()
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -266,6 +272,7 @@ function BindVideoBox({ pick, onBound }: { pick: NewsPick; onBound: (title: stri
     onBound(v ? r.data.title ?? v.title : null)
     setOpen(false)
   }
+  if (shell) return <BindVideoV2 bound={pick.boundVideo ?? null} youtube={pick.sourceVideoKind === 'youtube'} open={open} setOpen={setOpen} busy={busy} error={err} unbind={() => void bind(null)} picker={<ReelsVideoPicker value={null} onChange={(v) => v && void bind(v)} />} />
   return (
     <div className="mx-4 mt-3 space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-[11px] text-amber-900 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-100">
       {pick.boundVideo ? (
@@ -479,6 +486,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
   // data
   const [news, setNews] = useState<NewsPick[]>([])
   const [newsLoading, setNewsLoading] = useState(false)
+  const [newsError, setNewsError] = useState<string | null>(null)
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState<'all' | 'video' | 'media' | 'canakkale' | 'featured'>('all')
   const [pv, setPv] = useState<PersonasView | null>(null)
@@ -588,12 +596,13 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
     const f = opts.filter ?? filterRef.current
     const seq = ++newsSeq.current
     setNewsLoading(true)
+    setNewsError(null)
     const qs = new URLSearchParams({ q: query, filter: f })
     if (opts.before) qs.set('before', String(opts.before))
     const r = await reelsCall<{ items: NewsPick[]; nextBefore: number | null }>('GET', `/api/admin/social/reels/news?${qs.toString()}`)
     if (seq !== newsSeq.current) return
     setNewsLoading(false)
-    if (!r.ok) return
+    if (!r.ok) return setNewsError(r.error)
     setNews((cur) => {
       if (!opts.before) return r.data.items
       const seen = new Set(cur.map((n) => n.newsId))
@@ -824,9 +833,10 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
     }
   }
 
-  const approveMedia = async (approve: boolean) => {
+  /** V2'de onay, düğmenin yanında açılan ikinci adımla alınır (`confirmed`); pencere açılmaz. */
+  const approveMedia = async (approve: boolean, confirmed = false) => {
     if (!picked) return
-    if (approve && !window.confirm('Bu haberin görselini/videosunu Reels\'te kullanma hakkımız olduğunu onaylıyor musunuz? Onay sizin adınıza kaydedilir.')) return
+    if (approve && !confirmed && !window.confirm('Bu haberin görselini/videosunu Reels\'te kullanma hakkımız olduğunu onaylıyor musunuz? Onay sizin adınıza kaydedilir.')) return
     setBusy('approve')
     const r = await reelsCall<{ approved: boolean }>('POST', '/api/admin/social/reels/media-approval', { newsId: picked.newsId, approve })
     setBusy(null)
@@ -857,12 +867,127 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
     void loadUsage()
     if (!r.ok) return setError(r.error)
     setDigest(r.data.digest)
-    setTab('share')
+    if (!shell) setTab('share') // V2'de önce sonuç görülür
   }
 
   const personas = pv?.personas ?? []
   const activePersona = personas.find((p) => p.id === personaId) ?? null
   const videoUrl = mode === 'digest' ? digest?.url : result?.url
+
+  const videoBound = (title: string | null) => {
+    if (!picked) return
+    const upd = { ...picked, boundVideo: title, videoKind: title ? ('file' as const) : picked.sourceVideoKind, hasVideo: !!title || picked.sourceVideoKind !== 'none' }
+    setPicked(upd)
+    setNews((cur) => cur.map((n) => (n.newsId === upd.newsId ? upd : n)))
+    setResult(null)
+  }
+  const setPostTheme = async (v: boolean) => {
+    const r = await reelsCall<PersonasView>('POST', '/api/admin/social/reels/personas', { postTheme: v ? 'nahaber' : 'onyeditivi' })
+    if (r.ok) setPv(r.data)
+  }
+  const setAlwaysUseMedia = async (v: boolean) => {
+    const r = await reelsCall<PersonasView>('POST', '/api/admin/social/reels/personas', { alwaysUseMedia: v })
+    if (r.ok) {
+      setPv(r.data)
+      void loadNews(q)
+    }
+  }
+  const saveDefaults = async () => {
+    const r = await reelsCall<PersonasView>('POST', '/api/admin/social/reels/personas', single ? { intro, outro, music, cover, layout } : { music: dMusic })
+    if (r.ok) setPv(r.data)
+    return r.ok
+  }
+  const loadTracks = () => {
+    if (!libTracks.length) void reelsCall<{ tracks: typeof libTracks }>('GET', '/api/admin/social/reels/music').then((r) => r.ok && setLibTracks(r.data.tracks))
+  }
+  const builder = (
+    <CustomTemplateBuilder
+      sample={{
+        headline: picked?.title || 'Sağanak yağış caddeleri göle çevirdi',
+        caption: script.trim().split(/(?<=[.!?])\s+/)[0]?.slice(0, 90) || 'Ekipler sabahtan bu yana bölgede çalışıyor.',
+        category: (picked?.category || 'Gündem').toLocaleUpperCase('tr-TR'),
+        place: picked?.city ?? null,
+        dateLabel: new Date().toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' }),
+        imageUrl: picked?.imageUrl ?? null,
+      }}
+      activeId={customTpl?.id ?? null}
+      onUse={(t) => (setCustomTpl(t), setResult(null))}
+      onSaved={(l) => {
+        setCustomList(l)
+        setCustomTpl((c) => (c ? l.find((x) => x.id === c.id) ?? null : c))
+      }}
+      onClose={() => setBuilderOpen(false)}
+    />
+  )
+  /** V2: 'designs' şablon penceresinde, 'save' sağ panelde; boşsa eski tek panel. */
+  const presetPanel = (part?: 'designs' | 'save', after?: () => void) => (
+    <TemplatePresetPanel
+      presets={presets}
+      onPresets={setPresets}
+      categoryId={picked?.category ?? null}
+      template={template}
+      activeId={presetId}
+      onApply={(p) => (after && setCustomTpl(null), applyPreset(p), after?.())}
+      values={{ voice: voiceOverride, rate, music, musicTrackId, intro, outro } satisfies PresetValues}
+      onChange={(p) => {
+        if (p.voice !== undefined) setVoiceOverride(p.voice)
+        if (p.rate !== undefined) setRate(p.rate)
+        if (p.music !== undefined) setMusic(p.music)
+        if (p.musicTrackId !== undefined) setMusicTrackId(p.musicTrackId)
+        if (p.intro !== undefined) setIntro(p.intro)
+        if (p.outro !== undefined) setOutro(p.outro)
+      }}
+      voices={voices}
+      tracks={libTracks}
+      introText={INTRO_TEXT}
+      outroText={OUTRO_TEXT}
+      musicText={MUSIC_TEXT}
+      part={part}
+    />
+  )
+
+  if (shell) {
+    const look = categoryCard && picked ? categoryLook({ categoryId: picked.category, breaking: false, place: picked.city }).id : null
+    const c: ReelsCtl = {
+      lockedMode, mode, setMode, tab, setTab, ready, usage, pv, voices,
+      text: { intro: INTRO_TEXT, outro: OUTRO_TEXT, music: MUSIC_TEXT, cover: COVER_TEXT, layout: LAYOUT_TEXT, transition: TRANSITION_TEXT, digestTitles: DIGEST_TITLES },
+      news: shown, newsLoading, newsError, newsMore: !!newsNext, loadMore: () => void loadNews(q, { before: newsNext }), q, setQ, searchNow: () => searchNow(q),
+      filter, pickFilter: (f) => (setFilter(f), void loadNews(q, { filter: f })),
+      picked, pickSingle, selected, toggleDigest, move, ownVideo, setOwnVideo,
+      template, chooseTemplate, suggested: aiPick ?? (picked ? 'kart' : suggestedTpl), effectiveTpl, lookId: look, lookPresetId: presetId, lookLabel: look ? LOOK_LABEL[look] : null, voiced: tplVoice,
+      presets, presetPanel, customList, customTpl, setCustomTpl: (t) => (setCustomTpl(t), setResult(null)), openBuilder: () => setBuilderOpen(true), builder: builderOpen ? builder : null,
+      effect, effectDefault: recipeEffect ?? null, setEffect: (v) => (setEffect(v), setResult(null)),
+      sticker, stickerAuto: picked ? reelStickerFor({ recipe: recipe?.sticker, categoryId: picked.category || null, sensitive: avoidIncidentFootage({ title: picked.title }) }) : null, setSticker: (v) => (setSticker(v), setResult(null)),
+      personaId, pickPersona: (id) => ((autoPersona.current = false), setPersonaId(id)), presenterChar, setPresenterChar, videoLang, setVideoLang, voiceOverride, setVoiceOverride, rate, setRate,
+      script, scriptSource, writeScript: (v) => (setScript(v.slice(0, 900)), setScriptSource('studio')), plan: () => void plan(),
+      intro, setIntro, outro, setOutro, music, setMusic, musicTrackId, setMusicTrackId, tracks: libTracks, loadTracks, cover, setCover, layout, setLayout,
+      setPostTheme: (v) => void setPostTheme(v), setAlwaysUseMedia: (v) => void setAlwaysUseMedia(v), saveDefaults,
+      bindVideo: mode !== 'upload' && picked && (picked.boundVideo || picked.sourceVideoKind === 'youtube' || picked.sourceVideoKind === 'embed') ? <BindVideoBox key={picked.newsId} pick={picked} onBound={videoBound} /> : null,
+      broll: mode !== 'upload' && picked ? <AiBrollBox key={picked.newsId} newsId={picked.newsId} hasOwnVideo={picked.videoKind === 'file'} onChange={() => setResult(null)} /> : null,
+      approveMedia: (v) => void approveMedia(v, true),
+      storyStyle, setStoryStyle, openStory: () => picked && (setStoryNews({ newsId: picked.newsId, style: storyStyle }), setMode('story')),
+      dTitle, setDTitle: (v) => ((titleTouched.current = true), setDTitle(v.slice(0, 40))), dTransition, setDTransition, dOutro, setDOutro, dMusic, setDMusic, dPersonaMode, setDPersonaMode, dSig, setDSig: (v) => (setDSig(v), setDigest(null)),
+      busy, error, result, digest,
+      optsKey: JSON.stringify(single ? [picked?.newsId, opts()] : [selected.map((x) => x.newsId), dTitle, dIntro, dTransition, dOutro, dMusic, dPersonaMode, personaId, dSig]),
+      render: (force) => void render(force), buildDigest: () => void buildDigest(), shareFmt, setShareFmt,
+      share:
+        mode === 'digest' ? (
+          digest ? <DigestShare key={digest.id} digest={digest} /> : null
+        ) : result ? (
+          <ShareFrame fmt={shareFmt} onFmt={setShareFmt}>
+            {shareFmt === 'tiktok' ? (
+              <div className={SHARE_SKIN}><TikTokPostDialog key={`${result.newsId}-${result.url}`} newsId={result.newsId} videoUrl={result.url} coverUrl={result.coverUrl ?? null} seconds={result.seconds ?? null} /></div>
+            ) : (
+              <ManualShareFlow key={shareFmt} newsId={result.newsId} newsTitle={picked?.title ?? result.newsId} mode={shareFmt} onClose={() => setTab('settings')} />
+            )}
+          </ShareFrame>
+        ) : null,
+      library: <ReelLibraryPanel />,
+      mediaProject: <MediaProjectStudio />,
+      story: <StoryStudioPro initialNewsId={storyNews?.newsId ?? null} initialStyle={storyNews?.style ?? null} onNewsConsumed={() => setStoryNews(null)} />,
+    }
+    return <ReelsStudioV2 c={c} />
+  }
 
   return (
     <div className="flex min-h-[640px] flex-col overflow-hidden rounded-2xl lg:h-[calc(100vh-7rem)] border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))]">
@@ -1211,12 +1336,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                   {mode !== 'upload' && picked && (picked.boundVideo || picked.sourceVideoKind === 'youtube' || picked.sourceVideoKind === 'embed') ? (
                     <BindVideoBox
                       pick={picked}
-                      onBound={(title) => {
-                        const upd = { ...picked, boundVideo: title, videoKind: title ? ('file' as const) : picked.sourceVideoKind, hasVideo: !!title || picked.sourceVideoKind !== 'none' }
-                        setPicked(upd)
-                        setNews((cur) => cur.map((n) => (n.newsId === upd.newsId ? upd : n)))
-                        setResult(null)
-                      }}
+                      onBound={videoBound}
                     />
                   ) : null}
                   {mode !== 'upload' && picked && single ? (
@@ -1253,49 +1373,10 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                       <p className="mt-1 text-[11px] text-[rgb(var(--color-muted))]">Ögeleri sürükleyip bırakarak kendi düzenini kur; kaydettiğin şablonlar burada listelenir.</p>
                     )}
                   </section>
-                  {builderOpen ? (
-                    <CustomTemplateBuilder
-                      sample={{
-                        headline: picked?.title || 'Sağanak yağış caddeleri göle çevirdi',
-                        caption: script.trim().split(/(?<=[.!?])\s+/)[0]?.slice(0, 90) || 'Ekipler sabahtan bu yana bölgede çalışıyor.',
-                        category: (picked?.category || 'Gündem').toLocaleUpperCase('tr-TR'),
-                        place: picked?.city ?? null,
-                        dateLabel: new Date().toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' }),
-                        imageUrl: picked?.imageUrl ?? null,
-                      }}
-                      activeId={customTpl?.id ?? null}
-                      onUse={(t) => (setCustomTpl(t), setResult(null))}
-                      onSaved={(l) => {
-                        setCustomList(l)
-                        setCustomTpl((c) => (c ? l.find((x) => x.id === c.id) ?? null : c))
-                      }}
-                      onClose={() => setBuilderOpen(false)}
-                    />
-                  ) : null}
+                  {builderOpen ? builder : null}
                   <ReelEffectPicker value={effect} templateDefault={recipeEffect !== undefined ? recipeEffect : null /* 10 Ara: otomatik efekt yok; yalnız elle seçilen */} onChange={(v) => (setEffect(v), setResult(null))} />
                   <ReelStickerPicker value={sticker} autoId={picked ? reelStickerFor({ recipe: recipe?.sticker, categoryId: picked.category || null, sensitive: avoidIncidentFootage({ title: picked.title }) }) : null} onChange={(v) => (setSticker(v), setResult(null))} />
-                  <TemplatePresetPanel
-                    presets={presets}
-                    onPresets={setPresets}
-                    categoryId={picked?.category ?? null}
-                    template={template}
-                    activeId={presetId}
-                    onApply={applyPreset}
-                    values={{ voice: voiceOverride, rate, music, musicTrackId, intro, outro } satisfies PresetValues}
-                    onChange={(p) => {
-                      if (p.voice !== undefined) setVoiceOverride(p.voice)
-                      if (p.rate !== undefined) setRate(p.rate)
-                      if (p.music !== undefined) setMusic(p.music)
-                      if (p.musicTrackId !== undefined) setMusicTrackId(p.musicTrackId)
-                      if (p.intro !== undefined) setIntro(p.intro)
-                      if (p.outro !== undefined) setOutro(p.outro)
-                    }}
-                    voices={voices}
-                    tracks={libTracks}
-                    introText={INTRO_TEXT}
-                    outroText={OUTRO_TEXT}
-                    musicText={MUSIC_TEXT}
-                  />
+                  {presetPanel()}
                   {!tplVoice ? (
                     <p className="mx-4 my-3 rounded-lg bg-[rgb(var(--color-surface))] px-3 py-2 text-[11px] text-[rgb(var(--color-muted))]">
                       Bu şablonda seslendirme yok — sunucu ve seslendirme ayarları kullanılmaz, TTS kotası harcanmaz. Ekrandaki yazı aşağıdaki metinden (boşsa haber özetinden) gelir.
@@ -1378,7 +1459,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                   <Section title="Müzik" value={musicTrackId ? `Depo: ${libTracks.find((t) => t.id === musicTrackId)?.name ?? 'seçili müzik'}` : music !== 'auto' ? `Stok: ${MUSIC_TEXT[music]?.[0] ?? music}` : 'Otomatik · kategori müziği → ★ varsayılan'} hint={<MusicPreview name={music} />}>
                     <label className="mb-2 block text-[11px]">
                       <span className="font-bold">Müzik deposu</span>
-                      <select value={musicTrackId} onFocus={() => { if (!libTracks.length) void reelsCall<{ tracks: Array<{ id: string; name: string; active: boolean; categories: string[]; isDefault?: boolean; url?: string }> }>('GET', '/api/admin/social/reels/music').then((r) => r.ok && setLibTracks(r.data.tracks)) }} onChange={(e) => setMusicTrackId(e.target.value)} className="mt-1 w-full rounded-lg border border-[rgb(var(--color-border))] bg-transparent px-2 py-1">
+                      <select value={musicTrackId} onFocus={loadTracks} onChange={(e) => setMusicTrackId(e.target.value)} className="mt-1 w-full rounded-lg border border-[rgb(var(--color-border))] bg-transparent px-2 py-1">
                         <option value="">Otomatik (kategori müziği → varsayılan)</option>
                         {libTracks.filter((t) => t.active).map((t) => <option key={t.id} value={t.id}>{t.isDefault ? '★ ' : ''}{t.name}</option>)}
                       </select>
@@ -1403,10 +1484,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                   <Section title="Post ve hikâye görselleri" value={pv?.defaults.postTheme !== 'onyeditivi' ? 'NaHaber Bülten teması' : 'Onyeditivi teması'}>
                     <Toggle
                       on={pv?.defaults.postTheme !== 'onyeditivi'}
-                      onChange={async (v) => {
-                        const r = await reelsCall<PersonasView>('POST', '/api/admin/social/reels/personas', { postTheme: v ? 'nahaber' : 'onyeditivi' })
-                        if (r.ok) setPv(r.data)
-                      }}
+                      onChange={setPostTheme}
                       label="Post / hikâye paylaşımları da NaHaber Bülten temasıyla"
                     />
                     <p className="text-[10px] text-[rgb(var(--color-muted))]">Kapalıysa eski (onyeditivi) post kartı kullanılır.</p>
@@ -1414,13 +1492,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                   <Section title="Medya" value={pv?.defaults.alwaysUseMedia !== false ? 'Haberin kendi görsel ve videosu' : 'Hak onaylı medya'}>
                     <Toggle
                       on={pv?.defaults.alwaysUseMedia !== false}
-                      onChange={async (v) => {
-                        const r = await reelsCall<PersonasView>('POST', '/api/admin/social/reels/personas', { alwaysUseMedia: v })
-                        if (r.ok) {
-                          setPv(r.data)
-                          void loadNews(q)
-                        }
-                      }}
+                      onChange={setAlwaysUseMedia}
                       label="Haberin görselini / videosunu her zaman kullan"
                     />
                     <p className="text-[10px] text-[rgb(var(--color-muted))]">Video varsa video, yoksa görsel ön planda oynar. Ajans/başka kaynak görsellerinde telif sorumluluğu yayıncıdadır.</p>
@@ -1525,10 +1597,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                 )}
                 <button
                   type="button"
-                  onClick={async () => {
-                    const r = await reelsCall<PersonasView>('POST', '/api/admin/social/reels/personas', single ? { intro, outro, music, cover, layout } : { music: dMusic })
-                    if (r.ok) setPv(r.data)
-                  }}
+                  onClick={() => void saveDefaults()}
                   className="rounded-xl border border-[rgb(var(--color-border))] px-3 py-2 text-xs font-bold"
                 >
                   Varsayılan yap
@@ -1545,6 +1614,9 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
 // ── saved reels (REELS-5) ────────────────────────────────────────────────────
 // ── digest share (central accounts, one request per account) ─────────────────
 export function DigestShare({ digest }: { digest: Digest }) {
+  const { active: shell } = useStudioShell()
+  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [nonce, setNonce] = useState(0)
   const [fmt, setFmt] = useState<'reel' | 'video_story'>('reel')
   const [accounts, setAccounts] = useState<Array<{ accountId: string; platform: 'instagram' | 'facebook' | 'threads'; displayName: string; username: string | null }>>([])
   const [sel, setSel] = useState<string[]>([])
@@ -1553,10 +1625,21 @@ export function DigestShare({ digest }: { digest: Digest }) {
   useEffect(() => {
     setSel([])
     setRows([])
-    void reelsCall<{ accounts: typeof accounts }>('GET', `/api/admin/social/reels/digest/share?format=${fmt}`).then((r) => r.ok && setAccounts(r.data.accounts))
-  }, [fmt])
-  const send = async () => {
-    if (!sel.length || !window.confirm(`Toplu video ${sel.length} hesapta ${fmt === 'reel' ? 'Reels' : 'video hikâye'} olarak yayımlansın mı?`)) return
+    setState('loading')
+    let live = true
+    void reelsCall<{ accounts: typeof accounts }>('GET', `/api/admin/social/reels/digest/share?format=${fmt}`).then((r) => {
+      if (!live) return
+      setState(r.ok ? 'ready' : 'error')
+      if (r.ok) setAccounts(r.data.accounts)
+    })
+    return () => {
+      live = false
+    }
+  }, [fmt, nonce])
+  /** `confirmed`: V2'de onay satır içi ikinci adımda verildi. */
+  const send = async (confirmed = false) => {
+    if (!sel.length || busy) return
+    if (!confirmed && !window.confirm(`Toplu video ${sel.length} hesapta ${fmt === 'reel' ? 'Reels' : 'video hikâye'} olarak yayımlansın mı?`)) return
     setBusy(true)
     const out: typeof rows = []
     for (const id of sel) {
@@ -1567,6 +1650,7 @@ export function DigestShare({ digest }: { digest: Digest }) {
     }
     setBusy(false)
   }
+  if (shell) return <DigestShareV2 c={{ fmt, setFmt, accounts, state, reload: () => setNonce((n) => n + 1), sel, setSel, rows, busy, send: () => void send(true), caption: digest.caption }} />
   return (
     <div className="space-y-3 p-4 text-xs">
       <div className="flex gap-1.5">

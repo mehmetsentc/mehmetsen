@@ -8,6 +8,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Check, Film, Loader2, Upload } from 'lucide-react'
 import { auth } from '@/lib/firebase/auth'
+import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
+import { VideoPickerV2 } from '@/components/media-studio/views/reels/PickersV2'
 import { cn } from '@/lib/utils'
 
 export type PickedVideo = { id: string; title: string; poster: string | null; durationMs: number | null }
@@ -22,6 +24,7 @@ type Item = {
   thumbnailUrl?: string | null
 }
 
+const ACCEPT = 'video/mp4,video/quicktime,video/webm,video/x-m4v,.mp4,.mov,.webm,.m4v'
 const USABLE_STATUS = new Set(['READY', 'PROCESSING', 'PLAYBACK_READY'])
 const USABLE_RIGHTS = new Set(['OWNED', 'LICENSED', 'PARTNER', 'PERMISSION_GRANTED'])
 
@@ -73,6 +76,7 @@ export async function uploadVideoToLibrary(file: File): Promise<PickedVideo | nu
 }
 
 export function ReelsVideoPicker({ value, onChange }: { value: PickedVideo | null; onChange: (v: PickedVideo | null) => void }) {
+  const { active: shell } = useStudioShell()
   const [items, setItems] = useState<Item[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [uploading, setUploading] = useState<string | null>(null)
@@ -110,12 +114,27 @@ export function ReelsVideoPicker({ value, onChange }: { value: PickedVideo | nul
     }
   }
 
+  if (shell)
+    return (
+      <VideoPickerV2
+        c={{
+          items: items && items.map((i) => ({ id: i.id, title: i.title, rightsStatus: i.rightsStatus, durationMs: i.durationMs, poster: i.posterPublicUrl ?? i.thumbnailUrl ?? null })),
+          value: value?.id ?? null,
+          pick: (id) => {
+            const i = id ? items?.find((x) => x.id === id) : null
+            onChange(i ? { id: i.id, title: i.title, poster: i.posterPublicUrl ?? null, durationMs: i.durationMs } : null)
+          },
+          upload: (f) => void upload(f), uploading, error, reload: () => void load(), accept: ACCEPT,
+        }}
+      />
+    )
+
   return (
     <div className="space-y-2">
       <input
         ref={fileRef}
         type="file"
-        accept="video/mp4,video/quicktime,video/webm,video/x-m4v,.mp4,.mov,.webm,.m4v"
+        accept={ACCEPT}
         className="hidden"
         onChange={(e) => {
           const f = e.target.files?.[0]

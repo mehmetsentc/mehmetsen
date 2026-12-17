@@ -9,6 +9,8 @@
  */
 import { useMemo, useState } from 'react'
 import { Check, FolderLock, Loader2, Mail, Mountain, Route, RotateCcw, Save, SlidersHorizontal, Sparkles, Trash2 } from 'lucide-react'
+import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
+import { PresetDesigns, PresetSave, type PresetCtl } from '@/components/media-studio/views/reels/PresetV2'
 import { cn } from '@/lib/utils'
 import { reelsCall, voiceLabel, GENDER_TEXT, type VoicesResponse } from './reelsApi'
 import { LOOK_LABEL, lookIdFor, type CategoryLookId } from '@/lib/reels/categoryLook'
@@ -39,6 +41,8 @@ type Props = {
   introText: Record<string, [string, string]>
   outroText: Record<string, [string, string]>
   musicText: Record<string, [string, string]>
+  /** V2: yalnız bir bölüm çizilir */
+  part?: 'designs' | 'save'
 }
 
 const BASE_ICON: Partial<Record<ReelTemplateId, typeof Mountain>> = { kesif: Mountain, kartpostal: Mail, rota: Route, dosya: FolderLock }
@@ -50,6 +54,7 @@ function summary(p: TemplatePreset, musicText: Props['musicText']): string {
 
 export function TemplatePresetPanel(props: Props) {
   const { presets, categoryId, template, activeId, values, onChange, musicText } = props
+  const { active: shell } = useStudioShell()
   const [busy, setBusy] = useState<'save' | 'new' | 'del' | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   const [newName, setNewName] = useState<string | null>(null)
@@ -108,6 +113,14 @@ export function TemplatePresetPanel(props: Props) {
     const back = r.data.presets.find((p) => p.id === active.id)
     if (back) props.onApply(back)
     setMsg(active.builtin ? 'Hazır tasarım varsayılan ayarlarına döndü.' : 'Silindi.')
+  }
+
+  if (shell && props.part) {
+    const c: PresetCtl = {
+      look, forCat, others, activeId, apply: props.onApply, summary: (p) => summary(p, musicText), tplName: tplId ? reelTemplate(tplId).label : null,
+      active: active && active.base === tplId ? active : null, busy, msg, newName, setNewName, armDelete, setArmDelete, save: (n) => void save(n), remove: () => void remove(),
+    }
+    return props.part === 'designs' ? <PresetDesigns c={c} /> : <PresetSave c={c} />
   }
 
   const card = (p: TemplatePreset) => {

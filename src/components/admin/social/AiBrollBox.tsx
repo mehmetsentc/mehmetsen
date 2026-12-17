@@ -11,6 +11,8 @@ import toast from 'react-hot-toast'
 import { Clapperboard, Loader2, X } from 'lucide-react'
 import Link from 'next/link'
 import { reelsCall } from './reelsApi'
+import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
+import { BrollV2 } from '@/components/media-studio/views/reels/PickersV2'
 import { cn } from '@/lib/utils'
 
 type Clip = { path: string; prompt: string; jobId: string; at: number; url: string }
@@ -18,12 +20,15 @@ type PendingJob = { id: string; status: 'sirada' | 'calisiyor' | 'hata'; progres
 type State = { sensitive: boolean; clips: Clip[]; jobs: PendingJob[] }
 
 export function AiBrollBox({ newsId, hasOwnVideo, onChange }: { newsId: string; hasOwnVideo: boolean; onChange?: () => void }) {
+  const { active: shell } = useStudioShell()
   const [st, setSt] = useState<State | null>(null)
+  const [failed, setFailed] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [count, setCount] = useState(2)
 
   const load = useCallback(async () => {
     const r = await reelsCall<State>('POST', '/api/admin/ai-studio', { action: 'broll-state', newsId })
+    setFailed(r.ok ? null : r.error)
     if (r.ok) setSt(r.data)
   }, [newsId])
 
@@ -66,6 +71,8 @@ export function AiBrollBox({ newsId, hasOwnVideo, onChange }: { newsId: string; 
     void load()
     onChange?.()
   }
+
+  if (shell) return <BrollV2 c={{ st, failed, reload: () => void load(), hasOwnVideo, busy, running, count, setCount, make: () => void make(), remove: (p) => void remove(p) }} />
 
   const muted = 'text-[rgb(var(--color-muted))]'
   return (

@@ -10,6 +10,8 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Bookmark, Eye, Film, Heart, Loader2, MessageCircle, Play, RefreshCw, Repeat2, Search, Send, X } from 'lucide-react'
+import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
+import { LibraryV2 } from '@/components/media-studio/views/reels/LibraryV2'
 import { cn } from '@/lib/utils'
 import { reelsCall } from './reelsApi'
 import { ManualShareFlow } from './ManualShareFlow'
@@ -41,6 +43,8 @@ type Item = {
   engagement: Engagement | null
 }
 
+export type LibraryItem = Item
+export type LibrarySort = Sort
 type Sort = 'newest' | EngagementMetricKey
 const SORTS: Array<[Sort, string]> = [
   ['newest', 'En yeni'],
@@ -67,6 +71,7 @@ const metricsOf = (it: Item): EngagementMetrics => {
 }
 
 export function ReelLibraryPanel() {
+  const { active: shell } = useStudioShell()
   const [items, setItems] = useState<Item[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [playing, setPlaying] = useState<string | null>(null)
@@ -114,6 +119,26 @@ export function ReelLibraryPanel() {
     }
     return s
   }, [list])
+
+  if (shell)
+    return (
+      <LibraryV2
+        c={{
+          items, list, error, load: () => void load(), f: { q, cat, city, shared, sort },
+          set: (p) => {
+            if (p.q !== undefined) setQ(p.q)
+            if (p.cat !== undefined) setCat(p.cat)
+            if (p.city !== undefined) setCity(p.city)
+            if (p.shared !== undefined) setShared(p.shared)
+            if (p.sort !== undefined) setSort(p.sort)
+          },
+          cats, cities, sum, metricsOf, queue: <TikTokApprovalQueue />, share, setShare,
+          shareFlow: share ? <ManualShareFlow key={`${share.item.newsId}-${share.mode}`} newsId={share.item.newsId} newsTitle={share.item.headline} mode={share.mode} savedVideo onClose={() => setShare(null)} onFinished={() => void load()} /> : null,
+          tiktok, setTiktok,
+          tiktokForm: tiktok ? <TikTokPostDialog key={tiktok.newsId} newsId={tiktok.newsId} videoUrl={tiktok.url} coverUrl={tiktok.coverUrl} seconds={tiktok.seconds} onFinished={() => void load()} onClose={() => setTiktok(null)} /> : null,
+        }}
+      />
+    )
 
   return (
     <div className="min-h-0 flex-1 overflow-auto p-4">

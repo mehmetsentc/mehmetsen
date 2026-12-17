@@ -8,6 +8,8 @@
  */
 import { useCallback, useEffect, useState } from 'react'
 import { Loader2, X } from 'lucide-react'
+import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
+import { TikTokQueueV2 } from '@/components/media-studio/views/reels/LibraryV2'
 import { reelsCall } from './reelsApi'
 import { TikTokPostDialog } from './TikTokPostDialog'
 
@@ -19,6 +21,7 @@ const ago = (ms: number) => {
 }
 
 export function TikTokApprovalQueue() {
+  const { active: shell } = useStudioShell()
   const [items, setItems] = useState<Item[] | null>(null)
   const [open, setOpen] = useState<Item | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
@@ -44,6 +47,25 @@ export function TikTokApprovalQueue() {
     void load()
   }
 
+  if (shell)
+    return (
+      <TikTokQueueV2
+        error={error}
+        items={(items ?? []).map((it) => ({ jobId: it.jobId, title: it.newsTitle, meta: `${it.accountName} · ${ago(it.createdAt)} · ${it.hasVideo ? 'video hazır' : 'video pencerede oluşturulur'}` }))}
+        busy={busy}
+        onOpen={(id) => setOpen(items?.find((x) => x.jobId === id) ?? null)}
+        onSkip={(id) => {
+          const it = items?.find((x) => x.jobId === id)
+          if (it) void skip(it)
+        }}
+        open={open?.newsTitle ?? null}
+        onClose={() => {
+          setOpen(null)
+          void load()
+        }}
+        form={open ? <TikTokPostDialog key={open.jobId} newsId={open.newsId} defaultAccountId={open.accountId} onFinished={() => void load()} onClose={() => setOpen(null)} /> : null}
+      />
+    )
   if (error) return <p className="mb-3 rounded-lg bg-red-50 p-2 text-xs text-red-700">TikTok onay listesi: {error}</p>
   if (!items || items.length === 0) return null
 
