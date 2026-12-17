@@ -51,15 +51,15 @@ const P = (p: Omit<TemplatePreset, 'builtin' | 'edited' | 'updatedAt' | 'updated
 
 /** Hazır kategori tasarımları: her görünümden bir tane, kendi sesiyle. Kimlikler eski kayıtlarla uyumlu kalır. */
 export const BUILTIN_PRESETS: TemplatePreset[] = [
-  P({ id: 'turizm-kesif', name: 'Turizm & Gezi', base: 'd_turizm', looks: ['turizm'], note: 'Kum rengi zemin, kartpostal ve mektup kenarı', voice: 'tr-TR-Wavenet-A', rate: 1, music: 'akustik', intro: 'zoom', outro: 'follow' }),
-  P({ id: 'spor-macsonucu', name: 'Futbol', base: 'd_futbol', looks: ['spor'], note: 'Çim zemin; haberde skor varsa skor tabelası', voice: 'tr-TR-Wavenet-B', rate: 1.05, music: 'enerjik', intro: 'slide', outro: 'follow' }),
-  P({ id: 'spor-flas', name: 'Spor', base: 'd_spor', looks: ['spor'], note: 'Lacivert zemin, turuncu hız şeritleri', voice: 'tr-TR-Wavenet-B', rate: 1.08, music: 'enerjik', intro: 'zoom', outro: 'follow' }),
+  P({ id: 'turizm-kesif', name: 'Gezi & Rota', base: 'd_turizm', looks: ['turizm'], note: 'Petrol mavisi zemin, altta mektup kenarı', voice: 'tr-TR-Wavenet-A', rate: 1, music: 'akustik', intro: 'zoom', outro: 'follow' }),
+  P({ id: 'spor-macsonucu', name: 'Futbol', base: 'd_futbol', looks: ['spor'], note: 'Koyu saha zemini; haberde skor varsa skor tabelası', voice: 'tr-TR-Wavenet-B', rate: 1.05, music: 'enerjik', intro: 'slide', outro: 'follow' }),
+  P({ id: 'spor-flas', name: 'Spor', base: 'd_spor', looks: ['spor'], note: 'Lacivert zemin, kırmızı hız şeritleri', voice: 'tr-TR-Wavenet-B', rate: 1.08, music: 'enerjik', intro: 'zoom', outro: 'follow' }),
   P({ id: 'asayis-dosya', name: 'Asayiş', base: 'd_asayis', looks: ['asayis'], note: 'Siyah zemin, güvenlik şeridi, sakin erkek spiker', voice: 'tr-TR-Wavenet-E', rate: 0.95, music: 'sakin', intro: 'minimal', outro: 'mini' }),
   P({ id: 'dunya-kure', name: 'Dünya', base: 'd_dunya', looks: ['dunya'], note: 'Küre çizgileri, ciddi erkek spiker', voice: 'tr-TR-Wavenet-B', rate: 1, music: 'kurumsal', intro: 'zoom', outro: 'mini' }),
-  P({ id: 'magazin-paparazzi', name: 'Magazin', base: 'd_magazin', looks: ['magazin'], note: 'Fuşya zemin, parıltılar; neşeli kadın spiker', voice: 'tr-TR-Wavenet-A', rate: 1.08, music: 'modern', intro: 'zoom', outro: 'follow' }),
+  P({ id: 'magazin-paparazzi', name: 'Magazin', base: 'd_magazin', looks: ['magazin'], note: 'Kırmızıdan mora zemin, altın çizgiler; neşeli kadın spiker', voice: 'tr-TR-Wavenet-A', rate: 1.08, music: 'modern', intro: 'zoom', outro: 'follow' }),
   P({ id: 'kultur-konser', name: 'Müzik & Konser', base: 'd_muzik', looks: ['kultur', 'etkinlik'], note: 'Ses çubukları; enerjik erkek spiker', voice: 'tr-TR-Wavenet-B', rate: 1.1, music: 'enerjik', intro: 'zoom', outro: 'follow' }),
-  P({ id: 'kultur-sinema', name: 'Sinema & Dizi', base: 'd_sinema', looks: ['kultur'], note: 'Film şeridi, klaket; derin fragman sesi', voice: 'tr-TR-Standard-B', rate: 0.95, music: 'sakin', intro: 'minimal', outro: 'mini' }),
-  P({ id: 'kultur-tiyatro', name: 'Kültür & Sanat', base: 'd_kultur', looks: ['kultur', 'etkinlik'], note: 'Altın süsleme, serif başlık; ağırbaşlı kadın spiker', voice: 'tr-TR-Wavenet-D', rate: 0.95, music: 'none', intro: 'soft', outro: 'mini' }),
+  P({ id: 'kultur-sinema', name: 'Sinema & Dizi', base: 'd_sinema', looks: ['kultur'], note: 'Film şeridi kenarı; derin fragman sesi', voice: 'tr-TR-Standard-B', rate: 0.95, music: 'sakin', intro: 'minimal', outro: 'mini' }),
+  P({ id: 'kultur-tiyatro', name: 'Kültür & Sanat', base: 'd_kultur', looks: ['kultur', 'etkinlik'], note: 'Altın çizgiler, serif başlık; ağırbaşlı kadın spiker', voice: 'tr-TR-Wavenet-D', rate: 0.95, music: 'none', intro: 'soft', outro: 'mini' }),
 ]
 
 export const templateDefaultId = (base: ReelTemplateId) => `tpl_${base}`

@@ -13,7 +13,7 @@ export type GalleryId = 'auto' | 'kart' | ReelTemplateId
  * Motor değişince yeniden üretin: scripts/reels-onizleme/uret.test.ts (ücretsiz, yerel) ve PREVIEW_REV'i artırın.
  */
 /** Önizlemeler yeniden üretilince artırılır: CDN dosyaları 1 yıl «immutable» saklıyor, aynı adla eski kare gelir. */
-const PREVIEW_REV = '20261217e'
+const PREVIEW_REV = '20261217f'
 export const templatePreviewUrl = (id: ReelTemplateId): string => `/reels/sablonlar/${id}.jpg?v=${PREVIEW_REV}`
 /** Üzerine gelince oynayan 6 sn'lik sessiz örnek (aynı render çıktısından, 288×512). */
 export const templateClipUrl = (id: ReelTemplateId): string => `/reels/sablonlar/${id}.mp4?v=${PREVIEW_REV}`
@@ -36,7 +36,7 @@ export const GALLERY_GROUPS: Array<{ id: GalleryGroup; label: string; hint: stri
 const DESIGN_GROUP: Record<CategoryDesignId, GalleryGroup> = {
   son_dakika: 'haber', gundem: 'haber', yerel: 'haber', asayis: 'haber', kaza: 'haber', siyaset: 'haber', dunya: 'haber', meteoroloji: 'haber', deprem: 'haber',
   ekonomi: 'ekonomi', emlak: 'ekonomi', kariyer: 'ekonomi', tarim: 'ekonomi', otomobil: 'ekonomi',
-  teknoloji: 'yasam', saglik: 'yasam', egitim: 'yasam', cevre: 'yasam', yasam: 'yasam', yasam_hikaye: 'yasam', yasam_ev: 'yasam', yasam_moda: 'yasam', yasam_aile: 'yasam', astroloji: 'yasam', gastronomi: 'yasam', turizm: 'yasam', din: 'yasam',
+  teknoloji: 'yasam', saglik: 'yasam', egitim: 'yasam', cevre: 'yasam', yasam: 'yasam', yasam_hikaye: 'yasam', yasam_ev: 'yasam', yasam_moda: 'yasam', yasam_aile: 'yasam', astroloji: 'yasam', gastronomi: 'yasam', turizm: 'yasam', turizm_sektor: 'yasam', turizm_deniz: 'yasam', turizm_ucus: 'yasam', din: 'yasam',
   oyun: 'eglence', magazin: 'eglence', spor: 'eglence', futbol: 'eglence', kultur: 'eglence', muzik: 'eglence', sinema: 'eglence', etkinlik: 'eglence',
 }
 

@@ -1083,7 +1083,7 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
   // KATEGORİ TASARIMI: şablonda sabitse o, değilse haberin kategorisinden (dil çevirisinden etkilenmesin diye kimlikten)
   const design = tpl?.design ?? designFor({ categoryId: src.categoryId ?? src.category, headline: str(d.title) || src.headline, summary: src.summary, breaking: src.breaking, sensitive: reelSensitive })
   const designed = !custom && (tpl ? tpl.textStyle === 'tasarim' || (tpl.textStyle === 'scenes' && !tpl.montaj) : src.mediaAllowed && !!(src.videoUrl || src.imageUrl))
-  const hashFx = `${designed ? `-d1${design}` : ''}${extrasKey(extras)}${vEffect ? `-e${vEffect}` : ''}${vSticker ? `-s${vSticker}` : ''}`
+  const hashFx = `${designed ? `-d2${design}${opts.effect === 'none' ? 'x' : ''}` : ''}${extrasKey(extras)}${vEffect ? `-e${vEffect}` : ''}${vSticker ? `-s${vSticker}` : ''}`
   const hashCore = tpl ? `${optionsHash(plan)}-t${tpl.id}${custom ? `-c${custom.id}${(custom.updatedAt ?? 0) % 1e7}` : ''}-w0${withVoice ? '' : '-nv'}` : `${optionsHash(plan)}${layout === 'kart' ? '' : layout === 'bulten' ? '-b' : layout === 'kategori' ? '-k6' : '-d'}${src.videoTrim ? `-vt${trimKey(src.videoTrim)}` : ''}`
   const hashLib = (lib ? `${hashCore}-m${lib.track.id.slice(-6)}${lib.track.updatedAt % 100000}` : hashCore) + hashFx
   const hash = opts.videoItemId ? `${hashLib}-v${opts.videoItemId.slice(-10)}` : hashLib
@@ -1152,6 +1152,7 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
       ...(custom && tpl ? { textStyle: 'ozel' as const, custom } : {}),
       // VİDEO EFEKTİ: stüdyo seçimi > şablonun varsayılanı; hassas haberde vuruşlu efekt yok
       effect: vEffect,
+      weather: opts.effect !== 'none',
       sticker: vSticker,
       stickerSlot: templateStickerSlot(tpl?.id),
     })

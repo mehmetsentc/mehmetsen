@@ -9,13 +9,13 @@ import { parseScore } from './scoreParse'
 const ESKI = 'sosyal_haber montaj_cizgili montaj_konusan montaj_halka montaj_gonderi montaj_hizli montaj_bolunmus montaj_kaynak standart konum altyazili altyazili_orijinal akis vurgu gazete kutulu ajans cerceve bant skor magazin manset teknoloji kesif kartpostal rota sektor_panosu doluluk yatirim kalkis_panosu binis_karti turistik_tabela polaroid gezi_rehberi retro_afis dosya olay_yeri olay_akisi olay_haritasi operasyon mahkeme uyari kure canli_baglanti zirve neler_biliyoruz turkiye_etkisi kriz_masasi paparazzi dizi_tv sanatci konser sinema tiyatro mac_sonucu futbol_analiz spor_flas akis_muzikli vurgu_muzikli gazete_muzikli klasik sahadan orijinal daktilo sondakika spor analiz temiz temiz_orijinal orijinal_filigran'.split(' ')
 
 describe('KATEGORİ TASARIMLARI (17 Ara 2026)', () => {
-  it('50 şablon: 35 tasarım, aynı görünümden iki tane yok', () => {
-    expect(REEL_TEMPLATES).toHaveLength(50)
-    expect(CATEGORY_DESIGNS).toHaveLength(35)
+  it('53 şablon: 38 tasarım, aynı görünümden iki tane yok', () => {
+    expect(REEL_TEMPLATES).toHaveLength(53)
+    expect(CATEGORY_DESIGNS).toHaveLength(38)
     const used = REEL_TEMPLATES.flatMap((t) => (t.design ? [t.design] : []))
-    expect(new Set(used).size).toBe(35)
+    expect(new Set(used).size).toBe(38)
     for (const d of CATEGORY_DESIGNS) expect(isReelTemplateId(`d_${d.id}`)).toBe(true)
-    expect(new Set(REEL_TEMPLATES.map((t) => t.label)).size).toBe(50)
+    expect(new Set(REEL_TEMPLATES.map((t) => t.label)).size).toBe(53)
     for (const t of REEL_TEMPLATES) expect(templateEffect(t.id)).not.toBe('polis-isigi')
   })
   it('kaldırılan her şablon yerine geçene yönlenir; bilinmeyen kimlik yönlenmez', () => {
@@ -61,6 +61,27 @@ describe('KATEGORİ TASARIMLARI (17 Ara 2026)', () => {
     expect(y('Haber', 'anne-cocuk')).toBe('yasam_aile')
     expect(y('Haber', 'dekorasyon')).toBe('yasam_ev')
     expect(designFor({ headline: 'İkiz bebekler', categoryId: 'yasam', sensitive: true })).toBe('gundem')
+  })
+  it('turizm ve gezi haberi konusuna göre ayrılır', () => {
+    const t = (headline: string, categoryId = 'turizm') => designFor({ headline, categoryId })
+    expect(t('Haber')).toBe('turizm_sektor')
+    expect(t('Haber', 'gezi')).toBe('turizm')
+    expect(t('Otellerde doluluk yüzde 85’e ulaştı')).toBe('turizm_sektor')
+    expect(t('Antalya 17 milyon turisti ağırladı', 'yerel-turizm')).toBe('turizm_sektor')
+    expect(t('Mavi bayraklı plaj sayısı arttı')).toBe('turizm_deniz')
+    expect(t('İki kente doğrudan uçuş başlıyor')).toBe('turizm_ucus')
+    expect(t('Yunan adalarına kapıda vize uygulaması uzatıldı')).toBe('turizm_ucus')
+    expect(t('Kapadokya’da balon turlarına yoğun ilgi')).toBe('turizm')
+    expect(designFor({ headline: 'Otelde can kaybı', categoryId: 'turizm', sensitive: true })).toBe('gundem')
+  })
+  it('dolgu renkleri: açık renk ve kahverengi yok', async () => {
+    const { DESIGN_FILLS } = await import('./categoryDesignDraw')
+    expect(DESIGN_FILLS.length).toBeGreaterThanOrEqual(38)
+    for (const [id, c] of DESIGN_FILLS) {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)) as [number, number, number]
+      expect(0.3 * r + 0.59 * g + 0.11 * b, `${id} ${c} açık`).toBeLessThan(100)
+      expect(r > 50 && g > b * 1.15 && g > r * 0.3, `${id} ${c} kahverengi`).toBe(false)
+    }
   })
   it('bilgi haberden doğru okunur: ondalık büyüklük ve skor', () => {
     expect(JSON.stringify(kalipFacts({ headline: 'Ege Denizi’nde 4.8 büyüklüğünde deprem', body: '', place: null }))).toContain('4.8')

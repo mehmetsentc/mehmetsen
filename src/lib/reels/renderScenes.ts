@@ -21,8 +21,9 @@ import {
   FONT_BLACK, FONT_MD, FONT_XB, OUTRO_SECONDS, RED, SAFE, WHITE,
   bedPath, drawAiFootageBadge, drawAiVoiceBadge, drawCover, endCard, ensureFonts, loadBrand, newCanvas, resolveFfmpegPath, resolveMusic, signatureBrand, span, spawnEncoder,
 } from './reelTheme'
-import { drawFitted, focusOf } from './renderCategory'
+import { focusOf } from './renderCategory'
 import { LOWER_BG, LOWER_FADE, MEDIA_H } from './newsStyles9'
+import { drawMovingCover, drawWeather, weatherFor } from './photoMotion'
 import { designFor } from './categoryDesigns'
 import { createCategoryDesign, designBrand } from './categoryDesignDraw'
 import { kalipFacts } from './kalipFacts'
@@ -49,11 +50,6 @@ const PHOTO_TOP = 150
 const FLU_TOP = 230
 const FLU_BOTTOM = 1060
 const isWide = (w?: number, h?: number) => !!w && !!h && w / h > 1.2
-/** Odak noktası (0–1) → drawCover kaydırması (0–1). */
-function panFor(f: number, imgLen: number, viewLen: number): number {
-  const spare = imgLen - viewLen
-  return spare <= 0 ? 0.5 : Math.max(0, Math.min(1, (f * imgLen - viewLen / 2) / spare))
-}
 
 /** Bir video bölümünün kareleri: yatay video kırpılmaz (tam genişlik, flu zemin), dikey video ekranı doldurur. */
 async function* clipFrames(ffmpeg: string, file: string, offset: number, n: number, mode: 'kutu' | 'dolu' | 'flu', box: { top: number; h: number } = { top: PHOTO_TOP, h: 900 }): AsyncGenerator<Uint8Array> {
@@ -314,6 +310,8 @@ export async function renderScenes(
     }
 
     // ---- fotoğraf geçiş efektleri: 6 farklı Ken Burns (ardışık fotoğraf sahnelerine dağıtılır)
+    const weather = input.weather === false || input.effect ? null : weatherFor(input)
+    /** fotoğraf → hareketin başladığı durak (photoMove) */
     const photoEffects = new Map<number, number>()
     {
       let pe = 0
@@ -413,9 +411,9 @@ export async function renderScenes(
       const pTop = area.top + area.h
       // ara çizgi yok: lacivert zemin görsele doğru giderek azalarak karışır
       const fade = x.createLinearGradient(0, pTop - LOWER_FADE, 0, pTop)
-      fade.addColorStop(0, 'rgba(11,26,51,0)')
-      fade.addColorStop(0.55, 'rgba(11,26,51,0.55)')
-      fade.addColorStop(1, 'rgba(11,26,51,1)')
+      fade.addColorStop(0, 'rgba(7,22,48,0)')
+      fade.addColorStop(0.55, 'rgba(7,22,48,0.55)')
+      fade.addColorStop(1, 'rgba(7,22,48,1)')
       x.fillStyle = fade
       x.fillRect(0, pTop - LOWER_FADE, REEL_W, LOWER_FADE)
       x.fillStyle = LOWER_BG
@@ -467,7 +465,7 @@ export async function renderScenes(
     // yazı katmanı: kategori etiketi + madde işareti + gölgeli cümle, tam görünür hâlde; karede yalnız saydamlık / kayma
     // ALT BÖLÜM (12 Ara): etiket + manşet görselin bittiği çizgiden başlar, sahne cümlesi altında 2–4 kelimelik
     // dönen altyazı olarak akar
-    const LOW_TOP = MEDIA_H - 140
+    const LOW_TOP = 1200
     const lower = (() => {
       // onaylı tasarım (12 Ara): etiket görselin alt kısmına biner, manşet 2/3 çizgisinden başlar
       const c = createCanvas(REEL_W, REEL_H - LOW_TOP)
@@ -575,21 +573,10 @@ export async function renderScenes(
           const im = images.get(sc.media)
           // dikey (9:16'ya yakın) fotoğraf tam ekran; diğerleri kırpılmadan, yazının üstünde kalacak şekilde yukarıda
           if (im) {
-            const tall = false
             curArea = areaFor(im.img.width, im.img.height)
             const box = curArea
             // 12 Ara: bulanık kopya çizilmez; alt bölüm düz zemin (chrome katmanı)
             {
-              let ez: number
-              let ef: { x: number; y: number }
-              switch (photoEffects.get(sc.media) ?? 0) {
-                case 1: ez = 1.1 - 0.1 * local; ef = im.focus; break                                        // zoom out
-                case 2: ez = 1.07; ef = { x: 0.1 + 0.8 * local, y: im.focus.y }; break                     // pan L→R
-                case 3: ez = 1.07; ef = { x: 0.9 - 0.8 * local, y: im.focus.y }; break                     // pan R→L
-                case 4: ez = 1.08; ef = { x: im.focus.x, y: 0.65 - 0.3 * local }; break                    // float up
-                case 5: ez = 1.08; ef = { x: im.focus.x, y: 0.35 + 0.3 * local }; break                    // float down
-                default: ez = 1.0 + 0.1 * local; ef = im.focus; break                                      // zoom in
-              }
               if (ring && si === 0) {
                 // işaretlenen yere yaklaşma: halka kadrajla birlikte taşınır
                 // yatay fotoğraf manşetin üstündeki bölümde kalır; dikey fotoğraf bütün ekranı doldurur
@@ -610,16 +597,13 @@ export async function renderScenes(
                 const ih = Math.min(FLU_BOTTOM - FLU_TOP, REEL_W * im.img.height / im.img.width)
                 ctx.drawImage(im.blur, 0, 0)
                 drawCover(ctx as SKRSContext2D, im.img, 0, FLU_BOTTOM - ih, REEL_W, ih, 1 + 0.04 * local)
-              } else if (tall) drawFitted(ctx as SKRSContext2D, im.img, ef, 0, 0, REEL_W, REEL_H, ez)
-              else {
-                // yatay / kare fotoğraf: büyük kutuyu doldurur, odak noktası korunarak kenarlardan hafif kırpılır
-                const z = Math.max(1, ez)
-                const sc2 = Math.max(REEL_W / im.img.width, box.h / im.img.height) * z
-                if (full) {
-                  const s3 = Math.max(REEL_W / im.img.width, REEL_H / im.img.height) * z
-                  drawCover(ctx as SKRSContext2D, im.img, 0, 0, REEL_W, REEL_H, z, panFor(ef.x, im.img.width, REEL_W / s3), panFor(ef.y, im.img.height, REEL_H / s3))
-                } else drawCover(ctx as SKRSContext2D, im.img, 0, box.top - Math.round(SPLIT_Y * (1 - enter)), REEL_W, box.h, z, panFor(ef.x, im.img.width, REEL_W / sc2), panFor(ef.y, im.img.height, box.h / sc2))
+              } else {
+                // büyük kutuyu doldurur, odak noktası korunur; hareket photoMotion.ts'te
+                const fy = dsg?.faceTop && im.img.height > im.img.width ? Math.min(im.focus.y, 0.28) : im.focus.y
+                const [by, bh] = full ? [0, REEL_H] : [box.top - Math.round(SPLIT_Y * (1 - enter)), box.h]
+                drawMovingCover(ctx as unknown as SKRSContext2D, im.img, { x: im.focus.x, y: fy }, 0, by, REEL_W, bh, photoEffects.get(sc.media) ?? 0, t - sc.start)
               }
+              if (weather) drawWeather(ctx as unknown as SKRSContext2D, weather, t, REEL_W, full ? REEL_H : box.h)
             }
           }
         }

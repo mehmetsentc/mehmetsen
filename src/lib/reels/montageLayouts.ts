@@ -82,7 +82,7 @@ export function drawWordChunk(ctx: SKRSContext2D, chunk: string, alpha: number, 
   const lines = wrapLines((s) => ctx.measureText(s).width, chunk, REEL_W - 200, 3)
   const lh = 80
   const boxH = lines.length * lh + 36
-  const top = 1240
+  const top = 1490 // dolgu alanının içinde
   ctx.fillStyle = 'rgba(0,0,0,0.6)'
   roundRect(ctx, 60, top - 18, REEL_W - 120, boxH, 22)
   ctx.fillStyle = accent
@@ -123,7 +123,8 @@ export function drawSourceCard(ctx: SKRSContext2D, quote: string, source: string
   const lines = wrapLines((s) => ctx.measureText(s).width, quote, cardW - 100, 6)
   const lh = 66
   const cardH = lines.length * lh + (source ? 170 : 110)
-  const top = 1000 - cardH / 2
+  // kart görselin alt kısmına ve dolguya oturur; altta boş zemin kalmaz
+  const top = 1380 - cardH / 2
   ctx.shadowColor = 'rgba(0,0,0,0.35)'
   ctx.shadowBlur = 24
   ctx.fillStyle = WHITE

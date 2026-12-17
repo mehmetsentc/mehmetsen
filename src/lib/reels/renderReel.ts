@@ -73,6 +73,8 @@ export type ReelInput = {
   custom?: import('./customTemplate').CustomTemplate | null
   /** KATEGORİ TASARIMI (categoryDesigns.ts); verilmezse kategori ve başlıktan seçilir */
   design?: import('./categoryDesigns').CategoryDesignId | null
+  /** kar / yağmur haberindeki hafif efekt (photoMotion.ts); false = kapalı */
+  weather?: boolean
   /** ÇIKARTMA (stickers.ts): sağ üst köşe, 0,5 sn'de belirir */
   sticker?: string | null
   /** çıkartmanın yeri (şablona göre; reelTemplates.templateStickerSlot) */

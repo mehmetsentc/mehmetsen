@@ -49,11 +49,11 @@ const AREA_END: Partial<Record<KalipLayout, number>> = {
 }
 /** görüntüyü kendi çerçevesinde/zemininde çizen düzenler (alan yok) */
 /** Kullanıcı kararı (10 Ara): görsel varsa ekranın üst 2/3'ü görselin; yazılar alttaki bölümde. */
-export const MEDIA_H = 1280
+export const MEDIA_H = 1440
 /** Alt bölümün düz zemini (12 Ara: bulanık zemin yok) */
-export const LOWER_BG = '#0b1a33'
+export const LOWER_BG = '#071630'
 /** zeminin görsele doğru yumuşak geçiş yüksekliği */
-export const LOWER_FADE = 300
+export const LOWER_FADE = 380
 /** yatay görselin ekrandaki yüksekliği ve üst boşluğu (10 Ara: görsel büyük, dolgu az) */
 export const LAND_H = 900
 export const LAND_TOP = 190
@@ -2020,8 +2020,8 @@ export function drawKalip(ctx: SKRSContext2D, f: KalipFrame): void {
       t: f.t, headline: f.headline, category: f.category, place: f.place, hasMedia: f.hasMedia,
       sign: f.sign ?? null, items: netItems(f.kf), out: outK(f),
     })
-    // açık zemin: gölgesiz koyu altyazı, vurgu yeşil
-    karaoke(ctx, f, { ...lk, bg: '#F3EEE4', sub: NET.ink, accent2: NET.band }, LOWER_CAPTION_BOTTOM, y)
+    // sağlık zemini: beyaz altyazı, vurgu yeşil
+    karaoke(ctx, f, { ...lk, bg: NET.paper, sub: NET.ink, accent2: NET.line }, LOWER_CAPTION_BOTTOM, y)
     return
   }
   if (f.hasMedia && kalipArea(f.layout)) {

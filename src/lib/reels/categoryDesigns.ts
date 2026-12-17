@@ -6,41 +6,44 @@
 import type { ReelMusic } from './reelOptions'
 
 export const CATEGORY_DESIGNS = [
-  { id: 'son_dakika', name: 'Son Dakika', note: 'Kırmızı zemin, beyaz etiket, büyük harf başlık', when: 'son dakika gelişmesi', music: 'sondakika' },
+  { id: 'son_dakika', name: 'Son Dakika', note: 'Logo kırmızısı zemin, beyaz etiket, büyük harf başlık', when: 'son dakika gelişmesi', music: 'sondakika' },
   { id: 'gundem', name: 'Gündem', note: 'Lacivert zemin, başlığın yanında kırmızı çizgi', when: 'gündem ve genel haber', music: 'kurumsal' },
-  { id: 'yerel', name: 'Yerel Haber', note: 'Kiremit rengi zemin, ev silüetleri, yer adı', when: 'il, ilçe, belediye ve mahalle haberi', music: 'akustik' },
+  { id: 'yerel', name: 'Yerel Haber', note: 'Lacivert zemin, ince çapraz çizgiler, yer adı etiketi', when: 'il, ilçe, belediye ve mahalle haberi', music: 'akustik' },
   { id: 'asayis', name: 'Asayiş', note: 'Siyah zemin, sarı-siyah güvenlik şeridi', when: 'asayiş, adliye, operasyon, soruşturma', music: 'sakin' },
-  { id: 'kaza', name: 'Trafik Kazası', note: 'Açık gri zemin, reflektör üçgeni, kırmızı-beyaz viraj levhaları, fren izi; müziksiz', when: 'trafik kazası: araç çarpışması, devrilme, zincirleme kaza', music: 'none' },
-  { id: 'siyaset', name: 'Siyaset', note: 'Mor zemin, meclis sıraları, serif başlık', when: 'siyaset, meclis, seçim', music: 'kurumsal' },
-  { id: 'dunya', name: 'Dünya', note: 'Koyu turkuaz zemin, küre çizgileri', when: 'dış haber, diplomasi, savaş', music: 'kurumsal' },
-  { id: 'ekonomi', name: 'Ekonomi · Borsa · Kripto', note: 'Koyu zemin, grafik çizgisi (yön haberden)', when: 'ekonomi, borsa, döviz, altın, kripto', music: 'kurumsal' },
-  { id: 'emlak', name: 'Emlak & Konut', note: 'Açık mavi plan kâğıdı, ev çizimi', when: 'konut, kira, emlak', music: 'modern' },
-  { id: 'kariyer', name: 'İş & Kariyer', note: 'Mavi zemin, çanta simgesi', when: 'iş ilanı, personel alımı, şirket haberi', music: 'kurumsal' },
-  { id: 'teknoloji', name: 'Teknoloji & Bilim', note: 'Gece moru zemin, devre çizgileri', when: 'teknoloji, bilim, internet, yapay zekâ', music: 'modern' },
-  { id: 'saglik', name: 'Sağlık (Net Bakış)', note: 'Açık zemin, yeşil bant; görsel bulanıktan nete açılır', when: 'sağlık, hastalık, tedavi', music: 'sakin' },
-  { id: 'egitim', name: 'Eğitim', note: 'Çizgili defter, kalem, fosforlu başlık', when: 'sınav, okul, üniversite', music: 'akustik' },
-  { id: 'cevre', name: 'Çevre & Enerji', note: 'Orman yeşili zemin, tepeler ve yapraklar', when: 'çevre, iklim, enerji, doğa, hayvan', music: 'akustik' },
-  { id: 'tarim', name: 'Tarım', note: 'Zeytin yeşili tarla sıraları, başaklar', when: 'tarım, hasat, hayvancılık', music: 'akustik' },
-  { id: 'oyun', name: 'Oyun & Espor', note: 'Piksel geçiş, can kalpleri, neon yazı', when: 'video oyunu, espor', music: 'enerjik' },
-  { id: 'magazin', name: 'Magazin', note: 'Fuşya zemin, yıldız parıltıları, serif başlık', when: 'ünlüler, magazin, influencer', music: 'modern' },
-  { id: 'spor', name: 'Spor', note: 'Lacivert zemin, turuncu hız şeritleri', when: 'futbol dışındaki spor haberi', music: 'enerjik' },
-  { id: 'futbol', name: 'Futbol', note: 'Çim zemin; haberde skor varsa skor tabelası', when: 'futbol, maç sonucu, transfer', music: 'enerjik' },
-  { id: 'kultur', name: 'Kültür & Sanat', note: 'Krem zemin, altın süsleme, serif başlık', when: 'sergi, kitap, müze, tiyatro, tarih', music: 'sakin' },
-  { id: 'muzik', name: 'Müzik & Konser', note: 'Koyu mor zemin, renkli ses çubukları', when: 'müzik, konser, sanatçı, albüm', music: 'enerjik' },
-  { id: 'sinema', name: 'Sinema & Dizi', note: 'Siyah zemin, film şeridi, klaket', when: 'film, dizi, televizyon', music: 'sakin' },
-  { id: 'yasam', name: 'Yaşam', note: 'Şeftali rengi dalgalar, kalp', when: 'genel yaşam haberi, şehir ve gündelik hayat', music: 'akustik' },
-  { id: 'yasam_hikaye', name: 'Yaşam · İnsan Hikâyesi', note: 'Leylak zemin, iri tırnak işareti, serif başlık', when: 'bir kişinin hikâyesi: meslek, başarı, azim, ilginç yaşam', music: 'akustik' },
-  { id: 'yasam_ev', name: 'Yaşam · Ev & Pratik Bilgi', note: 'Nane yeşili zemin, iğneli not kâğıdı ve onay kutuları', when: 'evde pratik bilgi, öneri, temizlik, dekorasyon, tasarruf', music: 'akustik' },
-  { id: 'yasam_moda', name: 'Yaşam · Moda & Güzellik', note: 'Pudra pembesi zemin, askı çizimi, terzi mezurası', when: 'moda, güzellik, bakım, giyim', music: 'modern' },
-  { id: 'yasam_aile', name: 'Yaşam · Anne, Çocuk & Aile', note: 'Açık gök mavisi zemin, balonlar ve oyuncak bloklar', when: 'anne, bebek, çocuk, aile, evlilik (üzücü olay değil)', music: 'akustik' },
-  { id: 'astroloji', name: 'Astroloji', note: 'Gece mavisi, burç simgesi (haberdeki burç)', when: 'burç yorumu, astroloji', music: 'sakin' },
-  { id: 'gastronomi', name: 'Gastronomi', note: 'Krem zemin, kareli masa örtüsü', when: 'yemek, tarif, restoran', music: 'akustik' },
-  { id: 'otomobil', name: 'Otomobil & Ulaşım', note: 'Asfalt grisi, hız göstergesi, yol çizgisi', when: 'otomobil, akaryakıt, ulaşım, yol durumu (kaza değil)', music: 'modern' },
-  { id: 'meteoroloji', name: 'Meteoroloji', note: 'Mavi zemin, bulutlar; derece haberde varsa yazılır', when: 'hava durumu, yağış, fırtına', music: 'modern' },
-  { id: 'deprem', name: 'Deprem', note: 'Koyu kahve zemin, sismik çizgi; büyüklük haberden', when: 'deprem', music: 'sakin' },
-  { id: 'turizm', name: 'Turizm & Gezi', note: 'Kum rengi zemin, kartpostal ve mektup kenarı', when: 'turizm, gezi, tatil', music: 'akustik' },
-  { id: 'din', name: 'Din & İnanç', note: 'Zümrüt yeşili zemin, altın kemerler', when: 'din, kandil, ramazan, bayram', music: 'sakin' },
-  { id: 'etkinlik', name: 'Etkinlikler', note: 'Sarı zemin, konfeti; tarih haberde varsa takvim', when: 'etkinlik, festival, fuar', music: 'enerjik' },
+  { id: 'kaza', name: 'Trafik Kazası', note: 'Lacivertten kırmızıya zemin, kırmızı-beyaz viraj bandı, fren izi; müziksiz', when: 'trafik kazası: araç çarpışması, devrilme, zincirleme kaza', music: 'none' },
+  { id: 'siyaset', name: 'Siyaset', note: 'Lacivertten bordoya zemin, noktalı yay deseni, serif başlık', when: 'siyaset, meclis, seçim', music: 'kurumsal' },
+  { id: 'dunya', name: 'Dünya', note: 'Koyu mavi zemin, küre çizgileri', when: 'dış haber, diplomasi, savaş', music: 'kurumsal' },
+  { id: 'ekonomi', name: 'Ekonomi · Borsa · Kripto', note: 'Koyu zemin, ince altın çizgiler', when: 'ekonomi, borsa, döviz, altın, kripto', music: 'kurumsal' },
+  { id: 'emlak', name: 'Emlak & Konut', note: 'Mavi plan kâğıdı deseni', when: 'konut, kira, emlak', music: 'modern' },
+  { id: 'kariyer', name: 'İş & Kariyer', note: 'Mavi zemin, geniş çapraz şeritler', when: 'iş ilanı, personel alımı, şirket haberi', music: 'kurumsal' },
+  { id: 'teknoloji', name: 'Teknoloji & Bilim', note: 'Gece laciverti zemin, silik devre çizgileri', when: 'teknoloji, bilim, internet, yapay zekâ', music: 'modern' },
+  { id: 'saglik', name: 'Sağlık (Net Bakış)', note: 'Lacivert zemin, yeşil bant; görsel bulanıktan nete açılır', when: 'sağlık, hastalık, tedavi', music: 'sakin' },
+  { id: 'egitim', name: 'Eğitim', note: 'Lacivert çizgili defter, altı çizili başlık', when: 'sınav, okul, üniversite', music: 'akustik' },
+  { id: 'cevre', name: 'Çevre & Enerji', note: 'Koyu petrol zemin, yumuşak tepeler', when: 'çevre, iklim, enerji, doğa, hayvan', music: 'akustik' },
+  { id: 'tarim', name: 'Tarım', note: 'Lacivert zemin, tarla sıraları', when: 'tarım, hasat, hayvancılık', music: 'akustik' },
+  { id: 'oyun', name: 'Oyun & Espor', note: 'Piksel geçiş, neon yazı', when: 'video oyunu, espor', music: 'enerjik' },
+  { id: 'magazin', name: 'Magazin', note: 'Kırmızıdan mora zemin, altın çizgiler, serif başlık', when: 'ünlüler, magazin, influencer', music: 'modern' },
+  { id: 'spor', name: 'Spor', note: 'Lacivert zemin, kırmızı hız şeritleri', when: 'futbol dışındaki spor haberi', music: 'enerjik' },
+  { id: 'futbol', name: 'Futbol', note: 'Koyu saha zemini; haberde skor varsa skor tabelası', when: 'futbol, maç sonucu, transfer', music: 'enerjik' },
+  { id: 'kultur', name: 'Kültür & Sanat', note: 'Bordodan laciverte zemin, altın çizgiler, serif başlık', when: 'sergi, kitap, müze, tiyatro, tarih', music: 'sakin' },
+  { id: 'muzik', name: 'Müzik & Konser', note: 'Koyu mor zemin, altta silik ses çubukları', when: 'müzik, konser, sanatçı, albüm', music: 'enerjik' },
+  { id: 'sinema', name: 'Sinema & Dizi', note: 'Siyah zemin, altta film şeridi kenarı', when: 'film, dizi, televizyon', music: 'sakin' },
+  { id: 'yasam', name: 'Yaşam', note: 'Lacivert zemin, kırmızı dalga geçişi', when: 'genel yaşam haberi, şehir ve gündelik hayat', music: 'akustik' },
+  { id: 'yasam_hikaye', name: 'Yaşam · İnsan Hikâyesi', note: 'Gece mavisi zemin, altı çizili serif etiket', when: 'bir kişinin hikâyesi: meslek, başarı, azim, ilginç yaşam', music: 'akustik' },
+  { id: 'yasam_ev', name: 'Yaşam · Ev & Pratik Bilgi', note: 'Petrol mavisi zemin, noktalı desen', when: 'evde pratik bilgi, öneri, temizlik, dekorasyon, tasarruf', music: 'akustik' },
+  { id: 'yasam_moda', name: 'Yaşam · Moda & Güzellik', note: 'Bordo zemin, ince dikey çizgiler, ortalı serif başlık', when: 'moda, güzellik, bakım, giyim', music: 'modern' },
+  { id: 'yasam_aile', name: 'Yaşam · Anne, Çocuk & Aile', note: 'Mavi zemin, yumuşak daireler', when: 'anne, bebek, çocuk, aile, evlilik (üzücü olay değil)', music: 'akustik' },
+  { id: 'astroloji', name: 'Astroloji', note: 'Gece mavisi zemin, altın yıldız tozu, ortalı serif başlık', when: 'burç yorumu, astroloji', music: 'sakin' },
+  { id: 'gastronomi', name: 'Gastronomi', note: 'Kırmızı zemin, silik kareli desen', when: 'yemek, tarif, restoran', music: 'akustik' },
+  { id: 'otomobil', name: 'Otomobil & Ulaşım', note: 'Koyu asfalt, yol çizgisi', when: 'otomobil, akaryakıt, ulaşım, yol durumu (kaza değil)', music: 'modern' },
+  { id: 'meteoroloji', name: 'Meteoroloji', note: 'Mavi zemin, ince hava akımı çizgileri; derece haberde varsa yazılır', when: 'hava durumu, yağış, fırtına', music: 'modern' },
+  { id: 'deprem', name: 'Deprem', note: 'Lacivertten kırmızıya zemin, altta silik sismik çizgi; büyüklük haberden', when: 'deprem', music: 'sakin' },
+  { id: 'turizm', name: 'Gezi & Rota', note: 'Petrol mavisi zemin, altta mektup kenarı', when: 'gezi rotası, gezilecek yer, doğa ve tarih gezisi', music: 'akustik' },
+  { id: 'turizm_sektor', name: 'Turizm · Sektör & Otel', note: 'Lacivertten kırmızıya zemin, silik pencere ışıkları', when: 'turizm sektörü: ziyaretçi sayısı, doluluk, gelir, otel, sezon', music: 'kurumsal' },
+  { id: 'turizm_deniz', name: 'Turizm · Deniz & Tatil', note: 'Deniz mavisi zemin, altta dalgalar', when: 'deniz, plaj, sahil, yaz tatili', music: 'akustik' },
+  { id: 'turizm_ucus', name: 'Turizm · Uçuş & Seyahat', note: 'Kırmızıdan laciverte zemin, silik kesik rota çizgileri', when: 'uçuş, havalimanı, vize, sefer, seyahat kuralları', music: 'modern' },
+  { id: 'din', name: 'Din & İnanç', note: 'Koyu petrol zemin, altta silik altın kemerler', when: 'din, kandil, ramazan, bayram', music: 'sakin' },
+  { id: 'etkinlik', name: 'Etkinlikler', note: 'Lacivertten kırmızıya zemin, silik konfeti; tarih haberde varsa yazılır', when: 'etkinlik, festival, fuar', music: 'enerjik' },
 ] as const satisfies ReadonlyArray<{ id: string; name: string; note: string; when: string; music: ReelMusic }>
 
 export type CategoryDesignId = (typeof CATEGORY_DESIGNS)[number]['id']
@@ -78,7 +81,8 @@ const RULES: Array<[RegExp, CategoryDesignId]> = [
   [/otomobil|otomotiv|trafik|ulasim/, 'otomobil'],
   [/meteoroloji|hava-durumu/, 'meteoroloji'],
   [/deprem/, 'deprem'],
-  [/turizm|gezi|seyahat|tatil/, 'turizm'],
+  [/turizm/, 'turizm_sektor'],
+  [/gezi|seyahat|tatil/, 'turizm'],
   [/^din|inanc|ozel-gun/, 'din'],
   [/etkinlik|festival/, 'etkinlik'],
   [/kultur|sanat|tiyatro|tarih|kitap|sergi|muze/, 'kultur'],
@@ -126,8 +130,16 @@ const LIFE_RULES: Array<[RegExp, CategoryDesignId]> = [
   [/\b(anne|baba|bebek|cocuk|aile|ikiz|dugun|evlilik|evlen|torun)/, 'yasam_aile'],
 ]
 
+/** Turizm haberinde başlığa göre tasarım (ilk eşleşen); turizm kategorisinde varsayılan sektör, gezi kategorisinde gezi. */
+const TRAVEL_RULES: Array<[RegExp, CategoryDesignId]> = [
+  [/\b(ucus|ucak|havaliman|havayol|hava-yol|vize|vizesiz|pasaport|sefer|seferleri|kruvaziyer|feribot|bilet)/, 'turizm_ucus'],
+  [/\b(turist-say|ziyaretci-say|doluluk|turizm-gelir|gelir|rezervasyon|otel|konaklama|turizmci|milyon|yuzde)/, 'turizm_sektor'],
+  [/\b(deniz|denize|plaj|plaji|plajlar|sahil|mavi-bayrak|koylar|koyu\b|yaz-tatil)/, 'turizm_deniz'],
+  [/\b(gezi|rota|rotasi|kesf|gezilecek|gorulmesi|balon|antik|kanyon|selale|muze|kalesi|yayla|manzara)/, 'turizm'],
+]
+
 /** Vefat, ağır asayiş gibi hassas haberde neşeli tasarım kullanılmaz (konfeti, yıldız, skor…). */
-const FESTIVE: ReadonlySet<CategoryDesignId> = new Set<CategoryDesignId>(['son_dakika', 'oyun', 'magazin', 'spor', 'futbol', 'muzik', 'sinema', 'yasam', 'yasam_hikaye', 'yasam_ev', 'yasam_moda', 'yasam_aile', 'astroloji', 'gastronomi', 'turizm', 'etkinlik', 'emlak', 'kariyer'])
+const FESTIVE: ReadonlySet<CategoryDesignId> = new Set<CategoryDesignId>(['son_dakika', 'oyun', 'magazin', 'spor', 'futbol', 'muzik', 'sinema', 'yasam', 'yasam_hikaye', 'yasam_ev', 'yasam_moda', 'yasam_aile', 'astroloji', 'gastronomi', 'turizm', 'turizm_sektor', 'turizm_deniz', 'turizm_ucus', 'etkinlik', 'emlak', 'kariyer'])
 
 export type DesignNews = { categoryId?: string | null; headline?: string | null; summary?: string | null; breaking?: boolean; sensitive?: boolean }
 
@@ -146,6 +158,7 @@ function pick(news: DesignNews): CategoryDesignId {
   const h = fold(news.headline ?? '')
   for (const [re, id] of RULES) if (re.test(c)) {
     if (id === 'spor' && !OTHER_SPORT.test(c) && isFootball(news)) return 'futbol'
+    if (id === 'turizm' || id === 'turizm_sektor') return TRAVEL_RULES.find(([r]) => r.test(h))?.[1] ?? id
     return id === 'yasam' ? LIFE_RULES.find(([r]) => r.test(h))?.[1] ?? id : id
   }
   for (const [re, id] of HEADLINE_RULES) if (re.test(h)) return id

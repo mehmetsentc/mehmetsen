@@ -56,7 +56,7 @@ describe('KATEGORİ TASARIMLARI', () => {
   it('turizm ve asayiş kendi tasarımıyla; videolu Sosyal Haber; hassas asayiş kart kalır', () => {
     expect(lookIdFor('turizm')).toBe('turizm')
     expect(lookIdFor('Yerel Turizm')).toBe('turizm')
-    expect(defaultTemplateFor({ videos: 0, photos: 2, categoryId: 'turizm' }).template).toBe('d_turizm')
+    expect(defaultTemplateFor({ videos: 0, photos: 2, categoryId: 'turizm' }).template).toBe('d_turizm_sektor')
     expect(defaultTemplateFor({ videos: 1, photos: 2, categoryId: 'yerel-turizm' }).template).toBe('sosyal_haber')
     expect(defaultTemplateFor({ videos: 0, photos: 1, categoryId: 'asayis' }).template).toBe('d_asayis')
     expect(defaultTemplateFor({ videos: 0, photos: 1, categoryId: 'yerel-asayis' }).template).toBe('d_asayis')

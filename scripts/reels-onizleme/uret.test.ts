@@ -57,7 +57,10 @@ const ORNEK_HABER: Record<CategoryDesignId, [string, string, string, string | nu
   otomobil: ['Otomobil', 'Akaryakıta indirim geliyor: yeni fiyatlar belli oldu', 'Fiyatlar gece yarısı değişecek.', null],
   meteoroloji: ['Hava Durumu', 'Kar yağışı geliyor: sıcaklık -4 dereceye düşecek', 'Meteoroloji çarşamba için uyardı.', 'Erzurum'],
   deprem: ['Gündem', 'Ege Denizi’nde 4.8 büyüklüğünde deprem', 'AFAD sarsıntının 7 kilometre derinlikte olduğunu açıkladı.', 'Muğla'],
-  turizm: ['Turizm', 'Kapadokya’da balon turlarına yoğun ilgi', 'Kış sezonunda doluluk yüzde 85.', 'Nevşehir'],
+  turizm: ['Gezi', 'Kapadokya’da balon turlarına yoğun ilgi', 'Kış sezonunda doluluk yüzde 85.', 'Nevşehir'],
+  turizm_sektor: ['Turizm', 'Otellerde yılbaşı doluluğu yüzde 85’e ulaştı', 'En çok rezervasyon Kapadokya ve Uludağ’a yapıldı.', 'Nevşehir'],
+  turizm_deniz: ['Turizm', 'Mavi bayraklı plaj sayısı bu yıl da arttı', 'Yeni plajlar haziranda açılacak.', 'Muğla'],
+  turizm_ucus: ['Turizm', 'Yeni yılda iki kente doğrudan uçuş başlıyor', 'Seferler haftada üç gün yapılacak.', 'Antalya'],
   din: ['Din', 'Regaip Kandili bu gece idrak edilecek', 'Camilerde özel program düzenlenecek.', null],
   etkinlik: ['Etkinlik', 'Kitap fuarı 20 Aralık’ta kapılarını açıyor', 'Fuarda 300 yayınevi yer alacak.', 'Bursa'],
 }
@@ -122,6 +125,8 @@ it('gerçek önizlemeler', async () => {
       media: vid ? { kind: 'video', path: video } : { kind: 'image', data: img[p], more: [img[q]] },
     }
     let sceneMedia: object[] = [{ kind: 'video', path: video, duration: 14, hasAudio: true, width: 720, height: 1280 }, { kind: 'image', data: img.haber1 }, { kind: 'image', data: img.sokak }]
+    // fotoğrafla başlar: yağmur haberindeki hafif yağmur efekti önizlemede görünsün
+    if (t.id === 'montaj_cizgili') sceneMedia = sceneMedia.slice(1)
     if (t.id === 'montaj_bolunmus') sceneMedia.splice(1, 2, { kind: 'image', data: await fs.readFile(path.resolve('public/ai-studio/sunucu-1.jpg')) })
     if (ek?.kisi) {
       const k = path.join(D, 'kisi.mp4')

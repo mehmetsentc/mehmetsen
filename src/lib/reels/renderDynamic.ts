@@ -46,6 +46,7 @@ import { turizmFacts } from './turizmFacts'
 import { customChunking, drawCustomStyle } from './customStyle'
 import { drawBrandWatermark } from './montageLayouts'
 import { customPhotoBox } from './customTemplate'
+import { drawMovingCover, drawWeather, weatherFor } from './photoMotion'
 import { designFor } from './categoryDesigns'
 import { createCategoryDesign, designBrand } from './categoryDesignDraw'
 import { kalipFacts } from './kalipFacts'
@@ -256,7 +257,7 @@ function kicker(ctx: SKRSContext2D, left: string, right: string, rightColor: str
  * REELS-9 photo: an upright photo fills the frame; a landscape photo is shown whole
  * (full width, gentle zoom) over a blurred, darkened copy of itself — never cropped to a strip.
  */
-type Slide = { img: Image; blur: Canvas | null; focus: { x: number; y: number } }
+type Slide = { img: Image; blur: Canvas | null; focus: { x: number; y: number }; /** hareketin başladığı durak */ seed?: number }
 /**
  * GÖRSEL KUTUSU (Aralık 2026, kullanıcı geri bildirimi «resim küçük kalıyor, yazılar resmi kapatıyor»):
  * yatay fotoğraf / video üstteki N logosunun altından başlar ve yazı bloğunun hemen üstünde biter;
@@ -274,11 +275,6 @@ let kArea: { top: number; h: number; faceTop?: boolean } | null = null
 export function photoBoxFor(textTop: number): { top: number; h: number } {
   return { top: PHOTO_TOP, h: Math.max(PHOTO_MIN_H, Math.min(PHOTO_MAX_H, textTop - 36 - PHOTO_TOP)) }
 }
-/** Odak noktası (0–1, görsel içinde) → drawCover kaydırması (0–1, artan pay içinde). */
-function panFor(f: number, imgLen: number, viewLen: number): number {
-  const spare = imgLen - viewLen
-  return spare <= 0 ? 0.5 : Math.max(0, Math.min(1, (f * imgLen - viewLen / 2) / spare))
-}
 function makeSlide(img: Image, alwaysBlur = false): Slide {
   const focus = focusOf(img)
   if (!alwaysBlur && img.height >= img.width * 1.25) return { img, blur: null, focus }
@@ -293,40 +289,29 @@ function makeSlide(img: Image, alwaysBlur = false): Slide {
   return { img, blur: big, focus }
 }
 /** KENDİ ŞABLONUN: görsel öğenin kutusunu doldurur (odak noktasına göre kadraj). */
-function drawBoxed(ctx: SKRSContext2D, s: Slide, k: number, b: { x: number; y: number; w: number; h: number }): void {
-  const z = 1.02 + 0.06 * k
-  const sc = Math.max(b.w / s.img.width, b.h / s.img.height) * z
-  drawCover(ctx, s.img, b.x, b.y, b.w, b.h, z, panFor(s.focus.x, s.img.width, b.w / sc), panFor(s.focus.y, s.img.height, b.h / sc))
+function drawBoxed(ctx: SKRSContext2D, s: Slide, t: number, b: { x: number; y: number; w: number; h: number }): void {
+  drawMovingCover(ctx, s.img, s.focus, b.x, b.y, b.w, b.h, s.seed ?? 0, t)
 }
-function drawSlide(ctx: SKRSContext2D, s: Slide, k: number): void {
+/** `t`: slaytın ekrana gelişinden beri geçen süre (sn); hareket photoMotion.ts'te. */
+function drawSlide(ctx: SKRSContext2D, s: Slide, t: number): void {
   if (kArea) {
     // görsel kendi oranında, tam genişlikte: yatayda kırpılmaz; dikeyde en çok kArea.h (odak noktasına göre)
-    // 12 Ara: bulanık zemin yok; kırpılan geniş görsel slayt boyunca yavaşça yana kayar (tamamı görülsün)
-    const z = 1 + 0.02 * k
-    const sc = Math.max(REEL_W / s.img.width, kArea.h / s.img.height) * z
-    const wide = s.img.width - REEL_W / sc > s.img.width * 0.15
-    const px = panFor(s.focus.x, s.img.width, REEL_W / sc)
-    const pan = wide ? Math.max(0, Math.min(1, px + (k - 0.5) * 0.5)) : px
     const fy = kArea.faceTop && s.img.height > s.img.width ? Math.min(s.focus.y, 0.28) : s.focus.y
-    drawCover(ctx, s.img, 0, kArea.top, REEL_W, kArea.h, z, pan, panFor(fy, s.img.height, kArea.h / sc))
+    drawMovingCover(ctx, s.img, { x: s.focus.x, y: fy }, 0, kArea.top, REEL_W, kArea.h, s.seed ?? 0, t)
     return
   }
   if (!s.blur && customBox) {
     drawCover(ctx, s.img, 0, 0, REEL_W, REEL_H, 1.04, 0.5, 0.45)
-    return drawBoxed(ctx, s, k, customBox)
+    return drawBoxed(ctx, s, t, customBox)
   }
   if (!s.blur) {
-    drawCover(ctx, s.img, 0, 0, REEL_W, REEL_H, 1.04 + 0.08 * k, 0.5, 0.45)
+    drawMovingCover(ctx, s.img, { x: 0.5, y: 0.45 }, 0, 0, REEL_W, REEL_H, s.seed ?? 0, t)
     return
   }
   ctx.drawImage(s.blur, 0, 0)
-  if (customBox) return drawBoxed(ctx, s, k, customBox)
+  if (customBox) return drawBoxed(ctx, s, t, customBox)
   const { top, h } = photoBox
-  const z = 1.02 + 0.06 * k
-  const sc = Math.max(REEL_W / s.img.width, h / s.img.height) * z
-  const sw = REEL_W / sc
-  const sh = h / sc
-  drawCover(ctx, s.img, 0, top, REEL_W, h, z, panFor(s.focus.x, s.img.width, sw), panFor(s.focus.y, s.img.height, sh))
+  drawMovingCover(ctx, s.img, s.focus, 0, top, REEL_W, h, s.seed ?? 0, t)
 }
 
 function leftLines(ctx: SKRSContext2D, lines: string[], y0: number, lh: number, a: number[], rise = 26): void {
@@ -837,9 +822,11 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
     if (input.media.kind === 'image') {
       for (const buf of [input.media.data, ...(input.media.more ?? [])]) {
         const img = await loadImage(buf).catch(() => null)
-        if (img && img.width > 0 && img.height > 0) slides.push(makeSlide(img, !!dsg))
+        if (img && img.width > 0 && img.height > 0) slides.push({ ...makeSlide(img, !!dsg), seed: slides.length })
       }
     }
+    // kar / yağmur haberi: fotoğrafın üstünde çok hafif efekt; editör efekt seçtiyse ya da kapattıysa çizilmez
+    const weather = input.weather === false || input.effect ? null : weatherFor(input)
     const nSlides = Math.max(1, Math.min(slides.length, Math.floor(endStart / SLIDE_MIN_S) || 1))
     const slideLen = endStart / nSlides
     // yatay video Akış / Gazete'de kırpılmaz (tam genişlik, bulanık zemin); Vurgu yakın kadraj (doldurur)
@@ -915,42 +902,45 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
       if (haveVid) ctx.drawImage(vidCanvas, 0, 0)
       else if (slides.length) {
         const idx = Math.min(nSlides - 1, Math.floor(Math.min(t, endStart - 0.001) / slideLen))
-        const local = clamp01((t - idx * slideLen) / slideLen)
+        // sonraki fotoğraf geçiş başlarken hareket etmeye başlar; geçiş bitince sıçrama olmaz
+        const since = t - Math.max(0, idx * slideLen - trS)
+        const next = Math.max(0, t - ((idx + 1) * slideLen - trS))
         const fadeIn = idx + 1 < nSlides ? span(t, (idx + 1) * slideLen - trS, (idx + 1) * slideLen) : 0
         if (styled && slideTr === 'push' && fadeIn > 0) {
           // itme: eski foto sola kayar, yenisi sağdan girer
           const e = fadeIn * fadeIn * (3 - 2 * fadeIn)
           ctx.save()
           ctx.translate(-REEL_W * e, 0)
-          drawSlide(ctx, slides[idx]!, local)
+          drawSlide(ctx, slides[idx]!, since)
           ctx.restore()
           ctx.save()
           ctx.translate(REEL_W * (1 - e), 0)
-          drawSlide(ctx, slides[idx + 1]!, 0)
+          drawSlide(ctx, slides[idx + 1]!, next)
           ctx.restore()
         } else if (styled && slideTr === 'punch' && fadeIn > 0) {
           // yakınlaşarak geçiş + beyaz flaş
-          if (fadeIn < 0.5) drawSlide(ctx, slides[idx]!, local + fadeIn)
+          if (fadeIn < 0.5) drawSlide(ctx, slides[idx]!, since)
           else {
             const z = 1.18 - 0.18 * (fadeIn - 0.5) * 2
             ctx.save()
             ctx.translate(REEL_W / 2, REEL_H / 2)
             ctx.scale(z, z)
             ctx.translate(-REEL_W / 2, -REEL_H / 2)
-            drawSlide(ctx, slides[idx + 1]!, 0)
+            drawSlide(ctx, slides[idx + 1]!, next)
             ctx.restore()
           }
           // beyaz flaş kaldırıldı (10 Ara): yanıp sönme rahatsız ediyordu; geçiş yalnız yakınlaşma
         } else {
-          drawSlide(ctx, slides[idx]!, local)
+          drawSlide(ctx, slides[idx]!, since)
           // cross-fade into the next photo
           if (fadeIn > 0) {
             ctx.save()
             ctx.globalAlpha *= fadeIn
-            drawSlide(ctx, slides[idx + 1]!, 0)
+            drawSlide(ctx, slides[idx + 1]!, next)
             ctx.restore()
           }
         }
+        if (weather) drawWeather(ctx, weather, t, REEL_W, kArea?.h ?? REEL_H)
       }
       else brandBackground(ctx, brand, t, p, accent, input.category)
 

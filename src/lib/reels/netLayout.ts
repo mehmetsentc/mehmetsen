@@ -1,7 +1,7 @@
 /**
- * NET BAKIŞ (17 Ara 2026) — sağlık haberleri için açık zeminli, sakin şablon.
+ * NET BAKIŞ (17 Ara 2026) — sağlık haberleri için sakin, lacivert zeminli şablon.
  * Görsel bulanık başlar, yalnız ortadaki şerit nettir; sonra tamamı netleşir. Başlık soldan, kısa maddeler
- * sağdan girer ve altları çizilir; başlığın üstünde daireli yeşil etiket bandı (görsele karışarak biter), sonda açık yeşil kapanış.
+ * sağdan girer ve altları çizilir; başlığın üstünde yeşil etiket bandı (görsele karışarak biter), sonda lacivert kapanış.
  * Saf çizim. Maddeler yalnız haber metninde geçen sıralamadan ya da rakamlardan gelir (uydurma yok).
  */
 import { createCanvas, type Canvas, type SKRSContext2D } from '@napi-rs/canvas'
@@ -11,10 +11,10 @@ import { fitLines, up } from './newsStyles'
 import type { KalipFacts } from './kalipFacts'
 
 /** görselin yüksekliği (üstten) */
-export const NET_MEDIA_H = 1330
-export const NET = { paper: '#F1F2F3', ink: '#1F2A30', band: '#15803D', mint: '#BCE3C4', line: '#22A559' } as const
+export const NET_MEDIA_H = 1450
+export const NET = { paper: '#08294A', ink: '#FFFFFF', band: '#15803D', mint: '#08294A', line: '#6EE7A0' } as const
 const BAND_Y = 1600 // kapanışta bandın geldiği yer
-const LABEL_Y = 1282
+const LABEL_Y = 1318
 /** altyazının en alt taban çizgisi (uygulama arayüzünün üstünde) */
 const CAP_MAX_Y = 1772
 const BAND_H = 64
@@ -57,31 +57,6 @@ export function netItems(kf: Pick<KalipFacts, 'sentences' | 'nums'>): string[] {
   return nums.length >= 2 ? nums.slice(0, 3) : []
 }
 
-function lens(ctx: SKRSContext2D, cx: number, cy: number, r: number, t: number) {
-  const disc = (rr: number, c: string) => {
-    ctx.beginPath()
-    ctx.arc(cx, cy, rr, 0, Math.PI * 2)
-    ctx.fillStyle = c
-    ctx.fill()
-  }
-  disc(r, NET.band)
-  disc(r * 0.82, '#FFFFFF')
-  ctx.save()
-  ctx.strokeStyle = NET.line
-  ctx.lineWidth = Math.max(2, r * 0.05)
-  ctx.globalAlpha *= 0.55
-  ctx.beginPath()
-  ctx.arc(cx, cy, r * 0.66, t * 0.8, t * 0.8 + Math.PI * 1.35)
-  ctx.stroke()
-  ctx.restore()
-  // ortada sağlık artısı, hafif nabız
-  const a = r * 0.36 * (1 + 0.05 * Math.sin(t * 4))
-  const w = a * 0.66
-  ctx.fillStyle = NET.band
-  ctx.fillRect(cx - a, cy - w / 2, a * 2, w)
-  ctx.fillRect(cx - w / 2, cy - a, w, a * 2)
-}
-
 function oneLine(ctx: SKRSContext2D, text: string, size: number, width: number): number {
   ctx.font = `${size}px ${FONT_XB}`
   const w = ctx.measureText(text).width
@@ -90,38 +65,31 @@ function oneLine(ctx: SKRSContext2D, text: string, size: number, width: number):
   return ctx.measureText(text).width
 }
 
-/** Bant: solda imza, ortada daire, sağda kategori. İmzasız videoda sol taraf boş kalır. */
-function band(ctx: SKRSContext2D, o: { y: number; h: number; cx: number; r: number; t: number; sign: string | null; category: string; size: number }) {
+/** Kapanış bandı: ortada imza, altında kategori. İmzasız videoda yalnız kategori yazılır. */
+function band(ctx: SKRSContext2D, o: { y: number; h: number; sign: string | null; category: string }) {
   ctx.fillStyle = NET.band
   ctx.fillRect(0, o.y - o.h / 2, REEL_W, o.h)
-  lens(ctx, o.cx, o.y, o.r, o.t)
   ctx.textBaseline = 'middle'
-  ctx.textAlign = 'left'
-  if (o.sign) {
-    const w = oneLine(ctx, up(o.sign), o.size, o.cx - o.r - 24 - SAFE.x / 2)
-    ctx.fillStyle = '#FFFFFF'
-    ctx.fillText(up(o.sign), o.cx - o.r - 24 - w, o.y + 2)
-  }
-  oneLine(ctx, up(o.category), o.size, REEL_W - o.cx - o.r - 24 - SAFE.x / 2)
+  ctx.textAlign = 'center'
   ctx.fillStyle = '#FFFFFF'
-  ctx.fillText(up(o.category), o.cx + o.r + 24, o.y + 2)
+  const s = [o.sign, o.category].filter(Boolean).map((v) => up(v!)).join('  ·  ')
+  oneLine(ctx, s, 54, REEL_W - SAFE.x * 2)
+  ctx.fillText(s, REEL_W / 2, o.y + 2)
 }
 
-/** Başlığın üstündeki etiket: daire ve sağa doğru görsele karışan yeşil bant; kategori ve varsa yer. */
-function netLabel(ctx: SKRSContext2D, f: Pick<NetFrame, 't' | 'category' | 'place'>) {
-  const r = 50, cx = SAFE.x + r
-  const g = ctx.createLinearGradient(cx, 0, REEL_W, 0)
+/** Başlığın üstündeki etiket: sağa doğru görsele karışan yeşil bant; kategori ve varsa yer. Simge yok. */
+function netLabel(ctx: SKRSContext2D, f: Pick<NetFrame, 'category' | 'place'>) {
+  const g = ctx.createLinearGradient(0, 0, REEL_W, 0)
   g.addColorStop(0, NET.band)
-  g.addColorStop(0.5, NET.band)
+  g.addColorStop(0.45, NET.band)
   g.addColorStop(1, 'rgba(21,128,61,0)')
   ctx.fillStyle = g
-  ctx.fillRect(cx, LABEL_Y - 29, REEL_W - cx, 58)
-  lens(ctx, cx, LABEL_Y, r, f.t)
+  ctx.fillRect(0, LABEL_Y - 32, REEL_W, 64)
   ctx.textBaseline = 'middle'
   ctx.textAlign = 'left'
   ctx.fillStyle = '#FFFFFF'
-  const x = cx + r + 22
-  const w = oneLine(ctx, up(f.category), 34, 330)
+  const x = SAFE.x
+  const w = oneLine(ctx, up(f.category), 36, 420)
   ctx.fillText(up(f.category), x, LABEL_Y + 2)
   const place = f.place?.trim()
   if (!place) return
@@ -168,12 +136,12 @@ export type NetFrame = {
 /** Kareyi çizer; altyazının başlayacağı y'yi döndürür. */
 export function drawNet(ctx: SKRSContext2D, f: NetFrame): number {
   const { t } = f
-  const top = NET_MEDIA_H
+  const top = 1440 // tam dolgu yalnız ekranın alttaki dörtte birinde
   if (f.hasMedia) {
     focusBlur(ctx, 1 - span(t, 1.3, 2))
     // dolgu görsele azalarak karışır (keskin kenar yok)
     const g = ctx.createLinearGradient(0, top - 400, 0, top)
-    for (const [k, a] of [[0, 0], [0.3, 0.1], [0.6, 0.48], [0.82, 0.85], [1, 1]] as const) g.addColorStop(k, `rgba(241,242,243,${a})`)
+    for (const [k, a] of [[0, 0], [0.3, 0.1], [0.6, 0.48], [0.82, 0.85], [1, 1]] as const) g.addColorStop(k, `rgba(8,41,74,${a})`)
     ctx.fillStyle = g
     ctx.fillRect(0, top - 400, REEL_W, 400)
     ctx.fillStyle = NET.paper
@@ -183,7 +151,7 @@ export function drawNet(ctx: SKRSContext2D, f: NetFrame): number {
     ctx.fillRect(0, 0, REEL_W, REEL_H)
   }
 
-  let y = top + 24
+  let y = 1400
   // fotoğraf yoksa yazılar yukarı alınır (üstte büyük boşluk kalmasın)
   const lift = f.hasMedia ? 0 : 380
   ctx.save()
@@ -209,7 +177,7 @@ export function drawNet(ctx: SKRSContext2D, f: NetFrame): number {
     const k = ease(span(t, 2.1 + i * 0.35, 2.7 + i * 0.35))
     if (k > 0) {
       ctx.font = `42px ${FONT_MD}`
-      ctx.fillStyle = NET.band
+      ctx.fillStyle = NET.line
       const w = ctx.measureText(it).width
       const x = REEL_W - SAFE.right - w + (1 - k) * REEL_W
       ctx.fillText(it, x, y)
@@ -230,7 +198,7 @@ export function drawNet(ctx: SKRSContext2D, f: NetFrame): number {
   return y + 20 - lift
 }
 
-/** Kapanış: açık yeşil zemin, ortada bant ve daire, altında imzanın adresi. */
+/** Kapanış: lacivert zemin, ortada yeşil bant, altında imzanın adresi. */
 export function drawNetEnd(ctx: SKRSContext2D, et: number, o: { sign: string | null; category: string; url: string | null }): void {
   if (et < 0) return
   const k = span(et, 0, 0.25)
@@ -239,7 +207,7 @@ export function drawNetEnd(ctx: SKRSContext2D, et: number, o: { sign: string | n
   ctx.fillStyle = NET.mint
   ctx.fillRect(0, 0, REEL_W, REEL_H)
   const e = ease(span(et, 0, 0.5))
-  band(ctx, { y: BAND_Y + (900 - BAND_Y) * e, h: BAND_H + 36 * e, cx: 430 + 110 * e, r: 58 + 62 * e, t: et, sign: o.sign, category: o.category, size: 34 + 22 * e })
+  band(ctx, { y: BAND_Y + (900 - BAND_Y) * e, h: BAND_H + 60 * e, sign: o.sign, category: o.category })
   if (o.url) {
     ctx.globalAlpha *= span(et, 0.3, 0.6)
     ctx.font = `44px ${FONT_MD}`
