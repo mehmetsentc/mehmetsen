@@ -213,7 +213,7 @@ export async function renderReelCover(input: ReelCoverInput, opts: { root?: stri
 
 /** VİDEOYLA AYNI KAPAK (17 Ara 2026): haberin görseli, kategorisinin video tasarımıyla (altyazısız tek kare). */
 export async function renderDesignCover(
-  input: { design: CategoryDesignId; headline: string; summary?: string | null; category: string; place?: string | null; image: Buffer; captions?: string | null },
+  input: { design: CategoryDesignId; headline: string; summary?: string | null; category: string; place?: string | null; image: Buffer; captions?: string | null; sourceText?: string | null; dateLabel?: string | null },
   opts: { root?: string } = {},
 ): Promise<Buffer> {
   const root = opts.root ?? process.cwd()
@@ -224,6 +224,7 @@ export async function renderDesignCover(
   const dsg = createCategoryDesign(input.design, {
     headline: input.headline, summary: input.summary, category: input.category, place: input.place,
     facts: kalipFacts({ headline: input.headline, body: input.captions?.trim() || input.summary || '', place: input.place }),
+    source: input.sourceText, dateLabel: input.dateLabel,
   })
   const canvas = createCanvas(REEL_W, REEL_H)
   const ctx = canvas.getContext('2d')

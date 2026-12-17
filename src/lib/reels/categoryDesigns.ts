@@ -1,9 +1,12 @@
 /**
  * KATEGORİ TASARIMLARI (17 Ara 2026, kullanıcı onaylı) — her kategoriye TEK, gerçekten farklı tasarım.
  * Eski 341 kalıp aynı alt bölümü çiziyordu; yerlerine bu 30 tasarım geçti. Saf modül (istemci + sunucu + test).
+ * 18 Ara 2026: 15 konuya özel 17 tasarım eklendi (aşağıda ayrı bölüm; çizim: topicDesignDraw.ts, bilgi: topicFacts.ts).
  * Çizim: categoryDesignDraw.ts · «saglik» mevcut Net Bakış düzenini kullanır.
  */
 import type { ReelMusic } from './reelOptions'
+import { parseScore } from './scoreParse'
+import { isTopicId, obituaryOf, seriesName, signsIn, statementOf, TOPIC_FALLBACK } from './topicFacts'
 
 export const CATEGORY_DESIGNS = [
   { id: 'son_dakika', name: 'Son Dakika', note: 'Logo kırmızısı zemin, beyaz etiket, büyük harf başlık', when: 'son dakika gelişmesi', music: 'sondakika' },
@@ -44,6 +47,24 @@ export const CATEGORY_DESIGNS = [
   { id: 'turizm_ucus', name: 'Turizm · Uçuş & Seyahat', note: 'Kırmızıdan laciverte zemin, silik kesik rota çizgileri', when: 'uçuş, havalimanı, vize, sefer, seyahat kuralları', music: 'modern' },
   { id: 'din', name: 'Din & İnanç', note: 'Koyu petrol zemin, altta silik altın kemerler', when: 'din, kandil, ramazan, bayram', music: 'sakin' },
   { id: 'etkinlik', name: 'Etkinlikler', note: 'Lacivertten kırmızıya zemin, silik konfeti; tarih haberde varsa yazılır', when: 'etkinlik, festival, fuar', music: 'enerjik' },
+  // KONU TASARIMLARI (18 Ara 2026): listesi / skoru / sözü haberde bulunmayan haber daha sade tasarımla çizilir
+  { id: 'vefat', name: 'Vefat · Sessiz Anma', note: 'Siyah beyaz görsel, ince kemer, ortalı serif başlık; müziksiz', when: 'adı bilinen bir kişinin vefatı (kaza ve olay değil)', music: 'none' },
+  { id: 'sanatci_vefat', name: 'Sanatçı Vefatı · Son Perde', note: 'Siyah beyaz görselde sahne ışığı, bordo perde, büyük isim; müziksiz', when: 'sanatçı, oyuncu, şarkıcı, yazar vefatı', music: 'none' },
+  { id: 'transfer', name: 'Transfer · İmza Günü', note: 'Kırmızı çapraz şerit; kulüpler ve sözleşme bilgisi haberde varsa yazılır', when: 'futbolcu transferi, imza, bonservis', music: 'enerjik' },
+  { id: 'teknik_direktor', name: 'Teknik Direktör · Basın Toplantısı', note: 'Büyük alıntı, isim ve görev künyesi; haberde söz yoksa Futbol tasarımı', when: 'teknik direktör açıklaması', music: 'kurumsal' },
+  { id: 'mac_analizi', name: 'Maç Analizi · Taktik Tahtası', note: 'Saha çizgileri ve pas yolu; istatistik haberde varsa yazılır', when: 'maç analizi, taktik, istatistik', music: 'kurumsal' },
+  { id: 'mac_sonucu', name: 'Maç Sonucu · Dev Skor', note: 'İki renkli zemin, dev rakamlar; haberde iki takım ve skor yoksa Futbol tasarımı', when: 'tek maçın sonucu', music: 'enerjik' },
+  { id: 'haftanin_maclari', name: 'Haftanın Maçları · Maç Programı', note: 'Gün ve saatli liste; haberde en az 3 maç saatiyle yazmıyorsa Futbol tasarımı', when: 'haftanın maçları, fikstür, maç programı', music: 'enerjik' },
+  { id: 'puan_durumu', name: 'Puan Durumu · Lig Tablosu', note: 'İlk 8 sıra, lider kırmızı satırda; haberde tablo yoksa Futbol tasarımı', when: 'puan durumu', music: 'enerjik' },
+  { id: 'toplu_sonuclar', name: 'Toplu Sonuçlar · Skor Duvarı', note: 'Bütün maçların skoru kutularda; haberde en az 3 skor yoksa Futbol tasarımı', when: 'haftanın toplu maç sonuçları', music: 'enerjik' },
+  { id: 'yorumcu', name: 'Yorumcu · Yorum Masası', note: 'İsim bandı ve fosforlu kalemle işaretli söz; haberde söz yoksa Maç Analizi', when: 'yorumcunun ya da spor yazarının maç yorumu', music: 'kurumsal' },
+  { id: 'dizi', name: 'TV Dizisi · Yeni Bölüm', note: 'Dev dizi adı, oynatma çizgisi; haberde dizi adı yoksa Sinema tasarımı', when: 'televizyon ya da platform dizisi haberi', music: 'modern' },
+  { id: 'burc', name: 'Burç · Gök Haritası', note: 'Altın burç halkası; haber tek burçsa o burcun takımyıldızı', when: 'tek bir burcun yorumu', music: 'sakin' },
+  { id: 'cerceve_galeri', name: 'Çerçeve · Galeri', note: 'Görsel beyaz çerçevede, arkada kendi bulanık hâli', when: 'fotoğrafın öne çıktığı her konu', music: 'kurumsal' },
+  { id: 'cerceve_kose', name: 'Çerçeve · Kesik Köşe', note: 'Ekranı saran beyaz ve kırmızı çizgi, büyük harf başlık', when: 'dikkat çekici kısa başlıklı her konu', music: 'kurumsal' },
+  { id: 'cerceve_baski', name: 'Çerçeve · Fotoğraf Baskısı', note: 'Üst üste eğik fotoğraf baskıları', when: 'anı, gezi, arşiv ve insan haberi', music: 'akustik' },
+  { id: 'bilim', name: 'Bilim · Yörünge', note: 'Dolanan halkalar; haberdeki ana ölçü varsa büyük yazılır', when: 'bilim, uzay, keşif, araştırma', music: 'modern' },
+  { id: 'festival', name: 'Festival · Işık Şenliği', note: 'Ampul dizileri, afiş yazısı; tarih haberde varsa yazılır', when: 'festival, şenlik, karnaval', music: 'enerjik' },
 ] as const satisfies ReadonlyArray<{ id: string; name: string; note: string; when: string; music: ReelMusic }>
 
 export type CategoryDesignId = (typeof CATEGORY_DESIGNS)[number]['id']
@@ -53,6 +74,13 @@ export const NET_DESIGN: CategoryDesignId = 'saglik'
 const IDS: ReadonlySet<string> = new Set(CATEGORY_DESIGNS.map((d) => d.id))
 export const isCategoryDesign = (v: unknown): v is CategoryDesignId => typeof v === 'string' && IDS.has(v)
 export const categoryDesign = (id: CategoryDesignId) => CATEGORY_DESIGNS.find((d) => d.id === id)!
+
+/** Konu tasarımının yerine geçen kategori tasarımı (başka dilde videolar). */
+export function plainDesign(id: CategoryDesignId): CategoryDesignId {
+  let d = id
+  while (isTopicId(d)) d = TOPIC_FALLBACK[d]
+  return d
+}
 
 const fold = (s: string) =>
   s.toLocaleLowerCase('tr-TR').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ı/g, 'i').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
@@ -138,8 +166,27 @@ const TRAVEL_RULES: Array<[RegExp, CategoryDesignId]> = [
   [/\b(gezi|rota|rotasi|kesf|gezilecek|gorulmesi|balon|antik|kanyon|selale|muze|kalesi|yayla|manzara)/, 'turizm'],
 ]
 
+const SCIENCE = /\b(gezegen|galaksi|teleskop|kara-delik|bilim-insan|astronom|asteroit|goktasi|meteor-yagmur|fosil|uzay|nasa\b|uydu|yeni-tur-|evrim|dna\b|deney)/
+const FESTIVAL = /\b(festival|senlik|senligi|karnaval)/
+const FESTIVAL_OFF = /iptal|ertelen|yasak|gozalti|kavga|tepki|yargi/
+
+/** Futbol haberinin konusu (ilk eşleşen); hiçbiri değilse «futbol». Liste tasarımları tabloyu haber metninde bulamazsa çizimde Futbol'a düşer. */
+function footballTopic(news: DesignNews, h: string): CategoryDesignId {
+  if (/puan-(durumu|cetveli|tablosu)/.test(h)) return 'puan_durumu'
+  if (/toplu-sonuc|(haftanin|gunun)-sonuc|\bmac-sonuclari|alinan-sonuclar/.test(h)) return 'toplu_sonuclar'
+  if (/(haftanin|gunun)-(mac(lari|programi)|program)|\bmac-program|fikstur/.test(h)) return 'haftanin_maclari'
+  const s = parseScore(news.headline ?? '')
+  if (s?.home && s.away) return 'mac_sonucu'
+  const who = statementOf(news.headline ?? '', news.summary ?? '')?.kind
+  if (who === 'pundit') return 'yorumcu'
+  if (who === 'coach') return 'teknik_direktor'
+  if (/\b(analiz|taktik|istatistik|mac-onu)/.test(h)) return 'mac_analizi'
+  if (/\b(transfer|bonservis|kiralik|imza-att|imzayi|imzasi|kadrosuna-katt|renklerine-bagla)/.test(h)) return 'transfer'
+  return 'futbol'
+}
+
 /** Vefat, ağır asayiş gibi hassas haberde neşeli tasarım kullanılmaz (konfeti, yıldız, skor…). */
-const FESTIVE: ReadonlySet<CategoryDesignId> = new Set<CategoryDesignId>(['son_dakika', 'oyun', 'magazin', 'spor', 'futbol', 'muzik', 'sinema', 'yasam', 'yasam_hikaye', 'yasam_ev', 'yasam_moda', 'yasam_aile', 'astroloji', 'gastronomi', 'turizm', 'turizm_sektor', 'turizm_deniz', 'turizm_ucus', 'etkinlik', 'emlak', 'kariyer'])
+const FESTIVE: ReadonlySet<CategoryDesignId> = new Set<CategoryDesignId>(['son_dakika', 'oyun', 'magazin', 'spor', 'futbol', 'muzik', 'sinema', 'yasam', 'yasam_hikaye', 'yasam_ev', 'yasam_moda', 'yasam_aile', 'astroloji', 'gastronomi', 'turizm', 'turizm_sektor', 'turizm_deniz', 'turizm_ucus', 'etkinlik', 'emlak', 'kariyer', 'transfer', 'teknik_direktor', 'mac_analizi', 'mac_sonucu', 'haftanin_maclari', 'puan_durumu', 'toplu_sonuclar', 'yorumcu', 'dizi', 'burc', 'bilim', 'festival'])
 
 export type DesignNews = { categoryId?: string | null; headline?: string | null; summary?: string | null; breaking?: boolean; sensitive?: boolean }
 
@@ -149,6 +196,9 @@ export function designFor(news: DesignNews): CategoryDesignId {
 }
 
 function pick(news: DesignNews): CategoryDesignId {
+  // VEFAT: adı bilinen kişinin olaysız vefatı; son dakika tasarımından da önce (ağırbaşlı görünüm)
+  const ob = /asayis|adliye/.test(fold(news.categoryId ?? '')) ? null : obituaryOf(news.headline, news.summary)
+  if (ob) return ob.artist ? 'sanatci_vefat' : 'vefat'
   if (news.breaking) return 'son_dakika'
   const raw = fold(news.categoryId ?? '')
   const c = raw.replace(/^(yerel|kibris)-(?!haber)/, '')
@@ -157,10 +207,15 @@ function pick(news: DesignNews): CategoryDesignId {
   if (isTrafficAccident(news.headline) && !/spor|futbol|sinema|dizi|oyun|formula|deprem/.test(c)) return 'kaza'
   const h = fold(news.headline ?? '')
   for (const [re, id] of RULES) if (re.test(c)) {
-    if (id === 'spor' && !OTHER_SPORT.test(c) && isFootball(news)) return 'futbol'
+    if (id === 'futbol' || (id === 'spor' && !OTHER_SPORT.test(c) && isFootball(news))) return footballTopic(news, h)
+    if ((id === 'sinema' || id === 'magazin') && /\b(dizi|dizisi|dizinin|yeni-bolum|fragman|sezon)/.test(h) && seriesName(news.headline ?? '', news.summary ?? '')) return 'dizi'
+    if (id === 'astroloji') { const a = signsIn(news.headline ?? ''); if ((a.length ? a : signsIn(news.summary ?? '')).length === 1) return 'burc' }
+    if (id === 'teknoloji' && SCIENCE.test(h)) return 'bilim'
+    if (/^(etkinlik|kultur|muzik|yasam|turizm|turizm_sektor|sinema)$/.test(id) && FESTIVAL.test(h) && !FESTIVAL_OFF.test(h)) return 'festival'
     if (id === 'turizm' || id === 'turizm_sektor') return TRAVEL_RULES.find(([r]) => r.test(h))?.[1] ?? id
     return id === 'yasam' ? LIFE_RULES.find(([r]) => r.test(h))?.[1] ?? id : id
   }
   for (const [re, id] of HEADLINE_RULES) if (re.test(h)) return id
+  if (FESTIVAL.test(h) && !FESTIVAL_OFF.test(h)) return 'festival'
   return /^(yerel|kibris)/.test(raw) ? 'yerel' : 'gundem'
 }

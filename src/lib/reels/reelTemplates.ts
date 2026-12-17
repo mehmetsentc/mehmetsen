@@ -337,7 +337,8 @@ export type DefaultTemplateChoice = {
 
 /**
  * KATEGORİ KURALI: kullanıcı şablon seçmediğinde. Öncelik: hassas → video → son dakika → malzeme yok → kategori tasarımı.
- *  - hassas (ölüm, ağır asayiş, afet, çocuk): Kategori Kartı, müziksiz, olay videosu yok
+ *  - adı bilinen kişinin vefatı (kaza / olay değil), fotoğraf varsa: Sessiz Anma ya da Son Perde, müziksiz
+ *  - diğer hassas haber (ölüm, ağır asayiş, afet, çocuk): Kategori Kartı, müziksiz, olay videosu yok
  *  - video varsa: Sosyal Haber (haberin kendi sesi + anlatım + kendi sesi)
  *  - son dakika, siyaset ve trafik kazası müziksiz (müzik habere yorum katmasın)
  *  - görsel / video yok: Kategori Kartı (teknoloji görselsiz de çalışır)
@@ -345,9 +346,11 @@ export type DefaultTemplateChoice = {
  */
 export function defaultTemplateFor(s: { videos: number; photos: number; sensitive?: boolean; breaking?: boolean; categoryId?: string | null; headline?: string | null; summary?: string | null }): DefaultTemplateChoice {
   const pick = (template: ReelTemplateId | 'kart', music: 'on' | 'off' = 'on', neutralMedia = false): DefaultTemplateChoice => ({ template, music, neutralMedia })
+  // VEFAT (18 Ara 2026): adı bilinen kişinin olaysız vefatı kendi ağırbaşlı tasarımıyla, müziksiz, yalnız fotoğrafla
+  const d = designFor(s)
+  if ((d === 'vefat' || d === 'sanatci_vefat') && s.photos > 0) return pick(`d_${d}`, 'off', true)
   if (s.sensitive) return pick('kart', 'off', true)
   if (s.videos > 0) return pick('sosyal_haber', 'off')
-  const d = designFor(s)
   if (d === 'son_dakika') return pick('d_son_dakika', 'off')
   if (s.photos < 1 && d !== 'teknoloji') return pick('kart', d === 'siyaset' || d === 'kaza' ? 'off' : 'on')
   return pick(`d_${d}`, d === 'siyaset' || d === 'kaza' ? 'off' : 'on')

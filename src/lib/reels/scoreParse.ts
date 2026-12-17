@@ -37,6 +37,11 @@ export function parseScore(headline: string): { home: string | null; away: strin
   away = dropPlace(away)
   // «PSG, Kıtalararası Kupa'yı 2-0 kazanarak…»: turnuva adı takım değildir; rakip bilinmiyorsa iki ad da yazılmaz
   if ([home, away].some((x) => x && COMPETITION.test(x.toLocaleLowerCase('tr-TR')))) home = away = null
+  // «A, B'ye 3-1 yenildi»: skor kazananın gözünden yazılır; özne kaybettiyse sayılar yer değiştirir (tersi de)
+  const verb = headline.slice((m.index ?? 0) + m[0].length).toLocaleLowerCase('tr-TR')
+  const lost = /^[^.:;,]{0,24}?\b(?:yenildi|mağlup (?:oldu|ayrıldı)|kaybetti|boyun eğdi)/u.test(verb)
+  const won = /^[^.:;,]{0,24}?(?:yendi|mağlup etti|kazandı|devirdi|geçti)/u.test(verb)
+  if ((comma || ile) && home && away && ((lost && a > b) || (won && a < b))) return { home, away, a: b, b: a }
   return { home, away, a, b }
 }
 

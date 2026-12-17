@@ -13,7 +13,7 @@ export type GalleryId = 'auto' | 'kart' | ReelTemplateId
  * Motor değişince yeniden üretin: scripts/reels-onizleme/uret.test.ts (ücretsiz, yerel) ve PREVIEW_REV'i artırın.
  */
 /** Önizlemeler yeniden üretilince artırılır: CDN dosyaları 1 yıl «immutable» saklıyor, aynı adla eski kare gelir. */
-const PREVIEW_REV = '20261217f'
+const PREVIEW_REV = '20261218a'
 export const templatePreviewUrl = (id: ReelTemplateId): string => `/reels/sablonlar/${id}.jpg?v=${PREVIEW_REV}`
 /** Üzerine gelince oynayan 6 sn'lik sessiz örnek (aynı render çıktısından, 288×512). */
 export const templateClipUrl = (id: ReelTemplateId): string => `/reels/sablonlar/${id}.mp4?v=${PREVIEW_REV}`
@@ -25,19 +25,19 @@ export type GalleryFilter = 'tumu' | 'onerilen' | 'seslendirmeli' | 'muzikli' | 
 export type GalleryGroup = 'haber' | 'ekonomi' | 'yasam' | 'eglence' | 'ses' | 'montaj'
 
 export const GALLERY_GROUPS: Array<{ id: GalleryGroup; label: string; hint: string }> = [
-  { id: 'haber', label: 'Haber kategorileri', hint: 'Gündem, son dakika, yerel, asayiş, trafik kazası, siyaset, dünya, deprem, hava' },
+  { id: 'haber', label: 'Haber kategorileri', hint: 'Gündem, son dakika, yerel, asayiş, trafik kazası, vefat, siyaset, dünya, deprem, hava, çerçeveli' },
   { id: 'ekonomi', label: 'Ekonomi ve iş', hint: 'Borsa, emlak, kariyer, tarım, otomobil' },
-  { id: 'yasam', label: 'Yaşam ve bilgi', hint: 'İnsan hikâyesi, ev, moda, aile, sağlık, eğitim, çevre, teknoloji, yemek, gezi, din, burç' },
-  { id: 'eglence', label: 'Spor, kültür ve eğlence', hint: 'Spor, futbol, oyun, magazin, müzik, sinema, etkinlik' },
+  { id: 'yasam', label: 'Yaşam ve bilgi', hint: 'İnsan hikâyesi, ev, moda, aile, sağlık, eğitim, çevre, teknoloji, bilim, yemek, gezi, din, burç' },
+  { id: 'eglence', label: 'Spor, kültür ve eğlence', hint: 'Spor, futbol, maç sonucu, puan durumu, transfer, oyun, magazin, müzik, sinema, dizi, festival' },
   { id: 'ses', label: 'Ses seçenekleri', hint: 'Orijinal ses, yazılı müzikli, yazısız; görünüm haberin kategorisinden gelir' },
   { id: 'montaj', label: 'Montaj tarzları', hint: 'Hızlı kesim, bölünmüş ekran, gönderi ve kaynak kartı' },
 ]
 
 const DESIGN_GROUP: Record<CategoryDesignId, GalleryGroup> = {
-  son_dakika: 'haber', gundem: 'haber', yerel: 'haber', asayis: 'haber', kaza: 'haber', siyaset: 'haber', dunya: 'haber', meteoroloji: 'haber', deprem: 'haber',
+  son_dakika: 'haber', gundem: 'haber', yerel: 'haber', asayis: 'haber', kaza: 'haber', vefat: 'haber', sanatci_vefat: 'haber', cerceve_galeri: 'haber', cerceve_kose: 'haber', cerceve_baski: 'haber', siyaset: 'haber', dunya: 'haber', meteoroloji: 'haber', deprem: 'haber',
   ekonomi: 'ekonomi', emlak: 'ekonomi', kariyer: 'ekonomi', tarim: 'ekonomi', otomobil: 'ekonomi',
-  teknoloji: 'yasam', saglik: 'yasam', egitim: 'yasam', cevre: 'yasam', yasam: 'yasam', yasam_hikaye: 'yasam', yasam_ev: 'yasam', yasam_moda: 'yasam', yasam_aile: 'yasam', astroloji: 'yasam', gastronomi: 'yasam', turizm: 'yasam', turizm_sektor: 'yasam', turizm_deniz: 'yasam', turizm_ucus: 'yasam', din: 'yasam',
-  oyun: 'eglence', magazin: 'eglence', spor: 'eglence', futbol: 'eglence', kultur: 'eglence', muzik: 'eglence', sinema: 'eglence', etkinlik: 'eglence',
+  teknoloji: 'yasam', saglik: 'yasam', egitim: 'yasam', cevre: 'yasam', yasam: 'yasam', yasam_hikaye: 'yasam', yasam_ev: 'yasam', yasam_moda: 'yasam', yasam_aile: 'yasam', astroloji: 'yasam', burc: 'yasam', bilim: 'yasam', gastronomi: 'yasam', turizm: 'yasam', turizm_sektor: 'yasam', turizm_deniz: 'yasam', turizm_ucus: 'yasam', din: 'yasam',
+  oyun: 'eglence', magazin: 'eglence', spor: 'eglence', futbol: 'eglence', kultur: 'eglence', muzik: 'eglence', sinema: 'eglence', transfer: 'eglence', teknik_direktor: 'eglence', mac_analizi: 'eglence', mac_sonucu: 'eglence', haftanin_maclari: 'eglence', puan_durumu: 'eglence', toplu_sonuclar: 'eglence', yorumcu: 'eglence', dizi: 'eglence', festival: 'eglence', etkinlik: 'eglence',
 }
 
 const designOf = (id: GalleryId): CategoryDesignId | null => {

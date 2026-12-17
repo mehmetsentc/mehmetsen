@@ -19,6 +19,8 @@ import { categoryLook, type CategoryLookId } from '@/lib/reels/categoryLook'
 import { renderReel } from '@/lib/reels/renderReel'
 import { renderScenes } from '@/lib/reels/renderScenes'
 import { renderOriginalOverlay } from '@/lib/reels/originalOverlay'
+import { KONU_ORNEK } from './konuOrnek'
+import { isTopicId } from '@/lib/reels/topicFacts'
 const D = path.join(os.tmpdir(), 'nahaber-reels-onizleme')
 const ORNEK = path.resolve('scripts/reels-onizleme/ornek')
 const OUT = { out: path.resolve('public/reels/sablonlar'), kart: path.resolve('public/reels/kartlar') }
@@ -62,6 +64,7 @@ const ORNEK_HABER: Record<CategoryDesignId, [string, string, string, string | nu
   turizm_deniz: ['Turizm', 'Mavi bayraklı plaj sayısı bu yıl da arttı', 'Yeni plajlar haziranda açılacak.', 'Muğla'],
   turizm_ucus: ['Turizm', 'Yeni yılda iki kente doğrudan uçuş başlıyor', 'Seferler haftada üç gün yapılacak.', 'Antalya'],
   din: ['Din', 'Regaip Kandili bu gece idrak edilecek', 'Camilerde özel program düzenlenecek.', null],
+  ...(Object.fromEntries(Object.entries(KONU_ORNEK).map(([id, o]) => [id, o.haber])) as Record<keyof typeof KONU_ORNEK, [string, string, string, string | null]>),
   etkinlik: ['Etkinlik', 'Kitap fuarı 20 Aralık’ta kapılarını açıyor', 'Fuarda 300 yayınevi yer alacak.', 'Bursa'],
 }
 /** Kategori Kartı örnekleri: her görünüm kendi konusundan bir haberle (aksi hâlde hepsi aynı tasarıma düşer) */
@@ -114,15 +117,17 @@ it('gerçek önizlemeler', async () => {
     const ornek = ornekId ? ORNEK_HABER[ornekId] : null
     const s = { ...BASE, ...ek?.s, ...(ornek ? { category: ornek[0], headline: ornek[1], summary: ornek[2], place: ornek[3], captions: `${ornek[1]}. ${ornek[2]}` } : {}) }
     const [p, q] = IMG
+    const konu = isTopicId(ornekId) ? KONU_ORNEK[ornekId] : null
+    const konuFoto = konu ? await fs.readFile(path.join(ORNEK, 'konu', konu.foto + '.jpg')) : null
     const video = path.join(ORNEK, 'sel.mp4')
     if ((t.id as string) === 'orijinal_video') return cut(t.id, video, 14, 'out', 3)
     if ((t.id as string) === 'orijinal_filigran') { const o = await renderOriginalOverlay({ input: video, text: s.headline }); await cut(t.id, o.path, o.seconds, 'out', 2.5); return }
     const vid = t.needsVideoAudio || /^video(_|5|10)/.test(t.audioMode)
     const input = {
-      headline: s.headline, summary: s.summary, category: s.category, place: s.place ?? null, dateLabel: '17 Aralık 2026',
+      headline: s.headline, summary: s.summary, category: s.category, place: s.place ?? null, dateLabel: '18 Aralık 2026',
       voiceWav: templateHasVoice(t) ? await wav(t.id, s.captions) : null, style: 'haber', intro: 'none', outro: 'mini', music: t.music,
       captions: s.captions, layout: 'dinamik', accent: '#e31b23', audioMode: t.audioMode, textStyle: t.textStyle, design: ornekId ?? designFor({ categoryId: s.category.toLocaleLowerCase('tr'), headline: s.headline, summary: s.summary }), effect: null /* yayında şablon efekti kendiliğinden uygulanmaz */,
-      media: vid ? { kind: 'video', path: video } : { kind: 'image', data: img[p], more: [img[q]] },
+      media: vid ? { kind: 'video', path: video } : konuFoto ? { kind: 'image', data: konuFoto } : { kind: 'image', data: img[p], more: [img[q]] }, sourceText: konu?.metin ?? null,
     }
     let sceneMedia: object[] = [{ kind: 'video', path: video, duration: 14, hasAudio: true, width: 720, height: 1280 }, { kind: 'image', data: img.haber1 }, { kind: 'image', data: img.sokak }]
     // fotoğrafla başlar: yağmur haberindeki hafif yağmur efekti önizlemede görünsün

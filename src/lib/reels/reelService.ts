@@ -35,7 +35,7 @@ import { getCategoryLabel } from '@/lib/newsMapper'
 import { socialEligibility } from '@/lib/social/eligibility'
 import { extractImageUrl, isOwnContent, isSkippableForSocial } from '@/lib/social/publishOneSocial'
 import { directReel, directorNoteText, scriptProblem, trimToSentences } from './director'
-import { spokenSourceText } from './newsBodyPlain'
+import { newsSourceLines, spokenSourceText } from './newsBodyPlain'
 import { reelsEditorLlm } from './directorLlm'
 import { parsePersonas, personaFor, type ReelPersona } from './personas'
 import { isReelMusic, isReelOutro, type ReelIntro, type ReelMusic, type ReelOutro, type ReelStyle } from './reelOptions'
@@ -48,7 +48,7 @@ import { canReuseDecision, DIRECTOR_TEMPLATE_LABEL, type DirectorDecision, type 
 import { screenCaptions } from './timeline'
 import { ORIGINAL_OVERLAY_ID, defaultIntroText } from './originalOverlayRules'
 import { extrasKey, parseExtras, type MontageExtras } from './montageExtras'
-import { designFor, type CategoryDesignId } from './categoryDesigns'
+import { designFor, plainDesign, type CategoryDesignId } from './categoryDesigns'
 import { defaultTemplateFor, fallbackTemplate, isReelTemplateId, recommendTemplate, resolveTemplateId, reelTemplate, templateHasVoice, templateStickerSlot, type DefaultTemplateChoice, type ReelTemplate, type ReelTemplateId } from './reelTemplates'
 import { parseCategoryRecipes, reelStickerFor, resolveCategoryRecipe } from './categoryRecipe'
 import { isValidVoiceName } from './voiceRules'
@@ -115,6 +115,8 @@ export type ReelSource = {
   summary: string
   /** REELS-13: the article body as plain text (≤ NEWS_BODY_MAX), source of the anchor script. */
   body?: string
+  /** KONU TASARIMLARI: gövdenin satırları korunmuş hâli (fikstür, puan durumu, skor listesi) */
+  sourceText?: string
   /** OLAYIN GEÇMİŞİ: gelişme haberinde önceki haberlerimiz (seslendirme eskiyi tekrar etmesin) */
   history?: string
   category: string
@@ -192,6 +194,7 @@ export function reelSourceFromDoc(d: Record<string, unknown>, policy: { alwaysUs
     headline: neutralizeSocialText(str(d.title)),
     summary: neutralizeSocialText(str(d.summary) || str(d.spot) || str(d.description)),
     body: neutralizeSocialText(newsBodyText(d)),
+    sourceText: neutralizeSocialText(newsSourceText(d)),
     history: storyHistoryOf(d),
     category: getCategoryLabel(categoryId),
     categoryId,
@@ -400,6 +403,14 @@ export function newsBodyText(d: Record<string, unknown>): string {
   }
   // Uzun gövde tam cümlede kesilir; yarım cümle ne okunur ne AI'a gider.
   return trimToSentences(text, NEWS_BODY_MAX)
+}
+
+/** Gövdenin satırları korunmuş hâli; «Olayın Geçmişi» bölümü hariç (eski haberin skoru / tarihi karışmasın). */
+function newsSourceText(d: Record<string, unknown>): string {
+  const html = splitBackgroundSection(str(d.content) || str(d.body) || str(d.htmlContent)).main
+  if (html) return newsSourceLines(html)
+  if (!Array.isArray(d.bodyBlocks)) return ''
+  try { return newsSourceLines(articleBlocksToPlainText(d.bodyBlocks as ArticleBlock[])) } catch { return '' }
 }
 
 /** The editor's decision for one story (also used by the studio «Önizle» step and the digest). */
@@ -644,6 +655,8 @@ async function videoFrameJpeg(src: string): Promise<Buffer | null> {
   }
 }
 
+const todayLabel = (locale = 'tr-TR') => new Date().toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Istanbul' })
+
 /** Render + store the cover; returns its public URL (null on failure — the reel still ships). */
 async function saveReelCover(newsId: string, src: ReelSource, style: ReelStyle, variant: CoverVariant, media?: ReelMedia | null, accent: string | null = null, as: { design?: CategoryDesignId; captions?: string | null } = {}): Promise<string | null> {
   try {
@@ -660,7 +673,7 @@ async function saveReelCover(newsId: string, src: ReelSource, style: ReelStyle, 
     const designCover = variant === 'kategori' && image
       ? await import('./reelCover').then((m) => m.renderDesignCover({
           design: as.design ?? designFor({ categoryId: src.categoryId ?? src.category, headline: src.headline, summary: src.summary, breaking: src.breaking, sensitive: sensitiveCover }),
-          headline: src.headline, summary: src.summary, category: src.category, place: src.place, image: image!, captions: as.captions,
+          headline: src.headline, summary: src.summary, category: src.category, place: src.place, image: image!, captions: as.captions, sourceText: src.sourceText, dateLabel: todayLabel(),
         })).catch((e) => { console.warn('[reels] tasarım kapağı çizilemedi:', e instanceof Error ? e.message : e); return null })
       : null
     if (designCover) jpg = designCover
@@ -1079,7 +1092,9 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
   const vSticker = reelStickerFor({ studio: opts.sticker, recipe: resolveCategoryRecipe(src.categoryId, parseCategoryRecipes(settings.categoryRecipes)).sticker, categoryId: src.categoryId, breaking: src.breaking, sensitive: classifySensitivity({ title: src.headline, summary: src.summary }).level >= 2 || storySensitive })
   const extras = parseExtras(opts.extras, tpl?.id)
   // KATEGORİ TASARIMI: şablonda sabitse o, değilse haberin kategorisinden (dil çevirisinden etkilenmesin diye kimlikten)
-  const design = tpl?.design ?? designFor({ categoryId: src.categoryId ?? src.category, headline: str(d.title) || src.headline, summary: src.summary, breaking: src.breaking, sensitive: reelSensitive })
+  const wanted = tpl?.design ?? designFor({ categoryId: src.categoryId ?? src.category, headline: str(d.title) || src.headline, summary: src.summary, breaking: src.breaking, sensitive: reelSensitive })
+  // konu tasarımlarının etiketleri ve bilgi okuması Türkçe; başka dilde videoda kategori tasarımı kullanılır
+  const design = langCode ? plainDesign(wanted) : wanted
   const designed = !custom && (tpl ? tpl.textStyle === 'tasarim' || (tpl.textStyle === 'scenes' && !tpl.montaj) : src.mediaAllowed && !!(src.videoUrl || src.imageUrl))
   const hashFx = `${designed ? `-d2${design}${opts.effect === 'none' ? 'x' : ''}` : ''}${extrasKey(extras)}${vEffect ? `-e${vEffect}` : ''}${vSticker ? `-s${vSticker}` : ''}`
   const hashCore = tpl ? `${optionsHash(plan)}-t${tpl.id}${custom ? `-c${custom.id}${(custom.updatedAt ?? 0) % 1e7}` : ''}-w0${withVoice ? '' : '-nv'}` : `${optionsHash(plan)}${layout === 'kart' ? '' : layout === 'bulten' ? '-b' : layout === 'kategori' ? '-k6' : '-d'}${src.videoTrim ? `-vt${trimKey(src.videoTrim)}` : ''}`
@@ -1133,7 +1148,8 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
       ...(lib ? { musicFile: lib.file, musicVolume: lib.volume } : {}),
       presenter,
       presenterCharacter: presenterPng ? { png: presenterPng } : null,
-      dateLabel: new Date().toLocaleDateString(langCode ? LANG_VOICE[langCode].locale : 'tr-TR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Istanbul' }),
+      dateLabel: todayLabel(langCode ? LANG_VOICE[langCode].locale : undefined),
+      ...(langCode ? {} : { sourceText: src.sourceText }),
       layout: tpl || (sig && layout !== 'kategori') ? ('dinamik' as const) : layout,
       ...(layout === 'kategori' ? { look: (() => {
         const lk = categoryLook({ categoryId: src.categoryId, breaking: src.breaking, grave: plan.tone === 'vefat', place: src.place, cityAccent: plan.accent })

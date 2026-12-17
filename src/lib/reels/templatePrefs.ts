@@ -91,6 +91,7 @@ export function normalizeUse(use: Record<string, UseStat> | undefined): Record<s
 /** Galerideki şablonları bu haber için puanlar; en iyi `limit` öneriyi döner («auto» hariç). */
 export function suggestTemplates(news: SuggestNews, prefs: TemplatePrefs | null | undefined, now = Date.now(), limit = 3): Suggestion[] {
   const rule = defaultTemplateFor(news).template
+  if (rule === 'd_vefat' || rule === 'd_sanatci_vefat') return [{ id: rule, score: 10, reasons: ['Vefat haberi: anma tasarımı, müziksiz'] }]
   if (news.sensitive) return [{ id: 'kart', score: 10, reasons: ['Hassas haber: olay görüntüsü yerine Kategori Kartı'] }]
   const catKey = prefCategoryKey(news.categoryId)
   const placeKey = prefPlaceKey(news.city)

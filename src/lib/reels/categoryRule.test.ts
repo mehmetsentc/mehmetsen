@@ -79,7 +79,7 @@ describe('OLAY GÖRÜNTÜSÜ: ağır yaralanmalı haber', () => {
 describe('SPOR TASARIMLARI (9 Ara 2026)', () => {
   const m = (videos: number, photos: number) => ({ videos, photos })
   it('spor haberi Spor, futbol haberi Futbol', () => {
-    expect(defaultTemplateFor({ ...m(0, 2), categoryId: 'spor', headline: 'Süper Lig: Galatasaray, Konyaspor\'u 3-1 yendi' }).template).toBe('d_futbol')
+    expect(defaultTemplateFor({ ...m(0, 2), categoryId: 'spor', headline: 'Süper Lig: Galatasaray, Konyaspor\'u 3-1 yendi' }).template).toBe('d_mac_sonucu')
     expect(defaultTemplateFor({ ...m(0, 2), categoryId: 'spor', headline: 'Derbinin taktik analizi: orta saha neden çöktü?' }).template).toBe('d_spor')
     expect(defaultTemplateFor({ ...m(0, 2), categoryId: 'spor', headline: 'Milli takım kampa girdi' }).template).toBe('d_spor')
   })

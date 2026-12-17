@@ -55,6 +55,13 @@ export function newsLinesWithoutHeadings(text: string, blocks?: unknown): string
   return out
 }
 
+/** Haber gövdesi → satırları korunmuş düz metin (tablo satırı = bir satır); fikstür, puan durumu ve skor listesi buradan okunur. */
+export function newsSourceLines(raw: string, max = 6000): string {
+  if (!raw) return ''
+  const flat = raw.replace(/<\/t[dh]>\s*/gi, ' ').replace(/<\/tr>/gi, '<br>')
+  return stripHtmlToNewsPlainText(flat).replace(/(^|\n)#{1,6} ?/g, '$1').replace(/\*\*|__/g, '').replace(/[ \t]+/g, ' ').slice(0, max)
+}
+
 /** Haber gövdesi (HTML, markdown ya da düz metin) → ara başlıksız, cümle cümle düz metin. */
 export function spokenSourceText(raw: string, blocks?: unknown): string {
   if (!raw) return ''

@@ -9,13 +9,13 @@ import { parseScore } from './scoreParse'
 const ESKI = 'sosyal_haber montaj_cizgili montaj_konusan montaj_halka montaj_gonderi montaj_hizli montaj_bolunmus montaj_kaynak standart konum altyazili altyazili_orijinal akis vurgu gazete kutulu ajans cerceve bant skor magazin manset teknoloji kesif kartpostal rota sektor_panosu doluluk yatirim kalkis_panosu binis_karti turistik_tabela polaroid gezi_rehberi retro_afis dosya olay_yeri olay_akisi olay_haritasi operasyon mahkeme uyari kure canli_baglanti zirve neler_biliyoruz turkiye_etkisi kriz_masasi paparazzi dizi_tv sanatci konser sinema tiyatro mac_sonucu futbol_analiz spor_flas akis_muzikli vurgu_muzikli gazete_muzikli klasik sahadan orijinal daktilo sondakika spor analiz temiz temiz_orijinal orijinal_filigran'.split(' ')
 
 describe('KATEGORİ TASARIMLARI (17 Ara 2026)', () => {
-  it('53 şablon: 38 tasarım, aynı görünümden iki tane yok', () => {
-    expect(REEL_TEMPLATES).toHaveLength(53)
-    expect(CATEGORY_DESIGNS).toHaveLength(38)
+  it('70 şablon: 55 tasarım, aynı görünümden iki tane yok', () => {
+    expect(REEL_TEMPLATES).toHaveLength(70)
+    expect(CATEGORY_DESIGNS).toHaveLength(55)
     const used = REEL_TEMPLATES.flatMap((t) => (t.design ? [t.design] : []))
-    expect(new Set(used).size).toBe(38)
+    expect(new Set(used).size).toBe(55)
     for (const d of CATEGORY_DESIGNS) expect(isReelTemplateId(`d_${d.id}`)).toBe(true)
-    expect(new Set(REEL_TEMPLATES.map((t) => t.label)).size).toBe(53)
+    expect(new Set(REEL_TEMPLATES.map((t) => t.label)).size).toBe(70)
     for (const t of REEL_TEMPLATES) expect(templateEffect(t.id)).not.toBe('polis-isigi')
   })
   it('kaldırılan her şablon yerine geçene yönlenir; bilinmeyen kimlik yönlenmez', () => {
@@ -36,7 +36,7 @@ describe('KATEGORİ TASARIMLARI (17 Ara 2026)', () => {
     expect(f('magazin', 'Haber', { sensitive: true })).toBe('gundem')
   })
   it('futbol haberi Spor kategorisindeyse de Futbol tasarımı', () => {
-    expect(designFor({ categoryId: 'spor', headline: 'Süper Lig’de 16. haftanın programı' })).toBe('futbol')
+    expect(designFor({ categoryId: 'spor', headline: 'Süper Lig’de 16. haftanın programı' })).toBe('haftanin_maclari')
     expect(designFor({ categoryId: 'spor', headline: 'Teknik direktör kadroyu açıkladı', summary: 'Futbol takımı sahaya çıkıyor.' })).toBe('futbol')
     expect(designFor({ categoryId: 'spor', headline: 'Basketbolda milli takım 3-1 öne geçti' })).toBe('spor')
     expect(designFor({ categoryId: 'ekonomi', headline: 'Futbol kulüplerinin borcu açıklandı' })).toBe('ekonomi')
@@ -76,7 +76,7 @@ describe('KATEGORİ TASARIMLARI (17 Ara 2026)', () => {
   })
   it('dolgu renkleri: açık renk ve kahverengi yok', async () => {
     const { DESIGN_FILLS } = await import('./categoryDesignDraw')
-    expect(DESIGN_FILLS.length).toBeGreaterThanOrEqual(38)
+    expect(DESIGN_FILLS.length).toBeGreaterThanOrEqual(55)
     for (const [id, c] of DESIGN_FILLS) {
       const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)) as [number, number, number]
       expect(0.3 * r + 0.59 * g + 0.11 * b, `${id} ${c} açık`).toBeLessThan(100)

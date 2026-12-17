@@ -43,8 +43,8 @@ export const DIRECTOR_MENU: Array<{ id: ReelTemplateId | 'kart'; when: string; n
   { id: 'altyazili_orijinal', when: 'görüntünün kendi sesi önemli (olay yeri, açıklama, tezahürat); seslendirme yok', needsVideo: true },
   { id: 'altyazili', when: 'çok fotoğraflı, görsel ağırlıklı hafif haber; müzikli, seslendirmesiz' },
   { id: 'kart', when: 'tek fotoğraf, az malzeme' },
-  // kategori tasarımları (son dakika sert kuralla gelir; AI seçmez)
-  ...CATEGORY_DESIGNS.filter((d) => d.id !== 'son_dakika').map((d) => ({ id: `d_${d.id}` as const, when: d.when })),
+  // kategori tasarımları (son dakika ve vefat sert kuralla gelir; AI seçmez)
+  ...CATEGORY_DESIGNS.filter((d) => d.id !== 'son_dakika' && d.id !== 'vefat' && d.id !== 'sanatci_vefat').map((d) => ({ id: `d_${d.id}` as const, when: d.when })),
 ]
 
 /** Sert kural var mı? Varsa AI çağrılmaz. */
@@ -52,6 +52,7 @@ export function hardRule(s: DirectorInput): DirectorDecision | null {
   const rule = defaultTemplateFor(s)
   const c = (s.categoryId ?? '').toLocaleLowerCase('tr')
   const fixed = (reason: string): DirectorDecision => ({ ...rule, source: 'kural', tone: null, reason })
+  if (rule.template === 'd_vefat' || rule.template === 'd_sanatci_vefat') return fixed('Vefat haberi: anma tasarımı, müziksiz')
   if (s.sensitive) return fixed('Hassas haber: sade kart, müziksiz, olay anı görüntüsü kullanılmaz')
   if (rule.template === 'd_son_dakika') return fixed('Son dakika haberi')
   if (rule.template === 'kart' && s.videos + s.photos < 1) return fixed('Haberde görsel ya da video yok')

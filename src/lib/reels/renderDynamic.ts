@@ -605,7 +605,7 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
     const dsg = textStyle === 'tasarim' || (hasPicture && !clean && !cs && textStyle !== 'intro')
       ? createCategoryDesign(
           input.design ?? designFor({ categoryId: input.category, headline: input.headline, summary: input.summary, breaking: input.breaking, sensitive: input.sensitive }),
-          { headline: input.headline, summary: input.summary, category: input.category, place: input.place, facts: kalipFacts({ headline: input.headline, body: input.captions?.trim() || input.summary || '', place: input.place }) },
+          { headline: input.headline, summary: input.summary, category: input.category, place: input.place, facts: kalipFacts({ headline: input.headline, body: input.captions?.trim() || input.summary || '', place: input.place }), source: input.sourceText, dateLabel: input.dateLabel },
           designBrand(input.signature),
         )
       : null
