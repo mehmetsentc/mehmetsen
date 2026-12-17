@@ -231,7 +231,7 @@ export async function renderClip(input: ClipRenderInput): Promise<ClipRenderOutp
     } catch (err) {
       console.warn('[media-render] kapanış kartı hazırlanamadı', err instanceof Error ? err.message : err)
     }
-    await run(ffmpeg, clipEditArgs({ input: inPath, overlay: pngPath, output: outPath, startMs: input.startMs, endMs: input.endMs, cuts: input.cuts, options: input.options, outro, hasAudio: info.hasAudio }), FFMPEG_TIMEOUT_MS)
+    await run(ffmpeg, clipEditArgs({ input: inPath, overlay: pngPath, output: outPath, startMs: input.startMs, endMs: input.endMs, cuts: input.cuts, options: input.options, outro, hasAudio: info.hasAudio, source: info }), FFMPEG_TIMEOUT_MS)
     // Cover: a frame one second in (or the middle of a very short clip).
     await run(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-ss', Math.min(1, seconds / 2).toFixed(2), '-i', outPath, '-frames:v', '1', '-q:v', '3', jpgPath], 60_000).catch(() => undefined)
 

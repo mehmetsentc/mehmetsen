@@ -11,7 +11,7 @@ import { writeSocialAudit } from '@/lib/social/accounts/audit'
 import { checkGuard, EDIT_CONFLICT, EDIT_CONFLICT_MESSAGE, revOf, splitGuard } from '@/lib/drafts/editRev'
 import { applyRev } from '@/lib/drafts/sameContent'
 import { EMPTY_RENDER, type RenderState } from '@/lib/edit/editProject'
-import { probeSize } from '@/lib/adStudio/adModel'
+import { probeRemoteMedia, withLocalMedia } from '@/lib/media/localMedia'
 import { importLinkMedia, LinkMediaError } from './linkMedia'
 import {
   LIST_ID_RE,
@@ -176,30 +176,6 @@ async function ffmpegBin(): Promise<string | null> {
   return process.env.FFMPEG_PATH || (typeof mod === 'string' ? mod : (mod.default ?? null))
 }
 
-export async function probeMedia(url: string): Promise<{ durationMs: number; hasAudio: boolean; width?: number; height?: number } | null> {
-  try {
-    const { spawn } = await import('node:child_process')
-    const bin = await ffmpegBin()
-    if (!bin) return null
-    return await new Promise((resolve) => {
-      const p = spawn(bin, ['-hide_banner', '-i', url], { stdio: ['ignore', 'ignore', 'pipe'] })
-      let err = ''
-      const timer = setTimeout(() => p.kill('SIGKILL'), 20_000)
-      p.stderr!.on('data', (d) => {
-        if (err.length < 20_000) err += String(d)
-      })
-      p.on('close', () => {
-        clearTimeout(timer)
-        const m = err.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/)
-        resolve(m ? { durationMs: Math.round((Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3])) * 1000), hasAudio: /Stream #\d+:\d+[^\n]*: Audio:/.test(err), ...probeSize(err) } : null)
-      })
-      p.on('error', () => (clearTimeout(timer), resolve(null)))
-    })
-  } catch {
-    return null
-  }
-}
-
 /**
  * Sıraya klip / kapak ekler ya da platform logosunu ayarlar.
  * role: 'clip' (video ya da görsel) · 'cover' (görsel) · 'platformLogo' (görsel)
@@ -255,7 +231,7 @@ export async function addListMedia(uid: string, id: string, raw: Record<string, 
   if (role === 'clip' || role === 'extra') {
     if (raw.type === 'video') {
       if (isImage) return fail(400, 'invalid_url', 'Video yeri geçersiz')
-      const probed = await probeMedia(url)
+      const probed = await probeRemoteMedia(url)
       if (!probed) return fail(422, 'video_unreadable', 'Video okunamadı (bozuk ya da desteklenmeyen biçim)')
       const { durationMs, hasAudio, width, height } = probed
       if (durationMs < (role === 'extra' ? 2_000 : LIST_LIMITS.clipMinMs)) return fail(422, 'too_short', role === 'extra' ? 'Video 2 saniyeden kısa' : 'Video 5 saniyeden kısa')
@@ -472,12 +448,12 @@ async function processMusic(uid: string, id: string, url: string, startMs: numbe
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lmusic-'))
   const out = path.join(dir, 'music.m4a')
   try {
-    const ok = await new Promise<boolean>((resolve) => {
-      const p = spawn(bin, ['-hide_banner', '-loglevel', 'error', '-y', '-ss', String(startMs / 1000), '-i', url, '-t', '300', '-vn', '-ac', '2', '-ar', '48000', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', out], { stdio: 'ignore' })
+    const ok = await withLocalMedia(url, (src) => new Promise<boolean>((resolve) => {
+      const p = spawn(bin, ['-hide_banner', '-loglevel', 'error', '-y', '-ss', String(startMs / 1000), '-i', src, '-t', '300', '-vn', '-ac', '2', '-ar', '48000', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', out], { stdio: 'ignore' })
       const t = setTimeout(() => p.kill('SIGKILL'), 120_000)
       p.on('close', (c) => (clearTimeout(t), resolve(c === 0)))
       p.on('error', () => (clearTimeout(t), resolve(false)))
-    })
+    })).catch(() => false)
     if (!ok) return null
     const buf = await fs.readFile(out)
     if (buf.byteLength < 2_000) return null
@@ -486,7 +462,7 @@ async function processMusic(uid: string, id: string, url: string, startMs: numbe
     await file.save(buf, { resumable: false, metadata: { contentType: 'audio/mp4', cacheControl: 'public, max-age=86400' } })
     await file.makePublic().catch(() => undefined)
     const pub = publicUrl(name)
-    const probed = await probeMedia(pub)
+    const probed = await probeRemoteMedia(pub)
     const clean = rawName.replace(/[^\p{L}\p{N} ._-]/gu, '').slice(0, 80) || 'Müzik'
     return { url: pub, name: clean, durationMs: probed?.durationMs ?? 0, startMs }
   } finally {
@@ -622,7 +598,7 @@ async function newsDraft(newsId: string): Promise<StoreResult<{ patch: Partial<L
   const photos = src.mediaAllowed ? [...new Set([src.imageUrl, ...(src.imageUrls ?? [])].filter((u): u is string => !!u && /^https:\/\//i.test(u)))] : []
   let video: ListMedia | null = null
   if (src.mediaAllowed && src.videoUrl && /^https:\/\//i.test(src.videoUrl) && !/\.m3u8(\?|$)/i.test(src.videoUrl)) {
-    const p = await probeMedia(src.videoUrl)
+    const p = await probeRemoteMedia(src.videoUrl)
     if (p && p.durationMs >= LIST_LIMITS.clipMinMs) video = { kind: 'video', url: src.videoUrl, name: 'Haber videosu', durationMs: p.durationMs, inMs: 0, outMs: Math.min(p.durationMs, 12_000), hasAudio: p.hasAudio, ...(p.width && p.height ? { width: p.width, height: p.height } : {}) }
   }
   const items = points.map((sentence, i) => {

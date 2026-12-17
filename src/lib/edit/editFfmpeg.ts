@@ -275,14 +275,14 @@ export function editFfmpegArgs(a: BuildInput): string[] {
 
   // 5. closing card
   if (a.outro) {
-    f.push(`[${outroIdx}:v]fps=30,format=yuv420p[oimg];[oimg][main]scale2ref=w=iw:h=ih[os][mainr]`)
-    f.push('[os]setsar=1,fade=t=in:st=0:d=0.35[ov]')
+    // scale2ref KULLANILMAZ: ffmpeg 7.0.2'de concat ile kilitleniyor (üretim hiç bitmiyor). Tuval boyutu zaten belli.
+    f.push(`[${outroIdx}:v]fps=30,scale=${W}:${H},format=yuv420p,setsar=1,fade=t=in:st=0:d=0.35[ov]`)
     f.push(
       a.outro.sting
         ? `[${stingIdx}:a]${FMT_A},apad,atrim=0:${S},afade=t=out:st=${((CLOSING_MS - 400) / 1000).toFixed(2)}:d=0.4,asetpts=N/SR/TB[oa]`
         : `anullsrc=r=48000:cl=stereo,atrim=0:${S}[oa]`,
     )
-    f.push('[mainr][mix][ov][oa]concat=n=2:v=1:a=1[v][a]')
+    f.push('[main][mix][ov][oa]concat=n=2:v=1:a=1[v][a]')
   } else {
     f.push('[main]null[v];[mix]anull[a]')
   }

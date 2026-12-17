@@ -352,7 +352,7 @@ export interface ClipOutro {
   hasAudio: boolean
 }
 
-export function clipFfmpegArgs(a: { input: string; overlay: string | null; output: string; startMs: number; endMs: number; options: ClipOptions; outro?: ClipOutro | null }): string[] {
+export function clipFfmpegArgs(a: { input: string; overlay: string | null; output: string; startMs: number; endMs: number; options: ClipOptions }): string[] {
   const ss = (a.startMs / 1000).toFixed(3)
   const t = ((a.endMs - a.startMs) / 1000).toFixed(3)
   const args = ['-hide_banner', '-loglevel', 'error', '-y', '-ss', ss, '-t', t, '-i', a.input]
@@ -372,28 +372,6 @@ export function clipFfmpegArgs(a: { input: string; overlay: string | null; outpu
     filter = `[0:v]fps=30,scale='min(1920,iw)':-2:force_divisible_by=2,format=yuv420p[v]`
   }
   const enc = ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-profile:v', 'high', '-g', '60', '-keyint_min', '60', '-sc_threshold', '0', '-r', '30']
-  if (a.outro) {
-    // main part ends in [vm]; the card is scaled to the same size and concatenated with its sting
-    const o = a.outro
-    const S = CLIP_OUTRO_S.toFixed(2)
-    const oi = overlay ? 2 : 1
-    args.push('-loop', '1', '-framerate', '30', '-t', S, '-i', o.image)
-    const si = o.sting ? oi + 1 : -1
-    if (o.sting) args.push('-i', o.sting)
-    const fmtA = 'aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo'
-    const mainA = o.hasAudio && !a.options.mute ? `[0:a]${fmtA},apad,atrim=0:${t},asetpts=N/SR/TB[am]` : `anullsrc=r=48000:cl=stereo,atrim=0:${t}[am]`
-    const outA = o.sting ? `[${si}:a]${fmtA},apad,atrim=0:${S},afade=t=out:st=${(CLIP_OUTRO_S - 0.4).toFixed(2)}:d=0.4,asetpts=N/SR/TB[ao]` : `anullsrc=r=48000:cl=stereo,atrim=0:${S}[ao]`
-    const vf =
-      filter.replace(/\[v\]$/, '[vm0]') +
-      `;[vm0]trim=duration=${t},setpts=PTS-STARTPTS,setsar=1[vmt]` +
-      `;[${oi}:v]fps=30,format=yuv420p[oimg];[oimg][vmt]scale2ref=w=iw:h=ih[os][vmr]` +
-      `;[os]setsar=1,fade=t=in:st=0:d=0.35[ov]` +
-      `;${mainA};${outA};[vmr][am][ov][ao]concat=n=2:v=1:a=1[v][a]`
-    args.push('-filter_complex', vf, '-map', '[v]', '-map', '[a]')
-    args.push(...enc)
-    args.push('-c:a', 'aac', '-b:a', '128k', '-ar', '48000', '-ac', '2', '-movflags', '+faststart', a.output)
-    return args
-  }
   args.push('-filter_complex', filter, '-map', '[v]', '-map', '0:a?')
   args.push(...enc)
   if (a.options.mute) args.push('-af', 'volume=0')

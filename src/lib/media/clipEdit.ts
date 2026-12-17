@@ -25,6 +25,8 @@ export interface EditArgsInput {
   outro: ClipOutro | null
   /** whether the source has an audio stream */
   hasAudio: boolean
+  /** kaynağın görünen boyutu; «original» biçimde kapanış kartı varsa zorunlu */
+  source?: { width: number; height: number } | null
 }
 
 const SIZE: Record<Exclude<ClipOptions['frame'], 'original'>, [number, number]> = {
@@ -42,6 +44,13 @@ export function frameSize(o: Pick<ClipOptions, 'frame' | 'quality'>): [number, n
   const k = 720 / Math.min(w, h)
   const even = (n: number) => Math.round((n * k) / 2) * 2
   return [even(w), even(h)]
+}
+
+/** «original» biçimin çıktı boyutu: uzun kenar en çok `cap`, çift sayılar; büyütme yok. */
+export function originalSize(src: { width: number; height: number }, cap: number): [number, number] {
+  const k = Math.min(1, cap / Math.max(src.width, src.height))
+  const even = (n: number) => Math.max(2, Math.round((n * k) / 2) * 2)
+  return [even(src.width), even(src.height)]
 }
 
 /** Video bitrate (bit/s) for a size cap over `seconds`, audio 128 k and 3 % container overhead taken out. */
@@ -77,9 +86,15 @@ export function clipEditArgs(a: EditArgsInput): string[] {
   // 2. shape
   const size = frameSize(o)
   const fullSize = o.frame === 'original' ? null : SIZE[o.frame]
+  let outSize = size
   if (!size || !fullSize) {
     const cap = o.quality === '720' ? 1280 : 1920
-    f.push(`[jv]scale='if(gte(iw,ih),min(${cap},iw),-2)':'if(gte(iw,ih),-2,min(${cap},ih))':force_divisible_by=2[shaped]`)
+    if (a.outro) {
+      // kapanış kartı aynı boyutta olmalı: boyut burada hesaplanır (scale2ref ffmpeg 7.0.2'de kilitleniyor)
+      if (!a.source?.width || !a.source.height) throw new Error('Kaynak videonun boyutu okunamadı')
+      outSize = originalSize(a.source, cap)
+      f.push(`[jv]scale=${outSize[0]}:${outSize[1]}[shaped]`)
+    } else f.push(`[jv]scale='if(gte(iw,ih),min(${cap},iw),-2)':'if(gte(iw,ih),-2,min(${cap},ih))':force_divisible_by=2[shaped]`)
   } else {
     const [W, H] = fullSize
     if (o.fit === 'crop') {
@@ -103,14 +118,13 @@ export function clipEditArgs(a: EditArgsInput): string[] {
 
   // 3. closing card
   if (a.outro) {
-    f.push(`[${outroIdx}:v]fps=30,format=yuv420p[oimg];[oimg][main]scale2ref=w=iw:h=ih[os][mainr]`)
-    f.push(`[os]setsar=1,fade=t=in:st=0:d=0.35[ov]`)
+    f.push(`[${outroIdx}:v]fps=30,scale=${outSize![0]}:${outSize![1]},format=yuv420p,setsar=1,fade=t=in:st=0:d=0.35[ov]`)
     f.push(
       a.outro.sting
         ? `[${stingIdx}:a]${fmtA},apad,atrim=0:${S},afade=t=out:st=${(CLIP_OUTRO_S - 0.4).toFixed(2)}:d=0.4,asetpts=N/SR/TB[oa]`
         : `anullsrc=r=48000:cl=stereo,atrim=0:${S}[oa]`,
     )
-    f.push(`[mainr][ja][ov][oa]concat=n=2:v=1:a=1[v][a]`)
+    f.push(`[main][ja][ov][oa]concat=n=2:v=1:a=1[v][a]`)
   } else {
     f.push('[main]null[v];[ja]anull[a]')
   }

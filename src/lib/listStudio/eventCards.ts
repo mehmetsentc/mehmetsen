@@ -8,6 +8,7 @@ import 'server-only'
 import { createCanvas, loadImage, type Image, type SKRSContext2D } from '@napi-rs/canvas'
 import { FONT_MD, FONT_XB, roundRectPath } from '@/lib/reels/reelTheme'
 import { wrapLines } from '@/lib/reels/timeline'
+import { withLocalMedia } from '@/lib/media/localMedia'
 import { AD_FONT_BEBAS, AD_FONT_GROTESK, AD_FONT_SERIF, ensureAdFonts } from '@/lib/adStudio/adText'
 import { TEMPLATE_INFO, cardCount, dayShort, type CardTemplate } from './eventTemplates'
 import { evRows, type EvRow, type ListItem, type ListProject } from './listModel'
@@ -33,14 +34,14 @@ async function videoFrame(url: string, atMs: number): Promise<Buffer | null> {
     const { resolveFfmpegPath } = await import('@/lib/reels/reelTheme')
     const bin = await resolveFfmpegPath()
     const { spawn } = await import('node:child_process')
-    return await new Promise((resolve) => {
-      const p = spawn(bin, ['-hide_banner', '-loglevel', 'error', '-ss', String(Math.max(0, atMs) / 1000), '-i', url, '-frames:v', '1', '-f', 'image2', '-vcodec', 'mjpeg', 'pipe:1'], { stdio: ['ignore', 'pipe', 'ignore'] })
+    return await withLocalMedia(url, (src) => new Promise<Buffer | null>((resolve) => {
+      const p = spawn(bin, ['-hide_banner', '-loglevel', 'error', '-ss', String(Math.max(0, atMs) / 1000), '-i', src, '-frames:v', '1', '-f', 'image2', '-vcodec', 'mjpeg', 'pipe:1'], { stdio: ['ignore', 'pipe', 'ignore'] })
       const chunks: Buffer[] = []
       const t = setTimeout(() => p.kill('SIGKILL'), 30_000)
       p.stdout.on('data', (d: Buffer) => chunks.push(d))
       p.on('close', () => (clearTimeout(t), resolve(chunks.length ? Buffer.concat(chunks) : null)))
       p.on('error', () => (clearTimeout(t), resolve(null)))
-    })
+    }))
   } catch {
     return null
   }

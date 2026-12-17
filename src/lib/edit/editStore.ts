@@ -9,6 +9,7 @@ import { Collections } from '@/lib/firebase/collections'
 import { writeSocialAudit } from '@/lib/social/accounts/audit'
 import { checkGuard, EDIT_CONFLICT, EDIT_CONFLICT_MESSAGE, revOf, serverRev, splitGuard, type EditGuard } from '@/lib/drafts/editRev'
 import { applyRev } from '@/lib/drafts/sameContent'
+import { probeRemoteMedia } from '@/lib/media/localMedia'
 import { libraryVideoMeta } from '@/lib/media/mediaStore'
 import {
   EDIT_PROJECTS,
@@ -101,31 +102,8 @@ export async function createEditProject(uid: string, raw: Record<string, unknown
 
 // ── media ────────────────────────────────────────────────────────────────────
 
-/** Remote video duration from the ffmpeg banner (no download). */
-async function probeDurationMs(url: string): Promise<number | null> {
-  try {
-    const { spawn } = await import('node:child_process')
-    const mod = (await import('ffmpeg-static')) as unknown as { default?: string | null } | string
-    const bin = process.env.FFMPEG_PATH || (typeof mod === 'string' ? mod : mod.default)
-    if (!bin) return null
-    return await new Promise((resolve) => {
-      const p = spawn(bin, ['-hide_banner', '-i', url], { stdio: ['ignore', 'ignore', 'pipe'] })
-      let err = ''
-      const timer = setTimeout(() => p.kill('SIGKILL'), 20_000)
-      p.stderr!.on('data', (d) => {
-        if (err.length < 20_000) err += String(d)
-      })
-      p.on('close', () => {
-        clearTimeout(timer)
-        const m = err.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/)
-        resolve(m ? Math.round((Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3])) * 1000) : null)
-      })
-      p.on('error', () => (clearTimeout(timer), resolve(null)))
-    })
-  } catch {
-    return null
-  }
-}
+/** Remote video duration (dosya geçici indirilir; bkz. localMedia). */
+const probeDurationMs = async (url: string): Promise<number | null> => (await probeRemoteMedia(url))?.durationMs ?? null
 
 async function newsMedia(newsId: string): Promise<StoreResult<{ title: string; video: string | null; images: string[]; poster: string | null; d: Record<string, unknown> }>> {
   if (!NEWS_ID_RE.test(newsId)) return fail(400, 'invalid_news', 'Haber kimliği geçersiz')

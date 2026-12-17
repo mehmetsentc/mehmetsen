@@ -11,7 +11,8 @@ import type { DeskItem, DeskMedia } from '@/lib/events/eventDesk'
 import { trDateParts } from '@/lib/events/eventDesk'
 import { findDeskItem, loadDesk } from '@/lib/events/eventDeskStore'
 import { LIST_LIMITS, WM_POSITIONS, defaultList, eventAnnounce, isOneOf, newListItem, defaultIntroAnnounce, type ListItem, type ListMedia, type ListProject, type WmPos } from './listModel'
-import { listAudit, newListId, probeMedia, putNewList } from './listStore'
+import { probeRemoteMedia } from '@/lib/media/localMedia'
+import { listAudit, newListId, putNewList } from './listStore'
 
 export const EVENT_VIDEO_MAX = LIST_LIMITS.items
 const clip = (s: string, n: number) => s.replace(/\s+/g, ' ').trim().slice(0, n)
@@ -39,7 +40,7 @@ async function mediaFor(it: DeskItem): Promise<ListMedia | null> {
       url = 'error' in r ? null : r.url
     }
     if (!url) continue
-    const p = await probeMedia(url)
+    const p = await probeRemoteMedia(url)
     if (!p || p.durationMs < LIST_LIMITS.clipMinMs) continue
     return { kind: 'video', url, name: v.title ?? 'Etkinlik videosu', durationMs: p.durationMs, inMs: 0, outMs: Math.min(p.durationMs, 20_000), hasAudio: p.hasAudio, ...(p.width && p.height ? { width: p.width, height: p.height } : {}) }
   }

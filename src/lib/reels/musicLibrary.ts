@@ -9,6 +9,7 @@ import 'server-only'
 import { randomBytes } from 'node:crypto'
 import { getAdminFirestore, getAdminStorage } from '@/lib/firebase/admin'
 import { writeSocialAudit } from '@/lib/social/accounts/audit'
+import { withLocalMedia } from '@/lib/media/localMedia'
 import { candidatesFor, isTrackId, parseTrackPatch, pickTrack, type LibraryTrack, type MusicCategoryId } from './musicModel'
 import type { CategoryLookId } from './categoryLook'
 
@@ -71,13 +72,16 @@ async function importTrack(uid: string, srcUrl: string, raw: Record<string, unkn
   const out = path.join(dir, 'm.m4a')
   try {
     let err = ''
-    const ok = await new Promise<boolean>((resolve) => {
-      const p = spawn(bin, ['-hide_banner', '-loglevel', 'error', '-y', '-ss', String(startMs / 1000), '-i', srcUrl, '-t', '300', '-vn',
+    const ok = await withLocalMedia(srcUrl, (src) => new Promise<boolean>((resolve) => {
+      const p = spawn(bin, ['-hide_banner', '-loglevel', 'error', '-y', '-ss', String(startMs / 1000), '-i', src, '-t', '300', '-vn',
         '-af', 'loudnorm=I=-20:TP=-2:LRA=11', '-ac', '2', '-ar', '44100', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', out], { stdio: ['ignore', 'ignore', 'pipe'] })
       p.stderr!.on('data', (d) => { if (err.length < 4000) err += String(d) })
       const t = setTimeout(() => p.kill('SIGKILL'), 150_000)
       p.on('close', (c) => (clearTimeout(t), resolve(c === 0)))
       p.on('error', () => (clearTimeout(t), resolve(false)))
+    })).catch((e: unknown) => {
+      err = e instanceof Error ? e.message : 'indirilemedi'
+      return false
     })
     if (!ok) {
       // adres (erişim anahtarı içerir) loga yazılmaz; yalnız ffmpeg hatası

@@ -9,6 +9,7 @@ import { eq } from 'drizzle-orm'
 import { getDb, hasDatabaseUrl } from '@/db'
 import { videoLibraryItems } from '@/db/schema/videoLibrary'
 import { getAdminFirestore } from '@/lib/firebase/admin'
+import { probeRemoteMedia } from './localMedia'
 import { Collections } from '@/lib/firebase/collections'
 import { getMediaUrl } from '@/lib/storage'
 import { writeSocialAudit } from '@/lib/social/accounts/audit'
@@ -214,35 +215,6 @@ async function audit(actorUid: string, what: 'create' | 'update' | 'delete', p: 
 
 const NEWS_CLIP_MAX_MS = 180_000
 
-/** Duration of a remote video from the ffmpeg banner (no download); null when it cannot be read. */
-async function probeDurationMs(url: string): Promise<number | null> {
-  try {
-    const { spawn } = await import('node:child_process')
-    const mod = (await import('ffmpeg-static')) as unknown as { default?: string | null } | string
-    const bin = process.env.FFMPEG_PATH || (typeof mod === 'string' ? mod : mod.default)
-    if (!bin) return null
-    return await new Promise((resolve) => {
-      const p = spawn(bin, ['-hide_banner', '-i', url], { stdio: ['ignore', 'ignore', 'pipe'] })
-      let err = ''
-      const timer = setTimeout(() => p.kill('SIGKILL'), 20_000)
-      p.stderr!.on('data', (d) => {
-        if (err.length < 20_000) err += String(d)
-      })
-      p.on('close', () => {
-        clearTimeout(timer)
-        const m = err.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/)
-        resolve(m ? Math.round((Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3])) * 1000) : null)
-      })
-      p.on('error', () => {
-        clearTimeout(timer)
-        resolve(null)
-      })
-    })
-  } catch {
-    return null
-  }
-}
-
 /**
  * Open (or create) the cutting project for a news item's own video. The project is always
  * built on the ORIGINAL file (kept in `videoOriginalUrl` once an edit was applied), so
@@ -264,7 +236,7 @@ export async function projectForNewsVideo(actorUid: string, newsId: unknown, now
   const found = existing.docs.map((x) => x.data() as MediaProject).find((p) => p.sourceKind === 'news' && p.sourceFileUrl === original)
   if (found) return { ok: true, value: found }
 
-  const dur = await probeDurationMs(original)
+  const dur = (await probeRemoteMedia(original))?.durationMs ?? null
   const title = (typeof d.title === 'string' ? d.title : 'Haber videosu').trim().slice(0, TITLE_MAX) || 'Haber videosu'
   const id = `mp${randomBytes(8).toString('hex')}`
   const rights = { kind: 'owned' as const, sourceName: null, note: null }

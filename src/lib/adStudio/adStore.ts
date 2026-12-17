@@ -5,6 +5,7 @@ import 'server-only'
  */
 import { randomBytes } from 'node:crypto'
 import { getAdminFirestore, getAdminStorage } from '@/lib/firebase/admin'
+import { probeRemoteMedia } from '@/lib/media/localMedia'
 import { writeSocialAudit } from '@/lib/social/accounts/audit'
 import { checkGuard, EDIT_CONFLICT, EDIT_CONFLICT_MESSAGE, revOf, serverRev, splitGuard } from '@/lib/drafts/editRev'
 import { applyRev } from '@/lib/drafts/sameContent'
@@ -27,7 +28,6 @@ import {
   withAdDefaults,
   type AdMedia,
   type AdProject,
-  probeSize,
 } from './adModel'
 import { alignScenes, analyzeVoice, type VoiceTiming } from './adAlign'
 
@@ -120,31 +120,6 @@ export function ownAdUploadUrl(url: unknown, uid: string, id: string): url is st
   }
 }
 
-async function probeMedia(url: string): Promise<{ durationMs: number; hasAudio: boolean; width?: number; height?: number } | null> {
-  try {
-    const { spawn } = await import('node:child_process')
-    const mod = (await import('ffmpeg-static')) as unknown as { default?: string | null } | string
-    const bin = process.env.FFMPEG_PATH || (typeof mod === 'string' ? mod : mod.default)
-    if (!bin) return null
-    return await new Promise((resolve) => {
-      const p = spawn(bin, ['-hide_banner', '-i', url], { stdio: ['ignore', 'ignore', 'pipe'] })
-      let err = ''
-      const timer = setTimeout(() => p.kill('SIGKILL'), 20_000)
-      p.stderr!.on('data', (d) => {
-        if (err.length < 20_000) err += String(d)
-      })
-      p.on('close', () => {
-        clearTimeout(timer)
-        const m = err.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/)
-        resolve(m ? { durationMs: Math.round((Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3])) * 1000), hasAudio: /Stream #\d+:\d+[^\n]*: Audio:/.test(err), ...probeSize(err) } : null)
-      })
-      p.on('error', () => (clearTimeout(timer), resolve(null)))
-    })
-  } catch {
-    return null
-  }
-}
-
 /** Medya ekler (video / görsel) ya da logoyu ayarlar (role: 'logo'). */
 export async function addAdMedia(uid: string, id: string, raw: Record<string, unknown>, now: number): Promise<StoreResult<AdProject>> {
   const ad = await getAd(id)
@@ -162,7 +137,7 @@ export async function addAdMedia(uid: string, id: string, raw: Record<string, un
   let m: AdMedia
   if (raw.type === 'video') {
     if (!decodeURIComponent(new URL(url).pathname).includes('news-videos/')) return fail(400, 'invalid_url', 'Video yeri geçersiz')
-    const probed = await probeMedia(url)
+    const probed = await probeRemoteMedia(url)
     if (probed === null) return fail(422, 'video_unreadable', 'Video okunamadı (bozuk ya da desteklenmeyen biçim)')
     const { durationMs, hasAudio, width, height } = probed
     m = { id: newItemId(), kind: 'video', url, name, durationMs, inMs: 0, outMs: Math.min(durationMs, AD_LIMITS.totalMs), hasAudio, ...(width && height ? { width, height } : {}) }
