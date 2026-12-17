@@ -9,6 +9,7 @@
  */
 
 import { neutralizeSocialText } from '@/lib/social/sensitiveNews'
+import { attachSuffix, decimalToTurkish, prepareNumbers } from './spokenNumbers'
 
 const ONES = ['', 'bir', 'iki', 'üç', 'dört', 'beş', 'altı', 'yedi', 'sekiz', 'dokuz']
 const TENS = ['', 'on', 'yirmi', 'otuz', 'kırk', 'elli', 'altmış', 'yetmiş', 'seksen', 'doksan']
@@ -47,6 +48,8 @@ export function numberToTurkish(n: number): string {
 
 /** Digits as written: «05» → «sıfır beş», «12» → «on iki». */
 function digitsToTurkish(d: string): string {
+  // alan kodu: 0212 → «sıfır iki yüz on iki»
+  if (/^0[1-9]\d\d$/.test(d)) return `sıfır ${numberToTurkish(Number(d))}`
   if (/^0\d/.test(d)) return [...d].map((c) => numberToTurkish(Number(c))).join(' ')
   return numberToTurkish(Number(d))
 }
@@ -149,6 +152,7 @@ export function acronym(w: string): string {
 
 /** Sık geçen yabancı yer / kurum adlarının Türkçe okunuşu (ekran yazısı aynı kalır). */
 const FOREIGN_NAME_LIST: Array<[string, string]> = [
+  ['Covid', 'Kovid'], ['COVID', 'Kovid'],
   ['Phu Quoc', 'Fu Kuok'], ['Ho Chi Minh', 'Ho Çi Min'], ['Hanoi', 'Hanoy'],
   ['Phuket', 'Puket'], ['Phnom Penh', 'Pınom Pen'], ['Thailand', 'Tayland'], ['Shanghai', 'Şanghay'],
   ['Washington', 'Vaşington'], ['New York', 'Niyu York'], ['New Jersey', 'Niyu Cörsi'], ['Chicago', 'Şikago'],
@@ -177,6 +181,7 @@ const FOREIGN_NAMES: Array<[RegExp, string]> = FOREIGN_NAME_LIST
   .map(([w, say]) => [new RegExp(`(?<![\\p{L}])${w.replace(/ /g, '\\s+')}(?![\\p{L}])`, 'gu'), say])
 
 const ABBREVIATIONS: Array<[RegExp, string]> = [
+  [/\bYrd\.\s*Doç\./g, 'Yardımcı Doçent'],
   [/\bProf\.\s*Dr\./g, 'Profesör Doktor'],
   [/\bDoç\.\s*Dr\./g, 'Doçent Doktor'],
   [/\bDr\.\s*Öğr\.\s*Üyesi\b/g, 'Doktor Öğretim Üyesi'],
@@ -189,6 +194,20 @@ const ABBREVIATIONS: Array<[RegExp, string]> = [
   [/\bOrg\./g, 'Orgeneral'],
   [/\bKoram\./g, 'Korgeneral'],
   [/\bT\.C\./g, 'Türkiye Cumhuriyeti'],
+  [/(?<!\p{L})Öğr\.\s*Gör\./gu, 'Öğretim Görevlisi'],
+  [/(?<!\p{L})Müh\./gu, 'Mühendis'],
+  [/\bSn\./g, 'Sayın'],
+  [/\bHz\./g, 'Hazreti'],
+  [/\bAlb\./g, 'Albay'],
+  [/\bYzb\./g, 'Yüzbaşı'],
+  [/\bSt\.\s(?=\p{Lu})/gu, 'Sen '],
+  [/(?<!\p{L})M\.\s?Ö\./gu, 'milattan önce'],
+  [/(?<!\p{L})M\.\s?S\./gu, 'milattan sonra'],
+  [/(?<!\p{L})(?:Ö|ö)rn\./gu, 'örneğin'],
+  [/\b[Bb]kz\./g, 'bakınız'],
+  [/\bvd\./g, 've diğerleri'],
+  [/\byy\./g, 'yüzyıl'],
+  [/\bLtd\.\s*Şti\./g, 'Limited Şirketi'],
   [/\bvb\./g, 've benzeri'],
   [/\bvs\./g, 'vesaire'],
   [/\bMah\./g, 'Mahallesi'],
@@ -199,26 +218,9 @@ const ABBREVIATIONS: Array<[RegExp, string]> = [
   [/\bAK Parti\b/g, 'Ak Parti'],
 ]
 
-const UNITS: Array<[RegExp, string]> = [
-  [/^km²|^km2\b/, 'kilometrekare'],
-  [/^m²|^m2\b/, 'metrekare'],
-  [/^km\/s\b|^km\/sa\b/, 'kilometre hızla'],
-  [/^km\b/, 'kilometre'],
-  [/^kg\b/, 'kilogram'],
-  [/^cm\b/, 'santimetre'],
-  [/^mm\b/, 'milimetre'],
-  [/^°C\b|^° C\b|^°/, 'derece'],
-  [/^dk\b|^dak\.?/, 'dakika'],
-  [/^sn\b/, 'saniye'],
-  [/^TL\b|^₺/, 'lira'],
-  [/^USD\b|^\$/, 'dolar'],
-  [/^EUR\b|^€/, 'avro'],
-  [/^ton\b/, 'ton'],
-]
-
 /** «19.20'de» → «on dokuz yirmide», «saat 09.00» → «saat dokuz». */
 function sayTime(h: string, m: string): string {
-  const hh = numberToTurkish(Number(h))
+  const hh = Number(h) === 0 ? 'sıfır sıfır' : numberToTurkish(Number(h))
   if (m === '00') return hh
   return `${hh} ${m.startsWith('0') ? `sıfır ${numberToTurkish(Number(m))}` : numberToTurkish(Number(m))}`
 }
@@ -392,6 +394,13 @@ export function toSpokenTurkish(input: string, lexicon?: SpokenLexicon | null, o
     .replace(/[’‘`´ʼ′]/g, "'")
   // 2. abbreviations
   for (const [re, w] of ABBREVIATIONS) t = t.replace(re, w)
+  // 2a. tarih ve sayı yazımları (ondalık nokta, kuruş, birim, aralık, eksi, kod, Roma rakamı)
+  //     dates 21.10.2026 / 21/10/2026 → 21 Ekim 2026
+  t = t.replace(/(?<!\d)(\d{1,2})[./](\d{1,2})[./](\d{4})(?!\d)/g, (all, d, m, y) => {
+    const mi = Number(m)
+    return mi >= 1 && mi <= 12 && Number(d) >= 1 && Number(d) <= 31 ? `${Number(d)} ${MONTHS[mi - 1]} ${y}` : all
+  })
+  t = prepareNumbers(t)
   // 2b. initials «Y.D.», «A. Yılmaz», «M.K.A.»: the voice reads a lone capital + dot as a
   //     Roman ordinal (D. → «beş yüzüncü», C. → «yüzüncü»), so spell them as letters.
   t = t.replace(/(?<![\p{L}\d.])((?:[A-ZÇĞİÖŞÜ]\.\s?)+[A-ZÇĞİÖŞÜ]?)(?!\p{L})/gu, (m) => {
@@ -408,41 +417,34 @@ export function toSpokenTurkish(input: string, lexicon?: SpokenLexicon | null, o
       ? w.replace(/Ph/g, 'F').replace(/PH/g, 'F').replace(/ph/g, 'f').replace(/Qu/g, 'Ku').replace(/qu/g, 'ku').replace(/Q/g, 'K').replace(/q/g, 'k')
       : w,
   )
-  // 3. dates 21.10.2026 / 21/10/2026 → 21 Ekim 2026
-  t = t.replace(/(?<!\d)(\d{1,2})[./](\d{1,2})[./](\d{4})(?!\d)/g, (all, d, m, y) => {
-    const mi = Number(m)
-    return mi >= 1 && mi <= 12 && Number(d) >= 1 && Number(d) <= 31 ? `${Number(d)} ${MONTHS[mi - 1]} ${y}` : all
-  })
   // 4. clock times 19.20 / 19:20 (+ suffix) — two-digit minutes, hour ≤ 24
   t = t.replace(/(?<![\d.,])([01]?\d|2[0-4])[.:]([0-5]\d)(?!\d)(?![.,]\d)(?:'(\p{L}+))?/gu, (_a, h, m, suf) => {
-    return sayTime(h, m) + (suf ?? '')
+    return attachSuffix(sayTime(h, m), suf)
   })
   // 5. percent: %15 / %3,5 / % 15 → yüzde ...
   t = t.replace(/%\s?(\d+(?:,\d+)?)(?:'(\p{L}+))?/gu, (_a, n, suf) => `yüzde ${n}${suf ? `'${suf}` : ''}`)
   // 6. scores / ranges 2-1, 10 - 15 → «2 1» (newsreader reads scores as two numbers)
   t = t.replace(/(?<![\d.,])(\d{1,3})\s?[-–]\s?(\d{1,3})(?!\d)(?![.,]\d)/g, '$1 $2')
   // 7. ordinals: «2. lig», «3. sırada», «15'inci»
-  t = t.replace(/(?<![\d.,])(\d{1,4})\.\s+(?=(?:\p{Ll}|Lig\b|Dünya\b|Kat\b|Ordu\b|Bölge\b|Etap\b|Tur\b))/gu, (_a, n) => `${ordinalToTurkish(Number(n))} `)
+  t = t.replace(/(?<![\d.,])(\d{1,4})\.\s+(?=(?:\p{Ll}|(?:Lig|Dünya|Kat|Ordu|Bölge|Etap|Tur)\b))/gu, (_a, n) => `${ordinalToTurkish(Number(n))} `)
   t = t.replace(/(?<![\d.,])(\d+)'(?:inci|ıncı|uncu|üncü|nci|ncı|ncu|ncü)\b/gu, (_a, n) => ordinalToTurkish(Number(n)))
-  // 8. numbers (thousands with dots, decimals with comma) + unit + optional suffix
-  t = t.replace(
-    /(?<![\p{L}\d])(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d+))?(?:'(\p{L}+))?(\s?)((?:km²|km2|m²|m2|km\/sa|km\/s|km|kg|cm|mm|°\s?C|°|dk|dak\.?|sn|TL|₺|USD|EUR|\$|€|ton)(?![\p{L}]))?(?:'(\p{L}+))?/gu,
-    (_a, int: string, dec: string | undefined, suf: string | undefined, sp: string, unit: string | undefined, usuf: string | undefined) => {
-      let w = digitsToTurkish(int.replace(/\./g, ''))
-      if (dec) w += ` virgül ${digitsToTurkish(dec)}`
-      if (suf) w += suf
-      if (unit) {
-        const u = UNITS.find(([re]) => re.test(unit))
-        return `${w} ${u ? u[1] : unit}${usuf ?? ''}`
-      }
-      return `${w}${sp}`
-    },
-  )
-  // currency written before the number: $15, €3 → handled above only after; fix leftovers
-  t = t.replace(/[$€₺]\s?(?=\p{L})/gu, (c) => (c.trim() === '$' ? 'dolar ' : c.trim() === '€' ? 'avro ' : 'lira '))
+  // 8. numbers (thousands with dots, decimals with comma) + suffix. Ölçüm değeri (yüzde, deprem
+  //    büyüklüğü) «virgül» ile, miktar ve süre «buçuk» ile okunur: 1,5 yıl → «bir buçuk yıl».
+  t = t.replace(/(?<![\p{L}\d])(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d+))?(?:'?(\p{L}+))?/gu, (_a, int: string, dec: string | undefined, suf: string | undefined, at: number, all: string) => {
+    const digits = int.replace(/\./g, '')
+    if (!dec) return attachSuffix(digitsToTurkish(digits), suf)
+    const before = all.slice(Math.max(0, at - 40), at)
+    const after = all.slice(at + _a.length)
+    const exact =
+      /yüzde\s*$/iu.test(before) ||
+      (/yüzde [^.!?]*\s(?:ile|ila|ve|veya)?\s*$/iu.test(before) && !/^\s\p{L}/u.test(after)) ||
+      (/yüzde \S+(?: (?:ile|ila|ve|veya))? $/iu.test(before)) ||
+      /^\s(?:büyüklü|şiddet)/u.test(after)
+    return attachSuffix(decimalToTurkish(digits, dec, digitsToTurkish, { exact, nounFollows: !suf && /^\s\p{Ll}/u.test(after) }), suf)
+  })
   // 9. acronyms (2+ capitals, incl. Turkish letters)
   t = t.replace(/(?<!\p{L})([A-ZÇĞİÖŞÜ]{2,}(?:-[A-ZÇĞİÖŞÜ]{2,})?)(?=('\p{L}+)?(?!\p{L}))/gu, (w) =>
-    w === 'TL' ? 'lira' : opts.keepAcronyms ? w : acronym(w),
+    opts.keepAcronyms ? w : acronym(w),
   )
   // 9b. REELS-17: suffix apostrophe joins the word. Chirp/Neural voices read «Yılmaz'ın»
   //     as «Yılmaz… ı ı n» (the suffix spelled out after a pause); written Turkish attaches
