@@ -14,9 +14,16 @@ import { JobRow } from './JobRow'
 import { useStudioReveal } from './useStudioReveal'
 import { StudioSkeleton } from './StudioSkeleton'
 import type { StudioJob } from '@/media-studio/types'
+import { useStudioShell } from './shell/StudioShellContext'
+import { JobsV2 } from './views/kutuphane/JobsV2'
 
 const FILTERS: JobFilter[] = ['ALL', 'DOWNLOADING', 'QUEUED', 'PROCESSING', 'COMPLETED', 'FAILED', 'CANCELLED']
 export function JobsScreen({ immediate = false }: { immediate?: boolean }) {
+  const { active: shell } = useStudioShell()
+  return shell ? <JobsV2 immediate={immediate} /> : <JobsClassic immediate={immediate} />
+}
+
+function JobsClassic({ immediate }: { immediate: boolean }) {
   const session = useStudio()
   const revealed = useStudioReveal()
   const ready = immediate || revealed

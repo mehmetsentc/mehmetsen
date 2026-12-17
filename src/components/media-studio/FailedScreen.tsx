@@ -9,8 +9,15 @@ import { MediaThumb } from './MediaThumb'
 import { TechnicalErrorDetails } from './TechnicalErrorDetails'
 import Link from 'next/link'
 import { mediaStudioWorkspacePath } from '@/media-studio/routes'
+import { useStudioShell } from './shell/StudioShellContext'
+import { FailedV2 } from './views/kutuphane/JobsV2'
 
 export function FailedScreen() {
+  const { active: shell } = useStudioShell()
+  return shell ? <FailedV2 /> : <FailedClassic />
+}
+
+function FailedClassic() {
   const session = useStudio()
   const actions = useStudioActions()
   const jobs = filterJobs(session.jobs, 'FAILED')

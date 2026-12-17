@@ -4,6 +4,9 @@ import { useEffect, useState } from 'react'
 import { useStudio } from '@/media-studio/useStudio'
 import { useStudioActions } from './studioActions'
 import { fieldClass, primaryButton } from './styles'
+import { useStudioShell } from './shell/StudioShellContext'
+import { SettingsV2 } from './views/kutuphane/SettingsV2'
+import { useAction } from './views/kutuphane/parts'
 
 export function SettingsScreen() {
   const session = useStudio()
@@ -12,6 +15,9 @@ export function SettingsScreen() {
   useEffect(() => {
     setDraft(session.settings)
   }, [session.settings])
+  const { active: shell } = useStudioShell()
+  const { busy, run } = useAction()
+  if (shell) return <SettingsV2 draft={draft} setDraft={setDraft} quota={session.quota} dirty={JSON.stringify(draft) !== JSON.stringify(session.settings)} busy={busy === 'save'} onSave={() => void run('save', () => actions.saveSettings(draft))} />
 
   return (
     <form

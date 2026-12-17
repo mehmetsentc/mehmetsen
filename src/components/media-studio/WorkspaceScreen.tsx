@@ -16,6 +16,12 @@ import { StudioSkeleton } from './StudioSkeleton'
 import { useStudioReveal } from './useStudioReveal'
 import { VideoPanel } from './VideoPanel'
 import { WorkspaceHeader } from './WorkspaceHeader'
+import { FileX2 } from 'lucide-react'
+import Link from 'next/link'
+import { useStudioShell } from './shell/StudioShellContext'
+import { EmptyState as EmptyStateV2, Skeleton, btn } from './ui'
+import { useStudioLinks } from './studioLinks'
+import { WorkspaceV2 } from './views/kutuphane/WorkspaceV2'
 
 export function WorkspaceScreen({ id, initialTab = 'general' }: { id: string; initialTab?: WorkspaceTab }) {
   const session = useStudio()
@@ -25,7 +31,16 @@ export function WorkspaceScreen({ id, initialTab = 'general' }: { id: string; in
   const [tab, setTab] = useState<WorkspaceTab>(initialTab)
   const [pendingTab, setPendingTab] = useState<WorkspaceTab | null>(null)
 
-  if (!ready) return <StudioSkeleton rows={2} />
+  const { active: shell } = useStudioShell()
+  const links = useStudioLinks()
+  if (shell && !workspace) {
+    return ready && session.library.length ? (
+      <div className="st-panel"><EmptyStateV2 icon={FileX2} title="Dosya bulunamadı" text="Silinmiş ya da saklama süresi dolmuş olabilir." action={<Link prefetch={false} href={links.href('/admin/media-studio/library')} className={btn('secondary')}>İndirilenlere dön</Link>} /></div>
+    ) : (
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]"><Skeleton className="h-[420px]" /><Skeleton className="h-[320px]" /></div>
+    )
+  }
+  if (!ready && !shell) return <StudioSkeleton rows={2} />
   if (!workspace) {
     return (
       <EmptyState
@@ -44,6 +59,13 @@ export function WorkspaceScreen({ id, initialTab = 'general' }: { id: string; in
       return
     }
     setTab(next)
+  }
+  if (shell) {
+    const go = () => {
+      if (pendingTab) setTab(pendingTab)
+      setPendingTab(null)
+    }
+    return <WorkspaceV2 workspace={workspace} tab={tab} requestTab={requestTab} pendingTab={pendingTab} dirty={dirty} onSaveAndGo={() => (void actions.saveText(workspace.id), go())} onGoAnyway={go} />
   }
 
   return (

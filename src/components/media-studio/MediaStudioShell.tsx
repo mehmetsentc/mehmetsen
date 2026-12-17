@@ -16,6 +16,8 @@ import { useStudioActions } from './studioActions'
 import { useStudioLinks } from './studioLinks'
 import { useStudioShell } from './shell/StudioShellContext'
 import { STUDIO_CONTENT } from './shell/layout'
+import { ImportTools } from './views/kutuphane/ImportTools'
+import { Button, Note } from './ui'
 
 const SUB_ICON: Record<string, LucideIcon> = {
   '/admin/media-studio': Plus,
@@ -41,7 +43,7 @@ export function MediaStudioShell({
   const router = useRouter()
   const links = useStudioLinks()
   const actions = useStudioActions()
-  const { active: shell, actionsEl } = useStudioShell()
+  const { active: shell, actionsEl, work } = useStudioShell()
   const session = useStudio()
   const quota = sessionSummary(session).quota
   const [query, setQuery] = useState('')
@@ -81,6 +83,24 @@ export function MediaStudioShell({
       </div>
     </div>
   )
+  if (shell) {
+    const notice = session.notice ? (
+      <Note className="mb-4">
+        <div className="flex items-center justify-between gap-3"><span>{session.notice}</span><Button size="sm" variant="ghost" onClick={() => actions.clearNotice()}>Kapat</Button></div>
+      </Note>
+    ) : null
+    // Üretim tezgâhı (Reels) kendi kenar boşluğunu ve yüksekliğini verir
+    if (work) return <div className="min-w-0 lg:h-full">{children}</div>
+    return (
+      <div className="min-w-0">
+        {isReels ? null : <ImportTools query={query} setQuery={setQuery} onSearch={onSearch} quota={quota} search={/\/(jobs|failed)$|\/media-studio$/.test(pathname)} actionsEl={actionsEl} />}
+        <div className={STUDIO_CONTENT}>
+          {notice}
+          {children}
+        </div>
+      </div>
+    )
+  }
   return (
     <div className="min-h-full min-w-0 bg-[rgb(var(--color-bg))]">
       <CMSHeader

@@ -16,14 +16,16 @@ import { tr } from 'date-fns/locale'
 import { useCmsAuth } from '@/hooks/useCmsAuth'
 import type { VideoLibraryItem } from '@/video/domain/types'
 import type { BulkInspectRow } from '@/video/library/inspectBulk'
+import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
+import { VideoLibraryV2 } from '@/components/media-studio/views/kutuphane/VideoLibraryV2'
 
-type LibraryRow = VideoLibraryItem & {
+export type LibraryRow = VideoLibraryItem & {
   posterPublicUrl?: string | null
   playbackPublicUrl?: string | null
   originalPublicUrl?: string | null
 }
 
-type JobRow = {
+export type JobRow = {
   id: string
   itemId: string
   kind: string
@@ -40,7 +42,7 @@ type JobRow = {
   originalUrl: string | null
 }
 
-type TabId = 'library' | 'add' | 'queue'
+export type TabId = 'library' | 'add' | 'queue'
 
 async function authHeaders(): Promise<Record<string, string>> {
   const token = (await auth.currentUser?.getIdToken()) ?? ''
@@ -114,7 +116,9 @@ function formatWhen(value: string | Date | null | undefined): string {
 export function VideoLibraryAdminClient() {
   const { can } = useCmsAuth()
   const canCreate = can('video:create')
-  const [tab, setTab] = useState<TabId>('add')
+  const { active: shell } = useStudioShell()
+  // V2'de ekran kütüphaneyle açılır; «add» sekmesi «Ekle» çekmecesidir
+  const [tab, setTab] = useState<TabId>(shell ? 'library' : 'add')
   const [text, setText] = useState('')
   const [inspecting, setInspecting] = useState(false)
   const [rows, setInspectRows] = useState<BulkInspectRow[]>([])
@@ -396,6 +400,14 @@ export function VideoLibraryAdminClient() {
     } finally {
       setImportingId(null)
     }
+  }
+
+  if (shell) {
+    return (
+      <AdminOsPageShell title="Medya Merkezi">
+        <VideoLibraryV2 {...{ tab, setTab, canCreate, importEnabled, text, setText, inspecting, inspect, rows, selected, setSelected, downloadableRows, selectedDownloadableUrls, queueing, importSelectedNow, importDirectNow, directImportUrl, uploading, uploadOwnedFile, items, total, loading, loadError, load, jobs, jobsError, jobsLoading, loadJobs, importingId, enqueueImport }} fmt={{ duration: formatDuration, bytes: formatBytes, platform: platformLabel, when: formatWhen }} />
+      </AdminOsPageShell>
+    )
   }
 
   const tabs: { id: TabId; label: string }[] = [

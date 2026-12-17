@@ -12,6 +12,8 @@ import { StudioSkeleton } from './StudioSkeleton'
 import { MediaThumb } from './MediaThumb'
 import { primaryButton, quietButton } from './styles'
 import { useStudioLinks } from './studioLinks'
+import { useStudioShell } from './shell/StudioShellContext'
+import { ImportV2 } from './views/kutuphane/ImportV2'
 
 export function ImportScreen({
   initialText = '',
@@ -25,6 +27,23 @@ export function ImportScreen({
   const links = useStudioLinks()
   const [text, setText] = useState(initialText)
   const [pending, setPending] = useState(false)
+
+  const { active: shell } = useStudioShell()
+  const [error, setError] = useState<string | null>(null)
+  if (shell) {
+    const analyze = (value: string) => {
+      setPending(true)
+      setError(null)
+      void actions
+        .analyze(value)
+        .catch((e: unknown) => {
+          setError(e instanceof Error && e.message ? e.message : 'Bağlantı incelenemedi.')
+          actions.clearNotice()
+        })
+        .finally(() => setPending(false))
+    }
+    return <ImportV2 text={text} setText={setText} pending={pending} error={error} onClearError={() => setError(null)} analyze={analyze} />
+  }
 
   const results = session.analyses
   const active = session.jobs.filter((job) => job.status === 'DOWNLOADING')

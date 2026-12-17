@@ -16,6 +16,7 @@ import { StudioLoadError } from '@/components/media-studio/shell/StudioStates'
 import { reelsCall } from '@/components/admin/social/reelsApi'
 import { NewsCardPanel } from '@/components/admin/news/NewsCardPanel'
 import { NEWS_CARD_INFO, NEWS_CARD_TEMPLATES } from '@/lib/newsCards/newsCardModel'
+import { CardStudioV2 } from '@/components/media-studio/views/kutuphane/CardStudioV2'
 
 type Item = { newsId: string; title: string; category: string; city: string | null; publishedAt: number | null; imageUrl: string | null; hasVideo: boolean; featured?: boolean }
 type Filter = 'all' | 'featured' | 'media' | 'video'
@@ -72,6 +73,10 @@ export function CardStudio() {
     const t = setTimeout(() => void load(false), q ? 350 : 0)
     return () => clearTimeout(t)
   }, [load, q])
+
+  if (shell) {
+    return <CardStudioV2 q={q} setQ={setQ} filter={filter} setFilter={(v) => setFilter(v as Filter)} filters={FILTERS.map(([id, label]) => [id, label] as const)} items={items} error={loadError} hasMore={Boolean(next)} more={more} onMore={() => void load(true, next)} onRetry={() => void load(false)} ago={ago} />
+  }
 
   return (
     <div className={cn('mx-auto flex w-full flex-col gap-6', !shell && 'max-w-[1400px]')}>

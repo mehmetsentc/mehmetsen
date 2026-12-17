@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react'
 import type { WorkspaceText } from '@/media-studio/types'
 import { textsDiffer } from '@/media-studio/session'
 import { fieldClass, primaryButton, quietButton } from './styles'
+import { useStudioShell } from './shell/StudioShellContext'
+import { TextV2 } from './views/kutuphane/WorkspaceV2'
 
 const FIELDS: { key: keyof WorkspaceText; label: string; multiline?: boolean; readOnly?: boolean }[] = [
   { key: 'title', label: 'Başlık' },
@@ -40,6 +42,8 @@ export function MetadataEditor({
     window.addEventListener('beforeunload', onLeave)
     return () => window.removeEventListener('beforeunload', onLeave)
   }, [dirty])
+  const { active: shell } = useStudioShell()
+  if (shell) return <TextV2 original={original} edited={edited} dirty={dirty} onChange={onChange} onSave={onSave} />
 
   return (
     <section className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">

@@ -15,8 +15,10 @@ import toast from 'react-hot-toast'
 import { useCmsAuth } from '@/hooks/useCmsAuth'
 import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
 import { getCategoryLabel } from '@/lib/newsMapper'
+import { STUDIO_CONTENT } from '@/components/media-studio/shell/layout'
+import { VideoQueueV2 } from '@/components/media-studio/views/kutuphane/VideoQueueV2'
 
-interface VideoQueueItem {
+export interface VideoQueueItem {
   id: string
   title: string
   status: string
@@ -42,9 +44,11 @@ export function FirestoreVideoQueueClient() {
   const [filter, setFilter] = useState('all')
   const [videos, setVideos] = useState<VideoQueueItem[]>([])
   const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
 
   useEffect(() => {
     setLoading(true)
+    setFailed(false)
     const col = collection(db, 'videoQueue')
     const q = filter === 'all'
       ? query(col, orderBy('createdAt', 'desc'), limit(50))
@@ -66,7 +70,10 @@ export function FirestoreVideoQueueClient() {
         }
       }))
       setLoading(false)
-    }, () => setLoading(false))
+    }, () => {
+      setFailed(true)
+      setLoading(false)
+    })
   }, [filter])
 
   const handleApprove = async (id: string) => {
@@ -81,6 +88,14 @@ export function FirestoreVideoQueueClient() {
       await updateDoc(doc(db, 'videoQueue', id), { status: 'rejected' })
       toast.success('Video reddedildi')
     } catch { toast.error('İşlem başarısız') }
+  }
+
+  if (shell) {
+    return (
+      <div className={STUDIO_CONTENT}>
+        <VideoQueueV2 videos={videos} loading={loading} failed={failed} filter={filter} filters={FILTERS} setFilter={setFilter} canPublish={can('video:publish')} onApprove={handleApprove} onReject={handleReject} />
+      </div>
+    )
   }
 
   return (

@@ -225,7 +225,7 @@ export const isStudioWork = (l: StudioLocation | null) => Boolean((l?.create && 
 const DESC: Record<string, string> = {
   Projelerim: 'Kurgu ve AI video projeleriniz, klasörleriyle birlikte',
   'Video Kütüphanesi': 'Haberlerde kullanılan ve yüklenen videolar',
-  'Linkten İçe Aktar': 'Bağlantıyı yapıştırın; video, görsel ya da ses dosyası olarak indirin',
+  'Linkten İçe Aktar': 'Bağlantıyı yapıştırın; video ve görselleri indirin',
   İndirmeler: 'Süren ve sırada bekleyen indirmeler',
   İndirilenler: 'Bağlantıdan indirilen medya dosyaları',
   Hatalar: 'Tamamlanamayan indirmeler ve nedenleri',

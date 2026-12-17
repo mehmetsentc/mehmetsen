@@ -19,6 +19,8 @@ import { HoverClip } from './HoverClip'
 import { StickerPanel } from './StickerPanel'
 import { STICKERS } from '@/lib/edit/stickers'
 import { StudioSide } from './StudioSide'
+import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
+import { TemplatesV2 } from '@/components/media-studio/views/kutuphane/TemplatesV2'
 
 type Kind = 'video' | 'kart' | 'yazi' | 'efekt' | 'cikartma'
 const KINDS: Array<{ id: Kind; label: string; n: number; hint: string }> = [
@@ -51,6 +53,12 @@ function Badges({ it, dark = false }: { it: Tpl; dark?: boolean }) {
 
 /** compact: Kurgu editörünün dar «Şablonlar» sekmesi — yalnız video şablonları + haber kartları (yazı/efekt/çıkartma kendi sekmelerinde) */
 export function TemplateGallerySection({ compact = false }: { compact?: boolean } = {}) {
+  const { active: shell } = useStudioShell()
+  // MEDYA STÜDYOSU V2: galeri ekranı; kurgu editöründeki dar sekme (compact) kendi düzeninde kalır
+  return shell && !compact ? <TemplatesV2 /> : <TemplateGalleryClassic compact={compact} />
+}
+
+function TemplateGalleryClassic({ compact = false }: { compact?: boolean }) {
   const [kind, setKind] = useState<Kind>('video')
   const [fxCat, setFxCat] = useState<string>('tumu')
   const [group, setGroup] = useState<'tumu' | GalleryGroup>('tumu')

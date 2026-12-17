@@ -10,6 +10,8 @@ import { MediaLibraryGrid } from './MediaLibraryGrid'
 import { MediaLibraryList } from './MediaLibraryList'
 import { StudioSkeleton } from './StudioSkeleton'
 import { useStudioReveal } from './useStudioReveal'
+import { useStudioShell } from './shell/StudioShellContext'
+import { DownloadsV2 } from './views/kutuphane/DownloadsV2'
 
 const FILTERS: { id: LibraryFilter; label: string }[] = [
   { id: 'all', label: 'Tümü' },
@@ -23,6 +25,11 @@ const FILTERS: { id: LibraryFilter; label: string }[] = [
 ]
 
 export function LibraryScreen() {
+  const { active: shell } = useStudioShell()
+  return shell ? <DownloadsV2 /> : <LibraryClassic />
+}
+
+function LibraryClassic() {
   const session = useStudio()
   const actions = useStudioActions()
   const ready = useStudioReveal()
