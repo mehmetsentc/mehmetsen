@@ -170,7 +170,7 @@ export function TemplatesV2() {
             {shown.map((t) => (
               <li key={t.key} className="min-w-0">
                 <button type="button" aria-pressed={panel?.key === t.key} onClick={() => pick(t)} className="st-tile block w-full rounded-xl">
-                  <span className={cn('st-media w-full', tall ? 'aspect-[4/5] [&_img]:object-top [&_video]:object-top' : 'aspect-[7/5]')}><Art t={t} fonts={fonts} /></span>
+                  <span className={cn('st-media w-full', kind === 'video' ? 'aspect-[9/16]' : tall ? 'aspect-[4/5] [&_img]:object-top [&_video]:object-top' : 'aspect-[7/5]')}><Art t={t} fonts={fonts} /></span>
                   <span className="block p-3">
                     <span className="st-h3 block truncate">{t.label}</span>
                     <span className="st-meta block truncate">{t.kind === 'kart' ? t.desc : t.catLabel}</span>

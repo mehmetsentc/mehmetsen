@@ -442,7 +442,7 @@ export function TemplatesPanel({ linkFor }: { linkFor: (id: ReelTemplateId) => s
         {list.slice(0, page.n).map((x) => (
           <li key={x.id}>
             <button type="button" onClick={() => setOpen(x)} title={x.description} className="st-tile w-full">
-              <HoverClip poster={templatePreviewUrl(x.id)} clip={templateClipUrl(x.id)} alt="" className="aspect-[4/5] w-full bg-[rgb(var(--st-navy))]" />
+              <HoverClip poster={templatePreviewUrl(x.id)} clip={templateClipUrl(x.id)} alt="" className="aspect-[9/16] w-full bg-[rgb(var(--st-navy))]" />
               <span className="block truncate px-2 py-1.5 text-[12px] font-medium text-[rgb(var(--color-text))]">{x.label}</span>
             </button>
           </li>
