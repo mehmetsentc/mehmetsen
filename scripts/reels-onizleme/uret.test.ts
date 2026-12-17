@@ -61,6 +61,9 @@ const ORNEK_HABER: Record<CategoryDesignId, [string, string, string, string | nu
   din: ['Din', 'Regaip Kandili bu gece idrak edilecek', 'Camilerde özel program düzenlenecek.', null],
   etkinlik: ['Etkinlik', 'Kitap fuarı 20 Aralık’ta kapılarını açıyor', 'Fuarda 300 yayınevi yer alacak.', 'Bursa'],
 }
+/** Kategori Kartı örnekleri: her görünüm kendi konusundan bir haberle (aksi hâlde hepsi aynı tasarıma düşer) */
+const KART_ORNEK: Partial<Record<string, CategoryDesignId>> = { sondakika: 'son_dakika', hava: 'meteoroloji' }
+const ANMA: [string, string, string, string | null] = ['Gündem', 'Usta edebiyatçı düzenlenen törenle anıldı', 'Törene ailesi ve okurları katıldı.', null]
 const BASE = { headline: 'Sağanak yağış caddeleri göle çevirdi', summary: 'Şehir merkezinde su baskınları yaşandı, ekipler bölgede çalışıyor.', category: 'Gündem', place: 'Gaziantep' as string | null, captions: "Gaziantep'te bu sabah başlayan yağmur şehir merkezinde su baskınlarına neden oldu. Ekipler bölgede çalışıyor. Sürücülerin dikkatli olması istendi." }
 /** Yeni montaj şablonlarının örnek bilgileri (kişi ve kurum uydurmadır). */
 const EK: Record<string, { s?: object; extras?: object; at?: number; kisi?: boolean; ornek?: CategoryDesignId }> = {
@@ -134,7 +137,9 @@ it('gerçek önizlemeler', async () => {
   } })
   for (const [id, k] of looks) jobs.push({ id, dir: 'kart', run: async () => {
     const look = categoryLook({ categoryId: k.categoryId, breaking: !!k.breaking, grave: !!k.grave, place: 'Gaziantep' })
-    const r = await renderReel({ ...BASE, category: k.name, dateLabel: '17 Aralık 2026', voiceWav: await wav('kart', BASE.captions), style: 'haber', intro: 'none', outro: 'mini', music: 'none', layout: 'kategori', accent: look.accent, look, breaking: !!k.breaking, media: { kind: 'image', data: img.haber1, more: [img.haber3] } } as never)
+    const [, headline, summary, place] = id === 'anma' ? ANMA : ORNEK_HABER[(KART_ORNEK[id] ?? id) as CategoryDesignId]
+    const captions = `${headline}. ${summary}`
+    const r = await renderReel({ ...BASE, headline, summary, place, captions, sensitive: !!k.grave, category: k.name, dateLabel: '17 Aralık 2026', voiceWav: await wav('kart-' + id, captions), style: 'haber', intro: 'none', outro: 'mini', music: 'none', layout: 'kategori', accent: look.accent, look, breaking: !!k.breaking, media: { kind: 'image', data: img.haber1, more: [img.haber3] } } as never)
     const f = path.join(D, 'full', 'kart-' + id + '.mp4')
     await fs.writeFile(f, r.mp4)
     await cut(id, f, r.seconds, 'kart')
