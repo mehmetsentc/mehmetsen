@@ -48,6 +48,7 @@ import { drawBrandWatermark } from './montageLayouts'
 import { customPhotoBox } from './customTemplate'
 import { KALIP_DEFS, kalipById, kalipsForNews } from './kalipCatalog'
 import { kalipFacts } from './kalipFacts'
+import { drawNetEnd } from './netLayout'
 import { drawKalip, kalipArea, kalipBox, MEDIA_H, kalipChunking, kalipFitsBox, kalipResolve } from './newsStyles9'
 import { WATERMARK as STORY_WATERMARK } from '@/lib/story/storyFfmpeg'
 
@@ -268,8 +269,8 @@ const PHOTO_MAX_H = 1080
 let photoBox = { top: PHOTO_TOP, h: 900 }
 /** KENDİ ŞABLONUN: fotoğraf bu kutuya oturur (null = normal yerleşim) */
 let customBox: { x: number; y: number; w: number; h: number } | null = null
-/** KALIP görüntü alanı: görsel bu alana kırpılmadan sığar, yazı/dolgu üstüne binmez */
-let kArea: { top: number; h: number } | null = null
+/** KALIP görüntü alanı: görsel bu alana kırpılmadan sığar, yazı/dolgu üstüne binmez (faceTop: dikey fotoğrafta kadraj üstte, yüz kesilmesin) */
+let kArea: { top: number; h: number; faceTop?: boolean } | null = null
 /** Yazı bloğunun en üst noktasına göre fotoğraf kutusu (yazı fotoğrafın üstüne binmez). */
 export function photoBoxFor(textTop: number): { top: number; h: number } {
   return { top: PHOTO_TOP, h: Math.max(PHOTO_MIN_H, Math.min(PHOTO_MAX_H, textTop - 36 - PHOTO_TOP)) }
@@ -307,7 +308,8 @@ function drawSlide(ctx: SKRSContext2D, s: Slide, k: number): void {
     const wide = s.img.width - REEL_W / sc > s.img.width * 0.15
     const px = panFor(s.focus.x, s.img.width, REEL_W / sc)
     const pan = wide ? Math.max(0, Math.min(1, px + (k - 0.5) * 0.5)) : px
-    drawCover(ctx, s.img, 0, kArea.top, REEL_W, kArea.h, z, pan, panFor(s.focus.y, s.img.height, kArea.h / sc))
+    const fy = kArea.faceTop && s.img.height > s.img.width ? Math.min(s.focus.y, 0.28) : s.focus.y
+    drawCover(ctx, s.img, 0, kArea.top, REEL_W, kArea.h, z, pan, panFor(fy, s.img.height, kArea.h / sc))
     return
   }
   if (!s.blur && customBox) {
@@ -619,7 +621,7 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
     // görsel kendi şeklinde üstte (yataysa ortada), yazılar altta hafif lacivert geçiş üstünde.
     // Hariç: Temiz (yazısız), Giriş (başlıktan sonra temiz video), Kendi şablonun (kullanıcının tasarımı).
     const uniDef = !kDef0 && !clean && !cs && textStyle !== 'intro' && (input.media.kind === 'image' || input.media.kind === 'video')
-      ? (kalipsForNews({ categoryId: input.category, headline: input.headline, summary: input.summary ?? '' })[0]?.def ?? KALIP_DEFS.find((d) => d.cat === 'yerel') ?? KALIP_DEFS[0]!)
+      ? (kalipsForNews({ categoryId: input.category, headline: input.headline, summary: input.summary ?? '' }).find((x) => x.def.layout !== 'net')?.def ?? KALIP_DEFS.find((d) => d.cat === 'yerel') ?? KALIP_DEFS[0]!)
       : null
     const kDef = kDef0 ?? uniDef
     const kalF = kDef ? kalipFacts({ headline: input.headline, body: input.captions?.trim() || input.summary || '', place: input.place }) : null
@@ -855,9 +857,9 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
     // ekranın üst-ortasında durur; dolgu yalnız yazıların arkasında kalır
     // 12 Ara (kullanıcı kararı): görsel/video her zaman üstteki 2/3'ü doldurur — gerekirse kırpılır, bulanık alan yok
     void kNatH
-    const kMediaH = MEDIA_H
+    const kMediaH = (kLayout && kalipArea(kLayout)?.h) || MEDIA_H
     const kMediaTop = 0
-    if (kArea) kArea = { top: kMediaTop, h: kMediaH }
+    if (kArea) kArea = { top: kMediaTop, h: kMediaH, faceTop: kLayout === 'net' }
     const kAreaV = kLayout && kalipArea(kLayout) ? { top: kMediaTop, h: kMediaH } : null
     const fit = kAreaV
       ? { area: kAreaV }
@@ -1023,6 +1025,7 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
           photos: kSlideImgs,
           mediaH: kMediaH,
           mediaTop: kMediaTop,
+          sign: brand.sig ? brand.sig.name : 'NaHaber',
           presenter: input.presenter ? { name: input.presenter.name, title: input.presenter.title ?? null, photo: kPresPhoto, level: kPresLevel?.[i] ?? 0 } : null,
         })
         ctx.fillStyle = 'rgba(255,255,255,0.18)'
@@ -1031,7 +1034,9 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
         ctx.fillRect(0, 0, REEL_W * clamp01(t / endStart), 5)
         if (aiVoice) drawAiVoiceBadge(ctx, 1 - span(t, endStart - 0.3, endStart))
         drawBrandWatermark(ctx, t, endStart, brand)
-        endCard(ctx, brand, t - endStart, outro)
+        if (kLayout === 'net') {
+          drawNetEnd(ctx, t - endStart, { sign: brand.sig ? brand.sig.name : 'NaHaber', category: input.category, url: brand.sig ? (brand.sig.handle ? `@${brand.sig.handle}` : null) : 'nahaber.com' })
+        } else endCard(ctx, brand, t - endStart, outro)
         await enc.frame(canvas.data())
         continue
       }

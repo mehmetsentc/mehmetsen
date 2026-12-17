@@ -26,6 +26,8 @@ export const KALIP_LAYOUTS = [
   'sayac', 'yorum', 'perde', 'mozaik',
   // üçüncü tur
   'burc',
+  // NET BAKIŞ (17 Ara 2026): açık zemin, bulanıktan nete (netLayout.ts)
+  'net',
 ] as const
 export type KalipLayout = (typeof KALIP_LAYOUTS)[number]
 
@@ -267,6 +269,7 @@ const ROWS: Record<KalipCat, Row[]> = {
     ['liste', 'soru', 'Soru-cevap', 'Uzmana soruldu', 'Sorular ve yanıtlar.', 'sakin', { kicker: 'Soru-cevap' }],
     ['sade', 'hassas', 'Hassas haber', 'Sakin bilgi kartı', 'Renksiz, sakin kart.', 'sakin', { kicker: 'Sağlık' }],
     ['harita', 'hizmet', 'Hizmet', 'Hastane konumu', 'Türkiye haritasında il.', 'sakin', { kicker: 'Sağlık' }],
+    ['net', 'tedavi', 'Tedavi ve muayene', 'Net Bakış', 'Açık zemin; görsel bulanıktan nete açılır, başlık soldan, maddeler sağdan girer, yeşil bant ve yeşil kapanış.', 'sakin', { kicker: 'Sağlık' }],
   ],
   egitim: [
     ['sayac', 'sinav', 'Sınav', 'YKS geri sayım', 'Sınav tarihine kalan gün.', 'akustik', { kicker: 'Geri sayım' }],
@@ -629,6 +632,7 @@ const SUB_RULES: Record<KalipCat, Array<[string, RegExp]>> = {
     ['ilac', /geri cagir|toplatil|seri/], ['salgin', /vaka|salgin|basvuru sayisi/], ['asi', /asi takvimi|asisi|asilama/],
     ['hizmet', /hastane|poliklinik|hizmete gir|yatakli/], ['uzman', /uzman|prof|doc\. dr|dr\./], ['hastalik', /belirti|hastalik|grip|enfeksiyon/],
     ['yasam', /oneri|beslenme|uyku|yuruyus/], ['hassas', /organ bagis|bagisla/],
+    ['tedavi', /tedavi|ameliyat|muayene|lazer|goz sagligi|check-up/],
   ],
   egitim: [
     ['tatil', /okullar tatil|tatil edildi/], ['tercih', /tercih/], ['burs', /burs|kyk|kredi/], ['kayit', /kayit|basvuru/],

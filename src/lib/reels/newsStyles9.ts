@@ -15,8 +15,9 @@ import { KALIP_DEFS, KALIP_LOOK, type KalipDef, type KalipLayout } from './kalip
 import type { KalipFacts, KalipNum } from './kalipFacts'
 import { buildKonumMap, type KonumMap } from './konumMap'
 import { plateLabel, type KonumPlace } from './konumLook'
+import { NET, NET_MEDIA_H, drawNet, netItems } from './netLayout'
 
-export type KalipFrame = CatFrame & { def: KalipDef; layout: KalipLayout; kf: KalipFacts; photos?: Image[] | null; mediaH?: number; mediaTop?: number }
+export type KalipFrame = CatFrame & { def: KalipDef; layout: KalipLayout; kf: KalipFacts; photos?: Image[] | null; mediaH?: number; mediaTop?: number; /** banttaki imza adı (null = imzasız) */ sign?: string | null }
 
 const TX = SAFE.x
 const FULLW = REEL_W - 2 * SAFE.x // 912
@@ -61,6 +62,7 @@ const LOWER_CAPTION_BOTTOM = 1740
 const SELF_MEDIA: ReadonlySet<KalipLayout> = new Set<KalipLayout>(['polaroid', 'kartpostal', 'oncesonra', 'mozaik', 'yorum', 'burc', 'kadro'])
 export function kalipArea(layout: KalipLayout): { top: number; h: number } | null {
   if (SELF_MEDIA.has(layout)) return null
+  if (layout === 'net') return { top: 0, h: NET_MEDIA_H }
   return { top: 0, h: MEDIA_H }
 }
 export const kalipFitsBox = (layout: KalipLayout) => !FULL_LAYOUTS.has(layout) && layout !== 'polaroid'
@@ -2013,6 +2015,15 @@ function drawLower(ctx: SKRSContext2D, f: KalipFrame, lk: Look): number {
 
 export function drawKalip(ctx: SKRSContext2D, f: KalipFrame): void {
   const lk = lookOf(f)
+  if (f.layout === 'net') {
+    const y = drawNet(ctx, {
+      t: f.t, headline: f.headline, category: f.category, place: f.place, hasMedia: f.hasMedia,
+      sign: f.sign ?? null, items: netItems(f.kf), out: outK(f),
+    })
+    // açık zemin: gölgesiz koyu altyazı, vurgu yeşil
+    karaoke(ctx, f, { ...lk, bg: '#F3EEE4', sub: NET.ink, accent2: NET.band }, LOWER_CAPTION_BOTTOM, y)
+    return
+  }
   if (f.hasMedia && kalipArea(f.layout)) {
     const yEnd = drawLower(ctx, f, lk)
     // 12 Ara: anlatım altyazısı kısa açıklamanın hemen altından başlar (üstüne binmez)
