@@ -21,11 +21,14 @@ import 'server-only'
  *   - the studio's poll (readReelJob) runs a job itself when it is still queued after 45 s
  *   - /api/cron/reel-jobs-sweep runs queued jobs nobody polls (automation) after 2 min
  * With the flag on 'vercel' (default) nothing changes. Railway runs heartbeat every 30 s;
- * one without a heartbeat for 3 min counts as dead.
+ * one without a heartbeat for 3 min counts as dead. Jobs run in the site heartbeat too
+ * (17 Dec 2026), so one cut off by a restart is reported within 3 min instead of 14.
  */
 import { randomBytes } from 'node:crypto'
 import { after } from 'next/server'
 import { getAdminFirestore } from '@/lib/firebase/admin'
+import { cutOffMessage } from './jobTracker'
+import { beginWork } from '@/lib/jobs/drain'
 import { runInJob } from '@/lib/jobs/jobContext'
 
 export const REEL_JOBS_COLLECTION = 'reelJobs'
@@ -89,9 +92,21 @@ function view(jobId: string, d: ReelJobDoc): ReelJobView {
   return { jobId, status, result, error: d.error, httpStatus: d.httpStatus, startedAt: d.startedAt, finishedAt: d.finishedAt }
 }
 
-/** Is a running job dead? Railway jobs by heartbeat, Vercel ones by the function limit. */
-export function isRunningJobStale(d: Pick<ReelJobDoc, 'status' | 'startedAt' | 'runner' | 'heartbeatAt'>, now: number): boolean {
+type Liveness = Pick<ReelJobDoc, 'status' | 'startedAt' | 'runner' | 'heartbeatAt'> & Partial<Pick<ReelJobDoc, 'handler' | 'argsJson'>>
+
+/**
+ * Canlılık sinyali veren iş sustu: sunucu yenilendi ya da süreç öldü. Sinyalsiz eski kayıtlar ve
+ * kaldığı yerden süren AI yazımı (girdisi saklı, `handler` yok) bu kurala girmez.
+ */
+export function isJobCutOff(d: Liveness, now: number): boolean {
+  if (d.status !== 'running' || !d.heartbeatAt || (d.argsJson && !d.handler)) return false
+  return now - Math.max(d.startedAt, d.heartbeatAt) > REEL_JOB_HEARTBEAT_STALE_MS
+}
+
+/** Is a running job dead? By heartbeat when it has one; site-run jobs also by the time limit. */
+export function isRunningJobStale(d: Liveness, now: number): boolean {
   if (d.status !== 'running') return false
+  if (isJobCutOff(d, now)) return true
   if (d.runner === 'railway') return now - Math.max(d.startedAt, d.heartbeatAt ?? 0) > REEL_JOB_HEARTBEAT_STALE_MS
   return now - d.startedAt > REEL_JOB_STALE_MS
 }
@@ -106,6 +121,26 @@ type RunFn = () => Promise<{ result: unknown; httpStatus?: number; handedOver?: 
 
 /** Write the outcome of a run, the same shape for every runner. */
 export async function settleReelJob(jobId: string, run: RunFn): Promise<void> {
+  const endWork = beginWork(`job:${jobId}`)
+  try {
+    await settle(jobId, run)
+  } finally {
+    endWork()
+  }
+}
+
+/** Sitede çalışan iş: canlılık sinyaliyle (Railway işçisi ve AI yazımı kendi sinyalini yazar). */
+async function settleHere(jobId: string, work: () => Promise<void>): Promise<void> {
+  const ref = getAdminFirestore().collection(REEL_JOBS_COLLECTION).doc(jobId)
+  const beat = setInterval(() => void ref.set({ heartbeatAt: Date.now() }, { merge: true }).catch(() => undefined), REEL_JOB_HEARTBEAT_MS)
+  try {
+    await work()
+  } finally {
+    clearInterval(beat)
+  }
+}
+
+async function settle(jobId: string, run: RunFn): Promise<void> {
   const ref = getAdminFirestore().collection(REEL_JOBS_COLLECTION).doc(jobId)
   try {
     // GÖREV MERKEZİ: iş içindeki jobStep / jobProgress çağrıları bu işe yazılır
@@ -176,13 +211,13 @@ export async function startReelJob(input: {
       argsJson: queue && input.remote ? JSON.stringify(input.remote.args) : input.resumeArgs ? JSON.stringify(input.resumeArgs) : null,
       queuedAt: queue ? now : null,
       runner: queue ? null : 'vercel',
-      heartbeatAt: !queue && input.resumeArgs ? now : null,
+      heartbeatAt: queue ? null : now,
     }
     tx.set(ref, doc)
     return null
   })
   if (joined) return view(input.jobId, joined)
-  if (!queue) after(() => settleReelJob(input.jobId, input.run))
+  if (!queue) after(() => (input.resumeArgs ? settleReelJob(input.jobId, input.run) : settleHere(input.jobId, () => settleReelJob(input.jobId, input.run))))
   return { jobId: input.jobId, status: 'running', result: null, error: null, httpStatus: null, startedAt: now, finishedAt: null }
 }
 
@@ -225,7 +260,7 @@ export async function runClaimedReelJob(jobId: string, claim: { handler: string;
 export function runQueuedReelJobHere(jobId: string): void {
   after(async () => {
     const claim = await claimQueuedReelJob(jobId, 'vercel-fallback').catch(() => null)
-    if (claim) await runClaimedReelJob(jobId, claim)
+    if (claim) await settleHere(jobId, () => runClaimedReelJob(jobId, claim))
   })
 }
 
@@ -241,6 +276,7 @@ export async function readReelJob(jobId: string): Promise<(ReelJobView & { by: s
     runQueuedReelJobHere(jobId)
   }
   if (isRunningJobStale(d, now)) {
+    if (isJobCutOff(d, now)) return { ...v, status: 'failed', error: cutOffMessage(jobId), by: d.by }
     return { ...v, status: 'failed', error: 'Video zamanında üretilemedi (süre aşıldı). Daha kısa bir video ya da fotoğraflarla deneyin.', by: d.by }
   }
   return { ...v, by: d.by }
@@ -264,7 +300,7 @@ export async function sweepQueuedReelJobs(opts: { max?: number; now?: number } =
     const claim = await claimQueuedReelJob(d.id, 'vercel-fallback').catch(() => null)
     if (!claim) continue
     ran.push(d.id)
-    await runClaimedReelJob(d.id, claim)
+    await settleHere(d.id, () => runClaimedReelJob(d.id, claim))
   }
   return ran
 }

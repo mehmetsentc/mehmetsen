@@ -5,6 +5,9 @@
  */
 export async function register(): Promise<void> {
   if (process.env.NEXT_RUNTIME !== 'nodejs') return
+  // Yayın sırasında açık paylaşım ve videolar yarıda kesilmesin (src/lib/jobs/drain.ts)
+  const { installDrain } = await import('./lib/jobs/drain')
+  installDrain()
   const { installClaudeFirstFetch } = await import('./lib/ai/claudeFirst')
   installClaudeFirstFetch()
 }

@@ -17,7 +17,7 @@
     "dev:kill": "node scripts/reset-dev.mjs",
     "dev:clean": "node scripts/reset-dev.mjs --start",
     "build": "next build",
-    "start": "next start",
+    "start": "NEXT_MANUAL_SIG_HANDLE=true exec next start",
     "lint": "next lint",
     "secrets:scan": "node scripts/secret-scan.mjs tree",
     "hooks:install": "git config core.hooksPath .githooks",

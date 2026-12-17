@@ -21,6 +21,7 @@ import 'server-only'
 import { randomBytes } from 'node:crypto'
 import { getAdminFirestore } from '@/lib/firebase/admin'
 import { Collections } from '@/lib/firebase/collections'
+import { beginWork } from '@/lib/jobs/drain'
 import type { SocialAccountPlatform } from './types'
 import { engagementQueueRow } from '../engagement/model'
 import { ENGAGEMENT_QUEUE } from '../engagement/collections'
@@ -28,6 +29,8 @@ import type { AutomationFormat } from './capabilities'
 import type { SocialPublishResult } from '../types'
 
 export const PUBLISH_LEASE_MS = 10 * 60 * 1000
+/** Bu süreçte açık gönderimler: sunucu kapanırken platform yanıtı ve kaydı beklenir (drain.ts). */
+const openPublishes = new Map<string, () => void>()
 const NEWS_ID_RE = /^[A-Za-z0-9_-]{1,128}$/
 const HISTORY_LIMIT = 10
 
@@ -132,7 +135,7 @@ export async function claimPublish(input: {
   }
   const db = getAdminFirestore()
   const ref = col().doc(recordId)
-  return db.runTransaction(async (tx) => {
+  const claim = await db.runTransaction<ClaimResult>(async (tx) => {
     const snap = await tx.get(ref)
     const d = snap.exists ? (snap.data() as LedgerRecord) : null
     const acknowledged =
@@ -195,6 +198,8 @@ export async function claimPublish(input: {
     tx.set(ref, { ...base })
     return { ok: true as const, recordId, attemptId }
   })
+  if (claim.ok) openPublishes.set(claim.attemptId, beginWork(`publish:${claim.recordId}`, PUBLISH_LEASE_MS))
+  return claim
 }
 
 export async function finishPublish(input: {
@@ -240,6 +245,9 @@ export async function finishPublish(input: {
       if (row) tx.set(db.collection(ENGAGEMENT_QUEUE).doc(input.recordId), { ...row })
     }
     return true
+  }).finally(() => {
+    openPublishes.get(input.attemptId)?.()
+    openPublishes.delete(input.attemptId)
   })
 }
 

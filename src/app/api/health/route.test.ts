@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { GET } from './route'
+import { GET, HEAD } from './route'
+import { beginWork, drain } from '@/lib/jobs/drain'
 
-const version = async () => ((await GET().json()) as { version: string }).version
+const ask = (host: string) => new Request('http://x/api/health', { headers: { host } })
+const version = async () => ((await GET(ask('localhost:3000')).json()) as { version: string }).version
 
 describe('/api/health version', () => {
   afterEach(() => vi.unstubAllEnvs())
@@ -25,5 +27,22 @@ describe('/api/health version', () => {
   it('hiçbiri yoksa dev', async () => {
     for (const k of ['VERCEL_GIT_COMMIT_SHA', 'GIT_SHA', 'SOURCE_COMMIT']) vi.stubEnv(k, '')
     expect(await version()).toBe('dev')
+  })
+})
+
+describe('/api/health kapanırken', () => {
+  it('yalnız kapsayıcının kendi yoklaması 503 alır; dış izleme 200 görür', async () => {
+    expect((await GET(ask('localhost:3000'))).status).toBe(200)
+    const end = beginWork('deneme')
+    let exited = false
+    const p = drain({ exit: () => void (exited = true), pollMs: 5, settleMs: 0, log: () => undefined })
+    expect((await GET(ask('localhost:3000'))).status).toBe(503)
+    expect(HEAD(ask('127.0.0.1:3000')).status).toBe(503)
+    expect((await GET(ask('www.nahaber.com'))).status).toBe(200)
+    expect((await GET(ask('localhost.evil.com'))).status).toBe(200)
+    expect(exited).toBe(false)
+    end()
+    await p
+    expect(exited).toBe(true)
   })
 })

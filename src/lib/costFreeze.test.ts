@@ -65,7 +65,7 @@ describe('FINOPS cost freeze', () => {
 
   it('health stays DB-free and reports freeze', () => {
     const health = readFileSync(join(process.cwd(), 'src/app/api/health/route.ts'), 'utf8')
-    expect(health).toContain("runtime = 'edge'")
+    expect(health).toContain("runtime = 'nodejs'")
     expect(health).toContain('COST_FREEZE_ENABLED')
     expect(health).not.toContain('getDb')
     expect(health).not.toContain('getAdminFirestore')

@@ -114,6 +114,13 @@ export function failureReasonOf(resultJson: string | null | undefined): string |
   return reason === 'Haber yayında değil' ? NOT_PUBLISHED_HINT : reason
 }
 
+/** Yarıda kesilen iş: paylaşım platforma ulaşmış olabilir, körlemesine yinelenmesin. */
+export function cutOffMessage(jobId: string): string {
+  return /share_/.test(jobId)
+    ? 'Paylaşım yarıda kaldı (sunucu yenilendi); yeniden göndermeden önce hesapta yayınlanıp yayınlanmadığına bakın'
+    : 'İş yarıda kaldı (sunucu yenilendi); kalanları yeniden başlatın'
+}
+
 /** reelJobs REEL_JOB_HEARTBEAT_STALE_MS ile aynı (bu dosya tarayıcıda da çalışır). */
 const HEARTBEAT_SILENT_MS = 3 * 60 * 1000
 
@@ -136,7 +143,7 @@ export function trackedFrom(
     status: running && !stale ? 'running' : failed ? 'failed' : 'done',
     startedAt: d.startedAt,
     finishedAt: d.finishedAt ?? null,
-    error: stale ? silent ? 'İş yarıda kaldı (sunucu yenilendi); kalanları yeniden başlatın' : 'İş yanıt vermeden durdu (süre sınırı); yeniden deneyin' : failed ? (d.error ?? failureReasonOf(d.resultJson) ?? 'İş başarısız').slice(0, 200) : null,
+    error: stale ? silent ? cutOffMessage(jobId) : 'İş yanıt vermeden durdu (süre sınırı); yeniden deneyin' : failed ? (d.error ?? failureReasonOf(d.resultJson) ?? 'İş başarısız').slice(0, 200) : null,
     outputUrl: failed ? null : outputUrlOf(d.resultJson),
     progress: parseAiWriteProgress(d.progressJson),
   }

@@ -185,3 +185,42 @@ describe('FinOps reel jobs — remote runner', () => {
     expect(store.get('job_old003')).toMatchObject({ status: 'queued' })
   })
 })
+
+describe('yarıda kesilen işler', () => {
+  const run = async () => ({ result: 1 })
+  const MIN = 60_000
+
+  it('sitede çalışan iş sinyalle başlar ve sürerken açık iş sayılır', async () => {
+    const { activeWork } = await import('@/lib/jobs/drain')
+    let seen: string[] = []
+    await jobs.startReelJob({ jobId: 'share_n1_a_reels', kind: 'share', newsId: 'n1', by: 'u', run: async () => ((seen = activeWork()), { result: 1 }) })
+    expect(store.get('share_n1_a_reels')!.heartbeatAt).toBeTruthy()
+    await drain()
+    expect(seen).toContain('job:share_n1_a_reels')
+    expect(activeWork()).not.toContain('job:share_n1_a_reels')
+    expect(store.get('share_n1_a_reels')!.status).toBe('done')
+  })
+
+  it('sinyali 3 dakika kesilen paylaşım açıkça bildirilir, yeniden gönderilmez', async () => {
+    await jobs.startReelJob({ jobId: 'share_n1_a_reels', kind: 'share', newsId: 'n1', by: 'u', run })
+    afterQueue.length = 0 // sunucu öldü
+    const d = store.get('share_n1_a_reels')!
+    expect((await jobs.readReelJob('share_n1_a_reels'))!.status).toBe('running')
+    Object.assign(d, { startedAt: Date.now() - 5 * MIN, heartbeatAt: Date.now() - 4 * MIN })
+    store.set('share_n1_a_reels', d)
+    const v = (await jobs.readReelJob('share_n1_a_reels'))!
+    expect(v.status).toBe('failed')
+    expect(v.error).toContain('yarıda kaldı')
+    expect(v.error).toContain('hesapta')
+    expect(afterQueue).toHaveLength(0)
+  })
+
+  it('süren uzun iş, sinyalsiz eski kayıt ve AI yazımı yanlışlıkla kesilmiş sayılmaz', () => {
+    const now = Date.now()
+    const base = { status: 'running' as const, runner: 'vercel' as const, startedAt: now - 10 * MIN }
+    expect(jobs.isRunningJobStale({ ...base, heartbeatAt: now - 20_000 }, now)).toBe(false)
+    expect(jobs.isRunningJobStale({ ...base, heartbeatAt: null }, now)).toBe(false)
+    expect(jobs.isRunningJobStale({ ...base, heartbeatAt: now - 5 * MIN, argsJson: '{"ids":["a"]}', handler: null }, now)).toBe(false)
+    expect(jobs.isRunningJobStale({ ...base, startedAt: now - 15 * MIN, heartbeatAt: now }, now)).toBe(true)
+  })
+})
