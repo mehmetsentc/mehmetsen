@@ -119,9 +119,12 @@ export function VideoCenter() {
     }
     setView(t.kind === 'start' ? 'start' : t.kind === 'view' ? t.view : 'hub')
   }, [shell, search])
-  const openAt = (query: string) => {
+  const rememberTab = () => {
     const tab = new URLSearchParams(window.location.search).get('sekme')
     returnTo.current = tab ? `/admin/video?sekme=${tab}` : '/admin/video'
+  }
+  const openAt = (query: string) => {
+    rememberTab()
     router.push(`/admin/video?${query}`)
   }
   const home = () => (shell ? router.push('/admin/video') : setView('hub'))
@@ -162,7 +165,7 @@ export function VideoCenter() {
         <KurguHome
         onOpenEdit={(id, opts) => {
           setKurgu({ id, media: opts?.media, isNew: opts?.isNew })
-          if (opts?.isNew) returnTo.current = '/admin/video'
+          if (opts?.isNew) shell ? rememberTab() : (returnTo.current = '/admin/video')
           else if (shell) openAt(`e=${encodeURIComponent(id)}`)
           else router.replace(`/admin/video?e=${id}`)
         }}
