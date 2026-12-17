@@ -45,7 +45,7 @@ export function baseNewsId(id: string): string {
 
 export async function newsRefs(ids: string[]): Promise<Map<string, NewsRef>> {
   const out = new Map<string, NewsRef>()
-  const valid = [...new Set(ids.filter((x) => /^[A-Za-z0-9_-]{1,128}$/.test(x)))].slice(0, 200)
+  const valid = [...new Set(ids.filter((x) => /^[A-Za-z0-9_-]{1,128}$/.test(x)))].slice(0, 400)
   const uniq = [...new Set(valid.map(baseNewsId))]
   const found = new Map<string, NewsRef>()
   for (let i = 0; i < uniq.length; i += 100) {
@@ -157,9 +157,7 @@ export async function listStudioComments(opts: { accountId: string | null; filte
   const snap = await q.get()
   type Raw = { commentId?: string; accountId: string; platform?: string; author?: string | null; text?: string; createdAt?: number | null; fetchedAt?: number; status?: string; hidden?: boolean; reply?: { status: string; text: string; at: number; errorCode: string | null } | null; draft?: { text: string; source: string } | null; category?: string | null; ledgerId?: string; newsId?: string; permalink?: string | null }
   const raw = (await dropCustomerWorkspaceRows(db(), snap.docs.map((d) => ({ ...(d.data() as Raw), _id: d.id })))).filter((r) => typeof r.accountId === 'string')
-  const news = await newsRefs(raw.map((r) => r.newsId ?? ''))
   const rows: StudioComment[] = raw.map((r) => {
-    const n = news.get(r.newsId ?? '')
     return {
       id: r._id,
       accountId: r.accountId,
@@ -172,11 +170,18 @@ export async function listStudioComments(opts: { accountId: string | null; filte
       reply: r.reply ? { status: r.reply.status, text: r.reply.text, at: r.reply.at, errorCode: r.reply.errorCode ?? null } : null,
       draft: r.draft ? { text: r.draft.text, source: r.draft.source } : null,
       category: r.category ?? null,
-      post: { ledgerId: r.ledgerId ?? '', newsId: r.newsId ?? '', title: n?.title ?? null, imageUrl: n?.imageUrl ?? null, newsUrl: n?.url ?? null, permalink: r.permalink ?? null },
+      post: { ledgerId: r.ledgerId ?? '', newsId: r.newsId ?? '', title: null, imageUrl: null, newsUrl: null, permalink: r.permalink ?? null },
     }
   })
   const shown = rows.filter((c) => commentMatches(c, opts.filter)).sort((a, b) => (b.at ?? 0) - (a.at ?? 0))
-  return { items: shown.slice(0, opts.limit), truncated: shown.length > opts.limit || snap.size >= (opts.accountId ? 600 : 1500) }
+  // Başlık yalnız gösterilecek sayfa için okunur (sınırın dışında kalan haber «okunamadı» görünmesin).
+  const page = shown.slice(0, opts.limit)
+  const news = await newsRefs(page.map((c) => c.post.newsId))
+  for (const c of page) {
+    const n = news.get(c.post.newsId)
+    if (n) c.post = { ...c.post, title: n.title, imageUrl: n.imageUrl, newsUrl: n.url }
+  }
+  return { items: page, truncated: shown.length > opts.limit || snap.size >= (opts.accountId ? 600 : 1500) }
 }
 
 // ── NaHaber publish ledger for one account (posts library) ───────────────────
