@@ -11,6 +11,8 @@ import { cn } from '@/lib/utils'
 import { VOICE_CATALOG, VOICE_MOODS, voiceProvider, type AvatarLook, type VoiceEntry, type VoiceMood } from '@/lib/reels/voiceCatalog'
 import { RATE_PRESETS } from '@/lib/reels/voiceRules'
 import { reelsCall } from '@/components/admin/social/reelsApi'
+import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
+import { VoiceView, type VoiceRow } from '@/components/media-studio/views/kurgu/VoiceView'
 
 /** Çizilmiş özgün sunucu avatarı (SVG) */
 export function VoiceAvatar({ look, size = 44, className }: { look: AvatarLook; size?: number; className?: string }) {
@@ -84,6 +86,7 @@ export function VoiceGallery({
   /** Onaylı klon sesleri de göster (seçilince değer `clone:<id>` olur; üretimi GPU'da, ücretli) */
   withClones?: boolean
 }) {
+  const shell = useStudioShell().active
   const [clones, setClones] = useState<CloneVoice[]>([])
   useEffect(() => {
     if (!withClones) return
@@ -171,6 +174,18 @@ export function VoiceGallery({
       onDefaultSaved?.(voice)
       setMsg('Varsayılan ses kaydedildi (bütün haber videoları; kategori sesi atanmış kategoriler hariç)')
     } else setMsg(r.error)
+  }
+
+  if (shell) {
+    const sex = (g: string) => (g === 'kadin' ? 'Kadın' : 'Erkek')
+    const rows: VoiceRow[] = [
+      ...cloneList.map((c) => ({ key: CLONE_PREFIX + c.id, name: c.name, meta: `${sex(c.gender)} · Sahibi: ${c.owner}`, clone: true, paid: true, onListen: () => listenClone(c) })),
+      ...list.map((v) => {
+        const pr = voiceProvider(v.voice)
+        return { key: v.voice, name: v.name, meta: `${sex(v.gender)} · ${pr.provider} ${pr.quality}`, traits: v.traits, paid: pr.paid, isDefault: defaultVoice === v.voice, onListen: () => void listen(v), onDefault: onDefaultSaved && defaultVoice !== v.voice ? () => void makeDefault(v.voice) : undefined }
+      }),
+    ]
+    return <VoiceView value={value} onSelect={onSelect} rows={rows} playing={playing} loading={!audio.current} q={q} setQ={setQ} mood={mood} setMood={setMood} moods={VOICE_FILTERS} showStd={showStd} setShowStd={setShowStd} saving={saving} msg={msg} />
   }
 
   return (

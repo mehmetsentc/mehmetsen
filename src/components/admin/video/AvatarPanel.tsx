@@ -15,6 +15,8 @@ import { cn } from '@/lib/utils'
 import { auth } from '@/lib/firebase/auth'
 import { reelsCall } from '@/components/admin/social/reelsApi'
 import { StudioSide } from './StudioSide'
+import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
+import { AvatarView } from '@/components/media-studio/views/kurgu/AvatarView'
 import { CHARACTER_ROLE_LABEL, CHARACTER_ROLES, type CharacterRole, type VideoCharacter } from '@/lib/characters/characterModel'
 
 type Preset = { id: string; name: string; look: string; gender: string; url: string }
@@ -34,6 +36,7 @@ const GROUPS: Array<[Group | 'tumu', string]> = [
 const inputCls = 'w-full rounded-md border border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] px-2 py-1.5 text-[12px] outline-none focus:border-cyan-400'
 
 export function AvatarPanel() {
+  const shell = useStudioShell().active
   const [presets, setPresets] = useState<Preset[] | null>(null)
   const [chars, setChars] = useState<VideoCharacter[]>([])
   const [uid, setUid] = useState<string | null>(null)
@@ -116,6 +119,9 @@ export function AvatarPanel() {
     setPhoto(null)
     setGroup('benim')
   }
+
+  if (shell)
+    return <AvatarView groups={GROUPS} group={group} setGroup={setGroup} counts={counts} items={shown} loading={presets === null} mode={mode} setMode={setMode} name={name} setName={setName} desc={desc} setDesc={setDesc} role={role} setRole={setRole} photo={photo} busy={busy} fileRef={fileRef} upload={(f) => void upload(f)} create={() => void create()} />
 
   return (
     <StudioSide label="Avatar grupları" items={GROUPS.map(([g, l]) => ({ id: g, label: l, count: counts.get(g) ?? 0 }))} value={group} onChange={setGroup}>

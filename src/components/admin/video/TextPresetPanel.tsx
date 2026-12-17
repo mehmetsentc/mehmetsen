@@ -64,7 +64,7 @@ export function PresetTextCanvas({ spec, text, size, maxW, color, className, sty
 }
 
 /** Küçük resim: şablonu kutuya sığacak boyda çizer */
-function PresetThumb({ p, fontsReady }: { p: TextPreset; fontsReady: boolean }) {
+export function PresetThumb({ p, fontsReady }: { p: TextPreset; fontsReady: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const cv = ref.current

@@ -8,7 +8,7 @@
  * Tarayıcı yaklaşık önizleme yapar; «Dışa aktar» sunucuda tek MP4 üretir (kapanış dahil).
  * Paylaşım yalnız kullanıcı bir hesap için «Paylaş»a basınca; habere uygulama yalnız «Habere uygula» ile.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent, type ReactNode, type SyntheticEvent } from 'react'
 import {
   AlertTriangle,
   ArrowLeft,
@@ -101,16 +101,19 @@ import { StickerCanvas, StickerPanel } from './StickerPanel'
 import { cloneIdOf, VOICE_FILTERS, VoiceGallery, type VoiceFilter } from './VoiceGallery'
 import { StudioSide } from './StudioSide'
 import { AvatarPanel } from './AvatarPanel'
-import { TemplateGallerySection } from './TemplateGallerySection'
+import { TemplateGallerySection, reelsLinkFor } from './TemplateGallerySection'
 import { sticker as stickerOf, type Sticker } from '@/lib/edit/stickers'
 import { presetPrimary, textPreset, type TextPreset } from '@/lib/edit/textPresets'
+import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
+import { CanvasStage, type CanvasOptions } from '@/components/media-studio/views/kurgu/Canvas'
+import { CropView, ExportView, ShareView, type CropPreset } from '@/components/media-studio/views/kurgu/Dialogs'
+import { KurguEditorV2 } from '@/components/media-studio/views/kurgu/KurguEditorV2'
+import { AudioPanel, MediaPanel, NewsView } from '@/components/media-studio/views/kurgu/Panels'
+import { CSS_FILTER, RATIO, fmt, textLook, withEffect, type ClonePending, type Draft, type NewsHit, type Sel, type ShareAccount, type ShareRow, type TL } from '@/components/media-studio/views/kurgu/shared'
 
 export const KURGU_API = '/api/admin/video/projects'
 
-type Draft = Pick<EditProject, 'title' | 'caption' | 'aspect' | 'clips' | 'texts' | 'audio' | 'closing'>
-type Sel = { kind: 'clip' | 'text' | 'audio'; id: string } | null
 type Tool = 'media' | 'audio' | 'text' | 'sticker' | 'effect' | 'transition' | 'filter' | 'adjust' | 'template' | 'avatar' | 'ai'
-type NewsHit = { newsId: string; title: string; imageUrl: string | null; hasVideo: boolean }
 
 const TOOLS: Array<[Tool, string, typeof Film]> = [
   ['media', 'Medya', Film],
@@ -125,22 +128,7 @@ const TOOLS: Array<[Tool, string, typeof Film]> = [
   ['avatar', 'YZ avatar', UserRound],
   ['ai', 'AI video', Sparkles],
 ]
-const RATIO: Record<Exclude<Aspect, 'original'>, number> = { '9:16': 9 / 16, '16:9': 16 / 9, '1:1': 1, '4:5': 4 / 5, '4:3': 4 / 3 }
-const CSS_FILTER: Record<FilterPreset, string> = {
-  none: '',
-  canli: 'saturate(1.35) contrast(1.08)',
-  sicak: 'sepia(0.25) saturate(1.2)',
-  soguk: 'hue-rotate(-12deg) saturate(0.9) brightness(1.03)',
-  siyahbeyaz: 'grayscale(1)',
-  sinema: 'contrast(1.15) saturate(0.85) brightness(0.95)',
-  solgun: 'saturate(0.6) brightness(1.06) contrast(0.9)',
-}
 
-const fmt = (ms: number) => {
-  const s = Math.max(0, ms) / 1000
-  const m = Math.floor(s / 60)
-  return `${String(m).padStart(2, '0')}:${(s - m * 60).toFixed(1).padStart(4, '0')}`
-}
 const draftOf = (p: EditProject): Draft => ({ title: p.title, caption: p.caption, aspect: p.aspect, clips: p.clips, texts: p.texts, audio: p.audio, closing: p.closing })
 
 /** Kaydedilmemiş alanlar (yalnız değişenler gönderilir). */
@@ -211,6 +199,7 @@ function ToolBtn(props: { title: string; onClick: () => void; disabled?: boolean
 // ── editor ───────────────────────────────────────────────────────────────────
 
 export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated }: { projectId: string; onExit: () => void; initialMedia?: 'device' | 'library'; isNew?: NewEditDraft; onCreated?: () => void }) {
+  const shell = useStudioShell().active
   const [p, setP] = useState<EditProject | null>(null)
   const [d, setDraft] = useState<Draft | null>(null)
   const [past, setPast] = useState<Draft[]>([])
@@ -276,8 +265,11 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
     }
   }, [projectId, load])
 
+  /** Aynı alana art arda gelen değişiklikler (kaydırıcı, yazı, sürükleme) tek geri alma adımıdır. */
+  const streak = useRef<{ key: string; at: number } | null>(null)
   /** Change the draft (pushes undo history). */
   const change = useCallback((fn: (x: Draft) => Draft) => {
+    streak.current = null
     const cur = dRef.current
     if (!cur) return
     const next = fn(cur)
@@ -296,7 +288,14 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
     setPast((h) => [...h.slice(-79), prev])
     setFuture([])
   }, [])
+  const edit = useCallback((key: string, fn: (x: Draft) => Draft) => {
+    const last = streak.current
+    if (key && last?.key === key && Date.now() - last.at < 700 && dRef.current) live(fn(dRef.current))
+    else change(fn)
+    streak.current = key ? { key, at: Date.now() } : null
+  }, [change, live])
   const undo = () => {
+    streak.current = null
     if (!d || !past.length) return
     setFuture((f) => [d, ...f])
     dRef.current = past[past.length - 1]!
@@ -304,6 +303,7 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
     setPast((h) => h.slice(0, -1))
   }
   const redo = () => {
+    streak.current = null
     if (!d || !future.length) return
     setPast((h) => [...h, d])
     dRef.current = future[0]!
@@ -350,7 +350,12 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
     const onKey = (e: KeyboardEvent) => {
       if (!p || !d) return
       const el = e.target as HTMLElement | null
-      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return
+      if (shell) {
+        if (el?.closest('[role=separator]') || document.querySelector('[role=dialog][aria-modal=true]:not([data-kurgu-v2])')) return
+        // klavyeyle odaklanmış düğmede Boşluk düğmeyi çalıştırır
+        if (e.code === 'Space' && el?.matches('button:focus-visible,a:focus-visible')) return
+      }
+      if (el && !(shell && el instanceof HTMLInputElement && el.type === 'range') && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return
       if (e.code === 'Space') {
         e.preventDefault()
         setPlaying((x) => !x)
@@ -382,7 +387,7 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
   const updClip = (id: string, patchC: Partial<VideoClip>) => change((x) => ({ ...x, clips: x.clips.map((c) => (c.id === id ? { ...c, ...patchC } : c)) }))
   const updText = (id: string, patchT: Partial<TextItem>) => change((x) => ({ ...x, texts: x.texts.map((c) => (c.id === id ? { ...c, ...patchT } : c)) }))
   const updAudio = (id: string, patchA: Partial<AudioItem>) => change((x) => ({ ...x, audio: x.audio.map((c) => (c.id === id ? { ...c, ...patchA } : c)) }))
-  const addClip = (a: EditAsset) => {
+  const addClip = (a: EditAsset, at?: number) => {
     if (a.kind === 'audio') return
     const c = defaultClip(a)
     if (total + clipMs(c) > MAX_TOTAL_MS) {
@@ -391,7 +396,7 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
       c.outMs = a.kind === 'image' ? Math.min(IMAGE_DEFAULT_MS, room) : Math.min(c.outMs, room)
       toast('3 dakika sınırı için klip kısaltıldı')
     }
-    change((x) => ({ ...x, clips: [...x.clips, c] }))
+    change((x) => ({ ...x, clips: at === undefined ? [...x.clips, c] : [...x.clips.slice(0, at), c, ...x.clips.slice(at)] }))
     setSel({ kind: 'clip', id: c.id })
   }
   const split = () => {
@@ -507,7 +512,86 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
     return r.data.project
   }
 
+  const goTo = async (href: string) => {
+    if (await saver.flush()) window.location.assign(href)
+    else setLeaving(true)
+  }
   const fresh = p.render.status === 'ready' && p.render.key === renderKeyFor({ ...p, ...d }) && !!p.render.outputUrl
+
+  const notice = {
+    onRetry: () => void saver.flush(),
+    onKeepMine: () => void saver.keepMine().then((ok) => (ok ? loadOther(true) : undefined)),
+    onLoadOther: () => void loadOther(),
+    onLeave: () => (saver.close(true), exitRef.current()),
+  }
+  const dialogs = (
+    <>
+      {cropFor ? (
+        <CropDialog
+          clip={d.clips.find((c) => c.id === cropFor) ?? null}
+          asset={(() => {
+            const c = d.clips.find((x) => x.id === cropFor)
+            return c ? assets.get(c.assetId) ?? null : null
+          })()}
+          onClose={() => setCropFor(null)}
+          onApply={(crop, rotate) => {
+            updClip(cropFor, { crop, rotate })
+            setCropFor(null)
+          }}
+        />
+      ) : null}
+      {exportOpen ? <ExportDialog p={p} d={d} fresh={fresh} flush={() => saver.ensure()} setP={setP} onClose={() => setExportOpen(false)} /> : null}
+    </>
+  )
+
+  if (shell)
+    return (
+      <KurguEditorV2
+        p={p}
+        d={d}
+        assets={assets}
+        tl={tl}
+        total={total}
+        hold={voiceHoldMs(total, d.audio, p.assets)}
+        t={t}
+        setT={setT}
+        playing={playing}
+        setPlaying={setPlaying}
+        sel={sel}
+        setSel={setSel}
+        targetClip={targetClip}
+        save={save}
+        leaving={leaving}
+        onLeave={() => void leave()}
+        notice={notice}
+        undo={undo}
+        redo={redo}
+        canUndo={past.length > 0}
+        canRedo={future.length > 0}
+        change={change}
+        edit={edit}
+        live={live}
+        pushHistory={pushHistory}
+        split={split}
+        trimTo={trimTo}
+        removeSel={removeSel}
+        duplicate={duplicate}
+        addClip={addClip}
+        addText={addText}
+        pickPreset={pickPreset}
+        pickSticker={pickSticker}
+        addMusic={addMusic}
+        crop={setCropFor}
+        openExport={() => setExportOpen(true)}
+        goTo={(href) => void goTo(href)}
+        templateLink={reelsLinkFor}
+        player={(v2) => <Player v2={v2} d={d} assets={assets} tl={tl} t={t} setT={setT} playing={playing} setPlaying={setPlaying} sel={sel} onSelectText={(id) => setSel({ kind: 'text', id })} onMoveText={(id, x, y) => edit(`${id}:yer`, (dr) => ({ ...dr, texts: dr.texts.map((c) => (c.id === id ? { ...c, x, y } : c)) }))} />}
+        mediaPanel={<MediaTool p={p} onAdd={addClip} serverAction={serverAction} initial={initialMedia} />}
+        audioPanel={<AudioTool projectId={p.id} ensure={() => saver.ensure()} d={d} onMusic={addMusic} t={t} serverAction={serverAction} onPick={(id) => setSel({ kind: 'audio', id })} />}
+        avatarPanel={<AvatarPanel />}
+        dialogs={dialogs}
+      />
+    )
 
   return (
     <div className="fixed inset-0 z-[70] flex flex-col bg-[rgb(var(--color-surface))] text-[rgb(var(--color-text))] dark:bg-[rgb(var(--color-bg))]" role="dialog" aria-label="Video düzenleyici">
@@ -532,10 +616,7 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
       <DraftNotice
         state={save}
         leaving={leaving}
-        onRetry={() => void saver.flush()}
-        onKeepMine={() => void saver.keepMine().then((ok) => (ok ? loadOther(true) : undefined))}
-        onLoadOther={() => void loadOther()}
-        onLeave={() => (saver.close(true), exitRef.current())}
+        {...notice}
       />
 
       {/* top area */}
@@ -680,30 +761,14 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
         ))}
       </nav>
 
-      {cropFor ? (
-        <CropDialog
-          clip={d.clips.find((c) => c.id === cropFor) ?? null}
-          asset={(() => {
-            const c = d.clips.find((x) => x.id === cropFor)
-            return c ? assets.get(c.assetId) ?? null : null
-          })()}
-          onClose={() => setCropFor(null)}
-          onApply={(crop, rotate) => {
-            updClip(cropFor, { crop, rotate })
-            setCropFor(null)
-          }}
-        />
-      ) : null}
-      {exportOpen ? <ExportDialog p={p} d={d} fresh={fresh} flush={() => saver.ensure()} setP={setP} onClose={() => setExportOpen(false)} /> : null}
+      {dialogs}
     </div>
   )
 }
 
 // ── player ───────────────────────────────────────────────────────────────────
 
-type TL = ReturnType<typeof timeline>
-
-function Player(props: { d: Draft; assets: Map<string, EditAsset>; tl: TL; t: number; setT: (n: number) => void; playing: boolean; setPlaying: (b: boolean) => void; sel: Sel; onSelectText: (id: string) => void; onMoveText: (id: string, x: number, y: number) => void }) {
+function Player(props: { v2?: CanvasOptions; d: Draft; assets: Map<string, EditAsset>; tl: TL; t: number; setT: (n: number) => void; playing: boolean; setPlaying: (b: boolean) => void; sel: Sel; onSelectText: (id: string) => void; onMoveText: (id: string, x: number, y: number) => void }) {
   const { d, assets, tl, t } = props
   // seslendirme kliplerden uzunsa önizleme de son karede ses bitene kadar sürer (dışa aktarmayla aynı)
   const playEnd = tl.total + voiceHoldMs(tl.total, d.audio, [...assets.values()])
@@ -730,7 +795,8 @@ function Player(props: { d: Draft; assets: Map<string, EditAsset>; tl: TL; t: nu
   }, [])
 
   const ratio = d.aspect === 'original' ? (natural && firstVideo ? natural.w / natural.h : 9 / 16) : RATIO[d.aspect]
-  const pad = 24
+  const pad = props.v2 ? 32 : 24
+  const previewVol = props.v2?.volume ?? 1
   const fw = Math.max(40, Math.min(box.w - pad, (box.h - pad) * ratio))
   const fh = fw / ratio
 
@@ -741,7 +807,7 @@ function Player(props: { d: Draft; assets: Map<string, EditAsset>; tl: TL; t: nu
     const v = vidRef.current
     if (!v || !clip || asset?.kind !== 'video') return
     v.playbackRate = clip.speed
-    v.volume = Math.min(1, clip.mute ? 0 : clip.volume)
+    v.volume = Math.min(1, clip.mute ? 0 : clip.volume) * previewVol
     v.muted = clip.mute || clip.volume === 0
     if (!props.playing || holding) {
       if (!holding && Math.abs(v.currentTime - srcSec) > 0.05) v.currentTime = srcSec
@@ -751,7 +817,7 @@ function Player(props: { d: Draft; assets: Map<string, EditAsset>; tl: TL; t: nu
       void v.play().catch(() => undefined)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clip?.id, asset?.url, props.playing, props.playing ? 0 : srcSec, clip?.speed, clip?.volume, clip?.mute, holding])
+  }, [clip?.id, asset?.url, props.playing, props.playing ? 0 : srcSec, clip?.speed, clip?.volume, clip?.mute, holding, previewVol])
 
   // clock
   const tRef = useRef(t)
@@ -803,7 +869,7 @@ function Player(props: { d: Draft; assets: Map<string, EditAsset>; tl: TL; t: nu
       }
       const end = a.endMs ?? Number.POSITIVE_INFINITY
       const inside = t >= a.startMs && t < end
-      el.volume = Math.min(1, a.volume)
+      el.volume = Math.min(1, a.volume) * previewVol
       if (props.playing && inside) {
         const want = (t - a.startMs) / 1000
         if (el.paused) {
@@ -818,7 +884,7 @@ function Player(props: { d: Draft; assets: Map<string, EditAsset>; tl: TL; t: nu
         voiceRefs.current.delete(id)
       }
     })
-  }, [t, props.playing, d.audio, assets])
+  }, [t, props.playing, d.audio, assets, previewVol])
   useEffect(() => {
     const m = voiceRefs.current
     return () => m.forEach((el) => el.pause())
@@ -857,6 +923,12 @@ function Player(props: { d: Draft; assets: Map<string, EditAsset>; tl: TL; t: nu
     window.addEventListener('pointerup', up)
   }
 
+  const onMeta = (e: SyntheticEvent<HTMLVideoElement>) => {
+    if (asset?.id === firstVideo?.id) setNatural({ w: e.currentTarget.videoWidth, h: e.currentTarget.videoHeight })
+    e.currentTarget.currentTime = srcSec
+  }
+  if (props.v2) return <CanvasStage o={props.v2} boxRef={boxRef} vidRef={vidRef} w={fw} h={fh} clip={clip} asset={asset} mediaStyle={mediaStyle} fitCls={fitCls} texts={visibleTexts} sel={props.sel} fontsReady={fontsReady} onMeta={onMeta} onMoveText={props.onMoveText} />
+
   return (
     <div ref={boxRef} className="relative flex min-h-0 flex-1 items-center justify-center bg-[rgb(var(--color-bg))]">
       {!d.clips.length ? (
@@ -883,10 +955,7 @@ function Player(props: { d: Draft; assets: Map<string, EditAsset>; tl: TL; t: nu
                 src={asset.url}
                 playsInline
                 preload="auto"
-                onLoadedMetadata={(e) => {
-                  if (asset.id === firstVideo?.id) setNatural({ w: e.currentTarget.videoWidth, h: e.currentTarget.videoHeight })
-                  e.currentTarget.currentTime = srcSec
-                }}
+                onLoadedMetadata={onMeta}
                 className={cn('absolute inset-0 h-full w-full', fitCls)}
                 style={mediaStyle}
               />
@@ -936,29 +1005,6 @@ function Player(props: { d: Draft; assets: Map<string, EditAsset>; tl: TL; t: nu
       )}
     </div>
   )
-}
-
-/** klibin efektini koyar ya da kaldırır (alan boş kalmaz) */
-function withEffect(c: VideoClip, id: string | null): VideoClip {
-  if (id) return { ...c, effect: id }
-  const { effect: _drop, ...rest } = c
-  void _drop
-  return rest
-}
-
-function textLook(x: Pick<TextItem, 'style' | 'color'>): CSSProperties {
-  switch (x.style) {
-    case 'baslik':
-      return { color: x.color, fontWeight: 900, textShadow: '0 3px 12px rgba(0,0,0,.8)' }
-    case 'altbant':
-      return { color: x.color, fontWeight: 800, background: '#D90F1C', padding: '0.25em 0.6em', borderRadius: 6 }
-    case 'etiket':
-      return { color: '#111', fontWeight: 800, background: '#FFD400', padding: '0.2em 0.55em', borderRadius: 6 }
-    case 'sade':
-      return { color: x.color, fontWeight: 600, textShadow: '0 2px 6px rgba(0,0,0,.6)' }
-    default:
-      return { color: x.color, fontWeight: 700, background: 'rgba(0,0,0,.62)', padding: '0.2em 0.5em', borderRadius: 8 }
-  }
 }
 
 function AspectMenu({ value, onChange }: { value: Aspect; onChange: (a: Aspect) => void }) {
@@ -1206,6 +1252,7 @@ function Block(props: { left: number; w: number; on: boolean; cls: string; onSel
 // ── left tools ───────────────────────────────────────────────────────────────
 
 function MediaTool({ p, onAdd, serverAction, initial }: { p: EditProject; onAdd: (a: EditAsset) => void; serverAction: (path: string, body: Record<string, unknown>) => Promise<EditProject | null>; initial?: 'device' | 'library' }) {
+  const shell = useStudioShell().active
   const [sub, setSub] = useState<'project' | 'device' | 'library' | 'news'>(initial ?? (p.assets.length ? 'project' : 'device'))
   const [uploads, setUploads] = useState<Record<string, number>>({})
   const fileRef = useRef<HTMLInputElement>(null)
@@ -1246,6 +1293,37 @@ function MediaTool({ p, onAdd, serverAction, initial }: { p: EditProject; onAdd:
       }
     }
   }
+
+  const addLibrary = async (videoItemId: string) => {
+    const before = new Set(p.assets.map((a) => a.id))
+    const next = await serverAction('assets', { action: 'add', kind: 'library', videoItemId })
+    const added = next?.assets.find((a) => !before.has(a.id))
+    if (added) onAdd(added)
+  }
+  const addNews = async (newsId: string): Promise<number> => {
+    const before = new Set(p.assets.map((a) => a.id))
+    const next = await serverAction('assets', { action: 'add', kind: 'news', newsId })
+    return next ? next.assets.filter((a) => !before.has(a.id)).length : 0
+  }
+  if (shell)
+    return (
+      <MediaPanel
+        p={p}
+        visual={visual}
+        sub={sub}
+        setSub={setSub}
+        uploads={uploads}
+        upload={upload}
+        onAdd={onAdd}
+        addLibrary={addLibrary}
+        news={<NewsMedia onPick={async (newsId) => {
+          const n = await addNews(newsId)
+          if (!n) return
+          toast.success(`${n} medya projeye eklendi`)
+          setSub('project')
+        }} />}
+      />
+    )
 
   return (
     <StudioSide items={[{ id: 'project' as const, label: 'Projede' }, { id: 'device' as const, label: 'Cihazdan' }, { id: 'library' as const, label: 'Video kütüphanesi' }, { id: 'news' as const, label: 'Haberden' }]} value={sub} onChange={setSub}>
@@ -1295,19 +1373,13 @@ function MediaTool({ p, onAdd, serverAction, initial }: { p: EditProject; onAdd:
           <ReelsVideoPicker
             value={null}
             onChange={async (v) => {
-              if (!v) return
-              const before = new Set(p.assets.map((a) => a.id))
-              const next = await serverAction('assets', { action: 'add', kind: 'library', videoItemId: v.id })
-              const added = next?.assets.find((a) => !before.has(a.id))
-              if (added) onAdd(added)
+              if (v) await addLibrary(v.id)
             }}
           />
         </div>
       ) : null}
       {sub === 'news' ? <NewsMedia onPick={async (newsId) => {
-        const before = new Set(p.assets.map((a) => a.id))
-        const next = await serverAction('assets', { action: 'add', kind: 'news', newsId })
-        const n = next ? next.assets.filter((a) => !before.has(a.id)).length : 0
+        const n = await addNews(newsId)
         if (n) toast.success(`${n} medya eklendi — «Projede» sekmesinden zaman çizelgesine ekleyin`)
       }} /> : null}
     </StudioSide>
@@ -1315,6 +1387,7 @@ function MediaTool({ p, onAdd, serverAction, initial }: { p: EditProject; onAdd:
 }
 
 function NewsMedia({ onPick }: { onPick: (newsId: string) => Promise<void> }) {
+  const shell = useStudioShell().active
   const [q, setQ] = useState('')
   const [items, setItems] = useState<NewsHit[] | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
@@ -1326,12 +1399,14 @@ function NewsMedia({ onPick }: { onPick: (newsId: string) => Promise<void> }) {
     const timer = setTimeout(() => void search(q.trim()), 350)
     return () => clearTimeout(timer)
   }, [q, search])
+  const pick = async (id: string) => (setBusy(id), await onPick(id), setBusy(null))
+  if (shell) return <NewsView q={q} setQ={setQ} items={items} busy={busy} pick={(id) => void pick(id)} />
   return (
     <div className="flex flex-col gap-2 p-2">
       <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Haber ara" aria-label="Haber ara" className={inputCls} />
       {items === null ? <p className="text-[12px] text-[rgb(var(--color-muted))]">Yükleniyor…</p> : null}
       {items?.map((n) => (
-        <button key={n.newsId} type="button" disabled={!!busy} onClick={async () => (setBusy(n.newsId), await onPick(n.newsId), setBusy(null))} className="flex items-center gap-2 rounded-md border border-[rgb(var(--color-border))] p-1.5 text-left hover:border-cyan-400 disabled:opacity-50">
+        <button key={n.newsId} type="button" disabled={!!busy} onClick={() => void pick(n.newsId)} className="flex items-center gap-2 rounded-md border border-[rgb(var(--color-border))] p-1.5 text-left hover:border-cyan-400 disabled:opacity-50">
           {n.imageUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={n.imageUrl} alt="" className="h-10 w-16 shrink-0 rounded object-cover" />
@@ -1346,9 +1421,8 @@ function NewsMedia({ onPick }: { onPick: (newsId: string) => Promise<void> }) {
   )
 }
 
-type ClonePending = { jobId: string; text: string; startMs: number; status: string; progress: number; message: string | null; error: string | null; fix: string | null }
-
 function AudioTool({ projectId, ensure, d, onMusic, t, serverAction, onPick }: { projectId: string; ensure: () => Promise<boolean>; d: Draft; onMusic: (m: MusicPreset) => void; t: number; serverAction: (path: string, body: Record<string, unknown>) => Promise<EditProject | null>; onPick: (id: string) => void }) {
+  const shell = useStudioShell().active
   const [sub, setSub] = useState<'music' | VoiceFilter>('music')
   const [text, setText] = useState('')
   const [voice, setVoice] = useState('tr-TR-Wavenet-A')
@@ -1431,6 +1505,39 @@ function AudioTool({ projectId, ensure, d, onMusic, t, serverAction, onPick }: {
     setPending((ps) => [...ps, { jobId: r.data.jobId, text: text.trim(), startMs: Math.round(t), status: 'sirada', progress: 0, message: null, error: null, fix: null }])
     setText('')
   }
+  const addVoice = async () => {
+    setBusy(true)
+    const before = new Set(d.audio.map((a) => a.id))
+    const next = await serverAction('voice', { text: text.trim(), voice, rate, startMs: Math.round(t) })
+    setBusy(false)
+    const added = next?.audio.find((a) => !before.has(a.id))
+    if (added) {
+      setText('')
+      onPick(added.id)
+      toast.success('Seslendirme ses izine eklendi')
+    }
+  }
+  if (shell)
+    return (
+      <AudioPanel
+        tab={sub === 'music' ? 'music' : 'voice'}
+        setTab={(v) => setSub(v === 'music' ? 'music' : 'tumu')}
+        music={current?.music ?? null}
+        onMusic={onMusic}
+        text={text}
+        setText={setText}
+        rate={rate}
+        setRate={setRate}
+        pending={pending}
+        dropPending={(id) => setPending((ps) => ps.filter((x) => x.jobId !== id))}
+        isClone={!!cloneId}
+        busy={busy}
+        t={t}
+        onVoice={() => void addVoice()}
+        onClone={() => void startClone()}
+        voices={<VoiceGallery value={voice} onSelect={setVoice} defaultVoice={defVoice} onDefaultSaved={setDefVoice} rate={rate} compact withClones />}
+      />
+    )
   return (
     <StudioSide items={[{ id: 'music' as const, label: 'Müzik' }, ...VOICE_FILTERS.map((f) => ({ id: f.id, label: f.id === 'tumu' ? 'Seslendirme · tüm sesler' : f.label }))]} value={sub} onChange={setSub}>
       {sub === 'music' ? (
@@ -1497,18 +1604,7 @@ function AudioTool({ projectId, ensure, d, onMusic, t, serverAction, onPick }: {
           <button
             type="button"
             disabled={busy || text.trim().length < 3}
-            onClick={async () => {
-              setBusy(true)
-              const before = new Set(d.audio.map((a) => a.id))
-              const next = await serverAction('voice', { text: text.trim(), voice, rate, startMs: Math.round(t) })
-              setBusy(false)
-              const added = next?.audio.find((a) => !before.has(a.id))
-              if (added) {
-                setText('')
-                onPick(added.id)
-                toast.success('Seslendirme ses izine eklendi')
-              }
-            }}
+            onClick={() => void addVoice()}
             className="flex items-center justify-center gap-2 rounded-md bg-cyan-500 py-2 text-[13px] font-bold text-black disabled:opacity-40"
           >
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mic className="h-4 w-4" />} Seslendir ve ekle
@@ -1910,14 +2006,22 @@ function ProjectInspector({ p, d, total, change }: { p: EditProject; d: Draft; t
 // ── crop dialog ──────────────────────────────────────────────────────────────
 
 function CropDialog({ clip, asset, onClose, onApply }: { clip: VideoClip | null; asset: EditAsset | null; onClose: () => void; onApply: (crop: Crop | null, rotate: number) => void }) {
+  const shell = useStudioShell().active
   const [crop, setCrop] = useState<Crop>(clip?.crop ?? { x: 0, y: 0, w: 1, h: 1 })
   const [rotate, setRotate] = useState(clip?.rotate ?? 0)
   const [nat, setNat] = useState<{ w: number; h: number } | null>(null)
-  const [preset, setPreset] = useState<'free' | '9:16' | '1:1' | '16:9' | '4:5'>('free')
+  const [preset, setPreset] = useState<CropPreset>('free')
   const imgRef = useRef<HTMLDivElement>(null)
   if (!clip || !asset) return null
   const srcRatio = nat ? nat.w / nat.h : 16 / 9
-  const box = { w: srcRatio >= 1 ? 640 : 380 * srcRatio, h: srcRatio >= 1 ? 640 / srcRatio : 380 }
+  const turn = (rotate * Math.PI) / 180
+  const fitV2 = () => {
+    const c = Math.abs(Math.cos(turn))
+    const sn = Math.abs(Math.sin(turn))
+    const h = Math.min((Math.min(720, window.innerWidth - 16) - 64) / (srcRatio * c + sn), Math.max(140, window.innerHeight - 340) / (srcRatio * sn + c))
+    return { w: h * srcRatio, h }
+  }
+  const box = shell ? fitV2() : { w: srcRatio >= 1 ? 640 : 380 * srcRatio, h: srcRatio >= 1 ? 640 / srcRatio : 380 }
   const clamp = (c: Crop): Crop => {
     const w = Math.min(1, Math.max(0.05, c.w))
     const h = Math.min(1, Math.max(0.05, c.h))
@@ -1940,8 +2044,11 @@ function CropDialog({ clip, asset, onClose, onApply }: { clip: VideoClip | null;
     const c0 = crop
     const lock = preset !== 'free' ? c0.w / c0.h : null
     const move = (ev: PointerEvent) => {
-      const dx = (ev.clientX - x0) / rect.width
-      const dy = (ev.clientY - y0) / rect.height
+      const mx = ev.clientX - x0
+      const my = ev.clientY - y0
+      // V2: görüntü döndürülmüşse hareket görüntünün kendi eksenine çevrilir
+      const dx = shell ? (mx * Math.cos(turn) + my * Math.sin(turn)) / box.w : mx / rect.width
+      const dy = shell ? (my * Math.cos(turn) - mx * Math.sin(turn)) / box.h : my / rect.height
       if (mode === 'move') return setCrop(clamp({ ...c0, x: c0.x + dx, y: c0.y + dy }))
       let { x, y, w, h } = c0
       if (mode.includes('w')) (x = c0.x + dx), (w = c0.w - dx)
@@ -1960,6 +2067,9 @@ function CropDialog({ clip, asset, onClose, onApply }: { clip: VideoClip | null;
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
   }
+  const reset = () => (setCrop({ x: 0, y: 0, w: 1, h: 1 }), setRotate(0), setPreset('free'))
+  const apply = () => onApply(crop.x === 0 && crop.y === 0 && crop.w >= 0.999 && crop.h >= 0.999 ? null : crop, rotate)
+  if (shell) return <CropView asset={asset} clip={clip} crop={crop} rotate={rotate} setRotate={setRotate} box={box} imgRef={imgRef} onNat={(w, h) => setNat({ w, h })} preset={preset} applyPreset={applyPreset} drag={dragCrop} onReset={reset} onApply={apply} onClose={onClose} />
   const handle = 'absolute h-3.5 w-3.5 rounded-sm border-2 border-white bg-cyan-400'
   return (
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-4" role="dialog" aria-label="Kırp">
@@ -2008,10 +2118,10 @@ function CropDialog({ clip, asset, onClose, onApply }: { clip: VideoClip | null;
             </button>
           ))}
           <div className="ml-auto flex gap-2">
-            <button type="button" onClick={() => (setCrop({ x: 0, y: 0, w: 1, h: 1 }), setRotate(0), setPreset('free'))} className="rounded-md border border-[rgb(var(--color-border))] px-3 py-1.5 text-[12px] font-semibold hover:border-zinc-400">
+            <button type="button" onClick={() => reset()} className="rounded-md border border-[rgb(var(--color-border))] px-3 py-1.5 text-[12px] font-semibold hover:border-zinc-400">
               Sıfırla
             </button>
-            <button type="button" onClick={() => onApply(crop.x === 0 && crop.y === 0 && crop.w >= 0.999 && crop.h >= 0.999 ? null : crop, rotate)} className="rounded-md bg-cyan-500 px-4 py-1.5 text-[12px] font-bold text-black">
+            <button type="button" onClick={apply} className="rounded-md bg-cyan-500 px-4 py-1.5 text-[12px] font-bold text-black">
               Onayla
             </button>
           </div>
@@ -2023,11 +2133,10 @@ function CropDialog({ clip, asset, onClose, onApply }: { clip: VideoClip | null;
 
 // ── export / share / news ────────────────────────────────────────────────────
 
-type ShareAccount = { accountId: string; platform: 'facebook' | 'instagram' | 'threads' | 'youtube'; displayName: string; username: string | null; selectable: boolean; reason: string | null }
-type ShareRow = { accountId: string; label: string; state: 'sending' | 'ok' | 'failed' | 'uncertain'; text: string }
 const PNAME = { facebook: 'Facebook', instagram: 'Instagram', threads: 'Threads', youtube: 'YouTube' } as const
 
 function ExportDialog({ p, d, fresh, flush, setP, onClose }: { p: EditProject; d: Draft; fresh: boolean; flush: () => Promise<boolean>; setP: (p: EditProject) => void; onClose: () => void }) {
+  const shell = useStudioShell().active
   const [busy, setBusy] = useState(false)
   const [elapsed, setElapsed] = useState(0)
   const [newsBusy, setNewsBusy] = useState(false)
@@ -2051,6 +2160,8 @@ function ExportDialog({ p, d, fresh, flush, setP, onClose }: { p: EditProject; d
     setP(r.data.project)
     toast.success(action === 'apply' ? 'Haber sayfası artık bu videoyu gösteriyor' : 'Haberin orijinal videosu geri getirildi')
   }
+  if (shell)
+    return <ExportView project={p} d={d} fresh={fresh} problem={problem} busy={busy} elapsed={elapsed} newsBusy={newsBusy} onRender={() => void render()} onNews={(a) => void news(a)} onClose={onClose} share={<SharePanelK projectId={p.id} renderKey={p.render.key ?? ''} />} />
   return (
     <div className="fixed inset-0 z-[80] flex justify-end bg-black/50" role="dialog" aria-label="Dışa aktar">
       <div className="flex h-full w-[440px] max-w-full flex-col overflow-y-auto bg-[rgb(var(--color-card))] shadow-2xl">
@@ -2109,6 +2220,7 @@ function ExportDialog({ p, d, fresh, flush, setP, onClose }: { p: EditProject; d
 }
 
 function SharePanelK({ projectId, renderKey }: { projectId: string; renderKey: string }) {
+  const shell = useStudioShell().active
   const [format, setFormat] = useState<'reel' | 'video_story'>('reel')
   const [accounts, setAccounts] = useState<ShareAccount[] | null>(null)
   const [sel, setSel] = useState<string[]>([])
@@ -2142,6 +2254,8 @@ function SharePanelK({ projectId, renderKey }: { projectId: string; renderKey: s
     }
     setBusy(false)
   }
+  const toggle = (id: string, on: boolean) => setSel((s) => (on ? [...s, id] : s.filter((x) => x !== id)))
+  if (shell) return <ShareView format={format} setFormat={setFormat} accounts={accounts} label={label} sel={sel} toggle={toggle} busy={busy} confirm={confirm} setConfirm={setConfirm} onSend={() => void send()} rows={rows} />
   return (
     <Section title="Paylaş" right={<Share2 className="h-4 w-4 text-[rgb(var(--color-muted))]" />}>
       <div className="flex gap-1.5">
@@ -2157,7 +2271,7 @@ function SharePanelK({ projectId, renderKey }: { projectId: string; renderKey: s
         {(accounts ?? []).map((a) => (
           <li key={a.accountId}>
             <label className={cn('flex items-start gap-2 rounded-md border border-[rgb(var(--color-border))] px-2 py-1.5 text-[12px]', !a.selectable && 'opacity-50')}>
-              <input type="checkbox" disabled={!a.selectable || busy} checked={sel.includes(a.accountId)} onChange={(e) => setSel((s) => (e.target.checked ? [...s, a.accountId] : s.filter((x) => x !== a.accountId)))} className="mt-0.5 accent-cyan-400" />
+              <input type="checkbox" disabled={!a.selectable || busy} checked={sel.includes(a.accountId)} onChange={(e) => toggle(a.accountId, e.target.checked)} className="mt-0.5 accent-cyan-400" />
               <span>
                 {label(a)}
                 {a.reason ? <span className="block text-[11px] text-amber-700 dark:text-amber-300">{a.reason}</span> : null}
