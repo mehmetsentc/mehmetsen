@@ -1,0 +1,232 @@
+import 'server-only'
+
+/**
+ * ORİJİNAL VİDEO + FİLİGRAN (17 Ara 2026): haberin kendi videosu, kendi sesi, kendi süresi ve kendi
+ * oranıyla. Üstüne yalnız iki şey konur: video boyunca NaHaber filigranı ve girişte birkaç saniye
+ * görünen açıklama yazısı. Seslendirme, müzik, kapanış kartı, ilerleme çubuğu, etiket yok.
+ *
+ * Kare kare çizim yapılmaz: filigran ve yazı birer saydam PNG'dir, ffmpeg tek geçişte bindirir. Uzun
+ * videoda da hızlıdır. Girdi her zaman yerel dosyadır (sunucudaki ffmpeg 7.0.2 https okurken çöküyor,
+ * scale2ref kullanınca kilitleniyor).
+ */
+import { spawn } from 'node:child_process'
+import { promises as fs } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { createCanvas } from '@napi-rs/canvas'
+import { ensureFonts, FONT_MD, FONT_XB, NAVY, RED, resolveFfmpegPath, roundRectPath, WHITE, type VideoSignature } from './reelTheme'
+import { introSeconds, outputSize, splitIntroText, type IntroText } from './originalOverlayRules'
+import { wrapLines } from './timeline'
+
+/** Platformların kabul ettiği dosya boyutunun altında kalsın (Instagram: 300 MB). */
+const MAX_OUT_BYTES = 270 * 1024 * 1024
+const MAX_VIDEO_KBPS = 8000
+
+export type SourceInfo = { duration: number; hasAudio: boolean; width: number; height: number; fps: number }
+
+/** `ffmpeg -i` çıktısı → ekranda görünen boyut (döndürme ve kare olmayan piksel hesaba katılır), süre, kare hızı. */
+export function parseSourceInfo(log: string): SourceInfo | null {
+  const d = log.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/)
+  const line = log.split('\n').find((l) => /Stream #\d+:\d+.*Video:/.test(l) && !/attached pic/.test(l))
+  const dim = line?.match(/\b(\d{2,5})x(\d{2,5})\b/)
+  if (!d || !line || !dim) return null
+  let width = Number(dim[1])
+  let height = Number(dim[2])
+  const sar = line.match(/SAR (\d+):(\d+)/)
+  if (sar && Number(sar[1]) > 0 && Number(sar[2]) > 0) width = Math.round((width * Number(sar[1])) / Number(sar[2]))
+  if (/rotate\s*:\s*-?(90|270)\b|displaymatrix: rotation of -?(90|270)\b/.test(log)) [width, height] = [height, width]
+  return {
+    duration: Number(d[1]) * 3600 + Number(d[2]) * 60 + Number(d[3]),
+    hasAudio: /Stream #\d+:\d+.*Audio:/.test(log),
+    width,
+    height,
+    fps: Number(line.match(/([\d.]+) fps/)?.[1] ?? 0),
+  }
+}
+
+function run(ffmpeg: string, args: string[], timeoutMs: number): Promise<{ code: number | null; err: string; timedOut: boolean }> {
+  return new Promise((resolve) => {
+    const p = spawn(ffmpeg, args, { stdio: ['ignore', 'ignore', 'pipe'] })
+    let err = ''
+    let timedOut = false
+    const timer = setTimeout(() => { timedOut = true; p.kill('SIGKILL') }, timeoutMs)
+    p.stderr!.on('data', (d) => { err = (err + String(d)).slice(-20_000) })
+    p.on('close', (code) => { clearTimeout(timer); resolve({ code, err, timedOut }) })
+    p.on('error', (e) => { clearTimeout(timer); resolve({ code: -1, err: e.message, timedOut }) })
+  })
+}
+
+type Layer = { png: Buffer; x: number; y: number }
+
+/** Filigran: NaHaber.com (özel imzada o ad, imzasızda yok). Dikey videoda sağ kenarda dikey, yatay videoda sağ üstte. */
+export function watermarkLayer(W: number, H: number, sig?: VideoSignature | null): Layer | null {
+  const label = sig?.mode === 'custom' ? sig.name?.trim() || (sig.handle?.trim() ? `@${sig.handle.trim().replace(/^@/, '')}` : '') : ''
+  if (sig && sig.mode !== 'nahaber' && !label) return null
+  const parts: Array<[string, string]> = label ? [[label, WHITE]] : [['Na', WHITE], ['Haber', RED], ['.com', WHITE]]
+  const u = Math.min(W, H) / 1080
+  const size = 46 * u
+  const pad = Math.ceil(14 * u)
+  const m = createCanvas(8, 8).getContext('2d')
+  m.font = `${size}px ${FONT_XB}`
+  const len = Math.ceil(parts.reduce((a, [t]) => a + m.measureText(t).width, 0)) + pad * 2
+  const thick = Math.ceil(size * 1.25) + pad * 2
+  const vertical = H > W
+  const c = createCanvas(vertical ? thick : len, vertical ? len : thick)
+  const x = c.getContext('2d')
+  if (vertical) {
+    x.translate(thick, 0)
+    x.rotate(Math.PI / 2)
+  }
+  x.globalAlpha = 0.92
+  x.font = `${size}px ${FONT_XB}`
+  x.textBaseline = 'middle'
+  x.shadowColor = 'rgba(0,0,0,0.55)'
+  x.shadowBlur = 8 * u
+  let at = pad
+  for (const [t, color] of parts) {
+    x.fillStyle = color
+    x.fillText(t, at, thick / 2)
+    at += x.measureText(t).width
+  }
+  const right = Math.round((vertical ? 8 : 32) * u)
+  return { png: c.toBuffer('image/png'), x: W - c.width - right, y: Math.round(vertical ? H * 0.12 : 32 * u) }
+}
+
+/** Girişteki açıklama yazısı: koyu kutuda başlık + kısa açıklama. Dikeyde alt orta bölge, yatayda sol alt. */
+export function introLayer(W: number, H: number, text: IntroText): Layer | null {
+  if (!text.title && !text.body) return null
+  const u = Math.min(W, H) / 1080
+  const vertical = H > W
+  const left = Math.round((vertical ? 56 : 64) * u)
+  const boxW = Math.round(vertical ? W - 2 * left : Math.min(W * 0.66, 1240 * u))
+  const padX = 40 * u
+  const padY = 34 * u
+  const bar = 10 * u
+  const inner = boxW - 2 * padX - bar
+  const m = createCanvas(8, 8).getContext('2d')
+  const block = (t: string, font: string, size: number, lh: number, max: number) => {
+    m.font = `${size}px ${font}`
+    return { font, size, lh, lines: t ? wrapLines((s) => m.measureText(s).width, t, inner, max) : [] }
+  }
+  const title = block(text.title, FONT_XB, 54 * u, 66 * u, 4)
+  const body = block(text.body, FONT_MD, (text.title ? 36 : 42) * u, (text.title ? 49 : 56) * u, text.title ? 4 : 6)
+  const gap = title.lines.length && body.lines.length ? 16 * u : 0
+  const boxH = Math.ceil(2 * padY + title.lines.length * title.lh + gap + body.lines.length * body.lh)
+  const c = createCanvas(boxW, boxH)
+  const x = c.getContext('2d')
+  roundRectPath(x, 0, 0, boxW, boxH, 22 * u)
+  x.clip()
+  x.globalAlpha = 0.86
+  x.fillStyle = NAVY
+  x.fillRect(0, 0, boxW, boxH)
+  x.globalAlpha = 1
+  x.fillStyle = RED
+  x.fillRect(0, 0, bar, boxH)
+  x.fillStyle = WHITE
+  x.textBaseline = 'middle'
+  let y = padY
+  for (const b of [title, body]) {
+    x.font = `${b.size}px ${b.font}`
+    for (const l of b.lines) {
+      x.fillText(l, bar + padX, y + b.lh / 2)
+      y += b.lh
+    }
+    if (b === title) y += gap
+  }
+  // dikeyde alt ~%21 telefon arayüzünün (kullanıcı adı, açıklama) yeridir
+  const bottom = vertical ? H * 0.79 : H - 64 * u
+  return { png: c.toBuffer('image/png'), x: left, y: Math.max(0, Math.round(bottom - boxH)) }
+}
+
+export type OverlayArgs = {
+  input: string
+  out: string
+  W: number
+  H: number
+  seconds: number
+  fps: number
+  cutAt?: number | null
+  watermark?: { path: string; x: number; y: number } | null
+  intro?: { path: string; x: number; y: number; seconds: number } | null
+}
+
+/** ffmpeg argümanları (saf; test edilebilir). */
+export function overlayArgs(a: OverlayArgs): string[] {
+  const args = ['-hide_banner', '-nostats', '-loglevel', 'error', '-y', '-i', a.input]
+  let next = 1
+  // platformlar 23–60 kare/sn ister; aradaysa dokunulmaz
+  const fps = a.fps >= 23 && a.fps <= 60.5 ? '' : ',fps=30'
+  const f = [`[0:v:0]scale=${a.W}:${a.H}:flags=bicubic,setsar=1${fps}[v0]`]
+  let cur = 'v0'
+  if (a.watermark) {
+    args.push('-i', a.watermark.path)
+    f.push(`[${cur}][${next++}:v]overlay=${a.watermark.x}:${a.watermark.y}:eof_action=repeat[v1]`)
+    cur = 'v1'
+  }
+  if (a.intro) {
+    const T = a.intro.seconds
+    args.push('-loop', '1', '-framerate', '30', '-t', T.toFixed(2), '-i', a.intro.path)
+    f.push(`[${next++}:v]format=rgba,fade=t=in:st=0:d=0.3:alpha=1,fade=t=out:st=${Math.max(0, T - 0.45).toFixed(2)}:d=0.4:alpha=1[tx]`)
+    f.push(`[${cur}][tx]overlay=${a.intro.x}:${a.intro.y}:eof_action=pass[v2]`)
+    cur = 'v2'
+  }
+  f.push(`[${cur}]format=yuv420p[v]`)
+  const kbps = Math.max(700, Math.min(MAX_VIDEO_KBPS, Math.floor((MAX_OUT_BYTES * 8) / 1000 / Math.max(1, a.seconds)) - 200))
+  args.push('-filter_complex', f.join(';'), '-map', '[v]', '-map', '0:a:0?')
+  if (a.cutAt != null) args.push('-t', a.cutAt.toFixed(2))
+  args.push(
+    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-maxrate', `${kbps}k`, '-bufsize', `${kbps * 2}k`, '-pix_fmt', 'yuv420p',
+    '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', '-sn', '-dn', '-map_metadata', '-1', '-movflags', '+faststart', a.out,
+  )
+  return args
+}
+
+export type OriginalOverlayInput = {
+  /** yerel dosya */
+  input: string
+  text: string
+  signature?: VideoSignature | null
+  /** kaynak sitenin kapanış logosunun başladığı saniye; yoksa bütün video */
+  cutAt?: number | null
+  timeoutMs?: number
+  root?: string
+}
+
+/** Videoyu hazırlar; dönen `path` çağıranın sileceği geçici dosyadır. */
+export async function renderOriginalOverlay(o: OriginalOverlayInput): Promise<{ path: string; seconds: number; hasAudio: boolean; width: number; height: number }> {
+  ensureFonts(o.root ?? process.cwd())
+  const ffmpeg = await resolveFfmpegPath()
+  const info = parseSourceInfo((await run(ffmpeg, ['-hide_banner', '-i', o.input], 20_000)).err)
+  if (!info || info.duration <= 0) throw new Error('Haber videosu okunamadı; dosya bozuk olabilir.')
+  const cutAt = o.cutAt != null && o.cutAt > 0 && o.cutAt < info.duration ? o.cutAt : null
+  const seconds = cutAt ?? info.duration
+  const { W, H } = outputSize(info.width, info.height)
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'reel-orig-'))
+  const out = path.join(os.tmpdir(), `${path.basename(dir)}.mp4`)
+  try {
+    const save = async (name: string, l: Layer | null) => {
+      if (!l) return null
+      const p = path.join(dir, name)
+      await fs.writeFile(p, l.png)
+      return { path: p, x: l.x, y: l.y }
+    }
+    const watermark = await save('wm.png', watermarkLayer(W, H, o.signature))
+    const intro = await save('intro.png', introLayer(W, H, splitIntroText(o.text)))
+    const r = await run(ffmpeg, overlayArgs({
+      input: o.input, out, W, H, seconds, fps: info.fps, cutAt, watermark,
+      intro: intro ? { ...intro, seconds: Math.min(seconds, introSeconds(o.text)) } : null,
+    }), o.timeoutMs ?? 600_000)
+    const size = await fs.stat(out).then((s) => s.size, () => 0)
+    if (r.code !== 0 || size < 1000) {
+      if (r.timedOut) throw new Error('Video çok uzun; süresi içinde hazırlanamadı. «Videoyu kısalt» ile bir bölüm seçip yeniden deneyin.')
+      console.error('[reels] original overlay failed:', r.err.slice(-600))
+      throw new Error('Orijinal video hazırlanamadı.')
+    }
+    return { path: out, seconds, hasAudio: info.hasAudio, width: W, height: H }
+  } catch (err) {
+    await fs.rm(out, { force: true }).catch(() => undefined)
+    throw err
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined)
+  }
+}

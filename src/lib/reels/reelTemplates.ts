@@ -37,7 +37,7 @@ export type ReelTextStyle = 'captions' | 'typewriter' | 'ticker' | 'intro' | 'cl
   /** KALIP ŞABLONLARI (10 Ara 2026): ortak düzen + şablon tanımı (kalipCatalog) */
   | 'kalip'
 
-export type ReelTemplateId = 'klasik' | 'sahadan' | 'orijinal' | 'daktilo' | 'sondakika' | 'spor' | 'analiz' | 'temiz' | 'temiz_orijinal' | 'akis' | 'vurgu' | 'gazete' | 'altyazili' | 'altyazili_orijinal' | 'standart' | 'konum'
+export type ReelTemplateId = 'klasik' | 'sahadan' | 'orijinal' | 'daktilo' | 'sondakika' | 'spor' | 'analiz' | 'temiz' | 'temiz_orijinal' | 'orijinal_filigran' | 'akis' | 'vurgu' | 'gazete' | 'altyazili' | 'altyazili_orijinal' | 'standart' | 'konum'
   | 'akis_muzikli' | 'vurgu_muzikli' | 'gazete_muzikli'
   | 'kutulu' | 'ajans' | 'cerceve' | 'bant' | 'skor' | 'magazin' | 'manset' | 'teknoloji'
   | 'kesif' | 'kartpostal' | 'rota' | 'dosya'
@@ -668,6 +668,16 @@ export const REEL_TEMPLATES: ReelTemplate[] = [
     music: 'none',
     needsVideoAudio: true,
   },
+  {
+    // ORİJİNAL VİDEO + FİLİGRAN: kendi yolu vardır (originalOverlay.ts); kare kare çizilmez, süre kısaltılmaz
+    id: 'orijinal_filigran',
+    label: 'Orijinal Video + Filigran',
+    description: 'Haberin videosu kendi sesi, kendi süresi ve kendi oranıyla. Üstünde yalnız NaHaber filigranı ve girişte kısa açıklama yazısı.',
+    audioMode: 'video_only',
+    textStyle: 'intro',
+    music: 'none',
+    needsVideoAudio: true,
+  },
 ]
 
 /** KALIP ŞABLONLARI (10 Ara 2026): kategori şablonları — seslendirmeli, kendi müziğiyle */
@@ -853,6 +863,7 @@ export function defaultTemplateFor(s: { videos: number; photos: number; sensitiv
 /** Stüdyo / paylaşımda seçilebilen video tarzları («auto» = AI medya editörü seçer). */
 export const VIDEO_STYLE_CHOICES: Array<{ id: 'auto' | ReelTemplateId | 'kart'; label: string }> = [
   { id: 'auto', label: 'AI önerisi (varsayılan) — habere göre global tasarım' },
+  { id: 'orijinal_filigran', label: 'Orijinal Video + Filigran — kendi sesi ve süresi, girişte açıklama' },
   { id: 'sosyal_haber', label: 'Sosyal Haber — orijinal ses + anlatım (videolu haber)' },
   { id: 'standart', label: 'Standart Haber — seslendirmeli, müzikli' },
   { id: 'konum', label: 'Konum (81 İl) — haritalı, seslendirmeli' },

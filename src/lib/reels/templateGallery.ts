@@ -95,6 +95,7 @@ const GROUP_OF: Record<GalleryId, GalleryGroup> = {
   orijinal: 'video',
   altyazili_orijinal: 'video',
   temiz_orijinal: 'video',
+  orijinal_filigran: 'video',
   temiz: 'sade',
   kutulu: 'haber',
   ajans: 'ciddi',

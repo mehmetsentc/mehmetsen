@@ -45,6 +45,7 @@ import { jobNote, jobPlan, jobStep } from '@/lib/jobs/jobContext'
 import { REEL_STEPS } from '@/lib/jobs/jobSteps'
 import { DIRECTOR_TEMPLATE_LABEL, type DirectorDecision, type DirectorInput } from './aiDirectorRules'
 import { screenCaptions } from './timeline'
+import { ORIGINAL_OVERLAY_ID, defaultIntroText } from './originalOverlayRules'
 import { defaultTemplateFor, fallbackTemplate, isReelTemplateId, recommendTemplate, reelTemplate, templateHasVoice, templateStickerSlot, type DefaultTemplateChoice, type ReelTemplate, type ReelTemplateId } from './reelTemplates'
 import { parseCategoryRecipes, reelStickerFor, resolveCategoryRecipe } from './categoryRecipe'
 import { isValidVoiceName } from './voiceRules'
@@ -853,10 +854,13 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
   const bucket = getAdminStorage().bucket(BUCKET)
   // İMZA: NaHaber dışı imzalı video haberin ana videosunun üzerine yazılmaz (kütüphane / akış NaHaber videosunu kullanır)
   const sig = opts.signature && opts.signature.mode !== 'nahaber' ? opts.signature : null
-  const sigPath = sig ? `videos/reels/signed/${newsId}_${createHash('sha1').update(JSON.stringify(sig)).digest('hex').slice(0, 10)}.mp4` : langCode ? `videos/reels/lang/${newsId}_${langCode}.mp4` : null
+  // ORİJİNAL VİDEO + FİLİGRAN: imzalı / dilli sürümü başka tarzın dosyasıyla karışmasın
+  const originalOverlay = opts.template === ORIGINAL_OVERLAY_ID
+  const ovTag = originalOverlay ? '_of' : ''
+  const sigPath = sig ? `videos/reels/signed/${newsId}_${createHash('sha1').update(JSON.stringify(sig)).digest('hex').slice(0, 10)}${ovTag}.mp4` : langCode ? `videos/reels/lang/${newsId}_${langCode}${ovTag}.mp4` : null
   const file = bucket.file(sigPath ?? reelStoragePath(newsId))
   const fileUrl = (gen: string | number | null) => (sigPath ? `https://storage.googleapis.com/${BUCKET}/${sigPath}${gen ? `?v=${encodeURIComponent(String(gen))}` : ''}` : reelPublicUrl(newsId, gen))
-  if ((sig || langCode) && !opts.force && !opts.dryRun) {
+  if ((sig || langCode) && !originalOverlay && !opts.force && !opts.dryRun) {
     const [exists] = await file.exists()
     const [meta] = exists ? await file.getMetadata() : [null]
     const m = (meta?.metadata ?? {}) as Record<string, string>
@@ -875,6 +879,82 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
       const cover = await coverFor(newsId, src, styleOf(m.style), coverVariant, cityAccent)
       if (cover.created) await record(url, cover.url, { seconds: m.seconds ? Number(m.seconds) : null, persona: m.persona, style: m.style, media: m.media })
       return { newsId, url, coverUrl: cover.url, reused: true, media: (m.media as 'image') ?? 'image', mediaBasis: m.mediaBasis ?? '', ...(m.seconds ? { seconds: Number(m.seconds) } : {}), ...(m.voice ? { voice: m.voice } : {}) }
+    }
+  }
+
+  // ORİJİNAL VİDEO + FİLİGRAN (17 Ara 2026): video kendi sesi, süresi ve oranıyla; yalnız filigran ve
+  // girişte açıklama yazısı. Metin yazdırma, seslendirme, müzik ve kare kare çizim yok (ücret yok).
+  if (originalOverlay) {
+    const own = opts.voiceText?.trim() || null
+    let text = own ?? defaultIntroText(src.headline, src.summary)
+    const base = { newsId, mediaBasis: src.mediaBasis, voiceText: text, editor: own ? ('studio' as const) : ('rules' as const), music: 'none' as const, template: ORIGINAL_OVERLAY_ID, media: 'video' as const }
+    if (opts.dryRun) return { ...base, url: '', reused: false }
+    if (!src.videoUrl) throw new Error('Bu haberde kullanılabilir video bulunamadı; «Orijinal Video + Filigran» için haberin kendi videosu gerekir.')
+    if (!src.mediaAllowed) throw new Error('Bu haberin videosu için kullanım hakkı onayı yok.')
+    const hash = `of1-${createHash('sha1').update(JSON.stringify([text, sig ?? null, langCode, videoSourceKey(src)])).digest('hex').slice(0, 16)}`
+    const cover = async () => (sig || langCode ? null : (await coverFor(newsId, src, 'haber', coverVariant, cityAccent)).url)
+    if (!opts.force && !opts.localOut) {
+      const [exists] = await file.exists()
+      const m = exists ? (await file.getMetadata())[0] : null
+      const md = (m?.metadata ?? {}) as Record<string, string>
+      if (m && md.optionsHash === hash) return { ...base, url: fileUrl(m.generation ?? null), coverUrl: await cover(), reused: true, seconds: Number(md.seconds) || 0 }
+    }
+    if (langCode && !own) {
+      const [headline, summary = ''] = text.split('\n')
+      const tr = await translateReelTexts(langCode, { headline: headline!, summary, category: src.category, voiceText: headline! })
+      text = [tr.headline, tr.summary].filter(Boolean).join('\n')
+    }
+    jobStep('medya', undefined, 'Haber videosu indiriliyor')
+    const hls = !!src.videoHls
+    const got = await prepareSourceVideo({ url: src.videoUrl, origin: src.videoOrigin ?? 'external', hls, tag: `${newsId}-of`, storeKey: hls || opts.localOut ? null : newsId, ...(hls ? { maxSeconds: 900 } : {}) })
+    if (!got.ok) throw new Error(got.reason === 'too_large' ? 'Haber videosu 200 MB sınırını aşıyor.' : `Haber videosu indirilemedi (${got.reason}).`)
+    const tmps = [got.path]
+    try {
+      let input = got.path
+      let cutAt: number | null = null
+      if (src.videoTrim) {
+        const cut = await trimLocalVideo(got.path, src.videoTrim, `${newsId}-of`)
+        if (!cut) throw new Error('Video seçilen aralıkta kesilemedi; kesme ayarını kontrol edin.')
+        tmps.push((input = cut))
+      } else if (isSourceVideo({ url: src.videoUrl, origin: src.videoOrigin })) {
+        // yalnız BULUNAN kaynak logosu kesilir; süre korunsun diye «son 3 saniye» kuralı burada yok
+        const [{ resolveFfmpegPath }, { probeMedia }, { findEndCard }] = await Promise.all([import('./reelTheme'), import('./renderDynamic'), import('./sourceEndCard')])
+        const ffmpeg = await resolveFfmpegPath()
+        const card = await findEndCard(ffmpeg, got.path, (await probeMedia(ffmpeg, got.path)).duration).catch(() => null)
+        cutAt = card == null ? null : card - 0.25
+      }
+      jobStep('cizim', undefined, 'Filigran ve giriş yazısı ekleniyor')
+      const { renderOriginalOverlay } = await import('./originalOverlay')
+      const { withRenderSlot } = await import('./renderGate')
+      const slotWaitMs = opts.deadlineAt ? Math.max(0, opts.deadlineAt - Date.now() - RENDER_AND_PUBLISH_MS) : RENDER_SLOT_MAX_WAIT_MS
+      const r = await withRenderSlot(
+        () => renderOriginalOverlay({ input, text, signature: sig, cutAt, timeoutMs: opts.deadlineAt ? Math.max(60_000, Math.min(600_000, opts.deadlineAt - Date.now() - 60_000)) : 600_000 }),
+        slotWaitMs,
+        (ahead) => jobNote('cizim', `Sırada ${ahead} video var; sıra bekleniyor`),
+      )
+      tmps.push(r.path)
+      const done = { ...base, voiceText: text, reused: false, seconds: r.seconds, ...(r.hasAudio ? {} : { note: 'Haberin videosunda ses yok; video sessiz hazırlandı.' }) }
+      if (opts.localOut) {
+        await fs.copyFile(r.path, opts.localOut)
+        return { ...done, url: opts.localOut, coverUrl: null }
+      }
+      jobStep('yukle')
+      await file.save(await fs.readFile(r.path), {
+        resumable: false,
+        metadata: {
+          contentType: 'video/mp4',
+          cacheControl: 'public, max-age=86400',
+          metadata: { media: 'video', mediaBasis: src.mediaBasis, seconds: r.seconds.toFixed(2), engine: 'none', template: ORIGINAL_OVERLAY_ID, optionsHash: hash, scriptVersion: REEL_SCRIPT_VERSION, videoSource: videoSourceKey(src) },
+        },
+      })
+      await file.makePublic()
+      const gen = await file.getMetadata().then(([m]) => m.generation ?? Date.now(), () => Date.now())
+      const url = fileUrl(gen)
+      const coverUrl = await cover()
+      if (!sig && !langCode) await record(url, coverUrl, { seconds: r.seconds, style: 'haber', media: 'video' })
+      return { ...done, url, coverUrl }
+    } finally {
+      for (const f of tmps) await fs.rm(f, { force: true }).catch(() => undefined)
     }
   }
 

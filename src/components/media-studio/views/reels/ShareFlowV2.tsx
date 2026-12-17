@@ -1,6 +1,7 @@
 'use client'
 
 /** Hesap seç → onayla → gönder → sonuç. Kurallar ve gönderim ManualShareFlow'dadır. */
+import { ORIGINAL_HINT, ORIGINAL_OVERLAY_ID } from '@/lib/reels/originalOverlayRules'
 import { CalendarClock, Loader2, RotateCcw, Send } from 'lucide-react'
 import Link from 'next/link'
 import { useEffect, useRef, type ReactNode } from 'react'
@@ -101,7 +102,7 @@ function ShareStages({ c }: { c: ShareFlowCtl }) {
         <div className="st-inset p-3"><p className="mb-1 text-[13px] font-semibold">{c.count} hedef hesap</p><ul className="st-scroll max-h-40 space-y-1 overflow-y-auto text-[13px]">{c.labels.map((l) => <li key={l}>{l}</li>)}</ul></div>
         {c.isVideo && !c.savedVideo ? (
           <>
-            <div><span className="st-label">Videoda müzik</span><Segmented label="Videoda müzik" options={[{ id: 'on', label: 'Müzikli' }, { id: 'off', label: 'Müziksiz' }]} value={c.music} onChange={c.setMusic} className={full} /></div>
+            {c.style === ORIGINAL_OVERLAY_ID ? <p className="st-meta">{ORIGINAL_HINT}</p> : <div><span className="st-label">Videoda müzik</span><Segmented label="Videoda müzik" options={[{ id: 'on', label: 'Müzikli' }, { id: 'off', label: 'Müziksiz' }]} value={c.music} onChange={c.setMusic} className={full} /></div>}
             <div>
               <span className="st-label">İmza</span>
               <Segmented<Sig['mode']> label="İmza" options={[{ id: 'nahaber', label: 'NaHaber' }, { id: 'none', label: 'İmzasız' }, { id: 'custom', label: 'Özel' }]} value={c.sig.mode} onChange={(mode) => c.setSig({ ...c.sig, mode })} className={full} />
@@ -144,7 +145,7 @@ function ShareStages({ c }: { c: ShareFlowCtl }) {
         </div>
       ) : null}
       {c.isVideo && c.savedVideo ? <p className="st-meta">Kayıtlı video olduğu gibi paylaşılır; yeniden üretilmez.</p> : null}
-      {c.styles ? <Field label="Video tarzı" hint={c.style === 'auto' ? 'Otomatikte tarz, haberin video ve fotoğraflarına göre seçilir.' : undefined}><select value={c.style} onChange={(e) => c.setStyle(e.target.value)} className="st-input">{c.styles.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</select></Field> : null}
+      {c.styles ? <Field label="Video tarzı" hint={c.style === 'auto' ? 'Otomatikte tarz, haberin video ve fotoğraflarına göre seçilir.' : c.style === ORIGINAL_OVERLAY_ID ? ORIGINAL_HINT : undefined}><select value={c.style} onChange={(e) => c.setStyle(e.target.value)} className="st-input">{c.styles.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</select></Field> : null}
       {c.isVideo && !c.savedVideo ? <div><span className="st-label">Video dili</span><Segmented<Lang> label="Video dili" options={[{ id: 'tr', label: 'Türkçe' }, { id: 'en', label: 'English' }, { id: 'ru', label: 'Русский' }, { id: 'de', label: 'Deutsch' }]} value={c.lang} onChange={c.setLang} className={full} /></div> : null}
       <Button variant="primary" className="w-full" disabled={!c.count} onClick={() => c.setStage('confirm')}>{c.count ? `Devam: ${c.count} hesap` : 'Hesap seçin'}</Button>
       {c.sendAll && c.eligible > 0 ? (

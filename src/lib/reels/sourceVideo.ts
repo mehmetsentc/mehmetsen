@@ -65,18 +65,18 @@ async function download(url: string, out: string): Promise<SourceVideoResult> {
 }
 
 /** HLS → MP4 (stream copy, AAC fix-up), bounded in time and length. */
-async function hlsToMp4(ffmpeg: string, url: string, out: string): Promise<SourceVideoResult> {
+async function hlsToMp4(ffmpeg: string, url: string, out: string, maxSeconds = SOURCE_MAX_SECONDS): Promise<SourceVideoResult> {
   return new Promise((resolve) => {
     const p = spawn(
       ffmpeg,
-      ['-v', 'error', '-y', '-rw_timeout', '15000000', '-i', url, '-t', String(SOURCE_MAX_SECONDS), '-c', 'copy', '-bsf:a', 'aac_adtstoasc', '-movflags', '+faststart', out],
+      ['-v', 'error', '-y', '-rw_timeout', '15000000', '-i', url, '-t', String(maxSeconds), '-c', 'copy', '-bsf:a', 'aac_adtstoasc', '-movflags', '+faststart', out],
       { stdio: ['ignore', 'ignore', 'ignore'] },
     )
     let timedOut = false
     const timer = setTimeout(() => {
       timedOut = true
       p.kill('SIGKILL')
-    }, HLS_TIMEOUT_MS)
+    }, maxSeconds > SOURCE_MAX_SECONDS ? HLS_TIMEOUT_MS * 2 : HLS_TIMEOUT_MS)
     p.on('close', async (code) => {
       clearTimeout(timer)
       if (timedOut) return resolve({ ok: false, reason: 'timeout' })
@@ -101,6 +101,8 @@ export async function prepareSourceVideo(input: {
   tag: string
   storeKey?: string | null
   ffmpeg?: () => Promise<string>
+  /** HLS kaynağında saklanacak en uzun süre (varsayılan 180 sn); uzun istenirse `storeKey` verilmemeli */
+  maxSeconds?: number
 }): Promise<SourceVideoResult> {
   const out = tmpFile(input.tag)
   const bucket = input.origin === 'external' && input.storeKey ? getAdminStorage().bucket(BUCKET) : null
@@ -122,7 +124,7 @@ export async function prepareSourceVideo(input: {
   let r: SourceVideoResult
   if (input.hls) {
     const resolveFfmpeg = input.ffmpeg ?? (async () => (await import('./reelTheme')).resolveFfmpegPath())
-    r = await hlsToMp4(await resolveFfmpeg(), input.url, out)
+    r = await hlsToMp4(await resolveFfmpeg(), input.url, out, input.maxSeconds)
   } else {
     r = await download(input.url, out)
   }

@@ -8,6 +8,7 @@ import { PresenterCharacterPicker } from '@/components/admin/social/PresenterCha
 import { STORY_STYLES, STYLE_THEME, type StoryStyle } from '@/lib/story/storyProject'
 import { lookPreviewUrl, templatePreviewUrl } from '@/lib/reels/templateGallery'
 import { reelTemplate } from '@/lib/reels/reelTemplates'
+import { ORIGINAL_OVERLAY_ID } from '@/lib/reels/originalOverlayRules'
 import { Button, Field, Note, Pill, Segmented, Thumb, Toggle } from '../../ui'
 import { EffectPickerV2, StickerPickerV2, effectText, stickerText } from './OverlayPickers'
 import { Group, LabelSelect, PlaySound } from './parts'
@@ -50,14 +51,15 @@ function TemplateCard({ c }: { c: ReelsCtl }) {
 export function SettingsSingle({ c }: { c: ReelsCtl }) {
   const persona = c.pv?.personas.find((p) => p.id === c.personaId)
   const track = c.tracks.find((t) => t.id === c.musicTrackId)
+  const introOnly = c.effectiveTpl === ORIGINAL_OVERLAY_ID && !c.customTpl
   const storyOk = c.mode === 'single' && !!c.picked
   return (
     <div>
       {c.bindVideo}
       <TemplateCard c={c} />
-      <Group title={c.voiced ? 'Seslendirme metni' : 'Ekran metni'} action={<Button size="sm" variant="ghost" icon={Sparkles} disabled={!c.picked || !!c.busy} busy={c.busy === 'plan'} onClick={c.plan}>AI yazsın</Button>}>
-        <textarea aria-label={c.voiced ? 'Seslendirme metni' : 'Ekran metni'} value={c.script} maxLength={900} rows={4} onChange={(e) => c.writeScript(e.target.value)} placeholder="Boş bırakırsanız metni üretim sırasında AI editör yazar." className="st-input !h-auto min-h-[104px] resize-y py-2.5 leading-relaxed" />
-        <p className="st-meta mt-1.5 flex justify-between gap-2"><span>{c.scriptSource === 'ai' ? 'AI editör yazdı' : c.scriptSource === 'studio' && c.script ? 'Sizin metniniz aynen okunur' : c.scriptSource === 'rules' ? 'Kural metni; AI yanıt vermedi' : 'Haberde olmayan rakam kabul edilmez'}</span><span className="tabular-nums">{c.script.length}/900</span></p>
+      <Group title={introOnly ? 'Giriş yazısı' : c.voiced ? 'Seslendirme metni' : 'Ekran metni'} action={introOnly ? null : <Button size="sm" variant="ghost" icon={Sparkles} disabled={!c.picked || !!c.busy} busy={c.busy === 'plan'} onClick={c.plan}>AI yazsın</Button>}>
+        <textarea aria-label={introOnly ? 'Giriş yazısı' : c.voiced ? 'Seslendirme metni' : 'Ekran metni'} value={c.script} maxLength={900} rows={4} onChange={(e) => c.writeScript(e.target.value)} placeholder={introOnly ? 'Boş bırakırsanız haberin başlığı ve özetinin ilk cümlesi yazılır.' : 'Boş bırakırsanız metni üretim sırasında AI editör yazar.'} className="st-input !h-auto min-h-[104px] resize-y py-2.5 leading-relaxed" />
+        <p className="st-meta mt-1.5 flex justify-between gap-2"><span>{introOnly ? 'Videonun ilk saniyelerinde görünür. İlk satır başlık, kalanı açıklama olur.' : c.scriptSource === 'ai' ? 'AI editör yazdı' : c.scriptSource === 'studio' && c.script ? 'Sizin metniniz aynen okunur' : c.scriptSource === 'rules' ? 'Kural metni; AI yanıt vermedi' : 'Haberde olmayan rakam kabul edilmez'}</span><span className="tabular-nums">{c.script.length}/900</span></p>
       </Group>
       <Group title="Dil ve ses">
         <Segmented label="Video dili" options={LANGS} value={c.videoLang} onChange={c.setVideoLang} className="w-full [&>button]:flex-1 [&>button]:justify-center [&>button]:px-1.5" />
@@ -90,6 +92,7 @@ export function SettingsSingle({ c }: { c: ReelsCtl }) {
           <PresenterCharacterPicker value={c.presenterChar} onChange={c.setPresenterChar} />
         </Group>
       ) : null}
+      {introOnly ? null : <>
       <Group acc title="Müzik" value={c.musicTrackId ? track?.name ?? 'Depodan' : c.text.music[c.music]?.[0] ?? c.music}>
         <Field label="Müzik deposundan parça">
           <select value={c.musicTrackId} onFocus={c.loadTracks} onPointerDown={c.loadTracks} onChange={(e) => c.setMusicTrackId(e.target.value)} className="st-input">
@@ -110,12 +113,15 @@ export function SettingsSingle({ c }: { c: ReelsCtl }) {
         <Field label="Açılış"><LabelSelect label="Açılış" items={Object.keys(c.text.intro).filter((k) => k !== 'list')} labels={c.text.intro} value={c.intro} onChange={c.setIntro} /></Field>
         <Field label="Kapanış"><LabelSelect label="Kapanış" items={c.pv?.options.outros ?? OUTROS} labels={c.text.outro} value={c.outro} onChange={c.setOutro} /></Field>
       </Group>
+      </>}
       <Group acc title="Instagram kapağı" value={c.text.cover[c.cover]?.[0] ?? c.cover}>
         <LabelSelect label="Instagram kapağı" items={c.pv?.options.covers?.map((x) => x.id) ?? COVERS} labels={c.text.cover} value={c.cover} onChange={c.setCover} />
       </Group>
+      {introOnly ? null : <>
       <Group acc title="Görüntü efekti" value={effectText(c.effect, c.effectDefault)}><EffectPickerV2 value={c.effect} auto={c.effectDefault} onChange={c.setEffect} /></Group>
       <Group acc title="Çıkartma" value={stickerText(c.sticker, c.stickerAuto)}><StickerPickerV2 value={c.sticker} auto={c.stickerAuto} onChange={c.setSticker} /></Group>
       {c.broll ? <Group acc title="AI görüntü" value="Temsilî çekimler">{c.broll}</Group> : null}
+      </>}
       <Group acc title="Bu ayarları sakla" value={c.presets.find((p) => p.id === c.lookPresetId)?.name ?? 'Tasarım olarak kaydet'}>{c.presetPanel('save')}</Group>
       {storyOk ? (
         <Group acc title="Metinden Video’da aç" value={STYLE_THEME[c.storyStyle].label}>

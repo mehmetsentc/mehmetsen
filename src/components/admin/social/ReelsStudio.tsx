@@ -34,6 +34,7 @@ import { TtsUsageMeters } from './TtsUsageMeters'
 import { ReelEffectPicker } from '@/components/admin/video/EffectPanel'
 import { HoverClip } from '@/components/admin/video/HoverClip'
 import { ReelStickerPicker } from '@/components/admin/video/StickerPanel'
+import { ORIGINAL_OVERLAY_ID } from '@/lib/reels/originalOverlayRules'
 import { REEL_TEMPLATES, defaultTemplateFor, isReelTemplateId, recommendTemplate, reelTemplate, templateHasVoice, type ReelTemplateId } from '@/lib/reels/reelTemplates'
 import { parseCategoryRecipes, reelStickerFor, resolveCategoryRecipe } from '@/lib/reels/categoryRecipe'
 import { avoidIncidentFootage } from '@/lib/social/sensitiveNews'
@@ -250,7 +251,7 @@ function MusicPreview({ name }: { name: string }) {
 // ── REELS-T1: template picker ───────────────────────────────────────────────
 /** Şablon simgeleri: tek renk, aynı çizgi kalınlığı (emoji yok). */
 const TEMPLATE_ICON: Partial<Record<ReelTemplateId, LucideIcon>> = {
-  sosyal_haber: AudioWaveform, standart: Megaphone, klasik: Radio, sahadan: Video, orijinal: Volume2, daktilo: Keyboard, sondakika: Zap, spor: Medal, analiz: ChartColumn, temiz: Droplet, temiz_orijinal: Film, akis: Rows3, vurgu: Highlighter, gazete: Newspaper, altyazili: Captions, altyazili_orijinal: AudioLines, konum: MapPin, akis_muzikli: Music, vurgu_muzikli: Flame, gazete_muzikli: ScrollText, kutulu: SquareMenu, ajans: Mic, cerceve: RectangleVertical, bant: PanelTop, skor: Trophy, magazin: Star, manset: Heading, teknoloji: Cpu, kesif: Mountain, kartpostal: Mail, rota: Route, dosya: FolderLock, olay_yeri: Construction, olay_akisi: ListOrdered, olay_haritasi: MapPinned, operasyon: ShieldCheck, mahkeme: Scale, uyari: TriangleAlert, kure: Globe, canli_baglanti: RadioTower, zirve: Handshake, neler_biliyoruz: ListChecks, turkiye_etkisi: ArrowDownToDot, kriz_masasi: Radar, sektor_panosu: TrendingUp, doluluk: Gauge, yatirim: Building2, kalkis_panosu: PlaneTakeoff, binis_karti: TicketsPlane, turistik_tabela: Signpost, polaroid: Images, gezi_rehberi: Compass, retro_afis: Sunrise, paparazzi: Camera, dizi_tv: Tv, sanatci: UserRound, konser: Ticket, sinema: Clapperboard, tiyatro: Drama, mac_sonucu: Goal, futbol_analiz: ClipboardList, spor_flas: Siren,
+  sosyal_haber: AudioWaveform, standart: Megaphone, klasik: Radio, sahadan: Video, orijinal: Volume2, daktilo: Keyboard, sondakika: Zap, spor: Medal, analiz: ChartColumn, temiz: Droplet, temiz_orijinal: Film, orijinal_filigran: Video, akis: Rows3, vurgu: Highlighter, gazete: Newspaper, altyazili: Captions, altyazili_orijinal: AudioLines, konum: MapPin, akis_muzikli: Music, vurgu_muzikli: Flame, gazete_muzikli: ScrollText, kutulu: SquareMenu, ajans: Mic, cerceve: RectangleVertical, bant: PanelTop, skor: Trophy, magazin: Star, manset: Heading, teknoloji: Cpu, kesif: Mountain, kartpostal: Mail, rota: Route, dosya: FolderLock, olay_yeri: Construction, olay_akisi: ListOrdered, olay_haritasi: MapPinned, operasyon: ShieldCheck, mahkeme: Scale, uyari: TriangleAlert, kure: Globe, canli_baglanti: RadioTower, zirve: Handshake, neler_biliyoruz: ListChecks, turkiye_etkisi: ArrowDownToDot, kriz_masasi: Radar, sektor_panosu: TrendingUp, doluluk: Gauge, yatirim: Building2, kalkis_panosu: PlaneTakeoff, binis_karti: TicketsPlane, turistik_tabela: Signpost, polaroid: Images, gezi_rehberi: Compass, retro_afis: Sunrise, paparazzi: Camera, dizi_tv: Tv, sanatci: UserRound, konser: Ticket, sinema: Clapperboard, tiyatro: Drama, mac_sonucu: Goal, futbol_analiz: ClipboardList, spor_flas: Siren,
 }
 
 /**
@@ -545,6 +546,8 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
   /** Şablon elle seçilince: o şablonun kayıtlı ayarı varsa onunla gelir. */
   const chooseTemplate = (v: 'auto' | 'none' | ReelTemplateId) => {
     const saved = v !== 'auto' && v !== 'none' ? presets.find((p) => p.id === templateDefaultId(v)) : null
+    // giriş yazısı ile okuma metni ayrı şeyler: editörün yazmadığı metin tarz değişince taşınmaz
+    if ((v === ORIGINAL_OVERLAY_ID) !== (template === ORIGINAL_OVERLAY_ID) && scriptSource !== 'studio') (setScript(''), setScriptSource(null))
     if (saved) return applyPreset(saved)
     setTemplate(v)
     setPresetId('')
@@ -798,14 +801,15 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
     presetId: presetId || null,
     customTemplateId: customTpl?.id ?? null,
     // önizlenen metin (AI editörün ya da editörün yazdığı) aynen okunur; sunucu metni yeniden yazdırmaz
-    voiceText: script.trim() ? script.trim() : null,
+    // Orijinal Video + Filigran: yalnız editörün yazdığı giriş yazısı gider (AI'ın okuma metni ekrana basılmaz)
+    voiceText: script.trim() && (effectiveTpl !== ORIGINAL_OVERLAY_ID || scriptSource === 'studio') ? script.trim() : null,
   })
 
   const plan = async () => {
     if (!picked) return
     setBusy('plan')
     setError(null)
-    const r = await reelsCall<{ result: ReelResult }>('POST', '/api/admin/social/reels/render', { newsId: picked.newsId, dryRun: true, personaId: personaId || null, intro, outro, music })
+    const r = await reelsCall<{ result: ReelResult }>('POST', '/api/admin/social/reels/render', { newsId: picked.newsId, dryRun: true, personaId: personaId || null, intro, outro, music, ...(effectiveTpl === ORIGINAL_OVERLAY_ID ? { template: ORIGINAL_OVERLAY_ID } : {}) })
     setBusy(null)
     if (!r.ok) return setError(r.error)
     setScript(r.data.result.voiceText ?? '')
@@ -978,7 +982,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
             {shareFmt === 'tiktok' ? (
               <div className={SHARE_SKIN}><TikTokPostDialog key={`${result.newsId}-${result.url}`} newsId={result.newsId} videoUrl={result.url} coverUrl={result.coverUrl ?? null} seconds={result.seconds ?? null} /></div>
             ) : (
-              <ManualShareFlow key={shareFmt} newsId={result.newsId} newsTitle={picked?.title ?? result.newsId} mode={shareFmt} onClose={() => setTab('settings')} />
+              <ManualShareFlow key={shareFmt} savedVideo={result.template === ORIGINAL_OVERLAY_ID && result.url.includes(`/videos/reels/${result.newsId}`)} initialStyle={result.template === ORIGINAL_OVERLAY_ID ? ORIGINAL_OVERLAY_ID : undefined} newsId={result.newsId} newsTitle={picked?.title ?? result.newsId} mode={shareFmt} onClose={() => setTab('settings')} />
             )}
           </ShareFrame>
         ) : null,
@@ -1424,8 +1428,8 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                     ) : null}
                   </Section>
                   <Section
-                    title="Seslendirme metni"
-                    value={script.trim() ? `${scriptSource === 'ai' ? 'AI editör yazdı' : 'Sizin metniniz'} · ${script.length} karakter` : 'Boş — AI editör yazar'}
+                    title={effectiveTpl === ORIGINAL_OVERLAY_ID ? 'Giriş yazısı' : 'Seslendirme metni'}
+                    value={effectiveTpl === ORIGINAL_OVERLAY_ID && !script.trim() ? 'Boş — haber başlığı ve özeti' : script.trim() ? `${scriptSource === 'ai' ? 'AI editör yazdı' : 'Sizin metniniz'} · ${script.length} karakter` : 'Boş — AI editör yazar'}
                     hint={
                       <button type="button" disabled={!picked || busy === 'plan'} onClick={() => void plan()} className="inline-flex items-center gap-1 font-bold text-blue-700 underline disabled:opacity-40 dark:text-blue-300">
                         {busy === 'plan' ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />} AI editör yazsın
@@ -1439,7 +1443,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                         setScriptSource('studio')
                       }}
                       rows={4}
-                      placeholder="Boş bırakırsanız AI editör yazar. Düzenlerseniz sizin metniniz okunur."
+                      placeholder={effectiveTpl === ORIGINAL_OVERLAY_ID ? 'Boş bırakırsanız haberin başlığı ve özetinin ilk cümlesi yazılır. İlk satır başlık, kalanı açıklama olur.' : 'Boş bırakırsanız AI editör yazar. Düzenlerseniz sizin metniniz okunur.'}
                       className="w-full rounded-lg border border-[rgb(var(--color-border))] bg-transparent p-2 text-xs leading-relaxed"
                     />
                     <p className="text-[10px] text-[rgb(var(--color-muted))]">
@@ -1576,7 +1580,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                         <TikTokPostDialog key={`${result.newsId}-${result.url}`} newsId={result.newsId} videoUrl={result.url} coverUrl={result.coverUrl ?? null} seconds={result.seconds ?? null} />
                       </div>
                     ) : (
-                      <ManualShareFlow key={shareFmt} newsId={result.newsId} newsTitle={picked?.title ?? result.newsId} mode={shareFmt} onClose={() => setTab('settings')} />
+                      <ManualShareFlow key={shareFmt} savedVideo={result.template === ORIGINAL_OVERLAY_ID && result.url.includes(`/videos/reels/${result.newsId}`)} initialStyle={result.template === ORIGINAL_OVERLAY_ID ? ORIGINAL_OVERLAY_ID : undefined} newsId={result.newsId} newsTitle={picked?.title ?? result.newsId} mode={shareFmt} onClose={() => setTab('settings')} />
                     )}
                   </div>
                 ) : (

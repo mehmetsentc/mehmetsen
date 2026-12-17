@@ -3,6 +3,7 @@
  * account through the shared ledger (publishToTarget). Entry point for
  * publishOneSocial(mode: 'reel'): automation jobs and the Reels studio.
  */
+import { videoLengthProblem } from '@/lib/reels/originalOverlayRules'
 import { getAdminFirestore } from '@/lib/firebase/admin'
 import { Collections } from '@/lib/firebase/collections'
 import { buildPublicArticleUrl } from './articleUrl'
@@ -107,6 +108,7 @@ export async function publishReelOne(newsId: string, options: PublishOneSocialOp
 
   let videoUrl: string
   let coverUrl: string | null = null
+  let seconds: number | null = null
   // KAYITLI VİDEO (Kaydedilenler): reelVideos/{newsId} kaydındaki MP4 olduğu gibi paylaşılır — üretim yok
   if (options.reelTemplate === 'kayitli') {
     const rec = await getAdminFirestore().collection('reelVideos').doc(newsId).get()
@@ -114,15 +116,21 @@ export async function publishReelOne(newsId: string, options: PublishOneSocialOp
     if (!url) return skip('Bu haberin kayıtlı videosu yok — önce Reels Stüdyosu\'nda video üretin.')
     videoUrl = url
     coverUrl = str(rec.get('coverUrl')) || null
+    seconds = Number(rec.get('seconds')) || null
   } else try {
     const { buildReelForNews } = await import('@/lib/reels/reelService')
     const built = await buildReelForNews(newsId, { by: options.actorUid, ...(options.reelDeadlineAt ? { deadlineAt: options.reelDeadlineAt } : {}), ...(options.reelSignature ? { signature: options.reelSignature } : {}), ...(options.reelLang ? { lang: options.reelLang } : {}), ...(options.reelTemplate ? { template: options.reelTemplate } : {}) })
     videoUrl = built.url
     coverUrl = built.coverUrl ?? null
+    seconds = built.seconds ?? null
   } catch (err) {
     // Includes the TTS free-tier guard: no reel, nothing published, no ledger claim.
     return skip(`Reels videosu üretilemedi: ${safeErrorText(err).slice(0, 200)}`)
   }
+
+  // SÜRE SINIRI: orijinal uzunluktaki video platform sınırını aşıyorsa hiç başlatılmaz, neden söylenir
+  const tooLong = videoLengthProblem(platform, format, seconds)
+  if (tooLong) return skip(tooLong)
 
   // ÇİZİM SIRASI: Instagram/Facebook videoyu işlerken ~1-3 dk bekletir. Süre yetmeyecekse kap açılmaz
   // (yarım kalan iş 800 s'de öldürülüp «zaman aşımı» oluyordu). Video kaydedildi; yeniden paylaşım hemen gider.

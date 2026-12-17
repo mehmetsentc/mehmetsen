@@ -12,6 +12,7 @@
  *      neden · dış gönderi kimliği). Only definite failures can be retried, and
  *      only those the operator ticks. Uncertain results go to their own flow.
  */
+import { ORIGINAL_HINT, ORIGINAL_OVERLAY_ID } from '@/lib/reels/originalOverlayRules'
 import { VIDEO_STYLE_CHOICES } from '@/lib/reels/reelTemplates'
 import { useRef, useState } from 'react'
 import Link from 'next/link'
@@ -485,6 +486,7 @@ export function ManualShareFlow({
               </select>
             </label>
           ) : null}
+          {isVideo && style === ORIGINAL_OVERLAY_ID && !hideStyle && !savedVideo ? <p className="text-[10px] text-[rgb(var(--color-muted))]">{ORIGINAL_HINT}</p> : null}
           {isVideo && style === 'auto' && !hideStyle && !savedVideo ? (
             <p className="text-[10px] text-[rgb(var(--color-muted))]">Otomatik: haberde video varsa orijinal sesiyle altyazılı, 3+ fotoğraf / video varsa müzikli altyazılı montaj, az malzemede seslendirmeli kategori kartı. Bütün videolar ve fotoğraflar kullanılır.</p>
           ) : null}
@@ -546,7 +548,8 @@ export function ManualShareFlow({
               ))}
             </ul>
           </div>
-          {isVideo && !savedVideo && (
+          {isVideo && !savedVideo && style === ORIGINAL_OVERLAY_ID ? <p className="text-[rgb(var(--color-muted))]">{ORIGINAL_HINT}</p> : null}
+          {isVideo && !savedVideo && style !== ORIGINAL_OVERLAY_ID && (
             <div role="radiogroup" aria-label="Videoda müzik" className="flex flex-wrap items-center gap-2">
               <p className="w-20 shrink-0 text-[rgb(var(--color-muted))]">Videoda müzik:</p>
               <div className="inline-flex rounded-lg border border-[rgb(var(--color-border))] p-0.5">
