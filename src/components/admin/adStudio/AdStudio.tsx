@@ -12,6 +12,10 @@ import toast from 'react-hot-toast'
 import { getDownloadURL, ref as storageRef, uploadBytesResumable } from 'firebase/storage'
 import { cn } from '@/lib/utils'
 import { StudioLoadError } from '@/components/media-studio/shell/StudioStates'
+import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
+import { Skeleton } from '@/components/media-studio/ui'
+import { EditorFrame, StageContext, useAsk } from '@/components/media-studio/views/studyo/parts'
+import { AdFormatV2, AdHomeV2, AdMediaPane, AdOutputV2, AdPreviewV2, AdStyleV2, AdTemplateV2, AdTextV2, AdVoiceV2 } from '@/components/media-studio/views/studyo/AdV2'
 import { auth } from '@/lib/firebase/auth'
 import { storage } from '@/lib/firebase/storage'
 import { runReelJob } from '@/components/admin/social/reelsApi'
@@ -88,6 +92,7 @@ const PALETTE = ['#ff5a1f', '#e11d48', '#facc15', '#22d3ee', '#2563eb', '#16a34a
 
 // ── liste ────────────────────────────────────────────────────────────────────
 export function AdStudio() {
+  const { active: shell } = useStudioShell()
   const [ads, setAds] = useState<AdProject[] | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
@@ -126,6 +131,7 @@ export function AdStudio() {
   }
 
   if (openId) return <AdEditor key={openId} id={openId} isNew={fresh ?? undefined} onCreated={() => showInUrl(openId)} onBack={() => open(null)} />
+  if (shell) return <AdHomeV2 ads={ads} error={loadError} onRetry={() => void load()} onCreate={create} onOpen={open} />
 
   return (
     <div className="space-y-5">
@@ -182,6 +188,10 @@ export function AdStudio() {
 type NewAd = { kind: AdKind; title: string }
 
 function AdEditor({ id, isNew, onCreated, onBack }: { id: string; isNew?: NewAd; onCreated: () => void; onBack: () => void }) {
+  const { active: shell } = useStudioShell()
+  const [foot, setFoot] = useState<HTMLElement | null>(null)
+  const [ask, askNode] = useAsk()
+  const [openError, setOpenError] = useState<string | null>(null)
   const [ad, setAd] = useState<AdProject | null>(null)
   const [step, setStep] = useState<Step>('video')
   const [leaving, setLeaving] = useState(false)
@@ -193,7 +203,7 @@ function AdEditor({ id, isNew, onCreated, onBack }: { id: string; isNew?: NewAd;
     const n = newRef.current
     if (n) return setAd((cur) => cur ?? { ...defaultAd(id, '', Date.now(), n.kind), title: n.title })
     void call<{ ad: AdProject }>('GET', `${API}/${id}`).then((r) => {
-      if (!r.ok) return void toast.error(r.error)
+      if (!r.ok) return void (setOpenError(r.error), toast.error(r.error))
       setAd(r.data.ad)
       saverRef.current?.reset(revOf(r.data.ad))
     })
@@ -256,7 +266,56 @@ function AdEditor({ id, isNew, onCreated, onBack }: { id: string; isNew?: NewAd;
     setLeaving(false)
   }
 
+  if (!ad && shell) return openError ? <StudioLoadError error={openError} onRetry={onBack} /> : <Skeleton className="h-full min-h-[320px]" />
   if (!ad) return <Loader2 className="h-6 w-6 animate-spin" />
+  if (shell) {
+    const remove = async () => {
+      const r = save.created ? await call('DELETE', pathOf) : ({ ok: true } as const)
+      if (!r.ok) return void toast.error(r.error)
+      saver.close(true)
+      onBack()
+    }
+    const p = { ad, patch, flush, takeServer }
+    const done: Record<Step, boolean> = { video: ad.media.length > 0, sablon: false, metin: !!ad.script.trim(), ses: !ad.voiceOn || voiceIsCurrent(ad), stil: false, cikti: ad.render.status === 'ready' }
+    return (
+      <StageContext.Provider value={{ stage: null, foot }}>
+        {askNode}
+        <EditorFrame
+          id="reklam-duzenle"
+          backLabel="Reklamlar"
+          onBack={() => void leave()}
+          title={ad.title}
+          onTitle={(title) => patch({ title })}
+          save={save}
+          notice={
+            <DraftNotice
+              state={save}
+              leaving={leaving}
+              onRetry={() => void saver.flush()}
+              onKeepMine={() => void saver.keepMine().then((ok) => (ok ? loadOther(true) : undefined))}
+              onLoadOther={() => void loadOther()}
+              onLeave={() => (saver.close(true), onBack())}
+            />
+          }
+          onDelete={() => ask({ title: 'Reklam silinsin mi?', text: 'Üretilmiş video dosyası etkilenmez; proje geri getirilemez.', action: 'Sil', danger: true, onYes: () => void remove() })}
+          steps={STEPS.map(([k, label]) => ({ id: k, label, done: done[k] }))}
+          step={step}
+          onStep={(k) => setStep(k as Step)}
+          left={{ title: ad.media.length ? `Medya (${ad.media.length})` : 'Medya', content: <VideoStep {...p} stamp={saver.stamp} /> }}
+          center={{ title: 'Önizleme', content: <Preview ad={ad} /> }}
+          final={setFoot}
+          settings={
+            step === 'video' ? <AdFormatV2 ad={ad} patch={patch} />
+            : step === 'sablon' ? <TemplateStep ad={ad} patch={patch} />
+            : step === 'metin' ? <TextStep {...p} />
+            : step === 'ses' ? <VoiceStep {...p} />
+            : step === 'stil' ? <AdStyleV2 ad={ad} patch={patch} sample={StyleSample} />
+            : <OutputStep {...p} stamp={saver.stamp} />
+          }
+        />
+      </StageContext.Provider>
+    )
+  }
 
   return (
     <div className="space-y-4">
@@ -343,6 +402,7 @@ async function uploadFile(file: File, adId: string, onPct: (n: number) => void):
 }
 
 function VideoStep({ ad, patch, flush, stamp, takeServer }: StepProps & { stamp: () => Fields; flush: () => Promise<boolean>; takeServer: (a: AdProject, withScenes?: boolean) => void }) {
+  const { active: shell } = useStudioShell()
   const input = useRef<HTMLInputElement>(null)
   const [pct, setPct] = useState<number | null>(null)
   const add = async (files: FileList | null) => {
@@ -377,6 +437,7 @@ function VideoStep({ ad, patch, flush, stamp, takeServer }: StepProps & { stamp:
     ;[m[i], m[j]] = [m[j]!, m[i]!]
     patch({ media: m })
   }
+  if (shell) return <AdMediaPane ad={ad} patch={patch} input={input} pct={pct} add={add} move={move} />
   return (
     <div className="space-y-4">
       <H hint="Firmanın çektiği video ya da ürün fotoğrafları. Birden fazla dosya sırayla birleşir.">1 · Reklam videosu / görselleri</H>
@@ -434,10 +495,12 @@ function VideoStep({ ad, patch, flush, stamp, takeServer }: StepProps & { stamp:
 }
 
 function TemplateStep({ ad, patch }: StepProps) {
+  const { active: shell } = useStudioShell()
   const applyLook = (l: AdLook) => {
     const L = AD_LOOK_INFO[l]
     patch({ look: l, textStyle: L.style, music: L.music, accent: L.accent, ribbonOn: L.deco.kind === 'ribbon' || !!AD_KIND_INFO[ad.kind].ribbon })
   }
+  if (shell) return <AdTemplateV2 ad={ad} patch={patch} applyLook={applyLook} thumb={(l) => <LookThumb look={l} flat />} />
   return (
     <div className="space-y-5">
       <div className="space-y-2">
@@ -506,11 +569,11 @@ function TemplateStep({ ad, patch }: StepProps) {
   )
 }
 
-function LookThumb({ look }: { look: AdLook }) {
+function LookThumb({ look, flat }: { look: AdLook; flat?: boolean }) {
   const L = AD_LOOK_INFO[look]
   const filter = { sinema: 'contrast(1.15) saturate(0.9)', canli: 'saturate(1.4)', sicak: 'sepia(0.25) saturate(1.1)', solgun: 'sepia(0.45) saturate(0.8)', none: 'none', soguk: 'hue-rotate(-10deg)', siyahbeyaz: 'grayscale(1)' }[L.filter] ?? 'none'
   return (
-    <div className="relative h-20 overflow-hidden rounded-lg" style={{ background: 'linear-gradient(135deg,#5b6b7a,#c9a46a 60%,#2d3a46)', filter }}>
+    <div className={cn('relative h-20 overflow-hidden', !flat && 'rounded-lg')} style={{ background: 'linear-gradient(135deg,#5b6b7a,#c9a46a 60%,#2d3a46)', filter }}>
       {L.deco.kind === 'bars' && (
         <>
           <div className="absolute inset-x-0 top-0 h-2.5 bg-black" />
@@ -587,6 +650,7 @@ function PlayButton({ src }: { src: string }) {
 }
 
 function TextStep({ ad, patch, flush, takeServer }: StepProps & { flush: () => Promise<boolean>; takeServer: (a: AdProject, withScenes?: boolean) => void }) {
+  const { active: shell } = useStudioShell()
   const [aligning, setAligning] = useState(false)
   const voiced = ad.voiceOn && voiceIsCurrent(ad)
   const align = async () => {
@@ -613,6 +677,7 @@ function TextStep({ ad, patch, flush, takeServer }: StepProps & { flush: () => P
     toast.success(`${sc.length} sahne yazısı oluşturuldu`)
   }
   const set = (sid: string, p: Partial<AdScene>) => patch({ scenes: ad.scenes.map((s) => (s.id === sid ? { ...s, ...p } : s)) })
+  if (shell) return <AdTextV2 ad={ad} patch={patch} voiced={voiced} aligning={aligning} align={() => void align()} make={() => void make()} set={set} />
   return (
     <div className="space-y-4">
       <H hint="Seslendirme bu metni okur. Üç nokta (…) duraklama verir. Ünlem coşku katar.">3 · Reklam metni</H>
@@ -683,6 +748,7 @@ function TextStep({ ad, patch, flush, takeServer }: StepProps & { flush: () => P
 }
 
 function VoiceStep({ ad, patch, flush, takeServer }: StepProps & { flush: () => Promise<boolean>; takeServer: (a: AdProject, withScenes?: boolean) => void }) {
+  const { active: shell } = useStudioShell()
   const [busy, setBusy] = useState(false)
   const [sample, setSample] = useState<string | null>(null)
   const audio = useRef<HTMLAudioElement | null>(null)
@@ -712,6 +778,7 @@ function VoiceStep({ ad, patch, flush, takeServer }: StepProps & { flush: () => 
     takeServer(r.data.ad, true)
     toast.success('Seslendirme hazır — yazılar sese göre eşlendi')
   }
+  if (shell) return <AdVoiceV2 ad={ad} patch={patch} busy={busy} sample={sample} listen={(v) => void listen(v)} generate={() => void generate()} current={current} textOk={textOk} estUsd={estUsd} />
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -840,6 +907,7 @@ function StyleStep({ ad, patch }: StepProps) {
 }
 
 function OutputStep({ ad, patch, flush, stamp, takeServer }: StepProps & { stamp: () => Fields; flush: () => Promise<boolean>; takeServer: (a: AdProject, withScenes?: boolean) => void }) {
+  const { active: shell } = useStudioShell()
   const [busy, setBusy] = useState(false)
   const [elapsed, setElapsed] = useState(0)
   const [pct, setPct] = useState<number | null>(null)
@@ -874,6 +942,7 @@ function OutputStep({ ad, patch, flush, stamp, takeServer }: StepProps & { stamp
     if (g.ok) takeServer(g.data.ad)
     toast.success('Reklam videosu hazır')
   }
+  if (shell) return <AdOutputV2 ad={ad} patch={patch} problem={problem} busy={busy} elapsed={elapsed} pct={pct} logoInput={logoInput} upLogo={upLogo} setCard={setCard} render={() => void render()} />
   return (
     <div className="space-y-5">
       <div className="space-y-2">
@@ -945,6 +1014,7 @@ function OutputStep({ ad, patch, flush, stamp, takeServer }: StepProps & { stamp
 
 // ── canlı önizleme (yaklaşık) ────────────────────────────────────────────────
 function Preview({ ad }: { ad: AdProject }) {
+  const { active: shell } = useStudioShell()
   const video = useRef<HTMLVideoElement>(null)
   const voice = useRef<HTMLAudioElement>(null)
   const [t, setT] = useState(0)
@@ -1014,10 +1084,8 @@ function Preview({ ad }: { ad: AdProject }) {
   }
 
   const k = 1 / 3.2 // önizleme kutusu ~ 340 px genişlikte, 1080 px tabanına göre
-  return (
-    <aside className="space-y-2 lg:sticky lg:top-4 lg:self-start">
-      <div className="text-[12px] font-bold uppercase tracking-wide text-[rgb(var(--color-muted))]">Önizleme (yaklaşık)</div>
-      <div className="relative mx-auto w-full max-w-[340px] overflow-hidden rounded-2xl bg-black" style={{ aspectRatio: ratio }}>
+  const frame = (
+      <>
         {m ? (
           m.kind === 'video' ? (
             <video
@@ -1046,7 +1114,7 @@ function Preview({ ad }: { ad: AdProject }) {
             <img src={m.url} alt="" className={cn('absolute inset-0 h-full w-full', ad.fit === 'cover' ? 'object-cover' : 'object-contain')} style={{ filter }} />
           )
         ) : (
-          <div className="absolute inset-0 flex items-center justify-center text-sm text-neutral-400">Video ekleyin</div>
+          <div className="absolute inset-0 flex items-center justify-center text-sm text-neutral-400">{shell ? 'Önizleme için soldan medya ekleyin' : 'Video ekleyin'}</div>
         )}
         {!cardOn && L.deco.kind === 'bars' && (
           <>
@@ -1076,6 +1144,14 @@ function Preview({ ad }: { ad: AdProject }) {
           </div>
         )}
         {ad.voice && <audio ref={voice} src={ad.voice.url} preload="auto" />}
+      </>
+  )
+  if (shell) return <AdPreviewV2 ad={ad} frame={frame} playing={playing} toggle={toggle} now={now} total={total} can={!!m} />
+  return (
+    <aside className="space-y-2 lg:sticky lg:top-4 lg:self-start">
+      <div className="text-[12px] font-bold uppercase tracking-wide text-[rgb(var(--color-muted))]">Önizleme (yaklaşık)</div>
+      <div className="relative mx-auto w-full max-w-[340px] overflow-hidden rounded-2xl bg-black" style={{ aspectRatio: ratio }}>
+        {frame}
       </div>
       <div className="mx-auto flex max-w-[340px] items-center gap-2">
         <button type="button" onClick={toggle} disabled={!m} className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-orange-600 text-white disabled:opacity-40">

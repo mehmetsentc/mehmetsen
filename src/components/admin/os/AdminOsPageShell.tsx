@@ -6,7 +6,7 @@ import { AlertTriangle, Inbox } from 'lucide-react'
 import { CMSHeader } from '@/components/admin/CMSHeader'
 import { cn } from '@/lib/utils'
 import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
-import { STUDIO_CONTENT } from '@/components/media-studio/shell/layout'
+import { STUDIO_CONTENT, STUDIO_WORK } from '@/components/media-studio/shell/layout'
 
 export function AdminOsPageShell({
   title,
@@ -19,11 +19,11 @@ export function AdminOsPageShell({
   actions?: React.ReactNode
   children: React.ReactNode
 }) {
-  const { active } = useStudioShell()
+  const { active, work } = useStudioShell()
   return (
-    <div>
+    <div className={active && work ? 'lg:h-full' : undefined}>
       <CMSHeader title={title} subtitle={subtitle} actions={actions} />
-      <div className={cn('space-y-4', active ? STUDIO_CONTENT : 'p-4 md:p-6')}>{children}</div>
+      <div className={cn(active && work ? STUDIO_WORK : cn('space-y-4', active ? STUDIO_CONTENT : 'p-4 md:p-6'))}>{children}</div>
     </div>
   )
 }

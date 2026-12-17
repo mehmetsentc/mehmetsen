@@ -12,6 +12,10 @@ import toast from 'react-hot-toast'
 import { getDownloadURL, ref as storageRef, uploadBytesResumable } from 'firebase/storage'
 import { cn } from '@/lib/utils'
 import { StudioLoadError } from '@/components/media-studio/shell/StudioStates'
+import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
+import { Skeleton } from '@/components/media-studio/ui'
+import { EditorFrame, StageContext, useAsk } from '@/components/media-studio/views/studyo/parts'
+import { CardsOutputV2, ContentStepV2, EventTemplateV2, ExtrasV2, FxV2, ItemClipV2, ItemsActions, ItemsPane, ListHomeV2, ListPreviewV2, MediaFormatV2, MusicPickerV2, NewsImportV2, PlatformLogoV2, PresentV2, ShareV2, StageSlot, StyleV2, VideoOutputV2 } from '@/components/media-studio/views/studyo/ListV2'
 import { auth } from '@/lib/firebase/auth'
 import { storage } from '@/lib/firebase/storage'
 import { runReelJob } from '@/components/admin/social/reelsApi'
@@ -142,6 +146,7 @@ async function uploadAudio(file: File, listId: string, onPct: (n: number) => voi
 
 // ── ana ekran ────────────────────────────────────────────────────────────────
 export function ListStudio({ studio = 'muzik' }: { studio?: Studio }) {
+  const { active: shell } = useStudioShell()
   const [lists, setLists] = useState<ListProject[] | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
@@ -189,6 +194,11 @@ export function ListStudio({ studio = 'muzik' }: { studio?: Studio }) {
   }
 
   if (openId) return <ListEditor key={openId} id={openId} isNew={fresh ?? undefined} onCreated={() => showInUrl(openId)} onBack={() => open(null)} />
+
+  if (shell)
+    return (
+      <ListHomeV2 studio={studio} lists={lists} error={loadError} onRetry={() => void load()} types={types} type={type} setType={setType} count={count} setCount={setCount} busy={busy} onNew={startNew} onOpen={open} onCopy={(id) => void create({ copyOf: id })} news={<NewsImport busy={busy} onPick={(newsId) => void create({ fromNewsId: newsId })} />} />
+    )
 
   if (studio === 'etkinlik')
     return (
@@ -319,6 +329,7 @@ export function ListStudio({ studio = 'muzik' }: { studio?: Studio }) {
 // ── TEKNOLOJİ: NaHaber haberinden video ──────────────────────────────────────
 type NewsHit = { newsId: string; title: string; category: string; imageUrl: string | null; hasVideo: boolean }
 function NewsImport({ busy, onPick }: { busy: boolean; onPick: (newsId: string) => void }) {
+  const { active: shell } = useStudioShell()
   const [q, setQ] = useState('')
   const [onlyTech, setOnlyTech] = useState(true)
   const [hits, setHits] = useState<NewsHit[] | null>(null)
@@ -331,6 +342,7 @@ function NewsImport({ busy, onPick }: { busy: boolean; onPick: (newsId: string) 
     setHits(r.data.items)
   }
   const shown = (hits ?? []).filter((h) => !onlyTech || /teknoloji|bilim|yapay/i.test(h.category))
+  if (shell) return <NewsImportV2 q={q} setQ={setQ} onlyTech={onlyTech} setOnlyTech={setOnlyTech} shown={shown} searched={hits !== null} loading={loading} search={() => void search()} busy={busy} onPick={onPick} />
   return (
     <section className="space-y-3 rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-4">
       <H hint="Haberin başlığı giriş kartına, özet ve metin cümleleri bölümlere (anons = cümlenin kendisi, yeni bilgi eklenmez), fotoğraf ve video dosyası kliplere aktarılır. Videoda NaHaber logosu / bağlantısı olmaz.">
@@ -366,6 +378,11 @@ type ServerProps = { flush: () => Promise<boolean>; takeServer: (s: ListProject)
 type NewList = { studio: Studio; listType: ListType; count: number }
 
 function ListEditor({ id, isNew, onCreated, onBack }: { id: string; isNew?: NewList; onCreated: () => void; onBack: () => void }) {
+  const { active: shell } = useStudioShell()
+  const [stage, setStage] = useState<HTMLElement | null>(null)
+  const [foot, setFoot] = useState<HTMLElement | null>(null)
+  const [ask, askNode] = useAsk()
+  const [openError, setOpenError] = useState<string | null>(null)
   const [l, setL] = useState<ListProject | null>(null)
   const [step, setStep] = useState<Step>('liste')
   const [sel, setSel] = useState(0)
@@ -380,7 +397,7 @@ function ListEditor({ id, isNew, onCreated, onBack }: { id: string; isNew?: NewL
     const n = newRef.current
     if (n) return setL((cur) => cur ?? defaultList(id, '', Date.now(), n.listType, n.count))
     void call<{ list: ListProject }>('GET', `${API}/${id}`).then((r) => {
-      if (!r.ok) return void toast.error(r.error)
+      if (!r.ok) return void (setOpenError(r.error), toast.error(r.error))
       setL(r.data.list)
       saverRef.current?.reset(revOf(r.data.list))
     })
@@ -474,8 +491,66 @@ function ListEditor({ id, isNew, onCreated, onBack }: { id: string; isNew?: NewL
     setLeaving(false)
   }
 
+  if (!l && shell) return openError ? <StudioLoadError error={openError} onRetry={onBack} /> : <Skeleton className="h-full min-h-[320px]" />
   if (!l) return <Loader2 className="h-6 w-6 animate-spin" />
   const selItem = l.items[Math.min(sel, l.items.length - 1)]!
+  const remove = async () => {
+    const r = save.created ? await call('DELETE', pathOf) : ({ ok: true } as const)
+    if (!r.ok) return void toast.error(r.error)
+    saver.close(true)
+    onBack()
+  }
+  const reload = async () => {
+    const r = await call<{ list: ListProject }>('GET', `${API}/${id}`)
+    if (r.ok) takeServer(r.data.list)
+  }
+  const notice = (
+    <DraftNotice
+      state={save}
+      leaving={leaving}
+      onRetry={() => void saver.flush()}
+      onKeepMine={() => void saver.keepMine().then((ok) => (ok ? loadOther(true) : undefined))}
+      onLoadOther={() => void loadOther()}
+      onLeave={() => (saver.close(true), onBack())}
+    />
+  )
+  if (shell) {
+    const i = l.items.indexOf(selItem)
+    const etk = l.studio === 'etkinlik'
+    const pick = (n: number) => setSel(Math.max(0, n))
+    const server = { l, patch, flush, takeServer }
+    const played = step === 'klip' ? !!selItem.media : step === 'cikti' && (etk && isCardTemplate(l.template) ? l.cards.urls.length > 0 : l.render.status === 'ready' && !!l.render.outputUrl)
+    const done: Record<Step, boolean> = { liste: l.items.every((x) => x.title.trim()), klip: l.items.every((x) => x.media), sunum: !l.voiceOn || !voicesMissing(l), stil: false, efekt: false, cikti: l.render.status === 'ready' }
+    return (
+      <StageContext.Provider value={{ stage, foot }}>
+        {askNode}
+        <EditorFrame
+          id="liste-duzenle"
+          backLabel={etk ? 'Etkinlik videoları' : l.studio === 'teknoloji' ? 'Projeler' : 'Listeler'}
+          onBack={() => void leave()}
+          title={l.title}
+          onTitle={(title) => patch({ title })}
+          save={save}
+          notice={notice}
+          onDelete={() => ask({ title: 'Proje silinsin mi?', text: 'Üretilmiş video dosyası etkilenmez; proje geri getirilemez.', action: 'Sil', danger: true, onYes: () => void remove() })}
+          steps={STEPS.map(([k, label]) => ({ id: k, label: etk ? ETK_LABEL[k] : label, done: done[k] }))}
+          step={step}
+          onStep={(k) => setStep(k as Step)}
+          left={{ title: etk ? `Etkinlikler (${l.items.length})` : modeOf(l.listType) === 'urun' ? `Bölümler (${l.items.length})` : `Sıralar (${l.items.length})`, actions: <ItemsActions l={l} patch={patch} onSelect={pick} />, content: <ItemsPane l={l} sel={i} onSelect={pick} patch={patch} /> }}
+          center={{ title: 'Önizleme', content: <StageSlot show={played} slot={setStage} fallback={<ListPreviewV2 l={l} item={selItem} rank={i + 1} onStep={(d) => pick(i + d)} />} /> }}
+          final={setFoot}
+          settings={
+            step === 'liste' ? <ContentStepV2 l={l} patch={patch} sel={i} logo={<PlatformLogo {...server} />} />
+            : step === 'klip' ? <MediaFormatV2 l={l} patch={patch}><ItemClip key={selItem.id} {...server} i={i} /></MediaFormatV2>
+            : step === 'sunum' ? <PresentStep {...server} />
+            : step === 'stil' ? (etk ? <EventTemplateV2 l={l} patch={patch} /> : <StyleV2 l={l} patch={patch} sel={i} />)
+            : step === 'efekt' ? <FxV2 l={l} patch={patch} />
+            : <OutputStep {...server} reload={reload} />
+          }
+        />
+      </StageContext.Provider>
+    )
+  }
 
   return (
     <div className="space-y-4">
@@ -820,6 +895,7 @@ function SpecEditor({ item, urun, presets, onChange }: { item: ListItem; urun: b
 }
 
 function PlatformLogo({ l, patch, flush, takeServer }: StepProps & ServerProps) {
+  const { active: shell } = useStudioShell()
   const input = useRef<HTMLInputElement>(null)
   const [pct, setPct] = useState<number | null>(null)
   const add = async (f: File | undefined) => {
@@ -838,6 +914,7 @@ function PlatformLogo({ l, patch, flush, takeServer }: StepProps & ServerProps) 
       setPct(null)
     }
   }
+  if (shell) return <PlatformLogoV2 l={l} patch={patch} input={input} pct={pct} add={add} />
   return (
     <div className="space-y-2">
       <H hint="Platforma özel listelerde (Netflix, Spotify, Shazam…) logoyu kendiniz yükleyin; tercihen şeffaf PNG.">Platform logosu</H>
@@ -914,6 +991,7 @@ function ClipStep({ l, patch, flush, takeServer, sel, onSelect }: StepProps & Se
 }
 
 function ItemClip({ l, i, patch, flush, takeServer }: StepProps & ServerProps & { i: number }) {
+  const { active: shell } = useStudioShell()
   const x = l.items[i]!
   const clipIn = useRef<HTMLInputElement>(null)
   const coverIn = useRef<HTMLInputElement>(null)
@@ -978,6 +1056,8 @@ function ItemClip({ l, i, patch, flush, takeServer }: StepProps & ServerProps & 
     v.addEventListener('timeupdate', t)
     return () => v.removeEventListener('timeupdate', t)
   }, [x.media])
+  if (shell)
+    return <ItemClipV2 l={l} x={x} i={i} upd={upd} clipIn={clipIn} coverIn={coverIn} vid={vid} pct={pct} now={now} upload={upload} setRange={setRange} playRange={playRange} link={link} setLink={setLink} addLink={() => void addLink()} extras={etk ? <ExtrasEditor l={l} x={x} upd={upd} flush={flush} takeServer={takeServer} /> : null} />
   return (
     <div className="space-y-3 rounded-xl border border-[rgb(var(--color-border))] p-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -1122,6 +1202,7 @@ function EventAudio({ l, x, upd, now }: { l: ListProject; x: ListItem; upd: (p: 
 
 // ── 3 · sunum ────────────────────────────────────────────────────────────────
 function PresentStep({ l, patch, flush, takeServer }: StepProps & ServerProps) {
+  const { active: shell } = useStudioShell()
   const [busy, setBusy] = useState<string | null>(null)
   const [sample, setSample] = useState<string | null>(null)
   const applyPack = (p: ListPack) => {
@@ -1157,6 +1238,8 @@ function PresentStep({ l, patch, flush, takeServer }: StepProps & ServerProps) {
     setSample(r.data.url)
   }
   const upd = (i: number, announce: string) => patch({ items: l.items.map((x, j) => (j === i ? { ...x, announce } : x)) })
+  if (shell)
+    return <PresentV2 l={l} patch={patch} busy={busy} sample={sample} applyPack={applyPack} writeAll={writeAll} generate={() => void generate()} listen={() => void listen()} setAnnounce={upd} music={l.music === 'on' ? <MusicPicker l={l} patch={patch} flush={flush} takeServer={takeServer} /> : null} />
   return (
     <div className="space-y-5">
       <div className="space-y-2">
@@ -1351,6 +1434,7 @@ function OutputStep(props: StepProps & { reload: () => Promise<void> } & ServerP
 }
 
 function VideoOutput({ l, patch, flush, takeServer, reload }: StepProps & { reload: () => Promise<void> } & ServerProps) {
+  const { active: shell } = useStudioShell()
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState<string | null>(null)
   const problem = listRenderProblem(l)
@@ -1410,6 +1494,8 @@ function VideoOutput({ l, patch, flush, takeServer, reload }: StepProps & { relo
     }
   }
   const out = l.render.status === 'ready' ? l.render : null
+  if (shell)
+    return <VideoOutputV2 l={l} problem={problem} warnings={warnings} whole={whole} segs={segs} ready={ready} label={label} busy={busy} progress={progress} produce={() => void produce()} share={<SharePanel l={l} patch={patch} flush={flush} />} />
   return (
     <div className="space-y-4">
       <H hint={whole ? 'Video tek parça üretilir: etkinlikler arası geçişler («Geçiş & efekt» adımı) ve tek fon müziği. 150 sn\'yi aşan videolar parça parça üretilir.' : 'Her sıra ayrı parça olarak üretilir ve sonra yeniden kodlanmadan tek videoda birleşir. Değişmeyen parçalar yeniden üretilmez.'}>6 · Çıktı</H>
@@ -1456,6 +1542,7 @@ type ShareAccount = { accountId: string; platform: SharePlatform; displayName: s
 type ShareOutcome = { state: 'running' | 'ok' | 'fail' | 'uncertain'; text: string }
 
 function SharePanel({ l, patch, flush, media = 'video' }: StepProps & Pick<ServerProps, 'flush'> & { media?: 'video' | 'cards' }) {
+  const { active: shell } = useStudioShell()
   const [format, setFormat] = useState<ShareFormat>('reel')
   const [accounts, setAccounts] = useState<ShareAccount[] | null>(null)
   const [picked, setPicked] = useState<Set<string>>(new Set())
@@ -1488,11 +1575,11 @@ function SharePanel({ l, patch, flush, media = 'video' }: StepProps & Pick<Serve
       else n.add(id)
       return n
     })
-  const share = async () => {
+  const share = async (asked = false) => {
     const ids = (accounts ?? []).filter((a) => a.selectable && picked.has(a.accountId))
     if (!ids.length) return
     const names = ids.map((a) => `${SHARE_PLATFORM_NAME[a.platform]} · ${a.displayName}`).join('\n')
-    if (!window.confirm(`Video şu hesaplarda HERKESE AÇIK paylaşılacak:\n\n${names}\n\nDevam edilsin mi?`)) return
+    if (!asked && !window.confirm(`Video şu hesaplarda HERKESE AÇIK paylaşılacak:\n\n${names}\n\nDevam edilsin mi?`)) return
     if (!(await flush())) return
     setBusy(true)
     try {
@@ -1515,6 +1602,7 @@ function SharePanel({ l, patch, flush, media = 'video' }: StepProps & Pick<Serve
     }
   }
   const n = (accounts ?? []).filter((a) => a.selectable && picked.has(a.accountId)).length
+  if (shell) return <ShareV2 l={l} patch={patch} media={media} format={format} setFormat={setFormat} accounts={accounts} picked={picked} toggle={toggle} ready={ready} busy={busy} out={out} share={() => void share(true)} />
   return (
     <div className="space-y-3 rounded-2xl border border-[rgb(var(--color-border))] p-3">
       <H hint="Hesap Merkezi / Hesaplar ekranında bağladığınız Instagram, Facebook, Threads ve YouTube hesapları. Aynı video aynı hesaba ikinci kez gönderilmez.">Hesaplarda paylaş</H>
@@ -1643,6 +1731,7 @@ function TemplateStep({ l, patch }: StepProps) {
 
 // ── ETKİNLİK: fon müziği seçici ─────────────────────────────────────────────
 function MusicPicker({ l, patch, flush, takeServer }: StepProps & ServerProps) {
+  const { active: shell } = useStudioShell()
   const fileIn = useRef<HTMLInputElement>(null)
   const [pct, setPct] = useState<number | null>(null)
   const [startSec, setStartSec] = useState(0)
@@ -1670,6 +1759,7 @@ function MusicPicker({ l, patch, flush, takeServer }: StepProps & ServerProps) {
     }
   }
   const tr = l.musicTrack
+  if (shell) return <MusicPickerV2 l={l} patch={patch} fileIn={fileIn} pct={pct} startSec={startSec} setStartSec={setStartSec} link={link} setLink={setLink} upload={upload} addLink={() => void send({ link: link.trim() })} />
   return (
     <div className="space-y-2 rounded-lg border border-[rgb(var(--color-border))] p-2.5">
       <div className="text-[12px] font-bold">Fon müziği</div>
@@ -1708,6 +1798,7 @@ function MusicPicker({ l, patch, flush, takeServer }: StepProps & ServerProps) {
 
 // ── ETKİNLİK: ek medya (aynı etkinliğe 2.–4. görsel / video) ────────────────
 function ExtrasEditor({ l, x, upd, flush, takeServer }: { l: ListProject; x: ListItem; upd: (p: Partial<ListItem>) => void } & ServerProps) {
+  const { active: shell } = useStudioShell()
   const fileIn = useRef<HTMLInputElement>(null)
   const [pct, setPct] = useState<number | null>(null)
   const [link, setLink] = useState('')
@@ -1740,6 +1831,8 @@ function ExtrasEditor({ l, x, upd, flush, takeServer }: { l: ListProject; x: Lis
     ;[n[i], n[j]] = [n[j]!, n[i]!]
     upd({ extras: n })
   }
+  if (shell)
+    return <ExtrasV2 extras={extras} fileIn={fileIn} pct={pct} link={link} setLink={setLink} upload={upload} addLink={() => { setPct(100); void add({ link: link.trim() }).then(() => setLink('')) }} setLen={setLen} onMove={move} onRemove={(i) => upd({ extras: extras.filter((_, j) => j !== i) })} />
   return (
     <div className="space-y-2 rounded-xl border border-[rgb(var(--color-border))] p-3">
       <div className="text-sm font-extrabold">Ek medya ({extras.length}/{EXTRAS_MAX}) <span className="font-normal text-[12px] text-[rgb(var(--color-muted))]">ana medyadan sonra, aralarında geçişle</span></div>
@@ -1769,6 +1862,7 @@ function ExtrasEditor({ l, x, upd, flush, takeServer }: { l: ListProject; x: Lis
 
 // ── ETKİNLİK: kart çıktısı ──────────────────────────────────────────────────
 function CardsOutput({ l, patch, flush, reload }: StepProps & { reload: () => Promise<void> } & ServerProps) {
+  const { active: shell } = useStudioShell()
   const [busy, setBusy] = useState(false)
   const current = l.cards.status === 'ready' && l.cards.key === cardsKey(l) && l.cards.urls.length > 0
   const n = cardCount(l.template as CardTemplate, l.items.length)
@@ -1785,6 +1879,7 @@ function CardsOutput({ l, patch, flush, reload }: StepProps & { reload: () => Pr
     }
   }
   const ratio = l.aspect === '9:16' ? '9 / 16' : l.aspect === '1:1' ? '1 / 1' : l.aspect === '16:9' ? '16 / 9' : '4 / 5'
+  if (shell) return <CardsOutputV2 l={l} patch={patch} busy={busy} current={current} n={n} produce={() => void produce()} share={<SharePanel l={l} patch={patch} flush={flush} media="cards" />} />
   return (
     <div className="space-y-4">
       <H hint={`${TEMPLATE_INFO[l.template].label} · ${n} kare · biçim ${l.aspect} («Medya & süre» adımında değişir; Instagram gönderisi için 4:5 önerilir).`}>6 · Kartlar</H>
