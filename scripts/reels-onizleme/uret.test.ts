@@ -277,7 +277,7 @@ const ff = (a: string[]) => execFileSync(FF, ['-v', 'error', '-y', ...a])
 /** ücretsiz yerel ses: yalnız altyazı hızı gerçek olsun diye; önizleme sessizdir */
 async function wav(id: string, text: string) {
   const f = path.join(D, 'wav', id + '.wav')
-  if (!existsSync(f)) execFileSync('say', ['-v', 'Yelda', '-o', f, '--file-format=WAVE', '--data-format=LEI16@24000', text])
+  if (!existsSync(f)) execFileSync('say', ['-v', 'Yelda', '-o', f, '--file-format=WAVE', '--data-format=LEI16@24000', text], { timeout: 30_000 }) // macOS `say` arada asılı kalabiliyor
   return fs.readFile(f)
 }
 const IMG = (cat: string) => /^(Asayiş|Meteoroloji|Trafik|Deprem|Yerel|Gündem|Çevre|Dünya|Hizmet)$/i.test(cat) ? ['haber1', 'haber3'] : ['sokak', 'sokak2']
