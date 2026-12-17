@@ -47,6 +47,8 @@ import { CharacterModePicker, GraphicPreview, MotionPackPicker, SceneTools, type
 import { resolvePack, stillMoveFor, type MotionPack } from '@/lib/story/storyMotion'
 import { ReelsVideoPicker, uploadVideoToLibrary } from './ReelsVideoPicker'
 import { RightsForm } from './MediaProjectStudio'
+import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
+import { StoryTabV2 } from '@/components/media-studio/views/reels/StoryTabV2'
 import type { MediaRights, MediaShareFormat, MediaSharePlatform } from '@/lib/media/mediaProject'
 import {
   allowsAiImages,
@@ -123,8 +125,11 @@ function Label({ children }: { children: React.ReactNode }) {
 
 type NewsHit = { newsId: string; title: string; category: string; city: string | null; imageUrl: string | null; hasVideo: boolean }
 
+/** Onay sorusu: `prompt` tarayıcı penceresinin tam metnidir; diğer alanlar uygulama içi onay için. */
+export interface StoryAsk { prompt: string; title: string; text: string; action: string; danger?: boolean }
+
 /** VIDEO-MERKEZI: all state + actions of the «Metinden Video» studio, shared by the old and the new (CapCut-style) layout. */
-export function useStoryStudio({ initialNewsId = null, initialStyle = null, onNewsConsumed }: { initialNewsId?: string | null; initialStyle?: StoryStyle | null; onNewsConsumed?: () => void } = {}) {
+export function useStoryStudio({ initialNewsId = null, initialStyle = null, onNewsConsumed, ask = (q) => Promise.resolve(window.confirm(q.prompt)) }: { initialNewsId?: string | null; initialStyle?: StoryStyle | null; onNewsConsumed?: () => void; /** Verilmezse tarayıcının onay penceresi kullanılır. */ ask?: (q: StoryAsk) => Promise<boolean> } = {}) {
   const [list, setList] = useState<StoryProject[] | null>(null)
   const [ai, setAi] = useState<{ text: boolean; images: boolean } | null>(null)
   const [usage, setUsage] = useState<Usage>(null)
@@ -383,7 +388,13 @@ export function useStoryStudio({ initialNewsId = null, initialStyle = null, onNe
     if (!r.ok) toast.error(r.error)
   }
   const fromNews = async (newsId: string, styleOverride?: StoryStyle | null, shape?: { format?: StoryFormat; targetMin?: TargetMin }) => {
-    if ((dirty || metaDirty) && !confirm('Kaydedilmemiş değişiklikler var. Haberden yeni proje açılsın mı?')) return
+    if ((dirty || metaDirty) && !(await ask({
+      prompt: 'Kaydedilmemiş değişiklikler var. Haberden yeni proje açılsın mı?',
+      title: 'Haberden yeni proje açılsın mı?',
+      text: 'Bu projedeki kaydedilmemiş değişiklikler kaybolur.',
+      action: 'Yeni proje aç',
+      danger: true,
+    }))) return
     setBusy('news')
     setProgress({ text: 'Haber alınıyor (metin, fotoğraflar, video)…', pct: null })
     try {
@@ -442,7 +453,9 @@ export function useStoryStudio({ initialNewsId = null, initialStyle = null, onNe
   }, [initialNewsId, list])
 
   const removeAsset = async (assetId: string) => {
-    if (!p || !confirm(`Bu görüntü projeden çıkarılsın mı? Kullanan sahneler ${allowsAiImages(draft) ? 'AI çizimine' : 'metin kartına'} döner.`)) return
+    if (!p) return
+    const back = `Kullanan sahneler ${allowsAiImages(draft) ? 'AI çizimine' : 'metin kartına'} döner.`
+    if (!(await ask({ prompt: `Bu görüntü projeden çıkarılsın mı? ${back}`, title: 'Görüntü projeden çıkarılsın mı?', text: back, action: 'Çıkar', danger: true }))) return
     const r = await reelsCall<{ project: StoryProject }>('POST', `${API}/${p.id}/assets`, { action: 'remove', assetId })
     if (!r.ok) return toast.error(r.error)
     apply(r.data.project)
@@ -458,7 +471,12 @@ export function useStoryStudio({ initialNewsId = null, initialStyle = null, onNe
   // ── scenes ─────────────────────────────────────────────────────────────────
   const plan = async () => {
     if (!p) return
-    if (scenes.length && !confirm('AI sahneleri yeniden planlayacak; mevcut sahne listesi değişir. Devam edilsin mi?')) return
+    if (scenes.length && !(await ask({
+      prompt: 'AI sahneleri yeniden planlayacak; mevcut sahne listesi değişir. Devam edilsin mi?',
+      title: 'Sahneler yeniden planlansın mı?',
+      text: 'AI anlatımı ve sahneleri baştan kurar; mevcut sahne listesi değişir.',
+      action: 'Yeniden planla',
+    }))) return
     if (!(await saveAll())) return
     setBusy('plan')
     setProgress({ text: 'AI editör sahneleri hazırlıyor…', pct: null })
@@ -546,7 +564,10 @@ export function useStoryStudio({ initialNewsId = null, initialStyle = null, onNe
     if (!p) return
     if (!(await saveAll())) return
     const n = sceneId ? 1 : missing.length
-    if (usage && !confirm(`${n} çizim üretilecek (tahmini ${(n * usage.price).toFixed(2)} $; bu ay ${usage.usd.toFixed(2)} / ${usage.budget} $). Devam?`)) return
+    if (usage) {
+      const est = `tahmini ${(n * usage.price).toFixed(2)} $; bu ay ${usage.usd.toFixed(2)} / ${usage.budget} $`
+      if (!(await ask({ prompt: `${n} çizim üretilecek (${est}). Devam?`, title: `${n} çizim üretilsin mi?`, text: `Ücretli olabilir: ${est}.`, action: 'Çizimleri üret' }))) return
+    }
     setBusy('images')
     setProgress({ text: 'Çizimler üretiliyor…', pct: null })
     const r = await runReelJob(`${API}/${p.id}/images`, sceneId ? { sceneId } : {}, (ms) => setProgress({ text: `Çizimler üretiliyor… ${Math.round(ms / 1000)} sn`, pct: null }))
@@ -572,7 +593,9 @@ export function useStoryStudio({ initialNewsId = null, initialStyle = null, onNe
     if (!sc) return
     const sec = Math.min(20, Math.max(1, Math.ceil([...sc.text].length / 14.5)))
     const per = draftMode ? animUsage?.draftPerSec ?? 0.005 : animUsage?.perSec ?? 0.02
-    if (!confirm(`Bu sahne ${draftMode ? 'taslak kalitede' : '720p'} hareketlendirilecek: ~${sec} sn, tahmini ${(sec * per).toFixed(3)} $ (Cloudflare kredisinden). Devam?`)) return
+    const est = `~${sec} sn, tahmini ${(sec * per).toFixed(3)} $ (Cloudflare kredisinden)`
+    const quality = draftMode ? 'taslak kalitede' : '720p'
+    if (!(await ask({ prompt: `Bu sahne ${quality} hareketlendirilecek: ${est}. Devam?`, title: 'Sahne hareketlendirilsin mi?', text: `Ücretlidir. Sahne ${quality} hareketlendirilir: ${est}.`, action: 'Hareketlendir' }))) return
     if (!(await saveAll())) return
     setAnimating(sceneId)
     setProgress({ text: 'Sahne hareketlendiriliyor… (1–3 dk)', pct: null })
@@ -688,7 +711,8 @@ export function useStoryStudio({ initialNewsId = null, initialStyle = null, onNe
     if (!p || !accounts) return
     const targets = accounts.filter((a) => picked.has(a.accountId) && a.selectable)
     if (!targets.length) return toast.error('Hesap seçin')
-    if (!confirm(`${targets.length} hesapta yayımlanacak. Onaylıyor musunuz?`)) return
+    const names = targets.slice(0, 8).map((a) => a.displayName).join(', ') + (targets.length > 8 ? ` ve ${targets.length - 8} hesap daha` : '')
+    if (!(await ask({ prompt: `${targets.length} hesapta yayımlanacak. Onaylıyor musunuz?`, title: `${targets.length} hesapta yayımlansın mı?`, text: `Bu gerçek bir paylaşımdır: ${names}.`, action: 'Onayla ve paylaş' }))) return
     setRows(targets.map((a) => ({ accountId: a.accountId, label: `${a.displayName} (${a.platform})`, state: 'sending', text: 'Gönderiliyor…' })))
     for (const a of targets) {
       const r = await runReelJob(`${API}/${p.id}/share`, { accountId: a.accountId, format: shareFmt })
@@ -735,9 +759,14 @@ export function useStoryStudio({ initialNewsId = null, initialStyle = null, onNe
   const th = STYLE_THEME[draft.style]
   const pxPerSec = (draft.targetMin === 1 ? 22 : draft.targetMin === 3 ? 12 : draft.targetMin === 5 ? 8 : 5) * zoom
 
-  const changeTarget = (t: TargetMin) => {
+  const changeTarget = async (t: TargetMin) => {
     if (t > 1 && scenes.some((s) => s.visual.kind === 'ai')) {
-      if (!confirm(`${t} dakikalık videoda AI çizimi kullanılmaz (maliyet yok). Çizimli sahneler metin kartına dönsün mü? (Sonra kendi görüntünüzü atayabilirsiniz.)`)) return
+      if (!(await ask({
+        prompt: `${t} dakikalık videoda AI çizimi kullanılmaz (maliyet yok). Çizimli sahneler metin kartına dönsün mü? (Sonra kendi görüntünüzü atayabilirsiniz.)`,
+        title: `Hedef süre ${t} dakika olsun mu?`,
+        text: 'Bu sürede AI çizimi kullanılmaz. Çizimli sahneler metin kartına döner; sonra kendi görüntünüzü atayabilirsiniz.',
+        action: 'Süreyi değiştir',
+      }))) return
       setScenes((xs) => xs.map((s) => (s.visual.kind === 'ai' ? { ...s, visual: { kind: 'card' }, need: s.need || 'Bu cümleyi anlatan bir fotoğraf ya da kısa video ekleyin' } : s)))
       setDirty(true)
     }
@@ -749,7 +778,15 @@ export function useStoryStudio({ initialNewsId = null, initialStyle = null, onNe
 
 export type StoryStudio = ReturnType<typeof useStoryStudio>
 
-export function StoryStudioPro(props: { initialNewsId?: string | null; initialStyle?: StoryStyle | null; onNewsConsumed?: () => void } = {}) {
+type StoryStudioProps = { initialNewsId?: string | null; initialStyle?: StoryStyle | null; onNewsConsumed?: () => void }
+
+/** V2 kabuğunda projeler listelenir ve düzenleme yeni «Metinden video» ekranında açılır; haber projesi burada kendiliğinden üretilmez. */
+export function StoryStudioPro(props: StoryStudioProps = {}) {
+  const { active: shell } = useStudioShell()
+  return shell ? <StoryTabV2 newsId={props.initialNewsId ?? null} style={props.initialStyle ?? null} onClearNews={() => props.onNewsConsumed?.()} /> : <StoryStudioClassic {...props} />
+}
+
+function StoryStudioClassic(props: StoryStudioProps) {
   const { animUsage, animate, animating, pack, autoMove, animValid, cast, list, setList, ai, setAi, usage, setUsage, p, setP, draft, setDraft, metaDirty, setMetaDirty, scenes, setScenes, dirty, setDirty, sel, setSel, busy, setBusy, progress, setProgress, uploads, setUploads, left, setLeft, dropHot, setDropHot, drag, setDrag, zoom, setZoom, fileRef, loadList, voices, setVoices, studioVoice, setStudioVoice, sampling, setSampling, playSample, open, apply, reload, setD, changeStyle, saveMeta, saveScenes, saveAll, watchDescribe, uploadImages, addVideo, newsQ, setNewsQ, newsHits, setNewsHits, searchNews, fromNews, consumedNews, removeAsset, redescribe, plan, patchScene, assignAsset, setVisualKind, moveScene, nudge, addScene, deleteScene, live, missing, problem, fresh, makeImages, render, shareFmt, setShareFmt, accounts, setAccounts, caption, setCaption, picked, setPicked, rows, setRows, share, timing, total, maxSec, selIdx, cur, assetOf, thumbOf, useCount, shots, covered, F, vertical, th, pxPerSec, changeTarget } = useStoryStudio(props)
   // ── render ─────────────────────────────────────────────────────────────────
   return (
@@ -787,7 +824,7 @@ export function StoryStudioPro(props: { initialNewsId?: string | null; initialSt
         </div>
         <div className="flex items-center gap-1 rounded-lg bg-[rgb(var(--color-bg))] p-1" role="group" aria-label="Süre">
           {TARGET_MINUTES.map((t) => (
-            <button key={t} type="button" className={chip(draft.targetMin === t)} onClick={() => changeTarget(t)}>
+            <button key={t} type="button" className={chip(draft.targetMin === t)} onClick={() => void changeTarget(t)}>
               {t} dk
             </button>
           ))}

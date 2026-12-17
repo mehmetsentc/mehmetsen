@@ -14,6 +14,9 @@ import toast from 'react-hot-toast'
 import { cn } from '@/lib/utils'
 import { reelsCall, runReelJob } from './reelsApi'
 import { ReelsVideoPicker, type PickedVideo } from './ReelsVideoPicker'
+import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
+import { MediaProjectV2 } from '@/components/media-studio/views/reels/MediaProjectV2'
+import { MediaShareV2, NewProjectV2 } from '@/components/media-studio/views/reels/MediaPartsV2'
 import {
   CLIP_MAX_MS,
   CLIP_MIN_MS,
@@ -24,6 +27,7 @@ import {
   PRESET_SECONDS,
   RIGHTS_KINDS,
   RIGHTS_TEXT,
+  clipSeconds,
   type ClipOptions,
   type MediaClip,
   type MediaProject,
@@ -149,6 +153,7 @@ function PlatformLimits({ ms, rights }: { ms: number; rights: RightsKind }) {
 }
 
 export function SharePanel({ project, clip }: { project: MediaProject; clip: MediaClip }) {
+  const { active: shell } = useStudioShell()
   const [format, setFormat] = useState<MediaShareFormat>('reel')
   const [accounts, setAccounts] = useState<ShareAccount[] | null>(null)
   const [sel, setSel] = useState<string[]>([])
@@ -193,6 +198,7 @@ export function SharePanel({ project, clip }: { project: MediaProject; clip: Med
     setBusy(false)
   }
 
+  if (shell) return <MediaShareV2 c={{ name: clip.name, seconds: Math.round(clipSeconds(clip) * 10) / 10, format, setFormat, accounts, sel, toggle: (id) => (setConfirm(false), setSel((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]))), rows, busy, confirm, setConfirm, send: () => void send() }} />
   return (
     <div className="space-y-2 rounded-xl border border-[rgb(var(--color-border))] p-3">
       <div className="flex items-center justify-between gap-2">
@@ -251,6 +257,7 @@ export function SharePanel({ project, clip }: { project: MediaProject; clip: Med
 }
 
 export function NewProject({ onCreated, onCancel }: { onCreated: (p: MediaProject) => void; onCancel: () => void }) {
+  const { active: shell } = useStudioShell()
   const [video, setVideo] = useState<PickedVideo | null>(null)
   const [title, setTitle] = useState('')
   const [rights, setRights] = useState<MediaRights>({ kind: 'owned', sourceName: null, note: null })
@@ -265,6 +272,7 @@ export function NewProject({ onCreated, onCancel }: { onCreated: (p: MediaProjec
     if (!r.ok) return setError(r.error)
     onCreated(r.data.project)
   }
+  if (shell) return <NewProjectV2 c={{ video, setVideo, title, setTitle, rights, setRights, busy, error, create: () => void create(), cancel: onCancel }} />
   return (
     <div className="space-y-3">
       <p className="text-sm font-bold">Yeni medya projesi</p>
@@ -287,6 +295,7 @@ export function NewProject({ onCreated, onCancel }: { onCreated: (p: MediaProjec
 }
 
 export function MediaProjectStudio() {
+  const { active: shell } = useStudioShell()
   const [projects, setProjects] = useState<MediaProject[] | null>(null)
   const [project, setProject] = useState<MediaProject | null>(null)
   const [draft, setDraft] = useState<MediaProject | null>(null)
@@ -405,6 +414,33 @@ export function MediaProjectStudio() {
 
   const len = clip ? clip.endMs - clip.startMs : 0
   const ready = clip && project?.clips.find((c) => c.id === clip.id)?.status === 'ready' && !dirty
+
+  if (shell)
+    return (
+      <MediaProjectV2
+        c={{
+          projects, error, project, draft, setDraft, open, creating, setCreating, clip, setClipId, setClip, setOpt, setRange, durMs, now, setNow, setMediaDur, videoRef, dirty, busy,
+          ready: Boolean(ready),
+          reload: () => (setError(null), void load()),
+          addClip: () => addClip(),
+          copyClip: (x) => {
+            if (!draft || draft.clips.length >= MAX_CLIPS) return
+            const copy: MediaClip = { ...x, id: newId(), name: `${x.name} (kopya)`, status: 'draft', renderKey: null, outputUrl: null, coverUrl: null, seconds: null, error: null, renderedAt: null }
+            setDraft({ ...draft, clips: [...draft.clips, copy] })
+            setClipId(copy.id)
+          },
+          deleteClip: (id) => {
+            if (!draft) return
+            const clips = draft.clips.filter((x) => x.id !== id)
+            setDraft({ ...draft, clips })
+            if (clipId === id) setClipId(clips[0]?.id ?? null)
+          },
+          save: () => void save(),
+          render: () => void render(),
+          remove: () => void remove(),
+        }}
+      />
+    )
 
   return (
     <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[300px_1fr_360px]">

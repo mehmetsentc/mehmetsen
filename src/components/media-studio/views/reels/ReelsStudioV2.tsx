@@ -5,7 +5,7 @@
  * Durum ve işlevler ReelsStudio'dan `c` ile gelir; burada yalnız yerleşim ve adım gösterimi vardır.
  * Ekranda tek ana üretim düğmesi alt çubuktadır; paylaşım ayrı bölümdür ve kendi onay adımlarını kullanır.
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Clapperboard, Gauge, RefreshCw, RotateCcw, Send, SlidersHorizontal, Star } from 'lucide-react'
 import Link from 'next/link'
 import toast from 'react-hot-toast'
@@ -152,13 +152,20 @@ export function ReelsStudioV2({ c }: { c: ReelsCtl }) {
     setMade((m) => ({ ...m, digest: c.digest ? c.optsKey : null }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [c.digest])
+  // telefonda sekme şeridi kayar: seçili sekme görünür başlar
+  const root = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const t = root.current?.querySelector<HTMLElement>('[role=tablist] [aria-selected=true]')
+    if (t?.parentElement) t.parentElement.scrollLeft = t.offsetLeft - t.parentElement.offsetLeft - 16
+  }, [c.mode])
   return (
     <div
+      ref={root}
       data-reels-v2={c.mode}
       className={cn(
         'flex min-w-0 flex-col gap-3',
         // Video Merkezi bu ekranı kenar boşluklu sayfa kabına koyar (yükseklik vermez): kalan yükseklik burada hesaplanır
-        c.lockedMode ? 'w-full lg:-mb-4 lg:h-[calc(100dvh-144px)]' : cn(STUDIO_WORK, !bench && 'lg:!h-auto'),
+        c.lockedMode ? 'w-full lg:-mb-4 lg:h-[calc(100dvh-144px)]' : cn(STUDIO_WORK, !bench && c.mode !== 'media' && 'lg:!h-auto'),
       )}
     >
       <StudioActions>
@@ -166,7 +173,7 @@ export function ReelsStudioV2({ c }: { c: ReelsCtl }) {
         <Link href="/admin/media-studio/reels/ayarlar" aria-label="Seslendirme stüdyosu" className={btn('secondary')}><SlidersHorizontal aria-hidden="true" /><span className="max-md:hidden">Seslendirme stüdyosu</span></Link>
       </StudioActions>
       {c.lockedMode ? null : <Tabs label="Üretim türü" options={MODES} value={c.mode} onChange={c.setMode} className="shrink-0" />}
-      {bench ? <Bench key={c.mode} c={c} madeKey={c.mode === 'digest' ? made.digest : made.reel} /> : <div className="min-w-0 pb-4">{c.mode === 'library' ? c.library : c.mode === 'media' ? c.mediaProject : c.story}</div>}
+      {bench ? <Bench key={c.mode} c={c} madeKey={c.mode === 'digest' ? made.digest : made.reel} /> : c.mode === 'media' ? c.mediaProject : <div className="min-w-0 pb-4">{c.mode === 'library' ? c.library : c.story}</div>}
       {c.builder}
     </div>
   )

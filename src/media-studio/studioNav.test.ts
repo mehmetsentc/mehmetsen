@@ -29,7 +29,7 @@ describe('V2 kabuk bayrağı', () => {
 
 describe('menü ve «+ Yeni İçerik»', () => {
   it('bölümler istenen sırada; olmayan Marka Merkezi gösterilmez', () => {
-    expect(STUDIO_SECTIONS.map((s) => s.label)).toEqual(['Genel Bakış', 'Projelerim', 'Medya Kütüphanesi', 'Şablonlar', 'AI Araçları', 'Üretimler', 'Yayın Takvimi'])
+    expect(STUDIO_SECTIONS.map((s) => s.label)).toEqual(['Genel Bakış', 'Projelerim', 'Medya Kütüphanesi', 'Şablonlar', 'AI Araçları', 'Üretim Merkezi', 'Yayın Takvimi', 'Ayarlar'])
   })
   it('her bağlantı var olan bir sayfaya gider ve kendi bölümünü yakar', () => {
     for (const s of STUDIO_SECTIONS) {
@@ -55,7 +55,7 @@ describe('menü ve «+ Yeni İçerik»', () => {
   it('izin süzgeci: yetkisiz bölüm, sekme ve üretim görünmez', () => {
     expect(visibleStudioSections(only())).toEqual([])
     expect(visibleCreateGroups(only())).toEqual([])
-    expect(visibleStudioSections(only('video:read')).map((s) => s.id)).toEqual(['genel', 'kutuphane'])
+    expect(visibleStudioSections(only('video:read')).map((s) => s.id)).toEqual(['genel', 'kutuphane', 'ayarlar'])
     expect(visibleCreateGroups(only('social:view')).flatMap((g) => g.items.map((i) => i.id))).not.toContain('post-karti')
   })
   it('Media Studio kapalıyken açılmayan sayfalar (404) gösterilmez', () => {
