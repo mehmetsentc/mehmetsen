@@ -7,14 +7,15 @@
  */
 import { useEffect, useState } from 'react'
 import { ArrowRight, BookOpen, ChevronLeft, ChevronRight, Download, Film, Loader2, Pause, Play, RefreshCw, Save, Sparkles } from 'lucide-react'
+import { cn } from '@/lib/utils'
 import { FramePreview, type StoryStudio } from '@/components/admin/social/StoryStudioPro'
-import { StudioGuide } from '@/components/admin/social/StudioGuide'
 import { type StoryFormat } from '@/lib/story/storyProject'
 import { btn, Button, Drawer, EmptyState, ErrorState, IconButton, Note, OverflowMenu, Pill, Popover, Progress, Segmented } from '../../ui'
 import { Workbench, type Pane } from '../../ui/Workbench'
 import { AskDialog, clock, EditorFrame, EditorTitle, FrameStage, StagePanel, type Ask } from './parts'
 import { StoryTools, type StoryTool } from './StoryTools'
 import { SceneProps } from './SceneProps'
+import { StudioHelp } from './StudioHelp'
 import { StoryTimeline } from './StoryTimeline'
 import { StoryShareV2, type ShareCtl } from './StoryShareV2'
 
@@ -43,10 +44,19 @@ export function StoryEditorV2(c: StoryEditorCtl) {
   const [pane, setPane] = useState<Pane>('center')
   const [playing, setPlaying] = useState(false)
   const [guide, setGuide] = useState(false)
+  // «1 dakikalık sürüm»: plan, yeni hedef süre taslağa işlendikten sonra başlar (yoksa eski süreyle planlanır).
+  const [shorten, setShorten] = useState(false)
+  useEffect(() => {
+    if (!shorten || draft.targetMin !== 1) return
+    setShorten(false)
+    void S.plan()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shorten, draft.targetMin])
   const [ask, setAsk] = useState<Ask | null>(null)
   const output = p?.render.outputUrl ?? null
   const ratio = draft.format === 'vertical' ? 9 / 16 : 16 / 9
   const rate = draft.voice.rate ?? 1
+  const over = total > S.maxSec
 
   // Sessiz sahne gösterimi: her sahne tahmini süresi kadar ekranda kalır.
   useEffect(() => {
@@ -116,7 +126,7 @@ export function StoryEditorV2(c: StoryEditorCtl) {
         ) : (
           <>
             <Segmented label="Biçim" options={FORMATS} value={draft.format} onChange={(f: StoryFormat) => S.setD({ format: f })} />
-            <span className="px-1 text-[13px] font-semibold tabular-nums text-[rgb(var(--text-secondary))] max-sm:hidden" title="Tahmini süre">~{clock(total)}</span>
+            <span className={cn('px-1 text-[13px] font-semibold tabular-nums max-sm:hidden', over ? 'text-[rgb(var(--st-err))]' : 'text-[rgb(var(--text-secondary))]')} title={`Tahmini süre. Hedef ${draft.targetMin} dk, en fazla ${clock(S.maxSec)}`}>{clock(total)} / {draft.targetMin}:00</span>
             <Button icon={playing ? Pause : Play} className="max-sm:hidden" disabled={!scenes.length && !output} onClick={() => (setPane('center'), fresh && output && !playing ? setShowVideo(true) : play())}>{playing ? 'Durdur' : 'Önizle'}</Button>
             {fresh ? (
               <Button variant="primary" onClick={() => c.setView('share')}>Paylaş <ArrowRight aria-hidden="true" /></Button>
@@ -138,7 +148,7 @@ export function StoryEditorV2(c: StoryEditorCtl) {
                       <p className="st-meta mt-2">Tahmini süre {clock((total * 1.05) / rate)}</p>
                     </div>
                     <Button variant="primary" icon={Film} className="w-full" onClick={() => (close(), void S.render())}>Bu hâliyle üret</Button>
-                    <Button className="w-full" onClick={() => (close(), S.changeTarget(1), void S.plan())}>1 dakikalık sürüm hazırla</Button>
+                    <Button className="w-full" onClick={() => (close(), void S.changeTarget(1), setShorten(true))}>1 dakikalık sürüm hazırla</Button>
                     <p className="st-meta">Kısa sürümde AI anlatımı kısaltır ve sahneleri yeniden kurar.</p>
                   </div>
                 )}
@@ -172,7 +182,7 @@ export function StoryEditorV2(c: StoryEditorCtl) {
   const extras = (
     <>
       <AskDialog ask={ask} onClose={() => setAsk(null)} />
-      <Drawer open={guide} onClose={() => setGuide(false)} title="Stüdyo rehberi" width={560}><StudioGuide /></Drawer>
+      <Drawer open={guide} onClose={() => setGuide(false)} title="Stüdyo rehberi" width={560}><StudioHelp /></Drawer>
     </>
   )
   if (sharing)
@@ -192,7 +202,7 @@ export function StoryEditorV2(c: StoryEditorCtl) {
       )}
       {scenes.length && !showVideo ? (
         <div className="ml-auto flex items-center gap-1">
-          <span className="mr-2 text-[13px] tabular-nums text-[rgb(var(--color-muted))]">{clock(timing[selIdx]?.start ?? 0)} / {clock(total)}</span>
+          <span className={cn('mr-2 text-[13px] tabular-nums', over ? 'text-[rgb(var(--st-err))]' : 'text-[rgb(var(--color-muted))]')}>{clock(timing[selIdx]?.start ?? 0)} / {clock(total)}</span>
           <IconButton icon={ChevronLeft} label="Önceki sahne" disabled={selIdx <= 0} onClick={() => step(-1)} />
           <IconButton icon={playing ? Pause : Play} label={playing ? 'Durdur' : 'Sahneleri sessiz oynat'} aria-pressed={playing} onClick={play} />
           <IconButton icon={ChevronRight} label="Sonraki sahne" disabled={selIdx >= scenes.length - 1} onClick={() => step(1)} />
@@ -222,7 +232,7 @@ export function StoryEditorV2(c: StoryEditorCtl) {
                   icon={Sparkles}
                   className="h-full"
                   title={busy ? 'Sahneler hazırlanıyor' : 'Henüz sahne yok'}
-                  text={busy ? 'Hazır olunca burada görünür.' : 'AI anlatımı yazar ve görüntülerinizi sahnelere yerleştirir.'}
+                  text={busy ? 'Hazır olunca burada görünür.' : S.ai && !S.ai.text ? 'AI editör kapalı; metniniz cümlelere bölünerek sahne yapılır.' : 'AI anlatımı yazar ve görüntülerinizi sahnelere yerleştirir.'}
                   action={busy ? null : <><Button variant="primary" icon={Sparkles} onClick={() => void S.plan()}>Sahneleri hazırla</Button><Button onClick={S.addScene}>Boş sahne ekle</Button></>}
                 />
               )}

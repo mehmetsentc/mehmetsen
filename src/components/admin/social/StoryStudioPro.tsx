@@ -112,7 +112,7 @@ const btn = 'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs fon
 const chip = (on: boolean) => cn('rounded-md px-2.5 py-1 text-xs font-bold transition', on ? 'bg-red-600 text-white shadow' : 'text-[rgb(var(--color-muted))] hover:bg-[rgb(var(--color-surface))] hover:text-[rgb(var(--color-text))]')
 
 /** How many visuals to prepare for a length (assets may be reused across scenes). */
-const VISUAL_GUIDE: Record<TargetMin, { scenes: string; visuals: string; videos: string }> = {
+export const VISUAL_GUIDE: Record<TargetMin, { scenes: string; visuals: string; videos: string }> = {
   1: { scenes: '6–12', visuals: '4–8', videos: '1–3 kısa video (5–10 sn)' },
   3: { scenes: '18–30', visuals: '12–20', videos: '4–8 video (8–20 sn)' },
   5: { scenes: '30–50', visuals: '20–30', videos: '6–12 video (10–30 sn)' },

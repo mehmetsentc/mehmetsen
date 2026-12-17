@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, Image as ImageIcon, Music2, Plus, Sparkles, Trash2, Type, Video } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { MUSIC_LABEL, OUTRO_S } from '@/lib/story/storyProject'
+import { MAX_SCENES, MUSIC_LABEL, OUTRO_S } from '@/lib/story/storyProject'
 import type { StoryStudio } from '@/components/admin/social/StoryStudioPro'
 import { Button, IconButton } from '../../ui'
 import { clock } from './parts'
@@ -32,7 +32,7 @@ export function StoryTimeline({ S, onSelect }: { S: StoryStudio; onSelect: () =>
   return (
     <>
       <div className="flex min-h-11 shrink-0 items-center gap-1 border-b border-[rgb(var(--border-subtle))] px-3">
-        <Button size="sm" icon={Plus} onClick={S.addScene}>Sahne</Button>
+        <Button size="sm" icon={Plus} disabled={scenes.length >= MAX_SCENES} onClick={S.addScene}>Sahne</Button>
         {cur ? (
           <>
             <IconButton icon={ChevronLeft} label="Seçili sahneyi sola taşı" disabled={selIdx <= 0} onClick={() => S.nudge(cur.id, -1)} />
@@ -40,7 +40,7 @@ export function StoryTimeline({ S, onSelect }: { S: StoryStudio; onSelect: () =>
             <IconButton icon={Trash2} label="Seçili sahneyi sil" onClick={() => S.deleteScene(cur.id)} />
           </>
         ) : null}
-        <span className="st-meta ml-2 truncate tabular-nums max-sm:hidden">{scenes.length} sahne · yaklaşık {clock(total)}</span>
+        <span className={cn('st-meta ml-2 truncate tabular-nums max-sm:hidden', total > S.maxSec && '!text-[rgb(var(--st-err))] font-semibold')}>{scenes.length} sahne · yaklaşık {clock(total)}, {total > S.maxSec ? `en fazla ${clock(S.maxSec)} olabilir` : `üst sınır ${clock(S.maxSec)}`}</span>
         <label className="ml-auto flex items-center gap-2 text-[13px] text-[rgb(var(--color-muted))]">
           <span className="max-sm:sr-only">Yakınlık</span>
           <input type="range" min={0.5} max={3} step={0.1} value={S.zoom} onChange={(e) => S.setZoom(Number(e.target.value))} className="st-range w-28 max-sm:w-20" />

@@ -59,6 +59,7 @@ import {
 } from '@/lib/story/storyProject'
 import { TURKISH_PROVINCES } from '@/constants/cities'
 import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
+import { useConfirm } from '@/components/media-studio/views/metin/parts'
 import { StoryEditorV2 } from '@/components/media-studio/views/metin/StoryEditorV2'
 import type { SoundPick } from '@/components/media-studio/views/metin/StartV2'
 
@@ -107,7 +108,9 @@ const accMatches = (a: Acc0, query: string, filter: 'all' | AccGroup | 'sel', pi
 }
 
 export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () => void }) {
-  const S = useStoryStudio()
+  const { active: shell } = useStudioShell()
+  const [ask, askNode] = useConfirm()
+  const S = useStoryStudio(shell ? { ask } : {})
   const { p, draft, scenes, sel, busy, progress, cur, selIdx, timing, total, missing, problem, fresh, th } = S
   const [genOpen, setGenOpen] = useState(false)
   const [tool, setTool] = useState<Tool>('media')
@@ -119,7 +122,6 @@ export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () 
   const fileRef = useRef<HTMLInputElement>(null)
 
   // ── open / create the project once the list is loaded ──
-  const { active: shell } = useStudioShell()
   const [opened, setOpened] = useState(false)
   const [pendingNews, setPendingNews] = useState(false)
   const started = useRef(false)
@@ -217,6 +219,7 @@ export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () 
 
   if (shell)
     return (
+      <>
       <StoryEditorV2
         opening={start.kind === 'project' && !opened}
         {...{ S, opened, unsaved, save, onExit, view, setView, showVideo, setShowVideo, groups, accQ, setAccQ, accFilter, setAccFilter, togglePick, chosenSummary }}
@@ -225,6 +228,8 @@ export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () 
         onShare={() => void doShare()}
         platformLabel={(x) => PLATFORM_LABEL[x] ?? x}
       />
+      {askNode}
+      </>
     )
   return (
     <div className="fixed inset-0 z-[70] flex flex-col gap-1.5 bg-[rgb(var(--color-bg))] px-1.5 pb-1.5 text-[rgb(var(--color-text))]" role="dialog" aria-label="Video düzenleyici">

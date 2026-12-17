@@ -2,15 +2,17 @@
 
 /** Sahne editörünün sol paneli: medya, anlatım, ses, görünüm ve AI. Bütün işlemler useStoryStudio'dadır. */
 import { useRef, useState } from 'react'
-import { AudioLines, ExternalLink, FileText, Film, Image as ImageIcon, Newspaper, Palette, Play, Plus, Search, Sparkles, Upload, X, type LucideIcon } from 'lucide-react'
+import { AudioLines, ExternalLink, FileText, Film, Image as ImageIcon, Newspaper, Palette, Play, Plus, RefreshCw, Search, Sparkles, Upload, X, type LucideIcon } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { cn } from '@/lib/utils'
-import type { StoryStudio } from '@/components/admin/social/StoryStudioPro'
+import { VISUAL_GUIDE, type StoryStudio } from '@/components/admin/social/StoryStudioPro'
 import { ReelsVideoPicker } from '@/components/admin/social/ReelsVideoPicker'
 import { MOTION_INFO, MOTION_PACKS, type MotionPack } from '@/lib/story/storyMotion'
-import { SCRIPT_MAX, STYLE_THEME, TARGET_MINUTES, TOPIC_MAX, type TargetMin } from '@/lib/story/storyProject'
-import { btn, Button, EmptyState, Field, Pill, Progress, Segmented, Thumb, Toggle } from '../../ui'
-import { clock, Fold, MusicField, StylePicker, VoiceSelect } from './parts'
+import { CAPTION_MAX, SCRIPT_MAX, STYLE_THEME, TARGET_MINUTES, TOPIC_MAX, type TargetMin } from '@/lib/story/storyProject'
+import type { RightsKind } from '@/lib/media/mediaProject'
+import { RightsV2 } from '../reels/MediaPartsV2'
+import { btn, Button, EmptyState, Field, Note, Pill, Progress, Segmented, Thumb, Toggle } from '../../ui'
+import { clock, Fold, MusicField, newsCategory, StylePicker, VoiceSelect } from './parts'
 
 export type StoryTool = 'media' | 'script' | 'sound' | 'look' | 'ai'
 const TOOLS: ReadonlyArray<[StoryTool, string, LucideIcon]> = [
@@ -21,6 +23,8 @@ const TOOLS: ReadonlyArray<[StoryTool, string, LucideIcon]> = [
   ['ai', 'AI', Sparkles],
 ]
 const LENGTHS = TARGET_MINUTES.map((t) => ({ id: String(t), label: `${t} dk` }))
+const TILE_BTN = 'absolute top-1 flex h-9 w-9 items-center justify-center rounded-md bg-black/65 text-white hover:bg-black/85 [@media(hover:hover)]:h-7 [@media(hover:hover)]:w-7 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100'
+const RIGHTS_SHORT: Record<RightsKind, string> = { owned: 'NaHaber çekimi', licensed: 'Lisanslı', partner: 'Partner', permission: 'Yazılı izin', user_submitted: 'Okurdan', public_institution: 'Kamu kurumu', found_online: 'İzin yok' }
 const usd = (n: number) => `${n.toFixed(2).replace('.', ',')} $`
 
 export function StoryTools({ S, tool, setTool }: { S: StoryStudio; tool: StoryTool; setTool: (t: StoryTool) => void }) {
@@ -76,14 +80,15 @@ function Media({ S }: { S: StoryStudio }) {
               const here = cur?.visual.kind === 'asset' && cur.visual.assetId === a.id
               return (
                 <li key={a.id} className="group relative min-w-0" draggable onDragStart={(e) => (e.dataTransfer.setData('text/plain', a.id), S.setDrag({ kind: 'asset', id: a.id }))} onDragEnd={() => S.setDrag(null)}>
-                  <button type="button" aria-pressed={here} title={a.description ?? a.describeError ?? a.name} onClick={() => (cur ? S.assignAsset(cur.id, a.id) : toast('Önce çizelgeden bir sahne seçin'))} className="st-tile block w-full">
+                  <button type="button" aria-pressed={here} title={a.description ?? (a.describeError ? `AI inceleyemedi: ${a.describeError}` : 'AI açıklaması henüz yok')} onClick={() => (cur ? S.assignAsset(cur.id, a.id) : toast('Önce çizelgeden bir sahne seçin'))} className="st-tile block w-full">
                     <Thumb src={a.previewUrl} icon={a.kind === 'video' ? Film : ImageIcon} className="h-[72px] w-full">
                       {a.kind === 'video' ? <span className="absolute bottom-1 left-1 rounded bg-black/70 px-1 text-[12px] font-semibold leading-[18px] text-white">Video</span> : null}
                       {used ? <span className="absolute bottom-1 right-1 rounded bg-black/70 px-1 text-[12px] font-semibold leading-[18px] text-white">{used} sahne</span> : null}
                     </Thumb>
                     <span className={cn('block truncate px-2 py-1.5 text-[12px]', a.describeError && 'text-[rgb(var(--st-warn))]')}>{a.name}</span>
                   </button>
-                  <button type="button" aria-label={`${a.name} görüntüsünü projeden çıkar`} title="Projeden çıkar" onClick={() => void S.removeAsset(a.id)} className="absolute right-1 top-1 flex h-7 w-7 items-center justify-center rounded-md bg-black/65 text-white hover:bg-black/85 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100"><X className="h-4 w-4" aria-hidden="true" /></button>
+                  <button type="button" aria-label={`${a.name} görüntüsünü AI yeniden incelesin`} title="AI yeniden incelesin" onClick={() => void S.redescribe(a.id)} className={cn(TILE_BTN, 'left-1')}><RefreshCw className="h-4 w-4" aria-hidden="true" /></button>
+                  <button type="button" aria-label={`${a.name} görüntüsünü projeden çıkar`} title="Projeden çıkar" onClick={() => void S.removeAsset(a.id)} className={cn(TILE_BTN, 'right-1')}><X className="h-4 w-4" aria-hidden="true" /></button>
                 </li>
               )
             })}
@@ -92,10 +97,55 @@ function Media({ S }: { S: StoryStudio }) {
       ) : (
         <EmptyState compact icon={ImageIcon} title="Henüz görüntü yok" text="Görüntüsü olmayan sahneleri AI çizer." className="px-0" />
       )}
-      <Fold title="Video Kütüphanesinden ekle">
-        <ReelsVideoPicker value={null} onChange={(v) => void S.addVideo(v)} />
-      </Fold>
+      <div>
+        <Fold title="Kullanım hakkı" hint={RIGHTS_SHORT[S.draft.rights.kind]} defaultOpen={S.draft.rights.kind === 'found_online'}>
+          <p className="st-meta">Projeye eklediğiniz görüntüler için geçerlidir. Değişiklik «Kaydet» ile işlenir.</p>
+          <RightsV2 value={S.draft.rights} onChange={(rights) => S.setD({ rights })} />
+        </Fold>
+        <Fold title="Çekim listesi" hint={S.shots.length ? `${S.shots.length} eksik` : undefined}><Shots S={S} /></Fold>
+        <Fold title="Video Kütüphanesinden ekle"><ReelsVideoPicker value={null} onChange={(v) => void S.addVideo(v)} /></Fold>
+      </div>
     </div>
+  )
+}
+
+/** Görüntüsü olmayan sahneler için çekilecekler ve kısa çekim önerileri. */
+function Shots({ S }: { S: StoryStudio }) {
+  const { draft, scenes, shots, sel } = S
+  const g = VISUAL_GUIDE[draft.targetMin]
+  return (
+    <>
+      {scenes.length ? (
+        <div>
+          <div className="mb-1.5 flex justify-between gap-2 text-[13px]"><span>Kendi görüntünüz olan sahneler</span><span className="tabular-nums">%{Math.round(S.covered * 100)}</span></div>
+          <Progress value={Math.round(S.covered * 100)} label="Kendi görüntüsü olan sahneler" />
+        </div>
+      ) : null}
+      {!scenes.length ? <p className="st-meta">Sahneler hazırlanınca AI, her sahne için çekilecek görüntüyü buraya yazar.</p> : !shots.length ? <p className="st-meta">Çekilmesi gereken görüntü yok.</p> : null}
+      {shots.length ? (
+        <ol className="-mx-2">
+          {shots.map((s) => (
+            <li key={s.sceneId}>
+              <button type="button" aria-pressed={sel === s.sceneId} onClick={() => S.setSel(s.sceneId)} onDragOver={(e) => S.drag?.kind === 'asset' && e.preventDefault()} onDrop={(e) => (e.preventDefault(), S.drag?.kind === 'asset' && S.assignAsset(s.sceneId, S.drag.id))} className={cn('flex w-full gap-2 rounded-lg px-2 py-2 text-left hover:bg-[rgb(var(--color-surface))]', sel === s.sceneId && 'bg-[rgb(var(--color-surface))]')}>
+                <span className="w-5 shrink-0 text-right text-[13px] tabular-nums text-[rgb(var(--color-muted))]">{s.index + 1}</span>
+                <span className="min-w-0"><span className="block text-[13px] font-semibold leading-[18px]">{s.need}</span><span className="st-meta line-clamp-1">{s.text}</span></span>
+              </button>
+            </li>
+          ))}
+        </ol>
+      ) : null}
+      <div>
+        <span className="st-label">Çekim önerileri</span>
+        <ul className="st-meta list-disc space-y-1 pl-4">
+          <li>{draft.targetMin} dakikalık video için yaklaşık {g.scenes} sahne ve {g.visuals} farklı görüntü yeter.</li>
+          <li>{g.videos}</li>
+          <li>{draft.format === 'vertical' ? 'Telefonu dik tutun; alt üçte bir altyazıya ayrılır.' : 'Telefonu yatay tutun; altta altyazı için boşluk bırakın.'}</li>
+          <li>Geniş açı ile yakın çekimi karıştırın; videoda 5 sn sakin başlangıç bırakın.</li>
+          <li>Kişiler için izin alın; çocuk ve mağdur yüzü kullanmayın.</li>
+          <li>Görüntü eklemediğiniz bölümlere üretim sırasında aylık bütçe içinde AI görsel çizilir.</li>
+        </ul>
+      </div>
+    </>
   )
 }
 
@@ -122,6 +172,10 @@ function Script({ S }: { S: StoryStudio }) {
           </ol>
         </div>
       ) : null}
+      <div>
+      <Fold title="Paylaşım açıklaması" hint={draft.caption ? undefined : 'AI yazar'}>
+        <Field label="Açıklama" hint="Boş bırakırsanız AI önerisi kullanılır. Paylaşım ekranında da değiştirebilirsiniz."><textarea value={draft.caption} onChange={(e) => S.setD({ caption: e.target.value })} rows={5} maxLength={CAPTION_MAX} className="st-input resize-y" /></Field>
+      </Fold>
       <Fold title="Başka bir haberden yeni video">
         <form onSubmit={(e) => (e.preventDefault(), void S.searchNews(S.newsQ))} className="flex gap-2">
           <input value={S.newsQ} onChange={(e) => S.setNewsQ(e.target.value)} aria-label="Haber ara" placeholder="Haber başlığı" className="st-input" />
@@ -133,12 +187,13 @@ function Script({ S }: { S: StoryStudio }) {
             <li key={n.newsId}>
               <button type="button" disabled={Boolean(busy)} onClick={() => void S.fromNews(n.newsId)} className="flex w-full items-center gap-2.5 rounded-lg p-1 text-left hover:bg-[rgb(var(--color-surface))] disabled:opacity-50">
                 <Thumb src={n.imageUrl} icon={Newspaper} className="h-11 w-14 shrink-0 rounded-md" />
-                <span className="min-w-0"><span className="line-clamp-2 text-[13px] font-semibold leading-[17px]">{n.title}</span><span className="block truncate text-[12px] text-[rgb(var(--color-muted))]">{[n.category, n.city, n.hasVideo ? 'videolu' : null].filter(Boolean).join(' · ')}</span></span>
+                <span className="min-w-0"><span className="line-clamp-2 text-[13px] font-semibold leading-[17px]">{n.title}</span><span className="block truncate text-[12px] text-[rgb(var(--color-muted))]">{[n.category && newsCategory(n.category), n.city, n.hasVideo ? 'videolu' : null].filter(Boolean).join(' · ')}</span></span>
               </button>
             </li>
           ))}
         </ul>
       </Fold>
+      </div>
     </div>
   )
 }
@@ -167,7 +222,7 @@ function Look({ S }: { S: StoryStudio }) {
   return (
     <div className="space-y-5">
       <StylePicker value={draft.style} onChange={S.changeStyle} plain />
-      <div><span className="st-label">Hedef süre</span><Segmented label="Hedef süre" options={LENGTHS} value={String(draft.targetMin)} onChange={(v) => S.changeTarget(Number(v) as TargetMin)} className="flex w-full [&>button]:flex-1 [&>button]:justify-center [&>button]:px-1" /></div>
+      <div><span className="st-label">Hedef süre</span><Segmented label="Hedef süre" options={LENGTHS} value={String(draft.targetMin)} onChange={(v) => void S.changeTarget(Number(v) as TargetMin)} className="flex w-full [&>button]:flex-1 [&>button]:justify-center [&>button]:px-1" /></div>
       <Field label="Üst etiket" hint="Videonun tepesinde durur."><input value={draft.seriesLabel} maxLength={32} onChange={(e) => S.setD({ seriesLabel: e.target.value })} className="st-input" /></Field>
       <Field label="Hareket dili" hint={MOTION_INFO[draft.motion].hint}>
         <select className="st-input" value={draft.motion} onChange={(e) => S.setD({ motion: e.target.value as MotionPack })}>
@@ -207,18 +262,20 @@ function Look({ S }: { S: StoryStudio }) {
 }
 
 function AiTool({ S }: { S: StoryStudio }) {
-  const { p, scenes, missing, busy, usage, problem } = S
+  const { p, scenes, missing, busy, usage, problem, ai } = S
   return (
     <div className="space-y-5">
+      {ai && !ai.text ? <Note tone="warn">AI editör kapalı. Metin yalnız cümlelere bölünür.</Note> : null}
+      {ai && !ai.images ? <Note tone="warn">AI çizim kapalı. Görüntüsü olmayan sahnelere kendi görüntünüzü ekleyin ya da metin kartı seçin.</Note> : null}
       <div className="space-y-2">
         <h3 className="st-h3">Anlatım ve sahneler</h3>
-        <p className="st-meta">Seçili türün diliyle yazar, görüntüleri uygun cümlelere yerleştirir.</p>
+        <p className="st-meta">{ai && !ai.text ? 'Yazdığınız metin sırayla sahnelere ayrılır.' : 'Seçili türün diliyle yazar, görüntüleri uygun cümlelere yerleştirir.'}</p>
         <Button icon={Sparkles} disabled={!p || Boolean(busy)} onClick={() => void S.plan()} className="w-full">{scenes.length ? 'Yeniden hazırla' : 'Sahneleri hazırla'}</Button>
       </div>
       <div className="space-y-2 border-t border-[rgb(var(--border-subtle))] pt-4">
         <div className="flex items-center justify-between gap-2"><h3 className="st-h3">Eksik görseller</h3><Pill tone={missing.length ? 'warn' : 'ok'}>{missing.length ? `${missing.length} sahne` : 'Eksik yok'}</Pill></div>
         <p className="st-meta">{usage ? `${missing.length ? `Tahmini ${usd(missing.length * usage.price)}. ` : ''}Bu ay ${usd(usage.usd)} / ${usage.budget} $ kullanıldı.` : 'Görüntüsü olmayan sahneler için çizim üretir.'}</p>
-        <Button icon={ImageIcon} disabled={!p || Boolean(busy) || !missing.length} onClick={() => void S.makeImages()} className="w-full">Eksikleri çiz</Button>
+        <Button icon={ImageIcon} disabled={!p || Boolean(busy) || !missing.length || !ai?.images} onClick={() => void S.makeImages()} className="w-full">Eksikleri çiz</Button>
       </div>
       <p className="st-meta border-t border-[rgb(var(--border-subtle))] pt-4">{problem ? `Üretmeden önce: ${problem}` : 'Video üretilirken eksik görseller önce çizilir; bütçe yetmezse metin kartı kullanılır.'}</p>
     </div>

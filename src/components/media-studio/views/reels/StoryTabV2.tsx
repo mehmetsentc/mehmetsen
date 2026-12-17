@@ -7,6 +7,7 @@ import { ArrowRight, FileText, Newspaper, Plus, SearchX, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { reelsCall } from '@/components/admin/social/reelsApi'
 import { foldTr } from '@/lib/reels/templateGallery'
+import { newsCategory } from '../metin/parts'
 import { renderKeyFor, STYLE_THEME, type StoryProject, type StoryStyle } from '@/lib/story/storyProject'
 import { btn, Button, EmptyState, ErrorState, IconButton, Pill, SearchInput, Segmented, Skeleton, Thumb, type Tone } from '../../ui'
 import { whenTr } from './parts'
@@ -45,13 +46,12 @@ export function StoryTabV2({ newsId, style, onClearNews }: { newsId: string | nu
           <Thumb src={news?.imageUrl} icon={Newspaper} className="h-14 w-[76px] shrink-0 rounded-md" />
           <div className="min-w-0 flex-1 basis-56">
             <p className="line-clamp-2 text-[15px] font-semibold leading-5">{news?.title ?? 'Seçili haber'}</p>
-            <p className="st-meta">{[news?.category, news?.city, style ? `Video türü: ${STYLE_THEME[style].label}` : null].filter(Boolean).join(' · ')}</p>
+            <p className="st-meta">{[news?.category && newsCategory(news.category), news?.city, style ? `Video türü: ${STYLE_THEME[style].label}` : null].filter(Boolean).join(' · ')}</p>
           </div>
           <div className="flex items-center gap-2 max-sm:w-full">
             <Link href={`/admin/video?news=${encodeURIComponent(newsId)}${style ? `&style=${style}` : ''}`} className={cn(btn('primary'), 'max-sm:flex-1')}>Bu haberle devam et <ArrowRight aria-hidden="true" /></Link>
             <IconButton icon={X} label="Haber seçimini kaldır" onClick={onClearNews} />
           </div>
-          {style && style !== 'haber' ? <p className="st-meta w-full">Açılan ekranda video türünü yeniden «{STYLE_THEME[style].label}» olarak seçin.</p> : null}
         </section>
       ) : null}
       <div className="flex flex-wrap items-center gap-3">

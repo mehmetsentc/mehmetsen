@@ -1,9 +1,10 @@
 'use client'
 
 /** HABER VİDEOSU ve METİNDEN VİDEO başlangıcı. Durum ve proje açma VideoCenter › StartView'dadır. */
-import { useEffect, useRef } from 'react'
-import { ArrowRight, ExternalLink, Newspaper, Video } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { ArrowRight, ExternalLink, Newspaper, UserRound, Video } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { reelsCall } from '@/components/admin/social/reelsApi'
 import { FramePreview } from '@/components/admin/social/StoryStudioPro'
 import { FRAMES, MAX_SECONDS, MUSIC_LABEL, SCRIPT_MAX, STYLE_THEME, TARGET_MINUTES, TOPIC_MAX, type StoryFormat, type StoryMusic, type StoryScene, type StoryStyle, type TargetMin } from '@/lib/story/storyProject'
 import { StudioActions } from '../../shell/StudioActions'
@@ -11,7 +12,7 @@ import { STUDIO_WORK } from '../../shell/layout'
 import { Button, EmptyState, ErrorState, Field, Pill, SearchInput, Segmented, Skeleton, Thumb, Toggle } from '../../ui'
 import { Workbench } from '../../ui/Workbench'
 import { dateTr } from '../taskMeta'
-import { clock, FrameStage, MusicField, StagePanel, StylePicker, useVoiceList, voiceName, VoiceSelect } from './parts'
+import { clock, FrameStage, MusicField, newsCategory, StagePanel, StylePicker, useVoiceList, voiceName, VoiceSelect } from './parts'
 
 export interface StartNews { newsId: string; title: string; category: string; city: string | null; imageUrl: string | null; hasVideo: boolean; publishedAt: number | null }
 /** Boş değer: türün kendi sesi / müziği / efekti. */
@@ -50,6 +51,9 @@ export function StartV2(c: {
   sound: SoundPick
   setSound: (p: Partial<SoundPick>) => void
   busy: boolean
+  /** Yalnız metinden video: AI bu karakterlerle diyalog yazar. */
+  characterIds: string[]
+  setCharacterIds: (ids: string[]) => void
   go: () => void
 }) {
   const voices = useVoiceList()
@@ -83,6 +87,7 @@ export function StartV2(c: {
         <MusicField value={c.sound.music ?? ''} auto={`Türün müziği (${MUSIC_LABEL[d?.music ?? 'none']})`} onChange={(v) => c.setSound({ music: v || null })} />
         <Toggle label="Efekt sesleri" checked={sfx} onChange={(v) => c.setSound({ sfx: v })} />
       </div>
+      {news ? null : <CharacterPick ids={c.characterIds} onChange={c.setCharacterIds} />}
     </div>
   )
 
@@ -138,7 +143,7 @@ export function StartV2(c: {
           <>
             <div className="min-w-0 flex-1">
               <p className="truncate text-[14px] font-semibold">{news ? c.picked?.title ?? (c.newsId ? 'Seçili haber yükleniyor' : 'Haber seçilmedi') : c.topic.trim() || (chars ? 'Hazır metinden video' : 'Konu ya da metin yazılmadı')}</p>
-              <p className="st-meta truncate">{th.label} · {c.format === 'vertical' ? 'Dikey 9:16' : 'Yatay 16:9'} · {c.len} dk</p>
+              <p className="st-meta truncate">{th.label} · {c.format === 'vertical' ? 'Dikey 9:16' : 'Yatay 16:9'} · {c.len} dk{!news && c.characterIds.length ? ` · ${c.characterIds.length} karakter` : ''}</p>
             </div>
             <Button variant="primary" busy={c.busy} disabled={!ready} onClick={c.go} className="max-sm:w-full">AI ile hazırla {c.busy ? null : <ArrowRight aria-hidden="true" />}</Button>
           </>
@@ -148,12 +153,39 @@ export function StartV2(c: {
   )
 }
 
+/** Onaylı karakterler (en fazla 4). Çizim yolu ve sahnede konuşan kişi editörde seçilir. */
+function CharacterPick({ ids, onChange }: { ids: string[]; onChange: (ids: string[]) => void }) {
+  const [cast, setCast] = useState<Array<{ id: string; name: string; image: { url: string } | null }> | null>(null)
+  useEffect(() => {
+    let live = true
+    void reelsCall<{ characters: Array<{ id: string; name: string; image: { url: string } | null }> }>('GET', '/api/admin/characters?status=onayli').then((r) => live && setCast(r.ok ? r.data.characters : []))
+    return () => void (live = false)
+  }, [])
+  if (!cast?.length) return null
+  return (
+    <div className="border-t border-[rgb(var(--border-subtle))] pt-4">
+      <span className="st-label">Karakterler</span>
+      <div className="flex flex-wrap gap-2">
+        {cast.map((x) => {
+          const on = ids.includes(x.id)
+          return (
+            <button key={x.id} type="button" aria-pressed={on} disabled={!on && ids.length >= 4} onClick={() => onChange(on ? ids.filter((y) => y !== x.id) : [...ids, x.id])} className="st-chip h-9 pl-1 disabled:opacity-45">
+              <Thumb src={x.image?.url} icon={UserRound} className="h-7 w-7 rounded-md [&>svg]:h-4 [&>svg]:w-4" /> {x.name}
+            </button>
+          )
+        })}
+      </div>
+      <p className="st-meta mt-2">{ids.length ? 'AI bu karakterlerle diyalog yazar; konuşanın kendi sesi kullanılır.' : 'İsteğe bağlı, en fazla dört.'}</p>
+    </div>
+  )
+}
+
 function NewsPick(c: Pick<Parameters<typeof StartV2>[0], 'q' | 'setQ' | 'hits' | 'hitError' | 'retry' | 'newsId' | 'setNewsId' | 'picked'>) {
   const list = useRef<HTMLUListElement>(null)
   useEffect(() => {
     list.current?.scrollTo({ top: 0 })
   }, [c.hits])
-  const meta = (n: StartNews) => [n.category, n.city, n.publishedAt ? dateTr(n.publishedAt) : null].filter(Boolean).join(' · ')
+  const meta = (n: StartNews) => [n.category && newsCategory(n.category), n.city, n.publishedAt ? dateTr(n.publishedAt) : null].filter(Boolean).join(' · ')
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="shrink-0 p-3"><SearchInput value={c.q} onChange={c.setQ} placeholder="Başlık, il ya da kategori" label="Haber ara" /></div>

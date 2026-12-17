@@ -92,7 +92,7 @@ export function CharactersV2(c: {
         footer={sel ? (
           <>
             <Button busy={busy === 'save'} disabled={busy !== null} onClick={() => void c.act('update', form, 'save')}>Kaydet</Button>
-            {sel.status === 'onayli' ? <a href={`/admin/social/studio?characters=${sel.id}`} className={btn('primary')}><Clapperboard aria-hidden="true" /> Bu karakterle video</a> : <Button variant="primary" icon={Check} busy={busy === 'approve'} disabled={busy !== null || !sel.image} onClick={() => void c.act('approve', {}, 'approve')}>Onayla</Button>}
+            {sel.status === 'onayli' ? <a href={`/admin/video?start=text&characters=${sel.id}`} className={btn('primary')}><Clapperboard aria-hidden="true" /> Bu karakterle video</a> : <Button variant="primary" icon={Check} busy={busy === 'approve'} disabled={busy !== null || !sel.image} onClick={() => void c.act('approve', {}, 'approve')}>Onayla</Button>}
           </>
         ) : <Button variant="primary" icon={Sparkles} busy={busy === 'create'} disabled={busy !== null || !form.name.trim() || form.description.trim().length < 10} onClick={() => void c.create()}>Karakteri çiz</Button>}
       >

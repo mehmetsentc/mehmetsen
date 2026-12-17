@@ -154,7 +154,7 @@ export function VideoCenter() {
         <ReelsStudio key={view} lockedMode={view} onBack={home} />
       </div>
     )
-  if (view === 'start') return <StartView src={src} setSrc={setSrc} presetNews={presetNews} onBack={home} onGo={(s) => setEditor(s)} onUpload={() => (shell ? router.push('/admin/video?start=upload') : setView('upload'))} goSrc={(s) => router.push(`/admin/video?start=${s}`)} />
+  if (view === 'start') return <StartView src={src} setSrc={setSrc} presetNews={presetNews} onBack={home} onGo={(s) => setEditor(s)} onUpload={() => (shell ? router.push('/admin/video?start=upload') : setView('upload'))} goSrc={(s) => router.push(`/admin/video?start=${s}`)} presetStyle={params.get('style')} presetCharacters={params.get('characters')} />
   if (!legacyHub)
     return (
       <>
@@ -291,7 +291,7 @@ function Hub(props: { projects: StoryProject[] | null; onStart: (s: 'news' | 'te
   )
 }
 
-function StartView(props: { src: 'news' | 'text'; setSrc: (s: 'news' | 'text') => void; presetNews: string | null; onBack: () => void; onGo: (s: EditorStart) => void; onUpload: () => void; goSrc: (s: 'news' | 'text' | 'upload') => void }) {
+function StartView(props: { src: 'news' | 'text'; setSrc: (s: 'news' | 'text') => void; presetNews: string | null; onBack: () => void; onGo: (s: EditorStart) => void; onUpload: () => void; goSrc: (s: 'news' | 'text' | 'upload') => void; presetStyle: string | null; presetCharacters: string | null }) {
   const { active: shell } = useStudioShell()
   const [q, setQ] = useState('')
   const [hits, setHits] = useState<NewsHit[] | null>(null)
@@ -310,6 +310,17 @@ function StartView(props: { src: 'news' | 'text'; setSrc: (s: 'news' | 'text') =
   useEffect(() => {
     if (shell && !styleSet.current) setStyle(props.src === 'news' ? 'haber' : 'animasyon')
   }, [shell, props.src])
+  // ?style=<tür> ve ?characters=ch…,ch… (Reels › Metinden video, Karakter Stüdyosu)
+  const [characterIds, setCharacterIds] = useState<string[]>([])
+  useEffect(() => {
+    const st = STORY_STYLES.find((s) => s === props.presetStyle)
+    if (!shell || !st) return
+    styleSet.current = true
+    setStyle(st)
+  }, [shell, props.presetStyle])
+  useEffect(() => {
+    if (shell && props.presetCharacters) setCharacterIds(props.presetCharacters.split(',').filter((x) => /^ch[a-f0-9]{16}$/.test(x)).slice(0, 4))
+  }, [shell, props.presetCharacters])
   const preset = props.presetNews
   useEffect(() => {
     if (!shell || !preset) return
@@ -351,6 +362,7 @@ function StartView(props: { src: 'news' | 'text'; setSrc: (s: 'news' | 'text') =
       ...(shell && sound.voice !== null ? { voice: { name: sound.voice, rate: d?.rate ?? null } } : {}),
       ...(shell && sound.music !== null ? { music: sound.music } : {}),
       ...(shell && sound.sfx !== null ? { sfx: sound.sfx } : {}),
+      ...(shell && characterIds.length ? { characterIds } : {}),
     })
     setBusy(false)
     if (!r.ok) return toast.error(r.error)
@@ -360,7 +372,7 @@ function StartView(props: { src: 'news' | 'text'; setSrc: (s: 'news' | 'text') =
   if (shell)
     return (
       <StartV2
-        {...{ q, setQ, hits, hitError, newsId, format, setFormat, len, setLen, style, topic, setTopic, script, setScript, sound, busy }}
+        {...{ q, setQ, hits, hitError, newsId, format, setFormat, len, setLen, style, topic, setTopic, script, setScript, sound, busy, characterIds, setCharacterIds }}
         src={props.src}
         goSrc={props.goSrc}
         retry={() => (setHits(null), void search(q))}

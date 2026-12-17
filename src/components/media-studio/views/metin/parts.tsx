@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft, ChevronDown } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { categoryLabel } from '@/lib/social/automation/match'
 import { reelsCall } from '@/components/admin/social/reelsApi'
 import { MUSIC_LABEL, STORY_MUSIC, STORY_STYLES, STYLE_THEME, type StoryMusic, type StoryStyle } from '@/lib/story/storyProject'
 import { Button, Drawer, Field, IconButton, PreviewStage } from '../../ui'
@@ -65,10 +66,19 @@ export function StagePanel({ head, children, className }: { head?: ReactNode; ch
 }
 
 /* ── Form ── */
+/** Haber kategorisinin adı; listede olmayan kısa ad («hava-durumu») okunur biçime çevrilir. */
+export const newsCategory = (id: string) => {
+  const t = categoryLabel(id)
+  if (t !== id) return t
+  const w = id.replace(/[-_]+/g, ' ').trim()
+  return w.charAt(0).toLocaleUpperCase('tr') + w.slice(1)
+}
 export function Fold({ title, hint, children, defaultOpen }: { title: string; hint?: ReactNode; children: ReactNode; defaultOpen?: boolean }) {
+  // yalnız ilk açılışta geçerli: içindeki seçim değişince bölüm kendiliğinden kapanmasın
+  const [first] = useState(defaultOpen)
   return (
-    <details open={defaultOpen} className="group border-t border-[rgb(var(--border-subtle))]">
-      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-lg text-[14px] font-semibold [&::-webkit-details-marker]:hidden">
+    <details open={first} className="group border-t border-[rgb(var(--border-subtle))]">
+      <summary onClick={(e) => { const d = e.currentTarget.parentElement as HTMLDetailsElement; if (!d.open) window.setTimeout(() => d.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 60) }} className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-lg text-[14px] font-semibold [&::-webkit-details-marker]:hidden">
         <span className="min-w-0 flex-1 truncate">{title}</span>
         {hint ? <span className="st-meta shrink-0">{hint}</span> : null}
         <ChevronDown className="h-[18px] w-[18px] shrink-0 text-[rgb(var(--color-muted))] transition-transform group-open:rotate-180" aria-hidden="true" />
@@ -165,6 +175,31 @@ export function AskDialog({ ask, onClose }: { ask: Ask | null; onClose: () => vo
       <p className="st-text">{ask?.text}</p>
     </Drawer>
   )
+}
+
+interface Question { title: string; text: string; action: string; danger?: boolean }
+/** Uygulama içi onay: «Vazgeç» ya da kapatma false döner (tarayıcının confirm penceresinin karşılığı). */
+export function useConfirm() {
+  const [q, setQ] = useState<(Question & { done: (yes: boolean) => void }) | null>(null)
+  const ask = useCallback((x: Question) => new Promise<boolean>((resolve) => setQ((old) => (old?.done(false), { ...x, done: resolve }))), [])
+  const answer = (yes: boolean) => (setQ(null), q?.done(yes))
+  const node = (
+    <Drawer
+      open={Boolean(q)}
+      onClose={() => answer(false)}
+      title={q?.title ?? ''}
+      width={400}
+      footer={
+        <>
+          <Button onClick={() => answer(false)}>Vazgeç</Button>
+          <Button variant={q?.danger ? 'danger' : 'primary'} onClick={() => answer(true)}>{q?.action}</Button>
+        </>
+      }
+    >
+      <p className="st-text">{q?.text}</p>
+    </Drawer>
+  )
+  return [ask, node] as const
 }
 
 export const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`

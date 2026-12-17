@@ -34,6 +34,7 @@ export function StoryShareV2({ ratio, ...c }: ShareCtl & { ratio: number }) {
   const sending = S.rows.some((r) => r.state === 'sending')
   const order: Group[] = c.accFilter === 'all' || c.accFilter === 'sel' ? ['main', 'city', 'other'] : [c.accFilter]
   const shown = order.map((g) => [g, c.groups[g].filter(c.matches)] as const).filter(([, xs]) => xs.length)
+  const long = S.p?.format === 'horizontal' || (S.p?.render.seconds ?? 0) > 180
   const caption = S.draft.caption || S.caption
   return (
     <Workbench
@@ -43,7 +44,7 @@ export function StoryShareV2({ ratio, ...c }: ShareCtl & { ratio: number }) {
         size: [360, 300, 480],
         content: (
           <div className="flex h-full flex-col gap-4 p-4">
-            <div><span className="st-label">Yayın biçimi</span><Segmented label="Yayın biçimi" value={S.shareFmt} onChange={S.setShareFmt} options={[{ id: 'reel', label: 'Reels / Shorts' }, { id: 'video_story', label: 'Video hikâye' }]} className="flex w-full [&>button]:flex-1 [&>button]:justify-center" /></div>
+            <div><span className="st-label">Yayın biçimi</span><Segmented label="Yayın biçimi" value={S.shareFmt} onChange={S.setShareFmt} options={[{ id: 'reel', label: long ? 'Video (YouTube)' : 'Reels / Shorts' }, { id: 'video_story', label: 'Video hikâye' }]} className="flex w-full [&>button]:flex-1 [&>button]:justify-center" />{long ? <p className="st-meta mt-2">YouTube’a normal (uzun) video olarak yüklenir. Instagram, Facebook ve Threads dikey ve kısa video ister.</p> : null}</div>
             <div className="flex min-h-[220px] flex-1 flex-col">
               <label htmlFor="share-caption" className="st-label">Açıklama</label>
               <textarea id="share-caption" value={caption} maxLength={CAPTION_MAX} onChange={(e) => S.setD({ caption: e.target.value })} className="st-input st-scroll flex-1 resize-none" />
