@@ -79,7 +79,7 @@ function Bench({ c, madeKey }: { c: ReelsCtl; madeKey: string | null }) {
     c.setTab('settings')
     setPane(s === 'kaynak' ? 'left' : s === 'icerik' ? 'right' : 'center')
   }
-  const name = c.customTpl ? c.customTpl.name : c.effectiveTpl ? reelTemplate(c.effectiveTpl).label : c.template === 'none' ? 'Şablonsuz düzen' : 'Kategori kartı'
+  const name = c.customTpl ? c.customTpl.name : c.usedTpl ?? c.effectiveTpl ? reelTemplate((c.usedTpl ?? c.effectiveTpl)!).label : c.template === 'none' ? 'Şablonsuz düzen' : 'Kategori kartı'
   const status = digest
     ? c.selected.length ? `${c.selected.length} / 7 haber seçili` : 'Haber seçilmedi'
     : upload && !c.ownVideo ? 'Video seçilmedi' : c.picked ? c.picked.title : 'Haber seçilmedi'

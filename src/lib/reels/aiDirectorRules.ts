@@ -84,6 +84,16 @@ export function applyDirector(s: DirectorInput, raw: unknown): DirectorDecision 
   return { template: tpl as ReelTemplateId | 'kart', music, neutralMedia: rule.neutralMedia, source: 'ai', tone, reason }
 }
 
+/** AI'a sorulamayan haberde kural seçimi bu süre korunur (önizleme ile paylaşım aynı çıksın); sonra AI'a yeniden sorulur. */
+export const RULE_DECISION_TTL_MS = 6 * 3600_000
+
+/** Habere kayıtlı karar yeniden kullanılır mı? AI kararı kalıcı; kural kararı yalnız kısa süre ve «yeniden üret» denmediyse. */
+export function canReuseDecision(saved: { source?: unknown; key?: unknown; at?: unknown } | null | undefined, key: string, o: { now: number; force?: boolean }): boolean {
+  if (!saved || saved.key !== key) return false
+  if (saved.source === 'ai') return true
+  return !o.force && typeof saved.at === 'number' && o.now - saved.at < RULE_DECISION_TTL_MS
+}
+
 export function directorPrompt(s: DirectorInput): { system: string; user: string } {
   const menu = DIRECTOR_MENU.filter((m) => allowedTemplates(s).includes(m.id))
     .map((m) => `- ${m.id}: ${m.when}`)

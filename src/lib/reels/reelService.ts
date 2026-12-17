@@ -43,7 +43,7 @@ import { renderReel, type ReelMedia } from './renderReel'
 import { synthesizeReelVoiceEx } from './voice'
 import { jobNote, jobPlan, jobStep } from '@/lib/jobs/jobContext'
 import { REEL_STEPS } from '@/lib/jobs/jobSteps'
-import { DIRECTOR_TEMPLATE_LABEL, type DirectorDecision, type DirectorInput } from './aiDirectorRules'
+import { canReuseDecision, DIRECTOR_TEMPLATE_LABEL, type DirectorDecision, type DirectorInput } from './aiDirectorRules'
 import { screenCaptions } from './timeline'
 import { ORIGINAL_OVERLAY_ID, defaultIntroText } from './originalOverlayRules'
 import { extrasKey, parseExtras, type MontageExtras } from './montageExtras'
@@ -738,10 +738,10 @@ export async function withQuotaFallback<R extends { note?: string }>(newsId: str
 export const isQuotaError = (err: unknown): boolean => err instanceof Error && err.name === 'TtsQuotaError'
 
 /** AI yönetmen kararı: haberde kayıtlıysa (malzeme sayısı aynıysa) o, değilse yeni karar + kayıt. */
-async function directorFor(newsId: string, d: Record<string, unknown>, s: DirectorInput, local: boolean, editor: boolean): Promise<DirectorDecision> {
+async function directorFor(newsId: string, d: Record<string, unknown>, s: DirectorInput, local: boolean, editor: boolean, force = false): Promise<DirectorDecision> {
   const key = `${s.videos}v${s.photos}p${s.sensitive ? 'h' : ''}${s.breaking ? 'b' : ''}${s.categoryId ?? ''}`
-  const saved = d.reelDirector as (DirectorDecision & { key?: string }) | undefined
-  if (saved && saved.key === key && typeof saved.template === 'string' && (saved.template === 'kart' || resolveTemplateId(saved.template)))
+  const saved = d.reelDirector as (DirectorDecision & { key?: string; at?: number }) | undefined
+  if (saved && canReuseDecision(saved, key, { now: Date.now(), force }) && typeof saved.template === 'string' && (saved.template === 'kart' || resolveTemplateId(saved.template)))
     return { ...saved, template: saved.template === 'kart' ? 'kart' : resolveTemplateId(saved.template)! }
   const { directReel } = await import('./aiDirector')
   // editörün başlattığı videoda AI «editör» hattında çalışır; otomatik akışta tarayıcı AI kuralı geçerli
@@ -839,7 +839,7 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
         }
       : null
   if (recipeRule) jobNote('yonetmen', `Kategori önerisi (${recipe!.from.template}): ${DIRECTOR_TEMPLATE_LABEL[recipeRule.template] ?? recipeRule.template}`)
-  const directed = recipeRule ? null : autoish && !opts.videoItemId ? await directorFor(newsId, d, { ...material, headline: src.headline, summary: src.summary, category: src.category, place: src.place }, !!opts.localOut, !!opts.by && !opts.by.startsWith('system:')) : null
+  const directed = recipeRule ? null : autoish && !opts.videoItemId ? await directorFor(newsId, d, { ...material, headline: src.headline, summary: src.summary, category: src.category, place: src.place }, !!opts.localOut, !!opts.by && !opts.by.startsWith('system:'), !!opts.force) : null
   let rule = recipeRule ?? directed ?? defaultTemplateFor(material)
   if (recipe && !hardRule && recipe.from.music !== 'sistem' && recipe.music !== 'auto') rule = { ...rule, music: recipe.music }
   if (directed) jobNote('yonetmen', `${directed.source === 'ai' ? 'AI' : 'Kural'}: ${DIRECTOR_TEMPLATE_LABEL[directed.template] ?? directed.template}${directed.music === 'off' ? ', müziksiz' : ''} — ${directed.reason}`)

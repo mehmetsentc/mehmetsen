@@ -53,6 +53,8 @@ export interface ReelsCtl {
   /** AI'ın bu habere önerdiği şablon; 'kart' = kategori kartı */
   suggested: ReelTemplateId | 'kart'
   effectiveTpl: ReelTemplateId | null
+  /** «Otomatik» üretimde gerçekten kullanılan şablon (üretimden önce null) */
+  usedTpl: ReelTemplateId | null
   lookId: string | null
   /** seçili kayıtlı tasarım */
   lookPresetId: string

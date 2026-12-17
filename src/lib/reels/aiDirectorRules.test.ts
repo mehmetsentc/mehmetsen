@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { allowedTemplates, applyDirector, directorPrompt, hardRule, type DirectorInput } from './aiDirectorRules'
+import { allowedTemplates, applyDirector, canReuseDecision, RULE_DECISION_TTL_MS, directorPrompt, hardRule, type DirectorInput } from './aiDirectorRules'
 
 const n = (p: Partial<DirectorInput> = {}): DirectorInput => ({
   headline: 'Başlık',
@@ -59,5 +59,17 @@ describe('VARSAYILAN GÖNDERİM: kategori tasarımları', () => {
   it('AI tasarım seçerse kabul edilir; geçersizse kurala düşer', () => {
     expect(applyDirector(base, { template: 'd_futbol', music: 'on', tone: 'canli', reason: 'x' }).template).toBe('d_futbol')
     expect(applyDirector(base, { template: 'yok_boyle', music: 'on' }).template).toBe('d_spor')
+  })
+})
+
+describe('AI yönetmen — kayıtlı karar', () => {
+  const now = 1_800_000_000_000
+  it('AI kararı kalıcı; kural kararı kısa süre korunur, yeniden üretimde AI’a sorulur', () => {
+    expect(canReuseDecision({ source: 'ai', key: 'k', at: 1 }, 'k', { now, force: true })).toBe(true)
+    expect(canReuseDecision({ source: 'ai', key: 'eski' }, 'k', { now })).toBe(false)
+    expect(canReuseDecision({ source: 'kural', key: 'k', at: now - 60_000 }, 'k', { now })).toBe(true)
+    expect(canReuseDecision({ source: 'kural', key: 'k', at: now - 60_000 }, 'k', { now, force: true })).toBe(false)
+    expect(canReuseDecision({ source: 'kural', key: 'k', at: now - RULE_DECISION_TTL_MS }, 'k', { now })).toBe(false)
+    expect(canReuseDecision({ source: 'kural', key: 'k' }, 'k', { now })).toBe(false)
   })
 })

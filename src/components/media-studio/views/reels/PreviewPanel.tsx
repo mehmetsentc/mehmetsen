@@ -25,7 +25,8 @@ export function PreviewPanel({ c }: { c: ReelsCtl }) {
   useEffect(() => setView(url ? 'video' : 'haber'), [url])
   useEffect(() => setAskRights(false), [c.picked?.newsId])
   const has = digest ? c.selected.length > 0 : !!c.picked
-  const sample = digest ? null : c.effectiveTpl ? { name: reelTemplate(c.effectiveTpl).label, jpg: templatePreviewUrl(c.effectiveTpl), mp4: templateClipUrl(c.effectiveTpl) } : c.lookId ? { name: `Kategori kartı · ${c.lookLabel ?? LOOK_LABEL[c.lookId as keyof typeof LOOK_LABEL] ?? ''}`, jpg: lookPreviewUrl(c.lookId), mp4: lookPreviewUrl(c.lookId, 'mp4') } : null
+  const shown = c.usedTpl ?? c.effectiveTpl
+  const sample = digest ? null : shown ? { name: reelTemplate(shown).label, jpg: templatePreviewUrl(shown), mp4: templateClipUrl(shown) } : c.lookId ? { name: `Kategori kartı · ${c.lookLabel ?? LOOK_LABEL[c.lookId as keyof typeof LOOK_LABEL] ?? ''}`, jpg: lookPreviewUrl(c.lookId), mp4: lookPreviewUrl(c.lookId, 'mp4') } : null
   const views = [url ? { id: 'video' as const, label: 'Video' } : null, cover ? { id: 'kapak' as const, label: 'Kapak' } : null, has && (digest || !url) ? { id: 'haber' as const, label: digest ? 'Akış' : 'Haber' } : null, sample && !c.customTpl ? { id: 'sablon' as const, label: 'Şablon' } : null].filter((x): x is { id: View; label: string } => !!x)
   const at = views.some((x) => x.id === view) ? view : views[0]?.id ?? 'haber'
   const r = c.result

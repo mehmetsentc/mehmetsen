@@ -577,6 +577,8 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
     previewRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }, [picked?.newsId])
   const [result, setResult] = useState<ReelResult | null>(null)
+  /** «Otomatik» üretimde sunucunun (AI yönetmenin) gerçekten kullandığı şablon */
+  const [autoUsed, setAutoUsed] = useState<{ newsId: string; tpl: ReelTemplateId } | null>(null)
   const [busy, setBusy] = useState<null | 'plan' | 'render' | 'approve' | 'digest'>(null)
   const [error, setError] = useState<string | null>(null)
   const [shareFmt, setShareFmt] = useState<'reel' | 'video_story' | 'tiktok'>('reel')
@@ -838,6 +840,8 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
     void loadUsage()
     if (!r.ok) return setError(r.error)
     setResult(r.data.result)
+    const used = template === 'auto' && !customTpl ? resolveTemplateId(r.data.result.template) : null
+    if (used) setAutoUsed({ newsId: picked.newsId, tpl: used })
     if (r.data.result.voiceText && scriptSource !== 'studio') {
       setScript(r.data.result.voiceText)
       setScriptSource(r.data.result.editor ?? null)
@@ -965,7 +969,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
       news: shown, newsLoading, newsError, newsMore: !!newsNext, loadMore: () => void loadNews(q, { before: newsNext }), q, setQ, searchNow: () => searchNow(q),
       filter, pickFilter: (f) => (setFilter(f), void loadNews(q, { filter: f })),
       picked, pickSingle, selected, toggleDigest, move, ownVideo, setOwnVideo,
-      template, chooseTemplate, suggested: aiPick ?? (picked ? 'kart' : suggestedTpl), effectiveTpl, lookId: look, lookPresetId: presetId, lookLabel: look ? LOOK_LABEL[look] : null, voiced: tplVoice,
+      template, chooseTemplate, suggested: aiPick ?? (picked ? 'kart' : suggestedTpl), effectiveTpl, usedTpl: template === 'auto' && mode === 'single' && autoUsed?.newsId === picked?.newsId ? autoUsed?.tpl ?? null : null, lookId: look, lookPresetId: presetId, lookLabel: look ? LOOK_LABEL[look] : null, voiced: tplVoice,
       presets, presetPanel, customList, customTpl, setCustomTpl: (t) => (setCustomTpl(t), setResult(null)), openBuilder: () => setBuilderOpen(true), builder: builderOpen ? builder : null,
       effect, effectDefault: recipeEffect ?? null, setEffect: (v) => (setEffect(v), setResult(null)),
       sticker, stickerAuto: picked ? reelStickerFor({ recipe: recipe?.sticker, categoryId: picked.category || null, sensitive: avoidIncidentFootage({ title: picked.title }) }) : null, setSticker: (v) => (setSticker(v), setResult(null)),

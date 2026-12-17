@@ -22,12 +22,13 @@ const OUTROS = ['mini', 'logo', 'follow', 'short']
 
 function TemplateCard({ c }: { c: ReelsCtl }) {
   const [open, setOpen] = useState(false)
-  const t = c.effectiveTpl ? reelTemplate(c.effectiveTpl) : null
+  const shown = c.usedTpl ?? c.effectiveTpl
+  const t = shown ? reelTemplate(shown) : null
   const custom = c.customTpl
   const name = custom ? custom.name : t ? t.label : c.template === 'none' ? 'Şablonsuz düzen' : c.picked ? 'Kategori kartı' : 'Otomatik'
-  const note = custom ? 'Kendi şablonunuz' : c.template === 'auto' ? (c.lookLabel && !t ? `${c.lookLabel} görünümü` : c.mode === 'upload' && c.ownVideo ? 'Kendi videonuza göre seçildi' : c.picked ? 'Haberin malzemesine göre seçildi' : 'Haber seçince uygun şablon önerilir') : t ? t.description : c.text.layout[c.layout]?.[1]
+  const note = custom ? 'Kendi şablonunuz' : c.template === 'auto' ? (c.usedTpl ? 'Son video bu tasarımla üretildi' : c.lookLabel && !t ? `${c.lookLabel} görünümü` : c.mode === 'upload' && c.ownVideo ? 'Kendi videonuza göre seçildi' : c.picked ? 'Kategorinin tasarımı. Üretimde yapay zekâ haberi okuyup değiştirebilir' : 'Haber seçince uygun şablon önerilir') : t ? t.description : c.text.layout[c.layout]?.[1]
   return (
-    <Group title="Şablon" action={!custom && c.template === 'auto' ? <Pill tone="info" icon={Sparkles}>AI önerisi</Pill> : <Button size="sm" variant="ghost" onClick={() => (c.setCustomTpl(null), c.chooseTemplate('auto'))}>AI önerisine dön</Button>}>
+    <Group title="Şablon" action={!custom && c.template === 'auto' ? <Pill tone="info" icon={Sparkles}>Otomatik</Pill> : <Button size="sm" variant="ghost" onClick={() => (c.setCustomTpl(null), c.chooseTemplate('auto'))}>Otomatiğe dön</Button>}>
       <div className="flex gap-3">
         {custom ? (
           <span aria-hidden="true" className="h-[114px] w-16 shrink-0 rounded-lg" style={{ background: `linear-gradient(180deg, ${custom.bg.color1}, ${custom.bg.color2})` }} />
