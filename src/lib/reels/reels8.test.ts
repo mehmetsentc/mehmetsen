@@ -30,6 +30,7 @@ describe('REELS-8 Foto card text', () => {
   })
   it('foto is the cover look and a valid studio setting', () => {
     expect(isReelCoverVariant('foto')).toBe(true)
-    expect(parseVoiceSettings({ cover: 'foto' }).cover).toBe('foto')
+    expect(parseVoiceSettings({ cover: 'foto' }).cover).toBeNull() // «Videoyla aynı» ile birleşti
+    expect(parseVoiceSettings({ cover: 'panel' }).cover).toBe('panel')
   })
 })

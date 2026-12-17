@@ -20,7 +20,7 @@ import { REEL_FPS, REEL_H, REEL_W, wrapLines, type ReelTimeline } from './timeli
 import { buildFxTrack, readWav, silentWav, templateAudioGraph, wavSeconds, writeWav } from './audio'
 import { readingSeconds, type ReelAudioMode, type ReelTextStyle } from './reelTemplates'
 import {
-  FONT_MD, FONT_XB, RED, SAFE, STYLE_ACCENT, WHITE,
+  FONT_MD, FONT_XB, OUTRO_SECONDS, RED, SAFE, STYLE_ACCENT, WHITE,
   audioDir, bedPath, brandBackground, clamp01, drawCover, ensureFonts, loadBrand, newCanvas,
   resolveFfmpegPath, resolveMusic, roundRectPath, span, videoFrames, brandWord, drawAiVoiceBadge, brandWordWidth, signatureBrand, miniEndCard, reelVideoPost, writeReelStickerPng,
   type Brand, type ReelOutro, type ReelStyle,
@@ -625,7 +625,8 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
         )
       : null
     const xPal = xs ? extraPalette(input.category, !!input.breaking, !!input.sensitive) : null
-    const endS = END_S
+    // küçük logo kapanışı kısa: kendi süresi kadar (sonda siyah ekran kalmasın)
+    const endS = outro === 'mini' && !dsg?.end ? OUTRO_SECONDS.mini : END_S
     const hasVoiceWav = !!input.voiceWav && input.voiceWav.length > 44
     // SES-SÜRE: «Standart Haber» (5 sn orijinal ses → seslendirme) bu yoldan gelirse seslendirme ölçülsün diye
     // en yakın kipe çevrilir; yoksa ses süresi 0 sayılıp anlatım kesiliyordu.

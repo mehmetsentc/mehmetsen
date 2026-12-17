@@ -16,6 +16,11 @@ import {
   type Brand, type ReelStyle,
 } from './reelTheme'
 
+import { createCategoryDesign } from './categoryDesignDraw'
+import type { CategoryDesignId } from './categoryDesigns'
+import { kalipFacts } from './kalipFacts'
+import { drawBrandWatermark } from './montageLayouts'
+
 export type ReelCoverVariant = 'foto' | 'manset' | 'panel' | 'bulten'
 export const REEL_COVER_VARIANTS: ReadonlyArray<{ id: ReelCoverVariant; label: string }> = [
   { id: 'foto', label: 'Foto' },
@@ -203,5 +208,31 @@ export async function renderReelCover(input: ReelCoverInput, opts: { root?: stri
     if (placeLabel) place(ctx, placeLabel, cx, tagY + 70 + 36 + fit.lines.length * fit.lh + 26)
     footer(ctx)
   }
+  return canvas.encode('jpeg', 90)
+}
+
+/** VİDEOYLA AYNI KAPAK (17 Ara 2026): haberin görseli, kategorisinin video tasarımıyla (altyazısız tek kare). */
+export async function renderDesignCover(
+  input: { design: CategoryDesignId; headline: string; summary?: string | null; category: string; place?: string | null; image: Buffer; captions?: string | null },
+  opts: { root?: string } = {},
+): Promise<Buffer> {
+  const root = opts.root ?? process.cwd()
+  ensureFonts(root)
+  const brand = await loadBrand(root)
+  const img = await loadImage(input.image)
+  const { focusOf } = await import('./renderCategory')
+  const dsg = createCategoryDesign(input.design, {
+    headline: input.headline, summary: input.summary, category: input.category, place: input.place,
+    facts: kalipFacts({ headline: input.headline, body: input.captions?.trim() || input.summary || '', place: input.place }),
+  })
+  const canvas = createCanvas(REEL_W, REEL_H)
+  const ctx = canvas.getContext('2d')
+  const f = focusOf(img)
+  const sc = Math.max(REEL_W / img.width, dsg.mediaH / img.height)
+  const pan = (p: number, len: number, view: number) => (len - view <= 0 ? 0.5 : Math.max(0, Math.min(1, (p * len - view / 2) / (len - view))))
+  const fy = dsg.faceTop && img.height > img.width ? Math.min(f.y, 0.28) : f.y
+  drawCover(ctx, img, 0, 0, REEL_W, dsg.mediaH, 1, pan(f.x, img.width, REEL_W / sc), pan(fy, img.height, dsg.mediaH / sc))
+  dsg.draw(ctx, { t: 5, hasMedia: true })
+  drawBrandWatermark(ctx, 5, 10, brand)
   return canvas.encode('jpeg', 90)
 }

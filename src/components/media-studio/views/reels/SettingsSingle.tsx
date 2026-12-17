@@ -17,7 +17,7 @@ import { TemplateDrawer } from './TemplateDrawer'
 import type { ReelsCtl } from './types'
 
 const LANGS = [{ id: 'tr', label: 'Türkçe' }, { id: 'en', label: 'English' }, { id: 'ru', label: 'Русский' }, { id: 'de', label: 'Deutsch' }] as const
-const COVERS = ['kategori', 'foto', 'bulten', 'manset', 'panel']
+const COVERS = ['kategori', 'bulten', 'manset', 'panel']
 const OUTROS = ['mini', 'logo', 'follow', 'short']
 
 function TemplateCard({ c }: { c: ReelsCtl }) {

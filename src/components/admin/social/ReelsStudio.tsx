@@ -143,8 +143,7 @@ const MUSIC_TEXT: Record<string, [string, string]> = {
   none: ['Müziksiz', ''],
 }
 const COVER_TEXT: Record<string, [string, string]> = {
-  kategori: ['Kategori', 'her kategoriye ayrı tasarım'],
-  foto: ['Foto', 'tam foto, manşet + özet'],
+  kategori: ['Videoyla aynı', 'videonun kategori tasarımı'],
   manset: ['Manşet', 'foto + büyük başlık'],
   panel: ['Panel', 'foto kartı + lacivert'],
   bulten: ['Bülten', 'foto + beyaz panel'],
@@ -1493,7 +1492,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                     <OptionGrid items={pv?.options.music ?? Object.keys(MUSIC_TEXT)} value={music} onChange={setMusic} labels={MUSIC_TEXT} />
                   </Section>
                   <Section title="Instagram kapağı" value={`${COVER_TEXT[cover]?.[0] ?? cover} · profil ızgarası ve Reels sekmesi`}>
-                    <OptionGrid items={(pv?.options.covers ?? [{ id: 'kategori', label: '' }, { id: 'foto', label: '' }, { id: 'bulten', label: '' }, { id: 'manset', label: '' }, { id: 'panel', label: '' }]).map((c) => c.id)} value={cover} onChange={setCover} labels={COVER_TEXT} cols={2} />
+                    <OptionGrid items={(pv?.options.covers ?? [{ id: 'kategori', label: '' }, { id: 'bulten', label: '' }, { id: 'manset', label: '' }, { id: 'panel', label: '' }]).map((c) => c.id)} value={cover} onChange={setCover} labels={COVER_TEXT} cols={2} />
                     {result?.coverUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={result.coverUrl} alt="Reels kapağı" className="mt-2 h-40 rounded-lg border border-[rgb(var(--color-border))] object-cover" />

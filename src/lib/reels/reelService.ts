@@ -47,7 +47,7 @@ import { DIRECTOR_TEMPLATE_LABEL, type DirectorDecision, type DirectorInput } fr
 import { screenCaptions } from './timeline'
 import { ORIGINAL_OVERLAY_ID, defaultIntroText } from './originalOverlayRules'
 import { extrasKey, parseExtras, type MontageExtras } from './montageExtras'
-import { designFor } from './categoryDesigns'
+import { designFor, type CategoryDesignId } from './categoryDesigns'
 import { defaultTemplateFor, fallbackTemplate, isReelTemplateId, recommendTemplate, resolveTemplateId, reelTemplate, templateHasVoice, templateStickerSlot, type DefaultTemplateChoice, type ReelTemplate, type ReelTemplateId } from './reelTemplates'
 import { parseCategoryRecipes, reelStickerFor, resolveCategoryRecipe } from './categoryRecipe'
 import { isValidVoiceName } from './voiceRules'
@@ -647,7 +647,7 @@ async function videoFrameJpeg(src: string): Promise<Buffer | null> {
 }
 
 /** Render + store the cover; returns its public URL (null on failure — the reel still ships). */
-async function saveReelCover(newsId: string, src: ReelSource, style: ReelStyle, variant: CoverVariant, media?: ReelMedia | null, accent: string | null = null): Promise<string | null> {
+async function saveReelCover(newsId: string, src: ReelSource, style: ReelStyle, variant: CoverVariant, media?: ReelMedia | null, accent: string | null = null, as: { design?: CategoryDesignId; captions?: string | null } = {}): Promise<string | null> {
   try {
     let image: Buffer | null = null
     if (media?.kind === 'image') image = media.data
@@ -659,7 +659,14 @@ async function saveReelCover(newsId: string, src: ReelSource, style: ReelStyle, 
     let jpg: Buffer
     // KATEGORİ KAPAKLARI (12 Ara 2026): her kategori kendi kapak ailesiyle; hassas haber düz «Foto» kapakta kalır
     const sensitiveCover = variant === 'kategori' && classifySensitivity({ title: src.headline, summary: src.summary }).level >= 2
-    if (variant === 'kategori' && !sensitiveCover) {
+    const designCover = variant === 'kategori' && image
+      ? await import('./reelCover').then((m) => m.renderDesignCover({
+          design: as.design ?? designFor({ categoryId: src.categoryId ?? src.category, headline: src.headline, summary: src.summary, breaking: src.breaking, sensitive: sensitiveCover }),
+          headline: src.headline, summary: src.summary, category: src.category, place: src.place, image: image!, captions: as.captions,
+        })).catch((e) => { console.warn('[reels] tasarım kapağı çizilemedi:', e instanceof Error ? e.message : e); return null })
+      : null
+    if (designCover) jpg = designCover
+    else if (variant === 'kategori' && !sensitiveCover) {
       const { renderCategoryCover, coverFamilyFor, coverLayoutFor } = await import('./categoryCovers')
       jpg = await renderCategoryCover({ headline: src.headline, categoryLabel: src.breaking ? 'Son Dakika' : src.category, place: src.place, image, family: coverFamilyFor({ categoryId: src.categoryId, breaking: src.breaking }), layout: coverLayoutFor(newsId) })
     } else {
@@ -691,7 +698,7 @@ async function coverFor(newsId: string, src: ReelSource, style: ReelStyle, varia
     if (exists) {
       const [m] = await file.getMetadata()
       const md = (m.metadata ?? {}) as Record<string, string>
-      const v = md.variant
+      const v = md.variant === 'foto' ? 'kategori' : md.variant
       if ((!v || v === variant) && (md.accent ?? '') === (accent ?? '')) return { url: `https://storage.googleapis.com/${BUCKET}/${reelCoverStoragePath(newsId)}?v=${encodeURIComponent(String(m.generation ?? ''))}`, created: false }
     }
   } catch {
@@ -700,8 +707,8 @@ async function coverFor(newsId: string, src: ReelSource, style: ReelStyle, varia
   return { url: await saveReelCover(newsId, src, style, variant, null, accent), created: true }
 }
 
-type CoverVariant = 'kategori' | 'foto' | 'manset' | 'panel' | 'bulten'
-const isCoverVariant = (v: unknown): v is CoverVariant => v === 'kategori' || v === 'foto' || v === 'manset' || v === 'panel' || v === 'bulten'
+type CoverVariant = 'kategori' | 'manset' | 'panel' | 'bulten'
+const isCoverVariant = (v: unknown): v is CoverVariant => v === 'kategori' || v === 'manset' || v === 'panel' || v === 'bulten'
 type Layout = 'kart' | 'bulten' | 'dinamik' | 'kategori'
 const isLayout = (v: unknown): v is Layout => v === 'kart' || v === 'bulten' || v === 'dinamik' || v === 'kategori'
 
@@ -798,7 +805,7 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
     if ('error' in lv) throw new Error(`reels: ${lv.error}`)
     src = { ...src, videoUrl: lv.url, videoOrigin: 'nahaber', videoHls: /\.m3u8(\?|$)/i.test(lv.url), mediaAllowed: true }
   }
-  const coverVariant: CoverVariant = isCoverVariant(opts.cover) ? opts.cover : isCoverVariant(settings.cover) ? settings.cover : 'kategori'
+  const coverVariant: CoverVariant = opts.cover === 'foto' ? 'kategori' : isCoverVariant(opts.cover) ? opts.cover : isCoverVariant(settings.cover) ? settings.cover : 'kategori'
   // KATEGORİ KARTI: şablon seçilmediyse (otomasyon / stüdyoda «otomatik») kategoriye göre kart düzeni
   // (stüdyoda kendi videosunu yükleyen «Video yükle» akışı eski önerili şablonla kalır)
   // AI MEDYA EDİTÖRÜ (Aralık 2026): «Otomatik» tarz haberin malzemesine göre — videolu haber orijinal
@@ -1225,7 +1232,7 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
       // keep the timestamp
     }
     const url = fileUrl(gen)
-    const coverUrl = sig || langCode ? null : await saveReelCover(newsId, src, plan.style, coverVariant, media, plan.accent)
+    const coverUrl = sig || langCode ? null : await saveReelCover(newsId, src, plan.style, coverVariant, media, plan.accent, { design, captions: screenCaptions(plan.voiceText, [src.headline, src.summary, src.body]) })
     if (!sig && !langCode) await record(url, coverUrl, { seconds: r.seconds, persona: plan.persona.id, style: plan.style, media: media.kind })
     const note = [spoken.note, videoFallback ? 'Haberin videosu zamanında işlenemedi; Reels fotoğraflarla üretildi.' : null, sceneNote].filter(Boolean).join(' ')
     return { ...base, url, coverUrl, reused: false, seconds: r.seconds, media: media.kind, engine: spoken.engine, ...(note ? { note } : {}) }

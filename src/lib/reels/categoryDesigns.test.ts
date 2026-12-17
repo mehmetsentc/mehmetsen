@@ -53,3 +53,13 @@ describe('KATEGORİ TASARIMLARI (17 Ara 2026)', () => {
     expect(parseScore('Galatasaray 3-1 Trabzonspor')).toMatchObject({ home: 'Galatasaray', away: 'Trabzonspor', a: 3, b: 1 })
   })
 })
+
+describe('açıklama başlığı tekrar etmez', () => {
+  it('yeni bilgi vermeyen cümle atlanır, bilgi ekleyen kalır', async () => {
+    const { repeatsHeadline } = await import('./categoryDesignDraw')
+    expect(repeatsHeadline("Galatasaray'ın genç kalecisi Jankat Yılmaz'ın sözleşmesi sezon sonunda bitiyor", "Jankat Yılmaz'ın sözleşmesi sezon sonunda bitiyor")).toBe(true)
+    expect(repeatsHeadline("Galatasaray'ın genç kalecisi Jankat Yılmaz'ın sözleşmesi sezon sonunda sona erecek", "Jankat Yılmaz'ın sözleşmesi sezon sonunda bitiyor")).toBe(true)
+    expect(repeatsHeadline("Meteoroloji verilerine göre bu gece Bolu, sıfırın altında 18,5 dereceyle Türkiye'nin en soğuk ili oldu", "Türkiye'nin en soğuk ili Bolu: eksi 18,5 derece ölçüldü")).toBe(false)
+    expect(repeatsHeadline('Dizi ocak ayında başlıyor', 'Ünlü oyuncu yeni projesi için saçlarını kestirdi')).toBe(false)
+  })
+})
