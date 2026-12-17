@@ -1,6 +1,6 @@
 # Sosyal Stüdyo yeniden tasarımı (V3) — teslim raporu
 
-Tarih: 18 Ara 2026 · Dal: `feat/social-studio-redesign` · Canlıda: **hayır** (bayrak kapalı, yayın onayı bekliyor)
+Tarih: 18 Ara 2026 · Dal: `feat/social-studio-redesign` · Canlıda: **evet**, 18 Ara 02:30 `38d49ce` (bayrak açık)
 
 ## 1. Ne yapıldı
 
@@ -52,7 +52,7 @@ Ekran görüntüleri: `docs/social-studio/evidence/redesign-v3/`.
 
 ## 6. 65 hesap ve izinler
 
-Hesap kayıtları değiştirilmedi, toplu yeniden bağlama yapılmadı. Canlı kayıt okuması (18 Ara, yalnız okuma): Instagram'da mesaj, yorum ve istatistik izni kayıtlı hesap sayısı **12**, biri yeniden bağlama bekliyor. Yönergede geçen «9/60» sayısı güncel değil.
+Hesap kayıtları değiştirilmedi, toplu yeniden bağlama yapılmadı. Canlı kayıt okuması (18 Ara, yalnız okuma): Instagram'da mesaj, yorum ve istatistik izni kayıtlı hesap sayısı **12**, hepsi aktif. Yönergede geçen «9/60» sayısı güncel değil.
 
 ## 7. Maliyet ve sınırlar
 
