@@ -3,6 +3,7 @@
 import '@/styles/tokens/admin.css'
 import '@/styles/tokens/studio.css'
 import { Suspense, useLayoutEffect } from 'react'
+import { usePathname } from 'next/navigation'
 import { AdminGuard } from '@/components/admin/AdminGuard'
 import { CMSSidebar } from '@/components/admin/CMSSidebar'
 import { MobileAdminProvider, useMobileAdmin } from '@/components/admin/mobile/MobileAdminContext'
@@ -15,6 +16,7 @@ import { JobTracker } from '@/components/admin/JobTracker'
 import { SelectSearchEnhancer } from '@/components/admin/SelectSearchEnhancer'
 import { StudioShellProvider, useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
 import { StudioHandoffBar, StudioWorkspace } from '@/components/media-studio/shell/StudioShell'
+import { isSocialStudioV3Enabled } from '@/components/admin/sosyal/nav'
 
 /** Keep gazette paper-lock tokens off the CMS, including the auth spinner. */
 function IsolateAdminFromNewspaperTheme() {
@@ -48,6 +50,15 @@ function AdminHelpers() {
 /** Stüdyo sayfaları kendi çalışma alanında açılır (bayrak kapalıyken hiçbir sayfa stüdyo sayfası sayılmaz). */
 function AdminFrame({ children }: { children: React.ReactNode }) {
   const { active } = useStudioShell()
+  const pathname = usePathname()
+  // Yeni Sosyal Stüdyo (/admin/sosyal) kendi tam ekran kabuğunu çizer; bayrak kapalıyken CMS çerçevesi kalır.
+  if (isSocialStudioV3Enabled() && (pathname === '/admin/sosyal' || pathname?.startsWith('/admin/sosyal/')))
+    return (
+      <>
+        {children}
+        <AdminHelpers />
+      </>
+    )
   if (active)
     return (
       <StudioWorkspace>

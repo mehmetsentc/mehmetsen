@@ -1,9 +1,11 @@
 /**
- * GET  /api/admin/social/inbox/conversations?status=open|done|all
- * GET  /api/admin/social/inbox/conversations?id=<conversationId>   (messages, marks read)
+ * GET  /api/admin/social/inbox/conversations?status=open|done|archived|all[&accountId=<id>]
+ * GET  /api/admin/social/inbox/conversations?id=<conversationId>[&accountId=<id>]   (messages, marks read)
+ *      accountId (Social Studio account workspace): the server queries only that account and
+ *      refuses a conversation of another account (404) — the filter is never only in the browser.
  * POST /api/admin/social/inbox/conversations
  *   { action: 'reply', id, text, requestId, source?, acceptUncertain? }
- *   { action: 'draft' | 'done' | 'reopen', id }
+ *   { action: 'draft' | 'done' | 'reopen' | 'archive', id }
  *   { action: 'ack_uncertain', id, resolution }
  *
  * Direct messages contain personal data: central social managers only,
@@ -25,20 +27,25 @@ export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
 const ID_RE = /^[a-z]+_[0-9]{1,40}__[A-Za-z0-9_-]{1,80}$/
+const ACCOUNT_RE = /^[a-z]+_[A-Za-z0-9_-]{1,64}$/
 
 export async function GET(request: Request) {
   const auth = await requireAccountManager(request, { mutation: false })
   if ('response' in auth) return auth.response
   const sp = new URL(request.url).searchParams
   const id = sp.get('id')
+  const accountId = sp.get('accountId')
+  if (accountId !== null && !ACCOUNT_RE.test(accountId)) return json({ error: 'Geçersiz hesap', code: 'invalid_account_id' }, 400)
   if (id) {
     if (!ID_RE.test(id)) return json({ error: 'Geçersiz konuşma', code: 'invalid_id' }, 400)
+    // The id starts with its account id; a mismatch is answered like a missing conversation.
+    if (accountId && !id.startsWith(`${accountId}__`)) return json({ error: 'Bulunamadı', code: 'not_found' }, 404)
     const c = await getConversation(id)
     return c ? json(c) : json({ error: 'Bulunamadı', code: 'not_found' }, 404)
   }
   const raw = sp.get('status')
-  const status = raw === 'done' || raw === 'all' ? raw : 'open'
-  return json({ status, conversations: await listConversations({ status }) })
+  const status = raw === 'done' || raw === 'all' || raw === 'archived' ? raw : 'open'
+  return json({ status, accountId, conversations: await listConversations({ status, accountId, limit: accountId ? 300 : undefined }) })
 }
 
 export async function POST(request: Request) {
@@ -59,8 +66,9 @@ export async function POST(request: Request) {
       return r.ok ? json(r) : json({ error: r.code, code: r.code }, r.status)
     }
     case 'done':
-    case 'reopen': {
-      const ok = await setConversationStatus(id, b.action === 'done' ? 'done' : 'open')
+    case 'reopen':
+    case 'archive': {
+      const ok = await setConversationStatus(id, b.action === 'done' ? 'done' : b.action === 'archive' ? 'archived' : 'open')
       return ok ? json({ ok }) : json({ error: 'Bulunamadı', code: 'not_found' }, 404)
     }
     case 'ack_uncertain': {

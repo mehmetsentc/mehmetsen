@@ -98,7 +98,7 @@ async function loadBase(now: number, days: ReportDays, cap: number): Promise<Bas
   return { at: now, posts, accounts, capped: records.docs.length >= cap }
 }
 
-export async function loadSocialReport(input: { now: number; days: ReportDays; platform?: string | null; city?: string | null; cap?: number }): Promise<SocialReport> {
+export async function loadSocialReport(input: { now: number; days: ReportDays; platform?: string | null; city?: string | null; accountId?: string | null; cap?: number }): Promise<SocialReport> {
   const { now, days } = input
   let hit = cache.get(days)
   if (!hit || now - hit.at >= TTL_MS || now < hit.at) {
@@ -112,7 +112,7 @@ export async function loadSocialReport(input: { now: number; days: ReportDays; p
     })
   }
   const base = await hit.value
-  const r = buildReport({ now: base.at, days, capped: base.capped, posts: base.posts, accounts: base.accounts, platform: input.platform, city: input.city })
+  const r = buildReport({ now: base.at, days, capped: base.capped, posts: base.posts, accounts: base.accounts, platform: input.platform, city: input.city, accountId: input.accountId })
 
   const need = [...new Set(r.top.map((t) => t.newsId))].filter((id) => !titles.has(id))
   if (need.length) {

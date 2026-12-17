@@ -126,15 +126,19 @@ export function buildReport(input: {
   accounts: ReadonlyMap<string, ReportAccount>
   platform?: string | null
   city?: string | null
+  /** Social Studio account workspace: only this account (server-side, before summing). */
+  accountId?: string | null
 }): Omit<SocialReport, 'top'> & { top: Array<Omit<TopPost, 'title'>> } {
   const { accounts, now, days } = input
   const since = periodStart(now, days)
   const of = (p: ReportPost): ReportAccount =>
     accounts.get(p.accountId) ?? { id: p.accountId, name: 'Bağlantısı kaldırılmış hesap', platform: p.platform, citySlug: null, cityName: null, insightsMissing: false }
   const all = input.posts.filter((p) => p.publishedAt >= since)
-  const inScope = (platform: string, citySlug: string | null) =>
-    (!input.platform || platform === input.platform) && (!input.city || (input.city === NO_CITY ? !citySlug : citySlug === input.city))
-  const posts = all.filter((p) => inScope(p.platform, of(p).citySlug))
+  const inScope = (platform: string, citySlug: string | null, accountId?: string) =>
+    (!input.platform || platform === input.platform) &&
+    (!input.city || (input.city === NO_CITY ? !citySlug : citySlug === input.city)) &&
+    (!input.accountId || accountId === input.accountId)
+  const posts = all.filter((p) => inScope(p.platform, of(p).citySlug, p.accountId))
 
   const byAccount = new Map<string, ReportPost[]>()
   const byDay = new Map<string, ReportPost[]>()
@@ -169,7 +173,7 @@ export function buildReport(input: {
       .map((l) => ({ account: of(l[0]!), ...summarize(l) }))
       .sort((a, b) => (b.sums.likes ?? -1) - (a.sums.likes ?? -1) || b.published - a.published),
     idle: [...accounts.values()]
-      .filter((a) => a.active && !byAccount.has(a.id) && inScope(a.platform, a.citySlug))
+      .filter((a) => a.active && !byAccount.has(a.id) && inScope(a.platform, a.citySlug, a.id))
       .sort((a, b) => a.name.localeCompare(b.name, 'tr')),
     daily: [...byDay.entries()].map(([day, l]) => ({ day, ...summarize(l) })).reverse(),
     top: posts

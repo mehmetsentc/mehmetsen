@@ -195,6 +195,15 @@ export function SocialAccountsWorkspace() {
     if (el && document.contains(el)) requestAnimationFrame(() => el.focus())
   }, [])
 
+  // Social Studio «Hesap Ayarları» → /admin/social/accounts?hesap=<id> opens that account's panel once.
+  const deepLinked = useRef(false)
+  useEffect(() => {
+    if (deepLinked.current || loading) return
+    deepLinked.current = true
+    const id = new URLSearchParams(window.location.search).get('hesap')
+    if (id && accounts.some((a) => a.id === id)) setSelected({ id, tab: 'general', danger: false, returned: null, nonce: 1 })
+  }, [loading, accounts])
+
   const onDirtyChange = useCallback((d: boolean) => {
     dirtyRef.current = d
   }, [])
