@@ -46,6 +46,7 @@ import { REEL_STEPS } from '@/lib/jobs/jobSteps'
 import { DIRECTOR_TEMPLATE_LABEL, type DirectorDecision, type DirectorInput } from './aiDirectorRules'
 import { screenCaptions } from './timeline'
 import { ORIGINAL_OVERLAY_ID, defaultIntroText } from './originalOverlayRules'
+import { extrasKey, parseExtras, type MontageExtras } from './montageExtras'
 import { defaultTemplateFor, fallbackTemplate, isReelTemplateId, recommendTemplate, reelTemplate, templateHasVoice, templateStickerSlot, type DefaultTemplateChoice, type ReelTemplate, type ReelTemplateId } from './reelTemplates'
 import { parseCategoryRecipes, reelStickerFor, resolveCategoryRecipe } from './categoryRecipe'
 import { isValidVoiceName } from './voiceRules'
@@ -284,6 +285,8 @@ export type ReelBuildOptions = {
   presetId?: string | null
   /** KENDİ ŞABLONUN: stüdyoda sürükle-bırak ile kurulan şablon (c_…); seçilirse şablonun yerine geçer */
   customTemplateId?: string | null
+  /** ŞABLON BİLGİLERİ: halka yeri, konuşanın adı, gönderi metni (yalnız ilgili şablonda kullanılır) */
+  extras?: MontageExtras | null
   /** İmza: NaHaber (varsayılan) · imzasız · özel ad. NaHaber dışı imzalı video ayrı dosyaya yazılır, haberin videosu değişmez. */
   signature?: VideoSignature | null
   /**
@@ -1064,7 +1067,8 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
   const vEffect = reelEffectFor(manualEffect, null, reelSensitive, manualEffect && manualEffect !== 'none' ? manualEffect : null)
   const topicAccent = topic && !reelSensitive && vEffect === topic.effect && !plan.accent ? topic.accent : null
   const vSticker = reelStickerFor({ studio: opts.sticker, recipe: resolveCategoryRecipe(src.categoryId, parseCategoryRecipes(settings.categoryRecipes)).sticker, categoryId: src.categoryId, breaking: src.breaking, sensitive: classifySensitivity({ title: src.headline, summary: src.summary }).level >= 2 || storySensitive })
-  const hashFx = `${vEffect ? `-e${vEffect}` : ''}${vSticker ? `-s${vSticker}` : ''}`
+  const extras = parseExtras(opts.extras, tpl?.id)
+  const hashFx = `${extrasKey(extras)}${vEffect ? `-e${vEffect}` : ''}${vSticker ? `-s${vSticker}` : ''}`
   const hashCore = tpl ? `${optionsHash(plan)}-t${tpl.id}${custom ? `-c${custom.id}${(custom.updatedAt ?? 0) % 1e7}` : ''}-w0${withVoice ? '' : '-nv'}` : `${optionsHash(plan)}${layout === 'kart' ? '' : layout === 'bulten' ? '-b' : layout === 'kategori' ? '-k6' : '-d'}${src.videoTrim ? `-vt${trimKey(src.videoTrim)}` : ''}`
   const hashLib = (lib ? `${hashCore}-m${lib.track.id.slice(-6)}${lib.track.updatedAt % 100000}` : hashCore) + hashFx
   const hash = opts.videoItemId ? `${hashLib}-v${opts.videoItemId.slice(-10)}` : hashLib
@@ -1150,9 +1154,15 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
         // ALTYAZILI HABER: haberin bütün videoları ve fotoğrafları sahne sahne
         const sm = await sceneMediaFor(src, newsId, media, !!opts.localOut)
         sceneTmps.push(...sm.tmps)
+        // DİKKAT HALKASI: editörün işaretlediği fotoğraf açılışta görünür (videolu haberde fotoğraflar sahneye girmez)
+        if (extras?.ring && src.mediaAllowed && src.imageUrl) {
+          const photo = await fetchBytes(src.imageUrl).catch(() => null)
+          if (photo) sm.list = [{ kind: 'image', data: photo }, ...sm.list.filter((x) => x.kind === 'video' || !x.data.equals(photo))]
+          else throw new Error('Halka için haberin fotoğrafı okunamadı.')
+        }
         if (!sm.list.length) throw new Error('reels: altyazılı haber için görsel / video yok')
         const { renderScenes } = await import('./renderScenes')
-        const out = await renderScenes({ ...reelInput(media), sceneMedia: sm.list, audioMode: tpl.audioMode, sceneLook: tpl.sceneLook, montaj: tpl.montaj })
+        const out = await renderScenes({ ...reelInput(media), sceneMedia: sm.list, audioMode: tpl.audioMode, sceneLook: tpl.sceneLook, montaj: tpl.montaj, extras })
         // not yalnız videolu habere düşülür (yalnız fotoğraflı haberde «videoda ses yok» yanıltıcı)
         if ((tpl.audioMode === 'video_only' || tpl.audioMode === 'video5_then_voice' || tpl.audioMode === 'video10_voice_video') && !out.usedOriginalSound && sm.list.some((x) => x.kind === 'video')) {
           sceneNote = tpl.audioMode === 'video5_then_voice' || tpl.audioMode === 'video10_voice_video'

@@ -46,6 +46,7 @@ export type ReelTemplateId = 'klasik' | 'sahadan' | 'orijinal' | 'daktilo' | 'so
   | 'paparazzi' | 'dizi_tv' | 'sanatci' | 'konser' | 'sinema' | 'tiyatro'
   | 'kure' | 'canli_baglanti' | 'zirve' | 'neler_biliyoruz' | 'turkiye_etkisi' | 'kriz_masasi'
   | 'sektor_panosu' | 'doluluk' | 'yatirim' | 'kalkis_panosu' | 'binis_karti' | 'turistik_tabela' | 'polaroid' | 'gezi_rehberi' | 'retro_afis'
+  | 'montaj_cizgili' | 'montaj_konusan' | 'montaj_halka' | 'montaj_gonderi'
   | 'montaj_hizli' | 'montaj_bolunmus' | 'montaj_kaynak' | 'sosyal_haber'
   | `k_${string}`
 
@@ -72,12 +73,52 @@ export const REEL_TEMPLATES: ReelTemplate[] = [
     // SOSYAL HABER (12 Ara 2026): global haber sitelerinin sosyal video düzeni — videolu haberde ilk öneri
     id: 'sosyal_haber',
     label: 'Sosyal Haber (Orijinal Ses + Anlatım)',
-    description: 'Video tam ekran. İlk 10 saniye haberin kendi sesi ve kalın başlık; ardından spiker anlatır, cümleler 2–3 kelimelik altyazıyla akar; anlatım bitince videonun kendi sesiyle kısa bir bölüm ve kapanış. Sağ üstte dikey NaHaber.com.',
+    description: 'Video tam ekran. İlk 10 saniye haberin kendi sesi ve kalın başlık; başlık harf harf silinir, ardından spiker anlatır, cümleler 2–3 kelimelik altyazıyla akar; anlatım bitince videonun kendi sesiyle kısa bir bölüm ve kapanış. Sağ üstte dikey NaHaber.com.',
     audioMode: 'video10_voice_video',
     textStyle: 'scenes',
     music: 'none',
     needsVideoAudio: true,
     montaj: 'sosyal',
+  },
+  {
+    id: 'montaj_cizgili',
+    label: 'Çizgili Manşet',
+    description: 'Görüntü tam ekran. Kırmızı çizgi çekilir, gazete yazısıyla başlık kelime kelime soldan gelir ve video boyunca kalır; altında spikerin cümleleri akar. Yatay görüntü kırpılmaz. Video varsa ilk 5 saniye kendi sesi.',
+    audioMode: 'video5_then_voice',
+    textStyle: 'scenes',
+    music: 'auto',
+    needsVideoAudio: false,
+    montaj: 'cizgili',
+  },
+  {
+    id: 'montaj_konusan',
+    label: 'Konuşan Kişi',
+    description: 'Açıklama ve röportaj videosu için. Önce başlık, sonra kişinin adı ve unvanı gelir; ardından kadraj açılır ve haberin cümleleri altyazı olur. Ses videonun kendi sesi, seslendirme yok. Ad ve unvanı siz yazarsınız.',
+    audioMode: 'video_only',
+    textStyle: 'scenes',
+    music: 'none',
+    needsVideoAudio: true,
+    montaj: 'konusan',
+  },
+  {
+    id: 'montaj_halka',
+    label: 'Dikkat Halkası',
+    description: 'Haberin fotoğrafında sizin işaretlediğiniz ayrıntının çevresine kırmızı halka çizilir, görüntü oraya yaklaşır. Gazete yazısıyla başlık, seslendirmeli anlatım. Yer işaretlenmezse halka çizilmez.',
+    audioMode: 'voice_then_video',
+    textStyle: 'scenes',
+    music: 'auto',
+    needsVideoAudio: false,
+    montaj: 'halka',
+  },
+  {
+    id: 'montaj_gonderi',
+    label: 'Gönderi Kartı',
+    description: 'Resmî açıklama ya da sosyal medya gönderisi, haber görüntüsünün üstünde beyaz kartta büyüyerek gelir; altında spikerin cümleleri akar. Gönderi metnini siz yazarsınız; boşsa kartta haberin özeti yer alır.',
+    audioMode: 'video5_then_voice',
+    textStyle: 'scenes',
+    music: 'auto',
+    needsVideoAudio: false,
+    montaj: 'gonderi',
   },
   {
     id: 'montaj_hizli',
@@ -92,7 +133,7 @@ export const REEL_TEMPLATES: ReelTemplate[] = [
   {
     id: 'montaj_bolunmus',
     label: 'Bölünmüş Ekran',
-    description: 'Seslendirme yok, haber müziği. Üst yarıda haberin görüntüsü, alt yarıda başka bir fotoğraf; altta haber cümlesi. Sağ üstte NaHaber.com filigranı.',
+    description: 'Seslendirme yok, haber müziği. İki görüntü üstten ve alttan gelip ortada beyaz çizgide birleşir; önce kalın başlık, sonra haber cümleleri. Sağ üstte NaHaber.com filigranı.',
     audioMode: 'music_only',
     textStyle: 'scenes',
     music: 'auto',
@@ -777,6 +818,7 @@ export function fallbackTemplate(id: ReelTemplateId): ReelTemplateId {
   if (id === 'altyazili_orijinal') return 'altyazili'
   // Sosyal Haber: videoda duyulur ses yoksa seslendirmeli Standart Haber
   if (id === 'sosyal_haber') return 'standart'
+  if (id === 'montaj_konusan') return 'altyazili'
   // temiz_orijinal stays clean and without voice-over (photos, no text) when there is no video
   return id
 }
@@ -866,6 +908,7 @@ export const VIDEO_STYLE_CHOICES: Array<{ id: 'auto' | ReelTemplateId | 'kart'; 
   { id: 'orijinal_filigran', label: 'Orijinal Video + Filigran — kendi sesi ve süresi, girişte açıklama' },
   { id: 'sosyal_haber', label: 'Sosyal Haber — orijinal ses + anlatım (videolu haber)' },
   { id: 'standart', label: 'Standart Haber — seslendirmeli, müzikli' },
+  { id: 'montaj_cizgili', label: 'Çizgili Manşet — seslendirmeli, gazete yazısı' },
   { id: 'konum', label: 'Konum (81 İl) — haritalı, seslendirmeli' },
   { id: 'altyazili', label: 'Altyazılı Haber — müzikli, seslendirmesiz' },
   { id: 'altyazili_orijinal', label: 'Orijinal Ses + Altyazı' },

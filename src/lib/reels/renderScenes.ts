@@ -23,13 +23,14 @@ import {
 } from './reelTheme'
 import { drawFitted, focusOf } from './renderCategory'
 import { LOWER_BG, LOWER_FADE, MEDIA_H } from './newsStyles9'
-import { alignScenesToVoice, planScenes, sceneSentences, tailOffset, type SceneMediaInfo } from './scenePlan'
+import { alignScenesToVoice, planScenes, sceneSeconds, sceneSentences, tailOffset, type SceneMediaInfo } from './scenePlan'
 import type { ReelInput, ReelResult } from './renderReel'
 import type { ReelAudioMode } from './reelTemplates'
 import { KONUM_COLORS, resolveKonumPlace } from './konumLook'
 import { jobProgress } from '@/lib/jobs/jobContext'
 import { KONUM_INTRO_SECONDS, buildKonumMap, drawKonumBadge, drawKonumIntro, drawKonumLens } from './konumMap'
-import { chunkIndexAt, drawSocialChunk, drawSocialHeadline, drawSourceCard, drawSplitBottom, drawBrandWatermark, drawWordChunk, wordChunks, type MontajStyle } from './montageLayouts'
+import { chunkIndexAt, drawSocialChunk, drawSocialHeadline, drawSourceCard, drawSplitBottom, drawBrandWatermark, drawPersonName, drawPostCard, drawRing, drawSerifCaption, drawSerifHeadline, drawWordChunk, isFullFrame, wordChunks, SPLIT_Y, type MontajStyle } from './montageLayouts'
+import { ringView, type MontageExtras, type Post } from './montageExtras'
 
 export type SceneMedia =
   | { kind: 'video'; path: string; duration: number; hasAudio: boolean; width?: number; height?: number; /** temsili AI klibi (etiketlenir) */ ai?: boolean }
@@ -41,6 +42,10 @@ const BULLET = 22
 const SR = 44100
 /** GÖRSEL KUTUSU (Aralık 2026): yatay görsel / video üstten başlar, yazının hemen üstünde biter (yazı görselin üstüne binmez). */
 const PHOTO_TOP = 150
+/** Bulanık zeminli yatay görüntünün yeri: manşetin üstünde biter. */
+const FLU_TOP = 230
+const FLU_BOTTOM = 1060
+const isWide = (w?: number, h?: number) => !!w && !!h && w / h > 1.2
 /** Odak noktası (0–1) → drawCover kaydırması (0–1). */
 function panFor(f: number, imgLen: number, viewLen: number): number {
   const spare = imgLen - viewLen
@@ -48,16 +53,18 @@ function panFor(f: number, imgLen: number, viewLen: number): number {
 }
 
 /** Bir video bölümünün kareleri: yatay video kırpılmaz (tam genişlik, flu zemin), dikey video ekranı doldurur. */
-async function* clipFrames(ffmpeg: string, file: string, offset: number, n: number, landscape: boolean, box: { top: number; h: number } = { top: PHOTO_TOP, h: 900 }): AsyncGenerator<Uint8Array> {
+async function* clipFrames(ffmpeg: string, file: string, offset: number, n: number, mode: 'kutu' | 'dolu' | 'flu', box: { top: number; h: number } = { top: PHOTO_TOP, h: 900 }): AsyncGenerator<Uint8Array> {
   const w = REEL_W
   const h = REEL_H
   const logo = await logoFilterPrefix(ffmpeg, file) // başka kanal logosu silinir
   const fillVf = `${logo}fps=${REEL_FPS},scale=${w}:${h}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${w}:${h}`
   // 12 Ara: video alanı kırpılarak doldurur, altı düz lacivert (bulanık zemin yok)
   const contain = `${logo}fps=${REEL_FPS},scale=${w}:${Math.round(box.h)}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${w}:${Math.round(box.h)},pad=${w}:${h}:0:${Math.round(box.top)}:color=0x0b1a33`
+  // Çizgili Manşet: yatay video kırpılmaz; arkada aynı görüntünün bulanık, koyu hâli
+  const blurFill = `${logo}fps=${REEL_FPS},split[a][b];[a]scale=54:96:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=54:96,boxblur=4:2,scale=${w}:${h}:flags=bicubic,eq=brightness=-0.12[bg];[b]scale=${w}:-2:flags=fast_bilinear[fg];[bg][fg]overlay=0:'max(${FLU_TOP},${FLU_BOTTOM}-h)'`
   const proc = spawn(ffmpeg, [
     '-v', 'error', '-ss', offset.toFixed(2), '-stream_loop', '-1', '-i', file, '-t', (n / REEL_FPS).toFixed(3),
-    ...(landscape ? ['-filter_complex', contain] : ['-vf', fillVf]),
+    ...(mode === 'kutu' ? ['-filter_complex', contain] : mode === 'flu' ? ['-filter_complex', blurFill] : ['-vf', fillVf]),
     '-an', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-',
   ], { stdio: ['ignore', 'pipe', 'ignore'] })
   const size = w * h * 4
@@ -85,6 +92,18 @@ async function* clipFrames(ffmpeg: string, file: string, offset: number, n: numb
   } finally {
     proc.kill('SIGKILL')
   }
+}
+
+/** Videodan tek kare (bölünmüş ekranın alt yarısı); okunamazsa null. */
+async function stillOf(ffmpeg: string, file: string, at: number): Promise<Image | null> {
+  return new Promise((resolve) => {
+    const p = spawn(ffmpeg, ['-v', 'error', '-ss', at.toFixed(2), '-i', file, '-frames:v', '1', '-f', 'image2pipe', '-c:v', 'mjpeg', '-q:v', '3', '-'], { stdio: ['ignore', 'pipe', 'ignore'] })
+    const chunks: Buffer[] = []
+    const timer = setTimeout(() => p.kill('SIGKILL'), 20_000)
+    p.stdout.on('data', (c: Buffer) => chunks.push(c))
+    p.on('close', () => { clearTimeout(timer); void loadImage(Buffer.concat(chunks)).then(resolve, () => resolve(null)) })
+    p.on('error', () => { clearTimeout(timer); resolve(null) })
+  })
 }
 
 /** Bir video bölümünün sesi (mono 44,1 kHz); okunamazsa null. */
@@ -117,7 +136,7 @@ function peak(a: Float32Array): number {
 }
 
 export async function renderScenes(
-  input: ReelInput & { sceneMedia: SceneMedia[]; audioMode: ReelAudioMode; sceneLook?: 'konum'; montaj?: MontajStyle; sourceName?: string | null },
+  input: ReelInput & { sceneMedia: SceneMedia[]; audioMode: ReelAudioMode; sceneLook?: 'konum'; montaj?: MontajStyle; sourceName?: string | null; /** editörün verdiği halka yeri / ad / gönderi */ extras?: MontageExtras | null },
   opts: { root?: string } = {},
 ): Promise<ReelResult & { usedOriginalSound: boolean }> {
   const root = opts.root ?? process.cwd()
@@ -127,9 +146,13 @@ export async function renderScenes(
   const work = await fs.mkdtemp(path.join(os.tmpdir(), 'reels-'))
   try {
     // ---- sahneler
-    const sentences = sceneSentences(input.captions || '', `${input.headline}. ${input.summary}`)
+    const person = input.montaj === 'konusan' ? input.extras?.person ?? null : null
+    const ring = input.montaj === 'halka' ? input.extras?.ring ?? null : null
+    // KONUŞAN KİŞİ: başlık (ve ad) okunurken altyazı akmaz; cümleler bu açılış sahnesinden sonra başlar
+    const openSec = input.montaj === 'konusan' ? (person ? 6.6 : 3.6) : 0
+    const sentences = [...(openSec ? [''] : []), ...sceneSentences(input.captions || '', `${input.headline}. ${input.summary}`)]
     const infos: SceneMediaInfo[] = input.sceneMedia.map((m) => (m.kind === 'video' ? { kind: 'video', duration: m.duration } : { kind: 'image' }))
-    const planned = planScenes(sentences, infos)
+    const planned = planScenes(sentences, infos, openSec ? sentences.map((s, i) => (i ? sceneSeconds(s) : openSec)) : undefined, !!ring)
 
     // ---- SES-SÜRE: seslendirme ölçülür; video seslendirme bitmeden kapanmaz.
     // Önce «5 sn orijinal ses» duyulur mu bakılır (seslendirme o zaman 5 sn sonra başlar),
@@ -153,7 +176,7 @@ export async function renderScenes(
     const introSec = first5 ? Math.round((first5.length / SR) * 10) / 10 : 0
     const voiceStart = introSec
     const scenes = voiced
-      ? planScenes(sentences, infos, alignScenesToVoice(sentences, voiceStart, voiceSec))
+      ? planScenes(sentences, infos, alignScenesToVoice(sentences, voiceStart, voiceSec), !!ring)
       : planned
     // SOSYAL HABER: seslendirme bitince videonun kendi sesiyle kısa bölüm (~4 sn), sonra kapanış
     let tailAudio: Float32Array | null = null
@@ -319,7 +342,7 @@ export async function renderScenes(
     // GÖRSEL ŞEKLİ (10 Ara, tüm şablonlar): görsel/video tam genişlikte kendi oranında; dikeyde en çok
     // ekranın 2/3'ü (yazının üstünde biter), yatayda ortaya yakın. Arkada aynı görselin bulanık hâli.
     // 12 Ara (kullanıcı kararı): görsel/video her zaman üstteki 2/3'ü doldurur (gerekirse kırpılır); bulanık alan yok
-    const areaFor = (_w: number, _h: number) => ({ top: 0, h: MEDIA_H })
+    const areaFor = (_w: number, _h: number) => ({ top: 0, h: input.montaj === 'bolunmus' ? SPLIT_Y : MEDIA_H })
     void textTop
     let curArea = { top: 0, h: MEDIA_H }
 
@@ -332,14 +355,30 @@ export async function renderScenes(
     const introEnd = konumOn ? KONUM_INTRO_SECONDS : 0
     // MONTAJ (Aralık 2026): bölünmüş ekranın alt yarısı için aynı sahne dışındaki ilk fotoğraf
     const montaj = input.montaj
-    const bottomImgFor = (si: number): Image | null => {
+    const full = isFullFrame(montaj)
+    const serif = montaj === 'cizgili' || montaj === 'konusan' || montaj === 'halka'
+    const stills = new Map<number, Image>()
+    if (montaj === 'bolunmus') {
+      for (const [i, m] of input.sceneMedia.entries()) {
+        const im = m.kind === 'video' ? await stillOf(ffmpeg, m.path, m.duration * 0.6) : null
+        if (im) stills.set(i, im)
+      }
+    }
+    const post: Post | null = montaj !== 'gonderi' ? null : input.extras?.post
+      // gönderi yazılmadıysa kart haberin kendi özetidir; kimseye ait açıklama gibi gösterilmez
+      ?? { author: brand.sig ? brand.sig.name ?? '' : 'NaHaber', handle: '', text: (input.summary || input.headline).replace(/\s+/g, ' ').trim(), date: '' }
+    const bottomImgFor = (si: number): { img: Image | Canvas; same: boolean } | null => {
       const cur = scenes[si]!.media
       for (let k = 1; k <= scenes.length; k++) {
         const other = scenes[(si + k) % scenes.length]!.media
         const hit = other !== cur ? images.get(other) : undefined
-        if (hit) return hit.img as Image
+        if (hit) return { img: hit.img, same: false }
       }
-      return null
+      // başka fotoğraf yoksa: öteki videodan, o da yoksa aynı videonun ileri bir anından kare; tek fotoğrafta yakın plan
+      const still = [...stills].find(([i]) => i !== cur) ?? [...stills][0]
+      if (still) return { img: still[1], same: false }
+      const own = images.get(cur)
+      return own ? { img: own.img, same: true } : null
     }
 
     const { canvas, ctx } = newCanvas()
@@ -382,6 +421,23 @@ export async function renderScenes(
       chromeCache.set(key, c)
       return c
     }
+    let darkLayer: Canvas | null = null
+    /** manşetin okunması için alt kısımda koyu geçiş (+ AI ses etiketi) */
+    const darkChrome = (): Canvas => {
+      if (darkLayer) return darkLayer
+      const c = createCanvas(REEL_W, REEL_H)
+      const x = c.getContext('2d')
+      const g = x.createLinearGradient(0, 880, 0, 1500)
+      g.addColorStop(0, 'rgba(4,8,18,0)')
+      g.addColorStop(1, montaj === 'bolunmus' ? 'rgba(4,8,18,0.5)' : 'rgba(4,8,18,0.92)')
+      x.fillStyle = g
+      x.fillRect(0, 880, REEL_W, REEL_H - 880)
+      if (voiced && input.aiVoiceLabel !== false) drawAiVoiceBadge(x as unknown as SKRSContext2D)
+      darkLayer = c
+      return c
+    }
+    // KONUŞAN KİŞİ: ad okunduktan sonra kadraj yavaşça açılır (yakın → geniş)
+    const zoomCanvas = montaj === 'konusan' ? createCanvas(REEL_W, REEL_H) : null
     let sosyalLayer: Canvas | null = null
     const sosyalChrome = (): Canvas => {
       if (sosyalLayer) return sosyalLayer
@@ -465,31 +521,6 @@ export async function renderScenes(
       })
       ctx.restore()
     }
-    const textLayers = layouts.map((ly, si) => {
-      const y0 = Math.max(0, ly.top - 100)
-      const hgt = Math.min(REEL_H - y0, ly.top - y0 + ly.lines.length * ly.lh + 60)
-      const c = createCanvas(REEL_W, hgt)
-      const x = c.getContext('2d')
-      x.translate(0, -y0)
-      if (si === 0) {
-        x.font = `26px ${FONT_XB}`
-        const cw = x.measureText(cat).width + 32
-        x.fillStyle = input.breaking || konumOn ? accent : 'rgba(255,255,255,0.16)'
-        x.fillRect(TEXT_X, ly.top - 78, cw, 46)
-        x.fillStyle = WHITE
-        x.textBaseline = 'middle'
-        x.fillText(cat, TEXT_X + 16, ly.top - 55)
-      }
-      x.fillStyle = accent
-      x.fillRect(TEXT_X, ly.top + Math.round(ly.size * 0.28), BULLET, BULLET)
-      x.font = `${ly.size}px ${FONT_XB}`
-      x.fillStyle = WHITE
-      x.textBaseline = 'top'
-      x.shadowColor = 'rgba(0,0,0,0.45)'
-      x.shadowBlur = 10
-      ly.lines.forEach((line, k) => x.fillText(line, TEXT_X + BULLET + 18, ly.top + k * ly.lh))
-      return { canvas: c, y0 }
-    })
     let cur = -1
     let frameGen: AsyncGenerator<Uint8Array> | null = null
     let haveVid = false
@@ -508,11 +539,14 @@ export async function renderScenes(
         if (m?.kind === 'video') {
           curArea = areaFor(m.width ?? 0, m.height ?? 0)
           // Sosyal Haber: video ekranı doldurur (kırpılır, flu kutu yok)
-          frameGen = clipFrames(ffmpeg, m.path, sc.offset, Math.ceil((sc.dur + 0.2) * REEL_FPS), montaj !== 'sosyal', curArea)
+          frameGen = clipFrames(ffmpeg, m.path, sc.offset, Math.ceil((sc.dur + 0.2) * REEL_FPS), !full ? 'kutu' : serif && isWide(m.width, m.height) ? 'flu' : 'dolu', curArea)
         }
       }
       ctx.fillStyle = '#05070b'
       ctx.fillRect(0, 0, REEL_W, REEL_H)
+      // ilk karede iki görüntü de kısmen görünür (akıştaki küçük resim boş kalmasın)
+      const enter = montaj === 'bolunmus' ? 0.45 + 0.55 * (1 - (1 - span(t, 0, 0.7)) ** 3) : 1
+      let ringAt: { x: number; y: number; r: number } | null = null
       if (t < endStart) {
         if (frameGen) {
           const nx = await frameGen.next()
@@ -521,7 +555,11 @@ export async function renderScenes(
             haveVid = true
           }
           // video tam ekran zemin: doğrudan ana tuvale (ara tuval + ikinci kopya yok)
-          if (haveVid) ctx.putImageData(vidData, 0, 0)
+          const close = zoomCanvas ? 1.18 - 0.18 * (1 - (1 - span(t, openSec - 0.6, openSec + 1)) ** 3) : 1
+          if (haveVid && zoomCanvas && close > 1.001) {
+            zoomCanvas.getContext('2d').putImageData(vidData, 0, 0)
+            drawCover(ctx as SKRSContext2D, zoomCanvas, 0, 0, REEL_W, REEL_H, close, 0.5, 0.35)
+          } else if (haveVid) ctx.putImageData(vidData, 0, -Math.round(SPLIT_Y * (1 - enter)))
         } else {
           const im = images.get(sc.media)
           // dikey (9:16'ya yakın) fotoğraf tam ekran; diğerleri kırpılmadan, yazının üstünde kalacak şekilde yukarıda
@@ -541,23 +579,57 @@ export async function renderScenes(
                 case 5: ez = 1.08; ef = { x: im.focus.x, y: 0.35 + 0.3 * local }; break                    // float down
                 default: ez = 1.0 + 0.1 * local; ef = im.focus; break                                      // zoom in
               }
-              if (tall) drawFitted(ctx as SKRSContext2D, im.img, ef, 0, 0, REEL_W, REEL_H, ez)
+              if (ring && si === 0) {
+                // işaretlenen yere yaklaşma: halka kadrajla birlikte taşınır
+                // yatay fotoğraf manşetin üstündeki bölümde kalır; dikey fotoğraf bütün ekranı doldurur
+                const wide = isWide(im.img.width, im.img.height)
+                const top = wide ? FLU_TOP : 0
+                const vh = wide ? FLU_BOTTOM - FLU_TOP : REEL_H
+                const v = ringView(im.img.width, im.img.height, ring, 1 - (1 - span(t, 0.5, 2.6)) ** 3, REEL_W, vh, wide ? 0 : 0.22)
+                if (wide) ctx.drawImage(im.blur, 0, 0)
+                else {
+                  ctx.fillStyle = '#040812'
+                  ctx.fillRect(0, 0, REEL_W, REEL_H)
+                }
+                const sh = Math.min(v.sh, im.img.height - v.sy)
+                ctx.drawImage(im.img as Image, v.sx, v.sy, v.sw, sh, 0, top, REEL_W, (vh * sh) / v.sh)
+                ringAt = { x: v.x, y: top + v.y, r: v.r }
+              } else if (serif && isWide(im.img.width, im.img.height)) {
+                // yatay fotoğraf kırpılmaz: bulanık zemin üstünde tam genişlik
+                const ih = Math.min(FLU_BOTTOM - FLU_TOP, REEL_W * im.img.height / im.img.width)
+                ctx.drawImage(im.blur, 0, 0)
+                drawCover(ctx as SKRSContext2D, im.img, 0, FLU_BOTTOM - ih, REEL_W, ih, 1 + 0.04 * local)
+              } else if (tall) drawFitted(ctx as SKRSContext2D, im.img, ef, 0, 0, REEL_W, REEL_H, ez)
               else {
                 // yatay / kare fotoğraf: büyük kutuyu doldurur, odak noktası korunarak kenarlardan hafif kırpılır
                 const z = Math.max(1, ez)
                 const sc2 = Math.max(REEL_W / im.img.width, box.h / im.img.height) * z
-                if (montaj === 'sosyal') {
+                if (full) {
                   const s3 = Math.max(REEL_W / im.img.width, REEL_H / im.img.height) * z
                   drawCover(ctx as SKRSContext2D, im.img, 0, 0, REEL_W, REEL_H, z, panFor(ef.x, im.img.width, REEL_W / s3), panFor(ef.y, im.img.height, REEL_H / s3))
-                } else drawCover(ctx as SKRSContext2D, im.img, 0, box.top, REEL_W, box.h, z, panFor(ef.x, im.img.width, REEL_W / sc2), panFor(ef.y, im.img.height, box.h / sc2))
+                } else drawCover(ctx as SKRSContext2D, im.img, 0, box.top - Math.round(SPLIT_Y * (1 - enter)), REEL_W, box.h, z, panFor(ef.x, im.img.width, REEL_W / sc2), panFor(ef.y, im.img.height, box.h / sc2))
               }
             }
           }
         }
         // üst/alt geçiş + «N» işareti (+ AI ses etiketi): sahne başına hazırlanan katman
         // Sosyal Haber: logo / geçiş yok — yalnız alt kısımda hafif koyulaştırma (yazı okunsun); filigran sağ üstte dikey
-        ctx.drawImage(montaj === 'sosyal' ? sosyalChrome() : chromeFor(curArea), 0, 0)
-        const ly = layouts[si]!
+        if (montaj === 'bolunmus') {
+          const bi = bottomImgFor(si)
+          if (bi) drawSplitBottom(ctx as unknown as SKRSContext2D, bi.img, (bi.same ? 1.6 : 1) + 0.06 * local, enter)
+          ctx.drawImage(darkChrome(), 0, 0)
+        } else if (serif) {
+          ctx.save()
+          if (montaj === 'konusan') ctx.globalAlpha = 1 - 0.45 * span(t, openSec - 0.4, openSec + 0.4)
+          ctx.drawImage(darkChrome(), 0, 0)
+          ctx.restore()
+        } else {
+          if (montaj === 'gonderi') {
+            ctx.fillStyle = `rgba(4,8,18,${0.35 * span(t, 0.8, 1.4)})`
+            ctx.fillRect(0, 0, REEL_W, REEL_H)
+          }
+          ctx.drawImage(full ? sosyalChrome() : chromeFor(curArea), 0, 0)
+        }
 
         if (konumOn) {
           drawKonumBadge(ctx, konum, SAFE.x - 30 + 84 + 14, 86)
@@ -571,11 +643,6 @@ export async function renderScenes(
           drawAiFootageBadge(ctx, fade, SAFE.x - 30, 44 + 84 + 40 + (konumOn && voiced && input.aiVoiceLabel !== false ? 48 : 0))
         }
 
-        // bölünmüş ekran: alt yarı sahne cümlesinden önce çizilir (cümle fotoğrafın üstünde kalsın)
-        if (montaj === 'bolunmus') {
-          const bi = bottomImgFor(si)
-          if (bi) drawSplitBottom(ctx as unknown as SKRSContext2D, bi, 1 + 0.06 * local)
-        }
         // sahne cümlesi: belirir, yukarı kayar; sahne sonunda söner
         // konum: ilk cümle açılış paneli kalkarken gelir
         const tStart = si === 0 && konumOn ? Math.max(sc.start, introEnd - 0.35) : sc.start
@@ -586,12 +653,8 @@ export async function renderScenes(
           ctx.drawImage(lower.canvas, 0, LOW_TOP)
           drawNarration(sc.text, local, a)
         } else if (a > 0 && montaj === 'bolunmus') {
-          const dy = Math.round(22 * (1 - tin))
-          const tl = textLayers[si]!
-          ctx.save()
-          ctx.globalAlpha = a
-          ctx.drawImage(tl.canvas, 0, tl.y0 + dy)
-          ctx.restore()
+          // önce haberin başlığı, sonra cümleleri: aynı yerde, kalın ve sola yaslı
+          drawSocialHeadline(ctx as unknown as SKRSContext2D, si === 0 ? input.headline : sc.text, a, 0, 1580)
         }
       }
       if (montaj) {
@@ -601,13 +664,37 @@ export async function renderScenes(
           if (t < Math.max(voiceStart, 3.5) && t < endStart) {
             // açılış: haberin kendi sesi duyulurken başlık (sola yaslı, kalın, gölgeli)
             const tailOut = Math.max(voiceStart, 3.5)
-            drawSocialHeadline(c, input.headline, Math.min(span(t, 0.15, 0.55), 1 - span(t, tailOut - 0.3, tailOut)))
+            // başlık sönmez: son 0,9 sn'de harf harf silinir, görüntü temiz kalır
+            drawSocialHeadline(c, input.headline, span(t, 0.15, 0.55), span(t, tailOut - 1, tailOut - 0.1))
           } else if (sc.text && t < endStart) {
             // anlatım: seslendirmeyle eş zamanlı 2–3 kelimelik altyazı (ortalı)
             const from = Math.max(sc.start, voiceStart)
             const chunks = wordChunks(sc.text)
             const lv = Math.max(0, Math.min(1, (t - from) / Math.max(0.5, sc.start + sc.dur - from)))
             drawSocialChunk(c, chunks[chunkIndexAt(chunks.length, lv)] ?? '', Math.min(span(t, from + 0.02, from + 0.14), outA))
+          }
+        } else if (serif || montaj === 'gonderi') {
+          const gone = 1 - span(t, endStart - 0.35, endStart)
+          if (t < endStart) {
+            const speaking = montaj === 'konusan'
+            const headOut = person ? 3 : openSec
+            if (ringAt) drawRing(c, ringAt, span(t, 1.2, 2.2), t, outA)
+            if (post) drawPostCard(c, post, t - 0.8, gone)
+            else if (!speaking) drawSerifHeadline(c, input.headline, t - 0.2, gone)
+            else {
+              drawSerifHeadline(c, input.headline, t - 0.2, 1 - span(t, headOut - 0.4, headOut))
+              if (person) drawPersonName(c, person, t - headOut - 0.1, 1 - span(t, openSec - 0.4, openSec))
+            }
+            // anlatım: seslendirmeyle (konuşan kişide sahneyle) eş zamanlı kelime parçaları
+            const from = Math.max(sc.start, voiced ? voiceStart : 0)
+            if (sc.text && t >= from) {
+              const chunks = wordChunks(sc.text)
+              const lv = Math.max(0, Math.min(1, (t - from) / Math.max(0.5, sc.start + sc.dur - from)))
+              const chunk = chunks[chunkIndexAt(chunks.length, lv)] ?? ''
+              const ca = Math.min(span(t, from + 0.02, from + 0.14), outA, gone)
+              if (speaking || post) drawSocialChunk(c, chunk, ca)
+              else if (t > 1.2) drawSerifCaption(c, chunk, ca)
+            }
           }
         } else if (montaj === 'hizli') {
           const chunks = wordChunks(sc.text)

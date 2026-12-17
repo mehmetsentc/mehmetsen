@@ -4,6 +4,7 @@ import type { Digest, Mode, NewsPick, PersonasView, ReelResult, Tab, Usage } fro
 import type { PickedVideo } from '@/components/admin/social/ReelsVideoPicker'
 import type { VoicesResponse } from '@/components/admin/social/reelsApi'
 import type { CustomTemplate } from '@/lib/reels/customTemplate'
+import type { MontageExtras } from '@/lib/reels/montageExtras'
 import type { ReelTemplateId } from '@/lib/reels/reelTemplates'
 import type { TemplatePreset } from '@/lib/reels/templatePresets'
 import type { StoryStyle } from '@/lib/story/storyProject'
@@ -70,6 +71,9 @@ export interface ReelsCtl {
   sticker: string
   stickerAuto: string | null
   setSticker: (v: string) => void
+  /** halka yeri, konuşanın adı, gönderi metni */
+  extras: MontageExtras
+  setExtras: (v: MontageExtras) => void
   personaId: string
   pickPersona: (id: string) => void
   presenterChar: string

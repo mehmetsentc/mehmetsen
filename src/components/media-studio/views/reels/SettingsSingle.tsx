@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { LayoutTemplate, PenLine, Sparkles } from 'lucide-react'
 import { GENDER_TEXT, voiceLabel } from '@/components/admin/social/reelsApi'
 import { PresenterCharacterPicker } from '@/components/admin/social/PresenterCharacterPicker'
+import { EXTRAS_TITLE, TemplateExtrasFields, extrasKind } from '@/components/admin/social/TemplateExtrasFields'
 import { STORY_STYLES, STYLE_THEME, type StoryStyle } from '@/lib/story/storyProject'
 import { lookPreviewUrl, templatePreviewUrl } from '@/lib/reels/templateGallery'
 import { reelTemplate } from '@/lib/reels/reelTemplates'
@@ -52,11 +53,13 @@ export function SettingsSingle({ c }: { c: ReelsCtl }) {
   const persona = c.pv?.personas.find((p) => p.id === c.personaId)
   const track = c.tracks.find((t) => t.id === c.musicTrackId)
   const introOnly = c.effectiveTpl === ORIGINAL_OVERLAY_ID && !c.customTpl
+  const extra = c.customTpl || !c.picked ? null : extrasKind(c.effectiveTpl)
   const storyOk = c.mode === 'single' && !!c.picked
   return (
     <div>
       {c.bindVideo}
       <TemplateCard c={c} />
+      {extra ? <Group title={EXTRAS_TITLE[extra]}><TemplateExtrasFields kind={extra} value={c.extras} onChange={c.setExtras} imageUrl={c.picked?.imageUrl ?? null} inputClass="st-input" /></Group> : null}
       <Group title={introOnly ? 'Giriş yazısı' : c.voiced ? 'Seslendirme metni' : 'Ekran metni'} action={introOnly ? null : <Button size="sm" variant="ghost" icon={Sparkles} disabled={!c.picked || !!c.busy} busy={c.busy === 'plan'} onClick={c.plan}>AI yazsın</Button>}>
         <textarea aria-label={introOnly ? 'Giriş yazısı' : c.voiced ? 'Seslendirme metni' : 'Ekran metni'} value={c.script} maxLength={900} rows={4} onChange={(e) => c.writeScript(e.target.value)} placeholder={introOnly ? 'Boş bırakırsanız haberin başlığı ve özetinin ilk cümlesi yazılır.' : 'Boş bırakırsanız metni üretim sırasında AI editör yazar.'} className="st-input !h-auto min-h-[104px] resize-y py-2.5 leading-relaxed" />
         <p className="st-meta mt-1.5 flex justify-between gap-2"><span>{introOnly ? 'Videonun ilk saniyelerinde görünür. İlk satır başlık, kalanı açıklama olur.' : c.scriptSource === 'ai' ? 'AI editör yazdı' : c.scriptSource === 'studio' && c.script ? 'Sizin metniniz aynen okunur' : c.scriptSource === 'rules' ? 'Kural metni; AI yanıt vermedi' : 'Haberde olmayan rakam kabul edilmez'}</span><span className="tabular-nums">{c.script.length}/900</span></p>

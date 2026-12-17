@@ -10,16 +10,16 @@ import { lookIdFor, type CategoryLookId } from './categoryLook'
 export type GalleryId = 'auto' | 'kart' | ReelTemplateId
 
 /**
- * ŞABLON ÖNİZLEME (Aralık 2026): her şablonun gerçek render motorundan alınmış örnek karesi
- * (aynı örnek haber: AI ile üretilmiş temsilî sel görüntüsü + Trendyol seslendirmesi).
+ * ŞABLON ÖNİZLEME (Aralık 2026): her şablonun gerçek render motorundan alınmış örnek karesi.
+ * Motor değişince yeniden üretin: scripts/reels-onizleme/uret.test.ts (ücretsiz, yerel) ve PREVIEW_REV'i artırın.
  */
 /** Önizlemeler yeniden üretilince artırılır: CDN dosyaları 1 yıl «immutable» saklıyor, aynı adla eski kare gelir. */
-const PREVIEW_REV = '20261210c'
+const PREVIEW_REV = '20261217a'
 export const templatePreviewUrl = (id: ReelTemplateId): string => `/reels/sablonlar/${id}.jpg?v=${PREVIEW_REV}`
 /** Üzerine gelince oynayan 6 sn'lik sessiz örnek (aynı render çıktısından, 288×512). */
 export const templateClipUrl = (id: ReelTemplateId): string => `/reels/sablonlar/${id}.mp4?v=${PREVIEW_REV}`
 /** Kategori (haber) kartı görünümünün durgun karesi ve örnek klibi */
-export const lookPreviewUrl = (lookId: string, ext: 'jpg' | 'mp4' = 'jpg'): string => `/reels/kartlar/${lookId}.${ext}`
+export const lookPreviewUrl = (lookId: string, ext: 'jpg' | 'mp4' = 'jpg'): string => `/reels/kartlar/${lookId}.${ext}?v=${PREVIEW_REV}`
 export type GalleryFilter = 'tumu' | 'onerilen' | 'seslendirmeli' | 'muzikli' | 'orijinal' | 'yazisiz'
 
 /** Galeride şablonların bölümleri (haber türüne göre). Sıra = ekrandaki sıra. */
@@ -76,6 +76,10 @@ const GROUP_OF: Record<GalleryId, GalleryGroup> = {
   standart: 'haber',
   klasik: 'haber',
   konum: 'haber',
+  montaj_cizgili: 'haber',
+  montaj_konusan: 'video',
+  montaj_halka: 'haber',
+  montaj_gonderi: 'haber',
   montaj_hizli: 'haber',
   montaj_bolunmus: 'haber',
   montaj_kaynak: 'haber',

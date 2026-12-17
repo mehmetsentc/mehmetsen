@@ -49,7 +49,7 @@ export function sceneSeconds(text: string): number {
 }
 
 /** Malzeme sırası: video ile açılır, video ve fotoğraf dönüşümlü. */
-export function mediaOrder(media: SceneMediaInfo[]): number[] {
+export function mediaOrder(media: SceneMediaInfo[], photoFirst = false): number[] {
   const v = media.map((m, i) => (m.kind === 'video' ? i : -1)).filter((i) => i >= 0)
   const p = media.map((m, i) => (m.kind === 'image' ? i : -1)).filter((i) => i >= 0)
   const out: number[] = []
@@ -57,6 +57,8 @@ export function mediaOrder(media: SceneMediaInfo[]): number[] {
     if (v[k] != null) out.push(v[k]!)
     if (p[k] != null) out.push(p[k]!)
   }
+  // Dikkat Halkası: editörün işaretlediği fotoğrafla açılır
+  if (photoFirst && p.length) return [p[0]!, ...out.filter((i) => i !== p[0])]
   return out
 }
 
@@ -79,8 +81,8 @@ export function alignScenesToVoice(sentences: string[], voiceStart: number, voic
   })
 }
 
-export function planScenes(sentences: string[], media: SceneMediaInfo[], durations?: number[]): ScenePlanItem[] {
-  const order = mediaOrder(media)
+export function planScenes(sentences: string[], media: SceneMediaInfo[], durations?: number[], photoFirst = false): ScenePlanItem[] {
+  const order = mediaOrder(media, photoFirst)
   const used = new Map<number, number>() // video → kullanılan saniye
   const videos = order.filter((i) => media[i]!.kind === 'video')
   let t = 0
