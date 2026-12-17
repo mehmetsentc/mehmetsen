@@ -8,6 +8,7 @@ Başvuru: 16 Ara 2026, 18:36 (`pages_show_list`, `pages_read_engagement`, `pages
 |---|---|---|
 | 16 Ara 2026, 18:48 | Review in progress | Yalnız "başvurunuz alındı" bildirimi; ek bilgi isteği yok |
 | 16 Ara 2026, 19:06 | Review in progress ("çoğu 20 gün içinde") | Değişiklik yok; gerekli işlem 0 |
+| 18 Ara 2026, 01:00 | Review in progress ("çoğu 20 gün içinde") | Tek bildirim 16 Ara tarihli "başvuru alındı"; gerekli işlem 0; inceleyici hesabında 16 Ara 18:37'den sonra yeni giriş yok |
 
 Bakılacak yer: Meta paneli → Review → Uygulama İncelemesi, ayrıca Alert Inbox ve Required actions. Yalnız okunur; "cancel submission" kullanılmaz.
 
