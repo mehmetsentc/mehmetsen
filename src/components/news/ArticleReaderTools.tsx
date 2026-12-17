@@ -32,6 +32,10 @@ const FONT_SIZE_CLS: Record<FontSize, string> = {
 
 const FONT_SIZE_STORAGE_KEY = 'nahaber-article-font-size'
 
+/** Noktasız satırları (ara başlık, liste) noktayla kapatır. */
+const withLineStops = (text: string) =>
+  text.split(/\n+/).map((l) => l.trim()).filter(Boolean).map((l) => (/[.!?…:,;]["'”’»)]*$/u.test(l) ? l : `${l}.`)).join('\n')
+
 interface ArticleReaderToolsProps {
   post: Post
   contentSelector?: string
@@ -109,8 +113,9 @@ export function ArticleReaderTools({
     const root = document.querySelector<HTMLElement>(contentSelector)
     const text = root?.innerText?.trim() || post.summary || post.title
     if (!text) return
+    // Ara başlık noktayla biter: ses sonraki cümleye yapışmaz
     // REELS-10: «19.20» → «on dokuz yirmi», «%15» → «yüzde on beş» …
-    const utter = new SpeechSynthesisUtterance(toSpokenTurkish(text))
+    const utter = new SpeechSynthesisUtterance(toSpokenTurkish(withLineStops(text)))
     utter.lang = 'tr-TR'
     utter.rate = 1.0
     utter.pitch = 1.0

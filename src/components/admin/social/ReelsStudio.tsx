@@ -1464,7 +1464,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                       className="w-full rounded-lg border border-[rgb(var(--color-border))] bg-transparent p-2 text-xs leading-relaxed"
                     />
                     <p className="text-[10px] text-[rgb(var(--color-muted))]">
-                      {script.length}/900 · {scriptSource === 'ai' ? 'AI editör yazdı' : scriptSource === 'studio' ? 'sizin metniniz' : scriptSource === 'rules' ? 'kural metni (AI yanıt vermedi)' : '—'} · haberde olmayan rakam kabul edilmez
+                      {script.length}/900 · {scriptSource === 'ai' ? 'AI editör yazdı' : scriptSource === 'studio' ? 'sizin metniniz' : scriptSource === 'rules' ? 'haberden derlendi (AI metni kullanılamadı), okuyup denetleyin' : '—'} · haberde olmayan rakam kabul edilmez
                     </p>
                   </Section>
                   </div>

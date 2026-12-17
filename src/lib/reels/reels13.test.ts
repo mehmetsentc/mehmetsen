@@ -25,7 +25,7 @@ const input = {
 
 describe('REELS-13 profesyonel haber anlatımı', () => {
   it('editöre haber metni ve haber spikeri yapısı gider', () => {
-    const p = directorPrompt(input, persona, false)
+    const p = directorPrompt({ ...input, body: `${BODY} ${BODY}` }, persona, false)
     expect(p.user).toContain('Haber metni: Antalya Büyükşehir')
     expect(p.system).toContain('40-60 saniyelik')
     expect(p.system).toContain('5-7 cümle')
@@ -37,7 +37,8 @@ describe('REELS-13 profesyonel haber anlatımı', () => {
     const s = buildNewsScript(input.title, input.summary, BODY)
     expect(s.length).toBeGreaterThan(NEWS_SCRIPT_MIN)
     expect(s.length).toBeLessThanOrEqual(780)
-    expect(s.startsWith('Konyaaltı sahiline yeni bisiklet yolu.')).toBe(true)
+    // özetin ilk cümlesi başlığı kapsıyor: başlık yerine o okunur (18 Ara 2026)
+    expect(s.startsWith(input.summary)).toBe(true)
     // her cümle kaynakta var (uydurma yok)
     for (const sent of sentencesOf(s).slice(1)) expect(`${input.summary} ${BODY}`).toContain(sent)
   })
@@ -51,7 +52,10 @@ describe('REELS-13 profesyonel haber anlatımı', () => {
     expect(r.source).toBe('ai')
     expect(r.voiceText.length).toBeGreaterThan(NEWS_SCRIPT_MIN)
     const bad = good.replace('18 milyon', '25 milyon')
-    expect((await directReel(input, persona, async () => JSON.stringify({ style: 'haber', script: bad }))).note).toBe('number_not_in_source:25')
+    // uydurma sayı düzeltilemezse yalnız o cümle çıkar; sayı hiçbir durumda okunmaz (18 Ara 2026)
+    const saved = await directReel(input, persona, async () => JSON.stringify({ style: 'haber', script: bad }))
+    expect(saved).toMatchObject({ source: 'ai', note: 'number_dropped:25' })
+    expect(saved.voiceText).not.toContain('25')
   })
 
   it('uzun haberde tek cümlelik AI metni yetersiz sayılır; çok uzun metin tam cümlede kesilir', async () => {

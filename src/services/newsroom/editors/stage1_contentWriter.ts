@@ -29,7 +29,7 @@ import { cutAtSentence, cutAtWord } from './fallbackText'
 import { ARTICLE_EAR_RULES, VOICE_PRECEDENCE_NOTE } from '@/lib/ai/editorial/editorCharacter'
 import { STORY_TYPE_RULES, TOPIC_GUIDE } from '@/lib/ai/editorial/categoryRules'
 import { SOURCE_FIDELITY_RULES, sourceLengthRule } from '@/lib/ai/editorial/sourceFidelity'
-import { NEWS_PRESENTATION_RULES, stripEditorialSection } from '@/lib/ai/editorial/newsPresentation'
+import { NEWS_PRESENTATION_RULES, stripEditorialSection, stripSourceNotes } from '@/lib/ai/editorial/newsPresentation'
 
 export interface WrittenArticle {
   title: string
@@ -377,13 +377,16 @@ async function callDeepSeek(input: WriterInput): Promise<WrittenArticle | null> 
     }
 
     const title = String(parsed.title ?? '').trim()
-    const body = stripEditorialSection(String(parsed.content ?? '').trim())
+    // «Kaynak metinde bilgi bulunmuyor» gibi iç notlar yayına çıkmaz; gövde yalnız nottan oluşuyorsa spot kalır
+    const spot = stripSourceNotes(String(parsed.spot ?? '').trim())
+    const rawBody = stripEditorialSection(String(parsed.content ?? '').trim())
+    const body = stripSourceNotes(rawBody) || spot || rawBody
     if (!title || !body) return null
 
     return {
       title,
-      spot: String(parsed.spot ?? '').trim(),
-      summary: String(parsed.summary ?? '').trim(),
+      spot,
+      summary: stripSourceNotes(String(parsed.summary ?? '').trim()),
       content: body,
       seoTitle: String(parsed.seoTitle ?? title).trim(),
       seoDescription: String(parsed.seoDescription ?? '').trim(),

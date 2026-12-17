@@ -33,7 +33,7 @@ import { buildFollowUpContext, formatTrDate, pickRelatedNews, type RelatedNews }
 import { fetchRelatedNewsCandidates } from '@/lib/ai/editorial/editorPastNews'
 import { sanitizeRelatedNews } from '@/lib/news/relatedNews'
 import { ARTICLE_EAR_RULES } from '@/lib/ai/editorial/editorCharacter'
-import { NEWS_PRESENTATION_RULES, stripEditorialSection, TOPIC_ONLY_RULES } from '@/lib/ai/editorial/newsPresentation'
+import { NEWS_PRESENTATION_RULES, stripEditorialSection, stripSourceNotes, TOPIC_ONLY_RULES } from '@/lib/ai/editorial/newsPresentation'
 import { SOURCE_FIDELITY_RULES, sourceLengthRule } from '@/lib/ai/editorial/sourceFidelity'
 
 export const runtime = 'nodejs'
@@ -673,9 +673,9 @@ export async function POST(request: Request) {
       const title = withoutCity(neutralNewsLine(stripAiHtmlLeak(String(parsed.title ?? ''))))
       const rawContent = stripAiHtmlLeak(String(parsed.content ?? ''))
       const opinionFormat = articleFormat === 'column' || articleFormat === 'analysis'
-      const content = opinionFormat ? rawContent : stripEditorialSection(rawContent)
-      const spot = withoutCity(neutralNewsLine(stripAiHtmlLeak(String(parsed.spot ?? ''))))
-      const summary = neutralNewsLine(stripAiHtmlLeak(String(parsed.summary ?? '')))
+      const content = opinionFormat ? rawContent : stripSourceNotes(stripEditorialSection(rawContent)) || rawContent
+      const spot = stripSourceNotes(withoutCity(neutralNewsLine(stripAiHtmlLeak(String(parsed.spot ?? '')))))
+      const summary = stripSourceNotes(neutralNewsLine(stripAiHtmlLeak(String(parsed.summary ?? ''))))
       const requestedOrder = Array.isArray(parsed.imageOrder)
         ? parsed.imageOrder.map(String).filter((url) => requestedUrls.includes(url))
         : []

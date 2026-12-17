@@ -34,7 +34,8 @@ import { Collections } from '@/lib/firebase/collections'
 import { getCategoryLabel } from '@/lib/newsMapper'
 import { socialEligibility } from '@/lib/social/eligibility'
 import { extractImageUrl, isOwnContent, isSkippableForSocial } from '@/lib/social/publishOneSocial'
-import { directReel, scriptProblem } from './director'
+import { directReel, directorNoteText, scriptProblem, trimToSentences } from './director'
+import { spokenSourceText } from './newsBodyPlain'
 import { reelsEditorLlm } from './directorLlm'
 import { parsePersonas, personaFor, type ReelPersona } from './personas'
 import { isReelMusic, isReelOutro, type ReelIntro, type ReelMusic, type ReelOutro, type ReelStyle } from './reelOptions'
@@ -56,7 +57,6 @@ import { topicTheme } from './topicTheme'
 import { cityAccentFor, citySlugOf, resolveCityBranding } from './cityBranding'
 import { TURKISH_PROVINCES } from '@/constants/cities'
 import { articleBlocksToPlainText, type ArticleBlock } from '@/lib/articleBlocks'
-import { stripHtmlToNewsPlainText } from '@/lib/stripHtmlToNewsPlainText'
 import { NEWS_BODY_MAX, NEWS_SCRIPT_MAX } from './director'
 import { classifyVideoUrl, newsVideoCandidates, resolveNewsVideo, type NewsVideo } from '@/lib/social/newsVideo'
 import { prepareSourceVideo } from './sourceVideo'
@@ -382,26 +382,24 @@ export const RENDER_SLOT_MAX_WAIT_MS = 6 * 60_000
 /** Sıradan sonra çizim + yükleme + Instagram işlemesi için ayrılan süre */
 export const RENDER_AND_PUBLISH_MS = 9 * 60_000
 
-/** HTML ara başlıklarını (h1–h6) ve markdown başlık satırlarını metinden çıkarır. */
-export function dropHeadings(html: string): string {
-  return html.replace(/<h[1-6]\b[^>]*>[\s\S]*?<\/h[1-6]>/gi, '\n').replace(/(^|\n)[ \t]*#{1,6}[ \t][^\n]*/g, '$1')
-}
+export { dropHeadings } from './newsBodyPlain'
 
 /** Plain article text: content / body HTML, else the article blocks. */
 export function newsBodyText(d: Record<string, unknown>): string {
   // AI-FOLLOWUP-1: «Olayın Geçmişi» hatırlatma bölümü seslendirmeye girmez (takip haberinde eski olay öne geçmesin).
   const html = splitBackgroundSection(str(d.content) || str(d.body) || str(d.htmlContent)).main
-  // ARA BAŞLIK (14 Ara 2026): «Downdetector verileri ne gösteriyor» gibi ara başlıklar seslendirmeye
-  // girmez; noktasız oldukları için sonraki cümleye yapışıp soru gibi okunuyordu.
-  let text = html ? stripHtmlToNewsPlainText(dropHeadings(html)).replace(/(^|\n)#{1,6}[^\n]*/g, '$1') : ''
+  // ARA BAŞLIK (18 Ara 2026): «content» düz metindir, ara başlıklar işaretsiz satırdır; HTML, markdown
+  // ve düz satır biçimlerinin hepsi atılır, her satır noktayla biter (newsBodyPlain).
+  let text = html ? spokenSourceText(html, d.bodyBlocks) : ''
   if (!text && Array.isArray(d.bodyBlocks)) {
     try {
-      text = articleBlocksToPlainText((d.bodyBlocks as ArticleBlock[]).filter((b) => b.type !== 'heading'))
+      text = spokenSourceText(articleBlocksToPlainText((d.bodyBlocks as ArticleBlock[]).filter((b) => b.type !== 'heading')), d.bodyBlocks)
     } catch {
       text = ''
     }
   }
-  return text.replace(/\s+/g, ' ').trim().slice(0, NEWS_BODY_MAX)
+  // Uzun gövde tam cümlede kesilir; yarım cümle ne okunur ne AI'a gider.
+  return trimToSentences(text, NEWS_BODY_MAX)
 }
 
 /** The editor's decision for one story (also used by the studio «Önizle» step and the digest). */
@@ -480,7 +478,7 @@ export async function planReel(src: ReelSource, opts: ReelBuildOptions = {}, one
     tone: toneId,
     accent: branded.accent,
     branding: branded.source,
-    ...('note' in dir && dir.note ? { note: dir.note } : {}),
+    ...('note' in dir && dir.note ? { note: directorNoteText(dir.note) } : {}),
   }
 }
 

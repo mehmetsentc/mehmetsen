@@ -13,7 +13,7 @@ export const NEWS_PRESENTATION_RULES = `HABER SUNUMU (bütün editörler için; 
 - AKIŞ: 1) En yeni gelişme: kim, ne yaptı, nerede, ne zaman. 2) Gelişmenin dayanağı ya da ayrıntısı: karar, rakam, gerekçe, oluş şekli. 3) Tarafların açıklamaları. 4) Yalnız kaynakta varsa olayın geçmişi. 5) Kaynakta açıklanmış bir sonraki adım varsa tarihiyle. Haber son olguyla biter; kapanış cümlesi yazma.
 - İLK PARAGRAF tek başına haberi anlatır. Spotla aynı cümleyi kurma; spotta olmayan bir ayrıntı ekle.
 - KİŞİ TANITIMI: adı ilk geçtiği yerde tam ad ve kaynaktaki unvan ya da sıfatıyla yaz; sonra yalnız soyadı. Okurun kişiyi bildiğini varsayma.
-- ARA BAŞLIK o bölümdeki olguyu söyler: "Yasaklı haklar geri verildi", "Kayyım için çağrı yaptı". "Mahkemenin Gerekçesi", "Açıklaması", "Detaylar" gibi etiket başlık yerine bilgi veren başlık seç; 2-6 kelime.
+- ARA BAŞLIK o bölümdeki olguyu söyler: "Yasaklı haklar geri verildi", "Kayyım için çağrı yaptı". "Mahkemenin Gerekçesi", "Açıklaması", "Detaylar" gibi etiket başlık yerine bilgi veren başlık seç; 2-6 kelime. Altındaki paragrafın cümlesini yineleme ("Midyeler imha edilecek" başlığı altında "midyeleri imha edilmek üzere" deme) ve paragrafta yazmayan olguyu başlıkta söyleme (gövdede yalnız midyelere el konulduysa "Araçlara el konuldu" yazma).
 - MAHKEME VE RESMÎ KARAR: önce kararın sonucu, sonra gerekçesi sade dille. Kanun maddesini bir kez, ne dediğini açıklayarak yaz. Esas ve karar numarasını yalnız haber için gerekliyse yaz. Hukuk terimini yanında kısaca açıkla, açıklama kaynakta varsa. Kesinleşmemiş kararda suçlu ilan etme.
 - AÇIKLAMA HABERİ: en somut söz önce, konuşanın adıyla. Bir konuşmadan en fazla iki üç kısa doğrudan alıntı al; kalanını kendi cümlenle aktar. Aynı sözü hem alıntı hem özet olarak iki kez yazma. Aktarma fiili yansız olsun: "söyledi", "açıkladı", "belirtti", "istedi".
 - KARŞI TARAF: kaynakta karşı tarafın görüşü varsa aynı açıklıkta yer ver. Yoksa uydurma ve yokluğunu yazma.
@@ -58,6 +58,38 @@ const OLD_STYLE_LINES = /^- (?:\d{3}-\d{3} kelime gövde|Gövdede EN AZ \d|Alt b
 
 export function withoutOldLensLine(prompt: string): string {
   return prompt.replace(OLD_LENS_CARD_LINE, VOICE_SCOPE_LINE).replace(OLD_HOUSE_LINE, HOUSE_LINE).replace(OLD_STYLE_LINES, '')
+}
+
+/**
+ * Yazım sürecine ait iç not: «Kaynak metinde yangının çıkış saati hakkında bilgi bulunmuyor»,
+ * «Kaynak yalnızca olayın yaşandığını bildiriyor». Talimat yasaklıyor ama yayına sızıyordu.
+ */
+const SOURCE_REF = /(?<!\p{L})(?:kaynak (?:metin|metn|haber)\p{L}*|haber kayna(?:ğı|k)\p{L}*|haber metni\p{L}*|verilen (?:metin|metn|bilgi)\p{L}*|kaynakta|kaynak yalnız\p{L}*)/iu
+const SOURCE_LIMIT = /(?:bilgi|ayrıntı|detay|açıklama|anlatım|belirt|özet|başlı)\p{L}*[^.!?]*(?:bulunmuyor|bulunmamakta|yer alm[ıa]\p{L}*|yer alıyor|yok|verilmiyor|verilmemiş|belirtilm\p{L}*|sınırlı|içermiyor)|kaynakta (?:\p{L}+ )?(?:belirtilm|açıklanm|verilm|yer alm)\p{L}*|^\s*(?:bu )?kaynak yalnız|metinde (?:yer )?(?:almıyor|geçmiyor|sınırlı)/iu
+export function isSourceNote(sentence: string): boolean {
+  return SOURCE_REF.test(sentence) && SOURCE_LIMIT.test(sentence)
+}
+const SOURCE_HEADING = /^(?:kaynak(?: hakkında| bilgisi| notu)?|haberin kaynağı|bilinmeyenler|bilgi notu)$/u
+
+/** İç not cümlelerini ve altında metin kalmayan ara başlıkları çıkarır; geriye metin kalmazsa boş döner. */
+export function stripSourceNotes(content: string): string {
+  if (!content || !content.split(/(?<=[.!?…])\s+|\n+/).some((s) => isSourceNote(s))) return content
+  type Part = { text: string; heading: boolean }
+  const parts: Part[] = content
+    .split(/\n{2,}/)
+    .map((block): Part => {
+      const b = block.trim()
+      const heading = headingOf(b) !== null || (!/[.!?…:]["'”’»)\]]*$/u.test(b) && !b.includes('\n') && b.split(/\s+/).length <= 12)
+      if (heading) return { text: b, heading: true }
+      const lines = b.split('\n').map((line) => line.split(/(?<=[.!?…]["'”’»)]?)\s+(?=[\p{Lu}"'“‘«])/u).filter((s) => !isSourceNote(s)).join(' '))
+      return { text: lines.filter((l) => l.trim()).join('\n'), heading: false }
+    })
+    .filter((p) => p.text)
+  return parts
+    .filter((p, i) => !p.heading || (!SOURCE_HEADING.test(norm(p.text.replace(/^#+\s*/, ''))) && !!parts[i + 1] && !parts[i + 1]!.heading))
+    .map((p) => p.text)
+    .join('\n\n')
+    .trim()
 }
 
 const HEADING_RE = /^\s*(?:#{1,4}\s*(.+?)\s*#*|\*\*(.+?)\*\*:?)\s*$/

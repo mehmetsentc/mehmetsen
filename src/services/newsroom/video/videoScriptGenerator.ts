@@ -8,6 +8,7 @@ import { recordDirectDeepSeekObservation } from '@/lib/ai/deepseekClient'
 import { PRESENTER_RULES } from '@/lib/ai/editorial/followUp'
 import { ROLE_FIDELITY_RULES } from '@/lib/ai/editorial/roleGuard'
 import { SPOKEN_SCRIPT_RULES, pruneSpokenScript, tidyScriptPunctuation } from '@/lib/reels/spokenScriptRules'
+import { spokenSourceText } from '@/lib/reels/newsBodyPlain'
 import { structureForNews, toneForNews } from '@/lib/reels/voiceTones'
 import { classifySensitivity } from '@/lib/social/sensitiveNews'
 
@@ -100,7 +101,7 @@ export async function generateVideoScript(input: VideoScriptInput): Promise<Vide
     `Başlık: ${input.title}`,
     input.spot ? `Spot: ${input.spot}` : '',
     input.summary ? `Özet: ${input.summary}` : '',
-    input.content ? `İçerik: ${input.content.slice(0, 800)}` : '',
+    input.content ? `İçerik: ${spokenSourceText(input.content).slice(0, 800)}` : '',
   ].filter(Boolean).join('\n\n')
 
   const startedAt = Date.now()
@@ -178,7 +179,7 @@ export async function generateMultiLengthScripts(
     `Başlık: ${input.title}`,
     input.spot ? `Spot: ${input.spot}` : '',
     input.summary ? `Özet: ${input.summary}` : '',
-    input.content ? `İçerik: ${input.content.slice(0, 1000)}` : '',
+    input.content ? `İçerik: ${spokenSourceText(input.content).slice(0, 1000)}` : '',
   ].filter(Boolean).join('\n\n')
 
   try {
