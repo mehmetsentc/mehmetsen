@@ -48,6 +48,11 @@ describe('KONU TASARIMLARI: bilgi yalnız haberden (18 Ara 2026)', () => {
   it('skor: kaybeden özne olduğunda kazanan yer değiştirmez', () => {
     expect(parseScore("Gaziantep FK, Beşiktaş'a 3-1 yenildi")).toEqual({ home: 'Gaziantep FK', away: 'Beşiktaş', a: 1, b: 3 })
     expect(parseScore("Trabzonspor, Çorum FK'yi 3-0 mağlup etti")).toMatchObject({ a: 3, b: 0 })
+    expect(parseScore("Trabzonspor Kızılyıldız'a 2-1 yenildi, Reis tribüne gönderildi")).toEqual({ home: 'Trabzonspor', away: 'Kızılyıldız', a: 1, b: 2 })
+    expect(parseScore("Fenerbahçe Kasımpaşa'yı 3-0 yendi")).toEqual({ home: 'Fenerbahçe', away: 'Kasımpaşa', a: 3, b: 0 })
+    // iki kelimeli ad virgülsüz ise sınır belirsiz: ad yazılmaz
+    expect(parseScore("Gaziantep FK Beşiktaş'a 3-1 yenildi")).toMatchObject({ home: null, away: null })
+    expect(parseScore("Dün akşam Kızılyıldız'a 2-1 yenildi")).toMatchObject({ home: null })
     expect(of('mac_sonucu', "Kupada 5-6 hafta ara")).toBeNull()
   })
   it('transfer: kulüpler yalnız tamamlanmış transferde', () => {

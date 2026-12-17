@@ -14,9 +14,14 @@ export function parseScore(headline: string): { home: string | null; away: strin
   // «A, B'yi …» / «A, B ile …» / «A ile B …»
   const comma = before.match(/^\s*([^,]{2,30}),\s*([^,]{2,30}?)(?:['’](?:[yn]?[iıuü]|[yn]?[ae]|d[ae]n|t[ae]n|l[ae]))?(?:\s+(?:ile|karşısında|deplasmanında|deplasmanda|evinde|sahasında|kendi\s+evinde))?\s*$/u)
   const ile = before.match(/^\s*(.{2,30}?)\s+ile\s+(.{2,30}?)\s*$/u)
-  if (comma) {
-    home = comma[1]!.trim()
-    away = comma[2]!.trim()
+  // «Trabzonspor Kızılyıldız'a 2-1 yenildi»: virgülsüz yalnız tek kelimelik iki ad ve sonuç fiiliyle (sınır belirsiz kalmasın)
+  const after = headline.slice((m.index ?? 0) + m[0].length).toLocaleLowerCase('tr-TR')
+  const result = /^\s*(?:yenildi|yendi|mağlup (?:etti|oldu)|kaybetti|devirdi)/u.test(after)
+  const bare = !comma && !ile && result ? before.match(/^\s*(\p{Lu}[\p{L}]{2,})\s+(\p{Lu}[\p{L}]{2,})['’](?:[yn]?[iıuü]|[yn]?[ae])\s*$/u) : null
+  const pair = comma ?? bare
+  if (pair) {
+    home = pair[1]!.trim()
+    away = pair[2]!.trim()
   } else if (ile) {
     home = ile[1]!.trim()
     away = ile[2]!.trim()
@@ -38,10 +43,10 @@ export function parseScore(headline: string): { home: string | null; away: strin
   // «PSG, Kıtalararası Kupa'yı 2-0 kazanarak…»: turnuva adı takım değildir; rakip bilinmiyorsa iki ad da yazılmaz
   if ([home, away].some((x) => x && COMPETITION.test(x.toLocaleLowerCase('tr-TR')))) home = away = null
   // «A, B'ye 3-1 yenildi»: skor kazananın gözünden yazılır; özne kaybettiyse sayılar yer değiştirir (tersi de)
-  const verb = headline.slice((m.index ?? 0) + m[0].length).toLocaleLowerCase('tr-TR')
+  const verb = after
   const lost = /^[^.:;,]{0,24}?\b(?:yenildi|mağlup (?:oldu|ayrıldı)|kaybetti|boyun eğdi)/u.test(verb)
   const won = /^[^.:;,]{0,24}?(?:yendi|mağlup etti|kazandı|devirdi|geçti)/u.test(verb)
-  if ((comma || ile) && home && away && ((lost && a > b) || (won && a < b))) return { home, away, a: b, b: a }
+  if ((pair || ile) && home && away && ((lost && a > b) || (won && a < b))) return { home, away, a: b, b: a }
   return { home, away, a, b }
 }
 
