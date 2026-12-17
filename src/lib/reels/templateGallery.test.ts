@@ -12,21 +12,21 @@ describe('ŞABLON GALERİSİ', () => {
   })
   it('Türkçe harf duyarsız arama', () => {
     expect(foldTr('SON DAKİKA Şık Ğüöç')).toBe('son dakika sik guoc')
-    expect(ids(filterGallery(GALLERY_ITEMS, 'son dakika', 'tumu'))).toContain('sondakika')
+    expect(ids(filterGallery(GALLERY_ITEMS, 'son dakika', 'tumu'))).toContain('d_son_dakika')
     expect(ids(filterGallery(GALLERY_ITEMS, 'ALTYAZILI', 'tumu'))).toEqual(expect.arrayContaining(['altyazili', 'altyazili_orijinal']))
     expect(filterGallery(GALLERY_ITEMS, 'qqqzzz', 'tumu')).toHaveLength(0)
   })
   it('filtreler', () => {
     const muz = filterGallery(GALLERY_ITEMS, '', 'muzikli')
-    expect(ids(muz)).toEqual(expect.arrayContaining(['altyazili', 'daktilo']))
+    expect(ids(muz)).toEqual(expect.arrayContaining(['altyazili']))
     expect(muz.every((x) => !x.voice && !x.original)).toBe(true)
     expect(filterGallery(GALLERY_ITEMS, '', 'seslendirmeli').every((x) => x.voice)).toBe(true)
     expect(filterGallery(GALLERY_ITEMS, '', 'orijinal').every((x) => x.original)).toBe(true)
     expect(ids(filterGallery(GALLERY_ITEMS, '', 'yazisiz'))).toEqual(expect.arrayContaining(['temiz', 'orijinal']))
   })
-  it('önerilen: videolu → Sosyal Haber, fotoğraflı → Standart Haber, yoksa kart; «Önerilen» filtresi Otomatik + öneri', () => {
+  it('önerilen: videolu → Sosyal Haber, fotoğraflı → kategori tasarımı, yoksa kart; «Önerilen» filtresi Otomatik + öneri', () => {
     expect(suggestedGalleryId({ videos: 1, photos: 0 })).toBe('sosyal_haber')
-    expect(suggestedGalleryId({ videos: 0, photos: 3 })).toBe('standart')
+    expect(suggestedGalleryId({ videos: 0, photos: 3 })).toBe('d_gundem')
     expect(suggestedGalleryId({ videos: 0, photos: 0 })).toBe('kart')
     expect(ids(filterGallery(GALLERY_ITEMS, '', 'onerilen', 'standart')).sort()).toEqual(['auto', 'standart'])
   })
@@ -36,12 +36,7 @@ describe('ŞABLON GALERİSİ', () => {
     expect(all.sort()).toEqual(ids(GALLERY_ITEMS).filter((x) => x !== 'auto').sort())
     expect(groups.map((g) => g.group.id)).toEqual(GALLERY_GROUPS.map((g) => g.id))
   })
-  it('yeni müzikli şablonlar seslendirmesiz ve sunucuda geçerli', () => {
-    for (const id of ['akis_muzikli', 'vurgu_muzikli', 'gazete_muzikli']) {
-      const it = GALLERY_ITEMS.find((x) => x.id === id)!
-      expect(it.voice).toBe(false)
-      expect(it.original).toBe(false)
-      expect(isReelTemplateId(id)).toBe(true)
-    }
+  it('seslendirmesiz müzikli şablon', () => {
+    expect(GALLERY_ITEMS.find((x) => x.id === 'altyazili')).toMatchObject({ voice: false, original: false })
   })
 })

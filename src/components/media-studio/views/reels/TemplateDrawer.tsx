@@ -106,7 +106,7 @@ export function TemplateDrawer({ c, open, onClose }: { c: ReelsCtl; open: boolea
         <div className="flex gap-5">
           <div className="min-w-0 flex-1">
             <div className="mb-3 grid grid-cols-2 gap-2 md:grid-cols-[minmax(0,1fr)_200px_190px]">
-              <SearchInput value={q} onChange={(v) => (setQ(v), setMax(PAGE))} placeholder="Şablon ara: polaroid, asayiş, konum" className="max-md:col-span-2" />
+              <SearchInput value={q} onChange={(v) => (setQ(v), setMax(PAGE))} placeholder="Şablon ara: deprem, asayiş, müzikli" className="max-md:col-span-2" />
               <select aria-label="Kategori" value={group} onChange={(e) => pickGroup(e.target.value)} className="st-input">
                 <option value="tum">Bütün kategoriler</option>
                 {GROUPS.map((x) => <option key={x.g.id} value={x.g.id}>{x.g.label.replace(/ şablonları$/, '')} · {x.items.length}</option>)}

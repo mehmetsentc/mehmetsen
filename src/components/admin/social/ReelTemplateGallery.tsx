@@ -445,8 +445,8 @@ function Thumb({ item, news, big = false }: { item: GalleryItem; news: GalleryNe
   const title = news.title || 'Haber başlığı'
   const short = title.length > 70 ? `${title.slice(0, 68)}…` : title
   const t = big ? 'text-[13px]' : 'text-[10px]'
-  // Küçük kartlarda şablonun gerçek render karesi (public/reels/sablonlar); büyük önizleme bu haberin görseliyle çizilir.
-  if (!big && isReelTemplateId(item.id)) {
+  // Küçük kartlarda şablonun gerçek render karesi (public/reels/sablonlar); kategori tasarımlarında büyük önizleme de gerçek karedir.
+  if ((!big || item.look === 'tasarim' || item.look === 'scenes') && isReelTemplateId(item.id)) {
     return (
       <div className="relative aspect-[9/16] w-full overflow-hidden rounded-xl bg-slate-800 shadow ring-1 ring-black/10 transition group-hover:ring-2 group-hover:ring-red-500">
         <HoverClip poster={templatePreviewUrl(item.id)} clip={templateClipUrl(item.id)} alt={`${item.label} şablonu örnek görüntüsü`} className="absolute inset-0" />

@@ -47,7 +47,8 @@ import { DIRECTOR_TEMPLATE_LABEL, type DirectorDecision, type DirectorInput } fr
 import { screenCaptions } from './timeline'
 import { ORIGINAL_OVERLAY_ID, defaultIntroText } from './originalOverlayRules'
 import { extrasKey, parseExtras, type MontageExtras } from './montageExtras'
-import { defaultTemplateFor, fallbackTemplate, isReelTemplateId, recommendTemplate, reelTemplate, templateHasVoice, templateStickerSlot, type DefaultTemplateChoice, type ReelTemplate, type ReelTemplateId } from './reelTemplates'
+import { designFor } from './categoryDesigns'
+import { defaultTemplateFor, fallbackTemplate, isReelTemplateId, recommendTemplate, resolveTemplateId, reelTemplate, templateHasVoice, templateStickerSlot, type DefaultTemplateChoice, type ReelTemplate, type ReelTemplateId } from './reelTemplates'
 import { parseCategoryRecipes, reelStickerFor, resolveCategoryRecipe } from './categoryRecipe'
 import { isValidVoiceName } from './voiceRules'
 import { getReelVoiceSettings } from './voiceSettings'
@@ -733,7 +734,8 @@ export const isQuotaError = (err: unknown): boolean => err instanceof Error && e
 async function directorFor(newsId: string, d: Record<string, unknown>, s: DirectorInput, local: boolean, editor: boolean): Promise<DirectorDecision> {
   const key = `${s.videos}v${s.photos}p${s.sensitive ? 'h' : ''}${s.breaking ? 'b' : ''}${s.categoryId ?? ''}`
   const saved = d.reelDirector as (DirectorDecision & { key?: string }) | undefined
-  if (saved && saved.key === key && typeof saved.template === 'string' && (saved.template === 'kart' || isReelTemplateId(saved.template))) return saved
+  if (saved && saved.key === key && typeof saved.template === 'string' && (saved.template === 'kart' || resolveTemplateId(saved.template)))
+    return { ...saved, template: saved.template === 'kart' ? 'kart' : resolveTemplateId(saved.template)! }
   const { directReel } = await import('./aiDirector')
   // editörün başlattığı videoda AI «editör» hattında çalışır; otomatik akışta tarayıcı AI kuralı geçerli
   const dec = editor
@@ -759,6 +761,8 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
   // MÜZİK-SEÇİMİ (27.11.2026): hassas/ağır haberde otomatik müzik kapatma KALDIRILDI (yanlış tespit:
   // «veda etti» ölüm sanılıyordu). Müzikli / müziksiz kararını editör onay ekranında verir.
   if (opts.musicChoice === 'off' && !isReelMusic(opts.music)) opts = { ...opts, music: 'none' }
+  // 17 Ara 2026: kaldırılan şablon (taslak, kuyruk, eski bağlantı) yerine geçenle üretilir
+  if (opts.template && opts.template !== 'auto') opts = { ...opts, template: resolveTemplateId(opts.template) ?? opts.template }
   // ŞABLON AYARI (Aralık 2026): seçilen tasarımın ya da şablonun kayıtlı ayarı — yalnız boş alanları doldurur
   {
     const preset = opts.presetId
@@ -774,7 +778,7 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
   // KENDİ ŞABLONUN: özel düzen; ses akışı «seslendirme + video» (Akış) ya da «müzik + yazı» (Akış müzikli)
   const custom = opts.customTemplateId ? await import('./customTemplateStore').then((m) => m.getCustomTemplate(opts.customTemplateId)).catch(() => null) : null
   if (opts.customTemplateId && !custom) throw new Error('reels: özel şablon bulunamadı')
-  if (custom) opts = { ...opts, template: custom.audio === 'music' ? 'akis_muzikli' : 'akis' }
+  if (custom) opts = { ...opts, template: 'd_gundem' }
   const settings = await getReelVoiceSettings()
   let src = reelSourceFromDoc(d, { alwaysUseMedia: settings.alwaysUseMedia !== false })
   if (!src.headline) throw new Error('reels: news has no title')
@@ -822,7 +826,7 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
   const recipeRule: DefaultTemplateChoice | null =
     recipe && !hardRule && recipe.from.template !== 'sistem' && recipe.template !== 'auto'
       ? {
-          template: recipe.template !== 'teknoloji' && material.videos + material.photos < 1 ? 'kart' : recipe.template,
+          template: recipe.template !== 'd_teknoloji' && material.videos + material.photos < 1 ? 'kart' : recipe.template,
           music: recipe.music === 'auto' ? defaultTemplateFor(material).music : recipe.music,
           neutralMedia: false,
         }
@@ -976,9 +980,10 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
   const tplId: ReelTemplateId | null = isReelTemplateId(tplReq)
     ? tplReq
     : tplReq === 'auto'
-      ? recommendTemplate({ breaking: src.breaking, style: planned.style, hasVideo: hasStoryVideo, categoryId: src.categoryId, sensitive: planned.tone === 'vefat' || planned.tone === 'asayis' && classifySensitivity({ title: src.headline, summary: src.summary }).level >= 2 })
+      ? recommendTemplate({ breaking: src.breaking, style: planned.style, hasVideo: hasStoryVideo, categoryId: src.categoryId, headline: src.headline, summary: src.summary, sensitive: planned.tone === 'vefat' || planned.tone === 'asayis' && classifySensitivity({ title: src.headline, summary: src.summary }).level >= 2 })
       : null
-  const tpl: ReelTemplate | null = tplId ? reelTemplate(!hasStoryVideo && reelTemplate(tplId).needsVideoAudio ? fallbackTemplate(tplId) : tplId) : null
+  const tplBase: ReelTemplate | null = tplId ? reelTemplate(!hasStoryVideo && reelTemplate(tplId).needsVideoAudio ? fallbackTemplate(tplId) : tplId) : null
+  const tpl: ReelTemplate | null = tplBase && custom ? { ...tplBase, audioMode: custom.audio === 'music' ? 'music_only' : 'voice_then_video', music: 'auto' } : tplBase
   // seslendirme tarzı «müziksiz» dediyse (vefat, afet) şablon müziği eklenmez
   // stüdyo her zaman en az «auto» gönderir: «auto» seçim sayılmaz, şablonun müziği (ör. Orijinal Ses → 'none') geçerli olur
   const noMusicChoice = !isReelMusic(opts.music) || opts.music === 'auto'
@@ -1068,7 +1073,10 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
   const topicAccent = topic && !reelSensitive && vEffect === topic.effect && !plan.accent ? topic.accent : null
   const vSticker = reelStickerFor({ studio: opts.sticker, recipe: resolveCategoryRecipe(src.categoryId, parseCategoryRecipes(settings.categoryRecipes)).sticker, categoryId: src.categoryId, breaking: src.breaking, sensitive: classifySensitivity({ title: src.headline, summary: src.summary }).level >= 2 || storySensitive })
   const extras = parseExtras(opts.extras, tpl?.id)
-  const hashFx = `${extrasKey(extras)}${vEffect ? `-e${vEffect}` : ''}${vSticker ? `-s${vSticker}` : ''}`
+  // KATEGORİ TASARIMI: şablonda sabitse o, değilse haberin kategorisinden (dil çevirisinden etkilenmesin diye kimlikten)
+  const design = tpl?.design ?? designFor({ categoryId: src.categoryId ?? src.category, headline: str(d.title) || src.headline, summary: src.summary, breaking: src.breaking, sensitive: reelSensitive })
+  const designed = !custom && (tpl ? tpl.textStyle === 'tasarim' || (tpl.textStyle === 'scenes' && !tpl.montaj) : src.mediaAllowed && !!(src.videoUrl || src.imageUrl))
+  const hashFx = `${designed ? `-d1${design}` : ''}${extrasKey(extras)}${vEffect ? `-e${vEffect}` : ''}${vSticker ? `-s${vSticker}` : ''}`
   const hashCore = tpl ? `${optionsHash(plan)}-t${tpl.id}${custom ? `-c${custom.id}${(custom.updatedAt ?? 0) % 1e7}` : ''}-w0${withVoice ? '' : '-nv'}` : `${optionsHash(plan)}${layout === 'kart' ? '' : layout === 'bulten' ? '-b' : layout === 'kategori' ? '-k6' : '-d'}${src.videoTrim ? `-vt${trimKey(src.videoTrim)}` : ''}`
   const hashLib = (lib ? `${hashCore}-m${lib.track.id.slice(-6)}${lib.track.updatedAt % 100000}` : hashCore) + hashFx
   const hash = opts.videoItemId ? `${hashLib}-v${opts.videoItemId.slice(-10)}` : hashLib
@@ -1132,7 +1140,8 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
       captions: screenCaptions(plan.voiceText, [src.headline, src.summary, src.body]),
       accent: plan.accent ?? topicAccent,
       sensitive: classifySensitivity({ title: src.headline, summary: src.summary }).level >= 2,
-      ...(tpl ? { audioMode: tpl.audioMode, textStyle: tpl.textStyle, ...(tpl.kalip ? { kalip: tpl.kalip } : {}) } : {}),
+      ...(tpl ? { audioMode: tpl.audioMode, textStyle: tpl.textStyle } : {}),
+      design,
       ...(custom && tpl ? { textStyle: 'ozel' as const, custom } : {}),
       // VİDEO EFEKTİ: stüdyo seçimi > şablonun varsayılanı; hassas haberde vuruşlu efekt yok
       effect: vEffect,

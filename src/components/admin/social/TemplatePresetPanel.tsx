@@ -8,7 +8,7 @@
  * Onay penceresi (confirm) yok: silme / sıfırlama iki adımlı düğmeyle.
  */
 import { useMemo, useState } from 'react'
-import { Check, FolderLock, Loader2, Mail, Mountain, Route, RotateCcw, Save, SlidersHorizontal, Sparkles, Trash2 } from 'lucide-react'
+import { Check, FolderLock, Loader2, Mountain, RotateCcw, Save, SlidersHorizontal, Sparkles, Trash2 } from 'lucide-react'
 import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
 import { PresetDesigns, PresetSave, type PresetCtl } from '@/components/media-studio/views/reels/PresetV2'
 import { cn } from '@/lib/utils'
@@ -45,7 +45,7 @@ type Props = {
   part?: 'designs' | 'save'
 }
 
-const BASE_ICON: Partial<Record<ReelTemplateId, typeof Mountain>> = { kesif: Mountain, kartpostal: Mail, rota: Route, dosya: FolderLock }
+const BASE_ICON: Partial<Record<ReelTemplateId, typeof Mountain>> = { d_turizm: Mountain, d_asayis: FolderLock }
 const FIELD = 'h-8 w-full rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 text-xs'
 
 function summary(p: TemplatePreset, musicText: Props['musicText']): string {

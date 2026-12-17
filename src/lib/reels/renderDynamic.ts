@@ -30,7 +30,7 @@ import type { ReelInput, ReelResult } from './renderReel'
 import { focusOf } from './renderCategory'
 import { summaryOptions } from './headlineCard'
 import { sentencesOf } from './director'
-import { drawNewsStyle, isNewsStyle, slideTransitionOf, snapToClause, transitionSeconds, wordChunks, type CaptionWindow, type SlideTransition } from './newsStyles'
+import { chunkAt, drawNewsStyle, isNewsStyle, slideTransitionOf, snapToClause, transitionSeconds, wordChunks, type CaptionWindow, type SlideTransition } from './newsStyles'
 import { alignWordsToWav, CAPTION_LEAD } from './wordAlign'
 import { CERCEVE_BOX, drawExtraStyle, extraChunking, extraHeadStays, extraPalette, isExtraStyle, TEKNO_CARD } from './newsStyles2'
 import { DOSYA_BOX, KARTPOSTAL_BOX } from './newsStyles3'
@@ -46,10 +46,9 @@ import { turizmFacts } from './turizmFacts'
 import { customChunking, drawCustomStyle } from './customStyle'
 import { drawBrandWatermark } from './montageLayouts'
 import { customPhotoBox } from './customTemplate'
-import { KALIP_DEFS, kalipById, kalipsForNews } from './kalipCatalog'
+import { designFor } from './categoryDesigns'
+import { createCategoryDesign, designBrand } from './categoryDesignDraw'
 import { kalipFacts } from './kalipFacts'
-import { drawNetEnd } from './netLayout'
-import { drawKalip, kalipArea, kalipBox, MEDIA_H, kalipChunking, kalipFitsBox, kalipResolve } from './newsStyles9'
 import { WATERMARK as STORY_WATERMARK } from '@/lib/story/storyFfmpeg'
 
 /** REELS-9: text is never cut — the size steps down until the whole headline fits. */
@@ -615,20 +614,16 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
     const cs = textStyle === 'ozel' && input.custom ? input.custom : null
     const csBox = cs ? customPhotoBox(cs) : null
     customBox = csBox && !csBox.full ? csBox : null
-    // KALIP ŞABLONLARI (10 Ara 2026): şablon tanımı + haberden bilgiler; bilgi yoksa daha sade düzen
-    const kDef0 = textStyle === 'kalip' ? kalipById(input.kalip) : null
-    // TÜM ŞABLONLAR (10 Ara): görsel/video olan haberde eski tarzlar da aynı düzeni kullanır —
-    // görsel kendi şeklinde üstte (yataysa ortada), yazılar altta hafif lacivert geçiş üstünde.
+    // KATEGORİ TASARIMI (17 Ara 2026): görseli / videosu olan her haber kategorisinin kendi tasarımıyla çizilir.
     // Hariç: Temiz (yazısız), Giriş (başlıktan sonra temiz video), Kendi şablonun (kullanıcının tasarımı).
-    const uniDef = !kDef0 && !clean && !cs && textStyle !== 'intro' && (input.media.kind === 'image' || input.media.kind === 'video')
-      ? (kalipsForNews({ categoryId: input.category, headline: input.headline, summary: input.summary ?? '' }).find((x) => x.def.layout !== 'net')?.def ?? KALIP_DEFS.find((d) => d.cat === 'yerel') ?? KALIP_DEFS[0]!)
+    const hasPicture = input.media.kind === 'image' || input.media.kind === 'video'
+    const dsg = textStyle === 'tasarim' || (hasPicture && !clean && !cs && textStyle !== 'intro')
+      ? createCategoryDesign(
+          input.design ?? designFor({ categoryId: input.category, headline: input.headline, summary: input.summary, breaking: input.breaking, sensitive: input.sensitive }),
+          { headline: input.headline, summary: input.summary, category: input.category, place: input.place, facts: kalipFacts({ headline: input.headline, body: input.captions?.trim() || input.summary || '', place: input.place }) },
+          designBrand(input.signature),
+        )
       : null
-    const kDef = kDef0 ?? uniDef
-    const kalF = kDef ? kalipFacts({ headline: input.headline, body: input.captions?.trim() || input.summary || '', place: input.place }) : null
-    const kPhotos = input.media.kind === 'image' ? 1 + (input.media.more?.length ?? 0) : 0
-    const kLayout0 = kDef && kalF ? kalipResolve(kDef, kalF, kPhotos) : null
-    // eski tarzda kendi görsel düzeni olan kalıplar (kolaj, kartpostal…) yerine sade alt bölüm
-    const kLayout = uniDef && kLayout0 && !kalipArea(kLayout0) ? ('bant' as const) : kLayout0
     const xPal = xs ? extraPalette(input.category, !!input.breaking, !!input.sensitive) : null
     const endS = END_S
     const hasVoiceWav = !!input.voiceWav && input.voiceWav.length > 44
@@ -701,15 +696,15 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
     const capWin: CaptionWindow[] = capParts.length
       ? (aligned && measuredWindows(capParts, aligned, voiceStart, voiceEnd)) || captionWindows(capParts, capStart, capSec)
       : []
-    const nsChunks = ns
+    const nsChunks = dsg
+      ? wordChunks(capWin, 5, 30)
+      : ns
       ? wordChunks(capWin, ns === 'vurgu' ? 2 : ns === 'akis' ? 3 : 9, ns === 'vurgu' ? 14 : ns === 'akis' ? 22 : 64)
       : xs
         ? wordChunks(capWin, ...extraChunking(xs))
         : cs
           ? wordChunks(capWin, ...customChunking(cs))
-          : kLayout
-            ? wordChunks(capWin, ...kalipChunking(kLayout))
-            : []
+          : []
     const sumAt = !spoken
       ? capStart
       : capWin.length > 1
@@ -786,8 +781,7 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
     // Keşif / Rota: manzara fotoğrafı ekranı tam kaplar (bulanık şerit yok)
     else if (xs === 'kesif' || xs === 'rota' || xs === 'spor_flas' || xs === 'olay_yeri') photoBox = { top: 0, h: REEL_H }
     if (csBox) photoBox = { top: csBox.y, h: csBox.h }
-    kArea = kLayout ? kalipArea(kLayout) : null
-    if (kLayout) photoBox = { ...kalipBox(kLayout) }
+    kArea = dsg ? { top: 0, h: dsg.mediaH, faceTop: dsg.faceTop } : null
     const cat = input.category.toLocaleUpperCase('tr-TR')
     const right = input.breaking ? 'SON DAKİKA' : 'HABER'
     const tickerText = (input.captions?.trim() || input.summary || input.headline).replace(/\s+/g, ' ')
@@ -842,7 +836,7 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
     if (input.media.kind === 'image') {
       for (const buf of [input.media.data, ...(input.media.more ?? [])]) {
         const img = await loadImage(buf).catch(() => null)
-        if (img && img.width > 0 && img.height > 0) slides.push(makeSlide(img, !!kLayout && !!kalipArea(kLayout)))
+        if (img && img.width > 0 && img.height > 0) slides.push(makeSlide(img, !!dsg))
       }
     }
     const nSlides = Math.max(1, Math.min(slides.length, Math.floor(endStart / SLIDE_MIN_S) || 1))
@@ -850,19 +844,8 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
     // yatay video Akış / Gazete'de kırpılmaz (tam genişlik, bulanık zemin); Vurgu yakın kadraj (doldurur)
     const landscape = !!pm?.width && !!pm?.height && pm.width > pm.height * 1.05
     // BULANIK ZEMİN: yatay video kırpılmaz; yeni tarzlarda ortada (Çerçeve / Teknoloji'de kartın içinde)
-    // GÖRSEL ŞEKLİ (10 Ara): görsel/video tam genişlikte kendi yüksekliğinde (en çok MEDIA_H); yazı bölümü altından başlar
-    const kDims = input.media.kind === 'video' ? (pm?.width && pm?.height ? { w: pm.width, h: pm.height } : null) : slides[0] ? { w: slides[0].img.width, h: slides[0].img.height } : null
-    const kNatH = Math.min(MEDIA_H, kDims ? (REEL_W * kDims.h) / kDims.w : MEDIA_H)
-    // yatay görsel/video büyütülür (en az LAND_H yükseklik; kenarlardan odak korunarak hafif kırpılır),
-    // ekranın üst-ortasında durur; dolgu yalnız yazıların arkasında kalır
-    // 12 Ara (kullanıcı kararı): görsel/video her zaman üstteki 2/3'ü doldurur — gerekirse kırpılır, bulanık alan yok
-    void kNatH
-    const kMediaH = (kLayout && kalipArea(kLayout)?.h) || MEDIA_H
-    const kMediaTop = 0
-    if (kArea) kArea = { top: kMediaTop, h: kMediaH, faceTop: kLayout === 'net' }
-    const kAreaV = kLayout && kalipArea(kLayout) ? { top: kMediaTop, h: kMediaH } : null
-    const fit = kAreaV
-      ? { area: kAreaV }
+    const fit = dsg
+      ? { area: { top: 0, h: dsg.mediaH } }
       : xs && landscape
       ? xs === 'cerceve'
         ? { box: { top: CERCEVE_BOX.top, h: CERCEVE_BOX.h } }
@@ -885,11 +868,10 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
                       : isTurizmStyle(xs) && xs !== 'polaroid'
                         ? { box: { ...TURIZM_BOX[xs] } }
                       : { centerY: xs === 'bant' || xs === 'manset' ? 0.4 : 0.45 }
-      : kLayout && landscape ? (kalipFitsBox(kLayout) ? { box: { ...kalipBox(kLayout) } } : { centerY: 0.4 })
       : cs && csBox && !csBox.full ? { box: { top: csBox.y, h: csBox.h } } : ns && ns !== 'vurgu' && landscape ? { centerY: 0.3 } : !ns && !xs && landscape ? { box: photoBox } : undefined
     const vid = input.media.kind === 'video' ? videoFrames(ffmpeg, input.media.path, frames, REEL_W, REEL_H, fit) : null
     const slideTr: SlideTransition = xs ? (xs === 'skor' ? 'punch' : xs === 'kutulu' || xs === 'bant' || xs === 'rota' ? 'push' : xs === 'spor_flas' ? 'punch' : 'fade') : slideTransitionOf(ns)
-    const styled = !!(ns || xs || cs || kLayout)
+    const styled = !!(ns || xs || cs || dsg)
     const trS = styled ? transitionSeconds(slideTr) : SLIDE_FADE_S
     // ASAYİŞ TASARIMLARI: haber metninden bilgiler + spiker kartı (konuşurken halka / ses çubukları)
     const kulturX = !!xs && isKulturStyle(xs)
@@ -900,9 +882,6 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
     const dFacts = dunyaX ? dunyaFacts({ headline: input.headline, body: input.captions?.trim() || input.summary || '' }) : null
     const kFacts = kulturX ? kulturFacts({ headline: input.headline, body: input.captions?.trim() || input.summary || '' }) : null
     const facts = asayis && !kulturX && !dunyaX && !turizmX ? asayisFacts({ headline: input.headline, body: input.captions?.trim() || input.summary || '', place: input.place }) : null
-    const kSlideImgs = slides.length ? slides.map((s) => s.img) : null
-    const kPresPhoto = kLayout && input.presenter?.photo ? await loadImage(input.presenter.photo).catch(() => null) : null
-    const kPresLevel = kLayout && input.presenter && spoken && input.voiceWav ? voiceEnvelope(readWav(input.voiceWav), voiceStart, frames, REEL_FPS) : null
     const presPhoto = asayis && input.presenter?.photo ? await loadImage(input.presenter.photo).catch(() => null) : null
     const presLevel = asayis && input.presenter && spoken && input.voiceWav ? voiceEnvelope(readWav(input.voiceWav), voiceStart, frames, REEL_FPS) : null
     const vidCanvas = createCanvas(REEL_W, REEL_H)
@@ -1002,41 +981,17 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
         await enc.frame(canvas.data())
         continue
       }
-      if (kDef && kalF && kLayout && (!uniDef || haveVid || slides.length > 0)) {
-        drawKalip(ctx, {
-          t,
-          style: 'kalip',
-          headline: input.headline,
-          category: input.category,
-          place: input.place ?? null,
-          dateLabel: input.dateLabel ?? null,
-          breaking: !!input.breaking,
-          sensitive: !!input.sensitive,
-          headOut: textOut,
-          textOut,
-          chunks: nsChunks,
-          mark: brand.sig && !brand.sig.name ? null : brand.mark,
-          landscape,
-          hasMedia: haveVid || slides.length > 0,
-          pal: extraPalette(input.category, !!input.breaking, !!input.sensitive),
-          def: kDef,
-          layout: kLayout,
-          kf: kalF,
-          photos: kSlideImgs,
-          mediaH: kMediaH,
-          mediaTop: kMediaTop,
-          sign: brand.sig ? brand.sig.name : 'NaHaber',
-          presenter: input.presenter ? { name: input.presenter.name, title: input.presenter.title ?? null, photo: kPresPhoto, level: kPresLevel?.[i] ?? 0 } : null,
-        })
+      if (dsg) {
+        const c = chunkAt(nsChunks, t)
+        dsg.draw(ctx, { t, chunk: c?.text, chunkK: c ? span(t, c.start, c.start + 0.12) : 0, hasMedia: haveVid || slides.length > 0, out: 1 - span(t, textOut, textOut + 0.35) })
         ctx.fillStyle = 'rgba(255,255,255,0.18)'
         ctx.fillRect(0, 0, REEL_W, 5)
         ctx.fillStyle = input.breaking ? RED : accent
         ctx.fillRect(0, 0, REEL_W * clamp01(t / endStart), 5)
         if (aiVoice) drawAiVoiceBadge(ctx, 1 - span(t, endStart - 0.3, endStart))
         drawBrandWatermark(ctx, t, endStart, brand)
-        if (kLayout === 'net') {
-          drawNetEnd(ctx, t - endStart, { sign: brand.sig ? brand.sig.name : 'NaHaber', category: input.category, url: brand.sig ? (brand.sig.handle ? `@${brand.sig.handle}` : null) : 'nahaber.com' })
-        } else endCard(ctx, brand, t - endStart, outro)
+        if (dsg.end) dsg.end(ctx, t - endStart)
+        else endCard(ctx, brand, t - endStart, outro)
         await enc.frame(canvas.data())
         continue
       }

@@ -8,7 +8,7 @@
  * POST { newsId, prepare: true } → only build (or reuse) the video + cover first, so the
  *      per-account requests stay well inside the 100 s edge timeout (REELS-5).
  */
-import { isReelTemplateId } from '@/lib/reels/reelTemplates'
+import { resolveTemplateId } from '@/lib/reels/reelTemplates'
 import { createHash } from 'node:crypto'
 import { parseVideoSignature } from '@/lib/reels/digestService'
 import { requireActor } from '@/lib/social/accounts/connect/actorRoute'
@@ -72,7 +72,7 @@ export async function POST(request: Request) {
   // VİDEO TARZI (Aralık 2026): verilmezse / «auto» → AI medya editörü malzemeye göre seçer
   // ORİJİNAL VİDEO: haber videosu değiştirilmeden paylaşılır (render yok)
   // KAYITLI: Kaydedilenler'deki hazır video olduğu gibi paylaşılır (render yok, müzik/imza/dil yok)
-  const style = typeof body.style === 'string' && (body.style === 'kart' || body.style === 'orijinal_video' || body.style === 'kayitli' || isReelTemplateId(body.style)) ? body.style : null
+  const style = typeof body.style === 'string' && (body.style === 'kart' || body.style === 'orijinal_video' || body.style === 'kayitli') ? body.style : resolveTemplateId(body.style)
   if (!NEWS_RE.test(newsId)) return json({ error: 'newsId gerekli' }, 400)
   const r = await manualTargetsForNews(auth.actor, newsId, [format], Date.now())
   if (!r.ok) return json({ error: r.code, code: r.code }, r.status)

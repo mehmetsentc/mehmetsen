@@ -8,13 +8,12 @@
  *   3. Aynı ilde geçmiş seçimler                                                              → en çok +3
  *   4. Şablon yapısı malzemeye uyuyor mu: video ister ama video yok → elenir; çok fotoğraf
  *      → slayt şablonları, ses içeren video → orijinal ses şablonları küçük artı alır
- * Konum (81 İl) kuraldan hiç önerilmez; yalnız editör onu o kategori ya da ilde en az iki kez
- * seçtiyse geçmişten gelir. Hassas haberde yalnız Kategori Kartı (ağır olay görüntüsü yok).
+ * Haberin kategori tasarımı her zaman adaydır (+2). Hassas haberde yalnız Kategori Kartı (ağır olay görüntüsü yok).
  */
-import { defaultTemplateFor } from './reelTemplates'
+import { defaultTemplateFor, resolveTemplateId } from './reelTemplates'
+import { designFor } from './categoryDesigns'
 import { lookIdFor } from './categoryLook'
 import { GALLERY_ITEMS, type GalleryId, type GalleryItem } from './templateGallery'
-import { kalipById, kalipsForNews } from './kalipCatalog'
 
 /** Bir şablonun bir anahtardaki (kategori ya da il) kullanımı. */
 export type UseStat = { n: number; at: number }
@@ -41,7 +40,6 @@ export type SuggestNews = {
 export type Suggestion = { id: GalleryId; score: number; reasons: string[] }
 
 const HALF_LIFE_MS = 30 * 24 * 3600 * 1000
-const MIN_HISTORY_FOR_KONUM = 2
 
 const fold = (s: string) =>
   s
@@ -76,8 +74,19 @@ export function decayedWeight(s: UseStat | undefined, now: number): number {
 }
 
 const LABEL = new Map(GALLERY_ITEMS.map((g) => [g.id, g.label]))
-const SLIDESHOW = new Set<GalleryId>(['standart', 'akis', 'kartpostal', 'rota', 'kesif', 'altyazili', 'akis_muzikli'])
-const ORIGINAL = new Set<GalleryId>(['orijinal', 'altyazili_orijinal', 'temiz_orijinal', 'sahadan'])
+const SLIDESHOW = new Set<GalleryId>(['standart', 'altyazili'])
+const ORIGINAL = new Set<GalleryId>(['orijinal', 'altyazili_orijinal', 'temiz_orijinal'])
+
+/** Geçmiş seçimler: kaldırılan şablonların sayıları yerine geçen şablona eklenir. */
+export function normalizeUse(use: Record<string, UseStat> | undefined): Record<string, UseStat> {
+  const out: Record<string, UseStat> = {}
+  for (const [id, s] of Object.entries(use ?? {})) {
+    const to = resolveTemplateId(id) ?? id
+    const prev = out[to]
+    out[to] = prev ? { n: prev.n + s.n, at: Math.max(prev.at || 0, s.at || 0) } : s
+  }
+  return out
+}
 
 /** Galerideki şablonları bu haber için puanlar; en iyi `limit` öneriyi döner («auto» hariç). */
 export function suggestTemplates(news: SuggestNews, prefs: TemplatePrefs | null | undefined, now = Date.now(), limit = 3): Suggestion[] {
@@ -85,20 +94,19 @@ export function suggestTemplates(news: SuggestNews, prefs: TemplatePrefs | null 
   if (news.sensitive) return [{ id: 'kart', score: 10, reasons: ['Hassas haber: olay görüntüsü yerine Kategori Kartı'] }]
   const catKey = prefCategoryKey(news.categoryId)
   const placeKey = prefPlaceKey(news.city)
-  const catUse = prefs?.cat?.[catKey] ?? {}
-  const placeUse = placeKey ? (prefs?.place?.[placeKey] ?? {}) : {}
+  const catUse = normalizeUse(prefs?.cat?.[catKey])
+  const placeUse = normalizeUse(placeKey ? prefs?.place?.[placeKey] : undefined)
   const catTotal = Object.values(catUse).reduce((a, s) => a + decayedWeight(s, now), 0)
   const placeTotal = Object.values(placeUse).reduce((a, s) => a + decayedWeight(s, now), 0)
-  // KALIP ŞABLONLARI (10 Ara 2026): haberin alt türüne uyan kategori şablonları (+2), yalnız kategoriye uyanlar (+0.6)
-  const kalip = new Map(kalipsForNews({ categoryId: news.categoryId, headline: news.headline, summary: news.summary }).map((k) => [k.def.id as string, k]))
+  const design = `d_${designFor(news)}`
   const out: Suggestion[] = []
   for (const it of GALLERY_ITEMS as GalleryItem[]) {
     if (it.id === 'auto') continue
     if (it.needsVideo && news.videos < 1) continue
-    if (news.videos + news.photos < 1 && it.id !== 'kart' && it.id !== 'teknoloji') continue
+    if (news.videos + news.photos < 1 && it.id !== 'kart' && it.id !== 'd_teknoloji') continue
     const reasons: string[] = []
     let score = 0
-    if (it.id === rule && it.id !== 'konum') {
+    if (it.id === rule) {
       score += 3
       reasons.push(news.breaking ? 'Son dakika kuralı' : 'Kategori kuralı')
     }
@@ -114,12 +122,11 @@ export function suggestTemplates(news: SuggestNews, prefs: TemplatePrefs | null 
       score += 3 * (pw / placeTotal) * Math.min(1, placeTotal / 2)
       reasons.push(`Bu ilde ${pn} kez seçtiniz`)
     }
-    const km = kalip.get(it.id)
-    if (km) {
-      score += km.subMatch ? 2 : 0.6
-      reasons.push(km.subMatch ? `Haberin türüne uygun: ${km.def.subLabel}` : 'Haberin kategorisine uygun')
-    } else if (kalipById(it.id) && score <= 0) continue
-    if (it.id === 'konum' && cn + pn < MIN_HISTORY_FOR_KONUM) continue
+    // kural zaten bu tasarımı seçtiyse puan iki kez eklenmez (editörün sık seçimi öne geçebilsin)
+    if (it.id === design && it.id !== rule) {
+      score += 2
+      reasons.push('Haberin kategorisine uygun')
+    }
     if (score <= 0) continue
     // yapı uyumu: yalnız zaten aday olan şablonlara küçük artı (tek başına öneri yapmaz)
     if (news.photos >= 3 && SLIDESHOW.has(it.id)) {
@@ -130,11 +137,10 @@ export function suggestTemplates(news: SuggestNews, prefs: TemplatePrefs | null 
       score += 0.5
       reasons.push('Haberin videosu var')
     }
-    if (news.breaking && it.id === 'sondakika') score += 1
     out.push({ id: it.id, score, reasons })
   }
   // kural şablonu her zaman listede (malzemesi uyuyorsa); geçmiş yoksa tek öneri o olur
-  if (!out.some((s) => s.id === rule) && rule !== 'konum') out.push({ id: rule, score: 0.1, reasons: ['Kategori kuralı'] })
+  if (!out.some((s) => s.id === rule)) out.push({ id: rule, score: 0.1, reasons: ['Kategori kuralı'] })
   return out.sort((a, b) => b.score - a.score || String(a.id).localeCompare(String(b.id))).slice(0, limit)
 }
 

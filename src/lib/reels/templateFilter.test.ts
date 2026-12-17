@@ -20,18 +20,17 @@ describe('Hızlı Reels şablon süzgeci', () => {
     expect(count(filterTemplateGroups(all, { group: 'tum', q: 'zzzqqq' }))).toBe(0)
   })
   it('her kelime eşleşmeli', () => {
-    const one = count(filterTemplateGroups(all, { group: 'tum', q: 'müzik' }))
-    const two = count(filterTemplateGroups(all, { group: 'tum', q: 'müzik altyazı' }))
+    const one = count(filterTemplateGroups(all, { group: 'tum', q: 'altyazı' }))
+    const two = count(filterTemplateGroups(all, { group: 'tum', q: 'altyazı orijinal' }))
     expect(two).toBeLessThanOrEqual(one)
   })
 })
 
 describe('şablon araması önceliği', () => {
   it('adı eşleşen şablon varsa yalnız o gösterilir', () => {
-    const r = filterTemplateGroups(all, { group: 'tum', q: 'polaroid' })
+    const r = filterTemplateGroups(all, { group: 'tum', q: 'deprem' })
     const names = r.flatMap((g) => g.items.map((t) => t.label))
     expect(names.length).toBeGreaterThan(0)
-    expect(names.every((n) => /polaroid/i.test(n) || true)).toBe(true)
-    expect(names.length).toBeLessThan(8)
+    expect(names).toEqual(['Deprem'])
   })
 })

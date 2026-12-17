@@ -43,7 +43,8 @@ export type KalipFacts = {
   event: string | null
 }
 
-const NUM = '(\\d{1,3}(?:\\.\\d{3})+(?:,\\d+)?|\\d+(?:,\\d+)?)'
+// binlik noktalı · noktalı ondalık («4.8 büyüklüğünde») · düz; sayının ortasından başlamaz (4.8 → «8» olmasın)
+const NUM = '((?<!\\d[.,])(?<!\\d)(?:\\d{1,3}(?:\\.\\d{3})+(?:,\\d+)?|\\d+\\.\\d{1,2}(?!\\d)|\\d+(?:,\\d+)?))'
 const UP = /yüksel|art(?:ış|tı|arak|an)|zam|rekor|tırman|kazandır|çıktı|aştı/u
 const DOWN = /düş|geriled|indir|azal|kaybet|eridi|gerile|ucuzla/u
 const dirOf = (s: string): Dir => (DOWN.test(s) ? 'down' : UP.test(s) ? 'up' : null)
@@ -59,6 +60,9 @@ const MONTHS = 'Ocak|Şubat|Mart|Nisan|Mayıs|Haziran|Temmuz|Ağustos|Eylül|Eki
 const DAYS = 'Pazartesi|Salı|Çarşamba|Perşembe|Cuma|Cumartesi|Pazar'
 
 const clean = (s: string) => s.replace(/\s+/g, ' ').trim()
+/** Sıcaklık: «-4 derece», «eksi 18,5 derece», «sıfırın altında 12 derece»; «5 derece artacak» sıcaklık değil, değişimdir. */
+const TEMP = `((?<![\\d°])[-−]\\s?|eksi\\s+|sıfırın\\s+altında\\s+)?${NUM}\\s*(?:°\\s?C?|derece(?!\\s+(?:birden\\s+|daha\\s+)?(?:art|düş|azal|yüksel|soğu|ısın)))`
+const tempText = (m: RegExpMatchArray | RegExpExecArray) => `${m[1] ? '-' : ''}${m[2]}°`
 const isYear = (v: string) => /^(19|20)\d\d$/.test(v)
 
 function labelBefore(s: string, idx: number, words = 3): string {
@@ -87,7 +91,7 @@ function numbersIn(text: string): KalipNum[] {
       if (m[3] && isYear(m[3])) continue
       push({ value: v, label: labelBefore(s, m.index ?? 0) || 'tutar', dir: d, kind: 'money' })
     }
-    for (const m of s.matchAll(new RegExp(`(-?${NUM.slice(1, -1)})\\s*(?:°C?|derece)`, 'gu'))) push({ value: `${m[1]}°`, label: labelBefore(s, m.index ?? 0) || 'sıcaklık', dir: null, kind: 'temp' })
+    for (const m of s.matchAll(new RegExp(TEMP, 'giu'))) push({ value: tempText(m), label: labelBefore(s, m.index ?? 0) || 'sıcaklık', dir: null, kind: 'temp' })
     for (const m of s.matchAll(new RegExp(`${NUM}(\\s*(?:milyar|milyon|bin))?\\s*(${UNITS})\\b`, 'giu'))) {
       if (isYear(m[1]!)) continue
       push({ value: `${m[1]}${m[2] ?? ''} ${m[3]!.replace(/^kilogram$|^kilo$/iu, 'kg').replace(/^santimetre$|^santim$/iu, 'cm').replace(/^milimetre$/iu, 'mm')}`, label: labelBefore(s, m.index ?? 0) || '', dir: d, kind: 'unit' })
@@ -269,7 +273,7 @@ export function kalipFacts(input: { headline: string; body: string; place?: stri
   const steps = timed.length >= 2 ? timed : datedSteps(sentencesOf(body))
   const score = parseScore(input.headline) ?? parseScore(body.slice(0, 300))
   const minute = /(\d{1,3})\s*(?:\.|['’])\s*(?:dakika|dk)|(\d{1,3})\.\s*dakika|dakika\s*(\d{1,3})/u.exec(all)
-  const tempM = new RegExp(`(-?\\d{1,2})\\s*(?:°C?|derece)`, 'u').exec(all)
+  const tempM = new RegExp(TEMP, 'iu').exec(all)
   const cond = COND.find(([re]) => re.test(all.toLocaleLowerCase('tr-TR')))?.[1] ?? null
   const lvl = /(sarı|turuncu|kırmızı)\s*(?:kod|uyarı|alarm)/iu.exec(all)?.[1]?.toLocaleLowerCase('tr-TR') ?? null
   const dm = new RegExp(`(\\d{1,2})\\s+(${MONTHS})(?:\\s+(${DAYS}))?`, 'u').exec(all)
@@ -289,7 +293,7 @@ export function kalipFacts(input: { headline: string; body: string; place?: stri
     quote: quoteOf(body) ?? quoteOf(input.headline),
     place: place ?? provinces[0] ?? null,
     provinces: provinces.slice(0, 8),
-    temp: tempM ? `${tempM[1]}°` : null,
+    temp: tempM ? tempText(tempM) : null,
     cond,
     wx: wxOf(all),
     days: daysOf(all),

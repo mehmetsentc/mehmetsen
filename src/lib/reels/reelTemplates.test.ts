@@ -10,30 +10,30 @@ describe('REELS-T1 templates', () => {
   })
   it('no-voice templates spend no TTS', () => {
     expect(templateHasVoice(reelTemplate('orijinal'))).toBe(false)
-    expect(templateHasVoice(reelTemplate('daktilo'))).toBe(false)
-    expect(templateHasVoice(reelTemplate('sahadan'))).toBe(true)
+    expect(templateHasVoice(reelTemplate('altyazili'))).toBe(false)
+    expect(templateHasVoice(reelTemplate('sosyal_haber'))).toBe(true)
   })
   it('suggests by story type', () => {
     // 12 Ara 2026: videolu haberde ilk öneri Sosyal Haber (hassas haber hariç)
     expect(recommendTemplate({ breaking: true, hasVideo: true })).toBe('sosyal_haber')
-    expect(recommendTemplate({ breaking: true })).toBe('sondakika')
-    expect(recommendTemplate({ hasVideo: true, sensitive: true })).toBe('gazete')
-    // Aralık 2026: otomatik seçim haber tarzlarına (Akış / Vurgu / Gazete) geçti
+    expect(recommendTemplate({ breaking: true })).toBe('d_son_dakika')
+    expect(recommendTemplate({ hasVideo: true, sensitive: true })).toBe('d_gundem')
+    // 17 Ara 2026: otomatik seçim haberin kategori tasarımı
     expect(recommendTemplate({ style: 'spor', hasVideo: true })).toBe('sosyal_haber')
-    expect(recommendTemplate({ style: 'spor' })).toBe('vurgu')
+    expect(recommendTemplate({ style: 'spor' })).toBe('d_spor')
     expect(recommendTemplate({ hasVideo: true })).toBe('sosyal_haber')
-    expect(recommendTemplate({ style: 'analiz' })).toBe('gazete')
-    expect(recommendTemplate({})).toBe('akis')
+    expect(recommendTemplate({ style: 'analiz' })).toBe('d_gundem')
+    expect(recommendTemplate({})).toBe('d_gundem')
   })
   it('falls back when the story has no video sound, keeping the voice rule', () => {
-    expect(fallbackTemplate('sahadan')).toBe('klasik')
-    expect(fallbackTemplate('spor')).toBe('standart')
-    expect(fallbackTemplate('orijinal')).toBe('daktilo')
+    expect(fallbackTemplate('sosyal_haber')).toBe('standart')
+    expect(fallbackTemplate('orijinal')).toBe('altyazili')
     expect(templateHasVoice(reelTemplate(fallbackTemplate('orijinal')))).toBe(false)
-    expect(fallbackTemplate('analiz')).toBe('analiz')
+    expect(fallbackTemplate('d_ekonomi')).toBe('d_ekonomi')
   })
   it('validates ids', () => {
-    expect(isReelTemplateId('sahadan')).toBe(true)
+    expect(isReelTemplateId('d_spor')).toBe(true)
+    expect(isReelTemplateId('sahadan')).toBe(false)
     expect(isReelTemplateId('auto')).toBe(false)
     expect(isReelTemplateId(null)).toBe(false)
   })
@@ -64,10 +64,10 @@ describe('REELS-T1 audio graphs', () => {
 })
 
 describe('recommendTemplate — Türkçe kategori adı', () => {
-  it('«Sağlık» / «Eğitim» etiketleri Gazete, «Spor» Vurgu', () => {
-    expect(recommendTemplate({ categoryId: 'Sağlık' })).toBe('gazete')
-    expect(recommendTemplate({ categoryId: 'Eğitim' })).toBe('gazete')
-    expect(recommendTemplate({ categoryId: 'Spor' })).toBe('vurgu')
-    expect(recommendTemplate({ categoryId: 'Gündem' })).toBe('akis')
+  it('etiketten kategori tasarımı', () => {
+    expect(recommendTemplate({ categoryId: 'Sağlık' })).toBe('d_saglik')
+    expect(recommendTemplate({ categoryId: 'Eğitim' })).toBe('d_egitim')
+    expect(recommendTemplate({ categoryId: 'Spor' })).toBe('d_spor')
+    expect(recommendTemplate({ categoryId: 'Gündem' })).toBe('d_gundem')
   })
 })

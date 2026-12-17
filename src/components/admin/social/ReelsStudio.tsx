@@ -11,7 +11,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLiveSearch } from '@/hooks/useLiveSearch'
-import { MessageSquareText, ArrowDown, ArrowLeft, ArrowUp, AudioLines, AudioWaveform, Captions, ChartColumn, Check, ChevronRight, Clapperboard, Cpu, Settings2, Download, Droplet, Film, Flame, Heading, Highlighter, Image as ImageIcon, Keyboard, Loader2, MapPin, Medal, Megaphone, Mic, Music, Newspaper, PanelTop, Pause, Play, Radio, RefreshCw, Rows3, ScrollText, Search, Send, Sparkles, SquareMenu, RectangleVertical, Star, Trophy, Video, Volume2, VolumeX, WandSparkles, X, Zap, Mountain, Mail, Route, FolderLock, Goal, ClipboardList, Siren, Construction, ListOrdered, MapPinned, ShieldCheck, Scale, TriangleAlert, Globe, RadioTower, Handshake, ListChecks, ArrowDownToDot, Radar, Camera, Tv, UserRound, Ticket, Drama, TrendingUp, Gauge, Building2, PlaneTakeoff, TicketsPlane, Signpost, Images, Compass, Sunrise, type LucideIcon } from 'lucide-react'
+import { MessageSquareText, ArrowDown, ArrowLeft, ArrowUp, AudioLines, AudioWaveform, Captions, ChartColumn, Check, ChevronRight, Clapperboard, Cpu, Settings2, Download, Droplet, Film, Image as ImageIcon, Loader2, MapPin, Medal, Megaphone, Mic, Music, Newspaper, Pause, Play, RefreshCw, Search, Send, Sparkles, Star, Trophy, Video, Volume2, VolumeX, WandSparkles, X, Zap, Mountain, ShieldCheck, Globe, type LucideIcon } from 'lucide-react'
 import { auth } from '@/lib/firebase/auth'
 import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
 import { ReelsStudioV2 } from '@/components/media-studio/views/reels/ReelsStudioV2'
@@ -37,7 +37,7 @@ import { ReelStickerPicker } from '@/components/admin/video/StickerPanel'
 import { parseExtras, type MontageExtras } from '@/lib/reels/montageExtras'
 import { EXTRAS_TITLE, TemplateExtrasFields, extrasKind } from './TemplateExtrasFields'
 import { ORIGINAL_OVERLAY_ID } from '@/lib/reels/originalOverlayRules'
-import { REEL_TEMPLATES, defaultTemplateFor, isReelTemplateId, recommendTemplate, reelTemplate, templateHasVoice, type ReelTemplateId } from '@/lib/reels/reelTemplates'
+import { REEL_TEMPLATES, defaultTemplateFor, recommendTemplate, resolveTemplateId, reelTemplate, templateHasVoice, type ReelTemplateId } from '@/lib/reels/reelTemplates'
 import { parseCategoryRecipes, reelStickerFor, resolveCategoryRecipe } from '@/lib/reels/categoryRecipe'
 import { avoidIncidentFootage } from '@/lib/social/sensitiveNews'
 import { TemplatePresetPanel, type PresetValues } from './TemplatePresetPanel'
@@ -253,7 +253,8 @@ function MusicPreview({ name }: { name: string }) {
 // ── REELS-T1: template picker ───────────────────────────────────────────────
 /** Şablon simgeleri: tek renk, aynı çizgi kalınlığı (emoji yok). */
 const TEMPLATE_ICON: Partial<Record<ReelTemplateId, LucideIcon>> = {
-  montaj_cizgili: Newspaper, montaj_konusan: Mic, montaj_halka: Search, montaj_gonderi: MessageSquareText, sosyal_haber: AudioWaveform, standart: Megaphone, klasik: Radio, sahadan: Video, orijinal: Volume2, daktilo: Keyboard, sondakika: Zap, spor: Medal, analiz: ChartColumn, temiz: Droplet, temiz_orijinal: Film, orijinal_filigran: Video, akis: Rows3, vurgu: Highlighter, gazete: Newspaper, altyazili: Captions, altyazili_orijinal: AudioLines, konum: MapPin, akis_muzikli: Music, vurgu_muzikli: Flame, gazete_muzikli: ScrollText, kutulu: SquareMenu, ajans: Mic, cerceve: RectangleVertical, bant: PanelTop, skor: Trophy, magazin: Star, manset: Heading, teknoloji: Cpu, kesif: Mountain, kartpostal: Mail, rota: Route, dosya: FolderLock, olay_yeri: Construction, olay_akisi: ListOrdered, olay_haritasi: MapPinned, operasyon: ShieldCheck, mahkeme: Scale, uyari: TriangleAlert, kure: Globe, canli_baglanti: RadioTower, zirve: Handshake, neler_biliyoruz: ListChecks, turkiye_etkisi: ArrowDownToDot, kriz_masasi: Radar, sektor_panosu: TrendingUp, doluluk: Gauge, yatirim: Building2, kalkis_panosu: PlaneTakeoff, binis_karti: TicketsPlane, turistik_tabela: Signpost, polaroid: Images, gezi_rehberi: Compass, retro_afis: Sunrise, paparazzi: Camera, dizi_tv: Tv, sanatci: UserRound, konser: Ticket, sinema: Clapperboard, tiyatro: Drama, mac_sonucu: Goal, futbol_analiz: ClipboardList, spor_flas: Siren,
+  montaj_cizgili: Newspaper, montaj_konusan: Mic, montaj_halka: Search, montaj_gonderi: MessageSquareText, sosyal_haber: AudioWaveform, standart: Megaphone, orijinal: Volume2, temiz: Droplet, temiz_orijinal: Film, orijinal_filigran: Video, altyazili: Captions, altyazili_orijinal: AudioLines,
+  d_son_dakika: Zap, d_spor: Medal, d_futbol: Trophy, d_ekonomi: ChartColumn, d_yerel: MapPin, d_asayis: ShieldCheck, d_dunya: Globe, d_magazin: Star, d_teknoloji: Cpu, d_turizm: Mountain, d_muzik: Music,
 }
 
 /**
@@ -328,9 +329,8 @@ function TemplatePicker({ value, onChange, suggested, lookLabel }: { value: 'aut
   const groups = useMemo(() => filterTemplateGroups(allGroups, { group: tg, q: tq }), [allGroups, tg, tq])
   const shownCount = groups.reduce((n, x) => n + x.items.length, 0)
   const totalCount = allGroups.reduce((n, x) => n + x.items.length, 0)
-  // Faz 01.6: 380 şablon bir anda çizilince sayfada ~550 buton / ~6.900 DOM düğümü oluyordu.
   // Arama yokken her grupta ilk PREVIEW_PER_GROUP şablon (seçili ve AI önerisi her zaman) gösterilir; «Tümünü göster» açar.
-  const PREVIEW_PER_GROUP = 6
+  const PREVIEW_PER_GROUP = 9
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
   const visibleItems = (gid: string, items: typeof REEL_TEMPLATES) => {
     if (tq.trim() || expanded.has(gid) || items.length <= PREVIEW_PER_GROUP) return items
@@ -352,7 +352,7 @@ function TemplatePicker({ value, onChange, suggested, lookLabel }: { value: 'aut
           <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-lg', value === 'auto' ? 'bg-red-600 text-white' : 'bg-slate-500/10 text-[rgb(var(--color-fg))]')}><WandSparkles className="h-[18px] w-[18px]" strokeWidth={1.75} /></span>
           <span className="min-w-0 flex-1 text-xs">
             <b className="block text-[13px]">AI önerisi (varsayılan): {suggestedLabel}</b>
-            <span className="block truncate text-[11px] text-[rgb(var(--color-muted))]">Global haber kanallarından uyarlanan tasarım, habere göre seçilir · istersen aşağıdan başka şablon seç{lookLabel ? ` · kart: ${lookLabel}` : ''}</span>
+            <span className="block truncate text-[11px] text-[rgb(var(--color-muted))]">Haberin kategorisine göre seçilir · istersen aşağıdan başka şablon seç{lookLabel ? ` · kart: ${lookLabel}` : ''}</span>
           </span>
           {value === 'auto' ? <Check className="h-4 w-4 shrink-0 text-red-500" /> : null}
         </button>
@@ -364,7 +364,7 @@ function TemplatePicker({ value, onChange, suggested, lookLabel }: { value: 'aut
               type="search"
               value={tq}
               onChange={(e) => setTq(e.target.value)}
-              placeholder={`Şablon ara (${totalCount}) — ör. polaroid, asayiş, müzikli`}
+              placeholder={`Şablon ara (${totalCount}) — ör. deprem, asayiş, müzikli`}
               aria-label="Şablon ara"
               className="w-full rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] py-1.5 pl-8 pr-7 text-[12px]"
             />
@@ -559,7 +559,8 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
   useEffect(() => {
     try {
       const t = new URLSearchParams(window.location.search).get('template')
-      if (t && isReelTemplateId(t)) setTemplate(t)
+      const id = resolveTemplateId(t)
+      if (id) setTemplate(id)
     } catch {
       // ignore
     }
@@ -766,7 +767,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
     })
 
   // REELS-T1: the template the studio will use (Otomatik = suggested by the story)
-  const suggestedTpl: ReelTemplateId = mode === 'upload' && ownVideo ? 'sahadan' : recommendTemplate({ hasVideo: picked?.videoKind === 'file' || (!!picked?.hasVideo && picked?.videoKind == null), categoryId: picked?.category ?? null })
+  const suggestedTpl: ReelTemplateId = mode === 'upload' && ownVideo ? 'sosyal_haber' : recommendTemplate({ hasVideo: picked?.videoKind === 'file' || (!!picked?.hasVideo && picked?.videoKind == null), categoryId: picked?.category ?? null, headline: picked?.title ?? null })
   // «Otomatik» sunucudaki AI medya editörüyle aynı karar: haberin kullanılabilir fotoğraf/videosu varsa
   // Standart Haber, yoksa kategori kartı (hassas haberde sunucu yine karta düşebilir). Önceden burada
   // hep «kategori kartı» gösteriliyordu ama sunucu Standart Haber üretiyordu.
@@ -777,7 +778,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
   const aiPick = !(mode === 'upload' && ownVideo) && !!picked && picked.mediaOk
     ? (() => {
         const m = { videos: picked.hasVideo && picked.videoKind !== 'youtube' && picked.videoKind !== 'embed' ? 1 : 0, photos: picked.imageUrl ? 1 : 0, sensitive: avoidIncidentFootage({ title: picked.title }), categoryId: picked.category || null, headline: picked.title }
-        if (!m.sensitive && recipe && recipe.from.template !== 'sistem' && recipe.template !== 'auto') return recipe.template !== 'teknoloji' && m.videos + m.photos < 1 ? 'kart' : recipe.template
+        if (!m.sensitive && recipe && recipe.from.template !== 'sistem' && recipe.template !== 'auto') return recipe.template !== 'd_teknoloji' && m.videos + m.photos < 1 ? 'kart' : recipe.template
         return defaultTemplateFor(m).template
       })()
     : null

@@ -32,9 +32,9 @@ describe('altyazılı haber sahne planı', () => {
 
 import { chooseVideoStyle } from './reelTemplates'
 describe('AI medya editörü — otomatik video tarzı', () => {
-  it('videolu haber → Sosyal Haber, yalnız fotoğraf → standart haber (Aralık 2026); medyasız / hassas → mevcut kural', () => {
+  it('videolu haber → Sosyal Haber, yalnız fotoğraf → kategori tasarımı; medyasız / hassas → mevcut kural', () => {
     expect(chooseVideoStyle({ videos: 1, photos: 0 })).toBe('sosyal_haber')
-    expect(chooseVideoStyle({ videos: 0, photos: 4 })).toBe('standart')
+    expect(chooseVideoStyle({ videos: 0, photos: 4 })).toBe('d_gundem')
     expect(chooseVideoStyle({ videos: 0, photos: 0 })).toBeNull()
     expect(chooseVideoStyle({ videos: 2, photos: 5, sensitive: true })).toBeNull()
   })

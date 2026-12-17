@@ -1,17 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { EXTRA_STYLES, extraChunking, extraHeadStays, isExtraStyle, keywordOf, parseQuote, parseScore } from './newsStyles2'
-import { REEL_TEMPLATES } from './reelTemplates'
-import { GALLERY_ITEMS, groupGallery } from './templateGallery'
 
 describe('YENİ HABER TARZLARI (Aralık 2026)', () => {
-  it('her tarzın bir şablonu var ve galeride bir bölümde', () => {
+  it('her tarzın alt yazı kuralı var', () => {
     for (const s of EXTRA_STYLES) {
       expect(isExtraStyle(s)).toBe(true)
-      expect(REEL_TEMPLATES.find((t) => t.id === s)?.textStyle).toBe(s)
       expect(extraChunking(s)[0]).toBeGreaterThan(0)
     }
-    const grouped = groupGallery(GALLERY_ITEMS).flatMap((g) => g.items.map((i) => i.id))
-    for (const s of EXTRA_STYLES) expect(grouped).toContain(s)
     expect(isExtraStyle('akis')).toBe(false)
     expect(extraHeadStays('cerceve')).toBe(true)
     expect(extraHeadStays('teknoloji')).toBe(false)

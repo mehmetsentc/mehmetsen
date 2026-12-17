@@ -10,45 +10,43 @@ describe('KATEGORİ KURALI: şablon seçilmezse', () => {
     expect(defaultTemplateFor({ ...m(2, 3), sensitive: true, categoryId: 'yerel-asayis' })).toEqual({ template: 'kart', music: 'off', neutralMedia: true })
   })
   it('son dakika ve siyaset müziksiz', () => {
-    // son dakika spor haberi «SON DAKİKA» yazısız Spor Flaş ile çıkar; müziksiz kuralı korunur
-    expect(defaultTemplateFor({ ...m(0, 1), breaking: true, categoryId: 'spor' })).toMatchObject({ template: 'spor_flas', music: 'off' })
+    expect(defaultTemplateFor({ ...m(0, 1), breaking: true, categoryId: 'spor' })).toMatchObject({ template: 'd_son_dakika', music: 'off' })
     // 12 Ara 2026: videolu haberde ilk öneri Sosyal Haber (haberin kendi sesi, müziksiz)
     expect(defaultTemplateFor({ ...m(1, 1), breaking: true, categoryId: 'spor' })).toMatchObject({ template: 'sosyal_haber', music: 'off' })
-    expect(defaultTemplateFor({ ...m(0, 0), breaking: true, categoryId: 'spor' })).toMatchObject({ template: 'sondakika', music: 'off' })
-    expect(defaultTemplateFor({ ...m(0, 1), categoryId: 'son-dakika' })).toMatchObject({ template: 'sondakika', music: 'off' })
-    expect(defaultTemplateFor({ ...m(0, 1), categoryId: 'siyaset' })).toMatchObject({ template: 'klasik', music: 'off' })
+    expect(defaultTemplateFor({ ...m(0, 0), breaking: true, categoryId: 'spor' })).toMatchObject({ template: 'd_son_dakika', music: 'off' })
+    expect(defaultTemplateFor({ ...m(0, 1), categoryId: 'son-dakika' })).toMatchObject({ template: 'd_son_dakika', music: 'off' })
+    expect(defaultTemplateFor({ ...m(0, 1), categoryId: 'siyaset' })).toMatchObject({ template: 'd_siyaset', music: 'off' })
   })
-  it('yerel: Konum (81 İl) otomatik seçilmez — alt türün kuralı, yoksa Standart', () => {
-    expect(defaultTemplateFor({ ...m(0, 2), categoryId: 'yerel-yasam' }).template).toBe('magazin')
+  it('yerel: alt türün tasarımı, yoksa Yerel', () => {
+    expect(defaultTemplateFor({ ...m(0, 2), categoryId: 'yerel-yasam' }).template).toBe('d_yasam')
     expect(defaultTemplateFor({ ...m(1, 2), categoryId: 'yerel-yasam' }).template).toBe('sosyal_haber')
-    expect(defaultTemplateFor({ ...m(0, 2), categoryId: 'yerel-haber' }).template).toBe('standart')
-    expect(defaultTemplateFor({ ...m(0, 2), categoryId: 'yerel-spor' }).template).toBe('skor')
+    expect(defaultTemplateFor({ ...m(0, 2), categoryId: 'yerel-haber' }).template).toBe('d_yerel')
+    expect(defaultTemplateFor({ ...m(0, 2), categoryId: 'yerel-spor' }).template).toBe('d_spor')
     expect(defaultTemplateFor({ ...m(0, 0), categoryId: 'yerel-haber' }).template).toBe('kart')
   })
   it('spor, ekonomi, magazin, genel', () => {
-    // YENİ TARZLAR (Aralık 2026): spor → Skor, magazin → Magazin, dünya → Kutulu, teknoloji → Teknoloji Kartı
     expect(defaultTemplateFor({ ...m(1, 0), categoryId: 'spor' }).template).toBe('sosyal_haber')
-    expect(defaultTemplateFor({ ...m(0, 1), categoryId: 'spor' }).template).toBe('skor')
-    expect(defaultTemplateFor({ ...m(0, 2), categoryId: 'dunya' }).template).toBe('kutulu')
-    expect(defaultTemplateFor({ ...m(0, 0), categoryId: 'teknoloji' }).template).toBe('teknoloji')
-    expect(defaultTemplateFor({ ...m(0, 2), categoryId: 'muzik' }).template).toBe('vurgu')
-    expect(defaultTemplateFor({ ...m(0, 1), categoryId: 'ekonomi' })).toMatchObject({ template: 'analiz', music: 'on' })
-    expect(defaultTemplateFor({ ...m(0, 3), categoryId: 'magazin' })).toMatchObject({ template: 'magazin', music: 'on' })
+    expect(defaultTemplateFor({ ...m(0, 1), categoryId: 'spor' }).template).toBe('d_spor')
+    expect(defaultTemplateFor({ ...m(0, 2), categoryId: 'dunya' }).template).toBe('d_dunya')
+    expect(defaultTemplateFor({ ...m(0, 0), categoryId: 'teknoloji' }).template).toBe('d_teknoloji')
+    expect(defaultTemplateFor({ ...m(0, 2), categoryId: 'muzik' }).template).toBe('d_muzik')
+    expect(defaultTemplateFor({ ...m(0, 1), categoryId: 'ekonomi' })).toMatchObject({ template: 'd_ekonomi', music: 'on' })
+    expect(defaultTemplateFor({ ...m(0, 3), categoryId: 'magazin' })).toMatchObject({ template: 'd_magazin', music: 'on' })
     expect(defaultTemplateFor({ ...m(1, 4), categoryId: 'gundem' })).toMatchObject({ template: 'sosyal_haber', music: 'off' })
-    expect(defaultTemplateFor({ ...m(0, 4), categoryId: 'gundem' })).toMatchObject({ template: 'standart', music: 'on' })
-    expect(defaultTemplateFor({ ...m(0, 4) })).toMatchObject({ template: 'standart', music: 'on' })
+    expect(defaultTemplateFor({ ...m(0, 4), categoryId: 'gundem' })).toMatchObject({ template: 'd_gundem', music: 'on' })
+    expect(defaultTemplateFor({ ...m(0, 4) })).toMatchObject({ template: 'd_gundem', music: 'on' })
   })
   it('görsel / video yoksa kart (siyaset hariç)', () => {
     expect(defaultTemplateFor({ ...m(0, 0), categoryId: 'ekonomi' }).template).toBe('kart')
     expect(chooseVideoStyle({ ...m(0, 0), categoryId: 'magazin' })).toBeNull()
   })
   it('galerideki «Önerilen» sunucu kuralıyla aynı', () => {
-    expect(suggestedGalleryId({ ...m(0, 1), categoryId: 'ekonomi' })).toBe('analiz')
+    expect(suggestedGalleryId({ ...m(0, 1), categoryId: 'ekonomi' })).toBe('d_ekonomi')
     expect(suggestedGalleryId({ ...m(1, 1), sensitive: true })).toBe('kart')
     expect(suggestedGalleryId({ ...m(0, 0) })).toBe('kart')
   })
-  it('videosuz spor şablonu Standart Habere düşer', () => {
-    expect(fallbackTemplate('spor')).toBe('standart')
+  it('videosuz Sosyal Haber Standart Habere düşer', () => {
+    expect(fallbackTemplate('sosyal_haber')).toBe('standart')
   })
 })
 
@@ -80,12 +78,12 @@ describe('OLAY GÖRÜNTÜSÜ: ağır yaralanmalı haber', () => {
 
 describe('SPOR TASARIMLARI (9 Ara 2026)', () => {
   const m = (videos: number, photos: number) => ({ videos, photos })
-  it('skorlu maç haberi Maç Sonucu, analiz haberi Futbol Analiz, diğerleri Skor', () => {
-    expect(defaultTemplateFor({ ...m(0, 2), categoryId: 'spor', headline: 'Galatasaray, Konyaspor\'u 3-1 yendi' }).template).toBe('mac_sonucu')
-    expect(defaultTemplateFor({ ...m(0, 2), categoryId: 'spor', headline: 'Derbinin taktik analizi: orta saha neden çöktü?' }).template).toBe('futbol_analiz')
-    expect(defaultTemplateFor({ ...m(0, 2), categoryId: 'spor', headline: 'Milli takım kampa girdi' }).template).toBe('skor')
+  it('spor haberi Spor, futbol haberi Futbol', () => {
+    expect(defaultTemplateFor({ ...m(0, 2), categoryId: 'spor', headline: 'Süper Lig: Galatasaray, Konyaspor\'u 3-1 yendi' }).template).toBe('d_futbol')
+    expect(defaultTemplateFor({ ...m(0, 2), categoryId: 'spor', headline: 'Derbinin taktik analizi: orta saha neden çöktü?' }).template).toBe('d_spor')
+    expect(defaultTemplateFor({ ...m(0, 2), categoryId: 'spor', headline: 'Milli takım kampa girdi' }).template).toBe('d_spor')
   })
   it('spor dışı haberde skor sayısı spor tasarımı seçtirmez', () => {
-    expect(defaultTemplateFor({ ...m(0, 2), categoryId: 'ekonomi', headline: 'Meclis oylaması 3-1 bitti' }).template).not.toBe('mac_sonucu')
+    expect(defaultTemplateFor({ ...m(0, 2), categoryId: 'ekonomi', headline: 'Meclis oylaması 3-1 bitti' }).template).toBe('d_ekonomi')
   })
 })

@@ -12,7 +12,7 @@
  */
 import { getAdminCategoryGroups } from '@/constants/config'
 import { categoryVoiceChain } from './categoryVoice'
-import { defaultTemplateFor, isReelTemplateId, templateEffect, type ReelTemplateId } from './reelTemplates'
+import { defaultTemplateFor, isReelTemplateId, resolveTemplateId, templateEffect, type ReelTemplateId } from './reelTemplates'
 import { isVideoEffectId } from '@/lib/edit/videoEffects'
 import { isStickerId } from '@/lib/edit/stickers'
 
@@ -40,7 +40,8 @@ export interface ResolvedRecipe {
   from: { template: string; effect: string; music: string; sticker: string }
 }
 
-const isTemplate = (v: unknown): v is RecipeTemplate => v === 'auto' || v === 'kart' || isReelTemplateId(v)
+/** kaldırılan şablon kayıtlıysa yerine geçen döner */
+const templateOf = (v: unknown): RecipeTemplate | null => (v === 'auto' || v === 'kart' ? v : resolveTemplateId(v))
 const isEffect = (v: unknown): v is RecipeEffect => v === 'template' || v === 'none' || isVideoEffectId(v)
 const isMusic = (v: unknown): v is RecipeMusic => v === 'auto' || v === 'on' || v === 'off'
 const isStickerChoice = (v: unknown): v is RecipeSticker => v === 'auto' || v === 'none' || isStickerId(v)
@@ -53,7 +54,7 @@ export function parseCategoryRecipes(raw: unknown): CategoryRecipes {
     if (!/^[a-z0-9-]{2,40}$/.test(k) || !v || typeof v !== 'object') continue
     const o = v as Record<string, unknown>
     const rec: CategoryRecipe = {
-      ...(isTemplate(o.template) ? { template: o.template } : {}),
+      ...(templateOf(o.template) ? { template: templateOf(o.template)! } : {}),
       ...(isEffect(o.effect) ? { effect: o.effect } : {}),
       ...(isMusic(o.music) ? { music: o.music } : {}),
       ...(isStickerChoice(o.sticker) ? { sticker: o.sticker } : {}),

@@ -23,6 +23,9 @@ import {
 } from './reelTheme'
 import { drawFitted, focusOf } from './renderCategory'
 import { LOWER_BG, LOWER_FADE, MEDIA_H } from './newsStyles9'
+import { designFor } from './categoryDesigns'
+import { createCategoryDesign, designBrand } from './categoryDesignDraw'
+import { kalipFacts } from './kalipFacts'
 import { alignScenesToVoice, planScenes, sceneSeconds, sceneSentences, tailOffset, type SceneMediaInfo } from './scenePlan'
 import type { ReelInput, ReelResult } from './renderReel'
 import type { ReelAudioMode } from './reelTemplates'
@@ -342,9 +345,15 @@ export async function renderScenes(
     // GÖRSEL ŞEKLİ (10 Ara, tüm şablonlar): görsel/video tam genişlikte kendi oranında; dikeyde en çok
     // ekranın 2/3'ü (yazının üstünde biter), yatayda ortaya yakın. Arkada aynı görselin bulanık hâli.
     // 12 Ara (kullanıcı kararı): görsel/video her zaman üstteki 2/3'ü doldurur (gerekirse kırpılır); bulanık alan yok
-    const areaFor = (_w: number, _h: number) => ({ top: 0, h: input.montaj === 'bolunmus' ? SPLIT_Y : MEDIA_H })
+    // KATEGORİ TASARIMI (17 Ara 2026): montajsız sahne videoları haberin kategorisinin tasarımıyla çizilir
+    const dsg = input.montaj || input.sceneLook === 'konum' ? null : createCategoryDesign(
+      input.design ?? designFor({ categoryId: input.category, headline: input.headline, summary: input.summary, breaking: input.breaking, sensitive: input.sensitive }),
+      { headline: input.headline, summary: input.summary, category: input.category, place: input.place, facts: kalipFacts({ headline: input.headline, body: input.captions?.trim() || input.summary || '', place: input.place }) },
+      designBrand(input.signature),
+    )
+    const areaFor = (_w: number, _h: number) => ({ top: 0, h: input.montaj === 'bolunmus' ? SPLIT_Y : dsg?.mediaH ?? MEDIA_H })
     void textTop
-    let curArea = { top: 0, h: MEDIA_H }
+    let curArea = areaFor(0, 0)
 
     // KONUM şablonu (81 İl): harita açılışı, plaka + il etiketi, konum merceği, mercan vurgu
     const konumOn = input.sceneLook === 'konum'
@@ -399,6 +408,7 @@ export async function renderScenes(
       gt.addColorStop(1, 'rgba(7,21,48,0)')
       x.fillStyle = gt
       x.fillRect(0, 0, REEL_W, gtH)
+      if (!dsg) {
       // alt bölüm: düz lacivert zemin + görselin bittiği çizgide ince vurgu
       const pTop = area.top + area.h
       // ara çizgi yok: lacivert zemin görsele doğru giderek azalarak karışır
@@ -410,6 +420,7 @@ export async function renderScenes(
       x.fillRect(0, pTop - LOWER_FADE, REEL_W, LOWER_FADE)
       x.fillStyle = LOWER_BG
       x.fillRect(0, pTop, REEL_W, REEL_H - pTop)
+      }
       if (!brand.sig || brand.sig.name) {
         x.save()
         x.shadowColor = 'rgba(0,0,0,0.55)'
@@ -628,6 +639,11 @@ export async function renderScenes(
             ctx.fillStyle = `rgba(4,8,18,${0.35 * span(t, 0.8, 1.4)})`
             ctx.fillRect(0, 0, REEL_W, REEL_H)
           }
+          if (dsg) {
+            const chunks = wordChunks(sc.text, 4)
+            const ca = Math.min(span(t, sc.start + 0.1, sc.start + 0.45), si < scenes.length - 1 ? 1 - span(t, sc.start + sc.dur - 0.22, sc.start + sc.dur) : 1)
+            dsg.draw(ctx as unknown as SKRSContext2D, { t, chunk: chunks[chunkIndexAt(chunks.length, local)] ?? '', chunkK: ca, hasMedia: true })
+          }
           ctx.drawImage(full ? sosyalChrome() : chromeFor(curArea), 0, 0)
         }
 
@@ -649,7 +665,7 @@ export async function renderScenes(
         const tin = span(t, tStart + 0.1, tStart + 0.45)
         const tout = si < scenes.length - 1 ? 1 - span(t, sc.start + sc.dur - 0.22, sc.start + sc.dur) : 1
         const a = Math.min(tin, tout)
-        if (!montaj && (!konumOn || t >= introEnd - 0.35)) {
+        if (konumOn && t >= introEnd - 0.35) {
           ctx.drawImage(lower.canvas, 0, LOW_TOP)
           drawNarration(sc.text, local, a)
         } else if (a > 0 && montaj === 'bolunmus') {
