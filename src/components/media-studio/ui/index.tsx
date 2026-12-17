@@ -130,7 +130,7 @@ export function StepBar({ steps, current, onStep, className }: { steps: readonly
   // dar ekranda seçili adım görünür kalır (yalnız çubuk kayar, sayfa kaymaz)
   useEffect(() => {
     const el = bar.current?.querySelector<HTMLElement>('[aria-current=step]')
-    if (bar.current && el) bar.current.scrollTo({ left: el.offsetLeft - bar.current.offsetLeft - 24, behavior: 'smooth' })
+    if (bar.current && el) bar.current.scrollLeft += el.getBoundingClientRect().left - bar.current.getBoundingClientRect().left - 24
   }, [current])
   return (
     <ol ref={bar} aria-label="Üretim adımları" className={cn('flex min-w-0 items-center gap-1 overflow-x-auto scrollbar-hide', className)}>

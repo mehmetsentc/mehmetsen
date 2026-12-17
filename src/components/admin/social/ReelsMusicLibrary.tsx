@@ -11,6 +11,8 @@ import { Loader2, Music2, Pause, Play, Star, Trash2, Upload } from 'lucide-react
 import { auth } from '@/lib/firebase/auth'
 import { storage } from '@/lib/firebase/storage'
 import { cn } from '@/lib/utils'
+import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
+import { MusicLibraryV2 } from '@/components/media-studio/views/ai/MusicLibraryV2'
 import { reelsCall } from './reelsApi'
 import type { LibraryTrack, MusicCategoryId } from '@/lib/reels/musicModel'
 
@@ -58,6 +60,7 @@ function CatChips({ cats, value, onChange }: { cats: Cat[]; value: MusicCategory
 }
 
 export function ReelsMusicLibrary() {
+  const { active: shell } = useStudioShell()
   const [view, setView] = useState<View | null>(null)
   const [err, setErr] = useState<string | null>(null)
   // yeni yükleme
@@ -94,8 +97,9 @@ export function ReelsMusicLibrary() {
     setStartS(0)
   }
 
-  const add = async () => {
-    if (!file) return
+  const add = async (): Promise<boolean> => {
+    if (!file) return false
+    let done = false
     setBusy(true)
     setErr(null)
     try {
@@ -105,6 +109,7 @@ export function ReelsMusicLibrary() {
       const r = await reelsCall<{ track: LibraryTrack }>('POST', '/api/admin/social/reels/music', { url, name, startMs: Math.round(startS * 1000), volume, categories: cats.length ? cats : ['tum'] })
       if (!r.ok) setErr(r.error)
       else {
+        done = true
         pick(null)
         setCats([])
         setVolume(1)
@@ -116,6 +121,7 @@ export function ReelsMusicLibrary() {
       setBusy(false)
       setPct(null)
     }
+    return done
   }
 
   const save = async (t: LibraryTrack, patch: Partial<Pick<LibraryTrack, 'name' | 'volume' | 'categories' | 'active' | 'isDefault'>>) => {
@@ -143,6 +149,21 @@ export function ReelsMusicLibrary() {
 
   const catList = view?.categories ?? []
   const countFor = (id: MusicCategoryId) => view?.tracks.filter((t) => t.active && t.categories.includes(id)).length ?? 0
+
+  if (shell)
+    return (
+      <MusicLibraryV2
+        {...{ tracks: view?.tracks ?? null, cats: catList, err, countFor, fmt, playing, play, save }}
+        load={() => (setErr(null), load())}
+        remove={async (t) => {
+          const ok = await del(`/api/admin/social/reels/music/${t.id}`)
+          if (ok) await load()
+          else setErr('Silinemedi')
+          return ok
+        }}
+        up={{ file, localUrl, audio: localAudio, pick, name, setName, startS, setStartS, volume, setVolume, cats, setCats, pct, busy, add }}
+      />
+    )
 
   return (
     <div className="space-y-3 p-3 text-xs">

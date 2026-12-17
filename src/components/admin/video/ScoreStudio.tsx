@@ -9,6 +9,7 @@ import { ArrowLeft, BarChart3, CalendarClock, Layers, ListOrdered, Loader2, Tabl
 import toast from 'react-hot-toast'
 import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
 import { STUDIO_CONTENT } from '@/components/media-studio/shell/layout'
+import { ScoreV2 } from '@/components/media-studio/views/metin/ScoreV2'
 import { cn } from '@/lib/utils'
 import { reelsCall } from '@/components/admin/social/reelsApi'
 import { DigestShare, type Digest } from '@/components/admin/social/ReelsStudio'
@@ -43,6 +44,8 @@ export function ScoreStudio({ onBack }: { onBack: () => void }) {
   const [date, setDate] = useState(todayTr())
   const [range, setRange] = useState<'day' | 'week'>('day')
   const [leagues, setLeagues] = useState<League[] | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [tryNo, setTryNo] = useState(0)
   const [leagueId, setLeagueId] = useState<string | null>(null)
   const [sel, setSel] = useState<string[]>([])
   const [title, setTitle] = useState('')
@@ -59,14 +62,15 @@ export function ScoreStudio({ onBack }: { onBack: () => void }) {
   useEffect(() => {
     let live = true
     setLeagues(null)
+    setLoadError(null)
     void reelsCall<{ leagues: League[] }>('GET', `/api/admin/social/reels/skor?date=${date}&range=${range}`).then((r) => {
       if (!live) return
-      if (!r.ok) return void (toast.error(r.error), setLeagues([]))
+      if (!r.ok) return void (toast.error(r.error), setLoadError(r.error), setLeagues([]))
       setLeagues(r.data.leagues)
       setLeagueId((cur) => (cur && r.data.leagues.some((l) => l.leagueId === cur) ? cur : r.data.leagues[0]?.leagueId ?? null))
     })
     return () => void (live = false)
-  }, [date, range])
+  }, [date, range, tryNo])
 
   const league = leagues?.find((l) => l.leagueId === leagueId) ?? null
   const eligible = useMemo(() => (league ? league.matches.filter((m) => (info.needs === 'finished' ? m.status === 'finished' && m.homeGoals != null : m.status === 'upcoming')) : []), [league, info.needs])
@@ -94,6 +98,17 @@ export function ScoreStudio({ onBack }: { onBack: () => void }) {
     setDigest(r.data.digest)
     toast.success('Skor videosu hazır')
   }
+
+  if (shell)
+    return (
+      <ScoreV2
+        {...{ tpl, setTpl, info, date, setDate, range, setRange, leagues, loadError, league, setLeagueId, eligible, sel, toggle, chosen, tooFew, title, setTitle, round, setRound, music, setMusic, voice, setVoice, busy, elapsed, digest }}
+        maxDate={todayTr()}
+        musics={MUSIC}
+        retry={() => setTryNo((n) => n + 1)}
+        build={() => void build()}
+      />
+    )
 
   const card = 'rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))]'
   return (

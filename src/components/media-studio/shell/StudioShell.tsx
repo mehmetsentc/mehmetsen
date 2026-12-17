@@ -57,7 +57,7 @@ function StudioPageHead() {
           <h1 className={cn('st-h1 truncate', work && 'text-[20px] leading-7 max-sm:text-[18px]')}>{location?.title}</h1>
           {desc ? <p className="st-meta mt-0.5">{desc}</p> : null}
         </div>
-        <div ref={setActionsEl} data-studio-actions="" className="ml-auto flex min-w-0 flex-wrap items-center gap-2 empty:hidden" />
+        <div ref={setActionsEl} data-studio-actions="" className="ml-auto flex min-w-0 flex-wrap items-center gap-2 empty:hidden max-sm:has-[input]:w-full" />
       </div>
       {tabs.length > 1 ? (
         <nav ref={tabsRef} aria-label={section?.label} className={cn('st-tabs', work ? 'mb-4' : 'mb-5')}>

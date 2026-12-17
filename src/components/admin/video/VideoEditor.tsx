@@ -58,10 +58,13 @@ import {
   type TargetMin,
 } from '@/lib/story/storyProject'
 import { TURKISH_PROVINCES } from '@/constants/cities'
+import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
+import { StoryEditorV2 } from '@/components/media-studio/views/metin/StoryEditorV2'
+import type { SoundPick } from '@/components/media-studio/views/metin/StartV2'
 
 export type EditorStart =
   | { kind: 'project'; id: string; autoPlan?: boolean }
-  | { kind: 'news'; newsId: string; style: StoryStyle; format: StoryFormat; targetMin: TargetMin }
+  | { kind: 'news'; newsId: string; style: StoryStyle; format: StoryFormat; targetMin: TargetMin; /** V2: türün varsayılanı yerine seçilen ses / müzik / efekt. */ sound?: SoundPick }
 
 type Tool = 'media' | 'news' | 'script' | 'voice' | 'music' | 'style' | 'ai' | 'end' | 'guide'
 const TOOLS: Array<[Tool, string, typeof ImageIcon]> = [
@@ -97,6 +100,12 @@ function accountGroup(name: string): AccGroup {
 const GROUP_LABEL: Record<AccGroup, string> = { main: 'ANA HESAPLAR', city: 'İL HESAPLARI', other: 'KONU VE DİĞER HESAPLAR' }
 const PLATFORM_LABEL: Record<string, string> = { instagram: 'Instagram', facebook: 'Facebook', threads: 'Threads', tiktok: 'TikTok', youtube: 'YouTube', x: 'X' }
 
+type Acc0 = { accountId: string; displayName: string; username?: string | null; platform: string }
+const accMatches = (a: Acc0, query: string, filter: 'all' | AccGroup | 'sel', picked: ReadonlySet<string>) => {
+  const q = fold(query).trim()
+  return (!q || fold(`${a.displayName} ${a.username ?? ''} ${a.platform}`).includes(q)) && (filter !== 'sel' || picked.has(a.accountId))
+}
+
 export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () => void }) {
   const S = useStoryStudio()
   const { p, draft, scenes, sel, busy, progress, cur, selIdx, timing, total, missing, problem, fresh, th } = S
@@ -110,22 +119,41 @@ export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () 
   const fileRef = useRef<HTMLInputElement>(null)
 
   // ── open / create the project once the list is loaded ──
+  const { active: shell } = useStudioShell()
+  const [opened, setOpened] = useState(false)
+  const [pendingNews, setPendingNews] = useState(false)
   const started = useRef(false)
   useEffect(() => {
     if (started.current || S.list === null) return
     started.current = true
     void (async () => {
       if (start.kind === 'news') {
+        if (start.sound) {
+          // seçilen ses önce taslağa yazılır; haber projesi bir sonraki çizimde bu taslakla açılır
+          const d = STYLE_THEME[start.style].defaults
+          const { voice, music, sfx } = start.sound
+          S.setDraft((x) => ({ ...x, style: start.style, voice: { name: voice ?? d?.voice ?? null, rate: d?.rate ?? null }, music: music ?? d?.music ?? x.music, sfx: sfx ?? d?.sfx ?? x.sfx }))
+          setPendingNews(true)
+          return
+        }
         await S.fromNews(start.newsId, start.style, { format: start.format, targetMin: start.targetMin })
+        setOpened(true)
         return
       }
       const found = S.list?.find((x) => x.id === start.id)
       if (found) S.open(found)
       await S.reload(start.id)
+      setOpened(true)
       if (start.autoPlan) setPendingPlan(true)
     })()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [S.list])
+  useEffect(() => {
+    if (!pendingNews || start.kind !== 'news') return
+    setPendingNews(false)
+    void Promise.resolve(S.fromNews(start.newsId, null, { format: start.format, targetMin: start.targetMin })).then(() => setOpened(true))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingNews])
   const [pendingPlan, setPendingPlan] = useState(false)
   useEffect(() => {
     if (pendingPlan && p && !busy) {
@@ -187,6 +215,17 @@ export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () 
     await S.share()
   }
 
+  if (shell)
+    return (
+      <StoryEditorV2
+        opening={start.kind === 'project' && !opened}
+        {...{ S, opened, unsaved, save, onExit, view, setView, showVideo, setShowVideo, groups, accQ, setAccQ, accFilter, setAccFilter, togglePick, chosenSummary }}
+        matches={(a) => accMatches(a, accQ, accFilter, S.picked)}
+        chosenCount={chosen.length}
+        onShare={() => void doShare()}
+        platformLabel={(x) => PLATFORM_LABEL[x] ?? x}
+      />
+    )
   return (
     <div className="fixed inset-0 z-[70] flex flex-col gap-1.5 bg-[rgb(var(--color-bg))] px-1.5 pb-1.5 text-[rgb(var(--color-text))]" role="dialog" aria-label="Video düzenleyici">
       {/* ── top bar ── */}
@@ -901,7 +940,7 @@ function SharePanel(props: {
   const { S } = props
   const p = S.p
   const q = fold(props.accQ).trim()
-  const visible = (a: Acc) => (!q || fold(`${a.displayName} ${a.username ?? ''} ${a.platform}`).includes(q)) && (props.accFilter !== 'sel' || S.picked.has(a.accountId))
+  const visible = (a: Acc) => accMatches(a, q, props.accFilter, S.picked)
   const order: AccGroup[] = props.accFilter === 'all' || props.accFilter === 'sel' ? ['main', 'city', 'other'] : [props.accFilter]
   const sending = S.rows.some((r) => r.state === 'sending')
   return (

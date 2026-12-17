@@ -12,6 +12,9 @@ import { ArrowLeft, Copy, Download, Film, Loader2, Pause, Play, Plus, Save, Scis
 import toast from 'react-hot-toast'
 import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
 import { STUDIO_CONTENT } from '@/components/media-studio/shell/layout'
+import { CutHomeV2 } from '@/components/media-studio/views/metin/CutHomeV2'
+import { CutEditorV2 } from '@/components/media-studio/views/metin/CutEditorV2'
+import type { Ask } from '@/components/media-studio/views/metin/parts'
 import { cn } from '@/lib/utils'
 import { reelsCall, runReelJob } from '@/components/admin/social/reelsApi'
 import { NewProject, SharePanel } from '@/components/admin/social/MediaProjectStudio'
@@ -89,16 +92,19 @@ export function VideoCutHome({ onBack, initialNewsId = null }: { onBack: () => v
       else toast.error(r.error, { duration: 8000 })
     })
   }, [initialNewsId])
+  const [loadError, setLoadError] = useState<string | null>(null)
   const load = useCallback(async () => {
+    setLoadError(null)
     const r = await reelsCall<{ projects: MediaProject[] }>('GET', API)
     setProjects(r.ok ? r.data.projects : [])
-    if (!r.ok) toast.error(r.error)
+    if (!r.ok) (toast.error(r.error), setLoadError(r.error))
   }, [])
   useEffect(() => {
     if (!openId) void load()
   }, [openId, load])
 
   if (openId) return <VideoCutEditor projectId={openId} onExit={() => setOpenId(null)} />
+  if (shell) return <CutHomeV2 {...{ projects, loadError, newsBusy, creating, setCreating }} retry={() => (setProjects(null), void load())} onOpen={setOpenId} />
   if (newsBusy)
     return (
       <div className="flex items-center justify-center gap-2 p-16 text-sm text-[rgb(var(--color-muted))]">
@@ -161,6 +167,11 @@ export function VideoCutHome({ onBack, initialNewsId = null }: { onBack: () => v
 // ── editor ───────────────────────────────────────────────────────────────────
 
 export function VideoCutEditor({ projectId, onExit }: { projectId: string; onExit: () => void }) {
+  const { active: shell } = useStudioShell()
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [ask, setAsk] = useState<Ask | null>(null)
+  /** V2'de onay çekmecede, eski görünümde tarayıcı penceresinde istenir. */
+  const guard = (a: Ask) => (shell ? setAsk(a) : confirm(a.text) && a.run())
   const [saved, setSaved] = useState<MediaProject | null>(null)
   const [d, setD] = useState<Draft | null>(null)
   const [dirty, setDirty] = useState(false)
@@ -184,7 +195,7 @@ export function VideoCutEditor({ projectId, onExit }: { projectId: string; onExi
   useEffect(() => {
     void reelsCall<{ project: MediaProject }>('GET', `${API}/${projectId}`).then((r) => {
       if (r.ok) open(r.data.project)
-      else toast.error(r.error)
+      else (toast.error(r.error), setLoadError(r.error))
     })
   }, [projectId, open])
 
@@ -271,9 +282,8 @@ export function VideoCutEditor({ projectId, onExit }: { projectId: string; onExi
     setSel(c.id)
   }
   const removePart = () => {
-    if (!clip || !confirm(`«${clip.name}» silinsin mi?`)) return
-    setClips((cs) => cs.filter((c) => c.id !== clip.id))
-    setSel(null)
+    if (!clip) return
+    guard({ title: 'Parçayı sil', text: `«${clip.name}» silinsin mi?`, confirm: 'Sil', danger: true, run: () => (setClips((cs) => cs.filter((c) => c.id !== clip.id)), setSel(null)) })
   }
 
   // ── save / render ──
@@ -314,8 +324,8 @@ export function VideoCutEditor({ projectId, onExit }: { projectId: string; onExi
     }
   }
   const exit = () => {
-    if (dirty && !confirm('Kaydedilmemiş değişiklikler var. Çıkılsın mı?')) return
-    onExit()
+    if (!dirty) return onExit()
+    guard({ title: 'Kaydedilmemiş değişiklikler var', text: 'Kaydedilmemiş değişiklikler var. Çıkılsın mı?', confirm: 'Kaydetmeden çık', danger: true, run: onExit })
   }
 
   // ── HABER-VIDEO: show the edit on the news page / put the original back ──
@@ -328,12 +338,17 @@ export function VideoCutEditor({ projectId, onExit }: { projectId: string; onExi
     open(r.data.project, sel)
     toast.success(okText, { duration: 9000 })
   }
-  const applyNews = () =>
-    clip &&
-    confirm(`«${clip.name}» (${t(clipSeconds(clip) * 1000)}) haberin videosunun yerine geçecek. Orijinal video yedekte kalır, «Orijinale dön» ile geri alınabilir. Devam edilsin mi?`) &&
-    void newsCall({ action: 'apply', clipId: clip.id }, 'Haberin videosu güncellendi. Haber düzenleme sekmesi açıksa sayfayı yenileyin; yoksa kaydederken eski video geri yazılır.')
+  const applyNews = () => {
+    if (!clip) return
+    guard({
+      title: 'Habere uygula',
+      text: `«${clip.name}» (${t(clipSeconds(clip) * 1000)}) haberin videosunun yerine geçecek. Orijinal video yedekte kalır, «Orijinale dön» ile geri alınabilir. Devam edilsin mi?`,
+      confirm: 'Habere uygula',
+      run: () => void newsCall({ action: 'apply', clipId: clip.id }, 'Haberin videosu güncellendi. Haber düzenleme sekmesi açıksa sayfayı yenileyin; yoksa kaydederken eski video geri yazılır.'),
+    })
+  }
   const restoreNews = () =>
-    confirm('Haber sayfası orijinal videoya dönsün mü?') && void newsCall({ action: 'restore' }, 'Haber orijinal videoya döndü. Haber düzenleme sekmesi açıksa sayfayı yenileyin.')
+    guard({ title: 'Orijinale dön', text: 'Haber sayfası orijinal videoya dönsün mü?', confirm: 'Orijinale dön', run: () => void newsCall({ action: 'restore' }, 'Haber orijinal videoya döndü. Haber düzenleme sekmesi açıksa sayfayı yenileyin.') })
 
   // ── timeline geometry ──
   const total = durationMs ?? 1
@@ -348,6 +363,23 @@ export function VideoCutEditor({ projectId, onExit }: { projectId: string; onExi
     return Array.from({ length: Math.floor(total / step) + 1 }, (_, i) => i * step)
   }, [total])
 
+  if (shell)
+    return (
+      <CutEditorV2
+        {...{ d, loadError, saved, dirty, busy, clip, sel, setOpt, nowMs, durationMs, playing, vRef, seek, togglePlay, showOut, setShowOut, right, setRight, markIn, addPart, setStart, setEnd, split, markCut, removeCut, duplicate, removePart, exit, onExit, applyNews, restoreNews, barRef, onBar, ticks, pct, t, ask, setAsk }}
+        problem={clip ? problemOf(clip) : null}
+        estimateMb={clip ? estimateMb(clip) : 0}
+        select={(c) => (setSel(c.id), setRight('part'), seek(c.startMs))}
+        setTitle={(title) => (setD((x) => (x ? { ...x, title } : x)), setDirty(true))}
+        patchClip={(fn) => clip && patchClip(clip.id, fn)}
+        onTime={setNow}
+        onMeta={setDur}
+        onPlaying={setPlaying}
+        cancelMark={() => setMarkIn(null)}
+        save={() => void save()}
+        render={(ids) => void render(ids)}
+      />
+    )
   if (!d) {
     return (
       <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[#111214] text-zinc-400">

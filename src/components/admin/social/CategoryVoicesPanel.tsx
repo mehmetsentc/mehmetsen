@@ -8,11 +8,13 @@
  * «Dinle» örneği, videoda okunacağı gibi okunur (aynı tonlama, standart hız). Her dinleme ≈ 100-200
  * karakter, aylık ücretsiz seslendirme kotasından düşer.
  */
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { Check, Loader2, Lock, Play, Save, Square } from 'lucide-react'
 import { getAdminCategoryGroups } from '@/constants/config'
 import { cn } from '@/lib/utils'
 import { autoVoiceForCategory, type VoiceToneOverrides } from '@/lib/reels/voiceTones'
+import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
+import { CategoryVoicesV2 } from '@/components/media-studio/views/ai/CategoryVoicesV2'
 import { GENDER_TEXT, reelsCall, TIER_TEXT, voiceLabel, type VoiceSettings, type VoicesResponse } from './reelsApi'
 
 const TIER_ORDER = ['wavenet', 'standard', 'chirp', 'neural2', 'studio']
@@ -28,11 +30,15 @@ export function CategoryVoicesPanel({
   data,
   onSaved,
   onUsageChange,
+  quota,
 }: {
   data: VoicesResponse
   onSaved: (s: VoiceSettings) => void
   onUsageChange: () => void
+  /** V2: başlığın altında gösterilen kota özeti */
+  quota?: ReactNode
 }) {
+  const { active: shell } = useStudioShell()
   const [saved, setSaved] = useState<Record<string, string>>(data.settings.categoryVoices ?? {})
   const [draft, setDraft] = useState<Record<string, string>>(data.settings.categoryVoices ?? {})
   const [playing, setPlaying] = useState<string | null>(null)
@@ -149,6 +155,14 @@ export function CategoryVoicesPanel({
     setDraft(next)
     setMsg({ ok: true, text: n ? `${n} boş kategoriye önerilen ses yazıldı — kalıcı olması için «Kaydet»e basın` : 'Bütün kategorilerde zaten ses var' })
   }
+
+  if (shell)
+    return (
+      <CategoryVoicesV2
+        {...{ quota, groups, voicesByTier, tierNote: TIER_NOTE, saved, draft, changed, assigned, playing, loaded: !!audioEl, listen, saving, msg, save, q, setQ, bulkVoice, setBulkVoice, onlyEmpty, setOnlyEmpty, allIds, applyBulk, fillRecommended, autoOf }}
+        setDraft={(d) => (setDraft(d), setMsg(null))}
+      />
+    )
 
   return (
     <section className="flex flex-col text-sm" data-category-voices>

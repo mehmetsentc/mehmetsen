@@ -11,6 +11,8 @@ import { Clapperboard, Cpu, Film, Image as ImageIcon, Languages, Loader2, Mic, M
 import Link from 'next/link'
 import { ReelsVideoPicker, type PickedVideo } from '@/components/admin/social/ReelsVideoPicker'
 import { cn } from '@/lib/utils'
+import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
+import { AiStudioV2, type AiView } from '@/components/media-studio/views/ai/AiStudioV2'
 import { StudioLoadError } from '@/components/media-studio/shell/StudioStates'
 import { reelsCall } from '@/components/admin/social/reelsApi'
 import { chunkUpload } from './chunkUpload'
@@ -109,6 +111,35 @@ function since(ts: number | null): string {
 }
 
 export function AiStudio() {
+  const { active: shell } = useStudioShell()
+  // V2: katalog → araç → kitaplık. Adres `?tur=` ile eşleşir; geri tuşu kataloğa döner.
+  const [view, setView] = useState<AiView>('katalog')
+  const go = useCallback((next: AiView, tool?: AiJobType) => {
+    setView(next)
+    if (tool) setTab(tool)
+    const u = new URL(window.location.href)
+    for (const k of ['tur', 'avatar', 'karakter']) u.searchParams.delete(k)
+    if (next !== 'katalog') u.searchParams.set('tur', next === 'kitaplik' ? 'kitaplik' : tool ?? 'video')
+    if (u.href !== window.location.href) window.history.pushState(null, '', u)
+    document.querySelector('[data-studio-v2] main')?.scrollTo({ top: 0 })
+  }, [])
+  useEffect(() => {
+    const sync = () => {
+      const q = new URLSearchParams(window.location.search)
+      const tur = TAB_ORDER.find((t) => t === q.get('tur'))
+      setView(q.get('tur') === 'kitaplik' ? 'kitaplik' : q.get('avatar') || q.get('karakter') || tur ? 'arac' : 'katalog')
+      return tur
+    }
+    sync()
+    if (!shell) return
+    // geri / ileri tuşu: içerik yeniden kurulmasa da ekran adresle aynı kalır
+    const onPop = () => {
+      const tur = sync()
+      if (tur) setTab(tur)
+    }
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [shell])
   const [st, setSt] = useState<StateResp | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
@@ -240,7 +271,7 @@ export function AiStudio() {
       },
       'char',
     )
-    if (d) toast.success('Karakter resmi üretiliyor · hazır olunca «Son işler»de «Karakter olarak kullan»a basın')
+    if (d) toast.success(shell ? 'Karakter resmi üretiliyor; hazır olunca Üretimlerim’de «Filmde karakter yap»ı seçin' : 'Karakter resmi üretiliyor · hazır olunca «Son işler»de «Karakter olarak kullan»a basın')
   }
 
   /** Önceki bir işin çıktısını başka bir sekmede kullan */
@@ -248,6 +279,7 @@ export function AiStudio() {
     if (next === 'film' || next === 'video') setPortrait({ path: o.path, preview: url })
     else setSource({ path: o.path, url, kind: o.kind === 'video' ? 'video' : 'image' })
     setTab(next)
+    if (shell) return go('arac', next)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
@@ -273,6 +305,7 @@ export function AiStudio() {
     if (j.type === 'film' && i.scenes) setScenes(i.scenes)
     if (typeof i.character === 'string') setCharacter(i.character)
     toast.success(`${AI_JOB_LABEL[j.type]} ayarları forma yüklendi — değiştirip yeniden üretin`)
+    if (shell) return go('arac', j.type)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
@@ -335,6 +368,25 @@ export function AiStudio() {
     : text.trim().length >= (tab === 'film' || tab === 'uzun' ? 10 : 2)
   const usesSource = tab === 'v2v' || tab === 'kalite' || tab === 'ceviri'
   const usesImage = tab === 'avatar' || tab === 'video' || tab === 'film'
+
+  if (shell)
+    return (
+      <AiStudioV2
+        {...{ st, loadError, load, view, go, busy, tab, post, submit, canSubmit, est, maxLen, text, setText, prompt, setPrompt, size, setSize, count, setCount, portrait, setPortrait, presetId, setPresetId, voiceId, setVoiceId }}
+        {...{ vSize, setVSize, vQuality, setVQuality, scenes, setScenes, character, setCharacter, srcVideo, setSrcVideo, lang, setLang, ownVoice, setOwnVoice, consent, setConsent, source, setSource, upPct, strength, setStrength, scale, setScale, smooth, setSmooth }}
+        {...{ lyrics, setLyrics, idea, setIdea, duration, setDuration, musicLang, setMusicLang, minutes, setMinutes, look, setLook, longPlan, setLongPlan, planLong, planScenes, makeLyrics, makeCharacter, uploadSource, upload }}
+        placeholder={(TEXT_PLACEHOLDER[tab] ?? TEXT_PLACEHOLDER.avatar ?? '').replace(/^Ör: /, 'Örnek: ')}
+        scenePlaceholder={!portrait && avatarPreset(presetId) ? AVATAR_SCENE_PROMPT[avatarPreset(presetId)!.scene] : DEFAULT_AVATAR_PROMPT}
+        presentation={
+          !st ? null : tab === 'sunum' ? (
+            <SunumForm busy={busy} configured={st.configured} post={post} voices={st.voices ?? []} avatars={st.avatars ?? []} characters={st.characters ?? []} />
+          ) : tab === 'skec' ? (
+            <SkecForm busy={busy} configured={st.configured} post={post} voices={st.voices ?? []} cast={st.skecCast ?? []} reload={() => void load()} />
+          ) : null
+        }
+        library={(mode) => (st ? <AiLibrary key={mode} mode={mode} type={mode === 'recent' ? tab : undefined} openLibrary={() => go('kitaplik')} jobs={st.jobs} reload={load} reuse={reuseOutput} editInForm={editInForm} onCancel={(id) => void post({ action: 'cancel', id }, 'cancel')} /> : null)}
+      />
+    )
 
   if (!st)
     return (

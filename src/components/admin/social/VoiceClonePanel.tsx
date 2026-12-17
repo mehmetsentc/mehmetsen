@@ -13,6 +13,9 @@ import { AI_VOICE_STATUS_LABEL, DEFAULT_VOICE_TEST_TEXT, VOICE_LIMITS, type AiVo
 import { fmtNum, fmtSec, type VoiceQuality, type VoiceQualitySummary } from '@/lib/aiStudio/voiceQuality'
 import { MAX_SAMPLE_FILES, prepareVoiceSample } from './voiceSample'
 import type { GpuState } from '@/lib/aiStudio/model'
+import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
+import { Button as StButton } from '@/components/media-studio/ui'
+import { VoiceCloneV2 } from '@/components/media-studio/views/ai/VoiceCloneV2'
 import { reelsCall } from './reelsApi'
 
 type TestView = {
@@ -43,6 +46,7 @@ function gpuLine(g: GpuState | null, configured: boolean): string {
 }
 
 export function VoiceClonePanel() {
+  const { active: shell } = useStudioShell()
   const [view, setView] = useState<View | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
@@ -82,8 +86,8 @@ export function VoiceClonePanel() {
     return () => clearInterval(t)
   }, [active, load])
 
-  const create = async () => {
-    if (!sample) return
+  const create = async (): Promise<boolean> => {
+    if (!sample) return false
     setErr(null)
     setBusy('create')
     const r = await reelsCall<{ voice: AiVoice }>('POST', '/api/admin/ai-studio/voices', {
@@ -98,7 +102,10 @@ export function VoiceClonePanel() {
       autoTest,
     })
     setBusy(null)
-    if (!r.ok) return setErr(r.error)
+    if (!r.ok) {
+      setErr(r.error)
+      return false
+    }
     setName('')
     setGender('')
     setOwner('')
@@ -109,6 +116,7 @@ export function VoiceClonePanel() {
     setAutoTest(false)
     if ((r.data as { gpuError?: string | null }).gpuError) setErr(`GPU açılamadı: ${(r.data as { gpuError?: string }).gpuError}`)
     await load()
+    return true
   }
 
   const closeReplace = () => {
@@ -154,6 +162,24 @@ export function VoiceClonePanel() {
   const weak = !!sample?.quality?.issues.some((i) => i.level === 'hata')
   const textLocked = !!sample?.summary?.trimmed
   const canCreate = !!sample && (!weak || forceWeak) && name.trim().length >= 2 && !!gender && owner.trim().length >= 2 && consent && !busy
+
+  if (shell)
+    return (
+      <VoiceCloneV2
+        {...{ voices: view?.voices ?? null, gpu: gpuLine(view?.gpu ?? null, view?.configured ?? true).replace(' — ', '; '), err, busy, testTexts, act }}
+        load={() => (setErr(null), load())}
+        setTestText={(id, s) => setTestTexts((x) => ({ ...x, [id]: s }))}
+        form={{
+          name, setName, gender, setGender, owner, setOwner, sampleText, setSampleText, consent, setConsent, autoTest, setAutoTest, forceWeak, setForceWeak, sample, weak,
+          locked: textLocked, can: canCreate, create,
+          picker: <SamplePicker disabled={!!busy} onReady={(x) => { setSample(x); setForceWeak(false) }} onError={setErr} />,
+        }}
+        rep={{
+          id: replaceFor, open: (id) => (closeReplace(), setReplaceFor(id)), close: closeReplace, sample: repSample, text: repText, setText: setRepText, sameOwner, setSameOwner, save: replace,
+          picker: <SamplePicker disabled={!!busy} onReady={setRepSample} onError={setErr} />,
+        }}
+      />
+    )
 
   return (
     <div className="space-y-4 p-4">
@@ -497,6 +523,7 @@ function SampleReport({ sample }: { sample: Sample }) {
 
 /** Dosya(lar) yükle ya da mikrofonla kaydet → tarayıcıda ölç/kes → yükle */
 function SamplePicker({ disabled, onReady, onError }: { disabled: boolean; onReady: (s: Sample) => void; onError: (e: string | null) => void }) {
+  const { active: shell } = useStudioShell()
   const [recording, setRecording] = useState(false)
   const [recSec, setRecSec] = useState(0)
   const [stage, setStage] = useState<null | 'olcum' | 'yukleme'>(null)
@@ -572,6 +599,21 @@ function SamplePicker({ disabled, onReady, onError }: { disabled: boolean; onRea
   }
 
   const off = disabled || !!stage
+  if (shell)
+    return (
+      <div className="rounded-lg border border-dashed border-[rgb(var(--border-strong))] p-5 text-center">
+        <input ref={fileRef} type="file" accept="audio/*" multiple className="hidden" aria-label="Ses kaydı" onChange={(e) => { onFiles(e.target.files); e.target.value = '' }} />
+        <div className="flex flex-wrap justify-center gap-2">
+          {recording ? <StButton variant="primary" icon={Square} onClick={stopRec}>Kaydı bitir, {recSec} sn</StButton> : (
+            <>
+              <StButton icon={Upload} disabled={off} onClick={() => fileRef.current?.click()}>Kayıt yükle</StButton>
+              <StButton icon={Mic} disabled={off} onClick={() => void startRec()}>Mikrofonla kaydet</StButton>
+            </>
+          )}
+        </div>
+        <p className="st-meta mt-3" role="status">{stage === 'olcum' ? 'Kalite ölçülüyor' : stage ? `Yükleniyor${upPct != null ? ` %${Math.round(upPct * 100)}` : ''}` : `WAV, MP3, M4A ya da OGG; en çok ${MAX_SAMPLE_FILES} dosya, her biri 50 MB`}</p>
+      </div>
+    )
   return (
     <div className="flex flex-wrap items-center gap-2">
       <input

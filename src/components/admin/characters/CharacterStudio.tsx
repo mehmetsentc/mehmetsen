@@ -7,10 +7,11 @@
  * 3) Onaylı karakterler listelenir: «Bu karakterle video» (Video Stüdyosu), «Haber sunucusu yap» (Reels)
  * Çizim sağlayıcısı: Cloudflare (ücretsiz günlük kota) tanımlıysa ücretsiz; değilse Gemini (bütçeli).
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import { Archive, Check, Loader2, Mic, Plus, RefreshCw, Sparkles, UserRound, Video } from 'lucide-react'
 import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
+import { CharactersV2 } from '@/components/media-studio/views/ai/CharactersV2'
 import { cn } from '@/lib/utils'
 import { StudioLoadError } from '@/components/media-studio/shell/StudioStates'
 import { reelsCall } from '@/components/admin/social/reelsApi'
@@ -104,12 +105,38 @@ export function CharacterStudio() {
     const v = voices.find((x) => x.gender === pr.gender && x.tier === 'chirp') ?? voices.find((x) => x.gender === pr.gender)
     setSel(null)
     setForm({ name: pr.name, description: pr.description, personality: pr.personality, style: pr.style, role: pr.role, voice: { name: v?.name ?? null, rate: 1.05 } })
+    if (shell) return // V2: düzenleme çekmecesi açılır
     toast.success(`${pr.name} forma eklendi — isterseniz değiştirin, sonra «Karakteri çiz»`)
     document.getElementById('karakter-formu')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
   const [presetGroup, setPresetGroup] = useState<(typeof PRESET_GROUPS)[number]>('Hayvanlar')
 
   const shown = useMemo(() => list.filter((c) => (tab === 'onayli' ? c.status === 'onayli' : c.status === 'taslak')), [list, tab])
+
+  // V2 açılışı: onaylı karakter varsa önce onlar
+  const opened = useRef(false)
+  useEffect(() => {
+    if (!shell || loading || opened.current) return
+    opened.current = true
+    if (list.some((c) => c.status === 'onayli')) setTab('onayli')
+  }, [shell, loading, list])
+
+  if (shell)
+    return (
+      <CharactersV2
+        {...{ list, shown, loading, loadError, load, free, tab, setTab, presetGroup, setPresetGroup, sel, pick, form, setForm, busy, voices, create, act, sample, applyPreset }}
+        makePresenter={async () => {
+          if (await act('presenter', {}, 'presenter')) toast.success('Reels haber sunucuları listesine eklendi')
+        }}
+        archive={async () => {
+          const id = sel?.id
+          if (!id || !(await act('archive'))) return false
+          setList((cur) => cur.filter((x) => x.id !== id))
+          pick(null)
+          return true
+        }}
+      />
+    )
 
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_420px]">

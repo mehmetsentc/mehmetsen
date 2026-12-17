@@ -8,7 +8,8 @@ import { useState } from 'react'
 import { Loader2, RotateCcw, Save } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { VOICE_TONES, VOICE_TONE_IDS, type VoiceToneId, type VoiceToneOverrides } from '@/lib/reels/voiceTones'
-import { reelsCall } from './reelsApi'
+import { TonesV2 } from '@/components/media-studio/views/ai/TonesV2'
+import { reelsCall, voiceLabel as kitVoiceLabel } from './reelsApi'
 
 /** Aynı fiyat katmanı (Standard = WaveNet, 4 $/1M karakter, ayda 4M ücretsiz) — ek maliyet yok. A, C, D kadın · B, E erkek */
 const VOICE_CHOICES = (['A', 'B', 'C', 'D', 'E'] as const).flatMap((l) => [`tr-TR-Wavenet-${l}`, `tr-TR-Standard-${l}`])
@@ -16,7 +17,8 @@ const voiceLabel = (v: string) => v.replace('tr-TR-', '').replace('-', ' ') + (/
 
 const MUSIC_LABEL: Record<string, string> = { auto: 'Otomatik', none: 'Müzik yok', sakin: 'Sakin', modern: 'Modern', akustik: 'Akustik', kurumsal: 'Kurumsal', enerjik: 'Enerjik', sondakika: 'Son dakika', lofi: 'Lo-fi' }
 
-export function VoiceTonesPanel({ initial, onSaved }: { initial?: VoiceToneOverrides; onSaved?: () => void }) {
+/** v2: Media Studio V2'nin Seslendirme Stüdyosu açar; diğer yerlerde eski görünüm kalır. */
+export function VoiceTonesPanel({ initial, onSaved, v2 = false }: { initial?: VoiceToneOverrides; onSaved?: () => void; v2?: boolean }) {
   const [draft, setDraft] = useState<VoiceToneOverrides>(initial ?? {})
   const [openId, setOpenId] = useState<VoiceToneId | null>(null)
   const [saving, setSaving] = useState(false)
@@ -40,6 +42,16 @@ export function VoiceTonesPanel({ initial, onSaved }: { initial?: VoiceToneOverr
     setMsg(r.ok ? { ok: true, text: 'Kaydedildi' } : { ok: false, text: r.error })
     if (r.ok) onSaved?.()
   }
+
+  if (v2)
+    return (
+      <TonesV2
+        {...{ draft, dirty, saving, msg, save, voices: VOICE_CHOICES, voiceName: (v) => `${kitVoiceLabel(v)}, ${/[BE]$/.test(v) ? 'erkek' : 'kadın'}`, music: MUSIC_LABEL }}
+        set={(id, p) => (set(id, p), setMsg(null))}
+        reset={(id) => (reset(id), setMsg(null))}
+        discard={() => (setDraft(initial ?? {}), setMsg(null))}
+      />
+    )
 
   return (
     <div className="space-y-2 rounded-xl border border-[rgb(var(--color-border))] p-3">

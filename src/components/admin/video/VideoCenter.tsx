@@ -22,7 +22,9 @@ import { KurguHome } from './KurguHome'
 import { ScoreStudio } from './ScoreStudio'
 import { CMSHeader } from '@/components/admin/CMSHeader'
 import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
-import { STUDIO_CONTENT } from '@/components/media-studio/shell/layout'
+import { STUDIO_CONTENT, STUDIO_WORK } from '@/components/media-studio/shell/layout'
+import { HubV2 } from '@/components/media-studio/views/metin/HubV2'
+import { StartV2, type SoundPick } from '@/components/media-studio/views/metin/StartV2'
 import { centerTarget } from '@/media-studio/studioNav'
 import type { EditProject } from '@/lib/edit/editProject'
 import { renderKeyFor, STORY_STYLES, STYLE_THEME, TARGET_MINUTES, type StoryFormat, type StoryProject, type StoryStyle, type TargetMin } from '@/lib/story/storyProject'
@@ -125,10 +127,12 @@ export function VideoCenter() {
   const home = () => (shell ? router.push('/admin/video') : setView('hub'))
 
   const [projects, setProjects] = useState<StoryProject[] | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const load = useCallback(async () => {
+    setLoadError(null)
     const r = await reelsCall<{ projects: StoryProject[] }>('GET', API)
     setProjects(r.ok ? r.data.projects : [])
-    if (!r.ok) toast.error(r.error)
+    if (!r.ok) (toast.error(r.error), setLoadError(r.error))
   }, [])
   useEffect(() => {
     if (!editor && legacyHub) void load()
@@ -146,11 +150,11 @@ export function VideoCenter() {
   if (view === 'cut') return <VideoCutHome initialNewsId={editNews} onBack={() => (setEditNews(null), home())} />
   if (view === 'upload' || view === 'digest')
     return (
-      <div className={shell ? STUDIO_CONTENT : 'p-3 lg:p-4'}>
+      <div className={shell ? STUDIO_WORK : 'p-3 lg:p-4'}>
         <ReelsStudio key={view} lockedMode={view} onBack={home} />
       </div>
     )
-  if (view === 'start') return <StartView src={src} setSrc={setSrc} presetNews={presetNews} onBack={home} onGo={(s) => setEditor(s)} onUpload={() => (shell ? router.push('/admin/video?start=upload') : setView('upload'))} />
+  if (view === 'start') return <StartView src={src} setSrc={setSrc} presetNews={presetNews} onBack={home} onGo={(s) => setEditor(s)} onUpload={() => (shell ? router.push('/admin/video?start=upload') : setView('upload'))} goSrc={(s) => router.push(`/admin/video?start=${s}`)} />
   if (!legacyHub)
     return (
       <>
@@ -167,6 +171,7 @@ export function VideoCenter() {
         />
       </>
     )
+  if (shell) return <HubV2 projects={projects} loadError={loadError} retry={() => (setProjects(null), void load())} statusOf={(p) => statusOf(p).k} onStart={(s) => router.push(`/admin/video?start=${s}`)} onOpen={(id) => openAt(`p=${encodeURIComponent(id)}`)} />
   return <Hub projects={projects} onStart={(s) => (s === 'upload' || s === 'digest' || s === 'cut' ? setView(s) : (setSrc(s), setView('start')))} onOpen={(id) => setEditor({ kind: 'project', id })} />
 }
 
@@ -286,7 +291,7 @@ function Hub(props: { projects: StoryProject[] | null; onStart: (s: 'news' | 'te
   )
 }
 
-function StartView(props: { src: 'news' | 'text'; setSrc: (s: 'news' | 'text') => void; presetNews: string | null; onBack: () => void; onGo: (s: EditorStart) => void; onUpload: () => void }) {
+function StartView(props: { src: 'news' | 'text'; setSrc: (s: 'news' | 'text') => void; presetNews: string | null; onBack: () => void; onGo: (s: EditorStart) => void; onUpload: () => void; goSrc: (s: 'news' | 'text' | 'upload') => void }) {
   const { active: shell } = useStudioShell()
   const [q, setQ] = useState('')
   const [hits, setHits] = useState<NewsHit[] | null>(null)
@@ -297,10 +302,26 @@ function StartView(props: { src: 'news' | 'text'; setSrc: (s: 'news' | 'text') =
   const [topic, setTopic] = useState('')
   const [script, setScript] = useState('')
   const [busy, setBusy] = useState(false)
+  const [hitError, setHitError] = useState<string | null>(null)
+  // V2: seçilen haber aramada kaybolsa da özeti kalır; tür, elle seçilene dek kaynağın varsayılanını izler
+  const [keep, setKeep] = useState<NewsHit | null>(null)
+  const [sound, setSound] = useState<SoundPick>({ voice: null, music: null, sfx: null })
+  const styleSet = useRef(false)
+  useEffect(() => {
+    if (shell && !styleSet.current) setStyle(props.src === 'news' ? 'haber' : 'animasyon')
+  }, [shell, props.src])
+  const preset = props.presetNews
+  useEffect(() => {
+    if (!shell || !preset) return
+    setNewsId(preset)
+    void reelsCall<{ items: NewsHit[] }>('GET', `/api/admin/social/reels/news?ids=${encodeURIComponent(preset)}`).then((r) => r.ok && r.data.items[0] && setKeep(r.data.items[0]))
+  }, [shell, preset])
+  const soundSet = sound.voice !== null || sound.music !== null || sound.sfx !== null
 
   const search = useCallback(async (text: string) => {
     const r = await reelsCall<{ items: NewsHit[] }>('GET', `/api/admin/social/reels/news?q=${encodeURIComponent(text)}`)
     setHits(r.ok ? r.data.items.slice(0, 30) : [])
+    setHitError(r.ok ? null : r.error)
   }, [])
   useEffect(() => {
     void search('')
@@ -312,7 +333,7 @@ function StartView(props: { src: 'news' | 'text'; setSrc: (s: 'news' | 'text') =
   const go = async () => {
     if (props.src === 'news') {
       if (!newsId) return toast.error('Bir haber seçin')
-      props.onGo({ kind: 'news', newsId, style, format, targetMin: len })
+      props.onGo({ kind: 'news', newsId, style, format, targetMin: len, ...(shell && soundSet ? { sound } : {}) })
       return
     }
     if (!topic.trim() && !script.trim()) return toast.error('Konu veya metin yazın')
@@ -327,11 +348,29 @@ function StartView(props: { src: 'news' | 'text'; setSrc: (s: 'news' | 'text') =
       seriesLabel: 'NaHaber',
       rights: { kind: 'owned', sourceName: null, note: null },
       ...(d ? { voice: { name: d.voice, rate: d.rate }, music: d.music, sfx: d.sfx } : {}),
+      ...(shell && sound.voice !== null ? { voice: { name: sound.voice, rate: d?.rate ?? null } } : {}),
+      ...(shell && sound.music !== null ? { music: sound.music } : {}),
+      ...(shell && sound.sfx !== null ? { sfx: sound.sfx } : {}),
     })
     setBusy(false)
     if (!r.ok) return toast.error(r.error)
     props.onGo({ kind: 'project', id: r.data.project.id, autoPlan: true })
   }
+
+  if (shell)
+    return (
+      <StartV2
+        {...{ q, setQ, hits, hitError, newsId, format, setFormat, len, setLen, style, topic, setTopic, script, setScript, sound, busy }}
+        src={props.src}
+        goSrc={props.goSrc}
+        retry={() => (setHits(null), void search(q))}
+        setNewsId={(id) => (setNewsId(id), setKeep(hits?.find((h) => h.newsId === id) ?? null))}
+        picked={keep?.newsId === newsId ? keep : picked}
+        setStyle={(s) => ((styleSet.current = true), setStyle(s))}
+        setSound={(x) => setSound((y) => ({ ...y, ...x }))}
+        go={() => void go()}
+      />
+    )
 
   const seg = (on: boolean) => cn('rounded-lg px-3.5 py-2 text-[13px] font-semibold', on ? 'bg-[rgb(var(--color-card))] text-[rgb(var(--color-text))] shadow' : 'text-[rgb(var(--color-muted))]')
   return (

@@ -20,6 +20,8 @@ import { categoryLook, LOOK_LABEL } from '@/lib/reels/categoryLook'
 import { VIDEO_EFFECTS, VIDEO_EFFECT_CATEGORIES, effectPreviewUrl, videoEffect } from '@/lib/edit/videoEffects'
 import { STICKERS, STICKER_CATEGORIES, autoStickerFor, sticker as stickerOf } from '@/lib/edit/stickers'
 import { parseCategoryRecipes, recipeEffectId, recipeGroups, resolveCategoryRecipe, systemRecipe, type CategoryRecipe, type CategoryRecipes } from '@/lib/reels/categoryRecipe'
+import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
+import { RecipesV2 } from '@/components/media-studio/views/ai/RecipesV2'
 import { reelsCall, type VoiceSettings, type VoicesResponse } from './reelsApi'
 
 type Mode = 'post' | 'story' | 'both' | 'none'
@@ -64,6 +66,7 @@ function Thumb({ src, alt, wide }: { src: string | null; alt: string; wide?: boo
 }
 
 export function CategoryRecipesPanel({ data, onSaved }: { data: VoicesResponse; onSaved: (s: VoiceSettings) => void }) {
+  const { active: shell } = useStudioShell()
   const initial = useMemo(() => parseCategoryRecipes(data.settings.categoryRecipes), [data.settings.categoryRecipes])
   const [saved, setSaved] = useState<CategoryRecipes>(initial)
   const [draft, setDraft] = useState<CategoryRecipes>(initial)
@@ -138,6 +141,23 @@ export function CategoryRecipesPanel({ data, onSaved }: { data: VoicesResponse; 
   }
 
   const needle = q.trim().toLocaleLowerCase('tr-TR')
+
+  if (shell)
+    return (
+      <RecipesV2
+        {...{ groups, saved, draft, share, shareErr, saving, msg, save, q, setQ, templateName, effectName }}
+        patch={(id, p) => (patch(id, p), setMsg(null))}
+        patchShare={(id, p) => (patchShare(id, p), setMsg(null))}
+        dirty={recipeChanged || shareChanged}
+        modeText={MODE_TEXT}
+        musicText={MUSIC_TEXT}
+        reset={() => {
+          setDraft(saved)
+          setMsg(null)
+          if (shareSaved) setShare(JSON.parse(shareSaved) as ShareDoc)
+        }}
+      />
+    )
 
   return (
     <section className="flex flex-col text-sm" data-category-recipes>

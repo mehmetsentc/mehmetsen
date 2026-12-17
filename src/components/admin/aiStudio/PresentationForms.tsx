@@ -8,6 +8,8 @@ import { useState } from 'react'
 import toast from 'react-hot-toast'
 import { Loader2, Plus, Search, Trash2, Wand2, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
+import { SkecFormV2, SunumFormV2 } from '@/components/media-studio/views/ai/PresentationV2'
 import { reelsCall } from '@/components/admin/social/reelsApi'
 import { estimateSeconds, formatDuration } from '@/lib/aiStudio/model'
 import {
@@ -29,7 +31,7 @@ const muted = 'text-[rgb(var(--color-muted))]'
 
 type Post = (body: Record<string, unknown>, label: string) => Promise<Record<string, unknown> | null>
 type Voice = { id: string; name: string; gender: 'kadin' | 'erkek' }
-type NewsHit = { newsId: string; title: string; category: string; city: string | null; imageUrl: string | null; hasVideo: boolean }
+export type NewsHit = { newsId: string; title: string; category: string; city: string | null; imageUrl: string | null; hasVideo: boolean }
 
 function jobToast(d: Record<string, unknown>) {
   if (d.gpuError) toast.error(`İş sıraya alındı ama GPU açılamadı: ${String(d.gpuError)}`)
@@ -46,6 +48,7 @@ export function SunumForm(props: {
   avatars: Array<{ id: string; name: string; look: string; url: string }>
   characters: Array<{ id: string; name: string; role: string; path: string; url: string }>
 }) {
+  const { active: shell } = useStudioShell()
   const { busy, configured, post, voices, avatars, characters } = props
   const [q, setQ] = useState('')
   const [hits, setHits] = useState<NewsHit[] | null>(null)
@@ -84,6 +87,8 @@ export function SunumForm(props: {
   const ready = news ? true : text.trim().length >= 10
   const est = estimateSeconds('sunum', { text: base.text, sunumPlan: plan ?? undefined })
   const chars = plan ? plan.beats.reduce((n, b) => n + b.text.length, 0) : 0
+
+  if (shell) return <SunumFormV2 {...{ busy, configured, voices, avatars, characters, q, setQ, hits, setHits, news, setNews, text, setText, presetId, setPresetId, charId, setCharId, voiceId, setVoiceId, plan, setPlan, photoCount, search, makePlan, submit, patch, remove, ready, est, chars }} />
 
   return (
     <div className="space-y-4">
@@ -215,9 +220,10 @@ export function SunumForm(props: {
 
 // ═════════ ÇİZGİ SKEÇ ═════════
 
-type CastRow = SkecCast & { preset: boolean }
+export type CastRow = SkecCast & { preset: boolean }
 
 export function SkecForm(props: { busy: string | null; configured: boolean; post: Post; voices: Voice[]; cast: CastRow[]; reload: () => void }) {
+  const { active: shell } = useStudioShell()
   const { busy, configured, post, voices, cast, reload } = props
   const [idea, setIdea] = useState('')
   const [picked, setPicked] = useState<SkecCast[]>([])
@@ -259,6 +265,8 @@ export function SkecForm(props: { busy: string | null; configured: boolean; post
   const patchLine = (i: number, p: Partial<SkecPlan['lines'][number]>) => setPlan((pl) => (pl ? { ...pl, lines: pl.lines.map((l, k) => (k === i ? { ...l, ...p } : l)) } : pl))
   const ready = idea.trim().length >= 10 && picked.length >= 2
   const est = estimateSeconds('skec', { text: idea, cast: picked, skecPlan: plan ?? undefined })
+
+  if (shell) return <SkecFormV2 {...{ busy, configured, voices, cast, idea, setIdea, picked, showTitle, setShowTitle, plan, setPlan, draft, setDraft, toggle, patchCast, makePlan, submit, saveDraft, del, patchLine, ready, est }} />
 
   return (
     <div className="space-y-4">

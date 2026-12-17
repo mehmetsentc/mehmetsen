@@ -8,6 +8,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Loader2, Play, Save, Sparkles, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
+import { CityBrandingGate, CityBrandingV2 } from '@/components/media-studio/views/ai/CityBrandingV2'
 import { reelsCall, voiceLabel } from './reelsApi'
 
 type Music = string
@@ -32,6 +34,7 @@ const EMPTY: CityProfile = { presenterName: null, voice: null, rate: null, music
 const input = 'rounded-lg border border-[rgb(var(--color-border))] bg-transparent px-2 py-1 text-sm'
 
 export function CityBrandingPanel() {
+  const { active: shell } = useStudioShell()
   const [view, setView] = useState<View | null>(null)
   const [draft, setDraft] = useState<Branding | null>(null)
   const [q, setQ] = useState('')
@@ -58,6 +61,7 @@ export function CityBrandingPanel() {
     return (view?.provinces ?? []).filter((p) => !s || p.name.toLocaleLowerCase('tr-TR').includes(s))
   }, [q, view])
 
+  if (shell && (!view || !draft)) return <CityBrandingGate error={busy ? null : msg?.text ?? null} onRetry={() => void load()} />
   if (!view || !draft) {
     return (
       <div className="p-4 text-sm text-[rgb(var(--color-muted))]">
@@ -123,6 +127,15 @@ export function CityBrandingPanel() {
     audio.onerror = done
     void audio.play().catch(done)
   }
+
+  if (shell)
+    return (
+      <CityBrandingV2
+        {...{ view, draft, setCity, clearCity, setGroup, shown, filled, q, setQ, busy, dirty, msg: dirty && msg && !msg.ok ? msg : dirty ? null : msg, save, suggest, playing, listen, musicText: MUSIC_TEXT }}
+        setEnabled={(enabled) => setDraft({ ...draft, enabled })}
+        reset={() => (setDraft(view.branding), setMsg(null))}
+      />
+    )
 
   return (
     <div className="space-y-4">
