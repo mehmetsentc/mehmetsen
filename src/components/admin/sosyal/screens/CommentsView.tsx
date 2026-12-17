@@ -205,7 +205,7 @@ function CommentItem({ c, account, withPost, onChanged }: { c: Comment; account?
         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[rgb(var(--color-surface))] text-[12px] font-bold">{(c.author ?? '?').replace(/^@/, '').slice(0, 1).toLocaleUpperCase('tr-TR')}</span>
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-center gap-x-2 text-[13px]">
-            <b className="truncate">{c.author ?? 'Adı gizli kişi'}</b>
+            <b className="truncate">{c.author ?? 'Kullanıcı adı alınamadı'}</b>
             <span className={cn('text-[12px]', muted)} title={fmtDateTime(c.at)}>
               {fmtAgo(c.at)}
             </span>

@@ -300,7 +300,7 @@ function PlatformPostDrawer({ account, post, onClose }: { account: StudioAccount
               {q.data!.items.map((c) => (
                 <li key={c.id} className="px-4 py-2.5">
                   <p className="flex items-center gap-2 text-[13px]">
-                    <b className="truncate">{c.author ?? 'Adı gizli kişi'}</b>
+                    <b className="truncate">{c.author ?? 'Kullanıcı adı alınamadı'}</b>
                     <span className={cn('text-[12px]', muted)}>{fmtAgo(c.at)}</span>
                     {hiddenIds.has(c.id) ? <Pill>Gizlendi</Pill> : null}
                   </p>
@@ -309,7 +309,7 @@ function PlatformPostDrawer({ account, post, onClose }: { account: StudioAccount
                     <ul className="ml-3 mt-1.5 space-y-1 border-l-2 border-[rgb(var(--color-border))] pl-3">
                       {c.replies.map((r) => (
                         <li key={r.id} className="text-[12.5px]">
-                          <b>{r.author ?? 'Adı gizli kişi'}</b> <span className={muted}>{fmtAgo(r.at)}</span>
+                          <b>{r.author ?? 'Kullanıcı adı alınamadı'}</b> <span className={muted}>{fmtAgo(r.at)}</span>
                           <p className="whitespace-pre-wrap break-words">{r.text}</p>
                         </li>
                       ))}

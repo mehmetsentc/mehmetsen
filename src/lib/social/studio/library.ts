@@ -37,21 +37,33 @@ export interface NewsRef {
   url: string | null
 }
 
+/** Kart paylaşımı kaydı `card_<haberId>_<ek>` kimliğiyle tutulur (newsCardShare); başlık asıl haberden okunur. */
+export function baseNewsId(id: string): string {
+  const m = /^card_(.+)_[A-Za-z0-9]{1,12}$/.exec(id)
+  return m ? m[1]! : id
+}
+
 export async function newsRefs(ids: string[]): Promise<Map<string, NewsRef>> {
   const out = new Map<string, NewsRef>()
-  const uniq = [...new Set(ids.filter((x) => /^[A-Za-z0-9_-]{1,128}$/.test(x)))].slice(0, 200)
+  const valid = [...new Set(ids.filter((x) => /^[A-Za-z0-9_-]{1,128}$/.test(x)))].slice(0, 200)
+  const uniq = [...new Set(valid.map(baseNewsId))]
+  const found = new Map<string, NewsRef>()
   for (let i = 0; i < uniq.length; i += 100) {
     const snaps = await db().getAll(...uniq.slice(i, i + 100).map((id) => db().collection(Collections.NEWS).doc(id)))
     for (const s of snaps) {
       if (!s.exists) continue
       const d = s.data() as Record<string, unknown>
-      out.set(s.id, {
+      found.set(s.id, {
         newsId: s.id,
         title: typeof d.title === 'string' ? d.title.slice(0, 300) : null,
         imageUrl: extractImageUrl(d) ?? null,
         url: buildPublicArticleUrl(s.id, d),
       })
     }
+  }
+  for (const id of valid) {
+    const ref = found.get(baseNewsId(id))
+    if (ref) out.set(id, ref)
   }
   return out
 }
