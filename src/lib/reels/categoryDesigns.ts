@@ -10,6 +10,7 @@ export const CATEGORY_DESIGNS = [
   { id: 'gundem', name: 'Gündem', note: 'Lacivert zemin, başlığın yanında kırmızı çizgi', when: 'gündem ve genel haber', music: 'kurumsal' },
   { id: 'yerel', name: 'Yerel Haber', note: 'Kiremit rengi zemin, ev silüetleri, yer adı', when: 'il, ilçe, belediye ve mahalle haberi', music: 'akustik' },
   { id: 'asayis', name: 'Asayiş', note: 'Siyah zemin, sarı-siyah güvenlik şeridi', when: 'asayiş, adliye, operasyon, soruşturma', music: 'sakin' },
+  { id: 'kaza', name: 'Trafik Kazası', note: 'Açık gri zemin, reflektör üçgeni, kırmızı-beyaz viraj levhaları, fren izi; müziksiz', when: 'trafik kazası: araç çarpışması, devrilme, zincirleme kaza', music: 'none' },
   { id: 'siyaset', name: 'Siyaset', note: 'Mor zemin, meclis sıraları, serif başlık', when: 'siyaset, meclis, seçim', music: 'kurumsal' },
   { id: 'dunya', name: 'Dünya', note: 'Koyu turkuaz zemin, küre çizgileri', when: 'dış haber, diplomasi, savaş', music: 'kurumsal' },
   { id: 'ekonomi', name: 'Ekonomi · Borsa · Kripto', note: 'Koyu zemin, grafik çizgisi (yön haberden)', when: 'ekonomi, borsa, döviz, altın, kripto', music: 'kurumsal' },
@@ -27,10 +28,14 @@ export const CATEGORY_DESIGNS = [
   { id: 'kultur', name: 'Kültür & Sanat', note: 'Krem zemin, altın süsleme, serif başlık', when: 'sergi, kitap, müze, tiyatro, tarih', music: 'sakin' },
   { id: 'muzik', name: 'Müzik & Konser', note: 'Koyu mor zemin, renkli ses çubukları', when: 'müzik, konser, sanatçı, albüm', music: 'enerjik' },
   { id: 'sinema', name: 'Sinema & Dizi', note: 'Siyah zemin, film şeridi, klaket', when: 'film, dizi, televizyon', music: 'sakin' },
-  { id: 'yasam', name: 'Yaşam & Aile', note: 'Şeftali rengi dalgalar, kalp', when: 'yaşam, aile, moda, ev', music: 'akustik' },
+  { id: 'yasam', name: 'Yaşam', note: 'Şeftali rengi dalgalar, kalp', when: 'genel yaşam haberi, şehir ve gündelik hayat', music: 'akustik' },
+  { id: 'yasam_hikaye', name: 'Yaşam · İnsan Hikâyesi', note: 'Leylak zemin, iri tırnak işareti, serif başlık', when: 'bir kişinin hikâyesi: meslek, başarı, azim, ilginç yaşam', music: 'akustik' },
+  { id: 'yasam_ev', name: 'Yaşam · Ev & Pratik Bilgi', note: 'Nane yeşili zemin, iğneli not kâğıdı ve onay kutuları', when: 'evde pratik bilgi, öneri, temizlik, dekorasyon, tasarruf', music: 'akustik' },
+  { id: 'yasam_moda', name: 'Yaşam · Moda & Güzellik', note: 'Pudra pembesi zemin, askı çizimi, terzi mezurası', when: 'moda, güzellik, bakım, giyim', music: 'modern' },
+  { id: 'yasam_aile', name: 'Yaşam · Anne, Çocuk & Aile', note: 'Açık gök mavisi zemin, balonlar ve oyuncak bloklar', when: 'anne, bebek, çocuk, aile, evlilik (üzücü olay değil)', music: 'akustik' },
   { id: 'astroloji', name: 'Astroloji', note: 'Gece mavisi, burç simgesi (haberdeki burç)', when: 'burç yorumu, astroloji', music: 'sakin' },
   { id: 'gastronomi', name: 'Gastronomi', note: 'Krem zemin, kareli masa örtüsü', when: 'yemek, tarif, restoran', music: 'akustik' },
-  { id: 'otomobil', name: 'Otomobil & Trafik', note: 'Asfalt grisi, hız göstergesi, yol çizgisi', when: 'otomobil, trafik, akaryakıt, ulaşım', music: 'modern' },
+  { id: 'otomobil', name: 'Otomobil & Ulaşım', note: 'Asfalt grisi, hız göstergesi, yol çizgisi', when: 'otomobil, akaryakıt, ulaşım, yol durumu (kaza değil)', music: 'modern' },
   { id: 'meteoroloji', name: 'Meteoroloji', note: 'Mavi zemin, bulutlar; derece haberde varsa yazılır', when: 'hava durumu, yağış, fırtına', music: 'modern' },
   { id: 'deprem', name: 'Deprem', note: 'Koyu kahve zemin, sismik çizgi; büyüklük haberden', when: 'deprem', music: 'sakin' },
   { id: 'turizm', name: 'Turizm & Gezi', note: 'Kum rengi zemin, kartpostal ve mektup kenarı', when: 'turizm, gezi, tatil', music: 'akustik' },
@@ -77,7 +82,10 @@ const RULES: Array<[RegExp, CategoryDesignId]> = [
   [/^din|inanc|ozel-gun/, 'din'],
   [/etkinlik|festival/, 'etkinlik'],
   [/kultur|sanat|tiyatro|tarih|kitap|sergi|muze/, 'kultur'],
-  [/yasam|moda|anne|dekorasyon|iliski|aile/, 'yasam'],
+  [/moda/, 'yasam_moda'],
+  [/anne|iliski|aile/, 'yasam_aile'],
+  [/dekorasyon/, 'yasam_ev'],
+  [/yasam/, 'yasam'],
   [/^dunya|dis-haber/, 'dunya'],
 ]
 
@@ -100,8 +108,26 @@ function isFootball(news: DesignNews): boolean {
   return FOOTBALL.test(t) && !OTHER_SPORT.test(t)
 }
 
+/** Trafik kazası başlıktan: «kaza» sözcüğü (kazandı / Kazakistan değil) ya da araç + çarpma, devrilme. */
+const ACCIDENT = /\b(kaza|kazasi\w*|kazada\w*|kazaya|kazalar\w*)\b/
+const OTHER_ACCIDENT = /\b(is|ucak|helikopter|tekne|gemi|maden|av|ev|tren|teleferik|silah)-kaza/
+const VEHICLE = /\b(otomobil|arac|araba|motosiklet|motor|kamyon|tir|minibus|midibus|otobus|traktor|servis|taksi|tanker)/
+const CRASH = /\b(carpt|carpis|carpara|devril|takla|sarampol|savrul|ucuruma|yuvarlan)/
+export function isTrafficAccident(headline: string | null | undefined): boolean {
+  const h = fold(headline ?? '')
+  return (ACCIDENT.test(h) && !OTHER_ACCIDENT.test(h)) || (VEHICLE.test(h) && CRASH.test(h))
+}
+
+/** Genel yaşam haberinde başlığa göre özel tasarım (ilk eşleşen); hiçbiri değilse «yasam». */
+const LIFE_RULES: Array<[RegExp, CategoryDesignId]> = [
+  [/\b(moda|modasi|kiyafet|elbise|cilt|makyaj|guzellik|defile|sac-(bakim|model|renk))/, 'yasam_moda'],
+  [/\b(nasil|yollari|yontemi|puf-nokta|ipucu|ipuclari|oneriler|nelere-dikkat|ne-yapmali|temizli|evde|evini|tasarruf|pratik)/, 'yasam_ev'],
+  [/\b(yasindaki|usta|ustasi|yildir|yillik|hayal|basari|basardi|ilk-kadin|hikaye|azm|gonullu|meslegi|zanaat|on-yargi)/, 'yasam_hikaye'],
+  [/\b(anne|baba|bebek|cocuk|aile|ikiz|dugun|evlilik|evlen|torun)/, 'yasam_aile'],
+]
+
 /** Vefat, ağır asayiş gibi hassas haberde neşeli tasarım kullanılmaz (konfeti, yıldız, skor…). */
-const FESTIVE: ReadonlySet<CategoryDesignId> = new Set<CategoryDesignId>(['son_dakika', 'oyun', 'magazin', 'spor', 'futbol', 'muzik', 'sinema', 'yasam', 'astroloji', 'gastronomi', 'turizm', 'etkinlik', 'emlak', 'kariyer'])
+const FESTIVE: ReadonlySet<CategoryDesignId> = new Set<CategoryDesignId>(['son_dakika', 'oyun', 'magazin', 'spor', 'futbol', 'muzik', 'sinema', 'yasam', 'yasam_hikaye', 'yasam_ev', 'yasam_moda', 'yasam_aile', 'astroloji', 'gastronomi', 'turizm', 'etkinlik', 'emlak', 'kariyer'])
 
 export type DesignNews = { categoryId?: string | null; headline?: string | null; summary?: string | null; breaking?: boolean; sensitive?: boolean }
 
@@ -116,8 +142,12 @@ function pick(news: DesignNews): CategoryDesignId {
   const c = raw.replace(/^(yerel|kibris)-(?!haber)/, '')
   // deprem haberi her kategoride kendi tasarımıyla — yalnız haberin konusu depremse (başlıkta geçiyorsa)
   if (/deprem(?!\s*(konut|evler))|büyüklüğünde/u.test((news.headline ?? '').toLocaleLowerCase('tr-TR')) && !/spor|futbol|sinema|dizi/.test(c)) return 'deprem'
-  for (const [re, id] of RULES) if (re.test(c)) return id === 'spor' && !OTHER_SPORT.test(c) && isFootball(news) ? 'futbol' : id
+  if (isTrafficAccident(news.headline) && !/spor|futbol|sinema|dizi|oyun|formula|deprem/.test(c)) return 'kaza'
   const h = fold(news.headline ?? '')
+  for (const [re, id] of RULES) if (re.test(c)) {
+    if (id === 'spor' && !OTHER_SPORT.test(c) && isFootball(news)) return 'futbol'
+    return id === 'yasam' ? LIFE_RULES.find(([r]) => r.test(h))?.[1] ?? id : id
+  }
   for (const [re, id] of HEADLINE_RULES) if (re.test(h)) return id
   return /^(yerel|kibris)/.test(raw) ? 'yerel' : 'gundem'
 }

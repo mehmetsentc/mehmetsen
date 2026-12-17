@@ -1,7 +1,7 @@
 /**
  * NET BAKIŞ (17 Ara 2026) — sağlık haberleri için açık zeminli, sakin şablon.
  * Görsel bulanık başlar, yalnız ortadaki şerit nettir; sonra tamamı netleşir. Başlık soldan, kısa maddeler
- * sağdan girer ve altları çizilir; altta ortası daireli bant, sonda açık yeşil kapanış.
+ * sağdan girer ve altları çizilir; başlığın üstünde daireli yeşil etiket bandı (görsele karışarak biter), sonda açık yeşil kapanış.
  * Saf çizim. Maddeler yalnız haber metninde geçen sıralamadan ya da rakamlardan gelir (uydurma yok).
  */
 import { createCanvas, type Canvas, type SKRSContext2D } from '@napi-rs/canvas'
@@ -11,9 +11,12 @@ import { fitLines, up } from './newsStyles'
 import type { KalipFacts } from './kalipFacts'
 
 /** görselin yüksekliği (üstten) */
-export const NET_MEDIA_H = 870
+export const NET_MEDIA_H = 1330
 export const NET = { paper: '#F1F2F3', ink: '#1F2A30', band: '#15803D', mint: '#BCE3C4', line: '#22A559' } as const
-const BAND_Y = 1600
+const BAND_Y = 1600 // kapanışta bandın geldiği yer
+const LABEL_Y = 1282
+/** altyazının en alt taban çizgisi (uygulama arayüzünün üstünde) */
+const CAP_MAX_Y = 1772
 const BAND_H = 64
 const FULLW = REEL_W - 2 * SAFE.x
 const ease = (k: number) => 1 - (1 - k) ** 3
@@ -104,6 +107,30 @@ function band(ctx: SKRSContext2D, o: { y: number; h: number; cx: number; r: numb
   ctx.fillText(up(o.category), o.cx + o.r + 24, o.y + 2)
 }
 
+/** Başlığın üstündeki etiket: daire ve sağa doğru görsele karışan yeşil bant; kategori ve varsa yer. */
+function netLabel(ctx: SKRSContext2D, f: Pick<NetFrame, 't' | 'category' | 'place'>) {
+  const r = 50, cx = SAFE.x + r
+  const g = ctx.createLinearGradient(cx, 0, REEL_W, 0)
+  g.addColorStop(0, NET.band)
+  g.addColorStop(0.5, NET.band)
+  g.addColorStop(1, 'rgba(21,128,61,0)')
+  ctx.fillStyle = g
+  ctx.fillRect(cx, LABEL_Y - 29, REEL_W - cx, 58)
+  lens(ctx, cx, LABEL_Y, r, f.t)
+  ctx.textBaseline = 'middle'
+  ctx.textAlign = 'left'
+  ctx.fillStyle = '#FFFFFF'
+  const x = cx + r + 22
+  const w = oneLine(ctx, up(f.category), 34, 330)
+  ctx.fillText(up(f.category), x, LABEL_Y + 2)
+  const place = f.place?.trim()
+  if (!place) return
+  oneLine(ctx, up(place), 26, 250)
+  ctx.globalAlpha *= 0.85
+  ctx.fillText(up(place), x + w + 22, LABEL_Y + 2)
+  ctx.globalAlpha /= 0.85
+}
+
 let blurCv: { small: Canvas; tiny: Canvas; strip: Canvas } | null = null
 /** Görseli bulanıklaştırır; ortadaki şerit net kalır. k=1 tam bulanık, 0 net. */
 function focusBlur(ctx: SKRSContext2D, k: number) {
@@ -141,14 +168,14 @@ export type NetFrame = {
 /** Kareyi çizer; altyazının başlayacağı y'yi döndürür. */
 export function drawNet(ctx: SKRSContext2D, f: NetFrame): number {
   const { t } = f
-  const top = f.hasMedia ? NET_MEDIA_H : 560
+  const top = NET_MEDIA_H
   if (f.hasMedia) {
     focusBlur(ctx, 1 - span(t, 1.3, 2))
-    const g = ctx.createLinearGradient(0, top - 230, 0, top)
-    g.addColorStop(0, 'rgba(241,242,243,0)')
-    g.addColorStop(1, NET.paper)
+    // dolgu görsele azalarak karışır (keskin kenar yok)
+    const g = ctx.createLinearGradient(0, top - 400, 0, top)
+    for (const [k, a] of [[0, 0], [0.3, 0.1], [0.6, 0.48], [0.82, 0.85], [1, 1]] as const) g.addColorStop(k, `rgba(241,242,243,${a})`)
     ctx.fillStyle = g
-    ctx.fillRect(0, top - 230, REEL_W, 230)
+    ctx.fillRect(0, top - 400, REEL_W, 400)
     ctx.fillStyle = NET.paper
     ctx.fillRect(0, top, REEL_W, REEL_H - top)
   } else {
@@ -156,13 +183,16 @@ export function drawNet(ctx: SKRSContext2D, f: NetFrame): number {
     ctx.fillRect(0, 0, REEL_W, REEL_H)
   }
 
-  let y = top + 14
+  let y = top + 24
+  // fotoğraf yoksa yazılar yukarı alınır (üstte büyük boşluk kalmasın)
+  const lift = f.hasMedia ? 0 : 380
   ctx.save()
+  ctx.translate(0, -lift)
   ctx.globalAlpha *= f.out
   ctx.textBaseline = 'top'
   ctx.textAlign = 'left'
   // başlık: soldan satır satır
-  const { size, lines } = fitLines(ctx, f.headline, (s) => `${s}px ${FONT_MD}`, [64, 58, 52, 46], FULLW, 4)
+  const { size, lines } = fitLines(ctx, f.headline, (s) => `${s}px ${FONT_MD}`, [64, 58, 52, 46, 42], FULLW, 4)
   const lh = Math.round(size * 1.16)
   lines.forEach((l, i) => {
     const k = ease(span(t, 0.5 + i * 0.12, 1.1 + i * 0.12))
@@ -171,9 +201,11 @@ export function drawNet(ctx: SKRSContext2D, f: NetFrame): number {
     ctx.fillStyle = NET.ink
     ctx.fillText(l, SAFE.x - (1 - k) * REEL_W, y + i * lh)
   })
-  y += lines.length * lh + 22
+  y += lines.length * lh + 18
+  // altyazıya yer kalmayacak maddeler çizilmez (çağıran, dönen y'nin 44 altına yazar)
+  const items = f.items.slice(0, Math.max(0, Math.floor((CAP_MAX_Y - 44 - 20 - y) / 58)))
   // maddeler: sağdan, sonra altları çizilir
-  f.items.forEach((it, i) => {
+  items.forEach((it, i) => {
     const k = ease(span(t, 2.1 + i * 0.35, 2.7 + i * 0.35))
     if (k > 0) {
       ctx.font = `42px ${FONT_MD}`
@@ -187,12 +219,15 @@ export function drawNet(ctx: SKRSContext2D, f: NetFrame): number {
         ctx.fillRect(x, y + 50, w * u, 3)
       }
     }
-    y += 62
+    y += 58
   })
   ctx.restore()
 
-  band(ctx, { y: BAND_Y, h: BAND_H, cx: 430, r: 58, t, sign: f.sign, category: f.category, size: 34 })
-  return y + 24
+  ctx.save()
+  ctx.translate(0, -lift)
+  netLabel(ctx, f)
+  ctx.restore()
+  return y + 20 - lift
 }
 
 /** Kapanış: açık yeşil zemin, ortada bant ve daire, altında imzanın adresi. */

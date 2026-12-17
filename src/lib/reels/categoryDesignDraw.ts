@@ -105,11 +105,12 @@ const label = (x: X, e: Env, o: LabelOpts) => {
   const x0 = o.center ? o.x - w / 2 - pad : o.x
   if (o.pill) { const h = o.h ?? o.size + 22; rr(x, x0, o.y - h / 2, w + pad * 2, h, h / 2, o.pill) }
   text(x, f.s, x0 + pad, o.y + 1, `${f.size}px ${o.font}`, o.color, 'left', 'middle')
-  if (!e.loc || o.center) return
+  if (!e.loc || o.center) return w
   const a = x0 + w + pad * 2 + 22
   const room = (o.max ?? 560) - (w + pad * 2) - 22
   x.font = `26px ${XB}`
   if (x.measureText(e.loc).width <= room) text(x, e.loc, a, o.y + 1, `26px ${XB}`, o.locColor ?? '#ffffffcc', 'left', 'middle')
+  return w
 }
 
 type Design = {
@@ -181,6 +182,21 @@ const D: Record<Exclude<CategoryDesignId, 'saglik'>, Design> = {
   asayis: { bg: '#0E0F12', font: BL, ink: '#fff', acc: '#FFC400', size: 72, top: 1350, art: (x, e) => {
     melt(x, (y) => { y.translate(W / 2, 1190); y.rotate(-0.2); box(y, -700, -34, 1400, 68, '#FFC400'); for (let i = -9; i < 10; i++) poly(y, [[i * 150 - 30, -34], [i * 150 + 30, -34], [i * 150 - 10, 34], [i * 150 - 70, 34]], '#111') }, { h: [300, 900] })
     label(x, e, { x: TX, y: 1300, font: BL, size: 28, color: '#111', pill: '#FFC400', max: 800 })
+  } },
+  kaza: { bg: '#ECEEF1', font: BL, ink: '#15181D', acc: '#C4001A', size: 70, top: 1372, light: true, art: (x, e) => {
+    // viraj yön levhaları: kırmızı-beyaz, sola doğru görsele karışır
+    melt(x, (y) => {
+      y.translate(0, 1168); y.rotate(-0.05)
+      box(y, 200, 0, 1000, 92, '#fff')
+      for (let i = 0; i < 12; i++) { const a = 230 + i * 84; poly(y, [[a, 0], [a + 42, 0], [a + 80, 46], [a + 42, 92], [a, 92], [a + 38, 46]], '#D0021B') }
+    }, { h: [330, 820] })
+    // fren izi
+    melt(x, (y) => { for (const o of [0, 120]) { y.beginPath(); y.moveTo(640 + o, H + 20); y.bezierCurveTo(700 + o, 1760, 980 + o, 1640, 930 + o, 1380); y.strokeStyle = '#15181D'; y.lineWidth = 40; y.setLineDash([16, 9]); y.stroke() } }, { v: [1380, 1800], a: 0.13 })
+    // reflektör üçgeni
+    const tri = (k: number, c: string) => { x.beginPath(); x.moveTo(TX + 78, 1262 - 88 * k); x.lineTo(TX + 78 + 88 * k, 1262 + 62 * k); x.lineTo(TX + 78 - 88 * k, 1262 + 62 * k); x.closePath(); x.fillStyle = c; x.fill(); x.strokeStyle = c; x.lineJoin = 'round'; x.lineWidth = 18 * k; x.stroke() }
+    tri(1, '#fff'); tri(0.9, '#D0021B'); tri(0.5, '#fff')
+    rr(x, TX + 72, 1236, 12, 34, 6, '#15181D'); disc(x, TX + 78, 1282, 7, '#15181D')
+    label(x, e, { x: TX + 190, y: 1311, font: BL, size: 34, color: '#fff', pill: '#C4001A', locColor: '#15181D', max: 690 })
   } },
   siyaset: { bg: '#2A1A4A', font: SE, ink: '#fff', acc: '#D9B8FF', size: 68, top: 1380, art: (x, e) => {
     for (let r = 0; r < 4; r++) for (let i = 0; i <= 20 + r * 4; i++) { const q = Math.PI * (i / (20 + r * 4)); disc(x, 540 - Math.cos(q) * (330 + r * 62), 1310 - Math.sin(q) * (92 + r * 26), 11, (i + r) % 3 ? '#C4A3FF' : '#ffffff77') }
@@ -278,7 +294,7 @@ const D: Record<Exclude<CategoryDesignId, 'saglik'>, Design> = {
   futbol: { bg: '#0A5A2B', font: BL, ink: '#fff', acc: '#C6F432', size: 70, top: (e) => (scoreOf(e) ? 1440 : 1350), art: (x, e) => {
     melt(x, (y) => { for (let i = 0; i < 8; i += 2) box(y, i * 135 + 135, 1200, 135, H, '#128A44'); y.beginPath(); y.arc(540, 1235, 300, 0, 7); y.strokeStyle = '#fff9'; y.lineWidth = 7; y.stroke() }, { v: [1250, 1700], a: 0.6 })
     const s = scoreOf(e)
-    if (!s) return label(x, e, { x: TX, y: 1296, font: BL, size: 34, color: '#0A3A1C', pill: '#C6F432', max: 820 })
+    if (!s) return void label(x, e, { x: TX, y: 1296, font: BL, size: 34, color: '#0A3A1C', pill: '#C6F432', max: 820 })
     rr(x, 100, 1210, 880, 120, 60, '#07170DEE')
     const mid = `${s.a}-${s.b}`
     box(x, 455, 1210, 170, 120, '#C6F432')
@@ -323,6 +339,57 @@ const D: Record<Exclude<CategoryDesignId, 'saglik'>, Design> = {
     x.save(); x.translate(TX + 34, 1330); x.beginPath(); x.moveTo(0, 28); x.bezierCurveTo(-60, -14, -26, -50, 0, -20); x.bezierCurveTo(26, -50, 60, -14, 0, 28); x.fillStyle = '#D9534F'; x.fill(); x.restore()
     label(x, e, { x: TX + 84, y: 1327, font: XB, size: 44, color: '#D9534F', locColor: '#5A2A1C', lab: e.category.toLocaleLowerCase('tr-TR'), max: 740 })
   } },
+  yasam_hikaye: { bg: '#EAE3F7', font: CB, ink: '#33245C', acc: '#C8401B', size: 72, top: 1410, light: true, art: (x, e) => {
+    // defter sayfası: sağda ince dikey çizgiler, solda iri tırnak
+    melt(x, (y) => { for (let i = 0; i < 9; i++) line(y, [[W - 40 - i * 46, 1120], [W - 40 - i * 46, H]], '#B7A4E0', 3) }, { v: [1180, 1500], a: 0.4 })
+    for (const a of [TX + 46, TX + 168]) { disc(x, a, 1296, 48, '#E4572E'); x.beginPath(); x.moveTo(a - 48, 1298); x.bezierCurveTo(a - 52, 1226, a - 14, 1180, a + 40, 1168); x.lineTo(a + 46, 1192); x.bezierCurveTo(a + 10, 1206, a - 8, 1226, a - 6, 1256); x.closePath(); x.fillStyle = '#E4572E'; x.fill() }
+    const w = label(x, { ...e, loc: null }, { x: TX + 250, y: 1296, font: CB, size: 44, color: '#33245C', lab: e.category, max: 440 })
+    // fırça darbesi altı çizgi
+    x.beginPath(); x.moveTo(TX + 250, 1334); x.bezierCurveTo(TX + 320, 1322, TX + 250 + w * 0.6, 1342, TX + 250 + w, 1326); x.strokeStyle = '#E4572E'; x.lineWidth = 8; x.lineCap = 'round'; x.stroke()
+    if (e.loc) { const f = fitText(x, e.loc, XB, [28, 24], 260); text(x, f.s, TX + 250, 1372, `${f.size}px ${XB}`, '#6A58A0') }
+  } },
+  yasam_ev: { bg: '#D6F0E4', font: XB, ink: '#0F3D33', acc: '#B93C0A', size: 68, top: 1400, light: true, art: (x, e) => {
+    melt(x, (y) => { for (let r = 0; r < 17; r++) for (let i = 0; i < 24; i++) disc(y, 22 + i * 46, 1140 + r * 46, 4, '#5FB697') }, { v: [1250, 1600], a: 0.55 })
+    // iğneli not kâğıdı, onay kutuları
+    x.save(); x.translate(850, 1240); x.rotate(0.08)
+    x.shadowColor = '#0004'; x.shadowBlur = 22; x.shadowOffsetY = 8; box(x, -120, -130, 240, 250, '#FFF6C9'); x.shadowBlur = 0; x.shadowOffsetY = 0; x.shadowColor = 'transparent'
+    for (let i = 0; i < 3; i++) {
+      const b = -70 + i * 62
+      x.beginPath(); x.roundRect(-92, b, 40, 40, 8); x.strokeStyle = '#0F3D33'; x.lineWidth = 5; x.stroke()
+      if (i < 2) line(x, [[-84, b + 20], [-72, b + 32], [-44, b - 6]], '#E8590C', 9)
+      rr(x, -32, b + 14, [122, 92, 110][i]!, 12, 6, '#0F3D3355')
+    }
+    disc(x, 3, -123, 19, '#0003'); disc(x, 0, -128, 18, '#E8590C'); disc(x, -5, -133, 6, '#ffffffaa')
+    x.restore()
+    label(x, e, { x: TX, y: 1340, font: BL, size: 30, color: '#fff', pill: '#0F6B55', locColor: '#0F3D33', max: 560 })
+  } },
+  yasam_moda: { bg: '#F7CDD6', font: SE, ink: '#3A0D1E', acc: '#A80F3A', size: 74, top: 1410, center: true, light: true, art: (x, e) => {
+    // mezura: altta eriyen bant
+    melt(x, (y) => { y.translate(0, 1846); y.rotate(-0.03); box(y, -20, 0, W + 60, 62, '#FFF3C4'); for (let i = 0; i < 46; i++) box(y, i * 25, 0, 4, i % 4 ? 20 : 38, '#3A0D1E') }, { v: [1780, 1850], a: 0.6 })
+    // askı
+    x.save(); x.translate(540, 1205); x.strokeStyle = '#3A0D1E'; x.lineWidth = 10; x.lineCap = 'round'; x.lineJoin = 'round'
+    x.shadowColor = '#F7CDD6'; x.shadowBlur = 26
+    x.beginPath(); x.moveTo(-26, -70); x.bezierCurveTo(-26, -112, 30, -108, 28, -68); x.bezierCurveTo(26, -42, 0, -44, 0, -16); x.stroke()
+    x.beginPath(); x.moveTo(0, -16); x.lineTo(-190, 78); x.quadraticCurveTo(-206, 100, -176, 100); x.lineTo(176, 100); x.quadraticCurveTo(206, 100, 190, 78); x.closePath(); x.stroke()
+    x.restore()
+    label(x, e, { x: 540, y: 1365, font: XB, size: 32, color: '#A80F3A', center: true, max: 700 })
+  } },
+  yasam_aile: { bg: '#CBE7FB', font: BL, ink: '#14335C', acc: '#B81D57', size: 66, top: 1395, light: true, art: (x, e) => {
+    melt(x, (y) => { for (const [a, b, r] of [[60, 1860, 90], [190, 1880, 110], [350, 1890, 90], [760, 1890, 90], [900, 1870, 115], [1050, 1880, 100]] as const) disc(y, a, b, r, '#fff') }, { v: [1740, 1860], a: 0.7 })
+    // balonlar
+    for (const [a, b, c, s] of [[640, 1120, '#FF6B6B', 1], [735, 1070, '#FFC93C', 1.1], [560, 1195, '#4DABF7', 0.8]] as const) {
+      x.beginPath(); x.moveTo(a, b + 66 * s); x.quadraticCurveTo(a + 22, b + 130, 650, 1322); x.strokeStyle = '#14335C99'; x.lineWidth = 4; x.stroke()
+      x.beginPath(); x.ellipse(a, b, 48 * s, 60 * s, 0, 0, 7); x.fillStyle = c; x.fill()
+      poly(x, [[a - 9, b + 70 * s], [a + 9, b + 70 * s], [a, b + 56 * s]], c)
+      x.beginPath(); x.ellipse(a - 16 * s, b - 22 * s, 9 * s, 16 * s, 0.5, 0, 7); x.fillStyle = '#ffffff90'; x.fill()
+    }
+    // oyuncak bloklar
+    const block = (a: number, b: number, c: string, r: number, draw: Draw) => { x.save(); x.translate(a, b); x.rotate(r); rr(x, -48, -48, 96, 96, 14, c); rr(x, -36, -36, 72, 72, 8, '#ffffffd9'); draw(x); x.restore() }
+    block(782, 1300, '#4DABF7', 0, (y) => disc(y, 0, 0, 22, '#4DABF7'))
+    block(884, 1300, '#FF6B6B', 0, (y) => star(y, 0, 0, 30, '#FF6B6B'))
+    block(836, 1200, '#51B36A', -0.08, (y) => poly(y, [[0, -24], [26, 20], [-26, 20]], '#51B36A'))
+    label(x, e, { x: TX, y: 1340, font: BL, size: 34, color: '#B81D57', locColor: '#14335C', max: 480 })
+  } },
   astroloji: { bg: '#140F35', font: CB, ink: '#F8E7B8', acc: '#E9C46A', size: 70, top: 1410, center: true, art: (x, e) => {
     for (let i = 0; i < 26; i++) star(x, (i * 211) % W, 1060 + ((i * 97) % 800), 6 + (i % 9), '#E9C46A40')
     x.save(); x.translate(540, 1236)
@@ -353,7 +420,7 @@ const D: Record<Exclude<CategoryDesignId, 'saglik'>, Design> = {
     melt(x, (y) => { for (const [a, b, r] of [[40, 1250, 110], [190, 1210, 130], [370, 1250, 110], [540, 1225, 120], [720, 1250, 110], [900, 1215, 130], [1060, 1250, 110]] as const) disc(y, a, b, r, '#5FA8E6') }, { v: [1400, 1120], a: 0.45 })
     if (k === 'yagmur' || k === 'firtina') for (let i = 0; i < 44; i++) { const a = (i * 157) % W, b = 1420 + ((i * 83) % 480); line(x, [[a, b], [a - 8, b + 34]], '#ffffff2a', 5) }
     if (k === 'kar') for (let i = 0; i < 50; i++) disc(x, (i * 157) % W, 1150 + ((i * 83) % 740), 4 + (i % 5), '#ffffff50')
-    if (!e.facts.temp) return label(x, e, { x: TX, y: 1306, font: BL, size: 34, color: '#FFD24A', max: 820 })
+    if (!e.facts.temp) return void label(x, e, { x: TX, y: 1306, font: BL, size: 34, color: '#FFD24A', max: 820 })
     const f = fitText(x, e.facts.temp, BL, [150, 120, 96], 380)
     const w = text(x, f.s, TX, 1350, `${f.size}px ${BL}`, '#fff')
     const loc = e.loc ?? e.lab
@@ -366,7 +433,7 @@ const D: Record<Exclude<CategoryDesignId, 'saglik'>, Design> = {
     for (let i = 0; i <= 108; i++) { const q = Math.exp(-(((i - 78) / 12) ** 2)); p.push([i * 10, 1312 + (i % 2 ? 1 : -1) * (4 + q * 84)]) }
     const mag = e.facts.nums.find((n) => n.kind === 'mag')?.value
     melt(x, (y) => line(y, p, '#FF5A36', 6), { h: [280, 700] })
-    if (!mag) return label(x, e, { x: TX, y: 1314, font: BL, size: 38, color: '#3A0D08', pill: '#FFB020', max: 480 })
+    if (!mag) return void label(x, e, { x: TX, y: 1314, font: BL, size: 38, color: '#3A0D08', pill: '#FFB020', max: 480 })
     rr(x, TX, 1262, 180, 100, 20, '#FFB020')
     const f = fitText(x, mag, BL, [76, 64, 52], 160)
     text(x, f.s, TX + 90, 1314, `${f.size}px ${BL}`, '#3A0D08', 'center', 'middle')
@@ -472,7 +539,7 @@ function captionBox(ctx: SKRSContext2D, chunk: string, o: { x: number; y: number
 export function createCategoryDesign(id: CategoryDesignId, c: DesignContent, brand: DesignBrand = { sign: 'NaHaber', url: 'nahaber.com' }): DesignRenderer {
   if (id === 'saglik') return netDesign(c, brand)
   const d = D[id]
-  const env: Env = { ...c, lab: id === 'son_dakika' ? 'SON DAKİKA' : up(c.category), loc: c.place?.trim() ? up(c.place.trim()) : null }
+  const env: Env = { ...c, lab: id === 'son_dakika' ? 'SON DAKİKA' : id === 'kaza' ? 'TRAFİK KAZASI' : up(c.category), loc: c.place?.trim() ? up(c.place.trim()) : null }
   const top = typeof d.top === 'function' ? d.top(env) : d.top
   const tx = (typeof d.tx === 'function' ? d.tx(env) : d.tx) ?? TX
   const width = d.center ? 900 : W - tx - SAFE.right + 60

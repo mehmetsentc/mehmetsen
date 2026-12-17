@@ -337,7 +337,7 @@ export type DefaultTemplateChoice = {
  * KATEGORİ KURALI: kullanıcı şablon seçmediğinde. Öncelik: hassas → video → son dakika → malzeme yok → kategori tasarımı.
  *  - hassas (ölüm, ağır asayiş, afet, çocuk): Kategori Kartı, müziksiz, olay videosu yok
  *  - video varsa: Sosyal Haber (haberin kendi sesi + anlatım + kendi sesi)
- *  - son dakika ve siyaset müziksiz (müzik habere yorum katmasın)
+ *  - son dakika, siyaset ve trafik kazası müziksiz (müzik habere yorum katmasın)
  *  - görsel / video yok: Kategori Kartı (teknoloji görselsiz de çalışır)
  *  - diğerleri: haberin kategori tasarımı (designFor)
  */
@@ -347,8 +347,8 @@ export function defaultTemplateFor(s: { videos: number; photos: number; sensitiv
   if (s.videos > 0) return pick('sosyal_haber', 'off')
   const d = designFor(s)
   if (d === 'son_dakika') return pick('d_son_dakika', 'off')
-  if (s.photos < 1 && d !== 'teknoloji') return pick('kart', d === 'siyaset' ? 'off' : 'on')
-  return pick(`d_${d}`, d === 'siyaset' ? 'off' : 'on')
+  if (s.photos < 1 && d !== 'teknoloji') return pick('kart', d === 'siyaset' || d === 'kaza' ? 'off' : 'on')
+  return pick(`d_${d}`, d === 'siyaset' || d === 'kaza' ? 'off' : 'on')
 }
 
 /** Stüdyo / paylaşımda seçilebilen video tarzları («auto» = AI medya editörü seçer). */

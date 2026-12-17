@@ -2,20 +2,20 @@ import { describe, expect, it } from 'vitest'
 import { CATEGORY_DESIGNS, designFor } from './categoryDesigns'
 import { KALIP_DEFS } from './kalipCatalog'
 import { kalipFacts } from './kalipFacts'
-import { REEL_TEMPLATES, isReelTemplateId, resolveTemplateId, templateEffect } from './reelTemplates'
+import { REEL_TEMPLATES, defaultTemplateFor, isReelTemplateId, resolveTemplateId, templateEffect } from './reelTemplates'
 import { parseScore } from './scoreParse'
 
 /** 17 Ara 2026'da kaldırılan / sadeleşen eski şablon kimlikleri (kayıtlarda, kuyrukta ve bağlantılarda durabilir) */
 const ESKI = 'sosyal_haber montaj_cizgili montaj_konusan montaj_halka montaj_gonderi montaj_hizli montaj_bolunmus montaj_kaynak standart konum altyazili altyazili_orijinal akis vurgu gazete kutulu ajans cerceve bant skor magazin manset teknoloji kesif kartpostal rota sektor_panosu doluluk yatirim kalkis_panosu binis_karti turistik_tabela polaroid gezi_rehberi retro_afis dosya olay_yeri olay_akisi olay_haritasi operasyon mahkeme uyari kure canli_baglanti zirve neler_biliyoruz turkiye_etkisi kriz_masasi paparazzi dizi_tv sanatci konser sinema tiyatro mac_sonucu futbol_analiz spor_flas akis_muzikli vurgu_muzikli gazete_muzikli klasik sahadan orijinal daktilo sondakika spor analiz temiz temiz_orijinal orijinal_filigran'.split(' ')
 
 describe('KATEGORİ TASARIMLARI (17 Ara 2026)', () => {
-  it('45 şablon: her kategoriye bir tasarım, aynı görünümden iki tane yok', () => {
-    expect(REEL_TEMPLATES).toHaveLength(45)
-    expect(CATEGORY_DESIGNS).toHaveLength(30)
+  it('50 şablon: 35 tasarım, aynı görünümden iki tane yok', () => {
+    expect(REEL_TEMPLATES).toHaveLength(50)
+    expect(CATEGORY_DESIGNS).toHaveLength(35)
     const used = REEL_TEMPLATES.flatMap((t) => (t.design ? [t.design] : []))
-    expect(new Set(used).size).toBe(30)
+    expect(new Set(used).size).toBe(35)
     for (const d of CATEGORY_DESIGNS) expect(isReelTemplateId(`d_${d.id}`)).toBe(true)
-    expect(new Set(REEL_TEMPLATES.map((t) => t.label)).size).toBe(45)
+    expect(new Set(REEL_TEMPLATES.map((t) => t.label)).size).toBe(50)
     for (const t of REEL_TEMPLATES) expect(templateEffect(t.id)).not.toBe('polis-isigi')
   })
   it('kaldırılan her şablon yerine geçene yönlenir; bilinmeyen kimlik yönlenmez', () => {
@@ -40,6 +40,27 @@ describe('KATEGORİ TASARIMLARI (17 Ara 2026)', () => {
     expect(designFor({ categoryId: 'spor', headline: 'Teknik direktör kadroyu açıkladı', summary: 'Futbol takımı sahaya çıkıyor.' })).toBe('futbol')
     expect(designFor({ categoryId: 'spor', headline: 'Basketbolda milli takım 3-1 öne geçti' })).toBe('spor')
     expect(designFor({ categoryId: 'ekonomi', headline: 'Futbol kulüplerinin borcu açıklandı' })).toBe('ekonomi')
+  })
+  it('trafik kazası her kategoride kendi tasarımıyla, müziksiz; benzeyen sözcükler kaza sayılmaz', () => {
+    const k = (headline: string, categoryId = 'yerel-asayis') => designFor({ headline, categoryId })
+    for (const h of ["Bursa'da zincirleme trafik kazası: 5 yaralı", 'Otomobil ile kamyon çarpıştı', 'TIR devrildi, yol trafiğe kapandı', 'Motosiklet sarampole yuvarlandı', 'Kazada 3 kişi yaralandı']) expect(k(h), h).toBe('kaza')
+    expect(k('Virajda kaza: 2 yaralı', 'yerel-haber')).toBe('kaza')
+    for (const h of ['Kazakistan heyeti kente geldi', 'Esnaf davayı kazandı', 'İş kazasında işçi yaralandı', 'Çarpıcı rapor açıklandı', 'Otomobilden hırsızlık yapan kişi yakalandı']) expect(k(h), h).toBe('asayis')
+    expect(k('Yıldız futbolcu kaza geçirdi', 'spor')).not.toBe('kaza')
+    expect(defaultTemplateFor({ videos: 0, photos: 2, categoryId: 'asayis', headline: 'Otomobil ile kamyon çarpıştı' })).toMatchObject({ template: 'd_kaza', music: 'off' })
+    expect(defaultTemplateFor({ videos: 0, photos: 2, sensitive: true, categoryId: 'asayis', headline: 'Kazada 1 kişi öldü' }).template).toBe('kart')
+  })
+  it('yaşam haberi konusuna göre ayrılır', () => {
+    const y = (headline: string, categoryId = 'yasam') => designFor({ headline, categoryId })
+    expect(y('Erkek berberinde çalışan kadın usta, ön yargıları tıraşla kırıyor')).toBe('yasam_hikaye')
+    expect(y('Kışın evde nem dengesini korumanın yolları')).toBe('yasam_ev')
+    expect(y('Kışın öne çıkan kıyafet renkleri')).toBe('yasam_moda')
+    expect(y('İkiz bebekler ilk yaşlarını kutladı', 'yerel-yasam')).toBe('yasam_aile')
+    expect(y('Parkta hafta sonu kalabalığı')).toBe('yasam')
+    expect(y('Haber', 'moda')).toBe('yasam_moda')
+    expect(y('Haber', 'anne-cocuk')).toBe('yasam_aile')
+    expect(y('Haber', 'dekorasyon')).toBe('yasam_ev')
+    expect(designFor({ headline: 'İkiz bebekler', categoryId: 'yasam', sensitive: true })).toBe('gundem')
   })
   it('bilgi haberden doğru okunur: ondalık büyüklük ve skor', () => {
     expect(JSON.stringify(kalipFacts({ headline: 'Ege Denizi’nde 4.8 büyüklüğünde deprem', body: '', place: null }))).toContain('4.8')

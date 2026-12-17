@@ -11,7 +11,8 @@ describe('Net Bakış (sağlık şablonu)', () => {
     const n = kalipsForNews({ categoryId: 'saglik', headline: 'Yeni tedavi yöntemi hastalara umut oldu' })
     expect(n[0]).toMatchObject({ subMatch: true, def: { id: 'k_saglik_13' } })
     expect(kalipResolve(d, kalipFacts({ headline: 'Kısa', body: '' }), 0)).toBe('net')
-    expect(kalipArea('bant')!.h).toBeGreaterThan(kalipArea('net')!.h)
+    // görsel karenin en az üçte ikisini kaplar (17 Ara: dolgu çok yukarı çıkmıştı)
+    expect(kalipArea('net')!.h).toBeGreaterThanOrEqual(1280)
   })
   it('maddeler metindeki sıralamadan gelir', () => {
     expect(listedItems('En sık görülen sorunlar arasında miyop, astigmat, göz kuruluğu ve katarakt bulunuyor.')).toEqual(['Miyop', 'Astigmat', 'Göz kuruluğu'])
