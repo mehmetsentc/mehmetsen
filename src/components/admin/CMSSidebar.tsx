@@ -21,7 +21,7 @@ import { cn } from '@/lib/utils'
 import { useCmsAuth } from '@/hooks/useCmsAuth'
 import type { CmsPermission } from '@/types/cms'
 import { isMediaStudioEnabled, isStudioV2ShellEnabled } from '@/media-studio/featureFlag'
-import { STUDIO_CALENDAR_HREF, STUDIO_ROOT_LABEL, STUDIO_SAVED_REELS_HREF, STUDIO_SECTIONS, type StudioSectionId } from '@/media-studio/studioNav'
+import { STUDIO_CALENDAR_HREF, STUDIO_ROOT_LABEL, STUDIO_SECTIONS, type StudioSectionId } from '@/media-studio/studioNav'
 import { adminNewsService } from '@/services/adminNewsService'
 import { auth } from '@/lib/firebase/auth'
 import { getCachedStaffScope, scopeHasRight, subscribeStaffScope, type MyStaffScope } from '@/lib/cms/staffScopeClient'
@@ -127,9 +127,6 @@ interface NavGroup {
   admin?: boolean
 }
 
-/** Medya Stüdyosu kapalıysa Reels eski adresinde açılır (aynı «Kaydedilenler» sekmesi). */
-const SAVED_REELS_HREF = isMediaStudioEnabled() ? STUDIO_SAVED_REELS_HREF : '/admin/social/reels?mode=library'
-
 // ADMIN-UX-2: günlük iş (Masa, Yayın Odası, Medya Merkezi, Sosyal Medya) üstte ve açık;
 // son kullanıcının pek açmadığı yönetim sayfaları altta, varsayılan kapalı «Otomasyon» ve
 // «Ayarlar» gruplarında. Rotalar değişmez; yalnız menüdeki yerleri değişir.
@@ -151,8 +148,8 @@ const NAV_GROUPS: NavGroup[] = [
       { href: '/admin/approvals', label: 'Onay Bekleyenler', icon: Clock, requiredPermissions: ['news:read'], countKey: 'pending' },
       { href: '/admin/news?filter=draft', label: 'Taslaklar', icon: FileText, requiredPermissions: ['news:read'], countKey: 'draft' },
       { href: '/admin/planlananlar', label: 'Planlananlar', icon: Calendar, requiredPermissions: ['news:read'] },
-      // KAYDEDİLEN REELS (18 Ara 2026): hazırlanan / paylaşılan reels videolarına yayın odasından tek tık
-      { href: SAVED_REELS_HREF, label: 'Kaydedilen Reels', icon: Bookmark, requiredPermissions: ['social:view'], exact: true },
+      // KAYDEDİLEN REELS (18 Ara 2026): yayın odasından tek tık; CMS içinde açılır, stüdyoya geçmez
+      { href: '/admin/kaydedilen-reels', label: 'Kaydedilen Reels', icon: Bookmark, requiredPermissions: ['social:view'], exact: true },
       { href: '/admin/submissions', label: 'Okur Haberleri', icon: Inbox, requiredPermissions: ['news:read'] },
       { href: '/admin/inbox', label: 'Mail Kutusu', icon: Mail, requiredPermissions: ['news:read'], countKey: 'inbox' },
       { href: '/admin/events', label: 'Etkinlikler', icon: Calendar, requiredPermissions: ['news:read'] },
