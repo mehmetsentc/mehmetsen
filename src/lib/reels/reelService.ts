@@ -673,7 +673,7 @@ async function saveReelCover(newsId: string, src: ReelSource, style: ReelStyle, 
     const designCover = variant === 'kategori' && image
       ? await import('./reelCover').then((m) => m.renderDesignCover({
           design: as.design ?? designFor({ categoryId: src.categoryId ?? src.category, headline: src.headline, summary: src.summary, breaking: src.breaking, sensitive: sensitiveCover }),
-          headline: src.headline, summary: src.summary, category: src.category, place: src.place, image: image!, captions: as.captions, sourceText: src.sourceText, dateLabel: todayLabel(),
+          headline: src.headline, summary: src.summary, category: src.category, breaking: src.breaking, place: src.place, image: image!, captions: as.captions, sourceText: src.sourceText, dateLabel: todayLabel(),
         })).catch((e) => { console.warn('[reels] tasarım kapağı çizilemedi:', e instanceof Error ? e.message : e); return null })
       : null
     if (designCover) jpg = designCover

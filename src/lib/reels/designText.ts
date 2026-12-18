@@ -2,8 +2,9 @@
 import type { SKRSContext2D } from '@napi-rs/canvas'
 import type { KalipFacts } from './kalipFacts'
 import { FONT_XB as XB } from './reelTheme'
+export { designLabel } from './designLabel'
 
-export type DesignContent = { headline: string; summary?: string | null; category: string; place?: string | null; facts: KalipFacts; /** haber metni, satırları korunmuş (fikstür, puan durumu, skor listesi buradan okunur) */ source?: string | null; dateLabel?: string | null }
+export type DesignContent = { headline: string; summary?: string | null; category: string; /** haber «son dakika» işaretli mi (etikette «Son Dakika») */ breaking?: boolean | null; place?: string | null; facts: KalipFacts; /** haber metni, satırları korunmuş (fikstür, puan durumu, skor listesi buradan okunur) */ source?: string | null; dateLabel?: string | null }
 
 export type DesignFrame = { t: number; /** altyazı parçası ve görünürlüğü */ chunk?: string | null; chunkK?: number; /** karede görsel / video çizildi mi */ hasMedia: boolean; /** 1 = görünür, 0 = söndü */ out?: number }
 export type DesignRenderer = { draw(ctx: SKRSContext2D, f: DesignFrame): void; /** altyazının taban çizgisi */ captionY: number; /** görselin yüksekliği (üstten) */ mediaH: number; /** dikey fotoğrafta yüzler üstte kalsın */ faceTop: boolean; /** kendi kapanışı (yoksa ortak kapanış kartı) */ end?: (ctx: SKRSContext2D, et: number) => void }

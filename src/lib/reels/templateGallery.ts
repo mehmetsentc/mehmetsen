@@ -13,7 +13,7 @@ export type GalleryId = 'auto' | 'kart' | ReelTemplateId
  * Motor değişince yeniden üretin: scripts/reels-onizleme/uret.test.ts (ücretsiz, yerel) ve PREVIEW_REV'i artırın.
  */
 /** Önizlemeler yeniden üretilince artırılır: CDN dosyaları 1 yıl «immutable» saklıyor, aynı adla eski kare gelir. */
-const PREVIEW_REV = '20261218a'
+const PREVIEW_REV = '20261218b'
 export const templatePreviewUrl = (id: ReelTemplateId): string => `/reels/sablonlar/${id}.jpg?v=${PREVIEW_REV}`
 /** Üzerine gelince oynayan 6 sn'lik sessiz örnek (aynı render çıktısından, 288×512). */
 export const templateClipUrl = (id: ReelTemplateId): string => `/reels/sablonlar/${id}.mp4?v=${PREVIEW_REV}`
