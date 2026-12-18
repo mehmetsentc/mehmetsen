@@ -432,7 +432,7 @@ export async function planReel(src: ReelSource, opts: ReelBuildOptions = {}, one
     studioText && !scriptProblem(studioText, `${src.headline} ${src.summary} ${src.body ?? ''} ${studioText}`, NEWS_SCRIPT_MAX)
       ? { style: (await directReel({ title: src.headline, summary: src.summary, categoryId: src.categoryId, categoryLabel: src.category, breaking: src.breaking, postType: src.postType }, ruleFirst, null)).style, voiceText: studioText, source: 'studio' as const }
       : await directReel(
-          { title: src.headline, summary: src.summary, body: src.body ?? '', categoryId: src.categoryId, categoryLabel: src.category, breaking: src.breaking, postType: src.postType, toneHint: tone.script, structure: structureForNews(src.categoryId, toneId), history: src.history },
+          { title: src.headline, summary: src.summary, body: src.body ?? '', categoryId: src.categoryId, categoryLabel: src.category, breaking: src.breaking, postType: src.postType, place: src.place, toneHint: tone.script, structure: structureForNews(src.categoryId, toneId), history: src.history },
           ruleFirst,
           reelsEditorLlm(),
           { oneSentence },

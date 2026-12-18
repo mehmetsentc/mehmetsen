@@ -28,6 +28,8 @@ export type DirectorInput = {
   structure?: string
   /** OLAYIN GEÇMİŞİ: gelişme haberinde önceki haberlerimiz (`followUpHistoryBlock`) */
   history?: string
+  /** Haberin ili (ve varsa ilçesi): metinde yer geçmese de giriş «Aksaray'da …» diye kurulabilsin. */
+  place?: string | null
 }
 
 /**
@@ -134,6 +136,7 @@ export function scriptFlaws(script: string): string[] {
     if (GLUED.test(sent)) out.push(`glued:${sent}`)
     if (frontLoaded(sent)) out.push(`front:${sent}`)
     else if (i === 0 && placeHeavyLead(sent)) out.push(`placelead:${sent}`)
+    if (i === 0 && BARE_LEAD.test(sent)) out.push(`barelead:${sent}`)
     if (commaSplice(sent)) out.push(`splice:${sent}`)
     const alias = ALIAS_UNLINKED.exec(sent)
     if (alias) out.push(`alias:${alias[0]}`)
@@ -150,6 +153,12 @@ export function scriptFlaws(script: string): string[] {
   if (role) out.push(`role:${role}`)
   return [...new Set(out)]
 }
+
+/**
+ * OLAYI BİLİNEN SAYAN GİRİŞ (18 Ara 2026 canlı otopark yangını): «Yangın, Fatih Mahallesi'ndeki … otoparkta çıktı.»
+ * Dinleyen hangi yangından söz edildiğini bilmez; giriş nerede, ne oldu ve sonucu söyleyerek haberi sunmalı.
+ */
+const BARE_LEAD = /^(?:Yangın|Kaza|Olay|Patlama|Kavga|Saldırı|Deprem|Sel|Göçük|Soygun|Cinayet|Çökme|Arbede|Hırsızlık|Operasyon|Baskın)(?:,|\s+(?:dün|bugün|gece|sabah|akşam|öğle|saat)(?=[\s,]))/u
 
 /** Sıfat-fiil (…bulunan, …edilen, …tanınan): küçük harfli, «-an/-en» ile biten eylemden türemiş sözcük. */
 const NOT_PARTICIPLE = /^(?:zaman|başkan|uzman|insan|orman|liman|meydan|kaptan|hayvan|divan|erken|neden|beden|için|yalan|plan|tavan|ozan|kadın|ortaklık|sonradan|yeniden|birden|hemen|önceden|baştan|aslan)$/u
@@ -274,11 +283,20 @@ export function leadProblem(script: string, title: string): string | null {
   return null
 }
 /** Başlığın son sözcüğü yüklemse kökü («tutuklandı» → «tutuklan», «kaybetti» → «kaybet»); edilgen «-n» kalır («kazandı» «kaza» olmasın). */
+/** Tek başına anlam taşımayan, önceki sözcükle yüklem kuran fiiller («hale gel», «iflas et», «gözaltına al»). */
+const LIGHT_VERB = /^(?:gel|ol|et|ver|al|kal|yap|düş|çık)$/u
 export function headlineVerbStem(title: string): string | null {
-  const last = (title.trim().replace(/[.!?…"”»]+$/u, '').split(/\s+/).pop() ?? '').toLocaleLowerCase('tr-TR')
-  const m = /^(\p{L}{3,}?)(?:ıl|il|ul|ül)?(?:[dt][ıiuü])$/u.exec(last)
+  const words = title.trim().replace(/[.!?…"”»]+$/u, '').split(/\s+/)
+  const last = (words.pop() ?? '').toLocaleLowerCase('tr-TR')
+  const m = /^(\p{L}{2,}?)(?:ıl|il|ul|ül)?(?:[dt][ıiuü])$/u.exec(last)
   if (!m || /['’]/.test(last)) return null
-  return m[1]!.length >= 4 ? m[1]! : null
+  if (m[1]!.length >= 4) return m[1]!
+  if (!LIGHT_VERB.test(m[1]!)) return null
+  // HAFİF YÜKLEM (18 Ara 2026 canlı otopark yangını): «kullanılamaz hale geldi», «iflas etti», «gözaltına aldı».
+  // Son sözcük tek başına bir şey söylemez; önceki sözcükle birlikte aranır («hale gel»).
+  const prev = (words.pop() ?? '').toLocaleLowerCase('tr-TR')
+  if (prev.length < 3 || !/^\p{L}+$/u.test(prev)) return null
+  return `${prev} ${m[1]}`
 }
 
 const LEAD_FIX =
@@ -301,6 +319,7 @@ function fixFor(code: string, target: { lo: number; hi: number }): string {
     case 'glued': return `şu cümlede iki cümle noktasız birleşmiş: "${v}" Ayır; ara başlığı okuma.`
     case 'front': return `şu cümlede özne çok geç geliyor: "${v}" Cümleye kişi ya da kurumla başla; ayrıntıyı (ceza, yaş, yer) ayrı cümleye al.`
     case 'placelead': return `ilk cümle uzun bir yer öbeğiyle açılıyor, kimden söz edildiği çok geç geliyor: "${v}" İlk cümleyi kısalt: önce kim ve ne oldu, yer kısaca ("İzmir'de 32 yaşındaki bir kişi tutuklandı."); ayrıntıyı (soruşturma, mahalle, düzenek) sonraki cümlelere al.`
+    case 'barelead': return `ilk cümle olayı dinleyici biliyormuş gibi açıyor: "${v}" Haberi ilk kez duyan birine sun: ilk cümle nerede (il), ne oldu ve sonucu söylesin ("Aksaray'da bir sitenin otoparkında çıkan yangında 20 araç kullanılamaz hale geldi."); sokak, saat ve nasıl başladığı sonraki cümlelere kalsın.`
     case 'splice': return `şu cümlede iki ayrı olay virgülle birleşmiş: "${v}" Her olayı ayrı cümlede, noktayla ver.`
     case 'alias': return `"${v}" yarım kalıyor: kişinin hangi adla tanındığı söylenmiyor. "Sahne adı X olan Y" ya da "X'in asıl adı Y" diye bağla, sonra kişiyi hep aynı adla an.`
     case 'event': return `"${v}" olayını iki ayrı cümlede anlatmışsın. Bir kez söyle; ikinci cümleyi çıkar ya da yeni bir bilgiyle değiştir.`
@@ -332,7 +351,7 @@ export function directorNoteText(code: string): string {
  */
 export const EAR_CORE_RULES =
   'TEMEL KURALLAR (öncelik sırasıyla; diğer bütün kurallardan önce gelir): ' +
-  '1) GİRİŞ = SON GELİŞME: ilk cümle başlıktaki sonucu söyler (başlık "tutuklandı" diyorsa giriş de tutuklamayı söyler; gözaltı, sevk gibi önceki adımlarla açma). ' +
+  '1) GİRİŞ = SON GELİŞME: ilk cümle başlıktaki sonucu söyler (başlık "tutuklandı" diyorsa giriş de tutuklamayı söyler; gözaltı, sevk gibi önceki adımlarla açma). Giriş haberi ilk kez duyan birine sunar: nerede (il), ne oldu, sonucu ("Aksaray\'da bir sitenin otoparkında çıkan yangında 20 araç kullanılamaz hale geldi."); "Yangın, …", "Olay, …" diye olayı bilinen sayarak açma. ' +
   '2) ÖZNE BAŞTA: cümleye kişi, kurum ya da olayla başla; özneden önce en çok 3 sözcük. "Hakkında kesinleşmiş 30 ay hapis cezası bulunan rapçi X" gibi uzun sıfat-fiil öbeğiyle açma; ayrıntıyı ayrı cümleye al. ' +
   '3) CÜMLEDE TEK BİLGİ: iki olayı virgülle bağlama ("gözaltına aldı, ... tutuklandı" yerine iki cümle). ' +
   '4) ZAMAN SIRASI: girişten sonra olayları oluş sırasıyla anlat; geriye dönüş en çok bir cümle. ' +
@@ -371,7 +390,7 @@ export function directorPrompt(i: DirectorInput, persona: ReelPersona, oneSenten
         ? '\nYanıtı yalnızca JSON ver: {"style":"haber|spor|magazin|analiz","script":"..."}'
         : '\nYanıtı yalnızca JSON ver: {"style":"haber|spor|magazin|analiz","facts":{"son_gelisme":"başlıktaki sonuç, tek cümle","kisiler":"her kişi: kullanılacak ad, varsa diğer adı, rolü, yaşı","sira":["olaylar oluş sırasıyla, her biri birkaç sözcük"]},"script":"..."}'),
     user:
-      `Bugün: ${formatTrDate(Date.now(), true)}\nKategori: ${i.categoryLabel}\nBaşlık: ${i.title}\nÖzet: ${i.summary.slice(0, 900)}` +
+      `Bugün: ${formatTrDate(Date.now(), true)}\nKategori: ${i.categoryLabel}${i.place?.trim() ? `\nHaberin yeri: ${i.place.trim()} (metinde yer yoksa girişte bunu kullan)` : ''}\nBaşlık: ${i.title}\nÖzet: ${i.summary.slice(0, 900)}` +
       (!oneSentence && i.body?.trim() ? `\nHaber metni: ${i.body.replace(/\s+/g, ' ').trim().slice(0, NEWS_BODY_MAX)}` : '') +
       (i.history?.trim() ? `\n\n${i.history.trim().slice(0, 1500)}` : ''),
   }

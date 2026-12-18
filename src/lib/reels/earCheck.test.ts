@@ -76,3 +76,34 @@ describe('kulak denetimi (18 Ara 2026, Ati242 videosu)', () => {
     expect(scriptFlaws(`İzmir'de bir kişi tutuklandı. ${lead}`).some((f) => f.startsWith('placelead:'))).toBe(false)
   })
 })
+
+describe('olayı bilinen sayan giriş (18 Ara canlı otopark yangını)', () => {
+  const TITLE = 'Bina otoparkında elektrikli araç yangını: 20 araç kullanılamaz hale geldi'
+  const BAD =
+    "Yangın, Fatih Mahallesi 4100'üncü Cadde'deki bir sitenin bodrum katındaki otoparkta çıktı. Yangında 20 araç kullanılamaz hale geldi. " +
+    'Site sakinlerinden birine ait elektrikli araç gece bilinmeyen bir nedenle yanmaya başladı. Patlama sesleri ve yoğun dumanla uyanan apartman sakinleri binayı tahliye etti.'
+  const GOOD =
+    "Aksaray'da bir sitenin otoparkında çıkan elektrikli araç yangınında 20 araç kullanılamaz hale geldi. Yangın, Fatih Mahallesi'ndeki sitenin bodrum katında çıktı. " +
+    'Site sakinlerinden birine ait elektrikli araç gece yanmaya başladı. Patlama sesleriyle uyanan sakinler binayı tahliye etti.'
+
+  it('hafif yüklemli başlıkta yüklem önceki sözcükle aranır', () => {
+    expect(headlineVerbStem(TITLE)).toBe('hale gel')
+    expect(headlineVerbStem('Şirket iflas etti')).toBe('iflas et')
+    expect(headlineVerbStem('Polis 3 şüpheliyi gözaltına aldı')).toBe('gözaltına al')
+    expect(headlineVerbStem("İstanbul'da 3 kişi öldü")).toBeNull()
+  })
+
+  it('giriş sonucu söylemiyorsa ve olayı bilinen sayıyorsa yakalanır', () => {
+    expect(leadProblem(BAD, TITLE)).toBe('lead_not_latest:hale gel')
+    expect(scriptFlaws(BAD).some((f) => f.startsWith('barelead:'))).toBe(true)
+    expect(leadProblem(GOOD, TITLE)).toBeNull()
+    expect(scriptFlaws(GOOD).some((f) => f.startsWith('barelead:'))).toBe(false)
+    expect(scriptFlaws('Kaza dün akşam saatlerinde meydana geldi. Sürücü yaralandı.').some((f) => f.startsWith('barelead:'))).toBe(true)
+  })
+
+  it('haberin yeri isteme yazılır', () => {
+    const p = directorPrompt({ title: TITLE, summary: 's', categoryId: 'yerel-asayis', categoryLabel: 'Yerel Asayiş', place: 'Aksaray' }, { id: 'x', name: 'Ece', title: 'Spiker', writingStyle: '' } as never, false)
+    expect(p.user).toContain('Haberin yeri: Aksaray')
+    expect(p.system).toContain('olayı bilinen sayarak açma')
+  })
+})
