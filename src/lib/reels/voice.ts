@@ -10,6 +10,7 @@ import { adjustGeminiUsd, estimateGeminiUsd, refundTtsChars, reserveGeminiUsd, r
 import { wavSeconds } from './audio'
 import { spokenTurkish } from './foreignLexicon'
 import { pronunciationPrompt, toPronunciationSsml } from './pronunciation'
+import { tuningAudioConfig, type VoiceTuning } from './voiceTuning'
 
 const TTS_ENDPOINT = 'https://texttospeech.googleapis.com/v1/text:synthesize'
 
@@ -25,7 +26,7 @@ export function reelVoiceConfig(): { voice: string; rate: number; ready: boolean
 export async function synthesizeReelVoice(
   text: string,
   signal?: AbortSignal,
-  choice?: { voice?: string | null; rate?: number | null; mood?: ProsodyMood | null },
+  choice?: { voice?: string | null; rate?: number | null; mood?: ProsodyMood | null; tuning?: VoiceTuning | null },
 ): Promise<Buffer> {
   const key = process.env.GOOGLE_TTS_API_KEY?.trim()
   if (!key) throw new Error('reels: GOOGLE_TTS_API_KEY is not set')
@@ -37,38 +38,53 @@ export async function synthesizeReelVoice(
   const input = (voice.startsWith('tr-') ? await spokenTurkish(text) : text).slice(0, 4800)
   // Free-tier guard: reserve the characters first (throws TtsQuotaError at the cap).
   // HABER TONLAMASI: giriş yükselir, kapanış iner (Standard/WaveNet; SSML karakterleri de sayılır)
-  const prosody = choice?.mood && supportsSsmlProsody(voice) ? newsProsodySsml(input, choice.mood) : null
+  const mood = choice?.tuning?.mood ?? choice?.mood
+  const prosody = mood && supportsSsmlProsody(voice) ? newsProsodySsml(input, mood) : null
   const reservation = await reserveTtsChars(prosody ?? input, voice)
   try {
-    return await callGoogleTts(key, input, voice, rate, signal, prosody)
+    return await callGoogleTts(key, input, voice, rate, signal, prosody, tuningAudioConfig(choice?.tuning, voice))
   } catch (err) {
     await refundTtsChars(reservation)
     throw err
   }
 }
 
-async function callGoogleTts(key: string, input: string, voice: string, rate: number, signal?: AbortSignal, prosody?: string | null): Promise<Buffer> {
+type AudioExtra = ReturnType<typeof tuningAudioConfig>
+
+async function callGoogleTts(key: string, input: string, voice: string, rate: number, signal?: AbortSignal, prosody?: string | null, extra: AudioExtra = {}): Promise<Buffer> {
+  if (!Object.keys(extra).length) return callGoogleTtsPlain(key, input, voice, rate, signal, prosody, extra)
+  try {
+    return await callGoogleTtsPlain(key, input, voice, rate, signal, prosody, extra)
+  } catch (err) {
+    // KATEGORİ SES AYARI: ses perde / düzey / profili kabul etmezse ayarsız bir kez daha (video sessiz kalmasın)
+    if (signal?.aborted || !/Google TTS 400/.test(err instanceof Error ? err.message : '')) throw err
+    console.warn('[reels] ses ayarı reddedildi, ayarsız:', err instanceof Error ? err.message.slice(0, 120) : err)
+    return callGoogleTtsPlain(key, input, voice, rate, signal, prosody, {})
+  }
+}
+
+async function callGoogleTtsPlain(key: string, input: string, voice: string, rate: number, signal: AbortSignal | undefined, prosody: string | null | undefined, extra: AudioExtra): Promise<Buffer> {
   // TELAFFUZ: «Batman» gibi yer adları SSML <phoneme> ile; ses SSML'i kabul etmezse düz metinle bir kez daha
   const ssml = prosody ?? toPronunciationSsml(input)
   if (ssml) {
     try {
-      return await requestGoogleTts(key, { ssml }, voice, rate, signal)
+      return await requestGoogleTts(key, { ssml }, voice, rate, signal, extra)
     } catch (err) {
       if (signal?.aborted) throw err
       console.warn('[reels] SSML telaffuz reddedildi, düz metin:', err instanceof Error ? err.message.slice(0, 120) : err)
     }
   }
-  return requestGoogleTts(key, { text: input }, voice, rate, signal)
+  return requestGoogleTts(key, { text: input }, voice, rate, signal, extra)
 }
 
-async function requestGoogleTts(key: string, payload: { text: string } | { ssml: string }, voice: string, rate: number, signal?: AbortSignal): Promise<Buffer> {
+async function requestGoogleTts(key: string, payload: { text: string } | { ssml: string }, voice: string, rate: number, signal?: AbortSignal, extra: AudioExtra = {}): Promise<Buffer> {
   const res = await fetch(`${TTS_ENDPOINT}?key=${encodeURIComponent(key)}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       input: payload,
       voice: { languageCode: /^[a-z]{2}-[A-Z]{2}-/.test(voice) ? voice.slice(0, 5) : 'tr-TR', name: voice },
-      audioConfig: { audioEncoding: 'LINEAR16', sampleRateHertz: 24000, speakingRate: rate },
+      audioConfig: { audioEncoding: 'LINEAR16', sampleRateHertz: 24000, speakingRate: rate, ...extra },
     }),
     signal,
   })
@@ -90,7 +106,7 @@ export type GeminiVoiceChoice = { style: string; voice: string; budgetUsd: numbe
 export async function synthesizeReelVoiceEx(
   text: string,
   signal: AbortSignal | undefined,
-  choice: { voice?: string | null; rate?: number | null; mood?: ProsodyMood | null; gemini?: GeminiVoiceChoice | null },
+  choice: { voice?: string | null; rate?: number | null; mood?: ProsodyMood | null; tuning?: VoiceTuning | null; gemini?: GeminiVoiceChoice | null },
 ): Promise<{ wav: Buffer; engine: 'gemini' | 'google'; note?: string }> {
   const key = process.env.GOOGLE_TTS_API_KEY?.trim()
   if (choice.gemini && key) {

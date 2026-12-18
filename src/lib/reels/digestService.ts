@@ -104,6 +104,7 @@ export async function buildDigest(o: DigestOptions): Promise<DigestRecord> {
         voice: single ? p.voice : plan.voice,
         rate: 1.0,
         mood: plan.mood ?? 'lively',
+        tuning: single ? null : plan.tuning,
         gemini: settings.geminiEnabled && p.useGemini ? { style: p.geminiStyle, voice: p.geminiVoice, budgetUsd: settings.geminiMonthlyUsd ?? 10 } : null,
       })
       const { media, tmp } = await resolveReelMedia(src, `${ids[i]}-d`)

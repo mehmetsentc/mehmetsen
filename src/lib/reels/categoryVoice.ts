@@ -14,6 +14,7 @@
  */
 import { DEFAULT_CATEGORIES } from '@/constants/config'
 import { isValidVoiceName } from './voiceRules'
+import type { VoiceTuning } from './voiceTuning'
 
 const IDS = new Set(DEFAULT_CATEGORIES.map((c) => c.id))
 const PARENT = new Map(DEFAULT_CATEGORIES.map((c) => [c.id, c.parentId ?? null]))
@@ -50,5 +51,12 @@ export function fixedCategoryVoice(categoryId: string | null | undefined, map: R
     const v = map[id]
     if (isValidVoiceName(v)) return { voice: v, from: id }
   }
+  return null
+}
+
+/** Kategorinin ses ayarı (hız, ton, düzey…); yoksa sesle aynı zincirde üst kategorininki. */
+export function categoryVoiceTuning(categoryId: string | null | undefined, map: Record<string, VoiceTuning> | null | undefined): VoiceTuning | null {
+  if (!map) return null
+  for (const id of categoryVoiceChain(categoryId)) if (map[id]) return map[id]!
   return null
 }

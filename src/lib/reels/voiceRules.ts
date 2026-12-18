@@ -1,5 +1,6 @@
 import { parseCityBranding, type CityBranding } from './cityBranding'
 import { parseVoiceToneOverrides, type VoiceToneOverrides } from './voiceTones'
+import { parseVoiceTuningMap, type VoiceTuning } from './voiceTuning'
 /**
  * REELS-2 — pure voice selection rules for the Reels studio (no I/O).
  * Precedence: per-reel choice > category voice > studio default > env > tr-TR-Standard-D.
@@ -16,6 +17,8 @@ export type ReelVoiceSettings = {
   rate: number | null
   /** categoryId → voice name */
   categoryVoices: Record<string, string>
+  /** categoryId → hız, ton, ses düzeyi, hoparlör profili, tonlama (voiceTuning.ts) */
+  categoryTuning?: Record<string, VoiceTuning>
   /** REELS-4 studio defaults */
   intro?: string | null
   outro?: string | null
@@ -75,6 +78,7 @@ export function parseVoiceSettings(raw: unknown): ReelVoiceSettings {
     defaultVoice: isValidVoiceName(r.defaultVoice) ? r.defaultVoice : null,
     rate: r.rate == null ? null : clampRate(r.rate),
     categoryVoices: cv,
+    categoryTuning: parseVoiceTuningMap(r.categoryTuning),
     intro: typeof r.intro === 'string' ? r.intro.slice(0, 16) : null,
     outro: typeof r.outro === 'string' ? r.outro.slice(0, 16) : null,
     music: typeof r.music === 'string' ? r.music.slice(0, 16) : null,

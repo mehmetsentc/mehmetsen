@@ -104,6 +104,7 @@ export type VoiceSettings = {
   defaultVoice: string | null
   rate: number | null
   categoryVoices: Record<string, string>
+  categoryTuning?: Record<string, import('@/lib/reels/voiceTuning').VoiceTuning>
   toneRates?: boolean
   categoryRecipes?: Record<string, { template?: string; effect?: string; music?: string; sticker?: string }>
   updatedAt?: number | null
