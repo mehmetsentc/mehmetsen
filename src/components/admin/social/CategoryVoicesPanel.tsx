@@ -13,6 +13,7 @@ import { Check, Loader2, Lock, Play, Save, Square } from 'lucide-react'
 import { getAdminCategoryGroups } from '@/constants/config'
 import { cn } from '@/lib/utils'
 import { autoVoiceForCategory, type VoiceToneOverrides } from '@/lib/reels/voiceTones'
+import type { VoiceTuning } from '@/lib/reels/voiceTuning'
 import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
 import { CategoryVoicesV2 } from '@/components/media-studio/views/ai/CategoryVoicesV2'
 import { GENDER_TEXT, reelsCall, TIER_TEXT, voiceLabel, type VoiceSettings, type VoicesResponse } from './reelsApi'
@@ -41,6 +42,10 @@ export function CategoryVoicesPanel({
   const { active: shell } = useStudioShell()
   const [saved, setSaved] = useState<Record<string, string>>(data.settings.categoryVoices ?? {})
   const [draft, setDraft] = useState<Record<string, string>>(data.settings.categoryVoices ?? {})
+  // SES AYARLARI (18 Ara 2026): kategori → hız, ton, düzey, hoparlör profili, tonlama
+  const [savedT, setSavedT] = useState<Record<string, VoiceTuning>>(data.settings.categoryTuning ?? {})
+  const [draftT, setDraftT] = useState<Record<string, VoiceTuning>>(data.settings.categoryTuning ?? {})
+  const [bulkTuning, setBulkTuning] = useState<VoiceTuning | null>(null)
   const [playing, setPlaying] = useState<string | null>(null)
   const [audioEl, setAudioEl] = useState<HTMLAudioElement | null>(null)
   const [saving, setSaving] = useState(false)
@@ -57,9 +62,9 @@ export function CategoryVoicesPanel({
     return [...m.entries()].sort((a, b) => TIER_ORDER.indexOf(a[0]) - TIER_ORDER.indexOf(b[0]))
   }, [data.voices])
   const changed = useMemo(() => {
-    const keys = new Set([...Object.keys(saved), ...Object.keys(draft)])
-    return [...keys].filter((k) => (saved[k] ?? '') !== (draft[k] ?? '')).length
-  }, [saved, draft])
+    const keys = new Set([...Object.keys(saved), ...Object.keys(draft), ...Object.keys(savedT), ...Object.keys(draftT)])
+    return [...keys].filter((k) => (saved[k] ?? '') !== (draft[k] ?? '') || JSON.stringify(savedT[k] ?? null) !== JSON.stringify(draftT[k] ?? null)).length
+  }, [saved, draft, savedT, draftT])
   const assigned = Object.keys(saved).length
 
   // hızlı ikinci tıklamada geç gelen ilk yanıt çalmasın
@@ -71,13 +76,13 @@ export function CategoryVoicesPanel({
     setPlaying(null)
   }
 
-  const listen = async (categoryId: string, voice: string) => {
+  const listen = async (categoryId: string, voice: string, tuning?: VoiceTuning | null) => {
     if (playing === categoryId) return stop()
     stop()
     setPlaying(categoryId)
     setMsg(null)
     const my = seq.current
-    const r = await reelsCall<{ audio: string }>('POST', '/api/admin/social/reels/preview', { voice, categoryId })
+    const r = await reelsCall<{ audio: string }>('POST', '/api/admin/social/reels/preview', { voice, categoryId: categoryId.startsWith('__') ? undefined : categoryId, ...(tuning ? { tuning } : {}) })
     onUsageChange()
     if (my !== seq.current) return
     if (!r.ok) {
@@ -110,12 +115,15 @@ export function CategoryVoicesPanel({
     setSaving(true)
     setMsg(null)
     // Yalnız kategori sesleri gönderilir; diğer ses ayarlarına dokunulmaz.
-    const r = await reelsCall<{ settings: VoiceSettings }>('POST', '/api/admin/social/reels/voices', { categoryVoices: draft })
+    const r = await reelsCall<{ settings: VoiceSettings }>('POST', '/api/admin/social/reels/voices', { categoryVoices: draft, categoryTuning: draftT })
     setSaving(false)
     if (r.ok) {
       const next = r.data.settings.categoryVoices ?? {}
       setSaved(next)
       setDraft(next)
+      const nextT = r.data.settings.categoryTuning ?? {}
+      setSavedT(nextT)
+      setDraftT(nextT)
       onSaved(r.data.settings)
       setMsg({ ok: true, text: `Kaydedildi · ${Object.keys(next).length} kategoride sabit ses` })
     } else setMsg({ ok: false, text: r.error })
@@ -124,20 +132,30 @@ export function CategoryVoicesPanel({
   const needle = q.trim().toLocaleLowerCase('tr-TR')
 
   /** ids kategorilerine bulkVoice'u uygular ('' = otomatiğe döndür). Yalnız taslağı değiştirir; «Kaydet» ile kalıcı olur. */
-  const applyBulk = (ids: string[], voice: string) => {
+  const applyBulk = (ids: string[], voice: string, tuning?: VoiceTuning | null) => {
     const next = { ...draft }
+    const nextT = { ...draftT }
     let n = 0
     for (const id of ids) {
-      if (onlyEmpty && voice && next[id]) continue
+      if (onlyEmpty && (voice || tuning) && next[id]) continue
+      let hit = false
       if (voice) {
-        if (next[id] !== voice) n++
+        if (next[id] !== voice) hit = true
         next[id] = voice
-      } else if (next[id]) {
+      } else if (tuning === undefined && next[id]) {
         delete next[id]
-        n++
+        hit = true
       }
+      // tuning: nesne = ayarları ver, null = ayarları sıfırla, undefined = ayarlara dokunma
+      if (tuning !== undefined) {
+        if (JSON.stringify(nextT[id] ?? null) !== JSON.stringify(tuning)) hit = true
+        if (tuning) nextT[id] = tuning
+        else delete nextT[id]
+      }
+      if (hit) n++
     }
     setDraft(next)
+    setDraftT(nextT)
     setMsg({ ok: true, text: n ? `${n} kategori taslakta değişti — kalıcı olması için «Kaydet»e basın` : 'Değişen kategori yok' })
   }
   const allIds = groups.flatMap((g) => g.categories.map((c) => c.id))
@@ -159,8 +177,9 @@ export function CategoryVoicesPanel({
   if (shell)
     return (
       <CategoryVoicesV2
-        {...{ quota, groups, voicesByTier, tierNote: TIER_NOTE, saved, draft, changed, assigned, playing, loaded: !!audioEl, listen, saving, msg, save, q, setQ, bulkVoice, setBulkVoice, onlyEmpty, setOnlyEmpty, allIds, applyBulk, fillRecommended, autoOf }}
+        {...{ quota, groups, voicesByTier, tierNote: TIER_NOTE, saved, draft, savedT, draftT, setDraftT: (d: Record<string, VoiceTuning>) => (setDraftT(d), setMsg(null)), bulkTuning, setBulkTuning, changed, assigned, playing, loaded: !!audioEl, listen, saving, msg, save, q, setQ, bulkVoice, setBulkVoice, onlyEmpty, setOnlyEmpty, allIds, applyBulk, fillRecommended, autoOf }}
         setDraft={(d) => (setDraft(d), setMsg(null))}
+        reset={() => (setDraft(saved), setDraftT(savedT), setMsg(null))}
       />
     )
 

@@ -2,6 +2,7 @@
  * POST /api/admin/social/reels/preview { voice, rate?, text?, categoryId? } → short WAV sample (base64).
  * categoryId verilirse örnek, o kategorinin haber videosunda okunacağı gibi okunur (aynı tonlama,
  * standart hız, kategoriye uygun örnek cümle) — editör ne duyuyorsa videoda o çıkar.
+ * tuning verilirse (hız, ton, düzey, hoparlör profili, tonlama) örnek o ayarla okunur: kaydetmeden dinlenir.
  * Counts against the same free-tier TTS character counter (≤200 characters per sample).
  */
 import { json, readJsonBody, requireAccountManager } from '@/lib/social/accounts/connect/routeHelpers'
@@ -9,6 +10,7 @@ import { synthesizeReelVoice } from '@/lib/reels/voice'
 import { clampRate, isValidVoiceName, previewText, STANDARD_SPEECH_RATE } from '@/lib/reels/voiceRules'
 import { categorySampleText } from '@/lib/reels/categorySample'
 import { resolveVoiceTone, toneForNews } from '@/lib/reels/voiceTones'
+import { parseVoiceTuning } from '@/lib/reels/voiceTuning'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -22,11 +24,13 @@ export async function POST(request: Request) {
   const categoryId = typeof body.categoryId === 'string' && /^[a-z0-9-]{2,40}$/.test(body.categoryId) ? body.categoryId : null
   const text = categoryId && !body.text ? categorySampleText(categoryId) : previewText(body.text)
   const mood = categoryId ? resolveVoiceTone(toneForNews({ categoryId, title: '' })).mood : null
+  const tuning = parseVoiceTuning(body.tuning)
   try {
     const wav = await synthesizeReelVoice(text, AbortSignal.timeout(20_000), {
       voice: body.voice,
-      rate: body.rate == null ? (categoryId ? STANDARD_SPEECH_RATE : null) : clampRate(body.rate),
+      rate: body.rate == null ? (tuning?.rate ?? (categoryId ? STANDARD_SPEECH_RATE : null)) : clampRate(body.rate),
       mood,
+      tuning,
     })
     return json({ audio: `data:audio/wav;base64,${wav.toString('base64')}`, chars: [...text].length })
   } catch (err) {

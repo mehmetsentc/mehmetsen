@@ -4,7 +4,8 @@ import { guardPartyTitles } from '@/services/newsroom/partyTitleGuard'
 import { isVideoEffectId, videoEffect } from '@/lib/edit/videoEffects'
 import { fillFromPreset } from './templatePresets'
 import { resolveVoiceTone, toneForNews, structureForNews, type VoiceToneId } from './voiceTones'
-import { fixedCategoryVoice } from './categoryVoice'
+import { categoryVoiceTuning, fixedCategoryVoice } from './categoryVoice'
+import type { VoiceTuning } from './voiceTuning'
 import { isReelLang, LANG_VOICE, translateReelTexts } from './reelTranslate'
 import { speechRateFor } from './voiceRules'
 import type { ProsodyMood } from './newsProsody'
@@ -346,6 +347,8 @@ export type ReelPlan = {
   rate: number
   /** haber tonlaması (giriş yükselir / sakin) */
   mood?: ProsodyMood
+  /** Kategori ses ayarı: ton, düzey, hoparlör profili (hız `rate`'e işlenmiştir) */
+  tuning?: VoiceTuning | null
   /** Sunucu karakter (onaylı, zemini ayıklanmış görsel) */
   presenterCharacter?: { id: string; name: string; cutoutUrl: string } | null
   gemini: { style: string; voice: string; budgetUsd: number } | null
@@ -423,6 +426,7 @@ export async function planReel(src: ReelSource, opts: ReelBuildOptions = {}, one
   const tone = resolveVoiceTone(toneId, settings.voiceTones)
   const presenterChar = await resolvePresenterCharacter(opts.presenterCharacterId, settings.presenterCharacterId)
   const fixedVoice = fixedCategoryVoice(src.categoryId, settings.categoryVoices)
+  const tuning = categoryVoiceTuning(src.categoryId, settings.categoryTuning)
   const studioText = str(opts.voiceText).replace(/\s+/g, ' ')
   const dir =
     studioText && !scriptProblem(studioText, `${src.headline} ${src.summary} ${src.body ?? ''} ${studioText}`, NEWS_SCRIPT_MAX)
@@ -478,10 +482,12 @@ export async function planReel(src: ReelSource, opts: ReelBuildOptions = {}, one
           : opts.personaId || branded.source.voice !== 'style'
             ? persona.voice
             : tone.voice,
-    mood: tone.mood,
+    mood: tuning?.mood ?? tone.mood,
+    tuning,
     // HIZ (8 Ara 2026): stüdyoda seçilen hız > Ayarlar › Sunucular'daki varsayılan hız > 1,0;
     // «tarza göre hafif ayarla» açıksa tarzın çarpanı yarı etkiyle (0,92–1,10)
-    rate: speechRateFor({ studio: opts.rate, settingsRate: settings.rate, toneFactor: tone.rateFactor, toneRates: settings.toneRates }),
+    // KATEGORİ SES AYARI (18 Ara 2026): stüdyoda seçilen hız > kategorinin hızı > varsayılan hız
+    rate: speechRateFor({ studio: opts.rate ?? tuning?.rate, settingsRate: settings.rate, toneFactor: tone.rateFactor, toneRates: settings.toneRates }),
     // atanmış kategori sesi varsa o ses konuşur (Gemini devreye girmez)
     gemini: !opts.localOut && !fixedVoice && !isValidVoiceName(opts.voice) && settings.geminiEnabled && persona.useGemini && persona.geminiStyle
       ? { style: tone.prompt, voice: persona.geminiVoice, budgetUsd: settings.geminiMonthlyUsd ?? 10 }
@@ -632,7 +638,7 @@ async function trimLocalVideo(input: string, trim: VideoTrim, tag: string): Prom
 
 function optionsHash(p: ReelPlan): string {
   return createHash('sha1')
-    .update(JSON.stringify([p.voiceText, p.voice, p.rate, p.mood ?? '', p.presenterCharacter?.cutoutUrl ?? '', p.persona.id, p.persona.showCard, p.intro, p.outro, p.music, p.style, !!p.gemini, ...(p.accent ? [p.accent, p.persona.name] : [])]))
+    .update(JSON.stringify([p.voiceText, p.voice, p.rate, p.mood ?? '', p.presenterCharacter?.cutoutUrl ?? '', p.persona.id, p.persona.showCard, p.intro, p.outro, p.music, p.style, !!p.gemini, ...(p.accent ? [p.accent, p.persona.name] : []), ...(p.tuning && (p.tuning.pitch || p.tuning.volume || p.tuning.profile) ? [{ t: [p.tuning.pitch ?? 0, p.tuning.volume ?? 0, p.tuning.profile ?? ''] }] : [])]))
     .digest('hex')
     .slice(0, 16)
 }
@@ -1121,7 +1127,7 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
   const spoken = withVoice && opts.localOut && opts.localVoice
     ? { wav: await opts.localVoice(plan.voiceText), engine: undefined, note: '' }
     : withVoice
-    ? await synthesizeReelVoiceEx(plan.voiceText, AbortSignal.timeout(40_000), { voice: plan.voice, rate: plan.rate, mood: plan.mood ?? 'lively', gemini: plan.gemini })
+    ? await synthesizeReelVoiceEx(plan.voiceText, AbortSignal.timeout(40_000), { voice: plan.voice, rate: plan.rate, mood: plan.mood ?? 'lively', tuning: plan.tuning, gemini: plan.gemini })
     : { wav: null, engine: undefined, note: '' }
   const sceneTmps: string[] = []
   jobStep('medya')
