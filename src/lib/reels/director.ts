@@ -132,9 +132,72 @@ export function scriptFlaws(script: string): string[] {
     if (i > 0 && ss.slice(0, i).some((p) => sameInfo(sent, p))) out.push(`repeat:${sent}`)
     if (sent.split(/\s+/).length > 28) out.push(`long:${sent}`)
     if (GLUED.test(sent)) out.push(`glued:${sent}`)
+    if (frontLoaded(sent)) out.push(`front:${sent}`)
+    if (commaSplice(sent)) out.push(`splice:${sent}`)
+    const alias = ALIAS_UNLINKED.exec(sent)
+    if (alias) out.push(`alias:${alias[0]}`)
   })
-  return out
+  // KULAK DENETİMİ (18 Ara 2026, Ati242): aynı olay iki cümlede, aynı rol sözcüğü üç kez
+  const seen = new Map<string, number>()
+  ss.forEach((sent, i) => {
+    for (const [name, re] of EVENTS) if (re.test(sent.toLocaleLowerCase('tr-TR'))) {
+      if (seen.has(name) && seen.get(name) !== i) out.push(`event:${name}`)
+      else seen.set(name, i)
+    }
+  })
+  const role = overusedRole(script)
+  if (role) out.push(`role:${role}`)
+  return [...new Set(out)]
 }
+
+/** Sıfat-fiil (…bulunan, …edilen, …tanınan): küçük harfli, «-an/-en» ile biten eylemden türemiş sözcük. */
+const NOT_PARTICIPLE = /^(?:zaman|başkan|uzman|insan|orman|liman|meydan|kaptan|hayvan|divan|erken|neden|beden|için|yalan|plan|tavan|ozan|kadın|ortaklık|sonradan|yeniden|birden|hemen|önceden|baştan|aslan)$/u
+const isParticipleWord = (w: string) => w.length >= 4 && /^\p{Ll}+$/u.test(w) && !NOT_PARTICIPLE.test(w) && /(?:[^dt][ae]n|eden|giden)$/u.test(w)
+/**
+ * Öznesi geç gelen cümle: «Hakkında kesinleşmiş 30 ay hapis cezası bulunan rapçi Ati242…».
+ * İlk virgülden önceki ilk sıfat-fiil cümlenin 6. sözcüğünden sonra geliyorsa dinleyen kimden
+ * söz edildiğini öğrenmeden ayrıntıyı aklında tutmak zorunda kalır.
+ */
+export function frontLoaded(sentence: string): boolean {
+  const clause = sentence.split(',')[0] ?? ''
+  const words = clause.split(/\s+/).map((w) => w.replace(/[^\p{L}\d'’]/gu, ''))
+  const at = words.findIndex(isParticipleWord)
+  return at >= 5
+}
+/**
+ * «Polis onu gözaltına aldı, adliyeye sevk edilen rapçi nöbetçi hakimlik tarafından tutuklandı.»: virgülle yapışmış
+ * iki uzun tam cümle; ikincisi sıfat-fiil öbeğiyle yeni bir özne kurar. Koşut yan cümle («185 vekil karşı oy kullandı,
+ * 20'si çekimser kaldı», «midyelere el konuldu, şüphelilere ceza kesildi») sayılmaz.
+ */
+export function commaSplice(sentence: string): boolean {
+  const parts = sentence.replace(/[.!?…]+$/u, '').split(/,\s+/)
+  if (parts.length < 2) return false
+  // ikinci parça kendi sıfat-fiil öbeğiyle yeni bir özne kuruyorsa («adliyeye sevk edilen rapçi…») yeni cümledir
+  const longClause = (x: string) => { const w = x.trim().split(/\s+/); return w.length >= 7 && w.slice(0, -1).some((y) => isParticipleWord(y.replace(/[^\p{L}]/gu, ''))) }
+  const finite = (x: string) => /(?:^|\s)\p{Ll}{2,}(?:[dt][ıiuü]|[dt][ıiuü]lar|[dt][ıiuü]ler|m[ıiuü]ş)$/u.test(x.trim())
+  return parts.slice(0, -1).some((p, i) => finite(p) && longClause(parts[i + 1]!)) && finite(parts[parts.length - 1]!)
+}
+/** «Sahne adıyla tanınan Atilla Serin»: hangi adla tanındığı söylenmeden kişiye geçen kalıp. */
+const ALIAS_UNLINKED = /(?:[Ss]ahne|[Tt]akma|[Kk]od)\s+ad(?:ıyla|ı ile)\s+(?:tanınan|bilinen)\s+(?:[\d\p{Ll}]+\s+){0,2}\p{Lu}\p{L}+/u
+/** Bir haberde bir kez anlatılması gereken olaylar. */
+const EVENTS: Array<[string, RegExp]> = [
+  ['gözaltı', /gözaltına (?:al|alın)/u],
+  ['tutuklama', /tutukla(?:n|d|m)/u],
+  ['adliyeye sevk', /adliyeye (?:sevk|götürül)/u],
+  ['serbest bırakılma', /serbest bırak/u],
+  ['ölüm', /hayatını kaybet/u],
+]
+/** Aynı rol sözcüğü (rapçi, sürücü, şüpheli…) üç ayrı cümlede: kişi bir kez tanıtılır, sonra adıyla anılır. */
+function overusedRole(script: string): string | null {
+  const count = new Map<string, number>()
+  for (const sent of sentencesOf(script)) {
+    const words = new Set(sent.toLocaleLowerCase('tr-TR').split(/[^\p{L}]+/u).filter((w) => ROLE.test(w)).map((w) => w.replace(/(?:nin|nın|nun|nün|ye|ya|yi|yı|yu|yü|de|da|den|dan|ler|lar|leri|ları)$/u, '')))
+    for (const w of words) count.set(w, (count.get(w) ?? 0) + 1)
+  }
+  for (const [w, n] of count) if (n >= 3) return w
+  return null
+}
+const ROLE = /^(?:rapçi|şarkıcı|oyuncu|sanatçı|sürücü|şüpheli|zanlı|futbolcu|yolcu|öğrenci|hükümlü|tutuklu|kadın|adam|genç|çocuk)\p{L}*$/u
 /** «Araçlara el konuldu Yasa dışı yollarla…»: bitmiş yüklemden sonra noktasız yeni cümle. */
 const GLUED = /\p{Ll}(?:[ıiuü]ld[ıiuü]|[ıiuü]nd[ıiuü]|[ae]c[ae][kğ]|[ıiuü]yor) \p{Lu}\p{Ll}+ \p{Ll}/u
 
@@ -184,7 +247,22 @@ export function leadProblem(script: string, title: string): string | null {
   const a = hit(first)
   const b = hit(second)
   if (a <= 1 && b >= a + 2) return 'lead_off_topic'
+  // GİRİŞ = BAŞLIĞIN SONUCU (18 Ara 2026, Ati242): başlık «tutuklandı» derken giriş «gözaltına alındı» diyordu.
+  // Başlığın yüklemi girişte yoksa ama sonraki bir cümlede geçiyorsa giriş eski adımı anlatıyor demektir.
+  const verb = headlineVerbStem(title)
+  if (verb) {
+    const has = (x: string) => x.toLocaleLowerCase('tr-TR').includes(verb)
+    const rest = sentencesOf(script).slice(1)
+    if (!has(first) && rest.some(has)) return `lead_not_latest:${verb}`
+  }
   return null
+}
+/** Başlığın son sözcüğü yüklemse kökü («tutuklandı» → «tutuklan», «kaybetti» → «kaybet»); edilgen «-n» kalır («kazandı» «kaza» olmasın). */
+export function headlineVerbStem(title: string): string | null {
+  const last = (title.trim().replace(/[.!?…"”»]+$/u, '').split(/\s+/).pop() ?? '').toLocaleLowerCase('tr-TR')
+  const m = /^(\p{L}{3,}?)(?:ıl|il|ul|ül)?(?:[dt][ıiuü])$/u.exec(last)
+  if (!m || /['’]/.test(last)) return null
+  return m[1]!.length >= 4 ? m[1]! : null
 }
 
 const LEAD_FIX =
@@ -205,6 +283,12 @@ function fixFor(code: string, target: { lo: number; hi: number }): string {
     case 'repeat': return `şu cümle daha önce söylediğin bilgiyi yineliyor: "${v}" Çıkar ya da haberdeki yeni bir bilgiyle değiştir.`
     case 'long': return `şu cümle kulakla izlenemeyecek kadar uzun: "${v}" İki cümleye böl.`
     case 'glued': return `şu cümlede iki cümle noktasız birleşmiş: "${v}" Ayır; ara başlığı okuma.`
+    case 'front': return `şu cümlede özne çok geç geliyor: "${v}" Cümleye kişi ya da kurumla başla; ayrıntıyı (ceza, yaş, yer) ayrı cümleye al.`
+    case 'splice': return `şu cümlede iki ayrı olay virgülle birleşmiş: "${v}" Her olayı ayrı cümlede, noktayla ver.`
+    case 'alias': return `"${v}" yarım kalıyor: kişinin hangi adla tanındığı söylenmiyor. "Sahne adı X olan Y" ya da "X'in asıl adı Y" diye bağla, sonra kişiyi hep aynı adla an.`
+    case 'event': return `"${v}" olayını iki ayrı cümlede anlatmışsın. Bir kez söyle; ikinci cümleyi çıkar ya da yeni bir bilgiyle değiştir.`
+    case 'role': return `"${v}" sözcüğünü üç kez kullanmışsın. Kişiyi bir kez tanıt, sonra hep aynı adıyla an.`
+    case 'lead_not_latest': return `başlık "${v}…" diyor ama ilk cümle bu sonucu değil, daha önceki bir adımı anlatıyor. İlk cümle başlıktaki son gelişmeyi söylesin; önceki adımlar sonra, zaman sırasıyla gelsin.`
     case 'bad_json': return 'yanıtın istenen JSON biçiminde değildi.'
     default: return LEAD_FIX
   }
@@ -224,11 +308,27 @@ export function directorNoteText(code: string): string {
   }
 }
 
+/**
+ * KULAK İÇİN TEMEL KURALLAR (18 Ara 2026, Ati242 raporu): 30'a yakın kuralın önüne konan, öncelik
+ * sırasıyla 6 kural. Model ayrıntı kurallarını uygularken yapıyı kuran bu kuralları atlıyordu.
+ * Kaynak: BBC News Styleguide, Mervin Block (RTNDA), AP Broadcast News Handbook, TV haberi ders notları.
+ */
+export const EAR_CORE_RULES =
+  'TEMEL KURALLAR (öncelik sırasıyla; diğer bütün kurallardan önce gelir): ' +
+  '1) GİRİŞ = SON GELİŞME: ilk cümle başlıktaki sonucu söyler (başlık "tutuklandı" diyorsa giriş de tutuklamayı söyler; gözaltı, sevk gibi önceki adımlarla açma). ' +
+  '2) ÖZNE BAŞTA: cümleye kişi, kurum ya da olayla başla; özneden önce en çok 3 sözcük. "Hakkında kesinleşmiş 30 ay hapis cezası bulunan rapçi X" gibi uzun sıfat-fiil öbeğiyle açma; ayrıntıyı ayrı cümleye al. ' +
+  '3) CÜMLEDE TEK BİLGİ: iki olayı virgülle bağlama ("gözaltına aldı, ... tutuklandı" yerine iki cümle). ' +
+  '4) ZAMAN SIRASI: girişten sonra olayları oluş sırasıyla anlat; geriye dönüş en çok bir cümle. ' +
+  '5) KİŞİ BİR KEZ TANITILIR: kişinin iki adı varsa (sahne adı, lakap, asıl ad) ikisini tek cümlede açıkça bağla ("Sahne adı Ati242 olan Atilla Serin" ya da "Rapçinin asıl adı Atilla Serin."); "sahne adıyla tanınan X" deme. Sonra kişiyi hep aynı kısa adla an; rol sözcüğünü (rapçi, sürücü, şüpheli) üst üste yineleme. ' +
+  '6) HER BİLGİ BİR KEZ: aynı olayı (gözaltı, tutuklama, ölüm) ve aynı sayıyı ikinci kez söyleme; son cümle yeni bir bilgi ya da son durum olsun. ' +
+  'YAZIM SIRASI: haber metninin cümlelerini sırayla kısaltma. Önce "facts" alanına olguları çıkar, sonra seslendirmeyi YALNIZ bu olgulardan, haber metnine bakmadan, kulak için baştan kur. '
+
 export function directorPrompt(i: DirectorInput, persona: ReelPersona, oneSentence: boolean): { system: string; user: string } {
   const target = scriptTarget(i)
   return {
     system:
       'Sen NaHaber\'in Reels editörüsün. Haber videosu için kısa bir Türkçe seslendirme metni yazarsın. ' +
+      (oneSentence ? '' : EAR_CORE_RULES) +
       'Kurallar: yalnızca verilen haberdeki bilgileri kullan, yeni bilgi/yorum/tahmin ekleme; iddiaları sahibine atfet; ' +
       'rakamları kaynakta yazıldığı gibi rakamla yaz (sesli okunuşa sistem çevirir); skorları "4-0" gibi yaz; emoji, etiket, link yok; ' +
       'KULAK İÇİN YAZ (ayrıntısı aşağıdaki SESLENDİRME YAZIMI bölümünde); ' +
@@ -250,7 +350,9 @@ export function directorPrompt(i: DirectorInput, persona: ReelPersona, oneSenten
       'SUNUM: kategoriye yakışan deneyimli bir sunucu gibi; ilk cümle dinleyeni yakalayan bir BİLGİ cümlesi (soru değil), sonra akıcı ve ritmik cümleler; son cümle haberi bağlayan net bir kapanış. ' +
       `Sunucu: ${persona.name} (${persona.title}). Yazım tarzı: ${persona.writingStyle}\n` +
       SPOKEN_SCRIPT_RULES +
-      '\nYanıtı yalnızca JSON ver: {"style":"haber|spor|magazin|analiz","script":"..."}',
+      (oneSentence
+        ? '\nYanıtı yalnızca JSON ver: {"style":"haber|spor|magazin|analiz","script":"..."}'
+        : '\nYanıtı yalnızca JSON ver: {"style":"haber|spor|magazin|analiz","facts":{"son_gelisme":"başlıktaki sonuç, tek cümle","kisiler":"her kişi: kullanılacak ad, varsa diğer adı, rolü, yaşı","sira":["olaylar oluş sırasıyla, her biri birkaç sözcük"]},"script":"..."}'),
     user:
       `Bugün: ${formatTrDate(Date.now(), true)}\nKategori: ${i.categoryLabel}\nBaşlık: ${i.title}\nÖzet: ${i.summary.slice(0, 900)}` +
       (!oneSentence && i.body?.trim() ? `\nHaber metni: ${i.body.replace(/\s+/g, ' ').trim().slice(0, NEWS_BODY_MAX)}` : '') +
