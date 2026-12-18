@@ -346,7 +346,7 @@ export async function renderScenes(
     // KATEGORİ TASARIMI (17 Ara 2026): montajsız sahne videoları haberin kategorisinin tasarımıyla çizilir
     const dsg = input.montaj || input.sceneLook === 'konum' ? null : createCategoryDesign(
       input.design ?? designFor({ categoryId: input.category, headline: input.headline, summary: input.summary, breaking: input.breaking, sensitive: input.sensitive }),
-      { headline: input.headline, summary: input.summary, category: input.category, place: input.place, facts: kalipFacts({ headline: input.headline, body: input.captions?.trim() || input.summary || '', place: input.place }), source: input.sourceText, dateLabel: input.dateLabel },
+      { headline: input.headline, summary: input.summary, category: input.category, breaking: !!input.breaking, place: input.place, facts: kalipFacts({ headline: input.headline, body: input.captions?.trim() || input.summary || '', place: input.place }), source: input.sourceText, dateLabel: input.dateLabel },
       designBrand(input.signature),
     )
     const areaFor = (_w: number, _h: number) => ({ top: 0, h: input.montaj === 'bolunmus' ? SPLIT_Y : dsg?.mediaH ?? MEDIA_H })

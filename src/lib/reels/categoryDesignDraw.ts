@@ -8,7 +8,7 @@ import { createCanvas, type Canvas, type SKRSContext2D } from '@napi-rs/canvas'
 import { FONT_ANTON as AN, FONT_BLACK as BL, FONT_CASLON_B as CB, FONT_MD as MD, FONT_SERIF as SE, FONT_XB as XB, SAFE, span, type VideoSignature } from './reelTheme'
 import { REEL_H as H, REEL_W as W, wrapLines } from './timeline'
 import { NET, NET_MEDIA_H, drawNet, drawNetEnd, netItems } from './netLayout'
-import { captionBox, dekOf, type DesignContent, type DesignRenderer } from './designText'
+import { captionBox, dekOf, designLabel, type DesignContent, type DesignRenderer } from './designText'
 import type { CategoryDesignId } from './categoryDesigns'
 import { createTopicDesign, TOPIC_FILLS } from './topicDesignDraw'
 import { isTopicId, TOPIC_FALLBACK, type TopicId } from './topicFacts'
@@ -204,7 +204,7 @@ const D: Record<Exclude<CategoryDesignId, 'saglik' | TopicId>, Design> = {
       for (const [b, c] of [[1560, 240], [1640, 420], [1720, 150], [1800, 330]] as const) { line(y, [[0, b], [c, b], [c + 70, b + 70], [c + 70, H]], '#7CF5FF', 3); line(y, [[W, b - 30], [W - c, b - 30], [W - c - 70, b + 40], [W - c - 70, H]], '#7CF5FF', 3) }
     }, { v: [1480, 1860], a: 0.2 })
   }, art: (x, e) => {
-    label(x, e, { x: TX, y: 1290, font: XB, size: 34, color: '#7CF5FF', lab: `< ${e.category.toLocaleLowerCase('tr-TR')} />`, max: 820 })
+    label(x, e, { x: TX, y: 1290, font: XB, size: 34, color: '#7CF5FF', lab: `< ${designLabel(e).toLocaleLowerCase('tr-TR')} />`, max: 820 })
   } },
 
   egitim: { bg: '#0C2A57', font: XB, ink: '#fff', acc: '#FFE36E', size: 68, top: 1380, tx: 170, hl: '#E31B23', art: (x, e) => {
@@ -230,7 +230,7 @@ const D: Record<Exclude<CategoryDesignId, 'saglik' | TopicId>, Design> = {
   magazin: { bg: '#A8062C', bg2: '#4A0A34', font: CB, ink: '#fff', acc: '#FFE3A3', size: 76, top: 1390, floor: (x) => {
     melt(x, (y) => { for (let i = 0; i < 12; i++) line(y, [[i * 130 - 200, H], [i * 130 + 260, 1440]], '#FFE3A3', i % 3 ? 2 : 6) }, { h: [300, 1080], a: 0.2 })
   }, art: (x, e) => {
-    label(x, e, { x: TX, y: 1328, font: CB, size: 50, color: '#FFE3A3', lab: e.category, max: 820 })
+    label(x, e, { x: TX, y: 1328, font: CB, size: 50, color: '#FFE3A3', lab: designLabel(e), max: 820 })
   } },
 
   spor: { bg: '#0B1F3F', font: AN, upper: true, ink: '#fff', acc: '#FF8088', size: 88, top: 1360, art: (x, e) => {
@@ -283,12 +283,12 @@ const D: Record<Exclude<CategoryDesignId, 'saglik' | TopicId>, Design> = {
       const w = (a: number, c: string, p: number) => { y.beginPath(); y.moveTo(0, a); y.bezierCurveTo(280, a - 120 + p, 560, a + 120 - p, W, a - 50); y.lineTo(W, H); y.lineTo(0, H); y.fillStyle = c; y.fill() }
       w(1130, '#E31B23', 0); w(1210, '#8E0F3A', 20); w(1290, '#0B2A55', 30)
     }, { v: [1050, 1480], a: 0.75 })
-    label(x, e, { x: TX, y: 1327, font: XB, size: 44, color: '#fff', lab: e.category.toLocaleLowerCase('tr-TR'), max: 820 })
+    label(x, e, { x: TX, y: 1327, font: XB, size: 44, color: '#fff', lab: designLabel(e).toLocaleLowerCase('tr-TR'), max: 820 })
   } },
   yasam_hikaye: { bg: '#141B4A', font: CB, ink: '#fff', acc: '#FF9AA2', size: 72, top: 1410, art: (x, e) => {
     // sağda ince dikey çizgiler
     melt(x, (y) => { for (let i = 0; i < 9; i++) line(y, [[W - 40 - i * 46, 1120], [W - 40 - i * 46, H]], '#7F8EE0', 3) }, { v: [1180, 1500], a: 0.4 })
-    const w = label(x, e, { x: TX, y: 1318, font: CB, size: 44, color: '#FFFFFF', lab: e.category, max: 820 })
+    const w = label(x, e, { x: TX, y: 1318, font: CB, size: 44, color: '#FFFFFF', lab: designLabel(e), max: 820 })
     // fırça darbesi altı çizgi
     x.beginPath(); x.moveTo(TX, 1356); x.bezierCurveTo(TX + 70, 1344, TX + w * 0.6, 1364, TX + w, 1348); x.strokeStyle = '#E31B23'; x.lineWidth = 8; x.lineCap = 'round'; x.stroke()
   } },
@@ -312,13 +312,13 @@ const D: Record<Exclude<CategoryDesignId, 'saglik' | TopicId>, Design> = {
   astroloji: { bg: '#140F35', font: CB, ink: '#F8E7B8', acc: '#E9C46A', size: 70, top: 1410, center: true, floor: (x) => {
     for (let i = 0; i < 60; i++) disc(x, (i * 211) % W, 1430 + ((i * 97) % 480), 2 + (i % 3), '#E9C46A55')
   }, art: (x, e) => {
-    label(x, e, { x: 540, y: 1358, font: CB, size: 38, color: '#E9C46A', lab: e.category, center: true, max: 700 })
+    label(x, e, { x: 540, y: 1358, font: CB, size: 38, color: '#E9C46A', lab: designLabel(e), center: true, max: 700 })
   } },
 
   gastronomi: { bg: '#A30F1E', bg2: '#5E0A1E', font: CB, ink: '#fff', acc: '#FFE3A3', size: 76, top: 1400, floor: (x) => {
     melt(x, (y) => { const s = 45; for (let r = 0; r < 7; r++) for (let i = 0; i < 24; i++) { y.globalAlpha = i % 2 && r % 2 ? 1 : i % 2 || r % 2 ? 0.5 : 0; box(y, i * s, 1605 + r * s, s, s, '#fff') } }, { v: [1700, 1980], a: 0.22 })
   }, art: (x, e) => {
-    label(x, e, { x: TX, y: 1357, font: CB, size: 42, color: '#FFE3A3', lab: e.category, max: 720 })
+    label(x, e, { x: TX, y: 1357, font: CB, size: 42, color: '#FFE3A3', lab: designLabel(e), max: 720 })
   } },
   otomobil: { bg: '#111827', font: BL, ink: '#fff', acc: '#FF7A1A', size: 72, top: 1380, art: (x, e) => {
     melt(x, (y) => { for (let i = 0; i < 6; i++) { const a = 1420 + i * 86, w = 16 + i * 9; poly(y, [[990 - w / 2, a], [990 + w / 2, a], [990 + w / 2 + 6, a + 50 + i * 5], [990 - w / 2 - 6, a + 50 + i * 5]], '#FFC400') } }, { v: [1400, 1800] })
@@ -409,11 +409,11 @@ function netDesign(c: DesignContent, brand: DesignBrand): DesignRenderer {
     captionY: 0, mediaH: NET_MEDIA_H, faceTop: true,
     draw(ctx, f) {
       const out = f.out ?? 1
-      const y = drawNet(ctx, { t: f.t, headline: c.headline, category: c.category, place: c.place, hasMedia: f.hasMedia, sign: brand.sign, items, out })
+      const y = drawNet(ctx, { t: f.t, headline: c.headline, category: designLabel(c), place: c.place, hasMedia: f.hasMedia, sign: brand.sign, items, out })
       const k = (f.chunkK ?? 1) * out
       if (f.chunk && k > 0) { ctx.save(); ctx.globalAlpha *= k; captionBox(ctx, f.chunk, { x: TX, y: y + 44, width: FW, ink: NET.ink, acc: NET.line, box: '#ffffff1f' }); ctx.restore() }
     },
-    end: (ctx, et) => drawNetEnd(ctx, et, { sign: brand.sign, category: c.category, url: brand.url }),
+    end: (ctx, et) => drawNetEnd(ctx, et, { sign: brand.sign, category: designLabel(c), url: brand.url }),
   }
 }
 
@@ -425,7 +425,7 @@ export function createCategoryDesign(id: CategoryDesignId, c: DesignContent, bra
   if (isTopicId(id)) return createTopicDesign(id, c) ?? createCategoryDesign(TOPIC_FALLBACK[id], c, brand)
   if (id === 'saglik') return netDesign(c, brand)
   const d = D[id]
-  const env: Env = { ...c, lab: id === 'son_dakika' ? 'SON DAKİKA' : id === 'kaza' ? 'TRAFİK KAZASI' : up(c.category), loc: c.place?.trim() ? up(c.place.trim()) : null }
+  const env: Env = { ...c, lab: up(designLabel(c)), loc: c.place?.trim() ? up(c.place.trim()) : null }
   const top = typeof d.top === 'function' ? d.top(env) : d.top
   const tx = (typeof d.tx === 'function' ? d.tx(env) : d.tx) ?? TX
   const width = d.center ? 900 : W - tx - SAFE.right + 60

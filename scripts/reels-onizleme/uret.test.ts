@@ -124,7 +124,7 @@ it('gerçek önizlemeler', async () => {
     if ((t.id as string) === 'orijinal_filigran') { const o = await renderOriginalOverlay({ input: video, text: s.headline }); await cut(t.id, o.path, o.seconds, 'out', 2.5); return }
     const vid = t.needsVideoAudio || /^video(_|5|10)/.test(t.audioMode)
     const input = {
-      headline: s.headline, summary: s.summary, category: s.category, place: s.place ?? null, dateLabel: '18 Aralık 2026',
+      headline: s.headline, summary: s.summary, category: s.category, breaking: ornekId === 'son_dakika' /* şablonun kendi kartı «Son Dakika» */, place: s.place ?? null, dateLabel: '18 Aralık 2026',
       voiceWav: templateHasVoice(t) ? await wav(t.id, s.captions) : null, style: 'haber', intro: 'none', outro: 'mini', music: t.music,
       captions: s.captions, layout: 'dinamik', accent: '#e31b23', audioMode: t.audioMode, textStyle: t.textStyle, design: ornekId ?? designFor({ categoryId: s.category.toLocaleLowerCase('tr'), headline: s.headline, summary: s.summary }), effect: null /* yayında şablon efekti kendiliğinden uygulanmaz */,
       media: vid ? { kind: 'video', path: video } : konuFoto ? { kind: 'image', data: konuFoto } : { kind: 'image', data: img[p], more: [img[q]] }, sourceText: konu?.metin ?? null,

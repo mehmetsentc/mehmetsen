@@ -5,6 +5,7 @@
  */
 import type { KalipFacts } from './kalipFacts'
 import { parseScore } from './scoreParse'
+import { designLabel } from './designLabel'
 
 export const TOPIC_IDS = [
   'vefat', 'sanatci_vefat', 'transfer', 'teknik_direktor', 'mac_analizi', 'mac_sonucu', 'haftanin_maclari', 'puan_durumu', 'toplu_sonuclar',
@@ -22,7 +23,7 @@ export type TopicContent = {
   stats?: Array<[string, number, number]>; teams?: [string, string]; rows?: TopicRow[]; heads?: string[]; meta?: string[]
   date?: [string, string]; big?: [string, string]; sign?: string
 }
-export type TopicInput = { headline: string; summary?: string | null; category: string; source?: string | null; dateLabel?: string | null; facts: KalipFacts }
+export type TopicInput = { headline: string; summary?: string | null; category: string; breaking?: boolean | null; source?: string | null; dateLabel?: string | null; facts: KalipFacts }
 
 const DAYS = 'Pazartesi|Salı|Çarşamba|Perşembe|Cumartesi|Cuma|Pazar'
 const MONTHS = 'Ocak|Şubat|Mart|Nisan|Mayıs|Haziran|Temmuz|Ağustos|Eylül|Ekim|Kasım|Aralık'
@@ -398,46 +399,48 @@ export function topicContent(id: TopicId, e: TopicInput): TopicContent | null {
   const headline = one(e.headline), summary = one(e.summary ?? '')
   const source = (e.source ?? '').trim() || e.facts.sentences.join('\n')
   const text = `${headline}.\n${summary}\n${source}`
-  const base = (label: string): TopicContent => ({ label, headline })
+  // ŞABLON ETİKETİ (18 Ara 2026): etiket her konu tasarımında haberin kategorisi (son dakika işaretliyse «Son Dakika»)
+  const lab = designLabel(e)
+  const base = (): TopicContent => ({ label: lab, headline })
   switch (id) {
     case 'vefat':
     case 'sanatci_vefat': {
       const o = obituaryOf(headline, summary)
       const years = o ? lifeYears(text, headline, o.name, e.dateLabel) : undefined
-      if (id === 'vefat') return { ...base('Vefat'), ...(years ? { years } : {}) }
+      if (id === 'vefat') return { ...base(), ...(years ? { years } : {}) }
       if (!o) return null
-      return { ...base(o.artist ? 'Sanat dünyasının kaybı' : 'Vefat'), name: o.name, ...(years ? { years } : {}), ...(o.artist ? { role: o.artist } : {}) }
+      return { ...base(), name: o.name, ...(years ? { years } : {}), ...(o.artist ? { role: o.artist } : {}) }
     }
-    case 'transfer': return { ...base('Transfer'), ...transferOf(headline, text) }
+    case 'transfer': return { ...base(), ...transferOf(headline, text) }
     case 'teknik_direktor':
     case 'yorumcu': {
       const s = statementOf(headline, `${summary}\n${source}`, e.facts)
       if (!s) return null
       const mark = id === 'yorumcu' ? markOf(s.quote) : undefined
-      return { ...base(id === 'yorumcu' ? 'Yorum' : 'Açıklama'), quote: s.quote, name: s.name, ...(s.role ? { role: s.role } : {}), ...(mark ? { mark } : {}) }
+      return { ...base(), quote: s.quote, name: s.name, ...(s.role ? { role: s.role } : {}), ...(mark ? { mark } : {}) }
     }
     case 'mac_analizi': {
       const stats = e.facts.teams ? statsIn(text) : []
-      return { ...base('Maç analizi'), ...(stats.length && e.facts.teams ? { stats, teams: e.facts.teams } : {}) }
+      return { ...base(), ...(stats.length && e.facts.teams ? { stats, teams: e.facts.teams } : {}) }
     }
     case 'mac_sonucu': {
       const s = parseScore(headline) ?? e.facts.score
       if (!s?.home || !s.away) return null
       const goals = goalsIn(source, s.home, s.away) ?? proseGoals(`${summary}\n${source}`, s.home, s.away, s.a, s.b)
-      return { ...base(leagueLabel(text) ?? 'Maç sonucu'), home: s.home, away: s.away, sa: s.a, sb: s.b, ...(goals ? { goals } : {}) }
+      return { ...base(), home: s.home, away: s.away, sa: s.a, sb: s.b, ...(goals ? { goals } : {}) }
     }
     case 'haftanin_maclari': {
       const rows = fixturesIn(source)
-      return { label: leagueLabel(text) ?? e.category, headline: 'Haftanın maçları', rows: rows.length >= ROWS_MIN ? rows : [], story: headline }
+      return { label: lab, headline: 'Haftanın maçları', rows: rows.length >= ROWS_MIN ? rows : [], story: headline }
     }
     case 'toplu_sonuclar': {
       const rows = resultsIn(source)
       if (rows.length < ROWS_MIN) for (const r of resultsProse(`${summary}\n${source}`)) if (!rows.some((o) => o.a === r.a && o.b === r.b)) rows.push(r)
-      return { label: leagueLabel(text) ?? e.category, headline: 'Toplu sonuçlar', rows: rows.length >= ROWS_MIN ? rows : [], story: headline }
+      return { label: lab, headline: 'Toplu sonuçlar', rows: rows.length >= ROWS_MIN ? rows : [], story: headline }
     }
     case 'puan_durumu': {
       const t = standingsIn(source)
-      return t ? { label: leagueLabel(text) ?? e.category, headline: 'Puan durumu', ...t } : { label: leagueLabel(text) ?? e.category, headline: 'Puan durumu', rows: [], story: headline }
+      return t ? { label: lab, headline: 'Puan durumu', ...t } : { label: lab, headline: 'Puan durumu', rows: [], story: headline }
     }
     case 'dizi': {
       const name = seriesName(headline, `${summary}\n${source}`)
@@ -448,16 +451,15 @@ export function topicContent(id: TopicId, e: TopicInput): TopicContent | null {
         /(\d{1,2})\.\s*sezon/u.exec(text)?.[0] ?? /(\d{1,3})\.\s*bölüm/u.exec(text)?.[0],
         when ? `${when[1]} ${when[2]}.${when[3]}` : undefined,
       ].filter((x): x is string => !!x)
-      return { ...base('Dizi'), name, ...(meta.length ? { meta } : {}) }
+      return { ...base(), name, ...(meta.length ? { meta } : {}) }
     }
     case 'burc': {
       const inHead = signsIn(headline), all = inHead.length ? inHead : signsIn(summary)
-      const label = /haftalık/iu.test(text) ? 'Haftalık yorum' : /aylık/iu.test(text) ? 'Aylık yorum' : /günlük|bugün/iu.test(text) ? 'Günlük yorum' : 'Astroloji'
-      return { ...base(label), ...(all.length === 1 ? { sign: all[0] } : {}) }
+      return { ...base(), ...(all.length === 1 ? { sign: all[0] } : {}) }
     }
-    case 'bilim': { const big = bigMeasure(`${headline}. ${summary}`); return { ...base('Bilim'), ...(big ? { big } : {}) } }
-    case 'festival': { const date = eventDate(text); return { ...base(/şenli[kğ]/iu.test(headline) ? 'Şenlik' : 'Festival'), ...(date ? { date } : {}) } }
-    case 'cerceve_baski': { const m = new RegExp(`(${MONTHS})\\s+(20\\d\\d)`, 'u').exec(e.dateLabel ?? ''); return { ...base(e.category), ...(m ? { meta: [`${m[1]} ${m[2]}`] } : {}) } }
-    default: return base(e.category)
+    case 'bilim': { const big = bigMeasure(`${headline}. ${summary}`); return { ...base(), ...(big ? { big } : {}) } }
+    case 'festival': { const date = eventDate(text); return { ...base(), ...(date ? { date } : {}) } }
+    case 'cerceve_baski': { const m = new RegExp(`(${MONTHS})\\s+(20\\d\\d)`, 'u').exec(e.dateLabel ?? ''); return { ...base(), ...(m ? { meta: [`${m[1]} ${m[2]}`] } : {}) } }
+    default: return base()
   }
 }
