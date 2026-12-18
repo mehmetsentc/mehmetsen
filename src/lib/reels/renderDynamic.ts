@@ -47,6 +47,7 @@ import { customChunking, drawCustomStyle } from './customStyle'
 import { drawBrandWatermark } from './montageLayouts'
 import { customPhotoBox } from './customTemplate'
 import { drawMovingCover, drawWeather, weatherFor } from './photoMotion'
+import { photoRect } from './photoShape'
 import { designFor } from './categoryDesigns'
 import { createCategoryDesign, designBrand } from './categoryDesignDraw'
 import { kalipFacts } from './kalipFacts'
@@ -270,7 +271,7 @@ let photoBox = { top: PHOTO_TOP, h: 900 }
 /** KENDİ ŞABLONUN: fotoğraf bu kutuya oturur (null = normal yerleşim) */
 let customBox: { x: number; y: number; w: number; h: number } | null = null
 /** KALIP görüntü alanı: görsel bu alana kırpılmadan sığar, yazı/dolgu üstüne binmez (faceTop: dikey fotoğrafta kadraj üstte, yüz kesilmesin) */
-let kArea: { top: number; h: number; faceTop?: boolean } | null = null
+let kArea: { top: number; h: number; faceTop?: boolean; bg?: string; bg2?: string } | null = null
 /** Yazı bloğunun en üst noktasına göre fotoğraf kutusu (yazı fotoğrafın üstüne binmez). */
 export function photoBoxFor(textTop: number): { top: number; h: number } {
   return { top: PHOTO_TOP, h: Math.max(PHOTO_MIN_H, Math.min(PHOTO_MAX_H, textTop - 36 - PHOTO_TOP)) }
@@ -295,9 +296,18 @@ function drawBoxed(ctx: SKRSContext2D, s: Slide, t: number, b: { x: number; y: n
 /** `t`: slaytın ekrana gelişinden beri geçen süre (sn); hareket photoMotion.ts'te. */
 function drawSlide(ctx: SKRSContext2D, s: Slide, t: number): void {
   if (kArea) {
-    // görsel kendi oranında, tam genişlikte: yatayda kırpılmaz; dikeyde en çok kArea.h (odak noktasına göre)
-    const fy = kArea.faceTop && s.img.height > s.img.width ? Math.min(s.focus.y, 0.28) : s.focus.y
-    drawMovingCover(ctx, s.img, { x: s.focus.x, y: fy }, 0, kArea.top, REEL_W, kArea.h, s.seed ?? 0, t)
+    // ORANA GÖRE YERLEŞİM (18 Ara 2026, kullanıcı kararı): haberin görseli kırpılmaz, tamamı görünür.
+    // 9:16 tam ekran; 3:4 boyca, kare / 4:3 / 16:9 tam genişlikte yazının üstündeki alana oturur (photoShape.ts).
+    const pr = photoRect(s.img.width, s.img.height, REEL_W, REEL_H)
+    const g = ctx.createLinearGradient(0, 0, 0, REEL_H)
+    g.addColorStop(0, kArea.bg2 ?? kArea.bg ?? '#071630')
+    g.addColorStop(1, kArea.bg ?? '#071630')
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, REEL_W, REEL_H)
+    // dar görsel kendi kutusuyla hafifçe büyür (kırpılmadan); tam genişlikteki görsel sabit durur
+    const k = pr.w < REEL_W - 40 ? 1 + 0.03 * Math.min(1, t / 6) : 1
+    const pw = pr.w * k, ph = pr.h * k
+    ctx.drawImage(s.img, pr.x - (pw - pr.w) / 2, pr.y - (ph - pr.h) / 2, pw, ph)
     return
   }
   if (!s.blur && customBox) {
@@ -767,7 +777,7 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
     // Keşif / Rota: manzara fotoğrafı ekranı tam kaplar (bulanık şerit yok)
     else if (xs === 'kesif' || xs === 'rota' || xs === 'spor_flas' || xs === 'olay_yeri') photoBox = { top: 0, h: REEL_H }
     if (csBox) photoBox = { top: csBox.y, h: csBox.h }
-    kArea = dsg ? { top: 0, h: dsg.mediaH, faceTop: dsg.faceTop } : null
+    kArea = dsg ? { top: 0, h: dsg.mediaH, faceTop: dsg.faceTop, bg: dsg.bg, bg2: dsg.bg2 } : null
     const cat = input.category.toLocaleUpperCase('tr-TR')
     const right = input.breaking ? 'SON DAKİKA' : 'HABER'
     const tickerText = (input.captions?.trim() || input.summary || input.headline).replace(/\s+/g, ' ')

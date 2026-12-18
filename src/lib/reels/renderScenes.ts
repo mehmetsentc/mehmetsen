@@ -24,6 +24,7 @@ import {
 import { focusOf } from './renderCategory'
 import { LOWER_BG, LOWER_FADE, MEDIA_H } from './newsStyles9'
 import { drawMovingCover, drawWeather, weatherFor } from './photoMotion'
+import { photoRect } from './photoShape'
 import { designFor } from './categoryDesigns'
 import { createCategoryDesign, designBrand } from './categoryDesignDraw'
 import { kalipFacts } from './kalipFacts'
@@ -597,6 +598,19 @@ export async function renderScenes(
                 const ih = Math.min(FLU_BOTTOM - FLU_TOP, REEL_W * im.img.height / im.img.width)
                 ctx.drawImage(im.blur, 0, 0)
                 drawCover(ctx as SKRSContext2D, im.img, 0, FLU_BOTTOM - ih, REEL_W, ih, 1 + 0.04 * local)
+              } else if (!montaj) {
+                // ORANA GÖRE YERLEŞİM (18 Ara 2026, kullanıcı kararı): haberin görseli kırpılmaz, tamamı görünür.
+                // 9:16 tam ekran; 3:4 boyca, kare/4:3/16:9 tam genişlikte yazının üstündeki alana oturur (photoShape.ts).
+                const pr = photoRect(im.img.width, im.img.height, REEL_W, REEL_H)
+                const g = ctx.createLinearGradient(0, 0, 0, REEL_H)
+                g.addColorStop(0, dsg?.bg2 ?? dsg?.bg ?? LOWER_BG)
+                g.addColorStop(1, dsg?.bg ?? LOWER_BG)
+                ctx.fillStyle = g
+                ctx.fillRect(0, 0, REEL_W, REEL_H)
+                // dar görsel kendi kutusuyla hafifçe büyür (kırpılmadan); tam genişlikteki görsel sabit durur
+                const k = pr.w < REEL_W - 40 ? 1 + 0.03 * local : 1
+                const pw = pr.w * k, ph = pr.h * k
+                ctx.drawImage(im.img as Image, pr.x - (pw - pr.w) / 2, pr.y - (ph - pr.h) / 2, pw, ph)
               } else {
                 // büyük kutuyu doldurur, odak noktası korunur; hareket photoMotion.ts'te
                 const fy = dsg?.faceTop && im.img.height > im.img.width ? Math.min(im.focus.y, 0.28) : im.focus.y

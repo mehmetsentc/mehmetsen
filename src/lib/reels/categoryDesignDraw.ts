@@ -498,7 +498,7 @@ export function createCategoryDesign(id: CategoryDesignId, c: DesignContent, bra
   const dekLayer = dek ? layer((x) => { const f = fitText(x, dek[0]!, MD, dek.length > 1 ? [28] : [34, 31, 28], width); dek.forEach((s, i) => text(x, s, ax, dekY + i * 36, `${f.size}px ${MD}`, d.light ? `${d.ink}cc` : '#ffffffd0', al)) }) : null
   let artFade: Canvas | null = null
   return {
-    captionY, mediaH: DESIGN_MEDIA_H, faceTop: true,
+    captionY, mediaH: DESIGN_MEDIA_H, faceTop: true, bg: d.bg, bg2: d.bg2,
     draw(ctx, f) {
       const out = f.out ?? 1
       ctx.save()
