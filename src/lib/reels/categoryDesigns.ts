@@ -91,6 +91,10 @@ const fold = (s: string) =>
 /** Kategori kimliği ya da adı → tasarım (ilk eşleşen). «yerel-» ve «kibris-» ön eki atılır. */
 const RULES: Array<[RegExp, CategoryDesignId]> = [
   [/^son-dakika/, 'son_dakika'],
+  // KONU KATEGORİLERİ (18 Ara 2026): haberin kategorisi konuyu söylüyorsa konu tasarımı doğrudan seçilir
+  [/^trafik-kazasi$/, 'kaza'],
+  [/^yangin$/, 'yangin'],
+  [/^sel$/, 'sel'],
   [/futbol|dunya-kupasi/, 'futbol'],
   [/oyun|espor/, 'oyun'],
   [/spor|basketbol|voleybol|hentbol|atletizm|gures|tenis|karate|yuzme|formula/, 'spor'],

@@ -85,6 +85,12 @@ export const DEFAULT_CATEGORIES: CategoryDef[] = [
   { id: 'yerel-turizm',   name: 'Yerel Turizm',   slug: 'yerel-turizm',   iconName: 'plane',        color: '#059669', parentId: 'yerel-haber' },
   { id: 'yerel-tarih',    name: 'Yerel Tarih',    slug: 'yerel-tarih',    iconName: 'book-open',    color: '#059669', parentId: 'yerel-haber' },
   { id: 'yerel-duyuru',   name: 'Yerel Duyuru',   slug: 'yerel-duyuru',   iconName: 'megaphone',    color: '#059669', parentId: 'yerel-haber' },
+  // KONU KATEGORİLERİ (18 Ara 2026, kullanıcı): video konu tasarımlarıyla aynı başlıklar
+  { id: 'yerel-trafik-kazasi', name: 'Yerel Trafik Kazası', slug: 'yerel-trafik-kazasi', iconName: 'car', color: '#059669', parentId: 'yerel-haber' },
+  { id: 'yerel-yangin',   name: 'Yerel Yangın',   slug: 'yerel-yangin',   iconName: 'flame',        color: '#059669', parentId: 'yerel-haber' },
+  { id: 'yerel-deprem',   name: 'Yerel Deprem',   slug: 'yerel-deprem',   iconName: 'zap',     color: '#059669', parentId: 'yerel-haber' },
+  { id: 'yerel-sel',      name: 'Yerel Sel',      slug: 'yerel-sel',      iconName: 'waves',        color: '#059669', parentId: 'yerel-haber' },
+  { id: 'yerel-hayvancilik', name: 'Yerel Hayvancılık', slug: 'yerel-hayvancilik', iconName: 'sprout', color: '#059669', parentId: 'yerel-haber' },
   { id: 'siyaset',     name: 'Siyaset',     slug: 'siyaset',     iconName: 'landmark',     color: '#7C3AED' },
   { id: 'dunya',       name: 'Dünya',       slug: 'dunya',       iconName: 'globe',        color: '#6B7280' },
   { id: 'kibris-haberleri', name: 'Kıbrıs Haberleri', slug: 'kibris-haberleri', iconName: 'flag', color: '#0E7490' },
@@ -131,6 +137,11 @@ export const DEFAULT_CATEGORIES: CategoryDef[] = [
   { id: 'kibris-turizm',   name: 'Kıbrıs Turizm',   slug: 'kibris-turizm',   iconName: 'plane',        color: '#0E7490', parentId: 'kibris-haberleri' },
   { id: 'kibris-tarih',    name: 'Kıbrıs Tarih',    slug: 'kibris-tarih',    iconName: 'book-open',    color: '#0E7490', parentId: 'kibris-haberleri' },
   { id: 'kibris-duyuru',   name: 'Kıbrıs Duyuru',   slug: 'kibris-duyuru',   iconName: 'megaphone',    color: '#0E7490', parentId: 'kibris-haberleri' },
+  { id: 'kibris-trafik-kazasi', name: 'Kıbrıs Trafik Kazası', slug: 'kibris-trafik-kazasi', iconName: 'car', color: '#0E7490', parentId: 'kibris-haberleri' },
+  { id: 'kibris-yangin',   name: 'Kıbrıs Yangın',   slug: 'kibris-yangin',   iconName: 'flame',        color: '#0E7490', parentId: 'kibris-haberleri' },
+  { id: 'kibris-deprem',   name: 'Kıbrıs Deprem',   slug: 'kibris-deprem',   iconName: 'zap',          color: '#0E7490', parentId: 'kibris-haberleri' },
+  { id: 'kibris-sel',      name: 'Kıbrıs Sel',      slug: 'kibris-sel',      iconName: 'waves',        color: '#0E7490', parentId: 'kibris-haberleri' },
+  { id: 'kibris-hayvancilik', name: 'Kıbrıs Hayvancılık', slug: 'kibris-hayvancilik', iconName: 'sprout', color: '#0E7490', parentId: 'kibris-haberleri' },
   { id: 'ekonomi',     name: 'Ekonomi',     slug: 'ekonomi',     iconName: 'trending-up',  color: '#F59E0B' },
   { id: 'borsa',       name: 'Borsa',       slug: 'borsa',       iconName: 'bar-chart-2',  color: '#22C55E', parentId: 'ekonomi', standalone: true },
   { id: 'kripto',      name: 'Kripto',      slug: 'kripto',      iconName: 'bitcoin',      color: '#F7931A', parentId: 'ekonomi', standalone: true },
@@ -187,6 +198,12 @@ export const DEFAULT_CATEGORIES: CategoryDef[] = [
   { id: 'turizm',        name: 'Turizm',        slug: 'turizm',        iconName: 'plane',       color: '#0284C7' },
   { id: 'gezi',          name: 'Gezi',          slug: 'gezi',          iconName: 'map',         color: '#0891B2' },
   { id: 'asayis',        name: 'Asayiş',        slug: 'asayis',        iconName: 'shield-alert', color: '#B45309' },
+  // KONU KATEGORİLERİ (18 Ara 2026, kullanıcı): video konu tasarımlarıyla aynı başlıklar; haberleri üst kategoride de görünür
+  { id: 'trafik-kazasi', name: 'Trafik Kazası', slug: 'trafik-kazasi', iconName: 'car',          color: '#B45309', parentId: 'asayis' },
+  { id: 'yangin',        name: 'Yangın',        slug: 'yangin',        iconName: 'flame',        color: '#B45309', parentId: 'asayis' },
+  { id: 'deprem',        name: 'Deprem',        slug: 'deprem',        iconName: 'zap',          color: '#15803D', parentId: 'cevre-iklim' },
+  { id: 'sel',           name: 'Sel',           slug: 'sel',           iconName: 'waves',        color: '#0EA5E9', parentId: 'meteoroloji' },
+  { id: 'hayvancilik',   name: 'Hayvancılık',   slug: 'hayvancilik',   iconName: 'sprout',       color: '#65A30D', parentId: 'tarim' },
 
   // ── Tarih ───────────────────────────────────────────────────────────────────
   { id: 'tarih',         name: 'Tarih',         slug: 'tarih',         iconName: 'book-open',   color: '#92400E' },
@@ -377,6 +394,11 @@ export const YEREL_SUBCATEGORY_IDS = [
   'yerel-tarih',
   'yerel-oyun-espor',
   'yerel-duyuru',
+  'yerel-trafik-kazasi',
+  'yerel-yangin',
+  'yerel-deprem',
+  'yerel-sel',
+  'yerel-hayvancilik',
 ] as const
 
 
@@ -430,6 +452,11 @@ export const KIBRIS_SUBCATEGORY_IDS = [
   'kibris-tarih',
   'kibris-oyun-espor',
   'kibris-duyuru',
+  'kibris-trafik-kazasi',
+  'kibris-yangin',
+  'kibris-deprem',
+  'kibris-sel',
+  'kibris-hayvancilik',
 ] as const
 
 const KIBRIS_CATEGORY_IDS = new Set([KIBRIS_HABERLERI_CATEGORY_ID])
@@ -552,6 +579,11 @@ export const YEREL_TO_NATIONAL_CATEGORY_MAP: Record<string, string> = {
   'yerel-gezi': 'gezi',
   'yerel-tarih': 'tarih',
   'yerel-oyun-espor': 'oyun-espor',
+  'yerel-trafik-kazasi': 'trafik-kazasi',
+  'yerel-yangin': 'yangin',
+  'yerel-deprem': 'deprem',
+  'yerel-sel': 'sel',
+  'yerel-hayvancilik': 'hayvancilik',
 }
 
 /** National branch categories → yerel subcategory (sport, ekonomi alt dalları vb.). */
