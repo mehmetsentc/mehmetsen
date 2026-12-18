@@ -17,7 +17,7 @@
 | K11 | Hesap listesi tüm hesapları tek seferde çekiyor; sunucu tarafı sayfalama yok. | `SocialAccountsWorkspace.tsx` | Faz 03 |
 | K12 | Overview ilk yüklemede 3 sn'den uzun "Yükleniyor…" kalıyor (8 sn içinde doldu). | Canlı | Düşük |
 | K13 | ~~Menüde sosyal öğeler `social:view` ile görünüyor, sunucu `system:settings` istiyor~~ → **Faz 01'de düzeltildi:** sekme başına yetki `src/lib/admin/socialStudioNav.ts` içinde sunucu korumasıyla eşlendi (editör yönetici-sayfalarını görmez; test: socialStudioNav.test.ts). | UI denetimi | Kapandı (Faz 01) |
-| K14 | `/api/health` `version` alanı canlı commit'i göstermiyor: elle girilmiş sabit değer okunuyordu. | Düzeltme ve test hazır (`9b76895`), canlıda değil | Düşük |
+| K14 | `/api/health` `version` alanı canlı commit'i göstermiyor: elle girilmiş sabit değer okunuyordu. | ✅ Canlıda, doğrulandı (16 Ara) | Düşük |
 | K15 | Tüm otomasyon/token/etkileşim/gelen kutusu işi tek 5 dk tick'te, tick başına 3 yayın → ölçek sınırı. | `automation/worker.ts` | Faz 17 |
 | K16 | Yetim bileşenler: `StoryVideoStudio.tsx`, `ReelsStudioPanel.tsx`. | UI denetimi | Düşük |
 | K17 | **Belirsiz sayacı tutarsız:** Genel Bakış "Belirsiz sonuç 0", Paylaşım Masası aynı anda 46 belirsiz Instagram kaydı (3–14 Ara, "platform sunucu hatası") listeliyor. İki ekran farklı kaynak okuyor. | cms-01, cms-03 Kök neden: Genel Bakış `/api/social/history` örneğinden (en çok 20 hesap × 30 kayıt) sayıyordu. | ✅ Çözüldü (Faz 00.2, lokal) — masa ile aynı kaynak (`/api/admin/social/publish-records`); yetki yoksa "—" |
@@ -145,14 +145,17 @@
 
 | # | Sorun | Etki / sonraki adım | Önem |
 |---|---|---|---|
-| K69 | Yayındaki yasal sayfalar gerçek davranışla tam uyuşmuyor. | TR ve EN metin hazır (`claude/yasal-metin-onay-bekliyor`); yayını proje sahibi onaylar. App Review öncesi gerekli | **Yüksek** |
+| K69 | Yayındaki yasal sayfalar gerçek davranışla tam uyuşmuyor. | ✅ Yayında (16 Ara). Hukukçu incelemesi yapılmadı | **Yüksek** |
 | K70 | Meta incelemede kendi test hesaplarını kullanabilir; izin listesi bunları reddeder. | Talimat önceden bağlı hesapları kullandırır; Meta isterse kimlik listeye eklenir | Orta |
 | K71 | ✅ Canlıda (`584cc84`): metin ve bağlantı gönderisi düzenlenir, gönderi silinir. Gerçek Sayfada ikisi de çalıştı (16 Ara); kayıt sorunu K75. | — | Orta |
 | K72 | Facebook test kullanıcısı oluşturma belgede "geçici olarak kapalı", panelde düğme açık. Instagram ve Threads için test kullanıcısı sistemi bulunamadı. | Test hesaplarını proje sahibi açar | Orta |
 | K73 | Adı değişen bazı Instagram hesapları panelde eski kullanıcı adıyla görünüyor (ör. `adana_nahaber_com`). Yayın kimlikle yapıldığı için etkilenmez. | Bağlantı kontrolü adı güncellesin | Düşük |
 | K74 | X bağlantısı OAuth 1.0a kullanıyor; 31 Mar 2027'de kapanıyor. | OAuth 2.0 geçişi | Orta |
 | K75 | ✅ Canlıda (`4fe8927`): silinen gönderinin kaydı "Silindi" oldu, yeniden yayın yok. Erişim kaybı silinme sayılmaz. | Kapandı | — |
-| K76 | Müşteri girişi `business_management` istemediği için yalnız işletme portföyüne bağlı Sayfalar listelenmeyebilir. Neden: Graph API v17 kuralı. Sayfada doğrudan rolü olan kişi etkilenmez. | İkinci paket taslağı hazır ([metin](META_APP_REVIEW_SUBMISSION_FB.md)); gerçek denemesi yapılmadı | Orta |
-| K77 | Meta uygulamasında simge yüklü değil; veri koruma görevlisi alanı boş. | Simge hazır (`public/brand/app-icon-1024.png`); görevli hukuki karar | Orta |
-| K78 | Kullanım koşulları işletme müşterisiyle çelişiyor. | Metin hazır, yayın onayı bekliyor (K69 ile aynı dal) | Orta |
-| K79 | Hesap silme ekranı tüm verilerin silindiğini söylüyor; gerçekte yalnız profil ve giriş silinir, bağlı sosyal hesaplar ve diğer kayıtlar kalır. | Metin düzeltmesi K69 dalında. Silme davranışı ayrı iş; kurumsal hesaplara dokunmamalı | Orta |
+| K76 | Müşteri girişi `business_management` istemediği için yalnız işletme portföyüne bağlı Sayfalar listelenmeyebilir. Neden: Graph API v17 kuralı. Sayfada doğrudan rolü olan kişi etkilenmez. | App Review başvurusunda yok; sınır inceleyiciye yazıldı. Gerçek denemesi yapılmadı | Orta |
+| K77 | Meta uygulamasında simge yüklü değil; veri koruma görevlisi alanı boş. | ✅ Simge yüklendi. Görevli alanı proje sahibinin kararıyla boş | Orta |
+| K78 | Kullanım koşulları işletme müşterisiyle çelişiyor. | ✅ Yayında (16 Ara) | Orta |
+| K79 | Hesap silme ekranı tüm verilerin silindiğini söylüyor; gerçekte yalnız profil ve giriş silinir, bağlı sosyal hesaplar ve diğer kayıtlar kalır. | Metin canlıda düzeldi. Silme davranışı ayrı iş; kurumsal hesaplara dokunmamalı | Orta |
+| K80 | Sürüm geçişi web sunucusunda süren Reels paylaşımını yarıda bırakır; kaydı "yayınlanıyor" kalır. | Çözüm dalda hazır, canlıda değil ([ayrıntı](APP_REVIEW_MONITORING.md)). O güne kadar yayından önce paylaşım durdurulur | Orta |
+| K81 | Yasal sayfalar Cloudflare'de uzun süre eski kalıyor. | Neden: 6 saatlik Cloudflare kuralı site başlığını yok sayıyor. Dört adresi kapsam dışı bırakan ifade hazır, onay bekliyor | Düşük |
+| K82 | Meta inceleyici erişimi en çok 30 gün; form bir yıl geçerlilik istiyor. | Denetim tarihi 10 Ocak 2027; yenileme adımları [burada](APP_REVIEW_MONITORING.md) | Orta |

@@ -174,7 +174,7 @@ async function facebook(post: CustomerPost, target: PublishTarget, hooks: Publis
 /** Toplam ≈ 4 dk 40 sn: video işleme için; görsel ve metin ilk adımlarda hazır olur. */
 const POLL_MS = [1500, 2500, 4000, 6000, 8000, 10_000, 15_000, 20_000, 30_000, 30_000, 30_000, 60_000, 60_000]
 
-async function containerState(target: PublishTarget, containerId: string): Promise<string | null> {
+export async function containerState(target: PublishTarget, containerId: string): Promise<string | null> {
   const field = target.platform === 'instagram' ? 'status_code' : 'status'
   const { json } = await call({ target, path: containerId, op: 'kapsayıcı durumu', stage: 'read', query: { fields: field } })
   const s = json[field]
@@ -274,6 +274,18 @@ export async function absentFromFeed(target: PublishTarget, externalPostId: stri
   }
 }
 
+/** Hesabın son 25 gönderisinde, denemeden sonra oluşmuş ve metni birebir aynı TEK gönderiyi arar. Salt okuma; okuma hatası fırlatır. */
+export async function findInFeed(target: PublishTarget, text: string, startedAt: number): Promise<Exclude<ReconcileResult, { state: 'not_published' }>> {
+  if (!isCustomerPublishPlatform(target.platform)) return { state: 'unknown', code: 'unsupported' }
+  const f = FEED[target.platform]
+  const { json } = await call({ target, path: `${ownerId(target)}/${f.path}`, op: 'gönderi okuma', stage: 'read', query: { fields: `id,${f.text},${f.time},${f.link}`, limit: '25' } })
+  const rows = Array.isArray(json.data) ? (json.data as Json[]) : []
+  const hits = rows.filter((r) => norm(r[f.text]) === norm(text) && Date.parse(String(r[f.time]).replace(/([+-]\d\d)(\d\d)$/, '$1:$2')) >= startedAt - 60_000)
+  const id = hits.length === 1 ? idOf(hits[0]!.id) : null
+  if (id) return { state: 'published', externalPostId: id, permalink: safePermalink(hits[0]![f.link]) }
+  return { state: 'unknown', code: hits.length > 1 ? 'ambiguous' : 'not_found' }
+}
+
 /**
  * Yalnız OKUR; hiçbir şey göndermez. Metin birebir aynı ve denemeden sonra oluşmuş TEK
  * gönderi varsa kanıt sayılır. Facebook'ta kapsayıcı olmadığından «yayınlanmadı» kanıtlanamaz.
@@ -281,7 +293,6 @@ export async function absentFromFeed(target: PublishTarget, externalPostId: stri
 export async function reconcileCustomerPost(input: { target: PublishTarget; text: string; containerId: string | null; startedAt: number; now: number }): Promise<ReconcileResult> {
   const { target } = input
   if (!isCustomerPublishPlatform(target.platform)) return { state: 'unknown', code: 'unsupported' }
-  const owner = ownerId(target)
   const settled = input.now - input.startedAt >= RECONCILE_SETTLE_MS
   try {
     let container: string | null = null
@@ -292,13 +303,8 @@ export async function reconcileCustomerPost(input: { target: PublishTarget; text
       if (container === 'ERROR' || container === 'EXPIRED') return { state: 'not_published', code: `container_${container.toLowerCase()}` }
       if (container !== 'PUBLISHED') return settled && container === 'FINISHED' ? { state: 'not_published', code: 'container_unpublished' } : { state: 'unknown', code: 'too_early' }
     }
-    const f = FEED[target.platform]
-    const { json } = await call({ target, path: `${owner}/${f.path}`, op: 'gönderi okuma', stage: 'read', query: { fields: `id,${f.text},${f.time},${f.link}`, limit: '25' } })
-    const rows = Array.isArray(json.data) ? (json.data as Json[]) : []
-    const hits = rows.filter((r) => norm(r[f.text]) === norm(input.text) && Date.parse(String(r[f.time]).replace(/([+-]\d\d)(\d\d)$/, '$1:$2')) >= input.startedAt - 60_000)
-    const id = hits.length === 1 ? idOf(hits[0]!.id) : null
-    if (id) return { state: 'published', externalPostId: id, permalink: safePermalink(hits[0]![f.link]) }
-    return { state: 'unknown', code: container === 'PUBLISHED' ? 'published_id_unknown' : hits.length > 1 ? 'ambiguous' : 'not_found' }
+    const found = await findInFeed(target, input.text, input.startedAt)
+    return found.state === 'unknown' && container === 'PUBLISHED' ? { state: 'unknown', code: 'published_id_unknown' } : found
   } catch {
     return { state: 'unknown', code: 'read_failed' }
   }

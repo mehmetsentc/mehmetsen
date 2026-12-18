@@ -21,6 +21,7 @@ import { loadSocialAccount } from './accountStore'
 import { legacyAccountId } from './legacyLock'
 import { preflightTargets, type PublishTargets } from './targetedPublish'
 import { writeSocialAudit } from './audit'
+import { checkVideoRecord } from './reconcileVideo'
 import type { SocialAccountPlatform } from './types'
 import { publishOneSocial } from '../publishOneSocial'
 import type { SocialPublishResult } from '../types'
@@ -125,6 +126,15 @@ export async function republishUncertainRecord(input: {
   // Hazır video varsa o gider: yeniden üretim süreyi aşıp aynı belirsiz kaydı doğurmasın.
   const saved = video ? await getAdminFirestore().collection('reelVideos').doc(rec.newsId).get().catch(() => null) : null
   const savedUrl = saved?.exists ? (saved.data() as Record<string, unknown>)?.url : null
+
+  // K80: gönderimden hemen önce platform okunur. Yayınlanmışsa ya da hâlâ işleniyorsa gönderilmez;
+  // kanıt bulunamazsa («bilinmiyor») karar, hesabı elle kontrol ettiğini onaylayan kişidedir.
+  if (video && rec.platform !== 'youtube') {
+    const check = await checkVideoRecord(input)
+    if (!check.ok) return check
+    if (check.state === 'published' || check.code === 'published_id_unknown') return { ok: false, status: 409, code: 'already_published', message: check.message }
+    if (check.code === 'too_early' || check.code === 'read_failed') return { ok: false, status: 409, code: check.code, message: check.message }
+  }
 
   const r = await publishOneSocial(rec.newsId, {
     mode: rec.format,

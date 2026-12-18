@@ -5,8 +5,9 @@
  * accepted a post but NaHaber never got the answer (lost response, crashed
  * worker). Shows real server data only; loads on open / manual refresh.
  *
- * The only action is an explicit, per-record "Platformda kontrol ettim,
- * yeniden yayımla" with a two-step confirmation. There is NO "mark as
+ * Actions per record: posts / stories have an explicit "Platformda kontrol ettim,
+ * yeniden yayımla" with a two-step confirmation; videos have "Platformda denetle",
+ * which only READS the platform and closes the record when there is proof (K80). There is NO "mark as
  * published": a success record needs a platform-returned post id.
  */
 import { useCallback, useEffect, useState } from 'react'
@@ -34,6 +35,8 @@ type UncertainRow = {
   newsTitle: string | null
 }
 
+const isVideo = (r: UncertainRow) => r.format === 'reel' || r.format === 'video_story'
+const canCheck = (r: UncertainRow) => r.platform === 'instagram' || r.platform === 'facebook' || r.platform === 'threads'
 const REASON_TEXT: Record<string, string> = {
   transport_error: 'Platform yanıtı alınamadı (ağ / zaman aşımı)',
   platform_server_error: 'Platform sunucu hatası döndü (gönderi yine de yayımlanmış olabilir)',
@@ -84,6 +87,22 @@ export function UncertainPublishPanel() {
   useEffect(() => {
     void load()
   }, [load])
+
+  const check = async (row: UncertainRow) => {
+    setBusy(row.id)
+    try {
+      const res = await authedFetch(`/api/admin/social/publish-records/${encodeURIComponent(row.id)}/check`, { method: 'POST', body: JSON.stringify({ attemptId: row.attemptId }) })
+      const body = (await res.json().catch(() => ({}))) as { error?: string; state?: string; message?: string }
+      if (!res.ok) toast.error(body.error ?? 'Denetlenemedi')
+      else if (body.state === 'unknown') toast(body.message ?? 'Sonuç hâlâ belirsiz', { duration: 8000 })
+      else toast.success(body.message ?? 'Kayıt netleşti')
+      if (!res.ok || body.state !== 'unknown') void load()
+    } catch {
+      toast.error('Denetlenemedi')
+    } finally {
+      setBusy(null)
+    }
+  }
 
   const republish = async (row: UncertainRow) => {
     if (!checked) return
@@ -162,6 +181,16 @@ export function UncertainPublishPanel() {
                 {r.attempts} deneme · {r.updatedAt ? new Date(r.updatedAt).toLocaleString('tr-TR') : '—'}
               </div>
 
+              {isVideo(r) && canCheck(r) && (
+                <button
+                  type="button"
+                  disabled={busy !== null}
+                  onClick={() => void check(r)}
+                  className="mr-2 mt-2 rounded-md border border-amber-600 px-2 py-1 text-xs font-semibold text-amber-800 disabled:opacity-50 dark:text-amber-200"
+                >
+                  {busy === r.id ? 'Denetleniyor…' : 'Platformda denetle'}
+                </button>
+              )}
               {confirming !== r.id ? (
                 <button
                   type="button"

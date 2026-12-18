@@ -11,7 +11,19 @@
 - «PDF olarak kaydet»: süzgeçteki raporun tamamı A4 düzeninde, tarayıcının yazdırma penceresinden kaydedilir (ek kütüphane ve sunucu işi yok). Paylaşım yapılmayan bağlı hesaplar ayrıca yazılır.
 
 ## Yayında değil (Faz 04C.1)
+## Yayında değil (K80)
 
+- Reels ve video hikâye paylaşımı, platform kimliğini ve "gönderiliyor" işaretini yayından önce deftere yazar.
+- Sunucu kapanırken yeni yayın çağrısı başlatılmaz.
+- Belirsiz video kaydı panelden "Platformda denetle" ile netleştirilir (salt okuma).
+
+## 16 Ara 2026 — `d1d3a71`
+
+- İnceleyici erişiminin süresi panelden güncellenir (en çok 30 gün).
+
+## 16 Ara 2026 — `6ca58ed` (Faz 04C.1)
+
+- Yasal sayfalar gerçek davranışla eşlendi; veri silme ve koşullar sayfası girişsiz açılır.
 - `/api/health` canlı commit'i gösterir (K14).
 - Hesap bağlama penceresinde iç faz adları görünmez.
 

@@ -22,6 +22,7 @@ export type SocialAuditAction =
   | 'social.publish'
   | 'social.publish.manual'
   | 'social.publish.uncertain_ack'
+  | 'social.publish.uncertain_check'
   | 'social.automation.rule_create'
   | 'social.automation.rule_update'
   | 'social.automation.rule_enable'

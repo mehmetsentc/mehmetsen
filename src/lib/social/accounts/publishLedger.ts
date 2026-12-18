@@ -61,6 +61,11 @@ export interface LedgerRecord {
   createdAt?: number
   publishedAt?: number | null
   containerId?: string | null
+  /**
+   * K80: yayın çağrısından hemen ÖNCE yazılır. `null` = bu deneme izleniyor ve çağrı henüz
+   * yapılmadı; alan hiç yoksa (eski kayıtlar) çağrının yapılıp yapılmadığı bilinmez.
+   */
+  publishSentAt?: number | null
   externalMediaId?: string | null
   permalink?: string | null
   providerRequestId?: string | null
@@ -81,7 +86,7 @@ export interface WorkspaceLedgerLink {
   idempotencyKey: string
 }
 /** Yayın sürerken öğrenilen platform kimlikleri. */
-export type LedgerProgress = Partial<Pick<LedgerRecord, 'containerId' | 'externalMediaId' | 'permalink' | 'providerRequestId' | 'verifiedAt' | 'errorCategory'>>
+export type LedgerProgress = Partial<Pick<LedgerRecord, 'containerId' | 'publishSentAt' | 'externalMediaId' | 'permalink' | 'providerRequestId' | 'verifiedAt' | 'errorCategory'>>
 
 export function ledgerRecordId(newsId: string, accountId: string, format: AutomationFormat): string {
   if (!NEWS_ID_RE.test(newsId)) throw new Error('invalid news id')
@@ -264,18 +269,19 @@ export async function noteProgress(recordId: string, attemptId: string, patch: L
 }
 
 /**
- * Belirsiz müşteri kaydını platformdan OKUNAN kanıtla kapatır. Platforma gönderim yapmaz.
+ * Belirsiz kaydı platformdan OKUNAN kanıtla kapatır (müşteri kaydında alan kimliği de tutmalı). Platforma gönderim yapmaz.
  * Aynı deneme hâlâ belirsiz değilse dokunmaz.
  */
 export async function settleUncertain(
-  input: { recordId: string; attemptId: string; workspaceId: string; actorUid: string; now: number } & ({ status: 'succeeded'; externalPostId: string; permalink: string | null } | { status: 'failed'; errorCode: string }),
+  input: { recordId: string; attemptId: string; workspaceId: string | null; actorUid: string; now: number } & ({ status: 'succeeded'; externalPostId: string; permalink: string | null } | { status: 'failed'; errorCode: string }),
 ): Promise<boolean> {
+  const db = getAdminFirestore()
   const ref = col().doc(input.recordId)
-  return getAdminFirestore().runTransaction(async (tx) => {
+  return db.runTransaction(async (tx) => {
     const snap = await tx.get(ref)
     const d = snap.exists ? (snap.data() as LedgerRecord) : null
     const open = d?.status === 'uncertain' || (d?.status === 'publishing' && (d.leaseUntil ?? 0) <= input.now)
-    if (!d || !open || d.attemptId !== input.attemptId || d.workspaceId !== input.workspaceId) return false
+    if (!d || !open || d.attemptId !== input.attemptId || (d.workspaceId ?? null) !== input.workspaceId) return false
     const ok = input.status === 'succeeded'
     tx.update(ref, {
       status: input.status,
@@ -286,6 +292,10 @@ export async function settleUncertain(
       updatedBy: input.actorUid,
       history: [...(d.history ?? []), { attemptId: input.attemptId, status: input.status, at: input.now, by: input.actorUid, externalPostId: ok ? input.externalPostId : null, errorCode: ok ? 'reconciled' : input.errorCode }].slice(-HISTORY_LIMIT),
     })
+    if (ok && !d.workspaceId) {
+      const row = engagementQueueRow(input.recordId, d, input.externalPostId, input.now, input.now)
+      if (row) tx.set(db.collection(ENGAGEMENT_QUEUE).doc(input.recordId), { ...row })
+    }
     return true
   })
 }

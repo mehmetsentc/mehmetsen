@@ -1,6 +1,6 @@
-# Facebook App Review: forma yapıştırılacak metinler (Faz 04C.1)
+# Facebook App Review: gönderilen metinler (Faz 04C.1)
 
-**Gönderilmedi.** Üç izin: `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`. Müşteri girişi artık yalnız bu üçünü ister. Önceki paketlerdeki Facebook metinlerinin yerine geçer.
+**Gönderim durumu: gönderildi (16 Ara 2026, 18:36), Meta panelinde "Review in progress".** Üç izin: `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`. Müşteri girişi artık yalnız bu üçünü ister. Önceki paketlerdeki Facebook metinlerinin yerine geçer.
 
 ## App description
 
@@ -28,27 +28,30 @@ NaHaber Social Studio is a social media management tool for publishers and busin
 
 Tokens are encrypted with AES-256-GCM and never sent to the browser. Content and connected accounts are visible only to members of the user's workspace. Disconnecting an account deletes its token and clears its profile data; records of published posts are kept to prevent duplicates and for audit. A verified Facebook data deletion request closes the matching connection, deletes its token and returns a confirmation code and a status page; remaining records are reviewed manually.
 
-## Reviewer instructions
+## Reviewer instructions (as entered in the form)
 
-The interface is in Turkish. English meanings are given in parentheses.
+The interface is in Turkish; English meanings are given in parentheses. Steps: sign in at https://www.nahaber.com/social-studio → **Hesap Merkezi** (Account Center) → **İçerik Oluştur** (Create content) → **Yayın Kuyruğu** (Publishing queue) → **Gönderi Merkezi** (Post Center) for edit and delete. The text also states:
 
-1. Open https://www.nahaber.com/social-studio and sign in with the NaHaber account from the credentials field. It opens a single test workspace.
-2. Open **Hesap Merkezi** (Account Center). A test Facebook Page is already connected. Open it to see its status and granted permissions.
-3. Open **İçerik Oluştur** (Create content), write a text, select the Page and click **Taslağı kaydet** (Save draft).
-4. Open **Yayın Kuyruğu** (Publishing queue), click **Yayınla** (Publish), then **Şimdi yayınla** (Publish now). Click **Gönderiyi aç** (Open post) to see it on Facebook.
-5. Open **Gönderi Merkezi** (Post Center) → **Ayrıntı** (Details). Use **Metni düzenle** (Edit text) and **Platformdan sil** (Delete from platform), and check the Page after each step.
+- Facebook Login is used only to connect a Page, not to sign in to NaHaber.
+- Only listed Pages can be connected in the test workspace, and each account has a small daily limit.
+- Pages held only in a Meta business portfolio may not be listed, because `business_management` is not requested.
+- Access is time-limited and can be renewed.
 
-Only listed Pages can be connected in the test workspace. To connect your own test Page, please send us its Page ID.
+The username and password are typed only into the form by the owner. They are never stored in this repository.
 
-## Data handling answers (draft, owner confirms before submitting)
+**Süre:** Form, giriş bilgisinin gönderimden sonra bir yıl geçerli kalmasını istiyor. NaHaber'de üst sınır 30 gün; erişim panelden ayda bir yenilenmeli.
 
-| Question area | Draft answer |
+## Data handling answers (entered 16 Dec 2026, confirmed by the owner)
+
+| Question area | Answer |
 |---|---|
-| Who processes the data | Google Firebase (sign-in, database, files), Hetzner (application server), Cloudflare (network). The owner confirms that this list is complete. |
-| Data shared with others | Post content is sent only to the platform the user selects. Platform data is not sold or used for advertising. |
-| AI | In customer workspaces, sending messages or comments to AI services is off by default. |
-| Deletion | See "Data handling" above. |
-| Data protection officer | **Owner decides. Not filled in.** |
+| Data controller | KSD Organizasyon San. ve Tic. Ltd. Şti., Türkiye |
+| Processors | Google (Belgium, Germany, Netherlands, USA), Hetzner (Germany, Finland), Railway (Netherlands, USA), Cloudflare (Italy, USA) |
+| Data given to public authorities for national security, last 12 months | No |
+| Policies for such requests | None of the above |
+| Data protection officer | Left empty by the owner's decision |
+
+Cloudflare küresel bir ağdır; ülke listesi gözlenen uç noktaya dayanır ve tam olmayabilir.
 
 ## Second package, later: `business_management` (not part of this submission)
 
@@ -58,9 +61,9 @@ Needed first: the customer login must ask for this permission in a test build, w
 
 ## Üç ayrı kayıt
 
-**Deneme (16 Ara 2026):** Projeyi yöneten kişinin hesabında "Ayarları düzenle" yolu Sayfa seçimini ve yalnız üç izni gösteriyor. Kayıt için ikinci kişi gerekmiyor. Kaydedilmedi.
+**Durum:** Üçü de gerçek oturumda çekildi ve forma yüklendi (16 Ara 2026): `pages_show_list` 84 sn, `pages_read_engagement` 139 sn, `pages_manage_posts` 204 sn. 1080p, sessiz, İngilizce altyazılı. Şifre, kod ve başka sekme görünmüyor; bağlayan kişinin Facebook adı ve yönettiği diğer Sayfaların adları görünüyor.
 
-**Araç:** `scripts/app-review/build.py` ham kayda İngilizce altyazı koyar, sesi atar, şifre bölümünü keser, 1080p çıktı verir. Yalnız deneme görüntüsüyle sınandı. `caption.swift` önce `swiftc -O caption.swift -o caption` ile derlenir. Chrome penceresi en çok 1440 genişlikte olmalı ve kayıt boyunca önde kalmalı.
+**Araç:** `scripts/app-review/`. Ham kayıtlar depoya konmaz.
 
 Meta her izin için ayrı kayıt ister: 1080p ya da üstü, ses yok, İngilizce altyazı, giriş öncesinden başlar, izin verilen an görünür ([kayıt kuralları](https://developers.facebook.com/docs/app-review/submission-guide/screen-recordings), [izinler](https://developers.facebook.com/docs/permissions)). Ekran genişliği en çok 1440. Süre ve dosya sınırı belgede bulunamadı.
 
@@ -83,11 +86,12 @@ Görünmeyecekler: şifre (yazılırken kayıt kesilir), kod, çerez, geliştiri
 
 | Madde | Durum (16 Ara 2026) |
 |---|---|
-| Her izin için son 30 günde başarılı çağrı | Var: 107 / 107 / 104 |
-| Privacy, Terms, veri silme ucu, kategori, iletişim | Tanımlı |
-| Uygulama simgesi (512–1024) | **Yüklü değil.** Hazır dosya: `public/brand/app-icon-1024.png` |
-| Veri koruma görevlisi alanı | Boş. AB'de iş yapan şirketlerden isteniyor; hukuki karar |
-| `public_profile` Advanced Access | Belge, canlıya açılmadan önce ister; başvuruya eklenmeli |
-| Tech Provider | Beyan yok; başvuru açılmıyor |
-| Yasal metinler | Hazır, yayınlanmadı: `claude/yasal-metin-onay-bekliyor` dalı |
-| Üç kayıt | Yok |
+| Her izin için son 30 günde başarılı çağrı | Var |
+| Privacy, Terms, veri silme adresi, kategori, iletişim | Tanımlı; metinler yayında |
+| Uygulama simgesi | Yüklendi |
+| Website platformu | Eklendi: `https://www.nahaber.com/` |
+| Tech Provider | Beyan proje sahibinin onayıyla verildi |
+| `public_profile` | Başvuruya dahil |
+| Platform Terms ve Developer Policies kabulü | Son pencerede, proje sahibinin onayıyla |
+| İzinli kullanım beyanları | Dördü de proje sahibinin onayıyla işaretlendi |
+| Üç kayıt | Yüklendi |

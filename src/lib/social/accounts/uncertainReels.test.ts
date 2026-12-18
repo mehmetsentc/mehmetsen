@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const h = vi.hoisted(() => ({ rec: {} as Record<string, unknown>, legacy: null as string | null, saved: null as string | null, publish: vi.fn() }))
+const h = vi.hoisted(() => ({ rec: {} as Record<string, unknown>, legacy: null as string | null, saved: null as string | null, publish: vi.fn(), check: vi.fn() }))
 vi.mock('server-only', () => ({}))
 vi.mock('@/lib/firebase/admin', () => ({
   getAdminFirestore: () => ({ collection: () => ({ doc: () => ({ get: async () => ({ exists: !!h.saved, data: () => ({ url: h.saved }) }) }) }) }),
@@ -9,6 +9,7 @@ vi.mock('./publishLedger', () => ({ listOpenUncertain: vi.fn(), readLedgerById: 
 vi.mock('./accountStore', () => ({ loadSocialAccount: async () => ({ state: 'ok', account: { status: 'active', displayName: 'X' } }) }))
 vi.mock('./legacyLock', () => ({ legacyAccountId: async () => h.legacy }))
 vi.mock('./targetedPublish', () => ({ preflightTargets: async () => ({ ok: true }) }))
+vi.mock('./reconcileVideo', () => ({ checkVideoRecord: h.check }))
 vi.mock('./audit', () => ({ writeSocialAudit: async () => undefined }))
 vi.mock('../publishOneSocial', () => ({ publishOneSocial: h.publish }))
 
@@ -25,6 +26,7 @@ describe('belirsiz Reels kaydı', () => {
   beforeEach(() => {
     h.legacy = null
     h.saved = 'https://x/v.mp4'
+    h.check.mockReset().mockResolvedValue({ ok: true, state: 'unknown', code: 'not_found', permalink: null, message: 'm' })
     h.publish.mockReset().mockResolvedValue({ ok: true, skipped: false, reel: { instagram: { success: true, platformId: 'p1' } } })
   })
 
@@ -44,6 +46,20 @@ describe('belirsiz Reels kaydı', () => {
     h.saved = null
     await run('instagram', 'reel')
     expect(h.publish.mock.calls[0]![1].reelTemplate).toBeUndefined()
+  })
+  it('gönderimden önce platform okunur: yayınlanmış, işlenen ya da okunamayan video gönderilmez', async () => {
+    for (const c of [{ state: 'published', code: null }, { state: 'unknown', code: 'published_id_unknown' }, { state: 'unknown', code: 'too_early' }, { state: 'unknown', code: 'read_failed' }]) {
+      h.check.mockResolvedValueOnce({ ok: true, permalink: null, message: 'm', ...c })
+      expect(await run('instagram', 'reel')).toMatchObject({ ok: false, status: 409 })
+    }
+    h.check.mockResolvedValueOnce({ ok: false, status: 409, code: 'stale_record', message: 'm' })
+    expect(await run('instagram', 'reel')).toMatchObject({ ok: false, code: 'stale_record' })
+    expect(h.publish).not.toHaveBeenCalled()
+  })
+  it('yayınlanmadığı kanıtlanan video gönderilir', async () => {
+    h.check.mockResolvedValueOnce({ ok: true, state: 'not_published', code: 'not_sent', permalink: null, message: 'm' })
+    expect(await run('instagram', 'reel')).toMatchObject({ ok: true })
+    expect(h.publish).toHaveBeenCalledTimes(1)
   })
   it('TikTok buradan gönderilmez', async () => {
     expect(await run('tiktok', 'reel')).toMatchObject({ ok: false, status: 409 })
