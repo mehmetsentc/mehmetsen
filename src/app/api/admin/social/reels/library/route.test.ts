@@ -43,4 +43,24 @@ describe('GET /api/admin/social/reels/library', () => {
     expect(JSON.stringify(a.engagement)).not.toContain('accountId')
     expect(b).toMatchObject({ newsId: 'n2', categoryId: 'gundem', citySlug: null, engagement: null })
   })
+
+  it('yayın kaydındaki başarılı ve belirsiz paylaşımlar etkileşim eşitlemesini beklemeden listelenir', async () => {
+    const fs = h.db as FakeFirestore
+    await fs.collection('socialAccounts').doc('i2').set({ username: 'televole.tivi', displayName: 'Televole' })
+    await fs.collection('socialAccounts').doc('i1').set({ username: 'antalya' })
+    await fs.collection('socialPublishRecords').doc('n2__i2__reel').set({ newsId: 'n2', accountId: 'i2', platform: 'instagram', format: 'reel', status: 'succeeded', updatedAt: 10 })
+    await fs.collection('socialPublishRecords').doc('n2__i3__reel').set({ newsId: 'n2', accountId: 'i3', platform: 'instagram', format: 'reel', status: 'uncertain', updatedAt: 9 })
+    await fs.collection('socialPublishRecords').doc('n2__i4__reel').set({ newsId: 'n2', accountId: 'i4', platform: 'instagram', format: 'reel', status: 'failed', updatedAt: 8 })
+    await fs.collection('socialPublishRecords').doc('n2__w__reel').set({ newsId: 'n2', accountId: 'w', platform: 'instagram', format: 'reel', status: 'succeeded', updatedAt: 11, workspaceId: 'ws1' })
+    await fs.collection('socialPublishRecords').doc('n1__i1__reel').set({ newsId: 'n1', accountId: 'i1', platform: 'instagram', format: 'reel', status: 'succeeded', updatedAt: 7 })
+    const res = await GET(new Request('https://x/api/admin/social/reels/library?limit=10'))
+    const body = (await res.json()) as { items: Array<Record<string, any>> }
+    const [a, b] = body.items
+    expect(b.shares).toEqual([
+      { accountName: '@televole.tivi', platform: 'instagram', format: 'reel', status: 'succeeded', at: 10, permalink: null },
+      { accountName: null, platform: 'instagram', format: 'reel', status: 'uncertain', at: 9, permalink: null },
+    ])
+    expect(a.shares).toEqual([{ accountName: '@antalya', platform: 'instagram', format: 'reel', status: 'succeeded', at: 7, permalink: 'https://instagram.com/r/x' }])
+    expect(JSON.stringify(body)).not.toContain('accountId')
+  })
 })
