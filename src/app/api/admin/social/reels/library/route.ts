@@ -29,6 +29,18 @@ export interface LibraryEngagement {
   updatedAt: number | null
 }
 
+/** Yayın kaydından (socialPublishRecords) okunan paylaşım: etkileşim eşitlemesini beklemeden «paylaşıldı» gösterir. */
+export interface LibraryShare {
+  accountName: string | null
+  platform: string
+  format: string
+  status: 'succeeded' | 'uncertain'
+  at: number | null
+  permalink: string | null
+}
+
+const chunks = <T,>(a: T[], n: number) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n))
+
 export async function GET(request: Request) {
   const auth = await requireAccountManager(request, { mutation: false })
   if ('response' in auth) return auth.response
@@ -43,6 +55,25 @@ export async function GET(request: Request) {
           db.getAll(...ids.map((id) => db.collection(ENGAGEMENT).doc(id))),
         ])
       : [[], []]
+    // Yayın kaydı: haber başına başarılı ve sonucu belirsiz paylaşımlar (tek alanlı «in» sorgusu, ek dizin gerekmez).
+    const recSnaps = ids.length
+      ? await Promise.all(chunks(ids, 30).map((c) => db.collection(Collections.SOCIAL_PUBLISH_RECORDS).where('newsId', 'in', c).get()))
+      : []
+    type Rec = { newsId?: string; accountId?: string; platform?: string; format?: string; status?: string; updatedAt?: number; workspaceId?: string }
+    const recs = recSnaps.flatMap((q) => q.docs.map((d) => d.data() as Rec))
+      .filter((r) => !r.workspaceId && r.newsId && r.accountId && (r.status === 'succeeded' || r.status === 'uncertain'))
+    const accIds = [...new Set(recs.map((r) => r.accountId!))]
+    const accSnaps = accIds.length ? await db.getAll(...accIds.map((id) => db.collection(Collections.SOCIAL_ACCOUNTS).doc(id))) : []
+    const accName = new Map(accSnaps.map((a) => {
+      const d = (a.exists ? a.data() : {}) as { username?: string | null; displayName?: string | null }
+      return [a.id, d.username ? `@${d.username}` : str(d.displayName)] as const
+    }))
+    const sharesByNews = new Map<string, Array<Omit<LibraryShare, 'permalink'> & { accountId: string }>>()
+    for (const r of recs) {
+      const list = sharesByNews.get(r.newsId!) ?? []
+      list.push({ accountId: r.accountId!, accountName: accName.get(r.accountId!) ?? null, platform: r.platform ?? '', format: r.format ?? '', status: r.status as LibraryShare['status'], at: typeof r.updatedAt === 'number' ? r.updatedAt : null })
+      sharesByNews.set(r.newsId!, list)
+    }
     const newsById = new Map(news.map((s) => [s.id, s.exists ? (s.data() as Record<string, unknown>) : null]))
     const engById = new Map(eng.map((s) => [s.id, s.exists ? (s.data() as EngagementDoc) : null]))
     return json({
@@ -69,6 +100,9 @@ export async function GET(request: Request) {
           districtName: str(n?.districtName),
           newsStatus: str(n?.status),
           engagement,
+          shares: (sharesByNews.get(it.newsId) ?? [])
+            .sort((a, b) => (b.at ?? 0) - (a.at ?? 0))
+            .map(({ accountId, ...sh }): LibraryShare => ({ ...sh, permalink: targets.find((t) => t.accountId === accountId && t.format === sh.format)?.permalink ?? null })),
         }
       }),
     })

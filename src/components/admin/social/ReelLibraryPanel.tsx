@@ -41,7 +41,12 @@ type Item = {
   districtName: string | null
   newsStatus: string | null
   engagement: Engagement | null
+  /** Yayın kaydından: başarılı ve sonucu belirsiz paylaşımlar (etkileşim eşitlemesini beklemez). */
+  shares?: Array<{ accountName: string | null; platform: string; format: string; status: 'succeeded' | 'uncertain'; at: number | null; permalink: string | null }>
 }
+
+/** Paylaşıldı mı: yayın kaydında başarılı bir paylaşım ya da etkileşimi okunan bir gönderi var. */
+export const isItemShared = (i: Item) => (i.shares ?? []).some((s) => s.status === 'succeeded') || (i.engagement?.platforms.length ?? 0) > 0
 
 export type LibraryItem = Item
 export type LibrarySort = Sort
@@ -102,7 +107,7 @@ export function ReelLibraryPanel() {
       if (needle && !i.headline.toLocaleLowerCase('tr').includes(needle)) return false
       if (cat && i.categoryId !== cat) return false
       if (city === '__none' ? !!i.citySlug : city && i.citySlug !== city) return false
-      const isShared = (i.engagement?.platforms.length ?? 0) > 0
+      const isShared = isItemShared(i)
       if (shared === 'yes' && !isShared) return false
       if (shared === 'no' && isShared) return false
       return true
@@ -249,7 +254,7 @@ export function ReelLibraryPanel() {
                       ))}
                     </p>
                   ) : (
-                    <p className="text-[10px] text-[rgb(var(--color-muted))]">{platforms.length ? 'Sayılar ilk okumayı bekliyor' : 'Sosyal medyada paylaşılmadı'}</p>
+                    <p className="text-[10px] text-[rgb(var(--color-muted))]">{platforms.length || isItemShared(it) ? 'Sayılar ilk okumayı bekliyor' : 'Sosyal medyada paylaşılmadı'}</p>
                   )}
                   {platforms.length ? (
                     <details className="text-[10px]">

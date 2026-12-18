@@ -4,7 +4,7 @@
 import { Bookmark, Download, Eye, FileText, Film, Heart, Image as ImageIcon, MessageCircle, Play, RefreshCw, Repeat2, SearchX, Send } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { formatCountTr, PLATFORM_TR, type EngagementMetricKey, type EngagementMetrics } from '@/lib/social/engagement/model'
-import type { LibraryItem, LibrarySort } from '@/components/admin/social/ReelLibraryPanel'
+import { isItemShared, type LibraryItem, type LibrarySort } from '@/components/admin/social/ReelLibraryPanel'
 import { Button, Drawer, EmptyState, ErrorState, OverflowMenu, Pill, SearchInput, Segmented, Skeleton, Thumb } from '../../ui'
 import { whenTr } from './parts'
 import { SHARE_SKIN } from './skin'
@@ -30,6 +30,41 @@ export interface LibraryCtl {
   tiktok: LibraryItem | null
   setTiktok: (i: LibraryItem | null) => void
   tiktokForm: ReactNode
+}
+
+const FORMAT_TR = (f: string) => (f === 'reel' ? 'Video' : f === 'video_story' ? 'Hikâye' : f === 'story' ? 'Hikâye' : 'Gönderi')
+
+/** Paylaşım durumu: yayın kaydındaki hesaplar (anında) + okunduysa etkileşim sayıları. */
+function ShareStatus({ it, posts, hasViews }: { it: LibraryItem; posts: NonNullable<LibraryItem['engagement']>['platforms']; hasViews: boolean }) {
+  const shares = it.shares ?? []
+  if (!shares.length && !posts.length) return <span><Pill>Paylaşılmadı</Pill></span>
+  const ok = shares.filter((s) => s.status === 'succeeded')
+  const unsure = shares.filter((s) => s.status === 'uncertain')
+  // Yayın kaydında olmayan ama etkileşimi okunan eski gönderiler de listede kalır.
+  const extra = posts.filter((p) => !shares.some((s) => s.platform === p.platform && s.format === p.format && (s.accountName ?? '') === (p.accountName ?? '')))
+  const count = ok.length + extra.length
+  return (
+    <details className="text-[13px]">
+      <summary className="cursor-pointer list-none">
+        {count ? <Pill tone="ok">Paylaşıldı · {count} hesap</Pill> : null}
+        {unsure.length ? <Pill tone="warn" className={count ? 'ml-1' : ''}>{unsure.length} sonucu belirsiz</Pill> : null}
+        {!hasViews && count ? <span className="st-meta ml-1">sayılar bekleniyor</span> : null}
+      </summary>
+      <ul className="mt-1 space-y-1">
+        {shares.map((s, i) => {
+          const name = `${PLATFORM_TR[s.platform as keyof typeof PLATFORM_TR] ?? s.platform} ${s.accountName ?? ''}`
+          const post = posts.find((p) => p.platform === s.platform && p.format === s.format && (p.accountName ?? '') === (s.accountName ?? ''))
+          return (
+            <li key={`s${i}`}>
+              {s.permalink ? <a href={s.permalink} target="_blank" rel="noopener noreferrer" className="st-link">{name}</a> : name}
+              <span className="st-meta block">{FORMAT_TR(s.format)}{s.status === 'uncertain' ? ' · sonucu belirsiz, doğrulanmadı' : ''}{s.at ? ` · ${whenTr(s.at)}` : ''}{post ? ICON.filter(([k]) => typeof post.metrics[k] === 'number').map(([k, , l]) => ` · ${formatCountTr(post.metrics[k]!)} ${l}`) : ''}</span>
+            </li>
+          )
+        })}
+        {extra.map((p, i) => <li key={`e${i}`}>{p.permalink ? <a href={p.permalink} target="_blank" rel="noopener noreferrer" className="st-link">{PLATFORM_TR[p.platform]} {p.accountName ?? ''}</a> : `${PLATFORM_TR[p.platform]} ${p.accountName ?? ''}`}<span className="st-meta block">{FORMAT_TR(p.format)}{ICON.filter(([k]) => typeof p.metrics[k] === 'number').map(([k, , l]) => ` · ${formatCountTr(p.metrics[k]!)} ${l}`)}{p.missing.length ? ' · ek izin gerekir' : ''}</span></li>)}
+      </ul>
+    </details>
+  )
 }
 
 export function LibraryV2({ c }: { c: LibraryCtl }) {
@@ -77,12 +112,7 @@ export function LibraryV2({ c }: { c: LibraryCtl }) {
                   <p className="line-clamp-2 text-[14px] font-semibold leading-snug">{it.headline}</p>
                   <p className="st-meta truncate">{[it.categoryName, it.cityName, it.districtName, it.updatedAt ? whenTr(Date.parse(it.updatedAt)) : null, it.renders > 1 ? `${it.renders}. sürüm` : null].filter(Boolean).join(' · ')}</p>
                   {views.length ? <p aria-label="Sosyal medya etkileşimi" className="flex flex-wrap gap-x-3 text-[13px] tabular-nums">{views.map(([k, I, l]) => <span key={k} title={l} className="inline-flex items-center gap-1"><I aria-hidden="true" className="h-3.5 w-3.5 text-[rgb(var(--color-muted))]" />{formatCountTr(m[k]!)}</span>)}</p> : null}
-                  {posts.length ? (
-                    <details className="text-[13px]">
-                      <summary className="cursor-pointer text-[rgb(var(--color-muted))]">{posts.length} paylaşım{views.length ? '' : ', sayılar bekleniyor'}</summary>
-                      <ul className="mt-1 space-y-1">{posts.map((p, i) => <li key={i}>{p.permalink ? <a href={p.permalink} target="_blank" rel="noopener noreferrer" className="st-link">{PLATFORM_TR[p.platform]} {p.accountName ?? ''}</a> : `${PLATFORM_TR[p.platform]} ${p.accountName ?? ''}`}<span className="st-meta block">{p.format === 'reel' ? 'Video' : p.format === 'video_story' ? 'Hikâye' : 'Gönderi'}{ICON.filter(([k]) => typeof p.metrics[k] === 'number').map(([k, , l]) => ` · ${formatCountTr(p.metrics[k]!)} ${l}`)}{p.missing.length ? ' · ek izin gerekir' : ''}</span></li>)}</ul>
-                    </details>
-                  ) : <span><Pill>Paylaşılmadı</Pill></span>}
+                  <ShareStatus it={it} posts={posts} hasViews={views.length > 0} />
                   <div className="mt-auto flex items-center gap-1 pt-1">
                     <Button size="sm" icon={Send} className="min-w-0 flex-1" onClick={() => c.setShare({ item: it, mode: 'reel' })}>Paylaş</Button>
                     <OverflowMenu items={[
