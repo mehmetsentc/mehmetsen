@@ -12,7 +12,7 @@ import { publishToTarget } from './accounts/targetedPublish'
 import type { FacebookPublishTarget, InstagramPublishTarget, ThreadsPublishTarget, YouTubePublishTarget } from './accounts/targetTypes'
 import { publishYouTubeShort } from './youtubeShorts'
 import type { PublishOneSocialOptions, PublishOneSocialResult } from './publishOneSocial'
-import { publishFacebookReel, publishFacebookVideoStory, publishInstagramReel, publishInstagramVideoStory, publishThreadsVideo } from './reelAdapters'
+import { publishFacebookReel, publishFacebookVideoStory, publishInstagramMediaCarousel, publishInstagramReel, publishInstagramVideoStory, publishThreadsVideo } from './reelAdapters'
 import { safeErrorText } from './safeLog'
 import { buildSeoDescription, buildSeoHashtags, socialLocationFromDoc, type SocialLocation } from './socialSeo'
 import { resolveFacebookPlaceId } from './placeResolver'
@@ -196,4 +196,53 @@ export async function publishReelOne(newsId: string, options: PublishOneSocialOp
     title: str(d.title).slice(0, 120),
     reel: { attempted: true, [platform]: res, videoUrl },
   }
+}
+
+/**
+ * KAYDIRMALI VİDEO GÖNDERİ (18 Ara 2026): haberin videoları (kendi sesleri, NaHaber filigranı) tek bir
+ * Instagram kaydırmalı gönderide. Yalnız Instagram (Facebook / Threads API'si videolu kaydırmalı gönderi
+ * yayınlamaz). Defterde «gönderi» biçimidir: aynı habere aynı hesapta ikinci akış gönderisi açılmaz.
+ */
+export async function publishVideoCarouselOne(newsId: string, options: PublishOneSocialOptions): Promise<PublishOneSocialResult> {
+  const skip = (reason: string): PublishOneSocialResult => ({ ok: false, newsId, skipped: true, reason })
+  const entries = Object.entries(options.targets ?? {}).filter(([, v]) => !!v) as Array<[string, string]>
+  if (entries.length !== 1) return skip('Kaydırmalı video gönderi yalnızca tek bir hedef hesaba paylaşılır')
+  const [platform, accountId] = entries[0]!
+  if (platform !== 'instagram') return skip('Kaydırmalı video gönderi yalnızca Instagram hesaplarında')
+  if (!options.actorUid) return skip('Paylaşım için yetkili kullanıcı gerekli')
+  const snap = await getAdminFirestore().collection(Collections.NEWS).doc(newsId).get()
+  if (!snap.exists) return skip('Haber bulunamadı')
+  const d = snap.data() as Record<string, unknown>
+  if (str(d.status) !== 'published') return skip('Haber yayında değil')
+  let slides: Array<{ kind: 'video' | 'image'; url: string }>
+  try {
+    const { buildVideoCarouselForNews } = await import('@/lib/reels/reelService')
+    slides = (await buildVideoCarouselForNews(newsId, { by: options.actorUid, ...(options.reelSignature ? { signature: options.reelSignature } : {}) })).slides
+  } catch (err) {
+    return skip(`Kaydırmalı video hazırlanamadı: ${safeErrorText(err).slice(0, 200)}`)
+  }
+  if (options.reelDeadlineAt && options.reelDeadlineAt - Date.now() < REEL_PUBLISH_MIN_MS) {
+    return skip('Kareler hazırlandı ama bu denemede paylaşım süresi doldu. «Paylaş»a yeniden basın: hazır kareler kullanılır.')
+  }
+  const articleUrl = withSocialUtm(buildPublicArticleUrl(newsId, d), { platform, format: 'post', accountId }) ?? null
+  const signed = !!options.reelSignature && options.reelSignature.mode !== 'nahaber'
+  const caption = signed ? buildSignedReelCaption(d, options.reelSignature!) : buildReelCaption(d, articleUrl)
+  const res = await publishToTarget({
+    newsId,
+    platform,
+    format: 'post',
+    mode: 'post',
+    accountId,
+    force: options.ledgerForce ?? options.force ?? false,
+    acknowledgeUncertainRecordId: options.acknowledgeUncertainRecordId ?? null,
+    acknowledgeUncertainAttemptId: options.acknowledgeUncertainAttemptId ?? null,
+    actorUid: options.actorUid,
+    trigger: options.trigger ?? 'studio',
+    publish: async (t) => {
+      const ig = t as InstagramPublishTarget
+      const locationId = await resolveFacebookPlaceId(socialLocationFromDoc(d), ig.apiBase === FACEBOOK_GRAPH_BASE ? ig.accessToken : null)
+      return publishInstagramMediaCarousel({ newsId, slides, caption, locationId }, ig)
+    },
+  })
+  return { ok: res.success, newsId, skipped: false, title: str(d.title).slice(0, 120), reel: { attempted: true, [platform]: res, videoUrl: slides[0]!.url } }
 }

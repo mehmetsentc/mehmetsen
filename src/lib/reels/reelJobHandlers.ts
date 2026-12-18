@@ -68,6 +68,14 @@ export const REEL_JOB_HANDLERS = {
     return { result: { prepared: true, url: b.url, coverUrl: b.coverUrl ?? null, reused: b.reused, notice: b.note ?? null, music: musicChoice } }
   },
 
+  /** KAYDIRMALI VİDEO GÖNDERİ: kareleri hazırla (POST /api/admin/social/reels/share { format: 'carousel', prepare: true }). */
+  'reels.carousel': async (a: Args): Promise<ReelJobOut> => {
+    const newsId = str(a.newsId)
+    const { buildVideoCarouselForNews } = await import('@/lib/reels/reelService')
+    const { parseVideoSignature } = await import('@/lib/reels/digestService')
+    const r = await buildVideoCarouselForNews(newsId, { by: str(a.uid), ...(a.signature ? { signature: parseVideoSignature(a.signature) } : {}) })
+    return { result: { slides: r.slides, reused: r.reused, notice: r.note }, httpStatus: 200 }
+  },
   /** TikTok dialog «Video oluştur» and the social automation worker. */
   'reels.buildAndRecord': async (a: Args): Promise<ReelJobOut> => {
     const { buildAndRecordReel } = await import('@/lib/social/tiktokService')

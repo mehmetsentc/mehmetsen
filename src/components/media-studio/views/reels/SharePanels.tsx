@@ -5,11 +5,11 @@ import { useState, type ReactNode } from 'react'
 import { Send, Users } from 'lucide-react'
 import { Button, EmptyState, ErrorState, Note, Segmented, Skeleton } from '../../ui'
 
-export type ShareFmt = 'reel' | 'video_story' | 'tiktok'
+export type ShareFmt = 'reel' | 'video_story' | 'carousel' | 'tiktok'
 export function ShareFrame({ fmt, onFmt, children }: { fmt: ShareFmt; onFmt: (f: ShareFmt) => void; children: ReactNode }) {
   return (
     <div className="space-y-4">
-      <Segmented<ShareFmt> label="Paylaşım biçimi" options={[{ id: 'reel', label: 'Reels' }, { id: 'video_story', label: 'Video hikâye' }, { id: 'tiktok', label: 'TikTok' }]} value={fmt} onChange={onFmt} className="w-full [&>button]:flex-1 [&>button]:justify-center" />
+      <Segmented<ShareFmt> label="Paylaşım biçimi" options={[{ id: 'reel', label: 'Reels' }, { id: 'video_story', label: 'Video hikâye' }, { id: 'carousel', label: 'Kaydırmalı video' }, { id: 'tiktok', label: 'TikTok' }]} value={fmt} onChange={onFmt} className="w-full [&>button]:flex-1 [&>button]:justify-center" />
       {fmt === 'tiktok' ? <Note>TikTok’ta gizlilik her gönderide elle seçilir; toplu gönderime dahil değildir.</Note> : null}
       {children}
     </div>

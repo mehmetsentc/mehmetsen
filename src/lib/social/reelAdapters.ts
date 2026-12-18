@@ -14,7 +14,7 @@ import type { FacebookPublishTarget, InstagramPublishTarget, ThreadsPublishTarge
 import { INVALID_TARGET_ERROR, isUsableFacebookTarget, isUsableInstagramTarget, isUsableThreadsTarget } from './accounts/targetGuards'
 import { parseMetaJson } from './accounts/connect/metaHttp'
 import { META_GRAPH_API_VERSION } from './graphConfig'
-import { platformError, safeErrorText, socialLog } from './safeLog'
+import { platformError, PlatformApiError, safeErrorText, socialLog } from './safeLog'
 
 /** coverUrl (REELS-5): NaHaber cover JPEG for the Instagram grid / Reels tab. */
 export type ReelPublishInput = {
@@ -92,6 +92,71 @@ async function publishInstagramVideo(input: ReelPublishInput, target: InstagramP
     return { success: true, platformId: mediaId }
   } catch (err) {
     socialLog('error', 'instagram', 'reel', { corr: input.newsId, account: target.accountId, result: 'failed', error: safeErrorText(err).slice(0, 160) })
+    return { success: false, error: safeErrorText(err) }
+  }
+}
+
+/** KAYDIRMALI VİDEO GÖNDERİ: kareler (video / JPEG) herkese açık https adresleriyle, sırayla. */
+export type CarouselPublishInput = { newsId: string; slides: Array<{ kind: 'video' | 'image'; url: string }>; caption: string; locationId?: string | null }
+
+/** Bir kapsayıcının işlenmesini bekler (video kareleri ve kaydırmalı kapsayıcı). */
+async function waitInstagramContainer(base: string, token: string, id: string, what: string): Promise<void> {
+  for (let i = 0; ; i++) {
+    if (i >= IG_POLL_MAX) throw new Error(`Instagram ${what} işlenmedi (zaman aşımı); yayınlama adımına geçilmedi`)
+    await sleep(IG_POLL_MS)
+    const res = await fetch(`${base}/${id}?fields=status_code&access_token=${encodeURIComponent(token)}`)
+    const json = (await res.json().catch(() => ({}))) as { status_code?: string; error?: unknown }
+    if (json.error) throw platformError('instagram', `${what} durumu`, res.status, json)
+    const st = (json.status_code ?? '').toUpperCase()
+    if (st === 'FINISHED') return
+    if (st === 'ERROR' || st === 'EXPIRED') throw new Error(`Instagram ${what} işlenemedi (durum ${st})`)
+  }
+}
+
+/**
+ * KAYDIRMALI VİDEO GÖNDERİ (18 Ara 2026): her kare ayrı kapsayıcı (video: media_type=VIDEO + video_url,
+ * fotoğraf: image_url; ikisi de is_carousel_item) → hepsi FINISHED → CAROUSEL kapsayıcı → media_publish.
+ * Bir kare hazırlanamazsa gönderi YAPILMAZ (eksik gönderi ya da tek kareye düşme yok). Yayınlama isteği
+ * gönderilip cevap kaybolursa hata yukarı atılır: kayıt «belirsiz» olur, kendiliğinden tekrar gönderilmez.
+ */
+export async function publishInstagramMediaCarousel(input: CarouselPublishInput, target: InstagramPublishTarget): Promise<SocialPublishResult> {
+  if (!isUsableInstagramTarget(target)) return { success: false, error: INVALID_TARGET_ERROR }
+  if (input.slides.length < 2 || input.slides.length > 10) return { success: false, error: 'Kaydırmalı gönderi 2–10 kare olmalı' }
+  if (input.slides.some((s) => !s.url.startsWith('https://'))) return { success: false, error: 'Kareler için herkese açık https adres gerekli' }
+  const base = target.apiBase
+  const token = target.accessToken
+  let publishStep = false
+  try {
+    const children: string[] = []
+    for (const [i, s] of input.slides.entries()) {
+      const c = await form(`${base}/${target.igUserId}/media`, s.kind === 'video'
+        ? { media_type: 'VIDEO', video_url: s.url, is_carousel_item: 'true', access_token: token }
+        : { image_url: s.url, is_carousel_item: 'true', access_token: token })
+      const id = typeof c.json.id === 'string' ? c.json.id : ''
+      if (c.status >= 400 || c.json.error || !id) throw platformError('instagram', `kaydırmalı ${i + 1}. kare`, c.status, c.json)
+      children.push(id)
+    }
+    for (const [i, id] of children.entries()) await waitInstagramContainer(base, token, id, `kaydırmalı ${i + 1}. kare`)
+    socialLog('log', 'instagram', 'media_carousel', { corr: input.newsId, account: target.accountId, result: 'children_ready', slides: children.length })
+    const fields = { media_type: 'CAROUSEL', children: children.join(','), caption: neutralizeSocialText(input.caption).slice(0, 2200), access_token: token }
+    let p = await form(`${base}/${target.igUserId}/media`, input.locationId ? { ...fields, location_id: input.locationId } : fields)
+    if (input.locationId && (p.status >= 400 || p.json.error)) {
+      socialLog('warn', 'instagram', 'location_tag', { corr: input.newsId, result: 'rejected_retry_without' })
+      p = await form(`${base}/${target.igUserId}/media`, fields)
+    }
+    const parentId = typeof p.json.id === 'string' ? p.json.id : ''
+    if (p.status >= 400 || p.json.error || !parentId) throw platformError('instagram', 'kaydırmalı kapsayıcı', p.status, p.json)
+    await waitInstagramContainer(base, token, parentId, 'kaydırmalı gönderi')
+    publishStep = true
+    const r = await form(`${base}/${target.igUserId}/media_publish`, { creation_id: parentId, access_token: token })
+    const mediaId = typeof r.json.id === 'string' ? r.json.id : ''
+    if (r.status >= 400 || r.json.error || !mediaId) throw platformError('instagram', 'kaydırmalı yayınlama', r.status, r.json)
+    socialLog('log', 'instagram', 'media_carousel', { corr: input.newsId, account: target.accountId, result: 'published', mediaId, slides: children.length })
+    return { success: true, platformId: mediaId }
+  } catch (err) {
+    socialLog('error', 'instagram', 'media_carousel', { corr: input.newsId, account: target.accountId, result: publishStep ? 'publish_failed' : 'failed', error: safeErrorText(err).slice(0, 160) })
+    // yayınlama isteği gitti, cevap belirsiz (ağ hatası ya da Meta sunucu hatası): gönderi canlı olabilir
+    if (publishStep && (!(err instanceof PlatformApiError) || err.fields.status >= 500 || err.fields.code === 1 || err.fields.code === 2)) throw err
     return { success: false, error: safeErrorText(err) }
   }
 }
