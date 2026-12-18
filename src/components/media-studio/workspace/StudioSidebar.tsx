@@ -2,14 +2,14 @@
 
 /** Stüdyoya özel yan menü. Genel CMS menüsü stüdyo sayfalarında çizilmez; «CMS'ye dön» ile geri gidilir. */
 import Link from 'next/link'
-import { ArrowLeft, Calendar, FolderOpen, Home, Image as ImageIcon, LayoutTemplate, ListChecks, PanelLeftClose, PanelLeftOpen, Plus, Settings, Sparkles, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, Bookmark, Calendar, FolderOpen, Home, Image as ImageIcon, LayoutTemplate, ListChecks, PanelLeftClose, PanelLeftOpen, Plus, Settings, Sparkles, type LucideIcon } from 'lucide-react'
 import { useCmsAuth } from '@/hooks/useCmsAuth'
 import { cn } from '@/lib/utils'
 import { visibleCreateGroups, visibleStudioSections, type StudioSectionId } from '@/media-studio/studioNav'
 import { RailTooltips } from '../shell/RailTooltips'
 import { useStudioShell } from '../shell/StudioShellContext'
 
-const ICON: Record<StudioSectionId, LucideIcon> = { genel: Home, projeler: FolderOpen, kutuphane: ImageIcon, sablonlar: LayoutTemplate, ai: Sparkles, uretimler: ListChecks, takvim: Calendar, ayarlar: Settings }
+const ICON: Record<StudioSectionId, LucideIcon> = { genel: Home, projeler: FolderOpen, kaydedilenler: Bookmark, kutuphane: ImageIcon, sablonlar: LayoutTemplate, ai: Sparkles, uretimler: ListChecks, takvim: Calendar, ayarlar: Settings }
 
 export function StudioBrand({ rail }: { rail?: boolean }) {
   return (

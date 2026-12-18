@@ -664,6 +664,26 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
       // ignore
     }
   }, [])
+  // KAYDEDİLEN REELS (18 Ara 2026): sekme adrese yazılır; menüdeki «Kaydedilen Reels» doğru yanar, adres paylaşılabilir/yenilenebilir
+  const lastMode = useRef<Mode | null>(null)
+  useEffect(() => {
+    // Yalnız sekme gerçekten değişince yazılır (ilk çizimde adres okunur, yukarıdaki etki)
+    const prev = lastMode.current
+    lastMode.current = mode
+    if (prev === null || prev === mode || lockedMode) return
+    try {
+      const u = new URL(window.location.href)
+      if (!u.pathname.startsWith('/admin/media-studio/reels') || u.pathname.startsWith('/admin/media-studio/reels/')) return
+      const cur = u.searchParams.get('mode') ?? 'single'
+      if (cur === mode) return
+      if (mode === 'single') u.searchParams.delete('mode')
+      else u.searchParams.set('mode', mode)
+      // Next.js yalnız kendi işareti olmayan çağrıyı useSearchParams'a yansıtır: durum null verilir
+      window.history.replaceState(null, '', `${u.pathname}${u.search}${u.hash}`)
+    } catch {
+      // ignore
+    }
+  }, [mode, lockedMode])
   useEffect(() => {
     try {
       const q = new URLSearchParams(window.location.search)

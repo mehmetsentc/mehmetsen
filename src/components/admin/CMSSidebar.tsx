@@ -14,7 +14,7 @@ import {
   Mail, Inbox, Archive, FileText, Network,
   ListTodo, BookOpen, GraduationCap, ScrollText, Layers,
   LayoutGrid, Activity, SlidersHorizontal, Building2, Timer, Coins, Radar, Search, Clapperboard, Mic2, Send, PanelLeftClose, PanelLeftOpen, type LucideIcon,
-  ListChecks, MessageSquare, MessagesSquare, FolderOpen, Home, Shapes, Sparkles,
+  Bookmark, ListChecks, MessageSquare, MessagesSquare, FolderOpen, Home, Shapes, Sparkles,
 } from 'lucide-react'
 import { getAdminCategoryGroups } from '@/constants/config'
 import { cn } from '@/lib/utils'
@@ -311,7 +311,7 @@ function buildSocialGroupItems(access: SocialStudioAccess): NavItem[] {
 }
 
 const STUDIO_SECTION_ICONS: Partial<Record<StudioSectionId, React.ComponentType<{ className?: string }>>> = {
-  genel: Home, projeler: FolderOpen, kutuphane: Film, sablonlar: Shapes, ai: Sparkles, uretimler: ListChecks, takvim: Calendar,
+  genel: Home, projeler: FolderOpen, kaydedilenler: Bookmark, kutuphane: Film, sablonlar: Shapes, ai: Sparkles, uretimler: ListChecks, takvim: Calendar,
 }
 
 /**
@@ -326,7 +326,7 @@ function studioNavGroup(group: NavGroup): NavGroup {
     items: [
       ...STUDIO_SECTIONS.flatMap((s) => {
         const icon = STUDIO_SECTION_ICONS[s.id]
-        return icon ? [{ href: s.href, label: s.label, icon, requiredPermissions: s.requiredPermissions }] : []
+        return icon && (!s.enabled || s.enabled()) ? [{ href: s.href, label: s.label, icon, requiredPermissions: s.requiredPermissions }] : []
       }),
       ...group.items.filter((i) => i.href === '/admin/ads'),
     ],
