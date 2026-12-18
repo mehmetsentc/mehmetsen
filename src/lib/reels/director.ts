@@ -133,6 +133,7 @@ export function scriptFlaws(script: string): string[] {
     if (sent.split(/\s+/).length > 28) out.push(`long:${sent}`)
     if (GLUED.test(sent)) out.push(`glued:${sent}`)
     if (frontLoaded(sent)) out.push(`front:${sent}`)
+    else if (i === 0 && placeHeavyLead(sent)) out.push(`placelead:${sent}`)
     if (commaSplice(sent)) out.push(`splice:${sent}`)
     const alias = ALIAS_UNLINKED.exec(sent)
     if (alias) out.push(`alias:${alias[0]}`)
@@ -163,6 +164,21 @@ export function frontLoaded(sentence: string): boolean {
   const words = clause.split(/\s+/).map((w) => w.replace(/[^\p{L}\d'’]/gu, ''))
   const at = words.findIndex(isParticipleWord)
   return at >= 5
+}
+/**
+ * Yer öbeğiyle açılıp uzayan giriş (18 Ara 2026 canlı deneme): «İzmir'in Karşıyaka ilçesinde iklimlendirmeli kenevir
+ * serasına ilişkin soruşturmada 32 yaşındaki şüpheli tutuklandı.» Dinleyen kimden söz edildiğini 11 sözcük sonra öğrenir.
+ * Ölçüt: ilk sözcük ekli bir yer adı («İzmir'in», «Bursa'da»), cümle 11 sözcükten uzun ve özneden önce soyut bir çerçeve
+ * öbeği var. «Edirne'deki Kapıkule Sınır Kapısı'nda 2 araçta 2 ton midye ele geçirildi» gibi düz yer + olay girişi sayılmaz.
+ * «İzmir'de 1 kişi tutuklandı» gibi kısa girişler sayılmaz.
+ */
+const FRAME = /^(?:ilişkin|yönelik|ilgili|kapsamında|bağlantılı|soruşturma(?:sı)?nda|operasyon(?:u)?nda|çalışma(?:sı|lar)?nda|davası?nda)$/u
+export function placeHeavyLead(sentence: string): boolean {
+  const words = sentence.replace(/[.!?…]+$/u, '').split(/\s+/)
+  if (words.length <= 11) return false
+  if (!/^\p{Lu}[\p{L}\d.]*['’](?:n?[ıiuü]n|[dt][ae]|[dt][ae]ki)$/u.test(words[0] ?? '')) return false
+  // özneden önce soyut çerçeve öbeği: «…'na ilişkin soruşturmada», «… kapsamında», «…'ya yönelik operasyonda»
+  return words.slice(1, -3).some((w) => FRAME.test(w.toLocaleLowerCase('tr-TR')))
 }
 /**
  * «Polis onu gözaltına aldı, adliyeye sevk edilen rapçi nöbetçi hakimlik tarafından tutuklandı.»: virgülle yapışmış
@@ -284,6 +300,7 @@ function fixFor(code: string, target: { lo: number; hi: number }): string {
     case 'long': return `şu cümle kulakla izlenemeyecek kadar uzun: "${v}" İki cümleye böl.`
     case 'glued': return `şu cümlede iki cümle noktasız birleşmiş: "${v}" Ayır; ara başlığı okuma.`
     case 'front': return `şu cümlede özne çok geç geliyor: "${v}" Cümleye kişi ya da kurumla başla; ayrıntıyı (ceza, yaş, yer) ayrı cümleye al.`
+    case 'placelead': return `ilk cümle uzun bir yer öbeğiyle açılıyor, kimden söz edildiği çok geç geliyor: "${v}" İlk cümleyi kısalt: önce kim ve ne oldu, yer kısaca ("İzmir'de 32 yaşındaki bir kişi tutuklandı."); ayrıntıyı (soruşturma, mahalle, düzenek) sonraki cümlelere al.`
     case 'splice': return `şu cümlede iki ayrı olay virgülle birleşmiş: "${v}" Her olayı ayrı cümlede, noktayla ver.`
     case 'alias': return `"${v}" yarım kalıyor: kişinin hangi adla tanındığı söylenmiyor. "Sahne adı X olan Y" ya da "X'in asıl adı Y" diye bağla, sonra kişiyi hep aynı adla an.`
     case 'event': return `"${v}" olayını iki ayrı cümlede anlatmışsın. Bir kez söyle; ikinci cümleyi çıkar ya da yeni bir bilgiyle değiştir.`

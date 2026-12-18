@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
-import { commaSplice, directorPrompt, directReel, frontLoaded, headlineVerbStem, leadProblem, scriptFlaws } from './director'
+import { commaSplice, directorPrompt, directReel, placeHeavyLead, frontLoaded, headlineVerbStem, leadProblem, scriptFlaws } from './director'
 
 const TITLE = "30 ay hapis cezasıyla aranan rapçi Ati242 Antalya Havalimanı'nda tutuklandı"
 const BAD =
@@ -61,5 +61,18 @@ describe('kulak denetimi (18 Ara 2026, Ati242 videosu)', () => {
     expect(asks[1]).toContain('başlık "tutuklan…" diyor')
     expect(asks[1]).toContain('özne çok geç geliyor')
     expect(d).toMatchObject({ source: 'ai', voiceText: GOOD })
+  })
+  it('yer öbeğiyle uzayan giriş (18 Ara canlı deneme)', () => {
+    const lead = "İzmir'in Karşıyaka ilçesinde iklimlendirmeli kenevir serasına ilişkin soruşturmada 32 yaşındaki şüpheli tutuklandı."
+    expect(placeHeavyLead(lead)).toBe(true)
+    expect(scriptFlaws(`${lead} Polis evde arama yaptı.`)[0]).toMatch(/^placelead:/)
+    for (const s of [
+      "İzmir'de 32 yaşındaki bir kişi kenevir serası nedeniyle tutuklandı.",
+      "Eskişehir'in Tepebaşı ilçesindeki silahlı kavgayla bağlantılı iki kişi tutuklandı.",
+      "Rapçi Ati242 Antalya'da tutuklandı.",
+      "Polis, İzmir'in Karşıyaka ilçesinde bir evde iklimlendirmeli kenevir serası buldu ve iki kişiyi gözaltına aldı.",
+    ]) expect(placeHeavyLead(s), s).toBe(false)
+    // yalnız ilk cümle: sonraki cümlede yer öbeği serbest
+    expect(scriptFlaws(`İzmir'de bir kişi tutuklandı. ${lead}`).some((f) => f.startsWith('placelead:'))).toBe(false)
   })
 })
