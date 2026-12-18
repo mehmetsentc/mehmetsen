@@ -209,6 +209,7 @@ export async function publishReelOne(newsId: string, options: PublishOneSocialOp
  * yayınlamaz). Defterde «gönderi» biçimidir: aynı habere aynı hesapta ikinci akış gönderisi açılmaz.
  */
 export async function publishVideoCarouselOne(newsId: string, options: PublishOneSocialOptions): Promise<PublishOneSocialResult> {
+  watchShutdown()
   const skip = (reason: string): PublishOneSocialResult => ({ ok: false, newsId, skipped: true, reason })
   const entries = Object.entries(options.targets ?? {}).filter(([, v]) => !!v) as Array<[string, string]>
   if (entries.length !== 1) return skip('Kaydırmalı video gönderi yalnızca tek bir hedef hesaba paylaşılır')
@@ -243,10 +244,11 @@ export async function publishVideoCarouselOne(newsId: string, options: PublishOn
     acknowledgeUncertainAttemptId: options.acknowledgeUncertainAttemptId ?? null,
     actorUid: options.actorUid,
     trigger: options.trigger ?? 'studio',
-    publish: async (t) => {
+    publish: async (t, attempt) => {
       const ig = t as InstagramPublishTarget
+      if (!(await attempt.note({ publishSentAt: null }).catch(() => false))) return { success: false, error: 'Yayın kaydı yazılamadı; gönderilmedi' }
       const locationId = await resolveFacebookPlaceId(socialLocationFromDoc(d), ig.apiBase === FACEBOOK_GRAPH_BASE ? ig.accessToken : null)
-      return publishInstagramMediaCarousel({ newsId, slides, caption, locationId }, ig)
+      return publishInstagramMediaCarousel({ newsId, slides, caption, locationId }, ig, attempt)
     },
   })
   return { ok: res.success, newsId, skipped: false, title: str(d.title).slice(0, 120), reel: { attempted: true, [platform]: res, videoUrl: slides[0]!.url } }
