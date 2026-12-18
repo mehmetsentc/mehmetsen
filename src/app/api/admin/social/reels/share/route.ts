@@ -80,6 +80,8 @@ export async function POST(request: Request) {
   if (isCarousel(body.format)) return carouselPost(auth.actor, body, newsId, accountId, signature, sigTag)
   const r = await manualTargetsForNews(auth.actor, newsId, [format], Date.now())
   if (!r.ok) return json({ error: r.code, code: r.code }, r.status)
+  // MÜZİK (18 Ara 2026): editörün «Müzikli / Müziksiz» seçimi paylaşırken de geçerli (hazırlanan video yeniden kullanılır)
+  const shareMusic = body.music === 'off' ? 'off' : body.music === 'on' ? 'on' : null
   if (body.prepare === true) {
     if (!r.options.some((o) => o.selectable && VIDEO_PLATFORMS.has(o.platform))) return json({ error: 'Bu haber için kullanılabilir hesap yok', code: 'not_found' }, 404)
     // REELS-12: build in the background; the client polls ?job= (a video reel can take minutes)
@@ -141,6 +143,7 @@ export async function POST(request: Request) {
           ...(sigTag.length ? { reelSignature: signature } : {}),
           ...(lang ? { reelLang: lang } : {}),
           ...(style ? { reelTemplate: style } : {}),
+          ...(shareMusic ? { reelMusic: shareMusic } : {}),
         })
         return {
           result: { result, platform: target.platform, accountId: target.accountId, format },
@@ -160,6 +163,7 @@ export async function POST(request: Request) {
     ...(sigTag.length ? { reelSignature: signature } : {}),
     ...(lang ? { reelLang: lang } : {}),
     ...(style ? { reelTemplate: style } : {}),
+    ...(shareMusic ? { reelMusic: shareMusic } : {}),
   })
   return json({ result, platform: target.platform, accountId: target.accountId, format }, result.ok ? 200 : result.skipped ? 409 : 502)
 }

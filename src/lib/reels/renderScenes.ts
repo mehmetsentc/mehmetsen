@@ -15,7 +15,7 @@ import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { logoFilterPrefix } from './watermark'
 import { createCanvas, loadImage, type Canvas, type Image, type SKRSContext2D } from '@napi-rs/canvas'
-import { REEL_FPS, REEL_H, REEL_W, wrapLines } from './timeline'
+import { REEL_FPS, REEL_H, REEL_W, VOICE_LEAD_IN_S, wrapLines } from './timeline'
 import { audioFilterGraph, readWav, writeWav } from './audio'
 import {
   FONT_BLACK, FONT_MD, FONT_XB, OUTRO_SECONDS, RED, SAFE, WHITE,
@@ -175,7 +175,9 @@ export async function renderScenes(
       }
     }
     const introSec = first5 ? Math.round((first5.length / SR) * 10) / 10 : 0
-    const voiceStart = introSec
+    // AÇILIŞ (18 Ara 2026): orijinal sesle açılmayan seslendirmeli video başlık + müzikle açılır, spiker sonra girer
+    const leadIn = !first5 && tts ? VOICE_LEAD_IN_S : 0
+    const voiceStart = introSec || leadIn
     const scenes = voiced
       ? planScenes(sentences, infos, alignScenesToVoice(sentences, voiceStart, voiceSec), !!ring)
       : planned
@@ -238,7 +240,7 @@ export async function renderScenes(
         }
       }
       // TTS sesi: 5 sn sonrası (video sesi yoksa hemen başlar); gerekirse 44100 Hz'e örnekleme
-      const delay = audible ? Math.floor(introSec * SR) : 0
+      const delay = audible ? Math.floor(introSec * SR) : Math.floor(leadIn * SR)
       const srcLen = tts.data.length
       const dstLen = Math.min(n - delay, Math.round(srcLen * SR / tts.sampleRate))
       const ratio = tts.sampleRate / SR
@@ -287,7 +289,9 @@ export async function renderScenes(
     const music = input.musicFile || originalOnly ? null : resolveMusic(needsMusicFallback && input.music === 'none' ? 'auto' : input.music, input.style ?? 'haber', input.breaking)
     const bed = originalOnly ? null : (input.musicFile ?? bedPath(root, music))
     const bedVol = bed ? (input.musicVolume ?? 0.9) : 0
-    const enc = spawnEncoder(ffmpeg, { voice: voicePath, bed, fx: fxPath, bedStart: input.musicStartSec ?? 0, effect: input.effect ?? null, sticker: input.sticker ?? null, stickerSlot: input.stickerSlot, stickerUntil: endStart, filter: audioFilterGraph(0, bedVol, { bedFrom: voiceStart > 0 ? voiceStart : 0, total }), total, out: outPath })
+    // ham seslendirme dosyası yazılan modlarda açılış payı ses filtresinde gecikme olarak verilir
+    const rawVoiceDelay = (input.audioMode === 'voice_then_video' || input.audioMode === 'video_then_voice') && input.voiceWav ? leadIn : 0
+    const enc = spawnEncoder(ffmpeg, { voice: voicePath, bed, fx: fxPath, bedStart: input.musicStartSec ?? 0, effect: input.effect ?? null, sticker: input.sticker ?? null, stickerSlot: input.stickerSlot, stickerUntil: endStart, filter: audioFilterGraph(rawVoiceDelay, bedVol, { bedFrom: introSec > 0 ? voiceStart : 0, total }), total, out: outPath })
 
     // ---- görsel malzeme
     const brand = await signatureBrand(await loadBrand(root), input.signature)

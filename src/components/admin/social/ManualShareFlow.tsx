@@ -106,7 +106,8 @@ async function sendVideoShare(input: { newsId: string; mode: 'reel' | 'video_sto
   for (const t of list) {
     onProgress?.(i++, list.length + 1)
     let row: TargetRowLike = { platform: t.platform, accountId: t.accountId, accountName: input.names.get(t.accountId) ?? null, format: input.mode, success: false, code: null, error: null, ledgerStatus: null, externalPostId: null }
-    const job = await runReelJob('/api/admin/social/reels/share', { newsId: input.newsId, accountId: t.accountId, format: input.mode, async: true, ...(input.signature ? { signature: input.signature } : {}), ...(input.lang ? { lang: input.lang } : {}), ...(input.style ? { style: input.style } : {}) })
+    // MÜZİK (18 Ara 2026): seçim paylaşma adımına da gider; yoksa video seçimsiz yeniden üretiliyordu (müziksiz)
+    const job = await runReelJob('/api/admin/social/reels/share', { newsId: input.newsId, accountId: t.accountId, format: input.mode, async: true, ...(input.music && input.style !== 'kayitli' ? { music: input.music } : {}), ...(input.signature ? { signature: input.signature } : {}), ...(input.lang ? { lang: input.lang } : {}), ...(input.style ? { style: input.style } : {}) })
     if (!job.ok) {
       row = { ...row, error: job.error }
     } else {

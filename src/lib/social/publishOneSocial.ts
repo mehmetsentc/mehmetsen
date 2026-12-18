@@ -312,6 +312,8 @@ export interface PublishOneSocialOptions {
   reelLang?: string | null
   /** Video tarzı: şablon kimliği ya da «kart» (verilmezse AI medya editörü seçer) */
   reelTemplate?: string | null
+  /** Editörün müzik seçimi (verilmezse ayardaki müzik); hazırlanan videoyla aynı olmalı ki yeniden kullanılsın */
+  reelMusic?: 'on' | 'off' | null
   /** Hangi kanal(lar). Varsayılan: otomatik (uygunluk kurallarına göre). */
   mode?: PublishSocialMode
   /** Yayın bayraklarını sıfırla ve yeniden paylaş. */
