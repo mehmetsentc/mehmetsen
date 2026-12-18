@@ -148,18 +148,10 @@ const dek = (s: Stage, e: Env, y: number, o: { x?: number; al?: Al; c?: string; 
 }
 const capAt = (y: number) => Math.min(CAP_Y, y)
 
-const small = (x: X, w: number, h: number, sy = H) => { const c = createCanvas(w, h), y = c.getContext('2d'); y.imageSmoothingQuality = 'low'; y.drawImage(x.canvas as Canvas, 0, 0, W, sy, 0, 0, w, h); return c }
-/** Bulanık zemin: küçültüp büyütmek filtreden çok daha hızlıdır (her karede çalışır). */
-const blurred = (x: X, sy = H) => { const a = small(x, 270, 480, sy), b = createCanvas(72, 128), y = b.getContext('2d'); y.imageSmoothingQuality = 'high'; y.drawImage(a, 0, 0, 72, 128); return b }
 const gray = (x: X) => { x.save(); x.globalCompositeOperation = 'saturation'; box(x, 0, 0, W, H, '#808080'); x.restore() }
-/** Liste tasarımı zemini: dolgu yok, görsel aşağı doğru bulanıklaşır ve koyulaşır. */
+/** Liste tasarımı zemini: görsel aşağı doğru koyulaşıp tasarımın rengine erir (bulanıklaşma yok). */
 const listBack = (s: Stage, c: string, from = 500) => {
-  s.pre = (x) => {
-    const b = blurred(x), y = b.getContext('2d'), g = y.createLinearGradient(0, from / 15, 0, (from + 360) / 15)
-    g.addColorStop(0, '#0000'); g.addColorStop(1, '#000')
-    y.globalCompositeOperation = 'destination-in'; y.fillStyle = g; y.fillRect(0, 0, 72, 128)
-    x.save(); x.imageSmoothingQuality = 'low'; x.drawImage(b, 0, 0, W, H); x.restore()
-  }
+  // 18 Ara (kullanıcı: «ekranda buğulu yer olmasın»): bulanık geçiş yok; görsel renge yumuşakça erir
   s.under((x) => melt(x, (y) => box(y, 0, 0, W, H, c), [0, from - 160], [0, from + 420], 0.86))
 }
 const listHead = (s: Stage, c: TopicContent, y: number, acc: string) => {
@@ -397,10 +389,10 @@ const D: Record<TopicId, Omit<Spec, 'fill'>> = {
     const y = s.step(0.2, (x) => head(x, c.headline, { x: 540, y: 1378, w: 900, size: 76, font: CB, c: '#FFF4DA', al: 'center', max: 2 }), { min: 0.35 })
     return { y: capAt(dek(s, e, y, { x: 540, al: 'center' }) + 96), acc: '#F3CF7A', center: true }
   } },
-  // GALERİ ÇERÇEVESİ: görsel beyaz çerçevede, arkada kendi bulanık hâli
+  // GALERİ ÇERÇEVESİ: görsel beyaz çerçevede, arkada düz koyu zemin
   cerceve_galeri: { mediaH: 1326, draw: (s, e) => {
     const { c } = e
-    s.pre = (x) => { const shot = createCanvas(W, 1326); shot.getContext('2d').drawImage(x.canvas as Canvas, 0, 0); const b = blurred(x, 1326); x.save(); x.imageSmoothingQuality = 'low'; x.drawImage(b, -60, -60, W + 120, H + 120); x.restore(); box(x, 0, 0, W, H, 'rgba(5,12,30,.5)'); s.post = (y) => { y.save(); y.beginPath(); y.roundRect(76, 202, 868, 1066, 20); y.clip(); y.imageSmoothingQuality = 'medium'; y.drawImage(shot, 76, 202, 868, 1066); y.restore() } }
+    s.pre = (x) => { const shot = createCanvas(W, 1326); shot.getContext('2d').drawImage(x.canvas as Canvas, 0, 0); box(x, 0, 0, W, H, '#0b1a33'); box(x, 0, 0, W, H, 'rgba(5,12,30,.5)'); s.post = (y) => { y.save(); y.beginPath(); y.roundRect(76, 202, 868, 1066, 20); y.clip(); y.imageSmoothingQuality = 'medium'; y.drawImage(shot, 76, 202, 868, 1066); y.restore() } }
     s.under((x) => { fill(x, F.cerceve_galeri, 1100); x.shadowColor = '#000b'; x.shadowBlur = 60; x.shadowOffsetY = 20; rr(x, 64, 190, 892, 1090, 30, '#fff') })
     s.step(0, (x) => pill(x, up(c.label), 120, 1280, { bg: RED, c: '#fff', size: 34 }), { min: 0.4, dx: -40, rise: 0 })
     const y = s.step(0.15, (x) => head(x, c.headline, { y: 1372, size: 70, font: BL, max: 3 }), { min: 0.35 })
@@ -427,7 +419,7 @@ const D: Record<TopicId, Omit<Spec, 'fill'>> = {
     fitText(f, c.label, 34, 98, 42, 26, CB, 720 - mw - 24, NAVY)
     s.pre = (x) => {
       const shot = createCanvas(W, 1306); shot.getContext('2d').drawImage(x.canvas as Canvas, 0, 0)
-      const b = blurred(x, 1306); x.save(); x.imageSmoothingQuality = 'low'; x.drawImage(b, -60, -60, W + 120, H + 120); x.restore(); box(x, 0, 0, W, H, 'rgba(5,12,30,.62)')
+      box(x, 0, 0, W, H, '#0b1a33'); box(x, 0, 0, W, H, 'rgba(5,12,30,.62)')
       s.post = (y, t) => {
         const pr = (a: number, dx: number, dy: number, dim: string | null, t0: number) => { const p = smooth(span(t, t0, t0 + 0.7)); y.save(); y.translate(505 + dx, 730 + dy); y.rotate(a * (0.25 + 0.75 * p)); y.imageSmoothingQuality = dim ? 'low' : 'medium'; y.drawImage(card, -450, -550); y.drawImage(shot, -372, -472, 744, 900); if (dim) box(y, -372, -472, 744, 900, dim); else y.drawImage(face, -400, 400); y.restore() }
         pr(0.085, 26, 4, 'rgba(5,12,30,.5)', 0.1); pr(-0.07, -18, 10, 'rgba(5,12,30,.35)', 0.2); pr(-0.018, 0, 0, null, 0)

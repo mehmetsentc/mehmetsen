@@ -731,7 +731,7 @@ export async function* videoFrames(ffmpeg: string, file: string, n: number, w = 
   const logo = await logoFilterPrefix(ffmpeg, file) // başka kanal logosu silinir
   const fill = `${logo}fps=${REEL_FPS},scale=${w}:${h}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${w}:${h}`
   // Haber tarzları: yatay video kırpılmaz — tam genişlik, bulanık / koyu zemin üstünde
-  const bgBlur = `${logo}fps=${REEL_FPS},split[a][b];[a]scale=${Math.round(w / 8)}:${Math.round(h / 8)}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${Math.round(w / 8)}:${Math.round(h / 8)},boxblur=6:2,scale=${w}:${h}:flags=fast_bilinear,eq=brightness=-0.18[bg]`
+  const bgBlur = `${logo}fps=${REEL_FPS},split[a][b];[a]scale=${Math.round(w / 8)}:${Math.round(h / 8)}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${Math.round(w / 8)}:${Math.round(h / 8)},scale=${w}:${h}:flags=fast_bilinear,drawbox=0:0:iw:ih:color=0x0b1a33:t=fill[bg]` // 18 Ara: bulanık zemin yok, düz koyu zemin
   // GÖRSEL KUTUSU (Aralık 2026): yatay video üstten başlayan büyük kutuya (yazının üstüne kadar) hafif kırpılarak
   // GÖRÜNTÜ ALANI: video tam genişlikte kendi yüksekliğinde (alan yüksekliği videonun oranından gelir)
   const contain = !fit

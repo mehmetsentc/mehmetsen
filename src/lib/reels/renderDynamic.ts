@@ -46,8 +46,8 @@ import { turizmFacts } from './turizmFacts'
 import { customChunking, drawCustomStyle } from './customStyle'
 import { drawBrandWatermark } from './montageLayouts'
 import { customPhotoBox } from './customTemplate'
-import { drawMovingCover, drawWeather, weatherFor } from './photoMotion'
-import { photoRect } from './photoShape'
+import { drawMovingCover, drawWeather, photoMove, weatherFor } from './photoMotion'
+import { movingPhotoRect, photoRect } from './photoShape'
 import { designFor } from './categoryDesigns'
 import { createCategoryDesign, designBrand } from './categoryDesignDraw'
 import { kalipFacts } from './kalipFacts'
@@ -279,13 +279,13 @@ export function photoBoxFor(textTop: number): { top: number; h: number } {
 function makeSlide(img: Image, alwaysBlur = false): Slide {
   const focus = focusOf(img)
   if (!alwaysBlur && img.height >= img.width * 1.25) return { img, blur: null, focus }
-  const small = createCanvas(54, 96)
-  drawCover(small.getContext('2d'), img, 0, 0, 54, 96, 1.15, 0.5, 0.5)
+  // BULANIK ZEMİN YOK (18 Ara 2026, kullanıcı: «ekranda buğulu yer olmasın»): görselin çevresi düz koyu zemin
   const big = createCanvas(REEL_W, REEL_H)
   const b = big.getContext('2d')
-  b.imageSmoothingQuality = 'high'
-  b.drawImage(small, 0, 0, REEL_W, REEL_H)
-  b.fillStyle = 'rgba(0,0,0,0.45)'
+  const g = b.createLinearGradient(0, 0, 0, REEL_H)
+  g.addColorStop(0, '#0b1a33')
+  g.addColorStop(1, '#040812')
+  b.fillStyle = g
   b.fillRect(0, 0, REEL_W, REEL_H)
   return { img, blur: big, focus }
 }
@@ -304,10 +304,11 @@ function drawSlide(ctx: SKRSContext2D, s: Slide, t: number): void {
     g.addColorStop(1, kArea.bg ?? '#071630')
     ctx.fillStyle = g
     ctx.fillRect(0, 0, REEL_W, REEL_H)
-    // dar görsel kendi kutusuyla hafifçe büyür (kırpılmadan); tam genişlikteki görsel sabit durur
-    const k = pr.w < REEL_W - 40 ? 1 + 0.03 * Math.min(1, t / 6) : 1
-    const pw = pr.w * k, ph = pr.h * k
-    ctx.drawImage(s.img, pr.x - (pw - pr.w) / 2, pr.y - (ph - pr.h) / 2, pw, ph)
+    // HAREKET (18 Ara 2026, kullanıcı: «canlı video hissi kaybolmuş», «tam resim görünecek şekilde animasyonlu»):
+    // görselin tamamı her an görünür; kutusu içinde hiç durmadan büyüyüp küçülür ve kayar (photoShape.ts)
+    const mr = movingPhotoRect(pr, photoMove(s.seed ?? 0, t))
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(s.img, mr.x, mr.y, mr.w, mr.h)
     return
   }
   if (!s.blur && customBox) {

@@ -165,7 +165,7 @@ export function overlayArgs(a: OverlayArgs): string[] {
   const f = a.fill
     ? [
         `[0:v:0]split[s0][s1]`,
-        `[s0]scale=${a.W}:${a.H}:force_original_aspect_ratio=increase,crop=${a.W}:${a.H},boxblur=24:2,eq=brightness=-0.08[bg]`,
+        `[s0]scale=${a.W}:${a.H}:force_original_aspect_ratio=increase,crop=${a.W}:${a.H},drawbox=0:0:iw:ih:color=0x0b1a33:t=fill[bg]`, // 18 Ara: bulanık zemin yok
         `[s1]scale=${a.W}:${a.H}:force_original_aspect_ratio=decrease:flags=bicubic[fg]`,
         `[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1${a.still ? '' : fps}[v0]`,
       ]

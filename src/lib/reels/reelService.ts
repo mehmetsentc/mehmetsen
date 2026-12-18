@@ -1102,7 +1102,7 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
   // konu tasarımlarının etiketleri ve bilgi okuması Türkçe; başka dilde videoda kategori tasarımı kullanılır
   const design = langCode ? plainDesign(wanted) : wanted
   const designed = !custom && (tpl ? tpl.textStyle === 'tasarim' || (tpl.textStyle === 'scenes' && !tpl.montaj) : src.mediaAllowed && !!(src.videoUrl || src.imageUrl))
-  const hashFx = `${designed ? `-d3${design}${opts.effect === 'none' ? 'x' : ''}` : ''}${extrasKey(extras)}${vEffect ? `-e${vEffect}` : ''}${vSticker ? `-s${vSticker}` : ''}`
+  const hashFx = `${designed ? `-d4${design}${opts.effect === 'none' ? 'x' : ''}` : ''}${extrasKey(extras)}${vEffect ? `-e${vEffect}` : ''}${vSticker ? `-s${vSticker}` : ''}`
   const hashCore = tpl ? `${optionsHash(plan)}-t${tpl.id}${custom ? `-c${custom.id}${(custom.updatedAt ?? 0) % 1e7}` : ''}-w0${withVoice ? '' : '-nv'}` : `${optionsHash(plan)}${layout === 'kart' ? '' : layout === 'bulten' ? '-b' : layout === 'kategori' ? '-k6' : '-d'}${src.videoTrim ? `-vt${trimKey(src.videoTrim)}` : ''}`
   const hashLib = (lib ? `${hashCore}-m${lib.track.id.slice(-6)}${lib.track.updatedAt % 100000}` : hashCore) + hashFx
   const hash = opts.videoItemId ? `${hashLib}-v${opts.videoItemId.slice(-10)}` : hashLib

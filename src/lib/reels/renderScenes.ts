@@ -23,8 +23,8 @@ import {
 } from './reelTheme'
 import { focusOf } from './renderCategory'
 import { LOWER_BG, LOWER_FADE, MEDIA_H } from './newsStyles9'
-import { drawMovingCover, drawWeather, weatherFor } from './photoMotion'
-import { photoRect } from './photoShape'
+import { drawMovingCover, drawWeather, photoMove, weatherFor } from './photoMotion'
+import { movingPhotoRect, photoRect } from './photoShape'
 import { designFor } from './categoryDesigns'
 import { createCategoryDesign, designBrand } from './categoryDesignDraw'
 import { kalipFacts } from './kalipFacts'
@@ -61,7 +61,8 @@ async function* clipFrames(ffmpeg: string, file: string, offset: number, n: numb
   // 12 Ara: video alanı kırpılarak doldurur, altı düz lacivert (bulanık zemin yok)
   const contain = `${logo}fps=${REEL_FPS},scale=${w}:${Math.round(box.h)}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${w}:${Math.round(box.h)},pad=${w}:${h}:0:${Math.round(box.top)}:color=0x0b1a33`
   // Çizgili Manşet: yatay video kırpılmaz; arkada aynı görüntünün bulanık, koyu hâli
-  const blurFill = `${logo}fps=${REEL_FPS},split[a][b];[a]scale=54:96:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=54:96,boxblur=4:2,scale=${w}:${h}:flags=bicubic,eq=brightness=-0.12[bg];[b]scale=${w}:-2:flags=fast_bilinear[fg];[bg][fg]overlay=0:'max(${FLU_TOP},${FLU_BOTTOM}-h)'`
+  // 18 Ara: bulanık zemin yok — video tam genişlikte, çevresi düz koyu zemin
+  const blurFill = `${logo}fps=${REEL_FPS},scale=${w}:-2:flags=fast_bilinear,pad=${w}:${h}:0:'max(${FLU_TOP},${FLU_BOTTOM}-ih)':color=0x0b1a33`
   const proc = spawn(ffmpeg, [
     '-v', 'error', '-ss', offset.toFixed(2), '-stream_loop', '-1', '-i', file, '-t', (n / REEL_FPS).toFixed(3),
     ...(mode === 'kutu' ? ['-filter_complex', contain] : mode === 'flu' ? ['-filter_complex', blurFill] : ['-vf', fillVf]),
@@ -295,16 +296,13 @@ export async function renderScenes(
       if (m.kind !== 'image') continue
       const img = await loadImage(m.data).catch(() => null)
       if (img && img.width > 0) {
-        const small = createCanvas(27, 48)
-        const bx = small.getContext('2d')
-        const sc = Math.max(27 / img.width, 48 / img.height)
-        bx.drawImage(img, (27 - img.width * sc) / 2, (48 - img.height * sc) / 2, img.width * sc, img.height * sc)
-        // HIZ: tam ekran flu + koyu zemin bir kez hazırlanır (her karede büyütülüp koyulaştırılmıyordu)
+        // BULANIK ZEMİN YOK (18 Ara 2026, kullanıcı: «ekranda buğulu yer olmasın»): düz koyu zemin, bir kez hazırlanır
         const blur = createCanvas(REEL_W, REEL_H)
         const fx = blur.getContext('2d')
-        fx.imageSmoothingEnabled = true
-        fx.drawImage(small, 0, 0, REEL_W, REEL_H)
-        fx.fillStyle = 'rgba(0,0,0,0.3)'
+        const g = fx.createLinearGradient(0, 0, 0, REEL_H)
+        g.addColorStop(0, '#0b1a33')
+        g.addColorStop(1, '#040812')
+        fx.fillStyle = g
         fx.fillRect(0, 0, REEL_W, REEL_H)
         images.set(i, { img, focus: focusOf(img), blur })
       }
@@ -607,10 +605,10 @@ export async function renderScenes(
                 g.addColorStop(1, dsg?.bg ?? LOWER_BG)
                 ctx.fillStyle = g
                 ctx.fillRect(0, 0, REEL_W, REEL_H)
-                // dar görsel kendi kutusuyla hafifçe büyür (kırpılmadan); tam genişlikteki görsel sabit durur
-                const k = pr.w < REEL_W - 40 ? 1 + 0.03 * local : 1
-                const pw = pr.w * k, ph = pr.h * k
-                ctx.drawImage(im.img as Image, pr.x - (pw - pr.w) / 2, pr.y - (ph - pr.h) / 2, pw, ph)
+                // HAREKET (18 Ara 2026): görselin tamamı her an görünür; kutusu içinde büyüyüp küçülür ve kayar (photoShape.ts)
+                const mr = movingPhotoRect(pr, photoMove(photoEffects.get(sc.media) ?? 0, t - sc.start))
+                ctx.imageSmoothingQuality = 'high'
+                ctx.drawImage(im.img as Image, mr.x, mr.y, mr.w, mr.h)
               } else {
                 // büyük kutuyu doldurur, odak noktası korunur; hareket photoMotion.ts'te
                 const fy = dsg?.faceTop && im.img.height > im.img.width ? Math.min(im.focus.y, 0.28) : im.focus.y

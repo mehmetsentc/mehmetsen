@@ -93,10 +93,11 @@ describe('Instagram kaydırmalı video gönderi', () => {
 })
 
 describe('kaydırmalı kare çizimi (ffmpeg argümanları)', () => {
-  it('video 4:5 çerçeveye bulanık dolguyla sığar, en çok 60 sn', () => {
+  it('video 4:5 çerçeveye düz koyu dolguyla sığar (bulanık zemin yok), en çok 60 sn', () => {
     const a = overlayArgs({ input: 'in.mp4', out: 'o.mp4', W: 1080, H: 1350, seconds: 60, fps: 30, fill: true, maxSeconds: 60, cutAt: 80 })
     const f = a[a.indexOf('-filter_complex') + 1]!
-    expect(f).toContain('force_original_aspect_ratio=increase,crop=1080:1350,boxblur')
+    expect(f).toContain('force_original_aspect_ratio=increase,crop=1080:1350,drawbox=0:0:iw:ih:color=0x0b1a33:t=fill')
+    expect(f).not.toContain('boxblur')
     expect(f).toContain('force_original_aspect_ratio=decrease')
     expect(a[a.indexOf('-t') + 1]).toBe('60.00')
     expect(a).toContain('0:a:0?')

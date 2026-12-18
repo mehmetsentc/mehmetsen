@@ -99,25 +99,19 @@ function netLabel(ctx: SKRSContext2D, f: Pick<NetFrame, 'category' | 'place'>) {
   ctx.globalAlpha /= 0.85
 }
 
-let blurCv: { small: Canvas; tiny: Canvas; strip: Canvas } | null = null
-/** Görseli bulanıklaştırır; ortadaki şerit net kalır. k=1 tam bulanık, 0 net. */
+let blurCv: { strip: Canvas } | null = null
+/** Görseli koyulaştırır (18 Ara: bulanıklaştırma yok, «ekranda buğulu yer olmasın»); ortadaki şerit aydınlık kalır. k=1 tam, 0 hiç. */
 function focusBlur(ctx: SKRSContext2D, k: number) {
   if (k <= 0) return
-  blurCv ??= { small: createCanvas(216, 180), tiny: createCanvas(54, 45), strip: createCanvas(REEL_W, 110) }
-  const { small, tiny, strip } = blurCv
+  blurCv ??= { strip: createCanvas(REEL_W, 110) }
+  const { strip } = blurCv
   const src = ctx.canvas
   const y = Math.round(NET_MEDIA_H * 0.43)
   strip.getContext('2d').drawImage(src, 0, y, REEL_W, 110, 0, 0, REEL_W, 110)
-  small.getContext('2d').drawImage(src, 0, 0, REEL_W, NET_MEDIA_H, 0, 0, 216, 180)
-  const tc = tiny.getContext('2d')
-  tc.imageSmoothingQuality = 'high'
-  tc.drawImage(small, 0, 0, 54, 45)
   ctx.save()
-  ctx.globalAlpha *= k
-  ctx.imageSmoothingQuality = 'high'
-  ctx.filter = 'blur(14px)'
-  ctx.drawImage(tiny, 0, 0, REEL_W, NET_MEDIA_H)
-  ctx.filter = 'none'
+  ctx.globalAlpha *= k * 0.55
+  ctx.fillStyle = '#040812'
+  ctx.fillRect(0, 0, REEL_W, NET_MEDIA_H)
   ctx.restore()
   ctx.drawImage(strip, 0, y)
 }

@@ -27,3 +27,26 @@ describe('fotoğraf oranına göre yerleşim', () => {
     expect(photoRect(1920, 1080)).toMatchObject({ w: 1080, h: 608, y: 572 })
   })
 })
+
+describe('hareketli kutu: görsel her an tam görünür', () => {
+  it('kutu alanın dışına çıkmaz, oran korunur, zaman içinde değişir', async () => {
+    const { photoMove } = await import('./photoMotion')
+    const { movingPhotoRect } = await import('./photoShape')
+    for (const [w, h] of [[1080, 1920], [900, 1200], [1000, 1000], [1920, 1080]] as const) {
+      const pr = photoRect(w, h)
+      const seen = new Set<string>()
+      for (let t = 0; t <= 30; t += 0.25) {
+        for (const seed of [0, 1, 2, 3, 4, 5]) {
+          const r = movingPhotoRect(pr, photoMove(seed, t))
+          expect(r.x).toBeGreaterThanOrEqual(pr.x - 0.01)
+          expect(r.y).toBeGreaterThanOrEqual(pr.y - 0.01)
+          expect(r.x + r.w).toBeLessThanOrEqual(pr.x + pr.w + 0.01)
+          expect(r.y + r.h).toBeLessThanOrEqual(pr.y + pr.h + 0.01)
+          expect(Math.abs(r.w / r.h - pr.w / pr.h)).toBeLessThan(0.002)
+          if (seed === 0) seen.add(`${Math.round(r.x)}:${Math.round(r.y)}:${Math.round(r.w)}`)
+        }
+      }
+      expect(seen.size).toBeGreaterThan(20)
+    }
+  })
+})

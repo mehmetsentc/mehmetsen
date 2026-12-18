@@ -37,3 +37,21 @@ export function photoRect(w: number, h: number, screenW = 1080, screenH = 1920, 
   const rect = fit(screenW, clearBottom, 0)
   return { ...rect, y: clearBottom - rect.h }
 }
+
+/**
+ * HAREKETLİ, KIRPILMAYAN KUTU (18 Ara 2026, kullanıcı: «tam resim görünecek şekilde animasyonlu efektli olsun»).
+ * Görselin tamamı her an görünür: kutu `photoRect` alanının içinde yavaşça büyüyüp küçülür ve kayar
+ * (photoMotion.ts duraklarıyla, hiç durmadan). Kutu alanın dışına çıkmaz; yazıya binmez, kenar kesilmez.
+ */
+export const MOVE_MIN_SCALE = 0.9
+export function movingPhotoRect(
+  pr: { x: number; y: number; w: number; h: number },
+  m: { z: number; x: number; y: number },
+): { x: number; y: number; w: number; h: number } {
+  // photoMove yakınlığı 1,02…1,15 → ölçek 0,90…1,00 (en yakın durakta alanı tam doldurur)
+  const k = Math.max(0, Math.min(1, (m.z - 1.02) / 0.13))
+  const s = MOVE_MIN_SCALE + (1 - MOVE_MIN_SCALE) * k
+  const w = pr.w * s, h = pr.h * s
+  const fx = (pr.w - w) / 2, fy = (pr.h - h) / 2
+  return { x: pr.x + fx + m.x * fx, y: pr.y + fy + m.y * fy, w, h }
+}
