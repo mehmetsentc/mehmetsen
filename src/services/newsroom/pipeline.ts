@@ -9,7 +9,7 @@
  *   GPT fallback used when extraction fails (blocked sites).
  */
 import { inferYerelSubcategoryFromText } from '@/lib/news/yerelKeywordSubcategory'
-import { neutralNewsLine } from '@/lib/ai/editorial/headlineStyle'
+import { completeHeadlineOr, neutralNewsLine } from '@/lib/ai/editorial/headlineStyle'
 import type { Firestore } from 'firebase-admin/firestore'
 import { cityCategoryId, slugifyCity, type PostLocation } from '@/lib/location'
 import { getCityCategoryName, normalizeCitySlug, extractProvinceDistrictPairFromText, DISTRICT_DISPLAY_NAMES } from '@/constants/cities'
@@ -1884,7 +1884,8 @@ export async function processNewsroomArticle(
     }
 
     // ── Ölüm dili: "öldü" → "hayatını kaybetti" (başlık, spot, özet; metin gövdesi talimatla) ──
-    rewritten.title = neutralNewsLine(rewritten.title)
+    // Yarım manşet (yüklemsiz isim öbeği) yayına çıkmaz: kaynağın manşeti kullanılır (18 Ara 2026)
+    rewritten.title = neutralNewsLine(completeHeadlineOr(rewritten.title, workingInput.originalTitle))
     if (rewritten.spot) rewritten.spot = neutralNewsLine(rewritten.spot)
     if (rewritten.summary) rewritten.summary = neutralNewsLine(rewritten.summary)
 

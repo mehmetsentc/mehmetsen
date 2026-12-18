@@ -26,7 +26,7 @@ import {
 import { isManualEditorAiEnabled } from '@/services/crawler/automatedAiPolicy'
 import { resolveSourceContentGeo, sourceGeoOverride } from '@/lib/geo/sourceContentGeo'
 import { isScopeRestricted } from '@/lib/cms/rbacScope'
-import { NAHABER_HEADLINE_STYLE, NAHABER_SOCIAL_SHARE_STYLE, neutralNewsLine } from '@/lib/ai/editorial/headlineStyle'
+import { completeHeadlineOr, NAHABER_HEADLINE_STYLE, NAHABER_SOCIAL_SHARE_STYLE, neutralNewsLine } from '@/lib/ai/editorial/headlineStyle'
 import { resolveDistributionFields } from '@/lib/news/distributionMeta'
 import { describeRoleFixes, guardRoles, ROLE_FIDELITY_RULES, type RoleFix } from '@/lib/ai/editorial/roleGuard'
 import { buildFollowUpContext, formatTrDate, pickRelatedNews, type RelatedNews } from '@/lib/ai/editorial/followUp'
@@ -670,7 +670,9 @@ export async function POST(request: Request) {
       // Ölüm dili: başlık, spot ve özette "öldü" → "hayatını kaybetti" (gövde talimatla)
       // İl masası: otomatik akıştaki gibi başlık ve spot «Rize'de …» diye başlamaz
       const withoutCity = (line: string) => (deskCityName ? stripLeadingCity(line, deskCityName) : line)
-      const title = withoutCity(neutralNewsLine(stripAiHtmlLeak(String(parsed.title ?? ''))))
+      // Yarım manşet (yüklemsiz) yerine girdinin ilk satırı, yani kaynak manşet (o da tamsa)
+      const sourceLine = (input.split('\n').find((line) => line.trim()) ?? '').replace(/^\s*(?:Başlık|Kaynak başlık)\s*:\s*/iu, '').slice(0, 200)
+      const title = withoutCity(neutralNewsLine(completeHeadlineOr(stripAiHtmlLeak(String(parsed.title ?? '')), sourceLine)))
       const rawContent = stripAiHtmlLeak(String(parsed.content ?? ''))
       const opinionFormat = articleFormat === 'column' || articleFormat === 'analysis'
       const content = opinionFormat ? rawContent : stripSourceNotes(stripEditorialSection(rawContent)) || rawContent

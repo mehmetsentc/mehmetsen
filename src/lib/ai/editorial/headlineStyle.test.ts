@@ -50,3 +50,32 @@ describe('fixIdentityHeadline (kimlik manşeti)', () => {
     expect(NAHABER_HEADLINE_STYLE).toMatch(/ikinci vaka/)
   })
 })
+
+describe('yarım manşet (18 Ara 2026, Efeler)', () => {
+  it('yüklemsiz isim öbeği yarım sayılır, tam manşetler sayılmaz', async () => {
+    const { isVerblessHeadline } = await import('./headlineStyle')
+    expect(isVerblessHeadline("Efeler'de evinde hayatını kaybetmiş halde bulunan 60 yaşındaki Bilal Karabudak")).toBe(true)
+    expect(isVerblessHeadline('Kazada yaralanan 3 çocuğun annesi')).toBe(true)
+    for (const ok of [
+      'Yakınları Haber Alamayınca Ortaya Çıktı: Evinde Hayatını Kaybetmiş Halde Bulundu',
+      "Efeler'de 60 yaşındaki Bilal Karabudak evinde hayatını kaybetmiş halde bulundu",
+      "Yatağan'da evinde ölü bulunan kişinin Adnan Demir olduğu belirlendi",
+      "Küçükçekmece'deki kazada otomobil sürücüsü tutuklandı",
+      'TCMB faizi yüzde 50\'de sabit bıraktı',
+      "Galatasaray'dan 3-1'lik galibiyet",
+      "Fenerbahçe'yi yenen Trabzonspor zirvede",
+      'Ankara\'da zincirleme kaza: 5 kişi hayatını kaybetti',
+      'Sınavı kazanan öğrenciler yarın okula başlıyor',
+      'Depremde yıkılan okul yeniden yapılacak',
+    ]) expect(isVerblessHeadline(ok), ok).toBe(false)
+  })
+  it('yarım AI manşeti yerine kaynak manşet; kaynak da yarımsa AI manşeti kalır', async () => {
+    const { completeHeadlineOr } = await import('./headlineStyle')
+    const ai = "Efeler'de evinde hayatını kaybetmiş halde bulunan 60 yaşındaki Bilal Karabudak"
+    const src = 'Yakınları Haber Alamayınca Ortaya Çıktı: Evinde Hayatını Kaybetmiş Halde Bulundu'
+    expect(completeHeadlineOr(ai, src)).toBe(src)
+    expect(completeHeadlineOr("Efeler'de 60 yaşındaki Bilal Karabudak evinde hayatını kaybetmiş halde bulundu", src)).toContain('Karabudak')
+    expect(completeHeadlineOr(ai, 'Evinde ölü bulunan 60 yaşındaki adam')).toBe(ai)
+    expect(completeHeadlineOr(ai, '')).toBe(ai)
+  })
+})

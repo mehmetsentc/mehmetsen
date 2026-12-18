@@ -8,7 +8,7 @@ import { DEATH_LANGUAGE_RULE, neutralizeSocialText } from '@/lib/social/sensitiv
 export const NAHABER_HEADLINE_STYLE = `MANŞET SÖZLEŞMESİ (agresif gazete manşeti — çarpıcı olgu + dürüstlük):
 - Başlık haberi saklamaz. Okuyucu başlıktan ne olduğunu görsün ve ayrıntıyı okumak istesin.
 - Haberin EN YENİ ve EN ÖNEMLİ DOĞRULANMIŞ OLGUSUNU (bugün olanı) başlığa koy; en çarpıcı olgu bu ise o: hayatını kaybeden/yaralı sayısı, tutar, karar, isim, skor, el konulan mal, ceza, tarih. Varsa sayı şart.
-- TAKİP HABERİ: Olay daha önce yaşandıysa manşet YENİ GELİŞMEYİ söyler (tutuklama, rapor, karar, açıklama). İlk günün can kaybı/yaralı sayısını ve "çarpıştı / hayatını kaybetti" olgusunu manşette tekrar etme.
+- TAKİP HABERİ: Olay daha önce yaşandıysa manşet YENİ GELİŞMEYİ söyler (tutuklama, rapor, karar, açıklama). İlk günün can kaybı/yaralı sayısını ve "çarpıştı / hayatını kaybetti" olgusunu manşette tekrar etme. Yeni olgu yalnız kişinin adıysa KİMLİK cümlesi kur ("…ölü bulunan kişinin Bilal Karabudak olduğu belirlendi"). Yeni gelişme yoksa kaynağın manşetindeki olguyu tam cümleyle yaz; olguyu atıp yüklemsiz isim öbeği bırakma.
 - TARAFSIZ: Taraf tutan sıfat, yorum, suçlama yok; iddiayı sahibine atfet ("…iddia edildi", "…açıkladı").
 - Jenerik ve üstü kapalı manşet YASAK. "Büyük kaza", "önemli gelişme", "dikkat çeken karar", "flaş iddia" olayı söylemez.
 - Kaza, yangın, saldırı, deprem, operasyon: yer + sonuç aynı başlıkta. 5 kişi hayatını kaybettiyse "büyük kaza" yazma; "5 kişi hayatını kaybetti" yaz.
@@ -16,6 +16,7 @@ export const NAHABER_HEADLINE_STYLE = `MANŞET SÖZLEŞMESİ (agresif gazete man
 - KİMLİK HABERİ: Kaynak "ölü bulunan / hayatını kaybeden kişinin kimliği belli oldu" diyorsa manşet KİMLİĞİ söyler: "Yatağan'da evinde ölü bulunan kişinin Adnan Demir olduğu belirlendi". "Adnan Demir'in kimliği belirlendi" YANLIŞ: ismi yazıp "kimliği belirlendi" demek anlamsızdır.
 - Manşet, spot ve gövde YALNIZCA kaynaktaki olayı anlatır. Masa arşivindeki ya da ilgili haber listesindeki başka bir olayı (farklı kişi, yaş, mahalle, tarih) bu habere ekleme, "ikinci vaka" diye bağ kurma.
 - 6-12 kelime, maks 85 karakter. Kişi veya kurum + fiil + çarpıcı sonuç. Nokta koyma.
+- MANŞET TAM CÜMLEDİR: çekimli yüklemle biter (…bulundu, …tutuklandı, …açıkladı, …başlıyor) ya da "Yer/olay: yüklemli sonuç" yapısındadır. Sıfat-fiil + isimle bitmez; okur "ne oldu?" diye sormamalı. Sığmıyorsa ayrıntıyı at, yüklemi atma.
 - Tıklayınca AYNI olay çıksın. Kaynakta yoksa sayı, sır, gizli liste, niyet UYDURMA.
 - Üslup SES KARTINA uyar. Üstü kapalı manşet talimatı yürürlükten kalktı.
 - YASAK: ŞOK, SKANDAL, DEHŞET, KORKUNÇ, İNANILMAZ, FLAŞ, büyük harf spam, hakaret, yalan vaat.
@@ -25,6 +26,7 @@ export const NAHABER_HEADLINE_STYLE = `MANŞET SÖZLEŞMESİ (agresif gazete man
 KÖTÜ: "Büyük kaza" (5 kişi hayatını kaybetmişken sayıyı sakladı)
 KÖTÜ: "Karaman'da tırla çarpışan motokurye öldü" → İYİ: "Karaman'da tırla çarpışan motokurye hayatını kaybetti"
 KÖTÜ: "Ankara'da trafik alarmı"
+KÖTÜ (yarım): "Efeler'de evinde hayatını kaybetmiş halde bulunan 60 yaşındaki Bilal Karabudak" → İYİ: "Efeler'de 60 yaşındaki Bilal Karabudak evinde hayatını kaybetmiş halde bulundu"
 KÖTÜ: "ŞOK! Korkunç kaza can aldı"
 İYİ (takip): "Küçükçekmece'deki kazada otomobil sürücüsü tutuklandı"
 KÖTÜ (takip): "Küçükçekmece'de motosiklet otomobille çarpıştı: 21 yaşındaki sürücü hayatını kaybetti" (10 gün önceki olay yeni gibi)`.trim()
@@ -63,3 +65,32 @@ export const NAHABER_SOCIAL_SHARE_STYLE = `SOSYAL PAYLAŞIM (manşet + özet net
 - Meta CTA YASAK: haberimizde, tıkla, devamı, işte detaylar
 - YASAK: ŞOK, SKANDAL, DEHŞET, sahte vaat
 - Görsel/video için ayrı alt + dosya adı üret; dosya adı kısa-slug + uzantı`.trim()
+
+/** Son kelime yüklem gibi mi: geçmiş / duyulan geçmiş / şimdiki / gelecek / geniş zaman, ek-fiil, var-yok, bulunma hâli. */
+const PREDICATE_END = /(?:[dt][ıiuü](?:k|m|n|nız|niz|nuz|nüz|lar|ler)?|m[ıiuü]ş(?:[dt][ıiuü]r|lar|ler)?|[ıiuü]?yor(?:lar|du|muş)?|[ae]c[ae]k(?:lar|ler|t[ıi]r)?|[dt][ıiuü]r|[ae]r|[ıiuü]r|ma[zk]|me[zk]|mal[ıi]|mel[ıi]|[dt][ae]|var|yok|değil|oldu|olacak|hazır|açık|kapalı)(?:lar|ler)?$/iu
+/** Cümle içinde sıfat-fiil (…bulunan, …kaybeden, …yaralanan, …yaşadığı, …kaybetmiş halde). Küçük harfle başlayan, kesme işaretsiz sözcük. */
+const PARTICIPLE = /(?<![\p{L}'’])\p{Ll}{2,}(?:[lnyr][ae]n|eden|[dt][ıiuü]ğ[ıiuü]|[ae]c[ae]ğ[ıi]|m[ıiuü]ş\s+halde)\s/u
+/** Kişiyi anlatan son sözcük: özel ad ya da «adam, kadın, çocuk…» */
+const PERSON_END = /^(?:\p{Lu}\p{L}+|kişi(?:ler)?|adam|kadın|çocuk|genç|sürücü|öğrenci|işçi|yaşlı|bebek|anne(?:si)?|baba(?:sı)?|çocuğu|eşi|kızı|oğlu)$/u
+
+/**
+ * Yüklemsiz, yarım manşet: «Efeler'de evinde hayatını kaybetmiş halde bulunan 60 yaşındaki Bilal Karabudak».
+ * Sıfat-fiil öbeği bir kişiyi anlatıp kişinin adıyla (ya da «adam, kadın…») bitiyor, yüklem yok.
+ * Gazete üslubundaki isim manşetleri («…uyum çağrısı», «…üç gazeteden tepki») yarım sayılmaz.
+ */
+export function isVerblessHeadline(s: string): boolean {
+  const t = s.replace(/\s+/g, ' ').replace(/[\s.!…]+$/u, '').trim()
+  if (!t || /[:?]/.test(t)) return false
+  const words = t.split(' ')
+  if (words.length < 4) return false
+  const last = (words.pop() ?? '').replace(/[^\p{L}'’]/gu, '')
+  if (!last || /['’]/.test(last) || PREDICATE_END.test(last) || !PERSON_END.test(last)) return false
+  return PARTICIPLE.test(`${words.join(' ')} `)
+}
+
+/** AI manşeti yarımsa kaynağın manşeti (o da yarım değilse); değilse AI manşeti. */
+export function completeHeadlineOr(title: string, sourceTitle: string | null | undefined): string {
+  const src = (sourceTitle ?? '').replace(/\s+/g, ' ').replace(/[\s.]+$/u, '').trim()
+  if (!title || !isVerblessHeadline(title) || !src || isVerblessHeadline(src)) return title
+  return src
+}
