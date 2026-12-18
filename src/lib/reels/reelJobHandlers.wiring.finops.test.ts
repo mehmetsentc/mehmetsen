@@ -24,7 +24,8 @@ describe('FinOps reel worker wiring', () => {
     // 12: + LİSTE STÜDYOSU list.segment / list.concat (27 Kasım 2026)
     // 14: + ETKİNLİK list.whole (tek parça geçişli video) / list.cards (kart şablonları)
     // 15: + GÜNÜN ÖNE ÇIKANLARI reels.digest (toplu video arka plan işi)
-    expect(names.size).toBe(15)
+    // 16: + KAYDIRMALI VİDEO GÖNDERİ reels.carousel (18 Aralık 2026)
+    expect(names.size).toBe(16)
     expect(files.length).toBeGreaterThanOrEqual(8)
   })
   for (const p of files) {

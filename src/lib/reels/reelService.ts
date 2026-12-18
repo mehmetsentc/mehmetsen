@@ -1313,3 +1313,96 @@ async function sceneMediaFor(src: ReelSource, newsId: string, first: ReelMedia, 
   }
   return { list, tmps }
 }
+
+/** KAYDIRMALI VİDEO GÖNDERİ: bir kare (Instagram'ın çekeceği herkese açık adres). */
+export type CarouselSlide = { kind: 'video' | 'image'; url: string; seconds: number | null }
+export type VideoCarouselResult = { newsId: string; slides: CarouselSlide[]; reused: boolean; note: string | null }
+const CAROUSEL_MAX = 10
+const CAROUSEL_PHOTO_FILL = 4
+
+/**
+ * KAYDIRMALI VİDEO GÖNDERİ (18 Ara 2026): haberin videoları kendi sesleriyle, 4:5 çerçevede, NaHaber
+ * filigranıyla birer kare olur (ilk karede başlık yazısı). Haberde tek video varsa fotoğrafları da eklenir
+ * (en az 2 kare). Seslendirme, müzik, yapay zekâ yok (ücret yok). Hazır kareler kaydedilir; aynı
+ * kaynakla yeniden istenirse yeniden üretilmez.
+ */
+export async function buildVideoCarouselForNews(newsId: string, opts: { by?: string | null; signature?: VideoSignature | null; force?: boolean } = {}): Promise<VideoCarouselResult> {
+  const db = getAdminFirestore()
+  const snap = await db.collection(Collections.NEWS).doc(newsId).get()
+  if (!snap.exists) throw new Error('Haber bulunamadı')
+  const d = snap.data() as Record<string, unknown>
+  const settings = await getReelVoiceSettings()
+  const src = reelSourceFromDoc(d, { alwaysUseMedia: settings.alwaysUseMedia !== false })
+  if (!src.headline) throw new Error('Haberin başlığı yok')
+  if (!src.mediaAllowed) throw new Error('Bu haberin videosu için kullanım hakkı onayı yok.')
+  const files = src.videoTrim && src.videoUrl
+    ? [{ url: src.videoUrl, origin: (src.videoOrigin ?? 'external') as 'nahaber' | 'external', hls: !!src.videoHls }]
+    : src.videoFiles?.length ? src.videoFiles : src.videoUrl ? [{ url: src.videoUrl, origin: (src.videoOrigin ?? 'external') as 'nahaber' | 'external', hls: !!src.videoHls }] : []
+  if (!files.length) throw new Error('Bu haberde kullanılabilir video yok; kaydırmalı video gönderi için haberin kendi videosu gerekir.')
+  const photos = files.length < 2 ? [src.imageUrl, ...(src.imageUrls ?? [])].filter((u): u is string => !!u).slice(0, CAROUSEL_PHOTO_FILL) : []
+  const sig = opts.signature && opts.signature.mode !== 'nahaber' ? opts.signature : null
+  const text = defaultIntroText(src.headline, src.summary)
+  const hash = `car1-${createHash('sha1').update(JSON.stringify([files.map((f) => f.url), photos, text, sig, src.videoTrim ? trimKey(src.videoTrim) : null])).digest('hex').slice(0, 16)}`
+  const ref = db.collection('reelCarousels').doc(newsId)
+  if (!opts.force) {
+    const prev = await ref.get()
+    const p = prev.exists ? (prev.data() as { hash?: string; slides?: CarouselSlide[] }) : null
+    if (p?.hash === hash && Array.isArray(p.slides) && p.slides.length >= 2) return { newsId, slides: p.slides, reused: true, note: null }
+  }
+  const { renderCarouselSlide } = await import('./originalOverlay')
+  const bucket = getAdminStorage().bucket(BUCKET)
+  const slides: CarouselSlide[] = []
+  const skipped: string[] = []
+  const tmps: string[] = []
+  const upload = async (local: string, kind: 'video' | 'image', seconds: number | null) => {
+    const name = `reels/carousel/${newsId}/${hash}/${slides.length}.${kind === 'video' ? 'mp4' : 'jpg'}`
+    await bucket.file(name).save(await fs.readFile(local), { resumable: false, metadata: { contentType: kind === 'video' ? 'video/mp4' : 'image/jpeg', cacheControl: 'public, max-age=86400' } })
+    await bucket.file(name).makePublic()
+    slides.push({ kind, url: `https://storage.googleapis.com/${BUCKET}/${name}`, seconds })
+  }
+  try {
+    for (const [i, v] of files.entries()) {
+      if (slides.length >= CAROUSEL_MAX) break
+      jobStep('medya', undefined, `Video ${i + 1}/${files.length} indiriliyor`)
+      const got = await prepareSourceVideo({ url: v.url, origin: v.origin, hls: v.hls, tag: `${newsId}-c${i}`, storeKey: null, ...(v.hls ? { maxSeconds: 120 } : {}) }).catch(() => null)
+      if (!got?.ok) { skipped.push(`${i + 1}. video indirilemedi`); continue }
+      tmps.push(got.path)
+      let input = got.path
+      if (src.videoTrim && i === 0) {
+        const cut = await trimLocalVideo(got.path, src.videoTrim, `${newsId}-c${i}`)
+        if (cut) tmps.push((input = cut))
+      } else if (isSourceVideo(v)) {
+        input = await withoutSourceEnd(got.path, `${newsId}-c${i}`)
+        if (input !== got.path) tmps.push(input)
+      }
+      jobStep('cizim', undefined, `Video ${i + 1}/${files.length}: filigran ekleniyor`)
+      try {
+        const r = await renderCarouselSlide({ input, kind: 'video', text: slides.length === 0 ? text : null, signature: sig })
+        tmps.push(r.path)
+        jobStep('yukle')
+        await upload(r.path, 'video', r.seconds)
+      } catch (err) {
+        skipped.push(`${i + 1}. video: ${err instanceof Error ? err.message : 'hazırlanamadı'}`)
+      }
+    }
+    if (!slides.length) throw new Error(`Haberin videoları hazırlanamadı${skipped.length ? ` (${skipped.join(' · ')})` : ''}.`)
+    for (const [i, u] of photos.entries()) {
+      if (slides.length >= CAROUSEL_MAX) break
+      try {
+        const img = path.join(os.tmpdir(), `reel-car-img-${newsId}-${i}-${Date.now()}`)
+        await fs.writeFile(img, await fetchBytes(u))
+        tmps.push(img)
+        const r = await renderCarouselSlide({ input: img, kind: 'image', signature: sig })
+        tmps.push(r.path)
+        await upload(r.path, 'image', null)
+      } catch {
+        skipped.push(`${i + 1}. fotoğraf alınamadı`)
+      }
+    }
+    if (slides.length < 2) throw new Error('Kaydırmalı gönderi için en az 2 kare gerekir; haberde tek video var ve fotoğraf bulunamadı.')
+    await ref.set({ newsId, hash, slides, by: opts.by ?? null, at: Date.now() })
+    return { newsId, slides, reused: false, note: skipped.length ? `Eklenemeyen: ${skipped.join(' · ')}` : null }
+  } finally {
+    await Promise.all(tmps.map((t) => fs.rm(t, { force: true }).catch(() => undefined)))
+  }
+}

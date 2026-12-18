@@ -9,6 +9,7 @@
  *        · Medya projesi (MEDIA-1: news-independent clips, trim, segments, original / text on-off).
  * Each pane scrolls on its own; the page itself does not scroll on desktop.
  */
+import { CarouselShareV2 } from '@/components/media-studio/views/reels/CarouselShareV2'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLiveSearch } from '@/hooks/useLiveSearch'
 import { MessageSquareText, ArrowDown, ArrowLeft, ArrowUp, AudioLines, AudioWaveform, Captions, ChartColumn, Check, ChevronRight, Clapperboard, Cpu, Settings2, Download, Droplet, Film, Image as ImageIcon, Loader2, MapPin, Medal, Megaphone, Mic, Music, Newspaper, Pause, Play, RefreshCw, Search, Send, Sparkles, Star, Trophy, Video, Volume2, VolumeX, WandSparkles, X, Zap, Mountain, ShieldCheck, Globe, type LucideIcon } from 'lucide-react'
@@ -252,7 +253,7 @@ function MusicPreview({ name }: { name: string }) {
 // ── REELS-T1: template picker ───────────────────────────────────────────────
 /** Şablon simgeleri: tek renk, aynı çizgi kalınlığı (emoji yok). */
 const TEMPLATE_ICON: Partial<Record<ReelTemplateId, LucideIcon>> = {
-  montaj_cizgili: Newspaper, montaj_konusan: Mic, montaj_halka: Search, montaj_gonderi: MessageSquareText, sosyal_haber: AudioWaveform, standart: Megaphone, orijinal: Volume2, temiz: Droplet, temiz_orijinal: Film, orijinal_filigran: Video, altyazili: Captions, altyazili_orijinal: AudioLines,
+  montaj_cizgili: Newspaper, montaj_konusan: Mic, montaj_halka: Search, montaj_gonderi: MessageSquareText, sosyal_haber: AudioWaveform, sahadan: Volume2, standart: Megaphone, orijinal: Volume2, temiz: Droplet, temiz_orijinal: Film, orijinal_filigran: Video, altyazili: Captions, altyazili_orijinal: AudioLines,
   d_son_dakika: Zap, d_spor: Medal, d_futbol: Trophy, d_ekonomi: ChartColumn, d_yerel: MapPin, d_asayis: ShieldCheck, d_dunya: Globe, d_magazin: Star, d_teknoloji: Cpu, d_turizm: Mountain, d_muzik: Music,
 }
 
@@ -581,7 +582,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
   const [autoUsed, setAutoUsed] = useState<{ newsId: string; tpl: ReelTemplateId } | null>(null)
   const [busy, setBusy] = useState<null | 'plan' | 'render' | 'approve' | 'digest'>(null)
   const [error, setError] = useState<string | null>(null)
-  const [shareFmt, setShareFmt] = useState<'reel' | 'video_story' | 'tiktok'>('reel')
+  const [shareFmt, setShareFmt] = useState<'reel' | 'video_story' | 'carousel' | 'tiktok'>('reel')
 
   // digest
   const [selected, setSelected] = useState<NewsPick[]>([])
@@ -993,6 +994,8 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
           <ShareFrame fmt={shareFmt} onFmt={setShareFmt}>
             {shareFmt === 'tiktok' ? (
               <div className={SHARE_SKIN}><TikTokPostDialog key={`${result.newsId}-${result.url}`} newsId={result.newsId} videoUrl={result.url} coverUrl={result.coverUrl ?? null} seconds={result.seconds ?? null} /></div>
+            ) : shareFmt === 'carousel' ? (
+              <CarouselShareV2 key={result.newsId} newsId={result.newsId} />
             ) : (
               <ManualShareFlow key={shareFmt} savedVideo={(result.template === ORIGINAL_OVERLAY_ID || !!extrasKind(result.template)) && result.url.includes(`/videos/reels/${result.newsId}`)} initialStyle={result.template === ORIGINAL_OVERLAY_ID ? ORIGINAL_OVERLAY_ID : undefined} newsId={result.newsId} newsTitle={picked?.title ?? result.newsId} mode={shareFmt} onClose={() => setTab('settings')} />
             )}
@@ -1585,13 +1588,15 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                 result ? (
                   <div className="space-y-3 p-4">
                     <div className="flex gap-1.5 text-xs">
-                      {(['reel', 'video_story', 'tiktok'] as const).map((f) => (
+                      {(['reel', 'video_story', 'carousel', 'tiktok'] as const).map((f) => (
                         <button key={f} type="button" onClick={() => setShareFmt(f)} className={cn('rounded-full border px-3 py-1 font-bold', shareFmt === f ? (f === 'tiktok' ? 'border-black bg-black text-white dark:border-white dark:bg-white dark:text-black' : 'border-red-600 bg-red-600 text-white') : 'border-[rgb(var(--color-border))]')}>
-                          {f === 'reel' ? 'Reels' : f === 'video_story' ? 'Video hikâye' : 'TikTok'}
+                          {f === 'reel' ? 'Reels' : f === 'video_story' ? 'Video hikâye' : f === 'carousel' ? 'Kaydırmalı video' : 'TikTok'}
                         </button>
                       ))}
                     </div>
-                    {shareFmt === 'tiktok' ? (
+                    {shareFmt === 'carousel' ? (
+                      <CarouselShareV2 key={result.newsId} newsId={result.newsId} />
+                    ) : shareFmt === 'tiktok' ? (
                       <div className="space-y-1">
                         <p className="text-[11px] text-[rgb(var(--color-muted))]">TikTok gönderisi kendi kurallarıyla hazırlanır: gizlilik her gönderide elle seçilir, «tek tuşla gönder»e dahil değildir.</p>
                         <TikTokPostDialog key={`${result.newsId}-${result.url}`} newsId={result.newsId} videoUrl={result.url} coverUrl={result.coverUrl ?? null} seconds={result.seconds ?? null} />

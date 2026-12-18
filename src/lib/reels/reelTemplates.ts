@@ -44,7 +44,7 @@ export type ReelTemplateId =
   | DesignTemplateId
   // ses seçenekleri: görünüm haberin kategori tasarımıdır
   | 'standart' | 'altyazili' | 'altyazili_orijinal'
-  | 'sosyal_haber'
+  | 'sosyal_haber' | 'sahadan'
   | 'montaj_cizgili' | 'montaj_konusan' | 'montaj_halka' | 'montaj_gonderi' | 'montaj_hizli' | 'montaj_bolunmus' | 'montaj_kaynak'
   | 'orijinal' | 'temiz' | 'temiz_orijinal' | 'orijinal_filigran'
 
@@ -88,6 +88,16 @@ export const REEL_TEMPLATES: ReelTemplate[] = [
     music: 'none',
     needsVideoAudio: true,
     montaj: 'sosyal',
+  },
+  {
+    // SAHADAN (18 Ara 2026 geri getirildi): önce videonun kendi sesi, ses kısılınca spiker anlatır
+    id: 'sahadan',
+    label: 'Sahadan',
+    description: 'Önce videonun orijinal sesi duyulur; sonra ses kısılır ve haber anlatılır.',
+    audioMode: 'video_then_voice',
+    textStyle: 'captions',
+    music: 'none',
+    needsVideoAudio: true,
   },
   {
     id: 'montaj_cizgili',
@@ -232,7 +242,6 @@ const LEGACY: Record<string, ReelTemplateId> = {}
 const legacy = (to: ReelTemplateId, ids: string) => { for (const id of ids.split(' ')) LEGACY[id] = to }
 legacy('standart', 'klasik akis vurgu gazete analiz kutulu ajans cerceve bant manset konum')
 legacy('altyazili', 'daktilo akis_muzikli vurgu_muzikli gazete_muzikli')
-legacy('sosyal_haber', 'sahadan')
 legacy('d_son_dakika', 'sondakika')
 legacy('d_spor', 'spor skor spor_flas')
 legacy('d_futbol', 'mac_sonucu futbol_analiz')
@@ -310,7 +319,7 @@ export function recommendTemplate(s: { breaking?: boolean; style?: ReelStyle | n
 export function fallbackTemplate(id: ReelTemplateId): ReelTemplateId {
   if (id === 'orijinal' || id === 'altyazili_orijinal' || id === 'montaj_konusan') return 'altyazili'
   // Sosyal Haber: videoda duyulur ses yoksa seslendirmeli Standart Haber
-  if (id === 'sosyal_haber') return 'standart'
+  if (id === 'sosyal_haber' || id === 'sahadan') return 'standart'
   // temiz_orijinal stays clean and without voice-over (photos, no text) when there is no video
   return id
 }
@@ -361,6 +370,7 @@ export const VIDEO_STYLE_CHOICES: Array<{ id: 'auto' | ReelTemplateId | 'kart'; 
   { id: 'auto', label: 'AI önerisi (varsayılan) — habere göre' },
   { id: 'orijinal_filigran', label: 'Orijinal Video + Filigran — kendi sesi ve süresi, girişte açıklama' },
   { id: 'sosyal_haber', label: 'Sosyal Haber — orijinal ses + anlatım (videolu haber)' },
+  { id: 'sahadan', label: 'Sahadan — önce orijinal ses, sonra anlatım' },
   { id: 'standart', label: 'Standart Haber — kategori tasarımı, seslendirmeli, müzikli' },
   { id: 'altyazili', label: 'Altyazılı Haber — kategori tasarımı, müzikli, seslendirmesiz' },
   { id: 'altyazili_orijinal', label: 'Orijinal Ses + Altyazı — kategori tasarımı' },

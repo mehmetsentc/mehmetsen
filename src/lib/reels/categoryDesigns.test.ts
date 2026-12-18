@@ -9,13 +9,13 @@ import { parseScore } from './scoreParse'
 const ESKI = 'sosyal_haber montaj_cizgili montaj_konusan montaj_halka montaj_gonderi montaj_hizli montaj_bolunmus montaj_kaynak standart konum altyazili altyazili_orijinal akis vurgu gazete kutulu ajans cerceve bant skor magazin manset teknoloji kesif kartpostal rota sektor_panosu doluluk yatirim kalkis_panosu binis_karti turistik_tabela polaroid gezi_rehberi retro_afis dosya olay_yeri olay_akisi olay_haritasi operasyon mahkeme uyari kure canli_baglanti zirve neler_biliyoruz turkiye_etkisi kriz_masasi paparazzi dizi_tv sanatci konser sinema tiyatro mac_sonucu futbol_analiz spor_flas akis_muzikli vurgu_muzikli gazete_muzikli klasik sahadan orijinal daktilo sondakika spor analiz temiz temiz_orijinal orijinal_filigran'.split(' ')
 
 describe('KATEGORİ TASARIMLARI (17 Ara 2026)', () => {
-  it('70 şablon: 55 tasarım, aynı görünümden iki tane yok', () => {
-    expect(REEL_TEMPLATES).toHaveLength(70)
+  it('71 şablon: 55 tasarım, aynı görünümden iki tane yok', () => {
+    expect(REEL_TEMPLATES).toHaveLength(71)
     expect(CATEGORY_DESIGNS).toHaveLength(55)
     const used = REEL_TEMPLATES.flatMap((t) => (t.design ? [t.design] : []))
     expect(new Set(used).size).toBe(55)
     for (const d of CATEGORY_DESIGNS) expect(isReelTemplateId(`d_${d.id}`)).toBe(true)
-    expect(new Set(REEL_TEMPLATES.map((t) => t.label)).size).toBe(70)
+    expect(new Set(REEL_TEMPLATES.map((t) => t.label)).size).toBe(71)
     for (const t of REEL_TEMPLATES) expect(templateEffect(t.id)).not.toBe('polis-isigi')
   })
   it('kaldırılan her şablon yerine geçene yönlenir; bilinmeyen kimlik yönlenmez', () => {

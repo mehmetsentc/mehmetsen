@@ -148,6 +148,12 @@ export type OverlayArgs = {
   cutAt?: number | null
   watermark?: { path: string; x: number; y: number } | null
   intro?: { path: string; x: number; y: number; seconds: number } | null
+  /** KAYDIRMALI VİDEO: video sabit çerçeveye sığdırılır, boşluk kendi bulanık görüntüsüyle dolar */
+  fill?: boolean
+  /** en uzun süre (sn); `cutAt` ile birlikte küçüğü geçerli */
+  maxSeconds?: number | null
+  /** tek kare JPEG (fotoğraf kartı) */
+  still?: boolean
 }
 
 /** ffmpeg argümanları (saf; test edilebilir). */
@@ -156,7 +162,14 @@ export function overlayArgs(a: OverlayArgs): string[] {
   let next = 1
   // platformlar 23–60 kare/sn ister; aradaysa dokunulmaz
   const fps = a.fps >= 23 && a.fps <= 60.5 ? '' : ',fps=30'
-  const f = [`[0:v:0]scale=${a.W}:${a.H}:flags=bicubic,setsar=1${fps}[v0]`]
+  const f = a.fill
+    ? [
+        `[0:v:0]split[s0][s1]`,
+        `[s0]scale=${a.W}:${a.H}:force_original_aspect_ratio=increase,crop=${a.W}:${a.H},boxblur=24:2,eq=brightness=-0.08[bg]`,
+        `[s1]scale=${a.W}:${a.H}:force_original_aspect_ratio=decrease:flags=bicubic[fg]`,
+        `[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1${a.still ? '' : fps}[v0]`,
+      ]
+    : [`[0:v:0]scale=${a.W}:${a.H}:flags=bicubic,setsar=1${fps}[v0]`]
   let cur = 'v0'
   if (a.watermark) {
     args.push('-i', a.watermark.path)
@@ -166,14 +179,16 @@ export function overlayArgs(a: OverlayArgs): string[] {
   if (a.intro) {
     const T = a.intro.seconds
     args.push('-loop', '1', '-framerate', '30', '-t', T.toFixed(2), '-i', a.intro.path)
-    f.push(`[${next++}:v]format=rgba,fade=t=in:st=0:d=0.3:alpha=1,fade=t=out:st=${Math.max(0, T - 0.45).toFixed(2)}:d=0.4:alpha=1[tx]`)
+    f.push(a.still ? `[${next++}:v]format=rgba[tx]` : `[${next++}:v]format=rgba,fade=t=in:st=0:d=0.3:alpha=1,fade=t=out:st=${Math.max(0, T - 0.45).toFixed(2)}:d=0.4:alpha=1[tx]`)
     f.push(`[${cur}][tx]overlay=${a.intro.x}:${a.intro.y}:eof_action=pass[v2]`)
     cur = 'v2'
   }
   f.push(`[${cur}]format=yuv420p[v]`)
+  if (a.still) return [...args, '-filter_complex', f.join(';'), '-map', '[v]', '-frames:v', '1', '-q:v', '3', a.out]
   const kbps = Math.max(700, Math.min(MAX_VIDEO_KBPS, Math.floor((MAX_OUT_BYTES * 8) / 1000 / Math.max(1, a.seconds)) - 200))
   args.push('-filter_complex', f.join(';'), '-map', '[v]', '-map', '0:a:0?')
-  if (a.cutAt != null) args.push('-t', a.cutAt.toFixed(2))
+  const cut = a.cutAt != null && a.maxSeconds != null ? Math.min(a.cutAt, a.maxSeconds) : a.cutAt ?? a.maxSeconds ?? null
+  if (cut != null) args.push('-t', cut.toFixed(2))
   args.push(
     '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-maxrate', `${kbps}k`, '-bufsize', `${kbps * 2}k`, '-pix_fmt', 'yuv420p',
     '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', '-sn', '-dn', '-map_metadata', '-1', '-movflags', '+faststart', a.out,
@@ -223,6 +238,64 @@ export async function renderOriginalOverlay(o: OriginalOverlayInput): Promise<{ 
       throw new Error('Orijinal video hazırlanamadı.')
     }
     return { path: out, seconds, hasAudio: info.hasAudio, width: W, height: H }
+  } catch (err) {
+    await fs.rm(out, { force: true }).catch(() => undefined)
+    throw err
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined)
+  }
+}
+
+/** KAYDIRMALI VİDEO GÖNDERİ: Instagram kaydırmalı gönderide kareler ilk karenin oranına kırpılır; hepsi 4:5. */
+export const CAROUSEL_W = 1080
+export const CAROUSEL_H = 1350
+/** Bir video karesinin en uzun süresi (sn); Instagram en az 3 sn ister. */
+export const CAROUSEL_VIDEO_MAX_S = 60
+export const CAROUSEL_VIDEO_MIN_S = 3
+
+/**
+ * Kaydırmalı gönderinin bir karesi: video kendi sesiyle (en çok 60 sn) ya da fotoğraf (JPEG), 4:5 çerçevede,
+ * NaHaber filigranıyla. Giriş yazısı yalnız `text` verilirse (ilk kare). Dönen `path` çağıranın sileceği geçici dosyadır.
+ */
+export async function renderCarouselSlide(o: { input: string; kind: 'video' | 'image'; text?: string | null; signature?: VideoSignature | null; cutAt?: number | null; root?: string; timeoutMs?: number }): Promise<{ path: string; seconds: number; hasAudio: boolean }> {
+  ensureFonts(o.root ?? process.cwd())
+  const ffmpeg = await resolveFfmpegPath()
+  const W = CAROUSEL_W
+  const H = CAROUSEL_H
+  let seconds = 0
+  let hasAudio = false
+  let fps = 30
+  if (o.kind === 'video') {
+    const info = parseSourceInfo((await run(ffmpeg, ['-hide_banner', '-i', o.input], 20_000)).err)
+    if (!info || info.duration <= 0) throw new Error('Haber videosu okunamadı; dosya bozuk olabilir.')
+    const end = o.cutAt != null && o.cutAt > 0 && o.cutAt < info.duration ? o.cutAt : info.duration
+    seconds = Math.min(end, CAROUSEL_VIDEO_MAX_S)
+    if (seconds < CAROUSEL_VIDEO_MIN_S) throw new Error('Video 3 saniyeden kısa; kaydırmalı gönderiye eklenemez.')
+    hasAudio = info.hasAudio
+    fps = info.fps
+  }
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'reel-car-'))
+  const out = path.join(os.tmpdir(), `${path.basename(dir)}.${o.kind === 'video' ? 'mp4' : 'jpg'}`)
+  try {
+    const save = async (name: string, l: Layer | null) => {
+      if (!l) return null
+      const p = path.join(dir, name)
+      await fs.writeFile(p, l.png)
+      return { path: p, x: l.x, y: l.y }
+    }
+    const watermark = await save('wm.png', watermarkLayer(W, H, o.signature))
+    const text = o.text?.trim() ? splitIntroText(o.text) : null
+    const introPng = text ? await save('intro.png', introLayer(W, H, text)) : null
+    // fotoğrafta yazı sürekli durur; videoda okuma süresi kadar
+    const intro = introPng ? { ...introPng, seconds: o.kind === 'video' ? Math.min(seconds, introSeconds(o.text!)) : 1 } : null
+    const args = overlayArgs({ input: o.input, out, W, H, seconds: Math.max(1, seconds), fps, fill: true, still: o.kind === 'image', maxSeconds: o.kind === 'video' ? seconds : null, watermark, intro })
+    const r = await run(ffmpeg, args, o.timeoutMs ?? 600_000)
+    const size = await fs.stat(out).then((s) => s.size, () => 0)
+    if (r.code !== 0 || size < 1000) {
+      console.error('[reels] carousel slide failed:', r.err.slice(-600))
+      throw new Error(o.kind === 'video' ? 'Video karesi hazırlanamadı.' : 'Fotoğraf karesi hazırlanamadı.')
+    }
+    return { path: out, seconds, hasAudio }
   } catch (err) {
     await fs.rm(out, { force: true }).catch(() => undefined)
     throw err

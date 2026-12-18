@@ -31,6 +31,8 @@ const NEWS_RE = /^[A-Za-z0-9_-]{4,128}$/
 /** Platforms that take the rendered news video (YouTube / Threads: reel only — manualTargetCheck refuses video_story). */
 const VIDEO_PLATFORMS = new Set<string>(['instagram', 'facebook', 'youtube', 'threads'])
 const fmtOf = (v: unknown): VideoFormat => (v === 'video_story' ? 'video_story' : 'reel')
+/** KAYDIRMALI VİDEO GÖNDERİ: format 'carousel' → defterde Instagram «gönderi» biçimi */
+const isCarousel = (v: unknown) => v === 'carousel'
 
 export async function GET(request: Request) {
   const auth = await requireActor(request, { mutation: false })
@@ -48,11 +50,12 @@ export async function GET(request: Request) {
   }
   const newsId = url.searchParams.get('newsId') ?? ''
   if (!NEWS_RE.test(newsId)) return json({ error: 'newsId gerekli' }, 400)
-  const r = await manualTargetsForNews(auth.actor, newsId, [fmtOf(url.searchParams.get('format'))], Date.now())
+  const carouselGet = isCarousel(url.searchParams.get('format'))
+  const r = await manualTargetsForNews(auth.actor, newsId, [carouselGet ? 'post' : fmtOf(url.searchParams.get('format'))], Date.now())
   if (!r.ok) return json({ error: r.code, code: r.code }, r.status)
   return json({
     accounts: r.options
-      .filter((o) => VIDEO_PLATFORMS.has(o.platform))
+      .filter((o) => (carouselGet ? o.platform === 'instagram' : VIDEO_PLATFORMS.has(o.platform)))
       .map((o) => ({ accountId: o.accountId, platform: o.platform, displayName: o.displayName, username: o.username, selectable: o.selectable, reason: o.reason })),
   })
 }
@@ -74,6 +77,7 @@ export async function POST(request: Request) {
   // KAYITLI: Kaydedilenler'deki hazır video olduğu gibi paylaşılır (render yok, müzik/imza/dil yok)
   const style = typeof body.style === 'string' && (body.style === 'kart' || body.style === 'orijinal_video' || body.style === 'kayitli') ? body.style : resolveTemplateId(body.style)
   if (!NEWS_RE.test(newsId)) return json({ error: 'newsId gerekli' }, 400)
+  if (isCarousel(body.format)) return carouselPost(auth.actor, body, newsId, accountId, signature, sigTag)
   const r = await manualTargetsForNews(auth.actor, newsId, [format], Date.now())
   if (!r.ok) return json({ error: r.code, code: r.code }, r.status)
   if (body.prepare === true) {
@@ -158,4 +162,49 @@ export async function POST(request: Request) {
     ...(style ? { reelTemplate: style } : {}),
   })
   return json({ result, platform: target.platform, accountId: target.accountId, format }, result.ok ? 200 : result.skipped ? 409 : 502)
+}
+
+/**
+ * KAYDIRMALI VİDEO GÖNDERİ (18 Ara 2026): { format: 'carousel', prepare: true } kareleri hazırlar (arka plan işi);
+ * { format: 'carousel', accountId, async: true } tek Instagram hesabına gönderir (defter: «gönderi»).
+ */
+async function carouselPost(actor: Parameters<typeof manualTargetsForNews>[0], body: Record<string, unknown>, newsId: string, accountId: string, signature: ReturnType<typeof parseVideoSignature>, sigTag: string[]) {
+  const r = await manualTargetsForNews(actor, newsId, ['post'], Date.now())
+  if (!r.ok) return json({ error: r.code, code: r.code }, r.status)
+  const uid = actor.uid
+  if (body.prepare === true) {
+    if (!r.options.some((o) => o.selectable && o.platform === 'instagram')) return json({ error: 'Bu haber için kullanılabilir Instagram hesabı yok', code: 'not_found' }, 404)
+    const job = await startReelJob({
+      jobId: reelJobId(['carousel', newsId, ...sigTag]),
+      kind: 'build',
+      newsId,
+      by: uid,
+      run: () => runReelJobHandler('reels.carousel', { newsId, uid, ...(sigTag.length ? { signature } : {}) }),
+      remote: { handler: 'reels.carousel', args: { newsId, uid, ...(sigTag.length ? { signature } : {}) } },
+    })
+    return json({ job }, 202)
+  }
+  const target = r.options.find((o) => o.accountId === accountId)
+  if (!target || target.platform !== 'instagram') return json({ error: 'Kaydırmalı video gönderi yalnız Instagram hesaplarına gönderilir', code: 'not_found' }, 404)
+  if (!target.selectable) return json({ error: target.reason ?? 'Hesap seçilemez', code: target.code }, 409)
+  const reelDeadlineAt = Date.now() + (maxDuration - 30) * 1000
+  const run = async () => {
+    const { publishVideoCarouselOne } = await import('@/lib/social/reelPublish')
+    const result = await publishVideoCarouselOne(newsId, {
+      targets: { instagram: target.accountId },
+      manual: true,
+      actorUid: uid,
+      force: body.force === true,
+      trigger: 'studio',
+      reelDeadlineAt,
+      ...(sigTag.length ? { reelSignature: signature } : {}),
+    })
+    return { result: { result, platform: target.platform, accountId: target.accountId, format: 'carousel' }, httpStatus: result.ok ? 200 : result.skipped ? 409 : 502 }
+  }
+  if (body.async !== true) {
+    const o = await run()
+    return json(o.result, o.httpStatus)
+  }
+  const job = await startReelJob({ jobId: reelJobId(['share', newsId, target.accountId, 'carousel']), kind: 'share', newsId, by: uid, run })
+  return json({ job }, 202)
 }

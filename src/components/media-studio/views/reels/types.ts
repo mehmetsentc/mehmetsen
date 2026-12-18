@@ -137,8 +137,8 @@ export interface ReelsCtl {
   optsKey: string
   render: (force: boolean) => void
   buildDigest: () => void
-  shareFmt: 'reel' | 'video_story' | 'tiktok'
-  setShareFmt: (f: 'reel' | 'video_story' | 'tiktok') => void
+  shareFmt: 'reel' | 'video_story' | 'carousel' | 'tiktok'
+  setShareFmt: (f: 'reel' | 'video_story' | 'carousel' | 'tiktok') => void
   share: ReactNode
   library: ReactNode
   mediaProject: ReactNode
