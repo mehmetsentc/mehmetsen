@@ -166,6 +166,11 @@ const listHead = (s: Stage, c: TopicContent, y: number, acc: string) => {
   s.step(0, (x) => fitText(x, up(c.label), TX, y, 34, 24, XB, TW, acc, 'left', 5), { band: [y - 60, y + 30], min: 0.4 })
   return s.step(0.1, (x) => head(x, up(c.headline), { y: y + 28, size: 104, font: AN, max: 1, min: 60 }), { band: [y - 10, y + 190], min: 0.35 })
 }
+/** Liste haberde yoksa: tasarımın görünümü korunur, liste yerine haberin başlığı ve kısa açıklaması yazılır (uydurma satır yok). */
+const listEmpty = (s: Stage, e: Env, y: number) => {
+  const end = s.step(0.3, (x) => head(x, e.c.story ?? '', { y: y + 70, size: 66, font: BL, max: 4, lh: 1.16 }), { band: [y, y + 480], min: 0.35 })
+  dek(s, e, end + 10)
+}
 /** Sığmayan satırlar gizlenmez, sayısı yazılır. */
 const moreRows = (s: Stage, n: number, y: number, t: number, what: string) => { if (n > 0) s.step(t, (x) => text(x, `ve ${n} ${what} daha`, TX, y, 28, MD, '#ffffffb0'), { band: [y - 50, y + 20] }) }
 
@@ -287,10 +292,12 @@ const D: Record<TopicId, Omit<Spec, 'fill'>> = {
     return { y: CAP_Y, acc: '#FFD23F', center: true }
   } },
   // MAÇ PROGRAMI
-  haftanin_maclari: { mediaH: H, draw: (s, { c }) => {
+  haftanin_maclari: { mediaH: H, draw: (s, e) => {
+    const { c } = e
     listBack(s, F.haftanin_maclari[0])
     const rows = c.rows ?? []
     let y = listHead(s, c, 730, '#FF8A90') + 44, d = '', n = 0
+    if (!rows.length) { listEmpty(s, e, y - 44); return { y: CAP_Y, acc: '#FF9AA2' } }
     for (const r of rows) {
       const newDay = !!r.day && r.day !== d
       if (y + (newDay ? 54 : 0) + 88 > (n === rows.length - 1 ? 1740 : 1700)) break
@@ -308,8 +315,10 @@ const D: Record<TopicId, Omit<Spec, 'fill'>> = {
     return { y: CAP_Y, acc: '#FF9AA2' }
   } },
   // LİG TABLOSU
-  puan_durumu: { mediaH: H, draw: (s, { c }) => {
+  puan_durumu: { mediaH: H, draw: (s, e) => {
+    const { c } = e
     listBack(s, F.puan_durumu[0], 450)
+    if (!(c.rows ?? []).length) { listEmpty(s, e, listHead(s, c, 670, '#FFD23F')); return { y: CAP_Y, acc: '#FFD23F' } }
     const b = listHead(s, c, 670, '#FFD23F'), heads = c.heads ?? [], R = TX + TW, off = 3 - heads.length, cols = [630, 732, 846], nameW = cols[off]! - TX - 92 - 46
     let y = b + 40
     const hy = y
@@ -329,9 +338,11 @@ const D: Record<TopicId, Omit<Spec, 'fill'>> = {
     return { y: CAP_Y, acc: '#FFD23F' }
   } },
   // SKOR DUVARI
-  toplu_sonuclar: { mediaH: H, draw: (s, { c }) => {
+  toplu_sonuclar: { mediaH: H, draw: (s, e) => {
+    const { c } = e
     listBack(s, F.toplu_sonuclar[0])
     const y0 = listHead(s, c, 700, '#FF8A90') + 52, cw = 408, ch = 190, rows = c.rows ?? [], show = rows.slice(0, 8)
+    if (!rows.length) { listEmpty(s, e, y0 - 52); return { y: CAP_Y, acc: '#FF9AA2' } }
     show.forEach((r, i) => {
       const a = TX + (i % 2) * (cw + 14), y = y0 + (i >> 1) * (ch + 18)
       s.step(0.5 + i * 0.14, (x) => {

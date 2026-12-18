@@ -6,7 +6,7 @@ import { kalipFacts } from './kalipFacts'
 import { newsSourceLines } from './newsBodyPlain'
 import { defaultTemplateFor } from './reelTemplates'
 import { parseScore } from './scoreParse'
-import { fixturesIn, markOf, obituaryOf, resultsIn, seriesName, signsIn, standingsIn, statementOf, topicContent, type TopicId } from './topicFacts'
+import { fixturesIn, markOf, proseGoals, resultsProse, obituaryOf, resultsIn, seriesName, signsIn, standingsIn, statementOf, topicContent, type TopicId } from './topicFacts'
 
 const of = (id: TopicId, headline: string, source = '', summary = '') =>
   topicContent(id, { headline, summary, category: 'Futbol', source, dateLabel: '18 Aralık 2026', facts: kalipFacts({ headline, body: source || summary, place: null }) })
@@ -40,7 +40,7 @@ describe('KONU TASARIMLARI: bilgi yalnız haberden (18 Ara 2026)', () => {
     // puan artıyorsa ya da sıra 1'den başlamıyorsa tablo değildir
     expect(standingsIn('1. A Spor 10\n2. B Spor 20\n3. C Spor 30\n4. D Spor 40')).toBeNull()
     expect(standingsIn('3. A Spor 40\n4. B Spor 30\n5. C Spor 20\n6. D Spor 10')).toBeNull()
-    expect(of('haftanin_maclari', 'Haftanın maçları', '20.00 Ege FK - Başkent SK')).toBeNull()
+    expect(of('haftanin_maclari', 'Haftanın maçları', '20.00 Ege FK - Başkent SK')?.rows).toEqual([])
   })
   it('HTML tablo satırları satır kalır', () => {
     expect(newsSourceLines('<table><tr><th>Takım</th><th>P</th></tr><tr><td>1</td><td>A Spor</td><td>37</td></tr></table>')).toBe('Takım P\n1 A Spor 37')
@@ -54,6 +54,38 @@ describe('KONU TASARIMLARI: bilgi yalnız haberden (18 Ara 2026)', () => {
     expect(parseScore("Gaziantep FK Beşiktaş'a 3-1 yenildi")).toMatchObject({ home: null, away: null })
     expect(parseScore("Dün akşam Kızılyıldız'a 2-1 yenildi")).toMatchObject({ home: null })
     expect(of('mac_sonucu', "Kupada 5-6 hafta ara")).toBeNull()
+  })
+  it('cümle içindeki toplu sonuçlar (Konferans Ligi haberi, 18 Ara 2026)', () => {
+    const t = "Gecenin en farklı skorları Monaco ile Riga'dan geldi. Monaco, Lincoln Red Imps'i 6-0 yenerken Riga, Borac Banja Luka deplasmanında aynı skorla kazandı. Nordsjælland KuPS Kuopio'yu 5-1 geçti, Atalanta Mjällby'yi dört golle yendi, Braga ise Egnatia'yı 4-2 mağlup etti.\n\nAjax, taraftarı önünde Getafe'ye 2-1 kaybetti. Panathinaikos ile Brighton 1-1 berabere kaldı. Midtjylland–Hajduk Split ve Inter Escaldes–Aarhus maçları golsüz tamamlandı."
+    expect(resultsProse(t)).toEqual([
+      { a: 'Monaco', b: 'Lincoln Red Imps', sa: 6, sb: 0 },
+      { a: 'Riga', b: 'Borac Banja Luka', sa: 6, sb: 0 },
+      { a: 'Braga', b: 'Egnatia', sa: 4, sb: 2 },
+      { a: 'Ajax', b: 'Getafe', sa: 1, sb: 2 },
+      { a: 'Panathinaikos', b: 'Brighton', sa: 1, sb: 1 },
+      { a: 'Midtjylland', b: 'Hajduk Split', sa: 0, sb: 0 },
+      { a: 'Inter Escaldes', b: 'Aarhus', sa: 0, sb: 0 },
+    ])
+    expect(of('toplu_sonuclar', "Trabzonspor Konferans Ligi'nde yedinci sırada tur atladı", t)?.rows).toHaveLength(7)
+  })
+  it('seçilen liste tasarımı liste bulunamasa da kendi görünümüyle çizilir', () => {
+    for (const id of ['toplu_sonuclar', 'haftanin_maclari', 'puan_durumu'] as const) {
+      const c = of(id, 'Ligde haftanın özeti', 'Takımlar sahaya çıktı.')
+      expect(c, id).toMatchObject({ rows: [], story: 'Ligde haftanın özeti' })
+    }
+  })
+  it('cümle içindeki goller: yalnız skorla birebir tutarsa', () => {
+    const t = "Trabzonspor, UEFA Konferans Ligi'nde Kızılyıldız'a 2-1 yenildi. Maçın 43. dakikasında Folcarelli, Trabzonspor'u öne geçirdi. Kızılyıldız 64. dakikada Bamba Dieng ile skoru eşitledi. Tomás Händel'in 85. dakikadaki golü maçın sonucunu belirledi. Maçın 90+1. dakikasında hakem Luís Godinho, teknik direktör Thomas Reis'e kırmızı kart gösterdi."
+    expect(proseGoals(t, 'Trabzonspor', 'Kızılyıldız', 1, 2)).toEqual([['Folcarelli 43’'], ['Bamba Dieng 64’', 'Tomás Händel 85’']])
+    // gol eksik anlatılmışsa hiç yazılmaz
+    expect(proseGoals(t, 'Trabzonspor', 'Kızılyıldız', 2, 2)).toBeUndefined()
+    // «X ağlarına» rakibin golüdür
+    expect(proseGoals('Maçın 20. dakikasında Mert Yıldız, Fenerbahçe ağlarına topu gönderdi ve gol oldu.', 'Fenerbahçe', 'Kasımpaşa', 0, 1)).toEqual([[], ['Mert Yıldız 20’']])
+    expect(proseGoals('Maçın 20. dakikasında Ali Kaya kendi kalesine gol attı.', 'Fenerbahçe', 'Kasımpaşa', 0, 1)).toBeUndefined()
+    // takımı belli olmayan goller iki tarafa da eksikse dağıtılmaz
+    expect(proseGoals('Ali Kaya 10. dakikada golü attı. Veli Can 30. dakikada gol attı.', 'A Spor', 'B Spor', 1, 1)).toBeUndefined()
+    const c = of('mac_sonucu', "Trabzonspor Kızılyıldız'a 2-1 yenildi", t)
+    expect(c?.goals).toEqual([['Folcarelli 43’'], ['Bamba Dieng 64’', 'Tomás Händel 85’']])
   })
   it('transfer: kulüpler yalnız tamamlanmış transferde', () => {
     expect(of('transfer', "Galatasaray, Zenit'ten Kerem Arslan'ı transfer etti", '24 yaşındaki futbolcu 4 yıllık sözleşme imzaladı.')).toMatchObject({ from: 'Zenit', to: 'Galatasaray', facts: [['4 yıl', 'sözleşme'], ['24', 'yaşında']] })

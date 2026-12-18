@@ -17,6 +17,8 @@ export type TopicRow = { a: string; b?: string; time?: string; day?: string; sa?
 export type TopicContent = {
   label: string; headline: string; name?: string; role?: string; years?: string; quote?: string; mark?: string
   from?: string; to?: string; facts?: Array<[string, string]>; home?: string; away?: string; sa?: number; sb?: number; goals?: [string[], string[]]
+  /** Liste tasarımında liste bulunamazsa haberin başlığı (seçilen tasarım yine kendi görünümüyle çizilir). */
+  story?: string
   stats?: Array<[string, number, number]>; teams?: [string, string]; rows?: TopicRow[]; heads?: string[]; meta?: string[]
   date?: [string, string]; big?: [string, string]; sign?: string
 }
@@ -171,6 +173,47 @@ export function resultsIn(text: string): TopicRow[] {
   return out
 }
 
+const CLUB = "\\p{Lu}[\\p{L}\\p{M}.]*(?:[-\\s]+(?:\\p{Lu}[\\p{L}\\p{M}.]*|\\d{2,4}))*"
+const SUFFIX = "(?:['’]\\p{L}+|\\s+(?:deplasmanında|karşısında|evinde|sahasında))"
+const FILLER = "(?:\\s+\\p{Ll}[\\p{L}\\p{M}]*){0,4}"
+const WIN_V = 'yen(?:di|erek|erken|mişti|diği)|mağlup\\s+et(?:ti|ti\\p{L}*|erek|erken)|geçti|devirdi|kazandı|kazanırken|kazanarak'
+const LOSE_V = 'yenil(?:di|erek|irken|mesine)|kaybet(?:ti|erek|irken|mesine)|mağlup\\s+ol(?:du|arak|urken|masına)'
+/**
+ * Cümle içindeki sonuçlar: «Monaco, Lincoln Red Imps'i 6-0 yenerken», «Braga ise Egnatia'yı 4-2 mağlup etti»,
+ * «Ajax, taraftarı önünde Getafe'ye 2-1 kaybetti», «Panathinaikos ile Brighton 1-1 berabere kaldı»,
+ * «Midtjylland–Hajduk Split ve Inter Escaldes–Aarhus maçları golsüz tamamlandı», «aynı skorla kazandı».
+ * Özne ile rakibin sınırı virgül, «ise», «ile» ya da çizgiyle belli olmalı; «dört golle yendi» gibi skorsuz cümle yazılmaz.
+ */
+export function resultsProse(text: string): TopicRow[] {
+  const out: TopicRow[] = []
+  let last: [number, number] | null = null
+  const add = (a: string, b: string, sa: number, sb: number) => {
+    a = one(a); b = one(b)
+    if (!a || !b || a === b || notTeam(a) || notTeam(b) || out.some((o) => o.a === a && o.b === b)) return
+    out.push({ a, b, sa, sb })
+  }
+  const head = `(?:^|\\s)(${CLUB})(?:,|\\s+ise)`
+  const win = new RegExp(`${head}${FILLER}\\s+(${CLUB})${SUFFIX}${FILLER}\\s+(?:(\\d{1,2})\\s*[-–]\\s*(\\d{1,2})|aynı\\s+skorla)\\s+(?:${WIN_V})`, 'u')
+  const lose = new RegExp(`${head}${FILLER}\\s+(${CLUB})${SUFFIX}${FILLER}\\s+(\\d{1,2})\\s*[-–]\\s*(\\d{1,2})\\s+(?:${LOSE_V})`, 'u')
+  const draw = new RegExp(`(?:^|\\s)(${CLUB})\\s+ile\\s+(${CLUB})${FILLER}\\s+(\\d{1,2})\\s*[-–]\\s*(\\d{1,2})\\s+berabere`, 'u')
+  const nil = new RegExp(`(${CLUB})\\s*[–—]\\s*(${CLUB})(?=\\s+ve\\s|\\s+maç|\\s*,)`, 'gu')
+  for (const sent of text.split(/(?<!\d)[.!?](?:\s+|$)|\n+/u)) {
+    if (/golsüz/iu.test(sent)) for (const m of sent.matchAll(nil)) add(m[1]!, m[2]!, 0, 0)
+    // bağlaçta böl: «… 6-0 yenerken Riga, …», «… 5-1 geçti, Atalanta …»
+    for (const part of sent.split(new RegExp(`(?<=\\s(?:${WIN_V}|${LOSE_V}))[\\s,]+`, 'u'))) {
+      const w = win.exec(part), l = w ? null : lose.exec(part), d = w || l ? null : draw.exec(part)
+      if (w) {
+        const sc: [number, number] | null = w[3] ? [Math.max(+w[3], +w[4]!), Math.min(+w[3], +w[4]!)] : last
+        if (sc && sc[0] > sc[1]) { add(w[1]!, w[2]!, sc[0], sc[1]); last = sc }
+      } else if (l) {
+        const hi = Math.max(+l[3]!, +l[4]!), lo = Math.min(+l[3]!, +l[4]!)
+        if (hi > lo) { add(l[1]!, l[2]!, lo, hi); last = [hi, lo] }
+      } else if (d && d[3] === d[4]) add(d[1]!, d[2]!, +d[3]!, +d[4]!)
+    }
+  }
+  return out
+}
+
 /** Puan durumu: satırlar sıra numarasıyla 1'den başlayıp sırayla gitmeli. Sütun anlamı başlık satırından okunur; yoksa yalnız puan. */
 export function standingsIn(text: string): { heads: string[]; rows: TopicRow[] } | null {
   let heads: string[] = []
@@ -224,6 +267,52 @@ function goalsIn(text: string, home: string, away: string): [string[], string[]]
   }
   const g: [string[], string[]] = [side(home), side(away)]
   return g[0].length + g[1].length ? g : undefined
+}
+
+const GOAL_CUE = /\bgol|öne\s+geçir|öne\s+geçti|eşitle|farkı\s+(?:açtı|ikiye|üçe|dörde)|skoru\s+(?:ilan|belirle|\d)|ağlara|filelere|topu\s+ağlar/iu
+const NOT_GOAL = /kırmızı\s+kart|sarı\s+kart|kaçırdı|iptal|ofsayt|direğe|direkten|kurtardı|yakalad|yakalayamad/iu
+const NAME_STOP = new Set(['Maçın', 'Maç', 'Maçta', 'İlk', 'İkinci', 'Karşılaşmanın', 'Karşılaşmada', 'Mücadelenin', 'Mücadelede', 'Ev', 'Konuk', 'Konferans', 'Ligi', 'Lig', 'UEFA', 'Süper', 'Şampiyonlar', 'Avrupa', 'Türkiye', 'Kupası', 'Bu', 'Ardından', 'Son', 'Dakikalar', 'Uzatma', 'Penaltıdan', 'Penaltı'])
+
+/**
+ * Cümle içindeki goller: «Maçın 43. dakikasında Folcarelli, Trabzonspor'u öne geçirdi», «Kızılyıldız 64. dakikada
+ * Bamba Dieng ile skoru eşitledi», «Tomás Händel'in 85. dakikadaki golü…». Her gol cümlesinde tek oyuncu adı ve dakika
+ * olmalı; takımı yazılmayan gol, skora göre eksik kalan takıma verilir. Toplam gol skorla birebir tutmazsa, kendi kalesine
+ * gol ya da belirsiz cümle varsa hiçbir şey yazılmaz (uydurma yok).
+ */
+export function proseGoals(text: string, home: string, away: string, sa: number, sb: number): [string[], string[]] | undefined {
+  if (sa + sb === 0 || sa + sb > 8 || /kendi\s+kalesine/iu.test(text)) return undefined
+  const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const teamRe = (t: string) => new RegExp(`(?<![\\p{L}])${esc(t)}(?:['’]\\p{L}+)?(?![\\p{L}])(\\s+(?:ağlarına|kalesine|filelerine))?`, 'iu')
+  const goals: Array<{ min: number; label: string; side: 0 | 1 | null }> = []
+  for (const raw of text.split(/(?<![\d+])[.!?]\s+|\n+/u)) {
+    const sent = raw.trim()
+    const mm = /(\d{1,3})(?:\s*\+\s*(\d{1,2}))?\.\s*dakika/iu.exec(sent)
+    if (!mm || !GOAL_CUE.test(sent) || NOT_GOAL.test(sent)) continue
+    const mins = [...sent.matchAll(/(\d{1,3})(?:\s*\+\s*\d{1,2})?\.\s*dakika/giu)]
+    if (mins.length !== 1) return undefined
+    const names = [...sent.matchAll(/(?<![\p{L}'’])(\p{Lu}[\p{Ll}\p{M}]+(?:[-\s]+\p{Lu}[\p{Ll}\p{M}]+){0,2})(?:['’]\p{L}+)?/gu)]
+      .map((x) => x[1]!.split(/\s+/u).filter((w) => !NAME_STOP.has(w)).join(' '))
+      .filter((n) => n && !teamRe(n).test(home) && !teamRe(n).test(away) && !new RegExp(`^${esc(n)}$`, 'iu').test(home) && !new RegExp(`^${esc(n)}$`, 'iu').test(away))
+      .filter((n) => !home.includes(n) && !away.includes(n))
+    const uniq = [...new Set(names)]
+    if (uniq.length !== 1) return undefined
+    const th = teamRe(home).exec(sent), ta = teamRe(away).exec(sent)
+    let side: 0 | 1 | null = null
+    if (th && !ta) side = th[1] ? 1 : 0
+    else if (ta && !th) side = ta[1] ? 0 : 1
+    else if (th && ta) return undefined
+    const min = Number(mm[1]) + (mm[2] ? Number(mm[2]) / 100 : 0)
+    if (goals.some((g) => g.min === min)) continue
+    goals.push({ min, label: `${uniq[0]} ${mm[1]}${mm[2] ? `+${mm[2]}` : ''}’`, side })
+  }
+  if (goals.length !== sa + sb) return undefined
+  const need = [sa - goals.filter((g) => g.side === 0).length, sb - goals.filter((g) => g.side === 1).length]
+  if (need[0]! < 0 || need[1]! < 0) return undefined
+  const open = goals.filter((g) => g.side === null)
+  if (open.length && need[0]! > 0 && need[1]! > 0) return undefined
+  for (const g of open) g.side = need[0]! > 0 ? 0 : 1
+  goals.sort((a, b) => a.min - b.min)
+  return [goals.filter((g) => g.side === 0).map((g) => g.label), goals.filter((g) => g.side === 1).map((g) => g.label)]
 }
 
 // ---------------------------------------------------------------- transfer
@@ -334,20 +423,21 @@ export function topicContent(id: TopicId, e: TopicInput): TopicContent | null {
     case 'mac_sonucu': {
       const s = parseScore(headline) ?? e.facts.score
       if (!s?.home || !s.away) return null
-      const goals = goalsIn(source, s.home, s.away)
+      const goals = goalsIn(source, s.home, s.away) ?? proseGoals(`${summary}\n${source}`, s.home, s.away, s.a, s.b)
       return { ...base(leagueLabel(text) ?? 'Maç sonucu'), home: s.home, away: s.away, sa: s.a, sb: s.b, ...(goals ? { goals } : {}) }
     }
     case 'haftanin_maclari': {
       const rows = fixturesIn(source)
-      return rows.length >= ROWS_MIN ? { label: leagueLabel(text) ?? e.category, headline: 'Haftanın maçları', rows } : null
+      return { label: leagueLabel(text) ?? e.category, headline: 'Haftanın maçları', rows: rows.length >= ROWS_MIN ? rows : [], story: headline }
     }
     case 'toplu_sonuclar': {
       const rows = resultsIn(source)
-      return rows.length >= ROWS_MIN ? { label: leagueLabel(text) ?? e.category, headline: 'Toplu sonuçlar', rows } : null
+      if (rows.length < ROWS_MIN) for (const r of resultsProse(`${summary}\n${source}`)) if (!rows.some((o) => o.a === r.a && o.b === r.b)) rows.push(r)
+      return { label: leagueLabel(text) ?? e.category, headline: 'Toplu sonuçlar', rows: rows.length >= ROWS_MIN ? rows : [], story: headline }
     }
     case 'puan_durumu': {
       const t = standingsIn(source)
-      return t ? { label: leagueLabel(text) ?? e.category, headline: 'Puan durumu', ...t } : null
+      return t ? { label: leagueLabel(text) ?? e.category, headline: 'Puan durumu', ...t } : { label: leagueLabel(text) ?? e.category, headline: 'Puan durumu', rows: [], story: headline }
     }
     case 'dizi': {
       const name = seriesName(headline, `${summary}\n${source}`)
