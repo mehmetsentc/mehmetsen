@@ -4,7 +4,7 @@ import type { CmsPermission } from '@/types/cms'
 import { ADMIN_SECTIONS } from '@/components/admin/AdminSectionTabs'
 import { AI_JOB_LABEL } from '@/lib/aiStudio/model'
 import { isStudioV2ShellEnabled } from './featureFlag'
-import { STUDIO_CREATE_GROUPS, STUDIO_HOME, STUDIO_REELS_HREF, STUDIO_SECTIONS, centerTarget, isStudioHandoff, studioBack, studioCanonical, studioCreateGroup, studioLocation, visibleCreateGroups, visibleStudioSections, visibleStudioTabs } from './studioNav'
+import { STUDIO_CREATE_GROUPS, STUDIO_HOME, STUDIO_REELS_HREF, STUDIO_SECTIONS, centerTarget, isStudioHandoff, isStudioWork, studioBack, studioCanonical, studioCreateGroup, studioLocation, visibleCreateGroups, visibleStudioSections, visibleStudioTabs } from './studioNav'
 
 vi.mock('@/hooks/useCmsAuth', () => ({ useCmsAuth: () => ({ can: () => true }) }))
 afterEach(() => vi.unstubAllEnvs())
@@ -29,7 +29,13 @@ describe('V2 kabuk bayrağı', () => {
 
 describe('menü ve «+ Yeni İçerik»', () => {
   it('bölümler istenen sırada; olmayan Marka Merkezi gösterilmez', () => {
-    expect(STUDIO_SECTIONS.map((s) => s.label)).toEqual(['Genel Bakış', 'Projelerim', 'Medya Kütüphanesi', 'Şablonlar', 'AI Araçları', 'Üretim Merkezi', 'Yayın Takvimi', 'Ayarlar'])
+    expect(STUDIO_SECTIONS.map((s) => s.label)).toEqual(['Genel Bakış', 'Projelerim', 'Kaydedilen Reels', 'Medya Kütüphanesi', 'Şablonlar', 'AI Araçları', 'Üretim Merkezi', 'Yayın Takvimi', 'Ayarlar'])
+  })
+  it('Kaydedilen Reels tek tıkla Reels › Kaydedilenler sekmesini açar; ekran düzeni Reels ile aynı kalır', () => {
+    const l = studioLocation('/admin/media-studio/reels', '?mode=library')
+    expect(l).toMatchObject({ section: 'kaydedilenler', create: 'reels', title: 'Kaydedilen Reels' })
+    expect(isStudioWork(l)).toBe(true)
+    expect(studioLocation('/admin/media-studio/reels', '')?.section).toBeNull()
   })
   it('her bağlantı var olan bir sayfaya gider ve kendi bölümünü yakar', () => {
     for (const s of STUDIO_SECTIONS) {

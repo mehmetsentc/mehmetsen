@@ -2,9 +2,9 @@
 
 /** GENEL BAKIŞ — üretim kartları, özel araçlar, son projeler ve süren üretimler. Bütün kayıtlar gerçektir. */
 import Link from 'next/link'
-import { ArrowRight, Calendar, Clapperboard, Cpu, Film, FolderOpen, ListOrdered, ListVideo, Megaphone, Mic, Music, Trophy, type LucideIcon } from 'lucide-react'
+import { ArrowRight, Bookmark, Calendar, Clapperboard, Cpu, Film, FolderOpen, ListOrdered, ListVideo, Megaphone, Mic, Music, Trophy, type LucideIcon } from 'lucide-react'
 import { useCmsAuth } from '@/hooks/useCmsAuth'
-import { visibleCreateGroups, type StudioCreateId } from '@/media-studio/studioNav'
+import { STUDIO_SAVED_REELS_HREF, visibleCreateGroups, visibleStudioSections, type StudioCreateId } from '@/media-studio/studioNav'
 import { currentStepLabel } from '@/lib/jobs/gorevFilter'
 import { overallProgress } from '@/lib/jobs/jobSteps'
 import type { GorevTask } from '@/lib/jobs/gorevTypes'
@@ -13,6 +13,7 @@ import { useStudioShell } from '../shell/StudioShellContext'
 import { StudioActions } from '../shell/StudioActions'
 import { btn, EmptyState, ErrorState, OverflowMenu, Panel, Pill, Progress, Skeleton, Thumb } from '../ui'
 import { useGorevTasks } from './useGorevTasks'
+import { SavedReelsStrip } from './SavedReelsStrip'
 import { PROJECT_STATUS, TASK_STATUS, dateTr, taskIcon } from './taskMeta'
 
 const CARDS: ReadonlyArray<[id: StudioCreateId, title: string, desc: string, cover: string]> = [
@@ -74,12 +75,14 @@ export function DashboardV2({ visible, rows, loadError, onReload, onOpen, onCrea
   const cards = CARDS.filter(([id]) => items.has(id))
   const tools = TOOLS.filter(([id]) => items.has(id))
   const recent = rows?.slice(0, 5)
+  const saved = visibleStudioSections(can).some((s) => s.id === 'kaydedilenler')
   // Süren işler önce, sonra en yeni bitenler
   const jobs = tasks ? [...tasks].sort((a, b) => Number(b.status === 'running') - Number(a.status === 'running') || b.startedAt - a.startedAt).slice(0, 5) : null
   return (
     <div className="flex flex-col gap-6">
       {visible ? (
         <StudioActions>
+          {saved ? <Link href={STUDIO_SAVED_REELS_HREF} className={btn('secondary')}><Bookmark aria-hidden="true" /> Kaydedilen Reels</Link> : null}
           <Link href="/admin/video?sekme=projeler" className={btn('primary')}><FolderOpen aria-hidden="true" /> Projelerim</Link>
         </StudioActions>
       ) : null}
@@ -99,6 +102,8 @@ export function DashboardV2({ visible, rows, loadError, onReload, onOpen, onCrea
           </Link>
         ))}
       </Panel>
+
+      {saved ? <SavedReelsStrip visible={visible} /> : null}
 
       <Panel title="Özel üretim araçları" action={<button type="button" onClick={openCreate} className="st-link">Tümü <ArrowRight className="h-4 w-4" aria-hidden="true" /></button>} bodyClassName="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
         {tools.map(([id, title, Icon]) => (

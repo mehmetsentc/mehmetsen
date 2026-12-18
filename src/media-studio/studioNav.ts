@@ -7,7 +7,7 @@ import type { CmsPermission } from '@/types/cms'
 import type { AiJobType } from '@/lib/aiStudio/model'
 import { isMediaStudioEnabled } from './featureFlag'
 
-export type StudioSectionId = 'genel' | 'projeler' | 'kutuphane' | 'sablonlar' | 'ai' | 'uretimler' | 'takvim' | 'ayarlar'
+export type StudioSectionId = 'genel' | 'projeler' | 'kaydedilenler' | 'kutuphane' | 'sablonlar' | 'ai' | 'uretimler' | 'takvim' | 'ayarlar'
 
 export interface StudioTab {
   href: string
@@ -31,6 +31,8 @@ export const STUDIO_ROOT_LABEL = 'Medya Stüdyosu'
 /** Planlananlar haber masasının da sayfası: stüdyo menüsünden açılınca bu işaretle stüdyo kabuğunda kalır. */
 export const STUDIO_CALENDAR_HREF = '/admin/planlananlar?studyo=1'
 export const STUDIO_REELS_HREF = '/admin/media-studio/reels'
+/** Kaydedilen (hazırlanmış / paylaşılmış) reels videoları: Reels ekranının «Kaydedilenler» sekmesi, tek tıkla. */
+export const STUDIO_SAVED_REELS_HREF = `${STUDIO_REELS_HREF}?mode=library`
 /** Sosyal Medya'nın kendi sayfası. İşaret yalnız «stüdyoya dön» şeridini gösterir; sayfa ve Sosyal Medya menüsü değişmez. */
 const HANDOFF_PATH = '/admin/social/gorsel'
 export const STUDIO_HANDOFF_HREF = `${HANDOFF_PATH}?donus=studyo`
@@ -43,6 +45,7 @@ const VIDEO: CmsPermission[] = ['video:read']
 export const STUDIO_SECTIONS: StudioSection[] = [
   { id: 'genel', label: 'Genel Bakış', href: '/admin/video', requiredPermissions: ['social:view', 'video:read'] },
   { id: 'projeler', label: 'Projelerim', href: '/admin/video?sekme=projeler', requiredPermissions: SOCIAL },
+  { id: 'kaydedilenler', label: 'Kaydedilen Reels', href: STUDIO_SAVED_REELS_HREF, requiredPermissions: SOCIAL, enabled: isMediaStudioEnabled },
   {
     id: 'kutuphane',
     label: 'Medya Kütüphanesi',
@@ -213,6 +216,8 @@ export function studioLocation(pathname: string, search: string): StudioLocation
     if (tab === 'sablonlar') return { section: 'sablonlar', title: 'Şablonlar', tab: '/admin/video?sekme=sablonlar' }
     return { section: 'genel', title: 'Genel Bakış' }
   }
+  // Reels ekranının «Kaydedilenler» sekmesi menüde kendi bölümüdür; ekran düzeni (üretim tezgâhı) aynı kalır
+  if (pathname === STUDIO_REELS_HREF && q.get('mode') === 'library') return { section: 'kaydedilenler', create: 'reels', title: 'Kaydedilen Reels' }
   if (pathname === '/admin/planlananlar') return q.get('studyo') === '1' ? { section: 'takvim', title: 'Yayın Takvimi' } : null
   return SCREENS.find(([p]) => under(pathname, p))?.[1] ?? null
 }
@@ -233,6 +238,7 @@ const DESC: Record<string, string> = {
   'AI Stüdyo': 'Yapay zekâ ile video, görsel, ses ve sunucu',
   Karakterler: 'Özgün karakter ve sunucular',
   'Seslendirme Stüdyosu': 'Ses, müzik ve sunucu varsayılanları',
+  'Kaydedilen Reels': 'Hazırlanan videolar; paylaşım durumu, yeniden paylaşım ve indirme',
   'Üretim Merkezi': 'Son 24 saatte başlattığınız üretimler ve adımları',
   'Yayın Takvimi': 'Planlanan haber ve paylaşımlar',
   Ayarlar: 'İçe aktarma ve üretim varsayılanları',
