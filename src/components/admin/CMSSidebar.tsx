@@ -25,6 +25,7 @@ import { STUDIO_CALENDAR_HREF, STUDIO_ROOT_LABEL, STUDIO_SECTIONS, type StudioSe
 import { adminNewsService } from '@/services/adminNewsService'
 import { auth } from '@/lib/firebase/auth'
 import { getCachedStaffScope, scopeHasRight, subscribeStaffScope, type MyStaffScope } from '@/lib/cms/staffScopeClient'
+import { ADMIN_NAV as SOSYAL_ADMIN_NAV, MAIN_NAV as SOSYAL_MAIN_NAV, isSocialStudioV3Enabled, type ScreenId as SosyalScreenId } from '@/components/admin/sosyal/nav'
 import { findSocialStudioLocation, isPlannedSection, resolveSocialTabHref, visibleSocialStudioSections, type SocialStudioAccess, type SocialStudioSectionId } from '@/lib/admin/socialStudioNav'
 
 const CATEGORY_ICON_MAP: Record<string, LucideIcon> = {
@@ -280,7 +281,24 @@ const SOCIAL_SECTION_ICONS: Record<SocialStudioSectionId, React.ComponentType<{ 
 }
 
 /** Faz 01: Social Studio bölümleri → menü satırları (bölüm başına tek satır; sekmeler sayfanın üstünde). */
+const SOSYAL_ICONS: Partial<Record<SosyalScreenId, React.ComponentType<{ className?: string }>>> = {
+  overview: BarChart2, accounts: Users, inbox: MessagesSquare, comments: MessageSquare, posts: ListTodo, compose: Send,
+  calendar: Calendar, analytics: BarChart3, automation: Zap, network: Map, team: Shield, permissions: Shield, health: Activity, settings: Settings,
+}
+
+/** V3 açıkken «Sosyal Medya» grubu yeni Sosyal Stüdyo'nun (/admin/sosyal) ekranlarına girer; eski ekranlar tek satırla açık kalır. */
+function buildSosyalV3Items(access: SocialStudioAccess): NavItem[] {
+  const items: NavItem[] = [...SOSYAL_MAIN_NAV, ...SOSYAL_ADMIN_NAV]
+    .filter((n) => access.can(n.need))
+    .map((n) => ({ href: n.href, label: n.label, icon: SOSYAL_ICONS[n.id] ?? BarChart2, exact: n.id === 'overview', matches: n.id === 'overview' ? undefined : [`${n.href}/`] }))
+  if (access.can('social:view')) {
+    items.push({ href: '/admin/social/overview', label: 'Eski Sosyal Ekranlar', icon: Clapperboard, matches: ['/admin/social/', '/admin/hesap-merkezi', '/admin/smm/'] })
+  }
+  return items
+}
+
 function buildSocialGroupItems(access: SocialStudioAccess): NavItem[] {
+  if (isSocialStudioV3Enabled()) return buildSosyalV3Items(access)
   const media = isMediaStudioEnabled()
   return visibleSocialStudioSections(access).map((section) => ({
     href: resolveSocialTabHref(section.tabs[0].href, media),
