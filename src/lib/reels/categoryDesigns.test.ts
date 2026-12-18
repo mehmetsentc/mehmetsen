@@ -9,13 +9,13 @@ import { parseScore } from './scoreParse'
 const ESKI = 'sosyal_haber montaj_cizgili montaj_konusan montaj_halka montaj_gonderi montaj_hizli montaj_bolunmus montaj_kaynak standart konum altyazili altyazili_orijinal akis vurgu gazete kutulu ajans cerceve bant skor magazin manset teknoloji kesif kartpostal rota sektor_panosu doluluk yatirim kalkis_panosu binis_karti turistik_tabela polaroid gezi_rehberi retro_afis dosya olay_yeri olay_akisi olay_haritasi operasyon mahkeme uyari kure canli_baglanti zirve neler_biliyoruz turkiye_etkisi kriz_masasi paparazzi dizi_tv sanatci konser sinema tiyatro mac_sonucu futbol_analiz spor_flas akis_muzikli vurgu_muzikli gazete_muzikli klasik sahadan orijinal daktilo sondakika spor analiz temiz temiz_orijinal orijinal_filigran'.split(' ')
 
 describe('KATEGORİ TASARIMLARI (17 Ara 2026)', () => {
-  it('71 şablon: 55 tasarım, aynı görünümden iki tane yok', () => {
-    expect(REEL_TEMPLATES).toHaveLength(71)
-    expect(CATEGORY_DESIGNS).toHaveLength(55)
+  it('74 şablon: 58 tasarım, aynı görünümden iki tane yok', () => {
+    expect(REEL_TEMPLATES).toHaveLength(74)
+    expect(CATEGORY_DESIGNS).toHaveLength(58)
     const used = REEL_TEMPLATES.flatMap((t) => (t.design ? [t.design] : []))
-    expect(new Set(used).size).toBe(55)
+    expect(new Set(used).size).toBe(58)
     for (const d of CATEGORY_DESIGNS) expect(isReelTemplateId(`d_${d.id}`)).toBe(true)
-    expect(new Set(REEL_TEMPLATES.map((t) => t.label)).size).toBe(71)
+    expect(new Set(REEL_TEMPLATES.map((t) => t.label)).size).toBe(74)
     for (const t of REEL_TEMPLATES) expect(templateEffect(t.id)).not.toBe('polis-isigi')
   })
   it('kaldırılan her şablon yerine geçene yönlenir; bilinmeyen kimlik yönlenmez', () => {
@@ -50,6 +50,25 @@ describe('KATEGORİ TASARIMLARI (17 Ara 2026)', () => {
     expect(defaultTemplateFor({ videos: 0, photos: 2, categoryId: 'asayis', headline: 'Otomobil ile kamyon çarpıştı' })).toMatchObject({ template: 'd_kaza', music: 'off' })
     expect(defaultTemplateFor({ videos: 0, photos: 2, sensitive: true, categoryId: 'asayis', headline: 'Kazada 1 kişi öldü' }).template).toBe('kart')
   })
+  it('yangın, sel ve hayvancılık kendi tasarımıyla (18 Ara 2026); mecaz ve benzeyen sözcükler sayılmaz', () => {
+    const d = (headline: string, categoryId = 'yerel-asayis') => designFor({ headline, categoryId })
+    for (const h of ["Kadıköy'de 5 katlı binada yangın", 'Ormanda çıkan yangın kontrol altına alındı', 'İş yeri alev alev yandı', 'Ahşap ev küle döndü']) expect(d(h), h).toBe('yangin')
+    for (const h of ['Bodrum’da sel: araçlar suya gömüldü', 'Derenin taşması sonucu evleri su bastı, su baskını yaşandı', 'Sağanak sonrası seller yolları kapattı']) expect(d(h, 'yerel-gundem'), h).toBe('sel')
+    for (const h of ['Besiciler kurbanlık fiyatlarını açıkladı', 'Ahırda çıkan şap hastalığı nedeniyle karantina', 'Koyun sürüsü yayla yolunda', 'Büyükbaş hayvan desteği arttı']) expect(d(h, 'yerel-tarim'), h).toBe('hayvancilik')
+    expect(d('Çiğ süt fiyatı belli oldu', 'gundem')).toBe('hayvancilik')
+    expect(d('Hayvancılık destek ödemeleri yattı', 'hayvancilik')).toBe('hayvancilik')
+    // mecaz ve benzeyen sözcükler
+    expect(d('Fiyat yangını sürüyor', 'ekonomi')).toBe('ekonomi')
+    expect(d('Transfer yangını: üç yıldız yolda', 'futbol')).not.toBe('yangin')
+    expect(d('Yangın tatbikatı yapıldı', 'yerel-egitim')).not.toBe('yangin')
+    expect(d('Yangın mağduru üreticilere 15 bin zeytin fidanı dağıtıldı', 'yerel-tarim')).toBe('tarim')
+    expect(d('Esnaf Taşkın Yılmaz ödül aldı', 'yerel-gundem')).not.toBe('sel')
+    for (const h of ['Sürücü kursunda yeni dönem', 'Mandalina hasadı başladı', 'Merakla beklenen sonuç açıklandı', 'Ahiret inancı üzerine söyleşi']) expect(d(h, 'tarim'), h).not.toBe('hayvancilik')
+    expect(d('Sokak köpekleri için barınak açıldı', 'cevre')).toBe('cevre')
+    // yangın müziksiz; hassas yangın haberi kart tasarımıyla
+    expect(defaultTemplateFor({ videos: 0, photos: 2, categoryId: 'asayis', headline: 'Fabrikada yangın çıktı' })).toMatchObject({ template: 'd_yangin', music: 'off' })
+    expect(defaultTemplateFor({ videos: 0, photos: 2, sensitive: true, categoryId: 'asayis', headline: 'Yangında 2 kişi öldü' }).template).toBe('kart')
+  })
   it('yaşam haberi konusuna göre ayrılır', () => {
     const y = (headline: string, categoryId = 'yasam') => designFor({ headline, categoryId })
     expect(y('Erkek berberinde çalışan kadın usta, ön yargıları tıraşla kırıyor')).toBe('yasam_hikaye')
@@ -76,7 +95,7 @@ describe('KATEGORİ TASARIMLARI (17 Ara 2026)', () => {
   })
   it('dolgu renkleri: açık renk ve kahverengi yok', async () => {
     const { DESIGN_FILLS } = await import('./categoryDesignDraw')
-    expect(DESIGN_FILLS.length).toBeGreaterThanOrEqual(55)
+    expect(DESIGN_FILLS.length).toBeGreaterThanOrEqual(58)
     for (const [id, c] of DESIGN_FILLS) {
       const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)) as [number, number, number]
       expect(0.3 * r + 0.59 * g + 0.11 * b, `${id} ${c} açık`).toBeLessThan(100)

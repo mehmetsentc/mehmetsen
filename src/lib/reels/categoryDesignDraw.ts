@@ -335,6 +335,39 @@ const D: Record<Exclude<CategoryDesignId, 'saglik' | TopicId>, Design> = {
     text(x, l.s, TX + w + 36, 1290, `${l.size}px ${XB}`, '#FFD24A')
     if (e.facts.cond) text(x, e.facts.cond.label, TX + w + 36, 1336, `32px ${MD}`, '#fff')
   } },
+  yangin: { bg: '#0D1426', bg2: '#7E0A14', font: BL, ink: '#fff', acc: '#FFB36B', size: 70, top: 1380, floor: (x) => {
+    // kıvılcımlar: alttan yukarı seyrelen küçük noktalar
+    melt(x, (y) => { for (let i = 0; i < 60; i++) { const a = (i * 157) % W, b = 1880 - ((i * 97) % 520); disc(y, a, b, 2 + (i % 3), i % 4 ? '#FF9A3C' : '#FFD27A') } }, { v: [1360, 1880], a: 0.35 })
+  }, art: (x, e) => {
+    // alev dilleri: yan yana yükselen sivri dalgalar, sola doğru görsele karışır
+    melt(x, (y) => {
+      for (const [c, hgt, ph] of [['#B3121F', 300, 0], ['#E8431E', 220, 1.7], ['#FF8A2A', 140, 3.1]] as Array<[string, number, number]>) {
+        const p: Pt[] = [[0, H]]
+        for (let i = 0; i <= W; i += 12) { const k = Math.abs(Math.sin(i / 58 + ph)); p.push([i, H - 120 - hgt * k ** 3 - 30 * Math.sin(i / 23 + ph)]) }
+        p.push([W, H]); poly(y, p, c)
+      }
+    }, { h: [260, 900], a: 0.32 })
+    label(x, e, { x: TX, y: 1322, font: BL, size: 32, color: '#2A0608', pill: '#FFB36B', max: 820 })
+  } },
+  sel: { bg: '#0A1F44', bg2: '#0B3F86', font: BL, ink: '#fff', acc: '#9CD3FF', size: 68, top: 1390, floor: (x) => {
+    // eğik yağmur çizgileri
+    melt(x, (y) => { for (let i = 0; i < 46; i++) { const a = (i * 89) % (W + 200) - 100, b = 1300 + ((i * 61) % 560); line(y, [[a, b], [a - 26, b + 70]], '#BFE3FF', 3) } }, { v: [1280, 1760], a: 0.22 })
+    // alttan yükselen su katmanları
+    for (const [c, yy, ph, al] of [['#1E5FA8', 1760, 0, 0.5], ['#2F7BC8', 1810, 2, 0.45], ['#7FC0F0', 1860, 4, 0.35]] as Array<[string, number, number, number]>) {
+      melt(x, (y) => { const p: Pt[] = [[0, H]]; for (let i = 0; i <= W; i += 16) p.push([i, yy + Math.sin(i / 90 + ph) * 16 + Math.sin(i / 37 + ph) * 6]); p.push([W, H]); poly(y, p, c) }, { v: [yy - 40, H], a: al })
+    }
+  }, art: (x, e) => {
+    label(x, e, { x: TX, y: 1316, font: BL, size: 32, color: '#0A1F44', pill: '#9CD3FF', max: 820 })
+  } },
+  hayvancilik: { bg: '#0A1F3A', font: BL, ink: '#fff', acc: '#D9F08A', size: 70, top: 1380, art: (x, e) => {
+    // mera tepeleri ve önde ahşap çit
+    melt(x, (y) => {
+      hills(y, 1170, 46, '#1F5A4A', 0.8); hills(y, 1235, 34, '#0A1F3A', 2.4)
+      for (let i = 0; i < 9; i++) { const a = 120 + i * 120; rr(y, a, 1140, 14, 110, 4, '#E8D9B0') }
+      for (const b of [1162, 1206]) box(y, 100, b, 1000, 9, '#E8D9B0')
+    }, { h: [300, 950], a: 0.5 })
+    label(x, e, { x: TX, y: 1316, font: BL, size: 30, color: '#0A1F3A', pill: '#D9F08A', max: 820 })
+  } },
   deprem: { bg: '#0B1022', bg2: '#7A0A16', font: BL, ink: '#fff', acc: '#FFB020', size: 68, top: 1420, floor: (x) => {
     const p: Pt[] = []
     for (let i = 0; i <= 108; i++) { const q = Math.exp(-(((i - 78) / 12) ** 2)); p.push([i * 10, 1830 + (i % 2 ? 1 : -1) * (3 + q * 66)]) }

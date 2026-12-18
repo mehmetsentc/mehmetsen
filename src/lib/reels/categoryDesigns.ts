@@ -40,6 +40,9 @@ export const CATEGORY_DESIGNS = [
   { id: 'gastronomi', name: 'Gastronomi', note: 'Kırmızı zemin, silik kareli desen', when: 'yemek, tarif, restoran', music: 'akustik' },
   { id: 'otomobil', name: 'Otomobil & Ulaşım', note: 'Koyu asfalt, yol çizgisi', when: 'otomobil, akaryakıt, ulaşım, yol durumu (kaza değil)', music: 'modern' },
   { id: 'meteoroloji', name: 'Meteoroloji', note: 'Mavi zemin, ince hava akımı çizgileri; derece haberde varsa yazılır', when: 'hava durumu, yağış, fırtına', music: 'modern' },
+  { id: 'yangin', name: 'Yangın', note: 'Lacivertten koyu kırmızıya zemin, altta silik alev dilleri ve kıvılcımlar; müziksiz', when: 'yangın: ev, iş yeri, araç, orman yangını', music: 'none' },
+  { id: 'sel', name: 'Sel & Su Baskını', note: 'Lacivert zemin, alttan yükselen mavi su katmanları, eğik yağmur çizgileri', when: 'sel, su baskını, dere taşması', music: 'sakin' },
+  { id: 'hayvancilik', name: 'Hayvancılık', note: 'Lacivert zemin, yumuşak mera tepeleri ve önde ahşap çit çizgisi', when: 'hayvancılık: büyükbaş, küçükbaş, besici, süt, ahır, mera', music: 'akustik' },
   { id: 'deprem', name: 'Deprem', note: 'Lacivertten kırmızıya zemin, altta silik sismik çizgi; büyüklük haberden', when: 'deprem', music: 'sakin' },
   { id: 'turizm', name: 'Gezi & Rota', note: 'Petrol mavisi zemin, altta mektup kenarı', when: 'gezi rotası, gezilecek yer, doğa ve tarih gezisi', music: 'akustik' },
   { id: 'turizm_sektor', name: 'Turizm · Sektör & Otel', note: 'Lacivertten kırmızıya zemin, silik pencere ışıkları', when: 'turizm sektörü: ziyaretçi sayısı, doluluk, gelir, otel, sezon', music: 'kurumsal' },
@@ -99,6 +102,7 @@ const RULES: Array<[RegExp, CategoryDesignId]> = [
   [/teknoloji|bilim|internet|yapay-zeka/, 'teknoloji'],
   [/saglik/, 'saglik'],
   [/egitim/, 'egitim'],
+  [/hayvancilik|besicilik/, 'hayvancilik'],
   [/enerji|cevre|iklim|hayvan|doga/, 'cevre'],
   [/tarim/, 'tarim'],
   [/muzik|konser|sanatci/, 'muzik'],
@@ -149,6 +153,20 @@ export function isTrafficAccident(headline: string | null | undefined): boolean 
   const h = fold(headline ?? '')
   return (ACCIDENT.test(h) && !OTHER_ACCIDENT.test(h)) || (VEHICLE.test(h) && CRASH.test(h))
 }
+
+/**
+ * YANGIN, SEL, HAYVANCILIK (18 Ara 2026): konu başlıktan bulunur. Mecaz kullanım («fiyat yangını», «gol yağmuru»)
+ * spor, ekonomi, magazin, sinema kategorilerinde sayılmaz.
+ */
+const FIRE = /\b(yangin\w*|alev-alev|alevlere-teslim|alev-ald\w*|kule-dondu)/
+// yangının kendisi değil sonrası (yardım, fidan, destek) ya da önlem haberi: konu tasarımı kategoriden gelir
+const FIRE_OFF = /\b(tatbikat\w*|yangin-sondurme-tup\w*|yangin-merdiven\w*|magdur\w*|yardim\w*|fidan\w*|destek\w*|onlem\w*|egitim\w*)/
+const FLOOD = /\b(sel|seli|selde|sele|selin|selden|seller\w*|sel-felaket\w*|su-baskin\w*|taskini|taskinlar\w*|derenin-tas\w*|dere-tast\w*|cayi-tast\w*)\b/
+// «merak», «sürücü», «mandalina», «ahiret» ve «Taşkın» adı eşleşmesin diye ekler tek tek yazılı
+const LIVESTOCK = /\b(hayvancilik\w*|besici\w*|buyukbas|kucukbas|sut-ureticisi\w*|cig-sut|kurbanlik\w*|sap-hastalig\w*|ahir(da|dan|lar\w*|i|in)?|agil(da|dan|lar\w*|i)?|mera(da|lar\w*|si|ya)?|koyun(lar\w*|u|a)?|keci(ler\w*|si|yi)?|sigir\w*|inek(ler\w*|i)?|manda(lar\w*|si)?|kuzu(lar\w*|su|yu)?|buzagi\w*|coban(lar\w*|i|in)?|suru(ler\w*|su|yu)?|yayla-goc\w*)\b/
+const PLAIN_TOPIC_OFF = /spor|futbol|sinema|dizi|oyun|formula|magazin|ekonomi|finans|borsa|kripto|astroloji|muzik/
+/** Kategorisi hayvancılığı söylemeyen tarım, çevre ve genel haber: başlık hayvancılık diyorsa. */
+const LIVESTOCK_FROM = /^(tarim|cevre|gundem|yasam|yerel|ekonomi)$/
 
 /** Genel yaşam haberinde başlığa göre özel tasarım (ilk eşleşen); hiçbiri değilse «yasam». */
 const LIFE_RULES: Array<[RegExp, CategoryDesignId]> = [
@@ -206,16 +224,22 @@ function pick(news: DesignNews): CategoryDesignId {
   if (/deprem(?!\s*(konut|evler))|büyüklüğünde/u.test((news.headline ?? '').toLocaleLowerCase('tr-TR')) && !/spor|futbol|sinema|dizi/.test(c)) return 'deprem'
   if (isTrafficAccident(news.headline) && !/spor|futbol|sinema|dizi|oyun|formula|deprem/.test(c)) return 'kaza'
   const h = fold(news.headline ?? '')
+  if (!PLAIN_TOPIC_OFF.test(c)) {
+    if (FIRE.test(h) && !FIRE_OFF.test(h)) return 'yangin'
+    if (FLOOD.test(h)) return 'sel'
+  }
   for (const [re, id] of RULES) if (re.test(c)) {
     if (id === 'futbol' || (id === 'spor' && !OTHER_SPORT.test(c) && isFootball(news))) return footballTopic(news, h)
     if ((id === 'sinema' || id === 'magazin') && /\b(dizi|dizisi|dizinin|yeni-bolum|fragman|sezon)/.test(h) && seriesName(news.headline ?? '', news.summary ?? '')) return 'dizi'
     if (id === 'astroloji') { const a = signsIn(news.headline ?? ''); if ((a.length ? a : signsIn(news.summary ?? '')).length === 1) return 'burc' }
     if (id === 'teknoloji' && SCIENCE.test(h)) return 'bilim'
+    if (LIVESTOCK_FROM.test(id) && LIVESTOCK.test(h)) return 'hayvancilik'
     if (/^(etkinlik|kultur|muzik|yasam|turizm|turizm_sektor|sinema)$/.test(id) && FESTIVAL.test(h) && !FESTIVAL_OFF.test(h)) return 'festival'
     if (id === 'turizm' || id === 'turizm_sektor') return TRAVEL_RULES.find(([r]) => r.test(h))?.[1] ?? id
     return id === 'yasam' ? LIFE_RULES.find(([r]) => r.test(h))?.[1] ?? id : id
   }
   for (const [re, id] of HEADLINE_RULES) if (re.test(h)) return id
+  if (LIVESTOCK.test(h)) return 'hayvancilik'
   if (FESTIVAL.test(h) && !FESTIVAL_OFF.test(h)) return 'festival'
   return /^(yerel|kibris)/.test(raw) ? 'yerel' : 'gundem'
 }
