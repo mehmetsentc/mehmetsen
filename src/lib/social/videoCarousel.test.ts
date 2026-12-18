@@ -108,3 +108,47 @@ describe('kaydırmalı kare çizimi (ffmpeg argümanları)', () => {
     expect(a).not.toContain('libx264')
   })
 })
+
+describe('K80: kaydırmalı gönderi sürüm geçişinde', () => {
+  it('kapsayıcı kimliği yayından önce deftere yazılır, «gönderiliyor» işaretlenir', async () => {
+    const notes: Array<Record<string, unknown>> = []
+    const calls: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      calls.push(String(url))
+      const u = String(url)
+      return raw(u.includes('status_code') ? { status_code: 'FINISHED' } : u.endsWith('/media_publish') ? { id: 'M1' } : { id: `C${calls.length}` })
+    }))
+    vi.useFakeTimers()
+    const p = publishInstagramMediaCarousel(
+      { newsId: 'n1', caption: 'x', slides },
+      target(),
+      { note: async (n: Record<string, unknown>) => { notes.push(n); return true } },
+    )
+    await vi.runAllTimersAsync()
+    const r = await p
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+    expect(r.success).toBe(true)
+    expect(notes[0]).toHaveProperty('containerId')
+    expect(notes[1]).toHaveProperty('publishSentAt')
+  })
+  it('defter yazılamazsa yayın çağrısı yapılmaz', async () => {
+    const calls: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      calls.push(String(url))
+      return raw(String(url).includes('status_code') ? { status_code: 'FINISHED' } : { id: 'C' + calls.length })
+    }))
+    vi.useFakeTimers()
+    const p = publishInstagramMediaCarousel(
+      { newsId: 'n1', caption: 'x', slides },
+      target(),
+      { note: async () => false },
+    )
+    await vi.runAllTimersAsync()
+    const r = await p
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+    expect(r.success).toBe(false)
+    expect(calls.some((u) => u.includes('media_publish'))).toBe(false)
+  })
+})

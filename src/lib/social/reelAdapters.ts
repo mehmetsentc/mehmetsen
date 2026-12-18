@@ -120,15 +120,16 @@ async function publishInstagramVideo(input: ReelPublishInput, target: InstagramP
 export type CarouselPublishInput = { newsId: string; slides: Array<{ kind: 'video' | 'image'; url: string }>; caption: string; locationId?: string | null }
 
 /** Bir kapsayıcının işlenmesini bekler (video kareleri ve kaydırmalı kapsayıcı). */
-async function waitInstagramContainer(base: string, token: string, id: string, what: string): Promise<void> {
+async function waitInstagramContainer(base: string, token: string, id: string, what: string): Promise<boolean> {
   for (let i = 0; ; i++) {
     if (i >= IG_POLL_MAX) throw new Error(`Instagram ${what} işlenmedi (zaman aşımı); yayınlama adımına geçilmedi`)
     await sleep(IG_POLL_MS)
+    if (isDraining()) return false
     const res = await fetch(`${base}/${id}?fields=status_code&access_token=${encodeURIComponent(token)}`)
     const json = (await res.json().catch(() => ({}))) as { status_code?: string; error?: unknown }
     if (json.error) throw platformError('instagram', `${what} durumu`, res.status, json)
     const st = (json.status_code ?? '').toUpperCase()
-    if (st === 'FINISHED') return
+    if (st === 'FINISHED') return true
     if (st === 'ERROR' || st === 'EXPIRED') throw new Error(`Instagram ${what} işlenemedi (durum ${st})`)
   }
 }
@@ -139,7 +140,7 @@ async function waitInstagramContainer(base: string, token: string, id: string, w
  * Bir kare hazırlanamazsa gönderi YAPILMAZ (eksik gönderi ya da tek kareye düşme yok). Yayınlama isteği
  * gönderilip cevap kaybolursa hata yukarı atılır: kayıt «belirsiz» olur, kendiliğinden tekrar gönderilmez.
  */
-export async function publishInstagramMediaCarousel(input: CarouselPublishInput, target: InstagramPublishTarget): Promise<SocialPublishResult> {
+export async function publishInstagramMediaCarousel(input: CarouselPublishInput, target: InstagramPublishTarget, attempt?: ReelAttempt): Promise<SocialPublishResult> {
   if (!isUsableInstagramTarget(target)) return { success: false, error: INVALID_TARGET_ERROR }
   if (input.slides.length < 2 || input.slides.length > 10) return { success: false, error: 'Kaydırmalı gönderi 2–10 kare olmalı' }
   if (input.slides.some((s) => !s.url.startsWith('https://'))) return { success: false, error: 'Kareler için herkese açık https adres gerekli' }
@@ -156,7 +157,8 @@ export async function publishInstagramMediaCarousel(input: CarouselPublishInput,
       if (c.status >= 400 || c.json.error || !id) throw platformError('instagram', `kaydırmalı ${i + 1}. kare`, c.status, c.json)
       children.push(id)
     }
-    for (const [i, id] of children.entries()) await waitInstagramContainer(base, token, id, `kaydırmalı ${i + 1}. kare`)
+    // K80: sürüm geçişinde (kapanış sinyali) yeni yayın adımı başlatılmaz; kesin «gönderilmedi»
+    for (const [i, id] of children.entries()) if (!(await waitInstagramContainer(base, token, id, `kaydırmalı ${i + 1}. kare`))) return DRAINING
     socialLog('log', 'instagram', 'media_carousel', { corr: input.newsId, account: target.accountId, result: 'children_ready', slides: children.length })
     const fields = { media_type: 'CAROUSEL', children: children.join(','), caption: neutralizeSocialText(input.caption).slice(0, 2200), access_token: token }
     let p = await form(`${base}/${target.igUserId}/media`, input.locationId ? { ...fields, location_id: input.locationId } : fields)
@@ -166,7 +168,10 @@ export async function publishInstagramMediaCarousel(input: CarouselPublishInput,
     }
     const parentId = typeof p.json.id === 'string' ? p.json.id : ''
     if (p.status >= 400 || p.json.error || !parentId) throw platformError('instagram', 'kaydırmalı kapsayıcı', p.status, p.json)
-    await waitInstagramContainer(base, token, parentId, 'kaydırmalı gönderi')
+    if (!(await track(attempt, parentId))) return STALE
+    if (!(await waitInstagramContainer(base, token, parentId, 'kaydırmalı gönderi'))) return DRAINING
+    const held = await holdBack(attempt)
+    if (held) return held
     publishStep = true
     const r = await form(`${base}/${target.igUserId}/media_publish`, { creation_id: parentId, access_token: token })
     const mediaId = typeof r.json.id === 'string' ? r.json.id : ''
