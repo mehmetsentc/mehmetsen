@@ -252,7 +252,7 @@ function MusicPreview({ name }: { name: string }) {
 // ── REELS-T1: template picker ───────────────────────────────────────────────
 /** Şablon simgeleri: tek renk, aynı çizgi kalınlığı (emoji yok). */
 const TEMPLATE_ICON: Partial<Record<ReelTemplateId, LucideIcon>> = {
-  montaj_cizgili: Newspaper, montaj_konusan: Mic, montaj_halka: Search, montaj_gonderi: MessageSquareText, sosyal_haber: AudioWaveform, standart: Megaphone, orijinal: Volume2, temiz: Droplet, temiz_orijinal: Film, orijinal_filigran: Video, altyazili: Captions, altyazili_orijinal: AudioLines,
+  montaj_cizgili: Newspaper, montaj_konusan: Mic, montaj_halka: Search, montaj_gonderi: MessageSquareText, sosyal_haber: AudioWaveform, sahadan: Volume2, standart: Megaphone, orijinal: Volume2, temiz: Droplet, temiz_orijinal: Film, orijinal_filigran: Video, altyazili: Captions, altyazili_orijinal: AudioLines,
   d_son_dakika: Zap, d_spor: Medal, d_futbol: Trophy, d_ekonomi: ChartColumn, d_yerel: MapPin, d_asayis: ShieldCheck, d_dunya: Globe, d_magazin: Star, d_teknoloji: Cpu, d_turizm: Mountain, d_muzik: Music,
 }
 

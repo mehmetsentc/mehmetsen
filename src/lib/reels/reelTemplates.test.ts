@@ -27,13 +27,15 @@ describe('REELS-T1 templates', () => {
   })
   it('falls back when the story has no video sound, keeping the voice rule', () => {
     expect(fallbackTemplate('sosyal_haber')).toBe('standart')
+    expect(fallbackTemplate('sahadan')).toBe('standart')
     expect(fallbackTemplate('orijinal')).toBe('altyazili')
     expect(templateHasVoice(reelTemplate(fallbackTemplate('orijinal')))).toBe(false)
     expect(fallbackTemplate('d_ekonomi')).toBe('d_ekonomi')
   })
   it('validates ids', () => {
     expect(isReelTemplateId('d_spor')).toBe(true)
-    expect(isReelTemplateId('sahadan')).toBe(false)
+    expect(isReelTemplateId('sahadan')).toBe(true)
+    expect(isReelTemplateId('klasik')).toBe(false)
     expect(isReelTemplateId('auto')).toBe(false)
     expect(isReelTemplateId(null)).toBe(false)
   })
