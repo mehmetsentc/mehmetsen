@@ -47,6 +47,19 @@ test('Süper yönetici: Genel Bakış, menü ve sayaçlar', T, async () => {
   await shot(p, '01-genel-bakis-1440-acik')
 })
 
+test('CMS sol menüsü yeni Sosyal Stüdyo ekranlarına gider', T, async () => {
+  const p = await as('superAdmin')
+  await p.goto(`${O}/admin/hesap-merkezi`)
+  const link = p.locator('a[href="/admin/sosyal/gelen-kutusu"]').first()
+  await link.waitFor({ timeout: 30_000 })
+  for (const h of ['/admin/sosyal', '/admin/sosyal/hesaplar', '/admin/sosyal/yorumlar', '/admin/sosyal/analiz', '/admin/social/overview']) {
+    assert.ok(await p.locator(`a[href="${h}"]`).count() > 0, h)
+  }
+  await shot(p, '00-cms-menu-yeni-studyo')
+  await link.click()
+  await h1(p, 'Gelen Kutusu')
+})
+
 test('Hesaplarım: yalnız kurum hesapları, süzgeçler, kartlar', T, async () => {
   const p = await as('superAdmin')
   await go(p, '/hesaplar', 'Hesaplarım')
