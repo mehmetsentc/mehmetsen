@@ -5,7 +5,8 @@
 import { json, requireAccountManager } from '@/lib/social/accounts/connect/routeHelpers'
 import { verifyCmsToken } from '@/lib/cmsAuthServer'
 import { getAdminFirestore } from '@/lib/firebase/admin'
-import { REEL_JOBS_COLLECTION, REEL_JOB_STALE_MS } from '@/lib/reels/reelJobs'
+import { REEL_JOB_STALE_MS } from '@/lib/reels/reelJobs'
+import { recentReelJobRows } from '@/lib/jobs/recentReelJobsCache'
 import { resumeAiWriteJobIfDead } from '@/services/crawler/editorial/aiWriteJob'
 import { newsIdForTitle, trackedFrom, type TrackedJob } from '@/lib/reels/jobTracker'
 
@@ -25,11 +26,12 @@ export async function GET(request: Request) {
     uid = editor.uid
   } else uid = mgr.ctx.uid
   const now = Date.now()
-  const snap = await getAdminFirestore().collection(REEL_JOBS_COLLECTION).where('startedAt', '>=', now - WINDOW_MS).orderBy('startedAt', 'desc').limit(80).get()
+  // FinOps: Görev Merkezi ile aynı süreç içi önbellek (son 24 saat); burada son 6 saatin ilk 80'i
+  const rows = (await recentReelJobRows(now)).filter((r) => Number(r.data.startedAt ?? 0) >= now - WINDOW_MS).slice(0, 80)
   const jobs: TrackedJob[] = []
   const newsOf = new Map<string, string>()
-  for (const doc of snap.docs) {
-    const d = doc.data() as { by?: string; newsId?: string; status: string; startedAt: number; finishedAt?: number | null; error?: string | null; resultJson?: string | null; httpStatus?: number | null; progressJson?: string | null; heartbeatAt?: number | null }
+  for (const doc of rows) {
+    const d = { ...doc.data } as { by?: string; newsId?: string; status: string; startedAt: number; finishedAt?: number | null; error?: string | null; resultJson?: string | null; httpStatus?: number | null; progressJson?: string | null; heartbeatAt?: number | null }
     if (d.by !== uid) continue
     // Yayın sırasında sunucu yenilenince yarıda kalan AI yazımı kaldığı yerden sürer
     if (await resumeAiWriteJobIfDead(doc.id, d, now)) d.heartbeatAt = now

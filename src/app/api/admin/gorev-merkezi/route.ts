@@ -7,7 +7,8 @@
 import { json, requireAccountManager } from '@/lib/social/accounts/connect/routeHelpers'
 import { verifyCmsToken } from '@/lib/cmsAuthServer'
 import { getAdminFirestore } from '@/lib/firebase/admin'
-import { REEL_JOBS_COLLECTION, REEL_JOB_STALE_MS } from '@/lib/reels/reelJobs'
+import { REEL_JOB_STALE_MS } from '@/lib/reels/reelJobs'
+import { recentReelJobRows } from '@/lib/jobs/recentReelJobsCache'
 import { newsIdForTitle, trackedFrom } from '@/lib/reels/jobTracker'
 import { aiJobSteps, finishSteps, parseSteps, type JobSteps } from '@/lib/jobs/jobSteps'
 import { AI_JOB_LABEL, type AiJob } from '@/lib/aiStudio/model'
@@ -52,10 +53,11 @@ export async function GET(request: Request) {
   const now = Date.now()
   const tasks: GorevTask[] = []
 
-  const snap = await db.collection(REEL_JOBS_COLLECTION).where('startedAt', '>=', now - WINDOW_MS).orderBy('startedAt', 'desc').limit(150).get()
+  // FinOps: son 24 saat süreç içi önbellekten (yalnız yeni ve süren işler okunur)
+  const rows = await recentReelJobRows(now)
   const newsIds = new Set<string>()
-  for (const doc of snap.docs) {
-    const d = doc.data() as { by?: string; kind?: string; newsId?: string; status: string; startedAt: number; finishedAt?: number | null; error?: string | null; resultJson?: string | null; httpStatus?: number | null; progressJson?: string | null; stepsJson?: string | null }
+  for (const doc of rows) {
+    const d = { ...doc.data } as { by?: string; kind?: string; newsId?: string; status: string; startedAt: number; finishedAt?: number | null; error?: string | null; resultJson?: string | null; httpStatus?: number | null; progressJson?: string | null; stepsJson?: string | null }
     if (d.by !== uid) continue
     const t = trackedFrom(doc.id, d, now, REEL_JOB_STALE_MS)
     if (!t) continue
