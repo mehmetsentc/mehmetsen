@@ -24,7 +24,7 @@ import 'server-only'
  * one without a heartbeat for 3 min counts as dead. Jobs run in the site heartbeat too
  * (17 Dec 2026), so one cut off by a restart is reported within 3 min instead of 14.
  */
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { after } from 'next/server'
 import { getAdminFirestore } from '@/lib/firebase/admin'
 import { cutOffMessage } from './jobTracker'
@@ -74,6 +74,11 @@ export type ReelJobRemote = { handler: string; args: Record<string, unknown> }
 
 const JOB_ID = /^[A-Za-z0-9_-]{6,200}$/
 export const isReelJobId = (v: unknown): v is string => typeof v === 'string' && JOB_ID.test(v)
+
+/** Onaylanan metin farklıysa süren eski metinli işe katılınmaz. */
+export function voiceTextTag(text: string | null | undefined): string[] {
+  return text ? [`txt${createHash('sha1').update(text).digest('hex').slice(0, 8)}`] : []
+}
 
 export function reelJobId(parts: string[] | null): string {
   if (!parts) return `job_${randomBytes(9).toString('hex')}`

@@ -43,6 +43,7 @@ import {
 import { showShareToast } from '@/lib/social/shareToast'
 import toast from 'react-hot-toast'
 import { runReelJob } from './reelsApi'
+import { useVoiceText, VoiceTextBox, VoiceTextSummary } from './VoiceTextStep'
 import {
   ComposerTargetPicker,
   EMPTY_TARGETS,
@@ -87,7 +88,7 @@ const CODE_TEXT: Record<string, string> = {
  * and published account by account (one request each, so each has its own budget).
  */
 type VideoSig = { mode: 'nahaber' | 'none' | 'custom'; name?: string; handle?: string }
-async function sendVideoShare(input: { newsId: string; mode: 'reel' | 'video_story'; targets: TargetSelection; names: Map<string, string>; music?: 'on' | 'off'; signature?: VideoSig; lang?: string | null; style?: string | null }, onProgress?: (done: number, total: number) => void): Promise<ManualShareResult> {
+async function sendVideoShare(input: { newsId: string; mode: 'reel' | 'video_story'; targets: TargetSelection; names: Map<string, string>; music?: 'on' | 'off'; signature?: VideoSig; lang?: string | null; style?: string | null; voiceText?: string | null }, onProgress?: (done: number, total: number) => void): Promise<ManualShareResult> {
   // THREADS-VIDEO-1: Threads takes the reel as a video post (no video story).
   const list = (['instagram', 'facebook', ...(input.mode === 'reel' ? (['threads', 'youtube'] as const) : [])] as const).flatMap((p) => input.targets[p].map((id) => ({ platform: p, accountId: id })))
   if (list.length === 0) return { ok: false, status: 400, overall: 'error', rows: [], message: CODE_TEXT.target_required }
@@ -98,7 +99,7 @@ async function sendVideoShare(input: { newsId: string; mode: 'reel' | 'video_sto
   // KAYITLI VİDEO (Kaydedilenler): video hazır — hazırlama adımı yok, yeniden üretilmez
   let notice: string | null = null
   if (input.style !== 'kayitli') {
-    const prep = await runReelJob('/api/admin/social/reels/share', { newsId: input.newsId, format: input.mode, prepare: true, ...(input.music ? { music: input.music } : {}), ...(input.signature ? { signature: input.signature } : {}), ...(input.lang ? { lang: input.lang } : {}), ...(input.style ? { style: input.style } : {}) })
+    const prep = await runReelJob('/api/admin/social/reels/share', { newsId: input.newsId, format: input.mode, prepare: true, ...(input.music ? { music: input.music } : {}), ...(input.signature ? { signature: input.signature } : {}), ...(input.lang ? { lang: input.lang } : {}), ...(input.style ? { style: input.style } : {}), ...(input.voiceText && input.style !== 'kayitli' ? { voiceText: input.voiceText } : {}) })
     if (!prep.ok) return { ok: false, status: prep.status ?? 500, overall: 'error', rows: [], message: `Video hazırlanamadı: ${prep.error}` }
     notice = (prep.job.result as { notice?: string | null } | null)?.notice ?? null
   }
@@ -107,7 +108,7 @@ async function sendVideoShare(input: { newsId: string; mode: 'reel' | 'video_sto
     onProgress?.(i++, list.length + 1)
     let row: TargetRowLike = { platform: t.platform, accountId: t.accountId, accountName: input.names.get(t.accountId) ?? null, format: input.mode, success: false, code: null, error: null, ledgerStatus: null, externalPostId: null }
     // MÜZİK (18 Ara 2026): seçim paylaşma adımına da gider; yoksa video seçimsiz yeniden üretiliyordu (müziksiz)
-    const job = await runReelJob('/api/admin/social/reels/share', { newsId: input.newsId, accountId: t.accountId, format: input.mode, async: true, ...(input.music && input.style !== 'kayitli' ? { music: input.music } : {}), ...(input.signature ? { signature: input.signature } : {}), ...(input.lang ? { lang: input.lang } : {}), ...(input.style ? { style: input.style } : {}) })
+    const job = await runReelJob('/api/admin/social/reels/share', { newsId: input.newsId, accountId: t.accountId, format: input.mode, async: true, ...(input.music && input.style !== 'kayitli' ? { music: input.music } : {}), ...(input.signature ? { signature: input.signature } : {}), ...(input.lang ? { lang: input.lang } : {}), ...(input.style ? { style: input.style } : {}), ...(input.voiceText && input.style !== 'kayitli' ? { voiceText: input.voiceText } : {}) })
     if (!job.ok) {
       row = { ...row, error: job.error }
     } else {
@@ -128,9 +129,9 @@ async function sendVideoShare(input: { newsId: string; mode: 'reel' | 'video_sto
  * REELS-5: several accounts are sent one request each — a single request for many
  * accounts outlived the 100 s edge timeout (HTTP 524) while the server kept publishing.
  */
-export async function sendManualShare(input: { newsId: string; mode: ShareMode; targets: TargetSelection; extra?: Record<string, unknown>; names?: Map<string, string>; music?: 'on' | 'off'; signature?: VideoSig; lang?: string | null; style?: string | null }, onProgress?: (done: number, total: number) => void): Promise<ManualShareResult> {
+export async function sendManualShare(input: { newsId: string; mode: ShareMode; targets: TargetSelection; extra?: Record<string, unknown>; names?: Map<string, string>; music?: 'on' | 'off'; signature?: VideoSig; lang?: string | null; style?: string | null; voiceText?: string | null }, onProgress?: (done: number, total: number) => void): Promise<ManualShareResult> {
   if (input.mode === 'reel' || input.mode === 'video_story') {
-    return sendVideoShare({ newsId: input.newsId, mode: input.mode, targets: { ...input.targets, threads: [] }, names: input.names ?? new Map(), music: input.music, signature: input.signature, lang: input.lang, style: input.style }, onProgress)
+    return sendVideoShare({ newsId: input.newsId, mode: input.mode, targets: { ...input.targets, threads: [] }, names: input.names ?? new Map(), music: input.music, signature: input.signature, lang: input.lang, style: input.style, voiceText: input.voiceText }, onProgress)
   }
   // YouTube yalnız Reels (Shorts) yolundan gider; gönderi / hikâyede seçili kalsa bile gönderilmez.
   const sel: TargetSelection = input.mode === 'story' ? { ...input.targets, threads: [], youtube: [] } : { ...input.targets, youtube: [] }
@@ -250,6 +251,7 @@ export function ManualShareFlow({
   targetsLocked = false,
   closeOnSend = false,
   savedVideo = false,
+  initialVoiceText = null,
 }: {
   newsId: string
   newsTitle: string
@@ -278,9 +280,11 @@ export function ManualShareFlow({
    * video yeniden üretilmez (sunucuda style «kayitli»).
    */
   savedVideo?: boolean
+  /** Reels Stüdyosu: orada onaylanıp okunan metin; burada yeniden yazdırılmaz */
+  initialVoiceText?: string | null
 }) {
   const { active: shell } = useStudioShell()
-  const [stage, setStage] = useState<'pick' | 'confirm' | 'sending' | 'result'>('pick')
+  const [stage, setStage] = useState<'pick' | 'text' | 'confirm' | 'sending' | 'result'>('pick')
   const [editTargets, setEditTargets] = useState(false)
   const showSummary = targetsLocked && !editTargets
   const [targets, setTargets] = useState<TargetSelection>(initialTargets ?? EMPTY_TARGETS)
@@ -306,7 +310,11 @@ export function ManualShareFlow({
   const [planned, setPlanned] = useState<{ at: number; count: number; rejected: string[] } | null>(null)
   const planAt = istanbulToEpoch(planDate, planTime)
   const planErr = when === 'plan' ? scheduleProblem(planAt, Date.now()) : null
-  const toConfirm = () => setStage('confirm')
+  // SESLENDİRME METNİ: hesaplar önceden onaylandıysa ilk ekranda, değilse hesap seçiminden sonra ayrı adımda
+  const vt = useVoiceText({ newsId, style, active: isVideo && !savedVideo && (targetsLocked || stage === 'text'), initial: initialVoiceText })
+  const hasText = isVideo && !savedVideo && vt.needed
+  const textStage = targetsLocked ? ('pick' as const) : ('text' as const)
+  const toConfirm = () => setStage(hasText && !targetsLocked ? 'text' : 'confirm')
   const effective: TargetSelection = mode === 'post' || mode === 'reel' ? targets : { ...targets, threads: [] }
   const count = targetCount(effective)
   const labels = selectedLabels(effective, options)
@@ -332,7 +340,7 @@ export function ManualShareFlow({
       if (mode === 'post') {
         r = await sendPostCards(newsId, POST_STYLE_TEMPLATE[postStyle], postAspect, sel, names)
       } else {
-        r = await sendManualShare({ newsId, mode, targets: sel, names, ...(isVideo ? (savedVideo ? { style: 'kayitli' } : { music, ...(sig.mode !== 'nahaber' ? { signature: sig } : {}), ...(lang !== 'tr' ? { lang } : {}), ...(style !== 'auto' ? { style } : {}) }) : {}) }, (done, total) => setProgress({ done, total }))
+        r = await sendManualShare({ newsId, mode, targets: sel, names, ...(isVideo ? (savedVideo ? { style: 'kayitli' } : { music, ...(sig.mode !== 'nahaber' ? { signature: sig } : {}), ...(lang !== 'tr' ? { lang } : {}), ...(style !== 'auto' ? { style } : {}), ...(vt.approved ? { voiceText: vt.approved } : {}) }) : {}) }, (done, total) => setProgress({ done, total }))
       }
     } finally {
       sendingRef.current = false
@@ -360,7 +368,7 @@ export function ManualShareFlow({
       let cardKey: string | null = null
       let cardFrames = 1
       if (isVideo && !savedVideo) {
-        const prep = await runReelJob('/api/admin/social/reels/share', { newsId, format: mode, prepare: true, music, ...(style !== 'auto' ? { style } : {}) })
+        const prep = await runReelJob('/api/admin/social/reels/share', { newsId, format: mode, prepare: true, music, ...(style !== 'auto' ? { style } : {}), ...(vt.approved ? { voiceText: vt.approved } : {}) })
         if (!prep.ok) throw new Error(`Video hazırlanamadı: ${prep.error}`)
       }
       if (mode === 'post') {
@@ -402,6 +410,7 @@ export function ManualShareFlow({
           stage, setStage, onClose, title: newsTitle, modeText: mode === 'post' ? `${MODE_TEXT[mode]} · ${POST_STYLE_LABEL[postStyle]} · ${postAspect}` : MODE_TEXT[mode], isVideo, savedVideo, count, labels,
           picker: <ComposerTargetPicker newsId={newsId} mode={mode} value={targets} onChange={setTargets} onOptions={setOptions} />,
           post: mode === 'post' ? { styles: (Object.keys(POST_STYLE_LABEL) as PostStyle[]).map((id) => ({ id, label: POST_STYLE_LABEL[id] })), style: postStyle, setStyle: (v) => setPostStyle(v as PostStyle), aspects: POST_ASPECTS, aspect: postAspect, setAspect: (v) => setPostAspect(v as CardAspect) } : null,
+          text: hasText ? { box: <VoiceTextBox vt={vt} lang={lang} />, summary: <VoiceTextSummary vt={vt} onEdit={() => setStage(textStage)} />, blocked: !!vt.problem, inline: targetsLocked, next: toConfirm, back: () => setStage(textStage) } : null,
           summary: showSummary ? { loading: !options.length, edit: () => setEditTargets(true) } : null,
           styles: isVideo && !hideStyle && !savedVideo ? VIDEO_STYLE_CHOICES.map((x) => ({ id: x.id, label: x.label })) : null, style, setStyle, lang, setLang,
           eligible: eligibleCount, sendAll: targetsLocked ? null : () => void send(allEligible), music, setMusic, sig, setSig, when, setWhen,
@@ -501,6 +510,7 @@ export function ManualShareFlow({
               ))}
             </div>
           ) : null}
+          {hasText && targetsLocked ? <VoiceTextBox vt={vt} lang={lang} /> : null}
           {eligibleCount > 0 && !targetsLocked ? (
             <button
               type="button"
@@ -514,17 +524,31 @@ export function ManualShareFlow({
           <div className="flex justify-end gap-1.5">
             <button
               type="button"
-              disabled={count === 0}
+              disabled={count === 0 || (hasText && targetsLocked && !!vt.problem)}
               onClick={toConfirm}
               className="flex items-center gap-1 rounded-lg bg-red-600 px-4 py-1.5 font-bold text-white hover:bg-red-500 disabled:opacity-40"
             >
-              {count === 0 ? 'Hesap seçin' : targetsLocked ? `Paylaşıma geç — ${count} hesap` : `Devam — ${count} hedef`}
+              {count === 0 ? 'Hesap seçin' : targetsLocked ? `${hasText ? 'Metni onayla' : 'Paylaşıma geç'} — ${count} hesap` : `Devam — ${count} hedef`}
             </button>
             <button type="button" onClick={onClose} className="rounded-lg border border-[rgb(var(--color-border))] px-2 py-1.5 font-bold text-[rgb(var(--color-muted))]">
               Vazgeç
             </button>
           </div>
         </>
+      )}
+
+      {stage === 'text' && (
+        <div className="space-y-2">
+          <VoiceTextBox vt={vt} lang={lang} />
+          <div className="flex justify-end gap-1.5">
+            <button type="button" onClick={() => setStage('pick')} className="rounded-lg border border-[rgb(var(--color-border))] px-3 py-1.5 font-semibold text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]">
+              Geri
+            </button>
+            <button type="button" disabled={!!vt.problem} onClick={() => setStage('confirm')} className="rounded-lg bg-red-600 px-4 py-1.5 font-bold text-white hover:bg-red-500 disabled:opacity-40">
+              Metni onayla
+            </button>
+          </div>
+        </div>
       )}
 
       {stage === 'confirm' && (
@@ -549,6 +573,7 @@ export function ManualShareFlow({
               ))}
             </ul>
           </div>
+          {hasText ? <VoiceTextSummary vt={vt} onEdit={() => setStage(textStage)} /> : null}
           {isVideo && !savedVideo && style === ORIGINAL_OVERLAY_ID ? <p className="text-[rgb(var(--color-muted))]">{ORIGINAL_HINT}</p> : null}
           {isVideo && !savedVideo && style !== ORIGINAL_OVERLAY_ID && (
             <div role="radiogroup" aria-label="Videoda müzik" className="flex flex-wrap items-center gap-2">
@@ -634,7 +659,7 @@ export function ManualShareFlow({
           </div>
           <p className="text-[11px] text-[rgb(var(--color-muted))]">Her hesap ayrı yayımlanır; bir hesabın hatası diğerlerini etkilemez. Bu haber bir hesapta zaten yayımlandıysa o hesaba tekrar gönderilmez.</p>
           <div className="flex justify-end gap-1.5">
-            <button type="button" onClick={() => setStage('pick')} className="rounded-lg border border-[rgb(var(--color-border))] px-3 py-1.5 font-semibold text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]">
+            <button type="button" onClick={() => setStage(hasText ? textStage : 'pick')} className="rounded-lg border border-[rgb(var(--color-border))] px-3 py-1.5 font-semibold text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]">
               Geri
             </button>
             {when === 'plan' ? (

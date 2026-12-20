@@ -276,6 +276,8 @@ export function applyLexicon(text: string, lex: SpokenLexicon | null | undefined
 }
 
 export type SpokenOptions = {
+  /** Editörün onayladığı metin: sözcük değişmez, yalnız okunuş (sayı, saat, kısaltma, yabancı ad) çevrilir. */
+  exact?: boolean
   /**
    * Gemini gibi çok dilli yapay zekâ sesleri «Ce He Pe» yazımını İngilizce okuyabiliyor
    * («Si He Pi»). Bu seslere kısaltma yazıldığı gibi (CHP) gider; nasıl okunacağı
@@ -382,9 +384,17 @@ export function expandFirstParty(text: string, every = false): string {
   })
 }
 
+/**
+ * Seste yapılan SÖZCÜK değişiklikleri (nötr dil, parti tam adı, yaş, parantezli kısaltma). Onay ekranında metin
+ * bunlar uygulanmış hâliyle gösterilir; editörün onayladığı metne sonradan uygulanmaz (`exact`).
+ */
+export function spokenWording(text: string, partyFullEvery = false): string {
+  return expandFirstParty(spokenAges(dropParenAcronyms(neutralizeSocialText(text))), partyFullEvery)
+}
+
 export function toSpokenTurkish(input: string, lexicon?: SpokenLexicon | null, opts: SpokenOptions = {}): string {
   // Ölüm / intihar dili seslendirmede asla söylenmez (kullanıcı kararı 26.11.2026).
-  let t = ` ${applyLexicon(expandFirstParty(spokenAges(dropParenAcronyms(neutralizeSocialText(input))), !!opts.partyFullEvery), lexicon)} `
+  let t = ` ${applyLexicon(opts.exact ? input : spokenWording(input, !!opts.partyFullEvery), lexicon)} `
   // 1. noise the voice must not read
   t = t
     .replace(/https?:\/\/\S+|www\.\S+/g, ' ')

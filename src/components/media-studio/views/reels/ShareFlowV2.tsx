@@ -11,7 +11,7 @@ import { SHARE_SKIN } from './skin'
 type Lang = 'tr' | 'en' | 'ru' | 'de'
 type Sig = { mode: 'nahaber' | 'none' | 'custom'; name: string; handle: string }
 export interface ShareFlowCtl {
-  stage: 'pick' | 'confirm' | 'sending' | 'result'
+  stage: 'pick' | 'text' | 'confirm' | 'sending' | 'result'
   setStage: (s: 'pick' | 'confirm') => void
   onClose: () => void
   title: string
@@ -23,6 +23,8 @@ export interface ShareFlowCtl {
   picker: ReactNode
   /** gönderi kartı stili (yalnız görselli gönderi) */
   post: { styles: Array<{ id: string; label: string }>; style: string; setStyle: (v: string) => void; aspects: string[]; aspect: string; setAspect: (v: string) => void } | null
+  /** seslendirme metni: `inline` ise ilk ekranda, değilse ayrı adımda */
+  text: { box: ReactNode; summary: ReactNode; blocked: boolean; inline: boolean; next: () => void; back: () => void } | null
   summary: { loading: boolean; edit: () => void } | null
   styles: Array<{ id: string; label: string }> | null
   style: string
@@ -91,6 +93,16 @@ function ShareStages({ c }: { c: ShareFlowCtl }) {
         </div>
       </div>
     )
+  if (c.stage === 'text' && c.text)
+    return (
+      <div className="space-y-4">
+        <div className={SHARE_SKIN}>{c.text.box}</div>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button variant="ghost" onClick={() => c.setStage('pick')}>Geri</Button>
+          <Button variant="primary" disabled={c.text.blocked} onClick={() => c.setStage('confirm')}>Metni onayla</Button>
+        </div>
+      </div>
+    )
   if (c.stage === 'confirm')
     return (
       <div aria-label="Yayın onayı" className="space-y-4">
@@ -100,6 +112,7 @@ function ShareStages({ c }: { c: ShareFlowCtl }) {
           <p className="st-meta">{c.modeText}</p>
         </div>
         <div className="st-inset p-3"><p className="mb-1 text-[13px] font-semibold">{c.count} hedef hesap</p><ul className="st-scroll max-h-40 space-y-1 overflow-y-auto text-[13px]">{c.labels.map((l) => <li key={l}>{l}</li>)}</ul></div>
+        {c.text ? <div className={SHARE_SKIN}>{c.text.summary}</div> : null}
         {c.isVideo && !c.savedVideo ? (
           <>
             {c.style === ORIGINAL_OVERLAY_ID ? <p className="st-meta">{ORIGINAL_HINT}</p> : <div><span className="st-label">Videoda müzik</span><Segmented label="Videoda müzik" options={[{ id: 'on', label: 'Müzikli' }, { id: 'off', label: 'Müziksiz' }]} value={c.music} onChange={c.setMusic} className={full} /></div>}
@@ -124,7 +137,7 @@ function ShareStages({ c }: { c: ShareFlowCtl }) {
         </div>
         <p className="st-meta">Her hesap ayrı yayımlanır. Haber bir hesapta zaten yayımlandıysa oraya tekrar gönderilmez.</p>
         <div className="flex flex-wrap justify-end gap-2">
-          <Button variant="ghost" onClick={() => c.setStage('pick')}>Geri</Button>
+          <Button variant="ghost" onClick={() => (c.text ? c.text.back() : c.setStage('pick'))}>Geri</Button>
           <Button variant="primary" icon={c.when === 'plan' ? CalendarClock : Send} disabled={c.when === 'plan' && !!c.planErr} onClick={c.confirm}>{c.when === 'plan' ? `${c.count} hesap için planla` : `${c.count} hesapta paylaş`}</Button>
         </div>
       </div>
@@ -147,7 +160,8 @@ function ShareStages({ c }: { c: ShareFlowCtl }) {
       {c.isVideo && c.savedVideo ? <p className="st-meta">Kayıtlı video olduğu gibi paylaşılır; yeniden üretilmez.</p> : null}
       {c.styles ? <Field label="Video tarzı" hint={c.style === 'auto' ? 'Otomatikte tarz, haberin video ve fotoğraflarına göre seçilir.' : c.style === ORIGINAL_OVERLAY_ID ? ORIGINAL_HINT : undefined}><select value={c.style} onChange={(e) => c.setStyle(e.target.value)} className="st-input">{c.styles.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</select></Field> : null}
       {c.isVideo && !c.savedVideo ? <div><span className="st-label">Video dili</span><Segmented<Lang> label="Video dili" options={[{ id: 'tr', label: 'Türkçe' }, { id: 'en', label: 'English' }, { id: 'ru', label: 'Русский' }, { id: 'de', label: 'Deutsch' }]} value={c.lang} onChange={c.setLang} className={full} /></div> : null}
-      <Button variant="primary" className="w-full" disabled={!c.count} onClick={() => c.setStage('confirm')}>{c.count ? `Devam: ${c.count} hesap` : 'Hesap seçin'}</Button>
+      {c.text?.inline ? <div className={SHARE_SKIN}>{c.text.box}</div> : null}
+      <Button variant="primary" className="w-full" disabled={!c.count || (!!c.text?.inline && c.text.blocked)} onClick={() => (c.text ? c.text.next() : c.setStage('confirm'))}>{c.count ? `Devam: ${c.count} hesap` : 'Hesap seçin'}</Button>
       {c.sendAll && c.eligible > 0 ? (
         <details>
           <summary className="cursor-pointer text-[14px] font-medium">Toplu gönderim</summary>

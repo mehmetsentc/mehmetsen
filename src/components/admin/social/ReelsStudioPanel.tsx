@@ -321,7 +321,7 @@ export function ReelsStudioPanel() {
                 ))}
               </div>
               {shareFmt ? (
-                <ManualShareFlow key={shareFmt} newsId={result.newsId} newsTitle={picked?.title ?? result.newsId} mode={shareFmt} onClose={() => setShareFmt(null)} />
+                <ManualShareFlow key={shareFmt} initialVoiceText={result.voiceText ?? null} newsId={result.newsId} newsTitle={picked?.title ?? result.newsId} mode={shareFmt} onClose={() => setShareFmt(null)} />
               ) : null}
               <p className="text-xs text-[rgb(var(--color-muted))]">Otomatik paylaşım için: SMM → Otomasyon kuralında «Reels» / «Video hikâye» biçimini işaretleyin.</p>
             </div>

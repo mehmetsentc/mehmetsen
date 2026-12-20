@@ -314,6 +314,8 @@ export interface PublishOneSocialOptions {
   reelTemplate?: string | null
   /** Editörün müzik seçimi (verilmezse ayardaki müzik); hazırlanan videoyla aynı olmalı ki yeniden kullanılsın */
   reelMusic?: 'on' | 'off' | null
+  /** Editörün onayladığı seslendirme / ekran metni; hazırlanan videoyla aynı olmalı ki yeniden kullanılsın */
+  reelVoiceText?: string | null
   /** Hangi kanal(lar). Varsayılan: otomatik (uygunluk kurallarına göre). */
   mode?: PublishSocialMode
   /** Yayın bayraklarını sıfırla ve yeniden paylaş. */

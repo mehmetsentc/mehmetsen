@@ -12,6 +12,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { ArrowLeft, Bookmark, Heart, MessageCircle, Mic, Music2, Search, Send, Sparkles, Volume2, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { VOICE_TEXT_TITLE, voiceTextKind } from '@/lib/reels/voiceTextRules'
 import { isReelTemplateId } from '@/lib/reels/reelTemplates'
 import { avoidIncidentFootage } from '@/lib/social/sensitiveNews'
 import { GALLERY_FILTERS, GALLERY_ITEMS, filterGallery, groupGallery, newsGalleryGroups, templateClipUrl, templatePreviewUrl, type GalleryFilter, type GalleryId, type GalleryItem } from '@/lib/reels/templateGallery'
@@ -137,7 +138,7 @@ export function ReelTemplateGallery({ news, onClose }: { news: GalleryNews; onCl
           ) : null}
           <div className="min-w-0 flex-1">
             <p className="text-base font-extrabold">
-              {!accountsOk ? '1 · Paylaşılacak hesapları onaylayın' : picked ? `3 · ${picked.label} — oluştur ve paylaş` : '2 · Şablon seçin'}
+              {!accountsOk ? '1 · Paylaşılacak hesapları onaylayın' : picked ? fmt === 'tiktok' || voiceTextKind(picked.id) === 'none' ? `3 · ${picked.label} — oluştur ve paylaş` : `3 · ${VOICE_TEXT_TITLE[voiceTextKind(picked.id)]} ve paylaşım — ${picked.label}` : '2 · Şablon seçin'}
             </p>
             <p className="truncate text-xs text-[rgb(var(--color-muted))]">{news.title}</p>
           </div>

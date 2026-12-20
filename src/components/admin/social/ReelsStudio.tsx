@@ -22,6 +22,7 @@ import { SHARE_SKIN } from '@/components/media-studio/views/reels/skin'
 import type { ReelsCtl } from '@/components/media-studio/views/reels/types'
 import { cn } from '@/lib/utils'
 import { ManualShareFlow } from './ManualShareFlow'
+import { VOICE_TEXT_MAX } from '@/lib/reels/voiceTextRules'
 import { TikTokPostDialog } from './TikTokPostDialog'
 import { AiBrollBox } from './AiBrollBox'
 import { ReelsVideoPicker, type PickedVideo } from './ReelsVideoPicker'
@@ -996,7 +997,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
       sticker, stickerAuto: picked ? reelStickerFor({ recipe: recipe?.sticker, categoryId: picked.category || null, sensitive: avoidIncidentFootage({ title: picked.title }) }) : null, setSticker: (v) => (setSticker(v), setResult(null)),
       extras, setExtras,
       personaId, pickPersona: (id) => ((autoPersona.current = false), setPersonaId(id)), presenterChar, setPresenterChar, videoLang, setVideoLang, voiceOverride, setVoiceOverride, rate, setRate,
-      script, scriptSource, writeScript: (v) => (setScript(v.slice(0, 900)), setScriptSource('studio')), plan: () => void plan(),
+      script, scriptSource, writeScript: (v) => (setScript(v.slice(0, VOICE_TEXT_MAX)), setScriptSource('studio')), plan: () => void plan(),
       intro, setIntro, outro, setOutro, music, setMusic, musicTrackId, setMusicTrackId, tracks: libTracks, loadTracks, cover, setCover, layout, setLayout,
       setPostTheme: (v) => void setPostTheme(v), setAlwaysUseMedia: (v) => void setAlwaysUseMedia(v), saveDefaults,
       bindVideo: mode !== 'upload' && picked && (picked.boundVideo || picked.sourceVideoKind === 'youtube' || picked.sourceVideoKind === 'embed') ? <BindVideoBox key={picked.newsId} pick={picked} onBound={videoBound} /> : null,
@@ -1017,7 +1018,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
             ) : shareFmt === 'carousel' ? (
               <CarouselShareV2 key={result.newsId} newsId={result.newsId} />
             ) : (
-              <ManualShareFlow key={shareFmt} savedVideo={(result.template === ORIGINAL_OVERLAY_ID || !!extrasKind(result.template)) && result.url.includes(`/videos/reels/${result.newsId}`)} initialStyle={result.template === ORIGINAL_OVERLAY_ID ? ORIGINAL_OVERLAY_ID : undefined} newsId={result.newsId} newsTitle={picked?.title ?? result.newsId} mode={shareFmt} onClose={() => setTab('settings')} />
+              <ManualShareFlow key={shareFmt} savedVideo={(result.template === ORIGINAL_OVERLAY_ID || !!extrasKind(result.template)) && result.url.includes(`/videos/reels/${result.newsId}`)} initialStyle={result.template === ORIGINAL_OVERLAY_ID ? ORIGINAL_OVERLAY_ID : undefined} initialVoiceText={result.voiceText ?? null} newsId={result.newsId} newsTitle={picked?.title ?? result.newsId} mode={shareFmt} onClose={() => setTab('settings')} />
             )}
           </ShareFrame>
         ) : null,
@@ -1479,7 +1480,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                     <textarea
                       value={script}
                       onChange={(e) => {
-                        setScript(e.target.value.slice(0, 900))
+                        setScript(e.target.value.slice(0, VOICE_TEXT_MAX))
                         setScriptSource('studio')
                       }}
                       rows={4}
@@ -1487,7 +1488,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                       className="w-full rounded-lg border border-[rgb(var(--color-border))] bg-transparent p-2 text-xs leading-relaxed"
                     />
                     <p className="text-[10px] text-[rgb(var(--color-muted))]">
-                      {script.length}/900 · {scriptSource === 'ai' ? 'AI editör yazdı' : scriptSource === 'studio' ? 'sizin metniniz' : scriptSource === 'rules' ? 'haberden derlendi (AI metni kullanılamadı), okuyup denetleyin' : '—'} · haberde olmayan rakam kabul edilmez
+                      {script.length}/{VOICE_TEXT_MAX} · {scriptSource === 'ai' ? 'AI editör yazdı' : scriptSource === 'studio' ? 'sizin metniniz' : scriptSource === 'rules' ? 'haberden derlendi (AI metni kullanılamadı), okuyup denetleyin' : '—'} · haberde olmayan rakam kabul edilmez
                     </p>
                   </Section>
                   </div>
@@ -1622,7 +1623,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                         <TikTokPostDialog key={`${result.newsId}-${result.url}`} newsId={result.newsId} videoUrl={result.url} coverUrl={result.coverUrl ?? null} seconds={result.seconds ?? null} />
                       </div>
                     ) : (
-                      <ManualShareFlow key={shareFmt} savedVideo={(result.template === ORIGINAL_OVERLAY_ID || !!extrasKind(result.template)) && result.url.includes(`/videos/reels/${result.newsId}`)} initialStyle={result.template === ORIGINAL_OVERLAY_ID ? ORIGINAL_OVERLAY_ID : undefined} newsId={result.newsId} newsTitle={picked?.title ?? result.newsId} mode={shareFmt} onClose={() => setTab('settings')} />
+                      <ManualShareFlow key={shareFmt} savedVideo={(result.template === ORIGINAL_OVERLAY_ID || !!extrasKind(result.template)) && result.url.includes(`/videos/reels/${result.newsId}`)} initialStyle={result.template === ORIGINAL_OVERLAY_ID ? ORIGINAL_OVERLAY_ID : undefined} initialVoiceText={result.voiceText ?? null} newsId={result.newsId} newsTitle={picked?.title ?? result.newsId} mode={shareFmt} onClose={() => setTab('settings')} />
                     )}
                   </div>
                 ) : (

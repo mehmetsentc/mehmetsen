@@ -35,6 +35,7 @@ import { Collections } from '@/lib/firebase/collections'
 import { getCategoryLabel } from '@/lib/newsMapper'
 import { socialEligibility } from '@/lib/social/eligibility'
 import { extractImageUrl, isOwnContent, isSkippableForSocial } from '@/lib/social/publishOneSocial'
+import { voiceTextProblem } from './voiceTextRules'
 import { directReel, directorNoteText, scriptProblem, trimToSentences } from './director'
 import { newsSourceLines, spokenSourceText } from './newsBodyPlain'
 import { reelsEditorLlm } from './directorLlm'
@@ -436,8 +437,12 @@ export async function planReel(src: ReelSource, opts: ReelBuildOptions = {}, one
   const fixedVoice = fixedCategoryVoice(src.categoryId, settings.categoryVoices)
   const tuning = categoryVoiceTuning(src.categoryId, settings.categoryTuning)
   const studioText = str(opts.voiceText).replace(/\s+/g, ' ')
+  // ONAYLANAN METİN: kullanılamıyorsa yapay zekâ metniyle değiştirilmez, iş durur ve nedeni söylenir
+  if (studioText && scriptProblem(studioText, `${src.headline} ${src.summary} ${src.body ?? ''} ${studioText}`, NEWS_SCRIPT_MAX)) {
+    throw new Error(`Seslendirme metni geçersiz. ${voiceTextProblem(studioText) ?? 'Metni düzeltip yeniden deneyin.'}`)
+  }
   const dir =
-    studioText && !scriptProblem(studioText, `${src.headline} ${src.summary} ${src.body ?? ''} ${studioText}`, NEWS_SCRIPT_MAX)
+    studioText
       ? { style: (await directReel({ title: src.headline, summary: src.summary, categoryId: src.categoryId, categoryLabel: src.category, breaking: src.breaking, postType: src.postType }, ruleFirst, null)).style, voiceText: studioText, source: 'studio' as const }
       : await directReel(
           { title: src.headline, summary: src.summary, body: src.body ?? '', categoryId: src.categoryId, categoryLabel: src.category, breaking: src.breaking, postType: src.postType, place: src.place, toneHint: tone.script, structure: structureForNews(src.categoryId, toneId), history: src.history },
@@ -652,7 +657,7 @@ async function trimLocalVideo(input: string, trim: VideoTrim, tag: string): Prom
 
 function optionsHash(p: ReelPlan): string {
   return createHash('sha1')
-    .update(JSON.stringify([p.voiceText, p.voice, p.rate, p.mood ?? '', p.presenterCharacter?.cutoutUrl ?? '', p.persona.id, p.persona.showCard, p.intro, p.outro, p.music, p.style, !!p.gemini, ...(p.accent ? [p.accent, p.persona.name] : []), ...(p.tuning && (p.tuning.pitch || p.tuning.volume || p.tuning.profile) ? [{ t: [p.tuning.pitch ?? 0, p.tuning.volume ?? 0, p.tuning.profile ?? ''] }] : [])]))
+    .update(JSON.stringify([p.voiceText, p.voice, p.rate, p.mood ?? '', p.presenterCharacter?.cutoutUrl ?? '', p.persona.id, p.persona.showCard, p.intro, p.outro, p.music, p.style, !!p.gemini, ...(p.accent ? [p.accent, p.persona.name] : []), ...(p.editor === 'studio' ? ['aynen'] : []), ...(p.tuning && (p.tuning.pitch || p.tuning.volume || p.tuning.profile) ? [{ t: [p.tuning.pitch ?? 0, p.tuning.volume ?? 0, p.tuning.profile ?? ''] }] : [])]))
     .digest('hex')
     .slice(0, 16)
 }
@@ -915,11 +920,13 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
   const sigPath = sig ? `videos/reels/signed/${newsId}_${createHash('sha1').update(JSON.stringify(sig)).digest('hex').slice(0, 10)}${ovTag}.mp4` : langCode ? `videos/reels/lang/${newsId}_${langCode}${ovTag}.mp4` : null
   const file = bucket.file(sigPath ?? reelStoragePath(newsId))
   const fileUrl = (gen: string | number | null) => (sigPath ? `https://storage.googleapis.com/${BUCKET}/${sigPath}${gen ? `?v=${encodeURIComponent(String(gen))}` : ''}` : reelPublicUrl(newsId, gen))
+  // İmzalı / dilli video eskiden metne bakılmadan yeniden kullanılıyordu: onaylanan metin, tarz ve müzikle üretilmemişse yenilenir
+  const approvedKey = opts.voiceText ? createHash('sha1').update(JSON.stringify([opts.voiceText.replace(/\s+/g, ' ').trim(), opts.template ?? '', opts.musicChoice ?? ''])).digest('hex').slice(0, 12) : ''
   if ((sig || langCode) && !originalOverlay && !opts.force && !opts.dryRun) {
     const [exists] = await file.exists()
     const [meta] = exists ? await file.getMetadata() : [null]
     const m = (meta?.metadata ?? {}) as Record<string, string>
-    if (exists && meta && m.scriptVersion === REEL_SCRIPT_VERSION) {
+    if (exists && meta && m.scriptVersion === REEL_SCRIPT_VERSION && (!approvedKey || m.approvedKey === approvedKey)) {
       return { newsId, url: fileUrl(meta.generation ?? null), coverUrl: null, reused: true, media: (m.media as 'image') ?? 'image', mediaBasis: m.mediaBasis ?? '', ...(m.seconds ? { seconds: Number(m.seconds) } : {}) }
     }
   }
@@ -1140,8 +1147,8 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
       const m = (meta.metadata ?? {}) as Record<string, string>
       prevVideoFallbacks = Number(m.videoFallback || 0) || 0
       if (m.optionsHash === hash && !needsVideoRebuild(src, m) && m.scriptVersion === REEL_SCRIPT_VERSION) {
-        const url = langCode ? fileUrl(meta.generation ?? null) : reelPublicUrl(newsId, meta.generation ?? null)
-        const cover = langCode ? { url: null, created: false } : await coverFor(newsId, src, plan.style, coverVariant, plan.accent)
+        const url = fileUrl(meta.generation ?? null)
+        const cover = sigPath ? { url: null, created: false } : await coverFor(newsId, src, plan.style, coverVariant, plan.accent)
         if (cover.created && cover.url) await record(url, cover.url, { seconds: m.seconds ? Number(m.seconds) : null, persona: plan.persona.id, style: plan.style, media: m.media })
         return { ...base, url, coverUrl: cover.url, reused: true, media: (m.media as 'image') ?? 'image', ...(m.seconds ? { seconds: Number(m.seconds) } : {}) }
       }
@@ -1153,8 +1160,10 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
   const spoken = withVoice && opts.localOut && opts.localVoice
     ? { wav: await opts.localVoice(plan.voiceText), engine: undefined, note: '' }
     : withVoice
-    ? await synthesizeReelVoiceEx(plan.voiceText, AbortSignal.timeout(40_000), { voice: plan.voice, rate: plan.rate, mood: plan.mood ?? 'lively', tuning: plan.tuning, gemini: plan.gemini, fallbackVoice: plan.fallbackVoice })
+    ? await synthesizeReelVoiceEx(plan.voiceText, AbortSignal.timeout(40_000), { voice: plan.voice, rate: plan.rate, mood: plan.mood ?? 'lively', tuning: plan.tuning, gemini: plan.gemini, fallbackVoice: plan.fallbackVoice, exact: plan.editor === 'studio' })
     : { wav: null, engine: undefined, note: '' }
+  // onaylanan metin ekranda da yazıldığı gibi görünür
+  const screenText = plan.editor === 'studio' ? plan.voiceText : screenCaptions(plan.voiceText, [src.headline, src.summary, src.body])
   const spokenVoice = 'voice' in spoken && spoken.voice ? spoken.voice : plan.voice
   const sceneTmps: string[] = []
   jobStep('medya')
@@ -1191,7 +1200,7 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
       })() } : {}),
       ...(sig ? { signature: sig } : {}),
       // REELS-13: the spoken script as on-screen captions (sentence by sentence)
-      captions: screenCaptions(plan.voiceText, [src.headline, src.summary, src.body]),
+      captions: screenText,
       accent: plan.accent ?? topicAccent,
       sensitive: classifySensitivity({ title: src.headline, summary: src.summary }).level >= 2,
       ...(tpl ? { audioMode: tpl.audioMode, textStyle: tpl.textStyle } : {}),
@@ -1265,6 +1274,7 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
           engine: spoken.engine ?? 'none',
           template: tpl?.id ?? '',
           optionsHash: hash,
+          approvedKey,
           scriptVersion: REEL_SCRIPT_VERSION,
           videoSource: videoSourceKey(src),
           videoFallback: videoFallback ? String(prevVideoFallbacks + 1) : '',
@@ -1280,7 +1290,7 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
       // keep the timestamp
     }
     const url = fileUrl(gen)
-    const coverUrl = sig || langCode ? null : await saveReelCover(newsId, src, plan.style, coverVariant, media, plan.accent, { design, captions: screenCaptions(plan.voiceText, [src.headline, src.summary, src.body]) })
+    const coverUrl = sig || langCode ? null : await saveReelCover(newsId, src, plan.style, coverVariant, media, plan.accent, { design, captions: screenText })
     if (!sig && !langCode) await record(url, coverUrl, { seconds: r.seconds, persona: plan.persona.id, style: plan.style, media: media.kind })
     const note = [spoken.note, videoFallback ? 'Haberin videosu zamanında işlenemedi; Reels fotoğraflarla üretildi.' : null, sceneNote].filter(Boolean).join(' ')
     return { ...base, url, coverUrl, reused: false, seconds: r.seconds, media: media.kind, voice: spokenVoice, engine: spoken.engine, ...(note ? { note } : {}) }

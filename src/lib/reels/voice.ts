@@ -27,7 +27,7 @@ export function reelVoiceConfig(): { voice: string; rate: number; ready: boolean
 export async function synthesizeReelVoice(
   text: string,
   signal?: AbortSignal,
-  choice?: { voice?: string | null; rate?: number | null; mood?: ProsodyMood | null; tuning?: VoiceTuning | null },
+  choice?: { voice?: string | null; rate?: number | null; mood?: ProsodyMood | null; tuning?: VoiceTuning | null; exact?: boolean },
 ): Promise<Buffer> {
   const key = process.env.GOOGLE_TTS_API_KEY?.trim()
   if (!key) throw new Error('reels: GOOGLE_TTS_API_KEY is not set')
@@ -36,7 +36,7 @@ export async function synthesizeReelVoice(
   const rate = choice?.rate ?? env.rate
   // REELS-10: «19.20» → «on dokuz yirmi», «%15» → «yüzde on beş», «Dr.» → «Doktor» …
   // yabancı dil sesinde Türkçe okunuş düzeltmesi yapılmaz («19.20» → «on dokuz yirmi» yalnız Türkçede)
-  const input = (voice.startsWith('tr-') ? await spokenTurkish(text) : text).slice(0, 4800)
+  const input = (voice.startsWith('tr-') ? await spokenTurkish(text, { exact: choice?.exact }) : text).slice(0, 4800)
   // Free-tier guard: reserve the characters first (throws TtsQuotaError at the cap).
   // HABER TONLAMASI: giriş yükselir, kapanış iner (Standard/WaveNet; SSML karakterleri de sayılır)
   const mood = choice?.tuning?.mood ?? choice?.mood
@@ -107,13 +107,13 @@ export type GeminiVoiceChoice = { style: string; voice: string; budgetUsd: numbe
 export async function synthesizeReelVoiceEx(
   text: string,
   signal: AbortSignal | undefined,
-  choice: { voice?: string | null; rate?: number | null; mood?: ProsodyMood | null; tuning?: VoiceTuning | null; gemini?: GeminiVoiceChoice | null; fallbackVoice?: string | null },
+  choice: { voice?: string | null; rate?: number | null; mood?: ProsodyMood | null; tuning?: VoiceTuning | null; gemini?: GeminiVoiceChoice | null; fallbackVoice?: string | null; exact?: boolean },
 ): Promise<{ wav: Buffer; engine: 'gemini' | 'google' | 'api'; note?: string; voice?: string }> {
   if (parseApiVoice(choice.voice)) {
     // API MERKEZİ SESİ: kota biterse, sağlayıcı yanıt vermezse ya da izin yoksa video sessiz kalmaz; Google sesi okur
     try {
       const { synthesizeApiVoice } = await import('./apiVoices')
-      return { wav: await synthesizeApiVoice((await spokenTurkish(text)).slice(0, 4800), choice.voice!, { rate: choice.rate, signal }), engine: 'api' }
+      return { wav: await synthesizeApiVoice((await spokenTurkish(text, { exact: choice.exact })).slice(0, 4800), choice.voice!, { rate: choice.rate, signal }), engine: 'api' }
     } catch (err) {
       const why = err instanceof Error ? err.message.slice(0, 120) : 'bilinmeyen hata'
       console.warn('[reels] API Merkezi sesi yerine Google sesi:', why)
@@ -127,7 +127,7 @@ export async function synthesizeReelVoiceEx(
   if (choice.gemini && key) {
     // Kısaltma tek Türkçe sözcük olarak gider («Cehepe»): «CHP» görünce Gemini açılımına başlayıp
     // («Cumhuriyet…») harflere dönüyordu; ayrık «Ce He Pe» ise İngilizce okunabiliyordu (10 Ara 2026)
-    const input = (await spokenTurkish(text, { partyFullEvery: true })).slice(0, 1500)
+    const input = (await spokenTurkish(text, { partyFullEvery: true, exact: choice.exact })).slice(0, 1500)
     let reservation: { month: string; usd: number } | null = null
     try {
       reservation = await reserveGeminiUsd(estimateGeminiUsd(input), choice.gemini.budgetUsd)

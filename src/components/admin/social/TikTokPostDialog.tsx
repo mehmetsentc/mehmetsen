@@ -19,6 +19,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { reelsCall, runReelJob } from './reelsApi'
 import { copyText } from './copyText'
+import { useVoiceText, VoiceTextBox } from './VoiceTextStep'
 import { cn } from '@/lib/utils'
 
 type Account = { accountId: string; displayName: string; selectable: boolean; reason: string | null }
@@ -99,12 +100,13 @@ export function TikTokPostDialog({
   const [buildError, setBuildError] = useState<string | null>(null)
 
   // «Video oluştur»: render (or reuse) the story's NaHaber reel, then reload the dialog data.
+  const vt = useVoiceText({ newsId, style: 'auto', active: !hasVideo && !!accounts?.some((a) => a.selectable) })
   const buildVideo = async () => {
-    if (building) return
+    if (building || vt.problem) return
     setBuilding(true)
     setBuildError(null)
     setBuildSec(0)
-    const r = await runReelJob('/api/admin/social/tiktok', { newsId, prepare: true }, (ms) => setBuildSec(Math.round(ms / 1000)))
+    const r = await runReelJob('/api/admin/social/tiktok', { newsId, prepare: true, ...(vt.approved ? { voiceText: vt.approved } : {}) }, (ms) => setBuildSec(Math.round(ms / 1000)))
     setBuilding(false)
     if (!r.ok) return setBuildError(r.error)
     setReloadKey((k) => k + 1)
@@ -205,11 +207,12 @@ export function TikTokPostDialog({
     return (
       <div className="space-y-2 text-sm">
         <p>Bu haberin videosu henüz yok.</p>
+        {accounts.some((a) => a.selectable) && !building ? <VoiceTextBox vt={vt} /> : null}
         {accounts.some((a) => a.selectable) ? (
           <button
             type="button"
             onClick={() => void buildVideo()}
-            disabled={building}
+            disabled={building || !!vt.problem}
             className="inline-flex items-center gap-2 rounded-lg bg-black px-3 py-1.5 font-bold text-white disabled:opacity-60"
           >
             {building ? <Loader2 className="h-4 w-4 animate-spin" /> : null}

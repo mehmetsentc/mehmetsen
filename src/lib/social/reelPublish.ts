@@ -125,7 +125,7 @@ export async function publishReelOne(newsId: string, options: PublishOneSocialOp
     seconds = Number(rec.get('seconds')) || null
   } else try {
     const { buildReelForNews } = await import('@/lib/reels/reelService')
-    const built = await buildReelForNews(newsId, { by: options.actorUid, ...(options.reelDeadlineAt ? { deadlineAt: options.reelDeadlineAt } : {}), ...(options.reelSignature ? { signature: options.reelSignature } : {}), ...(options.reelLang ? { lang: options.reelLang } : {}), ...(options.reelTemplate ? { template: options.reelTemplate } : {}), ...(options.reelMusic ? { musicChoice: options.reelMusic } : {}) })
+    const built = await buildReelForNews(newsId, { by: options.actorUid, ...(options.reelDeadlineAt ? { deadlineAt: options.reelDeadlineAt } : {}), ...(options.reelSignature ? { signature: options.reelSignature } : {}), ...(options.reelLang ? { lang: options.reelLang } : {}), ...(options.reelTemplate ? { template: options.reelTemplate } : {}), ...(options.reelMusic ? { musicChoice: options.reelMusic } : {}), ...(options.reelVoiceText ? { voiceText: options.reelVoiceText } : {}) })
     videoUrl = built.url
     coverUrl = built.coverUrl ?? null
     seconds = built.seconds ?? null

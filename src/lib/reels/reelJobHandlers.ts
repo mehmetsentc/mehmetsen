@@ -64,7 +64,9 @@ export const REEL_JOB_HANDLERS = {
     const signature = parseVideoSignature(a.signature)
     const lang = typeof a.lang === 'string' && /^(en|ru|de)$/.test(a.lang) ? a.lang : null
     const style = typeof a.style === 'string' && /^[a-z_]{3,24}$/.test(a.style) ? a.style : null
-    const b = await buildReelForNews(newsId, { by: uid, musicChoice, ...(signature.mode !== 'nahaber' ? { signature } : {}), ...(lang ? { lang } : {}), ...(style ? { template: style } : {}) })
+    // onay ekranında görülen / düzeltilen metin: aynen okunur
+    const voiceText = str(a.voiceText) || null
+    const b = await buildReelForNews(newsId, { by: uid, musicChoice, ...(signature.mode !== 'nahaber' ? { signature } : {}), ...(lang ? { lang } : {}), ...(style ? { template: style } : {}), ...(voiceText ? { voiceText } : {}) })
     return { result: { prepared: true, url: b.url, coverUrl: b.coverUrl ?? null, reused: b.reused, notice: b.note ?? null, music: musicChoice } }
   },
 
@@ -79,7 +81,7 @@ export const REEL_JOB_HANDLERS = {
   /** TikTok dialog «Video oluştur» and the social automation worker. */
   'reels.buildAndRecord': async (a: Args): Promise<ReelJobOut> => {
     const { buildAndRecordReel } = await import('@/lib/social/tiktokService')
-    return buildAndRecordReel(str(a.newsId), str(a.uid))
+    return buildAndRecordReel(str(a.newsId), str(a.uid), str(a.voiceText) || null)
   },
 
   /** Medya stüdyosu: one clip. */

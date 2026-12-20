@@ -33,7 +33,7 @@ import type { TikTokPublishTarget } from './accounts/targetTypes'
 import { queryTikTokCreatorInfo, isTikTokPrivacyLevel, type TikTokCreatorInfo } from './accounts/connect/tiktokOAuth'
 import { fetchTikTokPostStatus, publishTikTokVideo, tiktokText, TIKTOK_FAIL_REASON_TEXT, type TikTokPostSettings } from './tiktokPublish'
 import { REEL_VIDEOS, recordReel } from '@/lib/reels/reelLibrary'
-import { reelJobId, startReelJob, type ReelJobView } from '@/lib/reels/reelJobs'
+import { reelJobId, startReelJob, voiceTextTag, type ReelJobView } from '@/lib/reels/reelJobs'
 import { jobIdFor, listAwaitingApproval, resolveApprovalJob } from './automation/jobs'
 import { provinceOf } from './automation/types'
 import { buildReelCaption } from './reelPublish'
@@ -106,9 +106,9 @@ async function tiktokTarget(actor: SocialActor, accountId: string): Promise<{ ok
 }
 
 /** Build (or reuse) the story's NaHaber reel and make sure the reel library lists it. */
-export async function buildAndRecordReel(newsId: string, uid: string): Promise<{ result: unknown }> {
+export async function buildAndRecordReel(newsId: string, uid: string, voiceText: string | null = null): Promise<{ result: unknown }> {
   const { buildReelForNews } = await import('@/lib/reels/reelService')
-  const b = await buildReelForNews(newsId, { by: uid })
+  const b = await buildReelForNews(newsId, { by: uid, ...(voiceText ? { voiceText } : {}) })
   // A reused render may not be in the library yet (the dialog reads the library).
   if (!(await loadSavedReel(newsId))) {
     const d = (await loadNews(newsId)) ?? {}
@@ -124,18 +124,18 @@ export async function buildAndRecordReel(newsId: string, uid: string): Promise<{
  * sure it is in the reel library the dialog reads. Only for an editor who has at least one
  * TikTok account that may take this story — nothing is posted here.
  */
-export async function tiktokPrepareVideo(actor: SocialActor, newsId: string): Promise<{ ok: true; job: ReelJobView } | { ok: false; status: number; code: string; error: string }> {
+export async function tiktokPrepareVideo(actor: SocialActor, newsId: string, voiceText: string | null = null): Promise<{ ok: true; job: ReelJobView } | { ok: false; status: number; code: string; error: string }> {
   const r = await tiktokAccountsFor(actor, newsId)
   if (!r.ok) return { ok: false, status: r.status, code: r.code, error: r.code === 'news_not_published' ? 'Haber yayında değil' : 'Haber bulunamadı' }
   if (!r.accounts.some((a) => a.selectable)) return { ok: false, status: 404, code: 'not_found', error: 'Bu haber için kullanılabilir TikTok hesabı yok' }
   const uid = actor.uid
   const job = await startReelJob({
-    jobId: reelJobId(['build', newsId]),
+    jobId: reelJobId(['build', newsId, ...voiceTextTag(voiceText)]),
     kind: 'build',
     newsId,
     by: uid,
-    run: () => buildAndRecordReel(newsId, uid),
-    remote: { handler: 'reels.buildAndRecord', args: { newsId, uid } },
+    run: () => buildAndRecordReel(newsId, uid, voiceText),
+    remote: { handler: 'reels.buildAndRecord', args: { newsId, uid, ...(voiceText ? { voiceText } : {}) } },
   })
   return { ok: true, job }
 }

@@ -16,8 +16,9 @@ import { json, readJsonBody } from '@/lib/social/accounts/connect/routeHelpers'
 import type { VideoFormat } from '@/lib/social/accounts/capabilities'
 import { manualTargetsForNews } from '@/lib/social/accounts/manualTargets'
 import { publishOneSocial } from '@/lib/social/publishOneSocial'
-import { isReelJobId, readReelJob, reelJobId, startReelJob } from '@/lib/reels/reelJobs'
+import { isReelJobId, readReelJob, reelJobId, startReelJob, voiceTextTag } from '@/lib/reels/reelJobs'
 import { runReelJobHandler } from '@/lib/reels/reelJobHandlers'
+import { tidyVoiceText, voiceTextKind, voiceTextProblem } from '@/lib/reels/voiceTextRules'
 import { recordTemplateUse } from '@/lib/reels/templatePrefsStore'
 import { after } from 'next/server'
 
@@ -82,6 +83,12 @@ export async function POST(request: Request) {
   if (!r.ok) return json({ error: r.code, code: r.code }, r.status)
   // MÜZİK (18 Ara 2026): editörün «Müzikli / Müziksiz» seçimi paylaşırken de geçerli (hazırlanan video yeniden kullanılır)
   const shareMusic = body.music === 'off' ? 'off' : body.music === 'on' ? 'on' : null
+  // SESLENDİRME METNİ ADIMI: video üretilmeden önce okunacak metni hazırlar (video / ses üretilmez)
+  if (body.draftText === true) return draftText(newsId, auth.actor.uid, style)
+  const kind = voiceTextKind(style)
+  const voiceText = kind !== 'none' && typeof body.voiceText === 'string' && body.voiceText.trim() ? tidyVoiceText(body.voiceText, kind) : null
+  const badText = voiceText ? voiceTextProblem(voiceText, kind) : null
+  if (badText) return json({ error: badText, code: 'voice_text' }, 400)
   if (body.prepare === true) {
     if (!r.options.some((o) => o.selectable && VIDEO_PLATFORMS.has(o.platform))) return json({ error: 'Bu haber için kullanılabilir hesap yok', code: 'not_found' }, 404)
     // REELS-12: build in the background; the client polls ?job= (a video reel can take minutes)
@@ -89,18 +96,18 @@ export async function POST(request: Request) {
     // MÜZİK-SEÇİMİ: editör «Müzikli / Müziksiz» seçer (verilmezse eskisi gibi ayardaki müzik)
     const music = body.music === 'off' ? 'off' : body.music === 'on' ? 'on' : null
     const job = await startReelJob({
-      jobId: reelJobId(['build', newsId, ...(music ? [music] : []), ...sigTag, ...(lang ? [lang] : []), ...(style ? [style] : [])]),
+      jobId: reelJobId(['build', newsId, ...(music ? [music] : []), ...sigTag, ...(lang ? [lang] : []), ...(style ? [style] : []), ...voiceTextTag(voiceText)]),
       kind: 'build',
       newsId,
       by: uid,
-      run: () => runReelJobHandler('reels.prepare', { newsId, uid, music, signature, lang, style }),
+      run: () => runReelJobHandler('reels.prepare', { newsId, uid, music, signature, lang, style, voiceText }),
       // FinOps 13 Dec 2026: imzalı / dilli / şablonlu video da Railway'de üretilebilir. reel-worker
       // artık production dalından her push'ta otomatik deploy oluyor (aynı kod), 'reels.prepare'
       // signature / lang / style argümanlarını zaten okuyor. Eskiden bu üç durumda iş hep Vercel'de
       // kalıyordu; stüdyo şablonu varsayılan seçtiği için neredeyse hiçbir iş Railway'e gitmiyordu.
       remote: {
         handler: 'reels.prepare',
-        args: { newsId, uid, music, ...(sigTag.length ? { signature } : {}), ...(lang ? { lang } : {}), ...(style ? { style } : {}) },
+        args: { newsId, uid, music, ...(sigTag.length ? { signature } : {}), ...(lang ? { lang } : {}), ...(style ? { style } : {}), ...(voiceText ? { voiceText } : {}) },
       },
     })
     return json({ job }, 202)
@@ -144,6 +151,7 @@ export async function POST(request: Request) {
           ...(lang ? { reelLang: lang } : {}),
           ...(style ? { reelTemplate: style } : {}),
           ...(shareMusic ? { reelMusic: shareMusic } : {}),
+          ...(voiceText ? { reelVoiceText: voiceText } : {}),
         })
         return {
           result: { result, platform: target.platform, accountId: target.accountId, format },
@@ -164,8 +172,27 @@ export async function POST(request: Request) {
     ...(lang ? { reelLang: lang } : {}),
     ...(style ? { reelTemplate: style } : {}),
     ...(shareMusic ? { reelMusic: shareMusic } : {}),
+    ...(voiceText ? { reelVoiceText: voiceText } : {}),
   })
   return json({ result, platform: target.platform, accountId: target.accountId, format }, result.ok ? 200 : result.skipped ? 409 : 502)
+}
+
+/**
+ * Okunacak / ekrana yazılacak metin. Seste yapılan sözcük değişiklikleri (nötr dil, parti tam adı, yaş) burada
+ * uygulanır: editör tam olarak okunacak sözcükleri görür ve onayladıktan sonra metne dokunulmaz.
+ */
+async function draftText(newsId: string, uid: string, style: string | null) {
+  if (voiceTextKind(style) === 'none') return json({ text: '', kind: 'none', source: 'rules' })
+  try {
+    const [{ buildReelForNews }, { approvalDraft }] = await Promise.all([import('@/lib/reels/reelService'), import('@/lib/reels/approvalDraft')])
+    const b = await buildReelForNews(newsId, { by: uid, dryRun: true, ...(style ? { template: style } : {}) })
+    const kind = voiceTextKind(b.template ?? style)
+    const text = b.voiceText ?? ''
+    return json({ text: kind === 'intro' ? text : approvalDraft(text), kind, source: b.editor ?? 'rules' })
+  } catch (err) {
+    console.error('[reels] metin hazırlanamadı', newsId, err instanceof Error ? err.message : err)
+    return json({ error: 'Metin hazırlanamadı. Yeniden deneyin.' }, 500)
+  }
 }
 
 /**

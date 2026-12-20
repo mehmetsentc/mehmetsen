@@ -21,4 +21,12 @@ describe('reels/share prepare → Railway reel worker', () => {
     expect(block).toContain('a.lang')
     expect(block).toContain('template: style')
   })
+
+  it('the approved narration text reaches the worker and the publish step unchanged', () => {
+    expect(src).toContain('...(voiceText ? { voiceText } : {}) },')
+    expect(src.match(/reelVoiceText: voiceText/g)).toHaveLength(2)
+    const block = handlers.slice(handlers.indexOf("'reels.prepare'"), handlers.indexOf("'reels.buildAndRecord'"))
+    expect(block).toContain('str(a.voiceText)')
+    expect(block).toContain('...(voiceText ? { voiceText } : {})')
+  })
 })

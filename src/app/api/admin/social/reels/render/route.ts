@@ -6,6 +6,8 @@
  */
 import { json, readJsonBody, requireAccountManager } from '@/lib/social/accounts/connect/routeHelpers'
 import { buildReelForNews, reelsEnabled } from '@/lib/reels/reelService'
+import { approvalDraft } from '@/lib/reels/approvalDraft'
+import { voiceTextKind } from '@/lib/reels/voiceTextRules'
 import { reelVoiceConfig } from '@/lib/reels/voice'
 import { parseExtras } from '@/lib/reels/montageExtras'
 import { clampRate, isValidVoiceName } from '@/lib/reels/voiceRules'
@@ -50,7 +52,7 @@ export async function POST(request: Request) {
     intro: s(body.intro),
     outro: s(body.outro),
     music: s(body.music),
-    voiceText: s(body.voiceText)?.slice(0, 900) ?? null,
+    voiceText: s(body.voiceText)?.slice(0, 4000) ?? null,
     cover: s(body.cover),
     layout: s(body.layout),
     lang: s(body.lang),
@@ -93,7 +95,7 @@ export async function POST(request: Request) {
       intro: s(body.intro),
       outro: s(body.outro),
       music: s(body.music),
-      voiceText: s(body.voiceText)?.slice(0, 900) ?? null,
+      voiceText: s(body.voiceText)?.slice(0, 4000) ?? null,
       cover: s(body.cover),
       layout: s(body.layout),
       lang: s(body.lang),
@@ -105,6 +107,8 @@ export async function POST(request: Request) {
       musicTrackId: s(body.musicTrackId)?.slice(0, 20) ?? null,
       by: auth.ctx.uid,
     })
+    // stüdyonun onaya sunduğu metin: seste yapılacak sözcük değişiklikleri uygulanmış hâli (sonradan değişmez)
+    if (body.dryRun === true && result.voiceText && result.editor !== 'studio' && voiceTextKind(result.template) !== 'intro') result.voiceText = approvalDraft(result.voiceText)
     return json({ result })
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)

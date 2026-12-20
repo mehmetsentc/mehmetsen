@@ -1,0 +1,159 @@
+'use client'
+
+/**
+ * SESLENDİRME METNİ ADIMI (20 Ara 2026) — video üretilmeden önce okunacak metin gösterilir, düzeltilir, onaylanır.
+ * Onaylanan metin üretime aynen gider (lib/reels/voiceTextRules). Düzeltilen metin pencere kapansa da sayfa
+ * yenilenene kadar saklanır; yapay zekâ metni 10 dakika.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Loader2, RotateCcw, Sparkles } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { neutralizeSocialText } from '@/lib/social/sensitiveNews'
+import { VOICE_TEXT_MAX, VOICE_TEXT_TITLE, tidyVoiceText, voiceTextKind, voiceTextProblem, voiceTextSeconds, type VoiceTextKind } from '@/lib/reels/voiceTextRules'
+import { reelsCall } from './reelsApi'
+
+type Source = 'ai' | 'rules' | 'studio'
+type Entry = { text: string; source: Source; autoKind: VoiceTextKind; at: number }
+const drafts = new Map<string, Entry>()
+const AI_TTL_MS = 10 * 60_000
+const fresh = (e: Entry | undefined): Entry | null => (e && (e.source === 'studio' || Date.now() - e.at < AI_TTL_MS) ? e : null)
+
+export type VoiceTextCtl = ReturnType<typeof useVoiceText>
+
+export function useVoiceText({ newsId, style, active, initial }: { newsId: string; style: string; active: boolean; initial?: string | null }) {
+  const known = voiceTextKind(style)
+  const key = `${newsId}|${known === 'intro' ? 'giris' : 'metin'}`
+  const [entry, setEntry] = useState<Entry | null>(() => {
+    if (initial?.trim() && known !== 'intro') drafts.set(key, { text: initial.trim(), source: 'studio', autoKind: 'spoken', at: Date.now() })
+    return fresh(drafts.get(key))
+  })
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [undo, setUndo] = useState<Entry | null>(null)
+  const current = useRef(key)
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    const r = await reelsCall<{ text: string; kind: VoiceTextKind; source: Source }>('POST', '/api/admin/social/reels/share', { newsId, format: 'reel', draftText: true, ...(style !== 'auto' ? { style } : {}) })
+    if (current.current !== key) return
+    setLoading(false)
+    if (!r.ok) return setError(r.error)
+    const e: Entry = { text: r.data.text, source: r.data.source, autoKind: r.data.kind, at: Date.now() }
+    drafts.set(key, e)
+    setEntry(e)
+  }, [newsId, style, key])
+
+  // tarz değişince (giriş yazısı ↔ okunan metin) o türün metnine geçilir
+  useEffect(() => {
+    current.current = key
+    setEntry(fresh(drafts.get(key)))
+    setUndo(null)
+    setError(null)
+    setLoading(false)
+    return () => {
+      current.current = ''
+    }
+  }, [key])
+  useEffect(() => {
+    if (active && known !== 'none' && !fresh(drafts.get(key))) void load()
+    // yalnız adım açılınca ya da metin türü değişince
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, key, known === 'none'])
+
+  // yazarken gelmiş sunucu metni yazılanı ezmesin: yükleme sırasında kutu kapalıdır
+  const edit = (text: string) => {
+    const e: Entry = { text, source: 'studio', autoKind: entry?.autoKind ?? 'spoken', at: Date.now() }
+    drafts.set(key, e)
+    setEntry(e)
+  }
+  const rewrite = () => {
+    if (entry?.source === 'studio') setUndo(entry)
+    void load()
+  }
+  const restore = () => {
+    if (!undo) return
+    drafts.set(key, undo)
+    setEntry(undo)
+    setUndo(null)
+  }
+
+  const kind: VoiceTextKind = style === 'auto' && entry ? entry.autoKind : known
+  const needed = known !== 'none' && kind !== 'none'
+  const text = entry?.text ?? ''
+  const problem = !needed ? null : loading ? 'Metin hazırlanıyor.' : voiceTextProblem(text, kind)
+  return {
+    kind, needed, text, source: entry?.source ?? null, loading, error, problem, edit, rewrite, restore: undo ? restore : null,
+    /** Üretime giden metin. Değiştirilmeyen giriş yazısı gönderilmez: yabancı dilli videoda sunucu onu çevirir. */
+    approved: needed && entry && !problem && !(kind === 'intro' && entry.source !== 'studio') ? tidyVoiceText(text, kind) : null,
+  }
+}
+
+export function VoiceTextBox({ vt, lang = 'tr' }: { vt: VoiceTextCtl; lang?: string }) {
+  if (!vt.needed) return null
+  const title = VOICE_TEXT_TITLE[vt.kind]
+  const hint =
+    vt.kind === 'intro' ? 'Videonun ilk saniyelerinde görünür. İlk satır başlık, kalanı açıklama olur.'
+      : vt.kind === 'screen' ? 'Bu şablonda seslendirme yok; metin ekranda yazıldığı gibi görünür.'
+        : 'Onayladığınız metin aynen okunur; hiçbir sözcüğü değiştirilmez.'
+  const softened = !vt.loading && vt.kind !== 'intro' && neutralizeSocialText(vt.text) !== vt.text
+  return (
+    <section className="space-y-1.5 rounded-xl border border-[rgb(var(--color-border))] p-3 text-xs" aria-label={title}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[13px] font-bold">{title}</p>
+        <div className="flex gap-3">
+          {vt.restore ? (
+            <button type="button" onClick={vt.restore} className="flex items-center gap-1 font-semibold text-blue-700 hover:underline dark:text-blue-300">
+              <RotateCcw className="h-3 w-3" aria-hidden /> Benim metnime dön
+            </button>
+          ) : null}
+          <button type="button" disabled={vt.loading} onClick={vt.rewrite} className="flex items-center gap-1 font-semibold text-blue-700 hover:underline disabled:opacity-50 dark:text-blue-300">
+            <Sparkles className="h-3 w-3" aria-hidden /> Yeniden yazdır
+          </button>
+        </div>
+      </div>
+      {vt.loading ? (
+        <p role="status" className="flex min-h-[9rem] items-center justify-center gap-2 rounded-lg bg-[rgb(var(--color-surface))] text-[rgb(var(--color-muted))]">
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Metin hazırlanıyor
+        </p>
+      ) : (
+        <textarea
+          value={vt.text}
+          onChange={(e) => vt.edit(e.target.value)}
+          rows={8}
+          aria-label={title}
+          aria-invalid={!!vt.problem}
+          className="block w-full resize-y rounded-lg border border-[rgb(var(--color-border))] bg-transparent p-2.5 text-sm leading-relaxed outline-none focus:border-blue-500"
+        />
+      )}
+      <div className="flex justify-between gap-3 text-[11px] text-[rgb(var(--color-muted))]">
+        <span>{hint}</span>
+        {!vt.loading ? (
+          <span className={cn('shrink-0 tabular-nums', vt.text.trim().length > VOICE_TEXT_MAX && 'font-bold text-red-600')}>
+            {vt.text.trim().length}/{VOICE_TEXT_MAX}
+            {vt.kind === 'spoken' ? ` · yaklaşık ${voiceTextSeconds(vt.text)} sn` : ''}
+          </span>
+        ) : null}
+      </div>
+      {vt.error ? <p role="alert" className="font-semibold text-red-600">{vt.error} Metni kendiniz de yazabilirsiniz.</p> : null}
+      {!vt.loading && vt.problem && !(vt.error && !vt.text) ? <p role="alert" className="font-semibold text-red-600">{vt.problem}</p> : null}
+      {!vt.loading && vt.source === 'rules' && vt.kind !== 'intro' ? <p className="font-semibold text-amber-700 dark:text-amber-300">Yapay zekâ metni kullanılamadı; metin haberden derlendi. Okuyup denetleyin.</p> : null}
+      {softened ? <p className="text-amber-700 dark:text-amber-300">Metinde sosyal medyada kısıtlanabilecek bir ölüm ya da şiddet ifadesi var. Onaylarsanız olduğu gibi kullanılır.</p> : null}
+      {lang !== 'tr' ? <p className="text-amber-700 dark:text-amber-300">{vt.kind === 'intro' ? 'Değiştirdiğiniz giriş yazısı çevrilmez, yazdığınız dilde görünür.' : 'Video dili Türkçe değil: onayladığınız metin seçilen dile çevrilerek okunur.'}</p> : null}
+    </section>
+  )
+}
+
+/** Yayın onayında metnin son hâli (salt okunur). */
+export function VoiceTextSummary({ vt, onEdit }: { vt: VoiceTextCtl; onEdit: () => void }) {
+  if (!vt.needed || !vt.text) return null
+  return (
+    <section className="rounded-lg border border-[rgb(var(--color-border))] p-2.5 text-xs" aria-label={`Onaylanan ${VOICE_TEXT_TITLE[vt.kind].toLocaleLowerCase('tr-TR')}`}>
+      <div className="mb-1 flex items-center justify-between gap-2">
+        <p className="font-bold">{VOICE_TEXT_TITLE[vt.kind]}</p>
+        <button type="button" onClick={onEdit} className="font-semibold text-blue-700 hover:underline dark:text-blue-300">Düzenle</button>
+      </div>
+      <p className="max-h-32 overflow-y-auto whitespace-pre-line leading-relaxed">{vt.text.trim()}</p>
+    </section>
+  )
+}
