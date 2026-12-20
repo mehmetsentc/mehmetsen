@@ -77,6 +77,13 @@ describe('recentReelJobRows', () => {
     expect(rows.length).toBe(122)
   })
 
+  it('daha yeni bir işten sonra yazılan iş de görünür', async () => {
+    store.set('yeni', { status: 'running', startedAt: now0, by: 'u1' })
+    await recentReelJobRows(now0)
+    store.set('gec_yazilan', { status: 'running', startedAt: now0 - 2_000, by: 'u1' })
+    expect((await recentReelJobRows(now0 + 3_000)).some((r) => r.id === 'gec_yazilan')).toBe(true)
+  })
+
   it('10 dakikada bir yeniden tam sorgu yapar', async () => {
     await recentReelJobRows(now0)
     reads = 0

@@ -22,6 +22,7 @@ const FULL_REFRESH_MS = 10 * 60_000
 /** Bittikten sonra son yazımlar (adım kaydı, sonuç) gelebilir: bu süre boyunca yeniden okunur. */
 const SETTLE_GRACE_MS = 3 * 60_000
 const MAX_REFRESH_IDS = 100
+const OVERLAP_MS = 15_000
 
 type Cache = { rows: Map<string, ReelJobRow>; fullAt: number }
 let cache: Cache | null = null
@@ -62,7 +63,8 @@ async function incremental(c: Cache, now: number): Promise<void> {
   const col = db.collection(COLLECTION)
   let newest = 0
   for (const r of c.rows.values()) newest = Math.max(newest, num(r.data.startedAt))
-  const since = Math.max(newest, now - RECENT_JOBS_WINDOW_MS)
+  // Kaydı birkaç saniye geç yazılan iş atlanmasın diye en yeni işin az öncesinden okunur.
+  const since = Math.max(newest - OVERLAP_MS, now - RECENT_JOBS_WINDOW_MS)
 
   const fresh = await col.where('startedAt', '>', since).orderBy('startedAt', 'desc').limit(RECENT_JOBS_LIMIT).get()
   for (const d of fresh.docs) c.rows.set(d.id, { id: d.id, data: d.data() as Record<string, unknown> })
