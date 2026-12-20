@@ -104,7 +104,8 @@ export function StudioWorkspace({ children }: { children: ReactNode }) {
       <MenuDrawer />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <StudioHeader />
-        <main className={cn('st-scroll min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden', work && 'flex flex-col')}>
+        {/* relative: gizli (sr-only) etiketler bu alana bağlı kalsın, sayfanın altını uzatmasın */}
+        <main className={cn('st-scroll relative min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden', work && 'flex flex-col')}>
           <StudioPageHead key={location?.title} />
           {/* Kendi vurgu rengi olan stüdyolar marka rengini kullanır (styles/tokens/admin.css) */}
           <div data-studio-accent={ACCENT_SCREENS.includes(pathname) ? '' : undefined} className={cn('min-w-0', work && 'lg:min-h-0 lg:flex-1')}>
