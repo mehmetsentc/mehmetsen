@@ -1,3 +1,4 @@
+import { parseApiVoice } from './apiVoiceRules'
 import { parseCityBranding, type CityBranding } from './cityBranding'
 import { parseVoiceToneOverrides, type VoiceToneOverrides } from './voiceTones'
 import { parseVoiceTuningMap, type VoiceTuning } from './voiceTuning'
@@ -56,6 +57,9 @@ export function isValidVoiceName(v: unknown): v is string {
   return typeof v === 'string' && v.length <= 64 && VOICE_RE.test(v)
 }
 
+/** Kategoriye atanabilen ses: Google Türkçe sesi ya da API Merkezi sesi (`api:…`). Diğer ses alanları yalnız Google kabul eder. */
+export const isCategoryVoice = (v: unknown): v is string => isValidVoiceName(v) || parseApiVoice(v) !== null
+
 export function clampRate(v: unknown): number | null {
   const n = typeof v === 'number' ? v : Number(v)
   if (!Number.isFinite(n)) return null
@@ -72,7 +76,7 @@ export function parseVoiceSettings(raw: unknown): ReelVoiceSettings {
   const cv: Record<string, string> = {}
   const rawCv = r.categoryVoices && typeof r.categoryVoices === 'object' ? (r.categoryVoices as Record<string, unknown>) : {}
   for (const [k, v] of Object.entries(rawCv).slice(0, 250)) {
-    if (/^[a-z0-9-]{2,40}$/.test(k) && isValidVoiceName(v)) cv[k] = v
+    if (/^[a-z0-9-]{2,40}$/.test(k) && isCategoryVoice(v)) cv[k] = v
   }
   return {
     defaultVoice: isValidVoiceName(r.defaultVoice) ? r.defaultVoice : null,

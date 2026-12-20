@@ -47,6 +47,10 @@ Kasa ana anahtarı: `API_CENTER_KEK=yeni:...,eski:...` yapın. Yeni kayıtlar il
 
 **Bağlı Servisler → Servis ekle.** Yalnız gereken sağlayıcı ve modelleri seçin. İmza anahtarı bir kez gösterilir; serviste `API_GATEWAY_SERVICE_ID` ve `API_GATEWAY_SERVICE_SECRET` olarak saklayın. Örnek istemci: `src/lib/apiCenter/client.ts`.
 
+## Kategori sesleri
+
+Seslendirme Stüdyosu → Kategori sesleri, bağlı sağlayıcıların seslerini ve kalan kotalarını gösterir. Panelde «Dinle» hesap kapalıyken de çalışır ve sağlayıcının kotasından düşer. Haber videosunda okuması için gerekenler: `API_GATEWAY_ENABLED` ve `API_GATEWAY_TTS_ENABLED` açık, hesap açık, ticari kullanım «izinli», kota doğrulanmış. Eksik olan ekranda yazar; o sürede yedek Google sesi okur. Video işçisinde (`reel-worker`) kasa anahtarı bulunmaz: bir servis kaydı açıp `API_GATEWAY_URL`, `API_GATEWAY_SERVICE_ID`, `API_GATEWAY_SERVICE_SECRET` verin.
+
 ## Durumların anlamı
 
 - **Adaptör hazır:** kod yazıldı, gerçek çağrıyla doğrulanmadı. **Doğrulandı:** bu kurulumda gerçek seslendirme başarılı oldu.
@@ -55,10 +59,10 @@ Kasa ana anahtarı: `API_CENTER_KEK=yeni:...,eski:...` yapın. Yeni kayıtlar il
 
 ## Acil kapatma
 
-En hızlısı: sağlayıcıyı veya servisi panelden kapatmak (bir sonraki istekte geçerli). Tümü için `API_GATEWAY_ENABLED=false` ve yeniden başlatma. Mevcut seslendirme akışı bundan etkilenmez; gateway'e bağlı değildir.
+En hızlısı: sağlayıcıyı veya servisi panelden kapatmak (bir sonraki istekte geçerli). Tümü için `API_GATEWAY_ENABLED=false` ve yeniden başlatma. Haber videoları durmaz: API Merkezi sesi atanmış kategorileri yedek Google sesi okur.
 
 ## Geri alma
 
 1. Bayrakları `false` yapın. Sayfa ve uçlar 404 döner.
-2. Kod: commit geri alınır; başka modül API Merkezi'ne bağımlı değildir.
+2. Kod: commit geri alınır. Kategori sesleri (`src/lib/reels/apiVoices.ts`) API Merkezi'ni kullanır; eski kod tanımadığı `api:…` sesleri yok sayar ve otomatik sesi kullanır.
 3. Veri: `0048_api_center.rollback.sql` bütün `api_*` tablolarını, kasadaki anahtarları ve kullanım geçmişini **kalıcı siler**. Yalnız gerçekten istenirse çalıştırın.

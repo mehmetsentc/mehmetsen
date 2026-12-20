@@ -1,6 +1,7 @@
 'use client'
 
 import { auth } from '@/lib/firebase/auth'
+import { apiVoiceFallbackLabel } from '@/lib/reels/apiVoiceRules'
 
 export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: string; status?: number }
 
@@ -122,6 +123,8 @@ export const GENDER_TEXT: Record<VoiceInfo['gender'], string> = { FEMALE: 'Kadı
 
 /** "tr-TR-Chirp3-HD-Kore" → "Chirp 3 HD · Kore" */
 export function voiceLabel(name: string): string {
+  const api = apiVoiceFallbackLabel(name)
+  if (api) return api
   const rest = name.replace(/^tr-TR-/, '')
   const m = rest.match(/^(Standard|Wavenet|Neural2|Studio|Chirp3-HD|Chirp-HD)-(.+)$/)
   if (!m) return rest

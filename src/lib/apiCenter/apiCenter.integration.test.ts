@@ -554,4 +554,47 @@ describe.skipIf(!PORT)('API Merkezi — gerçek veritabanı', () => {
       expect((await GET(new Request('https://panel.test/x', { headers: { authorization: `Bearer ${process.env.CRON_SECRET}` } }))).status).toBe(200)
     })
   })
+
+  it('kategori sesleri: bütün bağlı sesler, kalan kota ve gerekçe; sır dönmez; haber videosu kuralları korunur', async () => {
+    const { listApiVoices, synthesizeApiVoice } = await import('@/lib/reels/apiVoices')
+    const ony = await setup('onysoft', { account: { commercialUse: 'ALLOWED', overage: 'HARD_STOP' } })
+    await setup('azure-speech', { account: { commercialUse: 'NOT_ALLOWED', overage: 'HARD_STOP' } })
+    await setup('speechify', { account: { commercialUse: 'ALLOWED', overage: 'HARD_STOP', enabled: false } })
+    await setup('elevenlabs', { account: { commercialUse: 'NOT_ALLOWED', overage: 'HARD_STOP' } }) // katalogda hazır sesi yok
+    await must('POST', 'catalog/install', { ids: ['murf'] })
+
+    const a = await listApiVoices()
+    const by = (id: string) => a.providers.find((p) => p.id === id)
+    expect(a.providers.map((p) => p.id).sort()).toEqual(['azure-speech', 'elevenlabs', 'onysoft', 'speechify'])
+    expect(by('elevenlabs')).toMatchObject({ voices: 0 })
+    expect(by('elevenlabs')!.quotas.length).toBeGreaterThan(0)
+    expect(by('onysoft')?.blocked).toBeNull()
+    expect(by('azure-speech')?.blocked).toBe('LICENSE_RESTRICTED')
+    expect(by('speechify')?.blocked).toBe('ACCOUNT_DISABLED')
+    const ema = a.voices.find((v) => v.label === 'Ema')!
+    const emel = a.voices.find((v) => v.label === 'Emel')!
+    expect(ema).toMatchObject({ name: 'api:onysoft|ema/ema-lightning|default', blocked: null, licence: 'ALLOWED' })
+    expect(JSON.stringify(a)).not.toContain(KEY)
+    expect(JSON.stringify(a)).not.toContain(ony.accountId)
+
+    const before = by('onysoft')!.quotas[0]
+    expect(before.remaining).toBe(before.limit)
+    // ses çözümü burada sınanmıyor: taklit MP3 çözülemez, ama çağrı ve sayaç gerçektir
+    await synthesizeApiVoice('Merhaba', ema.name).catch(() => undefined)
+    expect(seen).toHaveLength(1)
+    expect((await listApiVoices()).providers.find((p) => p.id === 'onysoft')!.quotas[0].remaining).toBeLessThan(before.limit)
+
+    // izin olmayan ses videoda okumaz ve sağlayıcıya gidilmez; panelde dinlenebilir
+    await expect(synthesizeApiVoice('Merhaba', emel.name)).rejects.toMatchObject({ code: 'LICENSE_RESTRICTED' })
+    expect(seen).toHaveLength(1)
+    await synthesizeApiVoice('Merhaba', emel.name, { sample: true }).catch(() => undefined)
+    expect(seen).toHaveLength(2)
+
+    vi.stubEnv('API_GATEWAY_TTS_ENABLED', 'false')
+    expect((await listApiVoices()).voices.find((v) => v.name === ema.name)!.blocked).toBe('GATEWAY_DISABLED')
+    await expect(synthesizeApiVoice('Merhaba', ema.name)).rejects.toMatchObject({ code: 'GATEWAY_DISABLED' })
+    expect(seen).toHaveLength(2)
+    vi.stubEnv('API_CENTER_ADMIN_ENABLED', 'false')
+    expect(await listApiVoices()).toEqual({ providers: [], voices: [] })
+  })
 })

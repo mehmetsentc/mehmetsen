@@ -319,7 +319,7 @@ export type ReelBuildResult = {
   rate?: number
   style?: ReelStyle
   persona?: { id: string; name: string; title: string }
-  engine?: 'gemini' | 'google'
+  engine?: 'gemini' | 'google' | 'api'
   editor?: 'ai' | 'rules' | 'studio'
   intro?: ReelIntro
   outro?: ReelOutro
@@ -344,6 +344,8 @@ export type ReelPlan = {
   outro: ReelOutro
   music: ReelMusic
   voice: string
+  /** Kategori sesi API Merkezi'nden gelip okuyamazsa kullanılacak Google sesi */
+  fallbackVoice?: string
   rate: number
   /** haber tonlaması (giriş yükselir / sakin) */
   mood?: ProsodyMood
@@ -482,6 +484,7 @@ export async function planReel(src: ReelSource, opts: ReelBuildOptions = {}, one
           : opts.personaId || branded.source.voice !== 'style'
             ? persona.voice
             : tone.voice,
+    fallbackVoice: tone.voice,
     mood: tuning?.mood ?? tone.mood,
     tuning,
     // HIZ (8 Ara 2026): stüdyoda seçilen hız > Ayarlar › Sunucular'daki varsayılan hız > 1,0;
@@ -1127,8 +1130,9 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
   const spoken = withVoice && opts.localOut && opts.localVoice
     ? { wav: await opts.localVoice(plan.voiceText), engine: undefined, note: '' }
     : withVoice
-    ? await synthesizeReelVoiceEx(plan.voiceText, AbortSignal.timeout(40_000), { voice: plan.voice, rate: plan.rate, mood: plan.mood ?? 'lively', tuning: plan.tuning, gemini: plan.gemini })
+    ? await synthesizeReelVoiceEx(plan.voiceText, AbortSignal.timeout(40_000), { voice: plan.voice, rate: plan.rate, mood: plan.mood ?? 'lively', tuning: plan.tuning, gemini: plan.gemini, fallbackVoice: plan.fallbackVoice })
     : { wav: null, engine: undefined, note: '' }
+  const spokenVoice = 'voice' in spoken && spoken.voice ? spoken.voice : plan.voice
   const sceneTmps: string[] = []
   jobStep('medya')
   const resolved = await resolveReelMedia(src, newsId, opts.localOut ? null : newsId)
@@ -1219,7 +1223,7 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
     if (opts.localOut) {
       await fs.writeFile(opts.localOut, r.mp4)
       const note = [spoken.note, videoFallback ? 'Haberin videosu zamanında işlenemedi; Reels fotoğraflarla üretildi.' : null, sceneNote].filter(Boolean).join(' ')
-      return { ...base, url: opts.localOut, coverUrl: null, reused: false, seconds: r.seconds, media: media.kind, engine: spoken.engine, ...(note ? { note } : {}) }
+      return { ...base, url: opts.localOut, coverUrl: null, reused: false, seconds: r.seconds, media: media.kind, voice: spokenVoice, engine: spoken.engine, ...(note ? { note } : {}) }
     }
     jobStep('yukle')
     await file.save(r.mp4, {
@@ -1231,7 +1235,7 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
           media: media.kind,
           mediaBasis: src.mediaBasis,
           seconds: r.seconds.toFixed(2),
-          voice: plan.voice,
+          voice: spokenVoice,
           rate: String(plan.rate),
           persona: plan.persona.id,
           style: plan.style,
@@ -1256,7 +1260,7 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
     const coverUrl = sig || langCode ? null : await saveReelCover(newsId, src, plan.style, coverVariant, media, plan.accent, { design, captions: screenCaptions(plan.voiceText, [src.headline, src.summary, src.body]) })
     if (!sig && !langCode) await record(url, coverUrl, { seconds: r.seconds, persona: plan.persona.id, style: plan.style, media: media.kind })
     const note = [spoken.note, videoFallback ? 'Haberin videosu zamanında işlenemedi; Reels fotoğraflarla üretildi.' : null, sceneNote].filter(Boolean).join(' ')
-    return { ...base, url, coverUrl, reused: false, seconds: r.seconds, media: media.kind, engine: spoken.engine, ...(note ? { note } : {}) }
+    return { ...base, url, coverUrl, reused: false, seconds: r.seconds, media: media.kind, voice: spokenVoice, engine: spoken.engine, ...(note ? { note } : {}) }
   } finally {
     if (tmp) await fs.rm(tmp, { force: true }).catch(() => {})
     for (const f of sceneTmps) await fs.rm(f, { force: true }).catch(() => {})

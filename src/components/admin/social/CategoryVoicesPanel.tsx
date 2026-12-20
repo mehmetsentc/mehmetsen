@@ -8,14 +8,16 @@
  * «Dinle» örneği, videoda okunacağı gibi okunur (aynı tonlama, standart hız). Her dinleme ≈ 100-200
  * karakter, aylık ücretsiz seslendirme kotasından düşer.
  */
-import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Loader2, Lock, Play, Save, Square } from 'lucide-react'
 import { getAdminCategoryGroups } from '@/constants/config'
 import { cn } from '@/lib/utils'
 import { autoVoiceForCategory, type VoiceToneOverrides } from '@/lib/reels/voiceTones'
+import type { ApiVoicesResponse } from '@/lib/reels/apiVoiceRules'
 import type { VoiceTuning } from '@/lib/reels/voiceTuning'
 import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
 import { CategoryVoicesV2 } from '@/components/media-studio/views/ai/CategoryVoicesV2'
+import type { TtsUsage } from './TtsUsageMeters'
 import { GENDER_TEXT, reelsCall, TIER_TEXT, voiceLabel, type VoiceSettings, type VoicesResponse } from './reelsApi'
 
 const TIER_ORDER = ['wavenet', 'standard', 'chirp', 'neural2', 'studio']
@@ -31,13 +33,10 @@ export function CategoryVoicesPanel({
   data,
   onSaved,
   onUsageChange,
-  quota,
 }: {
   data: VoicesResponse
   onSaved: (s: VoiceSettings) => void
   onUsageChange: () => void
-  /** V2: başlığın altında gösterilen kota özeti */
-  quota?: ReactNode
 }) {
   const { active: shell } = useStudioShell()
   const [saved, setSaved] = useState<Record<string, string>>(data.settings.categoryVoices ?? {})
@@ -55,6 +54,20 @@ export function CategoryVoicesPanel({
   const [bulkVoice, setBulkVoice] = useState('')
   const [onlyEmpty, setOnlyEmpty] = useState(false)
 
+  // API MERKEZİ SESLERİ: liste ve kalan kotalar; okunamazsa Google sesleri çalışmaya devam eder
+  const [usage, setUsage] = useState<TtsUsage | null>(null)
+  const [api, setApi] = useState<ApiVoicesResponse | null>(null)
+  const [apiError, setApiError] = useState<string | null>(null)
+  const loadUsage = useCallback(async (which: 'all' | 'google' | 'api' = 'all') => {
+    await Promise.all([
+      which !== 'api' && reelsCall<{ usage: TtsUsage }>('GET', '/api/admin/social/reels/tts-usage').then((r) => r.ok && setUsage(r.data.usage)),
+      which !== 'google' && reelsCall<ApiVoicesResponse>('GET', '/api/admin/social/reels/api-voices').then((r) => (r.ok ? (setApi(r.data), setApiError(null)) : setApiError(r.error))),
+    ])
+  }, [])
+  useEffect(() => {
+    if (shell) void loadUsage()
+  }, [shell, loadUsage])
+
   const groups = useMemo(() => getAdminCategoryGroups().map((g) => ({ ...g, categories: g.categories.filter((c) => c.id !== 'trend' && c.id !== 'tekrarlayan') })), [])
   const voicesByTier = useMemo(() => {
     const m = new Map<string, typeof data.voices>()
@@ -69,6 +82,8 @@ export function CategoryVoicesPanel({
 
   // hızlı ikinci tıklamada geç gelen ilk yanıt çalmasın
   const seq = useRef(0)
+  // aynı örnek ikinci kez dinlenirse sağlayıcıya gidilmez, kota harcanmaz
+  const samples = useRef(new Map<string, string>())
   const stop = () => {
     seq.current++
     audioEl?.pause()
@@ -82,8 +97,18 @@ export function CategoryVoicesPanel({
     setPlaying(categoryId)
     setMsg(null)
     const my = seq.current
-    const r = await reelsCall<{ audio: string }>('POST', '/api/admin/social/reels/preview', { voice, categoryId: categoryId.startsWith('__') ? undefined : categoryId, ...(tuning ? { tuning } : {}) })
-    onUsageChange()
+    const request = { voice, categoryId: categoryId.startsWith('__') ? undefined : categoryId, ...(tuning ? { tuning } : {}) }
+    const key = JSON.stringify(request)
+    const kept = samples.current.get(key)
+    const r = kept ? { ok: true as const, data: { audio: kept } } : await reelsCall<{ audio: string }>('POST', '/api/admin/social/reels/preview', request)
+    if (!kept) {
+      if (r.ok) {
+        if (samples.current.size >= 20) samples.current.delete(samples.current.keys().next().value!)
+        samples.current.set(key, r.data.audio)
+      }
+      onUsageChange()
+      if (shell) void loadUsage(voice.startsWith('api:') ? 'api' : 'google')
+    }
     if (my !== seq.current) return
     if (!r.ok) {
       setPlaying(null)
@@ -158,6 +183,10 @@ export function CategoryVoicesPanel({
     setDraftT(nextT)
     setMsg({ ok: true, text: n ? `${n} kategori taslakta değişti — kalıcı olması için «Kaydet»e basın` : 'Değişen kategori yok' })
   }
+  const assign = (ids: string[], voice: string) => {
+    setDraft({ ...draft, ...Object.fromEntries(ids.map((id) => [id, voice])) })
+    setMsg({ ok: true, text: `${ids.length} kategori taslakta değişti — kalıcı olması için «Kaydet»e basın` })
+  }
   const allIds = groups.flatMap((g) => g.categories.map((c) => c.id))
   const toneOverrides = (data.settings as { voiceTones?: VoiceToneOverrides }).voiceTones
   const autoOf = (id: string) => autoVoiceForCategory(id, toneOverrides)
@@ -177,7 +206,7 @@ export function CategoryVoicesPanel({
   if (shell)
     return (
       <CategoryVoicesV2
-        {...{ quota, groups, voicesByTier, tierNote: TIER_NOTE, saved, draft, savedT, draftT, setDraftT: (d: Record<string, VoiceTuning>) => (setDraftT(d), setMsg(null)), bulkTuning, setBulkTuning, changed, assigned, playing, loaded: !!audioEl, listen, saving, msg, save, q, setQ, bulkVoice, setBulkVoice, onlyEmpty, setOnlyEmpty, allIds, applyBulk, fillRecommended, autoOf }}
+        {...{ usage, api, apiError, reloadApi: () => void loadUsage('api'), groups, voices: data.voices, saved, draft, savedT, draftT, setDraftT: (d: Record<string, VoiceTuning>) => (setDraftT(d), setMsg(null)), bulkTuning, setBulkTuning, changed, assigned, playing, loaded: !!audioEl, listen, saving, msg, save, q, setQ, bulkVoice, setBulkVoice, onlyEmpty, setOnlyEmpty, allIds, applyBulk, assign, fillRecommended, autoOf }}
         setDraft={(d) => (setDraft(d), setMsg(null))}
         reset={() => (setDraft(saved), setDraftT(savedT), setMsg(null))}
       />

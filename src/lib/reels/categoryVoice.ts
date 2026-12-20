@@ -13,7 +13,7 @@
  * Saf modül (I/O yok).
  */
 import { DEFAULT_CATEGORIES } from '@/constants/config'
-import { isValidVoiceName } from './voiceRules'
+import { isCategoryVoice } from './voiceRules'
 import type { VoiceTuning } from './voiceTuning'
 
 const IDS = new Set(DEFAULT_CATEGORIES.map((c) => c.id))
@@ -49,7 +49,7 @@ export function fixedCategoryVoice(categoryId: string | null | undefined, map: R
   if (!map) return null
   for (const id of categoryVoiceChain(categoryId)) {
     const v = map[id]
-    if (isValidVoiceName(v)) return { voice: v, from: id }
+    if (isCategoryVoice(v)) return { voice: v, from: id }
   }
   return null
 }

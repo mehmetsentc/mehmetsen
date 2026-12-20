@@ -23,7 +23,7 @@ import { VoiceClonePanel } from './VoiceClonePanel'
 import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
 import { PersonasV2 } from '@/components/media-studio/views/ai/PersonasV2'
 import { SectionHead } from '@/components/media-studio/views/ai/voiceBits'
-import { CITY_SECTION, GuideV2, SectionLoading, VoiceQuota, VoiceStudioV2 } from '@/components/media-studio/views/ai/VoiceStudioV2'
+import { CITY_SECTION, GuideV2, SectionLoading, VoiceStudioV2 } from '@/components/media-studio/views/ai/VoiceStudioV2'
 import { CityBrandingPanel } from './CityBrandingPanel'
 
 const SECTIONS = [
@@ -90,7 +90,7 @@ export function ReelsStudioSettings() {
       <VoiceStudioV2 sections={V2_SECTIONS} current={at} onGo={(id) => go(id as SectionId | 'iller')}>
         {!ready || needs ? <SectionLoading error={loadErr} onRetry={() => (setLoadErr(null), void loadVoices(), void loadPersonas())} /> : null}
         {ready && voices && at === 'sesler' ? (
-          <CategoryVoicesPanel data={voices} onSaved={() => void loadVoices()} onUsageChange={() => setUsageKey((k) => k + 1)} quota={<VoiceQuota refresh={usageKey} />} />
+          <CategoryVoicesPanel data={voices} onSaved={() => void loadVoices()} onUsageChange={() => setUsageKey((k) => k + 1)} />
         ) : null}
         {ready && voices && at === 'oneriler' ? <CategoryRecipesPanel data={voices} onSaved={() => void loadVoices()} /> : null}
         {ready && at === 'muzik' ? <ReelsMusicLibrary /> : null}

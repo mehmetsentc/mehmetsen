@@ -1,11 +1,9 @@
 'use client'
 
 /** Seslendirme Stüdyosu: solda bölümler (telefonda açılır seçim), sağda tek bölüm. Durum ReelsStudioSettings'ten gelir. */
-import { useEffect, useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { ChevronRight, MapPin, type LucideIcon } from 'lucide-react'
-import { reelsCall, TIER_TEXT } from '@/components/admin/social/reelsApi'
-import { shortChars, type TtsUsage } from '@/components/admin/social/TtsUsageMeters'
 import { CHARACTER_PRESETS } from '@/lib/characters/characterPresets'
 import { LOOK_LABEL } from '@/lib/reels/categoryLook'
 import { REEL_TEMPLATES } from '@/lib/reels/reelTemplates'
@@ -45,33 +43,6 @@ export function VoiceStudioV2({ sections, current, onGo, children }: { sections:
 export function SectionLoading({ error, onRetry }: { error: string | null; onRetry: () => void }) {
   if (error) return <Panel><ErrorState text={error} onRetry={onRetry} /></Panel>
   return <div className="space-y-4" aria-busy="true" aria-label="Yükleniyor"><Skeleton className="h-12 w-2/3" /><Skeleton className="h-28" /><Skeleton className="h-80" /></div>
-}
-
-const ORDER = ['standard', 'wavenet', 'chirp', 'neural2', 'studio']
-/** Bu ayki ses kotası. `refresh` değişince yeniden okunur; okunamazsa hiçbir şey göstermez. */
-export function VoiceQuota({ refresh }: { refresh: number }) {
-  const [u, setU] = useState<TtsUsage | null>(null)
-  useEffect(() => {
-    void reelsCall<{ usage: TtsUsage }>('GET', '/api/admin/social/reels/tts-usage').then((r) => r.ok && setU(r.data.usage))
-  }, [refresh])
-  if (!u?.tiers?.length) return null
-  const tiers = ORDER.flatMap((id) => u.tiers.filter((t) => t.tier === id))
-  return (
-    <Panel title="Bu ay kalan ücretsiz ses" action={<span className="st-meta max-sm:hidden">{u.overageApproved ? 'Bu ay ücretli kullanım onaylı' : 'Sınırda durur, onaysız ücretliye geçmez'}</span>} bodyClassName="p-0">
-      <dl className="grid grid-cols-3 sm:grid-cols-5">
-        {tiers.map((t) => {
-          const used = t.cap ? Math.min(1, t.used / t.cap) : 0
-          return (
-            <div key={t.tier} className="min-w-0 p-4 max-sm:px-3" title={`${t.used.toLocaleString('tr-TR')} / ${t.cap.toLocaleString('tr-TR')} karakter kullanıldı`}>
-              <dt className="st-meta">{TIER_TEXT[t.tier] ?? t.tier}</dt>
-              <dd className="mt-0.5 text-[16px] font-semibold tabular-nums text-[rgb(var(--color-text))]">{shortChars(Math.max(0, t.cap - t.used))}</dd>
-              <div className="mt-2 h-1 overflow-hidden rounded-full bg-[rgb(var(--color-surface))]"><span className={cn('block h-full rounded-full', used >= 0.9 ? 'bg-[rgb(var(--st-err))]' : used >= 0.7 ? 'bg-[rgb(var(--st-warn))]' : 'bg-[rgb(var(--st-ok))]')} style={{ width: `${used * 100}%` }} /></div>
-            </div>
-          )
-        })}
-      </dl>
-    </Panel>
-  )
 }
 
 /* ── Rehber ── listeler koddaki gerçek tanımlardan üretilir; StudioGuide eski ekranlar için değişmeden durur. */

@@ -10,6 +10,7 @@ import { adjustGeminiUsd, estimateGeminiUsd, refundTtsChars, reserveGeminiUsd, r
 import { wavSeconds } from './audio'
 import { spokenTurkish } from './foreignLexicon'
 import { pronunciationPrompt, toPronunciationSsml } from './pronunciation'
+import { parseApiVoice } from './apiVoiceRules'
 import { tuningAudioConfig, type VoiceTuning } from './voiceTuning'
 
 const TTS_ENDPOINT = 'https://texttospeech.googleapis.com/v1/text:synthesize'
@@ -106,8 +107,22 @@ export type GeminiVoiceChoice = { style: string; voice: string; budgetUsd: numbe
 export async function synthesizeReelVoiceEx(
   text: string,
   signal: AbortSignal | undefined,
-  choice: { voice?: string | null; rate?: number | null; mood?: ProsodyMood | null; tuning?: VoiceTuning | null; gemini?: GeminiVoiceChoice | null },
-): Promise<{ wav: Buffer; engine: 'gemini' | 'google'; note?: string }> {
+  choice: { voice?: string | null; rate?: number | null; mood?: ProsodyMood | null; tuning?: VoiceTuning | null; gemini?: GeminiVoiceChoice | null; fallbackVoice?: string | null },
+): Promise<{ wav: Buffer; engine: 'gemini' | 'google' | 'api'; note?: string; voice?: string }> {
+  if (parseApiVoice(choice.voice)) {
+    // API MERKEZİ SESİ: kota biterse, sağlayıcı yanıt vermezse ya da izin yoksa video sessiz kalmaz; Google sesi okur
+    try {
+      const { synthesizeApiVoice } = await import('./apiVoices')
+      return { wav: await synthesizeApiVoice((await spokenTurkish(text)).slice(0, 4800), choice.voice!, { rate: choice.rate, signal }), engine: 'api' }
+    } catch (err) {
+      const why = err instanceof Error ? err.message.slice(0, 120) : 'bilinmeyen hata'
+      console.warn('[reels] API Merkezi sesi yerine Google sesi:', why)
+      const voice = choice.fallbackVoice || reelVoiceConfig().voice
+      // ilk isteğin süresi dolmuş olabilir: yedek sesin kendi süresi var
+      const wav = await synthesizeReelVoice(text, AbortSignal.timeout(30_000), { ...choice, voice })
+      return { wav, engine: 'google', voice, note: `Kategorinin sesi okuyamadı (${why}); yedek ses kullanıldı.` }
+    }
+  }
   const key = process.env.GOOGLE_TTS_API_KEY?.trim()
   if (choice.gemini && key) {
     // Kısaltma tek Türkçe sözcük olarak gider («Cehepe»): «CHP» görünce Gemini açılımına başlayıp

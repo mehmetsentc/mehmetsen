@@ -103,7 +103,7 @@ export type ReelResult = {
   rate?: number
   style?: string
   persona?: { id: string; name: string; title: string }
-  engine?: 'gemini' | 'google'
+  engine?: 'gemini' | 'google' | 'api'
   editor?: 'ai' | 'rules' | 'studio'
   intro?: string
   outro?: string

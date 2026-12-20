@@ -3,12 +3,10 @@
 /** Seslendirme Stüdyosu bölümlerinin ortak parçaları: bölüm başlığı, kaydet çubuğu, ses listesi, dinle düğmesi, kategori grubu. */
 import { useEffect, useState, type ReactNode } from 'react'
 import { ChevronDown, Loader2, Play, Square } from 'lucide-react'
-import { GENDER_TEXT, TIER_TEXT, voiceLabel, type VoiceInfo } from '@/components/admin/social/reelsApi'
 import { cn } from '@/lib/utils'
 import { Button, Note } from '../../ui'
 
 export type Msg = { ok: boolean; text: string } | null
-export type VoicesByTier = ReadonlyArray<readonly [string, readonly VoiceInfo[]]>
 
 export function SectionHead({ title, text, children }: { title: string; text: string; children?: ReactNode }) {
   return (
@@ -37,18 +35,6 @@ export function SaveBar({ dirty, text, saving, msg, onSave, onReset }: { dirty: 
         ) : null}
       </div>
     </div>
-  )
-}
-
-export function VoiceOptions({ tiers, note }: { tiers: VoicesByTier; note?: Record<string, string> }) {
-  return (
-    <>
-      {tiers.map(([tier, list]) => (
-        <optgroup key={tier} label={[TIER_TEXT[tier] ?? tier, note?.[tier]].filter(Boolean).join(', ')}>
-          {list.map((x) => <option key={x.name} value={x.name}>{voiceLabel(x.name)}, {GENDER_TEXT[x.gender].toLocaleLowerCase('tr-TR')}</option>)}
-        </optgroup>
-      ))}
-    </>
   )
 }
 

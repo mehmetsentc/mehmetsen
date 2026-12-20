@@ -102,6 +102,7 @@ export async function buildDigest(o: DigestOptions): Promise<DigestRecord> {
       const p = single ? anchor : plan.persona
       const spoken = await synthesizeReelVoiceEx(plan.voiceText, AbortSignal.timeout(30_000), {
         voice: single ? p.voice : plan.voice,
+        fallbackVoice: plan.fallbackVoice,
         rate: 1.0,
         mood: plan.mood ?? 'lively',
         tuning: single ? null : plan.tuning,
