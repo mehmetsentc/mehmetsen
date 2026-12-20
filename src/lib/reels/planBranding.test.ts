@@ -74,4 +74,15 @@ describe('planReel + il profili', () => {
     expect(p.persona.id).toBe('deniz')
     expect(p.music).toBe('kurumsal')
   })
+
+  it('ayarlardan seçilen depo müziği: stüdyo > il > tarz; vefatta il müziği çalmaz', async () => {
+    const city = 'mu00000000000000aa'
+    const tone = 'mu00000000000000bb'
+    h.settings = { cityBranding: { ...branding, cities: { antalya: { ...branding.cities.antalya, musicTrackId: city } } }, voiceTones: { yerel: { musicTrackId: tone } } }
+    expect((await planReel(src({}))).musicTrackId).toBe(city)
+    expect((await planReel(src({}), { music: 'kurumsal' })).musicTrackId).toBeUndefined()
+    expect((await planReel(src({ headline: 'Eski belediye başkanı hayatını kaybetti', summary: 'Cenazesi yarın.', body: 'Cenazesi yarın.' }))).musicTrackId).toBeUndefined()
+    h.settings = { voiceTones: { yerel: { musicTrackId: tone } } }
+    expect((await planReel(src({}))).musicTrackId).toBe(tone)
+  })
 })

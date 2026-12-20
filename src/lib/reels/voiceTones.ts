@@ -8,6 +8,7 @@
  * Saf modül (I/O yok).
  */
 import type { ReelMusic } from './reelOptions'
+import { isTrackId } from './musicModel'
 import type { ProsodyMood } from './newsProsody'
 
 export const VOICE_TONE_IDS = ['vefat', 'afet', 'asayis', 'sondakika', 'spor', 'tarim', 'ekonomi', 'siyaset', 'saglik', 'egitim', 'hava', 'magazin', 'kultur', 'teknoloji', 'yerel', 'duyuru', 'dunya', 'bilim', 'cevre', 'din', 'gastronomi', 'otomobil', 'tarih', 'oyun', 'turizm', 'yasam', 'astroloji', 'genel'] as const
@@ -27,6 +28,8 @@ export type VoiceTone = {
   rateFactor: number
   /** 'auto' = haber kuralı; 'none' = müzik yok. */
   music: ReelMusic
+  /** Müzik deposundan seçilen müzik (`music`in önüne geçer; silinir ya da kapatılırsa `music` geçerli olur) */
+  musicTrackId?: string
 }
 
 const ANCHOR = 'Uluslararası haber kanallarındaki deneyimli bir spiker gibi oku: akıcı, net, kendinden emin. '
@@ -230,7 +233,7 @@ export function toneForNews(input: { categoryId: string; title: string; summary?
 }
 
 /** Kayıtlı düzenlemeler (Reels ayarları → voiceTones). Geçersiz alanlar atılır. */
-export type VoiceToneOverrides = Partial<Record<VoiceToneId, Partial<Pick<VoiceTone, 'prompt' | 'script' | 'voice' | 'rateFactor' | 'music'>>>>
+export type VoiceToneOverrides = Partial<Record<VoiceToneId, Partial<Pick<VoiceTone, 'prompt' | 'script' | 'voice' | 'rateFactor' | 'music' | 'musicTrackId'>>>>
 
 const MUSIC_OK = new Set<string>(['sakin', 'modern', 'akustik', 'kurumsal', 'enerjik', 'sondakika', 'lofi', 'none', 'auto'])
 export function parseVoiceToneOverrides(raw: unknown): VoiceToneOverrides {
@@ -248,6 +251,7 @@ export function parseVoiceToneOverrides(raw: unknown): VoiceToneOverrides {
     // 3 Ara 2026: yavaş okuma yapay duruyordu — alt sınır 0,95 (eski kayıtlı 0,88 de 0,95'e çekilir)
     if (Number.isFinite(rf)) item.rateFactor = Math.min(1.15, Math.max(0.95, Math.round(rf * 100) / 100))
     if (typeof o.music === 'string' && MUSIC_OK.has(o.music)) item.music = o.music as ReelMusic
+    if (isTrackId(o.musicTrackId)) item.musicTrackId = o.musicTrackId
     if (Object.keys(item).length) out[id] = item
   }
   return out

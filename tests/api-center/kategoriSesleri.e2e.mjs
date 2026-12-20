@@ -1,5 +1,5 @@
 /**
- * Seslendirme Stüdyosu › Kategori sesleri — gerçek production derlemesi + Chrome + Firebase emülatörü + yerel Postgres.
+ * Seslendirme Stüdyosu › Seslendirme ayarları (tek sayfa) — gerçek production derlemesi + Chrome + Firebase emülatörü + yerel Postgres.
  * Sağlayıcı yanıtları TAKLİTTİR (preload.mjs). Önkoşullar: docs/api-center/TESTING.md
  * Derleme ayrıca NEXT_PUBLIC_MEDIA_STUDIO_V2_SHELL_ENABLED=true ister (canlıdaki Medya Stüdyosu görünümü).
  */
@@ -19,6 +19,7 @@ const KEY = `E2E-GOOD-KEY-${randomBytes(12).toString('hex')}`
 const SHOTS = process.env.E2E_SHOTS || path.join(here, '.shots')
 const EMA = 'api:onysoft|ema/ema-lightning|default'
 const errors = []
+const TRACK = 'mu00000000000000aa'
 let p
 
 const call = (method, url, body) => p.evaluate(async ({ method, url, body }) => {
@@ -51,6 +52,11 @@ before(async () => {
     DATABASE_URL: FAKE_DATABASE_URL, API_CENTER_TEST_PG: String(PORT), API_CENTER_TEST_DB: DB, API_CENTER_KEK: `e2e:${randomBytes(32).toString('hex')}`, API_CENTER_ENVIRONMENT: 'production',
     API_CENTER_ADMIN_ENABLED: 'true', API_GATEWAY_ENABLED: 'true', API_GATEWAY_TTS_ENABLED: 'true', API_USAGE_METERING_ENABLED: 'true',
   })
+  // Müzik deposunda bir müzik (yalnız emülatör)
+  const fv = (v) => typeof v === 'string' ? { stringValue: v } : typeof v === 'boolean' ? { booleanValue: v } : Array.isArray(v) ? { arrayValue: { values: v.map(fv) } } : { integerValue: String(v) }
+  const track = { id: TRACK, name: 'Deneme Haber Müziği', url: `${O}/x.m4a`, storagePath: '', durationMs: 9000, startMs: 0, volume: 1, categories: ['tum'], active: true, createdBy: 'e2e', createdAt: 1, updatedAt: 1 }
+  const put = await fetch(`http://127.0.0.1:8385/v1/projects/demo-nahaber/databases/(default)/documents/reelMusicLibrary/${TRACK}`, { method: 'PATCH', headers: { authorization: 'Bearer owner', 'content-type': 'application/json' }, body: JSON.stringify({ fields: Object.fromEntries(Object.entries(track).map(([k, v]) => [k, fv(v)])) }) })
+  assert.ok(put.ok, await put.text())
   p = await as('superAdmin')
   p.setDefaultTimeout(8_000)
   p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
@@ -67,10 +73,15 @@ after(async () => {
 
 const browser = (id = 'liste') => p.locator(`[data-voice-browser="${id}"]`)
 const row = (name, id) => browser(id).locator(`[data-voice="${name}"]`)
+const cat = (id) => p.locator(`[data-category="${id}"]`)
 const shot = (name, o = {}) => p.screenshot({ path: path.join(SHOTS, `${name}.png`), ...o })
 
 test('bütün sesler ve kalan kotalar görünür', T, async () => {
   await p.goto(`${O}/admin/media-studio/reels/ayarlar?bolum=sesler`)
+  // eski bölüm adresi tek sayfayı açar
+  await p.getByRole('heading', { name: 'Seslendirme ayarları', level: 2 }).first().waitFor()
+  await shot('ses-00-tek-sayfa')
+  await p.getByRole('button', { name: /^Bütün sesler ve kalan kullanım/ }).click()
   await p.locator('[data-quota="api"]').waitFor()
   const quota = await p.locator('[data-quota="api"]').innerText()
   for (const name of ['Onysoft', 'Azure', 'ElevenLabs', 'Inworld', 'Voice RSS']) assert.ok(quota.includes(name), name)
@@ -127,31 +138,87 @@ test('sesi kategorilere ver, satırdan seç, kaydet, yeniden aç', T, async () =
   await d.getByRole('button', { name: /1 kategoriye ver/ }).click()
   await row(EMA).getByText('1 kategoride').waitFor()
 
-  await p.getByRole('button', { name: 'Gündem sesi', exact: true }).click()
+  // tek çekmece: ses + müzik + paylaşım
+  await cat('gundem').getByRole('button', { name: /Gündem/ }).first().click()
   const s = p.getByRole('dialog').last()
+  await s.getByRole('button', { name: 'Gündem sesini seç' }).click()
   await s.getByLabel('Sağlayıcı').selectOption('azure-speech')
   await s.getByText('Emel').first().waitFor()
   await shot('ses-05-ses-sec')
   await s.getByRole('button', { name: /^Emel.*seç$/ }).first().click()
-  await p.getByText(/Yedek ses okur: plan ticari/).first().waitFor()
-  await p.getByRole('button', { name: 'Gündem sesi', exact: true }).scrollIntoViewIfNeeded()
-  await shot('ses-06-kategoriler')
+  await s.getByText(/yedek Google sesi okur/).waitFor()
+  await s.getByLabel('Müzik', { exact: true }).selectOption(TRACK)
+  await s.getByLabel('Sosyal medya paylaşımı').selectOption('both')
+  await shot('ses-06-kategori')
+  await s.getByRole('button', { name: 'Tamam' }).click()
+  const txt = await cat('gundem').innerText()
+  assert.match(txt, /Yedek ses okur: plan ticari/)
+  assert.match(txt, /Deneme Haber Müziği/)
+
+  // tarz müziği depodan
+  await p.locator('[data-tone="vefat"]').click()
+  const t = p.getByRole('dialog').last()
+  await t.getByText(/müziksiz hazırlanır/).waitFor()
+  await t.getByLabel('Müzik', { exact: true }).selectOption(TRACK)
+  await shot('ses-07-tarz')
+  await t.getByRole('button', { name: 'Tamam' }).click()
+  assert.match(await p.locator('[data-tone="vefat"]').innerText(), /Deneme Haber Müziği/)
+
+  // toplu: iki kategoriye müziksiz
+  for (const id of ['ekonomi', 'teknoloji']) {
+    await p.getByLabel('Kategori ara').first().fill(id === 'ekonomi' ? 'Ekonomi' : 'Teknoloji')
+    await cat(id).getByRole('checkbox').check()
+  }
+  await p.getByRole('button', { name: 'Ses ya da müzik ver' }).click()
+  const b = p.getByRole('dialog').last()
+  await b.getByLabel('Toplu verilecek müzik').selectOption('off')
+  await b.getByRole('button', { name: '2 kategoriye uygula' }).click()
+  assert.match(await cat('teknoloji').innerText(), /Müziksiz/)
+  await p.getByLabel('Kategori ara').first().fill('')
+
+  // başka bölüme geçip dönünce taslak durur
+  await p.getByRole('button', { name: /Müzik deposu/ }).first().click()
+  await p.getByRole('button', { name: /^Seslendirme ayarları/ }).first().click()
+  assert.match(await cat('gundem').innerText(), /Deneme Haber Müziği/)
+  await shot('ses-08-kaydetmeden')
 
   const saved = p.waitForResponse((r) => r.url().endsWith('/api/admin/social/reels/voices') && r.request().method() === 'POST')
+  const shared = p.waitForResponse((r) => r.url().includes('/category-rules') && r.request().method() === 'PUT')
   await p.getByRole('button', { name: 'Kaydet', exact: true }).click()
   const { settings } = await (await saved).json()
+  assert.ok((await shared).ok())
+  await p.getByText(/^Kaydedildi/).waitFor()
   const values = Object.values(settings.categoryVoices)
   assert.ok(values.includes(EMA) && values.some((v) => v.startsWith('api:azure-speech|')), JSON.stringify(settings.categoryVoices))
+  assert.equal(settings.categoryRecipes.gundem.music, TRACK)
+  assert.equal(settings.categoryRecipes.teknoloji.music, 'off')
+  assert.equal(settings.voiceTones.vefat.musicTrackId, TRACK)
   const r = await call('GET', '/api/admin/social/reels/voices')
-  assert.deepEqual(r.body.settings.categoryVoices, settings.categoryVoices)
+  for (const k of ['categoryVoices', 'categoryRecipes', 'voiceTones']) assert.deepEqual(r.body.settings[k], settings[k])
+  assert.equal((await call('GET', '/api/admin/social/category-rules')).body.categories.gundem.defaultMode, 'both')
+
+  // genel hız: yalnız değişen alan gider
+  const only = p.waitForRequest((x) => x.url().endsWith('/api/admin/social/reels/voices') && x.method() === 'POST')
+  await p.getByLabel('Hız ince ayarı').fill('1.2')
+  await p.getByRole('button', { name: 'Kaydet', exact: true }).click()
+  assert.deepEqual(Object.keys((await only).postDataJSON()), ['rate'])
+  await p.reload()
+  await cat('gundem').waitFor()
+  assert.match(await cat('gundem').innerText(), /Deneme Haber Müziği/)
 })
 
 test('telefon genişliğinde yatay taşma yok; sır ve konsol hatası yok', T, async () => {
   await p.setViewportSize({ width: 390, height: 844 })
   await p.waitForTimeout(400)
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1))
-  await browser().scrollIntoViewIfNeeded()
-  await shot('ses-07-telefon')
+  await shot('ses-09-telefon')
+  await cat('gundem').scrollIntoViewIfNeeded()
+  await shot('ses-10-telefon-liste')
+  await cat('gundem').getByRole('button', { name: /Gündem/ }).first().click()
+  await p.getByRole('dialog').getByLabel('Müzik', { exact: true }).waitFor()
+  assert.ok(await p.evaluate(() => { const d = document.querySelector('[role=dialog]'); return d.scrollWidth <= d.clientWidth + 1 }))
+  await shot('ses-11-telefon-kategori')
+  await p.keyboard.press('Escape')
   assert.ok(!(await p.content()).includes(KEY))
   const r = await call('GET', '/api/admin/social/reels/api-voices')
   assert.ok(!JSON.stringify(r.body).includes(KEY))

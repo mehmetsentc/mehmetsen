@@ -20,21 +20,20 @@ import { categoryLook, LOOK_LABEL } from '@/lib/reels/categoryLook'
 import { VIDEO_EFFECTS, VIDEO_EFFECT_CATEGORIES, effectPreviewUrl, videoEffect } from '@/lib/edit/videoEffects'
 import { STICKERS, STICKER_CATEGORIES, autoStickerFor, sticker as stickerOf } from '@/lib/edit/stickers'
 import { parseCategoryRecipes, recipeEffectId, recipeGroups, resolveCategoryRecipe, systemRecipe, type CategoryRecipe, type CategoryRecipes } from '@/lib/reels/categoryRecipe'
-import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
-import { RecipesV2 } from '@/components/media-studio/views/ai/RecipesV2'
+import { musicName, useMusicTracks } from '@/components/media-studio/views/ai/MusicSelect'
 import { reelsCall, type VoiceSettings, type VoicesResponse } from './reelsApi'
 
-type Mode = 'post' | 'story' | 'both' | 'none'
-type ShareRule = { defaultMode: Mode; autoPost?: boolean; autoStory?: boolean; platforms?: Record<string, boolean | undefined> }
-type ShareDoc = { categories: Record<string, ShareRule>; default: ShareRule }
+export type Mode = 'post' | 'story' | 'both' | 'none'
+export type ShareRule = { defaultMode: Mode; autoPost?: boolean; autoStory?: boolean; platforms?: Record<string, boolean | undefined> }
+export type ShareDoc = { categories: Record<string, ShareRule>; default: ShareRule }
 
-const MODE_TEXT: Record<Mode, string> = { post: 'Gönderi', story: 'Hikâye', both: 'Gönderi + hikâye', none: 'Paylaşma' }
+export const MODE_TEXT: Record<Mode, string> = { post: 'Gönderi', story: 'Hikâye', both: 'Gönderi + hikâye', none: 'Paylaşma' }
 const MUSIC_TEXT = { auto: 'Otomatik', on: 'Müzikli', off: 'Müziksiz' } as const
 
-const templateName = (id: string) => (id === 'auto' ? 'Otomatik (AI)' : id === 'kart' ? 'Kategori kartı' : isReelTemplateId(id) ? reelTemplate(id).label : id)
-const effectName = (id: string | null) => (id ? videoEffect(id)?.label ?? id : 'Efektsiz')
+export const templateName = (id: string) => (id === 'auto' ? 'Otomatik (AI)' : id === 'kart' ? 'Kategori kartı' : isReelTemplateId(id) ? reelTemplate(id).label : id)
+export const effectName = (id: string | null) => (id ? videoEffect(id)?.label ?? id : 'Efektsiz')
 
-async function shareCall(method: 'GET' | 'PUT', body?: unknown): Promise<{ ok: true; data: ShareDoc } | { ok: false; error: string }> {
+export async function shareCall(method: 'GET' | 'PUT', body?: unknown): Promise<{ ok: true; data: ShareDoc } | { ok: false; error: string }> {
   const token = (await auth.currentUser?.getIdToken()) ?? ''
   try {
     const res = await fetch('/api/admin/social/category-rules', {
@@ -66,7 +65,7 @@ function Thumb({ src, alt, wide }: { src: string | null; alt: string; wide?: boo
 }
 
 export function CategoryRecipesPanel({ data, onSaved }: { data: VoicesResponse; onSaved: (s: VoiceSettings) => void }) {
-  const { active: shell } = useStudioShell()
+  const tracks = useMusicTracks()
   const initial = useMemo(() => parseCategoryRecipes(data.settings.categoryRecipes), [data.settings.categoryRecipes])
   const [saved, setSaved] = useState<CategoryRecipes>(initial)
   const [draft, setDraft] = useState<CategoryRecipes>(initial)
@@ -142,23 +141,6 @@ export function CategoryRecipesPanel({ data, onSaved }: { data: VoicesResponse; 
 
   const needle = q.trim().toLocaleLowerCase('tr-TR')
 
-  if (shell)
-    return (
-      <RecipesV2
-        {...{ groups, saved, draft, share, shareErr, saving, msg, save, q, setQ, templateName, effectName }}
-        patch={(id, p) => (patch(id, p), setMsg(null))}
-        patchShare={(id, p) => (patchShare(id, p), setMsg(null))}
-        dirty={recipeChanged || shareChanged}
-        modeText={MODE_TEXT}
-        musicText={MUSIC_TEXT}
-        reset={() => {
-          setDraft(saved)
-          setMsg(null)
-          if (shareSaved) setShare(JSON.parse(shareSaved) as ShareDoc)
-        }}
-      />
-    )
-
   return (
     <section className="flex flex-col text-sm" data-category-recipes>
       <div className="space-y-2 border-b border-[rgb(var(--color-border))] p-3">
@@ -204,7 +186,7 @@ export function CategoryRecipesPanel({ data, onSaved }: { data: VoicesResponse; 
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-extrabold">{c.name}</span>
                           <span className="block truncate text-[11px] text-[rgb(var(--color-muted))]">
-                            {templateName(tplId === 'auto' ? sys.template : tplId)} · {effectName(fx)} · {MUSIC_TEXT[res.music === 'auto' ? sys.music : res.music]}
+                            {templateName(tplId === 'auto' ? sys.template : tplId)} · {effectName(fx)} · {musicName(tracks, res.music === 'auto' ? sys.music : res.music, MUSIC_TEXT)}
                             {sr ? ` · ${MODE_TEXT[sr.defaultMode]}` : ''}
                           </span>
                           <span className="block text-[10px] text-[rgb(var(--color-muted))]">
@@ -249,7 +231,7 @@ export function CategoryRecipesPanel({ data, onSaved }: { data: VoicesResponse; 
                         <label className="space-y-0.5 text-[11px] font-bold">
                           Müzik {inherited('music') ? <span className="font-normal text-[rgb(var(--color-muted))]">(üstten)</span> : null}
                           <select value={own.music ?? ''} onChange={(e) => patch(c.id, { music: (e.target.value || undefined) as CategoryRecipe['music'] })} className="w-full rounded-md border border-[rgb(var(--color-border))] bg-transparent px-1.5 py-1 text-xs font-normal">
-                            <option value="">{`Sistem önerisi · ${MUSIC_TEXT[sys.music]}`}</option>
+                            <option value="">{`Sistem önerisi · ${musicName(tracks, sys.music, MUSIC_TEXT)}`}</option>
                             <option value="on">Müzikli</option>
                             <option value="off">Müziksiz</option>
                           </select>

@@ -30,6 +30,11 @@ describe('seslendirme tarzı seçimi', () => {
     expect(resolveVoiceTone('spor', o).prompt).toBe('Daha coşkulu')
     expect(parseVoiceToneOverrides({ vefat: { rateFactor: 0.88 } }).vefat?.rateFactor).toBe(0.95)
   })
+  it('depodan seçilen müzik saklanır; bozuk kimlik atılır', () => {
+    const id = 'mu0123456789abcdef'
+    expect(parseVoiceToneOverrides({ vefat: { musicTrackId: id }, spor: { musicTrackId: 'http://x' } })).toEqual({ vefat: { musicTrackId: id } })
+    expect(resolveVoiceTone('vefat', { vefat: { musicTrackId: id } })).toMatchObject({ music: 'none', musicTrackId: id })
+  })
   it('her kartın ayrı sesi, yazım talimatı var; ses Standard/WaveNet fiyatında', () => {
     const ids = Object.keys(VOICE_TONES) as Array<keyof typeof VOICE_TONES>
     for (const id of ids) {

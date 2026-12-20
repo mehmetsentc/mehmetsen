@@ -17,7 +17,7 @@ export default function SocialSettingsPage() {
           { href: '/admin/social/inbox', label: 'Otomatik cevap ayarları', description: 'Gelen kutusu otomatik cevap ve AI taslak tercihleri', requiredPermissions: ['system:settings'] },
           { href: '/admin/social/sound', label: 'İl ses ve renk profilleri', description: 'Video üretiminde il başına renk, ses ve müzik', requiredPermissions: ['system:settings'] },
           { href: '/admin/social/places', label: 'Konum etiketleri', description: 'IG/FB konum eşleme', requiredPermissions: ['system:settings'] },
-          { href: '/admin/media-studio/reels/ayarlar', label: 'Seslendirme Stüdyosu', description: 'Kategori sesleri, müzik deposu, TTS kotaları', requiredPermissions: ['social:view'] },
+          { href: '/admin/media-studio/reels/ayarlar', label: 'Seslendirme Stüdyosu', description: 'Ses, müzik ve görünüm ayarları, müzik deposu, ses kotaları', requiredPermissions: ['social:view'] },
           { href: '/admin/social', label: 'Paylaşım Masası gelişmiş ayarları', description: 'Eski yol (Onyeditivi) otomasyon anahtarları ve Facebook uygulaması', requiredPermissions: ['system:settings'] },
           { href: '/admin/settings', label: 'Global Ayarlar', description: 'Site geneli ayarlar', requiredPermissions: ['system:settings'] },
         ]}

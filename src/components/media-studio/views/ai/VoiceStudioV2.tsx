@@ -3,7 +3,7 @@
 /** Seslendirme Stüdyosu: solda bölümler (telefonda açılır seçim), sağda tek bölüm. Durum ReelsStudioSettings'ten gelir. */
 import type { ReactNode } from 'react'
 import Link from 'next/link'
-import { ChevronRight, MapPin, type LucideIcon } from 'lucide-react'
+import { ChevronRight, type LucideIcon } from 'lucide-react'
 import { CHARACTER_PRESETS } from '@/lib/characters/characterPresets'
 import { LOOK_LABEL } from '@/lib/reels/categoryLook'
 import { REEL_TEMPLATES } from '@/lib/reels/reelTemplates'
@@ -16,7 +16,6 @@ import { Fold } from './bits'
 import { SectionHead } from './voiceBits'
 
 export interface VoiceSection { id: string; label: string; icon: LucideIcon }
-export const CITY_SECTION: VoiceSection = { id: 'iller', label: 'İl ses ve renk', icon: MapPin }
 
 export function VoiceStudioV2({ sections, current, onGo, children }: { sections: readonly VoiceSection[]; current: string; onGo: (id: string) => void; children: ReactNode }) {
   return (
@@ -59,7 +58,7 @@ const COST = { ucretsiz: ['Ücretsiz', 'ok'], kota: ['Ücretsiz kota', 'neutral'
 const TOOLS: Array<{ title: string; what: string; cost: Cost; list?: string[] }> = [
   { title: 'Kategori kartı', what: 'Şablon seçilmezse haberin kategorisine göre hazırlanan görünüm.', cost: 'ucretsiz', list: Object.values(LOOK_LABEL) },
   { title: 'Reels şablonları', what: 'Belirli bir görünüm istediğinizde seçilir.', cost: 'ucretsiz', list: REEL_TEMPLATES.map((t) => `${t.label}: ${t.description}`) },
-  { title: 'Sunucular ve sesler', what: 'Haber sunucusu ve seslendirme sesi.', cost: 'kota' },
+  { title: 'Seslendirme ayarları', what: 'Haber sunucusu ve seslendirme sesi.', cost: 'kota' },
   { title: 'Metinden Video türleri', what: 'Anlatım dilini, başlığı, sesi ve müziği birlikte değiştirir.', cost: 'ucretsiz', list: STORY_STYLES.filter((s) => STYLE_THEME[s].genre).map((s) => `${STYLE_THEME[s].label}: ${STYLE_THEME[s].hint}`) },
   { title: 'Hareket dili', what: 'Fotoğrafların hareketi ve sahne geçişleri.', cost: 'ucretsiz', list: MOTION_PACKS.filter((m) => m !== 'otomatik').map((m) => `${MOTION_INFO[m].label}: ${MOTION_INFO[m].hint}`) },
   { title: 'Bilgi grafikleri', what: 'Sayı, karşılaştırma, akış ve belge sahneleri.', cost: 'ucretsiz', list: GRAPHIC_TYPES.map((t) => `${GRAPHIC_LABEL[t]}: ${GRAPHIC_HINT[t]}`) },

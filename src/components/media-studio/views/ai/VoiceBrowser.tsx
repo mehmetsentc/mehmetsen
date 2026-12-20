@@ -1,6 +1,6 @@
 'use client'
 
-/** Kategori sesleri › bütün sesler (Google + API Merkezi), kalan kotalar, süzme ve kategoriye verme. Durum CategoryVoicesPanel'de. */
+/** Seslendirme ayarları › bütün sesler (Google + API Merkezi), kalan kotalar, süzme ve kategoriye verme. Durum VoiceSettingsV2'de. */
 import { useMemo, useState, type ReactNode } from 'react'
 import { Check, Mic2 } from 'lucide-react'
 import { GENDER_TEXT, TIER_TEXT, voiceLabel, type VoiceInfo } from '@/components/admin/social/reelsApi'

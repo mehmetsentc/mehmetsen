@@ -14,12 +14,14 @@ import { getAdminCategoryGroups } from '@/constants/config'
 import { categoryVoiceChain } from './categoryVoice'
 import { defaultTemplateFor, isReelTemplateId, resolveTemplateId, templateEffect, type ReelTemplateId } from './reelTemplates'
 import { isVideoEffectId } from '@/lib/edit/videoEffects'
+import { isTrackId } from './musicModel'
 import { isStickerId } from '@/lib/edit/stickers'
 
 export type RecipeTemplate = 'auto' | 'kart' | ReelTemplateId
 /** 'template' = şablonun kendi efekti · 'none' = efektsiz · efekt kimliği */
 export type RecipeEffect = 'template' | 'none' | string
-export type RecipeMusic = 'auto' | 'on' | 'off'
+/** 'auto' = sistem kuralı · 'on' / 'off' · müzik deposundaki müziğin kimliği (o müzik çalar) */
+export type RecipeMusic = 'auto' | 'on' | 'off' | (string & {})
 /** 'auto' = çıkartma yok (10 Ara: otomatik çıkartma kapalı) · 'none' = çıkartma yok · çıkartma kimliği */
 export type RecipeSticker = 'auto' | 'none' | string
 
@@ -43,7 +45,7 @@ export interface ResolvedRecipe {
 /** kaldırılan şablon kayıtlıysa yerine geçen döner */
 const templateOf = (v: unknown): RecipeTemplate | null => (v === 'auto' || v === 'kart' ? v : resolveTemplateId(v))
 const isEffect = (v: unknown): v is RecipeEffect => v === 'template' || v === 'none' || isVideoEffectId(v)
-const isMusic = (v: unknown): v is RecipeMusic => v === 'auto' || v === 'on' || v === 'off'
+const isMusic = (v: unknown): v is RecipeMusic => v === 'auto' || v === 'on' || v === 'off' || isTrackId(v)
 const isStickerChoice = (v: unknown): v is RecipeSticker => v === 'auto' || v === 'none' || isStickerId(v)
 
 /** kaydedilen / gönderilen öneriler; geçersiz alanlar atılır, boş kategori tutulmaz */

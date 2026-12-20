@@ -5,10 +5,11 @@ import { useState } from 'react'
 import { ChevronRight, MapPin, Sparkles, X } from 'lucide-react'
 import { voiceLabel } from '@/components/admin/social/reelsApi'
 import { Button, Drawer, EmptyState, ErrorState, Field, IconButton, Panel, Pill, SearchInput, Segmented, Skeleton, Toggle } from '../../ui'
+import { MusicSelect, musicName, type MusicTracks } from './MusicSelect'
 import { ListenButton, SaveBar, SectionHead, type Msg } from './voiceBits'
 
-type City = { presenterName: string | null; voice: string | null; rate: number | null; music: string | null; accent: string | null }
-type Rule = { music: string | null; sameEverywhere: boolean }
+type City = { presenterName: string | null; voice: string | null; rate: number | null; music: string | null; musicTrackId?: string; accent: string | null }
+type Rule = { music: string | null; musicTrackId?: string; sameEverywhere: boolean }
 export interface CityCtl {
   view: {
     provinces: Array<{ slug: string; name: string }>
@@ -34,6 +35,8 @@ export interface CityCtl {
   playing: string | null
   listen: (slug: string, name: string, p: City) => Promise<unknown>
   musicText: Record<string, string>
+  tracks: MusicTracks
+  musicPick: (v: string) => { music: string | null; musicTrackId: string | undefined }
 }
 const HEAD = { title: 'İl ses ve renk', text: 'Haber videosu ilin kendi sesi, rengi ve müziğiyle hazırlanır. Son dakika haberlerinin rengi ve müziği değişmez.' }
 
@@ -47,7 +50,8 @@ export function CityBrandingV2(c: CityCtl) {
   const city = c.view.provinces.find((p) => p.slug === openSlug)
   const cur = city ? c.draft.cities[city.slug] : undefined
   const val: City = cur ?? { presenterName: null, voice: null, rate: null, music: null, accent: null }
-  const music = (m: string) => c.musicText[m] ?? m
+  const music = (m: string) => musicName(c.tracks, m, c.musicText)
+  const builtin = c.view.music.map((m): [string, string] => [m, c.musicText[m] ?? m])
   return (
     <div className="space-y-4">
       <SectionHead {...HEAD}><Button icon={Sparkles} busy={c.busy === 'suggest'} disabled={!!c.busy} onClick={() => void c.suggest()}>Boş illeri doldur</Button></SectionHead>
@@ -61,7 +65,7 @@ export function CityBrandingV2(c: CityCtl) {
           <ul className="grid sm:grid-cols-2 2xl:grid-cols-3">
             {c.shown.map((p) => {
               const x = c.draft.cities[p.slug]
-              const sum = x ? [x.presenterName, x.voice && voiceLabel(x.voice), x.music && music(x.music)].filter(Boolean).join(', ') : ''
+              const sum = x ? [x.presenterName, x.voice && voiceLabel(x.voice), (x.musicTrackId ?? x.music) && music((x.musicTrackId ?? x.music)!)].filter(Boolean).join(', ') : ''
               return (
                 <li key={p.slug} className="min-w-0 border-b border-[rgb(var(--border-subtle))]">
                   <button type="button" onClick={() => setOpen(p.slug)} className="flex min-h-16 w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-[rgb(var(--color-surface))]">
@@ -81,10 +85,7 @@ export function CityBrandingV2(c: CityCtl) {
                 <li key={g.id} className="grid items-center gap-3 px-4 py-3 lg:grid-cols-[minmax(0,1fr)_240px_220px]">
                   <span className="min-w-0"><span className="block text-[14px] font-semibold text-[rgb(var(--color-text))]">{g.label}</span><span className="st-meta block truncate">{g.presenter.name}, {voiceLabel(g.presenter.voice)}</span></span>
                   <Toggle checked={r.sameEverywhere} onChange={(v) => c.setGroup(g.id, { sameEverywhere: v })} label="Her ilde aynı sunucu" />
-                  <select className="st-input" aria-label={`${g.label} müziği`} value={r.music ?? ''} onChange={(e) => c.setGroup(g.id, { music: e.target.value || null })}>
-                    <option value="">İlin müziği</option>
-                    {c.view.music.map((m) => <option key={m} value={m}>{music(m)}</option>)}
-                  </select>
+                  <MusicSelect label={`${g.label} müziği`} tracks={c.tracks} empty="İlin müziği" builtin={builtin} value={r.musicTrackId ?? r.music ?? ''} onChange={(v) => c.setGroup(g.id, c.musicPick(v))} />
                 </li>
               )
             })}
@@ -115,11 +116,8 @@ export function CityBrandingV2(c: CityCtl) {
             </Field>
             <div className="grid grid-cols-2 gap-4">
               <Field label="Hız"><input type="number" className="st-input" step={0.01} min={0.85} max={1.3} placeholder="1,05" value={val.rate ?? ''} onChange={(e) => c.setCity(city.slug, { rate: e.target.value ? Number(e.target.value) : null })} /></Field>
-              <Field label="Müzik">
-                <select className="st-input" value={val.music ?? ''} onChange={(e) => c.setCity(city.slug, { music: e.target.value || null })}>
-                  <option value="">Otomatik</option>
-                  {c.view.music.map((m) => <option key={m} value={m}>{music(m)}</option>)}
-                </select>
+              <Field label="Müzik" htmlFor="il-muzik">
+                <MusicSelect key={city.slug} id="il-muzik" label="Müzik" tracks={c.tracks} empty="Otomatik" builtin={builtin} value={val.musicTrackId ?? val.music ?? ''} onChange={(v) => c.setCity(city.slug, c.musicPick(v))} />
               </Field>
             </div>
           </div>

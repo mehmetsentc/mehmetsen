@@ -6,7 +6,7 @@
  * Stüdyonun sağ paneli artık yalnız o videonun adımlarını gösterir.
  */
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowLeft, AudioLines, BookOpen, LayoutTemplate, Loader2, Mic2, Music2, Sparkles, Users } from 'lucide-react'
+import { ArrowLeft, AudioLines, BookOpen, LayoutTemplate, Loader2, Mic2, Music2, SlidersHorizontal, Sparkles, Users } from 'lucide-react'
 import { auth } from '@/lib/firebase/auth'
 import { cn } from '@/lib/utils'
 import type { VoiceToneOverrides } from '@/lib/reels/voiceTones'
@@ -21,10 +21,8 @@ import { reelsCall, type VoicesResponse } from './reelsApi'
 import { TtsUsageMeters } from './TtsUsageMeters'
 import { VoiceClonePanel } from './VoiceClonePanel'
 import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
-import { PersonasV2 } from '@/components/media-studio/views/ai/PersonasV2'
-import { SectionHead } from '@/components/media-studio/views/ai/voiceBits'
-import { CITY_SECTION, GuideV2, SectionLoading, VoiceStudioV2 } from '@/components/media-studio/views/ai/VoiceStudioV2'
-import { CityBrandingPanel } from './CityBrandingPanel'
+import { VoiceSettingsV2 } from '@/components/media-studio/views/ai/VoiceSettingsV2'
+import { GuideV2, SectionLoading, VoiceStudioV2 } from '@/components/media-studio/views/ai/VoiceStudioV2'
 
 const SECTIONS = [
   { id: 'oneriler', label: 'Kategori önerileri', sub: 'Şablon, efekt, müzik, paylaşım türü', icon: LayoutTemplate },
@@ -35,8 +33,9 @@ const SECTIONS = [
   { id: 'tarzlar', label: 'Seslendirme tarzları', sub: 'Kategoriye göre AI talimatı', icon: Sparkles },
   { id: 'rehber', label: 'Rehber', sub: 'Şablonlar ve kurallar', icon: BookOpen },
 ] as const
-type SectionId = (typeof SECTIONS)[number]['id']
-const V2_SECTIONS = [...SECTIONS.slice(0, 5), CITY_SECTION, ...SECTIONS.slice(5)]
+type SectionId = (typeof SECTIONS)[number]['id'] | 'ayarlar'
+/** V2: ses, müzik, görünüm, paylaşım ve anlatım ayarları tek sayfada; eski bölüm adresleri de bu sayfayı açar. */
+const V2_SECTIONS = [{ id: 'ayarlar', label: 'Seslendirme ayarları', icon: SlidersHorizontal }, ...SECTIONS.filter((s) => s.id === 'muzik' || s.id === 'klon' || s.id === 'rehber')]
 
 export function ReelsStudioSettings() {
   const { active: shell } = useStudioShell()
@@ -45,8 +44,6 @@ export function ReelsStudioSettings() {
   const [pv, setPv] = useState<PersonasView | null>(null)
   const [ready, setReady] = useState(false)
   const [usageKey, setUsageKey] = useState(0)
-  // V2: il ses ve renk ayrı bölüm; yükleme hatası da gösterilir
-  const [city, setCity] = useState(false)
   const [loadErr, setLoadErr] = useState<string | null>(null)
 
   const loadVoices = useCallback(async () => {
@@ -61,7 +58,6 @@ export function ReelsStudioSettings() {
 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get('bolum')
-    if (shell && q === CITY_SECTION.id) setCity(true)
     if (q && SECTIONS.some((s) => s.id === q)) setSection(q as SectionId)
     const unsub = auth.onAuthStateChanged((u) => {
       if (!u) return
@@ -70,40 +66,28 @@ export function ReelsStudioSettings() {
       void loadPersonas()
     })
     return () => unsub()
-  }, [loadVoices, loadPersonas, shell])
+  }, [loadVoices, loadPersonas])
 
-  const go = (id: SectionId | 'iller') => {
-    setCity(id === 'iller')
-    if (id !== 'iller') setSection(id)
+  const go = (id: SectionId) => {
+    setSection(id)
     const url = new URL(window.location.href)
     url.searchParams.set('bolum', id)
     window.history.replaceState(null, '', url.toString())
   }
 
   const loading = <p className="flex items-center gap-2 p-6 text-sm text-[rgb(var(--color-muted))]"><Loader2 className="h-4 w-4 animate-spin" /> Yükleniyor…</p>
-  const current = SECTIONS.find((s) => s.id === section)!
+  const current = SECTIONS.find((s) => s.id === section) ?? SECTIONS[1]
 
   if (shell) {
-    const at = city ? CITY_SECTION.id : section
-    const needs = !voices && (at === 'sesler' || at === 'oneriler' || at === 'sunucular' || at === 'tarzlar')
+    const at = V2_SECTIONS.some((x) => x.id === section) ? section : 'ayarlar'
+    const settings = at === 'ayarlar'
     return (
-      <VoiceStudioV2 sections={V2_SECTIONS} current={at} onGo={(id) => go(id as SectionId | 'iller')}>
-        {!ready || needs ? <SectionLoading error={loadErr} onRetry={() => (setLoadErr(null), void loadVoices(), void loadPersonas())} /> : null}
-        {ready && voices && at === 'sesler' ? (
-          <CategoryVoicesPanel data={voices} onSaved={() => void loadVoices()} onUsageChange={() => setUsageKey((k) => k + 1)} />
-        ) : null}
-        {ready && voices && at === 'oneriler' ? <CategoryRecipesPanel data={voices} onSaved={() => void loadVoices()} /> : null}
+      <VoiceStudioV2 sections={V2_SECTIONS} current={at} onGo={(id) => go(id as SectionId)}>
+        {settings && (!ready || !voices) ? <SectionLoading error={loadErr} onRetry={() => (setLoadErr(null), void loadVoices(), void loadPersonas())} /> : null}
+        {/* başka bölüme geçince kapanmaz: kaydedilmemiş ayar kaybolmaz */}
+        {ready && voices ? <div hidden={!settings}><VoiceSettingsV2 visible={settings} data={voices} personas={pv} onPersonas={setPv} onSaved={() => void loadVoices()} /></div> : null}
         {ready && at === 'muzik' ? <ReelsMusicLibrary /> : null}
-        {ready && voices && at === 'sunucular' ? (
-          <>
-            <SectionHead title="Sunucular ve sesler" text="Videolarda görünen sunucular ve ses seçilmediğinde kullanılacak varsayılan ses." />
-            {pv ? <PersonasV2 view={pv} voices={voices} onSaved={setPv} /> : null}
-            <ReelsVoiceLibrary data={voices} onSaved={() => void loadVoices()} onUsageChange={() => setUsageKey((k) => k + 1)} />
-          </>
-        ) : null}
         {ready && at === 'klon' ? <VoiceClonePanel /> : null}
-        {ready && at === 'iller' ? <CityBrandingPanel /> : null}
-        {ready && voices && at === 'tarzlar' ? <VoiceTonesPanel v2 initial={(voices.settings as { voiceTones?: VoiceToneOverrides }).voiceTones} onSaved={() => void loadVoices()} /> : null}
         {ready && at === 'rehber' ? <GuideV2 /> : null}
       </VoiceStudioV2>
     )

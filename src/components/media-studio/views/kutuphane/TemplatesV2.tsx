@@ -81,7 +81,7 @@ function Detail({ t, play, fonts, onUse }: { t: Tpl; play: boolean; fonts: boole
       {t.kind === 'video' ? null : t.kind === 'kart' ? (
         <>
           <Note className="mt-3">Şablon seçilmeyen haber videolarında haberin kategorisine göre kendiliğinden kullanılır.</Note>
-          <Link href="/admin/media-studio/reels/ayarlar" prefetch={false} className={cn(btn('secondary'), 'mt-4 w-full')}>Kategori önerilerini düzenle</Link>
+          <Link href="/admin/media-studio/reels/ayarlar" prefetch={false} className={cn(btn('secondary'), 'mt-4 w-full')}>Seslendirme ayarlarını aç</Link>
         </>
       ) : (
         <>

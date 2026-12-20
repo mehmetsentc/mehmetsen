@@ -10,11 +10,13 @@ import { Loader2, Play, Save, Sparkles, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
 import { CityBrandingGate, CityBrandingV2 } from '@/components/media-studio/views/ai/CityBrandingV2'
+import { MusicOptions, useMusicTracks } from '@/components/media-studio/views/ai/MusicSelect'
+import { isTrackId } from '@/lib/reels/musicModel'
 import { reelsCall, voiceLabel } from './reelsApi'
 
 type Music = string
-type CityProfile = { presenterName: string | null; voice: string | null; rate: number | null; music: Music | null; accent: string | null }
-type GroupRule = { music: Music | null; sameEverywhere: boolean }
+type CityProfile = { presenterName: string | null; voice: string | null; rate: number | null; music: Music | null; musicTrackId?: string; accent: string | null }
+type GroupRule = { music: Music | null; musicTrackId?: string; sameEverywhere: boolean }
 type Branding = { enabled: boolean; groups: Record<string, GroupRule>; cities: Record<string, CityProfile> }
 type View = {
   branding: Branding
@@ -31,10 +33,13 @@ const MUSIC_TEXT: Record<string, string> = {
   sondakika: 'Son dakika', lofi: 'Lo-fi', none: 'Müziksiz',
 }
 const EMPTY: CityProfile = { presenterName: null, voice: null, rate: null, music: null, accent: null }
+/** Depodaki müzik ile hazır müzik birlikte durmaz. */
+const musicPick = (v: string) => (isTrackId(v) ? { music: null, musicTrackId: v } : { music: v || null, musicTrackId: undefined })
 const input = 'rounded-lg border border-[rgb(var(--color-border))] bg-transparent px-2 py-1 text-sm'
 
 export function CityBrandingPanel() {
   const { active: shell } = useStudioShell()
+  const tracks = useMusicTracks()
   const [view, setView] = useState<View | null>(null)
   const [draft, setDraft] = useState<Branding | null>(null)
   const [q, setQ] = useState('')
@@ -131,7 +136,7 @@ export function CityBrandingPanel() {
   if (shell)
     return (
       <CityBrandingV2
-        {...{ view, draft, setCity, clearCity, setGroup, shown, filled, q, setQ, busy, dirty, msg: dirty && msg && !msg.ok ? msg : dirty ? null : msg, save, suggest, playing, listen, musicText: MUSIC_TEXT }}
+        {...{ view, draft, setCity, clearCity, setGroup, shown, filled, q, setQ, busy, dirty, msg: dirty && msg && !msg.ok ? msg : dirty ? null : msg, save, suggest, playing, listen, musicText: MUSIC_TEXT, tracks, musicPick }}
         setEnabled={(enabled) => setDraft({ ...draft, enabled })}
         reset={() => (setDraft(view.branding), setMsg(null))}
       />
@@ -177,11 +182,9 @@ export function CityBrandingPanel() {
                   <input type="checkbox" checked={rule.sameEverywhere} onChange={(e) => setGroup(g.id, { sameEverywhere: e.target.checked })} />
                   Her ilde aynı sunucu
                 </label>
-                <select value={rule.music ?? ''} onChange={(e) => setGroup(g.id, { music: e.target.value || null })} className={input} aria-label={`${g.label} müziği`}>
+                <select value={rule.musicTrackId ?? rule.music ?? ''} onChange={(e) => setGroup(g.id, musicPick(e.target.value))} className={input} aria-label={`${g.label} müziği`}>
                   <option value="">Müzik: il / otomatik</option>
-                  {view.music.map((m) => (
-                    <option key={m} value={m}>{MUSIC_TEXT[m] ?? m}</option>
-                  ))}
+                  <MusicOptions tracks={tracks} value={rule.musicTrackId} builtin={view.music.map((m) => [m, MUSIC_TEXT[m] ?? m])} />
                 </select>
               </div>
             )
@@ -241,11 +244,9 @@ export function CityBrandingPanel() {
                       <input type="number" step={0.01} min={0.85} max={1.3} value={c.rate ?? ''} onChange={(e) => setCity(p.slug, { rate: e.target.value ? Number(e.target.value) : null })} placeholder="1.05" className={cn(input, 'w-20')} />
                     </td>
                     <td className="py-1.5 pr-2">
-                      <select value={c.music ?? ''} onChange={(e) => setCity(p.slug, { music: e.target.value || null })} className={input} aria-label={`${p.name} müziği`}>
+                      <select value={c.musicTrackId ?? c.music ?? ''} onChange={(e) => setCity(p.slug, musicPick(e.target.value))} className={input} aria-label={`${p.name} müziği`}>
                         <option value="">Otomatik</option>
-                        {view.music.map((m) => (
-                          <option key={m} value={m}>{MUSIC_TEXT[m] ?? m}</option>
-                        ))}
+                        <MusicOptions tracks={tracks} value={c.musicTrackId} builtin={view.music.map((m) => [m, MUSIC_TEXT[m] ?? m])} />
                       </select>
                     </td>
                     <td className="py-1.5 text-right whitespace-nowrap">

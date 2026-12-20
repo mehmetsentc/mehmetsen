@@ -3,7 +3,7 @@ import { isSourceVideo } from './sourceEndCard'
 import { guardPartyTitles } from '@/services/newsroom/partyTitleGuard'
 import { isVideoEffectId, videoEffect } from '@/lib/edit/videoEffects'
 import { fillFromPreset } from './templatePresets'
-import { resolveVoiceTone, toneForNews, structureForNews, type VoiceToneId } from './voiceTones'
+import { VOICE_TONES, resolveVoiceTone, toneForNews, structureForNews, type VoiceToneId } from './voiceTones'
 import { categoryVoiceTuning, fixedCategoryVoice } from './categoryVoice'
 import type { VoiceTuning } from './voiceTuning'
 import { isReelLang, LANG_VOICE, translateReelTexts } from './reelTranslate'
@@ -51,6 +51,7 @@ import { ORIGINAL_OVERLAY_ID, defaultIntroText } from './originalOverlayRules'
 import { extrasKey, parseExtras, type MontageExtras } from './montageExtras'
 import { designFor, plainDesign, type CategoryDesignId } from './categoryDesigns'
 import { defaultTemplateFor, fallbackTemplate, isReelTemplateId, recommendTemplate, resolveTemplateId, reelTemplate, templateHasVoice, templateStickerSlot, type DefaultTemplateChoice, type ReelTemplate, type ReelTemplateId } from './reelTemplates'
+import { isTrackId, settingsTrackFits } from './musicModel'
 import { parseCategoryRecipes, reelStickerFor, resolveCategoryRecipe } from './categoryRecipe'
 import { isValidVoiceName } from './voiceRules'
 import { getReelVoiceSettings } from './voiceSettings'
@@ -343,6 +344,8 @@ export type ReelPlan = {
   intro: ReelIntro
   outro: ReelOutro
   music: ReelMusic
+  /** MÜZİK DEPOSU: ayarlarda (seslendirme tarzı / il) seçilen müzik */
+  musicTrackId?: string
   voice: string
   /** Kategori sesi API Merkezi'nden gelip okuyamazsa kullanılacak Google sesi */
   fallbackVoice?: string
@@ -418,13 +421,16 @@ function newsSourceText(d: Record<string, unknown>): string {
   try { return newsSourceLines(articleBlocksToPlainText(d.bodyBlocks as ArticleBlock[])) } catch { return '' }
 }
 
+const toneIdOf = (src: ReelSource): VoiceToneId =>
+  toneForNews({ categoryId: src.categoryId, title: src.headline, summary: src.summary, breaking: src.breaking, sensitivity: classifySensitivity({ title: src.headline, summary: src.summary, body: src.body }) })
+
 /** The editor's decision for one story (also used by the studio «Önizle» step and the digest). */
 export async function planReel(src: ReelSource, opts: ReelBuildOptions = {}, oneSentence = false): Promise<ReelPlan> {
   const settings = await getReelVoiceSettings()
   const personas = parsePersonas(settings.personas)
   const ruleFirst = personaFor(personas, 'haber', opts.personaId)
   // Seslendirme kartı (kategori / hassasiyet): ses, tonlama, AI yazım talimatı, hız, müzik
-  const toneId = toneForNews({ categoryId: src.categoryId, title: src.headline, summary: src.summary, breaking: src.breaking, sensitivity: classifySensitivity({ title: src.headline, summary: src.summary, body: src.body }) })
+  const toneId = toneIdOf(src)
   const tone = resolveVoiceTone(toneId, settings.voiceTones)
   const presenterChar = await resolvePresenterCharacter(opts.presenterCharacterId, settings.presenterCharacterId)
   const fixedVoice = fixedCategoryVoice(src.categoryId, settings.categoryVoices)
@@ -461,6 +467,10 @@ export async function planReel(src: ReelSource, opts: ReelBuildOptions = {}, one
     : tone.music === 'none'
       ? 'none'
       : branded.music ?? (tone.music !== 'auto' ? tone.music : isReelMusic(settings.music) ? settings.music : 'auto')
+  // MÜZİK DEPOSU (ayarlardan): stüdyo seçimi > il / kategori grubu müziği > seslendirme tarzının müziği.
+  // Vefat ve afette il müziği çalmaz; yalnız o tarz için açıkça seçilen müzik geçerlidir.
+  const cityTrack = VOICE_TONES[toneId].music === 'none' || (tone.music === 'none' && !tone.musicTrackId) ? null : branded.musicTrackId
+  const musicTrackId = isReelMusic(opts.music) && opts.music !== 'auto' ? null : cityTrack ?? tone.musicTrackId ?? null
   return {
     style: dir.style,
     persona,
@@ -471,6 +481,7 @@ export async function planReel(src: ReelSource, opts: ReelBuildOptions = {}, one
     intro,
     outro,
     music,
+    ...(musicTrackId ? { musicTrackId } : {}),
     // SES (3 Ara 2026): stüdyoda bu video için elle seçilen ses > editörün kategoriye atadığı SABİT ses
     // (il sesi, sunucu karakter, Gemini ve kartın sesi onu değiştiremez) > sunucu karakterin sesi >
     // elle seçilen sunucu / il sesi > kartın sesi
@@ -850,18 +861,28 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
   // Hassas ve son dakika güvenlik kuralları öneriden önce gelir; önerilen şablon varsa AI yönetmen çağrılmaz.
   const recipe = autoish && !opts.videoItemId ? resolveCategoryRecipe(src.categoryId, parseCategoryRecipes(settings.categoryRecipes)) : null
   const hardRule = !!(material.sensitive || material.breaking)
+  // MÜZİK DEPOSU (ayarlardan): kategori önerisinde ve seslendirme tarzında seçilen müzik. Silinen ya da kapatılan müzik
+  // seçilmemiş sayılır ve sistem kuralı geçerli olur.
+  const toneTrackId = resolveVoiceTone(toneIdOf(src), settings.voiceTones).musicTrackId
+  const liveTrack = async (id: string | null | undefined) =>
+    id ? (await import('./musicLibrary').then((m) => m.listTracks()).catch(() => [])).find((t) => t.id === id && t.active && t.url)?.id ?? null : null
+  const recipeTrack = recipe && !hardRule && isTrackId(recipe.music) ? await liveTrack(recipe.music) : null
+  const recipeMusic = recipeTrack || recipe?.music === 'on' ? 'on' : recipe?.music === 'off' ? 'off' : 'auto'
   const recipeRule: DefaultTemplateChoice | null =
     recipe && !hardRule && recipe.from.template !== 'sistem' && recipe.template !== 'auto'
       ? {
           template: recipe.template !== 'd_teknoloji' && material.videos + material.photos < 1 ? 'kart' : recipe.template,
-          music: recipe.music === 'auto' ? defaultTemplateFor(material).music : recipe.music,
+          music: recipeMusic === 'auto' ? defaultTemplateFor(material).music : recipeMusic,
           neutralMedia: false,
         }
       : null
   if (recipeRule) jobNote('yonetmen', `Kategori önerisi (${recipe!.from.template}): ${DIRECTOR_TEMPLATE_LABEL[recipeRule.template] ?? recipeRule.template}`)
   const directed = recipeRule ? null : autoish && !opts.videoItemId ? await directorFor(newsId, d, { ...material, headline: src.headline, summary: src.summary, category: src.category, place: src.place }, !!opts.localOut, !!opts.by && !opts.by.startsWith('system:'), !!opts.force) : null
   let rule = recipeRule ?? directed ?? defaultTemplateFor(material)
-  if (recipe && !hardRule && recipe.from.music !== 'sistem' && recipe.music !== 'auto') rule = { ...rule, music: recipe.music }
+  if (recipe && !hardRule && recipe.from.music !== 'sistem' && recipeMusic !== 'auto') rule = { ...rule, music: recipeMusic }
+  // Sistem bu haberi müziksiz bırakıyor ama seslendirme tarzına açıkça bir müzik seçilmişse o müzik çalar
+  // (editörün «Müziksiz» kategori ayarı ve kendi sesi duyulan videolu şablonlar hariç).
+  else if (autoish && rule.music === 'off' && settingsTrackFits(rule.template === 'kart' ? null : reelTemplate(rule.template)) && (await liveTrack(toneTrackId))) rule = { ...rule, music: 'on' }
   if (directed) jobNote('yonetmen', `${directed.source === 'ai' ? 'AI' : 'Kural'}: ${DIRECTOR_TEMPLATE_LABEL[directed.template] ?? directed.template}${directed.music === 'off' ? ', müziksiz' : ''} — ${directed.reason}`)
   else if (!recipeRule) jobNote('yonetmen', 'Şablon editör tarafından seçildi')
   const autoStyle = autoish && !opts.videoItemId && src.mediaAllowed && rule.template !== 'kart' ? rule.template : null
@@ -1025,9 +1046,10 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
   const studioMusic = isReelMusic(opts.music) && opts.music !== 'auto'
   let lib: Awaited<ReturnType<typeof import('./musicLibrary').libraryMusicFor>> = null
   // müzikli seslendirmesiz tarzlar (Altyazılı Haber, Daktilo) da müzik deposunu kullanır
-  if (opts.musicChoice !== 'off' && (withVoice || tpl?.audioMode === 'music_only' || tpl?.textStyle === 'scenes') && !(tpl && tpl.music === 'none' && tpl.textStyle !== 'scenes')) {
+  if (opts.musicChoice !== 'off' && (withVoice || tpl?.audioMode === 'music_only' || tpl?.textStyle === 'scenes') && !(tpl && tpl.music === 'none' && tpl.textStyle !== 'scenes' && !(plan.musicTrackId && settingsTrackFits(tpl)))) {
     const { libraryMusicFor, candidatesFor, listTracks } = await import('./musicLibrary')
-    if (opts.musicTrackId) lib = await libraryMusicFor(lookId, newsId, opts.musicTrackId).catch(() => null)
+    const fromSettings = studioMusic ? null : recipeTrack ?? (await liveTrack(plan.musicTrackId))
+    if (opts.musicTrackId ?? fromSettings) lib = await libraryMusicFor(lookId, newsId, opts.musicTrackId ?? fromSettings).catch(() => null)
     else if (!studioMusic) {
       const specificOnly = plan.music === 'none'
       const ok = !specificOnly || candidatesFor(await listTracks().catch(() => []), lookId).some((t) => t.categories.includes(lookId))

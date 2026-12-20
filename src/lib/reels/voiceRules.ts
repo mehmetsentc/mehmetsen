@@ -1,5 +1,6 @@
 import { parseApiVoice } from './apiVoiceRules'
 import { parseCityBranding, type CityBranding } from './cityBranding'
+import { isTrackId } from './musicModel'
 import { parseVoiceToneOverrides, type VoiceToneOverrides } from './voiceTones'
 import { parseVoiceTuningMap, type VoiceTuning } from './voiceTuning'
 /**
@@ -115,7 +116,7 @@ function parseRecipesLoose(raw: unknown): Record<string, { template?: string; ef
     const rec = {
       ...(ok(o.template) ? { template: o.template as string } : {}),
       ...(ok(o.effect) ? { effect: o.effect as string } : {}),
-      ...(o.music === 'auto' || o.music === 'on' || o.music === 'off' ? { music: o.music } : {}),
+      ...(o.music === 'auto' || o.music === 'on' || o.music === 'off' || isTrackId(o.music) ? { music: o.music } : {}),
       ...(ok(o.sticker) ? { sticker: o.sticker as string } : {}),
     }
     if (Object.keys(rec).length) out[k] = rec

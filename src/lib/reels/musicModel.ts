@@ -62,6 +62,12 @@ export function candidatesFor(tracks: LibraryTrack[], look: CategoryLookId): Lib
   return live.filter((t) => t.categories.includes('tum'))
 }
 
+/**
+ * Ayarlarda seçilen depo müziği bu şablonda kendiliğinden çalar mı? Haberin kendi sesinin duyulduğu ve
+ * müziksiz kurgulanan şablonlarda çalmaz; kategori kartı (null) ve kategori tasarımlarında çalar.
+ */
+export const settingsTrackFits = (t: { music: string; textStyle: string } | null): boolean => !t || t.music !== 'none' || t.textStyle === 'tasarim'
+
 /** Aynı haber hep aynı müziği alır (yeniden üretimde değişmez); haberler arasında sırayla dağılır. */
 export function pickTrack(tracks: LibraryTrack[], look: CategoryLookId, seed: string): LibraryTrack | null {
   const c = candidatesFor(tracks, look).sort((a, b) => a.createdAt - b.createdAt)

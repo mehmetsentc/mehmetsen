@@ -8,25 +8,29 @@ import { useState } from 'react'
 import { Loader2, RotateCcw, Save } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { VOICE_TONES, VOICE_TONE_IDS, type VoiceToneId, type VoiceToneOverrides } from '@/lib/reels/voiceTones'
-import { TonesV2 } from '@/components/media-studio/views/ai/TonesV2'
-import { reelsCall, voiceLabel as kitVoiceLabel } from './reelsApi'
+import { MusicOptions, musicName, useMusicTracks } from '@/components/media-studio/views/ai/MusicSelect'
+import { isTrackId } from '@/lib/reels/musicModel'
+import { reelsCall } from './reelsApi'
 
 /** Aynı fiyat katmanı (Standard = WaveNet, 4 $/1M karakter, ayda 4M ücretsiz) — ek maliyet yok. A, C, D kadın · B, E erkek */
-const VOICE_CHOICES = (['A', 'B', 'C', 'D', 'E'] as const).flatMap((l) => [`tr-TR-Wavenet-${l}`, `tr-TR-Standard-${l}`])
+export const VOICE_CHOICES = (['A', 'B', 'C', 'D', 'E'] as const).flatMap((l) => [`tr-TR-Wavenet-${l}`, `tr-TR-Standard-${l}`])
 const voiceLabel = (v: string) => v.replace('tr-TR-', '').replace('-', ' ') + (/[BE]$/.test(v) ? ' · erkek' : ' · kadın')
 
-const MUSIC_LABEL: Record<string, string> = { auto: 'Otomatik', none: 'Müzik yok', sakin: 'Sakin', modern: 'Modern', akustik: 'Akustik', kurumsal: 'Kurumsal', enerjik: 'Enerjik', sondakika: 'Son dakika', lofi: 'Lo-fi' }
+export const MUSIC_LABEL: Record<string, string> = { auto: 'Otomatik', none: 'Müzik yok', sakin: 'Sakin', modern: 'Modern', akustik: 'Akustik', kurumsal: 'Kurumsal', enerjik: 'Enerjik', sondakika: 'Son dakika', lofi: 'Lo-fi' }
 
-/** v2: Media Studio V2'nin Seslendirme Stüdyosu açar; diğer yerlerde eski görünüm kalır. */
-export function VoiceTonesPanel({ initial, onSaved, v2 = false }: { initial?: VoiceToneOverrides; onSaved?: () => void; v2?: boolean }) {
+/** Seçim depodaki bir müzikse kimliği, değilse hazır müziğin adı yazılır; ikisi birlikte durmaz. */
+export const tonePick = (v: string) => (isTrackId(v) ? { music: undefined, musicTrackId: v } : { music: v, musicTrackId: undefined })
+
+export function VoiceTonesPanel({ initial, onSaved }: { initial?: VoiceToneOverrides; onSaved?: () => void }) {
+  const tracks = useMusicTracks()
   const [draft, setDraft] = useState<VoiceToneOverrides>(initial ?? {})
   const [openId, setOpenId] = useState<VoiceToneId | null>(null)
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial ?? {})
 
-  const set = (id: VoiceToneId, patch: Partial<{ prompt: string; script: string; voice: string; rateFactor: number; music: string }>) =>
-    setDraft((d) => ({ ...d, [id]: { ...(d[id] ?? {}), ...patch } as VoiceToneOverrides[VoiceToneId] }))
+  const set = (id: VoiceToneId, patch: Partial<{ prompt: string; script: string; voice: string; rateFactor: number; music: string; musicTrackId: string }>) =>
+    setDraft((d) => ({ ...d, [id]: Object.fromEntries(Object.entries({ ...(d[id] ?? {}), ...patch }).filter(([, v]) => v !== undefined)) as VoiceToneOverrides[VoiceToneId] }))
   const reset = (id: VoiceToneId) =>
     setDraft((d) => {
       const n = { ...d }
@@ -42,16 +46,6 @@ export function VoiceTonesPanel({ initial, onSaved, v2 = false }: { initial?: Vo
     setMsg(r.ok ? { ok: true, text: 'Kaydedildi' } : { ok: false, text: r.error })
     if (r.ok) onSaved?.()
   }
-
-  if (v2)
-    return (
-      <TonesV2
-        {...{ draft, dirty, saving, msg, save, voices: VOICE_CHOICES, voiceName: (v) => `${kitVoiceLabel(v)}, ${/[BE]$/.test(v) ? 'erkek' : 'kadın'}`, music: MUSIC_LABEL }}
-        set={(id, p) => (set(id, p), setMsg(null))}
-        reset={(id) => (reset(id), setMsg(null))}
-        discard={() => (setDraft(initial ?? {}), setMsg(null))}
-      />
-    )
 
   return (
     <div className="space-y-2 rounded-xl border border-[rgb(var(--color-border))] p-3">
@@ -78,7 +72,7 @@ export function VoiceTonesPanel({ initial, onSaved, v2 = false }: { initial?: Vo
             <div key={id} className={cn('rounded-lg border border-[rgb(var(--color-border))]', open && 'sm:col-span-2')}>
               <button type="button" onClick={() => setOpenId(open ? null : id)} className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs">
                 <b>{base.label}</b>
-                <span className="text-[rgb(var(--color-muted))]">· {voiceLabel(o.voice ?? base.voice)} · {MUSIC_LABEL[o.music ?? base.music]} · hız ×{(o.rateFactor ?? base.rateFactor).toFixed(2)}</span>
+                <span className="text-[rgb(var(--color-muted))]">· {voiceLabel(o.voice ?? base.voice)} · {musicName(tracks, o.musicTrackId ?? o.music ?? base.music, MUSIC_LABEL)} · hız ×{(o.rateFactor ?? base.rateFactor).toFixed(2)}</span>
                 {changed && <span className="ml-auto rounded bg-amber-100 px-1.5 text-[10px] font-bold text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">düzenlendi</span>}
               </button>
               {open && (
@@ -116,10 +110,8 @@ export function VoiceTonesPanel({ initial, onSaved, v2 = false }: { initial?: Vo
                     </label>
                     <label className="flex items-center gap-1">
                       Müzik
-                      <select value={o.music ?? base.music} onChange={(e) => set(id, { music: e.target.value })} className="rounded-md border border-[rgb(var(--color-border))] bg-transparent px-1.5 py-0.5">
-                        {Object.entries(MUSIC_LABEL).map(([k, v]) => (
-                          <option key={k} value={k}>{v}</option>
-                        ))}
+                      <select value={o.musicTrackId ?? o.music ?? base.music} onChange={(e) => set(id, tonePick(e.target.value))} className="rounded-md border border-[rgb(var(--color-border))] bg-transparent px-1.5 py-0.5">
+                        <MusicOptions tracks={tracks} value={o.musicTrackId} builtin={Object.entries(MUSIC_LABEL)} />
                       </select>
                     </label>
                     {changed && (

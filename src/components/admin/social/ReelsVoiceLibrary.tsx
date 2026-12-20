@@ -9,8 +9,6 @@ import { useMemo, useState } from 'react'
 import { Check, Loader2, Play, Save } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { RATE_PRESETS } from '@/lib/reels/voiceRules'
-import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
-import { VoiceLibraryV2 } from '@/components/media-studio/views/ai/VoiceLibraryV2'
 import { GENDER_TEXT, reelsCall, TIER_TEXT, voiceLabel, type VoiceSettings, type VoicesResponse } from './reelsApi'
 
 export function ReelsVoiceLibrary({
@@ -22,7 +20,6 @@ export function ReelsVoiceLibrary({
   onSaved: (s: VoiceSettings) => void
   onUsageChange: () => void
 }) {
-  const { active: shell } = useStudioShell()
   const [draft, setDraft] = useState<VoiceSettings>(data.settings)
   const [tier, setTier] = useState<string>('all')
   const [sample, setSample] = useState('')
@@ -76,8 +73,6 @@ export function ReelsVoiceLibrary({
       setMsg({ ok: true, text: 'Ses ayarları kaydedildi' })
     } else setMsg({ ok: false, text: r.error })
   }
-
-  if (shell) return <VoiceLibraryV2 {...{ draft, setDraft: (d) => (setDraft(d), setMsg(null)), saved: data.settings, voices: data.voices, offline: data.catalogSource === 'static', current, rate, sample, setSample, playing, saving, dirty, msg, listen, save }} />
 
   return (
     <section className="space-y-3 rounded-xl border border-[rgb(var(--color-border))] p-4 text-sm" data-reels-voices>

@@ -14,6 +14,7 @@
  */
 import type { ReelPersona } from './personas'
 import type { ReelMusic, ReelStyle } from './reelOptions'
+import { isTrackId } from './musicModel'
 
 export type CityProfile = {
   /** Ekranda ve kartta görünen sunucu adı. */
@@ -21,6 +22,8 @@ export type CityProfile = {
   voice: string | null
   rate: number | null
   music: ReelMusic | null
+  /** Müzik deposundan seçilen müzik (`music`in önüne geçer). */
+  musicTrackId?: string
   /** Vurgu rengi (#rrggbb). */
   accent: string | null
 }
@@ -28,6 +31,8 @@ export type CityProfile = {
 export type GroupRule = {
   /** Bu gruptaki haberlerin müziği (boş = il müziği ya da otomatik). */
   music: ReelMusic | null
+  /** Müzik deposundan seçilen müzik (`music`in önüne geçer). */
+  musicTrackId?: string
   /** true → bu grubun sunucusu her ilde aynı (il sesi kullanılmaz). */
   sameEverywhere: boolean
 }
@@ -105,9 +110,10 @@ export function parseCityProfile(raw: unknown): CityProfile | null {
     voice: typeof r.voice === 'string' && r.voice.length <= 64 && VOICE_RE.test(r.voice) ? r.voice : null,
     rate: rate(r.rate),
     music: music(r.music),
+    ...(isTrackId(r.musicTrackId) ? { musicTrackId: r.musicTrackId } : {}),
     accent: typeof r.accent === 'string' && COLOR_RE.test(r.accent) ? r.accent.toLowerCase() : null,
   }
-  return p.presenterName || p.voice || p.rate != null || p.music || p.accent ? p : null
+  return p.presenterName || p.voice || p.rate != null || p.music || p.musicTrackId || p.accent ? p : null
 }
 
 export function parseCityBranding(raw: unknown): CityBranding {
@@ -120,6 +126,7 @@ export function parseCityBranding(raw: unknown): CityBranding {
       const o = x as Record<string, unknown>
       groups[g.id] = {
         music: music(o.music),
+        ...(isTrackId(o.musicTrackId) ? { musicTrackId: o.musicTrackId } : {}),
         sameEverywhere: typeof o.sameEverywhere === 'boolean' ? o.sameEverywhere : DEFAULT_GROUPS[g.id].sameEverywhere,
       }
     }
@@ -138,6 +145,8 @@ export type BrandingDecision = {
   persona: ReelPersona
   /** Müzik önerisi; null = mevcut kural (stüdyo varsayılanı / otomatik). */
   music: ReelMusic | null
+  /** Müzik deposundan seçilen müzik; null = seçilmedi. */
+  musicTrackId: string | null
   /** Vurgu rengi; null = stil rengi (son dakikada her zaman kırmızı). */
   accent: string | null
   /** Neyin uygulandığı (önizleme ve log için). */
@@ -159,6 +168,7 @@ export function resolveCityBranding(input: {
   const none: BrandingDecision = {
     persona: input.persona,
     music: null,
+    musicTrackId: null,
     accent: null,
     source: { voice: 'style', music: 'default', accent: 'default' },
   }
@@ -187,19 +197,22 @@ export function resolveCityBranding(input: {
   }
 
   let m: ReelMusic | null = null
+  let track: string | null = null
   let musicSource: BrandingDecision['source']['music'] = 'default'
   if (!input.breaking) {
-    if (group.music) {
+    if (group.music || group.musicTrackId) {
       m = group.music
+      track = group.musicTrackId ?? null
       musicSource = 'group'
-    } else if (city?.music) {
+    } else if (city?.music || city?.musicTrackId) {
       m = city.music
+      track = city.musicTrackId ?? null
       musicSource = 'city'
     }
   }
 
   const accent = !input.breaking && city?.accent ? city.accent : null
-  return { persona, music: m, accent, source: { voice: voiceSource, music: musicSource, accent: accent ? 'city' : 'default' } }
+  return { persona, music: m, musicTrackId: track, accent, source: { voice: voiceSource, music: musicSource, accent: accent ? 'city' : 'default' } }
 }
 
 /** Haber belgesinden il anahtarı: citySlug, yoksa il adından. */
@@ -270,6 +283,7 @@ export function suggestCityProfiles(
         voice,
         rate: existing?.rate ?? RATES[idx % RATES.length]!,
         music: existing?.music ?? null,
+        ...(existing?.musicTrackId ? { musicTrackId: existing.musicTrackId } : {}),
         accent,
       }
     }
