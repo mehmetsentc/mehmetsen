@@ -16,7 +16,7 @@ import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createCanvas, loadImage, type Canvas, type Image, type SKRSContext2D } from '@napi-rs/canvas'
-import { REEL_FPS, REEL_H, REEL_W, VOICE_LEAD_IN_S, wrapLines, type ReelTimeline } from './timeline'
+import { REEL_FPS, REEL_H, REEL_W, wrapLines, type ReelTimeline } from './timeline'
 import { buildFxTrack, readWav, silentWav, templateAudioGraph, wavSeconds, writeWav } from './audio'
 import { readingSeconds, type ReelAudioMode, type ReelTextStyle } from './reelTemplates'
 import {
@@ -646,7 +646,7 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
     }
     const voiceSec = mode === 'voice_then_video' || mode === 'video_then_voice' ? wavSeconds(input.voiceWav!) : 0
     if (mode === 'video_then_voice') introLen = Math.max(2, Math.min(introLen, MAX_REEL_S - endS - 0.9 - voiceSec))
-    const voiceStart = mode === 'video_then_voice' ? introLen + 0.2 : VOICE_LEAD_IN_S
+    const voiceStart = mode === 'video_then_voice' ? introLen + 0.2 : 0.45
     const voiceEnd = voiceStart + voiceSec
     // the story's own video sound
     let videoAudio = mode === 'video_then_voice' || mode === 'video_only'

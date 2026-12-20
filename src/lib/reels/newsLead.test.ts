@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { ensureNewsLead, leadPresentsNews, placeNames, scriptFlaws } from './director'
-import { VOICE_LEAD_IN_S } from './timeline'
 
 // GİRİŞ SERT KURAL (18 Ara 2026, canlı Gazipaşa videosu): ilk cümle haberi sunar — nerede, kim, ne oldu
 const g = {
@@ -38,8 +37,5 @@ describe('haber girişi', () => {
   })
   it('yazara düzeltme olarak da söylenir', () => {
     expect(scriptFlaws('Özge Çelik 37 darbe aldığını söyledi. Sanık reddetti.', placeNames(g.place, g.title))).toContain('noplace:Özge Çelik 37 darbe aldığını söyledi.')
-  })
-  it('spiker videonun ilk anında konuşmaz: başlık ve müzikle açılış', () => {
-    expect(VOICE_LEAD_IN_S).toBeGreaterThanOrEqual(1.2)
   })
 })

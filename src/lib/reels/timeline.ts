@@ -10,11 +10,6 @@ export const REEL_H = 1920
 export const REEL_FPS = 30
 /** Brand sting plays before the voice starts. */
 export const INTRO_S = 1.05
-/**
- * AÇILIŞ (18 Ara 2026 kullanıcı kararı): «video açılır açılmaz konuşmaya başlıyor». Spiker konuşmadan önce
- * başlık ekranda, müzik çalarken kısa bir giriş olur; ses bu süreden sonra başlar.
- */
-export const VOICE_LEAD_IN_S = 1.5
 /** Breath after the voice before the end card. */
 export const TAIL_S = 0.45
 export const END_CARD_S = 2.1
