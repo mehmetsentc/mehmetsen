@@ -47,7 +47,8 @@ import { customChunking, drawCustomStyle } from './customStyle'
 import { drawBrandWatermark } from './montageLayouts'
 import { customPhotoBox } from './customTemplate'
 import { drawMovingCover, drawWeather, photoMove, weatherFor } from './photoMotion'
-import { movingPhotoRect, photoRect } from './photoShape'
+import { FILL_BOTTOM, drawFill } from './photoFill'
+import { drawTransition, transitionFor, transitionLen } from './photoTransitions'
 import { designFor } from './categoryDesigns'
 import { createCategoryDesign, designBrand } from './categoryDesignDraw'
 import { kalipFacts } from './kalipFacts'
@@ -258,7 +259,7 @@ function kicker(ctx: SKRSContext2D, left: string, right: string, rightColor: str
  * REELS-9 photo: an upright photo fills the frame; a landscape photo is shown whole
  * (full width, gentle zoom) over a blurred, darkened copy of itself — never cropped to a strip.
  */
-type Slide = { img: Image; blur: Canvas | null; focus: { x: number; y: number }; /** hareketin başladığı durak */ seed?: number }
+type Slide = { img: Image; blur: Canvas | null; focus: { x: number; y: number }; /** hareketin başladığı durak */ seed?: number; /** ekranda kalacağı süre (sn) */ dur?: number }
 /**
  * GÖRSEL KUTUSU (Aralık 2026, kullanıcı geri bildirimi «resim küçük kalıyor, yazılar resmi kapatıyor»):
  * yatay fotoğraf / video üstteki N logosunun altından başlar ve yazı bloğunun hemen üstünde biter;
@@ -296,19 +297,11 @@ function drawBoxed(ctx: SKRSContext2D, s: Slide, t: number, b: { x: number; y: n
 /** `t`: slaytın ekrana gelişinden beri geçen süre (sn); hareket photoMotion.ts'te. */
 function drawSlide(ctx: SKRSContext2D, s: Slide, t: number): void {
   if (kArea) {
-    // ORANA GÖRE YERLEŞİM (18 Ara 2026, kullanıcı kararı): haberin görseli kırpılmaz, tamamı görünür.
-    // 9:16 tam ekran; 3:4 boyca, kare / 4:3 / 16:9 tam genişlikte yazının üstündeki alana oturur (photoShape.ts).
-    const pr = photoRect(s.img.width, s.img.height, REEL_W, REEL_H)
-    const g = ctx.createLinearGradient(0, 0, 0, REEL_H)
-    g.addColorStop(0, kArea.bg2 ?? kArea.bg ?? '#071630')
-    g.addColorStop(1, kArea.bg ?? '#071630')
-    ctx.fillStyle = g
+    // ALANI DOLDURUR (20 Ara 2026, kullanıcı kararı): görsel üstten dolguya kadar tam kaplar, boşluk kalmaz;
+    // tamamı görünsün diye kamera bir uçtan öbürüne süzülür, büyür ve belirerek gelir (photoFill.ts)
+    ctx.fillStyle = kArea.bg ?? '#071630'
     ctx.fillRect(0, 0, REEL_W, REEL_H)
-    // HAREKET (18 Ara 2026, kullanıcı: «canlı video hissi kaybolmuş», «tam resim görünecek şekilde animasyonlu»):
-    // görselin tamamı her an görünür; kutusu içinde hiç durmadan büyüyüp küçülür ve kayar (photoShape.ts)
-    const mr = movingPhotoRect(pr, photoMove(s.seed ?? 0, t))
-    ctx.imageSmoothingQuality = 'high'
-    ctx.drawImage(s.img, mr.x, mr.y, mr.w, mr.h)
+    drawFill(ctx, s.img, s.focus, REEL_W, Math.min(kArea.h, FILL_BOTTOM), { seed: s.seed ?? 0, dur: s.dur ?? 6 }, t)
     return
   }
   if (!s.blur && customBox) {
@@ -871,7 +864,8 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
     const vid = input.media.kind === 'video' ? videoFrames(ffmpeg, input.media.path, frames, REEL_W, REEL_H, fit) : null
     const slideTr: SlideTransition = xs ? (xs === 'skor' ? 'punch' : xs === 'kutulu' || xs === 'bant' || xs === 'rota' ? 'push' : xs === 'spor_flas' ? 'punch' : 'fade') : slideTransitionOf(ns)
     const styled = !!(ns || xs || cs || dsg)
-    const trS = styled ? transitionSeconds(slideTr) : SLIDE_FADE_S
+    const dsgId = dsg ? input.design ?? designFor({ categoryId: input.category, headline: input.headline, summary: input.summary, breaking: input.breaking, sensitive: input.sensitive }) : null
+    const trS = styled && !dsg ? transitionSeconds(slideTr) : SLIDE_FADE_S
     // ASAYİŞ TASARIMLARI: haber metninden bilgiler + spiker kartı (konuşurken halka / ses çubukları)
     const kulturX = !!xs && isKulturStyle(xs)
     const dunyaX = !!xs && isDunyaStyle(xs)
@@ -913,6 +907,17 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
       if (haveVid) ctx.drawImage(vidCanvas, 0, 0)
       else if (slides.length) {
         const idx = Math.min(nSlides - 1, Math.floor(Math.min(t, endStart - 0.001) / slideLen))
+        if (dsg) {
+          const trIn = (n: number) => (n > 0 ? transitionLen(transitionFor(dsgId, n - 1, input.sensitive), slideLen) : 0)
+          const paint = (n: number) => (c: SKRSContext2D) => {
+            const from = n * slideLen - trIn(n)
+            drawSlide(c, { ...slides[n]!, dur: slideLen + trIn(n) }, Math.max(0, t - from))
+          }
+          const nx = trIn(idx + 1)
+          const k = idx + 1 < nSlides ? span(t, (idx + 1) * slideLen - nx, (idx + 1) * slideLen) : 0
+          if (k > 0) drawTransition(ctx, transitionFor(dsgId, idx, input.sensitive), k, REEL_W, kArea?.h ?? REEL_H, paint(idx), paint(idx + 1))
+          else paint(idx)(ctx)
+        } else {
         // sonraki fotoğraf geçiş başlarken hareket etmeye başlar; geçiş bitince sıçrama olmaz
         const since = t - Math.max(0, idx * slideLen - trS)
         const next = Math.max(0, t - ((idx + 1) * slideLen - trS))
@@ -950,6 +955,7 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
             drawSlide(ctx, slides[idx + 1]!, next)
             ctx.restore()
           }
+        }
         }
         if (weather) drawWeather(ctx, weather, t, REEL_W, kArea?.h ?? REEL_H)
       }

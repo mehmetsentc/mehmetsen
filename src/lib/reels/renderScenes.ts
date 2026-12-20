@@ -24,7 +24,8 @@ import {
 import { focusOf } from './renderCategory'
 import { LOWER_BG, LOWER_FADE, MEDIA_H } from './newsStyles9'
 import { drawMovingCover, drawWeather, photoMove, weatherFor } from './photoMotion'
-import { movingPhotoRect, photoRect } from './photoShape'
+import { FILL_BOTTOM, drawFill } from './photoFill'
+import { drawTransition, transitionFor, transitionLen } from './photoTransitions'
 import { designFor } from './categoryDesigns'
 import { createCategoryDesign, designBrand } from './categoryDesignDraw'
 import { kalipFacts } from './kalipFacts'
@@ -343,8 +344,9 @@ export async function renderScenes(
     // ekranın 2/3'ü (yazının üstünde biter), yatayda ortaya yakın. Arkada aynı görselin bulanık hâli.
     // 12 Ara (kullanıcı kararı): görsel/video her zaman üstteki 2/3'ü doldurur (gerekirse kırpılır); bulanık alan yok
     // KATEGORİ TASARIMI (17 Ara 2026): montajsız sahne videoları haberin kategorisinin tasarımıyla çizilir
+    const dsgId = input.design ?? designFor({ categoryId: input.category, headline: input.headline, summary: input.summary, breaking: input.breaking, sensitive: input.sensitive })
     const dsg = input.montaj || input.sceneLook === 'konum' ? null : createCategoryDesign(
-      input.design ?? designFor({ categoryId: input.category, headline: input.headline, summary: input.summary, breaking: input.breaking, sensitive: input.sensitive }),
+      dsgId,
       { headline: input.headline, summary: input.summary, category: input.category, breaking: !!input.breaking, place: input.place, facts: kalipFacts({ headline: input.headline, body: input.captions?.trim() || input.summary || '', place: input.place }), source: input.sourceText, dateLabel: input.dateLabel },
       designBrand(input.signature),
     )
@@ -529,6 +531,39 @@ export async function renderScenes(
       })
       ctx.restore()
     }
+    // MONTAJSIZ FOTOĞRAF (20 Ara 2026): art arda aynı görseli kullanan sahneler tek çekim sayılır, hareket baştan başlamaz
+    const shotOf = (si: number) => {
+      let a = si, b = si
+      while (a > 0 && scenes[a - 1]!.media === scenes[si]!.media) a--
+      while (b + 1 < scenes.length && scenes[b + 1]!.media === scenes[si]!.media) b++
+      const start = scenes[a]!.start
+      return { first: a, start, dur: Math.max(0.5, scenes[b]!.start + scenes[b]!.dur - start) }
+    }
+    const drawPhotoShot = (c: SKRSContext2D, si: number, t: number) => {
+      const im = images.get(scenes[si]!.media)
+      if (!im) return
+      const shot = shotOf(si)
+      c.fillStyle = dsg?.bg ?? LOWER_BG
+      c.fillRect(0, 0, REEL_W, REEL_H)
+      // görsel üstten dolguya kadar alanı doldurur; süzülür, büyür, belirir (photoFill.ts)
+      drawFill(c, im.img, im.focus, REEL_W, dsg ? Math.min(dsg.mediaH, FILL_BOTTOM) : MEDIA_H, { seed: shot.first, dur: shot.dur }, Math.max(0, t - shot.start))
+    }
+    /** önceki çekim videoysa son karesi (geçişte kullanılır) */
+    let lastVid: Canvas | null = null
+    let vidLayer: Canvas | null = null
+    /** Sahne başındaki geçiş; geçiş yoksa yalnız yeni görüntüyü çizer. */
+    const withTransition = (si: number, t: number, to: (c: SKRSContext2D) => void) => {
+      const shot = shotOf(si)
+      const prev = shot.first - 1
+      const c = ctx as unknown as SKRSContext2D
+      if (prev < 0) return to(c)
+      const n = scenes.slice(1, shot.first + 1).filter((s, i) => s.media !== scenes[i]!.media).length - 1
+      const kind = transitionFor(dsg ? dsgId : null, Math.max(0, n), input.sensitive)
+      const k = span(t, shot.start, shot.start + transitionLen(kind, shot.dur))
+      const photo = images.has(scenes[prev]!.media)
+      if (k >= 1 || (!photo && !lastVid)) return to(c)
+      drawTransition(c, kind, k, REEL_W, dsg?.mediaH ?? MEDIA_H, (x) => (photo ? drawPhotoShot(x, prev, t) : x.drawImage(lastVid!, 0, 0)), to)
+    }
     let cur = -1
     let frameGen: AsyncGenerator<Uint8Array> | null = null
     let haveVid = false
@@ -539,6 +574,10 @@ export async function renderScenes(
       const sc = scenes[si]!
       const local = Math.max(0, Math.min(1, (t - sc.start) / sc.dur))
       if (si !== cur) {
+        if (!montaj && frameGen && haveVid && cur >= 0 && scenes[cur]!.media !== sc.media) {
+          lastVid ??= createCanvas(REEL_W, REEL_H)
+          lastVid.getContext('2d').putImageData(vidData, 0, 0)
+        }
         cur = si
         await frameGen?.return(undefined)
         frameGen = null
@@ -567,6 +606,10 @@ export async function renderScenes(
           if (haveVid && zoomCanvas && close > 1.001) {
             zoomCanvas.getContext('2d').putImageData(vidData, 0, 0)
             drawCover(ctx as SKRSContext2D, zoomCanvas, 0, 0, REEL_W, REEL_H, close, 0.5, 0.35)
+          } else if (haveVid && !montaj && si > 0 && t < shotOf(si).start + 1) {
+            vidLayer ??= createCanvas(REEL_W, REEL_H)
+            vidLayer.getContext('2d').putImageData(vidData, 0, 0)
+            withTransition(si, t, (c) => c.drawImage(vidLayer!, 0, 0))
           } else if (haveVid) ctx.putImageData(vidData, 0, -Math.round(SPLIT_Y * (1 - enter)))
         } else {
           const im = images.get(sc.media)
@@ -597,18 +640,7 @@ export async function renderScenes(
                 ctx.drawImage(im.blur, 0, 0)
                 drawCover(ctx as SKRSContext2D, im.img, 0, FLU_BOTTOM - ih, REEL_W, ih, 1 + 0.04 * local)
               } else if (!montaj) {
-                // ORANA GÖRE YERLEŞİM (18 Ara 2026, kullanıcı kararı): haberin görseli kırpılmaz, tamamı görünür.
-                // 9:16 tam ekran; 3:4 boyca, kare/4:3/16:9 tam genişlikte yazının üstündeki alana oturur (photoShape.ts).
-                const pr = photoRect(im.img.width, im.img.height, REEL_W, REEL_H)
-                const g = ctx.createLinearGradient(0, 0, 0, REEL_H)
-                g.addColorStop(0, dsg?.bg2 ?? dsg?.bg ?? LOWER_BG)
-                g.addColorStop(1, dsg?.bg ?? LOWER_BG)
-                ctx.fillStyle = g
-                ctx.fillRect(0, 0, REEL_W, REEL_H)
-                // HAREKET (18 Ara 2026): görselin tamamı her an görünür; kutusu içinde büyüyüp küçülür ve kayar (photoShape.ts)
-                const mr = movingPhotoRect(pr, photoMove(photoEffects.get(sc.media) ?? 0, t - sc.start))
-                ctx.imageSmoothingQuality = 'high'
-                ctx.drawImage(im.img as Image, mr.x, mr.y, mr.w, mr.h)
+                withTransition(si, t, (c) => drawPhotoShot(c, si, t))
               } else {
                 // büyük kutuyu doldurur, odak noktası korunur; hareket photoMotion.ts'te
                 const fy = dsg?.faceTop && im.img.height > im.img.width ? Math.min(im.focus.y, 0.28) : im.focus.y
