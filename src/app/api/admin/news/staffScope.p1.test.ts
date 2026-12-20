@@ -239,6 +239,29 @@ describe('Phase 1 — admin news routes enforce scope server-side', () => {
     expect(snapshot()).toBe(before)
   })
 
+  it('TASLAK: onaydan önce seçilen il taslağa yazılır (yalnız «kaydedildi» denmez)', async () => {
+    colMap('newsDrafts').set('d-nogeo', { title: 'Bursa davası', categoryId: 'yerel-asayis', draftStatus: 'pending_review' })
+    expect((await put('d-nogeo', 't-super', { citySlug: 'bursa', city: 'Bursa', country: 'Türkiye', countrySlug: '' })).status).toBe(200)
+    expect(colMap('newsDrafts').get('d-nogeo')).toMatchObject({ citySlug: 'bursa', city: 'Bursa', location: { city: 'Bursa' } })
+    // Konum alanı gönderilmeyen kayıt ili silmez
+    expect((await put('d-nogeo', 't-super', { title: 'Yeni başlık' })).status).toBe(200)
+    expect(colMap('newsDrafts').get('d-nogeo')).toMatchObject({ title: 'Yeni başlık', citySlug: 'bursa' })
+  })
+
+  it('TASLAK: il seçip aynı kayıtta yayına alınca il taslakta, yeni haber kimliği yanıtta', async () => {
+    colMap('newsDrafts').set('d-pub', { title: 'Bursa davası', categoryId: 'yerel-asayis' })
+    const r = await put('d-pub', 't-super', { status: 'published', citySlug: 'bursa', city: 'Bursa' })
+    expect(r.status).toBe(200)
+    expect(await r.json()).toMatchObject({ newsId: 'approved_1' })
+    expect(colMap('newsDrafts').get('d-pub')).toMatchObject({ citySlug: 'bursa' })
+  })
+
+  it('TASLAK: kapsamlı editör taslağı kendi ilinin dışına taşıyamaz', async () => {
+    const before = snapshot()
+    expect((await put('d-cnk-spor', 't-sports', { citySlug: 'antalya', city: 'Antalya' })).status).toBe(403)
+    expect(snapshot()).toBe(before)
+  })
+
   it('create: canonical target must be in scope', async () => {
     const ok = await create('t-sports', { title: 'Çanakkale maçı', citySlug: 'canakkale', categoryId: 'spor', status: 'pending' })
     expect(ok.status).toBe(200)

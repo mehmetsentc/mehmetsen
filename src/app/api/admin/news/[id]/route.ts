@@ -69,6 +69,48 @@ function extractGeoPatch(body: UpdatePayload): CanonicalArticleGeoPatch {
   return patch
 }
 
+/**
+ * Atomic canonical geo: if any geo identity field is in the PATCH, recompute and
+ * validate the complete state. Headline-only saves omit geo keys and leave
+ * geography untouched. Used for published news AND drafts: the draft branch once
+ * skipped it, so an il chosen before approval was lost while the save said "ok".
+ * Returns an error message when the il/ilçe pair is invalid.
+ */
+function applyGeoPatch(
+  update: Record<string, unknown>,
+  body: UpdatePayload,
+  prev: Record<string, unknown> | undefined
+): string | null {
+  const geoPatch = extractGeoPatch(body)
+  if (!geoPatchTouchesIdentity(geoPatch)) return null
+  const result = applyCanonicalArticleGeoWrite(
+    {
+      city: (prev?.city as string) ?? '',
+      citySlug: (prev?.citySlug as string) ?? '',
+      district: (prev?.district as string) ?? '',
+      districtSlug: (prev?.districtSlug as string) ?? '',
+      locality: (prev?.locality as string) ?? '',
+      canonicalGeoId: (prev?.canonicalGeoId as string) ?? null,
+      geoResolutionLevel: (prev?.geoResolutionLevel as string) ?? null,
+      geoResolutionSource: (prev?.geoResolutionSource as string) ?? null,
+      location: (prev?.location as {
+        city?: string
+        district?: string
+        country: string
+        lat: number
+        lng: number
+      }) ?? null,
+      country: (prev?.country as string) ?? 'Türkiye',
+      countrySlug: (prev?.countrySlug as string) ?? '',
+    },
+    geoPatch,
+    { rejectInvalidCompound: true, editorialGeoLocked: true }
+  )
+  if (!result.ok) return result.error
+  if (result.changed) Object.assign(update, canonicalArticleGeoToPersistFields(result.state))
+  return null
+}
+
 import { relatedNewsUpdate, removedLinks, sanitizeRelatedNews } from '@/lib/news/relatedNews'
 import { sanitizeVideoTrim } from '@/lib/media/videoTrim'
 import { linkStoryDevelopments, unlinkStoryDevelopments } from '@/services/news/storyDevelopments'
@@ -490,41 +532,8 @@ export async function PUT(request: Request, context: RouteContext) {
       const deniedBefore = denyIfOutsideStaffScope(auth, contentScopeOf(prevData))
       if (deniedBefore) return deniedBefore
 
-      // Atomic canonical geo: if any geo identity field is in the PATCH,
-      // recompute/validate the complete state. Headline-only saves omit geo keys
-      // and leave geography untouched.
-      const geoPatch = extractGeoPatch(body)
-      if (geoPatchTouchesIdentity(geoPatch)) {
-        const geoResult = applyCanonicalArticleGeoWrite(
-          {
-            city: (prevData?.city as string) ?? '',
-            citySlug: (prevData?.citySlug as string) ?? '',
-            district: (prevData?.district as string) ?? '',
-            districtSlug: (prevData?.districtSlug as string) ?? '',
-            locality: (prevData?.locality as string) ?? '',
-            canonicalGeoId: (prevData?.canonicalGeoId as string) ?? null,
-            geoResolutionLevel: (prevData?.geoResolutionLevel as string) ?? null,
-            geoResolutionSource: (prevData?.geoResolutionSource as string) ?? null,
-            location: (prevData?.location as {
-              city?: string
-              district?: string
-              country: string
-              lat: number
-              lng: number
-            }) ?? null,
-            country: (prevData?.country as string) ?? 'Türkiye',
-            countrySlug: (prevData?.countrySlug as string) ?? '',
-          },
-          geoPatch,
-          { rejectInvalidCompound: true, editorialGeoLocked: true }
-        )
-        if (!geoResult.ok) {
-          return NextResponse.json({ error: geoResult.error }, { status: 400 })
-        }
-        if (geoResult.changed) {
-          Object.assign(update, canonicalArticleGeoToPersistFields(geoResult.state))
-        }
-      }
+      const geoError = applyGeoPatch(update, body, prevData)
+      if (geoError) return NextResponse.json({ error: geoError }, { status: 400 })
 
       applyBreakingToggle(update, body, prevData)
 
@@ -715,6 +724,8 @@ export async function PUT(request: Request, context: RouteContext) {
     if (draftSnap.exists) {
       const draftUpdate = { ...update }
       delete draftUpdate.status
+      const draftGeoError = applyGeoPatch(draftUpdate as Record<string, unknown>, body, draftSnap.data())
+      if (draftGeoError) return NextResponse.json({ error: draftGeoError }, { status: 400 })
       // Metni insan değiştirdiyse onayda AI üzerine yazmaz.
       if (humanEditClearsRawFallback(draftSnap.data(), draftUpdate as Record<string, unknown>)) {
         ;(draftUpdate as Record<string, unknown>).aiFallback = false

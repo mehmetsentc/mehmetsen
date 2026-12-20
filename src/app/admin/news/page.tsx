@@ -20,6 +20,7 @@ import { CMSHeader } from '@/components/admin/CMSHeader'
 import { AnchoredMenu } from '@/components/admin/ui/AnchoredMenu'
 import { ADMIN_FIELD, AdminSubTabs, AdminTabs } from '@/components/admin/ui/AdminTabs'
 import { SearchMenu, type SearchOption } from '@/components/admin/ui/SearchMenu'
+import { publishedRowPatch } from '@/lib/news/publishedRowPatch'
 import { AdminNewsEditor } from '@/components/admin/AdminNewsEditor'
 import { MobileContent } from '@/components/admin/mobile/MobileContent'
 import { adminNewsService, type AdminNewsFilter, type AdminNewsItem, type AdminNewsSort } from '@/services/adminNewsService'
@@ -2169,6 +2170,8 @@ function AdminNewsDesktopPage() {
         const err = (await res.json().catch(() => ({}))) as { error?: string }
         throw new Error(err.error ?? 'Öne çıkan güncellenemedi')
       }
+      const moved = publishedRowPatch(await res.json().catch(() => null))
+      if (moved.id) setPosts((prev) => prev.map((p) => (p.id === postId ? { ...p, ...moved } : p)))
       toast.success(
         featured
           ? prevPost.status !== 'published'
@@ -2238,6 +2241,8 @@ function AdminNewsDesktopPage() {
         const err = (await res.json().catch(() => ({}))) as { error?: string }
         throw new Error(err.error ?? 'Yerelde öne çıkan güncellenemedi')
       }
+      const moved = publishedRowPatch(await res.json().catch(() => null))
+      if (moved.id) setPosts((prev) => prev.map((p) => (p.id === postId ? { ...p, ...moved } : p)))
       toast.success(
         localFeatured
           ? prevPost.status !== 'published'

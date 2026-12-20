@@ -1,5 +1,6 @@
 'use client'
 
+import { publishedRowPatch } from '@/lib/news/publishedRowPatch'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import toast from 'react-hot-toast'
@@ -1032,8 +1033,10 @@ export function AdminNewsEditor({
         throw new Error(err.error ?? `Kayıt başarısız (${res.status})`)
       }
 
+      const published = publishedRowPatch(await res.json().catch(() => null))
       toast.success('Haber güncellendi')
       const updated = {
+        ...published,
         title,
         summary,
         content,
@@ -1053,6 +1056,7 @@ export function AdminNewsEditor({
         featured,
         localFeatured,
         citySlug: citySlug || undefined,
+        city: citySlug ? TURKISH_PROVINCES.find((p) => p.slug === citySlug)?.name ?? citySlug : undefined,
         districtSlug: districtSlug || undefined,
       }
 
