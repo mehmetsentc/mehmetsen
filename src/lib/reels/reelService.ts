@@ -937,7 +937,7 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
     }
   }
 
-  // ORİJİNAL VİDEO + FİLİGRAN (17 Ara 2026): video kendi sesi, süresi ve oranıyla; yalnız filigran ve
+  // ORİJİNAL VİDEO + FİLİGRAN (17 Ara 2026): video kendi sesi ve süresiyle (9:16 değilse kırpılır); yalnız filigran ve
   // girişte açıklama yazısı. Metin yazdırma, seslendirme, müzik ve kare kare çizim yok (ücret yok).
   if (originalOverlay) {
     const own = opts.voiceText?.trim() || null
@@ -946,7 +946,7 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
     if (opts.dryRun) return { ...base, url: '', reused: false }
     if (!src.videoUrl) throw new Error('Bu haberde kullanılabilir video bulunamadı; «Orijinal Video + Filigran» için haberin kendi videosu gerekir.')
     if (!src.mediaAllowed) throw new Error('Bu haberin videosu için kullanım hakkı onayı yok.')
-    const hash = `of1-${createHash('sha1').update(JSON.stringify([text, sig ?? null, langCode, videoSourceKey(src)])).digest('hex').slice(0, 16)}`
+    const hash = `of2-${createHash('sha1').update(JSON.stringify([text, sig ?? null, langCode, videoSourceKey(src)])).digest('hex').slice(0, 16)}`
     const cover = async () => (sig || langCode ? null : (await coverFor(newsId, src, 'haber', coverVariant, cityAccent)).url)
     if (!opts.force && !opts.localOut) {
       const [exists] = await file.exists()

@@ -1,10 +1,12 @@
 /**
  * ORİJİNAL VİDEO + FİLİGRAN — saf kurallar (istemci, sunucu ve test ortak kullanır).
  */
+import { isReelShape } from './sourceFrame'
+
 export const ORIGINAL_OVERLAY_ID = 'orijinal_filigran' as const
 
 /** Paylaşım penceresinde bu tarz seçilince görünen açıklama. */
-export const ORIGINAL_HINT = 'Haberin videosu kendi sesi ve süresiyle gider; üstünde yalnız NaHaber filigranı ve girişte haberin başlığı ile kısa özeti olur.'
+export const ORIGINAL_HINT = 'Haberin videosu kendi sesi ve süresiyle gider; 9:16 değilse tam ekran olacak şekilde kırpılır; üstünde yalnız NaHaber filigranı ve girişte haberin başlığı ile kısa özeti olur.'
 
 export type IntroText = { title: string; body: string }
 
@@ -31,6 +33,11 @@ export function splitIntroText(text: string): IntroText {
 /** Yazının ekranda kalma süresi: okuma hızına göre 5–9 sn. */
 export function introSeconds(text: string): number {
   return Math.round(Math.max(5, Math.min(9, 2 + clean(text).length / 22)) * 10) / 10
+}
+
+/** 9:16 videoda oran ve boyut korunur; başka orandaki video kırpılıp 1080×1920 olur (20 Ara). */
+export function originalFrame(w: number, h: number): { W: number; H: number; crop: boolean } {
+  return isReelShape(w, h) ? { ...outputSize(w, h), crop: false } : { W: 1080, H: 1920, crop: true }
 }
 
 /** Oran korunur; kısa kenar en az 720, uzun kenar en çok 1920; çift sayı. */

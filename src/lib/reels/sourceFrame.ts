@@ -8,6 +8,9 @@
  */
 export type FrameBox = { x: number; y: number; w: number; h: number } // kesir (0–1)
 
+/** Video zaten 9:16 mı? Öyleyse kırpılmaz, kenarı da aranmaz (20 Ara, kullanıcı kararı). */
+export const isReelShape = (w: number, h: number): boolean => w > 0 && h > 0 && Math.abs(w / h - 9 / 16) < 0.02
+
 const MIN_BAR = 0.08
 const MAX_BAR = 0.42
 

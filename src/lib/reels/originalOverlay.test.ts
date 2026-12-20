@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 import { overlayArgs, parseSourceInfo } from './originalOverlay'
-import { ORIGINAL_OVERLAY_ID, defaultIntroText, introSeconds, outputSize, splitIntroText, videoLengthProblem } from './originalOverlayRules'
+import { ORIGINAL_OVERLAY_ID, defaultIntroText, introSeconds, originalFrame, outputSize, splitIntroText, videoLengthProblem } from './originalOverlayRules'
 import { VIDEO_STYLE_CHOICES, defaultTemplateFor, isReelTemplateId, reelTemplate, templateHasVoice } from './reelTemplates'
 
 describe('ORİJİNAL VİDEO + FİLİGRAN', () => {
@@ -26,6 +26,10 @@ describe('ORİJİNAL VİDEO + FİLİGRAN', () => {
     expect(outputSize(1080, 1920)).toEqual({ W: 1080, H: 1920 })
     expect(outputSize(640, 360)).toEqual({ W: 1280, H: 720 })
     expect(outputSize(3840, 2160)).toEqual({ W: 1920, H: 1080 })
+  })
+  it('9:16 video aynen kalır; başka orandaki video 1080×1920 kırpılır', () => {
+    for (const [w, h] of [[1080, 1920], [720, 1280], [608, 1080], [576, 1024]] as const) expect(originalFrame(w, h)).toEqual({ ...outputSize(w, h), crop: false })
+    for (const [w, h] of [[1920, 1080], [1080, 1080], [1080, 1350], [1080, 1440]] as const) expect(originalFrame(w, h)).toEqual({ W: 1080, H: 1920, crop: true })
   })
   it('kaynak bilgisi: telefon videosunda döndürme, TV görüntüsünde piksel oranı', () => {
     const head = 'Duration: 00:02:03.50, start: 0.0\n'

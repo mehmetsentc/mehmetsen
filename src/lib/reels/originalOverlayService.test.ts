@@ -54,7 +54,7 @@ describe('ORİJİNAL VİDEO + FİLİGRAN servisi', () => {
     const saved = path.join(dir, 'out.mp4')
     await fs.writeFile(saved, h.files.get('videos/reels/haber1.mp4')!.data)
     const info = parseSourceInfo(String(spawnSync(await resolveFfmpegPath(), ['-hide_banner', '-i', saved]).stderr))!
-    expect(info).toMatchObject({ hasAudio: true, width: 1280, height: 720 })
+    expect(info).toMatchObject({ hasAudio: true, width: 1080, height: 1920 })
     expect(Math.abs(info.duration - 100)).toBeLessThan(0.5)
     // paylaşım adımı müzik seçimini göndermez: yine aynı video kullanılır
     expect((await buildReelForNews('haber1', { template: 'orijinal_filigran', by: 'u' })).reused).toBe(true)

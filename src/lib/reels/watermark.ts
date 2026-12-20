@@ -10,7 +10,7 @@
  * rengi (ajans logoları) aranır.
  */
 import { spawn } from 'node:child_process'
-import { contentCropFilter, findContentBox } from './sourceFrame'
+import { contentCropFilter, findContentBox, isReelShape } from './sourceFrame'
 
 const PW = 192
 const PH = 108
@@ -145,7 +145,7 @@ function analyse(ffmpeg: string, file: string): Promise<string> {
       const size = PW * PH * 3
       const frames: Uint8Array[] = []
       for (let o = 0; o + size <= all.length; o += size) frames.push(all.subarray(o, o + size))
-      const f = [delogoFilter(findStaticOverlays(frames), srcW, srcH), contentCropFilter(findContentBox(frames, PW, PH), srcW, srcH)].filter(Boolean)
+      const f = [delogoFilter(findStaticOverlays(frames), srcW, srcH), isReelShape(srcW, srcH) ? '' : contentCropFilter(findContentBox(frames, PW, PH), srcW, srcH)].filter(Boolean)
       resolve(f.length ? `${f.join(',')},` : '')
     })
   })

@@ -1,8 +1,8 @@
 import 'server-only'
 
 /**
- * ORİJİNAL VİDEO + FİLİGRAN (17 Ara 2026): haberin kendi videosu, kendi sesi, kendi süresi ve kendi
- * oranıyla. Üstüne yalnız iki şey konur: video boyunca NaHaber filigranı ve girişte birkaç saniye
+ * ORİJİNAL VİDEO + FİLİGRAN (17 Ara 2026): haberin kendi videosu, kendi sesi ve kendi süresiyle.
+ * 9:16 ise aynen kalır, değilse kırpılıp 9:16 tam ekran olur. Üstüne yalnız iki şey konur: video boyunca NaHaber filigranı ve girişte birkaç saniye
  * görünen açıklama yazısı. Seslendirme, müzik, kapanış kartı, ilerleme çubuğu, etiket yok.
  *
  * Kare kare çizim yapılmaz: filigran ve yazı birer saydam PNG'dir, ffmpeg tek geçişte bindirir. Uzun
@@ -15,7 +15,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createCanvas } from '@napi-rs/canvas'
 import { ensureFonts, FONT_MD, FONT_XB, NAVY, RED, resolveFfmpegPath, roundRectPath, WHITE, type VideoSignature } from './reelTheme'
-import { introSeconds, outputSize, splitIntroText, type IntroText } from './originalOverlayRules'
+import { introSeconds, originalFrame, splitIntroText, type IntroText } from './originalOverlayRules'
 import { wrapLines } from './timeline'
 import { logoFilterPrefix } from './watermark'
 
@@ -149,7 +149,7 @@ export type OverlayArgs = {
   cutAt?: number | null
   watermark?: { path: string; x: number; y: number } | null
   intro?: { path: string; x: number; y: number; seconds: number } | null
-  /** KAYDIRMALI GÖNDERİ: video kırpılıp sabit çerçeveyi doldurur (20 Ara); fotoğraf sığdırılır, çevresi düz koyu zemin */
+  /** video kırpılıp sabit çerçeveyi doldurur (20 Ara); fotoğraf sığdırılır, çevresi düz koyu zemin */
   fill?: boolean
   /** videonun kendisine uygulanacak önek (logo silme, kaynaktaki boş kenarları atma) */
   prefix?: string
@@ -220,7 +220,9 @@ export async function renderOriginalOverlay(o: OriginalOverlayInput): Promise<{ 
   if (!info || info.duration <= 0) throw new Error('Haber videosu okunamadı; dosya bozuk olabilir.')
   const cutAt = o.cutAt != null && o.cutAt > 0 && o.cutAt < info.duration ? o.cutAt : null
   const seconds = cutAt ?? info.duration
-  const { W, H } = outputSize(info.width, info.height)
+  const { W, H, crop } = originalFrame(info.width, info.height)
+  // yalnız kaynaktaki boş kenarlar atılır; logoya dokunulmaz
+  const prefix = crop ? (await logoFilterPrefix(ffmpeg, o.input)).match(/crop=[^,]+,/)?.[0] ?? '' : ''
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'reel-orig-'))
   const out = path.join(os.tmpdir(), `${path.basename(dir)}.mp4`)
   try {
@@ -233,7 +235,7 @@ export async function renderOriginalOverlay(o: OriginalOverlayInput): Promise<{ 
     const watermark = await save('wm.png', watermarkLayer(W, H, o.signature))
     const intro = await save('intro.png', introLayer(W, H, splitIntroText(o.text)))
     const r = await run(ffmpeg, overlayArgs({
-      input: o.input, out, W, H, seconds, fps: info.fps, cutAt, watermark,
+      input: o.input, out, W, H, seconds, fps: info.fps, cutAt, watermark, fill: crop, prefix,
       intro: intro ? { ...intro, seconds: Math.min(seconds, introSeconds(o.text)) } : null,
     }), o.timeoutMs ?? 600_000)
     const size = await fs.stat(out).then((s) => s.size, () => 0)

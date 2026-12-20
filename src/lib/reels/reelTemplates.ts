@@ -227,7 +227,7 @@ export const REEL_TEMPLATES: ReelTemplate[] = [
     // ORİJİNAL VİDEO + FİLİGRAN: kendi yolu vardır (originalOverlay.ts); kare kare çizilmez, süre kısaltılmaz
     id: 'orijinal_filigran',
     label: 'Orijinal Video + Filigran',
-    description: 'Haberin videosu kendi sesi, kendi süresi ve kendi oranıyla. Üstünde yalnız NaHaber filigranı ve girişte kısa açıklama yazısı.',
+    description: 'Haberin videosu kendi sesi ve kendi süresiyle; 9:16 değilse tam ekran kırpılır. Üstünde yalnız NaHaber filigranı ve girişte kısa açıklama yazısı.',
     audioMode: 'video_only',
     textStyle: 'intro',
     music: 'none',
