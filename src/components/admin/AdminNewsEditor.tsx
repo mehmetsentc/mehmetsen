@@ -1,6 +1,9 @@
 'use client'
 
 import { publishedRowPatch } from '@/lib/news/publishedRowPatch'
+import { newsImagesOf } from '@/lib/news/newsImageEdit'
+import { buildEditorMediaItems } from '@/lib/adminNewsMedia'
+import type { MediaLinkPatch } from '@/lib/adminMediaLink'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import toast from 'react-hot-toast'
@@ -404,8 +407,9 @@ export function AdminNewsEditor({
   const [thumbnail, setThumbnail] = useState(post?.coverImageUrl ?? '')
   const [imageCaption, setImageCaption] = useState(sanitizeCaptionValue(post?.imageCaption) || '')
   const [videoUrl, setVideoUrl] = useState(post?.mediaItems?.find((m) => m.type === 'video')?.url ?? '')
-  const [additionalImages, setAdditionalImages] = useState<AdditionalImageItem[]>(
-    (post as (Post & { additionalImages?: AdditionalImageItem[] }) | undefined)?.additionalImages ?? []
+  // Taranan haberlerde bazı görseller yalnız mediaItems'tadır; listeye alınmazsa kaydedince silinirlerdi.
+  const [additionalImages, setAdditionalImages] = useState<AdditionalImageItem[]>(() =>
+    post ? newsImagesOf(post).filter((img) => img.url !== post.coverImageUrl?.trim()) : []
   )
   const [tags, setTags] = useState<string[]>(post?.tags ?? [])
   // OLAYIN ÖNCEKİ HABERLERİ (10 Ara): null = kayıttan henüz okunmadı (o hâlde gönderilmez, mevcut liste silinmez)
@@ -488,6 +492,7 @@ export function AdminNewsEditor({
       }))
   )
   const [mediaUploading, setMediaUploading] = useState(false)
+  const pendingLinkRef = useRef<(() => Promise<MediaLinkPatch | null>) | null>(null)
   const [saving, setSaving] = useState(false)
   const [aiPreparing, setAiPreparing] = useState(false)
   const [aiQualityScore, setAiQualityScore] = useState<number | null>(null)
@@ -999,8 +1004,10 @@ export function AdminNewsEditor({
         toast.error('Oturumunuz sona ermiş, lütfen sayfayı yenileyip tekrar giriş yapın')
         return
       }
+      // Kutuya yapıştırılıp «Ekle»ye basılmamış bağlantı sessizce atılmaz; eklenemezse kayıt durur.
+      const linked = (await pendingLinkRef.current?.()) ?? {}
       const token = await currentUser.getIdToken(true)
-      const payload = buildPayload()
+      const payload = { ...buildPayload(), ...linked, ...(linked.videoUrl ? { videoTrim: null } : {}) }
 
       if (mode === 'create') {
         const res = await fetch('/api/admin/news', {
@@ -1047,7 +1054,18 @@ export function AdminNewsEditor({
         spot,
         categoryId,
         status: status as AdminNewsItem['status'],
-        coverImageUrl: thumbnail || post.coverImageUrl,
+        // Görseller de listeye yansır: yoksa pencere yeniden açılınca eski görseller gelir ve kaydedince yenisi silinir.
+        coverImageUrl: payload.thumbnail || post.coverImageUrl,
+        imageCaption,
+        additionalImages: payload.additionalImages,
+        mediaItems: buildEditorMediaItems({
+          thumbnail: payload.thumbnail,
+          thumbnailCaption: imageCaption,
+          thumbnailAlt: imageAlt,
+          videoUrl: payload.videoUrl,
+          videoAlt,
+          additionalImages: payload.additionalImages,
+        }),
         tags,
         seoTitle,
         seoDescription,
@@ -1622,6 +1640,7 @@ export function AdminNewsEditor({
         onVideoTrimChange={setVideoTrim}
         onAdditionalImagesChange={setAdditionalImages}
         onUploadingChange={setMediaUploading}
+        pendingLinkRef={pendingLinkRef}
       />
     </div>
 

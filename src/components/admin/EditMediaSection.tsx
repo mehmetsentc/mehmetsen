@@ -9,7 +9,8 @@ import {
 import toast from 'react-hot-toast'
 import { storageService } from '@/services/storageService'
 import { auth } from '@/lib/firebase/auth'
-import { isDirectImageUrl, scrapeVideoUrl } from '@/lib/adminVideoScrapeClient'
+import { importMediaFromUrl, scrapeVideoUrl } from '@/lib/adminVideoScrapeClient'
+import { mediaLinkPatch, resolveMediaLink, type MediaLinkPatch } from '@/lib/adminMediaLink'
 import { isEmbedPlayerUrl } from '@/lib/videoEmbed'
 import { NewsMediaEditorButton } from './NewsMediaEditorButton'
 import { NewsImageEditor } from './NewsImageEditor'
@@ -95,6 +96,18 @@ function SafePreviewImage({ src, alt, className }: { src: string; alt: string; c
   )
 }
 
+/** Adres tarayıcıda görsel olarak açılıyor mu (en çok 6 sn)? */
+function loadsAsImage(url: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const img = new window.Image()
+    const done = (ok: boolean) => { clearTimeout(timer); resolve(ok) }
+    const timer = setTimeout(() => done(false), 6000)
+    img.onload = () => done(img.naturalWidth > 1)
+    img.onerror = () => done(false)
+    img.src = url
+  })
+}
+
 export interface AdditionalImageItem {
   url: string
   caption?: string
@@ -121,6 +134,8 @@ interface EditMediaSectionProps {
   onAdditionalImagesChange: (items: AdditionalImageItem[]) => void
   /** uploading durumunu dışarıya bildir (kaydet butonunu disable etmek için) */
   onUploadingChange?: (uploading: boolean) => void
+  /** «Kaydet»e basılınca çağrılır: kutuda bekleyen bağlantıyı ekler; bağlantı yoksa null, eklenemezse hata. */
+  pendingLinkRef?: RefObject<(() => Promise<MediaLinkPatch | null>) | null>
 }
 
 export function EditMediaSection({
@@ -140,6 +155,7 @@ export function EditMediaSection({
   onVideoTrimChange,
   onAdditionalImagesChange,
   onUploadingChange,
+  pendingLinkRef,
 }: EditMediaSectionProps) {
   const videoElRef = useRef<HTMLVideoElement | null>(null)
   const [uploading, setUploading] = useState(false)
@@ -153,6 +169,26 @@ export function EditMediaSection({
   /** GÖRSEL DÜZENLEYİCİ (9 Ara): hangi görsel açık — kapak ya da ek görsel sırası */
   const [editing, setEditing] = useState<{ target: 'cover' } | { target: 'extra'; index: number } | null>(null)
 
+  // Yükleme / görsel yazısı saniyeler sürer: bitince eski listeyi değil GÜNCEL listeyi değiştiririz,
+  // yoksa arada eklenen görsel silinirdi.
+  const latest = useRef({ thumbnail, additionalImages })
+  useEffect(() => { latest.current = { thumbnail, additionalImages } }, [thumbnail, additionalImages])
+  const changeExtras = useCallback(
+    (fn: (cur: AdditionalImageItem[]) => AdditionalImageItem[]) => {
+      const next = fn(latest.current.additionalImages)
+      latest.current = { ...latest.current, additionalImages: next }
+      onAdditionalImagesChange(next)
+    },
+    [onAdditionalImagesChange]
+  )
+  const changeCover = useCallback(
+    (url: string) => {
+      latest.current = { ...latest.current, thumbnail: url }
+      onThumbnailChange(url)
+    },
+    [onThumbnailChange]
+  )
+
   const setUploadingState = (v: boolean) => {
     setUploading(v)
     onUploadingChange?.(v)
@@ -161,8 +197,7 @@ export function EditMediaSection({
   const generateImageSeo = useCallback(
     async (
       imageUrl: string,
-      target: 'thumbnail' | 'additional',
-      additionalSnapshot?: AdditionalImageItem[]
+      target: 'thumbnail' | 'additional'
     ) => {
       if (!imageUrl.trim()) return
       setSeoGeneratingUrl(imageUrl)
@@ -196,11 +231,11 @@ export function EditMediaSection({
         }
         if (!caption) return
         if (target === 'thumbnail') {
+          if (latest.current.thumbnail !== imageUrl) return
           onThumbnailCaptionChange(caption)
         } else {
-          const source = additionalSnapshot ?? additionalImages
-          onAdditionalImagesChange(
-            source.map((img) =>
+          changeExtras((cur) =>
+            cur.map((img) =>
               img.url === imageUrl && !img.caption?.trim() ? { ...img, caption } : img
             )
           )
@@ -213,11 +248,10 @@ export function EditMediaSection({
       }
     },
     [
-      additionalImages,
       articleContent,
       articleSummary,
       articleTitle,
-      onAdditionalImagesChange,
+      changeExtras,
       onThumbnailCaptionChange,
     ]
   )
@@ -265,13 +299,13 @@ export function EditMediaSection({
           const useFirstAsCover = mode === 'replace' || !thumbnail
           const coverUrl = useFirstAsCover ? uploaded[0] : ''
           if (coverUrl) {
-            onThumbnailChange(coverUrl)
+            changeCover(coverUrl)
             void generateImageSeo(coverUrl, 'thumbnail')
           }
           const extraUrls = useFirstAsCover ? uploaded.slice(1) : uploaded
           if (extraUrls.length > 0) {
-            onAdditionalImagesChange([
-              ...additionalImages,
+            changeExtras((cur) => [
+              ...cur,
               ...extraUrls.map((url) => ({ url, caption: '' })),
             ])
           }
@@ -285,7 +319,7 @@ export function EditMediaSection({
         setUploadMode(null)
       }
     },
-    [postId, userId, thumbnail, additionalImages, onThumbnailChange, onVideoUrlChange, onAdditionalImagesChange, generateImageSeo]
+    [postId, userId, thumbnail, changeCover, onVideoUrlChange, changeExtras, generateImageSeo]
   )
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
@@ -307,75 +341,48 @@ export function EditMediaSection({
     setTimeout(() => fileInputRef.current?.click(), 50)
   }
 
-  const handleLinkAdd = async () => {
+  /** Kutudaki bağlantıyı ekler ve değişen alanları döndürür; eklenemezse hata fırlatır. */
+  const addLink = async (withSeo: boolean): Promise<MediaLinkPatch | null> => {
     const url = linkInput.trim()
-    if (!url) return
-
+    if (!url) return null
     setLinkLoading(true)
+    onUploadingChange?.(true)
     try {
-      // Doğrudan / CDN görsel → Storage import (uzantısız gstatic vb. dahil)
-      if (isDirectImageUrl(url)) {
-        const { importMediaFromUrl } = await import('@/lib/adminVideoScrapeClient')
-        const data = await importMediaFromUrl(url)
-
-        if (data.type === 'video') {
-          onVideoUrlChange(data.url)
-          toast.success('Video eklendi')
-        } else if (!thumbnail) {
-          onThumbnailChange(data.url)
-          toast.success('Ana görsel eklendi')
-          void generateImageSeo(data.url, 'thumbnail')
-        } else {
-          const nextAdditional = [...additionalImages, { url: data.url, caption: '' }]
-          onAdditionalImagesChange(nextAdditional)
-          toast.success('Ek görsel eklendi')
-          void generateImageSeo(data.url, 'additional', nextAdditional)
-        }
-        setLinkInput('')
-        return
+      const link = await resolveMediaLink(url, {
+        importMedia: importMediaFromUrl,
+        scrapeVideo: (u) => scrapeVideoUrl(u, { download: true }),
+        loadsAsImage,
+      })
+      const patch = mediaLinkPatch(latest.current, link)
+      if (patch.videoUrl) onVideoUrlChange(patch.videoUrl)
+      if (patch.thumbnail) changeCover(patch.thumbnail)
+      if (patch.additionalImages) changeExtras(() => patch.additionalImages!)
+      setLinkInput('')
+      if (link.type === 'video') toast.success(link.fromPage ? 'Sayfadan video alındı' : 'Video eklendi')
+      else if (patch.thumbnail) toast.success('Ana görsel eklendi')
+      else if (patch.additionalImages) toast.success('Ek görsel eklendi')
+      else toast('Bu görsel zaten ekli')
+      if (withSeo && link.type === 'image' && (patch.thumbnail || patch.additionalImages)) {
+        void generateImageSeo(link.url, patch.thumbnail ? 'thumbnail' : 'additional')
       }
-
-      // YouTube / sayfa / MP4 → video scrap; başarısızsa görsel import dene
-      try {
-        const scraped = await scrapeVideoUrl(url, { download: true })
-        onVideoUrlChange(scraped.playUrl)
-        if (scraped.thumbnailUrl && !thumbnail) {
-          onThumbnailChange(scraped.thumbnailUrl)
-        }
-        setLinkInput('')
-        toast.success(
-          scraped.source === 'page' ? 'Sayfadan video alındı' : 'Video eklendi'
-        )
-      } catch (videoErr) {
-        const { importMediaFromUrl } = await import('@/lib/adminVideoScrapeClient')
-        try {
-          const data = await importMediaFromUrl(url)
-          if (data.type === 'video') {
-            onVideoUrlChange(data.url)
-            toast.success('Video eklendi')
-          } else if (!thumbnail) {
-            onThumbnailChange(data.url)
-            toast.success('Ana görsel eklendi')
-            void generateImageSeo(data.url, 'thumbnail')
-          } else {
-            const nextAdditional = [...additionalImages, { url: data.url, caption: '' }]
-            onAdditionalImagesChange(nextAdditional)
-            toast.success('Ek görsel eklendi')
-            void generateImageSeo(data.url, 'additional', nextAdditional)
-          }
-          setLinkInput('')
-        } catch {
-          throw videoErr instanceof Error
-            ? videoErr
-            : new Error('Sayfa veya video alınamadı. Doğrudan YouTube / MP4 linki veya görsel URL deneyin.')
-        }
-      }
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Medya yüklenemedi')
+      return patch
     } finally {
       setLinkLoading(false)
+      onUploadingChange?.(false)
     }
   }
+
+  const handleLinkAdd = async () => {
+    try {
+      await addLink(true)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Medya yüklenemedi')
+    }
+  }
+
+  useEffect(() => {
+    if (pendingLinkRef) pendingLinkRef.current = () => addLink(false)
+  })
 
   /** Ek görseli ana görsel yap — mevcut thumbnail ek görseller listesine taşınır */
   const makeMain = (index: number) => {
@@ -711,7 +718,7 @@ export function EditMediaSection({
               disabled={!linkInput.trim() || linkLoading}
               className="flex shrink-0 items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50 transition-colors"
             >
-              {linkLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Scrap'}
+              {linkLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Ekle'}
             </button>
           </div>
           <p className="mt-1.5 text-[10px] text-[rgb(var(--color-muted))]">
