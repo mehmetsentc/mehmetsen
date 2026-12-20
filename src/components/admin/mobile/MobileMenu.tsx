@@ -4,7 +4,7 @@ import Link from 'next/link'
 import {
   Newspaper, Clock, Archive, Video, Images, BrainCircuit, Bot, Search, Share2,
   BarChart3, Users, UserCog, UserCheck, Settings, Mail, Inbox, ArrowLeft,
-  Megaphone, Tag, LogOut, Flame, Briefcase, Timer, Coins, Radar, Clapperboard, Plus, Monitor,
+  Megaphone, Tag, LogOut, Flame, Briefcase, Timer, Coins, Radar, Clapperboard, Plus, Monitor, Network,
 } from 'lucide-react'
 import { useCmsAuth } from '@/hooks/useCmsAuth'
 import { useAuth } from '@/hooks/useAuth'
@@ -83,6 +83,7 @@ const GROUPS: MenuGroup[] = [
       { href: '/admin/users', label: 'Kullanıcılar', icon: Users, perm: 'users:read' },
       { href: '/admin/cron', label: 'Cron İzleme', icon: Timer, perm: 'cron:read' },
       { href: '/admin/settings', label: 'Global Ayarlar', icon: Settings, perm: 'system:settings' },
+      ...(process.env.NEXT_PUBLIC_API_CENTER_ADMIN_ENABLED === 'true' ? [{ href: '/admin/api-merkezi', label: 'API Merkezi', icon: Network, perm: 'system:api_keys' as CmsPermission }] : []),
     ],
   },
 ]

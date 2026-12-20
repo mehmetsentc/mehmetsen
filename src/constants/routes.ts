@@ -123,6 +123,7 @@ export const ROUTES = {
     SEO: '/admin/seo',
     CRON: '/admin/cron',
     API_MANAGEMENT: '/admin/api-management',
+    API_MERKEZI: '/admin/api-merkezi',
     ANALYTICS: '/admin/analytics',
     MOST_READ: '/admin/most-read',
     SETTINGS: '/admin/settings',

@@ -212,6 +212,7 @@ const NAV_GROUPS: NavGroup[] = [
       { href: '/admin/page-controls', label: 'Sayfa ve Dizilim', icon: LayoutGrid, requiredPermissions: ['pages:manage'], matches: ['/admin/global-layout'] },
       { href: '/admin/feed-algorithm', label: 'Algoritma', icon: SlidersHorizontal, requiredPermissions: ['algorithm:view'] },
       { href: '/admin/system-health', label: 'Sağlık ve Loglar', icon: Activity, requiredPermissions: ['system:settings', 'cron:read', 'logs:view'], matches: ['/admin/cron', '/admin/audit-logs'] },
+      ...(process.env.NEXT_PUBLIC_API_CENTER_ADMIN_ENABLED === 'true' ? [{ href: '/admin/api-merkezi', label: 'API Merkezi', icon: Network, requiredPermissions: ['system:api_keys'] as CmsPermission[], matches: ['/admin/api-merkezi/'] }] : []),
     ],
   },
 ]
