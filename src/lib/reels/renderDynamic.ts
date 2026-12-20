@@ -833,9 +833,8 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
     const weather = input.weather === false || input.effect ? null : weatherFor(input)
     const nSlides = Math.max(1, Math.min(slides.length, Math.floor(endStart / SLIDE_MIN_S) || 1))
     const slideLen = endStart / nSlides
-    // yatay video Akış / Gazete'de kırpılmaz (tam genişlik, bulanık zemin); Vurgu yakın kadraj (doldurur)
     const landscape = !!pm?.width && !!pm?.height && pm.width > pm.height * 1.05
-    // BULANIK ZEMİN: yatay video kırpılmaz; yeni tarzlarda ortada (Çerçeve / Teknoloji'de kartın içinde)
+    // 20 Ara: yatay video da kırpılıp 9:16 tam ekran olur; yalnız çizilmiş çerçevesi olan tarzlarda çerçevenin içini doldurur
     const fit = dsg
       ? { area: { top: 0, h: dsg.mediaH } }
       : xs && landscape
@@ -859,8 +858,8 @@ export async function renderDynamic(input: ReelInput, opts: { root?: string; bud
                         ? { box: { ...DUNYA_BOX[xs] } }
                       : isTurizmStyle(xs) && xs !== 'polaroid'
                         ? { box: { ...TURIZM_BOX[xs] } }
-                      : { centerY: xs === 'bant' || xs === 'manset' ? 0.4 : 0.45 }
-      : cs && csBox && !csBox.full ? { box: { top: csBox.y, h: csBox.h } } : ns && ns !== 'vurgu' && landscape ? { centerY: 0.3 } : !ns && !xs && landscape ? { box: photoBox } : undefined
+                      : undefined
+      : cs && csBox && !csBox.full ? { box: { top: csBox.y, h: csBox.h } } : undefined
     const vid = input.media.kind === 'video' ? videoFrames(ffmpeg, input.media.path, frames, REEL_W, REEL_H, fit) : null
     const slideTr: SlideTransition = xs ? (xs === 'skor' ? 'punch' : xs === 'kutulu' || xs === 'bant' || xs === 'rota' ? 'push' : xs === 'spor_flas' ? 'punch' : 'fade') : slideTransitionOf(ns)
     const styled = !!(ns || xs || cs || dsg)

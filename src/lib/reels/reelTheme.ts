@@ -726,11 +726,10 @@ export function presenterCard(ctx: SKRSContext2D, p: { name: string; title?: str
 }
 
 /** Decode a video into full-frame RGBA frames (looped when short). */
-export async function* videoFrames(ffmpeg: string, file: string, n: number, w = REEL_W, h = REEL_H, fit?: { centerY: number } | { box: { top: number; h: number } } | { area: { top: number; h: number } }): AsyncGenerator<Uint8Array> {
+export async function* videoFrames(ffmpeg: string, file: string, n: number, w = REEL_W, h = REEL_H, fit?: { box: { top: number; h: number } } | { area: { top: number; h: number } }): AsyncGenerator<Uint8Array> {
   // REELS-11: fast scaler — the frame is redrawn under text anyway; big sources were the slow part
   const logo = await logoFilterPrefix(ffmpeg, file) // başka kanal logosu silinir
   const fill = `${logo}fps=${REEL_FPS},scale=${w}:${h}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${w}:${h}`
-  // Haber tarzları: yatay video kırpılmaz — tam genişlik, bulanık / koyu zemin üstünde
   const bgBlur = `${logo}fps=${REEL_FPS},split[a][b];[a]scale=${Math.round(w / 8)}:${Math.round(h / 8)}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${Math.round(w / 8)}:${Math.round(h / 8)},scale=${w}:${h}:flags=fast_bilinear,drawbox=0:0:iw:ih:color=0x0b1a33:t=fill[bg]` // 18 Ara: bulanık zemin yok, düz koyu zemin
   // GÖRSEL KUTUSU (Aralık 2026): yatay video üstten başlayan büyük kutuya (yazının üstüne kadar) hafif kırpılarak
   // GÖRÜNTÜ ALANI: video tam genişlikte kendi yüksekliğinde (alan yüksekliği videonun oranından gelir)
@@ -738,9 +737,7 @@ export async function* videoFrames(ffmpeg: string, file: string, n: number, w = 
     ? ''
     : 'area' in fit
       ? `${logo}fps=${REEL_FPS},scale=${w}:${Math.round(fit.area.h)}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${w}:${Math.round(fit.area.h)},pad=${w}:${h}:0:${Math.round(fit.area.top)}:color=0x0b1a33`
-    : 'box' in fit
-      ? `${bgBlur};[b]scale=${w}:${Math.round(fit.box.h)}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${w}:${Math.round(fit.box.h)}[fg];[bg][fg]overlay=0:${Math.round(fit.box.top)}`
-      : `${bgBlur};[b]scale=${w}:-2:flags=fast_bilinear[fg];[bg][fg]overlay=0:'max(0,min(H-h,${Math.round(h * fit.centerY)}-h/2))'`
+    : `${bgBlur};[b]scale=${w}:${Math.round(fit.box.h)}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${w}:${Math.round(fit.box.h)}[fg];[bg][fg]overlay=0:${Math.round(fit.box.top)}`
   const proc = spawn(ffmpeg, [
     '-v', 'error', '-stream_loop', '-1', '-i', file, '-t', (n / REEL_FPS).toFixed(3),
     ...(fit ? ['-filter_complex', contain] : ['-vf', fill]),

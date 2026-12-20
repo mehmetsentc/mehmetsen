@@ -1127,7 +1127,8 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
   // konu tasarımlarının etiketleri ve bilgi okuması Türkçe; başka dilde videoda kategori tasarımı kullanılır
   const design = langCode ? plainDesign(wanted) : wanted
   const designed = !custom && (tpl ? tpl.textStyle === 'tasarim' || (tpl.textStyle === 'scenes' && !tpl.montaj) : src.mediaAllowed && !!(src.videoUrl || src.imageUrl))
-  const hashFx = `${designed ? `-d6${design}${opts.effect === 'none' ? 'x' : ''}` : ''}${extrasKey(extras)}${vEffect ? `-e${vEffect}` : ''}${vSticker ? `-s${vSticker}` : ''}`
+  // -y1 (20 Ara): video 9:16 tam ekran kırpılır; eski videolu Reels yeniden hazırlanır
+  const hashFx = `${src.mediaAllowed && src.videoUrl ? '-y1' : ''}${designed ? `-d6${design}${opts.effect === 'none' ? 'x' : ''}` : ''}${extrasKey(extras)}${vEffect ? `-e${vEffect}` : ''}${vSticker ? `-s${vSticker}` : ''}`
   const hashCore = tpl ? `${optionsHash(plan)}-t${tpl.id}${custom ? `-c${custom.id}${(custom.updatedAt ?? 0) % 1e7}` : ''}-w0${withVoice ? '' : '-nv'}` : `${optionsHash(plan)}${layout === 'kart' ? '' : layout === 'bulten' ? '-b' : layout === 'kategori' ? '-k6' : '-d'}${src.videoTrim ? `-vt${trimKey(src.videoTrim)}` : ''}`
   const hashLib = (lib ? `${hashCore}-m${lib.track.id.slice(-6)}${lib.track.updatedAt % 100000}` : hashCore) + hashFx
   const hash = opts.videoItemId ? `${hashLib}-v${opts.videoItemId.slice(-10)}` : hashLib
@@ -1374,7 +1375,7 @@ export async function buildVideoCarouselForNews(newsId: string, opts: { by?: str
   const photos = files.length < 2 ? [src.imageUrl, ...(src.imageUrls ?? [])].filter((u): u is string => !!u).slice(0, CAROUSEL_PHOTO_FILL) : []
   const sig = opts.signature && opts.signature.mode !== 'nahaber' ? opts.signature : null
   const text = defaultIntroText(src.headline, src.summary)
-  const hash = `car1-${createHash('sha1').update(JSON.stringify([files.map((f) => f.url), photos, text, sig, src.videoTrim ? trimKey(src.videoTrim) : null])).digest('hex').slice(0, 16)}`
+  const hash = `car2-${createHash('sha1').update(JSON.stringify([files.map((f) => f.url), photos, text, sig, src.videoTrim ? trimKey(src.videoTrim) : null])).digest('hex').slice(0, 16)}`
   const ref = db.collection('reelCarousels').doc(newsId)
   if (!opts.force) {
     const prev = await ref.get()

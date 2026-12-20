@@ -17,6 +17,7 @@ import { createCanvas } from '@napi-rs/canvas'
 import { ensureFonts, FONT_MD, FONT_XB, NAVY, RED, resolveFfmpegPath, roundRectPath, WHITE, type VideoSignature } from './reelTheme'
 import { introSeconds, outputSize, splitIntroText, type IntroText } from './originalOverlayRules'
 import { wrapLines } from './timeline'
+import { logoFilterPrefix } from './watermark'
 
 /** Platformların kabul ettiği dosya boyutunun altında kalsın (Instagram: 300 MB). */
 const MAX_OUT_BYTES = 270 * 1024 * 1024
@@ -148,8 +149,10 @@ export type OverlayArgs = {
   cutAt?: number | null
   watermark?: { path: string; x: number; y: number } | null
   intro?: { path: string; x: number; y: number; seconds: number } | null
-  /** KAYDIRMALI VİDEO: video sabit çerçeveye sığdırılır, boşluk kendi bulanık görüntüsüyle dolar */
+  /** KAYDIRMALI GÖNDERİ: video kırpılıp sabit çerçeveyi doldurur (20 Ara); fotoğraf sığdırılır, çevresi düz koyu zemin */
   fill?: boolean
+  /** videonun kendisine uygulanacak önek (logo silme, kaynaktaki boş kenarları atma) */
+  prefix?: string
   /** en uzun süre (sn); `cutAt` ile birlikte küçüğü geçerli */
   maxSeconds?: number | null
   /** tek kare JPEG (fotoğraf kartı) */
@@ -162,12 +165,14 @@ export function overlayArgs(a: OverlayArgs): string[] {
   let next = 1
   // platformlar 23–60 kare/sn ister; aradaysa dokunulmaz
   const fps = a.fps >= 23 && a.fps <= 60.5 ? '' : ',fps=30'
-  const f = a.fill
+  const f = a.fill && !a.still
+    ? [`[0:v:0]${a.prefix ?? ''}scale=${a.W}:${a.H}:force_original_aspect_ratio=increase:flags=bicubic,crop=${a.W}:${a.H},setsar=1${fps}[v0]`]
+    : a.fill
     ? [
         `[0:v:0]split[s0][s1]`,
         `[s0]scale=${a.W}:${a.H}:force_original_aspect_ratio=increase,crop=${a.W}:${a.H},drawbox=0:0:iw:ih:color=0x0b1a33:t=fill[bg]`, // 18 Ara: bulanık zemin yok
         `[s1]scale=${a.W}:${a.H}:force_original_aspect_ratio=decrease:flags=bicubic[fg]`,
-        `[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1${a.still ? '' : fps}[v0]`,
+        `[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1[v0]`,
       ]
     : [`[0:v:0]scale=${a.W}:${a.H}:flags=bicubic,setsar=1${fps}[v0]`]
   let cur = 'v0'
@@ -288,7 +293,8 @@ export async function renderCarouselSlide(o: { input: string; kind: 'video' | 'i
     const introPng = text ? await save('intro.png', introLayer(W, H, text)) : null
     // fotoğrafta yazı sürekli durur; videoda okuma süresi kadar
     const intro = introPng ? { ...introPng, seconds: o.kind === 'video' ? Math.min(seconds, introSeconds(o.text!)) : 1 } : null
-    const args = overlayArgs({ input: o.input, out, W, H, seconds: Math.max(1, seconds), fps, fill: true, still: o.kind === 'image', maxSeconds: o.kind === 'video' ? seconds : null, watermark, intro })
+    const prefix = o.kind === 'video' ? await logoFilterPrefix(ffmpeg, o.input) : ''
+    const args = overlayArgs({ input: o.input, out, W, H, seconds: Math.max(1, seconds), fps, fill: true, prefix, still: o.kind === 'image', maxSeconds: o.kind === 'video' ? seconds : null, watermark, intro })
     const r = await run(ffmpeg, args, o.timeoutMs ?? 600_000)
     const size = await fs.stat(out).then((s) => s.size, () => 0)
     if (r.code !== 0 || size < 1000) {

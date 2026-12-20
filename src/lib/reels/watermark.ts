@@ -10,6 +10,7 @@
  * rengi (ajans logoları) aranır.
  */
 import { spawn } from 'node:child_process'
+import { contentCropFilter, findContentBox } from './sourceFrame'
 
 const PW = 192
 const PH = 108
@@ -107,7 +108,7 @@ export function delogoFilter(boxes: LogoBox[], srcW: number, srcH: number): stri
 const cache = new Map<string, Promise<string>>()
 
 /**
- * Dosya için `delogo=…,` öneki (logo yoksa boş). Dosya başına bir kez hesaplanır; hata ya da
+ * Dosya için `delogo=…,crop=…,` öneki: logo silinir, kaynakta eklenmiş siyah / bulanık kenarlar atılır (ikisi de yoksa boş). Dosya başına bir kez hesaplanır; hata ya da
  * zaman aşımında boş döner (video yine üretilir). REELS_DELOGO=off kapatır.
  */
 export function logoFilterPrefix(ffmpeg: string, file: string): Promise<string> {
@@ -144,8 +145,8 @@ function analyse(ffmpeg: string, file: string): Promise<string> {
       const size = PW * PH * 3
       const frames: Uint8Array[] = []
       for (let o = 0; o + size <= all.length; o += size) frames.push(all.subarray(o, o + size))
-      const f = delogoFilter(findStaticOverlays(frames), srcW, srcH)
-      resolve(f ? `${f},` : '')
+      const f = [delogoFilter(findStaticOverlays(frames), srcW, srcH), contentCropFilter(findContentBox(frames, PW, PH), srcW, srcH)].filter(Boolean)
+      resolve(f.length ? `${f.join(',')},` : '')
     })
   })
 }

@@ -53,20 +53,17 @@ const FLU_TOP = 230
 const FLU_BOTTOM = 1060
 const isWide = (w?: number, h?: number) => !!w && !!h && w / h > 1.2
 
-/** Bir video bölümünün kareleri: yatay video kırpılmaz (tam genişlik, flu zemin), dikey video ekranı doldurur. */
-async function* clipFrames(ffmpeg: string, file: string, offset: number, n: number, mode: 'kutu' | 'dolu' | 'flu', box: { top: number; h: number } = { top: PHOTO_TOP, h: 900 }): AsyncGenerator<Uint8Array> {
+/** Bir video bölümünün kareleri: «dolu» = kırpılıp 9:16 tam ekran (20 Ara: yatay video da), «kutu» = tasarımın görüntü alanını doldurur. */
+async function* clipFrames(ffmpeg: string, file: string, offset: number, n: number, mode: 'kutu' | 'dolu', box: { top: number; h: number } = { top: PHOTO_TOP, h: 900 }): AsyncGenerator<Uint8Array> {
   const w = REEL_W
   const h = REEL_H
   const logo = await logoFilterPrefix(ffmpeg, file) // başka kanal logosu silinir
   const fillVf = `${logo}fps=${REEL_FPS},scale=${w}:${h}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${w}:${h}`
   // 12 Ara: video alanı kırpılarak doldurur, altı düz lacivert (bulanık zemin yok)
   const contain = `${logo}fps=${REEL_FPS},scale=${w}:${Math.round(box.h)}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${w}:${Math.round(box.h)},pad=${w}:${h}:0:${Math.round(box.top)}:color=0x0b1a33`
-  // Çizgili Manşet: yatay video kırpılmaz; arkada aynı görüntünün bulanık, koyu hâli
-  // 18 Ara: bulanık zemin yok — video tam genişlikte, çevresi düz koyu zemin
-  const blurFill = `${logo}fps=${REEL_FPS},scale=${w}:-2:flags=fast_bilinear,pad=${w}:${h}:0:'max(${FLU_TOP},${FLU_BOTTOM}-ih)':color=0x0b1a33`
   const proc = spawn(ffmpeg, [
     '-v', 'error', '-ss', offset.toFixed(2), '-stream_loop', '-1', '-i', file, '-t', (n / REEL_FPS).toFixed(3),
-    ...(mode === 'kutu' ? ['-filter_complex', contain] : mode === 'flu' ? ['-filter_complex', blurFill] : ['-vf', fillVf]),
+    ...(mode === 'kutu' ? ['-filter_complex', contain] : ['-vf', fillVf]),
     '-an', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-',
   ], { stdio: ['ignore', 'pipe', 'ignore'] })
   const size = w * h * 4
@@ -98,8 +95,9 @@ async function* clipFrames(ffmpeg: string, file: string, offset: number, n: numb
 
 /** Videodan tek kare (bölünmüş ekranın alt yarısı); okunamazsa null. */
 async function stillOf(ffmpeg: string, file: string, at: number): Promise<Image | null> {
+  const prefix = await logoFilterPrefix(ffmpeg, file)
   return new Promise((resolve) => {
-    const p = spawn(ffmpeg, ['-v', 'error', '-ss', at.toFixed(2), '-i', file, '-frames:v', '1', '-f', 'image2pipe', '-c:v', 'mjpeg', '-q:v', '3', '-'], { stdio: ['ignore', 'pipe', 'ignore'] })
+    const p = spawn(ffmpeg, ['-v', 'error', '-ss', at.toFixed(2), '-i', file, ...(prefix ? ['-vf', prefix.slice(0, -1)] : []), '-frames:v', '1', '-f', 'image2pipe', '-c:v', 'mjpeg', '-q:v', '3', '-'], { stdio: ['ignore', 'pipe', 'ignore'] })
     const chunks: Buffer[] = []
     const timer = setTimeout(() => p.kill('SIGKILL'), 20_000)
     p.stdout.on('data', (c: Buffer) => chunks.push(c))
@@ -364,6 +362,8 @@ export async function renderScenes(
     // MONTAJ (Aralık 2026): bölünmüş ekranın alt yarısı için aynı sahne dışındaki ilk fotoğraf
     const montaj = input.montaj
     const full = isFullFrame(montaj)
+    // 20 Ara: video, yazısı görüntünün üstünde duran bütün düzenlerde 9:16 tam ekrandır (bölünmüş ekran ve tasarım panelleri hariç)
+    const videoFull = full || montaj === 'hizli' || montaj === 'kaynak'
     const serif = montaj === 'cizgili' || montaj === 'konusan' || montaj === 'halka'
     const stills = new Map<number, Image>()
     if (montaj === 'bolunmus') {
@@ -585,8 +585,7 @@ export async function renderScenes(
         const m = input.sceneMedia[sc.media]
         if (m?.kind === 'video') {
           curArea = areaFor(m.width ?? 0, m.height ?? 0)
-          // Sosyal Haber: video ekranı doldurur (kırpılır, flu kutu yok)
-          frameGen = clipFrames(ffmpeg, m.path, sc.offset, Math.ceil((sc.dur + 0.2) * REEL_FPS), !full ? 'kutu' : serif && isWide(m.width, m.height) ? 'flu' : 'dolu', curArea)
+          frameGen = clipFrames(ffmpeg, m.path, sc.offset, Math.ceil((sc.dur + 0.2) * REEL_FPS), videoFull ? 'dolu' : 'kutu', curArea)
         }
       }
       ctx.fillStyle = '#05070b'
@@ -672,7 +671,7 @@ export async function renderScenes(
             const ca = Math.min(span(t, sc.start + 0.1, sc.start + 0.45), si < scenes.length - 1 ? 1 - span(t, sc.start + sc.dur - 0.22, sc.start + sc.dur) : 1)
             dsg.draw(ctx as unknown as SKRSContext2D, { t, chunk: chunks[chunkIndexAt(chunks.length, local)] ?? '', chunkK: ca, hasMedia: true })
           }
-          ctx.drawImage(full ? sosyalChrome() : chromeFor(curArea), 0, 0)
+          ctx.drawImage(full || (videoFull && frameGen) ? sosyalChrome() : chromeFor(curArea), 0, 0)
         }
 
         if (konumOn) {
