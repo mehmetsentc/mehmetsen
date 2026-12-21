@@ -212,7 +212,7 @@ Push, deploy, bayrak, migration, gerçek yayın, AI çağrısı, ek maliyet: **y
 ### J1. Aday ve korunan iş
 | Konu | Değer |
 |---|---|
-| Aday temeli | `8c9d26b7e1b50a4424bb7ae9d2a77ac881fd48c4` + bu turun commit'i (SHA rapor sonunda: §J10) |
+| Aday temeli | `fecaa5789445edba25e67080e3e08c7c08d81e88` (bu turun commit'i), temeli `8c9d26b7e1b50a4424bb7ae9d2a77ac881fd48c4` |
 | Canlı | `origin/claude/nahabber-project-architecture-NZhLO` = `a40b077` (dokunulmadı) |
 | Diğer worktree / dirty dosyalar | Dokunulmadı. Geçici karşılaştırma worktree'si `uios1-perf-before` (a40b077, ayrık HEAD) iş bitince kaldırıldı. |
 
