@@ -26,6 +26,7 @@ import { MobileContent } from '@/components/admin/mobile/MobileContent'
 import { adminNewsService, type AdminNewsFilter, type AdminNewsItem, type AdminNewsSort } from '@/services/adminNewsService'
 import { auth } from '@/lib/firebase/auth'
 import { shareLines, type ShareStatus } from '@/lib/social/shareStatus'
+import { sharedFormatsLabel } from '@/components/admin/news/shareFormatsLabel'
 import { cn } from '@/lib/utils'
 import { formatCount } from '@/lib/postUtils'
 import { formatDistanceToNow } from 'date-fns'
@@ -638,20 +639,28 @@ function InlineFlagToggle({
 }
 
 // ── Paylaşım durumu rozeti ───────────────────────────────────────────────────
-// Yayındaki haberde «Paylaşıldı · N» / «Video var, paylaşılmadı» / «Paylaşılmadı»; üzerine gelince
-// (ya da klavyeyle odaklanınca) hangi hesapta, hangi biçimde paylaşıldığı listelenir.
+// Yayındaki haberin satırında her zaman görünür: «Paylaşıldı: Reels · Gönderi» / «Video var · paylaşılmadı» /
+// «Paylaşılmadı». Üzerine gelince (ya da klavyeyle odaklanınca) hangi hesapta, hangi biçimde paylaşıldığı listelenir.
 function ShareBadge({ share, fallbackShared }: { share?: ShareStatus; fallbackShared: boolean }) {
   const count = share ? share.shared.length : fallbackShared ? 1 : 0
   const videos = share?.videos ?? 0
   const lines = share ? shareLines(share) : fallbackShared ? ['Paylaşıldı (ayrıntı yükleniyor)'] : []
-  const label = count > 0 ? `Paylaşıldı · ${share ? count : '…'}` : videos > 0 ? 'Video var · paylaşılmadı' : 'Paylaşılmadı'
+  const formats = share ? sharedFormatsLabel(share) : ''
+  const label =
+    count > 0
+      ? share
+        ? `Paylaşıldı: ${formats || 'Sosyal medya'}${count > 1 ? ` (${count})` : ''}`
+        : 'Paylaşıldı …'
+      : videos > 0
+        ? 'Video var · paylaşılmadı'
+        : 'Paylaşılmadı'
   return (
     <span className="group relative inline-flex" tabIndex={0} aria-label={[label, ...lines].join('. ')}>
       <span
         className={cn(
-          'inline-flex cursor-default items-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-bold',
+          'inline-flex cursor-default items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10.5px] font-bold',
           count > 0
-            ? 'border-emerald-300 text-emerald-700 dark:border-emerald-500/40 dark:text-emerald-300'
+            ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/10 dark:text-emerald-300'
             : videos > 0
               ? 'border-amber-300 text-amber-700 dark:border-amber-500/40 dark:text-amber-300'
               : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-muted))]'
@@ -661,7 +670,7 @@ function ShareBadge({ share, fallbackShared }: { share?: ShareStatus; fallbackSh
         {label}
       </span>
       {lines.length ? (
-        <span className="pointer-events-none absolute right-0 top-full z-40 mt-1 hidden w-max max-w-[320px] rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-2 text-left text-[11px] font-medium text-[rgb(var(--color-text))] shadow-xl group-hover:block group-focus:block">
+        <span className="pointer-events-none absolute left-0 top-full z-40 mt-1 hidden w-max max-w-[320px] rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-2 text-left text-[11px] font-medium text-[rgb(var(--color-text))] shadow-xl group-hover:block group-focus:block">
           {lines.map((l) => (
             <span key={l} className="block py-0.5">{l}</span>
           ))}
@@ -1056,6 +1065,7 @@ function NewsRow({
               <span className="sr-only">görüntülenme</span>
             </span>
             <span className="whitespace-nowrap">{publishedAt}</span>
+            {post.status === 'published' ? <ShareBadge share={share} fallbackShared={socialPublished || storyPublished} /> : null}
           </div>
           {same && (
             <div className="mt-1 flex flex-wrap gap-1.5 text-[11px]">
@@ -1135,7 +1145,7 @@ function NewsRow({
               onClick={toggleTools}
               aria-expanded={showTools}
               aria-label="Paylaş ve araçlar"
-              title="Paylaş ve araçlar — paylaşım durumu, Hikâye, Post, Reels, Kart, AI, SEO, Sil"
+              title="Paylaş ve araçlar — Hikâye, Post, Reels, Kart, AI, SEO, Sil"
               className={cn(
                 'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border',
                 showTools
@@ -1153,7 +1163,6 @@ function NewsRow({
       {showTools ? (
         <div className="flex flex-wrap items-center gap-1 px-4 pb-2.5 pl-[126px]">
           <span className="mr-1 text-[10px] font-bold uppercase tracking-wide text-[rgb(var(--color-muted))]">Paylaş ve araçlar</span>
-          {post.status === 'published' ? <ShareBadge share={share} fallbackShared={socialPublished || storyPublished} /> : null}
             {/* Hikâye — popover ile platform seçimi */}
           <div className="relative">
             <button
