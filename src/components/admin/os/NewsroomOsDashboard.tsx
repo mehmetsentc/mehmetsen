@@ -31,9 +31,11 @@ import { format, formatDistanceToNow } from 'date-fns'
 import { tr } from 'date-fns/locale'
 
 export type OsDashStats = {
-  totalPublished: number
+  /** null = sayım okunamadı (yetki/dizin/ağ) — 0 gösterilmez (UI-OS-1) */
+  totalPublished: number | null
   pendingReview: number
-  publishedToday: number
+  /** null = sayım okunamadı — 0 gösterilmez (UI-OS-1) */
+  publishedToday: number | null
   totalUsers: number
   totalReads: number | null
   smmActive: number
@@ -261,7 +263,7 @@ export function NewsroomOsDashboard({
   }
   healthChecks?: Array<{ id: string; label: string; status: string; detail: string; href?: string }>
 }) {
-  const dash = (v: number | string) => (loading ? '–' : v)
+  const dash = (v: number | string | null) => (loading || v === null ? '–' : v)
   const reach = useProvinceReach()
 
   return (
@@ -273,13 +275,18 @@ export function NewsroomOsDashboard({
           value={dash(stats.totalPublished)}
           icon={Newspaper}
           href="/admin/news?filter=published"
+          hint={!loading && stats.totalPublished === null ? 'Sayılamadı — Yenile ile tekrar deneyin' : undefined}
         />
         <KpiCard
           title="Bugün Üretilen Haber"
           value={dash(stats.publishedToday)}
           icon={Bot}
           tone="ai"
-          hint="Yayınlanan (bugün)"
+          hint={
+            !loading && stats.publishedToday === null
+              ? 'Sayılamadı — Yenile ile tekrar deneyin'
+              : 'Bugün oluşturulan ve şu an yayında olan'
+          }
         />
         <KpiCard
           title="Onay Bekleyen"
@@ -392,7 +399,7 @@ export function NewsroomOsDashboard({
 
         <Widget title="Haber Durum Dağılımı" className="xl:col-span-3">
           <StatusDonut
-            published={stats.totalPublished}
+            published={stats.totalPublished ?? 0}
             draft={stats.draftCount}
             pending={stats.pendingReview}
             scheduled={stats.scheduledCount}

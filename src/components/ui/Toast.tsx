@@ -63,12 +63,15 @@ export function ToastViewport() {
     <div onPointerDownCapture={handleToastPointerDownCapture}>
       {admin ? <style>{ADMIN_SLIDE_CSS}</style> : null}
       <Toaster
-        position={admin ? 'top-right' : 'top-center'}
+        // UI-OS-1: yönetimde bildirimler sağ altta, «N üretim sürüyor» düğmesinin üstünde yığılır;
+        // sağ üstte sayfa araç çubuğunu, filtreleri ve arama kutusunu kapatıyordu (ekran kaydı 0:36, 1:30).
+        position={admin ? 'bottom-right' : 'top-center'}
         visibleToasts={admin ? 3 : undefined}
         richColors
         closeButton
         theme={resolvedTheme === 'light' ? 'light' : 'dark'}
-        offset={admin ? { top: 76, right: 16 } : 16}
+        offset={admin ? { bottom: 64, right: 16 } : 16}
+        mobileOffset={admin ? { bottom: 'calc(8.5rem + env(safe-area-inset-bottom, 0px))' } : undefined}
         duration={4000}
         style={CLOSE_BUTTON_INSIDE_STYLE}
         className={admin ? 'pointer-events-auto na-toast-slide-right' : 'pointer-events-auto'}

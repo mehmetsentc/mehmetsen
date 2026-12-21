@@ -238,9 +238,9 @@ export function SearchBox({ value, onChange, placeholder, className, label }: { 
 }
 
 /** Sekme benzeri seçim (filtreler). */
-export function Segmented<T extends string>({ value, options, onChange, label, size = 'md' }: { value: T; options: Array<{ id: T; label: string; count?: number | null }>; onChange: (v: T) => void; label: string; size?: 'sm' | 'md' }) {
+export function Segmented<T extends string>({ value, options, onChange, label, size = 'md', wrap = false }: { value: T; options: Array<{ id: T; label: string; count?: number | null }>; onChange: (v: T) => void; label: string; size?: 'sm' | 'md'; /** UI-OS-1: dar bölmede sekmeler gizli yatay kaydırmayla kesilmesin, alt satıra insin */ wrap?: boolean }) {
   return (
-    <div role="tablist" aria-label={label} className="flex min-w-0 gap-1 overflow-x-auto [scrollbar-width:none]">
+    <div role="tablist" aria-label={label} className={cn('flex min-w-0 gap-1', wrap ? 'flex-wrap' : 'overflow-x-auto [scrollbar-width:none]')}>
       {options.map((o) => (
         <button
           key={o.id}

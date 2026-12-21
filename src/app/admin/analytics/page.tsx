@@ -409,6 +409,9 @@ export default function AnalyticsPage() {
             </div>
             {loading
               ? <div className="h-20 animate-pulse rounded bg-[rgb(var(--color-surface))]" />
+              // UI-OS-1: kayıt yokken %0 gösterilmez (veri yok ≠ sıfır) — diğer kartlarla aynı «Veri yok»
+              : totalDevice <= 0
+              ? <p className="py-6 text-center text-sm text-[rgb(var(--color-muted))]">Veri yok</p>
               : <div className="space-y-3">
                 <div className="flex items-center gap-3">
                   <Smartphone className="h-4 w-4 text-blue-500" />

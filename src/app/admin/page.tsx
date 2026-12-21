@@ -16,6 +16,7 @@ import { Collections, db } from '@/lib/firebase/firestore'
 import { collection, getCountFromServer, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore'
 import { adminService } from '@/services/adminService'
 import { countVisiblePendingApprovals, isDuplicateNewsData } from '@/services/adminNewsService'
+import { onNewsCountsChanged } from '@/lib/admin/newsCountsEvents'
 
 let _pageStatsCache: { data: OsDashStats; t: number } | null = null
 const PAGE_STATS_TTL = 5 * 60 * 1000
@@ -101,9 +102,9 @@ export default function AdminIndexPage() {
 
       const next: OsDashStats = {
         ...EMPTY_STATS,
-        totalPublished: publishedSnap?.data().count ?? 0,
+        totalPublished: publishedSnap ? publishedSnap.data().count : null,
         pendingReview: pendingReview,
-        publishedToday: todaySnap?.data().count ?? 0,
+        publishedToday: todaySnap ? todaySnap.data().count : null,
         totalUsers: usersSnap?.data().count ?? 0,
         draftCount: draftSnap?.data().count ?? 0,
         totalReads,
@@ -120,6 +121,15 @@ export default function AdminIndexPage() {
   useEffect(() => {
     if (isMobile !== false) return
     void loadStats()
+  }, [loadStats, isMobile])
+
+  // UI-OS-1: onay/red/toplu onay sonrası 5 dk'lık modül önbelleği geçersiz; KPI'lar yeniden okunur
+  useEffect(() => {
+    if (isMobile !== false) return
+    return onNewsCountsChanged(() => {
+      _pageStatsCache = null
+      void loadStats()
+    })
   }, [loadStats, isMobile])
 
   useEffect(() => {

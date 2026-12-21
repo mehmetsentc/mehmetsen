@@ -70,6 +70,7 @@ import { NewsImageStrip } from '@/components/admin/news/NewsImageStrip'
 import { BulkAssign, DeskSettingsButton, DeskViewChips, SuggestionBox, lockSuggestion, sendGeoFeedback, useDeskSettings, useDeskShortcuts, useIgnoredSuggestions, type DeskSuggestion, type DeskView } from '@/components/admin/news/NewsDeskTools'
 import { newsProblems } from '@/lib/news/newsProblems'
 import { recommendTemplate, reelTemplate } from '@/lib/reels/reelTemplates'
+import { jobAffectsNewsCounts, notifyNewsCountsChanged } from '@/lib/admin/newsCountsEvents'
 
 // ── Types ──────────────────────────────────────────────────────────────────
 type AiMode = 'rewrite' | 'seo' | 'tags' | 'headline'
@@ -1804,6 +1805,7 @@ function AdminNewsDesktopPage() {
       await adminNewsService.approve(post.id, post.adminSource)
       toast.success('Haber onaylandı')
       setPosts(prev => prev.filter(p => p.id !== post.id))
+      notifyNewsCountsChanged()
       logEditorialAction({
         action: 'approve',
         entityId: post.id,
@@ -1825,6 +1827,7 @@ function AdminNewsDesktopPage() {
       await adminNewsService.reject(post.id, post.adminSource)
       toast.success('Haber reddedildi')
       setPosts(prev => prev.filter(p => p.id !== post.id))
+      notifyNewsCountsChanged()
       logEditorialAction({
         action: 'reject',
         entityId: post.id,
@@ -1853,6 +1856,7 @@ function AdminNewsDesktopPage() {
         toast.success('Haber kaldırıldı')
       }
       setPosts(prev => prev.filter(p => p.id !== id))
+      notifyNewsCountsChanged()
       if (post) {
         logEditorialAction({
           action: 'delete',
@@ -2598,15 +2602,19 @@ function AdminNewsDesktopPage() {
     [yerelOtherChips, subcategoryCounts, subcategoryFilter],
   )
 
-  // toplu onay arka planda bitince liste tazelenir (onaylanamayan geri görünür)
+  // toplu onay arka planda bitince liste tazelenir (onaylanamayan geri görünür).
+  // UI-OS-1: dinleyici bir kez kurulur; `load` ise filtreye bağlı yeniden oluşur. Eskiden
+  // ilk render'daki `load` (filtre «Tümü») çağrılıyordu → «Onay» sekmesinde iş bitince
+  // 50 yayındaki haber görünüyordu. Her zaman güncel `load` çağrılır.
+  const loadRef = useRef(load)
+  loadRef.current = load
   useEffect(() => {
     const onDone = (e: Event) => {
       const id = (e as CustomEvent<{ jobId?: string }>).detail?.jobId ?? ''
-      if (id.startsWith('approve_')) void load(0)
+      if (jobAffectsNewsCounts(id)) void loadRef.current(0)
     }
     window.addEventListener('nahaber:job-finished', onDone)
     return () => window.removeEventListener('nahaber:job-finished', onDone)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // Ham Haberler sekmesinden haber sekmelerine dönünce listeyi tazele (sekmedeyken yüklenmedi)
@@ -2659,6 +2667,8 @@ function AdminNewsDesktopPage() {
         }
       />
       <div className="p-6 space-y-4">
+        {/* UI-OS-1: sekmeler kaydırınca kaybolmasın — başlığın altına yapışık araç çubuğu */}
+        <div className="sticky top-[var(--cms-header-h,0px)] z-20 -mx-6 -mt-6 bg-[rgb(var(--color-bg))]/95 px-6 pt-4 backdrop-blur-md">
         {/* YÖNETİM SEKMELERİ (Aralık 2026): ana sekme → varsa alt sekmeleri açılır; kategori araç çubuğunda seçilir */}
         <AdminTabs
           items={NEWS_TAB_GROUPS.map((g) => ({ id: g.id, label: g.label, count: g.id === 'onay' ? pendingCount : null, attention: g.id === 'onay', title: g.title }))}
@@ -2669,6 +2679,7 @@ function AdminNewsDesktopPage() {
             if (g?.subs?.length) goFilter(g.subs[0])
           }}
         />
+        </div>
         {rawTab ? null : (<>
         <div className="flex flex-wrap items-center gap-2">
           {activeSubs.length > 1 ? (

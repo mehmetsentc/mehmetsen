@@ -1,5 +1,6 @@
 'use client'
 
+import { onNewsCountsChanged } from '@/lib/admin/newsCountsEvents'
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useSearchParams } from 'next/navigation'
@@ -481,6 +482,9 @@ export function CMSSidebar() {
       return !v
     })
   const [counts, setCounts] = useState<Partial<Record<NonNullable<NavItem['countKey']>, number>>>({})
+  // UI-OS-1: onay/red/toplu onay sonrası rozetler sayfa yolu değişmeden de tazelenir
+  const [countsTick, setCountsTick] = useState(0)
+  useEffect(() => onNewsCountsChanged(() => setCountsTick((n) => n + 1)), [])
 
   useIsoLayoutEffect(() => {
     try {
@@ -532,7 +536,7 @@ export function CMSSidebar() {
     return () => {
       cancelled = true
     }
-  }, [authLoading, user, pathname])
+  }, [authLoading, user, pathname, countsTick])
 
   useEffect(() => {
     const handler = (event: Event) => {

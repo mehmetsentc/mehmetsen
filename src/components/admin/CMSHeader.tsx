@@ -18,6 +18,7 @@ import { AdminThemeToggle } from '@/components/admin/AdminThemeToggle'
 import { AdminSectionTabs } from '@/components/admin/AdminSectionTabs'
 import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
 import { countVisiblePendingApprovals, isDuplicateNewsData } from '@/services/adminNewsService'
+import { onNewsCountsChanged } from '@/lib/admin/newsCountsEvents'
 import { FEED_EVENT, clearFeed, markFeedSeen, readFeed, readFeedSeenAt, unseenCount, type FeedItem } from '@/lib/admin/notificationFeed'
 
 /** Firestore createdAt can be a number, ISO string, Timestamp or missing; never throw. */
@@ -262,9 +263,12 @@ export function useHeaderNotifications() {
     }
     void fetchCount()
     const interval = setInterval(fetchCount, 2 * 60 * 1000)
+    // UI-OS-1: onay/red sonrası zil rozeti 2 dk beklemeden tazelenir (ek okuma yalnız mutasyonda)
+    const off = onNewsCountsChanged(() => void fetchCount())
     return () => {
       cancelled = true
       clearInterval(interval)
+      off()
     }
   }, [])
 
@@ -293,11 +297,28 @@ export function CMSHeaderBar({ title, subtitle, actions }: CMSHeaderProps) {
 
   const roleBadge = roleLabel || (role ? String(role) : 'Editör')
 
+  // UI-OS-1: yapışkan başlığın gerçek yüksekliği --cms-header-h olarak yayınlanır; sayfa araç
+  // çubukları (sekmeler/filtreler) `sticky top-[var(--cms-header-h)]` ile başlığın hemen altına yapışır.
+  const headerRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const el = headerRef.current
+    const root = typeof document === 'undefined' ? null : document.documentElement
+    if (!el || !root || typeof ResizeObserver === 'undefined') return
+    const apply = () => root.style.setProperty('--cms-header-h', `${Math.round(el.getBoundingClientRect().height)}px`)
+    apply()
+    const ro = new ResizeObserver(apply)
+    ro.observe(el)
+    return () => {
+      ro.disconnect()
+      root.style.setProperty('--cms-header-h', '0px')
+    }
+  }, [])
+
   return (
     <>
       {/* Telefon + tablet (< lg): üstte mobil başlık (ara, tema, bildirim, profil) zaten var. Bu çubuk yalnız
           sayfanın kendi işlemleri varsa, başlıksız ince bir satır olarak çıkar; çift başlık görünmez. */}
-      <header className={cn('sticky top-0 z-30 items-center gap-3 border-b border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))]/95 px-4 backdrop-blur-md sm:px-6 lg:flex lg:py-3', actions ? 'hidden py-2 md:flex' : 'hidden')}>
+      <header ref={headerRef} className={cn('sticky top-0 z-30 items-center gap-3 border-b border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))]/95 px-4 backdrop-blur-md sm:px-6 lg:flex lg:py-3', actions ? 'hidden py-2 md:flex' : 'hidden')}>
         <div className="min-w-0 shrink max-lg:hidden">
           <h1 className="truncate text-lg font-bold tracking-tight text-[rgb(var(--color-text))] sm:text-xl">
             {title}

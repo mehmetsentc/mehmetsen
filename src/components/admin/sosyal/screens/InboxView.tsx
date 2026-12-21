@@ -126,7 +126,7 @@ export function InboxView({ accountId: fixedAccount }: { accountId?: string }) {
             <RefreshCw className={cn('h-4 w-4', list.loading && 'animate-spin')} aria-hidden />
           </button>
         </div>
-        <Segmented size="sm" value={filter} onChange={setFilter} label="Konuşma süzgeci" options={FILTERS} />
+        <Segmented size="sm" wrap value={filter} onChange={setFilter} label="Konuşma süzgeci" options={FILTERS} />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {list.loading && !list.data ? (
