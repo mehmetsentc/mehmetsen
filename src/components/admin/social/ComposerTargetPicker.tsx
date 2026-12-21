@@ -37,6 +37,8 @@ export type TargetOption = {
   selectable: boolean
   code: string | null
   reason: string | null
+  /** UI-OS-1: seçilebilir hesapta neden uygun olduğu (yalnız gösterim) */
+  matchReason?: string | null
   reconnect: boolean
   canManage: boolean
   ledger?: Array<{ format: string; status: string; externalPostId: string | null }>
@@ -252,6 +254,9 @@ export function ComposerTargetPicker({
                     <input type="checkbox" disabled={!o.selectable} checked={on} onChange={() => toggle(p, o.accountId)} />
                     <span className="font-semibold text-[rgb(var(--color-text))]">{accountLabel(o)}</span>
                   </label>
+                  {o.selectable && o.matchReason ? (
+                    <p className="ml-5 text-[11px] text-[rgb(var(--color-muted))]">Uygun: {o.matchReason}</p>
+                  ) : null}
                   {!o.selectable && (
                     <p className="ml-5 text-[11px] text-amber-700 dark:text-amber-300">
                       {o.reason}

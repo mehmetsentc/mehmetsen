@@ -338,7 +338,7 @@ gtag('consent','default',{
         </ThemeProvider>
         {/* SEO-10: Cloudflare Web Analytics — cookieless real-reader counts (bots excluded). Free; CSP allows it. */}
         {/* UI-OS-1: yerel görsel test fikstüründe (yalnız next dev) gerçek okur sayımına istek gitmez */}
-        {UI_OS_FIXTURE ? null : (
+        {(process.env.NODE_ENV === 'development' && UI_OS_FIXTURE) ? null : (
           <script
             defer
             src="https://static.cloudflareinsights.com/beacon.min.js"

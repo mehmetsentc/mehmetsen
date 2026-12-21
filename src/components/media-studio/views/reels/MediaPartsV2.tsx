@@ -64,7 +64,7 @@ export function NewProjectV2({ c }: { c: NewProjectCtl }) {
   )
 }
 
-type Account = { accountId: string; platform: MediaSharePlatform; displayName: string; username: string | null; selectable: boolean; reason: string | null }
+type Account = { accountId: string; platform: MediaSharePlatform; displayName: string; username: string | null; selectable: boolean; reason: string | null; /** UI-OS-1: neden uygun (yalnız gösterim) */ matchReason?: string | null }
 type Row = { accountId: string; label: string; state: 'sending' | 'ok' | 'failed' | 'uncertain'; text: string }
 export interface MediaShareCtl {
   name: string
@@ -108,6 +108,7 @@ export function MediaShareV2({ c }: { c: MediaShareCtl }) {
                       <span className={cn('block truncate text-[14px] font-semibold', !a.selectable && 'text-[rgb(var(--color-muted))]')}>{a.displayName}</span>
                       <span className="st-meta block truncate">{PLATFORM_NAME[a.platform]}{a.username ? ` · @${a.username}` : ''}</span>
                       {a.reason ? <span className="block text-[12px] leading-4 text-[rgb(var(--st-warn))]">{a.reason}</span> : null}
+                      {a.selectable && a.matchReason ? <span className="block text-[12px] leading-4 text-[rgb(var(--color-muted))]" title={a.matchReason}>Uygun: {a.matchReason}</span> : null}
                     </span>
                   </label>
                 </li>

@@ -1,7 +1,7 @@
 # UI-OS-1 — NaHaber Newsroom OS final tamamlama raporu
 
 Tarih: 21.12.2026 · Talimatlar: `NaHaber_Claude_Tek_Final_Talimati.md`, `NaHaber_Genel_UI_UX_Denetim_Raporu.md`, "UI-OS-1 — FINAL COMPLETION REQUIRED"
-Aday durumu: **READY WITH LIMITATIONS — yerel aday; canlıya alınmadı, insan onayı ve canlı veriyle görsel deneme bekliyor**
+Aday durumu: **READY WITH LIMITATIONS — PRODUCTION NO-GO (yerel aday; canlıya alınmadı, insan onayı ve canlı veriyle deneme bekliyor). Final kabul kapısı: §J**
 
 Bu çalışmada yapılmayanlar:
 - Production deploy ya da push.
@@ -201,3 +201,127 @@ Sınırlamalar:
 3. API Merkezi'nin iki bayrağının (menü ve sayfa) tutarlılığı.
 4. Reels seçilebilir hesaplarda gerekçe gösterimi.
 5. Kamu sitesinde `/haber/[slug]` LCP sorunu (ayrı performans işi).
+
+---
+
+## J. FINAL ACCEPTANCE GATE (21.12.2026)
+
+**Karar: READY WITH LIMITATIONS — yerel aday, PRODUCTION NO-GO (insan onayı ve canlı veriyle deneme gerekli).**
+Push, deploy, bayrak, migration, gerçek yayın, AI çağrısı, ek maliyet: **yok**.
+
+### J1. Aday ve korunan iş
+| Konu | Değer |
+|---|---|
+| Aday temeli | `8c9d26b7e1b50a4424bb7ae9d2a77ac881fd48c4` + bu turun commit'i (SHA rapor sonunda: §J10) |
+| Canlı | `origin/claude/nahabber-project-architecture-NZhLO` = `a40b077` (dokunulmadı) |
+| Diğer worktree / dirty dosyalar | Dokunulmadı. Geçici karşılaştırma worktree'si `uios1-perf-before` (a40b077, ayrık HEAD) iş bitince kaldırıldı. |
+
+### J2. Build engeli
+| Kontrol | Sonuç | Kanıt |
+|---|---|---|
+| Eksik paketler | **PASS** — lockfile sürümleriyle yalnız bu worktree'ye (`node_modules`, git dışı) kuruldu: `@napi-rs/canvas` 1.0.11, `ffmpeg-static` 5.3.0, `@anthropic-ai/sdk` 1.20.0. Paylaşılan `node_modules` ve lockfile değişmedi. SDK kuruldu ama **çağrılmadı**. | build2 hatası: `Module not found: '@anthropic-ai/sdk'` → kurulumdan sonra geçti |
+| Production build | **PASS** — `BUILD_EXIT=0`, «Compiled with warnings» (yalnız protobufjs «critical dependency» uyarısı), 450/450 statik sayfa. İki tur alındı: ilk final build fikstür dizesi sızıntısını gösterdi (aşağıda), düzeltmeden sonra ikinci build temiz. | `next build`, `NODE_ENV=production`, `env -i` temiz ortam, sahte `demo-uios` değerleri |
+| Build sırasında tip denetimi | **ÇALIŞTI** — günlükte «Linting and checking validity of types». `ignoreBuildErrors` yok. | build günlüğü |
+| `tsc --noEmit` | 7 hata — **hepsi tabanda var olan test dosyası hataları** (aiStudio/library.test ×3, finops deployGate ×2, seo feedPublicAuthor, factChecker). Yeni hata 0. Taban 63 hatanın 56'sı eksik paket kaynaklıydı ve kurulumla kapandı. | `tsc` çıktısı |
+| Lint | **NOT TESTED** — ESLint yapılandırması yok | — |
+| SSG sırasında sunucu okuması | 206 satır «Could not load the default credentials»: Firebase Admin'e kimlik verilmedi, **hiçbir gerçek veri okunmadı** | build günlüğü |
+
+### J3. Testler ve gerilemeler
+| Takım | Sonuç |
+|---|---|
+| İlgili testler (fikstür, hesap kapsamı, workspaces, adminNewsService) | **323/323 PASS** (31 dosya) |
+| Tam `vitest run` | 58 test başarısız / 5981 geçti. Başarısız **dosya** 80 → 44: kurulan canvas/ffmpeg ile 39 dosya artık geçiyor. |
+| Yeni başarısız görünen 3 dosya | `cityLandingCanonical.seo1b`, `localDiscoveryExperiment.seo1d1`, `generatePreviews`: tek başına **24/24 PASS**. Build ile aynı anda çalışırken zaman aşımı (yük kaynaklı, flaky). Bu çalışma bu dosyalara dokunmuyor. **Yeni gerileme: 0.** |
+| Bilinen bozuk testler | CLAUDE.md listesindekiler aynen (yeni sayılmadı) |
+
+### J4. Fikstür güvenliği
+| Koşul | Sonuç | Nasıl |
+|---|---|---|
+| Production'da etkin değil | **PASS** (2. final build). 1. final build'de iki ölü dize paketteydi: `__uiosToast` (7 dosya) ve `ui-os-fixture-uid` (16 + 1). Koşul `false` olduğu için çalışmıyordu, ama modüller arası sabit katlanmadığından paketteydi. Satır içi `NODE_ENV` koşuluna geçildi. 2. build: «UI-OS fikstür», `__uiosToast`, `ui-os-fixture-uid`, `__uiOsFetchGuard`, fikstür verisi, `uiOsFixtureApi` → **static 0 / server 0**. `demo-uios` (39) ve `connectAuthEmulator` (48) sayıları `a40b077` build'iyle aynı: sahte build env değeri ve Firebase SDK'nın kendi kodu. `127.0.0.1` 9↔8: fark, mevcut uygulama kodunun (kiracı çerezi, URL denetimi) farklı parçalara bölünmesi; fikstür kodu değil. | Her çağrı noktası satır içi `process.env.NODE_ENV === 'development' && …` ile korunur; build bunu `false` sabitine katlar ve dalı siler. Son build `NEXT_PUBLIC_UI_OS_FIXTURE=1` ile **bilerek** alındı (en kötü durum). |
+| Sunucu auth bypass | **YOK** | `a40b077`'den beri `src/app/api` altında tek değişiklik: reels/share GET yanıtına `matchReason` alanı. Middleware, sunucu auth, Firebase Admin, `next.config`/CSP değişmedi. Sahte oturum yalnız istemcide; token sunucuya gitmez çünkü `/api/*` istekleri tarayıcıda fikstür kaydından cevaplanır ya da 503 alır. |
+| Gerçek Firebase / Neon / AI / sosyal / analitik isteği | **YOK** | Firestore ve Auth ölü `127.0.0.1:9`'a yönlenir (CSP de engeller). Fikstür fetch koruması: yerel olmayan her host 503 ve `__uiOsBlocked` günlüğü. Cloudflare beacon fikstürde yüklenmez. |
+| Production kimlik bilgisi / yazma | **YOK** | Betik `.env*` varsa başlamaz, `env -i` kullanır. Tüm yazma yöntemleri fikstürde 403 «yazma kapalı». |
+| Testler izole | **EVET** | Birim testler `vi.stubEnv` ile; ağ yok. |
+
+### J5. Dolu durumlar (sahte veri, «Fikstür» önekli)
+| Alan | Durum | Kanıt |
+|---|---|---|
+| Dashboard + canlı haber merkezi | DONE | 15, 30 |
+| Medya Stüdyosu / Video / Reels | DONE | 17, 29, 34 |
+| Seslendirme / ses / müzik | DONE | 16 |
+| Sosyal hesaplar | DONE | 19, 32 |
+| Paylaşımlar / yorumlar / gelen kutusu | DONE | 20, 21, 22 |
+| Yayın takvimi | DONE | 23 |
+| Analiz + platform izinleri | DONE — **gerçek hata bulundu ve düzeltildi**: günlük grafik sütunları 0 yükseklikte çiziliyordu (`items-end` yüzünden yüzde yüksekliği çözülmüyordu) | 24a → 24b, 25, 33 |
+| 81 il / marka ağı | PARTIAL — matriste açıldı ve taşma yok; dolu ekran görüntüsü alınmadı | — |
+| Crawler / AI | DONE | 27, 28 |
+| Yayıncılar / sistem ayarları | PARTIAL — fikstür yanıtı var, matriste açıldı; ekran görüntüsü yok | — |
+| Haber listesi, mobil ana sayfa, `/admin/videos` | PARTIAL — doğrudan Firestore okur; öykünücü indirmesi onaysız olduğundan kurulmadı. Hata/boş ayrımı doğrulandı (01, 08). `/admin/videos`'ta erişim yokken «video yok» yerine artık «Kuyruk okunamadı» (gerçek düzeltme). | 01, 08 |
+| İçerik Oluştur'da «Uygun:» gerekçesi | Kod + 3 birim test PASS; **görsel NOT TESTED** (V3 Oluştur ekranı bu seçiciyi kullanmıyor; Reels paylaşım adımı fikstürde render başlatmadan açılamıyor) | test |
+
+### J6. İstenen düzeltmeler
+| İş | Sonuç |
+|---|---|
+| Eski/yeni sosyal parite tablosu | DONE — `docs/ui-os/SOSYAL_PARITE.md`: 76 işlev (27 VAR, 12 KISMİ, 15 YOK, 22 V3 BAĞLANTI). En büyük boşluklar: hesap bağla/yeniden bağla/duraklat yalnız eski ekranda; belirsiz yayın listesi ve kontrollü yeniden gönderim yalnız eski ekranda; Paylaşımlar sekmesi `social:view` ile açılıyor ama API `central` istiyor (yayıncı boş liste görebilir); başarısız planlar yeniden planlanamıyor; V3'te AI yanıt taslağı yok. |
+| API Merkezi bayrak/menü uyumsuzluğu | DONE (bayrak değerine dokunmadan) — sayfa kapalıyken 404 yerine «API Merkezi bu ortamda kapalı» + geri dönüş (31). Canlıdaki iki bayrağın gerçek değerleri: **BLOCKED** (okunmadı). |
+| Reels hedef seçiminde uygunluk gerekçesi | DONE (kural değişmedi) — `newsScopeMatchReasonFor` yalnız mevcut eşleşmenin olumlu nedenini metne çevirir; 3 yerde «Uygun: …» gösterilir. 43/43 test PASS. |
+| Canlı veriyle doğrulama | **BLOCKED** — bu görevde canlı erişim yok |
+
+### J7. Görsel kanıt
+- **135 route durumu:** `ROUTE_ENVANTERI.md` tam tablo — DONE 8 · PARTIAL 12 · NOT TESTED 115. Sosyal'in 14 alt ekranı tek catch-all satırında; tamamı matriste.
+- **Genişlik matrisi** (33 route × 1440 / 375): **yatay taşma 0** (her ölçümde `scrollWidth == innerWidth`). 24 px altı tıklama alanları: `/admin` il haritası SVG bağlantıları (238), `/admin/news` satır onay kutuları (181, 1440), ham haberler (73/17), `/admin/video` «Tümü» çipleri (13), ayarlar girişleri (12), oluştur (11), yorumlar «Haber» çipleri (6), analiz (6), yayıncılar (7). Bunlar **düzeltilmedi**; tasarım kararı gerektirir.
+- **Tek görsel rapor:** `docs/ui-os/GORSEL_RAPOR.html` — önceki 14 + bu tur 21 = 35 görüntü, önce/sonra çifti dahil.
+
+### J8. Performans (aynı izole koşul; dürüst sınırlar)
+**Ölçülen: production paket boyutu** (iki build de aynı makinede, aynı sahte env ile alındı):
+
+| Route | Önce (a40b077) First Load | Aday First Load | Fark |
+|---|---|---|---|
+| `/admin` | 434 kB | 435 kB | +1.0 kB |
+| `/admin/news` | 628 kB | 629 kB | +1.0 kB |
+| `/admin/live-center` | 393 kB | 393 kB | +0.0 kB |
+| `/admin/video` | 755 kB | 756 kB | +1.0 kB |
+| `/admin/videos` | 424 kB | 424 kB | +0.0 kB |
+| `/admin/sosyal/[[...path]]` | 324 kB | 328 kB | +4.0 kB |
+| `/admin/media-studio/reels` | 419 kB | 419 kB | +0.0 kB |
+| `/admin/media-studio/reels/ayarlar` | 479 kB | 479 kB | +0.0 kB |
+| `/admin/ai-usage` | 394 kB | 394 kB | +0.0 kB |
+| `/admin/crawler/raw-articles` | 463 kB | 463 kB | +0.0 kB |
+| `/admin/api-merkezi` | 427 kB | 428 kB | +1.0 kB |
+| `/admin/settings` | 403 kB | 404 kB | +1.0 kB |
+| `/admin/publishers` | 399 kB | 400 kB | +1.0 kB |
+| `/` | 241 kB | 241 kB | +0.0 kB |
+| `__shared` | 104 kB | 104 kB | +0.0 kB |
+
+120 ortak /admin route: ortalama fark +0.6 kB, en büyük artış +4.0 kB, en büyük azalış +0.0 kB.
+
+Yorum: Sosyal V3'teki +4 kB, uygunluk gerekçesi ve analiz düzeltmesi. Diğerleri ≤1 kB (çalışma alanı seçici ve durum metinleri). Yükleme hızında iyileşme **iddia edilmiyor**.
+
+- **Firestore okuma sayısı (statik analiz, ölçüm değil):** `a40b077`'ye göre yeni `getDocs` / `onSnapshot` / `getCountFromServer` çağrı noktası **0**. Değişen iki çağrı: (1) video kuyruğu `onSnapshot` artık `includeMetadataChanges` kullanır; ek olaylar yerel metadata'dır, sunucu okuması eklemez; (2) bir sayım hatası artık 0'a çevrilmeden yüzeye çıkar. Onay sayacı önceki commit'te tek paylaşılan sözle birleştirilmişti (aynı anda gelen çağrılar tek sorgu).
+- **Fikstür çalışma zamanı:** reels/ayarlar'da her GET iki kez görünür; bu React StrictMode'un geliştirmede efektleri iki kez çalıştırmasından kaynaklanır (`reactStrictMode` ayarı yok → App Router varsayılanı açık). Production'da tek çağrı beklenir; **production'da ölçülmedi**.
+- **Gerçek Firestore maliyeti: ÖLÇÜLMEDİ.** Filtre hızı, CLS ve yükleme süresi için güvenilir önce/sonra ölçümü yapılmadı: eski sürüm aynı fikstür ortamına sahip değil, bu yüzden karşılaştırılabilir değil. Ölçülmemiş iyileşme iddia edilmiyor.
+
+### J9. Değişen dosyalar (bu tur, `8c9d26b` üstüne)
+- **Gerçek uygulama düzeltmeleri:** `AnalyticsView.tsx` (günlük grafik), `FirestoreVideoQueueClient.tsx` (okunamadı ≠ boş), `api-merkezi/page.tsx` + `[section]/page.tsx` + yeni `FeatureOffNotice.tsx`, `publishScope.ts` + `manualTargets.ts` + `reels/share/route.ts` + `MediaPartsV2.tsx` + `CarouselShareV2.tsx` + `ComposerTargetPicker.tsx` (uygunluk gerekçesi)
+- **Yalnız geliştirme fikstürü:** `uiOsFixture.ts` (+test), yeni `uiOsFixtureApi*.ts` (5 dosya), `uiOsFixtureDashboard.ts`; satır içi koşul: `AuthProvider.tsx`, `firebase/auth.ts`, `firebase/firestore.ts`, `layout.tsx`, `Toast.tsx`, `admin/page.tsx`, `live-center/page.tsx`, `adminNewsService.ts`
+- **Test:** `publishScope.matchReason.uios1.test.ts`
+- **Belgeler:** bu rapor, `ROUTE_ENVANTERI.md`, `SOSYAL_PARITE.md`, `GORSEL_RAPOR.html`, `ekran/15–34`
+
+### J10. Engeller, geri alma, insan denemesi
+**Açık engeller:**
+1. Canlı veriyle doğrulama: BLOCKED.
+2. Firestore öykünücüsü indirilmedi (indirme onayı yok). Bu yüzden haber listesi, mobil ana sayfa, kenar çubuğu rozetleri ve taslaklar dolu durumda görülmedi.
+3. Sosyal parite boşlukları (§J6).
+4. Fikstürde `workspaces/**`, reviewer ve threads-identity uçları yok.
+5. Küçük tıklama alanları (§J7).
+6. Lint yapılandırması yok.
+
+**Geri alma:** Hiçbir şey push edilmedi. Bu turu atmak: `git reset --hard 8c9d26b`. Tüm UI-OS-1'i atmak: `a40b077`'ye dönmek. Yayına alınırsa `git revert <SHA>`. Fikstür kodu production paketinde yer almaz.
+
+**İnsan adayı tarayıcıda nasıl açar** (yalnız yerel, gerçek veri yok):
+```bash
+cd ~/nahaber/.claude/worktrees/nahaber-claude-tek-final-64c9fa && bash scripts/dev/ui-os-fixture-dev.sh 3456
+```
+Sonra `http://localhost:3456/admin` açılır (giriş gerekmez; «Fikstür Yönetici»). Görsel özet: `docs/ui-os/GORSEL_RAPOR.html`.
+
+**STOP.** Yeni faz başlatılmadı; P17.5 kapanışı ilan edilmedi, P18 başlatılmadı.

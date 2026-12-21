@@ -94,7 +94,7 @@ export function AnalyticsView({ accountId }: { accountId?: string }) {
             {r.daily.every((d) => d.sums[metric] === null) ? (
               <Empty icon={<BarChart3 />} title={`Bu dönemde ${METRIC[metric].toLocaleLowerCase('tr-TR')} sayısı okunmadı`} />
             ) : (
-              <div className="flex h-48 items-end gap-1 overflow-x-auto px-4 pb-2 pt-4" role="img" aria-label={`Günlük ${METRIC[metric]}`}>
+              <div className="flex h-48 items-stretch gap-1 overflow-x-auto px-4 pb-2 pt-4" role="img" aria-label={`Günlük ${METRIC[metric]}`}>
                 {r.daily.map((d) => {
                   const v = d.sums[metric]
                   return (

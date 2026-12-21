@@ -136,6 +136,21 @@ export function newsScopeProblemFor(scope: AccountPublishScope, n: NewsFacts, fo
   return c.ok ? null : { code: 'outside_category', reason: c.reason }
 }
 
+/**
+ * UI-OS-1: seçilebilir bir hesabın NEDEN uygun olduğunu söyler. Kural DEĞİLDİR; aynı `geoMatch` /
+ * `categoryMatch` değerlendirmesinin olumlu gerekçesini okur (newsScopeProblemFor ile aynı kapsam).
+ * Kayıtlı kapsam yoksa (`updatedAt` boş) varsayılan kapsamın kullanıldığı belirtilir.
+ */
+export function newsScopeMatchReasonFor(scope: AccountPublishScope, n: NewsFacts, format: PublishFormat): string {
+  const g = geoMatch({ geo: format === 'story' ? scope.storyGeo : scope.geo }, n)
+  const c = format === 'story'
+    ? categoryMatch({ allCategories: scope.storyAllCategories, categoryIds: scope.storyCategoryIds }, n)
+    : categoryMatch({ allCategories: scope.allCategories, categoryIds: scope.categoryIds }, n)
+  const parts = [g.reason, c.reason]
+  if (scope.updatedAt == null) parts.push('varsayılan kapsam (kayıtlı ayar yok)')
+  return parts.join(' · ')
+}
+
 /** Post-scope check (kept for callers that have no format). */
 export function newsScopeProblem(scope: AccountPublishScope, n: NewsFacts): string | null {
   return newsScopeProblemFor(scope, n, 'post')?.reason ?? null

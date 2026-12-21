@@ -10,7 +10,7 @@ import { CheckCircle2, Images, Send } from 'lucide-react'
 import { reelsCall, runReelJob } from '@/components/admin/social/reelsApi'
 import { Button, EmptyState, ErrorState, Note, Pill, Skeleton } from '../../ui'
 
-type Account = { accountId: string; platform: string; displayName: string | null; username: string | null; selectable: boolean; reason: string | null }
+type Account = { accountId: string; platform: string; displayName: string | null; username: string | null; selectable: boolean; reason: string | null; /** UI-OS-1 */ matchReason?: string | null }
 type Slide = { kind: 'video' | 'image'; url: string; seconds: number | null }
 type Row = { accountId: string; name: string; state: 'ok' | 'uncertain' | 'err'; text: string }
 const PATH = '/api/admin/social/reels/share'
@@ -105,6 +105,7 @@ export function CarouselShareV2({ newsId }: { newsId: string }) {
               <input type="checkbox" disabled={!a.selectable} checked={sel.includes(a.accountId)} onChange={(e) => setSel((s) => (e.target.checked ? [...s, a.accountId] : s.filter((x) => x !== a.accountId)))} />
               <span className={a.selectable ? '' : 'opacity-60'}>{nameOf(a)}</span>
               {!a.selectable && a.reason ? <span className="st-meta">· {a.reason}</span> : null}
+              {a.selectable && a.matchReason ? <span className="st-meta">· Uygun: {a.matchReason}</span> : null}
             </label>
           ))}
         </fieldset>

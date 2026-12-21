@@ -15,6 +15,8 @@ import { auth } from '@/lib/firebase/auth'
 import { Collections, db } from '@/lib/firebase/firestore'
 import { collection, getCountFromServer, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore'
 import { adminService } from '@/services/adminService'
+import { UI_OS_FIXTURE } from '@/lib/dev/uiOsFixture'
+import { uiOsFixtureDashboardStats, uiOsFixtureLiveEvents } from '@/lib/dev/uiOsFixtureDashboard'
 import { countVisiblePendingApprovals, isDuplicateNewsData } from '@/services/adminNewsService'
 import { isCacheStaleForNewsCounts, onNewsCountsChanged } from '@/lib/admin/newsCountsEvents'
 
@@ -71,6 +73,12 @@ export default function AdminIndexPage() {
     if (isMobile !== false) return
     // UI-OS-1: Dashboard kapalıyken onay/red/toplu onay olduysa önbellek kullanılmaz.
     if (_pageStatsCache && isCacheStaleForNewsCounts(_pageStatsCache.t)) _pageStatsCache = null
+    // UI-OS-1 fikstür (yalnız dev): Firestore yerine temsili sayılar
+    if (process.env.NODE_ENV === 'development' && UI_OS_FIXTURE) {
+      setStats((prev) => ({ ...uiOsFixtureDashboardStats(), smmActive: prev.smmActive, smmTotal: prev.smmTotal, aiTaskOpen: prev.aiTaskOpen, factCheckOpen: prev.factCheckOpen, seoOpen: prev.seoOpen, smmQueue: prev.smmQueue }))
+      setLoading(false)
+      return
+    }
     if (_pageStatsCache && Date.now() - _pageStatsCache.t < PAGE_STATS_TTL) {
       setStats(_pageStatsCache.data)
       setLoading(false)
@@ -136,6 +144,10 @@ export default function AdminIndexPage() {
 
   useEffect(() => {
     if (isMobile !== false) return
+    if (process.env.NODE_ENV === 'development' && UI_OS_FIXTURE) {
+      setLiveEvents(uiOsFixtureLiveEvents())
+      return
+    }
     const qPublished = query(collection(db, Collections.NEWS), orderBy('createdAt', 'desc'), limit(8))
     const qPending = query(
       collection(db, 'newsDrafts'),
@@ -235,7 +247,7 @@ export default function AdminIndexPage() {
     let cancelled = false
     ;(async () => {
       try {
-        const token = await auth.currentUser?.getIdToken()
+        const token = (process.env.NODE_ENV === 'development' && UI_OS_FIXTURE) ? 'ui-os-fixture' : await auth.currentUser?.getIdToken()
         if (!token) return
         const headers = { Authorization: `Bearer ${token}` }
         const [agentsRes, tasksRes, queueRes, healthRes] = await Promise.all([

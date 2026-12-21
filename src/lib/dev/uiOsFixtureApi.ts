@@ -1,0 +1,17 @@
+/**
+ * UI-OS-1 fikstür API kayıt defteri. Modüller ayrı dosyalarda (sosyal / operasyon).
+ */
+import { matchFixtureRoute, type FixtureRoute } from './uiOsFixtureApiTypes'
+import { SOCIAL_FIXTURE_ROUTES } from './uiOsFixtureApiSocial'
+import { OPS_FIXTURE_ROUTES } from './uiOsFixtureApiOps'
+import { DASHBOARD_FIXTURE_ROUTES } from './uiOsFixtureDashboard'
+import { MEDIA_FIXTURE_ROUTES } from './uiOsFixtureApiMedia'
+
+export const UI_OS_FIXTURE_ROUTES: FixtureRoute[] = [...DASHBOARD_FIXTURE_ROUTES, ...MEDIA_FIXTURE_ROUTES, ...SOCIAL_FIXTURE_ROUTES, ...OPS_FIXTURE_ROUTES]
+
+export function resolveUiOsFixtureApi(method: string, pathname: string, search: URLSearchParams, body: unknown): { status: number; json: unknown } | null {
+  const r = matchFixtureRoute(UI_OS_FIXTURE_ROUTES, method, pathname)
+  if (!r) return null
+  const out = r.respond({ pathname, search, body })
+  return { status: out.status ?? 200, json: out.json }
+}

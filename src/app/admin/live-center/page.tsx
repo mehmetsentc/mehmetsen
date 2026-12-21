@@ -13,6 +13,8 @@ import { auth } from '@/lib/firebase/auth'
 import { Collections, db } from '@/lib/firebase/firestore'
 import { collection, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore'
 import { getCategoryLabel } from '@/lib/newsMapper'
+import { UI_OS_FIXTURE } from '@/lib/dev/uiOsFixture'
+import { uiOsFixtureLiveEvents } from '@/lib/dev/uiOsFixtureDashboard'
 
 function tsToMs(val: unknown): number {
   if (typeof val === 'number') return val
@@ -37,6 +39,13 @@ export default function LiveCenterPage() {
   const [pendingCount, setPendingCount] = useState(0)
 
   useEffect(() => {
+    // UI-OS-1 fikstür (yalnız dev): Firestore yerine temsili akış
+    if (process.env.NODE_ENV === 'development' && UI_OS_FIXTURE) {
+      const fx = uiOsFixtureLiveEvents().map(({ cityLabel, ...e }) => ({ ...e, city: cityLabel }))
+      setRows(fx)
+      setPendingCount(fx.filter((r) => r.kind === 'pending').length)
+      return
+    }
     let published: LiveRow[] = []
     let pending: LiveRow[] = []
     let breaking: LiveRow[] = []

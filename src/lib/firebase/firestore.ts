@@ -8,7 +8,7 @@ export { Collections, VIDEO_FEED_COLLECTION }
 
 export const db = getFirestore(firebaseApp)
 // UI-OS-1 görsel test fikstürü (yalnız next dev + demo projesi): Firestore yerel, dinlenmeyen porta gider.
-if (UI_OS_FIXTURE) connectFirestoreEmulator(db, UI_OS_FIXTURE_DEAD_HOST, UI_OS_FIXTURE_DEAD_PORT)
+if (process.env.NODE_ENV === 'development' && UI_OS_FIXTURE) connectFirestoreEmulator(db, UI_OS_FIXTURE_DEAD_HOST, UI_OS_FIXTURE_DEAD_PORT)
 
 export const usersRef      = () => collection(db, Collections.USERS)
 export const postsRef      = () => collection(db, Collections.POSTS)

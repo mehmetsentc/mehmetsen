@@ -7,7 +7,7 @@ import { useTheme } from '@/store/themeContext'
 import { UI_OS_FIXTURE } from '@/lib/dev/uiOsFixture'
 
 // UI-OS-1: yalnız yerel görsel test fikstüründe bildirim konumunu ölçmek için (production derlemesinde ölü kod)
-if (UI_OS_FIXTURE && typeof window !== 'undefined') {
+if ((process.env.NODE_ENV === 'development' && UI_OS_FIXTURE) && typeof window !== 'undefined') {
   ;(window as unknown as { __uiosToast?: typeof sonnerToast }).__uiosToast = sonnerToast
 }
 

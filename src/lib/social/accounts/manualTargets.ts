@@ -28,13 +28,13 @@ import { listAccountsForActor } from './connect/flows'
 import { scopeFormatFor, supportedFormats, scopeFormats, targetBlocker, TARGET_BLOCKER_TEXT, type AutomationFormat, type TargetBlocker } from './capabilities'
 
 const FORMAT_WORD: Record<AutomationFormat, string> = { post: 'gönderi', story: 'hikâye', reel: 'reels', video_story: 'video hikâye' }
-import { readPublishScope, newsScopeProblemFor, type AccountPublishScope } from './publishScope'
+import { readPublishScope, newsScopeProblemFor, newsScopeMatchReasonFor, type AccountPublishScope } from './publishScope'
 import { ownershipKind, parseSocialAccount, toPublicSocialAccount, type SocialAccount } from './types'
 import { newsFactsFrom } from '../automation/match'
 import { ledgerRecordId } from './publishLedger'
 
 export type ManualTargetCheck =
-  | { ok: true; scope: AccountPublishScope }
+  | { ok: true; scope: AccountPublishScope; /** UI-OS-1: olumlu uygunluk gerekçesi (yalnız gösterim) */ matchReason: string }
   | { ok: false; code: string; reason: string; reconnect: boolean; hidden: boolean }
 
 const RECONNECT_BLOCKERS = new Set<TargetBlocker>(['status_needs_reauth', 'token_expired', 'publish_permission_missing', 'publish_permission_unverified'])
@@ -93,7 +93,9 @@ export function manualTargetCheck(
       }
     }
   }
-  return { ok: true, scope }
+  // UI-OS-1: yukarıdaki kontrollerin olumlu gerekçesi — biçim başına, yalnız gösterim için
+  const matchReason = [...new Set(formats.map((f) => `${FORMAT_WORD[f]}: ${newsScopeMatchReasonFor(scope, facts, scopeFormatFor(f))}`))].join(' | ')
+  return { ok: true, scope, matchReason }
 }
 
 /** Accounts the actor may consider for manual sharing (managed + editor-open corporate accounts). */
@@ -128,6 +130,8 @@ export interface TargetOption {
   selectable: boolean
   code: string | null
   reason: string | null
+  /** UI-OS-1: seçilebilir hesapta neden uygun olduğu (konum · kategori · biçim); seçilemezse null */
+  matchReason?: string | null
   reconnect: boolean
   canManage: boolean
   /** Ledger state of THIS news on this account for the requested formats (shared lock). */
@@ -173,6 +177,7 @@ export async function manualTargetsForNews(actor: SocialActor, newsId: string, f
       selectable: c.ok,
       code: c.ok ? null : c.code,
       reason: c.ok ? null : c.reason,
+      matchReason: c.ok ? c.matchReason : null,
       reconnect: c.ok ? false : c.reconnect,
       canManage: canManageAccount(actor, a.ownership),
       ledger,

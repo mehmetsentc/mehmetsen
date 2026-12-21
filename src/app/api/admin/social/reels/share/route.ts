@@ -57,7 +57,7 @@ export async function GET(request: Request) {
   return json({
     accounts: r.options
       .filter((o) => (carouselGet ? o.platform === 'instagram' : VIDEO_PLATFORMS.has(o.platform)))
-      .map((o) => ({ accountId: o.accountId, platform: o.platform, displayName: o.displayName, username: o.username, selectable: o.selectable, reason: o.reason })),
+      .map((o) => ({ accountId: o.accountId, platform: o.platform, displayName: o.displayName, username: o.username, selectable: o.selectable, reason: o.reason, matchReason: o.matchReason ?? null })),
   })
 }
 

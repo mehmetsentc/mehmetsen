@@ -119,144 +119,146 @@ Tek kaynak `src/lib/admin/workspaces.ts`. `src/lib/admin/workspaces.uios1.test.t
 | Reklam Alanları | Medya grubunda | Sistem Yönetimi |
 | Kaydedilen Reels | Sosyal / CMS karışık | Medya Stüdyosu |
 | 404 veren bağlantılar | `MEDIA_STUDIO_ENABLED` kapalıyken mobil menü, Oluştur sayfası, bölüm sekmeleri ve Sosyal Ayarlar `/admin/media-studio/*` gösteriyordu | `isAdminRouteAvailable()` bu bağlantıları gizliyor. Bayrak değeri değişmedi (`routeAvailability.uios1.test.ts`). |
-| API Merkezi | Menü `NEXT_PUBLIC_API_CENTER_ADMIN_ENABLED`, sayfa sunucu `API_CENTER_ADMIN_ENABLED` okuyor | Değiştirilmedi: iki bayrak farklı değerdeyse menü 404'e gidebilir. Ortam değerleri bu çalışmada okunmadı. **BLOCKED (canlı ortam bilgisi gerekli)** |
+| API Merkezi | Menü `NEXT_PUBLIC_API_CENTER_ADMIN_ENABLED`, sayfa sunucu `API_CENTER_ADMIN_ENABLED` okuyor | Bayrak değerleri değişmedi. Sayfa kapalıyken artık 404 yerine «API Merkezi bu ortamda kapalı» açıklaması ve geri dönüş bağlantısı gösteriliyor (`FeatureOffNotice`, ekran 31). Canlıdaki iki bayrağın değerleri okunmadı: **canlı uyum BLOCKED** |
 
 ### Tam tablo
 
-| # | Route | Çalışma alanı | Kabuk | Bayrak / erişim | Menüde | UI-OS-1 görsel test |
-|---|---|---|---|---|---|---|
-| 1 | `/admin` | Operasyon Merkezi | CMS | AdminGuard (+ sayfa içi izin) | evet | PASS (fikstür) |
-| 2 | `/admin/ads` | Sistem Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 3 | `/admin/ai-agents` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 4 | `/admin/ai-editors` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 5 | `/admin/ai-editors/[id]` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 6 | `/admin/ai-instructions` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 7 | `/admin/ai-learning` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 8 | `/admin/ai-logs` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED |
-| 9 | `/admin/ai-memory` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 10 | `/admin/ai-models` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED |
-| 11 | `/admin/ai-org` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 12 | `/admin/ai-performance` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED |
-| 13 | `/admin/ai-studyo` | Medya Stüdyosu | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 14 | `/admin/ai-tasks` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 15 | `/admin/ai-usage` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 16 | `/admin/ai/news` | Haber Masası | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 17 | `/admin/ai/video` | Medya Stüdyosu | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED |
-| 18 | `/admin/analytics` | Operasyon Merkezi | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 19 | `/admin/api-management` | Sistem Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED |
-| 20 | `/admin/api-merkezi` | Sistem Yönetimi | CMS | API_CENTER_ADMIN_ENABLED (sayfa) · NEXT_PUBLIC_API_CENTER_ADMIN_ENABLED (menü) | evet | NOT TESTED |
-| 21 | `/admin/api-merkezi/[section]` | Sistem Yönetimi | CMS | API_CENTER_ADMIN_ENABLED (sayfa) · NEXT_PUBLIC_API_CENTER_ADMIN_ENABLED (menü) | evet | NOT TESTED |
-| 22 | `/admin/approvals` | Haber Masası | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 23 | `/admin/approvals/[id]` | Haber Masası | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 24 | `/admin/archive` | Haber Masası | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 25 | `/admin/audit-logs` | Sistem Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 26 | `/admin/authors` | Haber Masası | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 27 | `/admin/canonical-drafts/rights` | Yayıncı ve Organizasyon | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 28 | `/admin/categories` | Sistem Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 29 | `/admin/crawler` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 30 | `/admin/crawler/ai-cost` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED |
-| 31 | `/admin/crawler/ai-dispatch` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED |
-| 32 | `/admin/crawler/ai-drafts` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED |
-| 33 | `/admin/crawler/clusters` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED |
-| 34 | `/admin/crawler/clusters/[id]` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED |
-| 35 | `/admin/crawler/discover` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED |
-| 36 | `/admin/crawler/failures` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED |
-| 37 | `/admin/crawler/health` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED |
-| 38 | `/admin/crawler/pre-ai` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED |
-| 39 | `/admin/crawler/queue` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED |
-| 40 | `/admin/crawler/raw-articles` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 41 | `/admin/crawler/sources` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED |
-| 42 | `/admin/cron` | Sistem Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 43 | `/admin/dashboard` | Operasyon Merkezi | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED |
-| 44 | `/admin/editors` | Haber Masası | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 45 | `/admin/ekip` | Yayıncı ve Organizasyon | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 46 | `/admin/etkinlik-studyosu` | Medya Stüdyosu | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 47 | `/admin/events` | Haber Masası | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 48 | `/admin/feed-algorithm` | Sistem Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 49 | `/admin/feed-quality` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED |
-| 50 | `/admin/global-layout` | Sistem Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 51 | `/admin/gorev-merkezi` | Operasyon Merkezi | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 52 | `/admin/hesap-merkezi` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 53 | `/admin/inbox` | Haber Masası | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 54 | `/admin/job-classifieds` | Haber Masası | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 55 | `/admin/karakter-studyosu` | Medya Stüdyosu | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 56 | `/admin/kart-studyosu` | Medya Stüdyosu | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 57 | `/admin/kaydedilen-reels` | Medya Stüdyosu | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 58 | `/admin/liste-studyosu` | Medya Stüdyosu | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 59 | `/admin/live-center` | Operasyon Merkezi | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 60 | `/admin/locations` | Yayıncı ve Organizasyon | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 61 | `/admin/media-studio` | Medya Stüdyosu | MSS / MS-V2 | MEDIA_STUDIO_ENABLED (kapalıysa 404; menü bağlantısı gizlenir) | evet | NOT TESTED |
-| 62 | `/admin/media-studio/failed` | Medya Stüdyosu | MSS / MS-V2 | MEDIA_STUDIO_ENABLED (kapalıysa 404; menü bağlantısı gizlenir) | evet | NOT TESTED |
-| 63 | `/admin/media-studio/jobs` | Medya Stüdyosu | MSS / MS-V2 | MEDIA_STUDIO_ENABLED (kapalıysa 404; menü bağlantısı gizlenir) | evet | NOT TESTED |
-| 64 | `/admin/media-studio/library` | Medya Stüdyosu | MSS / MS-V2 | MEDIA_STUDIO_ENABLED (kapalıysa 404; menü bağlantısı gizlenir) | evet | NOT TESTED |
-| 65 | `/admin/media-studio/reels` | Medya Stüdyosu | MSS / MS-V2 | MEDIA_STUDIO_ENABLED (kapalıysa 404; menü bağlantısı gizlenir) | evet | NOT TESTED |
-| 66 | `/admin/media-studio/reels/ayarlar` | Medya Stüdyosu | MSS / MS-V2 | MEDIA_STUDIO_ENABLED (kapalıysa 404; menü bağlantısı gizlenir) | evet | NOT TESTED |
-| 67 | `/admin/media-studio/settings` | Medya Stüdyosu | MSS / MS-V2 | MEDIA_STUDIO_ENABLED (kapalıysa 404; menü bağlantısı gizlenir) | evet | NOT TESTED |
-| 68 | `/admin/media-studio/workspaces/[id]` | Medya Stüdyosu | MSS / MS-V2 | MEDIA_STUDIO_ENABLED (kapalıysa 404; menü bağlantısı gizlenir) | evet | NOT TESTED |
-| 69 | `/admin/menu` | Operasyon Merkezi | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED |
-| 70 | `/admin/most-read` | Operasyon Merkezi | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 71 | `/admin/news` | Haber Masası | CMS | AdminGuard (+ sayfa içi izin) | evet | PASS (fikstür) |
-| 72 | `/admin/news/[id]/edit` | Haber Masası | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED |
-| 73 | `/admin/news/create` | Haber Masası | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 74 | `/admin/newsletter` | Haber Masası | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 75 | `/admin/newsroom` | Operasyon Merkezi | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 76 | `/admin/page-controls` | Sistem Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 77 | `/admin/planlananlar` | Haber Masası | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 78 | `/admin/posts` | Haber Masası | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED |
-| 79 | `/admin/publishers` | Yayıncı ve Organizasyon | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 80 | `/admin/publishers/[id]` | Yayıncı ve Organizasyon | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 81 | `/admin/quick` | Haber Masası | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED |
-| 82 | `/admin/reklam-studyosu` | Medya Stüdyosu | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 83 | `/admin/reports` | Operasyon Merkezi | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED |
-| 84 | `/admin/roles` | Yayıncı ve Organizasyon | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 85 | `/admin/seo` | Sistem Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 86 | `/admin/settings` | Sistem Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 87 | `/admin/smm` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED |
-| 88 | `/admin/smm/queue` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED |
-| 89 | `/admin/social` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 90 | `/admin/social/accounts` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED |
-| 91 | `/admin/social/agent` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED |
-| 92 | `/admin/social/analytics` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED |
-| 93 | `/admin/social/automation` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED |
-| 94 | `/admin/social/calendar` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED |
-| 95 | `/admin/social/comments` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED |
-| 96 | `/admin/social/gorsel` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 97 | `/admin/social/health` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED |
-| 98 | `/admin/social/history` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED |
-| 99 | `/admin/social/inbox` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED |
-| 100 | `/admin/social/network` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED |
-| 101 | `/admin/social/overview` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 102 | `/admin/social/places` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED |
-| 103 | `/admin/social/reels` | Medya Stüdyosu | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 104 | `/admin/social/settings` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED |
-| 105 | `/admin/social/shares` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 106 | `/admin/social/sound` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED |
-| 107 | `/admin/social/studio` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED |
-| 108 | `/admin/social/team` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED |
-| 109 | `/admin/social/uncertain` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED |
-| 110 | `/admin/social/workspace` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED |
-| 111 | `/admin/social/workspace/accept` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED |
-| 112 | `/admin/sosyal/[[...path]]` | Sosyal Medya | SOS-V3 (bayrak kapalıysa CMS) | NEXT_PUBLIC_SOCIAL_STUDIO_V3 | – | PASS (fikstür) |
-| 113 | `/admin/submissions` | Haber Masası | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 114 | `/admin/system-health` | Sistem Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 115 | `/admin/teknoloji-studyosu` | Medya Stüdyosu | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 116 | `/admin/users` | Yayıncı ve Organizasyon | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 117 | `/admin/v1c2a-native-validation` | Sistem Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED |
-| 118 | `/admin/video` | Medya Stüdyosu | CMS | AdminGuard (+ sayfa içi izin) | evet | PASS (fikstür) |
-| 119 | `/admin/videos` | Medya Stüdyosu | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 120 | `/admin/videos/queue` | Medya Stüdyosu | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED |
-| 121 | `/social-studio` | Sosyal Medya | CSS | SOCIAL_WORKSPACES_ENABLED / inceleyici | – | NOT TESTED |
-| 122 | `/social-studio/accounts` | Sosyal Medya | CSS | SOCIAL_WORKSPACES_ENABLED / inceleyici | – | NOT TESTED |
-| 123 | `/social-studio/accounts/[accountId]` | Sosyal Medya | CSS | SOCIAL_WORKSPACES_ENABLED / inceleyici | – | NOT TESTED |
-| 124 | `/social-studio/analytics` | Sosyal Medya | CSS | SOCIAL_WORKSPACES_ENABLED / inceleyici | – | NOT TESTED |
-| 125 | `/social-studio/brands` | Sosyal Medya | CSS | SOCIAL_WORKSPACES_ENABLED / inceleyici | – | NOT TESTED |
-| 126 | `/social-studio/calendar` | Sosyal Medya | CSS | SOCIAL_WORKSPACES_ENABLED / inceleyici | – | NOT TESTED |
-| 127 | `/social-studio/create` | Sosyal Medya | CSS | SOCIAL_WORKSPACES_ENABLED / inceleyici | – | NOT TESTED |
-| 128 | `/social-studio/creative` | Sosyal Medya | CSS | SOCIAL_WORKSPACES_ENABLED / inceleyici | – | NOT TESTED |
-| 129 | `/social-studio/engagement` | Sosyal Medya | CSS | SOCIAL_WORKSPACES_ENABLED / inceleyici | – | NOT TESTED |
-| 130 | `/social-studio/inbox` | Sosyal Medya | CSS | SOCIAL_WORKSPACES_ENABLED / inceleyici | – | NOT TESTED |
-| 131 | `/social-studio/invite` | Sosyal Medya | CSS | SOCIAL_WORKSPACES_ENABLED / inceleyici | – | NOT TESTED |
-| 132 | `/social-studio/posts` | Sosyal Medya | CSS | SOCIAL_WORKSPACES_ENABLED / inceleyici | – | NOT TESTED |
-| 133 | `/social-studio/queue` | Sosyal Medya | CSS | SOCIAL_WORKSPACES_ENABLED / inceleyici | – | NOT TESTED |
-| 134 | `/social-studio/settings` | Sosyal Medya | CSS | SOCIAL_WORKSPACES_ENABLED / inceleyici | – | NOT TESTED |
-| 135 | `/social-studio/team` | Sosyal Medya | CSS | SOCIAL_WORKSPACES_ENABLED / inceleyici | – | NOT TESTED |
+Durum: DONE = fikstürle dolu veya hedef durumda görsel olarak doğrulandı · PARTIAL = açıldı ve taşma ölçüldü ama dolu durum eksik · NOT TESTED = yalnız çalışma alanı eşlemesi (birim test). Canlı veriyle doğrulama tüm satırlar için **BLOCKED** (canlıya erişim bu görevde yok). Sayılar: DONE 8 · PARTIAL 12 · NOT TESTED 115 (toplam 135).
+
+| # | Route | Çalışma alanı | Kabuk | Bayrak / erişim | Menüde | Durum | Kanıt / not |
+|---|---|---|---|---|---|---|---|
+| 1 | `/admin` | Operasyon Merkezi | CMS | AdminGuard (+ sayfa içi izin) | evet | PARTIAL | 1440+375 matris: taşma yok; 1440 dolu (15); 375 mobil ana sayfa Firestore'dan doğrudan okur → 'okunamadı' (08) |
+| 2 | `/admin/ads` | Sistem Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 3 | `/admin/ai-agents` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 4 | `/admin/ai-editors` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 5 | `/admin/ai-editors/[id]` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 6 | `/admin/ai-instructions` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 7 | `/admin/ai-learning` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 8 | `/admin/ai-logs` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 9 | `/admin/ai-memory` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 10 | `/admin/ai-models` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 11 | `/admin/ai-org` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | evet | PARTIAL | 1440+375 matris: taşma yok; fikstürle açıldı, ekran görüntüsü alınmadı |
+| 12 | `/admin/ai-performance` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 13 | `/admin/ai-studyo` | Medya Stüdyosu | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 14 | `/admin/ai-tasks` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | evet | PARTIAL | 1440+375 matris: taşma yok; fikstürle açıldı, ekran görüntüsü alınmadı |
+| 15 | `/admin/ai-usage` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | evet | DONE | 1440+375 matris: taşma yok; dolu (27) |
+| 16 | `/admin/ai/news` | Haber Masası | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 17 | `/admin/ai/video` | Medya Stüdyosu | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 18 | `/admin/analytics` | Operasyon Merkezi | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 19 | `/admin/api-management` | Sistem Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 20 | `/admin/api-merkezi` | Sistem Yönetimi | CMS | API_CENTER_ADMIN_ENABLED (sayfa) · NEXT_PUBLIC_API_CENTER_ADMIN_ENABLED (menü) | evet | DONE | 1440+375 matris: taşma yok; bayrak kapalıyken 404 yerine açıklama (31); bayrak değeri değişmedi |
+| 21 | `/admin/api-merkezi/[section]` | Sistem Yönetimi | CMS | API_CENTER_ADMIN_ENABLED (sayfa) · NEXT_PUBLIC_API_CENTER_ADMIN_ENABLED (menü) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 22 | `/admin/approvals` | Haber Masası | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 23 | `/admin/approvals/[id]` | Haber Masası | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 24 | `/admin/archive` | Haber Masası | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 25 | `/admin/audit-logs` | Sistem Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 26 | `/admin/authors` | Haber Masası | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 27 | `/admin/canonical-drafts/rights` | Yayıncı ve Organizasyon | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 28 | `/admin/categories` | Sistem Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 29 | `/admin/crawler` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | evet | PARTIAL | 1440+375 matris: taşma yok; fikstürle açıldı, ekran görüntüsü alınmadı |
+| 30 | `/admin/crawler/ai-cost` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 31 | `/admin/crawler/ai-dispatch` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 32 | `/admin/crawler/ai-drafts` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 33 | `/admin/crawler/clusters` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 34 | `/admin/crawler/clusters/[id]` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 35 | `/admin/crawler/discover` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 36 | `/admin/crawler/failures` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 37 | `/admin/crawler/health` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 38 | `/admin/crawler/pre-ai` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 39 | `/admin/crawler/queue` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 40 | `/admin/crawler/raw-articles` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | evet | DONE | 1440+375 matris: taşma yok; dolu (28) |
+| 41 | `/admin/crawler/sources` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 42 | `/admin/cron` | Sistem Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 43 | `/admin/dashboard` | Operasyon Merkezi | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 44 | `/admin/editors` | Haber Masası | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 45 | `/admin/ekip` | Yayıncı ve Organizasyon | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 46 | `/admin/etkinlik-studyosu` | Medya Stüdyosu | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 47 | `/admin/events` | Haber Masası | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 48 | `/admin/feed-algorithm` | Sistem Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 49 | `/admin/feed-quality` | Kaynak ve AI Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 50 | `/admin/global-layout` | Sistem Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 51 | `/admin/gorev-merkezi` | Operasyon Merkezi | CMS | AdminGuard (+ sayfa içi izin) | evet | PARTIAL | 1440+375 matris: taşma yok; fikstürle açıldı, ekran görüntüsü alınmadı |
+| 52 | `/admin/hesap-merkezi` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 53 | `/admin/inbox` | Haber Masası | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 54 | `/admin/job-classifieds` | Haber Masası | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 55 | `/admin/karakter-studyosu` | Medya Stüdyosu | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 56 | `/admin/kart-studyosu` | Medya Stüdyosu | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 57 | `/admin/kaydedilen-reels` | Medya Stüdyosu | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 58 | `/admin/liste-studyosu` | Medya Stüdyosu | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 59 | `/admin/live-center` | Operasyon Merkezi | CMS | AdminGuard (+ sayfa içi izin) | evet | DONE | 1440+375 matris: taşma yok; dolu (30) |
+| 60 | `/admin/locations` | Yayıncı ve Organizasyon | CMS | AdminGuard (+ sayfa içi izin) | evet | PARTIAL | 1440+375 matris: taşma yok; fikstürle açıldı, ekran görüntüsü alınmadı |
+| 61 | `/admin/media-studio` | Medya Stüdyosu | MSS / MS-V2 | MEDIA_STUDIO_ENABLED (kapalıysa 404; menü bağlantısı gizlenir) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 62 | `/admin/media-studio/failed` | Medya Stüdyosu | MSS / MS-V2 | MEDIA_STUDIO_ENABLED (kapalıysa 404; menü bağlantısı gizlenir) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 63 | `/admin/media-studio/jobs` | Medya Stüdyosu | MSS / MS-V2 | MEDIA_STUDIO_ENABLED (kapalıysa 404; menü bağlantısı gizlenir) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 64 | `/admin/media-studio/library` | Medya Stüdyosu | MSS / MS-V2 | MEDIA_STUDIO_ENABLED (kapalıysa 404; menü bağlantısı gizlenir) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 65 | `/admin/media-studio/reels` | Medya Stüdyosu | MSS / MS-V2 | MEDIA_STUDIO_ENABLED (kapalıysa 404; menü bağlantısı gizlenir) | evet | DONE | 1440+375 matris: taşma yok; haber seçici dolu (17), 375 (34) |
+| 66 | `/admin/media-studio/reels/ayarlar` | Medya Stüdyosu | MSS / MS-V2 | MEDIA_STUDIO_ENABLED (kapalıysa 404; menü bağlantısı gizlenir) | evet | DONE | 1440+375 matris: taşma yok; dolu (16) |
+| 67 | `/admin/media-studio/settings` | Medya Stüdyosu | MSS / MS-V2 | MEDIA_STUDIO_ENABLED (kapalıysa 404; menü bağlantısı gizlenir) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 68 | `/admin/media-studio/workspaces/[id]` | Medya Stüdyosu | MSS / MS-V2 | MEDIA_STUDIO_ENABLED (kapalıysa 404; menü bağlantısı gizlenir) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 69 | `/admin/menu` | Operasyon Merkezi | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 70 | `/admin/most-read` | Operasyon Merkezi | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 71 | `/admin/news` | Haber Masası | CMS | AdminGuard (+ sayfa içi izin) | evet | PARTIAL | 1440+375 matris: taşma yok; liste Firestore'dan okur, öykünücü çalıştırılmadı → bağlantı yok/hata durumu doğrulandı (01–03, 06, 07, 13), dolu liste NOT TESTED |
+| 72 | `/admin/news/[id]/edit` | Haber Masası | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 73 | `/admin/news/create` | Haber Masası | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 74 | `/admin/newsletter` | Haber Masası | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 75 | `/admin/newsroom` | Operasyon Merkezi | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 76 | `/admin/page-controls` | Sistem Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 77 | `/admin/planlananlar` | Haber Masası | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 78 | `/admin/posts` | Haber Masası | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 79 | `/admin/publishers` | Yayıncı ve Organizasyon | CMS | AdminGuard (+ sayfa içi izin) | evet | PARTIAL | 1440+375 matris: taşma yok; fikstürle açıldı, ekran görüntüsü alınmadı |
+| 80 | `/admin/publishers/[id]` | Yayıncı ve Organizasyon | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 81 | `/admin/quick` | Haber Masası | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 82 | `/admin/reklam-studyosu` | Medya Stüdyosu | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 83 | `/admin/reports` | Operasyon Merkezi | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 84 | `/admin/roles` | Yayıncı ve Organizasyon | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 85 | `/admin/seo` | Sistem Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 86 | `/admin/settings` | Sistem Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | evet | PARTIAL | 1440+375 matris: taşma yok; fikstürle açıldı, ekran görüntüsü alınmadı |
+| 87 | `/admin/smm` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 88 | `/admin/smm/queue` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | – | PARTIAL | 1440+375 matris: taşma yok; fikstürle açıldı, ekran görüntüsü alınmadı |
+| 89 | `/admin/social` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 90 | `/admin/social/accounts` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 91 | `/admin/social/agent` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 92 | `/admin/social/analytics` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 93 | `/admin/social/automation` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 94 | `/admin/social/calendar` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 95 | `/admin/social/comments` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 96 | `/admin/social/gorsel` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 97 | `/admin/social/health` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 98 | `/admin/social/history` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 99 | `/admin/social/inbox` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 100 | `/admin/social/network` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 101 | `/admin/social/overview` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 102 | `/admin/social/places` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 103 | `/admin/social/reels` | Medya Stüdyosu | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 104 | `/admin/social/settings` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 105 | `/admin/social/shares` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 106 | `/admin/social/sound` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 107 | `/admin/social/studio` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 108 | `/admin/social/team` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 109 | `/admin/social/uncertain` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 110 | `/admin/social/workspace` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 111 | `/admin/social/workspace/accept` | Sosyal Medya | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 112 | `/admin/sosyal/[[...path]]` | Sosyal Medya | SOS-V3 (bayrak kapalıysa CMS) | NEXT_PUBLIC_SOCIAL_STUDIO_V3 | – | DONE | 14 alt ekranın 14'ü 1440+375 matriste, taşma yok. Dolu görüntü: genel bakış (18), hesaplar (19, 32), gelen kutusu (20), yorumlar (21), paylaşımlar (22), takvim (23), analiz (24a/b, 33), izinler (25), oluştur (26). Otomasyonlar, ağ, ekip, sağlık, ayarlar: matrisle açıldı, görüntü alınmadı |
+| 113 | `/admin/submissions` | Haber Masası | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 114 | `/admin/system-health` | Sistem Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | evet | PARTIAL | 1440+375 matris: taşma yok; fikstürle açıldı, ekran görüntüsü alınmadı |
+| 115 | `/admin/teknoloji-studyosu` | Medya Stüdyosu | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 116 | `/admin/users` | Yayıncı ve Organizasyon | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 117 | `/admin/v1c2a-native-validation` | Sistem Yönetimi | CMS | AdminGuard (+ sayfa içi izin) | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 118 | `/admin/video` | Medya Stüdyosu | CMS | AdminGuard (+ sayfa içi izin) | evet | DONE | 1440+375 matris: taşma yok; dolu (29) |
+| 119 | `/admin/videos` | Medya Stüdyosu | CMS | AdminGuard (+ sayfa içi izin) | evet | PARTIAL | 1440+375 matris: taşma yok; Firestore'a erişilemeyince 'video yok' yerine 'Kuyruk okunamadı' (gerçek düzeltme); dolu liste NOT TESTED |
+| 120 | `/admin/videos/queue` | Medya Stüdyosu | CMS | AdminGuard (+ sayfa içi izin) | evet | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 121 | `/social-studio` | Sosyal Medya | CSS | SOCIAL_WORKSPACES_ENABLED / inceleyici | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 122 | `/social-studio/accounts` | Sosyal Medya | CSS | SOCIAL_WORKSPACES_ENABLED / inceleyici | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 123 | `/social-studio/accounts/[accountId]` | Sosyal Medya | CSS | SOCIAL_WORKSPACES_ENABLED / inceleyici | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 124 | `/social-studio/analytics` | Sosyal Medya | CSS | SOCIAL_WORKSPACES_ENABLED / inceleyici | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 125 | `/social-studio/brands` | Sosyal Medya | CSS | SOCIAL_WORKSPACES_ENABLED / inceleyici | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 126 | `/social-studio/calendar` | Sosyal Medya | CSS | SOCIAL_WORKSPACES_ENABLED / inceleyici | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 127 | `/social-studio/create` | Sosyal Medya | CSS | SOCIAL_WORKSPACES_ENABLED / inceleyici | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 128 | `/social-studio/creative` | Sosyal Medya | CSS | SOCIAL_WORKSPACES_ENABLED / inceleyici | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 129 | `/social-studio/engagement` | Sosyal Medya | CSS | SOCIAL_WORKSPACES_ENABLED / inceleyici | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 130 | `/social-studio/inbox` | Sosyal Medya | CSS | SOCIAL_WORKSPACES_ENABLED / inceleyici | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 131 | `/social-studio/invite` | Sosyal Medya | CSS | SOCIAL_WORKSPACES_ENABLED / inceleyici | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 132 | `/social-studio/posts` | Sosyal Medya | CSS | SOCIAL_WORKSPACES_ENABLED / inceleyici | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 133 | `/social-studio/queue` | Sosyal Medya | CSS | SOCIAL_WORKSPACES_ENABLED / inceleyici | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 134 | `/social-studio/settings` | Sosyal Medya | CSS | SOCIAL_WORKSPACES_ENABLED / inceleyici | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |
+| 135 | `/social-studio/team` | Sosyal Medya | CSS | SOCIAL_WORKSPACES_ENABLED / inceleyici | – | NOT TESTED | çalışma alanı eşlemesi birim testli; görsel/dolu durum denenmedi |

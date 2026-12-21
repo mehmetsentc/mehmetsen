@@ -452,7 +452,7 @@ export const adminNewsService = {
   ): Promise<{ posts: AdminNewsItem[]; lastDoc: QueryDocumentSnapshot | null; hasMore: boolean; /** UI-OS-1: sonuç sunucudan değil yerel önbellekten geldi (bağlantı yok) */ fromCache?: boolean }> {
     if (isScopedEditorSession()) return listScoped(filter, lastDoc, categoryId, sort)
     // UI-OS-1 görsel test fikstürü (yalnız next dev + demo projesi; production derlemesinde ölü kod)
-    if (UI_OS_FIXTURE) {
+    if (process.env.NODE_ENV === 'development' && UI_OS_FIXTURE) {
       const docs = uiOsFixtureNewsDocs()
         .filter((d) => (filter === 'all' ? d.data.status !== 'archived' : filter === 'published' || filter === 'pending' || filter === 'draft' ? d.data.status === filter : filter === 'removed' ? d.data.status === 'archived' : true))
         .map((d) => ({ id: d.id, data: () => d.data })) as unknown as QueryDocumentSnapshot[]

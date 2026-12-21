@@ -18,9 +18,21 @@ import { applyAdminBootstrap, syncCmsRoleFromServer } from '@/lib/admin'
 import { EulaModal } from '@/components/auth/EulaModal'
 import { isPublicRoute, ROUTES } from '@/constants/routes'
 import { devLog, withTimeout } from '@/lib/asyncUtils'
-import { UI_OS_FIXTURE, UI_OS_FIXTURE_USER, installUiOsFixtureFetchGuard } from '@/lib/dev/uiOsFixture'
+import { UI_OS_FIXTURE, uiOsFixtureUser, installUiOsFixtureFetchGuard } from '@/lib/dev/uiOsFixture'
 
-if (UI_OS_FIXTURE && typeof window !== 'undefined') installUiOsFixtureFetchGuard(window)
+// Satır içi NODE_ENV/bayrak koşulu derlemede sabitlenir: production çıktısında bu dal ve fikstür
+// veri parçası (dinamik import) hiç üretilmez.
+if (
+  process.env.NODE_ENV === 'development' &&
+  process.env.NEXT_PUBLIC_UI_OS_FIXTURE === '1' &&
+  UI_OS_FIXTURE &&
+  typeof window !== 'undefined'
+) {
+  const fixtureApi = import('@/lib/dev/uiOsFixtureApi')
+  installUiOsFixtureFetchGuard(window, async (method, pathname, search, body) =>
+    (await fixtureApi).resolveUiOsFixtureApi(method, pathname, search, body),
+  )
+}
 
 const PROFILE_TIMEOUT_MS = 8_000
 const PUBLIC_AUTH_IDLE_TIMEOUT_MS = 2_500
@@ -126,13 +138,13 @@ async function refreshProfileAfterCmsSync(
 function FixtureAuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AuthContextValue>(() => {
     const noop = async () => undefined
-    return { user: UI_OS_FIXTURE_USER, loading: false, login: noop, register: noop, loginWithGoogle: noop, loginWithApple: noop, logout: noop, refreshUser: async () => {} }
+    return { user: uiOsFixtureUser(), loading: false, login: noop, register: noop, loginWithGoogle: noop, loginWithApple: noop, logout: noop, refreshUser: async () => {} }
   }, [])
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  if (UI_OS_FIXTURE) return <FixtureAuthProvider>{children}</FixtureAuthProvider>
+  if (process.env.NODE_ENV === 'development' && UI_OS_FIXTURE) return <FixtureAuthProvider>{children}</FixtureAuthProvider>
   return <FirebaseAuthProvider>{children}</FirebaseAuthProvider>
 }
 

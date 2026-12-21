@@ -53,7 +53,14 @@ export function FirestoreVideoQueueClient() {
     const q = filter === 'all'
       ? query(col, orderBy('createdAt', 'desc'), limit(50))
       : query(col, where('status', '==', filter), orderBy('createdAt', 'desc'), limit(50))
-    return onSnapshot(q, snap => {
+    return onSnapshot(q, { includeMetadataChanges: true }, snap => {
+      // UI-OS-1: önbellekten gelen BOŞ anlık görüntü «video yok» değildir — sunucu doğrulanmadı
+      if (snap.empty && snap.metadata.fromCache) {
+        setFailed(true)
+        setLoading(false)
+        return
+      }
+      setFailed(false)
       setVideos(snap.docs.map(d => {
         const data = d.data()
         return {
