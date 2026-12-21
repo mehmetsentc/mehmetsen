@@ -100,6 +100,8 @@ export function ReelTemplateGallery({ news, onClose }: { news: GalleryNews; onCl
     const byId = new Map(GALLERY_ITEMS.map((it) => [it.id, it]))
     return [byId.get('auto')!, ...suggestedIds.map((id) => byId.get(id)).filter((x): x is GalleryItem => !!x)]
   }, [suggestedIds])
+  // 1. adımda soldaki önizleme: ilk önerilen şablon, öneri yoksa «AI seçsin»
+  const startPreview = topPicks[1] ?? topPicks[0]
   const gridRef = useRef<HTMLDivElement>(null)
   // önizlemede görünen hesap: seçilen ilk Instagram hesabı (yoksa ilk seçilen)
   const previewHandle = useMemo(() => {
@@ -148,8 +150,16 @@ export function ReelTemplateGallery({ news, onClose }: { news: GalleryNews; onCl
         </div>
 
         {!accountsOk ? (
-          <div className="flex-1 overflow-y-auto p-4">
-            <div className="mx-auto max-w-2xl space-y-3 text-xs">
+          <div className="flex flex-1 flex-col gap-6 overflow-y-auto p-4 md:flex-row md:items-start md:justify-center md:p-6">
+            {/* sol: haberin önerilen şablonla önizlemesi — hesap seçilirken de haber gözden kaybolmaz */}
+            <aside className="hidden w-[240px] shrink-0 space-y-2 md:block" aria-label="Haber önizlemesi">
+              <PhonePreview item={startPreview} news={news} handle={previewHandle} place={fmt === 'tiktok' ? 'TikTok' : fmt === 'video_story' ? 'Hikâye' : 'Reels'} />
+              <p className="text-center text-[11px] text-[rgb(var(--color-muted))]">
+                {startPreview.id === 'auto' ? 'Şablon' : 'Önerilen şablon'}: <b className="text-[rgb(var(--color-text))]">{startPreview.label}</b>
+                <br />Şablonu sonraki adımda değiştirebilirsiniz.
+              </p>
+            </aside>
+            <div className="w-full max-w-2xl space-y-3 text-xs">
               <div className="flex gap-1">
                 {([['reel', 'Reels'], ['video_story', 'Video hikâye'], ['tiktok', 'TikTok']] as const).map(([f, l]) => (
                   <button
