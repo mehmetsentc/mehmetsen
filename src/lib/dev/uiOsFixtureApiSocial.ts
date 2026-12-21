@@ -115,7 +115,8 @@ function account(s: AccSeed, now: number): StudioAccount {
   return { ...base, ...s }
 }
 
-function buildAccounts(now: number): StudioAccount[] {
+/** Çekirdek 14 hesap: diğer fikstür kayıtları (plan, mesaj, yorum, hedef seçimi) bunlara bağlıdır. */
+function buildCoreAccounts(now: number): StudioAccount[] {
   const prov = (c: string) => ({ citySlug: c, publisherId: null, central: false })
   return [
     account({ id: 'instagram_9100000000000001', platform: 'instagram', displayName: 'Fikstür NaHaber Merkez', username: 'nahaber_fikstur_merkez', ownerKind: 'central', workload: wl(6, 4, 11, 5) }, now),
@@ -270,6 +271,72 @@ function buildAccounts(now: number): StudioAccount[] {
   ]
 }
 
+// ── Ölçek: 81 il yapısını temsil eden ek il hesapları (UI-OS-1 final) ────────
+// Hepsi uydurma «Fikstür» hesaplarıdır; il adları gerçek il listesindendir. Durumlar sırayla
+// çeşitlenir (bağlı, süre doluyor, yeniden bağlanmalı, duraklatıldı, eksik / doğrulanmamış izin).
+const EXTRA_CITIES: Array<[string, string]> = [
+  ['istanbul', 'İstanbul'], ['bursa', 'Bursa'], ['konya', 'Konya'], ['adana', 'Adana'], ['gaziantep', 'Gaziantep'], ['kayseri', 'Kayseri'],
+  ['mersin', 'Mersin'], ['diyarbakir', 'Diyarbakır'], ['erzurum', 'Erzurum'], ['sakarya', 'Sakarya'], ['kocaeli', 'Kocaeli'], ['denizli', 'Denizli'],
+  ['mugla', 'Muğla'], ['aydin', 'Aydın'], ['balikesir', 'Balıkesir'], ['canakkale', 'Çanakkale'], ['edirne', 'Edirne'], ['tekirdag', 'Tekirdağ'],
+  ['malatya', 'Malatya'], ['sivas', 'Sivas'], ['hatay', 'Hatay'], ['sanliurfa', 'Şanlıurfa'], ['mardin', 'Mardin'], ['kars', 'Kars'],
+  ['artvin', 'Artvin'], ['bolu', 'Bolu'], ['zonguldak', 'Zonguldak'], ['sinop', 'Sinop'], ['nevsehir', 'Nevşehir'], ['afyonkarahisar', 'Afyonkarahisar'],
+]
+for (const [slug, name] of EXTRA_CITIES) CITY[slug] = name
+const PUBLISHER2_ID = 'fikstur-yayinci-konya'
+const PUBLISHER2_NAME = 'Fikstür Konya Ekspres'
+
+function buildExtraAccounts(now: number): StudioAccount[] {
+  const out: StudioAccount[] = []
+  EXTRA_CITIES.forEach(([slug, name], i) => {
+    const publisher = slug === 'konya'
+    const ownerKind: StudioAccount['ownerKind'] = publisher ? 'publisher' : 'province'
+    const ownership = publisher ? { citySlug: null, publisherId: PUBLISHER2_ID, central: false } : { citySlug: slug, publisherId: null, central: false }
+    const scope = { geo: { kind: 'provinces', citySlugs: [slug] }, allCategories: true, categoryIds: [] as string[] }
+    const label = publisher ? PUBLISHER2_NAME : `Fikstür ${name} Haber`
+    const n = (k: number) => (i * 7 + k * 3) % 9
+    const plats: Platform[] = ['instagram']
+    if (i % 2 === 0) plats.push('facebook')
+    if (i % 5 === 0) plats.push('youtube')
+    if (i % 7 === 3) plats.push('tiktok')
+    plats.forEach((platform, j) => {
+      const id = platform === 'youtube' ? `youtube_UCfikstur${slug}0000` : platform === 'tiktok' ? `tiktok_fikstur-${slug}-01` : `${platform}_92${String(i).padStart(2, '0')}${j}000000000`
+      const reauth = platform === 'instagram' && i % 13 === 8
+      const paused = platform === 'facebook' && i % 17 === 12
+      const expiring = platform === 'instagram' && i % 10 === 7
+      const missing: CapabilityKey[] = platform === 'instagram' && i % 9 === 4 ? ['insights'] : platform === 'instagram' && i % 11 === 6 ? ['messages', 'comments_reply'] : platform === 'facebook' && i % 8 === 6 ? ['insights'] : []
+      const unknown: CapabilityKey[] = platform === 'instagram' && i % 6 === 5 ? ['messages', 'insights'] : platform === 'youtube' && i % 10 === 5 ? ['insights'] : []
+      out.push(
+        account(
+          {
+            id,
+            platform,
+            displayName: platform === 'tiktok' || platform === 'youtube' ? (publisher ? PUBLISHER2_NAME : `Fikstür ${name} Video`) : label,
+            username: platform === 'facebook' ? null : `nahaber_fikstur_${slug}${platform === 'tiktok' || platform === 'youtube' ? '_video' : ''}`,
+            ownerKind,
+            ownership,
+            scope,
+            capabilities: caps(platform, missing, unknown),
+            ...(reauth
+              ? { status: 'needs_reauth' as const, statusReason: 'Erişim anahtarı geçersiz — yeniden bağlanmalı', publishBlocker: 'status_needs_reauth', canPublish: false, tokenExpiresAt: now - 3 * D, workload: null }
+              : paused
+                ? { status: 'paused' as const, statusReason: 'İl editörü tarafından duraklatıldı', publishBlocker: 'status_paused', canPublish: false, workload: wl(0, 0, 0, 0) }
+                : {
+                    ...(expiring ? { tokenExpiresAt: now + 4 * D, tokenWarning: true } : {}),
+                    workload: platform === 'instagram' ? wl(n(1), n(1) % 5, n(2), n(3) % 4) : platform === 'facebook' ? wl(n(4) % 3, n(4) % 3, n(5) % 6, n(6) % 3) : wl(0, 0, n(7) % 4, n(8) % 2),
+                  }),
+          },
+          now,
+        ),
+      )
+    })
+  })
+  return out
+}
+
+function buildAccounts(now: number): StudioAccount[] {
+  return [...buildCoreAccounts(now), ...buildExtraAccounts(now)]
+}
+
 const accById = (now: number) => new Map(buildAccounts(now).map((a) => [a.id, a]))
 const accName = (a: StudioAccount) => (a.username ? `@${a.username}` : a.displayName)
 
@@ -397,9 +464,13 @@ function buildThreads(now: number): Thread[] {
   }
   return [
     mk(1, 'instagram_9100000000000006', ['Fikstür Okur Bir', 'fikstur_okur_1'], 'open', 'open', 2, [
-      ['in', 'Merhaba, bisiklet yolu haberinde geçen güzergâh haritası paylaşılacak mı?', 48],
+      ['in', 'Merhaba, bisiklet yolu haberinde geçen güzergâh haritası paylaşılacak mı?', 95],
+      ['out', 'Merhaba, haritayı belediyeden istedik; gelince haberin içine ekleyeceğiz.', 88],
+      ['in', 'Teşekkürler. Hattın hangi mahallelerden geçtiğini biliyor musunuz?', 61],
+      ['out', 'Şimdilik açıklanan güzergâh merkez ile kampüs arası. Ayrıntılar haberde güncellenecek.', 55],
+      ['in', 'Harika. Fotoğraf çektim, işinize yararsa gönderebilirim.', 20, ['image']],
       ['in', 'Bir de açılış saati belli mi?', 12],
-    ]),
+    ], { draft: { text: 'Fotoğraf için teşekkürler! Açılış saati henüz açıklanmadı; belli olunca haberde paylaşacağız.' } }),
     mk(2, 'instagram_9100000000000006', ['Fikstür Okur İki', 'fikstur_okur_2'], 'open', 'open', 1, [
       ['in', 'Mahallemizdeki su kesintisi hakkında haber yapabilir misiniz?', 300],
       ['out', 'Merhaba, bilgiyi editörlerimize ilettik. Teşekkürler.', 280],
@@ -474,6 +545,8 @@ function buildComments(now: number): Comment[] {
     c(1, 'instagram_9100000000000006', 'fikstur-haber-001', 'fikstur_okur_1', 'Çok güzel bir gelişme, umarım diğer ilçelere de gelir.', 35),
     c(2, 'instagram_9100000000000006', 'fikstur-haber-001', 'fikstur_okur_11', 'Güzergâh haritası paylaşılabilir mi?', 30, { draft: { text: 'Haritayı haberin içine ekledik, teşekkürler.' } }),
     c(3, 'instagram_9100000000000006', 'fikstur-haber-001', 'fikstur_okur_12', 'Hafta sonu da açık olacak mı?', 22),
+    c(14, 'instagram_9100000000000006', 'fikstur-haber-001', 'fikstur_okur_23', 'Kask zorunlu mu olacak?', 90, { siteStatus: 'approved', reply: { status: 'sent', text: 'Belediye açıklamasına göre kask önerilir; zorunluluk yok.', at: now - 80 * MIN, errorCode: null } }),
+    c(15, 'instagram_9100000000000006', 'fikstur-haber-001', 'fikstur_okur_24', 'Akşam aydınlatması yeterli mi, bilgi var mı?', 70, { siteStatus: 'approved', reply: { status: 'sent', text: 'Hat boyunca yeni aydınlatma kurulduğu bildirildi.', at: now - 64 * MIN, errorCode: null } }),
     c(4, 'facebook_9100000000000007', 'fikstur-haber-001', 'Fikstür Okur On Üç', 'Bilgilendirme için teşekkürler.', 120, { siteStatus: 'approved', reply: { status: 'sent', text: 'Biz teşekkür ederiz.', at: now - 100 * MIN, errorCode: null } }),
     c(5, 'instagram_9100000000000001', 'fikstur-haber-006', 'fikstur_okur_14', 'Özet çok faydalı, her hafta devam edin.', 300, { siteStatus: 'approved' }),
     c(6, 'instagram_9100000000000001', 'fikstur-haber-006', 'fikstur_okur_15', 'Reklam içerikli örnek yorum (gizlendi)', 280, { hidden: true, siteStatus: 'rejected' }),
@@ -754,7 +827,8 @@ const CATEGORY_NAME: Record<string, string> = { turizm: 'Turizm', gezi: 'Gezi', 
 function buildTargets(now: number, newsId: string, formats: AutomationFormat[]): FixtureTarget[] {
   const news = newsById(newsId) ?? NEWS[0]
   const out: FixtureTarget[] = []
-  for (const a of buildAccounts(now)) {
+  // Hedef seçimi çekirdek hesaplarla kalır (Medya Stüdyosu paylaşım ekranı aynı görünür).
+  for (const a of buildCoreAccounts(now)) {
     if (a.platform === 'tiktok') continue // TikTok bu akışta listelenmez (ayrı onaylı akış)
     const geo = a.scope?.geo
     const cities = geo?.kind === 'provinces' ? geo.citySlugs ?? [] : []
@@ -935,7 +1009,7 @@ export const SOCIAL_FIXTURE_ROUTES: FixtureRoute[] = [
   {
     method: 'GET',
     path: `${A}/studio/accounts`,
-    note: 'Sosyal Stüdyo hesap listesi (14 fikstür hesap)',
+    note: 'Sosyal Stüdyo hesap listesi (14 çekirdek + 30 ilde ek fikstür hesap)',
     respond: () => {
       const now = nowMs()
       return { json: { generatedAt: now - MIN, central: true, workloadAt: now - 3 * MIN, accounts: buildAccounts(now) } }
@@ -1028,7 +1102,10 @@ export const SOCIAL_FIXTURE_ROUTES: FixtureRoute[] = [
         central: true,
         provinces: [],
         staff: true,
-        publishers: [{ id: PUBLISHER_ID, name: PUBLISHER_NAME, canManage: true }],
+        publishers: [
+          { id: PUBLISHER_ID, name: PUBLISHER_NAME, canManage: true },
+          { id: PUBLISHER2_ID, name: PUBLISHER2_NAME, canManage: true },
+        ],
         platforms: {
           facebook: { ready: true, publicAccess: 'pending', appId: null },
           instagram: { ready: true, publicAccess: 'pending', appId: null },

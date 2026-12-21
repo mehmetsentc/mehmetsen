@@ -18,6 +18,8 @@ export interface WorkbenchSide {
   actions?: ReactNode
   /** Varsayılan, en küçük, en büyük genişlik (px). */
   size?: [number, number, number]
+  /** Verilirse başlığın önünde üretim adımı numarası gösterilir (adım çubuğuyla aynı sıra). */
+  step?: number
 }
 export interface WorkbenchProps {
   /** Ölçülerin saklandığı ad (ekran başına benzersiz). */
@@ -120,7 +122,12 @@ export function Workbench({ id, left, center, right, pane, onPane, footer, class
     return (
       <section aria-label={x.title} style={{ ['--w' as string]: `${isL ? s.l : s.r}px` }} className={cn('st-panel min-h-0 flex-col overflow-hidden max-lg:flex-1', at === p ? 'flex' : 'hidden lg:flex', closed ? 'lg:w-12' : 'lg:w-[var(--w)]', 'lg:shrink-0')}>
         <div className={cn('st-panel-head shrink-0 max-lg:hidden', closed && 'lg:justify-center lg:px-0')}>
-          {closed ? null : <h2 className="st-h3 min-w-0 flex-1 truncate">{x.title}</h2>}
+          {closed ? null : (
+            <h2 className="st-h3 flex min-w-0 flex-1 items-center gap-2">
+              {x.step ? <span aria-hidden="true" className="st-step-no">{x.step}</span> : null}
+              <span className="truncate">{x.title}</span>
+            </h2>
+          )}
           {closed ? null : x.actions}
           <IconButton icon={isL ? (closed ? PanelLeftOpen : PanelLeftClose) : closed ? PanelRightOpen : PanelRightClose} label={closed ? `${x.title} panelini aç` : `${x.title} panelini daralt`} aria-expanded={!closed} onClick={toggle} className={closed ? undefined : '-mr-2'} />
         </div>

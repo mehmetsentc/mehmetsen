@@ -265,10 +265,10 @@ function Preview({ platform, mode, item, name }: { platform: Platform; mode: Sha
             <span className="h-5 w-5 rounded-full bg-[rgb(var(--color-brand))]" aria-hidden /> {name}
           </div>
         ) : null}
-        <div className={cn('relative bg-[#0b1730]', vertical ? 'aspect-[9/16]' : 'aspect-square')}>
+        <div className={cn('relative bg-[rgb(var(--admin-sidebar))]', vertical ? 'aspect-[9/16]' : 'aspect-square')}>
           {item.imageUrl ? <PostThumb src={item.imageUrl} size={220} className="!h-full !w-full rounded-none opacity-90 ring-0" /> : null}
           <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent p-2.5 pt-8">
-            <span className="mb-1 inline-block rounded bg-[#d71920] px-1.5 text-[9px] font-black uppercase text-white">NaHaber</span>
+            <span className="mb-1 inline-block rounded bg-[rgb(var(--color-brand))] px-1.5 text-[9px] font-black uppercase text-white">NaHaber</span>
             <p className="line-clamp-4 text-[12px] font-bold leading-4 text-white">{item.title}</p>
           </div>
           {mode === 'reel' || mode === 'video_story' ? <Film className="absolute right-2 top-2 h-4 w-4 text-white" aria-hidden /> : null}

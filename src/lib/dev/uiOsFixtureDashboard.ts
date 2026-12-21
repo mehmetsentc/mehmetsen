@@ -91,13 +91,15 @@ export const DASHBOARD_FIXTURE_ROUTES: FixtureRoute[] = [
         ? {
             json: {
               checks: [
-                { id: 'crawler', label: 'Kaynak tarayıcı', status: 'ok', detail: 'Son tur 6 dk önce (fikstür)' },
-                { id: 'queue', label: 'Yayın kuyruğu', status: 'warn', detail: '2 paylaşım sonucu belirsiz (fikstür)', href: '/admin/sosyal/paylasimlar' },
-                { id: 'tts', label: 'Seslendirme', status: 'ok', detail: 'Kota yeterli (fikstür)' },
-                { id: 'index', label: 'Firestore dizinleri', status: 'error', detail: 'Bir sayım dizini eksik (fikstür örneği)' },
+                // probeSystemHealth ile aynı durum adları: HEALTHY | DEGRADED | DOWN | UNKNOWN
+                { id: 'crawler', label: 'Kaynak tarayıcı', status: 'HEALTHY', detail: 'Son tur 6 dk önce (fikstür)', href: '/admin/crawler' },
+                { id: 'queue', label: 'Yayın kuyruğu', status: 'DEGRADED', detail: '2 paylaşım sonucu belirsiz (fikstür)', href: '/admin/sosyal/paylasimlar' },
+                { id: 'tts', label: 'Seslendirme', status: 'HEALTHY', detail: 'Kota yeterli (fikstür)' },
+                { id: 'index', label: 'Firestore dizinleri', status: 'DOWN', detail: 'Bir sayım dizini eksik (fikstür örneği)', href: '/admin/system-health' },
+                { id: 'cron', label: 'Zamanlanmış görevler', status: 'UNKNOWN', detail: 'Fikstür ortamında ölçülmedi', href: '/admin/cron' },
               ],
             },
           }
-        : { json: { counts: { queued: 14 } } },
+        : { json: { items: [], counts: { queued: 14, failed: 3, published: 41 } } },
   },
 ]

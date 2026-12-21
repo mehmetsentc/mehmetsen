@@ -17,6 +17,8 @@ const TITLES = [
   'Kültür merkezinde haftasonu konser programı ve ücretsiz etkinlik listesi',
 ]
 const CATS = ['gundem', 'ekonomi', 'spor', 'egitim', 'yasam', 'saglik', 'kultur-sanat', 'teknoloji']
+// Aynı kaynak (/public) içindeki sahte illüstrasyonlar — dış URL yok; bazı satırlar bilerek görselsiz kalır.
+const MOCK_IMAGES = ['city', 'coast', 'market', 'harbor', 'night', 'stone'].map((n) => `/media-studio/mock/${n}.svg`)
 const STATUSES: Array<NewsDocument['status']> = ['published', 'published', 'pending', 'draft', 'published', 'archived']
 
 export function uiOsFixtureNewsDocs(count = 36): Array<{ id: string; data: NewsDocument }> {
@@ -32,6 +34,7 @@ export function uiOsFixtureNewsDocs(count = 36): Array<{ id: string; data: NewsD
       city: i % 3 === 0 ? 'Ankara' : undefined,
       createdAt: BASE_TIME - i * 37 * 60_000,
       viewsCount: (count - i) * 113,
+      ...(i % 3 !== 1 ? { coverImageUrl: MOCK_IMAGES[i % MOCK_IMAGES.length] } : {}),
     } as NewsDocument,
   }))
 }

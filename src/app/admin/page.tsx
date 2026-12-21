@@ -8,6 +8,7 @@ import {
   type OsAgentActivity,
   type OsDashStats,
   type OsLiveEvent,
+  type OsPriority,
 } from '@/components/admin/os/NewsroomOsDashboard'
 import { useCmsAuth } from '@/hooks/useCmsAuth'
 import { useIsMobileAdminViewport } from '@/hooks/useIsMobileAdminViewport'
@@ -65,6 +66,8 @@ export default function AdminIndexPage() {
       { label: 'SMM ağı', count: 0 },
     ],
   })
+  // UI-OS-1 final: öncelik şeridi — okunamayan değer null kalır («—»), sahte 0 yok
+  const [priority, setPriority] = useState<OsPriority>({ failedTasks: null, failedShares: null, queued: null, alerts: null })
   const [healthChecks, setHealthChecks] = useState<
     Array<{ id: string; label: string; status: string; detail: string; href?: string }>
   >([])
@@ -338,6 +341,8 @@ export default function AdminIndexPage() {
               t.status === 'pending' ||
               t.status === 'processing'
           )
+          const failed = tasks.filter((t) => t.status === 'FAILED' || t.status === 'failed' || t.status === 'ERROR' || t.status === 'error')
+          setPriority((prev) => ({ ...prev, failedTasks: failed.length }))
           setStats((prev) => ({
             ...prev,
             aiTaskOpen: open.length,
@@ -356,9 +361,14 @@ export default function AdminIndexPage() {
         }
 
         if (queueRes?.ok) {
-          const body = (await queueRes.json()) as { counts?: { queued?: number } }
+          const body = (await queueRes.json()) as { counts?: { queued?: number; failed?: number } }
           if (!cancelled) {
             setStats((prev) => ({ ...prev, smmQueue: body.counts?.queued ?? 0 }))
+            setPriority((prev) => ({
+              ...prev,
+              queued: typeof body.counts?.queued === 'number' ? body.counts.queued : null,
+              failedShares: typeof body.counts?.failed === 'number' ? body.counts.failed : null,
+            }))
           }
         }
 
@@ -366,7 +376,10 @@ export default function AdminIndexPage() {
           const body = (await healthRes.json()) as {
             checks?: Array<{ id: string; label: string; status: string; detail: string; href?: string }>
           }
-          if (!cancelled) setHealthChecks(body.checks ?? [])
+          if (!cancelled) {
+            setHealthChecks(body.checks ?? [])
+            setPriority((prev) => ({ ...prev, alerts: body.checks ?? [] }))
+          }
         }
       } catch (e) {
         console.error('[os dashboard agents]', e)
@@ -410,6 +423,7 @@ export default function AdminIndexPage() {
         smmActiveSlugs={smmActiveSlugs}
         orgSummary={orgSummary}
         healthChecks={healthChecks}
+        priority={priority}
       />
     </div>
   )

@@ -148,10 +148,11 @@ export function OverviewScreen() {
 }
 
 function Tile({ label, v, href, warn }: { label: string; v: number | null; href: string; warn?: boolean }) {
+  const hot = warn && !!v
   return (
-    <Link href={href} className={cn(card, 'block p-3 transition-shadow hover:shadow-md')}>
+    <Link href={href} className={cn(card, 'group relative block overflow-hidden p-3 transition-shadow hover:shadow-md', hot && 'shadow-[inset_3px_0_0_rgb(var(--color-brand))]')}>
       <p className={cn('text-[12px] font-semibold', muted)}>{label}</p>
-      <p className={cn('mt-1 text-[24px] font-bold leading-8 tabular-nums', warn && v ? 'text-[rgb(var(--color-brand))]' : '')}>{v === null ? <span className={muted} title="Yetkiniz yok ya da okunamadı">—</span> : v}</p>
+      <p className={cn('mt-1 text-[24px] font-bold leading-8 tabular-nums', hot ? 'text-[rgb(var(--color-brand))]' : '')}>{v === null ? <span className={muted} title="Yetkiniz yok ya da okunamadı">—</span> : v}</p>
     </Link>
   )
 }
@@ -173,86 +174,179 @@ function AlertRow({ account, icon, text, href }: { account?: StudioAccount; icon
 
 // ── Platform İzinleri ───────────────────────────────────────────────────────
 
+/**
+ * İzin durumları birbirinden ikon + metin + renkle ayrılır (renk körü dostu: renk tek başına anlam taşımaz).
+ *  - Verildi: hesap sahibi izni vermiş.
+ *  - Eksik: platform destekliyor ama izin verilmemiş → hesap sahibinin yeniden yetkilendirmesi gerekir.
+ *  - Doğrulanmadı: eski bağlantı; izin listesi kaydedilmemiş → işlem denenir, hata dürüstçe raporlanır.
+ *  - Desteklenmiyor: platformun resmî API'si bu özelliği sunmuyor → izinle açılamaz.
+ */
 const CAP_ICON = {
-  granted: { Icon: CheckCircle2, cls: 'text-emerald-600 dark:text-emerald-400', t: 'Verildi' },
-  missing: { Icon: XCircle, cls: 'text-red-600 dark:text-red-400', t: 'Eksik' },
-  unknown: { Icon: CircleDashed, cls: 'text-amber-600 dark:text-amber-400', t: 'Doğrulanmadı' },
-  unsupported: { Icon: MinusCircle, cls: 'text-[rgb(var(--color-muted))] opacity-60', t: 'Desteklenmiyor' },
+  granted: { Icon: CheckCircle2, cls: 'text-emerald-700 dark:text-emerald-300', cell: '', t: 'Verildi', short: 'Var', d: 'Hesap sahibi izni vermiş.' },
+  missing: { Icon: XCircle, cls: 'text-red-700 dark:text-red-300', cell: 'bg-red-500/[0.07]', t: 'Eksik', short: 'Eksik', d: 'Platform destekliyor ama izin verilmemiş. Hesap sahibinin yeniden yetkilendirmesi gerekir.' },
+  unknown: { Icon: CircleDashed, cls: 'text-amber-800 dark:text-amber-300', cell: 'bg-amber-500/[0.07]', t: 'Doğrulanmadı', short: 'Doğrulanmadı', d: 'Eski bağlantı; izin listesi kaydedilmemiş. İşlem denenir, hata olursa açıkça bildirilir.' },
+  unsupported: { Icon: MinusCircle, cls: 'text-[rgb(var(--color-muted))]', cell: '', t: 'Desteklenmiyor', short: 'Yok', d: 'Platformun resmî API’si bu özelliği sunmuyor; izinle açılamaz.' },
 } as const
+type CapState = keyof typeof CAP_ICON
 const CAP_KEYS: CapabilityKey[] = ['post', 'story', 'video', 'comments_read', 'comments_reply', 'messages', 'insights']
+const CAP_DESC: Record<CapabilityKey, string> = {
+  post: 'Akışa görsel / kart',
+  story: '24 saatlik hikâye',
+  video: 'Reels / kısa video',
+  comments_read: 'Yorumları toplama',
+  comments_reply: 'Herkese açık cevap',
+  messages: 'DM okuma ve cevap',
+  insights: 'Erişim, görüntülenme',
+}
+const capState = (a: StudioAccount, k: CapabilityKey): CapState => (a.capabilities.find((c) => c.key === k)?.state ?? 'unknown') as CapState
 
 export function PermissionsView() {
   const { accounts, loading, generatedAt } = useStudioData()
   const [p, setP] = useState<'' | Platform>('')
   const [only, setOnly] = useState<'' | CapabilityKey>('')
-  const list = useMemo(() => accounts.filter((a) => (!p || a.platform === p) && (!only || a.capabilities.find((c) => c.key === only)?.state === 'missing')), [accounts, p, only])
+  const [st, setSt] = useState<'' | 'missing' | 'unknown'>('')
+  const list = useMemo(
+    () =>
+      accounts.filter(
+        (a) =>
+          (!p || a.platform === p) &&
+          (!only || capState(a, only) === (st || 'missing')) &&
+          (!st || a.capabilities.some((c) => c.state === st)),
+      ),
+    [accounts, p, only, st],
+  )
   const summary = useMemo(() => {
-    const ig = accounts.filter((a) => a.platform === 'instagram')
-    const st = (k: CapabilityKey, s: string) => ig.filter((a) => a.capabilities.find((c) => c.key === k)?.state === s).length
-    return { ig: ig.length, msg: st('messages', 'granted'), com: st('comments_read', 'granted'), ins: st('insights', 'granted') }
+    const has = (s: string) => accounts.filter((a) => a.capabilities.some((c) => c.state === s)).length
+    return { total: accounts.length, missing: has('missing'), unknown: has('unknown'), full: accounts.filter((a) => a.capabilities.every((c) => c.state === 'granted' || c.state === 'unsupported')).length }
   }, [accounts])
+  const colCounts = useMemo(() => Object.fromEntries(CAP_KEYS.map((k) => [k, { missing: list.filter((a) => capState(a, k) === 'missing').length, unknown: list.filter((a) => capState(a, k) === 'unknown').length }])) as Record<CapabilityKey, { missing: number; unknown: number }>, [list])
   if (loading) return <div className="p-4"><Skeleton rows={8} /></div>
   return (
     <div className="mx-auto w-full max-w-[1500px] space-y-4 px-3 py-4 sm:px-5">
-      <div className="grid gap-3 sm:grid-cols-3">
-        <div className={cn(card, 'p-3')}><p className={cn('text-[12px] font-semibold', muted)}>Instagram: mesaj izni verilmiş</p><p className="text-[22px] font-bold tabular-nums">{summary.msg}/{summary.ig}</p></div>
-        <div className={cn(card, 'p-3')}><p className={cn('text-[12px] font-semibold', muted)}>Instagram: yorum okuma izni verilmiş</p><p className="text-[22px] font-bold tabular-nums">{summary.com}/{summary.ig}</p></div>
-        <div className={cn(card, 'p-3')}><p className={cn('text-[12px] font-semibold', muted)}>Instagram: istatistik izni verilmiş</p><p className="text-[22px] font-bold tabular-nums">{summary.ins}/{summary.ig}</p></div>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <SumTile label="İzinleri tam" n={summary.full} of={summary.total} state="granted" active={false} onClick={() => setSt('')} />
+        <SumTile label="Eksik izni olan" n={summary.missing} of={summary.total} state="missing" active={st === 'missing'} onClick={() => setSt(st === 'missing' ? '' : 'missing')} />
+        <SumTile label="Doğrulanmamış izni olan" n={summary.unknown} of={summary.total} state="unknown" active={st === 'unknown'} onClick={() => setSt(st === 'unknown' ? '' : 'unknown')} />
+        <div className={cn(card, 'p-3')}>
+          <p className={cn('flex items-center gap-1.5 text-[12px] font-semibold', muted)}>
+            <MinusCircle className="h-3.5 w-3.5" aria-hidden /> Desteklenmeyen
+          </p>
+          <p className="mt-1 text-[12.5px] leading-5">Platform API’si sunmuyor; eksik sayılmaz.</p>
+        </div>
       </div>
+
       <div className="flex flex-wrap items-center gap-2">
         <Segmented value={p} onChange={setP} label="Platform" options={[{ id: '' as const, label: 'Tümü' }, ...PLATFORMS.filter((x) => accounts.some((a) => a.platform === x)).map((x) => ({ id: x, label: PLATFORM[x].label }))]} />
-        <select aria-label="Eksik izne göre süz" value={only} onChange={(e) => setOnly(e.target.value as '' | CapabilityKey)} className="h-9 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 text-[13px]">
-          <option value="">Bütün hesaplar</option>
+        <select aria-label="İzne göre süz" value={only} onChange={(e) => setOnly(e.target.value as '' | CapabilityKey)} className="h-9 max-w-full rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 text-[13px]">
+          <option value="">Bütün izinler</option>
           {CAP_KEYS.map((k) => (
             <option key={k} value={k}>
-              «{CAPABILITY_LABEL[k]}» eksik olanlar
+              «{CAPABILITY_LABEL[k]}» {st === 'unknown' ? 'doğrulanmamış' : 'eksik'} olanlar
             </option>
           ))}
         </select>
+        {st || only || p ? (
+          <button type="button" onClick={() => (setSt(''), setOnly(''), setP(''))} className={cn(btnGhost, 'h-8 text-[12.5px] text-[rgb(var(--color-brand))]')}>
+            Süzgeçleri temizle
+          </button>
+        ) : null}
+        <span className={cn('ml-auto text-[12px]', muted)}>{list.length} hesap</span>
       </div>
-      <div className={cn(card, 'overflow-x-auto')}>
-        <table className="w-full min-w-[900px] text-[13px]">
+
+      {/* Lejant: üç «olumsuz» durumun anlamı ayrı ayrı */}
+      <ul className="grid grid-cols-2 gap-2 xl:grid-cols-4" aria-label="İzin durumlarının anlamı">
+        {(Object.keys(CAP_ICON) as CapState[]).map((k) => {
+          const s = CAP_ICON[k]
+          return (
+            <li key={k} className={cn(card, 'flex gap-2 p-2.5 text-[12px] leading-[17px]')}>
+              <s.Icon className={cn('mt-0.5 h-4 w-4 shrink-0', s.cls)} aria-hidden />
+              <span>
+                <b className={s.cls}>{s.t}</b>
+                <span className={cn('block max-sm:hidden', muted)}>{s.d}</span>
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+
+      {/* Tablo: başlık satırı ve hesap sütunu yapışkan; kaydırma yalnız tablo kutusunda */}
+      <div className={cn(card, 'relative max-h-[min(72vh,760px)] overflow-auto overscroll-contain')}>
+        <table className="w-full min-w-[1040px] border-separate border-spacing-0 text-[13px]">
           <thead>
-            <tr className={cn('border-b border-[rgb(var(--color-border))] text-left text-[11px] uppercase', muted)}>
-              <th className="px-4 py-2 font-semibold">Hesap</th>
+            <tr className="text-left align-bottom">
+              <th scope="col" className="sticky left-0 top-0 z-30 w-[160px] min-w-[160px] sm:w-auto sm:min-w-[240px] border-b border-r border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-4 py-2.5 text-[11.5px] font-bold uppercase tracking-wide">
+                Hesap
+              </th>
               {CAP_KEYS.map((k) => (
-                <th key={k} className="px-2 py-2 text-center font-semibold">{CAPABILITY_LABEL[k]}</th>
+                <th key={k} scope="col" className="sticky top-0 z-20 border-b border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 py-2.5 text-center">
+                  <span className="block text-[12px] font-bold leading-4">{CAPABILITY_LABEL[k]}</span>
+                  <span className={cn('block text-[11px] font-normal leading-4', muted)}>{CAP_DESC[k]}</span>
+                  {colCounts[k].missing || colCounts[k].unknown ? (
+                    <span className="mt-1 flex justify-center gap-2 text-[11px] font-semibold tabular-nums">
+                      {colCounts[k].missing ? <span className={CAP_ICON.missing.cls}>✕ {colCounts[k].missing}</span> : null}
+                      {colCounts[k].unknown ? <span className={CAP_ICON.unknown.cls}>◌ {colCounts[k].unknown}</span> : null}
+                    </span>
+                  ) : null}
+                </th>
               ))}
-              <th className="px-2 py-2 font-semibold">Son doğrulama</th>
+              <th scope="col" className={cn('sticky top-0 z-20 border-b border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-2.5 text-[11.5px] font-bold uppercase tracking-wide')}>Son doğrulama</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[rgb(var(--color-border)/0.7)]">
-            {list.map((a) => (
-              <tr key={a.id}>
-                <td className="px-4 py-1.5">
-                  <Link href={accountHref(a.id, 'ayarlar')} className="flex min-w-0 items-center gap-2 hover:underline">
-                    <AccountAvatar account={a} size={26} />
-                    <span className="truncate font-semibold">{handle(a)}</span>
-                  </Link>
-                </td>
-                {CAP_KEYS.map((k) => {
-                  const c = a.capabilities.find((x) => x.key === k)
-                  const s = CAP_ICON[(c?.state ?? 'unknown') as keyof typeof CAP_ICON] ?? CAP_ICON.unknown
-                  return (
-                    <td key={k} className="px-2 py-1.5 text-center" title={`${s.t}${c?.missing.length ? ` — gereken: ${c.missing.join(', ')}` : ''}`}>
-                      <s.Icon className={cn('mx-auto h-4 w-4', s.cls)} aria-label={s.t} />
-                    </td>
-                  )
-                })}
-                <td className={cn('px-2 py-1.5 text-[12px]', muted)}>{fmtDateTime(a.permissionsVerifiedAt)}</td>
-              </tr>
-            ))}
+          <tbody>
+            {list.map((a) => {
+              const bad = a.capabilities.some((c) => c.state === 'missing')
+              return (
+                <tr key={a.id} className="group">
+                  <th scope="row" className={cn('sticky left-0 z-10 max-w-[160px] border-b border-r border-[rgb(var(--color-border)/0.7)] bg-[rgb(var(--color-card))] px-3 py-2 sm:max-w-none sm:px-4 text-left font-normal group-hover:bg-[rgb(var(--color-surface))]', bad && 'shadow-[inset_3px_0_0_rgb(var(--color-brand))]')}>
+                    <Link href={accountHref(a.id, 'ayarlar')} className="flex min-w-0 items-center gap-2.5 hover:underline">
+                      <span className="max-sm:hidden"><AccountAvatar account={a} size={28} /></span>
+                      <span className="min-w-0">
+                        <span className="block truncate font-semibold">{handle(a)}</span>
+                        <span className={cn('block truncate text-[11.5px]', muted)}>
+                          {PLATFORM[a.platform].label}
+                          {a.ownership.citySlug ? ` · ${provinceName(a.ownership.citySlug)}` : a.ownerKind === 'central' ? ' · Merkez' : ''}
+                        </span>
+                      </span>
+                    </Link>
+                  </th>
+                  {CAP_KEYS.map((k) => {
+                    const c = a.capabilities.find((x) => x.key === k)
+                    const s = CAP_ICON[capState(a, k)] ?? CAP_ICON.unknown
+                    return (
+                      <td key={k} className={cn('border-b border-[rgb(var(--color-border)/0.7)] px-2 py-2 text-center group-hover:bg-[rgb(var(--color-surface)/0.6)]', s.cell)} title={`${CAPABILITY_LABEL[k]}: ${s.t}${c?.missing.length ? ` — gereken izin: ${c.missing.join(', ')}` : ''}`}>
+                        <span className={cn('inline-flex items-center gap-1 text-[12px] font-semibold', s.cls, capState(a, k) === 'unsupported' && 'font-normal')}>
+                          <s.Icon className="h-4 w-4 shrink-0" aria-hidden />
+                          <span>{s.short}</span>
+                        </span>
+                      </td>
+                    )
+                  })}
+                  <td className={cn('whitespace-nowrap border-b border-[rgb(var(--color-border)/0.7)] px-3 py-2 text-[12px] group-hover:bg-[rgb(var(--color-surface)/0.6)]', muted)}>{fmtDateTime(a.permissionsVerifiedAt)}</td>
+                </tr>
+              )
+            })}
           </tbody>
         </table>
-      </div>
-      <div className={cn('flex flex-wrap gap-4 text-[12px]', muted)}>
-        {Object.values(CAP_ICON).map((s) => (
-          <span key={s.t} className="flex items-center gap-1"><s.Icon className={cn('h-3.5 w-3.5', s.cls)} aria-hidden /> {s.t}</span>
-        ))}
+        {list.length === 0 ? <Empty title="Süzgeçlere uyan hesap yok" /> : null}
       </div>
       <p className={cn('text-[12px]', muted)}>İzinler bağlantı anında kaydedilen bilgiden okunur; bu ekran hiçbir hesabı yeniden bağlamaz ve Meta App Review’deki izinleri değiştirmez. Eksik izin, hesap sahibinin tek tek onayıyla verilir.</p>
       <SourceNote source="NaHaber hesap kayıtları" at={generatedAt} />
     </div>
+  )
+}
+
+function SumTile({ label, n, of, state, active, onClick }: { label: string; n: number; of: number; state: CapState; active: boolean; onClick: () => void }) {
+  const s = CAP_ICON[state]
+  return (
+    <button type="button" onClick={onClick} aria-pressed={active} className={cn(card, 'p-3 text-left transition-shadow hover:shadow-md', active && 'ring-2 ring-[rgb(var(--color-brand)/0.5)]')}>
+      <p className={cn('flex items-center gap-1.5 text-[12px] font-semibold', muted)}>
+        <s.Icon className={cn('h-3.5 w-3.5', s.cls)} aria-hidden /> {label}
+      </p>
+      <p className="mt-1 text-[22px] font-bold leading-7 tabular-nums">
+        <span className={n && state !== 'granted' ? s.cls : undefined}>{n}</span>
+        <span className={cn('text-[13px] font-semibold', muted)}> / {of} hesap</span>
+      </p>
+    </button>
   )
 }
 

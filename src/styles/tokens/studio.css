@@ -93,6 +93,14 @@ html :where(.st-tile) { @apply min-w-0 overflow-hidden rounded-lg border border-
 html :where(.st-tile:is(a, button, [data-interactive]):hover) { @apply border-[rgb(var(--border-strong))]; box-shadow: var(--st-shadow-lift); }
 html :where(.st-tile[aria-pressed='true'], .st-tile[aria-selected='true'], .st-tile[aria-checked='true'], .st-tile[data-selected='true']) { @apply border-[rgb(var(--color-brand))] ring-1 ring-[rgb(var(--color-brand))]; }
 html :where(.st-media) { @apply relative flex items-center justify-center overflow-hidden bg-[rgb(var(--st-navy))] text-white/50; }
+/* Bölüm adım numarası (tezgâh başlıkları, adım çubuğuyla aynı sıra) */
+html :where(.st-step-no) { @apply inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-md bg-[rgb(var(--st-navy))] px-1 text-[11px] font-bold tabular-nums text-white; }
+html.dark :where(.st-step-no) { @apply bg-[rgb(var(--border-strong))]; }
+/* Kompakt «yeni içerik» kutucuğu (Stüdyo Ana Sayfa) */
+html :where(.st-quick) { @apply flex min-w-0 items-center gap-3 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-2 pr-3 text-left transition-[border-color,box-shadow]; }
+html :where(.st-quick:hover) { @apply border-[rgb(var(--border-strong))]; box-shadow: var(--st-shadow-lift); }
+/* Başlık altı sayaç şeridi */
+html :where(.st-stat) { @apply flex min-w-0 items-center gap-3 rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-4 py-3; box-shadow: var(--st-shadow); }
 
 /* — düğme — */
 html :where(.st-btn) { @apply inline-flex h-10 shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 text-[14px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45; }

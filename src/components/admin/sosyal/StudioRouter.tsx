@@ -13,7 +13,7 @@ import { ShareHistory } from '@/components/social/ShareHistory'
 import { StudioDataProvider, handle, useStudioData } from './data'
 import { SCREEN_TITLE, BASE, MAIN_NAV, ADMIN_NAV, isSocialStudioV3Enabled, parseRoute, ACCOUNT_TABS, type Route } from './nav'
 import { SocialShell } from './SocialShell'
-import { Empty, Loading, NoAccess, btnSecondary, focus, muted } from './ui'
+import { Empty, Loading, NoAccess, btnSecondary, card, focus, muted } from './ui'
 import { AccountsScreen } from './screens/AccountsScreen'
 import { AccountWorkspace } from './screens/AccountWorkspace'
 import { InboxView } from './screens/InboxView'
@@ -122,9 +122,9 @@ function GlobalPosts() {
   return (
     <div>
       <div className="mx-auto flex w-full max-w-[1400px] flex-wrap items-center gap-2 px-3 pt-4 sm:px-5">
-        <label className="flex items-center gap-2 text-[13px] font-semibold">
+        <label className="flex min-w-0 max-w-full items-center gap-2 text-[13px] font-semibold">
           <span className={muted}>Hesap</span>
-          <select value={id} onChange={(e) => setId(e.target.value)} className={cn('h-9 max-w-[280px] rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 text-[13px]', focus)}>
+          <select value={id} onChange={(e) => setId(e.target.value)} className={cn('h-9 min-w-0 max-w-[280px] rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 text-[13px]', focus)}>
             <option value="">Tüm hesaplar — paylaşım geçmişi</option>
             {(central ? accounts : []).map((x) => (
               <option key={x.id} value={x.id}>
@@ -138,7 +138,9 @@ function GlobalPosts() {
         <PostsView key={a.id} account={a} />
       ) : (
         <div className="mx-auto w-full max-w-[1400px] px-3 py-4 sm:px-5">
-          <ShareHistory />
+          <div className={cn(card, 'min-w-0 p-3 sm:p-4')}>
+            <ShareHistory />
+          </div>
         </div>
       )}
     </div>

@@ -138,12 +138,13 @@ export function StepBar({ steps, current, onStep, className }: { steps: readonly
         const on = s.id === current
         return (
           <li key={s.id} className="flex shrink-0 items-center gap-1">
-            {i ? <span aria-hidden="true" className="h-px w-4 bg-[rgb(var(--border-strong))] xl:w-8" /> : null}
-            <button type="button" disabled={s.disabled || !onStep} aria-current={on ? 'step' : undefined} onClick={() => onStep?.(s.id)} className={cn('flex h-9 items-center gap-2 rounded-lg px-2 text-[13px] font-semibold disabled:cursor-default', on ? 'text-[rgb(var(--color-text))]' : 'text-[rgb(var(--color-muted))]', !s.disabled && onStep && 'hover:text-[rgb(var(--color-text))]')}>
+            {i ? <span aria-hidden="true" className="h-px w-4 bg-[rgb(var(--border-strong))] max-sm:hidden xl:w-8" /> : null}
+            <button type="button" disabled={s.disabled || !onStep} aria-current={on ? 'step' : undefined} onClick={() => onStep?.(s.id)} className={cn('flex h-9 items-center gap-2 rounded-lg px-2 text-[13px] max-sm:px-1 font-semibold disabled:cursor-default', on ? 'text-[rgb(var(--color-text))]' : 'text-[rgb(var(--color-muted))]', !s.disabled && onStep && 'hover:text-[rgb(var(--color-text))]')}>
               <span className={cn('flex h-6 w-6 items-center justify-center rounded-full text-[12px] font-bold tabular-nums', on ? 'bg-[rgb(var(--color-brand))] text-white' : s.done ? 'bg-[rgb(var(--st-ok-soft))] text-[rgb(var(--st-ok))]' : 'bg-[rgb(var(--color-surface))]')}>
                 {s.done && !on ? <CheckCircle2 className="h-4 w-4" aria-label="Tamam" /> : i + 1}
               </span>
-              {s.label}
+              {/* telefonda yalnız etkin adımın adı yazılır; diğerleri numarayla görünür (ad ekran okuyucuda kalır), çubuk kesilmez */}
+              <span className={cn(!on && 'max-sm:sr-only')}>{s.label}</span>
             </button>
           </li>
         )

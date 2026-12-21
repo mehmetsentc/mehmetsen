@@ -18,6 +18,16 @@ import { tr } from 'date-fns/locale'
 import { getCategoryLabel } from '@/lib/newsMapper'
 import { cn } from '@/lib/utils'
 import { countVisiblePendingApprovals, isDuplicateNewsData } from '@/services/adminNewsService'
+import { UI_OS_FIXTURE } from '@/lib/dev/uiOsFixture'
+import { uiOsFixtureDashboardStats, uiOsFixtureLiveEvents } from '@/lib/dev/uiOsFixtureDashboard'
+
+/** UI-OS-1 fikstür (yalnız dev): canlı akış → mobil kart satırları. Production'da çağrılmaz. */
+function fixtureFeed(kind: 'pending' | 'published', n: number): FeedItem[] {
+  return uiOsFixtureLiveEvents()
+    .filter((e) => (kind === 'pending' ? e.kind === 'pending' : e.kind !== 'pending'))
+    .slice(0, n)
+    .map((e) => ({ id: e.id, title: e.title, source: e.source, categoryId: e.categoryId, createdAt: e.createdAt, image: '', href: e.href, kind }))
+}
 
 function tsToMs(val: unknown): number {
   if (typeof val === 'number') return val
@@ -51,6 +61,16 @@ export function MobileHome() {
   const [publishedIssue, setPublishedIssue] = useState(false)
 
   const refreshCounts = useCallback(async () => {
+    // UI-OS-1 fikstür (yalnız dev): Firestore yerine temsili sayılar — production build bu dalı siler
+    if (process.env.NODE_ENV === 'development' && UI_OS_FIXTURE) {
+      const fx = uiOsFixtureDashboardStats()
+      setPendingCount(fx.pendingReview)
+      setPendingBadge(fx.pendingReview ?? 0)
+      setCountsFailed(false)
+      setBreakingCount(uiOsFixtureLiveEvents().filter((e) => e.kind === 'breaking').length)
+      setTodayCount(fx.publishedToday)
+      return
+    }
     const start = new Date()
     start.setHours(0, 0, 0, 0)
     // orderBy desc so the count uses the existing (status ↑, createdAt ↓) index.
@@ -82,6 +102,10 @@ export function MobileHome() {
   const isManager = can('system:settings')
   useEffect(() => {
     if (!isManager) return
+    if (process.env.NODE_ENV === 'development' && UI_OS_FIXTURE) {
+      setUncertainCount(2)
+      return
+    }
     let alive = true
     void (async () => {
       try {
@@ -103,6 +127,10 @@ export function MobileHome() {
   }, [isManager])
 
   useEffect(() => {
+    if (process.env.NODE_ENV === 'development' && UI_OS_FIXTURE) {
+      setIncoming(fixtureFeed('pending', 3))
+      return
+    }
     const q = query(
       collection(db, 'newsDrafts'),
       where('draftStatus', '==', 'pending_review'),
@@ -135,6 +163,10 @@ export function MobileHome() {
   }, [])
 
   useEffect(() => {
+    if (process.env.NODE_ENV === 'development' && UI_OS_FIXTURE) {
+      setPublished(fixtureFeed('published', 5))
+      return
+    }
     const q = query(
       collection(db, Collections.NEWS),
       where('status', '==', 'published'),
@@ -188,16 +220,24 @@ export function MobileHome() {
         </p>
       </section>
 
-      <section className="overflow-hidden rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]">
-        <div className="border-b border-[rgb(var(--color-border))] px-4 py-3">
-          <h2 className="text-[13px] font-bold uppercase tracking-wide text-[rgb(var(--color-muted))]">Dikkat</h2>
+      <section aria-labelledby="m-priority" className="overflow-hidden rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]">
+        <div className="flex items-center justify-between gap-2 border-b border-[rgb(var(--color-border))] px-4 py-3">
+          <h2 id="m-priority" className="flex min-w-0 items-center gap-2 text-[14px] font-bold text-[rgb(var(--color-text))]">
+            <span className={cn('h-2 w-2 shrink-0 rounded-full', pending + uncertain > 0 ? 'bg-[rgb(var(--color-brand))]' : pendingCount == null ? 'bg-[rgb(var(--color-border))]' : 'bg-emerald-500')} />
+            <span className="truncate">Şimdi ilgilenilmesi gerekenler</span>
+          </h2>
+          {pendingCount != null && pending + uncertain > 0 ? (
+            <span className="shrink-0 rounded-full bg-[rgb(var(--color-brand))]/10 px-2 py-0.5 text-[11px] font-bold tabular-nums text-[rgb(var(--color-brand))]">
+              {pending + uncertain}
+            </span>
+          ) : null}
         </div>
         <div className="divide-y divide-[rgb(var(--color-border))]">
-          {pending > 0 ? (
-            <AttentionRow href="/admin/news?filter=pending" icon={<Clock className="h-4 w-4" />} tone="warning" title={`${pending} haber onay bekliyor`} />
-          ) : null}
           {uncertain > 0 ? (
-            <AttentionRow href="/admin/social/shares" icon={<AlertTriangle className="h-4 w-4" />} tone="danger" title={`${uncertain} paylaşımın sonucu belirsiz`} />
+            <AttentionRow href="/admin/social/shares" icon={<AlertTriangle className="h-4 w-4" />} tone="danger" count={uncertain} title="paylaşımın sonucu belirsiz" />
+          ) : null}
+          {pending > 0 ? (
+            <AttentionRow href="/admin/news?filter=pending" icon={<Clock className="h-4 w-4" />} tone="warning" count={pending} title="haber onay bekliyor" />
           ) : null}
           {allClear ? (
             <div className="flex items-center gap-2 px-4 py-4 text-sm text-[rgb(var(--color-muted))]">
@@ -262,25 +302,36 @@ function AttentionRow({
   href,
   icon,
   title,
+  count,
   tone,
 }: {
   href: string
   icon: React.ReactNode
   title: string
+  count: number
   tone: 'warning' | 'danger'
 }) {
   return (
-    <Link href={href} className="flex min-h-12 items-center gap-3 px-4 py-3 active:bg-[rgb(var(--color-surface))]">
+    <Link
+      href={href}
+      className={cn(
+        'flex min-h-14 items-center gap-3 border-l-[3px] px-4 py-3 active:bg-[rgb(var(--color-surface))]',
+        tone === 'danger' ? 'border-l-red-500' : 'border-l-amber-500'
+      )}
+    >
       <span
         className={cn(
-          'flex h-9 w-9 items-center justify-center rounded-xl',
-          tone === 'danger' ? 'bg-red-500/10 text-red-600' : 'bg-amber-500/10 text-amber-600'
+          'flex h-9 w-9 shrink-0 items-center justify-center rounded-xl',
+          tone === 'danger' ? 'bg-red-500/10 text-red-600 dark:text-red-400' : 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
         )}
       >
         {icon}
       </span>
-      <span className="flex-1 text-sm font-semibold text-[rgb(var(--color-text))]">{title}</span>
-      <ChevronRight className="h-4 w-4 text-[rgb(var(--color-muted))]" />
+      <span className="min-w-0 flex-1 text-sm text-[rgb(var(--color-text))]">
+        <b className={cn('mr-1 text-lg font-extrabold tabular-nums', tone === 'danger' ? 'text-red-600 dark:text-red-400' : 'text-amber-600 dark:text-amber-400')}>{count}</b>
+        <span className="font-semibold">{title}</span>
+      </span>
+      <ChevronRight className="h-4 w-4 shrink-0 text-[rgb(var(--color-muted))]" />
     </Link>
   )
 }
@@ -338,17 +389,17 @@ function FeedSection({ title, items, empty, more }: { title: string; items: Feed
           <div className="divide-y divide-[rgb(var(--color-border))]">
             {items.map((item) => (
               <Link key={item.id} href={item.href} className="flex gap-3 px-3 py-3 active:bg-[rgb(var(--color-surface))]">
-                <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-[rgb(var(--color-surface))]">
-                  {item.image ? (
-                    // eslint-disable-next-line @next/next/no-img-element
+                {item.image ? (
+                  <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-[rgb(var(--color-surface))]">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={item.image} alt="" className="h-full w-full object-cover" />
-                  ) : null}
-                </div>
+                  </div>
+                ) : null}
                 <div className="min-w-0 flex-1">
                   {item.kind === 'pending' ? (
-                    <span className="text-[10px] font-bold uppercase text-amber-600">Onay bekliyor</span>
+                    <span className="text-[10px] font-bold uppercase text-amber-600 dark:text-amber-400">Onay bekliyor</span>
                   ) : (
-                    <span className="text-[10px] font-bold uppercase text-emerald-600">Yayında</span>
+                    <span className="text-[10px] font-bold uppercase text-emerald-600 dark:text-emerald-400">Yayında</span>
                   )}
                   <p className="mt-0.5 line-clamp-2 text-sm font-semibold leading-snug text-[rgb(var(--color-text))]">
                     {item.title}

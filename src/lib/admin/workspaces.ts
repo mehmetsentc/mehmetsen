@@ -57,7 +57,7 @@ export const WORKSPACES: readonly Workspace[] = [
   },
   {
     id: 'kaynak',
-    label: 'Kaynak ve AI Yönetimi',
+    label: 'AI Yönetimi',
     description: 'Crawler, kaynaklar, AI ekip, görev, hafıza ve maliyet',
     home: '/admin/crawler',
     anyOf: ['news:read', 'ai:use', 'agents:manage'],
@@ -65,7 +65,7 @@ export const WORKSPACES: readonly Workspace[] = [
   },
   {
     id: 'organizasyon',
-    label: 'Yayıncı ve Organizasyon',
+    label: 'Yayıncı ve İl Ağı',
     description: 'Yayıncılar, yayın hakları, 81 il, ekipler ve roller',
     home: '/admin/publishers',
     anyOf: ['system:settings', 'news:edit', 'locations:manage', 'users:read', 'users:assign_role', 'roles:manage'],

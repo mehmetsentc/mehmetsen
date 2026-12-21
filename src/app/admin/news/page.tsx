@@ -947,49 +947,64 @@ function NewsRow({
     ? formatDistanceToNow(new Date(publishedAtStr), { locale: tr, addSuffix: true })
     : '—'
 
+  const canApprove = !!(post.isDuplicate || post.status === 'pending' || post.status === 'draft' || post.needsReview)
+  const canReject = !!(post.isDuplicate || (post.status === 'pending' && !post.needsReview))
+  const toggleTools = () => {
+    if (showTools) {
+      setToolsOpen(false)
+      setPopoverMode(null)
+      setShowAi(false)
+      setShowSeo(false)
+      setShowReelGallery(false)
+      setShowDeleteConfirm(false)
+    } else {
+      setToolsOpen(true)
+      window.dispatchEvent(new CustomEvent(ROW_TOOLS_EVENT, { detail: post.id }))
+    }
+  }
+  const iconBtn =
+    'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[rgb(var(--color-border))] text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]'
+
   return (
-    <div className={cn('border-b border-[rgb(var(--color-border))] transition-colors', selected && 'bg-blue-50/50 dark:bg-blue-950/10')}>
-      {/* Main row */}
-      {/* ADMIN-UX-1: < 1536 px aksiyonlar başlığın altına iner (başlık hiçbir genişlikte ezilmez) */}
-      <div className="flex flex-wrap items-start gap-3 px-4 py-3 hover:bg-[rgb(var(--color-surface))] 2xl:flex-nowrap">
-        <input type="checkbox" checked={selected} onChange={onToggleSelect}
-          className="mt-1 h-3.5 w-3.5 shrink-0 accent-blue-600" />
+    <div className={cn('border-b border-[rgb(var(--color-border))] transition-colors', selected && 'bg-[rgb(var(--color-brand)/0.05)]', showTools && 'bg-[rgb(var(--color-surface)/0.6)]')}>
+      {/* UI-OS-1 kompakt satır: seçim · görsel · başlık + meta · durum · ana eylemler · ⋯ */}
+      <div className="group/row flex items-center gap-3 px-4 py-2.5 hover:bg-[rgb(var(--color-surface))]">
+        <input type="checkbox" checked={selected} onChange={onToggleSelect} aria-label="Haberi seç"
+          className="h-3.5 w-3.5 shrink-0 accent-[rgb(var(--color-brand))]" />
 
         {/* tüm görseller kendi sırasında, kaydırmalı; kalemle sil / değiştir / ekle */}
         <NewsImageStrip
           post={post}
           editable={post.adminSource !== 'newsQueue'}
           onSaved={(patch) => onImagesSaved?.(post.id, patch as Partial<AdminNewsItem>)}
+          className="h-12 w-[72px]"
         />
 
-        <div className="min-w-0 flex-1 basis-[240px]">
-          <div className="flex items-start gap-2 flex-wrap">
-            <p className="line-clamp-2 min-w-[160px] flex-1 text-sm font-semibold text-[rgb(var(--color-text))]">{post.title}</p>
-            {badge && (
-              <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold', badge.cls)}>{badge.label}</span>
-            )}
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-start gap-1.5">
+            <p className="line-clamp-2 min-w-0 flex-1 text-[13.5px] font-semibold leading-snug text-[rgb(var(--color-text))]" title={post.title}>{post.title}</p>
             {nationalFeaturedOn && (
-              <span className="flex shrink-0 items-center gap-0.5 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">
-                <Star className="h-2.5 w-2.5 fill-current" />Genelde öne çıkan
+              <span title="Genelde öne çıkan" className="flex shrink-0 items-center gap-0.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">
+                <Star className="h-2.5 w-2.5 fill-current" /><span className="max-xl:sr-only">Genelde öne çıkan</span>
               </span>
             )}
             {localFeaturedOn && (
-              <span className="flex shrink-0 items-center gap-0.5 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-700 dark:bg-sky-900/30 dark:text-sky-300">
-                <MapPin className="h-2.5 w-2.5 fill-current" />Yerelde öne çıkan
+              <span title="Yerelde öne çıkan" className="flex shrink-0 items-center gap-0.5 rounded-full bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-700 dark:bg-sky-900/30 dark:text-sky-300">
+                <MapPin className="h-2.5 w-2.5 fill-current" /><span className="max-xl:sr-only">Yerelde öne çıkan</span>
               </span>
             )}
             {post.isBreaking && (
-              <span className="flex shrink-0 items-center gap-0.5 rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-700 dark:bg-red-900/30 dark:text-red-300">
+              <span className="flex shrink-0 items-center gap-0.5 rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-700 dark:bg-red-900/30 dark:text-red-300">
                 <Zap className="h-2.5 w-2.5 fill-current" />Son Dakika
               </span>
             )}
             {post.isDuplicate && (
-              <span className="shrink-0 rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-bold text-orange-700 dark:bg-orange-900/30 dark:text-orange-300">
+              <span className="shrink-0 rounded-full bg-orange-100 px-1.5 py-0.5 text-[10px] font-bold text-orange-700 dark:bg-orange-900/30 dark:text-orange-300">
                 🔁 TEKRAR
               </span>
             )}
           </div>
-          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[rgb(var(--color-muted))]">
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-[rgb(var(--color-muted))]">
             <InlineCategoryChanger
               postId={post.id}
               categoryId={post.categoryId ?? ''}
@@ -1005,6 +1020,7 @@ function NewsRow({
               onCityChange={onCityChange}
               disabled={busy}
             />
+            <span aria-hidden className="h-3 w-px bg-[rgb(var(--color-border))]" />
             <InlineFlagToggle
               active={nationalFeaturedOn}
               label="Genelde"
@@ -1032,12 +1048,14 @@ function NewsRow({
               onToggle={() => onBreakingChange(post.id, !post.isBreaking)}
               disabled={busy}
             />
-            {post.readingTimeMinutes && <span className="flex items-center gap-1"><Clock className="h-2.5 w-2.5" />{post.readingTimeMinutes} dk okuma</span>}
-            <span className="flex items-center gap-1 font-semibold tabular-nums text-[rgb(var(--color-text))]" title="Oturum başına en fazla 1 sayım">
+            <span aria-hidden className="h-3 w-px bg-[rgb(var(--color-border))]" />
+            {post.readingTimeMinutes && <span className="flex items-center gap-1" title="Okuma süresi"><Clock className="h-2.5 w-2.5" />{post.readingTimeMinutes} dk</span>}
+            <span className="flex items-center gap-1 font-semibold tabular-nums text-[rgb(var(--color-text))]" title={`${formatCount(post.viewsCount ?? 0)} görüntülenme · oturum başına en fazla 1 sayım`}>
               <Eye className="h-2.5 w-2.5" />
-              {formatCount(post.viewsCount ?? 0)} görüntülenme
+              {formatCount(post.viewsCount ?? 0)}
+              <span className="sr-only">görüntülenme</span>
             </span>
-            <span>{publishedAt}</span>
+            <span className="whitespace-nowrap">{publishedAt}</span>
           </div>
           {same && (
             <div className="mt-1 flex flex-wrap gap-1.5 text-[11px]">
@@ -1060,195 +1078,200 @@ function NewsRow({
             </div>
           )}
           {post.isDuplicate && post.duplicateReason && (
-            <p className="mt-1 line-clamp-1 text-[11px] text-orange-600 dark:text-orange-400">
+            <p className="mt-0.5 line-clamp-1 text-[11px] text-orange-600 dark:text-orange-400">
               ⚠️ {post.duplicateReason}
             </p>
           )}
           {!post.isDuplicate && post.spot && (
-            <p className="mt-1 line-clamp-1 text-[11px] italic text-[rgb(var(--color-muted))]">{post.spot}</p>
+            <p className="news-row-spot mt-0.5 line-clamp-1 text-[11px] italic text-[rgb(var(--color-muted))]">{post.spot}</p>
           )}
         </div>
 
-        {/* Actions — ADMIN-UX-1: dar ekranda tam genişlik alt satır, 2xl'de sağda en fazla %46 */}
-        <div className={cn('flex w-full flex-col gap-1 2xl:w-auto 2xl:max-w-[46%] 2xl:shrink-0 2xl:items-end 2xl:pl-0', post.coverImageUrl ? 'pl-[118px]' : 'pl-[26px]')}>
-          <div className="flex flex-wrap gap-1 2xl:justify-end">
-            {(post.isDuplicate || post.status === 'pending' || post.status === 'draft' || post.needsReview) && (
+        {/* Durum rozeti — sabit sütun, satırlar hizalı kalır */}
+        <div className="hidden w-[84px] shrink-0 justify-end xl:flex">
+          {badge ? (
+            <span className={cn('whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold', badge.cls)}>{badge.label}</span>
+          ) : null}
+        </div>
+
+        {/* Ana eylemler: bekleyende Onayla/Reddet, diğerlerinde Düzenle (+ Görüntüle); ikinciller ⋯ içinde */}
+        <div className="flex shrink-0 flex-col items-end gap-1 xl:w-[248px] xl:flex-row xl:items-center xl:justify-end">
+          {badge ? (
+            <span className={cn('whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold xl:hidden', badge.cls)}>{badge.label}</span>
+          ) : null}
+          <div className="flex items-center gap-1">
+            {canApprove && (
               <button onClick={() => onApprove(post)} disabled={busy}
-                className="flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-700 disabled:opacity-50">
-                {busy && !sharingMode ? <Loader2 className="h-3 w-3 animate-spin" /> : <CheckCircle2 className="h-3 w-3" />}
+                className="inline-flex h-8 items-center gap-1 rounded-lg bg-emerald-600 px-2.5 text-[12px] font-bold text-white hover:bg-emerald-700 disabled:opacity-50">
+                {busy && !sharingMode ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
                 {post.needsReview ? 'İnceledim' : 'Onayla'}
               </button>
             )}
-            {(post.isDuplicate || (post.status === 'pending' && !post.needsReview)) && (
+            {canReject && (
               <button onClick={() => onReject(post)} disabled={busy}
-                className="flex items-center gap-1 rounded-lg border border-red-300 px-2.5 py-1.5 text-[11px] font-bold text-red-700 hover:bg-red-50 disabled:opacity-50 dark:border-red-500/40 dark:text-red-300 dark:hover:bg-red-500/10">
-                <XCircle className="h-3 w-3" />Reddet
+                className="inline-flex h-8 items-center gap-1 rounded-lg border border-red-300 px-2.5 text-[12px] font-bold text-red-700 hover:bg-red-50 disabled:opacity-50 dark:border-red-500/40 dark:text-red-300 dark:hover:bg-red-500/10">
+                <XCircle className="h-3.5 w-3.5" />Reddet
+              </button>
+            )}
+            {canApprove ? (
+              <button onClick={() => onEdit(post)} className={iconBtn} title="Düzenle" aria-label="Düzenle">
+                <Pencil className="h-3.5 w-3.5" />
+              </button>
+            ) : (
+              <button onClick={() => onEdit(post)}
+                className="inline-flex h-8 items-center gap-1 rounded-lg border border-[rgb(var(--color-border))] px-2.5 text-[12px] font-bold text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]"
+                title="Düzenle">
+                <Pencil className="h-3.5 w-3.5" />Düzenle
               </button>
             )}
             {post.status === 'published' && (
               <a href={ROUTES.NEWS_DETAIL(post.slug || post.id)} target="_blank" rel="noopener noreferrer"
-                className="flex items-center gap-1 rounded-lg border border-[rgb(var(--color-border))] px-2.5 py-1.5 text-[11px] font-bold text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]">
-                <ExternalLink className="h-3 w-3" />Görüntüle
+                className={iconBtn} title="Sitede görüntüle" aria-label="Görüntüle">
+                <ExternalLink className="h-3.5 w-3.5" />
               </a>
             )}
-            <button onClick={() => onEdit(post)}
-              className="flex items-center gap-1 rounded-lg border border-[rgb(var(--color-border))] px-2.5 py-1.5 text-[11px] font-bold text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]"
-              title="Düzenle">
-              <Pencil className="h-3 w-3" />Düzenle
-            </button>
-            {post.status === 'published' ? <ShareBadge share={share} fallbackShared={socialPublished || storyPublished} /> : null}
             <button
               type="button"
-              onClick={() => {
-                if (showTools) {
-                  setToolsOpen(false)
-                  setPopoverMode(null)
-                  setShowAi(false)
-                  setShowSeo(false)
-                  setShowReelGallery(false)
-                  setShowDeleteConfirm(false)
-                } else {
-                  setToolsOpen(true)
-                  window.dispatchEvent(new CustomEvent(ROW_TOOLS_EVENT, { detail: post.id }))
-                }
-              }}
+              onClick={toggleTools}
               aria-expanded={showTools}
-              title="Hikâye, Post, Reels, Kart, AI, SEO ve Sil"
+              aria-label="Paylaş ve araçlar"
+              title="Paylaş ve araçlar — paylaşım durumu, Hikâye, Post, Reels, Kart, AI, SEO, Sil"
               className={cn(
-                'flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold',
+                'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border',
                 showTools
-                  ? 'border-slate-800 bg-slate-800 text-white dark:border-slate-200 dark:bg-slate-200 dark:text-slate-900'
+                  ? 'border-[rgb(var(--admin-sidebar))] bg-[rgb(var(--admin-sidebar))] text-white dark:border-[rgb(var(--color-text))] dark:bg-[rgb(var(--color-text))] dark:text-[rgb(var(--color-card))]'
                   : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]'
               )}
             >
-              <MoreHorizontal className="h-3 w-3" />
-              Paylaş ve araçlar
-              <ChevronDown className={cn('h-2.5 w-2.5 opacity-60 transition-transform', showTools && 'rotate-180')} />
+              <MoreHorizontal className="h-4 w-4" />
             </button>
           </div>
-          {showTools ? (
-          <div className="flex flex-wrap gap-1 2xl:justify-end">
-
-            {/* Hikâye — popover ile platform seçimi */}
-            <div className="relative">
-              <button
-                type="button"
-                ref={storyBtnRef}
-                onClick={() => setPopoverMode(popoverMode === 'story' ? null : 'story')}
-                disabled={!canShare || busy}
-                title={canShare ? (storyPublished ? 'Hikâye yeniden paylaş (IG/FB)' : 'Hikâye paylaş (IG/FB)') : 'Görsel yok — paylaşım için kapak gerekli'}
-                className={cn(
-                  'flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold disabled:opacity-40',
-                  storyPublished
-                    ? 'border-violet-300 text-violet-700 hover:bg-violet-50 dark:border-violet-800 dark:text-violet-300 dark:hover:bg-violet-950/30'
-                    : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]'
-                )}
-              >
-                {sharingMode === 'story' ? <Loader2 className="h-3 w-3 animate-spin" /> : <Smartphone className="h-3 w-3" />}
-                Hikâye
-                <ChevronDown className="h-2.5 w-2.5 opacity-50" />
-              </button>
-              {popoverMode === 'story' && (
-                <SocialSharePopover
-                  anchorRef={storyBtnRef}
-                  newsId={post.id}
-                  newsTitle={post.title ?? ''}
-                  mode="story"
-                  onClose={() => setPopoverMode(null)}
-                />
-              )}
-            </div>
-
-            {/* Post — popover ile platform seçimi */}
-            <div className="relative">
-              <button
-                type="button"
-                ref={postBtnRef}
-                onClick={() => setPopoverMode(popoverMode === 'post' ? null : 'post')}
-                disabled={!canShare || busy}
-                title={canShare ? (socialPublished ? 'Post yeniden paylaş (FB/IG/Th/X)' : 'Post paylaş (FB/IG/Th/X)') : 'Görsel yok — paylaşım için kapak gerekli'}
-                className={cn(
-                  'flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold disabled:opacity-40',
-                  socialPublished
-                    ? 'border-sky-300 text-sky-700 hover:bg-sky-50 dark:border-sky-800 dark:text-sky-300 dark:hover:bg-sky-950/30'
-                    : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]'
-                )}
-              >
-                {sharingMode === 'post' ? <Loader2 className="h-3 w-3 animate-spin" /> : <Share2 className="h-3 w-3" />}
-                Post
-                <ChevronDown className="h-2.5 w-2.5 opacity-50" />
-              </button>
-              {popoverMode === 'post' && (
-                <SocialSharePopover
-                  anchorRef={postBtnRef}
-                  newsId={post.id}
-                  newsTitle={post.title ?? ''}
-                  mode="post"
-                  onClose={() => setPopoverMode(null)}
-                />
-              )}
-            </div>
-
-            {/* Reels / video hikâye — haber videosu (görsel şart değil; hak yoksa marka arka planı) */}
-            {post.status === 'published' && (
-              <div className="relative">
-                <button
-                  type="button"
-                  ref={reelBtnRef}
-                  onClick={() => {
-                    setPopoverMode(null)
-                    setShowReelGallery(true)
-                  }}
-                  disabled={busy}
-                  title="Şablon seç, haberden Reels / video hikâye üret ve paylaş"
-                  className="flex items-center gap-1 rounded-lg border border-[rgb(var(--color-border))] px-2.5 py-1.5 text-[11px] font-bold text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))] disabled:opacity-40"
-                >
-                  <Clapperboard className="h-3 w-3" />
-                  Reels
-                </button>
-                {showReelGallery && <ReelTemplateGallery news={galleryNewsOf(post)} onClose={() => setShowReelGallery(false)} />}
-              </div>
-            )}
-
-            {/* Şablona gönder — haberden kart (sağlık seti, doğru-yanlış, skor, hava, vefat, rakam, manşet…) */}
-            <button
-              type="button"
-              onClick={() => setShowCards(true)}
-              disabled={busy}
-              title="Haberi kart şablonuna gönder (önizle, düzelt, paylaş)"
-              className="flex items-center gap-1 rounded-lg border border-[rgb(var(--color-border))] px-2.5 py-1.5 text-[11px] font-bold text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))] disabled:opacity-40"
-            >
-              <LayoutTemplate className="h-3 w-3" />
-              Kart
-            </button>
-            {showCards ? <NewsCardPanel newsId={post.id} onClose={() => setShowCards(false)} /> : null}
-
-            <button onClick={() => { setShowAi(v => !v); setShowSeo(false); setExpanded(false) }}
-              className={cn('flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition-all',
-                showAi ? 'border-blue-500 bg-blue-600 text-white' : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]')}>
-              <Wand2 className="h-3 w-3" />AI
-            </button>
-            <button onClick={() => { setShowSeo(v => !v); setShowAi(false); setExpanded(false) }}
-              className={cn('flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold',
-                showSeo ? 'border-blue-500 bg-blue-600 text-white' : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]')}>
-              <BarChart3 className="h-3 w-3" />SEO
-            </button>
-            <button
-              onClick={() => { setShowDeleteConfirm(v => !v); setClusterData(null) }}
-              disabled={busy}
-              className={cn(
-                'flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition-colors',
-                showDeleteConfirm
-                  ? 'border-red-400 bg-red-600 text-white'
-                  : 'border-red-200 text-red-600 hover:bg-red-50 dark:border-red-900 dark:hover:bg-red-950/20'
-              )}
-              title="Sil / Tekrar Haber">
-              <Trash2 className="h-3 w-3" />Sil
-            </button>
-          </div>
-          ) : null}
         </div>
       </div>
+
+      {/* ⋯ Paylaş ve araçlar — satırın altında açılan panel (popover'lar düğmelerine bağlı kalır) */}
+      {showTools ? (
+        <div className="flex flex-wrap items-center gap-1 px-4 pb-2.5 pl-[126px]">
+          <span className="mr-1 text-[10px] font-bold uppercase tracking-wide text-[rgb(var(--color-muted))]">Paylaş ve araçlar</span>
+          {post.status === 'published' ? <ShareBadge share={share} fallbackShared={socialPublished || storyPublished} /> : null}
+            {/* Hikâye — popover ile platform seçimi */}
+          <div className="relative">
+            <button
+              type="button"
+              ref={storyBtnRef}
+              onClick={() => setPopoverMode(popoverMode === 'story' ? null : 'story')}
+              disabled={!canShare || busy}
+              title={canShare ? (storyPublished ? 'Hikâye yeniden paylaş (IG/FB)' : 'Hikâye paylaş (IG/FB)') : 'Görsel yok — paylaşım için kapak gerekli'}
+              className={cn(
+                'flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold disabled:opacity-40',
+                storyPublished
+                  ? 'border-violet-300 text-violet-700 hover:bg-violet-50 dark:border-violet-800 dark:text-violet-300 dark:hover:bg-violet-950/30'
+                  : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]'
+              )}
+            >
+              {sharingMode === 'story' ? <Loader2 className="h-3 w-3 animate-spin" /> : <Smartphone className="h-3 w-3" />}
+              Hikâye
+              <ChevronDown className="h-2.5 w-2.5 opacity-50" />
+            </button>
+            {popoverMode === 'story' && (
+              <SocialSharePopover
+                anchorRef={storyBtnRef}
+                newsId={post.id}
+                newsTitle={post.title ?? ''}
+                mode="story"
+                onClose={() => setPopoverMode(null)}
+              />
+            )}
+          </div>
+
+          {/* Post — popover ile platform seçimi */}
+          <div className="relative">
+            <button
+              type="button"
+              ref={postBtnRef}
+              onClick={() => setPopoverMode(popoverMode === 'post' ? null : 'post')}
+              disabled={!canShare || busy}
+              title={canShare ? (socialPublished ? 'Post yeniden paylaş (FB/IG/Th/X)' : 'Post paylaş (FB/IG/Th/X)') : 'Görsel yok — paylaşım için kapak gerekli'}
+              className={cn(
+                'flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold disabled:opacity-40',
+                socialPublished
+                  ? 'border-sky-300 text-sky-700 hover:bg-sky-50 dark:border-sky-800 dark:text-sky-300 dark:hover:bg-sky-950/30'
+                  : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]'
+              )}
+            >
+              {sharingMode === 'post' ? <Loader2 className="h-3 w-3 animate-spin" /> : <Share2 className="h-3 w-3" />}
+              Post
+              <ChevronDown className="h-2.5 w-2.5 opacity-50" />
+            </button>
+            {popoverMode === 'post' && (
+              <SocialSharePopover
+                anchorRef={postBtnRef}
+                newsId={post.id}
+                newsTitle={post.title ?? ''}
+                mode="post"
+                onClose={() => setPopoverMode(null)}
+              />
+            )}
+          </div>
+
+          {/* Reels / video hikâye — haber videosu (görsel şart değil; hak yoksa marka arka planı) */}
+          {post.status === 'published' && (
+            <div className="relative">
+              <button
+                type="button"
+                ref={reelBtnRef}
+                onClick={() => {
+                  setPopoverMode(null)
+                  setShowReelGallery(true)
+                }}
+                disabled={busy}
+                title="Şablon seç, haberden Reels / video hikâye üret ve paylaş"
+                className="flex items-center gap-1 rounded-lg border border-[rgb(var(--color-border))] px-2.5 py-1.5 text-[11px] font-bold text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))] disabled:opacity-40"
+              >
+                <Clapperboard className="h-3 w-3" />
+                Reels
+              </button>
+              {showReelGallery && <ReelTemplateGallery news={galleryNewsOf(post)} onClose={() => setShowReelGallery(false)} />}
+            </div>
+          )}
+
+          {/* Şablona gönder — haberden kart (sağlık seti, doğru-yanlış, skor, hava, vefat, rakam, manşet…) */}
+          <button
+            type="button"
+            onClick={() => setShowCards(true)}
+            disabled={busy}
+            title="Haberi kart şablonuna gönder (önizle, düzelt, paylaş)"
+            className="flex items-center gap-1 rounded-lg border border-[rgb(var(--color-border))] px-2.5 py-1.5 text-[11px] font-bold text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))] disabled:opacity-40"
+          >
+            <LayoutTemplate className="h-3 w-3" />
+            Kart
+          </button>
+          {showCards ? <NewsCardPanel newsId={post.id} onClose={() => setShowCards(false)} /> : null}
+
+          <button onClick={() => { setShowAi(v => !v); setShowSeo(false); setExpanded(false) }}
+            className={cn('flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition-all',
+              showAi ? 'border-blue-500 bg-blue-600 text-white' : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]')}>
+            <Wand2 className="h-3 w-3" />AI
+          </button>
+          <button onClick={() => { setShowSeo(v => !v); setShowAi(false); setExpanded(false) }}
+            className={cn('flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold',
+              showSeo ? 'border-blue-500 bg-blue-600 text-white' : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]')}>
+            <BarChart3 className="h-3 w-3" />SEO
+          </button>
+          <button
+            onClick={() => { setShowDeleteConfirm(v => !v); setClusterData(null) }}
+            disabled={busy}
+            className={cn(
+              'flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition-colors',
+              showDeleteConfirm
+                ? 'border-red-400 bg-red-600 text-white'
+                : 'border-red-200 text-red-600 hover:bg-red-50 dark:border-red-900 dark:hover:bg-red-950/20'
+            )}
+            title="Sil / Tekrar Haber">
+            <Trash2 className="h-3 w-3" />Sil
+          </button>
+        </div>
+      ) : null}
 
       {/* AI Toolbar */}
       {showAi && <AiToolbar post={post} onClose={() => setShowAi(false)} />}
@@ -3026,7 +3049,7 @@ function AdminNewsDesktopPage() {
                 key={post.id}
                 data-desk-row={post.id}
                 onMouseDown={() => setFocusIdx(idx)}
-                className={cn(focused?.id === post.id && 'ring-2 ring-inset ring-blue-500', deskSettings.compact && '[&_p.line-clamp-2]:hidden')}
+                className={cn(focused?.id === post.id && 'ring-2 ring-inset ring-blue-500', deskSettings.compact && '[&_.news-row-spot]:hidden')}
               >
               <NewsRow
                 post={post}

@@ -1,7 +1,7 @@
 'use client'
 
 import { onNewsCountsChanged } from '@/lib/admin/newsCountsEvents'
-import { getWorkspace } from '@/lib/admin/workspaces'
+import { getWorkspace, workspaceForPath, type WorkspaceId } from '@/lib/admin/workspaces'
 import { WorkspaceSwitcher } from '@/components/admin/os/WorkspaceSwitcher'
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
@@ -133,7 +133,7 @@ interface NavGroup {
 }
 
 // UI-OS-1: 7 çalışma alanı (src/lib/admin/workspaces.ts). Günlük işler (Operasyon, Haber Masası,
-// Medya Stüdyosu, Sosyal Medya) üstte ve açık; yönetim alanları (Kaynak ve AI, Yayıncı ve Organizasyon,
+// Medya Stüdyosu, Sosyal Medya) üstte ve açık; yönetim alanları (AI Yönetimi, Yayıncı ve İl Ağı,
 // Sistem) altta, varsayılan kapalı. Rotalar, yetkiler ve bayraklar değişmez; yalnız menüdeki yerler ve
 // adlar standartlaşır. Grup kimlikleri (overview/newsroom/media/social/ai/system) eski kayıtlı
 // açık-kapalı tercihleri korunsun diye aynen kalır.
@@ -228,6 +228,11 @@ const NAV_GROUPS: NavGroup[] = [
     ],
   },
 ]
+
+/** UI-OS-1: menü grubu → çalışma alanı (varsayılan açık grup bulunulan çalışma alanınınkidir). */
+const GROUP_WORKSPACE: Record<string, WorkspaceId> = {
+  overview: 'operasyon', newsroom: 'haber', media: 'medya', social: 'sosyal', ai: 'kaynak', org: 'organizasyon', system: 'sistem',
+}
 
 /** Phase 2: navigation for il/ilçe/kategori editors — only their own section. */
 function scopedNavGroups(scope: MyStaffScope): NavGroup[] {
@@ -569,8 +574,17 @@ export function CMSSidebar() {
 
   // ADMIN-UX-2: yönetim grupları (Otomasyon, Ayarlar) kullanıcı açana kadar kapalı durur;
   // açık sayfa o gruptaysa grup açık gelir. Kullanıcının kendi seçimi her zaman önce gelir.
-  const isGroupCollapsed = (group: NavGroup) =>
-    collapsed[group.id] ?? (Boolean(group.admin) && !group.items.some((item) => isItemActive(item, pathname, search)))
+  // UI-OS-1 (final görsel kabul): kullanıcı önce bulunduğu çalışma alanının menüsünü görür. Diğer
+  // çalışma alanları tek satıra kapanır (başlığa tıklayınca açılır). Rota, yetki ve bayrak değişmez;
+  // kullanıcının kayıtlı açık/kapalı seçimi yine önce gelir.
+  const activeWorkspace = workspaceForPath(pathname)?.id
+  const isGroupCollapsed = (group: NavGroup) => {
+    if (collapsed[group.id] !== undefined) return collapsed[group.id]
+    if (group.items.some((item) => isItemActive(item, pathname, search))) return false
+    const ws = GROUP_WORKSPACE[group.id]
+    if (activeWorkspace && ws) return ws !== activeWorkspace
+    return Boolean(group.admin)
+  }
 
   const toggleGroup = (group: NavGroup) => {
     const id = group.id

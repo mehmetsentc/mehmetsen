@@ -8,6 +8,7 @@ import { voiceLabel } from '@/components/admin/social/reelsApi'
 import { LOOK_LABEL } from '@/lib/reels/categoryLook'
 import { lookPreviewUrl, templateClipUrl, templatePreviewUrl } from '@/lib/reels/templateGallery'
 import { reelTemplate } from '@/lib/reels/reelTemplates'
+import { categoryLabel } from '@/lib/social/automation/match'
 import { Button, btn, EmptyState, Note, Pill, PreviewStage, Segmented, Thumb } from '../../ui'
 import { JobProgress, useRunningJob } from './JobProgress'
 import type { ReelsCtl } from './types'
@@ -30,10 +31,15 @@ export function PreviewPanel({ c }: { c: ReelsCtl }) {
   const views = [url ? { id: 'video' as const, label: 'Video' } : null, cover ? { id: 'kapak' as const, label: 'Kapak' } : null, has && (digest || !url) ? { id: 'haber' as const, label: digest ? 'Akış' : 'Haber' } : null, sample && !c.customTpl ? { id: 'sablon' as const, label: 'Şablon' } : null].filter((x): x is { id: View; label: string } => !!x)
   const at = views.some((x) => x.id === view) ? view : views[0]?.id ?? 'haber'
   const r = c.result
+  const tplName = digest ? null : c.customTpl ? c.customTpl.name : shown ? reelTemplate(shown).label : c.template === 'none' ? 'Şablonsuz düzen' : sample?.name ?? 'Kategori kartı'
   return (
     <div className="st-panel flex min-h-0 flex-1 flex-col max-lg:min-h-[70dvh]">
       <div className="st-panel-head shrink-0 gap-2">
-        {views.length > 1 && !rendering ? <Segmented label="Önizleme" options={views} value={at} onChange={setView} /> : <h2 className="st-h3">{rendering ? 'Üretim' : 'Önizleme'}</h2>}
+        <div className="flex min-w-0 items-center gap-2">
+          <span aria-hidden="true" className="st-step-no max-lg:hidden">{rendering ? 4 : 3}</span>
+          {views.length > 1 && !rendering ? <Segmented label="Önizleme" options={views} value={at} onChange={setView} /> : <h2 className="st-h3">{rendering ? 'Üretim' : 'Önizleme'}</h2>}
+        </div>
+        {rendering ? null : url ? <Pill tone="ok">Video hazır</Pill> : has ? <Pill tone="info">Taslak · 9:16</Pill> : null}
       </div>
       {rendering ? (
         <div className="st-scroll flex min-h-0 flex-1 overflow-y-auto"><JobProgress jobId={jobId} title={digest ? 'Bülten hazırlanıyor' : 'Video hazırlanıyor'} hint={digest ? 'Genellikle 1–3 dakika sürer' : 'Genellikle 20–60 saniye; videolu haberde birkaç dakika'} /></div>
@@ -43,7 +49,17 @@ export function PreviewPanel({ c }: { c: ReelsCtl }) {
         </div>
       ) : (
         <div className="min-h-0 flex-1 bg-[rgb(var(--bg-subtle))] p-4 max-lg:h-[62dvh] max-lg:flex-none">
-          <PreviewStage ratio={9 / 16}>
+          <PreviewStage
+            ratio={9 / 16}
+            footer={
+              !digest && c.picked && !url ? (
+                <dl className="flex w-full max-w-[420px] flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[13px]">
+                  <div className="flex min-w-0 items-center gap-1.5"><dt className="st-meta">Haber</dt><dd className="max-w-[180px] truncate font-semibold text-[rgb(var(--color-text))]" title={c.picked.title}>{[c.picked.category && categoryLabel(c.picked.category), c.picked.city].filter(Boolean).join(' · ') || 'Seçili'}</dd></div>
+                  {tplName ? <div className="flex min-w-0 items-center gap-1.5"><dt className="st-meta">Şablon</dt><dd className="max-w-[220px] truncate font-semibold text-[rgb(var(--color-text))]" title={tplName}>{tplName}</dd></div> : null}
+                </dl>
+              ) : undefined
+            }
+          >
             {at === 'video' && url ? (
               // eslint-disable-next-line jsx-a11y/media-has-caption
               <video key={url} src={url} poster={cover ?? undefined} controls playsInline className="h-full w-full object-contain" />
@@ -62,7 +78,10 @@ export function PreviewPanel({ c }: { c: ReelsCtl }) {
             ) : c.picked ? (
               <>
                 <Thumb src={(c.mode === 'upload' ? c.ownVideo?.poster : null) ?? c.picked.imageUrl} icon={Newspaper} className={cn('h-full w-full', !c.picked.mediaOk && c.mode !== 'upload' && 'opacity-50 grayscale')} />
-                <span className="absolute inset-x-0 bottom-0 bg-[rgb(var(--st-navy)/0.88)] p-4 text-[14px] font-bold leading-snug">{c.picked.title}</span>
+                <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[rgb(var(--st-navy))] via-[rgb(var(--st-navy)/0.9)] to-transparent p-4 pt-8 text-[13px] font-bold leading-snug">
+                  {c.picked.category ? <span className="mb-2 inline-flex h-5 items-center rounded bg-[rgb(var(--color-brand))] px-1.5 text-[11px] font-bold uppercase tracking-wide">{categoryLabel(c.picked.category)}</span> : null}
+                  <span className="line-clamp-4 block">{c.picked.title}</span>
+                </span>
               </>
             ) : null}
           </PreviewStage>

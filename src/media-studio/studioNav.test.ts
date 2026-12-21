@@ -29,7 +29,7 @@ describe('V2 kabuk bayrağı', () => {
 
 describe('menü ve «+ Yeni İçerik»', () => {
   it('bölümler istenen sırada; olmayan Marka Merkezi gösterilmez', () => {
-    expect(STUDIO_SECTIONS.map((s) => s.label)).toEqual(['Genel Bakış', 'Projelerim', 'Kaydedilen Reels', 'Medya Kütüphanesi', 'Şablonlar', 'AI Araçları', 'Görev Merkezi', 'Yayın Takvimi', 'Ayarlar'])
+    expect(STUDIO_SECTIONS.map((s) => s.label)).toEqual(['Stüdyo Ana Sayfa', 'Projelerim', 'Kaydedilen Reels', 'Medya Kütüphanesi', 'Şablonlar', 'AI Araçları', 'Görev Merkezi', 'Haber Yayın Planı', 'Ayarlar'])
   })
   it('Kaydedilen Reels tek tıkla Reels › Kaydedilenler sekmesini açar; ekran düzeni Reels ile aynı kalır', () => {
     const l = studioLocation('/admin/media-studio/reels', '?mode=library')
@@ -74,7 +74,7 @@ describe('menü ve «+ Yeni İçerik»', () => {
 
 describe('etkin menü ve geri dönüş', () => {
   it('Genel Bakış yalnız kendi sayfasında yanar', () => {
-    expect(studioLocation('/admin/video', '')).toEqual({ section: 'genel', title: 'Genel Bakış' })
+    expect(studioLocation('/admin/video', '')).toEqual({ section: 'genel', title: 'Stüdyo Ana Sayfa' })
     const others = ['start=news', 'start=text', 'start=digest', 'start=skor', 'start=upload', 'start=cut', 'news=n1', 'editNewsVideo=n1', 'e=ep1', 'p=s1', 'eski=1', 'sekme=projeler', 'sekme=sablonlar']
     for (const q of others) expect(studioLocation('/admin/video', q)?.section, q).not.toBe('genel')
     for (const p of [STUDIO_REELS_HREF, '/admin/liste-studyosu', '/admin/teknoloji-studyosu', '/admin/etkinlik-studyosu', '/admin/reklam-studyosu']) {

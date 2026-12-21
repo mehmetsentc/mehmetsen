@@ -8,6 +8,7 @@ import {
   Clapperboard,
   ExternalLink,
   Film,
+  ImageOff,
   MoreHorizontal,
   Newspaper,
   Pencil,
@@ -419,70 +420,88 @@ export function MobileContent() {
               : `/admin/news/${post.id}/edit`
 
             return (
-              <div key={post.id} className="border-b border-[rgb(var(--color-border))] last:border-b-0">
-                <Link
-                  href={editHref}
-                  className="flex min-w-0 gap-3 px-3 py-3 active:bg-[rgb(var(--color-surface))]"
-                >
-                  <div className="h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-[rgb(var(--color-surface))]">
+              <div key={post.id} className="border-b border-[rgb(var(--color-border))] px-3 py-2.5 last:border-b-0">
+                {/* UI-OS-1 kompakt kart satırı: görsel · durum + başlık + meta · ana eylem + ⋯ */}
+                <div className="flex min-w-0 gap-3">
+                  <Link
+                    href={editHref}
+                    aria-hidden
+                    tabIndex={-1}
+                    className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[rgb(var(--color-surface))] text-[rgb(var(--color-muted))]"
+                  >
                     {post.coverImageUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={post.coverImageUrl} alt="" className="h-full w-full object-cover" loading="lazy" />
-                    ) : null}
+                    ) : (
+                      <ImageOff className="h-5 w-5 opacity-60" />
+                    )}
+                  </Link>
+                  <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+                    <Link href={editHref} className="block min-w-0 flex-1 active:opacity-70">
+                      <span className={cn('text-[10px] font-bold uppercase tracking-wide', badge.cls)}>
+                        {badge.label}
+                        {post.isBreaking ? ' · SON DAKİKA' : ''}
+                      </span>
+                      <p className="line-clamp-2 text-[14px] font-semibold leading-snug text-[rgb(var(--color-text))]">
+                        {post.title}
+                      </p>
+                      <p className="mt-0.5 truncate text-[11px] text-[rgb(var(--color-muted))]">
+                        {getMobileCategoryLabel(post.categoryId ?? '')}
+                        {when
+                          ? ` · ${formatDistanceToNow(new Date(when), { locale: tr, addSuffix: true })}`
+                          : ''}
+                        {post.authorDisplayName ? ` · ${post.authorDisplayName}` : ''}
+                      </p>
+                    </Link>
+                    <div className="flex min-w-0 shrink-0 items-center gap-1.5">
+                      {isPending || needsReview ? (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleApprove(post)}
+                          className="flex h-10 min-w-0 items-center justify-center gap-1 rounded-lg bg-emerald-600 px-3 text-xs font-bold text-white disabled:opacity-50"
+                        >
+                          <Check className="h-4 w-4 shrink-0" />
+                          {needsReview ? 'İnceledim' : 'Onayla'}
+                        </button>
+                      ) : (
+                        <Link
+                          href={`/admin/news/${post.id}/edit`}
+                          className="flex h-10 min-w-0 items-center justify-center gap-1 rounded-lg border border-[rgb(var(--color-border))] px-3 text-xs font-semibold text-[rgb(var(--color-text))]"
+                        >
+                          <Pencil className="h-3.5 w-3.5 shrink-0" />
+                          Düzenle
+                        </Link>
+                      )}
+                      {isPending && !needsReview ? (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => openReject(post)}
+                          className="flex h-10 min-w-0 items-center justify-center gap-1 rounded-lg border border-red-300 px-3 text-xs font-bold text-red-700 disabled:opacity-50 dark:border-red-500/40 dark:text-red-300"
+                        >
+                          <X className="h-3.5 w-3.5 shrink-0" />
+                          Reddet
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        disabled={busy}
+                        aria-label="Daha fazla işlem"
+                        onClick={() => setActionsPost(post)}
+                        className="ml-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[rgb(var(--color-border))] text-[rgb(var(--color-muted))] disabled:opacity-50 sm:ml-0"
+                      >
+                        <MoreHorizontal className="h-5 w-5" />
+                      </button>
+                    </div>
                   </div>
-                  <div className="min-w-0 flex-1">
-                    <span className={cn('text-[10px] font-bold uppercase tracking-wide', badge.cls)}>
-                      {badge.label}
-                      {post.isBreaking ? ' · SON DAKİKA' : ''}
-                    </span>
-                    <p className="mt-0.5 line-clamp-2 text-[15px] font-semibold leading-snug text-[rgb(var(--color-text))]">
-                      {post.title}
-                    </p>
-                    <p className="mt-1 truncate text-[11px] text-[rgb(var(--color-muted))]">
-                      {getMobileCategoryLabel(post.categoryId ?? '')}
-                      {when
-                        ? ` · ${formatDistanceToNow(new Date(when), { locale: tr, addSuffix: true })}`
-                        : ''}
-                      {post.authorDisplayName ? ` · ${post.authorDisplayName}` : ''}
-                    </p>
-                  </div>
-                </Link>
+                </div>
 
                 {needsFix(post) ? (
-                  <div className="-mx-2">
+                  <div className="-mx-2 mt-2">
                     <SuggestionBox problems={problemsOf(post)} suggestion={ignored.has(post.id) ? null : suggestions[post.id] ?? null} onApply={(sg) => applySuggestion(post, sg)} onIgnore={() => { const sg = suggestions[post.id]; setIgnored((cur) => new Set(cur).add(post.id)); void auth.currentUser?.getIdToken().then((t) => sendGeoFeedback(sg, 'reject', t)).catch(() => undefined) }} />
                   </div>
                 ) : null}
-                <div className="flex min-w-0 gap-2 border-t border-[rgb(var(--color-border))]/60 px-2 py-2">
-                  {isPending || needsReview ? (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void handleApprove(post)}
-                      className="flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-sm font-bold text-white disabled:opacity-50"
-                    >
-                      <Check className="h-4 w-4 shrink-0" />
-                      {needsReview ? 'İnceledim' : 'Onayla'}
-                    </button>
-                  ) : (
-                    <Link
-                      href={`/admin/news/${post.id}/edit`}
-                      className="flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl border border-[rgb(var(--color-border))] px-3 text-sm font-semibold text-[rgb(var(--color-text))]"
-                    >
-                      <Pencil className="h-4 w-4 shrink-0" />
-                      Düzenle
-                    </Link>
-                  )}
-                  <button
-                    type="button"
-                    disabled={busy}
-                    aria-label="Daha fazla işlem"
-                    onClick={() => setActionsPost(post)}
-                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[rgb(var(--color-border))] text-[rgb(var(--color-muted))] disabled:opacity-50"
-                  >
-                    <MoreHorizontal className="h-5 w-5" />
-                  </button>
-                </div>
               </div>
             )
           })}

@@ -81,13 +81,17 @@ type NewsPickerItem = {
   citySlug: string | null
 }
 
+/** Aynı kaynaktaki çizim görseller (public/media-studio/mock): gerçek haber fotoğrafı değildir, dış adres yoktur. */
+const MOCK_ART = ['harbor', 'coast', 'city', 'market', 'shore', 'grove', 'night', 'stone'].map((n) => `/media-studio/mock/${n}.svg`)
+const mockArt = (i: number) => MOCK_ART[(i - 1) % MOCK_ART.length]
+
 function newsItem(i: number, p: Partial<NewsPickerItem> & Pick<NewsPickerItem, 'title' | 'category'>): NewsPickerItem {
   return {
     newsId: `fx-news-${String(i).padStart(3, '0')}`,
     city: 'Çanakkale',
     district: null,
     publishedAt: T0 - i * 40 * MIN,
-    imageUrl: null,
+    imageUrl: mockArt(i),
     hasVideo: false,
     videoKind: 'none',
     sourceVideoKind: 'none',
@@ -317,7 +321,7 @@ function reel(i: number, p: Partial<LibraryItem> & Pick<LibraryItem, 'headline'>
     newsId,
     slug: `fikstur-haber-${i}`,
     url: `${INVALID}/reels/${newsId}.mp4`,
-    coverUrl: null,
+    coverUrl: mockArt(i),
     seconds: 38,
     persona: 'fikstur-a',
     style: 'haber',

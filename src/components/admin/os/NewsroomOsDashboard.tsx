@@ -4,9 +4,11 @@ import { useProvinceReach } from '@/components/admin/social/useSocialNetwork'
 import Link from 'next/link'
 import {
   Activity,
+  AlertTriangle,
   ArrowUpRight,
   BarChart3,
   Bot,
+  ChevronRight,
   Clock,
   HelpCircle,
   ListTodo,
@@ -141,7 +143,7 @@ function KpiCard({
   const inner = (
     <div
       className={cn(
-        'group relative rounded-[14px] border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-4 transition-colors',
+        'group relative h-full rounded-[14px] border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-4 transition-colors',
         href && 'hover:border-[rgb(var(--color-brand))]/40'
       )}
     >
@@ -162,7 +164,7 @@ function KpiCard({
       ) : null}
     </div>
   )
-  return href ? <Link href={href}>{inner}</Link> : inner
+  return href ? <Link href={href} className="block h-full">{inner}</Link> : inner
 }
 
 function StatusDonut({
@@ -235,6 +237,231 @@ function StatusDonut({
   )
 }
 
+
+function ProvinceSummary({
+  loading,
+  ready,
+  connected,
+  queued,
+  failed,
+}: {
+  loading: boolean
+  ready: number
+  connected: number
+  queued: number | null
+  failed: number | null
+}) {
+  const rows: Array<{ label: string; value: string; tone?: string }> = [
+    { label: 'Yayına hazır il', value: loading ? '—' : `${ready}/81`, tone: 'text-emerald-600 dark:text-emerald-400' },
+    { label: 'Hesap bağlı il', value: loading ? '—' : String(connected) },
+    { label: 'Hesapsız il', value: loading ? '—' : String(Math.max(0, 81 - connected)) },
+    { label: 'Kuyrukta paylaşım', value: queued == null ? '—' : String(queued) },
+    { label: 'Başarısız paylaşım', value: failed == null ? '—' : String(failed), tone: failed ? 'text-red-600 dark:text-red-400' : undefined },
+  ]
+  return (
+    <div className="flex min-w-0 flex-col gap-3">
+      <div className="rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] p-3">
+        <p className="mb-2 text-[10px] font-bold uppercase tracking-wide text-[rgb(var(--color-muted))]">İl özeti</p>
+        <dl className="space-y-1.5 text-xs">
+          {rows.map((r) => (
+            <div key={r.label} className="flex items-center justify-between gap-2">
+              <dt className="truncate text-[rgb(var(--color-muted))]">{r.label}</dt>
+              <dd className={cn('font-bold tabular-nums text-[rgb(var(--color-text))]', r.tone)}>{r.value}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+      <div className="flex flex-col gap-1 text-[11.5px] font-semibold">
+        <Link href="/admin/social/network" className="text-[rgb(var(--color-brand))] hover:underline">İl ağını aç →</Link>
+        <Link href="/admin/smm/queue" className="text-[rgb(var(--color-brand))] hover:underline">Paylaşım kuyruğu →</Link>
+      </div>
+    </div>
+  )
+}
+
+/** UI-OS-1 final: «Şimdi ilgilenilmesi gerekenler» şeridinin verisi. null = okunamadı / yetki yok (sahte 0 yok). */
+export type OsPriority = {
+  /** Başarısız AI görevi (agent-tasks FAILED) */
+  failedTasks: number | null
+  /** Başarısız SMM paylaşımı (smm-queue failed/dead) */
+  failedShares: number | null
+  /** Kuyrukta bekleyen paylaşım */
+  queued: number | null
+  /** Sağlıklı olmayan sistem kontrolleri; null = sistem sağlığı okunmadı */
+  alerts: Array<{ id: string; label: string; status: string; detail: string; href?: string }> | null
+}
+
+const ALERT_DOWN = new Set(['DOWN', 'down', 'error', 'ERROR', 'failed', 'FAILED'])
+const ALERT_WARN = new Set(['DEGRADED', 'degraded', 'warn', 'WARN', 'warning'])
+export function isUrgentHealth(status: string): boolean {
+  return ALERT_DOWN.has(status)
+}
+export function isWarnHealth(status: string): boolean {
+  return ALERT_WARN.has(status)
+}
+
+type Tone = 'danger' | 'warning' | 'calm' | 'unknown'
+
+function PriorityTile({
+  label,
+  value,
+  href,
+  tone,
+  hint,
+  icon: Icon,
+}: {
+  label: string
+  value: number | null
+  href: string
+  tone: Tone
+  hint: string
+  icon: React.ComponentType<{ className?: string }>
+}) {
+  return (
+    <Link
+      href={href}
+      className={cn(
+        'group relative flex min-w-0 items-center gap-3 overflow-hidden rounded-xl border bg-[rgb(var(--color-card))] py-3 pl-4 pr-3 transition-colors',
+        'before:absolute before:inset-y-0 before:left-0 before:w-1',
+        tone === 'danger' && 'border-red-500/35 before:bg-red-500 hover:border-red-500/60',
+        tone === 'warning' && 'border-amber-500/35 before:bg-amber-500 hover:border-amber-500/60',
+        tone === 'calm' && 'border-[rgb(var(--color-border))] before:bg-emerald-500/70 hover:border-[rgb(var(--color-brand))]/40',
+        tone === 'unknown' && 'border-dashed border-[rgb(var(--color-border))] before:bg-[rgb(var(--color-border))] hover:border-[rgb(var(--color-brand))]/40'
+      )}
+    >
+      <span
+        className={cn(
+          'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg',
+          tone === 'danger' && 'bg-red-500/10 text-red-600 dark:text-red-400',
+          tone === 'warning' && 'bg-amber-500/15 text-amber-600 dark:text-amber-400',
+          tone === 'calm' && 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
+          tone === 'unknown' && 'bg-[rgb(var(--color-surface))] text-[rgb(var(--color-muted))]'
+        )}
+      >
+        <Icon className="h-[18px] w-[18px]" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span
+          className={cn(
+            'block text-2xl font-extrabold tabular-nums leading-none',
+            tone === 'danger' && 'text-red-600 dark:text-red-400',
+            tone === 'warning' && 'text-amber-600 dark:text-amber-400',
+            tone === 'calm' && 'text-[rgb(var(--color-text))]',
+            tone === 'unknown' && 'text-[rgb(var(--color-muted))]'
+          )}
+        >
+          {value == null ? '—' : formatCompact(value)}
+        </span>
+        <span className="mt-1 block truncate text-[13px] font-semibold text-[rgb(var(--color-text))]">{label}</span>
+        <span className="block truncate text-[11.5px] text-[rgb(var(--color-muted))]">{hint}</span>
+      </span>
+      <ChevronRight className="absolute right-2 top-2 h-3.5 w-3.5 text-[rgb(var(--color-muted))] opacity-0 transition-opacity group-hover:opacity-100" />
+    </Link>
+  )
+}
+
+function PriorityPanel({ pending, priority, loading }: { pending: number | null; priority: OsPriority; loading: boolean }) {
+  const alerts = priority.alerts
+  const urgent = alerts ? alerts.filter((a) => isUrgentHealth(a.status)) : []
+  const warn = alerts ? alerts.filter((a) => isWarnHealth(a.status)) : []
+  const alertCount = alerts ? urgent.length + warn.length : null
+  const pendingVal = loading ? null : pending
+  const open = [pendingVal, priority.failedTasks, priority.failedShares, alertCount].reduce<number>((a, v) => a + (v ?? 0), 0)
+  const rows = [
+    ...urgent.map((a) => ({ ...a, level: 'Acil' as const })),
+    ...warn.map((a) => ({ ...a, level: 'Uyarı' as const })),
+  ].slice(0, 4)
+  const tone = (v: number | null, bad: Tone): Tone => (v == null ? 'unknown' : v > 0 ? bad : 'calm')
+
+  return (
+    <section aria-labelledby="dash-priority" className="admin-widget">
+      <div className="admin-widget-header">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="relative flex h-2.5 w-2.5 shrink-0">
+            {open > 0 ? <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[rgb(var(--color-brand))] opacity-50 motion-reduce:hidden" /> : null}
+            <span className={cn('relative inline-flex h-2.5 w-2.5 rounded-full', open > 0 ? 'bg-[rgb(var(--color-brand))]' : 'bg-emerald-500')} />
+          </span>
+          <h2 id="dash-priority" className="admin-section-title truncate">Şimdi ilgilenilmesi gerekenler</h2>
+        </div>
+        <span className="shrink-0 text-[11px] font-semibold text-[rgb(var(--color-muted))]">
+          {open > 0 ? `${formatCompact(open)} açık iş` : 'Açık iş yok'}
+        </span>
+      </div>
+      <div className="grid gap-2.5 p-3 sm:grid-cols-2 xl:grid-cols-4">
+        <PriorityTile
+          label="Onay bekleyen"
+          value={pendingVal}
+          href="/admin/approvals"
+          icon={Clock}
+          tone={tone(pendingVal, 'warning')}
+          hint={pendingVal == null ? (loading ? 'Sayılıyor…' : 'Sayılamadı — Yenile') : pendingVal > 0 ? 'Haber onay kuyruğunda' : 'Kuyruk boş'}
+        />
+        <PriorityTile
+          label="Hatalı AI görevi"
+          value={priority.failedTasks}
+          href="/admin/ai-tasks"
+          icon={Bot}
+          tone={tone(priority.failedTasks, 'danger')}
+          hint={priority.failedTasks == null ? 'Okunamadı veya yetki yok' : priority.failedTasks > 0 ? 'Son görevlerde' : 'Son görevlerde hata yok'}
+        />
+        <PriorityTile
+          label="Başarısız paylaşım"
+          value={priority.failedShares}
+          href="/admin/smm/queue"
+          icon={Share2}
+          tone={tone(priority.failedShares, 'danger')}
+          hint={
+            priority.failedShares == null
+              ? 'Okunamadı veya yetki yok'
+              : priority.queued != null
+                ? `${formatCompact(priority.queued)} paylaşım kuyrukta`
+                : 'Paylaşım kuyruğu'
+          }
+        />
+        <PriorityTile
+          label="Sistem uyarısı"
+          value={alertCount}
+          href="/admin/system-health"
+          icon={AlertTriangle}
+          tone={alertCount == null ? 'unknown' : urgent.length > 0 ? 'danger' : warn.length > 0 ? 'warning' : 'calm'}
+          hint={alertCount == null ? 'Sistem sağlığı okunmadı' : urgent.length > 0 ? `${urgent.length} acil · ${warn.length} uyarı` : warn.length > 0 ? `${warn.length} uyarı` : 'Tüm kontroller normal'}
+        />
+      </div>
+      {rows.length > 0 ? (
+        <ul className="divide-y divide-[rgb(var(--color-border))] border-t border-[rgb(var(--color-border))]">
+          {rows.map((a) => {
+            const body = (
+              <>
+                <span
+                  className={cn(
+                    'w-12 shrink-0 rounded px-1.5 py-0.5 text-center text-[10px] font-bold uppercase tracking-wide',
+                    a.level === 'Acil' ? 'bg-red-500/10 text-red-700 dark:text-red-300' : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                  )}
+                >
+                  {a.level}
+                </span>
+                <span className="shrink-0 text-sm font-semibold text-[rgb(var(--color-text))]">{a.label}</span>
+                <span className="min-w-0 flex-1 truncate text-xs text-[rgb(var(--color-muted))]">{a.detail}</span>
+              </>
+            )
+            return (
+              <li key={a.id}>
+                <Link
+                  href={a.href || '/admin/system-health'}
+                  className="flex min-w-0 items-center gap-3 px-4 py-2.5 transition-colors hover:bg-[rgb(var(--color-surface))] sm:px-5"
+                >
+                  {body}
+                  <span className="shrink-0 text-[11px] font-semibold text-[rgb(var(--color-brand))]">Aç →</span>
+                </Link>
+              </li>
+            )
+          })}
+        </ul>
+      ) : null}
+    </section>
+  )
+}
+
 const QUICK = [
   { href: '/admin/news/create', label: 'Yeni Haber', icon: Plus, color: 'bg-[rgb(var(--color-brand))] text-white' },
   { href: '/admin/inbox', label: 'Mail Kutusu', icon: Mail, color: 'bg-sky-500 text-white' },
@@ -244,6 +471,8 @@ const QUICK = [
   { href: '/admin/settings', label: 'Global Ayarlar', icon: Settings, color: 'bg-slate-600 text-white' },
 ] as const
 
+const EMPTY_PRIORITY: OsPriority = { failedTasks: null, failedShares: null, queued: null, alerts: null }
+
 export function NewsroomOsDashboard({
   stats,
   loading,
@@ -252,6 +481,7 @@ export function NewsroomOsDashboard({
   smmActiveSlugs,
   orgSummary,
   healthChecks,
+  priority = EMPTY_PRIORITY,
 }: {
   stats: OsDashStats
   loading: boolean
@@ -263,14 +493,18 @@ export function NewsroomOsDashboard({
     desks: Array<{ label: string; count: number }>
   }
   healthChecks?: Array<{ id: string; label: string; status: string; detail: string; href?: string }>
+  priority?: OsPriority
 }) {
   const dash = (v: number | string | null) => (loading || v === null ? '–' : v)
   const reach = useProvinceReach()
 
   return (
     <div className="space-y-4 p-4 sm:p-5 lg:p-6">
-      {/* Row 1 — KPI strip */}
-      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      {/* 1 — Öncelikli işler: onay, hatalı görev, başarısız paylaşım, acil uyarı (her biri ilgili sayfaya) */}
+      <PriorityPanel pending={stats.pendingReview} priority={priority} loading={loading} />
+
+      {/* 2 — KPI şeridi */}
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Özet sayılar">
         <KpiCard
           title="Yayındaki Haberler"
           value={dash(stats.totalPublished)}
@@ -307,11 +541,20 @@ export function NewsroomOsDashboard({
         />
       </section>
 
-      {/* SADE DASHBOARD (3 Ara 2026): canlı İl Ağı haritası + canlı akış + hızlı işlemler; diğerleri katlanır */}
+      {/* 3 — Kompakt İl Ağı haritası + il özeti | canlı akış */}
       <section className="grid gap-4 xl:grid-cols-12">
-        <Widget title="İl Ağı — canlı harita" icon={Map} href="/admin/social/network" hrefLabel="İl Ağı →" className="xl:col-span-8">
-          <div className="p-4">
-            <ProvinceNetworkMap />
+        <Widget title="İl Ağı — canlı harita" icon={Map} href="/admin/social/network" hrefLabel="İl Ağı →" className="xl:col-span-7">
+          <div className="grid gap-4 p-4 lg:grid-cols-[minmax(0,560px)_minmax(176px,1fr)]">
+            <div className="min-w-0">
+              <ProvinceNetworkMap />
+            </div>
+            <ProvinceSummary
+              loading={reach.loading}
+              ready={reach.ready}
+              connected={reach.connected}
+              queued={priority.queued}
+              failed={priority.failedShares}
+            />
           </div>
         </Widget>
         <Widget
@@ -319,7 +562,7 @@ export function NewsroomOsDashboard({
           icon={Activity}
           href="/admin/live-center"
           hrefLabel="Canlı Merkez →"
-          className="xl:col-span-4"
+          className="xl:col-span-5"
         >
           <div className="divide-y divide-[rgb(var(--color-border))]">
             {liveEvents.length === 0 ? (
@@ -329,13 +572,13 @@ export function NewsroomOsDashboard({
                 <Link
                   key={ev.id}
                   href={ev.href}
-                  className="flex items-start gap-3 px-4 py-3 transition-colors hover:bg-[rgb(var(--color-surface))] sm:px-5"
+                  className="flex items-start gap-3 px-4 py-2.5 transition-colors hover:bg-[rgb(var(--color-surface))] sm:px-5"
                 >
-                  <span className="mt-0.5 w-11 shrink-0 text-[11px] font-semibold tabular-nums text-[rgb(var(--color-muted))]">
+                  <span className="mt-0.5 w-10 shrink-0 text-[11px] font-semibold tabular-nums text-[rgb(var(--color-muted))]">
                     {ev.createdAt ? format(new Date(ev.createdAt), 'HH:mm') : '—'}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="mb-1 flex flex-wrap items-center gap-1.5">
+                    <div className="mb-0.5 flex flex-wrap items-center gap-1.5">
                       <AdminStatusBadge
                         status={
                           ev.kind === 'breaking'
@@ -350,7 +593,7 @@ export function NewsroomOsDashboard({
                         <span className="text-[11px] font-medium text-sky-600 dark:text-sky-400">{ev.cityLabel}</span>
                       ) : null}
                     </div>
-                    <p className="line-clamp-2 text-sm font-semibold leading-snug text-[rgb(var(--color-text))]">{ev.title}</p>
+                    <p className="line-clamp-1 text-sm font-semibold leading-snug text-[rgb(var(--color-text))]">{ev.title}</p>
                   </div>
                 </Link>
               ))
@@ -359,25 +602,26 @@ export function NewsroomOsDashboard({
         </Widget>
       </section>
 
-        <Widget title="Hızlı İşlemler">
-          <div className="grid grid-cols-3 gap-2 p-3 sm:grid-cols-4 xl:grid-cols-8">
-            {QUICK.map((item) => {
-              const Icon = item.icon
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className="flex flex-col items-center gap-2 rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] px-2 py-4 text-center transition-colors hover:border-[rgb(var(--color-brand))]/40 hover:bg-[rgb(var(--color-surface))]"
-                >
-                  <span className={cn('flex h-10 w-10 items-center justify-center rounded-xl', item.color)}>
-                    <Icon className="h-5 w-5" />
-                  </span>
-                  <span className="text-[11px] font-semibold leading-tight text-[rgb(var(--color-text))]">{item.label}</span>
-                </Link>
-              )
-            })}
-          </div>
-        </Widget>
+      {/* 4 — Hızlı işlemler (kompakt) */}
+      <Widget title="Hızlı İşlemler">
+        <div className="grid grid-cols-2 gap-2 p-3 sm:grid-cols-3 xl:grid-cols-6">
+          {QUICK.map((item) => {
+            const Icon = item.icon
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="flex min-w-0 items-center gap-2.5 rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] px-3 py-2.5 transition-colors hover:border-[rgb(var(--color-brand))]/40"
+              >
+                <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-lg', item.color)}>
+                  <Icon className="h-4 w-4" />
+                </span>
+                <span className="truncate text-[12.5px] font-semibold text-[rgb(var(--color-text))]">{item.label}</span>
+              </Link>
+            )
+          })}
+        </div>
+      </Widget>
 
       <details className="group rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-3">
         <summary className="cursor-pointer select-none text-sm font-semibold text-[rgb(var(--color-muted))]">Diğer paneller — okunma, kullanıcılar, AI ajanlar, sistem durumu, piyasalar</summary>

@@ -109,7 +109,7 @@ function Sidebar({ active, rail, onToggleRail, drawer, onNavigate }: { active: S
     )
   }
   return (
-    <nav aria-label="Sosyal Stüdyo" className={cn('flex h-full flex-col bg-[#0b1730] text-white', drawer ? 'w-[280px]' : rail ? 'w-[68px]' : 'w-[244px]', 'transition-[width] duration-150')}>
+    <nav aria-label="Sosyal Stüdyo" className={cn('flex h-full flex-col bg-[rgb(var(--admin-sidebar))] text-white', drawer ? 'w-[280px]' : rail ? 'w-[68px]' : 'w-[244px]', 'transition-[width] duration-150')}>
       {/* UI-OS-1: ortak marka + çalışma alanı seçici (CMS ve Medya kabuklarında da aynısı) */}
       <div className={cn('flex h-14 shrink-0 items-center border-b border-white/10 px-2', rail && 'justify-center px-1')}>
         <WorkspaceSwitcher rail={rail} onNavigate={onNavigate} className="py-0.5" />

@@ -42,11 +42,11 @@ export function SavedReelsStrip({ visible }: { visible: boolean }) {
   return (
     <Panel title="Kaydedilen Reels" action={<Link href={STUDIO_SAVED_REELS_HREF} className="st-link">Tümü <ArrowRight className="h-4 w-4" aria-hidden="true" /></Link>} bodyClassName="p-4">
       {error && !items ? <ErrorState compact text={error} onRetry={() => void load()} /> : !items ? (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-8">{Array.from({ length: SHOW }, (_, i) => <Skeleton key={i} className="aspect-[9/16]" />)}</div>
+        <div className="grid grid-cols-3 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(128px,1fr))]">{Array.from({ length: SHOW }, (_, i) => <Skeleton key={i} className="aspect-[9/16]" />)}</div>
       ) : !items.length ? (
         <EmptyState compact icon={Bookmark} title="Kayıtlı video yok" text="Reels / Shorts'ta hazırladığınız videolar burada görünür." />
       ) : (
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-8">
+        <ul className="grid grid-cols-3 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(128px,1fr))]">
           {items.slice(0, SHOW).map((it) => {
             const [label, tone] = shareSummary(it)
             return (

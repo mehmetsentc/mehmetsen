@@ -140,6 +140,9 @@ export function installUiOsFixtureAuthUser(auth: object): void {
     getIdToken: async () => 'ui-os-fixture-token',
     getIdTokenResult: async () => ({ token: 'ui-os-fixture-token', claims: { role: 'super_admin' } }),
     reload: async () => undefined,
+    // SDK'nın iç token dinleyicisi (Firestore kimlik sağlayıcısı) `user.stsTokenManager.accessToken` okur;
+    // alan yoksa geliştirme panelinde «1 Issue» TypeError'ı çıkar. Sabit, geçersiz fikstür metni.
+    stsTokenManager: { accessToken: 'ui-os-fixture-token', refreshToken: null, expirationTime: 0 },
   }
   // SDK iç çağrıları (`_stopProactiveRefresh` vb.) sahte kullanıcıda boş işlev olarak karşılanır
   const user = new Proxy(fake as Record<string | symbol, unknown>, {

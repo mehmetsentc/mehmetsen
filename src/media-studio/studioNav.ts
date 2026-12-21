@@ -43,7 +43,7 @@ const VIDEO: CmsPermission[] = ['video:read']
 
 /** Marka Merkezi henüz yok; çalışmayan bölüm menüde gösterilmez. */
 export const STUDIO_SECTIONS: StudioSection[] = [
-  { id: 'genel', label: 'Genel Bakış', href: '/admin/video', requiredPermissions: ['social:view', 'video:read'] },
+  { id: 'genel', label: 'Stüdyo Ana Sayfa', href: '/admin/video', requiredPermissions: ['social:view', 'video:read'] },
   { id: 'projeler', label: 'Projelerim', href: '/admin/video?sekme=projeler', requiredPermissions: SOCIAL },
   { id: 'kaydedilenler', label: 'Kaydedilen Reels', href: STUDIO_SAVED_REELS_HREF, requiredPermissions: SOCIAL, enabled: isMediaStudioEnabled },
   {
@@ -81,7 +81,7 @@ export const STUDIO_SECTIONS: StudioSection[] = [
     ],
   },
   { id: 'uretimler', label: 'Görev Merkezi', href: '/admin/gorev-merkezi', requiredPermissions: SOCIAL },
-  { id: 'takvim', label: 'Yayın Takvimi', href: STUDIO_CALENDAR_HREF, requiredPermissions: ['news:read'] },
+  { id: 'takvim', label: 'Haber Yayın Planı', href: STUDIO_CALENDAR_HREF, requiredPermissions: ['news:read'] },
   { id: 'ayarlar', label: 'Ayarlar', href: '/admin/media-studio/settings', requiredPermissions: VIDEO, enabled: isMediaStudioEnabled, footer: true },
 ]
 
@@ -214,11 +214,11 @@ export function studioLocation(pathname: string, search: string): StudioLocation
     const tab = q.get('sekme')
     if (tab === 'projeler') return { section: 'projeler', title: 'Projelerim' }
     if (tab === 'sablonlar') return { section: 'sablonlar', title: 'Şablonlar', tab: '/admin/video?sekme=sablonlar' }
-    return { section: 'genel', title: 'Genel Bakış' }
+    return { section: 'genel', title: 'Stüdyo Ana Sayfa' }
   }
   // Reels ekranının «Kaydedilenler» sekmesi menüde kendi bölümüdür; ekran düzeni (üretim tezgâhı) aynı kalır
   if (pathname === STUDIO_REELS_HREF && q.get('mode') === 'library') return { section: 'kaydedilenler', create: 'reels', title: 'Kaydedilen Reels' }
-  if (pathname === '/admin/planlananlar') return q.get('studyo') === '1' ? { section: 'takvim', title: 'Yayın Takvimi' } : null
+  if (pathname === '/admin/planlananlar') return q.get('studyo') === '1' ? { section: 'takvim', title: 'Haber Yayın Planı' } : null
   return SCREENS.find(([p]) => under(pathname, p))?.[1] ?? null
 }
 
@@ -240,7 +240,7 @@ const DESC: Record<string, string> = {
   'Seslendirme Stüdyosu': 'Ses, müzik ve sunucu varsayılanları',
   'Kaydedilen Reels': 'Hazırlanan videolar; paylaşım durumu, yeniden paylaşım ve indirme',
   'Görev Merkezi': 'Son 24 saatte başlattığınız üretimler ve adımları',
-  'Yayın Takvimi': 'Planlanan haber ve paylaşımlar',
+  'Haber Yayın Planı': 'Planlanan haber ve paylaşımlar',
   Ayarlar: 'İçe aktarma ve üretim varsayılanları',
 }
 export const studioDesc = (l: StudioLocation | null) => (l ? DESC[l.title] : undefined)
@@ -252,7 +252,7 @@ export interface StudioBack {
   href: string
   label: string
 }
-export const STUDIO_HOME: StudioBack = { href: '/admin/video', label: 'Genel Bakış' }
+export const STUDIO_HOME: StudioBack = { href: '/admin/video', label: 'Stüdyo Ana Sayfa' }
 /**
  * Geri dönüş hedefi: üretim ekranından gelinen bölüme, alt sekmeden bölümün kendisine, bölümden Genel Bakış'a.
  * Genel Bakış'ta null (stüdyonun üstü yoktur).

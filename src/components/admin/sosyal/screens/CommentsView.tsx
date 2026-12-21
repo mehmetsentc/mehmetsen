@@ -14,7 +14,7 @@ import { cn } from '@/lib/utils'
 import { REPLY_MAX } from '@/lib/social/inbox/model'
 import { capOf, handle, studioCall, useStudioData, useStudioQuery, type Platform, type StudioAccount } from '../data'
 import { AccountAvatar, Empty, ErrorBox, NoAccess, PLATFORM, PlatformBadge, Pill, SearchBox, Segmented, Skeleton, btnGhost, btnSecondary, card, focus, fmtAgo, fmtDateTime, muted } from '../ui'
-import { ReplyBox } from '../ReplyBox'
+import { ReplyBox, ReplyState } from '../ReplyBox'
 
 type Comment = {
   id: string
@@ -160,8 +160,16 @@ function PostHead({ c, account, showAccount }: { c: Comment; account?: StudioAcc
 function PostGroup({ comments, account, showAccount, onChanged }: { comments: Comment[]; account?: StudioAccount; showAccount: boolean; onChanged: () => void }) {
   return (
     <article className={card}>
-      <div className="border-b border-[rgb(var(--color-border))] p-3">
-        <PostHead c={comments[0]} account={account} showAccount={showAccount} />
+      <div className="flex flex-wrap items-start gap-2 border-b border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface)/0.45)] p-3">
+        <div className="min-w-0 flex-1">
+          <PostHead c={comments[0]} account={account} showAccount={showAccount} />
+        </div>
+        <span className={cn('shrink-0 pt-0.5 text-[12px] tabular-nums', muted)}>
+          {comments.length} yorum
+          {comments.filter((c) => !c.reply && !c.hidden && c.siteStatus !== 'removed').length ? (
+            <b className="ml-1.5 text-[rgb(var(--color-brand))]">· {comments.filter((c) => !c.reply && !c.hidden && c.siteStatus !== 'removed').length} cevap bekliyor</b>
+          ) : null}
+        </span>
       </div>
       <div className="divide-y divide-[rgb(var(--color-border))]">
         {comments.map((c) => (
@@ -194,17 +202,18 @@ function CommentItem({ c, account, withPost, onChanged }: { c: Comment; account?
     onChanged()
   }
   const s = SITE_TEXT[c.siteStatus] ?? SITE_TEXT.pending
+  const small = 'h-7 px-2 text-[12.5px]'
   return (
-    <div className="p-3">
+    <div className={cn('p-3 transition-colors', open && 'bg-[rgb(var(--color-brand)/0.035)] shadow-[inset_3px_0_0_rgb(var(--color-brand))]')}>
       {withPost ? (
         <div className="mb-2.5">
           <PostHead c={c} account={account} showAccount />
         </div>
       ) : null}
       <div className={cn('flex gap-2.5', withPost && 'ml-2 border-l-2 border-[rgb(var(--color-border))] pl-3')}>
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[rgb(var(--color-surface))] text-[12px] font-bold">{(c.author ?? '?').replace(/^@/, '').slice(0, 1).toLocaleUpperCase('tr-TR')}</span>
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[rgb(var(--color-surface))] text-[12px] font-bold ring-1 ring-[rgb(var(--color-border))]">{(c.author ?? '?').replace(/^@/, '').slice(0, 1).toLocaleUpperCase('tr-TR')}</span>
         <div className="min-w-0 flex-1">
-          <p className="flex flex-wrap items-center gap-x-2 text-[13px]">
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
             <b className="truncate">{c.author ?? 'Kullanıcı adı alınamadı'}</b>
             <span className={cn('text-[12px]', muted)} title={fmtDateTime(c.at)}>
               {fmtAgo(c.at)}
@@ -214,36 +223,43 @@ function CommentItem({ c, account, withPost, onChanged }: { c: Comment; account?
           </p>
           <p className="mt-0.5 whitespace-pre-wrap break-words text-[13.5px] leading-5">{c.text}</p>
           {c.reply ? (
-            <div className="mt-2 rounded-lg bg-[rgb(var(--color-surface))] px-3 py-2 text-[13px]">
-              <p className={cn('mb-0.5 text-[11.5px] font-semibold', muted)}>{account ? handle(account) : 'Hesap'} cevabı</p>
-              <p className="whitespace-pre-wrap">{c.reply.text}</p>
+            <div className="mt-2 flex gap-2 border-l-2 border-[rgb(var(--admin-sidebar)/0.5)] pl-3 dark:border-[rgb(var(--color-brand)/0.6)]">
+              {account ? <AccountAvatar account={account} size={22} badge={false} /> : null}
+              <div className="min-w-0 flex-1 rounded-lg bg-[rgb(var(--color-surface))] px-3 py-2 text-[13px]">
+                <p className={cn('mb-0.5 text-[11.5px] font-semibold', muted)}>{account ? handle(account) : 'Hesap'} · NaHaber cevabı</p>
+                <p className="whitespace-pre-wrap break-words">{c.reply.text}</p>
+                <div className="mt-1">
+                  <ReplyState reply={c.reply} />
+                </div>
+              </div>
             </div>
           ) : null}
-          <div className="mt-2 flex flex-wrap items-center gap-1.5">
-            <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className={cn(btnSecondary, 'h-8')} disabled={c.siteStatus === 'removed' || c.platform === 'tiktok'}>
+          <div className="mt-2 flex flex-wrap items-center gap-1">
+            <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className={cn(btnSecondary, small, open && 'border-[rgb(var(--color-brand))] text-[rgb(var(--color-brand))]')} disabled={c.siteStatus === 'removed' || c.platform === 'tiktok'}>
               <MessageSquare className="h-3.5 w-3.5" aria-hidden /> {c.reply?.status === 'sent' ? 'Yeniden cevapla' : 'Cevapla'}
             </button>
             {canHide ? (
-              <button type="button" disabled={busy} onClick={() => void hide(!c.hidden)} className={cn(btnGhost, 'h-8')}>
+              <button type="button" disabled={busy} onClick={() => void hide(!c.hidden)} className={cn(btnGhost, small)}>
                 {c.hidden ? <Eye className="h-3.5 w-3.5" aria-hidden /> : <EyeOff className="h-3.5 w-3.5" aria-hidden />} {c.hidden ? 'Platformda göster' : 'Platformda gizle'}
               </button>
             ) : null}
-            <span className={cn('mx-1 h-5 w-px bg-[rgb(var(--color-border))]', 'max-sm:hidden')} aria-hidden />
+            <span className={cn('mx-1 h-4 w-px bg-[rgb(var(--color-border))]', 'max-sm:hidden')} aria-hidden />
+            <span className={cn('text-[11.5px] font-semibold uppercase tracking-wide', muted)}>Sitede</span>
             {c.siteStatus !== 'approved' && c.siteStatus !== 'removed' ? (
-              <button type="button" disabled={busy} onClick={() => void site('approve')} className={cn(btnGhost, 'h-8')} title="NaHaber haber sayfasında göster (platformu etkilemez)">
-                <Check className="h-3.5 w-3.5" aria-hidden /> Sitede göster
+              <button type="button" disabled={busy} onClick={() => void site('approve')} className={cn(btnGhost, small)} aria-label="Sitede göster" title="NaHaber haber sayfasında göster (platformu etkilemez)">
+                <Check className="h-3.5 w-3.5" aria-hidden /> Göster
               </button>
             ) : null}
             {c.siteStatus === 'approved' || c.siteStatus === 'pending' ? (
-              <button type="button" disabled={busy} onClick={() => void site('reject')} className={cn(btnGhost, 'h-8')} title="NaHaber haber sayfasında gösterme (platformu etkilemez)">
-                <XIcon className="h-3.5 w-3.5" aria-hidden /> Sitede gösterme
+              <button type="button" disabled={busy} onClick={() => void site('reject')} className={cn(btnGhost, small)} aria-label="Sitede gösterme" title="NaHaber haber sayfasında gösterme (platformu etkilemez)">
+                <XIcon className="h-3.5 w-3.5" aria-hidden /> Gösterme
               </button>
             ) : null}
           </div>
         </div>
       </div>
       {open ? (
-        <div className="mt-2 overflow-hidden rounded-lg border border-[rgb(var(--color-border))]">
+        <div className="mt-2 overflow-hidden rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] sm:ml-[42px]">
           <ReplyBox
             compact
             endpoint="/api/admin/social/inbox/comments"

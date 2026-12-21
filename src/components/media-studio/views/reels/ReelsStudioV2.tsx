@@ -104,12 +104,13 @@ function Bench({ c, madeKey }: { c: ReelsCtl; madeKey: string | null }) {
         className="min-h-0 flex-1 max-lg:h-auto max-lg:[&>.st-panel:last-child]:sticky max-lg:[&>.st-panel:last-child]:bottom-2 max-lg:[&>.st-panel:last-child]:z-20 max-lg:[&>.st-panel:last-child]:shadow-lg"
         pane={pane}
         onPane={setPane}
-        left={{ title: upload ? 'Video ve haber' : digest ? 'Haberler' : 'Haber seçimi', content: <SourcePanel c={c} />, size: [304, 260, 460] }}
+        left={{ title: upload ? 'Video ve haber' : digest ? 'Haberler' : 'Haber seçimi', content: <SourcePanel c={c} />, size: [304, 260, 460], step: 1 }}
         center={{ title: 'Önizleme', content: <PreviewPanel c={c} /> }}
         right={{
           title: share ? 'Paylaşım' : 'İçerik ve tasarım',
           actions: share ? <Button size="sm" variant="ghost" icon={ArrowLeft} onClick={() => (c.setTab('settings'), setManual(null))}>Ayarlar</Button> : undefined,
           size: [352, 320, 520],
+          step: share ? 5 : 2,
           content: share ? (url ? <div className="p-4">{c.share}</div> : <EmptyState icon={Send} title="Önce videoyu üretin" text="Hazır olan video buradan paylaşılır." />) : digest ? <SettingsDigest c={c} /> : <SettingsSingle c={c} />,
         }}
         footer={

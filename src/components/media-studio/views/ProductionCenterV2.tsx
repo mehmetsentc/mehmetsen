@@ -1,15 +1,15 @@
 'use client'
 
 /** ÜRETİM MERKEZİ — işlerin durumu ve adımları. Veri, süzme ve yenileme mantığı GorevMerkezi'ndedir. */
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import Link from 'next/link'
-import { AlertCircle, ArrowUpRight, Check, ChevronDown, Clapperboard, Loader2, Minus, Play, RefreshCw, SlidersHorizontal, X } from 'lucide-react'
+import { AlertCircle, AlertTriangle, ArrowUpRight, Check, CheckCircle2, ChevronDown, Clapperboard, Layers, Loader2, Minus, Play, RefreshCw, SlidersHorizontal, X, type LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { overallProgress, type JobStep } from '@/lib/jobs/jobSteps'
 import type { GorevTask } from '@/lib/jobs/gorevTypes'
 import { DEFAULT_FILTER, accountLabel, currentStepLabel, type FacetOption, type GorevFacets, type GorevFilterState, type GorevGroup, type GorevGroupBy, type GorevStatusFilter } from '@/lib/jobs/gorevFilter'
 import { StudioActions } from '../shell/StudioActions'
-import { Button, EmptyState, ErrorState, Note, Pill, Progress, Skeleton, Tabs, btn } from '../ui'
+import { Button, EmptyState, ErrorState, Note, Pill, Progress, Skeleton, btn } from '../ui'
 import { TASK_STATUS, dateTr, taskIcon } from './taskMeta'
 
 export interface ProductionCenterProps {
@@ -55,14 +55,16 @@ function Row({ t, now, open, onToggle }: { t: GorevTask; now: number; open: bool
   const [label, tone] = TASK_STATUS[t.status]
   const pct = Math.round(overallProgress(t.steps) * 100)
   const title = t.title ?? t.label
+  const failed = t.status === 'failed'
+  const running = t.status === 'running'
   return (
-    <li className="border-b border-[rgb(var(--border-subtle))] last:border-b-0">
-      <div className="flex items-center gap-4 px-4 py-3 max-sm:gap-3">
-        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-[rgb(var(--st-navy))] text-white max-sm:h-10 max-sm:w-10"><Icon className="h-5 w-5" aria-hidden="true" /></span>
+    <li className={cn('border-b border-[rgb(var(--border-subtle))] last:border-b-0', failed && 'bg-[rgb(var(--st-err-soft))]/40')}>
+      <div className={cn('flex items-center gap-4 border-l-[3px] px-4 py-3 max-sm:gap-3', failed ? 'border-l-[rgb(var(--st-err))]' : running ? 'border-l-[rgb(var(--color-brand))]' : 'border-l-transparent')}>
+        <span className={cn('flex h-12 w-12 shrink-0 items-center justify-center rounded-lg max-sm:h-10 max-sm:w-10', failed ? 'bg-[rgb(var(--st-err))] text-white' : running ? 'bg-[rgb(var(--color-brand))] text-white' : 'bg-[rgb(var(--color-surface))] text-[rgb(var(--color-muted))]')}><Icon className="h-5 w-5" aria-hidden="true" /></span>
         <button type="button" aria-expanded={open} onClick={onToggle} className="min-w-0 flex-1 text-left">
           <span className="st-h3 block truncate">{title}</span>
           <span className="st-meta block truncate">{[t.label, t.category, t.account ? accountLabel(t.account) : null].filter(Boolean).join(' · ')}</span>
-          {t.status === 'failed' && t.error ? <span className="mt-0.5 block truncate text-[13px] text-[rgb(var(--st-err))]">{t.error}</span> : null}
+          {failed && t.error ? <span className="mt-0.5 flex min-w-0 items-start gap-1 text-[13px] font-medium text-[rgb(var(--st-err))]"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" /><span className="line-clamp-2">{t.error}</span></span> : null}
         </button>
         {t.status === 'running' ? (
           <div className="w-56 shrink-0 max-md:hidden"><div className="mb-1 flex justify-between gap-2 text-[13px]"><span className="st-meta truncate">{currentStepLabel(t)}</span><b className="tabular-nums">%{pct}</b></div><Progress value={pct} label={`${title} ilerlemesi`} /></div>
@@ -95,30 +97,113 @@ const Pick = ({ label, all, value, options, onChange }: { label: string; all: st
   </select>
 )
 
+type StatusCardDef = { id: GorevStatusFilter; label: string; hint: string; icon: LucideIcon; tone: 'all' | 'err' | 'run' | 'ok' }
+const STATUS_CARDS: StatusCardDef[] = [
+  { id: 'hata', label: 'Hatalı', hint: 'Müdahale bekliyor', icon: AlertTriangle, tone: 'err' },
+  { id: 'suren', label: 'Sürüyor', hint: 'Şu an üretimde', icon: Loader2, tone: 'run' },
+  { id: 'biten', label: 'Tamamlandı', hint: 'Son 24 saat', icon: CheckCircle2, tone: 'ok' },
+  { id: 'tumu', label: 'Tümü', hint: 'Son 24 saatin işleri', icon: Layers, tone: 'all' },
+]
+
+function StatusCard({ def, count, active, onClick }: { def: StatusCardDef; count: number; active: boolean; onClick: () => void }) {
+  const Icon = def.icon
+  const hot = count > 0 && (def.tone === 'err' || def.tone === 'run')
+  return (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={active}
+      onClick={onClick}
+      className={cn(
+        'group relative flex min-w-0 items-center gap-3 overflow-hidden rounded-xl border bg-[rgb(var(--color-card))] px-4 py-3 text-left transition-colors max-sm:px-3',
+        'before:absolute before:inset-y-0 before:left-0 before:w-1',
+        def.tone === 'err' && (count > 0 ? 'before:bg-[rgb(var(--st-err))]' : 'before:bg-[rgb(var(--color-border))]'),
+        def.tone === 'run' && (count > 0 ? 'before:bg-[rgb(var(--color-brand))]' : 'before:bg-[rgb(var(--color-border))]'),
+        def.tone === 'ok' && 'before:bg-[rgb(var(--st-ok))]',
+        def.tone === 'all' && 'before:bg-[rgb(var(--st-navy))]',
+        active ? 'border-[rgb(var(--st-navy))] ring-1 ring-[rgb(var(--st-navy))] dark:border-white dark:ring-white' : 'border-[rgb(var(--color-border))] hover:border-[rgb(var(--border-strong))]',
+        def.tone === 'err' && count > 0 && !active && 'border-[rgb(var(--st-err))]/40 bg-[rgb(var(--st-err-soft))]/40',
+      )}
+    >
+      <span
+        className={cn(
+          'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg max-sm:hidden',
+          def.tone === 'err' && (count > 0 ? 'bg-[rgb(var(--st-err))] text-white' : 'bg-[rgb(var(--color-surface))] text-[rgb(var(--color-muted))]'),
+          def.tone === 'run' && (count > 0 ? 'bg-[rgb(var(--color-brand))] text-white' : 'bg-[rgb(var(--color-surface))] text-[rgb(var(--color-muted))]'),
+          def.tone === 'ok' && 'bg-[rgb(var(--st-ok-soft))] text-[rgb(var(--st-ok))]',
+          def.tone === 'all' && 'bg-[rgb(var(--color-surface))] text-[rgb(var(--color-text))]',
+        )}
+      >
+        <Icon className={cn('h-[18px] w-[18px]', def.tone === 'run' && count > 0 && 'animate-spin motion-reduce:animate-none')} aria-hidden="true" />
+      </span>
+      <span className="min-w-0">
+        <span className="flex items-baseline gap-2">
+          <b className={cn('text-[22px] font-extrabold tabular-nums leading-none', hot && def.tone === 'err' && 'text-[rgb(var(--st-err))]')}>{count}</b>
+          <span className="truncate text-[14px] font-semibold">{def.label}</span>
+        </span>
+        <span className="st-meta mt-0.5 block truncate text-[12px] max-sm:hidden">{def.hint}</span>
+      </span>
+    </button>
+  )
+}
+
+/** Gruplama yokken iş listesi durumlara göre ayrılır: hatalı (üstte) → süren → tamamlanan. */
+function useStatusSections(groups: GorevGroup[], byStatus: boolean): Array<GorevGroup & { tone?: 'err' | 'run' | 'ok' }> {
+  return useMemo(() => {
+    const order = { failed: 0, running: 1, done: 2 } as const
+    if (!byStatus) {
+      return groups.map((g) => ({ ...g, tasks: [...g.tasks].sort((a, b) => order[a.status] - order[b.status]) }))
+    }
+    const all = groups.flatMap((g) => g.tasks)
+    const failed = all.filter((t) => t.status === 'failed')
+    const running = all.filter((t) => t.status === 'running')
+    const done = all.filter((t) => t.status === 'done')
+    const out: Array<GorevGroup & { tone?: 'err' | 'run' | 'ok' }> = []
+    if (failed.length) out.push({ key: '__hata', title: 'Dikkat — hatalı işler', tasks: failed, tone: 'err' })
+    if (running.length) out.push({ key: '__suren', title: 'Şu an sürenler', tasks: running, tone: 'run' })
+    if (done.length) out.push({ key: '__biten', title: 'Tamamlananlar', tasks: done, tone: 'ok' })
+    return out
+  }, [groups, byStatus])
+}
+
 export function ProductionCenterV2(p: ProductionCenterProps) {
   const { filter, setFilter, counts, facets } = p
   const [more, setMore] = useState(false)
   const facet = Boolean(filter.kind || filter.category || filter.account)
+  const sections = useStatusSections(p.groups, filter.group === 'yok')
   return (
     <>
       <StudioActions><Button icon={RefreshCw} onClick={p.reload}>Yenile</Button></StudioActions>
-      <div className="flex flex-wrap items-end justify-between gap-x-6 border-b border-[rgb(var(--color-border))]">
-        <Tabs<GorevStatusFilter> label="Durum" className="border-b-0 max-md:w-full" value={filter.status} onChange={(status) => setFilter({ status })} options={[{ id: 'tumu', label: 'Tümü', count: counts.tumu }, { id: 'suren', label: 'Sürenler', count: counts.suren }, { id: 'biten', label: 'Tamamlananlar', count: counts.biten }, { id: 'hata', label: 'Hatalar', count: counts.hata }]} />
-        <Button size="sm" icon={SlidersHorizontal} aria-expanded={more} onClick={() => setMore((v) => !v)} className="my-2 md:hidden">Süz{facet ? ' (etkin)' : ''}</Button>
+      <div role="tablist" aria-label="Durum" className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        {STATUS_CARDS.map((d) => (
+          <StatusCard key={d.id} def={d} count={counts[d.id]} active={filter.status === d.id} onClick={() => setFilter({ status: d.id })} />
+        ))}
       </div>
-      <div className={cn('flex flex-wrap items-center gap-3', !more && 'max-md:hidden')}>
-        <Pick label="İş türü" all="Tüm türler" value={filter.kind} options={facets.kinds} onChange={(kind) => setFilter({ kind })} />
-        <Pick label="Kategori" all="Tüm kategoriler" value={filter.category} options={facets.categories} onChange={(category) => setFilter({ category })} />
-        <Pick label="Platform ya da hesap" all="Tüm hesaplar" value={filter.account} options={[...facets.platforms, ...facets.accounts]} onChange={(account) => setFilter({ account })} />
-        <select aria-label="Gruplama" value={filter.group} onChange={(e) => setFilter({ group: e.target.value as GorevGroupBy })} className="st-input w-auto max-md:w-full"><option value="yok">Gruplama yok</option><option value="tur">Türe göre grupla</option><option value="kategori">Kategoriye göre grupla</option><option value="hesap">Hesaba göre grupla</option></select>
-        {facet || filter.status !== 'tumu' ? <Button variant="ghost" icon={X} onClick={() => setFilter({ ...DEFAULT_FILTER, group: filter.group })}>Temizle</Button> : null}
+      <div className="flex flex-wrap items-center gap-3">
+        <Button size="sm" icon={SlidersHorizontal} aria-expanded={more} onClick={() => setMore((v) => !v)} className="md:hidden">Süz{facet ? ' (etkin)' : ''}</Button>
+        <div className={cn('flex flex-wrap items-center gap-3 max-md:w-full', !more && 'max-md:hidden')}>
+          <Pick label="İş türü" all="Tüm türler" value={filter.kind} options={facets.kinds} onChange={(kind) => setFilter({ kind })} />
+          <Pick label="Kategori" all="Tüm kategoriler" value={filter.category} options={facets.categories} onChange={(category) => setFilter({ category })} />
+          <Pick label="Platform ya da hesap" all="Tüm hesaplar" value={filter.account} options={[...facets.platforms, ...facets.accounts]} onChange={(account) => setFilter({ account })} />
+          <select aria-label="Gruplama" value={filter.group} onChange={(e) => setFilter({ group: e.target.value as GorevGroupBy })} className="st-input w-auto max-md:w-full"><option value="yok">Duruma göre</option><option value="tur">Türe göre grupla</option><option value="kategori">Kategoriye göre grupla</option><option value="hesap">Hesaba göre grupla</option></select>
+          {facet || filter.status !== 'tumu' ? <Button variant="ghost" icon={X} onClick={() => setFilter({ ...DEFAULT_FILTER, group: filter.group })}>Temizle</Button> : null}
+        </div>
+        {p.tasks ? <span className="st-meta ml-auto text-[12px] max-md:hidden">{p.shownCount} / {p.tasks.length} iş</span> : null}
       </div>
       {p.error && p.tasks ? <Note tone="err">Liste yenilenemedi: {p.error}</Note> : null}
       {p.error && !p.tasks ? <div className="st-panel"><ErrorState text={p.error} onRetry={p.reload} /></div> : !p.tasks ? <div className="space-y-3">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-[72px]" />)}</div> : !p.shownCount ? (
         <div className="st-panel">{facet || filter.status !== 'tumu' ? <EmptyState icon={filter.status === 'hata' ? AlertCircle : Clapperboard} title={filter.status === 'hata' && !facet ? 'Hatalı üretim yok' : 'Bu süzgeçte üretim yok'} text="Başka bir durum ya da tür seçin." /> : <EmptyState icon={Clapperboard} title="Son 24 saatte üretim yok" text="Bir video ya da yapay zekâ işi başlattığınızda burada adım adım görünür." />}</div>
-      ) : p.groups.map((g) => (
-        <section key={g.key} className="st-panel overflow-hidden">
-          {g.title ? <div className="st-panel-head"><h2 className="st-h2 truncate">{g.title}</h2><Pill>{g.tasks.length}</Pill></div> : null}
+      ) : sections.map((g) => (
+        <section key={g.key} className={cn('st-panel overflow-hidden', g.tone === 'err' && 'border-[rgb(var(--st-err))]/50')}>
+          {g.title ? (
+            <div className={cn('st-panel-head', g.tone === 'err' && 'bg-[rgb(var(--st-err-soft))]')}>
+              <h2 className={cn('st-h2 flex min-w-0 items-center gap-2', g.tone === 'err' && 'text-[rgb(var(--st-err))]')}>
+                {g.tone === 'err' ? <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" /> : g.tone === 'run' ? <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-[rgb(var(--color-brand))] motion-reduce:animate-none" aria-hidden="true" /> : g.tone === 'ok' ? <Check className="h-4 w-4 shrink-0 text-[rgb(var(--st-ok))]" aria-hidden="true" /> : null}
+                <span className="truncate">{g.title}</span>
+              </h2>
+              <Pill tone={g.tone === 'err' ? 'err' : g.tone === 'ok' ? 'ok' : g.tone === 'run' ? 'info' : undefined}>{g.tasks.length}</Pill>
+            </div>
+          ) : null}
           <ul>{g.tasks.map((t) => <Row key={t.id} t={t} now={p.now} open={p.openIds.has(t.id)} onToggle={() => p.toggle(t.id)} />)}</ul>
         </section>
       ))}

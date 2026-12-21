@@ -31,7 +31,7 @@ describe('UI-OS-1 çalışma alanları — route regresyonu', () => {
 
   it('7 çalışma alanı, sabit sırada', () => {
     expect(WORKSPACES.map((w) => w.label)).toEqual([
-      'Operasyon Merkezi', 'Haber Masası', 'Medya Stüdyosu', 'Sosyal Medya', 'Kaynak ve AI Yönetimi', 'Yayıncı ve Organizasyon', 'Sistem Yönetimi',
+      'Operasyon Merkezi', 'Haber Masası', 'Medya Stüdyosu', 'Sosyal Medya', 'AI Yönetimi', 'Yayıncı ve İl Ağı', 'Sistem Yönetimi',
     ])
   })
 

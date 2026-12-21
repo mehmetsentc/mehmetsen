@@ -1,10 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import {
-  AdminOsMetricGrid,
-  AdminOsPageShell,
-} from '@/components/admin/os/AdminOsPageShell'
+import { AdminOsPageShell } from '@/components/admin/os/AdminOsPageShell'
 import { auth } from '@/lib/firebase/auth'
 import { cn } from '@/lib/utils'
 import type { AiUsageAggregate, AiUsageRange } from '@/lib/ai/usage/aggregate'
@@ -83,82 +80,110 @@ export default function AiUsagePage() {
       title="AI Maliyet"
       subtitle="Tahmini API maliyeti — DeepSeek provider billing ile aynı olduğu iddia edilmez"
       actions={
-        <div className="flex gap-2">
-          {(['today', '7d', '30d'] as const).map((key) => (
+        <div className="inline-flex overflow-hidden rounded-lg border border-[rgb(var(--color-border))]" role="group" aria-label="Zaman aralığı">
+          {(['today', '7d', '30d'] as const).map((key, i) => (
             <button
               key={key}
               type="button"
               onClick={() => setRange(key)}
+              aria-pressed={range === key}
               className={cn(
-                'rounded-lg border px-3 py-1.5 text-xs font-semibold uppercase',
+                'px-3 py-1.5 text-xs font-semibold',
+                i > 0 && 'border-l border-[rgb(var(--color-border))]',
                 range === key
-                  ? 'border-[rgb(var(--color-text))] bg-[rgb(var(--color-text))] text-[rgb(var(--color-bg))]'
-                  : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-muted))]'
+                  ? 'bg-[rgb(var(--admin-sidebar))] text-white'
+                  : 'bg-[rgb(var(--color-card))] text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]'
               )}
             >
-              {key === 'today' ? 'Bugün' : key}
+              {key === 'today' ? 'Bugün' : key === '7d' ? '7 gün' : '30 gün'}
             </button>
           ))}
         </div>
       }
     >
       {error ? (
-        <p className="rounded-xl border border-red-500/30 bg-red-500/5 px-4 py-3 text-sm text-red-700">{error}</p>
+        <p className="rounded-xl border border-red-500/30 bg-red-500/5 px-4 py-3 text-sm text-red-700 dark:text-red-300">{error}</p>
       ) : null}
 
-      <AdminOsMetricGrid
-        items={[
-          { label: 'İstekler', value: loading ? '…' : fmtInt(data?.requests), hint: data?.truncated ? 'Kırılım örneklem' : undefined },
-          { label: 'Input Token', value: loading ? '…' : fmtInt(data?.inputTokens) },
-          { label: 'Output Token', value: loading ? '…' : fmtInt(data?.outputTokens) },
-          { label: 'Toplam Token', value: loading ? '…' : fmtInt(data?.totalTokens) },
-          { label: 'Cache Hit Token', value: loading ? '…' : fmtInt(data?.cacheHitTokens) },
-          { label: 'Cache Hit Oranı', value: loading ? '…' : fmtPct(data?.cacheHitRate) },
-          { label: 'Tahmini API Maliyeti', value: loading ? '…' : fmtUsd(data?.estimatedCostUsd), hint: costHint, tone: 'ai' },
-          { label: 'Crawler otomatik AI', value: loading ? '…' : fmtUsd(data?.automaticAiCost?.crawlerUsd ?? 0), hint: 'Telemetry — fake estimate yok', tone: 'ok' },
-          { label: 'Legacy otomatik AI', value: loading ? '…' : fmtUsd(data?.automaticAiCost?.legacyUsd ?? 0), hint: 'Telemetry — fake estimate yok', tone: 'ok' },
-          { label: 'Manuel editör AI', value: loading ? '…' : fmtUsd(data?.automaticAiCost?.manualEditorUsd ?? 0) },
-          { label: 'Hatalar', value: loading ? '…' : fmtInt(data?.failures), tone: (data?.failures ?? 0) > 0 ? 'warn' : 'ok' },
-          { label: 'Retry', value: loading ? '…' : fmtInt(data?.retries) },
-          { label: 'Usage Coverage', value: loading ? '…' : fmtPct(data?.usageCoverage), hint: 'Token alanlı event / tüm event' },
-          {
-            label: 'DeepSeek Token',
-            value: loading ? '…' : fmtInt(deepseekRow?.total),
-            hint:
-              warningThreshold == null
-                ? 'Bugünkü DeepSeek kullanımı (soft uyarı eşiği tanımlı değil)'
-                : warningExceeded
-                  ? `Uyarı eşiği aşıldı (${fmtInt(warningThreshold)}) — üretim durmaz`
-                  : `Eşik: ${fmtInt(warningThreshold)} (üretim durmaz)`,
-            tone: warningExceeded ? 'warn' : 'ok',
-          },
-          { label: 'Groq Token', value: loading ? '…' : fmtInt(groqRow?.total), hint: 'Classifier canary' },
-          { label: 'Gemini Token', value: loading ? '…' : fmtInt(data?.providers?.find((p) => p.provider === 'gemini')?.total) },
-          { label: 'OpenRouter Token', value: loading ? '…' : fmtInt(data?.providers?.find((p) => p.provider === 'openrouter')?.total) },
-        ]}
-      />
+      {/* UI-OS-1 final: dört değer türü görsel olarak ayrılır — ölçülen · tahmini · başarısız · veri yok */}
+      <ValueLegend />
 
-      <div className="grid gap-3 md:grid-cols-3">
-        <KpiCard
-          title="AI çağrı / yayınlanan haber"
-          value={
-            data?.perPublished.available ? fmtNum(data.perPublished.calls, 2) : 'Yeterli attribution verisi yok'
-          }
-        />
-        <KpiCard
-          title="Token / yayınlanan haber"
-          value={
-            data?.perPublished.available ? fmtInt(data.perPublished.tokens) : 'Yeterli attribution verisi yok'
-          }
-        />
-        <KpiCard
-          title="Tahmini maliyet / yayınlanan haber"
-          value={
-            data?.perPublished.available
-              ? fmtUsd(data.perPublished.estimatedCostUsd ?? null)
-              : 'Yeterli attribution verisi yok'
-          }
-        />
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Panel kind="measured" title="Gerçek kullanım" note="Telemetriden ölçülen istek ve token">
+          <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+            <Metric big label="İstekler" value={loading ? '…' : fmtInt(data?.requests)} hint={data?.truncated ? 'Kırılım örneklem' : undefined} />
+            <Metric big label="Toplam token" value={loading ? '…' : fmtInt(data?.totalTokens)} />
+            <Metric label="Input token" value={loading ? '…' : fmtInt(data?.inputTokens)} />
+            <Metric label="Output token" value={loading ? '…' : fmtInt(data?.outputTokens)} />
+            <Metric label="Cache hit token" value={loading ? '…' : fmtInt(data?.cacheHitTokens)} />
+            <Metric label="Cache hit oranı" value={loading ? '…' : fmtPct(data?.cacheHitRate)} />
+            <Metric label="Usage coverage" value={loading ? '…' : fmtPct(data?.usageCoverage)} hint="Token alanlı event / tüm event" />
+          </div>
+        </Panel>
+
+        <Panel kind="estimate" title="Tahmini maliyet" note={costHint}>
+          <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+            <div className="col-span-2">
+              <Metric big kind="estimate" label="Tahmini API maliyeti" value={loading ? '…' : fmtUsd(data?.estimatedCostUsd)} />
+            </div>
+            <Metric kind="estimate" label="Crawler otomatik AI" value={loading ? '…' : fmtUsd(data?.automaticAiCost?.crawlerUsd ?? 0)} hint="Telemetry — fake estimate yok" />
+            <Metric kind="estimate" label="Legacy otomatik AI" value={loading ? '…' : fmtUsd(data?.automaticAiCost?.legacyUsd ?? 0)} hint="Telemetry — fake estimate yok" />
+            <Metric kind="estimate" label="Manuel editör AI" value={loading ? '…' : fmtUsd(data?.automaticAiCost?.manualEditorUsd ?? 0)} />
+            <Metric
+              kind="estimate"
+              label="Tahmini maliyet / yayınlanan haber"
+              value={loading ? '…' : data?.perPublished.available ? fmtUsd(data.perPublished.estimatedCostUsd ?? null) : '—'}
+              hint={!loading && !data?.perPublished.available ? 'Yeterli attribution verisi yok' : undefined}
+            />
+          </div>
+        </Panel>
+
+        <Panel kind="failure" title="Başarısız işlemler" note="Hata veren ve yeniden denenen AI çağrıları">
+          <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+            <Metric big kind={(data?.failures ?? 0) > 0 ? 'failure' : 'measured'} label="Hatalar" value={loading ? '…' : fmtInt(data?.failures)} />
+            <Metric big kind={(data?.retries ?? 0) > 0 ? 'failure' : 'measured'} label="Retry" value={loading ? '…' : fmtInt(data?.retries)} />
+          </div>
+          <p className="mt-3 text-[11.5px] leading-relaxed text-[rgb(var(--color-muted))]">
+            Ajan bazında hata ve yeniden deneme: aşağıdaki <a href="#tablo-ajanlar" className="font-semibold text-[rgb(var(--color-brand))] hover:underline">Ajanlar</a> ve{' '}
+            <a href="#tablo-retry" className="font-semibold text-[rgb(var(--color-brand))] hover:underline">Retry</a> tabloları.
+          </p>
+        </Panel>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Panel kind="measured" title="Sağlayıcı token kullanımı" className="lg:col-span-2">
+          <div className="grid grid-cols-2 gap-x-4 gap-y-3 md:grid-cols-4">
+            <Metric
+              kind={warningExceeded ? 'failure' : 'measured'}
+              label="DeepSeek token"
+              value={loading ? '…' : fmtInt(deepseekRow?.total)}
+              hint={
+                warningThreshold == null
+                  ? 'Bugünkü DeepSeek kullanımı (soft uyarı eşiği tanımlı değil)'
+                  : warningExceeded
+                    ? `Uyarı eşiği aşıldı (${fmtInt(warningThreshold)}) — üretim durmaz`
+                    : `Eşik: ${fmtInt(warningThreshold)} (üretim durmaz)`
+              }
+            />
+            <Metric label="Groq token" value={loading ? '…' : fmtInt(groqRow?.total)} hint="Classifier canary" />
+            <Metric label="Gemini token" value={loading ? '…' : fmtInt(data?.providers?.find((p) => p.provider === 'gemini')?.total)} />
+            <Metric label="OpenRouter token" value={loading ? '…' : fmtInt(data?.providers?.find((p) => p.provider === 'openrouter')?.total)} />
+          </div>
+        </Panel>
+        <Panel kind="measured" title="Yayınlanan haber başına">
+          <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+            <Metric
+              label="AI çağrı / haber"
+              value={loading ? '…' : data?.perPublished.available ? fmtNum(data.perPublished.calls, 2) : '—'}
+              hint={!loading && !data?.perPublished.available ? 'Yeterli attribution verisi yok' : undefined}
+            />
+            <Metric
+              label="Token / haber"
+              value={loading ? '…' : data?.perPublished.available ? fmtInt(data.perPublished.tokens) : '—'}
+              hint={!loading && !data?.perPublished.available ? 'Yeterli attribution verisi yok' : undefined}
+            />
+          </div>
+        </Panel>
       </div>
 
       {data?.tokenTelemetryBeganAt ? (
@@ -175,39 +200,40 @@ export default function AiUsagePage() {
         </p>
       )}
 
-      <Section title="Provider Tasarruf Özeti">
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+      <Section title="Provider Tasarruf Özeti" kind="estimate">
         <p className="mb-3 text-xs text-[rgb(var(--color-muted))]">
           Tahmini — provider faturası ile birebir aynı olduğu iddia edilmez
         </p>
         <ul className="space-y-2 text-sm">
           <li className="flex justify-between">
             <span>Cheap-provider başarılı istek</span>
-            <span className="tabular-nums">{loading ? '…' : fmtInt(data?.savings?.cheapSuccessRequests)}</span>
+            <V>{loading ? '…' : fmtInt(data?.savings?.cheapSuccessRequests)}</V>
           </li>
           <li className="flex justify-between">
             <span>Tahmini DeepSeek çağrısı kaçınıldı</span>
-            <span className="tabular-nums">{loading ? '…' : fmtInt(data?.savings?.estimatedDeepSeekCallsAvoided)}</span>
+            <V>{loading ? '…' : fmtInt(data?.savings?.estimatedDeepSeekCallsAvoided)}</V>
           </li>
           <li className="flex justify-between">
             <span>DeepSeek fallback çağrıları</span>
-            <span className="tabular-nums">{loading ? '…' : fmtInt(data?.savings?.deepseekFallbackRequests)}</span>
+            <V>{loading ? '…' : fmtInt(data?.savings?.deepseekFallbackRequests)}</V>
           </li>
           <li className="flex justify-between">
             <span>Cheap-provider başarı oranı</span>
-            <span className="tabular-nums">{loading ? '…' : fmtPct(data?.savings?.cheapSuccessRate)}</span>
+            <V>{loading ? '…' : fmtPct(data?.savings?.cheapSuccessRate)}</V>
           </li>
           <li className="flex justify-between">
             <span>Fallback oranı</span>
-            <span className="tabular-nums">{loading ? '…' : fmtPct(data?.savings?.fallbackRate)}</span>
+            <V>{loading ? '…' : fmtPct(data?.savings?.fallbackRate)}</V>
           </li>
           <li className="flex justify-between">
             <span>Tahmini tasarruf (DeepSeek fiyat env varsa)</span>
-            <span className="tabular-nums">{loading ? '…' : fmtUsd(data?.savings?.estimatedSavingsUsd)}</span>
+            <V>{loading ? '…' : fmtUsd(data?.savings?.estimatedSavingsUsd)}</V>
           </li>
         </ul>
       </Section>
 
-      <Section title="DeepSeek Maliyet Sürücüleri">
+      <Section title="DeepSeek Maliyet Sürücüleri" kind="measured">
         {(data?.deepseekDrivers.length ?? 0) === 0 ? (
           <Empty />
         ) : (
@@ -225,7 +251,7 @@ export default function AiUsagePage() {
         )}
       </Section>
 
-      <Section title="Potansiyel Tasarruf">
+      <Section title="Potansiyel Tasarruf" kind="estimate">
         <p className="mb-3 text-xs text-[rgb(var(--color-muted))]">
           Token azaltma senaryoları — fiyat env yoksa yalnızca token
         </p>
@@ -237,7 +263,7 @@ export default function AiUsagePage() {
               <li key={row.agent}>
                 <div className="flex justify-between">
                   <span className="font-medium">{row.agent}</span>
-                  <span className="tabular-nums">{fmtInt(row.currentTotal)}</span>
+                  <V>{fmtInt(row.currentTotal)}</V>
                 </div>
                 <p className="admin-meta tabular-nums">
                   −10% {fmtInt(row.p10)} · −25% {fmtInt(row.p25)} · −50% {fmtInt(row.p50)} · −75%{' '}
@@ -249,580 +275,7 @@ export default function AiUsagePage() {
         )}
       </Section>
 
-      <Section title="Tekrarlanan Stage1 girdileri">
-        <p className="mb-3 text-xs text-[rgb(var(--color-muted))]">
-          Aynı inputHash = aynı DeepSeek mesajları. Her tekrar kazaî çift işlem değildir.
-        </p>
-        <ul className="space-y-2 text-sm">
-          <li className="flex justify-between">
-            <span>Repeated Stage1 Inputs</span>
-            <span className="tabular-nums">
-              {loading
-                ? '…'
-                : `${fmtInt(data?.repeatedStage1Inputs?.groups)} grup / +${fmtInt(data?.repeatedStage1Inputs?.extraCalls)}`}
-            </span>
-          </li>
-          <li className="flex justify-between">
-            <span>unchanged quality retry</span>
-            <span className="tabular-nums">
-              {loading
-                ? '…'
-                : `${fmtInt(data?.repeatedStage1Inputs?.byClass?.unchanged_quality_retry?.groups)} grup / +${fmtInt(data?.repeatedStage1Inputs?.byClass?.unchanged_quality_retry?.extraCalls)}`}
-            </span>
-          </li>
-          <li className="flex justify-between">
-            <span>continuation repeat</span>
-            <span className="tabular-nums">
-              {loading
-                ? '…'
-                : `${fmtInt(data?.repeatedStage1Inputs?.byClass?.continuation_repeat?.groups)} grup / +${fmtInt(data?.repeatedStage1Inputs?.byClass?.continuation_repeat?.extraCalls)}`}
-            </span>
-          </li>
-          <li className="flex justify-between">
-            <span>provider retry</span>
-            <span className="tabular-nums">
-              {loading
-                ? '…'
-                : `${fmtInt(data?.repeatedStage1Inputs?.byClass?.provider_retry?.groups)} grup / +${fmtInt(data?.repeatedStage1Inputs?.byClass?.provider_retry?.extraCalls)}`}
-            </span>
-          </li>
-          <li className="flex justify-between">
-            <span>cross-queue duplicate</span>
-            <span className="tabular-nums">
-              {loading
-                ? '…'
-                : `${fmtInt(data?.repeatedStage1Inputs?.byClass?.cross_queue_duplicate?.groups)} grup / +${fmtInt(data?.repeatedStage1Inputs?.byClass?.cross_queue_duplicate?.extraCalls)}`}
-            </span>
-          </li>
-          <li className="flex justify-between">
-            <span>lease/reprocess</span>
-            <span className="tabular-nums">
-              {loading
-                ? '…'
-                : `${fmtInt(data?.repeatedStage1Inputs?.byClass?.lease_reprocess?.groups)} grup / +${fmtInt(data?.repeatedStage1Inputs?.byClass?.lease_reprocess?.extraCalls)}`}
-            </span>
-          </li>
-          <li className="flex justify-between">
-            <span>independent/manual regeneration</span>
-            <span className="tabular-nums">
-              {loading
-                ? '…'
-                : `${fmtInt(data?.repeatedStage1Inputs?.byClass?.independent_manual?.groups)} grup / +${fmtInt(data?.repeatedStage1Inputs?.byClass?.independent_manual?.extraCalls)}`}
-            </span>
-          </li>
-          <li className="flex justify-between">
-            <span>Stage3 + Classifier overlap</span>
-            <span className="tabular-nums">
-              {loading
-                ? '…'
-                : `both ${fmtInt(data?.stage3ClassifierOverlap.both)} · s3 ${fmtInt(data?.stage3ClassifierOverlap.stage3Only)} · clf ${fmtInt(data?.stage3ClassifierOverlap.classifierOnly)}`}
-            </span>
-          </li>
-          <li className="flex justify-between">
-            <span>Gemini failure rate</span>
-            <span className="tabular-nums">{loading ? '…' : fmtPct(data?.geminiFailureRate)}</span>
-          </li>
-          <li className="flex justify-between">
-            <span>Groq failure rate</span>
-            <span className="tabular-nums">{loading ? '…' : fmtPct(data?.groqFailureRate)}</span>
-          </li>
-        </ul>
-      </Section>
-
-      <Section title="Unchanged quality retry suppression">
-        <p className="mb-3 text-xs text-[rgb(var(--color-muted))]">
-          Aynı previousDraft + hints ile ikinci quality-retry DeepSeek çağrısı yapılmadı. Tahmini token — fatura değil.
-        </p>
-        <ul className="space-y-2 text-sm">
-          <li className="flex justify-between">
-            <span>Unchanged quality retries suppressed</span>
-            <span className="tabular-nums">
-              {loading ? '…' : fmtInt(data?.unchangedQualityRetrySuppression?.events)}
-            </span>
-          </li>
-          <li className="flex justify-between">
-            <span>Estimated Stage1 calls avoided</span>
-            <span className="tabular-nums">
-              {loading ? '…' : fmtInt(data?.unchangedQualityRetrySuppression?.estimatedCallsAvoided)}
-            </span>
-          </li>
-          <li className="flex justify-between">
-            <span>Estimated tokens avoided</span>
-            <span className="tabular-nums">
-              {loading
-                ? '…'
-                : `${fmtInt(data?.unchangedQualityRetrySuppression?.estimatedTokensAvoided)} (${fmtInt(data?.unchangedQualityRetrySuppression?.estimatedInputTokensAvoided)} in / ${fmtInt(data?.unchangedQualityRetrySuppression?.estimatedOutputTokensAvoided)} out)`}
-            </span>
-          </li>
-        </ul>
-      </Section>
-
-      <Section title="Stage3 reuse on quality retry">
-        <p className="mb-3 text-xs text-[rgb(var(--color-muted))]">
-          Quality-retry sonrası ilk başarılı Stage3 classification yeniden kullanıldı. DeepSeek isteği değil;
-          tahmini token — fatura değil.
-        </p>
-        <ul className="space-y-2 text-sm">
-          <li className="flex justify-between">
-            <span>Stage3 reused</span>
-            <span className="tabular-nums">
-              {loading ? '…' : fmtInt(data?.stage3QualityRetryReuse?.reused)}
-            </span>
-          </li>
-          <li className="flex justify-between">
-            <span>Avoided Stage3 calls</span>
-            <span className="tabular-nums">
-              {loading ? '…' : fmtInt(data?.stage3QualityRetryReuse?.avoidedStage3Calls)}
-            </span>
-          </li>
-          <li className="flex justify-between">
-            <span>Estimated avoided Stage3 tokens</span>
-            <span className="tabular-nums">
-              {loading ? '…' : fmtInt(data?.stage3QualityRetryReuse?.estimatedAvoidedStage3Tokens)}
-            </span>
-          </li>
-          <li className="flex justify-between">
-            <span>Stage3 calls/news</span>
-            <span className="tabular-nums">
-              {loading ? '…' : fmtNum(data?.stage3QualityRetryReuse?.stage3CallsPerNews, 2)}
-            </span>
-          </li>
-        </ul>
-      </Section>
-
-      <Section title="Stage3 Compact Canary">
-        <p className="mb-3 text-xs text-[rgb(var(--color-muted))]">
-          Control = mevcut Stage3 prompt. Compact = kısaltılmış input. Classifier referans olarak kalır; skip açılmaz.
-        </p>
-        <div className="grid gap-4 md:grid-cols-2">
-          <div>
-            <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-[rgb(var(--color-muted))]">
-              Control
-            </p>
-            <ul className="space-y-1 text-sm">
-              <li className="flex justify-between">
-                <span>İstek</span>
-                <span className="tabular-nums">{loading ? '…' : fmtInt(data?.stage3CompactCanary?.control.requests)}</span>
-              </li>
-              <li className="flex justify-between">
-                <span>Ort. input token</span>
-                <span className="tabular-nums">{loading ? '…' : fmtNum(data?.stage3CompactCanary?.control.avgInputTokens, 0)}</span>
-              </li>
-              <li className="flex justify-between">
-                <span>Ort. output token</span>
-                <span className="tabular-nums">{loading ? '…' : fmtNum(data?.stage3CompactCanary?.control.avgOutputTokens, 0)}</span>
-              </li>
-              <li className="flex justify-between">
-                <span>Ort. latency</span>
-                <span className="tabular-nums">
-                  {loading
-                    ? '…'
-                    : data?.stage3CompactCanary?.control.avgLatencyMs == null
-                      ? '—'
-                      : `${fmtNum(data.stage3CompactCanary.control.avgLatencyMs, 0)} ms`}
-                </span>
-              </li>
-              <li className="flex justify-between">
-                <span>Error rate</span>
-                <span className="tabular-nums">{loading ? '…' : fmtPct(data?.stage3CompactCanary?.control.errorRate)}</span>
-              </li>
-            </ul>
-          </div>
-          <div>
-            <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-[rgb(var(--color-muted))]">
-              Compact
-            </p>
-            <ul className="space-y-1 text-sm">
-              <li className="flex justify-between">
-                <span>İstek</span>
-                <span className="tabular-nums">{loading ? '…' : fmtInt(data?.stage3CompactCanary?.compact.requests)}</span>
-              </li>
-              <li className="flex justify-between">
-                <span>Ort. input token</span>
-                <span className="tabular-nums">{loading ? '…' : fmtNum(data?.stage3CompactCanary?.compact.avgInputTokens, 0)}</span>
-              </li>
-              <li className="flex justify-between">
-                <span>Ort. output token</span>
-                <span className="tabular-nums">{loading ? '…' : fmtNum(data?.stage3CompactCanary?.compact.avgOutputTokens, 0)}</span>
-              </li>
-              <li className="flex justify-between">
-                <span>Ort. latency</span>
-                <span className="tabular-nums">
-                  {loading
-                    ? '…'
-                    : data?.stage3CompactCanary?.compact.avgLatencyMs == null
-                      ? '—'
-                      : `${fmtNum(data.stage3CompactCanary.compact.avgLatencyMs, 0)} ms`}
-                </span>
-              </li>
-              <li className="flex justify-between">
-                <span>Error rate</span>
-                <span className="tabular-nums">{loading ? '…' : fmtPct(data?.stage3CompactCanary?.compact.errorRate)}</span>
-              </li>
-            </ul>
-          </div>
-        </div>
-        <p className="mt-4 mb-2 text-[11px] font-semibold uppercase tracking-wide text-[rgb(var(--color-muted))]">
-          Token saving
-        </p>
-        <ul className="space-y-1 text-sm">
-          <li className="flex justify-between">
-            <span>Control avg input</span>
-            <span className="tabular-nums">{loading ? '…' : fmtNum(data?.stage3CompactCanary?.tokenSaving.controlAvgInput, 0)}</span>
-          </li>
-          <li className="flex justify-between">
-            <span>Compact avg input</span>
-            <span className="tabular-nums">{loading ? '…' : fmtNum(data?.stage3CompactCanary?.tokenSaving.compactAvgInput, 0)}</span>
-          </li>
-          <li className="flex justify-between">
-            <span>Fark</span>
-            <span className="tabular-nums">{loading ? '…' : fmtNum(data?.stage3CompactCanary?.tokenSaving.difference, 0)}</span>
-          </li>
-          <li className="flex justify-between">
-            <span>Azalma</span>
-            <span className="tabular-nums">{loading ? '…' : fmtPct(data?.stage3CompactCanary?.tokenSaving.reductionPct)}</span>
-          </li>
-          <li className="flex justify-between">
-            <span>Control fallback istek</span>
-            <span className="tabular-nums">{loading ? '…' : fmtInt(data?.stage3CompactCanary?.controlFallback.requests)}</span>
-          </li>
-        </ul>
-        <p className="mt-4 mb-2 text-[11px] font-semibold uppercase tracking-wide text-[rgb(var(--color-muted))]">
-          Category quality
-        </p>
-        <ul className="space-y-1 text-sm">
-          <li className="flex justify-between">
-            <span>Compact comparable pairs</span>
-            <span className="tabular-nums">{loading ? '…' : fmtInt(data?.stage3CompactCanary?.compactQuality.comparablePairs)}</span>
-          </li>
-          <li className="flex justify-between">
-            <span>Compact Stage3 = classifier</span>
-            <span className="tabular-nums">{loading ? '…' : fmtInt(data?.stage3CompactCanary?.compactQuality.agree)}</span>
-          </li>
-          <li className="flex justify-between">
-            <span>Compact Stage3 ≠ classifier</span>
-            <span className="tabular-nums">{loading ? '…' : fmtInt(data?.stage3CompactCanary?.compactQuality.disagree)}</span>
-          </li>
-          <li className="flex justify-between">
-            <span>Compact agreement rate</span>
-            <span className="tabular-nums">{loading ? '…' : fmtPct(data?.stage3CompactCanary?.compactQuality.agreementRate)}</span>
-          </li>
-          <li className="flex justify-between">
-            <span>Control comparable pairs</span>
-            <span className="tabular-nums">{loading ? '…' : fmtInt(data?.stage3CompactCanary?.controlQuality.comparablePairs)}</span>
-          </li>
-          <li className="flex justify-between">
-            <span>Control agreement rate</span>
-            <span className="tabular-nums">{loading ? '…' : fmtPct(data?.stage3CompactCanary?.controlQuality.agreementRate)}</span>
-          </li>
-          <li className="flex justify-between">
-            <span>Generic category rate (control)</span>
-            <span className="tabular-nums">{loading ? '…' : fmtPct(data?.stage3CompactCanary?.controlQuality.genericRate)}</span>
-          </li>
-          <li className="flex justify-between">
-            <span>Generic category rate (compact)</span>
-            <span className="tabular-nums">{loading ? '…' : fmtPct(data?.stage3CompactCanary?.compactQuality.genericRate)}</span>
-          </li>
-        </ul>
-      </Section>
-
-      <Section title="Stage1 Cost Analysis">
-        <p className="mb-3 text-xs text-[rgb(var(--color-muted))]">
-          DeepSeek production writer. Shadow ucuz provider karşılaştırması — haber içeriğine bağlanmaz. Flag varsayılan kapalı.
-        </p>
-        <ul className="space-y-1 text-sm">
-          <li className="flex justify-between">
-            <span>Haber başına Stage1 çağrısı</span>
-            <span className="tabular-nums">{loading ? '…' : fmtNum(data?.stage1CostAnalysis?.callsPerNews, 2)}</span>
-          </li>
-          <li className="flex justify-between">
-            <span>Haber başına Stage1 token</span>
-            <span className="tabular-nums">{loading ? '…' : fmtNum(data?.stage1CostAnalysis?.tokensPerNews, 0)}</span>
-          </li>
-          <li className="flex justify-between">
-            <span>Haber başına input / output token</span>
-            <span className="tabular-nums">
-              {loading
-                ? '…'
-                : `${fmtNum(data?.stage1CostAnalysis?.inputTokensPerNews, 0)} / ${fmtNum(data?.stage1CostAnalysis?.outputTokensPerNews, 0)}`}
-            </span>
-          </li>
-          <li className="flex justify-between">
-            <span>Aynı haber için max Stage1</span>
-            <span className="tabular-nums">{loading ? '…' : fmtInt(data?.stage1CostAnalysis?.maxCallsPerNews)}</span>
-          </li>
-          <li className="flex justify-between">
-            <span>Stage1 istek / haber</span>
-            <span className="tabular-nums">
-              {loading
-                ? '…'
-                : `${fmtInt(data?.stage1CostAnalysis?.stage1Requests)} / ${fmtInt(data?.stage1CostAnalysis?.newsCount)}`}
-            </span>
-          </li>
-        </ul>
-        <p className="mt-4 mb-2 text-[11px] font-semibold uppercase tracking-wide text-[rgb(var(--color-muted))]">
-          Generation reason
-        </p>
-        <ul className="space-y-1 text-sm">
-          <li className="flex justify-between">
-            <span>initial</span>
-            <span className="tabular-nums">
-              {loading
-                ? '…'
-                : `${fmtInt(data?.stage1CostAnalysis?.reasonCounts.initial)} · ${fmtPct(data?.stage1CostAnalysis?.reasonRates.initial)}`}
-            </span>
-          </li>
-          <li className="flex justify-between">
-            <span>continuation</span>
-            <span className="tabular-nums">
-              {loading
-                ? '…'
-                : `${fmtInt(data?.stage1CostAnalysis?.reasonCounts.continuation)} · ${fmtPct(data?.stage1CostAnalysis?.reasonRates.continuation)}`}
-            </span>
-          </li>
-          <li className="flex justify-between">
-            <span>quality_retry</span>
-            <span className="tabular-nums">
-              {loading
-                ? '…'
-                : `${fmtInt(data?.stage1CostAnalysis?.reasonCounts.quality_retry)} · ${fmtPct(data?.stage1CostAnalysis?.reasonRates.quality_retry)}`}
-            </span>
-          </li>
-          <li className="flex justify-between">
-            <span>provider_retry</span>
-            <span className="tabular-nums">
-              {loading
-                ? '…'
-                : `${fmtInt(data?.stage1CostAnalysis?.reasonCounts.provider_retry)} · ${fmtPct(data?.stage1CostAnalysis?.reasonRates.provider_retry)}`}
-            </span>
-          </li>
-          <li className="flex justify-between">
-            <span>pipeline_retry</span>
-            <span className="tabular-nums">
-              {loading
-                ? '…'
-                : `${fmtInt(data?.stage1CostAnalysis?.reasonCounts.pipeline_retry)} · ${fmtPct(data?.stage1CostAnalysis?.reasonRates.pipeline_retry)}`}
-            </span>
-          </li>
-        </ul>
-        <p className="mt-4 mb-2 text-[11px] font-semibold uppercase tracking-wide text-[rgb(var(--color-muted))]">
-          Continuation trigger
-        </p>
-        <ul className="space-y-1 text-sm">
-          {(['body_too_short', 'incomplete_segment', 'title_incomplete', 'actual_truncation'] as const).map((key) => (
-            <li key={key} className="flex justify-between">
-              <span>{key}</span>
-              <span className="tabular-nums">
-                {loading ? '…' : fmtInt(data?.stage1CostAnalysis?.retryTriggers?.[key])}
-              </span>
-            </li>
-          ))}
-        </ul>
-        <p className="mt-4 mb-2 text-[11px] font-semibold uppercase tracking-wide text-[rgb(var(--color-muted))]">
-          Quality retry trigger
-        </p>
-        <ul className="space-y-1 text-sm">
-          {(['draft', 'publish_score_low', 'category_confidence_zero', 'body_short', 'incomplete_content'] as const).map(
-            (key) => (
-              <li key={key} className="flex justify-between">
-                <span>{key}</span>
-                <span className="tabular-nums">
-                  {loading ? '…' : fmtInt(data?.stage1CostAnalysis?.retryTriggers?.[key])}
-                </span>
-              </li>
-            )
-          )}
-        </ul>
-        <p className="mt-4 mb-2 text-[11px] font-semibold uppercase tracking-wide text-[rgb(var(--color-muted))]">
-          Duplicate / retry token
-        </p>
-        <ul className="space-y-1 text-sm">
-          <li className="flex justify-between">
-            <span>Aynı inputHash extra çağrı (ham gruplama)</span>
-            <span className="tabular-nums">
-              {loading
-                ? '…'
-                : `${fmtInt(data?.stage1CostAnalysis?.duplicate.groups)} grup / +${fmtInt(data?.stage1CostAnalysis?.duplicate.extraCalls)} · ${fmtInt(data?.stage1CostAnalysis?.duplicate.extraTokens)} token`}
-            </span>
-          </li>
-          <li className="flex justify-between">
-            <span>Continuation extra token</span>
-            <span className="tabular-nums">{loading ? '…' : fmtInt(data?.stage1CostAnalysis?.extraContinuationTokens)}</span>
-          </li>
-          <li className="flex justify-between">
-            <span>Quality retry extra Stage1 token</span>
-            <span className="tabular-nums">
-              {loading ? '…' : fmtInt(data?.stage1CostAnalysis?.extraQualityRetryStage1Tokens)}
-            </span>
-          </li>
-          <li className="flex justify-between">
-            <span>Retry kaynaklı token payı</span>
-            <span className="tabular-nums">{loading ? '…' : fmtPct(data?.stage1CostAnalysis?.retryTokenShare)}</span>
-          </li>
-          <li className="flex justify-between">
-            <span>Quality retry extra Stage3 / Fact / Chief</span>
-            <span className="tabular-nums">
-              {loading
-                ? '…'
-                : `${fmtInt(data?.stage1CostAnalysis?.qualityRetryDownstream.extraStage3Calls)} / ${fmtInt(data?.stage1CostAnalysis?.qualityRetryDownstream.extraFactCheckerCalls)} / ${fmtInt(data?.stage1CostAnalysis?.qualityRetryDownstream.extraChiefEditorCalls)}`}
-            </span>
-          </li>
-          <li className="flex justify-between">
-            <span>Prompt source share</span>
-            <span className="tabular-nums">{loading ? '…' : fmtPct(data?.stage1CostAnalysis?.promptParts.sourceShare)}</span>
-          </li>
-          <li className="flex justify-between">
-            <span>Prompt instruction share</span>
-            <span className="tabular-nums">{loading ? '…' : fmtPct(data?.stage1CostAnalysis?.promptParts.instructionShare)}</span>
-          </li>
-          <li className="flex justify-between">
-            <span>Ort. system / source / instruction token</span>
-            <span className="tabular-nums">
-              {loading
-                ? '…'
-                : `${fmtNum(data?.stage1CostAnalysis?.promptParts.avgSystemTokens, 0)} / ${fmtNum(data?.stage1CostAnalysis?.promptParts.avgSourceTokens, 0)} / ${fmtNum(data?.stage1CostAnalysis?.promptParts.avgInstructionTokens, 0)}`}
-            </span>
-          </li>
-        </ul>
-        <p className="mt-4 mb-2 text-[11px] font-semibold uppercase tracking-wide text-[rgb(var(--color-muted))]">
-          DeepSeek vs shadow
-        </p>
-        <ul className="space-y-1 text-sm">
-          <li className="flex justify-between">
-            <span>Shadow istek / success</span>
-            <span className="tabular-nums">
-              {loading
-                ? '…'
-                : `${fmtInt(data?.stage1CostAnalysis?.shadow.requests)} · ${fmtPct(data?.stage1CostAnalysis?.shadow.successRate)}`}
-            </span>
-          </li>
-          <li className="flex justify-between">
-            <span>Prod vs shadow avg input</span>
-            <span className="tabular-nums">
-              {loading
-                ? '…'
-                : `${fmtNum(data?.stage1CostAnalysis?.productionVsShadow.productionAvgInput, 0)} / ${fmtNum(data?.stage1CostAnalysis?.productionVsShadow.shadowAvgInput, 0)}`}
-            </span>
-          </li>
-          <li className="flex justify-between">
-            <span>Prod vs shadow avg latency</span>
-            <span className="tabular-nums">
-              {loading
-                ? '…'
-                : `${fmtNum(data?.stage1CostAnalysis?.productionVsShadow.productionAvgLatencyMs, 0)} / ${fmtNum(data?.stage1CostAnalysis?.productionVsShadow.shadowAvgLatencyMs, 0)} ms`}
-            </span>
-          </li>
-        </ul>
-        <p className="mt-4 mb-2 text-[11px] font-semibold uppercase tracking-wide text-[rgb(var(--color-muted))]">
-          Projected savings (retry + cheaper input)
-        </p>
-        <ul className="space-y-1 text-sm">
-          {(['p10', 'p25', 'p50', 'p100'] as const).map((key) => (
-            <li key={key} className="flex justify-between">
-              <span>{key === 'p100' ? '100%' : key.slice(1) + '%'}</span>
-              <span className="tabular-nums">
-                {loading
-                  ? '…'
-                  : `${fmtInt(data?.stage1CostAnalysis?.projectedSavings[key].tokens)} token · ${fmtUsd(data?.stage1CostAnalysis?.projectedSavings[key].usd)}`}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </Section>
-
-      <Section title="Stage1 Retry Optimization Canary">
-        <p className="mb-3 text-xs text-[rgb(var(--color-muted))]">
-          Deterministik %10 cohort. Flag varsayılan kapalı. Optimized: kısa gövde tek başına continuation/quality retry değil; logical Stage1 cap=2. Prompt/metin kaydedilmez.
-        </p>
-        {!data?.stage1RetryOptimizationCanary?.enabled && !loading ? (
-          <p className="text-sm text-[rgb(var(--color-muted))]">Canary kapalı veya bu aralıkta cohort verisi yok.</p>
-        ) : (
-          <>
-            <ul className="mb-4 space-y-1 text-sm">
-              <li className="flex justify-between">
-                <span>Çağrı / haber düşüş</span>
-                <span className="tabular-nums">{loading ? '…' : fmtPct(data?.stage1RetryOptimizationCanary?.callDropPct)}</span>
-              </li>
-              <li className="flex justify-between">
-                <span>Token / haber düşüş</span>
-                <span className="tabular-nums">{loading ? '…' : fmtPct(data?.stage1RetryOptimizationCanary?.tokenDropPct)}</span>
-              </li>
-              <li className="flex justify-between">
-                <span>Tahmini token tasarrufu</span>
-                <span className="tabular-nums">{loading ? '…' : fmtInt(data?.stage1RetryOptimizationCanary?.estimatedTokensSaved)}</span>
-              </li>
-            </ul>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              {(['control', 'optimized'] as const).map((cohort) => {
-                const row = data?.stage1RetryOptimizationCanary?.[cohort]
-                return (
-                  <div key={cohort}>
-                    <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-[rgb(var(--color-muted))]">
-                      {cohort === 'control' ? 'Control' : 'Optimized'}
-                    </p>
-                    <ul className="space-y-1 text-sm">
-                      <li className="flex justify-between">
-                        <span>Haber</span>
-                        <span className="tabular-nums">{loading ? '…' : fmtInt(row?.newsCount)}</span>
-                      </li>
-                      <li className="flex justify-between">
-                        <span>Stage1 çağrı / haber</span>
-                        <span className="tabular-nums">{loading ? '…' : fmtNum(row?.callsPerNews, 2)}</span>
-                      </li>
-                      <li className="flex justify-between">
-                        <span>Stage1 token / haber</span>
-                        <span className="tabular-nums">{loading ? '…' : fmtNum(row?.tokensPerNews, 0)}</span>
-                      </li>
-                      <li className="flex justify-between">
-                        <span>Ort. kelime</span>
-                        <span className="tabular-nums">{loading ? '…' : fmtNum(row?.avgWordCount, 0)}</span>
-                      </li>
-                      <li className="flex justify-between">
-                        <span>Continuation rate</span>
-                        <span className="tabular-nums">{loading ? '…' : fmtPct(row?.continuationRate)}</span>
-                      </li>
-                      <li className="flex justify-between">
-                        <span>Quality retry rate</span>
-                        <span className="tabular-nums">{loading ? '…' : fmtPct(row?.qualityRetryRate)}</span>
-                      </li>
-                      <li className="flex justify-between">
-                        <span>Max Stage1 / haber</span>
-                        <span className="tabular-nums">{loading ? '…' : fmtInt(row?.maxCallsPerNews)}</span>
-                      </li>
-                      <li className="flex justify-between">
-                        <span>Draft / publish</span>
-                        <span className="tabular-nums">
-                          {loading ? '…' : `${fmtPct(row?.draftRate)} / ${fmtPct(row?.publishRate)}`}
-                        </span>
-                      </li>
-                      <li className="flex justify-between">
-                        <span>publishScore</span>
-                        <span className="tabular-nums">{loading ? '…' : fmtNum(row?.avgPublishScore, 1)}</span>
-                      </li>
-                      <li className="flex justify-between">
-                        <span>Kategori güveni</span>
-                        <span className="tabular-nums">{loading ? '…' : fmtNum(row?.avgCategoryConfidence, 1)}</span>
-                      </li>
-                      <li className="flex justify-between">
-                        <span>Incomplete / truncation</span>
-                        <span className="tabular-nums">
-                          {loading ? '…' : `${fmtPct(row?.incompleteContentRate)} / ${fmtPct(row?.actualTruncationRate)}`}
-                        </span>
-                      </li>
-                      <li className="flex justify-between">
-                        <span>Stage3 çağrı / haber</span>
-                        <span className="tabular-nums">{loading ? '…' : fmtNum(row?.stage3CallsPerNews, 2)}</span>
-                      </li>
-                    </ul>
-                  </div>
-                )
-              })}
-            </div>
-          </>
-        )}
-      </Section>
-
-      <Section title="En Fazla Token Kullanan Ajanlar">
+      <Section title="En Fazla Token Kullanan Ajanlar" kind="measured">
         {(data?.topTokenAgents.length ?? 0) === 0 ? (
           <Empty />
         ) : (
@@ -839,7 +292,7 @@ export default function AiUsagePage() {
         )}
       </Section>
 
-      <Section title="En Pahalı Operasyonlar">
+      <Section title="En Pahalı Operasyonlar" kind="estimate">
         {(data?.topCostOperations.length ?? 0) === 0 ? (
           <Empty />
         ) : (
@@ -856,7 +309,11 @@ export default function AiUsagePage() {
         )}
       </Section>
 
+      </div>
+
       <Table
+        id="tablo-ajanlar"
+        kind="measured"
         title="Ajanlar"
         headers={['Agent', 'Requests', 'Input', 'Output', 'Total', 'Retry', 'Error', 'Est. Cost']}
         rows={(data?.agents ?? []).map((r) => [
@@ -872,6 +329,7 @@ export default function AiUsagePage() {
       />
 
       <Table
+        kind="measured"
         title="Sağlayıcılar"
         headers={['Provider', 'Requests', 'Input', 'Output', 'Total', 'Error']}
         rows={(data?.providers ?? []).map((r) => [
@@ -913,6 +371,8 @@ export default function AiUsagePage() {
       />
 
       <Table
+        id="tablo-retry"
+        kind="failure"
         title="Retry"
         headers={['Agent', 'First Attempts', 'Retries', 'Retry Rate']}
         rows={(data?.retriesByAgent ?? []).map((r) => [
@@ -924,46 +384,782 @@ export default function AiUsagePage() {
       />
 
       <Table
+        kind="estimate"
         title="Günlük trend (Europe/Istanbul)"
         headers={['Tarih', 'İstek', 'Token', 'Tahmini maliyet']}
         rows={(data?.daily ?? []).map((r) => [r.date, fmtInt(r.requests), fmtInt(r.tokens), fmtUsd(r.estimatedCostUsd)])}
       />
+
+      <details className="group rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]">
+        <summary className="flex cursor-pointer select-none items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-[rgb(var(--color-text))]">
+          <span>Teknik analiz — Stage1 / Stage3, canary, tekrarlanan girdiler</span>
+          <span className="shrink-0 text-xs font-medium text-[rgb(var(--color-muted))] group-open:hidden">Göster</span>
+          <span className="hidden shrink-0 text-xs font-medium text-[rgb(var(--color-muted))] group-open:inline">Gizle</span>
+        </summary>
+        <div className="space-y-4 border-t border-[rgb(var(--color-border))] p-4">
+      <Section title="Tekrarlanan Stage1 girdileri">
+        <p className="mb-3 text-xs text-[rgb(var(--color-muted))]">
+          Aynı inputHash = aynı DeepSeek mesajları. Her tekrar kazaî çift işlem değildir.
+        </p>
+        <ul className="space-y-2 text-sm">
+          <li className="flex justify-between">
+            <span>Repeated Stage1 Inputs</span>
+            <V>
+              {loading
+                ? '…'
+                : `${fmtInt(data?.repeatedStage1Inputs?.groups)} grup / +${fmtInt(data?.repeatedStage1Inputs?.extraCalls)}`}
+            </V>
+          </li>
+          <li className="flex justify-between">
+            <span>unchanged quality retry</span>
+            <V>
+              {loading
+                ? '…'
+                : `${fmtInt(data?.repeatedStage1Inputs?.byClass?.unchanged_quality_retry?.groups)} grup / +${fmtInt(data?.repeatedStage1Inputs?.byClass?.unchanged_quality_retry?.extraCalls)}`}
+            </V>
+          </li>
+          <li className="flex justify-between">
+            <span>continuation repeat</span>
+            <V>
+              {loading
+                ? '…'
+                : `${fmtInt(data?.repeatedStage1Inputs?.byClass?.continuation_repeat?.groups)} grup / +${fmtInt(data?.repeatedStage1Inputs?.byClass?.continuation_repeat?.extraCalls)}`}
+            </V>
+          </li>
+          <li className="flex justify-between">
+            <span>provider retry</span>
+            <V>
+              {loading
+                ? '…'
+                : `${fmtInt(data?.repeatedStage1Inputs?.byClass?.provider_retry?.groups)} grup / +${fmtInt(data?.repeatedStage1Inputs?.byClass?.provider_retry?.extraCalls)}`}
+            </V>
+          </li>
+          <li className="flex justify-between">
+            <span>cross-queue duplicate</span>
+            <V>
+              {loading
+                ? '…'
+                : `${fmtInt(data?.repeatedStage1Inputs?.byClass?.cross_queue_duplicate?.groups)} grup / +${fmtInt(data?.repeatedStage1Inputs?.byClass?.cross_queue_duplicate?.extraCalls)}`}
+            </V>
+          </li>
+          <li className="flex justify-between">
+            <span>lease/reprocess</span>
+            <V>
+              {loading
+                ? '…'
+                : `${fmtInt(data?.repeatedStage1Inputs?.byClass?.lease_reprocess?.groups)} grup / +${fmtInt(data?.repeatedStage1Inputs?.byClass?.lease_reprocess?.extraCalls)}`}
+            </V>
+          </li>
+          <li className="flex justify-between">
+            <span>independent/manual regeneration</span>
+            <V>
+              {loading
+                ? '…'
+                : `${fmtInt(data?.repeatedStage1Inputs?.byClass?.independent_manual?.groups)} grup / +${fmtInt(data?.repeatedStage1Inputs?.byClass?.independent_manual?.extraCalls)}`}
+            </V>
+          </li>
+          <li className="flex justify-between">
+            <span>Stage3 + Classifier overlap</span>
+            <V>
+              {loading
+                ? '…'
+                : `both ${fmtInt(data?.stage3ClassifierOverlap.both)} · s3 ${fmtInt(data?.stage3ClassifierOverlap.stage3Only)} · clf ${fmtInt(data?.stage3ClassifierOverlap.classifierOnly)}`}
+            </V>
+          </li>
+          <li className="flex justify-between">
+            <span>Gemini failure rate</span>
+            <V>{loading ? '…' : fmtPct(data?.geminiFailureRate)}</V>
+          </li>
+          <li className="flex justify-between">
+            <span>Groq failure rate</span>
+            <V>{loading ? '…' : fmtPct(data?.groqFailureRate)}</V>
+          </li>
+        </ul>
+      </Section>
+
+      <Section title="Unchanged quality retry suppression">
+        <p className="mb-3 text-xs text-[rgb(var(--color-muted))]">
+          Aynı previousDraft + hints ile ikinci quality-retry DeepSeek çağrısı yapılmadı. Tahmini token — fatura değil.
+        </p>
+        <ul className="space-y-2 text-sm">
+          <li className="flex justify-between">
+            <span>Unchanged quality retries suppressed</span>
+            <V>
+              {loading ? '…' : fmtInt(data?.unchangedQualityRetrySuppression?.events)}
+            </V>
+          </li>
+          <li className="flex justify-between">
+            <span>Estimated Stage1 calls avoided</span>
+            <V>
+              {loading ? '…' : fmtInt(data?.unchangedQualityRetrySuppression?.estimatedCallsAvoided)}
+            </V>
+          </li>
+          <li className="flex justify-between">
+            <span>Estimated tokens avoided</span>
+            <V>
+              {loading
+                ? '…'
+                : `${fmtInt(data?.unchangedQualityRetrySuppression?.estimatedTokensAvoided)} (${fmtInt(data?.unchangedQualityRetrySuppression?.estimatedInputTokensAvoided)} in / ${fmtInt(data?.unchangedQualityRetrySuppression?.estimatedOutputTokensAvoided)} out)`}
+            </V>
+          </li>
+        </ul>
+      </Section>
+
+      <Section title="Stage3 reuse on quality retry">
+        <p className="mb-3 text-xs text-[rgb(var(--color-muted))]">
+          Quality-retry sonrası ilk başarılı Stage3 classification yeniden kullanıldı. DeepSeek isteği değil;
+          tahmini token — fatura değil.
+        </p>
+        <ul className="space-y-2 text-sm">
+          <li className="flex justify-between">
+            <span>Stage3 reused</span>
+            <V>
+              {loading ? '…' : fmtInt(data?.stage3QualityRetryReuse?.reused)}
+            </V>
+          </li>
+          <li className="flex justify-between">
+            <span>Avoided Stage3 calls</span>
+            <V>
+              {loading ? '…' : fmtInt(data?.stage3QualityRetryReuse?.avoidedStage3Calls)}
+            </V>
+          </li>
+          <li className="flex justify-between">
+            <span>Estimated avoided Stage3 tokens</span>
+            <V>
+              {loading ? '…' : fmtInt(data?.stage3QualityRetryReuse?.estimatedAvoidedStage3Tokens)}
+            </V>
+          </li>
+          <li className="flex justify-between">
+            <span>Stage3 calls/news</span>
+            <V>
+              {loading ? '…' : fmtNum(data?.stage3QualityRetryReuse?.stage3CallsPerNews, 2)}
+            </V>
+          </li>
+        </ul>
+      </Section>
+
+      <Section title="Stage3 Compact Canary">
+        <p className="mb-3 text-xs text-[rgb(var(--color-muted))]">
+          Control = mevcut Stage3 prompt. Compact = kısaltılmış input. Classifier referans olarak kalır; skip açılmaz.
+        </p>
+        <div className="grid gap-4 md:grid-cols-2">
+          <div>
+            <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-[rgb(var(--color-muted))]">
+              Control
+            </p>
+            <ul className="space-y-1 text-sm">
+              <li className="flex justify-between">
+                <span>İstek</span>
+                <V>{loading ? '…' : fmtInt(data?.stage3CompactCanary?.control.requests)}</V>
+              </li>
+              <li className="flex justify-between">
+                <span>Ort. input token</span>
+                <V>{loading ? '…' : fmtNum(data?.stage3CompactCanary?.control.avgInputTokens, 0)}</V>
+              </li>
+              <li className="flex justify-between">
+                <span>Ort. output token</span>
+                <V>{loading ? '…' : fmtNum(data?.stage3CompactCanary?.control.avgOutputTokens, 0)}</V>
+              </li>
+              <li className="flex justify-between">
+                <span>Ort. latency</span>
+                <V>
+                  {loading
+                    ? '…'
+                    : data?.stage3CompactCanary?.control.avgLatencyMs == null
+                      ? '—'
+                      : `${fmtNum(data.stage3CompactCanary.control.avgLatencyMs, 0)} ms`}
+                </V>
+              </li>
+              <li className="flex justify-between">
+                <span>Error rate</span>
+                <V>{loading ? '…' : fmtPct(data?.stage3CompactCanary?.control.errorRate)}</V>
+              </li>
+            </ul>
+          </div>
+          <div>
+            <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-[rgb(var(--color-muted))]">
+              Compact
+            </p>
+            <ul className="space-y-1 text-sm">
+              <li className="flex justify-between">
+                <span>İstek</span>
+                <V>{loading ? '…' : fmtInt(data?.stage3CompactCanary?.compact.requests)}</V>
+              </li>
+              <li className="flex justify-between">
+                <span>Ort. input token</span>
+                <V>{loading ? '…' : fmtNum(data?.stage3CompactCanary?.compact.avgInputTokens, 0)}</V>
+              </li>
+              <li className="flex justify-between">
+                <span>Ort. output token</span>
+                <V>{loading ? '…' : fmtNum(data?.stage3CompactCanary?.compact.avgOutputTokens, 0)}</V>
+              </li>
+              <li className="flex justify-between">
+                <span>Ort. latency</span>
+                <V>
+                  {loading
+                    ? '…'
+                    : data?.stage3CompactCanary?.compact.avgLatencyMs == null
+                      ? '—'
+                      : `${fmtNum(data.stage3CompactCanary.compact.avgLatencyMs, 0)} ms`}
+                </V>
+              </li>
+              <li className="flex justify-between">
+                <span>Error rate</span>
+                <V>{loading ? '…' : fmtPct(data?.stage3CompactCanary?.compact.errorRate)}</V>
+              </li>
+            </ul>
+          </div>
+        </div>
+        <p className="mt-4 mb-2 text-[11px] font-semibold uppercase tracking-wide text-[rgb(var(--color-muted))]">
+          Token saving
+        </p>
+        <ul className="space-y-1 text-sm">
+          <li className="flex justify-between">
+            <span>Control avg input</span>
+            <V>{loading ? '…' : fmtNum(data?.stage3CompactCanary?.tokenSaving.controlAvgInput, 0)}</V>
+          </li>
+          <li className="flex justify-between">
+            <span>Compact avg input</span>
+            <V>{loading ? '…' : fmtNum(data?.stage3CompactCanary?.tokenSaving.compactAvgInput, 0)}</V>
+          </li>
+          <li className="flex justify-between">
+            <span>Fark</span>
+            <V>{loading ? '…' : fmtNum(data?.stage3CompactCanary?.tokenSaving.difference, 0)}</V>
+          </li>
+          <li className="flex justify-between">
+            <span>Azalma</span>
+            <V>{loading ? '…' : fmtPct(data?.stage3CompactCanary?.tokenSaving.reductionPct)}</V>
+          </li>
+          <li className="flex justify-between">
+            <span>Control fallback istek</span>
+            <V>{loading ? '…' : fmtInt(data?.stage3CompactCanary?.controlFallback.requests)}</V>
+          </li>
+        </ul>
+        <p className="mt-4 mb-2 text-[11px] font-semibold uppercase tracking-wide text-[rgb(var(--color-muted))]">
+          Category quality
+        </p>
+        <ul className="space-y-1 text-sm">
+          <li className="flex justify-between">
+            <span>Compact comparable pairs</span>
+            <V>{loading ? '…' : fmtInt(data?.stage3CompactCanary?.compactQuality.comparablePairs)}</V>
+          </li>
+          <li className="flex justify-between">
+            <span>Compact Stage3 = classifier</span>
+            <V>{loading ? '…' : fmtInt(data?.stage3CompactCanary?.compactQuality.agree)}</V>
+          </li>
+          <li className="flex justify-between">
+            <span>Compact Stage3 ≠ classifier</span>
+            <V>{loading ? '…' : fmtInt(data?.stage3CompactCanary?.compactQuality.disagree)}</V>
+          </li>
+          <li className="flex justify-between">
+            <span>Compact agreement rate</span>
+            <V>{loading ? '…' : fmtPct(data?.stage3CompactCanary?.compactQuality.agreementRate)}</V>
+          </li>
+          <li className="flex justify-between">
+            <span>Control comparable pairs</span>
+            <V>{loading ? '…' : fmtInt(data?.stage3CompactCanary?.controlQuality.comparablePairs)}</V>
+          </li>
+          <li className="flex justify-between">
+            <span>Control agreement rate</span>
+            <V>{loading ? '…' : fmtPct(data?.stage3CompactCanary?.controlQuality.agreementRate)}</V>
+          </li>
+          <li className="flex justify-between">
+            <span>Generic category rate (control)</span>
+            <V>{loading ? '…' : fmtPct(data?.stage3CompactCanary?.controlQuality.genericRate)}</V>
+          </li>
+          <li className="flex justify-between">
+            <span>Generic category rate (compact)</span>
+            <V>{loading ? '…' : fmtPct(data?.stage3CompactCanary?.compactQuality.genericRate)}</V>
+          </li>
+        </ul>
+      </Section>
+
+      <Section title="Stage1 Cost Analysis">
+        <p className="mb-3 text-xs text-[rgb(var(--color-muted))]">
+          DeepSeek production writer. Shadow ucuz provider karşılaştırması — haber içeriğine bağlanmaz. Flag varsayılan kapalı.
+        </p>
+        <ul className="space-y-1 text-sm">
+          <li className="flex justify-between">
+            <span>Haber başına Stage1 çağrısı</span>
+            <V>{loading ? '…' : fmtNum(data?.stage1CostAnalysis?.callsPerNews, 2)}</V>
+          </li>
+          <li className="flex justify-between">
+            <span>Haber başına Stage1 token</span>
+            <V>{loading ? '…' : fmtNum(data?.stage1CostAnalysis?.tokensPerNews, 0)}</V>
+          </li>
+          <li className="flex justify-between">
+            <span>Haber başına input / output token</span>
+            <V>
+              {loading
+                ? '…'
+                : `${fmtNum(data?.stage1CostAnalysis?.inputTokensPerNews, 0)} / ${fmtNum(data?.stage1CostAnalysis?.outputTokensPerNews, 0)}`}
+            </V>
+          </li>
+          <li className="flex justify-between">
+            <span>Aynı haber için max Stage1</span>
+            <V>{loading ? '…' : fmtInt(data?.stage1CostAnalysis?.maxCallsPerNews)}</V>
+          </li>
+          <li className="flex justify-between">
+            <span>Stage1 istek / haber</span>
+            <V>
+              {loading
+                ? '…'
+                : `${fmtInt(data?.stage1CostAnalysis?.stage1Requests)} / ${fmtInt(data?.stage1CostAnalysis?.newsCount)}`}
+            </V>
+          </li>
+        </ul>
+        <p className="mt-4 mb-2 text-[11px] font-semibold uppercase tracking-wide text-[rgb(var(--color-muted))]">
+          Generation reason
+        </p>
+        <ul className="space-y-1 text-sm">
+          <li className="flex justify-between">
+            <span>initial</span>
+            <V>
+              {loading
+                ? '…'
+                : `${fmtInt(data?.stage1CostAnalysis?.reasonCounts.initial)} · ${fmtPct(data?.stage1CostAnalysis?.reasonRates.initial)}`}
+            </V>
+          </li>
+          <li className="flex justify-between">
+            <span>continuation</span>
+            <V>
+              {loading
+                ? '…'
+                : `${fmtInt(data?.stage1CostAnalysis?.reasonCounts.continuation)} · ${fmtPct(data?.stage1CostAnalysis?.reasonRates.continuation)}`}
+            </V>
+          </li>
+          <li className="flex justify-between">
+            <span>quality_retry</span>
+            <V>
+              {loading
+                ? '…'
+                : `${fmtInt(data?.stage1CostAnalysis?.reasonCounts.quality_retry)} · ${fmtPct(data?.stage1CostAnalysis?.reasonRates.quality_retry)}`}
+            </V>
+          </li>
+          <li className="flex justify-between">
+            <span>provider_retry</span>
+            <V>
+              {loading
+                ? '…'
+                : `${fmtInt(data?.stage1CostAnalysis?.reasonCounts.provider_retry)} · ${fmtPct(data?.stage1CostAnalysis?.reasonRates.provider_retry)}`}
+            </V>
+          </li>
+          <li className="flex justify-between">
+            <span>pipeline_retry</span>
+            <V>
+              {loading
+                ? '…'
+                : `${fmtInt(data?.stage1CostAnalysis?.reasonCounts.pipeline_retry)} · ${fmtPct(data?.stage1CostAnalysis?.reasonRates.pipeline_retry)}`}
+            </V>
+          </li>
+        </ul>
+        <p className="mt-4 mb-2 text-[11px] font-semibold uppercase tracking-wide text-[rgb(var(--color-muted))]">
+          Continuation trigger
+        </p>
+        <ul className="space-y-1 text-sm">
+          {(['body_too_short', 'incomplete_segment', 'title_incomplete', 'actual_truncation'] as const).map((key) => (
+            <li key={key} className="flex justify-between">
+              <span>{key}</span>
+              <V>
+                {loading ? '…' : fmtInt(data?.stage1CostAnalysis?.retryTriggers?.[key])}
+              </V>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-4 mb-2 text-[11px] font-semibold uppercase tracking-wide text-[rgb(var(--color-muted))]">
+          Quality retry trigger
+        </p>
+        <ul className="space-y-1 text-sm">
+          {(['draft', 'publish_score_low', 'category_confidence_zero', 'body_short', 'incomplete_content'] as const).map(
+            (key) => (
+              <li key={key} className="flex justify-between">
+                <span>{key}</span>
+                <V>
+                  {loading ? '…' : fmtInt(data?.stage1CostAnalysis?.retryTriggers?.[key])}
+                </V>
+              </li>
+            )
+          )}
+        </ul>
+        <p className="mt-4 mb-2 text-[11px] font-semibold uppercase tracking-wide text-[rgb(var(--color-muted))]">
+          Duplicate / retry token
+        </p>
+        <ul className="space-y-1 text-sm">
+          <li className="flex justify-between">
+            <span>Aynı inputHash extra çağrı (ham gruplama)</span>
+            <V>
+              {loading
+                ? '…'
+                : `${fmtInt(data?.stage1CostAnalysis?.duplicate.groups)} grup / +${fmtInt(data?.stage1CostAnalysis?.duplicate.extraCalls)} · ${fmtInt(data?.stage1CostAnalysis?.duplicate.extraTokens)} token`}
+            </V>
+          </li>
+          <li className="flex justify-between">
+            <span>Continuation extra token</span>
+            <V>{loading ? '…' : fmtInt(data?.stage1CostAnalysis?.extraContinuationTokens)}</V>
+          </li>
+          <li className="flex justify-between">
+            <span>Quality retry extra Stage1 token</span>
+            <V>
+              {loading ? '…' : fmtInt(data?.stage1CostAnalysis?.extraQualityRetryStage1Tokens)}
+            </V>
+          </li>
+          <li className="flex justify-between">
+            <span>Retry kaynaklı token payı</span>
+            <V>{loading ? '…' : fmtPct(data?.stage1CostAnalysis?.retryTokenShare)}</V>
+          </li>
+          <li className="flex justify-between">
+            <span>Quality retry extra Stage3 / Fact / Chief</span>
+            <V>
+              {loading
+                ? '…'
+                : `${fmtInt(data?.stage1CostAnalysis?.qualityRetryDownstream.extraStage3Calls)} / ${fmtInt(data?.stage1CostAnalysis?.qualityRetryDownstream.extraFactCheckerCalls)} / ${fmtInt(data?.stage1CostAnalysis?.qualityRetryDownstream.extraChiefEditorCalls)}`}
+            </V>
+          </li>
+          <li className="flex justify-between">
+            <span>Prompt source share</span>
+            <V>{loading ? '…' : fmtPct(data?.stage1CostAnalysis?.promptParts.sourceShare)}</V>
+          </li>
+          <li className="flex justify-between">
+            <span>Prompt instruction share</span>
+            <V>{loading ? '…' : fmtPct(data?.stage1CostAnalysis?.promptParts.instructionShare)}</V>
+          </li>
+          <li className="flex justify-between">
+            <span>Ort. system / source / instruction token</span>
+            <V>
+              {loading
+                ? '…'
+                : `${fmtNum(data?.stage1CostAnalysis?.promptParts.avgSystemTokens, 0)} / ${fmtNum(data?.stage1CostAnalysis?.promptParts.avgSourceTokens, 0)} / ${fmtNum(data?.stage1CostAnalysis?.promptParts.avgInstructionTokens, 0)}`}
+            </V>
+          </li>
+        </ul>
+        <p className="mt-4 mb-2 text-[11px] font-semibold uppercase tracking-wide text-[rgb(var(--color-muted))]">
+          DeepSeek vs shadow
+        </p>
+        <ul className="space-y-1 text-sm">
+          <li className="flex justify-between">
+            <span>Shadow istek / success</span>
+            <V>
+              {loading
+                ? '…'
+                : `${fmtInt(data?.stage1CostAnalysis?.shadow.requests)} · ${fmtPct(data?.stage1CostAnalysis?.shadow.successRate)}`}
+            </V>
+          </li>
+          <li className="flex justify-between">
+            <span>Prod vs shadow avg input</span>
+            <V>
+              {loading
+                ? '…'
+                : `${fmtNum(data?.stage1CostAnalysis?.productionVsShadow.productionAvgInput, 0)} / ${fmtNum(data?.stage1CostAnalysis?.productionVsShadow.shadowAvgInput, 0)}`}
+            </V>
+          </li>
+          <li className="flex justify-between">
+            <span>Prod vs shadow avg latency</span>
+            <V>
+              {loading
+                ? '…'
+                : `${fmtNum(data?.stage1CostAnalysis?.productionVsShadow.productionAvgLatencyMs, 0)} / ${fmtNum(data?.stage1CostAnalysis?.productionVsShadow.shadowAvgLatencyMs, 0)} ms`}
+            </V>
+          </li>
+        </ul>
+        <p className="mt-4 mb-2 text-[11px] font-semibold uppercase tracking-wide text-[rgb(var(--color-muted))]">
+          Projected savings (retry + cheaper input)
+        </p>
+        <ul className="space-y-1 text-sm">
+          {(['p10', 'p25', 'p50', 'p100'] as const).map((key) => (
+            <li key={key} className="flex justify-between">
+              <span>{key === 'p100' ? '100%' : key.slice(1) + '%'}</span>
+              <V>
+                {loading
+                  ? '…'
+                  : `${fmtInt(data?.stage1CostAnalysis?.projectedSavings[key].tokens)} token · ${fmtUsd(data?.stage1CostAnalysis?.projectedSavings[key].usd)}`}
+              </V>
+            </li>
+          ))}
+        </ul>
+      </Section>
+
+      <Section title="Stage1 Retry Optimization Canary">
+        <p className="mb-3 text-xs text-[rgb(var(--color-muted))]">
+          Deterministik %10 cohort. Flag varsayılan kapalı. Optimized: kısa gövde tek başına continuation/quality retry değil; logical Stage1 cap=2. Prompt/metin kaydedilmez.
+        </p>
+        {!data?.stage1RetryOptimizationCanary?.enabled && !loading ? (
+          <p className="text-sm text-[rgb(var(--color-muted))]">Canary kapalı veya bu aralıkta cohort verisi yok.</p>
+        ) : (
+          <>
+            <ul className="mb-4 space-y-1 text-sm">
+              <li className="flex justify-between">
+                <span>Çağrı / haber düşüş</span>
+                <V>{loading ? '…' : fmtPct(data?.stage1RetryOptimizationCanary?.callDropPct)}</V>
+              </li>
+              <li className="flex justify-between">
+                <span>Token / haber düşüş</span>
+                <V>{loading ? '…' : fmtPct(data?.stage1RetryOptimizationCanary?.tokenDropPct)}</V>
+              </li>
+              <li className="flex justify-between">
+                <span>Tahmini token tasarrufu</span>
+                <V>{loading ? '…' : fmtInt(data?.stage1RetryOptimizationCanary?.estimatedTokensSaved)}</V>
+              </li>
+            </ul>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {(['control', 'optimized'] as const).map((cohort) => {
+                const row = data?.stage1RetryOptimizationCanary?.[cohort]
+                return (
+                  <div key={cohort}>
+                    <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-[rgb(var(--color-muted))]">
+                      {cohort === 'control' ? 'Control' : 'Optimized'}
+                    </p>
+                    <ul className="space-y-1 text-sm">
+                      <li className="flex justify-between">
+                        <span>Haber</span>
+                        <V>{loading ? '…' : fmtInt(row?.newsCount)}</V>
+                      </li>
+                      <li className="flex justify-between">
+                        <span>Stage1 çağrı / haber</span>
+                        <V>{loading ? '…' : fmtNum(row?.callsPerNews, 2)}</V>
+                      </li>
+                      <li className="flex justify-between">
+                        <span>Stage1 token / haber</span>
+                        <V>{loading ? '…' : fmtNum(row?.tokensPerNews, 0)}</V>
+                      </li>
+                      <li className="flex justify-between">
+                        <span>Ort. kelime</span>
+                        <V>{loading ? '…' : fmtNum(row?.avgWordCount, 0)}</V>
+                      </li>
+                      <li className="flex justify-between">
+                        <span>Continuation rate</span>
+                        <V>{loading ? '…' : fmtPct(row?.continuationRate)}</V>
+                      </li>
+                      <li className="flex justify-between">
+                        <span>Quality retry rate</span>
+                        <V>{loading ? '…' : fmtPct(row?.qualityRetryRate)}</V>
+                      </li>
+                      <li className="flex justify-between">
+                        <span>Max Stage1 / haber</span>
+                        <V>{loading ? '…' : fmtInt(row?.maxCallsPerNews)}</V>
+                      </li>
+                      <li className="flex justify-between">
+                        <span>Draft / publish</span>
+                        <V>
+                          {loading ? '…' : `${fmtPct(row?.draftRate)} / ${fmtPct(row?.publishRate)}`}
+                        </V>
+                      </li>
+                      <li className="flex justify-between">
+                        <span>publishScore</span>
+                        <V>{loading ? '…' : fmtNum(row?.avgPublishScore, 1)}</V>
+                      </li>
+                      <li className="flex justify-between">
+                        <span>Kategori güveni</span>
+                        <V>{loading ? '…' : fmtNum(row?.avgCategoryConfidence, 1)}</V>
+                      </li>
+                      <li className="flex justify-between">
+                        <span>Incomplete / truncation</span>
+                        <V>
+                          {loading ? '…' : `${fmtPct(row?.incompleteContentRate)} / ${fmtPct(row?.actualTruncationRate)}`}
+                        </V>
+                      </li>
+                      <li className="flex justify-between">
+                        <span>Stage3 çağrı / haber</span>
+                        <V>{loading ? '…' : fmtNum(row?.stage3CallsPerNews, 2)}</V>
+                      </li>
+                    </ul>
+                  </div>
+                )
+              })}
+            </div>
+          </>
+        )}
+      </Section>
 
       <Table
         title="Repeated Input Calls"
         headers={['inputHash', 'Operation', 'Calls']}
         rows={(data?.repeatedInputs ?? []).map((r) => [r.inputHash.slice(0, 16) + '…', r.operation, fmtInt(r.calls)])}
       />
+        </div>
+      </details>
     </AdminOsPageShell>
   )
 }
 
-function KpiCard({ title, value }: { title: string; value: string }) {
+type ValueKind = 'measured' | 'estimate' | 'failure' | 'missing'
+
+const KIND_META: Record<ValueKind, { label: string; badge: string; text: string }> = {
+  measured: {
+    label: 'Ölçülen',
+    badge: 'border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] text-[rgb(var(--color-text))]',
+    text: 'Telemetriden gerçek istek ve token sayısı',
+  },
+  estimate: {
+    label: 'Tahmini',
+    badge: 'border-dashed border-violet-500/50 bg-violet-500/10 text-violet-700 dark:text-violet-300',
+    text: 'Fiyat tablosuyla hesaplanır — fatura değildir (≈)',
+  },
+  failure: {
+    label: 'Başarısız',
+    badge: 'border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-300',
+    text: 'Hata veren ya da yeniden denenen çağrı',
+  },
+  missing: {
+    label: 'Veri yok',
+    badge: 'border-dashed border-[rgb(var(--color-border))] bg-transparent text-[rgb(var(--color-muted))]',
+    text: '«—» ölçülmedi demektir, 0 değildir',
+  },
+}
+
+function KindBadge({ kind }: { kind: ValueKind }) {
   return (
-    <div className="rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-4 py-3">
-      <p className="text-[11px] font-medium uppercase tracking-wide text-[rgb(var(--color-muted))]">{title}</p>
-      <p className="mt-1 text-sm font-semibold text-[rgb(var(--color-text))]">{value}</p>
+    <span className={cn('inline-flex shrink-0 items-center rounded border px-1.5 py-px text-[10px] font-bold uppercase tracking-wide', KIND_META[kind].badge)}>
+      {KIND_META[kind].label}
+    </span>
+  )
+}
+
+function ValueLegend() {
+  return (
+    <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-4 py-2.5">
+      <span className="text-[11px] font-bold uppercase tracking-wide text-[rgb(var(--color-muted))]">Değer türleri</span>
+      {(['measured', 'estimate', 'failure', 'missing'] as const).map((k) => (
+        <span key={k} className="flex min-w-0 items-center gap-2 text-[11.5px] text-[rgb(var(--color-muted))]">
+          <KindBadge kind={k} />
+          <span>{KIND_META[k].text}</span>
+        </span>
+      ))}
     </div>
   )
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+const isMissing = (v: string) => v === '—' || v === '–'
+
+/** Liste satırı değeri: «—» ölçülmedi olarak sönük gösterilir (0 sanılmasın). */
+function V({ children }: { children: React.ReactNode }) {
+  if (typeof children === 'string' && isMissing(children)) {
+    return (
+      <span className="tabular-nums text-[rgb(var(--color-muted))]" title="Ölçülmedi — veri yok">
+        — <span className="text-[10px] uppercase tracking-wide">ölçülmedi</span>
+      </span>
+    )
+  }
+  return <span className="tabular-nums">{children}</span>
+}
+
+function Metric({
+  label,
+  value,
+  hint,
+  kind = 'measured',
+  big = false,
+}: {
+  label: string
+  value: string
+  hint?: string
+  kind?: ValueKind
+  big?: boolean
+}) {
+  const missing = isMissing(value)
+  const shown = missing ? '—' : kind === 'estimate' && value !== '…' ? `≈ ${value}` : value
   return (
-    <section className="rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-4">
-      <h2 className="mb-3 text-sm font-semibold">{title}</h2>
+    <div className="min-w-0">
+      <p className="line-clamp-2 text-[11px] font-semibold uppercase leading-tight tracking-wide text-[rgb(var(--color-muted))]">{label}</p>
+      <p
+        className={cn(
+          'mt-0.5 font-bold tabular-nums leading-tight',
+          big ? 'text-2xl' : 'text-base',
+          missing
+            ? 'text-[rgb(var(--color-muted))]'
+            : kind === 'estimate'
+              ? 'text-violet-700 dark:text-violet-300'
+              : kind === 'failure'
+                ? 'text-red-600 dark:text-red-400'
+                : 'text-[rgb(var(--color-text))]'
+        )}
+      >
+        {shown}
+        {missing ? <span className="ml-1.5 align-middle text-[10px] font-semibold uppercase tracking-wide">ölçülmedi</span> : null}
+      </p>
+      {hint ? <p className="mt-0.5 text-[11px] leading-snug text-[rgb(var(--color-muted))]">{hint}</p> : null}
+    </div>
+  )
+}
+
+function Panel({
+  kind,
+  title,
+  note,
+  className,
+  children,
+}: {
+  kind: ValueKind
+  title: string
+  note?: string
+  className?: string
+  children: React.ReactNode
+}) {
+  return (
+    <section
+      className={cn(
+        'min-w-0 rounded-2xl border bg-[rgb(var(--color-card))] p-4',
+        kind === 'estimate' && 'border-dashed border-violet-500/40',
+        kind === 'failure' && 'border-red-500/30',
+        (kind === 'measured' || kind === 'missing') && 'border-[rgb(var(--color-border))]',
+        className
+      )}
+    >
+      <div className="mb-3 flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-sm font-bold text-[rgb(var(--color-text))]">{title}</h2>
+          {note ? <p className="mt-0.5 text-[11.5px] text-[rgb(var(--color-muted))]">{note}</p> : null}
+        </div>
+        <KindBadge kind={kind} />
+      </div>
+      {children}
+    </section>
+  )
+}
+
+function Section({ title, kind, children }: { title: string; kind?: ValueKind; children: React.ReactNode }) {
+  return (
+    <section
+      className={cn(
+        'min-w-0 rounded-2xl border bg-[rgb(var(--color-card))] p-4',
+        kind === 'estimate' ? 'border-dashed border-violet-500/40' : 'border-[rgb(var(--color-border))]'
+      )}
+    >
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <h2 className="text-sm font-semibold">{title}</h2>
+        {kind ? <KindBadge kind={kind} /> : null}
+      </div>
       {children}
     </section>
   )
 }
 
 function Empty() {
-  return <p className="text-sm text-[rgb(var(--color-muted))]">Bu aralıkta henüz telemetry yok.</p>
+  return (
+    <p className="flex items-center gap-2 rounded-lg border border-dashed border-[rgb(var(--color-border))] px-3 py-2.5 text-sm text-[rgb(var(--color-muted))]">
+      <KindBadge kind="missing" /> Bu aralıkta henüz telemetry yok.
+    </p>
+  )
 }
 
-function Table({ title, headers, rows }: { title: string; headers: string[]; rows: string[][] }) {
+function Table({
+  id,
+  kind,
+  title,
+  headers,
+  rows,
+}: {
+  id?: string
+  kind?: ValueKind
+  title: string
+  headers: string[]
+  rows: string[][]
+}) {
   return (
-    <section className="overflow-hidden rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]">
-      <h2 className="border-b border-[rgb(var(--color-border))] px-4 py-3 text-sm font-semibold">{title}</h2>
+    <section id={id} className="scroll-mt-4 overflow-hidden rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]">
+      <div className="flex items-center justify-between gap-3 border-b border-[rgb(var(--color-border))] px-4 py-3">
+        <h2 className="text-sm font-semibold">{title}</h2>
+        {kind ? <KindBadge kind={kind} /> : null}
+      </div>
       {rows.length === 0 ? (
         <div className="px-4 py-6">
           <Empty />
@@ -972,9 +1168,9 @@ function Table({ title, headers, rows }: { title: string; headers: string[]; row
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead>
-              <tr className="border-b border-[rgb(var(--color-border))] text-[11px] uppercase text-[rgb(var(--color-muted))]">
+              <tr className="border-b border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] text-[11px] uppercase text-[rgb(var(--color-muted))]">
                 {headers.map((h) => (
-                  <th key={h} className="px-4 py-3 whitespace-nowrap">
+                  <th key={h} className="whitespace-nowrap px-4 py-2.5">
                     {h}
                   </th>
                 ))}
@@ -984,7 +1180,11 @@ function Table({ title, headers, rows }: { title: string; headers: string[]; row
               {rows.map((row, i) => (
                 <tr key={`${title}-${i}`}>
                   {row.map((cell, j) => (
-                    <td key={j} className={cn('px-4 py-3', j > 0 && 'tabular-nums')}>
+                    <td
+                      key={j}
+                      title={isMissing(cell) ? 'Ölçülmedi — veri yok' : undefined}
+                      className={cn('px-4 py-2.5', j > 0 && 'tabular-nums', isMissing(cell) && 'text-[rgb(var(--color-muted))]')}
+                    >
                       {cell}
                     </td>
                   ))}

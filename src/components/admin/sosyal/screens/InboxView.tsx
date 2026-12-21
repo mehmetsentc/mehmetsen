@@ -7,7 +7,7 @@
  * okur; açık konuşma başka hesaba aitse sunucu 404 döner. Geç gelen eski yanıt yeni seçime yazılmaz.
  * Özel mesajlar AI'ya gönderilmez (bu ekranda taslak üretme düğmesi yoktur).
  */
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import { Archive, ArrowLeft, ArrowDownUp, CheckCheck, ExternalLink, Inbox, Info, MessageCircle, Paperclip, PanelRightClose, PanelRightOpen, RefreshCw, RotateCcw, Lock } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -80,6 +80,12 @@ export function InboxView({ accountId: fixedAccount }: { accountId?: string }) {
   const threadPath = sel ? `/api/admin/social/inbox/conversations?id=${encodeURIComponent(sel)}${accountId ? `&accountId=${encodeURIComponent(accountId)}` : ''}` : null
   const thread = useStudioQuery<{ conversation: Conv; messages: Msg[] }>(threadPath)
   const conv = thread.data?.conversation ?? null
+  // Konuşma açılınca en yeni mesaj görünür (yazışma alttan okunur)
+  const msgsRef = useRef<HTMLOListElement>(null)
+  useEffect(() => {
+    const el = msgsRef.current
+    if (el) el.scrollTop = el.scrollHeight
+  }, [thread.data])
   const account = conv ? byId.get(conv.accountId) : accountId ? byId.get(accountId) : undefined
 
   const messageAccounts = useMemo(() => accounts.filter((a) => a.platform === 'instagram' || a.platform === 'facebook'), [accounts])
@@ -211,10 +217,10 @@ export function InboxView({ accountId: fixedAccount }: { accountId?: string }) {
               {info ? <PanelRightClose className="h-4 w-4" /> : <PanelRightOpen className="h-4 w-4" />}
             </button>
           </div>
-          <ol className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-4 sm:px-5" aria-label="Mesajlar">
+          <ol ref={msgsRef} className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-4 sm:px-5" aria-label="Mesajlar">
             {(thread.data?.messages ?? []).map((m) => (
               <li key={m.messageId} className={cn('flex', m.direction === 'out' ? 'justify-end' : 'justify-start')}>
-                <div className={cn('max-w-[78%] rounded-2xl px-3.5 py-2 text-[13.5px] leading-5 shadow-sm', m.direction === 'out' ? 'rounded-br-md bg-[#0b1730] text-white dark:bg-[rgb(var(--color-brand))]' : 'rounded-bl-md border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]')}>
+                <div className={cn('max-w-[78%] rounded-2xl px-3.5 py-2 text-[13.5px] leading-5 shadow-sm', m.direction === 'out' ? 'rounded-br-md bg-[rgb(var(--admin-sidebar))] text-white dark:bg-[rgb(var(--color-brand)/0.85)]' : 'rounded-bl-md border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]')}>
                   {m.deleted ? <em className="opacity-70">Kişi bu mesajı sildi</em> : <p className="whitespace-pre-wrap break-words">{m.text}</p>}
                   {m.attachments?.length ? (
                     <p className="mt-1 flex flex-wrap gap-1 text-[11.5px] opacity-80">
