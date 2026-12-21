@@ -237,7 +237,7 @@ export function deskKind(e: CharacterEditor, categoryId?: string): DeskKind {
 
 const DESK_SHAPES: Record<DeskKind, string> = {
   sondakika: 'İSKELET (son dakika): kısa ve hızlı. Ne oldu, nerede, kim doğruladı; bilinmeyeni yalnız kaynak bunu söylüyorsa yaz. 1-2 ara başlık yeter; değerlendirme bölümü YAZMA.',
-  spor: 'İSKELET (spor): skor ve sonuç başta (transfer, sakatlık ya da açıklama haberinde gelişmenin kendisi); sonra maçın kırılma anları sırayla (dakika, oyuncu, olay); sonra teknik direktör/oyuncu açıklaması; kaynakta varsa puan durumu ve sıradaki maçın tarihi.',
+  spor: 'İSKELET (spor): TEK MAÇ haberinde skor ve sonuç başta (transfer, sakatlık ya da açıklama haberinde gelişmenin kendisi); sonra maçın kırılma anları sırayla (dakika, oyuncu, olay); sonra teknik direktör/oyuncu açıklaması; kaynakta varsa puan durumu ve sıradaki maçın tarihi. HAFTA / TUR ÖZETİNDE (birden çok maç, puan durumu) tek maç iskeleti KULLANILMAZ: başlık haftanın genel tablosu; gövde kaynaktaki bütün takımların durumu, seriler ve puan durumu, kaynağın sırasıyla; sonda bütün maç sonuçları eksiksiz liste.',
   ekonomi: 'İSKELET (ekonomi): karar ya da değişim, rakam başta (tutar, oran); sonra kimi etkilediği (hane, esnaf, emekli, üretici, şirket); rakamları ayrı, kısa cümlelerle ver (bir cümlede en fazla iki sayı); cebe ya da piyasaya etkisini yalnız kaynaktaki rakamla yaz.',
   siyaset: 'İSKELET (siyaset): aktör + en somut söz veya karar başta; sonra "kim ne dedi" tarafları ayrı paragraflarda, alıntılar sahibine atfedilerek; kararın neyi değiştirdiğini yalnız karar metnindeki hükümle anlat — taraf tutmadan.',
   asayis: 'İSKELET (asayiş): olayın son durumu, ilçe ve sonuç başta (can kaybı, yaralı, gözaltı, tutuklama); sonra olayın oluşu, yalnız kaynaktaki kadar; sonra ekiplerin müdahalesi ve resmî açıklama; sonra adli süreç. Şüpheli suçlu ilan edilmez; mağdurun ve çocuğun kimliği, şiddetin yöntemi yazılmaz.',
@@ -302,7 +302,7 @@ const KIND_OPENING: Partial<Record<DeskKind, string>> = {
 export function signatureFor(e: CharacterEditor, categoryId?: string): string {
   const named = NAMED_OPENINGS[e.slug]
   const line = named || (isLayerEditor(e) ? archetypeOf(e).opening : NAMED_OPENINGS[KIND_OPENING[deskKind(e, categoryId)] ?? ''] ?? '')
-  return line ? `İMZA (${e.name}): ${line} İmza yeni gelişmenin önüne geçmez: habere uymuyorsa düz olguyla aç. Başka kalıp ekleme.` : ''
+  return line ? `İMZA (${e.name}): ${line} İmza yalnız ilk cümlenin biçimidir: kaynağın ana temasını, kapsamını ve yeni gelişmeyi DEĞİŞTİRMEZ. Toplu / özet haberde ya da habere uymuyorsa imzayı bırak, kaynağın ana temasıyla aç. Başka kalıp ekleme.` : ''
 }
 
 /**
@@ -311,8 +311,9 @@ export function signatureFor(e: CharacterEditor, categoryId?: string): string {
  * haberi kendi masasının iskeletiyle ve kendi cümleleriyle baştan kurar.
  */
 export const REBUILD_SOURCE_RULES = `KAYNAĞI YENİDEN KUR (kopya değil, kendi haberin):
-- Kaynaktan yalnız OLGULARI al. Kaynağın ara başlıklarını, paragraf sırasını ve cümlelerini KULLANMA; haberi yukarıdaki İSKELET ve kendi karakterinle baştan kur. Kaynaktaki bir ara başlığı aynen ya da çok benzer yazarsan görev başarısızdır.
-- İlk paragraf yeni gelişmeyi senin karakterinle verir (rakam, karar, yer ya da kişi öne çıkar — profiline göre); kaynağın ilk cümlesini yeniden sıralama.
+- Kaynağın CÜMLELERİNİ ve ara başlıklarını kopyalama; haberi kendi cümlelerinle yaz. Kaynaktaki bir ara başlığı ya da cümleyi aynen yazarsan görev başarısızdır.
+- Kaynağın ANA TEMASI, KAPSAMI ve VURGUSU aynen kalır (ANA TEMA VE KAPSAM kuralı): yeniden kurmak konuyu değiştirmek, daraltmak ya da bir ayrıntıyı öne çekmek DEĞİLDİR.
+- İlk paragraf kaynağın ana olgusunu ya da yeni gelişmesini verir; karakterin yalnız kelime seçiminde ve cümle ritminde görünür.
 - Kaynakta aynı bilgi birkaç kez tekrarlanıyorsa sen BİR kez yaz. Uzunluk için tekrar etme; doğrulanmış olgu yetmiyorsa kısa yaz.`
 
 /**

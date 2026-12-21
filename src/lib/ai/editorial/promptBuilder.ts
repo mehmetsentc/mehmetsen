@@ -195,10 +195,10 @@ export async function buildEditorPrompt(input: PromptBuildInput): Promise<BuiltP
       : input.task === 'breaking'
         ? 'Görev: Bu editörün sesiyle kısa son dakika haberi. JSON: title, spot, summary, content, seoTitle, seoDescription'
         : [
-            'Görev: Bu editörün KENDİ sesiyle, yalnız olgulardan oluşan gazete haberi. Değerlendirme ve yorum bölümü YAZMA; yeni gelişme ve olayın il/ilçesi ilk paragrafta.',
+            'Görev: Bu editörün KENDİ sesiyle, yalnız olgulardan oluşan gazete haberi. Kaynağın ana teması ve kapsamı korunur. Değerlendirme ve yorum bölümü YAZMA; ana olgu ya da yeni gelişme ve olayın il/ilçesi ilk paragrafta.',
             // son okunan talimat: kaynağın iskeleti kopyalanmasın (sistemde kalınca etkisiz kalıyordu)
             signatureFor(input.editor, input.categoryId),
-            'ÖNCE PLANLA, SONRA YAZ: 1) Kaynaktan olguları çıkar. 2) Kaynağın ara başlıklarını ve paragraf sırasını unut. 3) Haberi masanın İSKELETİ ve editör profiline göre yeni sırayla, yeni ara başlıklarla, kendi cümlelerinle kur. Kaynaktaki bir ara başlığı ya da cümleyi aynen yazmak HATADIR. Olgu yetmiyorsa kısa yaz; uzunluk için kaynağı tekrar etme.',
+            'ÖNCE PLANLA, SONRA YAZ: 1) Kaynağın ANA TEMASINI tek cümleyle belirle; toplu / özet haber mi, gelişme haberi mi, tek olay mı karar ver. 2) Kaynaktaki bütün önemli olguları çıkar (her takım, maç sonucu, kişi, sayı, açıklama, son durum). 3) Haberi bu temayla, kaynağın vurgu sırasıyla, yeni ara başlıklarla ve kendi cümlelerinle kur. Başlık ana temayı söyler; bir alt ayrıntıya daralmaz. Kaynaktaki bir ara başlığı ya da cümleyi aynen yazmak HATADIR. Olgu yetmiyorsa kısa yaz ama hiçbir önemli olguyu atlama.',
             'JSON: title, spot, summary, content, seoTitle, seoDescription',
           ]
             .filter(Boolean)

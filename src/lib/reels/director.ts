@@ -38,8 +38,8 @@ export type DirectorInput = {
  * room for the story video's own sound and the end card.
  */
 export const NEWS_SCRIPT_MIN = 300
-export const NEWS_SCRIPT_TARGET_MIN = 520
-export const NEWS_SCRIPT_TARGET_MAX = 780
+export const NEWS_SCRIPT_TARGET_MIN = 640
+export const NEWS_SCRIPT_TARGET_MAX = 820
 export const NEWS_SCRIPT_MAX = 860
 /** Body text sent to the editor (characters). */
 export const NEWS_BODY_MAX = 3500
@@ -301,10 +301,12 @@ export function dropRepeatedSentences(script: string): string {
 export function scriptTarget(i: Pick<DirectorInput, 'summary' | 'body'>): { lo: number; hi: number; min: number; sentences: string } {
   const body = (i.body ?? '').trim().length
   const len = body + (body < 300 ? i.summary.trim().length : 0)
-  const hi = Math.min(NEWS_SCRIPT_TARGET_MAX, Math.max(280, Math.round(len * 0.95)))
-  const lo = Math.min(NEWS_SCRIPT_TARGET_MIN, Math.max(160, Math.round(len * 0.6)))
-  const min = Math.min(NEWS_SCRIPT_MIN, Math.round(len * 0.4))
-  return { lo, hi, min, sentences: hi >= 700 ? '5-7' : hi >= 450 ? '4-6' : '3-4' }
+  // 22 Ara 2026: kullanıcının kendi yazdığı seslendirmeler 650-815 karakter (41-53 sn). Kısa kaynakta
+  // uydurmadan yazılabilecek kadar; kaynak yeterliyse her zaman bu aralık.
+  const hi = Math.min(NEWS_SCRIPT_TARGET_MAX, Math.max(320, Math.round(len * 1.1)))
+  const lo = Math.min(NEWS_SCRIPT_TARGET_MIN, Math.max(200, Math.round(len * 0.75)))
+  const min = Math.min(NEWS_SCRIPT_MIN, Math.round(len * 0.5))
+  return { lo, hi, min, sentences: hi >= 700 ? '7-10' : hi >= 450 ? '5-7' : '3-5' }
 }
 
 /**
@@ -397,13 +399,30 @@ export function directorNoteText(code: string): string {
 }
 
 /**
+ * NAHABER SUNUMU (22 Ara 2026, kullanıcı kararı): «benim istediğim sunumlar benim yaptığım gibi».
+ * Kullanıcının kendi yazdığı 4 seslendirme (Karatay bina çökmesi, Nazilli şeker ilacı, Eşref Amca,
+ * Elmadağ kavgası) ölçü alındı: 650-815 karakter, kancalı giriş, gerilimi taşıyan geçişler, bütün
+ * önemli ayrıntı, son durumu çerçeveleyen kapanış ya da izleyiciye soru. Önceki «sakin, ünlemsiz,
+ * sorusuz, tek bilgi» kuralı metni tutanağa çeviriyordu (son 158 AI metninin ortası 74 kelime).
+ */
+export const NAHABER_VOICE_STYLE =
+  'NAHABER SUNUMU (bu anlatım zorunludur; aşağıdaki örneklerin TARZINI al, cümlelerini kopyalama): ' +
+  'izleyiciyi ilk saniyede yakalayan, haberi sürükleyici bir hikâye gibi anlatan, ama yalnız haberdeki olgulara dayanan bir haber sunucususun. ' +
+  '1) GİRİŞ KANCASI: ilk cümle haberin en çarpıcı olgusunu yer ve özle verir; gerekirse ünlemle ("Konya\'da gece yarısı facianın eşiğinden dönüldü!", "58 yaşındaki Eşref Amca, aşk uğruna tam 2 milyon lira gönderdi!"). ' +
+  '2) OLAY AKIŞI: sonra olay oluş sırasıyla anlatılır: ne oldu, saat ve yer ayrıntısı, kim müdahale etti, yetkililer ne açıkladı (unvan ve adıyla), sayılar. Kaynağın ana temasından ayrılma; hiçbir önemli bilgiyi (kurum, yetkili, sayı, hastane, son durum) atlama. ' +
+  '3) GERİLİM VE GEÇİŞ: dönüm noktasını "Ancak", "Üstelik", "Bu sırada" gibi doğal geçişlerle ve kısa vurgu cümleleriyle taşı ("Enkaz altında zamana karşı yarış başladı!", "Ancak canlı yayında işler karıştı!"). Varsa insanı ilgilendiren somut sahneyi ver ("Ekipler en küçük sesi duyabilmek için bölgede sessizlik sağladı."). ' +
+  '4) KAPANIŞ: son durumu çerçeveleyen bir cümle ("Konya\'da şimdi bütün gözler enkaz başında. Ekipler çalışmalarını sürdürüyor.") ya da hafif ve tartışmalı haberde izleyiciye tek soru ("Peki sizce bu büyük bir aşk mı, yoksa milyonluk bir dolandırıcılık mı?"). ' +
+  '5) TON HABERİN AĞIRLIĞINA GÖRE: afet, son dakika, ilginç olay, magazin, dizi ve TV, spor haberinde canlı ve meraklandırıcı. Çocuk, hastalık, ölüm haberinde ünlemsiz ve sorusuz, sade, eksiksiz ve saygılı ("…1,5 yaşındaki çocuğun hayati tehlikesinin sürdüğü ve doktorlar tarafından yakın gözlem altında tutulduğu belirtildi."). Bilinmeyen ayrıntı varsa tek cümlede söyle. ' +
+  '6) DOĞRULUK DEĞİŞMEZ: kaynakta olmayan olay, sayı, söz, duygu ya da tahmin ekleme; iddiayı sahibine atfet ("öne sürüldü", "iddia edildi"); kimseyi suçlu ilan etme. Kanca ve vurgu olguyla kurulur, abartı sıfatıyla (ŞOK, DEHŞET, korkunç) değil.'
+
+/**
  * KULAK İÇİN TEMEL KURALLAR (18 Ara 2026, Ati242 raporu): 30'a yakın kuralın önüne konan, öncelik
  * sırasıyla 6 kural. Model ayrıntı kurallarını uygularken yapıyı kuran bu kuralları atlıyordu.
  * Kaynak: BBC News Styleguide, Mervin Block (RTNDA), AP Broadcast News Handbook, TV haberi ders notları.
  */
 export const EAR_CORE_RULES =
   'TEMEL KURALLAR (öncelik sırasıyla; diğer bütün kurallardan önce gelir): ' +
-  '1) GİRİŞ = SON GELİŞME: ilk cümle başlıktaki sonucu söyler (başlık "tutuklandı" diyorsa giriş de tutuklamayı söyler; gözaltı, sevk gibi önceki adımlarla açma). Giriş haberi ilk kez duyan birine sunar: nerede (il), ne oldu, sonucu ("Aksaray\'da bir sitenin otoparkında çıkan yangında 20 araç kullanılamaz hale geldi."); "Yangın, …", "Olay, …" diye olayı bilinen sayarak açma. ' +
+  '1) GİRİŞ = SON GELİŞME: ilk cümle başlıktaki sonucu söyler; dinleyeni yakalayan bir kanca olabilir ama yine yeri ve olayı söyler ("Konya\'da gece yarısı facianın eşiğinden dönüldü!") (başlık "tutuklandı" diyorsa giriş de tutuklamayı söyler; gözaltı, sevk gibi önceki adımlarla açma). Giriş haberi ilk kez duyan birine sunar: nerede (il), ne oldu, sonucu ("Aksaray\'da bir sitenin otoparkında çıkan yangında 20 araç kullanılamaz hale geldi."); "Yangın, …", "Olay, …" diye olayı bilinen sayarak açma. ' +
   '2) ÖZNE BAŞTA: cümleye kişi, kurum ya da olayla başla; özneden önce en çok 3 sözcük. "Hakkında kesinleşmiş 30 ay hapis cezası bulunan rapçi X" gibi uzun sıfat-fiil öbeğiyle açma; ayrıntıyı ayrı cümleye al. ' +
   '3) CÜMLEDE TEK BİLGİ: iki olayı virgülle bağlama ("gözaltına aldı, ... tutuklandı" yerine iki cümle). ' +
   '4) ZAMAN SIRASI: girişten sonra olayları oluş sırasıyla anlat; geriye dönüş en çok bir cümle. ' +
@@ -424,9 +443,8 @@ export function directorPrompt(i: DirectorInput, persona: ReelPersona, oneSenten
       'özne ve yüklem net olsun, iç içe yan cümle kurma; kişi adını ilk geçtiği yerde haber metnindeki unvanıyla söyle; haber metninde unvan yoksa yalnızca adını söyle, kendi bildiğin unvanı ekleme (bilgin eski olabilir). ' +
       (oneSentence
         ? 'tek cümle, en fazla 120 karakter. '
-        : 'PROFESYONEL ANLATIM: güvenilir bir sunucunun ' + (target.hi >= 700 ? '40-60 saniyelik' : 'kısa') + ' anlatımı; ' +
-          'izleyici konuyu ilk kez duyuyormuş gibi açık, sakin ve anlaşılır anlat; kendi yorumunu katma, taraf tutma, duygu sömürüsü ve abartı yok; ' +
-          `${target.lo}-${target.hi} karakter, ${target.sentences} cümle. Haber kısaysa metin de kısa olur; süre doldurmak için aynı bilgiyi yineleme. ` +
+        : NAHABER_VOICE_STYLE + ' ' +
+          `UZUNLUK: ${target.lo}-${target.hi} karakter, ${target.sentences} cümle (${target.hi >= 700 ? '40-55 saniye' : 'kısa haber'}). Haberdeki bütün önemli bilgiler girer; süre doldurmak için aynı bilgiyi yineleme, kaynakta olmayan bilgi ekleme. ` +
           NEWS_FOCUS_RULE + ' ' +
           (i.history?.trim() ? 'BU HABER KESİN OLARAK BİR TAKİP HABERİDİR (kullanıcı mesajında OLAYIN GEÇMİŞİ var): orada yazan bilgiyi yeniden anlatma; eski haberin sayısını bugünkü sayı gibi verme. ' : '') +
           'KATEGORİYE GÖRE YAPI VE SUNUM (bu kategorinin anlatımı budur, başka kategorinin kalıbını kullanma): ' + (i.structure?.trim() || TONE_STRUCTURE.genel) + ' ' +
@@ -435,7 +453,7 @@ export function directorPrompt(i: DirectorInput, persona: ReelPersona, oneSenten
           'başlığı aynen tekrar etme, özetin cümlelerini kopyalama, kendi cümlelerinle anlat; ' +
           'selamlama, "merhaba", "bu haberde", "detaylar linkte" gibi kalıplar kullanma. ') +
       (i.toneHint ? `KATEGORİ TALİMATI: ${i.toneHint} ` : '') +
-      'SUNUM: kategoriye yakışan deneyimli bir sunucu gibi; ilk cümle dinleyeni yakalayan bir BİLGİ cümlesi (soru değil), sonra akıcı ve ritmik cümleler; son cümle haberi bağlayan net bir kapanış. ' +
+      'SUNUM: kategoriye yakışan deneyimli bir sunucu gibi; ilk cümle dinleyeni yakalayan bir giriş (soruyla başlama), sonra hikâyeyi sürükleyen akıcı ve ritmik cümleler; son cümle son durumu çerçeveleyen net bir kapanış ya da (yalnız hafif haberde) izleyiciye tek soru. ' +
       `Sunucu: ${persona.name} (${persona.title}). Yazım tarzı: ${persona.writingStyle}\n` +
       SPOKEN_SCRIPT_RULES +
       (oneSentence

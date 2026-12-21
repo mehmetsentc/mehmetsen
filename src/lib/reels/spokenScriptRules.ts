@@ -11,9 +11,10 @@ import { isSourceNote } from '@/lib/ai/editorial/newsPresentation'
  * bunları ses için elle yazmaya çalışmaz (yanlış tahmin ekrana da düşer).
  */
 export const SPOKEN_SCRIPT_RULES = `SESLENDİRME YAZIMI (bu metin yapay zekâ sesiyle okunacak; ses nerede duracağını, tonunu ve vurgusunu YALNIZCA noktalamadan ve cümle yapısından çıkarır):
-- NOKTA = tam durak, inen ton. Her cümlede tek bilgi; 8-18 kelime. 20 kelimeyi aşan cümleyi ikiye böl.
+- NOKTA = tam durak, inen ton. Her cümlede bir ana bilgi; çoğunlukla 8-22 kelime. 25 kelimeyi aşan cümleyi ikiye böl.
 - VİRGÜL = kısa nefes. Yer ve zaman öbeğinden sonra, uzun özneden sonra ve sıralamada koy ("Yatağan ilçesinde, sabah saatlerinde, ekipler adrese ulaştı."). Bir cümlede en fazla 3 virgül. Tek kelimelik özne ile yüklemi virgülle ayırma; anlamı bölen yere virgül koyma.
-- SORU İŞARETİ yalnızca gerçek soruda (ton yükselir). ÜNLEM KULLANMA (ses bağırır gibi okur). Üç nokta yalnızca bilinçli bir bekleme için, metinde en fazla bir kez.
+- ÜNLEM: dinleyeni yakalayan giriş cümlesinde ve haberin dönüm noktasında kullanılabilir ("Enkaz altında zamana karşı yarış başladı!", "Ancak canlı yayında işler karıştı!"); metinde EN FAZLA 3. Ölüm, çocuk, hastalık gibi ağır haberde ünlem YOK. Arka arkaya ünlem (!!) yok.
+- SORU İŞARETİ yalnızca gerçek soruda (ton yükselir). Üç nokta yalnızca bilinçli bir bekleme için, metinde en fazla bir kez.
 - İki nokta, noktalı virgül, tire, parantez, eğik çizgi, tırnak, madde işareti, emoji ve BÜYÜK HARFLE vurgu YOK: ses bunları ya harf harf okur ya da yanlış yerde durur. Gerekirse iki cümle yaz.
 - Kısaltmayı aç: Doktor, Profesör, Mahallesi, Caddesi, ve benzeri. Okunuşu yerleşik kurum adları (CHP, AFAD, TBMM) kalabilir.
 - Rakam, tarih, saat, yüzde ve para kaynakta yazıldığı gibi RAKAMLA kalsın; okunuşa sistem çevirir. Okunuşu kendin harflerle yazma. Ondalığı virgülle yaz ("1,5 yıl", "2,5 milyon"; "1.5" değil): sistem "bir buçuk yıl" okur. "bir virgül beş" yazma. Bir cümleye üçten fazla sayı koyma, dinleyen kaçırır.
@@ -25,7 +26,7 @@ export const SPOKEN_SCRIPT_RULES = `SESLENDİRME YAZIMI (bu metin yapay zekâ se
 - YAŞ: kaynaktaki "Berat Çakar (10)" biçimini "10 yaşındaki Berat Çakar" diye yaz.
 - BAŞ HARF YOK: Baş harfle verilen kişiyi (M.E.K., A.T., "Seyithan Ç.") ASLA baş harfleriyle yazma, "baş harfleri ... olan" deme. Rolüyle anlat: "sürücü", "34 yaşındaki şüpheli", "10 yaşındaki çocuk"; soyadı baş harfle verilmişse yalnız adını yaz ("Seyithan").
 - "BİLGİ YOK" EN FAZLA BİR KEZ: "açıklama yapılmadı", "bilgi paylaşılmadı", "neden belirlenemedi" türü cümleden metinde en fazla BİR tane olsun; ikisini tek cümlede birleştir ("Sürücünün sağlık durumu ve kazanın nedeni henüz açıklanmadı."). Metne bununla başlama; bilinen bir bilgiyle bitir ya da bunu son cümle yap.
-- SORU YOK: Retorik soru, soru biçimli giriş ya da kanca kurma ("Peki ne oldu?", "… ne gösteriyor?"). Kaynaktaki ara başlıkları okuma ve cümleye katma; bilgiyi düz haber cümlesiyle ver.
+- SORU EN FAZLA İKİ YERDE: 1) merak kuran tek bir soru, cevabını hemen sonraki cümleler verecekse ("Ancak sevgilisi gerçekten var mı?"); 2) kapanışta izleyiciye tek soru ("Peki sizce bu büyük bir aşk mı, yoksa milyonluk bir dolandırıcılık mı?"). Bu ikisi yalnız hafif ya da tartışmalı haberde (magazin, dizi ve TV, insan hikâyesi, spor, ilginç olay); ölüm, çocuk, hastalık, afet, suç mağduru haberinde soru YOK. Metne soruyla başlama. Kaynaktaki ara başlıkları okuma ve cümleye katma.
 - OKUNMAYACAKLAR: Araç plakası, telefon, kapı numarası, T.C. kimlik ve benzeri numaraları yazma ("16 S 6505 plakalı midibüs" değil "midibüs").
 - İÇ NOT YOK: "kaynak metin", "haber metni", "metinde", "verilen bilgilere göre bilgi sınırlı" gibi yazım sürecine ait ifadeler kullanma; izleyici yalnız haberi duyar.
 - KİŞİ, PARTİ, UNVAN YALNIZ METİNDEN: kişinin partisini ve unvanını yukarıdaki haberde yazdığı gibi kullan. Kendi bildiğin eski partiyi ya da unvanı ASLA yazma (kişi parti değiştirmiş olabilir: metin "Yeni Parti Genel Başkanı" diyorsa "CHP" yazma).
@@ -34,7 +35,7 @@ export const SPOKEN_SCRIPT_RULES = `SESLENDİRME YAZIMI (bu metin yapay zekâ se
 - RİTİM: kısa ve orta cümleleri karıştır. Art arda cümleleri aynı kalıpla başlatma; "Öte yandan", "Ayrıca", "Bunun yanı sıra" tekrarı yok. Geçişi doğal sözle yap ("Bu sırada", "Ekipler daha sonra").
 - Dil tutuk okunmasın: uzun ad tamlaması zinciri, iç içe yan cümle, "-mekte olduğu", "-dığı belirtilen" yığını kurma. Etken ve kısa yapı kullan.
 - Eş yazımlı kelimelerde anlamı bağlamla netleştir (ör. "yüz" sayı mı, organ mı anlaşılsın); okunuşu tek anlamlı olan sözcüğü seç.
-- TON VE NÜKTE: Haberin ağırlığına uy. Ağır haberde (ölüm, kaza, afet, şiddet, hastalık, çocuk) sade, sakin, saygılı; espri, kelime oyunu, iğneleme ASLA. Hafif haberde (yaşam, kültür, magazin, spor, teknoloji) sıcak ve canlı olabilirsin; ince bir nükte ancak kaynakla çelişmiyorsa ve kimseyi küçümsemiyorsa, metinde en fazla bir kez. Duyguyu ünlemle değil kelime seçimiyle ver.
+- TON VE NÜKTE: Haberin ağırlığına uy. Ağır haberde (ölüm, kaza, afet, şiddet, hastalık, çocuk) sade, sakin, saygılı; espri, kelime oyunu, iğneleme ASLA. Hafif haberde (yaşam, kültür, magazin, spor, teknoloji) sıcak ve canlı olabilirsin; ince bir nükte ancak kaynakla çelişmiyorsa ve kimseyi küçümsemiyorsa, metinde en fazla bir kez. Duyguyu önce kelime seçimiyle ver; ünlemi yalnız yukarıdaki sınırla kullan.
 - Selamlama, "bu haberde", "detaylar linkte", "takipte kalın" gibi kalıplar yok (görev ayrıca istemedikçe). İlk cümle dinleyeni yakalasın, son cümle net bir kapanış olsun.`
 
 /**
@@ -64,6 +65,38 @@ const isParticiple = (w: string) => /[ae]n$/u.test(w) && !/(?:başkan|uzman|kapt
 const INNER_NOTE = /kaynak metin|haber metni|metinde (?:yer )?(?:almıyor|geçmiyor|sınırlı)/iu
 const NO_INFO = /(açıklama|bilgi|ayrıntı|detay)\p{L}*\s(?:[^.!?]*\s)?(yapılmadı|paylaşılmadı|verilmedi|açıklanmadı|bulunmuyor|yok)(?!\p{L})|belirlenemedi|henüz (bilinmiyor|netlik kazanmadı|açıklanmadı)/iu
 
+const VOWELS = 'aeıioöuüâîû'
+/** Basit ünlü uyumuyla hâl eki: «kişi» + gen → «kişinin», «sürücü» + dat → «sürücüye». */
+export function inflectTr(word: string, kase: 'gen' | 'dat' | 'acc' | 'loc' | 'abl' | null): string {
+  if (!kase) return word
+  const lw = word.toLocaleLowerCase('tr-TR')
+  const v = [...lw].reverse().find((c) => VOWELS.includes(c)) ?? 'e'
+  const back = 'aıouâû'.includes(v)
+  const round = 'ouöü'.includes(v)
+  const endsV = VOWELS.includes(lw.slice(-1))
+  const hard = /[çfhkpsşt]$/u.test(lw)
+  const i4 = back ? (round ? 'u' : 'ı') : round ? 'ü' : 'i'
+  const a2 = back ? 'a' : 'e'
+  const d = hard ? 't' : 'd'
+  switch (kase) {
+    case 'gen': return word + (endsV ? `n${i4}n` : `${i4}n`)
+    case 'dat': return word + (endsV ? `y${a2}` : a2)
+    case 'acc': return word + (endsV ? `y${i4}` : i4)
+    case 'loc': return word + d + a2
+    case 'abl': return word + d + a2 + 'n'
+  }
+}
+/** Kesme işaretinden sonraki ekin hâli («'nın» → gen, «'ya» → dat …). */
+export function caseOfSuffix(suffix: string): 'gen' | 'dat' | 'acc' | 'loc' | 'abl' | null {
+  const x = suffix.toLocaleLowerCase('tr-TR')
+  if (/^n?[ıiuü]n/u.test(x)) return 'gen'
+  if (/^n?[dt][ae]n/u.test(x)) return 'abl'
+  if (/^n?[dt][ae]/u.test(x)) return 'loc'
+  if (/^y?[ae]/u.test(x)) return 'dat'
+  if (/^y?[ıiuü]/u.test(x)) return 'acc'
+  return null
+}
+
 /**
  * Seslendirme metnine son düzeltme (AI ve kural metni): baş harfli kişi rolüyle ya da adıyla
  * anılır («baş harfleri M.E.K. olan sürücü» → «sürücü», «Seyithan Ç.» → «Seyithan»);
@@ -72,6 +105,10 @@ const NO_INFO = /(açıklama|bilgi|ayrıntı|detay)\p{L}*\s(?:[^.!?]*\s)?(yapıl
 export function pruneSpokenScript(text: string): string {
   if (!text) return text
   let t = text.replace(/\s+/g, ' ').trim()
+  // 22 Ara 2026 (Sakarya kayıp kadın): ekli baş harf «kayıp olan G.A.'nın» ad silinip «olan'nın» kalıyordu
+  t = t.replace(new RegExp(String.raw`(?<!\p{L})(\p{Ll}{2,}) ${INITIALS}\s*['’](\p{Ll}+)`, 'gu'), (_m, w: string, suf: string) =>
+    isParticiple(w) ? `${w} ${inflectTr('kişi', caseOfSuffix(suf))}` : inflectTr(w, caseOfSuffix(suf)))
+  t = t.replace(new RegExp(String.raw`(^|[.!?]\s+)${INITIALS}\s*['’](\p{Ll}+)`, 'gu'), (_m, pre: string, suf: string) => `${pre}Bu ${inflectTr('kişi', caseOfSuffix(suf))}`)
   // «Baş harfleri M.E.K. olan sürücünün» → «Sürücünün»
   t = t.replace(new RegExp(String.raw`(^|[.!?]\s+|\s)(baş harfleri|ismi|adı)\s+${INITIALS}\s*olan\s+(\p{L})`, 'giu'), (_m, pre: string, _w: string, c: string) =>
     `${pre}${/^$|[.!?]/.test(pre) ? c.toLocaleUpperCase('tr-TR') : c}`)
@@ -83,7 +120,7 @@ export function pruneSpokenScript(text: string): string {
   t = t.replace(new RegExp(String.raw`([.!?]\s+)${INITIALS}\s*(?!(?:isimli|adlı|olarak bilinen))(?=\p{Ll})`, 'gu'), '$1Bu kişi ')
   // «sürücü M.E.K.» / «M.E.K. isimli sürücü» → «sürücü»
   t = t.replace(new RegExp(String.raw`(?<![\p{L}\d.])${INITIALS}\s*(?:isimli|adlı|olarak bilinen)\s+`, 'gu'), '')
-  t = t.replace(/(\p{Ll}{2,}) ((?:[A-ZÇĞİÖŞÜ]\.){2,4})(?=(\s+\p{Lu}|\s*$)?)/gu, (_m, w: string, _i: string, end: string | undefined) => (end !== undefined ? `${w}.` : w))
+  t = t.replace(/(\p{Ll}{2,}) ((?:[A-ZÇĞİÖŞÜ]\.){2,4})(?!\s*['’])(?=(\s+\p{Lu}|\s*$)?)/gu, (_m, w: string, _i: string, end: string | undefined) => (end !== undefined ? `${w}.` : w))
   // «Seyithan Ç.» → «Seyithan» (soyadı yalnız baş harfle verilmiş ad)
   t = t.replace(/(\p{Lu}\p{Ll}{2,}) ([A-ZÇĞİÖŞÜ])\.(?=\s+\p{Ll}|,)/gu, '$1')
   // plaka okunmaz: «16 S 6505 plakalı midibüs» → «midibüs»

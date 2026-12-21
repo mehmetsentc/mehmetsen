@@ -8,7 +8,25 @@
  */
 import { FULL_SOURCE_WORDS, THIN_SOURCE_WORDS } from '@/lib/contentQuality'
 
-export const SOURCE_FIDELITY_RULES = `KAYNAĞA SADAKAT (yukarıdaki uzunluk, ara başlık, imza, üslup talimatlarıyla çelişirse BU BÖLÜM geçerlidir):
+/**
+ * ANA TEMA (22 Ara 2026, kullanıcı incelemesi): AI kaynağı sadeleştirip konusunu değiştiriyordu.
+ * Süper Lig'in 16. hafta özeti (birkaç takımın puan durumu + bütün sonuçlar) «Beşiktaş'tan üç gol»
+ * başlığıyla tek maça indi; asayiş, hava, kaza, magazin haberlerinde de ana tema kaydı; gelişme
+ * haberleri yeni olay gibi yazılıp gelişme önemsizleşti. Bu bölüm imza, iskelet ve «yeniden kur»
+ * talimatlarının üstündedir.
+ */
+export const SOURCE_THEME_RULES = `ANA TEMA VE KAPSAM (en önemli kural; imza, iskelet, "kaynağı yeniden kur", kısalık ve üslup talimatlarının HEPSİNİ ezer):
+- Kaynak ne anlatıyorsa haber de ONU anlatır. Önce kaynağın ana temasını tek cümleyle belirle (ör. "Süper Lig'de 16. haftanın sonuçları ve puan durumu", "Konya'da çöken binada arama kurtarma sürüyor"). Başlık, spot ve ilk paragraf bu temayı verir.
+- DARALTMA YOK: kaynak birden çok takımı, maçı, kişiyi, ilçeyi ya da olayı anlatıyorsa haber de hepsini anlatır. Bir alt olayı (tek maç, tek gol, tek kişi, tek ayrıntı) başlığa ya da habere konu yapma. Kaynakta önemli olan hiçbir olgu (sonuç, sayı, isim, seri, açıklama, son durum) atlanmaz.
+- VURGU KAYNAĞINKİ: kaynağın öne çıkardığı olgu senin haberinde de öne çıkar; önemi kaynakta olduğu sırayla verilir. Kendi ilgini çeken ayrıntıyı ana olgunun önüne koyma, haberin yönünü değiştirme. Cümleler senin; konu, kapsam ve ağırlık kaynağın.
+- TOPLU / ÖZET HABER (haftanın maçları, puan durumu, fikstür, toplu sonuçlar, hava durumu bülteni, günün olayları, liste, birden çok il): başlık genel tabloyu verir ("Süper Lig'de 16. hafta: Beşiktaş kazandı, Galatasaray ve Fenerbahçe puan kaybetti"); spot ve gövde bütün tabloyu kaynağın sırasıyla anlatır; kaynakta varsa puan durumu ve seriler (ör. "8 maçtır yenilmiyor") yazılır; bütün maç sonuçları ya da maddeler gövdenin sonunda düz satırlar halinde EKSİKSİZ verilir ("Beşiktaş 3-0 Rizespor" gibi, her satırda bir sonuç). Tek maç haberi iskeleti burada geçerli DEĞİLDİR.
+- GELİŞME HABERİ: kaynak daha önce olmuş bir olayın yeni gelişmesiyse (kurtarma sürüyor, yaralı hayatını kaybetti, tutuklandı, rapor çıktı, karar verildi, açıklama geldi), haberi YENİ OLAY gibi yazma ve gelişmeyi küçültme. Başlık ve ilk cümle gelişmenin kendisidir ve okur bunun bir devam olduğunu anlar ("…çöken binada 6 kişi sağ kurtarıldı", "…kazada yaralanan sürücü hayatını kaybetti"). Ana olay tek cümleyle, tarihiyle hatırlatılır; gelişmenin bütün ayrıntısı (kim, kaç kişi, hangi kurum, hangi açıklama, son durum) eksiksiz verilir.
+- SON DURUM: olay sürüyorsa (arama, tedavi, soruşturma, yangın) haber son durumu söyleyerek biter; bu bir yorum değil, kaynaktaki olgudur.
+- Göndermeden önce denetle: başlığın kaynağın ana temasıyla aynı konu olduğunu, kaynaktaki her takım, kişi, sonuç ve sayının haberde bulunduğunu doğrula.`
+
+export const SOURCE_FIDELITY_RULES = `${SOURCE_THEME_RULES}
+
+KAYNAĞA SADAKAT (yukarıdaki uzunluk, ara başlık, imza, üslup talimatlarıyla çelişirse BU BÖLÜM geçerlidir):
 - YENİ GELİŞME ÖNCE: başlık, spot ve gövdenin ilk paragrafı bugünkü yeni gelişmeyi söyler (ölüm, karar, gözaltı, sonuç). Olayın nasıl olduğu ondan sonra gelir. Eski olayı haberin başına koyup yeni gelişmeyi alt bölüme gömme.
 - OLAY YERİ: kaynağın gövdesinde yazan il VE ilçe spotta ve ilk paragrafta geçer; hiçbir zaman atlanmaz. Yol adı olay yeri değildir: "Çanakkale-Biga kara yolu" kazanın Biga'da olduğunu göstermez. Hastanenin, kurumun ya da yayını yapan sitenin şehri de olay yeri değildir. Verilen il/ilçe bağlamı kaynağın gövdesiyle çelişirse kaynağın gövdesini kullan.
 - OLMAYAN KAYNAK YAZMA: "hastane kaynaklarından edinilen bilgiye göre", "yetkililer açıkladı", "görgü tanıklarına göre", "öğrenildi" gibi ifadeleri yalnız kaynak metin bunu söylüyorsa kullan. Bilginin sahibi yazmıyorsa olguyu doğrudan yaz.
@@ -42,7 +60,7 @@ export function sourceLengthRule(source: string | null | undefined): string {
     return `${head} kaynak kısa, yaklaşık ${words} kelime. Gövde 90-220 kelime, 1-2 ara başlık. Araştırma notları AYNI olay için doğrulanmış yeni olgu veriyorsa biraz uzayabilir. Kelime hedefi tutturmak için cümle ekleme.`
   }
   if (words < FULL_SOURCE_WORDS) {
-    return `${head} gövde 200-400 kelime, 2-3 ara başlık; yalnız kaynaktaki ve araştırma notlarındaki olgularla. Olgu yetmiyorsa kısa yaz.`
+    return `${head} gövde 200-400 kelime, 2-3 ara başlık; yalnız kaynaktaki ve araştırma notlarındaki olgularla. Olgu yetmiyorsa kısa yaz. Toplu / özet haberde sonuç listesi bu sınırın dışındadır, eksiksiz yazılır.`
   }
-  return `${head} gövde 450-650 kelime hedef, en az 400, 2-4 ara başlık; takip haberinde 250-400 yeterli. Yalnız kaynaktaki ve araştırma notlarındaki olgularla. Olgu yetmiyorsa kısa yaz; uydurmak kısa yazmaktan her zaman kötüdür.`
+  return `${head} gövde 450-650 kelime hedef, en az 400, 2-4 ara başlık; takip haberinde 250-400 yeterli. Yalnız kaynaktaki ve araştırma notlarındaki olgularla. Olgu yetmiyorsa kısa yaz; uydurmak kısa yazmaktan her zaman kötüdür. Toplu / özet haberde sonuç listesi ve puan durumu bu sınırın dışındadır, eksiksiz yazılır.`
 }

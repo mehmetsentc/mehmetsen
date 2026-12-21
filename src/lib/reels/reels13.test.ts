@@ -27,8 +27,9 @@ describe('REELS-13 profesyonel haber anlatımı', () => {
   it('editöre haber metni ve haber spikeri yapısı gider', () => {
     const p = directorPrompt({ ...input, body: `${BODY} ${BODY}` }, persona, false)
     expect(p.user).toContain('Haber metni: Antalya Büyükşehir')
-    expect(p.system).toContain('40-60 saniyelik')
-    expect(p.system).toContain('5-7 cümle')
+    expect(p.system).toContain('40-55 saniye')
+    expect(p.system).toContain('7-10 cümle')
+    expect(p.system).toContain('NAHABER SUNUMU')
     // özet (digest) tek cümle kalır, metin gönderilmez
     expect(directorPrompt(input, persona, true).user).not.toContain('Haber metni')
   })

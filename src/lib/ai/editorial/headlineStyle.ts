@@ -9,6 +9,7 @@ export const NAHABER_HEADLINE_STYLE = `MANŞET SÖZLEŞMESİ (agresif gazete man
 - Başlık haberi saklamaz. Okuyucu başlıktan ne olduğunu görsün ve ayrıntıyı okumak istesin.
 - Haberin EN YENİ ve EN ÖNEMLİ DOĞRULANMIŞ OLGUSUNU (bugün olanı) başlığa koy; en çarpıcı olgu bu ise o: hayatını kaybeden/yaralı sayısı, tutar, karar, isim, skor, el konulan mal, ceza, tarih. Varsa sayı şart.
 - TAKİP HABERİ: Olay daha önce yaşandıysa manşet YENİ GELİŞMEYİ söyler (tutuklama, rapor, karar, açıklama). İlk günün can kaybı/yaralı sayısını ve "çarpıştı / hayatını kaybetti" olgusunu manşette tekrar etme. Yeni olgu yalnız kişinin adıysa KİMLİK cümlesi kur ("…ölü bulunan kişinin Bilal Karabudak olduğu belirlendi"). Yeni gelişme yoksa kaynağın manşetindeki olguyu tam cümleyle yaz; olguyu atıp yüklemsiz isim öbeği bırakma.
+- ANA TEMA: manşet kaynağın ANA KONUSUNU söyler; kaynak çok konuyu anlatıyorsa içlerinden en çarpıcı tek ayrıntıyı seçip manşet yapma. TOPLU / ÖZET HABERDE (haftanın maçları, puan durumu, toplu sonuçlar, bülten) manşet genel tabloyu verir: birden çok takımı ya da sonucu kapsar.
 - TARAFSIZ: Taraf tutan sıfat, yorum, suçlama yok; iddiayı sahibine atfet ("…iddia edildi", "…açıkladı").
 - Jenerik ve üstü kapalı manşet YASAK. "Büyük kaza", "önemli gelişme", "dikkat çeken karar", "flaş iddia" olayı söylemez.
 - Kaza, yangın, saldırı, deprem, operasyon: yer + sonuç aynı başlıkta. 5 kişi hayatını kaybettiyse "büyük kaza" yazma; "5 kişi hayatını kaybetti" yaz.
@@ -28,6 +29,8 @@ KÖTÜ: "Karaman'da tırla çarpışan motokurye öldü" → İYİ: "Karaman'da 
 KÖTÜ: "Ankara'da trafik alarmı"
 KÖTÜ (yarım): "Efeler'de evinde hayatını kaybetmiş halde bulunan 60 yaşındaki Bilal Karabudak" → İYİ: "Efeler'de 60 yaşındaki Bilal Karabudak evinde hayatını kaybetmiş halde bulundu"
 KÖTÜ: "ŞOK! Korkunç kaza can aldı"
+İYİ (hafta özeti): "Süper Lig'de 16. hafta: Beşiktaş kazandı, Galatasaray ve Fenerbahçe puan kaybetti"
+KÖTÜ (hafta özeti): "Beşiktaş'tan üç gol" (bütün haftayı tek maça indirdi)
 İYİ (takip): "Küçükçekmece'deki kazada otomobil sürücüsü tutuklandı"
 KÖTÜ (takip): "Küçükçekmece'de motosiklet otomobille çarpıştı: 21 yaşındaki sürücü hayatını kaybetti" (10 gün önceki olay yeni gibi)`.trim()
 

@@ -108,7 +108,7 @@ describe('yazım kuralları', () => {
   it('kısa haberde hedef uzunluk küçülür, AI uzatmaya zorlanmaz', () => {
     expect(scriptTarget({ summary, body }).hi).toBeLessThan(480)
     expect(directorPrompt(input, persona, false).system).not.toContain('520-780')
-    expect(scriptTarget({ summary, body: 'x'.repeat(2000) })).toMatchObject({ lo: 520, hi: 780 })
+    expect(scriptTarget({ summary, body: 'x'.repeat(2000) })).toMatchObject({ lo: 640, hi: 820 })
     expect(SPOKEN_SCRIPT_RULES).toContain('OLAY ZİNCİRİ')
   })
   it('çok kısa kaynakta ara başlık istenmez', () => {

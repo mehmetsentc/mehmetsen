@@ -5,7 +5,7 @@ import { scriptSystemPrompt, planSystemPrompt } from '@/lib/story/storyProject'
 
 describe('SPOKEN_SCRIPT_RULES', () => {
   it('noktalama, vurgu, ritim ve ton / nükte kurallarını içerir', () => {
-    for (const k of ['NOKTA', 'VİRGÜL', 'ÜNLEM KULLANMA', 'VURGU', 'RİTİM', 'TON VE NÜKTE', 'RAKAMLA']) expect(SPOKEN_SCRIPT_RULES).toContain(k)
+    for (const k of ['NOKTA', 'VİRGÜL', 'EN FAZLA 3', 'VURGU', 'RİTİM', 'TON VE NÜKTE', 'RAKAMLA']) expect(SPOKEN_SCRIPT_RULES).toContain(k)
     expect(SPOKEN_SCRIPT_RULES).toMatch(/espri, kelime oyunu, iğneleme ASLA/)
   })
   it('Reels editörü ve hikâye yazıcıları kuralı alır', () => {
