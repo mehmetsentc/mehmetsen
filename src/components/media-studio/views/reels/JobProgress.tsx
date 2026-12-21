@@ -60,7 +60,7 @@ export function JobProgress({ jobId, title, hint }: { jobId: string | null; titl
           </ol>
         </>
       ) : null}
-      <p className="st-meta">Sayfadan ayrılabilirsiniz; üretim sunucuda sürer ve Üretim Merkezi’nde izlenir.</p>
+      <p className="st-meta">Sayfadan ayrılabilirsiniz; üretim sunucuda sürer ve Görev Merkezi’nde izlenir.</p>
     </div>
   )
 }

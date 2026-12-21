@@ -4,6 +4,12 @@ import * as React from 'react'
 import { usePathname } from 'next/navigation'
 import { Toaster, toast as sonnerToast, type ExternalToast } from 'sonner'
 import { useTheme } from '@/store/themeContext'
+import { UI_OS_FIXTURE } from '@/lib/dev/uiOsFixture'
+
+// UI-OS-1: yalnız yerel görsel test fikstüründe bildirim konumunu ölçmek için (production derlemesinde ölü kod)
+if (UI_OS_FIXTURE && typeof window !== 'undefined') {
+  ;(window as unknown as { __uiosToast?: typeof sonnerToast }).__uiosToast = sonnerToast
+}
 
 /**
  * Sonner’s default close control sits *outside* the toast via translate(-35%).
@@ -50,6 +56,8 @@ function handleToastPointerDownCapture(event: React.PointerEvent) {
  * kayma `--y` değişkeni ezilerek yapılır.
  */
 const ADMIN_SLIDE_CSS = `
+/* UI-OS-1: «Üretimler» paneli sağ altta açıkken bildirimler panelin soluna geçer, paneli kapatmaz. */
+@media (min-width:1024px){html[data-job-panel=open] .na-toast-slide-right[data-sonner-toaster]{--offset-right:372px !important}}
 .na-toast-slide-right [data-sonner-toast][data-mounted=false]{--y:translateX(calc(100% + 32px));opacity:0}
 .na-toast-slide-right [data-sonner-toast][data-removed=true][data-front=true][data-swipe-out=false],
 .na-toast-slide-right [data-sonner-toast][data-removed=true][data-front=false][data-swipe-out=false][data-expanded=true],

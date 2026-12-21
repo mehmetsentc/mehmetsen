@@ -1,117 +1,203 @@
-# UI-OS-1 — NaHaber Newsroom OS tek final geliştirme raporu
+# UI-OS-1 — NaHaber Newsroom OS final tamamlama raporu
 
-Tarih: 21.12.2026 · Talimat: `NaHaber_Claude_Tek_Final_Talimati.md` · Aday durum: **PARTIAL — HUMAN VISUAL RETEST REQUIRED**
+Tarih: 21.12.2026 · Talimatlar: `NaHaber_Claude_Tek_Final_Talimati.md`, `NaHaber_Genel_UI_UX_Denetim_Raporu.md`, "UI-OS-1 — FINAL COMPLETION REQUIRED"
+Aday durumu: **READY WITH LIMITATIONS — yerel aday; canlıya alınmadı, insan onayı ve canlı veriyle görsel deneme bekliyor**
 
-Bu çalışmada canlıya deploy, push, gerçek yayın, AI çağrısı, bayrak, rol, hesap ya da veri değişikliği yapılmadı.
+Bu çalışmada yapılmayanlar:
+- Production deploy ya da push.
+- Bayrak, rol, hesap ya da veri değişikliği; migration.
+- Gerçek yayın ya da AI çağrısı; otomasyon açılması.
+- Ek maliyet.
 
-## A. Yetki ve ortam
+P17.5 kapanışı ilan edilmedi, P18 başlatılmadı, kohort genişletilmedi.
+
+## A. Ortam ve korunan iş (G0)
 
 | Konu | Değer |
 |---|---|
-| Çalışma alanı | `.claude/worktrees/nahaber-claude-tek-final-64c9fa`, dal `claude/nahaber-claude-tek-final-64c9fa` |
-| Taban / HEAD | `a40b077` |
-| Canlı dal | `origin/claude/nahabber-project-architecture-NZhLO` = `a40b077` |
-| Canlı sürüm | `https://www.nahaber.com/api/health` → `"version":"a40b077"`, `env: production` (21.12 15:24 UTC) |
-| Barındırma | Yanıt Cloudflare arkasından geliyor (`server: cloudflare`), Vercel başlığı yok. Hetzner/Coolify proje notlarıyla tutarlı. Coolify panelinden **doğrulanmadı** (UNVERIFIED). |
-| Paralel işler | 30+ başka worktree ve kilitli oturum var. Hiçbirine dokunulmadı; stash ya da commit yapılmadı. |
-| Girdi eksikliği | `NaHaber_Genel_UI_UX_Denetim_Raporu.md` diskte bulunamadı, kullanılamadı. Ekran kaydı (7:37, 1920×1080) 6 sn aralıklı karelerle incelendi. |
+| Worktree / dal | `.claude/worktrees/nahaber-claude-tek-final-64c9fa`, `claude/nahaber-claude-tek-final-64c9fa` |
+| Önceki yerel commit | `1d88dc5` (UI-OS-1 sayaçlar, onay sekmesi, yapışkan sekmeler, bildirim konumu). Korundu, üzerine eklendi. |
+| Canlı dal / canlı sürüm | `origin/claude/nahabber-project-architecture-NZhLO` = `a40b077` = `/api/health` sürümü |
+| Diğer worktree'ler | 37 kayıt. Hiçbirine dokunulmadı; stash, revert ya da commit yapılmadı. |
+| Canlıya istek | Yalnız `/api/health` okuması |
 
-## B. Ekran kaydı sorun matrisi
+## B. Görsel test engeli — çözüm: yerel fikstür ortamı
 
-| Zaman | Sayfa | Sorun | Kök neden | Durum |
-|---|---|---|---|---|
-| 0:00, 4:00 | Dashboard | «Onay bekleyen 4», toplu onaydan sonra da 4 | Modül düzeyinde 5 dk önbellek (`_pageStatsCache`), mutasyonda geçersizleşmiyordu | **Düzeltildi, birim testli; tarayıcıda denenmedi** |
-| 0:36 | Kenar çubuğu | «Onay Bekleyenler 4» rozeti düşmüyor | Rozet yalnız `pathname` değişince okunuyor; onay aynı sayfada oluyor | **Düzeltildi** (sayaç olayı) |
-| 0:36 | Haberler › Onay | Toplu onay bitince Onay sekmesinde 50 «Yayında» haber | `nahaber:job-finished` dinleyicisi `[]` bağımlılıkla bir kez kuruluyor, ilk render'daki `load` (filtre «Tümü») çağrılıyordu (stale closure) | **Düzeltildi** (`loadRef`) |
-| zil | Başlık | Bekleyen rozeti 2 dk gecikmeli | 2 dk aralıklı okuma | **Düzeltildi** (mutasyonda ek okuma) |
-| 0:00 | Dashboard | «Bugün üretilen 0», canlı akışta bugün 16:05 yayınları var | Sayım hatası sessizce `0` yapılıyordu. Gerçek neden (Timestamp/number karışımı ya da sayım hatası) canlı veri okunmadan **doğrulanamadı** | **Kısmi:** artık okunamazsa «–» ve «Sayılamadı» gösteriliyor; sayı uydurulmuyor. Kök neden UNVERIFIED |
-| 1:30–1:48 | Haberler | Kaydırınca sekmeler kayboluyor | Sekme çubuğu yapışkan değildi | **Düzeltildi:** başlığın altına yapışık (`--cms-header-h`) |
-| 0:36, 1:30, 2:10… | Her yer | Bildirimler sağ üstte filtreleri/aramayı kapatıyor | Toaster `top-right`, top 76 | **Düzeltildi:** sağ alt, «üretim sürüyor» düğmesinin üstü; mobilde alt menünün üstü |
-| 4:48 | Sosyal › Gelen Kutusu | Süzgeç sekmeleri kesik («ap bekleyen», «Cevapla») | Gizli kaydırma çubuklu yatay taşma | **Düzeltildi:** dar bölmede satır kırar (`Segmented wrap`) |
-| 0:12 | Analitik | Cihazlar %0, diğer kartlar «Veri yok» | Kayıt yokken yüzde hesaplanıyordu | **Düzeltildi:** «Veri yok» |
-| tümü | — | Üç ayrı kabuk: CMS, Medya Stüdyosu, Sosyal Stüdyo (farklı kenar çubuğu, başlık, iş göstergesi) | Bayraklı üç ayrı shell (envantere bakın) | **Açık** — bkz. I |
-| 1:30 | Reels paylaşım | Trabzonspor haberi için Eskişehir/Turizm/Karadeniz hesapları uygun görünüyor | Hedef eşleme kuralı (okunmadı) | **Açık / incelenmedi**; uygunluk kuralı değiştirilmedi |
-| 1:20–2:30 | Reels adım 3 | «Metin hazırlanıyor» uzun bekleme, ilerleme yok | AI metin işi | **Açık**, ölçülmedi |
-| 6:00 | AI Maliyet | 118 hata / 8 retry, «Repeated input calls» 2'şer | Snapshot. Fatura değil | **İncelenmedi** (salt okunur log incelemesi yapılmadı) |
-| üst şerit | — | Kırmızı üst çubuk | Tarayıcının PWA pencere başlığı (theme-color), uygulama içi değil | Değişiklik yok |
+Önceki turda yönetim paneli yalnız production Firebase ile açılabildiği için görsel test yapılamamıştı. Bu turda yalnız geliştirme modunda çalışan bir fikstür ortamı kuruldu.
 
-## C. Route / özellik paritesi
+**Başlatma:** `bash scripts/dev/ui-os-fixture-dev.sh 3456`, ya da `.claude/launch.json` → `ui-os-fixture`.
 
-Ayrıntı: `docs/ui-os/ROUTE_ENVANTERI.md`. Özet:
-- 135 sayfa tarandı.
-- Hiçbir route kaldırılmadı ve yönlendirilmedi; bütün eski bağlantılar aynen geçerli.
-- Menüde dosyası olmayan bağlantı yok. Bayrağa bağlı iki olası tutarsızlık ve 9 menüsüz sayfa listelendi.
-
-## D. Ortak kabuk ve tasarım kararları
-
-Bu turda yapılanlar (mevcut bileşenler genişletildi, yeni bileşen yok):
-- `CMSHeader`: başlığın gerçek yüksekliği `--cms-header-h` CSS değişkeni olarak yayınlanıyor. Böylece sayfa araç çubukları başlığın hemen altına yapışabiliyor; ilk kullanım Haberler.
-- `Segmented` (Sosyal V3): `wrap` seçeneği eklendi.
-- Toaster: yönetimde sağ alt.
-
-Kabukların tek kabukta birleşmesi **yapılmadı**. Gerekçe: üç kabuk ayrı bayraklarla (`MEDIA_STUDIO_V2_SHELL`, `SOCIAL_STUDIO_V3`) canlıda çalışıyor. Birleştirme navigasyon, yetki ve iş göstergesi davranışını topluca değiştirir; görsel doğrulama ortamı olmadan yapılması güvenli değil.
-
-Önce/sonra ekran görüntüsü **yok**. Yönetim paneli yerelde ancak üretim Firebase'iyle açılabiliyor (`.env.local`); proje kuralı gereği kullanılmadı, fixture/emülatör ortamı da hazır değil.
-
-## E. Değişen dosyalar ve testler
-
-| Dosya | Değişiklik |
+| Güvenlik koşulu | Nasıl sağlanıyor |
 |---|---|
-| `src/lib/admin/newsCountsEvents.ts` (yeni) | Sayaç tazeleme olayı + `jobAffectsNewsCounts` |
-| `src/lib/admin/newsCountsEvents.uios1.test.ts` (yeni) | 3 test |
-| `src/app/admin/news/page.tsx` | `loadRef` ile stale closure düzeltmesi; onay/red/kaldır sonrası sayaç olayı; yapışkan sekme çubuğu |
-| `src/components/admin/CMSSidebar.tsx` | Rozetler sayaç olayında yeniden okunur |
-| `src/components/admin/CMSHeader.tsx` | Zil rozeti olayda okunur; `--cms-header-h` |
-| `src/app/admin/page.tsx` | Olayda önbellek geçersiz + yeniden okuma; okunamayan sayı `null` |
-| `src/components/admin/os/NewsroomOsDashboard.tsx` | `null` → «–» + «Sayılamadı»; «Bugün üretilen» açıklaması netleşti |
-| `src/components/admin/sosyal/ui.tsx`, `screens/InboxView.tsx` | Sekmeler satır kırar |
-| `src/components/ui/Toast.tsx` | Yönetimde sağ alt konum |
-| `src/app/admin/analytics/page.tsx` | Cihazlar: veri yoksa «Veri yok» |
+| Production'da açılamaz | `isUiOsFixtureEnabled` üç koşulun birlikte doğru olmasını ister: `NODE_ENV==='development'`, `NEXT_PUBLIC_UI_OS_FIXTURE==='1'` ve proje kimliğinin `demo-` ile başlaması. Production derlemesinde sabit `false` olduğu için kod ölü kalır. 5 birim test bunu kanıtlar (`uiOsFixture.uios1.test.ts`). |
+| Gerçek kimlik doğrulama atlanmaz | Fikstür kullanıcısı yalnız istemcideki `AuthProvider` bağlamıdır. Sunucu API'leri hiçbir token kabul etmez: tarayıcıdaki `/api/*` istekleri 503 ile kesilir. |
+| Gerçek sisteme bağlanmaz | Betik `.env*` dosyası varsa başlamaz. `env -i` ile temiz ortam açar ve sahte `demo-uios` proje değerleri verir. Firestore ve Auth, ölü bir adrese (`127.0.0.1:9`) yönlendirilir. Ağ günlüğünde dış Firebase isteği görülmedi. |
+| Gerçek veri / yayın / AI yok | Haber listesi `uiOsFixtureNewsDocs()` sahte satırlarını gösterir; içlerinde gerçek kişi ya da kurum yok. Yazma yolları ölü adrese gider. |
+| Analitik kirlenmez | Fikstürde Cloudflare beacon betiği yüklenmez. |
 
-Doğrulama:
-- **TypeScript:** önce 63 hata, sonra 63 hata. Satır satır aynı, **yeni hata yok**.
-- **Vitest (tam):** önce 80 dosya / 58 test başarısız, sonra 79 dosya / 57 test başarısız. **Yeni başarısız yok.** `ogStoryRender.test.ts` bu kez geçti (dalgalı). Başarısızlıkların hepsi önceden var (çoğu reels/ffmpeg).
-- **Lint ve `next build`:** çalıştırılmadı (NOT TESTED).
-- Test çalıştırması `scripts/_ai_editor_scale_p1_1_dryrun_output.md` dosyasını yeniden yazıyor; geri alındı.
+**Kısıtlar:**
+- Sunucu tarafı ana sayfa önbelleği, kimlik bilgisi olmadığı için Google kimlik doğrulamasında hata verir; veri okunmaz.
+- Sahte veri yalnız Haberler listesinde var. Diğer ekranlar "okunamadı" durumlarıyla test edildi. Bu, hata ve boş durum ayrımını sınamak için zaten gerekliydi.
 
-Performans ve istek sayısı:
-- Ölçülmedi (NOT TESTED).
-- Koddan çıkarım: kalıcı ek dinleyici ya da yoklama yok. Ek okuma yalnız onay, red, kaldırma ve toplu onay bittikten sonra, kullanıcı mutasyonunda yapılıyor: kenar çubuğu rozet sayımı + zil sayımı + (dashboard açıksa) KPI sayımları. Önceden bu okumalar 2–5 dk sonra ya da sayfa değişince zaten yapılıyordu.
+## C. Ortak Newsroom OS tasarımı (ana hedef)
 
-## F. Etki beyanı
+**7 çalışma alanı, tek tanım:** `src/lib/admin/workspaces.ts`
 
-- **Veri, finans, yetki, bayrak, cron, kuyruk, yayıncı, sosyal, AI, R2:** Değişen dosyalar yalnız istemci arayüz kodu ve bir yardımcı modül. API rotası, servis, kural, şema ve ortam değişkeni değişmedi (`git diff --stat` ile doğrulanabilir).
-- **Sır ve kişisel veri:** Rapora sır ya da kişisel veri yazılmadı.
-- **Canlıya istek:** Canlıya yalnız bir okuma isteği gitti (`/api/health`).
+| Çalışma alanı | Kapsam (özet) |
+|---|---|
+| Operasyon Merkezi | Dashboard, Canlı Haber Merkezi, Görev Merkezi, Analitik, Raporlar |
+| Haber Masası | Haberler, Onay, Taslak, Planlanan, Okur haberleri, Mail, Etkinlik, Arşiv |
+| Medya Stüdyosu | Projeler ve Üretim, Reels, Kaydedilen Reels, Kütüphane, Şablonlar, AI araçları, Seslendirme |
+| Sosyal Medya | V3 /admin/sosyal, eski /admin/social, /social-studio, Hesap Merkezi |
+| Kaynak ve AI Yönetimi | Crawler ve kaynaklar, AI ekip, görev, talimat, hafıza, maliyet |
+| Yayıncı ve Organizasyon | Yayıncılar, yayın hakları, 81 il, il ekipleri, kullanıcılar ve roller |
+| Sistem Yönetimi | Ayarlar, kategoriler, sayfa dizilimi, algoritma, reklam, sağlık, API Merkezi |
 
-## G. Aday durumu
+**Ortak çalışma alanı seçici (`WorkspaceSwitcher`):** Üç kabuğun üstünde aynı bileşen var: CMS kenar çubuğu, Medya Stüdyosu V2 kenar çubuğu ve Sosyal V3 kenar çubuğu.
+- Marka satırının altında bulunulan alan yazar, örneğin "NaHaber / Haber Masası".
+- Açılan listede 7 alan, simgeleri ve kısa açıklamalarıyla görünür. Kullanıcının yetkisi olmayan alanlar gizlenir.
+- Klavye desteği var: Esc, ok tuşları, dışarı tıklayınca kapanma.
 
-**PARTIAL — READY FOR HUMAN VISUAL RETEST** (yalnız yukarıdaki düzeltmeler için). Commit edilmedi, push yok, deploy yok. Yerel otomatik testler geçiyor; gerçek tarayıcıda insan denemesi yapılmadı.
+Kabuklar fiziksel olarak tek düzende birleştirilmedi. Üçü canlıda ayrı bayraklarla çalışıyor; birleştirme gezinme, yetki ve iş göstergesini topluca değiştirir. Bunun yerine ortak tanım, ortak seçici ve ortak adlar getirildi. Bu, talimatın "güvenliği kanıtlanmadıkça birleştirme" koşuluna uyar.
 
-## H. İnsan denemesi (yazma gerektirmeyen ve gerektiren adımlar ayrı)
+**CMS menüsü:**
+- 7 çalışma alanı başlığına göre yeniden gruplandı. Grup kimlikleri korunduğu için kullanıcıların açık/kapalı tercihleri bozulmaz.
+- Medya grubundaki yinelenen Üretimler ve Takvim satırları kaldırıldı.
+- "Üretim Merkezi" adı her yerde "Görev Merkezi" oldu.
 
-Yalnız okuma:
-1. Haberler sayfasında aşağı kaydırın. Sekmeler (Tümü / Yayında / Onay…) başlığın altında görünür kalmalı.
-2. Bir bildirim çıktığında sağ altta, «üretim sürüyor» düğmesinin üstünde görünmeli; filtreleri kapatmamalı.
-3. Sosyal › Gelen Kutusu'nda süzgeç sekmelerinin altı da tam okunmalı.
-4. Analitik › Cihazlar: kayıt yoksa «Veri yok» yazmalı.
+**Durum standardı** (denetim raporunun "boş ≠ hata ≠ sıfır" ilkesi):
 
-Normal iş akışında zaten yapılan onay (ek test verisi gerekmez):
-1. Onay sekmesinde bekleyen haberleri toplu onaylayın.
-2. İş bitince liste «Onay» sekmesinde kalmalı ve yayındaki haberler görünmemeli.
-3. Kenar çubuğu rozeti, zil ve dashboard «Onay bekleyen» sayısı yenilemeye gerek kalmadan düşmeli.
+| Ekran | Önce | Sonra |
+|---|---|---|
+| Haberler listesi | Okuma hatasında ya da sunucuya ulaşılamayınca "Bu filtrede haber bulunamadı" | "Haberler yüklenemedi" ya da "Sunucuya ulaşılamadı — liste doğrulanamadı", ayrıca "Boş görünmesi haber olmadığı anlamına gelmez" notu ve Yeniden dene düğmesi |
+| Onay sayacı: kenar çubuğu, zil, Dashboard, mobil | Sayım sorgusu başarısız olunca **0** | Sayım hata verir. Dashboard "–", mobil "Sayılar okunamadı — bekleyen iş olup olmadığı bilinmiyor", kenar çubuğu rozeti gösterilmez |
+| Mobil ana sayfa | "Bekleyen iş yok", "Yayınlanmış haber yok" | Okunamadıysa bunu açıkça söyler |
+| Sosyal Genel Bakış | "Bağlı hesap 0", "Acil iş görünmüyor", "Bekleyen plan yok" | "—", "Hesap durumu okunamadı — liste eksik olabilir", "Planlar okunamadı" |
+| Gelen Kutusu hesap seçici | "Tüm hesaplar (0)" | "(yükleniyor…)" ya da "(okunamadı)" |
 
-Geri alma:
-- Değişiklik commit edilmedi; `git checkout -- <dosyalar>` ve iki yeni dosyanın silinmesiyle geri alınır.
-- Commit edilip yayına alınırsa tek bir `git revert` yeterli olur.
+**Yapışkan araç çubukları:** Haberler'de sekmelerin yanı sıra kategori, sıralama ve arama satırı da başlığın ve sekmelerin hemen altına yapışır (`--cms-header-h` + `--news-tabs-h`).
 
-## I. Açık riskler ve öneriler (ayrı iş)
+## D. Modüller
 
-1. **Kabuk birleştirme (en büyük UX kazancı):** CMS, Medya Stüdyosu V2 ve Sosyal V3 için tek başlık, tek iş göstergesi ve tek kenar çubuğu deseni gerekiyor. Önce emülatör/fixture tabanlı görsel test ortamı kurulmalı, sonra bayrak arkasında birleştirilmeli.
-2. **Sosyal ekranlarının üçlemesi:** Eski /admin/social, V3 /admin/sosyal ve /social-studio birbirini tekrar ediyor. Parite tablosu çıkarılıp eskiler «Gelişmiş» alana taşınmalı. Bu iş bayrak ve ürün kararı gerektirir.
-3. **«Bugün üretilen 0»:** Canlı veride `news.createdAt` tipinin (number / Timestamp) salt okunur doğrulaması gerekiyor. Üretim kimliği kullanılacağı için onay gerekir.
-4. **Reels hedef eşleme:** Spor haberine Eskişehir/Turizm hesaplarının önerilme nedeni salt okunur incelenmeli; eşleme kuralı değiştirilmemeli.
-5. **Medya Stüdyosu bayrağı kapalıyken 404 veren bağlantılar** ve API Merkezi'nin iki ayrı bayrağı (bkz. envanter).
-6. **Aynı adlı farklı ekranlar:** «Ekip ve Yetkiler» 4 ekranda, «Görev/Üretim Merkezi» aynı sayfanın 2 adı. Adlandırma kararı gerekiyor.
-7. **AI maliyet:** 118 hata / 8 retry ve tekrarlanan `generate_article` girdileri salt okunur log incelemesi gerektiriyor.
-8. **Kamu sitesi:** Analitikteki Speed Insights'ta `/haber/[slug]` LCP 15.29 sn, FCP 10.93 sn görünüyor. Ayrı performans işi; P18 ya da kohort genişletme yapılmadı.
+| Modül | Durum | Not |
+|---|---|---|
+| Dashboard | DONE (fikstür) | Onay sayımı hatada "–". Kapalıyken yapılan onay sonrası önbellek bayatlığı düzeltildi (aşağıda). |
+| Haberler / taslak / onay | DONE (fikstür) | Hata ve boş ayrımı, yapışkan filtre satırı |
+| Ham haberler, arşiv, canlı merkez | NOT TESTED | Görsel olarak açılmadı. Kod değişmedi. |
+| Medya Stüdyosu ve video kütüphanesi | PARTIAL | Ortak seçici eklendi, hata durumu görüldü. Reels adımları canlı veri gerektiriyor (BLOCKED). |
+| Seslendirme ve müzik | PARTIAL | Bayrak kapalıyken 404 veren bağlantılar gizlendi. Ekran değişmedi. |
+| Sosyal hesaplar, gelen kutusu, yorum, takvim, analiz, izin, sağlık | PARTIAL | Genel Bakış ve Gelen Kutusu düzeltildi ve görüldü. Diğerleri veri olmadan BLOCKED. |
+| 81 il ağı, crawler/AI, yayıncılar, kullanıcılar ve ayarlar | PARTIAL | Menüde doğru çalışma alanına taşındı. Ekranlar görsel olarak test edilmedi. |
+| Reels hedef eşleme | İNCELENDİ (salt okunur), kod değişmedi | Bkz. G.1 |
+| AI maliyet anomalileri | İNCELENDİ (salt okunur), kod değişmedi | Bkz. G.2 |
+
+## E. Önceki düzeltmelerin doğrulanması
+
+| Konu | Sonuç |
+|---|---|
+| Dashboard kapalıyken önbellek bayatlığı | **DONE.** `newsCountsEvents` bir değişiklik damgası tutuyor. Dashboard açılınca önbellek zamanı bu damgadan eskiyse önbelleği atar. Toplu onay işleri, Dashboard açık olmasa da `JobTracker` tarafından damgalanır. Birim testli. |
+| `loadRef` yarışı | **DONE** (kod incelemesi). `load` nesil sayacı (`loadGenRef`) kullanıyor; geç gelen eski yanıtlar atılıyor. |
+| Firestore ek okuma maliyeti | **PARTIAL** (analitik, ölçülmedi). Bekleyen sayımı artık eşzamanlı çağrılar arasında ve 3 sn boyunca paylaşılıyor. Sayfa açılışında kenar çubuğu, zil ve Dashboard 3 ayrı sorgu yerine 1 sorgu yapıyor; mutasyon sonrası tazeleme de aynı paylaşımı kullanıyor. Kalıcı yeni dinleyici ya da yoklama yok. Mutasyonda paylaşım sıfırlanır, bu sayede eski sonuç gösterilmez. |
+| Yeni bildirim konumu | **DONE (DOM ölçümü).** Mobil 375: bildirimin altı 676 px, alt menünün üstü 755 px, çakışma yok. Masaüstü 1440 ve Üretimler paneli açık: bildirimin sağı 1068 px, panel ≈1085 px'te başlıyor; bildirim panelin soluna kayıyor (`html[data-job-panel=open]`). Çekmece ve modallar ayrı denenmedi (NOT TESTED). |
+
+## F. Kapılar ve görsel kanıt
+
+| Kapı | Sonuç |
+|---|---|
+| TypeScript | Önce 63 hata, sonra 63 hata. **Yeni hata yok.** Eski 63 hata gizlenmedi. |
+| Birim testler (yeni) | `uiOsFixture` 5/5, `workspaces` 6/6 (135 route dosya sisteminden), `routeAvailability` 2/2, `newsCountsEvents` geçti, `studioNav` güncellendi |
+| Vitest (tam takım) | Önce (taban, `a40b077`): 80 dosya / 58 test başarısız. Sonra: 79 dosya / 57 test başarısız, 5758 geçti. Dosya karşılaştırmasında iki fark çıktı: `tiktok.test.ts` ve `freshnessHealth.test.ts`. İkisi de tek başına 25/25 geçiyor; tam takım yükü altında dalgalanıyorlar ve değişen kodla ilgileri yok. `ogStoryRender` bu kez geçti. **Yeni gerçek başarısızlık yok.** Eski 57 başarısız test gizlenmedi. |
+| Lint | **NOT TESTED.** Depoda ESLint yapılandırması yok (`eslint.config.*` / `.eslintrc*`). `next lint` etkileşimli kurulum istiyor; yapılandırma eklemek bu işin kapsamı dışında. |
+| `next build` | **BLOCKED (ortam).** Sahte, üretim dışı ortam değişkenleriyle denendi. Derleme yalnız iki modülü bulamadığı için durdu: `@napi-rs/canvas` (4 kez) ve `ffmpeg-static` (1 kez). İkisi de `package.json`'da tanımlı, ancak yerel `node_modules`'ta kurulu değil (sunucu tarafı reels/list-studio yolları). Tip ya da derleme hatası çıkmadı. Değişen dosyaların hiçbiri bu modülleri içe aktarmıyor. Paket kurulumu ağ ve indirme gerektirdiği için yapılmadı. Coolify derlemesi bu paketleri kurar. |
+| Görsel matris | 1920, 1440, 1280, 1024, 768 ve 375 (mobil önayar; 390 yerine) genişliklerinde `/admin`, `/admin/news`, `/admin/video`, `/admin/sosyal`, `/admin/sosyal/gelen-kutusu` açıldı. **Yatay taşma her ölçümde yok** (`scrollWidth ≤ innerWidth`). Açık ve koyu temanın ikisi de denendi. |
+| Ağ / performans | Fikstürde tarayıcı istekleri yalnız localhost ve ölü adrese gitti. Gerçek Firestore okuma sayısı ölçülemez (veri yok). **NOT TESTED** (canlı ölçüm gerekli). |
+
+**Ekran görüntüleri** (`docs/ui-os/ekran/`, 14 dosya):
+- `01` Haberler, bağlantı yok durumu
+- `02` Onay sekmesi, yapışkan sekme ve filtre satırı
+- `03`, `06`, `07` Haberler 1440, 1024 ve 768
+- `04` Dashboard "–"
+- `05`, `14` Sosyal Genel Bakış, açık ve koyu
+- `08`, `09` Mobil ana sayfa ve mobil bildirim
+- `10` Gelen Kutusu 375
+- `11` Üretimler paneli açıkken bildirim
+- `12` Çalışma alanı seçici (7 alan)
+- `13` Koyu tema, kaydırılmış
+
+"Önce" görüntüleri bu ortamda yok, çünkü önceki sürüm fikstür olmadan açılamıyordu. Önceki durum, ekran kaydındaki karelerle (bölüm B, önceki rapor) belgelenmiştir.
+
+## G. Salt okunur incelemeler (kod değişmedi)
+
+**G.1 Reels hedef hesap eşleme** (`manualTargets.ts`, `publishScope.ts`)
+- Kodda puanlama ya da ön seçim yok. Her hesap ya seçilebilir ya da gerekçesiyle seçilemez olarak listelenir.
+- Başka ildeki ya da konu hesabı bir haberde seçilebilir çıkabilir. Bunun olası nedenleri:
+  - **(a)** `video_story` biçiminde, kayıtlı hikâye kapsamı olmayan il hesaplarının varsayılan kapsamı `any`.
+  - **(b)** Merkez ve konu hesaplarında kayıtlı kapsam yoksa varsayılan `any` ve tüm kategoriler.
+  - **(c)** Kapsamı `national` olan hesap. Spor "yerel" kategori ağacında olmadığından il haberi ulusal sayılıyor.
+- Seçilebilir hesaplarda "neden uygun" gerekçesi arayüze taşınmıyor.
+- **Öneri (ayrı iş):** `geoMatch`/`categoryMatch` olumlu gerekçesini gösterin.
+- Eskişehir ve Turizm hesaplarının gerçek kapsam kayıtları canlı veri gerektiriyor: **BLOCKED.**
+
+**G.2 AI maliyet ekranı** (`aggregate.ts`)
+- Her deneme ayrı olay olarak sayılıyor. Hata `success:false`, tekrar `attempt>1`; bu yüzden 118 hata ile 8 tekrar tutarlı.
+- "Kapsama" maliyet kapsaması değil. Token alanı taşıyan olayların oranı.
+- "Tekrarlanan girdi" seçili aralıkta aynı mesaj özetinin (hash) ve işlemin 2+ kez görülmesi. Sağlayıcı tekrarı, kuyruk ya da kiralama yeniden işlemesi ve elle tekrar meşru nedenler. Kod bunları `classifyRepeatedStage1Group` ile ayırıyor.
+- 2 çağrılık bir tekrar tek başına çift faturalama kanıtı değil.
+- Şunlar canlı günlük gerektiriyor: **BLOCKED.**
+  - `category_classifier` hatalarının nedeni.
+  - Önbellekten karşılanan token değerinin gerçek sıfır mı, sağlayıcının boş bıraktığı alan mı olduğu.
+  - Tarama tavanının (10.000 belge) aşılıp aşılmadığı.
+
+**G.3 "Bugün üretilen 0"** kök nedeni (`createdAt` alanının sayı mı Timestamp mı olduğu) canlı veri olmadan doğrulanamaz: **BLOCKED.** Okunamazsa artık "–" gösteriliyor.
+
+## H. Değişen dosyalar (bu tur, `1d88dc5` üstüne)
+
+- **Yeni dosyalar:**
+  - `src/lib/admin/workspaces.ts` ve testi
+  - `src/components/admin/os/WorkspaceSwitcher.tsx`
+  - `src/lib/admin/routeAvailability.ts` ve testi
+  - `src/lib/dev/uiOsFixture.ts` ve testi
+  - `src/lib/dev/uiOsFixtureNews.ts`
+  - `scripts/dev/ui-os-fixture-dev.sh`
+  - `.claude/launch.json`
+  - `docs/ui-os/ekran/*`
+- **Kabuklar:** `CMSSidebar.tsx`, `StudioSidebar.tsx`, `SocialShell.tsx`, `studioNav.ts` (ve testi)
+- **Durumlar:**
+  - `news/page.tsx`
+  - `adminNewsService.ts` (sayım hatası yüzeye çıkar, paylaşılan sayım, fikstür listesi)
+  - `admin/page.tsx`, `NewsroomOsDashboard.tsx`, `MobileHome.tsx`
+  - `sosyal/screens/Management.tsx`, `InboxView.tsx`
+- **Bağlantılar:** `MobileMenu.tsx`, `MobileCreateSheet.tsx`, `AdminSectionTabs.tsx`, `SocialStudioHub.tsx`
+- **Bildirim ve iş:** `Toast.tsx`, `JobTracker.tsx`, `newsCountsEvents.ts` (ve testi)
+- **Fikstür bağlantısı** (yalnız dev): `AuthProvider.tsx`, `firebase/auth.ts`, `firebase/firestore.ts`, `layout.tsx`
+- **Belgeler:** `ROUTE_ENVANTERI.md` (135 route → 7 çalışma alanı tablosu) ve bu rapor
+
+**Etki:**
+- API rotası, Firestore kuralı, şema, cron, kuyruk, ortam değeri ve bayrak değişmedi.
+- Davranış değişikliği yalnız sunum katmanında: sayım hatası artık 0 yerine hata olarak gösteriliyor.
+
+## I. Aday durumu, deneme ve geri alma
+
+**Durum:** READY WITH LIMITATIONS. Yalnız yerel commit var: push yok, deploy yok.
+
+Sınırlamalar:
+- Canlı veriyle görsel deneme yapılmadı.
+- Lint yapılandırması yok.
+- Sosyal, Medya ve AI ekranlarının çoğu veri olmadan yalnız durum ekranlarıyla görüldü.
+
+**İnsan denemesi** (yalnız okuma; canlıya alındıktan sonra, onayınızla):
+1. Herhangi bir yönetim sayfasında sol üstteki "NaHaber / …" satırına tıklayın. 7 çalışma alanı listelenmeli; Medya ve Sosyal ekranlarında da aynı seçici olmalı.
+2. Haberler'de aşağı kaydırın. Sekmeler ve filtre satırı görünür kalmalı.
+3. Kenar çubuğu, zil, Dashboard ve mobil ana sayfa: onay sayısı gerçek değeri göstermeli. Bağlantı yoksa "–" ya da "okunamadı" görünmeli, asla sahte 0 görünmemeli.
+4. Toplu onaydan sonra Dashboard'u açın. Sayı yenilemeden güncel olmalı.
+
+**Geri alma:**
+- Yayına alınırsa bu tur ve `1d88dc5` için `git revert`.
+- Fikstür kodu production'da çalışmaz. Geri almak için `src/lib/dev/*` ve `scripts/dev/*` silinip içe aktarmaları kaldırılır.
+
+**Açık işler (ayrı karar gerektirir):**
+1. Kabukların fiziksel birleşmesi: fikstür ortamı artık var, bayrak arkasında yapılabilir.
+2. Eski ve yeni sosyal ekranlar için parite tablosu çıkarılması ve eskilerin "Gelişmiş" alana taşınması.
+3. API Merkezi'nin iki bayrağının (menü ve sayfa) tutarlılığı.
+4. Reels seçilebilir hesaplarda gerekçe gösterimi.
+5. Kamu sitesinde `/haber/[slug]` LCP sorunu (ayrı performans işi).

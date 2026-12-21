@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "ui-os-fixture", "runtimeExecutable": "bash", "runtimeArgs": ["scripts/dev/ui-os-fixture-dev.sh", "3456"], "port": 3456 }
+  ]
+}

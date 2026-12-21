@@ -21,6 +21,7 @@ import { cn } from '@/lib/utils'
 import { reelsCall } from '@/components/admin/social/reelsApi'
 import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
 import type { TrackedJob } from '@/lib/reels/jobTracker'
+import { trackApproveJobsForNewsCounts } from '@/lib/admin/newsCountsEvents'
 
 const SEEN_KEY = 'nahaber:jobs-seen'
 const DISMISSED_KEY = 'nahaber:jobs-dismissed'
@@ -73,6 +74,15 @@ export function JobTracker() {
   const [dismissed, setDismissed] = useState<Set<string>>(() => new Set())
   const [now, setNow] = useState(() => Date.now())
   const prev = useRef<Map<string, TrackedJob['status']>>(new Map())
+  // UI-OS-1: toplu onay bittiğinde sayaç önbellekleri (Dashboard kapalı olsa da) eskimiş sayılır.
+  useEffect(() => trackApproveJobsForNewsCounts(), [])
+  // UI-OS-1: CMS'te panel sağ altta açılır; bildirimler (Toast.tsx) bu işarete bakıp sola kayar.
+  useEffect(() => {
+    const root = document.documentElement
+    if (open && !studio) root.setAttribute('data-job-panel', 'open')
+    else root.removeAttribute('data-job-panel')
+    return () => root.removeAttribute('data-job-panel')
+  }, [open, studio])
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => setDismissed(readSet(DISMISSED_KEY)), [])

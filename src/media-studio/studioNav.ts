@@ -80,7 +80,7 @@ export const STUDIO_SECTIONS: StudioSection[] = [
       { href: '/admin/media-studio/reels/ayarlar', label: 'Seslendirme Stüdyosu', requiredPermissions: SOCIAL, enabled: isMediaStudioEnabled },
     ],
   },
-  { id: 'uretimler', label: 'Üretim Merkezi', href: '/admin/gorev-merkezi', requiredPermissions: SOCIAL },
+  { id: 'uretimler', label: 'Görev Merkezi', href: '/admin/gorev-merkezi', requiredPermissions: SOCIAL },
   { id: 'takvim', label: 'Yayın Takvimi', href: STUDIO_CALENDAR_HREF, requiredPermissions: ['news:read'] },
   { id: 'ayarlar', label: 'Ayarlar', href: '/admin/media-studio/settings', requiredPermissions: VIDEO, enabled: isMediaStudioEnabled, footer: true },
 ]
@@ -195,7 +195,7 @@ const SCREENS: Array<[prefix: string, StudioLocation]> = [
   ['/admin/teknoloji-studyosu', making('teknoloji', 'Teknoloji videosu')],
   ['/admin/liste-studyosu', making('liste', 'Liste videosu')],
   ['/admin/reklam-studyosu', making('reklam', 'Reklam videosu')],
-  ['/admin/gorev-merkezi', { section: 'uretimler', title: 'Üretim Merkezi' }],
+  ['/admin/gorev-merkezi', { section: 'uretimler', title: 'Görev Merkezi' }],
 ]
 const under = (pathname: string, p: string) => pathname === p || pathname.startsWith(`${p}/`)
 
@@ -239,7 +239,7 @@ const DESC: Record<string, string> = {
   Karakterler: 'Özgün karakter ve sunucular',
   'Seslendirme Stüdyosu': 'Ses, müzik ve sunucu varsayılanları',
   'Kaydedilen Reels': 'Hazırlanan videolar; paylaşım durumu, yeniden paylaşım ve indirme',
-  'Üretim Merkezi': 'Son 24 saatte başlattığınız üretimler ve adımları',
+  'Görev Merkezi': 'Son 24 saatte başlattığınız üretimler ve adımları',
   'Yayın Takvimi': 'Planlanan haber ve paylaşımlar',
   Ayarlar: 'İçe aktarma ve üretim varsayılanları',
 }

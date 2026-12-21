@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { FileText, Zap, Bot, X, Sparkles, Inbox, Clapperboard, Film, Upload } from 'lucide-react'
 import { useCmsAuth } from '@/hooks/useCmsAuth'
 import { useMobileAdmin } from './MobileAdminContext'
+import { isAdminRouteAvailable } from '@/lib/admin/routeAvailability'
 
 /** MOBILE-ADMIN-1: one create entry, same names everywhere (home shortcuts use these too). */
 export const CREATE_OPTIONS = [
@@ -55,8 +56,8 @@ export function MobileCreateSheet() {
 
   if (!createOpen) return null
 
-  const visible = CREATE_OPTIONS.filter((o) => can(o.perm))
-  const tiles = VIDEO_CREATE_OPTIONS.filter((o) => can(o.perm))
+  const visible = CREATE_OPTIONS.filter((o) => can(o.perm) && isAdminRouteAvailable(o.href))
+  const tiles = VIDEO_CREATE_OPTIONS.filter((o) => can(o.perm) && isAdminRouteAvailable(o.href))
 
   return (
     <div className="fixed inset-0 z-[60] lg:hidden">

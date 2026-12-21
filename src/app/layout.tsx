@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next'
+import { UI_OS_FIXTURE } from '@/lib/dev/uiOsFixture'
 import { Inter, Source_Serif_4 } from 'next/font/google'
 import { ToastViewport } from '@/components/ui/Toast'
 
@@ -336,11 +337,14 @@ gtag('consent','default',{
           </LanguageProvider>
         </ThemeProvider>
         {/* SEO-10: Cloudflare Web Analytics — cookieless real-reader counts (bots excluded). Free; CSP allows it. */}
-        <script
-          defer
-          src="https://static.cloudflareinsights.com/beacon.min.js"
-          data-cf-beacon='{"token": "8e11e8ef5de64181bf9c674fde5663c6"}'
-        />
+        {/* UI-OS-1: yerel görsel test fikstüründe (yalnız next dev) gerçek okur sayımına istek gitmez */}
+        {UI_OS_FIXTURE ? null : (
+          <script
+            defer
+            src="https://static.cloudflareinsights.com/beacon.min.js"
+            data-cf-beacon='{"token": "8e11e8ef5de64181bf9c674fde5663c6"}'
+          />
+        )}
       </body>
     </html>
   )

@@ -132,7 +132,7 @@ export function BrollV2({ c }: { c: BrollCtl }) {
         <select aria-label="Klip sayısı" value={c.count} onChange={(e) => c.setCount(Number(e.target.value))} className="st-input !w-28 shrink-0">{[1, 2, 3].map((n) => <option key={n} value={n}>{n} klip</option>)}</select>
         <Button className="min-w-0 flex-1" busy={c.busy === 'make' || c.running} onClick={c.make}>{c.running ? 'Üretiliyor' : 'AI görüntü üret'}</Button>
       </div>
-      <p className="st-meta">Kendi GPU sunucumuzda, klip başına yaklaşık 3 dakika. <Link href="/admin/gorev-merkezi" className="st-link">Üretim Merkezi</Link></p>
+      <p className="st-meta">Kendi GPU sunucumuzda, klip başına yaklaşık 3 dakika. <Link href="/admin/gorev-merkezi" className="st-link">Görev Merkezi</Link></p>
     </div>
   )
 }

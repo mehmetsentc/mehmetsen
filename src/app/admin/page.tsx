@@ -16,7 +16,7 @@ import { Collections, db } from '@/lib/firebase/firestore'
 import { collection, getCountFromServer, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore'
 import { adminService } from '@/services/adminService'
 import { countVisiblePendingApprovals, isDuplicateNewsData } from '@/services/adminNewsService'
-import { onNewsCountsChanged } from '@/lib/admin/newsCountsEvents'
+import { isCacheStaleForNewsCounts, onNewsCountsChanged } from '@/lib/admin/newsCountsEvents'
 
 let _pageStatsCache: { data: OsDashStats; t: number } | null = null
 const PAGE_STATS_TTL = 5 * 60 * 1000
@@ -69,6 +69,8 @@ export default function AdminIndexPage() {
 
   const loadStats = useCallback(async () => {
     if (isMobile !== false) return
+    // UI-OS-1: Dashboard kapalıyken onay/red/toplu onay olduysa önbellek kullanılmaz.
+    if (_pageStatsCache && isCacheStaleForNewsCounts(_pageStatsCache.t)) _pageStatsCache = null
     if (_pageStatsCache && Date.now() - _pageStatsCache.t < PAGE_STATS_TTL) {
       setStats(_pageStatsCache.data)
       setLoading(false)
@@ -79,7 +81,7 @@ export default function AdminIndexPage() {
       startOfDay.setHours(0, 0, 0, 0)
       const [publishedSnap, pendingReview, todaySnap, usersSnap, draftSnap] = await Promise.all([
         getCountFromServer(query(collection(db, Collections.NEWS), where('status', '==', 'published'))).catch(() => null),
-        countVisiblePendingApprovals().catch(() => 0),
+        countVisiblePendingApprovals().catch(() => null),
         getCountFromServer(
           query(
             collection(db, Collections.NEWS),

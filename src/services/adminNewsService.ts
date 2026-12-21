@@ -22,6 +22,9 @@ import { mapNewsSnapshot, type NewsDocument } from '@/lib/newsMapper'
 import { isAdminLocalFeatured, isNationalFeaturedEligible } from '@/lib/featuredScope'
 import { postService } from '@/services/postService'
 import { adminApiFetch, isScopedEditorSession } from '@/lib/cms/staffScopeClient'
+import { registerNewsCountsInvalidator } from '@/lib/admin/newsCountsEvents'
+import { UI_OS_FIXTURE } from '@/lib/dev/uiOsFixture'
+import { uiOsFixtureNewsDocs } from '@/lib/dev/uiOsFixtureNews'
 import type { MediaItem, Post, PostStatus } from '@/types/post'
 
 /** Match citySlug including district → province aliases. */
@@ -143,16 +146,41 @@ const VISIBLE_COUNT_CAP = 400
 
 /** Count docs matching `base` after dropping duplicate/tekrar stubs (same rule as the list). */
 async function countVisibleDocs(colName: string, base: QueryConstraint[]): Promise<number> {
-  const countSnap = await getCountFromServer(query(collection(db, colName), ...base)).catch(() => null)
-  const raw = countSnap?.data().count ?? 0
+  // UI-OS-1: sayım okunamadıysa 0 değil hata — arayüz «0 onay bekleyen» yerine «–» gösterir
+  const countSnap = await getCountFromServer(query(collection(db, colName), ...base))
+  const raw = countSnap.data().count ?? 0
   if (raw <= 0) return 0
   const take = Math.min(raw, VISIBLE_COUNT_CAP)
   const snap = await getDocs(query(collection(db, colName), ...base, limit(take)))
   return snap.docs.filter((d) => !isDuplicateNewsData(d.data() as NewsDocument)).length
 }
 
+/**
+ * UI-OS-1: kenar çubuğu, zil ve Dashboard aynı anda (sayfa açılışı ya da onay sonrası) bu sayımı
+ * istiyor. Aynı anda gelen çağrılar tek sorguyu paylaşır; sonuç kısa süre (3 sn) yeniden kullanılır.
+ * Böylece ek sayaç tazelemesi Firestore okumasını 3 katına çıkarmaz.
+ */
+const PENDING_COUNT_SHARE_MS = 3_000
+let pendingCountShared: { at: number; promise: Promise<number> } | null = null
+
 /** Sidebar / header / dashboard: only items that appear on Onay Bekleyenler. */
-export async function countVisiblePendingApprovals(): Promise<number> {
+export function countVisiblePendingApprovals(now: number = Date.now()): Promise<number> {
+  if (pendingCountShared && now - pendingCountShared.at < PENDING_COUNT_SHARE_MS) return pendingCountShared.promise
+  const promise = countVisiblePendingApprovalsUncached()
+  pendingCountShared = { at: now, promise }
+  promise.catch(() => {
+    if (pendingCountShared?.promise === promise) pendingCountShared = null
+  })
+  return promise
+}
+
+/** Mutasyondan hemen sonra eski paylaşılan sonucun kullanılmaması için. */
+export function invalidatePendingApprovalsCount(): void {
+  pendingCountShared = null
+}
+registerNewsCountsInvalidator(invalidatePendingApprovalsCount)
+
+async function countVisiblePendingApprovalsUncached(): Promise<number> {
   const [drafts, legacy] = await Promise.all([
     countVisibleDocs(Collections.NEWS_DRAFTS, [where('draftStatus', '==', 'pending_review')]),
     countVisibleDocs(VIDEO_FEED_COLLECTION, [where('status', '==', 'pending')]),
@@ -421,8 +449,15 @@ export const adminNewsService = {
     limitOverride?: number,
     citySlug?: string,
     sort: AdminNewsSort = 'date'
-  ): Promise<{ posts: AdminNewsItem[]; lastDoc: QueryDocumentSnapshot | null; hasMore: boolean }> {
+  ): Promise<{ posts: AdminNewsItem[]; lastDoc: QueryDocumentSnapshot | null; hasMore: boolean; /** UI-OS-1: sonuç sunucudan değil yerel önbellekten geldi (bağlantı yok) */ fromCache?: boolean }> {
     if (isScopedEditorSession()) return listScoped(filter, lastDoc, categoryId, sort)
+    // UI-OS-1 görsel test fikstürü (yalnız next dev + demo projesi; production derlemesinde ölü kod)
+    if (UI_OS_FIXTURE) {
+      const docs = uiOsFixtureNewsDocs()
+        .filter((d) => (filter === 'all' ? d.data.status !== 'archived' : filter === 'published' || filter === 'pending' || filter === 'draft' ? d.data.status === filter : filter === 'removed' ? d.data.status === 'archived' : true))
+        .map((d) => ({ id: d.id, data: () => d.data })) as unknown as QueryDocumentSnapshot[]
+      return { posts: mapAdminNewsDocs(docs, filter, categoryId, citySlug, sort), lastDoc: null, hasMore: false, fromCache: false }
+    }
     const pinTab = filter === 'featured' || filter === 'local-featured'
     const pageSize = pinTab && !limitOverride ? 500 : (limitOverride ?? PAGE_SIZE)
     if (filter === 'pending') {
@@ -554,6 +589,7 @@ export const adminNewsService = {
           posts,
           lastDoc: snap.docs[snap.docs.length - 1] ?? null,
           hasMore,
+          fromCache: snap.metadata?.fromCache === true,
         }
       } catch (error) {
         lastError = error

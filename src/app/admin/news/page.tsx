@@ -9,7 +9,7 @@ import { RawArticlesPanel } from '@/components/admin/crawler/RawArticlesPanel'
 import toast from 'react-hot-toast'
 import { logEditorialAction } from '@/lib/editorialAuditClient'
 import {
-  Search, RefreshCw, CheckCircle2, XCircle, Trash2,
+  Search, RefreshCw, CheckCircle2, XCircle, Trash2, AlertTriangle,
   ExternalLink, Wand2, Loader2,
   Newspaper, BarChart3, Clock, Tag, Globe, Pencil, X,
   ChevronLeft, ChevronRight, Eye, Share2, Smartphone, Star, Zap, MapPin,
@@ -1628,6 +1628,23 @@ function AdminNewsDesktopPage() {
 
   // Generation counter — discard stale in-flight loads when category/filter changes mid-fetch
   const loadGenRef = useRef(0)
+  // UI-OS-1: liste okunamadıysa (hata ya da sunucuya ulaşılamadı) «haber bulunamadı» denmez
+  const [listIssue, setListIssue] = useState<null | 'error' | 'offline'>(null)
+  // UI-OS-1: yapışık sekme çubuğunun yüksekliği → filtre satırı onun hemen altına yapışır
+  const newsTabsRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = newsTabsRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const root = document.documentElement
+    const apply = () => root.style.setProperty('--news-tabs-h', `${Math.round(el.getBoundingClientRect().height)}px`)
+    apply()
+    const ro = new ResizeObserver(apply)
+    ro.observe(el)
+    return () => {
+      ro.disconnect()
+      root.style.removeProperty('--news-tabs-h')
+    }
+  }, [])
 
   const syncCategoryToUrl = useCallback((nextCategory: string) => {
     const params = new URLSearchParams(searchParams.toString())
@@ -1725,6 +1742,7 @@ function AdminNewsDesktopPage() {
           : Promise.resolve([]),
       ])
       if (myGen !== loadGenRef.current) return
+      setListIssue(result.fromCache && result.posts.length === 0 ? 'offline' : null)
       // Tag sorgusu sonuçlarını merge et — 500 limitinin dışındaki eski haberler de görünsün
       const seen = new Set(result.posts.map(p => p.id))
       const merged = [...result.posts]
@@ -1781,6 +1799,7 @@ function AdminNewsDesktopPage() {
     } catch (err) {
       if (myGen !== loadGenRef.current) return
       console.error('[admin/news] load error:', err)
+      setListIssue('error')
       toast.error('Haberler yüklenemedi')
     } finally {
       if (myGen === loadGenRef.current) setLoading(false)
@@ -2668,7 +2687,7 @@ function AdminNewsDesktopPage() {
       />
       <div className="p-6 space-y-4">
         {/* UI-OS-1: sekmeler kaydırınca kaybolmasın — başlığın altına yapışık araç çubuğu */}
-        <div className="sticky top-[var(--cms-header-h,0px)] z-20 -mx-6 -mt-6 bg-[rgb(var(--color-bg))]/95 px-6 pt-4 backdrop-blur-md">
+        <div ref={newsTabsRef} className="sticky top-[var(--cms-header-h,0px)] z-20 -mx-6 -mt-6 bg-[rgb(var(--color-bg))]/95 px-6 pt-4 backdrop-blur-md">
         {/* YÖNETİM SEKMELERİ (Aralık 2026): ana sekme → varsa alt sekmeleri açılır; kategori araç çubuğunda seçilir */}
         <AdminTabs
           items={NEWS_TAB_GROUPS.map((g) => ({ id: g.id, label: g.label, count: g.id === 'onay' ? pendingCount : null, attention: g.id === 'onay', title: g.title }))}
@@ -2681,7 +2700,8 @@ function AdminNewsDesktopPage() {
         />
         </div>
         {rawTab ? null : (<>
-        <div className="flex flex-wrap items-center gap-2">
+        {/* UI-OS-1: kategori/sıralama/arama satırı da sekmelerin hemen altına yapışır */}
+        <div className="sticky top-[calc(var(--cms-header-h,0px)+var(--news-tabs-h,0px))] z-[19] -mx-6 flex flex-wrap items-center gap-2 border-b border-[rgb(var(--color-border))]/60 bg-[rgb(var(--color-bg))]/95 px-6 py-2 backdrop-blur-md">
           {activeSubs.length > 1 ? (
             <AdminSubTabs
               items={activeSubs.map((id) => ({ id, label: SUB_LABEL[id] ?? id, count: id === 'pending' ? pendingCount : null, attention: id === 'pending' }))}
@@ -2983,6 +3003,17 @@ function AdminNewsDesktopPage() {
               {Array.from({ length: 6 }).map((_, i) => (
                 <div key={i} className="h-16 animate-pulse rounded-xl bg-[rgb(var(--color-surface))]" />
               ))}
+            </div>
+          ) : shown.length === 0 && listIssue ? (
+            <div role="alert" className="py-16 text-center">
+              <AlertTriangle className="mx-auto h-10 w-10 text-amber-500" />
+              <p className="mt-2 text-sm font-semibold text-[rgb(var(--color-text))]">
+                {listIssue === 'offline' ? 'Sunucuya ulaşılamadı — liste doğrulanamadı' : 'Haberler yüklenemedi'}
+              </p>
+              <p className="mt-1 text-xs text-[rgb(var(--color-muted))]">Boş görünmesi haber olmadığı anlamına gelmez.</p>
+              <button type="button" onClick={() => void load(0)} className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-[rgb(var(--color-border))] px-3 py-1.5 text-xs font-semibold hover:bg-[rgb(var(--color-surface))]">
+                <RefreshCw className="h-3.5 w-3.5" /> Yeniden dene
+              </button>
             </div>
           ) : shown.length === 0 ? (
             <div className="py-16 text-center">

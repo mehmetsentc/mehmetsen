@@ -1,8 +1,13 @@
-import { getAuth } from 'firebase/auth'
+import { getAuth, connectAuthEmulator } from 'firebase/auth'
 import { firebaseApp } from './config'
+import { UI_OS_FIXTURE, UI_OS_FIXTURE_DEAD_HOST, UI_OS_FIXTURE_DEAD_PORT } from '@/lib/dev/uiOsFixture'
 
 // getAuth includes popupRedirectResolver + persistence — required for Google popup/redirect.
 export const auth = getAuth(firebaseApp)
+// UI-OS-1 görsel test fikstürü (yalnız next dev + demo projesi): Auth isteği hiçbir dış sunucuya gitmez.
+if (UI_OS_FIXTURE && typeof window !== 'undefined') {
+  connectAuthEmulator(auth, `http://${UI_OS_FIXTURE_DEAD_HOST}:${UI_OS_FIXTURE_DEAD_PORT}`, { disableWarnings: true })
+}
 
 let authReadyPromise: Promise<void> | null = null
 

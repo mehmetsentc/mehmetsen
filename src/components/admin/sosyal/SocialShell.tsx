@@ -40,6 +40,7 @@ import { useTheme } from '@/store/themeContext'
 import { ADMIN_NAV, BASE, MAIN_NAV, accountHref, type NavItem, type ScreenId } from './nav'
 import { handle, useStudioData } from './data'
 import { AccountAvatar, CountBadge, PLATFORM, focus, muted } from './ui'
+import { WorkspaceSwitcher } from '@/components/admin/os/WorkspaceSwitcher'
 
 const ICON: Record<string, typeof Inbox> = {
   overview: LayoutDashboard,
@@ -60,13 +61,6 @@ const ICON: Record<string, typeof Inbox> = {
 
 const RAIL_KEY = 'nh_sosyal_rail'
 
-function NahaberMark() {
-  return (
-    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[rgb(var(--color-brand))] text-[15px] font-black text-white" aria-hidden>
-      N
-    </span>
-  )
-}
 
 function useNavTotals() {
   const { accounts } = useStudioData()
@@ -116,14 +110,9 @@ function Sidebar({ active, rail, onToggleRail, drawer, onNavigate }: { active: S
   }
   return (
     <nav aria-label="Sosyal Stüdyo" className={cn('flex h-full flex-col bg-[#0b1730] text-white', drawer ? 'w-[280px]' : rail ? 'w-[68px]' : 'w-[244px]', 'transition-[width] duration-150')}>
-      <div className={cn('flex h-14 shrink-0 items-center gap-2.5 border-b border-white/10 px-3.5', rail && 'justify-center px-0')}>
-        <NahaberMark />
-        {!rail ? (
-          <div className="min-w-0 leading-tight">
-            <p className="truncate text-[14px] font-bold">NaHaber Social Studio</p>
-            <p className="truncate text-[11.5px] text-white/55">Sosyal medya yönetimi</p>
-          </div>
-        ) : null}
+      {/* UI-OS-1: ortak marka + çalışma alanı seçici (CMS ve Medya kabuklarında da aynısı) */}
+      <div className={cn('flex h-14 shrink-0 items-center border-b border-white/10 px-2', rail && 'justify-center px-1')}>
+        <WorkspaceSwitcher rail={rail} onNavigate={onNavigate} className="py-0.5" />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-2.5 py-3 [scrollbar-width:thin]">
         <ul className="space-y-0.5">{MAIN_NAV.filter(show).map(item)}</ul>

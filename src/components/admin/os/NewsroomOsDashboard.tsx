@@ -33,7 +33,8 @@ import { tr } from 'date-fns/locale'
 export type OsDashStats = {
   /** null = sayım okunamadı (yetki/dizin/ağ) — 0 gösterilmez (UI-OS-1) */
   totalPublished: number | null
-  pendingReview: number
+  /** UI-OS-1: null = sayılamadı */
+  pendingReview: number | null
   /** null = sayım okunamadı — 0 gösterilmez (UI-OS-1) */
   publishedToday: number | null
   totalUsers: number
@@ -293,7 +294,7 @@ export function NewsroomOsDashboard({
           value={dash(stats.pendingReview)}
           icon={Clock}
           href="/admin/approvals"
-          tone={stats.pendingReview > 0 ? 'warning' : 'neutral'}
+          tone={(stats.pendingReview ?? 0) > 0 ? 'warning' : 'neutral'}
         />
         {/* ADMIN-UX-1: same definition as İl Ağı (real connected accounts), not the AI-agent seed count */}
         <KpiCard
@@ -401,7 +402,7 @@ export function NewsroomOsDashboard({
           <StatusDonut
             published={stats.totalPublished ?? 0}
             draft={stats.draftCount}
-            pending={stats.pendingReview}
+            pending={stats.pendingReview ?? 0}
             scheduled={stats.scheduledCount}
             archive={stats.archiveCount}
           />
@@ -543,7 +544,7 @@ export function NewsroomOsDashboard({
         <Widget title="Görev & Onay Merkezi" icon={ListTodo} href="/admin/ai-tasks">
           <div className="divide-y divide-[rgb(var(--color-border))]">
             {[
-              { label: 'Onay bekleyen haber', value: stats.pendingReview, href: '/admin/approvals', tone: 'amber' },
+              { label: 'Onay bekleyen haber', value: stats.pendingReview ?? '–', href: '/admin/approvals', tone: 'amber' },
               { label: 'AI görev kuyruğu', value: stats.aiTaskOpen, href: '/admin/ai-tasks', tone: 'violet' },
               { label: 'Fact check', value: stats.factCheckOpen, href: '/admin/ai-tasks', tone: 'sky' },
               { label: 'SEO', value: stats.seoOpen, href: '/admin/seo', tone: 'emerald' },

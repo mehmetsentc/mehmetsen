@@ -46,6 +46,9 @@ export function MobileHome() {
   const [uncertainCount, setUncertainCount] = useState<number | null>(null)
   const [incoming, setIncoming] = useState<FeedItem[]>([])
   const [published, setPublished] = useState<FeedItem[]>([])
+  // UI-OS-1: okunamayan veri «yok» ya da «0» diye gösterilmez
+  const [countsFailed, setCountsFailed] = useState(false)
+  const [publishedIssue, setPublishedIssue] = useState(false)
 
   const refreshCounts = useCallback(async () => {
     const start = new Date()
@@ -64,6 +67,7 @@ export function MobileHome() {
       setPendingCount(pending)
       setPendingBadge(pending)
     }
+    setCountsFailed(pending == null)
     setBreakingCount(breakingSnap ? breakingSnap.data().count : null)
     setTodayCount(todaySnap ? todaySnap.data().count : null)
   }, [setPendingBadge])
@@ -140,6 +144,7 @@ export function MobileHome() {
     return onSnapshot(
       q,
       (snap) => {
+        setPublishedIssue(snap.empty && snap.metadata.fromCache)
         setPublished(
           snap.docs.map((d) => {
             const data = d.data()
@@ -156,7 +161,10 @@ export function MobileHome() {
           })
         )
       },
-      () => setPublished([])
+      () => {
+        setPublished([])
+        setPublishedIssue(true)
+      }
     )
   }, [])
 
@@ -197,7 +205,12 @@ export function MobileHome() {
               Bekleyen iş yok.
             </div>
           ) : null}
-          {pendingCount == null ? <div className="h-12 animate-pulse bg-[rgb(var(--color-surface))]" /> : null}
+          {pendingCount == null && countsFailed ? (
+            <div role="status" className="flex items-center gap-2 px-4 py-4 text-sm text-[rgb(var(--color-muted))]">
+              <AlertTriangle className="h-4 w-4 text-amber-500" />
+              Sayılar okunamadı — bekleyen iş olup olmadığı bilinmiyor.
+            </div>
+          ) : pendingCount == null ? <div className="h-12 animate-pulse bg-[rgb(var(--color-surface))]" /> : null}
         </div>
       </section>
 
@@ -226,7 +239,7 @@ export function MobileHome() {
       {pending > 0 && incoming.length > 0 ? (
         <FeedSection title="Onay bekleyenler" items={incoming} more={{ href: '/admin/news?filter=pending', label: 'Tümü' }} />
       ) : null}
-      <FeedSection title="Son yayınlananlar" items={published} empty="Yayınlanmış haber yok." more={{ href: '/admin/news?filter=published', label: 'Tümü' }} />
+      <FeedSection title="Son yayınlananlar" items={published} empty={publishedIssue ? 'Sunucuya ulaşılamadı — liste doğrulanamadı.' : 'Yayınlanmış haber yok.'} more={{ href: '/admin/news?filter=published', label: 'Tümü' }} />
     </div>
   )
 }

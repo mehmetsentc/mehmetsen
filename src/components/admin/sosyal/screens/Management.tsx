@@ -32,7 +32,7 @@ import { StatePill, provinceName, stateOf } from './AccountsScreen'
 type Plan = { id: string; newsTitle: string; dueAt: number | null; status: string; accountId: string; platform: Platform }
 
 export function OverviewScreen() {
-  const { accounts, loading, central, workloadAt, reload } = useStudioData()
+  const { accounts, loading, central, workloadAt, reload, error: accountsError } = useStudioData()
   const health = useStudioQuery<SocialHealthReport>(central ? '/api/admin/social/health' : null)
   const plans = useStudioQuery<{ items: Plan[] }>('/api/admin/social/scheduled-shares')
   const sum = useMemo(() => {
@@ -54,8 +54,9 @@ export function OverviewScreen() {
   return (
     <div className="mx-auto w-full max-w-[1500px] space-y-4 px-3 py-4 sm:px-5">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <Tile label="Bağlı hesap" v={accounts.length} href={`${BASE}/hesaplar`} />
-        <Tile label="İşlem gereken hesap" v={sum.attention.length} href={`${BASE}/hesaplar?durum=attention`} warn />
+        {/* UI-OS-1: hesap listesi okunamadıysa «0 bağlı / 0 işlem gereken» değil «—» (veri yok ≠ sıfır) */}
+        <Tile label="Bağlı hesap" v={accountsError ? null : accounts.length} href={`${BASE}/hesaplar`} />
+        <Tile label="İşlem gereken hesap" v={accountsError ? null : sum.attention.length} href={`${BASE}/hesaplar?durum=attention`} warn />
         <Tile label="Cevap bekleyen mesaj" v={central ? sum.msg : null} href={`${BASE}/gelen-kutusu`} warn />
         <Tile label="Cevap bekleyen yorum" v={central ? sum.com : null} href={`${BASE}/yorumlar`} warn />
         <Tile label="Bekleyen plan" v={plans.data ? (plans.data.items.filter((p) => p.status === 'queued').length) : null} href={`${BASE}/takvim`} />
@@ -73,7 +74,12 @@ export function OverviewScreen() {
               <AlertRow key={p.id} icon={<XCircle className="h-4 w-4 text-red-600" />} text={`Planlı paylaşım ${p.status === 'failed' ? 'başarısız' : 'belirsiz'}: ${p.newsTitle}`} href={`${BASE}/takvim`} />
             ))}
             {sum.missing.length ? <AlertRow icon={<AlertTriangle className="h-4 w-4 text-amber-600" />} text={`${sum.missing.length} hesapta eksik platform izni var.`} href={`${BASE}/izinler`} /> : null}
-            {!uncertain && !sum.attention.length && !problems.length && !sum.missing.length ? (
+            {/* UI-OS-1: kaynak okunamadıysa «acil iş yok» denmez (veri yok ≠ sorun yok) */}
+            {accountsError || plans.error ? (
+              <li className="flex items-center gap-2 px-4 py-3 text-[13px]" role="status">
+                <AlertTriangle className="h-4 w-4 text-amber-600" aria-hidden /> {accountsError ? 'Hesap durumu okunamadı' : 'Planlı paylaşımlar okunamadı'} — liste eksik olabilir.
+              </li>
+            ) : !uncertain && !sum.attention.length && !problems.length && !sum.missing.length ? (
               <li className="flex items-center gap-2 px-4 py-3 text-[13px]">
                 <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden /> Acil iş görünmüyor.
               </li>
@@ -119,6 +125,8 @@ export function OverviewScreen() {
         <Section title="Sıradaki planlı paylaşımlar" action={<Link href={`${BASE}/takvim`} className="text-[12.5px] font-semibold text-[rgb(var(--color-brand))] hover:underline">Takvim</Link>}>
           {plans.loading && !plans.data ? (
             <Skeleton rows={4} />
+          ) : plans.error ? (
+            <Empty icon={<AlertTriangle />} title="Planlar okunamadı" />
           ) : upcoming.length === 0 ? (
             <Empty icon={<CalendarClock />} title="Bekleyen plan yok" />
           ) : (

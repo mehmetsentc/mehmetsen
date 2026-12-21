@@ -29,7 +29,7 @@ describe('V2 kabuk bayrağı', () => {
 
 describe('menü ve «+ Yeni İçerik»', () => {
   it('bölümler istenen sırada; olmayan Marka Merkezi gösterilmez', () => {
-    expect(STUDIO_SECTIONS.map((s) => s.label)).toEqual(['Genel Bakış', 'Projelerim', 'Kaydedilen Reels', 'Medya Kütüphanesi', 'Şablonlar', 'AI Araçları', 'Üretim Merkezi', 'Yayın Takvimi', 'Ayarlar'])
+    expect(STUDIO_SECTIONS.map((s) => s.label)).toEqual(['Genel Bakış', 'Projelerim', 'Kaydedilen Reels', 'Medya Kütüphanesi', 'Şablonlar', 'AI Araçları', 'Görev Merkezi', 'Yayın Takvimi', 'Ayarlar'])
   })
   it('Kaydedilen Reels tek tıkla Reels › Kaydedilenler sekmesini açar; ekran düzeni Reels ile aynı kalır', () => {
     const l = studioLocation('/admin/media-studio/reels', '?mode=library')

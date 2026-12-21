@@ -9,12 +9,13 @@ import Link from 'next/link'
 import { ArrowRight, Info } from 'lucide-react'
 import { useCmsAuth } from '@/hooks/useCmsAuth'
 import type { CmsPermission } from '@/types/cms'
+import { isAdminRouteAvailable } from '@/lib/admin/routeAvailability'
 
 export type HubLink = { href: string; label: string; description: string; requiredPermissions?: CmsPermission[]; superAdminOnly?: boolean }
 
 export function SocialStudioHub({ status, links, children }: { status?: { tone: 'planned' | 'info'; text: string }; links: HubLink[]; children?: React.ReactNode }) {
   const { can, isSuperAdmin } = useCmsAuth()
-  const visible = links.filter((l) => (!l.superAdminOnly || isSuperAdmin) && (!l.requiredPermissions || l.requiredPermissions.some((p) => can(p))))
+  const visible = links.filter((l) => isAdminRouteAvailable(l.href) && (!l.superAdminOnly || isSuperAdmin) && (!l.requiredPermissions || l.requiredPermissions.some((p) => can(p))))
   return (
     <div className="space-y-4">
       {status ? (

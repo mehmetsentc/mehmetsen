@@ -1,6 +1,8 @@
 'use client'
 
 import { onNewsCountsChanged } from '@/lib/admin/newsCountsEvents'
+import { getWorkspace } from '@/lib/admin/workspaces'
+import { WorkspaceSwitcher } from '@/components/admin/os/WorkspaceSwitcher'
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useSearchParams } from 'next/navigation'
@@ -22,7 +24,7 @@ import { cn } from '@/lib/utils'
 import { useCmsAuth } from '@/hooks/useCmsAuth'
 import type { CmsPermission } from '@/types/cms'
 import { isMediaStudioEnabled, isStudioV2ShellEnabled } from '@/media-studio/featureFlag'
-import { STUDIO_CALENDAR_HREF, STUDIO_ROOT_LABEL, STUDIO_SECTIONS, type StudioSectionId } from '@/media-studio/studioNav'
+import { STUDIO_CALENDAR_HREF, STUDIO_SECTIONS, type StudioSectionId } from '@/media-studio/studioNav'
 import { adminNewsService } from '@/services/adminNewsService'
 import { auth } from '@/lib/firebase/auth'
 import { getCachedStaffScope, scopeHasRight, subscribeStaffScope, type MyStaffScope } from '@/lib/cms/staffScopeClient'
@@ -104,6 +106,8 @@ const MEDIA_STUDIO_PATHS = ['/admin/video', '/admin/videos', '/admin/media-studi
 export const isMediaStudioPath = (pathname: string) => MEDIA_STUDIO_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`))
 
 interface NavItem {
+  /** UI-OS-1: Medya Stüdyosu bayrağı kapalıyken sayfa 404 verir; satır gizlenir (bayrak okunur, değiştirilmez) */
+  requiresMediaStudio?: boolean
   href: string
   label: string
   icon: React.ComponentType<{ className?: string }>
@@ -128,29 +132,31 @@ interface NavGroup {
   admin?: boolean
 }
 
-// ADMIN-UX-2: günlük iş (Masa, Yayın Odası, Medya Merkezi, Sosyal Medya) üstte ve açık;
-// son kullanıcının pek açmadığı yönetim sayfaları altta, varsayılan kapalı «Otomasyon» ve
-// «Ayarlar» gruplarında. Rotalar değişmez; yalnız menüdeki yerleri değişir.
+// UI-OS-1: 7 çalışma alanı (src/lib/admin/workspaces.ts). Günlük işler (Operasyon, Haber Masası,
+// Medya Stüdyosu, Sosyal Medya) üstte ve açık; yönetim alanları (Kaynak ve AI, Yayıncı ve Organizasyon,
+// Sistem) altta, varsayılan kapalı. Rotalar, yetkiler ve bayraklar değişmez; yalnız menüdeki yerler ve
+// adlar standartlaşır. Grup kimlikleri (overview/newsroom/media/social/ai/system) eski kayıtlı
+// açık-kapalı tercihleri korunsun diye aynen kalır.
 const NAV_GROUPS: NavGroup[] = [
   {
     id: 'overview',
-    label: 'Masa',
+    label: getWorkspace('operasyon').label,
     items: [
       { href: '/admin', label: 'Dashboard', icon: LayoutDashboard, exact: true },
       { href: '/admin/live-center', label: 'Canlı Haber Merkezi', icon: Activity, requiredPermissions: ['news:read'] },
+      // GÖREV MERKEZİ: verilen her işin adım adım ilerleyişi. Medya Stüdyosu menüsünde de aynı adla (eskiden «Üretim Merkezi»).
+      { href: '/admin/gorev-merkezi', label: 'Görev Merkezi', icon: ListChecks, requiredPermissions: ['social:view'] },
       { href: '/admin/analytics', label: 'Analitik', icon: BarChart3, requiredPermissions: ['analytics:read'], exact: true },
     ],
   },
   {
     id: 'newsroom',
-    label: 'Yayın Odası',
+    label: getWorkspace('haber').label,
     items: [
       { href: '/admin/news', label: 'Haberler', icon: Newspaper, requiredPermissions: ['news:read'], countKey: 'published', exact: true },
       { href: '/admin/approvals', label: 'Onay Bekleyenler', icon: Clock, requiredPermissions: ['news:read'], countKey: 'pending' },
       { href: '/admin/news?filter=draft', label: 'Taslaklar', icon: FileText, requiredPermissions: ['news:read'], countKey: 'draft' },
       { href: '/admin/planlananlar', label: 'Planlananlar', icon: Calendar, requiredPermissions: ['news:read'] },
-      // KAYDEDİLEN REELS (18 Ara 2026): yayın odasından tek tık; CMS içinde açılır, stüdyoya geçmez
-      { href: '/admin/kaydedilen-reels', label: 'Kaydedilen Reels', icon: Bookmark, requiredPermissions: ['social:view'], exact: true },
       { href: '/admin/submissions', label: 'Okur Haberleri', icon: Inbox, requiredPermissions: ['news:read'] },
       { href: '/admin/inbox', label: 'Mail Kutusu', icon: Mail, requiredPermissions: ['news:read'], countKey: 'inbox' },
       { href: '/admin/events', label: 'Etkinlikler', icon: Calendar, requiredPermissions: ['news:read'] },
@@ -159,59 +165,64 @@ const NAV_GROUPS: NavGroup[] = [
   },
   {
     id: 'media',
-    label: 'Medya Merkezi',
+    label: getWorkspace('medya').label,
     items: [
-      // MEDYA-MERKEZI: tek giriş. Video üretimi, Reels, kütüphane, içe aktarma, stüdyolar ve ayarlar
-      // sayfanın üstündeki tek sekme satırında (AdminSectionTabs · «media»).
+      // Video üretimi, Reels, kütüphane, içe aktarma, stüdyolar ve ayarlar sayfanın üstündeki tek sekme satırında.
       {
         href: '/admin/video',
-        label: 'Medya Merkezi',
+        label: 'Projeler ve Üretim',
         icon: Clapperboard,
         requiredPermissions: ['social:view', 'video:read'],
         matches: ['/admin/video', '/admin/videos', '/admin/media-studio', '/admin/reklam-studyosu', '/admin/liste-studyosu', '/admin/teknoloji-studyosu', '/admin/etkinlik-studyosu', '/admin/karakter-studyosu', '/admin/ai-studyo', '/admin/kart-studyosu'],
         notMatches: ['/admin/media-studio/reels/ayarlar'],
       },
-      // GÖREV MERKEZİ: verilen her işin adım adım, animasyonlu ilerleyişi
-      { href: '/admin/gorev-merkezi', label: 'Görev Merkezi', icon: ListChecks, requiredPermissions: ['social:view'] },
-      // Kategori sesleri, toplu ses atama, müzik deposu, sunucular — tek tıkla
-      { href: '/admin/media-studio/reels/ayarlar', label: 'Seslendirme Stüdyosu', icon: Mic2, requiredPermissions: ['social:view'] },
-      // Banner reklamları: ekle / düzenle / kaldır, alanlara (slot) göre süz.
-      { href: '/admin/ads', label: 'Reklam Banner Alanları', icon: LayoutGrid, requiredPermissions: ['seo:edit'] },
+      { href: '/admin/kaydedilen-reels', label: 'Kaydedilen Reels', icon: Bookmark, requiredPermissions: ['social:view'], exact: true },
+      // Kategori sesleri, toplu ses atama, müzik deposu. Medya Stüdyosu bayrağı kapalıyken sayfa 404 verir → satır gizlenir.
+      { href: '/admin/media-studio/reels/ayarlar', label: 'Seslendirme Stüdyosu', icon: Mic2, requiredPermissions: ['social:view'], requiresMediaStudio: true },
     ],
   },
   {
-    // Faz 01: 14 bölümlük Social Studio menüsü tek kaynaktan (src/lib/admin/socialStudioNav.ts)
-    // üretilir — bkz. buildSocialGroupItems. Eski rotalar değişmedi; yalnız menüdeki yerleri değişti.
+    // Social Studio bölümleri tek kaynaktan (socialStudioNav.ts / sosyal/nav.ts) üretilir — bkz. buildSocialGroupItems.
     id: 'social',
-    label: 'Sosyal Medya',
+    label: getWorkspace('sosyal').label,
     items: [],
   },
   {
     id: 'ai',
-    label: 'Otomasyon',
+    label: getWorkspace('kaynak').label,
     admin: true,
     items: [
+      { href: '/admin/crawler', label: 'Crawler ve Kaynaklar', icon: Radar, requiredPermissions: ['news:read'], matches: ['/admin/crawler/'] },
       { href: '/admin/ai-org', label: 'AI Ekip', icon: Network, requiredPermissions: ['agents:manage', 'ai:use'], matches: ['/admin/ai-editors', '/admin/ai-agents'] },
-      { href: '/admin/ai-instructions', label: 'Talimatlar ve Hafıza', icon: BookOpen, requiredPermissions: ['ai:instructions', 'ai:configure'], matches: ['/admin/ai-memory', '/admin/ai-learning'] },
       { href: '/admin/ai-tasks', label: 'AI Görevler', icon: ListTodo, requiredPermissions: ['ai:use'] },
+      { href: '/admin/ai-instructions', label: 'Talimatlar ve Hafıza', icon: BookOpen, requiredPermissions: ['ai:instructions', 'ai:configure'], matches: ['/admin/ai-memory', '/admin/ai-learning'] },
       { href: '/admin/ai-usage', label: 'AI Maliyet', icon: Coins, requiredPermissions: ['ai:use'] },
-      { href: '/admin/crawler', label: 'Crawler', icon: Radar, requiredPermissions: ['news:read'], matches: ['/admin/crawler/'] },
+    ],
+  },
+  {
+    id: 'org',
+    label: getWorkspace('organizasyon').label,
+    admin: true,
+    items: [
+      { href: '/admin/publishers', label: 'Yayıncılar', icon: Landmark, requiredPermissions: ['system:settings'] },
+      { href: '/admin/canonical-drafts/rights', label: 'Yayın Hakları', icon: Shield, requiredPermissions: ['news:edit'] },
+      { href: '/admin/locations', label: '81 İl ve Lokasyon', icon: Building2, requiredPermissions: ['locations:manage'] },
+      { href: '/admin/ekip', label: 'İl Ekipleri', icon: Users, requiredPermissions: ['users:assign_role'] },
+      // «Ekip ve Yetkiler» adı Sosyal Stüdyo'nun kendi ekip ekranında kalır; CMS kullanıcı/rol ekranı ayrı adla.
+      { href: '/admin/users', label: 'Kullanıcılar ve Roller', icon: Shield, requiredPermissions: ['users:read', 'roles:manage'], matches: ['/admin/roles'] },
     ],
   },
   {
     id: 'system',
-    label: 'Ayarlar',
+    label: getWorkspace('sistem').label,
     admin: true,
     items: [
       { href: '/admin/settings', label: 'Global Ayarlar', icon: Settings, requiredPermissions: ['system:settings'] },
       { href: '/admin/categories', label: 'Kategoriler', icon: Tag, requiredPermissions: ['news:read'] },
-      { href: '/admin/locations', label: '81 İl ve Lokasyon', icon: Building2, requiredPermissions: ['locations:manage'] },
-      { href: '/admin/publishers', label: 'Yayıncılar', icon: Landmark, requiredPermissions: ['system:settings'] },
-      { href: '/admin/canonical-drafts/rights', label: 'Yayın Hakları', icon: Shield, requiredPermissions: ['news:edit'] },
-      { href: '/admin/users', label: 'Ekip ve Yetkiler', icon: Shield, requiredPermissions: ['users:read', 'roles:manage'], matches: ['/admin/roles'] },
-      { href: '/admin/ekip', label: 'İl Ekipleri', icon: Users, requiredPermissions: ['users:assign_role'] },
       { href: '/admin/page-controls', label: 'Sayfa ve Dizilim', icon: LayoutGrid, requiredPermissions: ['pages:manage'], matches: ['/admin/global-layout'] },
       { href: '/admin/feed-algorithm', label: 'Algoritma', icon: SlidersHorizontal, requiredPermissions: ['algorithm:view'] },
+      // Banner reklamları: ekle / düzenle / kaldır, alanlara (slot) göre süz.
+      { href: '/admin/ads', label: 'Reklam Alanları', icon: LayoutGrid, requiredPermissions: ['seo:edit'] },
       { href: '/admin/system-health', label: 'Sağlık ve Loglar', icon: Activity, requiredPermissions: ['system:settings', 'cron:read', 'logs:view'], matches: ['/admin/cron', '/admin/audit-logs'] },
       ...(process.env.NEXT_PUBLIC_API_CENTER_ADMIN_ENABLED === 'true' ? [{ href: '/admin/api-merkezi', label: 'API Merkezi', icon: Network, requiredPermissions: ['system:api_keys'] as CmsPermission[], matches: ['/admin/api-merkezi/'] }] : []),
     ],
@@ -326,13 +337,15 @@ function studioNavGroup(group: NavGroup): NavGroup {
   if (group.id !== 'media' || !isStudioV2ShellEnabled()) return group
   return {
     ...group,
-    label: STUDIO_ROOT_LABEL,
+    label: group.label,
     items: [
-      ...STUDIO_SECTIONS.flatMap((s) => {
+      // UI-OS-1: Görev Merkezi (Operasyon Merkezi'nde) ve Yayın Takvimi (= Haber Masası › Planlananlar)
+      // CMS menüsünde ikinci kez listelenmez; stüdyonun kendi menüsünde yerinde kalır.
+      ...STUDIO_SECTIONS.filter((s) => s.id !== 'uretimler' && s.id !== 'takvim').flatMap((s) => {
         const icon = STUDIO_SECTION_ICONS[s.id]
         return icon && (!s.enabled || s.enabled()) ? [{ href: s.href, label: s.label, icon, requiredPermissions: s.requiredPermissions }] : []
       }),
-      ...group.items.filter((i) => i.href === '/admin/ads'),
+      ...group.items.filter((i) => i.requiresMediaStudio),
     ],
   }
 }
@@ -586,7 +599,7 @@ export function CMSSidebar() {
         // Social Studio bölümleri izin süzgecinden geçmiş olarak üretilir (sekme izinleri tek kaynakta).
         items: group.id === 'social'
           ? buildSocialGroupItems({ can, isSuperAdmin })
-          : group.items.filter((item) => !item.requiredPermissions || item.requiredPermissions.some((p) => can(p))),
+          : group.items.filter((item) => (!item.requiresMediaStudio || isMediaStudioEnabled()) && (!item.requiredPermissions || item.requiredPermissions.some((p) => can(p)))),
       })).filter((group) => group.items.length > 0),
     [can, isSuperAdmin, staffScope]
   )
@@ -594,16 +607,10 @@ export function CMSSidebar() {
   // ADMIN-UX-1: 1024–1279 px (tablet yatay / küçük laptop) → 72 px ikon çubuğu; 1280+ tam sidebar
   return (
     <aside data-rail={rail ? '1' : undefined} className={cn('cms-sidebar flex h-screen w-[72px] shrink-0 flex-col overflow-hidden bg-[rgb(var(--admin-sidebar))] text-white transition-[width] duration-200 supports-[height:100dvh]:h-[100dvh]', !rail && 'xl:w-[248px]')}>
-      <div className="flex items-center gap-3 border-b border-white/[0.06] px-4 py-4 max-xl:justify-center max-xl:px-0">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[rgb(var(--color-brand))] shadow-sm">
-          <Radio className="h-5 w-5 text-white" />
-        </div>
-        <div className="min-w-0 max-xl:hidden">
-          <p className="truncate text-sm font-bold tracking-tight">
-            <span className="text-[rgb(var(--color-brand))]">Na</span>Haber CMS
-          </p>
-          <p className="text-[10px] uppercase tracking-[0.14em] text-slate-500">Newsroom</p>
-        </div>
+      {/* UI-OS-1: ortak marka + çalışma alanı seçici (Medya ve Sosyal kabuklarında da aynısı) */}
+      <div className={cn('border-b border-white/[0.06] px-2.5 py-3 max-xl:px-2', rail && 'xl:px-2')}>
+        <div className="max-xl:hidden">{rail ? <WorkspaceSwitcher rail /> : <WorkspaceSwitcher />}</div>
+        <div className="xl:hidden"><WorkspaceSwitcher rail /></div>
       </div>
 
       <div className="flex items-center gap-2 border-b border-white/[0.06] px-4 py-2.5 max-xl:justify-center max-xl:px-0" title="Canlı yayın aktif">

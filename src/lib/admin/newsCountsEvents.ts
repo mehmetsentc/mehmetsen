@@ -21,9 +21,49 @@ function defaultTarget(): Target | null {
   return typeof window === 'undefined' ? null : window
 }
 
-export function notifyNewsCountsChanged(target: Target | null = defaultTarget()): void {
+/**
+ * Son sayaç değişikliğinin zamanı (ms). Dinleyici o an bağlı değilse (ör. Dashboard kapalıyken onay
+ * yapıldı) önbellek sahibi açılışta bununla kendi önbellek zamanını karşılaştırır.
+ */
+let lastChangedAt = 0
+export function getNewsCountsChangedAt(): number {
+  return lastChangedAt
+}
+/** Önbellek, sayaç değişikliğinden önce mi yazıldı? */
+export function isCacheStaleForNewsCounts(cachedAt: number): boolean {
+  return lastChangedAt > 0 && cachedAt <= lastChangedAt
+}
+
+const invalidators = new Set<() => void>()
+/** Sayaç değişince paylaşılan sayım önbelleklerini temizleyecek fonksiyon (döngüsel import olmasın diye kayıtla). */
+export function registerNewsCountsInvalidator(fn: () => void): void {
+  invalidators.add(fn)
+}
+
+export function notifyNewsCountsChanged(target: Target | null = defaultTarget(), now: number = Date.now()): void {
+  lastChangedAt = Math.max(lastChangedAt, now)
+  invalidators.forEach((fn) => fn())
   if (!target) return
   target.dispatchEvent(new Event(NEWS_COUNTS_CHANGED_EVENT))
+}
+
+/** Toplu onay işi bittiğinde, o an hangi sayfa açık olursa olsun damga güncellenir (dinleyicisiz). */
+export function trackApproveJobsForNewsCounts(target: Target | null = defaultTarget()): () => void {
+  if (!target) return () => {}
+  const onJob = (e: Event) => {
+    const jobId = (e as CustomEvent<{ jobId?: string }>).detail?.jobId
+    if (jobAffectsNewsCounts(jobId)) {
+      lastChangedAt = Math.max(lastChangedAt, Date.now())
+      invalidators.forEach((fn) => fn())
+    }
+  }
+  target.addEventListener('nahaber:job-finished', onJob)
+  return () => target.removeEventListener('nahaber:job-finished', onJob)
+}
+
+/** Test yardımcısı */
+export function __resetNewsCountsChangedAt(): void {
+  lastChangedAt = 0
 }
 
 /**
@@ -35,7 +75,11 @@ export function onNewsCountsChanged(cb: () => void, target: Target | null = defa
   const onCounts = () => cb()
   const onJob = (e: Event) => {
     const jobId = (e as CustomEvent<{ jobId?: string }>).detail?.jobId
-    if (jobAffectsNewsCounts(jobId)) cb()
+    if (jobAffectsNewsCounts(jobId)) {
+      lastChangedAt = Math.max(lastChangedAt, Date.now())
+      invalidators.forEach((fn) => fn())
+      cb()
+    }
   }
   target.addEventListener(NEWS_COUNTS_CHANGED_EVENT, onCounts)
   target.addEventListener('nahaber:job-finished', onJob)

@@ -38,12 +38,12 @@ export const ADMIN_SECTIONS: AdminSection[] = [
         requiredPermissions: ['social:view'],
         matches: ['/admin/reklam-studyosu', '/admin/liste-studyosu', '/admin/teknoloji-studyosu', '/admin/etkinlik-studyosu', '/admin/karakter-studyosu'],
       },
-      { href: '/admin/media-studio/reels', label: 'Hızlı Reels', requiredPermissions: ['social:view'] },
+      { href: '/admin/media-studio/reels', label: 'Hızlı Reels', requiredPermissions: ['social:view'], enabled: isMediaStudioEnabled },
       // Haber kartı şablonları (Instagram/Facebook görsel gönderi, kaydırmalı set)
       { href: '/admin/kart-studyosu', label: 'Kart / Post', requiredPermissions: ['social:view'] },
       { href: '/admin/videos', label: 'Video Kütüphanesi', requiredPermissions: ['video:read'] },
       { href: '/admin/media-studio', label: 'Linkten İçe Aktar', requiredPermissions: ['video:read'], enabled: isMediaStudioEnabled },
-      { href: '/admin/media-studio/reels/ayarlar', label: 'Seslendirme Stüdyosu', requiredPermissions: ['social:view'] },
+      { href: '/admin/media-studio/reels/ayarlar', label: 'Seslendirme Stüdyosu', requiredPermissions: ['social:view'], enabled: isMediaStudioEnabled },
       // Kendi GPU sunucumuz (RunPod): konuşan avatar, seslendirme, görsel
       { href: '/admin/ai-studyo', label: 'AI Stüdyo (GPU)', requiredPermissions: ['social:view'] },
     ],

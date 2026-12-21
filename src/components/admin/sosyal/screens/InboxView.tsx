@@ -59,7 +59,7 @@ const ATTACH: Record<string, string> = { image: 'Görsel', video: 'Video', audio
 const who = (c: Conv) => c.participantName ?? (c.participantUsername ? `@${c.participantUsername}` : 'Adı okunamayan kişi')
 
 export function InboxView({ accountId: fixedAccount }: { accountId?: string }) {
-  const { accounts, byId, central, reload: reloadAccounts } = useStudioData()
+  const { accounts, byId, central, reload: reloadAccounts, loading: accountsLoading, error: accountsError } = useStudioData()
   const [pickAccount, setPickAccount] = useState<string>('')
   const accountId = fixedAccount ?? (pickAccount || null)
   const [filter, setFilter] = useState<Filter>('awaiting')
@@ -107,7 +107,8 @@ export function InboxView({ accountId: fixedAccount }: { accountId?: string }) {
           <label className="block">
             <span className="sr-only">Hesap</span>
             <select value={pickAccount} onChange={(e) => setPickAccount(e.target.value)} className={cn('h-9 w-full rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 text-[13px] font-semibold', focus)}>
-              <option value="">Tüm hesaplar ({messageAccounts.length})</option>
+              {/* UI-OS-1: hesaplar yüklenmeden ya da okunamadıysa sahte «(0)» gösterilmez */}
+              <option value="">{accountsLoading ? 'Tüm hesaplar (yükleniyor…)' : accountsError ? 'Tüm hesaplar (okunamadı)' : `Tüm hesaplar (${messageAccounts.length})`}</option>
               {messageAccounts.map((a) => (
                 <option key={a.id} value={a.id}>
                   {handle(a)} · {PLATFORM[a.platform].label}

@@ -13,6 +13,7 @@ import { cn } from '@/lib/utils'
 import type { CmsPermission } from '@/types/cms'
 import { isMediaStudioEnabled } from '@/media-studio/featureFlag'
 import { MEDIA_STUDIO_HREF, MEDIA_STUDIO_LABEL, insertMediaStudioNav } from '@/media-studio/nav'
+import { isAdminRouteAvailable } from '@/lib/admin/routeAvailability'
 
 interface MenuItem {
   href: string
@@ -111,7 +112,7 @@ export function MobileMenu() {
       <section className="mb-5">
         <h2 className="mb-2 px-1 text-[11px] font-bold uppercase tracking-wide text-[rgb(var(--color-muted))]">Telefonda</h2>
         <div className="overflow-hidden rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]">
-          {MOBILE_READY.filter((i) => !i.perm || can(i.perm)).map((item, idx) => {
+          {MOBILE_READY.filter((i) => (!i.perm || can(i.perm)) && isAdminRouteAvailable(i.href)).map((item, idx) => {
             const Icon = item.icon
             return (
               <Link
@@ -139,7 +140,7 @@ export function MobileMenu() {
         </summary>
         <div className="mt-4">
       {GROUPS.map((group) => {
-        const permitted = group.items.filter((i) => (!i.perm || can(i.perm)) && !COVERED_BY_MOBILE.has(i.href))
+        const permitted = group.items.filter((i) => (!i.perm || can(i.perm)) && !COVERED_BY_MOBILE.has(i.href) && isAdminRouteAvailable(i.href))
         const items = insertMediaStudioNav(
           permitted,
           group.label === 'Haber Merkezi' && isMediaStudioEnabled() && can('video:read')

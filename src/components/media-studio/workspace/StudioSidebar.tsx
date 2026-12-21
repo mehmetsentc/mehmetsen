@@ -6,6 +6,7 @@ import { ArrowLeft, Bookmark, Calendar, FolderOpen, Home, Image as ImageIcon, La
 import { useCmsAuth } from '@/hooks/useCmsAuth'
 import { cn } from '@/lib/utils'
 import { visibleCreateGroups, visibleStudioSections, type StudioSectionId } from '@/media-studio/studioNav'
+import { WorkspaceSwitcher } from '@/components/admin/os/WorkspaceSwitcher'
 import { RailTooltips } from '../shell/RailTooltips'
 import { useStudioShell } from '../shell/StudioShellContext'
 
@@ -51,8 +52,9 @@ export function StudioSidebar({ drawer }: { drawer?: boolean }) {
   }
   return (
     <aside data-st-nav="" aria-label="Medya Stüdyosu menüsü" className={cn('flex h-full shrink-0 flex-col bg-[rgb(var(--st-navy))] text-[rgb(var(--st-navy-text))]', rail ? 'w-[76px]' : 'w-[264px] max-w-full')}>
-      <div className={cn('flex h-[88px] shrink-0 items-center', rail ? 'justify-center' : 'px-5')}>
-        <StudioBrand rail={rail} />
+      {/* UI-OS-1: ortak marka + çalışma alanı seçici (CMS ve Sosyal kabuklarında da aynısı) */}
+      <div className={cn('flex h-[88px] shrink-0 items-center', rail ? 'justify-center px-2' : 'px-3')}>
+        <WorkspaceSwitcher rail={rail} onNavigate={() => shell.setMenuOpen(false)} />
       </div>
       {visibleCreateGroups(can).length ? (
         <div className={cn('pb-5', rail ? 'px-4' : 'px-4')}>
