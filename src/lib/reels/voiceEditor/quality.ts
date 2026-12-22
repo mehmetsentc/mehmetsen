@@ -5,6 +5,7 @@
  */
 import { endsAtOrdinal } from '@/lib/text/sentenceDots'
 import { contentStems, leadPresentsNews, leadProblem, placeNames, scriptFlaws, sentencesOf, sourceNumbers } from '../director'
+import { firstPersonLeak } from '../firstPerson'
 import { classifySensitivity } from '@/lib/social/sensitiveNews'
 import { graphicWord } from './language'
 import { VOICE_CATEGORIES, type VoiceCategoryId } from './options'
@@ -43,7 +44,8 @@ export function voiceQuality(text: string, o: { limit: number; source?: VoiceSou
   const add = (id: VoiceCheck['id'], label: string, note: string | null | false, ok: string, level: 'warn' | 'fail' = 'warn') => out.push({ id, label, level: note ? level : 'ok', note: note || ok })
 
   add('sinir', 'Karakter sınırı', t.length > o.limit && `${t.length} karakter, sınır ${o.limit}.`, `${t.length}/${o.limit}`, 'fail')
-  add('dil', 'Türkçe bütünlüğü', !/[.!?…]["'”’»]?$/u.test(t) ? 'Metin noktayla bitmiyor.' : endsAtOrdinal(t) ? 'Son cümle yarım kalmış görünüyor.' : has('glued') ? 'İki cümle noktasız birleşmiş.' : ENGLISH.test(t) ? 'Metinde İngilizce sözcük var.' : null, 'Cümleler tam')
+  const me = ss.map(firstPersonLeak).find(Boolean)
+  add('dil', 'Türkçe bütünlüğü', !/[.!?…]["'”’»]?$/u.test(t) ? 'Metin noktayla bitmiyor.' : endsAtOrdinal(t) ? 'Son cümle yarım kalmış görünüyor.' : has('glued') ? 'İki cümle noktasız birleşmiş.' : ENGLISH.test(t) ? 'Metinde İngilizce sözcük var.' : me ? `«${me}» sunucunun kendi sözü gibi duyuluyor; sözün sahibini belirtin.` : null, 'Cümleler tam')
 
   if (src) {
     const known = sourceNumbers(all)

@@ -5,7 +5,7 @@
  */
 import { VOICE_CATEGORIES, VOICE_STYLES, type VoiceCategoryId, type VoiceEditorOptions } from './options'
 
-export const VOICE_PROMPT_VERSION = 'voice-editor:v2'
+export const VOICE_PROMPT_VERSION = 'voice-editor:v3'
 
 export function voiceEditorBase(limit: number): string {
   return [

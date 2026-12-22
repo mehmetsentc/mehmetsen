@@ -4,6 +4,7 @@
  * the persona's style and may refine the style. Every LLM script is checked: every
  * number must exist in the source, length is bounded — otherwise the rule script is used.
  */
+import { firstPersonLeak, reportedToThirdPerson } from './firstPerson'
 import { maskInnerDots, unmaskDots } from '@/lib/text/sentenceDots'
 import { DEATH_LANGUAGE_RULE, classifySensitivity } from '@/lib/social/sensitiveNews'
 import { SPOKEN_SCRIPT_RULES, pruneSpokenScript, tidyScriptPunctuation } from './spokenScriptRules'
@@ -144,6 +145,7 @@ export function scriptFlaws(script: string, places?: string[] | null): string[] 
     if (i > 0 && ss.slice(0, i).some((p) => sameInfo(sent, p))) out.push(`repeat:${sent}`)
     if (sent.split(/\s+/).length > 28) out.push(`long:${sent}`)
     if (GLUED.test(sent)) out.push(`glued:${sent}`)
+    if (firstPersonLeak(sent)) out.push(`person:${sent}`)
     if (frontLoaded(sent)) out.push(`front:${sent}`)
     else if (i === 0 && placeHeavyLead(sent)) out.push(`placelead:${sent}`)
     if (i === 0 && BARE_LEAD.test(sent)) out.push(`barelead:${sent}`)
@@ -390,6 +392,7 @@ function fixFor(code: string, target: { lo: number; hi: number }): string {
     case 'repeat': return `şu cümle daha önce söylediğin bilgiyi yineliyor: "${v}" Çıkar ya da haberdeki yeni bir bilgiyle değiştir.`
     case 'long': return `şu cümle kulakla izlenemeyecek kadar uzun: "${v}" İki cümleye böl.`
     case 'glued': return `şu cümlede iki cümle noktasız birleşmiş: "${v}" Ayır; ara başlığı okuma.`
+    case 'person': return `şu cümle sunucunun kendi sözü gibi duyuluyor: "${v}" Sözü sahibine bağla ve üçüncü kişiyle aktar ("benimle" yerine "kendisiyle", "evim" yerine "evinin").`
     case 'front': return `şu cümlede özne çok geç geliyor: "${v}" Cümleye kişi ya da kurumla başla; ayrıntıyı (ceza, yaş, yer) ayrı cümleye al.`
     case 'placelead': return `ilk cümle uzun bir yer öbeğiyle açılıyor, kimden söz edildiği çok geç geliyor: "${v}" İlk cümleyi kısalt: önce kim ve ne oldu, yer kısaca ("İzmir'de 32 yaşındaki bir kişi tutuklandı."); ayrıntıyı (soruşturma, mahalle, düzenek) sonraki cümlelere al.`
     case 'noplace': return `ilk cümle haberi sunmuyor, nerede olduğunu söylemiyor: "${v}" Haberi ilk kez duyan birine sun: ilk cümle nerede (il ya da ilçe), kim ve ne oldu söylesin ("Antalya'nın Gazipaşa ilçesinde bıçaklanan Özge Çelik, duruşmada yaşadıklarını anlattı."); ayrıntı (sayılar, ifadeler) sonraki cümlelerde.`
@@ -527,7 +530,7 @@ export async function directReel(
   const grave = classifySensitivity({ title: i.title, summary: i.summary }).level >= 2 || voiceCategoryOf(i) === 'vefat'
   // YAYIN DİLİ + SES TEMİZLİĞİ: yalnız AI'ın / kuralın yazdığı metne (kullanıcının metni bu işlevden hiç geçmez)
   const polish = (t: string): string => {
-    let x = voice.socialSafe ? softenVoiceLanguage(t) : t
+    let x = reportedToThirdPerson(voice.socialSafe ? softenVoiceLanguage(t) : t)
     if (voice.ttsReady) x = measuredPunctuation(cleanForVoice(x), grave)
     return x
   }
@@ -579,6 +582,12 @@ export async function directReel(
   } catch (err) {
     return { style: ruleStyle, voiceText: fallbackText, source: 'rules', note: err instanceof Error ? err.message.slice(0, 80) : 'llm_error' }
   }
+  // düzeltme turundan sonra da birinci kişi kalan cümle (giriş dışında) çıkar; metin çok kısalırsa kalır, editör uyarılır
+  const dropFirstPerson = (script: string): string => {
+    const ss = sentencesOf(script)
+    const rest = ss.filter((s, k) => k === 0 || !firstPersonLeak(s))
+    return rest.length < ss.length && rest.length >= 3 && !problemOf(rest.join(' ')) ? rest.join(' ') : script
+  }
   // DENETLE → DÜZELTTİR (22 Ara 2026: en çok BİR ek AI çağrısı). Yerelde düzelen kusur için (yinelenen
   // cümle, uydurma sayılı ara cümle, sınır aşımı) AI'a gidilmez; yalnız metin kullanılamıyorsa, giriş
   // haberi sunmuyorsa ya da iki ve daha çok anlatım kusuru varsa bir düzeltme istenir.
@@ -590,7 +599,7 @@ export async function directReel(
     return rest[0] === ss[0] && rest.length >= 3 && !problemOf(rest.join(' ')) ? { script: rest.join(' '), bad } : null
   }
   const askable = best.flaws.filter((f) => !f.startsWith('repeat:'))
-  const leadFlaw = askable.some((f) => /^(?:lead_|noplace|barelead|placelead|glued)/.test(f))
+  const leadFlaw = askable.some((f) => /^(?:lead_|noplace|barelead|placelead|glued|person)/.test(f))
   if ((best.problem && !salvage(best)) || (!best.problem && (leadFlaw || askable.length >= 2))) {
     const issues = [...(best.problem ? [best.problem] : []), ...best.flaws]
     try {
@@ -603,7 +612,7 @@ export async function directReel(
     }
   }
   if (!best.problem) {
-    const clean = one ? best.script : dropRepeatedSentences(best.script)
+    const clean = one ? best.script : dropRepeatedSentences(dropFirstPerson(best.script))
     return done(best, problemOf(clean) ? best.script : clean)
   }
   // Son çare yedek değil, kurtarma: uydurma sayı giriş dışındaki bir cümledeyse yalnız o cümle çıkar.
