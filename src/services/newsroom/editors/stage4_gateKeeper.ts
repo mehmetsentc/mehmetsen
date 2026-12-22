@@ -10,6 +10,7 @@
 
 import type { WrittenArticle } from './stage1_contentWriter'
 import { HEADLINE_REPEAT_REASON, headlineRepeatsPrevious } from '@/lib/ai/editorial/followUp'
+import { headlineFocusProblem } from '@/lib/ai/editorial/headlineFocus'
 import type { FactCheckResult } from './stage2_factChecker'
 import type { CategoryResult } from './stage3_categoryEditor'
 
@@ -30,6 +31,9 @@ interface GateInput {
   breakingScore?: number
   /** AI-FOLLOWUP-1: takip haberinde daha önce yayımlanan aynı olay manşetleri. */
   previousTitles?: string[]
+  /** Kaynağın manşeti ve gelişme işareti: manşet bilinen bilançoya dönmesin (22 Ara 2026) */
+  sourceTitle?: string
+  developing?: boolean
 }
 
 /**
@@ -135,6 +139,12 @@ export function gateKeep(input: GateInput): GateResult {
   if (input.previousTitles?.length && headlineRepeatsPrevious(input.written.title, input.previousTitles)) {
     publishScore -= 45
     reasons.push(HEADLINE_REPEAT_REASON)
+  } else {
+    const focus = headlineFocusProblem({ title: input.written.title, sourceTitle: input.sourceTitle, developing: !!input.developing })
+    if (focus) {
+      publishScore -= 45
+      reasons.push(focus)
+    }
   }
 
   if (input.factCheck.titleMismatch) {

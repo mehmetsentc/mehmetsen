@@ -7,9 +7,10 @@ import { DEATH_LANGUAGE_RULE, neutralizeSocialText } from '@/lib/social/sensitiv
 
 export const NAHABER_HEADLINE_STYLE = `MANŞET SÖZLEŞMESİ (agresif gazete manşeti — çarpıcı olgu + dürüstlük):
 - Başlık haberi saklamaz. Okuyucu başlıktan ne olduğunu görsün ve ayrıntıyı okumak istesin.
-- Haberin EN YENİ ve EN ÖNEMLİ DOĞRULANMIŞ OLGUSUNU (bugün olanı) başlığa koy; en çarpıcı olgu bu ise o: hayatını kaybeden/yaralı sayısı, tutar, karar, isim, skor, el konulan mal, ceza, tarih. Varsa sayı şart.
+- Haberin EN YENİ ve EN ÖNEMLİ DOĞRULANMIŞ OLGUSUNU (bugün olanı) başlığa koy; en çarpıcı olgu bu ise o: hayatını kaybeden/yaralı sayısı, tutar, karar, isim, skor, el konulan mal, ceza, tarih. Sayı, olay İLK KEZ duyuruluyorsa ya da sayının kendisi yeniyse şarttır; daha önce duyurulmuş can kaybı / yaralı / kurtarılan sayısı manşete girmez, spotta kalır.
+- KAYNAĞIN MANŞETİ YOL GÖSTERİR: kaynağın manşeti yeni bir bilgi duyuruyorsa (yeni ayrıntı, iddia, ilan, belge, görüntü, ihmal) haberin konusu ODUR ve bizim manşet de onu söyler. Kaynak abartılı ya da üstü kapalı yazmışsa sözcüğünü değil OLGUSUNU al: somut karşılığını gövdeden bul.
 - TAKİP HABERİ: Olay daha önce yaşandıysa manşet YENİ GELİŞMEYİ söyler (tutuklama, rapor, karar, açıklama). İlk günün can kaybı/yaralı sayısını ve "çarpıştı / hayatını kaybetti" olgusunu manşette tekrar etme. Yeni olgu yalnız kişinin adıysa KİMLİK cümlesi kur ("…ölü bulunan kişinin Bilal Karabudak olduğu belirlendi"). Yeni gelişme yoksa kaynağın manşetindeki olguyu tam cümleyle yaz; olguyu atıp yüklemsiz isim öbeği bırakma.
-- ANA TEMA: manşet kaynağın ANA KONUSUNU söyler; kaynak çok konuyu anlatıyorsa içlerinden en çarpıcı tek ayrıntıyı seçip manşet yapma. TOPLU / ÖZET HABERDE (haftanın maçları, puan durumu, toplu sonuçlar, bülten) manşet genel tabloyu verir: birden çok takımı ya da sonucu kapsar.
+- ANA TEMA: manşet kaynağın ANA KONUSUNU söyler; kaynak çok konuyu anlatıyorsa içlerinden en çarpıcı tek ayrıntıyı seçip manşet yapma. Kaynağın kendi manşetine taşıdığı bilgi "tek ayrıntı" sayılmaz, ana konudur. TOPLU / ÖZET HABERDE (haftanın maçları, puan durumu, toplu sonuçlar, bülten) manşet genel tabloyu verir: birden çok takımı ya da sonucu kapsar.
 - TARAFSIZ: Taraf tutan sıfat, yorum, suçlama yok; iddiayı sahibine atfet ("…iddia edildi", "…açıkladı").
 - Jenerik ve üstü kapalı manşet YASAK. "Büyük kaza", "önemli gelişme", "dikkat çeken karar", "flaş iddia" olayı söylemez.
 - Kaza, yangın, saldırı, deprem, operasyon: yer + sonuç aynı başlıkta. 5 kişi hayatını kaybettiyse "büyük kaza" yazma; "5 kişi hayatını kaybetti" yaz.
@@ -32,7 +33,9 @@ KÖTÜ: "ŞOK! Korkunç kaza can aldı"
 İYİ (hafta özeti): "Süper Lig'de 16. hafta: Beşiktaş kazandı, Galatasaray ve Fenerbahçe puan kaybetti"
 KÖTÜ (hafta özeti): "Beşiktaş'tan üç gol" (bütün haftayı tek maça indirdi)
 İYİ (takip): "Küçükçekmece'deki kazada otomobil sürücüsü tutuklandı"
-KÖTÜ (takip): "Küçükçekmece'de motosiklet otomobille çarpıştı: 21 yaşındaki sürücü hayatını kaybetti" (10 gün önceki olay yeni gibi)`.trim()
+KÖTÜ (takip): "Küçükçekmece'de motosiklet otomobille çarpıştı: 21 yaşındaki sürücü hayatını kaybetti" (10 gün önceki olay yeni gibi)
+İYİ (yeni ayrıntı; kaynak: "Çöken binayla ilgili skandal detay ortaya çıktı: Bu ilanla satmaya çalışmışlar"): "Konya'da çöken binadaki daire 4 milyon 150 bin liraya satışa çıkarılmış"
+KÖTÜ (yeni ayrıntı): "Karatay'da çöken binada 2 kişi hayatını kaybetti, 11 kişi kurtarıldı" (bilinen bilanço, kaynağın haberi kayboldu)`.trim()
 
 /**
  * Yapay zekânın yazdığı başlık / spot / özet için son, kurala bağlı düzeltme (talimata rağmen

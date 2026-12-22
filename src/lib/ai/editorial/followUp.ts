@@ -68,11 +68,16 @@ const MARKERS: Array<[RegExp, string]> = [
   [new RegExp(`${B}(?:yeni\\s+görüntü|görüntüler\\s+ortaya\\s+çıktı|kaçan\\s+şüpheli|firari\\s+şüpheli|şüpheli\\s+yakalandı|serbest\\s+bırakıldı|ifadesi\\s+ortaya|kimliği\\s+belirlendi|olayın\\s+ardından|olayının\\s+ardından)`, 'u'), 'olayın yeni ayrıntısı'],
 ]
 
+/** «Skandal detay ortaya çıktı», «dikkat çeken bir iddia gündeme geldi»: tek başına değil, bilinen bir olaya bağlıysa gelişmedir. */
+const NEW_DETAIL = new RegExp(`${B}(?:yeni|skandal|çarpıcı|kahreden|şoke\\s+eden|dikkat\\s+çeken|flaş|acı)\\s+(?:bir\\s+)?(?:detay|ayrıntı|gerçe[kğ]|iddia|bilgi|belge|ihmal)\\p{L}*[^.!?]{0,30}?(?:ortaya\\s+çık|gündeme\\s+gel|belli\\s+oldu)`, 'u')
+const PAST_EVENT = new RegExp(`${B}(?:çöken|çökmüş|yıkılan|yanan|devrilen|düşen|batan|patlayan|kazayla|kazada|kazanın|cinayet\\p{L}*|yangın\\p{L}*|saldırı\\p{L}*|patlama\\p{L}*|facia\\p{L}*|öldürülen|hayatını\\s+kaybeden|yaşamını\\s+yitiren|kaybolan)(?!\\p{L})`, 'u')
+
 /** Kaynakta takip işareti var mı (başlık + ilk 3000 karakter). */
 export function followUpMarkers(title: string, body: string): string[] {
   const text = tr(`${title} ${body.slice(0, 3000)}`)
   const out: string[] = []
   for (const [re, label] of MARKERS) if (re.test(text) && !out.includes(label)) out.push(label)
+  if (NEW_DETAIL.test(text) && PAST_EVENT.test(tr(`${title} ${body.slice(0, 800)}`)) && !out.includes('olayın yeni ayrıntısı')) out.push('olayın yeni ayrıntısı')
   return out
 }
 
@@ -246,7 +251,7 @@ export function timeContextBlock(c: EditorialTimeContext): string {
 
 /** Takip haberi kuralları (yazar). */
 export const FOLLOW_UP_WRITER_RULES = `TAKİP (GELİŞME) HABERİ — bu kaynak daha önce yaşanmış bir olayın YENİ GELİŞMESİDİR:
-- Haberin konusu YENİ GELİŞMEDİR (tutuklama, rapor, karar, açıklama, cenaze, taburcu vb.). Ana olay haberin konusu DEĞİLDİR.
+- Haberin konusu YENİ GELİŞMEDİR (tutuklama, rapor, karar, açıklama, cenaze, taburcu, yeni ortaya çıkan ayrıntı ya da iddia vb.). Ana olay haberin konusu DEĞİLDİR.
 - title (manşet) = olaya KISA bağlam + YENİ GELİŞME. Bağlam yer ve olay türüdür, birkaç kelime ("Döşemealtı'ndaki kazada", "Güneysu'daki bıçaklı saldırıda"); gelişme manşetin özneyle yüklemidir. Okur manşetten hem hangi olay olduğunu hem yeni ne olduğunu anlar. İlk günün olgusunu ("çarpıştı", "2 kişi yaralandı") yeniden manşet yapma.
   İYİ: "Döşemealtı'ndaki kazada ağır yaralanan motosikletli hayatını kaybetti"
   İYİ: "Küçükçekmece'deki kazada otomobil sürücüsü tutuklandı"

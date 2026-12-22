@@ -1012,6 +1012,7 @@ export async function processNewsroomArticle(
     const stageInputBase = {
       editorialContext: [followUp?.block, astrology ? ASTROLOGY_WRITER_RULES : null].filter(Boolean).join('\n\n') || undefined,
       previousTitles: followUp?.isFollowUp ? followUp.related.map((r) => r.title) : undefined,
+      developing: followUp?.isFollowUp || undefined,
       sourceLabel: workingInput.sourceLabel,
       originalTitle: workingInput.originalTitle,
       originalSummary: workingInput.originalSummary,

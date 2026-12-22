@@ -65,6 +65,8 @@ export interface MultiStageInput {
   editorialContext?: string
   /** AI-FOLLOWUP-1: takip haberinde daha önce yayımlanan aynı olay manşetleri (Stage 4 tekrar denetimi). */
   previousTitles?: string[]
+  /** Gelişme haberi mi (takip işareti ya da önceki haberimiz var) */
+  developing?: boolean
 }
 
 export interface MultiStageResult extends AiRewriteResult {
@@ -191,7 +193,7 @@ export async function runMultiStageEditor(input: MultiStageInput): Promise<Multi
   }
 
   // ── Stage 4: Gate Keeper ─────────────────────────────────────────────────────
-  const gate = gateKeep({ written, factCheck, category, previousTitles: input.previousTitles })
+  const gate = gateKeep({ written, factCheck, category, previousTitles: input.previousTitles, sourceTitle: input.originalTitle, developing: input.developing })
 
   const durationMs = Date.now() - startMs
   console.log(

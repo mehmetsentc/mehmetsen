@@ -30,6 +30,7 @@ import { completeHeadlineOr, NAHABER_HEADLINE_STYLE, NAHABER_SOCIAL_SHARE_STYLE,
 import { resolveDistributionFields } from '@/lib/news/distributionMeta'
 import { describeRoleFixes, guardRoles, ROLE_FIDELITY_RULES, type RoleFix } from '@/lib/ai/editorial/roleGuard'
 import { buildFollowUpContext, formatTrDate, pickRelatedNews, type RelatedNews } from '@/lib/ai/editorial/followUp'
+import { HEADLINE_FIX_SYSTEM, headlineFixMessage, headlineFocusProblem, numbersInSource, sourceTitleFits } from '@/lib/ai/editorial/headlineFocus'
 import { fetchRelatedNewsCandidates } from '@/lib/ai/editorial/editorPastNews'
 import { sanitizeRelatedNews } from '@/lib/news/relatedNews'
 import { ARTICLE_EAR_RULES } from '@/lib/ai/editorial/editorCharacter'
@@ -53,6 +54,7 @@ const DEEPSEEK_FIRST_MS = 80_000
 const DEEPSEEK_RETRY_MS = 40_000
 const DEEPSEEK_MIN_RETRY_MS = 15_000
 const DEADLINE_HEADROOM_MS = 6_000
+const HEADLINE_FIX_MS = 14_000
 
 type AssistMode =
   | 'create'
@@ -386,6 +388,8 @@ export async function POST(request: Request) {
     /** OLAYIN GEÇMİŞİ (10 Ara): düzenlenen haber ve editörün iliştirdiği önceki haberler */
     newsId?: string
     storyLinks?: unknown[]
+    /** Kaynağın özgün manşeti (formdaki başlık önceki AI başlığı olabilir) */
+    sourceTitle?: string
   }
   try {
     body = await request.json() as {
@@ -403,6 +407,7 @@ export async function POST(request: Request) {
       isBreaking?: boolean
       newsId?: string
       storyLinks?: unknown[]
+      sourceTitle?: string
     }
   }
   catch { return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 }) }
@@ -410,6 +415,9 @@ export async function POST(request: Request) {
   const { mode, input = '', imageUrl } = body
   if (!mode || !SYSTEM_PROMPTS[mode]) return NextResponse.json({ error: 'Invalid mode' }, { status: 400 })
 
+  const inputTitle = input.split('\n').find((line) => line.trim())?.trim().slice(0, 200) ?? ''
+  const originalTitle = String(body.sourceTitle ?? '').replace(/\s+/g, ' ').trim().slice(0, 200)
+  const sourceHeadline = sourceTitleFits(originalTitle, input) ? originalTitle : inputTitle
   const userMessage = mode === 'trends' ? 'Türkiye gündemini analiz et.' : input.trim() || 'Haber içeriği sağlanmadı.'
   const selectedAiEditorId = body.aiEditorId?.trim() || ''
   const autoRoute = body.autoRoute === true || selectedAiEditorId === '__auto__'
@@ -495,7 +503,7 @@ export async function POST(request: Request) {
       const built = await buildEditorPrompt({
         editor,
         task,
-        sourceTitle: input.split('\n').find((line) => line.trim())?.slice(0, 200),
+        sourceTitle: sourceHeadline || undefined,
         sourceBody: input,
         categoryId: routeMeta?.categoryId || body.categoryId || undefined,
         province: provinceName,
@@ -529,8 +537,9 @@ export async function POST(request: Request) {
     // Editör önceki haberleri iliştirdiyse onlar; yoksa pipeline'ın kuralıyla aranır (tek sınırlı sorgu).
     let storyRelated: RelatedNews[] = []
     let storyBlock = ''
+    let developing = false
     if (mode === 'publish-ready' || mode === 'rewrite') {
-      const firstLine = input.split('\n').find((line) => line.trim())?.slice(0, 200) ?? ''
+      const firstLine = sourceHeadline
       const picked = Array.isArray(body.storyLinks) ? sanitizeRelatedNews(body.storyLinks, body.newsId?.trim() || undefined) : null
       if (picked && picked.length) {
         storyRelated = picked.map((l) => ({ id: l.id, title: l.title, slug: l.slug ?? null, publishedAt: l.publishedAt, summary: l.summary ?? '', similarity: 1 }))
@@ -542,10 +551,9 @@ export async function POST(request: Request) {
         const selfId = body.newsId?.trim() || ''
         storyRelated = pickRelatedNews(candidates.filter((c) => c.id !== selfId), { title: firstLine, body: input, now: Date.now() })
       }
-      if (storyRelated.length) {
-        const fu = buildFollowUpContext({ now: Date.now(), title: firstLine, body: input, related: storyRelated })
-        storyBlock = fu.block
-      }
+      const fu = buildFollowUpContext({ now: Date.now(), title: firstLine, body: input, related: storyRelated })
+      developing = fu.isFollowUp && articleFormat !== 'column' && articleFormat !== 'analysis'
+      if (storyRelated.length || developing) storyBlock = fu.block
       // ASTROLOJİ (14 Ara 2026): burç içeriği haber değil astrolojik yorum olarak yazılır
       if (isAstrologyInput({ title: firstLine, body: input, categoryId: personaMeta?.suggestedCategoryId || body.categoryId || null })) {
         storyBlock = [storyBlock, ASTROLOGY_WRITER_RULES].filter(Boolean).join('\n\n')
@@ -597,6 +605,7 @@ export async function POST(request: Request) {
             personaMeta
               ? `YAZAR KİMLİĞİ: ${personaMeta.editorName} (@${personaMeta.editorSlug}) — yukarıdaki karakter/tarz talimatlarına uy.`
               : '',
+            sourceHeadline !== inputTitle ? `KAYNAĞIN MANŞETİ (haberin konusu; aşağıdaki ilk satır önceki başlığımızdır): ${sourceHeadline}` : '',
             'HAM HABER METNİ:',
             userMessage.slice(0, 18_000),
             '',
@@ -644,6 +653,37 @@ export async function POST(request: Request) {
         : finalSystemPrompt
     const parsed = await callAi(groundedSystemPrompt, enrichedUserMessage, deadlineMs)
 
+    // MANŞET ODAĞI (22 Ara 2026): gelişme haberinde manşet bilinen bilançoya ya da önceki manşetimize döndüyse
+    // yalnız başlık alanları bir kez yeniden yazılır; süre yoksa ya da düzelmezse haber incelemeye kalır.
+    let headlineIssue: string | null = null
+    if (fromSource) {
+      const previousTitles = storyRelated.map((r) => r.title)
+      const problem = (t: string) => headlineFocusProblem({ title: t, sourceTitle: sourceHeadline, previousTitles, developing })
+      headlineIssue = problem(String(parsed.title ?? ''))
+      if (headlineIssue && deadlineMs - Date.now() > HEADLINE_FIX_MS + DEADLINE_HEADROOM_MS) {
+        try {
+          const fixed = await callDeepSeekOnce(
+            HEADLINE_FIX_SYSTEM,
+            headlineFixMessage({ sourceTitle: sourceHeadline, title: String(parsed.title ?? ''), reason: headlineIssue, spot: String(parsed.spot ?? ''), content: String(parsed.content ?? ''), previousTitles }),
+            { timeoutMs: HEADLINE_FIX_MS, maxTokens: 900 }
+          )
+          const next = String(fixed.title ?? '').trim()
+          const facts = `${input}\n${research?.brief ?? ''}`
+          if (next.length >= 20 && !problem(next) && !titleLooksIncomplete(next) && numbersInSource(next, facts)) {
+            for (const key of ['title', 'spot', 'summary', 'seoTitle', 'socialHeadline', 'pushTitle']) {
+              const v = fixed[key]
+              if (typeof v === 'string' && v.trim().length >= 15 && numbersInSource(v, facts)) parsed[key] = v.trim()
+              // eski bilanço başlığı SEO, sosyal ve bildirimde kalmasın
+              else if (key === 'seoTitle' || key === 'socialHeadline' || key === 'pushTitle') parsed[key] = next
+            }
+            headlineIssue = null
+          }
+        } catch (e) {
+          console.warn('[ai-assist] manşet düzeltme', e instanceof Error ? e.message : String(e))
+        }
+      }
+    }
+
     // AI-ROLE-1: yeniden yazımda kişi unvanları ham metne (ve canlı araştırma notuna) göre denetlenir.
     // "create" modunda kaynak metin yok (yalnızca konu), orada yalnızca talimat geçerli.
     const roleFixes: RoleFix[] = []
@@ -671,7 +711,7 @@ export async function POST(request: Request) {
       // İl masası: otomatik akıştaki gibi başlık ve spot «Rize'de …» diye başlamaz
       const withoutCity = (line: string) => (deskCityName ? stripLeadingCity(line, deskCityName) : line)
       // Yarım manşet (yüklemsiz) yerine girdinin ilk satırı, yani kaynak manşet (o da tamsa)
-      const sourceLine = (input.split('\n').find((line) => line.trim()) ?? '').replace(/^\s*(?:Başlık|Kaynak başlık)\s*:\s*/iu, '').slice(0, 200)
+      const sourceLine = sourceHeadline.replace(/^\s*(?:Başlık|Kaynak başlık)\s*:\s*/iu, '').slice(0, 200)
       const title = withoutCity(neutralNewsLine(completeHeadlineOr(stripAiHtmlLeak(String(parsed.title ?? '')), sourceLine)))
       const rawContent = stripAiHtmlLeak(String(parsed.content ?? ''))
       const opinionFormat = articleFormat === 'column' || articleFormat === 'analysis'
@@ -750,7 +790,7 @@ export async function POST(request: Request) {
       // Yarım cümle / kesik başlık varsa puanı sert düşür (screenshot'taki %90 yanılgısını önle)
       if (!textComplete) qualityScore = Math.min(qualityScore, 45)
       const gateDecision =
-        qualityScore >= 78 && textComplete && researchOk
+        qualityScore >= 78 && textComplete && researchOk && !headlineIssue
           ? 'publish'
           : 'review'
       const countryFromText =
@@ -808,6 +848,7 @@ export async function POST(request: Request) {
         mediaMeta: distribution.mediaMeta,
         qualityScore,
         gateDecision,
+        headlineIssue,
         researchSources: research?.sources ?? [],
         researchQueries: research?.searchQueries ?? [],
         liveResearchUsed: Boolean(research),

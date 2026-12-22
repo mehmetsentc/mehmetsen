@@ -114,6 +114,8 @@ interface ProfessionalAiResult {
   mediaMeta?: Array<{ url: string; kind?: string; alt?: string; filename?: string }>
   qualityScore?: number
   gateDecision?: 'publish' | 'review'
+  /** Manşet kaynağın yeni bilgisinden uzaksa nedeni */
+  headlineIssue?: string | null
   researchSources?: Array<{ title: string; url: string }>
   liveResearchUsed?: boolean
   editorName?: string | null
@@ -767,6 +769,8 @@ export function AdminNewsEditor({
         body: JSON.stringify({
           mode: 'publish-ready',
           input: rawInput,
+          // formdaki başlık önceki AI başlığı olabilir; kaynağın manşeti ayrıca gider
+          ...(post?.originalTitle ? { sourceTitle: post.originalTitle } : {}),
           ...(post?.id ? { newsId: post.id } : {}),
           ...(relatedNews?.length ? { storyLinks: relatedNews } : {}),
           imageUrls,
@@ -898,6 +902,7 @@ export function AdminNewsEditor({
         data.editorName?.trim() ||
         routedEditorLabel ||
         selectedAiEditor?.name
+      if (data.headlineIssue) toast.error('Manşeti kontrol edin: kaynağın manşetindeki yeni bilgi yerine bilinen sonucu ya da önceki manşeti tekrarlıyor')
       if (!autoPublish) {
         toast.success(
           editorLabel

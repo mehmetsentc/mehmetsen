@@ -27,7 +27,7 @@ export function formatVoiceCard(voice: EditorVoice): string {
     `SES KARTI: ${voice.slug}`,
     HOUSE,
     VOICE_SCOPE_LINE,
-    'Başlık 6-12 kelime. En yeni ve en önemli doğrulanmış olgu başlıkta: sayı, isim, karar, skor, tutar; takip haberinde yeni gelişme. Jenerik ve üstü kapalı manşet yasak. seoTitle de olayı söylesin, ŞOK kullanmasın.',
+    'Başlık 6-12 kelime. En yeni ve en önemli doğrulanmış olgu başlıkta: sayı, isim, karar, skor, tutar; takip haberinde yeni gelişme (kaynağın manşetindeki yeni bilgi; bilinen can kaybı sayısı değil). Jenerik ve üstü kapalı manşet yasak. seoTitle de olayı söylesin, ŞOK kullanmasın.',
     `KARAKTER: ${voice.character}`,
     `HABER SUNUŞU: ${voice.presentation}`,
     `SİYASİ ÇİZGİ: ${voice.politics}`,
