@@ -1,5 +1,4 @@
 import { revalidatePath, revalidateTag } from 'next/cache'
-import { scheduleArticlePurge } from '@/lib/cloudflarePurge'
 
 /**
  * Ana sayfa / feed veri önbelleğini temizle.
@@ -33,8 +32,6 @@ export function revalidatePublishedNews(
   slug?: string | null,
   opts?: { throttleBroadMs?: number }
 ): void {
-  // Cloudflare haber sayfasını 24 saat saklar; değişen haberin kopyası silinir (3 sn sonra, ana akışı bekletmez)
-  scheduleArticlePurge(slug)
   try {
     if (broadAllowed('news-post', opts?.throttleBroadMs)) revalidateTag('news-post')
     const normalized = slug?.trim()
