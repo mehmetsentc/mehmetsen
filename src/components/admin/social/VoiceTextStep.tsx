@@ -7,13 +7,18 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Loader2, RotateCcw, Sparkles } from 'lucide-react'
+import { VOICE_OPTIONS_DEFAULT, type VoiceActionId, type VoiceEditorOptions } from '@/lib/reels/voiceEditor/options'
+import type { VoiceSource } from '@/lib/reels/voiceEditor/quality'
+import { VoiceEditorPanel } from './VoiceEditorPanel'
 import { cn } from '@/lib/utils'
 import { neutralizeSocialText } from '@/lib/social/sensitiveNews'
 import { VOICE_TEXT_MAX, VOICE_TEXT_TITLE, tidyVoiceText, voiceTextKind, voiceTextProblem, voiceTextSeconds, type VoiceTextKind } from '@/lib/reels/voiceTextRules'
 import { reelsCall } from './reelsApi'
 
 type Source = 'ai' | 'rules' | 'studio'
-type Entry = { text: string; source: Source; autoKind: VoiceTextKind; at: number }
+type Entry = { text: string; source: Source; autoKind: VoiceTextKind; at: number; ref?: VoiceSource | null; voice?: string | null; opts?: string }
+/** Haber başına anlatım seçenekleri (sayfa yenilenene kadar) */
+const optionStore = new Map<string, VoiceEditorOptions>()
 const drafts = new Map<string, Entry>()
 const AI_TTL_MS = 10 * 60_000
 const fresh = (e: Entry | undefined): Entry | null => (e && (e.source === 'studio' || Date.now() - e.at < AI_TTL_MS) ? e : null)
@@ -31,18 +36,25 @@ export function useVoiceText({ newsId, style, active, initial }: { newsId: strin
   const [error, setError] = useState<string | null>(null)
   const [undo, setUndo] = useState<Entry | null>(null)
   const current = useRef(key)
+  const [options, setOptionsState] = useState<VoiceEditorOptions>(() => optionStore.get(newsId) ?? VOICE_OPTIONS_DEFAULT)
+  const setOptions = (v: VoiceEditorOptions) => {
+    optionStore.set(newsId, v)
+    setOptionsState(v)
+  }
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (action?: { id: VoiceActionId; from: Entry }) => {
     setLoading(true)
     setError(null)
-    const r = await reelsCall<{ text: string; kind: VoiceTextKind; source: Source }>('POST', '/api/admin/social/reels/share', { newsId, format: 'reel', draftText: true, ...(style !== 'auto' ? { style } : {}) })
+    const r = await reelsCall<{ text: string; kind: VoiceTextKind; source: Source; ref?: VoiceSource | null; voice?: string | null }>('POST', '/api/admin/social/reels/share', { newsId, format: 'reel', draftText: true, voiceOptions: options, ...(action ? { voiceAction: action.id, actionText: action.from.text } : {}), ...(style !== 'auto' ? { style } : {}) })
     if (current.current !== key) return
     setLoading(false)
     if (!r.ok) return setError(r.error)
-    const e: Entry = { text: r.data.text, source: r.data.source, autoKind: r.data.kind, at: Date.now() }
+    const e: Entry = { text: r.data.text, source: r.data.source, autoKind: r.data.kind, at: Date.now(), ref: r.data.ref ?? null, voice: r.data.voice ?? null, opts: JSON.stringify(options) }
+    // geri dönüş yalnız yeni metin gelince açılır; istek başarısızsa ekrandaki metin zaten yerinde
+    if (action) setUndo(action.from)
     drafts.set(key, e)
     setEntry(e)
-  }, [newsId, style, key])
+  }, [newsId, style, key, options])
 
   // tarz değişince (giriş yazısı ↔ okunan metin) o türün metnine geçilir
   useEffect(() => {
@@ -63,14 +75,11 @@ export function useVoiceText({ newsId, style, active, initial }: { newsId: strin
 
   // yazarken gelmiş sunucu metni yazılanı ezmesin: yükleme sırasında kutu kapalıdır
   const edit = (text: string) => {
-    const e: Entry = { text, source: 'studio', autoKind: entry?.autoKind ?? 'spoken', at: Date.now() }
+    const e: Entry = { ...entry, text, source: 'studio', autoKind: entry?.autoKind ?? 'spoken', at: Date.now() }
     drafts.set(key, e)
     setEntry(e)
   }
-  const rewrite = () => {
-    if (entry?.source === 'studio') setUndo(entry)
-    void load()
-  }
+  const rewrite = (id: VoiceActionId = 'yeniden') => void load(entry?.text.trim() ? { id, from: entry } : undefined)
   const restore = () => {
     if (!undo) return
     drafts.set(key, undo)
@@ -81,9 +90,11 @@ export function useVoiceText({ newsId, style, active, initial }: { newsId: strin
   const kind: VoiceTextKind = style === 'auto' && entry ? entry.autoKind : known
   const needed = known !== 'none' && kind !== 'none'
   const text = entry?.text ?? ''
-  const problem = !needed ? null : loading ? 'Metin hazırlanıyor.' : voiceTextProblem(text, kind)
+  const problem = !needed ? null : loading ? 'Metin hazırlanıyor.' : voiceTextProblem(text, kind, kind === 'intro' ? VOICE_TEXT_MAX : options.limit)
   return {
-    kind, needed, text, source: entry?.source ?? null, loading, error, problem, edit, rewrite, restore: undo ? restore : null,
+    kind, needed, text, source: entry?.source ?? null, loading, error, problem, edit, rewrite, restore: undo ? restore : null, undoOwn: undo?.source === 'studio',
+    options, setOptions, ref: entry?.ref ?? null, voice: entry?.voice ?? null, limit: kind === 'intro' ? VOICE_TEXT_MAX : options.limit,
+    stale: !!entry?.opts && entry.opts !== JSON.stringify(options),
     /** Üretime giden metin. Değiştirilmeyen giriş yazısı gönderilmez: yabancı dilli videoda sunucu onu çevirir. */
     approved: needed && entry && !problem && !(kind === 'intro' && entry.source !== 'studio') ? tidyVoiceText(text, kind) : null,
   }
@@ -102,14 +113,16 @@ export function VoiceTextBox({ vt, lang = 'tr' }: { vt: VoiceTextCtl; lang?: str
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-[13px] font-bold">{title}</p>
         <div className="flex gap-3">
-          {vt.restore ? (
+          {vt.kind === 'intro' && vt.restore ? (
             <button type="button" onClick={vt.restore} className="flex items-center gap-1 font-semibold text-blue-700 hover:underline dark:text-blue-300">
               <RotateCcw className="h-3 w-3" aria-hidden /> Benim metnime dön
             </button>
           ) : null}
-          <button type="button" disabled={vt.loading} onClick={vt.rewrite} className="flex items-center gap-1 font-semibold text-blue-700 hover:underline disabled:opacity-50 dark:text-blue-300">
-            <Sparkles className="h-3 w-3" aria-hidden /> Yeniden yazdır
-          </button>
+          {vt.kind === 'intro' ? (
+            <button type="button" disabled={vt.loading} onClick={() => vt.rewrite()} className="flex items-center gap-1 font-semibold text-blue-700 hover:underline disabled:opacity-50 dark:text-blue-300">
+              <Sparkles className="h-3 w-3" aria-hidden /> Yeniden yazdır
+            </button>
+          ) : null}
         </div>
       </div>
       {vt.loading ? (
@@ -129,12 +142,15 @@ export function VoiceTextBox({ vt, lang = 'tr' }: { vt: VoiceTextCtl; lang?: str
       <div className="flex justify-between gap-3 text-[11px] text-[rgb(var(--color-muted))]">
         <span>{hint}</span>
         {!vt.loading ? (
-          <span className={cn('shrink-0 tabular-nums', vt.text.trim().length > VOICE_TEXT_MAX && 'font-bold text-red-600')}>
-            {vt.text.trim().length}/{VOICE_TEXT_MAX}
+          <span className={cn('shrink-0 tabular-nums', vt.text.trim().length > vt.limit && 'font-bold text-red-600')}>
+            {vt.text.trim().length}/{vt.limit}
             {vt.kind === 'spoken' ? ` · yaklaşık ${voiceTextSeconds(vt.text)} sn` : ''}
           </span>
         ) : null}
       </div>
+      {vt.kind !== 'intro' ? (
+        <VoiceEditorPanel value={vt.options} onChange={vt.setOptions} text={vt.text} busy={vt.loading} onAction={vt.rewrite} onUndo={vt.restore} undoLabel={vt.undoOwn ? 'Benim metnime dön' : 'Önceki metne dön'} stale={vt.stale} source={vt.ref} voice={vt.voice} spoken={vt.kind === 'spoken'} />
+      ) : null}
       {vt.error ? <p role="alert" className="font-semibold text-red-600">{vt.error} Metni kendiniz de yazabilirsiniz.</p> : null}
       {!vt.loading && vt.problem && !(vt.error && !vt.text) ? <p role="alert" className="font-semibold text-red-600">{vt.problem}</p> : null}
       {!vt.loading && vt.source === 'rules' && vt.kind !== 'intro' ? <p className="font-semibold text-amber-700 dark:text-amber-300">Yapay zekâ metni kullanılamadı; metin haberden derlendi. Okuyup denetleyin.</p> : null}

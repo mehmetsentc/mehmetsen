@@ -8,6 +8,7 @@ import { json, readJsonBody, requireAccountManager } from '@/lib/social/accounts
 import { buildReelForNews, reelsEnabled } from '@/lib/reels/reelService'
 import { approvalDraft } from '@/lib/reels/approvalDraft'
 import { voiceTextKind } from '@/lib/reels/voiceTextRules'
+import { parseVoiceAction, parseVoiceOptions } from '@/lib/reels/voiceEditor/options'
 import { reelVoiceConfig } from '@/lib/reels/voice'
 import { parseExtras } from '@/lib/reels/montageExtras'
 import { clampRate, isValidVoiceName } from '@/lib/reels/voiceRules'
@@ -42,7 +43,10 @@ export async function POST(request: Request) {
   const newsId = typeof body.newsId === 'string' ? body.newsId.trim() : ''
   if (!newsId || !/^[A-Za-z0-9_-]{4,64}$/.test(newsId)) return json({ error: 'newsId gerekli' }, 400)
   const s = (v: unknown) => (typeof v === 'string' ? v : null)
+  // NAHABER VOICE EDITOR: metni yapay zekâ yazarken geçerlidir; `voiceText` geldiyse o metin aynen okunur
+  const voiceEditor = parseVoiceOptions(body.voiceOptions)
   const buildOpts = {
+    voiceEditor,
     force: body.force === true,
     dryRun: body.dryRun === true,
     voice: isValidVoiceName(body.voice) ? body.voice : null,
@@ -66,6 +70,9 @@ export async function POST(request: Request) {
     customTemplateId: s(body.customTemplateId)?.slice(0, 32) ?? null,
     by: auth.ctx.uid,
   }
+  const actionId = body.dryRun === true ? parseVoiceAction(body.voiceAction) : null
+  const actionText = s(body.actionText)?.replace(/\s+/g, ' ').trim().slice(0, 4000) ?? ''
+  if (actionId && actionText.length < 25) return json({ error: 'Düzenlenecek metin çok kısa' }, 400)
   // REELS-12: long renders run in the background (Cloudflare closes requests at 100 s)
   if (body.async === true && body.dryRun !== true) {
     const job = await startReelJob({
@@ -106,14 +113,16 @@ export async function POST(request: Request) {
       videoItemId: s(body.videoItemId)?.slice(0, 64) ?? null,
       musicTrackId: s(body.musicTrackId)?.slice(0, 20) ?? null,
       by: auth.ctx.uid,
+      voiceEditor,
+      ...(actionId ? { voiceAction: { id: actionId, text: actionText } } : {}),
     })
     // stüdyonun onaya sunduğu metin: seste yapılacak sözcük değişiklikleri uygulanmış hâli (sonradan değişmez)
-    if (body.dryRun === true && result.voiceText && result.editor !== 'studio' && voiceTextKind(result.template) !== 'intro') result.voiceText = approvalDraft(result.voiceText)
+    if (body.dryRun === true && result.voiceText && result.editor !== 'studio' && voiceTextKind(result.template) !== 'intro') result.voiceText = approvalDraft(result.voiceText, voiceEditor.limit, result.voiceSource?.title)
     return json({ result })
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
     console.error('[reels] render failed', newsId, message)
-    const status = err instanceof Error && err.name === 'TtsQuotaError' ? 429 : message.includes('not found') || message.includes('bulunamadı') ? 404 : message.includes('hakkı') || message.includes('geçersiz') || message.includes('hazır değil') ? 400 : 500
+    const status = err instanceof Error && err.name === 'TtsQuotaError' ? 429 : err instanceof Error && err.name === 'VoiceActionError' ? 422 : message.includes('not found') || message.includes('bulunamadı') ? 404 : message.includes('hakkı') || message.includes('geçersiz') || message.includes('hazır değil') ? 400 : 500
     return json({ error: message, ...(status === 429 ? { code: 'tts_free_tier_reached' } : {}) }, status)
   }
 }

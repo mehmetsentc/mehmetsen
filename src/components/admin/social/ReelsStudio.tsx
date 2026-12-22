@@ -23,6 +23,9 @@ import type { ReelsCtl } from '@/components/media-studio/views/reels/types'
 import { cn } from '@/lib/utils'
 import { ManualShareFlow } from './ManualShareFlow'
 import { VOICE_TEXT_MAX } from '@/lib/reels/voiceTextRules'
+import { VOICE_OPTIONS_DEFAULT, type VoiceActionId, type VoiceEditorOptions } from '@/lib/reels/voiceEditor/options'
+import type { VoiceSource } from '@/lib/reels/voiceEditor/quality'
+import { VoiceEditorPanel } from './VoiceEditorPanel'
 import { TikTokPostDialog } from './TikTokPostDialog'
 import { AiBrollBox } from './AiBrollBox'
 import { ReelsVideoPicker, type PickedVideo } from './ReelsVideoPicker'
@@ -100,6 +103,7 @@ export type ReelResult = {
   media: 'image' | 'video' | 'none'
   mediaBasis: string
   voiceText?: string
+  voiceSource?: VoiceSource
   voice?: string
   rate?: number
   style?: string
@@ -505,6 +509,10 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
   const [voiceOverride, setVoiceOverride] = useState('')
   const [script, setScript] = useState('')
   const [scriptSource, setScriptSource] = useState<'ai' | 'rules' | 'studio' | null>(null)
+  // NAHABER VOICE EDITOR: anlatım seçenekleri, kalite denetiminin haber metni ve işlemden önceki metin
+  const [voiceOpts, setVoiceOpts] = useState<VoiceEditorOptions>(VOICE_OPTIONS_DEFAULT)
+  const [voiceRef, setVoiceRef] = useState<{ source: VoiceSource; voice: string | null; opts: string } | null>(null)
+  const [scriptUndo, setScriptUndo] = useState<{ text: string; source: 'ai' | 'rules' | 'studio' | null } | null>(null)
   const [intro, setIntro] = useState('soft')
   const [outro, setOutro] = useState('mini')
   const [music, setMusic] = useState('auto')
@@ -774,6 +782,8 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
     setResult(null)
     setScript('')
     setScriptSource(null)
+    setVoiceRef(null)
+    setScriptUndo(null)
     setError(null)
   }
   const toggleDigest = (n: NewsPick) => {
@@ -834,15 +844,20 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
     // önizlenen metin (AI editörün ya da editörün yazdığı) aynen okunur; sunucu metni yeniden yazdırmaz
     // Orijinal Video + Filigran: yalnız editörün yazdığı giriş yazısı gider (AI'ın okuma metni ekrana basılmaz)
     voiceText: script.trim() && (effectiveTpl !== ORIGINAL_OVERLAY_ID || scriptSource === 'studio') ? script.trim() : null,
+    // metin boşsa üretim sırasında AI bu seçeneklerle yazar
+    voiceOptions: voiceOpts,
   })
 
-  const plan = async () => {
+  const plan = async (action: VoiceActionId = 'yeniden') => {
     if (!picked) return
+    const before = script.trim() ? { text: script, source: scriptSource } : null
     setBusy('plan')
     setError(null)
-    const r = await reelsCall<{ result: ReelResult }>('POST', '/api/admin/social/reels/render', { newsId: picked.newsId, dryRun: true, personaId: personaId || null, intro, outro, music, ...(effectiveTpl === ORIGINAL_OVERLAY_ID ? { template: ORIGINAL_OVERLAY_ID } : {}) })
+    const r = await reelsCall<{ result: ReelResult }>('POST', '/api/admin/social/reels/render', { newsId: picked.newsId, dryRun: true, personaId: personaId || null, intro, outro, music, voiceOptions: voiceOpts, ...(action !== 'yeniden' ? { voiceAction: action, actionText: script } : {}), ...(effectiveTpl === ORIGINAL_OVERLAY_ID ? { template: ORIGINAL_OVERLAY_ID } : {}) })
     setBusy(null)
     if (!r.ok) return setError(r.error)
+    setScriptUndo(before)
+    setVoiceRef(r.data.result.voiceSource ? { source: r.data.result.voiceSource, voice: r.data.result.voice ?? null, opts: JSON.stringify(voiceOpts) } : null)
     setScript(r.data.result.voiceText ?? '')
     setScriptSource(r.data.result.editor ?? 'rules')
     if (!personaId && r.data.result.persona) {
@@ -854,6 +869,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
   const render = async (force: boolean) => {
     if (!picked) return
     if (mode === 'upload' && !ownVideo) return setError('Önce bir video yükleyin veya kütüphaneden seçin.')
+    if (script.trim().length > scriptLimit) return setError(`Seslendirme metni ${script.trim().length} karakter; seçtiğiniz sınır ${scriptLimit}. «Daha kısa» ile kısaltın ya da sınırı yükseltin.`)
     setBusy('render')
     setError(null)
     // REELS-12: background job + polling (a video reel can take several minutes)
@@ -908,6 +924,26 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
   }
 
   const personas = pv?.personas ?? []
+  const introText = effectiveTpl === ORIGINAL_OVERLAY_ID
+  /** Yazarken metin kesilmez; seçilen sınırı aşan metin üretime gönderilmez. */
+  const scriptLimit = introText ? VOICE_TEXT_MAX : voiceOpts.limit
+  const voicePanel = introText || !picked ? null : (
+    <VoiceEditorPanel
+      studio={!!shell}
+      value={voiceOpts}
+      onChange={setVoiceOpts}
+      text={script}
+      busy={busy === 'plan'}
+      onAction={(id) => void plan(id)}
+      onUndo={scriptUndo ? () => (setScript(scriptUndo.text), setScriptSource(scriptUndo.source), setScriptUndo(null)) : null}
+      undoLabel={scriptUndo?.source === 'studio' ? 'Benim metnime dön' : 'Önceki metne dön'}
+      stale={!!voiceRef && voiceRef.opts !== JSON.stringify(voiceOpts)}
+      source={voiceRef?.source ?? null}
+      voice={voiceOverride || voiceRef?.voice || null}
+      rate={rate}
+      spoken={tplVoice}
+    />
+  )
   const activePersona = personas.find((p) => p.id === personaId) ?? null
   const videoUrl = mode === 'digest' ? digest?.url : result?.url
 
@@ -997,7 +1033,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
       sticker, stickerAuto: picked ? reelStickerFor({ recipe: recipe?.sticker, categoryId: picked.category || null, sensitive: avoidIncidentFootage({ title: picked.title }) }) : null, setSticker: (v) => (setSticker(v), setResult(null)),
       extras, setExtras,
       personaId, pickPersona: (id) => ((autoPersona.current = false), setPersonaId(id)), presenterChar, setPresenterChar, videoLang, setVideoLang, voiceOverride, setVoiceOverride, rate, setRate,
-      script, scriptSource, writeScript: (v) => (setScript(v.slice(0, VOICE_TEXT_MAX)), setScriptSource('studio')), plan: () => void plan(),
+      script, scriptSource, writeScript: (v) => (setScript(v), setScriptSource('studio')), plan: () => void plan(), scriptLimit, voicePanel,
       intro, setIntro, outro, setOutro, music, setMusic, musicTrackId, setMusicTrackId, tracks: libTracks, loadTracks, cover, setCover, layout, setLayout,
       setPostTheme: (v) => void setPostTheme(v), setAlwaysUseMedia: (v) => void setAlwaysUseMedia(v), saveDefaults,
       bindVideo: mode !== 'upload' && picked && (picked.boundVideo || picked.sourceVideoKind === 'youtube' || picked.sourceVideoKind === 'embed') ? <BindVideoBox key={picked.newsId} pick={picked} onBound={videoBound} /> : null,
@@ -1479,8 +1515,9 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                   >
                     <textarea
                       value={script}
+                      disabled={busy === 'plan'}
                       onChange={(e) => {
-                        setScript(e.target.value.slice(0, VOICE_TEXT_MAX))
+                        setScript(e.target.value)
                         setScriptSource('studio')
                       }}
                       rows={4}
@@ -1488,8 +1525,9 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                       className="w-full rounded-lg border border-[rgb(var(--color-border))] bg-transparent p-2 text-xs leading-relaxed"
                     />
                     <p className="text-[10px] text-[rgb(var(--color-muted))]">
-                      {script.length}/{VOICE_TEXT_MAX} · {scriptSource === 'ai' ? 'AI editör yazdı' : scriptSource === 'studio' ? 'sizin metniniz' : scriptSource === 'rules' ? 'haberden derlendi (AI metni kullanılamadı), okuyup denetleyin' : '—'} · haberde olmayan rakam kabul edilmez
+                      {script.length}/{scriptLimit} · {scriptSource === 'ai' ? 'AI editör yazdı' : scriptSource === 'studio' ? 'sizin metniniz' : scriptSource === 'rules' ? 'haberden derlendi (AI metni kullanılamadı), okuyup denetleyin' : '—'} · haberde olmayan rakam kabul edilmez
                     </p>
+                    {voicePanel}
                   </Section>
                   </div>
                   {template === 'none' ? (

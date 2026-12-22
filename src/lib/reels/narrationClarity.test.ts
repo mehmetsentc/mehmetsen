@@ -80,20 +80,20 @@ describe('AI metni: denetle, düzelttir, kurtar', () => {
     expect(r.asks[1]).toContain('"5" sayısı haberde yok')
     expect(d).toMatchObject({ source: 'ai', voiceText: GOOD })
   })
-  it('tekrar ve yapışık cümle düzelttirilir; düzelmezse tekrar eden cümle çıkar', async () => {
+  it('tekrar ve yapışık cümle yakalanır; tekrar eden cümle yapay zekâya sorulmadan çıkar', async () => {
     const rep = `${GOOD} Kaçak midyelere el konuldu.`
     expect(scriptFlaws(rep)[0]).toMatch(/^repeat:/)
     expect(scriptFlaws('Araçlara el konuldu Yasa dışı yollarla çıkarılan midyeler bulundu.')[0]).toMatch(/^glued:/)
     const r = reply(rep)
     const d = await directReel(input, persona, r.llm)
-    expect(r.asks).toHaveLength(2) // üslup için tek düzeltme
+    expect(r.asks).toHaveLength(1) // tekrar yerelde çıkar, ek AI çağrısı yapılmaz (22 Ara 2026)
     expect(d.voiceText).toBe(GOOD)
     expect(dropRepeatedSentences(GOOD)).toBe(GOOD)
   })
   it('giriş cümlesi uydurma sayı taşıyorsa metin kullanılmaz ve kullanıcıya açık not döner', async () => {
     const r = reply(GOOD.replace('2 ton', '5 ton'))
     const d = await directReel(input, persona, r.llm)
-    expect(r.asks).toHaveLength(3)
+    expect(r.asks).toHaveLength(2) // en çok bir ek AI çağrısı
     expect(d).toMatchObject({ source: 'rules', note: 'number_not_in_source:5' })
     expect(directorNoteText(d.note!)).toContain('paylaşmadan önce metni okuyun')
   })

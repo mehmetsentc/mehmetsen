@@ -18,7 +18,8 @@ import { manualTargetsForNews } from '@/lib/social/accounts/manualTargets'
 import { publishOneSocial } from '@/lib/social/publishOneSocial'
 import { isReelJobId, readReelJob, reelJobId, startReelJob, voiceTextTag } from '@/lib/reels/reelJobs'
 import { runReelJobHandler } from '@/lib/reels/reelJobHandlers'
-import { tidyVoiceText, voiceTextKind, voiceTextProblem } from '@/lib/reels/voiceTextRules'
+import { tidyVoiceText, voiceTextCeiling, voiceTextKind, voiceTextProblem } from '@/lib/reels/voiceTextRules'
+import { parseVoiceAction, parseVoiceOptions } from '@/lib/reels/voiceEditor/options'
 import { recordTemplateUse } from '@/lib/reels/templatePrefsStore'
 import { after } from 'next/server'
 
@@ -84,10 +85,10 @@ export async function POST(request: Request) {
   // MÜZİK (18 Ara 2026): editörün «Müzikli / Müziksiz» seçimi paylaşırken de geçerli (hazırlanan video yeniden kullanılır)
   const shareMusic = body.music === 'off' ? 'off' : body.music === 'on' ? 'on' : null
   // SESLENDİRME METNİ ADIMI: video üretilmeden önce okunacak metni hazırlar (video / ses üretilmez)
-  if (body.draftText === true) return draftText(newsId, auth.actor.uid, style)
+  if (body.draftText === true) return draftText(newsId, auth.actor.uid, style, body)
   const kind = voiceTextKind(style)
   const voiceText = kind !== 'none' && typeof body.voiceText === 'string' && body.voiceText.trim() ? tidyVoiceText(body.voiceText, kind) : null
-  const badText = voiceText ? voiceTextProblem(voiceText, kind) : null
+  const badText = voiceText ? voiceTextProblem(voiceText, kind, voiceTextCeiling(kind)) : null
   if (badText) return json({ error: badText, code: 'voice_text' }, 400)
   if (body.prepare === true) {
     if (!r.options.some((o) => o.selectable && VIDEO_PLATFORMS.has(o.platform))) return json({ error: 'Bu haber için kullanılabilir hesap yok', code: 'not_found' }, 404)
@@ -181,16 +182,22 @@ export async function POST(request: Request) {
  * Okunacak / ekrana yazılacak metin. Seste yapılan sözcük değişiklikleri (nötr dil, parti tam adı, yaş) burada
  * uygulanır: editör tam olarak okunacak sözcükleri görür ve onayladıktan sonra metne dokunulmaz.
  */
-async function draftText(newsId: string, uid: string, style: string | null) {
+async function draftText(newsId: string, uid: string, style: string | null, body: Record<string, unknown>) {
   if (voiceTextKind(style) === 'none') return json({ text: '', kind: 'none', source: 'rules' })
+  // NAHABER VOICE EDITOR: seçenekler ve metin işlemi (daha kısa, daha doğal…)
+  const voiceEditor = parseVoiceOptions(body.voiceOptions)
+  const actionId = parseVoiceAction(body.voiceAction)
+  const actionText = typeof body.actionText === 'string' ? tidyVoiceText(body.actionText, 'spoken').slice(0, 4000) : ''
+  if (actionId && actionText.length < 25) return json({ error: 'Düzenlenecek metin çok kısa' }, 400)
   try {
     const [{ buildReelForNews }, { approvalDraft }] = await Promise.all([import('@/lib/reels/reelService'), import('@/lib/reels/approvalDraft')])
-    const b = await buildReelForNews(newsId, { by: uid, dryRun: true, ...(style ? { template: style } : {}) })
+    const b = await buildReelForNews(newsId, { by: uid, dryRun: true, voiceEditor, ...(actionId ? { voiceAction: { id: actionId, text: actionText } } : {}), ...(style ? { template: style } : {}) })
     const kind = voiceTextKind(b.template ?? style)
     const text = b.voiceText ?? ''
-    return json({ text: kind === 'intro' ? text : approvalDraft(text), kind, source: b.editor ?? 'rules' })
+    return json({ text: kind === 'intro' ? text : approvalDraft(text, voiceEditor.limit, b.voiceSource?.title), kind, source: b.editor ?? 'rules', ref: b.voiceSource ?? null, voice: b.voice ?? null, prompt: b.voicePrompt ?? null })
   } catch (err) {
     console.error('[reels] metin hazırlanamadı', newsId, err instanceof Error ? err.message : err)
+    if (err instanceof Error && err.name === 'VoiceActionError') return json({ error: err.message, code: 'voice_action' }, 422)
     return json({ error: 'Metin hazırlanamadı. Yeniden deneyin.' }, 500)
   }
 }

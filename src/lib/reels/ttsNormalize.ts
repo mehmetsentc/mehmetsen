@@ -389,7 +389,21 @@ export function expandFirstParty(text: string, every = false): string {
  * bunlar uygulanmış hâliyle gösterilir; editörün onayladığı metne sonradan uygulanmaz (`exact`).
  */
 export function spokenWording(text: string, partyFullEvery = false): string {
-  return expandFirstParty(spokenAges(dropParenAcronyms(neutralizeSocialText(text))), partyFullEvery)
+  return expandFirstParty(spokenAges(dropParenAcronyms(nightHours(neutralizeSocialText(text)))), partyFullEvery)
+}
+
+/**
+ * GECE SAATİ (22 Ara 2026): «saat 03.00'te» → «gece saat 03.00'te» (seste «gece saat üçte»). 01.00-04.59 arası;
+ * cümlede günün bölümü zaten söyleniyorsa ya da saat aralığıysa dokunulmaz. Yalnız «03.00» yazılıysa o da saattir.
+ */
+export function nightHours(text: string): string {
+  const T = '0?[1-4][.:][0-5]\\d'
+  if (new RegExp(`^\\s*${T}\\s*$`).test(text)) return `gece saat ${text.trim()}`
+  return text.replace(/[^.!?]*(?:[.!?](?=\d)[^.!?]*)*(?:[.!?]+|$)/gu, (sent) =>
+    /gece|sabah|şafak|imsak|sahur|öğle|akşam/iu.test(sent) || new RegExp(`${T}\\s*(?:[-–]|ile)\\s*\\d`, 'iu').test(sent)
+      ? sent
+      : sent.replace(new RegExp(`(?<!\\p{L})([Ss])aat (?=${T}(?!\\d))`, 'u'), (_m, s: string) => (s === 'S' ? 'Gece saat ' : 'gece saat ')),
+  )
 }
 
 export function toSpokenTurkish(input: string, lexicon?: SpokenLexicon | null, opts: SpokenOptions = {}): string {

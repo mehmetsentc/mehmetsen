@@ -7,7 +7,8 @@ import 'server-only'
  */
 import { newsProsodySsml, supportsSsmlProsody, type ProsodyMood } from './newsProsody'
 import { adjustGeminiUsd, estimateGeminiUsd, refundTtsChars, reserveGeminiUsd, reserveTtsChars } from './ttsQuota'
-import { wavSeconds } from './audio'
+import { readWav, wavSeconds, writeWav } from './audio'
+import { sentencesOf } from './director'
 import { spokenTurkish } from './foreignLexicon'
 import { pronunciationPrompt, toPronunciationSsml } from './pronunciation'
 import { parseApiVoice } from './apiVoiceRules'
@@ -146,4 +147,62 @@ export async function synthesizeReelVoiceEx(
     }
   }
   return { wav: await synthesizeReelVoice(text, signal, choice), engine: 'google' }
+}
+
+/** Bir seferde sese giden en uzun metin: Gemini 1500, Google 5000 bayt kabul eder; okunuşta sayı ve kısaltma uzar. */
+export const VOICE_CHUNK_MAX = 900
+
+/** Metni cümle sınırlarından, sınırı aşmayan parçalara böler. Sözcük eklenmez, atılmaz. */
+export function voiceChunks(text: string, max = VOICE_CHUNK_MAX): string[] {
+  const t = text.replace(/\s+/g, ' ').trim()
+  if (t.length <= max) return [t]
+  const out: string[] = []
+  for (const s of sentencesOf(t)) {
+    const last = out[out.length - 1]
+    if (last && last.length + s.length + 1 <= max) out[out.length - 1] = `${last} ${s}`
+    else out.push(s)
+  }
+  return out
+}
+
+/**
+ * UZUN METİN (22 Ara 2026, 1500 / 3000 karakter sınırı): metin parça parça okunur ve tek seste birleştirilir;
+ * önceden sınırı aşan bölüm sessizce kesiliyordu. 900 karaktere kadar davranış değişmez. Bir parçada seçilen
+ * ses okuyamayıp yedek sese geçilirse bütün metin yedek sesle okunur: videonun ortasında ses değişmez.
+ */
+export async function synthesizeLongReelVoice(text: string, timeoutMs: number, choice: Parameters<typeof synthesizeReelVoiceEx>[2]): ReturnType<typeof synthesizeReelVoiceEx> {
+  const parts = voiceChunks(text)
+  if (parts.length < 2) return synthesizeReelVoiceEx(text, AbortSignal.timeout(timeoutMs), choice)
+  const wavs: Buffer[] = []
+  let head: Awaited<ReturnType<typeof synthesizeReelVoiceEx>> | null = null
+  for (const part of parts) {
+    const r = await synthesizeReelVoiceEx(part, AbortSignal.timeout(timeoutMs), choice)
+    if (head && r.engine !== head.engine) {
+      wavs.length = 0
+      // iki sonuçtan Google'ın okuduğu, yedek sesin adını taşır (Gemini yedeğinde ad yoktur: seçilen Google sesi)
+      const spare = r.engine === 'google' ? r : head
+      const voice = spare.voice ?? choice.voice
+      for (const x of parts) wavs.push(await synthesizeReelVoice(x, AbortSignal.timeout(timeoutMs), { ...choice, voice }))
+      head = { ...spare, engine: 'google' }
+      break
+    }
+    head ??= r
+    wavs.push(r.wav)
+  }
+  return { ...head!, wav: joinWavs(wavs) }
+}
+
+/** Parçaları aralarına cümle arası kadar (0,25 sn) sessizlik koyarak birleştirir. */
+function joinWavs(wavs: Buffer[]): Buffer {
+  const pcm = wavs.map(readWav)
+  const sampleRate = pcm[0]!.sampleRate
+  if (pcm.some((p) => p.sampleRate !== sampleRate)) throw new Error('reels: ses parçalarının örnekleme hızı farklı')
+  const gap = Math.round(sampleRate * 0.25)
+  const data = new Float32Array(pcm.reduce((n, p) => n + p.data.length, 0) + gap * (pcm.length - 1))
+  let at = 0
+  for (const p of pcm) {
+    data.set(p.data, at)
+    at += p.data.length + gap
+  }
+  return writeWav({ sampleRate, data })
 }

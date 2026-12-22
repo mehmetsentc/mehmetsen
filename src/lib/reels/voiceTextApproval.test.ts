@@ -15,7 +15,7 @@ import { planReel, type ReelSource } from './reelService'
 import { approvalDraft } from './approvalDraft'
 import { toSpokenTurkish } from './ttsNormalize'
 import { synthesizeReelVoiceEx } from './voice'
-import { tidyVoiceText, voiceTextKind, voiceTextProblem, VOICE_TEXT_MAX } from './voiceTextRules'
+import { tidyVoiceText, voiceTextKind, voiceTextProblem, VOICE_TEXT_MAX, voiceTextCeiling } from './voiceTextRules'
 
 const src = { headline: 'Serik’te arama sürüyor', summary: 'Dereye düşen kişi aranıyor.', body: 'Ekipler sekizinci günde aramayı sürdürüyor.', category: 'Gündem', categoryId: 'gundem', breaking: false, mediaAllowed: false, mediaBasis: '' } as unknown as ReelSource
 // nötr dil, parti tam adı, yaş ve parantezli kısaltma kurallarının hepsine takılan metin; yinelenen cümle de var
@@ -38,7 +38,7 @@ describe('onaylanan metin', () => {
   })
   it('kullanılamayan metin yapay zekâ metniyle değiştirilmez, iş nedeniyle durur', async () => {
     await expect(planReel(src, { voiceText: 'Bak: https://ornek.com adresinde ayrıntılar var.' })).rejects.toThrow('Seslendirme metni geçersiz. Metinde bağlantı')
-    await expect(planReel(src, { voiceText: 'a'.repeat(VOICE_TEXT_MAX + 1) })).rejects.toThrow('çok uzun')
+    await expect(planReel(src, { voiceText: 'a'.repeat(voiceTextCeiling('spoken') + 1) })).rejects.toThrow('çok uzun')
   })
   it('seste sözcük değişmez, yalnız okunuş çevrilir', async () => {
     const said = toSpokenTurkish(APPROVED, null, { exact: true })

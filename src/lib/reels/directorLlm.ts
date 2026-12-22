@@ -67,8 +67,9 @@ function geminiEditor(): EditorLlm {
       messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
       temperature: 0.4,
       // REELS-13: a 40–60 s anchor script (≈ 800 characters) needs room.
-      maxTokens: 1500,
-      timeoutMs: 25_000,
+      // 3000 karakterlik sınırda metin + olgu listesi yaklaşık 2.500 jeton
+      maxTokens: 4000,
+      timeoutMs: 40_000,
       jsonMode: true,
       skipTelemetry: true,
     })

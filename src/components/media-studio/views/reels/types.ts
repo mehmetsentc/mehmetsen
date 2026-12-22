@@ -89,6 +89,9 @@ export interface ReelsCtl {
   script: string
   scriptSource: 'ai' | 'rules' | 'studio' | null
   writeScript: (v: string) => void
+  scriptLimit: number
+  /** NaHaber Voice Editor: anlatım seçenekleri, metin işlemleri, kalite denetimi */
+  voicePanel: ReactNode
   plan: () => void
   intro: string
   setIntro: (v: string) => void

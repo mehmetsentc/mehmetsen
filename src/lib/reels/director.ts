@@ -4,7 +4,7 @@
  * the persona's style and may refine the style. Every LLM script is checked: every
  * number must exist in the source, length is bounded — otherwise the rule script is used.
  */
-import { DEATH_LANGUAGE_RULE } from '@/lib/social/sensitiveNews'
+import { DEATH_LANGUAGE_RULE, classifySensitivity } from '@/lib/social/sensitiveNews'
 import { SPOKEN_SCRIPT_RULES, pruneSpokenScript, tidyScriptPunctuation } from './spokenScriptRules'
 import { guardRoles } from '@/lib/ai/editorial/roleGuard'
 import { formatTrDate } from '@/lib/ai/editorial/followUp'
@@ -12,6 +12,9 @@ import type { ReelStyle } from './reelOptions'
 import type { ReelPersona } from './personas'
 import { NEWS_FOCUS_RULE, TONE_STRUCTURE } from './voiceTones'
 import { buildVoiceText, VOICE_MAX_CHARS } from './timeline'
+import { cleanForVoice, measuredPunctuation, softenVoiceLanguage } from './voiceEditor/language'
+import { VOICE_ACTIONS, VOICE_LIMIT_DEFAULT, VOICE_OPTIONS_DEFAULT, detectVoiceCategory, type VoiceActionId, type VoiceCategoryId, type VoiceEditorOptions } from './voiceEditor/options'
+import { voiceEditorBase, voiceEditorBrief } from './voiceEditor/prompt'
 
 export type DirectorInput = {
   title: string
@@ -30,6 +33,12 @@ export type DirectorInput = {
   history?: string
   /** Haberin ili (ve varsa ilçesi): metinde yer geçmese de giriş «Aksaray'da …» diye kurulabilsin. */
   place?: string | null
+  /** NAHABER VOICE EDITOR: kategori üslubu, sunum tarzı, karakter sınırı ve seçenekler (yoksa varsayılan). */
+  voice?: VoiceEditorOptions
+  /** «Otomatik algıla» dışındaki ya da önceden bulunan üslup kategorisi */
+  voiceCategory?: VoiceCategoryId
+  /** Metin işlemi (daha kısa, daha doğal…): editörün ekrandaki metni üzerinde çalışır. */
+  action?: { id: Exclude<VoiceActionId, 'yeniden'>; text: string } | null
 }
 
 /**
@@ -40,7 +49,7 @@ export type DirectorInput = {
 export const NEWS_SCRIPT_MIN = 300
 export const NEWS_SCRIPT_TARGET_MIN = 640
 export const NEWS_SCRIPT_TARGET_MAX = 820
-export const NEWS_SCRIPT_MAX = 860
+export const NEWS_SCRIPT_MAX = VOICE_LIMIT_DEFAULT
 /** Body text sent to the editor (characters). */
 export const NEWS_BODY_MAX = 3500
 
@@ -298,15 +307,18 @@ export function dropRepeatedSentences(script: string): string {
 }
 
 /** Haberin taşıdığı bilgiye göre hedef uzunluk: kısa haberde süre doldurmak için tekrar yazılmasın. */
-export function scriptTarget(i: Pick<DirectorInput, 'summary' | 'body'>): { lo: number; hi: number; min: number; sentences: string } {
+export function scriptTarget(i: Pick<DirectorInput, 'summary' | 'body'>, limit = NEWS_SCRIPT_MAX): { lo: number; hi: number; min: number; sentences: string } {
   const body = (i.body ?? '').trim().length
   const len = body + (body < 300 ? i.summary.trim().length : 0)
   // 22 Ara 2026: kullanıcının kendi yazdığı seslendirmeler 650-815 karakter (41-53 sn). Kısa kaynakta
-  // uydurmadan yazılabilecek kadar; kaynak yeterliyse her zaman bu aralık.
-  const hi = Math.min(NEWS_SCRIPT_TARGET_MAX, Math.max(320, Math.round(len * 1.1)))
-  const lo = Math.min(NEWS_SCRIPT_TARGET_MIN, Math.max(200, Math.round(len * 0.75)))
-  const min = Math.min(NEWS_SCRIPT_MIN, Math.round(len * 0.5))
-  return { lo, hi, min, sentences: hi >= 700 ? '7-10' : hi >= 450 ? '5-7' : '3-5' }
+  // uydurmadan yazılabilecek kadar; kaynak yeterliyse her zaman bu aralık. Seçilen sınır 860 değilse
+  // aralık aynı oranla (sınırın %74-95'i) taşınır.
+  const top = limit === NEWS_SCRIPT_MAX ? NEWS_SCRIPT_TARGET_MAX : Math.round(limit * 0.95)
+  const bottom = limit === NEWS_SCRIPT_MAX ? NEWS_SCRIPT_TARGET_MIN : Math.round(limit * 0.74)
+  const hi = Math.min(top, Math.max(320, Math.round(len * 1.1)))
+  const lo = Math.min(bottom, hi - 20, Math.max(200, Math.round(len * 0.75)))
+  const min = Math.min(NEWS_SCRIPT_MIN, Math.round(limit * 0.35), Math.round(len * 0.5))
+  return { lo: Math.max(120, lo), hi, min, sentences: hi > 860 ? `${Math.round(hi / 110)}-${Math.round(hi / 80)}` : hi >= 700 ? '7-10' : hi >= 450 ? '5-7' : '3-5' }
 }
 
 /**
@@ -431,10 +443,12 @@ export const EAR_CORE_RULES =
   'YAZIM SIRASI: haber metninin cümlelerini sırayla kısaltma. Önce "facts" alanına olguları çıkar, sonra seslendirmeyi YALNIZ bu olgulardan, haber metnine bakmadan, kulak için baştan kur. '
 
 export function directorPrompt(i: DirectorInput, persona: ReelPersona, oneSentence: boolean): { system: string; user: string } {
-  const target = scriptTarget(i)
+  const voice = i.voice ?? VOICE_OPTIONS_DEFAULT
+  const target = actionTarget(i, scriptTarget(i, voice.limit))
   return {
     system:
-      'Sen NaHaber\'in Reels editörüsün. Haber videosu için kısa bir Türkçe seslendirme metni yazarsın. ' +
+      // NAHABER VOICE EDITOR: bütün editörlerin ve sağlayıcıların ortak temel promptu
+      voiceEditorBase(oneSentence ? 120 : voice.limit) + '\n\n' +
       (oneSentence ? '' : EAR_CORE_RULES) +
       'Kurallar: yalnızca verilen haberdeki bilgileri kullan, yeni bilgi/yorum/tahmin ekleme; iddiaları sahibine atfet; ' +
       'rakamları kaynakta yazıldığı gibi rakamla yaz (sesli okunuşa sistem çevirir); skorları "4-0" gibi yaz; emoji, etiket, link yok; ' +
@@ -444,7 +458,7 @@ export function directorPrompt(i: DirectorInput, persona: ReelPersona, oneSenten
       (oneSentence
         ? 'tek cümle, en fazla 120 karakter. '
         : NAHABER_VOICE_STYLE + ' ' +
-          `UZUNLUK: ${target.lo}-${target.hi} karakter, ${target.sentences} cümle (${target.hi >= 700 ? '40-55 saniye' : 'kısa haber'}). Haberdeki bütün önemli bilgiler girer; süre doldurmak için aynı bilgiyi yineleme, kaynakta olmayan bilgi ekleme. ` +
+          `UZUNLUK: ${target.lo}-${target.hi} karakter, ${target.sentences} cümle (${target.hi >= 400 ? `yaklaşık ${Math.round(target.lo / 14)}-${Math.round(target.hi / 14)} saniye` : 'kısa haber'}). Haberdeki bütün önemli bilgiler girer; süre doldurmak için aynı bilgiyi yineleme, kaynakta olmayan bilgi ekleme. ` +
           NEWS_FOCUS_RULE + ' ' +
           (i.history?.trim() ? 'BU HABER KESİN OLARAK BİR TAKİP HABERİDİR (kullanıcı mesajında OLAYIN GEÇMİŞİ var): orada yazan bilgiyi yeniden anlatma; eski haberin sayısını bugünkü sayı gibi verme. ' : '') +
           'KATEGORİYE GÖRE YAPI VE SUNUM (bu kategorinin anlatımı budur, başka kategorinin kalıbını kullanma): ' + (i.structure?.trim() || TONE_STRUCTURE.genel) + ' ' +
@@ -456,14 +470,31 @@ export function directorPrompt(i: DirectorInput, persona: ReelPersona, oneSenten
       'SUNUM: kategoriye yakışan deneyimli bir sunucu gibi; ilk cümle dinleyeni yakalayan bir giriş (soruyla başlama), sonra hikâyeyi sürükleyen akıcı ve ritmik cümleler; son cümle son durumu çerçeveleyen net bir kapanış ya da (yalnız hafif haberde) izleyiciye tek soru. ' +
       `Sunucu: ${persona.name} (${persona.title}). Yazım tarzı: ${persona.writingStyle}\n` +
       SPOKEN_SCRIPT_RULES +
+      (oneSentence ? '' : `\n\n${voiceEditorBrief(voice, voiceCategoryOf(i))}`) +
       (oneSentence
         ? '\nYanıtı yalnızca JSON ver: {"style":"haber|spor|magazin|analiz","script":"..."}'
         : '\nYanıtı yalnızca JSON ver: {"style":"haber|spor|magazin|analiz","facts":{"son_gelisme":"başlıktaki sonuç, tek cümle","kisiler":"her kişi: kullanılacak ad, varsa diğer adı, rolü, yaşı","sira":["olaylar oluş sırasıyla, her biri birkaç sözcük"]},"script":"..."}'),
     user:
       `Bugün: ${formatTrDate(Date.now(), true)}\nKategori: ${i.categoryLabel}${i.place?.trim() ? `\nHaberin yeri: ${i.place.trim()} (metinde yer yoksa girişte bunu kullan)` : ''}\nBaşlık: ${i.title}\nÖzet: ${i.summary.slice(0, 900)}` +
       (!oneSentence && i.body?.trim() ? `\nHaber metni: ${i.body.replace(/\s+/g, ' ').trim().slice(0, NEWS_BODY_MAX)}` : '') +
-      (i.history?.trim() ? `\n\n${i.history.trim().slice(0, 1500)}` : ''),
+      (i.history?.trim() ? `\n\n${i.history.trim().slice(0, 1500)}` : '') +
+      (i.action
+        ? `\n\nMEVCUT SESLENDİRME METNİ: ${i.action.text}\n\nİŞLEM: ${VOICE_ACTIONS[i.action.id].ask} Mevcut metindeki doğru bilgileri koru, yeni bilgi ekleme; metnin tamamını aynı JSON biçiminde ver.`
+        : ''),
   }
+}
+
+const voiceCategoryOf = (i: DirectorInput): VoiceCategoryId => {
+  if (i.voiceCategory) return i.voiceCategory
+  const chosen = i.voice?.category
+  return chosen && chosen !== 'auto' ? chosen : detectVoiceCategory(i)
+}
+
+/** «Daha kısa» mevcut metnin en çok dörtte üçü kadar olur; öbür işlemlerde hedef değişmez. */
+function actionTarget<T extends { lo: number; hi: number; min: number }>(i: DirectorInput, t: T): T {
+  if (i.action?.id !== 'kisa') return t
+  const hi = Math.max(150, Math.min(t.hi, Math.round(i.action.text.length * 0.75)))
+  return { ...t, hi, lo: Math.round(hi * 0.7), min: Math.min(t.min, Math.round(hi * 0.4)) }
 }
 
 /**
@@ -483,19 +514,33 @@ export async function directReel(
   opts: { oneSentence?: boolean } = {},
 ): Promise<DirectorResult> {
   const ruleStyle = i.breaking ? 'haber' : styleByRules(i)
-  const fallbackText = opts.oneSentence ? buildVoiceText(i.title, '', 120) : ensureNewsLead(pruneSpokenScript(buildNewsScript(i.title, i.summary, i.body ?? '')), i).script
+  const voice = i.voice ?? VOICE_OPTIONS_DEFAULT
+  const limit = voice.limit
+  const grave = classifySensitivity({ title: i.title, summary: i.summary }).level >= 2 || voiceCategoryOf(i) === 'vefat'
+  // YAYIN DİLİ + SES TEMİZLİĞİ: yalnız AI'ın / kuralın yazdığı metne (kullanıcının metni bu işlevden hiç geçmez)
+  const polish = (t: string): string => {
+    let x = voice.socialSafe ? softenVoiceLanguage(t) : t
+    if (voice.ttsReady) x = measuredPunctuation(cleanForVoice(x), grave)
+    return x
+  }
+  const fallbackText = opts.oneSentence
+    ? polish(buildVoiceText(i.title, '', 120))
+    : shortenToLimit(polish(ensureNewsLead(pruneSpokenScript(buildNewsScript(i.title, i.summary, i.body ?? '', scriptTarget(i, limit).hi)), i, limit).script), limit, i.title)
   if (!llm) return { style: ruleStyle, voiceText: fallbackText, source: 'rules' }
   const one = !!opts.oneSentence
   const p = directorPrompt(i, persona, one)
-  const source = `${i.title} ${i.summary} ${i.body ?? ''}`
+  const source = `${i.title} ${i.summary} ${i.body ?? ''}${i.action ? ` ${i.action.text}` : ''}`
   const history = one ? '' : (i.history ?? '')
-  const max = one ? 140 : NEWS_SCRIPT_MAX
-  const target = scriptTarget(i)
+  const max = one ? 140 : limit
+  const target = actionTarget(i, scriptTarget(i, limit))
   type Draft = { style: ReelStyle; script: string; problem: string | null; flaws: string[] }
   const problemOf = (script: string): string | null =>
     scriptProblem(script, source, max, history) ??
     // A story with real body text must get a real news piece, not a one-liner.
     (!one && (i.body ?? '').length >= 300 && script.length < target.min ? 'too_short_for_story' : null)
+  // «Alternatif giriş» yalnız ilk cümleyi değiştirir; kalan cümleler editörün metnindeki gibi kalır
+  const keepRest = (script: string): string =>
+    i.action?.id === 'giris' && script ? [sentencesOf(script)[0], ...sentencesOf(i.action.text).slice(1)].filter(Boolean).join(' ') : script
   const read = (raw: string): Draft => {
     let j: { style?: string; script?: string }
     try {
@@ -504,9 +549,10 @@ export async function directReel(
       return { style: ruleStyle, script: '', problem: 'bad_json', flaws: [] }
     }
     const raw0 = typeof j?.script === 'string' ? pruneSpokenScript(tidyScriptPunctuation(j.script.replace(/\s+/g, ' ').trim())) : ''
-    // A slightly long script is cut at the last whole sentence instead of being thrown away.
+    // SINIR: uzun metin sondan kesilmez; önemi en düşük ara cümleler çıkar, giriş ve son durum kalır.
     // AI-ROLE-1: kaynakta olmayan / eski unvan seslendirmeye girmez
-    const script = guardRoles(one ? raw0 : trimToSentences(raw0, NEWS_SCRIPT_MAX), source).text
+    const roles = guardRoles(polish(raw0), source).text
+    const script = one ? roles : shortenToLimit(keepRest(roles), max, i.title)
     const lead = one ? null : leadProblem(script, i.title)
     return {
       style: (['haber', 'spor', 'magazin', 'analiz'] as const).find((s) => s === j.style) ?? ruleStyle,
@@ -516,7 +562,7 @@ export async function directReel(
     }
   }
   // GİRİŞ SERT KURAL: düzeltme turlarından sonra da giriş yoksa kuralla konur
-  const withLead = (script: string) => (one ? script : ensureNewsLead(script, i).script)
+  const withLead = (script: string) => (one ? script : shortenToLimit(ensureNewsLead(script, i, limit).script, limit, i.title))
   const done = (d: Draft, script: string, note?: string): DirectorResult => ({ style: i.breaking ? 'haber' : d.style, voiceText: spokenForm(withLead(script)), source: 'ai', ...(note ? { note } : {}) })
   let best: Draft
   try {
@@ -524,18 +570,27 @@ export async function directReel(
   } catch (err) {
     return { style: ruleStyle, voiceText: fallbackText, source: 'rules', note: err instanceof Error ? err.message.slice(0, 80) : 'llm_error' }
   }
-  // DENETLE → DÜZELTTİR (18 Ara 2026): sorunlu metin hemen yedeğe düşmez; AI neyin yanlış olduğunu
-  // görüp yeniden yazar. Üslup sorununda bir, kullanılamaz metinde en çok iki düzeltme istenir.
-  for (let round = 0; round < 2; round++) {
+  // DENETLE → DÜZELTTİR (22 Ara 2026: en çok BİR ek AI çağrısı). Yerelde düzelen kusur için (yinelenen
+  // cümle, uydurma sayılı ara cümle, sınır aşımı) AI'a gidilmez; yalnız metin kullanılamıyorsa, giriş
+  // haberi sunmuyorsa ya da iki ve daha çok anlatım kusuru varsa bir düzeltme istenir.
+  const salvage = (d: Draft): { script: string; bad: string } | null => {
+    const bad = d.problem ? /^(?:number_not_in_source|old_number_as_new):(\d+)$/.exec(d.problem)?.[1] : undefined
+    if (one || !bad) return null
+    const ss = sentencesOf(d.script)
+    const rest = ss.filter((s) => !scriptProblem(s, source, Infinity, history)?.includes(':'))
+    return rest[0] === ss[0] && rest.length >= 3 && !problemOf(rest.join(' ')) ? { script: rest.join(' '), bad } : null
+  }
+  const askable = best.flaws.filter((f) => !f.startsWith('repeat:'))
+  const leadFlaw = askable.some((f) => /^(?:lead_|noplace|barelead|placelead|glued)/.test(f))
+  if ((best.problem && !salvage(best)) || (!best.problem && (leadFlaw || askable.length >= 2))) {
     const issues = [...(best.problem ? [best.problem] : []), ...best.flaws]
-    if (!issues.length || (round > 0 && !best.problem)) break
     try {
       const ask = `${p.user}\n\n${best.script ? `ÖNCEKİ METNİN: ${best.script}\n\n` : ''}DÜZELT:\n${issues.slice(0, 5).map((c) => `- ${fixFor(c, target)}`).join('\n')}\nMetnin tamamını yeniden yaz; aynı JSON biçiminde yanıt ver.`
       const next = read(await llm(p.system, ask))
       const rank = (d: Draft) => (d.problem ? 100 : 0) + d.flaws.length
       if (next.script && rank(next) <= rank(best)) best = next
     } catch {
-      break // ilk metin kalır
+      // ilk metin kalır
     }
   }
   if (!best.problem) {
@@ -543,12 +598,8 @@ export async function directReel(
     return done(best, problemOf(clean) ? best.script : clean)
   }
   // Son çare yedek değil, kurtarma: uydurma sayı giriş dışındaki bir cümledeyse yalnız o cümle çıkar.
-  const bad = /^(?:number_not_in_source|old_number_as_new):(\d+)$/.exec(best.problem)?.[1]
-  if (!one && bad) {
-    const ss = sentencesOf(best.script)
-    const rest = ss.filter((s) => !scriptProblem(s, source, Infinity, history)?.includes(':'))
-    if (rest[0] === ss[0] && rest.length >= 3 && !problemOf(rest.join(' '))) return done(best, dropRepeatedSentences(rest.join(' ')), `number_dropped:${bad}`)
-  }
+  const saved = salvage(best)
+  if (saved) return done(best, dropRepeatedSentences(saved.script), `number_dropped:${saved.bad}`)
   return { style: ruleStyle, voiceText: fallbackText, source: 'rules', note: best.problem }
 }
 
@@ -584,6 +635,48 @@ export function trimToSentences(text: string, max: number): string {
     out = next
   }
   return out || t.slice(0, max)
+}
+
+const KEY_FACT = /hayatını kaybe|yaralan|gözaltı|tutukla|serbest bırak|soruşturma|hastane|kaldırıl|açıkla|karar|ceza|kazan|yendi|toplam|uyar/u
+const FILLER = /(?:açıklama|bilgi|ayrıntı)\p{L}* (?:yapılmadı|paylaşılmadı|verilmedi)|merak konusu|gözler .*çevrildi|büyük (?:ilgi|yankı)/u
+/** Önceki cümleye yaslanan başlangıç: önündeki cümle çıkarsa anlam boşta kalır. */
+const LEANS = /^(?:Bu|Bunun|Buna|Bunu|Bunlar|Burada|Ancak|Fakat|Üstelik|Böylece|Onun|Ona|O)(?!\p{L})/u
+/**
+ * KARAKTER SINIRI (22 Ara 2026): uzun metin sondan kesilmez. Giriş (ilk cümle) ve son durum (son cümle)
+ * kalır; aradan önemi en düşük cümle bütün olarak çıkar, sınıra sığana kadar yinelenir. Yapay zekâ çağrısı yok.
+ */
+export function shortenToLimit(text: string, max: number, title = ''): string {
+  const t = text.replace(/\s+/g, ' ').trim()
+  if (t.length <= max) return t
+  const ss = sentencesOf(t)
+  const topic = contentStems(title)
+  while (ss.length > 2 && ss.join(' ').length > max) {
+    const over = ss.join(' ').length - max
+    let pick = 1
+    let low = Infinity
+    for (let k = 1; k < ss.length - 1; k++) {
+      const x = ss[k]!
+      const lx = x.toLocaleLowerCase('tr-TR')
+      const others = contentStems(ss.filter((_, n) => n !== k).join(' '))
+      let score = (1 - repeatedShare(x, others)) * 3
+      if (/\d/.test(x)) score += 2
+      if (/\s\p{Lu}\p{Ll}+/u.test(x)) score += 1
+      if (KEY_FACT.test(lx)) score += 2
+      if ([...contentStems(x)].filter((w) => topic.has(w)).length >= 2) score += 1
+      if (FILLER.test(lx)) score -= 3
+      if (LEANS.test(ss[k + 1]!)) score += 1.5
+      if (x.length < over) score += 0.5
+      if (score < low) (low = score), (pick = k)
+    }
+    ss.splice(pick, 1)
+  }
+  let out = ss.join(' ')
+  if (out.length > max) out = ss[0]!
+  if (out.length <= max) return out
+  // tek cümle bile sığmıyor: sığan son tam yan cümlede kapanır
+  const cut = out.slice(0, max - 1)
+  const comma = cut.lastIndexOf(', ')
+  return `${cut.slice(0, comma > max * 0.4 ? comma : cut.lastIndexOf(' ')).replace(/[\s,]+$/u, '')}.`
 }
 
 /** Bir cümlenin içerik kökleri (Türkçe eklerden bağımsız: kelimenin ilk 5 harfi, kısa bağlaçlar hariç). */

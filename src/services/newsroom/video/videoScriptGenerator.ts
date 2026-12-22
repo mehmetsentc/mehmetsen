@@ -11,13 +11,17 @@ import { SPOKEN_SCRIPT_RULES, pruneSpokenScript, tidyScriptPunctuation } from '@
 import { spokenSourceText } from '@/lib/reels/newsBodyPlain'
 import { structureForNews, toneForNews } from '@/lib/reels/voiceTones'
 import { classifySensitivity } from '@/lib/social/sensitiveNews'
+import { VOICE_OPTIONS_DEFAULT, detectVoiceCategory } from '@/lib/reels/voiceEditor/options'
+import { voiceEditorBase, voiceEditorBrief } from '@/lib/reels/voiceEditor/prompt'
 
 /** Reels ile aynı kurallar: kategoriye göre anlatım, sunucu dili, kulak için yazım. */
-export function newsVoiceRules(input: VideoScriptInput): string {
+export function newsVoiceRules(input: VideoScriptInput, limit = VOICE_OPTIONS_DEFAULT.limit): string {
   const categoryId = input.categoryId ?? ''
   const summary = input.spot || input.summary || ''
   const tone = toneForNews({ categoryId, title: input.title, summary, sensitivity: classifySensitivity({ title: input.title, summary }) })
   return [
+    voiceEditorBase(limit),
+    voiceEditorBrief(VOICE_OPTIONS_DEFAULT, detectVoiceCategory({ categoryId, title: input.title, summary, tone })),
     structureForNews(categoryId, tone),
     PRESENTER_RULES,
     ROLE_FIDELITY_RULES,
@@ -190,7 +194,7 @@ export async function generateMultiLengthScripts(
       body: JSON.stringify({
         model: process.env.DEEPSEEK_NEWS_MODEL || 'deepseek-v4-flash',
         messages: [
-          { role: 'system', content: `${buildMultiLengthSystemPrompt()}\n\n${newsVoiceRules(input)}` },
+          { role: 'system', content: `${buildMultiLengthSystemPrompt()}\n\n${newsVoiceRules(input, 1260)}` },
           { role: 'user', content: articleText },
         ],
         response_format: { type: 'json_object' },

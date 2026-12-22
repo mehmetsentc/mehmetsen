@@ -3,7 +3,7 @@ import { isSourceVideo } from './sourceEndCard'
 import { guardPartyTitles } from '@/services/newsroom/partyTitleGuard'
 import { isVideoEffectId, videoEffect } from '@/lib/edit/videoEffects'
 import { fillFromPreset } from './templatePresets'
-import { VOICE_TONES, resolveVoiceTone, toneForNews, structureForNews, type VoiceToneId } from './voiceTones'
+import { VOICE_TONES, TONE_STRUCTURE, resolveVoiceTone, toneForNews, structureForNews, type VoiceToneId } from './voiceTones'
 import { categoryVoiceTuning, fixedCategoryVoice } from './categoryVoice'
 import type { VoiceTuning } from './voiceTuning'
 import { isReelLang, LANG_VOICE, translateReelTexts } from './reelTranslate'
@@ -35,15 +35,18 @@ import { Collections } from '@/lib/firebase/collections'
 import { getCategoryLabel } from '@/lib/newsMapper'
 import { socialEligibility } from '@/lib/social/eligibility'
 import { extractImageUrl, isOwnContent, isSkippableForSocial } from '@/lib/social/publishOneSocial'
-import { voiceTextProblem } from './voiceTextRules'
-import { directReel, directorNoteText, scriptProblem, trimToSentences } from './director'
+import { voiceTextCeiling, voiceTextProblem } from './voiceTextRules'
+import { VOICE_CATEGORIES, VOICE_OPTIONS_DEFAULT, detectVoiceCategory, type VoiceActionId, type VoiceCategoryId, type VoiceEditorOptions } from './voiceEditor/options'
+import { VOICE_PROMPT_VERSION } from './voiceEditor/prompt'
+import type { VoiceSource } from './voiceEditor/quality'
+import { directReel, directorNoteText, trimToSentences } from './director'
 import { newsSourceLines, spokenSourceText } from './newsBodyPlain'
 import { reelsEditorLlm } from './directorLlm'
 import { parsePersonas, personaFor, type ReelPersona } from './personas'
 import { isReelMusic, isReelOutro, type ReelIntro, type ReelMusic, type ReelOutro, type ReelStyle } from './reelOptions'
 import { recordReel } from './reelLibrary'
 import { renderReel, type ReelMedia } from './renderReel'
-import { synthesizeReelVoiceEx } from './voice'
+import { synthesizeLongReelVoice } from './voice'
 import { jobNote, jobPlan, jobStep } from '@/lib/jobs/jobContext'
 import { REEL_STEPS } from '@/lib/jobs/jobSteps'
 import { canReuseDecision, DIRECTOR_TEMPLATE_LABEL, type DirectorDecision, type DirectorInput } from './aiDirectorRules'
@@ -60,7 +63,7 @@ import { topicTheme } from './topicTheme'
 import { cityAccentFor, citySlugOf, resolveCityBranding } from './cityBranding'
 import { TURKISH_PROVINCES } from '@/constants/cities'
 import { articleBlocksToPlainText, type ArticleBlock } from '@/lib/articleBlocks'
-import { NEWS_BODY_MAX, NEWS_SCRIPT_MAX } from './director'
+import { NEWS_BODY_MAX } from './director'
 import { classifyVideoUrl, newsVideoCandidates, resolveNewsVideo, type NewsVideo } from '@/lib/social/newsVideo'
 import { prepareSourceVideo } from './sourceVideo'
 
@@ -268,6 +271,10 @@ export type ReelBuildOptions = {
   music?: string | null
   /** Studio-edited spoken script (checked like the AI script). */
   voiceText?: string | null
+  /** NAHABER VOICE EDITOR: kategori üslubu, sunum tarzı, karakter sınırı, editoryal seçenekler (yalnız AI metni yazılırken) */
+  voiceEditor?: VoiceEditorOptions | null
+  /** Metin işlemi: editörün ekrandaki metni üzerinde (daha kısa, daha doğal…) */
+  voiceAction?: { id: Exclude<VoiceActionId, 'yeniden'>; text: string } | null
   /** Preview the editor's decision without rendering. */
   dryRun?: boolean
   /** REELS-5/8: cover look (foto | manset | panel | bulten); default from studio settings. */
@@ -335,6 +342,9 @@ export type ReelBuildResult = {
   template?: ReelTemplateId
   /** BRAND-CITY-1 */
   branding?: ReelPlan['branding']
+  /** NAHABER VOICE EDITOR (yalnız dryRun): kalite denetiminin karşılaştıracağı haber metni, üslup ve prompt sürümü */
+  voiceSource?: VoiceSource
+  voicePrompt?: string
 }
 
 export type ReelPlan = {
@@ -342,6 +352,7 @@ export type ReelPlan = {
   persona: ReelPersona
   voiceText: string
   editor: 'ai' | 'rules' | 'studio'
+  voiceCategory?: VoiceCategoryId
   intro: ReelIntro
   outro: ReelOutro
   music: ReelMusic
@@ -438,18 +449,24 @@ export async function planReel(src: ReelSource, opts: ReelBuildOptions = {}, one
   const tuning = categoryVoiceTuning(src.categoryId, settings.categoryTuning)
   const studioText = str(opts.voiceText).replace(/\s+/g, ' ')
   // ONAYLANAN METİN: kullanılamıyorsa yapay zekâ metniyle değiştirilmez, iş durur ve nedeni söylenir
-  if (studioText && scriptProblem(studioText, `${src.headline} ${src.summary} ${src.body ?? ''} ${studioText}`, NEWS_SCRIPT_MAX)) {
-    throw new Error(`Seslendirme metni geçersiz. ${voiceTextProblem(studioText) ?? 'Metni düzeltip yeniden deneyin.'}`)
-  }
+  const badStudio = studioText ? voiceTextProblem(studioText, 'spoken', voiceTextCeiling('spoken')) : null
+  if (badStudio) throw new Error(`Seslendirme metni geçersiz. ${badStudio}`)
+  // ÜSLUP KATEGORİSİ: editör seçtiyse yazım yapısı ve talimatı o karttan gelir; ses ve müzik haberin kendi kategorisinde kalır
+  const voiceEditor = opts.voiceEditor ?? VOICE_OPTIONS_DEFAULT
+  const chosen = voiceEditor.category !== 'auto' ? voiceEditor.category : null
+  const voiceCategory: VoiceCategoryId = chosen ?? detectVoiceCategory({ categoryId: src.categoryId, title: src.headline, summary: src.summary, breaking: src.breaking, tone: toneId })
+  const writeTone = chosen ? resolveVoiceTone(VOICE_CATEGORIES[chosen].tone, settings.voiceTones) : tone
   const dir =
     studioText
       ? { style: (await directReel({ title: src.headline, summary: src.summary, categoryId: src.categoryId, categoryLabel: src.category, breaking: src.breaking, postType: src.postType }, ruleFirst, null)).style, voiceText: studioText, source: 'studio' as const }
       : await directReel(
-          { title: src.headline, summary: src.summary, body: src.body ?? '', categoryId: src.categoryId, categoryLabel: src.category, breaking: src.breaking, postType: src.postType, place: src.place, toneHint: tone.script, structure: structureForNews(src.categoryId, toneId), history: src.history },
+          { title: src.headline, summary: src.summary, body: src.body ?? '', categoryId: src.categoryId, categoryLabel: src.category, breaking: src.breaking, postType: src.postType, place: src.place, toneHint: writeTone.script, structure: chosen ? TONE_STRUCTURE[VOICE_CATEGORIES[chosen].tone] : structureForNews(src.categoryId, toneId), history: src.history, voice: voiceEditor, voiceCategory, action: opts.voiceAction ?? null },
           ruleFirst,
           reelsEditorLlm(),
           { oneSentence },
         )
+  // METİN İŞLEMİ başarısızsa editörün metni yerine derlenmiş metin konmaz; iş durur, ekrandaki metin kalır
+  if (opts.voiceAction && dir.source !== 'ai') throw Object.assign(new Error('Yapay zekâ metni düzenleyemedi. Metniniz değişmedi; yeniden deneyin.'), { name: 'VoiceActionError' })
   const stylePersona = personaFor(personas, dir.style, opts.personaId)
   // BRAND-CITY-1: haberin iline göre sunucu / müzik / renk (stüdyoda elle seçilen sunucu önce gelir)
   const branded = resolveCityBranding({
@@ -483,6 +500,7 @@ export async function planReel(src: ReelSource, opts: ReelBuildOptions = {}, one
     // «CHP Genel Başkanı» yapıyordu; kişinin partisi haberde yazdığı gibi kalır.
     voiceText: dir.source === 'studio' ? dir.voiceText : guardPartyTitles(`${src.headline}\n${src.summary}\n${src.body ?? ''}`, { v: dir.voiceText }).fields.v ?? dir.voiceText,
     editor: dir.source,
+    voiceCategory,
     intro,
     outro,
     music,
@@ -1080,7 +1098,7 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
     ...(tpl ? { template: tpl.id } : {}),
     ...(plan.note ? { note: plan.note } : {}),
   }
-  if (opts.dryRun) return { ...base, url: '', reused: false, media: src.mediaAllowed ? (src.videoUrl ? 'video' : src.imageUrl ? 'image' : 'none') : 'none' }
+  if (opts.dryRun) return { ...base, voiceSource: { title: src.headline, summary: src.summary, body: src.body ?? '', place: src.place, ...(plan.voiceCategory ? { category: plan.voiceCategory } : {}) }, voicePrompt: VOICE_PROMPT_VERSION, url: '', reused: false, media: src.mediaAllowed ? (src.videoUrl ? 'video' : src.imageUrl ? 'image' : 'none') : 'none' }
 
   // ORİJİNAL VİDEO: haber videosu hiçbir işlem görmeden paylaşılır. Render, kodlama ve
   // seslendirme yok; Vercel'e yük binmez. Yalnız NaHaber depolamasındaki MP4 ve hakkı olan haber.
@@ -1160,7 +1178,7 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
   const spoken = withVoice && opts.localOut && opts.localVoice
     ? { wav: await opts.localVoice(plan.voiceText), engine: undefined, note: '' }
     : withVoice
-    ? await synthesizeReelVoiceEx(plan.voiceText, AbortSignal.timeout(40_000), { voice: plan.voice, rate: plan.rate, mood: plan.mood ?? 'lively', tuning: plan.tuning, gemini: plan.gemini, fallbackVoice: plan.fallbackVoice, exact: plan.editor === 'studio' })
+    ? await synthesizeLongReelVoice(plan.voiceText, 40_000, { voice: plan.voice, rate: plan.rate, mood: plan.mood ?? 'lively', tuning: plan.tuning, gemini: plan.gemini, fallbackVoice: plan.fallbackVoice, exact: plan.editor === 'studio' })
     : { wav: null, engine: undefined, note: '' }
   // onaylanan metin ekranda da yazıldığı gibi görünür
   const screenText = plan.editor === 'studio' ? plan.voiceText : screenCaptions(plan.voiceText, [src.headline, src.summary, src.body])

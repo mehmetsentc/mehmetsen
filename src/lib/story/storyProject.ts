@@ -14,6 +14,7 @@
  */
 import { DEATH_LANGUAGE_RULE } from '@/lib/social/sensitiveNews'
 import { SPOKEN_SCRIPT_RULES } from '@/lib/reels/spokenScriptRules'
+import { voiceEditorBase } from '@/lib/reels/voiceEditor/prompt'
 import { isMotionPack, isStillMove, resolvePack, type MotionPack, type StillMove } from './storyMotion'
 import { graphicFitsText, parseGraphic, type StoryGraphic } from './storyGraphic'
 import { parseRights, PLATFORM_LIMITS, PLATFORM_NAME, type MediaRights, type MediaShareFormat, type MediaSharePlatform } from '../media/mediaProject'
@@ -1231,7 +1232,7 @@ export function scriptSystemPrompt(t: TargetMin, style?: StoryStyle, opts: { new
     'Doğru, kanıtlanmış bilgi kullan; uydurma rakam, tarih, isim yazma; emin olmadığını yazma. Tartışmalı konularda farklı görüşleri adil aktar.',
     'Suç, kaza gibi hassas konularda masumiyet karinesine uy, mağdur ve çocuk kimliği verme, şiddeti ayrıntılı anlatma.',
     ...VIDEO_ETHICS_RULES.map((r) => r.slice(2)),
-    ...(opts.news ? [NEWS_PRESENTER_RULE.slice(2)] : []),
+    ...(opts.news ? [voiceEditorBase(n * (SECTION_CHARS + 40)), NEWS_PRESENTER_RULE.slice(2)] : []),
     ...(opts.gravity === 'agir' ? [GRAVE_NEWS_RULE.slice(2)] : []),
     SPOKEN_SCRIPT_RULES,
     'Yalnızca JSON döndür: {"title": string, "sections": [{"heading": string, "text": string}]}',

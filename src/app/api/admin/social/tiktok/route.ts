@@ -17,7 +17,7 @@
  */
 import { requireActor } from '@/lib/social/accounts/connect/actorRoute'
 import { json, readJsonBody } from '@/lib/social/accounts/connect/routeHelpers'
-import { tidyVoiceText, voiceTextProblem } from '@/lib/reels/voiceTextRules'
+import { tidyVoiceText, voiceTextCeiling, voiceTextProblem } from '@/lib/reels/voiceTextRules'
 import { isReelJobId, readReelJob, reelJobId, startReelJob } from '@/lib/reels/reelJobs'
 import {
   parseTikTokSettings,
@@ -85,7 +85,7 @@ export async function POST(request: Request) {
   if (!NEWS_RE.test(newsId)) return json({ error: 'newsId gerekli' }, 400)
   if (body.prepare === true) {
     const voiceText = typeof body.voiceText === 'string' && body.voiceText.trim() ? tidyVoiceText(body.voiceText, 'spoken') : null
-    const bad = voiceText ? voiceTextProblem(voiceText) : null
+    const bad = voiceText ? voiceTextProblem(voiceText, 'spoken', voiceTextCeiling('spoken')) : null
     if (bad) return json({ error: bad, code: 'voice_text' }, 400)
     const p = await tiktokPrepareVideo(auth.actor, newsId, voiceText)
     return p.ok ? json({ job: p.job }, 202) : json({ error: p.error, code: p.code }, p.status)

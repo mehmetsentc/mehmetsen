@@ -1,0 +1,188 @@
+'use client'
+
+/**
+ * NAHABER VOICE EDITOR — seslendirme metninin seçenekleri, metin işlemleri ve kalite denetimi (22 Ara 2026).
+ * Paylaşım penceresi (VoiceTextStep) ve Media Studio aynı paneli kullanır. Metni kendisi değiştirmez:
+ * yazdırma ve düzenleme yalnız düğmeye basınca, üst bileşenin verdiği işlevle yapılır.
+ */
+import { useEffect, useRef, useState } from 'react'
+import { AlertTriangle, Check, ChevronDown, Loader2, Play, RotateCcw, Square } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import {
+  VOICE_ACTIONS, VOICE_ACTION_IDS, VOICE_CATEGORIES, VOICE_CATEGORY_IDS, VOICE_LIMIT_HARD, VOICE_LIMIT_MIN, VOICE_LIMIT_PRESETS, VOICE_STYLES, VOICE_STYLE_IDS,
+  voiceLimit, type VoiceActionId, type VoiceCategoryId, type VoiceEditorOptions, type VoiceStyleId,
+} from '@/lib/reels/voiceEditor/options'
+import { FACEBOOK_REEL_VOICE_SECONDS, voiceTextSeconds } from '@/lib/reels/voiceTextRules'
+import type { VoiceCheck, VoiceSource } from '@/lib/reels/voiceEditor/quality'
+import { reelsCall } from './reelsApi'
+
+const SWITCHES = [
+  ['strongLead', 'Güçlü haber girişi'],
+  ['eventDate', 'Olay tarihini belirt'],
+  ['socialSafe', 'Sosyal medyaya uygun yayın dili'],
+  ['ttsReady', 'Doğal Türkçe ses uyumu'],
+] as const
+
+/** Kalite denetimi tarayıcıda çalışır (AI çağrısı yok); kodu panel açılınca yüklenir. */
+function useChecks(text: string, limit: number, source: VoiceSource | null, eventDate: boolean): VoiceCheck[] {
+  const [checks, setChecks] = useState<VoiceCheck[]>([])
+  useEffect(() => {
+    if (!text.trim()) return setChecks([])
+    let live = true
+    const t = setTimeout(() => {
+      void import('@/lib/reels/voiceEditor/quality').then((m) => live && setChecks(m.voiceQuality(text, { limit, source, eventDate }))).catch(() => undefined)
+    }, 350)
+    return () => {
+      live = false
+      clearTimeout(t)
+    }
+  }, [text, limit, source, eventDate])
+  return checks
+}
+
+/** İlk cümleler, örnek dinleme sınırına (200 karakter) sığdığı kadar. */
+export function previewLead(text: string, max = 200): string {
+  const t = text.replace(/\s+/g, ' ').trim()
+  if (t.length <= max) return t
+  const end = Math.max(...['. ', '! ', '? '].map((x) => t.slice(0, max).lastIndexOf(x)))
+  return end > 25 ? t.slice(0, end + 1) : t.slice(0, t.slice(0, max).lastIndexOf(' '))
+}
+
+function Listen({ text, voice, rate, className }: { text: string; voice: string; rate?: number | null; className: string }) {
+  const [state, setState] = useState<'idle' | 'load' | 'play'>('idle')
+  const [error, setError] = useState<string | null>(null)
+  const audio = useRef<HTMLAudioElement | null>(null)
+  const alive = useRef(true)
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+      audio.current?.pause()
+    }
+  }, [])
+  const stop = () => {
+    audio.current?.pause()
+    setState('idle')
+  }
+  const play = async () => {
+    setState('load')
+    setError(null)
+    const r = await reelsCall<{ audio: string }>('POST', '/api/admin/social/reels/preview', { voice, text: previewLead(text), ...(rate && rate !== 1 ? { rate } : {}) })
+    if (!alive.current) return
+    if (!r.ok) return setState('idle'), setError(r.error)
+    const a = new Audio(r.data.audio)
+    audio.current = a
+    a.onended = () => alive.current && setState('idle')
+    await a.play().then(() => alive.current ? setState('play') : a.pause()).catch(() => alive.current && setState('idle'))
+  }
+  return (
+    <>
+      <button type="button" disabled={state === 'load' || text.trim().length < 25} onClick={() => (state === 'play' ? stop() : void play())} className={className} title="Metnin ilk cümleleri haberin sesiyle okunur">
+        {state === 'load' ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden /> : state === 'play' ? <Square className="h-3 w-3" aria-hidden /> : <Play className="h-3 w-3" aria-hidden />}
+        {state === 'play' ? 'Durdur' : 'Girişi dinle'}
+      </button>
+      {error ? <span role="alert" className="text-red-600">{error}</span> : null}
+    </>
+  )
+}
+
+export function VoiceEditorPanel({ value, onChange, text, busy, onAction, onUndo, undoLabel = 'Önceki metne dön', stale, source, voice, rate, spoken = true, studio }: {
+  value: VoiceEditorOptions
+  onChange: (v: VoiceEditorOptions) => void
+  text: string
+  busy: boolean
+  onAction: (id: VoiceActionId) => void
+  onUndo?: (() => void) | null
+  undoLabel?: string
+  /** Seçenekler, ekrandaki metin yazıldıktan sonra değişti */
+  stale?: boolean
+  source: VoiceSource | null
+  voice?: string | null
+  rate?: number | null
+  spoken?: boolean
+  /** Media Studio görünümü (.st-*) */
+  studio?: boolean
+}) {
+  const preset = (VOICE_LIMIT_PRESETS as readonly number[]).includes(value.limit)
+  const [custom, setCustom] = useState(!preset)
+  const [draft, setDraft] = useState(String(value.limit))
+  const checks = useChecks(text, value.limit, source, value.eventDate)
+  const bad = checks.filter((c) => c.level !== 'ok')
+  const set = (p: Partial<VoiceEditorOptions>) => onChange({ ...value, ...p })
+  const field = studio ? 'st-input' : 'mt-0.5 w-full rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] px-2 py-1.5 text-xs'
+  const chip = studio ? 'st-btn st-btn-secondary st-btn-sm' : 'inline-flex items-center gap-1 rounded-full border border-[rgb(var(--color-border))] px-2.5 py-1 font-semibold hover:border-blue-500 disabled:opacity-50'
+  const seconds = voiceTextSeconds(text)
+  const auto = source?.category ? `Otomatik algıla (${VOICE_CATEGORIES[source.category].label})` : 'Otomatik algıla'
+  const has = text.trim().length >= 25
+  const commit = () => {
+    const n = voiceLimit(draft)
+    setDraft(String(n))
+    set({ limit: n })
+  }
+  return (
+    <div className="space-y-2 text-xs">
+      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Metin işlemleri">
+        {VOICE_ACTION_IDS.map((id) => (
+          <button key={id} type="button" disabled={busy || (id !== 'yeniden' && !has)} onClick={() => onAction(id)} className={chip}>{VOICE_ACTIONS[id].label}</button>
+        ))}
+        {onUndo ? <button type="button" disabled={busy} onClick={onUndo} className={chip}><RotateCcw className="h-3 w-3" aria-hidden /> {undoLabel}</button> : null}
+        {spoken && voice ? <Listen text={text} voice={voice} rate={rate} className={chip} /> : null}
+      </div>
+      <details className="group/ve rounded-lg border border-[rgb(var(--color-border))]">
+        <summary className="flex cursor-pointer list-none items-center gap-2 px-2.5 py-2 [&::-webkit-details-marker]:hidden">
+          <span className="font-bold">Anlatım seçenekleri</span>
+          <span className="min-w-0 flex-1 truncate text-right text-[rgb(var(--color-muted))]">{VOICE_STYLES[value.style].label} · {value.limit} karakter</span>
+          <ChevronDown className="h-3.5 w-3.5 shrink-0 transition-transform group-open/ve:rotate-180" aria-hidden />
+        </summary>
+        <div className="grid gap-2.5 px-2.5 pb-2.5 sm:grid-cols-2">
+          <label className="block">Haber kategorisi
+            <select className={field} value={value.category} onChange={(e) => set({ category: e.target.value as VoiceCategoryId | 'auto' })}>
+              <option value="auto">{auto}</option>
+              {VOICE_CATEGORY_IDS.map((id) => <option key={id} value={id}>{VOICE_CATEGORIES[id].label}</option>)}
+            </select>
+          </label>
+          <label className="block">Sunum tarzı
+            <select className={field} value={value.style} onChange={(e) => set({ style: e.target.value as VoiceStyleId })}>
+              {VOICE_STYLE_IDS.map((id) => <option key={id} value={id}>{VOICE_STYLES[id].label}</option>)}
+            </select>
+          </label>
+          <label className="block">Karakter sınırı
+            <select className={field} value={custom ? 'ozel' : String(value.limit)} onChange={(e) => (e.target.value === 'ozel' ? (setCustom(true), setDraft(String(value.limit))) : (setCustom(false), set({ limit: Number(e.target.value) })))}>
+              {VOICE_LIMIT_PRESETS.map((n) => <option key={n} value={n}>{n}{n === 860 ? ' (varsayılan)' : ''} · yaklaşık {Math.round(n / 14)} sn</option>)}
+              <option value="ozel">Özel</option>
+            </select>
+          </label>
+          {custom ? (
+            <label className="block">Özel sınır ({VOICE_LIMIT_MIN}-{VOICE_LIMIT_HARD})
+              <input className={field} type="number" inputMode="numeric" min={VOICE_LIMIT_MIN} max={VOICE_LIMIT_HARD} value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), commit())} />
+            </label>
+          ) : null}
+          <div className="grid gap-1.5 sm:col-span-2 sm:grid-cols-2">
+            {SWITCHES.map(([k, label]) => (
+              <label key={k} className="flex items-center gap-2"><input type="checkbox" checked={value[k]} onChange={(e) => set({ [k]: e.target.checked })} /> {label}</label>
+            ))}
+          </div>
+        </div>
+      </details>
+      {stale && has ? <p className="text-amber-700 dark:text-amber-300">Seçenekler değişti. Metne uygulamak için «Yeniden oluştur»a basın.</p> : null}
+      {spoken && seconds > FACEBOOK_REEL_VOICE_SECONDS ? <p className="text-amber-700 dark:text-amber-300">Bu metin yaklaşık {seconds} saniye sürer. Facebook Reels 90 saniyeden uzun videoyu kabul etmeyebilir.</p> : null}
+      {checks.length && !busy ? (
+        <details className="group/kd" open={bad.length > 0 && bad.length <= 3}>
+          <summary className="flex cursor-pointer list-none items-center gap-1.5 font-semibold [&::-webkit-details-marker]:hidden">
+            {bad.length ? <AlertTriangle className="h-3.5 w-3.5 text-amber-600" aria-hidden /> : <Check className="h-3.5 w-3.5 text-green-600" aria-hidden />}
+            Kalite denetimi: {bad.length ? `${bad.length} uyarı` : `${checks.length} denetim uygun`}
+            <ChevronDown className="h-3 w-3 transition-transform group-open/kd:rotate-180" aria-hidden />
+          </summary>
+          <ul className="mt-1 space-y-0.5">
+            {[...bad, ...checks.filter((c) => c.level === 'ok')].map((c) => (
+              <li key={c.id} className={cn(c.level === 'fail' ? 'text-red-600' : c.level === 'warn' ? 'text-amber-700 dark:text-amber-300' : 'text-[rgb(var(--color-muted))]')}>
+                <span className="font-semibold">{c.label}:</span> {c.note}
+              </li>
+            ))}
+            {source ? null : <li className="text-[rgb(var(--color-muted))]">Haberle karşılaştırma, metin AI editöre yazdırılınca yapılır.</li>}
+          </ul>
+        </details>
+      ) : null}
+    </div>
+  )
+}
