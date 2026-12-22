@@ -5,6 +5,8 @@
  * Paylaşım penceresi (VoiceTextStep) ve Media Studio aynı paneli kullanır. Metni kendisi değiştirmez:
  * yazdırma ve düzenleme yalnız düğmeye basınca, üst bileşenin verdiği işlevle yapılır.
  */
+import { audioFromData } from '@/lib/client/playAudioData'
+import { previewLead } from '@/lib/text/sentenceDots'
 import { useEffect, useRef, useState } from 'react'
 import { AlertTriangle, Check, ChevronDown, Loader2, Play, RotateCcw, Square } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -40,28 +42,23 @@ function useChecks(text: string, limit: number, source: VoiceSource | null, even
   return checks
 }
 
-/** İlk cümleler, örnek dinleme sınırına (200 karakter) sığdığı kadar. */
-export function previewLead(text: string, max = 200): string {
-  const t = text.replace(/\s+/g, ' ').trim()
-  if (t.length <= max) return t
-  const end = Math.max(...['. ', '! ', '? '].map((x) => t.slice(0, max).lastIndexOf(x)))
-  return end > 25 ? t.slice(0, end + 1) : t.slice(0, t.slice(0, max).lastIndexOf(' '))
-}
-
 function Listen({ text, voice, rate, className }: { text: string; voice: string; rate?: number | null; className: string }) {
   const [state, setState] = useState<'idle' | 'load' | 'play'>('idle')
   const [error, setError] = useState<string | null>(null)
   const audio = useRef<HTMLAudioElement | null>(null)
+  const release = useRef<() => void>(() => undefined)
   const alive = useRef(true)
   useEffect(() => {
     alive.current = true
     return () => {
       alive.current = false
       audio.current?.pause()
+      release.current()
     }
   }, [])
   const stop = () => {
     audio.current?.pause()
+    release.current()
     setState('idle')
   }
   const play = async () => {
@@ -70,10 +67,24 @@ function Listen({ text, voice, rate, className }: { text: string; voice: string;
     const r = await reelsCall<{ audio: string }>('POST', '/api/admin/social/reels/preview', { voice, text: previewLead(text), ...(rate && rate !== 1 ? { rate } : {}) })
     if (!alive.current) return
     if (!r.ok) return setState('idle'), setError(r.error)
-    const a = new Audio(r.data.audio)
-    audio.current = a
-    a.onended = () => alive.current && setState('idle')
-    await a.play().then(() => alive.current ? setState('play') : a.pause()).catch(() => alive.current && setState('idle'))
+    const fail = () => {
+      release.current()
+      if (alive.current) setState('idle'), setError('Ses çalınamadı; yeniden deneyin')
+    }
+    try {
+      const clip = audioFromData(r.data.audio)
+      audio.current = clip.audio
+      release.current = clip.release
+      clip.audio.onended = () => {
+        clip.release()
+        if (alive.current) setState('idle')
+      }
+      await clip.audio.play()
+      if (alive.current) setState('play')
+      else clip.audio.pause()
+    } catch {
+      fail()
+    }
   }
   return (
     <>

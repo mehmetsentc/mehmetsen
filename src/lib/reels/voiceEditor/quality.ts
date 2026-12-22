@@ -3,6 +3,7 @@
  * Tamamı yereldir, yapay zekâ çağrısı yapmaz. Saf modül: sunucu ve ekran aynı sonucu görür.
  * `fail` metnin kullanılmasını engeller, `warn` editöre gösterilir; metni hiçbir denetim değiştirmez.
  */
+import { endsAtOrdinal } from '@/lib/text/sentenceDots'
 import { contentStems, leadPresentsNews, leadProblem, placeNames, scriptFlaws, sentencesOf, sourceNumbers } from '../director'
 import { classifySensitivity } from '@/lib/social/sensitiveNews'
 import { graphicWord } from './language'
@@ -42,7 +43,7 @@ export function voiceQuality(text: string, o: { limit: number; source?: VoiceSou
   const add = (id: VoiceCheck['id'], label: string, note: string | null | false, ok: string, level: 'warn' | 'fail' = 'warn') => out.push({ id, label, level: note ? level : 'ok', note: note || ok })
 
   add('sinir', 'Karakter sınırı', t.length > o.limit && `${t.length} karakter, sınır ${o.limit}.`, `${t.length}/${o.limit}`, 'fail')
-  add('dil', 'Türkçe bütünlüğü', !/[.!?…]["'”’»]?$/u.test(t) ? 'Metin noktayla bitmiyor.' : has('glued') ? 'İki cümle noktasız birleşmiş.' : ENGLISH.test(t) ? 'Metinde İngilizce sözcük var.' : null, 'Cümleler tam')
+  add('dil', 'Türkçe bütünlüğü', !/[.!?…]["'”’»]?$/u.test(t) ? 'Metin noktayla bitmiyor.' : endsAtOrdinal(t) ? 'Son cümle yarım kalmış görünüyor.' : has('glued') ? 'İki cümle noktasız birleşmiş.' : ENGLISH.test(t) ? 'Metinde İngilizce sözcük var.' : null, 'Cümleler tam')
 
   if (src) {
     const known = sourceNumbers(all)

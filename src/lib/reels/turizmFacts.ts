@@ -11,6 +11,7 @@
  *              • Retro Afiş    — iri yer adı, kısa slogan (metinde kısa bir cümle varsa)
  * Uydurma bilgi üretilmez: metinde olmayan çip gösterilmez.
  */
+import { maskInnerDots, unmaskDots } from '@/lib/text/sentenceDots'
 import { dateOf } from './kulturFacts'
 
 /** 81 il + turizmde öne çıkan ilçe / bölgeler (özel ad olarak geçerse tanınır). */
@@ -179,10 +180,9 @@ export function notesOf(t: string, place: string | null): string[] {
 }
 
 const sentences = (t: string) =>
-  t
-    .replace(/\s+/g, ' ')
+  maskInnerDots(t.replace(/\s+/g, ' '))
     .split(/(?<=[.!?…])\s+(?=[A-ZÇĞİÖŞÜ0-9“"'])/u)
-    .map((s) => s.trim().replace(/[.!]+$/u, ''))
+    .map((s) => unmaskDots(s).trim().replace(/[.!]+$/u, ''))
     .filter((s) => s.length > 6)
 
 export type GuideItem = { tag: 'GÖR' | 'YE' | 'KAL' | 'YAP'; text: string }

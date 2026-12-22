@@ -6,6 +6,7 @@
  * video ve fotoğraf sırayla gelir. Malzeme sahneden azsa videoların sonraki bölümleri kullanılır
  * (aynı kare tekrar edilmez); video yoksa fotoğraflar döner.
  */
+import { maskInnerDots, unmaskDots } from '@/lib/text/sentenceDots'
 
 export type SceneMediaInfo = { kind: 'video'; duration: number } | { kind: 'image' }
 export type ScenePlanItem = { text: string; start: number; dur: number; media: number; offset: number }
@@ -17,9 +18,9 @@ const MAX_CHARS = 170
 /** Metni sahne cümlelerine böler: çok kısa cümle sonrakiyle birleşir, çok uzun cümle virgülden bölünür. */
 export function sceneSentences(text: string, fallback = ''): string[] {
   const clean = (s: string) => s.replace(/\s+/g, ' ').trim()
-  const raw = clean(text || fallback)
+  const raw = maskInnerDots(clean(text || fallback))
     .split(/(?<=[.!?…])\s+(?=[A-ZÇĞİÖŞÜ0-9"“'‘(])/u)
-    .map(clean)
+    .map((s) => clean(unmaskDots(s)))
     .filter(Boolean)
   const out: string[] = []
   for (const s0 of raw) {

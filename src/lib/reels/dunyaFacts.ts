@@ -9,6 +9,7 @@
  * Uydurma bilgi üretilmez: metinde olmayan çip gösterilmez. Ülke adı ancak özel ad gibi geçerse
  * (ardından boşluk, noktalama ya da kesme işareti) tanınır: «Çin'de» evet, «Çinko» hayır.
  */
+import { maskInnerDots, unmaskDots } from '@/lib/text/sentenceDots'
 import { dateOf } from './kulturFacts'
 
 type Country = { name: string; short?: string; capital: string; lat: number; lon: number; tz: string; aliases?: string[] }
@@ -242,10 +243,9 @@ export function placeOf(t: string): DunyaPlace | null {
 }
 
 const sentences = (t: string) =>
-  t
-    .replace(/\s+/g, ' ')
+  maskInnerDots(t.replace(/\s+/g, ' '))
     .split(/(?<=[.!?…])\s+(?=[A-ZÇĞİÖŞÜ0-9“"'])/u)
-    .map((s) => s.trim())
+    .map((s) => unmaskDots(s).trim())
     .filter((s) => s.length > 8)
 
 const norm = (s: string) => s.toLocaleLowerCase('tr-TR').replace(/[^\p{L}\p{N} ]/gu, '').trim()

@@ -7,6 +7,7 @@
  * 3) Onaylı karakterler listelenir: «Bu karakterle video» (Video Stüdyosu), «Haber sunucusu yap» (Reels)
  * Çizim sağlayıcısı: Cloudflare (ücretsiz günlük kota) tanımlıysa ücretsiz; değilse Gemini (bütçeli).
  */
+import { audioFromData } from '@/lib/client/playAudioData'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import { Archive, Check, Loader2, Mic, Plus, RefreshCw, Sparkles, UserRound, Video } from 'lucide-react'
@@ -97,7 +98,7 @@ export function CharacterStudio() {
     if (!form.voice.name) return toast.error('Önce ses seçin')
     const r = await reelsCall<{ audio?: string }>('POST', '/api/admin/social/reels/preview', { voice: form.voice.name, rate: form.voice.rate ?? undefined, text: `Merhaba, ben ${form.name || 'yeni karakter'}.` })
     if (!r.ok || !r.data.audio) return toast.error(r.ok ? 'Ses örneği alınamadı' : r.error)
-    void new Audio(r.data.audio).play().catch(() => undefined)
+    void audioFromData(r.data.audio).audio.play().catch(() => undefined)
   }
 
   // HAZIR KARAKTER: forma doldurur (ses, cinsiyete uygun ilk HD sesten); çizim «Karakteri çiz» ile

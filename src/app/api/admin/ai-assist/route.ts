@@ -1,3 +1,4 @@
+import { maskInnerDots } from '@/lib/text/sentenceDots'
 import { NextResponse } from 'next/server'
 import { runWithAiUsageContext } from '@/lib/ai/usage/context'
 import { verifyCmsToken } from '@/lib/cmsAuthServer'
@@ -87,7 +88,8 @@ function clampAtWordBoundary(text: string, maxLen: number): string {
 function clampAtSentenceBoundary(text: string, maxLen: number): string {
   if (text.length <= maxLen) return text
   const cut = text.slice(0, maxLen)
-  const ends = [cut.lastIndexOf('. '), cut.lastIndexOf('? '), cut.lastIndexOf('! ')]
+  const safe = maskInnerDots(text).slice(0, maxLen)
+  const ends = [safe.lastIndexOf('. '), cut.lastIndexOf('? '), cut.lastIndexOf('! ')]
   const best = Math.max(...ends)
   if (best > maxLen * 0.55) return cut.slice(0, best + 1)
   const sp = cut.lastIndexOf(' ')

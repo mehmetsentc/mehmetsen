@@ -1,3 +1,4 @@
+import { maskInnerDots, unmaskDots } from '@/lib/text/sentenceDots'
 const SOURCE_LINE_RE = /^kaynak:\s*.+$/i
 
 /**
@@ -94,6 +95,10 @@ const KNOWN_ABBREVIATIONS = new Set([
  * - Initials: A.B.
  */
 export function splitSentences(text: string): string[] {
+  return splitMasked(maskInnerDots(text)).map(unmaskDots)
+}
+
+function splitMasked(text: string): string[] {
   const trimmed = text.trim()
   if (!trimmed) return []
 

@@ -12,6 +12,7 @@
  *   scene i starts at S_i = Σ_{j<i} (L_j − XF)          (xfade overlap XF)
  *   voice i starts at S_i + LEAD
  */
+import { maskInnerDots, unmaskDots } from '@/lib/text/sentenceDots'
 import { DEATH_LANGUAGE_RULE } from '@/lib/social/sensitiveNews'
 import { SPOKEN_SCRIPT_RULES } from '@/lib/reels/spokenScriptRules'
 import { voiceEditorBase } from '@/lib/reels/voiceEditor/prompt'
@@ -735,7 +736,7 @@ export function normWord(w: string): string {
 export function splitSentences(text: string): string[] {
   const parts: string[] = []
   let cur = ''
-  const t = text.replace(/\s+/g, ' ').trim()
+  const t = maskInnerDots(text.replace(/\s+/g, ' ').trim())
   for (let i = 0; i < t.length; i++) {
     const c = t[i]
     cur += c
@@ -753,7 +754,7 @@ export function splitSentences(text: string): string[] {
     }
   }
   if (cur.trim()) parts.push(cur.trim())
-  return parts
+  return parts.map(unmaskDots)
 }
 
 /** Split long sentences at commas/conjunctions so each scene stays short enough to read. */

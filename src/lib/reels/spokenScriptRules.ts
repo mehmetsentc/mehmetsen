@@ -1,3 +1,4 @@
+import { maskInnerDots, unmaskDots } from '@/lib/text/sentenceDots'
 import { isSourceNote } from '@/lib/ai/editorial/newsPresentation'
 
 /**
@@ -127,12 +128,12 @@ export function pruneSpokenScript(text: string): string {
   t = t.replace(/(?<![\p{L}\d])\d{2} ?[A-ZÇĞİÖŞÜ]{1,3} ?\d{2,5} plakalı /gu, '')
   // «bilgi yok» cümlesinden yalnız ilki; yazım sürecine ait iç not («kaynak metinde sınırlı») atılır
   let seen = false
-  t = t.replace(/[^.!?]+[.!?]+(?=\s|$)/g, (sent) => {
+  t = maskInnerDots(t).replace(/[^.!?]+[.!?]+(?=\s|$)/g, (sent) => {
     if (INNER_NOTE.test(sent) || isSourceNote(sent)) return ''
     if (!NO_INFO.test(sent)) return sent
     if (seen) return ''
     seen = true
     return sent
   })
-  return t.replace(/\s{2,}/g, ' ').replace(/\s+([,.!?])/g, '$1').trim()
+  return unmaskDots(t).replace(/\s{2,}/g, ' ').replace(/\s+([,.!?])/g, '$1').trim()
 }

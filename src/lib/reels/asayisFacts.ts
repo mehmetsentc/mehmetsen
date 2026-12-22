@@ -7,6 +7,7 @@
  *  • Olay haritası — yer adından değişmeyen bir «temsili harita» tohumu
  * Uydurma bilgi üretilmez: metinde olmayan saat / rakam / tarih gösterilmez (yalnız genel korunma önerileri sabittir).
  */
+import { maskInnerDots, unmaskDots } from '@/lib/text/sentenceDots'
 
 export type TimelineStep = { time: string | null; text: string }
 export type StatCard = { value: string; label: string }
@@ -32,10 +33,9 @@ export type AsayisFacts = {
 const MONTHS = 'Ocak|Şubat|Mart|Nisan|Mayıs|Haziran|Temmuz|Ağustos|Eylül|Ekim|Kasım|Aralık'
 
 export function sentencesOf(text: string): string[] {
-  return text
-    .replace(/\s+/g, ' ')
+  return maskInnerDots(text.replace(/\s+/g, ' '))
     .split(/(?<=[.!?…])\s+(?=[A-ZÇĞİÖŞÜ0-9"“'])/u)
-    .map((s) => s.trim())
+    .map((s) => unmaskDots(s).trim())
     .filter((s) => s.length > 3)
 }
 

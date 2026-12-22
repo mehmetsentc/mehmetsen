@@ -2,6 +2,7 @@
  * Haber kart şablonları — içerik modeli (saf; I/O yok).
  * Haberden kart içeriği çıkarılır (madde, rakam, skor, sıcaklık); editör panelde düzenleyebilir.
  */
+import { maskInnerDots, unmaskDots } from '@/lib/text/sentenceDots'
 export const NEWS_CARD_TEMPLATES = ['saglik-seti', 'dogru-yanlis', 'mevsim-liste', 'tarim-takvimi', 'hava', 'vefat', 'skor', 'rakam', 'manset'] as const
 export type NewsCardTemplate = (typeof NEWS_CARD_TEMPLATES)[number]
 
@@ -56,7 +57,7 @@ export function plainText(htmlOrText: string): string {
   return clean(decode(htmlOrText.replace(/<\/(p|li|h\d|div)>/gi, '\n').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, ' ')))
 }
 export function sentencesOf(text: string): string[] {
-  return (text.match(/[^.!?…]+[.!?…]+(?=\s|$)|[^.!?…]+$/g) ?? []).map(clean).filter((s) => s.length > 20)
+  return (maskInnerDots(text).match(/[^.!?…]+[.!?…]+(?=\s|$)|[^.!?…]+$/g) ?? []).map((s) => clean(unmaskDots(s))).filter((s) => s.length > 20)
 }
 function cut(s: string, n: number): string {
   if (s.length <= n) return s

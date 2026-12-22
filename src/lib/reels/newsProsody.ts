@@ -11,6 +11,7 @@
  * Chirp 3 HD ve Gemini SSML okumaz: onlara düz metin gider.
  * Saf modül (I/O yok).
  */
+import { maskInnerDots, unmaskDots } from '@/lib/text/sentenceDots'
 import { PRONUNCIATIONS, pronunciationsIn } from './pronunciation'
 
 export type ProsodyMood = 'lively' | 'calm'
@@ -34,11 +35,9 @@ void PRONUNCIATIONS
 
 /** Cümleler (nokta / ünlem / soru + boşluk; «1.200», «19.30» bölünmez). */
 function sentences(text: string): string[] {
-  return text
-    .replace(/\s+/g, ' ')
-    .trim()
+  return maskInnerDots(text.replace(/\s+/g, ' ').trim())
     .split(/(?<=[.!?…])\s+(?=[^\s])/u)
-    .map((s) => s.trim())
+    .map((s) => unmaskDots(s).trim())
     .filter(Boolean)
 }
 

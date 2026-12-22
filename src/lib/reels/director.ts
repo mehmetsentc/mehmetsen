@@ -4,6 +4,7 @@
  * the persona's style and may refine the style. Every LLM script is checked: every
  * number must exist in the source, length is bounded — otherwise the rule script is used.
  */
+import { maskInnerDots, unmaskDots } from '@/lib/text/sentenceDots'
 import { DEATH_LANGUAGE_RULE, classifySensitivity } from '@/lib/social/sensitiveNews'
 import { SPOKEN_SCRIPT_RULES, pruneSpokenScript, tidyScriptPunctuation } from './spokenScriptRules'
 import { guardRoles } from '@/lib/ai/editorial/roleGuard'
@@ -616,9 +617,7 @@ export async function directReel(
  * FOLLOWED BY A SPACE, so «1.200», «19.30» or «2.5» never split a sentence.
  */
 export function sentencesOf(text: string): string[] {
-  return text
-    .replace(/\s+/g, ' ')
-    .trim()
+  return maskInnerDots(text.replace(/\s+/g, ' ').trim())
     // sıra sayısı («15. haftasında», «2. Lig») cümle sonu değildir: noktadan sonra küçük harf gelirse bölünmez
     .split(/(?<=(?<!\d)[.!?…]["'»”’)\]]*|\d[!?…]["'»”’)\]]*|\d\.(?=\s+[^\p{Ll}\s]))\s+(?=[^\s])/u)
     .map((x) => x.trim())
@@ -629,6 +628,7 @@ export function sentencesOf(text: string): string[] {
       else acc.push(x)
       return acc
     }, [])
+    .map(unmaskDots)
     .filter((x) => x.length > 1)
 }
 

@@ -13,6 +13,7 @@
  * yalnızca editörün kendi fotoğraf / videolarını kullanır; görüntüsü olmayan sahne ücretsiz
  * «metin kartı» olur ve çekim listesinde ne eklenmesi gerektiği yazar.
  */
+import { audioFromData } from '@/lib/client/playAudioData'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
@@ -192,7 +193,7 @@ export function useStoryStudio({ initialNewsId = null, initialStyle = null, onNe
     setSampling(false)
     if (!r.ok) return toast.error(r.error)
     if (!r.data.audio) return toast.error('Ses örneği alınamadı')
-    void new Audio(r.data.audio).play().catch(() => toast.error('Tarayıcı sesi çalamadı'))
+    void audioFromData(r.data.audio).audio.play().catch(() => toast.error('Tarayıcı sesi çalamadı'))
   }
 
   const open = useCallback((proj: StoryProject | null) => {
