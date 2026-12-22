@@ -189,6 +189,11 @@ export function placeNames(place: string | null | undefined, ...texts: string[])
     for (const m of (t ?? '').matchAll(/(?<!\p{L})(?:(\p{Lu}\p{Ll}{2,})\s+)?(\p{Lu}\p{Ll}{2,})['’](?:n?[dt][ae])(?!\p{L})/gu)) {
       for (const w of [m[1], m[2]]) if (w && !NOT_PLACE.test(w) && !GENERIC_PLACE.test(w)) out.add(fold(w))
     }
+    // «Aksaray'ın Hacılar Harmanı Mahallesi'nde»: iyelikli il / ilçe. Canlı deneme (22 Ara 2026): «Aksaray'da …» diye
+    // kurulan doğru giriş yeri söylemiyor sayılıp özetin ağır cümlesiyle değişiyordu
+    for (const m of (t ?? '').matchAll(/(?<!\p{L})(\p{Lu}\p{Ll}{2,})['’]n?[ıiuü]n\s+(?:\p{Lu}\p{Ll}+\s+){1,3}(?:[İi]lçe|[Bb]elde|[Mm]ahalle|[Kk]öy|[Ss]emt|[Mm]evki|[Cc]adde|[Bb]ulvar|[Ss]oka)/gu)) {
+      if (!NOT_PLACE.test(m[1]!) && !GENERIC_PLACE.test(m[1]!)) out.add(fold(m[1]!))
+    }
   }
   return [...out]
 }
@@ -213,6 +218,8 @@ export function ensureNewsLead(script: string, i: { title: string; summary: stri
   let sum0 = sumS[0]
   for (let k = 1; sum0 && /(?<!\d)\d{1,2}\.$/u.test(sum0) && k < sumS.length; k++) sum0 = `${sum0} ${sumS[k]}`
   const title = i.title.replace(/\s+/g, ' ').trim().replace(/[.!?…]*$/u, '.')
+  // özetten gelen giriş de seslendirme kurallarından geçer (plaka, baş harfli ad okunmaz)
+  sum0 = sum0 && pruneSpokenScript(sum0)
   const lead = [sum0 && closed(sum0) && sum0.length <= 220 ? sum0 : null, title].find((x): x is string => !!x && leadPresentsNews(x, names))
   if (!lead) return { script, fixed: false }
   const said = contentStems(lead)
@@ -531,7 +538,8 @@ export async function directReel(
   const p = directorPrompt(i, persona, one)
   const source = `${i.title} ${i.summary} ${i.body ?? ''}${i.action ? ` ${i.action.text}` : ''}`
   const history = one ? '' : (i.history ?? '')
-  const max = one ? 140 : limit
+  // «Daha kısa» sonucu gerçekten kısa olur (canlı deneme: 800 karakterlik metin 859 dönmüştü)
+  const max = one ? 140 : i.action?.id === 'kisa' ? Math.min(limit, Math.max(150, Math.round(i.action.text.length * 0.8))) : limit
   const target = actionTarget(i, scriptTarget(i, limit))
   type Draft = { style: ReelStyle; script: string; problem: string | null; flaws: string[] }
   const problemOf = (script: string): string | null =>
@@ -551,7 +559,7 @@ export async function directReel(
     const raw0 = typeof j?.script === 'string' ? pruneSpokenScript(tidyScriptPunctuation(j.script.replace(/\s+/g, ' ').trim())) : ''
     // SINIR: uzun metin sondan kesilmez; önemi en düşük ara cümleler çıkar, giriş ve son durum kalır.
     // AI-ROLE-1: kaynakta olmayan / eski unvan seslendirmeye girmez
-    const roles = guardRoles(polish(raw0), source).text
+    const roles = guardRoles(one ? polish(raw0) : dropHollowClosing(polish(raw0), source), source).text
     const script = one ? roles : shortenToLimit(keepRest(roles), max, i.title)
     const lead = one ? null : leadProblem(script, i.title)
     return {
@@ -562,7 +570,7 @@ export async function directReel(
     }
   }
   // GİRİŞ SERT KURAL: düzeltme turlarından sonra da giriş yoksa kuralla konur
-  const withLead = (script: string) => (one ? script : shortenToLimit(ensureNewsLead(script, i, limit).script, limit, i.title))
+  const withLead = (script: string) => (one ? script : shortenToLimit(ensureNewsLead(script, i, max).script, max, i.title))
   const done = (d: Draft, script: string, note?: string): DirectorResult => ({ style: i.breaking ? 'haber' : d.style, voiceText: spokenForm(withLead(script)), source: 'ai', ...(note ? { note } : {}) })
   let best: Draft
   try {
@@ -638,6 +646,16 @@ export function trimToSentences(text: string, max: number): string {
 }
 
 const KEY_FACT = /hayatını kaybe|yaralan|gözaltı|tutukla|serbest bırak|soruşturma|hastane|kaldırıl|açıkla|karar|ceza|kazan|yendi|toplam|uyar/u
+/** Haberde karşılığı olmayan yankı cümlesi: «Bu açıklama siyasi gündemde dikkat çekti.» Olgu taşımaz, uydurma sayılır. */
+const HOLLOW = /(?:gündem|kamuoyu|sosyal medya|vatandaş|izleyici)\p{L}*[^.!?]*(?:dikkat(?:leri)? çek|yankı|ses getir|tartışma yarat|merak uyandır)|(?:büyük|geniş) yankı/u
+const ECHO = /dikkat(?:leri)? çek|yankı|ses getir|tartışma yarat|merak uyandır/u
+export function dropHollowClosing(script: string, source: string): string {
+  if (ECHO.test(source.toLocaleLowerCase('tr-TR'))) return script
+  const ss = sentencesOf(script)
+  const rest = ss.filter((s, k) => k === 0 || !HOLLOW.test(s.toLocaleLowerCase('tr-TR')))
+  return rest.length === ss.length || rest.length < 2 ? script : rest.join(' ')
+}
+
 const FILLER = /(?:açıklama|bilgi|ayrıntı)\p{L}* (?:yapılmadı|paylaşılmadı|verilmedi)|merak konusu|gözler .*çevrildi|büyük (?:ilgi|yankı)/u
 /** Önceki cümleye yaslanan başlangıç: önündeki cümle çıkarsa anlam boşta kalır. */
 const LEANS = /^(?:Bu|Bunun|Buna|Bunu|Bunlar|Burada|Ancak|Fakat|Üstelik|Böylece|Onun|Ona|O)(?!\p{L})/u

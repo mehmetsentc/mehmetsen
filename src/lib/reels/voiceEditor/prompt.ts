@@ -5,7 +5,7 @@
  */
 import { VOICE_CATEGORIES, VOICE_STYLES, type VoiceCategoryId, type VoiceEditorOptions } from './options'
 
-export const VOICE_PROMPT_VERSION = 'voice-editor:v1'
+export const VOICE_PROMPT_VERSION = 'voice-editor:v2'
 
 export function voiceEditorBase(limit: number): string {
   return [
@@ -16,6 +16,8 @@ export function voiceEditorBase(limit: number): string {
     'Haberin kategorisine uygun anlatım tonu kullan. Magazin haberlerinde merak uyandırıcı, spor haberlerinde enerjik, asayiş haberlerinde ciddi, insan hikâyelerinde duyarlı, siyasi haberlerde tarafsız ol.',
     `Verilen karakter sınırını kesinlikle aşma. Bu metnin üst sınırı ${limit} karakterdir.`,
     'Haberde bulunmayan bilgileri ekleme. Kesinleşmemiş iddiaları gerçek gibi sunma. Kişilere doğrulanmamış suçlamalar yöneltme. Gereksiz abartı, yanıltıcı başlık ve yapay dramatizasyondan kaçın.',
+    // 22 Ara 2026 canlı deneme: sahibi yazılmayan kampanya, haberde adı geçen şirkete mal edilmişti
+    'Bir işi, sayıyı ya da sözü yalnız haberde açıkça bağlandığı kişiye veya kuruma bağla. Haber kimin yaptığını söylemiyorsa sen de özne ekleme.',
     'Sosyal medya yayın diline uygun, gereksiz grafik ayrıntılardan uzak ifadeler kullan. Ölüm haberlerinde "hayatını kaybetti" ifadesini tercih et. İnsan onuruna ve mağdurların yakınlarına saygılı ol.',
     'Cümleleri kısa, doğal, anlaşılır ve insan seslendirmesine uygun biçimde oluştur. Noktalama işaretlerini doğal duraklamalar için kullan.',
     'Habere uygun etkili bir kapanış oluştur. Her haberi zorunlu olarak soruyla bitirme. Magazin ve tartışma içeriklerinde gerektiğinde doğal bir izleyici sorusu kullanılabilir.',
