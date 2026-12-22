@@ -12,6 +12,7 @@ const ENTRIES: Array<[name: string, area: string, plan: 'AŞAMALI' | 'TAŞINMAZ'
   ['OPENROUTER_API_KEY', 'AI metin', 'AŞAMALI'],
   ['META_LLAMA_API_KEY', 'AI metin', 'AŞAMALI'],
   ['CLOUDFLARE_AI_TOKEN', 'AI / görsel', 'AŞAMALI'],
+  ['CLOUDFLARE_PURGE_TOKEN', 'Haber önbelleği', 'TAŞINMAZ'],
   ['JINA_API_KEY', 'Embedding', 'AŞAMALI'],
   ['SERPER_API_KEY', 'Arama', 'AŞAMALI'],
   ['BRAVE_SEARCH_API_KEY', 'Arama', 'AŞAMALI'],
