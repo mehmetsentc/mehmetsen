@@ -4,6 +4,7 @@ import {
   cleanupNewsBody,
   cleanupNewsSummary,
   cleanupNewsTitle,
+  shortenTitle,
   MAX_FEED_TEASER_LENGTH,
 } from '@/lib/newsContentCleanup'
 import { slugifyCity } from '@/lib/location'
@@ -622,7 +623,7 @@ function parseProviderResponse(
     buildFeedTeaser(title, bodyRaw.split(/[.!?]\s+/).slice(0, 1).join('. '), bodyRaw)
 
   const spot = cleanupNewsSummary(parsed.spot?.trim() || summary).slice(0, 600)
-  const seoTitle = (parsed.seoTitle?.trim() || title).slice(0, 70)
+  const seoTitle = shortenTitle(parsed.seoTitle?.trim() || title, 70)
   const seoDescription = (parsed.seoDescription?.trim() || summary || bodyRaw.slice(0, 160)).slice(0, 165)
 
   const categoryId = normalizeCategoryId(parsed.category)
@@ -833,7 +834,7 @@ function fallbackRewrite(input: AiRewriteInput): AiRewriteResult | AiArchiveRewr
     spot: summary.slice(0, 600),
     summary,
     description,
-    seoTitle: title.slice(0, 70),
+    seoTitle: shortenTitle(title, 70),
     seoDescription: (summary || base.slice(0, 160)).slice(0, 165),
     categoryId: 'gundem',
     // categoryConfidence: 0 → pipeline'a "ham metin fallback" sinyali.

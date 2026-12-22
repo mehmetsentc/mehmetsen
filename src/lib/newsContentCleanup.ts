@@ -32,7 +32,6 @@ const TITLE_CLICKBAIT_RE = /\s+(?:izle|canlı izle|son dakika|flaş|flash|videol
 
 const TITLE_PIPE_SPAM_RE = /\s*\|[^|]*(?:\|[^|]*)*$/
 
-const MAX_TITLE_LENGTH = 65
 export const MAX_FEED_TEASER_LENGTH = 120
 
 function isMostlyUppercase(text: string): boolean {
@@ -302,14 +301,19 @@ export function cleanupNewsTitle(title: string): string {
     result = toTurkishSentenceCase(result)
   }
 
-  if (result.length > MAX_TITLE_LENGTH) {
-    const cut = result.slice(0, MAX_TITLE_LENGTH)
-    const lastSpace = cut.lastIndexOf(' ')
-    result = lastSpace > MAX_TITLE_LENGTH * 0.6 ? cut.slice(0, lastSpace) : cut
-    result = result.replace(/[,;:\-–—]\s*$/, '').trim()
-  }
-
+  // Uzunluk burada kesilmez: 65 karakter sınırı manşeti sayfada ve kayıtta yarım bırakıyordu («…kaybetti, 11»)
   return result
+}
+
+/** Sınırlı alan (SEO başlığı) için kısaltma: önce yan cümle sınırından, yoksa kelime sonundan. */
+export function shortenTitle(title: string, max: number): string {
+  const t = title.trim()
+  if (t.length <= max) return t
+  const cut = t.slice(0, max + 1)
+  const clause = Math.max(...[', ', '; ', ': ', ' - ', ' – ', ' — '].map((x) => cut.lastIndexOf(x)))
+  const space = cut.lastIndexOf(' ')
+  const end = clause > max * 0.5 ? clause : space > max * 0.5 ? space : max
+  return t.slice(0, end).replace(/[\s,;:–—-]+$/u, '')
 }
 
 function truncateWithEllipsis(text: string, maxLength: number): string {
