@@ -33,7 +33,7 @@ Denetim raporunun madde madde sonucu: [`ADMIN_VISUAL_ACCEPTANCE.md`](ADMIN_VISUA
 1. **Okuma hatası kayıt yokmuş gibi görünüyordu.** 20'den fazla ekranda «0», «kayıt yok» ya da «%100 mükemmel» yazıyordu. Artık «—» ya da «okunamadı» yazar.
 2. **Koyu temada okunmayan alanlar** (Hesap Merkezi, rol rozetleri, Vekil Editör kayıtları, haber toplama süzgeçleri).
 3. **Telefon ve tablette taşma ve üst üste binme** (Etkinlikler, Planlananlar, Hesaplar, İl SMM, AI Newsroom).
-4. **Tek dokunuşla toplu yazan düğmeler** artık önce sorar. «Tek tuş: En yeni haberleri yayınla» ve hiç sormadan en çok 400 haberi işleyen «Kuyruğu hızlı işle» de bunlardandı. Yetki denetimi ve sunucu tarafı değişmedi.
+4. **Tek dokunuşla toplu yazan düğmeler** artık önce sorar. En çok 400 haberi hiç sormadan işleyen «Kuyruğu hızlı işle» de bunlardandı. «Tek tuş: En yeni haberleri yayınla» zaten tarayıcı penceresiyle soruyordu; o da aynı bakım bölümüne alındı. Yetki denetimi ve sunucu tarafı değişmedi.
 5. **Tam ekran siyah açılış** yönetimde kaldırıldı; kabuk hemen görünür. Halka açık site aynı.
 6. **1280 genişlikte ekran dışında kalan «Yenile»** (Kaydedilen Reels).
 
