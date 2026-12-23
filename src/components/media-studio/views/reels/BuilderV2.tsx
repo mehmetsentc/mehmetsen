@@ -117,12 +117,12 @@ export function BuilderV2({ c }: { c: BuilderCtl }) {
           <h3 className="st-h3 mb-2 mt-5 flex items-center gap-2"><Layers className="h-4 w-4" aria-hidden="true" />Katmanlar</h3>
           <div className="flex flex-col-reverse gap-1">{c.tpl.elements.map((e) => <button key={e.id} type="button" aria-pressed={c.selected?.id === e.id} onClick={() => c.select(e.id)} className={cn('st-menu-item', c.selected?.id === e.id && '!bg-[rgb(var(--st-brand-soft))] !text-[rgb(var(--st-brand-ink))]')}><span className="truncate">{CUSTOM_KIND_LABEL[e.kind]}{e.kind === 'chip' || e.kind === 'text' ? ` · ${e.text}` : ''}</span></button>)}</div>
         </aside>
-        <main className="st-scroll flex flex-col items-center gap-3 overflow-y-auto p-4" onPointerDown={() => c.select(null)}>
+        <section aria-label="Önizleme" className="st-scroll flex flex-col items-center gap-3 overflow-y-auto p-4" onPointerDown={() => c.select(null)}>
           <div onPointerDown={(e) => e.stopPropagation()}><Toggle label="Güvenli alanı göster" checked={c.safe} onChange={c.setSafe} /></div>
           {c.canvas}
           {c.warnings.map((w) => <Note key={w} tone="warn">{w}</Note>)}
           <p className="st-meta text-center">Sürükleyerek taşıyın, köşeden boyutlayın. Ok tuşları kaydırır, Delete siler.</p>
-        </main>
+        </section>
         <aside aria-label="Özellikler" className="st-scroll border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] max-lg:border-t lg:overflow-y-auto lg:border-l"><Props c={c} /></aside>
       </div>
     </div>,

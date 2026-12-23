@@ -12,7 +12,7 @@
 import { requireActor } from '@/lib/social/accounts/connect/actorRoute'
 import { json } from '@/lib/social/accounts/connect/routeHelpers'
 import { accountsForActor } from '@/lib/social/actorSocial'
-import { accountCapabilities } from '@/lib/social/accounts/capabilityMatrix'
+import { studioCapabilities, studioVideoFormats, studioPublishBlocker } from '@/lib/social/accounts/studioCapabilities'
 import { isCustomerWorkspaceOwnership } from '@/lib/social/workspace/platformBoundary'
 import { cachedAvatar } from '@/lib/social/studio/platformReads'
 import { workloadByAccount } from '@/lib/social/studio/library'
@@ -51,15 +51,18 @@ export async function GET(request: Request) {
       platformAccountType: a.platformAccountType,
       tokenExpiresAt: a.tokenExpiresAt,
       tokenWarning: a.health.tokenWarning,
-      publishBlocker: a.health.publishBlocker,
+      // Yönetim paneli: hesabın alabildiği HER biçim sınanır (yalnız video yayımlayan hesaplar dahil).
+      publishBlocker: studioPublishBlocker(a, now),
       permissionsVerifiedAt: a.permissionsVerifiedAt,
       connectionCheckedAt: a.connectionCheckedAt,
       tokenRefreshedAt: a.tokenRefreshedAt,
       canManage: a.canManage,
       canPublish: a.canPublish,
       formats: a.formats,
+      // Reels / video hikâye: gönderi-hikâye listesinden ayrı tutulur; kaynak capabilities.ts (supportsReel)
+      videoFormats: studioVideoFormats(a),
       scope: a.publishScope ? { geo: a.publishScope.geo, allCategories: a.publishScope.allCategories, categoryIds: a.publishScope.categoryIds } : null,
-      capabilities: accountCapabilities(a).map((c) => ({ key: c.key, state: c.state, missing: c.missing })),
+      capabilities: studioCapabilities(a).map((c) => ({ key: c.key, state: c.state, missing: c.missing })),
       avatarUrl: cachedAvatar(a.id, now),
       workload: workload ? workload.byAccount[a.id] ?? empty : null,
     })),

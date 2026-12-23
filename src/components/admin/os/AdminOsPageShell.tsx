@@ -90,29 +90,45 @@ export function AdminOsErrorState({
 export function AdminOsMetricGrid({
   items,
 }: {
-  items: Array<{ label: string; value: string; hint?: string; tone?: 'default' | 'ok' | 'warn' | 'ai' }>
+  /** `href` isteğe bağlıdır: verilirse kart, aynı görünümle ilgili ekrana giden bağlantı olur. */
+  items: Array<{ label: string; value: string; hint?: string; tone?: 'default' | 'ok' | 'warn' | 'ai'; href?: string }>
 }) {
   return (
     <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-6">
-      {items.map((item) => (
-        <div
-          key={item.label}
-          className="rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-4 py-3"
-        >
-          <p className="text-[11px] font-medium uppercase tracking-wide text-[rgb(var(--color-muted))]">{item.label}</p>
-          <p
-            className={cn(
-              'mt-1 text-xl font-bold tabular-nums text-[rgb(var(--color-text))]',
-              item.tone === 'ok' && 'text-emerald-600',
-              item.tone === 'warn' && 'text-amber-600',
-              item.tone === 'ai' && 'text-violet-600'
-            )}
+      {items.map((item) => {
+        const body = (
+          <>
+            <p className="text-[11px] font-medium uppercase tracking-wide text-[rgb(var(--color-muted))]">{item.label}</p>
+            <p
+              className={cn(
+                'mt-1 text-xl font-bold tabular-nums text-[rgb(var(--color-text))]',
+                item.tone === 'ok' && 'text-emerald-600',
+                item.tone === 'warn' && 'text-amber-600',
+                item.tone === 'ai' && 'text-violet-600'
+              )}
+            >
+              {item.value}
+            </p>
+            {item.hint ? <p className="mt-1 text-[11px] text-[rgb(var(--color-muted))]">{item.hint}</p> : null}
+          </>
+        )
+        return item.href ? (
+          <Link
+            key={item.label}
+            href={item.href}
+            className="block rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-4 py-3 hover:border-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgb(var(--color-brand))]"
           >
-            {item.value}
-          </p>
-          {item.hint ? <p className="mt-1 text-[11px] text-[rgb(var(--color-muted))]">{item.hint}</p> : null}
-        </div>
-      ))}
+            {body}
+          </Link>
+        ) : (
+          <div
+            key={item.label}
+            className="rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-4 py-3"
+          >
+            {body}
+          </div>
+        )
+      })}
     </div>
   )
 }

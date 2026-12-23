@@ -98,7 +98,7 @@ describe('V1C.2A admin validation surface', () => {
     expect(client).toContain('swipeGeneration={activeIndex}')
     expect(client).toContain('VideoFeedItem')
     expect(client).not.toContain('<video')
-    const sidebar = read('src/components/admin/CMSSidebar.tsx')
+    const sidebar = read('src/lib/admin/adminNav.ts')
     expect(sidebar).not.toContain('v1c2a-native-validation')
     const sitemap = read('src/lib/sitemap/sitemapIndex.ts')
     expect(sitemap).not.toContain('v1c2a-native-validation')

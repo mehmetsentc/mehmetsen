@@ -68,7 +68,15 @@ function stillFresh(j: TrackedJob, now: number): boolean {
 }
 
 export function JobTracker() {
-  const { active: studio } = useStudioShell()
+  // ADMIN-SHELL: masaüstünde (lg+) süren iş sayısı tek üst çubuktaki yuvada görünür; telefonda yüzen düğme kalır.
+  const [studio, setDesktop] = useState(false)
+  useEffect(() => {
+    const m = window.matchMedia('(min-width: 1024px)')
+    const sync = () => setDesktop(m.matches)
+    sync()
+    m.addEventListener('change', sync)
+    return () => m.removeEventListener('change', sync)
+  }, [])
   const [jobs, setJobs] = useState<TrackedJob[]>([])
   const [open, setOpen] = useState(false)
   const [dismissed, setDismissed] = useState<Set<string>>(() => new Set())
@@ -204,17 +212,17 @@ export function JobTracker() {
   const slot = studio && typeof document !== 'undefined' ? document.querySelector('[data-studio-jobs]') : null
   const studioButton = slot && (visible.length || open)
     ? createPortal(
-        <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label={running.length ? `${running.length} üretim sürüyor` : `${finished.length} üretim bitti`} className="st-btn st-btn-secondary st-btn-sm h-9">
+        <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label={running.length ? `${running.length} üretim sürüyor` : `${finished.length} üretim bitti`} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2.5 text-[13px] font-semibold text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))] [&>svg]:h-4 [&>svg]:w-4">
           {running.length ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Check aria-hidden="true" />}
           <span className="tabular-nums">{running.length || finished.length}</span>
-          <span className="max-md:hidden">{running.length ? 'üretim sürüyor' : 'üretim bitti'}</span>
+          <span className="max-xl:hidden">{running.length ? 'üretim sürüyor' : 'üretim bitti'}</span>
         </button>,
         slot,
       )
     : null
   if (studio && !open) return studioButton
   return (
-    <div data-job-tracker="" className={cn('pointer-events-none fixed right-4 z-[90] flex w-[340px] max-w-[calc(100vw-2rem)] flex-col items-end gap-2', studio ? 'top-[72px]' : 'bottom-4 max-lg:bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))]')}>
+    <div data-job-tracker="" className={cn('pointer-events-none fixed right-4 z-[90] flex w-[340px] max-w-[calc(100vw-2rem)] flex-col items-end gap-2', studio ? 'top-[64px]' : 'bottom-4 max-lg:bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))]')}>
       {studioButton}
       {open ? (
         <section aria-label="Üretimler" className="pointer-events-auto w-full overflow-hidden rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] shadow-2xl">

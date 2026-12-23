@@ -23,6 +23,7 @@ import { Inspector, inspectorTitle, type Edit } from './Inspector'
 import { AiPanel, CaptionPanel, EffectsPanel, TemplatesPanel, TextPanel, type AiTab, type FxTab, type TextTab } from './Panels'
 import { Timeline } from './Timeline'
 import { RATIO, withEffect, type Draft, type Sel, type TL } from './shared'
+import { NewsContextLink } from '@/components/media-studio/shell/NewsContextLink'
 
 export interface KurguCtl {
   p: EditProject
@@ -317,6 +318,7 @@ export function KurguEditorV2(c: KurguCtl) {
                 <DraftStatusText state={c.save} className="text-[12px] leading-4 sm:text-[13px]" />
               </span>
               {p.newsVideo ? <Pill tone="warn" className="max-lg:hidden">Haberin videosu</Pill> : null}
+              <NewsContextLink newsId={p.linkedNewsId} className="max-lg:hidden" />
             </div>
             <IconButton icon={Undo2} label="Geri al (Ctrl+Z)" disabled={!c.canUndo} onClick={c.undo} />
             <IconButton icon={Redo2} label="Yinele (Ctrl+Shift+Z)" disabled={!c.canRedo} onClick={c.redo} />

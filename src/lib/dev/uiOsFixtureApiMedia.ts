@@ -114,6 +114,8 @@ const NEWS_ITEMS: NewsPickerItem[] = [
   newsItem(6, { title: 'Üniversite kampüsünde bilim şenliği hafta sonu ziyaretçilerini ağırlayacak', category: 'Eğitim', hasVideo: true, videoKind: 'file', sourceVideoKind: 'none', boundVideo: 'Fikstür yüklenen video 1' }),
   newsItem(7, { title: 'Hava sıcaklığı hafta sonu 5 derece düşecek, kuzey rüzgârı kuvvetleniyor', category: 'Hava durumu', imageUrl: null }),
   newsItem(8, { title: 'Şehir tiyatrosu yeni sezonu yerel yazarın oyunuyla açıyor', category: 'Kültür & Sanat', city: 'Ankara', citySlug: 'ankara', rightsOk: false, mediaOk: true }),
+  // Hassas haber örneği: kart şablonu uyum denetimi (newsCardFit) bu kayıtla görülür.
+  newsItem(9, { title: 'Fikstür: Çevre yolunda zincirleme kaza: 3 kişi hayatını kaybetti, 5 yaralı', category: 'Gündem' }),
 ]
 
 function newsResponse(search: URLSearchParams) {

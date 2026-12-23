@@ -13,6 +13,7 @@ import { Button, EmptyState, ErrorState, Field, Pill, SearchInput, Segmented, Sk
 import { Workbench } from '../../ui/Workbench'
 import { dateTr } from '../taskMeta'
 import { clock, FrameStage, MusicField, newsCategory, StagePanel, StylePicker, useVoiceList, voiceName, VoiceSelect } from './parts'
+import { newsEditHref } from '@/components/media-studio/shell/NewsContextLink'
 
 export interface StartNews { newsId: string; title: string; category: string; city: string | null; imageUrl: string | null; hasVideo: boolean; publishedAt: number | null }
 /** Boş değer: türün kendi sesi / müziği / efekti. */
@@ -218,7 +219,7 @@ function NewsPick(c: Pick<Parameters<typeof StartV2>[0], 'q' | 'setQ' | 'hits' |
           <div className="mb-1.5 flex items-center gap-2">
             <Pill tone="ok">Seçili haber</Pill>
             {c.picked.hasVideo ? <Pill icon={Video}>Videolu</Pill> : null}
-            <a href={`/admin/news/${encodeURIComponent(c.picked.newsId)}`} target="_blank" rel="noreferrer" className="st-link ml-auto text-[13px]">Haberi aç <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" /></a>
+            <a href={newsEditHref(c.picked.newsId)} target="_blank" rel="noreferrer" className="st-link ml-auto text-[13px]">Haberi aç <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" /></a>
           </div>
           <p className="st-h3 line-clamp-3">{c.picked.title}</p>
           <p className="st-meta mt-1">{meta(c.picked)}</p>

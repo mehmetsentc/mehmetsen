@@ -79,6 +79,8 @@ export interface StudioAccount {
   canManage: boolean
   canPublish: boolean
   formats: string[]
+  /** Reels / video hikâye (sunucu: supportsReel). Eski yanıtta yoksa bilinmiyor sayılır, engel üretmez. */
+  videoFormats?: string[]
   scope: { geo: { kind: string; citySlugs?: string[]; citySlug?: string; districtSlugs?: string[] }; allCategories: boolean; categoryIds: string[] } | null
   capabilities: Array<{ key: CapabilityKey; state: CapabilityState; missing: string[] }>
   avatarUrl?: string | null

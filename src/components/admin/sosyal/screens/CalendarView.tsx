@@ -16,6 +16,7 @@ import { MODE_LABEL, epochToIstanbul, istanbulToEpoch, scheduleProblem, type Sch
 import { studioCall, useStudioData, useStudioQuery, type Platform } from '../data'
 import { BASE } from '../nav'
 import { AccountAvatar, Empty, ErrorBox, PLATFORM, PLATFORMS, PlatformBadge, Pill, Segmented, Skeleton, btnGhost, btnPrimary, btnSecondary, card, focus, muted } from '../ui'
+import { useAccountParam } from '../useAccountParam'
 
 type Item = { id: string; newsId: string; newsTitle: string; mode: ScheduledMode; platform: Platform; accountId: string; accountName: string; dueAt: number | null; status: string; error: string | null; externalPostId: string | null; updatedAt: number }
 type View = 'day' | 'week' | 'month' | 'list'
@@ -43,7 +44,7 @@ export function CalendarView({ accountId }: { accountId?: string }) {
   const [view, setView] = useState<View>('week')
   const [anchor, setAnchor] = useState(() => startOfDay(Date.now()))
   const [platform, setPlatform] = useState<'' | Platform>('')
-  const [acc, setAcc] = useState('')
+  const [acc, setAcc] = useAccountParam()
   const [status, setStatus] = useState<'' | 'queued' | 'done' | 'problem'>('')
   const [sel, setSel] = useState<Item | null>(null)
 
@@ -252,7 +253,10 @@ function PlanRow({ i, onOpen }: { i: Item; onOpen: () => void }) {
 
 function PlanDrawer({ item, onClose, onChanged }: { item: Item; onClose: () => void; onChanged: () => void }) {
   const editable = item.status === 'queued'
-  const init = item.dueAt ? epochToIstanbul(item.dueAt) : { date: '', time: '' }
+  // Eski «Planlı Paylaşımlar» ekranıyla aynı kural: başarısız / iptal edilmiş / atlanmış plan yeni bir saate
+  // yeniden kurulabilir (aynı PATCH). «Sonucu belirsiz» plan ASLA yeniden kurulmaz — platformda yayımlanmış olabilir.
+  const replannable = item.status === 'failed' || item.status === 'cancelled' || item.status === 'skipped'
+  const init = editable && item.dueAt ? epochToIstanbul(item.dueAt) : replannable ? epochToIstanbul(Date.now() + 3600_000) : { date: '', time: '' }
   const [date, setDate] = useState(init.date)
   const [time, setTime] = useState(init.time)
   const [busy, setBusy] = useState(false)
@@ -294,16 +298,17 @@ function PlanDrawer({ item, onClose, onChanged }: { item: Item; onClose: () => v
           </dl>
           {item.error ? <p className="rounded-lg bg-red-500/10 px-3 py-2 text-red-800 dark:text-red-200">{item.error}</p> : null}
           {item.status === 'uncertain' ? <p className="rounded-lg bg-amber-500/10 px-3 py-2 text-amber-900 dark:text-amber-200">Sonuç belirsiz: platformda kontrol edin. Sistem kendiliğinden yeniden göndermez.</p> : null}
-          {editable ? (
-            <div className="space-y-2 rounded-lg border border-[rgb(var(--color-border))] p-3">
-              <p className="flex items-center gap-1.5 font-semibold"><Clock className="h-4 w-4" aria-hidden /> Saati değiştir</p>
+          {editable || replannable ? (
+            <div className="space-y-2 rounded-lg border border-[rgb(var(--color-border))] p-3" data-plan-reschedule={editable ? 'edit' : 'replan'}>
+              <p className="flex items-center gap-1.5 font-semibold"><Clock className="h-4 w-4" aria-hidden /> {editable ? 'Saati değiştir' : 'Yeniden planla'}</p>
+              {replannable ? <p className={cn('text-[12px]', muted)}>Plan seçtiğiniz saatte yeniden sıraya alınır. Şimdi hiçbir şey gönderilmez.</p> : null}
               <div className="flex gap-2">
                 <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Tarih" className={cn('h-9 flex-1 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] px-2', focus)} />
                 <input type="time" value={time} onChange={(e) => setTime(e.target.value)} aria-label="Saat" className={cn('h-9 w-28 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] px-2', focus)} />
               </div>
               {problem ? <p className="text-[12px] text-amber-700 dark:text-amber-300">{problem}</p> : null}
-              <button type="button" disabled={busy || !!problem || at === item.dueAt} onClick={() => void save({ dueAt: at }, 'Saat değiştirildi.')} className={btnPrimary}>
-                Kaydet
+              <button type="button" disabled={busy || !!problem || (editable && at === item.dueAt)} onClick={() => void save({ dueAt: at }, editable ? 'Saat değiştirildi.' : 'Plan yeniden sıraya alındı.')} className={btnPrimary}>
+                {editable ? 'Kaydet' : 'Yeniden planla'}
               </button>
             </div>
           ) : null}

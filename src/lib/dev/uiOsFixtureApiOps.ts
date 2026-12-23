@@ -1070,7 +1070,24 @@ export const OPS_FIXTURE_ROUTES: FixtureRoute[] = [
         : { json: { configured: false, gpu: CLONE_GPU, voices: CLONE_VOICES } },
   },
   ...blockWrites('/api/admin/ai-studio/voices', 'Ses klonu oluşturma / test (GPU)'),
-  { method: 'GET', path: '/api/admin/ai-studio', note: 'AI Stüdyo durumu (avatar ön ayarları) — URL yok, liste boş', respond: () => ({ json: { avatars: [] } }) },
+  {
+    method: 'GET',
+    path: '/api/admin/instructions',
+    note: 'AI talimat setleri ve sürümleri (sahte metin) → /admin/ai-instructions',
+    respond: ({ search }) => {
+      const id = search.get('setId')
+      const row = (setId: string, version: number, content: string, changelog: string | null) => ({ id: `${setId}__v${version}`, setId, version, content, changelog, createdAt: T0 - DAY })
+      const base = 'Fikstür talimatı\nBaşlık en çok 90 karakter olsun.\nKaynağı yaz.'
+      if (id && search.get('versions') === '1') {
+        const rows = [row(id, 1, base, null), row(id, 2, `${base}\nSayıları kaynaktaki gibi yaz.`, 'Sayı kuralı eklendi (fikstür)')]
+        // Genel sette v3 hazır ama etkin değil: ekran etkin v2'yi göstermeli
+        return { json: { versions: id === 'global__default' ? [...rows, row(id, 3, base.replace('90', '80'), 'Başlık kısaldı (fikstür)')] : rows } }
+      }
+      const set = (setId: string, layer: string, title: string, scopeKey: string) => ({ id: setId, layer, title, scopeKey, status: 'active', activeVersionId: `${setId}__v2`, activeVersion: 2, createdAt: T0 - DAY, updatedAt: T0 - DAY })
+      return { json: { sets: [set('global__default', 'global', 'Genel talimat (fikstür)', 'default'), set('department__spor', 'department', 'Spor masası (fikstür)', 'spor')] } }
+    },
+  },
+  { method: 'GET', path: '/api/admin/ai-studio', note: 'AI Stüdyo durumu — GPU kapalı, iş ve ön ayar yok', respond: () => ({ json: { configured: false, gpu: null, stopped: null, jobs: [], balance: null, presenterUrl: null, avatars: [], voices: [] } }) },
   ...blockWrites('/api/admin/ai-studio', 'AI Stüdyo üretimi (GPU)'),
 
   // Görev Merkezi

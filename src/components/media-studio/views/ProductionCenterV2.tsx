@@ -7,6 +7,7 @@ import { AlertCircle, AlertTriangle, ArrowUpRight, Check, CheckCircle2, ChevronD
 import { cn } from '@/lib/utils'
 import { overallProgress, type JobStep } from '@/lib/jobs/jobSteps'
 import type { GorevTask } from '@/lib/jobs/gorevTypes'
+import { gorevAccountHref, gorevNewsHref, gorevQuietSince } from '@/lib/jobs/gorevLinks'
 import { DEFAULT_FILTER, accountLabel, currentStepLabel, type FacetOption, type GorevFacets, type GorevFilterState, type GorevGroup, type GorevGroupBy, type GorevStatusFilter } from '@/lib/jobs/gorevFilter'
 import { StudioActions } from '../shell/StudioActions'
 import { Button, EmptyState, ErrorState, Note, Pill, Progress, Skeleton, btn } from '../ui'
@@ -25,6 +26,8 @@ export interface ProductionCenterProps {
   openIds: Set<string>
   toggle: (id: string) => void
   reload: () => void
+  /** Adresle (`?is=`) aranan iş listede yoksa gösterilen not */
+  notice?: string | null
 }
 const took = (ms: number) => {
   const s = Math.max(0, Math.round(ms / 1000))
@@ -57,14 +60,19 @@ function Row({ t, now, open, onToggle }: { t: GorevTask; now: number; open: bool
   const title = t.title ?? t.label
   const failed = t.status === 'failed'
   const running = t.status === 'running'
+  // yalnız gerçek haber / hesap kimliğinde bağlantı (liste, hikâye, kart anahtarlarında yok)
+  const newsHref = gorevNewsHref(t.newsId)
+  const accountHref = gorevAccountHref(t.account?.id)
+  const quiet = gorevQuietSince(t, now)
   return (
-    <li className={cn('border-b border-[rgb(var(--border-subtle))] last:border-b-0', failed && 'bg-[rgb(var(--st-err-soft))]/40')}>
+    <li id={`gorev-${t.id}`} className={cn('border-b border-[rgb(var(--border-subtle))] last:border-b-0', failed && 'bg-[rgb(var(--st-err-soft))]/40')}>
       <div className={cn('flex items-center gap-4 border-l-[3px] px-4 py-3 max-sm:gap-3', failed ? 'border-l-[rgb(var(--st-err))]' : running ? 'border-l-[rgb(var(--color-brand))]' : 'border-l-transparent')}>
         <span className={cn('flex h-12 w-12 shrink-0 items-center justify-center rounded-lg max-sm:h-10 max-sm:w-10', failed ? 'bg-[rgb(var(--st-err))] text-white' : running ? 'bg-[rgb(var(--color-brand))] text-white' : 'bg-[rgb(var(--color-surface))] text-[rgb(var(--color-muted))]')}><Icon className="h-5 w-5" aria-hidden="true" /></span>
         <button type="button" aria-expanded={open} onClick={onToggle} className="min-w-0 flex-1 text-left">
           <span className="st-h3 block truncate">{title}</span>
           <span className="st-meta block truncate">{[t.label, t.category, t.account ? accountLabel(t.account) : null].filter(Boolean).join(' · ')}</span>
           {failed && t.error ? <span className="mt-0.5 flex min-w-0 items-start gap-1 text-[13px] font-medium text-[rgb(var(--st-err))]"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" /><span className="line-clamp-2">{t.error}</span></span> : null}
+          {quiet ? <span data-gorev-quiet className="mt-0.5 flex min-w-0 items-start gap-1 text-[13px] font-medium text-[rgb(var(--st-warn))]"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" /><span className="line-clamp-2">Uzun süredir ilerleme yok — son ilerleme {dateTr(quiet)}</span></span> : null}
         </button>
         {t.status === 'running' ? (
           <div className="w-56 shrink-0 max-md:hidden"><div className="mb-1 flex justify-between gap-2 text-[13px]"><span className="st-meta truncate">{currentStepLabel(t)}</span><b className="tabular-nums">%{pct}</b></div><Progress value={pct} label={`${title} ilerlemesi`} /></div>
@@ -81,7 +89,13 @@ function Row({ t, now, open, onToggle }: { t: GorevTask; now: number; open: bool
         <div className="space-y-4 bg-[rgb(var(--bg-subtle))] px-4 py-4 sm:pl-20">
           {t.error ? <Note tone="err">{t.error}</Note> : null}
           <Steps steps={t.steps.steps} />
-          <p className="st-meta">Başladı: {dateTr(t.startedAt)}{t.finishedAt ? ` · Bitti: ${dateTr(t.finishedAt)}` : ''} · Süre: {took((t.finishedAt ?? now) - t.startedAt)}</p>
+          <p className="st-meta">Başladı: {dateTr(t.startedAt)}{t.finishedAt ? ` · Bitti: ${dateTr(t.finishedAt)}` : ''} · Süre: {took((t.finishedAt ?? now) - t.startedAt)}{running && t.steps.updatedAt ? ` · Son ilerleme: ${dateTr(t.steps.updatedAt)}` : ''}</p>
+          {newsHref || accountHref ? (
+            <div className="flex flex-wrap gap-2">
+              {newsHref ? <Link href={newsHref} className={btn('secondary', 'sm')}>Haberi aç <ArrowUpRight aria-hidden="true" /></Link> : null}
+              {accountHref ? <Link href={accountHref} className={btn('secondary', 'sm')}>Hesabı aç <ArrowUpRight aria-hidden="true" /></Link> : null}
+            </div>
+          ) : null}
           <div className="flex gap-2 md:hidden">{t.outputUrl ? <a href={t.outputUrl} target="_blank" rel="noreferrer" className={btn('secondary', 'sm')}>İzle</a> : null}<Link href={t.href} className={btn('secondary', 'sm')}>Stüdyoda aç</Link></div>
         </div>
       ) : null}
@@ -105,8 +119,10 @@ const STATUS_CARDS: StatusCardDef[] = [
   { id: 'tumu', label: 'Tümü', hint: 'Son 24 saatin işleri', icon: Layers, tone: 'all' },
 ]
 
-function StatusCard({ def, count, active, onClick }: { def: StatusCardDef; count: number; active: boolean; onClick: () => void }) {
+/** `value` null = liste henüz gelmedi ya da okunamadı: «—» yazılır (0 değil). */
+function StatusCard({ def, value, active, onClick }: { def: StatusCardDef; value: number | null; active: boolean; onClick: () => void }) {
   const Icon = def.icon
+  const count = value ?? 0
   const hot = count > 0 && (def.tone === 'err' || def.tone === 'run')
   return (
     <button
@@ -138,7 +154,7 @@ function StatusCard({ def, count, active, onClick }: { def: StatusCardDef; count
       </span>
       <span className="min-w-0">
         <span className="flex items-baseline gap-2">
-          <b className={cn('text-[22px] font-extrabold tabular-nums leading-none', hot && def.tone === 'err' && 'text-[rgb(var(--st-err))]')}>{count}</b>
+          <b className={cn('text-[22px] font-extrabold tabular-nums leading-none', hot && def.tone === 'err' && 'text-[rgb(var(--st-err))]')}>{value ?? '—'}</b>
           <span className="truncate text-[14px] font-semibold">{def.label}</span>
         </span>
         <span className="st-meta mt-0.5 block truncate text-[12px] max-sm:hidden">{def.hint}</span>
@@ -176,7 +192,7 @@ export function ProductionCenterV2(p: ProductionCenterProps) {
       <StudioActions><Button icon={RefreshCw} onClick={p.reload}>Yenile</Button></StudioActions>
       <div role="tablist" aria-label="Durum" className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         {STATUS_CARDS.map((d) => (
-          <StatusCard key={d.id} def={d} count={counts[d.id]} active={filter.status === d.id} onClick={() => setFilter({ status: d.id })} />
+          <StatusCard key={d.id} def={d} value={p.tasks ? counts[d.id] : null} active={filter.status === d.id} onClick={() => setFilter({ status: d.id })} />
         ))}
       </div>
       <div className="flex flex-wrap items-center gap-3">
@@ -191,6 +207,7 @@ export function ProductionCenterV2(p: ProductionCenterProps) {
         {p.tasks ? <span className="st-meta ml-auto text-[12px] max-md:hidden">{p.shownCount} / {p.tasks.length} iş</span> : null}
       </div>
       {p.error && p.tasks ? <Note tone="err">Liste yenilenemedi: {p.error}</Note> : null}
+      {p.notice ? <Note>{p.notice}</Note> : null}
       {p.error && !p.tasks ? <div className="st-panel"><ErrorState text={p.error} onRetry={p.reload} /></div> : !p.tasks ? <div className="space-y-3">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-[72px]" />)}</div> : !p.shownCount ? (
         <div className="st-panel">{facet || filter.status !== 'tumu' ? <EmptyState icon={filter.status === 'hata' ? AlertCircle : Clapperboard} title={filter.status === 'hata' && !facet ? 'Hatalı üretim yok' : 'Bu süzgeçte üretim yok'} text="Başka bir durum ya da tür seçin." /> : <EmptyState icon={Clapperboard} title="Son 24 saatte üretim yok" text="Bir video ya da yapay zekâ işi başlattığınızda burada adım adım görünür." />}</div>
       ) : sections.map((g) => (

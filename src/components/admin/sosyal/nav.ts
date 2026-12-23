@@ -97,6 +97,18 @@ export function parseRoute(path: string[] | undefined): Route {
   return { screen }
 }
 
+/** Genel ekran ↔ hesap sekmesi eşlemesi: hesap değiştirilince kullanıcı aynı işte kalır. */
+const SCREEN_TAB: Partial<Record<ScreenId, AccountTab>> = { inbox: 'mesajlar', comments: 'yorumlar', posts: 'paylasimlar', calendar: 'takvim', analytics: 'analiz', automation: 'otomasyon' }
+
+/** Bulunulan adrese göre, başka bir hesaba geçince açılacak sekme (hesap sayfasında aynı sekme, genel ekranda karşılığı). */
+export function accountTabForPath(pathname: string): AccountTab {
+  if (!pathname.startsWith(`${BASE}/`)) return 'genel'
+  const r = parseRoute(pathname.slice(BASE.length + 1).split('/').filter(Boolean))
+  if (r.screen === 'not_found') return 'genel'
+  if (r.screen === 'account') return r.tab ?? 'genel'
+  return SCREEN_TAB[r.screen] ?? 'genel'
+}
+
 export const accountHref = (id: string, tab: AccountTab = 'genel') => `${BASE}/hesap/${encodeURIComponent(id)}${tab === 'genel' ? '' : `/${tab}`}`
 
 export const SCREEN_TITLE: Record<ScreenId, string> = Object.fromEntries([...MAIN_NAV, ...ADMIN_NAV].map((n) => [n.id, n.label])) as Record<ScreenId, string>

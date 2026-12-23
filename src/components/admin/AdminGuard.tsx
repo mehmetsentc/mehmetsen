@@ -7,6 +7,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { ROUTES } from '@/constants/routes'
 import { canAccessCms } from '@/lib/cmsAuth'
 import { AdminAccessDenied } from '@/components/admin/AdminAccessDenied'
+import { AdminShellSkeleton } from '@/components/admin/shell/AdminShellSkeleton'
 import {
   isScopedEditorPathAllowed,
   loadMyStaffScope,
@@ -15,11 +16,16 @@ import {
 
 const IS_DEV = process.env.NODE_ENV === 'development'
 
+/**
+ * ADMIN-SHELL: bekleme, kabuğun yerleşimini koruyan nötr iskelettir (tam ekran kırmızı yükleme göstergesi yok).
+ * Oturum yokken (yönlendirme) panel iskeleti gösterilmez; yalnız kısa bir bilgi satırı çıkar.
+ */
 function AdminSpinner({ label }: { label?: string }) {
+  if (!label) return <AdminShellSkeleton />
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[rgb(var(--color-bg))]">
-      <div className="h-10 w-10 animate-spin rounded-full border-4 border-brand-600 border-t-transparent" />
-      {label && <p className="text-sm text-[rgb(var(--color-muted))]">{label}</p>}
+    <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[rgb(var(--color-bg))]" role="status">
+      <div className="h-7 w-7 animate-spin rounded-full border-2 border-[rgb(var(--color-border))] border-t-[rgb(var(--color-muted))]" aria-hidden="true" />
+      <p className="text-sm text-[rgb(var(--color-muted))]">{label}</p>
     </div>
   )
 }

@@ -18,7 +18,7 @@ describe('Yayın Hakları UX + bulk', () => {
     'utf8'
   )
   const sidebar = readFileSync(
-    join(process.cwd(), 'src/components/admin/CMSSidebar.tsx'),
+    join(process.cwd(), 'src/lib/admin/adminNav.ts'),
     'utf8'
   )
 

@@ -7,13 +7,15 @@ import { cn } from '@/lib/utils'
 import type { AutomationJobPublic, AutomationJobStatus } from '@/lib/social/automation/jobs'
 import { PLATFORM_LABEL, socialApi, type SocialAccountRow } from './socialClient'
 
-type LedgerRow = { newsId: string; accountId: string; platform: string; format: string; status: string; externalPostId: string | null; trigger: string | null; updatedAt: number }
+type LedgerRow = { newsId: string; newsTitle?: string | null; accountId: string; platform: string; format: string; status: string; externalPostId: string | null; trigger: string | null; updatedAt: number }
+
+const FORMAT_TEXT: Record<string, string> = { post: 'Gönderi', story: 'Hikâye', reel: 'Reels', video_story: 'Video hikâye', text: 'Metin' }
 
 const LEDGER_TEXT: Record<string, { text: string; tone: string }> = {
   succeeded: { text: 'Yayımlandı', tone: 'text-emerald-700 dark:text-emerald-300' },
   publishing: { text: 'Gönderiliyor', tone: 'text-blue-700 dark:text-blue-300' },
   failed: { text: 'Başarısız', tone: 'text-red-700 dark:text-red-300' },
-  uncertain: { text: 'Sonuç belirsiz (doğrulanıyor)', tone: 'text-amber-700 dark:text-amber-300' },
+  uncertain: { text: 'Sonuç belirsiz — platformda kontrol edin', tone: 'text-amber-700 dark:text-amber-300' },
 }
 const JOB_TEXT: Record<AutomationJobStatus, string> = {
   queued: 'Sırada',
@@ -21,7 +23,7 @@ const JOB_TEXT: Record<AutomationJobStatus, string> = {
   published: 'Yayımlandı',
   failed: 'Başarısız',
   cancelled: 'İptal edildi',
-  uncertain: 'Sonuç belirsiz',
+  uncertain: 'Sonuç belirsiz — platformda kontrol edin',
   skipped: 'Atlandı',
   awaiting_approval: 'TikTok onayı bekliyor',
 }
@@ -39,7 +41,7 @@ export function ShareHistory({ accountFilter }: { accountFilter?: (a: SocialAcco
     setLoading(true)
     setError(null)
     const [h, a] = await Promise.all([
-      socialApi<{ records: LedgerRow[]; jobs: AutomationJobPublic[] }>('/api/social/history'),
+      socialApi<{ records: LedgerRow[]; jobs: AutomationJobPublic[] }>('/api/social/history?titles=1'),
       socialApi<{ accounts: SocialAccountRow[] }>('/api/social/accounts'),
     ])
     if (!h.ok) setError(h.error)
@@ -90,10 +92,12 @@ export function ShareHistory({ accountFilter }: { accountFilter?: (a: SocialAcco
               const s = LEDGER_TEXT[r.status] ?? { text: r.status, tone: '' }
               return (
                 <li key={`${r.accountId}:${r.newsId}:${r.format}`} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 py-2">
+                  {/* Başlık önce: satır hangi haber olduğunu söyler; kimlik yalnız başlık okunamadıysa görünür. */}
+                  <span className="min-w-0 basis-full truncate font-semibold sm:basis-auto sm:max-w-[46%]" title={r.newsTitle ?? undefined}>{r.newsTitle || 'Haber başlığı okunamadı'}</span>
                   <span className={cn('font-semibold', s.tone)}>{s.text}</span>
                   <span>{name(r.accountId)}</span>
                   <span className="text-xs text-[rgb(var(--color-muted))]">
-                    {PLATFORM_LABEL[r.platform] ?? r.platform} · {r.format === 'story' ? 'Hikâye' : 'Gönderi'} · {TRIGGER_TEXT[r.trigger ?? ''] ?? r.trigger ?? '—'} · haber {r.newsId}
+                    {PLATFORM_LABEL[r.platform] ?? r.platform} · {FORMAT_TEXT[r.format] ?? r.format} · {TRIGGER_TEXT[r.trigger ?? ''] ?? r.trigger ?? '—'}{r.newsTitle ? '' : ` · kayıt ${r.newsId}`}
                   </span>
                   <span className="ml-auto text-xs text-[rgb(var(--color-muted))]">{fmt(r.updatedAt)}</span>
                 </li>

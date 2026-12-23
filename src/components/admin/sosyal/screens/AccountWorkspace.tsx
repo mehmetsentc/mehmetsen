@@ -23,6 +23,8 @@ import { CommentsView, PostThumb } from './CommentsView'
 import { PostsView } from './PostsView'
 import { CalendarView } from './CalendarView'
 import { AnalyticsView } from './AnalyticsView'
+import { studioFormatsLabel } from '@/lib/social/accounts/studioCapabilities'
+
 
 const CAP_STATE = {
   granted: { t: 'Verildi', Icon: CheckCircle2, tone: 'text-emerald-600 dark:text-emerald-400' },
@@ -201,7 +203,7 @@ function AccountSettings({ a }: { a: StudioAccount }) {
     ['Son bağlantı denetimi', fmtDateTime(a.connectionCheckedAt)],
     ['İzinlerin son doğrulanması', fmtDateTime(a.permissionsVerifiedAt)],
     ['Son yenileme', fmtDateTime(a.tokenRefreshedAt)],
-    ['Yayın biçimleri', a.formats.length ? a.formats.join(', ') : '—'],
+    ['Yayın biçimleri', studioFormatsLabel(a.platform, a.formats, a.videoFormats)],
   ]
   return (
     <div className="mx-auto grid w-full max-w-[1200px] gap-4 px-3 py-4 sm:px-5 lg:grid-cols-2">

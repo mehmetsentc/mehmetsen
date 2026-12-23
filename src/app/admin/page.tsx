@@ -31,21 +31,20 @@ function tsToMs(val: unknown): number {
   return 0
 }
 
+// Okunmamış / okunamamış her sayı null kalır; ekranda «—» görünür (ölçülmemiş 0 yok).
 const EMPTY_STATS: OsDashStats = {
-  totalPublished: 0,
-  pendingReview: 0,
-  publishedToday: 0,
-  totalUsers: 0,
+  totalPublished: null,
+  pendingReview: null,
+  publishedToday: null,
+  totalUsers: null,
   totalReads: null,
-  smmActive: 0,
-  smmTotal: 81,
-  draftCount: 0,
-  scheduledCount: 0,
-  archiveCount: 0,
-  aiTaskOpen: 0,
-  factCheckOpen: 0,
-  seoOpen: 0,
-  smmQueue: 0,
+  smmActive: null,
+  smmTotal: null,
+  draftCount: null,
+  aiTaskOpen: null,
+  factCheckOpen: null,
+  seoOpen: null,
+  smmQueue: null,
 }
 
 export default function AdminIndexPage() {
@@ -54,16 +53,19 @@ export default function AdminIndexPage() {
   const [stats, setStats] = useState<OsDashStats>(EMPTY_STATS)
   const [loading, setLoading] = useState(true)
   const [liveEvents, setLiveEvents] = useState<OsLiveEvent[]>([])
+  // Canlı akış dinleyicileri: hepsi yanıt verdi mi, kaçı okunamadı (hata «boş» gibi gösterilmez)
+  const [liveState, setLiveState] = useState<{ loaded: boolean; failed: number }>({ loaded: false, failed: 0 })
   const [agentActivity, setAgentActivity] = useState<OsAgentActivity[]>([])
   const [smmActiveSlugs, setSmmActiveSlugs] = useState<Set<string>>(new Set())
-  const [orgSummary, setOrgSummary] = useState({
+  // count null = ajan listesi okunmadı («—»)
+  const [orgSummary, setOrgSummary] = useState<{ eic: string; desks: Array<{ label: string; count: number | null }> }>({
     eic: 'Genel Yayın Yönetmeni AI',
     desks: [
-      { label: 'Gündem', count: 0 },
-      { label: 'Yerel masalar', count: 0 },
-      { label: 'Fact Check', count: 0 },
-      { label: 'SEO', count: 0 },
-      { label: 'SMM ağı', count: 0 },
+      { label: 'Gündem', count: null },
+      { label: 'Yerel masalar', count: null },
+      { label: 'Fact Check', count: null },
+      { label: 'SEO', count: null },
+      { label: 'SMM ağı', count: null },
     ],
   })
   // UI-OS-1 final: öncelik şeridi — okunamayan değer null kalır («—»), sahte 0 yok
@@ -113,17 +115,20 @@ export default function AdminIndexPage() {
         totalReads = null
       }
 
-      const next: OsDashStats = {
-        ...EMPTY_STATS,
+      // Yalnız bu okumanın alanları yazılır; ajan / kuyruk sayıları (ayrı istek) ezilmez.
+      const counts = {
         totalPublished: publishedSnap ? publishedSnap.data().count : null,
         pendingReview: pendingReview,
         publishedToday: todaySnap ? todaySnap.data().count : null,
-        totalUsers: usersSnap?.data().count ?? 0,
-        draftCount: draftSnap?.data().count ?? 0,
+        totalUsers: usersSnap ? usersSnap.data().count : null,
+        draftCount: draftSnap ? draftSnap.data().count : null,
         totalReads,
       }
-      _pageStatsCache = { data: next, t: Date.now() }
-      setStats(next)
+      setStats((prev) => {
+        const next: OsDashStats = { ...prev, ...counts }
+        _pageStatsCache = { data: next, t: Date.now() }
+        return next
+      })
     } catch (e) {
       console.error(e)
     } finally {
@@ -149,6 +154,7 @@ export default function AdminIndexPage() {
     if (isMobile !== false) return
     if (process.env.NODE_ENV === 'development' && UI_OS_FIXTURE) {
       setLiveEvents(uiOsFixtureLiveEvents())
+      setLiveState({ loaded: true, failed: 0 })
       return
     }
     const qPublished = query(collection(db, Collections.NEWS), orderBy('createdAt', 'desc'), limit(8))
@@ -169,6 +175,16 @@ export default function AdminIndexPage() {
     let published: OsLiveEvent[] = []
     let pending: OsLiveEvent[] = []
     let breaking: OsLiveEvent[] = []
+    const listeners: Record<'published' | 'pending' | 'breaking', 'wait' | 'ok' | 'err'> = { published: 'wait', pending: 'wait', breaking: 'wait' }
+    const mark = (key: keyof typeof listeners, state: 'ok' | 'err', error?: unknown) => {
+      listeners[key] = state
+      if (state === 'err') console.error('[dashboard live]', key, error)
+      const all = Object.values(listeners)
+      const loaded = all.every((v) => v !== 'wait')
+      const failed = all.filter((v) => v === 'err').length
+      setLiveState((prev) => (prev.loaded === loaded && prev.failed === failed ? prev : { loaded, failed }))
+    }
+    setLiveState({ loaded: false, failed: 0 })
 
     const merge = () => {
       const all = [...pending, ...breaking, ...published].sort((a, b) => b.createdAt - a.createdAt)
@@ -192,8 +208,9 @@ export default function AdminIndexPage() {
           }
         })
         merge()
+        mark('published', 'ok')
       },
-      () => {}
+      (e) => mark('published', 'err', e)
     )
     const u2 = onSnapshot(
       qPending,
@@ -213,8 +230,9 @@ export default function AdminIndexPage() {
           }
         })
         merge()
+        mark('pending', 'ok')
       },
-      () => {}
+      (e) => mark('pending', 'err', e)
     )
     const u3 = onSnapshot(
       qBreaking,
@@ -233,8 +251,9 @@ export default function AdminIndexPage() {
           }
         })
         merge()
+        mark('breaking', 'ok')
       },
-      () => {}
+      (e) => mark('breaking', 'err', e)
     )
     return () => {
       u1()
@@ -306,11 +325,11 @@ export default function AdminIndexPage() {
               },
               {
                 label: 'Fact Check',
-                count: agents.filter((a) => a.roleTemplateId === 'fact-checker').length || 1,
+                count: agents.filter((a) => a.roleTemplateId === 'fact-checker').length,
               },
               {
                 label: 'SEO',
-                count: agents.filter((a) => a.roleTemplateId === 'seo-editor').length || 1,
+                count: agents.filter((a) => a.roleTemplateId === 'seo-editor').length,
               },
               {
                 label: 'SMM ağı',
@@ -363,7 +382,7 @@ export default function AdminIndexPage() {
         if (queueRes?.ok) {
           const body = (await queueRes.json()) as { counts?: { queued?: number; failed?: number } }
           if (!cancelled) {
-            setStats((prev) => ({ ...prev, smmQueue: body.counts?.queued ?? 0 }))
+            setStats((prev) => ({ ...prev, smmQueue: typeof body.counts?.queued === 'number' ? body.counts.queued : null }))
             setPriority((prev) => ({
               ...prev,
               queued: typeof body.counts?.queued === 'number' ? body.counts.queued : null,
@@ -414,11 +433,14 @@ export default function AdminIndexPage() {
 
   return (
     <div className="flex flex-col admin-shell">
-      <CMSHeader title="Dashboard" subtitle="Haber odası kontrol merkezi" actions={headerActions} />
+      <CMSHeader title="Genel Bakış" subtitle="Haber odası kontrol merkezi" actions={headerActions} />
       <NewsroomOsDashboard
         stats={stats}
         loading={loading}
         liveEvents={liveEvents}
+        liveLoaded={liveState.loaded}
+        liveFailed={liveState.failed}
+        canSocialView={can('social:view')}
         agentActivity={agentActivity}
         smmActiveSlugs={smmActiveSlugs}
         orgSummary={orgSummary}

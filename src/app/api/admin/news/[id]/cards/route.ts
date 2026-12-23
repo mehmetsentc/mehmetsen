@@ -7,6 +7,7 @@
  *   GET  ?job=…                       → paylaşım işinin durumu (yalnız başlatan)
  * Yalnız sosyal hesap yöneticileri; il yöneticisi yalnız yetkili olduğu hesapları görür (listManualTargetAccounts).
  */
+import { cardTextWarnings } from '@/lib/newsCards/newsCardText'
 import { json, readJsonBody, requireAccountManager } from '@/lib/social/accounts/connect/routeHelpers'
 import { actorFromCms } from '@/lib/social/accounts/actor'
 import { platformImplementsCarousel, publishableKinds } from '@/lib/social/accounts/capabilities'
@@ -21,7 +22,7 @@ import { buildPublicArticleUrl } from '@/lib/social/articleUrl'
 import { withSocialUtm } from '@/lib/social/utm'
 import { isReelJobId, readReelJob, reelJobId, startReelJob } from '@/lib/reels/reelJobs'
 import { NEWS_CARD_INFO, NEWS_CARD_TEMPLATES, isNewsCardTemplate, parseSignature } from '@/lib/newsCards/newsCardModel'
-import { cardsFor, loadNewsForCards, renderNewsCardsAndStore, storedCards } from '@/lib/newsCards/newsCardStore'
+import { cardTemplateBlocks, cardsFor, cardsNeedReview, loadNewsForCards, renderNewsCardsAndStore, storedCards } from '@/lib/newsCards/newsCardStore'
 import type { CardAspect } from '@/lib/newsCards/newsCardRender'
 
 export const runtime = 'nodejs'
@@ -64,14 +65,19 @@ export async function GET(request: Request, { params }: Ctx) {
   if (!n) return json({ error: 'Haber bulunamadı', code: 'not_found' }, 404)
   const tq = url.searchParams.get('template')
   const r = cardsFor(n, isNewsCardTemplate(tq) ? tq : null)
+  const blocks = cardTemplateBlocks(n)
   const frames = r.template === 'saglik-seti' ? Math.min(10, 2 + Math.max(1, r.content.items.length)) : 1
   return json({
-    templates: NEWS_CARD_TEMPLATES.map((id) => ({ id, label: NEWS_CARD_INFO[id].label, desc: NEWS_CARD_INFO[id].desc, set: NEWS_CARD_INFO[id].set })),
+    // blocked: şablon bu habere uygun değilse açık nedeni (panel düğmeyi kapatır ve nedeni gösterir)
+    templates: NEWS_CARD_TEMPLATES.map((id) => ({ id, label: NEWS_CARD_INFO[id].label, desc: NEWS_CARD_INFO[id].desc, set: NEWS_CARD_INFO[id].set, blocked: blocks[id] })),
     template: r.template,
     suggested: r.suggested,
     content: r.content,
     problem: r.problem,
+    textWarnings: cardTextWarnings(r.content),
+    blocked: r.blocked,
     sensitive: n.sensitive,
+    review: cardsNeedReview(n),
     published: n.status === 'published',
     accounts: await accountsFor(auth.ctx, frames),
   })
@@ -88,6 +94,8 @@ export async function POST(request: Request, { params }: Ctx) {
   if (body.action === 'render') {
     if (!isNewsCardTemplate(body.template)) return json({ error: 'Şablon geçersiz', code: 'invalid' }, 400)
     const r = cardsFor(n, body.template, body.edits)
+    // Uygunsuz şablon sunucuda da çizilmez (panel dışından gelen istek dahil).
+    if (r.blocked) return json({ error: r.blocked.reason, code: 'template_unfit', suggested: r.suggested }, 409)
     try {
       const out = await renderNewsCardsAndStore(newsId, r.template, r.content, aspectOf(body.aspect), parseSignature(body.signature))
       return json({ ...out, problem: r.problem, content: r.content, accounts: await accountsFor(auth.ctx, out.urls.length) })
@@ -99,6 +107,11 @@ export async function POST(request: Request, { params }: Ctx) {
 
   if (body.action === 'share') {
     if (n.status !== 'published') return json({ error: 'Haber yayında değil', code: 'not_published' }, 409)
+    // Panel şablonu da gönderir: uygun olmayan şablonla daha önce üretilmiş bir set paylaşılmaz.
+    if (isNewsCardTemplate(body.template)) {
+      const unfit = cardTemplateBlocks(n)[body.template]
+      if (unfit) return json({ error: unfit, code: 'template_unfit' }, 409)
+    }
     const key = typeof body.key === 'string' ? body.key : ''
     const urls = await storedCards(newsId, key)
     if (!urls.length) return json({ error: 'Önce kartları üretin', code: 'no_cards' }, 409)

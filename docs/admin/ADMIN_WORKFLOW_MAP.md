@@ -1,0 +1,72 @@
+# NaHaber Yönetim Paneli — İş Akışı Haritası (önce / sonra)
+
+**Ölçüm ortamı:** yerel fikstür sunucusu (sahte Firebase, sahte süper yönetici, sahte `/api/*` yanıtları), 1440 × 900, 23 Aralık 2026. Gerçek hesap, gerçek yayın, yapay zekâ çağrısı ya da ücretli servis kullanılmadı.
+
+- **Sonra** sütunu tarayıcıda tıklanarak ölçüldü; «(test)» yazanlar yalnız birim testle, «(kod)» yazanlar yalnız koddan doğrulandı.
+- **Önce** sütunu `7cb8ea0` sürümünün kodundan ve ekran kaydından çıkarıldı; ayrıca tıklanarak sayılmadı.
+- Bu ölçüm otomasyondur, insan kabulü değildir.
+
+## Özet ölçüm
+
+Her hücre: **ekran geçişi / tıklama / zorunlu geri dönüş / yeniden seçim** (haber, hesap ya da süzgeç).
+
+| # | Akış | Önce | Sonra | Sonuç |
+|---|---|---|---|---|
+| 1 | Herhangi bir ekrandan başka alana | 1 / 2 / 0 / 0, kabuk yeniden kurulur | 1 / **1** / 0 / 0, kabuk yerinde | PASS |
+| 2 | Bir hesabın mesaj → yorum → paylaşım → takvim → analiz → otomasyon ekranları | 5 / 5 + 5 seçim / 0 / **5** | 5 / 6 / 0 / **0** | PASS |
+| 3 | Aynı hesapla içerik oluşturmaya geçiş | 1 / 1 + seçim / 0 / 1 | 1 / 1 / 0 / **0** | PASS |
+| 4 | Belirsiz yayını platformda doğrulama | 1 (eski ekran) / 3 / 1 / 0 | **0** / **1** / **0** / 0 | PASS |
+| 5 | Başarısız planı yeniden planlama | 1 / yeniden oluşturma / 1 / 1 | **0** / 3 / 0 / 0 | PASS |
+| 6 | Haber kartından Kart Stüdyosuna | 2 / 4+ / 0 / 1 (haber yeniden aranır) | 1 / **1** / 0 / **0** | PASS |
+| 7 | Kurgudan aynı haberle şablonlu Reels | 1 / 2 / 0 / 1 | 1 / 2 / 0 / **0** | PASS (bağlantı tarayıcıda, `&newsId=` ile) |
+| 8 | Editörden kaynak habere | 5 ekranda 404, 3 ekranda bağlantı yok | yeni sekmede 1 tık, editör açık kalır | PASS |
+| 9 | Gösterge «Hatalı AI görevi» → liste → geri | 1 / 1 / 1 / 1 (liste süzülmez) | 1 / 1 / 1 / **0** (`?status=FAILED`) | PASS |
+| 10 | Görev bildirimi → görev ayrıntısı | satır elle bulunur | `?is=` ile satır açık gelir | PASS |
+| 11 | Görevden habere / hesaba | elle arama | 1 tık | PASS (test) |
+| 12 | Etkinlikten Reels'e | 1 / 1 / 0 / 1 | 1 / 1 / 0 / **0** | (kod) |
+| 13 | Onay ekranı → masaüstünde tek haber | çıkmaz: «mobil içindir» | inceleme ekranı açılır | KISMİ: fikstürde haber belgesi yok, yalnız hata durumu görüldü |
+| 14 | API Merkezi sayısı → aynı kayıtların listesi | 1 / 1 + süzgeç / 0 / 1 | 1 / 1 / 0 / **0** | PASS (test) · tarayıcıda görülmedi, fikstürde bölüm kapalı |
+
+Kısalan hiçbir yol onay, yetki ya da platform denetimi kaldırılarak elde edilmedi.
+
+## Belirsiz yayın akışı (ayrıntı)
+
+1. `/admin/sosyal/paylasimlar?durum=belirsiz` → satırda «Platformda doğrula».
+2. İstek platformdan **yalnız okur** (`POST …/check`). Kanıt varsa kayıt «yayınlandı» ya da «yayınlanmadı» olarak kapanır; yoksa açık kalır.
+3. Ölçüm: ilk denemede «hâlâ işleniyor olabilir, kayıt açık kaldı»; ikincide «platformda bulundu, kapatıldı» + «Gönderiyi aç». Giden yazma isteği: yalnız 2 adet `/check`. Yeniden gönderme isteği **0**, ekranda yeniden gönderme düğmesi **0**.
+4. Reels ve video hikâye (Instagram, Facebook, Threads) dışındaki biçimlerde platformdan okuma desteklenmiyor; satırda neden yazar ve elle karar ekranına gidilir.
+5. Yeniden gönderme yalnız eski ekranda, «platformda kontrol ettim» onayıyla yapılabilir.
+
+## Paylaşım geçmişinde haber başlığı — okuma maliyeti
+
+| Seçenek | Açılış başına ek Firestore okuması | Karar |
+|---|---|---|
+| Her haberi ayrı okumak | en çok 100 | Reddedildi |
+| Her açılışta toplu okumak | en çok 100 | Önceki tur böyleydi; kaldırıldı |
+| İş kaydındaki başlık → bellek (10 dk) → yalnız başlık alanını toplu okumak | genelde 0; yalnız bilinmeyen haberler | **Seçildi** |
+| Başlığı paylaşım kaydına yazmak | 0 | Şema değişikliği ister, yapılmadı |
+
+Başlık yalnız geçmiş ekranı isterse (`?titles=1`) okunur; aynı uç noktayı kullanan diğer dört ekran ek okuma yapmaz.
+
+## Durum ayrımı: yükleniyor / boş / okunamadı / sıfır
+
+Genel Bakış, Canlı Haber Merkezi, Görev Merkezi, Etkinlik Masası, Haber Arşivi, tek haber onayı, AI Talimatlar, AI Maliyet ve AI Görevler ekranlarında okunamayan sayı artık «0» değil «—» ve nedeniyle gösterilir; «Yeniden dene» düğmesi vardır. Fikstürde görülen hata durumları: Etkinlik Masası, AI Talimatlar, tek haber onayı.
+
+## Adreste tutulan süzgeçler
+
+| Ekran | Parametreler |
+|---|---|
+| Haberler | `filter`, `category`, `sort`, `q`, `il` (yalnız Yerel kategorisinde), `gorunum` |
+| Haber Arşivi | `q`, `gun` (7 / 30 / 90; sorguya girer) |
+| Etkinlik Masası | `il`, `kategori`, `aralik`, `gorselsiz`, `q`, `sekme` |
+| Canlı Haber Merkezi | `tur` |
+| Görev Merkezi | mevcut süzgeçler + `is` |
+| AI Görevler / Maliyet / Talimatlar | `status` / `aralik` / `set`, `ajan` |
+| API Merkezi › Sağlayıcılar, Kotalar | on bir süzgeç + `gorunum`, `saglayici` / `sekme`, `durum` |
+| Sosyal ekranlar | `hesap`, `durum`, `bolum` |
+
+## Denenmeyenler
+
+- Süper yönetici dışındaki roller tarayıcıda (birim testte var).
+- Yavaş ağ, oturum içinde rol değişimi, gerçek veri hacmi.
+- Haberden video üretip yayına kadar giden uçtan uca yol: üretim ücretli ses / GPU çağrısı, yayın gerçek hesap ister; ikisi de bu görevde yasak.

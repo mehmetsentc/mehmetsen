@@ -584,7 +584,7 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
         crop={setCropFor}
         openExport={() => setExportOpen(true)}
         goTo={(href) => void goTo(href)}
-        templateLink={reelsLinkFor}
+        templateLink={(id) => reelsLinkFor(id, p.linkedNewsId)}
         player={(v2) => <Player v2={v2} d={d} assets={assets} tl={tl} t={t} setT={setT} playing={playing} setPlaying={setPlaying} sel={sel} onSelectText={(id) => setSel({ kind: 'text', id })} onMoveText={(id, x, y) => edit(`${id}:yer`, (dr) => ({ ...dr, texts: dr.texts.map((c) => (c.id === id ? { ...c, x, y } : c)) }))} />}
         mediaPanel={<MediaTool p={p} onAdd={addClip} serverAction={serverAction} initial={initialMedia} />}
         audioPanel={<AudioTool projectId={p.id} ensure={() => saver.ensure()} d={d} onMusic={addMusic} t={t} serverAction={serverAction} onPick={(id) => setSel({ kind: 'audio', id })} />}

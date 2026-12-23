@@ -38,7 +38,8 @@ const LOOK_HINT: Partial<Record<CategoryLookId, string>> = {
 type Tpl = GalleryItem & { id: ReelTemplateId }
 const ITEMS: Tpl[] = GALLERY_ITEMS.filter((it): it is Tpl => isReelTemplateId(it.id))
 
-export const reelsLinkFor = (id: ReelTemplateId) => `/admin/media-studio/reels?template=${id}`
+/** Şablonla yeni Reels; `newsId` verilirse kaynak haber taşınır (kullanıcı haberi yeniden seçmez). */
+export const reelsLinkFor = (id: ReelTemplateId, newsId?: string | null) => `/admin/media-studio/reels?template=${id}${newsId ? `&newsId=${encodeURIComponent(newsId)}` : ''}`
 
 function Badges({ it, dark = false }: { it: Tpl; dark?: boolean }) {
   const c = dark ? 'bg-black/55 text-white' : 'bg-[rgb(var(--color-surface))] text-[rgb(var(--color-muted))]'

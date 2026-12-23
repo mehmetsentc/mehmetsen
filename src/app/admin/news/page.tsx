@@ -72,6 +72,7 @@ import { BulkAssign, DeskSettingsButton, DeskViewChips, SuggestionBox, lockSugge
 import { newsProblems } from '@/lib/news/newsProblems'
 import { recommendTemplate, reelTemplate } from '@/lib/reels/reelTemplates'
 import { jobAffectsNewsCounts, notifyNewsCountsChanged } from '@/lib/admin/newsCountsEvents'
+import { partialCountLabel, patchQuery, pickOption } from '@/lib/admin/urlFilters'
 
 // ── Types ──────────────────────────────────────────────────────────────────
 type AiMode = 'rewrite' | 'seo' | 'tags' | 'headline'
@@ -123,6 +124,15 @@ const SUB_LABEL: Partial<Record<AdminNewsFilter, string>> = {
   pending: 'Onay bekliyor',
   review: 'İnceleme',
   duplicate: 'Tekrar haber',
+}
+
+// Liste durumu URL'de tutulur: `q` (arama), `il` (Yerel il filtresi), `gorunum` (masa görünümü).
+// Varsayılan değerin karşılığı boştur → parametre yazılmaz. URL'den okunan değer bu listelerle doğrulanır.
+const DESK_VIEW_PARAM: Record<DeskView, string> = { all: '', fix: 'duzeltilecek', same: 'ayni' }
+const PROVINCE_SLUGS: readonly string[] = TURKISH_PROVINCES.map((p) => p.slug)
+const URL_STATUS_FILTERS: readonly string[] = ['published', 'pending', 'review', 'duplicate', 'draft', 'removed', 'featured', 'local-featured']
+function deskViewFromParam(raw: string | null): DeskView {
+  return (Object.keys(DESK_VIEW_PARAM) as DeskView[]).find((k) => DESK_VIEW_PARAM[k] !== '' && DESK_VIEW_PARAM[k] === raw) ?? 'all'
 }
 
 const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
@@ -1571,7 +1581,7 @@ function AdminNewsDesktopPage() {
   const [subcategoryFilter, setSubcategoryFilter] = useState(
     hydrateAdminNewsCategory(categoryParam).sub,
   )
-  const [cityFilter, setCityFilter] = useState('')
+  const [cityFilter, setCityFilter] = useState(() => pickOption(searchParams.get('il'), PROVINCE_SLUGS, ''))
   const pendingCategoryRef = useRef<string | null>(null)
   const cachedCitiesRef = useRef<{ slug: string; name: string; count: number }[]>([])
   const cachedSubCountsRef = useRef<{ parent: string; counts: Map<string, number> } | null>(null)
@@ -1611,12 +1621,25 @@ function AdminNewsDesktopPage() {
     }
   }, [searchParams])
   const [search, setSearch] = useState(qParam)
+  // URL'ye yazılacak arama metni (yazarken gecikmeli güncellenir) ve en son yazdığımız değer:
+  // kendi yazdığımız `q` geri okunup o sırada yazılmakta olan metni ezmesin.
+  const [urlSearch, setUrlSearch] = useState(qParam.trim())
+  const writtenQRef = useRef(qParam.trim())
+  // Yazımımız URL'ye oturana dek eski `q`: bu arada eski URL'den kurulan bir yönlendirme onu geri getirirse yok sayılır.
+  const staleQRef = useRef<string | null>(null)
   const sortParam = searchParams.get('sort')
   const [sortBy, setSortBy] = useState<AdminNewsSort>(sortParam === 'views' ? 'views' : 'date')
 
   useEffect(() => {
     const q = searchParams.get('q') ?? ''
-    if (q && q !== search) setSearch(q)
+    if (q.trim() === writtenQRef.current) {
+      staleQRef.current = null
+    } else if (q && q.trim() !== staleQRef.current) {
+      // dışarıdan gelen arama (bağlantı, komut paleti): metin kutusu ve URL durumu ona uyar
+      writtenQRef.current = q.trim()
+      setUrlSearch(q.trim())
+      if (q !== search) setSearch(q)
+    }
     const s = searchParams.get('sort')
     if (s === 'views' || s === 'date') setSortBy(s)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- hydrate from URL only when params change
@@ -1632,12 +1655,35 @@ function AdminNewsDesktopPage() {
   const [confirmBulkRemove, setConfirmBulkRemove] = useState(false)
   const [editingPost, setEditingPost] = useState<AdminNewsItem | null>(null)
   // E1: görünüm (düzeltilecekler / aynı haber), öneriler, ayarlar, kısayol odağı
-  const [deskView, setDeskView] = useState<DeskView>('all')
+  const [deskView, setDeskView] = useState<DeskView>(() => deskViewFromParam(searchParams.get('gorunum')))
   const [deskSettings, setDeskSettings] = useDeskSettings()
   const [ignoredSug, ignoreSug] = useIgnoredSuggestions()
   const [suggestions, setSuggestions] = useState<Record<string, DeskSuggestion>>({})
   const [focusIdx, setFocusIdx] = useState(-1)
   const searchInputRef = useRef<HTMLInputElement>(null)
+
+  // Arama, il ve görünüm → URL (`q`, `il`, `gorunum`); yenilemede ve paylaşılan bağlantıda aynı liste açılır.
+  // Sekme / kategori / sıralama değişimi yoldayken (URL henüz durumu yansıtmıyorken) yazılmaz: araya giren
+  // yazım bekleyen yönlendirmeyi iptal ederdi. URL yerine oturunca bu etki yeniden çalışır.
+  useEffect(() => {
+    if (rawTab) return
+    const urlFilter = searchParams.get('filter') ?? ''
+    const settled =
+      pendingCategoryRef.current === null &&
+      (URL_STATUS_FILTERS.includes(urlFilter) ? urlFilter : 'all') === filter &&
+      (searchParams.get('sort') === 'views' ? 'views' : 'date') === sortBy
+    if (!settled) return
+    const current = searchParams.toString()
+    const next = patchQuery(current, { q: urlSearch, il: cityFilter, gorunum: DESK_VIEW_PARAM[deskView] })
+    if (next === current) return
+    staleQRef.current = (searchParams.get('q') ?? '').trim()
+    writtenQRef.current = urlSearch
+    try {
+      window.history.replaceState(null, '', next ? `${ROUTES.ADMIN.NEWS}?${next}` : ROUTES.ADMIN.NEWS)
+    } catch {
+      // adres çubuğu güncellenemedi; liste yine çalışır
+    }
+  }, [urlSearch, cityFilter, deskView, searchParams, filter, sortBy, rawTab])
 
   // Pagination — cursor per page stored in a ref (no re-render on update)
   const pageCursorsRef = useRef<(QueryDocumentSnapshot | null)[]>([null])
@@ -2368,7 +2414,12 @@ function AdminNewsDesktopPage() {
   // Yerel listesindeki iller — il filtresi yokken mevcut sayfadaki haberlerden hesaplanır.
   // Bir il seçildiğinde sunucu yalnızca o ilin haberlerini döner, bu yüzden listeyi cache'leriz.
   const availableCities = useMemo(() => {
-    if (cityFilter) return cachedCitiesRef.current
+    if (cityFilter) {
+      if (cachedCitiesRef.current.some((c) => c.slug === cityFilter)) return cachedCitiesRef.current
+      // İl URL'den geldiyse il listesi henüz hesaplanmamıştır: seçili il yine de görünür (sayı = yüklenen haberler)
+      const count = posts.filter((p) => postProvinceSlug(p) === cityFilter).length
+      return [...cachedCitiesRef.current, { slug: cityFilter, name: getCityCategoryName(cityFilter), count }]
+    }
     const counts = new Map<string, number>()
     for (const p of posts) {
       const slug = postProvinceSlug(p)
@@ -2589,6 +2640,13 @@ function AdminNewsDesktopPage() {
   const pendingCount = posts.filter(
     (p) => p.status === 'pending' && !p.isDuplicate && p.categoryId !== 'tekrarlayan'
   ).length
+  // Sayı yalnız yüklenen sayfadan gelir (ek sorgu yok). Başka sayfa varken toplam değildir → «N+».
+  // Sekme bileşeninin rozeti yalnız sayı aldığı için kısmi sayı etikete yazılır.
+  const pendingPartial = pendingCount > 0 && (hasNext || currentPage > 0)
+  const pendingTab = (label: string, title?: string) =>
+    pendingPartial
+      ? { label: `${label} · ${partialCountLabel(pendingCount, true)}`, count: null, title: 'Yalnız yüklenen sayfadaki onay bekleyenler sayıldı; başka sayfalarda daha fazlası olabilir' }
+      : { label, count: pendingCount, title }
   const isYerel = categoryFilter === YEREL_CATEGORY_ID
   const isSpor = categoryFilter === SPOR_CATEGORY_ID
   const sporSubcategoryChips = useMemo(() => getSporSubcategories(), [])
@@ -2684,7 +2742,7 @@ function AdminNewsDesktopPage() {
     const params = new URLSearchParams(rawTab ? '' : searchParams.toString())
     if (id === 'all') params.delete('filter')
     else params.set('filter', id)
-    params.delete('category')
+    // kategori / alt kategori sekme değişince korunur (ham haber sekmesinden dönüş hariç: orada URL sıfırdan kurulur)
     const qs = params.toString()
     router.replace(qs ? `${ROUTES.ADMIN.NEWS}?${qs}` : ROUTES.ADMIN.NEWS, { scroll: false })
   }
@@ -2722,7 +2780,7 @@ function AdminNewsDesktopPage() {
         <div ref={newsTabsRef} className="sticky top-[var(--cms-header-h,0px)] z-20 -mx-6 -mt-6 bg-[rgb(var(--color-bg))]/95 px-6 pt-4 backdrop-blur-md">
         {/* YÖNETİM SEKMELERİ (Aralık 2026): ana sekme → varsa alt sekmeleri açılır; kategori araç çubuğunda seçilir */}
         <AdminTabs
-          items={NEWS_TAB_GROUPS.map((g) => ({ id: g.id, label: g.label, count: g.id === 'onay' ? pendingCount : null, attention: g.id === 'onay', title: g.title }))}
+          items={NEWS_TAB_GROUPS.map((g) => (g.id === 'onay' ? { id: g.id, attention: true, ...pendingTab(g.label, g.title) } : { id: g.id, label: g.label, count: null, title: g.title }))}
           value={activeGroup}
           onChange={(id) => {
             if (id === 'raw') return router.replace(`${ROUTES.ADMIN.NEWS}?filter=raw`, { scroll: false })
@@ -2736,7 +2794,7 @@ function AdminNewsDesktopPage() {
         <div className="sticky top-[calc(var(--cms-header-h,0px)+var(--news-tabs-h,0px))] z-[19] -mx-6 flex flex-wrap items-center gap-2 border-b border-[rgb(var(--color-border))]/60 bg-[rgb(var(--color-bg))]/95 px-6 py-2 backdrop-blur-md">
           {activeSubs.length > 1 ? (
             <AdminSubTabs
-              items={activeSubs.map((id) => ({ id, label: SUB_LABEL[id] ?? id, count: id === 'pending' ? pendingCount : null, attention: id === 'pending' }))}
+              items={activeSubs.map((id) => (id === 'pending' ? { id, attention: true, ...pendingTab(SUB_LABEL[id] ?? id) } : { id, label: SUB_LABEL[id] ?? id, count: null }))}
               value={filter}
               onChange={(id) => goFilter(id)}
             />
@@ -2794,9 +2852,11 @@ function AdminNewsDesktopPage() {
                   setCurrentPage(0)
                   setKnownPages(1)
                   setHasNext(false)
+                  setUrlSearch(val.trim())
                   void load(0, val)
                 }, 350)
               }}
+                onBlur={() => setUrlSearch(search.trim())}
                 placeholder="Başlıkta ara..."
                 className={cn(ADMIN_FIELD, 'w-full pl-8')} />
             </div>

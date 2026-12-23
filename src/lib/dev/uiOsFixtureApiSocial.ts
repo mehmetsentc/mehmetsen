@@ -34,6 +34,8 @@ const istDay = (ms: number) => dayFmt.format(new Date(ms))
 
 const READ_ONLY = { ok: false, error: 'UI-OS fikstür: yazma kapalı', code: 'fixture_read_only' } as const
 const forbid = () => ({ status: 403, json: READ_ONLY })
+const fxSettledRecords = new Set<string>()
+let fxCheckCount = 0
 
 // ── İller ───────────────────────────────────────────────────────────────────
 
@@ -1037,6 +1039,40 @@ export const SOCIAL_FIXTURE_ROUTES: FixtureRoute[] = [
   },
   { method: 'PATCH', path: `${A}/scheduled-shares`, note: 'yazma kapalı', respond: forbid },
   { method: 'POST', path: `${A}/scheduled-shares`, note: 'yazma kapalı', respond: forbid },
+  // Sonucu belirsiz yayınlar (salt okuma listesi). Sayım health.publishing.uncertain ile aynıdır (2).
+  {
+    method: 'GET',
+    path: `${A}/publish-records`,
+    note: 'Belirsiz yayın kayıtları (okuma)',
+    respond: () => {
+      const now = nowMs()
+      const records = [
+        { id: 'fx-rec-1', newsId: 'fikstur-haber-002', accountId: 'instagram_9100000000000012', accountLabel: 'Fikstür Trabzon Haber', platform: 'instagram', format: 'reel', state: 'uncertain', attemptId: 'f0000000-0000-4000-8000-000000000001', errorCode: 'transport_error', attempts: 1, updatedAt: now - 5 * H, newsTitle: 'Fikstür: Trabzon sahilinde yaz festivali programı açıklandı' },
+        { id: 'fx-rec-2', newsId: 'card_fikstur-haber-005_a1b2c3d4e5f6', accountId: 'facebook_9100000000000002', accountLabel: 'Fikstür Ankara Haber', platform: 'facebook', format: 'post', state: 'lease_expired', attemptId: null, errorCode: null, attempts: 2, updatedAt: now - 26 * H, newsTitle: null },
+      ]
+      const open = records.filter((r) => !fxSettledRecords.has(r.id))
+      return { json: { records: open, total: open.length, totalCapped: false } }
+    },
+  },
+  // Doğrulama (okuma): fikstürde platform çağrısı YOK. İlk denetim «hâlâ belirsiz», ikincisi «platformda bulundu»
+  // döner ki iki sonuç da ekranda görülebilsin. Durum yalnız süreç belleğinde tutulur.
+  {
+    method: 'POST',
+    path: /^\/api\/admin\/social\/publish-records\/[^/]+\/check$/,
+    note: 'Belirsiz yayın doğrulama (fikstür: platform çağrısı yok)',
+    respond: ({ pathname, body }) => {
+      const id = decodeURIComponent(pathname.split('/').slice(-2)[0] ?? '')
+      const attemptId = body && typeof body === 'object' ? (body as { attemptId?: unknown }).attemptId : null
+      if (id !== 'fx-rec-1') return { status: 409, json: { error: 'Bu denetim yalnız video paylaşımları içindir', code: 'format_unsupported' } }
+      if (attemptId !== 'f0000000-0000-4000-8000-000000000001') return { status: 409, json: { error: 'Kayıt siz baktıktan sonra değişti — listeyi yenileyin', code: 'stale_record' } }
+      if (fxSettledRecords.has(id)) return { status: 409, json: { error: 'Kayıt artık belirsiz değil — listeyi yenileyin', code: 'not_uncertain' } }
+      fxCheckCount += 1
+      if (fxCheckCount < 2) return { json: { state: 'unknown', code: 'too_early', permalink: null, message: 'Platform videoyu hâlâ işliyor olabilir; birkaç dakika sonra yeniden denetleyin' } }
+      fxSettledRecords.add(id)
+      return { json: { state: 'published', code: null, permalink: 'https://www.instagram.com/reel/FIKSTUR/', message: 'Gönderi platformda bulundu; kayıt «yayınlandı» olarak kapatıldı' } }
+    },
+  },
+  { method: 'POST', path: /^\/api\/admin\/social\/publish-records\/[^/]+\/republish$/, note: 'yeniden gönderme kapalı', respond: forbid },
   // Sistem sağlığı
   { method: 'GET', path: `${A}/health`, note: 'Sistem sağlığı özeti', respond: () => ({ json: buildHealth(nowMs()) satisfies SocialHealthReport }) },
   // Analizler

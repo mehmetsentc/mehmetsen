@@ -15,6 +15,7 @@ import { REPLY_MAX } from '@/lib/social/inbox/model'
 import { capOf, handle, studioCall, useStudioData, useStudioQuery, type Platform, type StudioAccount } from '../data'
 import { AccountAvatar, Empty, ErrorBox, NoAccess, PLATFORM, PlatformBadge, Pill, SearchBox, Segmented, Skeleton, btnGhost, btnSecondary, card, focus, fmtAgo, fmtDateTime, muted } from '../ui'
 import { ReplyBox, ReplyState } from '../ReplyBox'
+import { useAccountParam } from '../useAccountParam'
 
 type Comment = {
   id: string
@@ -53,7 +54,7 @@ export function CommentsView({ accountId: fixedAccount }: { accountId?: string }
   const { byId, central, accounts } = useStudioData()
   const [view, setView] = useState<'post' | 'account'>('post')
   const [filter, setFilter] = useState<Filter>('awaiting')
-  const [pick, setPick] = useState('')
+  const [pick, setPick] = useAccountParam()
   const [q, setQ] = useState('')
   const accountId = fixedAccount ?? (pick || null)
   const path = `/api/admin/social/studio/comments?filter=${filter}&limit=200${accountId ? `&accountId=${encodeURIComponent(accountId)}` : ''}`

@@ -32,6 +32,7 @@ import {
   type MediaClip,
   type MediaProject,
 } from '@/lib/media/mediaProject'
+import { newsEditHref } from '@/components/media-studio/shell/NewsContextLink'
 
 const API = '/api/admin/social/media-projects'
 const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => b.toString(16).padStart(2, '0')).join('')
@@ -419,7 +420,7 @@ export function VideoCutEditor({ projectId, onExit }: { projectId: string; onExi
       {d.sourceKind === 'news' && d.linkedNewsId ? (
         <div className="mx-2 -mt-1 flex flex-wrap items-center gap-3 rounded-lg border border-blue-900 bg-[#0F1A2E] px-3 py-2 text-xs text-blue-200">
           <span>
-            Bu, <a className="font-bold underline" href={`/admin/news/${encodeURIComponent(d.linkedNewsId)}`} target="_blank" rel="noreferrer">haberin</a> kendi videosu.{' '}
+            Bu, <a className="font-bold underline" href={newsEditHref(d.linkedNewsId)} target="_blank" rel="noreferrer">haberin</a> kendi videosu.{' '}
             {d.newsApplied ? (
               <>
                 Haberde şu an <b>«{d.clips.find((c) => c.id === d.newsApplied?.clipId)?.name ?? 'düzenlenmiş parça'}»</b> gösteriliyor ({new Date(d.newsApplied.at).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })}).

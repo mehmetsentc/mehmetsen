@@ -10,7 +10,6 @@ import {
   Bot,
   ChevronRight,
   Clock,
-  HelpCircle,
   ListTodo,
   Mail,
   Map,
@@ -39,17 +38,20 @@ export type OsDashStats = {
   pendingReview: number | null
   /** null = sayım okunamadı — 0 gösterilmez (UI-OS-1) */
   publishedToday: number | null
-  totalUsers: number
+  /** Aşağıdaki sayılar da: null = okunmadı / okunamadı / yetki yok — «—» gösterilir, 0 değil */
+  totalUsers: number | null
   totalReads: number | null
-  smmActive: number
-  smmTotal: number
-  draftCount: number
-  scheduledCount: number
-  archiveCount: number
-  aiTaskOpen: number
-  factCheckOpen: number
-  seoOpen: number
-  smmQueue: number
+  smmActive: number | null
+  smmTotal: number | null
+  draftCount: number | null
+  /** @deprecated Ölçülmüyor; panoda gösterilmez (yalnız eski fikstür uyumu için duruyor). */
+  scheduledCount?: number
+  /** @deprecated Ölçülmüyor; panoda gösterilmez (yalnız eski fikstür uyumu için duruyor). */
+  archiveCount?: number
+  aiTaskOpen: number | null
+  factCheckOpen: number | null
+  seoOpen: number | null
+  smmQueue: number | null
 }
 
 export type OsLiveEvent = {
@@ -167,27 +169,24 @@ function KpiCard({
   return href ? <Link href={href} className="block h-full">{inner}</Link> : inner
 }
 
+/** Yalnız ölçülen durumlar çizilir. null = okunamadı: dilim çizilmez, sayı «—», toplam «—». */
 function StatusDonut({
   published,
   draft,
   pending,
-  scheduled,
-  archive,
 }: {
-  published: number
-  draft: number
-  pending: number
-  scheduled: number
-  archive: number
+  published: number | null
+  draft: number | null
+  pending: number | null
 }) {
   const parts = [
     { label: 'Yayında', value: published, color: '#10b981' },
     { label: 'Taslak', value: draft, color: '#94a3b8' },
     { label: 'Onay Bekleyen', value: pending, color: '#f59e0b' },
-    { label: 'Planlanan', value: scheduled, color: '#3b82f6' },
-    { label: 'Arşiv', value: archive, color: '#64748b' },
   ]
-  const total = parts.reduce((a, p) => a + p.value, 0) || 1
+  const allKnown = parts.every((p) => p.value != null)
+  const sum = parts.reduce((a, p) => a + (p.value ?? 0), 0)
+  const total = sum || 1
   let acc = 0
   const r = 36
   const c = 2 * Math.PI * r
@@ -196,7 +195,7 @@ function StatusDonut({
       <div className="relative h-32 w-32 shrink-0">
         <svg viewBox="0 0 100 100" className="-rotate-90 h-full w-full">
           {parts.map((p) => {
-            const len = (p.value / total) * c
+            const len = ((p.value ?? 0) / total) * c
             const dash = `${len} ${c - len}`
             const offset = -acc
             acc += len
@@ -217,7 +216,7 @@ function StatusDonut({
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center">
           <span className="text-xl font-extrabold tabular-nums text-[rgb(var(--color-text))]">
-            {formatCompact(parts.reduce((a, p) => a + p.value, 0))}
+            {allKnown ? formatCompact(sum) : '—'}
           </span>
           <span className="text-[10px] uppercase tracking-wide text-[rgb(var(--color-muted))]">Toplam</span>
         </div>
@@ -229,7 +228,7 @@ function StatusDonut({
               <span className="h-2 w-2 rounded-full" style={{ background: p.color }} />
               {p.label}
             </span>
-            <span className="font-semibold tabular-nums text-[rgb(var(--color-text))]">{p.value}</span>
+            <span className="font-semibold tabular-nums text-[rgb(var(--color-text))]">{p.value == null ? '—' : p.value.toLocaleString('tr-TR')}</span>
           </li>
         ))}
       </ul>
@@ -360,7 +359,7 @@ function PriorityTile({
   )
 }
 
-function PriorityPanel({ pending, priority, loading }: { pending: number | null; priority: OsPriority; loading: boolean }) {
+function PriorityPanel({ pending, priority, loading, showUncertainLink = false }: { pending: number | null; priority: OsPriority; loading: boolean; showUncertainLink?: boolean }) {
   const alerts = priority.alerts
   const urgent = alerts ? alerts.filter((a) => isUrgentHealth(a.status)) : []
   const warn = alerts ? alerts.filter((a) => isWarnHealth(a.status)) : []
@@ -399,7 +398,7 @@ function PriorityPanel({ pending, priority, loading }: { pending: number | null;
         <PriorityTile
           label="Hatalı AI görevi"
           value={priority.failedTasks}
-          href="/admin/ai-tasks"
+          href="/admin/ai-tasks?status=FAILED"
           icon={Bot}
           tone={tone(priority.failedTasks, 'danger')}
           hint={priority.failedTasks == null ? 'Okunamadı veya yetki yok' : priority.failedTasks > 0 ? 'Son görevlerde' : 'Son görevlerde hata yok'}
@@ -427,6 +426,14 @@ function PriorityPanel({ pending, priority, loading }: { pending: number | null;
           hint={alertCount == null ? 'Sistem sağlığı okunmadı' : urgent.length > 0 ? `${urgent.length} acil · ${warn.length} uyarı` : warn.length > 0 ? `${warn.length} uyarı` : 'Tüm kontroller normal'}
         />
       </div>
+      {/* Sosyal yayın defterindeki belirsiz kayıtlar: burada sayılmaz (sayı uydurulmaz), yalnız bağlantı */}
+      {showUncertainLink ? (
+        <div className="flex flex-wrap gap-x-4 gap-y-1 border-t border-[rgb(var(--color-border))] px-4 py-2 text-[11.5px] font-semibold sm:px-5">
+          <Link href="/admin/sosyal/paylasimlar?durum=belirsiz" className="text-[rgb(var(--color-brand))] hover:underline">
+            Sonucu belirsiz yayınlar →
+          </Link>
+        </div>
+      ) : null}
       {rows.length > 0 ? (
         <ul className="divide-y divide-[rgb(var(--color-border))] border-t border-[rgb(var(--color-border))]">
           {rows.map((a) => {
@@ -473,10 +480,15 @@ const QUICK = [
 
 const EMPTY_PRIORITY: OsPriority = { failedTasks: null, failedShares: null, queued: null, alerts: null }
 
+const HEALTH_TR: Record<string, string> = { DOWN: 'Çalışmıyor', DEGRADED: 'Aksıyor', UNKNOWN: 'Bilinmiyor' }
+
 export function NewsroomOsDashboard({
   stats,
   loading,
   liveEvents,
+  liveLoaded = true,
+  liveFailed = 0,
+  canSocialView = false,
   agentActivity,
   smmActiveSlugs,
   orgSummary,
@@ -486,22 +498,31 @@ export function NewsroomOsDashboard({
   stats: OsDashStats
   loading: boolean
   liveEvents: OsLiveEvent[]
+  /** Canlı akış dinleyicilerinin hepsi yanıt verdi mi (veri ya da hata) */
+  liveLoaded?: boolean
+  /** Okunamayan canlı akış dinleyicisi sayısı */
+  liveFailed?: number
+  /** «Sonucu belirsiz yayınlar» bağlantısı yalnız sosyal medya yetkisi olana gösterilir */
+  canSocialView?: boolean
   agentActivity: OsAgentActivity[]
   smmActiveSlugs?: Set<string>
   orgSummary: {
     eic: string
-    desks: Array<{ label: string; count: number }>
+    /** count null = ajan listesi okunmadı */
+    desks: Array<{ label: string; count: number | null }>
   }
   healthChecks?: Array<{ id: string; label: string; status: string; detail: string; href?: string }>
   priority?: OsPriority
 }) {
   const dash = (v: number | string | null) => (loading || v === null ? '–' : v)
+  /** Ayrı istekle gelen sayılar (ajan / kuyruk): okunmadıysa «—» */
+  const orDash = (v: number | null) => (v == null ? '—' : String(v))
   const reach = useProvinceReach()
 
   return (
     <div className="space-y-4 p-4 sm:p-5 lg:p-6">
       {/* 1 — Öncelikli işler: onay, hatalı görev, başarısız paylaşım, acil uyarı (her biri ilgili sayfaya) */}
-      <PriorityPanel pending={stats.pendingReview} priority={priority} loading={loading} />
+      <PriorityPanel pending={stats.pendingReview} priority={priority} loading={loading} showUncertainLink={canSocialView} />
 
       {/* 2 — KPI şeridi */}
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Özet sayılar">
@@ -566,7 +587,15 @@ export function NewsroomOsDashboard({
         >
           <div className="divide-y divide-[rgb(var(--color-border))]">
             {liveEvents.length === 0 ? (
-              <p className="px-5 py-10 text-center text-sm text-[rgb(var(--color-muted))]">Şu an canlı sinyal yok.</p>
+              !liveLoaded ? (
+                <p className="px-5 py-10 text-center text-sm text-[rgb(var(--color-muted))]" role="status">Okunuyor…</p>
+              ) : liveFailed > 0 ? (
+                <p className="px-5 py-10 text-center text-sm font-medium text-red-600 dark:text-red-400" role="alert">
+                  Canlı veri okunamadı. Sayfayı yenileyin.
+                </p>
+              ) : (
+                <p className="px-5 py-10 text-center text-sm text-[rgb(var(--color-muted))]">Şu an canlı sinyal yok.</p>
+              )
             ) : (
               liveEvents.slice(0, 6).map((ev) => (
                 <Link
@@ -598,6 +627,11 @@ export function NewsroomOsDashboard({
                 </Link>
               ))
             )}
+            {liveEvents.length > 0 && liveFailed > 0 ? (
+              <p className="px-4 py-2 text-[11.5px] font-medium text-amber-700 dark:text-amber-300 sm:px-5" role="status">
+                Canlı verinin bir bölümü okunamadı; liste eksik olabilir.
+              </p>
+            ) : null}
           </div>
         </Widget>
       </section>
@@ -644,11 +678,9 @@ export function NewsroomOsDashboard({
 
         <Widget title="Haber Durum Dağılımı" className="xl:col-span-3">
           <StatusDonut
-            published={stats.totalPublished ?? 0}
-            draft={stats.draftCount}
-            pending={stats.pendingReview ?? 0}
-            scheduled={stats.scheduledCount}
-            archive={stats.archiveCount}
+            published={loading ? null : stats.totalPublished}
+            draft={loading ? null : stats.draftCount}
+            pending={loading ? null : stats.pendingReview}
           />
         </Widget>
 
@@ -692,39 +724,20 @@ export function NewsroomOsDashboard({
           icon={Map}
           href="/admin/smm"
           hrefLabel="SMM paneli →"
-          className="xl:col-span-8"
+          className="xl:col-span-12"
         >
           <div className="grid gap-4 p-4 lg:grid-cols-[1.65fr_1fr]">
             <TurkeySmmMap activeSlugs={smmActiveSlugs} className="min-h-[220px]" />
             <div className="space-y-3">
-              <div className="flex flex-wrap gap-1.5">
-                {['Tümü', 'IG', 'FB', 'X', 'TT', 'YT'].map((p, i) => (
-                  <span
-                    key={p}
-                    className={cn(
-                      'rounded-md border px-2 py-1 text-[10px] font-bold tracking-wide',
-                      i === 0
-                        ? 'border-[rgb(var(--color-brand))]/40 bg-[rgb(var(--color-brand))]/10 text-[rgb(var(--color-brand))]'
-                        : 'border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] text-[rgb(var(--color-muted))]'
-                    )}
-                  >
-                    {p}
-                  </span>
-                ))}
-              </div>
               <div className="rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] p-3">
                 <p className="mb-2 text-[10px] font-bold uppercase tracking-wide text-[rgb(var(--color-muted))]">
                   Genel Durum
                 </p>
                 <div className="space-y-2 text-xs">
                   {[
-                    { label: 'Toplam SMM', value: String(stats.smmTotal || 81) },
-                    { label: 'Aktif SMM', value: String(stats.smmActive) },
-                    { label: 'Aktif Hesap', value: '—' },
-                    { label: 'Bugün Paylaşım', value: '—' },
-                    { label: 'Kuyruk', value: String(stats.smmQueue) },
-                    { label: 'Toplam Erişim', value: '—' },
-                    { label: 'Başarısız Yayın', value: '—' },
+                    { label: 'Toplam SMM', value: orDash(stats.smmTotal) },
+                    { label: 'Aktif SMM', value: orDash(stats.smmActive) },
+                    { label: 'Kuyruk', value: orDash(stats.smmQueue) },
                   ].map((row) => (
                     <div key={row.label} className="flex items-center justify-between gap-2">
                       <span className="text-[rgb(var(--color-muted))]">{row.label}</span>
@@ -734,24 +747,10 @@ export function NewsroomOsDashboard({
                 </div>
               </div>
               <p className="text-[10px] leading-relaxed text-[rgb(var(--color-muted))]">
-                Erişim / etkileşim platform API bağlanınca dolar. Sahte metrik üretilmez.
+                Kuyruk sayısı son 100 kayıt içindir. Erişim ve etkileşim:{' '}
+                <Link href="/admin/sosyal/analiz" className="font-semibold text-[rgb(var(--color-brand))] hover:underline">Sosyal Analiz</Link>
               </p>
             </div>
-          </div>
-        </Widget>
-
-        <Widget title="En İyi Performans Gösteren İller" href="/admin/analytics" className="xl:col-span-4">
-          <div className="px-5 py-8 text-center">
-            <HelpCircle className="mx-auto mb-3 h-8 w-8 text-[rgb(var(--color-muted))]" />
-            <p className="text-sm text-[rgb(var(--color-muted))]">
-              İl bazlı erişim / etkileşim metrikleri hesap API’leri bağlanınca burada listelenir.
-            </p>
-            <Link
-              href="/admin/smm"
-              className="mt-4 inline-block text-xs font-semibold text-[rgb(var(--color-brand))] hover:underline"
-            >
-              81 İl SMM durumuna git →
-            </Link>
           </div>
         </Widget>
       </section>
@@ -778,7 +777,7 @@ export function NewsroomOsDashboard({
                   className="rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] px-3 py-2.5 text-center"
                 >
                   <p className="text-xs font-semibold text-[rgb(var(--color-text))]">{d.label}</p>
-                  <p className="mt-0.5 text-[11px] tabular-nums text-[rgb(var(--color-muted))]">{d.count} ajan</p>
+                  <p className="mt-0.5 text-[11px] tabular-nums text-[rgb(var(--color-muted))]">{d.count == null ? '—' : `${d.count} ajan`}</p>
                 </div>
               ))}
             </div>
@@ -789,10 +788,10 @@ export function NewsroomOsDashboard({
           <div className="divide-y divide-[rgb(var(--color-border))]">
             {[
               { label: 'Onay bekleyen haber', value: stats.pendingReview ?? '–', href: '/admin/approvals', tone: 'amber' },
-              { label: 'AI görev kuyruğu', value: stats.aiTaskOpen, href: '/admin/ai-tasks', tone: 'violet' },
-              { label: 'Fact check', value: stats.factCheckOpen, href: '/admin/ai-tasks', tone: 'sky' },
-              { label: 'SEO', value: stats.seoOpen, href: '/admin/seo', tone: 'emerald' },
-              { label: 'SMM paylaşım kuyruğu', value: stats.smmQueue, href: '/admin/smm/queue', tone: 'brand' },
+              { label: 'AI görev kuyruğu', value: stats.aiTaskOpen ?? '–', href: '/admin/ai-tasks', tone: 'violet' },
+              { label: 'Fact check', value: stats.factCheckOpen ?? '–', href: '/admin/ai-tasks', tone: 'sky' },
+              { label: 'SEO', value: stats.seoOpen ?? '–', href: '/admin/seo', tone: 'emerald' },
+              { label: 'SMM paylaşım kuyruğu', value: stats.smmQueue ?? '–', href: '/admin/smm/queue', tone: 'brand' },
             ].map((row) => (
               <Link
                 key={row.label}
@@ -819,46 +818,10 @@ export function NewsroomOsDashboard({
 
         <Widget title="Sistem Durumu" icon={Shield} href="/admin/system-health">
           <ul className="divide-y divide-[rgb(var(--color-border))]">
-            {(healthChecks && healthChecks.length > 0
-              ? healthChecks
-              : [
-                  {
-                    id: 'news',
-                    label: 'Haber Servisleri',
-                    status: 'UNKNOWN',
-                    detail: 'Probe bekleniyor',
-                    href: '/admin/system-health',
-                  },
-                  {
-                    id: 'ai',
-                    label: 'AI Servisleri',
-                    status: 'UNKNOWN',
-                    detail: 'Probe bekleniyor',
-                    href: '/admin/ai-models',
-                  },
-                  {
-                    id: 'social',
-                    label: 'Sosyal Medya',
-                    status: 'UNKNOWN',
-                    detail: 'Probe bekleniyor',
-                    href: '/admin/social',
-                  },
-                  {
-                    id: 'db',
-                    label: 'Veritabanı',
-                    status: 'UNKNOWN',
-                    detail: 'Probe bekleniyor',
-                    href: '/admin/system-health',
-                  },
-                  {
-                    id: 'cron',
-                    label: 'Cron İzleme',
-                    status: 'UNKNOWN',
-                    detail: 'Kuyruk ve zamanlanmış görevler',
-                    href: '/admin/cron',
-                  },
-                ]
-            ).map((row) => {
+            {!healthChecks?.length ? (
+              <li className="px-5 py-6 text-sm text-[rgb(var(--color-muted))]">Sağlık ölçümü okunamadı. Ayrıntı için Sistem Sağlığı ekranını açın.</li>
+            ) : null}
+            {(healthChecks ?? []).map((row) => {
               const ok = row.status === 'HEALTHY'
               const body = (
                 <div className="flex items-center gap-3 px-5 py-3">
@@ -875,7 +838,7 @@ export function NewsroomOsDashboard({
                       ok ? 'text-emerald-600 dark:text-emerald-400' : row.status === 'DOWN' ? 'text-red-600 dark:text-red-400' : 'text-amber-600 dark:text-amber-400'
                     )}
                   >
-                    {ok ? 'Çalışıyor' : row.status}
+                    {ok ? 'Çalışıyor' : HEALTH_TR[row.status] ?? row.status}
                   </span>
                 </div>
               )

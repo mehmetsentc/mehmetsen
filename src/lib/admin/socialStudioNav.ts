@@ -1,7 +1,7 @@
 /**
  * Faz 01 — Social Studio navigasyonunun TEK kaynağı.
  *
- * Sol menü (CMSSidebar «Sosyal Medya» grubu) ve sayfa içi sekme satırı
+ * Kabuğun sekme satırı (lib/admin/adminNav.ts, V3 kapalıyken) ve sayfa içi sekme satırı
  * (SocialAdminNav) bu listeden üretilir; aynı sayfanın tek adı olur.
  *
  * Kurallar (MASTER_DIRECTIVE §16):

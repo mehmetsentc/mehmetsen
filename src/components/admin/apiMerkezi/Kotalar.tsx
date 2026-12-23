@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { AdminSubTabs } from '@/components/admin/ui/AdminTabs'
 import { METRICS, PERIODS, QUOTA_SCOPES } from '@/lib/apiCenter/types'
-import { api, date, L, num, unitLabel, useApi } from './client'
+import { api, date, L, num, oneOf, unitLabel, useApi, useUrlParams } from './client'
 import type { NameRef, Quota, UsageEvent } from './types'
 import { Badge, Btn, Card, Check, Confirm, F, FIELD, Load, Modal, QuotaLine, Sel, Table, useAction } from './ui'
 
@@ -19,12 +19,27 @@ export async function download(path: string, name: string, format: 'csv' | 'json
   setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }
 
+const TABS = ['kota', 'rapor', 'defter'] as const
+const EVENT_STATUSES = ['SUCCEEDED', 'FAILED', 'UNCERTAIN', 'RESERVED', 'DENIED', 'CACHE_HIT'] as const
+
 export function Kotalar() {
-  const [tab, setTab] = useState<'kota' | 'rapor' | 'defter'>('kota')
+  // Sekme ve defterin durum filtresi adreste tutulur: ?sekme=defter&durum=UNCERTAIN (Genel Bakış buraya bağlanır).
+  const url = useUrlParams()
+  const [tab, setTabState] = useState<(typeof TABS)[number]>(() => oneOf(TABS, url.get('sekme')) || 'kota')
+  const [status, setStatusState] = useState<string>(() => (oneOf(TABS, url.get('sekme')) === 'defter' ? oneOf(EVENT_STATUSES, url.get('durum')) : ''))
+  const setTab = (next: (typeof TABS)[number]) => {
+    setTabState(next)
+    setStatusState('')
+    url.write({ sekme: next === 'kota' ? null : next, durum: null })
+  }
+  const setStatus = (next: string) => {
+    setStatusState(next)
+    url.write({ durum: next || null })
+  }
   return (
     <div className="space-y-4">
       <AdminSubTabs value={tab} onChange={setTab} items={[{ id: 'kota', label: 'Kotalar' }, { id: 'rapor', label: 'Rapor' }, { id: 'defter', label: 'Kullanım defteri' }]} />
-      {tab === 'kota' ? <KotaListesi /> : tab === 'rapor' ? <Rapor /> : <Defter />}
+      {tab === 'kota' ? <KotaListesi /> : tab === 'rapor' ? <Rapor /> : <Defter status={status} onStatus={setStatus} />}
     </div>
   )
 }
@@ -120,13 +135,13 @@ function Rapor() {
   )
 }
 
-function Defter() {
-  const [f, setF] = useState({ status: '', environment: '' })
-  const q = useApi<{ events: UsageEvent[] }>(`usage/events?limit=100&status=${f.status}&environment=${f.environment}`)
+function Defter({ status, onStatus }: { status: string; onStatus: (v: string) => void }) {
+  const [environment, setEnvironment] = useState('')
+  const q = useApi<{ events: UsageEvent[] }>(`usage/events?limit=100&status=${status}&environment=${environment}`)
   const [fix, setFix] = useState<{ e: UsageEvent; outcome: 'EXECUTED' | 'NOT_EXECUTED' } | null>(null)
   return (
     <Card title="Kullanım defteri" hint="Metin ve kişisel veri saklanmaz; yalnız ölçüler. Son 100 kayıt.">
-      <div className="mb-4 grid grid-cols-2 gap-3 md:max-w-md"><F label="Durum"><Sel value={f.status} onChange={(status) => setF({ ...f, status })} options={[['', 'Tümü'], ...['SUCCEEDED', 'FAILED', 'UNCERTAIN', 'RESERVED', 'DENIED', 'CACHE_HIT'].map((s) => [s, L(s)] as const)]} /></F><F label="Ortam"><Sel value={f.environment} onChange={(environment) => setF({ ...f, environment })} options={[['', 'Tümü'], ...['production', 'preview', 'development', 'test'].map((s) => [s, L(s)] as const)]} /></F></div>
+      <div className="mb-4 grid grid-cols-2 gap-3 md:max-w-md"><F label="Durum"><Sel value={status} onChange={onStatus} options={[['', 'Tümü'], ...EVENT_STATUSES.map((s) => [s, L(s)] as const)]} /></F><F label="Ortam"><Sel value={environment} onChange={setEnvironment} options={[['', 'Tümü'], ...['production', 'preview', 'development', 'test'].map((s) => [s, L(s)] as const)]} /></F></div>
       <Load q={q}>{() => <Table head={['Tarih', 'Servis', 'Sağlayıcı / model', 'Durum', 'Tüketim', 'Süre', '']} empty="Kayıt yok.">
         {q.data!.events.map((e) => <tr key={e.id}><td className="whitespace-nowrap">{date(e.createdAt)}</td><td className="break-all text-xs">{e.serviceId}{e.isTest ? ' (test)' : ''}</td><td className="break-all text-xs">{e.providerId ?? '—'}<br />{e.modelId}{e.fallbackFrom ? ` · yedek: ${e.fallbackFrom} yerine` : ''}{e.attempt > 1 ? ` · ${e.attempt}. deneme` : ''}</td><td><Badge s={e.status} />{e.errorCategory ? <div className="mt-1 text-xs">{L(e.errorCategory)}</div> : null}</td><td>{e.unit ? `${e.unitsActual == null ? '≈ ' : ''}${num(e.unitsActual ?? e.unitsEstimated ?? 0)} ${unitLabel(e.unit)}` : '—'}</td><td>{e.latencyMs == null ? '—' : `${e.latencyMs} ms`}</td><td>{e.status === 'UNCERTAIN' ? <div className="flex flex-wrap gap-2"><Btn onClick={() => setFix({ e, outcome: 'EXECUTED' })}>Çalışmış</Btn><Btn onClick={() => setFix({ e, outcome: 'NOT_EXECUTED' })}>Çalışmamış</Btn></div> : null}</td></tr>)}
       </Table>}</Load>

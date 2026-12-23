@@ -1,9 +1,10 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { format } from 'date-fns'
-import { Activity, Clock, Radio, Zap } from 'lucide-react'
+import { Activity, AlertTriangle, Clock, Zap } from 'lucide-react'
 import { AdminOsEmptyState, AdminOsPageShell } from '@/components/admin/os/AdminOsPageShell'
 import { cn } from '@/lib/utils'
 import { AdminStatusBadge } from '@/components/admin/AdminStatusBadge'
@@ -33,6 +34,18 @@ type LiveRow = {
 }
 
 type KindFilter = 'all' | LiveRow['kind']
+
+/** Süzgeç adreste `?tur=` ile durur; «all» (varsayılan) adrese yazılmaz. */
+const KIND_PARAM = 'tur'
+function parseKind(v: string | null): KindFilter {
+  return v === 'pending' || v === 'published' || v === 'breaking' ? v : 'all'
+}
+
+/** Her dinleyici yalnız en yeni N kaydı okur; sayaç bu sınıra dayanınca «N+» yazılır (toplam değildir). */
+const LIMITS: Record<LiveRow['kind'], number> = { published: 15, pending: 15, breaking: 10 }
+type ListenerState = 'wait' | 'ok' | 'err'
+const WAITING: Record<LiveRow['kind'], ListenerState> = { published: 'wait', pending: 'wait', breaking: 'wait' }
+const READY: Record<LiveRow['kind'], ListenerState> = { published: 'ok', pending: 'ok', breaking: 'ok' }
 
 const KIND_BAR: Record<LiveRow['kind'], string> = {
   breaking: 'border-l-[rgb(var(--color-brand))]',
@@ -91,30 +104,71 @@ function StatCard({
 }
 
 export default function LiveCenterPage() {
+  // useSearchParams bir Suspense sınırı ister
+  return (
+    <Suspense fallback={null}>
+      <LiveCenter />
+    </Suspense>
+  )
+}
+
+function LiveCenter() {
+  const router = useRouter()
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
   const [rows, setRows] = useState<LiveRow[]>([])
-  const [pendingCount, setPendingCount] = useState(0)
-  const [kind, setKind] = useState<KindFilter>('all')
+  const [live, setLive] = useState<Record<LiveRow['kind'], ListenerState>>(WAITING)
+  const [attempt, setAttempt] = useState(0)
+  const urlKind = parseKind(searchParams.get(KIND_PARAM))
+  const [kind, setKindState] = useState<KindFilter>(urlKind)
+  // adres dışarıdan değişirse (menüden yeniden açma, geri / ileri) süzgeç ona uyar
+  useEffect(() => setKindState(urlKind), [urlKind])
+  const setKind = useCallback(
+    (next: KindFilter) => {
+      setKindState(next)
+      const p = new URLSearchParams(searchParams.toString())
+      if (next === 'all') p.delete(KIND_PARAM)
+      else p.set(KIND_PARAM, next)
+      const q = p.toString()
+      router.replace(`${pathname}${q ? `?${q}` : ''}`, { scroll: false })
+    },
+    [router, pathname, searchParams]
+  )
+
   const shown = useMemo(() => (kind === 'all' ? rows : rows.filter((r) => r.kind === kind)), [rows, kind])
+  const pendingCount = rows.filter((r) => r.kind === 'pending').length
   const breakingCount = rows.filter((r) => r.kind === 'breaking').length
+  /** Dinleyici yanıt vermediyse ya da okunamadıysa «—»; sınıra dayandıysa «N+». */
+  const countOf = (k: 'pending' | 'breaking', n: number) => (live[k] !== 'ok' ? '—' : n >= LIMITS[k] ? `${LIMITS[k]}+` : String(n))
+  const states = Object.values(live)
+  const anyFailed = states.includes('err')
+  // seçili süzgecin beslendiği dinleyiciler
+  const relevant = kind === 'all' ? states : [live[kind]]
+  const waiting = relevant.includes('wait')
+  const failed = relevant.includes('err')
 
   useEffect(() => {
     // UI-OS-1 fikstür (yalnız dev): Firestore yerine temsili akış
     if (process.env.NODE_ENV === 'development' && UI_OS_FIXTURE) {
       const fx = uiOsFixtureLiveEvents().map(({ cityLabel, ...e }) => ({ ...e, city: cityLabel }))
       setRows(fx)
-      setPendingCount(fx.filter((r) => r.kind === 'pending').length)
+      setLive(READY)
       return
     }
     let published: LiveRow[] = []
     let pending: LiveRow[] = []
     let breaking: LiveRow[] = []
+    setLive(WAITING)
+    const mark = (key: LiveRow['kind'], state: 'ok' | 'err', error?: unknown) => {
+      if (state === 'err') console.error('[live-center]', key, error)
+      setLive((prev) => (prev[key] === state ? prev : { ...prev, [key]: state }))
+    }
     const merge = () => {
       setRows([...pending, ...breaking, ...published].sort((a, b) => b.createdAt - a.createdAt).slice(0, 40))
-      setPendingCount(pending.length)
     }
 
     const u1 = onSnapshot(
-      query(collection(db, Collections.NEWS), orderBy('createdAt', 'desc'), limit(15)),
+      query(collection(db, Collections.NEWS), orderBy('createdAt', 'desc'), limit(LIMITS.published)),
       (snap) => {
         published = snap.docs.map((d) => {
           const data = d.data()
@@ -130,15 +184,16 @@ export default function LiveCenterPage() {
           }
         })
         merge()
+        mark('published', 'ok')
       },
-      () => {}
+      (e) => mark('published', 'err', e)
     )
     const u2 = onSnapshot(
       query(
         collection(db, 'newsDrafts'),
         where('draftStatus', '==', 'pending_review'),
         orderBy('createdAt', 'desc'),
-        limit(15)
+        limit(LIMITS.pending)
       ),
       (snap) => {
         pending = snap.docs.map((d) => {
@@ -150,12 +205,14 @@ export default function LiveCenterPage() {
             source: (data.source as string) ?? '',
             kind: 'pending' as const,
             createdAt: tsToMs(data.createdAt),
-            href: '/admin/approvals',
+            // onay bekleyen haberin açılabildiği liste
+            href: '/admin/news?filter=pending',
           }
         })
         merge()
+        mark('pending', 'ok')
       },
-      () => {}
+      (e) => mark('pending', 'err', e)
     )
     const u3 = onSnapshot(
       query(
@@ -163,7 +220,7 @@ export default function LiveCenterPage() {
         where('isBreaking', '==', true),
         where('status', '==', 'published'),
         orderBy('createdAt', 'desc'),
-        limit(10)
+        limit(LIMITS.breaking)
       ),
       (snap) => {
         breaking = snap.docs.map((d) => {
@@ -180,20 +237,24 @@ export default function LiveCenterPage() {
           }
         })
         merge()
+        mark('breaking', 'ok')
       },
-      () => {}
+      (e) => mark('breaking', 'err', e)
     )
     return () => {
       u1()
       u2()
       u3()
     }
-  }, [])
+    // attempt: «Yeniden dene» dinleyicileri kapatıp yeniden açar
+  }, [attempt])
+
+  const retry = () => setAttempt((n) => n + 1)
 
   return (
     <AdminOsPageShell
       title="Canlı Haber Merkezi"
-      subtitle="Kaynak · şehir · kategori · durum — anlık Firestore dinleme"
+      subtitle="Son yayınlar, onay bekleyenler ve son dakika haberleri — anlık akış"
       actions={
         <Link href="/admin/approvals" className="rounded-lg bg-[rgb(var(--color-brand))] px-3 py-2 text-xs font-bold text-white">
           Onay kuyruğu
@@ -201,19 +262,21 @@ export default function LiveCenterPage() {
       }
     >
       {/* Sayaçlar aynı zamanda akış süzgeci (yalnız ekranda; veri okuma değişmez) */}
-      <section className="grid grid-cols-2 gap-3 xl:grid-cols-4" aria-label="Akış özeti">
-        <StatCard label="Canlı satır" value={String(rows.length)} icon={Activity} tone="success" active={kind === 'all'} onClick={() => setKind('all')} />
-        <StatCard label="Onay bekleyen" value={String(pendingCount)} icon={Clock} tone={pendingCount ? 'warning' : 'neutral'} active={kind === 'pending'} onClick={() => setKind(kind === 'pending' ? 'all' : 'pending')} />
-        <StatCard label="Son dakika" value={String(breakingCount)} icon={Zap} tone={breakingCount ? 'brand' : 'neutral'} active={kind === 'breaking'} onClick={() => setKind(kind === 'breaking' ? 'all' : 'breaking')} />
-        <StatCard label="Kaynak" value="Firestore live" icon={Radio} tone="neutral" small />
+      <section className="grid grid-cols-3 gap-3" aria-label="Akış özeti">
+        <StatCard label="Canlı satır" value={states.includes('ok') ? String(rows.length) : '—'} icon={Activity} tone="success" active={kind === 'all'} onClick={() => setKind('all')} />
+        <StatCard label="Onay bekleyen" value={countOf('pending', pendingCount)} icon={Clock} tone={pendingCount ? 'warning' : 'neutral'} active={kind === 'pending'} onClick={() => setKind(kind === 'pending' ? 'all' : 'pending')} />
+        <StatCard label="Son dakika" value={countOf('breaking', breakingCount)} icon={Zap} tone={breakingCount ? 'brand' : 'neutral'} active={kind === 'breaking'} onClick={() => setKind(kind === 'breaking' ? 'all' : 'breaking')} />
       </section>
+      <p className="text-[11.5px] text-[rgb(var(--color-muted))]">
+        Her türden yalnız en yeni kayıtlar okunur (yayın {LIMITS.published}, onay bekleyen {LIMITS.pending}, son dakika {LIMITS.breaking}); sayılar toplam değildir. Liste kendiliğinden güncellenir.
+      </p>
 
       <div className="admin-widget">
         <div className="admin-widget-header">
           <div className="flex min-w-0 items-center gap-2">
             <span className="relative flex h-2.5 w-2.5 shrink-0">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-50 motion-reduce:hidden" />
-              <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500" />
+              {!anyFailed && !states.includes('wait') ? <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-50 motion-reduce:hidden" /> : null}
+              <span className={cn('relative inline-flex h-2.5 w-2.5 rounded-full', anyFailed ? 'bg-red-500' : states.includes('wait') ? 'bg-[rgb(var(--color-border))]' : 'bg-emerald-500')} />
             </span>
             <h2 className="admin-section-title truncate">
               {kind === 'all' ? 'Canlı akış' : kind === 'pending' ? 'Onay bekleyenler' : kind === 'breaking' ? 'Son dakika' : 'Yayında'}
@@ -223,7 +286,33 @@ export default function LiveCenterPage() {
             {shown.length} / {rows.length}
           </span>
         </div>
-        {shown.length === 0 ? (
+        {shown.length > 0 && failed ? (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-[rgb(var(--color-border))] px-4 py-2 text-[12px] font-medium text-amber-700 dark:text-amber-300" role="alert">
+            <span>Canlı verinin bir bölümü okunamadı; liste eksik olabilir.</span>
+            <button type="button" onClick={retry} className="font-bold underline">
+              Yeniden dene
+            </button>
+          </div>
+        ) : null}
+        {shown.length === 0 && waiting ? (
+          <div className="divide-y divide-[rgb(var(--color-border))]" role="status" aria-live="polite">
+            <p className="px-4 py-3 text-sm text-[rgb(var(--color-muted))]">Okunuyor…</p>
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="px-4 py-3" aria-hidden>
+                <div className="h-4 w-2/3 animate-pulse rounded bg-[rgb(var(--color-surface))] motion-reduce:animate-none" />
+              </div>
+            ))}
+          </div>
+        ) : shown.length === 0 && failed ? (
+          <div className="flex flex-col items-center justify-center px-6 py-12 text-center" role="alert">
+            <AlertTriangle className="mb-3 h-6 w-6 text-red-600 dark:text-red-400" aria-hidden />
+            <h2 className="text-base font-semibold text-[rgb(var(--color-text))]">Canlı veri okunamadı</h2>
+            <p className="mt-2 max-w-md text-sm text-[rgb(var(--color-muted))]">Bağlantı ya da yetki sorunu olabilir. Liste boş demek değildir.</p>
+            <button type="button" onClick={retry} className="mt-5 rounded-lg bg-[rgb(var(--color-brand))] px-4 py-2 text-sm font-semibold text-white hover:opacity-90">
+              Yeniden dene
+            </button>
+          </div>
+        ) : shown.length === 0 ? (
           <AdminOsEmptyState
             title={rows.length === 0 ? 'Şu an canlı sinyal yok' : 'Bu süzgeçte satır yok'}
             description={rows.length === 0 ? 'Yeni yayın veya onay bekleyen haber geldiğinde burada anlık görünür.' : 'Tüm akışı görmek için «Canlı satır» kartına dokunun.'}

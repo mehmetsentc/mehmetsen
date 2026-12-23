@@ -9,6 +9,7 @@ import { fmtMs, type ProjectRow } from '@/components/admin/video/ProjectLibrary'
 import { StudioActions } from '../shell/StudioActions'
 import { Button, Drawer, EmptyState, ErrorState, Field, Note, OverflowMenu, Pill, SearchInput, Segmented, Skeleton, Thumb } from '../ui'
 import { PROJECT_STATUS, dateTr } from './taskMeta'
+import Link from 'next/link'
 
 type Sort = 'recent' | 'name' | 'length'
 type Dialog = { type: 'rename'; row: ProjectRow } | { type: 'delete'; rows: ProjectRow[] } | { type: 'move'; rows: ProjectRow[] } | { type: 'folder'; id: string | null } | null
@@ -25,6 +26,17 @@ function ColorRow({ value, onPick }: { value: FolderColor; onPick: (c: FolderCol
     </div>
   )
 }
+
+/** Ortak proje kaydı yok (beş ayrı koleksiyon). Tek listede birleştirmek her açılışta ~400 ek okuma ister; bu yüzden bağlantı verilir. */
+const OTHER_STUDIOS: ReadonlyArray<readonly [string, string]> = [
+  ['/admin/liste-studyosu', 'Liste videoları'],
+  ['/admin/teknoloji-studyosu', 'Teknoloji videoları'],
+  ['/admin/etkinlik-studyosu', 'Etkinlik videoları'],
+  ['/admin/reklam-studyosu', 'Reklam videoları'],
+  ['/admin/video?start=cut', 'Kes ve böl'],
+  ['/admin/kaydedilen-reels', 'Kaydedilen Reels'],
+  ['/admin/ai-studyo?tur=kitaplik', 'AI kitaplığı'],
+]
 
 export function ProjectsV2({ visible, rows, folders, loadError, onReload, onFolderOp, onOpen, onDelete, onRename, onCreate }: {
   visible: boolean
@@ -276,6 +288,15 @@ export function ProjectsV2({ visible, rows, folders, loadError, onReload, onFold
           </div>
         ) : null}
       </Drawer>
+      <nav aria-label="Diğer stüdyoların projeleri" data-other-studios className="st-panel p-3 lg:col-span-2">
+        <p className="st-label">Diğer stüdyoların projeleri</p>
+        <p className="st-meta mt-0.5">Bu liste Kurgu ve AI video projelerini gösterir. Aşağıdaki stüdyoların projeleri kendi ekranlarında durur; bağlantı o listeyi açar.</p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {OTHER_STUDIOS.map(([href, label]) => (
+            <Link key={href} href={href} prefetch={false} className="st-btn st-btn-secondary">{label}</Link>
+          ))}
+        </div>
+      </nav>
       <Drawer open={dialog?.type === 'folder'} onClose={() => setDialog(null)} title={dialog?.type === 'folder' && dialog.id ? 'Klasör ayarları' : 'Yeni klasör'} footer={<><Button onClick={() => setDialog(null)}>Vazgeç</Button><Button variant="primary" busy={busy} disabled={!draft.trim()} onClick={() => dialog?.type === 'folder' && void run(() => onFolderOp(dialog.id ? { op: 'update', id: dialog.id, name: draft.trim(), color } : { op: 'create', id: newFolderId(), name: draft.trim(), color }))}>{dialog?.type === 'folder' && dialog.id ? 'Kaydet' : 'Oluştur'}</Button></>}>
         <div className="space-y-5">
           <Field label="Klasör adı"><input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Örnek: Seçim" maxLength={40} className="st-input" /></Field>

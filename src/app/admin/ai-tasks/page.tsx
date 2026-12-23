@@ -1,10 +1,11 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import {
   AdminOsEmptyState,
   AdminOsErrorState,
-  AdminOsMetricGrid,
   AdminOsPageShell,
 } from '@/components/admin/os/AdminOsPageShell'
 import { auth } from '@/lib/firebase/auth'
@@ -12,26 +13,81 @@ import { useCmsAuth } from '@/hooks/useCmsAuth'
 import { Loader2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { cn } from '@/lib/utils'
-import type { AgentTask } from '@/types/newsroomOs'
+import type { AgentTask, AgentTaskStatus } from '@/types/newsroomOs'
 
 async function authHeaders(): Promise<Record<string, string>> {
   const token = (await auth.currentUser?.getIdToken()) ?? ''
   return token ? { Authorization: `Bearer ${token}` } : {}
 }
 
+type Counts = { pending: number; processing: number; needsHuman: number; failed: number; completed: number }
+
+/** Sayfanın bildiği durumlar — ?status= yalnız bunlardan biri olabilir. */
+const STATUS_LABEL: Record<AgentTaskStatus, string> = {
+  PENDING: 'Bekleyen',
+  PROCESSING: 'İşleniyor',
+  NEEDS_HUMAN: 'İnsan bekliyor',
+  FAILED: 'Başarısız',
+  COMPLETED: 'Tamamlanan',
+  RETRYING: 'Yeniden deneniyor',
+}
+const parseStatus = (raw: string | null): AgentTaskStatus | null =>
+  raw && Object.prototype.hasOwnProperty.call(STATUS_LABEL, raw) ? (raw as AgentTaskStatus) : null
+
+/** Özet kartları: her biri aynı durumdaki görevleri süzer. */
+const CARDS: Array<{ status: AgentTaskStatus; key: keyof Counts; tone?: 'ok' | 'warn' }> = [
+  { status: 'PENDING', key: 'pending', tone: 'warn' },
+  { status: 'PROCESSING', key: 'processing' },
+  { status: 'NEEDS_HUMAN', key: 'needsHuman', tone: 'warn' },
+  { status: 'FAILED', key: 'failed' },
+  { status: 'COMPLETED', key: 'completed', tone: 'ok' },
+]
+
+/** Haber kimliği bu kalıba uyuyorsa düzenleme sayfasına bağlanır; uymuyorsa düz metin kalır. */
+const NEWS_ID_RE = /^[A-Za-z0-9_-]{6,128}$/
+
+type SampleKind = 'FACT_CHECK' | 'SOCIAL_GENERATE'
+
 export default function AiTasksPage() {
-  const { can } = useCmsAuth()
+  // useSearchParams için Suspense sınırı gerekir.
+  return (
+    <Suspense fallback={null}>
+      <AiTasksInner />
+    </Suspense>
+  )
+}
+
+function AiTasksInner() {
+  const { can, isSuperAdmin } = useCmsAuth()
+  const router = useRouter()
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
   const [tasks, setTasks] = useState<AgentTask[]>([])
-  const [counts, setCounts] = useState({
-    pending: 0,
-    processing: 0,
-    needsHuman: 0,
-    failed: 0,
-    completed: 0,
-  })
+  /** null = sayılar okunmadı («0» değil «—» gösterilir) */
+  const [counts, setCounts] = useState<Counts | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
+  /** İki adımlı onay: hangi örnek görev için «emin misiniz» soruluyor */
+  const [sampleAsk, setSampleAsk] = useState<SampleKind | null>(null)
+
+  // Örnek görev düğmeleri gerçek kayıt yazar: yalnız süper yönetici ya da sistem ayarı yetkisi olan görür.
+  const canDevTools = isSuperAdmin || can('system:settings')
+
+  // Durum filtresi adres çubuğunda tutulur (?status=FAILED); yalnız yüklenen görevleri süzer.
+  const urlStatus = parseStatus(searchParams.get('status'))
+  const [status, setStatus] = useState<AgentTaskStatus | null>(urlStatus)
+  useEffect(() => {
+    setStatus(urlStatus)
+  }, [urlStatus])
+  const applyStatus = (next: AgentTaskStatus | null) => {
+    setStatus(next)
+    const params = new URLSearchParams(searchParams.toString())
+    if (next) params.set('status', next)
+    else params.delete('status')
+    const qs = params.toString()
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
+  }
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -41,12 +97,12 @@ export default function AiTasksPage() {
       const res = await fetch('/api/admin/agent-tasks', { headers })
       const data = (await res.json()) as {
         tasks?: AgentTask[]
-        counts?: typeof counts
+        counts?: Counts
         error?: string
       }
       if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`)
       setTasks(data.tasks ?? [])
-      if (data.counts) setCounts(data.counts)
+      setCounts(data.counts ?? null)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Yüklenemedi')
     } finally {
@@ -58,7 +114,11 @@ export default function AiTasksPage() {
     void load()
   }, [load])
 
-  const createSampleTask = async (kind: 'FACT_CHECK' | 'SOCIAL_GENERATE') => {
+  const createSampleTask = async (kind: SampleKind) => {
+    if (!canDevTools) {
+      toast.error('Yetkiniz yok')
+      return
+    }
     if (!can('agents:delegate') && !can('agents:manage') && !can('ai:use')) {
       toast.error('Yetkiniz yok')
       return
@@ -119,40 +179,57 @@ export default function AiTasksPage() {
     await load()
   }
 
+  // Sayı yalnız okunmuş veriden gösterilir: yüklenirken ve okunamadığında «—».
+  const ready = !loading && !error
+  const shown = useMemo(() => (status ? tasks.filter((t) => t.status === status) : tasks), [tasks, status])
+
   return (
-    <AdminOsPageShell
-      title="AI Görevler"
-      subtitle="Ajanlar arası task bus — audit log’lu"
-      actions={
-        <div className="flex flex-wrap gap-2">
+    <AdminOsPageShell title="AI Görevler" subtitle="Ajanlar arası task bus — audit log’lu">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-6" role="group" aria-label="Duruma göre filtrele">
+        {CARDS.map((card) => {
+          const active = status === card.status
+          return (
+            <button
+              key={card.status}
+              type="button"
+              aria-pressed={active}
+              title={active ? 'Filtreyi kaldır' : `Yalnız «${STATUS_LABEL[card.status]}» görevleri göster`}
+              onClick={() => applyStatus(active ? null : card.status)}
+              className={cn(
+                'rounded-2xl border bg-[rgb(var(--color-card))] px-4 py-3 text-left hover:border-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgb(var(--color-brand))]',
+                active ? 'border-[rgb(var(--color-brand))] ring-1 ring-[rgb(var(--color-brand))]' : 'border-[rgb(var(--color-border))]'
+              )}
+            >
+              <p className="text-[11px] font-medium uppercase tracking-wide text-[rgb(var(--color-muted))]">{STATUS_LABEL[card.status]}</p>
+              <p
+                className={cn(
+                  'mt-1 text-xl font-bold tabular-nums text-[rgb(var(--color-text))]',
+                  card.tone === 'ok' && 'text-emerald-600',
+                  card.tone === 'warn' && 'text-amber-600'
+                )}
+              >
+                {ready && counts ? String(counts[card.key]) : '—'}
+              </p>
+            </button>
+          )
+        })}
+      </div>
+
+      {status ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-4 py-2.5 text-sm" role="status">
+          <span className="flex-1">
+            Filtre: <strong>{STATUS_LABEL[status]}</strong>
+            {ready ? ` · ${shown.length} görev (yüklenen ${tasks.length} görev içinde)` : ''}
+          </span>
           <button
             type="button"
-            disabled={creating}
-            onClick={() => void createSampleTask('FACT_CHECK')}
-            className="rounded-lg bg-[rgb(var(--color-brand))] px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
+            onClick={() => applyStatus(null)}
+            className="rounded-lg border border-[rgb(var(--color-border))] px-3 py-1.5 text-xs font-semibold"
           >
-            {creating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : '+ Fact Check'}
-          </button>
-          <button
-            type="button"
-            disabled={creating}
-            onClick={() => void createSampleTask('SOCIAL_GENERATE')}
-            className="rounded-lg border border-[rgb(var(--color-border))] px-3 py-2 text-xs font-semibold disabled:opacity-50"
-          >
-            + SMM Generate
+            Filtreyi kaldır
           </button>
         </div>
-      }
-    >
-      <AdminOsMetricGrid
-        items={[
-          { label: 'Pending', value: String(counts.pending), tone: 'warn' },
-          { label: 'Processing', value: String(counts.processing) },
-          { label: 'Needs human', value: String(counts.needsHuman), tone: 'warn' },
-          { label: 'Failed', value: String(counts.failed) },
-          { label: 'Completed', value: String(counts.completed), tone: 'ok' },
-        ]}
-      />
+      ) : null}
 
       {loading ? (
         <div className="flex justify-center py-16">
@@ -163,8 +240,12 @@ export default function AiTasksPage() {
       ) : tasks.length === 0 ? (
         <AdminOsEmptyState
           title="Açık görev yok"
-          description="Pipeline aşamaları görev ürettikçe burada listelenir. Fact Check veya Çanakkale SMM Generate ile örnek görev oluşturabilirsiniz."
+          description="Pipeline aşamaları görev ürettikçe burada listelenir."
         />
+      ) : shown.length === 0 ? (
+        <p className="rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-4 py-8 text-center text-sm text-[rgb(var(--color-muted))]">
+          Yüklenen görevler içinde bu durumda görev yok.
+        </p>
       ) : (
         <div className="overflow-hidden rounded-2xl border border-[rgb(var(--color-border))]">
           <table className="w-full text-left text-sm">
@@ -179,7 +260,7 @@ export default function AiTasksPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[rgb(var(--color-border))]">
-              {tasks.map((t) => (
+              {shown.map((t) => (
                 <tr key={t.id} className="hover:bg-[rgb(var(--color-surface))]">
                   <td className="px-4 py-3 font-semibold text-[rgb(var(--color-text))]">{t.type}</td>
                   <td className="px-4 py-3 text-[rgb(var(--color-text))]">{t.assignedAgentId ?? t.assignedHumanId ?? '—'}</td>
@@ -198,7 +279,19 @@ export default function AiTasksPage() {
                       {t.status}
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-[rgb(var(--color-muted))]">{t.newsId ?? '—'}</td>
+                  <td className="px-4 py-3 text-[rgb(var(--color-muted))]">
+                    {t.newsId && NEWS_ID_RE.test(t.newsId) ? (
+                      <Link
+                        href={`/admin/news/${t.newsId}/edit`}
+                        title="Haberi düzenleme sayfasında aç"
+                        className="font-medium text-[rgb(var(--color-brand))] hover:underline"
+                      >
+                        {t.newsId}
+                      </Link>
+                    ) : (
+                      (t.newsId ?? '—')
+                    )}
+                  </td>
                   <td className="px-4 py-3 text-right">
                     {t.status === 'PENDING' || t.status === 'PROCESSING' ? (
                       <button
@@ -216,6 +309,61 @@ export default function AiTasksPage() {
           </table>
         </div>
       )}
+
+      {/* Örnek görev düğmeleri sayfa başından ayrıldı: yetkiyle sınırlı, iki adımlı, açıkça etiketli. */}
+      {canDevTools ? (
+        <section aria-labelledby="dev-tools-title" data-danger-zone className="mt-6 rounded-2xl border border-amber-500/40 bg-amber-500/[0.06] p-4">
+          <h3 id="dev-tools-title" className="text-sm font-bold">Geliştirici araçları</h3>
+          <p className="mt-1 max-w-3xl text-[13px] leading-5 text-[rgb(var(--color-muted))]">
+            Sınama için hazır örnek içerikle görev oluşturur. Bu düğmeler gerçek görev kaydı yazar; günlük işte kullanılmaz.
+          </p>
+          {!sampleAsk ? (
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={creating}
+                onClick={() => setSampleAsk('FACT_CHECK')}
+                className="rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-2 text-xs font-semibold disabled:opacity-50"
+              >
+                {creating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : '+ Fact Check…'}
+              </button>
+              <button
+                type="button"
+                disabled={creating}
+                onClick={() => setSampleAsk('SOCIAL_GENERATE')}
+                className="rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-2 text-xs font-semibold disabled:opacity-50"
+              >
+                + SMM Generate…
+              </button>
+            </div>
+          ) : (
+            <div role="group" aria-label="Örnek görev oluşturma onayı" className="mt-3 flex flex-wrap items-center gap-2">
+              <span className="text-[13px] font-semibold">
+                Emin misiniz? Bu, gerçek bir görev oluşturur ({sampleAsk === 'FACT_CHECK' ? 'Fact Check' : 'SMM Generate'}).
+              </span>
+              <button
+                type="button"
+                disabled={creating}
+                onClick={() => {
+                  const kind = sampleAsk
+                  setSampleAsk(null)
+                  void createSampleTask(kind)
+                }}
+                className="rounded-lg bg-amber-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
+              >
+                Evet, oluştur
+              </button>
+              <button
+                type="button"
+                onClick={() => setSampleAsk(null)}
+                className="rounded-lg border border-[rgb(var(--color-border))] px-3 py-2 text-xs font-semibold"
+              >
+                Vazgeç
+              </button>
+            </div>
+          )}
+        </section>
+      ) : null}
     </AdminOsPageShell>
   )
 }

@@ -9,6 +9,7 @@ import { CLIP_FRAMES, clipSeconds, type ClipFrame, type ClipOptions, type MediaC
 import { Button, EmptyState, Field, IconButton, Note, OverflowMenu, Pill, Segmented, Toggle, type Tone } from '../../ui'
 import { Workbench } from '../../ui/Workbench'
 import { AskDialog, EditorFrame, EditorTitle, Fold, StagePanel, type Ask } from './parts'
+import { newsEditHref } from '@/components/media-studio/shell/NewsContextLink'
 
 const FRAME: Record<ClipFrame, string> = { vertical: 'Dikey 9:16', square: 'Kare 1:1', portrait45: 'Gönderi 4:5', landscape: 'Yatay 16:9', original: 'Orijinal oran' }
 const STATUS: Record<MediaClip['status'], [string, Tone]> = { draft: ['Taslak', 'neutral'], ready: ['Hazır', 'ok'], failed: ['Hata', 'err'] }
@@ -110,7 +111,7 @@ export function CutEditorV2(c: CutEditorCtl) {
       {d.sourceKind === 'news' && d.linkedNewsId ? (
         <div className="mx-3 mt-3 flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 rounded-lg bg-[rgb(var(--st-info-soft))] px-4 py-2 text-[13px]">
           <p className="min-w-0 flex-1 basis-[260px]">
-            <a href={`/admin/news/${encodeURIComponent(d.linkedNewsId)}`} target="_blank" rel="noreferrer" className="font-semibold underline">Haberin</a> kendi videosu.{' '}
+            <a href={newsEditHref(d.linkedNewsId)} target="_blank" rel="noreferrer" className="font-semibold underline">Haberin</a> kendi videosu.{' '}
             {d.newsApplied ? <>Haberde şu an <b>{d.clips.find((x) => x.id === d.newsApplied?.clipId)?.name ?? 'düzenlenmiş parça'}</b> gösteriliyor.</> : 'Haberde şu an orijinal video gösteriliyor.'}
           </p>
           <div className="flex flex-wrap gap-2">

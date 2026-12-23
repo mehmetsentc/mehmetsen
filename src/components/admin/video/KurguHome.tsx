@@ -243,7 +243,7 @@ export function KurguHome(props: { onOpenEdit: (id: string, opts?: { media?: 'de
       </div>
 
       {/* ANA SAYFA */}
-      <main id="mm-panel-ana" role="tabpanel" aria-labelledby="mm-tab-ana" className={panel('ana', 'flex flex-col gap-7')}>
+      <div id="mm-panel-ana" role="tabpanel" aria-labelledby="mm-tab-ana" className={panel('ana', 'flex flex-col gap-7')}>
         <section className="flex flex-col gap-3">
           <div className="grid gap-3 lg:grid-cols-[minmax(280px,1fr)_2fr] 2xl:grid-cols-[minmax(320px,1fr)_2.4fr]">
             <div className="relative flex flex-col justify-between gap-3 overflow-hidden rounded-2xl bg-gradient-to-br from-cyan-500 via-sky-600 to-indigo-700 p-4 text-white shadow-sm sm:gap-4 sm:p-5">
@@ -364,7 +364,7 @@ export function KurguHome(props: { onOpenEdit: (id: string, opts?: { media?: 'de
             <Link href="/admin/video?eski=1" className="underline hover:text-[rgb(var(--color-text))]">Eski Video Merkezi</Link>
           </div>
         </details>
-      </main>
+      </div>
 
       {/* PROJELER */}
       {seen.has('projeler') ? (

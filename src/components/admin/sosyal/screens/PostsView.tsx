@@ -8,12 +8,14 @@
  * Belirsiz yayınlar buradan yeniden gönderilmez (K75/K80): yalnız bilgi ve platform bağlantısı.
  */
 import { useMemo, useState } from 'react'
+import Link from 'next/link'
 import toast from 'react-hot-toast'
 import { AlertTriangle, ExternalLink, Eye, EyeOff, Film, Globe, Heart, ImageIcon, LayoutGrid, List, MessageSquare, RefreshCw, Type, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { REPLY_MAX } from '@/lib/social/inbox/model'
 import { capOf, handle, studioCall, useStudioData, useStudioQuery, type StudioAccount } from '../data'
 import { Empty, ErrorBox, NoAccess, Num, PLATFORM, Pill, Segmented, Skeleton, SourceNote, btnGhost, btnSecondary, card, focus, fmtAgo, fmtDateTime, muted } from '../ui'
+import { BASE } from '../nav'
 import { PostThumb } from './CommentsView'
 import { ReplyBox } from '../ReplyBox'
 
@@ -107,7 +109,7 @@ export function PostsView({ account }: { account: StudioAccount }) {
           </div>
           {kind === 'uncertain' && counts.uncertain ? (
             <p className="mt-3 flex gap-2 rounded-lg bg-amber-500/10 px-3 py-2 text-[12.5px] text-amber-900 dark:text-amber-200">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /> Belirsiz yayınlar platformda gerçekten yayımlanmış olabilir. Kendiliğinden yeniden gönderilmez; platformda kontrol edip «Eski ekranlar → Belirsiz yayınlar» bölümünden kapatın.
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /> Belirsiz yayınlar platformda gerçekten yayımlanmış olabilir. Kendiliğinden yeniden gönderilmez; platformda kontrol edin. <Link href={`${BASE}/paylasimlar?durum=belirsiz&hesap=${encodeURIComponent(account.id)}`} className="font-semibold underline">Bu hesabın belirsiz kayıtlarını aç</Link>
             </p>
           ) : null}
           <div className="mt-3">

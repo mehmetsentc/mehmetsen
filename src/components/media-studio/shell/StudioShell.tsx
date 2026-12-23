@@ -1,22 +1,18 @@
 'use client'
 
 /**
- * MEDYA STÜDYOSU V2 — stüdyoya özel çalışma alanı: kendi yan menüsü + üst çubuk + sayfa başlığı + içerik.
- * Menü ve üst çubuk sayfa değişirken ve yüklenirken yerinde kalır. Tam ekran editörler (fixed) hepsinin üstünü örter.
+ * MEDYA STÜDYOSU V2 — stüdyo sayfa başlığı + içerik çerçevesi. Menü ve üst çubuk ortak yönetim kabuğundadır
+ * (ADMIN-SHELL); sayfa değişirken ve yüklenirken yerinde kalır. Tam ekran editörler (fixed) hepsinin üstünü örter.
  */
 import { Fragment, useEffect, useRef, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { ArrowLeft, X } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 import { useCmsAuth } from '@/hooks/useCmsAuth'
 import { cn } from '@/lib/utils'
 import { STUDIO_SECTIONS, studioDesc, visibleStudioTabs } from '@/media-studio/studioNav'
 import { focusRing } from '../styles'
-import { StudioHeader } from '../workspace/StudioHeader'
-import { StudioSidebar } from '../workspace/StudioSidebar'
 import { STUDIO_GUTTER } from './layout'
-import { StudioCreateMenu } from './StudioCreateMenu'
 import { useStudioShell } from './StudioShellContext'
 import { StudioErrorBoundary, StudioLoading } from './StudioStates'
 
@@ -49,7 +45,7 @@ function StudioPageHead() {
   const desc = studioDesc(location)
   return (
     <div data-studio-shell="" className={cn('shrink-0', work ? 'w-full px-4 sm:px-6' : STUDIO_GUTTER)}>
-      <div className={cn('flex flex-wrap items-center gap-x-4 gap-y-3', work ? 'min-h-16 py-3' : 'pb-5 pt-6 max-sm:pt-4')}>
+      <div className={cn('flex flex-wrap items-center gap-x-4 gap-y-3', work ? 'min-h-14 py-2.5' : 'pb-4 pt-5 max-sm:pt-4')}>
         {location?.create && back ? (
           <Link href={back.href} onClick={() => navigated(back.href)} title={`Geri: ${back.label}`} aria-label={`Geri: ${back.label}`} className="st-btn st-btn-secondary w-10 px-0"><ArrowLeft aria-hidden="true" /></Link>
         ) : null}
@@ -70,56 +66,28 @@ function StudioPageHead() {
   )
 }
 
-function MenuDrawer() {
-  const { menuOpen, setMenuOpen } = useStudioShell()
-  const box = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!menuOpen) return
-    box.current?.focus()
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && setMenuOpen(false)
-    document.addEventListener('keydown', key)
-    return () => document.removeEventListener('keydown', key)
-  }, [menuOpen, setMenuOpen])
-  if (!menuOpen) return null
-  return createPortal(
-    <div className="fixed inset-0 z-[80] lg:hidden">
-      <div className="absolute inset-0 bg-[rgb(9_16_28/0.55)]" onClick={() => setMenuOpen(false)} aria-hidden="true" />
-      <div ref={box} role="dialog" aria-modal="true" aria-label="Menü" tabIndex={-1} className="absolute inset-y-0 left-0 flex max-w-[86vw] outline-none">
-        <StudioSidebar drawer />
-        <button type="button" onClick={() => setMenuOpen(false)} aria-label="Menüyü kapat" className="absolute right-3 top-6 flex h-10 w-10 items-center justify-center rounded-lg text-white/80 hover:text-white"><X className="h-5 w-5" /></button>
-      </div>
-    </div>,
-    document.body,
-  )
-}
-
 const ACCENT_SCREENS = ['/admin/liste-studyosu', '/admin/teknoloji-studyosu', '/admin/etkinlik-studyosu', '/admin/reklam-studyosu', '/admin/karakter-studyosu']
 
+/**
+ * ADMIN-SHELL: stüdyo sayfaları artık yönetim panelinin TEK kabuğunda açılır (components/admin/shell/AdminShell.tsx).
+ * Sol menü ve üst çubuk kabuğa aittir; burada yalnız stüdyo sayfa başlığı ve içerik çerçevesi kalır.
+ */
 export function StudioWorkspace({ children }: { children: ReactNode }) {
   const { redirecting, contentKey, work, location } = useStudioShell()
   const pathname = usePathname() ?? ''
   return (
-    <div className="admin-shell flex h-screen min-w-0 overflow-hidden bg-[rgb(var(--color-bg))] text-[rgb(var(--color-text))] supports-[height:100dvh]:h-[100dvh]">
-      <div className="hidden lg:block"><StudioSidebar /></div>
-      <MenuDrawer />
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <StudioHeader />
-        {/* relative: gizli (sr-only) etiketler bu alana bağlı kalsın, sayfanın altını uzatmasın */}
-        <main className={cn('st-scroll relative min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden', work && 'flex flex-col')}>
-          <StudioPageHead key={location?.title} />
-          {/* Kendi vurgu rengi olan stüdyolar marka rengini kullanır (styles/tokens/admin.css) */}
-          <div data-studio-accent={ACCENT_SCREENS.includes(pathname) ? '' : undefined} className={cn('min-w-0', work && 'lg:min-h-0 lg:flex-1')}>
-            {redirecting ? (
-              <StudioLoading />
-            ) : (
-              <StudioErrorBoundary resetKey={pathname}>
-                <Fragment key={contentKey}>{children}</Fragment>
-              </StudioErrorBoundary>
-            )}
-          </div>
-        </main>
+    <>
+      <StudioPageHead key={location?.title} />
+      {/* Kendi vurgu rengi olan stüdyolar marka rengini kullanır (styles/tokens/admin.css) */}
+      <div data-studio-accent={ACCENT_SCREENS.includes(pathname) ? '' : undefined} className={cn('min-w-0', work && 'lg:min-h-0 lg:flex-1')}>
+        {redirecting ? (
+          <StudioLoading />
+        ) : (
+          <StudioErrorBoundary resetKey={pathname}>
+            <Fragment key={contentKey}>{children}</Fragment>
+          </StudioErrorBoundary>
+        )}
       </div>
-      <StudioCreateMenu />
-    </div>
+    </>
   )
 }

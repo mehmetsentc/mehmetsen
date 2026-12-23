@@ -81,6 +81,39 @@ export interface AccountWorkload {
   scheduled: number
 }
 
+/**
+ * YALNIZ BAŞLIK — paylaşım geçmişi satırları için en ucuz yol (23 Ara 2026).
+ *  - `newsRefs` belgenin tamamını okur (görsel + adres için); geçmiş listesine yalnız başlık gerekir.
+ *  - Alan maskesi yanıtı küçültür; okuma sayısını azaltan şey ÖNBELLEKTİR: site tek uzun ömürlü süreçtir,
+ *    başlık 10 dk süreç belleğinde tutulur (en çok 2000 kayıt). Aynı sayfa yeniden açılınca okuma 0 olur.
+ *  - Okunamayan / silinmiş haber `null` döner; ekran «başlık okunamadı» der.
+ */
+const TITLE_TTL = 10 * 60_000
+const TITLE_MAX = 2000
+const titleMemo = new Map<string, { at: number; title: string | null }>()
+
+export async function newsTitles(ids: string[], now = Date.now()): Promise<{ titles: Map<string, string | null>; reads: number }> {
+  const titles = new Map<string, string | null>()
+  const valid = [...new Set(ids.filter((x) => /^[A-Za-z0-9_-]{1,128}$/.test(x)))].slice(0, 400)
+  const need = new Set<string>()
+  for (const id of valid) {
+    const hit = titleMemo.get(baseNewsId(id))
+    if (hit && now - hit.at < TITLE_TTL) titles.set(id, hit.title)
+    else need.add(baseNewsId(id))
+  }
+  const missing = [...need]
+  for (let i = 0; i < missing.length; i += 100) {
+    const snaps = await db().getAll(...missing.slice(i, i + 100).map((id) => db().collection(Collections.NEWS).doc(id)), { fieldMask: ['title'] })
+    for (const snap of snaps) {
+      const t = snap.exists ? (snap.data() as Record<string, unknown>).title : null
+      titleMemo.set(snap.id, { at: now, title: typeof t === 'string' && t.trim() ? t.slice(0, 300) : null })
+    }
+  }
+  if (titleMemo.size > TITLE_MAX) for (const k of [...titleMemo.keys()].slice(0, titleMemo.size - TITLE_MAX)) titleMemo.delete(k)
+  for (const id of valid) if (!titles.has(id)) titles.set(id, titleMemo.get(baseNewsId(id))?.title ?? null)
+  return { titles, reads: missing.length }
+}
+
 const WORKLOAD_TTL = 90_000
 const COMMENT_WINDOW = 14 * 24 * 3600_000
 let workloadMemo: { at: number; value: { at: number; byAccount: Record<string, AccountWorkload> } } | null = null

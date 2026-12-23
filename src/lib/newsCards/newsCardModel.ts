@@ -2,7 +2,7 @@
  * Haber kart şablonları — içerik modeli (saf; I/O yok).
  * Haberden kart içeriği çıkarılır (madde, rakam, skor, sıcaklık); editör panelde düzenleyebilir.
  */
-import { maskInnerDots, unmaskDots } from '@/lib/text/sentenceDots'
+import { maskDigitDots, maskInnerDots, unmaskDots } from '@/lib/text/sentenceDots'
 export const NEWS_CARD_TEMPLATES = ['saglik-seti', 'dogru-yanlis', 'mevsim-liste', 'tarim-takvimi', 'hava', 'vefat', 'skor', 'rakam', 'manset'] as const
 export type NewsCardTemplate = (typeof NEWS_CARD_TEMPLATES)[number]
 
@@ -56,13 +56,50 @@ function decode(s: string): string {
 export function plainText(htmlOrText: string): string {
   return clean(decode(htmlOrText.replace(/<\/(p|li|h\d|div)>/gi, '\n').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, ' ')))
 }
+/** Cümle sonu olmayan noktalar: sıra sayıları / kısaltmalar ve rakam arası noktalar («1.200», «15.03.2026»). */
+const maskAll = (t: string) => maskDigitDots(maskInnerDots(t))
+const SENTENCE = /[^.!?…]+[.!?…]+["”’»)]*(?=\s|$)|[^.!?…]+$/g
+const splitSentences = (text: string): string[] => (maskAll(text).match(SENTENCE) ?? []).map((s) => clean(unmaskDots(s))).filter(Boolean)
 export function sentencesOf(text: string): string[] {
-  return (maskInnerDots(text).match(/[^.!?…]+[.!?…]+(?=\s|$)|[^.!?…]+$/g) ?? []).map((s) => clean(unmaskDots(s))).filter((s) => s.length > 20)
+  return splitSentences(text).filter((s) => s.length > 20)
 }
-function cut(s: string, n: number): string {
-  if (s.length <= n) return s
-  const c = s.slice(0, n)
-  return c.slice(0, Math.max(c.lastIndexOf(' '), n * 0.6)).replace(/[,;:]$/, '') + '…'
+/**
+ * Tek cümle alana sığmıyorsa: son yan cümle sınırında (virgül, noktalı virgül, tire) keser ve «…» koyar.
+ * Sayının («1.200») ya da sözcüğün ortasından kesmez. Bu, kartta kalan tek «yarım» durumdur ve editöre
+ * `cardTextWarnings` ile bildirilir.
+ */
+function cutClause(s: string, n: number): string {
+  const head = maskAll(s).slice(0, Math.max(1, n - 1))
+  const bounds = [...head.matchAll(/[,;:]\s|\s[–—-]\s/g)]
+  const last = bounds.length ? bounds[bounds.length - 1]!.index! : -1
+  const space = head.lastIndexOf(' ')
+  const end = last >= n * 0.5 ? last : space >= n * 0.4 ? space : head.length
+  return unmaskDots(head.slice(0, end)).replace(/[\s,;:–—-]+$/, '').replace(/\s\d{1,3}$/, '') + '…'
+}
+/**
+ * Metni n karaktere CÜMLE BÜTÜNLÜĞÜNÜ koruyarak sığdırır (kök neden düzeltmesi, 23 Ara 2026):
+ * eski kural n. karakterde körlemesine kesip «…» ekliyordu; tam cümleler sığsa bile yarım cümle çıkıyordu.
+ *  1) sığıyorsa aynen; 2) sığan TAM cümleler; 3) ilk cümle tek başına sığmıyorsa yan cümle sınırında «…».
+ */
+export function fitText(s: string, n: number): string {
+  const t = clean(s)
+  if (t.length <= n) return t
+  const parts = splitSentences(t)
+  let out = ''
+  for (const p of parts) {
+    const next = out ? `${out} ${p}` : p
+    if (next.length > n) break
+    out = next
+  }
+  if (out.length >= Math.min(40, n * 0.3)) return out
+  return cutClause(parts[0] ?? t, n)
+}
+/** Rakamın geçtiği yan cümle: uzun cümlede etiket, rakamı taşıyan bölümdür. */
+function clauseWith(sentence: string, value: string, n: number): string {
+  if (sentence.length <= n) return sentence
+  const clause = maskAll(sentence).split(/[,;]\s+|\s[–—]\s/).map((c) => clean(unmaskDots(c))).find((c) => c.includes(value))
+  if (clause && clause.length >= 15 && clause.length <= n) return clause.charAt(0).toLocaleUpperCase('tr-TR') + clause.slice(1)
+  return cutClause(sentence, n)
 }
 
 /** Maddeler: <li>, ara başlık + paragraf, «1.»/«1)» numaralı satırlar; yoksa cümleler. */
@@ -70,8 +107,9 @@ export function extractItems(body: string, max = 5): Array<{ title: string; text
   const out: Array<{ title: string; text: string }> = []
   const lis = [...body.matchAll(/<li[^>]*>([\s\S]*?)<\/li>/gi)].map((m) => plainText(m[1]!)).filter((x) => x.length > 8)
   for (const li of lis) {
-    const [t, ...rest] = li.split(/[:–—-]\s/)
-    out.push(rest.length && t!.length <= 40 ? { title: clean(t!), text: cut(clean(rest.join(' ')), 150) } : { title: cut(li, 40), text: li.length > 40 ? cut(li, 150) : '' })
+    // «Başlık: açıklama» — yalnız İLK ayırıcıdan bölünür; açıklamadaki tire / iki nokta korunur.
+    const m = /^(.{2,40}?)\s?[:–—-]\s+(\S.*)$/.exec(li)
+    out.push(m ? { title: clean(m[1]!), text: fitText(m[2]!, 150) } : li.length <= 40 ? { title: li, text: '' } : { title: '', text: fitText(li, 150) })
     if (out.length >= max) return out
   }
   if (out.length >= 2) return out
@@ -80,27 +118,37 @@ export function extractItems(body: string, max = 5): Array<{ title: string; text
   for (const h of heads) {
     const t = plainText(h[1]!)
     if (t.length < 2 || t.length > 70) continue
-    out.push({ title: t, text: cut(plainText(h[2] ?? ''), 150) })
+    out.push({ title: t, text: fitText(plainText(h[2] ?? ''), 150) })
     if (out.length >= max) return out
   }
   if (out.length >= 2) return out
   out.length = 0
   const text = plainText(body)
-  const numbered = [...text.matchAll(/(?:^|\s)(\d{1,2})[.)]\s+([^.!?]{8,160}[.!?]?)/g)]
-  if (numbered.length >= 3) return numbered.slice(0, max).map((m) => ({ title: cut(clean(m[2]!), 40), text: clean(m[2]!).length > 40 ? cut(clean(m[2]!), 150) : '' }))
-  return sentencesOf(text).slice(0, max).map((s) => ({ title: '', text: cut(s, 160) }))
+  // Numaralı liste yalnız 1, 2, 3… diye sırayla gidiyorsa listedir («Yargıtay 1. Ceza Dairesi» liste değildir).
+  // Rakam arası noktalar maskelenir: «1) Kentte 1.200 konut…» maddesi «Kentte 1» diye bitmez.
+  const numbered = [...maskDigitDots(text).matchAll(/(?:^|\s)(\d{1,2})[.)]\s+([^.!?]{8,260}[.!?]?)/g)].map((m) => ({ no: Number(m[1]), text: clean(unmaskDots(m[2]!)) }))
+  let run = 0
+  while (run < numbered.length && numbered[run]!.no === run + 1) run++
+  if (run >= 3) return numbered.slice(0, Math.min(run, max)).map((x) => (x.text.length <= 40 ? { title: x.text, text: '' } : { title: '', text: fitText(x.text, 150) }))
+  // Cümle maddeleri: önce alana TAM sığan cümleler seçilir; uzun cümle kesilerek madde yapılmaz.
+  const all = sentencesOf(text)
+  const whole = all.filter((x) => x.length <= 160)
+  return (whole.length >= 2 ? whole : all).slice(0, max).map((x) => ({ title: '', text: fitText(x, 160) }))
 }
 
 /** Öne çıkan rakamlar: yüzde, para, büyük sayılar (cümlesiyle). */
 export function extractFacts(text: string, max = 3): Array<{ value: string; label: string }> {
   const out: Array<{ value: string; label: string }> = []
-  const re = /(%\s?\d+(?:[.,]\d+)?|yüzde\s+\d+(?:[.,]\d+)?|\d{1,3}(?:[.,]\d{3})*(?:[.,]\d+)?\s*(?:milyar|milyon|bin)?\s*(?:TL|lira|dolar|euro|avro|ton|kişi|adet|metre|km|derece)?)/gi
+  // Tarih («15.03.2026»), saat («14.30», «14:30») ve bir sayının parçası rakam sayılmaz: iki yanında rakam / ayırıcı olamaz.
+  const re = /(?<![\d.,:/])(%\s?\d+(?:[.,]\d+)?|yüzde\s+\d+(?:[.,]\d+)?|\d{1,3}(?:[.,]\d{3})*(?:[.,]\d+)?\s*(?:milyar|milyon|bin)?\s*(?:TL|lira|dolar|euro|avro|ton|kişi|adet|metre|km|derece)?)(?![.,:/]?\d)/gi
   for (const s of sentencesOf(text)) {
     for (const m of s.matchAll(re)) {
       const v = clean(m[1]!)
       if (!/\d/.test(v) || /^\d{1,2}$/.test(v) || /^(19|20)\d{2}$/.test(v)) continue
+      const at = m.index ?? 0
+      if (/^\d{1,2}[.,]\d{2}$/.test(v) && (/saat\s*$/i.test(s.slice(0, at)) || /^['’]?(?:d[ae]|t[ae])(?!\p{L})|^\s+sularında/u.test(s.slice(at + m[0].length)))) continue
       if (out.some((o) => o.value === v)) continue
-      const label = cut(s, 110)
+      const label = clauseWith(s, v, 110)
       out.push({ value: v.replace(/^yüzde\s+/i, '%'), label })
       break
     }
@@ -145,7 +193,7 @@ export function buildCardContent(t: NewsCardTemplate, n: NewsCardInput, now = Da
   const base: NewsCardContent = {
     kicker: n.categoryLabel?.toLocaleUpperCase('tr-TR') || 'HABER',
     headline: clean(n.title),
-    sub: cut(clean(n.summary || sentencesOf(text)[0] || ''), 170),
+    sub: fitText(n.summary || sentencesOf(text)[0] || '', 170),
     items: [],
     facts: [],
     score: null,
@@ -220,7 +268,12 @@ export function suggestCardTemplate(n: NewsCardInput & { categoryId?: string | n
 }
 
 /** Panelden gelen elle düzeltmeler (yalnız bilinen alanlar, uzunluk sınırlı). */
-export function applyCardEdits(c: NewsCardContent, e: unknown): NewsCardContent {
+/**
+ * `opts.allowedImages`: görsel yalnız haberin KENDİ görsellerinden biriyle değiştirilebilir (çok görselli haberde
+ * kare başına görsel). Liste verilmezse ya da adres listede yoksa `imageUrl` düzenlemesi yok sayılır:
+ * istemci, sunucuya dilediği adresi indirtip karta koyduramaz.
+ */
+export function applyCardEdits(c: NewsCardContent, e: unknown, opts: { allowedImages?: readonly string[] } = {}): NewsCardContent {
   if (!e || typeof e !== 'object') return c
   const o = e as Record<string, unknown>
   const s = (v: unknown, max: number) => (typeof v === 'string' ? clean(v).slice(0, max) : null)
@@ -252,8 +305,8 @@ export function applyCardEdits(c: NewsCardContent, e: unknown): NewsCardContent 
     const w = o.weather as Record<string, unknown>
     out.weather = { place: s(w.place, 40) ?? out.weather?.place ?? '', temp: (s(w.temp, 12) ?? '').replace(/^(-?\d{1,2})$/, '$1°'), cond: s(w.cond, 40) ?? '', alert: s(w.alert, 120) ?? '' }
   }
-  const imageUrl = s(o.imageUrl, 2048)
-  if (imageUrl) out.imageUrl = imageUrl
+  const imageUrl = typeof o.imageUrl === 'string' ? o.imageUrl.trim() : ''
+  if (imageUrl && opts.allowedImages?.includes(imageUrl)) out.imageUrl = imageUrl
   const theme = s(o.theme, 40)
   if (theme) out.theme = theme
   if (Array.isArray(o.facts)) {

@@ -38,6 +38,8 @@ export function MobileApprovalReview({ id }: { id: string }) {
   const [docData, setDocData] = useState<ReviewDoc | null>(null)
   const [queueIds, setQueueIds] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   const [busy, setBusy] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -49,6 +51,7 @@ export function MobileApprovalReview({ id }: { id: string }) {
     let cancelled = false
     async function load() {
       setLoading(true)
+      setLoadError(false)
       try {
         if (source === 'newsQueue') {
           const snap = await getDoc(doc(db, Collections.NEWS_QUEUE, id))
@@ -95,6 +98,12 @@ export function MobileApprovalReview({ id }: { id: string }) {
             slug: (data.slug as string) || '',
           })
         }
+      } catch {
+        // Okuma hatası «haber yok» değildir: ayrı gösterilir.
+        if (!cancelled) {
+          setDocData(null)
+          setLoadError(true)
+        }
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -103,7 +112,7 @@ export function MobileApprovalReview({ id }: { id: string }) {
     return () => {
       cancelled = true
     }
-  }, [id, source])
+  }, [id, source, attempt])
 
   useEffect(() => {
     if (!rapid && source !== 'newsDrafts') return
@@ -198,6 +207,17 @@ export function MobileApprovalReview({ id }: { id: string }) {
 
   if (loading) {
     return <div className="p-4"><div className="h-64 animate-pulse rounded-2xl bg-[rgb(var(--color-border))]" /></div>
+  }
+
+  if (loadError) {
+    return (
+      <div role="alert" className="px-4 py-16 text-center">
+        <p className="text-sm text-[rgb(var(--color-text))]">Haber okunamadı. Bağlantı ya da yetki sorunu olabilir.</p>
+        <button type="button" onClick={() => setAttempt((n) => n + 1)} className="mt-3 text-sm font-semibold text-[rgb(var(--color-brand))]">
+          Yeniden dene
+        </button>
+      </div>
+    )
   }
 
   if (!docData) {

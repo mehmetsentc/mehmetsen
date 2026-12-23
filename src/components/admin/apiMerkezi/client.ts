@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { getClientAuthToken } from '@/lib/firebase/auth'
 
 export class ApiError extends Error {
@@ -36,6 +37,38 @@ export async function api<T = Record<string, unknown>>(method: 'GET' | 'POST' | 
   }
 }
 export const errorText = (e: unknown) => (e instanceof Error ? e.message : 'İşlem yapılamadı')
+
+/** Adresten gelen değer yalnız izinli listedeyse kabul edilir; değilse boş sayılır. */
+export const oneOf = <T extends string>(list: readonly T[], raw: string | null | undefined): T | '' => (raw && (list as readonly string[]).includes(raw) ? (raw as T) : '')
+
+/**
+ * Bölümün adres çubuğundaki durumu (filtre, sekme, açık kayıt). `get` açılıştaki değeri okur;
+ * `write` değişeni router.replace ile yazar (sayfa kaymaz, boş değer adresten silinir).
+ * Bölüm başına bir kez çağrılır: yazmalar tek kopyadan geçer, birbirini ezmez.
+ */
+export function useUrlParams() {
+  const router = useRouter()
+  const pathname = usePathname()
+  const search = useSearchParams()
+  const ref = useRef<URLSearchParams | null>(null)
+  if (ref.current === null) ref.current = new URLSearchParams(search.toString())
+  const get = useCallback((key: string) => ref.current!.get(key), [])
+  const write = useCallback((patch: Record<string, string | null | undefined>) => {
+    const params = ref.current!
+    let changed = false
+    for (const [key, value] of Object.entries(patch)) {
+      const next = value || null
+      if ((params.get(key) ?? null) === next) continue
+      changed = true
+      if (next) params.set(key, next)
+      else params.delete(key)
+    }
+    if (!changed) return
+    const qs = params.toString()
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
+  }, [router, pathname])
+  return { get, write }
+}
 
 export function useApi<T>(path: string | null) {
   const [data, setData] = useState<T | null>(null)
