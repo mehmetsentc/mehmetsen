@@ -1,5 +1,6 @@
 'use client'
 
+import { AdminOsErrorState } from '@/components/admin/os/AdminOsPageShell'
 import { useCallback, useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import { ReportsTable } from '@/components/admin/ReportsTable'
@@ -22,16 +23,19 @@ export default function AdminReportsPage() {
   const [filter, setFilter] = useState<FilterStatus>('pending')
   const [reports, setReports] = useState<Report[]>([])
   const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
   const [actionLoading, setActionLoading] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
+    setFailed(false)
     try {
       const result = await adminService.listReports(filter)
       setReports(result.reports)
     } catch (err) {
       console.error(err)
-      toast.error('Raporlar yüklenemedi')
+      setReports([])
+      setFailed(true)
     } finally {
       setLoading(false)
     }
@@ -101,13 +105,17 @@ export default function AdminReportsPage() {
         ))}
       </div>
 
-      <ReportsTable
-        reports={reports}
-        loading={loading}
-        onDismiss={handleDismiss}
-        onRemoveContent={handleRemoveContent}
-        actionLoading={actionLoading}
-      />
+      {failed ? (
+        <AdminOsErrorState title="Şikâyetler okunamadı" description="Kayıtlar silinmedi; bağlantı ya da yetki sorunu olabilir." onRetry={() => void load()} />
+      ) : (
+        <ReportsTable
+          reports={reports}
+          loading={loading}
+          onDismiss={handleDismiss}
+          onRemoveContent={handleRemoveContent}
+          actionLoading={actionLoading}
+        />
+      )}
     </div>
   )
 }

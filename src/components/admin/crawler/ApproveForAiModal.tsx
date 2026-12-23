@@ -57,7 +57,7 @@ export function ApproveForAiModal({
         <label className="block">
           Öncelik
           <select
-            className="ml-2 rounded border px-2 py-1"
+            className="ml-2 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 py-1 text-[rgb(var(--color-text))]"
             value={priority}
             onChange={(e) => setPriority(e.target.value as EditorialPriority)}
           >

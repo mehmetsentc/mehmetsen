@@ -16,6 +16,7 @@ describe('stripHtmlToNewsPlainText', () => {
   it('converts headings to markdown', () => {
     const out = stripHtmlToNewsPlainText('<h2>Gelişmeler</h2><p>Detaylar açıklandı.</p>')
     expect(out).toContain('## Gelişmeler')
+    expect(out).not.toMatch(/^#+\s*$/m)
     expect(out).toContain('Detaylar açıklandı.')
   })
 })

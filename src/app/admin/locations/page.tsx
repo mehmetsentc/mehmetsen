@@ -1,5 +1,6 @@
 'use client'
 
+import { AdminOsErrorState } from '@/components/admin/os/AdminOsPageShell'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import {
@@ -21,6 +22,7 @@ export default function LocationsAdminPage() {
   const [q, setQ] = useState('')
   const [selected, setSelected] = useState<string | null>('canakkale')
   const [ops, setOps] = useState<CityOpsSettings | null>(null)
+  const [opsFailed, setOpsFailed] = useState(false)
   const [saving, setSaving] = useState(false)
 
   const filtered = useMemo(() => {
@@ -37,6 +39,7 @@ export default function LocationsAdminPage() {
   const districts = selected ? getDistrictsForProvince(selected) : []
 
   const loadOps = useCallback(async (citySlug: string) => {
+    setOpsFailed(false)
     try {
       const res = await fetch(`/api/admin/city-ops?city=${encodeURIComponent(citySlug)}`, {
         headers: await authHeaders(),
@@ -46,6 +49,7 @@ export default function LocationsAdminPage() {
       setOps(body.settings)
     } catch {
       setOps(null)
+      setOpsFailed(true)
     }
   }, [])
 
@@ -96,7 +100,7 @@ export default function LocationsAdminPage() {
             value: selectedProvince ? String(districts.length) : '—',
           },
           { label: 'Filtre', value: String(filtered.length) },
-          { label: 'Ops', value: ops?.active ? 'Aktif' : 'Pasif' },
+          { label: 'Ops', value: !ops ? '—' : ops.active ? 'Aktif' : 'Pasif' },
         ]}
       />
 
@@ -215,8 +219,10 @@ export default function LocationsAdminPage() {
                     </ul>
                   </div>
                 </div>
+              ) : opsFailed && selected ? (
+                <AdminOsErrorState title="Şehir ayarları okunamadı" description="Kayıtlar silinmedi; bağlantı ya da yetki sorunu olabilir." onRetry={() => void loadOps(selected)} />
               ) : (
-                <p className="text-sm text-[rgb(var(--color-muted))]">Ops yükleniyor…</p>
+                <p className="text-sm text-[rgb(var(--color-muted))]">Şehir ayarları yükleniyor…</p>
               )}
 
               <div>

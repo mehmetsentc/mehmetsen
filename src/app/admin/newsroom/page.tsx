@@ -1,12 +1,14 @@
 'use client'
 
+import { MaintenanceZone } from '@/components/admin/os/MaintenanceZone'
+import { AdminOsErrorState } from '@/components/admin/os/AdminOsPageShell'
 import { useEffect, useState, useCallback, useRef } from 'react'
 import { CMSHeader } from '@/components/admin/CMSHeader'
 import { auth } from '@/lib/firebase/auth'
 import { useAuth } from '@/hooks/useAuth'
 import {
   Bot, Cpu, Zap, BrainCircuit, CheckCircle2, XCircle,
-  Clock, AlertTriangle, RefreshCw, Play, RotateCcw,
+  Clock, AlertTriangle, RefreshCw, RotateCcw,
   Activity, FileText, Layers, TrendingUp, Loader2,
   ChevronRight, Circle, Square, BarChart2,
 } from 'lucide-react'
@@ -83,6 +85,7 @@ export default function NewsroomPage() {
   const [logFilter, setLogFilter] = useState<string>('all')
   const [loading, setLoading] = useState({ status: true, queue: false, logs: false })
   const [running, setRunning] = useState(false)
+  const [failed, setFailed] = useState({ status: false, queue: false, logs: false })
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   // ── Fetch status ────────────────────────────────────────────────────────────
@@ -90,8 +93,10 @@ export default function NewsroomPage() {
     try {
       const headers = await getAuthHeader()
       const res = await fetch('/api/ai/status', { headers })
-      if (res.ok) setStatus(await res.json() as StatusData)
-    } catch { /* silent */ }
+      if (!res.ok) throw new Error('status')
+      setStatus(await res.json() as StatusData)
+      setFailed(p => ({ ...p, status: false }))
+    } catch { setFailed(p => ({ ...p, status: true })) }
     finally { setLoading(p => ({ ...p, status: false })) }
   }, [])
 
@@ -102,11 +107,11 @@ export default function NewsroomPage() {
       const headers = await getAuthHeader()
       const qs = statusFilter && statusFilter !== 'all' ? `?status=${statusFilter}` : ''
       const res = await fetch(`/api/ai/queue${qs}`, { headers })
-      if (res.ok) {
-        const data = await res.json() as { items: QueueItem[] }
-        setQueue(data.items)
-      }
-    } catch { /* silent */ }
+      if (!res.ok) throw new Error('queue')
+      const data = await res.json() as { items: QueueItem[] }
+      setQueue(data.items)
+      setFailed(p => ({ ...p, queue: false }))
+    } catch { setFailed(p => ({ ...p, queue: true })) }
     finally { setLoading(p => ({ ...p, queue: false })) }
   }, [])
 
@@ -117,11 +122,11 @@ export default function NewsroomPage() {
       const headers = await getAuthHeader()
       const qs = level && level !== 'all' ? `?level=${level}` : ''
       const res = await fetch(`/api/ai/logs${qs}`, { headers })
-      if (res.ok) {
-        const data = await res.json() as { logs: LogEntry[] }
-        setLogs(data.logs)
-      }
-    } catch { /* silent */ }
+      if (!res.ok) throw new Error('logs')
+      const data = await res.json() as { logs: LogEntry[] }
+      setLogs(data.logs)
+      setFailed(p => ({ ...p, logs: false }))
+    } catch { setFailed(p => ({ ...p, logs: true })) }
     finally { setLoading(p => ({ ...p, logs: false })) }
   }, [])
 
@@ -175,19 +180,20 @@ export default function NewsroomPage() {
   // ── Computed stats ──────────────────────────────────────────────────────────
   const agents = status ? Object.values(status.agents) : []
   const onlineCount = agents.filter(a => a.ok).length
-  const q = status?.queue ?? { pending: 0, processing: 0, done: 0, failed: 0, rejected: 0 }
+  // Okunamadıysa sayı yerine «—» (0 yanlış bilgi olur).
+  const q = status?.queue ?? { pending: '—', processing: '—', done: '—', failed: '—', rejected: '—' }
 
   // ── Render ──────────────────────────────────────────────────────────────────
   return (
-    <div className="min-h-screen bg-[rgb(var(--color-bg))]">
-      <CMSHeader title="AI Newsroom" />
+    <div>
+      <CMSHeader title="AI Haber Hattı" />
 
       <div className="mx-auto max-w-7xl space-y-5 px-4 py-5 lg:px-8">
 
         {/* ── Top stats ──────────────────────────────────────────────────── */}
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
           {[
-            { label: 'AI Agent', value: `${onlineCount}/${Math.max(agents.length, 1)}`, icon: Bot, color: 'text-blue-400' },
+            { label: 'AI Agent', value: status ? `${onlineCount}/${Math.max(agents.length, 1)}` : '—', icon: Bot, color: 'text-blue-400' },
             { label: 'Kuyrukta', value: q.pending, icon: Clock, color: 'text-amber-400' },
             { label: 'İşleniyor', value: q.processing, icon: Activity, color: 'text-blue-400' },
             { label: 'Yayınlandı', value: q.done, icon: CheckCircle2, color: 'text-emerald-400' },
@@ -208,20 +214,20 @@ export default function NewsroomPage() {
         </div>
 
         {/* ── Tabs ───────────────────────────────────────────────────────── */}
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex gap-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap gap-1.5">
             {(['overview', 'queue', 'logs', 'pipeline'] as TabId[]).map(t => (
               <button
                 key={t}
                 onClick={() => setTab(t)}
                 className={cn(
-                  'rounded-full px-3 py-1.5 text-xs font-semibold capitalize transition-colors',
+                  'whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold capitalize transition-colors',
                   tab === t
                     ? 'bg-[rgb(var(--color-brand))] text-white'
                     : 'bg-white/10 text-[rgb(var(--color-muted))] hover:bg-white/15 hover:text-white'
                 )}
               >
-                {t === 'overview' ? 'Genel Bakış' : t === 'queue' ? 'Kuyruk' : t === 'logs' ? 'Loglar' : 'Pipeline'}
+                {t === 'overview' ? 'Genel Bakış' : t === 'queue' ? 'Kuyruk' : t === 'logs' ? 'Kayıtlar' : 'Pipeline'}
               </button>
             ))}
           </div>
@@ -233,19 +239,12 @@ export default function NewsroomPage() {
               <RefreshCw className="h-3 w-3" />
               Yenile
             </button>
-            <button
-              onClick={() => void runPipeline()}
-              disabled={running}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[rgb(var(--color-brand))] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
-            >
-              {running ? <Loader2 className="h-3 w-3 animate-spin" /> : <Play className="h-3 w-3" />}
-              Pipeline Çalıştır
-            </button>
           </div>
         </div>
 
         {/* ── Overview Tab ─────────────────────────────────────────────── */}
-        {tab === 'overview' && (
+        {failed.status && tab === 'overview' ? <AdminOsErrorState title="AI durumu okunamadı" description="Kayıtlar silinmedi; bağlantı ya da yetki sorunu olabilir." onRetry={() => void fetchStatus()} /> : null}
+        {tab === 'overview' && !failed.status && (
           <div className="space-y-4">
             {/* Agent cards */}
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -376,7 +375,9 @@ export default function NewsroomPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[rgb(var(--color-border))]">
-                    {queue.length === 0 ? (
+                    {failed.queue ? (
+                      <tr><td colSpan={6} className="p-4"><AdminOsErrorState title="Kuyruk okunamadı" description="Kayıtlar silinmedi; bağlantı ya da yetki sorunu olabilir." onRetry={() => void fetchQueue(queueFilter)} /></td></tr>
+                    ) : queue.length === 0 ? (
                       <tr><td colSpan={6} className="py-10 text-center text-[rgb(var(--color-muted))]">Kuyruk boş</td></tr>
                     ) : queue.map(item => (
                       <tr key={item.id} className="hover:bg-[rgb(var(--color-surface))]">
@@ -449,8 +450,10 @@ export default function NewsroomPage() {
               <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin text-[rgb(var(--color-muted))]" /></div>
             ) : (
               <div className="rounded-xl border border-[rgb(var(--color-border))] bg-black/30 font-mono text-xs">
-                {logs.length === 0 ? (
-                  <p className="py-10 text-center text-[rgb(var(--color-muted))]">Log bulunamadı</p>
+                {failed.logs ? (
+                  <div className="p-4 font-sans"><AdminOsErrorState title="Kayıtlar okunamadı" description="Kayıtlar silinmedi; bağlantı ya da yetki sorunu olabilir." onRetry={() => void fetchLogs(logFilter)} /></div>
+                ) : logs.length === 0 ? (
+                  <p className="py-10 text-center text-[rgb(var(--color-muted))]">Kayıt yok</p>
                 ) : logs.map(log => (
                   <div key={log.id} className="flex items-start gap-3 border-b border-[rgb(var(--color-border))] px-4 py-2 hover:bg-[rgb(var(--color-surface))]">
                     <span className={cn('mt-0.5 shrink-0 font-bold uppercase', LOG_COLORS[log.level] ?? 'text-white')}>
@@ -476,21 +479,17 @@ export default function NewsroomPage() {
         {/* ── Pipeline Tab ─────────────────────────────────────────────── */}
         {tab === 'pipeline' && (
           <div className="space-y-4">
-            <div className="rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] p-6">
-              <p className="mb-4 text-sm font-semibold text-[rgb(var(--color-text))]">Manuel Pipeline Tetikleyici</p>
-              <p className="mb-4 text-xs text-[rgb(var(--color-muted))]">
-                Bu buton bekleyen kuyruk öğelerini anında işler (maks. 5 haber/çalışma).
-                Kuyruğa haber eklemek için newsroom cron'larından birini tetikleyin.
-              </p>
-              <button
-                onClick={() => void runPipeline()}
-                disabled={running}
-                className="inline-flex items-center gap-2 rounded-lg bg-[rgb(var(--color-brand))] px-5 py-2.5 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50"
-              >
-                {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
-                {running ? 'Çalışıyor...' : 'Pipeline Çalıştır'}
-              </button>
-            </div>
+            <MaintenanceZone
+              title="Bekleyen haberleri şimdi işle"
+              busy={running}
+              actions={[{
+                id: 'pipeline',
+                label: 'AI hattını elle çalıştır',
+                description: 'Kuyrukta bekleyen en çok 5 haberi yapay zekâyla işler. Ücretli yapay zekâ çağrısı yapar ve haberi yayınlayabilir.',
+                question: 'Ücretli yapay zekâ çağrısı yapılsın mı?',
+                run: runPipeline,
+              }]}
+            />
 
             {/* Cron schedule info */}
             <div className="rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] p-5">

@@ -1361,10 +1361,12 @@ function NewsRow({
                       `/api/admin/crawler/articles/cluster?title=${encodeURIComponent(post.title ?? '')}`,
                       { headers: { Authorization: `Bearer ${token}` } }
                     )
+                    if (!res.ok) throw new Error('cluster')
                     const data = await res.json() as ClusterInfo
                     setClusterData(data)
                   } catch {
-                    setClusterData({ found: false, titleMatches: [], totalMatches: 0 })
+                    // Okunamadı ≠ «benzer haber yok»: silme kararı yanlış bilgiyle verilmesin.
+                    toast.error('Benzer haberler okunamadı, tekrar deneyin')
                   } finally {
                     setClusterLoading(false)
                   }

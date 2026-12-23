@@ -40,6 +40,7 @@ export default function AiEditorDetailPage() {
 
   const [tab, setTab] = useState<TabId>('style')
   const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
   const [saving, setSaving] = useState(false)
   const [editor, setEditor] = useState<AiEditorDocument | null>(null)
   const [prompts, setPrompts] = useState<Record<string, AiEditorPromptDocument | null>>({})
@@ -70,9 +71,11 @@ export default function AiEditorDetailPage() {
 
   const load = useCallback(async () => {
     setLoading(true)
+    setFailed(false)
     try {
       const headers = await authHeaders()
       const res = await fetch(`/api/admin/ai-editors/${id}`, { headers })
+      if (res.status === 404) return setEditor(null)
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const data = (await res.json()) as {
         editor: AiEditorDocument
@@ -83,7 +86,7 @@ export default function AiEditorDetailPage() {
       setCoreDraft(data.prompts?.core?.content ?? '')
       setNewsDraft(data.prompts?.news?.content ?? '')
     } catch {
-      toast.error('Editör yüklenemedi')
+      setFailed(true)
       setEditor(null)
     } finally {
       setLoading(false)
@@ -262,7 +265,12 @@ export default function AiEditorDetailPage() {
   if (!editor) {
     return (
       <div className="p-6">
-        <p className="text-sm text-[rgb(var(--color-muted))]">Editör bulunamadı.</p>
+        <p role={failed ? 'alert' : undefined} className="text-sm text-[rgb(var(--color-muted))]">
+          {failed ? 'Editör okunamadı; bağlantı ya da yetki sorunu olabilir.' : 'Editör bulunamadı.'}
+        </p>
+        {failed ? (
+          <button type="button" onClick={() => void load()} className="mr-3 mt-2 rounded-lg border border-[rgb(var(--color-border))] px-3 py-1.5 text-sm font-semibold">Yeniden dene</button>
+        ) : null}
         <Link href="/admin/ai-editors" className="mt-2 inline-block text-sm text-[rgb(var(--color-primary))]">
           Listeye dön
         </Link>

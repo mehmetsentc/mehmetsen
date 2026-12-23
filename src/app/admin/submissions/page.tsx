@@ -133,7 +133,7 @@ export default function AdminSubmissionsPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-[rgb(var(--color-surface))]">
+    <div className="flex flex-col">
       <CMSHeader title="Okuyucu Haberleri" />
 
       <div className="mx-auto w-full max-w-5xl flex-1 px-6 py-6">

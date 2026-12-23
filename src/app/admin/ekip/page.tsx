@@ -5,6 +5,7 @@
  * province's editors: areas (ilçe × kategori) and rights one by one.
  * All rules are enforced by /api/admin/staff/assignments.
  */
+import { AdminOsErrorState } from '@/components/admin/os/AdminOsPageShell'
 import { AdminOsPageShell } from '@/components/admin/os/AdminOsPageShell'
 import { useCallback, useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
@@ -44,15 +45,18 @@ export default function StaffTeamPage() {
     })
   }, [])
 
+  const [failed, setFailed] = useState(false)
   const refresh = useCallback(async () => {
     setLoading(true)
+    setFailed(false)
     try {
       const res = await adminApiFetch(`/api/admin/staff/assignments?province=${province}`)
       const body = await res.json()
       if (!res.ok) throw new Error(body.error ?? 'Liste alınamadı')
       setStaff(body.staff as StaffRow[])
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Liste alınamadı')
+      console.warn('[ekip] okunamadı', e)
+      setFailed(true)
       setStaff([])
     } finally {
       setLoading(false)
@@ -98,6 +102,8 @@ export default function StaffTeamPage() {
           <tbody>
             {loading ? (
               <tr><td className="p-3" colSpan={4}>Yükleniyor…</td></tr>
+            ) : failed ? (
+              <tr><td className="p-3" colSpan={4}><AdminOsErrorState title="Ekip listesi okunamadı" description="Kayıtlar silinmedi; bağlantı ya da yetki sorunu olabilir." onRetry={() => void refresh()} /></td></tr>
             ) : staff.length === 0 ? (
               <tr><td className="p-3" colSpan={4}>Henüz editör yok. “Editör ekle” ile başlayın.</td></tr>
             ) : (

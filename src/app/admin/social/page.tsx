@@ -1228,7 +1228,7 @@ export default function SocialPage() {
     : null
 
   return (
-    <div className="flex min-h-screen flex-col bg-[rgb(var(--color-bg))]">
+    <div className="flex flex-col">
       <CMSHeader
         title="İçerik Stüdyosu — Paylaşım Masası"
         subtitle="Haber seç → manşet / özet düzenle → platformlara paylaş"

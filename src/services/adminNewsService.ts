@@ -24,7 +24,7 @@ import { postService } from '@/services/postService'
 import { adminApiFetch, isScopedEditorSession } from '@/lib/cms/staffScopeClient'
 import { registerNewsCountsInvalidator } from '@/lib/admin/newsCountsEvents'
 import { UI_OS_FIXTURE } from '@/lib/dev/uiOsFixture'
-import { uiOsFixtureNewsDocs } from '@/lib/dev/uiOsFixtureNews'
+import { uiOsFixtureNewsDoc, uiOsFixtureNewsDocs } from '@/lib/dev/uiOsFixtureNews'
 import type { MediaItem, Post, PostStatus } from '@/types/post'
 
 /** Match citySlug including district → province aliases. */
@@ -610,6 +610,10 @@ export const adminNewsService = {
         throw new Error(data.error ?? 'Haber yüklenemedi')
       }
       return scopedRowToItem((await res.json()) as ScopedRow)
+    }
+    if (process.env.NODE_ENV === 'development' && UI_OS_FIXTURE) {
+      const fx = uiOsFixtureNewsDoc(id)
+      return fx ? adminNewsDocToPost(id, fx) : null
     }
     const snap = await getDoc(doc(db, VIDEO_FEED_COLLECTION, id))
     if (snap.exists()) {

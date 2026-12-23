@@ -24,7 +24,7 @@ Her hücre: **ekran geçişi / tıklama / zorunlu geri dönüş / yeniden seçim
 | 10 | Görev bildirimi → görev ayrıntısı | satır elle bulunur | `?is=` ile satır açık gelir | PASS |
 | 11 | Görevden habere / hesaba | elle arama | 1 tık | PASS (test) |
 | 12 | Etkinlikten Reels'e | 1 / 1 / 0 / 1 | 1 / 1 / 0 / **0** | (kod) |
-| 13 | Onay ekranı → masaüstünde tek haber | çıkmaz: «mobil içindir» | inceleme ekranı açılır | KISMİ: fikstürde haber belgesi yok, yalnız hata durumu görüldü |
+| 13 | Onay ekranı → masaüstünde tek haber | çıkmaz: «mobil içindir» | inceleme ekranı açılır | PASS (fikstür): dolu inceleme ekranı görüldü; gerçek haberle denenmedi |
 | 14 | API Merkezi sayısı → aynı kayıtların listesi | 1 / 1 + süzgeç / 0 / 1 | 1 / 1 / 0 / **0** | PASS (fikstür): «Anahtarsız 2» → 2 kayıt |
 
 Kısalan hiçbir yol onay, yetki ya da platform denetimi kaldırılarak elde edilmedi.
@@ -50,7 +50,7 @@ Başlık yalnız geçmiş ekranı isterse (`?titles=1`) okunur; aynı uç noktay
 
 ## Durum ayrımı: yükleniyor / boş / okunamadı / sıfır
 
-Genel Bakış, Canlı Haber Merkezi, Görev Merkezi, Etkinlik Masası, Haber Arşivi, tek haber onayı, AI Talimatlar, AI Maliyet ve AI Görevler ekranlarında okunamayan sayı artık «0» değil «—» ve nedeniyle gösterilir; «Yeniden dene» düğmesi vardır. Fikstürde görülen hata durumları: Etkinlik Masası, AI Talimatlar, tek haber onayı.
+Genel Bakış, Canlı Haber Merkezi, Görev Merkezi, Etkinlik Masası, Haber Arşivi, tek haber onayı, AI Talimatlar, AI Maliyet ve AI Görevler ekranlarında okunamayan sayı artık «0» değil «—» ve nedeniyle gösterilir; «Yeniden dene» düğmesi vardır. Aynı ayrım 23 Aralık'ta öbür yönetim ekranlarına da yayıldı (reklam, iş ilanı, hesap merkezi, AI modelleri / kayıtları / başarımı, roller, yazarlar, editörler, kullanıcılar, SEO, okur şikâyetleri, bülten, il ekipleri, sayfa düzeni, algoritma, cron, haber toplama). Bağlantı yokken önbellekten gelen boş liste de artık «kayıt yok» sayılmaz (`src/lib/admin/serverRead.ts`).
 
 ## Adreste tutulan süzgeçler
 

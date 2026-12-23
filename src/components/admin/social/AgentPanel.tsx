@@ -198,7 +198,7 @@ function AccountCard({ row, onSaved }: { row: Row; onSaved: () => void }) {
           <summary className="cursor-pointer font-semibold">Son gölge seçimleri ({row.runs.length})</summary>
           <ul className="mt-2 space-y-2">
             {row.runs.map((r) => (
-              <li key={r.id} className="rounded-lg bg-[rgb(var(--color-surface-2,240_240_240))] p-2">
+              <li key={r.id} className="rounded-lg bg-[rgb(var(--color-surface))] p-2">
                 <div className="flex justify-between text-xs">
                   <span className="font-semibold">{r.slotKey}{r.awayAtSlot ? ' · yoktaydın' : ''}</span>
                   <span>

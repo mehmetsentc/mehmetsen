@@ -17,7 +17,7 @@ Aday, ürün sahibinin görsel incelemesine hazırdır. Bu belge canlıya alma o
 | Çalışma kopyası | `~/nahaber/.claude/worktrees/let-us-event-web-sitesi-fd89a5` |
 | Dal | `claude/nahaber-admin-ui-ux-8b7892` |
 | Taban sürüm | `7cb8ea059af2cddaaae4c41898db3fabde961029` (canlı dalın ucu) |
-| Aday sürüm | **Yok** — değişiklikler commit edilmedi, çalışma ağacında duruyor |
+| Aday sürüm | Yerel dalda commit'li; kesin numara, test ve derleme sonucu `ADMIN_FINAL_REPORT.md` içinde |
 | Push / yayın | Yapılmadı |
 | Canlı `/api/health` | 23 Ara 2026 16:41 UTC: `ok`, sürüm `7cb8ea0` (değişmedi) |
 | Eşzamanlı iş | Diğer çalışma kopyalarına ve ana kopyaya dokunulmadı |
@@ -67,12 +67,12 @@ Görseller fikstür verisiyle alındı; içindeki hesaplar, haberler ve sayılar
 | Alan | Önce | Sonra | Kalan |
 |---|---|---|---|
 | Operasyon Merkezi | CMS menüsünde 4 bağlantı; okunamayan sayı «0» | 5 sekme; sayılar süzülmüş listeye gider; okunamayan «—»; ilerlemeyen iş uyarısı | İl sayacı tanımı canlı veriyle doğrulanmadı |
-| Haber Masası | Düz menü; süzgeç yenilemede kaybolur | 8 sekme; süzgeçler adreste; arşivde gerçek tarih süzgeci; masaüstünde tek haber incelemesi | Sütun düzeni, geri dönüşte seçim ve kaydırma konumu |
+| Haber Masası | Düz menü; süzgeç yenilemede kaybolur | 8 sekme; süzgeçler adreste; arşivde gerçek tarih süzgeci; masaüstünde tek haber incelemesi | Geri dönüş hafızası yalnız listenin ilk sayfasında |
 | Medya Stüdyosu | İkinci menü ve üst çubuk; kaynak haber bağlantıları 404 | Tek menü; haber bağlamı editör ↔ şablon ↔ kart arasında taşınır; diğer stüdyoların projeleri tek yerden açılır | Beş proje koleksiyonu ayrı |
-| Sosyal Medya | Üçüncü kabuk; her ekranda hesap yeniden seçilir | Tek kabuk; hesap yedi ekranda korunur; belirsiz yayın platformdan doğrulanır | 17 eski ekran duruyor |
-| AI Yönetimi | «Varsayılanları yükle» ana düğme; en yeni sürüm «aktif» diye gösterilir | Tehlikeli işlem ayrı; etkin sürüm doğru; sürüm farkı; süzülebilir görevler | Ağaç görünümü, deneme çalıştırma |
-| Yayıncı ve İl Ağı | Düz menüde dağınık | 6 sekme | Sayfa içeriklerine dokunulmadı |
-| Sistem Yönetimi | Düz menüde dağınık | 8 sekme; API Merkezi sayıları listeye gider | API Merkezi tarayıcıda görülmedi (fikstürde kapalı) |
+| Sosyal Medya | Üçüncü kabuk; her ekranda hesap yeniden seçilir | Tek kabuk; hesap yedi ekranda korunur; belirsiz yayın platformdan doğrulanır | 13 eski ekran yenisine yönlenir; eksiği olan 10'u duruyor |
+| AI Yönetimi | «Varsayılanları yükle» ana düğme; en yeni sürüm «aktif» diye gösterilir | Tehlikeli işlem ayrı; etkin sürüm doğru; sürüm farkı; süzülebilir görevler | Gerçek yapay zekâ ile deneme (ücretli) |
+| Yayıncı ve İl Ağı | Düz menüde dağınık | 6 sekme | Okunamayan kayıt «0» yazılmaz; sahiplik ve hak kayıtlarına dokunulmadı |
+| Sistem Yönetimi | Düz menüde dağınık | 8 sekme; API Merkezi sayıları listeye gider | Canlı sağlayıcı sayılarıyla denenmedi |
 
 ## Denetim raporu bulguları — her madde için kabul sonucu
 
@@ -82,21 +82,21 @@ Görseller fikstür verisiyle alındı; içindeki hesaplar, haberler ve sayılar
 |---|---|---|---|---|---|
 | 01 | Navigasyon ve tek kabuk (P1) | Üç ayrı düzen ağacı; yetki beklenirken tam ekran yükleyici | Tek `AdminShell`, menü tek tanımdan (`adminNav.ts`); iç içe ana bölge kaldırıldı | 120 / 120 rota; 7 alan geçişinde kabuk düğümü korunuyor; `adminNav.test.ts`, `singleMain.test.ts` | PASS |
 | 02 | Gösterge panosu ve canlı merkez (P1) | Okunamayan veri «0» yazılıyor, hep boş ve sahte satırlar duruyordu | «—» ve neden; sahte satırlar ve hep boş bileşen kaldırıldı; sayılar süzülmüş listeye gider | «Hatalı AI görevi» → `?status=FAILED` → geri | PASS (fikstür) · AI sayıları son 12 görevden, kuyruk son 100 kayıttan gelir (ekranda yazıyor) |
-| 03 | Haber Masası iş akışı (P1) | Süzgeç durumu yalnız bellekteydi; tek haber onayı masaüstünde çıkmaz sokaktı | Arama, il, görünüm adreste; masaüstünde inceleme ekranı | `?q=`, `?category=yerel-haber&il=` korunuyor | KISMİ — ayrı sütunlar, satır içi ayrıntı, geri dönüşte seçim / kaydırma yapılmadı |
+| 03 | Haber Masası iş akışı (P1) | Süzgeç durumu yalnız bellekteydi; tek haber onayı masaüstünde çıkmaz sokaktı | Arama, il, görünüm adreste; başlığa basınca satır içi ayrıntı (ek veri okumaz); geniş ekranda kategori-konum, zaman, durum ve işlem ayrı sütun; geri dönüşte kaydırma ve seçim geri gelir | `listMemory.test.ts`; tarayıcıda seç → Arşiv → geri | PASS (fikstür) · geri dönüş hafızası yalnız ilk sayfada (sonraki sayfa yeniden okuma isterdi) |
 | 04 | Etkinlikler, kaynaklar, arşiv (P1) | Arşiv «Son 90 gün» yazıyor ama sorguda tarih sınırı yoktu | Tarih aralığı sorguya girer, etiket aynı kaynaktan; kaynak tarihi sütunu; etkinlik süzgeçleri adreste, hata durumu | `archiveRange.test.ts`; fikstürde aralık ve adres | PASS (fikstür) · gerçek arşiv kaydıyla TEST EDİLMEDİ |
-| 05 | Medya Stüdyosu çalışma alanı (P1) | İkinci menü; editörler birbirinin bağlamını bilmiyordu | Tek menü; haber kimliği editör, şablon, Reels ve Kart Stüdyosu arasında taşınır; «Diğer stüdyoların projeleri» | Kurgu → şablon → Reels aynı haberle; kart stüdyosu ön seçimli | KISMİ — tek proje kaydı yok (veri taşıması ister) |
+| 05 | Medya Stüdyosu çalışma alanı (P1) | İkinci menü; editörler birbirinin bağlamını bilmiyordu | Tek menü; «Bu haberle» menüsü aynı haber kimliğiyle Reels, anlatımlı video, haber kartı, paylaşım ve üretim işlerini açar; «Diğer stüdyoların projeleri» | `NewsContextLink.test.ts`; dört stüdyoda tarayıcı | KISMİ — haber bağlamı ortak; tek proje kaydı yok (veri taşıması yasak) |
 | 06 | Tek video düzenleyici ve Reels (P1) | Beş düzenleyicide kaynak haber bağlantısı 404 | Bağlantılar düzeltildi; Kurgu ana düzenleyici: medya, metin, altyazı, ses, şablon, önizleme ve dışa aktarma aynı ekranda | `NewsContextLink.test.ts`; tarayıcı | KISMİ — kes-böl ve metinden video ayrı düzenleyici; Bülten ve Skor müzik deposunu kullanamıyor (sunucu yalnız hazır müzikleri kabul ediyor) |
-| 07 | Kütüphane ve kaydedilen Reels (P1) | Aynı liste iki adreste | Tek sekme; Projelerim'den erişim | Birim test, tarama | KISMİ — kapak üretimi (yeni iş yükü) ve hesap bazında son yayın sonucu yapılmadı |
+| 07 | Kütüphane ve kaydedilen Reels (P1) | Aynı liste iki adreste | Tek sekme; Projelerim’den erişim; hesap başına son yayın sonucu (başarılı, belirsiz, başarısız) | Birim test, tarama | KISMİ — kapak üretimi yok (yeni iş yükü ister) |
 | 08 | Şablonlar ve haber kartları (P0) | Şablon–haber uyumu hiç denetlenmiyordu | Uygunsuz şablon kapalı + neden + güvenli öneri; sunucuda `409 template_unfit`; istisna editör notu ister | `newsCardFit.test.ts`; fikstür | PASS (fikstür) |
-| 09 | AI araçları, seslendirme, müzik (P1) | — | Yerleri tek menüde; içerik değişmedi. AI Stüdyo'nun fikstürdeki çökmesi eksik sahte yanıttandı, düzeltildi | Tarama | YAPILMADI — hazır / beta / kapalı gruplaması; ses örneği denemesi ücretli çağrı ister |
-| 10 | Görev Merkezi (P1) | İlerlemeyen iş «Sürüyor» görünüyor; görevden habere yol yok | Son ilerleme uyarısı; «Haberi aç», «Hesabı aç»; `?is=` doğrudan satırı açar | `gorevLinks.test.ts`; tarayıcı | PASS (fikstür) · proje altında gruplama yok |
-| 11 | Yayın ve içerik planı (P2) | Haber planı ve sosyal takvim ayrı veri | Sosyal takvimde hesap bağlamı ve yeniden planlama; gün / hafta / ay / liste ve İstanbul saati zaten vardı | Başarısız plan → yeniden planla | KISMİ — haber planı ile ortak takvim yapılmadı |
+| 09 | AI araçları, seslendirme, müzik (P1) | — | AI araçları üretim sunucusunun gerçek durumunu gösterir: hazır, kapalı, açılıyor, bağlantı gerekli, okunamadı | Tarayıcı | PASS (fikstür) · «beta» bilgisi sistemde yok, uydurulmadı; ses örneği ücretli çağrı olduğu için TEST EDİLMEDİ |
+| 10 | Görev Merkezi (P1) | İlerlemeyen iş «Sürüyor» görünüyor; görevden habere yol yok | Son ilerleme uyarısı; «Haberi aç», «Hesabı aç»; `?is=` doğrudan satırı açar; habere / projeye göre gruplama | `gorevLinks.test.ts`, `gorevFilter.test.ts`; tarayıcı | PASS (fikstür) |
+| 11 | Yayın ve içerik planı (P2) | Haber planı ve sosyal takvim ayrı veri | Sosyal takvimde hesap bağlamı ve yeniden planlama; görünüm, gün ve süzgeçler adreste; Planlananlar takvime bağlanır | Yenileme sonrası aynı görünüm; başarısız plan → yeniden planla | PASS (fikstür) · iki ekran aynı planlı paylaşım kuyruğunu okur, ayrı bir haber planı verisi yoktur (önceki «ayrı veri» notu yanlıştı) |
 | 12 | Sosyal Medya operasyon merkezi (P0) | Göstergeler eski kabuğa atıyordu | Göstergeler V3 listelerine gider; hesap bağlamı korunur | Gösterge 2 ↔ liste 2 | PASS (fikstür) · canlıdaki 59 belirsiz ve 3.000 yorum sayısı TEST EDİLMEDİ |
 | 13 | Hesap ve izin yönetimi (P0) | Yetenek bilgisi iki ayrı kaynaktan okunuyordu | Bütün yönetim ekranları yayın motorunun kuralından türetir; müşteri paneli aynı | `studioCapabilities.test.ts` | PASS (birim) · gerçek hesapla TEST EDİLMEDİ |
-| 14 | Yorumlar ve gelen kutusu (P1) | Hesap her ekranda yeniden seçiliyordu | Seçili hesap iki ekranda korunur | Mesaj → yorum → geri | KISMİ — ekip ataması ve «çözüldü» durumu yeni veri alanı ister |
+| 14 | Yorumlar ve gelen kutusu (P1) | Hesap her ekranda yeniden seçiliyordu | Seçili hesap iki ekranda korunur; toplu onay ve otomatik cevap ayarları aynı ekranların bölümü oldu | Mesaj → yorum → geri; `?bolum=` | KISMİ — ekip ataması ve «çözüldü» durumu yeni veri alanı ister (şema değişikliği yasak) |
 | 15 | Paylaşım sonuçları ve belirsiz yayınlar (P0) | Doğrulama yalnız eski ekrandaydı | V3'te «Platformda doğrula»: platformu yalnız okur, kanıt varsa yerel kaydı kapatır; yeniden gönderme düğmesi yok | 2 denetim, 0 yeniden gönderim | PASS (fikstür) · platform çağrısı canlıda TEST EDİLMEDİ |
-| 16 | API Merkezi, güvenlik, kotalar (P1) | Özet sayısı ile liste süzgeci farklı tanımlıydı | Tek tanım (`providerState.ts`); sayılar listeye gider; süzgeçler adreste | `providerState.test.ts` | PASS (birim) · tarayıcıda TEST EDİLMEDİ (fikstürde kapalı) |
-| 17 | AI yönetimi, talimatlar, maliyet (P1) | Tehlikeli işlem ana düğmeydi; en yeni sürüm «aktif» sanılıyordu; okunamayan maliyet $0 | Ayrı bakım bölümü; etkin sürüm doğru seçilir; salt okur sürüm farkı; «—» | `instructionVersions.test.ts`; tarayıcı | PASS (fikstür) · ağaç görünümü ve deneme çalıştırma yapılmadı |
+| 16 | API Merkezi, güvenlik, kotalar (P1) | Özet sayısı ile liste süzgeci farklı tanımlıydı | Tek tanım (`providerState.ts`); sayılar listeye gider; süzgeçler adreste | `providerState.test.ts`; 12 bölüm tarayıcıda | PASS (fikstür) |
+| 17 | AI yönetimi, talimatlar, maliyet (P1) | Tehlikeli işlem ana düğmeydi; en yeni sürüm «aktif» sanılıyordu; okunamayan maliyet $0 | Ayrı bakım bölümü; etkin sürüm doğru seçilir; salt okur sürüm farkı; Türkçe katman ağacı; yapay zekâ çağırmayan birleşik talimat önizlemesi | `instructionVersions.test.ts`; tarayıcı | PASS (fikstür) · gerçek AI ile deneme ücretli olduğu için yapılmadı |
 | 18 | Ortak tasarım sistemi (P1) | Her kabuk kendi düzenini kullanıyordu | Tek kabuk, mevcut renk değişkenleri; dokuz ekranda aynı hata / boş / yükleniyor ayrımı | 1280 / 1440 / 1920 / 375, açık ve koyu | KISMİ — eski ekranların tamamı ortak bileşene geçmedi |
 | 19 | Öncelikli iş listesi | — | P0 maddeleri: 08, 12, 13, 15 | Bu tablo | P0'ların dördü de fikstürde / birimde kapandı |
 | 20 | Kabul kapısı | — | Bu belge + üç harita | — | İnsan kabulü bekliyor |
@@ -115,7 +115,7 @@ Görseller fikstür verisiyle alındı; içindeki hesaplar, haberler ve sayılar
 | 4 | Sosyal ekranlar aynı bağlamda | PASS — yeniden hesap seçimi 5 → 0 |
 | 5 | Haber, etkinlik, arşiv, pano, canlı merkez, görev, AI, API | KISMİ — bkz. 03, 16, 17 |
 | 6 | Dolaşma ve yeniden seçim olmasın | PASS — ölçülen akışlarda yeniden seçim 0 |
-| 7 | 23 eski sosyal ekran | PASS — 6 yönlendi, 17 korundu, hiçbiri silinmedi |
+| 7 | 23 eski sosyal ekran | PASS — 13 yönlendi, 10 korundu, hiçbiri silinmedi |
 | 8 | Yetenek bilgisinin ortak kaynağı | PASS (birim) |
 | 9 | Belirsiz yayın doğrulaması | PASS (fikstür) — otomatik yeniden gönderim yok |
 | 10 | Hassas haberde şablon engeli | PASS (fikstür) |
@@ -130,7 +130,7 @@ Görseller fikstür verisiyle alındı; içindeki hesaplar, haberler ve sayılar
 | Denetim | Sonuç |
 |---|---|
 | Tip denetimi (`tsc`) | Eksik paketler kurulunca 63 hata 7'ye indi. Kalan 7'si dokunulmayan beş test dosyasında. **Yeni hata 0** |
-| Birim testleri (tümü) | 771 dosya: 6202 test geçti, 53 düştü, 47 atlandı (40 dosya). Paketler kurulunca 200'den fazla ek test çalıştı. **Bu değişiklikten doğan düşen test 0.** Önceki listede olmayan iki düşüş: `ogStoryRender` (tam turda zaman aşımı, tek başına geçiyor) ve `wordAlign` (değişmeyen video altyazı kodu; eksik paket yüzünden daha önce hiç çalışmıyordu) |
+| Birim testleri (tümü, **ilk aday**; güncel sayı `ADMIN_FINAL_REPORT.md`) | 771 dosya: 6202 test geçti, 53 düştü, 47 atlandı (40 dosya). Paketler kurulunca 200'den fazla ek test çalıştı. **Bu değişiklikten doğan düşen test 0.** Önceki listede olmayan iki düşüş: `ogStoryRender` (tam turda zaman aşımı, tek başına geçiyor) ve `wordAlign` (değişmeyen video altyazı kodu; eksik paket yüzünden daha önce hiç çalışmıyordu) |
 | Lint | TEST EDİLMEDİ — depoda ESLint ayarı yok |
 | Üretim derlemesi | **PASS** — paketler `npm ci` ile yalnız bu çalışma kopyasına kuruldu (Next 15.5.31). Ortak `node_modules` değişmedi: ana kopyanın kilit dosyasında bu üç paket yok, orada kurmak işe yaramazdı. Derlenen sürüm sunucu olarak çalıştırılıp gezilmedi |
 | Tarayıcı | Uygulama içi tarayıcı + fikstür: 120 rota ve iş akışı haritasındaki akışlar |
@@ -146,7 +146,7 @@ Görseller fikstür verisiyle alındı; içindeki hesaplar, haberler ve sayılar
 ## Ürün sahibinin kararını bekleyenler
 
 1. **Görsel kabul** — aşağıdaki adımlar.
-2. **Video altyazı gruplaması** — `wordAlign` testi «Bir iki / üç.» bekliyor, kod «Bir / iki üç.» veriyor. Bu görevin dışında; hangisinin doğru olduğu karar ister.
+2. **Video altyazı gruplaması** — karar gerekmiyor: bölme kuralı 9 Aralık'ta (`41f843b`) bilerek değişmiş, test eski kalmıştı. Test yeni kurala göre güncellendi, zamanlama denetimleri eklendi; kod değişmedi.
 3. **Tek proje kaydı** — beş koleksiyonu birleştirmek veri taşıması ister. Taşımadan ortak liste, her açılışta yaklaşık 400 ek okuma getirir; bu yüzden yapılmadı.
 4. **Hassas haberde paylaşım** — şablon engelli; paylaşımın kendisi 25.11.2026 kararı gereği engellenmedi.
 
@@ -155,7 +155,7 @@ Görseller fikstür verisiyle alındı; içindeki hesaplar, haberler ve sayılar
 - Her şey fikstür verisi ve süper yönetici rolüyle görüldü. Gerçek oturum, öbür roller, yavaş ağ ve gerçek veri hacmi denenmedi.
 - Kart metni düzeltmesi yayında bütün yeni kartların metnini etkiler: sığmayan cümle artık kesilmez, alınmaz; bazı kartlar daha kısa olabilir.
 - Üretim derlemesi gerçek ortam değerleriyle ve sunucuda denenmedi.
-- Tek haber onayı ve haber düzenleme ekranlarının dolu hâli görülmedi (fikstürde haber belgesi yok).
+- Haber düzenleme ve tek haber onayı uydurma haberle dolu görüldü; gerçek haberle denenmedi.
 
 ## İnsan kabul adımları (salt okur)
 

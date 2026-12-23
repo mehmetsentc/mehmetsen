@@ -115,7 +115,7 @@ export default function AiAgentsPage() {
               'rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors',
               tab === id
                 ? 'bg-[rgb(var(--color-brand))] text-white'
-                : 'text-[rgb(var(--color-muted))] hover:bg-slate-100 hover:text-[rgb(var(--color-text))]'
+                : 'text-[rgb(var(--color-muted))] hover:bg-[rgb(var(--color-surface))] hover:text-[rgb(var(--color-text))]'
             )}
           >
             {label}
@@ -125,7 +125,7 @@ export default function AiAgentsPage() {
 
       {loading ? (
         <div className="flex justify-center py-16">
-          <Loader2 className="h-6 w-6 animate-spin text-slate-400" />
+          <Loader2 className="h-6 w-6 animate-spin text-[rgb(var(--color-muted))]" />
         </div>
       ) : error ? (
         <AdminOsErrorState description={error} onRetry={() => void load()} />
@@ -139,7 +139,7 @@ export default function AiAgentsPage() {
       ) : (
         <div className="overflow-hidden rounded-2xl border border-[rgb(var(--color-border))]">
           <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 text-[11px] uppercase tracking-wide text-[rgb(var(--color-muted))]">
+            <thead className="bg-[rgb(var(--color-surface))] text-[11px] uppercase tracking-wide text-[rgb(var(--color-muted))]">
               <tr>
                 <th className="px-4 py-3 font-semibold">Ajan</th>
                 <th className="px-4 py-3 font-semibold">Rol</th>
@@ -150,7 +150,7 @@ export default function AiAgentsPage() {
             </thead>
             <tbody className="divide-y divide-[rgb(var(--color-border))]">
               {filtered.map((a) => (
-                <tr key={a.id} className="hover:bg-slate-50 transition-colors">
+                <tr key={a.id} className="hover:bg-[rgb(var(--color-surface))] transition-colors">
                   <td className="px-4 py-3">
                     <Link href={`/admin/ai-org`} className="font-semibold text-[rgb(var(--color-text))] hover:text-[rgb(var(--color-brand))]">
                       {a.displayName || a.id}
@@ -168,7 +168,7 @@ export default function AiAgentsPage() {
                     <span
                       className={cn(
                         'rounded-full px-2 py-0.5 text-[10px] font-bold uppercase',
-                        a.status === 'active' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'
+                        a.status === 'active' ? 'bg-emerald-100 text-emerald-700' : 'bg-[rgb(var(--color-surface))] text-[rgb(var(--color-muted))]'
                       )}
                     >
                       {a.status}

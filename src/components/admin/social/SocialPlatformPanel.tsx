@@ -40,12 +40,12 @@ const STATUS_TR: Record<string, string> = {
 }
 
 function PlatformIcon({ platform }: { platform: string }) {
-  return PLATFORM_ICON[platform] ?? <span className="text-xs text-slate-400">{platform}</span>
+  return PLATFORM_ICON[platform] ?? <span className="text-xs text-[rgb(var(--color-muted))]">{platform}</span>
 }
 
 function Badge({ count, variant }: { count: number; variant: 'red' | 'blue' | 'slate' }) {
   if (!count) return null
-  const cls = variant === 'red' ? 'bg-red-100 text-red-800' : variant === 'blue' ? 'bg-blue-100 text-blue-800' : 'bg-slate-100 text-slate-700'
+  const cls = variant === 'red' ? 'bg-red-100 text-red-800' : variant === 'blue' ? 'bg-blue-100 text-blue-800' : 'bg-[rgb(var(--color-surface))] text-[rgb(var(--color-text))]'
   return <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-bold', cls)}>{count}</span>
 }
 
@@ -160,16 +160,16 @@ export function SocialPlatformPanel() {
   })
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-slate-50 p-4 sm:p-6">
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-[rgb(var(--color-surface))] p-4 sm:p-6">
 
       {/* Webhook uyarısı */}
       {data && !data.webhookConfigured && (
-        <div className="mb-4 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm">
+        <div className="mb-4 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm dark:border-amber-500/40 dark:bg-amber-500/10">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden />
           <div>
-            <p className="font-semibold text-amber-800">Meta webhook yapılandırılmamış</p>
-            <p className="mt-0.5 text-amber-700">
-              <code className="rounded bg-amber-100 px-1 text-xs">SOCIAL_META_WEBHOOK_VERIFY_TOKEN</code> ortam değişkeni eksik veya kısa. Instagram ve Facebook özel mesajları (DM) gelmez.
+            <p className="font-semibold text-amber-800 dark:text-amber-200">Meta webhook yapılandırılmamış</p>
+            <p className="mt-0.5 text-amber-700 dark:text-amber-300">
+              <code className="rounded bg-amber-100 px-1 text-xs dark:bg-amber-500/20">SOCIAL_META_WEBHOOK_VERIFY_TOKEN</code> ortam değişkeni eksik veya kısa. Instagram ve Facebook özel mesajları (DM) gelmez.
             </p>
           </div>
         </div>
@@ -178,7 +178,7 @@ export function SocialPlatformPanel() {
       {/* İstatistik çubuğu */}
       {data && (
         <div className="mb-4 flex flex-wrap gap-2 text-xs font-semibold">
-          <span className="rounded-full bg-white px-3 py-1.5 text-slate-700 shadow-sm ring-1 ring-slate-200">{accounts.length} hesap</span>
+          <span className="rounded-full bg-[rgb(var(--color-card))] px-3 py-1.5 text-[rgb(var(--color-text))] shadow-sm ring-1 ring-[rgb(var(--color-border))]">{accounts.length} hesap</span>
           {totalPending > 0 && <span className="rounded-full bg-red-100 px-3 py-1.5 text-red-800">{totalPending} bekleyen yorum</span>}
           {totalDMs > 0 && <span className="rounded-full bg-blue-100 px-3 py-1.5 text-blue-800">{totalDMs} açık DM</span>}
           {totalPending === 0 && totalDMs === 0 && <span className="rounded-full bg-green-100 px-3 py-1.5 text-green-800">Bekleyen yok</span>}
@@ -191,16 +191,16 @@ export function SocialPlatformPanel() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Hesap ara…"
-          className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
+          className="min-w-0 flex-1 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-2 text-sm"
         />
         <button
           type="button"
           onClick={() => setFilter(filter === 'pending' ? 'all' : 'pending')}
-          className={cn('min-h-[40px] rounded-lg border px-3 text-sm font-semibold', filter === 'pending' ? 'border-red-300 bg-red-50 text-red-800' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50')}
+          className={cn('min-h-[40px] rounded-lg border px-3 text-sm font-semibold', filter === 'pending' ? 'border-red-300 bg-red-50 text-red-800' : 'border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]')}
         >
           {filter === 'pending' ? 'Tümünü göster' : 'Yalnız bekleyenler'}
         </button>
-        <button type="button" onClick={load} disabled={loading} className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50" aria-label="Yenile">
+        <button type="button" onClick={load} disabled={loading} className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 text-sm text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))] disabled:opacity-50" aria-label="Yenile">
           <RefreshCw className={cn('h-4 w-4', loading && 'animate-spin')} aria-hidden />
         </button>
         <button
@@ -236,14 +236,14 @@ export function SocialPlatformPanel() {
       </div>
 
       {assignPreview && (
-        <div className="mb-4 rounded-xl border border-emerald-200 bg-white p-4 text-sm shadow-sm">
-          <p className="font-semibold text-slate-900">
+        <div className="mb-4 rounded-xl border border-emerald-200 bg-[rgb(var(--color-card))] p-4 text-sm shadow-sm">
+          <p className="font-semibold text-[rgb(var(--color-text))]">
             {assignPreview.matched.length} hesap ile eşleşti · {assignPreview.unmatched.length} hesap Merkez olarak kalacak
           </p>
-          <p className="mt-1 text-xs text-slate-500">Yalnız önizleme — henüz hiçbir kayıt değişmedi.</p>
-          <ul className="mt-3 max-h-64 space-y-1 overflow-y-auto text-xs text-slate-700">
+          <p className="mt-1 text-xs text-[rgb(var(--color-muted))]">Yalnız önizleme — henüz hiçbir kayıt değişmedi.</p>
+          <ul className="mt-3 max-h-64 space-y-1 overflow-y-auto text-xs text-[rgb(var(--color-text))]">
             {assignPreview.matched.map((r) => (
-              <li key={r.id} className="flex justify-between gap-2 border-b border-slate-100 py-1">
+              <li key={r.id} className="flex justify-between gap-2 border-b border-[rgb(var(--color-border))] py-1">
                 <span className="truncate">@{r.username}</span>
                 <span className="shrink-0 font-semibold text-emerald-800">{r.citySlug}</span>
               </li>
@@ -262,7 +262,7 @@ export function SocialPlatformPanel() {
             <button
               type="button"
               onClick={() => setAssignPreview(null)}
-              className="min-h-[40px] rounded-lg border border-slate-200 bg-white px-4 text-sm text-slate-700 hover:bg-slate-50"
+              className="min-h-[40px] rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-4 text-sm text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]"
             >
               Vazgeç
             </button>
@@ -273,13 +273,13 @@ export function SocialPlatformPanel() {
       {/* Yükleniyor */}
       {loading && !data && (
         <div className="flex items-center justify-center py-20">
-          <Loader2 className="h-6 w-6 animate-spin text-slate-400" />
+          <Loader2 className="h-6 w-6 animate-spin text-[rgb(var(--color-muted))]" />
         </div>
       )}
 
       {/* Hesap kartları */}
       {!loading && visible.length === 0 && data && (
-        <p className="py-10 text-center text-sm text-slate-500">
+        <p className="py-10 text-center text-sm text-[rgb(var(--color-muted))]">
           {filter === 'pending' ? 'Bekleyen yorum veya DM yok.' : 'Hesap bulunamadı.'}
         </p>
       )}
@@ -289,8 +289,8 @@ export function SocialPlatformPanel() {
           <div
             key={a.id}
             className={cn(
-              'flex flex-col rounded-xl border bg-white p-4 shadow-sm',
-              a.pendingComments > 0 || a.openDMs > 0 ? 'border-slate-300' : 'border-slate-200',
+              'flex flex-col rounded-xl border bg-[rgb(var(--color-card))] p-4 shadow-sm',
+              a.pendingComments > 0 || a.openDMs > 0 ? 'border-[rgb(var(--color-border))]' : 'border-[rgb(var(--color-border))]',
             )}
           >
             {/* Başlık satırı */}
@@ -299,10 +299,10 @@ export function SocialPlatformPanel() {
                 <PlatformIcon platform={a.platform} />
               </div>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold text-slate-900">
+                <p className="truncate text-sm font-semibold text-[rgb(var(--color-text))]">
                   {a.username ? `@${a.username}` : a.displayName}
                 </p>
-                <p className="truncate text-xs text-slate-500">
+                <p className="truncate text-xs text-[rgb(var(--color-muted))]">
                   {PLATFORM_LABEL[a.platform] ?? a.platform}
                   {a.citySlug ? ` · ${a.citySlug}` : a.central ? ' · Merkez' : ''}
                 </p>
@@ -316,12 +316,12 @@ export function SocialPlatformPanel() {
 
             {/* Sayaçlar */}
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              <span className={cn('flex items-center gap-1 text-xs', a.pendingComments > 0 ? 'text-red-700' : 'text-slate-400')}>
+              <span className={cn('flex items-center gap-1 text-xs', a.pendingComments > 0 ? 'text-red-700' : 'text-[rgb(var(--color-muted))]')}>
                 <MessageSquare className="h-3.5 w-3.5" aria-hidden />
                 <Badge count={a.pendingComments} variant="red" />
                 {a.pendingComments === 0 && <span>yorum yok</span>}
               </span>
-              <span className={cn('flex items-center gap-1 text-xs', a.openDMs > 0 ? 'text-blue-700' : 'text-slate-400')}>
+              <span className={cn('flex items-center gap-1 text-xs', a.openDMs > 0 ? 'text-blue-700' : 'text-[rgb(var(--color-muted))]')}>
                 <MessagesSquare className="h-3.5 w-3.5" aria-hidden />
                 <Badge count={a.openDMs} variant="blue" />
                 {a.unreadDMs > 0 && <Badge count={a.unreadDMs} variant="blue" />}
@@ -339,13 +339,13 @@ export function SocialPlatformPanel() {
                   <span className="rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-800">Mesaj izni eksik</span>
                 )}
                 {!a.messagesSubscribed && (a.platform === 'instagram' || a.platform === 'facebook') && (
-                  <span className="rounded-full bg-slate-100 px-2 py-0.5 font-semibold text-slate-700">DM aboneliği kapalı</span>
+                  <span className="rounded-full bg-[rgb(var(--color-surface))] px-2 py-0.5 font-semibold text-[rgb(var(--color-text))]">DM aboneliği kapalı</span>
                 )}
               </div>
             )}
 
             {/* Linkler — her zaman görünür */}
-            <div className="mt-3 flex flex-wrap gap-2 border-t border-slate-100 pt-3">
+            <div className="mt-3 flex flex-wrap gap-2 border-t border-[rgb(var(--color-border))] pt-3">
               <a
                 href={`/admin/social/comments?accountId=${encodeURIComponent(a.id)}`}
                 target="_blank"
@@ -354,7 +354,7 @@ export function SocialPlatformPanel() {
                   'inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold',
                   a.pendingComments > 0
                     ? 'border-red-200 bg-red-50 text-red-800 hover:bg-red-100'
-                    : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100',
+                    : 'border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] text-[rgb(var(--color-muted))] hover:bg-[rgb(var(--color-surface))]',
                 )}
               >
                 <MessageSquare className="h-3 w-3" aria-hidden />
@@ -368,7 +368,7 @@ export function SocialPlatformPanel() {
                   'inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold',
                   a.openDMs > 0
                     ? 'border-blue-200 bg-blue-50 text-blue-800 hover:bg-blue-100'
-                    : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100',
+                    : 'border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] text-[rgb(var(--color-muted))] hover:bg-[rgb(var(--color-surface))]',
                 )}
               >
                 <MessagesSquare className="h-3 w-3" aria-hidden />
@@ -378,7 +378,7 @@ export function SocialPlatformPanel() {
                 href={`/admin/social/accounts`}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100"
+                className="inline-flex items-center gap-1 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] px-2.5 py-1 text-xs font-semibold text-[rgb(var(--color-muted))] hover:bg-[rgb(var(--color-surface))]"
               >
                 <ExternalLink className="h-3 w-3" aria-hidden />
                 Hesap
@@ -390,7 +390,7 @@ export function SocialPlatformPanel() {
 
       {/* Veri kaynağı notu */}
       {data && (
-        <p className="mt-6 text-center text-xs text-slate-400">
+        <p className="mt-6 text-center text-xs text-[rgb(var(--color-muted))]">
           Yorumlar: NaHaber üzerinden paylaşılan gönderilerin yorumları · Mesajlar: webhook ile gelen DM'ler
         </p>
       )}

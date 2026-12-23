@@ -114,7 +114,7 @@ export function ArticleInsightsPanel({ articleId }: { articleId: string }) {
     >
       <div className="mb-4 flex items-center justify-between gap-3">
         <div>
-          <h2 className="text-base font-black text-[rgb(var(--color-text))]">Haber Insights</h2>
+          <h2 className="text-base font-black text-[rgb(var(--color-text))]">Haber istatistikleri</h2>
           <p className="mt-0.5 text-xs text-[rgb(var(--color-muted))]">
             Süre ve ortalama yalnızca admin. Sitede sadece sayılar görünür.
           </p>

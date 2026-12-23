@@ -101,7 +101,7 @@ export function MobileAdminHeader({ area, page }: { area?: string | null; page?:
               <ArrowLeft className="h-5 w-5" />
             </button>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[15px] font-bold leading-tight tracking-tight text-[rgb(var(--color-text))]">
+              <p role="heading" aria-level={1} className="truncate text-[15px] font-bold leading-tight tracking-tight text-[rgb(var(--color-text))]">
                 {page ?? nested.title}
               </p>
               <p className="truncate text-[11px] text-[rgb(var(--color-muted))]">{area ?? 'Menü'}</p>
@@ -109,7 +109,7 @@ export function MobileAdminHeader({ area, page }: { area?: string | null; page?:
           </>
         ) : (
           <div className="min-w-0 flex-1 px-1">
-            <p className="truncate text-[15px] font-bold leading-tight tracking-tight text-[rgb(var(--color-text))]">
+            <p role="heading" aria-level={1} className="truncate text-[15px] font-bold leading-tight tracking-tight text-[rgb(var(--color-text))]">
               {page ?? (
                 <>
                   <span className="text-[rgb(var(--color-brand))]">Na</span>Haber

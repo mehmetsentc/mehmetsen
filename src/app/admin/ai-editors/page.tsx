@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { CMSHeader } from '@/components/admin/CMSHeader'
+import { MaintenanceZone } from '@/components/admin/os/MaintenanceZone'
 import { auth } from '@/lib/firebase/auth'
 import { useCmsAuth } from '@/hooks/useCmsAuth'
 import { Bot, Loader2, RefreshCw, Sparkles, Archive, Layers } from 'lucide-react'
@@ -37,6 +38,7 @@ export default function AiEditorsAdminPage() {
   const canManage = can('editors:manage') || can('ai:configure')
   const [editors, setEditors] = useState<AiEditorDocument[]>([])
   const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
   const [seeding, setSeeding] = useState(false)
   const [query, setQuery] = useState('')
   const [layerFilter, setLayerFilter] = useState<AiEditorLayer | 'all'>('all')
@@ -49,6 +51,7 @@ export default function AiEditorsAdminPage() {
 
   const load = useCallback(async () => {
     setLoading(true)
+    setFailed(false)
     try {
       const headers = await authHeaders()
       const res = await fetch('/api/admin/ai-editors', { headers })
@@ -56,7 +59,7 @@ export default function AiEditorsAdminPage() {
       const data = (await res.json()) as { editors?: AiEditorDocument[] }
       setEditors(data.editors ?? [])
     } catch {
-      toast.error('AI editörler yüklenemedi')
+      setFailed(true)
     } finally {
       setLoading(false)
     }
@@ -85,13 +88,13 @@ export default function AiEditorsAdminPage() {
         skipped?: string[]
         error?: string
       }
-      if (!res.ok) throw new Error(data.error || 'Seed başarısız')
+      if (!res.ok) throw new Error(data.error || 'Kadro yüklenemedi')
       toast.success(
-        `Seed: ${(data.created ?? []).length} yeni, ${(data.updated ?? []).length} güncellendi, ${(data.skipped ?? []).length} atlandı`
+        `Kadro: ${(data.created ?? []).length} yeni, ${(data.updated ?? []).length} güncellendi, ${(data.skipped ?? []).length} atlandı`
       )
       await load()
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Seed hatası')
+      toast.error(e instanceof Error ? e.message : 'Kadro yüklenemedi')
     } finally {
       setSeeding(false)
     }
@@ -297,37 +300,6 @@ export default function AiEditorsAdminPage() {
             <RefreshCw className="h-3.5 w-3.5" />
             Yenile
           </button>
-          {canManage && (
-            <>
-              <button
-                type="button"
-                onClick={() => void seed()}
-                disabled={seeding}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[rgb(var(--color-primary))] px-3 py-2 text-xs font-semibold text-white disabled:opacity-60"
-              >
-                {seeding ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
-                Seed / Sync Roster
-              </button>
-              <button
-                type="button"
-                onClick={() => void enableAutoPublish()}
-                disabled={seeding}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[rgb(var(--color-border))] px-3 py-2 text-xs font-semibold text-[rgb(var(--color-text))] disabled:opacity-60"
-              >
-                {seeding ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
-                Otomatik yayını aç
-              </button>
-              <button
-                type="button"
-                onClick={() => void refreshStyles()}
-                disabled={seeding}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[rgb(var(--color-border))] px-3 py-2 text-xs font-semibold text-[rgb(var(--color-text))] disabled:opacity-60"
-              >
-                {seeding ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
-                Tarz promptlarını yenile
-              </button>
-            </>
-          )}
         </div>
 
         <div className="overflow-hidden rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]">
@@ -336,9 +308,15 @@ export default function AiEditorsAdminPage() {
               <Loader2 className="h-4 w-4 animate-spin" />
               Yükleniyor…
             </div>
+          ) : failed ? (
+            <div role="alert" className="flex flex-col items-center gap-3 px-5 py-12 text-center text-sm">
+              <p className="font-semibold">AI editör listesi okunamadı</p>
+              <p className="text-[rgb(var(--color-muted))]">Editörler silinmedi; bağlantı ya da yetki sorunu olabilir.</p>
+              <button type="button" onClick={() => void load()} className="rounded-lg border border-[rgb(var(--color-border))] px-3 py-2 text-xs font-semibold">Yeniden dene</button>
+            </div>
           ) : editors.length === 0 ? (
             <div className="px-5 py-16 text-center text-sm text-[rgb(var(--color-muted))]">
-              Henüz AI editör yok. Seed ile varsayılan newsroom personasını oluşturun.
+              Henüz AI editör yok. Varsayılan editör kadrosu sayfanın altındaki bakım bölümünden yüklenir.
             </div>
           ) : filtered.length === 0 ? (
             <div className="px-5 py-16 text-center text-sm text-[rgb(var(--color-muted))]">
@@ -481,6 +459,17 @@ export default function AiEditorsAdminPage() {
             </tbody>
           </table>
         </div>
+        {canManage ? (
+          <MaintenanceZone
+            title="Bakım: AI editör kadrosu"
+            busy={seeding}
+            actions={[
+              { id: 'seed', label: 'Varsayılan kadroyu yükle', description: 'Depodaki editör kayıtlarını yazar; eksikler oluşur, var olanlar güncellenebilir.', question: 'Kadro yazılsın mı?', run: seed },
+              { id: 'refreshStylePrompts', label: 'Tarz talimatlarını yenile', description: 'Bütün editörlerin yazım tarzı talimatını varsayılan sürüme getirir.', question: 'Bütün editörlerin talimatı değişir. Devam edilsin mi?', run: refreshStyles },
+              { id: 'enableAutoPublish', label: 'Otomatik yayını aç', description: 'AI editörlerin hazırladığı haberlerin insan onayı olmadan yayınlanmasına izin verir.', question: 'Haberler onaysız yayınlanabilir. Açılsın mı?', run: enableAutoPublish },
+            ]}
+          />
+        ) : null}
       </div>
     </div>
   )

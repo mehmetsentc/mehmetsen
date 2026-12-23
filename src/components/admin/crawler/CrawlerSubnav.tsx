@@ -1,5 +1,6 @@
 'use client'
 
+import { useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { cn } from '@/lib/utils'
@@ -20,14 +21,22 @@ const TABS = [
 
 export function CrawlerSubnav() {
   const pathname = usePathname()
+  const navRef = useRef<HTMLElement>(null)
+  // Telefonda seçili bölüm satırın dışında kalmasın (yalnız bu satır yatay kayar, sayfa kaymaz)
+  useEffect(() => {
+    const nav = navRef.current
+    const on = nav?.querySelector<HTMLElement>('[aria-current="page"]')
+    if (nav && on) nav.scrollLeft = on.offsetLeft - nav.offsetLeft - (nav.clientWidth - on.offsetWidth) / 2
+  }, [pathname])
   return (
-    <nav className="flex gap-2 max-lg:-mx-1 max-lg:overflow-x-auto max-lg:px-1 max-lg:pb-1 lg:flex-wrap [&::-webkit-scrollbar]:hidden">
+    <nav ref={navRef} aria-label="Haber toplama bölümleri" className="flex gap-2 max-lg:-mx-1 max-lg:overflow-x-auto max-lg:px-1 max-lg:pb-1 lg:flex-wrap [&::-webkit-scrollbar]:hidden">
       {TABS.map((tab) => {
         const active = tab.exact ? pathname === tab.href : pathname.startsWith(tab.href)
         return (
           <Link
             key={tab.href}
             href={tab.href}
+            aria-current={active ? 'page' : undefined}
             className={cn(
               'shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium',
               active

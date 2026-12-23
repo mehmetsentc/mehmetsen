@@ -50,40 +50,6 @@ const PROVINCES = ['ankara', 'izmir', 'trabzon', 'antalya', 'eskisehir', 'van', 
 export const DASHBOARD_FIXTURE_ROUTES: FixtureRoute[] = [
   {
     method: 'GET',
-    path: '/api/admin/newsroom-agents',
-    note: 'Pano: AI ekibi + 81 il SMM ağı',
-    respond: () => ({
-      json: {
-        agents: [
-          { id: 'eic', displayName: 'Fikstür Yayın Yönetmeni AI', roleTemplateId: 'editor-in-chief', status: 'active' },
-          { id: 'desk-1', displayName: 'Fikstür Gündem Masası', roleTemplateId: 'desk-editor', status: 'active' },
-          { id: 'desk-2', displayName: 'Fikstür Ekonomi Masası', roleTemplateId: 'desk-editor', status: 'active' },
-          { id: 'fc-1', displayName: 'Fikstür Doğrulama', roleTemplateId: 'fact-checker', status: 'active' },
-          { id: 'seo-1', displayName: 'Fikstür SEO', roleTemplateId: 'seo-editor', status: 'paused' },
-          ...PROVINCES.map((p, i) => ({ id: `smm-${p}`, displayName: `Fikstür SMM ${p}`, roleTemplateId: 'city-smm', status: i % 5 === 4 ? 'paused' : 'active', territories: [p] })),
-        ],
-        counts: { total: 17, smm: PROVINCES.length, local: 9 },
-      },
-    }),
-  },
-  {
-    method: 'GET',
-    path: '/api/admin/agent-tasks',
-    note: 'Pano: açık AI görevleri',
-    respond: () => ({
-      json: {
-        tasks: [
-          { id: 't1', type: 'FACT_CHECK', status: 'PENDING', assignedAgentId: 'Fikstür Doğrulama', createdAt: at(4) },
-          { id: 't2', type: 'SEO', status: 'PROCESSING', assignedAgentId: 'Fikstür SEO', createdAt: at(7) },
-          { id: 't3', type: 'REWRITE', status: 'QUEUED', assignedAgentId: 'Fikstür Gündem Masası', createdAt: at(12) },
-          { id: 't4', type: 'FACT_CHECK', status: 'DONE', assignedAgentId: 'Fikstür Doğrulama', createdAt: at(30), updatedAt: at(25) },
-          { id: 't5', type: 'SUMMARY', status: 'FAILED', assignedAgentId: 'Fikstür Ekonomi Masası', createdAt: at(50), updatedAt: at(48) },
-        ],
-      },
-    }),
-  },
-  {
-    method: 'GET',
     path: '/api/admin/os-ops',
     note: 'Pano: SMM kuyruğu ve sistem sağlığı (?resource=)',
     respond: ({ search }) =>

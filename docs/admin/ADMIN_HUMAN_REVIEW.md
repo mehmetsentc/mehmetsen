@@ -1,5 +1,7 @@
 # Yönetim paneli adayı — insan görsel incelemesi
 
+> **Not:** Bu belge `1bea225` adayı için yazıldı ve o günün kaydı olarak duruyor. Güncel aday, test, derleme ve ekran kanıtı: [`ADMIN_FINAL_REPORT.md`](ADMIN_FINAL_REPORT.md). Bölüm 7 (belirsiz yayın davranışı) hâlâ geçerlidir.
+
 **Durum: CANDIDATE READY FOR HUMAN VISUAL REVIEW — DEPLOY BLOCKED**
 
 Son güncelleme: 23.12.2026. Bu belge bir yayın onayı değildir. Yayın kararı ürün sahibinindir.
@@ -57,7 +59,7 @@ Her satır için: Kabul / Düzeltme gerekli.
 | 15 | Telefon | `/admin/menu` (dar pencere) | Yedi alan listelenir, yatay kayma yok |
 | 16 | Tema ve arama | her ekran | Açık / koyu; ⌘K ile «gorev» |
 
-Uydurma veride boş görünecekler: haber düzenleme ve tek haber onayı (haber belgesi yok), arşiv, finans ve hava kutuları, Gmail durumu.
+Uydurma veride boş görünecekler: arşiv, finans ve hava kutuları, Gmail durumu.
 
 ## 4. Gerçek oturum gerektirenler — TEST EDİLMEDİ
 
@@ -109,7 +111,7 @@ Taban (`7cb8ea0`) ve ilk aday (`077006d`) iki temiz kopyaya çıkarıldı; ikisi
 |---|---|---|
 | Kaynak metni arayan test | 28 | Dosyada belirli bir yazıyı arıyor; yazı sonradan değişmiş. Çoğu akış ve okuyucu ekranı. Ekranın bozuk olduğunu tek başına göstermez |
 | Davranış / değer farkı | 17 | Kod beklenenden farklı sonuç veriyor. **İncelenmesi gereken grup** |
-| Süre aşımı / istek bağlamı yok | 7 | Haber hattı ve akış servisi. Muhtemelen yerelde veritabanı bilgisi olmadığı için |
+| Süre aşımı / istek bağlamı yok | 7 | Haber hattı ve akış servisi. **Doğrulandı:** yerelde Google kimliği olmadığı için ilk bağlantı ~30 sn bekliyor; süre sınırı uzatılınca dört P17 dosyası iki kopyada da 15 / 15 geçiyor |
 | Ağır çizim, tam turda süre aşımı | 2 | `ogStoryRender`; tek başına geçiyor |
 
 Davranış grubunda öncelik önerisi (hiçbiri bu görevde değişmedi, nedenleri araştırılmadı):
@@ -117,7 +119,7 @@ Davranış grubunda öncelik önerisi (hiçbiri bu görevde değişmedi, nedenle
 1. `urlMemory` TEST 7 — silinen haber yeni adresle yeniden Ham Haberler'e girebiliyor.
 2. Okuyucu kapanışı, 7 test (3 dosya) — geri dönüş geçmişi beklenenden farklı.
 3. `cityHostArticle` (2) — şehir sitesi haber sayfasının görüntüsü kayıtlı örnekle tutmuyor.
-4. `wordAlign` — altyazı grubu: test «Bir iki / üç.», kod «Bir / iki üç.». **Tabanda da aynı şekilde düşüyor.** Bölme kuralı 9 Aralık'ta (`41f843b`) değişti; test eski kalmış olabilir, doğrulanmadı.
+4. `wordAlign` — altyazı grubu: test «Bir iki / üç.», kod «Bir / iki üç.». Bölme kuralı 9 Aralık'ta (`41f843b`) bilerek değişmiş; test kurala göre güncellendi. **Kapandı.**
 5. `feedSupplement`, `feedUx`, `articleSitemap.memo`, `aiPublish`, `p17_14a`, `phase4e` — ayar ya da eşik farkı.
 
 **7 tip hatası** yalnız beş test dosyasında: `aiStudio/library` (3), `deployGateHotfix` (1), `deployGatePreview` (1), `feedPublicAuthor` (1), `factChecker` (1). Derlemeyi etkilemiyor.

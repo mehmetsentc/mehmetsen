@@ -926,7 +926,7 @@ export default function AdminInboxPage() {
   )
 
   return (
-    <div className="flex h-screen flex-col">
+    <div className="flex h-[calc(100%-3.75rem)] min-h-[24rem] flex-col lg:h-full">
       <CMSHeader
         title="Mail Kutusu"
         subtitle="bilgi@nahaber.com — Haber merkezi e-posta"

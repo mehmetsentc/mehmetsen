@@ -93,6 +93,7 @@ function queueSourceLabel(item: PendingQueueItem): string {
 
 export default function CronMonitorPage() {
   const [runs, setRuns] = useState<CronRun[]>([])
+  const [loadFailed, setLoadFailed] = useState(false)
   const [queuePending, setQueuePending] = useState<number | null>(null)
   const [pendingItems, setPendingItems] = useState<PendingQueueItem[]>([])
   const [tab, setTab] = useState<CronTab>('queue')
@@ -119,6 +120,7 @@ export default function CronMonitorPage() {
   const pauseAutoRefresh = editingItemId !== null || editorBusy
 
   const load = useCallback(async (withPendingDetails = tab === 'queue') => {
+    setLoadFailed(false)
     try {
       const token = (await auth.currentUser?.getIdToken()) ?? ''
       if (!token) {
@@ -163,6 +165,7 @@ export default function CronMonitorPage() {
         toast.error(`Kuyruk listesi: ${data.pendingError}`)
       }
     } catch (e) {
+      setLoadFailed(true)
       toast.error(e instanceof Error ? e.message : 'Cron kayıtları yüklenemedi')
     } finally {
       setLoading(false)
@@ -638,10 +641,10 @@ export default function CronMonitorPage() {
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {[
-                { label: 'Toplam Çalışma', value: stats.total, color: 'text-[rgb(var(--color-text))]' },
-                { label: 'Başarılı', value: stats.success, color: 'text-emerald-600' },
-                { label: 'Hatalı', value: stats.failed, color: 'text-red-600' },
-                { label: 'Şu An Çalışan', value: stats.running, color: 'text-blue-600' },
+                { label: 'Toplam Çalışma', value: loadFailed ? '—' : stats.total, color: 'text-[rgb(var(--color-text))]' },
+                { label: 'Başarılı', value: loadFailed ? '—' : stats.success, color: 'text-emerald-600' },
+                { label: 'Hatalı', value: loadFailed ? '—' : stats.failed, color: 'text-red-600' },
+                { label: 'Şu An Çalışan', value: loadFailed ? '—' : stats.running, color: 'text-blue-600' },
               ].map((s) => (
                 <div
                   key={s.label}
@@ -662,12 +665,12 @@ export default function CronMonitorPage() {
                 <Loader2 className={cn('h-4 w-4 text-blue-600', stats.running > 0 && 'animate-spin')} />
                 <h2 className="text-sm font-bold text-blue-900 dark:text-blue-100">Şu an çalışan</h2>
                 <span className="rounded-full bg-blue-200 px-2 py-0.5 text-[10px] font-bold text-blue-800 dark:bg-blue-800 dark:text-blue-100">
-                  {stats.running}
+                  {loadFailed ? '—' : stats.running}
                 </span>
               </div>
               {runningRuns.length === 0 ? (
                 <p className="px-5 py-4 text-sm text-[rgb(var(--color-muted))]">
-                  Şu anda çalışan cron yok.
+                  {loadFailed ? 'Okunamadı — «Yenile» ile tekrar deneyin.' : 'Şu anda çalışan cron yok.'}
                 </p>
               ) : (
                 <div className="divide-y divide-[rgb(var(--color-border))]">
@@ -845,7 +848,9 @@ export default function CronMonitorPage() {
                 </div>
               ) : visiblePendingItems.length === 0 ? (
                 <div className="py-10 text-center text-sm text-[rgb(var(--color-muted))]">
-                  {dupFilterOnly
+                  {loadFailed
+                    ? 'Kuyruk okunamadı — «Yenile» ile tekrar deneyin.'
+                    : dupFilterOnly
                     ? 'İşaretli tekrar yok — önce tarama çalıştırın'
                     : selectedQueueSource
                       ? `"${selectedQueueSource}" kaynağında bekleyen haber yok`

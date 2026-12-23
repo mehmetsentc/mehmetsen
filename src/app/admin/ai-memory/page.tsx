@@ -8,6 +8,7 @@ import {
   AdminOsMetricGrid,
   AdminOsPageShell,
 } from '@/components/admin/os/AdminOsPageShell'
+import { MaintenanceZone } from '@/components/admin/os/MaintenanceZone'
 import { auth } from '@/lib/firebase/auth'
 import type { EditorialMemoryRecord } from '@/types/newsroomOs'
 import toast from 'react-hot-toast'
@@ -92,11 +93,11 @@ export default function AiMemoryPage() {
       const body = (await res.json()) as { created?: string[]; skipped?: string[]; error?: string }
       if (!res.ok) throw new Error(body.error || 'fail')
       toast.success(
-        `Hafıza seed: ${(body.created ?? []).length} yeni, ${(body.skipped ?? []).length} atlandı`
+        `Örnek hafıza: ${(body.created ?? []).length} yeni, ${(body.skipped ?? []).length} atlandı`
       )
       void load()
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Seed başarısız')
+      toast.error(e instanceof Error ? e.message : 'Örnekler yüklenemedi')
     } finally {
       setBusy(false)
     }
@@ -105,17 +106,7 @@ export default function AiMemoryPage() {
   return (
     <AdminOsPageShell
       title="AI Hafıza"
-      subtitle="Agent memory + shared newsroom memory (TTL destekli)"
-      actions={
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void seed()}
-          className="rounded-lg border border-[rgb(var(--color-border))] px-3 py-2 text-xs font-semibold disabled:opacity-50"
-        >
-          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Örnek hafızayı seed et'}
-        </button>
-      }
+      subtitle="Ajanların ve yazı işlerinin ortak notları. Süresi dolan not kendiliğinden düşer."
     >
       <AdminOsMetricGrid
         items={[
@@ -170,7 +161,7 @@ export default function AiMemoryPage() {
       ) : memories.length === 0 ? (
         <AdminOsEmptyState
           title="Hafıza boş"
-          description="Geçici haber bilgisi sonsuza kadar saklanmaz. Doğrulanmış kurumsal notlar buraya eklenir — veya örnek seed ile başlatın."
+          description="Geçici haber bilgisi sonsuza kadar saklanmaz. Doğrulanmış kurumsal notlar buraya eklenir ; örnek notlar sayfanın altındaki bakım bölümünden yüklenir."
         />
       ) : (
         <div className="divide-y divide-[rgb(var(--color-border))] overflow-hidden rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]">
@@ -197,6 +188,11 @@ export default function AiMemoryPage() {
           Öğrenme Merkezi
         </Link>
       </p>
+      <MaintenanceZone
+        title="Bakım: örnek hafıza"
+        busy={busy}
+        actions={[{ id: 'seed', label: 'Örnek notları yükle', description: 'Deneme amaçlı kurumsal notlar yazar; var olan notları atlar.', question: 'Örnek notlar yazılsın mı?', run: seed }]}
+      />
     </AdminOsPageShell>
   )
 }

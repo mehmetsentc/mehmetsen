@@ -20,21 +20,43 @@ function AdminNewsEditInner() {
   const isMobile = useIsMobileAdminViewport()
   const [post, setPost] = useState<Post | null>(null)
   const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   const [gallery, setGallery] = useState(false)
 
   useEffect(() => {
     if (!id) return
+    let live = true
+    setLoading(true)
+    setFailed(false)
     adminNewsService
       .getById(id)
-      .then(setPost)
-      .catch(console.error)
-      .finally(() => setLoading(false))
-  }, [id])
+      .then((p) => live && setPost(p))
+      .catch((err) => {
+        console.error(err)
+        if (live) setFailed(true)
+      })
+      .finally(() => live && setLoading(false))
+    return () => {
+      live = false
+    }
+  }, [id, attempt])
 
   if (loading || isMobile === null) {
     return (
       <div className="flex items-center justify-center py-24">
         <Loader2 className="h-8 w-8 animate-spin text-brand-600" />
+      </div>
+    )
+  }
+
+  // Okuma hatası «haber yok» demek değildir: ayrı gösterilir ve yeniden denenebilir.
+  if (failed) {
+    return (
+      <div className="flex flex-col items-center gap-3 p-8 text-center" role="alert">
+        <p className="font-semibold">Haber okunamadı</p>
+        <p className="text-sm text-[rgb(var(--color-muted))]">Haber silinmedi; bağlantı ya da yetki sorunu olabilir.</p>
+        <button type="button" onClick={() => setAttempt((n) => n + 1)} className="rounded-lg border border-[rgb(var(--color-border))] px-4 py-2 text-sm font-semibold">Yeniden dene</button>
       </div>
     )
   }

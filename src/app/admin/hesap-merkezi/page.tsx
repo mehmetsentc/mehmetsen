@@ -138,9 +138,11 @@ export default function HesapMerkeziPage() {
   const [mobilePane, setMobilePane] = useState<'accounts' | 'list' | 'detail'>('list')
   const [topTab, setTopTab] = useState<'nahaber' | 'social'>('nahaber')
 
+  const [failed, setFailed] = useState(false)
   const load = useCallback(async () => {
     if (tab === 'posts') return
     setLoading(true)
+    setFailed(false)
     try {
       const q = new URLSearchParams({ view: 'inbox', tab })
       if (selectedUid) q.set('uid', selectedUid)
@@ -148,7 +150,8 @@ export default function HesapMerkeziPage() {
       setAccounts(r.accounts)
       setItems(r.items)
     } catch (e) {
-      toast.error((e as Error).message)
+      console.warn('[hesap-merkezi] okunamadı', e)
+      setFailed(true)
     } finally {
       setLoading(false)
     }
@@ -184,26 +187,26 @@ export default function HesapMerkeziPage() {
     }
   }
 
-  if (authLoading) return <div className="flex h-64 items-center justify-center"><Loader2 className="h-6 w-6 animate-spin text-slate-400" /></div>
+  if (authLoading) return <div className="flex h-64 items-center justify-center"><Loader2 className="h-6 w-6 animate-spin text-[rgb(var(--color-muted))]" /></div>
   if (!isSuper) {
     return (
       <div className="p-8">
-        <div className="mx-auto max-w-md rounded-xl border border-slate-200 bg-white p-6 text-center">
-          <Shield className="mx-auto h-8 w-8 text-slate-400" aria-hidden="true" />
-          <p className="mt-3 text-sm text-slate-600">Hesap Merkezi yalnızca süper admin içindir.</p>
+        <div className="mx-auto max-w-md rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-6 text-center">
+          <Shield className="mx-auto h-8 w-8 text-[rgb(var(--color-muted))]" aria-hidden="true" />
+          <p className="mt-3 text-sm text-[rgb(var(--color-muted))]">Hesap Merkezi yalnızca süper admin içindir.</p>
         </div>
       </div>
     )
   }
 
   return (
-    <div className="flex min-h-[calc(100dvh-4rem)] flex-col bg-slate-100">
+    <div className="flex min-h-full flex-col bg-[rgb(var(--color-surface))]">
       <CMSHeader
         title="Hesap Merkezi — Site Hesapları ve Mesajlar"
-        subtitle={`${accounts.length} hesap · ${totals.c + totals.m} cevap bekliyor`}
+        subtitle={failed && !accounts.length ? 'Hesaplar okunamadı' : `${accounts.length} hesap · ${totals.c + totals.m} cevap bekliyor`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" onClick={() => void load()} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 hover:bg-slate-50" aria-label="Yenile">
+            <button type="button" onClick={() => void load()} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 text-sm text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]" aria-label="Yenile">
               <RefreshCw className={cn('h-4 w-4', loading && 'animate-spin')} aria-hidden="true" />
             </button>
             <button type="button" onClick={() => setShowSettings(true)} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-violet-200 bg-violet-50 px-3 text-sm font-semibold text-violet-800 hover:bg-violet-100">
@@ -218,11 +221,11 @@ export default function HesapMerkeziPage() {
       </div>
 
       {/* Üst sekme */}
-      <div className="flex gap-1 border-b border-slate-200 bg-white px-4 py-2 sm:px-6" role="tablist" aria-label="Hesap merkezi sekmeleri">
-        <button role="tab" aria-selected={topTab === 'nahaber'} type="button" onClick={() => setTopTab('nahaber')} className={cn('min-h-[36px] rounded-lg px-4 text-sm font-semibold transition-colors', topTab === 'nahaber' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100')}>
+      <div className="flex gap-1 border-b border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-4 py-2 sm:px-6" role="tablist" aria-label="Hesap merkezi sekmeleri">
+        <button role="tab" aria-selected={topTab === 'nahaber'} type="button" onClick={() => setTopTab('nahaber')} className={cn('min-h-[36px] rounded-lg px-4 text-sm font-semibold transition-colors', topTab === 'nahaber' ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'text-[rgb(var(--color-muted))] hover:bg-[rgb(var(--color-surface))]')}>
           NaHaber Hesapları
         </button>
-        <button role="tab" aria-selected={topTab === 'social'} type="button" onClick={() => setTopTab('social')} className={cn('min-h-[36px] rounded-lg px-4 text-sm font-semibold transition-colors', topTab === 'social' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100')}>
+        <button role="tab" aria-selected={topTab === 'social'} type="button" onClick={() => setTopTab('social')} className={cn('min-h-[36px] rounded-lg px-4 text-sm font-semibold transition-colors', topTab === 'social' ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'text-[rgb(var(--color-muted))] hover:bg-[rgb(var(--color-surface))]')}>
           Sosyal Platform (eski görünüm)
         </button>
       </div>
@@ -231,35 +234,35 @@ export default function HesapMerkeziPage() {
       {topTab === 'social' && <SocialPlatformPanel />}
 
       {/* NaHaber Hesapları sekmesi — istatistik çubuğu */}
-      {topTab === 'nahaber' && (
-        <div className="flex flex-wrap gap-2 border-b border-slate-200 bg-white px-4 py-2 text-xs font-semibold sm:px-6">
+      {topTab === 'nahaber' && !(failed && !accounts.length) && (
+        <div className="flex flex-wrap gap-2 border-b border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-4 py-2 text-xs font-semibold sm:px-6">
           <span className="rounded-full bg-red-100 px-2.5 py-1 text-red-800">{totals.c} yorum bekliyor</span>
           <span className="rounded-full bg-blue-100 px-2.5 py-1 text-blue-800">{totals.m} mesaj bekliyor</span>
-          <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-700">{totals.a} beğeni / takip (özet)</span>
+          <span className="rounded-full bg-[rgb(var(--color-surface))] px-2.5 py-1 text-[rgb(var(--color-text))]">{totals.a} beğeni / takip (özet)</span>
         </div>
       )}
 
       <div className={cn('flex min-h-0 flex-1', topTab === 'social' && 'hidden')}>
         {/* Accounts */}
-        <aside className={cn('w-full shrink-0 flex-col border-r border-slate-200 bg-white md:flex md:w-72', mobilePane === 'accounts' ? 'flex' : 'hidden')}>
+        <aside className={cn('w-full shrink-0 flex-col border-r border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] md:flex md:w-72', mobilePane === 'accounts' ? 'flex' : 'hidden')}>
           <div className="space-y-2 p-3">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Hesaplar ({accounts.length})</span>
-              <button type="button" onClick={() => setShowAdd(true)} className="inline-flex min-h-[32px] items-center gap-1 rounded-md px-2 text-xs font-semibold text-red-700 hover:bg-red-50">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-[rgb(var(--color-muted))]">Hesaplar ({failed && !accounts.length ? '—' : accounts.length})</span>
+              <button type="button" onClick={() => setShowAdd(true)} className="inline-flex min-h-[32px] items-center gap-1 rounded-md px-2 text-xs font-semibold text-red-700 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/15">
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" /> Hesap ekle
               </button>
             </div>
             <label className="relative block">
               <span className="sr-only">Hesap ara</span>
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
-              <input value={accountQuery} onChange={(e) => setAccountQuery(e.target.value)} placeholder="Hesap ara…" className="w-full rounded-lg border border-slate-200 py-2 pl-9 pr-3 text-sm" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[rgb(var(--color-muted))]" aria-hidden="true" />
+              <input value={accountQuery} onChange={(e) => setAccountQuery(e.target.value)} placeholder="Hesap ara…" className="w-full rounded-lg border border-[rgb(var(--color-border))] py-2 pl-9 pr-3 text-sm bg-[rgb(var(--color-card))]" />
             </label>
           </div>
           <div className="flex-1 overflow-y-auto">
             <AccountRow
               active={selectedUid === null}
               name="Tüm hesaplar"
-              sub={`${accounts.length} hesap`}
+              sub={failed && !accounts.length ? 'okunamadı' : `${accounts.length} hesap`}
               pending={totals.c + totals.m}
               onClick={() => { setSelectedUid(null); setSelectedKey(null); if (tab === 'posts') setTab('pending'); setMobilePane('list') }}
             />
@@ -274,8 +277,8 @@ export default function HesapMerkeziPage() {
                 onClick={() => { setSelectedUid(a.uid); setSelectedKey(null); setMobilePane('list') }}
               />
             ))}
-            {!loading && accounts.length === 0 && (
-              <div className="p-4 text-sm text-slate-600">
+            {!loading && !failed && accounts.length === 0 && (
+              <div className="p-4 text-sm text-[rgb(var(--color-muted))]">
                 Henüz hesap eklenmedi. <button type="button" onClick={() => setShowAdd(true)} className="font-semibold text-red-700 underline">Hesap ekle</button>
               </div>
             )}
@@ -283,9 +286,9 @@ export default function HesapMerkeziPage() {
         </aside>
 
         {/* List */}
-        <section aria-label="Gelen kutusu" className={cn('min-w-0 flex-1 flex-col border-r border-slate-200 bg-white md:flex', mobilePane === 'list' ? 'flex' : 'hidden')}>
-          <div className="flex flex-wrap items-center gap-1 border-b border-slate-200 px-3 py-2">
-            <button type="button" onClick={() => setMobilePane('accounts')} className="mr-1 inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 md:hidden">
+        <section aria-label="Gelen kutusu" className={cn('min-w-0 flex-1 flex-col border-r border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] md:flex', mobilePane === 'list' ? 'flex' : 'hidden')}>
+          <div className="flex flex-wrap items-center gap-1 border-b border-[rgb(var(--color-border))] px-3 py-2">
+            <button type="button" onClick={() => setMobilePane('accounts')} className="mr-1 inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2 text-sm font-semibold text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))] md:hidden">
               <ArrowLeft className="h-4 w-4" aria-hidden="true" /> {selectedAccount?.username ?? 'Tüm hesaplar'}
             </button>
             <div className="flex gap-1 overflow-x-auto" role="tablist" aria-label="Gelen kutusu sekmeleri">
@@ -296,7 +299,7 @@ export default function HesapMerkeziPage() {
                   role="tab"
                   aria-selected={tab === t.id}
                   onClick={() => { setTab(t.id); setSelectedKey(null) }}
-                  className={cn('min-h-[36px] shrink-0 rounded-lg px-3 text-sm font-semibold', tab === t.id ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100')}
+                  className={cn('min-h-[36px] shrink-0 rounded-lg px-3 text-sm font-semibold', tab === t.id ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'text-[rgb(var(--color-muted))] hover:bg-[rgb(var(--color-surface))]')}
                 >
                   {t.label}
                 </button>
@@ -304,7 +307,7 @@ export default function HesapMerkeziPage() {
             </div>
             <span className="flex-1" />
             {tab !== 'posts' && (
-              <button type="button" onClick={() => void markAllRead()} className="min-h-[36px] rounded-lg border border-slate-200 px-3 text-xs text-slate-700 hover:bg-slate-50">
+              <button type="button" onClick={() => void markAllRead()} className="min-h-[36px] rounded-lg border border-[rgb(var(--color-border))] px-3 text-xs text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]">
                 Tümünü okundu say
               </button>
             )}
@@ -315,10 +318,16 @@ export default function HesapMerkeziPage() {
           ) : (
             <div className="flex-1 overflow-y-auto">
               {loading && items.length === 0 ? (
-                <div className="space-y-2 p-4" aria-busy="true">{Array.from({ length: 5 }).map((_, i) => <div key={i} className="h-20 animate-pulse rounded-lg bg-slate-100" />)}</div>
+                <div className="space-y-2 p-4" aria-busy="true">{Array.from({ length: 5 }).map((_, i) => <div key={i} className="h-20 animate-pulse rounded-lg bg-[rgb(var(--color-surface))]" />)}</div>
+              ) : failed ? (
+                <div role="alert" className="flex flex-col items-center gap-2 p-10 text-center text-sm text-[rgb(var(--color-muted))]">
+                  <p className="font-semibold">Hesaplar ve mesajlar okunamadı</p>
+                  <p>Kayıtlar silinmedi; bağlantı ya da yetki sorunu olabilir.</p>
+                  <button type="button" onClick={() => void load()} className="mt-1 rounded-lg border border-[rgb(var(--color-border))] px-3 py-1.5 font-semibold">Yeniden dene</button>
+                </div>
               ) : items.length === 0 ? (
-                <div className="flex flex-col items-center gap-2 p-10 text-center text-sm text-slate-500">
-                  <Inbox className="h-8 w-8 text-slate-300" aria-hidden="true" />
+                <div className="flex flex-col items-center gap-2 p-10 text-center text-sm text-[rgb(var(--color-muted))]">
+                  <Inbox className="h-8 w-8 text-[rgb(var(--color-muted))]" aria-hidden="true" />
                   Bu sekmede bekleyen bir şey yok.
                 </div>
               ) : (
@@ -327,18 +336,18 @@ export default function HesapMerkeziPage() {
                     key={it.key}
                     type="button"
                     onClick={() => { setSelectedKey(it.key); setMobilePane('detail') }}
-                    className={cn('block w-full border-b border-slate-100 px-4 py-3 text-left hover:bg-slate-50', selectedKey === it.key && 'bg-red-50')}
+                    className={cn('block w-full border-b border-[rgb(var(--color-border))] px-4 py-3 text-left hover:bg-[rgb(var(--color-surface))]', selectedKey === it.key && 'bg-red-50 dark:bg-red-500/15')}
                   >
                     <span className="flex flex-wrap items-center gap-2">
-                      <span className={cn('rounded-md px-2 py-0.5 text-[11px] font-bold', it.kind === 'message' ? 'bg-blue-100 text-blue-800' : it.kind === 'comment' || it.kind === 'mention' ? 'bg-amber-100 text-amber-900' : 'bg-slate-100 text-slate-700')}>{KIND_LABEL[it.kind]}</span>
-                      <span className="text-xs text-slate-500">{it.accountUsername}</span>
-                      <span className="text-xs text-slate-400">· {timeAgo(it.at)}</span>
+                      <span className={cn('rounded-md px-2 py-0.5 text-[11px] font-bold', it.kind === 'message' ? 'bg-blue-100 text-blue-800' : it.kind === 'comment' || it.kind === 'mention' ? 'bg-amber-100 text-amber-900' : 'bg-[rgb(var(--color-surface))] text-[rgb(var(--color-text))]')}>{KIND_LABEL[it.kind]}</span>
+                      <span className="text-xs text-[rgb(var(--color-muted))]">{it.accountUsername}</span>
+                      <span className="text-xs text-[rgb(var(--color-muted))]">· {timeAgo(it.at)}</span>
                       {it.unread && <span className="h-2 w-2 rounded-full bg-red-600" aria-label="okunmadı" />}
                       <span className="flex-1" />
                       <CategoryChip category={it.category} />
                     </span>
-                    <span className="mt-1.5 block text-sm font-semibold text-slate-900">{it.actorUsername ? `@${it.actorUsername}` : it.actorName ?? 'NaHaber'}</span>
-                    {it.text && <span className="mt-0.5 line-clamp-2 block text-[13px] leading-snug text-slate-600">{it.text}</span>}
+                    <span className="mt-1.5 block text-sm font-semibold text-[rgb(var(--color-text))]">{it.actorUsername ? `@${it.actorUsername}` : it.actorName ?? 'NaHaber'}</span>
+                    {it.text && <span className="mt-0.5 line-clamp-2 block text-[13px] leading-snug text-[rgb(var(--color-muted))]">{it.text}</span>}
                   </button>
                 ))
               )}
@@ -348,14 +357,14 @@ export default function HesapMerkeziPage() {
 
         {/* Detail */}
         {tab !== 'posts' && (
-          <section className={cn('w-full shrink-0 flex-col bg-slate-50 lg:flex lg:w-[440px]', mobilePane === 'detail' ? 'flex' : 'hidden')}>
-            <button type="button" onClick={() => setMobilePane('list')} className="inline-flex min-h-[44px] items-center gap-1 border-b border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 lg:hidden">
+          <section className={cn('w-full shrink-0 flex-col bg-[rgb(var(--color-surface))] lg:flex lg:w-[440px]', mobilePane === 'detail' ? 'flex' : 'hidden')}>
+            <button type="button" onClick={() => setMobilePane('list')} className="inline-flex min-h-[44px] items-center gap-1 border-b border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-4 text-sm font-semibold text-[rgb(var(--color-text))] lg:hidden">
               <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Listeye dön
             </button>
             {selectedItem ? (
               <DetailPanel key={selectedItem.key} item={selectedItem} onDone={() => { setSelectedKey(null); setMobilePane('list'); void load() }} />
             ) : (
-              <div className="flex flex-1 items-center justify-center p-8 text-center text-sm text-slate-500">Soldan bir yorum veya mesaj seçin.</div>
+              <div className="flex flex-1 items-center justify-center p-8 text-center text-sm text-[rgb(var(--color-muted))]">Soldan bir yorum veya mesaj seçin.</div>
             )}
           </section>
         )}
@@ -375,11 +384,11 @@ export default function HesapMerkeziPage() {
 
 function AccountRow({ active, name, sub, pending, photo = null, onClick }: { active: boolean; name: string; sub: string; pending: number; photo?: string | null; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className={cn('flex w-full items-center gap-3 border-l-[3px] px-3 py-2.5 text-left hover:bg-slate-50', active ? 'border-red-600 bg-red-50' : 'border-transparent')}>
+    <button type="button" onClick={onClick} className={cn('flex w-full items-center gap-3 border-l-[3px] px-3 py-2.5 text-left hover:bg-[rgb(var(--color-surface))]', active ? 'border-red-600 bg-red-50 dark:bg-red-500/15' : 'border-transparent')}>
       <Avatar src={photo} name={name} />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-semibold text-slate-900">{name}</span>
-        <span className="block truncate text-xs text-slate-500">{sub}</span>
+        <span className="block truncate text-sm font-semibold text-[rgb(var(--color-text))]">{name}</span>
+        <span className="block truncate text-xs text-[rgb(var(--color-muted))]">{sub}</span>
       </span>
       {pending > 0 && <span className="flex h-[22px] min-w-[22px] items-center justify-center rounded-full bg-red-600 px-1.5 text-xs font-bold text-white">{pending}</span>}
     </button>
@@ -435,16 +444,16 @@ function DetailPanel({ item, onDone }: { item: InboxItem; onDone: () => void }) 
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="border-b border-slate-200 bg-white px-5 py-4">
-        <div className="text-xs text-slate-500">{KIND_LABEL[item.kind]} · {item.accountUsername}</div>
-        <div className="mt-0.5 text-base font-bold text-slate-900">{item.actorUsername ? `@${item.actorUsername}` : item.actorName ?? 'NaHaber'}</div>
+      <div className="border-b border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-5 py-4">
+        <div className="text-xs text-[rgb(var(--color-muted))]">{KIND_LABEL[item.kind]} · {item.accountUsername}</div>
+        <div className="mt-0.5 text-base font-bold text-[rgb(var(--color-text))]">{item.actorUsername ? `@${item.actorUsername}` : item.actorName ?? 'NaHaber'}</div>
         {detail?.content && (
-          <a href={detail.content.url ?? '#'} target="_blank" rel="noreferrer" className="mt-3 flex items-center gap-3 rounded-lg border border-slate-200 p-2 hover:bg-slate-50">
+          <a href={detail.content.url ?? '#'} target="_blank" rel="noreferrer" className="mt-3 flex items-center gap-3 rounded-lg border border-[rgb(var(--color-border))] p-2 hover:bg-[rgb(var(--color-surface))]">
             {detail.content.thumbnail ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={detail.content.thumbnail} alt="" className="h-10 w-14 shrink-0 rounded object-cover" />
-            ) : <Newspaper className="h-5 w-5 shrink-0 text-slate-400" aria-hidden="true" />}
-            <span className="line-clamp-2 text-xs text-slate-700">{detail.content.title || 'İlgili paylaşım'}</span>
+            ) : <Newspaper className="h-5 w-5 shrink-0 text-[rgb(var(--color-muted))]" aria-hidden="true" />}
+            <span className="line-clamp-2 text-xs text-[rgb(var(--color-text))]">{detail.content.title || 'İlgili paylaşım'}</span>
           </a>
         )}
       </div>
@@ -452,15 +461,15 @@ function DetailPanel({ item, onDone }: { item: InboxItem; onDone: () => void }) 
       <div className="flex-1 space-y-2.5 overflow-y-auto px-5 py-4">
         {item.kind === 'message' ? (
           detail ? detail.messages.map((m) => (
-            <div key={m.id} className={cn('max-w-[85%] rounded-2xl px-3 py-2 text-sm leading-snug', m.fromAccount ? 'ml-auto rounded-br-md bg-slate-900 text-white' : 'rounded-bl-md border border-slate-200 bg-white text-slate-800')}>
+            <div key={m.id} className={cn('max-w-[85%] rounded-2xl px-3 py-2 text-sm leading-snug', m.fromAccount ? 'ml-auto rounded-br-md bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'rounded-bl-md border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] text-[rgb(var(--color-text))]')}>
               {m.text}
-              <div className={cn('mt-1 text-[10px]', m.fromAccount ? 'text-slate-300' : 'text-slate-400')}>{timeAgo(m.at)}</div>
+              <div className={cn('mt-1 text-[10px]', m.fromAccount ? 'text-[rgb(var(--color-muted))]' : 'text-[rgb(var(--color-muted))]')}>{timeAgo(m.at)}</div>
             </div>
-          )) : <Loader2 className="mx-auto h-5 w-5 animate-spin text-slate-400" />
+          )) : <Loader2 className="mx-auto h-5 w-5 animate-spin text-[rgb(var(--color-muted))]" />
         ) : item.text ? (
-          <div className="max-w-[90%] rounded-2xl rounded-bl-md border border-slate-200 bg-white px-3 py-2 text-sm leading-snug text-slate-800">{item.text}</div>
+          <div className="max-w-[90%] rounded-2xl rounded-bl-md border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-2 text-sm leading-snug text-[rgb(var(--color-text))]">{item.text}</div>
         ) : (
-          <p className="text-sm text-slate-500">{KIND_LABEL[item.kind]} bildirimi — cevap gerektirmez.</p>
+          <p className="text-sm text-[rgb(var(--color-muted))]">{KIND_LABEL[item.kind]} bildirimi — cevap gerektirmez.</p>
         )}
 
         {answerable && (
@@ -479,7 +488,7 @@ function DetailPanel({ item, onDone }: { item: InboxItem; onDone: () => void }) 
                   {draft.text && (
                     <button type="button" onClick={() => { setText(draft.text ?? ''); setUsedDraft(true) }} className="min-h-[36px] rounded-lg bg-violet-700 px-3 text-xs font-semibold text-white hover:bg-violet-800">Taslağı kullan</button>
                   )}
-                  <button type="button" onClick={() => void askDraft()} disabled={drafting} className="min-h-[36px] rounded-lg border border-violet-200 bg-white px-3 text-xs font-semibold text-violet-800 disabled:opacity-60">Yeniden yaz</button>
+                  <button type="button" onClick={() => void askDraft()} disabled={drafting} className="min-h-[36px] rounded-lg border border-violet-200 bg-[rgb(var(--color-card))] px-3 text-xs font-semibold text-violet-800 disabled:opacity-60">Yeniden yaz</button>
                 </div>
               </>
             ) : (
@@ -492,8 +501,8 @@ function DetailPanel({ item, onDone }: { item: InboxItem; onDone: () => void }) 
       </div>
 
       {answerable && (
-        <div className="border-t border-slate-200 bg-white px-4 py-3">
-          <div className="mb-2 flex items-center gap-1.5 text-xs text-slate-700">
+        <div className="border-t border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-4 py-3">
+          <div className="mb-2 flex items-center gap-1.5 text-xs text-[rgb(var(--color-text))]">
             <span className="h-2 w-2 rounded-full bg-red-600" aria-hidden="true" />
             Şu hesap adına cevaplıyorsun: <strong>{item.accountUsername}</strong>
           </div>
@@ -505,10 +514,10 @@ function DetailPanel({ item, onDone }: { item: InboxItem; onDone: () => void }) 
             maxLength={REPLY_MAX_LENGTH}
             onChange={(e) => { setText(e.target.value); if (!e.target.value) setUsedDraft(false) }}
             placeholder="Cevabını yaz…"
-            className="w-full resize-none rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-slate-500 focus:outline-none"
+            className="w-full resize-none rounded-xl border border-[rgb(var(--color-border))] px-3 py-2 text-sm focus:border-slate-500 focus:outline-none"
           />
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[11px] text-slate-500">Cevabı yazan admin denetim kaydına işlenir.</span>
+            <span className="text-[11px] text-[rgb(var(--color-muted))]">Cevabı yazan admin denetim kaydına işlenir.</span>
             <button type="button" onClick={() => void sendReply()} disabled={sending || !text.trim()} className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-red-600 px-5 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50">
               {sending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Send className="h-4 w-4" aria-hidden="true" />} Gönder
             </button>
@@ -528,20 +537,20 @@ function PostsPanel({ uid }: { uid: string }) {
     setPosts(null)
     api<{ posts: PostView[] }>(`${API}?${new URLSearchParams({ view: 'posts', uid })}`).then((r) => setPosts(r.posts)).catch((e) => { toast.error((e as Error).message); setPosts([]) })
   }, [uid])
-  if (!posts) return <div className="space-y-2 p-4" aria-busy="true">{Array.from({ length: 4 }).map((_, i) => <div key={i} className="h-16 animate-pulse rounded-lg bg-slate-100" />)}</div>
-  if (!posts.length) return <div className="p-10 text-center text-sm text-slate-500">Bu hesabın yayımlanmış paylaşımı yok.</div>
+  if (!posts) return <div className="space-y-2 p-4" aria-busy="true">{Array.from({ length: 4 }).map((_, i) => <div key={i} className="h-16 animate-pulse rounded-lg bg-[rgb(var(--color-surface))]" />)}</div>
+  if (!posts.length) return <div className="p-10 text-center text-sm text-[rgb(var(--color-muted))]">Bu hesabın yayımlanmış paylaşımı yok.</div>
   return (
     <div className="flex-1 overflow-y-auto">
       {posts.map((p) => (
-        <div key={p.id} className="border-b border-slate-100">
-          <button type="button" onClick={() => setOpen(open === p.id ? null : p.id)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-slate-50" aria-expanded={open === p.id}>
+        <div key={p.id} className="border-b border-[rgb(var(--color-border))]">
+          <button type="button" onClick={() => setOpen(open === p.id ? null : p.id)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-[rgb(var(--color-surface))]" aria-expanded={open === p.id}>
             {p.thumbnail ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={p.thumbnail} alt="" className="h-12 w-16 shrink-0 rounded object-cover" />
-            ) : <span className="flex h-12 w-16 shrink-0 items-center justify-center rounded bg-slate-100"><Newspaper className="h-5 w-5 text-slate-400" aria-hidden="true" /></span>}
+            ) : <span className="flex h-12 w-16 shrink-0 items-center justify-center rounded bg-[rgb(var(--color-surface))]"><Newspaper className="h-5 w-5 text-[rgb(var(--color-muted))]" aria-hidden="true" /></span>}
             <span className="min-w-0 flex-1">
-              <span className="line-clamp-2 text-sm font-semibold text-slate-900">{p.title || 'Başlıksız paylaşım'}</span>
-              <span className="mt-0.5 flex items-center gap-2 text-xs text-slate-500">{timeAgo(p.at)} <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" /> {p.commentCount}</span>
+              <span className="line-clamp-2 text-sm font-semibold text-[rgb(var(--color-text))]">{p.title || 'Başlıksız paylaşım'}</span>
+              <span className="mt-0.5 flex items-center gap-2 text-xs text-[rgb(var(--color-muted))]">{timeAgo(p.at)} <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" /> {p.commentCount}</span>
             </span>
           </button>
           {open === p.id && <PostComments uid={uid} postId={p.id} url={p.url} />}
@@ -567,18 +576,18 @@ function PostComments({ uid, postId, url }: { uid: string; postId: string; url: 
     }
   }
   return (
-    <div className="bg-slate-50 px-4 pb-3">
+    <div className="bg-[rgb(var(--color-surface))] px-4 pb-3">
       {url && <a href={url} target="_blank" rel="noreferrer" className="mb-2 inline-block text-xs font-semibold text-red-700 underline">Paylaşımı aç</a>}
-      {!comments ? <Loader2 className="h-4 w-4 animate-spin text-slate-400" /> : comments.length === 0 ? <p className="text-xs text-slate-500">Yorum yok.</p> : (
+      {!comments ? <Loader2 className="h-4 w-4 animate-spin text-[rgb(var(--color-muted))]" /> : comments.length === 0 ? <p className="text-xs text-[rgb(var(--color-muted))]">Yorum yok.</p> : (
         <ul className="space-y-1.5">
           {comments.map((c) => (
-            <li key={c.id} className={cn('flex items-start gap-2 rounded-lg border bg-white p-2.5', c.hidden ? 'border-dashed border-slate-300 opacity-60' : 'border-slate-200')}>
+            <li key={c.id} className={cn('flex items-start gap-2 rounded-lg border bg-[rgb(var(--color-card))] p-2.5', c.hidden ? 'border-dashed border-[rgb(var(--color-border))] opacity-60' : 'border-[rgb(var(--color-border))]')}>
               <span className="min-w-0 flex-1 text-[13px] leading-snug">
-                <span className="font-semibold text-slate-900">@{c.authorUsername}</span> <span className="text-slate-400">· {timeAgo(c.at)}</span> <CategoryChip category={c.category === 'other' ? null : c.category} />
-                <span className="mt-0.5 block text-slate-700">{c.text}</span>
+                <span className="font-semibold text-[rgb(var(--color-text))]">@{c.authorUsername}</span> <span className="text-[rgb(var(--color-muted))]">· {timeAgo(c.at)}</span> <CategoryChip category={c.category === 'other' ? null : c.category} />
+                <span className="mt-0.5 block text-[rgb(var(--color-text))]">{c.text}</span>
               </span>
               {!c.fromAccount && (
-                <button type="button" onClick={() => void toggle(c)} className="inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-md border border-slate-200 px-2 text-xs text-slate-700 hover:bg-slate-50" aria-label={c.hidden ? 'Yorumu tekrar göster' : 'Yorumu gizle'}>
+                <button type="button" onClick={() => void toggle(c)} className="inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-md border border-[rgb(var(--color-border))] px-2 text-xs text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]" aria-label={c.hidden ? 'Yorumu tekrar göster' : 'Yorumu gizle'}>
                   {c.hidden ? <Eye className="h-3.5 w-3.5" aria-hidden="true" /> : <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />} {c.hidden ? 'Göster' : 'Gizle'}
                 </button>
               )}
@@ -600,10 +609,10 @@ function Dialog({ title, onClose, children }: { title: string; onClose: () => vo
   }, [onClose])
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 sm:items-center" role="dialog" aria-modal="true" aria-label={title}>
-      <div className="flex max-h-[90dvh] w-full max-w-2xl flex-col rounded-t-2xl bg-white shadow-xl sm:rounded-2xl">
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3">
-          <h2 className="text-base font-bold text-slate-900">{title}</h2>
-          <button type="button" onClick={onClose} className="flex h-10 w-10 items-center justify-center rounded-lg hover:bg-slate-100" aria-label="Kapat"><X className="h-5 w-5" aria-hidden="true" /></button>
+      <div className="flex max-h-[90dvh] w-full max-w-2xl flex-col rounded-t-2xl bg-[rgb(var(--color-card))] shadow-xl sm:rounded-2xl">
+        <div className="flex items-center justify-between border-b border-[rgb(var(--color-border))] px-5 py-3">
+          <h2 className="text-base font-bold text-[rgb(var(--color-text))]">{title}</h2>
+          <button type="button" onClick={onClose} className="flex h-10 w-10 items-center justify-center rounded-lg hover:bg-[rgb(var(--color-surface))]" aria-label="Kapat"><X className="h-5 w-5" aria-hidden="true" /></button>
         </div>
         <div className="overflow-y-auto p-5">{children}</div>
       </div>
@@ -662,39 +671,39 @@ function AccountsDialog({ accounts, onClose, onChanged }: { accounts: AccountVie
   }
   return (
     <Dialog title="Yönetilen hesaplar" onClose={onClose}>
-      <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+      <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] px-4 py-3">
         <div className="min-w-0">
-          <p className="text-sm font-semibold text-slate-800">Sosyal hesaplardan aktar</p>
-          <p className="mt-0.5 text-xs text-slate-500">Sosyal Hesaplar listesindeki tüm hesapları (İnstagram, Facebook…) NaHaber kullanıcı adıyla eşleştirip otomatik ekler.</p>
+          <p className="text-sm font-semibold text-[rgb(var(--color-text))]">Sosyal hesaplardan aktar</p>
+          <p className="mt-0.5 text-xs text-[rgb(var(--color-muted))]">Sosyal Hesaplar listesindeki tüm hesapları (İnstagram, Facebook…) NaHaber kullanıcı adıyla eşleştirip otomatik ekler.</p>
         </div>
         <button type="button" onClick={() => void syncSocial()} disabled={syncing} className="inline-flex shrink-0 min-h-[40px] items-center gap-1.5 rounded-lg bg-red-600 px-4 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60">
           {syncing && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />} Aktar
         </button>
       </div>
-      <p className="text-sm text-slate-600">Ya da kullanıcı adlarını (ör. <code>bursa.nahaber</code>) veya UID&apos;leri elle yazın; birden fazlası için virgül ya da alt satır kullanın.</p>
+      <p className="text-sm text-[rgb(var(--color-muted))]">Ya da kullanıcı adlarını (ör. <code>bursa.nahaber</code>) veya UID&apos;leri elle yazın; birden fazlası için virgül ya da alt satır kullanın.</p>
       <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-start">
         <label className="flex-1">
           <span className="sr-only">Kullanıcı adları veya UID&apos;ler</span>
-          <textarea rows={3} value={query} onChange={(e) => setQuery(e.target.value)} placeholder={'istanbul.nahaber\nbursa.nahaber, ankara.nahaber'} className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm" />
+          <textarea rows={3} value={query} onChange={(e) => setQuery(e.target.value)} placeholder={'istanbul.nahaber\nbursa.nahaber, ankara.nahaber'} className="w-full rounded-lg border border-[rgb(var(--color-border))] px-3 py-2.5 text-sm bg-[rgb(var(--color-card))]" />
         </label>
         <button type="button" onClick={() => void add()} disabled={busy} className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white disabled:opacity-60">
           {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />} Ekle
         </button>
       </div>
-      <ul className="mt-4 divide-y divide-slate-100 rounded-lg border border-slate-200">
+      <ul className="mt-4 divide-y divide-[rgb(var(--color-border))] rounded-lg border border-[rgb(var(--color-border))]">
         {accounts.map((a) => (
           <li key={a.uid} className="flex items-center gap-3 px-3 py-2">
             <Avatar src={a.photoURL} name={a.username} size={32} />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-semibold">{a.username}</span>
-              <span className="block truncate font-mono text-[11px] text-slate-400">{a.uid}</span>
+              <span className="block truncate font-mono text-[11px] text-[rgb(var(--color-muted))]">{a.uid}</span>
             </span>
-            <button type="button" onClick={() => void remove(a)} className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-red-50 hover:text-red-700" aria-label={`${a.username} hesabını çıkar`}>
+            <button type="button" onClick={() => void remove(a)} className="flex h-9 w-9 items-center justify-center rounded-lg text-[rgb(var(--color-muted))] hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-500/15 dark:hover:text-red-300" aria-label={`${a.username} hesabını çıkar`}>
               <Trash2 className="h-4 w-4" aria-hidden="true" />
             </button>
           </li>
         ))}
-        {accounts.length === 0 && <li className="px-3 py-4 text-sm text-slate-500">Liste boş.</li>}
+        {accounts.length === 0 && <li className="px-3 py-4 text-sm text-[rgb(var(--color-muted))]">Liste boş.</li>}
       </ul>
     </Dialog>
   )
@@ -729,10 +738,10 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
   }
   const Seg = ({ value, onChange, label }: { value: AccountCenterSettings['commentMode']; onChange: (v: AccountCenterSettings['commentMode']) => void; label: string }) => (
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <span className="text-sm font-semibold text-slate-800">{label}</span>
-      <div className="inline-flex gap-0.5 rounded-xl bg-slate-100 p-1" role="radiogroup" aria-label={label}>
+      <span className="text-sm font-semibold text-[rgb(var(--color-text))]">{label}</span>
+      <div className="inline-flex gap-0.5 rounded-xl bg-[rgb(var(--color-surface))] p-1" role="radiogroup" aria-label={label}>
         {(['off', 'draft', 'auto'] as const).map((m) => (
-          <button key={m} type="button" role="radio" aria-checked={value === m} onClick={() => onChange(m)} className={cn('min-h-[36px] rounded-lg px-3 text-xs font-semibold', value === m ? 'bg-white text-violet-800 shadow-sm' : 'text-slate-600')}>
+          <button key={m} type="button" role="radio" aria-checked={value === m} onClick={() => onChange(m)} className={cn('min-h-[36px] rounded-lg px-3 text-xs font-semibold', value === m ? 'bg-[rgb(var(--color-card))] text-violet-800 shadow-sm' : 'text-[rgb(var(--color-muted))]')}>
             {MODE_LABEL[m]}
           </button>
         ))}
@@ -741,7 +750,7 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
   )
   return (
     <Dialog title="AI Asistan ayarları" onClose={onClose}>
-      {!s ? <Loader2 className="mx-auto h-5 w-5 animate-spin text-slate-400" /> : (
+      {!s ? <Loader2 className="mx-auto h-5 w-5 animate-spin text-[rgb(var(--color-muted))]" /> : (
         <div className="space-y-5">
           <div className={cn('rounded-xl border p-3 text-[13px] leading-relaxed', autoEnv ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : 'border-amber-200 bg-amber-50 text-amber-900')}>
             {autoEnv
@@ -756,38 +765,38 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
           </section>
 
           <section>
-            <h3 className="text-sm font-bold text-slate-900">Otomatik cevaplanabilecek türler</h3>
-            <p className="mt-1 text-xs text-slate-600">Otomatik cevap AI metni değil, sabit kısa şablondur ve sonuna «{AUTO_REPLY_FOOTER}» eklenir.</p>
+            <h3 className="text-sm font-bold text-[rgb(var(--color-text))]">Otomatik cevaplanabilecek türler</h3>
+            <p className="mt-1 text-xs text-[rgb(var(--color-muted))]">Otomatik cevap AI metni değil, sabit kısa şablondur ve sonuna «{AUTO_REPLY_FOOTER}» eklenir.</p>
             <div className="mt-2 space-y-1.5">
               {AUTO_CATS.map((c) => (
-                <label key={c} className="flex min-h-[40px] items-center gap-3 rounded-lg border border-slate-200 px-3">
+                <label key={c} className="flex min-h-[40px] items-center gap-3 rounded-lg border border-[rgb(var(--color-border))] px-3">
                   <input type="checkbox" checked={s.autoCategories.includes(c)} onChange={(e) => setS({ ...s, autoCategories: e.target.checked ? [...s.autoCategories, c] : s.autoCategories.filter((x) => x !== c) })} className="h-4 w-4 accent-violet-700" />
                   <span className="text-sm">{CATEGORY_TR[c]}</span>
                 </label>
               ))}
             </div>
-            <div className="mt-3 rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
-              <span className="font-semibold text-slate-800">Her zaman bir kişiye gider (kilitli): </span>
+            <div className="mt-3 rounded-lg bg-[rgb(var(--color-surface))] p-3 text-xs text-[rgb(var(--color-muted))]">
+              <span className="font-semibold text-[rgb(var(--color-text))]">Her zaman bir kişiye gider (kilitli): </span>
               {HUMAN_CATS.map((c) => CATEGORY_TR[c]).join(', ')}.
             </div>
           </section>
 
           <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <label className="text-xs text-slate-600">Hesap başına günlük otomatik cevap
-              <input type="number" min={1} max={200} value={s.dailyLimit} onChange={(e) => setS({ ...s, dailyLimit: Number(e.target.value) })} className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            <label className="text-xs text-[rgb(var(--color-muted))]">Hesap başına günlük otomatik cevap
+              <input type="number" min={1} max={200} value={s.dailyLimit} onChange={(e) => setS({ ...s, dailyLimit: Number(e.target.value) })} className="mt-1 block w-full rounded-lg border border-[rgb(var(--color-border))] px-3 py-2 text-sm bg-[rgb(var(--color-card))]" />
             </label>
-            <label className="text-xs text-slate-600">İki otomatik cevap arası (saniye)
-              <input type="number" min={30} max={3600} value={s.minIntervalSec} onChange={(e) => setS({ ...s, minIntervalSec: Number(e.target.value) })} className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            <label className="text-xs text-[rgb(var(--color-muted))]">İki otomatik cevap arası (saniye)
+              <input type="number" min={30} max={3600} value={s.minIntervalSec} onChange={(e) => setS({ ...s, minIntervalSec: Number(e.target.value) })} className="mt-1 block w-full rounded-lg border border-[rgb(var(--color-border))] px-3 py-2 text-sm bg-[rgb(var(--color-card))]" />
             </label>
           </section>
 
-          <label className="flex min-h-[44px] items-center gap-3 rounded-lg border border-red-200 bg-red-50 px-3">
+          <label className="flex min-h-[44px] items-center gap-3 rounded-lg border border-red-200 bg-red-50 px-3 dark:border-red-500/40 dark:bg-red-500/15">
             <input type="checkbox" checked={s.paused} onChange={(e) => setS({ ...s, paused: e.target.checked })} className="h-4 w-4 accent-red-600" />
             <span className="text-sm font-semibold text-red-800">Acil durdur — otomatik cevapları hemen kes</span>
           </label>
 
           <div className="flex items-center justify-between gap-3">
-            <span className="text-[11px] text-slate-500">{s.updatedAt ? `Son değişiklik: ${new Date(s.updatedAt).toLocaleString('tr-TR')}` : 'Henüz değiştirilmedi'}</span>
+            <span className="text-[11px] text-[rgb(var(--color-muted))]">{s.updatedAt ? `Son değişiklik: ${new Date(s.updatedAt).toLocaleString('tr-TR')}` : 'Henüz değiştirilmedi'}</span>
             <button type="button" onClick={() => void save()} disabled={saving} className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-slate-900 px-5 text-sm font-semibold text-white disabled:opacity-60">
               {saving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Settings2 className="h-4 w-4" aria-hidden="true" />} Kaydet
             </button>

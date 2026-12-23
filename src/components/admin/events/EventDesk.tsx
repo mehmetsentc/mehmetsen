@@ -306,7 +306,7 @@ export function EventDesk() {
         <p className="text-sm text-[rgb(var(--color-muted))]">
           {data ? `${data.total} yaklaşan etkinlik · kaynaklar birleştirildi` : error ? 'Etkinlikler okunamadı' : 'Yükleniyor…'}
         </p>
-        <div className="ml-auto flex gap-2">
+        <div className="flex flex-wrap gap-2 whitespace-nowrap sm:ml-auto">
           <button type="button" onClick={() => { setVmode((v) => !v); setPicked([]) }} className={cn('inline-flex h-9 items-center gap-2 rounded-xl px-3 text-sm font-bold', vmode ? 'bg-fuchsia-600 text-white' : 'border border-fuchsia-400 text-fuchsia-700 dark:text-fuchsia-300')}>
             <Clapperboard className="h-4 w-4" /> {vmode ? 'Video seçimi açık' : 'Etkinlik videosu hazırla'}
           </button>
@@ -344,15 +344,15 @@ export function EventDesk() {
           </label>
         </div>
         <div className="flex flex-wrap items-center gap-2 border-t border-[rgb(var(--color-border))] pt-3">
-          <div className="inline-flex rounded-xl bg-[rgb(var(--color-surface))] p-0.5">
+          <div className="flex max-w-full overflow-x-auto whitespace-nowrap rounded-xl bg-[rgb(var(--color-surface))] p-0.5 scrollbar-hide">
             {RANGES.map(([id, label]) => (
-              <button key={id} type="button" onClick={() => setRange(id)} className={cn('h-8 rounded-lg px-3 text-[13px]', range === id ? 'bg-[rgb(var(--color-card))] font-bold shadow-sm' : 'text-[rgb(var(--color-muted))]')}>
+              <button key={id} type="button" onClick={() => setRange(id)} className={cn('h-8 shrink-0 rounded-lg px-3 text-[13px]', range === id ? 'bg-[rgb(var(--color-card))] font-bold shadow-sm' : 'text-[rgb(var(--color-muted))]')}>
                 {label}
               </button>
             ))}
           </div>
           {CATS.map((k) => (
-            <button key={k} type="button" onClick={() => setCat(k)} className={cn('h-8 rounded-full border px-3 text-[13px] font-semibold', cat === k ? 'border-slate-900 bg-slate-900 text-white' : 'border-[rgb(var(--color-border))]')}>
+            <button key={k} type="button" onClick={() => setCat(k)} className={cn('h-8 rounded-full border px-3 text-[13px] font-semibold', cat === k ? 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900' : 'border-[rgb(var(--color-border))]')}>
               {k}
             </button>
           ))}
@@ -373,7 +373,7 @@ export function EventDesk() {
         </div>
       ) : null}
       {error ? (
-        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl bg-red-50 px-4 py-2.5 text-sm text-red-700">
+        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl bg-red-50 px-4 py-2.5 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300">
           <AlertTriangle className="h-4 w-4 shrink-0" />
           <span>
             <b>{data ? 'Liste yenilenemedi.' : 'Etkinlikler okunamadı.'}</b> {error}
@@ -395,7 +395,7 @@ export function EventDesk() {
           {loading && !data ? (
             <p className="flex items-center gap-2 p-6 text-sm text-[rgb(var(--color-muted))]"><Loader2 className="h-4 w-4 animate-spin" /> Etkinlikler yükleniyor…</p>
           ) : null}
-          {!data && !loading && error ? <p className="p-6 text-sm text-red-700">Liste okunamadı. Yukarıdaki «Yeniden dene» ile tekrar deneyin.</p> : null}
+          {!data && !loading && error ? <p className="p-6 text-sm text-red-700 dark:text-red-300">Liste okunamadı. Yukarıdaki «Yeniden dene» ile tekrar deneyin.</p> : null}
           {data && !groups.length ? <p className="p-6 text-sm text-[rgb(var(--color-muted))]">Bu filtrelerde etkinlik yok.</p> : null}
           {groups.map((g) => (
             <div key={g.label}>

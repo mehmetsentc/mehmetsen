@@ -230,6 +230,8 @@ export default function MostReadPage() {
             <button
               type="button"
               onClick={() => void load()}
+              aria-label="Yenile"
+              title="Yenile"
               className="flex items-center gap-1 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-1.5 text-xs text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]"
             >
               <RefreshCw className={cn('h-3 w-3', loading && 'animate-spin')} />
@@ -264,9 +266,9 @@ export default function MostReadPage() {
                 <Flame className="h-3 w-3 text-[rgb(var(--admin-brand))]" />
                 Okunurluk panosu
               </p>
-              <h1 className="max-w-xl text-3xl font-black tracking-tight sm:text-4xl lg:text-[2.75rem] lg:leading-[1.05]">
+              <h2 className="max-w-xl text-3xl text-white font-black tracking-tight sm:text-4xl lg:text-[2.75rem] lg:leading-[1.05]">
                 En çok okunan haberler
-              </h1>
+              </h2>
               <p className="mt-3 max-w-lg text-sm leading-relaxed text-white/65">
                 Gerçek <code className="rounded bg-white/10 px-1.5 py-0.5 text-[11px]">viewsCount</code>{' '}
                 sayaçlarından kategori ve yerel alt kategori kırılımı. Tahmin değil — yayınlanan
@@ -278,22 +280,22 @@ export default function MostReadPage() {
               {[
                 {
                   label: 'Toplam görüntülenme',
-                  value: formatCount(data?.meta.totalViews ?? 0),
+                  value: data ? formatCount(data.meta.totalViews ?? 0) : '—',
                   icon: Eye,
                 },
                 {
                   label: 'Örneklem haber',
-                  value: formatCount(data?.meta.sampleSize ?? 0),
+                  value: data ? formatCount(data.meta.sampleSize ?? 0) : '—',
                   icon: Newspaper,
                 },
                 {
                   label: 'Yerel payı',
-                  value: `%${data?.meta.yerelSharePct ?? 0}`,
+                  value: data ? `%${data.meta.yerelSharePct ?? 0}` : '—',
                   icon: MapPin,
                 },
                 {
                   label: 'Ulusal görüntülenme',
-                  value: formatCount(data?.meta.nationalViews ?? 0),
+                  value: data ? formatCount(data.meta.nationalViews ?? 0) : '—',
                   icon: Globe2,
                 },
               ].map((kpi) => (
@@ -476,7 +478,7 @@ export default function MostReadPage() {
               </div>
             ) : !data?.topPosts.length ? (
               <p className="px-5 py-12 text-center text-sm text-[rgb(var(--color-muted))]">
-                Bu filtrede haber yok
+                {error ? 'Okunamadı' : 'Bu filtrede haber yok'}
               </p>
             ) : (
               <ul className="divide-y divide-[rgb(var(--color-border))]">

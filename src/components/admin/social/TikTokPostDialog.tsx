@@ -376,7 +376,7 @@ function InboxCaptionNote({ copied, onCopy, disabled }: { copied: boolean | null
         TikTok taslak yüklemesinde açıklamayı kabul etmiyor; açıklamayı TikTok uygulamasında yapıştırmanız gerekir. «TikTok’ta paylaş»a bastığınızda açıklama panoya da kopyalanır
         (Mac’ten iPhone’a Evrensel Pano ile geçer).
       </p>
-      <button type="button" onClick={onCopy} disabled={disabled} className="rounded-md border border-amber-300 bg-white px-2 py-1 font-semibold disabled:opacity-50">
+      <button type="button" onClick={onCopy} disabled={disabled} className="rounded-md border border-amber-300 bg-white px-2 py-1 font-semibold text-amber-900 disabled:opacity-50">
         {copied === true ? 'Kopyalandı ✓' : copied === false ? 'Kopyalanamadı — metni elle seçin' : 'Açıklamayı kopyala'}
       </button>
     </div>

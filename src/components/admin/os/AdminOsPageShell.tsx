@@ -101,7 +101,9 @@ export function AdminOsMetricGrid({
             <p className="text-[11px] font-medium uppercase tracking-wide text-[rgb(var(--color-muted))]">{item.label}</p>
             <p
               className={cn(
-                'mt-1 text-xl font-bold tabular-nums text-[rgb(var(--color-text))]',
+                'mt-1 font-bold tabular-nums text-[rgb(var(--color-text))] [overflow-wrap:anywhere]',
+                // Sayı değil de uzun bir metinse karttan taşmasın
+                item.value.length > 12 ? 'text-sm leading-7' : 'text-xl',
                 item.tone === 'ok' && 'text-emerald-600',
                 item.tone === 'warn' && 'text-amber-600',
                 item.tone === 'ai' && 'text-violet-600'

@@ -45,7 +45,7 @@ export function RejectReasonModal({
       <label className="mb-2 block text-sm">
         Gerekçe
         <select
-          className="mt-1 w-full rounded border px-2 py-1"
+          className="mt-1 w-full rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 py-1 text-[rgb(var(--color-text))]"
           value={reason}
           onChange={(e) => setReason(e.target.value as CrawlerRejectionReason)}
         >
@@ -58,7 +58,7 @@ export function RejectReasonModal({
       </label>
       <label className="block text-sm">
         Not (isteğe bağlı)
-        <textarea className="mt-1 w-full rounded border px-2 py-1" rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
+        <textarea className="mt-1 w-full rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 py-1 text-[rgb(var(--color-text))]" rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
       </label>
     </Modal>
   )

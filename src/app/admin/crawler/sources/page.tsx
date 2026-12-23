@@ -211,17 +211,17 @@ export default function CrawlerSourcesPage() {
           void load()
         }}
       >
-        <input className="rounded border px-2 py-1" placeholder="Ara" value={search} onChange={(e) => setSearch(e.target.value)} />
-        <select className="rounded border px-2 py-1" value={status} onChange={(e) => setStatus(e.target.value)}>
+        <input className="rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 py-1 text-[rgb(var(--color-text))]" placeholder="Ara" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <select className="rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 py-1 text-[rgb(var(--color-text))]" value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="">Durum</option>
           <option value="ACTIVE">Aktif</option>
           <option value="PAUSED">Duraklatıldı</option>
           <option value="DEGRADED">Zayıf</option>
           <option value="DISABLED">Kapalı</option>
         </select>
-        <input className="rounded border px-2 py-1" placeholder="Ülke" value={country} onChange={(e) => setCountry(e.target.value)} />
-        <input className="rounded border px-2 py-1" placeholder="Kapsam" value={scope} onChange={(e) => setScope(e.target.value)} />
-        <input className="rounded border px-2 py-1" placeholder="Tier" value={tier} onChange={(e) => setTier(e.target.value)} />
+        <input className="rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 py-1 text-[rgb(var(--color-text))]" placeholder="Ülke" value={country} onChange={(e) => setCountry(e.target.value)} />
+        <input className="rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 py-1 text-[rgb(var(--color-text))]" placeholder="Kapsam" value={scope} onChange={(e) => setScope(e.target.value)} />
+        <input className="rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 py-1 text-[rgb(var(--color-text))]" placeholder="Tier" value={tier} onChange={(e) => setTier(e.target.value)} />
         <button type="submit" className="rounded-lg bg-[rgb(var(--color-brand))] px-3 py-1 text-white">
           Filtrele
         </button>
@@ -343,7 +343,7 @@ export default function CrawlerSourcesPage() {
             {!sources.length ? (
               <tr>
                 <td className="px-3 py-6 text-[rgb(var(--color-muted))]" colSpan={10}>
-                  Kayıtlı kaynak yok. Phase 0 otomatik crawl başlatmaz.
+                  {error ? 'Kaynaklar okunamadı.' : 'Kayıtlı kaynak yok. Otomatik tarama buradan başlamaz.'}
                 </td>
               </tr>
             ) : null}
@@ -354,6 +354,7 @@ export default function CrawlerSourcesPage() {
         page={page}
         totalPages={totalPages}
         total={total}
+        unknown={Boolean(error)}
         pageSize={pageSize}
         onPage={setPage}
         onPageSize={(n) => {

@@ -5,7 +5,7 @@ Tek tanım kaynağı: `src/lib/admin/adminNav.ts`. Yan menü, sekme satırı, ü
 ## Kurallar
 
 - Yan menüde **yalnız 7 alan** vardır. Alt bölümler sayfanın üstündeki **tek sekme satırında** durur; seyrek ekranlar satır sonundaki **tek «Diğer» menüsündedir**. Üçüncü menü düzeyi, iç içe açılır liste ve menü içinde menü yoktur.
-- **Hiçbir adres kaldırılmadı.** Yer imleri, derin bağlantılar, yenile / geri / ileri ve yeni sekmede aç çalışır. 23 eski sosyal ekrandan yalnız karşılığı tam olan **6'sı** yeni adrese yönlenir; hepsi `?eski=1` ile eski hâliyle açılabilir. Kalan 17'si aynı adreste, aynı kabukta durur.
+- **Hiçbir adres kaldırılmadı.** Yer imleri, derin bağlantılar, yenile / geri / ileri ve yeni sekmede aç çalışır. 23 eski sosyal ekrandan yalnız karşılığı tam olan **13'ü** yeni adrese yönlenir; hepsi `?eski=1` ile eski hâliyle açılabilir. Kalan 17'si aynı adreste, aynı kabukta durur.
 - Üst çubuktaki ana işlem bağlama göre tektir: Operasyon ve Haber Masası → «Yeni haber», Medya Stüdyosu → «Yeni içerik», Sosyal Medya → «İçerik oluştur» (hesap sayfasındayken hesap bağlamı `?hesap=` ile taşınır). Diğer alanlarda ana işlem yoktur; hedef ekranın kendisindeyken düğme gizlenir.
 - Görev Merkezi (`/admin/gorev-merkezi`) tek genel görev sahibi, API Merkezi (`/admin/api-merkezi`) tek API yetkilisi, `/admin/sosyal/hesaplar` tek sosyal hesap envanteridir. İkinci bir kayıt ekranı açılmadı.
 - İl / ilçe / kategori editörü yalnız kendi bölümünü görür (`scopedTabs`): Haberlerim, Onay Bekleyenler, Taslaklar, (yetkisi varsa) Yeni Haber, Reklamlarım, Ekibim.
@@ -294,18 +294,18 @@ Tek kaynak: `src/lib/admin/socialLegacyMap.ts`; tablo bu dosyadan üretildi. `so
 |---|---|---|---|---|---|
 | 1 | `/admin/social` — Paylaşım Masası | `/admin/sosyal/olustur` | Kısmi | Hayır, ekran duruyor | Kategori kuralları, otomatik paylaşım anahtarları, zorla yeniden paylaşım, eski yol belirteci, Facebook uygulaması bağlantısı (OAuth dönüşü bu adrese gelir), tanılama |
 | 2 | `/admin/social/accounts` — Sosyal Hesaplar | `/admin/sosyal/hesaplar` | Kısmi | Hayır, ekran duruyor | Hesap bağlama / yeniden bağlama, bağlantı denetimi, duraklatma, kaldırma, yayın kapsamı, Facebook sayfa seçimi (OAuth dönüşü bu adrese gelir). Yeni ekran salt okur. |
-| 3 | `/admin/social/agent` — Vekil Editör | — | Karşılığı yok | Hayır, ekran duruyor | Yeni karşılığı yok |
-| 4 | `/admin/social/analytics` — Analiz | `/admin/sosyal/analiz` | Kısmi | Hayır, ekran duruyor | CSV ve PDF dışa aktarma, hesap raporları (dönem seçimi, elle ölçüm) |
+| 3 | `/admin/social/agent` — Vekil Editör | `/admin/sosyal/otomasyonlar?bolum=vekil-editor` | Tam karşılığı var | Evet (güvenli) | — |
+| 4 | `/admin/social/analytics` — Analiz | `/admin/sosyal/analiz` | Tam karşılığı var | Evet (güvenli) | — |
 | 5 | `/admin/social/automation` — Otomasyon Kuralları | `/admin/sosyal/otomasyonlar` | Tam karşılığı var | Evet (güvenli) | — |
 | 6 | `/admin/social/calendar` — Planlı Paylaşımlar | `/admin/sosyal/takvim` | Tam karşılığı var | Evet (güvenli) | — |
-| 7 | `/admin/social/comments` — Yorumlar | `/admin/sosyal/yorumlar` | Kısmi | Hayır, ekran duruyor | Çoklu seçimle toplu onay / ret, site yorumu durum sekmeleri, istek üzerine AI taslak |
+| 7 | `/admin/social/comments` — Yorumlar | `/admin/sosyal/yorumlar` | Tam karşılığı var | Evet (güvenli) | — |
 | 8 | `/admin/social/gorsel` — Post Kartı | `/admin/kart-studyosu` | Başka alanda | Hayır, ekran duruyor | Medya Stüdyosu ekranı; çok görselli haberde kare başına görsel seçimi yalnız burada |
-| 9 | `/admin/social/health` — Sistem Sağlığı ve Uyum | `/admin/sosyal/saglik` | Kısmi | Hayır, ekran duruyor | Veri silme / yetki kaldırma istekleri, işçi sayaçları |
+| 9 | `/admin/social/health` — Sistem Sağlığı ve Uyum | `/admin/sosyal/saglik` | Tam karşılığı var | Evet (güvenli) | — |
 | 10 | `/admin/social/history` — Yayın Geçmişi | `/admin/sosyal/paylasimlar` | Tam karşılığı var | Evet (güvenli) | — |
-| 11 | `/admin/social/inbox` — Mesajlar | `/admin/sosyal/gelen-kutusu` | Kısmi | Hayır, ekran duruyor | Otomatik cevap ayarları (genel duraklatma, kaydetme, abonelik), AI taslak |
-| 12 | `/admin/social/network` — İl Ağı | `/admin/sosyal/ag` | Kısmi | Hayır, ekran duruyor | Harita, il başına kurallar ve geçmiş |
+| 11 | `/admin/social/inbox` — Mesajlar | `/admin/sosyal/gelen-kutusu` | Tam karşılığı var | Evet (güvenli) | — |
+| 12 | `/admin/social/network` — İl Ağı | `/admin/sosyal/ag?bolum=harita` | Tam karşılığı var | Evet (güvenli) | — |
 | 13 | `/admin/social/overview` — Genel Bakış (eski) | `/admin/sosyal` | Kısmi | Hayır, ekran duruyor | Günlük / haftalık özet sayıları, açık kural sayısı, son kayıtlar. Bayrak kapalıyken açılış ekranı ve «Eski ekranlar» girişi budur. |
-| 14 | `/admin/social/places` — Konumlar | — | Karşılığı yok | Hayır, ekran duruyor | Yeni karşılığı yok |
+| 14 | `/admin/social/places` — Konumlar | `/admin/sosyal/ag?bolum=konumlar` | Tam karşılığı var | Evet (güvenli) | — |
 | 15 | `/admin/social/reels` — Reels | `/admin/media-studio/reels` | Başka alanda | Hayır, ekran duruyor | Medya Stüdyosu ekranı; adres ve parametreler zaten Medya Stüdyosuna çevriliyor (studioNav) |
 | 16 | `/admin/social/settings` — Ayarlar | `/admin/sosyal/ayarlar` | Tam karşılığı var | Evet (güvenli) | — |
 | 17 | `/admin/social/shares` — Hesaplara Paylaş | `/admin/sosyal/olustur` | Kısmi | Hayır, ekran duruyor | Belirsiz yayını onaylı yeniden gönderme, yayıncı kapsamlı haber listesi, telefondaki paylaşım merkezi (mobil menü bu adrese gider) |
@@ -316,7 +316,7 @@ Tek kaynak: `src/lib/admin/socialLegacyMap.ts`; tablo bu dosyadan üretildi. `so
 | 22 | `/admin/social/workspace` — Çalışma Alanları | `/admin/sosyal/ekip?bolum=calisma-alanlari` | Tam karşılığı var | Evet (güvenli) | — |
 | 23 | `/admin/social/workspace/accept` — Davet kabul | — | Karşılığı yok | Hayır, ekran duruyor | Davet belirteci adresin # bölümünde gelir; asla yönlendirilmez |
 
-Toplam 23 · tam 6 · kısmi 10 · yok 3 · başka alan 4 · yönlendirilen 6
+Toplam 23 · tam 13 · kısmi 5 · yok 1 · başka alan 4 · yönlendirilen 13
 
 ## Yetenek bilgisinin ortak kaynağı
 
@@ -329,5 +329,5 @@ Toplam 23 · tam 6 · kısmi 10 · yok 3 · başka alan 4 · yönlendirilen 6
 ## Açık kalan mimari işler
 
 - Beş ayrı proje koleksiyonu (kurgu, AI video, kes-böl, liste, reklam) tek «proje» kaydında birleştirilmedi: veri taşıması ister, bu görevde yasaktır.
-- Karşılığı kısmi olan 10 eski sosyal ekran: eksikleri yukarıdaki tabloda.
+- Karşılığı kısmi olan 5 eski sosyal ekran: eksikleri yukarıdaki tabloda.
 - Belirsiz yayını **yeniden gönderme** bilerek yalnız eski ekranda ve insan onayıyladır.

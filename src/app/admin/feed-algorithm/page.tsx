@@ -39,6 +39,8 @@ export default function FeedAlgorithmPage() {
   const [topicDraft, setTopicDraft] = useState('')
   const [opsError, setOpsError] = useState<string | null>(null)
   const [opsSaving, setOpsSaving] = useState(false)
+  /** Kayıtlı ayar okunmadan yazma kapalıdır; yoksa ekrandaki varsayılanlar canlı ayarın üzerine yazılır. */
+  const [opsRead, setOpsRead] = useState(false)
 
   const [config, setConfig] = useState<FeedAlgorithmWeights | null>(null)
   const [proposals, setProposals] = useState<RuleProposal[]>([])
@@ -58,6 +60,7 @@ export default function FeedAlgorithmPage() {
       return
     }
     setOpsError(null)
+    setOpsRead(true)
     setOps(result.data.ops)
     setPersisted(result.data.persisted)
     setEnvLive(Boolean(result.data.envLive))
@@ -84,7 +87,7 @@ export default function FeedAlgorithmPage() {
   }, [loadOps, load])
 
   const saveOps = async (next: FeedAlgorithmOps, toastMsg?: string) => {
-    if (!canManage) return
+    if (!canManage || !opsRead) return
     setOpsSaving(true)
     try {
       const res = await fetch('/api/admin/feed-algorithm/ops', {
@@ -192,10 +195,10 @@ export default function FeedAlgorithmPage() {
 
       <AdminOsMetricGrid
         items={[
-          { label: 'NFRank', value: ops.liveEnabled ? 'Açık' : 'Kapalı' },
-          { label: 'Kayıt', value: persisted ? 'Admin' : 'Ortam varsayılanı' },
-          { label: 'Öne çıkan konu', value: String(ops.boostTopics.length) },
-          { label: 'Env yedek', value: envLive ? 'açık' : 'kapalı' },
+          { label: 'NFRank', value: !opsRead ? '—' : ops.liveEnabled ? 'Açık' : 'Kapalı' },
+          { label: 'Kayıt', value: !opsRead ? '—' : persisted ? 'Admin' : 'Ortam varsayılanı' },
+          { label: 'Öne çıkan konu', value: opsRead ? String(ops.boostTopics.length) : '—' },
+          { label: 'Env yedek', value: !opsRead ? '—' : envLive ? 'açık' : 'kapalı' },
         ]}
       />
 
@@ -212,7 +215,7 @@ export default function FeedAlgorithmPage() {
             role="switch"
             aria-checked={ops.liveEnabled}
             aria-label="Algoritma işlemi"
-            disabled={!canManage || opsSaving}
+            disabled={!canManage || !opsRead || opsSaving}
             onClick={() => toggleLive(!ops.liveEnabled)}
             className={cn(
               'relative h-8 w-14 shrink-0 rounded-full transition-colors disabled:opacity-50',
@@ -237,7 +240,7 @@ export default function FeedAlgorithmPage() {
         <textarea
           className="mt-3 min-h-28 w-full rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] px-3 py-2 text-sm"
           value={ops.instructions}
-          disabled={!canManage}
+          disabled={!canManage || !opsRead}
           placeholder="Örn. Seçim gecesi breaking’i bozma. Magazin keşfini kıs. Yerel yangın/afet haberlerini öne çıkar."
           onChange={(e) => setOps({ ...ops, instructions: e.target.value })}
         />
@@ -250,13 +253,13 @@ export default function FeedAlgorithmPage() {
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
           {ops.boostTopics.length === 0 ? (
-            <p className="text-xs text-[rgb(var(--color-muted))]">Henüz konu yok.</p>
+            <p className="text-xs text-[rgb(var(--color-muted))]">{opsRead ? 'Henüz konu yok.' : 'Konular okunamadı.'}</p>
           ) : (
             ops.boostTopics.map((topic) => (
               <button
                 key={topic}
                 type="button"
-                disabled={!canManage}
+                disabled={!canManage || !opsRead}
                 onClick={() => setOps({ ...ops, boostTopics: ops.boostTopics.filter((t) => t !== topic) })}
                 className="rounded-full border border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] px-3 py-1 text-xs font-semibold disabled:opacity-60"
               >
@@ -269,7 +272,7 @@ export default function FeedAlgorithmPage() {
           <input
             className="min-w-[12rem] flex-1 rounded-lg border border-[rgb(var(--color-border))] px-3 py-2 text-sm"
             value={topicDraft}
-            disabled={!canManage}
+            disabled={!canManage || !opsRead}
             placeholder="ekonomi, deprem, Euro 2028…"
             onChange={(e) => setTopicDraft(e.target.value)}
             onKeyDown={(e) => {
@@ -281,7 +284,7 @@ export default function FeedAlgorithmPage() {
           />
           <button
             type="button"
-            disabled={!canManage}
+            disabled={!canManage || !opsRead}
             onClick={addTopic}
             className="rounded-lg border px-3 py-2 text-xs font-semibold disabled:opacity-50"
           >
@@ -291,7 +294,7 @@ export default function FeedAlgorithmPage() {
         <div className="mt-4">
           <button
             type="button"
-            disabled={!canManage || opsSaving}
+            disabled={!canManage || !opsRead || opsSaving}
             onClick={() => void saveOps(ops)}
             className="rounded-lg bg-[rgb(var(--color-brand))] px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
           >

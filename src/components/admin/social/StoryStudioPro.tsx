@@ -1166,7 +1166,7 @@ function StoryStudioClassic(props: StoryStudioProps) {
                   <Label>Paylaşım açıklaması</Label>
                   <textarea value={draft.caption} onChange={(e) => setD({ caption: e.target.value })} rows={3} maxLength={2000} className={field} placeholder="Boş bırakılırsa AI önerisi" />
                 </label>
-                <div className="rounded-xl bg-white p-2 text-zinc-900">
+                <div className="rounded-xl bg-[rgb(var(--color-card))] p-2 text-[rgb(var(--color-text))]">
                   <RightsForm value={draft.rights} onChange={(rights) => setD({ rights })} />
                 </div>
                 {usage && allowsAiImages(draft) ? (

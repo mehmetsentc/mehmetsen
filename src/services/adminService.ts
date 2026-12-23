@@ -1,3 +1,4 @@
+import { requireServerRead } from '@/lib/admin/serverRead'
 import {
   collection,
   doc,
@@ -186,9 +187,9 @@ export const adminService = {
     if (lastDoc) constraints.push(startAfter(lastDoc))
     constraints.push(limit(PAGE_SIZE))
 
-    const snap = await enqueueFirestoreRead(() =>
+    const snap = requireServerRead(await enqueueFirestoreRead(() =>
       getDocs(query(collection(db, Collections.REPORTS), ...constraints))
-    )
+    ))
 
     return {
       reports: snap.docs.map((d) => normalizeReport(d.id, d.data() as Record<string, unknown>)),

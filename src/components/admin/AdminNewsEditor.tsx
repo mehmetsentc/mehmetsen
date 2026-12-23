@@ -1117,8 +1117,12 @@ export function AdminNewsEditor({
     router.push(ROUTES.ADMIN.NEWS)
   }
 
+  // Geniş ekran (xl, sayfa görünümü): solda metin ve medya, sağda SEO / dağıtım ve yayın ayarları. Alanlar ve kayıt aynı.
+  const wide = variant !== 'drawer'
   const formFields = (
-  <div className="flex-1 overflow-y-auto space-y-4 p-4 pb-28 md:p-5 md:pb-5">
+  <div className="flex-1 overflow-y-auto p-4 pb-28 md:p-5 md:pb-5">
+  <div className={wide ? 'space-y-4 xl:grid xl:grid-cols-[minmax(0,1fr)_400px] xl:items-start xl:gap-6 xl:space-y-0' : 'space-y-4'}>
+  <div className="min-w-0 space-y-4">
     {post?.sourceUrl || post?.rssGuid ? (
       <div className="rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] p-4 text-sm">
         <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-[rgb(var(--color-muted))]">
@@ -1288,6 +1292,171 @@ export function AdminNewsEditor({
       </p>
     </div>
 
+    <div>
+      <label className="mb-1.5 block text-xs font-semibold text-[rgb(var(--color-muted))]">İçerik</label>
+      <textarea
+        value={content}
+        onChange={(e) => setContent(e.target.value)}
+        rows={10}
+        className={`${fieldInputCls} resize-y font-mono`}
+        placeholder="Haber metni..."
+      />
+      <div className="mt-2 flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => void runProfessionalAi(false)}
+          disabled={aiPreparing || mediaUploading}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-violet-700 disabled:opacity-50"
+        >
+          {aiPreparing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wand2 className="h-3.5 w-3.5" />}
+          {selectedAiEditor
+            ? `${selectedAiEditor.name} ile hazırla`
+            : isAutoEditor
+              ? 'Uzman AI ile hazırla'
+              : 'AI ile profesyonel hazırla'}
+        </button>
+        <button
+          type="button"
+          onClick={() => void runProfessionalAi(true)}
+          disabled={aiPreparing || mediaUploading}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+        >
+          {aiPreparing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Zap className="h-3.5 w-3.5" />}
+          AI hazırla ve yayınla
+        </button>
+      </div>
+      <p className="mt-1 text-[10px] text-[rgb(var(--color-muted))]">
+        {selectedAiEditor
+          ? `${selectedAiEditor.name} karakter/tarz promptları + manşet/SEO/H2 gövde. Talimatlar AI Editörler panelinden yönetilir.`
+          : 'Genel AI hazırlık. Editör seçerseniz o yazarın talimat ve tarzıyla yazar.'}
+      </p>
+    </div>
+
+    <div>
+      <label className="mb-1.5 block text-xs font-semibold text-[rgb(var(--color-muted))]">Görsel / Video</label>
+      <EditMediaSection
+        postId={mediaPostId}
+        userId={userId}
+        thumbnail={thumbnail}
+        thumbnailCaption={imageCaption}
+        videoUrl={videoUrl}
+        additionalImages={additionalImages}
+        articleTitle={title}
+        articleContent={content}
+        articleSummary={summary}
+        onThumbnailChange={setThumbnail}
+        onThumbnailCaptionChange={setImageCaption}
+        onVideoUrlChange={(url) => {
+          // başka video seçilince eski kırpma geçersiz
+          if (url !== videoUrl) setVideoTrim(null)
+          setVideoUrl(url)
+        }}
+        videoTrim={videoTrim ?? null}
+        onVideoTrimChange={setVideoTrim}
+        onAdditionalImagesChange={setAdditionalImages}
+        onUploadingChange={setMediaUploading}
+        pendingLinkRef={pendingLinkRef}
+      />
+    </div>
+
+    {relatedNews ? (
+      <RelatedNewsPicker
+        selfId={post?.id ?? ''}
+        value={relatedNews}
+        onChange={setRelatedNews}
+        context={{
+          title,
+          body: spot.trim() || summary.trim() || content.trim() || articleBlocksToPlainText(bodyBlocks).trim(),
+          categoryId,
+          citySlug,
+          publishedAt: storyPublishedMs(post),
+        }}
+        onRewrite={() => void runProfessionalAi(false)}
+        rewriting={aiPreparing}
+      />
+    ) : null}
+
+    <ArticleBlockEditor
+      value={bodyBlocks}
+      onChange={setBodyBlocks}
+      sourceContent={content}
+      articleTitle={title}
+      articleSummary={summary}
+      availableImages={[
+        ...(thumbnail ? [{ url: thumbnail, caption: imageCaption }] : []),
+        ...additionalImages,
+      ]}
+    />
+
+    {showAiPreview && bodyBlocks.length > 0 && (
+      <section className="rounded-2xl border border-violet-500/30 bg-[rgb(var(--color-card))] p-4">
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <div>
+            <p className="flex items-center gap-1.5 text-sm font-bold text-[rgb(var(--color-text))]">
+              <Eye className="h-4 w-4 text-violet-500" />
+              AI yayın önizlemesi
+            </p>
+            {aiQualityScore !== null && (
+              <p className="mt-1 text-xs text-[rgb(var(--color-muted))]">
+                Kalite puanı: %{aiQualityScore} ·{' '}
+                {aiGateDecision === 'publish' ? 'yayıma hazır' : 'editör incelemesi gerekli'}
+                {' · '}Canlı kaynak: {aiResearchSources.length}
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowAiPreview(false)}
+            className="rounded-lg p-1.5 text-[rgb(var(--color-muted))] hover:bg-black/5"
+            aria-label="Önizlemeyi kapat"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <article className="mx-auto max-h-[720px] max-w-3xl overflow-y-auto rounded-xl bg-[rgb(var(--color-surface))] p-5">
+          <h2 className="mb-3 text-2xl font-black leading-tight text-[rgb(var(--color-text))]">
+            {title}
+          </h2>
+          {thumbnail && (
+            <figure className="mb-4 overflow-hidden rounded-xl">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={thumbnail}
+                alt={imageAlt || imageCaption || title || 'Kapak görseli'}
+                className="aspect-[16/9] w-full object-cover"
+              />
+              {imageCaption && (
+                <figcaption className="mt-2 text-xs text-[rgb(var(--color-muted))]">
+                  {imageCaption}
+                </figcaption>
+              )}
+            </figure>
+          )}
+          {spot && (
+            <p className="mb-5 border-l-4 border-violet-500/60 bg-black/[0.03] px-4 py-3 text-base font-medium leading-relaxed text-[rgb(var(--color-text))]">
+              {spot}
+            </p>
+          )}
+          <ArticleBlocksRenderer
+            blocks={aiPreviewBlocks}
+            title={title}
+            longform={articleLayout === 'longform'}
+          />
+          {(socialHeadline || socialStorySummary || socialCaption || pushTitle) && (
+            <div className="mt-6 space-y-2 border-t border-[rgb(var(--color-border))] pt-4 text-xs">
+              <p className="font-bold text-[rgb(var(--color-text))]">Sosyal / bildirim</p>
+              {socialHeadline && <p><span className="text-[rgb(var(--color-muted))]">Manşet:</span> {socialHeadline}</p>}
+              {socialStorySummary && <p><span className="text-[rgb(var(--color-muted))]">Özet:</span> {socialStorySummary}</p>}
+              {socialCaption && <p><span className="text-[rgb(var(--color-muted))]">Açıklama:</span> {socialCaption}</p>}
+              {pushTitle && <p><span className="text-[rgb(var(--color-muted))]">Push:</span> {pushTitle} — {pushText}</p>}
+              <p><span className="text-[rgb(var(--color-muted))]">Okuma:</span> {readingTimeMinutes} dakika</p>
+            </div>
+          )}
+        </article>
+      </section>
+    )}
+  </div>
+  <div className="min-w-0 space-y-4">
     <div
       ref={distributionRef}
       id="haber-dagitim-formu"
@@ -1581,170 +1750,6 @@ export function AdminNewsEditor({
         />
       </div>
     </div>
-
-    <div>
-      <label className="mb-1.5 block text-xs font-semibold text-[rgb(var(--color-muted))]">İçerik</label>
-      <textarea
-        value={content}
-        onChange={(e) => setContent(e.target.value)}
-        rows={10}
-        className={`${fieldInputCls} resize-y font-mono`}
-        placeholder="Haber metni..."
-      />
-      <div className="mt-2 flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={() => void runProfessionalAi(false)}
-          disabled={aiPreparing || mediaUploading}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-violet-700 disabled:opacity-50"
-        >
-          {aiPreparing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wand2 className="h-3.5 w-3.5" />}
-          {selectedAiEditor
-            ? `${selectedAiEditor.name} ile hazırla`
-            : isAutoEditor
-              ? 'Uzman AI ile hazırla'
-              : 'AI ile profesyonel hazırla'}
-        </button>
-        <button
-          type="button"
-          onClick={() => void runProfessionalAi(true)}
-          disabled={aiPreparing || mediaUploading}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
-        >
-          {aiPreparing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Zap className="h-3.5 w-3.5" />}
-          AI hazırla ve yayınla
-        </button>
-      </div>
-      <p className="mt-1 text-[10px] text-[rgb(var(--color-muted))]">
-        {selectedAiEditor
-          ? `${selectedAiEditor.name} karakter/tarz promptları + manşet/SEO/H2 gövde. Talimatlar AI Editörler panelinden yönetilir.`
-          : 'Genel AI hazırlık. Editör seçerseniz o yazarın talimat ve tarzıyla yazar.'}
-      </p>
-    </div>
-
-    <div>
-      <label className="mb-1.5 block text-xs font-semibold text-[rgb(var(--color-muted))]">Görsel / Video</label>
-      <EditMediaSection
-        postId={mediaPostId}
-        userId={userId}
-        thumbnail={thumbnail}
-        thumbnailCaption={imageCaption}
-        videoUrl={videoUrl}
-        additionalImages={additionalImages}
-        articleTitle={title}
-        articleContent={content}
-        articleSummary={summary}
-        onThumbnailChange={setThumbnail}
-        onThumbnailCaptionChange={setImageCaption}
-        onVideoUrlChange={(url) => {
-          // başka video seçilince eski kırpma geçersiz
-          if (url !== videoUrl) setVideoTrim(null)
-          setVideoUrl(url)
-        }}
-        videoTrim={videoTrim ?? null}
-        onVideoTrimChange={setVideoTrim}
-        onAdditionalImagesChange={setAdditionalImages}
-        onUploadingChange={setMediaUploading}
-        pendingLinkRef={pendingLinkRef}
-      />
-    </div>
-
-    {relatedNews ? (
-      <RelatedNewsPicker
-        selfId={post?.id ?? ''}
-        value={relatedNews}
-        onChange={setRelatedNews}
-        context={{
-          title,
-          body: spot.trim() || summary.trim() || content.trim() || articleBlocksToPlainText(bodyBlocks).trim(),
-          categoryId,
-          citySlug,
-          publishedAt: storyPublishedMs(post),
-        }}
-        onRewrite={() => void runProfessionalAi(false)}
-        rewriting={aiPreparing}
-      />
-    ) : null}
-
-    <ArticleBlockEditor
-      value={bodyBlocks}
-      onChange={setBodyBlocks}
-      sourceContent={content}
-      articleTitle={title}
-      articleSummary={summary}
-      availableImages={[
-        ...(thumbnail ? [{ url: thumbnail, caption: imageCaption }] : []),
-        ...additionalImages,
-      ]}
-    />
-
-    {showAiPreview && bodyBlocks.length > 0 && (
-      <section className="rounded-2xl border border-violet-500/30 bg-[rgb(var(--color-card))] p-4">
-        <div className="mb-4 flex items-center justify-between gap-3">
-          <div>
-            <p className="flex items-center gap-1.5 text-sm font-bold text-[rgb(var(--color-text))]">
-              <Eye className="h-4 w-4 text-violet-500" />
-              AI yayın önizlemesi
-            </p>
-            {aiQualityScore !== null && (
-              <p className="mt-1 text-xs text-[rgb(var(--color-muted))]">
-                Kalite puanı: %{aiQualityScore} ·{' '}
-                {aiGateDecision === 'publish' ? 'yayıma hazır' : 'editör incelemesi gerekli'}
-                {' · '}Canlı kaynak: {aiResearchSources.length}
-              </p>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={() => setShowAiPreview(false)}
-            className="rounded-lg p-1.5 text-[rgb(var(--color-muted))] hover:bg-black/5"
-            aria-label="Önizlemeyi kapat"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-        <article className="mx-auto max-h-[720px] max-w-3xl overflow-y-auto rounded-xl bg-[rgb(var(--color-surface))] p-5">
-          <h1 className="mb-3 text-2xl font-black leading-tight text-[rgb(var(--color-text))]">
-            {title}
-          </h1>
-          {thumbnail && (
-            <figure className="mb-4 overflow-hidden rounded-xl">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={thumbnail}
-                alt={imageAlt || imageCaption || title || 'Kapak görseli'}
-                className="aspect-[16/9] w-full object-cover"
-              />
-              {imageCaption && (
-                <figcaption className="mt-2 text-xs text-[rgb(var(--color-muted))]">
-                  {imageCaption}
-                </figcaption>
-              )}
-            </figure>
-          )}
-          {spot && (
-            <p className="mb-5 border-l-4 border-violet-500/60 bg-black/[0.03] px-4 py-3 text-base font-medium leading-relaxed text-[rgb(var(--color-text))]">
-              {spot}
-            </p>
-          )}
-          <ArticleBlocksRenderer
-            blocks={aiPreviewBlocks}
-            title={title}
-            longform={articleLayout === 'longform'}
-          />
-          {(socialHeadline || socialStorySummary || socialCaption || pushTitle) && (
-            <div className="mt-6 space-y-2 border-t border-[rgb(var(--color-border))] pt-4 text-xs">
-              <p className="font-bold text-[rgb(var(--color-text))]">Sosyal / bildirim</p>
-              {socialHeadline && <p><span className="text-[rgb(var(--color-muted))]">Manşet:</span> {socialHeadline}</p>}
-              {socialStorySummary && <p><span className="text-[rgb(var(--color-muted))]">Özet:</span> {socialStorySummary}</p>}
-              {socialCaption && <p><span className="text-[rgb(var(--color-muted))]">Açıklama:</span> {socialCaption}</p>}
-              {pushTitle && <p><span className="text-[rgb(var(--color-muted))]">Push:</span> {pushTitle} — {pushText}</p>}
-              <p><span className="text-[rgb(var(--color-muted))]">Okuma:</span> {readingTimeMinutes} dakika</p>
-            </div>
-          )}
-        </article>
-      </section>
-    )}
 
     <div>
       <label className="mb-1.5 block text-xs font-semibold text-[rgb(var(--color-muted))]">
@@ -2169,7 +2174,8 @@ export function AdminNewsEditor({
         </button>
       </div>
     </div>
-
+  </div>
+  </div>
   </div>
   )
 
@@ -2221,7 +2227,7 @@ export function AdminNewsEditor({
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col overflow-hidden rounded-none border-0 bg-[rgb(var(--color-card))] shadow-none md:rounded-2xl md:border md:border-[rgb(var(--color-border))] md:shadow-sm">
+    <div className="mx-auto flex w-full max-w-2xl flex-col overflow-clip rounded-none border-0 xl:max-w-[1280px] bg-[rgb(var(--color-card))] shadow-none md:rounded-2xl md:border md:border-[rgb(var(--color-border))] md:shadow-sm">
       <div
         className="sticky top-0 z-10 flex items-center justify-between border-b border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]/95 px-3 py-3 backdrop-blur md:px-5 md:py-4"
         style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}
@@ -2236,7 +2242,7 @@ export function AdminNewsEditor({
             <ArrowLeft className="h-5 w-5" />
           </button>
           {mode === 'create' ? <Plus className="hidden h-4 w-4 text-blue-500 md:block" /> : <Pencil className="hidden h-4 w-4 text-blue-500 md:block" />}
-          <span className="truncate text-sm font-bold text-[rgb(var(--color-text))]">{headerTitle}</span>
+          <h1 className="truncate text-sm font-bold text-[rgb(var(--color-text))]">{headerTitle}</h1>
         </div>
       </div>
       {formFields}

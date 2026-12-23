@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { Building2, Play, RefreshCw } from 'lucide-react'
+import { Building2 } from 'lucide-react'
+import { MaintenanceZone } from '@/components/admin/os/MaintenanceZone'
 import {
   AdminOsMetricGrid,
   AdminOsPageShell,
@@ -40,6 +41,7 @@ export default function AdminPublishersPage() {
   const [items, setItems] = useState<PublisherRecord[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
   const [bootstrapping, setBootstrapping] = useState(false)
 
   const load = useCallback(async () => {
@@ -57,7 +59,9 @@ export default function AdminPublishersPage() {
       if (!res.ok) throw new Error(body.error || 'Yüklenemedi')
       setItems(body.items ?? [])
       setTotal(body.total ?? 0)
+      setFailed(false)
     } catch (err) {
+      setFailed(true)
       toast.error(err instanceof Error ? err.message : 'Liste yüklenemedi')
       setItems([])
       setTotal(0)
@@ -85,15 +89,15 @@ export default function AdminPublishersPage() {
         skipped?: number
         dryRun?: boolean
       }
-      if (!res.ok) throw new Error(body.error || 'Bootstrap başarısız')
+      if (!res.ok) throw new Error(body.error || 'İşlem başarısız')
       toast.success(
         dryRun
-          ? `Dry-run: ${body.created ?? 0} oluşturulur, ${body.matched ?? 0} eşleşir, ${body.skipped ?? 0} atlanır`
-          : `Bootstrap: ${body.created ?? 0} oluşturuldu, ${body.matched ?? 0} eşleşti`
+          ? `Deneme: ${body.created ?? 0} oluşturulur, ${body.matched ?? 0} eşleşir, ${body.skipped ?? 0} atlanır`
+          : `Tamam: ${body.created ?? 0} oluşturuldu, ${body.matched ?? 0} eşleşti`
       )
       if (!dryRun) void load()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Bootstrap başarısız')
+      toast.error(err instanceof Error ? err.message : 'İşlem başarısız')
     } finally {
       setBootstrapping(false)
     }
@@ -101,14 +105,14 @@ export default function AdminPublishersPage() {
 
   return (
     <AdminOsPageShell
-      title="Publisherlar"
-      subtitle="Yayın kuruluşları, kaynak bağlantıları ve sahiplik talepleri (Phase P1)"
+      title="Yayıncılar"
+      subtitle="Yayın kuruluşları, kaynak bağlantıları ve sahiplik talepleri"
     >
       <AdminOsMetricGrid
         items={[
-          { label: 'Toplam', value: String(total), tone: 'ok' },
+          { label: 'Toplam', value: loading ? '…' : failed ? '—' : String(total), tone: 'ok' },
           { label: 'Filtre', value: FILTERS.find((f) => f.id === filter)?.label ?? filter },
-          { label: 'Liste', value: loading ? '…' : String(items.length) },
+          { label: 'Liste', value: loading ? '…' : failed ? '—' : String(items.length) },
         ]}
       />
 
@@ -128,26 +132,6 @@ export default function AdminPublishersPage() {
             {f.label}
           </button>
         ))}
-        <div className="ml-auto flex gap-2">
-          <button
-            type="button"
-            disabled={bootstrapping}
-            onClick={() => void runBootstrap(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[rgb(var(--color-border))] px-3 py-1.5 text-sm font-semibold disabled:opacity-50"
-          >
-            <Play className="h-4 w-4" />
-            Dry-run (25)
-          </button>
-          <button
-            type="button"
-            disabled={bootstrapping}
-            onClick={() => void runBootstrap(false)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[rgb(var(--color-brand))] px-3 py-1.5 text-sm font-bold text-white disabled:opacity-50"
-          >
-            <RefreshCw className={cn('h-4 w-4', bootstrapping && 'animate-spin')} />
-            Bootstrap (25)
-          </button>
-        </div>
       </div>
 
       <div className="overflow-x-auto rounded-xl border border-[rgb(var(--color-border))]">
@@ -170,7 +154,7 @@ export default function AdminPublishersPage() {
             ) : items.length === 0 ? (
               <tr>
                 <td colSpan={4} className="px-4 py-8 text-center text-[rgb(var(--color-muted))]">
-                  Kayıt yok. Bootstrap dry-run ile news_sources eşlemesini test edin.
+                  {failed ? 'Yayıncılar okunamadı. Kayıtlar silinmedi; sayfayı yenileyin.' : 'Bu süzgeçte yayıncı yok.'}
                 </td>
               </tr>
             ) : (
@@ -197,6 +181,16 @@ export default function AdminPublishersPage() {
           </tbody>
         </table>
       </div>
+
+      <MaintenanceZone
+        title="Bakım: haber kaynaklarından yayıncı kaydı"
+        intro="Günlük işte gerekmez. Var olan yayıncıların sahipliği ve doğrulama durumu bu listeden değiştirilmez; onun için yayıncının kendi sayfasını açın."
+        busy={bootstrapping}
+        actions={[
+          { id: 'dene', label: 'Önce dene (25 kaynak)', description: 'Hiçbir şey yazmaz; kaç kayıt oluşacağını ve kaçının eşleşeceğini söyler.', question: 'Deneme çalışsın mı?', run: () => runBootstrap(true) },
+          { id: 'yaz', label: 'Kayıtları oluştur (25 kaynak)', description: 'Haber kaynaklarını yayıncılarla eşler, olmayanlar için sahipsiz yayıncı kaydı oluşturur.', question: '25 kaynağa kadar kayıt yazılsın mı?', run: () => runBootstrap(false) },
+        ]}
+      />
     </AdminOsPageShell>
   )
 }

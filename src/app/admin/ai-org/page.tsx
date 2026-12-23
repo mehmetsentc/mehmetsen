@@ -7,6 +7,7 @@ import {
   AdminOsMetricGrid,
   AdminOsPageShell,
 } from '@/components/admin/os/AdminOsPageShell'
+import { MaintenanceZone } from '@/components/admin/os/MaintenanceZone'
 import { auth } from '@/lib/firebase/auth'
 import { useCmsAuth } from '@/hooks/useCmsAuth'
 import { cn } from '@/lib/utils'
@@ -144,68 +145,7 @@ export default function AiOrgPage() {
   return (
     <AdminOsPageShell
       title="AI Organizasyonu"
-      subtitle="Hiyerarşik ajan ağı — tıkla, runtime context gör"
-      actions={
-        canManage ? (
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              disabled={Boolean(busy)}
-              onClick={() => {
-                if (
-                  !confirm(
-                    'Çekirdek org + 81 SMM + yerel editör sync + varsayılan talimatlar seed edilecek. Devam?'
-                  )
-                )
-                  return
-                void runAction('seed-all', 'Tam seed')
-              }}
-              className="rounded-lg bg-[rgb(var(--color-brand))] px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
-            >
-              {busy === 'seed-all' ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                'Tam Seed (Org + SMM + Talimat)'
-              )}
-            </button>
-            <button
-              type="button"
-              disabled={Boolean(busy)}
-              onClick={() => void runAction('seed-core', 'Çekirdek org')}
-              className="rounded-lg border border-[rgb(var(--color-border))] px-3 py-2 text-xs font-semibold text-[rgb(var(--color-text))] hover:bg-slate-50 disabled:opacity-50"
-            >
-              {busy === 'seed-core' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Çekirdek Org'}
-            </button>
-            <button
-              type="button"
-              disabled={Boolean(busy)}
-              onClick={() => void runAction('sync-local-editors', 'Yerel editör sync')}
-              className="rounded-lg border border-[rgb(var(--color-border))] px-3 py-2 text-xs font-semibold text-[rgb(var(--color-text))] hover:bg-slate-50 disabled:opacity-50"
-            >
-              Yerel Editörleri Bağla
-            </button>
-            <button
-              type="button"
-              disabled={Boolean(busy)}
-              onClick={() => {
-                if (!confirm('81 İl SMM ajanı oluşturulacak. Devam?')) return
-                void runAction('seed-smm-81', '81 SMM')
-              }}
-              className="rounded-lg border border-[rgb(var(--color-border))] px-3 py-2 text-xs font-semibold text-[rgb(var(--color-text))] hover:bg-slate-50 disabled:opacity-50"
-            >
-              81 İl SMM
-            </button>
-            <button
-              type="button"
-              disabled={Boolean(busy)}
-              onClick={() => void runAction('seed-instructions', 'Talimatlar')}
-              className="rounded-lg border border-[rgb(var(--color-border))] px-3 py-2 text-xs font-semibold text-[rgb(var(--color-text))] hover:bg-slate-50 disabled:opacity-50"
-            >
-              Talimat Seed
-            </button>
-          </div>
-        ) : null
-      }
+      subtitle="Yapay zekâ ajanlarının ekip ağacı. Bir ajana basınca görev ve yetki sınırları açılır."
     >
       <AdminOsMetricGrid
         items={[
@@ -217,15 +157,15 @@ export default function AiOrgPage() {
       />
 
       {loading ? (
-        <div className="flex justify-center py-16 text-slate-400">
+        <div className="flex justify-center py-16 text-[rgb(var(--color-muted))]">
           <Loader2 className="h-6 w-6 animate-spin" />
         </div>
       ) : error ? (
         <AdminOsErrorState description={error} onRetry={() => void load()} />
       ) : tree.length === 0 ? (
         <AdminOsEmptyState
-          title="Organizasyon henüz seed edilmedi"
-          description="Çekirdek org seed ile Genel Yayın Yönetmeni → masalar → Social Director ağacını oluştur."
+          title="Organizasyon henüz kurulmadı"
+          description="Genel Yayın Yönetmeni, masalar ve sosyal medya yöneticisi ağacı, sayfanın altındaki bakım bölümünden kurulur."
           icon={Network}
         />
       ) : (
@@ -247,14 +187,14 @@ export default function AiOrgPage() {
                     'flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors',
                     selectedId === node.id
                       ? 'bg-[rgb(var(--color-brand))]/10 ring-1 ring-[rgb(var(--color-brand))]/20'
-                      : 'hover:bg-slate-50'
+                      : 'hover:bg-[rgb(var(--color-surface))]'
                   )}
                   style={{ paddingLeft: 12 + node.depth * 18 }}
                 >
                   <span
                     className={cn(
                       'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[10px] font-bold',
-                      node.status === 'active' ? 'bg-violet-100 text-violet-700' : 'bg-slate-200 text-slate-500'
+                      node.status === 'active' ? 'bg-violet-100 text-violet-700' : 'bg-[rgb(var(--color-surface))] text-[rgb(var(--color-muted))]'
                     )}
                   >
                     AI
@@ -266,7 +206,7 @@ export default function AiOrgPage() {
                     </span>
                   </span>
                   {node.children.length > 0 ? (
-                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
+                    <span className="rounded-full bg-[rgb(var(--color-surface))] px-2 py-0.5 text-[10px] font-bold text-[rgb(var(--color-muted))]">
                       {node.children.length}
                     </span>
                   ) : null}
@@ -298,7 +238,7 @@ export default function AiOrgPage() {
                       setSelectedId(null)
                       setRuntime(null)
                     }}
-                    className="rounded-lg p-1 text-[rgb(var(--color-muted))] hover:bg-slate-100 hover:text-[rgb(var(--color-text))]"
+                    className="rounded-lg p-1 text-[rgb(var(--color-muted))] hover:bg-[rgb(var(--color-surface))] hover:text-[rgb(var(--color-text))]"
                     aria-label="Kapat"
                   >
                     <X className="h-4 w-4" />
@@ -355,6 +295,20 @@ export default function AiOrgPage() {
           </aside>
         </div>
       )}
+      {canManage ? (
+        <MaintenanceZone
+          title="Bakım: ajan organizasyonu"
+          intro="Varsayılan ajan kayıtlarını veritabanına yazar. Yapay zekâ çağrısı yapmaz; yalnız kurulumda ya da varsayılanlar değiştiğinde gerekir."
+          busy={Boolean(busy)}
+          actions={[
+            { id: 'seed-all', label: 'Tam kurulum', description: 'Çekirdek ekip, 81 il sosyal medya ajanı, yerel editör eşlemesi ve varsayılan talimatlar.', question: 'Var olan kayıtlar güncellenebilir. Devam edilsin mi?', run: () => runAction('seed-all', 'Tam kurulum') },
+            { id: 'seed-core', label: 'Çekirdek ekip', description: 'Genel yayın yönetmeni, masalar ve sosyal medya yöneticisi.', question: 'Çekirdek ekip yazılsın mı?', run: () => runAction('seed-core', 'Çekirdek ekip') },
+            { id: 'sync-local-editors', label: 'Yerel editörleri bağla', description: 'Yerel AI editörlerini organizasyon ağacına bağlar.', question: 'Yerel editörler bağlansın mı?', run: () => runAction('sync-local-editors', 'Yerel editörler') },
+            { id: 'seed-smm-81', label: '81 il sosyal medya ajanı', description: 'Her il için bir sosyal medya ajanı.', question: '81 ajan yazılsın mı?', run: () => runAction('seed-smm-81', '81 il ajanı') },
+            { id: 'seed-instructions', label: 'Varsayılan talimatlar', description: 'Depodaki talimat setleri.', question: 'Var olan setler güncellenebilir. Devam edilsin mi?', run: () => runAction('seed-instructions', 'Talimatlar') },
+          ]}
+        />
+      ) : null}
     </AdminOsPageShell>
   )
 }

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { format } from 'date-fns'
 import {
   AdminOsEmptyState,
+  AdminOsErrorState,
   AdminOsMetricGrid,
   AdminOsPageShell,
 } from '@/components/admin/os/AdminOsPageShell'
@@ -29,9 +30,11 @@ export default function SmmQueuePage() {
   const [items, setItems] = useState<QueueItem[]>([])
   const [counts, setCounts] = useState({ queued: 0, failed: 0, published: 0 })
   const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
+    setFailed(false)
     try {
       const res = await fetch('/api/admin/os-ops?resource=smm-queue', { headers: await authHeaders() })
       const body = (await res.json()) as {
@@ -44,6 +47,7 @@ export default function SmmQueuePage() {
       if (body.counts) setCounts(body.counts)
     } catch {
       setItems([])
+      setFailed(true)
     } finally {
       setLoading(false)
     }
@@ -61,14 +65,16 @@ export default function SmmQueuePage() {
       <SocialAdminNav />
       <AdminOsMetricGrid
         items={[
-          { label: 'Kuyruk', value: loading ? '…' : String(counts.queued), tone: 'warn' },
-          { label: 'Yayınlandı', value: String(counts.published), tone: 'ok' },
-          { label: 'Başarısız', value: String(counts.failed) },
-          { label: 'Toplam', value: String(items.length) },
+          { label: 'Kuyruk', value: loading ? '…' : failed ? '—' : String(counts.queued), tone: 'warn' },
+          { label: 'Yayınlandı', value: failed ? '—' : String(counts.published), tone: 'ok' },
+          { label: 'Başarısız', value: failed ? '—' : String(counts.failed) },
+          { label: 'Toplam', value: failed ? '—' : String(items.length) },
         ]}
       />
 
-      {items.length === 0 && !loading ? (
+      {failed ? (
+        <AdminOsErrorState title="Yayın kuyruğu okunamadı" description="Kayıtlar silinmedi; bağlantı ya da yetki sorunu olabilir." onRetry={() => void load()} />
+      ) : items.length === 0 && !loading ? (
         <AdminOsEmptyState
           title="Kuyruk boş"
           description="Hesap bazlı otomasyon işleri burada listelenir. Manuel paylaşım /admin/social üzerinden yapılır."

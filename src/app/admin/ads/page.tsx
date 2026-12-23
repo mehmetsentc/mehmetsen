@@ -1,5 +1,6 @@
 'use client'
 
+import { AdminOsErrorState } from '@/components/admin/os/AdminOsPageShell'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CMSHeader } from '@/components/admin/CMSHeader'
 import { useCmsAuth } from '@/hooks/useCmsAuth'
@@ -59,6 +60,7 @@ export default function AdminAdsPage() {
     [scopedAds, staffScope?.provinceSlug, staffScope?.districtSlug]
   )
   const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
   const [saving, setSaving] = useState(false)
   const [showForm, setShowForm] = useState(false)
   const [editing, setEditing] = useState<AdBanner | null>(null)
@@ -90,6 +92,7 @@ export default function AdminAdsPage() {
   const load = useCallback(async () => {
     if (!user) return
     setLoading(true)
+    setFailed(false)
     try {
       const headers = await authHeaders()
       const res = await fetch('/api/admin/ads', { headers })
@@ -97,7 +100,7 @@ export default function AdminAdsPage() {
       const json = await res.json()
       setBanners(json.banners ?? [])
     } catch {
-      toast.error('Reklamlar yüklenemedi')
+      setFailed(true)
     } finally {
       setLoading(false)
     }
@@ -276,7 +279,7 @@ export default function AdminAdsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[rgb(var(--color-surface))]">
+    <div>
       <CMSHeader
         title="Reklam Yönetimi"
         subtitle="Sayfa ve slot bazlı banner, görsel veya video reklamları"
@@ -315,6 +318,8 @@ export default function AdminAdsPage() {
           <div className="flex justify-center py-16">
             <Loader2 className="h-8 w-8 animate-spin text-[rgb(var(--color-muted))]" />
           </div>
+        ) : failed ? (
+          <AdminOsErrorState title="Reklamlar okunamadı" description="Reklamlar silinmedi; bağlantı ya da yetki sorunu olabilir." onRetry={() => void load()} />
         ) : filtered.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-[rgb(var(--color-border))] py-16 text-center">
             <Megaphone className="mx-auto mb-3 h-10 w-10 text-[rgb(var(--color-muted))]" />

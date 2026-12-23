@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import {
+  AdminOsErrorState,
   AdminOsMetricGrid,
   AdminOsPageShell,
 } from '@/components/admin/os/AdminOsPageShell'
@@ -17,13 +18,17 @@ async function authHeaders(): Promise<Record<string, string>> {
 
 export default function AiModelsPage() {
   const [models, setModels] = useState<ModelRow[]>([])
+  const [failed, setFailed] = useState(false)
 
   const load = useCallback(async () => {
     try {
       const res = await fetch('/api/admin/os-ops?resource=models', { headers: await authHeaders() })
       const body = (await res.json()) as { models?: ModelRow[] }
-      if (res.ok) setModels(body.models ?? [])
+      if (!res.ok) throw new Error('models')
+      setModels(body.models ?? [])
+      setFailed(false)
     } catch {
+      setFailed(true)
       setModels([])
     }
   }, [])
@@ -42,11 +47,12 @@ export default function AiModelsPage() {
       <AdminOsMetricGrid
         items={[
           { label: 'Provider', value: String(models.length || '—') },
-          { label: 'Yapılandırılmış', value: String(configured), tone: 'ok' },
-          { label: 'Eksik', value: String(Math.max(0, models.length - configured)), tone: 'warn' },
+          { label: 'Yapılandırılmış', value: failed || !models.length ? '—' : String(configured), tone: 'ok' },
+          { label: 'Eksik', value: failed || !models.length ? '—' : String(Math.max(0, models.length - configured)), tone: 'warn' },
           { label: 'Primary', value: 'DeepSeek' },
         ]}
       />
+      {failed ? <AdminOsErrorState title="AI modelleri okunamadı" description="Kayıtlar silinmedi; bağlantı ya da yetki sorunu olabilir." onRetry={() => void load()} /> : null}
       <div className="overflow-hidden rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]">
         <table className="w-full text-left text-sm">
           <thead>
