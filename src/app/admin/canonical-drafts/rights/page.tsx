@@ -541,7 +541,7 @@ function PilotCard({
         <label className="flex flex-1 flex-col gap-1 text-sm">
           <span className="text-[rgb(var(--color-muted))]">Hak durumu</span>
           <select
-            className="rounded border border-[rgb(var(--color-border))] px-3 py-2"
+            className="rounded border border-[rgb(var(--color-border))] px-3 py-2 bg-[rgb(var(--color-card))] text-[rgb(var(--color-text))]"
             value={status}
             onChange={(e) => {
               const next = e.target.value
@@ -563,7 +563,7 @@ function PilotCard({
         <label className="flex flex-1 flex-col gap-1 text-sm">
           <span className="text-[rgb(var(--color-muted))]">Hak dayanağı (teknik)</span>
           <select
-            className="rounded border border-[rgb(var(--color-border))] px-3 py-2"
+            className="rounded border border-[rgb(var(--color-border))] px-3 py-2 bg-[rgb(var(--color-card))] text-[rgb(var(--color-text))]"
             value={status === 'PENDING' ? 'UNKNOWN' : basis}
             disabled={status === 'PENDING'}
             onChange={(e) => setBasis(e.target.value)}
@@ -927,7 +927,7 @@ export default function CanonicalDraftRightsPage() {
           <label className="flex items-center gap-2">
             <span className="text-[rgb(var(--color-muted))]">Kohort</span>
             <select
-              className="rounded border border-[rgb(var(--color-border))] px-2 py-1"
+              className="rounded border border-[rgb(var(--color-border))] px-2 py-1 bg-[rgb(var(--color-card))] text-[rgb(var(--color-text))]"
               value={filter}
               onChange={(e) => setFiltre(e.target.value as QueueFiltre)}
             >
@@ -953,7 +953,7 @@ export default function CanonicalDraftRightsPage() {
           <label className="flex flex-col gap-1 text-sm md:col-span-2">
             <span className="text-[rgb(var(--color-muted))]">Ara</span>
             <input
-              className="rounded border border-[rgb(var(--color-border))] px-3 py-2"
+              className="rounded border border-[rgb(var(--color-border))] px-3 py-2 bg-[rgb(var(--color-card))] text-[rgb(var(--color-text))]"
               placeholder={RIGHTS_PAGE.searchPlaceholder}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -962,7 +962,7 @@ export default function CanonicalDraftRightsPage() {
           <label className="flex flex-col gap-1 text-sm">
             <span className="text-[rgb(var(--color-muted))]">{RIGHTS_PAGE.filterStatus}</span>
             <select
-              className="rounded border border-[rgb(var(--color-border))] px-2 py-1.5"
+              className="rounded border border-[rgb(var(--color-border))] px-2 py-1.5 bg-[rgb(var(--color-card))] text-[rgb(var(--color-text))]"
               value={statusFiltre}
               onChange={(e) => setStatusFiltre(e.target.value as StatusFiltre)}
             >
@@ -976,7 +976,7 @@ export default function CanonicalDraftRightsPage() {
           <label className="flex flex-col gap-1 text-sm">
             <span className="text-[rgb(var(--color-muted))]">{RIGHTS_PAGE.filterRisk}</span>
             <select
-              className="rounded border border-[rgb(var(--color-border))] px-2 py-1.5"
+              className="rounded border border-[rgb(var(--color-border))] px-2 py-1.5 bg-[rgb(var(--color-card))] text-[rgb(var(--color-text))]"
               value={riskFiltre}
               onChange={(e) => setRiskFiltre(e.target.value as RiskFiltre)}
             >
@@ -990,7 +990,7 @@ export default function CanonicalDraftRightsPage() {
           <label className="flex flex-col gap-1 text-sm">
             <span className="text-[rgb(var(--color-muted))]">{RIGHTS_PAGE.filterSource}</span>
             <select
-              className="rounded border border-[rgb(var(--color-border))] px-2 py-1.5"
+              className="rounded border border-[rgb(var(--color-border))] px-2 py-1.5 bg-[rgb(var(--color-card))] text-[rgb(var(--color-text))]"
               value={sourceFiltre}
               onChange={(e) => setSourceFiltre(e.target.value)}
             >

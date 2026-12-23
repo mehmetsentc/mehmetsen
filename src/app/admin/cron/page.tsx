@@ -8,6 +8,7 @@ import {
   Search, List, ChevronLeft, ChevronRight, Trash2, Zap, Pencil, Copy,
 } from 'lucide-react'
 import { QueueItemEditor } from '@/components/admin/QueueItemEditor'
+import { MaintenanceZone } from '@/components/admin/os/MaintenanceZone'
 import { CrawlerCronPanel } from '@/components/admin/crawler/CrawlerCronPanel'
 import { cn } from '@/lib/utils'
 import { parseApiResponse } from '@/lib/parseApiResponse'
@@ -262,10 +263,6 @@ export default function CronMonitorPage() {
 
   const flushAllPending = async () => {
     if (flushing) return
-    const ok = window.confirm(
-      'En yeni haberler şimdi kaynaklardan çekilecek, AI ile yazılıp yayına alınacak.\n\nEski kuyruk (bekleyen yüzlerce haber) boşaltılmaz — yalnızca taze haberler yayınlanır.\n\nDevam?'
-    )
-    if (!ok) return
     setFlushing(true)
     try {
       const token = (await auth.currentUser?.getIdToken()) ?? ''
@@ -579,24 +576,6 @@ export default function CronMonitorPage() {
             className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-[rgb(var(--color-border))] px-3 py-2 text-xs font-semibold sm:w-auto"
           >
             Takılıları temizle
-          </button>
-          <button
-            type="button"
-            disabled={fastProcessing || triggering != null}
-            onClick={() => void fastProcessQueue()}
-            className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-60 sm:w-auto"
-          >
-            {fastProcessing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Activity className="h-3.5 w-3.5" />}
-            Kuyruğu hızlı işle
-          </button>
-          <button
-            type="button"
-            disabled={flushing || triggering != null}
-            onClick={() => void flushAllPending()}
-            className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-60 sm:w-auto"
-          >
-            {flushing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
-            Tek tuş: En yeni haberleri yayınla
           </button>
           {queuePending != null && (
             <span className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-full bg-amber-100 px-3 py-2 text-xs font-bold text-amber-800 dark:bg-amber-900/40 dark:text-amber-200 sm:w-auto">
@@ -1157,6 +1136,28 @@ export default function CronMonitorPage() {
           </div>
         </div>
         )}
+
+        <MaintenanceZone
+          title="Bakım: kuyruğu elle çalıştırma"
+          intro="Zamanlanmış görevler bu işi kendisi yapar. Aşağıdakiler haber yayımlayabilir; yapay zekâ kullanıp ücret oluşturabilir."
+          busy={fastProcessing || flushing || triggering != null}
+          actions={[
+            {
+              id: 'hizli',
+              label: fastProcessing ? 'Kuyruk işleniyor…' : 'Kuyruğu hızlı işle',
+              description: 'Bekleyen haberlerden en çok 400 tanesini (5 tur × 80) hemen işler; kurallara uyanlar yayımlanır, ötekiler taslak olur.',
+              question: 'En çok 400 haber şimdi işlensin mi?',
+              run: fastProcessQueue,
+            },
+            {
+              id: 'taze',
+              label: flushing ? 'Yeni haberler işleniyor…' : 'En yeni haberleri yayımla',
+              description: 'Kaynaklardan yeni haber çeker, yapay zekâ ile yazar ve yayına alır. Bekleyen eski kuyruk boşaltılmaz.',
+              question: 'Yeni haberler çekilip yayımlansın mı?',
+              run: flushAllPending,
+            },
+          ]}
+        />
       </div>
     </div>
   )
