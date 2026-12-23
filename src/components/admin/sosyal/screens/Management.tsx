@@ -163,11 +163,11 @@ function AlertRow({ account, icon, text, href }: { account?: StudioAccount; icon
     <li>
       <Link href={href} className="flex items-center gap-3 px-4 py-2.5 hover:bg-[rgb(var(--color-surface))]">
         {account ? <AccountAvatar account={account} size={28} /> : <span className="flex h-7 w-7 items-center justify-center">{icon}</span>}
-        <span className="min-w-0 flex-1 text-[13px]">
-          {account ? <b className="mr-1">{handle(account)}</b> : null}
+        <span className="min-w-0 flex-1 text-[13px] [overflow-wrap:anywhere]">
+          {account ? <><b>{handle(account)}</b>{' '}</> : null}
           {text}
         </span>
-        {account ? <StatePill a={account} /> : null}
+        {account ? <span className="shrink-0"><StatePill a={account} /></span> : null}
       </Link>
     </li>
   )

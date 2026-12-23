@@ -846,7 +846,7 @@ function StoryStudioClassic(props: StoryStudioProps) {
             ))}
           </optgroup>
         </select>
-        <div className="flex items-center gap-1" role="group" aria-label="Seslendirme">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1" role="group" aria-label="Seslendirme">
           <select
             value={draft.voice.name ?? ''}
             onChange={(e) => setD({ voice: { ...draft.voice, name: e.target.value || null } })}

@@ -123,7 +123,7 @@ function Messages() {
   }
 
   return (
-    <div className="grid gap-3 lg:grid-cols-[minmax(0,22rem)_1fr]">
+    <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
       <div className="space-y-2 rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-3">
         <div className="flex items-center gap-1.5">
           {(['open', 'done', 'all'] as const).map((s) => (
@@ -145,7 +145,7 @@ function Messages() {
             <li key={c.conversationId}>
               <button type="button" onClick={() => void open(c.conversationId)} className={cn('w-full rounded-lg border p-2 text-left text-sm', sel === c.conversationId ? 'border-blue-500' : 'border-[rgb(var(--color-border))]')}>
                 <span className="flex items-center gap-1.5 text-xs text-[rgb(var(--color-muted))]">
-                  <b className="text-[rgb(var(--color-text))]">{c.participantUsername ? `@${c.participantUsername}` : c.participantName ?? 'Kullanıcı'}</b> · {PLATFORM_TR[c.platform]} {c.accountName ?? ''}
+                  <span className="min-w-0 truncate"><b className="text-[rgb(var(--color-text))]">{c.participantUsername ? `@${c.participantUsername}` : c.participantName ?? 'Kullanıcı'}</b> · {PLATFORM_TR[c.platform]} {c.accountName ?? ''}</span>
                   {c.unread ? <span className="ml-auto rounded-full bg-blue-600 px-1.5 text-[10px] font-bold text-white">{c.unread}</span> : null}
                 </span>
                 <span className="block truncate">{c.preview}</span>
@@ -254,7 +254,7 @@ function SettingsPanel() {
           hukuki, siyasi, hassas konular ve hassas haberlerin yorumları her zaman editöre kalır. Aynı kişiye günde en fazla bir otomatik cevap, 6 saatten eski öğelere hiç verilmez.
         </p>
         <p className="text-xs text-[rgb(var(--color-muted))]">
-          Özel mesajlar için Meta uygulamasında webhook: <code>https://www.nahaber.com/api/social/webhooks/meta</code> · doğrulama belirteci {data.webhookConfigured ? 'tanımlı' : <b className="text-amber-700">tanımlı değil (SOCIAL_META_WEBHOOK_VERIFY_TOKEN)</b>} · alan: <code>messages</code>
+          Özel mesajlar için Meta uygulamasında webhook: <code className="break-all">https://www.nahaber.com/api/social/webhooks/meta</code> · doğrulama belirteci {data.webhookConfigured ? 'tanımlı' : <b className="text-amber-700">tanımlı değil (SOCIAL_META_WEBHOOK_VERIFY_TOKEN)</b>} · alan: <code>messages</code>
         </p>
       </div>
 

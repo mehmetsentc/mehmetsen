@@ -394,7 +394,7 @@ export function AutomationRulesPanel({ mode = 'admin', ownerFilter }: { mode?: '
           return (
             <div key={rule.id} className="rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-4 shadow-sm">
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 basis-64 [overflow-wrap:anywhere]">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-bold text-[rgb(var(--color-text))]">{rule.name}</span>
                     <span className={cn('rounded-full px-2 py-0.5 text-xs font-bold', rule.enabled ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-100 text-gray-700')}>

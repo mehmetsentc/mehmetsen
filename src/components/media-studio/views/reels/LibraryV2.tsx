@@ -77,7 +77,7 @@ export function LibraryV2({ c }: { c: LibraryCtl }) {
   return (
     <div className="space-y-4">
       {c.queue}
-      <div role="search" className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-[minmax(200px,1fr)_180px_180px_200px_200px_auto]">
+      <div role="search" className="grid grid-cols-2 gap-2 md:grid-cols-3 min-[1400px]:grid-cols-[minmax(200px,1fr)_180px_180px_200px_200px_auto]">
         <SearchInput value={f.q} onChange={(q) => c.set({ q })} placeholder="Başlıkta ara" className="max-md:col-span-2" />
         <select aria-label="Kategori" value={f.cat} onChange={(e) => c.set({ cat: e.target.value })} className="st-input"><option value="">Bütün kategoriler</option>{c.cats.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>
         <select aria-label="Konum" value={f.city} onChange={(e) => c.set({ city: e.target.value })} className="st-input"><option value="">Bütün konumlar</option><option value="__none">İl bilgisi olmayanlar</option>{c.cities.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>
