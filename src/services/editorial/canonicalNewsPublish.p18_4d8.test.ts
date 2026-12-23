@@ -178,6 +178,16 @@ describe('P18.4D.8 publish API / UI source guards', () => {
     expect(src).toContain('/publish')
     expect(src).toContain('Yayınla')
     expect(src).toContain('publishEligible')
-    expect(src).toContain('window.confirm')
+    // Sözleşme: insan onayı alınmadan yayın isteği gitmez. Onay 24 Ara 2026'dan beri ortak pencerede (askConfirm);
+    // yalnız metin aramak yerine sıra da denetlenir: uygunluk → beklenen onay → «hayır»da çıkış → istek.
+    const publish = src.slice(src.indexOf('async function publish()'))
+    const order = [
+      'if (!review?.publishEligible) return',
+      'const ok = await askConfirm(',
+      'if (!ok) return',
+      '/publish',
+    ].map((x) => publish.indexOf(x))
+    expect(order.every((i) => i > 0)).toBe(true)
+    expect([...order].sort((a, b) => a - b)).toEqual(order)
   })
 })
