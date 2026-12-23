@@ -1,5 +1,7 @@
 # NaHaber Yönetim Paneli — Görsel Kabul Belgesi
 
+> **Güncel aday `d200ebb`.** Son test, derleme ve tarama sayıları: [`ADMIN_FINAL_REPORT.md`](ADMIN_FINAL_REPORT.md).
+
 **Hüküm — üç ayrı değerlendirme (23 Aralık 2026):**
 
 | Değerlendirme | Sonuç |
