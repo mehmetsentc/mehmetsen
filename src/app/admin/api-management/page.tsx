@@ -1,6 +1,7 @@
 'use client'
 
 import { requireServerRead } from '@/lib/admin/serverRead'
+import { askConfirm } from '@/components/admin/ui/confirm'
 import { AdminOsErrorState } from '@/components/admin/os/AdminOsPageShell'
 import { useEffect, useState, useCallback } from 'react'
 import { CMSHeader } from '@/components/admin/CMSHeader'
@@ -118,7 +119,7 @@ export default function ApiManagementPage() {
   }
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Bu API anahtarını silmek istediğinize emin misiniz?')) return
+    if (!(await askConfirm('Bu API anahtarını silmek istediğinize emin misiniz?', { ok: 'Sil', danger: true }))) return
     setDeleting(id)
     try {
       await deleteDoc(doc(db, 'apiKeys', id))

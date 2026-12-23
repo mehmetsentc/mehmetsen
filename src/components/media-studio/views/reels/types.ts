@@ -125,6 +125,8 @@ export interface ReelsCtl {
   dOutro: string
   setDOutro: Set<string>
   dMusic: string
+  dCover: string
+  setDCover: (v: string) => void
   setDMusic: Set<string>
   dPersonaMode: 'single' | 'perStyle'
   setDPersonaMode: Set<'single' | 'perStyle'>

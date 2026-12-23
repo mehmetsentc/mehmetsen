@@ -11,6 +11,7 @@ import { SPORT_DIGEST_TITLES } from './digestTitles'
 import { promises as fs } from 'node:fs'
 import { getAdminFirestore, getAdminStorage } from '@/lib/firebase/admin'
 import { Collections } from '@/lib/firebase/collections'
+import { digestCoverVariant, digestLibraryMusic, saveDigestCover } from './digestExtras'
 import { parsePersonas, personaFor } from './personas'
 import { isReelMusic, isReelOutro, type ReelMusic, type ReelOutro } from './reelOptions'
 import { loadPresenterPhoto, planReel, reelSourceFromDoc, reelsEnabled, resolveReelMedia } from './reelService'
@@ -30,7 +31,10 @@ export type DigestOptions = {
   intro?: string | null
   transition?: string | null
   outro?: string | null
+  /** Hazır müziğin adı ya da Müzik deposundaki parçanın kimliği (mu…) */
   music?: string | null
+  /** Kapak görünümü (manset, panel, bulten, foto) ya da «yok» */
+  cover?: string | null
   personaMode?: 'single' | 'perStyle'
   personaId?: string | null
   /** İmza: NaHaber (varsayılan) · imzasız · özel ad / @kullanıcı */
@@ -48,6 +52,8 @@ export type DigestRecord = {
   createdAt: number
   by: string
   lines: string[]
+  /** Instagram kapağı; eski kayıtlarda ve kapaksız üretimde yoktur */
+  coverUrl?: string
   /** 'skor' = Skor bölümünden üretilen toplu skor videosu (haber yok) */
   kind?: 'skor'
 }
@@ -92,6 +98,9 @@ export async function buildDigest(o: DigestOptions): Promise<DigestRecord> {
   const single = o.personaMode !== 'perStyle'
   const anchor = personaFor(personas, 'haber', o.personaId)
 
+  // seslendirmeden önce denetlenir: silinmiş müzik için ses kotası harcanmaz
+  const lib = await digestLibraryMusic(o.music, 'gundem', ids[0]!)
+
   const items: DigestItem[] = []
   const lines: string[] = []
   const tmps: string[] = []
@@ -130,12 +139,15 @@ export async function buildDigest(o: DigestOptions): Promise<DigestRecord> {
       transition: DIGEST_TRANSITIONS.includes(o.transition as DigestTransition) ? (o.transition as DigestTransition) : 'fade',
       outro: isReelOutro(o.outro) ? (o.outro as ReelOutro) : 'mini',
       music: isReelMusic(o.music) ? (o.music as ReelMusic) : 'modern',
+      ...(lib ? { musicFile: lib.file, musicVolume: lib.volume } : {}),
       presenter: single && anchor.showCard ? { name: anchor.name, title: anchor.title, photo: await loadPresenterPhoto(anchor.photoUrl) } : null,
     })
     const id = createHash('sha1').update(`${ids.join(',')}|${Date.now()}`).digest('hex').slice(0, 20)
     const file = getAdminStorage().bucket(BUCKET).file(`videos/reels/digest_${id}.mp4`)
     await file.save(r.mp4, { resumable: false, metadata: { contentType: 'video/mp4', cacheControl: 'public, max-age=86400' } })
     await file.makePublic()
+    const lead = items.find((x) => x.media.kind === 'image')?.media
+    const coverUrl = await saveDigestCover(id, { headline: title, category: dateLabel, image: lead?.kind === 'image' ? lead.data : null, variant: digestCoverVariant(o.cover), signature: sig })
     const rec: DigestRecord = {
       id,
       newsIds: ids,
@@ -146,6 +158,7 @@ export async function buildDigest(o: DigestOptions): Promise<DigestRecord> {
       createdAt: Date.now(),
       by: o.actorUid,
       lines,
+      ...(coverUrl ? { coverUrl } : {}),
     }
     await db.collection(DIGEST_COLLECTION).doc(id).set(rec)
     return rec

@@ -6,6 +6,7 @@
  * Tüm okuma/yazma /api/admin/account-center üzerinden, hesap UID'si sunucuda birebir kontrol edilir.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { askConfirm } from '@/components/admin/ui/confirm'
 import {
   ArrowLeft, Bot, EyeOff, Eye, Inbox, Loader2, MessageSquare, Newspaper, Plus,
   RefreshCw, Search, Send, Settings2, Shield, Trash2, X,
@@ -660,7 +661,7 @@ function AccountsDialog({ accounts, onClose, onChanged }: { accounts: AccountVie
     onChanged()
   }
   const remove = async (a: AccountView) => {
-    if (!window.confirm(`${a.username} Hesap Merkezi'nden çıkarılsın mı? Hesabın kendisi silinmez.`)) return
+    if (!(await askConfirm(`${a.username} Hesap Merkezi'nden çıkarılsın mı? Hesabın kendisi silinmez.`, { ok: 'Çıkar', danger: true }))) return
     try {
       await post({ action: 'remove_account', uid: a.uid })
       toast.success('Çıkarıldı')

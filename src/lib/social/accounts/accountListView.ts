@@ -352,7 +352,7 @@ export function createLatestGuard() {
 }
 
 /** Ask before discarding unsaved edits; returns true when it is safe to continue. */
-export function confirmDiscard(dirty: boolean, ask: (message: string) => boolean): boolean {
+export function confirmDiscard<T extends boolean | Promise<boolean>>(dirty: boolean, ask: (message: string) => T): T | true {
   if (!dirty) return true
   return ask('Kaydedilmemiş değişiklikler var. Kaydetmeden çıkılsın mı?')
 }

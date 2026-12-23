@@ -8,6 +8,7 @@
  * validation unchanged) and reports unsaved changes to the workspace.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { askConfirm } from '@/components/admin/ui/confirm'
 import Link from 'next/link'
 import { AlertTriangle, ChevronDown, ExternalLink, History, Loader2, MessageCircle, PauseCircle, PlayCircle, RefreshCw, SlidersHorizontal, Stethoscope, X, Zap } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -152,9 +153,9 @@ export function AccountDetailPanel({
     [onDirtyChange],
   )
 
-  const goTab = (t: DetailTab) => {
+  const goTab = async (t: DetailTab) => {
     if (t === tab) return
-    if (!confirmDiscard(dirty, (m) => window.confirm(m))) return
+    if (!(await confirmDiscard(dirty, (m) => askConfirm(m, { ok: 'Kaydetmeden çık', danger: true })))) return
     if (dirty) reportDirty(false)
     setEditing(false)
     setTab(t)
@@ -404,8 +405,8 @@ export function AccountDetailPanel({
               prefill={returned?.prefill ?? null}
               automationHref={`/admin/social/automation?account=${encodeURIComponent(a.id)}`}
               onDirtyChange={reportDirty}
-              onClose={() => {
-                if (!confirmDiscard(dirty, (m) => window.confirm(m))) return
+              onClose={async () => {
+                if (!(await confirmDiscard(dirty, (m) => askConfirm(m, { ok: 'Kaydetmeden çık', danger: true })))) return
                 reportDirty(false)
                 setEditing(false)
               }}

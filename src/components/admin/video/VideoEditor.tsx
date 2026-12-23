@@ -12,6 +12,7 @@
  * Bütün durum ve işlemler eski stüdyoyla ortak: useStoryStudio (StoryStudioPro.tsx).
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { askConfirm } from '@/components/admin/ui/confirm'
 import {
   ArrowLeft,
   ArrowRight,
@@ -179,8 +180,8 @@ export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () 
   }, [sel])
 
   const unsaved = S.dirty || S.metaDirty
-  const exit = () => {
-    if (unsaved && !confirm('Kaydedilmemiş değişiklikler var. Yine de çıkılsın mı?')) return
+  const exit = async () => {
+    if (unsaved && !(await askConfirm('Kaydedilmemiş değişiklikler var. Yine de çıkılsın mı?', { ok: 'Kaydetmeden çık', danger: true }))) return
     onExit()
   }
   const save = async () => {

@@ -29,6 +29,7 @@ import { MobileAdminHeader } from '@/components/admin/mobile/MobileAdminHeader'
 import { MobileCreateSheet } from '@/components/admin/mobile/MobileCreateSheet'
 import { MobileNotificationsSheet } from '@/components/admin/mobile/MobileNotificationsSheet'
 import { MobileSearchSheet } from '@/components/admin/mobile/MobileSearchSheet'
+import { ConfirmHost } from '@/components/admin/ui/confirm'
 import { RailTooltips } from '@/components/media-studio/shell/RailTooltips'
 import { StudioCreateMenu } from '@/components/media-studio/shell/StudioCreateMenu'
 import { StudioHandoffBar } from '@/components/media-studio/shell/StudioShell'
@@ -461,6 +462,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
           <Topbar area={area} areaHref={areaHref} page={page} action={action} onSearch={openCmd} />
           <MobileAdminHeader area={pathname === '/admin/menu' ? null : area} page={pathname === '/admin/menu' ? 'Menü' : page} />
           <StudioHandoffBar />
+          <ConfirmHost />
           {hideChrome || pathname === '/admin/menu' ? null : <WorkspaceTabs label={area ?? 'Bölümler'} tabs={tabs} active={tab} counts={pageCounts ? { ...counts, ...pageCounts } : counts} />}
           {/* relative: gizli (sr-only) etiketler kaydırılan alana bağlı kalır, sayfanın altını uzatmaz */}
           <main className={cn('st-scroll relative min-h-0 min-w-0 flex-1 overflow-x-hidden', socialWork ? 'flex flex-col overflow-hidden' : 'overflow-y-auto [scrollbar-gutter:stable]', studioWork && 'flex flex-col')}>

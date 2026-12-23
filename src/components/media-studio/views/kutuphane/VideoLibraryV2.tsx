@@ -13,6 +13,7 @@ import type { JobRow, LibraryRow, TabId } from '@/app/admin/videos/VideoLibraryA
 import { StudioActions } from '../../shell/StudioActions'
 import { Button, Drawer, EmptyState, ErrorState, Field, IconButton, Note, Pill, SearchInput, Segmented, Skeleton, Thumb, btn, type Tone } from '../../ui'
 import { Facts, PlaceRail, ViewSwitch, useStoredView, type Place } from './parts'
+import { useKeptState } from '@/lib/admin/keptState'
 
 type Do = () => Promise<void>
 export interface VideoLibraryCtl {
@@ -56,11 +57,11 @@ const kindLabel = (label: (p: string | null) => string, p: string | null) => (/^
 
 export function VideoLibraryV2(c: VideoLibraryCtl) {
   const { fmt } = c
-  const [place, setPlace] = useState<Exclude<PlaceId, 'queue'>>('all')
+  const [place, setPlace] = useKeptState<Exclude<PlaceId, 'queue'>>('video-kutuphane:place', 'all')
   const [view, setView] = useStoredView('nh_studio_video_kutuphane')
-  const [q, setQ] = useState('')
-  const [platform, setPlatform] = useState('all')
-  const [sort, setSort] = useState<'new' | 'old' | 'name' | 'size'>('new')
+  const [q, setQ] = useKeptState<string>('video-kutuphane:q', '')
+  const [platform, setPlatform] = useKeptState<string>('video-kutuphane:platform', 'all')
+  const [sort, setSort] = useKeptState<'new' | 'old' | 'name' | 'size'>('video-kutuphane:sort', 'new')
   const [openId, setOpen] = useState<string | null>(null)
   const queue = c.tab === 'queue'
   const open = c.items.find((i) => i.id === openId) ?? null

@@ -12,6 +12,7 @@
  * loaded only when an account's «Geçmiş» tab is opened.
  */
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { askConfirm } from '@/components/admin/ui/confirm'
 import Link from 'next/link'
 import toast from 'react-hot-toast'
 import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, ChevronLeft, ChevronRight, Filter, MoreHorizontal, Plus, RefreshCw, Search, Settings2, Users, X } from 'lucide-react'
@@ -176,19 +177,19 @@ export function SocialAccountsWorkspace() {
     if (selected && !selected.returned && !loading && !selectedView && accounts.length > 0) setSelected(null)
   }, [selected, selectedView, loading, accounts.length])
 
-  const canLeave = () => confirmDiscard(dirtyRef.current, (m) => window.confirm(m))
+  const canLeave = () => confirmDiscard(dirtyRef.current, (m) => askConfirm(m, { ok: 'Kaydetmeden çık', danger: true }))
 
-  const openAccount = (id: string, tab: DetailTab = 'general', opener?: HTMLElement | null, danger = false) => {
+  const openAccount = async (id: string, tab: DetailTab = 'general', opener?: HTMLElement | null, danger = false) => {
     if (selected?.id === id && selected.tab === tab && !danger) return
     // Any switch (other account, or another tab via the row menu) remounts the panel → ask first.
-    if (selected && !canLeave()) return
+    if (selected && !(await canLeave())) return
     dirtyRef.current = false
     if (opener) openerRef.current = opener
     setSelected((s) => ({ id, tab, danger, returned: null, nonce: (s?.nonce ?? 0) + 1 }))
   }
 
-  const closePanel = useCallback(() => {
-    if (!confirmDiscard(dirtyRef.current, (m) => window.confirm(m))) return
+  const closePanel = useCallback(async () => {
+    if (!(await confirmDiscard(dirtyRef.current, (m) => askConfirm(m, { ok: 'Kaydetmeden çık', danger: true })))) return
     dirtyRef.current = false
     setSelected(null)
     const el = openerRef.current

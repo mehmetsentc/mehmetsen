@@ -16,6 +16,7 @@ import {
 } from '@/lib/skor/scoreVideo'
 import { writeWav } from './audio'
 import { DIGEST_COLLECTION, type DigestRecord } from './digestService'
+import { digestCoverVariant, digestLibraryMusic, saveDigestCover } from './digestExtras'
 import { parsePersonas, personaFor } from './personas'
 import { isReelMusic, type ReelMusic } from './reelOptions'
 import { reelsEnabled } from './reelService'
@@ -91,7 +92,10 @@ export type ScoreVideoOptions = {
   matchIds: string[]
   title?: string | null
   roundLabel?: string | null
+  /** Hazır müziğin adı ya da Müzik deposundaki parçanın kimliği (mu…) */
   music?: string | null
+  /** Kapak görünümü (manset, panel, bulten, foto) ya da «yok» */
+  cover?: string | null
   /** false = seslendirme yok (yalnız müzik) */
   voice: boolean
   personaId?: string | null
@@ -111,6 +115,8 @@ export async function buildScoreVideo(o: ScoreVideoOptions): Promise<DigestRecor
   const rows = st?.rows ?? []
   const err = validateScoreSelection(o.template, chosen, rows)
   if (err) throw new Error(`skor: ${err}`)
+  // seslendirmeden önce denetlenir: silinmiş müzik için ses kotası harcanmaz
+  const lib = await digestLibraryMusic(o.music, 'spor', g.leagueId)
   const data: ScoreVideoData = {
     template: o.template,
     title: (o.title?.trim() || tpl.label).slice(0, 40),
@@ -151,12 +157,14 @@ export async function buildScoreVideo(o: ScoreVideoOptions): Promise<DigestRecor
   const r = await renderScore({
     data, introVoiceWav: intro, sceneVoiceWavs: scenes, outroVoiceWav: outro, logos,
     music: isReelMusic(o.music) ? (o.music as ReelMusic) : 'auto',
+    ...(lib ? { musicFile: lib.file, musicVolume: lib.volume } : {}),
     signature: o.signature ?? { mode: 'nahaber' },
   })
   const id = createHash('sha1').update(`skor|${o.template}|${chosen.map((m) => m.id).join(',')}|${Date.now()}`).digest('hex').slice(0, 20)
   const file = getAdminStorage().bucket(BUCKET).file(`videos/reels/digest_${id}.mp4`)
   await file.save(r.mp4, { resumable: false, metadata: { contentType: 'video/mp4', cacheControl: 'public, max-age=86400' } })
   await file.makePublic()
+  const coverUrl = await saveDigestCover(id, { headline: data.title, category: g.leagueName, place: data.roundLabel || data.dateLabel, variant: digestCoverVariant(o.cover), style: 'spor', signature: o.signature })
   const rec: DigestRecord = {
     id,
     newsIds: [],
@@ -168,6 +176,7 @@ export async function buildScoreVideo(o: ScoreVideoOptions): Promise<DigestRecor
     by: o.actorUid,
     lines: o.voice ? [nar.intro, ...nar.scenes, nar.outro] : [],
     kind: 'skor',
+    ...(coverUrl ? { coverUrl } : {}),
   }
   await getAdminFirestore().collection(DIGEST_COLLECTION).doc(id).set(rec)
   return rec

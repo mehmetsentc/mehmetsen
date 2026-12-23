@@ -1,6 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
+import { askConfirm } from '@/components/admin/ui/confirm'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { ArrowLeft, Camera, ImagePlus } from 'lucide-react'
 import { auth } from '@/lib/firebase/auth'
@@ -232,8 +233,8 @@ export function MobileQuickComposer() {
             <button
               type="button"
               disabled={busy}
-              onClick={() => {
-                if (window.confirm('Haber şimdi yayınlanacak. Emin misiniz?')) void submit('published')
+              onClick={async () => {
+                if (await askConfirm('Haber şimdi yayınlanacak. Emin misiniz?', { ok: 'Yayınla' })) void submit('published')
               }}
               className="min-h-12 flex-1 rounded-xl bg-emerald-600 text-sm font-bold text-white disabled:opacity-60"
             >

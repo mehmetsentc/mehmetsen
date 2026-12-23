@@ -2,6 +2,7 @@ import { normalizeArticleUrl, urlHashFor } from './url/normalize'
 import { laneFromDiscoveryType, mergeDiscoveryLanes, type DiscoveryLane } from './discovery/lanes'
 import {
   mergeIdentityMetadata,
+  DELETED_HINT_WINDOW_MS,
   titleHashForHint,
   titleHintQualifiesForMemory,
 } from './discovery/articleIdentity'
@@ -83,7 +84,7 @@ export async function ingestDiscoveredArticle(
   const titleHash = titleHint && titleHintQualifiesForMemory(titleHint) ? titleHashForHint(titleHint) : null
 
   if (!existing && titleHash) {
-    const byTitle = await store.findDiscoveredBySourceTitleHash(input.sourceId, titleHash)
+    const byTitle = await store.findDiscoveredBySourceTitleHash(input.sourceId, titleHash, Date.now() - DELETED_HINT_WINDOW_MS)
     if (byTitle) {
       const lanes = mergeDiscoveryLanes(byTitle.discoveryLanes, discoveryLane)
       await store.updateDiscoveredUrl(byTitle.id, {
@@ -92,7 +93,7 @@ export async function ingestDiscoveredArticle(
         guid: byTitle.guid || input.guid || null,
         discoveryPrimaryImageCandidate: byTitle.discoveryPrimaryImageCandidate || imageCandidate,
         rssDescription: byTitle.rssDescription || input.rssDescription || null,
-        feedMetadata: mergeIdentityMetadata(byTitle.feedMetadata, { titleHash }),
+        // feedMetadata yazılmaz: başlık ya zaten aynı ya da silinen haberin süreli akış başlığı (kalıcılaşmamalı)
         publishedAtHint: byTitle.publishedAtHint || publishedAtHint,
       })
       return {

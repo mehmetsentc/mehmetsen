@@ -1,6 +1,7 @@
 'use client'
 
 import { bulkRemoveSummary } from '@/lib/cms/bulkRemoveSummary'
+import { askConfirm } from '@/components/admin/ui/confirm'
 import { TikTokPostDialog } from '@/components/admin/social/TikTokPostDialog'
 import { useCallback, useEffect, useMemo, useState, useRef, Suspense } from 'react'
 import { createPortal } from 'react-dom'
@@ -23,7 +24,7 @@ import { SearchMenu, type SearchOption } from '@/components/admin/ui/SearchMenu'
 import { publishedRowPatch } from '@/lib/news/publishedRowPatch'
 import { AdminNewsEditor } from '@/components/admin/AdminNewsEditor'
 import { MobileContent } from '@/components/admin/mobile/MobileContent'
-import { packListMemory, restoreListMemory } from '@/lib/admin/listMemory'
+import { packListMemory, restoreListMemory, recallPage, type PageMemory } from '@/lib/admin/listMemory'
 import { adminNewsService, type AdminNewsFilter, type AdminNewsItem, type AdminNewsSort } from '@/services/adminNewsService'
 import { auth } from '@/lib/firebase/auth'
 import { shareLines, type ShareStatus } from '@/lib/social/shareStatus'
@@ -133,6 +134,8 @@ const DESK_VIEW_PARAM: Record<DeskView, string> = { all: '', fix: 'duzeltilecek'
 const PROVINCE_SLUGS: readonly string[] = TURKISH_PROVINCES.map((p) => p.slug)
 const URL_STATUS_FILTERS: readonly string[] = ['published', 'pending', 'review', 'duplicate', 'draft', 'removed', 'featured', 'local-featured']
 const LIST_MEMORY_KEY = 'nahaber:admin-haber-listesi'
+/** Listeden ayrılıp dönünce kalınan sayfa (yalnız bu sekmenin belleğinde). */
+let lastNewsPage: PageMemory<QueryDocumentSnapshot | null> | null = null
 
 function deskViewFromParam(raw: string | null): DeskView {
   return (Object.keys(DESK_VIEW_PARAM) as DeskView[]).find((k) => DESK_VIEW_PARAM[k] !== '' && DESK_VIEW_PARAM[k] === raw) ?? 'all'
@@ -1747,6 +1750,10 @@ function AdminNewsDesktopPage() {
   const sortByRef = useRef(sortBy)
   sortByRef.current = sortBy
 
+  const pageKeyRef = useRef('')
+  pageKeyRef.current = [filter, categoryFilter, cityFilter, subcategoryFilter, sortBy].join('|')
+  const firstPageRef = useRef(true)
+
   // Generation counter — discard stale in-flight loads when category/filter changes mid-fetch
   const loadGenRef = useRef(0)
   // UI-OS-1: liste okunamadıysa (hata ya da sunucuya ulaşılamadı) «haber bulunamadı» denmez
@@ -1917,6 +1924,7 @@ function AdminNewsDesktopPage() {
         setKnownPages(page + 1)
       }
       setSelected(new Set())
+      lastNewsPage = searchTerm.trim() ? null : { key: pageKeyRef.current, page, cursors: pageCursorsRef.current, at: Date.now() }
     } catch (err) {
       if (myGen !== loadGenRef.current) return
       console.error('[admin/news] load error:', err)
@@ -1929,12 +1937,16 @@ function AdminNewsDesktopPage() {
 
   useEffect(() => {
     if (authLoading) return
-    // Reset pagination on filter, category, city, or sort change.
-    pageCursorsRef.current = [null]
-    setCurrentPage(0)
-    setKnownPages(1)
+    // Reset pagination on filter, category, city, or sort change. Listeye geri dönüldüyse kalınan sayfa açılır.
+    const back = firstPageRef.current && !search.trim() ? recallPage(lastNewsPage, pageKeyRef.current, Date.now()) : null
+    pageCursorsRef.current = back ? [...back.cursors] : [null]
+    setCurrentPage(back?.page ?? 0)
+    setKnownPages(back?.cursors.length ?? 1)
     setHasNext(false)
-    const tid = setTimeout(() => { void load(0) }, 0)
+    const tid = setTimeout(() => {
+      firstPageRef.current = false
+      void load(back?.page ?? 0)
+    }, 0)
     return () => clearTimeout(tid)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filter, categoryFilter, cityFilter, subcategoryFilter, sortBy, authLoading])
@@ -2098,7 +2110,7 @@ function AdminNewsDesktopPage() {
   const [requeueLoading, setRequeueLoading] = useState(false)
 
   const handleRunEditorialReview = async () => {
-    if (!confirm('AI Genel Yayın Editörü tüm pending haberleri inceleyecek. Benzersiz olanlar otomatik yayınlanacak. Devam edilsin mi?')) return
+    if (!(await askConfirm('AI Genel Yayın Editörü tüm pending haberleri inceleyecek. Benzersiz olanlar otomatik yayınlanacak. Devam edilsin mi?', { ok: 'Başlat', danger: true }))) return
     setEditorialLoading(true)
     try {
       const token = await auth.currentUser?.getIdToken()
@@ -2119,7 +2131,7 @@ function AdminNewsDesktopPage() {
   }
 
   const handlePurgeQueue = async () => {
-    if (!confirm('Kuyruktaki 24 saatten eski bekleyen haberleri silmek istediğinize emin misiniz? (Bugünkü haberler korunur)')) return
+    if (!(await askConfirm('Kuyruktaki 24 saatten eski bekleyen haberleri silmek istediğinize emin misiniz? (Bugünkü haberler korunur)', { ok: 'Sil', danger: true }))) return
     setPurgeLoading(true)
     try {
       const token = await auth.currentUser?.getIdToken()
@@ -2139,7 +2151,7 @@ function AdminNewsDesktopPage() {
   }
 
   const handleRequeueSkipped = async () => {
-    if (!confirm('Atlanan (skipped) kuyruk öğelerini yeniden kuyruğa almak istiyor musunuz? Cron bir sonraki çalışmada bunları işleyecek.')) return
+    if (!(await askConfirm('Atlanan (skipped) kuyruk öğelerini yeniden kuyruğa almak istiyor musunuz? Cron bir sonraki çalışmada bunları işleyecek.', { ok: 'Kuyruğa al' }))) return
     setRequeueLoading(true)
     try {
       const token = await auth.currentUser?.getIdToken()

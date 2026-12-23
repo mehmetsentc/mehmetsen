@@ -7,6 +7,7 @@
  * Ses: 4 profesyonel Gemini sesi (ücretli); ücretsiz sese düşülmez.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { askConfirm } from '@/components/admin/ui/confirm'
 import { ArrowDown, ArrowLeft, ArrowUp, Check, Clapperboard, Download, ImageIcon, Loader2, Mic, Music, Pause, Play, Plus, Sparkles, Trash2, Type, Upload, Wand2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { getDownloadURL, ref as storageRef, uploadBytesResumable } from 'firebase/storage'
@@ -328,7 +329,7 @@ function AdEditor({ id, isNew, onCreated, onBack }: { id: string; isNew?: NewAd;
         <button
           type="button"
           onClick={async () => {
-            if (!window.confirm('Bu reklam projesi silinsin mi? (Üretilmiş video dosyası etkilenmez)')) return
+            if (!(await askConfirm('Bu reklam projesi silinsin mi? (Üretilmiş video dosyası etkilenmez)', { ok: 'Sil', danger: true }))) return
             const r = save.created ? await call('DELETE', pathOf) : ({ ok: true } as const)
             if (!r.ok) return void toast.error(r.error)
             saver.close(true)

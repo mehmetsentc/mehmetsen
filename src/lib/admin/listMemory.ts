@@ -24,3 +24,12 @@ export function restoreListMemory(raw: string | null, query: string, ids: readon
     return null
   }
 }
+
+/**
+ * Sayfa yeri: imleçler (Firestore belge anlık görüntüsü) metne çevrilemez, bu yüzden yalnız sekme açıkken bellekte
+ * durur. Dönüşte aynı imleçle tek sayfa okunur; aradaki sayfalar yeniden okunmaz. Tam yenilemede ilk sayfa açılır.
+ */
+export interface PageMemory<C> { key: string; page: number; cursors: C[]; at: number }
+export function recallPage<C>(m: PageMemory<C> | null, key: string, now: number): PageMemory<C> | null {
+  return m && m.key === key && m.page > 0 && m.cursors[m.page] && now >= m.at && now - m.at <= LIST_MEMORY_TTL_MS ? m : null
+}

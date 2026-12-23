@@ -3,7 +3,10 @@
 /** Sağ panel (Günün bülteni): başlık, geçiş, ses; kalanı kapalı gruplarda. */
 import { useState } from 'react'
 import { SPORT_DIGEST_TITLES } from '@/lib/reels/digestTitles'
+import { isTrackId } from '@/lib/reels/musicModel'
+import { DIGEST_COVERS } from '@/lib/reels/reelCoverModel'
 import { Field, Segmented } from '../../ui'
+import { MusicSelect, useMusicTracks } from '../ai/MusicSelect'
 import { Group, LabelSelect, PlaySound } from './parts'
 import type { ReelsCtl, Signature } from './types'
 
@@ -11,6 +14,7 @@ export function SettingsDigest({ c }: { c: ReelsCtl }) {
   const known = c.text.digestTitles.includes(c.dTitle)
   const [own, setOwn] = useState(!known)
   const sig = c.dSig
+  const tracks = useMusicTracks()
   const music = (c.pv?.options.music ?? Object.keys(c.text.music)).filter((m) => m !== 'auto')
   return (
     <div>
@@ -48,12 +52,18 @@ export function SettingsDigest({ c }: { c: ReelsCtl }) {
         ) : null}
         <p className="st-meta mt-2">AI editör her haber için tek cümle yazar.</p>
       </Group>
-      <Group title="Müzik" action={<PlaySound src={c.dMusic === 'none' ? null : `/api/reels/music/${c.dMusic}`} />}>
-        <LabelSelect label="Müzik" items={music} labels={c.text.music} value={c.dMusic} onChange={c.setDMusic} />
+      <Group title="Müzik" action={<PlaySound src={c.dMusic === 'none' || isTrackId(c.dMusic) ? null : `/api/reels/music/${c.dMusic}`} />}>
+        <MusicSelect label="Müzik" tracks={tracks} builtin={music.map((m) => [m, c.text.music[m]?.[0] ?? m])} value={c.dMusic} onChange={c.setDMusic} />
       </Group>
       <Group acc title="Açılış ve kapanış" value={c.text.outro[c.dOutro]?.[0] ?? c.dOutro}>
         <p className="st-meta">Bülten haberlerin sıralandığı liste kartıyla açılır.</p>
         <Field label="Kapanış"><LabelSelect label="Kapanış" items={c.pv?.options.outros ?? ['mini', 'logo', 'follow', 'short']} labels={c.text.outro} value={c.dOutro} onChange={c.setDOutro} /></Field>
+      </Group>
+      <Group acc title="Instagram kapağı" value={sig.mode === 'nahaber' ? DIGEST_COVERS.find(([k]) => k === c.dCover)?.[1] : 'Kapak yok'}>
+        <select aria-label="Instagram kapağı" value={c.dCover} disabled={sig.mode !== 'nahaber'} onChange={(e) => c.setDCover(e.target.value)} className="st-input">
+          {DIGEST_COVERS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+        </select>
+        <p className="st-meta">{sig.mode === 'nahaber' ? 'Bülten başlığı ve fotoğraflı ilk haberin görseliyle çizilir.' : 'Kapak NaHaber logosu taşır; imzasız ve özel imzalı videoda üretilmez.'}</p>
       </Group>
       <Group acc title="İmza" value={sig.mode === 'nahaber' ? 'NaHaber' : sig.mode === 'none' ? 'İmzasız' : sig.name || 'Özel'}>
         <Segmented<Signature['mode']> label="İmza" options={[{ id: 'nahaber', label: 'NaHaber' }, { id: 'none', label: 'İmzasız' }, { id: 'custom', label: 'Özel' }]} value={sig.mode} onChange={(mode) => c.setDSig({ ...sig, mode })} className="w-full [&>button]:flex-1 [&>button]:justify-center" />

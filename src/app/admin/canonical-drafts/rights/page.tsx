@@ -1,6 +1,7 @@
 'use client'
 
 import { AdminOsPageShell } from '@/components/admin/os/AdminOsPageShell'
+import { askConfirm } from '@/components/admin/ui/confirm'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '@/hooks/useAuth'
 import { Loader2 } from 'lucide-react'
@@ -114,7 +115,7 @@ function confirmRightsSave(opts: {
   risk: string | null
   title: string
   id: string
-}): boolean {
+}): Promise<boolean> {
   if (opts.status === 'CLEARED') {
     const high = opts.risk === 'HIGH_SOURCE_OVERLAP'
     const msg = high
@@ -138,10 +139,10 @@ function confirmRightsSave(opts: {
           '',
           'Bu işlem haberi yayınlamaz. Devam?',
         ].join('\n')
-    return window.confirm(msg)
+    return askConfirm(msg, { ok: 'Kaydet' })
   }
   if (opts.status === 'DO_NOT_PUBLISH') {
-    return window.confirm(
+    return askConfirm(
       [
         `${RIGHTS_STATUS_TR.DO_NOT_PUBLISH} onayı`,
         '',
@@ -151,11 +152,12 @@ function confirmRightsSave(opts: {
         opts.title,
         '',
         'Devam?',
-      ].join('\n')
+      ].join('\n'),
+      { ok: 'Kaydet' }
     )
   }
   if (opts.status === 'REWRITE_REQUIRED') {
-    return window.confirm(
+    return askConfirm(
       [
         `${RIGHTS_STATUS_TR.REWRITE_REQUIRED} onayı`,
         '',
@@ -163,10 +165,11 @@ function confirmRightsSave(opts: {
         opts.title,
         '',
         'Devam?',
-      ].join('\n')
+      ].join('\n'),
+      { ok: 'Kaydet' }
     )
   }
-  return true
+  return Promise.resolve(true)
 }
 
 function PilotCard({
@@ -254,12 +257,12 @@ function PilotCard({
   async function save() {
     if (saveInFlight.current || saving) return
     if (
-      !confirmRightsSave({
+      !(await confirmRightsSave({
         status,
         risk: overlap?.risk || null,
         title: review?.title || id,
         id,
-      })
+      }))
     ) {
       return
     }
@@ -309,8 +312,9 @@ function PilotCard({
   async function publish() {
     if (deferPublish) return
     if (!review?.publishEligible) return
-    const ok = window.confirm(
-      `Bu taslağı yayınlamak istediğinize emin misiniz?\n\n${review.id}\n${review.title}\n\nBu işlem geri alınamaz (status → published).`
+    const ok = await askConfirm(
+      `Bu taslağı yayınlamak istediğinize emin misiniz?\n\n${review.id}\n${review.title}\n\nBu işlem geri alınamaz (status → published).`,
+      { ok: 'Yayınla', danger: true }
     )
     if (!ok) return
     setPublishing(true)
@@ -675,7 +679,7 @@ export default function CanonicalDraftRightsPage() {
     const ids = [...selected].slice(0, BULK_MAX)
     if (!ids.length || bulkBusy) return
     const label = RIGHTS_STATUS_TR[status] || status
-    const ok = window.confirm(
+    const ok = await askConfirm(
       [
         RIGHTS_PAGE.bulkConfirmTitle,
         '',
@@ -685,7 +689,8 @@ export default function CanonicalDraftRightsPage() {
         RIGHTS_PAGE.noBulkPublish,
         '',
         'Devam?',
-      ].join('\n')
+      ].join('\n'),
+      { ok: 'İşaretle', danger: true }
     )
     if (!ok) return
     setBulkBusy(true)
@@ -804,7 +809,7 @@ export default function CanonicalDraftRightsPage() {
 
   async function finalizeCohort1() {
     if (finalizeBusy) return
-    const ok = window.confirm(
+    const ok = await askConfirm(
       [
         'Kohort #1 — toplu yeniden yazılmalı',
         '',
@@ -812,7 +817,8 @@ export default function CanonicalDraftRightsPage() {
         'Yayın yok. Actor = CMS oturumunuz.',
         '',
         'Devam?',
-      ].join('\n')
+      ].join('\n'),
+      { ok: 'İşaretle', danger: true }
     )
     if (!ok) return
     setFinalizeBusy(true)

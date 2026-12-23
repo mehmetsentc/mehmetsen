@@ -1,6 +1,7 @@
 'use client'
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { askConfirm } from '@/components/admin/ui/confirm'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import toast from 'react-hot-toast'
@@ -209,7 +210,7 @@ function AiDraftsPageInner() {
   }
 
   async function rejectDraft(jobId: string) {
-    if (!window.confirm('Bu AI taslağını reddetmek istiyor musunuz? Silinmez; yeniden üretilmez.')) return
+    if (!(await askConfirm('Bu AI taslağını reddetmek istiyor musunuz? Silinmez; yeniden üretilmez.', { ok: 'Reddet', danger: true }))) return
     setBusy(true)
     try {
       const res = await fetch(`/api/admin/crawler/ai-drafts/${encodeURIComponent(jobId)}`, {

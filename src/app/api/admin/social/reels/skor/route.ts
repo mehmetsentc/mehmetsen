@@ -1,6 +1,6 @@
 /**
  * GET  /api/admin/social/reels/skor?date=YYYY-MM-DD&range=day|week → futbol maçları (lige göre) + altı skor şablonu.
- * POST /api/admin/social/reels/skor { template, leagueId, date, range, matchIds[], title?, roundLabel?, music?, voice?, personaId?, signature? }
+ * POST /api/admin/social/reels/skor { template, leagueId, date, range, matchIds[], title?, roundLabel?, music?, cover?, voice?, personaId?, signature? }
  *      → toplu skor videosu (reelDigests kaydı; paylaşım /reels/digest/share ile, hesap seçerek ve onayla).
  */
 import { json, readJsonBody, requireAccountManager } from '@/lib/social/accounts/connect/routeHelpers'
@@ -43,6 +43,7 @@ export async function POST(request: Request) {
       title: s(b.title),
       roundLabel: s(b.roundLabel),
       music: s(b.music),
+      cover: s(b.cover),
       voice: b.voice !== false,
       personaId: s(b.personaId),
       signature: parseVideoSignature(b.signature),
@@ -53,7 +54,7 @@ export async function POST(request: Request) {
     const message = err instanceof Error ? err.message : String(err)
     console.error('[reels] skor video failed', message)
     const quota = err instanceof Error && err.name === 'TtsQuotaError'
-    const user = message.startsWith('skor: ')
-    return json({ error: user ? message.slice(6) : message, ...(quota ? { code: 'tts_free_tier_reached' } : {}) }, quota ? 429 : user ? 400 : 500)
+    const user = message.startsWith('skor: ') || (err instanceof Error && err.name === 'MusicChoiceError')
+    return json({ error: user ? message.replace(/^skor: /, '') : message, ...(quota ? { code: 'tts_free_tier_reached' } : {}) }, quota ? 429 : user ? 400 : 500)
   }
 }

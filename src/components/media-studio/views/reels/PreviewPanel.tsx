@@ -18,7 +18,7 @@ type View = 'video' | 'kapak' | 'haber' | 'sablon'
 export function PreviewPanel({ c }: { c: ReelsCtl }) {
   const digest = c.mode === 'digest'
   const url = digest ? c.digest?.url ?? null : c.result?.url ?? null
-  const cover = digest ? null : c.result?.coverUrl ?? null
+  const cover = (digest ? c.digest?.coverUrl : c.result?.coverUrl) ?? null
   const rendering = c.busy === 'render' || c.busy === 'digest'
   const jobId = useRunningJob(rendering)
   const [view, setView] = useState<View>('haber')

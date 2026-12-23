@@ -15,6 +15,7 @@ import { useTextPresetFonts } from '@/components/admin/video/TextPresetPanel'
 import { sticker } from '@/lib/edit/stickers'
 import { Button, Drawer, EmptyState, Note, SearchInput, btn } from '../../ui'
 import { KINDS, KIND_LABEL, SOUND_LABEL, TEMPLATES, categoriesOf, fold, type Tpl, type TplKind, type TplSound } from './templateData'
+import { useKeptState } from '@/lib/admin/keptState'
 
 const STEP = 36
 const RECENT_KEY = 'nh_studio_tpl_recent'
@@ -95,10 +96,10 @@ function Detail({ t, play, fonts, onUse }: { t: Tpl; play: boolean; fonts: boole
 
 export function TemplatesV2() {
   const fonts = useTextPresetFonts()
-  const [kind, setKind] = useState<TplKind>('video')
-  const [cat, setCat] = useState('all')
-  const [sound, setSound] = useState<'all' | TplSound>('all')
-  const [q, setQ] = useState('')
+  const [kind, setKind] = useKeptState<TplKind>('sablonlar:kind', 'video')
+  const [cat, setCat] = useKeptState<string>('sablonlar:cat', 'all')
+  const [sound, setSound] = useKeptState<'all' | TplSound>('sablonlar:sound', 'all')
+  const [q, setQ] = useKeptState<string>('sablonlar:q', '')
   const [limit, setLimit] = useState(STEP)
   const [pickedKey, setPicked] = useState<string | null>(null)
   const [drawer, setDrawer] = useState(false)

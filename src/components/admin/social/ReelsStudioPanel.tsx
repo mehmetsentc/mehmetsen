@@ -6,6 +6,7 @@
  * manage the voice library, watch / download, and share to Instagram / Facebook.
  */
 import { useLiveSearch } from '@/hooks/useLiveSearch'
+import { askConfirm } from '@/components/admin/ui/confirm'
 import { useEffect, useState } from 'react'
 import { Clapperboard, Film, Image as ImageIcon, Loader2, RefreshCw, Search } from 'lucide-react'
 import { auth } from '@/lib/firebase/auth'
@@ -90,7 +91,7 @@ export function ReelsStudioPanel() {
   }
 
   const setApproval = async (approve: boolean) => {
-    if (approve && !window.confirm('Bu ay Google seslendirme ücretsiz limitinin üzerine çıkılmasına izin verilsin mi? Aşan karakterler Google Cloud faturasına yansır.')) return
+    if (approve && !(await askConfirm('Bu ay Google seslendirme ücretsiz limitinin üzerine çıkılmasına izin verilsin mi? Aşan karakterler Google Cloud faturasına yansır.', { ok: 'İzin ver', danger: true }))) return
     const u = await call<{ usage: Usage }>('POST', { approve, ...(approve ? { confirm: 'UCRETLI_KULLANIMA_ONAY' } : {}) }, '/api/admin/social/reels/tts-usage')
     if (u.ok) setUsage(u.data.usage)
     else setError(u.error)

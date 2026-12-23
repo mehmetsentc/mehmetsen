@@ -8,6 +8,7 @@
  *   hepsi nahaber.com kapanışıyla biter. Sunucu: /api/admin/social/media-projects (medya projesi).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { askConfirm } from '@/components/admin/ui/confirm'
 import { ArrowLeft, Copy, Download, Film, Loader2, Pause, Play, Plus, Save, Scissors, SkipBack, SkipForward, Trash2, Wand2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
@@ -171,8 +172,8 @@ export function VideoCutEditor({ projectId, onExit }: { projectId: string; onExi
   const { active: shell } = useStudioShell()
   const [loadError, setLoadError] = useState<string | null>(null)
   const [ask, setAsk] = useState<Ask | null>(null)
-  /** V2'de onay çekmecede, eski görünümde tarayıcı penceresinde istenir. */
-  const guard = (a: Ask) => (shell ? setAsk(a) : confirm(a.text) && a.run())
+  /** V2'de onay çekmecede, eski görünümde ortak onay penceresinde istenir. */
+  const guard = (a: Ask) => (shell ? setAsk(a) : void askConfirm(a.text, { ok: a.confirm, danger: a.danger }).then((yes) => yes && a.run()))
   const [saved, setSaved] = useState<MediaProject | null>(null)
   const [d, setD] = useState<Draft | null>(null)
   const [dirty, setDirty] = useState(false)

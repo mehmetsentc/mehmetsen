@@ -1,6 +1,7 @@
 'use client'
 
 import { AdminOsErrorState } from '@/components/admin/os/AdminOsPageShell'
+import { askConfirm } from '@/components/admin/ui/confirm'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Briefcase,
@@ -582,7 +583,7 @@ export default function AdminJobClassifiedsPage() {
   }
 
   const remove = async (id: string) => {
-    if (!window.confirm('Bu ilanı kalıcı olarak silmek istiyor musunuz?')) return
+    if (!(await askConfirm('Bu ilanı kalıcı olarak silmek istiyor musunuz?', { ok: 'Sil', danger: true }))) return
     setBusyId(id)
     try {
       const token = (await auth.currentUser?.getIdToken()) ?? ''

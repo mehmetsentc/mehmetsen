@@ -7,6 +7,7 @@
  * Çıktıda NaHaber logosu / yazısı / kapanışı YOKTUR; kapanışta yayıncının (sayfanın) kartı vardır.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { askConfirm } from '@/components/admin/ui/confirm'
 import { ArrowDown, ArrowLeft, ArrowUp, CalendarDays, Check, Link2, ClipboardPaste, Clapperboard, Copy, Cpu, Download, Film, ImageIcon, ListOrdered, Loader2, Mic, Newspaper, Play, Plus, Scissors, Search, Sparkles, Trash2, Type, Upload, Wand2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { getDownloadURL, ref as storageRef, uploadBytesResumable } from 'firebase/storage'
@@ -563,7 +564,7 @@ function ListEditor({ id, isNew, onCreated, onBack }: { id: string; isNew?: NewL
         <button
           type="button"
           onClick={async () => {
-            if (!window.confirm('Bu liste projesi silinsin mi? (Üretilmiş video dosyası etkilenmez)')) return
+            if (!(await askConfirm('Bu liste projesi silinsin mi? (Üretilmiş video dosyası etkilenmez)', { ok: 'Sil', danger: true }))) return
             const r = save.created ? await call('DELETE', pathOf) : ({ ok: true } as const)
             if (!r.ok) return void toast.error(r.error)
             saver.close(true)
@@ -722,9 +723,9 @@ function ListStepInner({ l, patch, onSelect, flush, takeServer }: StepProps & Se
     ;[m[i], m[j]] = [m[j]!, m[i]!]
     setItems(m)
   }
-  const resize = (n: number) => {
+  const resize = async (n: number) => {
     const k = Math.max(1, Math.min(LIST_LIMITS.items, n))
-    if (k < l.items.length && l.items.slice(k).some((x) => x.media || x.title) && !window.confirm(`Son ${l.items.length - k} sıra (klipleriyle birlikte) kaldırılsın mı?`)) return
+    if (k < l.items.length && l.items.slice(k).some((x) => x.media || x.title) && !(await askConfirm(`Son ${l.items.length - k} sıra (klipleriyle birlikte) kaldırılsın mı?`, { ok: 'Kaldır', danger: true }))) return
     setItems(k <= l.items.length ? l.items.slice(0, k) : [...l.items, ...Array.from({ length: k - l.items.length }, () => newListItem())])
   }
   const importPaste = () => {
@@ -762,11 +763,11 @@ function ListStepInner({ l, patch, onSelect, flush, takeServer }: StepProps & Se
         <H hint="Hazır düğmeler ya da istediğiniz sayı (en fazla 30).">{urun ? 'Bölüm (özellik) sayısı' : 'Sıra sayısı'}</H>
         <div className="flex flex-wrap items-center gap-2">
           {(urun ? [3, 5, 7] : [5, 10, 20]).map((n) => (
-            <button key={n} type="button" onClick={() => resize(n)} className={chip(l.items.length === n)}>
+            <button key={n} type="button" onClick={() => void resize(n)} className={chip(l.items.length === n)}>
               {urun ? `${n} bölüm` : `Top ${n}`}
             </button>
           ))}
-          <input type="number" min={1} max={LIST_LIMITS.items} value={l.items.length} onChange={(e) => resize(Math.round(Number(e.target.value) || 1))} className="w-20 rounded-lg border border-[rgb(var(--color-border))] bg-transparent px-2 py-1.5 text-sm" />
+          <input type="number" min={1} max={LIST_LIMITS.items} value={l.items.length} onChange={(e) => void resize(Math.round(Number(e.target.value) || 1))} className="w-20 rounded-lg border border-[rgb(var(--color-border))] bg-transparent px-2 py-1.5 text-sm" />
           {!urun && (
             <label className="ml-2 flex items-center gap-2 text-sm">
               <input type="checkbox" checked={l.countdown} onChange={(e) => patch({ countdown: e.target.checked })} /> Geri sayım ({l.items.length} → 1)
@@ -1311,7 +1312,7 @@ function PresentStep({ l, patch, flush, takeServer }: StepProps & ServerProps) {
           <button type="button" onClick={() => writeAll(true)} className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[rgb(var(--color-border))] px-3 text-sm font-semibold">
             <Sparkles className="h-4 w-4" /> Boş anonsları yaz
           </button>
-          <button type="button" onClick={() => window.confirm('Bütün anonslar şablondan yeniden yazılsın mı?') && writeAll(false)} className="h-9 rounded-xl border border-[rgb(var(--color-border))] px-3 text-sm font-semibold">
+          <button type="button" onClick={async () => { if (await askConfirm('Bütün anonslar şablondan yeniden yazılsın mı?', { ok: 'Yeniden yaz', danger: true })) writeAll(false) }} className="h-9 rounded-xl border border-[rgb(var(--color-border))] px-3 text-sm font-semibold">
             Hepsini yeniden yaz
           </button>
           <button type="button" disabled={!l.voiceOn || !missing || !!busy} onClick={() => void generate()} className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-fuchsia-600 px-4 text-sm font-bold text-white disabled:opacity-40">
@@ -1579,7 +1580,7 @@ function SharePanel({ l, patch, flush, media = 'video' }: StepProps & Pick<Serve
     const ids = (accounts ?? []).filter((a) => a.selectable && picked.has(a.accountId))
     if (!ids.length) return
     const names = ids.map((a) => `${SHARE_PLATFORM_NAME[a.platform]} · ${a.displayName}`).join('\n')
-    if (!asked && !window.confirm(`Video şu hesaplarda HERKESE AÇIK paylaşılacak:\n\n${names}\n\nDevam edilsin mi?`)) return
+    if (!asked && !(await askConfirm(`Video şu hesaplarda HERKESE AÇIK paylaşılacak:\n\n${names}\n\nDevam edilsin mi?`, { ok: 'Paylaş' }))) return
     if (!(await flush())) return
     setBusy(true)
     try {

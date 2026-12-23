@@ -10,6 +10,7 @@ import { StudioActions } from '../shell/StudioActions'
 import { Button, Drawer, EmptyState, ErrorState, Field, Note, OverflowMenu, Pill, SearchInput, Segmented, Skeleton, Thumb } from '../ui'
 import { PROJECT_STATUS, dateTr } from './taskMeta'
 import Link from 'next/link'
+import { useKeptState } from '@/lib/admin/keptState'
 
 type Sort = 'recent' | 'name' | 'length'
 type Dialog = { type: 'rename'; row: ProjectRow } | { type: 'delete'; rows: ProjectRow[] } | { type: 'move'; rows: ProjectRow[] } | { type: 'folder'; id: string | null } | null
@@ -50,11 +51,11 @@ export function ProjectsV2({ visible, rows, folders, loadError, onReload, onFold
   onRename: (r: ProjectRow, title: string) => Promise<boolean>
   onCreate: () => void
 }) {
-  const [at, setAt] = useState<string>('all')
-  const [q, setQ] = useState('')
-  const [kind, setKind] = useState<'all' | ProjectRow['kind']>('all')
-  const [status, setStatus] = useState<'all' | ProjectRow['status']>('all')
-  const [sort, setSort] = useState<Sort>('recent')
+  const [at, setAt] = useKeptState<string>('projeler:at', 'all')
+  const [q, setQ] = useKeptState<string>('projeler:q', '')
+  const [kind, setKind] = useKeptState<'all' | ProjectRow['kind']>('projeler:kind', 'all')
+  const [status, setStatus] = useKeptState<'all' | ProjectRow['status']>('projeler:status', 'all')
+  const [sort, setSort] = useKeptState<Sort>('projeler:sort', 'recent')
   const [view, setView] = useState<'grid' | 'list'>('grid')
   const [sel, setSel] = useState<Set<string>>(new Set())
   const [dialog, setDialog] = useState<Dialog>(null)
@@ -77,8 +78,8 @@ export function ProjectsV2({ visible, rows, folders, loadError, onReload, onFold
   }
   // silinen klasör açıksa «Tümü»ne dön
   useEffect(() => {
-    if (at !== 'all' && at !== 'none' && !folders.folders.some((f) => f.id === at)) setAt('all')
-  }, [folders.folders, at])
+    if (rows && at !== 'all' && at !== 'none' && !folders.folders.some((f) => f.id === at)) setAt('all')
+  }, [rows, folders.folders, at])
 
   const valid = useMemo(() => new Set(folders.folders.map((f) => f.id)), [folders.folders])
   const folderOf = (key: string) => (valid.has(folders.assign[key] ?? '') ? folders.assign[key]! : null)

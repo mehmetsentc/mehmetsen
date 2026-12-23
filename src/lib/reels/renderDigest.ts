@@ -43,6 +43,9 @@ export type DigestInput = {
   /** Voice for the end card («Haberlerin tamamı nahaber.com'da.») */
   outroVoiceWav: Buffer
   music?: ReelMusic
+  /** Müzik deposundan seçilen parça (yerel dosya); hazır müziğin yerine çalar. */
+  musicFile?: string | null
+  musicVolume?: number
   /** 'list' = title card with the numbered list (default); others add that intro before it. */
   intro?: ReelIntro | 'list'
   transition?: DigestTransition
@@ -151,8 +154,8 @@ export async function renderDigest(input: DigestInput, opts: { root?: string } =
     const listLines = input.items.map((it) => wrapLines((s) => m.measureText(s).width, it.headline, REEL_W - 210 - SAFE.x, 1)[0] ?? '')
 
     const enc = spawnEncoder(ffmpeg, {
-      voice: voicePath, bed: bedPath(root, music), fx: fxPath,
-      filter: audioFilterGraph(0, music ? 0.9 : 0, { total }), total, out: outPath,
+      voice: voicePath, bed: input.musicFile ?? bedPath(root, music), fx: fxPath,
+      filter: audioFilterGraph(0, input.musicFile ? input.musicVolume ?? 0.9 : music ? 0.9 : 0, { total }), total, out: outPath,
     })
     const { canvas, ctx } = newCanvas()
     const n = input.items.length

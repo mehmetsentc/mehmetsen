@@ -1,6 +1,7 @@
 'use client'
 
 import { AdminOsErrorState } from '@/components/admin/os/AdminOsPageShell'
+import { askConfirm } from '@/components/admin/ui/confirm'
 import { useCallback, useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import { ReportsTable } from '@/components/admin/ReportsTable'
@@ -63,7 +64,7 @@ export default function AdminReportsPage() {
 
   const handleRemoveContent = async (report: Report) => {
     if (!user) return
-    if (!confirm('Raporlanan içeriği kaldırmak istediğinize emin misiniz?')) return
+    if (!(await askConfirm('Raporlanan içeriği kaldırmak istediğinize emin misiniz?', { ok: 'Kaldır', danger: true }))) return
     setActionLoading(report.id)
     try {
       await adminService.removeReportedContent(report.targetId, report.id, user.uid)

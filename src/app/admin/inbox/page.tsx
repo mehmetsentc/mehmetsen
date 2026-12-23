@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback, useRef } from 'react'
+import { askConfirm } from '@/components/admin/ui/confirm'
 import {
   Mail, Shield, RefreshCw, Inbox, FileText, AlertCircle,
   WifiOff, LogOut, ChevronRight, Send, Reply, X, PenSquare,
@@ -758,7 +759,7 @@ export default function AdminInboxPage() {
   }, [status?.connected, canRead, fetchMessages])
 
   async function disconnect() {
-    if (!confirm('Gmail bağlantısını kesmek istediğinizden emin misiniz?')) return
+    if (!(await askConfirm('Gmail bağlantısını kesmek istediğinizden emin misiniz?', { ok: 'Bağlantıyı kes', danger: true }))) return
     setDisconnecting(true)
     try {
       await authFetch('/api/admin/gmail/disconnect', { method: 'POST' })

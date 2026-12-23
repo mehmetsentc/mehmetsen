@@ -1,6 +1,7 @@
 'use client'
 // deploy: firestore polling cost fix
 import { auth } from '@/lib/firebase/auth'
+import { askConfirm } from '@/components/admin/ui/confirm'
 import { useEffect, useState, useCallback, useMemo } from 'react'
 import { CMSHeader } from '@/components/admin/CMSHeader'
 import {
@@ -320,7 +321,7 @@ export default function CronMonitorPage() {
 
   const purgeOlderThan = async (hours: number) => {
     if (purgingHours !== null) return
-    const ok = window.confirm(`${hours} saatten eski tüm bekleyen haberler silinecek. Devam?`)
+    const ok = await askConfirm(`${hours} saatten eski tüm bekleyen haberler silinecek. Devam?`, { ok: 'Sil', danger: true })
     if (!ok) return
     setPurgingHours(hours)
     try {
@@ -342,10 +343,8 @@ export default function CronMonitorPage() {
 
   const purgeLowQualityDuplicates = async () => {
     if (purgingDuplicates) return
-    const ok = window.confirm(
-      'Kuyruktaki benzer haberler taranacak; düşük kaliteli tekrarlar atlanacak/silinecek.\n' +
-        'Benzersiz iyi haberler korunur. Devam?'
-    )
+    const ok = await askConfirm('Kuyruktaki benzer haberler taranacak; düşük kaliteli tekrarlar atlanacak/silinecek.\n' +
+        'Benzersiz iyi haberler korunur. Devam?', { ok: 'Tekrarları temizle', danger: true })
     if (!ok) return
     setPurgingDuplicates(true)
     try {
@@ -464,9 +463,7 @@ export default function CronMonitorPage() {
     if (!selectedQueueSource || publishingSource || publishingItemId) return
     const ids = pendingItems.map((i) => i.id)
     if (ids.length === 0) return
-    const ok = window.confirm(
-      `"${selectedQueueSource}" kaynağındaki bu sayfadaki ${ids.length} haber sırayla yayınlanacak.\n\nDevam?`
-    )
+    const ok = await askConfirm(`"${selectedQueueSource}" kaynağındaki bu sayfadaki ${ids.length} haber sırayla yayınlanacak.\n\nDevam?`, { ok: 'Yayınla', danger: true })
     if (!ok) return
     setPublishingSource(true)
     let published = 0

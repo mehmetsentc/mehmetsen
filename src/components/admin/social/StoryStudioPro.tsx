@@ -14,6 +14,7 @@
  * «metin kartı» olur ve çekim listesinde ne eklenmesi gerektiği yazar.
  */
 import { audioFromData } from '@/lib/client/playAudioData'
+import { askConfirm } from '@/components/admin/ui/confirm'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
@@ -130,7 +131,7 @@ type NewsHit = { newsId: string; title: string; category: string; city: string |
 export interface StoryAsk { prompt: string; title: string; text: string; action: string; danger?: boolean }
 
 /** VIDEO-MERKEZI: all state + actions of the «Metinden Video» studio, shared by the old and the new (CapCut-style) layout. */
-export function useStoryStudio({ initialNewsId = null, initialStyle = null, onNewsConsumed, ask = (q) => Promise.resolve(window.confirm(q.prompt)) }: { initialNewsId?: string | null; initialStyle?: StoryStyle | null; onNewsConsumed?: () => void; /** Verilmezse tarayıcının onay penceresi kullanılır. */ ask?: (q: StoryAsk) => Promise<boolean> } = {}) {
+export function useStoryStudio({ initialNewsId = null, initialStyle = null, onNewsConsumed, ask = (q) => askConfirm(q.prompt) }: { initialNewsId?: string | null; initialStyle?: StoryStyle | null; onNewsConsumed?: () => void; /** Verilmezse tarayıcının onay penceresi kullanılır. */ ask?: (q: StoryAsk) => Promise<boolean> } = {}) {
   const [list, setList] = useState<StoryProject[] | null>(null)
   const [ai, setAi] = useState<{ text: boolean; images: boolean } | null>(null)
   const [usage, setUsage] = useState<Usage>(null)

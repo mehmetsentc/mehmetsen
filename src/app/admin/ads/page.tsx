@@ -1,6 +1,7 @@
 'use client'
 
 import { AdminOsErrorState } from '@/components/admin/os/AdminOsPageShell'
+import { askConfirm } from '@/components/admin/ui/confirm'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CMSHeader } from '@/components/admin/CMSHeader'
 import { useCmsAuth } from '@/hooks/useCmsAuth'
@@ -227,7 +228,7 @@ export default function AdminAdsPage() {
   }
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Bu reklamı silmek istediğinize emin misiniz?')) return
+    if (!(await askConfirm('Bu reklamı silmek istediğinize emin misiniz?', { ok: 'Sil', danger: true }))) return
     try {
       const headers = await authHeaders()
       const res = await fetch(`/api/admin/ads/${id}`, { method: 'DELETE', headers })

@@ -478,6 +478,28 @@ describe('iptal, sınırlar, hatalar', () => {
     expect(job('n1')?.status).toBe('uncertain')
   })
 
+  it('elle paylaşım belirsiz kaldıysa bekleyen otomasyon işi ikinci gönderim yapmaz; «yayınlandı» doğrulanınca da yapmaz', async () => {
+    await enabledRule()
+    await seedNews('n1')
+    failRule = (url, m) => (url.includes('/media_publish') && m === 'POST' ? 'throw' : null)
+    await publishOneSocial('n1', { mode: 'post', manual: true, actorUid: 'admin1', targets: { instagram: IG_ANTALYA.id }, overrides: { platforms: { facebook: false, instagram: true, threads: false, twitter: false } } })
+    const rec = `socialPublishRecords/n1__${IG_ANTALYA.id}__post`
+    expect((fs.store.get(rec) as { status: string }).status).toBe('uncertain')
+    const n = publishes().length
+    expect(n).toBe(1)
+    failRule = null
+    await tick()
+    expect(job('n1')?.status).toBe('uncertain')
+    expect(publishes()).toHaveLength(n)
+    // yönetici platformda doğruladı: kayıt kapanır; bekleyen/yeni çalışan yine göndermez
+    await fs.collection('socialPublishRecords').doc(`n1__${IG_ANTALYA.id}__post`).set({ ...(fs.store.get(rec) as object), status: 'succeeded', externalPostId: 'ig-1' })
+    await fs.collection('smmQueue').doc(`auto__n1__${IG_ANTALYA.id}__post`).set({ ...job('n1'), status: 'queued', autoDueAt: clock })
+    clock += 60 * 60_000
+    await tick()
+    expect(publishes()).toHaveLength(n)
+    expect(job('n1')?.status).toBe('published')
+  })
+
   it('kira süresi dolan iş: ledger yoksa yeniden kuyruğa, ledger "publishing" ise belirsiz', async () => {
     await seedNews('n1')
     await seedNews('n2')

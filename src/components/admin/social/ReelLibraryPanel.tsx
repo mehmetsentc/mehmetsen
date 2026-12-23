@@ -18,6 +18,7 @@ import { ManualShareFlow } from './ManualShareFlow'
 import { TikTokPostDialog } from './TikTokPostDialog'
 import { TikTokApprovalQueue } from './TikTokApprovalQueue'
 import { formatCountTr, PLATFORM_TR, type EngagementMetricKey, type EngagementMetrics } from '@/lib/social/engagement/model'
+import { useKeptState } from '@/lib/admin/keptState'
 
 type Engagement = {
   totals: EngagementMetrics
@@ -82,11 +83,11 @@ export function ReelLibraryPanel() {
   const [playing, setPlaying] = useState<string | null>(null)
   const [share, setShare] = useState<{ item: Item; mode: 'reel' | 'video_story' } | null>(null)
   const [tiktok, setTiktok] = useState<Item | null>(null)
-  const [q, setQ] = useState('')
-  const [cat, setCat] = useState('')
-  const [city, setCity] = useState('')
-  const [shared, setShared] = useState<'' | 'yes' | 'no'>('')
-  const [sort, setSort] = useState<Sort>('newest')
+  const [q, setQ] = useKeptState<string>('kaydedilen-reels:q', '')
+  const [cat, setCat] = useKeptState<string>('kaydedilen-reels:cat', '')
+  const [city, setCity] = useKeptState<string>('kaydedilen-reels:city', '')
+  const [shared, setShared] = useKeptState<'' | 'yes' | 'no'>('kaydedilen-reels:shared', '')
+  const [sort, setSort] = useKeptState<Sort>('kaydedilen-reels:sort', 'newest')
 
   const load = useCallback(async () => {
     setError(null)

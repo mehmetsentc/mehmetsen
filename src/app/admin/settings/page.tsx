@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import { askConfirm } from '@/components/admin/ui/confirm'
 import Link from 'next/link'
 import toast from 'react-hot-toast'
 import {
@@ -166,7 +167,7 @@ export default function AdminSettingsPage() {
   }
 
   const runTimestampMigration = async () => {
-    if (!confirm('Timestamp → ms migrasyonu başlatılsın mı? Tüm eski haberler güncellenir.')) return
+    if (!(await askConfirm('Timestamp → ms migrasyonu başlatılsın mı? Tüm eski haberler güncellenir.', { ok: 'Başlat', danger: true }))) return
     setMigrating(true)
     setMigrateLog('Başlatılıyor…')
     let cursor: string | undefined
@@ -199,7 +200,7 @@ export default function AdminSettingsPage() {
   }
 
   const runPublishedAtBackfill = async () => {
-    if (!confirm('publishedAt backfill başlatılsın mı? Yayında olup tarihi eksik haberler düzeltilir.')) return
+    if (!(await askConfirm('publishedAt backfill başlatılsın mı? Yayında olup tarihi eksik haberler düzeltilir.', { ok: 'Başlat', danger: true }))) return
     setBackfilling(true)
     setBackfillLog('Başlatılıyor…')
     let cursor: string | undefined

@@ -453,10 +453,14 @@ export const adminNewsService = {
     if (isScopedEditorSession()) return listScoped(filter, lastDoc, categoryId, sort)
     // UI-OS-1 görsel test fikstürü (yalnız next dev + demo projesi; production derlemesinde ölü kod)
     if (process.env.NODE_ENV === 'development' && UI_OS_FIXTURE) {
-      const docs = uiOsFixtureNewsDocs()
+      const wanted = Number(window.localStorage.getItem('uios-haber'))
+      const all = uiOsFixtureNewsDocs(wanted > 0 ? Math.min(wanted, 1000) : undefined)
+      const docs = all
         .filter((d) => (filter === 'all' ? d.data.status !== 'archived' : filter === 'published' || filter === 'pending' || filter === 'draft' ? d.data.status === filter : filter === 'removed' ? d.data.status === 'archived' : true))
         .map((d) => ({ id: d.id, data: () => d.data })) as unknown as QueryDocumentSnapshot[]
-      return { posts: mapAdminNewsDocs(docs, filter, categoryId, citySlug, sort), lastDoc: null, hasMore: false, fromCache: false }
+      const from = lastDoc ? docs.findIndex((d) => d.id === lastDoc.id) + 1 : 0
+      const pageDocs = docs.slice(from, from + (limitOverride ?? PAGE_SIZE))
+      return { posts: mapAdminNewsDocs(pageDocs, filter, categoryId, citySlug, sort), lastDoc: pageDocs[pageDocs.length - 1] ?? null, hasMore: from + pageDocs.length < docs.length, fromCache: false }
     }
     const pinTab = filter === 'featured' || filter === 'local-featured'
     const pageSize = pinTab && !limitOverride ? 500 : (limitOverride ?? PAGE_SIZE)

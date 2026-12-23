@@ -9,6 +9,7 @@
 import type { FixtureRoute } from './uiOsFixtureApiTypes'
 import type { Platform, StudioAccount, Workload } from '@/components/admin/sosyal/data'
 import type { SocialMe, SocialAccountRow } from '@/components/social/socialClient'
+import { TURKISH_PROVINCES } from '@/constants/cities'
 import type { CapabilityKey } from '@/lib/social/accounts/capabilityMatrix'
 import type { CapabilityState } from '@/lib/social/inbox/model'
 import type { SocialHealthReport } from '@/lib/social/health/report'
@@ -337,8 +338,26 @@ function buildExtraAccounts(now: number): StudioAccount[] {
   return out
 }
 
+/** Yalnız fikstürde: `localStorage['uios-hesap']` ile 1–1000 hesap (kalabalık liste denemesi). */
+function accountCountWanted(): number {
+  const n = typeof window === 'undefined' ? 0 : Number(window.localStorage.getItem('uios-hesap'))
+  return Number.isInteger(n) && n > 0 ? Math.min(n, 1000) : 0
+}
+
 function buildAccounts(now: number): StudioAccount[] {
-  return [...buildCoreAccounts(now), ...buildExtraAccounts(now)]
+  const base = [...buildCoreAccounts(now), ...buildExtraAccounts(now)]
+  const want = accountCountWanted()
+  if (!want) return base
+  if (want <= base.length) return base.slice(0, want)
+  const out = [...base]
+  // Kalabalık liste denemesi: 81 il × 3 platform düzeninde uydurma hesap (kimlikler tekil, adlar il adıyla)
+  for (let i = 0; out.length < want; i++) {
+    const p = TURKISH_PROVINCES[i % TURKISH_PROVINCES.length]!
+    const platform = (['instagram', 'facebook', 'threads'] as const)[Math.floor(i / TURKISH_PROVINCES.length) % 3]!
+    const reauth = i % 19 === 4
+    out.push(account({ id: `${platform}_93${String(i).padStart(4, '0')}0000000`, platform, displayName: `Fikstür ${p.name} Yerel ${i + 1}`, username: platform === 'facebook' ? null : `fikstur_${p.slug}_${i + 1}`, ownerKind: 'province', ownership: { citySlug: p.slug, publisherId: null, central: false }, scope: { geo: { kind: 'provinces', citySlugs: [p.slug] }, allCategories: true, categoryIds: [] }, workload: reauth ? null : wl(i % 4, i % 3, i % 6, i % 2), ...(reauth ? { status: 'needs_reauth' as const, statusReason: 'Erişim anahtarı geçersiz — yeniden bağlanmalı', publishBlocker: 'status_needs_reauth', canPublish: false } : {}) }, now))
+  }
+  return out
 }
 
 const accById = (now: number) => new Map(buildAccounts(now).map((a) => [a.id, a]))

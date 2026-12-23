@@ -206,12 +206,12 @@ export class MemoryCrawlerStore implements CrawlerStore {
     )
   }
 
-  async findDiscoveredBySourceTitleHash(sourceId: string, hash: string): Promise<DiscoveredUrlRecord | null> {
+  async findDiscoveredBySourceTitleHash(sourceId: string, hash: string, deletedHintSince?: number): Promise<DiscoveredUrlRecord | null> {
     return (
       [...this.urls.values()].find((u) => {
         if (u.sourceId !== sourceId) return false
-        const stored = u.feedMetadata?.titleHash
-        return typeof stored === 'string' && stored === hash
+        const m = u.feedMetadata
+        return m?.titleHash === hash || (deletedHintSince !== undefined && m?.deletedHintHash === hash && Number(m?.deletedHintAt) > deletedHintSince)
       }) ?? null
     )
   }

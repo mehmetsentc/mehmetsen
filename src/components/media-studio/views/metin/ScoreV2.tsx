@@ -6,9 +6,11 @@ import { CalendarClock, Clapperboard, Download, Send, Trophy } from 'lucide-reac
 import { cn } from '@/lib/utils'
 import { DigestShare, type Digest } from '@/components/admin/social/ReelsStudio'
 import { dateLabelTr, kickoffHm, SCORE_TEMPLATES, type ScoreMatch, type ScoreTemplateId, type ScoreTemplateInfo } from '@/lib/skor/scoreVideo'
+import { DIGEST_COVERS } from '@/lib/reels/reelCoverModel'
 import { STUDIO_WORK } from '../../shell/layout'
 import { btn, Button, Drawer, EmptyState, ErrorState, Field, Segmented, Skeleton, Toggle } from '../../ui'
 import { Workbench } from '../../ui/Workbench'
+import { MusicSelect, useMusicTracks } from '../ai/MusicSelect'
 import { clock, FrameStage, StagePanel } from './parts'
 
 interface League { leagueId: string; leagueName: string; matches: ScoreMatch[] }
@@ -40,6 +42,8 @@ export function ScoreV2(c: {
   music: string
   setMusic: (v: string) => void
   musics: ReadonlyArray<[string, string]>
+  cover: string
+  setCover: (v: string) => void
   voice: boolean
   setVoice: (v: boolean) => void
   busy: boolean
@@ -48,6 +52,7 @@ export function ScoreV2(c: {
   digest: Digest | null
 }) {
   const [share, setShare] = useState(false)
+  const tracks = useMusicTracks()
   const kind = c.info.needs === 'finished' ? 'bitmiş' : 'başlamamış'
   const heading = c.title.trim() || c.info.label
 
@@ -127,7 +132,7 @@ export function ScoreV2(c: {
               head={<><h2 className="st-h3 flex-1">{c.digest ? 'Üretilen video' : 'Taslak'}</h2><span className={c.digest ? 'st-meta' : 'st-meta min-[1024px]:max-[1399px]:hidden'}>{c.digest ? clock(c.digest.seconds) : 'Son görünümü şablon belirler'}</span></>}
             >
               {c.digest ? (
-                <FrameStage ratio={9 / 16}>{() => <video src={c.digest!.url} controls playsInline className="h-full w-full bg-black object-contain" />}</FrameStage>
+                <FrameStage ratio={9 / 16}>{() => <video src={c.digest!.url} poster={c.digest!.coverUrl} controls playsInline className="h-full w-full bg-black object-contain" />}</FrameStage>
               ) : c.chosen.length ? (
                 <FrameStage ratio={9 / 16}>{draft}</FrameStage>
               ) : (
@@ -158,7 +163,8 @@ export function ScoreV2(c: {
               </div>
               <Field label="Başlık"><input value={c.title} maxLength={40} placeholder={c.info.label} onChange={(e) => c.setTitle(e.target.value)} className="st-input" /></Field>
               {c.info.when === 'hafta' ? <Field label="Hafta etiketi" hint="İsteğe bağlı."><input value={c.round} maxLength={24} placeholder="15. hafta" onChange={(e) => c.setRound(e.target.value)} className="st-input" /></Field> : null}
-              <Field label="Müzik"><select value={c.music} onChange={(e) => c.setMusic(e.target.value)} className="st-input">{c.musics.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
+              <div><span className="st-label">Müzik</span><MusicSelect label="Müzik" tracks={tracks} builtin={[...c.musics]} value={c.music} onChange={c.setMusic} /></div>
+              <Field label="Instagram kapağı" hint="Başlık ve lig adıyla çizilir."><select value={c.cover} onChange={(e) => c.setCover(e.target.value)} className="st-input">{DIGEST_COVERS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
               <Toggle label="Skorlar sesli okunsun" checked={c.voice} onChange={c.setVoice} />
             </div>
           ),
@@ -171,6 +177,7 @@ export function ScoreV2(c: {
             </div>
             {c.digest ? (
               <>
+                {c.digest.coverUrl ? <a href={c.digest.coverUrl} target="_blank" rel="noreferrer" className={btn('ghost')}>Kapağı aç</a> : null}
                 <a href={c.digest.url} target="_blank" rel="noreferrer" className={btn()}><Download aria-hidden="true" /> İndir</a>
                 <Button icon={Clapperboard} busy={c.busy} disabled={!c.league || c.tooFew} onClick={c.build} data-testid="score-build">Yeniden üret</Button>
                 <Button variant="primary" icon={Send} onClick={() => setShare(true)}>Paylaş</Button>
