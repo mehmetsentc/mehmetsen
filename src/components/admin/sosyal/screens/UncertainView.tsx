@@ -4,8 +4,8 @@
  * Sosyal Medya › Paylaşımlar › «Sonucu belirsiz» — liste + GÜVENLİ DOĞRULAMA.
  *
  * Kaynak: yayın defterindeki açık kayıtlar (`GET /api/admin/social/publish-records`, en yeni 50 + toplam).
- * «Platformda doğrula» mevcut `…/publish-records/:id/check` ucunu çağırır: platformu yalnız OKUR, bulursa kaydı
- * «yayınlandı» diye kapatır, bulamazsa kayıt açık kalır. Bu ekrandan hiçbir yayın yeniden GÖNDERİLMEZ;
+ * «Platformda doğrula» mevcut `…/publish-records/:id/check` ucunu çağırır: platformu yalnız OKUR, sonucu yerel
+ * yayın defterine YAZAR: bulursa «yayınlandı», yayınlanmadığı kanıtlanırsa «başarısız» diye kapatır, kanıt yoksa açık bırakır. Bu ekrandan hiçbir yayın yeniden GÖNDERİLMEZ;
  * yeniden gönderme yalnız insan onaylı eski ekranda («Elle karar») kalır. Her doğrulama işlem günlüğüne yazılır.
  */
 import { useCallback, useMemo, useState } from 'react'
@@ -50,8 +50,8 @@ export function UncertainView({ accountId }: { accountId?: string }) {
       <div role="note" className="flex gap-2 rounded-lg bg-amber-500/10 px-3 py-2.5 text-[13px] leading-5 text-amber-900 dark:text-amber-200">
         <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
         <p>
-          <strong>Bu yayınlar kendiliğinden yeniden gönderilmez.</strong> Platformda yayımlanmış olabilirler. «Platformda doğrula» hesabı yalnız okur: gönderi bulunursa kayıt «yayınlandı» diye
-          kapanır, bulunamazsa kayıt açık kalır. Bu ekrandan yeniden gönderim yapılmaz.
+          <strong>Bu yayınlar kendiliğinden yeniden gönderilmez.</strong> Platformda yayımlanmış olabilirler. «Platformda doğrula» hesabı yalnız okur, sonucu buradaki kayda yazar: gönderi bulunursa kayıt
+          «yayınlandı», yayımlanmadığı kanıtlanırsa «başarısız» diye kapanır; kanıt yoksa açık kalır. Bu ekrandan yeniden gönderim yapılmaz.
         </p>
       </div>
 
@@ -162,7 +162,7 @@ export function UncertainView({ accountId }: { accountId?: string }) {
           </table>
         </div>
       )}
-      <SourceNote source="Yayın defteri (açık kayıtlar) · doğrulama platformu yalnız okur" at={q.at} />
+      <SourceNote source="Yayın defteri (açık kayıtlar) · doğrulama platformu yalnız okur, sonucu deftere yazar" at={q.at} />
     </div>
   )
 }
