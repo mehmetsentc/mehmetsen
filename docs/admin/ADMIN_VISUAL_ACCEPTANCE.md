@@ -94,7 +94,7 @@ Görseller fikstür verisiyle alındı; içindeki hesaplar, haberler ve sayılar
 | 12 | Sosyal Medya operasyon merkezi (P0) | Göstergeler eski kabuğa atıyordu | Göstergeler V3 listelerine gider; hesap bağlamı korunur | Gösterge 2 ↔ liste 2 | PASS (fikstür) · canlıdaki 59 belirsiz ve 3.000 yorum sayısı TEST EDİLMEDİ |
 | 13 | Hesap ve izin yönetimi (P0) | Yetenek bilgisi iki ayrı kaynaktan okunuyordu | Bütün yönetim ekranları yayın motorunun kuralından türetir; müşteri paneli aynı | `studioCapabilities.test.ts` | PASS (birim) · gerçek hesapla TEST EDİLMEDİ |
 | 14 | Yorumlar ve gelen kutusu (P1) | Hesap her ekranda yeniden seçiliyordu | Seçili hesap iki ekranda korunur | Mesaj → yorum → geri | KISMİ — ekip ataması ve «çözüldü» durumu yeni veri alanı ister |
-| 15 | Paylaşım sonuçları ve belirsiz yayınlar (P0) | Doğrulama yalnız eski ekrandaydı | V3'te «Platformda doğrula»: yalnız okur, kanıt varsa kapatır; yeniden gönderme düğmesi yok | 2 denetim, 0 yeniden gönderim | PASS (fikstür) · platform çağrısı canlıda TEST EDİLMEDİ |
+| 15 | Paylaşım sonuçları ve belirsiz yayınlar (P0) | Doğrulama yalnız eski ekrandaydı | V3'te «Platformda doğrula»: platformu yalnız okur, kanıt varsa yerel kaydı kapatır; yeniden gönderme düğmesi yok | 2 denetim, 0 yeniden gönderim | PASS (fikstür) · platform çağrısı canlıda TEST EDİLMEDİ |
 | 16 | API Merkezi, güvenlik, kotalar (P1) | Özet sayısı ile liste süzgeci farklı tanımlıydı | Tek tanım (`providerState.ts`); sayılar listeye gider; süzgeçler adreste | `providerState.test.ts` | PASS (birim) · tarayıcıda TEST EDİLMEDİ (fikstürde kapalı) |
 | 17 | AI yönetimi, talimatlar, maliyet (P1) | Tehlikeli işlem ana düğmeydi; en yeni sürüm «aktif» sanılıyordu; okunamayan maliyet $0 | Ayrı bakım bölümü; etkin sürüm doğru seçilir; salt okur sürüm farkı; «—» | `instructionVersions.test.ts`; tarayıcı | PASS (fikstür) · ağaç görünümü ve deneme çalıştırma yapılmadı |
 | 18 | Ortak tasarım sistemi (P1) | Her kabuk kendi düzenini kullanıyordu | Tek kabuk, mevcut renk değişkenleri; dokuz ekranda aynı hata / boş / yükleniyor ayrımı | 1280 / 1440 / 1920 / 375, açık ve koyu | KISMİ — eski ekranların tamamı ortak bileşene geçmedi |
@@ -173,5 +173,4 @@ Görseller fikstür verisiyle alındı; içindeki hesaplar, haberler ve sayılar
 
 ## Geri alma
 
-- Commit yok: `git restore --source=HEAD --staged --worktree .` ardından `git clean -fd src docs/admin` çalışma ağacını `7cb8ea0` durumuna döndürür (silinen dört dosya geri gelir, yeni dosyalar kalkar). Bu komut bu çalışmanın tamamını siler; yalnız vazgeçilirse çalıştırılmalı.
-- Commit edilirse tek commit olmalı; `git revert <sha>` yeterlidir. Yeni bayrak, şema ya da veri taşıması olmadığı için veri tarafında geri alınacak bir şey yoktur.
+- Aday yalnız yerel dalda commit'lidir; canlı dal etkilenmez. İnceleme adresi, güncel test karşılaştırması ve kabul listesi: `ADMIN_HUMAN_REVIEW.md`.

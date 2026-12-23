@@ -25,14 +25,14 @@ Her hücre: **ekran geçişi / tıklama / zorunlu geri dönüş / yeniden seçim
 | 11 | Görevden habere / hesaba | elle arama | 1 tık | PASS (test) |
 | 12 | Etkinlikten Reels'e | 1 / 1 / 0 / 1 | 1 / 1 / 0 / **0** | (kod) |
 | 13 | Onay ekranı → masaüstünde tek haber | çıkmaz: «mobil içindir» | inceleme ekranı açılır | KISMİ: fikstürde haber belgesi yok, yalnız hata durumu görüldü |
-| 14 | API Merkezi sayısı → aynı kayıtların listesi | 1 / 1 + süzgeç / 0 / 1 | 1 / 1 / 0 / **0** | PASS (test) · tarayıcıda görülmedi, fikstürde bölüm kapalı |
+| 14 | API Merkezi sayısı → aynı kayıtların listesi | 1 / 1 + süzgeç / 0 / 1 | 1 / 1 / 0 / **0** | PASS (fikstür): «Anahtarsız 2» → 2 kayıt |
 
 Kısalan hiçbir yol onay, yetki ya da platform denetimi kaldırılarak elde edilmedi.
 
 ## Belirsiz yayın akışı (ayrıntı)
 
 1. `/admin/sosyal/paylasimlar?durum=belirsiz` → satırda «Platformda doğrula».
-2. İstek platformdan **yalnız okur** (`POST …/check`). Kanıt varsa kayıt «yayınlandı» ya da «yayınlanmadı» olarak kapanır; yoksa açık kalır.
+2. Dış platform **yalnız okunur** (`POST …/check` → Meta'ya `GET`). Sonuç **yerel kayda yazılır**: bulunursa «yayınlandı», yayınlanmadığı kanıtlanırsa «başarısız» diye kapanır; kanıt yoksa kayıt açık kalır. Her sonuç işlem günlüğüne düşer. Ayrıntı: `ADMIN_HUMAN_REVIEW.md` bölüm 7.
 3. Ölçüm: ilk denemede «hâlâ işleniyor olabilir, kayıt açık kaldı»; ikincide «platformda bulundu, kapatıldı» + «Gönderiyi aç». Giden yazma isteği: yalnız 2 adet `/check`. Yeniden gönderme isteği **0**, ekranda yeniden gönderme düğmesi **0**.
 4. Reels ve video hikâye (Instagram, Facebook, Threads) dışındaki biçimlerde platformdan okuma desteklenmiyor; satırda neden yazar ve elle karar ekranına gidilir.
 5. Yeniden gönderme yalnız eski ekranda, «platformda kontrol ettim» onayıyla yapılabilir.
