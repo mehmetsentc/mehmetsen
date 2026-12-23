@@ -325,10 +325,17 @@ function StartView(props: { src: 'news' | 'text'; setSrc: (s: 'news' | 'text') =
     if (shell && props.presetCharacters) setCharacterIds(props.presetCharacters.split(',').filter((x) => /^ch[a-f0-9]{16}$/.test(x)).slice(0, 4))
   }, [shell, props.presetCharacters])
   const preset = props.presetNews
+  const [presetError, setPresetError] = useState<{ id: string; text: string } | null>(null)
   useEffect(() => {
     if (!shell || !preset) return
     setNewsId(preset)
-    void reelsCall<{ items: NewsHit[] }>('GET', `/api/admin/social/reels/news?ids=${encodeURIComponent(preset)}`).then((r) => r.ok && r.data.items[0] && setKeep(r.data.items[0]))
+    setPresetError(null)
+    void reelsCall<{ items: NewsHit[] }>('GET', `/api/admin/social/reels/news?ids=${encodeURIComponent(preset)}`).then((r) => {
+      const item = r.ok ? r.data.items[0] : undefined
+      if (item) setKeep(item)
+      // Adresteki haber okunamadıysa sonsuza kadar «yükleniyor» yazılmaz
+      else setPresetError({ id: preset, text: r.ok ? 'Seçili haber bulunamadı — listeden seçin' : 'Seçili haber okunamadı — listeden seçin' })
+    })
   }, [shell, preset])
   const soundSet = sound.voice !== null || sound.music !== null || sound.sfx !== null
 
@@ -381,6 +388,7 @@ function StartView(props: { src: 'news' | 'text'; setSrc: (s: 'news' | 'text') =
         retry={() => (setHits(null), void search(q))}
         setNewsId={(id) => (setNewsId(id), setKeep(hits?.find((h) => h.newsId === id) ?? null))}
         picked={keep?.newsId === newsId ? keep : picked}
+        missing={presetError && presetError.id === newsId && !picked ? presetError.text : null}
         setStyle={(s) => ((styleSet.current = true), setStyle(s))}
         setSound={(x) => setSound((y) => ({ ...y, ...x }))}
         go={() => void go()}

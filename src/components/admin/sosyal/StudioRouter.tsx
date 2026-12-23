@@ -14,6 +14,15 @@ import { StudioDataProvider, handle, useStudioData } from './data'
 import { SCREEN_TITLE, BASE, MAIN_NAV, ADMIN_NAV, isSocialStudioV3Enabled, parseRoute, ACCOUNT_TABS, type Route } from './nav'
 import { SocialShell } from './SocialShell'
 import { useAccountParam } from './useAccountParam'
+import { SectionBar, SectionBody, useSection } from './SectionBar'
+import { AccountReports } from '@/components/admin/social/AccountReports'
+import { AgentPanel } from '@/components/admin/social/AgentPanel'
+import { ProvinceNetworkPanel } from '@/components/admin/social/ProvinceNetworkPanel'
+import { SocialCommentsModeration } from '@/components/admin/social/SocialCommentsModeration'
+import { SocialHealthDetail } from '@/components/admin/social/SocialHealthDetail'
+import { SocialInboxPanel } from '@/components/admin/social/inbox/SocialInboxPanel'
+import { SocialPlacesPanel } from '@/components/admin/social/SocialPlacesPanel'
+import { SocialReportPanel } from '@/components/admin/social/SocialReportPanel'
 import { AutomationRulesPanel } from '@/components/admin/social/AutomationRulesPanel'
 import type { SocialAccountPublic } from '@/lib/social/accounts/types'
 import { Empty, Loading, NoAccess, Segmented, btnSecondary, card, focus, muted } from './ui'
@@ -65,7 +74,8 @@ function Screen({ route }: { route: Route }) {
         <Empty title="Bu adreste bir ekran yok" action={<Link href={BASE} className={btnSecondary}>Genel Bakış</Link>} />
       </SocialShell>
     )
-  const allowed = can(need(route))
+  // Hesap raporlarını (yalnız kendi görebildiği hesaplar; sunucu süzer) merkez yönetici olmayan ekip de okur.
+  const allowed = can(need(route)) || (route.screen === 'analytics' && can('social:view'))
   if (route.screen === 'account') {
     const a = byId.get(route.accountId!)
     const tab = ACCOUNT_TABS.find((t) => t.id === route.tab)
@@ -90,9 +100,9 @@ function Body({ screen }: { screen: Exclude<Route, { screen: 'not_found' }>['scr
     case 'accounts':
       return <AccountsScreen />
     case 'inbox':
-      return <InboxView />
+      return <InboxScreen />
     case 'comments':
-      return <CommentsView />
+      return <CommentsScreen />
     case 'posts':
       return <GlobalPosts />
     case 'compose':
@@ -104,18 +114,88 @@ function Body({ screen }: { screen: Exclude<Route, { screen: 'not_found' }>['scr
     case 'automation':
       return <GlobalAutomation />
     case 'network':
-      return <NetworkView />
+      return <NetworkScreen />
     case 'team':
       return <TeamView />
     case 'permissions':
       return <PermissionsView />
     case 'health':
-      return <HealthView />
+      return <HealthScreen />
     case 'settings':
       return <SettingsView />
     default:
       return null
   }
+}
+
+// ── Bölümlü ekranlar: eski panellerin işlevi yeni ekranın içinde (bileşen aynı, uç aynı, yetki aynı) ──
+
+function InboxScreen() {
+  const [s, setS] = useSection(['mesajlar', 'otomatik-cevap'] as const, 'mesajlar')
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <SectionBar value={s} onChange={setS} options={[{ id: 'mesajlar', label: 'Mesajlar' }, { id: 'otomatik-cevap', label: 'Otomatik cevap ve taslaklar' }]} />
+      {s === 'mesajlar' ? (
+        <div className="mt-3 flex min-h-0 min-w-0 flex-1 flex-col border-t border-[rgb(var(--color-border))]">
+          <InboxView />
+        </div>
+      ) : (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <SectionBody>
+            <SocialInboxPanel initialTab="settings" />
+          </SectionBody>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function CommentsScreen() {
+  const [s, setS] = useSection(['yorumlar', 'toplu-onay'] as const, 'yorumlar')
+  return (
+    <div>
+      <SectionBar value={s} onChange={setS} options={[{ id: 'yorumlar', label: 'Yorumlar' }, { id: 'toplu-onay', label: 'Toplu onay' }]} />
+      {s === 'yorumlar' ? (
+        <CommentsView />
+      ) : (
+        <SectionBody>
+          <SocialCommentsModeration />
+        </SectionBody>
+      )}
+    </div>
+  )
+}
+
+function NetworkScreen() {
+  const { can } = useCmsAuth()
+  const manager = can('system:settings')
+  const [s, setS] = useSection(['hesaplar', 'harita', 'konumlar'] as const, 'hesaplar')
+  return (
+    <div>
+      <SectionBar value={s} onChange={setS} options={[{ id: 'hesaplar', label: 'Bölgelere göre' }, { id: 'harita', label: 'Harita ve kurallar' }, ...(manager ? [{ id: 'konumlar' as const, label: 'Konum etiketleri' }] : [])]} />
+      {s === 'hesaplar' ? (
+        <NetworkView />
+      ) : (
+        <SectionBody>{s === 'harita' ? <ProvinceNetworkPanel /> : manager ? <SocialPlacesPanel /> : <NoAccess what="Konum etiketleri" />}</SectionBody>
+      )}
+    </div>
+  )
+}
+
+function HealthScreen() {
+  const [s, setS] = useSection(['ozet', 'uyum'] as const, 'ozet')
+  return (
+    <div>
+      <SectionBar value={s} onChange={setS} options={[{ id: 'ozet', label: 'Özet' }, { id: 'uyum', label: 'İşçi ve uyum ayrıntısı' }]} />
+      {s === 'ozet' ? (
+        <HealthView />
+      ) : (
+        <SectionBody>
+          <SocialHealthDetail />
+        </SectionBody>
+      )}
+    </div>
+  )
 }
 
 /** Genel ekranlarda hesap süzgeci: seçim adreste (`?hesap=`) durur, ekranlar arasında taşınır. */
@@ -139,26 +219,57 @@ function AccountScopeBar({ id, onChange, children }: { id: string; onChange: (id
 
 function GlobalAnalytics() {
   const [id, setId] = useAccountParam()
-  const { byId, central } = useStudioData()
+  const { byId } = useStudioData()
+  const { can } = useCmsAuth()
+  const manager = can('system:settings')
+  const [picked, setS] = useSection(['ozet', 'raporlar'] as const, 'ozet')
+  const s = manager ? picked : 'raporlar'
   const a = id ? byId.get(id) : undefined
   return (
     <div>
-      {central ? <AccountScopeBar id={id} onChange={setId} /> : null}
-      <AnalyticsView key={a?.id ?? 'all'} accountId={a?.id} />
+      {manager ? <SectionBar value={s} onChange={setS} options={[{ id: 'ozet', label: 'Analiz' }, { id: 'raporlar', label: 'Raporlar (CSV / PDF)' }]} /> : null}
+      {s === 'ozet' ? (
+        <>
+          <AccountScopeBar id={id} onChange={setId} />
+          <AnalyticsView key={a?.id ?? 'all'} accountId={a?.id} />
+        </>
+      ) : (
+        <SectionBody>
+          {manager ? <SocialReportPanel /> : null}
+          <AccountReports />
+        </SectionBody>
+      )}
     </div>
   )
 }
 
 function GlobalAutomation() {
+  const { can } = useCmsAuth()
+  const [s, setS] = useSection(['kurallar', 'vekil-editor'] as const, 'kurallar')
+  if (!can('system:settings')) return <AutomationView />
+  return (
+    <div>
+      <SectionBar value={s} onChange={setS} options={[{ id: 'kurallar', label: 'Kurallar' }, { id: 'vekil-editor', label: 'Vekil Editör (gölge)' }]} />
+      {s === 'kurallar' ? (
+        <AutomationRules />
+      ) : (
+        <SectionBody>
+          <AgentPanel />
+        </SectionBody>
+      )}
+    </div>
+  )
+}
+
+function AutomationRules() {
   const [id, setId] = useAccountParam()
   const { byId } = useStudioData()
-  const { can } = useCmsAuth()
   const a = id ? byId.get(id) : undefined
   const only = useMemo(() => (a ? (x: SocialAccountPublic) => x.id === a.id : undefined), [a])
-  if (!can('system:settings') || !a) {
+  if (!a) {
     return (
       <div>
-        {can('system:settings') ? <AccountScopeBar id={id} onChange={setId} /> : null}
+        <AccountScopeBar id={id} onChange={setId} />
         <AutomationView />
       </div>
     )

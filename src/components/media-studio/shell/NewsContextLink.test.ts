@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { isNewsDocId, newsEditHref } from './NewsContextLink'
+import { isNewsDocId, newsEditHref, newsToolLinks } from './NewsContextLink'
 import { reelsLinkFor } from '@/components/admin/video/TemplateGallerySection'
 
 const root = join(__dirname, '..', '..', '..', '..')
@@ -42,6 +42,14 @@ describe('editörden kaynak habere dönüş', () => {
       expect(s, f).not.toMatch(/href=\{`\/admin\/news\/\$\{[^}]+\}`\}/)
       expect(s, f).toMatch(/newsEditHref|NewsContextLink/)
     }
+  })
+
+  it('«Bu haberle» menüsü: bulunulan ekran dışında hepsi aynı haberi taşır ve sayfası vardır', () => {
+    const links = newsToolLinks('fx-news-001', 'reels')
+    expect(links.map((l) => l.id)).toEqual(['haber', 'video', 'kart', 'paylas', 'isler'])
+    for (const l of links.filter((x) => x.id !== 'isler')) expect(l.href).toContain('fx-news-001')
+    for (const p of ['media-studio/reels', 'video', 'kart-studyosu', 'gorev-merkezi']) expect(existsSync(join(root, `src/app/admin/${p}/page.tsx`)), p).toBe(true)
+    expect(read('src/components/admin/sosyal/screens/ComposeScreen.tsx')).toContain("sp?.get('haber')")
   })
 
   it('şablonla Reels bağlantısı kaynak haberi taşır', () => {

@@ -206,7 +206,7 @@ export default function ApiManagementPage() {
           <div className="flex items-center gap-2 border-b border-[rgb(var(--color-border))] px-5 py-3">
             <Key className="h-4 w-4 text-[rgb(var(--color-muted))]" />
             <h2 className="text-sm font-bold text-[rgb(var(--color-text))]">API Anahtarları</h2>
-            <button onClick={load} className="ml-auto"><RefreshCw className={cn('h-3.5 w-3.5 text-[rgb(var(--color-muted))]', loading && 'animate-spin')} /></button>
+            <button type="button" onClick={load} aria-label="Yenile" title="Yenile" className="ml-auto rounded p-1"><RefreshCw className={cn('h-3.5 w-3.5 text-[rgb(var(--color-muted))]', loading && 'animate-spin')} /></button>
           </div>
 
           {loading ? (

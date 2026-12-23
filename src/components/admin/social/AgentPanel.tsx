@@ -259,16 +259,16 @@ export function AgentPanel() {
   const c = data.corrections
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">
-        <span className="flex-1">
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-100">
+        <span className="flex-1 max-sm:basis-full">
           Vekil editör senin elle yaptığın paylaşımlardan öğrenir. Gölge modda her yayın aralığında «ben olsam bunu paylaşırdım» der,
           hiçbir şey yayımlamaz; iki saat sonra senin seçiminle karşılaştırır.
           {data.shadowEnabled ? '' : ' Sunucuda gölge mod henüz açık değil (SOCIAL_AGENT_SHADOW_ENABLED).'}
         </span>
-        <button onClick={backfill} disabled={backfilling} className="rounded-lg border border-blue-300 bg-white px-3 py-1.5 font-semibold">
+        <button onClick={backfill} disabled={backfilling} className="rounded-lg border border-blue-300 bg-white dark:border-blue-800 dark:bg-transparent px-3 py-1.5 font-semibold">
           {backfilling ? 'Aktarılıyor…' : 'Geçmiş paylaşımlardan öğren'}
         </button>
-        <button onClick={() => void load()} className="rounded-lg border border-blue-300 bg-white p-1.5" aria-label="Yenile">
+        <button onClick={() => void load()} className="rounded-lg border border-blue-300 bg-white dark:border-blue-800 dark:bg-transparent p-1.5" aria-label="Yenile">
           <RefreshCw className="h-4 w-4" />
         </button>
       </div>

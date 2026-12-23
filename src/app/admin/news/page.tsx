@@ -23,6 +23,7 @@ import { SearchMenu, type SearchOption } from '@/components/admin/ui/SearchMenu'
 import { publishedRowPatch } from '@/lib/news/publishedRowPatch'
 import { AdminNewsEditor } from '@/components/admin/AdminNewsEditor'
 import { MobileContent } from '@/components/admin/mobile/MobileContent'
+import { packListMemory, restoreListMemory } from '@/lib/admin/listMemory'
 import { adminNewsService, type AdminNewsFilter, type AdminNewsItem, type AdminNewsSort } from '@/services/adminNewsService'
 import { auth } from '@/lib/firebase/auth'
 import { shareLines, type ShareStatus } from '@/lib/social/shareStatus'
@@ -131,6 +132,8 @@ const SUB_LABEL: Partial<Record<AdminNewsFilter, string>> = {
 const DESK_VIEW_PARAM: Record<DeskView, string> = { all: '', fix: 'duzeltilecek', same: 'ayni' }
 const PROVINCE_SLUGS: readonly string[] = TURKISH_PROVINCES.map((p) => p.slug)
 const URL_STATUS_FILTERS: readonly string[] = ['published', 'pending', 'review', 'duplicate', 'draft', 'removed', 'featured', 'local-featured']
+const LIST_MEMORY_KEY = 'nahaber:admin-haber-listesi'
+
 function deskViewFromParam(raw: string | null): DeskView {
   return (Object.keys(DESK_VIEW_PARAM) as DeskView[]).find((k) => DESK_VIEW_PARAM[k] !== '' && DESK_VIEW_PARAM[k] === raw) ?? 'all'
 }
@@ -999,9 +1002,18 @@ function NewsRow({
           className="h-12 w-[72px]"
         />
 
-        <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-start gap-1.5">
-            <p className="line-clamp-2 min-w-0 flex-1 text-[13.5px] font-semibold leading-snug text-[rgb(var(--color-text))]" title={post.title}>{post.title}</p>
+        {/* Geniş ekranda (2xl) kategori-konum ve zaman ayrı sütundur; dar ekranda başlığın altındaki satırda kalır */}
+        <div className="min-w-0 flex-1 2xl:grid 2xl:grid-cols-[minmax(0,1fr)_190px] 2xl:gap-x-4">
+          <div className="flex min-w-0 items-start gap-1.5 2xl:col-start-1">
+            <button
+              type="button"
+              onClick={() => setExpanded((v) => !v)}
+              aria-expanded={expanded}
+              title={expanded ? 'Ayrıntıyı kapat' : 'Ayrıntıyı aç'}
+              className="line-clamp-2 min-w-0 flex-1 text-left text-[13.5px] font-semibold leading-snug text-[rgb(var(--color-text))] hover:underline"
+            >
+              {post.title}
+            </button>
             {nationalFeaturedOn && (
               <span title="Genelde öne çıkan" className="flex shrink-0 items-center gap-0.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">
                 <Star className="h-2.5 w-2.5 fill-current" /><span className="max-xl:sr-only">Genelde öne çıkan</span>
@@ -1023,7 +1035,8 @@ function NewsRow({
               </span>
             )}
           </div>
-          <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-[rgb(var(--color-muted))]">
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-[rgb(var(--color-muted))] 2xl:contents">
+            <div className="contents 2xl:col-start-2 2xl:row-span-4 2xl:row-start-1 2xl:flex 2xl:min-w-0 2xl:flex-col 2xl:items-start 2xl:justify-center 2xl:gap-1">
             <InlineCategoryChanger
               postId={post.id}
               categoryId={post.categoryId ?? ''}
@@ -1039,7 +1052,9 @@ function NewsRow({
               onCityChange={onCityChange}
               disabled={busy}
             />
-            <span aria-hidden className="h-3 w-px bg-[rgb(var(--color-border))]" />
+            </div>
+            <div className="contents 2xl:col-start-1 2xl:mt-0.5 2xl:flex 2xl:flex-wrap 2xl:items-center 2xl:gap-x-1.5 2xl:gap-y-0.5">
+            <span aria-hidden className="h-3 w-px bg-[rgb(var(--color-border))] 2xl:hidden" />
             <InlineFlagToggle
               active={nationalFeaturedOn}
               label="Genelde"
@@ -1074,11 +1089,12 @@ function NewsRow({
               {formatCount(post.viewsCount ?? 0)}
               <span className="sr-only">görüntülenme</span>
             </span>
-            <span className="whitespace-nowrap">{publishedAt}</span>
+            <span className="whitespace-nowrap 2xl:hidden">{publishedAt}</span>
             {post.status === 'published' ? <ShareBadge share={share} fallbackShared={socialPublished || storyPublished} /> : null}
+            </div>
           </div>
           {same && (
-            <div className="mt-1 flex flex-wrap gap-1.5 text-[11px]">
+            <div className="2xl:col-start-1 mt-1 flex flex-wrap gap-1.5 text-[11px]">
               {same.sources.length > 1 && (
                 <span title={same.sources.join(', ')} className="rounded-full bg-sky-50 px-2 py-0.5 font-semibold text-sky-700 dark:bg-sky-500/15 dark:text-sky-300">
                   🔗 Aynı haber · {same.sources.length} kaynak
@@ -1098,14 +1114,16 @@ function NewsRow({
             </div>
           )}
           {post.isDuplicate && post.duplicateReason && (
-            <p className="mt-0.5 line-clamp-1 text-[11px] text-orange-600 dark:text-orange-400">
+            <p className="2xl:col-start-1 mt-0.5 line-clamp-1 text-[11px] text-orange-600 dark:text-orange-400">
               ⚠️ {post.duplicateReason}
             </p>
           )}
           {!post.isDuplicate && post.spot && (
-            <p className="news-row-spot mt-0.5 line-clamp-1 text-[11px] italic text-[rgb(var(--color-muted))]">{post.spot}</p>
+            <p className="2xl:col-start-1 news-row-spot mt-0.5 line-clamp-1 text-[11px] italic text-[rgb(var(--color-muted))]">{post.spot}</p>
           )}
         </div>
+
+        <span className="hidden w-[104px] shrink-0 text-right text-[11px] text-[rgb(var(--color-muted))] 2xl:block" title={publishedAtStr ? new Date(publishedAtStr).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul' }) : undefined}>{publishedAt}</span>
 
         {/* Durum rozeti — sabit sütun, satırlar hizalı kalır */}
         <div className="hidden w-[84px] shrink-0 justify-end xl:flex">
@@ -1168,6 +1186,29 @@ function NewsRow({
           </div>
         </div>
       </div>
+
+      {/* Satır içi ayrıntı — listede zaten okunmuş alanlar; açılması ek veri okumaz */}
+      {expanded ? (
+        <div data-news-detail className="grid gap-x-8 gap-y-2 px-4 pb-3 pl-[126px] text-[12px] max-md:pl-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+          <div className="min-w-0 space-y-1.5">
+            <p className="leading-relaxed text-[rgb(var(--color-text))]">{post.spot || post.summary || 'Bu haberin özeti yok.'}</p>
+            {post.tags?.length ? <p className="text-[rgb(var(--color-muted))]">Etiketler: {post.tags.slice(0, 12).join(', ')}</p> : null}
+          </div>
+          <dl className="grid grid-cols-[90px_minmax(0,1fr)] gap-x-3 gap-y-1 self-start">
+            {([
+              ['Kaynak', post.sourceLabel || post.source || 'Belirtilmemiş'],
+              ['Yayın', post.publishedAt ? new Date(post.publishedAt).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul' }) : 'Yayınlanmadı'],
+              ['Kayıt', post.createdAt ? new Date(post.createdAt).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul' }) : '—'],
+              ['Kimlik', post.id],
+            ] as const).map(([k, v]) => (
+              <div key={k} className="contents">
+                <dt className="text-[rgb(var(--color-muted))]">{k}</dt>
+                <dd className="min-w-0 break-words font-medium text-[rgb(var(--color-text))]">{v}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      ) : null}
 
       {/* ⋯ Paylaş ve araçlar — satırın altında açılan panel (popover'lar düğmelerine bağlı kalır) */}
       {showTools ? (
@@ -2411,6 +2452,48 @@ function AdminNewsDesktopPage() {
     else setSelected(new Set(posts.map(p => p.id)))
   }
 
+  // Geri dönüş: listeden ayrılıp (haber düzenleme, başka ekran) dönünce aynı süzgeçte kaydırma ve seçim geri gelir.
+  const memoryRef = useRef({ scroll: 0, selected, query: '', ready: false })
+  memoryRef.current.selected = selected
+  if (memoryRef.current.ready) memoryRef.current.query = searchParams.toString()
+  useEffect(() => {
+    const m = memoryRef.current
+    if (m.ready || loading || rawTab || !posts.length) return
+    m.ready = true
+    m.query = searchParams.toString()
+    const main = document.querySelector<HTMLElement>('main.st-scroll')
+    let back: ReturnType<typeof restoreListMemory> = null
+    try {
+      back = restoreListMemory(window.sessionStorage.getItem(LIST_MEMORY_KEY), m.query, posts.map((p) => p.id), Date.now())
+    } catch {
+      // depolama kapalı
+    }
+    if (!back) return
+    if (back.selected.length) setSelected(new Set(back.selected))
+    const top = back.scroll
+    if (top && main) requestAnimationFrame(() => requestAnimationFrame(() => main.scrollTo({ top })))
+  }, [loading, posts, rawTab, searchParams])
+  useEffect(() => {
+    const m = memoryRef.current
+    const main = document.querySelector<HTMLElement>('main.st-scroll')
+    const onScroll = () => { m.scroll = main?.scrollTop ?? 0 }
+    main?.addEventListener('scroll', onScroll, { passive: true })
+    const save = () => {
+      if (!m.ready) return
+      try {
+        window.sessionStorage.setItem(LIST_MEMORY_KEY, packListMemory(m.query, m.scroll, m.selected, Date.now()))
+      } catch {
+        // depolama kapalı
+      }
+    }
+    window.addEventListener('pagehide', save)
+    return () => {
+      main?.removeEventListener('scroll', onScroll)
+      window.removeEventListener('pagehide', save)
+      save()
+    }
+  }, [])
+
   // Yerel listesindeki iller — il filtresi yokken mevcut sayfadaki haberlerden hesaplanır.
   // Bir il seçildiğinde sunucu yalnızca o ilin haberlerini döner, bu yüzden listeyi cache'leriz.
   const availableCities = useMemo(() => {
@@ -3083,11 +3166,17 @@ function AdminNewsDesktopPage() {
           {/* Header */}
           <div className="flex items-center gap-3 border-b border-[rgb(var(--color-border))] px-4 py-2.5">
             <input type="checkbox" checked={selected.size === posts.length && posts.length > 0}
-              onChange={toggleAll} className="h-3.5 w-3.5 accent-blue-600" />
+              onChange={toggleAll} aria-label="Sayfadaki bütün haberleri seç" className="h-3.5 w-3.5 accent-blue-600" />
             <span className="text-xs font-bold text-[rgb(var(--color-muted))]">
               {loading ? 'Yükleniyor…' : `${filtered.length} haber · Sayfa ${currentPage + 1}`}
             </span>
-            <Newspaper className="ml-auto h-4 w-4 text-[rgb(var(--color-muted))]" />
+            <Newspaper className="ml-auto h-4 w-4 text-[rgb(var(--color-muted))] 2xl:hidden" />
+            <div aria-hidden className="ml-auto hidden items-center gap-3 text-[11px] font-semibold text-[rgb(var(--color-muted))] 2xl:flex">
+              <span className="w-[190px]">Kategori ve konum</span>
+              <span className="w-[104px] text-right">Zaman</span>
+              <span className="w-[84px] text-right">Durum</span>
+              <span className="w-[248px] text-right">İşlem</span>
+            </div>
           </div>
 
           {loading ? (

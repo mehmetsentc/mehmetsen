@@ -30,6 +30,17 @@ const LAYER_ORDER: InstructionLayer[] = [
   'news',
 ]
 
+/** Katmanların Türkçe adı ve ne zaman uygulandığı. Sıra = birleşme sırası (sonraki, öncekinin üstüne eklenir). */
+const LAYER_TR: Record<InstructionLayer, [name: string, hint: string]> = {
+  global: ['Genel', 'bütün ajanlara'],
+  department: ['Bölüm', 'o bölümdeki ajanlara'],
+  role: ['Rol', 'o roldeki ajanlara'],
+  location: ['Konum', 'o ilin haberlerinde'],
+  agent: ['Ajan', 'ajan kartındaki özel talimat'],
+  task: ['Görev', 'iş başlarken eklenir'],
+  news: ['Haber', 'haber işlenirken eklenir'],
+}
+
 /** Adres çubuğundan gelen kimlik: yalnız güvenli karakterler kabul edilir. */
 const ID_RE = /^[A-Za-z0-9_.:-]{1,128}$/
 const lower = (v: string) => v.toLocaleLowerCase('tr')
@@ -309,20 +320,18 @@ function AiInstructionsInner() {
               if (needle && list.length === 0) return null
               if (list.length === 0 && (layer === 'task' || layer === 'news' || layer === 'agent')) {
                 return (
-                  <div key={layer} className="rounded-xl bg-[rgb(var(--color-surface))] px-3 py-2">
+                  <div key={layer} style={{ marginLeft: Math.min(idx, 4) * 10 }} className="rounded-xl border-l-2 border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] px-3 py-2">
                     <p className="text-[10px] font-bold uppercase tracking-wide text-[rgb(var(--color-muted))]">
-                      {idx + 1}. {layer}
+                      {idx + 1}. {LAYER_TR[layer][0]}
                     </p>
-                    <p className="text-xs text-[rgb(var(--color-muted))]">
-                      {layer === 'agent' ? 'Ajan customInstructions' : 'Runtime bağlamında eklenir'}
-                    </p>
+                    <p className="text-xs text-[rgb(var(--color-muted))]">Burada set tutulmaz: {LAYER_TR[layer][1]}.</p>
                   </div>
                 )
               }
               return (
-                <div key={layer}>
+                <div key={layer} data-layer={layer} style={{ marginLeft: Math.min(idx, 4) * 10 }} className={idx ? 'border-l-2 border-[rgb(var(--color-border))] pl-2' : undefined}>
                   <p className="mb-1 px-1 text-[10px] font-bold uppercase tracking-wide text-[rgb(var(--color-muted))]">
-                    {idx + 1}. {layer}
+                    {idx + 1}. {LAYER_TR[layer][0]} <span className="font-normal normal-case">· {LAYER_TR[layer][1]} · {list.length} set</span>
                   </p>
                   <div className="space-y-1">
                     {list.map((s) => (
@@ -340,7 +349,7 @@ function AiInstructionsInner() {
                       >
                         <span>{s.title}</span>
                         <span className="text-[10px] text-[rgb(var(--color-muted))]">
-                          v{s.activeVersion ?? '—'} · {s.status} · {s.scopeKey}
+                          v{s.activeVersion ?? '—'} · {s.status === 'active' ? 'etkin' : s.status === 'archived' ? 'arşivde' : s.status === 'draft' ? 'taslak' : s.status} · {s.scopeKey}
                         </span>
                       </button>
                     ))}
@@ -358,7 +367,7 @@ function AiInstructionsInner() {
                 <>
                   <h2 className="text-lg font-bold">{selected.title}</h2>
                   <p className="mt-1 text-xs text-[rgb(var(--color-muted))]">
-                    {selected.id} · layer={selected.layer} · aktif sürüm={selected.activeVersion ?? '—'}
+                    {LAYER_TR[selected.layer]?.[0] ?? selected.layer} katmanı · etkin sürüm {selected.activeVersion ?? '—'} · {selected.id}
                   </p>
                   {shownVersion?.failed ? (
                     <div role="alert" className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-red-500/30 bg-red-500/[0.06] px-3 py-2 text-sm">
@@ -428,7 +437,8 @@ function AiInstructionsInner() {
             </div>
 
             <div className="rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-4">
-              <h3 className="admin-section-title mb-2">Birleşik talimat önizlemesi</h3>
+              <h3 className="admin-section-title mb-1">Birleşik talimat önizlemesi</h3>
+              <p className="mb-2 text-xs text-[rgb(var(--color-muted))]">Kuru deneme: seçilen ajanın Genel → Bölüm → Rol → Konum → Ajan sırasıyla birleşen metnini gösterir. Yapay zekâ çağrılmaz, hiçbir şey kaydedilmez.</p>
               <div className="mb-2 flex flex-wrap gap-2">
                 <input
                   value={agentId}

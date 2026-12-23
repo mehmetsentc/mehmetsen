@@ -1944,6 +1944,9 @@ export function AdminNewsEditor({
       </div>
       <button
         type="button"
+        role="switch"
+        aria-checked={isBreaking}
+        aria-label="Son Dakika"
         onClick={() => setIsBreaking((v) => !v)}
         className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
           isBreaking ? 'bg-red-500' : 'bg-[rgb(var(--color-border))]'
@@ -1969,6 +1972,9 @@ export function AdminNewsEditor({
       </div>
       <button
         type="button"
+        role="switch"
+        aria-checked={featured}
+        aria-label="Genelde öne çıkan"
         onClick={() => {
           setFeatured((v) => {
             const next = !v
@@ -1982,8 +1988,6 @@ export function AdminNewsEditor({
         className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
           featured ? 'bg-amber-500' : 'bg-[rgb(var(--color-border))]'
         }`}
-        aria-pressed={featured}
-        aria-label="Genelde öne çıkan"
       >
         <span
           className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
@@ -2005,6 +2009,9 @@ export function AdminNewsEditor({
       </div>
       <button
         type="button"
+        role="switch"
+        aria-checked={localFeatured}
+        aria-label="Yerelde öne çıkan"
         onClick={() => {
           setLocalFeatured((v) => {
             const next = !v
@@ -2022,8 +2029,6 @@ export function AdminNewsEditor({
         className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
           localFeatured ? 'bg-sky-500' : 'bg-[rgb(var(--color-border))]'
         }`}
-        aria-pressed={localFeatured}
-        aria-label="Yerelde öne çıkan"
       >
         <span
           className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
@@ -2043,6 +2048,9 @@ export function AdminNewsEditor({
         </div>
         <button
           type="button"
+          role="switch"
+          aria-checked={isLiveBlog}
+          aria-label="Canlı Blog"
           onClick={() => setIsLiveBlog((v) => !v)}
           className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
             isLiveBlog ? 'bg-emerald-500' : 'bg-[rgb(var(--color-border))]'

@@ -211,6 +211,7 @@ export default function FeedAlgorithmPage() {
             type="button"
             role="switch"
             aria-checked={ops.liveEnabled}
+            aria-label="Algoritma işlemi"
             disabled={!canManage || opsSaving}
             onClick={() => toggleLive(!ops.liveEnabled)}
             className={cn(

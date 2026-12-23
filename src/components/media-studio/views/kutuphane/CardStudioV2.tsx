@@ -13,6 +13,7 @@ import { Button, Drawer, EmptyState, ErrorState, Field, IconButton, Note, Pill, 
 import { Workbench, type Pane } from '../../ui/Workbench'
 import { CardDraft } from './CardDraft'
 import { useNewsCard, type CardAspect, type NewsCardCtl } from './useNewsCard'
+import { NewsContextMenu } from '@/components/media-studio/shell/NewsContextMenu'
 import { NewsContextLink, isNewsDocId } from '@/components/media-studio/shell/NewsContextLink'
 import { useSearchParams } from 'next/navigation'
 
@@ -215,7 +216,7 @@ export function CardStudioV2(p: CardStudioCtl) {
           <div className="flex w-full min-w-0 flex-wrap items-center justify-end gap-3">
             <div className="mr-auto min-w-0 max-w-full flex-1 basis-[200px] text-[13px]">
               {picked ? <p className="truncate text-[14px] font-semibold">{picked.title || k.content?.headline || 'Seçilen haber'}</p> : null}
-              {picked ? <NewsContextLink newsId={picked.newsId} label="Haberi aç" /> : null}
+              {picked ? <span className="flex flex-wrap gap-x-4"><NewsContextLink newsId={picked.newsId} label="Haberi aç" /><NewsContextMenu newsId={picked.newsId} current="kart" /></span> : null}
               <p className="truncate" role="status">
                 {k.problem ? <span className="text-[rgb(var(--st-warn))]">{k.problem}</span> : k.info?.review || k.info?.sensitive ? <span className="text-[rgb(var(--st-warn))]">Hassas haber: yalnız sade şablonlar açık; paylaşmadan önce metni bir editör kontrol etsin.</span> : picked && k.tpl ? <span className="text-[rgb(var(--color-muted))]">{[NEWS_CARD_INFO[k.tpl].label, k.aspect, urls.length > 1 ? `${urls.length} karelik set hazır` : urls.length ? 'Kart hazır' : null].filter(Boolean).join(' · ')}</span> : null}
               </p>

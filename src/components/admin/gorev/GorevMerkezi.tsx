@@ -60,6 +60,7 @@ const GROUPS: Array<{ id: GorevGroupBy; label: string }> = [
   { id: 'tur', label: 'Türe göre' },
   { id: 'kategori', label: 'Kategoriye göre' },
   { id: 'hesap', label: 'Hesaba göre' },
+  { id: 'haber', label: 'Habere / projeye göre' },
 ]
 
 const mmss = (ms: number) => {

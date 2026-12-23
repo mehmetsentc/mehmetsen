@@ -63,6 +63,14 @@ export function ComposeScreen() {
     return (news.data?.items ?? []).filter((n) => !f || n.title.toLocaleLowerCase('tr-TR').includes(f))
   }, [news.data, q])
   const pickable = useMemo(() => accounts.filter((a) => a.canPublish && a.platform !== 'tiktok'), [accounts])
+  // Stüdyodan / haber masasından gelen haber (`?haber=`): liste okununca seçilir. Yeni okuma yapılmaz; uygunluk uydurulmaz.
+  const want = sp?.get('haber') ?? ''
+  const items = news.data?.items
+  useEffect(() => {
+    if (!items || !/^[A-Za-z0-9_-]{6,128}$/.test(want)) return
+    setPick((cur) => cur ?? items.find((n) => n.newsId === want) ?? { newsId: want, title: 'Seçilen haber', imageUrl: null, publishedAt: null, citySlug: null, url: '', eligible: false, code: 'not_in_list', reason: 'Haber son 40 yayınlanmış haber arasında değil; uygunluğu burada denetlenemedi. Paylaşımı Haberler listesindeki satırından yapın.', action: null })
+  }, [items, want])
+
   const chosen = targets.map((id) => byId.get(id)).filter((a): a is NonNullable<typeof a> => !!a)
 
   const checks = useMemo(() => {

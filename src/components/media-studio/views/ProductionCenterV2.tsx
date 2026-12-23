@@ -201,7 +201,7 @@ export function ProductionCenterV2(p: ProductionCenterProps) {
           <Pick label="İş türü" all="Tüm türler" value={filter.kind} options={facets.kinds} onChange={(kind) => setFilter({ kind })} />
           <Pick label="Kategori" all="Tüm kategoriler" value={filter.category} options={facets.categories} onChange={(category) => setFilter({ category })} />
           <Pick label="Platform ya da hesap" all="Tüm hesaplar" value={filter.account} options={[...facets.platforms, ...facets.accounts]} onChange={(account) => setFilter({ account })} />
-          <select aria-label="Gruplama" value={filter.group} onChange={(e) => setFilter({ group: e.target.value as GorevGroupBy })} className="st-input w-auto max-md:w-full"><option value="yok">Duruma göre</option><option value="tur">Türe göre grupla</option><option value="kategori">Kategoriye göre grupla</option><option value="hesap">Hesaba göre grupla</option></select>
+          <select aria-label="Gruplama" value={filter.group} onChange={(e) => setFilter({ group: e.target.value as GorevGroupBy })} className="st-input w-auto max-md:w-full"><option value="yok">Duruma göre</option><option value="tur">Türe göre grupla</option><option value="kategori">Kategoriye göre grupla</option><option value="hesap">Hesaba göre grupla</option><option value="haber">Habere / projeye göre grupla</option></select>
           {facet || filter.status !== 'tumu' ? <Button variant="ghost" icon={X} onClick={() => setFilter({ ...DEFAULT_FILTER, group: filter.group })}>Temizle</Button> : null}
         </div>
         {p.tasks ? <span className="st-meta ml-auto text-[12px] max-md:hidden">{p.shownCount} / {p.tasks.length} iş</span> : null}

@@ -258,9 +258,9 @@ function Topbar({ area, areaHref, page, action, onSearch }: { area: string | nul
         </ol>
       </nav>
       <div className="flex shrink-0 items-center gap-1.5">
-        <button type="button" onClick={onSearch} className={cn('flex h-9 w-56 items-center gap-2.5 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] px-3 text-left text-[13.5px] text-[rgb(var(--color-muted))] hover:border-[rgb(var(--color-muted))]/50 max-xl:w-9 max-xl:justify-center max-xl:px-0 2xl:w-72', focusRing)} aria-label="Ara (Ctrl/⌘ K)">
+        <button type="button" onClick={onSearch} className={cn('flex h-9 w-60 items-center gap-2.5 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] px-3 text-left text-[13.5px] text-[rgb(var(--color-muted))] hover:border-[rgb(var(--color-muted))]/50 max-xl:w-9 max-xl:justify-center max-xl:px-0 2xl:w-72', focusRing)} aria-label="Ara (Ctrl/⌘ K)">
           <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span className="flex-1 max-xl:hidden">Sayfa, haber veya komut ara</span>
+          <span className="min-w-0 flex-1 truncate max-xl:hidden">Sayfa, haber, komut ara</span>
           <kbd className="font-sans text-[11px] max-xl:hidden">⌘K</kbd>
         </button>
         {action}

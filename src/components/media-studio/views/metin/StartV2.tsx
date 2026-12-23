@@ -13,6 +13,7 @@ import { Button, EmptyState, ErrorState, Field, Pill, SearchInput, Segmented, Sk
 import { Workbench } from '../../ui/Workbench'
 import { dateTr } from '../taskMeta'
 import { clock, FrameStage, MusicField, newsCategory, StagePanel, StylePicker, useVoiceList, voiceName, VoiceSelect } from './parts'
+import { NewsContextMenu } from '@/components/media-studio/shell/NewsContextMenu'
 import { newsEditHref } from '@/components/media-studio/shell/NewsContextLink'
 
 export interface StartNews { newsId: string; title: string; category: string; city: string | null; imageUrl: string | null; hasVideo: boolean; publishedAt: number | null }
@@ -39,6 +40,8 @@ export function StartV2(c: {
   newsId: string | null
   setNewsId: (id: string) => void
   picked: StartNews | null
+  /** Adresle gelen haber okunamadıysa nedeni. */
+  missing?: string | null
   style: StoryStyle
   setStyle: (s: StoryStyle) => void
   format: StoryFormat
@@ -65,7 +68,7 @@ export function StartV2(c: {
   const chars = [...c.script.trim()].length
   const est = chars / 14.5
   const over = est > MAX_SECONDS[c.len]
-  const ready = news ? Boolean(c.newsId) : Boolean(c.topic.trim() || c.script.trim())
+  const ready = news ? Boolean(c.newsId) && !c.missing : Boolean(c.topic.trim() || c.script.trim())
   const music = c.sound.music ?? d?.music ?? 'none'
   const sfx = c.sound.sfx ?? d?.sfx ?? false
   const voice = c.sound.voice ?? d?.voice ?? null
@@ -143,7 +146,7 @@ export function StartV2(c: {
         footer={
           <>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[14px] font-semibold">{news ? c.picked?.title ?? (c.newsId ? 'Seçili haber yükleniyor' : 'Haber seçilmedi') : c.topic.trim() || (chars ? 'Hazır metinden video' : 'Konu ya da metin yazılmadı')}</p>
+              <p className="truncate text-[14px] font-semibold">{news ? c.picked?.title ?? c.missing ?? (c.newsId ? 'Seçili haber yükleniyor' : 'Haber seçilmedi') : c.topic.trim() || (chars ? 'Hazır metinden video' : 'Konu ya da metin yazılmadı')}</p>
               <p className="st-meta truncate">{th.label} · {c.format === 'vertical' ? 'Dikey 9:16' : 'Yatay 16:9'} · {c.len} dk{!news && c.characterIds.length ? ` · ${c.characterIds.length} karakter` : ''}</p>
             </div>
             <Button variant="primary" busy={c.busy} disabled={!ready} onClick={c.go} className="max-sm:w-full">AI ile hazırla {c.busy ? null : <ArrowRight aria-hidden="true" />}</Button>
@@ -220,6 +223,7 @@ function NewsPick(c: Pick<Parameters<typeof StartV2>[0], 'q' | 'setQ' | 'hits' |
             <Pill tone="ok">Seçili haber</Pill>
             {c.picked.hasVideo ? <Pill icon={Video}>Videolu</Pill> : null}
             <a href={newsEditHref(c.picked.newsId)} target="_blank" rel="noreferrer" className="st-link ml-auto text-[13px]">Haberi aç <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" /></a>
+            <NewsContextMenu newsId={c.picked.newsId} current="video" />
           </div>
           <p className="st-h3 line-clamp-3">{c.picked.title}</p>
           <p className="st-meta mt-1">{meta(c.picked)}</p>

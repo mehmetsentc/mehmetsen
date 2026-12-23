@@ -23,6 +23,7 @@ import { SettingsDigest } from './SettingsDigest'
 import { SettingsSingle } from './SettingsSingle'
 import { SourcePanel } from './SourcePanel'
 import type { ReelsCtl } from './types'
+import { NewsContextMenu } from '@/components/media-studio/shell/NewsContextMenu'
 import { NewsContextLink } from '@/components/media-studio/shell/NewsContextLink'
 
 const MODES: Array<{ id: Mode; label: string }> = [
@@ -119,7 +120,7 @@ function Bench({ c, madeKey }: { c: ReelsCtl; madeKey: string | null }) {
             <div className="min-w-0 flex-1 basis-24 sm:basis-40">
               <p className="truncate text-[14px] font-semibold" title={status}>{status}</p>
               <p className={cn('st-meta truncate', stale && '!text-[rgb(var(--st-warn))]')}>{detail}</p>
-              {!digest && !upload && c.picked ? <NewsContextLink newsId={c.picked.newsId} className="mt-0.5" /> : null}
+              {!digest && !upload && c.picked ? <span className="mt-0.5 flex flex-wrap gap-x-4"><NewsContextLink newsId={c.picked.newsId} label="Haberi aç" /><NewsContextMenu newsId={c.picked.newsId} current="reels" /></span> : null}
             </div>
             <OverflowMenu
               label="Üretim seçenekleri"

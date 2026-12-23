@@ -105,6 +105,7 @@ export function ScheduledShares() {
       </div>
       <p className={cn('text-[12px]', muted)}>
         Paylaşım planlamak için: Haberler → «Paylaş ve araçlar» ya da Reels Stüdyosu / Kaydedilenler → Paylaş → onay adımında <b>Planla</b>. Planlanan paylaşım seçilen saatten sonraki 5 dakika içinde yapılır (Türkiye saati).
+       Aynı planlar <Link href="/admin/sosyal/takvim" className="font-semibold underline">Sosyal Medya takviminde</Link> gün, hafta ve ay olarak görünür.
       </p>
 
       {items === null ? (

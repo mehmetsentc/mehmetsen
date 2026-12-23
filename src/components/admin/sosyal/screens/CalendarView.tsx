@@ -9,6 +9,7 @@
  */
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
+import { useRouter, useSearchParams } from 'next/navigation'
 import toast from 'react-hot-toast'
 import { CalendarDays, ChevronLeft, ChevronRight, Clock, PenSquare, RefreshCw, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -41,11 +42,32 @@ const WD = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz']
 export function CalendarView({ accountId }: { accountId?: string }) {
   const { byId, accounts } = useStudioData()
   const q = useStudioQuery<{ items: Item[] }>(`/api/admin/social/scheduled-shares${accountId ? `?accountId=${encodeURIComponent(accountId)}` : ''}`)
-  const [view, setView] = useState<View>('week')
-  const [anchor, setAnchor] = useState(() => startOfDay(Date.now()))
-  const [platform, setPlatform] = useState<'' | Platform>('')
+  // Görünüm, gün, platform ve durum ADRESTE durur: ekran değiştirip dönünce ya da yenileyince takvim aynı yerde açılır.
+  const router = useRouter()
+  const sp = useSearchParams()
+  const pick = <T extends string>(key: string, ids: readonly T[], fallback: T): T => {
+    const v = sp?.get(key) ?? ''
+    return (ids as readonly string[]).includes(v) ? (v as T) : fallback
+  }
+  const patch = (p: Record<string, string>) => {
+    const next = new URLSearchParams(sp?.toString() ?? '')
+    for (const [k, v] of Object.entries(p)) if (v) next.set(k, v)
+      else next.delete(k)
+    const str = next.toString()
+    router.replace(str ? `?${str}` : '?', { scroll: false })
+  }
+  const view = pick<View>('gorunum', ['day', 'week', 'month', 'list'], 'week')
+  const setView = (v: View) => patch({ gorunum: v === 'week' ? '' : v })
+  const dayParam = sp?.get('gun') ?? ''
+  const anchor = (/^\d{4}-\d{2}-\d{2}$/.test(dayParam) ? istanbulToEpoch(dayParam, '00:00') : null) ?? startOfDay(Date.now())
+  const gun = (ms: number) => (dk(ms) === dk(Date.now()) ? '' : dk(ms))
+  const setAnchor = (ms: number) => patch({ gun: gun(ms) })
+  const openDay = (ms: number) => patch({ gun: gun(ms), gorunum: 'day' })
+  const platform = pick<'' | Platform>('platform', PLATFORMS, '')
+  const setPlatform = (v: '' | Platform) => patch({ platform: v })
   const [acc, setAcc] = useAccountParam()
-  const [status, setStatus] = useState<'' | 'queued' | 'done' | 'problem'>('')
+  const status = pick<'' | 'queued' | 'done' | 'problem'>('durum', ['queued', 'done', 'problem'], '')
+  const setStatus = (v: string) => patch({ durum: v })
   const [sel, setSel] = useState<Item | null>(null)
 
   const items = useMemo(
@@ -81,14 +103,17 @@ export function CalendarView({ accountId }: { accountId?: string }) {
     const from = first - weekday(first) * DAY
     return { from, days: 42, month: mo }
   }, [view, anchor])
-  const step = (dir: 1 | -1) =>
-    setAnchor((a) => {
+  const step = (dir: 1 | -1) => {
+    const a = anchor
+    const next = () => {
       if (view === 'day' || view === 'list') return a + dir * DAY * (view === 'list' ? 7 : 1)
       if (view === 'week') return a + dir * 7 * DAY
       const [y, mo] = dk(a).split('-').map(Number)
       const d = new Date(Date.UTC(y, mo - 1 + dir, 1))
       return istanbulToEpoch(`${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-01`, '00:00') ?? a
-    })
+    }
+    setAnchor(next())
+  }
   const title = view === 'day' ? fmt(anchor, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : view === 'week' ? `${fmt(range.from, { day: 'numeric', month: 'short' })} – ${fmt(range.from + 6 * DAY, { day: 'numeric', month: 'short', year: 'numeric' })}` : view === 'month' ? fmt(anchor, { month: 'long', year: 'numeric' }) : 'Bütün planlar'
   const today = dk(Date.now())
   const accountOptions = useMemo(() => accounts.filter((a) => (q.data?.items ?? []).some((i) => i.accountId === a.id)), [accounts, q.data])
@@ -143,7 +168,7 @@ export function CalendarView({ accountId }: { accountId?: string }) {
               ))}
             </select>
           ) : null}
-          <select aria-label="Durum" value={status} onChange={(e) => setStatus(e.target.value as typeof status)} className={cn('h-9 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 text-[13px]', focus)}>
+          <select aria-label="Durum" value={status} onChange={(e) => setStatus(e.target.value)} className={cn('h-9 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 text-[13px]', focus)}>
             <option value="">Tüm durumlar</option>
             <option value="queued">Bekleyen</option>
             <option value="done">Paylaşılan</option>
@@ -208,14 +233,14 @@ export function CalendarView({ accountId }: { accountId?: string }) {
                 return (
                   <div key={key} className={cn('min-w-0 border-b border-r border-[rgb(var(--color-border)/0.7)] p-1', out && 'bg-[rgb(var(--color-surface)/0.4)]', key === today && 'bg-[rgb(var(--color-brand)/0.05)]')}>
                     {view === 'month' ? (
-                      <button type="button" onClick={() => (setAnchor(startOfDay(ms)), setView('day'))} className={cn('mb-1 rounded px-1 text-[12px] font-semibold hover:underline', key === today && 'bg-[rgb(var(--color-brand))] text-white', out && muted)}>
+                      <button type="button" onClick={() => openDay(startOfDay(ms))} className={cn('mb-1 rounded px-1 text-[12px] font-semibold hover:underline', key === today && 'bg-[rgb(var(--color-brand))] text-white', out && muted)}>
                         {Number(key.slice(8))}
                       </button>
                     ) : null}
                     <div className="space-y-1">
                       {(view === 'month' ? list.slice(0, 3) : list).map((i) => chip(i, view === 'month'))}
                       {view === 'month' && list.length > 3 ? (
-                        <button type="button" onClick={() => (setAnchor(startOfDay(ms)), setView('day'))} className={cn('px-1 text-[11px] font-semibold hover:underline', muted)}>
+                        <button type="button" onClick={() => openDay(startOfDay(ms))} className={cn('px-1 text-[11px] font-semibold hover:underline', muted)}>
                           +{list.length - 3} daha
                         </button>
                       ) : null}

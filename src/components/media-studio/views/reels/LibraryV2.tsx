@@ -40,6 +40,7 @@ function ShareStatus({ it, posts, hasViews }: { it: LibraryItem; posts: NonNulla
   if (!shares.length && !posts.length) return <span><Pill>Paylaşılmadı</Pill></span>
   const ok = shares.filter((s) => s.status === 'succeeded')
   const unsure = shares.filter((s) => s.status === 'uncertain')
+  const failed = shares.filter((s) => s.status === 'failed')
   // Yayın kaydında olmayan ama etkileşimi okunan eski gönderiler de listede kalır.
   const extra = posts.filter((p) => !shares.some((s) => s.platform === p.platform && s.format === p.format && (s.accountName ?? '') === (p.accountName ?? '')))
   const count = ok.length + extra.length
@@ -48,6 +49,7 @@ function ShareStatus({ it, posts, hasViews }: { it: LibraryItem; posts: NonNulla
       <summary className="cursor-pointer list-none">
         {count ? <Pill tone="ok">Paylaşıldı · {count} hesap</Pill> : null}
         {unsure.length ? <Pill tone="warn" className={count ? 'ml-1' : ''}>{unsure.length} sonucu belirsiz</Pill> : null}
+        {failed.length ? <Pill tone="err" className={count || unsure.length ? 'ml-1' : ''}>{failed.length} başarısız</Pill> : null}
         {!hasViews && count ? <span className="st-meta ml-1">sayılar bekleniyor</span> : null}
       </summary>
       <ul className="mt-1 space-y-1">
@@ -57,7 +59,7 @@ function ShareStatus({ it, posts, hasViews }: { it: LibraryItem; posts: NonNulla
           return (
             <li key={`s${i}`}>
               {s.permalink ? <a href={s.permalink} target="_blank" rel="noopener noreferrer" className="st-link">{name}</a> : name}
-              <span className="st-meta block">{FORMAT_TR(s.format)}{s.status === 'uncertain' ? ' · sonucu belirsiz, doğrulanmadı' : ''}{s.at ? ` · ${whenTr(s.at)}` : ''}{post ? ICON.filter(([k]) => typeof post.metrics[k] === 'number').map(([k, , l]) => ` · ${formatCountTr(post.metrics[k]!)} ${l}`) : ''}</span>
+              <span className="st-meta block">{FORMAT_TR(s.format)}{s.status === 'uncertain' ? ' · sonucu belirsiz, doğrulanmadı' : s.status === 'failed' ? ' · son deneme başarısız' : ''}{s.at ? ` · ${whenTr(s.at)}` : ''}{post ? ICON.filter(([k]) => typeof post.metrics[k] === 'number').map(([k, , l]) => ` · ${formatCountTr(post.metrics[k]!)} ${l}`) : ''}</span>
             </li>
           )
         })}

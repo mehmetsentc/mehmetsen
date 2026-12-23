@@ -240,7 +240,7 @@ export default function AnalyticsPage() {
                 {p.label}
               </button>
             ))}
-            <button onClick={load} className="flex items-center gap-1 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-1.5 text-xs text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]">
+            <button onClick={load} aria-label="Yenile" title="Yenile" className="flex items-center gap-1 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-1.5 text-xs text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]">
               <RefreshCw className={cn('h-3 w-3', loading && 'animate-spin')} />
             </button>
           </div>

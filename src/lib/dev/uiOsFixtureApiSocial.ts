@@ -21,6 +21,8 @@ import type { SocialAccountPublic, SocialConnectionMethod } from '@/lib/social/a
 import type { AutomationRule } from '@/lib/social/automation/types'
 import type { AutomationJobPublic } from '@/lib/social/automation/jobs'
 import type { ScheduledMode } from '@/lib/social/scheduledShareModel'
+import type { InboxSettings } from '@/lib/social/inbox/model'
+import type { AccountReport, AccountReportRow, Bucket, Cell, Figures, Period } from '@/lib/social/accountMetrics/model'
 
 // ── Zaman ───────────────────────────────────────────────────────────────────
 
@@ -1002,6 +1004,66 @@ function buildJobs(now: number): AutomationJobPublic[] {
   ]
 }
 
+// ── Bölümlü ekranlar (?bolum=): otomatik cevap · toplu onay · hesap raporu · konum · vekil editör ──
+
+function buildInboxSettings(now: number) {
+  const accounts = buildCoreAccounts(now).map((a, i) => {
+    const settings: InboxSettings = { commentMode: i % 3 === 0 ? 'draft' : 'off', dmMode: i % 4 === 0 ? 'draft' : 'off', autoCategories: ['thanks', 'link_request'], dailyLimit: 20, minIntervalSec: 120, paused: i === 5, updatedAt: i % 3 === 0 ? now - 2 * D : null, updatedBy: null }
+    const cap = (k: CapabilityKey) => { const v = a.capabilities.find((x) => x.key === k)?.state; return v === 'granted' || v === 'missing' || v === 'unsupported' ? v : 'unknown' }
+    return { accountId: a.id, platform: a.platform, connectionMethod: METHOD[a.platform], name: accName(a), status: a.status, citySlug: a.ownership.citySlug, central: a.ownership.central, reply: cap('comments_reply'), messages: cap('messages'), missing: a.capabilities.flatMap((x) => x.missing), settings, messagesSubscribedAt: cap('messages') === 'granted' ? now - 9 * D : null }
+  })
+  return { accounts, global: { env: false, paused: false, enabled: false }, webhookConfigured: true }
+}
+
+function buildModeration(now: number, status: string) {
+  const all = buildComments(now)
+  const row = (c: Comment) => ({ id: c.id, newsId: c.post.newsId, newsTitle: c.post.title, platform: c.platform, author: c.author, text: c.text, createdAt: c.at, fetchedAt: now - 5 * MIN, status: c.siteStatus, permalink: null, category: 'question' as const, autoBlock: null, reply: null, hidden: c.hidden })
+  const recent = NEWS.slice(0, 3).map((n, i) => ({ newsId: n.newsId, slug: null, title: n.title, updatedAt: now - (i + 1) * 40 * MIN, totals: { views: 1200 * (i + 1), likes: 64 * (i + 1), comments: 7 + i }, targets: [
+    { platform: 'instagram' as const, accountName: '@nahaber_fikstur_merkez', state: i === 1 ? 'permission_missing' : 'ok', missing: i === 1 ? ['instagram_manage_insights'] : [], permalink: null, metrics: (i === 1 ? {} : { views: 1200 * (i + 1), likes: 64 * (i + 1) }) as Record<string, number> },
+  ] }))
+  return { comments: all.filter((c) => c.siteStatus === status).map(row), pendingCount: all.filter((c) => c.siteStatus === 'pending').length, recent }
+}
+
+const cell = (value: number | null, partial = false): Cell => ({ value, partial })
+function figuresOf(seed: number, k: number, state: AccountReportRow['states']): Figures {
+  return { followersChange: cell(((seed % 41) - 8) * k), views: cell(state.views === 'ok' ? (900 + (seed % 5200)) * k : null, seed % 7 === 0), likes: cell(state.likes === 'ok' ? (30 + (seed % 260)) * k : null) }
+}
+const PERIOD_LEN: Record<Period, number> = { gun: 1, hafta: 7, ay: 30 }
+function buildAccountReport(now: number, period: Period): AccountReport {
+  const n = PERIOD_LEN[period]
+  const rows = buildAccounts(now).map((a): AccountReportRow => {
+    const seed = seedOf(a.id)
+    const broken = a.status !== 'active'
+    const states: AccountReportRow['states'] = a.platform === 'youtube' ? { followers: 'ok', views: 'ok', likes: 'unsupported' } : seed % 3 === 0 ? { followers: 'ok', views: 'permission', likes: 'permission' } : { followers: 'ok', views: 'ok', likes: 'ok' }
+    return { id: a.id, platform: a.platform, name: accName(a), owner: a.ownership.publisherId ? 'Fikstür yayıncı' : 'NaHaber', status: a.status, followers: broken ? null : 800 + (seed % 42_000), measuredAt: broken ? null : now - 9 * H, states: broken ? {} : states, problem: broken ? 'needs_reauth' : null, now: broken ? { followersChange: cell(null), views: cell(null), likes: cell(null) } : figuresOf(seed, n, states), before: broken ? { followersChange: cell(null), views: cell(null), likes: cell(null) } : figuresOf(seed + 13, n, states) }
+  })
+  return { enabled: true, period, from: istDay(now - n * D), to: istDay(now - D), rows }
+}
+function buildAccountDetail(now: number, id: string, period: Period): Bucket[] {
+  const n = PERIOD_LEN[period]
+  const seed = seedOf(id)
+  return Array.from({ length: period === 'gun' ? 14 : 6 }, (_, i) => ({ from: istDay(now - (i + 1) * n * D), to: istDay(now - (i * n + 1) * D), followersEnd: 800 + (seed % 42_000) - i * 12 * n, ...figuresOf(seed + i * 5, n, { followers: 'ok', views: 'ok', likes: 'ok' }) }))
+}
+const periodOf = (v: string | null): Period => (v === 'gun' || v === 'ay' ? v : 'hafta')
+
+function buildAgent(now: number) {
+  const accounts = buildCoreAccounts(now).slice(0, 5).map((a, i) => ({
+    account: { id: a.id, platform: a.platform, displayName: a.displayName, username: a.username, status: a.status },
+    settings: { mode: i < 3 ? ('shadow' as const) : ('off' as const), slots: ['09:00', '18:30'], awayUntil: null, picksPerSlot: 1 },
+    profile: { samples: [46, 31, 7, 18, 0][i]!, categories: { turizm: 0.48, 'yerel-haber': 0.36, gezi: 0.16 }, hours: Array.from({ length: 24 }, (_, h) => (h > 7 && h < 23 ? (h * 7 + i) % 9 : 0)), featuredShare: 0.35, perDay: 3.2, medianDelayMin: i === 4 ? null : 42 },
+    agreement7d: { comparable: i < 2 ? 9 : 0, matched: i < 2 ? 6 : 0, rate: i < 2 ? 0.67 : null },
+    runs: i < 2 ? [{ id: `fikstur-vekil-${i}`, slotKey: `${istDay(now)} 09:00`, status: 'picked' as const, samples: 46, considered: 18, awayAtSlot: false, picks: [{ newsId: NEWS[i]!.newsId, title: NEWS[i]!.title, score: 0.78, reasons: ['İl eşleşiyor', 'Kategori sık seçiliyor'] }], evaluation: { editorActed: true, anyPickMatched: i === 0, manualNewsIds: [NEWS[0]!.newsId] } }] : [],
+  }))
+  return { shadowEnabled: true, accounts, corrections: { total: 14, byField: { citySlug: 6, districtSlug: 3, categoryId: 5 }, topPairs: [{ field: 'citySlug', from: 'ankara', to: 'eskisehir', count: 4 }, { field: 'categoryId', from: 'gezi', to: 'turizm', count: 3 }], topSources: [{ sourceHost: 'kaynak.example', count: 5 }] } }
+}
+
+const PLACES = [
+  { key: 'canakkale', placeId: '900000000000001', name: 'Çanakkale (fikstür)', source: 'manual' as const, ago: 3 * D, note: null },
+  { key: 'canakkale__gelibolu', placeId: '900000000000002', name: 'Gelibolu (fikstür)', source: 'auto' as const, ago: 2 * D, note: null },
+  { key: 'rize', placeId: null, name: null, source: 'auto' as const, ago: 1 * D, note: 'no_match' },
+  { key: 'van', placeId: null, name: null, source: 'auto' as const, ago: 5 * H, note: 'search_unavailable' },
+]
+
 // ── Rotalar ──────────────────────────────────────────────────────────────────
 
 const A = '/api/admin/social'
@@ -1235,4 +1297,23 @@ export const SOCIAL_FIXTURE_ROUTES: FixtureRoute[] = [
   { method: 'DELETE', path: /^\/api\/social\/rules\/[^/]+$/, note: 'yazma kapalı', respond: forbid },
   { method: 'POST', path: `${A}/automation/handoff`, note: 'yazma kapalı', respond: forbid },
   { method: 'POST', path: '/api/social/eligibility', note: 'yazma kapalı', respond: forbid },
+  // Bölümlü ekranlar
+  { method: 'GET', path: `${A}/inbox/settings`, note: 'Otomatik cevap ayarları', respond: () => ({ json: buildInboxSettings(nowMs()) }) },
+  { method: 'POST', path: `${A}/inbox/settings`, note: 'yazma kapalı', respond: forbid },
+  { method: 'GET', path: `${A}/comments`, note: 'Toplu yorum onayı', respond: ({ search }) => ({ json: buildModeration(nowMs(), search.get('status') ?? 'pending') }) },
+  {
+    method: 'GET',
+    path: `${A}/account-metrics`,
+    note: 'Hesap raporları (dönem ve hesap ayrıntısı)',
+    respond: ({ search }) => {
+      const id = search.get('account')
+      const period = periodOf(search.get('period'))
+      return { json: id ? { buckets: buildAccountDetail(nowMs(), id, period) } : buildAccountReport(nowMs(), period) }
+    },
+  },
+  { method: 'POST', path: `${A}/account-metrics`, note: 'ölçüm kapalı', respond: forbid },
+  { method: 'GET', path: `${A}/places`, note: 'Konum etiketleri', respond: () => ({ json: { places: PLACES.map(({ ago, ...p }) => ({ ...p, checkedAt: nowMs() - ago })) } }) },
+  { method: 'POST', path: `${A}/places`, note: 'yazma kapalı', respond: forbid },
+  { method: 'GET', path: `${A}/agent`, note: 'Vekil Editör (gölge) özeti', respond: () => ({ json: buildAgent(nowMs()) }) },
+  { method: 'PUT', path: `${A}/agent`, note: 'yazma kapalı', respond: forbid },
 ]

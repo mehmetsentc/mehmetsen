@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { existsSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { LEGACY_SOCIAL_SCREENS, legacySocialRedirect } from './socialLegacyMap'
 import { parseRoute } from '@/components/admin/sosyal/nav'
@@ -31,7 +31,8 @@ describe('eski sosyal ekran eşlemesi', () => {
       if (r.verdict !== 'tam') expect(r.missing.length, r.path).toBeGreaterThan(10)
     }
     expect(LEGACY_SOCIAL_SCREENS.filter((r) => r.redirect).map((r) => r.path)).toEqual([
-      '/admin/social/automation', '/admin/social/calendar', '/admin/social/history', '/admin/social/settings', '/admin/social/team', '/admin/social/workspace',
+      '/admin/social/agent', '/admin/social/analytics', '/admin/social/automation', '/admin/social/calendar', '/admin/social/comments', '/admin/social/health', '/admin/social/history',
+      '/admin/social/inbox', '/admin/social/network', '/admin/social/places', '/admin/social/settings', '/admin/social/team', '/admin/social/workspace',
     ])
   })
   it('yönlendirme hedefleri yeni stüdyoda gerçek ekranlardır', () => {
@@ -41,6 +42,26 @@ describe('eski sosyal ekran eşlemesi', () => {
       const seg = to.split('?')[0]!.slice('/admin/sosyal/'.length).split('/')
       expect(parseRoute(seg).screen, `${r.path} → ${to}`).not.toBe('not_found')
     }
+  })
+})
+
+describe('bölüm olarak taşınan eski ekranlar', () => {
+  const router = readFileSync(join(process.cwd(), 'src/components/admin/sosyal/StudioRouter.tsx'), 'utf8')
+  it('yönlendirilen her eski ekranın paneli yeni ekranda gerçekten çiziliyor', () => {
+    for (const c of ['<AgentPanel />', '<SocialReportPanel />', '<AccountReports />', '<SocialCommentsModeration />', '<SocialInboxPanel initialTab="settings" />', '<ProvinceNetworkPanel />', '<SocialPlacesPanel />', '<SocialHealthDetail />'])
+      expect(router, c).toContain(c)
+  })
+  it('hedefteki bölüm adı yeni ekranın tanıdığı bir bölümdür', () => {
+    for (const r of LEGACY_SOCIAL_SCREENS.filter((x) => x.redirect && x.target!.includes('bolum='))) {
+      const bolum = new URLSearchParams(r.target!.split('?')[1]).get('bolum')!
+      if (bolum === 'calisma-alanlari') continue // Management.TeamView
+      expect(router, `${r.path} → ${bolum}`).toContain(`'${bolum}'`)
+    }
+  })
+  it('il seçimi ve hesap (account / accountId) kaybolmaz', () => {
+    expect(legacySocialRedirect('/admin/social/network', 'city=canakkale', on)).toBe('/admin/sosyal/ag?bolum=harita&city=canakkale')
+    expect(legacySocialRedirect('/admin/social/comments', 'accountId=facebook_42', on)).toBe('/admin/sosyal/yorumlar?hesap=facebook_42')
+    expect(legacySocialRedirect('/admin/social/inbox', 'account=instagram_1', on)).toBe('/admin/sosyal/gelen-kutusu?hesap=instagram_1')
   })
 })
 

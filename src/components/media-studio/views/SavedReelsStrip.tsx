@@ -20,6 +20,7 @@ export function shareSummary(it: LibraryItem): [label: string, tone: 'ok' | 'war
   const ok = new Set((it.shares ?? []).filter((s) => s.status === 'succeeded').map((s) => `${s.platform}:${s.accountName ?? ''}`)).size
   if (ok) return [`Paylaşıldı · ${ok} hesap`, 'ok']
   if ((it.shares ?? []).some((s) => s.status === 'uncertain')) return ['Sonuç belirsiz', 'warn']
+  if ((it.shares ?? []).some((s) => s.status === 'failed') && !(it.engagement?.platforms.length ?? 0)) return ['Paylaşılamadı', 'warn']
   // Kaydedilenler'deki isItemShared ile aynı kural: kayıtta yoksa okunan etkileşim de paylaşım sayılır
   return (it.engagement?.platforms.length ?? 0) > 0 ? ['Paylaşıldı', 'ok'] : ['Paylaşılmadı', 'neutral']
 }

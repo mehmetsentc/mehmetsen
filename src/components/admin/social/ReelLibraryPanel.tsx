@@ -42,7 +42,7 @@ type Item = {
   newsStatus: string | null
   engagement: Engagement | null
   /** Yayın kaydından: başarılı ve sonucu belirsiz paylaşımlar (etkileşim eşitlemesini beklemez). */
-  shares?: Array<{ accountName: string | null; platform: string; format: string; status: 'succeeded' | 'uncertain'; at: number | null; permalink: string | null }>
+  shares?: Array<{ accountName: string | null; platform: string; format: string; status: 'succeeded' | 'uncertain' | 'failed'; at: number | null; permalink: string | null }>
 }
 
 /** Paylaşıldı mı: yayın kaydında başarılı bir paylaşım ya da etkileşimi okunan bir gönderi var. */

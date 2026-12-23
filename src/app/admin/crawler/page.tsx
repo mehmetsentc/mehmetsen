@@ -274,7 +274,6 @@ export default function CrawlerDashboardPage() {
               { label: 'Görselli haber', value: fmt(data?.articlesWithPrimaryImage) },
               { label: 'Görselsiz haber', value: fmt(data?.articlesWithoutImage) },
               { label: 'Editör reddetti', value: fmt(data?.editorial?.editorRejected) },
-              { label: 'Arşivlenen', value: fmt(data?.editorial?.archived) },
               { label: 'Otomatik AI yazımı', value: data?.editorial?.dispatchEnabled ? 'AÇIK' : 'KAPALI', tone: 'ok' },
             ]}
           />

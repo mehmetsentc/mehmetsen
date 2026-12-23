@@ -385,7 +385,6 @@ export function NetworkView() {
           </section>
         )
       })}
-      <p className={cn('text-[12px]', muted)}>Ayrıntılı harita ve il ekipleri: <Link href="/admin/social/network" className="underline">eski İl Ağı ekranı</Link>.</p>
     </div>
   )
 }
@@ -496,7 +495,6 @@ export function HealthView() {
               </div>
             </Section>
           ) : null}
-          <p className={cn('text-[12px]', muted)}>Ayrıntılı uyum (veri silme bildirimleri) ve işçi sayaçları: <Link href="/admin/social/health" className="underline">eski Sağlık ekranı</Link>.</p>
         </>
       ) : null}
     </div>
@@ -580,9 +578,9 @@ export function SettingsView() {
         links={[
           { href: '/admin/social/accounts', label: 'Hesap bağlantıları ve yayın kapsamı', description: 'Hesap bağla / yeniden bağla, il-kategori kapsamı, biçimler', requiredPermissions: ['social:view'] },
           { href: `${BASE}/otomasyonlar`, label: 'Otomasyon kuralları', description: 'Kural başına tetik, limit', requiredPermissions: ['system:settings'] },
-          { href: '/admin/social/inbox', label: 'Otomatik cevap ayarları', description: 'Gelen kutusu otomatik cevap ve AI taslak tercihleri (onaysız açılmaz)', requiredPermissions: ['system:settings'] },
+          { href: `${BASE}/gelen-kutusu?bolum=otomatik-cevap`, label: 'Otomatik cevap ayarları', description: 'Gelen kutusu otomatik cevap ve AI taslak tercihleri (onaysız açılmaz)', requiredPermissions: ['system:settings'] },
           { href: '/admin/social/sound', label: 'İl ses ve renk profilleri', description: 'Video üretiminde il başına renk, ses ve müzik', requiredPermissions: ['system:settings'] },
-          { href: '/admin/social/places', label: 'Konum etiketleri', description: 'IG/FB konum eşleme', requiredPermissions: ['system:settings'] },
+          { href: `${BASE}/ag?bolum=konumlar`, label: 'Konum etiketleri', description: 'IG/FB konum eşleme', requiredPermissions: ['system:settings'] },
           { href: '/admin/media-studio/reels/ayarlar', label: 'Seslendirme Stüdyosu', description: 'Ses, müzik ve görünüm ayarları, müzik deposu, ses kotaları', requiredPermissions: ['social:view'] },
           { href: '/admin/social', label: 'Paylaşım Masası gelişmiş ayarları', description: 'Eski yol otomasyon anahtarları ve Facebook uygulaması', requiredPermissions: ['system:settings'] },
           { href: '/admin/settings', label: 'Global Ayarlar', description: 'Site geneli ayarlar', requiredPermissions: ['system:settings'] },

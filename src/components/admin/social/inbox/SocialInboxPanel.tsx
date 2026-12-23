@@ -70,8 +70,8 @@ const WINDOW_TR: Record<Window, string> = {
   closed: 'Mesaj penceresi kapalı — kişi yeniden yazana kadar cevap gönderilemez',
 }
 
-export function SocialInboxPanel() {
-  const [tab, setTab] = useState<'messages' | 'settings'>('messages')
+export function SocialInboxPanel({ initialTab = 'messages' }: { initialTab?: 'messages' | 'settings' }) {
+  const [tab, setTab] = useState<'messages' | 'settings'>(initialTab)
   return (
     <section className="space-y-3">
       <div className="flex gap-1.5" role="tablist">

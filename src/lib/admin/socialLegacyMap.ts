@@ -29,18 +29,18 @@ const N = '/admin/sosyal'
 export const LEGACY_SOCIAL_SCREENS: LegacySocialScreen[] = [
   { path: L, label: 'Paylaşım Masası', target: `${N}/olustur`, verdict: 'kismi', redirect: false, missing: 'Kategori kuralları, otomatik paylaşım anahtarları, zorla yeniden paylaşım, eski yol belirteci, Facebook uygulaması bağlantısı (OAuth dönüşü bu adrese gelir), tanılama' },
   { path: `${L}/accounts`, label: 'Sosyal Hesaplar', target: `${N}/hesaplar`, verdict: 'kismi', redirect: false, missing: 'Hesap bağlama / yeniden bağlama, bağlantı denetimi, duraklatma, kaldırma, yayın kapsamı, Facebook sayfa seçimi (OAuth dönüşü bu adrese gelir). Yeni ekran salt okur.' },
-  { path: `${L}/agent`, label: 'Vekil Editör', target: null, verdict: 'yok', redirect: false, missing: 'Yeni karşılığı yok' },
-  { path: `${L}/analytics`, label: 'Analiz', target: `${N}/analiz`, verdict: 'kismi', redirect: false, missing: 'CSV ve PDF dışa aktarma, hesap raporları (dönem seçimi, elle ölçüm)' },
+  { path: `${L}/agent`, label: 'Vekil Editör', target: `${N}/otomasyonlar?bolum=vekil-editor`, verdict: 'tam', redirect: true, missing: '' },
+  { path: `${L}/analytics`, label: 'Analiz', target: `${N}/analiz`, verdict: 'tam', redirect: true, missing: '' },
   { path: `${L}/automation`, label: 'Otomasyon Kuralları', target: `${N}/otomasyonlar`, verdict: 'tam', redirect: true, missing: '' },
   { path: `${L}/calendar`, label: 'Planlı Paylaşımlar', target: `${N}/takvim`, verdict: 'tam', redirect: true, missing: '' },
-  { path: `${L}/comments`, label: 'Yorumlar', target: `${N}/yorumlar`, verdict: 'kismi', redirect: false, missing: 'Çoklu seçimle toplu onay / ret, site yorumu durum sekmeleri, istek üzerine AI taslak' },
+  { path: `${L}/comments`, label: 'Yorumlar', target: `${N}/yorumlar`, verdict: 'tam', redirect: true, missing: '' },
   { path: `${L}/gorsel`, label: 'Post Kartı', target: '/admin/kart-studyosu', verdict: 'baska-alan', redirect: false, missing: 'Medya Stüdyosu ekranı; çok görselli haberde kare başına görsel seçimi yalnız burada' },
-  { path: `${L}/health`, label: 'Sistem Sağlığı ve Uyum', target: `${N}/saglik`, verdict: 'kismi', redirect: false, missing: 'Veri silme / yetki kaldırma istekleri, işçi sayaçları' },
+  { path: `${L}/health`, label: 'Sistem Sağlığı ve Uyum', target: `${N}/saglik`, verdict: 'tam', redirect: true, missing: '' },
   { path: `${L}/history`, label: 'Yayın Geçmişi', target: `${N}/paylasimlar`, verdict: 'tam', redirect: true, missing: '' },
-  { path: `${L}/inbox`, label: 'Mesajlar', target: `${N}/gelen-kutusu`, verdict: 'kismi', redirect: false, missing: 'Otomatik cevap ayarları (genel duraklatma, kaydetme, abonelik), AI taslak' },
-  { path: `${L}/network`, label: 'İl Ağı', target: `${N}/ag`, verdict: 'kismi', redirect: false, missing: 'Harita, il başına kurallar ve geçmiş' },
+  { path: `${L}/inbox`, label: 'Mesajlar', target: `${N}/gelen-kutusu`, verdict: 'tam', redirect: true, missing: '' },
+  { path: `${L}/network`, label: 'İl Ağı', target: `${N}/ag?bolum=harita`, verdict: 'tam', redirect: true, missing: '' },
   { path: `${L}/overview`, label: 'Genel Bakış (eski)', target: N, verdict: 'kismi', redirect: false, missing: 'Günlük / haftalık özet sayıları, açık kural sayısı, son kayıtlar. Bayrak kapalıyken açılış ekranı ve «Eski ekranlar» girişi budur.' },
-  { path: `${L}/places`, label: 'Konumlar', target: null, verdict: 'yok', redirect: false, missing: 'Yeni karşılığı yok' },
+  { path: `${L}/places`, label: 'Konumlar', target: `${N}/ag?bolum=konumlar`, verdict: 'tam', redirect: true, missing: '' },
   { path: `${L}/reels`, label: 'Reels', target: '/admin/media-studio/reels', verdict: 'baska-alan', redirect: false, missing: 'Medya Stüdyosu ekranı; adres ve parametreler zaten Medya Stüdyosuna çevriliyor (studioNav)' },
   { path: `${L}/settings`, label: 'Ayarlar', target: `${N}/ayarlar`, verdict: 'tam', redirect: true, missing: '' },
   { path: `${L}/shares`, label: 'Hesaplara Paylaş', target: `${N}/olustur`, verdict: 'kismi', redirect: false, missing: 'Belirsiz yayını onaylı yeniden gönderme, yayıncı kapsamlı haber listesi, telefondaki paylaşım merkezi (mobil menü bu adrese gider)' },
@@ -67,8 +67,10 @@ export function legacySocialRedirect(pathname: string, search: string, flags: { 
   if (q.get('eski') === '1') return null
   const [base, fixed = ''] = row.target.split('?')
   const out = new URLSearchParams(fixed)
-  const account = q.get('account') ?? ''
+  // Eski ekranlar hesabı `account` ya da `accountId` adıyla alıyordu.
+  const account = q.get('account') ?? q.get('accountId') ?? ''
   q.delete('account')
+  q.delete('accountId')
   let dest = base!
   if (ACCOUNT_ID.test(account)) {
     // Otomasyon hesabın kendi sekmesinde açılır; diğer ekranlar hesabı süzgeç olarak alır.
