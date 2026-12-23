@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { bulkRemoveSummary } from '@/lib/cms/bulkRemoveSummary'
 import { askConfirm } from '@/components/admin/ui/confirm'
 import { TikTokPostDialog } from '@/components/admin/social/TikTokPostDialog'
@@ -767,12 +768,12 @@ function ReelsPopoverBody({ newsId, newsTitle, categoryId, onClose }: { newsId: 
       <div className="flex items-center justify-between">
         <p className="text-[10px] font-bold uppercase tracking-wide text-[rgb(var(--color-muted))]">Haber videosu — biçim ve hesaplar</p>
         <span className="flex gap-2">
-          <a href={`/admin/media-studio/reels?newsId=${encodeURIComponent(newsId)}`} className="text-[11px] font-semibold text-blue-700 underline dark:text-blue-300">
+          <Link href={`/admin/media-studio/reels?newsId=${encodeURIComponent(newsId)}`} className="text-[11px] font-semibold text-blue-700 underline dark:text-blue-300">
             Stüdyoda önizle
-          </a>
-          <a href={`/admin/video?news=${encodeURIComponent(newsId)}`} className="text-[11px] font-semibold text-violet-700 underline dark:text-violet-300">
+          </Link>
+          <Link href={`/admin/video?news=${encodeURIComponent(newsId)}`} className="text-[11px] font-semibold text-violet-700 underline dark:text-violet-300">
             Metinden video
-          </a>
+          </Link>
         </span>
       </div>
       <p className="text-[10px] text-[rgb(var(--color-muted))]" title={autoTpl.description}>
@@ -3108,13 +3109,13 @@ function AdminNewsDesktopPage() {
             )}
             {selected.size > 0 && !confirmBulkRemove && <BulkAssign count={selected.size} commonCitySlug={commonCitySlug} onAssign={bulkAssign} />}
             {selected.size >= 2 && !confirmBulkRemove && (
-              <a
+              <Link
                 href={`/admin/media-studio/reels?mode=digest&newsIds=${encodeURIComponent(Array.from(selected).slice(0, 7).join(','))}`}
                 title="Seçilen haberleri tek videoda göster (Günün Öne Çıkanları · en fazla 7)"
                 className="flex items-center gap-1 rounded-lg bg-violet-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-violet-700"
               >
                 <Clapperboard className="h-3 w-3" />Tek videoda{selected.size > 7 ? ' (ilk 7)' : ''}
-              </a>
+              </Link>
             )}
             {selected.size > 0 && !confirmBulkRemove && (
               <button onClick={handleBulkRemove} disabled={bulkLoading}

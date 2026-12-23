@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { MaintenanceZone } from '@/components/admin/os/MaintenanceZone'
 import { AdminOsErrorState } from '@/components/admin/os/AdminOsPageShell'
 import { useEffect, useState, useCallback, useRef } from 'react'
@@ -416,11 +417,11 @@ export default function NewsroomPage() {
                             </button>
                           )}
                           {item.finalNewsId && (
-                            <a href={`/admin/news/${item.finalNewsId}/edit`}
+                            <Link href={`/admin/news/${item.finalNewsId}/edit`}
                               className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/20 px-2 py-1 text-[10px] text-emerald-300 hover:bg-emerald-500/30">
                               <FileText className="h-2.5 w-2.5" />
                               Habere git
-                            </a>
+                            </Link>
                           )}
                         </td>
                       </tr>

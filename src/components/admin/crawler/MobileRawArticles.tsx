@@ -7,6 +7,7 @@
  * button per card («AI ile yaz»), long-press or «Seç» for bulk actions in a bottom bar.
  * Plain Turkish only — no system codes.
  */
+import Link from 'next/link'
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight, ImageOff, MoreHorizontal, Search, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -412,9 +413,9 @@ export function MobileRawArticles(p: MobileRawArticlesProps) {
                 {!selectMode ? (
                   <div className="mt-0.5 flex items-center gap-2">
                     {row.editorialStatus === 'PUBLISHED' && row.editorialNewsId ? (
-                      <a href={`/admin/news/${row.editorialNewsId}/edit`} className="inline-flex h-10 items-center whitespace-nowrap rounded-xl bg-emerald-600 px-3.5 text-[13px] font-bold text-white">
+                      <Link href={`/admin/news/${row.editorialNewsId}/edit`} className="inline-flex h-10 items-center whitespace-nowrap rounded-xl bg-emerald-600 px-3.5 text-[13px] font-bold text-white">
                         Yayında · Aç
-                      </a>
+                      </Link>
                     ) : canAi(row) ? (
                       <button
                         type="button"

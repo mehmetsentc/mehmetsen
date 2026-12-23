@@ -8,6 +8,7 @@
  *     further accounts (the shared ledger keeps one post per account and format;
  *     already-published accounts are shown as such and not selectable)
  */
+import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Bookmark, Eye, Film, Heart, Loader2, MessageCircle, Play, RefreshCw, Repeat2, Search, Send, X } from 'lucide-react'
 import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
@@ -287,7 +288,7 @@ export function ReelLibraryPanel() {
                     </button>
                     <a href={it.url} target="_blank" rel="noreferrer" className="rounded border border-[rgb(var(--color-border))] px-1.5 py-0.5">MP4</a>
                     {it.coverUrl ? <a href={it.coverUrl} target="_blank" rel="noreferrer" className="rounded border border-[rgb(var(--color-border))] px-1.5 py-0.5">Kapak</a> : null}
-                    <a href={`/admin/news/${it.newsId}/edit`} className="rounded border border-[rgb(var(--color-border))] px-1.5 py-0.5">Haber</a>
+                    <Link href={`/admin/news/${it.newsId}/edit`} className="rounded border border-[rgb(var(--color-border))] px-1.5 py-0.5">Haber</Link>
                   </div>
                 </div>
               </div>

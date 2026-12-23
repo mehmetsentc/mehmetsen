@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { askConfirm } from '@/components/admin/ui/confirm'
 import {
@@ -577,7 +578,7 @@ function MessageDetail({
               <div className="flex items-center gap-2 text-sm text-emerald-500">
                 <FileText className="h-4 w-4" />
                 <span>Taslak oluşturuldu</span>
-                <a href="/admin/news?filter=pending" className="font-semibold underline">Görüntüle</a>
+                <Link href="/admin/news?filter=pending" className="font-semibold underline">Görüntüle</Link>
               </div>
             ) : (
               <button

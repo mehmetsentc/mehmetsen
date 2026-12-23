@@ -5,6 +5,7 @@
  * keşifte bulunan bağlantılar, çekilen haberler (Ham Haberler'e yazıldı), atlananlar ve sebepleri.
  * Açıldığı anda çalışır; «Tekrar dene» ile yeniden çalıştırılır. AI çağrısı yok.
  */
+import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AlertTriangle, CheckCircle2, ExternalLink, Image as ImageIcon, Loader2, RefreshCw, X } from 'lucide-react'
 import { auth } from '@/lib/firebase/auth'
@@ -135,7 +136,7 @@ export function SourceRunNowPanel({ sourceId, sourceName, onClose, onDone }: { s
             </p>
           ) : null}
           {res.articles.length ? (
-            <a href="/admin/news?filter=raw" className="inline-block text-xs font-bold text-red-700 underline dark:text-red-300">Ham Haberler'de gör →</a>
+            <Link href="/admin/news?filter=raw" className="inline-block text-xs font-bold text-red-700 underline dark:text-red-300">Ham Haberler'de gör →</Link>
           ) : null}
         </>
       ) : null}

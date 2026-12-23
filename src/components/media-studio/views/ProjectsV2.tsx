@@ -35,7 +35,7 @@ const OTHER_STUDIOS: ReadonlyArray<readonly [string, string]> = [
   ['/admin/etkinlik-studyosu', 'Etkinlik videoları'],
   ['/admin/reklam-studyosu', 'Reklam videoları'],
   ['/admin/video?start=cut', 'Kes ve böl'],
-  ['/admin/kaydedilen-reels', 'Kaydedilen Reels'],
+  ['/admin/media-studio/reels?mode=library', 'Kaydedilen Reels'],
   ['/admin/ai-studyo?tur=kitaplik', 'AI kitaplığı'],
 ]
 

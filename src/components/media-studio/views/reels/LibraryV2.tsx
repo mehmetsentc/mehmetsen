@@ -2,6 +2,7 @@
 
 /** Kaydedilen haber videoları: süzgeçler, etkileşim ve yeniden paylaşım. */
 import { Bookmark, Download, Eye, FileText, Film, Heart, Image as ImageIcon, MessageCircle, Play, RefreshCw, Repeat2, SearchX, Send } from 'lucide-react'
+import { useRouter } from 'next/navigation'
 import { useState, type ReactNode } from 'react'
 import { formatCountTr, PLATFORM_TR, type EngagementMetricKey, type EngagementMetrics } from '@/lib/social/engagement/model'
 import { isItemShared, type LibraryItem, type LibrarySort } from '@/components/admin/social/ReelLibraryPanel'
@@ -70,6 +71,7 @@ function ShareStatus({ it, posts, hasViews }: { it: LibraryItem; posts: NonNulla
 }
 
 export function LibraryV2({ c }: { c: LibraryCtl }) {
+  const router = useRouter() // baştan yükleme yok: dönünce arama ve süzgeçler durur
   const [play, setPlay] = useState<LibraryItem | null>(null)
   const { f } = c
   const dirty = !!(f.q || f.cat || f.city || f.shared || f.sort !== 'newest')
@@ -121,7 +123,7 @@ export function LibraryV2({ c }: { c: LibraryCtl }) {
                       { label: 'TikTok’ta paylaş', icon: Send, onSelect: () => c.setTiktok(it) },
                       { label: 'MP4 aç', icon: Download, onSelect: () => void window.open(it.url, '_blank', 'noreferrer') },
                       it.coverUrl ? { label: 'Kapağı aç', icon: ImageIcon, onSelect: () => void window.open(it.coverUrl!, '_blank', 'noreferrer') } : null,
-                      { label: 'Haberi düzenle', icon: FileText, onSelect: () => window.location.assign(`/admin/news/${it.newsId}/edit`) },
+                      { label: 'Haberi düzenle', icon: FileText, onSelect: () => router.push(`/admin/news/${it.newsId}/edit`) },
                     ]} />
                   </div>
                 </div>

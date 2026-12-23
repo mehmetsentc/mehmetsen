@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import toast from 'react-hot-toast'
@@ -702,9 +703,9 @@ export function RawArticlesPanel({ embedded = false }: { embedded?: boolean } = 
           <>
             <span className="text-emerald-600">Yayında</span>
             {row.editorialNewsId ? (
-              <a className={MUTED_LINK} href={`/admin/news/${row.editorialNewsId}/edit`}>
+              <Link className={MUTED_LINK} href={`/admin/news/${row.editorialNewsId}/edit`}>
                 Haberi Aç
-              </a>
+              </Link>
             ) : null}
           </>
         ) : (
@@ -723,9 +724,9 @@ export function RawArticlesPanel({ embedded = false }: { embedded?: boolean } = 
           </a>
         ) : null}
         {row.clusterId ? (
-          <a className={MUTED_LINK} href={`/admin/crawler/clusters/${row.clusterId}`}>
+          <Link className={MUTED_LINK} href={`/admin/crawler/clusters/${row.clusterId}`}>
             Aynı olay haberleri
-          </a>
+          </Link>
         ) : null}
         <RowOverflowMenu
           items={[
@@ -836,13 +837,13 @@ export function RawArticlesPanel({ embedded = false }: { embedded?: boolean } = 
                   </button>
                   {row.clusterId && (row.clusterArticleCount || 0) >= 2 ? (
                     <span className="mt-1 flex flex-wrap gap-1">
-                      <a
+                      <Link
                         href={`/admin/crawler/clusters/${row.clusterId}`}
                         className="inline-block text-[11px] font-medium text-amber-700 hover:underline dark:text-amber-300"
                         title="Olay kümesini aç"
                       >
                         {sameEventBadgeLabel(row.clusterArticleCount || 0, row.clusterUniqueSourceCount || 1)}
-                      </a>
+                      </Link>
                       {row.clusterRealAgenda ? (
                         <span className="inline-block rounded border border-red-500/40 px-1.5 py-0.5 text-[10px] font-semibold text-red-600 dark:text-red-300">
                           {realAgendaBadgeLabel(row.clusterUniqueSourceCount || 1)}
