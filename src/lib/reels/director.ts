@@ -13,7 +13,7 @@ import { formatTrDate } from '@/lib/ai/editorial/followUp'
 import type { ReelStyle } from './reelOptions'
 import type { ReelPersona } from './personas'
 import { guardGoals } from '@/lib/ai/editorial/goalTally'
-import { headlineAnswer, numbersInSource, openingMissesStory, sourceTitleFits, storyExcerpt, tellsSourceStory, tollInsteadOfStory } from '@/lib/ai/editorial/headlineFocus'
+import { attributeOpinion, headlineAnswer, numbersInSource, openingMissesStory, sourceTitleFits, speaksForItself, storyExcerpt, storySpeaker, tellsSourceStory, tollInsteadOfStory } from '@/lib/ai/editorial/headlineFocus'
 import { NEWS_FOCUS_RULE, TONE_STRUCTURE } from './voiceTones'
 import { buildVoiceText, VOICE_MAX_CHARS } from './timeline'
 import { cleanForVoice, measuredPunctuation, softenVoiceLanguage } from './voiceEditor/language'
@@ -512,7 +512,7 @@ export function storyToFront(script: string, sourceTitle: string | null | undefi
 const focusLine = (i: DirectorInput): string => {
   const s = voiceFocus(i)
   const excerpt = voiceExcerpt(i)
-  return s ? `\nHABERİN ODAĞI (giriş bunu söyler, arka plandaki skor / sayı / eski olay sonra ve kısaca gelir): ${s.slice(0, 350)}${excerpt ? `\nODAĞIN KAYNAKTAKİ BÖLÜMÜ (ilk iki cümle buna dayanır; sözün sahibini adıyla yaz, belli değilse kimseye mal etme; haber metniyle çelişirse haber metni geçerli): ${excerpt}` : ''}` : ''
+  return s ? `\nHABERİN ODAĞI (giriş bunu söyler, arka plandaki skor / sayı / eski olay sonra ve kısaca gelir): ${s.slice(0, 350)}${excerpt ? `\nODAĞIN KAYNAKTAKİ BÖLÜMÜ (ilk iki cümle buna dayanır; sözün sahibini adıyla yaz, «bence» gibi birinci ağızdan yazma, belli değilse kimseye mal etme; haber metniyle çelişirse haber metni geçerli): ${excerpt}` : ''}` : ''
 }
 
 export function directorPrompt(i: DirectorInput, persona: ReelPersona, oneSentence: boolean): { system: string; user: string } {
@@ -672,7 +672,12 @@ export async function directReel(
   // GİRİŞ SERT KURAL: düzeltme turlarından sonra da giriş yoksa kuralla konur
   // Haberin odağını söyleyen giriş, yer geçmese de başlıkla değiştirilmez
   const withLead = (script: string, hooked = false) => (one || hooked || (!!voiceFocus(i) && !BARE_LEAD.test(script) && tellsSourceStory(sentencesOf(script)[0] ?? '', i.sourceTitle, oursText)) ? script : shortenToLimit(ensureNewsLead(script, i, max).script, max, i.title))
-  const done = (d: Draft, script: string, note?: string): DirectorResult => ({ style: i.breaking ? 'haber' : d.style, voiceText: spokenForm(withLead(focused && !i.action ? storyToFront(script, i.sourceTitle, oursText) : script, d.hooked)), source: 'ai', ...(note ? { note } : {}) })
+  // Yazarın «bence»si sunucunun görüşü gibi okunmaz; haberimiz zaten birinci ağızdansa (köşe yazısı) dokunulmaz
+  const owned = (script: string): string =>
+    i.action || speaksForItself(`${i.title}\n${i.summary}\n${i.body ?? ''}`)
+      ? script
+      : attributeOpinion(script, storySpeaker(i.sourceTitle ?? '', i.sourceBody ?? '', `${i.title}\n${i.summary}\n${i.body ?? ''}`))
+  const done = (d: Draft, raw: string, note?: string, script = owned(raw)): DirectorResult => ({ style: i.breaking ? 'haber' : d.style, voiceText: spokenForm(withLead(focused && !i.action ? storyToFront(script, i.sourceTitle, oursText) : script, d.hooked)), source: 'ai', ...(note ? { note } : {}) })
   let best: Draft
   try {
     best = read(await llm(p.system, p.user))

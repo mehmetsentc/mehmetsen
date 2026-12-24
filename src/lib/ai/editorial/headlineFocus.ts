@@ -164,9 +164,41 @@ export function storyExcerpt(sourceTitle: string, body: string, ours: string): s
   const { at, sentence } = headlineAnswer(sourceTitle, body)
   if (at < 0 || !sentence) return ''
   const text = sentences(body).slice(Math.max(0, at - 1), at + 3).join(' ').slice(0, 900)
+  const speaker = storySpeaker(sourceTitle, body, ours)
+  return speaker && !text.includes(speaker) ? `${speaker} yazdı: ${text}` : text
+}
+/** Asıl haberi anlatan sözün sahibi; yalnız bizim haberimizde de adı geçiyorsa. */
+export function storySpeaker(sourceTitle: string, body: string, ours: string): string | null {
+  const { at, sentence } = headlineAnswer(sourceTitle, body)
+  if (at < 0 || !sentence) return null
   const flat = body.replace(/\s+/g, ' ')
   const speaker = [...flat.slice(0, Math.max(0, flat.indexOf(sentence))).matchAll(SPEAKER)].pop()?.[1]
-  return speaker && !text.includes(speaker) && ours.includes(speaker) ? `${speaker} yazdı: ${text}` : text
+  return speaker && ours.includes(speaker) ? speaker : null
+}
+
+const QUOTE_SPAN = /"[^"]*"|“[^”]*”|«[^»]*»/gu
+const OWN_VIEW = /(?<!\p{L})(?:bence|bana göre|bana kalırsa|kanımca)(?!\p{L}),?\s*/iu
+/** Tırnak dışında birinci ağızdan görüş var mı («bence»)? */
+export const speaksForItself = (text: string): boolean => OWN_VIEW.test(text.replace(QUOTE_SPAN, ''))
+/**
+ * «Günün en büyük kaybedeni bence Deniz Gül'dü» sunucunun kendi görüşü gibi okunur (24 Ara 2026, canlı). Sahibi biliniyorsa
+ * «Serkan Korkmaz'a göre …» olur; bilinmiyorsa cümle çıkar, kimseye mal edilmez. Tırnaklı söze dokunulmaz.
+ */
+export function attributeOpinion(text: string, speaker: string | null): string {
+  if (!speaksForItself(text)) return text
+  const own = sentences(text)
+  const out = own.flatMap((s) => {
+    if (!speaksForItself(s)) return [s]
+    if (!speaker) return []
+    const bare = s.replace(OWN_VIEW, '').trim()
+    if (bare.includes(speaker)) return [bare.charAt(0).toLocaleUpperCase('tr-TR') + bare.slice(1)]
+    const vowel = [...lower(speaker).matchAll(/[aeıioöuü]/gu)].pop()?.[0] ?? 'e'
+    const dative = `${/[aeıioöuü]$/u.test(lower(speaker)) ? 'y' : ''}${/[aıou]/u.test(vowel) ? 'a' : 'e'}`
+    // Cümle özel adla başlıyorsa (ikinci sözcük de büyük ya da kesme işaretli) büyük harf kalır
+    const proper = /^\p{Lu}[\p{L}]*(?:['’]| \p{Lu})/u.test(bare)
+    return [`${speaker}'${dative} göre ${proper ? bare : bare.charAt(0).toLocaleLowerCase('tr-TR') + bare.slice(1)}`]
+  })
+  return out.length ? out.join(' ') : text
 }
 
 /** Yazara verilen son söz: haberin konusu ve kaynaktaki dayanağı. Bütün kategoriler ve bütün editörler. */

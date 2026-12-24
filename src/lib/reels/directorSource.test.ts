@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { directReel, directorPrompt, storyToFront, type DirectorInput } from './director'
-import { openingMissesStory, storyExcerpt } from '@/lib/ai/editorial/headlineFocus'
+import { attributeOpinion, openingMissesStory, storyExcerpt } from '@/lib/ai/editorial/headlineFocus'
 import { DEFAULT_PERSONAS } from './personas'
 
 const persona = DEFAULT_PERSONAS[0]!
@@ -38,6 +38,15 @@ describe('seslendirme asıl haberle açılır', () => {
   it('kanca başta kalır, asıl haber hemen arkasından gelir', () => {
     const s = "Galatasaray'ın büyük galibiyetinin bir de kaybedeni var! Galatasaray, Muşspor'u 7-0 mağlup etti. Berat Luş iki gol attı. Serkan Korkmaz ise Deniz Gül'ün daha etkili olması gerektiğini yazdı."
     expect(storyToFront(s, gsTitle, gsSource)).toMatch(/^Galatasaray'ın büyük galibiyetinin bir de kaybedeni var! Serkan Korkmaz Deniz Gül'ün/)
+  })
+  it('yazarın «bence»si sunucunun görüşü gibi okunmaz (canlı, 6779e9b)', async () => {
+    const script = "Günün en büyük kaybedeni bence Deniz Gül'dü. Galatasaray, Ziraat Türkiye Kupası'nda Muşspor'u 7-0 mağlup etti. Levent Tüzemen, Sane'yi övdü."
+    const r = await directReel(gs, persona, async () => JSON.stringify({ style: 'spor', script }))
+    expect(r.voiceText.startsWith("Serkan Korkmaz'a göre günün en büyük kaybedeni Deniz Gül'dü.")).toBe(true)
+    // Sahibi bilinmiyorsa cümle çıkar; tırnaklı söz ve sıradan metin aynen kalır
+    expect(attributeOpinion(script, null)).not.toContain('kaybedeni')
+    for (const t of ['Korkmaz, "Kaybeden bence Deniz Gül" dedi.', 'Güvence bedeli arttı. Eğlence sürdü.']) expect(attributeOpinion(t, 'Serkan Korkmaz')).toBe(t)
+    expect(attributeOpinion("Deniz Gül bence kötüydü.", 'Ali Kaya')).toBe("Ali Kaya'ya göre Deniz Gül kötüydü.")
   })
   it('golcünün gol sayısı kaynağın listesine göre düzelir', async () => {
     const list = "Karşılaşmada Berat Luş (2), Lesley Ugochukwu, Renato Nhaga (2), İlkay Gündoğan ve Ada Yüzgeç'in attığı gollerle rakibini 7-0 mağlup etti."
