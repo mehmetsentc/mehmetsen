@@ -658,6 +658,7 @@ export async function POST(request: Request) {
     // MANŞET ODAĞI (22 ve 24 Ara 2026): manşet kaynağın haberinden uzaklaştıysa (her kategori), bilançoya ya da önceki manşetimize döndüyse
     // yalnız başlık alanları bir kez yeniden yazılır; süre yoksa ya da düzelmezse haber incelemeye kalır.
     let headlineIssue: string | null = null
+    let headlineNote: string | undefined
     if (fromSource) {
       const hasTime = () => deadlineMs - Date.now() > HEADLINE_FIX_MS + DEADLINE_HEADROOM_MS
       const str = (k: string) => String(parsed[k] ?? '')
@@ -671,6 +672,7 @@ export async function POST(request: Request) {
       )
       if (focus.changed) Object.assign(parsed, focus.fields)
       headlineIssue = focus.issue
+      headlineNote = focus.note
     }
 
     // AI-ROLE-1: yeniden yazımda kişi unvanları ham metne (ve canlı araştırma notuna) göre denetlenir.
@@ -838,6 +840,7 @@ export async function POST(request: Request) {
         qualityScore,
         gateDecision,
         headlineIssue,
+        ...(headlineNote ? { headlineNote } : {}),
         researchSources: research?.sources ?? [],
         researchQueries: research?.searchQueries ?? [],
         liveResearchUsed: Boolean(research),

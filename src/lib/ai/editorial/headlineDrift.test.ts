@@ -39,6 +39,22 @@ describe('manşet kaynağın haberini söyler (bütün kategoriler)', () => {
     for (const title of ["Karatay'da çöken apartmanda 3 kişi hayatını kaybetti, 6 kişi kurtarıldı", "Konya'da enkaz altındaki 3 kişi hayatını kaybetti"]) expect(headlineFocusProblem({ ...KONYA, title }), title).not.toBeNull()
     expect(headlineFocusProblem({ ...KONYA, title: "7 yaşındaki Mehmet, enkaz altından 112'yi arayıp yardım istedi" })).toBeNull()
   })
+  // Canlı deneme (24 Ara 2026, b82eafa): CMS'e bizim metnimiz gitti; konu sözcükleri sık geçtiği için dayanak bulunmadı
+  it("CMS'teki metinle de dayanak bulunur; «kurtarıldı» diyen doğru manşet reddedilmez", async () => {
+    const i = {
+      sourceTitle: KONYA.sourceTitle,
+      developing: true,
+      previousTitles: ["Çöken binada can kaybı 3'e yükseldi"],
+      sourceBody: "Karatay'da çöken apartmanda 3 kişi hayatını kaybetti, 6 kişi kurtarıldı\n\nKaratay'daki Talha Sitesi'nin çökmesinin ardından enkazdan 6 kişi sağ çıkarıldı. Enkazda kalan 7 yaşındaki çocuk 112'yi arayarak ihbarda bulundu. Olayda 3 kişi hayatını kaybetti.\n\nKonya'nın Karatay ilçesindeki Talha Sitesi'nde pazartesi günü kısmi çökme yaşandı. Güçlendirme ruhsatı alınan binanın enkazında 836 personel çalıştı. Serpil Şener'in cansız bedenine de ulaşıldı.\n\n7 yaşındaki çocuğun 112 ihbarı\n\nEnkaz altındayken elindeki cep telefonuyla 112 Acil Çağrı Merkezi'ni arayan 7 yaşındaki Mehmet Nur sağ kurtarıldı. AFAD ekipleri, kurtarma sırasında çocuğu sakinleştirmeye çalıştı. Mehmet Nur yaklaşık 5,5 saat sonra enkazdan çıkarıldı.",
+    }
+    expect(headlineAnswer(i.sourceTitle, i.sourceBody).sentence).toMatch(/112/)
+    const bad = "Karatay'da çöken binada 3 kişi hayatını kaybetti, 6 kişi kurtarıldı"
+    for (const developing of [true, false]) expect(headlineFocusProblem({ ...i, developing, title: bad })).not.toBeNull()
+    const good = "7 yaşındaki çocuk enkaz altından 112'yi aradı, sağ kurtarıldı"
+    expect(headlineFocusProblem({ ...i, title: good })).toBeNull()
+    const r = await fixHeadlineFocus({ title: bad, spot: '', summary: '', content: 'x' }, { ...i, facts: i.sourceBody }, async () => ({ title: bad, titles: [good] }))
+    expect(r.fields.title).toBe(good)
+  })
   it('kaynak üstü kapalı bir kaza manşetiyse can kaybı yazmak kusur değildir', () => {
     const b = "Sivas'ta iki otomobil kavşakta çarpıştı. Kazada 2 kişi hayatını kaybetti, 3 kişi yaralandı. Yaralılar hastaneye kaldırıldı. Yol bir süre trafiğe kapandı. Jandarma kazayla ilgili soruşturma başlattı. Araçlar çekiciyle kaldırıldı."
     expect(headlineFocusProblem({ title: "Sivas'ta iki otomobil çarpıştı: 2 kişi hayatını kaybetti", sourceTitle: "Sivas'ta feci kaza: Otomobiller kavşakta çarpıştı", sourceBody: b, developing: false })).toBeNull()
@@ -67,7 +83,7 @@ describe('manşet düzeltmesi', () => {
   it('uydurma sayı, yine kayan manşet ya da hata haberi bozmaz', async () => {
     for (const ask of [async () => ({ title: "Serkan Korkmaz, Deniz Gül'e 3 puan verip günün kaybedeni gösterdi" }), async () => ({ title: "Galatasaray, Muşspor'u farklı mağlup etti" }), async () => { throw new Error('x') }]) {
       const r = await fixHeadlineFocus(a, opts, ask)
-      expect(r).toEqual({ fields: a, issue: HEADLINE_DRIFT_REASON, changed: false })
+      expect(r).toMatchObject({ fields: a, issue: HEADLINE_DRIFT_REASON, changed: false })
     }
   })
   it('doğru manşette yapay zekâ çağrılmaz', async () => {

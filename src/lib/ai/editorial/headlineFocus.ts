@@ -9,6 +9,7 @@ import { headlineRepeatsPrevious, HEADLINE_REPEAT_REASON, topicTokens } from './
 
 /** Bilanço: hayatını kaybeden, yaralanan, kurtarılan. */
 const TOLL = /hayatını\s+kaybe|yaşamını\s+yitir|can\s+(?:kaybı|verdi|aldı)|(?<!\p{L})öl(?:ü|dü|düğü|en|enler|üm|ümü|üye|üsü)(?!\p{L})|cansız|yaralan|yaralı|kurtarıl/u
+const DEATHS = /hayatını\s+kaybe|yaşamını\s+yitir|can\s+(?:kaybı|verdi)|(?<!\p{L})öl(?:ü|dü|en)(?!\p{L})/u
 const lower = (s: string) => s.toLocaleLowerCase('tr-TR')
 
 export const HEADLINE_TOLL_REASON =
@@ -31,10 +32,18 @@ const words = (s: string) =>
   lower(s).replace(/(?<=\p{L})['’`]\p{L}+/gu, '').split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3 && !/^\d+$/.test(w) && !FILLER.has(w))
 /** Türkçe ekler: ilk 5 harf (kısa sözcükte 4) aynıysa aynı sözcük sayılır */
 const MARAS = /^kahramanmaraş/u
-const same = (a: string, b: string) => a === b || MARAS.test(a) !== MARAS.test(b) ? a === b : (a.length >= 4 && b.length >= 4 && a.slice(0, 5) === b.slice(0, 5)) || (Math.min(a.length, b.length) === 4 && a.slice(0, 4) === b.slice(0, 4))
+/** Ünsüz yumuşaması: çocuk / çocuğun, kitap / kitabı, ağaç / ağacı, kanat / kanadı aynı kök sayılır */
+const soft = (w: string) => w.replace(/[ğg]/g, 'k').replace(/b/g, 'p').replace(/c/g, 'ç').replace(/d/g, 't')
+const same = (x: string, y: string) => {
+  if (x === y) return true
+  if (MARAS.test(x) !== MARAS.test(y)) return false
+  const [a, b] = [soft(x), soft(y)]
+  const n = Math.min(a.length, b.length) === 4 ? 4 : 5
+  return a.length >= 4 && b.length >= 4 && a.slice(0, n) === b.slice(0, n)
+}
 const uniq = (a: string[]) => a.filter((w, i) => a.findIndex((x) => same(x, w)) === i)
 const sentences = (s: string) =>
-  maskInnerDots(s.replace(/\s+/g, ' ')).split(/(?<=[.!?…]["'”’»)]*)\s+/u).map((x) => unmaskDots(x).trim()).filter((x) => x.length > 15)
+  s.split(/\n+/).flatMap((line) => maskInnerDots(line.replace(/\s+/g, ' ')).split(/(?<=[.!?…]["'”’»)]*)\s+/u)).map((x) => unmaskDots(x).trim()).filter((x) => x.length > 15)
 const REVEAL = /ortaya\s+çık/u
 const QUOTED = /["“«]([^"“”«»]{6,})["”»]/gu
 
@@ -55,21 +64,25 @@ export function headlineAnswer(sourceTitle: string, body: string): HeadlineAnswe
   // Metnin her yerinde geçen ad (takım, şehir, kurum) konuyu ayırt etmez
   const common = (w: string) => df(w) >= Math.max(3, Math.ceil(ss.length * 0.2))
   const quoted = words([...sourceTitle.matchAll(QUOTED)].map((m) => m[1]!).join(' '))
-  const head = uniq(words(sourceTitle)).filter((w) => !common(w))
+  const all = uniq(words(sourceTitle))
   // «… ortaya çıktı»: manşet de cümle de aynı açıklamayı duyuruyorsa güçlü işarettir (sözcük olarak sayılmaz)
   const reveal = REVEAL.test(lower(sourceTitle))
-  let best = -1
-  let top = 0
-  let bestHits: string[] = []
-  bags.forEach((b, i) => {
-    const hits = head.filter((w) => b.some((x) => same(x, w)))
-    const both = reveal && REVEAL.test(lower(ss[i]!))
-    if (!hits.length || hits.length + (both ? 1 : 0) < 2) return
-    const score = hits.reduce((n, w) => n + (quoted.some((q) => same(q, w)) ? 2 : 1) / df(w), both ? 1 : 0)
-    if (score > top) [best, top, bestHits] = [i, score, hits]
-  })
+  const search = (head: string[]) => {
+    let found = { at: -1, score: 0, hits: [] as string[] }
+    bags.forEach((b, i) => {
+      const hits = head.filter((w) => b.some((x) => same(x, w)))
+      const both = reveal && REVEAL.test(lower(ss[i]!))
+      if (!hits.length || hits.length + (both ? 1 : 0) < 2) return
+      const score = hits.reduce((n, w) => n + (quoted.some((q) => same(q, w)) ? 2 : 1) / df(w), both ? 1 : 0)
+      if (score > found.score) found = { at: i, score, hits }
+    })
+    return found
+  }
+  // Kısa metinde konunun kendi sözcükleri de sık geçer («enkaz», «çocuk»): ayırt edici eşleşme yoksa hepsiyle aranır
+  const strict = search(all.filter((w) => !common(w)))
+  const { at: best, hits: bestHits } = strict.at >= 0 ? strict : search(all)
   // Karşılığı bulunamayan manşette gevşek ölçülür: manşetin herhangi bir sözcüğü yeter
-  if (best < 0) return { sentence: null, keys: uniq(words(sourceTitle)), at: -1 }
+  if (best < 0) return { sentence: null, keys: all, at: -1 }
   // Cümledeki özel adlar: «Günün en büyük kaybedeni bence Deniz Gül'dü» → Deniz, Gül
   const names = words((ss[best]!.match(/(?<=\s)\p{Lu}[\p{L}'’]+/gu) ?? []).join(' ')).filter((w) => !common(w))
   return { sentence: ss[best]!, keys: uniq([...bestHits, ...names]), at: best }
@@ -92,11 +105,19 @@ export function tellsSourceStory(text: string, sourceTitle: string | null | unde
  * Kaynağın manşeti can kaybından söz etmiyor, asıl haberi gövdenin ilerisinde (en az `after`. cümle) ve o da bilanço değil;
  * bizim satır ise bilançoyu veriyor. 24 Ara 2026, Konya: «Enkazdaki çocuğun kahramanlığı» → «3 kişi hayatını kaybetti».
  */
-export function tollInsteadOfStory(line: string, sourceTitle: string | null | undefined, body: string | null | undefined, after = 3): boolean {
+export function tollInsteadOfStory(line: string, sourceTitle: string | null | undefined, body: string | null | undefined, after = 2): boolean {
   const src = (sourceTitle ?? '').trim()
   if (!src || !body || !TOLL.test(lower(line)) || TOLL.test(lower(src))) return false
   const { sentence, at } = headlineAnswer(src, body)
-  return !!sentence && at >= after && !TOLL.test(lower(sentence))
+  return !!sentence && at >= after && !namesStory(line, src, body) && (after < 2 || !DEATHS.test(lower(sentence)))
+}
+
+/** Satır haberin konusunu en az iki sözcüğüyle söylüyor («Mehmet enkazdan 112'yi aradı, sağ kurtarıldı»): içindeki «kurtarıldı» bilanço değildir. */
+function namesStory(line: string, sourceTitle: string, body: string | null | undefined): boolean {
+  if (!body) return false
+  const { sentence, keys } = headlineAnswer(sourceTitle, body)
+  const own = words(line)
+  return !!sentence && keys.filter((k) => own.some((x) => same(x, k))).length >= 2
 }
 
 /** Yazara verilen son söz: haberin konusu ve kaynaktaki dayanağı. Bütün kategoriler ve bütün editörler. */
@@ -131,7 +152,7 @@ export function headlineFocusProblem(i: HeadlineFocusInput): string | null {
   if (!i.title || !src) return null
   const drift = tellsSourceStory(i.title, src, i.sourceBody) ? null : HEADLINE_DRIFT_REASON
   if (!i.developing) return drift ?? (tollInsteadOfStory(i.title, src, i.sourceBody) ? HEADLINE_TOLL_REASON : null)
-  if (TOLL.test(lower(i.title)) && !TOLL.test(lower(src))) return HEADLINE_TOLL_REASON
+  if (TOLL.test(lower(i.title)) && !TOLL.test(lower(src)) && !namesStory(i.title, src, i.sourceBody)) return HEADLINE_TOLL_REASON
   const prev = i.previousTitles ?? []
   // Kaynağın manşeti de öncekine benziyorsa («can kaybı 2'ye yükseldi») benzerlik kusur değildir
   if (prev.length && headlineRepeatsPrevious(i.title, prev) && !headlineRepeatsPrevious(src, prev)) return HEADLINE_REPEAT_REASON
@@ -164,7 +185,8 @@ export const HEADLINE_FIX_SYSTEM = `Sen NaHaber'in manşet editörüsün. Verile
 - lead: haberin yeni ilk paragrafı, 2-4 cümle; manşetteki bilgiyi sahibi ve gerekçesiyle, kendi cümlelerinle anlatır, spotu kopyalamaz.
 Örnek: kaynak "Skandal detay ortaya çıktı: Bu ilanla satmaya çalışmışlar" → title "Çöken binadaki daire 4 milyon liraya satışa çıkarılmış".
 Örnek: kaynak "Galibiyetin ardından 'günün kaybedeni' diyerek açıkladı" → title "Spor yazarı, 7-0'lık maçta forvet oyuncusunu günün kaybedeni olarak gösterdi" (yazarın ve oyuncunun adı metinden).
-JSON: {"title":"","spot":"","summary":"","seoTitle":"","socialHeadline":"","pushTitle":"","lead":""}`
+JSON: {"title":"","spot":"","summary":"","seoTitle":"","socialHeadline":"","pushTitle":"","lead":"","titles":["ikinci seçenek","üçüncü seçenek"]}
+titles: aynı bilgiyi başka sözcüklerle söyleyen iki tam manşet daha.`
 
 export function headlineFixMessage(i: { sourceTitle: string; sourceBody?: string | null; title: string; reason: string; spot: string; content: string; previousTitles?: string[] }): string {
   const answer = i.sourceBody ? headlineAnswer(i.sourceTitle, i.sourceBody).sentence : null
@@ -190,7 +212,7 @@ export async function fixHeadlineFocus<T extends HeadlineFields>(
   a: T,
   i: Omit<HeadlineFocusInput, 'title'> & { facts: string },
   ask: (system: string, user: string) => Promise<Record<string, unknown>>,
-): Promise<{ fields: T; issue: string | null; changed: boolean }> {
+): Promise<{ fields: T; issue: string | null; changed: boolean; note?: string }> {
   const issue = headlineFocusProblem({ ...i, title: a.title })
   if (!issue) return { fields: a, issue: null, changed: false }
   const keep = { fields: a, issue, changed: false }
@@ -199,11 +221,18 @@ export async function fixHeadlineFocus<T extends HeadlineFields>(
     j = await ask(HEADLINE_FIX_SYSTEM, headlineFixMessage({ sourceTitle: i.sourceTitle ?? '', sourceBody: i.sourceBody, title: a.title, reason: issue, spot: a.spot, content: a.content, previousTitles: i.previousTitles }))
   } catch (e) {
     console.warn('[manşet odağı] düzeltilemedi:', e instanceof Error ? e.message.slice(0, 120) : 'hata')
-    return keep
+    return { ...keep, note: `çağrı: ${e instanceof Error ? e.message.slice(0, 120) : 'hata'}` }
   }
   const usable = (v: unknown): v is string => typeof v === 'string' && v.trim().length >= 15 && numbersInSource(v, i.facts)
-  const title = j.title
-  if (!usable(title) || title.trim().length < 20 || titleLooksIncomplete(title.trim()) || headlineFocusProblem({ ...i, title: title.trim() })) return keep
+  const fits = (t: unknown): t is string =>
+    usable(t) && t.trim().length >= 20 && !titleLooksIncomplete(t.trim()) && !headlineFocusProblem({ ...i, title: t.trim() })
+  const options = [j.title, ...(Array.isArray(j.titles) ? j.titles : [])]
+  const title = options.find(fits)
+  if (!title) {
+    const note = `uygun başlık gelmedi: ${options.map((t) => String(t ?? '').slice(0, 90)).join(' / ')}`
+    console.warn(`[manşet odağı] ${note}`)
+    return { ...keep, note }
+  }
   const next: T = { ...a, title: title.trim() }
   if (usable(j.spot)) next.spot = j.spot.trim()
   if (usable(j.summary)) next.summary = j.summary.trim()
