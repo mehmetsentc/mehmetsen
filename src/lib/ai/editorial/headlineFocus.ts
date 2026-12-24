@@ -4,7 +4,7 @@
  * bizimki saatler önce verdiğimiz can kaybı bilançosunu yeniden manşet yaptı. Saf modül; I/O yok.
  */
 import { maskInnerDots, unmaskDots } from '@/lib/text/sentenceDots'
-import { developmentLine, developmentOf, missesDevelopment, tellsDevelopment } from './development'
+import { developmentLine, developmentOf, missesDevelopment, opensWithOldDate, tellsDevelopment } from './development'
 import { halfVerdict } from './verdict'
 import { titleLooksIncomplete } from '@/lib/ai/textCompleteness'
 import { headlineRepeatsPrevious, HEADLINE_REPEAT_REASON, topicTokens } from './followUp'
@@ -221,7 +221,7 @@ export function sourceFocusBlock(sourceTitle: string | null | undefined, body: s
     `- Kaynağın manşeti: ${src}`,
     sentence ? `- Kaynak metindeki karşılığı (büyük olasılıkla): "${sentence.slice(0, 400)}" Bu sözün sahibini ve neden söylendiğini metinden bul.` : '- Bu manşetin somut karşılığını (kim, ne, hangi söz ya da karar) kaynağın gövdesinden bul.',
     ...(development ? [`- ${development}`] : []),
-    '- title, spotun ilk cümlesi ve gövdenin ilk paragrafı BU bilgiyi söyler; haber neden yazıldıysa onu anlatır ve kaynağın verdiği duyguyu (eleştiri, övgü, sevinç, endişe, merak) olguyla korur. Herkesin bildiği arka plan (maç skoru, can kaybı, önceki karar, törenin yapıldığı) sonra ve kısaca gelir.',
+    '- title, spotun ilk cümlesi ve gövdenin ilk paragrafı BU bilgiyi söyler; haber neden yazıldıysa onu anlatır ve kaynağın verdiği duyguyu (eleştiri, övgü, sevinç, endişe, merak) olguyla korur. Herkesin bildiği arka plan (maç skoru, can kaybı, önceki karar, törenin yapıldığı) sonra ve kısaca gelir. Ajans metni eski olayı özetleyen bir paragrafla başlayabilir ("15 Nisan\'da düzenlenen saldırıda yaralanan X, 3 Mayıs\'ta hayatını kaybetti"): o sırayı ALMA, bu bilgi manşetin haberinden sonra tek cümleyle geçer.',
     '- Kaynaktaki kısaltmayı ya da eksik anlatımı kendi yorumunla açma: "Muş kadrosu" Muş maçının kadrosudur, Muşspor\'un kadrosu değil. Kimin hangi takımda, kurumda ya da tarafta olduğundan emin değilsen o ayrıntıyı yazma.',
     '- Değerlendirme, eleştiri ya da açıklama haberinde sözün sahibi yazılır; tek kişinin görüşü için "seçildi" deme; görüş kesin olgu gibi verilmez. Kaynağın üstü kapalı ya da abartılı sözcüğünü değil bilgisini al.',
     'Örnek: kaynak "Derbinin ardından flaş sözler: Takımın en zayıf halkası" → DOĞRU "Eski futbolcu Ali Kaya, derbide savunmayı en zayıf halka olarak gösterdi", YANLIŞ "A takımı derbide B takımını 2-1 yendi".',
@@ -331,7 +331,7 @@ export function headlineFixMessage(i: { sourceTitle: string; sourceBody?: string
 }
 
 const LEAD_REASON =
-  "manşet doğru ama haber metni kaynağın haberiyle değil arka planla (maç sonucu, bilinen olay) açılıyor — lead'i yaz; title'ı aynen koru"
+  "manşet doğru ama haber metni ya da spot kaynağın haberiyle değil arka planla (maç sonucu, aylar önceki olay) açılıyor — lead'i yaz; title'ı aynen koru"
 
 /** Metin bizim manşetin söylediğini söylemiyor: manşetin ayırt edici sözcüklerinin (ad, eylem) üçte biri bile geçmiyor. */
 function missesTitle(text: string, title: string, body: string): boolean {
@@ -352,6 +352,7 @@ export function opensOffStory(content: string, sourceTitle: string | null | unde
   if (!found && !title) return false
   const opening = content.split(/\n\s*\n/).map((x) => x.replace(/<[^>]+>/g, ' ').trim()).find((x) => x.length > 80 && !x.startsWith('#')) ?? ''
   if (!opening) return false
+  if (opensWithOldDate(sentences(opening)[0] ?? '', sourceTitle)) return true
   if (!found) return missesTitle(opening, title, body)
   if (!tellsSourceStory(opening, sourceTitle, body)) return true
   // Uzun paragrafta tek ortak sözcük yetmez: ne dayanak cümle ne de bizim başlığımız anlatılıyorsa giriş arka plandır
@@ -365,13 +366,14 @@ function offStorySpot(spot: string, title: string, sourceTitle: string | null | 
   const first = sentences(spot)[0]
   const src = (sourceTitle ?? '').trim()
   if (!first || !src) return false
+  if (opensWithOldDate(first, src)) return true
   const background = (SCORE.test(first) && !SCORE.test(src)) || (TOLL.test(lower(first)) && !TOLL.test(lower(src)))
   // Kısa metinde manşetin sözcükleri de sık geçer (missesTitle ölçemez): dayanak cümlenin sözcükleriyle ölçülür
   return background && headlineAnswer(src, body).at >= 0 && (missesTitle(first, title, body) || !namesStory(first, src, body))
 }
 
 /** Kendinden önceki cümleye bağlı cümle başa alınamaz */
-const LINKED = /^(?:o|onu|onun|bu|bunu|bunun|bunlar|şu|ancak|ama|fakat|ayrıca|öte|aynı|böylece|ise|ardından|olay|olayda|söz)(?!\p{L})/u
+const LINKED = /^(?:o|onu|onun|bu|bunu|bunun|bunlar|şu|ancak|ama|fakat|ayrıca|öte|aynı|böylece|ise|ardından|olay|olayda|söz|annesi|babası|eşi|ailesi|oğlu|kızı|kardeşi|yakınları)(?!\p{L})/u
 /** Asıl haber spotun ilerisindeyse o cümle başa alınır; yapay zekâ çağrısı yok, sözcük değişmez. */
 function storyFirstSpot(spot: string, title: string, sourceTitle: string | null | undefined, body: string): string {
   if (!offStorySpot(spot, title, sourceTitle, body)) return spot
