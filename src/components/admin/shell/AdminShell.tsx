@@ -412,12 +412,12 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const [pageCounts, setPageCounts] = useState<PageCounts>(null)
   const pageApi = useMemo(() => ({ setWork: setSocialWork, setCounts: setPageCounts }), [])
 
-  const { socialV3, mediaStudio, studioShell, apiCenter } = flags
+  const { socialV3, mediaStudio, studioShell, apiCenter, mercek } = flags
   const nav = useMemo(() => {
-    const f = { socialV3, mediaStudio, studioShell, apiCenter }
+    const f = { socialV3, mediaStudio, studioShell, apiCenter, mercek }
     const access = { can, isSuperAdmin }
     return { tree: adminNavTree(f, access), loc: adminLocation(pathname, search, f, access) }
-  }, [socialV3, mediaStudio, studioShell, apiCenter, can, isSuperAdmin, pathname, search])
+  }, [socialV3, mediaStudio, studioShell, apiCenter, mercek, can, isSuperAdmin, pathname, search])
 
   // İl / ilçe / kategori editörü yalnız kendi bölümünü görür (yetki modeli aynen korunur).
   const scopedNav = useMemo(() => {

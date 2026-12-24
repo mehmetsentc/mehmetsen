@@ -1,7 +1,7 @@
 /**
  * ADMIN-SHELL — yönetim panelinin TEK gezinme tanımı.
  *
- * Sol menü yalnız 7 çalışma alanını gösterir (src/lib/admin/workspaces.ts). Seçilen alanın alt bölümleri
+ * Sol menü yalnız çalışma alanlarını gösterir (src/lib/admin/workspaces.ts). Seçilen alanın alt bölümleri
  * üst çubuğun altındaki tek sekme satırında durur; menü içinde menü ve üçüncü menü seviyesi yoktur.
  * Bu modül saftır (React yok) ve yalnız SUNUMDUR: rota, yetki, bayrak ya da API değiştirmez.
  * Bayrak değerleri okunur, değiştirilmez. Asıl yetki her zaman sayfada ve API'dedir.
@@ -10,6 +10,7 @@
 import type { CmsPermission } from '@/types/cms'
 import { ADMIN_NAV as SOSYAL_ADMIN_NAV, BASE as SOSYAL_BASE, MAIN_NAV as SOSYAL_MAIN_NAV } from '@/components/admin/sosyal/nav'
 import { STUDIO_SECTIONS, studioLocation } from '@/media-studio/studioNav'
+import { MERCEK_ROOT, MERCEK_SECTIONS } from '@/lib/mercek/nav'
 import { findSocialStudioLocation, resolveSocialTabHref, visibleSocialStudioSections } from './socialStudioNav'
 import { WORKSPACES, workspaceForPath, workspaceHome, type Workspace, type WorkspaceId } from './workspaces'
 
@@ -36,6 +37,7 @@ export interface AdminNavFlags {
   mediaStudio: boolean
   studioShell: boolean
   apiCenter: boolean
+  mercek: boolean
 }
 
 export interface AdminNavAccess {
@@ -52,6 +54,7 @@ export const WORKSPACE_SHORT: Record<WorkspaceId, string> = {
   kaynak: 'AI Yönetimi',
   organizasyon: 'Yayıncı ve İl Ağı',
   sistem: 'Sistem',
+  mercek: 'MERCEK',
 }
 
 const OPERASYON: AdminNavTab[] = [
@@ -167,6 +170,16 @@ const ORGANIZASYON: AdminNavTab[] = [
   { id: 'roller', href: '/admin/roles', label: 'Roller ve Yetkiler', anyOf: ['roles:manage'] },
 ]
 
+const MERCEK: AdminNavTab[] = MERCEK_SECTIONS.map((s) => ({
+  id: s.id,
+  href: s.href,
+  label: s.short,
+  anyOf: [s.need],
+  exact: s.id === 'merkez',
+  matches: s.id === 'arsiv' ? [`${MERCEK_ROOT}/arastirma`] : undefined,
+  more: s.more,
+}))
+
 function sistem(flags: AdminNavFlags): AdminNavTab[] {
   return [
     { id: 'ayarlar', href: '/admin/settings', label: 'Global Ayarlar', anyOf: ['system:settings'] },
@@ -200,6 +213,8 @@ function rawTabs(id: WorkspaceId, flags: AdminNavFlags, access: AdminNavAccess):
       return ORGANIZASYON
     case 'sistem':
       return sistem(flags)
+    case 'mercek':
+      return flags.mercek ? MERCEK : []
   }
 }
 

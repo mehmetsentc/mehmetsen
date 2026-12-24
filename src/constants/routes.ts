@@ -124,6 +124,7 @@ export const ROUTES = {
     CRON: '/admin/cron',
     API_MANAGEMENT: '/admin/api-management',
     API_MERKEZI: '/admin/api-merkezi',
+    MERCEK: '/admin/mercek',
     ANALYTICS: '/admin/analytics',
     MOST_READ: '/admin/most-read',
     SETTINGS: '/admin/settings',

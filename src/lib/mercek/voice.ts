@@ -1,0 +1,61 @@
+/** Seslendirme: mevcut ses motoru (lib/reels/voice) ve onun kota koruması. Ayrı TTS altyapısı kurulmaz, ses klonlanmaz. */
+import 'server-only'
+import { parseApiVoice } from '@/lib/reels/apiVoiceRules'
+import { tierForVoice, billedChars } from '@/lib/reels/ttsQuotaRules'
+import { voiceEntry, voiceProvider } from '@/lib/reels/voiceCatalog'
+import { privateFile } from './documents'
+import { isMercekTtsEnabled } from './flags'
+import type { VoiceProfileId } from './config'
+import { cpsOf, spoken, wavSeconds, type Pace } from './speech'
+import type { ContentRow, VoiceFile } from './contents'
+import { audit, fail, getSettings, j, newId, one, rows, sql } from './store'
+
+const paceKey = (voice: string, rate: number) => `pace:${voice}|${rate}`.slice(0, 64)
+export async function paceFor(voice: string, rate: number): Promise<number> {
+  return cpsOf((await one<{ value: Pace }>(sql`SELECT value FROM mercek_settings WHERE key = ${paceKey(voice, rate)}`))?.value, rate)
+}
+export async function voiceViews() {
+  const s = await getSettings()
+  return Promise.all(Object.entries(s.voices).map(async ([id, v]) => {
+    const api = parseApiVoice(v.voice)
+    const p = (await one<{ value: Pace }>(sql`SELECT value FROM mercek_settings WHERE key = ${paceKey(v.voice, v.rate)}`))?.value
+    return { id, ...v, speaker: api ? `${api.provider} · ${api.voice}` : (voiceEntry(v.voice)?.name ?? v.voice), cost: api ? 'API Merkezi kotası' : voiceProvider(v.voice).cost, cps: Math.round(cpsOf(p, v.rate) * 10) / 10, measured: !!p && p.seconds >= 10 }
+  }))
+}
+
+/** Çağrıdan önce gösterilen metin, karakter ve ücret bilgisi. */
+export async function voiceEstimate(c: ContentRow, profileId: string) {
+  const s = await getSettings()
+  const v = s.voices[profileId as VoiceProfileId] ?? s.voices['arastirmaci-erkek']
+  const text = spoken(c.body)
+  const chars = billedChars(text)
+  const cps = await paceFor(v.voice, v.rate)
+  if (parseApiVoice(v.voice)) return { voice: v, text, chars, seconds: Math.round(text.length / cps), freeLeft: null, overFree: false, cost: 'API Merkezi’ndeki sağlayıcının kotasından düşer; kota korumaları geçerlidir.' }
+  const { getTtsUsage } = await import('@/lib/reels/ttsQuota')
+  const t = (await getTtsUsage()).tiers.find((x) => x.tier === tierForVoice(v.voice))
+  const left = t ? Math.max(0, t.cap - t.used) : null
+  return { voice: v, text, chars, seconds: Math.round(text.length / cps), freeLeft: left, overFree: left !== null && chars > left, cost: left === null ? voiceProvider(v.voice).cost : chars <= left ? 'Ücretsiz kota içinde' : 'Ücretsiz kotayı aşıyor; aşım onayı yoksa çağrı reddedilir' }
+}
+
+export async function synthesizeContent(c: ContentRow, profileId: string, uid: string): Promise<void> {
+  if (!isMercekTtsEnabled()) throw fail('TTS_DISABLED', 409, 'Seslendirme bu sunucuda kapalı (MERCEK_TTS_ENABLED).')
+  const s = await getSettings()
+  const v = s.voices[profileId as VoiceProfileId] ?? s.voices['arastirmaci-erkek']
+  const text = spoken(c.body)
+  const { synthesizeLongReelVoice } = await import('@/lib/reels/voice')
+  const { TtsQuotaError } = await import('@/lib/reels/ttsQuota')
+  let r: Awaited<ReturnType<typeof synthesizeLongReelVoice>>
+  try { r = await synthesizeLongReelVoice(text, 120_000, { voice: v.voice, rate: v.rate, exact: true }) } catch (e) {
+    throw fail('TTS_FAILED', 502, e instanceof TtsQuotaError ? 'Ücretsiz seslendirme kotası doldu.' : 'Seslendirme yapılamadı; ses sağlayıcısını API Merkezi’nden denetleyin.')
+  }
+  const seconds = Math.round(wavSeconds(r.wav) * 10) / 10
+  const path = `mercek/${c.research_id}/ses/${newId('mv')}.wav`
+  await privateFile(path).save(r.wav, { resumable: false, metadata: { contentType: 'audio/wav', cacheControl: 'private, no-store' } })
+  const used = r.voice ?? v.voice
+  const file: VoiceFile = { path, revision: c.revision, seconds, chars: text.length, engine: r.engine, voice: used, rate: v.rate, at: Date.now(), ...(r.note ? { note: 'Seçilen ses okuyamadı; yedek ses kullanıldı.' } : {}) }
+  await rows(sql`UPDATE mercek_contents SET voice = ${j(file)}, updated_at = now() WHERE id = ${c.id}`)
+  // Gerçek konuşma hızı ölçülür; sonraki senaryonun karakter sınırı buna göre hesaplanır.
+  if (seconds > 0) await rows(sql`INSERT INTO mercek_settings (key, value, updated_by) VALUES (${paceKey(used, v.rate)}, ${j({ chars: text.length, seconds })}, 'olcum')
+    ON CONFLICT (key) DO UPDATE SET value = jsonb_build_object('chars', (mercek_settings.value->>'chars')::numeric + ${text.length}, 'seconds', (mercek_settings.value->>'seconds')::numeric + ${seconds}), updated_at = now()`)
+  await audit({ actor: uid, action: 'content.voice', type: 'content', id: c.id, researchId: c.research_id, detail: { chars: text.length, seconds, engine: r.engine } })
+}

@@ -1,0 +1,260 @@
+/**
+ * NaHaber MERCEK: gerçek production derlemesi + gerçek Chrome + Firebase emülatörü + yerel Postgres.
+ * Claude, ses ve web sayfaları TAKLİTTİR (preload.mjs). Önkoşullar: docs/mercek/README.md
+ */
+import assert from 'node:assert/strict'
+import { randomBytes, randomUUID } from 'node:crypto'
+import { mkdirSync, readFileSync } from 'node:fs'
+import path from 'node:path'
+import { after, before, test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { as, O, startAll, state, stopAll, T } from '../social-studio-e2e/harness.mjs'
+import { db } from '../social-studio-e2e/studio-seed.mjs'
+import { FAKE_DATABASE_URL, runScript, runSql } from '../api-center/neonLocal.mjs'
+
+const here = path.dirname(fileURLToPath(import.meta.url))
+const PORT = Number(process.env.API_CENTER_TEST_PG)
+const DB = `mk_e2e_${randomUUID().slice(0, 8)}`
+const GOOD = `sk-ant-E2E-GOOD-${randomBytes(16).toString('hex')}`
+const SHOTS = process.env.E2E_SHOTS || path.join(here, '.shots')
+const root = `${O}/admin/mercek`
+const errors = []
+let p
+const q = async (query) => { const [r] = await runSql(PORT, DB, [{ query, params: [] }]); return r.rows }
+
+before(async () => {
+  mkdirSync(SHOTS, { recursive: true })
+  await runSql(PORT, 'postgres', [{ query: `create database ${DB}` }])
+  await runScript(PORT, DB, readFileSync(path.join(here, '../../src/db/manual-migrations/0049_mercek.manual.sql'), 'utf8'))
+  await runScript(PORT, DB, 'create table news_read_mirror (id text primary key, slug text, status text, published_at timestamptz, city_slug text, doc jsonb)')
+  await startAll({
+    NODE_OPTIONS: `--import ${path.join(here, '../social-studio-e2e/provider-preload.mjs')} --import ${path.join(here, 'preload.mjs')}`,
+    DATABASE_URL: FAKE_DATABASE_URL, API_CENTER_TEST_PG: String(PORT), API_CENTER_TEST_DB: DB, API_CENTER_KEK: `e2e:${randomBytes(32).toString('hex')}`, API_CENTER_ENVIRONMENT: 'production', GOOGLE_TTS_API_KEY: 'e2e',
+    MERCEK_ENABLED: 'true', MERCEK_AI_ENABLED: 'true', MERCEK_TTS_ENABLED: 'true', MERCEK_PUBLISH_ENABLED: 'true',
+  })
+  p = await as('superAdmin')
+  p.setDefaultTimeout(15_000)
+  p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
+  p.on('pageerror', (e) => errors.push(`pageerror ${e.message}`))
+  p.seen = ''
+  p.on('response', async (r) => { if (r.url().includes('/api/admin/mercek/') && (r.headers()['content-type'] ?? '').includes('json')) p.seen += await r.text().catch(() => '') })
+}, { timeout: 180_000 })
+after(async () => {
+  await stopAll()
+  await runSql(PORT, 'postgres', [{ query: `drop database if exists ${DB} with (force)` }])
+})
+
+const ready = (page = p) => page.waitForFunction(() => !document.querySelector('[aria-busy=true][aria-label="Yükleniyor"]'))
+const go = async (id = '', page = p) => { await page.goto(`${root}${id}`); await page.getByRole('heading', { level: 1, name: 'NaHaber MERCEK' }).or(page.getByText('NaHaber MERCEK').locator('visible=true').first()).first().waitFor(); await ready(page) }
+const shot = async (name, page = p, full = false) => { await page.waitForTimeout(250); await page.screenshot({ path: path.join(SHOTS, `${name}.png`), fullPage: full }) }
+const dlg = () => p.getByRole('dialog').last()
+const toast = (t) => p.getByText(t).first().waitFor()
+const noOverflow = async (page, name) => { const x = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth); assert.ok(x <= 1, `${name}: yatay taşma ${x}px`) }
+let research
+
+test('boş giriş: karolar, seçili derinlik ve dürüst durum', T, async () => {
+  await go()
+  for (const t of ['Araştırma arşivi', 'Belge inceleme', 'İlişki haritası', 'Yorum stüdyosu', 'Reels stüdyosu', 'Doğrulama', 'AI ve bütçe']) await p.getByRole('navigation', { name: 'MERCEK bölümleri' }).getByRole('link', { name: t }).waitFor()
+  assert.equal(await p.getByRole('radio', { name: 'Derin araştırma' }).getAttribute('aria-checked'), 'true')
+  await p.getByText('Claude anahtarı eklenmedi').waitFor()
+  await p.getByRole('button', { name: 'Dosyayı aç' }).waitFor()
+  await shot('01-merkez-bos')
+})
+
+test('anahtar: yanlış reddedilir, doğru etkinleşir; değer hiçbir yerde kalmaz; bütçe ve etkinleştirme', T, async () => {
+  await go('/butce')
+  const add = async (label, key) => {
+    await p.getByRole('button', { name: 'Anahtar ekle' }).click()
+    await dlg().getByLabel('Ad').fill(label)
+    const f = dlg().getByLabel('API anahtarı')
+    assert.equal(await f.getAttribute('type'), 'password')
+    await f.fill(key)
+    await dlg().getByRole('button', { name: 'Kaydet' }).click()
+    await p.getByRole('listitem').filter({ hasText: label }).first().waitFor()
+  }
+  await add('Yanlış', `sk-ant-E2E-BAD-${'0'.repeat(24)}`)
+  await p.getByRole('listitem').filter({ hasText: 'Yanlış' }).getByRole('button', { name: 'Bağlantıyı test et' }).click()
+  await toast(/Bağlantı kurulamadı/)
+  await add('Ana hesap', GOOD)
+  const row = p.getByRole('listitem').filter({ hasText: 'Ana hesap' }).first()
+  await row.getByRole('button', { name: 'Bağlantıyı test et' }).click()
+  await toast('Bağlantı çalışıyor')
+  await row.getByRole('button', { name: 'Bunu kullan' }).click()
+  await toast('Anahtar kullanımda')
+  await p.getByLabel('Günlük ($)').fill('20')
+  await p.getByLabel('Aylık ($)').fill('100')
+  await p.getByLabel('Araştırma başına ($)').fill('15')
+  await p.getByRole('button', { name: 'Sınırları kaydet' }).click()
+  await toast('Sınırlar kaydedildi')
+  await p.getByRole('button', { name: 'AI’yı etkinleştir' }).click()
+  await p.getByText('AI çalışıyor').waitFor()
+  await shot('02-butce')
+  assert.ok(!(await p.content()).includes(GOOD) && !p.seen.includes(GOOD) && !p.seen.includes('nhv1.'))
+  const stored = await p.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }))
+  assert.ok(!stored.includes('E2E-GOOD'))
+})
+
+test('belgeyle yeni araştırma → plan → tutar onayı → tamamlanır', T, async () => {
+  await go()
+  await p.getByLabel('Araştırılacak konu').fill('Köprü ihalesinin bedeli neden arttı?')
+  await p.locator('form input[type=file]').setInputFiles({ name: 'meclis-tutanagi.txt', mimeType: 'text/plain', buffer: Buffer.from('Meclis tutanağı, Mart 2024.\nMadde 4: ek ödeme teklifi oy çokluğuyla kabul edildi.\nToplantı sona erdi.') })
+  await p.getByText('meclis-tutanagi.txt').waitFor()
+  await shot('03-yeni-arastirma')
+  await p.getByRole('button', { name: 'Plan hazırla' }).click()
+  await p.waitForURL(/\/arastirma\/mr_/)
+  research = p.url().split('/').pop().split('?')[0]
+  await p.getByRole('heading', { name: 'Köprü ihalesinin maliyeti' }).waitFor()
+  await p.getByText('Onay bekliyor.').waitFor()
+  assert.equal((await q(`select count(*) from mercek_usage where operation='SEARCH'`))[0][0], '0')
+  await shot('04-plan')
+  await p.getByRole('button', { name: 'Araştırmayı başlat' }).click()
+  await dlg().getByText('Tahmini üst tutar').waitFor()
+  await shot('05-tutar-onayi')
+  await dlg().getByRole('button', { name: 'Planı ve tutarı onayla' }).click()
+  await p.getByText(/Sayfayı kapatabilirsiniz/).waitFor()
+  await shot('06-suruyor')
+  await p.getByText('Araştırma tamam', { exact: true }).waitFor({ timeout: 40_000 })
+  await p.getByText('Köprünün sözleşme bedeli 480 milyon liradır.').waitFor()
+  await p.getByText('Şüpheli metin').waitFor()
+  await shot('07-dosya', p, true)
+})
+
+test('kaynak ayrıntısı, ilişki haritası, kronoloji ve soru-cevap', T, async () => {
+  await p.getByRole('button', { name: /Köprü haberi|Köprü ihalesi/ }).first().click()
+  await dlg().getByText('Erişim tarihi').waitFor()
+  await shot('08-kaynak')
+  await dlg().getByRole('button', { name: 'Kapat' }).click()
+  await p.getByRole('tab', { name: 'İlişkiler' }).click()
+  await p.getByText('aynı fotoğrafta (doğrulanmadı)').waitFor().catch(() => {})
+  await p.getByRole('group', { name: /İlişki haritası/ }).waitFor()
+  assert.ok((await p.locator('svg line[stroke-dasharray]').count()) >= 1, 'doğrulanmamış bağ kesikli')
+  await shot('09-iliski-haritasi')
+  await p.getByRole('tab', { name: 'Kronoloji' }).click()
+  await p.getByRole('button', { name: 'Olay ekle' }).click()
+  await dlg().getByLabel('Tarih yazısı').fill('Ocak 2026')
+  await dlg().getByLabel('Sıralama tarihi').fill('2026-01-05')
+  await dlg().getByLabel('Olay').fill('Köprü trafiğe açılmadı')
+  await dlg().getByRole('button', { name: 'Kaydet' }).click()
+  await p.getByText('Köprü trafiğe açılmadı').waitFor()
+  await shot('10-kronoloji')
+  await p.getByRole('tab', { name: 'Soru-cevap' }).click()
+  await p.getByLabel('Soru', { exact: true }).fill('Bedel ne kadar?')
+  await p.getByRole('button', { name: 'Sor' }).click()
+  await p.getByText(/Bedel 480 milyon lira/).last().waitFor()
+  await shot('11-soru-cevap')
+})
+
+const openContent = async (type) => {
+  await p.goto(`${root}/arastirma/${research}`)
+  await ready()
+  await p.getByLabel(/^Tür/).first().selectOption({ label: type })
+}
+const review = async () => {
+  await p.getByRole('button', { name: 'Doğrulamaya gönder' }).click()
+  await p.getByRole('button', { name: 'Editör incelemesine gönder' }).click()
+  const approve = p.getByRole('button', { name: 'Onayla', exact: true })
+  await approve.waitFor()
+  assert.equal(await approve.isDisabled(), true)
+  for (const t of [/Başlık, metnin/, /İddia, olgu/, /Masumiyet/]) { await p.getByRole('checkbox', { name: t }).click(); await p.waitForFunction((r) => [...document.querySelectorAll('label')].find((l) => new RegExp(r).test(l.textContent))?.querySelector('input')?.checked, t.source) }
+  await p.getByLabel('Cevap hakkı').selectOption('NOT_NEEDED')
+  await p.waitForFunction(() => [...document.querySelectorAll('button')].some((b) => b.textContent === 'Onayla' && !b.disabled))
+  await approve.click()
+  await dlg().getByRole('button', { name: 'Onayla' }).click()
+  await p.getByText('Onaylandı', { exact: true }).first().waitFor()
+}
+
+test('yazı: üret → doğrula → onayla → Haber Masası’na yalnız “onay bekleyen” olarak gider', T, async () => {
+  await openContent('Araştırma haberi')
+  await p.getByRole('button', { name: 'Üret', exact: true }).click()
+  await toast('İçerik hazır')
+  // Doğrulanmamış ana iddia önce editör kararı ister
+  await p.getByRole('button', { name: /İş artışı yasal sınırı/ }).click()
+  await dlg().getByLabel('Karar').selectOption('VERIFIED')
+  await dlg().getByRole('button', { name: 'Kaydet' }).click()
+  await toast('Kaydedildi')
+  await p.getByRole('tab', { name: /İçerikler/ }).click()
+  await p.getByRole('button', { name: /Köprünün bedeli neden/ }).click()
+  await p.getByLabel('Metin', { exact: false }).first().waitFor()
+  await shot('12-yazi', p, true)
+  await review()
+  await p.getByRole('button', { name: 'Haber Masası’na gönder' }).click()
+  await dlg().getByRole('button', { name: 'Gönder' }).click()
+  await p.getByRole('link', { name: 'Haber Masası’nda aç' }).waitFor()
+  const id = (await q(`select news_id from mercek_contents where news_id is not null`))[0][0]
+  const news = (await db.collection('news').doc(id).get()).data()
+  assert.equal(news.status, 'pending')
+  assert.match(JSON.stringify(news.bodyBlocks ?? news.content), /NaHaber MERCEK \| Araştırma/)
+  await shot('13-aktarildi')
+})
+
+test('Reels: üret → tahmini gör → seslendir → onayla → Media Studio projesi', T, async () => {
+  await openContent('Reels anlatımı')
+  await p.getByRole('button', { name: 'Üret', exact: true }).click()
+  await toast('İçerik hazır')
+  await p.getByRole('tab', { name: /İçerikler/ }).click()
+  await p.getByRole('button', { name: /480 milyonluk köprü/ }).click()
+  await p.getByRole('button', { name: 'Seslendir', exact: true }).click()
+  await dlg().getByText('Ücretsiz kota içinde', { exact: false }).waitFor()
+  assert.ok(!state.logs.includes('[e2e-tts]'), 'onaydan önce ses çağrısı yok')
+  await shot('14-ses-onayi')
+  await dlg().getByRole('button', { name: 'Seslendir', exact: true }).click()
+  await p.getByRole('button', { name: 'Dinle' }).waitFor({ timeout: 30_000 })
+  await p.getByRole('button', { name: 'Dinle' }).click()
+  await p.waitForFunction(() => document.querySelector('audio')?.readyState >= 1)
+  await review()
+  await shot('15-reels', p, true)
+  await p.getByRole('button', { name: 'Media Studio’ya aktar' }).click()
+  const link = p.getByRole('link', { name: 'Video projesini aç' })
+  await link.waitFor({ timeout: 60_000 })
+  const e = new URL(await link.getAttribute('href'), O).searchParams.get('e')
+  const cols = await db.listCollections()
+  let project = null
+  for (const c of cols) { const d = await c.doc(e).get(); if (d.exists) project = d.data() }
+  assert.ok(project, 'proje kaydedildi')
+  assert.ok(project.clips.length >= 4 && project.texts.length >= 3 && project.audio.length === 1, JSON.stringify({ c: project.clips.length, t: project.texts.length, a: project.audio?.length }))
+  await link.click()
+  await p.waitForURL(/\/admin\/video\?e=/)
+  await p.waitForTimeout(5000)
+  await shot('16-media-studio')
+  if (process.env.E2E_DEBUG) console.log('EDITOR', JSON.stringify(project).slice(0, 1800), (await p.locator('main').innerText()).slice(0, 600), errors.slice(-5))
+  const title = await p.evaluate(() => [...document.querySelectorAll('input')].map((x) => x.value).join('|') + document.body.innerText)
+  assert.match(title, /MERCEK · 480/)
+})
+
+test('takip, ayarlar, listeler ve bütçe ekranları açılır', T, async () => {
+  await go('/takip')
+  await p.getByRole('button', { name: 'Sayfa ekle' }).click()
+  await dlg().getByLabel('Ad', { exact: true }).fill('Takip sitesi')
+  await dlg().getByRole('textbox', { name: 'Adres' }).fill('https://www.takip.com/liste')
+  await dlg().getByRole('button', { name: 'Kaydet' }).click()
+  await p.getByRole('button', { name: 'Şimdi denetle' }).click()
+  await toast('Sayfa denetlendi')
+  await p.getByText('Yeni haber yok.').waitFor()
+  await shot('17-takip')
+  for (const [id, n] of [['arsiv', '18'], ['belgeler', '19'], ['iliskiler', '20'], ['yorum', '21'], ['reels', '22'], ['dogrulama', '23'], ['ayarlar', '24'], ['butce', '25']]) { await go(`/${id}`); assert.equal(await p.getByText('Veri alınamadı').count(), 0, id); await noOverflow(p, id); await shot(`${n}-${id}`, p, true) }
+})
+
+test('mobil: bütün ekranlar taşmadan açılır', T, async () => {
+  const m = await as('superAdmin', { fresh: true, ctx: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } })
+  for (const id of ['', '/arsiv', '/belgeler', '/iliskiler', '/yorum', '/reels', '/dogrulama', '/butce', '/takip', '/ayarlar', `/arastirma/${research}`]) { await go(id, m); await noOverflow(m, id || 'merkez'); await shot(`m-${id.split('/')[1] || 'merkez'}`, m) }
+  for (const t of ['Kaynaklar', 'Üretim']) { await m.getByRole('tab', { name: t, exact: true }).click(); await noOverflow(m, t); await shot(`m-arastirma-${t}`, m) }
+})
+
+test('editör rolü MERCEK’i açamaz; acil durdurma çağrıları keser', T, async () => {
+  const e = await as('cmsEditor', { fresh: true })
+  await e.goto(`${root}`)
+  await e.getByText('Yetkiniz yok').waitFor()
+  await go('/butce')
+  await p.getByRole('button', { name: 'Acil durdur' }).click()
+  await p.getByText('Acil durdurma açık.').first().waitFor()
+  const before = state.logs.split('[e2e-claude]').length
+  await go(`/arastirma/${research}`)
+  assert.equal(await p.getByRole('button', { name: 'Yeniden araştır' }).isDisabled(), true)
+  assert.equal(state.logs.split('[e2e-claude]').length, before)
+  assert.ok(!state.logs.includes(GOOD))
+})
+
+test('sayfalarda beklenmeyen hata yok', T, async () => {
+  const real = errors.filter((x) => !/favicon|ERR_|Failed to load resource|net::|firestore|Firestore|Content Security Policy|preload|googlesyndication/i.test(x))
+  assert.deepEqual(real, [])
+})
