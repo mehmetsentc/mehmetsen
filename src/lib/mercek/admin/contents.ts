@@ -9,7 +9,8 @@ import { approveContent, checksFor, contentEstimate, editContent, getContent, ha
 import { privateFile } from '../documents'
 import { startJob } from '../engine'
 import { addUrlSource, isOwn } from '../file'
-import { cuesFor, durationMs, toMediaStudio } from '../media'
+import { cuesFor, durationMs, projectKey, toMediaStudio } from '../media'
+import { addMedia, placeMedia, removeMedia } from '../shotMedia'
 import { toSrt } from '../speech'
 import { audit, fail, getResearch, iso, j, one, rows, sql } from '../store'
 import { synthesizeContent, voiceEstimate } from '../voice'
@@ -19,6 +20,7 @@ import { need, prose, webUrl, type Handler } from './types'
 
 const genBody = z.object({ type: z.enum(CONTENT_TYPE_IDS as [ContentTypeId, ...ContentTypeId[]]), profile: z.enum(PROFILE_IDS).default('yorumcu'), instruction: prose(1_500).default(''), seconds: z.number().int().min(DURATION_MIN).max(DURATION_MAX).nullable().default(null), voiceProfile: z.enum(VOICE_PROFILE_IDS).default('arastirmaci-erkek'), aspect: z.enum(VIDEO_ASPECTS).default('9:16') }).strict()
 const row = (c: ContentRow & { research_title?: string }) => ({ id: c.id, researchId: c.research_id, research: c.research_title, type: c.type, typeName: contentType(c.type)?.name ?? c.type, group: contentType(c.type)?.group, label: c.label, state: c.state, stateReason: c.state_reason, title: c.title, revision: c.revision, newsId: c.news_id, projectId: c.project_id, updatedAt: iso(c.updated_at) })
+const slot = z.object({ revision: z.number().int(), scene: z.number().int().min(0).max(200), shot: z.number().int().min(0).max(200).nullable() })
 const hours = z.array(z.number().int().min(0).max(23)).min(1).max(24)
 
 export const contentHandlers: Handler[] = [
@@ -50,7 +52,7 @@ export const contentHandlers: Handler[] = [
       const video = contentType(c.type)?.group === 'VIDEO'
       return {
         content: { ...row({ ...c, research_title: r.title }), spot: c.spot, body: c.body, meta: c.meta, manual: c.checks, approvedAt: iso(c.approved_at), voice: c.voice ? { seconds: c.voice.seconds, chars: c.voice.chars, stale: c.voice.revision !== c.revision, note: c.voice.note ?? null, at: c.voice.at } : null },
-        checks, moves: CONTENT_MOVES[c.state].filter(() => hasPermission(ctx.role, 'mercek:research')), canBecomeNews: canBecomeNews(c.type), humanChecks: isOwn(r) ? OWN_CHECKS : HUMAN_CHECKS, replyStates: REPLY_STATES, ...(video ? { duration: durationMs(c) } : {}),
+        checks, moves: CONTENT_MOVES[c.state].filter(() => hasPermission(ctx.role, 'mercek:research')), canBecomeNews: canBecomeNews(c.type), humanChecks: isOwn(r) ? OWN_CHECKS : HUMAN_CHECKS, replyStates: REPLY_STATES, ...(video ? { duration: durationMs(c), projectCurrent: c.project_id === projectKey(c) } : {}),
         revisions: revisions.map((x) => ({ revision: x.revision, title: x.title, ai: x.created_by === 'ai', at: iso(x.created_at) })), busy: !!r.lease_until && new Date(r.lease_until).getTime() > Date.now(), job: r.run.job ?? null,
       }
     },
@@ -101,6 +103,9 @@ export const contentHandlers: Handler[] = [
   { method: 'POST', path: 'contents/:id/approve', need: 'mercek:approve', run: async ({ params: [cid], body, ctx }) => { await approveContent(cid, parse(z.object({ revision: z.number().int() }).strict(), body).revision, ctx.uid); return { ok: true } } },
   { method: 'POST', path: 'contents/:id/hand-off', need: 'mercek:approve', run: async ({ params: [cid], ctx, request }) => handOff(cid, request.headers.get('authorization') ?? '', ctx.uid) },
   { method: 'POST', path: 'contents/:id/media-studio', need: 'mercek:approve', run: async ({ params: [cid], ctx }) => toMediaStudio(await getContent(cid), ctx.uid) },
+  { method: 'POST', path: 'contents/:id/media', need: 'mercek:research', run: async ({ params: [cid], body, ctx }) => addMedia(cid, parse(slot.extend({ url: z.string().max(2_000), name: prose(200).default('') }).strict(), body), ctx.uid) },
+  { method: 'POST', path: 'contents/:id/media/place', need: 'mercek:research', run: async ({ params: [cid], body }) => { await placeMedia(cid, parse(slot.extend({ media: z.string().max(64).nullable() }).strict(), body)); return { ok: true } } },
+  { method: 'POST', path: 'contents/:id/media/remove', need: 'mercek:research', run: async ({ params: [cid], body, ctx }) => { await removeMedia(cid, parse(z.object({ media: z.string().max(64) }).strict(), body).media, ctx.uid); return { ok: true } } },
   { method: 'GET', path: 'contents/:id/voice-estimate', need: 'mercek:read', run: async ({ params: [cid], query }) => voiceEstimate(await getContent(cid), query.get('profile') ?? '') },
   {
     // Karakter sayısı ekrandaki tahminle aynı değilse metin değişmiştir; ücretli çağrı yapılmaz.

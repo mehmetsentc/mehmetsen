@@ -3,9 +3,12 @@
  * Claude, ses ve web sayfaları TAKLİTTİR (preload.mjs). Önkoşullar: docs/mercek/README.md
  */
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { randomBytes, randomUUID } from 'node:crypto'
-import { mkdirSync, readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync } from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
+import ffmpeg from 'ffmpeg-static'
 import { after, before, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { as, O, startAll, state, stopAll, T } from '../social-studio-e2e/harness.mjs'
@@ -52,6 +55,9 @@ const field = (name) => p.locator('label').filter({ hasText: new RegExp(`^${name
 const dlg = () => p.getByRole('dialog').last()
 const toast = (t) => p.getByText(t).first().waitFor()
 const noOverflow = async (page, name) => { const x = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth); assert.ok(x <= 1, `${name}: yatay taşma ${x}px`) }
+const media = (name, args) => { const f = path.join(os.tmpdir(), `mercek-${process.pid}-${name}`); execFileSync(ffmpeg, ['-v', 'error', '-y', '-f', 'lavfi', '-i', ...args, f]); const b = readFileSync(f); rmSync(f); return b }
+const MP4 = media('v.mp4', ['testsrc=s=640x360:r=25:d=3', '-pix_fmt', 'yuv420p'])
+const PNG = media('g.png', ['color=c=steelblue:s=900x1600', '-frames:v', '1'])
 let research
 
 test('boş giriş: karolar, seçili derinlik ve dürüst durum', T, async () => {
@@ -151,13 +157,13 @@ const openContent = async (type) => {
   await ready()
   await p.getByLabel(/^Tür/).first().selectOption({ label: type })
 }
-const review = async () => {
+const review = async (own = false) => {
   await p.getByRole('button', { name: 'Doğrulamaya gönder' }).click()
   await p.getByRole('button', { name: 'Editör incelemesine gönder' }).click()
   const approve = p.getByRole('button', { name: 'Onayla', exact: true })
   await approve.waitFor()
   assert.equal(await approve.isDisabled(), true)
-  for (const t of [/Başlık, metnin/, /İddia, olgu/, /Masumiyet/]) { await p.getByRole('checkbox', { name: t }).click(); await p.waitForFunction((r) => [...document.querySelectorAll('label')].find((l) => new RegExp(r).test(l.textContent))?.querySelector('input')?.checked, t.source) }
+  for (const t of [/Başlık, metnin/, /İddia, olgu/, /Masumiyet/, ...(own ? [/Metindeki ad, tarih/] : [])]) { await p.getByRole('checkbox', { name: t }).click(); await p.waitForFunction((r) => [...document.querySelectorAll('label')].find((l) => new RegExp(r).test(l.textContent))?.querySelector('input')?.checked, t.source) }
   await p.getByLabel('Cevap hakkı').selectOption('NOT_NEEDED')
   await p.waitForFunction(() => [...document.querySelectorAll('button')].some((b) => b.textContent === 'Onayla' && !b.disabled))
   await approve.click()
@@ -282,7 +288,46 @@ test('kendi araştırmam: metin ve belge → tutar → yazdır → seslendir; Cl
   await dlg().getByRole('button', { name: 'Seslendir', exact: true }).click()
   await p.getByRole('button', { name: 'Dinle' }).waitFor({ timeout: 30_000 })
   await shot('33-kendi-ses', p, true)
+  // Çekim listesine gerçek dosya: video + iki görsel → aktarımda yerlerinde
+  const flow = p.getByRole('region', { name: 'Video iş akışı' })
+  await flow.getByText(/görüntü eksik/).waitFor()
+  await flow.getByText('Ses hazır.', { exact: false }).waitFor()
+  const row = (t) => list.getByRole('listitem').filter({ hasText: t }).last()
+  const send = async (button, files) => { const [ch] = await Promise.all([p.waitForEvent('filechooser'), button.click()]); await ch.setFiles(files) }
+  await send(row('Köprü şantiyesinin').getByRole('button', { name: 'Ekle', exact: true }), { name: 'santiye.mp4', mimeType: 'video/mp4', buffer: MP4 })
+  await row('santiye.mp4').getByRole('button', { name: 'Çıkar' }).waitFor({ timeout: 30_000 })
+  await flow.getByRole('button', { name: /Görüntüler 1\/5/ }).waitFor()
+  await row('Boş bir köprü ayağı').getByRole('button', { name: 'Ekle', exact: true }).click()
+  await send(dlg().getByRole('button', { name: 'Bilgisayardan yükle' }), [{ name: 'ayak.png', mimeType: 'image/png', buffer: PNG }, { name: 'ek.png', mimeType: 'image/png', buffer: PNG }])
+  await list.getByText('Sizin eklediğiniz').waitFor({ timeout: 30_000 })
+  await noOverflow(p, 'video masası')
+  await shot('34-video-masasi', p, true)
+  await flow.getByRole('button', { name: 'Eksik görüntüye git' }).click()
+  await flow.getByRole('button', { name: 'Onaya geç' }).click()
+  await review(true)
+  await flow.getByRole('button', { name: 'Media Studio’ya aktar' }).click()
+  const link = flow.getByRole('link', { name: 'Video projesini aç' })
+  await link.waitFor({ timeout: 60_000 })
+  await shot('35-aktarildi', p, true)
+  const pid = new URL(await link.getAttribute('href'), O).searchParams.get('e')
+  let project = null
+  for (const c of await db.listCollections()) { const x = await c.doc(pid).get(); if (x.exists) project = x.data() }
+  const name = (c) => project.assets.find((a) => a.id === c.assetId)?.name
+  assert.equal(name(project.clips[0]), 'santiye.mp4')
+  assert.ok(project.clips[0].mute && project.clips[0].outMs <= 3100)
+  assert.deepEqual(project.clips.slice(-2).map(name), ['ayak.png', 'ek.png'])
+  assert.equal(project.audio.length, 1)
+  await link.click()
+  await p.waitForURL(/\/admin\/video\?e=/)
+  await p.waitForTimeout(6000)
+  await shot('36-kurgu')
   const m = await as('superAdmin', { fresh: true, ctx: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } })
+  const cid = (await q(`select id from mercek_contents where project_id = '${pid}'`))[0][0]
+  const rid = (await q(`select research_id from mercek_contents where id = '${cid}'`))[0][0]
+  await go(`/arastirma/${rid}?icerik=${cid}`, m)
+  await m.getByRole('region', { name: 'Video iş akışı' }).waitFor()
+  await noOverflow(m, 'mobil video masası')
+  await shot('m-video-masasi', m, true)
   await go('', m)
   await m.getByRole('radio', { name: /Kendi araştırmam/ }).click()
   await noOverflow(m, 'mobil kendi')

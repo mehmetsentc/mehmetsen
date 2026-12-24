@@ -17,7 +17,7 @@ const MUTED = 'text-[rgb(var(--color-muted))]'
 const PANEL = 'min-w-0 rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]'
 const TABS = [['dosya', 'Dosya'], ['iliskiler', 'İlişkiler'], ['kronoloji', 'Kronoloji'], ['sohbet', 'Soru-cevap'], ['icerik', 'İçerikler']] as const
 type Tab = (typeof TABS)[number][0]
-export type Ctx = { d: Detail; s: Status; reload: () => void; run: (f: () => Promise<unknown>, done?: string) => Promise<boolean>; busy: boolean; locked: boolean }
+export type Ctx = { d: Detail; s: Status; reload: () => void; run: (f: () => Promise<unknown>, done?: string) => Promise<boolean>; busy: boolean; locked: boolean; /** Bölümün bulunduğu paneli açıp oraya götürür. */ focus: (id: string) => void }
 
 /** Genişlik ve gizleme tercihi bu tarayıcıda kalır. */
 function usePanel(key: string, initial: number) {
@@ -66,12 +66,19 @@ export function Arastirma({ id }: { id: string }) {
   }, [job, working, reload])
   const go = (t: Tab, cid?: string | null) => { setTab(t); setMobile('orta'); const next = t === 'icerik' ? (cid === undefined ? content : cid) : null; setContent(next); write({ bolum: t === 'dosya' || next ? null : t, icerik: next }) }
 
+  const focus = (to: string) => {
+    const side = ['mercek-ses', 'mercek-durum'].includes(to)
+    setMobile(side ? 'sag' : 'orta')
+    if (side && !right.open) right.toggle()
+    requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById(to)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })))
+  }
+
   return (
     <Load q={q}>{() => <Load q={st}>{() => {
       const d = q.data!
       const s = st.data!
       const r = d.research
-      const ctx: Ctx = { d, s, reload, busy, locked: r.state === 'ARCHIVED' || !s.can.research, run: async (f, done) => { const ok = await act(f, done); reload(); return ok } }
+      const ctx: Ctx = { d, s, reload, busy, locked: r.state === 'ARCHIVED' || !s.can.research, run: async (f, done) => { const ok = await act(f, done); reload(); return ok }, focus }
       const open = c.data && c.data.content.id === content ? c.data : null
       return (
         <div className="space-y-3">

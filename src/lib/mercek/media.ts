@@ -1,14 +1,14 @@
 /** Media Studio köprüsü: onaylı senaryodan, mevcut Kurgu düzenleyicisinde açılan bir proje kurar. Paylaşım ya da dışa aktarma başlatmaz. */
 import 'server-only'
 import { getAdminStorage } from '@/lib/firebase/admin'
-import { addAssets, addVoiceWav, createEditProject, updateEditProject } from '@/lib/edit/editStore'
-import { CUT_MS, MAX_TEXTS, MAX_TOTAL_MS, newItemId, TRANSITION_MS } from '@/lib/edit/editProject'
+import { addAssets, addKnownAssets, addVoiceWav, createEditProject, updateEditProject } from '@/lib/edit/editStore'
+import { CUT_MS, MAX_CLIPS, MAX_TEXTS, MAX_TOTAL_MS, newItemId, TRANSITION_MS } from '@/lib/edit/editProject'
 import { renderCard, type Card } from './cards'
 import { contentType, LABEL_TEXT } from './config'
 import type { ContentRow } from './contents'
 import { privateFile } from './documents'
 import { eventsOf, sourcesOf } from './file'
-import { shotsOf, type Scene } from './shots'
+import { pieces, placements, shotsOf, timeScenes, type Scene } from './shots'
 import { cpsOf, spoken, splitCues, timeCues, type Cue } from './speech'
 import { audit, fail, rows, sha, sql } from './store'
 import { bestMatch } from './text'
@@ -27,6 +27,12 @@ export function cuesFor(c: ContentRow, limit = Infinity): Cue[] {
   return timeCues(parts, durationMs(c).ms)
 }
 
+/** Metin sürümü, ses ve yerleştirilen görüntüler aynıysa aynı proje açılır; biri değişirse yeni proje kurulur, eskisi durur. */
+export function projectKey(c: ContentRow): string {
+  const placed = (c.meta.scenes ?? []).map((s) => shotsOf(s).map((x) => x.media ?? '').join(',')).join('|')
+  return `ep${sha(`${c.id}:${c.revision}:${c.voice?.at ?? 0}${/[^,|]/.test(placed) ? `:${placed}` : ''}`).slice(0, 16)}`
+}
+
 export async function toMediaStudio(c: ContentRow, uid: string): Promise<{ projectId: string }> {
   if (contentType(c.type)?.group !== 'VIDEO') throw fail('NOT_VIDEO', 409, 'Yalnız video senaryoları Media Studio’ya aktarılır.')
   if (!['APPROVED', 'PUBLISHED'].includes(c.state)) throw fail('NOT_APPROVED', 409, 'Önce editör onayı gerekir.')
@@ -34,8 +40,7 @@ export async function toMediaStudio(c: ContentRow, uid: string): Promise<{ proje
   if (total > MAX_TOTAL_MS) throw fail('TOO_LONG', 409, 'Kurgu düzenleyicisi en çok 3 dakikalık video destekliyor. Metni kısaltın ya da ses dosyası ve altyazıyı indirip kullanın.')
   const now = Date.now()
   const need = <T,>(r: { ok: true; value: T } | { ok: false; status: number; message: string }): T => { if (!r.ok) throw fail('MEDIA_STUDIO', r.status, r.message); return r.value }
-  // Aynı sürüm ikinci kez aktarılırsa aynı proje açılır.
-  const wanted = `ep${sha(`${c.id}:${c.revision}:${c.voice?.at ?? 0}`).slice(0, 16)}`
+  const wanted = projectKey(c)
   if (c.project_id === wanted) return { projectId: wanted }
   const aspect = c.meta.aspect ?? '9:16'
   const project = need(await createEditProject(uid, { id: wanted, title: `MERCEK · ${c.title}`.slice(0, 140), aspect }, now))
@@ -62,13 +67,25 @@ export async function toMediaStudio(c: ContentRow, uid: string): Promise<{ proje
   const cover = await cardAsset({ kind: 'COVER', label: LABEL_TEXT[c.label], title: c.meta.coverText || c.title }, 'Kapak')
   const has = (s: Scene, kind: string) => shotsOf(s).some((x) => x.kind === kind)
   const scenes: Scene[] = c.meta.scenes?.length ? c.meta.scenes : [{ part: 'HOOK', text: c.body, shots: [] }]
-  const chars = scenes.reduce((n, s) => n + s.text.length, 0) || 1
+  const pool = new Map((c.meta.media ?? []).map((m) => [m.id, m]))
+  const timed = timeScenes(scenes, total + 400).map((t) => ({ ...t, placed: placements(t, pool) }))
+  const mine = timed.flatMap((t) => t.placed.map((x) => x.media))
+  const assets = mine.length ? need(await addKnownAssets(uid, wanted, mine, now)).assets : []
   const clips: Array<Record<string, unknown>> = []
   let photo = 0
   const shown = new Set<string>()
   let shownTimeline = false
-  for (const [i, s] of scenes.entries()) {
-    const ms = Math.max(600, (s.text.length / chars) * (total + 400))
+  for (const [i, t] of timed.entries()) {
+    const s = t.scene
+    const ms = Math.max(600, t.endMs - t.startMs)
+    // Editörün eklediği görüntü her zaman önce gelir. Videonun kendi sesi kapalıdır; Kurgu'da açılabilir.
+    if (t.placed.length) {
+      for (const x of t.placed) {
+        const a = assets.find((y) => y.url === x.media.url)!
+        for (const part of pieces(x.ms, x.media.kind === 'video' ? Math.max(MIN_VIDEO_MS, x.media.durationMs ?? 0) - CUT_MS : IMAGE_MAX_MS)) clips.push({ ...clip(a.id, part, 'none'), mute: true })
+      }
+      continue
+    }
     if (has(s, 'TIMELINE') && dated.length >= 2 && !shownTimeline) {
       shownTimeline = true
       const show = dated.slice(0, 4)
@@ -77,8 +94,10 @@ export async function toMediaStudio(c: ContentRow, uid: string): Promise<{ proje
     }
     const q = has(s, 'DOCUMENT') ? bestMatch(s.text, quotes.filter((x) => !shown.has(x.id)), (x) => x.quote) : undefined
     if (q) { shown.add(q.id); clips.push(clip(await cardAsset({ kind: 'QUOTE', quote: q.quote.slice(0, 260), source: q.name.slice(0, 90) }, 'Alıntı'), ms, 'none')); continue }
-    clips.push(clip(i > 0 && photos.length ? photos[photo++ % photos.length]! : cover, ms, 'none'))
+    const still = i > 0 && photos.length ? photos[photo++ % photos.length]! : cover
+    for (const part of pieces(ms, IMAGE_MAX_MS)) clips.push(clip(still, part, 'none'))
   }
+  if (clips.length > MAX_CLIPS) throw fail('TOO_MANY_CLIPS', 409, `Bu düzen ${clips.length} klip tutuyor; Kurgu en çok ${MAX_CLIPS} klip alır. Çok kısa videoları daha uzunlarıyla değiştirin.`)
   if (c.voice && c.voice.revision === c.revision) {
     const [wav] = await privateFile(c.voice.path).download()
     need(await addVoiceWav(uid, wanted, { wav, text: spoken(c.body), key: c.voice.path, startMs: 0, guard: null }, now))
@@ -87,6 +106,10 @@ export async function toMediaStudio(c: ContentRow, uid: string): Promise<{ proje
   need(await updateEditProject(uid, wanted, { clips, texts, caption: `${c.meta.socialCaption ?? ''}\n\nNaHaber MERCEK | ${LABEL_TEXT[c.label]}`.trim() }, now))
   return link(c, wanted, uid)
 }
+/** Bundan kısa video görüntü olarak kabul edilmez. */
+export const MIN_VIDEO_MS = 1000
+/** Kurgu'da tek görsel klibi en çok 60 sn sürer. */
+const IMAGE_MAX_MS = 59_000
 /** Geçiş, önceki kliple örtüşür; kayıp süre klibe eklenir ki görüntü sesle birlikte bitsin. */
 const clip = (assetId: string, ms: number, transition: 'none' | 'fade') => ({ id: newItemId(), assetId, inMs: 0, outMs: Math.round(ms + (transition === 'none' ? CUT_MS : TRANSITION_MS)), transition, fit: 'blur', animIn: 'none', animOut: 'none' })
 async function link(c: ContentRow, projectId: string, uid: string) {

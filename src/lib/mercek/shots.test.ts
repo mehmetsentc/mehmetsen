@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { VIDEO_EFFECTS } from '@/lib/edit/videoEffects'
-import { clock, editNotes, mergeScenes, SCENE_EFFECTS, SCENE_SOUNDS, SHOT_KINDS, SHOT_LABEL, shotListText, shotsOf, SOUND_LABEL, timeScenes, type Scene, type Shot } from './shots'
+import { clock, editNotes, mergeScenes, pieces, placements, shotProgress, SCENE_EFFECTS, SCENE_SOUNDS, SHOT_KINDS, SHOT_LABEL, shotListText, shotsOf, SOUND_LABEL, timeScenes, type Media, type Scene, type Shot } from './shots'
 
 const shot = (add: string, at = ''): Shot => ({ kind: 'PHOTO', add, find: '', source: null, at })
 const scene = (text: string, shots = [shot('x')], o: Partial<Scene> = {}): Scene => ({ part: 'EXPLAIN', text, shots, ...o })
@@ -35,6 +35,26 @@ describe('çekim listesi', () => {
     expect(add(mergeScenes(old, ['bir', 'yeni', 'iki', 'üç']))).toEqual(['A', null, 'B', 'C'])
     expect(add(mergeScenes(old, ['bir', 'iki değişti', 'üç']))).toEqual(['A', 'B', 'C'])
     expect(add(mergeScenes(old, ['üç', 'bir']))).toEqual(['C', 'A'])
+  })
+  it('eklenen görüntüler bölümü doldurur; eksik olanın süresi öncekine geçer, kısa kalan eşitlenir', () => {
+    const m = (id: string): Media => ({ id, kind: 'image', url: id, name: id, durationMs: null })
+    const pool = new Map(['a', 'b'].map((x) => [x, m(x)]))
+    const at = (ids: Array<string | undefined>, ms = 9000) => placements(timeScenes([scene('x'.repeat(90), ids.map((media) => ({ ...shot('g'), media })))], ms)[0]!, pool).map((p) => [p.shot, p.media.id, Math.round(p.ms)])
+    expect(at([undefined, 'a', 'b'])).toEqual([[1, 'a', 6000], [2, 'b', 3000]])
+    expect(at(['a', undefined, undefined])).toEqual([[0, 'a', 9000]])
+    expect(at(['a', 'silinmiş', 'b'])).toEqual([[0, 'a', 6000], [2, 'b', 3000]])
+    expect(at([undefined])).toEqual([])
+    expect(at(['a', 'b', 'a'], 1500)).toEqual([[0, 'a', 500], [1, 'b', 500], [2, 'a', 500]])
+    expect(shotProgress([scene('x', [{ ...shot('1'), media: 'a' }, { ...shot('2'), media: 'yok' }, shot('3')])], [m('a')])).toEqual({ total: 3, ready: 1 })
+  })
+  it('kısa video tekrarlanır; toplam süre korunur, kırpıntı kalmaz', () => {
+    for (const [ms, max] of [[9000, 4000], [8100, 4000], [500, 4000], [4300, 4000], [1100, 960], [180_400, 59_000]] as const) {
+      const p = pieces(ms, max)
+      expect(p.reduce((a, b) => a + b, 0)).toBeCloseTo(ms)
+      expect(Math.max(...p)).toBeLessThanOrEqual(max)
+      if (ms >= 1200) expect(Math.min(...p)).toBeGreaterThanOrEqual(600)
+    }
+    expect(pieces(3000, 4000)).toEqual([3000])
   })
   it('indirilen liste ve kurgu önerisi okunur; «yok» yazılmaz', () => {
     const s = scene('Metin', [{ ...shot('İlanı ekle'), source: 's1', find: 'ilan.gov.tr' }], { title: 'İhale', transition: 'none', effect: 'yavas-zoom', sound: 'none', music: 'sakin' })
