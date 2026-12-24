@@ -1,6 +1,8 @@
 'use client'
 
+import Link from 'next/link'
 import { useState, useEffect, useCallback, useRef } from 'react'
+import { askConfirm } from '@/components/admin/ui/confirm'
 import {
   Mail, Shield, RefreshCw, Inbox, FileText, AlertCircle,
   WifiOff, LogOut, ChevronRight, Send, Reply, X, PenSquare,
@@ -576,7 +578,7 @@ function MessageDetail({
               <div className="flex items-center gap-2 text-sm text-emerald-500">
                 <FileText className="h-4 w-4" />
                 <span>Taslak oluşturuldu</span>
-                <a href="/admin/news?filter=pending" className="font-semibold underline">Görüntüle</a>
+                <Link href="/admin/news?filter=pending" className="font-semibold underline">Görüntüle</Link>
               </div>
             ) : (
               <button
@@ -758,7 +760,7 @@ export default function AdminInboxPage() {
   }, [status?.connected, canRead, fetchMessages])
 
   async function disconnect() {
-    if (!confirm('Gmail bağlantısını kesmek istediğinizden emin misiniz?')) return
+    if (!(await askConfirm('Gmail bağlantısını kesmek istediğinizden emin misiniz?', { ok: 'Bağlantıyı kes', danger: true }))) return
     setDisconnecting(true)
     try {
       await authFetch('/api/admin/gmail/disconnect', { method: 'POST' })
@@ -926,7 +928,7 @@ export default function AdminInboxPage() {
   )
 
   return (
-    <div className="flex h-screen flex-col">
+    <div className="flex h-[calc(100%-3.75rem)] min-h-[24rem] flex-col lg:h-full">
       <CMSHeader
         title="Mail Kutusu"
         subtitle="bilgi@nahaber.com — Haber merkezi e-posta"

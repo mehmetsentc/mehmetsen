@@ -34,7 +34,8 @@ export interface LibraryShare {
   accountName: string | null
   platform: string
   format: string
-  status: 'succeeded' | 'uncertain'
+  /** Hesap ve biçim başına SON sonuç: kayıt defterinde her hesap + biçim için tek kayıt durur. */
+  status: 'succeeded' | 'uncertain' | 'failed'
   at: number | null
   permalink: string | null
 }
@@ -55,13 +56,13 @@ export async function GET(request: Request) {
           db.getAll(...ids.map((id) => db.collection(ENGAGEMENT).doc(id))),
         ])
       : [[], []]
-    // Yayın kaydı: haber başına başarılı ve sonucu belirsiz paylaşımlar (tek alanlı «in» sorgusu, ek dizin gerekmez).
+    // Yayın kaydı: haber başına hesapların son yayın sonucu (başarılı, belirsiz, başarısız) (tek alanlı «in» sorgusu, ek dizin gerekmez).
     const recSnaps = ids.length
       ? await Promise.all(chunks(ids, 30).map((c) => db.collection(Collections.SOCIAL_PUBLISH_RECORDS).where('newsId', 'in', c).get()))
       : []
     type Rec = { newsId?: string; accountId?: string; platform?: string; format?: string; status?: string; updatedAt?: number; workspaceId?: string }
     const recs = recSnaps.flatMap((q) => q.docs.map((d) => d.data() as Rec))
-      .filter((r) => !r.workspaceId && r.newsId && r.accountId && (r.status === 'succeeded' || r.status === 'uncertain'))
+      .filter((r) => !r.workspaceId && r.newsId && r.accountId && (r.status === 'succeeded' || r.status === 'uncertain' || r.status === 'failed'))
     const accIds = [...new Set(recs.map((r) => r.accountId!))]
     const accSnaps = accIds.length ? await db.getAll(...accIds.map((id) => db.collection(Collections.SOCIAL_ACCOUNTS).doc(id))) : []
     const accName = new Map(accSnaps.map((a) => {

@@ -1,20 +1,24 @@
 'use client'
 
+import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
 
 /**
  * Launch logo. React must unmount this node itself.
  * Removing it with element.remove() desyncs the root fiber and the next
  * navigation throws into the root error screen.
+ *
+ * Yönetim paneli kendi kabuğunu ve içerik iskeletini gösterir; tam ekran açılış orada çizilmez (24 Ara 2026).
  */
 export function DismissAppSplash() {
   const [visible, setVisible] = useState(true)
+  const pathname = usePathname()
 
   useEffect(() => {
     setVisible(false)
   }, [])
 
-  if (!visible) return null
+  if (!visible || pathname === '/admin' || pathname?.startsWith('/admin/')) return null
 
   return (
     <div

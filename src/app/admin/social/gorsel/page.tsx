@@ -381,7 +381,7 @@ export default function PostKartiStudioPage() {
         <div className="border-b border-[rgb(var(--color-border))] p-3">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-[rgb(var(--color-text))]">Son 48 Saat</span>
-            <button onClick={() => void loadArticles()} disabled={listLoading}
+            <button type="button" aria-label="Haber listesini yenile" title="Yenile" onClick={() => void loadArticles()} disabled={listLoading}
               className="rounded p-1 text-[rgb(var(--color-muted))] hover:bg-white/10 hover:text-[rgb(var(--color-text))]">
               <RefreshCw className={`h-3.5 w-3.5 ${listLoading ? 'animate-spin' : ''}`} />
             </button>

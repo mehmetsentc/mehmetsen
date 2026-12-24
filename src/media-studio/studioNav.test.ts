@@ -4,7 +4,7 @@ import type { CmsPermission } from '@/types/cms'
 import { ADMIN_SECTIONS } from '@/components/admin/AdminSectionTabs'
 import { AI_JOB_LABEL } from '@/lib/aiStudio/model'
 import { isStudioV2ShellEnabled } from './featureFlag'
-import { STUDIO_CREATE_GROUPS, STUDIO_HOME, STUDIO_REELS_HREF, STUDIO_SECTIONS, centerTarget, isStudioHandoff, isStudioWork, studioBack, studioCanonical, studioCreateGroup, studioLocation, visibleCreateGroups, visibleStudioSections, visibleStudioTabs } from './studioNav'
+import { STUDIO_CREATE_GROUPS, STUDIO_HOME, STUDIO_REELS_HREF, STUDIO_SAVED_REELS_HREF, STUDIO_SECTIONS, centerTarget, isStudioHandoff, isStudioWork, studioBack, studioCanonical, studioCreateGroup, studioLocation, visibleCreateGroups, visibleStudioSections, visibleStudioTabs } from './studioNav'
 
 vi.mock('@/hooks/useCmsAuth', () => ({ useCmsAuth: () => ({ can: () => true }) }))
 afterEach(() => vi.unstubAllEnvs())
@@ -127,6 +127,7 @@ describe('route uyumluluğu', () => {
   })
   it('aynı Reels ekranının iki eski adresi tek adrese, parametreleriyle gider', () => {
     expect(studioCanonical('/admin/video', 'sekme=reels')).toBe(STUDIO_REELS_HREF)
+    expect(studioCanonical('/admin/kaydedilen-reels', '')).toBe(STUDIO_SAVED_REELS_HREF)
     expect(studioCanonical('/admin/video', 'sekme=reels&newsId=a%2Fb')).toBe(`${STUDIO_REELS_HREF}?newsId=a%2Fb`)
     expect(studioCanonical('/admin/social/reels', 'mode=digest&newsIds=1%2C2')).toBe(`${STUDIO_REELS_HREF}?mode=digest&newsIds=1%2C2`)
     for (const [p, q] of [['/admin/video', ''], ['/admin/video', 'sekme=projeler'], [STUDIO_REELS_HREF, 'newsId=1'], ['/social-studio', 'sekme=reels']] as const) expect(studioCanonical(p, q)).toBeNull()

@@ -271,6 +271,11 @@ export function studioBack(location: StudioLocation | null, last: StudioBack | n
  */
 export function studioCanonical(pathname: string, search: string): string | null {
   const q = new URLSearchParams(search)
+  // Aynı kitaplığın eski görünümü: yetkisi ve bileşeni aynı, tek ekran kalır.
+  if (pathname === '/admin/kaydedilen-reels' && isMediaStudioEnabled()) {
+    q.set('mode', 'library')
+    return `${STUDIO_REELS_HREF}?${q}`
+  }
   const reels = pathname === '/admin/social/reels' || (pathname === '/admin/video' && q.get('sekme') === 'reels')
   if (!reels || !isMediaStudioEnabled()) return null
   if (pathname === '/admin/video') q.delete('sekme')

@@ -27,6 +27,8 @@ export function uiOsFixtureNewsDocs(count = 36): Array<{ id: string; data: NewsD
     data: {
       title: `${TITLES[i % TITLES.length]}${i >= TITLES.length ? ` (${i + 1})` : ''}`,
       summary: 'Fikstür özeti: bu satır yalnız yerel görsel test içindir; gerçek haber değildir.',
+      content: `<p>Fikstür metni: ${TITLES[i % TITLES.length]}. Bu metin yalnız yerel görsel test içindir.</p><h2>Ne değişiyor?</h2><p>İkinci paragraf, düzenleyicinin uzun metin ve ara başlık görünümünü sınar.</p>`,
+      spot: 'Fikstür spotu: yalnız yerel görsel test içindir.',
       author: 'fikstur',
       categoryId: CATS[i % CATS.length],
       status: STATUSES[i % STATUSES.length],
@@ -38,3 +40,6 @@ export function uiOsFixtureNewsDocs(count = 36): Array<{ id: string; data: NewsD
     } as NewsDocument,
   }))
 }
+
+/** Tek haber (düzenleme ve onay ekranı); listedeki kayıtla aynıdır. */
+export const uiOsFixtureNewsDoc = (id: string): NewsDocument | null => uiOsFixtureNewsDocs().find((d) => d.id === id)?.data ?? null

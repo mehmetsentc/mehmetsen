@@ -9,6 +9,7 @@ import { ASPECT_LABEL, type Crop, type EditAsset, type EditProject, type VideoCl
 import { Button, Drawer, IconButton, Note, Pill, Skeleton } from '../../ui'
 import { Choice, Range } from './controls'
 import type { Draft, ShareAccount, ShareRow } from './shared'
+import { NewsContextLink } from '@/components/media-studio/shell/NewsContextLink'
 
 export type CropPreset = 'free' | '9:16' | '1:1' | '16:9' | '4:5'
 type Corner = 'nw' | 'ne' | 'sw' | 'se'
@@ -91,6 +92,7 @@ export function ExportView(p: { project: EditProject; d: Draft; fresh: boolean; 
         {p.project.newsVideo && p.project.linkedNewsId ? (
           <Part title="Haberdeki video">
             <p className="st-text">{p.project.newsApplied ? 'Haber sayfası bu projenin videosunu gösteriyor; orijinali saklı.' : 'Haber şu an kendi orijinal videosunu gösteriyor.'}</p>
+            <NewsContextLink newsId={p.project.linkedNewsId} />
             <div className="flex flex-wrap gap-2">
               <Button busy={p.newsBusy} disabled={!p.fresh} onClick={() => p.onNews('apply')}>Habere uygula</Button>
               <Button variant="ghost" disabled={!p.project.newsApplied || p.newsBusy} onClick={() => p.onNews('restore')}>Orijinale dön</Button>

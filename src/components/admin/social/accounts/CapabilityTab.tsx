@@ -6,7 +6,7 @@
  */
 import { useEffect, useState } from 'react'
 import { socialApi, type SocialAccountRow } from '@/components/social/socialClient'
-import { accountCapabilities } from '@/lib/social/accounts/capabilityMatrix'
+import { studioCapabilities } from '@/lib/social/accounts/studioCapabilities'
 import type { PlatformStatus } from '@/lib/social/health/platformStatus'
 import type { SocialHealthReport } from '@/lib/social/health/report'
 import { cn } from '@/lib/utils'
@@ -54,7 +54,8 @@ export function CapabilityTab({ account: a }: { account: SocialAccountRow }) {
     }
   }, [a.platform])
 
-  const rows = accountCapabilities(a)
+  // Yönetim paneli tek kaynağı: yayın satırları yayın akışının kuralından (capabilities.ts) türetilir.
+  const rows = studioCapabilities(a)
   const now = Date.now()
   const tokenRow: [string, keyof typeof TONE] =
     a.status === 'needs_reauth'

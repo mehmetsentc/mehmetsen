@@ -18,6 +18,8 @@ const config: Config = {
     './src/app/**/*.{js,ts,jsx,tsx,mdx}',
     // class strings kept in helpers (e.g. event category pills in eventUtils)
     './src/lib/**/*.{ts,tsx}',
+    // rol ve durum rozeti renkleri (CMS_ROLE_COLORS, ARTICLE_STATUS_COLORS) — kapsam dışındayken koyu temada okunmuyordu
+    './src/types/cms.ts',
   ],
   theme: {
     extend: {

@@ -1,5 +1,6 @@
 'use client'
 
+import { AdminOsErrorState } from '@/components/admin/os/AdminOsPageShell'
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
@@ -28,6 +29,7 @@ export default function AdminPublisherDetailPage() {
   >([])
   const [claims, setClaims] = useState<PublisherClaimRequestRecord[]>([])
   const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
   const [rejectReason, setRejectReason] = useState('')
   const [acting, setActing] = useState<string | null>(null)
   const [grantingPilot, setGrantingPilot] = useState(false)
@@ -35,6 +37,7 @@ export default function AdminPublisherDetailPage() {
   const load = useCallback(async () => {
     if (!id) return
     setLoading(true)
+    setFailed(false)
     try {
       const res = await fetch(`/api/admin/publishers?id=${encodeURIComponent(id)}`, {
         headers: await authHeaders(),
@@ -45,12 +48,14 @@ export default function AdminPublisherDetailPage() {
         claims?: PublisherClaimRequestRecord[]
         error?: string
       }
-      if (!res.ok) throw new Error(body.error || 'Yüklenemedi')
+      // 404 = kayıt yok; öbür kodlar = okunamadı.
+      if (!res.ok && res.status !== 404) throw new Error(body.error || 'Yüklenemedi')
       setPublisher(body.publisher ?? null)
       setSources(body.sources ?? [])
       setClaims(body.claims ?? [])
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Detay yüklenemedi')
+      console.warn('[publisher] okunamadı', err)
+      setFailed(true)
     } finally {
       setLoading(false)
     }
@@ -123,7 +128,7 @@ export default function AdminPublisherDetailPage() {
 
   if (loading) {
     return (
-      <AdminOsPageShell title="Publisher" subtitle="Yükleniyor…">
+      <AdminOsPageShell title="Yayıncı" subtitle="Yükleniyor…">
         <p className="text-sm text-[rgb(var(--color-muted))]">Yükleniyor…</p>
       </AdminOsPageShell>
     )
@@ -131,7 +136,8 @@ export default function AdminPublisherDetailPage() {
 
   if (!publisher) {
     return (
-      <AdminOsPageShell title="Publisher" subtitle="Bulunamadı">
+      <AdminOsPageShell title="Yayıncı" subtitle={failed ? 'Okunamadı' : 'Bu kimlikle kayıtlı yayıncı yok'}>
+        {failed ? <AdminOsErrorState title="Yayıncı okunamadı" description="Kayıt silinmedi; bağlantı ya da yetki sorunu olabilir." onRetry={() => void load()} /> : <p className="py-10 text-center text-sm text-[rgb(var(--color-muted))]">Bu kimlikle kayıtlı yayıncı yok.</p>}
         <Link href={ROUTES.ADMIN.PUBLISHERS} className="text-sm text-[rgb(var(--color-brand))]">
           ← Listeye dön
         </Link>

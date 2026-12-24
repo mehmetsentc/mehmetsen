@@ -24,7 +24,7 @@ import { postService } from '@/services/postService'
 import { adminApiFetch, isScopedEditorSession } from '@/lib/cms/staffScopeClient'
 import { registerNewsCountsInvalidator } from '@/lib/admin/newsCountsEvents'
 import { UI_OS_FIXTURE } from '@/lib/dev/uiOsFixture'
-import { uiOsFixtureNewsDocs } from '@/lib/dev/uiOsFixtureNews'
+import { uiOsFixtureNewsDoc, uiOsFixtureNewsDocs } from '@/lib/dev/uiOsFixtureNews'
 import type { MediaItem, Post, PostStatus } from '@/types/post'
 
 /** Match citySlug including district → province aliases. */
@@ -179,6 +179,45 @@ export function invalidatePendingApprovalsCount(): void {
   pendingCountShared = null
 }
 registerNewsCountsInvalidator(invalidatePendingApprovalsCount)
+
+/**
+ * Bugün (tarayıcının gün başlangıcından beri) oluşturulan ve şu an yayında olan haber sayısı.
+ * `news.createdAt` milisaniye SAYISIDIR: Timestamp ya da ISO metinle kıyaslanırsa hata çıkmaz, sonuç hep 0 olur.
+ * Azalan sıralama şarttır; mevcut dizin (status ↑, createdAt ↓). Sıralamasız sorgu «dizin gerekli» hatası verir.
+ */
+export async function countPublishedToday(now: number = Date.now()): Promise<number> {
+  const start = new Date(now)
+  start.setHours(0, 0, 0, 0)
+  const snap = await getCountFromServer(
+    query(
+      collection(db, Collections.NEWS),
+      where('status', '==', 'published'),
+      where('createdAt', '>=', start.getTime()),
+      orderBy('createdAt', 'desc')
+    )
+  )
+  return snap.data().count
+}
+
+/**
+ * Yayındaki son dakika haberleri, en yeni yayın önce. Site ile aynı sıra (publishedAt): yalnız onun dizini var;
+ * createdAt ile sıralanırsa Firestore sorguyu reddeder.
+ */
+export function breakingNewsQuery(max: number) {
+  return query(
+    collection(db, Collections.NEWS),
+    where('status', '==', 'published'),
+    where('isBreaking', '==', true),
+    orderBy('publishedAt', 'desc'),
+    limit(max)
+  )
+}
+
+/** Son dakika haberi yeni yayınlar arasında da gelir; akışta yalnız «son dakika» satırı kalır. */
+export function withoutBreaking<T extends { href: string }>(published: T[], breaking: T[]): T[] {
+  const seen = new Set(breaking.map((r) => r.href))
+  return published.filter((r) => !seen.has(r.href))
+}
 
 async function countVisiblePendingApprovalsUncached(): Promise<number> {
   const [drafts, legacy] = await Promise.all([
@@ -453,10 +492,14 @@ export const adminNewsService = {
     if (isScopedEditorSession()) return listScoped(filter, lastDoc, categoryId, sort)
     // UI-OS-1 görsel test fikstürü (yalnız next dev + demo projesi; production derlemesinde ölü kod)
     if (process.env.NODE_ENV === 'development' && UI_OS_FIXTURE) {
-      const docs = uiOsFixtureNewsDocs()
+      const wanted = Number(window.localStorage.getItem('uios-haber'))
+      const all = uiOsFixtureNewsDocs(wanted > 0 ? Math.min(wanted, 1000) : undefined)
+      const docs = all
         .filter((d) => (filter === 'all' ? d.data.status !== 'archived' : filter === 'published' || filter === 'pending' || filter === 'draft' ? d.data.status === filter : filter === 'removed' ? d.data.status === 'archived' : true))
         .map((d) => ({ id: d.id, data: () => d.data })) as unknown as QueryDocumentSnapshot[]
-      return { posts: mapAdminNewsDocs(docs, filter, categoryId, citySlug, sort), lastDoc: null, hasMore: false, fromCache: false }
+      const from = lastDoc ? docs.findIndex((d) => d.id === lastDoc.id) + 1 : 0
+      const pageDocs = docs.slice(from, from + (limitOverride ?? PAGE_SIZE))
+      return { posts: mapAdminNewsDocs(pageDocs, filter, categoryId, citySlug, sort), lastDoc: pageDocs[pageDocs.length - 1] ?? null, hasMore: from + pageDocs.length < docs.length, fromCache: false }
     }
     const pinTab = filter === 'featured' || filter === 'local-featured'
     const pageSize = pinTab && !limitOverride ? 500 : (limitOverride ?? PAGE_SIZE)
@@ -610,6 +653,10 @@ export const adminNewsService = {
         throw new Error(data.error ?? 'Haber yüklenemedi')
       }
       return scopedRowToItem((await res.json()) as ScopedRow)
+    }
+    if (process.env.NODE_ENV === 'development' && UI_OS_FIXTURE) {
+      const fx = uiOsFixtureNewsDoc(id)
+      return fx ? adminNewsDocToPost(id, fx) : null
     }
     const snap = await getDoc(doc(db, VIDEO_FEED_COLLECTION, id))
     if (snap.exists()) {

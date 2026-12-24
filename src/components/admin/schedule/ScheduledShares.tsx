@@ -105,6 +105,7 @@ export function ScheduledShares() {
       </div>
       <p className={cn('text-[12px]', muted)}>
         Paylaşım planlamak için: Haberler → «Paylaş ve araçlar» ya da Reels Stüdyosu / Kaydedilenler → Paylaş → onay adımında <b>Planla</b>. Planlanan paylaşım seçilen saatten sonraki 5 dakika içinde yapılır (Türkiye saati).
+       Aynı planlar <Link href="/admin/sosyal/takvim" className="font-semibold underline">Sosyal Medya takviminde</Link> gün, hafta ve ay olarak görünür.
       </p>
 
       {items === null ? (
@@ -130,7 +131,8 @@ export function ScheduledShares() {
                       <Clock className={cn('h-4 w-4', muted)} />
                       <span className="text-[15px] font-extrabold tabular-nums">{i.dueAt ? timeLabel(i.dueAt) : '—'}</span>
                     </div>
-                    <div className="min-w-0 flex-1">
+                    {/* Dar ekranda metin kendi satırını alır; durum ve düğmeler altına iner */}
+                    <div className="min-w-0 flex-1 max-sm:basis-[calc(100%-5.5rem)] [overflow-wrap:anywhere]">
                       <Link href={`/admin/news?q=${encodeURIComponent(i.newsTitle.slice(0, 40))}`} className="line-clamp-2 text-[13px] font-semibold hover:underline">{i.newsTitle || i.newsId}</Link>
                       <div className={cn('mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px]', muted)}>
                         <span>{PLATFORM[i.platform] ?? i.platform} · {i.accountName}</span>·<span>{MODE_LABEL[i.mode] ?? i.mode}</span>
@@ -142,7 +144,7 @@ export function ScheduledShares() {
                       {st[0]}
                     </span>
                     {i.status === 'queued' || i.status === 'failed' || i.status === 'cancelled' || i.status === 'skipped' ? (
-                      <div className="flex shrink-0 items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5 max-sm:ml-auto sm:shrink-0">
                         {editing ? (
                           <>
                             <input type="date" value={edit.date} min={epochToIstanbul(Date.now()).date} onChange={(e) => setEdit({ ...edit, date: e.target.value })} aria-label="Yeni tarih" className="rounded-md border border-[rgb(var(--color-border))] bg-transparent px-1.5 py-1 text-[12px]" />

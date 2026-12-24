@@ -10,6 +10,7 @@
  * Each pane scrolls on its own; the page itself does not scroll on desktop.
  */
 import { CarouselShareV2 } from '@/components/media-studio/views/reels/CarouselShareV2'
+import { askConfirm } from '@/components/admin/ui/confirm'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLiveSearch } from '@/hooks/useLiveSearch'
 import { MessageSquareText, ArrowDown, ArrowLeft, ArrowUp, AudioLines, AudioWaveform, Captions, ChartColumn, Check, ChevronRight, Clapperboard, Cpu, Settings2, Download, Droplet, Film, Image as ImageIcon, Loader2, MapPin, Medal, Megaphone, Mic, Music, Newspaper, Pause, Play, RefreshCw, Search, Send, Sparkles, Star, Trophy, Video, Volume2, VolumeX, WandSparkles, X, Zap, Mountain, ShieldCheck, Globe, type LucideIcon } from 'lucide-react'
@@ -22,6 +23,7 @@ import { SHARE_SKIN } from '@/components/media-studio/views/reels/skin'
 import type { ReelsCtl } from '@/components/media-studio/views/reels/types'
 import { cn } from '@/lib/utils'
 import { ManualShareFlow } from './ManualShareFlow'
+import { isTrackId } from '@/lib/reels/musicModel'
 import { VOICE_TEXT_MAX } from '@/lib/reels/voiceTextRules'
 import { VOICE_OPTIONS_DEFAULT, type VoiceActionId, type VoiceEditorOptions } from '@/lib/reels/voiceEditor/options'
 import type { VoiceSource } from '@/lib/reels/voiceEditor/quality'
@@ -118,7 +120,7 @@ export type ReelResult = {
   coverUrl?: string | null
   template?: string
 }
-export type Digest = { id: string; newsIds: string[]; title: string; url: string; caption: string; seconds: number; createdAt: number; lines: string[] }
+export type Digest = { id: string; newsIds: string[]; title: string; url: string; caption: string; seconds: number; createdAt: number; lines: string[]; coverUrl?: string }
 export type Usage = { month: string; overageApproved: boolean; tiers: Array<{ tier: string; used: number; cap: number }> }
 export type Mode = 'single' | 'digest' | 'library' | 'upload' | 'media' | 'story'
 export type Tab = 'settings' | 'share'
@@ -600,6 +602,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
   const [dTransition, setDTransition] = useState('fade')
   const [dOutro, setDOutro] = useState('mini')
   const [dMusic, setDMusic] = useState('modern')
+  const [dCover, setDCover] = useState('manset')
   const [dPersonaMode, setDPersonaMode] = useState<'single' | 'perStyle'>('single')
   // İmza: NaHaber / imzasız / özel (ad, @kullanıcı)
   const [dSig, setDSig] = useState<{ mode: 'nahaber' | 'none' | 'custom'; name: string; handle: string }>({ mode: 'nahaber', name: '', handle: '' })
@@ -889,7 +892,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
   /** V2'de onay, düğmenin yanında açılan ikinci adımla alınır (`confirmed`); pencere açılmaz. */
   const approveMedia = async (approve: boolean, confirmed = false) => {
     if (!picked) return
-    if (approve && !confirmed && !window.confirm('Bu haberin görselini/videosunu Reels\'te kullanma hakkımız olduğunu onaylıyor musunuz? Onay sizin adınıza kaydedilir.')) return
+    if (approve && !confirmed && !(await askConfirm('Bu haberin görselini/videosunu Reels\'te kullanma hakkımız olduğunu onaylıyor musunuz? Onay sizin adınıza kaydedilir.', { ok: 'Hakkımız var, onayla' }))) return
     setBusy('approve')
     const r = await reelsCall<{ approved: boolean }>('POST', '/api/admin/social/reels/media-approval', { newsId: picked.newsId, approve })
     setBusy(null)
@@ -911,6 +914,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
       transition: dTransition,
       outro: dOutro,
       music: dMusic,
+      cover: dCover,
       personaMode: dPersonaMode,
       personaId: personaId || null,
       signature: dSig,
@@ -966,7 +970,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
     }
   }
   const saveDefaults = async () => {
-    const r = await reelsCall<PersonasView>('POST', '/api/admin/social/reels/personas', single ? { intro, outro, music, cover, layout } : { music: dMusic })
+    const r = await reelsCall<PersonasView>('POST', '/api/admin/social/reels/personas', single ? { intro, outro, music, cover, layout } : isTrackId(dMusic) ? {} : { music: dMusic })
     if (r.ok) setPv(r.data)
     return r.ok
   }
@@ -1040,9 +1044,9 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
       broll: mode !== 'upload' && picked ? <AiBrollBox key={picked.newsId} newsId={picked.newsId} hasOwnVideo={picked.videoKind === 'file'} onChange={() => setResult(null)} /> : null,
       approveMedia: (v) => void approveMedia(v, true),
       storyStyle, setStoryStyle, openStory: () => picked && (setStoryNews({ newsId: picked.newsId, style: storyStyle }), setMode('story')),
-      dTitle, setDTitle: (v) => ((titleTouched.current = true), setDTitle(v.slice(0, 40))), dTransition, setDTransition, dOutro, setDOutro, dMusic, setDMusic, dPersonaMode, setDPersonaMode, dSig, setDSig: (v) => (setDSig(v), setDigest(null)),
+      dTitle, setDTitle: (v) => ((titleTouched.current = true), setDTitle(v.slice(0, 40))), dTransition, setDTransition, dOutro, setDOutro, dMusic, setDMusic, dCover, setDCover, dPersonaMode, setDPersonaMode, dSig, setDSig: (v) => (setDSig(v), setDigest(null)),
       busy, error, result, digest,
-      optsKey: JSON.stringify(single ? [picked?.newsId, opts()] : [selected.map((x) => x.newsId), dTitle, dIntro, dTransition, dOutro, dMusic, dPersonaMode, personaId, dSig]),
+      optsKey: JSON.stringify(single ? [picked?.newsId, opts()] : [selected.map((x) => x.newsId), dTitle, dIntro, dTransition, dOutro, dMusic, dCover, dPersonaMode, personaId, dSig]),
       render: (force) => void render(force), buildDigest: () => void buildDigest(), shareFmt, setShareFmt,
       share:
         mode === 'digest' ? (
@@ -1724,7 +1728,7 @@ export function DigestShare({ digest }: { digest: Digest }) {
   /** `confirmed`: V2'de onay satır içi ikinci adımda verildi. */
   const send = async (confirmed = false) => {
     if (!sel.length || busy) return
-    if (!confirmed && !window.confirm(`Toplu video ${sel.length} hesapta ${fmt === 'reel' ? 'Reels' : 'video hikâye'} olarak yayımlansın mı?`)) return
+    if (!confirmed && !(await askConfirm(`Toplu video ${sel.length} hesapta ${fmt === 'reel' ? 'Reels' : 'video hikâye'} olarak yayımlansın mı?`, { ok: 'Yayımla' }))) return
     setBusy(true)
     const out: typeof rows = []
     for (const id of sel) {

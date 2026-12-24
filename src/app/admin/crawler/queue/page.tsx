@@ -224,14 +224,15 @@ export default function PreAiQueuePage() {
   }
 
   const approvedTab = tab === 'approved'
+  const unread = Boolean(error) && rows.length === 0
 
   return (
     <AdminOsPageShell title="Ön-AI Olay Kuyruğu" subtitle="Editöryal kontrol merkezi. Pipeline APPROVED_FOR_AI’da durur. Dispatch yok.">
       <CrawlerSubnav />
       <p className="mb-3 text-sm">
-        AI için onaylanan: <strong>{approvedForAi}</strong>
+        AI için onaylanan: <strong>{unread ? '—' : approvedForAi}</strong>
         <span className="ml-3 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
-          AI DISPATCH {dispatchEnabled ? 'AÇIK' : 'KAPALI'}
+          AI DISPATCH {unread ? '—' : dispatchEnabled ? 'AÇIK' : 'KAPALI'}
         </span>
       </p>
       <div className="mb-3 flex flex-wrap gap-2 text-sm">
@@ -245,7 +246,7 @@ export default function PreAiQueuePage() {
             }}
             className={`rounded-lg px-3 py-1 ${tab === chip.tab ? 'bg-[rgb(var(--color-brand))] text-white' : 'bg-[rgb(var(--color-surface))]'}`}
           >
-            {chip.label} ({(tabs[chip.key] ?? 0).toLocaleString('tr-TR')})
+            {chip.label} ({unread ? '—' : (tabs[chip.key] ?? 0).toLocaleString('tr-TR')})
           </button>
         ))}
       </div>
@@ -257,18 +258,18 @@ export default function PreAiQueuePage() {
           void load()
         }}
       >
-        <input className="rounded border px-2 py-1" placeholder="Ülke" value={country} onChange={(e) => setCountry(e.target.value)} />
-        <input className="rounded border px-2 py-1" placeholder="Şehir" value={city} onChange={(e) => setCity(e.target.value)} />
-        <input className="rounded border px-2 py-1" placeholder="İlçe" value={district} onChange={(e) => setDistrict(e.target.value)} />
-        <input className="rounded border px-2 py-1" placeholder="Kaynak id" value={sourceId} onChange={(e) => setSourceId(e.target.value)} />
-        <select className="rounded border px-2 py-1" value={eligibility} onChange={(e) => setEligibility(e.target.value)}>
+        <input className="rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 py-1 text-[rgb(var(--color-text))]" placeholder="Ülke" value={country} onChange={(e) => setCountry(e.target.value)} />
+        <input className="rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 py-1 text-[rgb(var(--color-text))]" placeholder="Şehir" value={city} onChange={(e) => setCity(e.target.value)} />
+        <input className="rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 py-1 text-[rgb(var(--color-text))]" placeholder="İlçe" value={district} onChange={(e) => setDistrict(e.target.value)} />
+        <input className="rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 py-1 text-[rgb(var(--color-text))]" placeholder="Kaynak id" value={sourceId} onChange={(e) => setSourceId(e.target.value)} />
+        <select className="rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 py-1 text-[rgb(var(--color-text))]" value={eligibility} onChange={(e) => setEligibility(e.target.value)}>
           <option value="">Algoritmik uygunluk</option>
           <option value="WATCHING">İzlenen</option>
           <option value="ELIGIBLE">Uygun</option>
           <option value="HIGH_PRIORITY">Yüksek öncelik</option>
           <option value="REJECTED">Reddedildi</option>
         </select>
-        <select className="rounded border px-2 py-1" value={decision} onChange={(e) => setDecision(e.target.value)}>
+        <select className="rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 py-1 text-[rgb(var(--color-text))]" value={decision} onChange={(e) => setDecision(e.target.value)}>
           <option value="">Editöryal karar</option>
           {Object.entries(EDITORIAL_DECISION_LABELS).map(([k, v]) => (
             <option key={k} value={k}>
@@ -276,7 +277,7 @@ export default function PreAiQueuePage() {
             </option>
           ))}
         </select>
-        <select className="rounded border px-2 py-1" value={priority} onChange={(e) => setPriority(e.target.value)}>
+        <select className="rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 py-1 text-[rgb(var(--color-text))]" value={priority} onChange={(e) => setPriority(e.target.value)}>
           <option value="">Editöryal öncelik</option>
           {Object.entries(EDITORIAL_PRIORITY_LABELS).map(([k, v]) => (
             <option key={k} value={k}>
@@ -284,13 +285,13 @@ export default function PreAiQueuePage() {
             </option>
           ))}
         </select>
-        <input className="w-24 rounded border px-2 py-1" placeholder="Min kaynak" value={minSources} onChange={(e) => setMinSources(e.target.value)} />
-        <input className="w-24 rounded border px-2 py-1" placeholder="Min haber" value={minArticles} onChange={(e) => setMinArticles(e.target.value)} />
-        <input className="w-24 rounded border px-2 py-1" placeholder="Min önem" value={minImportance} onChange={(e) => setMinImportance(e.target.value)} />
-        <input className="w-28 rounded border px-2 py-1" placeholder="Min güven" value={minConfidence} onChange={(e) => setMinConfidence(e.target.value)} />
-        <input className="w-28 rounded border px-2 py-1" placeholder="Max yaş (saat)" value={maxAgeHours} onChange={(e) => setMaxAgeHours(e.target.value)} />
-        <input type="date" className="rounded border px-2 py-1" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
-        <input type="date" className="rounded border px-2 py-1" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+        <input className="w-24 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 py-1 text-[rgb(var(--color-text))]" placeholder="Min kaynak" value={minSources} onChange={(e) => setMinSources(e.target.value)} />
+        <input className="w-24 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 py-1 text-[rgb(var(--color-text))]" placeholder="Min haber" value={minArticles} onChange={(e) => setMinArticles(e.target.value)} />
+        <input className="w-24 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 py-1 text-[rgb(var(--color-text))]" placeholder="Min önem" value={minImportance} onChange={(e) => setMinImportance(e.target.value)} />
+        <input className="w-28 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 py-1 text-[rgb(var(--color-text))]" placeholder="Min güven" value={minConfidence} onChange={(e) => setMinConfidence(e.target.value)} />
+        <input className="w-28 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 py-1 text-[rgb(var(--color-text))]" placeholder="Max yaş (saat)" value={maxAgeHours} onChange={(e) => setMaxAgeHours(e.target.value)} />
+        <input type="date" className="rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 py-1 text-[rgb(var(--color-text))]" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
+        <input type="date" className="rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 py-1 text-[rgb(var(--color-text))]" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
         <button type="submit" className="rounded-lg bg-[rgb(var(--color-brand))] px-3 py-1 text-white">
           Filtrele
         </button>
@@ -427,6 +428,7 @@ export default function PreAiQueuePage() {
         page={page}
         totalPages={totalPages}
         total={total}
+        unknown={unread}
         pageSize={pageSize}
         onPage={setPage}
         onPageSize={(n) => {

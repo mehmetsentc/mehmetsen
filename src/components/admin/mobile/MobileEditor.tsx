@@ -10,6 +10,7 @@
  * desktop-editor job (the text box is locked with a link).
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { askConfirm } from '@/components/admin/ui/confirm'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft, Camera, Check, ChevronRight, ImagePlus, Loader2, MapPin, X } from 'lucide-react'
@@ -195,7 +196,7 @@ export function MobileEditor({ mode, post, breakingDefault = false }: { mode: 'c
       setError('Doğrudan yayınlama yetkiniz yok — onaya gönderin')
       return
     }
-    if (action === 'published' && !window.confirm('Haber şimdi yayınlanacak. Emin misiniz?')) return
+    if (action === 'published' && !(await askConfirm('Haber şimdi yayınlanacak. Emin misiniz?', { ok: 'Yayınla' }))) return
     const current = auth.currentUser
     if (!current) {
       setError('Giriş gerekli')

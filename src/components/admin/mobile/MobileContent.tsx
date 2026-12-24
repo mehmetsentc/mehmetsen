@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { askConfirm } from '@/components/admin/ui/confirm'
 import Link from 'next/link'
 import { useSearchParams, useRouter } from 'next/navigation'
 import {
@@ -249,7 +250,7 @@ export function MobileContent() {
 
   async function handleRemove(post: AdminNewsItem) {
     setActionsPost(null)
-    if (!window.confirm('Bu haberi kaldırmak istediğinize emin misiniz?')) return
+    if (!(await askConfirm('Bu haberi kaldırmak istediğinize emin misiniz?', { ok: 'Kaldır', danger: true }))) return
     setActionId(post.id)
     try {
       if (post.adminSource === 'newsQueue') {

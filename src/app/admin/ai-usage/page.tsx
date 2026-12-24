@@ -1,6 +1,8 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { Suspense, createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import Link from 'next/link'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { AdminOsPageShell } from '@/components/admin/os/AdminOsPageShell'
 import { auth } from '@/lib/firebase/auth'
 import { cn } from '@/lib/utils'
@@ -38,25 +40,69 @@ type UsageResponse = AiUsageAggregate & {
   error?: string
 }
 
+/** Zaman aralığı adreste ?aralik= ile tutulur; varsayılan (bugün) adrese yazılmaz. */
+const RANGES = ['today', '7d', '30d'] as const satisfies readonly AiUsageRange[]
+const parseRange = (raw: string | null): AiUsageRange => (RANGES as readonly string[]).includes(raw ?? '') ? (raw as AiUsageRange) : 'today'
+
+/** Sağlayıcı maliyet ekranı yalnız API Merkezi bayrağı açıkken vardır (bayrak burada yalnız okunur). */
+const API_CENTER_ENABLED = process.env.NEXT_PUBLIC_API_CENTER_ADMIN_ENABLED === 'true'
+
+/**
+ * Verinin durumu: okunuyor · okunamadı · okundu. Alt bileşenler boş listeyi buna göre adlandırır:
+ * okunamayan veri «henüz veri yok» diye gösterilmez.
+ */
+type LoadState = 'loading' | 'error' | 'ok'
+const LoadStateContext = createContext<LoadState>('ok')
+
 export default function AiUsagePage() {
-  const [range, setRange] = useState<AiUsageRange>('today')
+  // useSearchParams için Suspense sınırı gerekir.
+  return (
+    <Suspense fallback={null}>
+      <AiUsageInner />
+    </Suspense>
+  )
+}
+
+function AiUsageInner() {
+  const router = useRouter()
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
+  const urlRange = parseRange(searchParams.get('aralik'))
+  const [range, setRangeState] = useState<AiUsageRange>(urlRange)
+  useEffect(() => {
+    setRangeState(urlRange)
+  }, [urlRange])
+  const setRange = (next: AiUsageRange) => {
+    setRangeState(next)
+    const params = new URLSearchParams(searchParams.toString())
+    if (next === 'today') params.delete('aralik')
+    else params.set('aralik', next)
+    const qs = params.toString()
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
+  }
   const [data, setData] = useState<UsageResponse | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
+  const loadSeq = useRef(0)
   const load = useCallback(async () => {
+    // Aralık değişince önceki aralığın verisi yeni aralığın altında kalmaz; geç gelen eski yanıt yok sayılır.
+    const seq = ++loadSeq.current
     setLoading(true)
     setError(null)
+    setData(null)
     try {
       const res = await fetch(`/api/admin/ai-usage?range=${range}`, { headers: await authHeaders() })
       const body = (await res.json()) as UsageResponse
       if (!res.ok) throw new Error(body.error || 'Yüklenemedi')
+      if (seq !== loadSeq.current) return
       setData(body)
     } catch (err) {
+      if (seq !== loadSeq.current) return
       setData(null)
       setError(err instanceof Error ? err.message : 'Yüklenemedi')
     } finally {
-      setLoading(false)
+      if (seq === loadSeq.current) setLoading(false)
     }
   }, [range])
 
@@ -64,9 +110,13 @@ export default function AiUsagePage() {
     void load()
   }, [load])
 
-  const costHint = data?.pricingConfigured
-    ? 'DeepSeek faturası ile birebir aynı olmayabilir'
-    : 'Fiyat env tanımlı değil — token ölçümü çalışır'
+  // Veri okunmadan fiyat ayarı hakkında hüküm verilmez.
+  const costHint = !data
+    ? undefined
+    : data.pricingConfigured
+      ? 'DeepSeek faturası ile birebir aynı olmayabilir'
+      : 'Fiyat env tanımlı değil — token ölçümü çalışır'
+  const loadState: LoadState = loading ? 'loading' : error || !data ? 'error' : 'ok'
 
   const deepseekRow = data?.providers?.find((p) => p.provider === 'deepseek')
   const groqRow = data?.providers?.find((p) => p.provider === 'groq')
@@ -76,12 +126,13 @@ export default function AiUsagePage() {
     warningThreshold != null && deepseekTokens >= warningThreshold
 
   return (
+    <LoadStateContext.Provider value={loadState}>
     <AdminOsPageShell
       title="AI Maliyet"
       subtitle="Tahmini API maliyeti — DeepSeek provider billing ile aynı olduğu iddia edilmez"
       actions={
         <div className="inline-flex overflow-hidden rounded-lg border border-[rgb(var(--color-border))]" role="group" aria-label="Zaman aralığı">
-          {(['today', '7d', '30d'] as const).map((key, i) => (
+          {RANGES.map((key, i) => (
             <button
               key={key}
               type="button"
@@ -102,7 +153,17 @@ export default function AiUsagePage() {
       }
     >
       {error ? (
-        <p className="rounded-xl border border-red-500/30 bg-red-500/5 px-4 py-3 text-sm text-red-700 dark:text-red-300">{error}</p>
+        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-red-500/30 bg-red-500/5 px-4 py-3 text-sm text-red-700 dark:text-red-300">
+          <span className="flex-1">Kullanım verisi okunamadı: {error}. Aşağıdaki «—» değerler sıfır değil, bilinmiyor demektir.</span>
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => void load()}
+            className="rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-1.5 text-xs font-semibold text-[rgb(var(--color-text))] disabled:opacity-50"
+          >
+            Yeniden dene
+          </button>
+        </div>
       ) : null}
 
       {/* UI-OS-1 final: dört değer türü görsel olarak ayrılır — ölçülen · tahmini · başarısız · veri yok */}
@@ -126,16 +187,24 @@ export default function AiUsagePage() {
             <div className="col-span-2">
               <Metric big kind="estimate" label="Tahmini API maliyeti" value={loading ? '…' : fmtUsd(data?.estimatedCostUsd)} />
             </div>
-            <Metric kind="estimate" label="Crawler otomatik AI" value={loading ? '…' : fmtUsd(data?.automaticAiCost?.crawlerUsd ?? 0)} hint="Telemetry — fake estimate yok" />
-            <Metric kind="estimate" label="Legacy otomatik AI" value={loading ? '…' : fmtUsd(data?.automaticAiCost?.legacyUsd ?? 0)} hint="Telemetry — fake estimate yok" />
-            <Metric kind="estimate" label="Manuel editör AI" value={loading ? '…' : fmtUsd(data?.automaticAiCost?.manualEditorUsd ?? 0)} />
+            <Metric kind="estimate" label="Crawler otomatik AI" value={loading ? '…' : fmtUsd(data?.automaticAiCost?.crawlerUsd)} hint="Telemetry — fake estimate yok" />
+            <Metric kind="estimate" label="Legacy otomatik AI" value={loading ? '…' : fmtUsd(data?.automaticAiCost?.legacyUsd)} hint="Telemetry — fake estimate yok" />
+            <Metric kind="estimate" label="Manuel editör AI" value={loading ? '…' : fmtUsd(data?.automaticAiCost?.manualEditorUsd)} />
             <Metric
               kind="estimate"
               label="Tahmini maliyet / yayınlanan haber"
               value={loading ? '…' : data?.perPublished.available ? fmtUsd(data.perPublished.estimatedCostUsd ?? null) : '—'}
-              hint={!loading && !data?.perPublished.available ? 'Yeterli attribution verisi yok' : undefined}
+              hint={!loading && data && !data.perPublished.available ? 'Yeterli attribution verisi yok' : undefined}
             />
           </div>
+          {API_CENTER_ENABLED ? (
+            <p className="mt-3 text-[11.5px] leading-relaxed text-[rgb(var(--color-muted))]">
+              Sağlayıcı bazında bakiye ve tutarlar:{' '}
+              <Link href="/admin/api-merkezi/maliyet" className="font-semibold text-[rgb(var(--color-brand))] hover:underline">
+                Sağlayıcı maliyetleri
+              </Link>
+            </p>
+          ) : null}
         </Panel>
 
         <Panel kind="failure" title="Başarısız işlemler" note="Hata veren ve yeniden denenen AI çağrıları">
@@ -158,7 +227,9 @@ export default function AiUsagePage() {
               label="DeepSeek token"
               value={loading ? '…' : fmtInt(deepseekRow?.total)}
               hint={
-                warningThreshold == null
+                !data
+                  ? undefined
+                  : warningThreshold == null
                   ? 'Bugünkü DeepSeek kullanımı (soft uyarı eşiği tanımlı değil)'
                   : warningExceeded
                     ? `Uyarı eşiği aşıldı (${fmtInt(warningThreshold)}) — üretim durmaz`
@@ -175,12 +246,12 @@ export default function AiUsagePage() {
             <Metric
               label="AI çağrı / haber"
               value={loading ? '…' : data?.perPublished.available ? fmtNum(data.perPublished.calls, 2) : '—'}
-              hint={!loading && !data?.perPublished.available ? 'Yeterli attribution verisi yok' : undefined}
+              hint={!loading && data && !data.perPublished.available ? 'Yeterli attribution verisi yok' : undefined}
             />
             <Metric
               label="Token / haber"
               value={loading ? '…' : data?.perPublished.available ? fmtInt(data.perPublished.tokens) : '—'}
-              hint={!loading && !data?.perPublished.available ? 'Yeterli attribution verisi yok' : undefined}
+              hint={!loading && data && !data.perPublished.available ? 'Yeterli attribution verisi yok' : undefined}
             />
           </div>
         </Panel>
@@ -194,11 +265,11 @@ export default function AiUsagePage() {
             ? ` · Firestore taraması ${fmtInt(data.scanned)} event ile sınırlandı (istek sayısı count query).`
             : ''}
         </p>
-      ) : (
+      ) : data && !loading ? (
         <p className="text-xs text-[rgb(var(--color-muted))]">
           Bu aralıkta token alanlı event yok. Eski aiUsageEvents kayıtları uydurulmaz.
         </p>
-      )}
+      ) : null}
 
       <div className="grid items-start gap-4 lg:grid-cols-2">
       <Section title="Provider Tasarruf Özeti" kind="estimate">
@@ -882,7 +953,9 @@ export default function AiUsagePage() {
         <p className="mb-3 text-xs text-[rgb(var(--color-muted))]">
           Deterministik %10 cohort. Flag varsayılan kapalı. Optimized: kısa gövde tek başına continuation/quality retry değil; logical Stage1 cap=2. Prompt/metin kaydedilmez.
         </p>
-        {!data?.stage1RetryOptimizationCanary?.enabled && !loading ? (
+        {!loading && !data ? (
+          <Empty />
+        ) : !data?.stage1RetryOptimizationCanary?.enabled && !loading ? (
           <p className="text-sm text-[rgb(var(--color-muted))]">Canary kapalı veya bu aralıkta cohort verisi yok.</p>
         ) : (
           <>
@@ -978,6 +1051,7 @@ export default function AiUsagePage() {
         </div>
       </details>
     </AdminOsPageShell>
+    </LoadStateContext.Provider>
   )
 }
 
@@ -1032,10 +1106,11 @@ const isMissing = (v: string) => v === '—' || v === '–'
 
 /** Liste satırı değeri: «—» ölçülmedi olarak sönük gösterilir (0 sanılmasın). */
 function V({ children }: { children: React.ReactNode }) {
+  const failed = useContext(LoadStateContext) === 'error'
   if (typeof children === 'string' && isMissing(children)) {
     return (
-      <span className="tabular-nums text-[rgb(var(--color-muted))]" title="Ölçülmedi — veri yok">
-        — <span className="text-[10px] uppercase tracking-wide">ölçülmedi</span>
+      <span className="tabular-nums text-[rgb(var(--color-muted))]" title={failed ? 'Okunamadı — değer bilinmiyor' : 'Ölçülmedi — veri yok'}>
+        — <span className="text-[10px] uppercase tracking-wide">{failed ? 'okunamadı' : 'ölçülmedi'}</span>
       </span>
     )
   }
@@ -1055,6 +1130,7 @@ function Metric({
   kind?: ValueKind
   big?: boolean
 }) {
+  const failed = useContext(LoadStateContext) === 'error'
   const missing = isMissing(value)
   const shown = missing ? '—' : kind === 'estimate' && value !== '…' ? `≈ ${value}` : value
   return (
@@ -1074,7 +1150,7 @@ function Metric({
         )}
       >
         {shown}
-        {missing ? <span className="ml-1.5 align-middle text-[10px] font-semibold uppercase tracking-wide">ölçülmedi</span> : null}
+        {missing ? <span className="ml-1.5 align-middle text-[10px] font-semibold uppercase tracking-wide">{failed ? 'okunamadı' : 'ölçülmedi'}</span> : null}
       </p>
       {hint ? <p className="mt-0.5 text-[11px] leading-snug text-[rgb(var(--color-muted))]">{hint}</p> : null}
     </div>
@@ -1133,7 +1209,23 @@ function Section({ title, kind, children }: { title: string; kind?: ValueKind; c
   )
 }
 
+/** Boş liste: yalnız veri okunduysa «telemetry yok» denir; okunurken ve okunamadığında öyle denmez. */
 function Empty() {
+  const state = useContext(LoadStateContext)
+  if (state === 'loading') {
+    return (
+      <p role="status" className="rounded-lg border border-dashed border-[rgb(var(--color-border))] px-3 py-2.5 text-sm text-[rgb(var(--color-muted))]">
+        Okunuyor…
+      </p>
+    )
+  }
+  if (state === 'error') {
+    return (
+      <p className="rounded-lg border border-dashed border-red-500/40 px-3 py-2.5 text-sm text-red-700 dark:text-red-300">
+        Okunamadı — liste boş değil, bilinmiyor. Sayfanın başındaki «Yeniden dene» ile tekrar deneyin.
+      </p>
+    )
+  }
   return (
     <p className="flex items-center gap-2 rounded-lg border border-dashed border-[rgb(var(--color-border))] px-3 py-2.5 text-sm text-[rgb(var(--color-muted))]">
       <KindBadge kind="missing" /> Bu aralıkta henüz telemetry yok.

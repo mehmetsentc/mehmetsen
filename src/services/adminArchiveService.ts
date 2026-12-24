@@ -5,6 +5,7 @@ import {
   query,
   limit,
   startAfter,
+  where,
   type QueryDocumentSnapshot,
 } from 'firebase/firestore'
 import { Collections, db } from '@/lib/firebase/firestore'
@@ -53,23 +54,19 @@ function mapDoc(id: string, data: Record<string, unknown>): AdminArchiveItem {
 }
 
 export const adminArchiveService = {
-  async list(after?: QueryDocumentSnapshot): Promise<{
+  /** `since` verilirse yalnız o andan sonra arşivlenenler okunur (aynı alanda sıralama; ek dizin gerekmez). */
+  async list(after?: QueryDocumentSnapshot, since: number | null = null): Promise<{
     items: AdminArchiveItem[]
     lastDoc: QueryDocumentSnapshot | null
     hasMore: boolean
   }> {
-    const q = after
-      ? query(
-          collection(db, Collections.NEWS_ARCHIVE),
-          orderBy('archivedAt', 'desc'),
-          startAfter(after),
-          limit(PAGE_SIZE + 1)
-        )
-      : query(
-          collection(db, Collections.NEWS_ARCHIVE),
-          orderBy('archivedAt', 'desc'),
-          limit(PAGE_SIZE + 1)
-        )
+    const q = query(
+      collection(db, Collections.NEWS_ARCHIVE),
+      ...(since != null ? [where('archivedAt', '>=', since)] : []),
+      orderBy('archivedAt', 'desc'),
+      ...(after ? [startAfter(after)] : []),
+      limit(PAGE_SIZE + 1)
+    )
 
     const snap = await withTimeout(
       enqueueFirestoreRead(() => getDocs(q)),

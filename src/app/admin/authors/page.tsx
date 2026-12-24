@@ -1,5 +1,7 @@
 'use client'
 
+import { requireServerRead } from '@/lib/admin/serverRead'
+import { AdminOsErrorState } from '@/components/admin/os/AdminOsPageShell'
 import { useEffect, useState } from 'react'
 import { CMSHeader } from '@/components/admin/CMSHeader'
 import { db } from '@/lib/firebase/firestore'
@@ -30,10 +32,14 @@ export default function AuthorsAdminPage() {
   const { can, isSuperAdmin } = useCmsAuth()
   const [staff, setStaff] = useState<StaffMember[]>([])
   const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   const [search, setSearch] = useState('')
 
   useEffect(() => {
     const load = async () => {
+      setLoading(true)
+      setFailed(false)
       try {
         const q = query(
           collection(db, 'users'),
@@ -41,7 +47,7 @@ export default function AuthorsAdminPage() {
           orderBy('createdAt', 'desc'),
           limit(100)
         )
-        const snap = await getDocs(q)
+        const snap = requireServerRead(await getDocs(q))
         setStaff(snap.docs.map(d => {
           const data = d.data()
           return {
@@ -56,11 +62,11 @@ export default function AuthorsAdminPage() {
             createdAt: data.createdAt as string | undefined,
           }
         }))
-      } catch (e) { console.error(e) }
+      } catch (e) { console.error(e); setFailed(true) }
       finally { setLoading(false) }
     }
     load()
-  }, [])
+  }, [attempt])
 
   const handleRoleChange = async (uid: string, newRole: CmsRole) => {
     try {
@@ -107,6 +113,8 @@ export default function AuthorsAdminPage() {
                   Array.from({ length: 5 }).map((_, i) => (
                     <tr key={i}><td colSpan={5} className="px-5 py-4"><div className="h-8 animate-pulse rounded bg-[rgb(var(--color-surface))]" /></td></tr>
                   ))
+                ) : failed ? (
+                  <tr><td colSpan={5} className="p-4"><AdminOsErrorState title="Yazarlar okunamadı" description="Kayıtlar silinmedi; bağlantı ya da yetki sorunu olabilir." onRetry={() => setAttempt((n) => n + 1)} /></td></tr>
                 ) : filtered.length === 0 ? (
                   <tr><td colSpan={5} className="px-5 py-10 text-center text-sm text-[rgb(var(--color-muted))]">Yazar bulunamadı</td></tr>
                 ) : filtered.map(member => (

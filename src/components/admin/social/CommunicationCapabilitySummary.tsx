@@ -2,13 +2,14 @@
 
 /**
  * Faz 01.5 — Gelen Kutusu / Etkileşim Merkezi üstünde platform bazlı yetenek özeti.
- * Sayılar hesap izinlerinden (accountCapabilities); izin yoksa «0/…» değil «izin eksik» ayrı sayılır.
+ * Sayılar hesap izinlerinden (studioCapabilities — yönetim paneli tek kaynağı); izin yoksa «0/…» değil «izin eksik» ayrı sayılır.
  * Platformun hiç desteklemediği iş «Desteklenmiyor» yazar, etkin gösterilmez.
  */
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { socialApi, type SocialAccountRow } from '@/components/social/socialClient'
-import { accountCapabilities, type CapabilityKey } from '@/lib/social/accounts/capabilityMatrix'
+import type { CapabilityKey } from '@/lib/social/accounts/capabilityMatrix'
+import { studioCapabilities } from '@/lib/social/accounts/studioCapabilities'
 import { cn } from '@/lib/utils'
 
 const PLATFORMS: Array<[string, string]> = [
@@ -39,7 +40,7 @@ export function CommunicationCapabilitySummary({ keys, title }: { keys: Capabili
     return PLATFORMS.map(([p, label]) => {
       const list = accounts.filter((a) => a.platform === p && a.status !== 'disabled')
       const cells = keys.map((k) => {
-        const states = list.map((a) => accountCapabilities(a).find((c) => c.key === k)!.state)
+        const states = list.map((a) => studioCapabilities(a).find((c) => c.key === k)!.state)
         return {
           k,
           granted: states.filter((s) => s === 'granted').length,

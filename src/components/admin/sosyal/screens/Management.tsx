@@ -26,6 +26,7 @@ import { handle, useStudioData, useStudioQuery, type Platform, type StudioAccoun
 import { BASE, accountHref } from '../nav'
 import { AccountAvatar, Empty, ErrorBox, NoAccess, PLATFORM, PLATFORMS, PlatformBadge, Pill, Section, Segmented, Skeleton, SourceNote, btnGhost, card, fmtDateTime, muted } from '../ui'
 import { StatePill, provinceName, stateOf } from './AccountsScreen'
+import { useRouter, useSearchParams } from 'next/navigation'
 
 // ── Genel Bakış ──────────────────────────────────────────────────────────────
 
@@ -60,13 +61,13 @@ export function OverviewScreen() {
         <Tile label="Cevap bekleyen mesaj" v={central ? sum.msg : null} href={`${BASE}/gelen-kutusu`} warn />
         <Tile label="Cevap bekleyen yorum" v={central ? sum.com : null} href={`${BASE}/yorumlar`} warn />
         <Tile label="Bekleyen plan" v={plans.data ? (plans.data.items.filter((p) => p.status === 'queued').length) : null} href={`${BASE}/takvim`} />
-        <Tile label="Belirsiz yayın" v={central ? uncertain : null} href="/admin/social/uncertain" warn />
+        <Tile label="Belirsiz yayın" v={central ? uncertain : null} href={`${BASE}/paylasimlar?durum=belirsiz`} warn />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Section title="Dikkat isteyenler" className="lg:col-span-2" action={<button type="button" onClick={() => (void reload(), void health.reload(), void plans.reload())} className={cn(btnGhost, 'h-8')} aria-label="Yenile"><RefreshCw className="h-4 w-4" aria-hidden /></button>}>
           <ul className="divide-y divide-[rgb(var(--color-border))]">
-            {uncertain ? <AlertRow icon={<ShieldAlert className="h-4 w-4 text-amber-600" />} text={`${uncertain} paylaşımın sonucu belirsiz — platformda kontrol edip kapatın (kendiliğinden yeniden gönderilmez).`} href="/admin/social/uncertain" /> : null}
+            {uncertain ? <AlertRow icon={<ShieldAlert className="h-4 w-4 text-amber-600" />} text={`${uncertain} paylaşımın sonucu belirsiz — listeyi açın, platformda kontrol edin (kendiliğinden yeniden gönderilmez).`} href={`${BASE}/paylasimlar?durum=belirsiz`} /> : null}
             {sum.attention.slice(0, 6).map((a) => (
               <AlertRow key={a.id} account={a} text={a.publishBlocker ? 'Paylaşım yapılamıyor' : a.tokenWarning ? 'Bağlantı süresi doluyor' : 'İşlem gerekli'} href={accountHref(a.id, 'ayarlar')} />
             ))}
@@ -162,11 +163,11 @@ function AlertRow({ account, icon, text, href }: { account?: StudioAccount; icon
     <li>
       <Link href={href} className="flex items-center gap-3 px-4 py-2.5 hover:bg-[rgb(var(--color-surface))]">
         {account ? <AccountAvatar account={account} size={28} /> : <span className="flex h-7 w-7 items-center justify-center">{icon}</span>}
-        <span className="min-w-0 flex-1 text-[13px]">
-          {account ? <b className="mr-1">{handle(account)}</b> : null}
+        <span className="min-w-0 flex-1 text-[13px] [overflow-wrap:anywhere]">
+          {account ? <><b>{handle(account)}</b>{' '}</> : null}
           {text}
         </span>
-        {account ? <StatePill a={account} /> : null}
+        {account ? <span className="shrink-0"><StatePill a={account} /></span> : null}
       </Link>
     </li>
   )
@@ -384,7 +385,6 @@ export function NetworkView() {
           </section>
         )
       })}
-      <p className={cn('text-[12px]', muted)}>Ayrıntılı harita ve il ekipleri: <Link href="/admin/social/network" className="underline">eski İl Ağı ekranı</Link>.</p>
     </div>
   )
 }
@@ -495,7 +495,6 @@ export function HealthView() {
               </div>
             </Section>
           ) : null}
-          <p className={cn('text-[12px]', muted)}>Ayrıntılı uyum (veri silme bildirimleri) ve işçi sayaçları: <Link href="/admin/social/health" className="underline">eski Sağlık ekranı</Link>.</p>
         </>
       ) : null}
     </div>
@@ -520,7 +519,17 @@ const TEAM_COLS: Array<{ perm: 'social:view' | 'system:settings'; label: string 
 ]
 
 export function TeamView() {
-  const [tab, setTab] = useState<'roles' | 'workspaces'>('roles')
+  // Bölüm adreste durur (?bolum=calisma-alanlari): eski «Çalışma Alanları» bağlantısı doğru sekmeye iner.
+  const router = useRouter()
+  const sp = useSearchParams()
+  const tab: 'roles' | 'workspaces' = sp?.get('bolum') === 'calisma-alanlari' ? 'workspaces' : 'roles'
+  const setTab = (t: 'roles' | 'workspaces') => {
+    const q = new URLSearchParams(sp?.toString() ?? '')
+    if (t === 'workspaces') q.set('bolum', 'calisma-alanlari')
+    else q.delete('bolum')
+    const str = q.toString()
+    router.replace(str ? `?${str}` : '?', { scroll: false })
+  }
   return (
     <div className="mx-auto w-full max-w-[1300px] space-y-4 px-3 py-4 sm:px-5">
       <Segmented value={tab} onChange={setTab} label="Bölüm" options={[{ id: 'roles', label: 'Kurum rolleri' }, { id: 'workspaces', label: 'Müşteri çalışma alanları' }]} />
@@ -569,11 +578,12 @@ export function SettingsView() {
         links={[
           { href: '/admin/social/accounts', label: 'Hesap bağlantıları ve yayın kapsamı', description: 'Hesap bağla / yeniden bağla, il-kategori kapsamı, biçimler', requiredPermissions: ['social:view'] },
           { href: `${BASE}/otomasyonlar`, label: 'Otomasyon kuralları', description: 'Kural başına tetik, limit', requiredPermissions: ['system:settings'] },
-          { href: '/admin/social/inbox', label: 'Otomatik cevap ayarları', description: 'Gelen kutusu otomatik cevap ve AI taslak tercihleri (onaysız açılmaz)', requiredPermissions: ['system:settings'] },
+          { href: `${BASE}/gelen-kutusu?bolum=otomatik-cevap`, label: 'Otomatik cevap ayarları', description: 'Gelen kutusu otomatik cevap ve AI taslak tercihleri (onaysız açılmaz)', requiredPermissions: ['system:settings'] },
           { href: '/admin/social/sound', label: 'İl ses ve renk profilleri', description: 'Video üretiminde il başına renk, ses ve müzik', requiredPermissions: ['system:settings'] },
-          { href: '/admin/social/places', label: 'Konum etiketleri', description: 'IG/FB konum eşleme', requiredPermissions: ['system:settings'] },
+          { href: `${BASE}/ag?bolum=konumlar`, label: 'Konum etiketleri', description: 'IG/FB konum eşleme', requiredPermissions: ['system:settings'] },
           { href: '/admin/media-studio/reels/ayarlar', label: 'Seslendirme Stüdyosu', description: 'Ses, müzik ve görünüm ayarları, müzik deposu, ses kotaları', requiredPermissions: ['social:view'] },
           { href: '/admin/social', label: 'Paylaşım Masası gelişmiş ayarları', description: 'Eski yol otomasyon anahtarları ve Facebook uygulaması', requiredPermissions: ['system:settings'] },
+          { href: '/admin/settings', label: 'Global Ayarlar', description: 'Site geneli ayarlar', requiredPermissions: ['system:settings'] },
         ]}
       />
     </div>

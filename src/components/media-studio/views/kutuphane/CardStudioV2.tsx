@@ -3,7 +3,8 @@
 /** HABER KARTLARI — solda haber, ortada gerçek oranlı önizleme, sağda şablon ve ayarlar. Liste mantığı CardStudio'dadır. */
 import { useEffect, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Calendar, ChevronLeft, ChevronRight, Download, ImageIcon, Images, Newspaper, Plus, RefreshCw, Share2, Trash2 } from 'lucide-react'
+import toast from 'react-hot-toast'
+import { Ban, Calendar, ChevronLeft, ChevronRight, Download, ImageIcon, Images, Newspaper, Plus, RefreshCw, Share2, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { categoryLabel } from '@/lib/social/automation/match'
 import { NEWS_CARD_INFO, NEWS_CARD_TEMPLATES, type NewsCardTemplate } from '@/lib/newsCards/newsCardModel'
@@ -12,6 +13,9 @@ import { Button, Drawer, EmptyState, ErrorState, Field, IconButton, Note, Pill, 
 import { Workbench, type Pane } from '../../ui/Workbench'
 import { CardDraft } from './CardDraft'
 import { useNewsCard, type CardAspect, type NewsCardCtl } from './useNewsCard'
+import { NewsContextMenu } from '@/components/media-studio/shell/NewsContextMenu'
+import { NewsContextLink, isNewsDocId } from '@/components/media-studio/shell/NewsContextLink'
+import { useSearchParams } from 'next/navigation'
 
 /** Bilinmeyen kategori kimliği ham hâliyle görünmesin: hava-durumu → Hava durumu */
 const catName = (id: string) => {
@@ -69,17 +73,34 @@ function Settings({ k }: { k: NewsCardCtl }) {
       <div role="group" aria-label="Kart şablonu" className="grid grid-cols-3 gap-2">
         {NEWS_CARD_TEMPLATES.map((t) => {
           const i = NEWS_CARD_INFO[t]
+          // Şablon ↔ haber uyumu sunucudan gelir (lib/newsCards/newsCardFit.ts): uygun olmayan şablon seçilemez.
+          const blocked = k.blockedReason(t)
           return (
-            <button key={t} type="button" aria-pressed={t === tpl} title={i.desc} disabled={k.loading || k.rendering} onClick={() => t !== tpl && void k.load(t)} className="st-tile flex flex-col">
+            <button key={t} type="button" aria-pressed={t === tpl} aria-disabled={blocked ? true : undefined} aria-describedby={blocked ? 'card-tpl-blocked' : undefined} title={blocked ?? i.desc} disabled={k.loading || k.rendering} onClick={() => (blocked ? toast.error(blocked) : t !== tpl && void k.load(t))} className={cn('st-tile flex flex-col', blocked && 'cursor-not-allowed opacity-45')}>
               <span aria-hidden="true" className="relative flex h-14 w-full shrink-0 flex-col justify-end gap-1 p-2" style={{ background: i.bg }}>
                 <span className="h-1 w-5 rounded" style={{ background: i.accent }} /><span className="h-1 w-full rounded opacity-80" style={{ background: i.text }} /><span className="h-1 w-2/3 rounded opacity-50" style={{ background: i.text }} />
-                {i.set ? <Images className="absolute right-1.5 top-1.5 h-4 w-4" style={{ color: i.text }} /> : null}
+                {blocked ? <Ban className="absolute right-1.5 top-1.5 h-4 w-4" style={{ color: i.text }} /> : i.set ? <Images className="absolute right-1.5 top-1.5 h-4 w-4" style={{ color: i.text }} /> : null}
               </span>
-              <span className="block px-2 py-1.5 text-[12px] font-semibold leading-tight">{i.label}{t === info.suggested ? <span className="block font-medium text-[rgb(var(--st-ok))]">Önerilen</span> : null}</span>
+              <span className="block px-2 py-1.5 text-[12px] font-semibold leading-tight">{i.label}{blocked ? <span className="block font-medium text-[rgb(var(--color-muted))]">Bu habere uygun değil</span> : t === info.suggested ? <span className="block font-medium text-[rgb(var(--st-ok))]">Önerilen</span> : null}</span>
             </button>
           )
         })}
       </div>
+      {NEWS_CARD_TEMPLATES.some((t) => k.blockedReason(t)) ? (
+        <div id="card-tpl-blocked" role="note" className="rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] p-3 text-[13px] leading-5">
+          <p className="flex items-center gap-2 font-semibold"><Ban className="h-4 w-4 shrink-0" aria-hidden="true" /> Bazı şablonlar bu haberde kapalı</p>
+          <ul className="mt-1.5 list-disc space-y-0.5 pl-5 text-[rgb(var(--color-muted))]">
+            {[...new Set(NEWS_CARD_TEMPLATES.map((t) => k.blockedReason(t)).filter((r): r is string => Boolean(r)))].map((r) => <li key={r}>{r}</li>)}
+          </ul>
+        </div>
+      ) : null}
+      {k.textWarnings.length ? (
+        <div role="note" data-card-text-warnings className="rounded-lg border border-[rgb(var(--st-warn)/0.4)] bg-[rgb(var(--st-warn)/0.08)] p-3 text-[13px] leading-5">
+          <p className="font-semibold">Metin yarım görünüyor — üretmeden önce düzeltin</p>
+          <ul className="mt-1 list-disc pl-5 text-[rgb(var(--color-muted))]">{k.textWarnings.map((w) => <li key={w}>{w}</li>)}</ul>
+        </div>
+      ) : null}
+      {info.review ? <Note tone="warn">Hassas haber: kartı paylaşmadan önce başlığı ve metni bir editör okuyup onaylamalı. Kart kendiliğinden paylaşılmaz.</Note> : null}
       {NEWS_CARD_INFO[tpl].set ? <p className="st-meta flex items-center gap-2"><Images className="h-4 w-4" aria-hidden="true" /> Kaydırmalı set: kapak, maddeler ve kaynak ayrı karelerdir.</p> : null}
       <div><span className="st-label">Boyut</span><Segmented<CardAspect> label="Boyut" value={k.aspect} onChange={k.setAspect} options={[{ id: '4:5', label: 'Gönderi 4:5' }, { id: '1:1', label: 'Kare 1:1' }, { id: '9:16', label: 'Dikey 9:16' }]} /></div>
       <Field label="Başlık"><textarea className="st-input" rows={3} maxLength={160} value={c.headline} onChange={(e) => k.set({ headline: e.target.value })} /></Field>
@@ -121,9 +142,17 @@ export function CardStudioV2(p: CardStudioCtl) {
   const [share, setShare] = useState(false)
   const k = useNewsCard(picked?.newsId ?? null)
   const first = p.items?.[0]
+  // Haber Masasından gelen bağlantı haberi taşır (?haber=<id>): haber listede yoksa bile kartı açılır, yeniden aranmaz.
+  const want = useSearchParams()?.get('haber') ?? ''
+  const wanted = isNewsDocId(want) ? want : ''
   useEffect(() => {
-    if (first) setPicked((x) => x ?? first)
-  }, [first])
+    if (!p.items) return
+    setPicked((x) => {
+      if (x) return x
+      if (wanted) return p.items!.find((i) => i.newsId === wanted) ?? { newsId: wanted, title: '', category: '', city: null, publishedAt: null, imageUrl: null, hasVideo: false }
+      return first ?? null
+    })
+  }, [first, wanted, p.items])
   const urls = k.out?.urls ?? []
   const n = Math.min(at, Math.max(0, urls.length - 1))
   const render = () => void k.render().then((ok) => ok && (setAt(0), setPane('center')))
@@ -186,9 +215,10 @@ export function CardStudioV2(p: CardStudioCtl) {
         footer={(
           <div className="flex w-full min-w-0 flex-wrap items-center justify-end gap-3">
             <div className="mr-auto min-w-0 max-w-full flex-1 basis-[200px] text-[13px]">
-              {picked ? <p className="truncate text-[14px] font-semibold">{picked.title}</p> : null}
+              {picked ? <p className="truncate text-[14px] font-semibold">{picked.title || k.content?.headline || 'Seçilen haber'}</p> : null}
+              {picked ? <span className="flex flex-wrap gap-x-4"><NewsContextLink newsId={picked.newsId} label="Haberi aç" /><NewsContextMenu newsId={picked.newsId} current="kart" /></span> : null}
               <p className="truncate" role="status">
-                {k.problem ? <span className="text-[rgb(var(--st-warn))]">{k.problem}</span> : k.info?.sensitive ? <span className="text-[rgb(var(--st-warn))]">Hassas haber: sade şablon önerildi, metni kontrol edin.</span> : picked && k.tpl ? <span className="text-[rgb(var(--color-muted))]">{[NEWS_CARD_INFO[k.tpl].label, k.aspect, urls.length > 1 ? `${urls.length} karelik set hazır` : urls.length ? 'Kart hazır' : null].filter(Boolean).join(' · ')}</span> : null}
+                {k.problem ? <span className="text-[rgb(var(--st-warn))]">{k.problem}</span> : k.info?.review || k.info?.sensitive ? <span className="text-[rgb(var(--st-warn))]">Hassas haber: yalnız sade şablonlar açık; paylaşmadan önce metni bir editör kontrol etsin.</span> : picked && k.tpl ? <span className="text-[rgb(var(--color-muted))]">{[NEWS_CARD_INFO[k.tpl].label, k.aspect, urls.length > 1 ? `${urls.length} karelik set hazır` : urls.length ? 'Kart hazır' : null].filter(Boolean).join(' · ')}</span> : null}
               </p>
             </div>
             {urls.length ? (

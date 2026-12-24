@@ -12,8 +12,9 @@ import { Loader2, Settings2, X } from 'lucide-react'
 import { auth } from '@/lib/firebase/auth'
 import { parseApiResponse } from '@/lib/parseApiResponse'
 import { cn } from '@/lib/utils'
+import { cardTextWarnings } from '@/lib/newsCards/newsCardText'
 
-type Tpl = { id: string; label: string; desc: string; set: boolean }
+type Tpl = { id: string; label: string; desc: string; set: boolean; /** şablon bu habere uygun değilse açık nedeni */ blocked?: string | null }
 type Content = {
   kicker: string
   headline: string
@@ -26,7 +27,7 @@ type Content = {
   note: string
 }
 type Account = { accountId: string; platform: 'instagram' | 'facebook'; displayName: string; username: string | null; selectable: boolean; reason: string | null }
-type Info = { templates: Tpl[]; template: string; suggested: string; content: Content; problem: string | null; sensitive: boolean; published: boolean; accounts: Account[] }
+type Info = { templates: Tpl[]; template: string; suggested: string; content: Content; problem: string | null; blocked?: { template: string; reason: string } | null; sensitive: boolean; review?: boolean; published: boolean; accounts: Account[] }
 type Sig = { mode: 'nahaber' | 'none' | 'custom'; name: string; handle: string }
 
 async function call<T>(method: 'GET' | 'POST', url: string, body?: unknown): Promise<{ ok: boolean; status: number; data: T & { error?: string } }> {
@@ -79,6 +80,7 @@ export function NewsCardPanel({ newsId, onClose }: { newsId: string; onClose: ()
     setTpl(r.data.template)
     setContent(r.data.content)
     setAccounts(r.data.accounts)
+    if (r.data.blocked) toast.error(r.data.blocked.reason)
   }, [newsId])
 
   useEffect(() => {
@@ -113,7 +115,7 @@ export function NewsCardPanel({ newsId, onClose }: { newsId: string; onClose: ()
   const share = async (a: Account) => {
     if (!out) return
     setSharing((s) => ({ ...s, [a.accountId]: 'busy' }))
-    const r = await call<{ job: { jobId: string } }>('POST', `/api/admin/news/${encodeURIComponent(newsId)}/cards`, { action: 'share', key: out.key, accountId: a.accountId })
+    const r = await call<{ job: { jobId: string } }>('POST', `/api/admin/news/${encodeURIComponent(newsId)}/cards`, { action: 'share', key: out.key, accountId: a.accountId, template: tpl })
     if (!r.ok) {
       setSharing((s) => ({ ...s, [a.accountId]: 'err' }))
       return toast.error(r.data.error || 'Paylaşım başlatılamadı')
@@ -139,6 +141,7 @@ export function NewsCardPanel({ newsId, onClose }: { newsId: string; onClose: ()
     setContent((c) => (c ? { ...c, ...p } : c))
     setOut(null)
   }
+  const textWarnings = cardTextWarnings(content)
   const problem = (() => {
     if (!content) return null
     if (tpl === 'dogru-yanlis' && !content.verdict) return 'Cevabı seçin: doğru ya da yanlış'
@@ -156,6 +159,7 @@ export function NewsCardPanel({ newsId, onClose }: { newsId: string; onClose: ()
           <button type="button" onClick={() => setShowSettings((v) => !v)} title="Boyut ve imza" className={cn('rounded-md p-1.5 hover:bg-[rgb(var(--color-surface))]', showSettings && 'bg-[rgb(var(--color-surface))]')}>
             <Settings2 className="h-4 w-4" />
           </button>
+          <a href={`/admin/kart-studyosu?haber=${encodeURIComponent(newsId)}`} data-card-studio-link className="mr-1 rounded-md px-2 py-1.5 text-[12.5px] font-semibold text-[rgb(var(--color-brand))] hover:bg-[rgb(var(--color-surface))]">Kart Stüdyosunda aç</a>
           <button type="button" onClick={onClose} aria-label="Kapat" className="rounded-md p-1.5 hover:bg-[rgb(var(--color-surface))]">
             <X className="h-4 w-4" />
           </button>
@@ -195,21 +199,28 @@ export function NewsCardPanel({ newsId, onClose }: { newsId: string; onClose: ()
             </div>
           ) : (
             <>
-              {info.sensitive ? <p className="mb-2 rounded-md bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-800 dark:bg-amber-900/30 dark:text-amber-200">Hassas haber: sade şablon önerildi; paylaşmadan önce metni kontrol edin.</p> : null}
-              <div className="mb-3 flex flex-wrap gap-1.5">
+              {info.review || info.sensitive ? <p role="note" className="mb-2 rounded-md bg-amber-50 px-2 py-1.5 text-[12px] font-semibold text-amber-800 dark:bg-amber-900/30 dark:text-amber-200">Hassas haber: yalnız sade şablonlar açık. Paylaşmadan önce başlığı ve metni bir editör okuyup onaylamalı.</p> : null}
+              <div className="mb-2 flex flex-wrap gap-1.5" role="group" aria-label="Kart şablonu">
                 {info.templates.map((t) => (
                   <button
                     key={t.id}
                     type="button"
-                    title={t.desc}
-                    onClick={() => { if (t.id !== tpl) void load(t.id) }}
-                    className={cn('rounded-lg border px-2.5 py-1 text-[11px] font-bold', t.id === tpl ? 'border-blue-600 bg-blue-600 text-white' : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]')}
+                    title={t.blocked ?? t.desc}
+                    aria-pressed={t.id === tpl}
+                    aria-disabled={t.blocked ? true : undefined}
+                    onClick={() => { if (t.blocked) toast.error(t.blocked); else if (t.id !== tpl) void load(t.id) }}
+                    className={cn('rounded-lg border px-2.5 py-1 text-[11px] font-bold', t.blocked ? 'cursor-not-allowed border-dashed border-[rgb(var(--color-border))] text-[rgb(var(--color-muted))] line-through opacity-60' : t.id === tpl ? 'border-blue-600 bg-blue-600 text-white' : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]')}
                   >
                     {t.label}
-                    {t.id === info.suggested ? <span className={cn('ml-1 rounded px-1 text-[9px]', t.id === tpl ? 'bg-white/25' : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200')}>önerilen</span> : null}
+                    {!t.blocked && t.id === info.suggested ? <span className={cn('ml-1 rounded px-1 text-[9px]', t.id === tpl ? 'bg-white/25' : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200')}>önerilen</span> : null}
                   </button>
                 ))}
               </div>
+              {info.templates.some((t) => t.blocked) ? (
+                <ul className="mb-3 list-disc space-y-0.5 pl-5 text-[11.5px] text-[rgb(var(--color-muted))]">
+                  {[...new Set(info.templates.map((t) => t.blocked).filter((r): r is string => Boolean(r)))].map((r) => <li key={r}>Kapalı şablonlar: {r}</li>)}
+                </ul>
+              ) : null}
 
               <div className="grid gap-3 md:grid-cols-[1fr_260px]">
                 <div className="space-y-2 text-[11px]">
@@ -274,6 +285,7 @@ export function NewsCardPanel({ newsId, onClose }: { newsId: string; onClose: ()
                     </label>
                   ) : null}
                   {problem ? <p className="rounded-md bg-amber-50 px-2 py-1 font-semibold text-amber-800 dark:bg-amber-900/30 dark:text-amber-200">{problem}</p> : null}
+                  {textWarnings.length ? <ul role="note" data-card-text-warnings className="list-disc rounded-md bg-amber-50 py-1 pl-6 pr-2 text-[12px] font-semibold text-amber-800 dark:bg-amber-900/30 dark:text-amber-200">{textWarnings.map((w) => <li key={w}>{w}</li>)}</ul> : null}
                   <button type="button" disabled={rendering || !!problem} onClick={() => void render()} className="flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-[12px] font-black text-white disabled:opacity-40">
                     {rendering ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
                     {out ? 'Yeniden üret' : 'Kartları üret'}

@@ -12,7 +12,9 @@
  * loaded only when an account's «Geçmiş» tab is opened.
  */
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { askConfirm } from '@/components/admin/ui/confirm'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import toast from 'react-hot-toast'
 import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, ChevronLeft, ChevronRight, Filter, MoreHorizontal, Plus, RefreshCw, Search, Settings2, Users, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -44,6 +46,7 @@ import {
 import { AccountDetailPanel, type DetailTab, type RuleRow } from './AccountDetailPanel'
 import { GROUP_BY_LABEL, groupAccounts, type AccountGroupBy } from '@/lib/social/accounts/accountGrouping'
 import { AccountAvatar, AutomationPill, PLATFORM_NAME, PlatformLabel, StatePill, provinceName } from './accountUi'
+import { takeSettingsReturn } from '@/lib/social/accounts/settingsReturn'
 import { engagementMissing, inboxMissing, startReconnect } from './accountActions'
 
 type View = AccountView<SocialAccountRow>
@@ -68,6 +71,12 @@ const selectCls =
   'h-11 min-w-0 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 text-base text-[rgb(var(--color-text))] focus:outline-none focus-visible:ring-2 focus-visible:ring-[rgb(var(--color-brand))] sm:h-10 sm:text-sm'
 
 export function SocialAccountsWorkspace() {
+  const router = useRouter()
+  // Giriş hesabın kendi «Hesap Ayarları» sekmesinden başlatıldıysa sonuçla birlikte oraya dönülür.
+  useEffect(() => {
+    const to = takeSettingsReturn(window.location.search)
+    if (to) router.replace(to)
+  }, [router])
   const [me, setMe] = useState<SocialMe | null>(null)
   const [accounts, setAccounts] = useState<SocialAccountRow[]>([])
   const [rules, setRules] = useState<RuleRow[]>([])
@@ -105,7 +114,7 @@ export function SocialAccountsWorkspace() {
   const openerRef = useRef<HTMLElement | null>(null)
   const listGuard = useRef(createLatestGuard())
   const docked = useMedia('(min-width: 1280px)')
-  const desktopTable = useMedia('(min-width: 768px)')
+  const desktopTable = useMedia('(min-width: 1024px)')
   const deferredQ = useDeferredValue(filters.q)
 
   // ── Data ──────────────────────────────────────────────────────────────────
@@ -176,19 +185,19 @@ export function SocialAccountsWorkspace() {
     if (selected && !selected.returned && !loading && !selectedView && accounts.length > 0) setSelected(null)
   }, [selected, selectedView, loading, accounts.length])
 
-  const canLeave = () => confirmDiscard(dirtyRef.current, (m) => window.confirm(m))
+  const canLeave = () => confirmDiscard(dirtyRef.current, (m) => askConfirm(m, { ok: 'Kaydetmeden çık', danger: true }))
 
-  const openAccount = (id: string, tab: DetailTab = 'general', opener?: HTMLElement | null, danger = false) => {
+  const openAccount = async (id: string, tab: DetailTab = 'general', opener?: HTMLElement | null, danger = false) => {
     if (selected?.id === id && selected.tab === tab && !danger) return
     // Any switch (other account, or another tab via the row menu) remounts the panel → ask first.
-    if (selected && !canLeave()) return
+    if (selected && !(await canLeave())) return
     dirtyRef.current = false
     if (opener) openerRef.current = opener
     setSelected((s) => ({ id, tab, danger, returned: null, nonce: (s?.nonce ?? 0) + 1 }))
   }
 
-  const closePanel = useCallback(() => {
-    if (!confirmDiscard(dirtyRef.current, (m) => window.confirm(m))) return
+  const closePanel = useCallback(async () => {
+    if (!(await confirmDiscard(dirtyRef.current, (m) => askConfirm(m, { ok: 'Kaydetmeden çık', danger: true })))) return
     dirtyRef.current = false
     setSelected(null)
     const el = openerRef.current
@@ -210,11 +219,16 @@ export function SocialAccountsWorkspace() {
 
   const onAccountReturned = useCallback(
     (r: ReturnedAccount) => {
+      const to = takeSettingsReturn(`?social=connected&account=${encodeURIComponent(r.id)}`)
+      if (to) {
+        router.replace(to)
+        return
+      }
       dirtyRef.current = false
       setSelected((s) => ({ id: r.id, tab: 'scope', returned: { district: r.district, prefill: r.prefill }, nonce: (s?.nonce ?? 0) + 1 }))
       void load('accounts')
     },
-    [load],
+    [load, router],
   )
 
   // Escape closes the panel (with the unsaved-changes check).
@@ -273,23 +287,6 @@ export function SocialAccountsWorkspace() {
         </button>
       }
     >
-      {/* The admin header is hidden below md: repeat the title and primary action on phones. */}
-      <div className="space-y-3 md:hidden">
-        <div>
-          <h1 className="text-xl font-bold text-[rgb(var(--color-text))]">Sosyal hesaplar</h1>
-          <p className="text-sm text-[rgb(var(--color-muted))]">Tüm hesaplarını tek yerden yönet</p>
-        </div>
-        {/* Kept in place (invisible, not removed) while the wizard is open, so the content below does not shift. */}
-        <button
-          type="button"
-          onClick={() => setWizardOpen(true)}
-          disabled={!canAdd || wizardOpen}
-          className={cn('inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg bg-[rgb(var(--color-brand))] px-4 text-sm font-semibold text-white disabled:opacity-40', wizardOpen && 'invisible')}
-        >
-          <Plus className="h-4 w-4" aria-hidden /> Yeni hesap ekle
-        </button>
-      </div>
-
       <SocialAdminNav />
 
       {/* Existing connect flow: result banner, Facebook page choice, «Yeni hesap ekle» wizard (OAuth). */}
@@ -385,7 +382,7 @@ export function SocialAccountsWorkspace() {
                   const [key, dir] = e.target.value.split(':') as [SortKey, 'asc' | 'desc' | undefined]
                   setSort({ key, dir: dir ?? 'asc' })
                 }}
-                className={cn(selectCls, 'md:hidden')}
+                className={cn(selectCls, 'lg:hidden')}
               >
                 <option value="default">Sıra: önce işlem gerekenler</option>
                 <option value="name:asc">Ada göre (A–Z)</option>
@@ -467,7 +464,7 @@ export function SocialAccountsWorkspace() {
                   {useTable ? (
                     <AccountTable rows={g.items} selectedId={selected?.id ?? null} sort={sort} onSort={toggleSort} onOpen={openAccount} compact={!!selectedView && docked} />
                   ) : (
-                    <ul className={cn('gap-2', desktopTable ? 'grid sm:grid-cols-2 2xl:grid-cols-3' : 'space-y-2')}>
+                    <ul className={cn('gap-2', 'grid sm:grid-cols-2 2xl:grid-cols-3')}>
                       {g.items.map((v) => (
                         <AccountCard key={v.account.id} v={v} selected={selected?.id === v.account.id} onOpen={openAccount} />
                       ))}
@@ -479,7 +476,7 @@ export function SocialAccountsWorkspace() {
           ) : useTable ? (
             <AccountTable rows={paged.items} selectedId={selected?.id ?? null} sort={sort} onSort={toggleSort} onOpen={openAccount} compact={!!selectedView && docked} />
           ) : (
-            <ul className={cn('gap-2', desktopTable ? 'grid sm:grid-cols-2 2xl:grid-cols-3' : 'space-y-2')} aria-label="Sosyal hesaplar">
+            <ul className={cn('gap-2', 'grid sm:grid-cols-2 2xl:grid-cols-3')} aria-label="Sosyal hesaplar">
               {paged.items.map((v) => (
                 <AccountCard key={v.account.id} v={v} selected={selected?.id === v.account.id} onOpen={openAccount} />
               ))}
@@ -552,7 +549,7 @@ function EngagementPill({ a }: { a: SocialAccountRow }) {
   if (!eng && !inbox) return null
   const text = eng ? 'Yorum/beğeni izni eksik' : 'Mesaj izni eksik'
   return (
-    <span title="Hesap detayında «Yorum, etkileşim ve mesaj izinleri» bölümünden izin verilir" className="mt-1 inline-flex max-w-full items-center gap-1 whitespace-nowrap rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800 ring-1 ring-inset ring-amber-200 dark:bg-amber-950/40 dark:text-amber-200 dark:ring-amber-900">
+    <span title="Hesap detayında «Yorum, etkileşim ve mesaj izinleri» bölümünden izin verilir" className="mt-1 inline-flex max-w-full items-center gap-1 rounded-xl bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800 ring-1 ring-inset ring-amber-200 dark:bg-amber-950/40 dark:text-amber-200 dark:ring-amber-900">
       {text}
     </span>
   )
@@ -630,12 +627,13 @@ function AccountTable({ rows, selectedId, sort, onSort, onOpen, compact }: { row
       <table className="w-full table-fixed border-collapse text-sm">
         <caption className="sr-only">Sosyal hesaplar — sütun başlıklarıyla sıralanabilir</caption>
         <colgroup>
-          <col className={compact ? 'w-[38%]' : 'w-[30%]'} />
-          <col className={compact ? 'w-[17%]' : 'w-[14%]'} />
-          {!compact && <col className="w-[16%]" />}
-          <col className={compact ? 'w-[18%]' : 'w-[14%]'} />
-          {!compact && <col className="w-[13%]" />}
-          <col className={compact ? 'w-[27%]' : 'w-[13%]'} />
+          {/* İşlem sütunu «Yeniden bağla + Yönet + ⋯» sığacak genişlikte; dar kalınca Otomasyon rozetinin üstüne biniyordu. */}
+          <col className={compact ? 'w-[38%]' : 'w-[24%]'} />
+          <col className={compact ? 'w-[17%]' : 'w-[12%]'} />
+          {!compact && <col className="w-[10%]" />}
+          <col className={compact ? 'w-[18%]' : 'w-[17%]'} />
+          {!compact && <col className="w-[10%]" />}
+          <col className={compact ? 'w-[27%]' : 'w-[27%]'} />
         </colgroup>
         <thead className="bg-[rgb(var(--color-surface))] text-xs text-[rgb(var(--color-muted))]">
           <tr>

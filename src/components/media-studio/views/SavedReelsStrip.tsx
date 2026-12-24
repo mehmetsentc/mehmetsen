@@ -20,6 +20,7 @@ export function shareSummary(it: LibraryItem): [label: string, tone: 'ok' | 'war
   const ok = new Set((it.shares ?? []).filter((s) => s.status === 'succeeded').map((s) => `${s.platform}:${s.accountName ?? ''}`)).size
   if (ok) return [`Paylaşıldı · ${ok} hesap`, 'ok']
   if ((it.shares ?? []).some((s) => s.status === 'uncertain')) return ['Sonuç belirsiz', 'warn']
+  if ((it.shares ?? []).some((s) => s.status === 'failed') && !(it.engagement?.platforms.length ?? 0)) return ['Paylaşılamadı', 'warn']
   // Kaydedilenler'deki isItemShared ile aynı kural: kayıtta yoksa okunan etkileşim de paylaşım sayılır
   return (it.engagement?.platforms.length ?? 0) > 0 ? ['Paylaşıldı', 'ok'] : ['Paylaşılmadı', 'neutral']
 }
@@ -42,11 +43,11 @@ export function SavedReelsStrip({ visible }: { visible: boolean }) {
   return (
     <Panel title="Kaydedilen Reels" action={<Link href={STUDIO_SAVED_REELS_HREF} className="st-link">Tümü <ArrowRight className="h-4 w-4" aria-hidden="true" /></Link>} bodyClassName="p-4">
       {error && !items ? <ErrorState compact text={error} onRetry={() => void load()} /> : !items ? (
-        <div className="grid grid-cols-3 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(128px,1fr))]">{Array.from({ length: SHOW }, (_, i) => <Skeleton key={i} className="aspect-[9/16]" />)}</div>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(128px,1fr))]">{Array.from({ length: SHOW }, (_, i) => <Skeleton key={i} className="aspect-[9/16]" />)}</div>
       ) : !items.length ? (
         <EmptyState compact icon={Bookmark} title="Kayıtlı video yok" text="Reels / Shorts'ta hazırladığınız videolar burada görünür." />
       ) : (
-        <ul className="grid grid-cols-3 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(128px,1fr))]">
+        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(128px,1fr))]">
           {items.slice(0, SHOW).map((it) => {
             const [label, tone] = shareSummary(it)
             return (

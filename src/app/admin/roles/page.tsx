@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { STAFF_RIGHTS, STAFF_RIGHT_LABELS } from '@/lib/cms/staffRights'
 import {
+  AdminOsErrorState,
   AdminOsMetricGrid,
   AdminOsPageShell,
 } from '@/components/admin/os/AdminOsPageShell'
@@ -24,17 +25,19 @@ async function authHeaders(): Promise<Record<string, string>> {
 export default function RolesPage() {
   const [roles, setRoles] = useState<RoleRow[]>([])
   const [selected, setSelected] = useState<string | null>(null)
+  const [failed, setFailed] = useState(false)
 
   const load = useCallback(async () => {
     try {
       const res = await fetch('/api/admin/os-ops?resource=roles', { headers: await authHeaders() })
       const body = (await res.json()) as { roles?: RoleRow[] }
-      if (res.ok) {
-        setRoles(body.roles ?? [])
-        setSelected(body.roles?.[0]?.role ?? null)
-      }
+      if (!res.ok) throw new Error('roles')
+      setRoles(body.roles ?? [])
+      setSelected(body.roles?.[0]?.role ?? null)
+      setFailed(false)
     } catch {
       setRoles([])
+      setFailed(true)
     }
   }, [])
 
@@ -51,12 +54,13 @@ export default function RolesPage() {
     >
       <AdminOsMetricGrid
         items={[
-          { label: 'Rol', value: String(roles.length) },
-          { label: 'Seçili perm', value: String(active?.count ?? 0), tone: 'ok' },
+          { label: 'Rol', value: failed ? '—' : String(roles.length) },
+          { label: 'Seçili perm', value: String(active?.count ?? '—'), tone: 'ok' },
           { label: 'Scope', value: 'city/category hazır' },
           { label: 'Atama', value: 'Users' },
         ]}
       />
+      {failed ? <AdminOsErrorState title="Roller okunamadı" description="Kayıtlar silinmedi; bağlantı ya da yetki sorunu olabilir." onRetry={() => void load()} /> : null}
 
       <div className="grid gap-4 lg:grid-cols-[240px_1fr]">
         <div className="space-y-1 rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-2">

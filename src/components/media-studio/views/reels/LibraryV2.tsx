@@ -2,6 +2,7 @@
 
 /** Kaydedilen haber videoları: süzgeçler, etkileşim ve yeniden paylaşım. */
 import { Bookmark, Download, Eye, FileText, Film, Heart, Image as ImageIcon, MessageCircle, Play, RefreshCw, Repeat2, SearchX, Send } from 'lucide-react'
+import { useRouter } from 'next/navigation'
 import { useState, type ReactNode } from 'react'
 import { formatCountTr, PLATFORM_TR, type EngagementMetricKey, type EngagementMetrics } from '@/lib/social/engagement/model'
 import { isItemShared, type LibraryItem, type LibrarySort } from '@/components/admin/social/ReelLibraryPanel'
@@ -40,6 +41,7 @@ function ShareStatus({ it, posts, hasViews }: { it: LibraryItem; posts: NonNulla
   if (!shares.length && !posts.length) return <span><Pill>Paylaşılmadı</Pill></span>
   const ok = shares.filter((s) => s.status === 'succeeded')
   const unsure = shares.filter((s) => s.status === 'uncertain')
+  const failed = shares.filter((s) => s.status === 'failed')
   // Yayın kaydında olmayan ama etkileşimi okunan eski gönderiler de listede kalır.
   const extra = posts.filter((p) => !shares.some((s) => s.platform === p.platform && s.format === p.format && (s.accountName ?? '') === (p.accountName ?? '')))
   const count = ok.length + extra.length
@@ -48,6 +50,7 @@ function ShareStatus({ it, posts, hasViews }: { it: LibraryItem; posts: NonNulla
       <summary className="cursor-pointer list-none">
         {count ? <Pill tone="ok">Paylaşıldı · {count} hesap</Pill> : null}
         {unsure.length ? <Pill tone="warn" className={count ? 'ml-1' : ''}>{unsure.length} sonucu belirsiz</Pill> : null}
+        {failed.length ? <Pill tone="err" className={count || unsure.length ? 'ml-1' : ''}>{failed.length} başarısız</Pill> : null}
         {!hasViews && count ? <span className="st-meta ml-1">sayılar bekleniyor</span> : null}
       </summary>
       <ul className="mt-1 space-y-1">
@@ -57,7 +60,7 @@ function ShareStatus({ it, posts, hasViews }: { it: LibraryItem; posts: NonNulla
           return (
             <li key={`s${i}`}>
               {s.permalink ? <a href={s.permalink} target="_blank" rel="noopener noreferrer" className="st-link">{name}</a> : name}
-              <span className="st-meta block">{FORMAT_TR(s.format)}{s.status === 'uncertain' ? ' · sonucu belirsiz, doğrulanmadı' : ''}{s.at ? ` · ${whenTr(s.at)}` : ''}{post ? ICON.filter(([k]) => typeof post.metrics[k] === 'number').map(([k, , l]) => ` · ${formatCountTr(post.metrics[k]!)} ${l}`) : ''}</span>
+              <span className="st-meta block">{FORMAT_TR(s.format)}{s.status === 'uncertain' ? ' · sonucu belirsiz, doğrulanmadı' : s.status === 'failed' ? ' · son deneme başarısız' : ''}{s.at ? ` · ${whenTr(s.at)}` : ''}{post ? ICON.filter(([k]) => typeof post.metrics[k] === 'number').map(([k, , l]) => ` · ${formatCountTr(post.metrics[k]!)} ${l}`) : ''}</span>
             </li>
           )
         })}
@@ -68,6 +71,7 @@ function ShareStatus({ it, posts, hasViews }: { it: LibraryItem; posts: NonNulla
 }
 
 export function LibraryV2({ c }: { c: LibraryCtl }) {
+  const router = useRouter() // baştan yükleme yok: dönünce arama ve süzgeçler durur
   const [play, setPlay] = useState<LibraryItem | null>(null)
   const { f } = c
   const dirty = !!(f.q || f.cat || f.city || f.shared || f.sort !== 'newest')
@@ -75,7 +79,7 @@ export function LibraryV2({ c }: { c: LibraryCtl }) {
   return (
     <div className="space-y-4">
       {c.queue}
-      <div role="search" className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-[minmax(200px,1fr)_180px_180px_200px_200px_auto]">
+      <div role="search" className="grid grid-cols-2 gap-2 md:grid-cols-3 min-[1400px]:grid-cols-[minmax(200px,1fr)_180px_180px_200px_200px_auto]">
         <SearchInput value={f.q} onChange={(q) => c.set({ q })} placeholder="Başlıkta ara" className="max-md:col-span-2" />
         <select aria-label="Kategori" value={f.cat} onChange={(e) => c.set({ cat: e.target.value })} className="st-input"><option value="">Bütün kategoriler</option>{c.cats.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>
         <select aria-label="Konum" value={f.city} onChange={(e) => c.set({ city: e.target.value })} className="st-input"><option value="">Bütün konumlar</option><option value="__none">İl bilgisi olmayanlar</option>{c.cities.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>
@@ -119,7 +123,7 @@ export function LibraryV2({ c }: { c: LibraryCtl }) {
                       { label: 'TikTok’ta paylaş', icon: Send, onSelect: () => c.setTiktok(it) },
                       { label: 'MP4 aç', icon: Download, onSelect: () => void window.open(it.url, '_blank', 'noreferrer') },
                       it.coverUrl ? { label: 'Kapağı aç', icon: ImageIcon, onSelect: () => void window.open(it.coverUrl!, '_blank', 'noreferrer') } : null,
-                      { label: 'Haberi düzenle', icon: FileText, onSelect: () => window.location.assign(`/admin/news/${it.newsId}/edit`) },
+                      { label: 'Haberi düzenle', icon: FileText, onSelect: () => router.push(`/admin/news/${it.newsId}/edit`) },
                     ]} />
                   </div>
                 </div>

@@ -8,6 +8,7 @@ import {
   AdminOsMetricGrid,
   AdminOsPageShell,
 } from '@/components/admin/os/AdminOsPageShell'
+import { MaintenanceZone } from '@/components/admin/os/MaintenanceZone'
 import { auth } from '@/lib/firebase/auth'
 import type { RuleProposal } from '@/types/newsroomOs'
 import toast from 'react-hot-toast'
@@ -57,11 +58,11 @@ export default function AiLearningPage() {
       const body = (await res.json()) as { created?: string[]; skipped?: string[]; error?: string }
       if (!res.ok) throw new Error(body.error || 'fail')
       toast.success(
-        `Öneri seed: ${(body.created ?? []).length} yeni, ${(body.skipped ?? []).length} atlandı`
+        `Örnek öneri: ${(body.created ?? []).length} yeni, ${(body.skipped ?? []).length} atlandı`
       )
       void load()
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Seed başarısız')
+      toast.error(e instanceof Error ? e.message : 'Örnekler yüklenemedi')
     } finally {
       setBusy(false)
     }
@@ -141,14 +142,6 @@ export default function AiLearningPage() {
           <button
             type="button"
             disabled={busy}
-            onClick={() => void seed()}
-            className="rounded-lg border border-[rgb(var(--color-border))] px-3 py-2 text-xs font-semibold disabled:opacity-50"
-          >
-            Örnek önerileri seed et
-          </button>
-          <button
-            type="button"
-            disabled={busy}
             onClick={() => void createSample()}
             className="rounded-lg bg-violet-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
           >
@@ -159,16 +152,16 @@ export default function AiLearningPage() {
     >
       <AdminOsMetricGrid
         items={[
-          { label: 'Öneri', value: loading ? '…' : String(proposals.length) },
-          { label: 'PROPOSED', value: String(proposals.filter((p) => p.status === 'PROPOSED').length) },
+          { label: 'Öneri', value: loading ? '…' : error ? '—' : String(proposals.length) },
+          { label: 'Önerilen', value: loading ? '…' : error ? '—' : String(proposals.filter((p) => p.status === 'PROPOSED').length) },
           {
-            label: 'TESTING',
-            value: String(proposals.filter((p) => p.status === 'TESTING').length),
+            label: 'Denenen',
+            value: loading ? '…' : error ? '—' : String(proposals.filter((p) => p.status === 'TESTING').length),
             tone: 'warn',
           },
           {
-            label: 'DEPLOYED',
-            value: String(proposals.filter((p) => p.status === 'DEPLOYED').length),
+            label: 'Yayında',
+            value: loading ? '…' : error ? '—' : String(proposals.filter((p) => p.status === 'DEPLOYED').length),
             tone: 'ok',
           },
         ]}
@@ -183,7 +176,7 @@ export default function AiLearningPage() {
       ) : proposals.length === 0 ? (
         <AdminOsEmptyState
           title="Henüz öğrenme önerisi yok"
-          description="Diff/performans döngüsü bağlandıkça burada birikir. Şimdilik örnek öneri seed ederek sandbox → onay → deploy akışını deneyebilirsiniz."
+          description="Diff/performans döngüsü bağlandıkça burada birikir. Örnek öneriler sayfanın altındaki bakım bölümünden yüklenir."
         />
       ) : (
         <div className="divide-y divide-[rgb(var(--color-border))] overflow-hidden rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]">
@@ -276,6 +269,11 @@ export default function AiLearningPage() {
           })}
         </div>
       )}
+      <MaintenanceZone
+        title="Bakım: örnek öneriler"
+        busy={busy}
+        actions={[{ id: 'seed', label: 'Örnek önerileri yükle', description: 'Deneme amaçlı kural önerileri yazar. Yayındaki kuralları değiştirmez, yapay zekâ çağırmaz.', question: 'Örnek öneriler yazılsın mı?', run: seed }]}
+      />
     </AdminOsPageShell>
   )
 }

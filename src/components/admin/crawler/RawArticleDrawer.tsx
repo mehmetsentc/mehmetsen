@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
@@ -227,9 +228,9 @@ export function RawArticleDrawer({
           </p>
           <div className="mt-4 flex flex-wrap gap-3 text-sm">
             {published && article.editorialNewsId ? (
-              <a className="underline" href={`/admin/news/${article.editorialNewsId}/edit`}>
+              <Link className="underline" href={`/admin/news/${article.editorialNewsId}/edit`}>
                 Haberi Aç
-              </a>
+              </Link>
             ) : (
               <button type="button" className="underline" disabled={busy} onClick={onManual}>
                 {busy ? 'Açılıyor…' : 'Kendim yazayım'}
@@ -239,9 +240,9 @@ export function RawArticleDrawer({
               Kaynağı Aç
             </a>
             {article.clusterId ? (
-              <a className="underline" href={`/admin/crawler/clusters/${article.clusterId}`}>
+              <Link className="underline" href={`/admin/crawler/clusters/${article.clusterId}`}>
                 Aynı olay haberleri
-              </a>
+              </Link>
             ) : null}
           </div>
         </div>

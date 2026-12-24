@@ -7,6 +7,7 @@
  * Server: /api/admin/staff/assignments (all rules enforced there).
  */
 import { useMemo, useState } from 'react'
+import { askConfirm } from '@/components/admin/ui/confirm'
 import toast from 'react-hot-toast'
 import { Plus, Trash2, X } from 'lucide-react'
 import { getDistrictsForProvince, isTurkishProvinceSlug, normalizeCitySlug, TURKISH_PROVINCES } from '@/constants/cities'
@@ -216,8 +217,8 @@ export function StaffAccessEditor({
             <button
               type="button"
               disabled={saving}
-              onClick={() => {
-                if (window.confirm(`${name} editörlükten kaldırılsın mı?`)) {
+              onClick={async () => {
+                if (await askConfirm(`${name} editörlükten kaldırılsın mı?`, { ok: 'Editörlükten kaldır', danger: true })) {
                   void post({ action: 'revoke', targetUid: target.uid }, 'Editörlükten kaldırıldı')
                 }
               }}

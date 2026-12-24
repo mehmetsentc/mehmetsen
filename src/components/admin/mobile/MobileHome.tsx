@@ -11,13 +11,13 @@ import { useCmsAuth } from '@/hooks/useCmsAuth'
 import { useMobileAdmin } from './MobileAdminContext'
 import { db, Collections } from '@/lib/firebase/firestore'
 import {
-  collection, query, where, orderBy, limit, onSnapshot, getCountFromServer, Timestamp,
+  collection, query, where, orderBy, limit, onSnapshot, getCountFromServer,
 } from 'firebase/firestore'
 import { formatDistanceToNow } from 'date-fns'
 import { tr } from 'date-fns/locale'
 import { getCategoryLabel } from '@/lib/newsMapper'
 import { cn } from '@/lib/utils'
-import { countVisiblePendingApprovals, isDuplicateNewsData } from '@/services/adminNewsService'
+import { countPublishedToday, countVisiblePendingApprovals, isDuplicateNewsData } from '@/services/adminNewsService'
 import { UI_OS_FIXTURE } from '@/lib/dev/uiOsFixture'
 import { uiOsFixtureDashboardStats, uiOsFixtureLiveEvents } from '@/lib/dev/uiOsFixtureDashboard'
 
@@ -71,17 +71,12 @@ export function MobileHome() {
       setTodayCount(fx.publishedToday)
       return
     }
-    const start = new Date()
-    start.setHours(0, 0, 0, 0)
-    // orderBy desc so the count uses the existing (status ↑, createdAt ↓) index.
-    const [pending, breakingSnap, todaySnap] = await Promise.all([
+    const [pending, breakingSnap, today] = await Promise.all([
       countVisiblePendingApprovals().catch(() => null),
       getCountFromServer(
         query(collection(db, Collections.NEWS), where('isBreaking', '==', true), where('status', '==', 'published'))
       ).catch(() => null),
-      getCountFromServer(
-        query(collection(db, Collections.NEWS), where('status', '==', 'published'), where('createdAt', '>=', Timestamp.fromDate(start)), orderBy('createdAt', 'desc'))
-      ).catch(() => null),
+      countPublishedToday().catch(() => null),
     ])
     if (pending != null) {
       setPendingCount(pending)
@@ -89,7 +84,7 @@ export function MobileHome() {
     }
     setCountsFailed(pending == null)
     setBreakingCount(breakingSnap ? breakingSnap.data().count : null)
-    setTodayCount(todaySnap ? todaySnap.data().count : null)
+    setTodayCount(today)
   }, [setPendingBadge])
 
   useEffect(() => {

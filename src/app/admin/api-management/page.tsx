@@ -1,5 +1,8 @@
 'use client'
 
+import { requireServerRead } from '@/lib/admin/serverRead'
+import { askConfirm } from '@/components/admin/ui/confirm'
+import { AdminOsErrorState } from '@/components/admin/os/AdminOsPageShell'
 import { useEffect, useState, useCallback } from 'react'
 import { CMSHeader } from '@/components/admin/CMSHeader'
 import { db } from '@/lib/firebase/firestore'
@@ -40,6 +43,7 @@ export default function ApiManagementPage() {
   const { user } = useAuth()
   const [keys, setKeys] = useState<ApiKey[]>([])
   const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
   const [showCreate, setShowCreate] = useState(false)
   const [newName, setNewName] = useState('')
   const [newPerms, setNewPerms] = useState<string[]>(['news:read'])
@@ -49,8 +53,9 @@ export default function ApiManagementPage() {
 
   const load = useCallback(async () => {
     setLoading(true)
+    setFailed(false)
     try {
-      const snap = await getDocs(query(collection(db, 'apiKeys'), orderBy('createdAt', 'desc'), limit(50)))
+      const snap = requireServerRead(await getDocs(query(collection(db, 'apiKeys'), orderBy('createdAt', 'desc'), limit(50))))
       setKeys(snap.docs.map(d => {
         const data = d.data()
         return {
@@ -65,7 +70,7 @@ export default function ApiManagementPage() {
           createdBy: data.createdBy as string | undefined,
         }
       }))
-    } catch (e) { console.error(e) }
+    } catch (e) { console.error(e); setFailed(true) }
     finally { setLoading(false) }
   }, [])
 
@@ -114,7 +119,7 @@ export default function ApiManagementPage() {
   }
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Bu API anahtarını silmek istediğinize emin misiniz?')) return
+    if (!(await askConfirm('Bu API anahtarını silmek istediğinize emin misiniz?', { ok: 'Sil', danger: true }))) return
     setDeleting(id)
     try {
       await deleteDoc(doc(db, 'apiKeys', id))
@@ -151,9 +156,9 @@ export default function ApiManagementPage() {
         {/* Stats */}
         <div className="grid gap-4 sm:grid-cols-3">
           {[
-            { label: 'Toplam Anahtar', value: stats.total, color: 'text-[rgb(var(--color-text))]' },
-            { label: 'Aktif', value: stats.active, color: 'text-emerald-600' },
-            { label: 'Toplam API Çağrısı', value: stats.totalCalls.toLocaleString('tr-TR'), color: 'text-blue-600' },
+            { label: 'Toplam Anahtar', value: failed ? '—' : stats.total, color: 'text-[rgb(var(--color-text))]' },
+            { label: 'Aktif', value: failed ? '—' : stats.active, color: 'text-emerald-600' },
+            { label: 'Toplam API Çağrısı', value: failed ? '—' : stats.totalCalls.toLocaleString('tr-TR'), color: 'text-blue-600' },
           ].map(s => (
             <div key={s.label} className="rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-5">
               <p className="text-xs font-bold uppercase tracking-wide text-[rgb(var(--color-muted))]">{s.label}</p>
@@ -206,11 +211,13 @@ export default function ApiManagementPage() {
           <div className="flex items-center gap-2 border-b border-[rgb(var(--color-border))] px-5 py-3">
             <Key className="h-4 w-4 text-[rgb(var(--color-muted))]" />
             <h2 className="text-sm font-bold text-[rgb(var(--color-text))]">API Anahtarları</h2>
-            <button onClick={load} className="ml-auto"><RefreshCw className={cn('h-3.5 w-3.5 text-[rgb(var(--color-muted))]', loading && 'animate-spin')} /></button>
+            <button type="button" onClick={load} aria-label="Yenile" title="Yenile" className="ml-auto rounded p-1"><RefreshCw className={cn('h-3.5 w-3.5 text-[rgb(var(--color-muted))]', loading && 'animate-spin')} /></button>
           </div>
 
           {loading ? (
             <div className="space-y-3 p-4">{Array.from({ length: 3 }).map((_, i) => <div key={i} className="h-20 animate-pulse rounded-xl bg-[rgb(var(--color-surface))]" />)}</div>
+          ) : failed ? (
+            <div className="p-4"><AdminOsErrorState title="API anahtarları okunamadı" description="Kayıtlar silinmedi; bağlantı ya da yetki sorunu olabilir." onRetry={() => void load()} /></div>
           ) : keys.length === 0 ? (
             <div className="py-16 text-center text-sm text-[rgb(var(--color-muted))]">Henüz API anahtarı yok. Yukarıdan oluşturun.</div>
           ) : (

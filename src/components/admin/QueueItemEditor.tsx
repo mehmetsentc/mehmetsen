@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { askConfirm } from '@/components/admin/ui/confirm'
 import { Loader2, Pencil, Save, Send, Sparkles, Wand2, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { auth } from '@/lib/firebase/auth'
@@ -358,7 +359,7 @@ type QueuePayload = {
       toast.error('Başlık gerekli')
       return
     }
-    const ok = window.confirm('Bu haber AI olmadan doğrudan yayınlanacak. Devam?')
+    const ok = await askConfirm('Bu haber AI olmadan doğrudan yayınlanacak. Devam?', { ok: 'Yayınla' })
     if (!ok) return
 
     setPublishing(true)
@@ -439,7 +440,7 @@ type QueuePayload = {
     if (deletingPeer || !dupMeta.peerId) return
     const targetId = dupMeta.role === 'weaker' ? queueId : dupMeta.peerId
     const label = dupMeta.role === 'weaker' ? 'bu zayıf kayıt' : 'eşleşen zayıf tekrar'
-    const ok = window.confirm(`Düşük kaliteli tekrar silinecek (${label}). Devam?`)
+    const ok = await askConfirm(`Düşük kaliteli tekrar silinecek (${label}). Devam?`, { ok: 'Sil', danger: true })
     if (!ok) return
     setDeletingPeer(true)
     try {

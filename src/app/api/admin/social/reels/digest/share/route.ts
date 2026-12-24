@@ -41,7 +41,7 @@ export async function POST(request: Request) {
   if (!digest) return json({ error: 'Toplu video bulunamadı' }, 404)
   const acc = (await accounts(auth.ctx, format)).find((a) => a.accountId === b.accountId)
   if (!acc) return json({ error: 'Bu hesap bu biçim için kullanılamaz' }, 409)
-  const input = { newsId: `digest_${digest.id}`, videoUrl: digest.url, caption: digest.caption }
+  const input = { newsId: `digest_${digest.id}`, videoUrl: digest.url, caption: digest.caption, coverUrl: digest.coverUrl ?? null }
   const res = await publishToTarget({
     newsId: input.newsId,
     platform: acc.platform,

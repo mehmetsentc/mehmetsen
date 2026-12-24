@@ -1,6 +1,7 @@
 'use client'
 
 import { AdminOsPageShell } from '@/components/admin/os/AdminOsPageShell'
+import { askConfirm } from '@/components/admin/ui/confirm'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { CalendarDays, ExternalLink, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
@@ -268,11 +269,9 @@ export function LegacyEventsAdmin() {
 
   const handleDelete = async (item: NaEvent) => {
     const providerSourced = item.source && !['firestore', 'init-script', 'admin'].includes(item.source)
-    const ok = window.confirm(
-      providerSourced
+    const ok = await askConfirm(providerSourced
         ? `"${item.title}" sağlayıcı kaydı iptal edilecek (cancelled). Devam?`
-        : `"${item.title}" kalıcı silinecek. Devam?`
-    )
+        : `"${item.title}" kalıcı silinecek. Devam?`, { ok: 'Devam et', danger: true })
     if (!ok) return
     setDeletingId(item.id)
     try {

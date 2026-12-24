@@ -1,10 +1,11 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { AdminOsEmptyState } from '@/components/admin/os/AdminOsPageShell'
 import { AdminSubTabs } from '@/components/admin/ui/AdminTabs'
 import { AUTH_TYPES, COMMERCIAL, ENVIRONMENTS, OVERAGE, PLAN_TYPES } from '@/lib/apiCenter/types'
-import { api, date, L, num, unitLabel, useApi } from './client'
+import { api, date, L, num, oneOf, unitLabel, useApi, useUrlParams } from './client'
+import { isBroken, isKeyless } from './providerState'
 import type { Account, ProviderDetail, ProviderListItem } from './types'
 import { Badge, Btn, Card, Check, F, FIELD, Load, Modal, QuotaLine, Sel, Table, useAction } from './ui'
 
@@ -15,20 +16,56 @@ const lastHealth = (p: ProviderListItem) => p.accounts.find((a) => a.lastHealthS
 const keyState = (p: ProviderListItem) => (p.accounts.some((a) => a.credentials.some((c) => c.status === 'ACTIVE')) ? 'ACTIVE' : p.accounts.some((a) => a.credentials.some((c) => c.status === 'INVALID')) ? 'INVALID' : 'NOT_CONFIGURED')
 const quotaRatio = (p: ProviderListItem) => Math.max(-1, ...p.quotas.filter((q) => q.state && q.limitAmount > 0 && !['SECOND', 'MINUTE', 'CONCURRENT'].includes(q.period)).map((q) => (q.state!.effectiveUsed + q.state!.reserved) / q.limitAmount))
 
+/** Filtrelerin adres çubuğundaki adları: ?ara= ?kategori= ?plan= ?durum= ?ortam= ?ucret= ?lisans= ?kota= ?anahtar= ?adaptor= ?saglik= (+ ?gorunum= ?saglayici=). */
+const URL_KEY = { text: 'ara', category: 'kategori', plan: 'plan', active: 'durum', environment: 'ortam', free: 'ucret', commercial: 'lisans', quota: 'kota', key: 'anahtar', adapter: 'adaptor', health: 'saglik' } as const
+type Filters = Record<keyof typeof URL_KEY, string>
+const ADAPTER_STATES = ['ADAPTER_REQUIRED', 'READY', 'VERIFIED'] as const
+const SLUG_RE = /^[a-z0-9-]{2,48}$/
+const PROVIDER_ID_RE = /^[A-Za-z0-9_.:-]{1,128}$/
+/** Adresten okunan filtreler doğrulanır: tanınmayan değer filtre sayılmaz. */
+const filtersFromUrl = (get: (k: string) => string | null): Filters => ({
+  text: (get(URL_KEY.text) ?? '').slice(0, 80), category: SLUG_RE.test(get(URL_KEY.category) ?? '') ? get(URL_KEY.category)! : '', plan: oneOf(PLAN_TYPES, get(URL_KEY.plan)), active: oneOf(['true', 'false'], get(URL_KEY.active)),
+  environment: oneOf(ENVIRONMENTS, get(URL_KEY.environment)), free: oneOf(['free', 'paid'], get(URL_KEY.free)), commercial: oneOf(COMMERCIAL, get(URL_KEY.commercial)), quota: oneOf(['ok', 'low', 'none'], get(URL_KEY.quota)),
+  key: oneOf(['ACTIVE', 'INVALID', 'NOT_CONFIGURED', 'KEYLESS'], get(URL_KEY.key)), health: oneOf(['sorunlu'], get(URL_KEY.health)), adapter: oneOf(ADAPTER_STATES, get(URL_KEY.adapter)),
+})
+
 export function Saglayicilar() {
   const q = useApi<{ providers: ProviderListItem[] }>('providers')
   const cats = useApi<{ categories: Array<{ slug: string; name: string; sensitive: boolean }> }>('categories')
-  const [view, setView] = useState<'kart' | 'tablo'>('kart')
-  const [f, setF] = useState({ text: '', category: '', plan: '', active: '', environment: '', free: '', commercial: '', quota: '', key: '', adapter: '' })
-  const [open, setOpen] = useState<string | null>(null)
+  const url = useUrlParams()
+  const [view, setViewState] = useState<'kart' | 'tablo'>(() => oneOf(['kart', 'tablo'] as const, url.get('gorunum')) || 'kart')
+  const [f, setF] = useState<Filters>(() => filtersFromUrl(url.get))
+  const [startOpen] = useState(() => Object.values(f).some(Boolean))
+  const [open, setOpenState] = useState<string | null>(null)
   const [dialog, setDialog] = useState<'katalog' | 'ozel' | 'kategori' | null>(null)
   const set = (k: keyof typeof f) => (v: string) => setF((x) => ({ ...x, [k]: v }))
+  const setView = (v: 'kart' | 'tablo') => { setViewState(v); url.write({ gorunum: v === 'kart' ? null : v }) }
+  const setOpen = (id: string | null) => { setOpenState(id); url.write({ saglayici: id }) }
+  // Filtre değişince adres güncellenir (yazarken her tuşta değil, kısa bir beklemeyle).
+  const { write } = url
+  useEffect(() => {
+    const t = setTimeout(() => write(Object.fromEntries((Object.keys(URL_KEY) as Array<keyof Filters>).map((k) => [URL_KEY[k], f[k].trim() || null]))), 300)
+    return () => clearTimeout(t)
+  }, [f, write])
+  // ?saglayici= yalnız okunan listede varsa açılır; yoksa adresten silinir.
+  const wanted = useRef(url.get('saglayici'))
+  useEffect(() => {
+    const id = wanted.current
+    if (!q.data || id === null) return
+    wanted.current = null
+    if (PROVIDER_ID_RE.test(id) && q.data.providers.some((p) => p.id === id)) setOpenState(id)
+    else write({ saglayici: null })
+  }, [q.data, write])
+  // ?kategori= okunan kategorilerde yoksa filtre sayılmaz.
+  useEffect(() => {
+    if (cats.data && f.category && !cats.data.categories.some((c) => c.slug === f.category)) setF((x) => ({ ...x, category: '' }))
+  }, [cats.data, f.category])
   const list = useMemo(() => (q.data?.providers ?? []).filter((p) => {
     const r = quotaRatio(p)
     return (!f.text || `${p.name} ${p.id}`.toLocaleLowerCase('tr').includes(f.text.toLocaleLowerCase('tr'))) && (!f.category || p.category === f.category) && (!f.plan || p.accounts.some((a) => a.planType === f.plan))
       && (!f.active || String(p.enabled) === f.active) && (!f.environment || p.accounts.some((a) => a.environment === f.environment)) && (!f.commercial || p.accounts.some((a) => a.commercialUse === f.commercial))
       && (!f.free || (f.free === 'free' ? p.freeStatuses.some((x) => ['FREE', 'FREE_QUOTA', 'CREDIT'].includes(x)) : p.freeStatuses.includes('PAID')))
-      && (!f.quota || (f.quota === 'none' ? r < 0 : f.quota === 'low' ? r >= 0.7 : r >= 0 && r < 0.7)) && (!f.key || keyState(p) === f.key) && (!f.adapter || p.adapterState === f.adapter)
+      && (!f.quota || (f.quota === 'none' ? r < 0 : f.quota === 'low' ? r >= 0.7 : r >= 0 && r < 0.7)) && (!f.key || (f.key === 'KEYLESS' ? isKeyless(p) : keyState(p) === f.key)) && (!f.health || isBroken(p, Date.now())) && (!f.adapter || p.adapterState === f.adapter)
   }), [q.data, f])
   const catName = (s: string) => cats.data?.categories.find((c) => c.slug === s)?.name ?? s
   return (
@@ -37,7 +74,7 @@ export function Saglayicilar() {
         <AdminSubTabs items={[{ id: 'kart', label: 'Kart' }, { id: 'tablo', label: 'Tablo' }]} value={view} onChange={setView} />
         <div className="flex flex-wrap gap-2"><Btn onClick={() => setDialog('kategori')}>Kategori ekle</Btn><Btn onClick={() => setDialog('ozel')}>Özel sağlayıcı</Btn><Btn kind="primary" onClick={() => setDialog('katalog')}>Katalogdan ekle</Btn></div>
       </div>
-      <details className="rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-3">
+      <details open={startOpen || undefined} className="rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-3">
         <summary className="cursor-pointer text-sm font-medium">Filtreler ({list.length})</summary>
         <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-5">
           <F label="Ara"><input className={FIELD} value={f.text} onChange={(e) => set('text')(e.target.value)} /></F>
@@ -48,8 +85,9 @@ export function Saglayicilar() {
           <F label="Ücret"><Sel value={f.free} onChange={set('free')} options={[ALL, ['free', 'Ücretsiz hakkı var'], ['paid', 'Ücretli modeli var']]} /></F>
           <F label="Ticari lisans"><Sel value={f.commercial} onChange={set('commercial')} options={[ALL, ...opts(COMMERCIAL)]} /></F>
           <F label="Kota"><Sel value={f.quota} onChange={set('quota')} options={[ALL, ['ok', 'Yeterli'], ['low', 'Azalan / bitmiş'], ['none', 'Tanımsız']]} /></F>
-          <F label="Anahtar"><Sel value={f.key} onChange={set('key')} options={[ALL, ['ACTIVE', 'Etkin'], ['INVALID', 'Geçersiz'], ['NOT_CONFIGURED', 'Yok']]} /></F>
-          <F label="Adaptör"><Sel value={f.adapter} onChange={set('adapter')} options={[ALL, ...opts(['ADAPTER_REQUIRED', 'READY', 'VERIFIED'])]} /></F>
+          <F label="Anahtar"><Sel value={f.key} onChange={set('key')} options={[ALL, ['ACTIVE', 'Etkin'], ['INVALID', 'Geçersiz'], ['NOT_CONFIGURED', 'Yok'], ['KEYLESS', 'Etkin anahtarı yok']]} /></F>
+          <F label="Sağlık"><Sel value={f.health} onChange={set('health')} options={[ALL, ['sorunlu', 'Sorunlu']]} /></F>
+          <F label="Adaptör"><Sel value={f.adapter} onChange={set('adapter')} options={[ALL, ...opts(ADAPTER_STATES)]} /></F>
         </div>
       </details>
       <Load q={q}>{() => !q.data!.providers.length ? <AdminOsEmptyState title="Sağlayıcı yok" description="Katalogdan ekleyin. Eklenen sağlayıcı kapalı ve anahtarsız gelir; hiçbir çağrı yapılmaz." />

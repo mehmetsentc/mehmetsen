@@ -14,6 +14,7 @@
  * «metin kartı» olur ve çekim listesinde ne eklenmesi gerektiği yazar.
  */
 import { audioFromData } from '@/lib/client/playAudioData'
+import { askConfirm } from '@/components/admin/ui/confirm'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
@@ -130,7 +131,7 @@ type NewsHit = { newsId: string; title: string; category: string; city: string |
 export interface StoryAsk { prompt: string; title: string; text: string; action: string; danger?: boolean }
 
 /** VIDEO-MERKEZI: all state + actions of the «Metinden Video» studio, shared by the old and the new (CapCut-style) layout. */
-export function useStoryStudio({ initialNewsId = null, initialStyle = null, onNewsConsumed, ask = (q) => Promise.resolve(window.confirm(q.prompt)) }: { initialNewsId?: string | null; initialStyle?: StoryStyle | null; onNewsConsumed?: () => void; /** Verilmezse tarayıcının onay penceresi kullanılır. */ ask?: (q: StoryAsk) => Promise<boolean> } = {}) {
+export function useStoryStudio({ initialNewsId = null, initialStyle = null, onNewsConsumed, ask = (q) => askConfirm(q.prompt) }: { initialNewsId?: string | null; initialStyle?: StoryStyle | null; onNewsConsumed?: () => void; /** Verilmezse tarayıcının onay penceresi kullanılır. */ ask?: (q: StoryAsk) => Promise<boolean> } = {}) {
   const [list, setList] = useState<StoryProject[] | null>(null)
   const [ai, setAi] = useState<{ text: boolean; images: boolean } | null>(null)
   const [usage, setUsage] = useState<Usage>(null)
@@ -846,7 +847,7 @@ function StoryStudioClassic(props: StoryStudioProps) {
             ))}
           </optgroup>
         </select>
-        <div className="flex items-center gap-1" role="group" aria-label="Seslendirme">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1" role="group" aria-label="Seslendirme">
           <select
             value={draft.voice.name ?? ''}
             onChange={(e) => setD({ voice: { ...draft.voice, name: e.target.value || null } })}
@@ -1166,7 +1167,7 @@ function StoryStudioClassic(props: StoryStudioProps) {
                   <Label>Paylaşım açıklaması</Label>
                   <textarea value={draft.caption} onChange={(e) => setD({ caption: e.target.value })} rows={3} maxLength={2000} className={field} placeholder="Boş bırakılırsa AI önerisi" />
                 </label>
-                <div className="rounded-xl bg-white p-2 text-zinc-900">
+                <div className="rounded-xl bg-[rgb(var(--color-card))] p-2 text-[rgb(var(--color-text))]">
                   <RightsForm value={draft.rights} onChange={(rights) => setD({ rights })} />
                 </div>
                 {usage && allowsAiImages(draft) ? (

@@ -12,6 +12,7 @@
  * Bütün durum ve işlemler eski stüdyoyla ortak: useStoryStudio (StoryStudioPro.tsx).
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { askConfirm } from '@/components/admin/ui/confirm'
 import {
   ArrowLeft,
   ArrowRight,
@@ -62,6 +63,7 @@ import { useStudioShell } from '@/components/media-studio/shell/StudioShellConte
 import { useConfirm } from '@/components/media-studio/views/metin/parts'
 import { StoryEditorV2 } from '@/components/media-studio/views/metin/StoryEditorV2'
 import type { SoundPick } from '@/components/media-studio/views/metin/StartV2'
+import { newsEditHref } from '@/components/media-studio/shell/NewsContextLink'
 
 export type EditorStart =
   | { kind: 'project'; id: string; autoPlan?: boolean }
@@ -178,8 +180,8 @@ export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () 
   }, [sel])
 
   const unsaved = S.dirty || S.metaDirty
-  const exit = () => {
-    if (unsaved && !confirm('Kaydedilmemiş değişiklikler var. Yine de çıkılsın mı?')) return
+  const exit = async () => {
+    if (unsaved && !(await askConfirm('Kaydedilmemiş değişiklikler var. Yine de çıkılsın mı?', { ok: 'Kaydetmeden çık', danger: true }))) return
     onExit()
   }
   const save = async () => {
@@ -436,7 +438,7 @@ export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () 
                   <div className="space-y-3 text-[13px]">
                     {p?.newsId ? (
                       <p className="rounded-lg bg-[rgb(var(--color-surface))] p-3 text-[rgb(var(--color-muted))]">
-                        Bu video bir haberden hazırlandı. <a className="text-red-700 dark:text-red-300 underline" href={`/admin/news/${encodeURIComponent(p.newsId)}`} target="_blank" rel="noreferrer">Haberi aç</a>
+                        Bu video bir haberden hazırlandı. <a className="text-red-700 dark:text-red-300 underline" href={newsEditHref(p.newsId)} target="_blank" rel="noreferrer">Haberi aç</a>
                       </p>
                     ) : (
                       <p className="text-[rgb(var(--color-muted))]">Bu video bir konudan / metinden hazırlandı.</p>

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { MemoryCrawlerStore } from '@/services/crawler/store/memory'
 import { ingestDiscoveredArticle } from '@/services/crawler/ingestDiscoveredArticle'
 import { runArticleBulk } from '@/services/crawler/editorial/bulk'
@@ -8,6 +8,7 @@ import { runClusterTick } from '@/services/crawler/cluster/worker'
 import { resetPolitenessForTests } from '@/services/crawler/http/politeness'
 import { resetRobotsCacheForTests } from '@/services/crawler/http/robots'
 import { urlHashFor, normalizeArticleUrl } from '@/services/crawler/url/normalize'
+import { persistDiscoveryArticleIdentity } from '@/services/crawler/discovery/articleIdentity'
 import type { InsertRawArticleInput } from '@/services/crawler/store/types'
 import type { CmsRole } from '@/types/cms'
 import type { NewsSourceRecord } from '@/services/crawler/types'
@@ -50,6 +51,9 @@ function mockFetch(bodies: Record<string, { status?: number; body?: string }>): 
     return new Response(hit.body ?? '', { status: hit.status ?? 200 })
   }
 }
+
+/** tick.ts'in ayıklamadan sonra yaptığı yazım */
+const rememberPageTitle = (store: MemoryCrawlerStore, id: string, titleHash: string) => persistDiscoveryArticleIdentity(store, id, { titleHash })
 
 async function makeSource(store: MemoryCrawlerStore, name: string, domain = `${name.toLowerCase()}.example.com`) {
   return store.insertSource({
@@ -373,6 +377,37 @@ describe('permanent URL memory after raw delete', () => {
     })
     expect(again.status).toBe('duplicate')
     expect([...store.articles.values()].filter((a) => a.editorialStatus === 'NEW' && a.id !== raw.id)).toHaveLength(0)
+  })
+
+  it('TEST 7b — silinen haberin akış başlığı yalnız aynı kaynakta, yalnız silinende ve bir günden kısa süre engeller', async () => {
+    vi.useFakeTimers({ now: new Date('2026-12-24T06:00:00Z') })
+    try {
+      const store = new MemoryCrawlerStore()
+      const source = await makeSource(store, 'Haberturk')
+      const other = await makeSource(store, 'Cumhuriyet')
+      const add = async (path: string, title: string, src = source) => {
+        const r = await ingestDiscoveredArticle(store, { discoveryType: 'RSS', sourceId: src.id, originalUrl: `https://${src.domain}/${path}`, titleHint: title })
+        const d = r.status === 'inserted' ? await store.getDiscoveredByHash(r.urlHash!) : null
+        // sayfadaki başlık akıştakinden farklı: titleHash sayfanınkiyle değişir
+        const raw = d ? await store.insertRawArticle(rawInput(src, `${title} (sayfa başlığı)`, { discoveredUrlId: d.id, originalUrl: d.url, normalizedUrl: d.normalizedUrl, titleHash: `sayfa-${path}`, contentHash: `icerik-${path}` })) : null
+        if (raw) await rememberPageTitle(store, d!.id, `sayfa-${path}`)
+        return { status: r.status, raw }
+      }
+      const burc = 'Günlük burç yorumları: Bugün sizi neler bekliyor'
+      const first = await add('burc-1', burc)
+      expect(first.status).toBe('inserted')
+      // silinmeyen haberin akış başlığı yeni bir engel getirmez
+      const second = await add('burc-2', burc)
+      expect(second.status).toBe('inserted')
+      for (const x of [first, second]) await runArticleBulk({ store, actor: admin, op: 'delete', ids: [x.raw!.id] })
+      expect((await add('burc-3', burc)).status).toBe('duplicate')
+      expect((await add('burc-3', burc, other)).status).toBe('inserted')
+      expect((await add('burc-4', 'Günlük burç yorumları: Hafta sonu özel')).status).toBe('inserted')
+      vi.setSystemTime(new Date('2026-12-25T06:00:00Z'))
+      expect((await add('burc-5', burc)).status).toBe('inserted')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('TEST 8 — approve/publish does not recreate a NEW inbox row for the same article', async () => {

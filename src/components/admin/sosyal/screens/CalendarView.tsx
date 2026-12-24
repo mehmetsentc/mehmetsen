@@ -9,6 +9,7 @@
  */
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
+import { useRouter, useSearchParams } from 'next/navigation'
 import toast from 'react-hot-toast'
 import { CalendarDays, ChevronLeft, ChevronRight, Clock, PenSquare, RefreshCw, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -16,6 +17,7 @@ import { MODE_LABEL, epochToIstanbul, istanbulToEpoch, scheduleProblem, type Sch
 import { studioCall, useStudioData, useStudioQuery, type Platform } from '../data'
 import { BASE } from '../nav'
 import { AccountAvatar, Empty, ErrorBox, PLATFORM, PLATFORMS, PlatformBadge, Pill, Segmented, Skeleton, btnGhost, btnPrimary, btnSecondary, card, focus, muted } from '../ui'
+import { useAccountParam } from '../useAccountParam'
 
 type Item = { id: string; newsId: string; newsTitle: string; mode: ScheduledMode; platform: Platform; accountId: string; accountName: string; dueAt: number | null; status: string; error: string | null; externalPostId: string | null; updatedAt: number }
 type View = 'day' | 'week' | 'month' | 'list'
@@ -40,11 +42,32 @@ const WD = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz']
 export function CalendarView({ accountId }: { accountId?: string }) {
   const { byId, accounts } = useStudioData()
   const q = useStudioQuery<{ items: Item[] }>(`/api/admin/social/scheduled-shares${accountId ? `?accountId=${encodeURIComponent(accountId)}` : ''}`)
-  const [view, setView] = useState<View>('week')
-  const [anchor, setAnchor] = useState(() => startOfDay(Date.now()))
-  const [platform, setPlatform] = useState<'' | Platform>('')
-  const [acc, setAcc] = useState('')
-  const [status, setStatus] = useState<'' | 'queued' | 'done' | 'problem'>('')
+  // Görünüm, gün, platform ve durum ADRESTE durur: ekran değiştirip dönünce ya da yenileyince takvim aynı yerde açılır.
+  const router = useRouter()
+  const sp = useSearchParams()
+  const pick = <T extends string>(key: string, ids: readonly T[], fallback: T): T => {
+    const v = sp?.get(key) ?? ''
+    return (ids as readonly string[]).includes(v) ? (v as T) : fallback
+  }
+  const patch = (p: Record<string, string>) => {
+    const next = new URLSearchParams(sp?.toString() ?? '')
+    for (const [k, v] of Object.entries(p)) if (v) next.set(k, v)
+      else next.delete(k)
+    const str = next.toString()
+    router.replace(str ? `?${str}` : '?', { scroll: false })
+  }
+  const view = pick<View>('gorunum', ['day', 'week', 'month', 'list'], 'week')
+  const setView = (v: View) => patch({ gorunum: v === 'week' ? '' : v })
+  const dayParam = sp?.get('gun') ?? ''
+  const anchor = (/^\d{4}-\d{2}-\d{2}$/.test(dayParam) ? istanbulToEpoch(dayParam, '00:00') : null) ?? startOfDay(Date.now())
+  const gun = (ms: number) => (dk(ms) === dk(Date.now()) ? '' : dk(ms))
+  const setAnchor = (ms: number) => patch({ gun: gun(ms) })
+  const openDay = (ms: number) => patch({ gun: gun(ms), gorunum: 'day' })
+  const platform = pick<'' | Platform>('platform', PLATFORMS, '')
+  const setPlatform = (v: '' | Platform) => patch({ platform: v })
+  const [acc, setAcc] = useAccountParam()
+  const status = pick<'' | 'queued' | 'done' | 'problem'>('durum', ['queued', 'done', 'problem'], '')
+  const setStatus = (v: string) => patch({ durum: v })
   const [sel, setSel] = useState<Item | null>(null)
 
   const items = useMemo(
@@ -80,14 +103,17 @@ export function CalendarView({ accountId }: { accountId?: string }) {
     const from = first - weekday(first) * DAY
     return { from, days: 42, month: mo }
   }, [view, anchor])
-  const step = (dir: 1 | -1) =>
-    setAnchor((a) => {
+  const step = (dir: 1 | -1) => {
+    const a = anchor
+    const next = () => {
       if (view === 'day' || view === 'list') return a + dir * DAY * (view === 'list' ? 7 : 1)
       if (view === 'week') return a + dir * 7 * DAY
       const [y, mo] = dk(a).split('-').map(Number)
       const d = new Date(Date.UTC(y, mo - 1 + dir, 1))
       return istanbulToEpoch(`${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-01`, '00:00') ?? a
-    })
+    }
+    setAnchor(next())
+  }
   const title = view === 'day' ? fmt(anchor, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : view === 'week' ? `${fmt(range.from, { day: 'numeric', month: 'short' })} – ${fmt(range.from + 6 * DAY, { day: 'numeric', month: 'short', year: 'numeric' })}` : view === 'month' ? fmt(anchor, { month: 'long', year: 'numeric' }) : 'Bütün planlar'
   const today = dk(Date.now())
   const accountOptions = useMemo(() => accounts.filter((a) => (q.data?.items ?? []).some((i) => i.accountId === a.id)), [accounts, q.data])
@@ -142,7 +168,7 @@ export function CalendarView({ accountId }: { accountId?: string }) {
               ))}
             </select>
           ) : null}
-          <select aria-label="Durum" value={status} onChange={(e) => setStatus(e.target.value as typeof status)} className={cn('h-9 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 text-[13px]', focus)}>
+          <select aria-label="Durum" value={status} onChange={(e) => setStatus(e.target.value)} className={cn('h-9 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 text-[13px]', focus)}>
             <option value="">Tüm durumlar</option>
             <option value="queued">Bekleyen</option>
             <option value="done">Paylaşılan</option>
@@ -207,14 +233,14 @@ export function CalendarView({ accountId }: { accountId?: string }) {
                 return (
                   <div key={key} className={cn('min-w-0 border-b border-r border-[rgb(var(--color-border)/0.7)] p-1', out && 'bg-[rgb(var(--color-surface)/0.4)]', key === today && 'bg-[rgb(var(--color-brand)/0.05)]')}>
                     {view === 'month' ? (
-                      <button type="button" onClick={() => (setAnchor(startOfDay(ms)), setView('day'))} className={cn('mb-1 rounded px-1 text-[12px] font-semibold hover:underline', key === today && 'bg-[rgb(var(--color-brand))] text-white', out && muted)}>
+                      <button type="button" onClick={() => openDay(startOfDay(ms))} className={cn('mb-1 rounded px-1 text-[12px] font-semibold hover:underline', key === today && 'bg-[rgb(var(--color-brand))] text-white', out && muted)}>
                         {Number(key.slice(8))}
                       </button>
                     ) : null}
                     <div className="space-y-1">
                       {(view === 'month' ? list.slice(0, 3) : list).map((i) => chip(i, view === 'month'))}
                       {view === 'month' && list.length > 3 ? (
-                        <button type="button" onClick={() => (setAnchor(startOfDay(ms)), setView('day'))} className={cn('px-1 text-[11px] font-semibold hover:underline', muted)}>
+                        <button type="button" onClick={() => openDay(startOfDay(ms))} className={cn('px-1 text-[11px] font-semibold hover:underline', muted)}>
                           +{list.length - 3} daha
                         </button>
                       ) : null}
@@ -252,7 +278,10 @@ function PlanRow({ i, onOpen }: { i: Item; onOpen: () => void }) {
 
 function PlanDrawer({ item, onClose, onChanged }: { item: Item; onClose: () => void; onChanged: () => void }) {
   const editable = item.status === 'queued'
-  const init = item.dueAt ? epochToIstanbul(item.dueAt) : { date: '', time: '' }
+  // Eski «Planlı Paylaşımlar» ekranıyla aynı kural: başarısız / iptal edilmiş / atlanmış plan yeni bir saate
+  // yeniden kurulabilir (aynı PATCH). «Sonucu belirsiz» plan ASLA yeniden kurulmaz — platformda yayımlanmış olabilir.
+  const replannable = item.status === 'failed' || item.status === 'cancelled' || item.status === 'skipped'
+  const init = editable && item.dueAt ? epochToIstanbul(item.dueAt) : replannable ? epochToIstanbul(Date.now() + 3600_000) : { date: '', time: '' }
   const [date, setDate] = useState(init.date)
   const [time, setTime] = useState(init.time)
   const [busy, setBusy] = useState(false)
@@ -294,16 +323,17 @@ function PlanDrawer({ item, onClose, onChanged }: { item: Item; onClose: () => v
           </dl>
           {item.error ? <p className="rounded-lg bg-red-500/10 px-3 py-2 text-red-800 dark:text-red-200">{item.error}</p> : null}
           {item.status === 'uncertain' ? <p className="rounded-lg bg-amber-500/10 px-3 py-2 text-amber-900 dark:text-amber-200">Sonuç belirsiz: platformda kontrol edin. Sistem kendiliğinden yeniden göndermez.</p> : null}
-          {editable ? (
-            <div className="space-y-2 rounded-lg border border-[rgb(var(--color-border))] p-3">
-              <p className="flex items-center gap-1.5 font-semibold"><Clock className="h-4 w-4" aria-hidden /> Saati değiştir</p>
+          {editable || replannable ? (
+            <div className="space-y-2 rounded-lg border border-[rgb(var(--color-border))] p-3" data-plan-reschedule={editable ? 'edit' : 'replan'}>
+              <p className="flex items-center gap-1.5 font-semibold"><Clock className="h-4 w-4" aria-hidden /> {editable ? 'Saati değiştir' : 'Yeniden planla'}</p>
+              {replannable ? <p className={cn('text-[12px]', muted)}>Plan seçtiğiniz saatte yeniden sıraya alınır. Şimdi hiçbir şey gönderilmez.</p> : null}
               <div className="flex gap-2">
                 <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Tarih" className={cn('h-9 flex-1 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] px-2', focus)} />
                 <input type="time" value={time} onChange={(e) => setTime(e.target.value)} aria-label="Saat" className={cn('h-9 w-28 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] px-2', focus)} />
               </div>
               {problem ? <p className="text-[12px] text-amber-700 dark:text-amber-300">{problem}</p> : null}
-              <button type="button" disabled={busy || !!problem || at === item.dueAt} onClick={() => void save({ dueAt: at }, 'Saat değiştirildi.')} className={btnPrimary}>
-                Kaydet
+              <button type="button" disabled={busy || !!problem || (editable && at === item.dueAt)} onClick={() => void save({ dueAt: at }, editable ? 'Saat değiştirildi.' : 'Plan yeniden sıraya alındı.')} className={btnPrimary}>
+                {editable ? 'Kaydet' : 'Yeniden planla'}
               </button>
             </div>
           ) : null}

@@ -1,6 +1,8 @@
 'use client'
 
+import Link from 'next/link'
 import { bulkRemoveSummary } from '@/lib/cms/bulkRemoveSummary'
+import { askConfirm } from '@/components/admin/ui/confirm'
 import { TikTokPostDialog } from '@/components/admin/social/TikTokPostDialog'
 import { useCallback, useEffect, useMemo, useState, useRef, Suspense } from 'react'
 import { createPortal } from 'react-dom'
@@ -23,6 +25,7 @@ import { SearchMenu, type SearchOption } from '@/components/admin/ui/SearchMenu'
 import { publishedRowPatch } from '@/lib/news/publishedRowPatch'
 import { AdminNewsEditor } from '@/components/admin/AdminNewsEditor'
 import { MobileContent } from '@/components/admin/mobile/MobileContent'
+import { packListMemory, restoreListMemory, recallPage, type PageMemory } from '@/lib/admin/listMemory'
 import { adminNewsService, type AdminNewsFilter, type AdminNewsItem, type AdminNewsSort } from '@/services/adminNewsService'
 import { auth } from '@/lib/firebase/auth'
 import { shareLines, type ShareStatus } from '@/lib/social/shareStatus'
@@ -72,6 +75,7 @@ import { BulkAssign, DeskSettingsButton, DeskViewChips, SuggestionBox, lockSugge
 import { newsProblems } from '@/lib/news/newsProblems'
 import { recommendTemplate, reelTemplate } from '@/lib/reels/reelTemplates'
 import { jobAffectsNewsCounts, notifyNewsCountsChanged } from '@/lib/admin/newsCountsEvents'
+import { partialCountLabel, patchQuery, pickOption } from '@/lib/admin/urlFilters'
 
 // ── Types ──────────────────────────────────────────────────────────────────
 type AiMode = 'rewrite' | 'seo' | 'tags' | 'headline'
@@ -123,6 +127,19 @@ const SUB_LABEL: Partial<Record<AdminNewsFilter, string>> = {
   pending: 'Onay bekliyor',
   review: 'İnceleme',
   duplicate: 'Tekrar haber',
+}
+
+// Liste durumu URL'de tutulur: `q` (arama), `il` (Yerel il filtresi), `gorunum` (masa görünümü).
+// Varsayılan değerin karşılığı boştur → parametre yazılmaz. URL'den okunan değer bu listelerle doğrulanır.
+const DESK_VIEW_PARAM: Record<DeskView, string> = { all: '', fix: 'duzeltilecek', same: 'ayni' }
+const PROVINCE_SLUGS: readonly string[] = TURKISH_PROVINCES.map((p) => p.slug)
+const URL_STATUS_FILTERS: readonly string[] = ['published', 'pending', 'review', 'duplicate', 'draft', 'removed', 'featured', 'local-featured']
+const LIST_MEMORY_KEY = 'nahaber:admin-haber-listesi'
+/** Listeden ayrılıp dönünce kalınan sayfa (yalnız bu sekmenin belleğinde). */
+let lastNewsPage: PageMemory<QueryDocumentSnapshot | null> | null = null
+
+function deskViewFromParam(raw: string | null): DeskView {
+  return (Object.keys(DESK_VIEW_PARAM) as DeskView[]).find((k) => DESK_VIEW_PARAM[k] !== '' && DESK_VIEW_PARAM[k] === raw) ?? 'all'
 }
 
 const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
@@ -751,12 +768,12 @@ function ReelsPopoverBody({ newsId, newsTitle, categoryId, onClose }: { newsId: 
       <div className="flex items-center justify-between">
         <p className="text-[10px] font-bold uppercase tracking-wide text-[rgb(var(--color-muted))]">Haber videosu — biçim ve hesaplar</p>
         <span className="flex gap-2">
-          <a href={`/admin/media-studio/reels?newsId=${encodeURIComponent(newsId)}`} className="text-[11px] font-semibold text-blue-700 underline dark:text-blue-300">
+          <Link href={`/admin/media-studio/reels?newsId=${encodeURIComponent(newsId)}`} className="text-[11px] font-semibold text-blue-700 underline dark:text-blue-300">
             Stüdyoda önizle
-          </a>
-          <a href={`/admin/video?news=${encodeURIComponent(newsId)}`} className="text-[11px] font-semibold text-violet-700 underline dark:text-violet-300">
+          </Link>
+          <Link href={`/admin/video?news=${encodeURIComponent(newsId)}`} className="text-[11px] font-semibold text-violet-700 underline dark:text-violet-300">
             Metinden video
-          </a>
+          </Link>
         </span>
       </div>
       <p className="text-[10px] text-[rgb(var(--color-muted))]" title={autoTpl.description}>
@@ -989,9 +1006,18 @@ function NewsRow({
           className="h-12 w-[72px]"
         />
 
-        <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-start gap-1.5">
-            <p className="line-clamp-2 min-w-0 flex-1 text-[13.5px] font-semibold leading-snug text-[rgb(var(--color-text))]" title={post.title}>{post.title}</p>
+        {/* Geniş ekranda (2xl) kategori-konum ve zaman ayrı sütundur; dar ekranda başlığın altındaki satırda kalır */}
+        <div className="min-w-0 flex-1 2xl:grid 2xl:grid-cols-[minmax(0,1fr)_190px] 2xl:gap-x-4">
+          <div className="flex min-w-0 items-start gap-1.5 2xl:col-start-1">
+            <button
+              type="button"
+              onClick={() => setExpanded((v) => !v)}
+              aria-expanded={expanded}
+              title={expanded ? 'Ayrıntıyı kapat' : 'Ayrıntıyı aç'}
+              className="line-clamp-2 min-w-0 flex-1 text-left text-[13.5px] font-semibold leading-snug text-[rgb(var(--color-text))] hover:underline"
+            >
+              {post.title}
+            </button>
             {nationalFeaturedOn && (
               <span title="Genelde öne çıkan" className="flex shrink-0 items-center gap-0.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">
                 <Star className="h-2.5 w-2.5 fill-current" /><span className="max-xl:sr-only">Genelde öne çıkan</span>
@@ -1013,7 +1039,8 @@ function NewsRow({
               </span>
             )}
           </div>
-          <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-[rgb(var(--color-muted))]">
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-[rgb(var(--color-muted))] 2xl:contents">
+            <div className="contents 2xl:col-start-2 2xl:row-span-4 2xl:row-start-1 2xl:flex 2xl:min-w-0 2xl:flex-col 2xl:items-start 2xl:justify-center 2xl:gap-1">
             <InlineCategoryChanger
               postId={post.id}
               categoryId={post.categoryId ?? ''}
@@ -1029,7 +1056,9 @@ function NewsRow({
               onCityChange={onCityChange}
               disabled={busy}
             />
-            <span aria-hidden className="h-3 w-px bg-[rgb(var(--color-border))]" />
+            </div>
+            <div className="contents 2xl:col-start-1 2xl:mt-0.5 2xl:flex 2xl:flex-wrap 2xl:items-center 2xl:gap-x-1.5 2xl:gap-y-0.5">
+            <span aria-hidden className="h-3 w-px bg-[rgb(var(--color-border))] 2xl:hidden" />
             <InlineFlagToggle
               active={nationalFeaturedOn}
               label="Genelde"
@@ -1064,11 +1093,12 @@ function NewsRow({
               {formatCount(post.viewsCount ?? 0)}
               <span className="sr-only">görüntülenme</span>
             </span>
-            <span className="whitespace-nowrap">{publishedAt}</span>
+            <span className="whitespace-nowrap 2xl:hidden">{publishedAt}</span>
             {post.status === 'published' ? <ShareBadge share={share} fallbackShared={socialPublished || storyPublished} /> : null}
+            </div>
           </div>
           {same && (
-            <div className="mt-1 flex flex-wrap gap-1.5 text-[11px]">
+            <div className="2xl:col-start-1 mt-1 flex flex-wrap gap-1.5 text-[11px]">
               {same.sources.length > 1 && (
                 <span title={same.sources.join(', ')} className="rounded-full bg-sky-50 px-2 py-0.5 font-semibold text-sky-700 dark:bg-sky-500/15 dark:text-sky-300">
                   🔗 Aynı haber · {same.sources.length} kaynak
@@ -1088,14 +1118,16 @@ function NewsRow({
             </div>
           )}
           {post.isDuplicate && post.duplicateReason && (
-            <p className="mt-0.5 line-clamp-1 text-[11px] text-orange-600 dark:text-orange-400">
+            <p className="2xl:col-start-1 mt-0.5 line-clamp-1 text-[11px] text-orange-600 dark:text-orange-400">
               ⚠️ {post.duplicateReason}
             </p>
           )}
           {!post.isDuplicate && post.spot && (
-            <p className="news-row-spot mt-0.5 line-clamp-1 text-[11px] italic text-[rgb(var(--color-muted))]">{post.spot}</p>
+            <p className="2xl:col-start-1 news-row-spot mt-0.5 line-clamp-1 text-[11px] italic text-[rgb(var(--color-muted))]">{post.spot}</p>
           )}
         </div>
+
+        <span className="hidden w-[104px] shrink-0 text-right text-[11px] text-[rgb(var(--color-muted))] 2xl:block" title={publishedAtStr ? new Date(publishedAtStr).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul' }) : undefined}>{publishedAt}</span>
 
         {/* Durum rozeti — sabit sütun, satırlar hizalı kalır */}
         <div className="hidden w-[84px] shrink-0 justify-end xl:flex">
@@ -1158,6 +1190,29 @@ function NewsRow({
           </div>
         </div>
       </div>
+
+      {/* Satır içi ayrıntı — listede zaten okunmuş alanlar; açılması ek veri okumaz */}
+      {expanded ? (
+        <div data-news-detail className="grid gap-x-8 gap-y-2 px-4 pb-3 pl-[126px] text-[12px] max-md:pl-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+          <div className="min-w-0 space-y-1.5">
+            <p className="leading-relaxed text-[rgb(var(--color-text))]">{post.spot || post.summary || 'Bu haberin özeti yok.'}</p>
+            {post.tags?.length ? <p className="text-[rgb(var(--color-muted))]">Etiketler: {post.tags.slice(0, 12).join(', ')}</p> : null}
+          </div>
+          <dl className="grid grid-cols-[90px_minmax(0,1fr)] gap-x-3 gap-y-1 self-start">
+            {([
+              ['Kaynak', post.sourceLabel || post.source || 'Belirtilmemiş'],
+              ['Yayın', post.publishedAt ? new Date(post.publishedAt).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul' }) : 'Yayınlanmadı'],
+              ['Kayıt', post.createdAt ? new Date(post.createdAt).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul' }) : '—'],
+              ['Kimlik', post.id],
+            ] as const).map(([k, v]) => (
+              <div key={k} className="contents">
+                <dt className="text-[rgb(var(--color-muted))]">{k}</dt>
+                <dd className="min-w-0 break-words font-medium text-[rgb(var(--color-text))]">{v}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      ) : null}
 
       {/* ⋯ Paylaş ve araçlar — satırın altında açılan panel (popover'lar düğmelerine bağlı kalır) */}
       {showTools ? (
@@ -1310,10 +1365,12 @@ function NewsRow({
                       `/api/admin/crawler/articles/cluster?title=${encodeURIComponent(post.title ?? '')}`,
                       { headers: { Authorization: `Bearer ${token}` } }
                     )
+                    if (!res.ok) throw new Error('cluster')
                     const data = await res.json() as ClusterInfo
                     setClusterData(data)
                   } catch {
-                    setClusterData({ found: false, titleMatches: [], totalMatches: 0 })
+                    // Okunamadı ≠ «benzer haber yok»: silme kararı yanlış bilgiyle verilmesin.
+                    toast.error('Benzer haberler okunamadı, tekrar deneyin')
                   } finally {
                     setClusterLoading(false)
                   }
@@ -1571,7 +1628,7 @@ function AdminNewsDesktopPage() {
   const [subcategoryFilter, setSubcategoryFilter] = useState(
     hydrateAdminNewsCategory(categoryParam).sub,
   )
-  const [cityFilter, setCityFilter] = useState('')
+  const [cityFilter, setCityFilter] = useState(() => pickOption(searchParams.get('il'), PROVINCE_SLUGS, ''))
   const pendingCategoryRef = useRef<string | null>(null)
   const cachedCitiesRef = useRef<{ slug: string; name: string; count: number }[]>([])
   const cachedSubCountsRef = useRef<{ parent: string; counts: Map<string, number> } | null>(null)
@@ -1611,12 +1668,25 @@ function AdminNewsDesktopPage() {
     }
   }, [searchParams])
   const [search, setSearch] = useState(qParam)
+  // URL'ye yazılacak arama metni (yazarken gecikmeli güncellenir) ve en son yazdığımız değer:
+  // kendi yazdığımız `q` geri okunup o sırada yazılmakta olan metni ezmesin.
+  const [urlSearch, setUrlSearch] = useState(qParam.trim())
+  const writtenQRef = useRef(qParam.trim())
+  // Yazımımız URL'ye oturana dek eski `q`: bu arada eski URL'den kurulan bir yönlendirme onu geri getirirse yok sayılır.
+  const staleQRef = useRef<string | null>(null)
   const sortParam = searchParams.get('sort')
   const [sortBy, setSortBy] = useState<AdminNewsSort>(sortParam === 'views' ? 'views' : 'date')
 
   useEffect(() => {
     const q = searchParams.get('q') ?? ''
-    if (q && q !== search) setSearch(q)
+    if (q.trim() === writtenQRef.current) {
+      staleQRef.current = null
+    } else if (q && q.trim() !== staleQRef.current) {
+      // dışarıdan gelen arama (bağlantı, komut paleti): metin kutusu ve URL durumu ona uyar
+      writtenQRef.current = q.trim()
+      setUrlSearch(q.trim())
+      if (q !== search) setSearch(q)
+    }
     const s = searchParams.get('sort')
     if (s === 'views' || s === 'date') setSortBy(s)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- hydrate from URL only when params change
@@ -1632,12 +1702,35 @@ function AdminNewsDesktopPage() {
   const [confirmBulkRemove, setConfirmBulkRemove] = useState(false)
   const [editingPost, setEditingPost] = useState<AdminNewsItem | null>(null)
   // E1: görünüm (düzeltilecekler / aynı haber), öneriler, ayarlar, kısayol odağı
-  const [deskView, setDeskView] = useState<DeskView>('all')
+  const [deskView, setDeskView] = useState<DeskView>(() => deskViewFromParam(searchParams.get('gorunum')))
   const [deskSettings, setDeskSettings] = useDeskSettings()
   const [ignoredSug, ignoreSug] = useIgnoredSuggestions()
   const [suggestions, setSuggestions] = useState<Record<string, DeskSuggestion>>({})
   const [focusIdx, setFocusIdx] = useState(-1)
   const searchInputRef = useRef<HTMLInputElement>(null)
+
+  // Arama, il ve görünüm → URL (`q`, `il`, `gorunum`); yenilemede ve paylaşılan bağlantıda aynı liste açılır.
+  // Sekme / kategori / sıralama değişimi yoldayken (URL henüz durumu yansıtmıyorken) yazılmaz: araya giren
+  // yazım bekleyen yönlendirmeyi iptal ederdi. URL yerine oturunca bu etki yeniden çalışır.
+  useEffect(() => {
+    if (rawTab) return
+    const urlFilter = searchParams.get('filter') ?? ''
+    const settled =
+      pendingCategoryRef.current === null &&
+      (URL_STATUS_FILTERS.includes(urlFilter) ? urlFilter : 'all') === filter &&
+      (searchParams.get('sort') === 'views' ? 'views' : 'date') === sortBy
+    if (!settled) return
+    const current = searchParams.toString()
+    const next = patchQuery(current, { q: urlSearch, il: cityFilter, gorunum: DESK_VIEW_PARAM[deskView] })
+    if (next === current) return
+    staleQRef.current = (searchParams.get('q') ?? '').trim()
+    writtenQRef.current = urlSearch
+    try {
+      window.history.replaceState(null, '', next ? `${ROUTES.ADMIN.NEWS}?${next}` : ROUTES.ADMIN.NEWS)
+    } catch {
+      // adres çubuğu güncellenemedi; liste yine çalışır
+    }
+  }, [urlSearch, cityFilter, deskView, searchParams, filter, sortBy, rawTab])
 
   // Pagination — cursor per page stored in a ref (no re-render on update)
   const pageCursorsRef = useRef<(QueryDocumentSnapshot | null)[]>([null])
@@ -1657,6 +1750,10 @@ function AdminNewsDesktopPage() {
 
   const sortByRef = useRef(sortBy)
   sortByRef.current = sortBy
+
+  const pageKeyRef = useRef('')
+  pageKeyRef.current = [filter, categoryFilter, cityFilter, subcategoryFilter, sortBy].join('|')
+  const firstPageRef = useRef(true)
 
   // Generation counter — discard stale in-flight loads when category/filter changes mid-fetch
   const loadGenRef = useRef(0)
@@ -1828,6 +1925,7 @@ function AdminNewsDesktopPage() {
         setKnownPages(page + 1)
       }
       setSelected(new Set())
+      lastNewsPage = searchTerm.trim() ? null : { key: pageKeyRef.current, page, cursors: pageCursorsRef.current, at: Date.now() }
     } catch (err) {
       if (myGen !== loadGenRef.current) return
       console.error('[admin/news] load error:', err)
@@ -1840,12 +1938,16 @@ function AdminNewsDesktopPage() {
 
   useEffect(() => {
     if (authLoading) return
-    // Reset pagination on filter, category, city, or sort change.
-    pageCursorsRef.current = [null]
-    setCurrentPage(0)
-    setKnownPages(1)
+    // Reset pagination on filter, category, city, or sort change. Listeye geri dönüldüyse kalınan sayfa açılır.
+    const back = firstPageRef.current && !search.trim() ? recallPage(lastNewsPage, pageKeyRef.current, Date.now()) : null
+    pageCursorsRef.current = back ? [...back.cursors] : [null]
+    setCurrentPage(back?.page ?? 0)
+    setKnownPages(back?.cursors.length ?? 1)
     setHasNext(false)
-    const tid = setTimeout(() => { void load(0) }, 0)
+    const tid = setTimeout(() => {
+      firstPageRef.current = false
+      void load(back?.page ?? 0)
+    }, 0)
     return () => clearTimeout(tid)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filter, categoryFilter, cityFilter, subcategoryFilter, sortBy, authLoading])
@@ -2009,7 +2111,7 @@ function AdminNewsDesktopPage() {
   const [requeueLoading, setRequeueLoading] = useState(false)
 
   const handleRunEditorialReview = async () => {
-    if (!confirm('AI Genel Yayın Editörü tüm pending haberleri inceleyecek. Benzersiz olanlar otomatik yayınlanacak. Devam edilsin mi?')) return
+    if (!(await askConfirm('AI Genel Yayın Editörü tüm pending haberleri inceleyecek. Benzersiz olanlar otomatik yayınlanacak. Devam edilsin mi?', { ok: 'Başlat', danger: true }))) return
     setEditorialLoading(true)
     try {
       const token = await auth.currentUser?.getIdToken()
@@ -2030,7 +2132,7 @@ function AdminNewsDesktopPage() {
   }
 
   const handlePurgeQueue = async () => {
-    if (!confirm('Kuyruktaki 24 saatten eski bekleyen haberleri silmek istediğinize emin misiniz? (Bugünkü haberler korunur)')) return
+    if (!(await askConfirm('Kuyruktaki 24 saatten eski bekleyen haberleri silmek istediğinize emin misiniz? (Bugünkü haberler korunur)', { ok: 'Sil', danger: true }))) return
     setPurgeLoading(true)
     try {
       const token = await auth.currentUser?.getIdToken()
@@ -2050,7 +2152,7 @@ function AdminNewsDesktopPage() {
   }
 
   const handleRequeueSkipped = async () => {
-    if (!confirm('Atlanan (skipped) kuyruk öğelerini yeniden kuyruğa almak istiyor musunuz? Cron bir sonraki çalışmada bunları işleyecek.')) return
+    if (!(await askConfirm('Atlanan (skipped) kuyruk öğelerini yeniden kuyruğa almak istiyor musunuz? Cron bir sonraki çalışmada bunları işleyecek.', { ok: 'Kuyruğa al' }))) return
     setRequeueLoading(true)
     try {
       const token = await auth.currentUser?.getIdToken()
@@ -2365,10 +2467,57 @@ function AdminNewsDesktopPage() {
     else setSelected(new Set(posts.map(p => p.id)))
   }
 
+  // Geri dönüş: listeden ayrılıp (haber düzenleme, başka ekran) dönünce aynı süzgeçte kaydırma ve seçim geri gelir.
+  const memoryRef = useRef({ scroll: 0, selected, query: '', ready: false })
+  memoryRef.current.selected = selected
+  if (memoryRef.current.ready) memoryRef.current.query = searchParams.toString()
+  useEffect(() => {
+    const m = memoryRef.current
+    if (m.ready || loading || rawTab || !posts.length) return
+    m.ready = true
+    m.query = searchParams.toString()
+    const main = document.querySelector<HTMLElement>('main.st-scroll')
+    let back: ReturnType<typeof restoreListMemory> = null
+    try {
+      back = restoreListMemory(window.sessionStorage.getItem(LIST_MEMORY_KEY), m.query, posts.map((p) => p.id), Date.now())
+    } catch {
+      // depolama kapalı
+    }
+    if (!back) return
+    if (back.selected.length) setSelected(new Set(back.selected))
+    const top = back.scroll
+    if (top && main) requestAnimationFrame(() => requestAnimationFrame(() => main.scrollTo({ top })))
+  }, [loading, posts, rawTab, searchParams])
+  useEffect(() => {
+    const m = memoryRef.current
+    const main = document.querySelector<HTMLElement>('main.st-scroll')
+    const onScroll = () => { m.scroll = main?.scrollTop ?? 0 }
+    main?.addEventListener('scroll', onScroll, { passive: true })
+    const save = () => {
+      if (!m.ready) return
+      try {
+        window.sessionStorage.setItem(LIST_MEMORY_KEY, packListMemory(m.query, m.scroll, m.selected, Date.now()))
+      } catch {
+        // depolama kapalı
+      }
+    }
+    window.addEventListener('pagehide', save)
+    return () => {
+      main?.removeEventListener('scroll', onScroll)
+      window.removeEventListener('pagehide', save)
+      save()
+    }
+  }, [])
+
   // Yerel listesindeki iller — il filtresi yokken mevcut sayfadaki haberlerden hesaplanır.
   // Bir il seçildiğinde sunucu yalnızca o ilin haberlerini döner, bu yüzden listeyi cache'leriz.
   const availableCities = useMemo(() => {
-    if (cityFilter) return cachedCitiesRef.current
+    if (cityFilter) {
+      if (cachedCitiesRef.current.some((c) => c.slug === cityFilter)) return cachedCitiesRef.current
+      // İl URL'den geldiyse il listesi henüz hesaplanmamıştır: seçili il yine de görünür (sayı = yüklenen haberler)
+      const count = posts.filter((p) => postProvinceSlug(p) === cityFilter).length
+      return [...cachedCitiesRef.current, { slug: cityFilter, name: getCityCategoryName(cityFilter), count }]
+    }
     const counts = new Map<string, number>()
     for (const p of posts) {
       const slug = postProvinceSlug(p)
@@ -2589,6 +2738,13 @@ function AdminNewsDesktopPage() {
   const pendingCount = posts.filter(
     (p) => p.status === 'pending' && !p.isDuplicate && p.categoryId !== 'tekrarlayan'
   ).length
+  // Sayı yalnız yüklenen sayfadan gelir (ek sorgu yok). Başka sayfa varken toplam değildir → «N+».
+  // Sekme bileşeninin rozeti yalnız sayı aldığı için kısmi sayı etikete yazılır.
+  const pendingPartial = pendingCount > 0 && (hasNext || currentPage > 0)
+  const pendingTab = (label: string, title?: string) =>
+    pendingPartial
+      ? { label: `${label} · ${partialCountLabel(pendingCount, true)}`, count: null, title: 'Yalnız yüklenen sayfadaki onay bekleyenler sayıldı; başka sayfalarda daha fazlası olabilir' }
+      : { label, count: pendingCount, title }
   const isYerel = categoryFilter === YEREL_CATEGORY_ID
   const isSpor = categoryFilter === SPOR_CATEGORY_ID
   const sporSubcategoryChips = useMemo(() => getSporSubcategories(), [])
@@ -2684,7 +2840,7 @@ function AdminNewsDesktopPage() {
     const params = new URLSearchParams(rawTab ? '' : searchParams.toString())
     if (id === 'all') params.delete('filter')
     else params.set('filter', id)
-    params.delete('category')
+    // kategori / alt kategori sekme değişince korunur (ham haber sekmesinden dönüş hariç: orada URL sıfırdan kurulur)
     const qs = params.toString()
     router.replace(qs ? `${ROUTES.ADMIN.NEWS}?${qs}` : ROUTES.ADMIN.NEWS, { scroll: false })
   }
@@ -2722,7 +2878,7 @@ function AdminNewsDesktopPage() {
         <div ref={newsTabsRef} className="sticky top-[var(--cms-header-h,0px)] z-20 -mx-6 -mt-6 bg-[rgb(var(--color-bg))]/95 px-6 pt-4 backdrop-blur-md">
         {/* YÖNETİM SEKMELERİ (Aralık 2026): ana sekme → varsa alt sekmeleri açılır; kategori araç çubuğunda seçilir */}
         <AdminTabs
-          items={NEWS_TAB_GROUPS.map((g) => ({ id: g.id, label: g.label, count: g.id === 'onay' ? pendingCount : null, attention: g.id === 'onay', title: g.title }))}
+          items={NEWS_TAB_GROUPS.map((g) => (g.id === 'onay' ? { id: g.id, attention: true, ...pendingTab(g.label, g.title) } : { id: g.id, label: g.label, count: null, title: g.title }))}
           value={activeGroup}
           onChange={(id) => {
             if (id === 'raw') return router.replace(`${ROUTES.ADMIN.NEWS}?filter=raw`, { scroll: false })
@@ -2736,7 +2892,7 @@ function AdminNewsDesktopPage() {
         <div className="sticky top-[calc(var(--cms-header-h,0px)+var(--news-tabs-h,0px))] z-[19] -mx-6 flex flex-wrap items-center gap-2 border-b border-[rgb(var(--color-border))]/60 bg-[rgb(var(--color-bg))]/95 px-6 py-2 backdrop-blur-md">
           {activeSubs.length > 1 ? (
             <AdminSubTabs
-              items={activeSubs.map((id) => ({ id, label: SUB_LABEL[id] ?? id, count: id === 'pending' ? pendingCount : null, attention: id === 'pending' }))}
+              items={activeSubs.map((id) => (id === 'pending' ? { id, attention: true, ...pendingTab(SUB_LABEL[id] ?? id) } : { id, label: SUB_LABEL[id] ?? id, count: null }))}
               value={filter}
               onChange={(id) => goFilter(id)}
             />
@@ -2794,9 +2950,11 @@ function AdminNewsDesktopPage() {
                   setCurrentPage(0)
                   setKnownPages(1)
                   setHasNext(false)
+                  setUrlSearch(val.trim())
                   void load(0, val)
                 }, 350)
               }}
+                onBlur={() => setUrlSearch(search.trim())}
                 placeholder="Başlıkta ara..."
                 className={cn(ADMIN_FIELD, 'w-full pl-8')} />
             </div>
@@ -2951,13 +3109,13 @@ function AdminNewsDesktopPage() {
             )}
             {selected.size > 0 && !confirmBulkRemove && <BulkAssign count={selected.size} commonCitySlug={commonCitySlug} onAssign={bulkAssign} />}
             {selected.size >= 2 && !confirmBulkRemove && (
-              <a
+              <Link
                 href={`/admin/media-studio/reels?mode=digest&newsIds=${encodeURIComponent(Array.from(selected).slice(0, 7).join(','))}`}
                 title="Seçilen haberleri tek videoda göster (Günün Öne Çıkanları · en fazla 7)"
                 className="flex items-center gap-1 rounded-lg bg-violet-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-violet-700"
               >
                 <Clapperboard className="h-3 w-3" />Tek videoda{selected.size > 7 ? ' (ilk 7)' : ''}
-              </a>
+              </Link>
             )}
             {selected.size > 0 && !confirmBulkRemove && (
               <button onClick={handleBulkRemove} disabled={bulkLoading}
@@ -3023,11 +3181,17 @@ function AdminNewsDesktopPage() {
           {/* Header */}
           <div className="flex items-center gap-3 border-b border-[rgb(var(--color-border))] px-4 py-2.5">
             <input type="checkbox" checked={selected.size === posts.length && posts.length > 0}
-              onChange={toggleAll} className="h-3.5 w-3.5 accent-blue-600" />
+              onChange={toggleAll} aria-label="Sayfadaki bütün haberleri seç" className="h-3.5 w-3.5 accent-blue-600" />
             <span className="text-xs font-bold text-[rgb(var(--color-muted))]">
               {loading ? 'Yükleniyor…' : `${filtered.length} haber · Sayfa ${currentPage + 1}`}
             </span>
-            <Newspaper className="ml-auto h-4 w-4 text-[rgb(var(--color-muted))]" />
+            <Newspaper className="ml-auto h-4 w-4 text-[rgb(var(--color-muted))] 2xl:hidden" />
+            <div aria-hidden className="ml-auto hidden items-center gap-3 text-[11px] font-semibold text-[rgb(var(--color-muted))] 2xl:flex">
+              <span className="w-[190px]">Kategori ve konum</span>
+              <span className="w-[104px] text-right">Zaman</span>
+              <span className="w-[84px] text-right">Durum</span>
+              <span className="w-[248px] text-right">İşlem</span>
+            </div>
           </div>
 
           {loading ? (

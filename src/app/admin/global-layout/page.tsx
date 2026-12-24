@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import {
+  AdminOsErrorState,
   AdminOsMetricGrid,
   AdminOsPageShell,
 } from '@/components/admin/os/AdminOsPageShell'
@@ -17,19 +18,22 @@ async function authHeaders(): Promise<Record<string, string>> {
 
 export default function GlobalLayoutPage() {
   const [layouts, setLayouts] = useState<PageLayout[]>([])
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     ;(async () => {
       try {
         const res = await fetch('/api/admin/page-layouts', { headers: await authHeaders() })
-        if (!res.ok) return
+        if (!res.ok) throw new Error('page-layouts')
         const body = (await res.json()) as { layouts: PageLayout[] }
         setLayouts(body.layouts)
+        setFailed(false)
       } catch {
-        /* ignore */
+        setFailed(true)
       }
     })()
-  }, [])
+  }, [attempt])
 
   return (
     <AdminOsPageShell
@@ -39,11 +43,12 @@ export default function GlobalLayoutPage() {
       <AdminOsMetricGrid
         items={[
           { label: 'Sayfa layout', value: String(layouts.length || '—') },
-          { label: 'Yayında', value: String(layouts.filter((l) => l.status === 'published').length) },
-          { label: 'Taslak', value: String(layouts.filter((l) => l.status === 'draft' || l.status === 'preview').length) },
+          { label: 'Yayında', value: failed ? '—' : String(layouts.filter((l) => l.status === 'published').length) },
+          { label: 'Taslak', value: failed ? '—' : String(layouts.filter((l) => l.status === 'draft' || l.status === 'preview').length) },
           { label: 'Rollback', value: 'Sürümler API' },
         ]}
       />
+      {failed ? <AdminOsErrorState title="Sayfa dizilimleri okunamadı" description="Kayıtlar silinmedi; bağlantı ya da yetki sorunu olabilir." onRetry={() => setAttempt((n) => n + 1)} /> : null}
       <div className="overflow-hidden rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]">
         <table className="w-full text-left text-sm">
           <thead>

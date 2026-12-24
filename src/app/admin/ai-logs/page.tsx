@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { format } from 'date-fns'
 import {
   AdminOsEmptyState,
+  AdminOsErrorState,
   AdminOsMetricGrid,
   AdminOsPageShell,
 } from '@/components/admin/os/AdminOsPageShell'
@@ -19,9 +20,11 @@ async function authHeaders(): Promise<Record<string, string>> {
 export default function AiLogsPage() {
   const [logs, setLogs] = useState<AuditLogEntry[]>([])
   const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
+    setFailed(false)
     try {
       const res = await fetch('/api/admin/os-ops?resource=audit', { headers: await authHeaders() })
       const body = (await res.json()) as { logs?: AuditLogEntry[] }
@@ -29,6 +32,7 @@ export default function AiLogsPage() {
       setLogs((body.logs ?? []).filter((l) => l.actorType === 'AI' || l.action.startsWith('agent_')))
     } catch {
       setLogs([])
+      setFailed(true)
     } finally {
       setLoading(false)
     }
@@ -42,13 +46,15 @@ export default function AiLogsPage() {
     <AdminOsPageShell title="AI Logları" subtitle="Agent execution / task audit (secrets hariç)">
       <AdminOsMetricGrid
         items={[
-          { label: 'AI kayıt', value: loading ? '…' : String(logs.length), tone: 'ai' },
-          { label: 'Task create', value: String(logs.filter((l) => l.action.includes('create')).length) },
-          { label: 'Status', value: String(logs.filter((l) => l.action.includes('status')).length) },
-          { label: 'Kaynak', value: 'cmsAuditLogs' },
+          { label: 'AI kayıt', value: loading ? '…' : failed ? '—' : String(logs.length), tone: 'ai' },
+          { label: 'Görev açma', value: loading ? '…' : failed ? '—' : String(logs.filter((l) => l.action.includes('create')).length) },
+          { label: 'Durum değişimi', value: loading ? '…' : failed ? '—' : String(logs.filter((l) => l.action.includes('status')).length) },
+          { label: 'Kaynak', value: 'CMS kaydı' },
         ]}
       />
-      {logs.length === 0 && !loading ? (
+      {failed ? (
+        <AdminOsErrorState title="AI kayıtları okunamadı" description="Kayıtlar silinmedi; bağlantı ya da yetki sorunu olabilir." onRetry={() => void load()} />
+      ) : logs.length === 0 && !loading ? (
         <AdminOsEmptyState
           title="AI log yok"
           description="Pipeline veya AI Görevler task ürettiğinde agent_task.* audit satırları burada listelenir."

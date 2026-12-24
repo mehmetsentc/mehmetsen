@@ -449,7 +449,14 @@ function tiktokStatusOf(v: unknown): { event: string; reason: string | null; at:
   return { event: o.event.slice(0, 80), reason: typeof o.reason === 'string' ? o.reason.slice(0, 80) : null, at: typeof o.at === 'number' ? o.at : 0 }
 }
 
-export async function historyForActor(actor: SocialActor, accountId: string | null) {
+/** Otomasyon işi kaydı haber başlığını zaten taşır: aynı yanıttan, ek okuma yapmadan alınır. */
+export function historyTitlesFromJobs(jobs: ReadonlyArray<{ newsId: string; newsTitle?: string | null }>): Map<string, string> {
+  const out = new Map<string, string>()
+  for (const j of jobs) if (j.newsId && typeof j.newsTitle === 'string' && j.newsTitle.trim() && !out.has(j.newsId)) out.set(j.newsId, j.newsTitle.trim().slice(0, 300))
+  return out
+}
+
+export async function historyForActor(actor: SocialActor, accountId: string | null, opts: { titles?: boolean } = {}) {
   const accounts = (await listAccountsForActor(actor)).filter((a) => canPublishToAccount(actor, a.ownership))
   const ids = accountId ? accounts.filter((a) => a.id === accountId).map((a) => a.id) : accounts.map((a) => a.id)
   if (ids.length === 0) return { records: [], jobs: [] }
@@ -473,5 +480,14 @@ export async function historyForActor(actor: SocialActor, accountId: string | nu
     .sort((x, y) => y.updatedAt - x.updatedAt)
     .slice(0, 100)
   const jobs = await listRecentJobs({ since: Date.now() - 7 * 86_400_000, limit: 200, accountIds: new Set(ids) })
-  return { records, jobs }
+  // Başlık yalnız isteyen ekrana (`titles`) eklenir; başlık göstermeyen çağıranlar ek okuma ödemez.
+  // Sıra: (1) aynı yanıttaki otomasyon işlerinin başlığı — 0 okuma, (2) süreç belleği — 0 okuma,
+  // (3) kalanlar için yalnız `title` alanıyla tek toplu okuma. Okunamazsa null; kimlik başlık sayılmaz.
+  if (!opts.titles) return { records, jobs }
+  const known = historyTitlesFromJobs(jobs)
+  const rest = records.map((r) => r.newsId).filter((id) => id && !known.has(id))
+  const read = rest.length
+    ? await import('./studio/library').then((m) => m.newsTitles(rest)).then((r) => r.titles).catch(() => new Map<string, string | null>())
+    : new Map<string, string | null>()
+  return { records: records.map((r) => ({ ...r, newsTitle: known.get(r.newsId) ?? read.get(r.newsId) ?? null })), jobs }
 }

@@ -15,6 +15,7 @@ import { DM_MAX } from '@/lib/social/inbox/model'
 import { capOf, handle, studioCall, useStudioData, useStudioQuery, type Platform } from '../data'
 import { AccountAvatar, Empty, ErrorBox, NoAccess, PLATFORM, PlatformBadge, Pill, SearchBox, Segmented, Skeleton, btnGhost, btnSecondary, focus, fmtAgo, fmtDateTime, muted } from '../ui'
 import { ReplyBox, ReplyState, type ReplySummaryView } from '../ReplyBox'
+import { useAccountParam } from '../useAccountParam'
 
 type Win = 'open' | 'human_agent' | 'closed'
 type Conv = {
@@ -60,7 +61,7 @@ const who = (c: Conv) => c.participantName ?? (c.participantUsername ? `@${c.par
 
 export function InboxView({ accountId: fixedAccount }: { accountId?: string }) {
   const { accounts, byId, central, reload: reloadAccounts, loading: accountsLoading, error: accountsError } = useStudioData()
-  const [pickAccount, setPickAccount] = useState<string>('')
+  const [pickAccount, setPickAccount] = useAccountParam()
   const accountId = fixedAccount ?? (pickAccount || null)
   const [filter, setFilter] = useState<Filter>('awaiting')
   const [q, setQ] = useState('')

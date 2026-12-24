@@ -2,11 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import {
-  Search, Newspaper, Plus, Clock, Bot, BarChart3, Settings,
-  Users, Share2, Inbox, Zap, FileText, Archive, Video, Megaphone,
-  BrainCircuit, LayoutDashboard, Mail, Flame, Briefcase, Coins, Radar,
-} from 'lucide-react'
+import { Search, Plus, Inbox, Zap } from 'lucide-react'
+import { WORKSPACE_SHORT, adminNavTree } from '@/lib/admin/adminNav'
+import { adminNavFlags } from '@/components/admin/shell/navFlags'
+import { WORKSPACE_ICONS } from '@/components/admin/shell/workspaceIcons'
 import { useCmsAuth } from '@/hooks/useCmsAuth'
 import { ROUTES } from '@/constants/routes'
 import { cn } from '@/lib/utils'
@@ -23,255 +22,11 @@ interface CommandItem {
   group: string
 }
 
-const COMMANDS: CommandItem[] = [
-  {
-    id: 'dash',
-    label: 'Dashboard',
-    href: ROUTES.ADMIN.DASHBOARD,
-    icon: LayoutDashboard,
-    group: 'Genel',
-    keywords: 'panel ana',
-  },
-  {
-    id: 'new',
-    label: 'Yeni haber oluştur',
-    href: ROUTES.ADMIN.NEWS_CREATE,
-    icon: Plus,
-    group: 'Haber',
-    keywords: 'yaz create',
-    requiredPermissions: ['news:create'],
-  },
-  {
-    id: 'pending',
-    label: 'Onay kuyruğunu aç',
-    href: `${ROUTES.ADMIN.NEWS}?filter=pending`,
-    icon: Clock,
-    group: 'Haber',
-    keywords: 'onay pending moderasyon',
-    requiredPermissions: ['news:read'],
-  },
-  {
-    id: 'news',
-    label: 'Tüm haberler',
-    href: ROUTES.ADMIN.NEWS,
-    icon: Newspaper,
-    group: 'Haber',
-    keywords: 'liste içerik',
-    requiredPermissions: ['news:read'],
-  },
-  {
-    id: 'breaking',
-    label: 'Son dakika haberleri',
-    href: `${ROUTES.ADMIN.NEWS}?category=son-dakika`,
-    icon: Zap,
-    group: 'Haber',
-    keywords: 'breaking acil',
-    requiredPermissions: ['news:read'],
-  },
-  {
-    id: 'drafts',
-    label: 'Taslaklar',
-    href: `${ROUTES.ADMIN.NEWS}?filter=draft`,
-    icon: FileText,
-    group: 'Haber',
-    keywords: 'draft',
-    requiredPermissions: ['news:read'],
-  },
-  {
-    id: 'archive',
-    label: 'Arşiv',
-    href: ROUTES.ADMIN.ARCHIVE,
-    icon: Archive,
-    group: 'Haber',
-    keywords: 'eski',
-    requiredPermissions: ['news:read'],
-  },
-  {
-    id: 'videos',
-    label: 'Videolar',
-    href: ROUTES.ADMIN.VIDEOS,
-    icon: Video,
-    group: 'Haber',
-    requiredPermissions: ['video:read'],
-  },
-  {
-    id: 'inbox',
-    label: 'Mail kutusu',
-    href: ROUTES.ADMIN.INBOX,
-    icon: Mail,
-    group: 'Haber Merkezi',
-    keywords: 'gmail email info@',
-    requiredPermissions: ['news:read'],
-  },
-  {
-    id: 'submissions',
-    label: 'Kullanıcı gönderileri',
-    href: ROUTES.ADMIN.SUBMISSIONS,
-    icon: Inbox,
-    group: 'Haber Merkezi',
-    requiredPermissions: ['news:read'],
-  },
-  {
-    id: 'job-classifieds',
-    label: 'İş kariyer yönetimi',
-    href: ROUTES.ADMIN.JOB_CLASSIFIEDS,
-    icon: Briefcase,
-    group: 'Haber Merkezi',
-    keywords: 'eleman iş arayan classified kariyer',
-    requiredPermissions: ['news:publish'],
-  },
-  {
-    id: 'newsroom',
-    label: 'AI Newsroom',
-    href: ROUTES.ADMIN.NEWSROOM,
-    icon: BrainCircuit,
-    group: 'Yapay Zeka',
-    requiredPermissions: ['ai:use'],
-  },
-  {
-    id: 'ai-news',
-    label: 'AI Haber Asistanı',
-    href: ROUTES.ADMIN.AI_NEWS,
-    icon: Bot,
-    group: 'Yapay Zeka',
-    requiredPermissions: ['ai:use'],
-  },
-  {
-    id: 'ai-editors',
-    label: 'AI Editörler',
-    href: ROUTES.ADMIN.AI_EDITORS,
-    icon: Bot,
-    group: 'Yapay Zeka',
-    requiredPermissions: ['ai:use'],
-  },
-  {
-    id: 'ai-usage',
-    label: 'AI Maliyet',
-    href: ROUTES.ADMIN.AI_USAGE,
-    icon: Coins,
-    group: 'Yapay Zeka',
-    keywords: 'maliyet token usage deepseek',
-    requiredPermissions: ['ai:use'],
-  },
-  {
-    id: 'crawler',
-    label: 'Crawler',
-    href: ROUTES.ADMIN.CRAWLER,
-    icon: Radar,
-    group: 'Haber',
-    keywords: 'crawler rss kaynak discovery',
-    requiredPermissions: ['news:read'],
-  },
-  {
-    id: 'seo',
-    label: 'SEO yönetimi',
-    href: ROUTES.ADMIN.SEO,
-    icon: Search,
-    group: 'Dağıtım',
-    requiredPermissions: ['seo:read'],
-  },
-  {
-    id: 'social',
-    label: 'Sosyal medya paylaşım durumu',
-    href: ROUTES.ADMIN.SOCIAL,
-    icon: Share2,
-    group: 'Dağıtım',
-    requiredPermissions: ['news:read'],
-  },
-  {
-    id: 'ads',
-    label: 'Reklam yönetimi',
-    href: ROUTES.ADMIN.ADS,
-    icon: Megaphone,
-    group: 'Dağıtım',
-    requiredPermissions: ['seo:edit'],
-  },
-  {
-    id: 'analytics',
-    label: 'Analitik',
-    href: ROUTES.ADMIN.ANALYTICS,
-    icon: BarChart3,
-    group: 'Genel',
-    requiredPermissions: ['analytics:read'],
-  },
-  {
-    id: 'most-read',
-    label: 'En Çok Okunanlar',
-    href: ROUTES.ADMIN.MOST_READ,
-    icon: Flame,
-    group: 'Genel',
-    requiredPermissions: ['analytics:read'],
-  },
-  {
-    id: 'newsletter',
-    label: 'E-posta Bülteni',
-    href: ROUTES.ADMIN.NEWSLETTER,
-    icon: Mail,
-    group: 'Dağıtım',
-    requiredPermissions: ['users:read'],
-  },
-  {
-    id: 'users',
-    label: 'Kullanıcılar',
-    href: ROUTES.ADMIN.USERS,
-    icon: Users,
-    group: 'Yönetim',
-    requiredPermissions: ['users:read'],
-  },
-  {
-    id: 'settings',
-    label: 'Global Ayarlar',
-    href: ROUTES.ADMIN.SETTINGS,
-    icon: Settings,
-    group: 'Yönetim',
-    requiredPermissions: ['system:settings'],
-  },
-  {
-    id: 'live-center',
-    label: 'Canlı Haber Merkezi',
-    href: '/admin/live-center',
-    icon: Zap,
-    group: 'Genel',
-    keywords: 'canlı live operasyon',
-    requiredPermissions: ['news:read'],
-  },
-  {
-    id: 'ai-org',
-    label: 'AI Organizasyonu',
-    href: '/admin/ai-org',
-    icon: BrainCircuit,
-    group: 'AI',
-    keywords: 'org hiyerarşi ajan',
-    requiredPermissions: ['agents:manage'],
-  },
-  {
-    id: 'smm',
-    label: '81 İl SMM Ağı',
-    href: '/admin/smm',
-    icon: Share2,
-    group: 'Sosyal',
-    keywords: 'smm şehir sosyal',
-    requiredPermissions: ['social:view'],
-  },
-  {
-    id: 'locations',
-    label: '81 İl Lokasyon',
-    href: '/admin/locations',
-    icon: Newspaper,
-    group: 'İçerik',
-    keywords: 'il şehir location',
-    requiredPermissions: ['locations:manage'],
-  },
-  {
-    id: 'feed-algo',
-    label: 'Algoritma Yönetimi',
-    href: '/admin/feed-algorithm',
-    icon: BarChart3,
-    group: 'Uygulama',
-    keywords: 'algoritma feed nfrank konu talimat',
-    requiredPermissions: ['algorithm:view'],
-  },
-
+/** Menüde sekmesi olmayan, doğrudan işlem başlatan komutlar. Sayfalar menü tanımından gelir (aşağıda). */
+const ACTIONS: CommandItem[] = [
+  { id: 'new', label: 'Yeni haber oluştur', href: ROUTES.ADMIN.NEWS_CREATE, icon: Plus, group: 'İşlem', keywords: 'yaz create ekle', requiredPermissions: ['news:create'] },
+  { id: 'quick', label: 'Hızlı haber', href: '/admin/quick', icon: Zap, group: 'İşlem', keywords: 'son dakika hizli', requiredPermissions: ['news:create'] },
+  { id: 'raw', label: 'Ham haberler', href: '/admin/crawler/raw-articles', icon: Inbox, group: 'İşlem', keywords: 'crawler kaynak toplama ham', requiredPermissions: ['news:read'] },
 ]
 
 interface AdminCommandPaletteProps {
@@ -281,22 +36,24 @@ interface AdminCommandPaletteProps {
 
 export function AdminCommandPalette({ open, onOpenChange }: AdminCommandPaletteProps) {
   const router = useRouter()
-  const { can } = useCmsAuth()
+  const { can, isSuperAdmin } = useCmsAuth()
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
 
+  // ADMIN-SHELL: sayfa listesi menünün TEK tanımından (lib/admin/adminNav.ts) üretilir; ayrı bir liste tutulmaz.
   const items = useMemo(() => {
-    const allowed = COMMANDS.filter(
-      (c) => !c.requiredPermissions || c.requiredPermissions.some((p) => can(p))
+    const pages: CommandItem[] = adminNavTree(adminNavFlags(), { can, isSuperAdmin }).flatMap((e) =>
+      e.tabs.map((t) => ({ id: `${e.workspace.id}:${t.id}`, label: t.label, href: t.href, icon: WORKSPACE_ICONS[e.workspace.id], group: WORKSPACE_SHORT[e.workspace.id], keywords: e.workspace.label })),
     )
-    const q = query.trim().toLowerCase()
+    const allowed = [...ACTIONS.filter((c) => !c.requiredPermissions || c.requiredPermissions.some((p) => can(p))), ...pages]
+    // Türkçe harf katlama: «gorev» → «Görev», «api» → «API» (tr-TR küçültme I'yı ı yapar; ikisi de i'ye iner).
+    const fold = (v: string) =>
+      v.toLocaleLowerCase('tr-TR').replace(/ı/g, 'i').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ş/g, 's').replace(/ö/g, 'o').replace(/ç/g, 'c').replace(/\u0307/g, '')
+    const q = fold(query.trim())
     if (!q) return allowed
-    return allowed.filter((c) => {
-      const hay = `${c.label} ${c.hint ?? ''} ${c.keywords ?? ''} ${c.group}`.toLowerCase()
-      return hay.includes(q)
-    })
-  }, [can, query])
+    return allowed.filter((c) => fold(`${c.label} ${c.hint ?? ''} ${c.keywords ?? ''} ${c.group}`).includes(q))
+  }, [can, isSuperAdmin, query])
 
   useEffect(() => {
     if (!open) return

@@ -1,5 +1,6 @@
 'use client'
 
+import { AdminOsErrorState } from '@/components/admin/os/AdminOsPageShell'
 import { useCallback, useEffect, useState } from 'react'
 import { CMSHeader } from '@/components/admin/CMSHeader'
 import { useCmsAuth } from '@/hooks/useCmsAuth'
@@ -49,19 +50,18 @@ export default function NewsletterAdminPage() {
   const [nextCursor, setNextCursor] = useState<string | null>(null)
   const [counts, setCounts] = useState({ active: 0, unsubscribed: 0 })
   const [actionId, setActionId] = useState<string | null>(null)
+  const [failed, setFailed] = useState(false)
 
   const load = useCallback(
     async (reset = true, cursor?: string | null) => {
       setLoading(true)
+      setFailed(false)
       try {
         const params = new URLSearchParams({ status })
         if (search.trim()) params.set('q', search.trim())
         if (!reset && cursor) params.set('cursor', cursor)
         const res = await authFetch(`/api/admin/newsletter?${params}`)
-        if (!res.ok) {
-          toast.error('Liste yüklenemedi')
-          return
-        }
+        if (!res.ok) throw new Error('newsletter')
         const data = (await res.json()) as {
           items: SubscriberRow[]
           nextCursor: string | null
@@ -71,7 +71,8 @@ export default function NewsletterAdminPage() {
         setNextCursor(data.nextCursor)
         setCounts(data.counts)
       } catch {
-        toast.error('Bağlantı hatası')
+        setFailed(true)
+        if (!reset) toast.error('Devamı yüklenemedi')
       } finally {
         setLoading(false)
       }
@@ -141,10 +142,10 @@ export default function NewsletterAdminPage() {
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2 rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-2 text-sm">
             <Mail className="h-4 w-4 text-[rgb(var(--color-brand))]" />
-            <span className="font-semibold text-[rgb(var(--color-text))]">{counts.active}</span>
+            <span className="font-semibold text-[rgb(var(--color-text))]">{failed ? '—' : counts.active}</span>
             <span className="text-[rgb(var(--color-muted))]">aktif</span>
             <span className="text-[rgb(var(--color-border))]">·</span>
-            <span className="text-[rgb(var(--color-muted))]">{counts.unsubscribed} iptal</span>
+            <span className="text-[rgb(var(--color-muted))]">{failed ? '—' : counts.unsubscribed} iptal</span>
           </div>
           <button
             type="button"
@@ -212,6 +213,10 @@ export default function NewsletterAdminPage() {
                   <td colSpan={5} className="px-4 py-8 text-center text-[rgb(var(--color-muted))]">
                     Yükleniyor…
                   </td>
+                </tr>
+              ) : failed && items.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="p-4"><AdminOsErrorState title="Aboneler okunamadı" description="Kayıtlar silinmedi; bağlantı ya da yetki sorunu olabilir." onRetry={() => void load()} /></td>
                 </tr>
               ) : items.length === 0 ? (
                 <tr>

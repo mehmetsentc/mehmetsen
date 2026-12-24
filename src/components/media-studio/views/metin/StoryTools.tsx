@@ -13,6 +13,8 @@ import type { RightsKind } from '@/lib/media/mediaProject'
 import { RightsV2 } from '../reels/MediaPartsV2'
 import { btn, Button, EmptyState, Field, Note, Pill, Progress, Segmented, Thumb, Toggle } from '../../ui'
 import { clock, Fold, MusicField, newsCategory, StylePicker, VoiceSelect } from './parts'
+import { NewsContextMenu } from '@/components/media-studio/shell/NewsContextMenu'
+import { newsEditHref } from '@/components/media-studio/shell/NewsContextLink'
 
 export type StoryTool = 'media' | 'script' | 'sound' | 'look' | 'ai'
 const TOOLS: ReadonlyArray<[StoryTool, string, LucideIcon]> = [
@@ -153,7 +155,7 @@ function Script({ S }: { S: StoryStudio }) {
   const { p, draft, scenes, sel, busy, total } = S
   return (
     <div className="space-y-4">
-      {p?.newsId ? <a href={`/admin/news/${encodeURIComponent(p.newsId)}`} target="_blank" rel="noreferrer" className="st-link">Kaynak haberi aç <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" /></a> : null}
+      {p?.newsId ? <div className="flex flex-wrap gap-x-4"><a href={newsEditHref(p.newsId)} target="_blank" rel="noreferrer" className="st-link">Kaynak haberi aç <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" /></a><NewsContextMenu newsId={p.newsId} current="video" /></div> : null}
       <Field label="Konu"><textarea value={draft.topic} onChange={(e) => S.setD({ topic: e.target.value })} rows={3} maxLength={TOPIC_MAX} className="st-input resize-y" /></Field>
       <Field label="Hazır metin" hint="Yazarsanız AI değiştirmez, yalnız sahnelere böler."><textarea value={draft.script} onChange={(e) => S.setD({ script: e.target.value })} rows={6} maxLength={SCRIPT_MAX} className="st-input resize-y" /></Field>
       <Button icon={Sparkles} disabled={!p || Boolean(busy)} onClick={() => void S.plan()} className="w-full">{scenes.length ? 'Sahneleri yeniden hazırla' : 'Sahneleri hazırla'}</Button>

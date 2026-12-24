@@ -44,7 +44,7 @@ describe('GET /api/admin/social/reels/library', () => {
     expect(b).toMatchObject({ newsId: 'n2', categoryId: 'gundem', citySlug: null, engagement: null })
   })
 
-  it('yayın kaydındaki başarılı ve belirsiz paylaşımlar etkileşim eşitlemesini beklemeden listelenir', async () => {
+  it('yayın kaydındaki başarılı, belirsiz ve başarısız son sonuçlar etkileşim eşitlemesini beklemeden listelenir', async () => {
     const fs = h.db as FakeFirestore
     await fs.collection('socialAccounts').doc('i2').set({ username: 'televole.tivi', displayName: 'Televole' })
     await fs.collection('socialAccounts').doc('i1').set({ username: 'antalya' })
@@ -59,6 +59,8 @@ describe('GET /api/admin/social/reels/library', () => {
     expect(b.shares).toEqual([
       { accountName: '@televole.tivi', platform: 'instagram', format: 'reel', status: 'succeeded', at: 10, permalink: null },
       { accountName: null, platform: 'instagram', format: 'reel', status: 'uncertain', at: 9, permalink: null },
+      // 23 Ara 2026: son denemenin başarısız olduğu da gösterilir («paylaşıldı» sayılmaz; arayüz ayrı etiketler).
+      { accountName: null, platform: 'instagram', format: 'reel', status: 'failed', at: 8, permalink: null },
     ])
     expect(a.shares).toEqual([{ accountName: '@antalya', platform: 'instagram', format: 'reel', status: 'succeeded', at: 7, permalink: 'https://instagram.com/r/x' }])
     expect(JSON.stringify(body)).not.toContain('accountId')

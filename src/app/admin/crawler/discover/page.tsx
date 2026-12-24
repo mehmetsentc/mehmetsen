@@ -12,7 +12,8 @@ import { SourceAddWizard } from '@/components/admin/crawler/SourceAddWizard'
 import { auth } from '@/lib/firebase/auth'
 
 export default function CrawlerDiscoverPage() {
-  const [registryCount, setRegistryCount] = useState(0)
+  /** null = okunamadı ya da henüz okunmadı (0 yazılmaz). */
+  const [registryCount, setRegistryCount] = useState<number | null>(null)
 
   useEffect(() => {
     const unsub = auth.onAuthStateChanged(async (u) => {
@@ -20,7 +21,8 @@ export default function CrawlerDiscoverPage() {
       const token = await u.getIdToken()
       const res = await fetch('/api/admin/crawler/discover', { headers: { Authorization: `Bearer ${token}` } })
       const body = await res.json().catch(() => ({}))
-      setRegistryCount(Number((body as { registryCount?: number }).registryCount) || 0)
+      const n = (body as { registryCount?: number }).registryCount
+      if (res.ok && typeof n === 'number') setRegistryCount(n)
     })
     return () => unsub()
   }, [])
@@ -30,7 +32,7 @@ export default function CrawlerDiscoverPage() {
       <CrawlerSubnav />
       <SourceAddWizard onAdded={() => undefined} />
       <p className="text-xs text-[rgb(var(--color-muted))]">
-        Türkiye kaynak listesi: {registryCount} kaynak. Kayıtlı bir kaynağı denemek için «Kaynaklar» sekmesinde satırdaki «Şimdi dene»ye basın.
+        Türkiye kaynak listesi: {registryCount === null ? 'sayı okunamadı' : `${registryCount} kaynak`}. Kayıtlı bir kaynağı denemek için «Kaynaklar» sekmesinde satırdaki «Şimdi dene»ye basın.
       </p>
     </AdminOsPageShell>
   )

@@ -552,14 +552,16 @@ export class DrizzleCrawlerStore implements CrawlerStore {
     return rows[0] ? mapUrl(rows[0]) : null
   }
 
-  async findDiscoveredBySourceTitleHash(sourceId: string, hash: string): Promise<DiscoveredUrlRecord | null> {
+  async findDiscoveredBySourceTitleHash(sourceId: string, hash: string, deletedHintSince?: number): Promise<DiscoveredUrlRecord | null> {
     const rows = await this.db()
       .select()
       .from(discoveredArticleUrls)
       .where(
         and(
           eq(discoveredArticleUrls.sourceId, sourceId),
-          sql`${discoveredArticleUrls.feedMetadata}->>'titleHash' = ${hash}`
+          deletedHintSince === undefined
+            ? sql`${discoveredArticleUrls.feedMetadata}->>'titleHash' = ${hash}`
+            : sql`(${discoveredArticleUrls.feedMetadata}->>'titleHash' = ${hash} or (${discoveredArticleUrls.feedMetadata}->>'deletedHintHash' = ${hash} and (${discoveredArticleUrls.feedMetadata}->>'deletedHintAt')::numeric > ${deletedHintSince}))`
         )
       )
       .limit(1)

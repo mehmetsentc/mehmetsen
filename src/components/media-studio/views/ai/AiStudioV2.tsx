@@ -79,10 +79,22 @@ const GPU_LABEL: Record<GpuState['status'], [string, 'neutral' | 'info' | 'ok' |
 const since = (ts: number | null) => (ts ? formatDuration((Date.now() - ts) / 1000) : '—')
 const opt = <T extends string>(o: Record<T, { label: string }>) => (Object.keys(o) as T[]).map((id) => ({ id, label: o[id].label }))
 
+/** Bütün araçlar aynı üretim sunucusunu kullanır; durum tek yerden, sunucunun bildirdiği değerden okunur. */
+export function toolsState(st: AiStudioCtl['st'], loadError: string | null): { label: string; tone: 'neutral' | 'info' | 'ok' | 'warn'; text: string } {
+  if (!st) return loadError ? { label: 'Durum bilinmiyor', tone: 'warn', text: 'Üretim sunucusunun durumu okunamadı.' } : { label: 'Okunuyor', tone: 'neutral', text: 'Üretim sunucusunun durumu okunuyor.' }
+  if (!st.configured) return { label: 'Bağlantı gerekli', tone: 'warn', text: 'Üretim sunucusu bağlı değil. Araçları inceleyebilirsiniz; iş gönderilemez.' }
+  const s = st.gpu?.status ?? 'kapali'
+  if (s === 'hazir') return { label: 'Hazır', tone: 'ok', text: 'Sunucu açık; gönderilen iş hemen başlar. Ücretli sunucu kullanılır.' }
+  if (s === 'aciliyor') return { label: 'Açılıyor', tone: 'info', text: 'Sunucu açılıyor; gönderilen işler sırada bekler.' }
+  return { label: s === 'kapaniyor' ? 'Kapanıyor' : 'Kapalı', tone: 'neutral', text: 'İş gönderildiğinde ücretli sunucu kendiliğinden açılır; ilk açılış 5–10 dakika sürer.' }
+}
+
 /* ── Katalog ───────────────────────────────────────────────────────────── */
 function Catalog({ c }: { c: AiStudioCtl }) {
+  const state = toolsState(c.st, c.loadError)
   return (
     <div className="flex flex-col gap-8">
+      <p className="-mb-3 flex flex-wrap items-center gap-x-3 gap-y-1" data-ai-state><Pill tone={state.tone}>{state.label}</Pill><span className="st-meta">{state.text}</span></p>
       <div className="grid gap-x-6 gap-y-8 lg:grid-cols-2">
         {AI_TOOL_GROUPS.map((g) => (
           <section key={g.title} aria-label={g.title} className={g.tools.length > 2 ? 'lg:col-span-2' : undefined}>

@@ -30,6 +30,9 @@ export type ScoreRenderInput = {
   sceneVoiceWavs: Buffer[]
   outroVoiceWav: Buffer
   music?: ReelMusic
+  /** Müzik deposundan seçilen parça (yerel dosya); hazır müziğin yerine çalar. */
+  musicFile?: string | null
+  musicVolume?: number
   signature?: VideoSignature | null
   /** takım adı → logo (PNG/JPEG/SVG baytları); yoksa baş harf rozeti */
   logos?: Record<string, Buffer>
@@ -221,8 +224,8 @@ export async function renderScore(input: ScoreRenderInput, opts: { root?: string
     const music = input.music === 'none' ? null : !input.music || input.music === 'auto' ? 'enerjik' : input.music
 
     const enc = spawnEncoder(ffmpeg, {
-      voice: voicePath, bed: bedPath(root, music), fx: fxPath,
-      filter: audioFilterGraph(0, music ? 0.9 : 0, { total }), total, out: outPath,
+      voice: voicePath, bed: input.musicFile ?? bedPath(root, music), fx: fxPath,
+      filter: audioFilterGraph(0, input.musicFile ? input.musicVolume ?? 0.9 : music ? 0.9 : 0, { total }), total, out: outPath,
     })
     const { canvas, ctx } = newCanvas()
     const draw = sceneDrawer(d, brand, logo, url, n)

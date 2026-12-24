@@ -33,8 +33,7 @@ const KIND_LABEL: Record<ContentKind, string> = {
 
 /**
  * Hesap bazında yayımlanabilir biçimler = platform yeteneği ∩ NaHaber adaptörü
- * (sunucudaki publishableKinds ile aynı fonksiyon). Reels/video adaptörde
- * olmadığından hiçbir hesapta listelenmez.
+ * (sunucudaki publishableKinds ile aynı fonksiyon). Reels, adaptörü olan platformlarda listelenir.
  */
 export function accountFormatsLabel(a: Pick<SocialAccountPublic, 'platform' | 'connectionMethod' | 'platformAccountType'>): string {
   const kinds = publishableKinds(a)

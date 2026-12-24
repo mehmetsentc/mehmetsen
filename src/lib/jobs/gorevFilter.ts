@@ -43,7 +43,7 @@ export function taskKind(t: Pick<GorevTask, 'source' | 'label'>): string {
 }
 
 export type GorevStatusFilter = 'tumu' | 'suren' | 'biten' | 'hata'
-export type GorevGroupBy = 'yok' | 'tur' | 'kategori' | 'hesap'
+export type GorevGroupBy = 'yok' | 'tur' | 'kategori' | 'hesap' | 'haber'
 
 export type GorevFilterState = {
   status: GorevStatusFilter
@@ -60,7 +60,7 @@ export const DEFAULT_FILTER: GorevFilterState = { status: 'tumu', kind: '', cate
 /** Kategorisi olmayan işler (liste videosu, AI Stüdyo…) için filtre değeri. */
 export const NO_CATEGORY = '-'
 const STATUSES: GorevStatusFilter[] = ['tumu', 'suren', 'biten', 'hata']
-const GROUPS: GorevGroupBy[] = ['yok', 'tur', 'kategori', 'hesap']
+const GROUPS: GorevGroupBy[] = ['yok', 'tur', 'kategori', 'hesap', 'haber']
 const clean = (v: string | null | undefined) => (v ?? '').trim().slice(0, 120)
 
 const KEYS = { status: 'durum', kind: 'tur', category: 'kat', account: 'hesap', group: 'grup' } as const
@@ -170,6 +170,9 @@ export function accountLabel(a: NonNullable<GorevTask['account']>): string {
 
 export type GorevGroup = { key: string; title: string; tasks: GorevTask[] }
 
+/** Toplu işlerin `newsId` alanına yazdığı sabit sözcükler: proje ya da haber değildir. */
+const BULK_KEYS = new Set(['approve', 'aiwrite'])
+
 /**
  * Gruplar: süren işler her zaman en üstte kendi grubunda; kalanlar seçilen alana göre
  * (en kalabalık grup önce, «belirsiz» grubu en sonda). Grup içi sıra korunur (yeni → eski).
@@ -186,6 +189,8 @@ export function groupTasks(tasks: GorevTask[], by: GorevGroupBy): GorevGroup[] {
   const keyOf = (t: GorevTask): [string, string] | null => {
     if (by === 'tur') return [taskKind(t), taskKind(t)]
     if (by === 'kategori') return t.category ? [t.category, t.category] : null
+    // aynı haberin / projenin bütün işleri (video, kart, paylaşım) bir arada; başlık en yeni işten gelir
+    if (by === 'haber') return t.newsId && !BULK_KEYS.has(t.newsId) ? [t.newsId, t.title ?? t.label] : null
     return t.account ? [t.account.id, accountLabel(t.account)] : null
   }
   const groups = new Map<string, GorevGroup>()
@@ -201,7 +206,7 @@ export function groupTasks(tasks: GorevTask[], by: GorevGroupBy): GorevGroup[] {
     groups.set(k[0], g)
   }
   out.push(...[...groups.values()].sort((a, b) => b.tasks.length - a.tasks.length || a.title.localeCompare(b.title, 'tr')))
-  if (other.length) out.push({ key: '__diger', title: by === 'kategori' ? 'Kategorisiz' : by === 'hesap' ? 'Paylaşım dışı işler' : 'Diğer', tasks: other })
+  if (other.length) out.push({ key: '__diger', title: by === 'kategori' ? 'Kategorisiz' : by === 'hesap' ? 'Paylaşım dışı işler' : by === 'haber' ? 'Habere ya da projeye bağlı olmayan işler' : 'Diğer', tasks: other })
   return out
 }
 

@@ -11,6 +11,7 @@ import {
 } from '@/components/admin/os/AdminOsPageShell'
 import { TurkeySmmMap } from '@/components/admin/os/TurkeySmmMap'
 import { TURKISH_PROVINCES } from '@/constants/cities'
+import { MaintenanceZone } from '@/components/admin/os/MaintenanceZone'
 import { auth } from '@/lib/firebase/auth'
 import { db, Collections } from '@/lib/firebase/firestore'
 import { useCmsAuth } from '@/hooks/useCmsAuth'
@@ -263,13 +264,6 @@ export default function SmmNetworkPage() {
       toast.error('Yetkiniz yok')
       return
     }
-    if (
-      !confirm(
-        'Social Media Director + 81 İl SMM ajanı + tüm SMM talimatları (rol/lokasyon/görev) oluşturulacak. Devam?'
-      )
-    ) {
-      return
-    }
     setBusy(true)
     try {
       const headers = await authHeaders()
@@ -290,7 +284,7 @@ export default function SmmNetworkPage() {
         updated?: string[]
         error?: string
       }
-      if (!res.ok) throw new Error(data.error || 'Seed başarısız')
+      if (!res.ok) throw new Error(data.error || 'İl ajanları yüklenemedi')
       const smmCreated = data.smm?.created?.length ?? data.created?.length ?? 0
       const smmUpdated = data.smm?.updated?.length ?? data.updated?.length ?? 0
       const instrCreated = data.instructions?.created?.length ?? 0
@@ -309,21 +303,7 @@ export default function SmmNetworkPage() {
   return (
     <AdminOsPageShell
       title="İl ve Marka Ağı — İl SMM Ajanları"
-      subtitle="Haritadan il seç → paylaşılan haberler · City SMM ajanları"
-      actions={
-        <div className="flex flex-wrap gap-2">
-          {(can('agents:manage') || can('ai:configure')) && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void seed81()}
-              className="rounded-lg bg-[rgb(var(--color-brand))] px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
-            >
-              {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : '81 İl SMM + Talimatlar'}
-            </button>
-          )}
-        </div>
-      }
+      subtitle="Haritadan il seçin; o ilin paylaşımları ve sosyal medya ajanı açılır."
     >
       <SocialAdminNav />
       <AdminOsMetricGrid
@@ -486,11 +466,11 @@ export default function SmmNetworkPage() {
         <AdminOsErrorState description={error} onRetry={() => void load()} />
       ) : agents.length === 0 && !focusCity ? (
         <AdminOsEmptyState
-          title="SMM ağı henüz seed edilmedi"
-          description="«81 İl SMM + Talimatlar» ile Director + 81 ajan + 81 lokasyon/rol/görev playbook’unu oluştur. Haritadan Çanakkale’ye tıklayarak mevcut paylaşımları görebilirsin."
+          title="İl ajanları henüz kurulmadı"
+          description="81 il ajanı ve talimatları sayfanın altındaki bakım bölümünden kurulur. Haritadan bir ile basarak var olan paylaşımları görebilirsiniz."
         />
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-[rgb(var(--color-border))]">
+        <div className="overflow-x-auto rounded-2xl border border-[rgb(var(--color-border))]">
           <table className="w-full text-left text-sm">
             <thead className="bg-[rgb(var(--color-surface))] text-[11px] uppercase tracking-wide text-[rgb(var(--color-muted))]">
               <tr>
@@ -536,6 +516,13 @@ export default function SmmNetworkPage() {
           </table>
         </div>
       )}
+      {can('agents:manage') || can('ai:configure') ? (
+        <MaintenanceZone
+          title="Bakım: il ajanları"
+          busy={busy}
+          actions={[{ id: 'seed81', label: '81 il ajanı ve talimatları', description: 'Sosyal medya yöneticisi, 81 il ajanı ve bütün il talimatlarını yazar. Paylaşım yapmaz, yapay zekâ çağırmaz.', question: 'Var olan kayıtlar güncellenebilir. Devam edilsin mi?', run: seed81 }]}
+        />
+      ) : null}
     </AdminOsPageShell>
   )
 }

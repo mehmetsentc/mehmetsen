@@ -1,5 +1,6 @@
 'use client'
 
+import { requireServerRead } from '@/lib/admin/serverRead'
 import { useCallback, useEffect, useState } from 'react'
 import { CMSHeader } from '@/components/admin/CMSHeader'
 import { db } from '@/lib/firebase/firestore'
@@ -48,6 +49,7 @@ export default function UsersAdminPage() {
   const { can, isSuperAdmin } = useCmsAuth()
   const [users, setUsers] = useState<UserRow[]>([])
   const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
   const [search, setSearch] = useState('')
   const [roleFilter, setRoleFilter] = useState('all')
   const [lastDoc, setLastDoc] = useState<QueryDocumentSnapshot | null>(null)
@@ -60,6 +62,7 @@ export default function UsersAdminPage() {
 
   const loadUsers = useCallback(async (reset = true) => {
     setLoading(true)
+    setFailed(false)
     try {
       let q
       if (roleFilter === 'all') {
@@ -71,7 +74,7 @@ export default function UsersAdminPage() {
           ? query(collection(db, 'users'), where('role', '==', roleFilter), orderBy('createdAt', 'desc'), limit(PAGE_SIZE))
           : query(collection(db, 'users'), where('role', '==', roleFilter), orderBy('createdAt', 'desc'), startAfter(lastDoc), limit(PAGE_SIZE))
       }
-      const snap = await getDocs(q)
+      const snap = requireServerRead(await getDocs(q))
       const rows: UserRow[] = snap.docs.map(d => {
         const data = d.data()
         const createdAtRaw = data.createdAt
@@ -95,7 +98,7 @@ export default function UsersAdminPage() {
       setUsers(prev => reset ? rows : [...prev, ...rows])
       setLastDoc(snap.docs[snap.docs.length - 1] ?? null)
       setHasMore(snap.docs.length === PAGE_SIZE)
-    } catch (e) { console.error(e) }
+    } catch (e) { console.error(e); setFailed(true) }
     finally { setLoading(false) }
   }, [roleFilter, lastDoc])
 
@@ -185,11 +188,13 @@ export default function UsersAdminPage() {
 
         {/* Stats row */}
         <div className="flex gap-4 text-sm text-[rgb(var(--color-muted))]">
+          {failed ? <span>Kullanıcı sayısı okunamadı</span> : <>
           <span>{filteredUsers.length} kullanıcı gösteriliyor</span>
           <span>·</span>
           <span className="text-red-600 font-semibold">{filteredUsers.filter(u => u.isBlocked).length} engelli</span>
           <span>·</span>
           <span className="text-blue-600 font-semibold">{filteredUsers.filter(u => u.isVerified).length} doğrulanmış</span>
+          </>}
         </div>
 
         {/* Table */}
@@ -209,7 +214,7 @@ export default function UsersAdminPage() {
                     <tr key={i}><td colSpan={8} className="px-5 py-3"><div className="h-7 animate-pulse rounded bg-[rgb(var(--color-surface))]" /></td></tr>
                   ))
                 ) : filteredUsers.length === 0 ? (
-                  <tr><td colSpan={8} className="px-5 py-10 text-center text-sm text-[rgb(var(--color-muted))]">Kullanıcı bulunamadı</td></tr>
+                  <tr><td colSpan={8} className="px-5 py-10 text-center text-sm text-[rgb(var(--color-muted))]">{failed ? 'Kullanıcılar okunamadı — kayıtlar silinmedi. Sayfayı yenileyip tekrar deneyin.' : 'Kullanıcı bulunamadı'}</td></tr>
                 ) : filteredUsers.map(user => (
                   <tr key={user.uid} className={cn('transition-colors hover:bg-[rgb(var(--color-surface))]', user.isBlocked && 'opacity-60')}>
                     <td className="px-5 py-4">

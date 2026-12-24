@@ -9,6 +9,8 @@ import { fmtMs, type ProjectRow } from '@/components/admin/video/ProjectLibrary'
 import { StudioActions } from '../shell/StudioActions'
 import { Button, Drawer, EmptyState, ErrorState, Field, Note, OverflowMenu, Pill, SearchInput, Segmented, Skeleton, Thumb } from '../ui'
 import { PROJECT_STATUS, dateTr } from './taskMeta'
+import Link from 'next/link'
+import { useKeptState } from '@/lib/admin/keptState'
 
 type Sort = 'recent' | 'name' | 'length'
 type Dialog = { type: 'rename'; row: ProjectRow } | { type: 'delete'; rows: ProjectRow[] } | { type: 'move'; rows: ProjectRow[] } | { type: 'folder'; id: string | null } | null
@@ -26,6 +28,17 @@ function ColorRow({ value, onPick }: { value: FolderColor; onPick: (c: FolderCol
   )
 }
 
+/** Ortak proje kaydı yok (beş ayrı koleksiyon). Tek listede birleştirmek her açılışta ~400 ek okuma ister; bu yüzden bağlantı verilir. */
+const OTHER_STUDIOS: ReadonlyArray<readonly [string, string]> = [
+  ['/admin/liste-studyosu', 'Liste videoları'],
+  ['/admin/teknoloji-studyosu', 'Teknoloji videoları'],
+  ['/admin/etkinlik-studyosu', 'Etkinlik videoları'],
+  ['/admin/reklam-studyosu', 'Reklam videoları'],
+  ['/admin/video?start=cut', 'Kes ve böl'],
+  ['/admin/media-studio/reels?mode=library', 'Kaydedilen Reels'],
+  ['/admin/ai-studyo?tur=kitaplik', 'AI kitaplığı'],
+]
+
 export function ProjectsV2({ visible, rows, folders, loadError, onReload, onFolderOp, onOpen, onDelete, onRename, onCreate }: {
   visible: boolean
   rows: ProjectRow[] | null
@@ -38,11 +51,11 @@ export function ProjectsV2({ visible, rows, folders, loadError, onReload, onFold
   onRename: (r: ProjectRow, title: string) => Promise<boolean>
   onCreate: () => void
 }) {
-  const [at, setAt] = useState<string>('all')
-  const [q, setQ] = useState('')
-  const [kind, setKind] = useState<'all' | ProjectRow['kind']>('all')
-  const [status, setStatus] = useState<'all' | ProjectRow['status']>('all')
-  const [sort, setSort] = useState<Sort>('recent')
+  const [at, setAt] = useKeptState<string>('projeler:at', 'all')
+  const [q, setQ] = useKeptState<string>('projeler:q', '')
+  const [kind, setKind] = useKeptState<'all' | ProjectRow['kind']>('projeler:kind', 'all')
+  const [status, setStatus] = useKeptState<'all' | ProjectRow['status']>('projeler:status', 'all')
+  const [sort, setSort] = useKeptState<Sort>('projeler:sort', 'recent')
   const [view, setView] = useState<'grid' | 'list'>('grid')
   const [sel, setSel] = useState<Set<string>>(new Set())
   const [dialog, setDialog] = useState<Dialog>(null)
@@ -65,8 +78,8 @@ export function ProjectsV2({ visible, rows, folders, loadError, onReload, onFold
   }
   // silinen klasör açıksa «Tümü»ne dön
   useEffect(() => {
-    if (at !== 'all' && at !== 'none' && !folders.folders.some((f) => f.id === at)) setAt('all')
-  }, [folders.folders, at])
+    if (rows && at !== 'all' && at !== 'none' && !folders.folders.some((f) => f.id === at)) setAt('all')
+  }, [rows, folders.folders, at])
 
   const valid = useMemo(() => new Set(folders.folders.map((f) => f.id)), [folders.folders])
   const folderOf = (key: string) => (valid.has(folders.assign[key] ?? '') ? folders.assign[key]! : null)
@@ -276,6 +289,15 @@ export function ProjectsV2({ visible, rows, folders, loadError, onReload, onFold
           </div>
         ) : null}
       </Drawer>
+      <nav aria-label="Diğer stüdyoların projeleri" data-other-studios className="st-panel p-3 lg:col-span-2">
+        <p className="st-label">Diğer stüdyoların projeleri</p>
+        <p className="st-meta mt-0.5">Bu liste Kurgu ve AI video projelerini gösterir. Aşağıdaki stüdyoların projeleri kendi ekranlarında durur; bağlantı o listeyi açar.</p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {OTHER_STUDIOS.map(([href, label]) => (
+            <Link key={href} href={href} prefetch={false} className="st-btn st-btn-secondary">{label}</Link>
+          ))}
+        </div>
+      </nav>
       <Drawer open={dialog?.type === 'folder'} onClose={() => setDialog(null)} title={dialog?.type === 'folder' && dialog.id ? 'Klasör ayarları' : 'Yeni klasör'} footer={<><Button onClick={() => setDialog(null)}>Vazgeç</Button><Button variant="primary" busy={busy} disabled={!draft.trim()} onClick={() => dialog?.type === 'folder' && void run(() => onFolderOp(dialog.id ? { op: 'update', id: dialog.id, name: draft.trim(), color } : { op: 'create', id: newFolderId(), name: draft.trim(), color }))}>{dialog?.type === 'folder' && dialog.id ? 'Kaydet' : 'Oluştur'}</Button></>}>
         <div className="space-y-5">
           <Field label="Klasör adı"><input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Örnek: Seçim" maxLength={40} className="st-input" /></Field>

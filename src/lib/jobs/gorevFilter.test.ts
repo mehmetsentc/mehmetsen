@@ -108,6 +108,13 @@ describe('Görev Merkezi — filtre ve gruplama', () => {
     expect(groupTasks(list.slice(2), 'yok')).toEqual([{ key: '__son', title: '', tasks: list.slice(2) }])
   })
 
+  it('habere göre: aynı haberin işleri bir arada, toplu ve bağsız işler sonda', () => {
+    const l = [task({ newsId: 'Ab12cd34', title: 'Yangın' }), task({ newsId: 'list_x1', title: 'Top 10' }), task({ newsId: 'Ab12cd34', title: 'Yangın', label: 'Paylaşım' }), task({ newsId: 'approve' }), task({})]
+    const g = groupTasks(l, 'haber')
+    expect(g.map((x) => [x.title, x.tasks.length])).toEqual([['Yangın', 2], ['Top 10', 1], ['Habere ya da projeye bağlı olmayan işler', 2]])
+    expect(parseFilter('grup=haber').group).toBe('haber')
+  })
+
   it('o anki adım adı', () => {
     const steps = {
       steps: [

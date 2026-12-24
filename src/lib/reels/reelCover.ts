@@ -21,16 +21,8 @@ import type { CategoryDesignId } from './categoryDesigns'
 import { kalipFacts } from './kalipFacts'
 import { drawBrandWatermark } from './montageLayouts'
 
-export type ReelCoverVariant = 'foto' | 'manset' | 'panel' | 'bulten'
-export const REEL_COVER_VARIANTS: ReadonlyArray<{ id: ReelCoverVariant; label: string }> = [
-  { id: 'foto', label: 'Foto' },
-  { id: 'manset', label: 'Manşet' },
-  { id: 'panel', label: 'Panel' },
-  { id: 'bulten', label: 'Bülten' },
-]
-export function isReelCoverVariant(v: unknown): v is ReelCoverVariant {
-  return v === 'foto' || v === 'manset' || v === 'panel' || v === 'bulten'
-}
+import type { ReelCoverVariant } from './reelCoverModel'
+export { isReelCoverVariant, REEL_COVER_VARIANTS, type ReelCoverVariant } from './reelCoverModel'
 
 export type ReelCoverInput = {
   headline: string

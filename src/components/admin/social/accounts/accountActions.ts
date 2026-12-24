@@ -8,6 +8,7 @@
  * screen; tokens never reach the browser.
  */
 import toast from 'react-hot-toast'
+import { askConfirm } from '@/components/admin/ui/confirm'
 import { RESULT_MESSAGES } from '@/components/admin/social/SocialAccountsPanel'
 import { TARGET_BLOCKER_TEXT } from '@/lib/social/accounts/capabilities'
 import { allEngagementScopes } from '@/lib/social/engagement/model'
@@ -70,9 +71,7 @@ export async function setAccountStatus(a: SocialAccountRow, action: 'pause' | 'a
 /** «Bağlantıyı kaldır» — same explicit confirmation as before; history is kept. */
 export async function disconnectAccount(a: SocialAccountRow): Promise<boolean> {
   if (
-    !window.confirm(
-      `«${a.displayName}» bağlantısı kaldırılsın mı?\n\nErişim anahtarı ve platform profil bilgileri silinir, otomasyon kuralları kapatılır. Paylaşım geçmişi korunur. Yeniden kullanmak için platform girişiyle tekrar bağlamanız gerekir.`,
-    )
+    !(await askConfirm(`«${a.displayName}» bağlantısı kaldırılsın mı?\n\nErişim anahtarı ve platform profil bilgileri silinir, otomasyon kuralları kapatılır. Paylaşım geçmişi korunur. Yeniden kullanmak için platform girişiyle tekrar bağlamanız gerekir.`, { ok: 'Bağlantıyı kaldır', danger: true }))
   )
     return false
   const r = await socialApi<{ disconnected: boolean; tiktokRevoke?: string }>(`/api/social/accounts/${encodeURIComponent(a.id)}`, { method: 'DELETE' })
@@ -94,9 +93,7 @@ export async function disconnectAccount(a: SocialAccountRow): Promise<boolean> {
  */
 export async function deleteDisconnectedAccount(a: SocialAccountRow): Promise<boolean> {
   if (
-    !window.confirm(
-      `«${a.displayName}» kaydı listeden kalıcı olarak silinsin mi?\n\nHesabın kaydı ve kapalı otomasyon kuralları silinir; bu işlem geri alınamaz. Paylaşım geçmişi ve denetim kayıtları korunur. Aynı hesabı daha sonra «Yeni hesap ekle» ile yeniden bağlayabilirsiniz.`,
-    )
+    !(await askConfirm(`«${a.displayName}» kaydı listeden kalıcı olarak silinsin mi?\n\nHesabın kaydı ve kapalı otomasyon kuralları silinir; bu işlem geri alınamaz. Paylaşım geçmişi ve denetim kayıtları korunur. Aynı hesabı daha sonra «Yeni hesap ekle» ile yeniden bağlayabilirsiniz.`, { ok: 'Kalıcı olarak sil', danger: true }))
   )
     return false
   const r = await socialApi<{ deleted: boolean }>(`/api/social/accounts/${encodeURIComponent(a.id)}?remove=1`, { method: 'DELETE' })

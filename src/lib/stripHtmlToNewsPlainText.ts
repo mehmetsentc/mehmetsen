@@ -21,7 +21,9 @@ export function stripHtmlToNewsPlainText(text: string): string {
       }
       return ''
     })
-    .replace(/<\/?h([1-6])(?:\s[^>]*)?>/gi, (_, level) => `\n${'#'.repeat(Number(level))} `)
+    .replace(/<h([1-6])(?:\s[^>]*)?>/gi, (_, level) => `\n${'#'.repeat(Number(level))} `)
+    // Kapanış yalnız satır sonudur; «##» eklenirse metinde boş başlık satırı kalır.
+    .replace(/<\/h[1-6]\s*>/gi, '\n')
     .replace(/<[^>]+>/g, '')
     .replace(/[ \t]+\n/g, '\n')
     .replace(/\n{3,}/g, '\n\n')

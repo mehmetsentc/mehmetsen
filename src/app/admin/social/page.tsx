@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState, useCallback, useMemo, useDeferredValue, useRef, type ReactNode } from 'react'
+import { askConfirm } from '@/components/admin/ui/confirm'
 import { useSearchParams } from 'next/navigation'
 import { CMSHeader } from '@/components/admin/CMSHeader'
 import { db } from '@/lib/firebase/firestore'
@@ -823,7 +824,7 @@ export default function SocialPage() {
       '',
       'Her hesap ayrı yayımlanır; zaten yayımlanmış hesaba tekrar gönderilmez.',
     ].join('\n')
-    if (!window.confirm(confirmText)) return
+    if (!(await askConfirm(confirmText, { ok: 'Yayımla' }))) return
     const legacyInvolved = false
     const needsForce = false
 
@@ -1162,7 +1163,7 @@ export default function SocialPage() {
   }
 
   const clearByoApp = async () => {
-    if (!user || !confirm('onyeditivi özel Facebook App kaydını silmek istediğinize emin misiniz?')) return
+    if (!user || !(await askConfirm('onyeditivi özel Facebook App kaydını silmek istediğinize emin misiniz?', { ok: 'Sil', danger: true }))) return
     try {
       const idToken = (await auth.currentUser?.getIdToken()) ?? ''
       const res = await fetch('/api/admin/social/facebook-app?siteId=onyeditivi', {
@@ -1228,7 +1229,7 @@ export default function SocialPage() {
     : null
 
   return (
-    <div className="flex min-h-screen flex-col bg-[rgb(var(--color-bg))]">
+    <div className="flex flex-col">
       <CMSHeader
         title="İçerik Stüdyosu — Paylaşım Masası"
         subtitle="Haber seç → manşet / özet düzenle → platformlara paylaş"

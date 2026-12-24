@@ -1,5 +1,7 @@
 'use client'
 
+import { requireServerRead } from '@/lib/admin/serverRead'
+import { AdminOsErrorState } from '@/components/admin/os/AdminOsPageShell'
 import { useEffect, useState } from 'react'
 import { CMSHeader } from '@/components/admin/CMSHeader'
 import { db } from '@/lib/firebase/firestore'
@@ -25,13 +27,17 @@ export default function EditorsAdminPage() {
   const { can, isSuperAdmin, role: myRole } = useCmsAuth()
   const [editors, setEditors] = useState<EditorProfile[]>([])
   const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   const [selected, setSelected] = useState<EditorProfile | null>(null)
 
   useEffect(() => {
     const load = async () => {
+      setLoading(true)
+      setFailed(false)
       try {
         const q = query(collection(db, 'users'), where('role', 'in', EDITOR_ROLES))
-        const snap = await getDocs(q)
+        const snap = requireServerRead(await getDocs(q))
         setEditors(snap.docs.map(d => {
           const data = d.data()
           return {
@@ -43,11 +49,11 @@ export default function EditorsAdminPage() {
             createdAt: data.createdAt as string | undefined,
           }
         }))
-      } catch (e) { console.error(e) }
+      } catch (e) { console.error(e); setFailed(true) }
       finally { setLoading(false) }
     }
     load()
-  }, [])
+  }, [attempt])
 
   const handleToggleActive = async (editor: EditorProfile) => {
     try {
@@ -90,6 +96,8 @@ export default function EditorsAdminPage() {
                   Array.from({ length: 4 }).map((_, i) => (
                     <tr key={i}><td colSpan={5} className="px-5 py-4"><div className="h-8 animate-pulse rounded bg-[rgb(var(--color-surface))]" /></td></tr>
                   ))
+                ) : failed ? (
+                  <tr><td colSpan={5} className="p-4"><AdminOsErrorState title="Editörler okunamadı" description="Kayıtlar silinmedi; bağlantı ya da yetki sorunu olabilir." onRetry={() => setAttempt((n) => n + 1)} /></td></tr>
                 ) : editors.map(editor => (
                   <tr key={editor.uid} className="transition-colors hover:bg-[rgb(var(--color-surface))]">
                     <td className="px-5 py-4">

@@ -331,7 +331,8 @@ export interface CrawlerStore {
    * reopen the same publisher article under a rewritten URL.
    */
   findDiscoveredBySourceContentHash(sourceId: string, hash: string): Promise<DiscoveredUrlRecord | null>
-  findDiscoveredBySourceTitleHash(sourceId: string, hash: string): Promise<DiscoveredUrlRecord | null>
+  /** `deletedHintSince`: bu andan sonra silinmiş haberin akış başlığı da eşleşir (ingest); verilmezse yalnız titleHash. */
+  findDiscoveredBySourceTitleHash(sourceId: string, hash: string, deletedHintSince?: number): Promise<DiscoveredUrlRecord | null>
   recentClusters(countryCode: string | null, since: Date): Promise<
     Array<NewsClusterRecord & { representativeTitle?: string | null; representativeSimhash?: string | null }>
   >

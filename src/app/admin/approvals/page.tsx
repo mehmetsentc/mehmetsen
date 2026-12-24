@@ -10,7 +10,10 @@ import { useRouter } from 'next/navigation'
 export default function AdminApprovalsPage() {
   const router = useRouter()
   useEffect(() => {
-    router.replace('/admin/news?filter=pending')
+    // Gelen sorgu (arama, kategori…) yönlendirmede korunur; sekme her zaman «Onay bekleyen».
+    const params = new URLSearchParams(window.location.search)
+    params.set('filter', 'pending')
+    router.replace(`/admin/news?${params.toString()}`)
   }, [router])
   return (
     <p className="p-8 text-sm text-[rgb(var(--color-muted))]">

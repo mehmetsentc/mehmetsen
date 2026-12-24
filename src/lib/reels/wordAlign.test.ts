@@ -67,8 +67,12 @@ describe('KARAOKE-1 kelime hizalama', () => {
     expect(win[0]!.end).toBeCloseTo(2.39, 5)
     expect(win[1]!.start).toBeCloseTo(2.39, 5)
     const g = wordChunks(win, 2, 20)
-    expect(g.map((x) => x.text)).toEqual(['Bir iki', 'üç.', 'Dört beş.'])
-    expect(g[1]!.start).toBeCloseTo(1.29, 5)
+    // Bölme kuralı 41f843b ile (9 Ara 2026) bilerek değişti: cümle sonunda tek kelime artık kalmaz, artan kelime
+    // sona değil başa düşer. Zaman denetimi aynı sıkılıkta: her grup İLK kelimesinin ölçülen anında başlar.
+    expect(g.map((x) => x.text)).toEqual(['Bir', 'iki üç.', 'Dört beş.'])
+    expect(g[0]!.start).toBeCloseTo(0.45, 5)
+    expect(g[0]!.end).toBeCloseTo(0.89, 5)
+    expect(g[1]!.start).toBeCloseTo(0.89, 5)
     expect(g[1]!.end).toBeCloseTo(2.39, 5)
     expect(measuredWindows(parts, words.slice(1), 0.45, 3.5)).toBeNull()
   })

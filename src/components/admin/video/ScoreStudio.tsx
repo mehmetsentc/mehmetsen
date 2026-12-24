@@ -51,6 +51,7 @@ export function ScoreStudio({ onBack }: { onBack: () => void }) {
   const [title, setTitle] = useState('')
   const [round, setRound] = useState('')
   const [music, setMusic] = useState('auto')
+  const [cover, setCover] = useState('manset')
   const [voice, setVoice] = useState(true)
   const [busy, setBusy] = useState(false)
   const [elapsed, setElapsed] = useState(0)
@@ -90,7 +91,7 @@ export function ScoreStudio({ onBack }: { onBack: () => void }) {
     const tick = setInterval(() => setElapsed(Math.round((Date.now() - t0) / 1000)), 1000)
     const r = await reelsCall<{ digest: Digest }>('POST', '/api/admin/social/reels/skor', {
       template: tpl, leagueId: league.leagueId, date, range, matchIds: chosen.map((m) => m.id),
-      title: title.trim() || undefined, roundLabel: round.trim() || undefined, music, voice,
+      title: title.trim() || undefined, roundLabel: round.trim() || undefined, music, cover, voice,
     })
     clearInterval(tick)
     setBusy(false)
@@ -102,7 +103,7 @@ export function ScoreStudio({ onBack }: { onBack: () => void }) {
   if (shell)
     return (
       <ScoreV2
-        {...{ tpl, setTpl, info, date, setDate, range, setRange, leagues, loadError, league, setLeagueId, eligible, sel, toggle, chosen, tooFew, title, setTitle, round, setRound, music, setMusic, voice, setVoice, busy, elapsed, digest }}
+        {...{ tpl, setTpl, info, date, setDate, range, setRange, leagues, loadError, league, setLeagueId, eligible, sel, toggle, chosen, tooFew, title, setTitle, round, setRound, music, setMusic, cover, setCover, voice, setVoice, busy, elapsed, digest }}
         maxDate={todayTr()}
         musics={MUSIC}
         retry={() => setTryNo((n) => n + 1)}

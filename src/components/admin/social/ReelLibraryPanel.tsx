@@ -8,6 +8,7 @@
  *     further accounts (the shared ledger keeps one post per account and format;
  *     already-published accounts are shown as such and not selectable)
  */
+import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Bookmark, Eye, Film, Heart, Loader2, MessageCircle, Play, RefreshCw, Repeat2, Search, Send, X } from 'lucide-react'
 import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
@@ -18,6 +19,7 @@ import { ManualShareFlow } from './ManualShareFlow'
 import { TikTokPostDialog } from './TikTokPostDialog'
 import { TikTokApprovalQueue } from './TikTokApprovalQueue'
 import { formatCountTr, PLATFORM_TR, type EngagementMetricKey, type EngagementMetrics } from '@/lib/social/engagement/model'
+import { useKeptState } from '@/lib/admin/keptState'
 
 type Engagement = {
   totals: EngagementMetrics
@@ -42,7 +44,7 @@ type Item = {
   newsStatus: string | null
   engagement: Engagement | null
   /** Yayın kaydından: başarılı ve sonucu belirsiz paylaşımlar (etkileşim eşitlemesini beklemez). */
-  shares?: Array<{ accountName: string | null; platform: string; format: string; status: 'succeeded' | 'uncertain'; at: number | null; permalink: string | null }>
+  shares?: Array<{ accountName: string | null; platform: string; format: string; status: 'succeeded' | 'uncertain' | 'failed'; at: number | null; permalink: string | null }>
 }
 
 /** Paylaşıldı mı: yayın kaydında başarılı bir paylaşım ya da etkileşimi okunan bir gönderi var. */
@@ -82,11 +84,11 @@ export function ReelLibraryPanel() {
   const [playing, setPlaying] = useState<string | null>(null)
   const [share, setShare] = useState<{ item: Item; mode: 'reel' | 'video_story' } | null>(null)
   const [tiktok, setTiktok] = useState<Item | null>(null)
-  const [q, setQ] = useState('')
-  const [cat, setCat] = useState('')
-  const [city, setCity] = useState('')
-  const [shared, setShared] = useState<'' | 'yes' | 'no'>('')
-  const [sort, setSort] = useState<Sort>('newest')
+  const [q, setQ] = useKeptState<string>('kaydedilen-reels:q', '')
+  const [cat, setCat] = useKeptState<string>('kaydedilen-reels:cat', '')
+  const [city, setCity] = useKeptState<string>('kaydedilen-reels:city', '')
+  const [shared, setShared] = useKeptState<'' | 'yes' | 'no'>('kaydedilen-reels:shared', '')
+  const [sort, setSort] = useKeptState<Sort>('kaydedilen-reels:sort', 'newest')
 
   const load = useCallback(async () => {
     setError(null)
@@ -286,7 +288,7 @@ export function ReelLibraryPanel() {
                     </button>
                     <a href={it.url} target="_blank" rel="noreferrer" className="rounded border border-[rgb(var(--color-border))] px-1.5 py-0.5">MP4</a>
                     {it.coverUrl ? <a href={it.coverUrl} target="_blank" rel="noreferrer" className="rounded border border-[rgb(var(--color-border))] px-1.5 py-0.5">Kapak</a> : null}
-                    <a href={`/admin/news/${it.newsId}/edit`} className="rounded border border-[rgb(var(--color-border))] px-1.5 py-0.5">Haber</a>
+                    <Link href={`/admin/news/${it.newsId}/edit`} className="rounded border border-[rgb(var(--color-border))] px-1.5 py-0.5">Haber</Link>
                   </div>
                 </div>
               </div>

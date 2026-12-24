@@ -33,15 +33,16 @@ export function GenelBakis() {
           <div className="flex items-center justify-between gap-3 text-xs text-[rgb(var(--color-muted))]"><span>Güncelleme: {date(d.generatedAt)} (Türkiye saati)</span><Btn busy={q.loading} onClick={() => void q.reload()}>Yenile</Btn></div>
           <AdminOsMetricGrid items={[
             { label: 'Sağlayıcı', value: num(d.providers.total), hint: `${d.providers.active} etkin · ${d.providers.passive} pasif` },
-            { label: 'Anahtarsız', value: num(d.providers.notConfigured), hint: `${d.providers.pendingVerification} doğrulama bekliyor` },
-            { label: 'Sorunlu', value: num(d.providers.broken), tone: d.providers.broken ? 'warn' : 'default' },
+            // Bu iki sayının tanımı providerState.ts ile ortaktır: bağlantı aynı kayıtları listeler.
+            { label: 'Anahtarsız', value: num(d.providers.notConfigured), hint: `${d.providers.pendingVerification} doğrulama bekliyor`, href: `${API_MERKEZI_ROOT}/saglayicilar?anahtar=KEYLESS` },
+            { label: 'Sorunlu', value: num(d.providers.broken), tone: d.providers.broken ? 'warn' : 'default', href: `${API_MERKEZI_ROOT}/saglayicilar?saglik=sorunlu` },
             { label: 'Ücretsiz / Ücretli', value: `${d.providers.free} / ${d.providers.paid}`, hint: 'Model bazında; biri ikisinde de olabilir' },
             { label: 'Bugün çağrı', value: measured(d.calls.today) }, { label: 'Bu ay çağrı', value: measured(d.calls.month) },
             { label: 'Başarı oranı (ay)', value: measured(d.calls.successRateMonth, pct), hint: `${measured(d.calls.succeededMonth)} başarılı · ${measured(d.calls.failedMonth)} hatalı` },
             { label: 'Ortalama süre', value: measured(d.calls.avgLatencyMonth, (n) => `${num(n, 0)} ms`) },
             { label: 'Hız sınırı hatası', value: measured(d.calls.rateLimitedMonth) }, { label: 'Kimlik hatası', value: measured(d.calls.authErrorsMonth) },
             { label: 'Önbellekten', value: measured(d.calls.cacheHitsMonth), hint: 'Dış çağrı yapılmadı' },
-            { label: 'Belirsiz istek', value: num(d.open.uncertain), hint: 'Uzlaştırma bekliyor', tone: d.open.uncertain ? 'warn' : 'default' },
+            { label: 'Belirsiz istek', value: num(d.open.uncertain), hint: 'Uzlaştırma bekliyor', tone: d.open.uncertain ? 'warn' : 'default', href: `${API_MERKEZI_ROOT}/kotalar?sekme=defter&durum=UNCERTAIN` },
           ]} />
           <div className="grid gap-4 lg:grid-cols-2">
             <Card title="Tüketim" hint="Sınama istekleri dahil">
@@ -54,7 +55,7 @@ export function GenelBakis() {
                 {d.costs.rows.map((c) => <tr key={c.currency}><td>{c.currency}</td><td>{measured(c.actual, (n) => num(n, 4))}</td><td>{measured(c.estimated, (n) => num(n, 4))}</td></tr>)}
               </Table>
             </Card>
-            <Card title="Bitmeye yakın kotalar">{d.nearlyExhausted.length ? <div className="space-y-3">{d.nearlyExhausted.map((x) => <div key={x.id} className="space-y-1 text-xs"><div className="flex justify-between gap-2"><span>{x.provider} · {x.name}</span><span className="tabular-nums">{num(x.used + x.reserved)} / {num(x.limit)} {unitLabel(x.metric)}</span></div><Meter ratio={x.ratio} label={x.name} /></div>)}</div> : <p className="py-4 text-center text-sm text-[rgb(var(--color-muted))]">Eşiği aşan kota yok.</p>}</Card>
+            <Card title="Bitmeye yakın kotalar" right={<Link className="text-xs underline" href={`${API_MERKEZI_ROOT}/kotalar`}>Kotaları aç</Link>}>{d.nearlyExhausted.length ? <div className="space-y-3">{d.nearlyExhausted.map((x) => <div key={x.id} className="space-y-1 text-xs"><div className="flex justify-between gap-2"><span>{x.provider} · {x.name}</span><span className="tabular-nums">{num(x.used + x.reserved)} / {num(x.limit)} {unitLabel(x.metric)}</span></div><Meter ratio={x.ratio} label={x.name} /></div>)}</div> : <p className="py-4 text-center text-sm text-[rgb(var(--color-muted))]">Eşiği aşan kota yok.</p>}</Card>
             <Card title="Yaklaşan yenilemeler"><Table head={['Sağlayıcı', 'Kota', 'Yenilenme']} empty="Dönemli kota yok.">{d.upcomingResets.map((x) => <tr key={x.id}><td>{x.provider}</td><td>{x.name}</td><td>{date(x.resetsAt)}</td></tr>)}</Table></Card>
             <Card title="Hediye ve krediler"><Table head={['Sağlayıcı', 'Tür', 'Kalan', 'Yenilenir mi', 'Son tarih']} empty="Bakiye kaydı yok.">{d.credits.map((c, i) => <tr key={i}><td>{c.provider}</td><td>{L(c.kind)}</td><td>{measured(c.remaining)} {c.remaining.value === null ? '' : unitLabel(c.unit)} <Badge s={c.remaining.state} /></td><td>{c.recurring === null ? 'Bilinmiyor' : c.recurring ? 'Evet' : 'Tek seferlik'}</td><td>{date(c.expiresAt ?? c.renewsAt)}</td></tr>)}</Table></Card>
             <Card title="Sağlayıcıya göre (30 gün)"><Table head={['Sağlayıcı', 'Çağrı', 'Başarı', 'Süre']} empty="Çağrı yok.">{d.byProvider.map((p) => <tr key={p.id}><td>{p.name}</td><td>{num(p.calls)}</td><td>{measured(p.successRate, pct)}</td><td>{p.avgLatency === null ? 'Ölçülmedi' : `${num(p.avgLatency, 0)} ms`}</td></tr>)}</Table></Card>

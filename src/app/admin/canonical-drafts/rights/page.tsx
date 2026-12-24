@@ -1,6 +1,7 @@
 'use client'
 
 import { AdminOsPageShell } from '@/components/admin/os/AdminOsPageShell'
+import { askConfirm } from '@/components/admin/ui/confirm'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '@/hooks/useAuth'
 import { Loader2 } from 'lucide-react'
@@ -97,7 +98,7 @@ function pct(n: number | null | undefined): string {
 function riskTone(risk: string): string {
   if (risk === 'HIGH_SOURCE_OVERLAP') return 'border-amber-300 bg-amber-50 text-amber-950'
   if (risk === 'MEDIUM_OVERLAP') return 'border-yellow-200 bg-yellow-50 text-yellow-950'
-  if (risk === 'SOURCE_NOT_EVALUABLE') return 'border-zinc-200 bg-zinc-50 text-zinc-700'
+  if (risk === 'SOURCE_NOT_EVALUABLE') return 'border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] text-[rgb(var(--color-text))]'
   return 'border-emerald-200 bg-emerald-50 text-emerald-950'
 }
 
@@ -114,7 +115,7 @@ function confirmRightsSave(opts: {
   risk: string | null
   title: string
   id: string
-}): boolean {
+}): Promise<boolean> {
   if (opts.status === 'CLEARED') {
     const high = opts.risk === 'HIGH_SOURCE_OVERLAP'
     const msg = high
@@ -138,10 +139,10 @@ function confirmRightsSave(opts: {
           '',
           'Bu işlem haberi yayınlamaz. Devam?',
         ].join('\n')
-    return window.confirm(msg)
+    return askConfirm(msg, { ok: 'Kaydet' })
   }
   if (opts.status === 'DO_NOT_PUBLISH') {
-    return window.confirm(
+    return askConfirm(
       [
         `${RIGHTS_STATUS_TR.DO_NOT_PUBLISH} onayı`,
         '',
@@ -151,11 +152,12 @@ function confirmRightsSave(opts: {
         opts.title,
         '',
         'Devam?',
-      ].join('\n')
+      ].join('\n'),
+      { ok: 'Kaydet' }
     )
   }
   if (opts.status === 'REWRITE_REQUIRED') {
-    return window.confirm(
+    return askConfirm(
       [
         `${RIGHTS_STATUS_TR.REWRITE_REQUIRED} onayı`,
         '',
@@ -163,10 +165,11 @@ function confirmRightsSave(opts: {
         opts.title,
         '',
         'Devam?',
-      ].join('\n')
+      ].join('\n'),
+      { ok: 'Kaydet' }
     )
   }
-  return true
+  return Promise.resolve(true)
 }
 
 function PilotCard({
@@ -254,12 +257,12 @@ function PilotCard({
   async function save() {
     if (saveInFlight.current || saving) return
     if (
-      !confirmRightsSave({
+      !(await confirmRightsSave({
         status,
         risk: overlap?.risk || null,
         title: review?.title || id,
         id,
-      })
+      }))
     ) {
       return
     }
@@ -309,8 +312,9 @@ function PilotCard({
   async function publish() {
     if (deferPublish) return
     if (!review?.publishEligible) return
-    const ok = window.confirm(
-      `Bu taslağı yayınlamak istediğinize emin misiniz?\n\n${review.id}\n${review.title}\n\nBu işlem geri alınamaz (status → published).`
+    const ok = await askConfirm(
+      `Bu taslağı yayınlamak istediğinize emin misiniz?\n\n${review.id}\n${review.title}\n\nBu işlem geri alınamaz (status → published).`,
+      { ok: 'Yayınla', danger: true }
     )
     if (!ok) return
     setPublishing(true)
@@ -344,8 +348,8 @@ function PilotCard({
 
   if (loading) {
     return (
-      <div className="rounded-lg border border-zinc-200 p-6">
-        <Loader2 className="h-5 w-5 animate-spin text-zinc-500" />
+      <div className="rounded-lg border border-[rgb(var(--color-border))] p-6">
+        <Loader2 className="h-5 w-5 animate-spin text-[rgb(var(--color-muted))]" />
       </div>
     )
   }
@@ -367,10 +371,10 @@ function PilotCard({
     !review.editorialBlocker
 
   return (
-    <article className="rounded-lg border border-zinc-200 bg-white p-5 shadow-sm">
+    <article className="rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-5 shadow-sm">
       <header className="mb-4 space-y-1">
         {onToggleSelect && (
-          <label className="mb-2 flex items-center gap-2 text-sm text-zinc-700">
+          <label className="mb-2 flex items-center gap-2 text-sm text-[rgb(var(--color-text))]">
             <input
               type="checkbox"
               checked={Boolean(selected)}
@@ -379,8 +383,8 @@ function PilotCard({
             Seç
           </label>
         )}
-        <h2 className="text-lg font-semibold text-zinc-900">{review.title}</h2>
-        <p className="text-sm text-zinc-600">
+        <h2 className="text-lg font-semibold text-[rgb(var(--color-text))]">{review.title}</h2>
+        <p className="text-sm text-[rgb(var(--color-muted))]">
           Kaynak: {review.source || '—'}
           {review.sourceUrl ? (
             <>
@@ -396,7 +400,7 @@ function PilotCard({
             </>
           ) : null}
         </p>
-        <p className="text-sm font-medium text-zinc-800">
+        <p className="text-sm font-medium text-[rgb(var(--color-text))]">
           Mevcut hak durumu:{' '}
           {RIGHTS_STATUS_TR[review.rightsStatus || 'PENDING'] || review.rightsStatus || 'PENDING'}
         </p>
@@ -411,7 +415,7 @@ function PilotCard({
 
       <dl className="mb-4 grid gap-2 text-sm md:grid-cols-2">
         <div>
-          <dt className="text-zinc-500">{RIGHTS_PAGE.whyReview}</dt>
+          <dt className="text-[rgb(var(--color-muted))]">{RIGHTS_PAGE.whyReview}</dt>
           <dd className="font-medium">
             {overlap
               ? `${RISK_TR[overlap.risk] || overlap.risk} risk · benzerlik ${pct(overlap.similarity)}`
@@ -421,13 +425,13 @@ function PilotCard({
           </dd>
         </div>
         <div>
-          <dt className="text-zinc-500">{RIGHTS_PAGE.recommendedAction}</dt>
+          <dt className="text-[rgb(var(--color-muted))]">{RIGHTS_PAGE.recommendedAction}</dt>
           <dd className="font-medium">
             {overlap ? riskRecommendationTr(overlap.risk) : 'İnsan incelemesi gerekir'}
           </dd>
         </div>
         <div>
-          <dt className="text-zinc-500">Benzerlik / risk</dt>
+          <dt className="text-[rgb(var(--color-muted))]">Benzerlik / risk</dt>
           <dd className="font-medium">
             {overlap ? (
               <>
@@ -439,7 +443,7 @@ function PilotCard({
           </dd>
         </div>
         <div>
-          <dt className="text-zinc-500">Editöryel engel</dt>
+          <dt className="text-[rgb(var(--color-muted))]">Editöryel engel</dt>
           <dd className="font-medium text-amber-800">
             {review.editorialBlocker
               ? 'Yüksek kaynak benzerliği engeli'
@@ -448,37 +452,37 @@ function PilotCard({
         </div>
       </dl>
 
-      <details className="mb-4 rounded border border-zinc-200 bg-zinc-50 p-3 text-sm">
-        <summary className="cursor-pointer font-medium text-zinc-700">{RIGHTS_PAGE.techDetails}</summary>
+      <details className="mb-4 rounded border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] p-3 text-sm">
+        <summary className="cursor-pointer font-medium text-[rgb(var(--color-text))]">{RIGHTS_PAGE.techDetails}</summary>
         <dl className="mt-3 grid gap-2 md:grid-cols-2">
           <div>
-            <dt className="text-zinc-500">Haber ID</dt>
+            <dt className="text-[rgb(var(--color-muted))]">Haber ID</dt>
             <dd className="font-mono text-xs">{review.id}</dd>
           </div>
           <div>
-            <dt className="text-zinc-500">DB hak durumu</dt>
+            <dt className="text-[rgb(var(--color-muted))]">DB hak durumu</dt>
             <dd className="font-mono text-xs">
               {review.rightsStatus || 'PENDING'} / {review.rightsBasis || 'UNKNOWN'}
             </dd>
           </div>
           <div>
-            <dt className="text-zinc-500">Yayın yetkisi</dt>
+            <dt className="text-[rgb(var(--color-muted))]">Yayın yetkisi</dt>
             <dd className="font-medium">{review.publicationAuthority || '—'}</dd>
           </div>
           <div>
-            <dt className="text-zinc-500">Aktör / köken</dt>
+            <dt className="text-[rgb(var(--color-muted))]">Aktör / köken</dt>
             <dd className="font-medium">
               approved={review.hasApprovedBy ? 'yes' : 'no'} · published=
               {review.hasPublishedBy ? 'yes' : 'no'}
             </dd>
           </div>
           <div className="md:col-span-2">
-            <dt className="text-zinc-500">Source URL</dt>
+            <dt className="text-[rgb(var(--color-muted))]">Source URL</dt>
             <dd className="break-all font-mono text-xs">{review.sourceUrl || '—'}</dd>
           </div>
           <div className="md:col-span-2">
-            <dt className="text-zinc-500">Yayın kapısı engelleri</dt>
-            <dd className="font-mono text-xs text-zinc-700">
+            <dt className="text-[rgb(var(--color-muted))]">Yayın kapısı engelleri</dt>
+            <dd className="font-mono text-xs text-[rgb(var(--color-text))]">
               {review.gate.blockers.length
                 ? review.gate.blockers.join(', ')
                 : 'none (still no auto-publish)'}
@@ -487,11 +491,11 @@ function PilotCard({
           {overlap && (
             <>
               <div>
-                <dt className="text-zinc-500">Risk kodu</dt>
+                <dt className="text-[rgb(var(--color-muted))]">Risk kodu</dt>
                 <dd className="font-mono text-xs">{overlap.risk}</dd>
               </div>
               <div>
-                <dt className="text-zinc-500">En uzun eşleşen bölüm</dt>
+                <dt className="text-[rgb(var(--color-muted))]">En uzun eşleşen bölüm</dt>
                 <dd className="font-mono text-xs">
                   {overlap.maxSharedContiguousRun != null
                     ? `${overlap.maxSharedContiguousRun} tokens`
@@ -499,14 +503,14 @@ function PilotCard({
                 </dd>
               </div>
               <div className="md:col-span-2">
-                <dt className="text-zinc-500">Sınıflandırma</dt>
+                <dt className="text-[rgb(var(--color-muted))]">Sınıflandırma</dt>
                 <dd className="text-xs">{overlap.classificationReason}</dd>
               </div>
             </>
           )}
           {review.migrationBatchId && (
             <div className="md:col-span-2">
-              <dt className="text-zinc-500">Batch</dt>
+              <dt className="text-[rgb(var(--color-muted))]">Batch</dt>
               <dd className="font-mono text-xs">{review.migrationBatchId}</dd>
             </div>
           )}
@@ -515,7 +519,7 @@ function PilotCard({
 
       <div
         className={`mb-4 rounded border p-3 text-sm ${
-          overlap ? riskTone(overlap.risk) : 'border-zinc-200 bg-zinc-50 text-zinc-700'
+          overlap ? riskTone(overlap.risk) : 'border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] text-[rgb(var(--color-text))]'
         }`}
       >
         <p className="font-semibold">{RIGHTS_PAGE.whyReview}</p>
@@ -532,16 +536,16 @@ function PilotCard({
         )}
       </div>
 
-      <div className="mb-4 max-h-48 overflow-auto rounded border border-zinc-100 bg-zinc-50 p-3 text-sm whitespace-pre-wrap text-zinc-800">
+      <div className="mb-4 max-h-48 overflow-auto rounded border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] p-3 text-sm whitespace-pre-wrap text-[rgb(var(--color-text))]">
         {(review.content || '').slice(0, 1200)}
         {(review.content || '').length > 1200 ? '…' : ''}
       </div>
 
       <div className="flex flex-col gap-3 md:flex-row md:items-end">
         <label className="flex flex-1 flex-col gap-1 text-sm">
-          <span className="text-zinc-600">Hak durumu</span>
+          <span className="text-[rgb(var(--color-muted))]">Hak durumu</span>
           <select
-            className="rounded border border-zinc-300 px-3 py-2"
+            className="rounded border border-[rgb(var(--color-border))] px-3 py-2 bg-[rgb(var(--color-card))] text-[rgb(var(--color-text))]"
             value={status}
             onChange={(e) => {
               const next = e.target.value
@@ -561,9 +565,9 @@ function PilotCard({
           </select>
         </label>
         <label className="flex flex-1 flex-col gap-1 text-sm">
-          <span className="text-zinc-600">Hak dayanağı (teknik)</span>
+          <span className="text-[rgb(var(--color-muted))]">Hak dayanağı (teknik)</span>
           <select
-            className="rounded border border-zinc-300 px-3 py-2"
+            className="rounded border border-[rgb(var(--color-border))] px-3 py-2 bg-[rgb(var(--color-card))] text-[rgb(var(--color-text))]"
             value={status === 'PENDING' ? 'UNKNOWN' : basis}
             disabled={status === 'PENDING'}
             onChange={(e) => setBasis(e.target.value)}
@@ -601,7 +605,7 @@ function PilotCard({
       </div>
 
       {status === 'REWRITE_REQUIRED' && (
-        <label className="mt-3 flex items-start gap-2 text-sm text-zinc-800">
+        <label className="mt-3 flex items-start gap-2 text-sm text-[rgb(var(--color-text))]">
           <input
             type="checkbox"
             className="mt-1"
@@ -610,7 +614,7 @@ function PilotCard({
           />
           <span>
             Yüksek kaynak benzerliği engelini işaretle
-            <span className="block text-xs text-zinc-500">
+            <span className="block text-xs text-[rgb(var(--color-muted))]">
               Benzerlik skoru otomatik engel yazmaz — yalnızca bu kutuyu işaretlerseniz.
             </span>
           </span>
@@ -628,13 +632,13 @@ function PilotCard({
         </p>
       )}
       {!canPublish && review.status === 'draft' && !deferPublish && (
-        <p className="mt-2 text-xs text-zinc-600">
+        <p className="mt-2 text-xs text-[rgb(var(--color-muted))]">
           Yayınla kapalı — sunucu gate PASS değil. Hak kaydı ve gate gerekir.
         </p>
       )}
       {error && <p className="mt-2 text-sm text-red-700">{error}</p>}
       {publishMsg && <p className="mt-2 text-sm text-emerald-800">{publishMsg}</p>}
-      <p className="mt-3 text-xs text-zinc-500">
+      <p className="mt-3 text-xs text-[rgb(var(--color-muted))]">
         Hak kararı yayın kararı değildir. Actor yalnızca CMS oturumundan gelir.
       </p>
     </article>
@@ -675,7 +679,7 @@ export default function CanonicalDraftRightsPage() {
     const ids = [...selected].slice(0, BULK_MAX)
     if (!ids.length || bulkBusy) return
     const label = RIGHTS_STATUS_TR[status] || status
-    const ok = window.confirm(
+    const ok = await askConfirm(
       [
         RIGHTS_PAGE.bulkConfirmTitle,
         '',
@@ -685,7 +689,8 @@ export default function CanonicalDraftRightsPage() {
         RIGHTS_PAGE.noBulkPublish,
         '',
         'Devam?',
-      ].join('\n')
+      ].join('\n'),
+      { ok: 'İşaretle', danger: true }
     )
     if (!ok) return
     setBulkBusy(true)
@@ -804,7 +809,7 @@ export default function CanonicalDraftRightsPage() {
 
   async function finalizeCohort1() {
     if (finalizeBusy) return
-    const ok = window.confirm(
+    const ok = await askConfirm(
       [
         'Kohort #1 — toplu yeniden yazılmalı',
         '',
@@ -812,7 +817,8 @@ export default function CanonicalDraftRightsPage() {
         'Yayın yok. Actor = CMS oturumunuz.',
         '',
         'Devam?',
-      ].join('\n')
+      ].join('\n'),
+      { ok: 'İşaretle', danger: true }
     )
     if (!ok) return
     setFinalizeBusy(true)
@@ -903,7 +909,7 @@ export default function CanonicalDraftRightsPage() {
   }
 
   if (!user) {
-    return <div className="p-8 text-center text-zinc-600">CMS oturumu gerekli</div>
+    return <div className="p-8 text-center text-[rgb(var(--color-muted))]">CMS oturumu gerekli</div>
   }
 
   const canFinalize =
@@ -925,9 +931,9 @@ export default function CanonicalDraftRightsPage() {
 
         <div className="mt-4 flex flex-wrap items-center gap-3 text-sm">
           <label className="flex items-center gap-2">
-            <span className="text-zinc-600">Kohort</span>
+            <span className="text-[rgb(var(--color-muted))]">Kohort</span>
             <select
-              className="rounded border border-zinc-300 px-2 py-1"
+              className="rounded border border-[rgb(var(--color-border))] px-2 py-1 bg-[rgb(var(--color-card))] text-[rgb(var(--color-text))]"
               value={filter}
               onChange={(e) => setFiltre(e.target.value as QueueFiltre)}
             >
@@ -951,18 +957,18 @@ export default function CanonicalDraftRightsPage() {
 
         <div className="mt-4 grid gap-3 md:grid-cols-2">
           <label className="flex flex-col gap-1 text-sm md:col-span-2">
-            <span className="text-zinc-600">Ara</span>
+            <span className="text-[rgb(var(--color-muted))]">Ara</span>
             <input
-              className="rounded border border-zinc-300 px-3 py-2"
+              className="rounded border border-[rgb(var(--color-border))] px-3 py-2 bg-[rgb(var(--color-card))] text-[rgb(var(--color-text))]"
               placeholder={RIGHTS_PAGE.searchPlaceholder}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
           </label>
           <label className="flex flex-col gap-1 text-sm">
-            <span className="text-zinc-600">{RIGHTS_PAGE.filterStatus}</span>
+            <span className="text-[rgb(var(--color-muted))]">{RIGHTS_PAGE.filterStatus}</span>
             <select
-              className="rounded border border-zinc-300 px-2 py-1.5"
+              className="rounded border border-[rgb(var(--color-border))] px-2 py-1.5 bg-[rgb(var(--color-card))] text-[rgb(var(--color-text))]"
               value={statusFiltre}
               onChange={(e) => setStatusFiltre(e.target.value as StatusFiltre)}
             >
@@ -974,9 +980,9 @@ export default function CanonicalDraftRightsPage() {
             </select>
           </label>
           <label className="flex flex-col gap-1 text-sm">
-            <span className="text-zinc-600">{RIGHTS_PAGE.filterRisk}</span>
+            <span className="text-[rgb(var(--color-muted))]">{RIGHTS_PAGE.filterRisk}</span>
             <select
-              className="rounded border border-zinc-300 px-2 py-1.5"
+              className="rounded border border-[rgb(var(--color-border))] px-2 py-1.5 bg-[rgb(var(--color-card))] text-[rgb(var(--color-text))]"
               value={riskFiltre}
               onChange={(e) => setRiskFiltre(e.target.value as RiskFiltre)}
             >
@@ -988,9 +994,9 @@ export default function CanonicalDraftRightsPage() {
             </select>
           </label>
           <label className="flex flex-col gap-1 text-sm">
-            <span className="text-zinc-600">{RIGHTS_PAGE.filterSource}</span>
+            <span className="text-[rgb(var(--color-muted))]">{RIGHTS_PAGE.filterSource}</span>
             <select
-              className="rounded border border-zinc-300 px-2 py-1.5"
+              className="rounded border border-[rgb(var(--color-border))] px-2 py-1.5 bg-[rgb(var(--color-card))] text-[rgb(var(--color-text))]"
               value={sourceFiltre}
               onChange={(e) => setSourceFiltre(e.target.value)}
             >
@@ -1013,13 +1019,13 @@ export default function CanonicalDraftRightsPage() {
         </div>
 
         {progressLine && (
-          <p className="mt-3 rounded border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-800">
+          <p className="mt-3 rounded border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] px-3 py-2 text-xs text-[rgb(var(--color-text))]">
             {progressLine}
           </p>
         )}
-        {sortStatus && <p className="mt-2 text-xs text-zinc-600">{sortStatus}</p>}
+        {sortStatus && <p className="mt-2 text-xs text-[rgb(var(--color-muted))]">{sortStatus}</p>}
         {firstTwo.length === 2 && (
-          <p className="mt-1 font-mono text-xs text-zinc-500">
+          <p className="mt-1 font-mono text-xs text-[rgb(var(--color-muted))]">
             İlk iki (risk sırası): {firstTwo[0]} → {firstTwo[1]}
           </p>
         )}
@@ -1031,7 +1037,7 @@ export default function CanonicalDraftRightsPage() {
       </header>
 
       {visibleIds.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 rounded border border-zinc-200 bg-white p-3 text-sm">
+        <div className="flex flex-wrap items-center gap-2 rounded border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-3 text-sm">
           <button
             type="button"
             className="rounded border px-2 py-1"
@@ -1046,7 +1052,7 @@ export default function CanonicalDraftRightsPage() {
           >
             {RIGHTS_PAGE.clearSelection}
           </button>
-          <span className="text-zinc-600">
+          <span className="text-[rgb(var(--color-muted))]">
             {selected.size} seçili (en fazla {BULK_MAX})
           </span>
           <button
@@ -1073,24 +1079,24 @@ export default function CanonicalDraftRightsPage() {
           >
             {RIGHTS_PAGE.bulkPending}
           </button>
-          {bulkMsg && <p className="w-full text-xs text-zinc-700">{bulkMsg}</p>}
+          {bulkMsg && <p className="w-full text-xs text-[rgb(var(--color-text))]">{bulkMsg}</p>}
         </div>
       )}
 
       {queueItems.length === 0 && !queueError && (
-        <div className="flex items-center gap-2 text-sm text-zinc-600">
+        <div className="flex items-center gap-2 text-sm text-[rgb(var(--color-muted))]">
           <Loader2 className="h-4 w-4 animate-spin" /> {RIGHTS_PAGE.loading}
         </div>
       )}
 
       {queueItems.length > 0 && filteredItems.length === 0 && (
-        <p className="text-sm text-zinc-600">{RIGHTS_PAGE.empty}</p>
+        <p className="text-sm text-[rgb(var(--color-muted))]">{RIGHTS_PAGE.empty}</p>
       )}
 
       {displayGroups.map((group) => (
         <section key={group.key} className="space-y-4">
           {group.label && (
-            <h2 className="border-b border-zinc-200 pb-1 text-sm font-semibold text-zinc-800">
+            <h2 className="border-b border-[rgb(var(--color-border))] pb-1 text-sm font-semibold text-[rgb(var(--color-text))]">
               Kaynak: {group.label} ({group.items.length})
             </h2>
           )}

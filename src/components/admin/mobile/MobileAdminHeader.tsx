@@ -65,7 +65,8 @@ function resolveNestedMeta(pathname: string): { title: string; backHref: string 
   return null
 }
 
-export function MobileAdminHeader() {
+/** `area` / `page`: kabuğun tek menü tanımından gelen konum (alan › sayfa); verilirse başlık ondan okunur. */
+export function MobileAdminHeader({ area, page }: { area?: string | null; page?: string | null } = {}) {
   const { user, roleLabel } = useCmsAuth()
   const { hideChrome, pendingBadge, openSearch, openNotif } = useMobileAdmin()
   const pathname = usePathname()
@@ -100,18 +101,22 @@ export function MobileAdminHeader() {
               <ArrowLeft className="h-5 w-5" />
             </button>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[15px] font-bold leading-tight tracking-tight text-[rgb(var(--color-text))]">
-                {nested.title}
+              <p role="heading" aria-level={1} className="truncate text-[15px] font-bold leading-tight tracking-tight text-[rgb(var(--color-text))]">
+                {page ?? nested.title}
               </p>
-              <p className="truncate text-[11px] text-[rgb(var(--color-muted))]">Menü</p>
+              <p className="truncate text-[11px] text-[rgb(var(--color-muted))]">{area ?? 'Menü'}</p>
             </div>
           </>
         ) : (
           <div className="min-w-0 flex-1 px-1">
-            <p className="truncate text-[15px] font-bold leading-tight tracking-tight text-[rgb(var(--color-text))]">
-              <span className="text-[rgb(var(--color-brand))]">Na</span>Haber Newsroom
+            <p role="heading" aria-level={1} className="truncate text-[15px] font-bold leading-tight tracking-tight text-[rgb(var(--color-text))]">
+              {page ?? (
+                <>
+                  <span className="text-[rgb(var(--color-brand))]">Na</span>Haber
+                </>
+              )}
             </p>
-            <p className="truncate text-[11px] text-[rgb(var(--color-muted))]">{roleLabel}</p>
+            <p className="truncate text-[11px] text-[rgb(var(--color-muted))]">{area ?? roleLabel}</p>
           </div>
         )}
 

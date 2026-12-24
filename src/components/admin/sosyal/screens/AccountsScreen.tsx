@@ -105,7 +105,8 @@ export function AccountsScreen() {
   const sp = useSearchParams()
   const router = useRouter()
   const [f, setF] = useState<Filters>(() => readFilters(sp))
-  const [shown, setShown] = useState(PAGE)
+  // «Daha fazla» ile açılan satır sayısı da adreste: hesaptan geri dönünce liste kısalmaz
+  const [shown, setShown] = useState(() => Math.min(3000, Math.max(PAGE, Math.round(Number(sp?.get('adet'))) || PAGE)))
   const [more, setMore] = useState(false)
   const me = useStudioQuery<{ publishers: Array<{ id: string; name: string }> }>('/api/social/me')
   const pubName = useMemo(() => new Map((me.data?.publishers ?? []).map((p) => [p.id, p.name])), [me.data])
@@ -116,12 +117,15 @@ export function AccountsScreen() {
       if (v === true) qs.set(k, '1')
       else if (typeof v === 'string' && v && !(k === 'gorunum' && v === 'liste') && !(k === 'grup' && v === 'il')) qs.set(k, v)
     }
+    if (shown > PAGE) qs.set('adet', String(shown))
     const s = qs.toString()
     router.replace(s ? `?${s}` : '?', { scroll: false })
-    setShown(PAGE)
-  }, [f, router])
+  }, [f, shown, router])
 
-  const set = <K extends keyof Filters>(k: K, v: Filters[K]) => setF((x) => ({ ...x, [k]: v }))
+  const set = <K extends keyof Filters>(k: K, v: Filters[K]) => {
+    setF((x) => ({ ...x, [k]: v }))
+    if (k !== 'gorunum') setShown(PAGE)
+  }
 
   const brandLabel = useMemo(() => {
     const m = new Map<string, string>()
@@ -190,7 +194,10 @@ export function AccountsScreen() {
   }, [list])
   const provinceCount = useMemo(() => new Set(accounts.flatMap(citiesOf)).size, [accounts])
   const activeMore = [f.il, f.bolge, f.marka, f.kat, f.durum, f.yetki].filter(Boolean).length
-  const reset = () => setF((x) => ({ ...readFilters(null), gorunum: x.gorunum, grup: x.grup }))
+  const reset = () => {
+    setF((x) => ({ ...readFilters(null), gorunum: x.gorunum, grup: x.grup }))
+    setShown(PAGE)
+  }
   const brandText = (a: StudioAccount) => brandLabel.get(brandOf(a)) ?? ''
 
   if (error) return <ErrorBox error={error} onRetry={() => void reload()} />

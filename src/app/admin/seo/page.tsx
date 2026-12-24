@@ -1,5 +1,6 @@
 'use client'
 
+import { AdminOsErrorState } from '@/components/admin/os/AdminOsPageShell'
 import { auth } from '@/lib/firebase/auth'
 
 import { useEffect, useState, useCallback } from 'react'
@@ -44,6 +45,8 @@ export default function SeoManagementPage() {
   const [stats, setStats] = useState<SeoStats>({ total: 0, withSeoTitle: 0, withSeoDesc: 0, withSlug: 0, missingAny: 0 })
   const [issues, setIssues] = useState<SeoIssue[]>([])
   const [loading, setLoading] = useState(true)
+  /** Sayımlardan biri okunamadıysa puan hesaplanmaz («%100, sorun yok» yanlış olur). */
+  const [failed, setFailed] = useState(false)
   const [fixing, setFixing] = useState<string | null>(null)
 
   const loadData = useCallback(async () => {
@@ -56,6 +59,7 @@ export default function SeoManagementPage() {
         getDocs(query(collection(db, Collections.NEWS), where('status', '==', 'published'), where('slug', '==', ''), orderBy('publishedAt', 'desc'), limit(50))).catch(() => null),
       ])
 
+      setFailed(!totalSnap || !noSeoTitleSnap || !noSeoDescSnap || !noSlugSnap)
       const issueList: SeoIssue[] = []
       const seen = new Set<string>()
 
@@ -90,7 +94,7 @@ export default function SeoManagementPage() {
         withSlug: (totalSnap?.data().count ?? 0) - (noSlugSnap?.size ?? 0),
         missingAny: seen.size,
       })
-    } catch (e) { console.error(e) }
+    } catch (e) { console.error(e); setFailed(true) }
     finally { setLoading(false) }
   }, [])
 
@@ -123,9 +127,10 @@ export default function SeoManagementPage() {
     finally { setFixing(null) }
   }
 
+  const known = !loading && !failed && stats.total > 0
   const score = stats.total > 0
     ? Math.round(((stats.withSeoTitle + stats.withSeoDesc + stats.withSlug) / (stats.total * 3)) * 100)
-    : 100
+    : 0
 
   const scoreColor = score >= 80 ? 'text-emerald-600' : score >= 60 ? 'text-amber-600' : 'text-red-600'
   const scoreBg = score >= 80 ? 'bg-emerald-500' : score >= 60 ? 'bg-amber-500' : 'bg-red-500'
@@ -146,9 +151,9 @@ export default function SeoManagementPage() {
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
           <div className="sm:col-span-2 xl:col-span-1 flex flex-col items-center justify-center rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-6">
             <p className="text-xs font-bold uppercase tracking-wide text-[rgb(var(--color-muted))]">SEO Skoru</p>
-            <p className={cn('mt-2 text-5xl font-black tabular-nums', scoreColor)}>{score}<span className="text-2xl">%</span></p>
+            <p className={cn('mt-2 text-5xl font-black tabular-nums', known ? scoreColor : 'text-[rgb(var(--color-muted))]')}>{known ? <><span className="text-2xl">%</span>{score}</> : '—'}</p>
             <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-[rgb(var(--color-surface))]">
-              <div className={cn('h-full rounded-full transition-all', scoreBg)} style={{ width: `${score}%` }} />
+              <div className={cn('h-full rounded-full transition-all', scoreBg)} style={{ width: known ? `${score}%` : 0 }} />
             </div>
           </div>
           {[
@@ -159,8 +164,8 @@ export default function SeoManagementPage() {
           ].map(s => (
             <div key={s.label} className="rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-5">
               <p className="text-xs font-bold uppercase tracking-wide text-[rgb(var(--color-muted))]">{s.label}</p>
-              <p className={cn('mt-1.5 text-2xl font-black tabular-nums', s.color)}>{loading ? '–' : s.value}</p>
-              <p className="text-xs text-[rgb(var(--color-muted))]">/ {stats.total} haber</p>
+              <p className={cn('mt-1.5 text-2xl font-black tabular-nums', s.color)}>{known ? s.value : '—'}</p>
+              <p className="text-xs text-[rgb(var(--color-muted))]">/ {known ? stats.total : '—'} haber</p>
             </div>
           ))}
         </div>
@@ -170,17 +175,20 @@ export default function SeoManagementPage() {
           <div className="flex items-center justify-between border-b border-[rgb(var(--color-border))] px-5 py-3">
             <div className="flex items-center gap-2">
               <AlertTriangle className="h-4 w-4 text-amber-500" />
-              <h2 className="text-sm font-bold text-[rgb(var(--color-text))]">SEO Sorunları ({issues.length})</h2>
+              <h2 className="text-sm font-bold text-[rgb(var(--color-text))]">SEO Sorunları ({failed ? '—' : issues.length})</h2>
+              <span className="text-xs text-[rgb(var(--color-muted))]">Her sorun türünde en çok 50 haber okunur.</span>
             </div>
           </div>
           {loading ? (
             <div className="space-y-3 p-4">
               {Array.from({ length: 5 }).map((_, i) => <div key={i} className="h-16 animate-pulse rounded-xl bg-[rgb(var(--color-surface))]" />)}
             </div>
+          ) : failed ? (
+            <div className="p-4"><AdminOsErrorState title="SEO durumu okunamadı" description="Sayımların en az biri alınamadı; puan hesaplanmadı." onRetry={() => void loadData()} /></div>
           ) : issues.length === 0 ? (
             <div className="flex flex-col items-center gap-2 py-16 text-center">
               <CheckCircle2 className="h-10 w-10 text-emerald-500" />
-              <p className="text-lg font-bold text-emerald-700 dark:text-emerald-400">Mükemmel! SEO sorunu yok</p>
+              <p className="text-lg font-bold text-emerald-700 dark:text-emerald-400">{stats.total > 0 ? 'SEO sorunu bulunmadı' : 'Yayında haber yok'}</p>
             </div>
           ) : (
             <div className="divide-y divide-[rgb(var(--color-border))]">

@@ -1,6 +1,7 @@
 'use client'
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { askConfirm } from '@/components/admin/ui/confirm'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import toast from 'react-hot-toast'
@@ -209,7 +210,7 @@ function AiDraftsPageInner() {
   }
 
   async function rejectDraft(jobId: string) {
-    if (!window.confirm('Bu AI taslağını reddetmek istiyor musunuz? Silinmez; yeniden üretilmez.')) return
+    if (!(await askConfirm('Bu AI taslağını reddetmek istiyor musunuz? Silinmez; yeniden üretilmez.', { ok: 'Reddet', danger: true }))) return
     setBusy(true)
     try {
       const res = await fetch(`/api/admin/crawler/ai-drafts/${encodeURIComponent(jobId)}`, {
@@ -237,6 +238,8 @@ function AiDraftsPageInner() {
     }
   }
 
+  const unread = Boolean(error) && items.length === 0
+
   return (
     <AdminOsPageShell
       title="AI Taslakları"
@@ -255,14 +258,14 @@ function AiDraftsPageInner() {
           className={`rounded px-3 py-1 ${tab === 'completed' ? 'bg-[rgb(var(--color-surface))] font-semibold' : 'underline'}`}
           onClick={() => setParams({ tab: 'completed', page: '1' })}
         >
-          Tamamlanan Taslaklar ({counts.completed})
+          Tamamlanan Taslaklar ({unread ? '—' : counts.completed})
         </button>
         <button
           type="button"
           className={`rounded px-3 py-1 ${tab === 'failed' ? 'bg-[rgb(var(--color-surface))] font-semibold' : 'underline'}`}
           onClick={() => setParams({ tab: 'failed', page: '1' })}
         >
-          Başarısız AI İşleri ({counts.failed})
+          Başarısız AI İşleri ({unread ? '—' : counts.failed})
         </button>
         <label className="ml-auto flex items-center gap-2">
           Sayfa boyutu
@@ -290,7 +293,9 @@ function AiDraftsPageInner() {
         </label>
       </div>
 
-      {items.length === 0 && !unavailable ? (
+      {unread ? (
+        <p className="text-sm text-[rgb(var(--color-muted))]">Taslaklar okunamadı.</p>
+      ) : items.length === 0 && !unavailable ? (
         <p className="text-sm text-[rgb(var(--color-muted))]">
           {tab === 'failed' ? 'Başarısız AI işi yok.' : 'Tamamlanan AI taslağı yok.'}
         </p>
@@ -400,7 +405,7 @@ function AiDraftsPageInner() {
           Önceki
         </button>
         <span>
-          Sayfa {page} / {totalPages} · Toplam {total}
+          Sayfa {page} / {totalPages} · Toplam {unread ? '—' : total}
         </span>
         <button
           type="button"

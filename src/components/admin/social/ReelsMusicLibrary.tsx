@@ -6,6 +6,7 @@
  * seçilmediyse haberin kategorisine atanmış müziği konuşmanın altında çalar.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { askConfirm } from '@/components/admin/ui/confirm'
 import { getDownloadURL, ref as storageRef, uploadBytesResumable } from 'firebase/storage'
 import { Loader2, Music2, Pause, Play, Star, Trash2, Upload } from 'lucide-react'
 import { auth } from '@/lib/firebase/auth'
@@ -250,7 +251,7 @@ export function ReelsMusicLibrary() {
                 <Star className={cn('h-3 w-3', t.isDefault && 'fill-amber-400 text-amber-500')} />
                 {t.isDefault ? 'Varsayılan' : 'Varsayılan yap'}
               </button>
-              <button type="button" aria-label="Sil" onClick={async () => { if (confirm(`«${t.name}» depodan silinsin mi? Bu geri alınamaz.`)) { if (await del(`/api/admin/social/reels/music/${t.id}`)) void load(); else setErr('Silinemedi') } }} className="p-1 text-[rgb(var(--color-muted))] hover:text-red-600">
+              <button type="button" aria-label="Sil" onClick={async () => { if (await askConfirm(`«${t.name}» depodan silinsin mi? Bu geri alınamaz.`, { ok: 'Sil', danger: true })) { if (await del(`/api/admin/social/reels/music/${t.id}`)) void load(); else setErr('Silinemedi') } }} className="p-1 text-[rgb(var(--color-muted))] hover:text-red-600">
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
             </div>

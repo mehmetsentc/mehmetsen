@@ -5,6 +5,7 @@
  * adım adım ilerleyişi. Sıkı liste: her iş tek satır (tür ikonu, başlık, durum, süre, mini adım
  * noktaları + o anki adım, «Videoyu aç» / «Stüdyoya git»); adım ayrıntısı satıra tıklayınca açılır.
  * Süren işler en üstte. Tür / kategori / hesap filtresi ve gruplama adres satırında + localStorage'da.
+ * Açılan satır adreste `?is=<iş kimliği>` ile durur; bu adresle gelince o satır açık gelir.
  * Süren iş varken 3 sn'de bir, yoksa 20 sn'de bir yenilenir; sekme gizliyken sormaz.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -34,8 +35,19 @@ import {
   type GorevGroupBy,
   type GorevStatusFilter,
 } from '@/lib/jobs/gorevFilter'
+import { gorevAccountHref, gorevNewsHref } from '@/lib/jobs/gorevLinks'
 
 const STORE_KEY = 'nahaber.gorevMerkezi.filtre'
+/** Adreste açık satır: `?is=<iş kimliği>` (süzgeç parametrelerinin yanında durur). */
+const OPEN_KEY = 'is'
+
+/** Süzgeç + açık satır adres satırına yazılır (sayfa yeniden yüklenmez). */
+function writeUrl(filterQuery: string, openId: string | null) {
+  const p = new URLSearchParams(filterQuery)
+  if (openId) p.set(OPEN_KEY, openId)
+  const q = p.toString()
+  window.history.replaceState(window.history.state, '', `${window.location.pathname}${q ? `?${q}` : ''}${window.location.hash}`)
+}
 
 const STATUS_TABS: Array<{ id: GorevStatusFilter; label: string; dot: string }> = [
   { id: 'tumu', label: 'Tümü', dot: 'bg-slate-400' },
@@ -48,6 +60,7 @@ const GROUPS: Array<{ id: GorevGroupBy; label: string }> = [
   { id: 'tur', label: 'Türe göre' },
   { id: 'kategori', label: 'Kategoriye göre' },
   { id: 'hesap', label: 'Hesaba göre' },
+  { id: 'haber', label: 'Habere / projeye göre' },
 ]
 
 const mmss = (ms: number) => {
@@ -160,15 +173,20 @@ function TaskRow({ t, now, open, onToggle }: { t: GorevTask; now: number; open: 
   const director = t.steps.steps.find((s) => s.id === 'yonetmen' && s.note)
   const Icon = kindIcon(t)
   const stepName = currentStepLabel(t)
+  // yalnız gerçek haber / hesap kimliğinde bağlantı (liste, hikâye, kart anahtarlarında yok)
+  const newsHref = gorevNewsHref(t.newsId)
+  const accountHref = gorevAccountHref(t.account?.id)
 
   return (
-    <li className={cn('gm-in border-b border-[rgb(var(--color-border))] last:border-b-0', running && 'bg-[#ff4d3d]/[0.04]')}>
+    <li id={`gorev-${t.id}`} className={cn('gm-in border-b border-[rgb(var(--color-border))] last:border-b-0', running && 'bg-[#ff4d3d]/[0.04]')}>
       <div
         role="button"
         tabIndex={0}
         aria-expanded={open}
         onClick={onToggle}
         onKeyDown={(e) => {
+          // satırın içindeki bağlantıda Enter bağlantıyı açar, satırı değil
+          if (e.target !== e.currentTarget) return
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault()
             onToggle()
@@ -201,7 +219,19 @@ function TaskRow({ t, now, open, onToggle }: { t: GorevTask; now: number; open: 
           </div>
           <div className="mt-0.5 flex min-w-0 items-center gap-1 overflow-hidden">
             {t.category && <Chip>{t.category}</Chip>}
-            {t.account && <Chip tone="blue">{accountLabel(t.account)}</Chip>}
+            {t.account &&
+              (accountHref ? (
+                <Link href={accountHref} onClick={(e) => e.stopPropagation()} title="Hesabı aç" className="inline-flex shrink-0 hover:opacity-80">
+                  <Chip tone="blue">{accountLabel(t.account)}</Chip>
+                </Link>
+              ) : (
+                <Chip tone="blue">{accountLabel(t.account)}</Chip>
+              ))}
+            {newsHref && (
+              <Link href={newsHref} onClick={(e) => e.stopPropagation()} className="shrink-0 text-[10.5px] font-semibold text-[rgb(var(--color-brand))] hover:underline">
+                Haberi aç
+              </Link>
+            )}
             {failed && t.error && <span className="truncate text-[10.5px] text-red-500">{t.error}</span>}
             {/* dar ekranda ilerleme burada */}
             <span className="truncate text-[10.5px] text-[rgb(var(--color-muted))] md:hidden">{stepName}</span>
@@ -282,6 +312,16 @@ function TaskRow({ t, now, open, onToggle }: { t: GorevTask; now: number; open: 
             <Link href={t.href} className="rounded-lg border border-[rgb(var(--color-border))] px-2.5 py-1 font-semibold">
               Stüdyoya git
             </Link>
+            {newsHref && (
+              <Link href={newsHref} className="rounded-lg border border-[rgb(var(--color-border))] px-2.5 py-1 font-semibold">
+                Haberi aç
+              </Link>
+            )}
+            {accountHref && (
+              <Link href={accountHref} className="rounded-lg border border-[rgb(var(--color-border))] px-2.5 py-1 font-semibold">
+                Hesabı aç
+              </Link>
+            )}
           </div>
         </div>
       )}
@@ -314,18 +354,35 @@ export function GorevMerkezi() {
   const [now, setNow] = useState(() => Date.now())
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const last = useRef<GorevTask[] | null>(null)
+  // adres satırını yazarken güncel süzgeç ve açık satırlar (yeniden çizim beklemeden)
+  const filterRef = useRef<GorevFilterState>(DEFAULT_FILTER)
+  const openRef = useRef<Set<string>>(new Set())
+  /** Adresteki `?is=` — en son açılan satır; null = yok */
+  const urlOpen = useRef<string | null>(null)
+  /** Adresle gelinen iş: liste gelince satırına kaydırılır */
+  const pendingScroll = useRef<string | null>(null)
+  const [openMissing, setOpenMissing] = useState(false)
 
   // filtre: önce adres satırı, yoksa son seçim (localStorage)
   useEffect(() => {
+    const openId = (new URLSearchParams(window.location.search).get(OPEN_KEY) ?? '').trim().slice(0, 200)
     let f = parseFilter(window.location.search)
-    if (isDefaultFilter(f)) {
+    // `?is=` ile gelindiyse son seçim uygulanmaz: saklı süzgeç aranan işi gizlemesin
+    if (isDefaultFilter(f) && !openId) {
       try {
         f = parseFilter(window.localStorage.getItem(STORE_KEY) ?? '')
       } catch {
         /* gizli mod */
       }
     }
+    filterRef.current = f
     setFilterState(f)
+    if (openId) {
+      urlOpen.current = openId
+      pendingScroll.current = openId
+      openRef.current = new Set([openId])
+      setOpenIds(openRef.current)
+    }
   }, [])
 
   const setFilter = useCallback((patch: Partial<GorevFilterState>) => {
@@ -337,8 +394,8 @@ export function GorevMerkezi() {
       } catch {
         /* gizli mod */
       }
-      const url = `${window.location.pathname}${q ? `?${q}` : ''}${window.location.hash}`
-      window.history.replaceState(window.history.state, '', url)
+      filterRef.current = next
+      writeUrl(q, urlOpen.current)
       return next
     })
   }, [])
@@ -387,16 +444,38 @@ export function GorevMerkezi() {
   const facetActive = !!(filter.kind || filter.category || filter.account)
 
   const toggle = useCallback((id: string) => {
-    setOpenIds((cur) => {
-      const next = new Set(cur)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
+    const next = new Set(openRef.current)
+    const opening = !next.has(id)
+    if (opening) next.add(id)
+    else next.delete(id)
+    openRef.current = next
+    setOpenIds(next)
+    // adres: en son açılan satır `?is=` ile durur; o satır kapanınca silinir
+    if (opening) urlOpen.current = id
+    else if (urlOpen.current === id) urlOpen.current = null
+    writeUrl(filterToQuery(filterRef.current), urlOpen.current)
   }, [])
 
+  // `?is=` ile gelindiyse: liste gelince satır açık durur ve görünür yere kaydırılır
+  useEffect(() => {
+    const id = pendingScroll.current
+    if (!id || tasks === null) return
+    pendingScroll.current = null
+    if (!tasks.some((t) => t.id === id)) {
+      // iş listede yok (24 saatten eski ya da başka kullanıcının): adres temizlenir, kullanıcıya söylenir
+      urlOpen.current = null
+      openRef.current = new Set()
+      setOpenIds(openRef.current)
+      writeUrl(filterToQuery(filterRef.current), null)
+      setOpenMissing(true)
+      return
+    }
+    requestAnimationFrame(() => document.getElementById(`gorev-${id}`)?.scrollIntoView({ block: 'center' }))
+  }, [tasks])
+  const openNotice = openMissing ? 'Bağlantıdaki iş bu listede yok. Liste yalnız son 24 saatin işlerini gösterir.' : null
+
   const { active: shell } = useStudioShell()
-  if (shell) return <ProductionCenterV2 tasks={tasks} error={err} now={now} filter={filter} setFilter={setFilter} facets={facets} counts={counts} groups={groups} shownCount={shownCount} openIds={openIds} toggle={toggle} reload={() => void load()} />
+  if (shell) return <ProductionCenterV2 tasks={tasks} error={err} now={now} filter={filter} setFilter={setFilter} facets={facets} counts={counts} groups={groups} shownCount={shownCount} openIds={openIds} toggle={toggle} reload={() => void load()} notice={openNotice} />
 
   return (
     <div className="space-y-3">
@@ -408,7 +487,9 @@ export function GorevMerkezi() {
         <div className="inline-flex max-w-full items-center overflow-x-auto rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] [&::-webkit-scrollbar]:hidden max-md:w-full" role="tablist" aria-label="Durum">
           {STATUS_TABS.map((s, i) => {
             const active = filter.status === s.id
-            const n = counts[s.id]
+            // liste gelmeden (ya da hiç okunamadıysa) sayı yok: «—», 0 değil
+            const n = tasks === null ? null : counts[s.id]
+            const hot = (n ?? 0) > 0
             return (
               <button
                 key={s.id}
@@ -422,9 +503,9 @@ export function GorevMerkezi() {
                   active ? 'bg-[#0a1a33] text-white' : 'hover:bg-[rgb(var(--color-border))]/30',
                 )}
               >
-                <span className={cn('h-2 w-2 rounded-full', s.dot, s.id === 'suren' && n > 0 && 'gm-run')} />
+                <span className={cn('h-2 w-2 rounded-full', s.dot, s.id === 'suren' && hot && 'gm-run')} />
                 {s.label}
-                <span className={cn('font-mono tabular-nums', active ? 'text-white' : s.id === 'suren' && n > 0 ? 'text-[#ff4d3d]' : s.id === 'hata' && n > 0 ? 'text-red-500' : 'text-[rgb(var(--color-muted))]')}>{n}</span>
+                <span className={cn('font-mono tabular-nums', active ? 'text-white' : s.id === 'suren' && hot ? 'text-[#ff4d3d]' : s.id === 'hata' && hot ? 'text-red-500' : 'text-[rgb(var(--color-muted))]')}>{n ?? '—'}</span>
               </button>
             )
           })}
@@ -505,6 +586,11 @@ export function GorevMerkezi() {
         <StudioLoadError error={err} onRetry={() => void load()}>
           <p className="rounded-lg bg-red-500/10 p-2.5 text-sm text-red-600">{err}</p>
         </StudioLoadError>
+      )}
+      {openNotice && (
+        <p className="rounded-lg border border-[rgb(var(--color-border))] p-2.5 text-sm text-[rgb(var(--color-muted))]" role="status">
+          {openNotice}
+        </p>
       )}
       {tasks === null && !err && (
         <p className="flex items-center gap-2 text-sm text-[rgb(var(--color-muted))]">

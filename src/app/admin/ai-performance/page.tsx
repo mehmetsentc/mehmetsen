@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import {
   AdminOsEmptyState,
+  AdminOsErrorState,
   AdminOsMetricGrid,
   AdminOsPageShell,
 } from '@/components/admin/os/AdminOsPageShell'
@@ -25,6 +26,7 @@ export default function AiPerformancePage() {
   } | null>(null)
   const [byType, setByType] = useState<Record<string, number>>({})
   const [recent, setRecent] = useState<AgentTask[]>([])
+  const [failed, setFailed] = useState(false)
 
   const load = useCallback(async () => {
     try {
@@ -34,12 +36,13 @@ export default function AiPerformancePage() {
         byType?: Record<string, number>
         recent?: AgentTask[]
       }
-      if (!res.ok) return
+      if (!res.ok) throw new Error('ai-performance')
       setTotals(body.totals ?? null)
       setByType(body.byType ?? {})
       setRecent(body.recent ?? [])
+      setFailed(false)
     } catch {
-      /* ignore */
+      setFailed(true)
     }
   }, [])
 
@@ -51,23 +54,24 @@ export default function AiPerformancePage() {
     <AdminOsPageShell title="AI Performans" subtitle="Latency/cost uydurma skor yok — task bus metrikleri">
       <AdminOsMetricGrid
         items={[
-          { label: 'Görev', value: String(totals?.tasks ?? 0) },
-          { label: 'Tamamlanan', value: String(totals?.completed ?? 0), tone: 'ok' },
-          { label: 'Başarısız', value: String(totals?.failed ?? 0), tone: 'warn' },
+          { label: 'Görev', value: String(totals?.tasks ?? '—') },
+          { label: 'Tamamlanan', value: String(totals?.completed ?? '—'), tone: 'ok' },
+          { label: 'Başarısız', value: String(totals?.failed ?? '—'), tone: 'warn' },
           {
             label: 'Başarı %',
             value: totals?.successRate == null ? '—' : String(totals.successRate),
             tone: 'ai',
           },
-          { label: 'İnsan lazım', value: String(totals?.needsHuman ?? 0) },
+          { label: 'İnsan lazım', value: String(totals?.needsHuman ?? '—') },
         ]}
       />
+      {failed ? <AdminOsErrorState title="AI performansı okunamadı" description="Kayıtlar silinmedi; bağlantı ya da yetki sorunu olabilir." onRetry={() => void load()} /> : null}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-4">
           <h2 className="admin-section-title mb-3">Tip dağılımı</h2>
           {Object.keys(byType).length === 0 ? (
-            <p className="text-sm text-[rgb(var(--color-muted))]">Henüz task yok.</p>
+            <p className="text-sm text-[rgb(var(--color-muted))]">{failed ? 'Okunamadı.' : 'Henüz görev yok.'}</p>
           ) : (
             <ul className="space-y-2">
               {Object.entries(byType).map(([k, v]) => (
@@ -87,7 +91,7 @@ export default function AiPerformancePage() {
             </Link>
           </div>
           {recent.length === 0 ? (
-            <AdminOsEmptyState title="Veri yok" description="Pipeline veya AI Görevler task ürettiğinde dolar." />
+            failed ? <p className="text-sm text-[rgb(var(--color-muted))]">Okunamadı.</p> : <AdminOsEmptyState title="Veri yok" description="AI görevi oluştukça burada listelenir." />
           ) : (
             <ul className="space-y-2">
               {recent.slice(0, 8).map((t) => (

@@ -14,6 +14,7 @@
  * - Yalnız tip içe aktarılır; uygulama kodundan çalışma zamanı içe aktarımı yok.
  */
 import type { FixtureRoute } from './uiOsFixtureApiTypes'
+import type { AiEditorDocument, AiEditorPromptDocument } from '@/types/aiEditor'
 import type { AiUsageAggregate } from '@/lib/ai/usage/aggregate'
 import type { AgentTask, CityOpsSettings } from '@/types/newsroomOs'
 import type { PublisherRecord } from '@/types/publisher'
@@ -1015,6 +1016,22 @@ const SMM_QUEUE = [
 
 // ─── yol tablosu ─────────────────────────────────────────────────────────────
 
+const AI_EDITOR_DETAIL = /^\/api\/admin\/ai-editors\/[^/]+$/
+
+const aiEditor = (id: string, name: string, desk: string, categoryIds: string[], extra: Partial<AiEditorDocument> = {}): AiEditorDocument => ({
+  id, authorUid: `ai-${id}`, name, slug: id, avatarUrl: null, coverUrl: null, title: `${desk} editörü`, shortBio: 'Fikstür editörü', bio: 'Yalnız yerel görsel test içindir.', columnName: null,
+  primarySpecialization: desk, specializations: [desk], categoryIds, languages: ['tr'], status: 'active', isAI: true, verified: false,
+  capabilities: { newsEnabled: true, columnEnabled: false, analysisEnabled: true, videoEnabled: false, seoEnabled: true, breakingEnabled: false, selfReviewEnabled: true, secondReviewEnabled: false, factCheckEnabled: true, memoryEnabled: true },
+  publishPolicy: 'REQUIRES_APPROVAL', maxDailyNews: 40, maxDailyColumns: 1, maxDailyVideos: 0, modelAssignments: { news: { provider: 'deepseek', model: 'fikstur-model' } },
+  preferredSourceIds: [], allowedSourceIds: [], desk, tone: 'Sade', version: 3, createdAt: T0 - 90 * DAY, updatedAt: T0 - 4 * DAY, joinDate: T0 - 90 * DAY, lastActiveAt: T0 - 2 * HOUR, createdBy: null, ...extra,
+})
+const AI_EDITORS: AiEditorDocument[] = [
+  aiEditor('fikstur-editor', 'Fikstür Gündem', 'Gündem', ['gundem']),
+  aiEditor('fikstur-spor', 'Fikstür Spor', 'Spor', ['spor']),
+  aiEditor('fikstur-ekonomi', 'Fikstür Ekonomi', 'Ekonomi', ['ekonomi'], { status: 'disabled' }),
+  ...LOCAL_CITIES.map((c) => aiEditor(`fikstur-yerel-${c}`, `Fikstür Yerel ${c}`, 'Yerel', ['yerel'], { citySlug: c, editorLayer: 'province' })),
+]
+
 const AGENT_DETAIL = /^\/api\/admin\/newsroom-agents\/[^/]+$/
 const KURGU_PROJECT = /^\/api\/admin\/video\/projects\/[^/]+$/
 
@@ -1070,7 +1087,24 @@ export const OPS_FIXTURE_ROUTES: FixtureRoute[] = [
         : { json: { configured: false, gpu: CLONE_GPU, voices: CLONE_VOICES } },
   },
   ...blockWrites('/api/admin/ai-studio/voices', 'Ses klonu oluşturma / test (GPU)'),
-  { method: 'GET', path: '/api/admin/ai-studio', note: 'AI Stüdyo durumu (avatar ön ayarları) — URL yok, liste boş', respond: () => ({ json: { avatars: [] } }) },
+  {
+    method: 'GET',
+    path: '/api/admin/instructions',
+    note: 'AI talimat setleri ve sürümleri (sahte metin) → /admin/ai-instructions',
+    respond: ({ search }) => {
+      const id = search.get('setId')
+      const row = (setId: string, version: number, content: string, changelog: string | null) => ({ id: `${setId}__v${version}`, setId, version, content, changelog, createdAt: T0 - DAY })
+      const base = 'Fikstür talimatı\nBaşlık en çok 90 karakter olsun.\nKaynağı yaz.'
+      if (id && search.get('versions') === '1') {
+        const rows = [row(id, 1, base, null), row(id, 2, `${base}\nSayıları kaynaktaki gibi yaz.`, 'Sayı kuralı eklendi (fikstür)')]
+        // Genel sette v3 hazır ama etkin değil: ekran etkin v2'yi göstermeli
+        return { json: { versions: id === 'global__default' ? [...rows, row(id, 3, base.replace('90', '80'), 'Başlık kısaldı (fikstür)')] : rows } }
+      }
+      const set = (setId: string, layer: string, title: string, scopeKey: string) => ({ id: setId, layer, title, scopeKey, status: 'active', activeVersionId: `${setId}__v2`, activeVersion: 2, createdAt: T0 - DAY, updatedAt: T0 - DAY })
+      return { json: { sets: [set('global__default', 'global', 'Genel talimat (fikstür)', 'default'), set('department__spor', 'department', 'Spor masası (fikstür)', 'spor')] } }
+    },
+  },
+  { method: 'GET', path: '/api/admin/ai-studio', note: 'AI Stüdyo durumu — GPU kapalı, iş ve ön ayar yok', respond: () => ({ json: { configured: false, gpu: null, stopped: null, jobs: [], balance: null, presenterUrl: null, avatars: [], voices: [] } }) },
   ...blockWrites('/api/admin/ai-studio', 'AI Stüdyo üretimi (GPU)'),
 
   // Görev Merkezi
@@ -1087,6 +1121,22 @@ export const OPS_FIXTURE_ROUTES: FixtureRoute[] = [
       return { json: aiUsage(r === '7d' || r === '30d' ? r : 'today') }
     },
   },
+
+  // AI editörler
+  { method: 'GET', path: '/api/admin/ai-editors', note: 'AI editör listesi', respond: () => ({ json: { success: true, editors: AI_EDITORS } }) },
+  {
+    method: 'GET',
+    path: AI_EDITOR_DETAIL,
+    note: 'Tek AI editör',
+    respond: ({ pathname }) => {
+      const editor = AI_EDITORS.find((e) => e.id === pathname.split('/').pop())
+      if (!editor) return { status: 404, json: { error: 'Not found' } }
+      const prompt = (promptType: 'core' | 'news', content: string): AiEditorPromptDocument => ({ id: `${editor.id}-${promptType}`, editorId: editor.id, promptType, version: 3, content, previousVersion: 2, changedBy: null, changedAt: T0 - 4 * DAY, changeReason: 'Fikstür', isActive: true })
+      return { json: { success: true, editor, prompts: { core: prompt('core', 'Fikstür talimatı: kısa ve açık cümle kur. Kaynakta olmayan bilgi ekleme.'), news: prompt('news', 'Fikstür haber talimatı: ilk cümlede ne olduğunu söyle.') } } }
+    },
+  },
+  ...blockWrites('/api/admin/ai-editors', 'AI editör kadrosu'),
+  ...blockWrites(AI_EDITOR_DETAIL, 'AI editör değişikliği'),
 
   // AI ekip ve görevler
   {

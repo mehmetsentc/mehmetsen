@@ -3,19 +3,15 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import Link from 'next/link'
 import { createPortal } from 'react-dom'
-import { Bell, Search, Plus, ExternalLink, RefreshCw, HelpCircle } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
 import { useCmsAuth } from '@/hooks/useCmsAuth'
 import { cn } from '@/lib/utils'
 import { db } from '@/lib/firebase/firestore'
 import { collection, query, where, orderBy, limit, onSnapshot } from 'firebase/firestore'
 import type { CmsNotification } from '@/types/cms'
 import { CMS_ROLE_COLORS } from '@/types/cms'
-import { getSiteUrl } from '@/lib/seo'
 import { formatDistanceToNow } from 'date-fns'
 import { tr } from 'date-fns/locale'
-import { AdminCommandPalette, useAdminCommandHotkey } from '@/components/admin/AdminCommandPalette'
-import { AdminThemeToggle } from '@/components/admin/AdminThemeToggle'
-import { AdminSectionTabs } from '@/components/admin/AdminSectionTabs'
 import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
 import { countVisiblePendingApprovals, isDuplicateNewsData } from '@/services/adminNewsService'
 import { onNewsCountsChanged } from '@/lib/admin/newsCountsEvents'
@@ -287,18 +283,14 @@ export function useHeaderNotifications() {
   return { feed, badge: pendingCount + feedUnseen, notifOpen, setNotifOpen, openNotifications }
 }
 
+/**
+ * ADMIN-SHELL: sayfa başlığı. Arama, tema, bildirim, profil ve «Yeni haber» artık TEK üst çubuktadır
+ * (components/admin/shell/AdminShell.tsx); burada yalnız sayfanın adı, açıklaması ve kendi işlemleri durur.
+ * Alan sekmeleri de kabuğun tek sekme satırındadır; ikinci bir sekme satırı çizilmez.
+ */
 export function CMSHeaderBar({ title, subtitle, actions }: CMSHeaderProps) {
-  const { can, user, role, roleLabel } = useCmsAuth()
-  const [cmdOpen, setCmdOpen] = useState(false)
-  const { feed, badge, notifOpen, setNotifOpen, openNotifications } = useHeaderNotifications()
-
-  const openCommand = useCallback(() => setCmdOpen(true), [])
-  useAdminCommandHotkey(openCommand)
-
-  const roleBadge = roleLabel || (role ? String(role) : 'Editör')
-
-  // UI-OS-1: yapışkan başlığın gerçek yüksekliği --cms-header-h olarak yayınlanır; sayfa araç
-  // çubukları (sekmeler/filtreler) `sticky top-[var(--cms-header-h)]` ile başlığın hemen altına yapışır.
+  // Yapışkan başlığın gerçek yüksekliği --cms-header-h olarak yayınlanır; sayfa araç çubukları
+  // (sekmeler / filtreler) `sticky top-[var(--cms-header-h)]` ile başlığın hemen altına yapışır.
   const headerRef = useRef<HTMLElement>(null)
   useEffect(() => {
     const el = headerRef.current
@@ -315,124 +307,14 @@ export function CMSHeaderBar({ title, subtitle, actions }: CMSHeaderProps) {
   }, [])
 
   return (
-    <>
-      {/* Telefon + tablet (< lg): üstte mobil başlık (ara, tema, bildirim, profil) zaten var. Bu çubuk yalnız
-          sayfanın kendi işlemleri varsa, başlıksız ince bir satır olarak çıkar; çift başlık görünmez. */}
-      <header ref={headerRef} className={cn('sticky top-0 z-30 items-center gap-3 border-b border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))]/95 px-4 backdrop-blur-md sm:px-6 lg:flex lg:py-3', actions ? 'hidden py-2 md:flex' : 'hidden')}>
-        <div className="min-w-0 shrink max-lg:hidden">
-          <h1 className="truncate text-lg font-bold tracking-tight text-[rgb(var(--color-text))] sm:text-xl">
-            {title}
-          </h1>
-          {subtitle ? (
-            <p className="truncate text-xs text-[rgb(var(--color-muted))] sm:text-sm">{subtitle}</p>
-          ) : null}
-        </div>
-
-        <button
-          type="button"
-          onClick={openCommand}
-          className="mx-auto hidden min-w-0 max-w-md flex-1 items-center gap-2 rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-2 text-left text-sm text-[rgb(var(--color-muted))] transition-colors hover:border-[rgb(var(--color-brand))]/30 hover:text-[rgb(var(--color-text))] lg:flex"
-        >
-          <Search className="h-4 w-4 shrink-0" />
-          <span className="min-w-0 flex-1 truncate">Ara…</span>
-          <kbd className="rounded border border-[rgb(var(--color-border))] px-1.5 py-0.5 text-[10px] font-semibold">
-            ⌘K
-          </kbd>
-        </button>
-
-        <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
-          {actions}
-
-          {/* genel düğmeler yalnız masaüstünde; altında mobil başlık sağlar */}
-          <div className="hidden items-center gap-1.5 sm:gap-2 lg:flex">
-          <AdminThemeToggle />
-
-          <button
-            type="button"
-            onClick={openCommand}
-            className="flex h-9 w-9 items-center justify-center rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] text-[rgb(var(--color-muted))] md:hidden"
-            aria-label="Ara"
-          >
-            <Search className="h-4 w-4" />
-          </button>
-
-          {can('news:create') ? (
-            <Link
-              href="/admin/news/create"
-              className="hidden items-center gap-1.5 rounded-lg bg-[rgb(var(--color-brand))] px-3 py-2 text-sm font-semibold text-white transition-colors hover:opacity-90 sm:flex"
-            >
-              <Plus className="h-4 w-4" />
-              Yeni Haber
-            </Link>
-          ) : null}
-
-          <div className="relative">
-            <button
-              type="button"
-              onClick={openNotifications}
-              className="relative flex h-9 w-9 items-center justify-center rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] text-[rgb(var(--color-muted))] transition-colors hover:text-[rgb(var(--color-text))]"
-              aria-label="Bildirimler"
-            >
-              <Bell className="h-4 w-4" />
-              {badge > 0 ? (
-                <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[rgb(var(--color-brand))] px-0.5 text-[9px] font-bold text-white">
-                  {badge > 9 ? '9+' : badge}
-                </span>
-              ) : null}
-            </button>
-            {notifOpen ? (
-              <>
-                <div className="fixed inset-0 z-40" onClick={() => setNotifOpen(false)} />
-                <NotificationDropdown onClose={() => setNotifOpen(false)} feed={feed} />
-              </>
-            ) : null}
-          </div>
-
-          <Link
-            href="/admin/system-health"
-            className="flex h-9 w-9 items-center justify-center rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] text-[rgb(var(--color-muted))] transition-colors hover:text-[rgb(var(--color-text))]"
-            title="Yardım / Sistem"
-          >
-            <HelpCircle className="h-4 w-4" />
-          </Link>
-
-          <a
-            href={getSiteUrl()}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex h-9 w-9 items-center justify-center rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] text-[rgb(var(--color-muted))] transition-colors hover:text-[rgb(var(--color-text))]"
-            title="Siteyi Önizle"
-          >
-            <ExternalLink className="h-4 w-4" />
-          </a>
-
-          {user ? (
-            <div className="ml-1 hidden items-center gap-2.5 border-l border-[rgb(var(--color-border))] pl-3 lg:flex">
-              <div className="text-right">
-                <p className="max-w-[140px] truncate text-xs font-semibold text-[rgb(var(--color-text))]">
-                  {user.displayName || user.email || 'Editör'}
-                </p>
-                <span
-                  className={cn(
-                    'mt-0.5 inline-block rounded px-1.5 py-px text-[9px] font-bold uppercase tracking-wide',
-                    role ? CMS_ROLE_COLORS[role] : 'bg-violet-500/20 text-violet-700 dark:text-violet-300'
-                  )}
-                >
-                  {roleBadge}
-                </span>
-              </div>
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[rgb(var(--color-brand))] text-xs font-bold text-white">
-                {(user.displayName?.[0] || user.email?.[0] || 'N').toUpperCase()}
-              </div>
-            </div>
-          ) : null}
-          </div>
-        </div>
-      </header>
-      <AdminSectionTabs />
-
-      <AdminCommandPalette open={cmdOpen} onOpenChange={setCmdOpen} />
-    </>
+    // Telefon + tablet (< lg): sayfa adı mobil başlıkta zaten var; bu satır yalnız sayfanın kendi işlemleri varsa çıkar.
+    <header ref={headerRef} data-admin-pagehead="" className={cn('sticky top-0 z-20 flex-wrap items-center gap-x-4 gap-y-2 border-b border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))]/95 px-4 py-2 backdrop-blur-md sm:px-6 lg:flex lg:min-h-[60px] lg:py-2.5', actions ? 'flex' : 'hidden')}>
+      <div className="min-w-0 shrink max-lg:hidden">
+        <h1 className="truncate text-xl font-bold tracking-tight text-[rgb(var(--color-text))]">{title}</h1>
+        {subtitle ? <p className="truncate text-[13px] text-[rgb(var(--color-muted))]">{subtitle}</p> : null}
+      </div>
+      {actions ? <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">{actions}</div> : null}
+    </header>
   )
 }
 

@@ -12,6 +12,7 @@ import { getDownloadURL, ref as storageRef, uploadBytesResumable } from 'firebas
 import { auth } from '@/lib/firebase/auth'
 import { storage } from '@/lib/firebase/storage'
 import { cn } from '@/lib/utils'
+import { patchQuery, pickOption } from '@/lib/admin/urlFilters'
 import { ReelsVideoPicker, type PickedVideo } from '@/components/admin/social/ReelsVideoPicker'
 import {
   MEDIA_RIGHTS_LABEL,
@@ -43,6 +44,47 @@ const RANGES: Array<[Range, string, number]> = [
   ['quarter', '3 ay', 92],
   ['all', 'Bugünden sonra · tümü', 100000],
 ]
+// Filtreler URL'de tutulur (kısa Türkçe adlar: il, kategori, aralik, gorselsiz, q, sekme).
+// Varsayılan değerin karşılığı boştur → parametre yazılmaz.
+const RANGE_PARAM: Record<Range, string> = { today: 'bugun', tomorrow: 'yarin', weekend: 'haftasonu', week: 'hafta', month: 'ay', quarter: '3ay', all: '' }
+const CAT_PARAM: Record<(typeof CATS)[number], string> = { 'Tümü': '', Konser: 'konser', Tiyatro: 'tiyatro', Festival: 'festival', Parti: 'parti', Sergi: 'sergi', Sinema: 'sinema', 'Diğer': 'diger' }
+const TABS: readonly Tab[] = ['haber', 'medya', 'bilgi', 'video']
+const CITY_SLUG = /^[a-z0-9-]{1,40}$/
+
+/** URL değerinden seçenek anahtarı; tanınmayan değer null döner. */
+function keyByParam<K extends string>(map: Record<K, string>, raw: string | null): K | null {
+  if (!raw) return null
+  return (Object.keys(map) as K[]).find((k) => map[k] === raw) ?? null
+}
+
+/** Adres çubuğundaki filtreler — her değer bilinen seçeneklerle doğrulanır. */
+function readDeskUrl(search: string) {
+  const p = new URLSearchParams(search)
+  const il = p.get('il') ?? ''
+  return {
+    // il listesi veriyle gelir; burada yalnız biçim denetlenir, liste gelince ayrıca doğrulanır
+    city: CITY_SLUG.test(il) ? il : 'all',
+    cat: keyByParam(CAT_PARAM, p.get('kategori')) ?? ('Tümü' as const),
+    range: keyByParam(RANGE_PARAM, p.get('aralik')),
+    noImg: p.get('gorselsiz') === '1',
+    q: (p.get('q') ?? '').slice(0, 120),
+    tab: pickOption(p.get('sekme'), TABS, 'haber'),
+    video: p.get('video') === '1',
+  }
+}
+
+/** Adres çubuğuna yama; öbür parametreler (video, eski…) korunur, değişiklik yoksa hiçbir şey yazılmaz. */
+function writeDeskUrl(patch: Record<string, string | null>) {
+  const current = new URLSearchParams(window.location.search).toString()
+  const next = patchQuery(current, patch)
+  if (next === current) return
+  try {
+    window.history.replaceState(null, '', next ? `${window.location.pathname}?${next}` : window.location.pathname)
+  } catch {
+    // adres çubuğu güncellenemedi; filtreler yine çalışır
+  }
+}
+
 const INFO_FIELDS: Array<[keyof DeskInfo, string, string]> = [
   ['endsAt', 'Bitiş saati', 'ör. 23.30'],
   ['doorsAt', 'Kapı açılış', 'ör. 20.00'],
@@ -134,12 +176,36 @@ export function EventDesk() {
   const [vmode, setVmode] = useState(false)
   const [picked, setPicked] = useState<string[]>([])
   const [vmodal, setVmodal] = useState(false)
+  // URL → filtreler (ilk açılış). `?video=1` seçim kipini «Bu hafta» ile açar; URL'de açık bir aralık varsa o geçerlidir.
+  const [urlReady, setUrlReady] = useState(false)
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get('video') === '1') {
-      setVmode(true)
-      setRange('week')
-    }
+    const u = readDeskUrl(window.location.search)
+    setCity(u.city)
+    setCat(u.cat)
+    setNoImg(u.noImg)
+    setQ(u.q)
+    setTab(u.tab)
+    if (u.video) setVmode(true)
+    setRange(u.range ?? (u.video ? 'week' : 'all'))
+    setUrlReady(true)
   }, [])
+  // Filtreler → URL. Seçimler hemen yazılır; arama metni kısa gecikmeyle (her tuşta adres değişmez)
+  // ve kutudan çıkınca yazılır — gecikmeli yazım, o sırada başlamış bir sayfa geçişini kesmesin.
+  useEffect(() => {
+    if (!urlReady) return
+    writeDeskUrl({
+      il: city === 'all' ? null : city,
+      kategori: CAT_PARAM[cat],
+      aralik: RANGE_PARAM[range],
+      gorselsiz: noImg ? '1' : null,
+      sekme: tab === 'haber' ? null : tab,
+    })
+  }, [urlReady, city, cat, range, noImg, tab])
+  useEffect(() => {
+    if (!urlReady) return
+    const t = setTimeout(() => writeDeskUrl({ q: q.trim() }), 250)
+    return () => clearTimeout(t)
+  }, [urlReady, q])
   const togglePick = (id: string) => setPicked((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : cur.length >= 30 ? (toast.error('En fazla 30 etkinlik'), cur) : [...cur, id]))
 
   const load = useCallback(async () => {
@@ -159,6 +225,11 @@ export function EventDesk() {
     })
     return () => off()
   }, [load])
+
+  // URL'den gelen il listede yoksa (yanlış yazılmış ya da etkinliği kalmamış) «Tüm iller»e dönülür
+  useEffect(() => {
+    if (data && city !== 'all' && !data.cities[city]) setCity('all')
+  }, [data, city])
 
   const now = data?.now ?? Date.now()
   const topCities = useMemo(
@@ -233,9 +304,9 @@ export function EventDesk() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
         <p className="text-sm text-[rgb(var(--color-muted))]">
-          {data ? `${data.total} yaklaşan etkinlik · kaynaklar birleştirildi` : 'Yükleniyor…'}
+          {data ? `${data.total} yaklaşan etkinlik · kaynaklar birleştirildi` : error ? 'Etkinlikler okunamadı' : 'Yükleniyor…'}
         </p>
-        <div className="ml-auto flex gap-2">
+        <div className="flex flex-wrap gap-2 whitespace-nowrap sm:ml-auto">
           <button type="button" onClick={() => { setVmode((v) => !v); setPicked([]) }} className={cn('inline-flex h-9 items-center gap-2 rounded-xl px-3 text-sm font-bold', vmode ? 'bg-fuchsia-600 text-white' : 'border border-fuchsia-400 text-fuchsia-700 dark:text-fuchsia-300')}>
             <Clapperboard className="h-4 w-4" /> {vmode ? 'Video seçimi açık' : 'Etkinlik videosu hazırla'}
           </button>
@@ -255,7 +326,7 @@ export function EventDesk() {
         <div className="flex flex-wrap items-center gap-2">
           <span className="mr-1 text-xs font-bold uppercase tracking-wide text-[rgb(var(--color-muted))]">İl</span>
           <button type="button" onClick={() => setCity('all')} className={chip(city === 'all')}>
-            Tüm iller <span className="text-[11px] font-bold opacity-80">{data?.total ?? 0}</span>
+            Tüm iller <span className="text-[11px] font-bold opacity-80">{data ? data.total : '—'}</span>
           </button>
           {topCities.slice(0, 7).map(([slug, c]) => (
             <button key={slug} type="button" onClick={() => setCity(slug)} className={chip(city === slug)}>
@@ -273,24 +344,24 @@ export function EventDesk() {
           </label>
         </div>
         <div className="flex flex-wrap items-center gap-2 border-t border-[rgb(var(--color-border))] pt-3">
-          <div className="inline-flex rounded-xl bg-[rgb(var(--color-surface))] p-0.5">
+          <div className="flex max-w-full overflow-x-auto whitespace-nowrap rounded-xl bg-[rgb(var(--color-surface))] p-0.5 scrollbar-hide">
             {RANGES.map(([id, label]) => (
-              <button key={id} type="button" onClick={() => setRange(id)} className={cn('h-8 rounded-lg px-3 text-[13px]', range === id ? 'bg-[rgb(var(--color-card))] font-bold shadow-sm' : 'text-[rgb(var(--color-muted))]')}>
+              <button key={id} type="button" onClick={() => setRange(id)} className={cn('h-8 shrink-0 rounded-lg px-3 text-[13px]', range === id ? 'bg-[rgb(var(--color-card))] font-bold shadow-sm' : 'text-[rgb(var(--color-muted))]')}>
                 {label}
               </button>
             ))}
           </div>
           {CATS.map((k) => (
-            <button key={k} type="button" onClick={() => setCat(k)} className={cn('h-8 rounded-full border px-3 text-[13px] font-semibold', cat === k ? 'border-slate-900 bg-slate-900 text-white' : 'border-[rgb(var(--color-border))]')}>
+            <button key={k} type="button" onClick={() => setCat(k)} className={cn('h-8 rounded-full border px-3 text-[13px] font-semibold', cat === k ? 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900' : 'border-[rgb(var(--color-border))]')}>
               {k}
             </button>
           ))}
           <button type="button" onClick={() => setNoImg((x) => !x)} className={cn('inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold', noImg ? 'border-amber-600 bg-amber-500 text-white' : 'border-amber-300 bg-amber-50 text-amber-900')}>
-            <ImageOff className="h-3.5 w-3.5" /> Görseli olmayanlar <b>{noImgCount}</b>
+            <ImageOff className="h-3.5 w-3.5" /> Görseli olmayanlar <b>{data ? noImgCount : '—'}</b>
           </button>
           <label className="ml-auto flex h-9 min-w-[220px] items-center gap-2 rounded-xl border border-[rgb(var(--color-border))] px-2.5">
             <Search className="h-4 w-4 text-[rgb(var(--color-muted))]" />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Sanatçı, etkinlik, mekân" aria-label="Etkinlik ara" className="flex-1 bg-transparent text-sm outline-none" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} onBlur={() => urlReady && writeDeskUrl({ q: q.trim() })} placeholder="Sanatçı, etkinlik, mekân" aria-label="Etkinlik ara" className="flex-1 bg-transparent text-sm outline-none" />
           </label>
         </div>
       </section>
@@ -301,18 +372,30 @@ export function EventDesk() {
           <span><b>{data.suspects.length} etkinliğin tarihi şüpheli</b> (bugünden 2 yıldan sonra). Listede gösterilmiyor; sağ alttan düzeltebilir ya da gizleyebilirsiniz.</span>
         </div>
       ) : null}
-      {error ? <p className="rounded-xl bg-red-50 px-4 py-2 text-sm text-red-700">{error}</p> : null}
+      {error ? (
+        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl bg-red-50 px-4 py-2.5 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300">
+          <AlertTriangle className="h-4 w-4 shrink-0" />
+          <span>
+            <b>{data ? 'Liste yenilenemedi.' : 'Etkinlikler okunamadı.'}</b> {error}
+            {data ? ' Ekrandaki liste son başarılı okumadan kalmadır.' : ''}
+          </span>
+          <button type="button" onClick={() => void load()} className="ml-auto inline-flex h-8 items-center gap-1.5 rounded-lg border border-red-300 bg-white px-3 text-[13px] font-bold text-red-700">
+            <RefreshCw className="h-3.5 w-3.5" /> Yeniden dene
+          </button>
+        </div>
+      ) : null}
 
       <div className="flex flex-wrap items-start gap-4">
         <div className="min-w-0 flex-[999_1_560px] overflow-hidden rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]">
           <div className="flex items-center gap-2 border-b border-[rgb(var(--color-border))] px-4 py-3 text-sm text-[rgb(var(--color-muted))]">
             <b className="text-base text-[rgb(var(--color-text))]">{city === 'all' ? 'Tüm iller' : data?.cities[city]?.name ?? city}</b>
-            <span>{list.length} etkinlik · tarihe göre</span>
+            <span>{data ? list.length : '—'} etkinlik · tarihe göre</span>
             <span className="ml-auto">İptal edilenler gizli</span>
           </div>
           {loading && !data ? (
             <p className="flex items-center gap-2 p-6 text-sm text-[rgb(var(--color-muted))]"><Loader2 className="h-4 w-4 animate-spin" /> Etkinlikler yükleniyor…</p>
           ) : null}
+          {!data && !loading && error ? <p className="p-6 text-sm text-red-700 dark:text-red-300">Liste okunamadı. Yukarıdaki «Yeniden dene» ile tekrar deneyin.</p> : null}
           {data && !groups.length ? <p className="p-6 text-sm text-[rgb(var(--color-muted))]">Bu filtrelerde etkinlik yok.</p> : null}
           {groups.map((g) => (
             <div key={g.label}>
@@ -948,24 +1031,25 @@ function VideoTab({ item, now, gen }: { item: DeskItem; now: number; gen: NewsGe
           <span className="relative text-[10px] text-slate-200">{p.date} · {p.time}</span>
         </div>
         <div className="min-w-[220px] flex-1 space-y-1.5">
-          <div className="text-[11px] font-bold uppercase text-[rgb(var(--color-muted))]">Sahne planı · 9:16 · ~0:32</div>
+          <div className="text-[11px] font-bold uppercase text-[rgb(var(--color-muted))]">Sahne planı · 9:16</div>
+          <p className="text-[11px] text-[rgb(var(--color-muted))]">Şablon planı — süreler yaklaşıktır; gerçek süre video kurulunca belli olur.</p>
           {scenes.map(([name, detail, dur], i) => (
             <div key={name} className="flex items-center gap-2 rounded-lg border border-[rgb(var(--color-border))] p-2 text-[13px]">
               <span className="grid h-6 w-6 shrink-0 place-items-center rounded bg-[rgb(var(--color-surface))] text-xs font-extrabold">{i + 1}</span>
               <div className="min-w-0 flex-1"><div className="font-bold">{name}</div><div className="truncate text-xs text-[rgb(var(--color-muted))]">{detail}</div></div>
-              <span className="text-xs font-bold">{dur}</span>
+              <span className="text-xs font-bold text-[rgb(var(--color-muted))]" title="Şablondaki yaklaşık süre">~{dur}</span>
             </div>
           ))}
         </div>
       </div>
       <div className="flex items-center gap-3 rounded-xl border border-[rgb(var(--color-border))] p-3">
         <VoiceButton eventId={item.id} label="Seslendirme örneğini dinle" />
-        <div className="text-[13px]"><b>Seslendirme</b> · {gen?.voice.presenter ?? 'il / etkinlik sunucusu'} · müzik: etkinlik (akustik) · altyazı açık</div>
+        <div className="text-[13px]"><b>Seslendirme</b> · {gen?.voice.presenter ?? 'il / etkinlik sunucusu'}</div>
       </div>
       {newsId ? (
         <div className="flex flex-wrap gap-2">
           <Link href={`/admin/video?news=${newsId}`} className="inline-flex h-11 flex-1 items-center justify-center rounded-xl bg-red-600 font-extrabold text-white">Video editöründe aç</Link>
-          <Link href="/admin/social/reels" className="inline-flex h-11 flex-1 items-center justify-center rounded-xl border border-[rgb(var(--color-border))] font-bold">Reels stüdyosu</Link>
+          <Link href={`/admin/media-studio/reels?newsId=${encodeURIComponent(newsId)}`} className="inline-flex h-11 flex-1 items-center justify-center rounded-xl border border-[rgb(var(--color-border))] font-bold">Reels stüdyosu</Link>
         </div>
       ) : (
         <p className="rounded-xl bg-[rgb(var(--color-surface))] p-3 text-[13px]">Video, haberin üzerinden üretilir: önce Haber sekmesinde haberi taslak olarak oluşturun. Video editörü haberle açılır; Video Kütüphanesi'nden eklediğiniz videolar editörün kütüphane sekmesinde de hazırdır. Reels yayımlanmış haberden üretilir.</p>

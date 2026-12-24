@@ -69,7 +69,7 @@ export default function CrawlerHealthPage() {
     <AdminOsPageShell title="Crawler Sağlığı" subtitle="Kaynak sağlığı, 429, çıkarım oranları, unique yield">
       <CrawlerSubnav />
       {error ? <p className="text-sm text-red-500">{error}</p> : null}
-      <p className="mb-3 text-sm">Bugünkü HTTP 429: {loaded ? http429 : '…'}</p>
+      <p className="mb-3 text-sm">Bugünkü HTTP 429: {error ? '—' : loaded ? http429 : '…'}</p>
       {!loaded && !error ? <TableSkeleton rows={10} cols={8} /> : null}
       <div className={loaded ? 'overflow-x-auto' : 'hidden'}>
       <table className="min-w-full text-left text-sm">
@@ -109,6 +109,7 @@ export default function CrawlerHealthPage() {
         page={page}
         totalPages={totalPages}
         total={total}
+        unknown={Boolean(error)}
         pageSize={pageSize}
         onPage={setPage}
         onPageSize={(n) => {

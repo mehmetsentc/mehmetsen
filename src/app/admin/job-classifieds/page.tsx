@@ -1,5 +1,7 @@
 'use client'
 
+import { AdminOsErrorState } from '@/components/admin/os/AdminOsPageShell'
+import { askConfirm } from '@/components/admin/ui/confirm'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Briefcase,
@@ -500,8 +502,10 @@ export default function AdminJobClassifiedsPage() {
 
   const provinces = useMemo(() => getAllProvinceOptions(), [])
 
+  const [failed, setFailed] = useState(false)
   const load = useCallback(async () => {
     setLoading(true)
+    setFailed(false)
     try {
       const token = (await auth.currentUser?.getIdToken()) ?? ''
       const params = new URLSearchParams({ status })
@@ -514,7 +518,8 @@ export default function AdminJobClassifiedsPage() {
       if (!res.ok) throw new Error(data.error || 'Liste alınamadı')
       setItems(data.items ?? [])
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Hata')
+      console.warn('[is-kariyer] liste okunamadı', e)
+      setFailed(true)
       setItems([])
     } finally {
       setLoading(false)
@@ -578,7 +583,7 @@ export default function AdminJobClassifiedsPage() {
   }
 
   const remove = async (id: string) => {
-    if (!window.confirm('Bu ilanı kalıcı olarak silmek istiyor musunuz?')) return
+    if (!(await askConfirm('Bu ilanı kalıcı olarak silmek istiyor musunuz?', { ok: 'Sil', danger: true }))) return
     setBusyId(id)
     try {
       const token = (await auth.currentUser?.getIdToken()) ?? ''
@@ -609,7 +614,7 @@ export default function AdminJobClassifiedsPage() {
   }
 
   return (
-    <div className="min-h-screen">
+    <div>
       <CMSHeader
         title="İş kariyer yönetimi"
         subtitle="İşveren ve iş arayan ilanlarını onayla, düzenle, yayından kaldır veya sil"
@@ -690,6 +695,8 @@ export default function AdminJobClassifiedsPage() {
             <Loader2 className="h-4 w-4 animate-spin" />
             Yükleniyor…
           </div>
+        ) : failed ? (
+          <AdminOsErrorState title="İlanlar okunamadı" description="İlanlar silinmedi; bağlantı ya da yetki sorunu olabilir." onRetry={() => void load()} />
         ) : filtered.length === 0 ? (
           <p className="py-12 text-center text-sm text-[rgb(var(--color-muted))]">
             Bu filtrelere uyan ilan yok.

@@ -118,7 +118,8 @@ function nz(n: number | null | undefined, unavailable: boolean): string {
   return String(n)
 }
 
-function Table({ rows }: { rows: Row[] }) {
+function Table({ rows }: { rows: Row[] | null }) {
+  if (!rows) return <p className="text-sm text-[rgb(var(--color-muted))]">Okunamadı.</p>
   if (rows.length === 0) {
     return <p className="text-sm text-[rgb(var(--color-muted))]">Kayıt yok.</p>
   }
@@ -181,8 +182,8 @@ export default function AiDispatchPage() {
 
   return (
     <AdminOsPageShell
-      title="CRAWLER AI DISPATCH"
-      subtitle="Phase 4D: modlar hazır, varsayılan OFF. Otomatik yayın yok. Gövde metni listelenmez."
+      title="Otomatik AI Yazımı"
+      subtitle="Yalnız durum ekranı: varsayılan kapalı, otomatik yayın yok."
     >
       <CrawlerSubnav />
       {error ? <p className="text-sm text-red-500">{error}</p> : null}
@@ -191,16 +192,16 @@ export default function AiDispatchPage() {
           Veri alınamadı — sayaçlar sıfır gibi gösterilmez.
         </p>
       ) : null}
-      <div className="mb-4 rounded-xl border-2 border-amber-500 bg-amber-50 p-4 text-center">
-        <div className="text-xs uppercase tracking-wide text-amber-800">AI MODU</div>
-        <div className="text-3xl font-black text-amber-900">
-          {data?.aiModeLabelTr || data?.dispatchMode || 'KAPALI'}
+      <div className="mb-4 rounded-xl border-2 border-amber-500 bg-amber-50 p-4 text-center dark:bg-amber-950/40">
+        <div className="text-xs uppercase tracking-wide text-amber-800 dark:text-amber-300">AI MODU</div>
+        <div className="text-3xl font-black text-amber-900 dark:text-amber-200">
+          {data ? data.aiModeLabelTr || data.dispatchMode || 'KAPALI' : error ? 'OKUNAMADI' : '…'}
         </div>
-        <div className="mt-1 text-sm text-amber-800">
-          Gate: {data?.gateStatus || 'CLOSED'} · Dispatch: {data?.dispatchStatus || data?.automaticAi || 'KAPALI'}
+        <div className="mt-1 text-sm text-amber-800 dark:text-amber-300">
+          Gate: {data ? data.gateStatus || 'CLOSED' : '—'} · Dispatch: {data ? data.dispatchStatus || data.automaticAi || 'KAPALI' : '—'}
         </div>
-        <div className="mt-2 text-sm font-semibold text-amber-950">
-          Provider: {data?.providerStatusLabelTr || 'KAPALI'}
+        <div className="mt-2 text-sm font-semibold text-amber-950 dark:text-amber-100">
+          Provider: {data ? data.providerStatusLabelTr || 'KAPALI' : '—'}
           {data?.providerReason ? ` · ${data.providerReason}` : ''}
         </div>
       </div>
@@ -353,7 +354,7 @@ export default function AiDispatchPage() {
           </strong>
         </div>
         <div className="rounded-lg bg-[rgb(var(--color-surface))] p-3">
-          DRY RUN: <strong>{data?.dryRun ?? 'TANIMSIZ'}</strong>
+          DRY RUN: <strong>{data ? data.dryRun ?? 'TANIMSIZ' : '—'}</strong>
         </div>
         <div className="rounded-lg bg-[rgb(var(--color-surface))] p-3">
           Circuit breaker: <strong>{data?.circuit?.state ?? '—'}</strong>
@@ -367,7 +368,7 @@ export default function AiDispatchPage() {
             {money(data?.today?.spent)} · Kalan {money(data?.today?.remaining)}
           </div>
           <div>
-            İstek {data?.today?.requests ?? 0} / {data?.today?.requestLimit ?? 0}
+            İstek {data?.today?.requests ?? '—'} / {data?.today?.requestLimit ?? '—'}
           </div>
         </div>
         <div className="rounded-lg bg-[rgb(var(--color-surface))] p-3">
@@ -377,7 +378,7 @@ export default function AiDispatchPage() {
             {money(data?.hour?.spent)} · Kalan {money(data?.hour?.remaining)}
           </div>
           <div>
-            İstek {data?.hour?.requests ?? 0} / {data?.hour?.requestLimit ?? 0}
+            İstek {data?.hour?.requests ?? '—'} / {data?.hour?.requestLimit ?? '—'}
           </div>
         </div>
         <div className="rounded-lg bg-[rgb(var(--color-surface))] p-3">
@@ -388,9 +389,9 @@ export default function AiDispatchPage() {
           </div>
         </div>
       </div>
-      <h2 className="mb-2 text-base font-semibold">Jobs</h2>
+      <h2 className="mb-2 text-base font-semibold">İşler</h2>
       {(data?.jobs || []).length === 0 ? (
-        <p className="mb-6 text-sm text-[rgb(var(--color-muted))]">Job yok.</p>
+        <p className="mb-6 text-sm text-[rgb(var(--color-muted))]">{data ? 'İş yok.' : 'Okunamadı.'}</p>
       ) : (
         <table className="mb-6 min-w-full text-left text-sm">
           <thead>
@@ -424,15 +425,15 @@ export default function AiDispatchPage() {
         </table>
       )}
       <h2 className="mb-2 text-base font-semibold">Hazır</h2>
-      <Table rows={data?.ready || []} />
+      <Table rows={data ? data.ready || [] : null} />
       <h2 className="mb-2 text-base font-semibold">Engelli</h2>
-      <Table rows={data?.blocked || []} />
+      <Table rows={data ? data.blocked || [] : null} />
       <h2 className="mb-2 text-base font-semibold">İzlenen</h2>
-      <Table rows={data?.watching || []} />
+      <Table rows={data ? data.watching || [] : null} />
       <h2 className="mb-2 text-base font-semibold">Tamamlanan</h2>
-      <Table rows={data?.completed || []} />
+      <Table rows={data ? data.completed || [] : null} />
       <h2 className="mb-2 text-base font-semibold">Başarısız</h2>
-      <Table rows={data?.failed || []} />
+      <Table rows={data ? data.failed || [] : null} />
     </AdminOsPageShell>
   )
 }

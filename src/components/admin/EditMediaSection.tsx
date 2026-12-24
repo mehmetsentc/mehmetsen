@@ -485,7 +485,7 @@ export function EditMediaSection({
                 </button>
               </div>
               <div className="absolute left-2 top-2">
-                <span className="flex items-center gap-1 rounded-full bg-amber-500/90 px-2 py-0.5 text-[10px] font-bold text-white">
+                <span className="flex items-center gap-1 rounded-full bg-amber-700 px-2 py-0.5 text-[10px] font-bold text-white">
                   <Star className="h-2.5 w-2.5" /> Ana Görsel
                 </span>
               </div>

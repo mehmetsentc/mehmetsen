@@ -3,6 +3,14 @@ import type { CrawlerStore } from '../store/types'
 
 export const IDENTITY_CONTENT_KEY = 'contentHash'
 export const IDENTITY_TITLE_KEY = 'titleHash'
+/**
+ * Silinen haberin AKIŞTAKİ başlığı. Sayfadaki başlık farklıysa titleHash onunla değişir ve aynı haber yeni adresle
+ * gelince akış başlığından tanınmazdı. Yalnız silmede yazılır, yalnız aynı kaynakta ve kısa süre geçerlidir.
+ */
+export const DELETED_HINT_KEY = 'deletedHintHash'
+export const DELETED_HINT_AT_KEY = 'deletedHintAt'
+/** Bir günden kısa: her gün aynı başlıkla çıkan içerik (burç, hava, nöbetçi eczane) ertesi gün engellenmesin. */
+export const DELETED_HINT_WINDOW_MS = 20 * 3600_000
 /** RSS titles shorter than this are too generic for source-level title memory. */
 export const TITLE_HINT_MEMORY_MIN = 16
 
@@ -33,6 +41,10 @@ export function mergeIdentityMetadata(
   if (identity.contentHash) next[IDENTITY_CONTENT_KEY] = identity.contentHash
   if (identity.titleHash) next[IDENTITY_TITLE_KEY] = identity.titleHash
   return next
+}
+
+export function deletedHintMetadata(titleHint: string | null | undefined, now: number): Record<string, unknown> {
+  return titleHint && titleHintQualifiesForMemory(titleHint) ? { [DELETED_HINT_KEY]: titleHashOf(titleHint), [DELETED_HINT_AT_KEY]: now } : {}
 }
 
 export function titleHintQualifiesForMemory(titleHint: string | null | undefined): boolean {

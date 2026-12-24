@@ -131,17 +131,17 @@ function DimensionCard({
 }: {
   title: string
   icon: React.ElementType
-  items: DimensionItem[]
+  items: DimensionItem[] | undefined
 }) {
-  const max = items[0]?.views ?? 1
+  const max = items?.[0]?.views ?? 1
   return (
     <div className="rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-5">
       <div className="mb-4 flex items-center gap-2">
         <Icon className="h-4 w-4 text-[rgb(var(--color-muted))]" />
         <h2 className="text-sm font-bold text-[rgb(var(--color-text))]">{title}</h2>
       </div>
-      {items.length === 0 ? (
-        <p className="py-6 text-center text-sm text-[rgb(var(--color-muted))]">Veri yok</p>
+      {!items?.length ? (
+        <p className="py-6 text-center text-sm text-[rgb(var(--color-muted))]">{items ? 'Veri yok' : 'Okunamadı'}</p>
       ) : (
         <div className="space-y-2.5">
           {items.slice(0, 8).map((item, index) => (
@@ -240,7 +240,7 @@ export default function AnalyticsPage() {
                 {p.label}
               </button>
             ))}
-            <button onClick={load} className="flex items-center gap-1 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-1.5 text-xs text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]">
+            <button onClick={load} aria-label="Yenile" title="Yenile" className="flex items-center gap-1 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-1.5 text-xs text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]">
               <RefreshCw className={cn('h-3 w-3', loading && 'animate-spin')} />
             </button>
           </div>
@@ -283,19 +283,19 @@ export default function AnalyticsPage() {
             ? Array.from({ length: 5 }).map((_, i) => <div key={i} className="h-24 animate-pulse rounded-2xl bg-[rgb(var(--color-card))]" />)
             : <>
               {/* ADMIN-UX-1: while collecting is paused, «Kapalı» — never a misleading 0 */}
-              <KpiCard label="Sayfa Görüntülenme" value={trafficPaused ? 'Kapalı' : (data?.totalViews ?? 0).toLocaleString('tr-TR')} hint={trafficPaused ? 'toplama duraklatıldı' : undefined} icon={Eye} color={trafficPaused ? 'text-[rgb(var(--color-muted))]' : 'text-blue-600'} />
-              <KpiCard label="Tekil Ziyaretçi" value={trafficPaused ? 'Kapalı' : (data?.uniqueVisitors ?? 0).toLocaleString('tr-TR')} hint={trafficPaused ? 'toplama duraklatıldı' : undefined} icon={Users} color={trafficPaused ? 'text-[rgb(var(--color-muted))]' : 'text-cyan-600'} />
-              <KpiCard label="Oturum" value={trafficPaused ? 'Kapalı' : (data?.sessions ?? 0).toLocaleString('tr-TR')} hint={trafficPaused ? 'toplama duraklatıldı' : undefined} icon={Activity} color={trafficPaused ? 'text-[rgb(var(--color-muted))]' : 'text-emerald-600'} />
-              <KpiCard label="Kayıtlı Kullanıcı" value={(data?.totalUsers ?? 0).toLocaleString('tr-TR')} icon={UserRound} color="text-amber-600" />
-              <KpiCard label="Yayınlanan Haber" value={(data?.totalPosts ?? 0).toLocaleString('tr-TR')} icon={Newspaper} color="text-purple-600" />
+              <KpiCard label="Sayfa Görüntülenme" value={trafficPaused ? 'Kapalı' : (data ? (data.totalViews ?? 0).toLocaleString('tr-TR') : '—')} hint={trafficPaused ? 'toplama duraklatıldı' : undefined} icon={Eye} color={trafficPaused ? 'text-[rgb(var(--color-muted))]' : 'text-blue-600'} />
+              <KpiCard label="Tekil Ziyaretçi" value={trafficPaused ? 'Kapalı' : (data ? (data.uniqueVisitors ?? 0).toLocaleString('tr-TR') : '—')} hint={trafficPaused ? 'toplama duraklatıldı' : undefined} icon={Users} color={trafficPaused ? 'text-[rgb(var(--color-muted))]' : 'text-cyan-600'} />
+              <KpiCard label="Oturum" value={trafficPaused ? 'Kapalı' : (data ? (data.sessions ?? 0).toLocaleString('tr-TR') : '—')} hint={trafficPaused ? 'toplama duraklatıldı' : undefined} icon={Activity} color={trafficPaused ? 'text-[rgb(var(--color-muted))]' : 'text-emerald-600'} />
+              <KpiCard label="Kayıtlı Kullanıcı" value={(data ? (data.totalUsers ?? 0).toLocaleString('tr-TR') : '—')} icon={UserRound} color="text-amber-600" />
+              <KpiCard label="Yayınlanan Haber" value={(data ? (data.totalPosts ?? 0).toLocaleString('tr-TR') : '—')} icon={Newspaper} color="text-purple-600" />
             </>
           }
         </div>
 
         <div className="grid gap-4 sm:grid-cols-3">
-          <KpiCard label="Ort. Sayfada Kalma" value={trafficPaused ? '—' : formatDuration(data?.averageDurationMs ?? 0)} icon={Clock3} color="text-indigo-600" />
-          <KpiCard label="Ort. Kaydırma" value={trafficPaused ? '—' : `${data?.averageScrollDepth ?? 0}%`} icon={MousePointer2} color="text-fuchsia-600" />
-          <KpiCard label="Hemen Çıkma" value={trafficPaused ? '—' : `${data?.bounceRate ?? 0}%`} icon={ExternalLink} color="text-rose-600" />
+          <KpiCard label="Ort. Sayfada Kalma" value={trafficPaused || !data ? '—' : formatDuration(data?.averageDurationMs ?? 0)} icon={Clock3} color="text-indigo-600" />
+          <KpiCard label="Ort. Kaydırma" value={trafficPaused || !data ? '—' : `%${data.averageScrollDepth ?? 0}`} icon={MousePointer2} color="text-fuchsia-600" />
+          <KpiCard label="Hemen Çıkma" value={trafficPaused || !data ? '—' : `%${data.bounceRate ?? 0}`} icon={ExternalLink} color="text-rose-600" />
         </div>
 
         {/* Traffic chart */}
@@ -373,7 +373,7 @@ export default function AnalyticsPage() {
                 ))
               }
               {!loading && !data?.topPosts.length && (
-                <p className="py-8 text-center text-sm text-[rgb(var(--color-muted))]">Henüz görüntülenme yok</p>
+                <p className="py-8 text-center text-sm text-[rgb(var(--color-muted))]">{data ? 'Henüz görüntülenme yok' : 'Okunamadı'}</p>
               )}
             </div>
           </div>
@@ -390,7 +390,7 @@ export default function AnalyticsPage() {
             {loading
               ? Array.from({ length: 5 }).map((_, i) => <div key={i} className="mb-2 h-6 animate-pulse rounded bg-[rgb(var(--color-surface))]" />)
               : data?.referrers.length === 0
-                ? <p className="py-6 text-center text-sm text-[rgb(var(--color-muted))]">Veri yok</p>
+                ? <p className="py-6 text-center text-sm text-[rgb(var(--color-muted))]">{data ? 'Veri yok' : 'Okunamadı'}</p>
                 : <div className="space-y-2.5">
                   {data?.referrers.map((r, i) => (
                     <BarRow key={r.domain} label={r.domain || '(direkt)'} value={r.views}
@@ -411,7 +411,7 @@ export default function AnalyticsPage() {
               ? <div className="h-20 animate-pulse rounded bg-[rgb(var(--color-surface))]" />
               // UI-OS-1: kayıt yokken %0 gösterilmez (veri yok ≠ sıfır) — diğer kartlarla aynı «Veri yok»
               : totalDevice <= 0
-              ? <p className="py-6 text-center text-sm text-[rgb(var(--color-muted))]">Veri yok</p>
+              ? <p className="py-6 text-center text-sm text-[rgb(var(--color-muted))]">{data ? 'Veri yok' : 'Okunamadı'}</p>
               : <div className="space-y-3">
                 <div className="flex items-center gap-3">
                   <Smartphone className="h-4 w-4 text-blue-500" />
@@ -474,7 +474,7 @@ export default function AnalyticsPage() {
             {loading
               ? Array.from({ length: 5 }).map((_, i) => <div key={i} className="mb-2 h-6 animate-pulse rounded bg-[rgb(var(--color-surface))]" />)
               : osEntries.length === 0
-                ? <p className="py-6 text-center text-sm text-[rgb(var(--color-muted))]">Veri yok</p>
+                ? <p className="py-6 text-center text-sm text-[rgb(var(--color-muted))]">{data ? 'Veri yok' : 'Okunamadı'}</p>
                 : <div className="space-y-2.5">
                   {osEntries.map(([os, count], i) => (
                     <BarRow key={os} label={OS_LABELS[os] ?? os} value={count} max={maxOs} color={OS_COLORS[i % OS_COLORS.length]} />
@@ -485,10 +485,10 @@ export default function AnalyticsPage() {
         </div>
 
         <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-4">
-          <DimensionCard title="Trafik Kaynağı / Kampanya" icon={ExternalLink} items={data?.sources ?? []} />
-          <DimensionCard title="Ülkeler" icon={MapPin} items={data?.countries ?? []} />
-          <DimensionCard title="Diller" icon={Languages} items={data?.languages ?? []} />
-          <DimensionCard title="Tarayıcılar" icon={Globe} items={data?.browsers ?? []} />
+          <DimensionCard title="Trafik Kaynağı / Kampanya" icon={ExternalLink} items={loading ? [] : data?.sources} />
+          <DimensionCard title="Ülkeler" icon={MapPin} items={loading ? [] : data?.countries} />
+          <DimensionCard title="Diller" icon={Languages} items={loading ? [] : data?.languages} />
+          <DimensionCard title="Tarayıcılar" icon={Globe} items={loading ? [] : data?.browsers} />
         </div>
 
         <div className="overflow-hidden rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]">

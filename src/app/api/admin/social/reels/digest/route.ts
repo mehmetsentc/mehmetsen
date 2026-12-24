@@ -1,7 +1,7 @@
 /**
  * GET  /api/admin/social/reels/digest → recent «Günün Öne Çıkanları» videos.
  *      GET ?job=… → poll a background digest job.
- * POST /api/admin/social/reels/digest { newsIds[2–7], title?, intro?, transition?, outro?, music?, personaMode?, personaId?, async? }
+ * POST /api/admin/social/reels/digest { newsIds[2–7], title?, intro?, transition?, outro?, music?, cover?, personaMode?, personaId?, async? }
  *      → builds the multi-story reel (one sentence per story by the AI editor).
  *      async: true → 202 { job }; the studio polls ?job= (Cloudflare closes plain requests at 100 s).
  */
@@ -42,6 +42,7 @@ export async function POST(request: Request) {
     transition: s(b.transition),
     outro: s(b.outro),
     music: s(b.music),
+    cover: s(b.cover),
     personaMode: b.personaMode === 'perStyle' ? 'perStyle' : 'single',
     personaId: s(b.personaId),
     signature: parseVideoSignature(b.signature),
@@ -65,6 +66,6 @@ export async function POST(request: Request) {
     const message = err instanceof Error ? err.message : String(err)
     console.error('[reels] digest failed', message)
     const quota = err instanceof Error && err.name === 'TtsQuotaError'
-    return json({ error: message, ...(quota ? { code: 'tts_free_tier_reached' } : {}) }, quota ? 429 : message.includes('haber') ? 400 : 500)
+    return json({ error: message, ...(quota ? { code: 'tts_free_tier_reached' } : {}) }, quota ? 429 : message.includes('haber') || (err instanceof Error && err.name === 'MusicChoiceError') ? 400 : 500)
   }
 }

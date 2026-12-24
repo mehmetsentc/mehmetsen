@@ -4,6 +4,9 @@ import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { ArrowLeft, Check, X, Pencil, MoreHorizontal } from 'lucide-react'
+import { stripHtmlToNewsPlainText } from '@/lib/stripHtmlToNewsPlainText'
+import { UI_OS_FIXTURE } from '@/lib/dev/uiOsFixture'
+import { uiOsFixtureNewsDoc } from '@/lib/dev/uiOsFixtureNews'
 import { doc, getDoc, collection, query, where, orderBy, limit, getDocs } from 'firebase/firestore'
 import { db, Collections } from '@/lib/firebase/firestore'
 import { adminNewsService, type AdminNewsSource } from '@/services/adminNewsService'
@@ -38,6 +41,8 @@ export function MobileApprovalReview({ id }: { id: string }) {
   const [docData, setDocData] = useState<ReviewDoc | null>(null)
   const [queueIds, setQueueIds] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   const [busy, setBusy] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -49,6 +54,7 @@ export function MobileApprovalReview({ id }: { id: string }) {
     let cancelled = false
     async function load() {
       setLoading(true)
+      setLoadError(false)
       try {
         if (source === 'newsQueue') {
           const snap = await getDoc(doc(db, Collections.NEWS_QUEUE, id))
@@ -62,7 +68,7 @@ export function MobileApprovalReview({ id }: { id: string }) {
             id: snap.id,
             title: String(input.originalTitle ?? '').trim() || 'Başlıksız',
             summary: String(input.originalSummary ?? '').trim(),
-            content: String(input.originalContent ?? '').trim(),
+            content: stripHtmlToNewsPlainText(String(input.originalContent ?? '')).trim(),
             source: String(input.sourceLabel ?? data.workerId ?? ''),
             categoryId: String(input.forcedCategoryId ?? ''),
             image: String(input.imageUrl ?? ''),
@@ -74,17 +80,17 @@ export function MobileApprovalReview({ id }: { id: string }) {
           })
         } else {
           const col = source === 'newsDrafts' ? 'newsDrafts' : Collections.NEWS
-          const snap = await getDoc(doc(db, col, id))
-          if (!snap.exists() || cancelled) {
-            if (!cancelled) setDocData(null)
-            return
-          }
-          const data = snap.data()
+          // UI-OS-1 görsel test fikstürü (yalnız next dev + demo projesi; production derlemesinde ölü kod)
+          const fixture = process.env.NODE_ENV === 'development' && UI_OS_FIXTURE ? uiOsFixtureNewsDoc(id) : null
+          const snap = fixture ? null : await getDoc(doc(db, col, id))
+          if (cancelled) return
+          if (snap && !snap.exists()) return setDocData(null)
+          const data = (fixture ?? snap!.data()) as Record<string, unknown>
           setDocData({
-            id: snap.id,
+            id,
             title: (data.title as string) ?? '',
             summary: (data.summary as string) || (data.spot as string) || '',
-            content: (data.content as string) || (data.description as string) || '',
+            content: stripHtmlToNewsPlainText((data.content as string) || (data.description as string) || ''),
             source: (data.source as string) ?? '',
             categoryId: (data.categoryId as string) || (data.category as string) || '',
             image: (data.imageUrl as string) || (data.thumbnail as string) || (data.coverImageUrl as string) || '',
@@ -95,6 +101,12 @@ export function MobileApprovalReview({ id }: { id: string }) {
             slug: (data.slug as string) || '',
           })
         }
+      } catch {
+        // Okuma hatası «haber yok» değildir: ayrı gösterilir.
+        if (!cancelled) {
+          setDocData(null)
+          setLoadError(true)
+        }
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -103,7 +115,7 @@ export function MobileApprovalReview({ id }: { id: string }) {
     return () => {
       cancelled = true
     }
-  }, [id, source])
+  }, [id, source, attempt])
 
   useEffect(() => {
     if (!rapid && source !== 'newsDrafts') return
@@ -123,7 +135,7 @@ export function MobileApprovalReview({ id }: { id: string }) {
           })
           .map((d) => d.id)
       )
-    )
+    ).catch((err) => console.warn('[onay] sıradaki haberler okunamadı; tek haber incelemesi sürer', err))
   }, [rapid, source])
 
   const progress = useMemo(() => {
@@ -198,6 +210,17 @@ export function MobileApprovalReview({ id }: { id: string }) {
 
   if (loading) {
     return <div className="p-4"><div className="h-64 animate-pulse rounded-2xl bg-[rgb(var(--color-border))]" /></div>
+  }
+
+  if (loadError) {
+    return (
+      <div role="alert" className="px-4 py-16 text-center">
+        <p className="text-sm text-[rgb(var(--color-text))]">Haber okunamadı. Bağlantı ya da yetki sorunu olabilir.</p>
+        <button type="button" onClick={() => setAttempt((n) => n + 1)} className="mt-3 text-sm font-semibold text-[rgb(var(--color-brand))]">
+          Yeniden dene
+        </button>
+      </div>
+    )
   }
 
   if (!docData) {
@@ -280,10 +303,14 @@ export function MobileApprovalReview({ id }: { id: string }) {
 
         <section className="mt-5 rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-4">
           <h2 className="text-xs font-bold uppercase tracking-wide text-[rgb(var(--color-muted))]">Haber</h2>
-          <p className="mt-2 whitespace-pre-wrap text-[15px] leading-relaxed text-[rgb(var(--color-text))]">
-            {(docData.content || '').slice(0, 2500)}
-            {(docData.content || '').length > 2500 ? '…' : ''}
-          </p>
+          {/* Metnin tamamı: editör sonunu görmeden onaylamasın. «##» satırları ara başlıktır. */}
+          <div className="mt-2 space-y-3 text-[15px] leading-relaxed text-[rgb(var(--color-text))] [overflow-wrap:anywhere]">
+            {(docData.content || '').split(/\n+/).map((line, i) => {
+              const heading = /^#{1,6}\s+(.+)$/.exec(line.trim())
+              if (heading) return <h3 key={i} className="pt-1 text-[16px] font-bold">{heading[1]}</h3>
+              return line.trim() ? <p key={i}>{line}</p> : null
+            })}
+          </div>
         </section>
 
         <section className="mt-3 rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-4">

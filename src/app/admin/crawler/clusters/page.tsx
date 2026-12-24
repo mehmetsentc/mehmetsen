@@ -166,21 +166,21 @@ export default function CrawlerClustersPage() {
     <AdminOsPageShell title="Olay Kümeleri" subtitle="Event-first haber odası. Editör OLAY ile çalışır. AI dispatch kapalı. Yanlış birleştirme kaçırmaktan kötüdür.">
       <CrawlerSubnav />
       <div className="mb-3 flex flex-wrap gap-2 text-sm">
-        <select value={hours} onChange={(e) => setHours(e.target.value)} className="rounded border px-2 py-1">
+        <select value={hours} onChange={(e) => setHours(e.target.value)} className="rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 py-1 text-[rgb(var(--color-text))]">
           <option value="6">6s</option>
           <option value="24">24s</option>
           <option value="72">72s</option>
         </select>
-        <input value={country} onChange={(e) => setCountry(e.target.value)} placeholder="ülke" className="w-20 rounded border px-2 py-1" />
-        <input value={city} onChange={(e) => setCity(e.target.value)} placeholder="şehir" className="w-28 rounded border px-2 py-1" />
-        <select value={eligibility} onChange={(e) => setEligibility(e.target.value)} className="rounded border px-2 py-1">
+        <input value={country} onChange={(e) => setCountry(e.target.value)} placeholder="ülke" className="w-20 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 py-1 text-[rgb(var(--color-text))]" />
+        <input value={city} onChange={(e) => setCity(e.target.value)} placeholder="şehir" className="w-28 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 py-1 text-[rgb(var(--color-text))]" />
+        <select value={eligibility} onChange={(e) => setEligibility(e.target.value)} className="rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 py-1 text-[rgb(var(--color-text))]">
           <option value="">Algoritmik kapı</option>
           <option value="WATCHING">İzlenen</option>
           <option value="ELIGIBLE">Uygun</option>
           <option value="HIGH_PRIORITY">Yüksek öncelik</option>
           <option value="REJECTED">Reddedildi</option>
         </select>
-        <select value={decision} onChange={(e) => setDecision(e.target.value)} className="rounded border px-2 py-1">
+        <select value={decision} onChange={(e) => setDecision(e.target.value)} className="rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 py-1 text-[rgb(var(--color-text))]">
           <option value="">Editör kararı</option>
           <option value="NONE">Karar yok</option>
           <option value="APPROVED_FOR_AI">AI için onaylı</option>
@@ -188,7 +188,7 @@ export default function CrawlerClustersPage() {
           <option value="REJECTED">Reddedildi</option>
           <option value="ARCHIVED">Arşiv</option>
         </select>
-        <input value={minSources} onChange={(e) => setMinSources(e.target.value)} placeholder="min sources" className="w-28 rounded border px-2 py-1" />
+        <input value={minSources} onChange={(e) => setMinSources(e.target.value)} placeholder="En az kaynak" className="w-28 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 py-1 text-[rgb(var(--color-text))]" />
       </div>
       {error ? <p className="mb-2 text-sm text-red-600" role="alert">{error}{total < 0 ? " · Kayıt sayısı bilinmiyor (0 değil)." : ""}</p> : null}
       <BulkToolbar
@@ -316,6 +316,7 @@ export default function CrawlerClustersPage() {
         page={page}
         totalPages={totalPages}
         total={total < 0 ? 0 : total}
+        unknown={total < 0}
         pageSize={pageSize}
         onPage={setPage}
         onPageSize={(n) => {

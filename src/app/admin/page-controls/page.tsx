@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import {
-  AdminOsEmptyState,
+  AdminOsErrorState,
   AdminOsMetricGrid,
   AdminOsPageShell,
 } from '@/components/admin/os/AdminOsPageShell'
@@ -106,7 +106,7 @@ export default function PageControlsPage() {
       <AdminOsMetricGrid
         items={[
           { label: 'Sayfa', value: String(layouts.length || '—') },
-          { label: 'Blok', value: String(sorted.length) },
+          { label: 'Blok', value: layout ? String(sorted.length) : '—' },
           { label: 'Durum', value: layout ? PAGE_LAYOUT_STATUS_LABELS[layout.status] : '—' },
           { label: 'Sürüm', value: layout ? String(layout.version) : '—' },
         ]}
@@ -133,7 +133,7 @@ export default function PageControlsPage() {
       {loading ? (
         <p className="text-sm text-[rgb(var(--color-muted))]">Yükleniyor…</p>
       ) : !layout ? (
-        <AdminOsEmptyState title="Layout yok" description="API veya izin hatası." />
+        <AdminOsErrorState title="Sayfa dizilimi okunamadı" description="Kayıtlar silinmedi; bağlantı ya da yetki sorunu olabilir." onRetry={() => void load()} />
       ) : (
         <div className="space-y-3">
           <div className="flex flex-wrap gap-2">

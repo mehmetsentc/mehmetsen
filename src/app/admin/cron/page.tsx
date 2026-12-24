@@ -1,6 +1,7 @@
 'use client'
 // deploy: firestore polling cost fix
 import { auth } from '@/lib/firebase/auth'
+import { askConfirm } from '@/components/admin/ui/confirm'
 import { useEffect, useState, useCallback, useMemo } from 'react'
 import { CMSHeader } from '@/components/admin/CMSHeader'
 import {
@@ -8,6 +9,7 @@ import {
   Search, List, ChevronLeft, ChevronRight, Trash2, Zap, Pencil, Copy,
 } from 'lucide-react'
 import { QueueItemEditor } from '@/components/admin/QueueItemEditor'
+import { MaintenanceZone } from '@/components/admin/os/MaintenanceZone'
 import { CrawlerCronPanel } from '@/components/admin/crawler/CrawlerCronPanel'
 import { cn } from '@/lib/utils'
 import { parseApiResponse } from '@/lib/parseApiResponse'
@@ -93,6 +95,7 @@ function queueSourceLabel(item: PendingQueueItem): string {
 
 export default function CronMonitorPage() {
   const [runs, setRuns] = useState<CronRun[]>([])
+  const [loadFailed, setLoadFailed] = useState(false)
   const [queuePending, setQueuePending] = useState<number | null>(null)
   const [pendingItems, setPendingItems] = useState<PendingQueueItem[]>([])
   const [tab, setTab] = useState<CronTab>('queue')
@@ -119,6 +122,7 @@ export default function CronMonitorPage() {
   const pauseAutoRefresh = editingItemId !== null || editorBusy
 
   const load = useCallback(async (withPendingDetails = tab === 'queue') => {
+    setLoadFailed(false)
     try {
       const token = (await auth.currentUser?.getIdToken()) ?? ''
       if (!token) {
@@ -163,6 +167,7 @@ export default function CronMonitorPage() {
         toast.error(`Kuyruk listesi: ${data.pendingError}`)
       }
     } catch (e) {
+      setLoadFailed(true)
       toast.error(e instanceof Error ? e.message : 'Cron kayıtları yüklenemedi')
     } finally {
       setLoading(false)
@@ -259,10 +264,6 @@ export default function CronMonitorPage() {
 
   const flushAllPending = async () => {
     if (flushing) return
-    const ok = window.confirm(
-      'En yeni haberler şimdi kaynaklardan çekilecek, AI ile yazılıp yayına alınacak.\n\nEski kuyruk (bekleyen yüzlerce haber) boşaltılmaz — yalnızca taze haberler yayınlanır.\n\nDevam?'
-    )
-    if (!ok) return
     setFlushing(true)
     try {
       const token = (await auth.currentUser?.getIdToken()) ?? ''
@@ -320,7 +321,7 @@ export default function CronMonitorPage() {
 
   const purgeOlderThan = async (hours: number) => {
     if (purgingHours !== null) return
-    const ok = window.confirm(`${hours} saatten eski tüm bekleyen haberler silinecek. Devam?`)
+    const ok = await askConfirm(`${hours} saatten eski tüm bekleyen haberler silinecek. Devam?`, { ok: 'Sil', danger: true })
     if (!ok) return
     setPurgingHours(hours)
     try {
@@ -342,10 +343,8 @@ export default function CronMonitorPage() {
 
   const purgeLowQualityDuplicates = async () => {
     if (purgingDuplicates) return
-    const ok = window.confirm(
-      'Kuyruktaki benzer haberler taranacak; düşük kaliteli tekrarlar atlanacak/silinecek.\n' +
-        'Benzersiz iyi haberler korunur. Devam?'
-    )
+    const ok = await askConfirm('Kuyruktaki benzer haberler taranacak; düşük kaliteli tekrarlar atlanacak/silinecek.\n' +
+        'Benzersiz iyi haberler korunur. Devam?', { ok: 'Tekrarları temizle', danger: true })
     if (!ok) return
     setPurgingDuplicates(true)
     try {
@@ -464,9 +463,7 @@ export default function CronMonitorPage() {
     if (!selectedQueueSource || publishingSource || publishingItemId) return
     const ids = pendingItems.map((i) => i.id)
     if (ids.length === 0) return
-    const ok = window.confirm(
-      `"${selectedQueueSource}" kaynağındaki bu sayfadaki ${ids.length} haber sırayla yayınlanacak.\n\nDevam?`
-    )
+    const ok = await askConfirm(`"${selectedQueueSource}" kaynağındaki bu sayfadaki ${ids.length} haber sırayla yayınlanacak.\n\nDevam?`, { ok: 'Yayınla', danger: true })
     if (!ok) return
     setPublishingSource(true)
     let published = 0
@@ -577,24 +574,6 @@ export default function CronMonitorPage() {
           >
             Takılıları temizle
           </button>
-          <button
-            type="button"
-            disabled={fastProcessing || triggering != null}
-            onClick={() => void fastProcessQueue()}
-            className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-60 sm:w-auto"
-          >
-            {fastProcessing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Activity className="h-3.5 w-3.5" />}
-            Kuyruğu hızlı işle
-          </button>
-          <button
-            type="button"
-            disabled={flushing || triggering != null}
-            onClick={() => void flushAllPending()}
-            className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-60 sm:w-auto"
-          >
-            {flushing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
-            Tek tuş: En yeni haberleri yayınla
-          </button>
           {queuePending != null && (
             <span className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-full bg-amber-100 px-3 py-2 text-xs font-bold text-amber-800 dark:bg-amber-900/40 dark:text-amber-200 sm:w-auto">
               <List className="h-3 w-3" />
@@ -638,10 +617,10 @@ export default function CronMonitorPage() {
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {[
-                { label: 'Toplam Çalışma', value: stats.total, color: 'text-[rgb(var(--color-text))]' },
-                { label: 'Başarılı', value: stats.success, color: 'text-emerald-600' },
-                { label: 'Hatalı', value: stats.failed, color: 'text-red-600' },
-                { label: 'Şu An Çalışan', value: stats.running, color: 'text-blue-600' },
+                { label: 'Toplam Çalışma', value: loadFailed ? '—' : stats.total, color: 'text-[rgb(var(--color-text))]' },
+                { label: 'Başarılı', value: loadFailed ? '—' : stats.success, color: 'text-emerald-600' },
+                { label: 'Hatalı', value: loadFailed ? '—' : stats.failed, color: 'text-red-600' },
+                { label: 'Şu An Çalışan', value: loadFailed ? '—' : stats.running, color: 'text-blue-600' },
               ].map((s) => (
                 <div
                   key={s.label}
@@ -662,12 +641,12 @@ export default function CronMonitorPage() {
                 <Loader2 className={cn('h-4 w-4 text-blue-600', stats.running > 0 && 'animate-spin')} />
                 <h2 className="text-sm font-bold text-blue-900 dark:text-blue-100">Şu an çalışan</h2>
                 <span className="rounded-full bg-blue-200 px-2 py-0.5 text-[10px] font-bold text-blue-800 dark:bg-blue-800 dark:text-blue-100">
-                  {stats.running}
+                  {loadFailed ? '—' : stats.running}
                 </span>
               </div>
               {runningRuns.length === 0 ? (
                 <p className="px-5 py-4 text-sm text-[rgb(var(--color-muted))]">
-                  Şu anda çalışan cron yok.
+                  {loadFailed ? 'Okunamadı — «Yenile» ile tekrar deneyin.' : 'Şu anda çalışan cron yok.'}
                 </p>
               ) : (
                 <div className="divide-y divide-[rgb(var(--color-border))]">
@@ -845,7 +824,9 @@ export default function CronMonitorPage() {
                 </div>
               ) : visiblePendingItems.length === 0 ? (
                 <div className="py-10 text-center text-sm text-[rgb(var(--color-muted))]">
-                  {dupFilterOnly
+                  {loadFailed
+                    ? 'Kuyruk okunamadı — «Yenile» ile tekrar deneyin.'
+                    : dupFilterOnly
                     ? 'İşaretli tekrar yok — önce tarama çalıştırın'
                     : selectedQueueSource
                       ? `"${selectedQueueSource}" kaynağında bekleyen haber yok`
@@ -1152,6 +1133,28 @@ export default function CronMonitorPage() {
           </div>
         </div>
         )}
+
+        <MaintenanceZone
+          title="Bakım: kuyruğu elle çalıştırma"
+          intro="Zamanlanmış görevler bu işi kendisi yapar. Aşağıdakiler haber yayımlayabilir; yapay zekâ kullanıp ücret oluşturabilir."
+          busy={fastProcessing || flushing || triggering != null}
+          actions={[
+            {
+              id: 'hizli',
+              label: fastProcessing ? 'Kuyruk işleniyor…' : 'Kuyruğu hızlı işle',
+              description: 'Bekleyen haberlerden en çok 400 tanesini (5 tur × 80) hemen işler; kurallara uyanlar yayımlanır, ötekiler taslak olur.',
+              question: 'En çok 400 haber şimdi işlensin mi?',
+              run: fastProcessQueue,
+            },
+            {
+              id: 'taze',
+              label: flushing ? 'Yeni haberler işleniyor…' : 'En yeni haberleri yayımla',
+              description: 'Kaynaklardan yeni haber çeker, yapay zekâ ile yazar ve yayına alır. Bekleyen eski kuyruk boşaltılmaz.',
+              question: 'Yeni haberler çekilip yayımlansın mı?',
+              run: flushAllPending,
+            },
+          ]}
+        />
       </div>
     </div>
   )

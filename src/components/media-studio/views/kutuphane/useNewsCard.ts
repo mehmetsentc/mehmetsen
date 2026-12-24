@@ -5,6 +5,7 @@
  * NewsCardPanel (Haberler ekranı) ile aynı uç, aynı gövde ve aynı saklama anahtarları; o bileşen kendi
  * penceresini çizdiği için mantık burada kancaya alındı. Paylaşım yalnız kullanıcı düğmeye basınca başlar.
  */
+import { cardTextWarnings } from '@/lib/newsCards/newsCardText'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import { reelsCall } from '@/components/admin/social/reelsApi'
@@ -14,7 +15,20 @@ export type CardAspect = '4:5' | '9:16' | '1:1'
 export type Signature = { mode: 'nahaber' | 'none' | 'custom'; name: string; handle: string }
 export type CardContent = Pick<NewsCardContent, 'kicker' | 'headline' | 'sub' | 'items' | 'facts' | 'score' | 'weather' | 'verdict' | 'note'>
 export type CardAccount = { accountId: string; platform: 'instagram' | 'facebook'; displayName: string; username: string | null; selectable: boolean; reason: string | null }
-type Info = { template: NewsCardTemplate; suggested: NewsCardTemplate; content: CardContent; sensitive: boolean; published: boolean; accounts: CardAccount[] }
+type Info = {
+  /** blocked: şablon bu habere uygun değilse sunucunun verdiği açık neden (uygunsa null) */
+  templates?: Array<{ id: NewsCardTemplate; blocked: string | null }>
+  template: NewsCardTemplate
+  suggested: NewsCardTemplate
+  content: CardContent
+  /** istenen şablon uygun değildi; içerik güvenli varsayılanla hazırlandı */
+  blocked?: { template: NewsCardTemplate; reason: string } | null
+  sensitive: boolean
+  /** hassas haber: kart paylaşılmadan önce editör gözden geçirmeli */
+  review?: boolean
+  published: boolean
+  accounts: CardAccount[]
+}
 type Job = { job: { status: string; error?: string; result?: { result?: { success?: boolean; error?: string } } } }
 
 const SIG_KEY = 'nahaber.cards.signature'
@@ -69,6 +83,7 @@ export function useNewsCard(newsId: string | null) {
     setInfo(r.data)
     setTpl(r.data.template)
     setContent(r.data.content)
+    if (r.data.blocked) toast.error(r.data.blocked.reason)
   }, [url])
   useEffect(() => {
     setInfo(null)
@@ -78,6 +93,8 @@ export function useNewsCard(newsId: string | null) {
   }, [load])
 
   const c = content ? trimmed(content) : null
+  // Yarım / kesik metin: üretimi engellemez, editöre hangi alanın düzeltilmesi gerektiğini söyler.
+  const textWarnings = cardTextWarnings(c)
   const problem = !c ? null
     : tpl === 'dogru-yanlis' && !c.verdict ? 'Cevabı seçin: doğru ya da yanlış'
       : tpl === 'skor' && !c.score ? 'Skoru girin'
@@ -105,7 +122,7 @@ export function useNewsCard(newsId: string | null) {
     if (!out) return
     const mark = (v: 'busy' | 'ok' | 'err') => setSharing((s) => ({ ...s, [a.accountId]: v }))
     mark('busy')
-    const r = await reelsCall<{ job: { jobId: string } }>('POST', url, { action: 'share', key: out.key, accountId: a.accountId })
+    const r = await reelsCall<{ job: { jobId: string } }>('POST', url, { action: 'share', key: out.key, accountId: a.accountId, template: tpl })
     if (!r.ok) return mark('err'), void toast.error(r.error || 'Paylaşım başlatılamadı')
     for (let i = 0; i < 60; i++) {
       await new Promise((res) => setTimeout(res, 2500))
@@ -129,7 +146,9 @@ export function useNewsCard(newsId: string | null) {
     setOut(null)
   }
   return {
-    info, tpl, content, aspect, sig, loading, error, rendering, out, sharing, problem, load, render, share,
+    info, tpl, content, aspect, sig, loading, error, rendering, out, sharing, problem, textWarnings, load, render, share,
+    /** Şablon bu habere uygun değilse nedeni (uygunsa null). */
+    blockedReason: (t: NewsCardTemplate) => info?.templates?.find((x) => x.id === t)?.blocked ?? null,
     set: (p: Partial<CardContent>) => (stale(), setContent((x) => (x ? { ...x, ...p } : x))),
     setAspect: (a: CardAspect) => (stale(), setAspectState(a)),
     setSig: (p: Partial<Signature>) => (stale(), setSigState((s) => ({ ...s, ...p }))),

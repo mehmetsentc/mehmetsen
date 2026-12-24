@@ -15,6 +15,13 @@ const ABBREVIATION = new RegExp(`(?<![\\p{L}\\d])(Prof|Dr|Doç|Yrd|Öğr|Gör|Uz
 export const maskInnerDots = (text: string): string => text.replace(ORDINAL, `$1${MASK}`).replace(ABBREVIATION, `$1${MASK}`)
 export const unmaskDots = (text: string): string => text.replaceAll(MASK, '.')
 
+/**
+ * Rakamlar arasındaki nokta cümleyi bitirmez: «1.200 konut», «15.03.2026», «saat 14.30», «3.5 puan».
+ * Maskelenmezse cümle bölücü «1.200 konut hasar gördü.» cümlesini «200 konut hasar gördü.» diye başlatır.
+ * `unmaskDots` ile açılır; uzunluk değişmez.
+ */
+export const maskDigitDots = (text: string): string => text.replace(/(?<=\d)\.(?=\d)/g, MASK)
+
 /** Metin «Yargıtay 1.» gibi sıra sayısında kalmışsa true: devamı kesilmiştir. */
 export const endsAtOrdinal = (text: string): boolean => new RegExp(`${COUNT_BEFORE}(?<=\\s)\\d{1,3}\\.["'”’»]?$`, 'u').test(text.trim())
 

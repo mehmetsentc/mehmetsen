@@ -63,6 +63,14 @@ export function ComposeScreen() {
     return (news.data?.items ?? []).filter((n) => !f || n.title.toLocaleLowerCase('tr-TR').includes(f))
   }, [news.data, q])
   const pickable = useMemo(() => accounts.filter((a) => a.canPublish && a.platform !== 'tiktok'), [accounts])
+  // Stüdyodan / haber masasından gelen haber (`?haber=`): liste okununca seçilir. Yeni okuma yapılmaz; uygunluk uydurulmaz.
+  const want = sp?.get('haber') ?? ''
+  const items = news.data?.items
+  useEffect(() => {
+    if (!items || !/^[A-Za-z0-9_-]{6,128}$/.test(want)) return
+    setPick((cur) => cur ?? items.find((n) => n.newsId === want) ?? { newsId: want, title: 'Seçilen haber', imageUrl: null, publishedAt: null, citySlug: null, url: '', eligible: false, code: 'not_in_list', reason: 'Haber son 40 yayınlanmış haber arasında değil; uygunluğu burada denetlenemedi. Paylaşımı Haberler listesindeki satırından yapın.', action: null })
+  }, [items, want])
+
   const chosen = targets.map((id) => byId.get(id)).filter((a): a is NonNullable<typeof a> => !!a)
 
   const checks = useMemo(() => {
@@ -72,8 +80,17 @@ export function ComposeScreen() {
     out.push(pick.imageUrl ? { ok: true, text: 'Haberin görseli var' } : { ok: mode !== 'post' && mode !== 'story', text: 'Haberin görseli yok' })
     for (const a of chosen) {
       if (a.publishBlocker) out.push({ ok: false, text: `${handle(a)}: şu an paylaşım yapılamıyor` })
-      else if (a.formats.length && !a.formats.includes(MODES.find((m) => m.id === mode)!.fmt)) out.push({ ok: false, text: `${handle(a)}: ${MODES.find((m) => m.id === mode)!.label} desteklenmiyor` })
-      else out.push({ ok: true, text: `${handle(a)}: hazır` })
+      else {
+        // Tek kaynak: gönderi / hikâye `formats`, Reels / video hikâye `videoFormats` (sunucuda supportsReel).
+        // Video listesi eski yanıtta yoksa (bilinmiyor) engel üretilmez; son denetimi yayın akışı sunucuda yapar.
+        const m = MODES.find((x) => x.id === mode)!
+        const isVideo = m.fmt === 'reel' || m.fmt === 'video_story'
+        // `formats` her yanıtta gelir: boş liste «bilinmiyor» değil «bu hesap görselli gönderi / hikâye almaz» demektir (YouTube, TikTok).
+        const list = isVideo ? a.videoFormats : a.formats
+        if (a.platform === 'tiktok') out.push({ ok: false, text: `${handle(a)}: TikTok yalnız kendi paylaşım penceresinden, her gönderide onayla paylaşılır` })
+        else if (list && !list.includes(m.fmt)) out.push({ ok: false, text: `${handle(a)}: ${m.label} desteklenmiyor` })
+        else out.push({ ok: true, text: `${handle(a)}: hazır` })
+      }
     }
     if (!chosen.length) out.push({ ok: false, text: 'En az bir hesap seçin' })
     return out
