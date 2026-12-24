@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { fixHeadlineFocus, headlineAnswer, headlineFocusProblem, sourceFocusBlock, tellsSourceStory, HEADLINE_DRIFT_REASON, opensOffStory, HEADLINE_VEILED_REASON, HEADLINE_BACKGROUND_FIRST_REASON, HEADLINE_CHOSEN_REASON } from './headlineFocus'
+import { fixHeadlineFocus, headlineAnswer, headlineFocusProblem, sourceFocusBlock, tellsSourceStory, HEADLINE_DRIFT_REASON, opensOffStory, HEADLINE_VEILED_REASON, HEADLINE_BACKGROUND_FIRST_REASON, HEADLINE_CHOSEN_REASON, settledTense } from './headlineFocus'
 import { buildStage1WriterPrompt } from '@/services/newsroom/editors/stage1_contentWriter'
 import { directReel, directorPrompt, ensureNewsLead, opensWithHook, scriptFlaws, slowLead, voiceFocus } from '@/lib/reels/director'
 
@@ -137,6 +137,26 @@ describe('manşet kaynağın haberini söyler (bütün kategoriler)', () => {
       const f = await fixHeadlineFocus({ ...a, title: "Karatay'da çöken binada 3 kişi hayatını kaybetti" }, i, async () => ({ title: a.title, spot: live }))
       expect(f.fields.title).toBe(a.title)
       expect(f.fields.spot).toMatch(/^Enkaz altında kalan/)
+    })
+  })
+  // Canlı deneme (24 Ara 2026, bc2923c): «112 Acil Sağlık», «112 Acil Çağrı Merkezi» ile eşleşti, giriş doğru sanıldı
+  describe('Karatay: metin çökmeyle açılıyor', () => {
+    const body = `Karatay'daki Talha Sitesi'nin çökmesinin ardından enkazdan 6 kişi sağ çıkarıldı. Olayda 3 kişi hayatını kaybetti.\nKonya'nın Karatay ilçesi Kalenderhane Mahallesi Kahraman Caddesi'ndeki Talha Sitesi'nde pazartesi günü saat 23.30 sıralarında kısmi çökme yaşandı. Binanın sağ tarafı yukarıdan aşağıya doğru çöktü. Mahallelinin ihbarı üzerine AFAD, UMKE, 112 Acil Sağlık, itfaiye ve polis ekipleri bölgeye sevk edildi. Ekipler ilk anda 6 kişiyi sağ kurtardı. Serpil Şener'in cansız bedenine de ulaşıldı.\nEnkaz altındayken elindeki cep telefonuyla 112 Acil Çağrı Merkezi'ni arayan 7 yaşındaki Mehmet Nur, ihbarda bulundu. Çocuk yaklaşık 5,5 saat sonra enkazdan çıkarıldı.`
+    const scene = "Konya'nın Karatay ilçesi Kalenderhane Mahallesi Kahraman Caddesi'ndeki Talha Sitesi'nde pazartesi günü saat 23.30 sıralarında kısmi çökme yaşandı. Binanın sağ tarafı yukarıdan aşağıya doğru çöktü. Mahallelinin ihbarı üzerine AFAD, UMKE, 112 Acil Sağlık, itfaiye ve polis ekipleri bölgeye sevk edildi."
+    const lead = "Enkaz altında kalan 7 yaşındaki Mehmet Nur, cep telefonuyla 112'yi arayarak ihbarda bulundu. Çocuk, yaklaşık 5,5 saat sonra enkazdan çıkarıldı."
+    const i = { sourceTitle: KONYA.sourceTitle, sourceBody: body, developing: false, facts: body }
+    it.each(["Enkazdaki 7 yaşındaki Mehmet Nur, 112'yi arayarak ihbarda bulunmuş", "Enkazdaki 7 yaşındaki çocuk 112'yi arayıp ihbarda bulunmuş"])('giriş düzelir, «bulunmuş» «bulundu» olur: %s', async (title) => {
+      expect(opensOffStory(scene, i.sourceTitle, body, title)).toBe(true)
+      expect(opensOffStory(lead, i.sourceTitle, body, title)).toBe(false)
+      const r = await fixHeadlineFocus({ title, spot: lead, summary: 'x', content: `Kalenderhane'de kısmi çökme\n\n${scene}` }, i, async () => ({ lead }))
+      expect(r.fields.content.startsWith(lead)).toBe(true)
+      expect(r.fields.content).toContain(scene)
+      expect(r.fields.title).toBe(title.replace('bulunmuş', 'bulundu'))
+    })
+    it('kaynak da «-miş» diyorsa ya da eylemi kesin söylemiyorsa kip değişmez', () => {
+      expect(settledTense('Çöken binadaki daire satışa çıkarılmış', 'Daire satışa çıkarılmış. Bina çöktü.')).toBe('Çöken binadaki daire satışa çıkarılmış')
+      expect(settledTense('Çöken binadaki daire satışa çıkarılmış', 'Çocuk enkazdan çıkarıldı.')).toBe('Çöken binadaki daire satışa çıkarılmış')
+      expect(settledTense('Bakan karara itiraz etmiş', 'Bakan karara itiraz etti.')).toBe('Bakan karara itiraz etti')
     })
   })
   it('kaynak üstü kapalı bir kaza manşetiyse can kaybı yazmak kusur değildir', () => {

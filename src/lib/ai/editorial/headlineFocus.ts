@@ -47,6 +47,8 @@ const uniq = (a: string[]) => a.filter((w, i) => a.findIndex((x) => same(x, w)) 
 // «5. eleme turunda»: sıra sayısının noktası cümle sonu değildir
 const sentences = (s: string) =>
   s.split(/\n+/).flatMap((line) => maskInnerDots(line.replace(/\s+/g, ' ')).split(/(?<=[.!?…]["'”’»)]*)(?<!\d\.)\s+|(?<=\d\.)\s+(?!\p{Ll})/u)).map((x) => unmaskDots(x).trim()).filter((x) => x.length > 15)
+/** Kurum adının genel sözcükleri konuyu ayırt etmez: «112 Acil Çağrı Merkezi» ile «112 Acil Sağlık» aynı haber değildir */
+const INSTITUTION = /^(?:acil|çağrı|sağlık|merkez|müdürlü|başkanlı|bakanlı|belediye|hastane|üniversite|fakülte|mahkeme|savcılı|emniyet|jandarma|site|stad)/u
 const REVEAL = /ortaya\s+çık/u
 const QUOTED = /["“«]([^"“”«»]{6,})["”»]/gu
 
@@ -90,7 +92,7 @@ export function headlineAnswer(sourceTitle: string, body: string): HeadlineAnswe
   // Karşılığı bulunamayan manşette gevşek ölçülür: manşetin herhangi bir sözcüğü yeter
   if (best < 0) return { sentence: null, keys: all, at: -1 }
   // Cümledeki özel adlar: «Günün en büyük kaybedeni bence Deniz Gül'dü» → Deniz, Gül
-  const names = words((ss[best]!.match(/(?<=\s)\p{Lu}[\p{L}'’]+/gu) ?? []).join(' ')).filter((w) => !common(w))
+  const names = words((ss[best]!.match(/(?<=\s)\p{Lu}[\p{L}'’]+/gu) ?? []).join(' ')).filter((w) => !common(w) && !INSTITUTION.test(w))
   return { sentence: ss[best]!, keys: uniq([...bestHits, ...names]), at: best }
 }
 
@@ -261,7 +263,13 @@ export function opensOffStory(content: string, sourceTitle: string | null | unde
   const found = headlineAnswer(sourceTitle, body).at >= 0
   if (!found && !title) return false
   const opening = content.split(/\n\s*\n/).map((x) => x.replace(/<[^>]+>/g, ' ').trim()).find((x) => x.length > 80 && !x.startsWith('#')) ?? ''
-  return !!opening && (found ? !tellsSourceStory(opening, sourceTitle, body) : missesTitle(opening, title, body))
+  if (!opening) return false
+  if (!found) return missesTitle(opening, title, body)
+  if (!tellsSourceStory(opening, sourceTitle, body)) return true
+  // Uzun paragrafta tek ortak sözcük yetmez: ne dayanak cümle ne de bizim başlığımız anlatılıyorsa giriş arka plandır
+  const own = words(opening)
+  const keys = uniq(words(title))
+  return keys.length >= 3 && !namesStory(opening, sourceTitle, body) && keys.filter((w) => own.some((x) => same(x, w))).length < Math.max(2, Math.ceil(keys.length / 3))
 }
 
 /** Spot skorla ya da can kaybıyla açılıyor, manşetin söylediği ilk cümlede yok. */
@@ -285,6 +293,20 @@ function storyFirstSpot(spot: string, title: string, sourceTitle: string | null 
   return at < 1 ? spot : [ss[at]!, ...ss.filter((_, i) => i !== at)].join(' ')
 }
 
+/**
+ * «… ihbarda bulunmuş»: kaynak aynı eylemi kesin söylüyorsa («ihbarda bulundu») başlık söylenti kipinde kalmaz.
+ * Önceki sözcükle birlikte aranır; kaynak da «-miş» diyorsa dokunulmaz.
+ */
+export function settledTense(title: string, source: string): string {
+  const m = title.match(/^(.*?)([\p{L}'’]+)\s+(\p{L}{2,})m([ıiuü])ş$/u)
+  if (!m) return title
+  const [, head, prev, stem, vowel] = m as unknown as [string, string, string, string, string]
+  const verb = `${stem}${/[fstkçşhp]$/u.test(stem) ? 't' : 'd'}${vowel}`
+  const src = lower(source).replace(/\s+/g, ' ')
+  const says = (v: string) => new RegExp(`(?<!\\p{L})${lower(prev)} ${lower(v)}(?!\\p{L})`, 'u').test(src)
+  return says(verb) && !says(`${stem}m${vowel}ş`) ? `${head}${prev} ${verb}` : title
+}
+
 export type HeadlineFields = { title: string; spot: string; summary: string; content: string } & Partial<Record<'seoTitle' | 'socialHeadline' | 'pushTitle', string>>
 
 /**
@@ -292,6 +314,27 @@ export type HeadlineFields = { title: string; spot: string; summary: string; con
  * Yeni manşet denetimden geçmezse ya da kaynakta olmayan sayı taşırsa hiçbir alan değişmez.
  */
 export async function fixHeadlineFocus<T extends HeadlineFields>(
+  given: T,
+  i: Omit<HeadlineFocusInput, 'title'> & { facts: string },
+  ask: (system: string, user: string) => Promise<Record<string, unknown>>,
+): Promise<{ fields: T; issue: string | null; changed: boolean; note?: string }> {
+  const r = await focusFields(given, i, ask)
+  if (!i.sourceBody) return r
+  const fields: T = { ...r.fields }
+  let changed = r.changed
+  for (const k of ['title', 'seoTitle', 'socialHeadline', 'pushTitle'] as const) {
+    const v: string | undefined = fields[k]
+    if (!v) continue
+    const settled = settledTense(v, i.sourceBody)
+    if (settled !== v) {
+      Object.assign(fields, { [k]: settled })
+      changed = true
+    }
+  }
+  return changed ? { ...r, fields, changed } : r
+}
+
+async function focusFields<T extends HeadlineFields>(
   given: T,
   i: Omit<HeadlineFocusInput, 'title'> & { facts: string },
   ask: (system: string, user: string) => Promise<Record<string, unknown>>,
