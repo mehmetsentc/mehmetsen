@@ -16,7 +16,7 @@ import { ApiCenterError } from './types'
 const PREFIX = 'nhv1'
 const b64 = (b: Buffer) => b.toString('base64url')
 
-export type SecretRef = { kind: 'credential' | 'service'; id: string; version: number; environment: string }
+export type SecretRef = { kind: 'credential' | 'service' | 'mercek'; id: string; version: number; environment: string }
 
 function keyring(): Map<string, Buffer> {
   const ring = new Map<string, Buffer>()

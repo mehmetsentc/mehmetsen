@@ -9,5 +9,6 @@ export function adminNavFlags(): AdminNavFlags {
     mediaStudio: isMediaStudioEnabled(),
     studioShell: isStudioV2ShellEnabled(),
     apiCenter: process.env.NEXT_PUBLIC_API_CENTER_ADMIN_ENABLED === 'true',
+    mercek: process.env.NEXT_PUBLIC_MERCEK_ENABLED === 'true',
   }
 }

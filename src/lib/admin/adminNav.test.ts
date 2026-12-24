@@ -3,17 +3,17 @@ import type { CmsPermission } from '@/types/cms'
 import { activeScopedTab, activeTab, adminLocation, adminNavTree, primaryAction, scopedTabs, workspaceTabs, type AdminNavFlags, carryAccountContext } from './adminNav'
 import { WORKSPACES, workspaceForPath } from './workspaces'
 
-const ALL: AdminNavFlags = { socialV3: true, mediaStudio: true, studioShell: true, apiCenter: true }
-const OFF: AdminNavFlags = { socialV3: false, mediaStudio: false, studioShell: false, apiCenter: false }
+const ALL: AdminNavFlags = { socialV3: true, mediaStudio: true, studioShell: true, apiCenter: true, mercek: true }
+const OFF: AdminNavFlags = { socialV3: false, mediaStudio: false, studioShell: false, apiCenter: false, mercek: false }
 const admin = { can: () => true, isSuperAdmin: true }
 const only = (...perms: CmsPermission[]) => ({ can: (p: CmsPermission) => perms.includes(p), isSuperAdmin: false })
 const at = (path: string, search = '', flags = ALL) => adminLocation(path, search, flags, admin)
 
 describe('adminNav: tek menü tanımı', () => {
-  it('sol menü tam 7 çalışma alanıdır ve her alanın giriş adresi kendi alanındadır', () => {
+  it('sol menü tam 8 çalışma alanıdır ve her alanın giriş adresi kendi alanındadır', () => {
     const tree = adminNavTree(ALL, admin)
     expect(tree.map((e) => e.workspace.id)).toEqual(WORKSPACES.map((w) => w.id))
-    expect(tree).toHaveLength(7)
+    expect(tree).toHaveLength(8)
     for (const e of tree) expect(workspaceForPath(e.href.split('?')[0])?.id).toBe(e.workspace.id)
   })
 
@@ -139,7 +139,7 @@ describe('adminNav: tek menü tanımı', () => {
   })
 
   it('stüdyo haritasında olmayan eski tekil sayfalar da bir sekmeye bağlanır', () => {
-    const flags = { socialV3: true, mediaStudio: true, studioShell: true, apiCenter: true }
+    const flags = { socialV3: true, mediaStudio: true, studioShell: true, apiCenter: true, mercek: true }
     const access = { can: () => true, isSuperAdmin: true }
     expect(adminLocation('/admin/kaydedilen-reels', '', flags, access).tab?.id).toBe('kaydedilenler')
     expect(adminLocation('/admin/ai/video', '', flags, access).tab?.id).toBe('ai')

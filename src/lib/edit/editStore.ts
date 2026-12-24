@@ -251,7 +251,16 @@ export async function addVoiceOver(uid: string, id: string, raw: Record<string, 
   const startMs = typeof raw.startMs === 'number' && raw.startMs >= 0 && raw.startMs < MAX_TOTAL_MS ? Math.round(raw.startMs) : 0
   const { synthesizeReelVoiceEx } = await import('@/lib/reels/voice')
   const { wav } = await synthesizeReelVoiceEx(text, AbortSignal.timeout(90_000), { voice, rate })
-  const hash = createHash('sha256').update(`${voice}|${rate}|${text}`).digest('hex').slice(0, 16)
+  return addVoiceWav(uid, id, { wav, text, key: `${voice}|${rate}|${text}`, startMs, guard: splitGuard(raw).guard }, now)
+}
+
+/** Hazır WAV'ı projenin ses izine ekler (yeniden seslendirme yapmaz). MERCEK de bunu kullanır. */
+export async function addVoiceWav(uid: string, id: string, v: { wav: Buffer; text: string; key: string; startMs: number; guard: EditGuard | null }, now: number): Promise<StoreResult<EditProject>> {
+  const { wav, text, startMs } = v
+  const p = await getEditProject(id)
+  if (!p) return fail(404, 'not_found', 'Proje bulunamadı')
+  if (p.audio.length >= MAX_AUDIO) return fail(409, 'too_many', `En fazla ${MAX_AUDIO} ses`)
+  const hash = createHash('sha256').update(v.key).digest('hex').slice(0, 16)
   const name = `edit/${id}/voice-${hash}.wav`
   const bucket = getAdminStorage().bucket(BUCKET)
   await bucket.file(name).save(wav, { resumable: false, metadata: { contentType: 'audio/wav', cacheControl: 'public, max-age=86400' } })
@@ -267,7 +276,7 @@ export async function addVoiceOver(uid: string, id: string, raw: Record<string, 
   const project = await getAdminFirestore().runTransaction(async (tx) => {
     const s = await tx.get(ref)
     const cur = withDefaults(s.data() as EditProject)
-    const next = { ...cur, assets: [...cur.assets, asset], audio: [...cur.audio, item], edit: serverRev(cur.edit, splitGuard(raw).guard), updatedAt: now }
+    const next = { ...cur, assets: [...cur.assets, asset], audio: [...cur.audio, item], edit: serverRev(cur.edit, v.guard), updatedAt: now }
     tx.set(ref, next)
     return next
   })

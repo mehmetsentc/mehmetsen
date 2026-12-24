@@ -1,14 +1,14 @@
 /**
  * UI-OS-1 — NaHaber Newsroom OS çalışma alanları (tek kaynak).
  *
- * Yönetim panelindeki 135 sayfa 7 çalışma alanında toplanır. Bu modül yalnız SUNUMDUR:
+ * Yönetim panelindeki sayfalar 8 çalışma alanında toplanır (MERCEK bayrağı kapalıyken 7'si görünür). Bu modül yalnız SUNUMDUR:
  * rota, yetki, bayrak ya da API değiştirmez. CMS kenar çubuğu, Medya Stüdyosu ve Sosyal Stüdyo
  * kabukları aynı tanımı okuyarak aynı çalışma alanı seçicisini ve başlık konumunu gösterir.
  * Envanter: docs/ui-os/ROUTE_ENVANTERI.md
  */
 import type { CmsPermission } from '@/types/cms'
 
-export type WorkspaceId = 'operasyon' | 'haber' | 'medya' | 'sosyal' | 'kaynak' | 'organizasyon' | 'sistem'
+export type WorkspaceId = 'operasyon' | 'haber' | 'medya' | 'sosyal' | 'kaynak' | 'organizasyon' | 'sistem' | 'mercek'
 
 export interface Workspace {
   id: WorkspaceId
@@ -62,6 +62,14 @@ export const WORKSPACES: readonly Workspace[] = [
     home: '/admin/crawler',
     anyOf: ['news:read', 'ai:use', 'agents:manage'],
     paths: ['/admin/crawler', '/admin/ai-org', '/admin/ai-agents', '/admin/ai-editors', '/admin/ai-instructions', '/admin/ai-memory', '/admin/ai-learning', '/admin/ai-tasks', '/admin/ai-usage', '/admin/ai-logs', '/admin/ai-models', '/admin/ai-performance', '/admin/feed-quality'],
+  },
+  {
+    id: 'mercek',
+    label: 'NaHaber MERCEK',
+    description: 'Araştırmacı Gazetecilik Merkezi',
+    home: '/admin/mercek',
+    anyOf: ['mercek:read'],
+    paths: ['/admin/mercek'],
   },
   {
     id: 'organizasyon',

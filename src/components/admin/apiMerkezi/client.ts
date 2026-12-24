@@ -14,9 +14,9 @@ export class ApiError extends Error {
 let reauthHandler: (() => Promise<boolean>) | null = null
 export const setReauthHandler = (h: typeof reauthHandler) => { reauthHandler = h }
 
-async function once<T>(method: string, path: string, body: unknown): Promise<T> {
+async function once<T>(base: string, method: string, path: string, body: unknown): Promise<T> {
   const token = await getClientAuthToken()
-  const res = await fetch(`/api/admin/api-center/${path}`, {
+  const res = await fetch(`${base}/${path}`, {
     method, cache: 'no-store', headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
     body: body === undefined ? undefined : JSON.stringify(body),
   })
@@ -27,15 +27,16 @@ async function once<T>(method: string, path: string, body: unknown): Promise<T> 
   throw new ApiError([(data.error as string) || 'İşlem yapılamadı', fields].filter(Boolean).join(' — '), (data.code as string) || 'UNKNOWN', res.status, details)
 }
 
-export async function api<T = Record<string, unknown>>(method: 'GET' | 'POST' | 'PATCH' | 'PUT', path: string, body?: unknown): Promise<T> {
+export const makeApi = (base: string) => async function api<T = Record<string, unknown>>(method: 'GET' | 'POST' | 'PATCH' | 'PUT', path: string, body?: unknown): Promise<T> {
   try {
-    return await once<T>(method, path, body)
+    return await once<T>(base, method, path, body)
   } catch (e) {
     // Sunucu yeniden giriş istedi: kullanıcı girişini yeniler, aynı istek bir kez daha gider.
-    if (e instanceof ApiError && e.code === 'REAUTH_REQUIRED' && reauthHandler && (await reauthHandler())) return once<T>(method, path, body)
+    if (e instanceof ApiError && e.code === 'REAUTH_REQUIRED' && reauthHandler && (await reauthHandler())) return once<T>(base, method, path, body)
     throw e
   }
 }
+export const api = makeApi('/api/admin/api-center')
 export const errorText = (e: unknown) => (e instanceof Error ? e.message : 'İşlem yapılamadı')
 
 /** Adresten gelen değer yalnız izinli listedeyse kabul edilir; değilse boş sayılır. */
@@ -70,7 +71,9 @@ export function useUrlParams() {
   return { get, write }
 }
 
-export function useApi<T>(path: string | null) {
+type Call = <T>(method: 'GET', path: string) => Promise<T>
+export const useApi = <T,>(path: string | null) => useApiWith<T>(api, path)
+export function useApiWith<T>(call: Call, path: string | null) {
   const [data, setData] = useState<T | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -80,14 +83,14 @@ export function useApi<T>(path: string | null) {
     const n = ++seq.current
     setLoading(true)
     try {
-      const d = await api<T>('GET', path)
+      const d = await call<T>('GET', path)
       if (n === seq.current) { setData(d); setError(null) }
     } catch (e) {
       if (n === seq.current) setError(errorText(e))
     } finally {
       if (n === seq.current) setLoading(false)
     }
-  }, [path])
+  }, [call, path])
   useEffect(() => { void reload() }, [reload])
   return { data, error, loading, reload }
 }

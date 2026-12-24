@@ -29,7 +29,7 @@ export function matchHandler(method: string, segments: string[]): { handler: Han
 }
 
 /** Doğrulanmış kimlik jetonunun gerçek giriş zamanı (yenileme bunu değiştirmez). */
-async function signedInRecently(request: Request): Promise<boolean> {
+export async function signedInRecently(request: Request): Promise<boolean> {
   try {
     const { getAdminAuth } = await import('@/lib/firebase/admin')
     const t = await getAdminAuth().verifyIdToken((request.headers.get('authorization') ?? '').slice(7).trim(), true)

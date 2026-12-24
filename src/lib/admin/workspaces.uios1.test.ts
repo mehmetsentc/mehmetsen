@@ -20,8 +20,8 @@ const APP = join(process.cwd(), 'src/app')
 const ROUTES = [...pageRoutes(join(APP, 'admin'), APP), ...pageRoutes(join(APP, 'social-studio'), APP)]
 
 describe('UI-OS-1 çalışma alanları — route regresyonu', () => {
-  it('envanterdeki 135 yönetim sayfası taranır', () => {
-    expect(ROUTES.length).toBe(135)
+  it('envanterdeki 136 yönetim sayfası taranır', () => {
+    expect(ROUTES.length).toBe(136)
   })
 
   it('her yönetim sayfası tam bir çalışma alanına düşer', () => {
@@ -29,9 +29,9 @@ describe('UI-OS-1 çalışma alanları — route regresyonu', () => {
     expect(orphans).toEqual([])
   })
 
-  it('7 çalışma alanı, sabit sırada', () => {
+  it('8 çalışma alanı, sabit sırada', () => {
     expect(WORKSPACES.map((w) => w.label)).toEqual([
-      'Operasyon Merkezi', 'Haber Masası', 'Medya Stüdyosu', 'Sosyal Medya', 'AI Yönetimi', 'Yayıncı ve İl Ağı', 'Sistem Yönetimi',
+      'Operasyon Merkezi', 'Haber Masası', 'Medya Stüdyosu', 'Sosyal Medya', 'AI Yönetimi', 'NaHaber MERCEK', 'Yayıncı ve İl Ağı', 'Sistem Yönetimi',
     ])
   })
 
@@ -54,7 +54,7 @@ describe('UI-OS-1 çalışma alanları — route regresyonu', () => {
   it('her çalışma alanının giriş sayfası gerçekten var ve kendi alanına düşer', () => {
     for (const w of WORKSPACES) {
       for (const home of [workspaceHome(w), workspaceHome(w, { socialV3: true })]) {
-        const route = home === '/admin/sosyal' ? '/admin/sosyal/[[...path]]' : home
+        const route = ['/admin/sosyal', '/admin/mercek'].includes(home) ? `${home}/[[...path]]` : home
         expect(ROUTES, home).toContain(route)
         expect(workspaceForPath(home)?.id).toBe(w.id)
       }
@@ -63,7 +63,7 @@ describe('UI-OS-1 çalışma alanları — route regresyonu', () => {
 
   it('görünürlük yetkiyle süzülür; yetkisiz kullanıcı yalnız Operasyon Merkezi görür', () => {
     expect(visibleWorkspaces(() => false).map((w) => w.id)).toEqual(['operasyon'])
-    expect(visibleWorkspaces(() => true)).toHaveLength(7)
+    expect(visibleWorkspaces(() => true)).toHaveLength(8)
     expect(visibleWorkspaces((p) => p === 'news:read').map((w) => w.id)).toEqual(['operasyon', 'haber', 'kaynak'])
   })
 })

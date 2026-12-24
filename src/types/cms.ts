@@ -109,6 +109,11 @@ export type CmsPermission =
   | 'algorithm:manage'
   | 'logs:view'
   | 'roles:manage'
+  // NaHaber MERCEK (araştırma birimi)
+  | 'mercek:read'
+  | 'mercek:research'
+  | 'mercek:approve'
+  | 'mercek:configure'
 
 export const ROLE_PERMISSIONS: Record<CmsRole, CmsPermission[]> = {
   super_admin: [
@@ -124,6 +129,7 @@ export const ROLE_PERMISSIONS: Record<CmsRole, CmsPermission[]> = {
     'ai:use','ai:configure','ai:instructions','ai:models','agents:manage','agents:delegate',
     'social:view','social:publish','social:manage',
     'locations:manage','pages:manage','algorithm:view','algorithm:manage','logs:view','roles:manage',
+    'mercek:read','mercek:research','mercek:approve','mercek:configure',
   ],
   managing_editor: [
     'news:read','news:create','news:edit','news:edit_own','news:delete','news:publish','news:bulk_action',
@@ -139,6 +145,8 @@ export const ROLE_PERMISSIONS: Record<CmsRole, CmsPermission[]> = {
     'ai:use','ai:instructions','ai:models','agents:manage','agents:delegate',
     'social:view','social:publish',
     'locations:manage','pages:manage','algorithm:view','logs:view',
+    // Anahtar, bütçe ve ayarlar yalnız süper yöneticide (mercek:configure).
+    'mercek:read','mercek:research','mercek:approve',
   ],
   editor: [
     'news:read','news:create','news:edit','news:edit_own','news:publish','news:bulk_action',

@@ -1,0 +1,69 @@
+# NaHaber MERCEK
+
+Araştırmacı gazetecilik bölümü. Panelde `/admin/mercek`.
+Akış: konu → plan → kaynak → belge → analiz → doğrulama → dosya → içerik → editör onayı → Haber Masası (onay bekleyen) ya da Media Studio projesi.
+
+Doğrudan yayın yolu yoktur. Crawler, AI dispatcher, Smart Feed ve Publisher'a dokunmaz.
+
+## Bayraklar (hepsi varsayılan kapalı, yalnız `true` açar)
+
+| Değişken | Ne açar |
+|---|---|
+| `MERCEK_ENABLED` | API ve ekranlar |
+| `NEXT_PUBLIC_MERCEK_ENABLED` | Menüde bölüm. Derleme sırasında okunur; değişince yeniden derlemek gerekir |
+| `MERCEK_AI_ENABLED` | Ücretli Claude çağrıları. Ayrıca panelde anahtar, bütçe ve etkinleştirme ister |
+| `MERCEK_TTS_ENABLED` | Seslendirme |
+| `MERCEK_PUBLISH_ENABLED` | Onaylı yazının Haber Masası'na `pending` olarak aktarılması |
+| `MERCEK_AUTO_RESEARCH_ENABLED` | Takip edilen sayfaların zamanlanmış denetimi |
+
+Anahtar kasası API Merkezi ile ortaktır: `API_CENTER_KEK` ve `API_CENTER_ENVIRONMENT` web sunucusunda tanımlı olmalıdır. Kayıtlar ayrı tablodadır (`mercek_keys`). Ortamdaki `ANTHROPIC_API_KEY` hiçbir durumda kullanılmaz.
+
+## Kurulum sırası
+
+1. `src/db/manual-migrations/0049_mercek.manual.sql` uygulanır. Yalnız yeni `mercek_*` tablo ve işlevleri ekler; yinelenebilir.
+2. `MERCEK_ENABLED` ve `NEXT_PUBLIC_MERCEK_ENABLED` açılıp yayınlanır. Elle dosya tutmak bu adımda çalışır; ücretli çağrı yoktur.
+3. AI ve bütçe ekranında anahtar eklenir, test edilir, sınırlar girilir.
+4. `MERCEK_AI_ENABLED` açılır, panelden «AI'yı etkinleştir» denir.
+5. Seslendirme ve aktarım ayrı ayrı açılır.
+
+Zamanlanmış takip istenirse saatte bir `GET /api/cron/mercek` çağrılır (`Authorization: Bearer $CRON_SECRET`). Bugün hiçbir zamanlayıcıya bağlı değildir.
+
+## Geri alma
+
+`MERCEK_ENABLED` kapatılınca API 404 döner, veri durur. Kod geri alınırsa tablolar zararsız kalır. `0049_mercek.rollback.sql` bütün MERCEK verisini **siler**; yalnız açık onayla çalıştırılır.
+
+## Yetkiler
+
+`mercek:read`, `mercek:research`, `mercek:approve`: süper yönetici ve yönetici. `mercek:configure` (anahtar, bütçe, ayar): yalnız süper yönetici.
+
+## Güvenceler
+
+- AI hiçbir iddiayı «doğrulandı» yapamaz. Kararı kod (alıntı okunan metinde geçiyor ve en az iki bağımsız site) ya da editör verir.
+- Yalnız arama sonucunda gerçekten dönen adres kaynak olabilir; sayfa sunucuda okunur, alıntı metinde aranır.
+- Yüklenen belgenin içeriği web araması yapan çağrıya gönderilmez.
+- Bütçe, çağrıdan önce veritabanında ayrılır; sonucu belirsiz çağrı otomatik yinelenmez ve üst tahminle sayılır.
+- Metin değişince onay düşer.
+
+## Bilinen sınırlar
+
+- Anthropic kalan bakiyeyi API'den vermez. Gösterge, bu sistemin yaptığı çağrılardan hesaplanır; anahtar başka yerde de kullanılıyorsa «Hakkı düzelt» ile eşitlenir.
+- Video/ses dosyası yazıya dökülmez; döküm elle yapıştırılır.
+- Kurgu düzenleyicisi en çok 180 saniye alır. Daha uzun metinde ses ve altyazı indirilir.
+- Giriş ya da ödeme isteyen kaynaklar (MERSİS, UYAP vb.) okunamaz; Ayarlar'da listelidir.
+- Videoda yalnız NaHaber'in kendi görselleri ve üretilen kartlar kendiliğinden kullanılır.
+
+## Testler
+
+```bash
+sh tests/api-center/pg.sh start <klasör> 54329
+API_CENTER_TEST_PG=54329 npx vitest run src/lib/mercek
+```
+
+Tarayıcı testi (`tests/mercek/mercek.e2e.mjs`): emülatör ve bağımlılık adımları [api-center/TESTING.md](../api-center/TESTING.md) ile aynıdır; derleme `NEXT_PUBLIC_MERCEK_ENABLED=true` ile alınır.
+
+```bash
+API_CENTER_TEST_PG=54329 node --test --test-force-exit tests/mercek/mercek.e2e.mjs
+```
+
+Claude, ses ve web sayfaları `tests/mercek/` içinde taklittir. Gerçek Claude ve gerçek ses ile henüz deneme yapılmadı.
+`evidence/` klasöründeki ekranlar bu taklit veriyle alınmıştır.

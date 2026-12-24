@@ -18,9 +18,9 @@ export function errorResponse(e: unknown, where: string) {
   return respond({ error: 'Beklenmeyen hata', code: 'INTERNAL' }, 500)
 }
 
-export async function readLimited(request: Request, maxBytes: number): Promise<string> {
+export async function readLimitedBuffer(request: Request, maxBytes: number): Promise<Buffer> {
   const reader = request.body?.getReader()
-  if (!reader) return ''
+  if (!reader) return Buffer.alloc(0)
   const chunks: Uint8Array[] = []
   let size = 0
   for (;;) {
@@ -33,8 +33,9 @@ export async function readLimited(request: Request, maxBytes: number): Promise<s
     }
     chunks.push(value)
   }
-  return Buffer.concat(chunks).toString('utf8')
+  return Buffer.concat(chunks)
 }
+export const readLimited = async (request: Request, maxBytes: number) => (await readLimitedBuffer(request, maxBytes)).toString('utf8')
 
 export async function withService(request: Request, path: string, handler: (service: ServiceRow, body: string) => Promise<unknown>) {
   if (!isGatewayEnabled()) return respond({ error: 'Not found' }, 404)
