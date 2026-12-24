@@ -1,158 +1,134 @@
-# NaHaber Yönetim Paneli — Nihai Değerlendirme Raporu
+# NaHaber Yönetim Paneli — Nihai Rapor
 
-**Tarih:** 23–24 Aralık 2026 · **Durum: aday hazır, yayında değil.** GO yetkisi ürün sahibindedir.
+**Tarih:** 24 Aralık 2026 · **Aday:** `8f8fc6b` · **Canlı:** `7cb8ea0` (değişmedi) · **Durum:** `READY FOR PRODUCT OWNER RELEASE AUTHORIZATION`
 
-Bu rapordaki görsel inceleme tarayıcı otomasyonu ve yapay zekâ incelemesidir; **insan kabulü değildir.** Bütün ekranlar uydurma (fikstür) veriyle görüldü.
+Ekranlar tarayıcı otomasyonuyla ve uydurma (fikstür) veriyle incelendi. Bu **insan kabulü ya da gerçek oturum denemesi değildir.**
 
-## 1. Aday
+## 1. Neler tamamlandı?
 
-| Madde | Değer |
-|---|---|
-| Kod commit'i | `d200ebb` |
-| Dal | `claude/nahaber-admin-ui-ux-8b7892` (yalnız yerel; uzak depoda yok) |
-| Başlangıç adayı | `1bea225` |
-| Karşılaştırma tabanı | `7cb8ea0` (canlıdaki sürüm) |
-| Canlı `/api/health` | `ok`, sürüm `7cb8ea0` — değişmedi |
+Yedi alan tek yan menü, tek üst çubuk ve tek sekme satırında çalışıyor. 120 yönetim rotasının tamamı açılıyor.
 
-## 2. Yedi alan
-
-| Alan | Sonuç | Bu turda yapılan | Açık kalan |
-|---|---|---|---|
-| Operasyon | Tamam (fikstür) | Okunamayan sayı «—»; AI Newsroom'da tek tıkla çalışan işlem iki adımlı oldu | İl sayacı canlı veriyle doğrulanmadı |
-| Haber Masası | Tamam (fikstür) | Düzenleme ekranı iki sütun (sayfa boyu 4506 → 2573 px, «Kaydet» hep görünür); onay ekranı metnin **tamamını** gösterir (önceden ilk 2500 karakter) | Liste hafızası yalnız ilk sayfada |
-| Medya Stüdyosu | Kısmi | Aynı haber Reels, kart, video, paylaşım ve üretim işleri arasında taşınır | Tek proje kaydı veri taşıması ister (yasak); Bülten ve Skor müzik deposunu kullanamaz; kapak üretimi yok |
-| Sosyal Medya | Kısmi | Hesap ekranlar arasında korunur; 23 eski ekrandan 13'ü yönlenir; tablet ve telefonda hesap tablosu düzeldi | 10 eski ekran duruyor (yenisi hepsini karşılamıyor); ekip ataması ve «çözüldü» yeni veri alanı ister |
-| AI Yönetimi | Tamam (fikstür) | Durum okunamazken «KAPALI» ya da «0» yazmaz; örnek kayıt yükleme iki adımlı | Gerçek yapay zekâ ile deneme ücretli, yapılmadı |
-| Yayıncı ve İl Ağı | Tamam (fikstür) | Tek dokunuşla 25 kaynağı işleyip kayıt oluşturabilen düğme iki adımlı bakım bölümüne taşındı | — |
-| Sistem + API Merkezi | Tamam (fikstür) | Algoritma ayarları okunmadan kaydedilemez (varsayılanlar canlı ayarın üzerine yazılabilirdi); SEO puanı eksik veriyle hesaplanmaz | Canlı sağlayıcı sayılarıyla denenmedi |
-
-Denetim raporunun madde madde sonucu: [`ADMIN_VISUAL_ACCEPTANCE.md`](ADMIN_VISUAL_ACCEPTANCE.md).
-
-### Bu turda bulunan ve düzeltilen başlıca sorunlar
-
-1. **Okuma hatası kayıt yokmuş gibi görünüyordu.** 20'den fazla ekranda «0», «kayıt yok» ya da «%100 mükemmel» yazıyordu. Artık «—» ya da «okunamadı» yazar.
-2. **Koyu temada okunmayan alanlar** (Hesap Merkezi, rol rozetleri, Vekil Editör kayıtları, haber toplama süzgeçleri).
-3. **Telefon ve tablette taşma ve üst üste binme** (Etkinlikler, Planlananlar, Hesaplar, İl SMM, AI Newsroom).
-4. **Tek dokunuşla toplu yazan düğmeler** artık önce sorar. En çok 400 haberi hiç sormadan işleyen «Kuyruğu hızlı işle» de bunlardandı. «Tek tuş: En yeni haberleri yayınla» zaten tarayıcı penceresiyle soruyordu; o da aynı bakım bölümüne alındı. Yetki denetimi ve sunucu tarafı değişmedi.
-5. **Tam ekran siyah açılış** yönetimde kaldırıldı; kabuk hemen görünür. Halka açık site aynı.
-6. **1280 genişlikte ekran dışında kalan «Yenile»** (Kaydedilen Reels).
-
-## 3. Kullanım kolaylığı
-
-| Akış | Önce | Sonra |
+| Alan | Sonuç | Açık kalan |
 |---|---|---|
-| Bir hesabın altı sosyal ekranı | 5 kez hesap yeniden seçilir | **0** |
-| Belirsiz yayını doğrulama | başka ekran, 3 tık, geri dönüş | aynı ekran, **1 tık** |
-| Haberden Kart Stüdyosuna | 4+ tık, haber yeniden aranır | **1 tık**, haber seçili |
-| Haberden aynı haberle Reels | haber yeniden seçilir | haber seçili |
-| Editörden kaynak habere | 5 ekranda bozuk bağlantı | 1 tık, yeni sekme |
+| Operasyon | Tamam (fikstür) | İl sayacı canlı veriyle doğrulanmadı |
+| Haber Masası | Tamam (fikstür) | — |
+| Medya Stüdyosu | Kısmi | Beş proje koleksiyonu ayrı; tek kayıt veri taşıması ister |
+| Sosyal Medya | Kısmi | 10 eski ekran duruyor; ekip ataması ve «çözüldü» yeni veri alanı ister |
+| AI Yönetimi | Tamam (fikstür) | Gerçek yapay zekâ ile denenmedi (ücretli) |
+| Yayıncı ve İl Ağı | Tamam (fikstür) | — |
+| Sistem ve API Merkezi | Tamam (fikstür) | Canlı sağlayıcı sayılarıyla denenmedi |
 
-«Önce» sütunu koddan ve ekran görüntüsünden çıkarıldı, ayrıca tıklanarak sayılmadı. 14 akışın tamamı: [`ADMIN_WORKFLOW_MAP.md`](ADMIN_WORKFLOW_MAP.md).
+Bu turda eklenenler (`d200ebb` sonrası):
 
-## 4. Test ve derleme
+- **Bülten ve Skor videosu** müzik deposundaki müzikleri ve Instagram kapağını kullanabiliyor.
+- **Haber listesi** kalınan sayfaya, **sosyal hesaplar** açılan satır sayısına döner. Projelerim, Şablonlar, Kaydedilen Reels ve Medya Kütüphanesi arama ve süzgeçleri korur.
+- Yönetimdeki yaklaşık 45 **tarayıcı onay penceresi** ortak, klavyeyle kullanılabilir pencereye taşındı. Hiçbir onay kaldırılmadı.
+- **Sosyal ekranlar 55, 100 ve 250 uydurma hesapla** 1440 ve 390 genişlikte denendi: süzme, arama, geri dönüş ve taşma.
 
-İki temiz kopya, aynı bağımlılıklar, aynı makine, ortam değişkeni yok.
+## 2. Hangi gerçek sorunlar düzeltildi?
 
-| Denetim | Canlı sürüm `7cb8ea0` | Aday `d200ebb` |
+1. **Silinen haber geri gelebiliyordu** (`urlMemory` TEST 7). Editörün sildiği haber, aynı kaynaktan aynı RSS başlığıyla yeni adresle gelirse artık 20 saat boyunca eklenmez. Yalnız aynı kaynağa ve yalnız silinmiş habere bakar; benzer başlık engellenmez. Şema değişmedi.
+2. **Okuma hatası «kayıt yok» ya da «0» görünüyordu** (20'den fazla ekran). Artık «—» ya da «okunamadı» yazar.
+3. **Tek dokunuşla toplu yazan düğmeler** iki adımlı bakım bölümüne alındı.
+4. **Algoritma ayarları okunmadan kaydedilebiliyordu**; varsayılanlar canlı ayarın üzerine yazılabilirdi.
+5. **Hassas habere uygunsuz kart şablonu** sunucuda da engellenir (409).
+6. **Beş düzenleyicide kaynak haber bağlantısı 404 veriyordu.**
+7. **Aynı Reels kitaplığı iki farklı görünümde açılıyordu**; eski adres artık tek ekrana gider.
+8. Koyu temada okunmayan alanlar, telefonda üst üste binen yazılar, ekran dışında kalan düğmeler.
+
+## 3. Hangi işlevler hâlâ eksik?
+
+| Eksik | Neden | Gereken |
 |---|---|---|
-| Test dosyası | 756 | 774 |
-| Geçen test | 6090 | **6224** (1. tur 6219) |
-| Düşen test | 54 | **52** (1. tur 57) |
-| Atlanan | 47 | 47 |
-| Değişikliğin bozduğu test | — | **0** |
-| Tip hatası | 7 | 7 (aynıları, test dosyalarında) |
-| Üretim derlemesi | karşılaştırılmadı | **PASS** — 450 sayfa, 120 yönetim rotası (sahte ortam değerleriyle) |
+| Beş proje türü için tek proje kaydı | Taşımadan ortak liste her açılışta yaklaşık 400 ek okuma ister | Veri taşıması onayı |
+| Gelen kutusunda ekip ataması ve «çözüldü» | Bu bilgiyi tutacak alan yok | Yeni veri alanı onayı |
+| 10 eski sosyal ekran | Yenisi hepsini karşılamıyor: hesap bağlama ve kaldırma, zorla yeniden paylaşım, onaylı yeniden gönderim, davet kabulü | Ayrı iş; ekranlar çalışıyor, silinmedi |
 
-Aday iki kez baştan sona çalıştırıldı, çünkü sonuç turdan tura değişiyor. İlk turda yalnız adayda düşen beş test (`ogStoryRender`, `topicFacts`, `generatePreviews`, `cityLandingCanonical.seo1b`, `originalOverlayService`) süre aşımına uğradı; beş dosya tek başına çalışınca 32 / 32 geçti. İkinci turda bunlardan yalnız `ogStoryRender` düştü. Dördü görsel ya da video çizen ağır testlerdir.
+On ekranın tek tek nedeni: `src/lib/admin/socialLegacyMap.ts`.
 
-Tabanda düşüp adayda iki turda da geçen iki test gerçek düzeltmedir: `newsCardSuggest` ve `wordAlign`.
+**Denenmedi (NOT TESTED):** gerçek yönetici oturumu, süper yönetici dışındaki roller tarayıcıda, gerçek veri hacmi, gerçek platform çağrısı, ücretli ses / yapay zekâ / video üretimi. Güvenli bir deneme ortamı olmadığı için oturum güvenliği gevşetilmedi.
 
-**Derlenen sürüm çalıştırıldı:** girişsiz yönetim sayfası `/giris`'e gider; denenen yönetim uçları 401, 403 ya da 405 döner; derlemede uydurma veri izi 0.
+## 4. Son aday
 
-**Güvenlik ve yetki:** yetki, sosyal hesap, haber kartı ve kelime hizalama testleri 649 / 649 (51 dosya). P17 hattının dört dosyası yerelde Google kimliği olmadığı için 30 saniye bekleyip süreyi aşıyor; süre sınırı uzatılınca 15 / 15.
+`8f8fc6b`, dal `claude/nahaber-admin-ui-ux-8b7892`. Yalnız yerelde; push yok. Kendisinden sonraki commit'ler yalnız belgedir.
 
-**Değiştirilen testler:** `wordAlign` (bölme kuralı 9 Aralık'ta bilerek değişmiş, test eski kalmıştı; zamanlama denetimleri eklendi) ve Reels kitaplığı sözleşmesi (yeni alan eklendi). Hiçbir test silinmedi.
+## 5. Test ve derleme
 
-### Kalan düşüşlerin nedeni (canlı sürümde de düşüyorlar)
+| Denetim | Canlı sürüm `7cb8ea0` | Aday |
+|---|---|---|
+| Test dosyası | 756 | 777 |
+| Geçen / düşen / atlanan | 6090 / 54 / 47 | 6238 / 54 / 47; dört kararsız test tek başına yinelenince 6242 / 50 / 47 |
+| Adayın bozduğu test | — | **0** |
+| Tip hatası | 7 | 7 (aynıları; test dosyalarında) |
+| Üretim derlemesi | — | Geçti (çıkış 0). Derlenen sürüm başlatıldı: girişsiz `/admin` giriş sayfasına gider, denenen 14 yönetim ucu 401 / 403 döner |
+| Güvenlik, yetki, kapsam | — | 741 / 741 |
+| P17 | — | 129 / 130; düşen `p17_14a` (Evrensel) canlıda da düşüyor |
+| Tarayıcıda uçtan uca | — | 28 / 28 senaryo (fikstür verisi) |
 
-| Neden | Örnek |
+**Değiştirilen P18 testi:** ilk tam turda gerçek bir fark çıktı. P18 yayın testi kaynak kodda `window.confirm` arıyordu, onay ise ortak pencereye taşınmıştı. Ürün kuralı değişmedi: insan onayı olmadan yayın isteği gitmez. Yeni test daha sıkıdır; onayın beklenmesini ve «hayır»da isteğin gitmemesini sırayla denetler. Onay adımı silinince düştüğü denendi.
+
+### Düşen testlerin ayrımı
+
+| Tür | Testler |
 |---|---|
-| Kaynak kodda eski metni arıyor | P18 akış testlerinin çoğu, `costFreeze`, `reels12`, `videoEditor.ssr` |
-| Yerelde Google kimliği ya da istek ortamı yok | dört P17 dosyası, `funnelDiagnostic`, `editorialHumanReviewGate` |
-| Eski görüntü ya da zamanlama beklentisi | `cityHostArticle`, `phase4e`, `articleSitemap.memo`, `p17_14a` |
-| **Gerçek ama dar bir açık** | `urlMemory` TEST 7 |
+| **Kararsız** (tam turda süre aşımı, tek başına 30 / 30) | `topicFacts`, `cityLandingCanonical.seo1b`, `ogStoryRender`, `generatePreviews` |
+| **Eski beklenti** — kaynak kodda artık olmayan metni arıyor | P18 akış testlerinin çoğu, `costFreeze`, `reels12`, `videoEditor.ssr` |
+| **Ortam** — yerelde Google kimliği ya da istek ortamı yok | P17 hattı (süre uzatılınca geçer), `funnelDiagnostic`, `editorialHumanReviewGate` |
+| **Eski görüntü ya da zamanlama beklentisi** | `cityHostArticle`, `phase4e`, `articleSitemap.memo`, `p17_14a` |
 
-**`urlMemory` riski:** silinen bir haber aynı kaynaktan, aynı RSS başlığıyla ama **yeni adresle** gelirse ve sayfa başlığı RSS başlığından farklıysa yeniden eklenebilir. Adres üzerinden yineleme denetimi sağlam. Görev dışı olduğu için düzeltilmedi.
+Kararsız dördü dışındaki düşüşlerin hepsi canlı sürümde de düşüyor; geçsin diye değiştirilmedi.
 
-## 5. Ekran taraması
+Tabanda düşüp adayda geçenler: `urlMemory` TEST 7 (kod düzeltildi), `newsCardSuggest` (kod düzeltildi), `wordAlign`.
 
-192 adres (120 rotanın tamamı, artı sekme ve süzgeç durumları) altı genişlikte tarandı: 1280, 1440, 1920, 375, 390, 768. «Önce» yalnız 1440 ve 390'da çekildi; karşılaştırma bu iki genişliktedir.
+**`wordAlign` için ayrım:** *uygulama davranışı* bu görevde değişmedi; altyazı bölme kuralı 9 Aralık'ta (`41f843b`) bilerek değişmişti. *Test beklentisi* o kurala göre güncellendi ve zamanlama denetimleri eklendi.
 
-| Bulgu (adres sayısı) | Önce | Sonra | Sonra, altı genişlik |
-|---|---|---|---|
-| Ölçüm | 384 | 384 | 1.152 |
-| Açılmayan ekran | 1 * | 0 | 0 |
-| Yatay taşma | 0 | 0 | 0 |
-| Kesilen düğme ya da metin | 3 | 0 | 0 |
-| Üst üste binen yazı | 8 | 0 | 0 |
-| Okunmayacak kadar soluk yazı | 4 | 0 | 0 |
-| Koyu temada açık kalan alan | 2 | 0 | 0 |
+## 6. Ekran taraması
 
-\* `/admin/ekip` 60 saniyede yanıt vermedi; makine o sırada yüklüydü, uygulama hatası sayılmaz.
+192 adres altı genişlikte (1920, 1440, 1280, 768, 390, 375) son kodla baştan tarandı. Karşı tema ayrıca tarandı: 1440 koyu, 390 açık.
 
-Tarama önce `d444a3d` üzerinde yapıldı. Çıkan son kusurlar düzeltildikten sonra değişen ve yüklenirken çekilmiş ekranlar `d200ebb` ile aynı kodda yeniden tarandı; öbür ekranların görüntüsü ilk taramadandır.
+| Bulgu (adres sayısı) | Önce, 1440 + 390 | Sonra, 1440 + 390 | Sonra, altı genişlik | Sonra, karşı tema |
+|---|---|---|---|---|
+| Ölçüm sayısı | 384 | 384 | 1152 | 384 |
+| Açılmayan ekran | 0 | 0 | 0 | 0 |
+| Yatay taşma | 0 | 0 | 0 | 0 |
+| Kesilen düğme ya da metin | 4 | 0 | 0 | 0 |
+| Üst üste binen yazı | 8 | 0 | 0 | 0 |
+| Okunmayacak kadar soluk yazı | 7 | 0 | 0 | 0 |
+| Koyu temada açık kalan alan | 4 | 0 | 0 | 0 |
+| «undefined», «NaN» gibi bozuk metin | 0 | 0 | 0 | 0 |
 
-Fikstürde yanıtı olmayan uçlar bilerek 503 döndürür; bu ekranlarda «okunamadı» görünmesi hata durumunun denemesidir, dolu hâlleri görülmedi.
+İlk turda ölçümlerin bir bölümü geçersizdi: yerel geliştirme sunucusu yavaşlayınca 108 ölçüm grubunda sayfa açılmamış ya da görüntü yüklenirken alınmıştı. Bunlar sayılmadı; sayfa tam dolana kadar beklenerek yeniden ölçüldü. Tablo yalnız tam yüklenmiş ölçümleri içerir.
 
-## 6. Güvenlik, veri ve maliyet
+**Ekran okuyucu adı olmayan düğme ve bağlantı:** canlıda 6 tür, adayda 0. (Betiğin gösterdiği iki küçük resim öğesi bilerek ekran okuyucudan ve klavye sırasından gizlidir; yanındaki başlık aynı yere gider.)
 
-| Konu | Durum |
-|---|---|
-| Üretim yayını, push | Yapılmadı |
-| Veritabanı şeması, taşıma, kurallar | Değişmedi |
-| Özellik bayrağı, ortam değişkeni, bağımlılık dosyaları | Değişmedi |
-| Kullanıcı, rol, yayıncı sahipliği | Değişmedi |
-| P17 kapsamı, P18, Crawler AI otomasyonu | Değişmedi |
-| Gerçek paylaşım, yorum, mesaj, hesap bağlama | Yapılmadı |
-| Ücretli yapay zekâ, ses, video | Çağrılmadı |
-| **Finansal fark** | **0** |
+Ölçülen haller: dolu liste, uzun metin, okuma hatası (yanıtı olmayan uçlar bilerek 503 döner) ve kalabalık hesap. Yavaş ağ: altı alana menüden geçiş (600 ms gecikme) 6 / 6; menü yerinde kaldı, boş ekran olmadı, içerik 4–7 saniyede doldu. Bu geliştirme sunucusunun süresidir, canlı hız ölçümü değildir.
 
-Sunucuda değişen davranışlar: hassas habere uygunsuz şablon engeli (409), kart görselinin yalnız haberin kendi görsellerinden seçilmesi, geçmişte istenirse haber başlığı, Reels kitaplığında hesap başına son yayın sonucu. Belirsiz yayın hiçbir yolda otomatik yeniden gönderilmez.
+## 7. Canlıya geçiş engeli var mı?
 
-## 7. Test edilmedi
+Aday tarafında bilinen bir teknik engel yok. Kalan tek adım ürün sahibinin yayın onayıdır. Gerçek yönetici oturumu denenmediği için yayından hemen sonra yalnız okuyarak denetim gerekir. Yayın sırası ve riskler: [`ADMIN_RELEASE_GATE.md`](ADMIN_RELEASE_GATE.md).
 
-- **Aday, gerçek yönetici oturumuyla.** Canlı sürümde beş ekrana yalnız okuyarak bakıldı; aday orada çalışmıyor.
-- Süper yönetici dışındaki roller tarayıcıda (birim testte var).
-- Yavaş ağ, gerçek veri hacmi.
-- Gerçek platformda «Platformda doğrula», gerçek hesapta izin durumu.
-- Ses örneği, yapay zekâ üretimi ve video üretimi (ücretli).
+- `reel-worker` push ile derlenmez, elle derlenmelidir.
+- `crawler-tick` canlı dala push ile kendiliğinden derlenir.
+- Ana çalışma kopyasında bu göreve ait olmayan, commit edilmemiş değişiklikler var; dokunulmadı.
 
-## 8. Kalan riskler
+## 8. Finansal fark
 
-1. Kart metni artık yarım cümle kesmez, sığmayan cümleyi almaz; yayından sonra bazı kartlar daha kısa olabilir.
-2. Eski yönetim ekranlarında yaklaşık 45 tarayıcı onay penceresi duruyor. Güvenlik onayı oldukları için kaldırılmadı.
-3. **Açık temada koyu geçiş:** sayfa tam yenilenince iskelet, kod yüklenene kadar koyu görünür. Site her adreste koyu başlar; canlıda da böyledir. Halka açık sayfaları da etkileyeceği için değiştirilmedi. Menüden geçişte olmaz.
-4. Ana çalışma kopyasında bu göreve ait olmayan, commit edilmemiş bir `src/app/admin/layout.tsx` değişikliği var; birleştirirken çakışabilir.
+**0.** Ücretli yapay zekâ, ses ya da video çağrısı, yeni servis ve finansal kayıt yok. Şema, taşıma, bayrak, ortam değişkeni ve bağımlılık dosyaları değişmedi. Gerçek paylaşım, yorum, mesaj ya da hesap işlemi yapılmadı.
 
-## 9. Ürün sahibinin kararı gereken noktalar
+## 9. Geri alma
 
-1. **GO / NO-GO:** adayın canlıya alınması.
-2. Yayın sonrasında gerçek oturumda yapılacak salt okur denetimin onayı.
-3. İstenirse ayrı iş olarak: tek proje kaydı (veri taşıması) ve gelen kutusunda ekip ataması (yeni veri alanı).
+Coolify'da `7cb8ea0` yeniden yayınlanır; `reel-worker` elle derlendiyse o da aynı sürüme döndürülür. Veri geri alması gerekmez.
 
 ## 10. Kanıtlar
 
-Klasör: `kanit/2026-12-23/` (bu bilgisayarda, depoya girmez)
+`kanit/2026-12-23/` klasörü (depoya girmez) ve `ADMIN_FINAL_EVIDENCE.zip`.
 
-| Dosya | İçerik |
-|---|---|
-| `onceki-sonraki.html` | 192 ekranın önce / sonra karşılaştırması, aranabilir |
-| `video/masaustu.mp4` | Yedi alanda dolaşma, menüler, «Bu haberle», onay adımları (2 dk 16 sn) |
-| `video/telefon.mp4` | Telefonda 18 ekran (2 dk 24 sn) |
-| `video/butun-ekranlar-once-sonra.mp4` | 191 ekran yan yana: solda önce, sağda sonra (5 dk 7 sn) |
-| `once/`, `sonra/` | Görüntüler, genişliğe göre |
-| `canli-once-7cb8ea0/` | Canlıda gerçek oturumla beş ekran (yalnız okuma) |
-| `tarama/`, `test/` | Ham ölçümler, test ve derleme çıktıları |
-| `betik/` | Tarama ve kayıt betikleri |
+| Dosya | İçerik | Kaynak commit |
+|---|---|---|
+| `onceki-sonraki.pdf` | 192 ekranın önce / sonra karşılaştırması | önce `7cb8ea0`, sonra `8f8fc6b` |
+| `ADMIN_BEFORE_AFTER.html` | Aynı karşılaştırma, aranabilir; görüntüleri zip içindedir | aynı |
+| `video/masaustu.mp4`, `video/telefon.mp4` | Kullanım kayıtları | `8f8fc6b` |
+| `video/butun-ekranlar-once-sonra.mp4` | Bütün ekranlar yan yana | önce `7cb8ea0`, sonra `8f8fc6b` |
+| `tarama/`, `test/`, `betik/` | Ham ölçümler, test çıktıları, betikler | dosya adında |
 
-Kayıtlardaki koyu «Yükleniyor…» kareleri geliştirme sunucusunun yavaşlığındandır (bkz. bölüm 8, madde 3).
+Görsel kabul: [`ADMIN_VISUAL_ACCEPTANCE.md`](ADMIN_VISUAL_ACCEPTANCE.md) · İş akışları: [`ADMIN_WORKFLOW_MAP.md`](ADMIN_WORKFLOW_MAP.md)

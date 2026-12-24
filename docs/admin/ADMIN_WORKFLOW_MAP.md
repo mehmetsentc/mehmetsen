@@ -27,6 +27,17 @@ Her hücre: **ekran geçişi / tıklama / zorunlu geri dönüş / yeniden seçim
 | 13 | Onay ekranı → masaüstünde tek haber | çıkmaz: «mobil içindir» | inceleme ekranı açılır | PASS (fikstür): dolu inceleme ekranı görüldü; gerçek haberle denenmedi |
 | 14 | API Merkezi sayısı → aynı kayıtların listesi | 1 / 1 + süzgeç / 0 / 1 | 1 / 1 / 0 / **0** | PASS (fikstür): «Anahtarsız 2» → 2 kayıt |
 
+### 24 Aralık'ta eklenenler (aday `8f8fc6b`, tarayıcıda denendi)
+
+| # | Akış | Önce | Sonra | Sonuç |
+|---|---|---|---|---|
+| 15 | Haber listesinde 3. sayfa → başka ekran → geri | 1. sayfa açılır | **3. sayfa**, aynı haberler; süzgeç değişince 1. sayfa | PASS |
+| 16 | Sosyal hesaplarda «Daha fazla» → hesap → geri | ilk 60 hesap | açılan sayı korunur (`adet`) | PASS (55, 100 ve 250 uydurma hesap, 1440 ve 390) |
+| 17 | Projelerim, Şablonlar, Kaydedilen Reels, Medya Kütüphanesi: ara → başka ekran → geri | arama ve süzgeç silinir | korunur (30 dakika, aynı sekme) | PASS (ilk üçü tarayıcıda; Medya Kütüphanesi aynı yardımcıyı kullanır, ayrıca denenmedi) |
+| 18 | Bülten ve Skor videosunda kendi müziğini kullanma | yalnız hazır müzikler | müzik deposu + Instagram kapağı seçimi | PASS (seçim ekranı ve birim test; video üretilmedi) |
+| 19 | Onay isteyen işlem | tarayıcı penceresi | ortak pencere: odak «Vazgeç»te, Esc iptal, sayfa değişince iptal, kapanınca odak düğmeye döner | PASS; vazgeçince 0, onaylayınca 1 istek |
+| 20 | Kaydedilen Reels'te ara → «Haberi düzenle» → geri | sayfa baştan yüklenir, arama silinir | arama durur | PASS |
+
 Kısalan hiçbir yol onay, yetki ya da platform denetimi kaldırılarak elde edilmedi.
 
 ## Belirsiz yayın akışı (ayrıntı)
@@ -56,17 +67,17 @@ Genel Bakış, Canlı Haber Merkezi, Görev Merkezi, Etkinlik Masası, Haber Ar�
 
 | Ekran | Parametreler |
 |---|---|
-| Haberler | `filter`, `category`, `sort`, `q`, `il` (yalnız Yerel kategorisinde), `gorunum` |
+| Haberler | `filter`, `category`, `sort`, `q`, `il` (yalnız Yerel kategorisinde), `gorunum`; sayfa yeri bellekte (30 dk) |
 | Haber Arşivi | `q`, `gun` (7 / 30 / 90; sorguya girer) |
 | Etkinlik Masası | `il`, `kategori`, `aralik`, `gorselsiz`, `q`, `sekme` |
 | Canlı Haber Merkezi | `tur` |
 | Görev Merkezi | mevcut süzgeçler + `is` |
 | AI Görevler / Maliyet / Talimatlar | `status` / `aralik` / `set`, `ajan` |
 | API Merkezi › Sağlayıcılar, Kotalar | on bir süzgeç + `gorunum`, `saglayici` / `sekme`, `durum` |
-| Sosyal ekranlar | `hesap`, `durum`, `bolum` |
+| Sosyal ekranlar | `hesap`, `durum`, `bolum`; hesap listesinde `adet` |
 
 ## Denenmeyenler
 
 - Süper yönetici dışındaki roller tarayıcıda (birim testte var).
-- Yavaş ağ, oturum içinde rol değişimi, gerçek veri hacmi.
+- Oturum içinde rol değişimi, gerçek veri hacmi. (Yavaş ağ 24 Aralık'ta yedi alandan altısına menüden geçişte denendi: kabuk yerinde, boş ekran yok.)
 - Haberden video üretip yayına kadar giden uçtan uca yol: üretim ücretli ses / GPU çağrısı, yayın gerçek hesap ister; ikisi de bu görevde yasak.

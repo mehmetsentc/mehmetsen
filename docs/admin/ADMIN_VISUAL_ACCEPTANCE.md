@@ -1,6 +1,8 @@
 # NaHaber Yönetim Paneli — Görsel Kabul Belgesi
 
-> **Güncel aday `d200ebb`.** Son test, derleme ve tarama sayıları: [`ADMIN_FINAL_REPORT.md`](ADMIN_FINAL_REPORT.md).
+> **Güncel aday `8f8fc6b`.** Son test, derleme ve tarama sayıları: [`ADMIN_FINAL_REPORT.md`](ADMIN_FINAL_REPORT.md). Yayın kapısı: [`ADMIN_RELEASE_GATE.md`](ADMIN_RELEASE_GATE.md). Aşağıdaki «Ölçümler» ve «Çalıştırılan denetimler» bölümleri 23 Aralık'taki ilk adaya aittir.
+>
+> **24 Aralık'ta kapanan maddeler:** 03 (liste artık kalınan sayfaya döner), 06 (Bülten ve Skor müzik deposunu kullanır), 07'nin Bülten / Skor kapağı, «45 tarayıcı onay penceresi» (hepsi ortak pencerede, hiçbir onay kaldırılmadı). **Hâlâ açık:** tek proje kaydı, gelen kutusunda ekip ataması ve «çözüldü» (ikisi de veri değişikliği ister), 10 eski sosyal ekran.
 
 **Hüküm — üç ayrı değerlendirme (23 Aralık 2026):**
 
@@ -69,7 +71,7 @@ Görseller fikstür verisiyle alındı; içindeki hesaplar, haberler ve sayılar
 | Alan | Önce | Sonra | Kalan |
 |---|---|---|---|
 | Operasyon Merkezi | CMS menüsünde 4 bağlantı; okunamayan sayı «0» | 5 sekme; sayılar süzülmüş listeye gider; okunamayan «—»; ilerlemeyen iş uyarısı | İl sayacı tanımı canlı veriyle doğrulanmadı |
-| Haber Masası | Düz menü; süzgeç yenilemede kaybolur | 8 sekme; süzgeçler adreste; arşivde gerçek tarih süzgeci; masaüstünde tek haber incelemesi | Geri dönüş hafızası yalnız listenin ilk sayfasında |
+| Haber Masası | Düz menü; süzgeç yenilemede kaybolur | 8 sekme; süzgeçler adreste; arşivde gerçek tarih süzgeci; masaüstünde tek haber incelemesi | — (sayfa hafızası 24 Aralık'ta eklendi) |
 | Medya Stüdyosu | İkinci menü ve üst çubuk; kaynak haber bağlantıları 404 | Tek menü; haber bağlamı editör ↔ şablon ↔ kart arasında taşınır; diğer stüdyoların projeleri tek yerden açılır | Beş proje koleksiyonu ayrı |
 | Sosyal Medya | Üçüncü kabuk; her ekranda hesap yeniden seçilir | Tek kabuk; hesap yedi ekranda korunur; belirsiz yayın platformdan doğrulanır | 13 eski ekran yenisine yönlenir; eksiği olan 10'u duruyor |
 | AI Yönetimi | «Varsayılanları yükle» ana düğme; en yeni sürüm «aktif» diye gösterilir | Tehlikeli işlem ayrı; etkin sürüm doğru; sürüm farkı; süzülebilir görevler | Gerçek yapay zekâ ile deneme (ücretli) |
