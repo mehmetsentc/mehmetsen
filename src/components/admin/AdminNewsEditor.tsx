@@ -147,6 +147,7 @@ type AiEditorOption = {
   categoryIds?: string[]
   managedCategories?: string[]
   citySlug?: string | null
+  districtSlug?: string | null
 }
 
 function cityDisplayName(citySlug: string): string {
@@ -532,7 +533,13 @@ export function AdminNewsEditor({
         const data = (await res.json()) as {
           editors?: AiEditorOption[]
         }
-        if (!cancelled) setAiEditors(data.editors ?? [])
+        if (cancelled) return
+        setAiEditors(data.editors ?? [])
+        // Yanlış konumdan kalan ilçe editörü (İmamoğlu haberi → Adana/İmamoğlu masası): haber o ilçede değilse seçim otomatiğe döner
+        const stored = data.editors?.find((e) => e.id === post?.aiEditorId?.trim())
+        if (stored?.districtSlug && stored.districtSlug !== (post?.districtSlug?.trim() ?? '')) {
+          setAiEditorId((v) => (v === stored.id ? AI_EDITOR_AUTO : v))
+        }
       } catch {
         /* ignore */
       }

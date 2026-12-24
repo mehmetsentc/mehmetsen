@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { fixHeadlineFocus, headlineAnswer, headlineFocusProblem, sourceFocusBlock, tellsSourceStory, HEADLINE_DRIFT_REASON, opensOffStory } from './headlineFocus'
+import { fixHeadlineFocus, headlineAnswer, headlineFocusProblem, sourceFocusBlock, tellsSourceStory, HEADLINE_DRIFT_REASON, opensOffStory, HEADLINE_VEILED_REASON } from './headlineFocus'
 import { buildStage1WriterPrompt } from '@/services/newsroom/editors/stage1_contentWriter'
 import { directReel, directorPrompt, ensureNewsLead, opensWithHook, scriptFlaws, slowLead, voiceFocus } from '@/lib/reels/director'
 
@@ -68,6 +68,30 @@ describe('manşet kaynağın haberini söyler (bütün kategoriler)', () => {
     expect(headlineAnswer(KONYA.sourceTitle, body).sentence).toMatch(/112/)
     expect(opensOffStory(scene, KONYA.sourceTitle, body)).toBe(true)
     expect(tellsSourceStory('Çöken binada 3 kişi hayatını kaybetti, 6 kişi kurtarıldı.', KONYA.sourceTitle, body)).toBe(false)
+  })
+  // Canlı deneme (24 Ara 2026, fdba9ab): CMS girdisi bizim eski haberimizdi, «günün kaybedeni» sözü içinde yoktu
+  describe('girdi bizim eski haberimiz: kaynağın sözü gövdede yok', () => {
+    const src = `Muşspor galibiyetinin ardından "G.Saray'da günün en büyük kaybedini" diyerek açıkladı`
+    const scene = "Galatasaray, Ziraat Türkiye Kupası 5. eleme turunda Nesine 2. Lig ekibi Muşspor'u RAMS Esenler Erokspor Stadı'nda 7-0 yenerek son 16 turuna yükseldi."
+    const body = `${src}\n\n${scene}\n\nGalatasaray, Muşspor'u 7-0 mağlup ederek son 16 turuna yükseldi. Spor yazarları maçı genç oyuncular üzerinden değerlendirdi. Sarı-kırmızılı ekip, Muşspor'u konuk etti.\n\nSpor yazarlarından Levent Tüzemen, Deniz Gül'ün pozisyonlarda kararsız kaldığını yazdı. Koray Durkal, Nhaga'nın asist yaptığını belirtti. Serkan Korkmaz ise Deniz Gül'ün zayıf rakip karşısında daha etkili olması gerektiğini yazdı.`
+    const title = "Serkan Korkmaz, Muşspor maçında Deniz Gül'ü günün en büyük kaybedeni olarak gösterdi"
+    const lead = "Yorumcu Serkan Korkmaz, Galatasaray'ın Muşspor galibiyetinin ardından Deniz Gül'ü günün en büyük kaybedeni olarak gösterdi."
+    it('giriş bizim manşete göre ölçülür', () => {
+      expect(opensOffStory(scene, src, body, title)).toBe(true)
+      expect(opensOffStory(lead, src, body, title)).toBe(false)
+    })
+    it('giriş ve spot birlikte düzelir, başlık değişmez', async () => {
+      const a = { title, spot: scene, summary: 'x', content: `Maçın sonucu\n\n${scene}` }
+      const r = await fixHeadlineFocus(a, { sourceTitle: src, sourceBody: body, developing: false, facts: body }, async () => ({ lead, spot: `${lead} Maç 7-0 bitti.` }))
+      expect(r.fields.title).toBe(title)
+      expect(r.fields.content.startsWith(lead)).toBe(true)
+      expect(r.fields.spot.startsWith('Yorumcu')).toBe(true)
+    })
+    it('kaynağın üstü kapalı manşetini yinelemek yetmez', () => {
+      const p = (t: string) => headlineFocusProblem({ title: t, sourceTitle: src, sourceBody: body, developing: false })
+      expect(p("Muşspor galibiyetinin ardından Galatasaray'da günün en büyük kaybedeni açıklandı")).toBe(HEADLINE_VEILED_REASON)
+      expect(p(title)).toBeNull()
+    })
   })
   it('kaynak üstü kapalı bir kaza manşetiyse can kaybı yazmak kusur değildir', () => {
     const b = "Sivas'ta iki otomobil kavşakta çarpıştı. Kazada 2 kişi hayatını kaybetti, 3 kişi yaralandı. Yaralılar hastaneye kaldırıldı. Yol bir süre trafiğe kapandı. Jandarma kazayla ilgili soruşturma başlattı. Araçlar çekiciyle kaldırıldı."
