@@ -148,7 +148,19 @@ const oldParagraph = (p: string, title: string, now: number) =>
 export function newsParagraphFirst(content: string, title: string, now = Date.now()): string {
   const parts = content.split(/\n{2,}/)
   const text = (p: string | undefined): p is string => !!p && p.trim().length > 80 && !/^#{1,4}\s/.test(p.trim())
-  const [old, next] = parts
-  if (!text(old) || !text(next) || !oldParagraph(old, title, now) || oldParagraph(next, title, now) || LEANS.test(lower(next.trim()))) return content
-  return [next, firstOf(old).map((x) => settleOldEvent(x, now)).join(' '), ...parts.slice(2)].join('\n\n')
+  // Gövde ara başlıkla açılabilir: ilk gerçek paragrafa bakılır
+  const at = parts.findIndex(text)
+  const old = parts[at]
+  const next = parts[at + 1]
+  if (!text(old) || !oldParagraph(old, title, now)) return content
+  const ss = firstOf(old)
+  const news = ss[1]
+  // Haber aynı paragrafın ikinci cümlesindeyse (başlıktaki gelişmeyi o anlatıyorsa) paragraf içinde öne geçer
+  const d = developmentOf(title)
+  if (news && d && tellsDevelopment(news, d) && !tellsDevelopment(ss[0]!, d) && news.length >= 60 && !oldParagraph(news, title, now) && !LEANS.test(lower(news))) {
+    const rest = [ss[0]!, ...ss.slice(2)].map((x) => settleOldEvent(x, now))
+    return [...parts.slice(0, at), [news, ...rest].join(' '), ...parts.slice(at + 1)].join('\n\n')
+  }
+  if (!text(next) || oldParagraph(next, title, now) || LEANS.test(lower(next.trim()))) return content
+  return [...parts.slice(0, at), next, ss.map((x) => settleOldEvent(x, now)).join(' '), ...parts.slice(at + 2)].join('\n\n')
 }
