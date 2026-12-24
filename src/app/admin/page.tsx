@@ -18,7 +18,7 @@ import { collection, getCountFromServer, limit, onSnapshot, orderBy, query, wher
 import { adminService } from '@/services/adminService'
 import { UI_OS_FIXTURE } from '@/lib/dev/uiOsFixture'
 import { uiOsFixtureDashboardStats, uiOsFixtureLiveEvents } from '@/lib/dev/uiOsFixtureDashboard'
-import { countVisiblePendingApprovals, isDuplicateNewsData } from '@/services/adminNewsService'
+import { countPublishedToday, countVisiblePendingApprovals, isDuplicateNewsData } from '@/services/adminNewsService'
 import { isCacheStaleForNewsCounts, onNewsCountsChanged } from '@/lib/admin/newsCountsEvents'
 
 let _pageStatsCache: { data: OsDashStats; t: number } | null = null
@@ -90,18 +90,10 @@ export default function AdminIndexPage() {
       return
     }
     try {
-      const startOfDay = new Date()
-      startOfDay.setHours(0, 0, 0, 0)
-      const [publishedSnap, pendingReview, todaySnap, usersSnap, draftSnap] = await Promise.all([
+      const [publishedSnap, pendingReview, publishedToday, usersSnap, draftSnap] = await Promise.all([
         getCountFromServer(query(collection(db, Collections.NEWS), where('status', '==', 'published'))).catch(() => null),
         countVisiblePendingApprovals().catch(() => null),
-        getCountFromServer(
-          query(
-            collection(db, Collections.NEWS),
-            where('status', '==', 'published'),
-            where('createdAt', '>=', startOfDay.getTime())
-          )
-        ).catch(() => null),
+        countPublishedToday().catch(() => null),
         getCountFromServer(collection(db, 'users')).catch(() => null),
         getCountFromServer(query(collection(db, Collections.NEWS), where('status', '==', 'draft'))).catch(() => null),
       ])
@@ -119,7 +111,7 @@ export default function AdminIndexPage() {
       const counts = {
         totalPublished: publishedSnap ? publishedSnap.data().count : null,
         pendingReview: pendingReview,
-        publishedToday: todaySnap ? todaySnap.data().count : null,
+        publishedToday,
         totalUsers: usersSnap ? usersSnap.data().count : null,
         draftCount: draftSnap ? draftSnap.data().count : null,
         totalReads,

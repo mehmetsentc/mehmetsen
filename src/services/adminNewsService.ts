@@ -180,6 +180,25 @@ export function invalidatePendingApprovalsCount(): void {
 }
 registerNewsCountsInvalidator(invalidatePendingApprovalsCount)
 
+/**
+ * Bugün (tarayıcının gün başlangıcından beri) oluşturulan ve şu an yayında olan haber sayısı.
+ * `news.createdAt` milisaniye SAYISIDIR: Timestamp ya da ISO metinle kıyaslanırsa hata çıkmaz, sonuç hep 0 olur.
+ * Azalan sıralama şarttır; mevcut dizin (status ↑, createdAt ↓). Sıralamasız sorgu «dizin gerekli» hatası verir.
+ */
+export async function countPublishedToday(now: number = Date.now()): Promise<number> {
+  const start = new Date(now)
+  start.setHours(0, 0, 0, 0)
+  const snap = await getCountFromServer(
+    query(
+      collection(db, Collections.NEWS),
+      where('status', '==', 'published'),
+      where('createdAt', '>=', start.getTime()),
+      orderBy('createdAt', 'desc')
+    )
+  )
+  return snap.data().count
+}
+
 async function countVisiblePendingApprovalsUncached(): Promise<number> {
   const [drafts, legacy] = await Promise.all([
     countVisibleDocs(Collections.NEWS_DRAFTS, [where('draftStatus', '==', 'pending_review')]),
