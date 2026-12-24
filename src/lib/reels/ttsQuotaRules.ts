@@ -54,3 +54,13 @@ export function decideQuota(input: { used: number; request: number; cap: number;
   if (input.overageApproved) return { ok: true, afterUse, overFree: true }
   return { ok: false, reason: 'free_tier_reached', used: input.used, cap: input.cap }
 }
+
+const TIER_ORDER = ['standard', 'wavenet', 'chirp', 'neural2', 'studio']
+/**
+ * Google'da Neural2 ve Studio türünde Türkçe ses yok (resmî ses listesi, 24 Ara 2026): kotaları
+ * Türkçe haberde kullanılamaz, bu yüzden ekranda gösterilmez. Kullanım yazılmışsa gizlenmez.
+ */
+const NO_TURKISH_VOICE = new Set(['neural2', 'studio'])
+export function visibleTtsTiers<T extends { tier: string; used: number }>(tiers: readonly T[] | undefined): T[] {
+  return TIER_ORDER.flatMap((id) => tiers?.filter((t) => t.tier === id && (t.used > 0 || !NO_TURKISH_VOICE.has(id))) ?? [])
+}

@@ -26,7 +26,7 @@ import { joinPartsArgs } from './storyFfmpeg'
 import { applyBlurBoxes, composeCardStill, composeOutroStill, composeStill } from './storyOverlay'
 import { resolvePack } from './storyMotion'
 import { silentWav } from './storyAudio'
-import { cardWord, chunkRanges, frameOf, LEAD, validAnim, imageKeyFor, sceneImageKey, missingImages, OUTRO_S, renderKeyFor, renderProblem, type StoryAsset, type StoryProject, type StoryScene } from './storyProject'
+import { cardWord, chunkRanges, frameOf, LEAD, validAnim, imageKeyFor, sceneImageKey, missingImages, OUTRO_S, renderKeyFor, renderProblem, scenesToReread, type StoryAsset, type StoryProject, type StoryScene } from './storyProject'
 import { getStory, setAssetDescription, setRender, setSceneImage, storyBucket, uploadBucket } from './storyStore'
 
 const publicUrl = (name: string) => `https://storage.googleapis.com/${storyBucket()}/${name}`
@@ -217,8 +217,10 @@ export const usesParts = (p: Pick<StoryProject, 'targetMin'>) => (p.targetMin ??
 async function voiceChoice(p: Pick<StoryProject, 'voice'>) {
   // GÖREV 45: the project's own narrator first, else the studio default (Reels → Sesler)
   const vs = await getReelVoiceSettings().catch(() => null)
-  return { voice: p.voice?.name ?? vs?.defaultVoice ?? null, rate: p.voice?.rate ?? vs?.rate ?? null }
+  return { voice: p.voice?.name ?? vs?.defaultVoice ?? null, rate: p.voice?.rate ?? vs?.rate ?? null, fallbackVoice: NARRATOR_FALLBACK }
 }
+/** Genel ses API Merkezi sesiyse ve okuyamazsa videoyu okuyan Google sesi. */
+const NARRATOR_FALLBACK = 'tr-TR-Wavenet-D'
 
 /** GÖREV 46: every video ends with the «nahaber.com» closing card (silent; the outro sting plays over it). */
 async function outroScene(p: StoryProject, dir: string): Promise<ComposeScene> {
@@ -322,25 +324,34 @@ export async function renderStory(projectId: string, onStep?: (s: string) => voi
     const ffmpeg = await resolveFfmpegPath()
     const scenes: ComposeScene[] = []
     const videoFiles = new Map<string, string>()
-    const engines = new Set<string>()
+    const engines: string[] = []
+    const narrator: Array<string | null> = []
     const vc = await voiceChoice(p)
     const speakers = await speakerVoices(p)
     for (let i = 0; i < p.scenes.length; i++) {
       const s = p.scenes[i]
       onStep?.(`ses ${i + 1}/${p.scenes.length}`)
-      const voice = await synthesizeReelVoiceEx(s.text, AbortSignal.timeout(60_000), (s.speaker && speakers.get(s.speaker)) || vc)
-      engines.add(voice.engine)
+      const own = s.speaker ? speakers.get(s.speaker) : undefined
+      const voice = await synthesizeReelVoiceEx(s.text, AbortSignal.timeout(60_000), own || vc)
+      engines[i] = voice.engine
+      narrator[i] = own ? null : voice.engine
       const wav = path.join(dir, `voice${i}.wav`)
       await fs.writeFile(wav, voice.wav)
       const v = await sceneVisual(p, s, i, dir, videoFiles, onStep)
       scenes.push({ text: s.text, highlights: s.highlights, meta: sceneMeta(s, v), voiceWav: wav, voiceSec: wavSeconds(voice.wav), visual: v.visual, move: s.move ?? null })
+    }
+    for (const i of scenesToReread(narrator)) {
+      const voice = await synthesizeReelVoiceEx(p.scenes[i].text, AbortSignal.timeout(60_000), { ...vc, voice: vc.fallbackVoice })
+      engines[i] = voice.engine
+      await fs.writeFile(path.join(dir, `voice${i}.wav`), voice.wav)
+      scenes[i].voiceSec = wavSeconds(voice.wav)
     }
     scenes.push(await outroScene(p, dir))
     const r = await composeStory({ ffmpeg, dir, scenes, style: p.style, seriesLabel: p.seriesLabel, frame: frameOf(p), budgetMs: 600_000, onStep, pack: resolvePack(p), audio: { sfx: p.sfx === true, music: p.music ?? 'none' } })
     onStep?.('yükleniyor')
     const outputUrl = await uploadPublic(r.file, mp4, 'video/mp4')
     const coverUrl = r.cover ? await uploadPublic(r.cover, jpg, 'image/jpeg').catch(() => null) : null
-    return { key, outputUrl, coverUrl, seconds: Math.round(r.seconds * 10) / 10, reused: false, voiceEngine: [...engines].join('+') }
+    return { key, outputUrl, coverUrl, seconds: Math.round(r.seconds * 10) / 10, reused: false, voiceEngine: [...new Set(engines)].join('+') }
   } finally {
     await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined)
   }
@@ -393,21 +404,28 @@ export async function prepareLongRender(projectId: string): Promise<WorkPlan> {
   const vc = await voiceChoice(p)
   const speakers = await speakerVoices(p)
   const voiceSec: number[] = new Array(p.scenes.length).fill(0)
-  const engines = new Set<string>()
+  const engines: string[] = []
+  const narrator: Array<string | null> = []
+  const read = async (i: number, choice: Parameters<typeof synthesizeReelVoiceEx>[2]) => {
+    const voice = await synthesizeReelVoiceEx(p.scenes[i].text, AbortSignal.timeout(60_000), choice)
+    engines[i] = voice.engine
+    voiceSec[i] = wavSeconds(voice.wav)
+    await bucket.file(`${workDir(p.id, key)}/voice${i}.wav`).save(voice.wav, { resumable: false, metadata: { contentType: 'audio/wav' } })
+  }
   let next = 0
   const worker = async () => {
     while (next < p.scenes.length) {
       const i = next++
       const sp = p.scenes[i].speaker
-      const voice = await synthesizeReelVoiceEx(p.scenes[i].text, AbortSignal.timeout(60_000), (sp && speakers.get(sp)) || vc)
-      engines.add(voice.engine)
-      voiceSec[i] = wavSeconds(voice.wav)
-      await bucket.file(`${workDir(p.id, key)}/voice${i}.wav`).save(voice.wav, { resumable: false, metadata: { contentType: 'audio/wav' } })
+      const own = sp ? speakers.get(sp) : undefined
+      await read(i, own || vc)
+      narrator[i] = own ? null : engines[i]
     }
   }
   // a few at a time: fast, but well inside the TTS quota guard
   await Promise.all([worker(), worker(), worker()])
-  const plan: WorkPlan = { key, voiceSec, ranges: chunkRanges(p.scenes, 45), engines: [...engines].join('+') }
+  for (const i of scenesToReread(narrator)) await read(i, { ...vc, voice: vc.fallbackVoice })
+  const plan: WorkPlan = { key, voiceSec, ranges: chunkRanges(p.scenes, 45), engines: [...new Set(engines)].join('+') }
   await bucket.file(`${workDir(p.id, key)}/plan.json`).save(JSON.stringify(plan), { resumable: false, metadata: { contentType: 'application/json' } })
   console.info(`[story] plan ${p.id} ${p.scenes.length} sahne → ${plan.ranges.length} parça`)
   return plan

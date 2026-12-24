@@ -94,8 +94,8 @@ function Part({ title, text, children }: { title: string; text?: string; childre
 }
 
 /** Aynı çekmecede ses seçme adımı: ikinci bir pencere açılmaz. */
-function VoiceStep({ c, idPrefix, selected, rows, onPick }: { c: FormCtl; idPrefix: string; selected?: string; rows?: VoiceRow[]; onPick: (v: string) => void }) {
-  return <VoiceBrowser idPrefix={idPrefix} rows={rows ?? c.rows} player={c.player} actionLabel="Seç" selected={selected} onAction={(r) => onPick(r.name)} />
+function VoiceStep({ c, idPrefix, selected, onPick }: { c: FormCtl; idPrefix: string; selected?: string; onPick: (v: string) => void }) {
+  return <VoiceBrowser idPrefix={idPrefix} rows={c.rows} player={c.player} actionLabel="Seç" selected={selected} onAction={(r) => onPick(r.name)} />
 }
 
 function ToneTexts({ c, id }: { c: FormCtl; id: VoiceToneId }) {
@@ -230,7 +230,7 @@ export function ToneDrawer({ c, id, onClose }: { c: FormCtl; id: VoiceToneId; on
 }
 
 export function DefaultVoiceDrawer({ c, current, onPick, onClose }: { c: FormCtl; current: string; onPick: (v: string) => void; onClose: () => void }) {
-  return <Drawer open onClose={onClose} title="Varsayılan ses" width={560}><VoiceStep c={c} idPrefix="varsayilan" rows={c.rows.filter((r) => !r.api)} selected={current} onPick={onPick} /></Drawer>
+  return <Drawer open onClose={onClose} title="Varsayılan ses" width={560}><VoiceStep c={c} idPrefix="varsayilan" selected={current} onPick={onPick} /></Drawer>
 }
 
 export type Bulk = { voice: string; music: string; tuning?: VoiceTuning | null }

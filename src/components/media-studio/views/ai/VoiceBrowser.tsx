@@ -5,6 +5,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { Check, Mic2 } from 'lucide-react'
 import { GENDER_TEXT, TIER_TEXT, voiceLabel, type VoiceInfo } from '@/components/admin/social/reelsApi'
 import { shortChars, type TtsUsage } from '@/components/admin/social/TtsUsageMeters'
+import { visibleTtsTiers } from '@/lib/reels/ttsQuotaRules'
 import { LICENCE_TEXT, quotaPeriod, quotaUnit, voiceReason, type ApiProviderInfo, type ApiQuotaInfo, type ApiVoicesResponse } from '@/lib/reels/apiVoiceRules'
 import { cn } from '@/lib/utils'
 import { Button, Drawer, EmptyState, Note, Panel, Pill, SearchInput, Segmented } from '../../ui'
@@ -51,15 +52,14 @@ function Meter({ title, value, note, left, foot }: { title: string; value: strin
   )
 }
 
-const TIERS = ['standard', 'wavenet', 'chirp', 'neural2', 'studio']
 export function QuotaPanel({ usage, api, apiError, onRetry }: { usage: TtsUsage | null; api: ApiVoicesResponse | null; apiError: string | null; onRetry: () => void }) {
-  const tiers = TIERS.flatMap((id) => usage?.tiers.filter((t) => t.tier === id) ?? [])
+  const tiers = visibleTtsTiers(usage?.tiers)
   return (
     <Panel title="Kalan kullanım" action={<span className="st-meta max-sm:hidden">{usage?.overageApproved ? 'Bu ay Google\'da ücretli kullanım onaylı' : 'Sınırda durur, onaysız ücretliye geçmez'}</span>} bodyClassName="space-y-4">
       {tiers.length ? (
         <div data-quota="google">
           <h3 className="st-h3 mb-2">Google, bu ay</h3>
-          <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
+          <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {tiers.map((t) => {
               const left = Math.max(0, t.cap - t.used)
               return <Meter key={t.tier} title={TIER_TEXT[t.tier] ?? t.tier} value={shortChars(left)} note={`${shortChars(t.cap)} karakterden kalan`} left={t.cap ? left / t.cap : null} />

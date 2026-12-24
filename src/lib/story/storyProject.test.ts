@@ -426,3 +426,12 @@ describe('3 Ara 2026: üret kilidi ve site artıkları', () => {
     expect(cleanSourceText("Tıkla ve ekle Suriye'den rest: ödemeyeceğizGoogle Google 17 yorum Play Video Bakan konuştu.")).toBe("Suriye'den rest: ödemeyeceğiz Bakan konuştu.")
   })
 })
+
+describe('anlatıcı sesi video ortasında değişmez', () => {
+  it('bir sahne yedek sese düştüyse öteki anlatıcı sahneleri de yeniden okunur', async () => {
+    const { scenesToReread } = await import('./storyProject')
+    expect(scenesToReread(['api', null, 'api', 'google'])).toEqual([0, 2])
+    expect(scenesToReread(['api', null, 'api'])).toEqual([])
+    expect(scenesToReread(['google', null, 'google'])).toEqual([])
+  })
+})

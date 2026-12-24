@@ -6,6 +6,7 @@ import { AudioLines, ExternalLink, FileText, Film, Image as ImageIcon, Newspaper
 import toast from 'react-hot-toast'
 import { cn } from '@/lib/utils'
 import { VISUAL_GUIDE, type StoryStudio } from '@/components/admin/social/StoryStudioPro'
+import { voiceLabel } from '@/components/admin/social/reelsApi'
 import { ReelsVideoPicker } from '@/components/admin/social/ReelsVideoPicker'
 import { MOTION_INFO, MOTION_PACKS, type MotionPack } from '@/lib/story/storyMotion'
 import { CAPTION_MAX, SCRIPT_MAX, STYLE_THEME, TARGET_MINUTES, TOPIC_MAX, type TargetMin } from '@/lib/story/storyProject'
@@ -206,7 +207,7 @@ function Sound({ S }: { S: StoryStudio }) {
   return (
     <div className="space-y-4">
       <Field label="Seslendiren">
-        <VoiceSelect voices={S.voices} value={draft.voice.name ?? ''} auto={draft.voice.name ? undefined : `Stüdyo sesi${S.studioVoice ? ` (${S.studioVoice.replace('tr-TR-Chirp3-HD-', '')})` : ''}`} onChange={(name) => S.setD({ voice: { ...draft.voice, name: name || null } })} />
+        <VoiceSelect voices={S.voices} value={draft.voice.name ?? ''} auto={draft.voice.name ? undefined : `Stüdyo sesi${S.studioVoice ? ` (${voiceLabel(S.studioVoice)})` : ''}`} onChange={(name) => S.setD({ voice: { ...draft.voice, name: name || null } })} />
       </Field>
       <Button icon={Play} busy={S.sampling} onClick={() => void S.playSample()} className="w-full">Sesi dinle</Button>
       <Field label={`Konuşma hızı: ${rate.toFixed(2).replace('.', ',')}×`}><input type="range" min={0.8} max={1.3} step={0.05} value={rate} onChange={(e) => S.setD({ voice: { ...draft.voice, rate: Number(e.target.value) } })} className="st-range" /></Field>

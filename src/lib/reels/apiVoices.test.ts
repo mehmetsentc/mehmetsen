@@ -28,13 +28,14 @@ beforeEach(() => {
 })
 
 describe('API Merkezi ses adı', () => {
-  it('kategoriye atanır, kaydedilir ve zincirde bulunur; diğer ses alanlarına girmez', () => {
+  it('kategoriye ve genel sese atanır, kaydedilir ve zincirde bulunur; diğer ses alanlarına girmez', () => {
     const s = parseVoiceSettings({ defaultVoice: EMA, categoryVoices: { spor: EMA, gundem: 'tr-TR-Wavenet-D', siyaset: 'api:kötü' } })
     expect(s.categoryVoices).toEqual({ spor: EMA, gundem: 'tr-TR-Wavenet-D' })
-    expect(s.defaultVoice).toBeNull()
+    expect(s.defaultVoice).toBe(EMA)
+    expect(parseVoiceSettings({ defaultVoice: 'api:kötü' }).defaultVoice).toBeNull()
+    expect(resolveReelVoice({ settings: s, env: {} })).toMatchObject({ voice: EMA, source: 'default' })
     expect(fixedCategoryVoice('futbol', s.categoryVoices)).toEqual({ voice: EMA, from: 'spor' })
     expect(isValidVoiceName(EMA)).toBe(false)
-    expect(resolveReelVoice({ settings: s, env: {}, categoryId: 'spor' }).voice).toBe('tr-TR-Standard-D')
   })
   it('bozuk adları reddeder', () => {
     for (const v of ['api:x|y', 'api:Onysoft|m|v', 'api:a-b|m|v|x', 'api:onysoft|m|<b>', null, 5]) expect(parseApiVoice(v)).toBeNull()
