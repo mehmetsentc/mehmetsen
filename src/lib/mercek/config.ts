@@ -16,6 +16,11 @@ export const DEPTH_CEILING: Omit<DepthLimits, 'verifyPass'> = { maxSources: 60, 
 
 export const START_KINDS = ['TOPIC', 'QUESTION', 'NEWS_URL', 'NEWS_LIST', 'ARCHIVE', 'PERSON', 'ORGANIZATION', 'DOCUMENT', 'IMAGE', 'TRANSCRIPT', 'DATE_RANGE', 'REGION'] as const
 export type StartKind = (typeof START_KINDS)[number]
+/** "Kendi araştırmam": malzemeyi editör getirir; Claude plan, arama ve analiz yapmaz, yalnız yazar. Araştırma başlangıç listesinde görünmez. */
+export const OWN_KIND = 'OWN'
+/** Editörün yapıştırdığı araştırma metninin kaynak kaydındaki işareti: yayında kaynak adı olarak yazılmaz. */
+export const OWN_NOTE = 'editor-notu'
+export const OWN_NOTE_MAX = 60_000
 export const START_LABEL: Record<StartKind, string> = {
   TOPIC: 'Konu', QUESTION: 'Soru', NEWS_URL: 'Haber bağlantısı', NEWS_LIST: 'Birden fazla haber', ARCHIVE: 'NaHaber arşivi', PERSON: 'Kişi', ORGANIZATION: 'Kurum veya şirket',
   DOCUMENT: 'PDF veya resmî belge', IMAGE: 'Fotoğraf / ekran görüntüsü', TRANSCRIPT: 'Video / ses dökümü', DATE_RANGE: 'Tarih aralığı', REGION: 'İl / ilçe / bölge',

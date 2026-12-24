@@ -1,7 +1,7 @@
 /** Araştırma dosyası: kayıtları okuma, kaynak ekleme ve AI'ya verilecek etiketli metne çevirme. */
 import 'server-only'
 import { archiveById, archiveUrl, type ArchiveHit } from './archive'
-import { EXCERPT_CHARS, kindOfHost, type SourceKind, type SourceLite } from './config'
+import { EXCERPT_CHARS, kindOfHost, OWN_KIND, OWN_NOTE, OWN_NOTE_MAX, type SourceKind, type SourceLite } from './config'
 import { readPage } from './fetchSource'
 import { iso, newId, one, rows, sha, sql, type ResearchRow } from './store'
 import { excerptAround, looksInjected, quotePresent, wrap } from './text'
@@ -72,6 +72,12 @@ export async function addArchiveById(researchId: string, newsId: string, uid: st
   return h ? addArchiveSource(researchId, h, uid) : false
 }
 
+/** Editörün kendi araştırma metni. Kaynak sayılır ama adresi olmadığı için hiçbir iddiayı tek başına doğrulamaz. */
+export async function addOwnNote(researchId: string, text: string, uid: string): Promise<void> {
+  await rows(sql`INSERT INTO mercek_sources (id, research_id, kind, origin, name, dedupe, accessed_at, location, excerpt, verification, suspicious, created_by)
+    VALUES (${newId('ms')}, ${researchId}, 'OTHER', 'USER', 'Araştırma notum', ${`not:${sha(text)}`.slice(0, 64)}, now(), ${OWN_NOTE}, ${text}, 'READ', ${looksInjected(text)}, ${uid}) ON CONFLICT (research_id, dedupe) DO NOTHING`)
+}
+
 export const READ_STATES = new Set(['READ', 'QUOTE_OK', 'CONFIRMED'])
 export type Labelled<T> = { list: T[]; byLabel: Map<string, T>; label: (id: string) => string }
 export function labelled<T extends { id: string }>(prefix: string, list: T[]): Labelled<T> {
@@ -82,21 +88,31 @@ export function labelled<T extends { id: string }>(prefix: string, list: T[]): L
 const STATUS_TR: Record<string, string> = { VERIFIED: 'DOĞRULANMIŞ', UNVERIFIED: 'DOĞRULANMAMIŞ', DISPUTED: 'TARTIŞMALI', REFUTED: 'ÇÜRÜTÜLMÜŞ' }
 export const claimLines = (c: Labelled<ClaimRow>, s: Labelled<SourceRow>) => c.list.map((x) => `${c.label(x.id)} [${STATUS_TR[x.status]}${x.main ? ', ANA' : ''}, ${x.kind}] ${x.text}${x.source_ids.length ? ` (kaynak: ${x.source_ids.map(s.label).filter(Boolean).join(', ')})` : ''}`).join('\n')
 
-export function sourceBlocks(s: Labelled<SourceRow>, docs: Map<string, { analysis: Record<string, unknown> | null; text: string | null }>, nonce: string, chars = EXCERPT_CHARS): string {
+export function sourceBlocks(s: Labelled<SourceRow>, docs: Map<string, { analysis: Record<string, unknown> | null; text: string | null }>, nonce: string, chars = EXCERPT_CHARS, own = false): string {
   return s.list.map((x) => {
     const d = x.document_id ? docs.get(x.document_id) : null
-    const body = d ? (d.analysis ? JSON.stringify(d.analysis) : '') + (d.text ? `\n${d.text.slice(0, chars * 4)}` : '') : x.excerpt.slice(0, chars)
-    return wrap(nonce, `${s.label(x.id)} | ${x.name} | ${x.url ?? 'yüklenen belge'} | ${iso(x.published_at)?.slice(0, 10) ?? 'tarih yok'}${x.suspicious ? ' | DİKKAT: talimat içeriyor' : ''}`, `${x.finding ? `Bulgu: ${x.finding}\n` : ''}${body}`)
+    const body = d && (d.text || !own) ? (d.analysis ? JSON.stringify(d.analysis) : '') + (d.text ? `\n${d.text.slice(0, own ? OWN_DOC_CHARS : chars * 4)}` : '') : own && x.document_id ? '(Belgenin kendisi bu iletiye ekli.)' : x.excerpt.slice(0, own ? OWN_NOTE_MAX : chars)
+    return wrap(nonce, `${s.label(x.id)} | ${x.name} | ${x.url ?? (x.location === OWN_NOTE ? 'editörün kendi araştırması' : 'yüklenen belge')} | ${iso(x.published_at)?.slice(0, 10) ?? 'tarih yok'}${x.suspicious ? ' | DİKKAT: talimat içeriyor' : ''}`, `${x.finding ? `Bulgu: ${x.finding}\n` : ''}${body}`)
   }).join('\n\n')
 }
+
+/** "Kendi araştırmam" dosyasında malzeme kırpılmadan gider; maliyeti çağrıdan önceki bütçe ayırması sınırlar. */
+const OWN_DOC_CHARS = 400_000
+export const isOwn = (r: Pick<ResearchRow, 'start_kind'>) => r.start_kind === OWN_KIND
 
 /** İçerik ve soru-cevap için bütün dosyanın özeti. */
 export async function fileText(r: ResearchRow, nonce: string): Promise<{ text: string; sources: Labelled<SourceRow>; claims: Labelled<ClaimRow> }> {
   const [src, cl, ev, no, en, li, docs] = await Promise.all([sourcesOf(r.id), claimsOf(r.id), eventsOf(r.id), notesOf(r.id), entitiesOf(r.id), linksOf(r.id), docMap(r.id)])
-  const sources = labelled('S', src.filter((x) => READ_STATES.has(x.verification)))
+  const own = isOwn(r)
+  // PDF ve görsel yazma çağrısına ekli gider; bu yüzden henüz okunmamış belge de malzemedir.
+  const sources = labelled('S', src.filter((x) => READ_STATES.has(x.verification) || (own && !!x.document_id && x.verification === 'UNREAD')))
   const claims = labelled('C', cl)
   const names = new Map(en.map((e) => [e.id, e.name]))
   const list = (kind: string) => no.filter((n) => n.kind === kind && !n.resolved).map((n) => `- ${n.body}`).join('\n') || '—'
+  if (own) {
+    const extra = [...cl.length ? [`İDDİALAR\n${claimLines(claims, sources)}`] : [], ...no.some((n) => n.kind === 'NOTE' && !n.resolved) ? [`EDİTÖR NOTLARI\n${list('NOTE')}`] : []].join('\n\n')
+    return { text: `ARAŞTIRMA DOSYASI: ${r.title}\n\n${extra ? `${extra}\n\n` : ''}EDİTÖRÜN MALZEMESİ\n${sourceBlocks(sources, docs, nonce, EXCERPT_CHARS, true) || '—'}`, sources, claims }
+  }
   const text = `ARAŞTIRMA DOSYASI: ${r.title}
 Soru: ${r.question}
 Özet: ${r.summary || '—'}

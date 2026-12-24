@@ -31,6 +31,7 @@ export function Editor({ c, ctx: { run, busy, locked, s, d }, back }: { c: Conte
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2"><button type="button" onClick={back} className={cn('inline-flex items-center gap-1 text-sm', MUTED)}><ArrowLeft className="h-4 w-4" aria-hidden />İçerikler</button><span className="flex flex-wrap items-center gap-2 text-xs"><Badge tone="mute">{LABEL_TEXT[x.label]}</Badge><span className={MUTED}>{x.typeName} · sürüm {x.revision}</span><Badge tone={stateTone(x.state)}>{STATE_LABEL[x.state]}</Badge></span></div>
+      {x.meta.warnings?.length ? <section aria-label="Kontrol etmeniz gerekenler" className="rounded-xl bg-amber-500/10 p-3 text-sm"><h3 className="font-semibold">Kontrol etmeniz gerekenler</h3><ul className="mt-1 list-disc space-y-1 pl-5">{x.meta.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul></section> : null}
       {x.stateReason ? <p className="text-sm text-amber-700 dark:text-amber-300">{x.stateReason}</p> : null}
       <F label="Başlık"><input className={cn(FIELD, 'text-base font-semibold')} readOnly={!can} maxLength={240} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></F>
       {x.meta.alternativeTitles?.length && can ? <div className="flex flex-wrap gap-1.5">{x.meta.alternativeTitles.map((t) => <button key={t} type="button" onClick={() => setF({ ...f, title: t })} className="rounded-lg border border-[rgb(var(--color-border))] px-2 py-1 text-left text-xs hover:bg-slate-500/10">{t}</button>)}</div> : null}
@@ -58,8 +59,11 @@ export function ContentPanel({ c, ctx }: { c: ContentDetail; ctx: Ctx }) {
   const primary = x.state === 'DRAFT' || x.state === 'NEEDS_SOURCES' || x.state === 'NEEDS_RESPONSE' ? 'FACT_CHECK' : x.state === 'FACT_CHECK' ? 'EDITORIAL_REVIEW' : null
   const open = c.checks.filter((k) => k.block && !k.ok).length
   const go = (to: ContentState) => (['REJECTED', 'NEEDS_SOURCES', 'NEEDS_RESPONSE'].includes(to) ? setMove(to) : void run(() => api('POST', `contents/${x.id}/move`, { to })))
+  const voice = x.group === 'VIDEO' ? <Voice c={c} ctx={ctx} /> : null
+  const own = ctx.d.research.own
   return (
     <>
+      {own ? voice : null}
       <section><H>Yayın öncesi kontrol</H>
         <ul className="space-y-2 text-sm">{c.checks.filter((k) => !(k.id in c.humanChecks)).map((k) => <li key={k.id} className="flex items-start gap-2">{k.ok ? <CheckIcon className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" aria-label="Tamam" /> : k.block ? <X className="mt-0.5 h-4 w-4 shrink-0 text-red-600" aria-label="Eksik" /> : <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-label="Uyarı" />}<span>{k.text}</span></li>)}</ul>
         <div className="mt-3 space-y-2 border-t border-[rgb(var(--color-border))] pt-3">{Object.entries(c.humanChecks).map(([k, t]) => <Check key={k} disabled={!review || busy} checked={x.manual.human?.[k as 'legal'] === true} onChange={(v) => void save({ human: { [k]: v } })}>{t}</Check>)}
@@ -75,7 +79,7 @@ export function ContentPanel({ c, ctx }: { c: ContentDetail; ctx: Ctx }) {
         {x.state === 'APPROVED' && !s.flags.MERCEK_PUBLISH_ENABLED && c.canBecomeNews && !x.newsId ? <p className={cn('mt-2 text-xs', MUTED)}>Haber Masası’na aktarım bu sunucuda kapalı.</p> : null}
         {x.newsId ? <p className="mt-2 text-sm"><Link className="text-blue-700 underline dark:text-blue-300" href={`/admin/news/${x.newsId}`}>Haber Masası’nda aç</Link></p> : null}
       </section>}
-      {x.group === 'VIDEO' ? <Voice c={c} ctx={ctx} /> : null}
+      {own ? null : voice}
       {move ? <Modal title={NEXT[move]!} onClose={() => setMove(null)}><F label="Gerekçe"><textarea rows={3} maxLength={500} className={AREA} value={reason} onChange={(e) => setReason(e.target.value)} /></F><div className="flex justify-end gap-2"><Btn onClick={() => setMove(null)}>Vazgeç</Btn><Btn kind="primary" busy={busy} disabled={!reason.trim()} onClick={async () => { if (await run(() => api('POST', `contents/${x.id}/move`, { to: move, reason }), 'Kaydedildi')) { setMove(null); setReason('') } }}>Kaydet</Btn></div></Modal> : null}
       {ask === 'approve' ? <Confirm title="İçeriği onayla" action="Onayla" text={`“${x.title}” ${x.revision}. sürüm olarak onaylanacak. Onay hiçbir yerde yayımlamaz; metin değişirse düşer.`} run={() => run(() => api('POST', `contents/${x.id}/approve`, { revision: x.revision }))} onClose={() => setAsk(null)} /> : null}
       {ask === 'send' ? <Confirm title="Haber Masası’na gönder" action="Gönder" text="Haber, onay bekleyen olarak kaydedilir. Sitede görünmez; yayımlama kararı Haber Masası’nda verilir." run={() => run(() => api('POST', `contents/${x.id}/hand-off`), 'Haber Masası’na aktarıldı')} onClose={() => setAsk(null)} /> : null}
