@@ -624,6 +624,7 @@ describe.skipIf(!PORT)('MERCEK: gerçek veritabanı', () => {
     it('süre sınırı: Reels 3, YouTube 20 dakika; tahmin kalan bütçeyi de verir', async () => {
       const { rid, cid } = await generate({ type: 'YOUTUBE', seconds: 1200 })
       expect(JSON.stringify(requests.at(-1)!.body.messages)).toContain('uzun anlatımı sahnelere böl')
+      expect(requests.at(-1)!.body.model).toBe('claude-opus-5-6')
       const n = requests.length
       for (const [type, seconds] of [['REELS', 181], ['YOUTUBE', 1201]] as const) {
         expect((await call('POST', `research/${rid}/contents`, { type, seconds })).body.code).toBe('DURATION')
@@ -664,6 +665,7 @@ describe.skipIf(!PORT)('MERCEK: gerçek veritabanı', () => {
       const paid = requests.filter((r) => r.body?.max_tokens)
       expect(paid.length).toBe(1)
       expect(paid[0]!.body.tools).toBeUndefined()
+      expect([paid[0]!.body.model, e.model]).toEqual(['claude-sonnet-5-6', 'Claude Sonnet 5.6'])
       const content = paid[0]!.body.messages[0].content
       expect(content.find((x: any) => x.type === 'document').source.data).toBe(pdf.toString('base64'))
       expect(content.at(-1).text).toContain('NOTUN-SON-CÜMLESİ')

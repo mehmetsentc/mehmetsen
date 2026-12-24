@@ -60,7 +60,7 @@ Video türlerinde Claude metni bölüm bölüm yazar ve her bölüm için editö
 
 - Anthropic kalan bakiyeyi API'den vermez. Gösterge, bu sistemin yaptığı çağrılardan hesaplanır; anahtar başka yerde de kullanılıyorsa «Hakkı düzelt» ile eşitlenir.
 - Video/ses dosyası yazıya dökülmez; döküm elle yapıştırılır.
-- 20 dakikalık senaryo, Claude Opus ile yaklaşık 0,6 $ ayırır. Araştırma sınırı bunun altındaysa ekran yazdırmadan önce söyler.
+- «Kendi araştırmam» yazımı varsayılan olarak Sonnet 5.6 ile yapılır (Ayarlar → Modeller). Metinden 20 dakikalık senaryo yaklaşık 0,3 $ ayırır; Opus ile yaklaşık 0,6 $. Sınır yetmezse ekran yazdırmadan önce söyler.
 - Çekim listesindeki geçiş, efekt, ses ve müzik öneridir; Media Studio'ya aktarım bunları henüz uygulamaz.
 - Kurgu düzenleyicisi en çok 180 saniye alır. Daha uzun metinde ses ve altyazı indirilir.
 - Giriş ya da ödeme isteyen kaynaklar (MERSİS, UYAP vb.) okunamaz; Ayarlar'da listelidir.

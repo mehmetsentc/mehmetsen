@@ -4,7 +4,7 @@ import { getAdminFirestore } from '@/lib/firebase/admin'
 import { Collections } from '@/lib/firebase/collections'
 import { callClaude } from './claude'
 import { canBecomeNews, runChecks, type Checks, type Finding, type Meta } from './checks'
-import { CONTENT_MOVES, CONTENT_TYPES, contentType, LABEL_TEXT, maxSeconds, OWN_NOTE, reserveUsd, tokensOf, STATE_LABEL, type ContentLabel, type ContentState, type ContentTypeId, type Profile, type ProfileId, type VoiceProfileId } from './config'
+import { CONTENT_MOVES, CONTENT_TYPES, contentType, LABEL_TEXT, maxSeconds, MODELS, OWN_NOTE, reserveUsd, tokensOf, STATE_LABEL, type ContentLabel, type ContentState, type ContentTypeId, type Profile, type ProfileId, type VoiceProfileId } from './config'
 import { nonceOf, startJob } from './engine'
 import type { BetaContentBlockParam } from '@anthropic-ai/sdk/resources/beta/messages/messages'
 import { documentBlocks, getDocument } from './documents'
@@ -53,6 +53,8 @@ async function attachments(f: { sources: Labelled<SourceRow> }): Promise<{ block
   }
   return { blocks, read }
 }
+/** Araştırmayı editör yaptıysa yalnız yazım kalır; ona ayrı (varsayılan olarak daha uygun fiyatlı) model seçilir. */
+const roleFor = (r: ResearchRow) => (isOwn(r) ? 'writeOwn' as const : 'write' as const)
 const maxTokensFor = (chars: { max: number } | null) => (chars ? Math.min(32_000, 6_000 + Math.ceil(chars.max / 1.5)) : 16_000)
 const PDF_TOKENS = 40_000
 function assertDuration(o: { type: ContentTypeId; seconds: number | null }): void {
@@ -62,15 +64,15 @@ function assertDuration(o: { type: ContentTypeId; seconds: number | null }): voi
 /** Düzeltme isteğinde Claude'un önündeki güncel plan: metin değişmese de çekim listesi korunur. */
 const sceneText = (c: ContentRow, label: (id: string) => string) => (c.meta.scenes ?? []).map((s) => [`(${s.part}) ${s.title ?? ''}`, s.text, ...shotsOf(s).map((x) => `- ${x.kind}: ${x.add}${x.find ? ` | ${x.find}` : ''}${x.source ? ` | ${label(x.source)}` : ''}${x.at ? ` | "${x.at}"` : ''}`), editNotes(s).map(([k, v]) => `${k}: ${v}`).join(', ')].filter(Boolean).join('\n')).join('\n\n')
 /** Yazdırmadan önce gösterilen üst tutar. PDF ve görselin uzunluğu bilinmediğinden belge başına varsayımla hesaplanır. */
-export async function contentEstimate(researchId: string, o: { type: ContentTypeId; seconds: number | null; voiceProfile: string }): Promise<{ usd: number; textUsd: number; files: number; leftUsd: number }> {
+export async function contentEstimate(researchId: string, o: { type: ContentTypeId; seconds: number | null; voiceProfile: string }): Promise<{ usd: number; textUsd: number; files: number; leftUsd: number; model: string }> {
   assertDuration(o)
   const r = await getResearch(researchId)
   const [settings, f, spent, d] = await Promise.all([getSettings(), fileText(r, 'x'), one<{ usd: string }>(sql`SELECT COALESCE(sum(mercek_spent(u)), 0) AS usd FROM mercek_usage u WHERE u.research_id = ${researchId}`), one<{ n: number }>(sql`SELECT count(*)::int AS n FROM mercek_documents d JOIN mercek_sources s ON s.document_id = d.id WHERE d.research_id = ${researchId} AND d.mime <> 'text/plain' AND s.verification <> 'REJECTED'`)])
   const v = settings.voices[o.voiceProfile as VoiceProfileId] ?? settings.voices['arastirmaci-erkek']
   const chars = CONTENT_TYPES[o.type].group === 'VIDEO' ? charBudget(o.seconds ?? 60, await paceFor(v.voice, v.rate)) : null
   const files = isOwn(r) ? (d?.n ?? 0) : 0
-  const cost = (n: number) => Math.ceil(reserveUsd(settings.models.write, tokensOf(f.text.length + 8_000) + 1_500 + n * PDF_TOKENS, maxTokensFor(chars)) * 100) / 100
-  return { usd: cost(files), textUsd: cost(0), files, leftUsd: Math.max(0, Math.min(settings.perResearchLimitUsd, r.limits.maxCostUsd) - Number(spent?.usd ?? 0)) }
+  const cost = (n: number) => Math.ceil(reserveUsd(settings.models[roleFor(r)], tokensOf(f.text.length + 8_000) + 1_500 + n * PDF_TOKENS, maxTokensFor(chars)) * 100) / 100
+  return { usd: cost(files), textUsd: cost(0), model: MODELS[settings.models[roleFor(r)]].name, files, leftUsd: Math.max(0, Math.min(settings.perResearchLimitUsd, r.limits.maxCostUsd) - Number(spent?.usd ?? 0)) }
 }
 
 export async function startContent(researchId: string, o: GenerateOptions, uid: string, revise?: { content: ContentRow; instruction: string }): Promise<void> {
@@ -92,7 +94,7 @@ export async function startContent(researchId: string, o: GenerateOptions, uid: 
     const base = writeTask({ own, type: o.type, file: f.text, instruction: o.instruction, chars, seconds })
     const task = revise ? reviseTask({ base, current: `Başlık: ${revise.content.title}\nSpot: ${revise.content.spot}\n\n${video && revise.content.meta.scenes?.length ? sceneText(revise.content, (id) => f.sources.label(id)) : revise.content.body}`, instruction: revise.instruction }) : base
     const content = att.blocks.length ? [...att.blocks, { type: 'text' as const, text: task }] : task
-    const common = { uid, researchId, operation: revise ? 'REVISE' : 'CONTENT', role: 'write' as const, system: system(await profile(o.profile), nonce), content, effort: 'high' as const }
+    const common = { uid, researchId, operation: revise ? 'REVISE' : 'CONTENT', role: roleFor(r), system: system(await profile(o.profile), nonce), content, effort: 'high' as const }
     const maxTokens = maxTokensFor(chars)
     let out: { title: string; spot: string; body: string; meta: Meta }
     if (video) {

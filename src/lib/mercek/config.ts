@@ -120,9 +120,9 @@ export const MODELS = {
 export type ModelId = keyof typeof MODELS
 export const MODEL_IDS = Object.keys(MODELS) as ModelId[]
 export const WEB_SEARCH_USD = 0.01
-export const ROLES = ['plan', 'search', 'analyze', 'write', 'chat'] as const
+export const ROLES = ['plan', 'search', 'analyze', 'write', 'writeOwn', 'chat'] as const
 export type Role = (typeof ROLES)[number]
-export const ROLE_LABEL: Record<Role, string> = { plan: 'Plan', search: 'Kaynak arama', analyze: 'Analiz ve doğrulama', write: 'Yazım', chat: 'Soru-cevap' }
+export const ROLE_LABEL: Record<Role, string> = { plan: 'Plan', search: 'Kaynak arama', analyze: 'Analiz ve doğrulama', write: 'Yazım', writeOwn: 'Kendi araştırmam: yazım', chat: 'Soru-cevap' }
 
 export type Usage = { input: number; output: number; cacheRead: number; cacheWrite: number; searches: number }
 export function costUsd(model: string, u: Usage): number {
@@ -162,7 +162,7 @@ export type MercekSettings = {
 }
 export const DEFAULT_SETTINGS: MercekSettings = {
   activated: false, emergencyStop: false, dailyLimitUsd: 0, monthlyLimitUsd: 0, perResearchLimitUsd: 0, timeoutSec: 600, maxRetries: 2,
-  models: { plan: 'claude-opus-5-6', search: 'claude-opus-5-6', analyze: 'claude-opus-5-6', write: 'claude-opus-5-6', chat: 'claude-opus-5-6' },
+  models: { plan: 'claude-opus-5-6', search: 'claude-opus-5-6', analyze: 'claude-opus-5-6', write: 'claude-opus-5-6', writeOwn: 'claude-sonnet-5-6', chat: 'claude-opus-5-6' },
   depths: DEFAULT_DEPTHS, profiles: DEFAULT_PROFILES, voices: DEFAULT_VOICES, blockedDomains: [],
 }
 

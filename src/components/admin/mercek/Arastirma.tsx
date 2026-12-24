@@ -377,7 +377,7 @@ function Produce({ ctx: { d, s, run, busy, locked } }: { ctx: Ctx }) {
   const own = d.research.own
   const empty = own ? !d.sources.some((x) => ['READ', 'QUOTE_OK', 'CONFIRMED'].includes(x.verification) || (!!x.documentId && x.verification === 'UNREAD')) : !d.claims.length
   // Malzeme değişince tutar yeniden okunur (n sunucuda kullanılmaz).
-  const cost = useMercek<{ usd: number; textUsd: number; files: number; leftUsd: number }>(locked || empty || !valid ? null : `research/${d.research.id}/content-estimate?type=${f.type}&voice=${f.voiceProfile}${video ? `&seconds=${sec}` : ''}&n=${d.sources.map((x) => x.verification[0]).join('')}${d.notes.length}`)
+  const cost = useMercek<{ usd: number; textUsd: number; files: number; leftUsd: number; model: string }>(locked || empty || !valid ? null : `research/${d.research.id}/content-estimate?type=${f.type}&voice=${f.voiceProfile}${video ? `&seconds=${sec}` : ''}&n=${d.sources.map((x) => x.verification[0]).join('')}${d.notes.length}`)
   const over = !!cost.data && cost.data.usd > cost.data.leftUsd
   // Belge varken tutar varsayımdır: kısa PDF sığabilir. Kesin karar sunucudaki sayımdadır; sığmazsa çağrı yapılmaz.
   const maybe = over && cost.data!.textUsd <= cost.data!.leftUsd
@@ -393,7 +393,7 @@ function Produce({ ctx: { d, s, run, busy, locked } }: { ctx: Ctx }) {
         <F label="Yönlendirme (isteğe bağlı)"><textarea rows={2} maxLength={1500} className={AREA} value={f.instruction} onChange={(e) => set('instruction')(e.target.value)} /></F>
         {video && valid && sec > 180 ? <p className={cn('text-xs', MUTED)}>Senaryo ve seslendirme bu sürede hazırlanır. Media Studio’ya aktarım şimdilik en çok 3 dakika.</p> : null}
         {over ? <p role="alert" className="text-sm text-amber-700 dark:text-amber-300">{maybe ? `Tahmin ${usd(cost.data!.usd)}, dosyanın kalan bütçesi ${usd(cost.data!.leftUsd)}. Belgeleriniz kısaysa sığabilir; sığmazsa çağrı yapılmaz ve ücret yazılmaz.` : `Bu yazım için ${usd(cost.data!.usd)} ayrılması gerekiyor, dosyanın kalan bütçesi ${usd(cost.data!.leftUsd)}. ${video ? 'Süreyi kısaltın' : 'Yeni bir dosya açın'} ya da Ayarlar’dan yazım modelini, AI ve bütçe ekranından araştırma sınırını değiştirin.`}</p> : null}
-        {cost.data ? <p className={cn('text-xs', MUTED)}>Tahmini üst tutar {usd(cost.data.usd)}{cost.data.files ? `; ${cost.data.files} PDF/görselin uzunluğuna göre değişebilir` : ''}. Seslendirme ayrıca onaylanır.</p> : null}
+        {cost.data ? <p className={cn('text-xs', MUTED)}>Tahmini üst tutar {usd(cost.data.usd)}{cost.data.files ? `; ${cost.data.files} PDF/görselin uzunluğuna göre değişebilir` : ''}. {cost.data.model} yazar. Seslendirme ayrıca onaylanır.</p> : null}
         <Btn type="submit" kind="primary" busy={busy} disabled={!s.ready || d.research.busy || empty || (over && !maybe)} title={empty ? (own ? 'Önce metin ya da belge ekleyin' : 'Dosyada henüz iddia yok') : (s.blockText ?? undefined)}>{own ? 'Yazdır' : 'Üret'}</Btn>
       </form>
     </section>
