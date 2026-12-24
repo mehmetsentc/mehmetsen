@@ -27,8 +27,9 @@ import { WeatherMini } from '@/components/widgets/WeatherMini'
 import { FootballWidget } from '@/components/football/FootballWidget'
 import { MarketTicker } from '@/components/home/MarketTicker'
 import { getCategoryLabel } from '@/lib/newsMapper'
+import { liveTime } from '@/lib/admin/liveTime'
 import { cn } from '@/lib/utils'
-import { format, formatDistanceToNow } from 'date-fns'
+import { formatDistanceToNow } from 'date-fns'
 import { tr } from 'date-fns/locale'
 
 export type OsDashStats = {
@@ -604,7 +605,7 @@ export function NewsroomOsDashboard({
                   className="flex items-start gap-3 px-4 py-2.5 transition-colors hover:bg-[rgb(var(--color-surface))] sm:px-5"
                 >
                   <span className="mt-0.5 w-10 shrink-0 text-[11px] font-semibold tabular-nums text-[rgb(var(--color-muted))]">
-                    {ev.createdAt ? format(new Date(ev.createdAt), 'HH:mm') : '—'}
+                    {liveTime(ev.createdAt)}
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="mb-0.5 flex flex-wrap items-center gap-1.5">

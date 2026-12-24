@@ -3,12 +3,13 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { format } from 'date-fns'
 import { Activity, AlertTriangle, Clock, Zap } from 'lucide-react'
 import { AdminOsEmptyState, AdminOsPageShell } from '@/components/admin/os/AdminOsPageShell'
+import { liveTime } from '@/lib/admin/liveTime'
 import { cn } from '@/lib/utils'
 import { AdminStatusBadge } from '@/components/admin/AdminStatusBadge'
 import { auth } from '@/lib/firebase/auth'
+import { breakingNewsQuery, withoutBreaking } from '@/services/adminNewsService'
 import { Collections, db } from '@/lib/firebase/firestore'
 import { collection, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore'
 import { getCategoryLabel } from '@/lib/newsMapper'
@@ -164,7 +165,7 @@ function LiveCenter() {
       setLive((prev) => (prev[key] === state ? prev : { ...prev, [key]: state }))
     }
     const merge = () => {
-      setRows([...pending, ...breaking, ...published].sort((a, b) => b.createdAt - a.createdAt).slice(0, 40))
+      setRows([...pending, ...breaking, ...withoutBreaking(published, breaking)].sort((a, b) => b.createdAt - a.createdAt).slice(0, 40))
     }
 
     const u1 = onSnapshot(
@@ -215,13 +216,7 @@ function LiveCenter() {
       (e) => mark('pending', 'err', e)
     )
     const u3 = onSnapshot(
-      query(
-        collection(db, Collections.NEWS),
-        where('isBreaking', '==', true),
-        where('status', '==', 'published'),
-        orderBy('createdAt', 'desc'),
-        limit(LIMITS.breaking)
-      ),
+      breakingNewsQuery(LIMITS.breaking),
       (snap) => {
         breaking = snap.docs.map((d) => {
           const data = d.data()
@@ -328,7 +323,7 @@ function LiveCenter() {
                 className={cn('flex items-start gap-3 border-l-[3px] px-4 py-3 transition-colors hover:bg-[rgb(var(--color-surface))]', KIND_BAR[r.kind])}
               >
                 <span className="mt-0.5 w-11 shrink-0 text-[11px] font-semibold tabular-nums text-[rgb(var(--color-muted))]">
-                  {r.createdAt ? format(new Date(r.createdAt), 'HH:mm') : '—'}
+                  {liveTime(r.createdAt)}
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="mb-1 flex flex-wrap items-center gap-1.5">

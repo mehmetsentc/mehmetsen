@@ -18,7 +18,7 @@ import { collection, getCountFromServer, limit, onSnapshot, orderBy, query, wher
 import { adminService } from '@/services/adminService'
 import { UI_OS_FIXTURE } from '@/lib/dev/uiOsFixture'
 import { uiOsFixtureDashboardStats, uiOsFixtureLiveEvents } from '@/lib/dev/uiOsFixtureDashboard'
-import { countPublishedToday, countVisiblePendingApprovals, isDuplicateNewsData } from '@/services/adminNewsService'
+import { breakingNewsQuery, countPublishedToday, countVisiblePendingApprovals, isDuplicateNewsData, withoutBreaking } from '@/services/adminNewsService'
 import { isCacheStaleForNewsCounts, onNewsCountsChanged } from '@/lib/admin/newsCountsEvents'
 
 let _pageStatsCache: { data: OsDashStats; t: number } | null = null
@@ -156,13 +156,7 @@ export default function AdminIndexPage() {
       orderBy('createdAt', 'desc'),
       limit(6)
     )
-    const qBreaking = query(
-      collection(db, Collections.NEWS),
-      where('isBreaking', '==', true),
-      where('status', '==', 'published'),
-      orderBy('createdAt', 'desc'),
-      limit(4)
-    )
+    const qBreaking = breakingNewsQuery(4)
 
     let published: OsLiveEvent[] = []
     let pending: OsLiveEvent[] = []
@@ -179,7 +173,7 @@ export default function AdminIndexPage() {
     setLiveState({ loaded: false, failed: 0 })
 
     const merge = () => {
-      const all = [...pending, ...breaking, ...published].sort((a, b) => b.createdAt - a.createdAt)
+      const all = [...pending, ...breaking, ...withoutBreaking(published, breaking)].sort((a, b) => b.createdAt - a.createdAt)
       setLiveEvents(all.slice(0, 10))
     }
 

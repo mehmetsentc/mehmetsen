@@ -199,6 +199,26 @@ export async function countPublishedToday(now: number = Date.now()): Promise<num
   return snap.data().count
 }
 
+/**
+ * Yayındaki son dakika haberleri, en yeni yayın önce. Site ile aynı sıra (publishedAt): yalnız onun dizini var;
+ * createdAt ile sıralanırsa Firestore sorguyu reddeder.
+ */
+export function breakingNewsQuery(max: number) {
+  return query(
+    collection(db, Collections.NEWS),
+    where('status', '==', 'published'),
+    where('isBreaking', '==', true),
+    orderBy('publishedAt', 'desc'),
+    limit(max)
+  )
+}
+
+/** Son dakika haberi yeni yayınlar arasında da gelir; akışta yalnız «son dakika» satırı kalır. */
+export function withoutBreaking<T extends { href: string }>(published: T[], breaking: T[]): T[] {
+  const seen = new Set(breaking.map((r) => r.href))
+  return published.filter((r) => !seen.has(r.href))
+}
+
 async function countVisiblePendingApprovalsUncached(): Promise<number> {
   const [drafts, legacy] = await Promise.all([
     countVisibleDocs(Collections.NEWS_DRAFTS, [where('draftStatus', '==', 'pending_review')]),
