@@ -34,7 +34,7 @@ describe('otomatik kurgu', () => {
   it('geçişler görüntüyü sesten kaydırmaz: her klip tam zamanında yerleşir', () => {
     const cut = (ms: number, transition: Cut['transition']): Cut => ({ assetId: 'a', ms, transition, effect: null })
     const cuts = [cut(4000, 'none'), cut(3000, 'dissolve'), cut(600, 'fade'), cut(500, 'zoomin'), cut(5000, 'none'), cut(7000, 'slideleft')]
-    const t = timeline(joinCuts(cuts))
+    const t = timeline(joinCuts(cuts).map((c) => ({ ...c, speed: 1 })))
     let end = 0
     cuts.forEach((c, i) => { end += c.ms; expect(t.ends[i]).toBe(end) })
     expect(t.total).toBe(20_100)

@@ -329,7 +329,7 @@ test('kendi araştırmam: metin ve belge → tutar → yazdır → seslendir; Cl
   await p.waitForURL(/\/admin\/video\?e=/)
   await p.waitForTimeout(6000)
   await shot('36-kurgu')
-  await p.getByRole('button', { name: /^Ses efekti: Yükselen geçiş sesi/ }).first().click()
+  await p.getByTitle(/Yükselen geçiş sesi/).first().click()
   await p.getByRole('combobox', { name: 'Ses efekti' }).waitFor()
   await shot('36b-ses-efekti')
   const m = await as('superAdmin', { fresh: true, ctx: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } })

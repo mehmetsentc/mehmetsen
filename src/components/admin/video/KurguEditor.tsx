@@ -1204,15 +1204,17 @@ function Timeline(props: { d: Draft; assets: Map<string, EditAsset>; tl: TL; t: 
             </div>
           </div>
 
-          {/* audio track */}
-          <div className="flex">
-            <TrackHead icon={<AudioLines className="h-3.5 w-3.5" />} label="Ses" width={HEAD} />
+          {/* ses satırları: üst üste binen müzik, seslendirme ve efekt ayrı satırda durur */}
+          {([['voice', 'Ses'], ['music', 'Müzik'], ['sfx', 'Efekt']] as const).filter(([kind], i) => d.audio.some((x) => x.kind === kind) || (!d.audio.length && !i)).map(([kind, label]) => (
+          <div key={kind} className="flex">
+            <TrackHead icon={<AudioLines className="h-3.5 w-3.5" />} label={label} width={HEAD} />
             <div className={row} style={{ width }}>
-              {d.audio.map((x) => {
+              {d.audio.filter((x) => x.kind === kind).map((x) => {
                 const end = x.endMs ?? (x.sfx ? x.startMs + SFX_MS[x.sfx] : Math.max(tl.total, x.startMs + 1000))
                 return (
                   <Block
                     key={x.id}
+                    title={x.sfx ? SFX_LABEL[x.sfx] : undefined}
                     left={px(x.startMs)}
                     w={px(end - x.startMs)}
                     on={props.sel?.id === x.id}
@@ -1230,6 +1232,7 @@ function Timeline(props: { d: Draft; assets: Map<string, EditAsset>; tl: TL; t: 
               })}
             </div>
           </div>
+          ))}
         </div>
 
         {/* playhead */}
@@ -1250,9 +1253,10 @@ function TrackHead({ icon, label, width }: { icon: ReactNode; label: string; wid
   )
 }
 
-function Block(props: { left: number; w: number; on: boolean; cls: string; onSelect: () => void; onMove: (e: RPointerEvent) => void; onLeft?: (e: RPointerEvent) => void; onRight?: (e: RPointerEvent) => void; children: ReactNode }) {
+function Block(props: { title?: string; left: number; w: number; on: boolean; cls: string; onSelect: () => void; onMove: (e: RPointerEvent) => void; onLeft?: (e: RPointerEvent) => void; onRight?: (e: RPointerEvent) => void; children: ReactNode }) {
   return (
     <div
+      title={props.title}
       onPointerDown={(e) => (props.onSelect(), props.onMove(e))}
       className={cn('group absolute top-1 flex h-[38px] cursor-grab items-center overflow-hidden rounded-md border-2 px-2 text-white', props.cls, props.on && '!border-[rgb(var(--color-text))] ring-2 ring-cyan-400 ring-offset-1 ring-offset-[rgb(var(--color-card))]')}
       style={{ left: props.left, width: Math.max(10, props.w) }}
