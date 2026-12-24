@@ -12,6 +12,7 @@ import { guardRoles } from '@/lib/ai/editorial/roleGuard'
 import { formatTrDate } from '@/lib/ai/editorial/followUp'
 import type { ReelStyle } from './reelOptions'
 import type { ReelPersona } from './personas'
+import { guardGoals } from '@/lib/ai/editorial/goalTally'
 import { headlineAnswer, numbersInSource, openingMissesStory, sourceTitleFits, storyExcerpt, tellsSourceStory, tollInsteadOfStory } from '@/lib/ai/editorial/headlineFocus'
 import { NEWS_FOCUS_RULE, TONE_STRUCTURE } from './voiceTones'
 import { buildVoiceText, VOICE_MAX_CHARS } from './timeline'
@@ -643,7 +644,8 @@ export async function directReel(
     const raw0 = typeof j?.script === 'string' ? pruneSpokenScript(tidyScriptPunctuation(j.script.replace(/\s+/g, ' ').trim())) : ''
     // SINIR: uzun metin sondan kesilmez; önemi en düşük ara cümleler çıkar, giriş ve son durum kalır.
     // AI-ROLE-1: kaynakta olmayan / eski unvan seslendirmeye girmez
-    const roles = guardRoles(one ? polish(raw0) : dropHollowClosing(polish(raw0), source), source).text
+    // Golcülerin gol sayısı kaynağın listesine göre (yalnız liste skorla tutuyorsa)
+    const roles = guardGoals(guardRoles(one ? polish(raw0) : dropHollowClosing(polish(raw0), source), source).text, `${i.sourceBody ?? ''}\n${i.body ?? ''}`).text
     const plain = one ? roles : shortenToLimit(keepRest(roles), max, i.title)
     const first = sentencesOf(plain)[0] ?? ''
     // Model kancayı ayrı alana yazıp metne koymadıysa kod koyar; metin zaten kısa ve odakta açılıyorsa dokunulmaz

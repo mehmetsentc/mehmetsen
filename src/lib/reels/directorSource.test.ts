@@ -39,6 +39,12 @@ describe('seslendirme asıl haberle açılır', () => {
     const s = "Galatasaray'ın büyük galibiyetinin bir de kaybedeni var! Galatasaray, Muşspor'u 7-0 mağlup etti. Berat Luş iki gol attı. Serkan Korkmaz ise Deniz Gül'ün daha etkili olması gerektiğini yazdı."
     expect(storyToFront(s, gsTitle, gsSource)).toMatch(/^Galatasaray'ın büyük galibiyetinin bir de kaybedeni var! Serkan Korkmaz Deniz Gül'ün/)
   })
+  it('golcünün gol sayısı kaynağın listesine göre düzelir', async () => {
+    const list = "Karşılaşmada Berat Luş (2), Lesley Ugochukwu, Renato Nhaga (2), İlkay Gündoğan ve Ada Yüzgeç'in attığı gollerle rakibini 7-0 mağlup etti."
+    const script = "Serkan Korkmaz'a göre günün en büyük kaybedeni Deniz Gül! Galatasaray, Ziraat Türkiye Kupası'nda Muşspor'u 7-0 mağlup etti. Lesley Ugochukwu ile Renato Nhaga'nın ikişer golü skoru büyüttü. Serkan Korkmaz, Deniz Gül'ün daha etkili olması gerektiğini yazdı."
+    const r = await directReel({ ...gs, sourceBody: `${gsSource}\n${list}` }, persona, async () => JSON.stringify({ style: 'spor', script }))
+    expect(r.voiceText).toContain("Lesley Ugochukwu'nun bir, Renato Nhaga'nın iki golü")
+  })
   it('kaynağın yalnız ilgili bölümü ve sözün sahibi verilir', () => {
     const x = storyExcerpt(gsTitle, gsSource, gs.body!)
     expect(x).toMatch(/^Serkan Korkmaz yazdı:/)

@@ -11,6 +11,7 @@
  */
 
 import { writeArticle } from './stage1_contentWriter'
+import { describeGoalFixes, guardGoalFields } from '@/lib/ai/editorial/goalTally'
 import { fixHeadlineFocus } from '@/lib/ai/editorial/headlineFocus'
 import { quickFactCheck } from './stage2_factChecker'
 import { classifyArticle, type CategoryResult } from './stage3_categoryEditor'
@@ -147,6 +148,12 @@ export async function runMultiStageEditor(input: MultiStageInput): Promise<Multi
     if (guarded.fixes.length > 0) {
       Object.assign(written, guarded.fields)
       console.warn(`[multiStage] unvan düzeltildi (${guarded.fixes.length}): ${describeRoleFixes(guarded.fixes)}`)
+    }
+    // Golcülerin gol sayısı kaynağın listesine göre (yalnız liste skorla tutuyorsa)
+    const goals = guardGoalFields({ title: written.title, spot: written.spot, summary: written.summary, content: written.content, seoTitle: written.seoTitle, seoDescription: written.seoDescription }, roleSource)
+    if (goals.fixes.length > 0) {
+      Object.assign(written, goals.fields)
+      console.warn(`[multiStage] gol sayısı düzeltildi: ${describeGoalFixes(goals.fixes)}`)
     }
   }
 

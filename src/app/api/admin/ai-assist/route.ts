@@ -31,6 +31,7 @@ import { completeHeadlineOr, NAHABER_HEADLINE_STYLE, NAHABER_SOCIAL_SHARE_STYLE,
 import { resolveDistributionFields } from '@/lib/news/distributionMeta'
 import { describeRoleFixes, guardRoles, ROLE_FIDELITY_RULES, type RoleFix } from '@/lib/ai/editorial/roleGuard'
 import { buildFollowUpContext, formatTrDate, pickRelatedNews, type RelatedNews } from '@/lib/ai/editorial/followUp'
+import { describeGoalFixes, guardGoalFields } from '@/lib/ai/editorial/goalTally'
 import { fixHeadlineFocus, sourceFocusBlock, sourceTitleFits } from '@/lib/ai/editorial/headlineFocus'
 import { chooseSourceText, previousTextBlock } from '@/lib/ai/editorial/sourceText'
 import { loadRawSourceText } from '@/services/crawler/editorial/rawSourceText'
@@ -705,6 +706,15 @@ export async function POST(request: Request) {
       }
       if (roleFixes.length) {
         console.warn(`[ai-assist] unvan düzeltildi (${roleFixes.length}): ${describeRoleFixes(roleFixes)}`)
+      }
+      // Golcülerin gol sayısı kaynağın listesine göre (yalnız liste skorla tutuyorsa)
+      const goals = guardGoalFields(
+        Object.fromEntries(['title', 'spot', 'summary', 'content', 'seoTitle', 'seoDescription', 'socialHeadline', 'socialStorySummary', 'socialCaption', 'pushTitle', 'pushText'].map((k) => [k, parsed[k]])),
+        input
+      )
+      if (goals.fixes.length) {
+        Object.assign(parsed, goals.fields)
+        console.warn(`[ai-assist] gol sayısı düzeltildi: ${describeGoalFixes(goals.fixes)}`)
       }
     }
 
