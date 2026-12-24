@@ -12,6 +12,7 @@ import {
 } from '@/constants/cities'
 import { resolveCountryFromText } from '@/constants/countries'
 import { slugifyCity } from '@/lib/location'
+import { maskPersonPlaceNames } from '@/lib/geo/personNames'
 import {
   isNeverLocalNationalCategory,
   shouldStripSuggestedCityForCategory,
@@ -180,8 +181,9 @@ export function hintCategoryFromText(raw: string): CategoryHint | null {
   if (text.length < 12) return null
   const normalized = normalizeTr(text)
 
-  const pair = extractProvinceDistrictPairFromText(text)
-  const districtSlug = pair?.districtSlug ?? extractDistrictSlug(normalized)
+  const placeText = maskPersonPlaceNames(text)
+  const pair = extractProvinceDistrictPairFromText(placeText)
+  const districtSlug = pair?.districtSlug ?? extractDistrictSlug(placeText)
   const cityName = pair
     ? null
     : extractCityFromText(text)
