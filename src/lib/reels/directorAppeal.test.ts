@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { directReel, directorPrompt, sentencesOf, type DirectorInput } from './director'
-import { developmentOf, dropsNaming, isOldEvent, opensWithOldDate, settleOldEvent } from '@/lib/ai/editorial/development'
-import { fixHeadlineFocus, headlineAnswer, opensOffStory, sourceFocusBlock } from '@/lib/ai/editorial/headlineFocus'
+import { developmentOf, dropsNaming, fixReversedNaming, isOldEvent, missesDemand, opensWithOldDate, ownerlessLead, settleOldEvent } from '@/lib/ai/editorial/development'
+import { fixHeadlineFocus, headlineAnswer, newsBeforeOldEvent, opensOffStory, sourceFocusBlock } from '@/lib/ai/editorial/headlineFocus'
+import { buildBodyBlocksFromAi } from '@/lib/articleBlocksFromAi'
 import { voiceQuality } from './voiceEditor/quality'
 import { DEFAULT_PERSONAS } from './personas'
 
@@ -41,6 +42,55 @@ describe('çağrı haberi eski olayla açılmaz', () => {
     const r = await fixHeadlineFocus({ title, spot, summary: spot, content: old }, { sourceTitle, sourceBody, developing: false, facts: sourceBody }, async () => ({ title, spot: good, lead: good }))
     expect(r.fields.spot).toBe(good)
     expect(r.fields.content.startsWith(good)).toBe(true)
+  })
+})
+
+describe('canlıda çıkan kusurlar (86089ad)', () => {
+  const rest = "Saldırıda yaralanan 11 yaşındaki Almina, 3 Mayıs'ta hayatını kaybetmişti. Gülden Ağaoğlu, kızının hayat dolu biri olduğunu anlattı. Okuldan haber beklediklerini ekledi. TBMM'deki komisyondan çocuklarına şehitlik verilmesini istedi. Kalıcı ve emsal bir karar alınmasını da vurguladı."
+  const say = (script: string) => directReel(news, persona, async () => JSON.stringify({ style: 'haber', script }))
+  it('«Annesi …» diye sahipsiz açılmaz, asıl talep girişte olur, giriş yinelenmez', async () => {
+    for (const lead of ['Annesi, kızı için okul ismi ve şehitlik istiyor.', 'Kızını kaybeden anne, adının okula verilmesini istiyor.', 'Annesi, kızının adının bir okula verilmesini talep ediyor.', "Almina Ağaoğlu'nun annesi, kızının adının okula verilmesini istiyor.", `${title}. Ağaoğlu ayrıca çocuklarına şehitlik verilmesini talep ediyor.`]) {
+      const { voiceText } = await say(`${lead} ${rest}`)
+      expect(voiceText.slice(0, 190)).toBe(`${title}. ${rest}`.slice(0, 190))
+    }
+  })
+  it('düzeltme çağrısı işe yaramasa da haberin ilk paragrafı eski ölümle açılmaz', async () => {
+    const summary = "Okul saldırısında yaşamını yitiren Almina Ağaoğlu'nun annesi Gülden Ağaoğlu, kızının adının okula verilmesini ve çocuklarına şehitlik verilmesini istedi."
+    const content = `${old}\n\nKızını anlattı\n\nAğaoğlu, kızının hayat dolu olduğunu anlattı.`
+    const facts = { sourceTitle, sourceBody, developing: false, facts: sourceBody }
+    for (const ask of [async () => ({}), async () => { throw new Error('zaman aşımı') }]) {
+      const { fields } = await fixHeadlineFocus({ title, spot: summary, summary, content }, facts, ask)
+      expect(fields.content.startsWith(`${summary}\n\nKahramanmaraş'taki`)).toBe(true)
+      expect(fields.content).toContain("3 Mayıs'ta hayatını kaybetmişti.")
+      expect(fields.content).toContain('Kızını anlattı')
+    }
+    expect(newsBeforeOldEvent(`${summary}\n\n${old}`, [summary], sourceTitle)).toBe(`${summary}\n\n${old}`)
+    expect(newsBeforeOldEvent(content, [old], sourceTitle)).toBe(content)
+  })
+  it('spotla aynı ilk paragraf silinince gövde eski ölümle açılmaz (köşe yazısına dokunulmaz)', () => {
+    const summary = "Okul saldırısında yaşamını yitiren Almina Ağaoğlu'nun annesi Gülden Ağaoğlu, kızının adının okula verilmesini ve çocuklarına şehitlik verilmesini istedi."
+    const next = "Gülden Ağaoğlu, Sputnik Radyo'da gazeteci Güçlü Özgan'ın programına konuk oldu. Ağaoğlu, kızının adının okula verilmesini talep etti."
+    const body = (newsFirst: boolean, content: string) => buildBodyBlocksFromAi({ title, spot: summary, summary, content, newsFirst }).map((b) => ('text' in b ? String(b.text) : ''))
+    for (const o of [old, old.replace('kaybetti.', 'kaybetmişti.')]) {
+      const texts = body(true, `${summary}\n\n${o}\n\n${next}`)
+      expect(texts[0]).toBe(next)
+      expect(texts[1]).toContain("3 Mayıs'ta hayatını kaybetmişti.")
+      expect(texts).toHaveLength(2)
+    }
+    expect(body(false, `${old}\n\n${next}`)[0]).toBe(old)
+    expect(body(true, `${next}\n\n${old}`)[0]).toBe(next)
+  })
+  it('sahipsiz giriş ve eksik talep ölçülür', () => {
+    expect(ownerlessLead('Annesi Gülden Ağaoğlu konuştu.')).toBe(true)
+    expect(ownerlessLead("Almina'nın annesi konuştu.")).toBe(false)
+    expect(ownerlessLead('Kızılay kan istedi.')).toBe(false)
+    expect(missesDemand('Annesi kızının adının okula verilmesini istiyor.', sourceTitle, sourceBody)).toBe(true)
+    expect(missesDemand(title, sourceTitle, sourceBody)).toBe(false)
+  })
+  it('ters yazılan ad verme düzelir', () => {
+    expect(fixReversedNaming("Almina'nın mezun olduğu ilkokulun adının kızına verilmesi için başvurdu.")).toBe("Almina'nın mezun olduğu ilkokula kızının adının verilmesi için başvurdu.")
+    expect(fixReversedNaming('Parkın yeni adı belli oldu; okulun adının oğluna verilmesini istedi.')).toBe('Parkın yeni adı belli oldu; okula oğlunun adının verilmesini istedi.')
+    expect(fixReversedNaming(sourceBody)).toBe(sourceBody)
   })
 })
 

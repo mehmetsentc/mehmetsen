@@ -5,6 +5,7 @@
  * Page title owns the only H1 — body never emits heading level 1.
  * Spot and cover hero live outside bodyBlocks (title, spot field, thumbnail/mediaItems).
  */
+import { newsParagraphFirst } from '@/lib/ai/editorial/development'
 import {
   sanitizeArticleBlocks,
   textToArticleBlocks,
@@ -36,6 +37,8 @@ export interface BodyBlocksFromAiInput {
    * they render via post.spot and hero media on the public page / CMS preview.
    */
   externalLeadAndCover?: boolean
+  /** Haber metni: gövde aylar önceki olayla açılmaz. Köşe yazısı ve analizde verilmez. */
+  newsFirst?: boolean
 }
 
 export interface BodyBlocksDisplayFilter {
@@ -282,6 +285,7 @@ export function buildBodyBlocksFromAi(input: BodyBlocksFromAiInput): ArticleBloc
   let content = normalizeAiMarkdown((input.content || '').trim())
   if (content) {
     content = stripDuplicateSectionsFromMarkdown(content, dedupeRefs)
+    if (input.newsFirst) content = newsParagraphFirst(content, title)
   }
 
   if (content) {

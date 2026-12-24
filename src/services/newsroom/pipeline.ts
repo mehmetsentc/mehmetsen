@@ -2185,6 +2185,7 @@ export async function processNewsroomArticle(
       content: rewritten.description,
       imageUrl: workingInput.imageUrl,
       imageCaption: rewritten.title,
+      newsFirst: !/^(?:column|analysis)$/.test(workingInput.articleFormat ?? ''),
     })
     const plainFromBlocks = articleBlocksToPlainText(bodyBlocks)
     const contentBody = plainFromBlocks || rewritten.description

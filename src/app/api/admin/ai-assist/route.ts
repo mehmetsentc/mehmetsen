@@ -754,6 +754,7 @@ export async function POST(request: Request) {
         imageUrl: orderedImages[0]?.url || imageUrl?.trim(),
         imageCaption: orderedImages[0]?.caption || title || undefined,
         additionalImages: orderedImages.slice(1),
+        newsFirst: !opinionFormat,
       })
       const categoryCandidate = String(parsed.categoryId ?? '').trim()
       const tags = Array.isArray(parsed.tags)
