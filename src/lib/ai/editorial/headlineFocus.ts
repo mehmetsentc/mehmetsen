@@ -4,6 +4,7 @@
  * bizimki saatler önce verdiğimiz can kaybı bilançosunu yeniden manşet yaptı. Saf modül; I/O yok.
  */
 import { maskInnerDots, unmaskDots } from '@/lib/text/sentenceDots'
+import { developmentLine, developmentOf, missesDevelopment, tellsDevelopment } from './development'
 import { titleLooksIncomplete } from '@/lib/ai/textCompleteness'
 import { headlineRepeatsPrevious, HEADLINE_REPEAT_REASON, topicTokens } from './followUp'
 
@@ -74,13 +75,17 @@ export function headlineAnswer(sourceTitle: string, body: string): HeadlineAnswe
   const reveal = REVEAL.test(lower(sourceTitle))
   // CMS girdisi kaynağın manşetiyle başlayabilir; manşetin kendisi dayanak sayılmaz
   const headline = (b: string[]) => b.length > 0 && b.every((x) => all.some((w) => same(x, w))) && b.length >= all.length * 0.8
+  // Manşet eski bir olayın yeni gelişmesini duyuruyorsa (mütalaa, karar) dayanak yalnız gelişmeyi söyleyen cümledir
+  const step = developmentOf(sourceTitle)
+  const told = ss.map((s, i) => !!step && !headline(bags[i]!) && tellsDevelopment(s, step))
+  const staged = told.some(Boolean)
   const search = (head: string[]) => {
     let found = { at: -1, score: 0, hits: [] as string[] }
     bags.forEach((b, i) => {
-      if (headline(b)) return
+      if (headline(b) || (staged && !told[i])) return
       const hits = head.filter((w) => b.some((x) => same(x, w)))
       const both = reveal && REVEAL.test(lower(ss[i]!))
-      if (!hits.length || hits.length + (both ? 1 : 0) < 2) return
+      if (!hits.length || hits.length + (both || staged ? 1 : 0) < 2) return
       const score = hits.reduce((n, w) => n + (quoted.some((q) => same(q, w)) ? 2 : 1) / df(w), both ? 1 : 0)
       if (score > found.score) found = { at: i, score, hits }
     })
@@ -99,7 +104,9 @@ export function headlineAnswer(sourceTitle: string, body: string): HeadlineAnswe
 /** Metin kaynağın manşetindeki haberi söylüyor mu? Ölçülemiyorsa (kaynak metni ya da ayırt edici sözcük yok) true. */
 export function tellsSourceStory(text: string, sourceTitle: string | null | undefined, body: string | null | undefined): boolean {
   const src = (sourceTitle ?? '').trim()
-  if (!src || !text.trim() || (body ?? '').trim().length < 200) return true
+  if (!src || !text.trim()) return true
+  if (missesDevelopment(text, src, body)) return false
+  if ((body ?? '').trim().length < 200) return true
   const own = words(text)
   const hit = (w: string) => own.some((x) => same(x, w))
   // Kaynağın manşetindeki sözcüklerin yarısını taşıyan başlık zaten aynı haberi söyler
@@ -135,6 +142,7 @@ function namesStory(line: string, sourceTitle: string, body: string | null | und
 export function openingMissesStory(text: string, sourceTitle: string | null | undefined, body: string | null | undefined): boolean {
   const src = (sourceTitle ?? '').trim()
   if (!src || !body || !text.trim()) return false
+  if (missesDevelopment(text, src, body)) return true
   const { at, keys } = headlineAnswer(src, body)
   if (at < 0 || !keys.length) return false
   const own = words(text)
@@ -206,10 +214,12 @@ export function sourceFocusBlock(sourceTitle: string | null | undefined, body: s
   const src = (sourceTitle ?? '').replace(/\s+/g, ' ').trim()
   if (!src) return ''
   const { sentence } = headlineAnswer(src, body ?? '')
+  const development = developmentLine(src, body)
   return [
     'HABERİN KONUSU (kategori, iskelet, imza ve "skoru / sayıyı öne al" talimatlarının HEPSİNİ ezer):',
     `- Kaynağın manşeti: ${src}`,
     sentence ? `- Kaynak metindeki karşılığı (büyük olasılıkla): "${sentence.slice(0, 400)}" Bu sözün sahibini ve neden söylendiğini metinden bul.` : '- Bu manşetin somut karşılığını (kim, ne, hangi söz ya da karar) kaynağın gövdesinden bul.',
+    ...(development ? [`- ${development}`] : []),
     '- title, spotun ilk cümlesi ve gövdenin ilk paragrafı BU bilgiyi söyler; haber neden yazıldıysa onu anlatır ve kaynağın verdiği duyguyu (eleştiri, övgü, sevinç, endişe, merak) olguyla korur. Herkesin bildiği arka plan (maç skoru, can kaybı, önceki karar, törenin yapıldığı) sonra ve kısaca gelir.',
     '- Kaynaktaki kısaltmayı ya da eksik anlatımı kendi yorumunla açma: "Muş kadrosu" Muş maçının kadrosudur, Muşspor\'un kadrosu değil. Kimin hangi takımda, kurumda ya da tarafta olduğundan emin değilsen o ayrıntıyı yazma.',
     '- Değerlendirme, eleştiri ya da açıklama haberinde sözün sahibi yazılır; tek kişinin görüşü için "seçildi" deme; görüş kesin olgu gibi verilmez. Kaynağın üstü kapalı ya da abartılı sözcüğünü değil bilgisini al.',
