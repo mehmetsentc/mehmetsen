@@ -443,9 +443,14 @@ describe.skipIf(!PORT)('MERCEK: gerçek veritabanı', () => {
       const add = (id: string, slug: string) => q(`insert into news_read_mirror values ($1,$2,'published','2025-05-01',null,'{"title":"x","content":"y"}')`, [id, slug])
       await add('selale', 'ortahisar-belediye-baskani-kayadan-yapimi-suren-caglayan-selalesi-projesinde-inceleme')
       await add('konut', 'deprem-bolgesinde-kalici-konut-teslimleri-basladi')
-      const query = '6 Şubat depremleri: Söz verilen, yapımı süren ve teslim edilen kalıcı konutlar 6 Şubat 2023 depremlerinden sonra söz verilen, yapımı süren ve teslim edilen kalıcı konut sayılarını resmî ve bağımsız kaynaklarla karşılaştır'
-      const { searchArchive } = await import('./archive')
-      expect((await searchArchive(query)).map((x) => x.id)).toEqual(['konut'])
+      await add('iklim', 'cevre-sehircilik-ve-iklim-degisikligi-bakani-kurum-rusyanin-iklim-temsilcisiyle-gorustu')
+      const title = '6 Şubat depremlerinin kalıcı konutları: Söz verilen, teslim edilen, yapımı süren'
+      await ready()
+      const id = await create({ title, question: `${title}. Çevre, Şehircilik ve İklim Değişikliği Bakanlığı sayılarını karşılaştır.` })
+      await must('POST', `research/${id}/plan`)
+      await idle()
+      const d = await start(id)
+      expect(d.sources.filter((x: any) => x.kind === 'ARCHIVE').map((x: any) => x.url)).toEqual(['https://www.nahaber.com/haber/deprem-bolgesinde-kalici-konut-teslimleri-basladi'])
     })
     it('arşivlenen dosya silinmez, değiştirilemez ve eski durumuyla geri gelir', async () => {
       await ready()
