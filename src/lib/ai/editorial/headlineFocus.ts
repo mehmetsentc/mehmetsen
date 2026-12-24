@@ -44,8 +44,9 @@ const same = (x: string, y: string) => {
   return a.length >= 4 && b.length >= 4 && a.slice(0, n) === b.slice(0, n)
 }
 const uniq = (a: string[]) => a.filter((w, i) => a.findIndex((x) => same(x, w)) === i)
+// «5. eleme turunda»: sıra sayısının noktası cümle sonu değildir
 const sentences = (s: string) =>
-  s.split(/\n+/).flatMap((line) => maskInnerDots(line.replace(/\s+/g, ' ')).split(/(?<=[.!?…]["'”’»)]*)\s+/u)).map((x) => unmaskDots(x).trim()).filter((x) => x.length > 15)
+  s.split(/\n+/).flatMap((line) => maskInnerDots(line.replace(/\s+/g, ' ')).split(/(?<=[.!?…]["'”’»)]*)(?<!\d\.)\s+|(?<=\d\.)\s+(?!\p{Ll})/u)).map((x) => unmaskDots(x).trim()).filter((x) => x.length > 15)
 const REVEAL = /ortaya\s+çık/u
 const QUOTED = /["“«]([^"“”«»]{6,})["”»]/gu
 
@@ -155,18 +156,19 @@ export interface HeadlineFocusInput {
 const VEILED = /diyerek|sözlerle/u
 export const HEADLINE_VEILED_REASON =
   'manşet kaynağın üstü kapalı manşetini yineliyor, bilgiyi vermiyor — kimin kim hakkında ne dediğini ya da neyin ne olduğunu adıyla yaz'
-/** «Galatasaray'da günün en büyük kaybedeni açıklandı»: kaynağın sözcükleri dışında hiçbir bilgi yok. */
+const ANONYMOUS = /^(?:yazar|yorumcu|gazeteci|spor|ünlü|eski|isim|maç)/u
+/** «Spor yazarı, Galatasaray'da günün en büyük kaybedenini açıkladı»: kaynağın sözcükleri ve adsız bir unvan dışında bilgi yok. */
 function echoesVeiled(title: string, sourceTitle: string): boolean {
   if (!VEILED.test(lower(sourceTitle))) return false
   const src = words(sourceTitle.replace(/G\.\s?Saray/gu, 'Galatasaray').replace(/F\.\s?Bahçe/gu, 'Fenerbahçe'))
-  return !/\d/.test(title) && words(title).every((w) => src.some((x) => same(x, w)))
+  return !/\d/.test(title) && words(title).every((w) => ANONYMOUS.test(w) || src.some((x) => same(x, w)))
 }
 
 /** Manşet kaynağın yeni bilgisinden uzaklaştıysa nedeni; sorun yoksa null. */
 export function headlineFocusProblem(i: HeadlineFocusInput): string | null {
   const src = (i.sourceTitle ?? '').trim()
   if (!i.title || !src) return null
-  const drift = !tellsSourceStory(i.title, src, i.sourceBody) ? HEADLINE_DRIFT_REASON : i.sourceBody && echoesVeiled(i.title, src) ? HEADLINE_VEILED_REASON : null
+  const drift = !tellsSourceStory(i.title, src, i.sourceBody) ? HEADLINE_DRIFT_REASON : i.sourceBody && echoesVeiled(i.title, src) && headlineAnswer(src, i.sourceBody).at >= 0 ? HEADLINE_VEILED_REASON : null
   if (!i.developing) return drift ?? (tollInsteadOfStory(i.title, src, i.sourceBody) ? HEADLINE_TOLL_REASON : null)
   if (TOLL.test(lower(i.title)) && !TOLL.test(lower(src)) && !namesStory(i.title, src, i.sourceBody)) return HEADLINE_TOLL_REASON
   const prev = i.previousTitles ?? []
@@ -196,7 +198,8 @@ export const HEADLINE_FIX_SYSTEM = `Sen NaHaber'in manşet editörüsün. Verile
 - Kaynağın manşetindeki BİLGİYİ bul, somut karşılığını kaynak metinden al (ne, kim, kaç lira, hangi karar, kimin hangi değerlendirmesi) ve title'ın yüklemi yap.
 - Bilinen arka planı (can kaybı, yaralı ve kurtarılan sayısı, maç skoru, önceki karar) title, seoTitle, socialHeadline ve pushTitle'a koyma; spotun ikinci cümlesinde ver.
 - "Skandal, şok, facia, göz göre göre, çarpıcı" gibi nitelemeleri alma; olguyu al. İddiayı iddia, görüşü sahibinin görüşü olarak yaz ("… olarak gösterdi", "… eleştirdi").
-- Metinde olmayan sayı, isim, sıfat ekleme. title 6-12 kelime, en çok 85 karakter, çekimli yüklemle biten tam cümle, sonunda nokta yok.
+- Metinde olmayan sayı, isim, sıfat ekleme. Sözü kimin söylediği metinde açıkça yazmıyorsa kimseye mal etme; bir kişinin eleştirisini başka bir söze çevirme.
+- title 6-12 kelime, en çok 85 karakter, çekimli yüklemle biten tam cümle, sonunda nokta yok.
 - spot: 2-3 tam cümle; ilk cümle bu bilgi, ikinci cümle olay (yer, sonuç). summary: en çok 120 karakter, tek cümle. seoTitle 50-60 karakter. pushTitle en çok 60 karakter.
 - lead: haberin yeni ilk paragrafı, 2-4 cümle; manşetteki bilgiyi sahibi ve gerekçesiyle, kendi cümlelerinle anlatır, spotu kopyalamaz.
 Örnek: kaynak "Skandal detay ortaya çıktı: Bu ilanla satmaya çalışmışlar" → title "Çöken binadaki daire 4 milyon liraya satışa çıkarılmış".
@@ -242,6 +245,13 @@ export function opensOffStory(content: string, sourceTitle: string | null | unde
   return !!opening && (found ? !tellsSourceStory(opening, sourceTitle, body) : missesTitle(opening, title, body))
 }
 
+/** Spot skorla ya da can kaybıyla açılıyor, manşetin söylediği ilk cümlede yok. */
+function offStorySpot(spot: string, title: string, sourceTitle: string | null | undefined, body: string): boolean {
+  const first = sentences(spot)[0]
+  if (!first || !(/\d\s*[-–]\s*\d/.test(first) || TOLL.test(lower(first)))) return false
+  return !!sourceTitle?.trim() && headlineAnswer(sourceTitle, body).at >= 0 && missesTitle(first, title, body)
+}
+
 export type HeadlineFields = { title: string; spot: string; summary: string; content: string } & Partial<Record<'seoTitle' | 'socialHeadline' | 'pushTitle', string>>
 
 /**
@@ -256,7 +266,9 @@ export async function fixHeadlineFocus<T extends HeadlineFields>(
   const issue = headlineFocusProblem({ ...i, title: a.title })
   // Başlık doğru ama gövde yine arka planla (maç sonucu, bilinen olay) açılıyorsa yalnız giriş paragrafı eklenir
   const late = opensOffStory(a.content, i.sourceTitle, i.sourceBody, a.title)
-  if (!issue && !late) return { fields: a, issue: null, changed: false }
+  // Yalnız dayanak kesin bulunduğunda: spot skorla ya da bilinen olayla başlıyorsa o da düzelir
+  const lateSpot = !!i.sourceBody && offStorySpot(a.spot, a.title, i.sourceTitle, i.sourceBody)
+  if (!issue && !late && !lateSpot) return { fields: a, issue: null, changed: false }
   const keep = { fields: a, issue, changed: false }
   let j: Record<string, unknown>
   try {
@@ -271,12 +283,11 @@ export async function fixHeadlineFocus<T extends HeadlineFields>(
     opensOffStory(a.content, i.sourceTitle, i.sourceBody, title) && lead.length >= 60 && usable(lead) && /[.!?…]["'”’»]?$/u.test(lead) && !opensOffStory(lead.padEnd(81), i.sourceTitle, i.sourceBody, title)
   const withLead = (title: string) => (leadFits(title) ? `${lead}\n\n${a.content}` : a.content)
   if (!issue) {
-    if (!leadFits(a.title)) return { ...keep, note: 'giriş paragrafı uygun gelmedi' }
     const next: T = { ...a, content: withLead(a.title) }
-    // Spot da arka planla açılıyorsa birlikte düzelir
-    const first = sentences(a.spot)[0] ?? ''
-    if (first && usable(j.spot) && missesTitle(first, a.title, i.sourceBody ?? '')) next.spot = j.spot.trim()
-    return { fields: next, issue: null, changed: true }
+    const first = (s: string) => sentences(s)[0] ?? ''
+    if (usable(j.spot) && missesTitle(first(a.spot), a.title, i.sourceBody ?? '') && !missesTitle(first(j.spot), a.title, i.sourceBody ?? '')) next.spot = j.spot.trim()
+    const note = late && next.content === a.content ? 'giriş paragrafı uygun gelmedi' : lateSpot && next.spot === a.spot ? 'spot uygun gelmedi' : undefined
+    return { fields: next, issue: null, changed: next.content !== a.content || next.spot !== a.spot, ...(note ? { note } : {}) }
   }
   const fits = (t: unknown): t is string =>
     usable(t) && t.trim().length >= 20 && !titleLooksIncomplete(t.trim()) && !headlineFocusProblem({ ...i, title: t.trim() })

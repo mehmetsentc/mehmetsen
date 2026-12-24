@@ -32,6 +32,8 @@ import { resolveDistributionFields } from '@/lib/news/distributionMeta'
 import { describeRoleFixes, guardRoles, ROLE_FIDELITY_RULES, type RoleFix } from '@/lib/ai/editorial/roleGuard'
 import { buildFollowUpContext, formatTrDate, pickRelatedNews, type RelatedNews } from '@/lib/ai/editorial/followUp'
 import { fixHeadlineFocus, sourceFocusBlock, sourceTitleFits } from '@/lib/ai/editorial/headlineFocus'
+import { chooseSourceText, previousTextBlock } from '@/lib/ai/editorial/sourceText'
+import { loadRawSourceText } from '@/services/crawler/editorial/rawSourceText'
 import { fetchRelatedNewsCandidates } from '@/lib/ai/editorial/editorPastNews'
 import { sanitizeRelatedNews } from '@/lib/news/relatedNews'
 import { ARTICLE_EAR_RULES } from '@/lib/ai/editorial/editorCharacter'
@@ -414,9 +416,17 @@ export async function POST(request: Request) {
   }
   catch { return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 }) }
 
-  const { mode, input = '', imageUrl } = body
+  const { mode, input: formText = '', imageUrl } = body
   if (!mode || !SYSTEM_PROMPTS[mode]) return NextResponse.json({ error: 'Invalid mode' }, { status: 400 })
 
+  // Kaynağın özgün metni saklıysa haber ondan yazılır; formdaki metin çoğu kez bizim önceki haberimizdir
+  const raw =
+    mode === 'publish-ready' && body.newsId?.trim() && body.articleFormat !== 'column' && body.articleFormat !== 'analysis'
+      ? await loadRawSourceText(body.newsId.trim())
+      : null
+  const source = raw ? chooseSourceText({ rawTitle: raw.title, rawBody: raw.body, formText }) : null
+  const input = source?.text ?? formText
+  const previousText = source?.previous ?? ''
   const inputTitle = input.split('\n').find((line) => line.trim())?.trim().slice(0, 200) ?? ''
   const originalTitle = String(body.sourceTitle ?? '').replace(/\s+/g, ' ').trim().slice(0, 200)
   const sourceHeadline = sourceTitleFits(originalTitle, input) ? originalTitle : inputTitle
@@ -611,6 +621,7 @@ export async function POST(request: Request) {
             'HAM HABER METNİ:',
             userMessage.slice(0, 18_000),
             '',
+            previousTextBlock(previousText),
             'CANLI GOOGLE ARAŞTIRMA NOTLARI:',
             research
               ? [
@@ -664,7 +675,7 @@ export async function POST(request: Request) {
       const str = (k: string) => String(parsed[k] ?? '')
       const focus = await fixHeadlineFocus(
         { title: str('title'), spot: str('spot'), summary: str('summary'), content: str('content'), seoTitle: str('seoTitle'), socialHeadline: str('socialHeadline'), pushTitle: str('pushTitle') },
-        { sourceTitle: sourceHeadline, sourceBody: input, previousTitles: storyRelated.map((r) => r.title), developing, facts: `${input}\n${research?.brief ?? ''}` },
+        { sourceTitle: sourceHeadline, sourceBody: input, previousTitles: storyRelated.map((r) => r.title), developing, facts: `${input}\n${previousText}\n${research?.brief ?? ''}` },
         async (system, user) => {
           if (!hasTime()) throw new Error('süre yetmedi')
           return callDeepSeekOnce(system, user, { timeoutMs: HEADLINE_FIX_MS, maxTokens: 1100 })
@@ -679,7 +690,7 @@ export async function POST(request: Request) {
     // "create" modunda kaynak metin yok (yalnızca konu), orada yalnızca talimat geçerli.
     const roleFixes: RoleFix[] = []
     if (mode === 'rewrite' || mode === 'publish-ready') {
-      const roleSource = [userMessage, research?.brief ?? ''].join('\n')
+      const roleSource = [userMessage, previousText, research?.brief ?? ''].join('\n')
       for (const key of [
         'title', 'spot', 'summary', 'content', 'seoTitle', 'seoDescription',
         'socialHeadline', 'socialStorySummary', 'socialCaption', 'pushTitle', 'pushText',
@@ -840,6 +851,7 @@ export async function POST(request: Request) {
         qualityScore,
         gateDecision,
         headlineIssue,
+        sourceTextUsed: !!source,
         ...(headlineNote ? { headlineNote } : {}),
         researchSources: research?.sources ?? [],
         researchQueries: research?.searchQueries ?? [],
