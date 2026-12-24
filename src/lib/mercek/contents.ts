@@ -4,7 +4,7 @@ import { getAdminFirestore } from '@/lib/firebase/admin'
 import { Collections } from '@/lib/firebase/collections'
 import { callClaude } from './claude'
 import { canBecomeNews, runChecks, type Checks, type Finding, type Meta } from './checks'
-import { CONTENT_MOVES, CONTENT_TYPES, contentType, LABEL_TEXT, OWN_NOTE, reserveUsd, tokensOf, STATE_LABEL, type ContentLabel, type ContentState, type ContentTypeId, type Profile, type ProfileId, type VoiceProfileId } from './config'
+import { CONTENT_MOVES, CONTENT_TYPES, contentType, LABEL_TEXT, maxSeconds, OWN_NOTE, reserveUsd, tokensOf, STATE_LABEL, type ContentLabel, type ContentState, type ContentTypeId, type Profile, type ProfileId, type VoiceProfileId } from './config'
 import { nonceOf, startJob } from './engine'
 import type { BetaContentBlockParam } from '@anthropic-ai/sdk/resources/beta/messages/messages'
 import { documentBlocks, getDocument } from './documents'
@@ -13,6 +13,7 @@ import { isMercekPublishEnabled } from './flags'
 import { reviseTask, system, writeTask } from './prompts'
 import { ARTICLE, SCRIPT } from './schemas'
 import { charBudget, spoken } from './speech'
+import { editNotes, mergeScenes, shotsOf, type Scene } from './shots'
 import { audit, fail, getResearch, getSettings, j, newId, one, rows, sha, sql, type ResearchRow } from './store'
 import { paceFor } from './voice'
 
@@ -54,17 +55,26 @@ async function attachments(f: { sources: Labelled<SourceRow> }): Promise<{ block
 }
 const maxTokensFor = (chars: { max: number } | null) => (chars ? Math.min(32_000, 6_000 + Math.ceil(chars.max / 1.5)) : 16_000)
 const PDF_TOKENS = 40_000
+function assertDuration(o: { type: ContentTypeId; seconds: number | null }): void {
+  const max = maxSeconds(o.type)
+  if (CONTENT_TYPES[o.type].group === 'VIDEO' && (o.seconds ?? 0) > max) throw fail('DURATION', 400, `${CONTENT_TYPES[o.type].name} en çok ${max / 60} dakika olabilir.`)
+}
+/** Düzeltme isteğinde Claude'un önündeki güncel plan: metin değişmese de çekim listesi korunur. */
+const sceneText = (c: ContentRow, label: (id: string) => string) => (c.meta.scenes ?? []).map((s) => [`(${s.part}) ${s.title ?? ''}`, s.text, ...shotsOf(s).map((x) => `- ${x.kind}: ${x.add}${x.find ? ` | ${x.find}` : ''}${x.source ? ` | ${label(x.source)}` : ''}${x.at ? ` | "${x.at}"` : ''}`), editNotes(s).map(([k, v]) => `${k}: ${v}`).join(', ')].filter(Boolean).join('\n')).join('\n\n')
 /** Yazdırmadan önce gösterilen üst tutar. PDF ve görselin uzunluğu bilinmediğinden belge başına varsayımla hesaplanır. */
-export async function contentEstimate(researchId: string, o: { type: ContentTypeId; seconds: number | null; voiceProfile: string }): Promise<{ usd: number; files: number }> {
+export async function contentEstimate(researchId: string, o: { type: ContentTypeId; seconds: number | null; voiceProfile: string }): Promise<{ usd: number; textUsd: number; files: number; leftUsd: number }> {
+  assertDuration(o)
   const r = await getResearch(researchId)
-  const [settings, f, d] = await Promise.all([getSettings(), fileText(r, 'x'), one<{ n: number }>(sql`SELECT count(*)::int AS n FROM mercek_documents d JOIN mercek_sources s ON s.document_id = d.id WHERE d.research_id = ${researchId} AND d.mime <> 'text/plain' AND s.verification <> 'REJECTED'`)])
+  const [settings, f, spent, d] = await Promise.all([getSettings(), fileText(r, 'x'), one<{ usd: string }>(sql`SELECT COALESCE(sum(mercek_spent(u)), 0) AS usd FROM mercek_usage u WHERE u.research_id = ${researchId}`), one<{ n: number }>(sql`SELECT count(*)::int AS n FROM mercek_documents d JOIN mercek_sources s ON s.document_id = d.id WHERE d.research_id = ${researchId} AND d.mime <> 'text/plain' AND s.verification <> 'REJECTED'`)])
   const v = settings.voices[o.voiceProfile as VoiceProfileId] ?? settings.voices['arastirmaci-erkek']
   const chars = CONTENT_TYPES[o.type].group === 'VIDEO' ? charBudget(o.seconds ?? 60, await paceFor(v.voice, v.rate)) : null
   const files = isOwn(r) ? (d?.n ?? 0) : 0
-  return { usd: Math.ceil(reserveUsd(settings.models.write, tokensOf(f.text.length + 6_000) + 1_500 + files * PDF_TOKENS, maxTokensFor(chars)) * 100) / 100, files }
+  const cost = (n: number) => Math.ceil(reserveUsd(settings.models.write, tokensOf(f.text.length + 8_000) + 1_500 + n * PDF_TOKENS, maxTokensFor(chars)) * 100) / 100
+  return { usd: cost(files), textUsd: cost(0), files, leftUsd: Math.max(0, Math.min(settings.perResearchLimitUsd, r.limits.maxCostUsd) - Number(spent?.usd ?? 0)) }
 }
 
 export async function startContent(researchId: string, o: GenerateOptions, uid: string, revise?: { content: ContentRow; instruction: string }): Promise<void> {
+  assertDuration(o)
   const r = await getResearch(researchId)
   await assertMaterial(r)
   if (revise) assertEditable(revise.content)
@@ -80,14 +90,14 @@ export async function startContent(researchId: string, o: GenerateOptions, uid: 
     const seconds = video ? (o.seconds ?? 60) : null
     const chars = seconds ? charBudget(seconds, cps) : null
     const base = writeTask({ own, type: o.type, file: f.text, instruction: o.instruction, chars, seconds })
-    const task = revise ? reviseTask({ base, current: `Başlık: ${revise.content.title}\nSpot: ${revise.content.spot}\n\n${revise.content.body}`, instruction: revise.instruction }) : base
+    const task = revise ? reviseTask({ base, current: `Başlık: ${revise.content.title}\nSpot: ${revise.content.spot}\n\n${video && revise.content.meta.scenes?.length ? sceneText(revise.content, (id) => f.sources.label(id)) : revise.content.body}`, instruction: revise.instruction }) : base
     const content = att.blocks.length ? [...att.blocks, { type: 'text' as const, text: task }] : task
     const common = { uid, researchId, operation: revise ? 'REVISE' : 'CONTENT', role: 'write' as const, system: system(await profile(o.profile), nonce), content, effort: 'high' as const }
     const maxTokens = maxTokensFor(chars)
     let out: { title: string; spot: string; body: string; meta: Meta }
     if (video) {
       const { data } = await callClaude({ ...common, maxTokens, schema: SCRIPT.zod, jsonSchema: SCRIPT.json })
-      const scenes = data.scenes.map((s) => ({ ...s, text: spoken(s.text) })).filter((s) => s.text)
+      const scenes = data.scenes.map((s) => ({ ...s, text: spoken(s.text), shots: s.shots.filter((x) => x.add).map((x) => ({ ...x, source: (x.source && f.sources.byLabel.get(x.source)?.id) || null })) })).filter((s) => s.text)
       if (!scenes.length) throw fail('BAD_OUTPUT', 502, 'Claude boş senaryo döndürdü.')
       out = { title: data.title, spot: '', body: scenes.map((s) => s.text).join('\n\n'), meta: { ...refs(data, f), scenes, coverText: data.coverText, socialCaption: data.socialCaption, alternativeTitles: data.alternativeTitles, seconds: seconds!, cps, aspect: o.aspect } }
     } else {
@@ -129,14 +139,12 @@ async function writeRevision(id: string, from: number, o: { title: string; spot:
     INSERT INTO mercek_content_revisions (content_id, revision, title, spot, body, meta, created_by) SELECT id, revision, title, spot, body, meta, ${uid} FROM c RETURNING content_id`)
   if (!r.length) throw fail('CONFLICT', 409, 'İçerik bu sırada değişti; sayfayı yenileyin.')
 }
-export async function editContent(id: string, p: { revision: number; title: string; spot: string; body: string }, uid: string): Promise<void> {
+export async function editContent(id: string, p: { revision: number; title: string; spot: string; body: string }, uid: string, old?: Scene[]): Promise<void> {
   const c = await getContent(id)
   assertEditable(c)
   const video = contentType(c.type)?.group === 'VIDEO'
-  // Elle düzenlenen senaryoda sahneler paragraf sırasıyla eşlenir; bölüm sayısı değiştiyse sahne planı metinden yeniden kurulur.
   const parts = p.body.split(/\n{2,}/).map((s) => s.trim()).filter(Boolean)
-  const old = c.meta.scenes ?? []
-  const meta: Meta = video ? { ...c.meta, scenes: parts.map((text, i) => ({ ...(old.length === parts.length ? old[i]! : { part: i === 0 ? 'HOOK' : i === parts.length - 1 ? 'CLOSING' : 'EXPLAIN', visual: old[i]?.visual ?? '', visualKind: old[i]?.visualKind ?? 'REPRESENTATIVE' }), text })) } : c.meta
+  const meta: Meta = video ? { ...c.meta, scenes: mergeScenes(old ?? c.meta.scenes ?? [], parts) } : c.meta
   await writeRevision(id, p.revision, { ...p, meta }, uid)
   await audit({ actor: uid, action: 'content.edit', type: 'content', id, researchId: c.research_id, detail: { revision: p.revision + 1 } })
 }

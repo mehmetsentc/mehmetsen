@@ -52,10 +52,16 @@ Editör metnini, belgelerini ve bağlantılarını ekler; Claude plan, arama ve 
 - MERCEK iddia doğrulaması yapmaz; onay için editör «kendi araştırmam ve belgelerimle karşılaştırdım» kutusunu işaretler.
 - Çelişen, eksik ya da desteksiz noktalar metnin üstünde «Kontrol etmeniz gerekenler» olarak çıkar.
 
+## Senaryo ve çekim listesi
+
+Video türlerinde Claude metni bölüm bölüm yazar ve her bölüm için editörün ekleyeceği görüntüleri sıralar: ne eklenecek, nereden bulunur, malzemedeki hangi belge, hangi sözcükte ekrana girer. Süre sınırı Reels'te 3, YouTube'da 20 dakikadır (`maxSeconds`). Liste `src/lib/mercek/shots.ts` içinde zamanlanır; ses üretildiyse gerçek süreye göre, değilse tahmine göre. Elle düzenlemede değişmeyen bölüm kendi listesini korur.
+
 ## Bilinen sınırlar
 
 - Anthropic kalan bakiyeyi API'den vermez. Gösterge, bu sistemin yaptığı çağrılardan hesaplanır; anahtar başka yerde de kullanılıyorsa «Hakkı düzelt» ile eşitlenir.
 - Video/ses dosyası yazıya dökülmez; döküm elle yapıştırılır.
+- 20 dakikalık senaryo, Claude Opus ile yaklaşık 0,6 $ ayırır. Araştırma sınırı bunun altındaysa ekran yazdırmadan önce söyler.
+- Çekim listesindeki geçiş, efekt, ses ve müzik öneridir; Media Studio'ya aktarım bunları henüz uygulamaz.
 - Kurgu düzenleyicisi en çok 180 saniye alır. Daha uzun metinde ses ve altyazı indirilir.
 - Giriş ya da ödeme isteyen kaynaklar (MERSİS, UYAP vb.) okunamaz; Ayarlar'da listelidir.
 - Videoda yalnız NaHaber'in kendi görselleri ve üretilen kartlar kendiliğinden kullanılır.

@@ -8,6 +8,7 @@ import { contentType, LABEL_TEXT } from './config'
 import type { ContentRow } from './contents'
 import { privateFile } from './documents'
 import { eventsOf, sourcesOf } from './file'
+import { shotsOf, type Scene } from './shots'
 import { cpsOf, spoken, splitCues, timeCues, type Cue } from './speech'
 import { audit, fail, rows, sha, sql } from './store'
 import { bestMatch } from './text'
@@ -59,7 +60,8 @@ export async function toMediaStudio(c: ContentRow, uid: string): Promise<{ proje
     return need(await addAssets(uid, wanted, { kind: 'upload', type: 'image', url, name }, now)).added[0]!.id
   }
   const cover = await cardAsset({ kind: 'COVER', label: LABEL_TEXT[c.label], title: c.meta.coverText || c.title }, 'Kapak')
-  const scenes = c.meta.scenes?.length ? c.meta.scenes : [{ part: 'HOOK', text: c.body, visual: '', visualKind: 'REPRESENTATIVE' }]
+  const has = (s: Scene, kind: string) => shotsOf(s).some((x) => x.kind === kind)
+  const scenes: Scene[] = c.meta.scenes?.length ? c.meta.scenes : [{ part: 'HOOK', text: c.body, shots: [] }]
   const chars = scenes.reduce((n, s) => n + s.text.length, 0) || 1
   const clips: Array<Record<string, unknown>> = []
   let photo = 0
@@ -67,13 +69,13 @@ export async function toMediaStudio(c: ContentRow, uid: string): Promise<{ proje
   let shownTimeline = false
   for (const [i, s] of scenes.entries()) {
     const ms = Math.max(600, (s.text.length / chars) * (total + 400))
-    if (s.visualKind === 'TIMELINE' && dated.length >= 2 && !shownTimeline) {
+    if (has(s, 'TIMELINE') && dated.length >= 2 && !shownTimeline) {
       shownTimeline = true
       const show = dated.slice(0, 4)
       for (let k = 0; k < show.length; k++) clips.push(clip(await cardAsset({ kind: 'TIMELINE', active: k, events: show.map((e) => ({ date: e.date_text, title: e.title.slice(0, 110) })) }, `Kronoloji ${k + 1}`), ms / show.length, k ? 'fade' : 'none'))
       continue
     }
-    const q = s.visualKind === 'DOCUMENT' ? bestMatch(s.text, quotes.filter((x) => !shown.has(x.id)), (x) => x.quote) : undefined
+    const q = has(s, 'DOCUMENT') ? bestMatch(s.text, quotes.filter((x) => !shown.has(x.id)), (x) => x.quote) : undefined
     if (q) { shown.add(q.id); clips.push(clip(await cardAsset({ kind: 'QUOTE', quote: q.quote.slice(0, 260), source: q.name.slice(0, 90) }, 'Alıntı'), ms, 'none')); continue }
     clips.push(clip(i > 0 && photos.length ? photos[photo++ % photos.length]! : cover, ms, 'none'))
   }

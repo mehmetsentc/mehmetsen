@@ -89,7 +89,9 @@ export type ContentTypeId = keyof typeof CONTENT_TYPES
 export const CONTENT_TYPE_IDS = Object.keys(CONTENT_TYPES) as ContentTypeId[]
 export const contentType = (id: string): ContentType | null => (CONTENT_TYPES as Record<string, ContentType>)[id] ?? null
 
-export const DURATIONS = [30, 45, 60, 90, 120, 180] as const
+export const DURATIONS = [30, 45, 60, 90, 120, 180, 300, 480, 600, 900, 1200] as const
+/** Türün en uzun süresi (saniye). */
+export const maxSeconds = (type: string): number => ({ REELS: 180, YOUTUBE: 1200 } as Record<string, number>)[type] ?? DURATION_MAX
 export const DURATION_MIN = 15
 export const DURATION_MAX = 1800
 export const VIDEO_ASPECTS = ['9:16', '16:9', '1:1', '4:5'] as const

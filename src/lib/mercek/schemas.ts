@@ -3,6 +3,7 @@
  * API kuralı: her alan zorunlu, fazladan alan yok, sınır anahtarları (min/max) yok; uzunluklar burada kırpılır.
  */
 import { z } from 'zod'
+import { MUSIC_PRESETS, SCENE_EFFECTS, SCENE_SOUNDS, SHOT_KINDS, TRANSITIONS } from './shots'
 
 type N<T extends z.ZodTypeAny = z.ZodTypeAny> = { zod: T; json: Record<string, unknown> }
 const str = (max: number, description?: string): N<z.ZodEffects<z.ZodString, string>> => ({ zod: z.string().transform((s) => s.trim().slice(0, max)), json: { type: 'string', ...(description ? { description } : {}) } })
@@ -71,8 +72,13 @@ export const SCRIPT_PARTS = ['HOOK', 'EXPLAIN', 'HISTORY', 'DOCUMENTS', 'CONTRAD
 export const SCRIPT = obj({
   title: str(200), alternativeTitles: arr(str(200), 4), coverText: str(90, 'Kapakta duracak en çok 8 sözcük'),
   scenes: arr(obj({
-    part: one(SCRIPT_PARTS), text: str(3000, 'Seslendirilecek metin. Sahne notu ya da başlık içermez.'),
-    visual: str(400, 'Ekranda ne görünecek'), visualKind: one(['SOURCE_IMAGE', 'DOCUMENT', 'CHART', 'TIMELINE', 'REPRESENTATIVE']),
-  }), 40),
+    part: one(SCRIPT_PARTS), title: str(80, 'Bölümün en çok 6 sözcüklük adı'), text: str(3000, 'Seslendirilecek metin. Sahne notu ya da başlık içermez.'),
+    shots: arr(obj({
+      kind: one(SHOT_KINDS), add: str(300, 'Editöre tek cümlelik iş: tam olarak hangi görüntüyü eklesin, neresi görünsün'),
+      find: str(200, 'Nereden bulunur ya da hangi sözlerle aranır. Malzemedeyse boş'), source: nstr(8, 'Görüntü malzemedeki bir belgeden alınacaksa etiketi, değilse null'),
+      at: str(80, 'Görüntü girerken söylenen ilk 2-5 sözcük, text içindeki hâliyle birebir'),
+    }), 10),
+    transition: one(TRANSITIONS), effect: one(SCENE_EFFECTS), sound: one(SCENE_SOUNDS), music: one(MUSIC_PRESETS),
+  }), 90),
   claims: labels('Kullanılan iddia etiketi'), sources: labels('Kullanılan kaynak etiketi'), socialCaption: str(900), warnings,
 })
