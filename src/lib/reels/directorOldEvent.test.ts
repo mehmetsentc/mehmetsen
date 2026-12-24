@@ -3,6 +3,7 @@ import { directReel, directorPrompt, type DirectorInput } from './director'
 import { developmentOf, opensWithOldEvent } from '@/lib/ai/editorial/development'
 import { headlineAnswer, headlineFocusProblem } from '@/lib/ai/editorial/headlineFocus'
 import { voiceQuality } from './voiceEditor/quality'
+import { dropLoadedWords, halfVerdict } from '@/lib/ai/editorial/verdict'
 import { DEFAULT_PERSONAS } from './personas'
 
 const persona = DEFAULT_PERSONAS[0]!
@@ -46,6 +47,22 @@ describe('eski olay yeni olmuş gibi verilmez', () => {
   it('haber başlığı da ölçülür', () => {
     expect(headlineFocusProblem({ title: 'Zihinsel engelli işçi atölyede vince asıldı', sourceTitle, sourceBody, developing: false })).not.toBeNull()
     expect(headlineFocusProblem({ title: news.title, sourceTitle, sourceBody, developing: false })).toBeNull()
+  })
+  it('beraat tek suç içinse giriş yalnız «beraat» demez (canlı, 5480fa1)', async () => {
+    const bad = `Savcı, işçiyi vince asan üç sanığın beraatini istedi. ${live.split('! ')[1]}`
+    expect(halfVerdict(bad.split('. ')[0]!, sourceBody)).toBe(true)
+    expect(halfVerdict('Savcı, üç sanığın eziyet suçundan beraatini istedi.', sourceBody)).toBe(false)
+    expect(halfVerdict('Savcı üç sanığın beraatini istedi.', 'Savcı, üç sanığın beraatini istedi. Mahkeme duruşmayı erteledi.')).toBe(false)
+    const r = await directReel(news, persona, async () => JSON.stringify({ style: 'haber', script: bad }))
+    expect(r.voiceText.startsWith('Zihinsel engelli işçiyi vince asan 3 sanık için mütalaa açıklandı.')).toBe(true)
+    expect(r.voiceText).not.toContain('üç sanığın beraatini istedi')
+    expect(headlineFocusProblem({ title: 'Savcı işçiyi vince asan 3 sanığın beraatini istedi', sourceTitle, sourceBody, developing: false })).toContain('beraat')
+  })
+  it('kaynakta olmayan yargı sıfatı düşer', () => {
+    expect(dropLoadedWords('Vince asılan işçi için savcıdan çelişkili mütalaa! Dava sürüyor.', sourceBody)).toBe('Vince asılan işçi için savcıdan mütalaa! Dava sürüyor.')
+    expect(dropLoadedWords('Skandal karar çıktı. yeni dava yok.', sourceBody)).toBe('Karar çıktı. yeni dava yok.')
+    expect(dropLoadedWords('Tartışmalı pozisyon izlendi.', 'Hakem tartışmalı pozisyonu izledi.')).toBe('Tartışmalı pozisyon izlendi.')
+    expect(dropLoadedWords('İfadeler çelişkili bulundu.', sourceBody)).toBe('İfadeler çelişkili bulundu.')
   })
   it('gelişme manşetleri tanınır, sıradan manşetlere karışmaz', () => {
     const id = (t: string) => developmentOf(t)?.id ?? null

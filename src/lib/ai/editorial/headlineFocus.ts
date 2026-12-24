@@ -5,6 +5,7 @@
  */
 import { maskInnerDots, unmaskDots } from '@/lib/text/sentenceDots'
 import { developmentLine, developmentOf, missesDevelopment, tellsDevelopment } from './development'
+import { halfVerdict } from './verdict'
 import { titleLooksIncomplete } from '@/lib/ai/textCompleteness'
 import { headlineRepeatsPrevious, HEADLINE_REPEAT_REASON, topicTokens } from './followUp'
 
@@ -265,10 +266,13 @@ function echoesVeiled(title: string, sourceTitle: string): boolean {
   return !/\d/.test(title) && words(title).every((w) => ANONYMOUS.test(w) || src.some((x) => same(x, w)))
 }
 
+export const HEADLINE_HALF_VERDICT_REASON =
+  'manşet yalnız «beraat» diyor ama kaynakta beraat tek bir suç için, başka suçtan ceza isteniyor ya da verilmiş — iki sonucu birlikte ya da suçun adıyla yaz'
 /** Manşet kaynağın yeni bilgisinden uzaklaştıysa nedeni; sorun yoksa null. */
 export function headlineFocusProblem(i: HeadlineFocusInput): string | null {
   const src = (i.sourceTitle ?? '').trim()
   if (!i.title || !src) return null
+  if (i.sourceBody && halfVerdict(i.title, i.sourceBody)) return HEADLINE_HALF_VERDICT_REASON
   const found = !!i.sourceBody && headlineAnswer(src, i.sourceBody).at >= 0
   const drift = !tellsSourceStory(i.title, src, i.sourceBody) ? HEADLINE_DRIFT_REASON
     : found && backgroundFirst(i.title, src) ? HEADLINE_BACKGROUND_FIRST_REASON
