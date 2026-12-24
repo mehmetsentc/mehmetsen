@@ -80,6 +80,18 @@ describe('canlıda çıkan kusurlar (86089ad)', () => {
     expect(body(false, `${old}\n\n${next}`)[0]).toBe(old)
     expect(body(true, `${next}\n\n${old}`)[0]).toBe(next)
   })
+  it('eski ölüm ile haber aynı paragraftaysa haber cümlesi öne geçer (canlı, 25 Ara)', () => {
+    const past = "Kahramanmaraş'taki Ayser Çalık Ortaokulu'nda 15 Nisan'da düzenlenen silahlı saldırıda ağır yaralanan 11 yaşındaki Almina Ağaoğlu, 18 günlük yaşam mücadelesinin ardından 3 Mayıs'ta hayatını kaybetmişti."
+    const news = "Kızını kaybeden annesi Gülden Ağaoğlu, Almina'nın adının okula verilmesini ve çocuklarına şehitlik verilmesini istedi."
+    for (const t of ["Kahramanmaraş'taki okul saldırısında yaşamını yitiren Almina'nın annesinden çağrı", "Okul saldırısında hayatını kaybeden Almina'nın annesi çağrı yaptı", "Almina Ağaoğlu'nun annesi, kızının adının okula verilmesini istedi"]) {
+      const blocks = buildBodyBlocksFromAi({ title: t, spot: '', summary: '', content: `## Annenin talebi\n\n${past} ${news}\n\nAğaoğlu, ilkokula başvuru yaptıklarını söyledi.`, newsFirst: true })
+      expect(blocks.map((b) => ('text' in b ? String(b.text) : '')).slice(0, 2)).toEqual(['Annenin talebi', `${news} ${past}`])
+    }
+    // Olayın kendisini anlatan haberde cümlelerin yeri değişmez
+    const incident = "Olay, 15 Kasım Pazar günü saat 18.30 sıralarında Sarıyer İstinye'de meydana geldi. Edinilen bilgiye göre, kuyumcuya gelen şüpheli 20 adet altın verip karşılığında 20 gramlık altın aldı."
+    const [first] = buildBodyBlocksFromAi({ title: 'Sahte altınla kuyumcuyu dolandırırken yakalandı', spot: '', summary: '', content: incident, newsFirst: true })
+    expect(first && 'text' in first ? first.text : '').toBe(incident)
+  })
   it('sahipsiz giriş ve eksik talep ölçülür', () => {
     expect(ownerlessLead('Annesi Gülden Ağaoğlu konuştu.')).toBe(true)
     expect(ownerlessLead("Almina'nın annesi konuştu.")).toBe(false)
