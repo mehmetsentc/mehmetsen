@@ -26,6 +26,15 @@ const STEPS: Step[] = [
   { id: 'cenaze', label: 'cenaze töreni', title: /toprağa veril|son yolculu|cenaze tören|uğurlandı/gu, text: /toprağa|cenaze|son yolculu|uğurla/u },
   { id: 'taburcu', label: 'taburcu olması', title: /taburcu/gu, text: /taburcu|hastaneden (?:ayrıl|çık)/u },
 ]
+/**
+ * ÇAĞRI / TALEP (25 Ara 2026, Kahramanmaraş): «Almina'nın annesinden çağrı: Çocuklarımıza şehitlik verilsin». Haber annenin
+ * sözüdür; aylar önceki saldırı ve ölüm arka plandır. Başka bir gelişme (karar, mütalaa) varsa o önceliklidir.
+ */
+const APPEAL: Step = {
+  id: 'cagri', label: 'konuşan kişinin çağrısı ve talebi',
+  title: /(?<!acil )çağrı(?!\p{L}*\s*merkez)(?:sı|da|lar\p{L}*)?(?!\p{L})|(?:istedi|istiyor|talep etti|talep ediyor|seslendi)(?=[.!"'”’»]*$)/gu,
+  text: /iste(?:di|n|r|y|m|k|ğ)|talep|çağrı|beklenti|bekliyor|seslen|başvur|verilsin/u,
+}
 /** «hapis cezası bulunan zanlı yakalandı»: adım bir kişiyi niteliyor, haber o değil */
 const QUALIFIES = /^\p{L}*(?: \p{L}+)? (?:bulunan|aranan|olan|kesinleş\p{L}*|firari|hükümlü\p{L}*)(?!\p{L})/u
 
@@ -40,6 +49,7 @@ export function developmentOf(title: string | null | undefined): Development | n
       if (!last || m.index > last.at) last = { at: m.index, step }
     }
   }
+  if (!last && [...t.matchAll(APPEAL.title)].length) return { id: APPEAL.id, label: APPEAL.label, text: APPEAL.text }
   return last && { id: last.step.id, label: last.step.label, text: last.step.text }
 }
 
@@ -64,7 +74,44 @@ const SAME_DAY = new Set(['tutuklama', 'gozalti', 'tahliye', 'taburcu'])
 export function developmentLine(title: string | null | undefined, body: string | null | undefined): string {
   const d = developmentOf(title)
   if (!d || !body || !tellsDevelopment(body, d)) return ''
+  if (d.id === 'cagri')
+    return 'YENİ OLAN: konuşan kişinin çağrısı ve talebi. İlk cümle kimin ne istediğini, kaynağın manşetindeki talebi öne alarak TAM söyler; iki talebi anlamı bozacak kadar sıkıştırma ("kızının adının okula verilmesini istiyor" yerine "kızı için okul istiyor" YANLIŞ). Haberin kalbi bu kişinin anlattıklarıdır: en az bir sözünü sahibiyle aktar, duygusunu koru. Onu konuşturan olay ESKİDİR: en çok bir cümle, "-mişti" diye, talepten SONRA gelir.'
   // Tutuklama ve gözaltı olayla aynı gün olabilir: olayın eski olduğu söylenmez
   if (SAME_DAY.has(d.id)) return `YENİ OLAN: ${d.label}. İlk cümle bunu söyler; ona götüren olay ve önceki adımlar sonra gelir.`
   return `BU BİR GELİŞME HABERİDİR. YENİ OLAN: ${d.label}. İlk cümle bunu ve somut sonucunu söyler (kim, ne istedi ya da neye karar verdi; lehte ve aleyhte olan birlikte: beraat yalnız bir suç içinse suçun adı ve öbür suçtan istenen ceza aynı cümlede; mütalaaya ya da karara kendi yorumunu, "çelişkili" gibi bir sıfat ekleme). Olayın kendisi ESKİDİR: bugün olmuş gibi ("asıldı", "kaydedildi", "çöktü") tek başına giriş yapılmaz; ya aynı cümlede sıfat olarak ("işçiyi vince asan üç sanık") ya da sonra "-mişti" diye, haberde varsa tarihiyle anlatılır.`
+}
+
+const MONTHS = ['ocak', 'şubat', 'mart', 'nisan', 'mayıs', 'haziran', 'temmuz', 'ağustos', 'eylül', 'ekim', 'kasım', 'aralık']
+const DATED = new RegExp(String.raw`(?<!\d)(\d{1,2}) (${MONTHS.join('|')})(?!\p{L})(?! \d{4})`, 'gu')
+/** Olup bitmiş bir olayı duyuran ana yüklem (cümle sonunda) */
+const EVENT_END = /(?:kaybet|yitir|öl|öldür(?:ül)?|yaralan|düzenlen|gerçekleş|meydana gel|yaşan|çık|çök|devril|çarp(?:ış)?|saldır|vurul|kaybol|uğra|ol)([dt])([ıiuü])(["'”’»]?[.!…]*)$/u
+const DAY = 86_400_000
+/** «… 3 Mayıs'ta hayatını kaybetti.»: on günden eski, gün ve ayı yazılı bir olay cümlenin ana yüklemi. Bütün kategoriler. */
+export function isOldEvent(sentence: string, now = Date.now()): boolean {
+  const s = lower(sentence.trim())
+  if (!EVENT_END.test(s)) return false
+  const dates = [...s.matchAll(DATED)]
+  const year = new Date(now).getFullYear()
+  return dates.length > 0 && dates.every((m) => {
+    const at = new Date(year, MONTHS.indexOf(m[2]!), Number(m[1])).getTime()
+    // İleri bir tarih geçen yıla aittir (ocakta yazılan «20 Aralık»)
+    return now - (at > now + 2 * DAY ? new Date(year - 1, MONTHS.indexOf(m[2]!), Number(m[1])).getTime() : at) > 10 * DAY
+  })
+}
+/** Kaynağın manşeti o tarihi vermiyorsa eski olayla açılış arka planla açılıştır. */
+export const opensWithOldDate = (first: string, sourceTitle: string | null | undefined, now = Date.now()): boolean =>
+  !!sourceTitle?.trim() && isOldEvent(first, now) && ![...lower(sourceTitle).matchAll(DATED)].length
+
+/** Eski tarihli olay kulağa da eski gelir: «3 Mayıs'ta hayatını kaybetti» → «kaybetmişti». Başka sözcük değişmez. */
+export function settleOldEvent(sentence: string, now = Date.now()): string {
+  if (!isOldEvent(sentence, now)) return sentence
+  return sentence.trim().replace(/([dt])([ıiuü])(["'”’»]?[.!…]*)$/u, (_, __, v: string, end: string) => `m${v}şt${v}${end}`)
+}
+
+/** «kızı için okul talep ediyor»: kaynakta istenen okula adının verilmesi; adı düşen cümle başka bir şey söyler. */
+export function dropsNaming(line: string, source: string): boolean {
+  const l = lower(line)
+  const place = l.match(/(?<!\p{L})(okul|park|cadde|sokak|hastane|kütüphane|yurt|stad)\p{L}*/u)?.[1]
+  if (!place || !/iste(?:di|yor)|talep/u.test(l) || /(?<!\p{L})(?:ad[ıi]|ism|isim)/u.test(l)) return false
+  return new RegExp(String.raw`(?<!\p{L})(?:adı|ismi|isim)\p{L}*[^.!?]{0,40}(?:veril|yaşat)`, 'u').test(lower(source)) && lower(source).includes(place)
 }
