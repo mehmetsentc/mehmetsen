@@ -11,6 +11,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import { Users } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useAdminShellCounts, useAdminShellWork } from '@/components/admin/shell/AdminShell'
+import { canLeave } from './leaveGuard'
 import { accountHref, accountTabForPath, type ScreenId } from './nav'
 import { handle, useStudioData } from './data'
 import { AccountAvatar, CountBadge, PLATFORM, focus, muted } from './ui'
@@ -55,9 +56,10 @@ export function AccountSwitcher({ currentId, compact }: { currentId?: string; co
     return () => document.removeEventListener('mousedown', off)
   }, [open])
   useEffect(() => setI(0), [q])
-  const go = (id: string) => {
+  const go = async (id: string) => {
     setOpen(false)
     setQ('')
+    if (!(await canLeave())) return
     // Hesap değişir, iş değişmez: aynı sekme (ya da bulunulan genel ekranın hesap karşılığı) açılır.
     router.push(accountHref(id, accountTabForPath(pathname ?? '')))
   }

@@ -6,9 +6,10 @@
  * üst çubukta. Her sekme sunucuya hesap kimliğiyle gider ve sunucu o hesapla sınırlar
  * (mesaj/yorum/paylaşım/analiz/takvim uçları accountId'yi doğrular).
  */
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, CalendarClock, CheckCircle2, CircleDashed, ExternalLink, Inbox, KeyRound, MessageSquare, MinusCircle, Settings2, XCircle } from 'lucide-react'
+import { useRouter, useSearchParams } from 'next/navigation'
+import { AlertTriangle, CalendarClock, CheckCircle2, CircleDashed, ExternalLink, Inbox, KeyRound, MessageSquare, MinusCircle, XCircle } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useCmsAuth } from '@/hooks/useCmsAuth'
 import { CAPABILITY_LABEL, type CapabilityKey } from '@/lib/social/accounts/capabilityMatrix'
@@ -23,7 +24,14 @@ import { CommentsView, PostThumb } from './CommentsView'
 import { PostsView } from './PostsView'
 import { CalendarView } from './CalendarView'
 import { AnalyticsView } from './AnalyticsView'
-import { studioFormatsLabel } from '@/lib/social/accounts/studioCapabilities'
+import { askConfirm } from '@/components/admin/ui/confirm'
+import { AccountDetailPanel, type DetailTab } from '@/components/admin/social/accounts/AccountDetailPanel'
+import type { SocialAccountRow, SocialMe } from '@/components/social/socialClient'
+import { accountState, confirmDiscard } from '@/lib/social/accounts/accountListView'
+import { RESULT_MESSAGES } from '@/lib/social/accounts/connect/resultMessages'
+import { forgetSettingsReturn } from '@/lib/social/accounts/settingsReturn'
+import { useLeaveGuard } from '../leaveGuard'
+import { useSection } from '../SectionBar'
 
 
 const CAP_STATE = {
@@ -37,6 +45,14 @@ export function AccountWorkspace({ accountId, tab }: { accountId: string; tab: A
   const { byId, loading } = useStudioData()
   const { can } = useCmsAuth()
   const a = byId.get(accountId)
+  // Telefonda sekmeler kayar: açık sekme görünür yere alınır.
+  const nav = useRef<HTMLElement>(null)
+  const ready = !!a
+  useEffect(() => {
+    const el = nav.current
+    const on = el?.querySelector<HTMLElement>('[aria-current="page"]')
+    if (el && on) el.scrollLeft += on.getBoundingClientRect().left - el.getBoundingClientRect().left - (el.clientWidth - on.offsetWidth) / 2
+  }, [accountId, tab, ready])
   if (loading) return <Loading />
   if (!a) return <Empty icon={<AlertTriangle />} title="Hesap bulunamadı" text="Bu hesap yok ya da sizin yetkinizde değil." action={<Link className={btnSecondary} href="/admin/sosyal/hesaplar">Hesaplarım’a dön</Link>} />
   const tabs = ACCOUNT_TABS.filter((t) => can(t.need))
@@ -66,7 +82,7 @@ export function AccountWorkspace({ accountId, tab }: { accountId: string; tab: A
             </div>
           ) : null}
         </div>
-        <nav aria-label="Hesap bölümleri" className="mt-2 flex gap-1 overflow-x-auto px-2 sm:px-4 [scrollbar-width:none]">
+        <nav ref={nav} aria-label="Hesap bölümleri" className="mt-2 flex gap-1 overflow-x-auto px-2 sm:px-4 [scrollbar-width:none]">
           {tabs.map((t) => {
             const on = t.id === active
             const n = t.id === 'mesajlar' ? a.workload?.awaitingMessages : t.id === 'yorumlar' ? a.workload?.awaitingComments : t.id === 'takvim' ? a.workload?.scheduled : 0
@@ -88,7 +104,7 @@ export function AccountWorkspace({ accountId, tab }: { accountId: string; tab: A
         {active === 'takvim' ? <CalendarView key={a.id} accountId={a.id} /> : null}
         {active === 'analiz' ? <AnalyticsView key={a.id} accountId={a.id} /> : null}
         {active === 'otomasyon' ? <Automation a={a} /> : null}
-        {active === 'ayarlar' ? <AccountSettings a={a} /> : null}
+        {active === 'ayarlar' ? <AccountSettings key={a.id} a={a} /> : null}
       </div>
     </div>
   )
@@ -194,59 +210,97 @@ function Automation({ a }: { a: StudioAccount }) {
   )
 }
 
+const SETTINGS_SECTIONS = { genel: 'general', yetenekler: 'capabilities', kapsam: 'scope', gecmis: 'history' } as const satisfies Record<string, DetailTab>
+type SettingsSection = keyof typeof SETTINGS_SECTIONS
+const SECTION_IDS = Object.keys(SETTINGS_SECTIONS) as SettingsSection[]
+
+/**
+ * Hesabın BÜTÜN ayarları burada yapılır: bağlantı denetimi, duraklatma, yeniden bağlama, ek izinler, yayın kapsamı,
+ * bağlantıyı kaldırma. Ekran, eski hesap panelinin kendisidir (AccountDetailPanel): aynı uçlar, aynı onay pencereleri,
+ * aynı yetki denetimi. Seçili bölüm adrestedir (`?bolum=`).
+ */
 function AccountSettings({ a }: { a: StudioAccount }) {
-  const { can } = useCmsAuth()
-  const rows: Array<[string, string]> = [
-    ['Bağlantı yöntemi', a.connectionMethod],
-    ['Hesap türü', a.platformAccountType ?? '—'],
-    ['Bağlantı süresi', a.tokenExpiresAt ? fmtDateTime(a.tokenExpiresAt) : 'Süresiz / otomatik yenilenir'],
-    ['Son bağlantı denetimi', fmtDateTime(a.connectionCheckedAt)],
-    ['İzinlerin son doğrulanması', fmtDateTime(a.permissionsVerifiedAt)],
-    ['Son yenileme', fmtDateTime(a.tokenRefreshedAt)],
-    ['Yayın biçimleri', studioFormatsLabel(a.platform, a.formats, a.videoFormats)],
-  ]
+  const { reload: reloadStudio } = useStudioData()
+  const rows = useStudioQuery<{ accounts: SocialAccountRow[] }>('/api/social/accounts')
+  const me = useStudioQuery<SocialMe>('/api/social/me')
+  const [section, setSection] = useSection<SettingsSection>(SECTION_IDS, 'genel')
+  const [dirty, setDirty] = useState(false)
+  const sp = useSearchParams()
+  const router = useRouter()
+  // Platform girişinin sonucu bir kez gösterilir; adresten silinir ki yenilemede eski sonuç yeniden görünmesin.
+  const code = sp?.get('social') ?? ''
+  const [result, setResult] = useState(RESULT_MESSAGES[code])
+  useEffect(() => {
+    if (!code) return
+    setResult(RESULT_MESSAGES[code])
+    router.replace(accountHref(a.id, 'ayarlar'), { scroll: false })
+  }, [code, a.id, router])
+  useLeaveGuard(dirty, async () => confirmDiscard(true, (m) => askConfirm(m, { ok: 'Kaydetmeden çık', danger: true })))
+  // Yarım bırakılan platform girişinin dönüş kaydı kalmasın.
+  useEffect(() => forgetSettingsReturn(), [])
+
+  const row = useMemo(() => {
+    const r = rows.data?.accounts.find((x) => x.id === a.id)
+    // Yayın engeli stüdyonun kuralından gelir: yalnız video yayımlayan hesaplarda da doğrudur.
+    return r ? { ...r, health: { ...r.health, publishBlocker: a.publishBlocker as SocialAccountRow['health']['publishBlocker'] } } : null
+  }, [rows.data, a.id, a.publishBlocker])
+
+  const error = rows.error ?? me.error
+  if (error) {
+    return (
+      <div className="mx-auto w-full max-w-[1200px] px-3 py-4 sm:px-5">
+        <Empty icon={<AlertTriangle />} title="Hesap ayarları yüklenemedi" text={error} action={<button type="button" className={btnSecondary} onClick={() => void Promise.all([rows.reload(), me.reload()])}>Tekrar dene</button>} />
+      </div>
+    )
+  }
+  if (!rows.data || !me.data) return <Loading />
+  if (!row) return <Empty icon={<AlertTriangle />} title="Bu hesabın ayarları açılamıyor" text="Hesap kaydı bulunamadı ya da sizin yetkinizde değil." />
+
   return (
-    <div className="mx-auto grid w-full max-w-[1200px] gap-4 px-3 py-4 sm:px-5 lg:grid-cols-2">
-      <Section title={<span className="flex items-center gap-2"><KeyRound className="h-4 w-4" aria-hidden /> Platform izinleri</span>}>
-        <ul className="divide-y divide-[rgb(var(--color-border))]">
-          {a.capabilities.map((c) => {
-            const s = CAP_STATE[c.state as keyof typeof CAP_STATE] ?? CAP_STATE.unknown
-            return (
-              <li key={c.key} className="flex items-start gap-3 px-4 py-2.5">
-                <s.Icon className={cn('mt-0.5 h-4 w-4 shrink-0', s.tone)} aria-hidden />
-                <div className="min-w-0 flex-1">
-                  <p className="text-[13.5px] font-semibold">{CAPABILITY_LABEL[c.key as CapabilityKey]}</p>
-                  {c.state === 'missing' && c.missing.length ? <p className={cn('break-words text-[12px]', muted)}>Gereken izin: {c.missing.join(', ')}</p> : null}
-                </div>
-                <span className={cn('shrink-0 text-[12.5px] font-semibold', s.tone)}>{s.t}</span>
-              </li>
-            )
-          })}
-        </ul>
-        <p className={cn('border-t border-[rgb(var(--color-border))] px-4 py-2 text-[12px]', muted)}>«Doğrulanmadı»: izin bilgisi bağlantı anında kaydedilmemiş; hata değildir. Eksik izin, hesap sahibinin yeniden onayıyla verilir (toplu yeniden bağlama yapılmaz).</p>
-      </Section>
-      <Section title={<span className="flex items-center gap-2"><Settings2 className="h-4 w-4" aria-hidden /> Bağlantı</span>}>
-        <dl className="divide-y divide-[rgb(var(--color-border))] text-[13px]">
-          {rows.map(([k, v]) => (
-            <div key={k} className="grid grid-cols-[minmax(120px,40%)_1fr] gap-2 px-4 py-2">
-              <dt className={muted}>{k}</dt>
-              <dd className="min-w-0 break-words font-medium">{v}</dd>
-            </div>
-          ))}
-          {a.publishBlocker ? (
-            <div className="px-4 py-2 text-red-700 dark:text-red-300">Paylaşım engeli: {a.publishBlocker}</div>
-          ) : null}
-        </dl>
-        {a.canManage && can('social:view') ? (
-          <div className="border-t border-[rgb(var(--color-border))] p-4">
-            <Link href={`/admin/social/accounts?hesap=${encodeURIComponent(a.id)}`} className={btnSecondary}>
-              Bağlantıyı yönet (yeniden bağla, duraklat, kapsam) <ExternalLink className="h-3.5 w-3.5" aria-hidden />
-            </Link>
-            <p className={cn('mt-2 text-[12px]', muted)}>Mevcut hesap paneli bu hesapla açılır; bağlantı işlemleri oradaki onaylı akışla yapılır.</p>
-          </div>
-        ) : null}
-      </Section>
+    <div className="mx-auto w-full max-w-[1200px] px-3 py-4 sm:px-5">
+      {result ? (
+        <p role="status" className={cn('mb-4 rounded-lg px-3 py-2 text-[13px] font-medium', result.ok ? 'bg-emerald-500/10 text-emerald-900 dark:text-emerald-200' : 'bg-amber-500/10 text-amber-900 dark:text-amber-200')}>
+          {result.text}
+        </p>
+      ) : null}
+      <AccountDetailPanel
+        embedded
+        overlay={false}
+        account={row}
+        state={accountState(row)}
+        rules={[]}
+        me={me.data}
+        initialTab={SETTINGS_SECTIONS[section]}
+        returned={null}
+        aside={<PlatformPermissions a={a} />}
+        onTabChange={(t) => setSection(SECTION_IDS.find((k) => SETTINGS_SECTIONS[k] === t) ?? 'genel')}
+        onDirtyChange={setDirty}
+        onChanged={() => void Promise.all([rows.reload(), reloadStudio()])}
+      />
     </div>
+  )
+}
+
+function PlatformPermissions({ a }: { a: StudioAccount }) {
+  return (
+    <Section title={<span className="flex items-center gap-2"><KeyRound className="h-4 w-4" aria-hidden /> Platform izinleri</span>}>
+      <ul className="divide-y divide-[rgb(var(--color-border))]">
+        {a.capabilities.map((c) => {
+          const s = CAP_STATE[c.state as keyof typeof CAP_STATE] ?? CAP_STATE.unknown
+          return (
+            <li key={c.key} className="flex items-start gap-3 px-4 py-2.5">
+              <s.Icon className={cn('mt-0.5 h-4 w-4 shrink-0', s.tone)} aria-hidden />
+              <div className="min-w-0 flex-1">
+                <p className="text-[13.5px] font-semibold">{CAPABILITY_LABEL[c.key as CapabilityKey]}</p>
+                {c.state === 'missing' && c.missing.length ? <p className={cn('break-words text-[12px]', muted)}>Gereken izin: {c.missing.join(', ')}</p> : null}
+              </div>
+              <span className={cn('shrink-0 text-[12.5px] font-semibold', s.tone)}>{s.t}</span>
+            </li>
+          )
+        })}
+      </ul>
+      <p className={cn('border-t border-[rgb(var(--color-border))] px-4 py-2 text-[12px]', muted)}>«Doğrulanmadı»: izin bilgisi bağlantı anında kaydedilmemiş; hata değildir. Eksik izin, hesap sahibinin yeniden onayıyla verilir (toplu yeniden bağlama yapılmaz).</p>
+    </Section>
   )
 }
 

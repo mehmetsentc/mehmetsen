@@ -14,6 +14,7 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { askConfirm } from '@/components/admin/ui/confirm'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import toast from 'react-hot-toast'
 import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, ChevronLeft, ChevronRight, Filter, MoreHorizontal, Plus, RefreshCw, Search, Settings2, Users, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -45,6 +46,7 @@ import {
 import { AccountDetailPanel, type DetailTab, type RuleRow } from './AccountDetailPanel'
 import { GROUP_BY_LABEL, groupAccounts, type AccountGroupBy } from '@/lib/social/accounts/accountGrouping'
 import { AccountAvatar, AutomationPill, PLATFORM_NAME, PlatformLabel, StatePill, provinceName } from './accountUi'
+import { takeSettingsReturn } from '@/lib/social/accounts/settingsReturn'
 import { engagementMissing, inboxMissing, startReconnect } from './accountActions'
 
 type View = AccountView<SocialAccountRow>
@@ -69,6 +71,12 @@ const selectCls =
   'h-11 min-w-0 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 text-base text-[rgb(var(--color-text))] focus:outline-none focus-visible:ring-2 focus-visible:ring-[rgb(var(--color-brand))] sm:h-10 sm:text-sm'
 
 export function SocialAccountsWorkspace() {
+  const router = useRouter()
+  // Giriş hesabın kendi «Hesap Ayarları» sekmesinden başlatıldıysa sonuçla birlikte oraya dönülür.
+  useEffect(() => {
+    const to = takeSettingsReturn(window.location.search)
+    if (to) router.replace(to)
+  }, [router])
   const [me, setMe] = useState<SocialMe | null>(null)
   const [accounts, setAccounts] = useState<SocialAccountRow[]>([])
   const [rules, setRules] = useState<RuleRow[]>([])
@@ -211,11 +219,16 @@ export function SocialAccountsWorkspace() {
 
   const onAccountReturned = useCallback(
     (r: ReturnedAccount) => {
+      const to = takeSettingsReturn(`?social=connected&account=${encodeURIComponent(r.id)}`)
+      if (to) {
+        router.replace(to)
+        return
+      }
       dirtyRef.current = false
       setSelected((s) => ({ id: r.id, tab: 'scope', returned: { district: r.district, prefill: r.prefill }, nonce: (s?.nonce ?? 0) + 1 }))
       void load('accounts')
     },
-    [load],
+    [load, router],
   )
 
   // Escape closes the panel (with the unsaved-changes check).

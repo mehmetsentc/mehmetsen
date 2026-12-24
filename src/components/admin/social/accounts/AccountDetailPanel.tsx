@@ -23,6 +23,8 @@ import type { AutomationGeo } from '@/lib/social/automation/types'
 import type { AutomationJobPublic } from '@/lib/social/automation/jobs'
 import { checkConnection, deleteDisconnectedAccount, disconnectAccount, engagementMissing, inboxMissing, setAccountStatus, startReconnect } from './accountActions'
 import { CapabilityTab } from './CapabilityTab'
+import { rememberSettingsReturn } from '@/lib/social/accounts/settingsReturn'
+import { accountHref } from '@/components/admin/sosyal/nav'
 import { AccountAvatar, AutomationPill, PlatformLabel, StatePill, expiryText, fmtDate, ownershipText, provinceName } from './accountUi'
 
 export type DetailTab = 'general' | 'capabilities' | 'scope' | 'automation' | 'history'
@@ -93,6 +95,9 @@ function Section({ title, icon, children, className }: { title: string; icon?: R
 
 const btn = 'inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[rgb(var(--color-border))] px-3 py-1.5 text-sm font-medium hover:bg-[rgb(var(--color-surface))] disabled:opacity-50'
 
+/** Sekme içinde bölümler gri zemin üstündedir; her biri kart zeminini alır. */
+const CARDS = '[&>dl]:bg-[rgb(var(--color-card))] [&>section]:bg-[rgb(var(--color-card))] [&>details]:bg-[rgb(var(--color-card))]'
+
 export function AccountDetailPanel({
   account,
   state,
@@ -105,6 +110,9 @@ export function AccountDetailPanel({
   onRequestClose,
   onDirtyChange,
   onChanged,
+  embedded = false,
+  aside,
+  onTabChange,
 }: {
   account: SocialAccountRow
   state: AccountState
@@ -117,11 +125,20 @@ export function AccountDetailPanel({
   focusDanger?: boolean
   /** Set right after a platform login returned this account: scope editor opens with the wizard's prefill (unsaved). */
   returned: { district: string | null; prefill: ScopePrefill } | null
-  onRequestClose: () => void
+  onRequestClose?: () => void
   onDirtyChange: (dirty: boolean) => void
   /** Reload the list rows after a successful change (scope save: accounts only). */
   onChanged: (what?: 'all' | 'accounts') => void
+  /**
+   * Sosyal Stüdyo «Hesap Ayarları» sekmesinin içinde: hesap başlığı ve kapatma düğmesi yoktur (sekme zaten gösterir),
+   * kurallar yandaki «Otomasyon» sekmesindedir, bağlantılar hesabın kendi sekmelerinde kalır.
+   */
+  embedded?: boolean
+  /** Genel bölümünün ikinci sütununun başı (yalnız `embedded`). */
+  aside?: React.ReactNode
+  onTabChange?: (tab: DetailTab) => void
 }) {
+  const tabs = embedded ? TABS.filter((t) => t.id !== 'automation') : TABS
   const [tab, setTab] = useState<DetailTab>(initialTab)
   const [editing, setEditing] = useState(returned !== null)
   const [dirty, setDirty] = useState(false)
@@ -139,11 +156,12 @@ export function AccountDetailPanel({
   )
 
   useEffect(() => {
+    if (embedded) return
     if (focusDanger && dangerRef.current) {
       dangerRef.current.scrollIntoView({ block: 'center' })
       dangerRef.current.focus()
     } else closeRef.current?.focus()
-  }, [focusDanger])
+  }, [focusDanger, embedded])
 
   const reportDirty = useCallback(
     (d: boolean) => {
@@ -159,15 +177,16 @@ export function AccountDetailPanel({
     if (dirty) reportDirty(false)
     setEditing(false)
     setTab(t)
+    onTabChange?.(t)
   }
 
   const onTabKey = (e: React.KeyboardEvent, i: number) => {
-    const last = TABS.length - 1
+    const last = tabs.length - 1
     const next = e.key === 'ArrowRight' ? (i === last ? 0 : i + 1) : e.key === 'ArrowLeft' ? (i === 0 ? last : i - 1) : e.key === 'Home' ? 0 : e.key === 'End' ? last : null
     if (next === null) return
     e.preventDefault()
     tabRefs.current[next]?.focus()
-    goTab(TABS[next].id)
+    goTab(tabs[next].id)
   }
 
   const run = async (key: string, fn: () => Promise<boolean | void>, reload = true) => {
@@ -181,14 +200,20 @@ export function AccountDetailPanel({
     }
   }
 
+  // Giriş hesabın kendi sekmesinden başlatıldıysa platformdan dönüşte yine oraya gelinir.
+  const reconnect = (extra: false | 'engagement' | 'inbox' = false) => {
+    if (embedded) rememberSettingsReturn(a.id)
+    return startReconnect(a, extra)
+  }
+
   const blocker = a.health.publishBlocker as TargetBlocker | null
   const accountRules = rules.filter((r) => r.accountId === a.id)
   const enabledCount = accountRules.filter((r) => r.enabled).length
 
   return (
-    <div className="flex h-full min-h-0 flex-col" aria-labelledby={headingId}>
+    <div className={cn('flex flex-col', !embedded && 'h-full min-h-0')} role={embedded ? 'group' : undefined} aria-label={embedded ? 'Hesap ayarları' : undefined} aria-labelledby={embedded ? undefined : headingId}>
       {/* Header */}
-      <div className="flex items-start gap-3 border-b border-[rgb(var(--color-border))] p-4">
+      {embedded ? null : <div className="flex items-start gap-3 border-b border-[rgb(var(--color-border))] p-4">
         <AccountAvatar name={a.displayName} size="lg" />
         <div className="min-w-0 flex-1">
           <h2 id={headingId} className="truncate text-lg font-bold text-[rgb(var(--color-text))]" title={a.displayName}>
@@ -215,11 +240,11 @@ export function AccountDetailPanel({
         >
           <X className="h-5 w-5" aria-hidden />
         </button>
-      </div>
+      </div>}
 
       {/* Tabs */}
-      <div role="tablist" aria-label="Hesap ayrıntıları" className="flex shrink-0 gap-1 overflow-x-auto border-b border-[rgb(var(--color-border))] px-2">
-        {TABS.map((t, i) => (
+      <div role="tablist" aria-label="Hesap ayrıntıları" className={cn('flex shrink-0 gap-1 overflow-x-auto', embedded ? 'max-w-full self-start rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-1' : 'border-b border-[rgb(var(--color-border))] px-2')}>
+        {tabs.map((t, i) => (
           <button
             key={t.id}
             ref={(el) => {
@@ -234,8 +259,10 @@ export function AccountDetailPanel({
             onClick={() => goTab(t.id)}
             onKeyDown={(e) => onTabKey(e, i)}
             className={cn(
-              'min-h-11 whitespace-nowrap border-b-2 px-3 text-sm font-semibold',
-              tab === t.id ? 'border-[rgb(var(--color-brand))] text-[rgb(var(--color-brand))]' : 'border-transparent text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]',
+              'whitespace-nowrap px-3 text-sm font-semibold',
+              embedded
+                ? cn('min-h-9 rounded-md max-sm:min-h-11', tab === t.id ? 'bg-[rgb(var(--color-surface))] text-[rgb(var(--color-text))]' : 'text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]')
+                : cn('min-h-11 border-b-2', tab === t.id ? 'border-[rgb(var(--color-brand))] text-[rgb(var(--color-brand))]' : 'border-transparent text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]'),
             )}
           >
             {t.label}
@@ -244,7 +271,7 @@ export function AccountDetailPanel({
         ))}
       </div>
 
-      <div id={`${headingId}-panel`} role="tabpanel" aria-labelledby={`${headingId}-tab-${tab}`} className={cn('min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-4', overlay && 'pb-[max(1rem,env(safe-area-inset-bottom))]')}>
+      <div id={`${headingId}-panel`} role="tabpanel" aria-labelledby={`${headingId}-tab-${tab}`} className={cn(embedded ? cn('mt-4 space-y-3', tab !== 'general' && 'max-w-[900px] rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-4') : 'min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-4', overlay && 'pb-[max(1rem,env(safe-area-inset-bottom))]')}>
         {tab === 'general' && (
           <>
             {(state === 'reconnect' || a.status === 'needs_reauth') && a.canManage && !legacy && (
@@ -254,12 +281,14 @@ export function AccountDetailPanel({
                   <p className="font-semibold">Bu hesap yeniden bağlanmalı.</p>
                   {a.statusReason && <p className="text-xs">{a.statusReason}</p>}
                 </div>
-                <button type="button" disabled={!!busy} onClick={() => void run('re', () => startReconnect(a), false)} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[rgb(var(--color-brand))] px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50">
+                <button type="button" disabled={!!busy} onClick={() => void run('re', () => reconnect(), false)} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[rgb(var(--color-brand))] px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50">
                   <RefreshCw className="h-4 w-4" aria-hidden /> Yeniden bağla
                 </button>
               </div>
             )}
 
+            <div className={cn(embedded ? 'grid items-start gap-4 lg:grid-cols-2' : 'space-y-3')}>
+            <div className={cn('min-w-0 space-y-3', embedded && CARDS)}>
             <dl className="divide-y divide-[rgb(var(--color-border))] rounded-xl border border-[rgb(var(--color-border))] px-3">
               <Row label="Hesabı yöneten">{ownershipText(a, publisherNames)}</Row>
               <Row label="Bağlantı">
@@ -298,7 +327,7 @@ export function AccountDetailPanel({
                     </button>
                   ) : null}
                   {!legacy && state !== 'reconnect' && (
-                    <button type="button" className={btn} disabled={!!busy} onClick={() => void run('re', () => startReconnect(a), false)}>
+                    <button type="button" className={btn} disabled={!!busy} onClick={() => void run('re', () => reconnect(), false)}>
                       <RefreshCw className="h-4 w-4" aria-hidden /> Platform girişiyle yeniden bağla
                     </button>
                   )}
@@ -306,6 +335,9 @@ export function AccountDetailPanel({
               </Section>
             )}
 
+            </div>
+            <div className={cn('min-w-0 space-y-3', embedded && CARDS)}>
+            {embedded ? aside : null}
             {!legacy && (
               <Section title="Yorum, etkileşim ve mesaj izinleri" icon={<MessageCircle className="h-4 w-4" aria-hidden />}>
                 <ul className="space-y-1 text-sm">
@@ -317,12 +349,12 @@ export function AccountDetailPanel({
                 {a.canManage && (engagementMissing(a).length > 0 || inboxMissing(a).length > 0) && (
                   <div className="mt-2 flex flex-wrap gap-2">
                     {engagementMissing(a).length > 0 && (
-                      <button type="button" className={btn} disabled={!!busy} onClick={() => void run('en', () => startReconnect(a, 'engagement'), false)}>
+                      <button type="button" className={btn} disabled={!!busy} onClick={() => void run('en', () => reconnect('engagement'), false)}>
                         Etkileşim ve yorum izni ver
                       </button>
                     )}
                     {inboxMissing(a).length > 0 && (
-                      <button type="button" className={btn} disabled={!!busy} onClick={() => void run('ib', () => startReconnect(a, 'inbox'), false)}>
+                      <button type="button" className={btn} disabled={!!busy} onClick={() => void run('ib', () => reconnect('inbox'), false)}>
                         {a.platform === 'instagram' || a.platform === 'facebook' ? 'Mesaj ve cevap izni ver' : 'Yorumlara cevap izni ver'}
                       </button>
                     )}
@@ -390,6 +422,8 @@ export function AccountDetailPanel({
                 )}
               </section>
             )}
+            </div>
+            </div>
           </>
         )}
 
@@ -403,7 +437,7 @@ export function AccountDetailPanel({
               provinceChoices={provinceChoices}
               initialDistrict={returned?.district ?? null}
               prefill={returned?.prefill ?? null}
-              automationHref={`/admin/social/automation?account=${encodeURIComponent(a.id)}`}
+              automationHref={embedded ? accountHref(a.id, 'otomasyon') : `/admin/social/automation?account=${encodeURIComponent(a.id)}`}
               onDirtyChange={reportDirty}
               onClose={async () => {
                 if (!(await confirmDiscard(dirty, (m) => askConfirm(m, { ok: 'Kaydetmeden çık', danger: true })))) return
@@ -485,7 +519,7 @@ export function AccountDetailPanel({
           </>
         )}
 
-        {tab === 'history' && <HistoryTab account={a} />}
+        {tab === 'history' && <HistoryTab account={a} embedded={embedded} />}
         {tab === 'capabilities' && <CapabilityTab account={a} />}
       </div>
     </div>
@@ -537,7 +571,7 @@ const TRIGGER_TEXT: Record<string, string> = {
 }
 
 /** Lazily loaded on tab open, for THIS account only; a late answer for another account is dropped. */
-function HistoryTab({ account }: { account: SocialAccountRow }) {
+function HistoryTab({ account, embedded }: { account: SocialAccountRow; embedded: boolean }) {
   const [data, setData] = useState<{ records: LedgerRow[]; jobs: AutomationJobPublic[] } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const guard = useRef(createLatestGuard())
@@ -648,7 +682,7 @@ function HistoryTab({ account }: { account: SocialAccountRow }) {
         </section>
       )}
       <div className="flex flex-wrap gap-2">
-        <Link href={`/admin/social/shares?account=${encodeURIComponent(account.id)}`} className={btn}>
+        <Link href={embedded ? accountHref(account.id, 'paylasimlar') : `/admin/social/shares?account=${encodeURIComponent(account.id)}`} className={btn}>
           <ExternalLink className="h-4 w-4" aria-hidden /> Tüm ayrıntılar
         </Link>
         <button type="button" onClick={() => void load()} className={btn}>
