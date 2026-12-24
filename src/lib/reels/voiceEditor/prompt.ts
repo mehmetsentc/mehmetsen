@@ -5,7 +5,7 @@
  */
 import { VOICE_CATEGORIES, VOICE_STYLES, type VoiceCategoryId, type VoiceEditorOptions } from './options'
 
-export const VOICE_PROMPT_VERSION = 'voice-editor:v4'
+export const VOICE_PROMPT_VERSION = 'voice-editor:v5'
 
 export function voiceEditorBase(limit: number): string {
   return [
@@ -37,6 +37,13 @@ export const FIRST_SECONDS_RULE =
   'Merak uyandır ama yanıltma: kancanın vaat ettiği bilgi haberde vardır ve metinde açıklanır; "inanamayacaksınız", "şok", "bakın ne oldu" gibi boş tuzak yok; iddia ve görüş sahibiyle söylenir. ' +
   'Örnekler: "Enkazın altından 112\'yi kendisi aradı! Konya\'da çöken apartmandan kurtulan Mehmet henüz 7 yaşında."; "7 gollü galibiyetin bir de kaybedeni var! Spor yazarı Serkan Korkmaz\'a göre o isim Deniz Gül."; "Kiracıya yüzde 40 zam sınırı geliyor."; "Asansörü çalışmayan üst geçit törenle açıldı." ' +
   'Ölüm, çocuk, hastalık ve afet haberinde kanca ünlemsiz ve saygılıdır; acı sömürülmez.'
+
+/** Yalnız giriş zayıf kaldığında kullanılan kısa istek */
+export const HOOK_SYSTEM = `Sen NaHaber'in video haber editörüsün. Verilen seslendirme metninin başına konacak kancayı yaz; metni yeniden yazma.
+${FIRST_SECONDS_RULE}
+- "HABERİN ODAĞI" satırı varsa kanca o bilgiyi söyler; ölü, yaralı ve kurtarılan sayısı ya da maç skoru gibi bilinen arka planla açma.
+- Yalnız verilen metindeki bilgi ve sayılar. Tam cümle, soru değil. Birbirinden farklı üç seçenek ver.
+JSON: {"hooks":["","",""]}`
 
 const STRONG_LEAD =
   FIRST_SECONDS_RULE + '\n' +

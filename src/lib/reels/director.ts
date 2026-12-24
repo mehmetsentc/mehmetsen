@@ -12,12 +12,12 @@ import { guardRoles } from '@/lib/ai/editorial/roleGuard'
 import { formatTrDate } from '@/lib/ai/editorial/followUp'
 import type { ReelStyle } from './reelOptions'
 import type { ReelPersona } from './personas'
-import { headlineAnswer, sourceTitleFits, tellsSourceStory, tollInsteadOfStory } from '@/lib/ai/editorial/headlineFocus'
+import { headlineAnswer, numbersInSource, sourceTitleFits, tellsSourceStory, tollInsteadOfStory } from '@/lib/ai/editorial/headlineFocus'
 import { NEWS_FOCUS_RULE, TONE_STRUCTURE } from './voiceTones'
 import { buildVoiceText, VOICE_MAX_CHARS } from './timeline'
 import { cleanForVoice, measuredPunctuation, softenVoiceLanguage } from './voiceEditor/language'
 import { VOICE_ACTIONS, VOICE_LIMIT_DEFAULT, VOICE_OPTIONS_DEFAULT, detectVoiceCategory, type VoiceActionId, type VoiceCategoryId, type VoiceEditorOptions } from './voiceEditor/options'
-import { HOOK_TARGET, voiceEditorBase, voiceEditorBrief } from './voiceEditor/prompt'
+import { HOOK_SYSTEM, HOOK_TARGET, voiceEditorBase, voiceEditorBrief } from './voiceEditor/prompt'
 
 export type DirectorInput = {
   title: string
@@ -222,6 +222,8 @@ export function opensWithHook(ss: string[], names: string[]): boolean {
   if (!first || !second || first.length > 80 || first.split(/\s+/).length < 4 || BARE_LEAD.test(first)) return false
   return /\d|!|["“«]|\s\p{Lu}\p{Ll}/u.test(first) && leadPresentsNews(second, names)
 }
+/** Yalnız kanca yazdırarak düzelen giriş kusurları */
+const HOOK_FLAW = /^(?:slowlead|lead_off_source)/
 const OFFICIAL_LEAD = /meydana gelen|edinilen bilgi|alınan bilgi|(?:bildirildi|öğrenildi|belirtildi)[.!?…]*$/iu
 /** İlk cümle üç saniyede yakalamıyor: çok uzun ya da resmî kalıpla açılıyor. */
 export const slowLead = (first: string): boolean => first.length > 95 || OFFICIAL_LEAD.test(first)
@@ -519,7 +521,7 @@ export function directorPrompt(i: DirectorInput, persona: ReelPersona, oneSenten
       (oneSentence ? '' : `\n\n${voiceEditorBrief(voice, voiceCategoryOf(i))}`) +
       (oneSentence
         ? '\nYanıtı yalnızca JSON ver: {"style":"haber|spor|magazin|analiz","script":"..."}'
-        : '\nYanıtı yalnızca JSON ver: {"style":"haber|spor|magazin|analiz","facts":{"son_gelisme":"başlıktaki sonuç, tek cümle","kisiler":"her kişi: kullanılacak ad, varsa diğer adı, rolü, yaşı","sira":["olaylar oluş sırasıyla, her biri birkaç sözcük"]},"script":"..."}'),
+        : '\nYanıtı yalnızca JSON ver: {"style":"haber|spor|magazin|analiz","facts":{"son_gelisme":"başlıktaki sonuç, tek cümle","kisiler":"her kişi: kullanılacak ad, varsa diğer adı, rolü, yaşı","sira":["olaylar oluş sırasıyla, her biri birkaç sözcük"]},"hook":"ilk 3 saniyede söylenecek kanca, en çok 70 karakter","script":"..."}'),
     user:
       `Bugün: ${formatTrDate(Date.now(), true)}\nKategori: ${i.categoryLabel}${i.place?.trim() ? `\nHaberin yeri: ${i.place.trim()} (metinde yer yoksa girişte bunu kullan)` : ''}\nBaşlık: ${i.title}\nÖzet: ${i.summary.slice(0, 900)}` +
       (oneSentence ? '' : focusLine(i)) +
@@ -527,7 +529,9 @@ export function directorPrompt(i: DirectorInput, persona: ReelPersona, oneSenten
       (i.history?.trim() ? `\n\n${i.history.trim().slice(0, 1500)}` : '') +
       (i.action
         ? `\n\nMEVCUT SESLENDİRME METNİ: ${i.action.text}\n\nİŞLEM: ${VOICE_ACTIONS[i.action.id].ask} Mevcut metindeki doğru bilgileri koru, yeni bilgi ekleme; metnin tamamını aynı JSON biçiminde ver.`
-        : ''),
+        : '') +
+      // Son okunan istek: onlarca kural arasında kanca atlanıyordu (canlı deneme, 24 Ara 2026)
+      (oneSentence || !voice.strongLead ? '' : `\n\nÖNCE KANCA: "hook" alanına ilk 3 saniyenin cümlesini yaz (en çok ${HOOK_TARGET} karakter, haberin odağındaki en çarpıcı somut ayrıntı). "script" AYNEN bu cümleyle başlar; ikinci cümle yeri ve olayı söyler.`),
   }
 }
 
@@ -581,7 +585,21 @@ export async function directReel(
   // «Daha kısa» sonucu gerçekten kısa olur (canlı deneme: 800 karakterlik metin 859 dönmüştü)
   const max = one ? 140 : i.action?.id === 'kisa' ? Math.min(limit, Math.max(150, Math.round(i.action.text.length * 0.8))) : limit
   const target = actionTarget(i, scriptTarget(i, limit))
-  type Draft = { style: ReelStyle; script: string; problem: string | null; flaws: string[] }
+  type Draft = { style: ReelStyle; script: string; problem: string | null; flaws: string[]; hooked?: boolean }
+  const oursText = `${i.summary}\n${i.body ?? ''}`
+  const focused = !one && !!voiceFocus(i)
+  /** İLK 3 SANİYE: geçerli kancayı metnin başına koyar; kısa değilse, uydurma sayı taşıyorsa ya da odağı söylemiyorsa null. */
+  const withHook = (raw: unknown, script: string): string | null => {
+    if (typeof raw !== 'string' || !script) return null
+    let h = guardRoles(polish(raw.replace(/\s+/g, ' ').trim()), source).text
+    if (h && !/[.!…]["'”’»]?$/u.test(h)) h = /\?["'”’»]?$/u.test(h) ? '' : `${h}.`
+    if (h.length < 18 || h.length > 85 || sentencesOf(h).length > 2 || slowLead(h) || BARE_LEAD.test(h) || firstPersonLeak(h) || !numbersInSource(h, source)) return null
+    if (focused && !tellsSourceStory(h, i.sourceTitle, oursText)) return null
+    const said = contentStems(h)
+    const rest = sentencesOf(script).filter((x) => x !== h && repeatedShare(x, said) < 0.7)
+    const next = shortenToLimit([h, ...rest].join(' '), max, i.title)
+    return problemOf(next) ? null : next
+  }
   const problemOf = (script: string): string | null =>
     scriptProblem(script, source, max, history) ??
     // A story with real body text must get a real news piece, not a one-liner.
@@ -590,9 +608,9 @@ export async function directReel(
   const keepRest = (script: string): string =>
     i.action?.id === 'giris' && script ? [sentencesOf(script)[0], ...sentencesOf(i.action.text).slice(1)].filter(Boolean).join(' ') : script
   const read = (raw: string): Draft => {
-    let j: { style?: string; script?: string }
+    let j: { style?: string; script?: string; hook?: string }
     try {
-      j = JSON.parse(raw.replace(/^```(?:json)?|```$/g, '').trim()) as { style?: string; script?: string }
+      j = JSON.parse(raw.replace(/^```(?:json)?|```$/g, '').trim()) as { style?: string; script?: string; hook?: string }
     } catch {
       return { style: ruleStyle, script: '', problem: 'bad_json', flaws: [] }
     }
@@ -600,7 +618,12 @@ export async function directReel(
     // SINIR: uzun metin sondan kesilmez; önemi en düşük ara cümleler çıkar, giriş ve son durum kalır.
     // AI-ROLE-1: kaynakta olmayan / eski unvan seslendirmeye girmez
     const roles = guardRoles(one ? polish(raw0) : dropHollowClosing(polish(raw0), source), source).text
-    const script = one ? roles : shortenToLimit(keepRest(roles), max, i.title)
+    const plain = one ? roles : shortenToLimit(keepRest(roles), max, i.title)
+    const first = sentencesOf(plain)[0] ?? ''
+    // Model kancayı ayrı alana yazıp metne koymadıysa kod koyar; metin zaten kısa ve odakta açılıyorsa dokunulmaz
+    const weak = !one && voice.strongLead && (slowLead(first) || (focused && !tellsSourceStory(first, i.sourceTitle, oursText)))
+    const hooked = weak ? withHook(j.hook, plain) : null
+    const script = hooked ?? plain
     // Giriş (ilk iki cümle) kaynağın manşetindeki haberi söylemiyorsa düzelttirilir
     // ya da kaynağın öne çıkarmadığı ölü / yaralı sayısıyla açılıyorsa düzelttirilir
     const ours = `${i.summary}\n${i.body ?? ''}`
@@ -614,13 +637,14 @@ export async function directReel(
       style: (['haber', 'spor', 'magazin', 'analiz'] as const).find((s) => s === j.style) ?? ruleStyle,
       script,
       problem: problemOf(script),
+      ...(hooked ? { hooked: true } : {}),
       flaws: one ? [] : [...(lead ? [lead] : []), ...slow, ...scriptFlaws(script, placeNames(i.place, i.title, i.summary))],
     }
   }
   // GİRİŞ SERT KURAL: düzeltme turlarından sonra da giriş yoksa kuralla konur
   // Haberin odağını söyleyen giriş, yer geçmese de başlıkla değiştirilmez
-  const withLead = (script: string) => (one || (!!voiceFocus(i) && !BARE_LEAD.test(script) && tellsSourceStory(sentencesOf(script)[0] ?? '', i.sourceTitle, `${i.summary}\n${i.body ?? ''}`)) ? script : shortenToLimit(ensureNewsLead(script, i, max).script, max, i.title))
-  const done = (d: Draft, script: string, note?: string): DirectorResult => ({ style: i.breaking ? 'haber' : d.style, voiceText: spokenForm(withLead(script)), source: 'ai', ...(note ? { note } : {}) })
+  const withLead = (script: string, hooked = false) => (one || hooked || (!!voiceFocus(i) && !BARE_LEAD.test(script) && tellsSourceStory(sentencesOf(script)[0] ?? '', i.sourceTitle, `${i.summary}\n${i.body ?? ''}`)) ? script : shortenToLimit(ensureNewsLead(script, i, max).script, max, i.title))
+  const done = (d: Draft, script: string, note?: string): DirectorResult => ({ style: i.breaking ? 'haber' : d.style, voiceText: spokenForm(withLead(script, d.hooked)), source: 'ai', ...(note ? { note } : {}) })
   let best: Draft
   try {
     best = read(await llm(p.system, p.user))
@@ -644,14 +668,26 @@ export async function directReel(
     return rest[0] === ss[0] && rest.length >= 3 && !problemOf(rest.join(' ')) ? { script: rest.join(' '), bad } : null
   }
   const askable = best.flaws.filter((f) => !f.startsWith('repeat:'))
-  const leadFlaw = askable.some((f) => /^(?:lead_|slowlead|noplace|barelead|placelead|glued|person)/.test(f))
-  if ((best.problem && !salvage(best)) || (!best.problem && (leadFlaw || askable.length >= 2))) {
+  const weakHook = !one && voice.strongLead && best.flaws.some((f) => HOOK_FLAW.test(f))
+  const leadFlaw = askable.some((f) => !HOOK_FLAW.test(f) && !(weakHook && f.startsWith('noplace')) && /^(?:lead_|noplace|barelead|placelead|glued|person)/.test(f))
+  if ((best.problem && !salvage(best)) || (!best.problem && (leadFlaw || (!weakHook && askable.length >= 2)))) {
     const issues = [...(best.problem ? [best.problem] : []), ...best.flaws]
     try {
       const ask = `${p.user}\n\n${best.script ? `ÖNCEKİ METNİN: ${best.script}\n\n` : ''}DÜZELT:\n${issues.slice(0, 5).map((c) => `- ${fixFor(c, target)}`).join('\n')}\nMetnin tamamını yeniden yaz; aynı JSON biçiminde yanıt ver.`
       const next = read(await llm(p.system, ask))
       const rank = (d: Draft) => (d.problem ? 100 : 0) + d.flaws.length
       if (next.script && rank(next) <= rank(best)) best = next
+    } catch {
+      // ilk metin kalır
+    }
+  }
+  // Giriş ilk 3 saniyede yakalamıyorsa metin baştan yazdırılmaz: kısa bir çağrıyla yalnız kanca istenir
+  if (!one && voice.strongLead && !best.problem && best.flaws.some((f) => HOOK_FLAW.test(f))) {
+    try {
+      const raw = await llm(HOOK_SYSTEM, `Kategori: ${i.categoryLabel}\nBaşlık: ${i.title}${focusLine(i)}\nSESLENDİRME METNİ: ${best.script}`)
+      const list = (JSON.parse(raw.replace(/^```(?:json)?|```$/g, '').trim()) as { hooks?: unknown }).hooks
+      const script = (Array.isArray(list) ? list : []).map((h) => withHook(h, best.script)).find(Boolean)
+      if (script) best = { ...best, script, flaws: [], hooked: true }
     } catch {
       // ilk metin kalır
     }

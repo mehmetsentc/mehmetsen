@@ -202,6 +202,16 @@ export function headlineFixMessage(i: { sourceTitle: string; sourceBody?: string
   ].filter(Boolean).join('\n\n')
 }
 
+const LEAD_REASON =
+  "manşet doğru ama haber metni kaynağın haberiyle değil arka planla (maç sonucu, bilinen olay) açılıyor — lead'i yaz; title'ı aynen koru"
+
+/** Gövdenin ilk paragrafı kaynağın haberini söylemiyor. Yalnız dayanak cümle kesin bulunduğunda ölçülür. */
+export function opensOffStory(content: string, sourceTitle: string | null | undefined, body: string | null | undefined): boolean {
+  if (!sourceTitle?.trim() || !body || headlineAnswer(sourceTitle, body).at < 2) return false
+  const opening = content.split(/\n\s*\n/).map((x) => x.replace(/<[^>]+>/g, ' ').trim()).find((x) => x.length > 80 && !x.startsWith('#')) ?? ''
+  return !!opening && !tellsSourceStory(opening, sourceTitle, body)
+}
+
 export type HeadlineFields = { title: string; spot: string; summary: string; content: string } & Partial<Record<'seoTitle' | 'socialHeadline' | 'pushTitle', string>>
 
 /**
@@ -214,16 +224,22 @@ export async function fixHeadlineFocus<T extends HeadlineFields>(
   ask: (system: string, user: string) => Promise<Record<string, unknown>>,
 ): Promise<{ fields: T; issue: string | null; changed: boolean; note?: string }> {
   const issue = headlineFocusProblem({ ...i, title: a.title })
-  if (!issue) return { fields: a, issue: null, changed: false }
+  // Başlık doğru ama gövde yine arka planla (maç sonucu, bilinen olay) açılıyorsa yalnız giriş paragrafı eklenir
+  const late = opensOffStory(a.content, i.sourceTitle, i.sourceBody)
+  if (!issue && !late) return { fields: a, issue: null, changed: false }
   const keep = { fields: a, issue, changed: false }
   let j: Record<string, unknown>
   try {
-    j = await ask(HEADLINE_FIX_SYSTEM, headlineFixMessage({ sourceTitle: i.sourceTitle ?? '', sourceBody: i.sourceBody, title: a.title, reason: issue, spot: a.spot, content: a.content, previousTitles: i.previousTitles }))
+    j = await ask(HEADLINE_FIX_SYSTEM, headlineFixMessage({ sourceTitle: i.sourceTitle ?? '', sourceBody: i.sourceBody, title: a.title, reason: issue ?? LEAD_REASON, spot: a.spot, content: a.content, previousTitles: i.previousTitles }))
   } catch (e) {
     console.warn('[manşet odağı] düzeltilemedi:', e instanceof Error ? e.message.slice(0, 120) : 'hata')
     return { ...keep, note: `çağrı: ${e instanceof Error ? e.message.slice(0, 120) : 'hata'}` }
   }
   const usable = (v: unknown): v is string => typeof v === 'string' && v.trim().length >= 15 && numbersInSource(v, i.facts)
+  const lead = typeof j.lead === 'string' ? j.lead.trim() : ''
+  const leadOk = late && lead.length >= 60 && usable(lead) && /[.!?…]["'”’»]?$/u.test(lead) && tellsSourceStory(lead, i.sourceTitle, i.sourceBody)
+  const content = leadOk ? `${lead}\n\n${a.content}` : a.content
+  if (!issue) return leadOk ? { fields: { ...a, content }, issue: null, changed: true } : { ...keep, note: 'giriş paragrafı uygun gelmedi' }
   const fits = (t: unknown): t is string =>
     usable(t) && t.trim().length >= 20 && !titleLooksIncomplete(t.trim()) && !headlineFocusProblem({ ...i, title: t.trim() })
   const options = [j.title, ...(Array.isArray(j.titles) ? j.titles : [])]
@@ -238,8 +254,6 @@ export async function fixHeadlineFocus<T extends HeadlineFields>(
   if (usable(j.summary)) next.summary = j.summary.trim()
   // eski başlık SEO, sosyal ve bildirimde kalmasın
   for (const k of ['seoTitle', 'socialHeadline', 'pushTitle'] as const) if (k in a) next[k] = (usable(j[k]) ? (j[k] as string).trim() : next.title) as T[typeof k]
-  // Manşetin söylediği gövdenin girişinde yoksa okur aradığını bulamaz
-  const opening = a.content.split(/\n\s*\n/).find((p) => p.trim() && !p.trim().startsWith('#')) ?? ''
-  if (usable(j.lead) && j.lead.trim().length >= 60 && /[.!?…]["'”’»]?$/u.test(j.lead.trim()) && !tellsSourceStory(opening, i.sourceTitle, i.sourceBody)) next.content = `${j.lead.trim()}\n\n${a.content}`
+  next.content = content
   return { fields: next, issue: null, changed: true }
 }

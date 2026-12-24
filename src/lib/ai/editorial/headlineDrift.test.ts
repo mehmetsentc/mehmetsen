@@ -71,7 +71,7 @@ describe('manşet kaynağın haberini söyler (bütün kategoriler)', () => {
 })
 
 describe('manşet düzeltmesi', () => {
-  const a = { title: BAD, spot: 'Eski spot cümlesi burada.', summary: 'Eski özet.', content: 'Galatasaray, Muşspor karşısında 7-0 kazandı.\n\nİkinci paragraf.', seoTitle: 'Galatasaray 7-0 kazandı, son 16 turunda' }
+  const a = { title: BAD, spot: 'Eski spot cümlesi burada.', summary: 'Eski özet.', content: "Galatasaray, Muşspor karşısında 7-0 kazandı ve Ziraat Türkiye Kupası'nda adını son 16 turuna yazdırdı.\n\nİkinci paragraf.", seoTitle: 'Galatasaray 7-0 kazandı, son 16 turunda' }
   const opts = { ...base, facts: `${SRC}\n${BODY}` }
   it('başlık, SEO ve eksik giriş birlikte düzelir; gövde korunur', async () => {
     const r = await fixHeadlineFocus(a, opts, async () => ({ title: GOOD, spot: "Yazar Serkan Korkmaz, Deniz Gül'ü eleştirdi.", lead: "Spor yazarı Serkan Korkmaz, Deniz Gül'ün zayıf rakip karşısında daha skorer olması gerektiğini yazdı." }))
@@ -86,9 +86,15 @@ describe('manşet düzeltmesi', () => {
       expect(r).toMatchObject({ fields: a, issue: HEADLINE_DRIFT_REASON, changed: false })
     }
   })
+  it('manşet doğru ama gövde maç sonucuyla açılıyorsa yalnız giriş eklenir (canlı deneme, 24 Ara 2026)', async () => {
+    const content = "Galatasaray, Ziraat Türkiye Kupası 5. eleme turunda Muşspor'u RAMS Esenler Erokspor Stadı'nda 7-0 yenerek son 16 turuna yükseldi.\n\nİkinci paragraf."
+    const lead = "Spor yazarı Serkan Korkmaz, Deniz Gül'ü günün en büyük kaybedeni olarak gösterdi. Korkmaz, oyuncunun daha skorer olması gerektiğini yazdı."
+    const r = await fixHeadlineFocus({ ...a, title: GOOD, content }, opts, async () => ({ title: 'Bambaşka bir manşet geldi buraya', lead }))
+    expect(r.fields).toEqual({ ...a, title: GOOD, content: `${lead}\n\n${content}` })
+  })
   it('doğru manşette yapay zekâ çağrılmaz', async () => {
     const ask = vi.fn()
-    await fixHeadlineFocus({ ...a, title: GOOD }, opts, ask)
+    await fixHeadlineFocus({ ...a, title: GOOD, content: `Spor yazarı Serkan Korkmaz, Deniz Gül'ün günün kaybedeni olduğunu yazdı ve daha skorer olması gerektiğini söyledi.` }, opts, ask)
     expect(ask).not.toHaveBeenCalled()
   })
 })
@@ -100,16 +106,27 @@ describe('seslendirme aynı odağı taşır', () => {
     expect(directorPrompt(i, persona, false).user).toContain("HABERİN ODAĞI")
     expect(voiceFocus({ ...i, body: 'Galatasaray, Muşspor karşısında 7-0 kazandı. Goller ilk yarıda geldi.' })).toBeNull()
   })
-  it('skorla açılan metin bir kez düzelttirilir', async () => {
-    const rest = " Galatasaray bu maçı 7-0 kazandı. Levent Tüzemen de oyuncunun pozisyonlarda rahat olamadığını yazdı. Koray Durkal, Nhaga'nın dikine paslarını övdü. Tunç Kayacı ise maçın Muş'ta oynanmasını istedi. Serkan Korkmaz, zayıf rakip karşısında daha skorer bir oyuncu görmek istediğini belirtti. Aynı yazar, İlkay ile Sane'nin sahada olmasına şaşırdığını da anlattı. Berat Luş'un gelecekte Süper Lig'de forma giyeceğini düşünen yazar, genç oyuncuya güvendiğini söyledi."
-    const llm = vi.fn()
-      .mockResolvedValueOnce(JSON.stringify({ style: 'spor', script: `Galatasaray, kupada rakibini 7-0 mağlup etti. Sarı-kırmızılılar son 16 turuna yükseldi.${rest.replace(' Galatasaray bu maçı 7-0 kazandı.', '')}` }))
-      .mockResolvedValueOnce(JSON.stringify({ style: 'spor', script: `Spor yazarı Serkan Korkmaz, Deniz Gül'ü günün en büyük kaybedeni olarak gösterdi.${rest}` }))
+  const REST = "Galatasaray bu maçı 7-0 kazandı. Levent Tüzemen, oyuncunun pozisyonlarda rahat olamadığını yazdı. Koray Durkal, Nhaga'nın dikine paslarını övdü. Tunç Kayacı ise maçın Muş'ta oynanmasını istedi. Serkan Korkmaz, zayıf rakip karşısında daha skorer bir oyuncu görmek istediğini belirtti. Aynı yazar, İlkay ile Sane'nin sahada olmasına şaşırdığını da anlattı. Berat Luş'un gelecekte Süper Lig'de forma giyeceğini düşünen yazar, genç oyuncuya güvendiğini söyledi."
+  const HOOK3 = "Günün en büyük kaybedeni Deniz Gül oldu!"
+  it('skorla açılan metnin başına yalnız kanca yazdırılır, metin korunur', async () => {
+    const llm = vi.fn().mockResolvedValueOnce(JSON.stringify({ style: 'spor', script: REST })).mockResolvedValueOnce(JSON.stringify({ hooks: ['Galatasaray 9-0 kazandı!', HOOK3] }))
     const r = await directReel(i, persona, llm)
     expect(llm).toHaveBeenCalledTimes(2)
-    expect(llm.mock.calls[1]![1]).toContain('HABERİN ODAĞI satırındaki')
-    expect(r.note).toBeUndefined()
-    expect(r.voiceText).toMatch(/^Spor yazarı Serkan Korkmaz/)
+    expect(llm.mock.calls[1]![1]).toContain('HABERİN ODAĞI')
+    expect(r.voiceText.startsWith(HOOK3)).toBe(true)
+    expect(r.voiceText).toContain('Levent Tüzemen')
+  })
+  it('model kancayı ayrı alana yazdıysa ek çağrı yapılmadan metnin başına konur', async () => {
+    const llm = vi.fn().mockResolvedValue(JSON.stringify({ style: 'spor', hook: HOOK3, script: REST }))
+    const r = await directReel(i, persona, llm)
+    expect(r.voiceText.startsWith(HOOK3)).toBe(true)
+  })
+  it('canlıda çıkan ağır giriş (Konya) kancayla açılır', async () => {
+    const script = "Konya'nın Karatay ilçesinde pazartesi günü saat 23.30 sıralarında bir apartmanın sağ tarafı yukarıdan aşağıya doğru çöktü. Mahallelinin ihbarı üzerine AFAD, itfaiye ve polis ekipleri bölgeye sevk edildi. Ekipler, 836 personel ve yaklaşık 260 iş makinesiyle arama kurtarma çalışması yürüttü. İlk anda 6 kişi sağ olarak kurtarıldı. 7 yaşındaki Mehmet Nur, enkaz altındayken elindeki cep telefonuyla 112'yi aradı. Yaralılardan emekli Mehmet Ortabakır hastanede hayatını kaybetti. Mimarlar Odası Konya Şube Başkanı Arif Demir, binanın 1995 yılında ruhsatlandırıldığını söyledi."
+    const hook = "7 yaşındaki çocuk enkazın altından 112'yi kendisi aradı."
+    const llm = vi.fn().mockResolvedValueOnce(JSON.stringify({ style: 'haber', script })).mockResolvedValueOnce(JSON.stringify({ hooks: [hook] }))
+    const r = await directReel({ title: "Karatay'da çöken apartmanda 3 kişi hayatını kaybetti, 6 kişi kurtarıldı", sourceTitle: "Enkazdaki çocuğun kahramanlığı ortaya çıktı | Konya'daki apartmandan çarpıcı detaylar: Kurtulan vatandaş konuştu", summary: "Enkazda kalan 7 yaşındaki çocuk 112'yi arayarak ihbarda bulundu. Olayda 3 kişi hayatını kaybetti.", body: script, place: 'Konya', categoryId: 'asayis', categoryLabel: 'Asayiş' }, persona, llm)
+    expect(r.voiceText.startsWith(`${hook} Konya'nın Karatay ilçesinde`)).toBe(true)
   })
 })
 
