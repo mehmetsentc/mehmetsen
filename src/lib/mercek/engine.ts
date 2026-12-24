@@ -150,7 +150,8 @@ async function collect(r: ResearchRow, uid: string): Promise<void> {
       VALUES (${newId('ms')}, ${r.id}, 'OTHER', 'USER', 'Video / ses dökümü (elle girildi)', 'transcript', now(), ${i.transcript.slice(0, 5000)}, 'READ', 'Döküm elle girildi; kayıtla karşılaştırılmadı', ${uid}) ON CONFLICT (research_id, dedupe) DO NOTHING RETURNING id`)
     n += ok.length
   }
-  const hits = await searchArchive(`${r.title} ${r.question}`, { limit: Math.max(3, Math.floor(r.limits.maxSources / 3)), from: i.from, to: i.to, city: i.citySlug })
+  // Yalnız başlık: soru metnindeki kurum adları ("… İklim Değişikliği Bakanlığı") konuyla ilgisiz haberleri getiriyordu.
+  const hits = await searchArchive(r.title, { limit: Math.max(3, Math.floor(r.limits.maxSources / 3)), from: i.from, to: i.to, city: i.citySlug })
   for (const h of hits) if (await addArchiveSource(r.id, h, uid)) n++
   await log(r.id, 'COLLECT', `${n} kaynak eklendi (${hits.length} arşiv eşleşmesi)`)
 }

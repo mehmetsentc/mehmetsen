@@ -11,7 +11,8 @@ export async function searchArchive(q: string, o: { limit?: number; from?: strin
   if (!words.length) return []
   // Eşleşme başlık adresinde (slug) aranır: sütun küçüktür, haber gövdeleri yalnız seçilen satırlarda okunur.
   const score = sql.join(words.map((w) => sql`(('-' || slug) LIKE ${`%-${w}%`})::int`), sql` + `)
-  const need = words.length >= 3 ? Math.max(2, Math.ceil(words.length / 3)) : 1
+  // Kısa sorguda bütün sözcükler, uzun sorguda en az yarısı geçmeli.
+  const need = words.length >= 3 ? Math.max(2, Math.ceil(words.length / 2)) : words.length
   const list = await rows<{ id: string; slug: string; published_at: string | null; doc: Record<string, unknown> }>(sql`
     WITH hit AS (SELECT id, ${score} AS score, published_at FROM news_read_mirror WHERE status = 'published'
       ${o.from ? sql`AND published_at >= ${o.from}::timestamptz` : sql``} ${o.to ? sql`AND published_at < ${o.to}::timestamptz + interval '1 day'` : sql``} ${o.city ? sql`AND city_slug = ${o.city}` : sql``})
