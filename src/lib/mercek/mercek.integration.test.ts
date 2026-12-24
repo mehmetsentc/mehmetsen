@@ -22,13 +22,27 @@ const files = new Map<string, Buffer>()
 vi.mock('@/lib/firebase/admin', () => ({
   getAdminAuth: () => ({ verifyIdToken: async (t: string) => { if (!tokens[t]) throw new Error('bad'); return tokens[t] } }),
   getAdminFirestore: () => ({ collection: (c: string) => ({ doc: (id: string) => ({ get: async () => ({ data: () => (c === 'news' ? news[id] : roles[id] ? { role: roles[id] } : undefined) }) }) }) }),
-  getAdminStorage: () => ({ bucket: () => ({ file: (p: string) => ({ save: async (b: Buffer) => { files.set(p, b) }, download: async () => [files.get(p)] }) }) }),
+  getAdminStorage: () => ({ bucket: () => ({ file: (p: string) => ({ name: p, makePublic: async () => undefined, save: async (b: Buffer) => { files.set(p, b) }, download: async () => [files.get(p)] }) }) }),
 }))
 vi.mock('@/lib/rateLimit', async (orig) => ({ ...(await orig<typeof import('@/lib/rateLimit')>()), checkRateLimit: () => true }))
 const posted: Array<{ auth: string | null; body: any }> = []
 vi.mock('@/app/api/admin/news/route', () => ({ POST: async (r: Request) => { posted.push({ auth: r.headers.get('authorization'), body: await r.json() }); news.n1 ??= { status: 'pending' }; return Response.json({ ok: true, id: 'n1', slug: 'x' }) } }))
 const spoken: string[] = []
 vi.mock('@/lib/reels/voice', () => ({ synthesizeLongReelVoice: async (t: string) => { spoken.push(t); const secs = t.length / 13; const b = Buffer.alloc(44 + Math.round(secs * 24000) * 2); b.writeUInt16LE(1, 22); b.writeUInt32LE(24000, 24); return { wav: b, engine: 'google' } } }))
+const studio: Record<string, any> = {}
+vi.mock('@/lib/edit/editStore', () => {
+  const add = (id: string, a: any) => { const x = { ...a, id: `as${studio[id].assets.length}` }; studio[id].assets.push(x); return x }
+  return {
+    createEditProject: async (_: string, r: any) => ({ ok: true, value: (studio[r.id] ??= { ...r, assets: [], clips: [] }) }),
+    addAssets: async (_: string, id: string, r: any) => (r.kind === 'upload' ? { ok: true, value: { added: [add(id, { kind: 'image', url: r.url, name: r.name })] } } : { ok: false, status: 409, message: 'yok' }),
+    addKnownAssets: async (_: string, id: string, l: any[]) => { for (const a of l) if (!studio[id].assets.some((x: any) => x.url === a.url)) add(id, a); return { ok: true, value: studio[id] } },
+    addVoiceWav: async () => ({ ok: true, value: {} }),
+    updateEditProject: async (_: string, id: string, r: any) => ({ ok: true, value: Object.assign(studio[id], r) }),
+  }
+})
+vi.mock('./cards', () => ({ renderCard: async (c: any) => Buffer.from(JSON.stringify(c)) }))
+const probed: Record<string, { durationMs: number; hasAudio: boolean; width?: number } | null> = {}
+vi.mock('@/lib/media/localMedia', () => ({ probeRemoteMedia: async (u: string) => probed[u] ?? null }))
 vi.mock('@/lib/reels/ttsQuota', () => ({ TtsQuotaError: class extends Error {}, getTtsUsage: async () => ({ tiers: [{ tier: 'wavenet', used: 100, cap: 3_800_000, free: 4_000_000 }] }) }))
 
 const q = async (query: string, params: unknown[] = []): Promise<any[]> => {
@@ -642,6 +656,106 @@ describe.skipIf(!PORT)('MERCEK: gerçek veritabanı', () => {
       const { cid } = await generate({ type: 'REELS', seconds: 30 })
       expect((await call('POST', `contents/${cid}/media-studio`, {})).body.code).toBe('NOT_APPROVED')
     })
+
+  describe('çekim listesine görüntü ekleme', () => {
+    const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(40)])
+    const bucket = () => process.env.FIREBASE_STORAGE_BUCKET ?? process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET ?? `${process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID}.firebasestorage.app`
+    const link = (path: string, b = bucket()) => `https://firebasestorage.googleapis.com/v0/b/${b}/o/${encodeURIComponent(path)}?alt=media&token=t`
+    const image = (cid: string, n = 'a.png') => { const p = `news-images/root/mercek/${cid}/${n}`; files.set(p, PNG); return link(p) }
+    const video = (cid: string, durationMs: number, n = 'v.mp4') => { const u = link(`news-videos/root/mercek/${cid}/${n}`); probed[u] = { durationMs, hasAudio: true, width: 1280 }; return u }
+    const get = async (cid: string) => (await must('GET', `contents/${cid}`)) as any
+    const make = async () => { const { cid } = await generate({ type: 'REELS', seconds: 30 }); const c = await get(cid); return { cid, rev: c.content.revision as number, scenes: c.content.meta.scenes as any[] } }
+    const add = (cid: string, revision: number, scene: number, shot: number | null, url: string, name = 'dosya') => call('POST', `contents/${cid}/media`, { revision, scene, shot, url, name })
+
+    it('görüntü satırına bağlanır; metin sürümü ve onay değişmez; çıkarınca dosya havuzda kalır', async () => {
+      const { cid, rev } = await make()
+      await q(`update mercek_contents set state='APPROVED', approved_by='root', approved_revision=revision where id=$1`, [cid])
+      expect((await add(cid, rev, 0, 0, video(cid, 4000), 'Şantiye')).body).toEqual({ placed: true })
+      expect((await add(cid, rev, 0, null, image(cid), 'Tabela')).body).toEqual({ placed: true })
+      const c = (await get(cid)).content
+      expect(c).toMatchObject({ state: 'APPROVED', revision: rev })
+      const [v, i] = c.meta.media
+      expect([v, i]).toMatchObject([{ kind: 'video', name: 'Şantiye', durationMs: 4000 }, { kind: 'image', name: 'Tabela' }])
+      expect(c.meta.scenes[0].shots[0].media).toBe(v.id)
+      expect(c.meta.scenes[0].shots.at(-1)).toMatchObject({ own: true, media: i.id, add: 'Tabela' })
+      const n = c.meta.scenes[0].shots.length
+      await must('POST', `contents/${cid}/media/place`, { revision: rev, scene: 0, shot: 0, media: null })
+      await must('POST', `contents/${cid}/media/place`, { revision: rev, scene: 0, shot: n - 1, media: null })
+      const after = (await get(cid)).content.meta
+      expect(after.media.length).toBe(2)
+      expect(after.scenes[0].shots.length).toBe(n - 1) // Claude'un satırı kalır, editörün satırı kalkar
+      expect(after.scenes[0].shots[0].media).toBeUndefined()
+      await must('POST', `contents/${cid}/media/place`, { revision: rev, scene: 1, shot: 0, media: v.id })
+      await must('POST', `contents/${cid}/media/remove`, { media: v.id })
+      const last = (await get(cid)).content.meta
+      expect(last.media.map((m: any) => m.id)).toEqual([i.id])
+      expect(JSON.stringify(last.scenes)).not.toContain(v.id)
+    })
+    it('başkasının, başka içeriğin ya da dış adresin dosyası; bozuk ve çok kısa dosya kabul edilmez', async () => {
+      const { cid, rev } = await make()
+      for (const u of ['https://kotu.test/a.png', link(`news-images/ed/mercek/${cid}/a.png`), link('news-images/root/mercek/baska/a.png'), link(`news-images/root/mercek/${cid}/../x/a.png`), link(`news-images/root/mercek/${cid}/a.png`, 'baska-depo'), image(cid).replace('https:', 'http:')]) expect((await add(cid, rev, 0, 0, u)).body.code, u).toBe('INVALID_URL')
+      files.set(`news-images/root/mercek/${cid}/x.png`, Buffer.from('<svg onload=1>'))
+      expect((await add(cid, rev, 0, 0, link(`news-images/root/mercek/${cid}/x.png`))).body.code).toBe('UNREADABLE')
+      expect((await add(cid, rev, 0, 0, link(`news-videos/root/mercek/${cid}/yok.mp4`))).body.code).toBe('UNREADABLE')
+      expect((await add(cid, rev, 0, 0, video(cid, 700))).body.code).toBe('TOO_SHORT')
+      expect((await call('POST', `contents/${cid}/media`, { revision: rev, scene: 0, shot: 0, url: image(cid), name: 'x' }, { token: 'reader' })).status).toBe(401)
+      expect((await get(cid)).content.meta.media).toBeUndefined()
+    })
+    it('aynı anda biten yüklemelerin hiçbiri kaybolmaz', async () => {
+      const { cid, rev } = await make()
+      const { addMedia } = await import('./shotMedia')
+      const r = await Promise.all([0, 1, 2, 3].map((i) => addMedia(cid, { revision: rev, scene: i, shot: 0, url: image(cid, `${i}.png`), name: `g${i}` }, 'root')))
+      expect(r).toEqual(Array(4).fill({ placed: true }))
+      const m = (await get(cid)).content.meta
+      expect(m.media.length).toBe(4)
+      expect(m.scenes.map((s: any) => m.media.find((x: any) => x.id === s.shots[0].media)?.name)).toEqual(['g0', 'g1', 'g2', 'g3'])
+    })
+    it('metin değişince yerler korunur; yükleme geç biterse ve senaryo yeniden yazılırsa dosyalar havuzda kalır; eski sürüm görüntüleriyle döner', async () => {
+      const { cid, rev, scenes } = await make()
+      await add(cid, rev, 1, 0, image(cid), 'ilk')
+      const body = scenes.map((s, i) => (i ? s.text : `${s.text} Ek cümle.`)).join('\n\n')
+      await must('PATCH', `contents/${cid}`, { revision: rev, title: 'Yeni', spot: '', body })
+      const id = (await get(cid)).content.meta.media[0].id
+      expect((await get(cid)).content.meta.scenes[1].shots[0].media).toBe(id)
+      expect((await add(cid, rev, 0, 0, image(cid, 'gec.png'), 'geç')).body).toEqual({ placed: false })
+      expect((await call('POST', `contents/${cid}/media/place`, { revision: rev, scene: 0, shot: 0, media: id })).body.code).toBe('CONFLICT')
+      await must('POST', `contents/${cid}/revise`, { instruction: 'kısalt' }); await idle()
+      const c = (await get(cid)).content
+      expect(c.revision).toBe(rev + 2)
+      expect(c.meta.media.map((m: any) => m.name)).toEqual(['ilk', 'geç'])
+      expect(JSON.stringify(c.meta.scenes)).not.toContain(id)
+      expect(JSON.stringify(requests.at(-1)!.body)).not.toContain('firebasestorage')
+      await must('POST', `contents/${cid}/revert`, { revision: rev })
+      const back = (await get(cid)).content.meta
+      expect(back.scenes[1].shots[0].media).toBe(id)
+      expect(back.media.length).toBe(2)
+    })
+    it('aktarımda görüntüler kendi yerinde ve süresinde; kısa video tekrarlanır, sesi kapalı; görüntü değişince yeni proje', async () => {
+      const { cid, rev } = await make()
+      await q(`update mercek_contents set state='APPROVED', approved_by='root', approved_revision=revision where id=$1`, [cid])
+      const v = video(cid, 2000)
+      const g = image(cid)
+      await add(cid, rev, 0, 0, v, 'v')
+      await add(cid, rev, 3, 0, g, 'g')
+      expect((await get(cid)).projectCurrent).toBe(false)
+      const { projectId } = await must('POST', `contents/${cid}/media-studio`, {})
+      const p = studio[projectId]
+      const url = (c: any) => p.assets.find((a: any) => a.id === c.assetId).url
+      const mine = p.clips.filter((c: any) => url(c) === v)
+      expect(mine.length).toBeGreaterThan(1)
+      expect(mine.every((c: any) => c.mute && c.outMs <= 2000)).toBe(true)
+      expect(p.clips.slice(0, mine.length)).toEqual(mine)
+      expect(url(p.clips.at(-1))).toBe(g)
+      const d = (await get(cid))
+      const shown = p.clips.reduce((n: number, c: any) => n + c.outMs - (c.transition === 'none' ? 40 : 500), 0)
+      expect(Math.abs(shown - d.duration.ms - 400)).toBeLessThan(100) // görüntü sesle birlikte biter
+      expect(d.projectCurrent).toBe(true)
+      expect((await must('POST', `contents/${cid}/media-studio`, {})).projectId).toBe(projectId)
+      await add(cid, rev, 1, 0, image(cid, 'yeni.png'), 'yeni')
+      expect((await get(cid)).projectCurrent).toBe(false)
+      expect((await must('POST', `contents/${cid}/media-studio`, {})).projectId).not.toBe(projectId)
+    })
+  })
   })
 
   describe('kendi araştırmam', () => {

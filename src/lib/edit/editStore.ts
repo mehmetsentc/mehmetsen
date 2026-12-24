@@ -180,6 +180,24 @@ export async function addAssets(uid: string, id: string, raw: Record<string, unk
   return { ok: true, value: { project, added } }
 }
 
+/** Sunucunun daha önce denetleyip kaydettiği dosyalar (NaHaber MERCEK): yeniden indirilip ölçülmez, aynı adres iki kez eklenmez. */
+export async function addKnownAssets(uid: string, id: string, items: Array<Pick<EditAsset, 'kind' | 'url' | 'name' | 'durationMs'>>, now: number): Promise<StoreResult<EditProject>> {
+  if (!isEditProjectId(id)) return fail(404, 'not_found', 'Proje bulunamadı')
+  const ref = col().doc(id)
+  const r = await getAdminFirestore().runTransaction(async (tx): Promise<StoreResult<EditProject>> => {
+    const s = await tx.get(ref)
+    if (!s.exists) return fail(404, 'not_found', 'Proje bulunamadı')
+    const p = withDefaults(s.data() as EditProject)
+    const fresh = items.filter((x, i) => !p.assets.some((a) => a.url === x.url) && items.findIndex((y) => y.url === x.url) === i)
+    if (p.assets.length + fresh.length > MAX_ASSETS) return fail(409, 'too_many', `En fazla ${MAX_ASSETS} medya`)
+    const next: EditProject = { ...p, assets: [...p.assets, ...fresh.map((x): EditAsset => ({ id: newItemId(), source: 'upload', kind: x.kind, url: x.url, name: cleanText(x.name, 80) || 'Medya', durationMs: x.durationMs, posterUrl: x.kind === 'image' ? x.url : null, addedAt: now }))], updatedAt: now }
+    tx.set(ref, next)
+    return { ok: true, value: next }
+  })
+  if (r.ok) await audit(uid, 'assets', r.value, { added: items.length })
+  return r
+}
+
 export async function removeAsset(uid: string, id: string, assetId: unknown, now: number): Promise<StoreResult<EditProject>> {
   if (!isItemId(assetId)) return fail(400, 'invalid_asset', 'Medya kimliği geçersiz')
   if (!isEditProjectId(id)) return fail(404, 'not_found', 'Proje bulunamadı')

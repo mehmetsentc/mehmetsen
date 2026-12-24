@@ -13,6 +13,7 @@ import { apiError, claudeFetch, pageFetch } from './claudeMock.mjs'
 globalThis.__sourceShift = 1 // testteki dosyanın ilk kaynağı yüklenen belgedir
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 const real = globalThis.fetch
+const fetchLocal = (url, init) => real(url, init)
 globalThis.fetch = async (input, init) => {
   const u = new URL(typeof input === 'string' || input instanceof URL ? String(input) : input.url)
   if (u.host === 'api.anthropic.com') {
@@ -32,6 +33,8 @@ globalThis.fetch = async (input, init) => {
     console.error('[e2e-tts] seslendirme')
     return Response.json({ audioContent: wav.toString('base64') })
   }
+  // Yüklenen dosyanın denetimi: aynı adres yerel depo emülatöründen okunur.
+  if (u.host === 'firebasestorage.googleapis.com') return fetchLocal(`http://127.0.0.1:9398${u.pathname}${u.search}`, init)
   return real(input, init)
 }
 installNeonLocal(Number(process.env.API_CENTER_TEST_PG), process.env.API_CENTER_TEST_DB)

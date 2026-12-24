@@ -81,3 +81,11 @@ API_CENTER_TEST_PG=54329 node --test --test-force-exit tests/mercek/mercek.e2e.m
 
 Claude, ses ve web sayfaları `tests/mercek/` içinde taklittir. Gerçek Claude ve gerçek ses ile henüz deneme yapılmadı.
 `evidence/` klasöründeki ekranlar bu taklit veriyle alınmıştır.
+
+## Çekim listesine görüntü ekleme
+
+- Dosya tarayıcıdan `news-images|news-videos/{uid}/mercek/{içerik}/` altına yüklenir. Sunucu yalnız bu yoldaki dosyayı kabul eder; görselin türünü, videonun süresini denetler (en az 1 sn).
+- Dosyalar içeriğin `meta.media` havuzunda durur, görüntü satırı yalnız kimliğini tutar. Metin sürümü ve onay değişmez. Senaryo yeniden yazılırsa dosyalar havuzda kalır.
+- Aktarımda eklenen görüntü önce gelir; eksik satırın süresi aynı bölümdeki diğer görüntüye geçer, hiç yoksa kapak ya da belge kartı konur. Kısa video tekrarlanır, videonun kendi sesi kapalı gelir.
+- Görüntü, ses ya da metin değişince yeniden aktarım yeni proje açar; eski proje durur. Listeden kaldırılan dosya depodan silinmez.
+- Kurgu önerileri (geçiş, efekt, ses, müzik) henüz projeye uygulanmaz. Aktarım en çok 3 dakikadır.

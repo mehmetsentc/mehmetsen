@@ -12,7 +12,11 @@ export const SCENE_SOUNDS = ['none', 'whoosh-up', 'whoosh-down', 'click'] as con
 export const SOUND_LABEL: Record<(typeof SCENE_SOUNDS)[number], string> = { none: 'Yok', 'whoosh-up': 'Yükselen geçiş sesi', 'whoosh-down': 'Alçalan geçiş sesi', click: 'Tık sesi' }
 export { MUSIC_PRESETS, TRANSITIONS }
 
-export type Shot = { kind: string; add: string; find: string; source: string | null; at: string }
+/** Editörün bu içerik için yüklediği dosya. İçerikte ortak havuzda durur; görüntü satırı yalnız kimliğini tutar. */
+export type Media = { id: string; kind: 'image' | 'video'; url: string; name: string; durationMs: number | null }
+export const MEDIA_MAX = 50
+export const MEDIA_ACCEPT = { 'image/jpeg': 'image', 'image/png': 'image', 'image/webp': 'image', 'video/mp4': 'video', 'video/quicktime': 'video', 'video/webm': 'video' } as const
+export type Shot = { kind: string; add: string; find: string; source: string | null; at: string; media?: string; /** Claude'un listesinde yoktu, editör ekledi */ own?: boolean }
 export type Scene = { part: string; text: string; title?: string; shots?: Shot[]; transition?: string; effect?: string; sound?: string; music?: string; /** eski senaryolar */ visual?: string; visualKind?: string }
 
 const OLD_KIND: Record<string, ShotKind> = { SOURCE_IMAGE: 'PHOTO', DOCUMENT: 'DOCUMENT', CHART: 'CHART', TIMELINE: 'TIMELINE' }
@@ -55,6 +59,34 @@ export function timeScenes(scenes: Scene[], totalMs: number): TimedScene[] {
     const ms = (r: number) => Math.round(startMs + r * (endMs - startMs))
     return { scene, startMs, endMs, shots: list.map((s, i) => ({ ...s, startMs: ms(at[i]!), endMs: i + 1 < at.length ? ms(at[i + 1]!) : endMs })) }
   })
+}
+/** Bölümde gerçekten gösterilecek dosyalar ve süreleri. Eksik görüntünün süresi bir önceki dosyaya geçer; bölüm boş kalmaz. */
+export function placements(t: TimedScene, media: Map<string, Media>): Array<{ shot: number; media: Media; ms: number }> {
+  const has = t.shots.flatMap((s, shot) => { const m = s.media ? media.get(s.media) : undefined; return m ? [{ shot, media: m, at: s.startMs }] : [] })
+  const total = Math.max(MIN_SHOW_MS, t.endMs - t.startMs)
+  const at = has.map((x, i) => (i ? x.at : t.startMs))
+  const ms = has.map((_, i) => (i + 1 < at.length ? at[i + 1]! : t.startMs + total) - at[i]!)
+  const even = ms.some((x) => x < MIN_SHOW_MS)
+  return has.map((x, i) => ({ shot: x.shot, media: x.media, ms: even ? total / has.length : ms[i]! }))
+}
+const MIN_SHOW_MS = 600
+/** Kaynak, gösterileceği süreden kısaysa parçalara bölünür (video başa sarar). Son parça göz kırpması kadar kalmaz. */
+export function pieces(ms: number, max: number): number[] {
+  const out: number[] = []
+  for (let left = ms; left > 0.5;) {
+    let take = Math.min(left, max)
+    const rest = left - take
+    if (rest > 0 && rest < MIN_SHOW_MS) take = left >= 2 * MIN_SHOW_MS ? left - MIN_SHOW_MS : left / 2
+    out.push(take)
+    left -= take
+  }
+  return out
+}
+/** Çekim listesinin durumu: kaç görüntü istendi, kaçı eklendi. */
+export function shotProgress(scenes: Scene[], media: Media[]): { total: number; ready: number } {
+  const ids = new Set(media.map((m) => m.id))
+  const all = scenes.flatMap(shotsOf)
+  return { total: all.length, ready: all.filter((s) => s.media && ids.has(s.media)).length }
 }
 export const clock = (ms: number) => `${Math.floor(Math.round(ms / 1000) / 60)}:${String(Math.round(ms / 1000) % 60).padStart(2, '0')}`
 
