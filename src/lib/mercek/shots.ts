@@ -1,5 +1,5 @@
 /** Senaryo sahneleri ve çekim listesi (saf): hangi görüntü, ne zaman, nereden; kurgu önerisi. */
-import { MUSIC_LABEL, MUSIC_PRESETS, TRANSITION_LABEL, TRANSITIONS } from '@/lib/edit/editProject'
+import { MUSIC_LABEL, MUSIC_PRESETS, SFX, SFX_LABEL, TRANSITION_LABEL, TRANSITIONS } from '@/lib/edit/editProject'
 import { VIDEO_EFFECTS } from '@/lib/edit/videoEffects'
 
 export const SHOT_KINDS = ['PHOTO', 'VIDEO', 'DOCUMENT', 'SCREENSHOT', 'MAP', 'CHART', 'TIMELINE', 'REPRESENTATIVE'] as const
@@ -7,9 +7,7 @@ export type ShotKind = (typeof SHOT_KINDS)[number]
 export const SHOT_LABEL: Record<ShotKind, string> = { PHOTO: 'Fotoğraf', VIDEO: 'Video', DOCUMENT: 'Belge', SCREENSHOT: 'Ekran görüntüsü', MAP: 'Harita', CHART: 'Grafik', TIMELINE: 'Zaman çizgisi', REPRESENTATIVE: 'Temsilî görüntü' }
 /** Kurgu motorunda gerçekten bulunan, haber diline uyan efektler. */
 export const SCENE_EFFECTS = ['none', 'yavas-zoom', 'zoom-vurus', 'flas-giris', 'kamera-flasi', 'film-greni', 'eski-film', 'siyah-beyaz-dram', 'sinema-bandi', 'bulanik-sansur', 'gece-mavisi', 'glitch', 'deprem', 'polis-isigi', 'yagmur'] as const
-/** Depodaki ses dosyaları: assets/audio/broadcast. */
-export const SCENE_SOUNDS = ['none', 'whoosh-up', 'whoosh-down', 'click'] as const
-export const SOUND_LABEL: Record<(typeof SCENE_SOUNDS)[number], string> = { none: 'Yok', 'whoosh-up': 'Yükselen geçiş sesi', 'whoosh-down': 'Alçalan geçiş sesi', click: 'Tık sesi' }
+export const SCENE_SOUNDS = ['none', ...SFX] as const
 export { MUSIC_PRESETS, TRANSITIONS }
 
 /** Editörün bu içerik için yüklediği dosya. İçerikte ortak havuzda durur; görüntü satırı yalnız kimliğini tutar. */
@@ -22,11 +20,11 @@ export type Scene = { part: string; text: string; title?: string; shots?: Shot[]
 const OLD_KIND: Record<string, ShotKind> = { SOURCE_IMAGE: 'PHOTO', DOCUMENT: 'DOCUMENT', CHART: 'CHART', TIMELINE: 'TIMELINE' }
 export const shotsOf = (s: Scene): Shot[] => s.shots ?? (s.visual ? [{ kind: OLD_KIND[s.visualKind ?? ''] ?? 'REPRESENTATIVE', add: s.visual, find: '', source: null, at: '' }] : [])
 
-const label = (m: Record<string, string>, k?: string) => (k && k !== 'none' ? m[k] ?? null : null)
-const EFFECT_LABEL = Object.fromEntries(VIDEO_EFFECTS.map((e) => [e.id, e.label]))
-/** Ekranda okunacak kurgu önerisi: yalnız seçilmiş olanlar. */
-export function editNotes(s: Scene): Array<[string, string]> {
-  const all: Array<[string, string | null]> = [['Geçiş', label(TRANSITION_LABEL, s.transition)], ['Görüntü efekti', label(EFFECT_LABEL, s.effect)], ['Ses efekti', label(SOUND_LABEL, s.sound)], ['Müzik', label(MUSIC_LABEL, s.music)]]
+const label = (m: Record<string, string>, k?: string | null) => (k && k !== 'none' ? m[k] ?? null : null)
+export const EFFECT_LABEL: Record<string, string> = Object.fromEntries(VIDEO_EFFECTS.map((e) => [e.id, e.label]))
+/** Ekranda okunacak kurgu: yalnız seçilmiş olanlar. */
+export function editNotes(s: { transition?: string; effect?: string | null; sound?: string | null; music?: string | null }): Array<[string, string]> {
+  const all: Array<[string, string | null]> = [['Geçiş', label(TRANSITION_LABEL, s.transition)], ['Görüntü efekti', label(EFFECT_LABEL, s.effect)], ['Ses efekti', label(SFX_LABEL, s.sound)], ['Müzik', label(MUSIC_LABEL, s.music)]]
   return all.filter((x): x is [string, string] => !!x[1])
 }
 
@@ -100,11 +98,11 @@ export function mergeScenes(old: Scene[], parts: string[]): Scene[] {
   })
 }
 
-export function shotListText(title: string, scenes: TimedScene[], partName: (p: string) => string, sourceName: (id: string) => string | null): string {
+export function shotListText(title: string, scenes: TimedScene[], partName: (p: string) => string, sourceName: (id: string) => string | null, notes: (s: Scene) => Array<[string, string]> = editNotes): string {
   return [title, ...scenes.map((x, i) => [
     `\n${i + 1}. ${x.scene.title || partName(x.scene.part)} (${clock(x.startMs)}–${clock(x.endMs)})`,
     x.scene.text,
     ...x.shots.map((s) => { const src = s.source ? sourceName(s.source) : null; return `[ ] ${clock(s.startMs)} ${SHOT_LABEL[s.kind as ShotKind] ?? s.kind}: ${s.add}${s.find ? ` Nereden: ${s.find}` : ''}${src ? ` Kaynak: ${src}` : ''}` }),
-    ...editNotes(x.scene).map(([k, v]) => `${k}: ${v}`),
+    ...notes(x.scene).map(([k, v]) => `${k}: ${v}`),
   ].join('\n'))].join('\n')
 }

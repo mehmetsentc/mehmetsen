@@ -13,7 +13,7 @@ export type HumanCheck = keyof typeof OWN_CHECKS
 export const REPLY_STATES = { UNSET: 'Karar verilmedi', NOT_NEEDED: 'Cevap hakkı gerekmiyor', REQUESTED: 'Görüş istendi, yanıt bekleniyor', RECEIVED: 'Yanıt alındı ve metne girdi', NO_ANSWER: 'Görüş istendi, yanıt gelmedi; metinde yazıyor' } as const
 export type ReplyState = keyof typeof REPLY_STATES
 export type Checks = { human?: Partial<Record<HumanCheck, boolean>>; reply?: ReplyState; replyNote?: string }
-export type Meta = { claims?: string[]; sources?: string[]; removedClaims?: number; socialCaption?: string; alternativeTitles?: string[]; seconds?: number; voiceProfile?: string; profile?: string; cps?: number; coverText?: string; aspect?: string; scenes?: Scene[]; media?: Media[]; ai?: boolean; warnings?: string[] }
+export type Meta = { claims?: string[]; sources?: string[]; removedClaims?: number; socialCaption?: string; alternativeTitles?: string[]; seconds?: number; voiceProfile?: string; profile?: string; cps?: number; coverText?: string; aspect?: string; scenes?: Scene[]; media?: Media[]; /** yalnız kapatılınca yazılır */ autoEdit?: false; ai?: boolean; warnings?: string[] }
 export type Finding = { id: string; ok: boolean; text: string; block: boolean }
 
 const RISKY: Array<[RegExp, string]> = [

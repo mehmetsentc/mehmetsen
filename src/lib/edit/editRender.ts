@@ -367,6 +367,12 @@ export async function renderEditProject(p: EditProject, key: string, onStep?: (s
         if (f) audio.push({ item: x, path: f, loop: false })
         continue
       }
+      if (x.kind === 'sfx') {
+        const fx = x.sfx ? path.join(root, 'src/lib/reels/assets/audio/broadcast', `${x.sfx}.wav`) : null
+        if (fx && (await fs.stat(fx).then(() => true).catch(() => false))) audio.push({ item: x, path: fx, loop: false })
+        else console.warn('[edit-render] ses efekti dosyası yok', x.sfx)
+        continue
+      }
       const bed = bedPath(root, x.music)
       if (bed && (await fs.stat(bed).then(() => true).catch(() => false))) audio.push({ item: x, path: bed, loop: true })
       else console.warn('[edit-render] müzik dosyası yok', x.music)

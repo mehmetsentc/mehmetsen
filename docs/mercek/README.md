@@ -61,7 +61,10 @@ Video türlerinde Claude metni bölüm bölüm yazar ve her bölüm için editö
 - Anthropic kalan bakiyeyi API'den vermez. Gösterge, bu sistemin yaptığı çağrılardan hesaplanır; anahtar başka yerde de kullanılıyorsa «Hakkı düzelt» ile eşitlenir.
 - Video/ses dosyası yazıya dökülmez; döküm elle yapıştırılır.
 - «Kendi araştırmam» yazımı varsayılan olarak Sonnet 5.6 ile yapılır (Ayarlar → Modeller). Metinden 20 dakikalık senaryo yaklaşık 0,3 $ ayırır; Opus ile yaklaşık 0,6 $. Sınır yetmezse ekran yazdırmadan önce söyler.
-- Çekim listesindeki geçiş, efekt, ses ve müzik öneridir; Media Studio'ya aktarım bunları henüz uygulamaz.
+- Otomatik kurgu (`editPlan.ts`): her bölümün geçişi, görüntü efekti, ses efekti ve müziği aktarımda projeye uygulanır. Editör bölüm bölüm değiştirir ya da tümünü kapatır; metin sürümü ve onay etkilenmez.
+- Belgeler ve kartlar efektsiz kalır. Vuruşlu efekt yalnız bölümün ilk görüntüsünde çalışır. Efektsiz fotoğraf hafifçe yakınlaşır. Müzik 15 saniyeden sık değişmez.
+- Ağır konuda (ölüm, ağır şiddet, çocuk mağdur, istismar) müzik ve ses efekti eklenmez; flaş, sarsıntı ve glitch seçilemez.
+- Ses efekti Kurgu'da `kind: 'sfx'` ses kaydıdır. Videoyu üreten reel-worker eski sürümdeyse efekti atlar.
 - Kurgu düzenleyicisi en çok 180 saniye alır. Daha uzun metinde ses ve altyazı indirilir.
 - Giriş ya da ödeme isteyen kaynaklar (MERSİS, UYAP vb.) okunamaz; Ayarlar'da listelidir.
 - Videoda yalnız NaHaber'in kendi görselleri ve üretilen kartlar kendiliğinden kullanılır.
@@ -88,4 +91,4 @@ Claude, ses ve web sayfaları `tests/mercek/` içinde taklittir. Gerçek Claude 
 - Dosyalar içeriğin `meta.media` havuzunda durur, görüntü satırı yalnız kimliğini tutar. Metin sürümü ve onay değişmez. Senaryo yeniden yazılırsa dosyalar havuzda kalır.
 - Aktarımda eklenen görüntü önce gelir; eksik satırın süresi aynı bölümdeki diğer görüntüye geçer, hiç yoksa kapak ya da belge kartı konur. Kısa video tekrarlanır, videonun kendi sesi kapalı gelir.
 - Görüntü, ses ya da metin değişince yeniden aktarım yeni proje açar; eski proje durur. Listeden kaldırılan dosya depodan silinmez.
-- Kurgu önerileri (geçiş, efekt, ses, müzik) henüz projeye uygulanmaz. Aktarım en çok 3 dakikadır.
+- Aktarım en çok 3 dakikadır. Müzik ve ses efektleri önizlemede çalmaz, dışa aktarılan videoda duyulur.

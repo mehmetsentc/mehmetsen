@@ -219,7 +219,7 @@ test('Reels: üret → tahmini gör → seslendir → onayla → Media Studio pr
   let project = null
   for (const c of cols) { const d = await c.doc(e).get(); if (d.exists) project = d.data() }
   assert.ok(project, 'proje kaydedildi')
-  assert.ok(project.clips.length >= 4 && project.texts.length >= 3 && project.audio.length === 1, JSON.stringify({ c: project.clips.length, t: project.texts.length, a: project.audio?.length }))
+  assert.ok(project.clips.length >= 4 && project.texts.length >= 3 && project.audio.filter((a) => a.kind === 'voice').length === 1 && project.audio.some((a) => a.kind === 'music'), JSON.stringify({ c: project.clips.length, t: project.texts.length, a: project.audio?.length }))
   await link.click()
   await p.waitForURL(/\/admin\/video\?e=/)
   await p.waitForTimeout(5000)
@@ -279,7 +279,7 @@ test('kendi araştırmam: metin ve belge → tutar → yazdır → seslendir; Cl
   await p.getByText('Kontrol etmeniz gerekenler').waitFor()
   const list = p.getByRole('region', { name: 'Senaryo ve çekim listesi' })
   await list.getByText('Köprü şantiyesinin genel görüntüsünü ekle').waitFor()
-  await list.getByText(/Kurgu önerisi: .*Yavaş yakınlaşma.*Sakin/).waitFor()
+  await list.getByText(/Kurgu: .*Yavaş yakınlaşma.*Sakin/).first().waitFor()
   const [file] = await Promise.all([p.waitForEvent('download'), list.getByRole('button', { name: 'Listeyi indir' }).click()])
   assert.match(readFileSync(await file.path(), 'utf8'), /\[ \] 0:00 Video: Köprü şantiyesinin/)
   assert.deepEqual([await count('true'), await count(`operation='CONTENT'`)], [before.all + 1, before.content + 1], 'yalnız tek yazma çağrısı')
@@ -300,6 +300,13 @@ test('kendi araştırmam: metin ve belge → tutar → yazdır → seslendir; Cl
   await row('Boş bir köprü ayağı').getByRole('button', { name: 'Ekle', exact: true }).click()
   await send(dlg().getByRole('button', { name: 'Bilgisayardan yükle' }), [{ name: 'ayak.png', mimeType: 'image/png', buffer: PNG }, { name: 'ek.png', mimeType: 'image/png', buffer: PNG }])
   await list.getByText('Sizin eklediğiniz').waitFor({ timeout: 30_000 })
+  // Kurgu seçimi değişir ve projede gerçekten uygulanır
+  await list.getByRole('button', { name: '1. bölümün kurgusunu değiştir' }).click()
+  await dlg().getByLabel('Ses efekti').selectOption('whoosh-up')
+  await dlg().getByLabel('Görüntü efekti').selectOption('film-greni')
+  await shot('33b-kurgu-secimi')
+  await dlg().getByRole('button', { name: 'Kaydet' }).click()
+  await list.getByText(/Kurgu: .*Film greni.*Yükselen geçiş sesi/).waitFor()
   await noOverflow(p, 'video masası')
   await shot('34-video-masasi', p, true)
   await flow.getByRole('button', { name: 'Eksik görüntüye git' }).click()
@@ -316,11 +323,15 @@ test('kendi araştırmam: metin ve belge → tutar → yazdır → seslendir; Cl
   assert.equal(name(project.clips[0]), 'santiye.mp4')
   assert.ok(project.clips[0].mute && project.clips[0].outMs <= 3100)
   assert.deepEqual(project.clips.slice(-2).map(name), ['ayak.png', 'ek.png'])
-  assert.equal(project.audio.length, 1)
+  assert.deepEqual(project.audio.map((a) => a.kind), ['voice', 'music', 'sfx', 'sfx'])
+  assert.equal(project.clips[0].effect, 'film-greni')
   await link.click()
   await p.waitForURL(/\/admin\/video\?e=/)
   await p.waitForTimeout(6000)
   await shot('36-kurgu')
+  await p.getByRole('button', { name: /^Ses efekti: Yükselen geçiş sesi/ }).first().click()
+  await p.getByRole('combobox', { name: 'Ses efekti' }).waitFor()
+  await shot('36b-ses-efekti')
   const m = await as('superAdmin', { fresh: true, ctx: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } })
   const cid = (await q(`select id from mercek_contents where project_id = '${pid}'`))[0][0]
   const rid = (await q(`select research_id from mercek_contents where id = '${cid}'`))[0][0]

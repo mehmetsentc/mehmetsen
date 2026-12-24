@@ -112,7 +112,7 @@ export async function startContent(researchId: string, o: GenerateOptions, uid: 
     if (att.read.length) await rows(sql`UPDATE mercek_sources SET verification = 'READ', accessed_at = now() WHERE verification = 'UNREAD' AND id IN (${sql.join(att.read.map((x) => sql`${x}`), sql`, `)})`)
     out.meta = { ...out.meta, profile: o.profile, voiceProfile: o.voiceProfile, ai: true }
     // Yeni senaryo eski görüntü planını siler; yüklenen dosyalar havuzda kalır ve yeniden yerleştirilebilir.
-    if (revise) out.meta.media = (await getContent(revise.content.id)).meta.media
+    if (revise) { const { media, autoEdit } = (await getContent(revise.content.id)).meta; out.meta = { ...out.meta, media, autoEdit } }
     if (revise) await writeRevision(revise.content.id, revise.content.revision, out, uid)
     else {
       const id = newId('mct')

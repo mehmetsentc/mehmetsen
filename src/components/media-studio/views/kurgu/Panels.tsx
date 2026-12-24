@@ -6,7 +6,7 @@ import { ArrowUpRight, Captions, Check, Cpu, FileText, Film, ImageIcon, Loader2,
 import toast from 'react-hot-toast'
 import { auth } from '@/lib/firebase/auth'
 import { cn } from '@/lib/utils'
-import { FILTERS, FILTER_LABEL, MAX_TEXTS, MUSIC_LABEL, MUSIC_PRESETS, TEXT_STYLES, TEXT_STYLE_LABEL, TRANSITIONS, TRANSITION_LABEL, type EditAsset, type EditProject, type FilterPreset, type MusicPreset, type TextItem, type TextStyle, type Transition, type VideoClip } from '@/lib/edit/editProject'
+import { FILTERS, FILTER_LABEL, MAX_TEXTS, MUSIC_LABEL, MUSIC_PRESETS, SFX, SFX_LABEL, TEXT_STYLES, TEXT_STYLE_LABEL, TRANSITIONS, TRANSITION_LABEL, type EditAsset, type EditProject, type FilterPreset, type MusicPreset, type Sfx, type TextItem, type TextStyle, type Transition, type VideoClip } from '@/lib/edit/editProject'
 import { STICKERS, STICKER_CATEGORIES, type Sticker, type StickerCategory } from '@/lib/edit/stickers'
 import { TEXT_PRESETS, TEXT_PRESET_CATEGORIES, type TextPreset, type TextPresetCategory } from '@/lib/edit/textPresets'
 import { VIDEO_EFFECTS, VIDEO_EFFECT_CATEGORIES, effectPreviewUrl, videoEffect, type VideoEffectCategory } from '@/lib/edit/videoEffects'
@@ -299,11 +299,11 @@ export function CaptionPanel({ d, assets, t, total, selId, onSelect, onAdd, onTe
 }
 
 /* ── Ses ───────────────────────────────────────────────────────────────── */
-export function AudioPanel({ tab, setTab, music, onMusic, text, setText, rate, setRate, pending, dropPending, isClone, busy, t, onVoice, onClone, voices }: { tab: 'music' | 'voice'; setTab: (v: 'music' | 'voice') => void; music: MusicPreset | null; onMusic: (m: MusicPreset) => void; text: string; setText: (v: string) => void; rate: number; setRate: (v: number) => void; pending: ClonePending[]; dropPending: (jobId: string) => void; isClone: boolean; busy: boolean; t: number; onVoice: () => void; onClone: () => void; voices: ReactNode }) {
+export function AudioPanel({ tab, setTab, music, onMusic, onSfx, text, setText, rate, setRate, pending, dropPending, isClone, busy, t, onVoice, onClone, voices }: { tab: 'music' | 'sfx' | 'voice'; setTab: (v: 'music' | 'sfx' | 'voice') => void; music: MusicPreset | null; onMusic: (m: MusicPreset) => void; onSfx: (s: Sfx) => void; text: string; setText: (v: string) => void; rate: number; setRate: (v: number) => void; pending: ClonePending[]; dropPending: (jobId: string) => void; isClone: boolean; busy: boolean; t: number; onVoice: () => void; onClone: () => void; voices: ReactNode }) {
   const ready = text.trim().length >= 3
   return (
     <div className={PANEL}>
-      <Segmented label="Ses türü" className="w-full [&>button]:flex-1 [&>button]:justify-center" value={tab} onChange={setTab} options={[{ id: 'music', label: 'Müzik', icon: Music }, { id: 'voice', label: 'Seslendirme', icon: Mic }]} />
+      <Segmented label="Ses türü" className="w-full [&>button]:flex-1 [&>button]:justify-center" value={tab} onChange={setTab} options={[{ id: 'music', label: 'Müzik', icon: Music }, { id: 'sfx', label: 'Efekt', icon: Zap }, { id: 'voice', label: 'Seslendirme', icon: Mic }]} />
       {tab === 'music' ? (
         <>
           <p className="st-meta">Telifsiz NaHaber müzikleri. Önizlemede çalmaz, dışa aktarınca eklenir.</p>
@@ -320,6 +320,21 @@ export function AudioPanel({ tab, setTab, music, onMusic, text, setText, rate, s
                 </li>
               )
             })}
+          </ul>
+        </>
+      ) : tab === 'sfx' ? (
+        <>
+          <p className="st-meta">{fmt(t)} anına eklenir. Önizlemede çalmaz, dışa aktarınca eklenir.</p>
+          <ul className="flex flex-col gap-1">
+            {SFX.map((s) => (
+              <li key={s}>
+                <button type="button" onClick={() => onSfx(s)} className="flex h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-[14px] font-medium text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]">
+                  <Zap className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="flex-1">{SFX_LABEL[s]}</span>
+                  <Plus className="h-4 w-4 text-[rgb(var(--color-muted))]" aria-hidden="true" />
+                </button>
+              </li>
+            ))}
           </ul>
         </>
       ) : (

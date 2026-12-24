@@ -62,10 +62,15 @@ import {
   FILTERS,
   FILTER_LABEL,
   IMAGE_DEFAULT_MS,
+  MAX_AUDIO,
   MAX_TOTAL_MS,
   MIN_CLIP_MS,
   MUSIC_LABEL,
   MUSIC_PRESETS,
+  SFX,
+  SFX_LABEL,
+  SFX_MS,
+  SFX_VOLUME,
   TEXT_STYLES,
   TEXT_STYLE_LABEL,
   TRANSITIONS,
@@ -78,6 +83,7 @@ import {
   timeline,
   voiceHoldMs,
   type Aspect,
+  type Sfx,
   type AudioItem,
   type Crop,
   type EditAsset,
@@ -485,6 +491,15 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
     toast.success(`Müzik: ${MUSIC_LABEL[m]} (önizlemede çalmaz, dışa aktarmada eklenir)`)
   }
 
+  /** Ses efekti oynatma anına eklenir; aynı türden istenen kadar olabilir */
+  const addSfx = (s: Sfx) => {
+    if (d.audio.length >= MAX_AUDIO) return void toast.error(`En fazla ${MAX_AUDIO} ses eklenebilir`)
+    const item: AudioItem = { id: newItemId(), kind: 'sfx', assetId: null, music: null, sfx: s, text: null, startMs: Math.round(Math.min(t, Math.max(0, total - 300))), endMs: null, volume: SFX_VOLUME, fade: false }
+    change((x) => ({ ...x, audio: [...x.audio, item] }))
+    setSel({ kind: 'audio', id: item.id })
+    toast.success(`${SFX_LABEL[s]} eklendi (önizlemede çalmaz, dışa aktarmada eklenir)`)
+  }
+
   /** Server-side change (assets, voice) — saves the timeline first, then takes the new project. */
   const serverAction = async (path: string, body: Record<string, unknown>): Promise<EditProject | null> => {
     if (!(await saver.ensure())) {
@@ -587,7 +602,7 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
         templateLink={(id) => reelsLinkFor(id, p.linkedNewsId)}
         player={(v2) => <Player v2={v2} d={d} assets={assets} tl={tl} t={t} setT={setT} playing={playing} setPlaying={setPlaying} sel={sel} onSelectText={(id) => setSel({ kind: 'text', id })} onMoveText={(id, x, y) => edit(`${id}:yer`, (dr) => ({ ...dr, texts: dr.texts.map((c) => (c.id === id ? { ...c, x, y } : c)) }))} />}
         mediaPanel={<MediaTool p={p} onAdd={addClip} serverAction={serverAction} initial={initialMedia} />}
-        audioPanel={<AudioTool projectId={p.id} ensure={() => saver.ensure()} d={d} onMusic={addMusic} t={t} serverAction={serverAction} onPick={(id) => setSel({ kind: 'audio', id })} />}
+        audioPanel={<AudioTool projectId={p.id} ensure={() => saver.ensure()} d={d} onMusic={addMusic} onSfx={addSfx} t={t} serverAction={serverAction} onPick={(id) => setSel({ kind: 'audio', id })} />}
         avatarPanel={<AvatarPanel />}
         dialogs={dialogs}
       />
@@ -644,7 +659,7 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto">
             {tool === 'media' ? <MediaTool p={p} onAdd={addClip} serverAction={serverAction} initial={initialMedia} /> : null}
-            {tool === 'audio' ? <AudioTool projectId={p.id} ensure={() => saver.ensure()} d={d} onMusic={addMusic} t={t} serverAction={serverAction} onPick={(id) => setSel({ kind: 'audio', id })} /> : null}
+            {tool === 'audio' ? <AudioTool projectId={p.id} ensure={() => saver.ensure()} d={d} onMusic={addMusic} onSfx={addSfx} t={t} serverAction={serverAction} onPick={(id) => setSel({ kind: 'audio', id })} /> : null}
             {tool === 'text' ? <TextTool onAdd={addText} onPreset={pickPreset} selPreset={selText ? selText.preset ?? null : undefined} /> : null}
             {tool === 'sticker' ? <StickerPanel side onPick={pickSticker} activeId={selText?.sticker ?? null} note={selText?.sticker ? 'Seçili çıkartma değiştirilir.' : 'Tıklayınca oynatma anına eklenir; önizlemede sürükleyip taşıyın.'} /> : null}
             {tool === 'effect' ? (
@@ -1194,21 +1209,21 @@ function Timeline(props: { d: Draft; assets: Map<string, EditAsset>; tl: TL; t: 
             <TrackHead icon={<AudioLines className="h-3.5 w-3.5" />} label="Ses" width={HEAD} />
             <div className={row} style={{ width }}>
               {d.audio.map((x) => {
-                const end = x.endMs ?? Math.max(tl.total, x.startMs + 1000)
+                const end = x.endMs ?? (x.sfx ? x.startMs + SFX_MS[x.sfx] : Math.max(tl.total, x.startMs + 1000))
                 return (
                   <Block
                     key={x.id}
                     left={px(x.startMs)}
                     w={px(end - x.startMs)}
                     on={props.sel?.id === x.id}
-                    cls={x.kind === 'music' ? 'bg-[#1F5C46] border-[#2E8A68]' : 'bg-[#2D4C8C] border-[#4471C9]'}
+                    cls={x.kind !== 'voice' ? 'bg-[#1F5C46] border-[#2E8A68]' : 'bg-[#2D4C8C] border-[#4471C9]'}
                     onSelect={() => props.setSel({ kind: 'audio', id: x.id })}
                     onMove={(e) => gesture(e, (dMs) => (dr) => ({ ...dr, audio: dr.audio.map((c) => (c.id === x.id ? { ...c, startMs: Math.max(0, Math.round(x.startMs + dMs)), endMs: x.endMs === null ? null : Math.max(0, Math.round(x.startMs + dMs)) + (x.endMs - x.startMs) } : c)) }))}
                     onRight={x.kind === 'music' ? (e) => gesture(e, (dMs) => (dr) => ({ ...dr, audio: dr.audio.map((c) => (c.id === x.id ? { ...c, endMs: Math.max(x.startMs + 300, Math.round(end + dMs)) } : c)) })) : undefined}
                   >
                     <span className="flex items-center gap-1 truncate text-[11px] font-semibold">
-                      {x.kind === 'music' ? <Music className="h-3 w-3 shrink-0" /> : <Mic className="h-3 w-3 shrink-0" />}
-                      {x.kind === 'music' ? `Müzik · ${x.music ? MUSIC_LABEL[x.music] : 'dosya'}` : x.text}
+                      {x.kind !== 'voice' ? <Music className="h-3 w-3 shrink-0" /> : <Mic className="h-3 w-3 shrink-0" />}
+                      {x.sfx ? SFX_LABEL[x.sfx] : x.kind === 'music' ? `Müzik · ${x.music ? MUSIC_LABEL[x.music] : 'dosya'}` : x.text}
                     </span>
                   </Block>
                 )
@@ -1421,9 +1436,9 @@ function NewsMedia({ onPick }: { onPick: (newsId: string) => Promise<void> }) {
   )
 }
 
-function AudioTool({ projectId, ensure, d, onMusic, t, serverAction, onPick }: { projectId: string; ensure: () => Promise<boolean>; d: Draft; onMusic: (m: MusicPreset) => void; t: number; serverAction: (path: string, body: Record<string, unknown>) => Promise<EditProject | null>; onPick: (id: string) => void }) {
+function AudioTool({ projectId, ensure, d, onMusic, onSfx, t, serverAction, onPick }: { projectId: string; ensure: () => Promise<boolean>; d: Draft; onMusic: (m: MusicPreset) => void; onSfx: (s: Sfx) => void; t: number; serverAction: (path: string, body: Record<string, unknown>) => Promise<EditProject | null>; onPick: (id: string) => void }) {
   const shell = useStudioShell().active
-  const [sub, setSub] = useState<'music' | VoiceFilter>('music')
+  const [sub, setSub] = useState<'music' | 'sfx' | VoiceFilter>('music')
   const [text, setText] = useState('')
   const [voice, setVoice] = useState('tr-TR-Wavenet-A')
   const [defVoice, setDefVoice] = useState<string | null>(null)
@@ -1521,10 +1536,11 @@ function AudioTool({ projectId, ensure, d, onMusic, t, serverAction, onPick }: {
   if (shell)
     return (
       <AudioPanel
-        tab={sub === 'music' ? 'music' : 'voice'}
-        setTab={(v) => setSub(v === 'music' ? 'music' : 'tumu')}
+        tab={sub === 'music' || sub === 'sfx' ? sub : 'voice'}
+        setTab={(v) => setSub(v === 'voice' ? 'tumu' : v)}
         music={current?.music ?? null}
         onMusic={onMusic}
+        onSfx={onSfx}
         text={text}
         setText={setText}
         rate={rate}
@@ -1540,7 +1556,7 @@ function AudioTool({ projectId, ensure, d, onMusic, t, serverAction, onPick }: {
       />
     )
   return (
-    <StudioSide items={[{ id: 'music' as const, label: 'Müzik' }, ...VOICE_FILTERS.map((f) => ({ id: f.id, label: f.id === 'tumu' ? 'Seslendirme · tüm sesler' : f.label }))]} value={sub} onChange={setSub}>
+    <StudioSide items={[{ id: 'music' as const, label: 'Müzik' }, { id: 'sfx' as const, label: 'Ses efekti' }, ...VOICE_FILTERS.map((f) => ({ id: f.id, label: f.id === 'tumu' ? 'Seslendirme · tüm sesler' : f.label }))]} value={sub} onChange={setSub}>
       {sub === 'music' ? (
         <div className="flex flex-col gap-1.5 p-2">
           <p className="px-1 text-[11px] text-[rgb(var(--color-muted))]">Telifsiz NaHaber müzikleri. Videonun sesi altında kısık çalar; önizlemede duyulmaz.</p>
@@ -1548,6 +1564,15 @@ function AudioTool({ projectId, ensure, d, onMusic, t, serverAction, onPick }: {
             <button key={m} type="button" onClick={() => onMusic(m)} className={cn('flex items-center gap-2 rounded-md border px-2.5 py-2 text-left text-[13px] font-semibold', current?.music === m ? 'border-cyan-400 bg-cyan-400/10 text-cyan-700 dark:text-cyan-200' : 'border-[rgb(var(--color-border))] hover:border-zinc-400')}>
               <Music className="h-4 w-4 text-emerald-700 dark:text-emerald-300" /> {MUSIC_LABEL[m]}
               {current?.music === m ? <Check className="ml-auto h-4 w-4" /> : <Plus className="ml-auto h-4 w-4 text-[rgb(var(--color-muted))]" />}
+            </button>
+          ))}
+        </div>
+      ) : sub === 'sfx' ? (
+        <div className="flex flex-col gap-1.5 p-2">
+          <p className="px-1 text-[11px] text-[rgb(var(--color-muted))]">Oynatma anına eklenir; önizlemede duyulmaz.</p>
+          {SFX.map((s) => (
+            <button key={s} type="button" onClick={() => onSfx(s)} className="flex items-center gap-2 rounded-md border border-[rgb(var(--color-border))] px-2.5 py-2 text-left text-[13px] font-semibold hover:border-zinc-400">
+              {SFX_LABEL[s]} <Plus className="ml-auto h-4 w-4 text-[rgb(var(--color-muted))]" />
             </button>
           ))}
         </div>
@@ -1927,7 +1952,7 @@ function TextInspector({ x, upd, total }: { x: TextItem; upd: (v: Partial<TextIt
 function AudioInspector({ a, upd, total }: { a: AudioItem; upd: (v: Partial<AudioItem>) => void; total: number }) {
   return (
     <>
-      <Tabs items={[['audio', a.kind === 'music' ? 'Müzik' : 'Seslendirme']]} value="audio" onChange={() => undefined} />
+      <Tabs items={[['audio', a.kind === 'music' ? 'Müzik' : a.kind === 'sfx' ? 'Ses efekti' : 'Seslendirme']]} value="audio" onChange={() => undefined} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         {a.kind === 'music' ? (
           <Section title="Müzik">
@@ -1939,6 +1964,12 @@ function AudioInspector({ a, upd, total }: { a: AudioItem; upd: (v: Partial<Audi
               ))}
             </select>
           </Section>
+        ) : a.kind === 'sfx' ? (
+          <Section title="Ses efekti">
+            <select aria-label="Ses efekti" value={a.sfx ?? SFX[0]} onChange={(e) => upd({ sfx: e.target.value as Sfx })} className={inputCls}>
+              {SFX.map((s) => <option key={s} value={s}>{SFX_LABEL[s]}</option>)}
+            </select>
+          </Section>
         ) : (
           <Section title="Okunan metin">
             <p className="text-[12px] leading-relaxed text-[rgb(var(--color-muted))]">{a.text}</p>
@@ -1947,9 +1978,9 @@ function AudioInspector({ a, upd, total }: { a: AudioItem; upd: (v: Partial<Audi
         )}
         <Section title="Ses">
           <Slider label="Ses düzeyi" value={a.volume} min={0} max={2} step={0.05} onChange={(v) => upd({ volume: v })} show={(v) => `%${Math.round(v * 100)}`} />
-          <button type="button" onClick={() => upd({ fade: !a.fade })} className={chip(a.fade)}>
+          {a.kind === 'sfx' ? null : <button type="button" onClick={() => upd({ fade: !a.fade })} className={chip(a.fade)}>
             Yumuşak giriş / çıkış
-          </button>
+          </button>}
         </Section>
         <Section title="Zaman">
           <Slider label="Başlangıç" value={a.startMs} min={0} max={Math.max(total, 1000)} step={100} onChange={(v) => upd({ startMs: v, ...(a.endMs !== null && a.kind === 'voice' ? { endMs: v + (a.endMs - a.startMs) } : {}) })} show={fmt} />

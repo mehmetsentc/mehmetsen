@@ -3,7 +3,7 @@
 /** KURGU V2 — sağ panel: seçili öğenin özellikleri; seçim yoksa proje ayarları. Yalnız motorun uyguladığı alanlar vardır. */
 import { AlignCenterHorizontal, AlignCenterVertical, ArrowLeft, ArrowRight, BringToFront, Crop, FlipHorizontal, RotateCw, SendToBack, Type } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { ASPECTS, ASPECT_LABEL, CAPTION_MAX, FILTERS, FILTER_LABEL, MUSIC_LABEL, MUSIC_PRESETS, TEXT_MAX, TEXT_STYLES, TEXT_STYLE_LABEL, TRANSITIONS, TRANSITION_LABEL, clipMs, type Aspect, type AudioItem, type EditAsset, type EditProject, type FilterPreset, type MusicPreset, type TextItem, type TextStyle, type Transition, type VideoClip } from '@/lib/edit/editProject'
+import { ASPECTS, ASPECT_LABEL, CAPTION_MAX, FILTERS, FILTER_LABEL, MUSIC_LABEL, MUSIC_PRESETS, SFX, SFX_LABEL, TEXT_MAX, TEXT_STYLES, TEXT_STYLE_LABEL, TRANSITIONS, TRANSITION_LABEL, clipMs, type Aspect, type AudioItem, type EditAsset, type EditProject, type FilterPreset, type MusicPreset, type Sfx, type TextItem, type TextStyle, type Transition, type VideoClip } from '@/lib/edit/editProject'
 import { sticker as stickerOf } from '@/lib/edit/stickers'
 import { textPreset } from '@/lib/edit/textPresets'
 import { videoEffect } from '@/lib/edit/videoEffects'
@@ -32,7 +32,7 @@ export const inspectorTitle = (d: Draft, sel: Sel): string => {
   const x = sel?.kind === 'text' ? d.texts.find((c) => c.id === sel.id) : undefined
   if (x) return x.sticker ? 'Çıkartma' : isCaption(x) ? 'Altyazı' : 'Yazı'
   const a = sel?.kind === 'audio' ? d.audio.find((c) => c.id === sel.id) : undefined
-  return a ? (a.kind === 'music' ? 'Müzik' : 'Seslendirme') : 'Proje ayarları'
+  return a ? (a.kind === 'music' ? 'Müzik' : a.kind === 'sfx' ? 'Ses efekti' : 'Seslendirme') : 'Proje ayarları'
 }
 
 export function Inspector(p: InspectorProps) {
@@ -218,23 +218,28 @@ function TextProps({ d, x, edit, total, onOpenTexts }: InspectorProps & { x: Tex
 function AudioProps({ a, edit, total }: InspectorProps & { a: AudioItem }) {
   const upd = (v: Partial<AudioItem>) => edit(`${a.id}:${Object.keys(v).join()}`, (dr) => ({ ...dr, audio: dr.audio.map((k) => (k.id === a.id ? { ...k, ...v } : k)) }))
   const music = a.kind === 'music'
+  const sfx = a.kind === 'sfx'
   return (
     <div key={a.id}>
-      <Group id="ses-kaynak" title={music ? 'Parça' : 'Okunan metin'} open>
+      <Group id="ses-kaynak" title={music ? 'Parça' : sfx ? 'Efekt' : 'Okunan metin'} open>
         {music ? (
           a.assetId ? <p className="st-text">Yüklenen müzik dosyası</p> : (
             <select aria-label="Müzik" className="st-input" value={a.music ?? 'modern'} onChange={(e) => upd({ music: e.target.value as MusicPreset })}>
               {MUSIC_PRESETS.map((m) => <option key={m} value={m}>{MUSIC_LABEL[m]}</option>)}
             </select>
           )
+        ) : sfx ? (
+          <select aria-label="Ses efekti" className="st-input" value={a.sfx ?? SFX[0]} onChange={(e) => upd({ sfx: e.target.value as Sfx })}>
+            {SFX.map((s) => <option key={s} value={s}>{SFX_LABEL[s]}</option>)}
+          </select>
         ) : (
           <p className="st-text whitespace-pre-wrap">{a.text}</p>
         )}
-        <p className="st-meta">{music ? 'Müzik önizlemede çalmaz; dışa aktarınca eklenir.' : 'Metni değiştirmek için silip Ses bölümünden yeniden üretin.'}</p>
+        <p className="st-meta">{sfx ? 'Efekt önizlemede çalmaz; dışa aktarınca eklenir.' : music ? 'Müzik önizlemede çalmaz; dışa aktarınca eklenir.' : 'Metni değiştirmek için silip Ses bölümünden yeniden üretin.'}</p>
       </Group>
       <Group id="ses-duzey" title="Ses" open>
         <Range label="Ses düzeyi" value={a.volume} min={0} max={2} step={0.05} k={100} unit="%" onChange={(v) => upd({ volume: v })} />
-        <Toggle label="Yumuşak giriş ve çıkış" checked={a.fade} onChange={(fade) => upd({ fade })} />
+        {sfx ? null : <Toggle label="Yumuşak giriş ve çıkış" checked={a.fade} onChange={(fade) => upd({ fade })} />}
       </Group>
       <Group id="ses-zaman" title="Zaman" open>
         <Range label="Başlangıç" value={a.startMs} min={0} max={Math.max(total, 1000)} step={100} k={0.001} digits={1} unit="sn" onChange={(v) => upd({ startMs: Math.round(v), ...(a.endMs === null ? {} : { endMs: Math.round(v) + (a.endMs - a.startMs) }) })} />
