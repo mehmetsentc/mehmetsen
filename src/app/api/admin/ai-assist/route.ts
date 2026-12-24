@@ -31,7 +31,7 @@ import { completeHeadlineOr, NAHABER_HEADLINE_STYLE, NAHABER_SOCIAL_SHARE_STYLE,
 import { resolveDistributionFields } from '@/lib/news/distributionMeta'
 import { describeRoleFixes, guardRoles, ROLE_FIDELITY_RULES, type RoleFix } from '@/lib/ai/editorial/roleGuard'
 import { buildFollowUpContext, formatTrDate, pickRelatedNews, type RelatedNews } from '@/lib/ai/editorial/followUp'
-import { HEADLINE_FIX_SYSTEM, headlineFixMessage, headlineFocusProblem, numbersInSource, sourceTitleFits } from '@/lib/ai/editorial/headlineFocus'
+import { fixHeadlineFocus, sourceFocusBlock, sourceTitleFits } from '@/lib/ai/editorial/headlineFocus'
 import { fetchRelatedNewsCandidates } from '@/lib/ai/editorial/editorPastNews'
 import { sanitizeRelatedNews } from '@/lib/news/relatedNews'
 import { ARTICLE_EAR_RULES } from '@/lib/ai/editorial/editorCharacter'
@@ -649,41 +649,28 @@ export async function POST(request: Request) {
       (mode === 'rewrite' || mode === 'publish-ready') && articleFormat !== 'column' && articleFormat !== 'analysis'
     const topicOnly = mode === 'create' && articleFormat !== 'column' && articleFormat !== 'analysis'
     const groundedSystemPrompt = fromSource
-      ? [finalSystemPrompt, personaMeta ? '' : `${NEWS_PRESENTATION_RULES}\n\n${SOURCE_FIDELITY_RULES}`, sourceLengthRule(input)].filter(Boolean).join('\n\n')
+      ? [finalSystemPrompt, personaMeta ? '' : `${NEWS_PRESENTATION_RULES}\n\n${SOURCE_FIDELITY_RULES}`, sourceFocusBlock(sourceHeadline, input), sourceLengthRule(input)].filter(Boolean).join('\n\n')
       : topicOnly
         ? [finalSystemPrompt, personaMeta ? '' : `${NEWS_PRESENTATION_RULES}\n\n${SOURCE_FIDELITY_RULES}`, TOPIC_ONLY_RULES].filter(Boolean).join('\n\n')
         : finalSystemPrompt
     const parsed = await callAi(groundedSystemPrompt, enrichedUserMessage, deadlineMs)
 
-    // MANŞET ODAĞI (22 Ara 2026): gelişme haberinde manşet bilinen bilançoya ya da önceki manşetimize döndüyse
+    // MANŞET ODAĞI (22 ve 24 Ara 2026): manşet kaynağın haberinden uzaklaştıysa (her kategori), bilançoya ya da önceki manşetimize döndüyse
     // yalnız başlık alanları bir kez yeniden yazılır; süre yoksa ya da düzelmezse haber incelemeye kalır.
     let headlineIssue: string | null = null
     if (fromSource) {
-      const previousTitles = storyRelated.map((r) => r.title)
-      const problem = (t: string) => headlineFocusProblem({ title: t, sourceTitle: sourceHeadline, previousTitles, developing })
-      headlineIssue = problem(String(parsed.title ?? ''))
-      if (headlineIssue && deadlineMs - Date.now() > HEADLINE_FIX_MS + DEADLINE_HEADROOM_MS) {
-        try {
-          const fixed = await callDeepSeekOnce(
-            HEADLINE_FIX_SYSTEM,
-            headlineFixMessage({ sourceTitle: sourceHeadline, title: String(parsed.title ?? ''), reason: headlineIssue, spot: String(parsed.spot ?? ''), content: String(parsed.content ?? ''), previousTitles }),
-            { timeoutMs: HEADLINE_FIX_MS, maxTokens: 900 }
-          )
-          const next = String(fixed.title ?? '').trim()
-          const facts = `${input}\n${research?.brief ?? ''}`
-          if (next.length >= 20 && !problem(next) && !titleLooksIncomplete(next) && numbersInSource(next, facts)) {
-            for (const key of ['title', 'spot', 'summary', 'seoTitle', 'socialHeadline', 'pushTitle']) {
-              const v = fixed[key]
-              if (typeof v === 'string' && v.trim().length >= 15 && numbersInSource(v, facts)) parsed[key] = v.trim()
-              // eski bilanço başlığı SEO, sosyal ve bildirimde kalmasın
-              else if (key === 'seoTitle' || key === 'socialHeadline' || key === 'pushTitle') parsed[key] = next
-            }
-            headlineIssue = null
-          }
-        } catch (e) {
-          console.warn('[ai-assist] manşet düzeltme', e instanceof Error ? e.message : String(e))
+      const hasTime = () => deadlineMs - Date.now() > HEADLINE_FIX_MS + DEADLINE_HEADROOM_MS
+      const str = (k: string) => String(parsed[k] ?? '')
+      const focus = await fixHeadlineFocus(
+        { title: str('title'), spot: str('spot'), summary: str('summary'), content: str('content'), seoTitle: str('seoTitle'), socialHeadline: str('socialHeadline'), pushTitle: str('pushTitle') },
+        { sourceTitle: sourceHeadline, sourceBody: input, previousTitles: storyRelated.map((r) => r.title), developing, facts: `${input}\n${research?.brief ?? ''}` },
+        async (system, user) => {
+          if (!hasTime()) throw new Error('süre yetmedi')
+          return callDeepSeekOnce(system, user, { timeoutMs: HEADLINE_FIX_MS, maxTokens: 1100 })
         }
-      }
+      )
+      if (focus.changed) Object.assign(parsed, focus.fields)
+      headlineIssue = focus.issue
     }
 
     // AI-ROLE-1: yeniden yazımda kişi unvanları ham metne (ve canlı araştırma notuna) göre denetlenir.

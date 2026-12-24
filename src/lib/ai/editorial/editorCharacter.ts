@@ -237,7 +237,7 @@ export function deskKind(e: CharacterEditor, categoryId?: string): DeskKind {
 
 const DESK_SHAPES: Record<DeskKind, string> = {
   sondakika: 'İSKELET (son dakika): kısa ve hızlı. Ne oldu, nerede, kim doğruladı; bilinmeyeni yalnız kaynak bunu söylüyorsa yaz. 1-2 ara başlık yeter; değerlendirme bölümü YAZMA.',
-  spor: 'İSKELET (spor): TEK MAÇ haberinde skor ve sonuç başta (transfer, sakatlık ya da açıklama haberinde gelişmenin kendisi); sonra maçın kırılma anları sırayla (dakika, oyuncu, olay); sonra teknik direktör/oyuncu açıklaması; kaynakta varsa puan durumu ve sıradaki maçın tarihi. HAFTA / TUR ÖZETİNDE (birden çok maç, puan durumu) tek maç iskeleti KULLANILMAZ: başlık haftanın genel tablosu; gövde kaynaktaki bütün takımların durumu, seriler ve puan durumu, kaynağın sırasıyla; sonda bütün maç sonuçları eksiksiz liste.',
+  spor: 'İSKELET (spor): TEK MAÇ haberinde skor ve sonuç başta (transfer, sakatlık, açıklama ya da yazar değerlendirmesi haberinde gelişmenin ve sözün kendisi, skor sonra); sonra maçın kırılma anları sırayla (dakika, oyuncu, olay); sonra teknik direktör/oyuncu açıklaması; kaynakta varsa puan durumu ve sıradaki maçın tarihi. HAFTA / TUR ÖZETİNDE (birden çok maç, puan durumu) tek maç iskeleti KULLANILMAZ: başlık haftanın genel tablosu; gövde kaynaktaki bütün takımların durumu, seriler ve puan durumu, kaynağın sırasıyla; sonda bütün maç sonuçları eksiksiz liste.',
   ekonomi: 'İSKELET (ekonomi): karar ya da değişim, rakam başta (tutar, oran); sonra kimi etkilediği (hane, esnaf, emekli, üretici, şirket); rakamları ayrı, kısa cümlelerle ver (bir cümlede en fazla iki sayı); cebe ya da piyasaya etkisini yalnız kaynaktaki rakamla yaz.',
   siyaset: 'İSKELET (siyaset): aktör + en somut söz veya karar başta; sonra "kim ne dedi" tarafları ayrı paragraflarda, alıntılar sahibine atfedilerek; kararın neyi değiştirdiğini yalnız karar metnindeki hükümle anlat — taraf tutmadan.',
   asayis: 'İSKELET (asayiş): olayın son durumu, ilçe ve sonuç başta (can kaybı, yaralı, gözaltı, tutuklama); sonra olayın oluşu, yalnız kaynaktaki kadar; sonra ekiplerin müdahalesi ve resmî açıklama; sonra adli süreç. Şüpheli suçlu ilan edilmez; mağdurun ve çocuğun kimliği, şiddetin yöntemi yazılmaz.',
@@ -266,7 +266,7 @@ const NAMED_OPENINGS: Record<string, string> = {
   'mert-karaca': 'İlk cümle aktörün en somut sözü ya da kararı, sahibine atfedilerek.',
   'defne-aksoy': 'İlk cümle ülke ve gelişme; ikinci cümle bilgiyi kimin açıkladığı.',
   'kerem-aydin': 'İlk cümle kararı ya da değişimi rakamıyla verir: tutar, oran ya da değişim.',
-  'deniz-erdem': 'İlk cümle skor, sonuç ya da günün gelişmesi; maç haberinde ikinci cümle kırılma anı.',
+  'deniz-erdem': 'İlk cümle günün gelişmesi: maç sonucu haberinde skor, açıklama ve değerlendirme haberinde söz ve sahibi; maç haberinde ikinci cümle kırılma anı.',
   'can-tunc': 'İlk cümle ne çıktığı ve kullanıcı için ne değiştiği.',
   'leyla-arin': 'İlk cümle ne bulundu; ikinci cümle bunu kimin bulduğu.',
   'ipek-demir': 'İlk cümle bulgu ya da karar; ikinci cümle kimi ilgilendirdiği.',

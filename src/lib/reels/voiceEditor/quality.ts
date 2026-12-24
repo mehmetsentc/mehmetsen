@@ -4,7 +4,7 @@
  * `fail` metnin kullanılmasını engeller, `warn` editöre gösterilir; metni hiçbir denetim değiştirmez.
  */
 import { endsAtOrdinal } from '@/lib/text/sentenceDots'
-import { contentStems, leadPresentsNews, leadProblem, placeNames, scriptFlaws, sentencesOf, sourceNumbers } from '../director'
+import { contentStems, slowLead, opensWithHook, leadPresentsNews, leadProblem, placeNames, scriptFlaws, sentencesOf, sourceNumbers } from '../director'
 import { firstPersonLeak } from '../firstPerson'
 import { classifySensitivity } from '@/lib/social/sensitiveNews'
 import { graphicWord } from './language'
@@ -52,7 +52,7 @@ export function voiceQuality(text: string, o: { limit: number; source?: VoiceSou
     const badNum = (t.match(/\d+(?:[.,]\d+)*/g) ?? []).map((n) => n.replace(/[.,]/g, '')).find((n) => !known.has(n) && !known.has(n.replace(/^0+(?=\d)/, '')))
     const lostClaim = CLAIM_SRC.test(all) && CLAIM_SRC.test(`${src.title} ${src.summary}`) && !CLAIM_OUT.test(t)
     add('sadakat', 'Kaynağa sadakat', badNum ? `«${badNum}» sayısı haberde yok.` : lostClaim ? 'Haberdeki iddia, iddia olduğu belirtilmeden anlatılmış.' : null, 'Sayılar ve iddialar haberle uyumlu')
-    const noPlace = names.length > 0 && !leadPresentsNews(first, names) && !leadPresentsNews(t, names)
+    const noPlace = names.length > 0 && !leadPresentsNews(first, names) && !opensWithHook(sentencesOf(text), names) && !leadPresentsNews(t, names)
     const low = tr(all)
     const noDate = o.eventDate !== false && DATE.test(low) && !DATE.test(tr(t)) && !DAY.test(tr(t))
     add('tarih', 'Tarih ve konum', noPlace ? 'Haberin yeri metinde geçmiyor.' : noDate ? 'Haberde tarih var, metinde zaman bilgisi yok.' : null, 'Yer ve zaman korunmuş')
@@ -60,7 +60,7 @@ export function voiceQuality(text: string, o: { limit: number; source?: VoiceSou
 
   // Vurucu giriş gelişmeyi ikinci cümlede verebilir; ilk iki cümle birlikte ölçülür
   const lead = src ? leadProblem([first.replace(/[.!?…]+$/u, ','), ss[1]].filter(Boolean).join(' '), src.title) : null
-  add('giris', 'İlk cümle', BUREAUCRATIC.test(first) ? 'Giriş resmî kalıpla açılıyor; olayın kendisiyle başlayın.' : has('barelead') ? 'Giriş olayı bilinen sayıyor.' : has('noplace') ? 'Giriş yeri söylemiyor.' : lead ? 'Giriş başlıktaki son gelişmeyi söylemiyor.' : has('front') || has('placelead') ? 'Kimden söz edildiği geç geliyor.' : first.length > 190 ? 'İlk cümle üç saniyede anlaşılmayacak kadar uzun.' : null, 'Haberin özünü veriyor')
+  add('giris', 'İlk cümle', BUREAUCRATIC.test(first) ? 'Giriş resmî kalıpla açılıyor; olayın kendisiyle başlayın.' : has('barelead') ? 'Giriş olayı bilinen sayıyor.' : has('noplace') ? 'Giriş yeri söylemiyor.' : lead ? 'Giriş başlıktaki son gelişmeyi söylemiyor.' : has('front') || has('placelead') ? 'Kimden söz edildiği geç geliyor.' : slowLead(first) ? 'İlk cümle ilk 3 saniyede yakalamıyor; daha kısa ve çarpıcı bir girişle başlayın.' : null, 'Haberin özünü veriyor')
   add('tekrar', 'Tekrarlar', has('repeat') ? 'Aynı bilgi iki kez söyleniyor.' : has('event') ? 'Aynı olay iki cümlede anlatılıyor.' : null, 'Tekrar yok')
   const g = graphicWord(t)
   add('grafik', 'Grafik anlatım', g && `«${g}» yerine daha ölçülü bir ifade seçin.`, 'Ölçülü')

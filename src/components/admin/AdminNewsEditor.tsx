@@ -902,7 +902,7 @@ export function AdminNewsEditor({
         data.editorName?.trim() ||
         routedEditorLabel ||
         selectedAiEditor?.name
-      if (data.headlineIssue) toast.error('Manşeti kontrol edin: kaynağın manşetindeki yeni bilgi yerine bilinen sonucu ya da önceki manşeti tekrarlıyor')
+      if (data.headlineIssue) toast.error('Manşeti kontrol edin: kaynağın manşetindeki haberi söylemiyor ya da bilinen sonucu tekrarlıyor')
       if (!autoPublish) {
         toast.success(
           editorLabel

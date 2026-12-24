@@ -118,6 +118,8 @@ export type ReelSource = {
   /** HABERE AI GÖRÜNTÜ: habere bağlı temsili AI klipleri (depolama yolları; «Temsili görüntü · AI» etiketiyle) */
   aiBroll?: string[]
   headline: string
+  /** Kaynağın özgün manşeti: seslendirme haberin konusundan uzaklaşmasın */
+  sourceTitle?: string | null
   summary: string
   /** REELS-13: the article body as plain text (≤ NEWS_BODY_MAX), source of the anchor script. */
   body?: string
@@ -198,6 +200,7 @@ export function reelSourceFromDoc(d: Record<string, unknown>, policy: { alwaysUs
   return {
     // SOCIAL-SENS-1: Reels metni, altyazı ve ses nötr haber diliyle.
     headline: neutralizeSocialText(str(d.title)),
+    sourceTitle: str(d.originalTitle) || null,
     summary: neutralizeSocialText(str(d.summary) || str(d.spot) || str(d.description)),
     body: neutralizeSocialText(newsBodyText(d)),
     sourceText: neutralizeSocialText(newsSourceText(d)),
@@ -460,7 +463,7 @@ export async function planReel(src: ReelSource, opts: ReelBuildOptions = {}, one
     studioText
       ? { style: (await directReel({ title: src.headline, summary: src.summary, categoryId: src.categoryId, categoryLabel: src.category, breaking: src.breaking, postType: src.postType }, ruleFirst, null)).style, voiceText: studioText, source: 'studio' as const }
       : await directReel(
-          { title: src.headline, summary: src.summary, body: src.body ?? '', categoryId: src.categoryId, categoryLabel: src.category, breaking: src.breaking, postType: src.postType, place: src.place, toneHint: writeTone.script, structure: chosen ? TONE_STRUCTURE[VOICE_CATEGORIES[chosen].tone] : structureForNews(src.categoryId, toneId), history: src.history, voice: voiceEditor, voiceCategory, action: opts.voiceAction ?? null },
+          { title: src.headline, sourceTitle: src.sourceTitle, summary: src.summary, body: src.body ?? '', categoryId: src.categoryId, categoryLabel: src.category, breaking: src.breaking, postType: src.postType, place: src.place, toneHint: writeTone.script, structure: chosen ? TONE_STRUCTURE[VOICE_CATEGORIES[chosen].tone] : structureForNews(src.categoryId, toneId), history: src.history, voice: voiceEditor, voiceCategory, action: opts.voiceAction ?? null },
           ruleFirst,
           reelsEditorLlm(),
           { oneSentence },

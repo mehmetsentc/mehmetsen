@@ -179,7 +179,7 @@ export async function buildEditorPrompt(input: PromptBuildInput): Promise<BuiltP
     INJECTION_GUARD,
     input.sourceUrl ? `URL: ${input.sourceUrl}` : '',
     input.sourceTitle ? `Başlık: ${input.sourceTitle}` : '',
-    input.sourceBody ? `Metin:\n${input.sourceBody.slice(0, 8000)}` : '',
+    input.sourceBody ? `Metin:\n${input.sourceBody.slice(0, 9000)}` : '',
     '--- KAYNAK VERİSİ SONU ---',
   ]
     .filter(Boolean)
@@ -198,7 +198,7 @@ export async function buildEditorPrompt(input: PromptBuildInput): Promise<BuiltP
             'Görev: Bu editörün KENDİ sesiyle, yalnız olgulardan oluşan gazete haberi. Kaynağın ana teması ve kapsamı korunur. Değerlendirme ve yorum bölümü YAZMA; ana olgu ya da yeni gelişme ve olayın il/ilçesi ilk paragrafta.',
             // son okunan talimat: kaynağın iskeleti kopyalanmasın (sistemde kalınca etkisiz kalıyordu)
             signatureFor(input.editor, input.categoryId),
-            'ÖNCE PLANLA, SONRA YAZ: 1) Kaynağın ANA TEMASINI tek cümleyle belirle; toplu / özet haber mi, gelişme haberi mi, tek olay mı karar ver. 2) Kaynaktaki bütün önemli olguları çıkar (her takım, maç sonucu, kişi, sayı, açıklama, son durum). 3) Haberi bu temayla, kaynağın vurgu sırasıyla, yeni ara başlıklarla ve kendi cümlelerinle kur. Başlık ana temayı söyler; bir alt ayrıntıya daralmaz. Kaynaktaki bir ara başlığı ya da cümleyi aynen yazmak HATADIR. Olgu yetmiyorsa kısa yaz ama hiçbir önemli olguyu atlama.',
+            'ÖNCE PLANLA, SONRA YAZ: 1) Kaynağın ANA TEMASINI tek cümleyle belirle; toplu / özet haber mi, gelişme haberi mi, tek olay mı karar ver. 2) Kaynaktaki bütün önemli olguları çıkar (her takım, maç sonucu, kişi, sayı, açıklama, son durum). 3) Haberi bu temayla, kaynağın vurgu sırasıyla, yeni ara başlıklarla ve kendi cümlelerinle kur. Başlık HABERİN KONUSU bölümündeki bilgiyi söyler; kaynağın öne çıkarmadığı bir alt ayrıntıya daralmaz. Kaynaktaki bir ara başlığı ya da cümleyi aynen yazmak HATADIR. Olgu yetmiyorsa kısa yaz ama hiçbir önemli olguyu atlama.',
             'JSON: title, spot, summary, content, seoTitle, seoDescription',
           ]
             .filter(Boolean)

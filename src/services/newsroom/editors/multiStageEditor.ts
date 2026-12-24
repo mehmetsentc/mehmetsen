@@ -11,6 +11,7 @@
  */
 
 import { writeArticle } from './stage1_contentWriter'
+import { fixHeadlineFocus } from '@/lib/ai/editorial/headlineFocus'
 import { quickFactCheck } from './stage2_factChecker'
 import { classifyArticle, type CategoryResult } from './stage3_categoryEditor'
 import { gateKeep } from './stage4_gateKeeper'
@@ -110,6 +111,24 @@ export async function runMultiStageEditor(input: MultiStageInput): Promise<Multi
     temperature: input.temperature,
     editorialContext: input.editorialContext,
   })
+
+  // ── MANŞET ODAĞI (24 Ara 2026): her kategoride, editör onaylı haberde de ─────
+  // Başlık kaynağın manşetindeki haberi söylemiyorsa yalnız başlık ve giriş bir kez düzelttirilir.
+  // Düzelmezse haber eskisi gibi sürer; yalnız günlüğe yazılır (yayın akışı değişmez).
+  if (written.aiWritten && process.env.DEEPSEEK_API_KEY?.trim()) {
+    const sourceBody = combinedSourceText(input.originalContent, input.originalSummary)
+    const focus = await fixHeadlineFocus(
+      written,
+      { sourceTitle: input.originalTitle, sourceBody, previousTitles: input.previousTitles, developing: !!input.developing, facts: `${input.originalTitle}\n${sourceBody}` },
+      askHeadlineEditor
+    )
+    if (focus.changed) {
+      console.log(`[multiStage] manşet kaynağın konusuna çekildi: "${written.title.slice(0, 60)}" → "${focus.fields.title.slice(0, 60)}"`)
+      Object.assign(written, focus.fields)
+    } else if (focus.issue) {
+      console.warn(`[multiStage] manşet odağı düzelmedi: "${written.title.slice(0, 60)}" (kaynak: "${input.originalTitle.slice(0, 60)}")`)
+    }
+  }
 
   // ── AI-ROLE-1: kişi unvanları kaynağa göre (model eski unvan ekleyebiliyor) ──
   if (written.aiWritten) {
@@ -270,6 +289,24 @@ export async function runMultiStageEditor(input: MultiStageInput): Promise<Multi
     stage1FailFastReason: suppressStage3 ? completeness.reason ?? undefined : undefined,
     stage3Suppressed,
   }
+}
+
+/** Manşet editörü: tek, kısa çağrı. */
+async function askHeadlineEditor(system: string, user: string): Promise<Record<string, unknown>> {
+  const { deepseekChatCompletion } = await import('@/lib/ai/deepseekClient')
+  const raw = await deepseekChatCompletion({
+    messages: [
+      { role: 'system', content: system },
+      { role: 'user', content: user },
+    ],
+    temperature: 0.4,
+    maxTokens: 1100,
+    timeoutMs: 20_000,
+    disableThinking: true,
+    jsonMode: true,
+    telemetry: { agentName: 'stage1_headline', operation: 'headline_focus_fix', attempt: 1, promptVersion: 'headline-focus:v2' },
+  })
+  return JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] ?? raw) as Record<string, unknown>
 }
 
 function failFastStage3Placeholder(forcedCategoryId?: string): CategoryResult {

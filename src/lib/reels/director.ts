@@ -12,14 +12,17 @@ import { guardRoles } from '@/lib/ai/editorial/roleGuard'
 import { formatTrDate } from '@/lib/ai/editorial/followUp'
 import type { ReelStyle } from './reelOptions'
 import type { ReelPersona } from './personas'
+import { headlineAnswer, sourceTitleFits, tellsSourceStory, tollInsteadOfStory } from '@/lib/ai/editorial/headlineFocus'
 import { NEWS_FOCUS_RULE, TONE_STRUCTURE } from './voiceTones'
 import { buildVoiceText, VOICE_MAX_CHARS } from './timeline'
 import { cleanForVoice, measuredPunctuation, softenVoiceLanguage } from './voiceEditor/language'
 import { VOICE_ACTIONS, VOICE_LIMIT_DEFAULT, VOICE_OPTIONS_DEFAULT, detectVoiceCategory, type VoiceActionId, type VoiceCategoryId, type VoiceEditorOptions } from './voiceEditor/options'
-import { voiceEditorBase, voiceEditorBrief } from './voiceEditor/prompt'
+import { HOOK_TARGET, voiceEditorBase, voiceEditorBrief } from './voiceEditor/prompt'
 
 export type DirectorInput = {
   title: string
+  /** Kaynağın özgün manşeti (haberin asıl konusu); bizim başlık ondan uzaklaşmış olabilir */
+  sourceTitle?: string | null
   summary: string
   categoryId: string
   categoryLabel: string
@@ -149,7 +152,7 @@ export function scriptFlaws(script: string, places?: string[] | null): string[] 
     if (frontLoaded(sent)) out.push(`front:${sent}`)
     else if (i === 0 && placeHeavyLead(sent)) out.push(`placelead:${sent}`)
     if (i === 0 && BARE_LEAD.test(sent)) out.push(`barelead:${sent}`)
-    else if (i === 0 && places && !leadPresentsNews(sent, places)) out.push(`noplace:${sent}`)
+    else if (i === 0 && places && !leadPresentsNews(sent, places) && !opensWithHook(ss, places)) out.push(`noplace:${sent}`)
     if (commaSplice(sent)) out.push(`splice:${sent}`)
     const alias = ALIAS_UNLINKED.exec(sent)
     if (alias) out.push(`alias:${alias[0]}`)
@@ -190,6 +193,7 @@ export function placeNames(place: string | null | undefined, ...texts: string[])
   // «Antalya Havalimanı'nda», «Fatih Mahallesi'nde»: genel yer sözcüğü değil, önündeki özel ad alınır
   for (const t of texts) {
     for (const m of (t ?? '').matchAll(/(?<!\p{L})(?:(\p{Lu}\p{Ll}{2,})\s+)?(\p{Lu}\p{Ll}{2,})['’](?:n?[dt][ae])(?!\p{L})/gu)) {
+      if (EVENT_NAME.test(m[2]!)) continue
       for (const w of [m[1], m[2]]) if (w && !NOT_PLACE.test(w) && !GENERIC_PLACE.test(w)) out.add(fold(w))
     }
     // «Aksaray'ın Hacılar Harmanı Mahallesi'nde»: iyelikli il / ilçe. Canlı deneme (22 Ara 2026): «Aksaray'da …» diye
@@ -200,6 +204,8 @@ export function placeNames(place: string | null | undefined, ...texts: string[])
   }
   return [...out]
 }
+/** «Türkiye Kupası'nda», «Şampiyonlar Ligi'nde»: turnuva ve yarışma adı yer değildir (24 Ara 2026: doğru girişin önüne skorlu başlık konuyordu). */
+const EVENT_NAME = /^(?:kupa|lig|şampiyona|turnuva|olimpiyat|playoff|gala|festival|ödül|derbi|maç|final|yarışma|dizi|film|program|meclis|kanun|yasa|bakanlı|parti)/iu
 /** İlk cümle haberi sunuyor mu: olayı bilinen saymıyor ve (yer biliniyorsa) yeri söylüyor. */
 export function leadPresentsNews(first: string, names: string[]): boolean {
   if (!first || BARE_LEAD.test(first)) return false
@@ -208,13 +214,26 @@ export function leadPresentsNews(first: string, names: string[]): boolean {
   return names.some((n) => f.includes(n.length > 6 ? n.slice(0, n.length - 1) : n))
 }
 /**
+ * İLK 3 SANİYE (24 Ara 2026): kısa ve somut kanca (sayı, söz, kişi ya da ünlem), yeri ikinci cümle söylüyor.
+ * «Enkazın altından 112'yi kendisi aradı! Konya'da çöken apartmandan kurtulan Mehmet henüz 7 yaşında.»
+ */
+export function opensWithHook(ss: string[], names: string[]): boolean {
+  const [first, second] = ss
+  if (!first || !second || first.length > 80 || first.split(/\s+/).length < 4 || BARE_LEAD.test(first)) return false
+  return /\d|!|["“«]|\s\p{Lu}\p{Ll}/u.test(first) && leadPresentsNews(second, names)
+}
+const OFFICIAL_LEAD = /meydana gelen|edinilen bilgi|alınan bilgi|(?:bildirildi|öğrenildi|belirtildi)[.!?…]*$/iu
+/** İlk cümle üç saniyede yakalamıyor: çok uzun ya da resmî kalıpla açılıyor. */
+export const slowLead = (first: string): boolean => first.length > 95 || OFFICIAL_LEAD.test(first)
+
+/**
  * Yazar (AI) girişi kurmadıysa giriş kuralla konur: özetin ilk cümlesi (editörün yazdığı giriş) ya da başlık.
  * Girişle aynı bilgiyi tekrarlayan cümle çıkar; ayrıntı cümleleri girişten sonra sırayla kalır.
  */
 export function ensureNewsLead(script: string, i: { title: string; summary: string; place?: string | null }, max = NEWS_SCRIPT_MAX): { script: string; fixed: boolean } {
   const ss = sentencesOf(script)
   const names = placeNames(i.place, i.title, i.summary)
-  if (!ss.length || leadPresentsNews(ss[0]!, names)) return { script, fixed: false }
+  if (!ss.length || leadPresentsNews(ss[0]!, names) || opensWithHook(ss, names)) return { script, fixed: false }
   const closed = (x: string) => /[.!?…]["'”’»)\]]*$/u.test(x)
   // «Alanya 2. Ağır Ceza»: sıra sayısında bölünen özet cümlesi yeniden birleşir
   const sumS = sentencesOf(i.summary ?? '')
@@ -374,6 +393,7 @@ export function headlineVerbStem(title: string): string | null {
   return `${prev} ${m[1]}`
 }
 
+const SOURCE_LEAD_FIX = 'giriş haberin odağını değil arka planını anlatıyor. İlk cümle HABERİN ODAĞI satırındaki bilgiyi sahibiyle söylesin; skor, sayı ya da eski olay ikinci cümlede kısaca geçsin.'
 const LEAD_FIX =
   'yazdığın metnin ilk cümlesi başlıktaki asıl konuyu değil, ana olayı / arka planı anlatıyor. ' +
   'İlk cümle başlığın konusu olan BUGÜNKÜ gelişme olsun; ana olay (skor, ilk olay) en fazla bir yan cümleyle ve geçmiş zamanla geçsin.'
@@ -395,13 +415,15 @@ function fixFor(code: string, target: { lo: number; hi: number }): string {
     case 'person': return `şu cümle sunucunun kendi sözü gibi duyuluyor: "${v}" Sözü sahibine bağla ve üçüncü kişiyle aktar ("benimle" yerine "kendisiyle", "evim" yerine "evinin").`
     case 'front': return `şu cümlede özne çok geç geliyor: "${v}" Cümleye kişi ya da kurumla başla; ayrıntıyı (ceza, yaş, yer) ayrı cümleye al.`
     case 'placelead': return `ilk cümle uzun bir yer öbeğiyle açılıyor, kimden söz edildiği çok geç geliyor: "${v}" İlk cümleyi kısalt: önce kim ve ne oldu, yer kısaca ("İzmir'de 32 yaşındaki bir kişi tutuklandı."); ayrıntıyı (soruşturma, mahalle, düzenek) sonraki cümlelere al.`
-    case 'noplace': return `ilk cümle haberi sunmuyor, nerede olduğunu söylemiyor: "${v}" Haberi ilk kez duyan birine sun: ilk cümle nerede (il ya da ilçe), kim ve ne oldu söylesin ("Antalya'nın Gazipaşa ilçesinde bıçaklanan Özge Çelik, duruşmada yaşadıklarını anlattı."); ayrıntı (sayılar, ifadeler) sonraki cümlelerde.`
+    case 'noplace': return `ilk cümle haberi sunmuyor, nerede olduğunu söylemiyor: "${v}" Haberi ilk kez duyan birine sun: ilk cümle nerede (il ya da ilçe), kim ve ne oldu söylesin ("Antalya'nın Gazipaşa ilçesinde bıçaklanan Özge Çelik, duruşmada yaşadıklarını anlattı."); ayrıntı (sayılar, ifadeler) sonraki cümlelerde. İlk cümle kısa bir kancaysa yeri ikinci cümlede söyle.`
+    case 'slowlead': return `ilk cümle izleyiciyi ilk 3 saniyede yakalamıyor, uzun ya da resmî: "${v}" En çok ${HOOK_TARGET} karakterlik bir kancayla aç: haberin odağındaki en çarpıcı somut ayrıntı başta olsun; kim, nerede ve nasıl sorusunu ikinci cümle yanıtlasın.`
     case 'barelead': return `ilk cümle olayı dinleyici biliyormuş gibi açıyor: "${v}" Haberi ilk kez duyan birine sun: ilk cümle nerede (il), ne oldu ve sonucu söylesin ("Aksaray'da bir sitenin otoparkında çıkan yangında 20 araç kullanılamaz hale geldi."); sokak, saat ve nasıl başladığı sonraki cümlelere kalsın.`
     case 'splice': return `şu cümlede iki ayrı olay virgülle birleşmiş: "${v}" Her olayı ayrı cümlede, noktayla ver.`
     case 'alias': return `"${v}" yarım kalıyor: kişinin hangi adla tanındığı söylenmiyor. "Sahne adı X olan Y" ya da "X'in asıl adı Y" diye bağla, sonra kişiyi hep aynı adla an.`
     case 'event': return `"${v}" olayını iki ayrı cümlede anlatmışsın. Bir kez söyle; ikinci cümleyi çıkar ya da yeni bir bilgiyle değiştir.`
     case 'role': return `"${v}" sözcüğünü üç kez kullanmışsın. Kişiyi bir kez tanıt, sonra hep aynı adıyla an.`
     case 'lead_not_latest': return `başlık "${v}…" diyor ama ilk cümle bu sonucu değil, daha önceki bir adımı anlatıyor. İlk cümle başlıktaki son gelişmeyi söylesin; önceki adımlar sonra, zaman sırasıyla gelsin.`
+    case 'lead_off_source': return SOURCE_LEAD_FIX
     case 'bad_json': return 'yanıtın istenen JSON biçiminde değildi.'
     default: return LEAD_FIX
   }
@@ -445,13 +467,26 @@ export const NAHABER_VOICE_STYLE =
  */
 export const EAR_CORE_RULES =
   'TEMEL KURALLAR (öncelik sırasıyla; diğer bütün kurallardan önce gelir): ' +
-  '1) GİRİŞ = SON GELİŞME: ilk cümle başlıktaki sonucu söyler; dinleyeni yakalayan bir kanca olabilir ama yine yeri ve olayı söyler ("Konya\'da gece yarısı facianın eşiğinden dönüldü!") (başlık "tutuklandı" diyorsa giriş de tutuklamayı söyler; gözaltı, sevk gibi önceki adımlarla açma). Giriş haberi ilk kez duyan birine sunar: nerede (il), ne oldu, sonucu ("Aksaray\'da bir sitenin otoparkında çıkan yangında 20 araç kullanılamaz hale geldi."); "Yangın, …", "Olay, …" diye olayı bilinen sayarak açma. ' +
+  '1) GİRİŞ = SON GELİŞME: ilk cümle başlıktaki sonucu söyler; dinleyeni yakalayan bir kanca olabilir ama yine yeri ve olayı söyler ("Konya\'da gece yarısı facianın eşiğinden dönüldü!") (başlık "tutuklandı" diyorsa giriş de tutuklamayı söyler; gözaltı, sevk gibi önceki adımlarla açma). Giriş haberi ilk kez duyan birine sunar: ilk iki cümle nerede (il), ne oldu ve sonucu söyler; ilk cümle kısa kancadır, yer sığmazsa ikinci cümleye geçer ("Aksaray\'da bir sitenin otoparkında çıkan yangında 20 araç kullanılamaz hale geldi."); "Yangın, …", "Olay, …" diye olayı bilinen sayarak açma. ' +
   '2) ÖZNE BAŞTA: cümleye kişi, kurum ya da olayla başla; özneden önce en çok 3 sözcük. "Hakkında kesinleşmiş 30 ay hapis cezası bulunan rapçi X" gibi uzun sıfat-fiil öbeğiyle açma; ayrıntıyı ayrı cümleye al. ' +
   '3) CÜMLEDE TEK BİLGİ: iki olayı virgülle bağlama ("gözaltına aldı, ... tutuklandı" yerine iki cümle). ' +
   '4) ZAMAN SIRASI: girişten sonra olayları oluş sırasıyla anlat; geriye dönüş en çok bir cümle. ' +
   '5) KİŞİ BİR KEZ TANITILIR: kişinin iki adı varsa (sahne adı, lakap, asıl ad) ikisini tek cümlede açıkça bağla ("Sahne adı Ati242 olan Atilla Serin" ya da "Rapçinin asıl adı Atilla Serin."); "sahne adıyla tanınan X" deme. Sonra kişiyi hep aynı kısa adla an; rol sözcüğünü (rapçi, sürücü, şüpheli) üst üste yineleme. ' +
   '6) HER BİLGİ BİR KEZ: aynı olayı (gözaltı, tutuklama, ölüm) ve aynı sayıyı ikinci kez söyleme; son cümle yeni bir bilgi ya da son durum olsun. ' +
   'YAZIM SIRASI: haber metninin cümlelerini sırayla kısaltma. Önce "facts" alanına olguları çıkar, sonra seslendirmeyi YALNIZ bu olgulardan, haber metnine bakmadan, kulak için baştan kur. '
+
+/**
+ * SESLENDİRMENİN ODAĞI (24 Ara 2026, bütün kategoriler): kaynağın manşetindeki bilgi haber metnimizde
+ * geçiyorsa sunucu onunla açar. Geçmiyorsa susulur: seslendirme yalnız haberde yazanı söyler.
+ */
+export function voiceFocus(i: Pick<DirectorInput, 'title' | 'summary' | 'body' | 'sourceTitle'>): string | null {
+  const ours = `${i.summary}\n${i.body ?? ''}`
+  return i.sourceTitle?.trim() && sourceTitleFits(i.sourceTitle, `${i.title}\n${ours}`) ? headlineAnswer(i.sourceTitle, ours).sentence : null
+}
+const focusLine = (i: DirectorInput): string => {
+  const s = voiceFocus(i)
+  return s ? `\nHABERİN ODAĞI (giriş bunu söyler, arka plandaki skor / sayı / eski olay sonra ve kısaca gelir): ${s.slice(0, 350)}` : ''
+}
 
 export function directorPrompt(i: DirectorInput, persona: ReelPersona, oneSentence: boolean): { system: string; user: string } {
   const voice = i.voice ?? VOICE_OPTIONS_DEFAULT
@@ -487,6 +522,7 @@ export function directorPrompt(i: DirectorInput, persona: ReelPersona, oneSenten
         : '\nYanıtı yalnızca JSON ver: {"style":"haber|spor|magazin|analiz","facts":{"son_gelisme":"başlıktaki sonuç, tek cümle","kisiler":"her kişi: kullanılacak ad, varsa diğer adı, rolü, yaşı","sira":["olaylar oluş sırasıyla, her biri birkaç sözcük"]},"script":"..."}'),
     user:
       `Bugün: ${formatTrDate(Date.now(), true)}\nKategori: ${i.categoryLabel}${i.place?.trim() ? `\nHaberin yeri: ${i.place.trim()} (metinde yer yoksa girişte bunu kullan)` : ''}\nBaşlık: ${i.title}\nÖzet: ${i.summary.slice(0, 900)}` +
+      (oneSentence ? '' : focusLine(i)) +
       (!oneSentence && i.body?.trim() ? `\nHaber metni: ${i.body.replace(/\s+/g, ' ').trim().slice(0, NEWS_BODY_MAX)}` : '') +
       (i.history?.trim() ? `\n\n${i.history.trim().slice(0, 1500)}` : '') +
       (i.action
@@ -565,16 +601,25 @@ export async function directReel(
     // AI-ROLE-1: kaynakta olmayan / eski unvan seslendirmeye girmez
     const roles = guardRoles(one ? polish(raw0) : dropHollowClosing(polish(raw0), source), source).text
     const script = one ? roles : shortenToLimit(keepRest(roles), max, i.title)
-    const lead = one ? null : leadProblem(script, i.title)
+    // Giriş (ilk iki cümle) kaynağın manşetindeki haberi söylemiyorsa düzelttirilir
+    // ya da kaynağın öne çıkarmadığı ölü / yaralı sayısıyla açılıyorsa düzelttirilir
+    const ours = `${i.summary}\n${i.body ?? ''}`
+    const opening = sentencesOf(script)
+    const offSource = !one && !!voiceFocus(i) && (!tellsSourceStory(opening.slice(0, 2).join(' '), i.sourceTitle, ours) || tollInsteadOfStory(opening[0] ?? '', i.sourceTitle, ours, 1))
+    // Giriş kaynağın haberini söylüyorsa bizim (kaymış olabilecek) başlığımıza göre ayrıca ölçülmez
+    const onSource = !!voiceFocus(i) && tellsSourceStory(opening[0] ?? '', i.sourceTitle, ours)
+    const lead = one ? null : offSource ? 'lead_off_source' : onSource ? null : leadProblem(script, i.title)
+    const slow = !one && voice.strongLead && opening[0] && slowLead(opening[0]) ? [`slowlead:${opening[0]}`] : []
     return {
       style: (['haber', 'spor', 'magazin', 'analiz'] as const).find((s) => s === j.style) ?? ruleStyle,
       script,
       problem: problemOf(script),
-      flaws: one ? [] : [...(lead ? [lead] : []), ...scriptFlaws(script, placeNames(i.place, i.title, i.summary))],
+      flaws: one ? [] : [...(lead ? [lead] : []), ...slow, ...scriptFlaws(script, placeNames(i.place, i.title, i.summary))],
     }
   }
   // GİRİŞ SERT KURAL: düzeltme turlarından sonra da giriş yoksa kuralla konur
-  const withLead = (script: string) => (one ? script : shortenToLimit(ensureNewsLead(script, i, max).script, max, i.title))
+  // Haberin odağını söyleyen giriş, yer geçmese de başlıkla değiştirilmez
+  const withLead = (script: string) => (one || (!!voiceFocus(i) && !BARE_LEAD.test(script) && tellsSourceStory(sentencesOf(script)[0] ?? '', i.sourceTitle, `${i.summary}\n${i.body ?? ''}`)) ? script : shortenToLimit(ensureNewsLead(script, i, max).script, max, i.title))
   const done = (d: Draft, script: string, note?: string): DirectorResult => ({ style: i.breaking ? 'haber' : d.style, voiceText: spokenForm(withLead(script)), source: 'ai', ...(note ? { note } : {}) })
   let best: Draft
   try {
@@ -599,7 +644,7 @@ export async function directReel(
     return rest[0] === ss[0] && rest.length >= 3 && !problemOf(rest.join(' ')) ? { script: rest.join(' '), bad } : null
   }
   const askable = best.flaws.filter((f) => !f.startsWith('repeat:'))
-  const leadFlaw = askable.some((f) => /^(?:lead_|noplace|barelead|placelead|glued|person)/.test(f))
+  const leadFlaw = askable.some((f) => /^(?:lead_|slowlead|noplace|barelead|placelead|glued|person)/.test(f))
   if ((best.problem && !salvage(best)) || (!best.problem && (leadFlaw || askable.length >= 2))) {
     const issues = [...(best.problem ? [best.problem] : []), ...best.flaws]
     try {

@@ -35,6 +35,8 @@ KÖTÜ (hafta özeti): "Beşiktaş'tan üç gol" (bütün haftayı tek maça ind
 İYİ (takip): "Küçükçekmece'deki kazada otomobil sürücüsü tutuklandı"
 KÖTÜ (takip): "Küçükçekmece'de motosiklet otomobille çarpıştı: 21 yaşındaki sürücü hayatını kaybetti" (10 gün önceki olay yeni gibi)
 İYİ (yeni ayrıntı; kaynak: "Çöken binayla ilgili skandal detay ortaya çıktı: Bu ilanla satmaya çalışmışlar"): "Konya'da çöken binadaki daire 4 milyon 150 bin liraya satışa çıkarılmış"
+İYİ (değerlendirme; kaynak: "Galibiyetin ardından 'günün en büyük kaybedeni' diyerek açıkladı"): "Serkan Korkmaz, 7-0'lık maçta Deniz Gül'ü günün kaybedeni olarak gösterdi"
+KÖTÜ (değerlendirme): "Galatasaray, Muşspor'u 7-0 mağlup etti" (yorum haberi maç sonucuna döndü, kaynağın haberi kayboldu)
 KÖTÜ (yeni ayrıntı): "Karatay'da çöken binada 2 kişi hayatını kaybetti, 11 kişi kurtarıldı" (bilinen bilanço, kaynağın haberi kayboldu)`.trim()
 
 /**

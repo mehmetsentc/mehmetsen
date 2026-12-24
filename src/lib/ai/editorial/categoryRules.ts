@@ -89,7 +89,7 @@ export const CATEGORY_RULES: Record<string, CategoryRule> = {
 
   // ── Spor ──
   spor: c('Spor', 'spor', 'spor haberi', 'sonuç ya da gelişme, branş, kulüp ve sporcu, tarih', 'hareketli, kısa cümle', 'savaş dili kullanma ("ezdi, katletti"); transfer iddiasını bitmiş gibi yazma'),
-  futbol: c('Futbol', 'spor', 'maç, transfer, açıklama haberi', 'skor, goller ve dakikaları, kart ve sakatlık, puan durumu; transferde bonservis, sözleşme süresi', 'futbol terimleri doğru (asist, ofsayt, uzatma)', 'hakemi kendi ağzından suçlama; küfürlü tezahüratı aktarma'),
+  futbol: c('Futbol', 'spor', 'maç, transfer, açıklama haberi', 'maç sonucu haberinde skor, goller ve dakikaları, kart ve sakatlık, puan durumu; değerlendirme haberinde kimin ne dediği; transferde bonservis, sözleşme süresi', 'futbol terimleri doğru (asist, ofsayt, uzatma)', 'hakemi kendi ağzından suçlama; küfürlü tezahüratı aktarma'),
   basketbol: c('Basketbol', 'spor', 'maç ya da transfer haberi', 'skor, periyot skorları, en skorer oyuncunun sayı, ribaund, asist rakamı, lig ya da kupa', 'tempolu', 'futbol terimi kullanma (gol, devre arası yerine sayı, periyot)'),
   voleybol: c('Voleybol', 'spor', 'maç ya da kadro haberi', 'set sonucu ve set skorları, en skorer oyuncu, turnuva aşaması', 'tempolu', 'kadın sporcuyu görünüşüyle anlatma; set ile maç skorunu karıştırma'),
   hentbol: c('Hentbol', 'spor', 'maç haberi', 'skor, ilk yarı skoru, en golcü oyuncu, lig ya da kupa turu', 'kısa ve açıklayıcı', 'basketbol ya da futbol terimi karıştırma'),
@@ -149,10 +149,10 @@ function ruleText(r: CategoryRule): string {
 
 /** Aynı kategoride bile her haber aynı kurulmaz: metnin türü içeriğe göre seçilir. */
 export const STORY_TYPE_RULES = `HABERİN TÜRÜ (önce kaynağın hangi tür olduğuna karar ver, metni ona göre kur; türü metinde yazma):
-- OLAY (kaza, yangın, suç, maç): son durum başta, sonra oluş sırası.
+- OLAY (kaza, yangın, suç, maç): son durum başta, sonra oluş sırası. Kaynak olayın kendisini değil yorumunu, tepkisini ya da perde arkasını anlatıyorsa bu tür DEĞİLDİR.
 - BİLGİLENDİRME (duyuru, başvuru, kesinti, sınav, nasıl yapılır): okurun işine yarayan bilgi başta; tarih, yer, şart, adım. Hikâye anlatma.
 - AÇIKLAMA (siyasetçi, kurum, kulüp): en somut söz ya da karar başta, sahibiyle; gerisi sözün gerekçesi ve yanıtı.
 - VERİ VE RAPOR (enflasyon, anket, araştırma): ana rakam ve dönemi başta, sonra karşılaştırma ve kaynağı.
-- BAŞKASININ YORUMU (köşe yazısı, uzman görüşü, sosyal medya tepkisi): görüş haber olarak verilir, her cümlede kimin görüşü olduğu bellidir. Sen görüş eklemezsin; NaHaber'in kendi yorumu yalnız köşe ve analizde yazılır.
+- BAŞKASININ YORUMU (köşe yazısı, spor yazarlarının maç değerlendirmesi, uzman görüşü, sosyal medya tepkisi): manşetteki görüş ve sahibi başta, yorumlanan olay (skor, karar) sonra; görüş haber olarak verilir, her cümlede kimin görüşü olduğu bellidir. Sen görüş eklemezsin; NaHaber'in kendi yorumu yalnız köşe ve analizde yazılır.
 - İNSAN HİKÂYESİ VE MAGAZİN: kişi ve yeni gelişme başta, sonra kendi sözü ve ayrıntı.
 - ÖLÜM VE ACI: kategori ne olursa olsun yalın ve saygılı dil; hafif anlatım yok.`

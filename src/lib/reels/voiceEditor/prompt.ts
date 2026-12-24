@@ -5,7 +5,7 @@
  */
 import { VOICE_CATEGORIES, VOICE_STYLES, type VoiceCategoryId, type VoiceEditorOptions } from './options'
 
-export const VOICE_PROMPT_VERSION = 'voice-editor:v3'
+export const VOICE_PROMPT_VERSION = 'voice-editor:v4'
 
 export function voiceEditorBase(limit: number): string {
   return [
@@ -28,7 +28,18 @@ export function voiceEditorBase(limit: number): string {
 const ARCHITECTURE =
   'ANLATIM MİMARİSİ: 1) güçlü açılış (ilk üç saniye, gerçeğe uygun); 2) olayın bağlamı (tarih, konum, kişiler, nasıl başladığı); 3) haberin gelişimi (en önemli doğrulanmış ayrıntılar); 4) son durum (sonuç, soruşturma, beklenen açıklama); 5) etkili kapanış (doğal ve akılda kalıcı son cümle).'
 
+/** İLK 3 SANİYE KURALI (24 Ara 2026 kullanıcı kararı): bütün kategoriler, bütün seslendirme yolları. */
+export const HOOK_TARGET = 70
+export const FIRST_SECONDS_RULE =
+  `İLK 3 SANİYE KURALI (her haberde zorunlu): ilk cümle izleyiciyi durduran KANCADIR; en çok ${HOOK_TARGET} karakter, tek bilgi. ` +
+  'Kancayı haberin odağındaki en çarpıcı SOMUT ayrıntıdan kur: beklenmedik eylem, çarpıcı sayı, kısa söz, çelişki ya da sonuç. En ilginç sözcük cümlenin başında olsun; uzun yer öbeği, tarih ve kurum adıyla açma. ' +
+  'Yer kısaca sığmıyorsa ikinci cümlede söylenir; ikinci cümle kancanın kim, nerede ve ne olduğunu hemen açıklar. ' +
+  'Merak uyandır ama yanıltma: kancanın vaat ettiği bilgi haberde vardır ve metinde açıklanır; "inanamayacaksınız", "şok", "bakın ne oldu" gibi boş tuzak yok; iddia ve görüş sahibiyle söylenir. ' +
+  'Örnekler: "Enkazın altından 112\'yi kendisi aradı! Konya\'da çöken apartmandan kurtulan Mehmet henüz 7 yaşında."; "7 gollü galibiyetin bir de kaybedeni var! Spor yazarı Serkan Korkmaz\'a göre o isim Deniz Gül."; "Kiracıya yüzde 40 zam sınırı geliyor."; "Asansörü çalışmayan üst geçit törenle açıldı." ' +
+  'Ölüm, çocuk, hastalık ve afet haberinde kanca ünlemsiz ve saygılıdır; acı sömürülmez.'
+
 const STRONG_LEAD =
+  FIRST_SECONDS_RULE + '\n' +
   'İLK ÜÇ SANİYE: sıradan, bürokratik cümleyle açma ("meydana gelen olayda", "edinilen bilgiye göre", "…bildirildi" gibi). ' +
   'Zayıf: "Afyonkarahisar\'ın Işıklar beldesinde meydana gelen olayda bir kişi hayatını kaybetti." İyi: "Afyonkarahisar\'da eğlence mekânında başlayan tartışma, 28 yaşındaki Hüseyin Acun\'un hayatını kaybetmesiyle sonuçlandı." ' +
   'Zayıf: "Mardin\'de metruk binada yaşayan bir şahsın hayatını kaybettiği bildirildi." İyi: "Mardin\'de yürek burkan bir yalnızlık hikâyesi... Metruk bir binada kurduğu çadırda tek başına yaşayan 60 yaşlarındaki bir adam hayatını kaybetti." ' +

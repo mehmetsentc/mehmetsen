@@ -28,6 +28,7 @@ import { DEATH_LANGUAGE_RULE } from '@/lib/social/sensitiveNews'
 import { cutAtSentence, cutAtWord } from './fallbackText'
 import { ARTICLE_EAR_RULES, VOICE_PRECEDENCE_NOTE } from '@/lib/ai/editorial/editorCharacter'
 import { STORY_TYPE_RULES, TOPIC_GUIDE } from '@/lib/ai/editorial/categoryRules'
+import { sourceFocusBlock } from '@/lib/ai/editorial/headlineFocus'
 import { SOURCE_FIDELITY_RULES, sourceLengthRule } from '@/lib/ai/editorial/sourceFidelity'
 import { NEWS_PRESENTATION_RULES, stripEditorialSection, stripSourceNotes } from '@/lib/ai/editorial/newsPresentation'
 
@@ -182,13 +183,13 @@ function buildSourceBlock(input: WriterInput): string {
 Başlık: ${input.originalTitle}
 Özet: ${input.originalSummary || ''}
 İçerik:
-${content.slice(0, inputCharLimit('AI_STAGE1_MAX_INPUT_CHARS', 6000))}`
+${content.slice(0, inputCharLimit('AI_STAGE1_MAX_INPUT_CHARS', 9000))}`
 }
 
 function buildPrompt(input: WriterInput, includeSourceBlock: boolean): string {
   const revisionBlock = buildRevisionBlock(input)
-  // Son okunan talimat: kaynağa göre tek uzunluk kuralı
-  const contract = `${JSON_OUTPUT_CONTRACT}\n\n${sourceLengthRule(writerSource(input))}`
+  // Son okunan talimatlar: haberin konusu (kaynağın manşeti ve gövdedeki karşılığı) ve kaynağa göre tek uzunluk kuralı
+  const contract = [JSON_OUTPUT_CONTRACT, sourceFocusBlock(input.originalTitle, input.originalContent || input.originalSummary), sourceLengthRule(writerSource(input))].filter(Boolean).join('\n\n')
   if (!includeSourceBlock) {
     return `${revisionBlock}\n${contract}`.replace(/^\n+/, '')
   }
@@ -227,7 +228,7 @@ export function buildStage1WriterPrompt(
   const userContent = override ? `${override}\n\n${writerTail}` : writerTail
   const sourceArticle = (input.originalContent || input.originalSummary || '').slice(
     0,
-    inputCharLimit('AI_STAGE1_MAX_INPUT_CHARS', 6000)
+    inputCharLimit('AI_STAGE1_MAX_INPUT_CHARS', 9000)
   )
   return {
     systemContent,
