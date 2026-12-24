@@ -27,7 +27,7 @@ ${r.question}
 ${r.context ? `\nEk bilgi:\n${r.context}\n` : ''}
 Araştırmaya başlamadan önce plan hazırla. Soruları somut ve yanıtlanabilir yaz. Bakılacak kaynaklarda birincil belgeyi (Resmî Gazete, ihale ilanı, denetim raporu, mahkeme kararı, meclis tutanağı, şirket bildirimi) öne al. Elle sağlanması gereken belgeleri dürüstçe belirt. Bu aşamada konu hakkında sonuç ya da iddia yazma.`
 
-export const searchTask = (r: { question: string; plan: string; known: string; round: number; rounds: number; open: string }) => `Araştırma sorusu: ${r.question}
+export const searchTask = (r: { question: string; plan: string; known: string; round: number; rounds: number; open: string; room: number }) => `Araştırma sorusu: ${r.question}
 
 Plan:
 ${r.plan}
@@ -35,7 +35,7 @@ ${r.plan}
 Zaten elimizdeki kaynaklar (yeniden getirme):
 ${r.known || '—'}
 ${r.open ? `\nÖnceki turdan açık kalan sorular:\n${r.open}\n` : ''}
-Arama turu ${r.round}/${r.rounds}. Web araması yap ve soruları ilerleten kaynakları seç. Önce birincil ve resmî kaynak, sonra bağımsız haber kuruluşları. Aynı haberin kopyaları tek kaynaktır; ilk kaynağı seç. Karşı görüşü ve resmî yanıtı da ara. Adresi arama sonucunda gördüğün hâliyle yaz; arama sonucunda olmayan adres ekleme. Alıntı, sayfada birebir geçen bir cümle olsun; emin değilsen boş bırak.`
+Arama turu ${r.round}/${r.rounds}. Web araması yap ve soruları ilerleten en çok ${r.room} kaynağı seç. Önce birincil ve resmî kaynak, sonra bağımsız haber kuruluşları. Aynı haberin kopyaları tek kaynaktır; ilk kaynağı seç. Karşı görüşü ve resmî yanıtı da ara. Adresi arama sonucunda gördüğün hâliyle yaz; arama sonucunda olmayan adres ekleme. Alıntı, sayfada birebir geçen bir cümle olsun; emin değilsen boş bırak.`
 
 export const documentTask = (name: string, question: string) => `Araştırma sorusu: ${question}
 

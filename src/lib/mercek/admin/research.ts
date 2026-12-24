@@ -8,7 +8,7 @@ import { DOC_MAX_BYTES, downloadDocument, getDocument, saveDocument } from '../d
 import { startChat, startPlan, startResearch, STEP_TEXT, stopResearch, validDate, type Step } from '../engine'
 import { addArchiveById, addUrlSource, claimsOf, entitiesOf, eventsOf, linksOf, notesOf, sourcesOf } from '../file'
 import { audit, fail, getResearch, getSettings, iso, j, newId, one, rows, sql, type ResearchRow } from '../store'
-import { fold } from '../text'
+import { fold, shortTitle } from '../text'
 import { id, need, prose, usd, webUrl, type Handler } from './types'
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -53,7 +53,7 @@ export async function createResearch(p: z.output<typeof createBody>, uid: string
   const s = await getSettings()
   const rid = newId('mr')
   const { question, title, startKind, depth, profile, webSearch, ...input } = p
-  await rows(sql`INSERT INTO mercek_research (id, title, question, start_kind, input, depth, profile, web_search, limits, created_by) VALUES (${rid}, ${(title || question).slice(0, 160)}, ${question}, ${startKind}, ${j(input)}, ${depth}, ${profile}, ${webSearch}, ${j(s.depths[depth])}, ${uid})`)
+  await rows(sql`INSERT INTO mercek_research (id, title, question, start_kind, input, depth, profile, web_search, limits, created_by) VALUES (${rid}, ${shortTitle(title || question)}, ${question}, ${startKind}, ${j(input)}, ${depth}, ${profile}, ${webSearch}, ${j(s.depths[depth])}, ${uid})`)
   await audit({ actor: uid, action: 'research.create', type: 'research', id: rid, researchId: rid, detail: { startKind, depth } })
   return rid
 }

@@ -128,12 +128,14 @@ export function costUsd(model: string, u: Usage): number {
 /** Türkçe metin için temkinli token tahmini. */
 export const tokensOf = (chars: number) => Math.ceil(chars / 2.3)
 /** Bir arama sonucunun bağlama getirdiği yaklaşık girdi; sonuçlar turun sonraki adımlarında yeniden okunur. */
-const TOKENS_PER_SEARCH = 9_000
-/** Çağrı öncesi ayrılan üst tahmin. */
+const TOKENS_PER_SEARCH = 11_000
+/** Claude'un düşünmesi de çıktı sınırına ve faturaya girer. Bu pay olmadan yanıt JSON bitmeden kesilir (24 Ara 2026, ilk canlı araştırma). */
+export const THINKING_TOKENS = 10_000
+/** Çağrı öncesi ayrılan üst tahmin. `maxOutput` yalnız yanıt metnidir; düşünme payı burada eklenir. */
 export function reserveUsd(model: string, inputTokens: number, maxOutput: number, searches = 0): number {
   let input = inputTokens
   for (let i = 1; i <= searches; i++) input += inputTokens * 0.25 + TOKENS_PER_SEARCH * (1 + (i - 1) * 0.35)
-  return Math.round(costUsd(model, { input: Math.round(input), output: maxOutput, cacheRead: 0, cacheWrite: 0, searches }) * 1e6) / 1e6
+  return Math.round(costUsd(model, { input: Math.round(input), output: maxOutput + THINKING_TOKENS, cacheRead: 0, cacheWrite: 0, searches }) * 1e6) / 1e6
 }
 
 // ── Genel ayarlar ────────────────────────────────────────────────────────────
@@ -161,7 +163,7 @@ export const DEFAULT_SETTINGS: MercekSettings = {
 export function estimateResearch(s: Pick<MercekSettings, 'models'>, l: DepthLimits, o: { webSearch: boolean; documents: number; urls: number }): { totalUsd: number; steps: Array<{ name: string; usd: number }> } {
   const steps: Array<{ name: string; usd: number }> = []
   if (o.webSearch) steps.push({ name: `Kaynak arama (${l.searchRounds} tur, tur başına en çok ${l.maxSearches} arama)`, usd: l.searchRounds * reserveUsd(s.models.search, 3_000, 6_000, l.maxSearches) })
-  if (o.documents) steps.push({ name: `Belge analizi (${o.documents} belge)`, usd: o.documents * reserveUsd(s.models.analyze, 40_000, 6_000) })
+  if (o.documents) steps.push({ name: `Belge analizi (${o.documents} belge)`, usd: o.documents * reserveUsd(s.models.analyze, 40_000, 10_000) })
   const sources = Math.min(l.maxSources, o.webSearch ? l.maxSources : Math.max(1, o.urls + o.documents))
   steps.push({ name: 'Analiz: iddia, bağlantı, kronoloji', usd: reserveUsd(s.models.analyze, 4_000 + sources * EXCERPT_TOKENS, l.maxOutputTokens) })
   if (l.verifyPass) steps.push({ name: 'Karşı doğrulama', usd: reserveUsd(s.models.analyze, 6_000 + sources * EXCERPT_TOKENS, Math.min(l.maxOutputTokens, 10_000)) })

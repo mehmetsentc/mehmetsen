@@ -37,10 +37,16 @@ export function wrap(nonce: string, label: string, body: string): string {
   return `<kaynak-${nonce} etiket="${label.replace(/["<>\n]/g, ' ').slice(0, 200)}">\n${body.replaceAll(nonce, '')}\n</kaynak-${nonce}>`
 }
 
+/** Başlık sınırı aşınca sözcük ortasından kesilmez. */
+export function shortTitle(s: string, max = 160): string {
+  const t = s.replace(/\s+/g, ' ').trim()
+  return t.length <= max ? t : `${t.slice(0, max - 1).replace(/\s+\S*$/, '')}…`
+}
+
 export function slugTr(s: string): string {
   return s.toLocaleLowerCase('tr-TR').replace(/[çğıöşüâîû]/g, (c) => ({ ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u', â: 'a', î: 'i', û: 'u' })[c]!).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 }
-const STOP = new Set('acaba ama ancak bir bile bunu bunun buna çok daha dair değil diye eden etti gibi göre hangi hakkında hem hep her için ile ilgili ise işte kadar kaç kim mi mı mu mü nasıl ne neden nedir nerede niçin olan olarak oldu olduğu sonra şey son tüm var ve veya yapılan yine yok zaman'.split(' '))
+const STOP = new Set('acaba ama ancak bir bile bunu bunun buna çok daha dair değil diye eden etti gibi göre hangi hakkında hem hep her için ile ilgili ise işte kadar kaç kim mi mı mu mü nasıl ne neden nedir nerede niçin olan olarak oldu olduğu sonra şey son tüm var ve veya yapılan yine yok zaman verilen verildi edilen edildi süren sürüyor yapımı yapım resmî resmi bağımsız kaynak kaynaklar kaynaklarla karşılaştır sayısı sayıları sayılarını ocak şubat mart nisan mayıs haziran temmuz ağustos eylül ekim kasım aralık'.split(' '))
 export const keywords = (s: string, max = 6) => [...new Set(fold(s).split(' ').filter((w) => w.length >= 4 && !STOP.has(w)))].slice(0, max)
 
 /** Anlatılan cümleyle en çok ortak sözcüğü (Türkçe ekler için kökçe) taşıyan metin. En az iki ortak kök yoksa hiçbiri uygun sayılmaz. */
