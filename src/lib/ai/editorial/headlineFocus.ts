@@ -128,6 +128,47 @@ function namesStory(line: string, sourceTitle: string, body: string | null | und
   return !!sentence && keys.filter((k) => own.some((x) => same(x, k))).length >= 2
 }
 
+/**
+ * SESLENDİRME GİRİŞİ (24 Ara 2026, Karatay): «Çöken apartmanın enkazından 6 kişi sağ çıkarıldı» yalnız «enkaz» sözcüğüyle
+ * doğru sanılıyordu. Dayanak cümle bulunduysa giriş onun en az iki sözcüğünü söylemeli; bulunamadıysa ölçülmez.
+ */
+export function openingMissesStory(text: string, sourceTitle: string | null | undefined, body: string | null | undefined): boolean {
+  const src = (sourceTitle ?? '').trim()
+  if (!src || !body || !text.trim()) return false
+  const { at, keys } = headlineAnswer(src, body)
+  if (at < 0 || !keys.length) return false
+  const own = words(text)
+  const hits = (list: string[]) => list.filter((k) => own.some((x) => same(x, k))).length
+  const head = uniq(words(src))
+  // «büyük galibiyet» ile «en büyük kaybeden» aynı şey değildir: genel niteleme, başka sözcük varsa sayılmaz
+  const telling = keys.filter((k) => !GENERIC.test(k))
+  const need = telling.length >= 2 ? telling : keys
+  if (hits(need) >= Math.min(2, need.length)) return false
+  // Üstü kapalı manşetin («… diyerek açıkladı») sözcüklerini yinelemek bilgiyi vermek değildir
+  if (VEILED.test(lower(src))) return true
+  if (hits(head) >= Math.max(2, head.length / 2)) return false
+  // Manşet de giriş de ölümü ya da aynı iki özel adı söylüyorsa haber söylenmiştir («Richarlison Trabzonspor'da»)
+  if (DEATHS.test(lower(src)) && DEATHS.test(lower(text)) && hits(head) >= 1) return false
+  const names = uniq(words([...src.matchAll(/(?<=[\p{L}\p{N},'’] )\p{Lu}[\p{L}'’]+/gu)].map((m) => m[0]).join(' ')))
+  return hits(names) < 2
+}
+const GENERIC = /^(?:büyük|küçük|günün|genç|güzel|özel|son|iyi|kötü)/u
+
+const SPEAKER = /(?<!\p{L})(\p{Lu}\p{Ll}+(?: \p{Lu}\p{Ll}+){1,2}):\s/gu
+/**
+ * Kaynağın asıl haberi anlatan bölümü: dayanak cümle, bir önceki ve iki sonraki cümle. Söz bir yazarın bölümündeyse adı da
+ * gelir; ad yalnız bizim haberimizde de geçiyorsa verilir (yanlış kişiye mal edilmesin). Metnin tamamı verilmez: editörün
+ * haberden çıkardığı ayrıntı seslendirmeye dönmemeli.
+ */
+export function storyExcerpt(sourceTitle: string, body: string, ours: string): string {
+  const { at, sentence } = headlineAnswer(sourceTitle, body)
+  if (at < 0 || !sentence) return ''
+  const text = sentences(body).slice(Math.max(0, at - 1), at + 3).join(' ').slice(0, 900)
+  const flat = body.replace(/\s+/g, ' ')
+  const speaker = [...flat.slice(0, Math.max(0, flat.indexOf(sentence))).matchAll(SPEAKER)].pop()?.[1]
+  return speaker && !text.includes(speaker) && ours.includes(speaker) ? `${speaker} yazdı: ${text}` : text
+}
+
 /** Yazara verilen son söz: haberin konusu ve kaynaktaki dayanağı. Bütün kategoriler ve bütün editörler. */
 export function sourceFocusBlock(sourceTitle: string | null | undefined, body: string | null | undefined): string {
   const src = (sourceTitle ?? '').replace(/\s+/g, ' ').trim()
@@ -220,6 +261,7 @@ export const HEADLINE_FIX_SYSTEM = `Sen NaHaber'in manşet editörüsün. Verile
 - Bilinen arka planı (can kaybı, yaralı ve kurtarılan sayısı, maç skoru, önceki karar) title, seoTitle, socialHeadline ve pushTitle'a koyma; spotun ikinci cümlesinde ver.
 - "Skandal, şok, facia, göz göre göre, çarpıcı" gibi nitelemeleri alma; olguyu al. İddiayı iddia, görüşü sahibinin görüşü olarak yaz ("… olarak gösterdi", "… eleştirdi").
 - Metinde olmayan sayı, isim, sıfat ekleme. Sözü kimin söylediği metinde açıkça yazmıyorsa kimseye mal etme; bir kişinin eleştirisini başka bir söze çevirme.
+- Olayın önemini, etkisini ya da sonucunu kendin yorumlama ("önemli rol oynadı", "dikkat çekti"); metinde yazmıyorsa yazma.
 - title 6-12 kelime, en çok 85 karakter, çekimli yüklemle biten tam cümle, sonunda nokta yok.
 - spot: 2-3 tam cümle; ilk cümle bu bilgi, ikinci cümle olay (yer, sonuç). summary: en çok 120 karakter, tek cümle. seoTitle 50-60 karakter. pushTitle en çok 60 karakter.
 - lead: haberin yeni ilk paragrafı, 2-4 cümle; manşetteki bilgiyi sahibi ve gerekçesiyle, kendi cümlelerinle anlatır, spotu kopyalamaz.

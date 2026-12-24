@@ -12,7 +12,7 @@ import { guardRoles } from '@/lib/ai/editorial/roleGuard'
 import { formatTrDate } from '@/lib/ai/editorial/followUp'
 import type { ReelStyle } from './reelOptions'
 import type { ReelPersona } from './personas'
-import { headlineAnswer, numbersInSource, sourceTitleFits, tellsSourceStory, tollInsteadOfStory } from '@/lib/ai/editorial/headlineFocus'
+import { headlineAnswer, numbersInSource, openingMissesStory, sourceTitleFits, storyExcerpt, tellsSourceStory, tollInsteadOfStory } from '@/lib/ai/editorial/headlineFocus'
 import { NEWS_FOCUS_RULE, TONE_STRUCTURE } from './voiceTones'
 import { buildVoiceText, VOICE_MAX_CHARS } from './timeline'
 import { cleanForVoice, measuredPunctuation, softenVoiceLanguage } from './voiceEditor/language'
@@ -23,6 +23,8 @@ export type DirectorInput = {
   title: string
   /** Kaynağın özgün manşeti (haberin asıl konusu); bizim başlık ondan uzaklaşmış olabilir */
   sourceTitle?: string | null
+  /** Kaynağın özgün metni: yalnız girişi ölçmek ve asıl haberin geçtiği bölümü yazara vermek için */
+  sourceBody?: string | null
   summary: string
   categoryId: string
   categoryLabel: string
@@ -481,13 +483,35 @@ export const EAR_CORE_RULES =
  * SESLENDİRMENİN ODAĞI (24 Ara 2026, bütün kategoriler): kaynağın manşetindeki bilgi haber metnimizde
  * geçiyorsa sunucu onunla açar. Geçmiyorsa susulur: seslendirme yalnız haberde yazanı söyler.
  */
-export function voiceFocus(i: Pick<DirectorInput, 'title' | 'summary' | 'body' | 'sourceTitle'>): string | null {
+export function voiceFocus(i: Pick<DirectorInput, 'title' | 'summary' | 'body' | 'sourceTitle' | 'sourceBody'>): string | null {
   const ours = `${i.summary}\n${i.body ?? ''}`
-  return i.sourceTitle?.trim() && sourceTitleFits(i.sourceTitle, `${i.title}\n${ours}`) ? headlineAnswer(i.sourceTitle, ours).sentence : null
+  return i.sourceTitle?.trim() && sourceTitleFits(i.sourceTitle, `${i.title}\n${ours}`) ? headlineAnswer(i.sourceTitle, storyBody(i)).sentence : null
+}
+/** Giriş neye göre ölçülür: kaynağın metninde asıl haber bulunuyorsa ona, yoksa bizim haberimize. */
+const storyBody = (i: Pick<DirectorInput, 'summary' | 'body' | 'sourceTitle' | 'sourceBody'>): string =>
+  i.sourceBody && i.sourceTitle && headlineAnswer(i.sourceTitle, i.sourceBody).at >= 0 ? i.sourceBody : `${i.summary}\n${i.body ?? ''}`
+/** Kaynağın asıl haberi anlatan bölümü (kaynak metni yoksa boş). */
+const voiceExcerpt = (i: DirectorInput): string =>
+  i.sourceBody && voiceFocus(i) ? storyExcerpt(i.sourceTitle ?? '', i.sourceBody, `${i.title}\n${i.summary}\n${i.body ?? ''}`) : ''
+
+const LEANING = /^(?:o|onu|onun|bu|bunu|bunun|bunlar|ancak|ama|fakat|ayrıca|üstelik|böylece|ardından|çocuk|olay|olayda)(?!\p{L})/u
+/**
+ * Düzeltmeden sonra da giriş arka planda kaldıysa asıl haberi söyleyen cümle öne alınır (kanca varsa hemen arkasına).
+ * Sözcük değişmez; yalnız «Serkan Korkmaz ise …»deki karşıtlık bağı düşer. Yapay zekâ çağrısı yok.
+ */
+export function storyToFront(script: string, sourceTitle: string | null | undefined, body: string): string {
+  const ss = sentencesOf(script)
+  if (!openingMissesStory(ss.slice(0, 2).join(' '), sourceTitle, body)) return script
+  const at = ss.findIndex((x, k) => k > 1 && !LEANING.test(x.toLocaleLowerCase('tr-TR')) && !openingMissesStory(x, sourceTitle, body))
+  if (at < 0) return script
+  const told = ss[at]!.replace(/^((?:\p{Lu}[\p{L}'’]+ ){1,3})ise /u, '$1')
+  const rest = ss.filter((_, k) => k !== at)
+  return (/!["'”’»]?$/u.test(rest[0]!) ? [rest[0]!, told, ...rest.slice(1)] : [told, ...rest]).join(' ')
 }
 const focusLine = (i: DirectorInput): string => {
   const s = voiceFocus(i)
-  return s ? `\nHABERİN ODAĞI (giriş bunu söyler, arka plandaki skor / sayı / eski olay sonra ve kısaca gelir): ${s.slice(0, 350)}` : ''
+  const excerpt = voiceExcerpt(i)
+  return s ? `\nHABERİN ODAĞI (giriş bunu söyler, arka plandaki skor / sayı / eski olay sonra ve kısaca gelir): ${s.slice(0, 350)}${excerpt ? `\nODAĞIN KAYNAKTAKİ BÖLÜMÜ (ilk iki cümle buna dayanır; sözün sahibini adıyla yaz, belli değilse kimseye mal etme; haber metniyle çelişirse haber metni geçerli): ${excerpt}` : ''}` : ''
 }
 
 export function directorPrompt(i: DirectorInput, persona: ReelPersona, oneSentence: boolean): { system: string; user: string } {
@@ -580,13 +604,13 @@ export async function directReel(
   if (!llm) return { style: ruleStyle, voiceText: fallbackText, source: 'rules' }
   const one = !!opts.oneSentence
   const p = directorPrompt(i, persona, one)
-  const source = `${i.title} ${i.summary} ${i.body ?? ''}${i.action ? ` ${i.action.text}` : ''}`
+  const source = `${i.title} ${i.summary} ${i.body ?? ''}${one ? '' : ` ${voiceExcerpt(i)}`}${i.action ? ` ${i.action.text}` : ''}`
   const history = one ? '' : (i.history ?? '')
   // «Daha kısa» sonucu gerçekten kısa olur (canlı deneme: 800 karakterlik metin 859 dönmüştü)
   const max = one ? 140 : i.action?.id === 'kisa' ? Math.min(limit, Math.max(150, Math.round(i.action.text.length * 0.8))) : limit
   const target = actionTarget(i, scriptTarget(i, limit))
   type Draft = { style: ReelStyle; script: string; problem: string | null; flaws: string[]; hooked?: boolean }
-  const oursText = `${i.summary}\n${i.body ?? ''}`
+  const oursText = storyBody(i)
   const focused = !one && !!voiceFocus(i)
   /** İLK 3 SANİYE: geçerli kancayı metnin başına koyar; kısa değilse, uydurma sayı taşıyorsa ya da odağı söylemiyorsa null. */
   const withHook = (raw: unknown, script: string): string | null => {
@@ -597,6 +621,8 @@ export async function directReel(
     if (focused && !tellsSourceStory(h, i.sourceTitle, oursText)) return null
     const said = contentStems(h)
     const rest = sentencesOf(script).filter((x) => x !== h && repeatedShare(x, said) < 0.7)
+    // Kanca tek başına ya da ardından gelen cümleyle asıl haberi söylemeli
+    if (focused && openingMissesStory([h, rest[0] ?? ''].join(' '), i.sourceTitle, oursText)) return null
     const next = shortenToLimit([h, ...rest].join(' '), max, i.title)
     return problemOf(next) ? null : next
   }
@@ -626,11 +652,11 @@ export async function directReel(
     const script = hooked ?? plain
     // Giriş (ilk iki cümle) kaynağın manşetindeki haberi söylemiyorsa düzelttirilir
     // ya da kaynağın öne çıkarmadığı ölü / yaralı sayısıyla açılıyorsa düzelttirilir
-    const ours = `${i.summary}\n${i.body ?? ''}`
+    const ours = oursText
     const opening = sentencesOf(script)
-    const offSource = !one && !!voiceFocus(i) && (!tellsSourceStory(opening.slice(0, 2).join(' '), i.sourceTitle, ours) || tollInsteadOfStory(opening[0] ?? '', i.sourceTitle, ours, 1))
+    const offSource = !one && !!voiceFocus(i) && (!tellsSourceStory(opening.slice(0, 2).join(' '), i.sourceTitle, ours) || openingMissesStory(opening.slice(0, 2).join(' '), i.sourceTitle, ours) || tollInsteadOfStory(opening[0] ?? '', i.sourceTitle, ours, 1))
     // Giriş kaynağın haberini söylüyorsa bizim (kaymış olabilecek) başlığımıza göre ayrıca ölçülmez
-    const onSource = !!voiceFocus(i) && tellsSourceStory(opening[0] ?? '', i.sourceTitle, ours)
+    const onSource = !!voiceFocus(i) && !offSource && tellsSourceStory(opening[0] ?? '', i.sourceTitle, ours)
     const lead = one ? null : offSource ? 'lead_off_source' : onSource ? null : leadProblem(script, i.title)
     const slow = !one && voice.strongLead && opening[0] && slowLead(opening[0]) ? [`slowlead:${opening[0]}`] : []
     return {
@@ -643,8 +669,8 @@ export async function directReel(
   }
   // GİRİŞ SERT KURAL: düzeltme turlarından sonra da giriş yoksa kuralla konur
   // Haberin odağını söyleyen giriş, yer geçmese de başlıkla değiştirilmez
-  const withLead = (script: string, hooked = false) => (one || hooked || (!!voiceFocus(i) && !BARE_LEAD.test(script) && tellsSourceStory(sentencesOf(script)[0] ?? '', i.sourceTitle, `${i.summary}\n${i.body ?? ''}`)) ? script : shortenToLimit(ensureNewsLead(script, i, max).script, max, i.title))
-  const done = (d: Draft, script: string, note?: string): DirectorResult => ({ style: i.breaking ? 'haber' : d.style, voiceText: spokenForm(withLead(script, d.hooked)), source: 'ai', ...(note ? { note } : {}) })
+  const withLead = (script: string, hooked = false) => (one || hooked || (!!voiceFocus(i) && !BARE_LEAD.test(script) && tellsSourceStory(sentencesOf(script)[0] ?? '', i.sourceTitle, oursText)) ? script : shortenToLimit(ensureNewsLead(script, i, max).script, max, i.title))
+  const done = (d: Draft, script: string, note?: string): DirectorResult => ({ style: i.breaking ? 'haber' : d.style, voiceText: spokenForm(withLead(focused && !i.action ? storyToFront(script, i.sourceTitle, oursText) : script, d.hooked)), source: 'ai', ...(note ? { note } : {}) })
   let best: Draft
   try {
     best = read(await llm(p.system, p.user))

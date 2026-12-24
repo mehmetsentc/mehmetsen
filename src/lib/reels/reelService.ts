@@ -1,4 +1,5 @@
 import { getTemplateDefault, getTemplatePreset } from './templatePresetStore'
+import { chooseSourceText } from '@/lib/ai/editorial/sourceText'
 import { isSourceVideo } from './sourceEndCard'
 import { guardPartyTitles } from '@/services/newsroom/partyTitleGuard'
 import { isVideoEffectId, videoEffect } from '@/lib/edit/videoEffects'
@@ -120,6 +121,8 @@ export type ReelSource = {
   headline: string
   /** Kaynağın özgün manşeti: seslendirme haberin konusundan uzaklaşmasın */
   sourceTitle?: string | null
+  /** Haberin yazıldığı ham kayıt (`raw_…`): seslendirme girişi kaynağın kendi sözüne dayansın */
+  rawArticleId?: string | null
   summary: string
   /** REELS-13: the article body as plain text (≤ NEWS_BODY_MAX), source of the anchor script. */
   body?: string
@@ -201,6 +204,7 @@ export function reelSourceFromDoc(d: Record<string, unknown>, policy: { alwaysUs
     // SOCIAL-SENS-1: Reels metni, altyazı ve ses nötr haber diliyle.
     headline: neutralizeSocialText(str(d.title)),
     sourceTitle: str(d.originalTitle) || null,
+    rawArticleId: str(d.rssGuid).startsWith('raw_') ? str(d.rssGuid) : null,
     summary: neutralizeSocialText(str(d.summary) || str(d.spot) || str(d.description)),
     body: neutralizeSocialText(newsBodyText(d)),
     sourceText: neutralizeSocialText(newsSourceText(d)),
@@ -439,6 +443,15 @@ function newsSourceText(d: Record<string, unknown>): string {
 const toneIdOf = (src: ReelSource): VoiceToneId =>
   toneForNews({ categoryId: src.categoryId, title: src.headline, summary: src.summary, breaking: src.breaking, sensitivity: classifySensitivity({ title: src.headline, summary: src.summary, body: src.body }) })
 
+/** Seslendirmenin dayanacağı kaynak metni; kayıt yoksa ya da haber baştan değiştirilmişse null. */
+async function voiceSourceBody(src: ReelSource): Promise<string | null> {
+  if (!src.rawArticleId) return null
+  const { loadRawArticleText } = await import('@/services/crawler/editorial/rawSourceText')
+  const raw = await loadRawArticleText(src.rawArticleId)
+  const chosen = raw && chooseSourceText({ rawTitle: raw.title, rawBody: raw.body, formText: `${src.headline}\n\n${src.body ?? ''}` })
+  return chosen ? neutralizeSocialText(chosen.text) : null
+}
+
 /** The editor's decision for one story (also used by the studio «Önizle» step and the digest). */
 export async function planReel(src: ReelSource, opts: ReelBuildOptions = {}, oneSentence = false): Promise<ReelPlan> {
   const settings = await getReelVoiceSettings()
@@ -463,7 +476,7 @@ export async function planReel(src: ReelSource, opts: ReelBuildOptions = {}, one
     studioText
       ? { style: (await directReel({ title: src.headline, summary: src.summary, categoryId: src.categoryId, categoryLabel: src.category, breaking: src.breaking, postType: src.postType }, ruleFirst, null)).style, voiceText: studioText, source: 'studio' as const }
       : await directReel(
-          { title: src.headline, sourceTitle: src.sourceTitle, summary: src.summary, body: src.body ?? '', categoryId: src.categoryId, categoryLabel: src.category, breaking: src.breaking, postType: src.postType, place: src.place, toneHint: writeTone.script, structure: chosen ? TONE_STRUCTURE[VOICE_CATEGORIES[chosen].tone] : structureForNews(src.categoryId, toneId), history: src.history, voice: voiceEditor, voiceCategory, action: opts.voiceAction ?? null },
+          { title: src.headline, sourceTitle: src.sourceTitle, sourceBody: oneSentence ? null : await voiceSourceBody(src), summary: src.summary, body: src.body ?? '', categoryId: src.categoryId, categoryLabel: src.category, breaking: src.breaking, postType: src.postType, place: src.place, toneHint: writeTone.script, structure: chosen ? TONE_STRUCTURE[VOICE_CATEGORIES[chosen].tone] : structureForNews(src.categoryId, toneId), history: src.history, voice: voiceEditor, voiceCategory, action: opts.voiceAction ?? null },
           ruleFirst,
           reelsEditorLlm(),
           { oneSentence },
