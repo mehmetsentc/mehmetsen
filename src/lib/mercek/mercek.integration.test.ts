@@ -600,6 +600,44 @@ describe.skipIf(!PORT)('MERCEK: gerçek veritabanı', () => {
       expect((await must('GET', `contents/${cid}`)).content.revision).toBe(3)
       expect((await detail(rid)).contents.length).toBe(1)
     })
+    it('senaryo çekim listesiyle gelir; olmayan kaynak etiketi düşer, düzenleme ve eski sürüme dönüş planı korur', async () => {
+      const { rid, cid } = await generate({ type: 'REELS', seconds: 60 })
+      const scenes = async () => (await must('GET', `contents/${cid}`)).content.meta.scenes
+      const first = await scenes()
+      const src = new Set((await detail(rid)).sources.map((s: any) => s.id))
+      expect(first[0]).toMatchObject({ title: 'Bitmeyen köprü', effect: 'yavas-zoom', music: 'sakin' })
+      expect(first[0].shots.map((s: any) => s.kind)).toEqual(['VIDEO', 'DOCUMENT'])
+      expect(src.has(first[0].shots[1].source)).toBe(true)
+      expect(first[2].shots[0].source).toBeNull()
+      const c = (await must('GET', `contents/${cid}`)).content
+      const parts = c.body.split('\n\n')
+      await must('PATCH', `contents/${cid}`, { revision: 1, title: c.title, spot: '', body: ['Yepyeni bir giriş.', ...parts.slice(1), 'Fazladan bölüm.'].join('\n\n') })
+      expect((await scenes()).map((s: any) => s.shots.length)).toEqual([0, 1, 1, 1, 0])
+      await must('POST', `contents/${cid}/revise`, { instruction: 'Kapanışı güçlendir' })
+      await idle()
+      const asked = JSON.stringify(requests.filter((r) => taskOf(r.body) === 'SCRIPT').at(-1)!.body.messages)
+      expect(asked).toContain('Raporun ilgili sayfasını ekle')
+      await must('PATCH', `contents/${cid}`, { revision: 3, title: c.title, spot: '', body: 'Tek bölüm.' })
+      await must('POST', `contents/${cid}/revert`, { revision: 1 })
+      expect(await scenes()).toEqual(first)
+    })
+    it('süre sınırı: Reels 3, YouTube 20 dakika; tahmin kalan bütçeyi de verir', async () => {
+      const { rid, cid } = await generate({ type: 'YOUTUBE', seconds: 1200 })
+      expect(JSON.stringify(requests.at(-1)!.body.messages)).toContain('uzun anlatımı sahnelere böl')
+      expect(requests.at(-1)!.body.model).toBe('claude-opus-5-6')
+      const n = requests.length
+      for (const [type, seconds] of [['REELS', 181], ['YOUTUBE', 1201]] as const) {
+        expect((await call('POST', `research/${rid}/contents`, { type, seconds })).body.code).toBe('DURATION')
+        expect((await call('GET', `research/${rid}/content-estimate?type=${type}&seconds=${seconds}`)).body.code).toBe('DURATION')
+      }
+      expect((await call('POST', `contents/${cid}/revise`, { instruction: 'x', seconds: 1500 })).body.code).toBe('DURATION')
+      expect(requests.length).toBe(n)
+      const [short, long] = [await must('GET', `research/${rid}/content-estimate?type=REELS&seconds=60`), await must('GET', `research/${rid}/content-estimate?type=YOUTUBE&seconds=1200`)]
+      expect(long.usd).toBeGreaterThan(short.usd)
+      const b = await detail(rid)
+      const cap = Math.min(b.research.limits.maxCostUsd, (await must('GET', 'settings')).settings.perResearchLimitUsd)
+      expect(short.leftUsd).toBeCloseTo(cap - b.cost.usd, 4)
+    })
     it('onaysız senaryo Media Studio’ya geçmez', async () => {
       const { cid } = await generate({ type: 'REELS', seconds: 30 })
       expect((await call('POST', `contents/${cid}/media-studio`, {})).body.code).toBe('NOT_APPROVED')
@@ -627,6 +665,7 @@ describe.skipIf(!PORT)('MERCEK: gerçek veritabanı', () => {
       const paid = requests.filter((r) => r.body?.max_tokens)
       expect(paid.length).toBe(1)
       expect(paid[0]!.body.tools).toBeUndefined()
+      expect([paid[0]!.body.model, e.model]).toEqual(['claude-sonnet-5-6', 'Claude Sonnet 5.6'])
       const content = paid[0]!.body.messages[0].content
       expect(content.find((x: any) => x.type === 'document').source.data).toBe(pdf.toString('base64'))
       expect(content.at(-1).text).toContain('NOTUN-SON-CÜMLESİ')

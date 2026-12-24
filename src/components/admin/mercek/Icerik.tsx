@@ -8,10 +8,10 @@ import { Badge, Btn, Check, Confirm, F, FIELD, Modal, Sel, useAction } from '@/c
 import { LABEL_TEXT, STATE_LABEL, VOICE_PROFILE_IDS, type ContentState } from '@/lib/mercek/config'
 import { cn } from '@/lib/utils'
 import { H, type Ctx } from './Arastirma'
+import { ShotList } from './Senaryo'
 import { api, blobUrl, saveAs, stateTone, type ContentDetail, AREA } from './client'
 
 const MUTED = 'text-[rgb(var(--color-muted))]'
-const PART: Record<string, string> = { HOOK: 'Kanca', EXPLAIN: 'Olay', HISTORY: 'Arka plan', DOCUMENTS: 'Belgeler', CONTRADICTION: 'Çelişki', PUBLIC_INTEREST: 'Kamu yararı', CLOSING: 'Kapanış' }
 const editable = (c: ContentDetail['content']) => !c.newsId && !['PUBLISHED', 'ARCHIVED'].includes(c.state)
 
 export function Editor({ c, ctx: { run, busy, locked, s, d }, back }: { c: ContentDetail; ctx: Ctx; back: () => void }) {
@@ -38,8 +38,8 @@ export function Editor({ c, ctx: { run, busy, locked, s, d }, back }: { c: Conte
       {video ? null : <F label="Spot"><textarea rows={2} className={AREA} readOnly={!can} maxLength={600} value={f.spot} onChange={(e) => setF({ ...f, spot: e.target.value })} /></F>}
       <F label={video ? 'Seslendirme metni' : 'Metin'} hint={video ? `${num(f.body.length, 0)} karakter` : `${num(f.body.split(/\s+/).filter(Boolean).length, 0)} sözcük. Ara başlık için satıra ## ile başlayın.`}><textarea rows={video ? 12 : 22} className={cn(AREA, 'text-[15px] leading-relaxed')} readOnly={!can} value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} /></F>
       {can ? <div className="flex flex-wrap items-center gap-3"><Btn kind="primary" busy={busy} disabled={!dirty} onClick={() => void run(() => api('PATCH', `contents/${x.id}`, { revision: x.revision, ...f }), 'Kaydedildi')}>Kaydet</Btn>{dirty && x.state === 'APPROVED' ? <span className="text-sm text-amber-700 dark:text-amber-300">Kaydederseniz onay düşer.</span> : null}</div> : <p className={cn('text-sm', MUTED)}>{x.newsId ? 'Haber Masası’na aktarıldı; bundan sonra orada düzenlenir.' : 'Bu içerik düzenlenemez.'}</p>}
+      {video ? <ShotList c={c} sources={d.sources} /> : null}
       {can ? <form className="space-y-2 border-t border-[rgb(var(--color-border))] pt-4" onSubmit={(e) => { e.preventDefault(); void run(() => api('POST', `contents/${x.id}/revise`, { instruction: ask })) }}><F label="AI’dan düzeltme iste" hint={dirty ? 'Önce değişikliklerinizi kaydedin.' : 'Yeni bir sürüm oluşturur; eski sürüm geçmişte kalır.'}><textarea rows={2} required maxLength={1500} className={AREA} placeholder="Ör. girişi daha somut yap, ikinci bölümü kısalt" value={ask} onChange={(e) => setAsk(e.target.value)} /></F><Btn type="submit" busy={busy} disabled={dirty || !s.ready || d.research.busy} title={s.blockText ?? undefined}>Yeniden yazdır</Btn></form> : null}
-      {video && x.meta.scenes?.length ? <details><summary className="cursor-pointer text-sm font-semibold">Sahne planı ({x.meta.scenes.length})</summary><ol className="mt-2 space-y-3">{x.meta.scenes.map((z, i) => <li key={i} className="text-sm"><p className="font-medium">{i + 1}. {PART[z.part] ?? z.part}</p><p>{z.text}</p><p className={MUTED}>{z.visual}{z.visualKind === 'REPRESENTATIVE' ? ' (temsilî)' : ''}</p></li>)}</ol></details> : null}
       {x.meta.socialCaption ? <details><summary className="cursor-pointer text-sm font-semibold">Sosyal medya açıklaması</summary><p className="mt-2 whitespace-pre-line text-sm">{x.meta.socialCaption}</p></details> : null}
       {c.revisions.length > 1 ? <details><summary className="cursor-pointer text-sm font-semibold">Sürümler</summary><ul className="mt-2 divide-y divide-[rgb(var(--color-border))]">{c.revisions.map((r) => <li key={r.revision} className="flex items-center justify-between gap-2 py-2 text-sm"><span>{r.revision}. {r.ai ? 'AI' : 'Editör'} <span className={cn('text-xs', MUTED)}>{date(r.at)}</span></span>{can && r.revision !== x.revision ? <Btn onClick={() => setOld(r.revision)}>Bu sürüme dön</Btn> : null}</li>)}</ul></details> : null}
       {old ? <Confirm title={`${old}. sürüme dön`} action="Geri dön" text="Eski metin yeni bir sürüm olarak eklenir; hiçbir sürüm silinmez. Varsa onay düşer." run={() => run(() => api('POST', `contents/${x.id}/revert`, { revision: old }))} onClose={() => setOld(null)} /> : null}

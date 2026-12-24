@@ -38,4 +38,11 @@ describe('FinOps reel worker wiring', () => {
     const docker = readFileSync(join(root, 'scripts/worker/Dockerfile.reels'), 'utf8')
     expect(docker).toMatch(/reel-worker\.ts --check/)
   })
+  it('the worker is the container main process, so a deploy waits for the running job', () => {
+    // npx: araya giren `sh -c` SIGTERM'de ölür; tsx komutu: meşgul işçiyi 60 ms sonra SIGKILL ile kapatır.
+    const docker = readFileSync(join(root, 'scripts/worker/Dockerfile.reels'), 'utf8')
+    const cmd = JSON.parse(docker.match(/^CMD (\[.*\])$/m)![1]) as string[]
+    expect(cmd).toEqual(['node', '--import', 'tsx', 'scripts/worker/reel-worker.ts'])
+    expect(docker).toMatch(/^ENV TSX_TSCONFIG_PATH=scripts\/worker\/tsconfig\.json$/m)
+  })
 })

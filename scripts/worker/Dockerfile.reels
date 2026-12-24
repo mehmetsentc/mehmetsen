@@ -13,5 +13,9 @@ RUN npm ci --include=dev --ignore-scripts --no-audit --no-fund \
 COPY tsconfig.json ./
 COPY src ./src
 COPY scripts/worker ./scripts/worker
-RUN npx --no-install tsx --tsconfig scripts/worker/tsconfig.json scripts/worker/reel-worker.ts --check
-CMD ["npx", "--no-install", "tsx", "--tsconfig", "scripts/worker/tsconfig.json", "scripts/worker/reel-worker.ts"]
+# The worker must be the container's main process. Railway sends SIGTERM only to that process and the
+# worker then finishes the running video (up to 10 min). With npx a `sh -c` in between dies at once;
+# the tsx command SIGKILLs a worker that is too busy to answer within 60 ms.
+ENV TSX_TSCONFIG_PATH=scripts/worker/tsconfig.json
+RUN node --import tsx scripts/worker/reel-worker.ts --check
+CMD ["node", "--import", "tsx", "scripts/worker/reel-worker.ts"]

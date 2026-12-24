@@ -3,7 +3,7 @@ import 'server-only'
 import { z } from 'zod'
 import { parse } from '@/lib/apiCenter/admin/shared'
 import { hasPermission } from '@/types/cms'
-import { canBecomeNews, HUMAN_CHECKS, OWN_CHECKS, REPLY_STATES } from '../checks'
+import { canBecomeNews, HUMAN_CHECKS, OWN_CHECKS, REPLY_STATES, type Meta } from '../checks'
 import { CONTENT_MOVES, CONTENT_STATES, CONTENT_TYPE_IDS, contentType, DURATION_MAX, DURATION_MIN, PROFILE_IDS, VIDEO_ASPECTS, VOICE_PROFILE_IDS, type ContentState, type ContentTypeId } from '../config'
 import { approveContent, checksFor, contentEstimate, editContent, getContent, handOff, moveContent, startContent, syncPublished, type ContentRow } from '../contents'
 import { privateFile } from '../documents'
@@ -70,9 +70,9 @@ export const contentHandlers: Handler[] = [
     run: async ({ params: [cid], body, ctx }) => {
       const p = parse(z.object({ revision: z.number().int().min(1) }).strict(), body)
       const c = await getContent(cid)
-      const old = await one<{ title: string; spot: string; body: string }>(sql`SELECT title, spot, body FROM mercek_content_revisions WHERE content_id = ${cid} AND revision = ${p.revision}`)
+      const old = await one<{ title: string; spot: string; body: string; meta: Meta }>(sql`SELECT title, spot, body, meta FROM mercek_content_revisions WHERE content_id = ${cid} AND revision = ${p.revision}`)
       if (!old) throw fail('NOT_FOUND', 404, 'Sürüm bulunamadı.')
-      await editContent(cid, { ...old, revision: c.revision }, ctx.uid)
+      await editContent(cid, { title: old.title, spot: old.spot, body: old.body, revision: c.revision }, ctx.uid, old.meta.scenes)
       return { ok: true }
     },
   },

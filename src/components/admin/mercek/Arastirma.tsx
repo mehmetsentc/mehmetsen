@@ -6,7 +6,7 @@ import { CircleStop, Loader2, PanelLeftClose, PanelLeftOpen, PanelRightClose, Pa
 import toast from 'react-hot-toast'
 import { date, useUrlParams } from '@/components/admin/apiMerkezi/client'
 import { Badge, Btn, Check, Confirm, F, FIELD, Load, Meter, Modal, Sel, useAction } from '@/components/admin/apiMerkezi/ui'
-import { CONTENT_TYPE_IDS, CONTENT_TYPES, DEPTH_CEILING, DEPTH_LABEL, DEPTHS, DURATION_MAX, DURATION_MIN, DURATIONS, LABEL_TEXT, PROFILE_IDS, STATE_LABEL, VIDEO_ASPECTS, VOICE_PROFILE_IDS, type ContentTypeId } from '@/lib/mercek/config'
+import { CONTENT_TYPE_IDS, CONTENT_TYPES, DEPTH_CEILING, DEPTH_LABEL, DEPTHS, DURATION_MIN, DURATIONS, LABEL_TEXT, maxSeconds, PROFILE_IDS, STATE_LABEL, VIDEO_ASPECTS, VOICE_PROFILE_IDS, type ContentTypeId } from '@/lib/mercek/config'
 import { cn } from '@/lib/utils'
 import { DocView } from './Belge'
 import { ACCEPT, api, CLAIM_KIND, CLAIM_STATUS, ENTITY, stateTone, uploadDocument, usd, useMercek, usePoll, VERIFICATION, type Claim, type ContentDetail, type Detail, type Doc, type EventT, type LinkT, type Note, type Plan, type Source, type Status, AREA } from './client'
@@ -113,7 +113,7 @@ function Head({ ctx: { d, s, run, busy, locked } }: { ctx: Ctx }) {
     <div className={cn(PANEL, 'p-4')}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1 basis-72"><h2 className="text-lg font-bold leading-snug">{r.title}</h2>
-          <p className={cn('mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs', MUTED)}><Badge tone={r.stalled ? 'warn' : stateTone(r.state)}>{r.stalled ? 'Yarıda kaldı' : STATE_LABEL[r.state]}</Badge>{r.own ? <span>Kendi araştırmam: Claude yalnız yazar, arama yapmaz</span> : <><span>{DEPTH_LABEL[r.depth]}</span><span>{s.names.profiles[r.profile]}</span><span>{r.webSearch ? 'Web araması açık' : 'Web araması kapalı'}</span></>}<span>{usd(d.cost.usd)} / {usd(r.limits.maxCostUsd)}</span></p></div>
+          <p className={cn('mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs', MUTED)}><Badge tone={r.stalled ? 'warn' : stateTone(r.state)}>{r.stalled ? 'Yarıda kaldı' : STATE_LABEL[r.state]}</Badge>{r.own ? <span>Kendi araştırmam: Claude yalnız yazar, arama yapmaz</span> : <><span>{DEPTH_LABEL[r.depth]}</span><span>{s.names.profiles[r.profile]}</span><span>{r.webSearch ? 'Web araması açık' : 'Web araması kapalı'}</span></>}<span>{usd(d.cost.usd)} / {usd(capOf(r.limits.maxCostUsd, s))}</span></p></div>
         <div className="flex flex-wrap gap-2">
           {r.busy ? <Btn kind="danger" busy={busy} onClick={() => void run(() => api('POST', `research/${r.id}/stop`), 'Durduruldu; bulunanlar kaydedildi')}><CircleStop className="h-4 w-4" aria-hidden />Durdur</Btn> : r.plan && !locked ? <Btn kind="primary" disabled={!s.ready} title={s.blockText ?? undefined} onClick={() => setAsk('start')}><Play className="h-4 w-4" aria-hidden />{label}</Btn> : null}
           {!locked && !r.busy ? <Btn onClick={() => setAsk('edit')}>Düzenle</Btn> : null}
@@ -126,20 +126,20 @@ function Head({ ctx: { d, s, run, busy, locked } }: { ctx: Ctx }) {
         {r.job?.error && !r.busy && r.job.error !== r.stateReason ? <p role="alert" className="mt-3 text-sm text-red-600">{r.job.error}</p> : null}
         {!s.ready ? <p className={cn('mt-3 text-sm', MUTED)}>{s.blockText} Dosya elle doldurulabilir.</p> : null}
       </div>
-      {ask === 'start' ? <Start d={d} onClose={() => setAsk(null)} run={run} label={label} /> : null}
+      {ask === 'start' ? <Start d={d} s={s} onClose={() => setAsk(null)} run={run} label={label} /> : null}
       {ask === 'edit' ? <EditResearch d={d} s={s} onClose={() => setAsk(null)} run={run} /> : null}
       {ask === 'archive' ? <Confirm title="Araştırmayı arşivle" action="Arşivle" text="Dosya silinmez. Arşivdeyken değiştirilemez; istediğiniz zaman geri çıkarabilirsiniz." run={() => run(() => api('POST', `research/${r.id}/archive`, { on: true }))} onClose={() => setAsk(null)} /> : null}
     </div>
   )
 }
-function Start({ d, onClose, run, label }: { d: Detail; onClose: () => void; run: Ctx['run']; label: string }) {
+function Start({ d, s, onClose, run, label }: { d: Detail; s: Ctx['s']; onClose: () => void; run: Ctx['run']; label: string }) {
   const r = d.research
   const [from, setFrom] = useState('')
   const [busy, setBusy] = useState(false)
   const again = r.state === 'RESEARCH_COMPLETE'
   return (
     <Modal title={label} onClose={onClose}>
-      <p className="text-sm">Tahmini üst tutar <strong>{usd(d.estimate.totalUsd)}</strong>. Bu araştırmada en çok {usd(r.limits.maxCostUsd)} harcanabilir; sınır dolarsa araştırma durur, bulunanlar kalır.</p>
+      <p className="text-sm">Tahmini üst tutar <strong>{usd(d.estimate.totalUsd)}</strong>. Bu araştırmada en çok {usd(capOf(r.limits.maxCostUsd, s))} harcanabilir; sınır dolarsa araştırma durur, bulunanlar kalır.</p>
       <ul className="space-y-1 text-sm">{d.estimate.steps.map((x) => <li key={x.name} className="flex justify-between gap-3"><span className={MUTED}>{x.name}</span><span className="tabular-nums">{usd(x.usd)}</span></li>)}</ul>
       <p className={cn('text-xs', MUTED)}>En çok {r.limits.maxSources} kaynak, {r.limits.maxMinutes} dakika. Şimdiye kadar {usd(d.cost.usd)} harcandı.</p>
       {again || d.claims.length ? <F label="Nereden başlasın?"><Sel value={from} onChange={setFrom} options={[['', again ? 'Baştan' : 'Kaldığı yerden'], ['SEARCH', 'Yeni kaynak aramasından'], ['DOCS', 'Belge incelemesinden'], ['ANALYZE', 'Yalnız analizden'], ['VERIFY', 'Yalnız karşı doğrulamadan']]} /></F> : null}
@@ -369,30 +369,41 @@ function Produce({ ctx: { d, s, run, busy, locked } }: { ctx: Ctx }) {
   const t = CONTENT_TYPES[f.type]
   const video = t.group === 'VIDEO'
   const set = (k: keyof typeof f) => (v: string) => setF((x) => ({ ...x, [k]: v }))
+  const max = maxSeconds(f.type)
+  // Tür değişince süre o türün sınırına iner; YouTube yatay, Reels dikey başlar.
+  const setType = (v: string) => setF((x) => ({ ...x, type: v as ContentTypeId, seconds: x.seconds !== 'ozel' && Number(x.seconds) > maxSeconds(v) ? String(maxSeconds(v)) : x.seconds, ...(v === 'YOUTUBE' ? { aspect: '16:9' } : v === 'REELS' ? { aspect: '9:16' } : {}) }))
   const sec = Number(f.seconds === 'ozel' ? f.custom : f.seconds)
-  const valid = !video || (Number.isInteger(sec) && sec >= DURATION_MIN && sec <= DURATION_MAX)
+  const valid = !video || (Number.isInteger(sec) && sec >= DURATION_MIN && sec <= max)
   const own = d.research.own
   const empty = own ? !d.sources.some((x) => ['READ', 'QUOTE_OK', 'CONFIRMED'].includes(x.verification) || (!!x.documentId && x.verification === 'UNREAD')) : !d.claims.length
   // Malzeme değişince tutar yeniden okunur (n sunucuda kullanılmaz).
-  const cost = useMercek<{ usd: number; files: number }>(locked || empty || !valid ? null : `research/${d.research.id}/content-estimate?type=${f.type}&voice=${f.voiceProfile}${video ? `&seconds=${sec}` : ''}&n=${d.sources.map((x) => x.verification[0]).join('')}${d.notes.length}`)
+  const cost = useMercek<{ usd: number; textUsd: number; files: number; leftUsd: number; model: string }>(locked || empty || !valid ? null : `research/${d.research.id}/content-estimate?type=${f.type}&voice=${f.voiceProfile}${video ? `&seconds=${sec}` : ''}&n=${d.sources.map((x) => x.verification[0]).join('')}${d.notes.length}`)
+  const over = !!cost.data && cost.data.usd > cost.data.leftUsd
+  // Belge varken tutar varsayımdır: kısa PDF sığabilir. Kesin karar sunucudaki sayımdadır; sığmazsa çağrı yapılmaz.
+  const maybe = over && cost.data!.textUsd <= cost.data!.leftUsd
   if (locked) return null
   return (
     <section><H>{own ? 'Yazdır' : 'İçerik üret'}</H>
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void run(() => api('POST', `research/${d.research.id}/contents`, { type: f.type, profile: f.profile, instruction: f.instruction, ...(video ? { seconds: sec, voiceProfile: f.voiceProfile, aspect: f.aspect } : {}) })) }}>
-        <F label="Tür" hint={`${LABEL_TEXT[t.label]} etiketiyle yayımlanır`}><Sel value={f.type} onChange={set('type')} options={CONTENT_TYPE_IDS.map((x) => [x, CONTENT_TYPES[x].name] as const)} /></F>
+        <F label="Tür" hint={`${LABEL_TEXT[t.label]} etiketiyle yayımlanır`}><Sel value={f.type} onChange={setType} options={CONTENT_TYPE_IDS.map((x) => [x, CONTENT_TYPES[x].name] as const)} /></F>
         <F label="Yazım profili"><Sel value={f.profile} onChange={set('profile')} options={PROFILE_IDS.map((x) => [x, s.names.profiles[x]!] as const)} /></F>
-        {video ? <><div className="grid grid-cols-2 gap-2"><F label="Süre"><Sel value={f.seconds} onChange={set('seconds')} options={[...DURATIONS.map((x) => [String(x), `${x} sn`] as const), ['ozel', 'Özel']]} /></F><F label="Biçim"><Sel value={f.aspect} onChange={set('aspect')} options={VIDEO_ASPECTS.map((x) => [x, x] as const)} /></F></div>
-          {f.seconds === 'ozel' ? <F label="Süre (saniye)" hint={`${DURATION_MIN}–${DURATION_MAX}. Kurgu düzenleyicisi en çok 180 saniye alır.`}><input required type="number" min={DURATION_MIN} max={DURATION_MAX} className={FIELD} value={f.custom} onChange={(e) => set('custom')(e.target.value)} /></F> : null}
+        {video ? <><div className="grid grid-cols-2 gap-2"><F label="Süre"><Sel value={f.seconds} onChange={set('seconds')} options={[...DURATIONS.filter((x) => x <= max).map((x) => [String(x), x > 180 ? `${x / 60} dk` : `${x} sn`] as const), ['ozel', 'Özel']]} /></F><F label="Biçim"><Sel value={f.aspect} onChange={set('aspect')} options={VIDEO_ASPECTS.map((x) => [x, x] as const)} /></F></div>
+          {f.seconds === 'ozel' ? <F label="Süre (saniye)" hint={`${DURATION_MIN}–${max}`}><input required type="number" min={DURATION_MIN} max={max} className={FIELD} value={f.custom} onChange={(e) => set('custom')(e.target.value)} /></F> : null}
           <F label="Ses" hint="Metnin uzunluğu bu sesin ölçülen hızına göre ayarlanır."><Sel value={f.voiceProfile} onChange={set('voiceProfile')} options={VOICE_PROFILE_IDS.map((x) => [x, s.names.voices[x]!] as const)} /></F></> : null}
         <F label="Yönlendirme (isteğe bağlı)"><textarea rows={2} maxLength={1500} className={AREA} value={f.instruction} onChange={(e) => set('instruction')(e.target.value)} /></F>
-        {cost.data ? <p className={cn('text-xs', MUTED)}>Tahmini üst tutar {usd(cost.data.usd)}{cost.data.files ? `; ${cost.data.files} PDF/görselin uzunluğuna göre değişebilir` : ''}. Seslendirme ayrıca onaylanır.</p> : null}
-        <Btn type="submit" kind="primary" busy={busy} disabled={!s.ready || d.research.busy || empty} title={empty ? (own ? 'Önce metin ya da belge ekleyin' : 'Dosyada henüz iddia yok') : (s.blockText ?? undefined)}>{own ? 'Yazdır' : 'Üret'}</Btn>
+        {video && valid && sec > 180 ? <p className={cn('text-xs', MUTED)}>Senaryo ve seslendirme bu sürede hazırlanır. Media Studio’ya aktarım şimdilik en çok 3 dakika.</p> : null}
+        {over ? <p role="alert" className="text-sm text-amber-700 dark:text-amber-300">{maybe ? `Tahmin ${usd(cost.data!.usd)}, dosyanın kalan bütçesi ${usd(cost.data!.leftUsd)}. Belgeleriniz kısaysa sığabilir; sığmazsa çağrı yapılmaz ve ücret yazılmaz.` : `Bu yazım için ${usd(cost.data!.usd)} ayrılması gerekiyor, dosyanın kalan bütçesi ${usd(cost.data!.leftUsd)}. ${video ? 'Süreyi kısaltın' : 'Yeni bir dosya açın'} ya da Ayarlar’dan yazım modelini, AI ve bütçe ekranından araştırma sınırını değiştirin.`}</p> : null}
+        {cost.data ? <p className={cn('text-xs', MUTED)}>Tahmini üst tutar {usd(cost.data.usd)}{cost.data.files ? `; ${cost.data.files} PDF/görselin uzunluğuna göre değişebilir` : ''}. {cost.data.model} yazar. Seslendirme ayrıca onaylanır.</p> : null}
+        <Btn type="submit" kind="primary" busy={busy} disabled={!s.ready || d.research.busy || empty || (over && !maybe)} title={empty ? (own ? 'Önce metin ya da belge ekleyin' : 'Dosyada henüz iddia yok') : (s.blockText ?? undefined)}>{own ? 'Yazdır' : 'Üret'}</Btn>
       </form>
     </section>
   )
 }
+/** Gerçek sınır: dosyanın kendi sınırı ile genel ayarın küçüğü. */
+const capOf = (own: number, s: Ctx['s']) => Math.min(own, s.limits.perResearchUsd || Infinity)
 function Cost({ ctx: { d, s } }: { ctx: Ctx }) {
+  const cap = capOf(d.research.limits.maxCostUsd, s)
   return (
-    <section><H>Maliyet</H><div className="space-y-2 text-sm"><div className="flex justify-between"><span>Bu araştırma</span><span className="tabular-nums">{usd(d.cost.usd)} / {usd(d.research.limits.maxCostUsd)}</span></div><Meter label="Araştırma bütçesi" ratio={d.research.limits.maxCostUsd ? d.cost.usd / d.research.limits.maxCostUsd : null} /><div className="flex justify-between"><span>Kalan kullanım hakkı</span><span className="tabular-nums">{s.key ? usd(s.key.remainingUsd) : 'Anahtar yok'}</span></div></div></section>
+    <section><H>Maliyet</H><div className="space-y-2 text-sm"><div className="flex justify-between"><span>Bu araştırma</span><span className="tabular-nums">{usd(d.cost.usd)} / {usd(cap)}</span></div><Meter label="Araştırma bütçesi" ratio={cap ? d.cost.usd / cap : null} /><div className="flex justify-between"><span>Kalan kullanım hakkı</span><span className="tabular-nums">{s.key ? usd(s.key.remainingUsd) : 'Anahtar yok'}</span></div></div></section>
   )
 }

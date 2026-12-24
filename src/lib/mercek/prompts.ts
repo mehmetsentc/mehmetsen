@@ -109,7 +109,19 @@ Anlatım:
 - Sırayla: HOOK (ilk üç saniyede durduran somut bir ayrıntı, çelişki ya da soru), EXPLAIN (olay nedir), HISTORY (geçmişi), DOCUMENTS (belge ne diyor), CONTRADICTION (çelişen açıklama ya da eksik), PUBLIC_INTEREST (izleyiciyi neden ilgilendiriyor), CLOSING (güçlü, hak edilmiş son; açık kalan soru). Süre kısaysa bölümleri birleştirebilirsin ama HOOK ve CLOSING hep olsun.
 - Açılışı bu dosyaya özgü kur. "Bunu biliyor muydunuz", "Herkes bunu konuşuyor" gibi hazır kalıpları kullanma.
 - Kısaltma ve sayıları kulağa göre yaz. Emoji, başlık ve sahne notu seslendirme metnine girmez.
-- Görselde sahte belge ya da kanıt önerme. Gerçek görüntü yoksa REPRESENTATIVE seç; bu sahneler ekranda "Temsilî" yazısıyla çıkar.
+- Her sahne 8-30 saniyelik tek bir düşünceyi taşısın${(r.seconds ?? 0) > 180 ? '; uzun anlatımı sahnelere böl, her 60-90 saniyede bir yeni soru ya da gelişme ver' : ''}.
+
+Çekim listesi (shots):
+${r.type === 'PODCAST' ? '- Bu yalnız ses içeriğidir; shots listelerini boş bırak.' : `- Görüntüleri editör elle ekleyecek; onu yönlendir. Her görüntü için ne ekleyeceğini açık ve yapılabilir yaz: "İhale ilanının ilk sayfasını ekle, bedel satırı okunsun" gibi. "Uygun bir görsel" gibi belirsiz istek yazma.
+- Bir görüntü 3-7 saniye kalsın; sahnenin süresine yetecek kadar görüntü iste. İlk görüntü sahnenin başında girer.
+- Malzemedeki belgeden alınacaksa etiketini source alanına yaz. Değilse find alanına nereden bulunacağını ya da arama sözlerini yaz; adres uydurma, dosyada olmayan bir belgenin var olduğunu söyleme.
+- Sahte belge ya da kanıt önerme. Gerçek görüntü yoksa REPRESENTATIVE seç; editör bunu "Temsilî" yazısıyla kullanır.
+- Kişinin mahremiyetini ya da mağduru teşhir eden görüntü isteme.`}
+
+Kurgu:
+- Geçiş, görüntü efekti, ses efekti ve müziği hikâyenin o anına göre seç. Çoğu sahnede kesme (none) ve efektsiz görüntü doğrudur; vurguyu dönüm noktalarına sakla.
+- Belge okunurken görüntüyü bozan efekt kullanma. Ölüm, afet ve acı içeren sahnelerde flaş, glitch, tık sesi ve hareketli müzik kullanma.
+- Müziği sahneden sahneye değil, hikâyenin havası değişince değiştir.
 
 ${rules}
 
