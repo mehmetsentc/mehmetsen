@@ -31,7 +31,7 @@ export async function POST(request: Request) {
   try {
     // API Merkezi sesi: sağlayıcının kendi kotasından düşer; yalnız hız ayarı geçerlidir
     if (parseApiVoice(body.voice)) {
-      const wav = await synthesizeApiVoice((await spokenTurkish(text)).slice(0, PREVIEW_TEXT_MAX), body.voice, { rate: tuning?.rate, signal: AbortSignal.timeout(28_000), sample: true })
+      const wav = await synthesizeApiVoice((await spokenTurkish(text)).slice(0, PREVIEW_TEXT_MAX), body.voice, { rate: body.rate == null ? tuning?.rate : clampRate(body.rate), signal: AbortSignal.timeout(28_000), sample: true })
       return json({ audio: `data:audio/wav;base64,${wav.toString('base64')}`, chars: [...text].length })
     }
     const wav = await synthesizeReelVoice(text, AbortSignal.timeout(20_000), {

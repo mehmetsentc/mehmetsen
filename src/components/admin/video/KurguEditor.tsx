@@ -1430,8 +1430,9 @@ function AudioTool({ projectId, ensure, d, onMusic, t, serverAction, onPick }: {
   useEffect(() => {
     void reelsCall<{ settings?: { defaultVoice?: string | null } }>('GET', '/api/admin/social/reels/voices').then((r) => {
       const v = r.ok ? r.data.settings?.defaultVoice ?? null : null
+      // Kurgu'nun ses listesi Google ve klon sesleridir; diğer sağlayıcının sesi burada seçilemez
       setDefVoice(v)
-      if (v) setVoice(v)
+      if (v && !v.startsWith('api:')) setVoice(v)
     })
   }, [])
   const [rate, setRate] = useState(1)

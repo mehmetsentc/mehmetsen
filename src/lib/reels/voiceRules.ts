@@ -58,7 +58,7 @@ export function isValidVoiceName(v: unknown): v is string {
   return typeof v === 'string' && v.length <= 64 && VOICE_RE.test(v)
 }
 
-/** Kategoriye atanabilen ses: Google Türkçe sesi ya da API Merkezi sesi (`api:…`). Diğer ses alanları yalnız Google kabul eder. */
+/** Kategoriye ve genel sese atanabilen ses: Google Türkçe sesi ya da API Merkezi sesi (`api:…`). Diğer ses alanları yalnız Google kabul eder. */
 export const isCategoryVoice = (v: unknown): v is string => isValidVoiceName(v) || parseApiVoice(v) !== null
 
 export function clampRate(v: unknown): number | null {
@@ -80,7 +80,7 @@ export function parseVoiceSettings(raw: unknown): ReelVoiceSettings {
     if (/^[a-z0-9-]{2,40}$/.test(k) && isCategoryVoice(v)) cv[k] = v
   }
   return {
-    defaultVoice: isValidVoiceName(r.defaultVoice) ? r.defaultVoice : null,
+    defaultVoice: isCategoryVoice(r.defaultVoice) ? r.defaultVoice : null,
     rate: r.rate == null ? null : clampRate(r.rate),
     categoryVoices: cv,
     categoryTuning: parseVoiceTuningMap(r.categoryTuning),
@@ -156,7 +156,7 @@ export function resolveReelVoice(input: {
   if (isValidVoiceName(override?.voice)) return { voice: override!.voice!, rate, source: 'reel' }
   const cat = categoryId ? settings.categoryVoices[categoryId] : undefined
   if (isValidVoiceName(cat)) return { voice: cat, rate, source: 'category' }
-  if (isValidVoiceName(settings.defaultVoice)) return { voice: settings.defaultVoice, rate, source: 'default' }
+  if (isCategoryVoice(settings.defaultVoice)) return { voice: settings.defaultVoice, rate, source: 'default' }
   if (isValidVoiceName(env.voice)) return { voice: env.voice, rate, source: 'env' }
   return { voice: DEFAULT_REEL_VOICE, rate, source: 'builtin' }
 }

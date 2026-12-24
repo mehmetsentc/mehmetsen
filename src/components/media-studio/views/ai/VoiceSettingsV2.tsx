@@ -24,7 +24,7 @@ import { cn } from '@/lib/utils'
 import { Button, EmptyState, OverflowMenu, Panel, Pill, SearchInput, Segmented, Toggle } from '../../ui'
 import { musicName, useMusicTracks } from './MusicSelect'
 import { PersonasV2 } from './PersonasV2'
-import { AssignDrawer, QuotaPanel, VoiceBrowser, voiceRows, type VoiceRow } from './VoiceBrowser'
+import { AssignDrawer, BlockedNote, QuotaPanel, VoiceBrowser, voiceRows, type VoiceRow } from './VoiceBrowser'
 import { BulkDrawer, CategoryDrawer, DefaultVoiceDrawer, QUIET_TONES, rowName, ToneDrawer, voiceFor, VoicePick, type Bulk, type Draft, type FormCtl } from './VoiceSettingsForms'
 import { Group, ListenButton, SaveBar, SectionHead, type Msg } from './voiceBits'
 
@@ -213,7 +213,8 @@ export function VoiceSettingsV2({ data, personas, onPersonas, onSaved, visible }
               <VoicePick rows={byName} value={current} empty="" label="Varsayılan ses" onClick={() => setOpen({ kind: 'default' })} />
               <ListenButton state={play('__varsayilan')} label={voiceLabel(current)} disabled={!!player.playing && player.playing !== '__varsayilan'} onClick={() => void player.listen('__varsayilan', { voice: current, rate })} />
             </div>
-            <p className="st-meta mt-1.5">Kategorisi, ili ya da tarzı için ses seçilmemiş haberleri okur.</p>
+            <p className="st-meta mt-1.5">Metinden Video'da ayrı ses seçilmemişse bu ses okur. Haber videolarını aşağıda kategorisine verilen ses okur.</p>
+            {current.startsWith('api:') && ctl.problem(current) ? <div className="mt-2"><BlockedNote code={ctl.problem(current)!} /></div> : null}
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-3">

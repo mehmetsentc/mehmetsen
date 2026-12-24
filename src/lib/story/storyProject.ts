@@ -1329,3 +1329,11 @@ export function cardWord(s: Pick<StoryScene, 'text' | 'highlights' | 'label'>): 
   const best = words.filter((w) => [...w].length >= 4 && normWord(w) !== label).sort((a, b) => [...b].length - [...a].length)[0]
   return best ?? words[0] ?? ''
 }
+
+/**
+ * Anlatıcı bir sahnede yedek sese düştüyse (kota ortada bitti) öteki sahneler de yedek sesle okunur:
+ * videonun ortasında anlatıcı değişmez. `engines[i]`: sahneyi okuyan motor; konuşan karakterin sahnesi null.
+ */
+export function scenesToReread(engines: ReadonlyArray<string | null>): number[] {
+  return engines.includes('google') ? engines.flatMap((e, i) => (e === 'api' ? [i] : [])) : []
+}
