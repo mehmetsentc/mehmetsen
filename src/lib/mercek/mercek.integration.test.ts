@@ -606,6 +606,76 @@ describe.skipIf(!PORT)('MERCEK: gerçek veritabanı', () => {
     })
   })
 
+  describe('kendi araştırmam', () => {
+    const NOTES = 'Belediye 12 Mart 2024 tarihinde köprü ihalesini yaptı. Sözleşme bedeli 480 milyon lira. Bunu belediye meclisi tutanağı yazıyor. '.repeat(120) + 'NOTUN-SON-CÜMLESİ'
+    const own = (o: Record<string, unknown> = {}) => create({ question: 'Köprünün hesabı', startKind: 'OWN', webSearch: true, notes: NOTES, ...o })
+    const write = async (id: string, o: Record<string, unknown> = { type: 'REELS', seconds: 60 }) => { await must('POST', `research/${id}/contents`, o); await idle(); return detail(id) }
+    it('tek yazma çağrısı çıkar: arama yok, not kırpılmaz, PDF çağrıya eklenir; sonuç seslendirilir ve onaylanır', async () => {
+      await ready()
+      const id = await own()
+      const pdf = Buffer.from('%PDF-1.4\n(tutanak)')
+      await must('POST', `research/${id}/documents`, undefined, { raw: pdf, name: 'tutanak.pdf' })
+      const b = await detail(id)
+      expect(b.research).toMatchObject({ own: true, webSearch: false })
+      expect(JSON.stringify(b.research.input)).not.toContain('NOTUN-SON')
+      const e = await must('GET', `research/${id}/content-estimate?type=REELS&seconds=60&voice=arastirmaci-erkek`)
+      expect(e.files).toBe(1)
+      expect(e.usd).toBeGreaterThan(0)
+      expect(requests.length).toBe(0) // dosya açmak ve tahmin ücretsiz
+      const d = await write(id)
+      expect(d.research.job.error).toBeNull()
+      const paid = requests.filter((r) => r.body?.max_tokens)
+      expect(paid.length).toBe(1)
+      expect(paid[0]!.body.tools).toBeUndefined()
+      const content = paid[0]!.body.messages[0].content
+      expect(content.find((x: any) => x.type === 'document').source.data).toBe(pdf.toString('base64'))
+      expect(content.at(-1).text).toContain('NOTUN-SON-CÜMLESİ')
+      expect(content.at(-1).text).toContain('Bu dosyada araştırmayı editör yaptı')
+      expect(d.sources.every((s: any) => s.verification === 'READ')).toBe(true)
+      const cid = d.contents[0].id
+      const c = await must('GET', `contents/${cid}`)
+      expect(c.content.meta.warnings).toEqual(['Ek ödemenin tarihi malzemede yok.'])
+      expect(c.content.meta.sources.length).toBeGreaterThan(0)
+      const v = await must('GET', `contents/${cid}/voice-estimate?profile=arastirmaci-erkek`)
+      await must('POST', `contents/${cid}/voice`, { profile: 'arastirmaci-erkek', chars: v.chars })
+      await idle()
+      expect(spoken).toEqual([v.text])
+      // Onay: editör olguları kendi malzemesiyle karşılaştırdığını işaretlemeden verilemez.
+      for (const to of ['FACT_CHECK', 'EDITORIAL_REVIEW']) await must('POST', `contents/${cid}/move`, { to })
+      await must('POST', `contents/${cid}/checks`, { revision: 1, human: { titleMatch: true, claimLanguage: true, legal: true }, reply: 'NOT_NEEDED' })
+      expect((await call('POST', `contents/${cid}/approve`, { revision: 1 })).body.error).toMatch(/karşılaştırdım/)
+      await must('POST', `contents/${cid}/checks`, { revision: 1, human: { facts: true } })
+      await must('POST', `contents/${cid}/approve`, { revision: 1 })
+      expect((await must('GET', `contents/${cid}`)).content.state).toBe('APPROVED')
+    })
+    it('plan, araştırma ve soru-cevap uçları kapalıdır; malzemesiz ya da reddedilmiş malzemeyle yazılmaz', async () => {
+      await ready()
+      const id = await own({ notes: undefined })
+      const plan = { purpose: 'x', scope: '', questions: ['x'], sourceTargets: [], searchQueries: [] }
+      for (const [m, p, b] of [['POST', 'plan', {}], ['PUT', 'plan', plan], ['POST', 'start', { estimateUsd: 9 }], ['POST', 'chat', { question: 'x' }]] as const) expect((await call(m, `research/${id}/${p}`, b)).body.code, `${m} ${p}`).toBe('OWN_RESEARCH')
+      expect((await call('POST', `research/${id}/contents`, { type: 'REELS' })).body.code).toBe('EMPTY_FILE')
+      await must('POST', `research/${id}/documents`, undefined, { raw: Buffer.from('%PDF-1.4\nx'), name: 'a.pdf' })
+      await must('POST', `sources/${(await detail(id)).sources[0].id}/review`, { verification: 'REJECTED' })
+      expect((await call('POST', `research/${id}/contents`, { type: 'REELS' })).body.code).toBe('EMPTY_FILE')
+      expect(requests.length).toBe(0)
+    })
+    it('PDF toplamı 20 MB’ı aşarsa ücretli çağrıdan önce durur; not kaynak adı olarak yayımlanmaz', async () => {
+      await ready()
+      const id = await own()
+      const big = (c: string) => Buffer.concat([Buffer.from(`%PDF-1.4\n${c}`), Buffer.alloc(11 * 1024 * 1024)])
+      for (const c of ['a', 'b']) await must('POST', `research/${id}/documents`, undefined, { raw: big(c), name: `${c}.pdf` })
+      expect((await call('POST', `research/${id}/contents`, { type: 'REELS' })).body.code).toBe('FILES_TOO_LARGE')
+      expect(requests.length).toBe(0)
+      const n = await own()
+      const cid = (await write(n, { type: 'ARASTIRMA_HABERI' })).contents[0].id
+      for (const to of ['FACT_CHECK', 'EDITORIAL_REVIEW']) await must('POST', `contents/${cid}/move`, { to })
+      await must('POST', `contents/${cid}/checks`, { revision: 1, human: { titleMatch: true, claimLanguage: true, legal: true, facts: true }, reply: 'NOT_NEEDED' })
+      await must('POST', `contents/${cid}/approve`, { revision: 1 })
+      await must('POST', `contents/${cid}/hand-off`, {})
+      expect(JSON.stringify(posted[0]!.body)).not.toContain('Araştırma notum')
+    })
+  })
+
   it('takip edilen sayfa: ilk denetim eski haberleri işaretler, sonraki yalnız yenileri getirir; AI çağrısı yok', async () => {
     const g = globalThis as any
     g.__watch = ['ilk-haber-basligi-burada', 'ikinci-haber-basligi-burada']

@@ -44,6 +44,14 @@ Zamanlanmış takip istenirse saatte bir `GET /api/cron/mercek` çağrılır (`A
 - Bütçe, çağrıdan önce veritabanında ayrılır; sonucu belirsiz çağrı otomatik yinelenmez ve üst tahminle sayılır.
 - Metin değişince onay düşer.
 
+## Kendi araştırmam
+
+Editör metnini, belgelerini ve bağlantılarını ekler; Claude plan, arama ve analiz yapmaz, tek çağrıyla yalnız yazar (`start_kind = 'OWN'`).
+
+- Dosya açmak ve tutar tahmini ücretsizdir. PDF ve görseller yazma çağrısına eklenir (toplam en çok 20 MB).
+- MERCEK iddia doğrulaması yapmaz; onay için editör «kendi araştırmam ve belgelerimle karşılaştırdım» kutusunu işaretler.
+- Çelişen, eksik ya da desteksiz noktalar metnin üstünde «Kontrol etmeniz gerekenler» olarak çıkar.
+
 ## Bilinen sınırlar
 
 - Anthropic kalan bakiyeyi API'den vermez. Gösterge, bu sistemin yaptığı çağrılardan hesaplanır; anahtar başka yerde de kullanılıyorsa «Hakkı düzelt» ile eşitlenir.

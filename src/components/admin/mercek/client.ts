@@ -60,7 +60,7 @@ export type Note = { id: string; kind: string; body: string; source_ids: string[
 export type DocAnalysis = { documentType?: string; issuer?: string; dateText?: string; summary?: string; facts?: Array<{ text: string; location: string; quote: string; checked?: boolean | null }>; redFlags?: string[]; legibility?: string; error?: string }
 export type Doc = { id: string; name: string; mime: string; size: number; flags: string[]; status: string; analysis: DocAnalysis | null }
 export type Research = {
-  id: string; title: string; question: string; purpose: string; startKind: string; input: Record<string, unknown>; depth: Depth; profile: ProfileId; webSearch: boolean; limits: DepthLimits; state: ResearchState; stateReason: string | null; plan: Plan | null; planApprovedAt: string | null
+  id: string; title: string; question: string; purpose: string; startKind: string; own: boolean; input: Record<string, unknown>; depth: Depth; profile: ProfileId; webSearch: boolean; limits: DepthLimits; state: ResearchState; stateReason: string | null; plan: Plan | null; planApprovedAt: string | null
   summary: string; busy: boolean; job: { kind: string; at: number; done: boolean; error: string | null } | null; step: string | null; stepText: string | null; round: number; log: Array<{ at: number; step: string; note: string }>; stalled: boolean; createdAt: string; updatedAt: string
 }
 export type Detail = {

@@ -3,12 +3,12 @@ import 'server-only'
 import { z } from 'zod'
 import { parse } from '@/lib/apiCenter/admin/shared'
 import { hasPermission } from '@/types/cms'
-import { canBecomeNews, HUMAN_CHECKS, REPLY_STATES } from '../checks'
+import { canBecomeNews, HUMAN_CHECKS, OWN_CHECKS, REPLY_STATES } from '../checks'
 import { CONTENT_MOVES, CONTENT_STATES, CONTENT_TYPE_IDS, contentType, DURATION_MAX, DURATION_MIN, PROFILE_IDS, VIDEO_ASPECTS, VOICE_PROFILE_IDS, type ContentState, type ContentTypeId } from '../config'
-import { approveContent, checksFor, editContent, getContent, handOff, moveContent, startContent, syncPublished, type ContentRow } from '../contents'
+import { approveContent, checksFor, contentEstimate, editContent, getContent, handOff, moveContent, startContent, syncPublished, type ContentRow } from '../contents'
 import { privateFile } from '../documents'
 import { startJob } from '../engine'
-import { addUrlSource } from '../file'
+import { addUrlSource, isOwn } from '../file'
 import { cuesFor, durationMs, toMediaStudio } from '../media'
 import { toSrt } from '../speech'
 import { audit, fail, getResearch, iso, j, one, rows, sql } from '../store'
@@ -34,6 +34,14 @@ export const contentHandlers: Handler[] = [
   },
   { method: 'POST', path: 'research/:id/contents', need: 'mercek:research', run: async ({ params: [rid], body, ctx }) => { await startContent(rid, parse(genBody, body), ctx.uid); return { ok: true } } },
   {
+    method: 'GET', path: 'research/:id/content-estimate', need: 'mercek:read',
+    run: async ({ params: [rid], query }) => {
+      const sec = query.get('seconds')
+      const p = parse(genBody.pick({ type: true, seconds: true, voiceProfile: true }), { type: query.get('type'), seconds: sec ? Number(sec) : null, voiceProfile: query.get('voice') ?? undefined })
+      return contentEstimate(rid, p)
+    },
+  },
+  {
     method: 'GET', path: 'contents/:id', need: 'mercek:read',
     run: async ({ params: [cid], ctx }) => {
       const c = await syncPublished(await getContent(cid))
@@ -42,7 +50,7 @@ export const contentHandlers: Handler[] = [
       const video = contentType(c.type)?.group === 'VIDEO'
       return {
         content: { ...row({ ...c, research_title: r.title }), spot: c.spot, body: c.body, meta: c.meta, manual: c.checks, approvedAt: iso(c.approved_at), voice: c.voice ? { seconds: c.voice.seconds, chars: c.voice.chars, stale: c.voice.revision !== c.revision, note: c.voice.note ?? null, at: c.voice.at } : null },
-        checks, moves: CONTENT_MOVES[c.state].filter(() => hasPermission(ctx.role, 'mercek:research')), canBecomeNews: canBecomeNews(c.type), humanChecks: HUMAN_CHECKS, replyStates: REPLY_STATES, ...(video ? { duration: durationMs(c) } : {}),
+        checks, moves: CONTENT_MOVES[c.state].filter(() => hasPermission(ctx.role, 'mercek:research')), canBecomeNews: canBecomeNews(c.type), humanChecks: isOwn(r) ? OWN_CHECKS : HUMAN_CHECKS, replyStates: REPLY_STATES, ...(video ? { duration: durationMs(c) } : {}),
         revisions: revisions.map((x) => ({ revision: x.revision, title: x.title, ai: x.created_by === 'ai', at: iso(x.created_at) })), busy: !!r.lease_until && new Date(r.lease_until).getTime() > Date.now(), job: r.run.job ?? null,
       }
     },
@@ -80,7 +88,7 @@ export const contentHandlers: Handler[] = [
   {
     method: 'POST', path: 'contents/:id/checks', need: 'mercek:approve',
     run: async ({ params: [cid], body, ctx }) => {
-      const p = parse(z.object({ revision: z.number().int(), human: z.object({ titleMatch: z.boolean(), claimLanguage: z.boolean(), legal: z.boolean() }).partial().strict().default({}), reply: z.enum(Object.keys(REPLY_STATES) as [keyof typeof REPLY_STATES, ...(keyof typeof REPLY_STATES)[]]).optional(), replyNote: prose(600).optional() }).strict(), body)
+      const p = parse(z.object({ revision: z.number().int(), human: z.object({ titleMatch: z.boolean(), claimLanguage: z.boolean(), legal: z.boolean(), facts: z.boolean() }).partial().strict().default({}), reply: z.enum(Object.keys(REPLY_STATES) as [keyof typeof REPLY_STATES, ...(keyof typeof REPLY_STATES)[]]).optional(), replyNote: prose(600).optional() }).strict(), body)
       const c = await getContent(cid)
       if (['APPROVED', 'PUBLISHED', 'ARCHIVED'].includes(c.state)) throw fail('NOT_EDITABLE', 409, 'Onaylı içerikte kontroller değiştirilemez.')
       const next = { ...c.checks, human: { ...c.checks.human, ...p.human }, ...(p.reply ? { reply: p.reply } : {}), ...(p.replyNote !== undefined ? { replyNote: p.replyNote } : {}) }

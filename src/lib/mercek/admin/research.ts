@@ -3,18 +3,18 @@ import 'server-only'
 import { z } from 'zod'
 import { parse } from '@/lib/apiCenter/admin/shared'
 import { searchArchive } from '../archive'
-import { DEPTH_CEILING, DEPTHS, estimateResearch, PROFILE_IDS, RESEARCH_STATES, SOURCE_KINDS, START_KINDS, supported, type Depth, type DepthLimits } from '../config'
+import { DEPTH_CEILING, DEPTHS, estimateResearch, OWN_KIND, OWN_NOTE_MAX, PROFILE_IDS, RESEARCH_STATES, SOURCE_KINDS, START_KINDS, supported, type Depth, type DepthLimits } from '../config'
 import { DOC_MAX_BYTES, downloadDocument, getDocument, saveDocument } from '../documents'
 import { startChat, startPlan, startResearch, STEP_TEXT, stopResearch, validDate, type Step } from '../engine'
-import { addArchiveById, addUrlSource, claimsOf, entitiesOf, eventsOf, linksOf, notesOf, sourcesOf } from '../file'
+import { addArchiveById, addOwnNote, addUrlSource, claimsOf, entitiesOf, eventsOf, isOwn, linksOf, notesOf, sourcesOf } from '../file'
 import { audit, fail, getResearch, getSettings, iso, j, newId, one, rows, sql, type ResearchRow } from '../store'
 import { fold, shortTitle } from '../text'
 import { id, need, prose, usd, webUrl, type Handler } from './types'
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 const createBody = z.object({
-  question: need(2_000), title: prose(200).optional(), startKind: z.enum(START_KINDS).default('TOPIC'), depth: z.enum(DEPTHS).default('STANDART'), profile: z.enum(PROFILE_IDS).default('arastirmaci'), webSearch: z.boolean().default(true),
-  urls: z.array(webUrl).max(30).default([]), newsIds: z.array(z.string().max(128).regex(/^[A-Za-z0-9_-]+$/)).max(30).default([]), from: day.optional(), to: day.optional(), region: prose(120).optional(), citySlug: z.string().regex(/^[a-z0-9-]{2,60}$/).optional(), transcript: prose(60_000).optional(),
+  question: need(2_000), title: prose(200).optional(), startKind: z.enum([...START_KINDS, OWN_KIND]).default('TOPIC'), depth: z.enum(DEPTHS).default('STANDART'), profile: z.enum(PROFILE_IDS).default('arastirmaci'), webSearch: z.boolean().default(true),
+  urls: z.array(webUrl).max(30).default([]), newsIds: z.array(z.string().max(128).regex(/^[A-Za-z0-9_-]+$/)).max(30).default([]), from: day.optional(), to: day.optional(), region: prose(120).optional(), citySlug: z.string().regex(/^[a-z0-9-]{2,60}$/).optional(), transcript: prose(60_000).optional(), notes: prose(OWN_NOTE_MAX).optional(),
 }).strict()
 const planBody = z.object({ title: prose(160).optional(), purpose: prose(800), scope: prose(800), questions: z.array(need(300)).min(1).max(12), sourceTargets: z.array(need(240)).max(12), searchQueries: z.array(need(160)).max(12), risks: z.array(need(300)).max(8).default([]), missing: z.array(need(300)).max(8).default([]) }).strict()
 
@@ -25,7 +25,7 @@ const estimateOf = async (r: ResearchRow) => {
 const view = (r: ResearchRow) => {
   const busy = !!r.lease_until && new Date(r.lease_until).getTime() > Date.now()
   return {
-    id: r.id, title: r.title, question: r.question, purpose: r.purpose, startKind: r.start_kind, input: r.input, depth: r.depth, profile: r.profile, webSearch: r.web_search, limits: r.limits, state: r.state, stateReason: r.state_reason, plan: r.plan, planApprovedAt: iso(r.plan_approved_at),
+    id: r.id, title: r.title, question: r.question, purpose: r.purpose, startKind: r.start_kind, own: isOwn(r), input: r.input, depth: r.depth, profile: r.profile, webSearch: r.web_search, limits: r.limits, state: r.state, stateReason: r.state_reason, plan: r.plan, planApprovedAt: iso(r.plan_approved_at),
     summary: r.summary, busy, job: r.run.job ?? null, step: r.run.step ?? null, stepText: STEP_TEXT[r.run.step as Step] ?? null, round: r.run.round ?? 0, log: r.run.log ?? [], stalled: r.state === 'RESEARCHING' && !busy, createdAt: iso(r.created_at), updatedAt: iso(r.updated_at),
   }
 }
@@ -47,13 +47,19 @@ async function sourcesIn(rid: string, ids: string[]): Promise<void> {
   const have = new Set((await sourcesOf(rid)).map((s) => s.id))
   if (ids.some((x) => !have.has(x))) throw fail('INVALID_REQUEST', 400, 'Seçilen kaynak bu dosyada yok.')
 }
+/** "Kendi araştırmam" dosyasında plan, arama ve analiz çağrısı hiç çıkmaz. */
+async function researchable(rid: string): Promise<void> {
+  if (isOwn(await getResearch(rid))) throw fail('OWN_RESEARCH', 409, 'Bu dosyada araştırmayı siz yapıyorsunuz; Claude yalnız yazar.')
+}
 const touch = (rid: string) => rows(sql`UPDATE mercek_research SET updated_at = now() WHERE id = ${rid}`)
 
 export async function createResearch(p: z.output<typeof createBody>, uid: string): Promise<string> {
   const s = await getSettings()
   const rid = newId('mr')
-  const { question, title, startKind, depth, profile, webSearch, ...input } = p
-  await rows(sql`INSERT INTO mercek_research (id, title, question, start_kind, input, depth, profile, web_search, limits, created_by) VALUES (${rid}, ${shortTitle(title || question)}, ${question}, ${startKind}, ${j(input)}, ${depth}, ${profile}, ${webSearch}, ${j(s.depths[depth])}, ${uid})`)
+  const { question, title, startKind, depth, profile, webSearch, notes, ...input } = p
+  const own = startKind === OWN_KIND
+  await rows(sql`INSERT INTO mercek_research (id, title, question, start_kind, input, depth, profile, web_search, limits, created_by) VALUES (${rid}, ${shortTitle(title || question)}, ${question}, ${startKind}, ${j(input)}, ${depth}, ${profile}, ${webSearch && !own}, ${j(s.depths[depth])}, ${uid})`)
+  if (own && notes) await addOwnNote(rid, notes, uid)
   await audit({ actor: uid, action: 'research.create', type: 'research', id: rid, researchId: rid, detail: { startKind, depth } })
   return rid
 }
@@ -67,7 +73,7 @@ export const researchHandlers: Handler[] = [
       const list = await rows<ResearchRow & { sources: number; claims: number; verified: number; contents: number; usd: string }>(sql`SELECT r.*, (SELECT count(*)::int FROM mercek_sources s WHERE s.research_id = r.id) AS sources, (SELECT count(*)::int FROM mercek_claims c WHERE c.research_id = r.id) AS claims,
         (SELECT count(*)::int FROM mercek_claims c WHERE c.research_id = r.id AND c.status = 'VERIFIED') AS verified, (SELECT count(*)::int FROM mercek_contents c WHERE c.research_id = r.id) AS contents, (SELECT COALESCE(sum(mercek_spent(u)), 0) FROM mercek_usage u WHERE u.research_id = r.id) AS usd
         FROM mercek_research r WHERE ${st ? sql`r.state = ${st}` : sql`r.state <> 'ARCHIVED'`} ${q ? sql`AND (r.title ILIKE ${`%${q.replace(/[%_\\]/g, '\\$&')}%`} OR r.question ILIKE ${`%${q.replace(/[%_\\]/g, '\\$&')}%`})` : sql``} ORDER BY r.updated_at DESC LIMIT 100`)
-      return { items: list.map((r) => ({ id: r.id, title: r.title, state: view(r).stalled ? 'PAUSED' : r.state, depth: r.depth, profile: r.profile, sources: r.sources, claims: r.claims, verified: r.verified, contents: r.contents, usd: Number(r.usd), updatedAt: iso(r.updated_at) })) }
+      return { items: list.map((r) => ({ id: r.id, title: r.title, own: isOwn(r), state: view(r).stalled ? 'PAUSED' : r.state, depth: r.depth, profile: r.profile, sources: r.sources, claims: r.claims, verified: r.verified, contents: r.contents, usd: Number(r.usd), updatedAt: iso(r.updated_at) })) }
     },
   },
   { method: 'POST', path: 'research', need: 'mercek:research', run: async ({ body, ctx }) => ({ id: await createResearch(parse(createBody, body), ctx.uid) }) },
@@ -103,12 +109,13 @@ export const researchHandlers: Handler[] = [
       return { ok: true }
     },
   },
-  { method: 'POST', path: 'research/:id/plan', need: 'mercek:research', run: async ({ params: [rid], ctx }) => { await startPlan(rid, ctx.uid); return { ok: true } } },
+  { method: 'POST', path: 'research/:id/plan', need: 'mercek:research', run: async ({ params: [rid], ctx }) => { await researchable(rid); await startPlan(rid, ctx.uid); return { ok: true } } },
   {
     method: 'PUT', path: 'research/:id/plan', need: 'mercek:research',
     run: async ({ params: [rid], body, ctx }) => {
       const p = parse(planBody, body)
       await open(rid)
+      await researchable(rid)
       await rows(sql`UPDATE mercek_research SET plan = ${j(p)}, plan_approved_by = NULL, plan_approved_at = NULL, updated_at = now() WHERE id = ${rid}`)
       await audit({ actor: ctx.uid, action: 'plan.edit', type: 'research', id: rid, researchId: rid })
       return { ok: true }
@@ -120,6 +127,7 @@ export const researchHandlers: Handler[] = [
     run: async ({ params: [rid], body, ctx }) => {
       const p = parse(z.object({ estimateUsd: usd(1_000), from: z.enum(['SEARCH', 'DOCS', 'ANALYZE', 'VERIFY']).optional() }).strict(), body)
       const r = await open(rid)
+      await researchable(rid)
       if (!r.plan) throw fail('NO_PLAN', 409, 'Önce araştırma planı hazırlayın.')
       const e = await estimateOf(r)
       if (e.totalUsd > p.estimateUsd + 0.01) throw fail('ESTIMATE_CHANGED', 409, `Tahmini tutar değişti (${e.totalUsd} $). Yeniden onaylayın.`, { estimateUsd: e.totalUsd })
@@ -142,7 +150,7 @@ export const researchHandlers: Handler[] = [
       return { ok: true }
     },
   },
-  { method: 'POST', path: 'research/:id/chat', need: 'mercek:research', run: async ({ params: [rid], body, ctx }) => { await startChat(rid, parse(z.object({ question: need(2_000) }).strict(), body).question, ctx.uid); return { ok: true } } },
+  { method: 'POST', path: 'research/:id/chat', need: 'mercek:research', run: async ({ params: [rid], body, ctx }) => { await researchable(rid); await startChat(rid, parse(z.object({ question: need(2_000) }).strict(), body).question, ctx.uid); return { ok: true } } },
 
   // ── Kaynaklar ──
   {

@@ -82,8 +82,21 @@ const WRITING = `Yazım kuralları:
 - Karşı görüş varsa yer ver; yanıt alınmamışsa bunu yaz.
 - Kullandığın bütün iddia ve kaynak etiketlerini listele.`
 
-export function writeTask(r: { type: ContentTypeId; file: string; instruction: string; chars: { min: number; max: number } | null; seconds: number | null }): string {
+const OWN_WRITING = `Bu dosyada araştırmayı editör yaptı. Senin işin yalnız yazmak.
+
+Yazım kuralları:
+- Yalnız aşağıdaki araştırma notuna ve belgelere dayan. Konu hakkında kendi bildiğin hiçbir adı, tarihi, rakamı ya da olayı ekleme.
+- Ad, tarih, rakam ve alıntıyı malzemede geçtiği hâliyle kullan; yuvarlama, tahmin etme, hesaplayıp yeni sonuç çıkarma.
+- Not ile belge çelişiyorsa belgedekini kullan ve çelişkiyi uyarılara yaz.
+- Notta kaynağı belirtilmemiş ağır bir iddia (suç, yolsuzluk, usulsüzlük) varsa kesin olgu gibi yazma; malzemede sahibi varsa ona atfet, yoksa metne alma ve uyarılara yaz.
+- Editörün notunu kaynak gibi anma ("nota göre" deme). Notta ya da belgede adı geçen asıl kaynağı an.
+- Başlık metnin taşıyabildiğinden fazlasını söylemesin.
+- Karşı görüş malzemede varsa yer ver; yoksa uydurma, eksikliği uyarılara yaz.
+- Kaynak etiketlerini ([S1]) metne yazma; kullandıklarını listele. İddia kaydı yoksa iddia listesini boş bırak.`
+
+export function writeTask(r: { own?: boolean; type: ContentTypeId; file: string; instruction: string; chars: { min: number; max: number } | null; seconds: number | null }): string {
   const t = CONTENT_TYPES[r.type]
+  const rules = r.own ? OWN_WRITING : WRITING
   const head = `Aşağıdaki araştırma dosyasından "${t.name}" hazırla.\nTür tanımı: ${t.brief}`
   const extra = r.instruction ? `\nEditörün isteği: ${r.instruction}` : ''
   if (r.chars) {
@@ -98,11 +111,11 @@ Anlatım:
 - Kısaltma ve sayıları kulağa göre yaz. Emoji, başlık ve sahne notu seslendirme metnine girmez.
 - Görselde sahte belge ya da kanıt önerme. Gerçek görüntü yoksa REPRESENTATIVE seç; bu sahneler ekranda "Temsilî" yazısıyla çıkar.
 
-${WRITING}
+${rules}
 
 ${r.file}`
   }
-  return `${head}${extra}\n\n${WRITING}\n\n${r.file}`
+  return `${head}${extra}\n\n${rules}\n\n${r.file}`
 }
 export const reviseTask = (r: { current: string; instruction: string; base: string }) => `${r.base}
 

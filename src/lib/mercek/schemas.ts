@@ -61,10 +61,11 @@ export const VERIFY = obj({
   openQuestions: arr(str(400), 10),
 })
 export const CHAT = obj({ answer: str(6000), sources: labels('Kullanılan kaynak etiketi'), notInFile: bool('Sorunun yanıtı dosyada yok') })
+const warnings = arr(str(300, 'Editörün yayından önce denetlemesi gereken somut nokta: çelişen, belgeyle desteklenmeyen ya da eksik bilgi. Yoksa boş liste.'), 10)
 export const ARTICLE = obj({
   title: str(200), alternativeTitles: arr(str(200), 4), spot: str(400),
   body: str(24000, 'Düz metin. Paragraflar boş satırla ayrılır; ara başlık satırı "## " ile başlar.'),
-  claims: labels('Metinde kullanılan iddia etiketi'), sources: labels('Metinde kullanılan kaynak etiketi'), socialCaption: str(900),
+  claims: labels('Metinde kullanılan iddia etiketi'), sources: labels('Metinde kullanılan kaynak etiketi'), socialCaption: str(900), warnings,
 })
 export const SCRIPT_PARTS = ['HOOK', 'EXPLAIN', 'HISTORY', 'DOCUMENTS', 'CONTRADICTION', 'PUBLIC_INTEREST', 'CLOSING'] as const
 export const SCRIPT = obj({
@@ -73,5 +74,5 @@ export const SCRIPT = obj({
     part: one(SCRIPT_PARTS), text: str(3000, 'Seslendirilecek metin. Sahne notu ya da başlık içermez.'),
     visual: str(400, 'Ekranda ne görünecek'), visualKind: one(['SOURCE_IMAGE', 'DOCUMENT', 'CHART', 'TIMELINE', 'REPRESENTATIVE']),
   }), 40),
-  claims: labels('Kullanılan iddia etiketi'), sources: labels('Kullanılan kaynak etiketi'), socialCaption: str(900),
+  claims: labels('Kullanılan iddia etiketi'), sources: labels('Kullanılan kaynak etiketi'), socialCaption: str(900), warnings,
 })

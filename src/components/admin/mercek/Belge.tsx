@@ -14,7 +14,7 @@ export function DocView({ doc, onClose }: { doc: Doc; onClose: () => void }) {
   return (
     <Modal title={doc.name} wide onClose={onClose}>
       {risky ? <p role="alert" className="rounded-lg bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-200">Bu belge etkin içerik taşıyor. İnceleme güvenlidir; indirmeden önce uyarı gösterilir.</p> : null}
-      {!a ? <p className="text-sm">Belge henüz incelenmedi. İnceleme, araştırma çalıştırıldığında yapılır.</p> : a.error ? <p role="alert" className="text-sm text-red-600">İncelenemedi: {a.error}</p> : (
+      {!a ? <p className="text-sm">Bu belge için ayrı inceleme yok. Araştırmada inceleme sırasında, kendi araştırmanızda ise yazdırırken okunur.</p> : a.error ? <p role="alert" className="text-sm text-red-600">İncelenemedi: {a.error}</p> : (
         <div className="space-y-4 text-sm">
           <p className="text-[rgb(var(--color-muted))]">{[a.documentType, a.issuer, a.dateText].filter(Boolean).join(' · ')}</p>
           <p>{a.summary}</p>

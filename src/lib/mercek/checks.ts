@@ -6,11 +6,13 @@ export const HUMAN_CHECKS = {
   claimLanguage: 'İddia, olgu ve yorum birbirinden ayrılmış; iddialar sahibine atfedilmiş',
   legal: 'Masumiyet karinesi, hakaret ve kişisel veri yönünden okundu',
 } as const
-export type HumanCheck = keyof typeof HUMAN_CHECKS
+/** "Kendi araştırmam" dosyasında MERCEK iddia denetimi yapmaz; olguları editör kendi malzemesiyle karşılaştırıp işaretler. */
+export const OWN_CHECKS = { ...HUMAN_CHECKS, facts: 'Metindeki ad, tarih ve rakamları kendi araştırmam ve belgelerimle karşılaştırdım' } as const
+export type HumanCheck = keyof typeof OWN_CHECKS
 export const REPLY_STATES = { UNSET: 'Karar verilmedi', NOT_NEEDED: 'Cevap hakkı gerekmiyor', REQUESTED: 'Görüş istendi, yanıt bekleniyor', RECEIVED: 'Yanıt alındı ve metne girdi', NO_ANSWER: 'Görüş istendi, yanıt gelmedi; metinde yazıyor' } as const
 export type ReplyState = keyof typeof REPLY_STATES
 export type Checks = { human?: Partial<Record<HumanCheck, boolean>>; reply?: ReplyState; replyNote?: string }
-export type Meta = { claims?: string[]; sources?: string[]; removedClaims?: number; socialCaption?: string; alternativeTitles?: string[]; seconds?: number; voiceProfile?: string; profile?: string; cps?: number; coverText?: string; aspect?: string; scenes?: Array<{ part: string; text: string; visual: string; visualKind: string }>; ai?: boolean }
+export type Meta = { claims?: string[]; sources?: string[]; removedClaims?: number; socialCaption?: string; alternativeTitles?: string[]; seconds?: number; voiceProfile?: string; profile?: string; cps?: number; coverText?: string; aspect?: string; scenes?: Array<{ part: string; text: string; visual: string; visualKind: string }>; ai?: boolean; warnings?: string[] }
 export type Finding = { id: string; ok: boolean; text: string; block: boolean }
 
 const RISKY: Array<[RegExp, string]> = [
@@ -24,7 +26,8 @@ export function riskyPhrases(text: string): string[] {
 }
 
 type C = { type: string; title: string; spot: string; body: string; meta: Meta; checks: Checks }
-export function runChecks(c: C, claims: Map<string, { status: string; main: boolean; kind: string; text: string }>, sources: Map<string, { verification: string }>): Finding[] {
+export function runChecks(c: C, claims: Map<string, { status: string; main: boolean; kind: string; text: string }>, sources: Map<string, { verification: string }>, own = false): Finding[] {
+  const human = own ? OWN_CHECKS : HUMAN_CHECKS
   const used = (c.meta.claims ?? []).map((id) => claims.get(id)).filter((x) => !!x)
   const src = (c.meta.sources ?? []).map((id) => sources.get(id)).filter((x) => !!x)
   const readable = src.filter((s) => ['READ', 'QUOTE_OK', 'CONFIRMED'].includes(s.verification))
@@ -36,11 +39,11 @@ export function runChecks(c: C, claims: Map<string, { status: string; main: bool
   const reply = c.checks.reply ?? 'UNSET'
   return [
     { id: 'sources', block: true, ok: readable.length > 0 && readable.length === src.length, text: !src.length ? 'İçeriğe bağlı kaynak yok' : readable.length === src.length ? `${src.length} kaynak okunmuş durumda` : `${src.length - readable.length} kaynak okunamamış ya da reddedilmiş` },
-    { id: 'mainClaims', block: true, ok: used.length > 0 && !shaky.length && !refuted.length, text: !used.length ? 'İçerik dosyadaki hiçbir iddiaya bağlı değil' : refuted.length ? `${refuted.length} çürütülmüş iddia kullanılmış` : shaky.length ? `${shaky.length} ana iddia doğrulanmamış` : 'Ana iddialar doğrulanmış' },
+    ...(own && !used.length ? [] : [{ id: 'mainClaims', block: true, ok: used.length > 0 && !shaky.length && !refuted.length, text: !used.length ? 'İçerik dosyadaki hiçbir iddiaya bağlı değil' : refuted.length ? `${refuted.length} çürütülmüş iddia kullanılmış` : shaky.length ? `${shaky.length} ana iddia doğrulanmamış` : 'Ana iddialar doğrulanmış' }]),
     { id: 'softClaims', block: false, ok: soft === 0, text: soft ? `${soft} doğrulanmamış iddia kullanılıyor; metinde atıfla yazılmış olmalı` : 'Doğrulanmamış iddia kullanılmıyor' },
     { id: 'risky', block: false, ok: !risky.length, text: risky.length ? `Dikkat: ${risky.join('; ')}` : 'Riskli ifade taramasında bulgu yok' },
     { id: 'reply', block: true, ok: reply !== 'UNSET' && reply !== 'REQUESTED', text: `Cevap hakkı: ${REPLY_STATES[reply]}` },
-    ...(Object.keys(HUMAN_CHECKS) as HumanCheck[]).map((k) => ({ id: k, block: true, ok: h[k] === true, text: HUMAN_CHECKS[k] })),
+    ...(Object.entries(human) as Array<[HumanCheck, string]>).map(([id, text]) => ({ id, block: true, ok: h[id] === true, text })),
   ]
 }
 /** Haber Masası'na gidebilen türler: video metni ve sosyal gönderi haber olarak kaydedilmez. */
