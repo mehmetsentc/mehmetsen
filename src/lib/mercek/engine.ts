@@ -13,7 +13,7 @@ import { addArchiveSource, addUrlSource, claimLines, claimsOf, docMap, entitiesO
 import { analyzeTask, chatTask, documentTask, planTask, searchTask, system, verifyTask } from './prompts'
 import { ANALYSIS, CHAT, DOCUMENT, PLAN, SEARCH, VERIFY } from './schemas'
 import { audit, fail, getResearch, getSettings, j, newId, one, rows, setResearchState, sql, type ResearchRow, type RunState } from './store'
-import { fold, quotePresent, wrap } from './text'
+import { fold, quotePresent, shortTitle, wrap } from './text'
 
 const LEASE_MIN = 20
 const running = new Set<Promise<void>>()
@@ -60,7 +60,7 @@ export async function startPlan(id: string, uid: string): Promise<void> {
       uid, researchId: id, operation: 'PLAN', role: 'plan', system: system(await profileOf(r.profile), nonce), maxTokens: 6_000, effort: 'medium', schema: PLAN.zod, jsonSchema: PLAN.json,
       content: planTask({ question: r.question, kind: r.start_kind as StartKind, depth: r.depth as Depth, today: new Date().toLocaleDateString('tr-TR', { timeZone: 'Europe/Istanbul', dateStyle: 'long' }), context: extra ? wrap(nonce, 'kullanıcının ek bilgisi', extra) : '' }),
     })
-    const autoTitle = r.title === r.question.slice(0, 160)
+    const autoTitle = r.title === shortTitle(r.question)
     await rows(sql`UPDATE mercek_research SET plan = ${j(data)}, plan_approved_by = NULL, plan_approved_at = NULL, purpose = CASE WHEN purpose = '' THEN ${data.purpose} ELSE purpose END, title = CASE WHEN ${autoTitle} THEN ${data.title || r.title} ELSE title END WHERE id = ${id}`)
     await audit({ actor: uid, action: 'plan.create', type: 'research', id, researchId: id })
   })
@@ -166,7 +166,7 @@ async function searchRound(r: ResearchRow, uid: string, round: number): Promise<
   const { data, hits, queries } = await callClaude({
     uid, researchId: r.id, operation: 'SEARCH', role: 'search', system: system(await profileOf(r.profile), nonce), maxTokens: 6_000, effort: 'medium', schema: SEARCH.zod, jsonSchema: SEARCH.json,
     webSearch: { maxUses: r.limits.maxSearches, blockedDomains: s.blockedDomains },
-    content: searchTask({ question: r.question, plan: planText(r), round, rounds: r.limits.searchRounds, open: open.map((n) => `- ${n.body}`).join('\n'), known: have.filter((x) => x.url).map((x) => `- ${x.name} ${x.url}`).join('\n') }),
+    content: searchTask({ question: r.question, plan: planText(r), room, round, rounds: r.limits.searchRounds, open: open.map((n) => `- ${n.body}`).join('\n'), known: have.filter((x) => x.url).map((x) => `- ${x.name} ${x.url}`).join('\n') }),
   })
   // Yalnız gerçek arama sonucunda dönen adres kabul edilir: uydurulmuş bağlantı dosyaya giremez.
   const real = new Map(hits.map((h) => [normUrl(h.url), h]).filter((x): x is [string, (typeof hits)[number]] => !!x[0]).map(([u, h]) => [urlKey(u), h]))

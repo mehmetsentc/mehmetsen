@@ -6,11 +6,12 @@ import { keywords, slugTr } from './text'
 export type ArchiveHit = { id: string; slug: string; title: string; summary: string; text: string; publishedAt: string | null; image: string | null }
 
 export async function searchArchive(q: string, o: { limit?: number; from?: string | null; to?: string | null; city?: string | null } = {}): Promise<ArchiveHit[]> {
-  const words = keywords(q).map(slugTr).filter((w) => w.length >= 3)
+  // Türkçe ekler için kökçe (ilk 5 harf): "depremleri" ile "deprem", "konutlar" ile "konut" eşleşir.
+  const words = [...new Set(keywords(q, 12).map(slugTr).filter((w) => w.length >= 3 && !/^\d+$/.test(w)).map((w) => w.slice(0, 5)))]
   if (!words.length) return []
   // Eşleşme başlık adresinde (slug) aranır: sütun küçüktür, haber gövdeleri yalnız seçilen satırlarda okunur.
-  const score = sql.join(words.map((w) => sql`(slug LIKE ${`%${w}%`})::int`), sql` + `)
-  const need = words.length >= 3 ? 2 : 1
+  const score = sql.join(words.map((w) => sql`(('-' || slug) LIKE ${`%-${w}%`})::int`), sql` + `)
+  const need = words.length >= 3 ? Math.max(2, Math.ceil(words.length / 3)) : 1
   const list = await rows<{ id: string; slug: string; published_at: string | null; doc: Record<string, unknown> }>(sql`
     WITH hit AS (SELECT id, ${score} AS score, published_at FROM news_read_mirror WHERE status = 'published'
       ${o.from ? sql`AND published_at >= ${o.from}::timestamptz` : sql``} ${o.to ? sql`AND published_at < ${o.to}::timestamptz + interval '1 day'` : sql``} ${o.city ? sql`AND city_slug = ${o.city}` : sql``})

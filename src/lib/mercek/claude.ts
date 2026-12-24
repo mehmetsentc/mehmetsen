@@ -9,7 +9,7 @@ import Anthropic, { APIConnectionError, APIError, APIUserAbortError } from '@ant
 import type { BetaContentBlock, BetaContentBlockParam, BetaMessage, BetaMessageParam, BetaUsage } from '@anthropic-ai/sdk/resources/beta/messages/messages'
 import type { z } from 'zod'
 import { beginWork } from '@/lib/jobs/drain'
-import { costUsd, reserveUsd, tokensOf, type ModelId, type Role, type Usage } from './config'
+import { costUsd, reserveUsd, THINKING_TOKENS, tokensOf, type ModelId, type Role, type Usage } from './config'
 import { isMercekAiEnabled } from './flags'
 import { activeKeyId, markKey, noteTest, openKey } from './keys'
 import { fail, getSettings, newId, one, rows, sql } from './store'
@@ -160,7 +160,7 @@ async function attempt<T extends z.ZodTypeAny>(c: Anthropic, model: ModelId, i: 
   for (let n = 0; ; n++) {
     try {
       const stream = c.beta.messages.stream({
-        model, max_tokens: i.maxTokens, system: i.system, messages,
+        model, max_tokens: i.maxTokens + THINKING_TOKENS, system: i.system, messages,
         output_config: { effort: i.effort ?? 'medium', format: { type: 'json_schema', schema: i.jsonSchema } },
         ...(haiku ? {} : { betas: ['server-side-fallback-2026-07-01' as const], fallbacks: 'default' as const }),
         // 'direct': sonuçlar yanıtta açık durur (kaynak denetimi buna dayanır) ve arama sayısı kesin sınırlanır.

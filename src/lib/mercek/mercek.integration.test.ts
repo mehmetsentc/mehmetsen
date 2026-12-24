@@ -291,6 +291,15 @@ describe.skipIf(!PORT)('MERCEK: gerçek veritabanı', () => {
       }
       for (const u of await q('select status, cost_usd::float8 c from mercek_usage')) { expect(u.status).toBe('FAILED'); expect(Number(u.c)).toBeCloseTo(0.08) }
     })
+    it('düşünme payı çıktı sınırına ve ayrılan bütçeye eklenir: 6.760 token üreten arama kesilmez', async () => {
+      await ready()
+      await done({ depth: 'HIZLI' })
+      const search = requests.find((r) => r.body && taskOf(r.body) === 'SEARCH')!.body
+      expect(search.max_tokens).toBe(16_000)
+      expect(JSON.stringify(search.messages)).toContain('en çok 6 kaynağı')
+      const [u] = await q(`select reserved_usd::float8 r from mercek_usage where operation='SEARCH'`)
+      expect(Number(u.r)).toBeGreaterThan((16_000 * 20) / 1e6)
+    })
     it('pause_turn: yanıt değiştirilmeden geri verilir ve maliyetler toplanır', async () => {
       await ready()
       let n = 0
@@ -429,6 +438,14 @@ describe.skipIf(!PORT)('MERCEK: gerçek veritabanı', () => {
       await must('POST', `research/${id}/sources`, { newsId: 'n9' })
       expect((await call('POST', `research/${id}/sources`, { newsId: 'n8' })).status).toBe(409)
       expect((await detail(id)).sources[0]).toMatchObject({ kind: 'ARCHIVE', verification: 'READ', url: 'https://www.nahaber.com/haber/kopru-ihalesinin-bedeli-artti' })
+    })
+    it('arşiv, konuyla ilgisi olmayan haberi genel sözcüklerden eşleştirmez; Türkçe ekler eşleşmeyi bozmaz', async () => {
+      const add = (id: string, slug: string) => q(`insert into news_read_mirror values ($1,$2,'published','2025-05-01',null,'{"title":"x","content":"y"}')`, [id, slug])
+      await add('selale', 'ortahisar-belediye-baskani-kayadan-yapimi-suren-caglayan-selalesi-projesinde-inceleme')
+      await add('konut', 'deprem-bolgesinde-kalici-konut-teslimleri-basladi')
+      const query = '6 Şubat depremleri: Söz verilen, yapımı süren ve teslim edilen kalıcı konutlar 6 Şubat 2023 depremlerinden sonra söz verilen, yapımı süren ve teslim edilen kalıcı konut sayılarını resmî ve bağımsız kaynaklarla karşılaştır'
+      const { searchArchive } = await import('./archive')
+      expect((await searchArchive(query)).map((x) => x.id)).toEqual(['konut'])
     })
     it('arşivlenen dosya silinmez, değiştirilemez ve eski durumuyla geri gelir', async () => {
       await ready()
