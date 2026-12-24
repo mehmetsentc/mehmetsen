@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { fixHeadlineFocus, headlineAnswer, headlineFocusProblem, sourceFocusBlock, tellsSourceStory, HEADLINE_DRIFT_REASON, opensOffStory, HEADLINE_VEILED_REASON } from './headlineFocus'
+import { fixHeadlineFocus, headlineAnswer, headlineFocusProblem, sourceFocusBlock, tellsSourceStory, HEADLINE_DRIFT_REASON, opensOffStory, HEADLINE_VEILED_REASON, HEADLINE_BACKGROUND_FIRST_REASON, HEADLINE_CHOSEN_REASON } from './headlineFocus'
 import { buildStage1WriterPrompt } from '@/services/newsroom/editors/stage1_contentWriter'
 import { directReel, directorPrompt, ensureNewsLead, opensWithHook, scriptFlaws, slowLead, voiceFocus } from '@/lib/reels/director'
 
@@ -104,6 +104,39 @@ describe('manşet kaynağın haberini söyler (bütün kategoriler)', () => {
       expect(r.changed).toBe(true)
       expect(r.fields.spot.startsWith('Yorumcu')).toBe(true)
       expect(r.fields.content).toBe(a.content)
+    })
+  })
+  // Canlı deneme (24 Ara 2026, e63c317)
+  describe('arka planla başlayan başlık ve spot', () => {
+    const src = `Muşspor galibiyetinin ardından "G.Saray'da günün en büyük kaybedini" diyerek açıkladı`
+    const body = `Galatasaray, Ziraat Türkiye Kupası 5. eleme turunda Muşspor'u 7-0 yendi. Levent Tüzemen maçı yazdı. Koray Durkal genç oyuncuları övdü. Serkan Korkmaz: "Günün en büyük kaybedeni bence Deniz Gül'dü. Zayıf rakip karşısında daha skorer olmalıydı."`
+    const p = (title: string, extra = '') => headlineFocusProblem({ title, sourceTitle: src, sourceBody: body + extra, developing: false })
+    it('skorla başlayan başlık reddedilir', () => {
+      expect(p("Galatasaray Muşspor'u 7-0 yendi; Deniz Gül 'günün kaybedeni' seçildi")).toBe(HEADLINE_BACKGROUND_FIRST_REASON)
+      expect(p("Galatasaray Muşspor'u 7-0 yendi, Deniz Gül günün kaybedeni seçildi")).toBe(HEADLINE_BACKGROUND_FIRST_REASON)
+      expect(p("Serkan Korkmaz, 7-0'lık maçta Deniz Gül'ü günün kaybedeni olarak gösterdi")).toBeNull()
+    })
+    it('tek kişinin görüşüne «seçildi» denmez; kaynakta seçim varsa denir', () => {
+      expect(p("Deniz Gül, Muşspor maçında günün kaybedeni seçildi")).toBe(HEADLINE_CHOSEN_REASON)
+      expect(p("Deniz Gül, Muşspor maçında günün kaybedeni seçildi", ' Taraftar oylamasında Deniz Gül seçildi.')).toBeNull()
+    })
+    it('can kaybıyla açılan spot, çocuğun haberiyle değişir', async () => {
+      const konya = `Karatay'daki Talha Sitesi'nin çökmesinin ardından enkazdan 6 kişi sağ çıkarıldı. Enkazda kalan 7 yaşındaki çocuk 112'yi arayarak ihbarda bulundu. Olayda 3 kişi hayatını kaybetti. Mahallelinin ihbarının ardından ekipler sevk edildi. Enkaz altındayken cep telefonuyla 112'yi arayan 7 yaşındaki Mehmet Nur sağ kurtarıldı. AFAD ekipleri çocuğu sakinleştirmeye çalıştı.`
+      const a = { title: "Enkazdaki 7 yaşındaki çocuk 112'yi arayıp ihbarda bulundu", spot: "Karatay ilçesindeki Talha Sitesi'nde kısmi çökme yaşandı ve 3 kişi hayatını kaybetti. Enkaz altındaki Mehmet Nur 112'yi aradı.", summary: 'x', content: "Enkazda kalan 7 yaşındaki çocuk, cep telefonuyla 112'yi arayarak ihbarda bulundu ve ekiplere yerini bildirdi." }
+      const good = "Enkazda kalan 7 yaşındaki çocuk 112'yi arayarak ihbarda bulundu. Çökmede 3 kişi hayatını kaybetti."
+      const i = { sourceTitle: KONYA.sourceTitle, sourceBody: konya, developing: false, facts: konya }
+      const r = await fixHeadlineFocus({ ...a, spot: "Karatay ilçesindeki Talha Sitesi'nde kısmi çökme yaşandı ve 3 kişi hayatını kaybetti." }, i, async () => ({ spot: good }))
+      expect(r.fields.spot).toBe(good)
+      expect(r.fields.title).toBe(a.title)
+      // Asıl haber ikinci cümledeyse yapay zekâ çağrılmadan başa alınır
+      const live = "Karatay ilçesindeki Talha Sitesi'nde kısmi çökme yaşandı ve 3 kişi hayatını kaybetti. Enkaz altında kalan 7 yaşındaki Mehmet Nur, elindeki cep telefonuyla 112 Acil Çağrı Merkezi'ni arayarak ihbarda bulundu."
+      const m = await fixHeadlineFocus({ ...a, spot: live }, i, async () => { throw new Error('çağrılmamalı') })
+      expect(m).toMatchObject({ changed: true, issue: null })
+      expect(m.fields.spot).toMatch(/^Enkaz altında kalan .* bulundu\. Karatay ilçesindeki .* kaybetti\.$/)
+      // Başlık düzeltmesiyle gelen spot da aynı denetimden geçer
+      const f = await fixHeadlineFocus({ ...a, title: "Karatay'da çöken binada 3 kişi hayatını kaybetti" }, i, async () => ({ title: a.title, spot: live }))
+      expect(f.fields.title).toBe(a.title)
+      expect(f.fields.spot).toMatch(/^Enkaz altında kalan/)
     })
   })
   it('kaynak üstü kapalı bir kaza manşetiyse can kaybı yazmak kusur değildir', () => {
