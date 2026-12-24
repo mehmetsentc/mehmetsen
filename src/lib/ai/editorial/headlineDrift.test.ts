@@ -88,9 +88,22 @@ describe('manşet kaynağın haberini söyler (bütün kategoriler)', () => {
       expect(r.fields.spot.startsWith('Yorumcu')).toBe(true)
     })
     it('kaynağın üstü kapalı manşetini yinelemek yetmez', () => {
-      const p = (t: string) => headlineFocusProblem({ title: t, sourceTitle: src, sourceBody: body, developing: false })
-      expect(p("Muşspor galibiyetinin ardından Galatasaray'da günün en büyük kaybedeni açıklandı")).toBe(HEADLINE_VEILED_REASON)
-      expect(p(title)).toBeNull()
+      const told = `${body} Serkan Korkmaz: "Günün en büyük kaybedeni bence Deniz Gül'dü."`
+      const p = (t: string, b: string) => headlineFocusProblem({ title: t, sourceTitle: src, sourceBody: b, developing: false })
+      for (const t of ["Muşspor galibiyetinin ardından Galatasaray'da günün en büyük kaybedeni açıklandı", "Spor yazarı, Galatasaray'ın Muşspor maçındaki en büyük kaybedeni açıkladı", "Yazar, Galatasaray'da günün en büyük kaybedenini Muşspor galibiyetinin ardından açıkladı"]) {
+        expect(p(t, told)).toBe(HEADLINE_VEILED_REASON)
+        // Metinde ad yoksa ad istenmez: uydurmaya zorlamaz
+        expect(p(t, body)).toBeNull()
+      }
+      expect(p(title, told)).toBeNull()
+    })
+    it('başlık ve giriş doğru, spot skorla açılıyorsa yalnız spot düzelir', async () => {
+      const told = `${body} Serkan Korkmaz: "Günün en büyük kaybedeni bence Deniz Gül'dü."`
+      const a = { title, spot: `${scene} Yorumcu bir oyuncuyu eleştirdi.`, summary: 'x', content: `${lead}\n\n${scene}` }
+      const r = await fixHeadlineFocus(a, { sourceTitle: src, sourceBody: told, developing: false, facts: told }, async () => ({ lead, spot: `${lead} Maç 7-0 bitti.` }))
+      expect(r.changed).toBe(true)
+      expect(r.fields.spot.startsWith('Yorumcu')).toBe(true)
+      expect(r.fields.content).toBe(a.content)
     })
   })
   it('kaynak üstü kapalı bir kaza manşetiyse can kaybı yazmak kusur değildir', () => {
