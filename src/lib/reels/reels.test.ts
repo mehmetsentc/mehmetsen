@@ -99,7 +99,7 @@ describe('REELS-1 source mapping', () => {
   })
 })
 
-import { billedChars, decideQuota, safeCap, tierForVoice, usageMonth, TTS_FREE_CHARS } from './ttsQuotaRules'
+import { billedChars, decideQuota, safeCap, tierForVoice, usageMonth, visibleTtsTiers, TTS_FREE_CHARS } from './ttsQuotaRules'
 
 describe('REELS-1 TTS free-tier guard', () => {
   it('maps voices to Google price tiers', () => {
@@ -108,6 +108,12 @@ describe('REELS-1 TTS free-tier guard', () => {
     expect(tierForVoice('tr-TR-Chirp3-HD-Zubenelgenubi')).toBe('chirp')
     expect(tierForVoice('tr-TR-Neural2-A')).toBe('neural2')
     expect(tierForVoice('mystery')).toBe('chirp')
+  })
+  it('Türkçe sesi olmayan Neural2 ve Studio kotalarını göstermez; kullanım yazılmışsa gizlemez', () => {
+    const t = (tier: string, used = 0) => ({ tier, used })
+    expect(visibleTtsTiers([t('studio'), t('neural2'), t('chirp'), t('wavenet'), t('standard')]).map((x) => x.tier)).toEqual(['standard', 'wavenet', 'chirp'])
+    expect(visibleTtsTiers([t('neural2', 10)])).toHaveLength(1)
+    expect(visibleTtsTiers(undefined)).toEqual([])
   })
   it('stops at 95% of the free tier', () => {
     expect(safeCap('standard')).toBe(3_800_000)

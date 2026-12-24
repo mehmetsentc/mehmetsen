@@ -7,6 +7,7 @@
  * (ücretli kullanıma ancak açık onayla geçilir). Sayılar sunucudaki sayaçtan gelir.
  */
 import { useEffect, useState } from 'react'
+import { visibleTtsTiers } from '@/lib/reels/ttsQuotaRules'
 import { cn } from '@/lib/utils'
 import { reelsCall } from './reelsApi'
 
@@ -19,8 +20,6 @@ const TIER: Record<string, { label: string; paid: boolean }> = {
   neural2: { label: 'Neural2', paid: true },
   studio: { label: 'Studio', paid: true },
 }
-const ORDER = ['standard', 'wavenet', 'chirp', 'neural2', 'studio']
-
 /** 1.234.567 → «1,23 M», 278.282 → «278 bin» */
 export function shortChars(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toLocaleString('tr-TR', { maximumFractionDigits: 2 })} M`
@@ -46,7 +45,7 @@ export function TtsUsageMeters({ usage: given, compact = false }: { usage?: TtsU
   }, [given])
   const usage = given ?? own
   if (!usage) return null
-  const tiers = ORDER.map((id) => usage.tiers.find((t) => t.tier === id)).filter((t): t is TtsUsage['tiers'][number] => !!t)
+  const tiers = visibleTtsTiers(usage.tiers)
   const shown = compact ? tiers.filter((t) => t.used > 0 || t.tier === 'standard' || t.tier === 'chirp') : tiers
 
   if (compact) {
@@ -78,7 +77,7 @@ export function TtsUsageMeters({ usage: given, compact = false }: { usage?: TtsU
           Her ses türünün ayrı ücretsiz hakkı var; sistem %95'te durur{usage.overageApproved ? ' (bu ay ücretli kullanım onaylı)' : ', ücretli kullanıma onaysız geçmez'}.
         </p>
       </div>
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         {tiers.map((t) => {
           const meta = TIER[t.tier] ?? { label: t.tier, paid: true }
           const ratio = t.cap ? Math.min(1, t.used / t.cap) : 0

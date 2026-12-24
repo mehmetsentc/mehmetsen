@@ -12,6 +12,8 @@ import { guardRoles } from '@/lib/ai/editorial/roleGuard'
 import { formatTrDate } from '@/lib/ai/editorial/followUp'
 import type { ReelStyle } from './reelOptions'
 import type { ReelPersona } from './personas'
+import { developmentLine, developmentOf, missesDevelopment, opensWithOldEvent } from '@/lib/ai/editorial/development'
+import { titleLooksIncomplete } from '@/lib/ai/textCompleteness'
 import { guardGoals } from '@/lib/ai/editorial/goalTally'
 import { attributeOpinion, headlineAnswer, numbersInSource, openingMissesStory, sourceTitleFits, speaksForItself, storyExcerpt, storySpeaker, tellsSourceStory, tollInsteadOfStory } from '@/lib/ai/editorial/headlineFocus'
 import { NEWS_FOCUS_RULE, TONE_STRUCTURE } from './voiceTones'
@@ -398,6 +400,7 @@ export function headlineVerbStem(title: string): string | null {
   return `${prev} ${m[1]}`
 }
 
+const OLD_EVENT_FIX = 'giriş eski olayı bugün olmuş gibi veriyor. İlk cümle YENİ OLAN satırındaki adımı (mütalaa, karar, rapor …) ve sonucunu söylesin; olay aynı cümlede sıfat olarak ya da sonra "-mişti" diye geçsin.'
 const SOURCE_LEAD_FIX = 'giriş haberin odağını değil arka planını anlatıyor. İlk cümle HABERİN ODAĞI satırındaki bilgiyi sahibiyle söylesin; skor, sayı ya da eski olay ikinci cümlede kısaca geçsin.'
 const LEAD_FIX =
   'yazdığın metnin ilk cümlesi başlıktaki asıl konuyu değil, ana olayı / arka planı anlatıyor. ' +
@@ -428,6 +431,7 @@ function fixFor(code: string, target: { lo: number; hi: number }): string {
     case 'event': return `"${v}" olayını iki ayrı cümlede anlatmışsın. Bir kez söyle; ikinci cümleyi çıkar ya da yeni bir bilgiyle değiştir.`
     case 'role': return `"${v}" sözcüğünü üç kez kullanmışsın. Kişiyi bir kez tanıt, sonra hep aynı adıyla an.`
     case 'lead_not_latest': return `başlık "${v}…" diyor ama ilk cümle bu sonucu değil, daha önceki bir adımı anlatıyor. İlk cümle başlıktaki son gelişmeyi söylesin; önceki adımlar sonra, zaman sırasıyla gelsin.`
+    case 'lead_old_event': return OLD_EVENT_FIX
     case 'lead_off_source': return SOURCE_LEAD_FIX
     case 'bad_json': return 'yanıtın istenen JSON biçiminde değildi.'
     default: return LEAD_FIX
@@ -509,10 +513,28 @@ export function storyToFront(script: string, sourceTitle: string | null | undefi
   const rest = ss.filter((_, k) => k !== at)
   return (/!["'”’»]?$/u.test(rest[0]!) ? [rest[0]!, told, ...rest.slice(1)] : [told, ...rest]).join(' ')
 }
+/** Gelişmeyi duyuran manşet: önce kaynağınki, o duyurmuyorsa bizimki. */
+const stepTitle = (i: DirectorInput): string => [i.sourceTitle ?? '', i.title].find((t) => developmentOf(t)) ?? ''
+const allText = (i: DirectorInput): string => `${i.title}\n${i.summary}\n${i.body ?? ''}`
+/**
+ * Son güvence: düzeltmeden sonra da giriş eski olayı yeni gibi veriyorsa gelişmeyi söyleyen başlığımız giriş olur; ünlemli
+ * eski olay kancası çıkar. Başlık tam cümle değilse gelişmeyi söyleyen cümle başa alınır. Yapay zekâ çağrısı yok.
+ */
+export function developmentFirst(script: string, i: DirectorInput): string {
+  const t = stepTitle(i)
+  const ss = sentencesOf(script)
+  if (!t || !opensWithOldEvent(ss, t, allText(i))) return script
+  const title = i.title.replace(/\s+/g, ' ').trim().replace(/[.!?…]*$/u, '')
+  const rest = ss.length > 2 && /!["'”’»]?$/u.test(ss[0]!) ? ss.slice(1) : ss
+  if (!missesDevelopment(title, t, allText(i)) && !/[:|?]/.test(title) && !titleLooksIncomplete(title)) return [`${title}.`, ...rest].join(' ')
+  const at = rest.findIndex((x) => !LEANING.test(x.toLocaleLowerCase('tr-TR')) && !missesDevelopment(x, t, allText(i)))
+  return at < 0 ? script : [rest[at]!, ...rest.filter((_, k) => k !== at)].join(' ')
+}
 const focusLine = (i: DirectorInput): string => {
+  const step = developmentLine(stepTitle(i), allText(i))
   const s = voiceFocus(i)
   const excerpt = voiceExcerpt(i)
-  return s ? `\nHABERİN ODAĞI (giriş bunu söyler, arka plandaki skor / sayı / eski olay sonra ve kısaca gelir): ${s.slice(0, 350)}${excerpt ? `\nODAĞIN KAYNAKTAKİ BÖLÜMÜ (ilk iki cümle buna dayanır; sözün sahibini adıyla yaz, «bence» gibi birinci ağızdan yazma, belli değilse kimseye mal etme; haber metniyle çelişirse haber metni geçerli): ${excerpt}` : ''}` : ''
+  return (step ? `\n${step}` : '') + (s ? `\nHABERİN ODAĞI (giriş bunu söyler, arka plandaki skor / sayı / eski olay sonra ve kısaca gelir): ${s.slice(0, 350)}${excerpt ? `\nODAĞIN KAYNAKTAKİ BÖLÜMÜ (ilk iki cümle buna dayanır; sözün sahibini adıyla yaz, «bence» gibi birinci ağızdan yazma, belli değilse kimseye mal etme; haber metniyle çelişirse haber metni geçerli): ${excerpt}` : ''}` : '')
 }
 
 export function directorPrompt(i: DirectorInput, persona: ReelPersona, oneSentence: boolean): { system: string; user: string } {
@@ -620,6 +642,7 @@ export async function directReel(
     if (h && !/[.!…]["'”’»]?$/u.test(h)) h = /\?["'”’»]?$/u.test(h) ? '' : `${h}.`
     if (h.length < 18 || h.length > 85 || sentencesOf(h).length > 2 || slowLead(h) || BARE_LEAD.test(h) || firstPersonLeak(h) || !numbersInSource(h, source)) return null
     if (focused && !tellsSourceStory(h, i.sourceTitle, oursText)) return null
+    if (missesDevelopment(h, stepTitle(i), allText(i))) return null
     const said = contentStems(h)
     const rest = sentencesOf(script).filter((x) => x !== h && repeatedShare(x, said) < 0.7)
     // Kanca tek başına ya da ardından gelen cümleyle asıl haberi söylemeli
@@ -649,7 +672,7 @@ export async function directReel(
     const plain = one ? roles : shortenToLimit(keepRest(roles), max, i.title)
     const first = sentencesOf(plain)[0] ?? ''
     // Model kancayı ayrı alana yazıp metne koymadıysa kod koyar; metin zaten kısa ve odakta açılıyorsa dokunulmaz
-    const weak = !one && voice.strongLead && (slowLead(first) || (focused && !tellsSourceStory(first, i.sourceTitle, oursText)))
+    const weak = !one && voice.strongLead && (slowLead(first) || opensWithOldEvent(sentencesOf(plain), stepTitle(i), allText(i)) || (focused && !tellsSourceStory(first, i.sourceTitle, oursText)))
     const hooked = weak ? withHook(j.hook, plain) : null
     const script = hooked ?? plain
     // Giriş (ilk iki cümle) kaynağın manşetindeki haberi söylemiyorsa düzelttirilir
@@ -659,7 +682,8 @@ export async function directReel(
     const offSource = !one && !!voiceFocus(i) && (!tellsSourceStory(opening.slice(0, 2).join(' '), i.sourceTitle, ours) || openingMissesStory(opening.slice(0, 2).join(' '), i.sourceTitle, ours) || tollInsteadOfStory(opening[0] ?? '', i.sourceTitle, ours, 1))
     // Giriş kaynağın haberini söylüyorsa bizim (kaymış olabilecek) başlığımıza göre ayrıca ölçülmez
     const onSource = !!voiceFocus(i) && !offSource && tellsSourceStory(opening[0] ?? '', i.sourceTitle, ours)
-    const lead = one ? null : offSource ? 'lead_off_source' : onSource ? null : leadProblem(script, i.title)
+    const late = one ? null : leadProblem(script, i.title)
+    const lead = one ? null : opensWithOldEvent(opening, stepTitle(i), allText(i)) ? (late?.startsWith('lead_not_latest') ? late : 'lead_old_event') : offSource ? 'lead_off_source' : onSource ? null : late
     const slow = !one && voice.strongLead && opening[0] && slowLead(opening[0]) ? [`slowlead:${opening[0]}`] : []
     return {
       style: (['haber', 'spor', 'magazin', 'analiz'] as const).find((s) => s === j.style) ?? ruleStyle,
@@ -677,7 +701,7 @@ export async function directReel(
     i.action || speaksForItself(`${i.title}\n${i.summary}\n${i.body ?? ''}`)
       ? script
       : attributeOpinion(script, storySpeaker(i.sourceTitle ?? '', i.sourceBody ?? '', `${i.title}\n${i.summary}\n${i.body ?? ''}`))
-  const done = (d: Draft, raw: string, note?: string, script = owned(raw)): DirectorResult => ({ style: i.breaking ? 'haber' : d.style, voiceText: spokenForm(withLead(focused && !i.action ? storyToFront(script, i.sourceTitle, oursText) : script, d.hooked)), source: 'ai', ...(note ? { note } : {}) })
+  const done = (d: Draft, raw: string, note?: string, script = owned(raw)): DirectorResult => ({ style: i.breaking ? 'haber' : d.style, voiceText: spokenForm(withLead(one || i.action ? script : developmentFirst(focused ? storyToFront(script, i.sourceTitle, oursText) : script, i), d.hooked)), source: 'ai', ...(note ? { note } : {}) })
   let best: Draft
   try {
     best = read(await llm(p.system, p.user))
