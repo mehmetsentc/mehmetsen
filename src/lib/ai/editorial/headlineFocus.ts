@@ -4,7 +4,7 @@
  * bizimki saatler önce verdiğimiz can kaybı bilançosunu yeniden manşet yaptı. Saf modül; I/O yok.
  */
 import { maskInnerDots, unmaskDots } from '@/lib/text/sentenceDots'
-import { developmentLine, developmentOf, missesDevelopment, opensWithOldDate, tellsDevelopment } from './development'
+import { developmentLine, developmentOf, fixReversedNaming, missesDevelopment, opensWithOldDate, tellsDevelopment } from './development'
 import { halfVerdict } from './verdict'
 import { titleLooksIncomplete } from '@/lib/ai/textCompleteness'
 import { headlineRepeatsPrevious, HEADLINE_REPEAT_REASON, topicTokens } from './followUp'
@@ -420,6 +420,13 @@ export async function fixHeadlineFocus<T extends HeadlineFields>(
       Object.assign(fields, { [k]: settled })
       changed = true
     }
+  }
+  for (const k of ['title', 'spot', 'summary', 'content', 'seoTitle', 'socialHeadline', 'pushTitle'] as const) {
+    const v: string | undefined = fields[k]
+    const right = v && fixReversedNaming(v)
+    if (!right || right === v) continue
+    Object.assign(fields, { [k]: right })
+    changed = true
   }
   return changed ? { ...r, fields, changed } : r
 }

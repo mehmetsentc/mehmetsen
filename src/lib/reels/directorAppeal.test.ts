@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { directReel, directorPrompt, sentencesOf, type DirectorInput } from './director'
-import { developmentOf, dropsNaming, isOldEvent, opensWithOldDate, settleOldEvent } from '@/lib/ai/editorial/development'
+import { developmentOf, dropsNaming, fixReversedNaming, isOldEvent, missesDemand, opensWithOldDate, ownerlessLead, settleOldEvent } from '@/lib/ai/editorial/development'
 import { fixHeadlineFocus, headlineAnswer, opensOffStory, sourceFocusBlock } from '@/lib/ai/editorial/headlineFocus'
 import { voiceQuality } from './voiceEditor/quality'
 import { DEFAULT_PERSONAS } from './personas'
@@ -41,6 +41,29 @@ describe('çağrı haberi eski olayla açılmaz', () => {
     const r = await fixHeadlineFocus({ title, spot, summary: spot, content: old }, { sourceTitle, sourceBody, developing: false, facts: sourceBody }, async () => ({ title, spot: good, lead: good }))
     expect(r.fields.spot).toBe(good)
     expect(r.fields.content.startsWith(good)).toBe(true)
+  })
+})
+
+describe('canlıda çıkan kusurlar (86089ad)', () => {
+  const rest = "Saldırıda yaralanan 11 yaşındaki Almina, 3 Mayıs'ta hayatını kaybetmişti. Gülden Ağaoğlu, kızının hayat dolu biri olduğunu anlattı. Okuldan haber beklediklerini ekledi. TBMM'deki komisyondan çocuklarına şehitlik verilmesini istedi. Kalıcı ve emsal bir karar alınmasını da vurguladı."
+  const say = (script: string) => directReel(news, persona, async () => JSON.stringify({ style: 'haber', script }))
+  it('«Annesi …» diye sahipsiz açılmaz, asıl talep girişte olur, giriş yinelenmez', async () => {
+    for (const lead of ['Annesi, kızının adının bir okula verilmesini talep ediyor.', "Almina Ağaoğlu'nun annesi, kızının adının okula verilmesini istiyor.", `${title}. Ağaoğlu ayrıca çocuklarına şehitlik verilmesini talep ediyor.`]) {
+      const { voiceText } = await say(`${lead} ${rest}`)
+      expect(voiceText.slice(0, 190)).toBe(`${title}. ${rest}`.slice(0, 190))
+    }
+  })
+  it('sahipsiz giriş ve eksik talep ölçülür', () => {
+    expect(ownerlessLead('Annesi Gülden Ağaoğlu konuştu.')).toBe(true)
+    expect(ownerlessLead("Almina'nın annesi konuştu.")).toBe(false)
+    expect(ownerlessLead('Kızılay kan istedi.')).toBe(false)
+    expect(missesDemand('Annesi kızının adının okula verilmesini istiyor.', sourceTitle, sourceBody)).toBe(true)
+    expect(missesDemand(title, sourceTitle, sourceBody)).toBe(false)
+  })
+  it('ters yazılan ad verme düzelir', () => {
+    expect(fixReversedNaming("Almina'nın mezun olduğu ilkokulun adının kızına verilmesi için başvurdu.")).toBe("Almina'nın mezun olduğu ilkokula kızının adının verilmesi için başvurdu.")
+    expect(fixReversedNaming('Parkın yeni adı belli oldu; okulun adının oğluna verilmesini istedi.')).toBe('Parkın yeni adı belli oldu; okula oğlunun adının verilmesini istedi.')
+    expect(fixReversedNaming(sourceBody)).toBe(sourceBody)
   })
 })
 

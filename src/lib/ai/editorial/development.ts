@@ -115,3 +115,23 @@ export function dropsNaming(line: string, source: string): boolean {
   if (!place || !/iste(?:di|yor)|talep/u.test(l) || /(?<!\p{L})(?:ad[ıi]|ism|isim)/u.test(l)) return false
   return new RegExp(String.raw`(?<!\p{L})(?:adı|ismi|isim)\p{L}*[^.!?]{0,40}(?:veril|yaşat)`, 'u').test(lower(source)) && lower(source).includes(place)
 }
+
+const RELATIVE = /^(?:annesi|babası|eşi|ailesi|oğlu|kızı|kardeşi|ağabeyi|ablası|yakınları)(?!\p{L})/u
+/** «Annesi, kızının adının okula verilmesini istiyor»: ilk cümlede kimin annesi olduğu belli değil. */
+export const ownerlessLead = (first: string): boolean => RELATIVE.test(lower(first.trim()))
+
+const PLAIN_DEMAND = /^(?:çocuk|yavru|veril|yapıl|edil|olsun|olmas|gerek|bizim|bize|artık|lütfe|hemen|kızım|oğlum|adale)/u
+/** Çağrı manşetinin iki noktadan sonraki talebi («Çocuklarımıza şehitlik verilsin» → şehitlik) girişte yok, haberimizde var. */
+export function missesDemand(opening: string, sourceTitle: string | null | undefined, body: string): boolean {
+  if (developmentOf(sourceTitle)?.id !== 'cagri') return false
+  const demand = lower(sourceTitle ?? '').split(':').slice(1).join(' ')
+  const has = (text: string, k: string) => lower(text).includes(k)
+  const keys = demand.split(/[^\p{L}]+/u).filter((w) => w.length >= 5 && !PLAIN_DEMAND.test(w)).map((w) => w.slice(0, 6)).filter((k) => has(body, k))
+  return keys.length > 0 && !keys.some((k) => has(opening, k))
+}
+
+const TO: Record<string, string> = { okulun: 'okula', lisenin: 'liseye', parkın: 'parka', sokağın: 'sokağa', caddenin: 'caddeye', kütüphanenin: 'kütüphaneye' }
+/** «ilkokulun adının kızına verilmesi» terstir: ad okula verilir → «ilkokula kızının adının verilmesi». */
+export function fixReversedNaming(text: string): string {
+  return text.replace(/(okulun|lisenin|parkın|sokağın|caddenin|kütüphanenin) (?:adının|isminin) (kızı|oğlu|çocuğu|eşi)n[ae] (veril\p{L}*)/gu, (_, place: string, who: string, verb: string) => `${TO[place]} ${who}n${/[ou]$/u.test(who) ? 'u' : who.endsWith('i') ? 'i' : who.endsWith('ğu') ? 'u' : 'ı'}n adının ${verb}`)
+}

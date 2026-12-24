@@ -12,7 +12,7 @@ import { guardRoles } from '@/lib/ai/editorial/roleGuard'
 import { formatTrDate } from '@/lib/ai/editorial/followUp'
 import type { ReelStyle } from './reelOptions'
 import type { ReelPersona } from './personas'
-import { developmentLine, developmentOf, dropsNaming, isOldEvent, missesDevelopment, opensWithOldDate, opensWithOldEvent, settleOldEvent } from '@/lib/ai/editorial/development'
+import { developmentLine, developmentOf, dropsNaming, fixReversedNaming, isOldEvent, missesDemand, missesDevelopment, opensWithOldDate, opensWithOldEvent, ownerlessLead, settleOldEvent } from '@/lib/ai/editorial/development'
 import { titleLooksIncomplete } from '@/lib/ai/textCompleteness'
 import { dropLoadedWords, halfVerdict } from '@/lib/ai/editorial/verdict'
 import { guardGoals } from '@/lib/ai/editorial/goalTally'
@@ -433,6 +433,8 @@ function fixFor(code: string, target: { lo: number; hi: number }): string {
     case 'role': return `"${v}" sözcüğünü üç kez kullanmışsın. Kişiyi bir kez tanıt, sonra hep aynı adıyla an.`
     case 'lead_not_latest': return `başlık "${v}…" diyor ama ilk cümle bu sonucu değil, daha önceki bir adımı anlatıyor. İlk cümle başlıktaki son gelişmeyi söylesin; önceki adımlar sonra, zaman sırasıyla gelsin.`
     case 'lead_half_verdict': return 'giriş yalnız beraatten söz ediyor; kaynakta beraat tek bir suç için, başka suçtan ceza isteniyor. İlk cümle ikisini birlikte ve suçun adıyla söylesin.'
+    case 'lead_ownerless': return 'ilk cümle "Annesi / Babası / Ailesi" diye başlıyor, kimin yakını olduğu belli değil. Kişiyi adıyla söyle ("Almina\'nın annesi Gülden Ağaoğlu …").'
+    case 'lead_misses_demand': return 'girişte kaynağın manşetindeki asıl talep yok. İlk cümle o talebi sahibinin adıyla söylesin; öbür talepler sonra gelsin.'
     case 'lead_drops_naming': return 'ilk cümlede talep yanlış anlaşılıyor: istenen bir okul ya da yer değil, ADININ oraya verilmesi. Talebi tam yaz.'
     case 'lead_old_event': return OLD_EVENT_FIX
     case 'lead_off_source': return SOURCE_LEAD_FIX
@@ -502,7 +504,7 @@ const storyBody = (i: Pick<DirectorInput, 'summary' | 'body' | 'sourceTitle' | '
 const voiceExcerpt = (i: DirectorInput): string =>
   i.sourceBody && voiceFocus(i) ? storyExcerpt(i.sourceTitle ?? '', i.sourceBody, `${i.title}\n${i.summary}\n${i.body ?? ''}`) : ''
 
-const LEANING = /^(?:o|onu|onun|bu|bunu|bunun|bunlar|ancak|ama|fakat|ayrıca|üstelik|böylece|ardından|çocuk|olay|olayda)(?!\p{L})/u
+const LEANING = /^(?:o|onu|onun|bu|bunu|bunun|bunlar|ancak|ama|fakat|ayrıca|üstelik|böylece|ardından|çocuk|olay|olayda|annesi|babası|eşi|ailesi|oğlu|kızı|kardeşi|yakınları)(?!\p{L})/u
 /**
  * Düzeltmeden sonra da giriş arka planda kaldıysa asıl haberi söyleyen cümle öne alınır (kanca varsa hemen arkasına).
  * Sözcük değişmez; yalnız «Serkan Korkmaz ise …»deki karşıtlık bağı düşer. Yapay zekâ çağrısı yok.
@@ -528,12 +530,14 @@ export function developmentFirst(script: string, i: DirectorInput): string {
   const ss = sentencesOf(script)
   const half = halfVerdict(ss[0] ?? '', `${allText(i)}\n${i.sourceBody ?? ''}`)
   const dated = opensWithOldDate(ss[0] ?? '', i.sourceTitle || i.title)
-  if (dated && !t) return isOldEvent(i.title) || /[:|?]/.test(i.title) || titleLooksIncomplete(i.title) ? script : [`${i.title.replace(/\s+/g, ' ').trim().replace(/[.!?…]*$/u, '')}.`, ...ss].join(' ')
-  if (!t || !(half || dated || opensWithOldEvent(ss, t, allText(i)))) return script
+  const ownerless = ownerlessLead(ss[0] ?? '')
+  const demand = missesDemand(ss.slice(0, 2).join(' '), i.sourceTitle, allText(i)) && !missesDemand(i.title, i.sourceTitle, allText(i))
+  if ((dated || ownerless) && !t) return ownerlessLead(i.title) || isOldEvent(i.title) || /[:|?]/.test(i.title) || titleLooksIncomplete(i.title) ? script : [`${i.title.replace(/\s+/g, ' ').trim().replace(/[.!?…]*$/u, '')}.`, ...ss].join(' ')
+  if (!t || !(half || dated || ownerless || demand || opensWithOldEvent(ss, t, allText(i)))) return script
   const title = i.title.replace(/\s+/g, ' ').trim().replace(/[.!?…]*$/u, '')
   // «… beraatini istedi. Ancak … hapis istedi»: karşıtı hemen geliyorsa beraat cümlesi kalır, yoksa bilgi kaybolur
   const rest = half ? (/^(?:ancak|ama|fakat|buna karşın|öte yandan)(?!\p{L})/u.test((ss[1] ?? '').toLocaleLowerCase('tr-TR')) ? ss : ss.slice(1)) : ss.length > 2 && /!["'”’»]?$/u.test(ss[0]!) ? ss.slice(1) : ss
-  if (!missesDevelopment(title, t, allText(i)) && !/[:|?]/.test(title) && !titleLooksIncomplete(title)) return [`${title}.`, ...rest].join(' ')
+  if (!missesDevelopment(title, t, allText(i)) && !/[:|?]/.test(title) && !ownerlessLead(title) && !titleLooksIncomplete(title)) return [`${title}.`, ...rest].join(' ')
   const at = rest.findIndex((x) => !LEANING.test(x.toLocaleLowerCase('tr-TR')) && !missesDevelopment(x, t, allText(i)))
   return at < 0 ? script : [rest[at]!, ...rest.filter((_, k) => k !== at)].join(' ')
 }
@@ -650,7 +654,7 @@ export async function directReel(
     if (h.length < 18 || h.length > 85 || sentencesOf(h).length > 2 || slowLead(h) || BARE_LEAD.test(h) || firstPersonLeak(h) || !numbersInSource(h, source)) return null
     if (focused && !tellsSourceStory(h, i.sourceTitle, oursText)) return null
     h = dropLoadedWords(h, `${source} ${i.sourceBody ?? ''}`)
-    if (missesDevelopment(h, stepTitle(i), allText(i)) || halfVerdict(h, `${source} ${i.sourceBody ?? ''}`) || opensWithOldDate(h, i.sourceTitle || i.title) || dropsNaming(h, `${source} ${i.sourceBody ?? ''}`)) return null
+    if (missesDevelopment(h, stepTitle(i), allText(i)) || halfVerdict(h, `${source} ${i.sourceBody ?? ''}`) || ownerlessLead(h) || opensWithOldDate(h, i.sourceTitle || i.title) || dropsNaming(h, `${source} ${i.sourceBody ?? ''}`)) return null
     const said = contentStems(h)
     const rest = sentencesOf(script).filter((x) => x !== h && repeatedShare(x, said) < 0.7)
     // Kanca tek başına ya da ardından gelen cümleyle asıl haberi söylemeli
@@ -691,7 +695,7 @@ export async function directReel(
     // Giriş kaynağın haberini söylüyorsa bizim (kaymış olabilecek) başlığımıza göre ayrıca ölçülmez
     const onSource = !!voiceFocus(i) && !offSource && tellsSourceStory(opening[0] ?? '', i.sourceTitle, ours)
     const late = one ? null : leadProblem(script, i.title)
-    const lead = one ? null : halfVerdict(opening[0] ?? '', `${source} ${i.sourceBody ?? ''}`) ? 'lead_half_verdict' : opensWithOldEvent(opening, stepTitle(i), allText(i)) ? (late?.startsWith('lead_not_latest') ? late : 'lead_old_event') : opensWithOldDate(opening[0] ?? '', i.sourceTitle || i.title) ? 'lead_old_event' : dropsNaming(opening[0] ?? '', `${source} ${i.sourceBody ?? ''}`) ? 'lead_drops_naming' : offSource ? 'lead_off_source' : onSource ? null : late
+    const lead = one ? null : halfVerdict(opening[0] ?? '', `${source} ${i.sourceBody ?? ''}`) ? 'lead_half_verdict' : opensWithOldEvent(opening, stepTitle(i), allText(i)) ? (late?.startsWith('lead_not_latest') ? late : 'lead_old_event') : opensWithOldDate(opening[0] ?? '', i.sourceTitle || i.title) ? 'lead_old_event' : dropsNaming(opening[0] ?? '', `${source} ${i.sourceBody ?? ''}`) ? 'lead_drops_naming' : ownerlessLead(opening[0] ?? '') ? 'lead_ownerless' : missesDemand(opening.slice(0, 2).join(' '), i.sourceTitle, allText(i)) ? 'lead_misses_demand' : offSource ? 'lead_off_source' : onSource ? null : late
     const slow = !one && voice.strongLead && opening[0] && slowLead(opening[0]) ? [`slowlead:${opening[0]}`] : []
     return {
       style: (['haber', 'spor', 'magazin', 'analiz'] as const).find((s) => s === j.style) ?? ruleStyle,
@@ -710,8 +714,18 @@ export async function directReel(
       ? script
       : attributeOpinion(script, storySpeaker(i.sourceTitle ?? '', i.sourceBody ?? '', `${i.title}\n${i.summary}\n${i.body ?? ''}`))
   /** Tarihi yazılı eski olay «-mişti» ile anlatılır */
-  const aged = (script: string): string => (one || i.action ? script : sentencesOf(script).map((x) => settleOldEvent(x)).join(' '))
-  const done = (d: Draft, raw: string, note?: string, script = owned(raw)): DirectorResult => ({ style: i.breaking ? 'haber' : d.style, voiceText: spokenForm(withLead(one || i.action ? script : aged(developmentFirst(focused ? storyToFront(script, i.sourceTitle, oursText) : script, i)), d.hooked)), source: 'ai', ...(note ? { note } : {}) })
+  const aged = (script: string): string => {
+    if (one || i.action) return script
+    const ss = sentencesOf(fixReversedNaming(script)).map((x) => settleOldEvent(x))
+    // Girişin hemen ardından aynı şeyi söyleyen cümle düşer («… şehitlik talep ediyor. Ağaoğlu ayrıca şehitlik talep ediyor.»)
+    const said = contentStems(ss[0] ?? '')
+    const known = new Set(nums(ss[0] ?? ''))
+    const echo = ss.length > 4 && repeatedShare(ss[1]!, said) >= 0.7 && nums(ss[1]!).every((n) => known.has(n))
+    return (echo ? ss.filter((_, k) => k !== 1) : ss).join(' ')
+  }
+  // Önce gelişme / talep girişi; cümle taşıma yalnız giriş hâlâ arka plandaysa
+  const front = (script: string): string => (focused ? storyToFront(script, i.sourceTitle, oursText) : script)
+  const done = (d: Draft, raw: string, note?: string, script = owned(raw)): DirectorResult => ({ style: i.breaking ? 'haber' : d.style, voiceText: spokenForm(withLead(one || i.action ? script : aged(front(developmentFirst(script, i))), d.hooked)), source: 'ai', ...(note ? { note } : {}) })
   let best: Draft
   try {
     best = read(await llm(p.system, p.user))
