@@ -14,6 +14,7 @@ import type { ReelStyle } from './reelOptions'
 import type { ReelPersona } from './personas'
 import { developmentLine, developmentOf, missesDevelopment, opensWithOldEvent } from '@/lib/ai/editorial/development'
 import { titleLooksIncomplete } from '@/lib/ai/textCompleteness'
+import { dropLoadedWords, halfVerdict } from '@/lib/ai/editorial/verdict'
 import { guardGoals } from '@/lib/ai/editorial/goalTally'
 import { attributeOpinion, headlineAnswer, numbersInSource, openingMissesStory, sourceTitleFits, speaksForItself, storyExcerpt, storySpeaker, tellsSourceStory, tollInsteadOfStory } from '@/lib/ai/editorial/headlineFocus'
 import { NEWS_FOCUS_RULE, TONE_STRUCTURE } from './voiceTones'
@@ -431,6 +432,7 @@ function fixFor(code: string, target: { lo: number; hi: number }): string {
     case 'event': return `"${v}" olayını iki ayrı cümlede anlatmışsın. Bir kez söyle; ikinci cümleyi çıkar ya da yeni bir bilgiyle değiştir.`
     case 'role': return `"${v}" sözcüğünü üç kez kullanmışsın. Kişiyi bir kez tanıt, sonra hep aynı adıyla an.`
     case 'lead_not_latest': return `başlık "${v}…" diyor ama ilk cümle bu sonucu değil, daha önceki bir adımı anlatıyor. İlk cümle başlıktaki son gelişmeyi söylesin; önceki adımlar sonra, zaman sırasıyla gelsin.`
+    case 'lead_half_verdict': return 'giriş yalnız beraatten söz ediyor; kaynakta beraat tek bir suç için, başka suçtan ceza isteniyor. İlk cümle ikisini birlikte ve suçun adıyla söylesin.'
     case 'lead_old_event': return OLD_EVENT_FIX
     case 'lead_off_source': return SOURCE_LEAD_FIX
     case 'bad_json': return 'yanıtın istenen JSON biçiminde değildi.'
@@ -523,9 +525,10 @@ const allText = (i: DirectorInput): string => `${i.title}\n${i.summary}\n${i.bod
 export function developmentFirst(script: string, i: DirectorInput): string {
   const t = stepTitle(i)
   const ss = sentencesOf(script)
-  if (!t || !opensWithOldEvent(ss, t, allText(i))) return script
+  const half = halfVerdict(ss[0] ?? '', `${allText(i)}\n${i.sourceBody ?? ''}`)
+  if (!t || !(half || opensWithOldEvent(ss, t, allText(i)))) return script
   const title = i.title.replace(/\s+/g, ' ').trim().replace(/[.!?…]*$/u, '')
-  const rest = ss.length > 2 && /!["'”’»]?$/u.test(ss[0]!) ? ss.slice(1) : ss
+  const rest = half ? ss.slice(1) : ss.length > 2 && /!["'”’»]?$/u.test(ss[0]!) ? ss.slice(1) : ss
   if (!missesDevelopment(title, t, allText(i)) && !/[:|?]/.test(title) && !titleLooksIncomplete(title)) return [`${title}.`, ...rest].join(' ')
   const at = rest.findIndex((x) => !LEANING.test(x.toLocaleLowerCase('tr-TR')) && !missesDevelopment(x, t, allText(i)))
   return at < 0 ? script : [rest[at]!, ...rest.filter((_, k) => k !== at)].join(' ')
@@ -642,7 +645,8 @@ export async function directReel(
     if (h && !/[.!…]["'”’»]?$/u.test(h)) h = /\?["'”’»]?$/u.test(h) ? '' : `${h}.`
     if (h.length < 18 || h.length > 85 || sentencesOf(h).length > 2 || slowLead(h) || BARE_LEAD.test(h) || firstPersonLeak(h) || !numbersInSource(h, source)) return null
     if (focused && !tellsSourceStory(h, i.sourceTitle, oursText)) return null
-    if (missesDevelopment(h, stepTitle(i), allText(i))) return null
+    h = dropLoadedWords(h, `${source} ${i.sourceBody ?? ''}`)
+    if (missesDevelopment(h, stepTitle(i), allText(i)) || halfVerdict(h, `${source} ${i.sourceBody ?? ''}`)) return null
     const said = contentStems(h)
     const rest = sentencesOf(script).filter((x) => x !== h && repeatedShare(x, said) < 0.7)
     // Kanca tek başına ya da ardından gelen cümleyle asıl haberi söylemeli
@@ -668,11 +672,11 @@ export async function directReel(
     // SINIR: uzun metin sondan kesilmez; önemi en düşük ara cümleler çıkar, giriş ve son durum kalır.
     // AI-ROLE-1: kaynakta olmayan / eski unvan seslendirmeye girmez
     // Golcülerin gol sayısı kaynağın listesine göre (yalnız liste skorla tutuyorsa)
-    const roles = guardGoals(guardRoles(one ? polish(raw0) : dropHollowClosing(polish(raw0), source), source).text, `${i.sourceBody ?? ''}\n${i.body ?? ''}`).text
+    const roles = guardGoals(guardRoles(one ? polish(raw0) : dropLoadedWords(dropHollowClosing(polish(raw0), source), `${source} ${i.sourceBody ?? ''}`), source).text, `${i.sourceBody ?? ''}\n${i.body ?? ''}`).text
     const plain = one ? roles : shortenToLimit(keepRest(roles), max, i.title)
     const first = sentencesOf(plain)[0] ?? ''
     // Model kancayı ayrı alana yazıp metne koymadıysa kod koyar; metin zaten kısa ve odakta açılıyorsa dokunulmaz
-    const weak = !one && voice.strongLead && (slowLead(first) || opensWithOldEvent(sentencesOf(plain), stepTitle(i), allText(i)) || (focused && !tellsSourceStory(first, i.sourceTitle, oursText)))
+    const weak = !one && voice.strongLead && (slowLead(first) || halfVerdict(first, `${source} ${i.sourceBody ?? ''}`) || opensWithOldEvent(sentencesOf(plain), stepTitle(i), allText(i)) || (focused && !tellsSourceStory(first, i.sourceTitle, oursText)))
     const hooked = weak ? withHook(j.hook, plain) : null
     const script = hooked ?? plain
     // Giriş (ilk iki cümle) kaynağın manşetindeki haberi söylemiyorsa düzelttirilir
@@ -683,7 +687,7 @@ export async function directReel(
     // Giriş kaynağın haberini söylüyorsa bizim (kaymış olabilecek) başlığımıza göre ayrıca ölçülmez
     const onSource = !!voiceFocus(i) && !offSource && tellsSourceStory(opening[0] ?? '', i.sourceTitle, ours)
     const late = one ? null : leadProblem(script, i.title)
-    const lead = one ? null : opensWithOldEvent(opening, stepTitle(i), allText(i)) ? (late?.startsWith('lead_not_latest') ? late : 'lead_old_event') : offSource ? 'lead_off_source' : onSource ? null : late
+    const lead = one ? null : halfVerdict(opening[0] ?? '', `${source} ${i.sourceBody ?? ''}`) ? 'lead_half_verdict' : opensWithOldEvent(opening, stepTitle(i), allText(i)) ? (late?.startsWith('lead_not_latest') ? late : 'lead_old_event') : offSource ? 'lead_off_source' : onSource ? null : late
     const slow = !one && voice.strongLead && opening[0] && slowLead(opening[0]) ? [`slowlead:${opening[0]}`] : []
     return {
       style: (['haber', 'spor', 'magazin', 'analiz'] as const).find((s) => s === j.style) ?? ruleStyle,

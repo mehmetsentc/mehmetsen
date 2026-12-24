@@ -66,5 +66,5 @@ export function developmentLine(title: string | null | undefined, body: string |
   if (!d || !body || !tellsDevelopment(body, d)) return ''
   // Tutuklama ve gözaltı olayla aynı gün olabilir: olayın eski olduğu söylenmez
   if (SAME_DAY.has(d.id)) return `YENİ OLAN: ${d.label}. İlk cümle bunu söyler; ona götüren olay ve önceki adımlar sonra gelir.`
-  return `BU BİR GELİŞME HABERİDİR. YENİ OLAN: ${d.label}. İlk cümle bunu ve somut sonucunu söyler (kim, ne istedi ya da neye karar verdi; lehte ve aleyhte olan birlikte). Olayın kendisi ESKİDİR: bugün olmuş gibi ("asıldı", "kaydedildi", "çöktü") tek başına giriş yapılmaz; ya aynı cümlede sıfat olarak ("işçiyi vince asan üç sanık") ya da sonra "-mişti" diye, haberde varsa tarihiyle anlatılır.`
+  return `BU BİR GELİŞME HABERİDİR. YENİ OLAN: ${d.label}. İlk cümle bunu ve somut sonucunu söyler (kim, ne istedi ya da neye karar verdi; lehte ve aleyhte olan birlikte: beraat yalnız bir suç içinse suçun adı ve öbür suçtan istenen ceza aynı cümlede; mütalaaya ya da karara kendi yorumunu, "çelişkili" gibi bir sıfat ekleme). Olayın kendisi ESKİDİR: bugün olmuş gibi ("asıldı", "kaydedildi", "çöktü") tek başına giriş yapılmaz; ya aynı cümlede sıfat olarak ("işçiyi vince asan üç sanık") ya da sonra "-mişti" diye, haberde varsa tarihiyle anlatılır.`
 }
