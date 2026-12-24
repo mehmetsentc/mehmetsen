@@ -28,8 +28,10 @@ export const HEADLINE_DRIFT_REASON =
 const FILLER = new Set(
   'için ile olan oldu olarak gibi daha sonra önce kadar göre bir iki ise veya ama ancak çok ardından diyerek dedi şöyle böyle işte bile hem sosyal medyada açıkladı açıklandı açıklama açıklaması duyurdu söyledi konuştu anlattı değerlendirdi belli ortaya çıktı geldi verdi son dakika flaş şok skandal bomba detay detayı detaylar ayrıntı dikkat çeken çekti çarpıcı önemli haber haberi gündem gündeme olay tepki yeni bugün dün neden nasıl kim nerede hangi var yok ilk kez resmen merak edilen gözler tüm her şey onun buna bunu'.split(' '),
 )
+/** Adres adı konu değildir: «Kahraman Caddesi», manşetteki «kahramanlığı» ile eşleşmesin */
+const ADDRESS = /\p{L}+\s+(?:cadde|sokağ|sokak|mahalle|bulvar)\p{L}*/gu
 const words = (s: string) =>
-  lower(s).replace(/(?<=\p{L})['’`]\p{L}+/gu, '').split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3 && !/^\d+$/.test(w) && !FILLER.has(w))
+  lower(s).replace(ADDRESS, ' ').replace(/(?<=\p{L})['’`]\p{L}+/gu, '').split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3 && !/^\d+$/.test(w) && !FILLER.has(w))
 /** Türkçe ekler: ilk 5 harf (kısa sözcükte 4) aynıysa aynı sözcük sayılır */
 const MARAS = /^kahramanmaraş/u
 /** Ünsüz yumuşaması: çocuk / çocuğun, kitap / kitabı, ağaç / ağacı, kanat / kanadı aynı kök sayılır */
@@ -67,9 +69,12 @@ export function headlineAnswer(sourceTitle: string, body: string): HeadlineAnswe
   const all = uniq(words(sourceTitle))
   // «… ortaya çıktı»: manşet de cümle de aynı açıklamayı duyuruyorsa güçlü işarettir (sözcük olarak sayılmaz)
   const reveal = REVEAL.test(lower(sourceTitle))
+  // CMS girdisi kaynağın manşetiyle başlayabilir; manşetin kendisi dayanak sayılmaz
+  const headline = (b: string[]) => b.length > 0 && b.every((x) => all.some((w) => same(x, w))) && b.length >= all.length * 0.8
   const search = (head: string[]) => {
     let found = { at: -1, score: 0, hits: [] as string[] }
     bags.forEach((b, i) => {
+      if (headline(b)) return
       const hits = head.filter((w) => b.some((x) => same(x, w)))
       const both = reveal && REVEAL.test(lower(ss[i]!))
       if (!hits.length || hits.length + (both ? 1 : 0) < 2) return
@@ -207,7 +212,7 @@ const LEAD_REASON =
 
 /** Gövdenin ilk paragrafı kaynağın haberini söylemiyor. Yalnız dayanak cümle kesin bulunduğunda ölçülür. */
 export function opensOffStory(content: string, sourceTitle: string | null | undefined, body: string | null | undefined): boolean {
-  if (!sourceTitle?.trim() || !body || headlineAnswer(sourceTitle, body).at < 2) return false
+  if (!sourceTitle?.trim() || !body || headlineAnswer(sourceTitle, body).at < 0) return false
   const opening = content.split(/\n\s*\n/).map((x) => x.replace(/<[^>]+>/g, ' ').trim()).find((x) => x.length > 80 && !x.startsWith('#')) ?? ''
   return !!opening && !tellsSourceStory(opening, sourceTitle, body)
 }

@@ -315,8 +315,13 @@ function hasStrongDistrictEvidence(
   return locative.test(normalized)
 }
 
+/** İlçe adı birden çok ilde olabilir (Edremit: Balıkesir ve Van). */
+export function districtBelongsToProvince(districtSlug: string, provinceSlug: string): boolean {
+  return DISTRICT_TO_PROVINCE_SLUG[districtSlug] === provinceSlug || !!PROVINCE_DISTRICTS[provinceSlug]?.some((d) => d.slug === districtSlug)
+}
+
 /**
- * Metinden ilçe slug çıkar (uzun isim öncelikli).
+ * Metinden ilçe slug çıkar: «X ilçesi» > «X'te» > çıplak ad; eşitlikte uzun isim öncelikli.
  * `normalized` ASCII-Türkçe normalize edilmiş olmalı veya ham metin olabilir.
  */
 export function extractDistrictSlugFromText(text: string): string | null {
@@ -324,6 +329,7 @@ export function extractDistrictSlugFromText(text: string): string | null {
   const entries = Object.entries(DISTRICT_DISPLAY_NAMES).sort(
     (a, b) => b[1].length - a[1].length || b[0].length - a[0].length
   )
+  let best: { slug: string; rank: number } | null = null
   for (const [slug, name] of entries) {
     // GÖREV 43: «Merkez Bankası», «merkez ilçe» → Düzce/Merkez değildir.
     if (slug === 'merkez') continue
@@ -341,10 +347,18 @@ export function extractDistrictSlugFromText(text: string): string | null {
     const nameRe = new RegExp(`(?<![a-z0-9])${nameNorm.replace(/\s+/g, '\\s*')}(?![a-z0-9])`)
     const slugRe = new RegExp(`(?<![a-z0-9])${slug}(?![a-z0-9])`)
     if (nameRe.test(normalized) || slugRe.test(normalized)) {
-      return slug
+      // «Erzurum Şenkaya'da Sarıkamış Şehitleri anıldı» → Şenkaya (uzun adlı Sarıkamış değil)
+      const t = nameNorm.replace(/\s+/g, '\\s*')
+      const rank = new RegExp(`(?<![a-z0-9])${t}\\s+ilce`).test(normalized)
+        ? 3
+        : new RegExp(`(?<![a-z0-9])${t}${APOSTROPHE_CLASS}?[dt][ae](?![a-z0-9])`).test(normalized)
+          ? 2
+          : 1
+      if (!best || rank > best.rank) best = { slug, rank }
+      if (rank === 3) break
     }
   }
-  return null
+  return best?.slug ?? null
 }
 
 /**
@@ -372,8 +386,8 @@ export function extractProvinceDistrictPairFromText(
     const provinceSlug = provinceByNorm.get(provToken)
     if (!provinceSlug) continue
 
-    for (const [slug, name] of Object.entries(DISTRICT_DISPLAY_NAMES)) {
-      if (DISTRICT_TO_PROVINCE_SLUG[slug] !== provinceSlug) continue
+    // İlin kendi listesi: «Balıkesir'in Edremit ilçesi» Van/Edremit'e düşmez
+    for (const { slug, name } of PROVINCE_DISTRICTS[provinceSlug] ?? []) {
       const nameNorm = normalizeTrAscii(name).replace(/\s+/g, '')
       if (slug === distToken || nameNorm === distToken) {
         return { provinceSlug, districtSlug: slug }

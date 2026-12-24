@@ -1,5 +1,6 @@
 import { TURKISH_PROVINCES } from '@/constants/cities'
 import { PROVINCE_DISTRICTS } from '@/constants/turkishDistricts'
+import { maskPersonPlaceNamesIn } from '@/lib/geo/personNames'
 
 /**
  * SONDAKIKA-81: haberin il/ilçesini METİNDEN bulur.
@@ -132,9 +133,7 @@ function firstIndex(re: RegExp, s: string): number {
 }
 
 export function locateSondakikaArticle(input: LocateInput): LocateResult {
-  const head = input.title ?? ''
-  const desc = input.description ?? ''
-  const body = input.body ?? ''
+  const [head, desc, body] = maskPersonPlaceNamesIn([input.title ?? '', input.description ?? '', input.body ?? '']) as [string, string, string]
   const score = new Map<string, number>()
   const firstInHead = new Map<string, number>()
   const add = (slug: string, n: number) => {

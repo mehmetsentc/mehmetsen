@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { fixHeadlineFocus, headlineAnswer, headlineFocusProblem, sourceFocusBlock, tellsSourceStory, HEADLINE_DRIFT_REASON } from './headlineFocus'
+import { fixHeadlineFocus, headlineAnswer, headlineFocusProblem, sourceFocusBlock, tellsSourceStory, HEADLINE_DRIFT_REASON, opensOffStory } from './headlineFocus'
 import { buildStage1WriterPrompt } from '@/services/newsroom/editors/stage1_contentWriter'
 import { directReel, directorPrompt, ensureNewsLead, opensWithHook, scriptFlaws, slowLead, voiceFocus } from '@/lib/reels/director'
 
@@ -54,6 +54,20 @@ describe('manşet kaynağın haberini söyler (bütün kategoriler)', () => {
     expect(headlineFocusProblem({ ...i, title: good })).toBeNull()
     const r = await fixHeadlineFocus({ title: bad, spot: '', summary: '', content: 'x' }, { ...i, facts: i.sourceBody }, async () => ({ title: bad, titles: [good] }))
     expect(r.fields.title).toBe(good)
+  })
+  // Canlı deneme (24 Ara 2026, 6ea0425)
+  it('girdi kaynağın manşetiyle başlasa da dayanak gövdeden bulunur', () => {
+    const src = `Muşspor galibiyetinin ardından "G.Saray'da günün en büyük kaybedini" diyerek açıkladı`
+    const body = `${src}\n\nGalatasaray, Muşspor'u 7-0 yenerek son 16 turuna yükseldi. Levent Tüzemen maçı yazdı. Bitshiabu için çok umut vermediğini söyleyebilirim. Günün en büyük kaybedeni bence Deniz Gül'dü. Çok beğendiğim bir oyuncu.`
+    expect(headlineAnswer(src, body).sentence).toMatch(/Deniz Gül/)
+    expect(opensOffStory("Galatasaray, Ziraat Türkiye Kupası 5. eleme turunda Muşspor'u RAMS Esenler Erokspor Stadı'nda 7-0 yenerek son 16 turuna yükseldi.", src, body)).toBe(true)
+  })
+  it('sokak adı («Kahraman Caddesi») manşetteki «kahramanlığı» ile eşleşmez', () => {
+    const scene = "Konya'nın Karatay ilçesi Kalenderhane Mahallesi Kahraman Caddesi'ndeki Talha Sitesi'nde pazartesi günü saat 23.30 sıralarında kısmi çökme yaşandı."
+    const body = `Enkazdan 6 kişi sağ çıkarıldı. Enkazda kalan 7 yaşındaki çocuk 112'yi arayarak ihbarda bulundu. Olayda 3 kişi hayatını kaybetti.\n${scene} Binanın sağ tarafı çöktü. Binanın enkazında 836 personel çalıştı. AFAD ekipleri çocuğu sakinleştirmeye çalıştı.`
+    expect(headlineAnswer(KONYA.sourceTitle, body).sentence).toMatch(/112/)
+    expect(opensOffStory(scene, KONYA.sourceTitle, body)).toBe(true)
+    expect(tellsSourceStory('Çöken binada 3 kişi hayatını kaybetti, 6 kişi kurtarıldı.', KONYA.sourceTitle, body)).toBe(false)
   })
   it('kaynak üstü kapalı bir kaza manşetiyse can kaybı yazmak kusur değildir', () => {
     const b = "Sivas'ta iki otomobil kavşakta çarpıştı. Kazada 2 kişi hayatını kaybetti, 3 kişi yaralandı. Yaralılar hastaneye kaldırıldı. Yol bir süre trafiğe kapandı. Jandarma kazayla ilgili soruşturma başlattı. Araçlar çekiciyle kaldırıldı."

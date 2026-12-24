@@ -3,9 +3,11 @@
  * Prefers empty location over wrong guesses (LLM hallucination / weak tokens).
  */
 import { slugifyCity } from '@/lib/location'
+import { maskPersonPlaceNames } from '@/lib/geo/personNames'
 import {
   DISTRICT_DISPLAY_NAMES,
   DISTRICT_TO_PROVINCE_SLUG,
+  districtBelongsToProvince,
   extractDistrictSlugFromText,
   extractProvinceDistrictPairFromText,
   normalizeCitySlug,
@@ -132,7 +134,7 @@ function stripAgencyDatelines(text: string): string {
 
 export function hasExplicitPlaceEvidence(text: string, placeSlug: string): boolean {
   if (!placeSlug) return false
-  const lower = normalizeTr(text)
+  const lower = normalizeTr(maskPersonPlaceNames(text))
   const slug = normalizeTr(placeSlug).replace(/\s+/g, '')
   if (!slug) return false
 
@@ -174,7 +176,8 @@ export function hasExplicitPlaceEvidence(text: string, placeSlug: string): boole
  * Prefer strongest place evidence (not first province in alphabet).
  * Locative / "X ili" beats bare token; agency dateline capitals are demoted.
  */
-export function extractCityFromText(text: string): string | null {
+export function extractCityFromText(raw: string): string | null {
+  const text = maskPersonPlaceNames(raw)
   const pair = extractProvinceDistrictPairFromText(text)
   if (pair) return CITY_DISPLAY.get(pair.provinceSlug) ?? pair.provinceSlug
 
@@ -243,7 +246,7 @@ function resolveDistrictDisplay(districtRaw: string | null, citySlug: string): {
   // İlçe → il eşlemesi: şehir biliniyorsa yalnızca o ile ait ilçeyi kabul et
   if (slug && citySlug) {
     const province = DISTRICT_TO_PROVINCE_SLUG[slug]
-    if (province && province !== citySlug) {
+    if (province && !districtBelongsToProvince(slug, citySlug)) {
       slug = ''
     }
   }
@@ -353,7 +356,8 @@ export function enrichGeo(
   // ili (kaynak gazetenin ili) metne yazınca bu «kanıt» sayılıyor ve başka ilin
   // haberi yanlış ile düşüyordu. Kaynak verilmeyen çağrılar eskisi gibi çalışır.
   const sourceEvidence = opts?.evidenceText?.trim() || ''
-  const evidenceHay = sourceEvidence || rewrittenHay
+  // «Ekrem İmamoğlu» Adana/İmamoğlu, «Mehmet Aydın» Aydın kanıtı değildir
+  const evidenceHay = maskPersonPlaceNames(sourceEvidence || rewrittenHay)
   const categoryId = opts?.categoryId || rewritten.categoryId || ''
 
   // Strongest signal: "Bingöl'ün Genç ilçesinde"
@@ -507,7 +511,7 @@ export function enrichGeo(
       const province = DISTRICT_TO_PROVINCE_SLUG[fromTextDistrict]
       if (province) {
         // District→province always overrides contradictory AI/dateline city
-        if (!citySlug || citySlug !== province) {
+        if (!citySlug || !districtBelongsToProvince(fromTextDistrict, citySlug)) {
           city = CITY_DISPLAY.get(province) ?? province
           citySlug = province
         }
@@ -527,7 +531,7 @@ export function enrichGeo(
         districtSlug = resolved.districtSlug
         if (districtSlug) {
           const province = DISTRICT_TO_PROVINCE_SLUG[districtSlug]
-          if (province && (!citySlug || citySlug !== province)) {
+          if (province && (!citySlug || !districtBelongsToProvince(districtSlug, citySlug))) {
             city = CITY_DISPLAY.get(province) ?? province
             citySlug = province
           }
@@ -548,7 +552,7 @@ export function enrichGeo(
         if (textSlug && curSlug && textSlug !== curSlug) {
           city = fromTextCity
           citySlug = textSlug
-          if (districtSlug && DISTRICT_TO_PROVINCE_SLUG[districtSlug] !== textSlug) {
+          if (districtSlug && !districtBelongsToProvince(districtSlug, textSlug)) {
             district = null
             districtSlug = ''
           }
