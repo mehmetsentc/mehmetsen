@@ -252,7 +252,7 @@ test('kendi araştırmam: metin ve belge → tutar → yazdır → seslendir; Cl
   assert.ok((await times()).includes('180 sn') && !(await times()).includes('20 dk'), 'Reels en çok 3 dakika')
   await field('Tür').selectOption('YOUTUBE')
   await field('Süre').selectOption('1200')
-  await p.getByText('Media Studio’ya aktarım şimdilik en çok 3 dakika', { exact: false }).waitFor()
+  assert.equal(await p.getByText('Media Studio’ya aktarım şimdilik').count(), 0)
   assert.equal(await field('Biçim').inputValue(), '16:9')
   const limit = (await q(`select value->>'perResearchLimitUsd' from mercek_settings where key = 'general'`))[0][0]
   await q(`update mercek_settings set value = jsonb_set(value, '{perResearchLimitUsd}', '0.2') where key = 'general'`)
@@ -332,6 +332,29 @@ test('kendi araştırmam: metin ve belge → tutar → yazdır → seslendir; Cl
   await p.getByTitle(/Yükselen geçiş sesi/).first().click()
   await p.getByRole('combobox', { name: 'Ses efekti' }).waitFor()
   await shot('36b-ses-efekti')
+  // 20 dakikalık proje: aynı kayıttan çoğaltılır; açılır, düzenlenir, kaydedilir, dikeye geçmez
+  const longId = 'ep00000000000020aa'
+  const photo = project.clips.at(-1)
+  let ref = null
+  for (const c of await db.listCollections()) if ((await c.doc(pid).get()).exists) ref = c.doc(longId)
+  await ref.set({ ...project, id: longId, title: 'Uzun video', aspect: '16:9', texts: Array.from({ length: 240 }, (_, i) => ({ ...project.texts[0], id: `yazi${i}`, text: `Altyazı ${i + 1}`, startMs: i * 4900, endMs: i * 4900 + 4500 })), clips: Array.from({ length: 240 }, (_, i) => ({ ...photo, id: `klip${i}`, inMs: 0, outMs: 5000, transition: i % 2 ? 'fade' : 'none' })) })
+  const t0 = Date.now()
+  await p.goto(`${O}/admin/video?e=${longId}`)
+  await p.getByText('Altyazı 1', { exact: true }).first().waitFor({ timeout: 30_000 })
+  console.log('# uzun proje açılış ms', Date.now() - t0)
+  await p.waitForTimeout(3000)
+  await shot('37-uzun-kurgu')
+  await p.getByRole('button', { name: /oran/i }).first().click()
+  await p.getByRole('listbox').getByText('9:16 Reels / Shorts').click()
+  await p.getByText('Bu oranda video en fazla 3 dakika olabilir', { exact: false }).first().waitFor()
+  assert.equal((await ref.get()).data().aspect, '16:9')
+  const t1 = Date.now()
+  await p.getByText('Altyazı 1', { exact: true }).first().click()
+  await p.keyboard.press('Delete')
+  await p.getByText('Altyazı 1', { exact: true }).first().waitFor({ state: 'detached' })
+  console.log('# uzun projede silme ms', Date.now() - t1)
+  for (let i = 0; i < 20 && (await ref.get()).data().texts.length !== 239; i++) await p.waitForTimeout(500)
+  assert.equal((await ref.get()).data().texts.length, 239, 'uzun proje kaydedildi')
   const m = await as('superAdmin', { fresh: true, ctx: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } })
   const cid = (await q(`select id from mercek_contents where project_id = '${pid}'`))[0][0]
   const rid = (await q(`select research_id from mercek_contents where id = '${cid}'`))[0][0]

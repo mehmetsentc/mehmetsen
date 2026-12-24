@@ -64,6 +64,8 @@ export interface BuildInput {
   preset?: EditPreset
   /** seslendirme kliplerden uzunsa son kare bu kadar (ms) tutulur — bkz. voiceHoldMs */
   holdMs?: number
+  /** UZUN VİDEO: yalnız bu parça yazılır (baştan `skipMs` atılır, tam `frames` kare); sesler sonra karışır */
+  segment?: { skipMs: number; frames: number }
 }
 
 const sec = (ms: number) => (ms / 1000).toFixed(3)
@@ -134,6 +136,72 @@ export function colourFilters(c: Pick<VideoClip, 'brightness' | 'contrast' | 'sa
   return [...out, ...extra]
 }
 
+/** Müzik, seslendirme ve efektler temel sesin üstüne karışır → [mix]. `total`: seslerin bittiği an, `outMs`: çıkan sesin uzunluğu. */
+function mixFilters(m: { audio: BuildInput['audio']; index: number[]; base: string; total: number; outMs: number; duckUnderVoice?: boolean }): string[] {
+  const f: string[] = []
+  const mixIn = [`[${m.base}]`]
+  const duckK = m.duckUnderVoice ? m.audio.findIndex((x) => x.item.kind === 'voice') : -1
+  m.audio.forEach((x, k) => {
+    const it = x.item
+    const end = Math.min(m.total, it.endMs ?? m.total)
+    const len = Math.max(0.3, (end - it.startMs) / 1000)
+    const fx = [FMT_A, `atrim=0:${len.toFixed(3)}`, 'asetpts=N/SR/TB', `volume=${it.volume}`]
+    if (it.fade) fx.push(`afade=t=in:st=0:d=${Math.min(1, len / 4).toFixed(2)}`, `afade=t=out:st=${Math.max(0, len - Math.min(1.5, len / 3)).toFixed(3)}:d=${Math.min(1.5, len / 3).toFixed(2)}`)
+    if (it.startMs > 0) fx.push(`adelay=${it.startMs}|${it.startMs}`)
+    if (k === duckK) {
+      // seslendirme hem karışıma hem «kısma» denetimine gider: konuşurken videonun sesi ~ −12 dB
+      // apad: seslendirme bitince denetim sessiz kalır (yoksa çıktı seslendirmeyle birlikte kesilir)
+      f.push(`[${m.index[k]}:a]${fx.join(',')},asplit=2[m${k}][scr${k}]`)
+      f.push(`[scr${k}]apad[sc${k}]`)
+      f.push(`[${m.base}][sc${k}]sidechaincompress=threshold=0.025:ratio=8:attack=60:release=800:makeup=1[duck]`)
+      mixIn[0] = '[duck]'
+    } else f.push(`[${m.index[k]}:a]${fx.join(',')}[m${k}]`)
+    mixIn.push(`[m${k}]`)
+  })
+  if (m.audio.length) f.push(`${mixIn.join('')}amix=inputs=${mixIn.length}:duration=first:normalize=0,atrim=0:${(m.outMs / 1000).toFixed(3)}[mix]`)
+  else f.push(`[${m.base}]anull[mix]`)
+  return f
+}
+const audioInput = (x: BuildInput['audio'][number], total: number) => [...(x.loop ? ['-stream_loop', '-1'] : []), '-t', sec(total + 1000), '-i', x.path]
+/** UZUN VİDEO: sabit görsel tuvale bir kez yerleştirilir (kırpma, renk, bulanık zemin); her karede yeniden hesaplanmaz. */
+export function stillArgs(clip: BuildClip, W: number, H: number, output: string): string[] {
+  const plain: VideoClip = { ...clip.clip, effect: undefined, animIn: 'none', animOut: 'none', transition: 'none', inMs: 0, outMs: 1000, speed: 1 }
+  const a = editFfmpegArgs({ W, H, clips: [{ ...clip, clip: plain }], texts: [], audio: [], outro: null, output })
+  const g = a.indexOf('-filter_complex')
+  return [...a.slice(0, g), '-filter_complex', a[g + 1]!.replace(/\[main\]null\[v\];\[mix\]anull\[a\]$/, '[main]null[v];[mix]anullsink'), '-map', '[v]', '-frames:v', '1', '-update', '1', output]
+}
+/** Yerleştirilmiş görselin klibi: yalnız efekt, animasyon ve geçiş kalır. */
+export const flatClip = (c: VideoClip): VideoClip => ({ ...c, crop: null, rotate: 0, flipH: false, scale: 1, posX: 0, posY: 0, fit: 'cover', brightness: 0, contrast: 1, saturation: 1, filter: 'none' })
+
+/** Bölümler kopyalanarak birleştirildiği için hepsi aynı ayarla kodlanır. */
+const videoCodec = (preset: EditPreset | undefined, crf: number | undefined) => ['-c:v', 'libx264', '-preset', preset ?? 'veryfast', '-crf', String(crf ?? 21), '-profile:v', 'high', '-g', '60', '-keyint_min', '60', '-sc_threshold', '0', '-r', '30']
+const AAC = ['-c:a', 'aac', '-b:a', '128k', '-ar', '48000', '-ac', '2', '-movflags', '+faststart']
+/** Ara dosya: ses sıkıştırılmaz ki birleşme yerinde boşluk oluşmasın. */
+/** 1080p için YouTube'un önerdiği hız tavanı: 20 dakikalık dosya en çok ~1,2 GB olur. */
+const segmentOut = (frames: number, output: string) => ['-maxrate', '8M', '-bufsize', '16M', '-c:a', 'pcm_s16le', '-ar', '48000', '-ac', '2', '-frames:v', String(frames), '-f', 'mov', output]
+
+function closingFilters(o: { image: number; sting: number }, W: number, H: number): string[] {
+  const S = sec(CLOSING_MS)
+  return [
+    // scale2ref KULLANILMAZ: ffmpeg 7.0.2'de concat ile kilitleniyor (üretim hiç bitmiyor). Tuval boyutu zaten belli.
+    `[${o.image}:v]fps=30,scale=${W}:${H},format=yuv420p,setsar=1,fade=t=in:st=0:d=0.35[ov]`,
+    o.sting >= 0
+      ? `[${o.sting}:a]${FMT_A},apad,atrim=0:${S},afade=t=out:st=${((CLOSING_MS - 400) / 1000).toFixed(2)}:d=0.4,asetpts=N/SR/TB[oa]`
+      : `anullsrc=r=48000:cl=stereo,atrim=0:${S}[oa]`,
+  ]
+}
+const closingInput = (o: NonNullable<BuildInput['outro']>) => ['-loop', '1', '-framerate', '30', '-t', sec(CLOSING_MS), '-i', o.image, ...(o.sting ? ['-i', o.sting] : [])]
+
+/** UZUN VİDEO: kapanış kartı ayrı bir bölümdür. */
+export function closingSegmentArgs(a: Pick<BuildInput, 'W' | 'H' | 'output' | 'preset' | 'crf'> & { outro: NonNullable<BuildInput['outro']> }): string[] {
+  return ['-hide_banner', '-loglevel', 'error', '-y', ...closingInput(a.outro), '-filter_complex', closingFilters({ image: 0, sting: a.outro.sting ? 1 : -1 }, a.W, a.H).join(';'), '-map', '[ov]', '-map', '[oa]', ...videoCodec(a.preset, a.crf), ...segmentOut(Math.round((CLOSING_MS * 30) / 1000), a.output)]
+}
+/** UZUN VİDEO: bölümler yeniden kodlanmadan birleşir; müzik, seslendirme ve efektler bütün videoya bir kez karışır. */
+export function joinSegmentsArgs(a: Pick<BuildInput, 'audio' | 'duckUnderVoice' | 'output'> & { list: string; totalMs: number; closing: boolean }): string[] {
+  const f = mixFilters({ audio: a.audio, index: a.audio.map((_, k) => k + 1), base: '0:a', total: a.totalMs, outMs: a.totalMs + (a.closing ? CLOSING_MS : 0), duckUnderVoice: a.duckUnderVoice })
+  return ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', a.list, ...a.audio.flatMap((x) => audioInput(x, a.totalMs)), '-filter_complex', f.join(';'), '-map', '0:v', '-map', '[mix]', '-c:v', 'copy', ...AAC, a.output]
+}
+
 export function editFfmpegArgs(a: BuildInput): string[] {
   const { W, H } = a
   const tl = timeline(a.clips.map((c) => c.clip))
@@ -143,7 +211,9 @@ export function editFfmpegArgs(a: BuildInput): string[] {
   // inputs: clips, texts, audio, outro
   for (const c of a.clips) {
     const d = clipMs(c.clip)
-    if (c.kind === 'image') args.push('-loop', '1', '-framerate', '30', '-t', sec(d), '-i', c.path)
+    // bölümde hazır görsel bir kez okunur, süzgeçte tekrarlanır (her karede yeniden açmak yavaş ve bellek yer)
+    if (c.kind === 'image' && a.segment) args.push('-threads', '1', '-i', c.path)
+    else if (c.kind === 'image') args.push('-loop', '1', '-framerate', '30', '-t', sec(d), '-i', c.path)
     else args.push('-ss', sec(c.clip.inMs), '-t', sec(c.clip.outMs - c.clip.inMs), '-i', c.path)
   }
   let n = a.clips.length
@@ -156,24 +226,19 @@ export function editFfmpegArgs(a: BuildInput): string[] {
     const to = Math.max(from + 40, Math.min(end, total))
     return { from, to }
   }
-  for (const t of a.texts) args.push('-loop', '1', '-framerate', '30', '-t', sec(win(t).to - win(t).from), '-i', t.png)
+  for (const t of a.texts) args.push(...(a.segment ? ['-threads', '1'] : []), '-loop', '1', '-framerate', '30', '-t', sec(win(t).to - win(t).from), '-i', t.png)
   const audioIdx = a.audio.map(() => n++)
-  for (const x of a.audio) {
-    if (x.loop) args.push('-stream_loop', '-1')
-    args.push('-t', sec(total + 1000), '-i', x.path)
-  }
+  for (const x of a.audio) args.push(...audioInput(x, total))
   const outroIdx = a.outro ? n++ : -1
-  const S = sec(CLOSING_MS)
-  if (a.outro) args.push('-loop', '1', '-framerate', '30', '-t', S, '-i', a.outro.image)
   const stingIdx = a.outro?.sting ? n++ : -1
-  if (a.outro?.sting) args.push('-i', a.outro.sting)
+  if (a.outro) args.push(...closingInput(a.outro))
 
   const f: string[] = []
   // 1. every clip on its own canvas
   a.clips.forEach((bc, i) => {
     const c = bc.clip
     const D = clipMs(c) / 1000
-    const pre: string[] = bc.kind === 'video' ? hdrToSdrFilters(bc.hdr ?? null) : []
+    const pre: string[] = bc.kind === 'video' ? hdrToSdrFilters(bc.hdr ?? null) : a.segment ? ['format=yuv420p', 'loop=loop=-1:size=1:start=0', 'setpts=N/30/TB', `trim=duration=${D.toFixed(3)}`] : []
     if (c.crop) pre.push(`crop=iw*${c.crop.w}:ih*${c.crop.h}:iw*${c.crop.x}:ih*${c.crop.y}`)
     if (c.flipH) pre.push('hflip')
     pre.push(bc.kind === 'video' && Math.abs(c.speed - 1) > 0.001 ? `setpts=(PTS-STARTPTS)/${c.speed}` : 'setpts=PTS-STARTPTS')
@@ -251,44 +316,21 @@ export function editFfmpegArgs(a: BuildInput): string[] {
   }
 
   // 4. music + voice-over over the clips' own sound
-  const mixIn = [`[${pa}]`]
-  const duckK = a.duckUnderVoice ? a.audio.findIndex((x) => x.item.kind === 'voice') : -1
-  a.audio.forEach((x, k) => {
-    const it = x.item
-    const end = Math.min(total, it.endMs ?? total)
-    const len = Math.max(0.3, (end - it.startMs) / 1000)
-    const fx = [FMT_A, `atrim=0:${len.toFixed(3)}`, 'asetpts=N/SR/TB', `volume=${it.volume}`]
-    if (it.fade) fx.push(`afade=t=in:st=0:d=${Math.min(1, len / 4).toFixed(2)}`, `afade=t=out:st=${Math.max(0, len - Math.min(1.5, len / 3)).toFixed(3)}:d=${Math.min(1.5, len / 3).toFixed(2)}`)
-    if (it.startMs > 0) fx.push(`adelay=${it.startMs}|${it.startMs}`)
-    if (k === duckK) {
-      // seslendirme hem karışıma hem «kısma» denetimine gider: konuşurken videonun sesi ~ −12 dB
-      // apad: seslendirme bitince denetim sessiz kalır (yoksa çıktı seslendirmeyle birlikte kesilir)
-      f.push(`[${audioIdx[k]}:a]${fx.join(',')},asplit=2[m${k}][scr${k}]`)
-      f.push(`[scr${k}]apad[sc${k}]`)
-      f.push(`[${pa}][sc${k}]sidechaincompress=threshold=0.025:ratio=8:attack=60:release=800:makeup=1[duck]`)
-      mixIn[0] = '[duck]'
-    } else f.push(`[${audioIdx[k]}:a]${fx.join(',')}[m${k}]`)
-    mixIn.push(`[m${k}]`)
-  })
-  if (a.audio.length) f.push(`${mixIn.join('')}amix=inputs=${mixIn.length}:duration=first:normalize=0,atrim=0:${(total / 1000).toFixed(3)}[mix]`)
-  else f.push(`[${pa}]anull[mix]`)
+  f.push(...mixFilters({ audio: a.audio, index: audioIdx, base: pa, total, outMs: total, duckUnderVoice: a.duckUnderVoice }))
 
   // 5. closing card
   if (a.outro) {
-    // scale2ref KULLANILMAZ: ffmpeg 7.0.2'de concat ile kilitleniyor (üretim hiç bitmiyor). Tuval boyutu zaten belli.
-    f.push(`[${outroIdx}:v]fps=30,scale=${W}:${H},format=yuv420p,setsar=1,fade=t=in:st=0:d=0.35[ov]`)
-    f.push(
-      a.outro.sting
-        ? `[${stingIdx}:a]${FMT_A},apad,atrim=0:${S},afade=t=out:st=${((CLOSING_MS - 400) / 1000).toFixed(2)}:d=0.4,asetpts=N/SR/TB[oa]`
-        : `anullsrc=r=48000:cl=stereo,atrim=0:${S}[oa]`,
-    )
+    f.push(...closingFilters({ image: outroIdx, sting: stingIdx }, W, H))
     f.push('[main][mix][ov][oa]concat=n=2:v=1:a=1[v][a]')
+  } else if (a.segment) {
+    const at = (a.segment.skipMs / 1000).toFixed(4)
+    // kareler sırayla numaralanır: damga yuvarlaması bölüm başına bir kare düşürebiliyordu
+    f.push(`[main]trim=start=${at},settb=1/30,setpts=N,tpad=stop_mode=clone:stop_duration=1[v]`, `[mix]atrim=start=${at},asetpts=N/SR/TB,apad,atrim=end_sample=${a.segment.frames * 1600}[a]`)
   } else {
     f.push('[main]null[v];[mix]anull[a]')
   }
 
   args.push('-filter_complex', f.join(';'), '-map', '[v]', '-map', '[a]')
-  args.push('-c:v', 'libx264', '-preset', a.preset ?? 'veryfast', '-crf', String(a.crf ?? 21), '-profile:v', 'high', '-g', '60', '-keyint_min', '60', '-sc_threshold', '0', '-r', '30')
-  args.push('-c:a', 'aac', '-b:a', '128k', '-ar', '48000', '-ac', '2', '-movflags', '+faststart', a.output)
+  args.push(...videoCodec(a.preset, a.crf), ...(a.segment ? segmentOut(a.segment.frames, a.output) : [...AAC, a.output]))
   return args
 }

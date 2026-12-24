@@ -168,7 +168,6 @@ export function ShotList({ c, ctx }: { c: ContentDetail; ctx: Ctx }) {
   )
 }
 
-const MAX_STUDIO_MS = 180_000
 /** Alttaki iş akışı: nerede kalındı, sıradaki tek adım ne. Görüntü eksikliği aktarımı engellemez, ne olacağı söylenir. */
 export function Flow({ c, ctx, dirty }: { c: ContentDetail; ctx: Ctx; dirty: boolean }) {
   const { s, d, run, busy, locked, focus } = ctx
@@ -176,7 +175,7 @@ export function Flow({ c, ctx, dirty }: { c: ContentDetail; ctx: Ctx; dirty: boo
   const { total, ready } = shotProgress(x.meta.scenes ?? [], x.meta.media ?? [])
   const voiced = !!x.voice && !x.voice.stale
   const approved = ['APPROVED', 'PUBLISHED'].includes(x.state)
-  const long = (c.duration?.ms ?? 0) > MAX_STUDIO_MS
+  const long = c.tooLong ?? null
   const current = !!x.projectId && !!c.projectCurrent
   const missing = total - ready
   const steps: Array<[string, boolean, string | null, string]> = [
@@ -187,7 +186,7 @@ export function Flow({ c, ctx, dirty }: { c: ContentDetail; ctx: Ctx; dirty: boo
     ['Media Studio', current, null, 'mercek-akis'],
   ]
   const next = dirty ? 'Önce metindeki değişiklikleri kaydedin.'
-    : long ? 'Media Studio en çok 3 dakikalık video alıyor. Ses ve altyazıyı indirip kullanabilirsiniz.'
+    : long ? long
     : !voiced ? (x.voice ? 'Metin değişti; yeniden seslendirin.' : 'Sırada seslendirme var.')
     : !approved ? 'Ses hazır. Kontrolleri işaretleyip onaylayın.'
     : current ? 'Video projesi hazır.'

@@ -9,7 +9,7 @@ import { approveContent, checksFor, contentEstimate, editContent, getContent, ha
 import { privateFile } from '../documents'
 import { startJob } from '../engine'
 import { addUrlSource, isOwn } from '../file'
-import { cuesFor, durationMs, graveReason, projectKey, toMediaStudio } from '../media'
+import { cuesFor, durationMs, graveReason, projectKey, toMediaStudio, tooLong } from '../media'
 import { addMedia, placeMedia, removeMedia, setEditPlan } from '../shotMedia'
 import { MUSIC_PRESETS, SCENE_EFFECTS, SCENE_SOUNDS, TRANSITIONS } from '../shots'
 import { toSrt } from '../speech'
@@ -54,7 +54,7 @@ export const contentHandlers: Handler[] = [
       const video = contentType(c.type)?.group === 'VIDEO'
       return {
         content: { ...row({ ...c, research_title: r.title }), spot: c.spot, body: c.body, meta: c.meta, manual: c.checks, approvedAt: iso(c.approved_at), voice: c.voice ? { seconds: c.voice.seconds, chars: c.voice.chars, stale: c.voice.revision !== c.revision, note: c.voice.note ?? null, at: c.voice.at } : null },
-        checks, moves: CONTENT_MOVES[c.state].filter(() => hasPermission(ctx.role, 'mercek:research')), canBecomeNews: canBecomeNews(c.type), humanChecks: isOwn(r) ? OWN_CHECKS : HUMAN_CHECKS, replyStates: REPLY_STATES, ...(video ? { duration: durationMs(c), projectCurrent: c.project_id === projectKey(c), grave: graveReason(c) } : {}),
+        checks, moves: CONTENT_MOVES[c.state].filter(() => hasPermission(ctx.role, 'mercek:research')), canBecomeNews: canBecomeNews(c.type), humanChecks: isOwn(r) ? OWN_CHECKS : HUMAN_CHECKS, replyStates: REPLY_STATES, ...(video ? { duration: durationMs(c), projectCurrent: c.project_id === projectKey(c), grave: graveReason(c), tooLong: tooLong(c, durationMs(c).ms) } : {}),
         revisions: revisions.map((x) => ({ revision: x.revision, title: x.title, ai: x.created_by === 'ai', at: iso(x.created_at) })), busy: !!r.lease_until && new Date(r.lease_until).getTime() > Date.now(), job: r.run.job ?? null,
       }
     },

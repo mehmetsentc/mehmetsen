@@ -53,7 +53,8 @@ import { getDownloadURL, ref as storageRef, uploadBytesResumable } from 'firebas
 import { cn } from '@/lib/utils'
 import { auth } from '@/lib/firebase/auth'
 import { storage } from '@/lib/firebase/storage'
-import { reelsCall, runReelJob } from '@/components/admin/social/reelsApi'
+import { reelsCall, LONG_JOB_MAX_MS, runReelJob } from '@/components/admin/social/reelsApi'
+import { elapsedText, needsSections } from '@/lib/edit/editSections'
 import { ReelsVideoPicker } from '@/components/admin/social/ReelsVideoPicker'
 import {
   ASPECTS,
@@ -63,7 +64,8 @@ import {
   FILTER_LABEL,
   IMAGE_DEFAULT_MS,
   MAX_AUDIO,
-  MAX_TOTAL_MS,
+  maxTotalMs,
+  tooLongText,
   MIN_CLIP_MS,
   MUSIC_LABEL,
   MUSIC_PRESETS,
@@ -390,17 +392,23 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
     for (let i = d.clips.length - 1; i >= 0; i--) if (ms >= tl.starts[i]! && ms < tl.ends[i]!) return i
     return -1
   }
+  /** Uzun proje 3 dakikalık orana geçirilmez; kayıt sunucuda reddedilirdi */
+  const setAspect = (aspect: Aspect) => {
+    if (total > maxTotalMs(aspect)) return void toast.error(tooLongText(aspect))
+    change((x) => (x.aspect === aspect ? x : { ...x, aspect }))
+  }
   const updClip = (id: string, patchC: Partial<VideoClip>) => change((x) => ({ ...x, clips: x.clips.map((c) => (c.id === id ? { ...c, ...patchC } : c)) }))
   const updText = (id: string, patchT: Partial<TextItem>) => change((x) => ({ ...x, texts: x.texts.map((c) => (c.id === id ? { ...c, ...patchT } : c)) }))
   const updAudio = (id: string, patchA: Partial<AudioItem>) => change((x) => ({ ...x, audio: x.audio.map((c) => (c.id === id ? { ...c, ...patchA } : c)) }))
   const addClip = (a: EditAsset, at?: number) => {
     if (a.kind === 'audio') return
     const c = defaultClip(a)
-    if (total + clipMs(c) > MAX_TOTAL_MS) {
-      const room = MAX_TOTAL_MS - total
-      if (room < MIN_CLIP_MS * 3) return void toast.error('Video en fazla 3 dakika olabilir')
+    const limit = maxTotalMs(d.aspect)
+    if (total + clipMs(c) > limit) {
+      const room = limit - total
+      if (room < MIN_CLIP_MS * 3) return void toast.error(tooLongText(d.aspect))
       c.outMs = a.kind === 'image' ? Math.min(IMAGE_DEFAULT_MS, room) : Math.min(c.outMs, room)
-      toast('3 dakika sınırı için klip kısaltıldı')
+      toast(`${limit / 60_000} dakika sınırı için klip kısaltıldı`)
     }
     change((x) => ({ ...x, clips: at === undefined ? [...x.clips, c] : [...x.clips.slice(0, at), c, ...x.clips.slice(at)] }))
     setSel({ kind: 'clip', id: c.id })
@@ -438,7 +446,7 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
       const i = d.clips.findIndex((c) => c.id === sel.id)
       const c = d.clips[i]
       if (!c) return
-      if (total + clipMs(c) > MAX_TOTAL_MS) return void toast.error('Video en fazla 3 dakika olabilir')
+      if (total + clipMs(c) > maxTotalMs(d.aspect)) return void toast.error(tooLongText(d.aspect))
       const n = { ...c, id: newItemId() }
       change((x) => ({ ...x, clips: [...x.clips.slice(0, i + 1), n, ...x.clips.slice(i + 1)] }))
       setSel({ kind: 'clip', id: n.id })
@@ -567,7 +575,7 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
         assets={assets}
         tl={tl}
         total={total}
-        hold={voiceHoldMs(total, d.audio, p.assets)}
+        hold={voiceHoldMs(total, d.audio, p.assets, d.aspect)}
         t={t}
         setT={setT}
         playing={playing}
@@ -584,6 +592,7 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
         canUndo={past.length > 0}
         canRedo={future.length > 0}
         change={change}
+        setAspect={setAspect}
         edit={edit}
         live={live}
         pushHistory={pushHistory}
@@ -689,7 +698,7 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
         <section className={cn(panel, 'flex min-w-0 flex-1 flex-col overflow-hidden')}>
           <div className="flex h-9 shrink-0 items-center justify-between border-b border-[rgb(var(--color-border))] px-3">
             <span className="text-[12px] font-bold text-[rgb(var(--color-muted))]">Oynatıcı</span>
-            <AspectMenu value={d.aspect} onChange={(a) => change((x) => ({ ...x, aspect: a }))} />
+            <AspectMenu value={d.aspect} onChange={setAspect} />
           </div>
           <Player d={d} assets={assets} tl={tl} t={t} setT={setT} playing={playing} setPlaying={setPlaying} sel={sel} onSelectText={(id) => setSel({ kind: 'text', id })} onMoveText={(id, x, y) => updText(id, { x, y })} />
           <div className="flex h-10 shrink-0 items-center gap-3 border-t border-[rgb(var(--color-border))] px-3">
@@ -786,7 +795,7 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
 function Player(props: { v2?: CanvasOptions; d: Draft; assets: Map<string, EditAsset>; tl: TL; t: number; setT: (n: number) => void; playing: boolean; setPlaying: (b: boolean) => void; sel: Sel; onSelectText: (id: string) => void; onMoveText: (id: string, x: number, y: number) => void }) {
   const { d, assets, tl, t } = props
   // seslendirme kliplerden uzunsa önizleme de son karede ses bitene kadar sürer (dışa aktarmayla aynı)
-  const playEnd = tl.total + voiceHoldMs(tl.total, d.audio, [...assets.values()])
+  const playEnd = tl.total + voiceHoldMs(tl.total, d.audio, [...assets.values()], d.aspect)
   const holding = !!d.clips.length && t >= tl.total
   const boxRef = useRef<HTMLDivElement>(null)
   const vidRef = useRef<HTMLVideoElement>(null)
@@ -2181,7 +2190,7 @@ function ExportDialog({ p, d, fresh, flush, setP, onClose }: { p: EditProject; d
     if (!(await flush())) return void toast.error('Önce değişiklikler kaydedilmeli')
     setBusy(true)
     setElapsed(0)
-    const r = await runReelJob(`${KURGU_API}/${p.id}/render`, {}, setElapsed)
+    const r = await runReelJob(`${KURGU_API}/${p.id}/render`, {}, setElapsed, needsSections({ ...p, ...d }) ? LONG_JOB_MAX_MS : undefined)
     const after = await reelsCall<{ project: EditProject }>('GET', `${KURGU_API}/${p.id}`)
     if (after.ok) setP(after.data.project)
     setBusy(false)
@@ -2225,7 +2234,7 @@ function ExportDialog({ p, d, fresh, flush, setP, onClose }: { p: EditProject; d
             <button type="button" disabled={busy || !!problem} onClick={render} className="flex items-center justify-center gap-2 rounded-md bg-cyan-500 py-2.5 text-[13px] font-bold text-black disabled:opacity-40">
               {busy ? (
                 <>
-                  <Loader2 className="h-4 w-4 animate-spin" /> Üretiliyor… {Math.round(elapsed / 1000)} sn
+                  <Loader2 className="h-4 w-4 animate-spin" /> Üretiliyor… {elapsedText(elapsed)}
                 </>
               ) : (
                 <>

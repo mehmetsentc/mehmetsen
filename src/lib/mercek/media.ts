@@ -2,7 +2,7 @@
 import 'server-only'
 import { getAdminStorage } from '@/lib/firebase/admin'
 import { addAssets, addKnownAssets, addVoiceWav, createEditProject, updateEditProject } from '@/lib/edit/editStore'
-import { MAX_CLIPS, MAX_TEXTS, MAX_TOTAL_MS, newItemId, type Transition } from '@/lib/edit/editProject'
+import { MAX_CLIPS, MAX_TEXTS, maxTotalMs, newItemId, tooLongText, type Aspect, type Transition } from '@/lib/edit/editProject'
 import { classifySensitivity } from '@/lib/social/sensitiveNews'
 import { renderCard, type Card } from './cards'
 import { contentType, LABEL_TEXT } from './config'
@@ -48,16 +48,27 @@ export function projectKey(c: ContentRow): string {
   return `ep${sha(`${c.id}:${c.revision}:${c.voice?.at ?? 0}:${placed}:${EDIT_VERSION}:${c.meta.autoEdit !== false}:${looks}`).slice(0, 16)}`
 }
 
+/** Reels dışındaki video 3 dakikayı geçince dikey ya da kare açılamaz: 16:9 kurulur. */
+export const aspectOf = (c: Pick<ContentRow, 'type' | 'meta'>, ms: number): Aspect => {
+  const wanted = (c.meta.aspect ?? '9:16') as Aspect
+  return c.type !== 'REELS' && ms > maxTotalMs(wanted) ? '16:9' : wanted
+}
+export const tooLong = (c: Pick<ContentRow, 'type' | 'meta'>, ms: number): string | null => {
+  const a = aspectOf(c, ms)
+  return ms > maxTotalMs(a) ? `${tooLongText(a)}. Metni kısaltın ya da ses dosyası ve altyazıyı indirip kullanın.` : null
+}
+
 export async function toMediaStudio(c: ContentRow, uid: string): Promise<{ projectId: string }> {
   if (contentType(c.type)?.group !== 'VIDEO') throw fail('NOT_VIDEO', 409, 'Yalnız video senaryoları Media Studio’ya aktarılır.')
   if (!['APPROVED', 'PUBLISHED'].includes(c.state)) throw fail('NOT_APPROVED', 409, 'Önce editör onayı gerekir.')
   const total = durationMs(c).ms
-  if (total > MAX_TOTAL_MS) throw fail('TOO_LONG', 409, 'Kurgu düzenleyicisi en çok 3 dakikalık video destekliyor. Metni kısaltın ya da ses dosyası ve altyazıyı indirip kullanın.')
+  const long = tooLong(c, total)
+  if (long) throw fail('TOO_LONG', 409, long)
   const now = Date.now()
   const need = <T,>(r: { ok: true; value: T } | { ok: false; status: number; message: string }): T => { if (!r.ok) throw fail('MEDIA_STUDIO', r.status, r.message); return r.value }
   const wanted = projectKey(c)
   if (c.project_id === wanted) return { projectId: wanted }
-  const aspect = c.meta.aspect ?? '9:16'
+  const aspect = aspectOf(c, total)
   const project = need(await createEditProject(uid, { id: wanted, title: `MERCEK · ${c.title}`.slice(0, 140), aspect }, now))
   if (project.clips.length) return link(c, wanted, uid)
 

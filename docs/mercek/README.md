@@ -65,7 +65,9 @@ Video türlerinde Claude metni bölüm bölüm yazar ve her bölüm için editö
 - Belgeler ve kartlar efektsiz kalır. Vuruşlu efekt yalnız bölümün ilk görüntüsünde çalışır. Efektsiz fotoğraf hafifçe yakınlaşır. Müzik 15 saniyeden sık değişmez.
 - Ağır konuda (ölüm, ağır şiddet, çocuk mağdur, istismar) müzik ve ses efekti eklenmez; flaş, sarsıntı ve glitch seçilemez.
 - Ses efekti Kurgu'da `kind: 'sfx'` ses kaydıdır. Videoyu üreten reel-worker eski sürümdeyse efekti atlar.
-- Kurgu düzenleyicisi en çok 180 saniye alır. Daha uzun metinde ses ve altyazı indirilir.
+- Kurgu 16:9 projede 20 dakika, diğer oranlarda 3 dakika alır. Reels dışındaki 3 dakikadan uzun senaryo 16:9 kurulur.
+- 3 dakikadan uzun (ya da 60 klipten, 40 yazıdan kalabalık) proje bölüm bölüm üretilir (`editSections.ts`). Bu iş yalnız reel-worker'da çalışır; reel-worker eski sürümdeyse uzun video üretilemez.
+- Üretilen 20 dakikalık dosya en çok ~1,2 GB olur. Kurgu’daki paylaşım düğmesi YouTube’a yalnız Shorts (3 dakika) gönderir; uzun video indirilip YouTube’a elle yüklenir.
 - Giriş ya da ödeme isteyen kaynaklar (MERSİS, UYAP vb.) okunamaz; Ayarlar'da listelidir.
 - Videoda yalnız NaHaber'in kendi görselleri ve üretilen kartlar kendiliğinden kullanılır.
 
@@ -91,4 +93,4 @@ Claude, ses ve web sayfaları `tests/mercek/` içinde taklittir. Gerçek Claude 
 - Dosyalar içeriğin `meta.media` havuzunda durur, görüntü satırı yalnız kimliğini tutar. Metin sürümü ve onay değişmez. Senaryo yeniden yazılırsa dosyalar havuzda kalır.
 - Aktarımda eklenen görüntü önce gelir; eksik satırın süresi aynı bölümdeki diğer görüntüye geçer, hiç yoksa kapak ya da belge kartı konur. Kısa video tekrarlanır, videonun kendi sesi kapalı gelir.
 - Görüntü, ses ya da metin değişince yeniden aktarım yeni proje açar; eski proje durur. Listeden kaldırılan dosya depodan silinmez.
-- Aktarım en çok 3 dakikadır. Müzik ve ses efektleri önizlemede çalmaz, dışa aktarılan videoda duyulur.
+- Müzik ve ses efektleri önizlemede çalmaz, dışa aktarılan videoda duyulur.

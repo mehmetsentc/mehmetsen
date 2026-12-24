@@ -48,7 +48,7 @@ describe('otomatik kurgu', () => {
   it('ses efektleri sıkışmaz, sınırı aşmaz ve seslendirmeye yer kalır; hepsini Kurgu kabul eder', () => {
     const s = soundtrack(marks([[10, { sound: 'whoosh-up' }], [2, { sound: 'click' }], [1, { sound: 'whoosh-down' }], [10, { sound: 'whoosh-down' }]]))
     expect(s.map((x) => [x.sfx, x.startMs])).toEqual([['whoosh-up', 0], ['click', 10_000]])
-    const many = soundtrack(marks(Array.from({ length: 36 }, (_, i): [number, Partial<Look>] => [5, { sound: 'whoosh-up', music: i % 2 ? 'sakin' : 'modern' }])))
+    const many = soundtrack(marks(Array.from({ length: 120 }, (_, i): [number, Partial<Look>] => [5, { sound: 'whoosh-up', music: i % 2 ? 'sakin' : 'modern' }])))
     expect(many.length).toBe(MAX_AUDIO - 1)
     for (const a of many) expect(parseAudio(a, [])).toEqual({ ok: true, value: a })
   })
