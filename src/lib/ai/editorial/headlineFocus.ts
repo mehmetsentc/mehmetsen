@@ -4,7 +4,7 @@
  * bizimki saatler önce verdiğimiz can kaybı bilançosunu yeniden manşet yaptı. Saf modül; I/O yok.
  */
 import { maskInnerDots, unmaskDots } from '@/lib/text/sentenceDots'
-import { developmentLine, developmentOf, fixReversedNaming, missesDevelopment, opensWithOldDate, tellsDevelopment } from './development'
+import { developmentLine, developmentOf, fixReversedNaming, missesDevelopment, opensWithOldDate, settleOldEvent, tellsDevelopment } from './development'
 import { halfVerdict } from './verdict'
 import { titleLooksIncomplete } from '@/lib/ai/textCompleteness'
 import { headlineRepeatsPrevious, HEADLINE_REPEAT_REASON, topicTokens } from './followUp'
@@ -400,6 +400,25 @@ export function settledTense(title: string, source: string): string {
 export type HeadlineFields = { title: string; spot: string; summary: string; content: string } & Partial<Record<'seoTitle' | 'socialHeadline' | 'pushTitle', string>>
 
 /**
+ * SON GÜVENCE (25 Ara 2026, canlı): düzeltme çağrısından sonra da gövde aylar önceki olayla açılıyorsa özetimiz (o da uygun
+ * değilse spot) ilk paragraf olur, eski olay arkasından «-mişti» ile gelir. Yapay zekâ çağrısı yok, bilgi eksilmez.
+ */
+export function newsBeforeOldEvent(content: string, leads: string[], sourceTitle: string | null | undefined): string {
+  const parts = content.split(/(\n\s*\n)/)
+  const at = parts.findIndex((x) => x.trim().length > 80 && !x.trim().startsWith('#'))
+  const ss = at < 0 ? [] : sentences(parts[at]!)
+  if (!ss.length || /<[a-z]/i.test(parts[at]!) || !opensWithOldDate(ss[0]!, sourceTitle)) return content
+  const lead = leads.map((x) => x.replace(/\s+/g, ' ').trim()).find((x) => {
+    const first = sentences(x)[0] ?? ''
+    return x.length >= 60 && /[.!?…]["'”’»]?$/u.test(x) && !opensWithOldDate(first, sourceTitle) && !LINKED.test(lower(first)) && !missesDevelopment(first, sourceTitle, content)
+  })
+  if (!lead) return content
+  const old = ss.join(' ') === parts[at]!.replace(/\s+/g, ' ').trim() ? ss.map((x) => settleOldEvent(x)).join(' ') : parts[at]!
+  // İlk paragraftan önceki ara başlık yeni girişin üstünde kalmasın
+  return [`${lead}\n\n`, ...parts.slice(0, at), old, ...parts.slice(at + 1)].join('')
+}
+
+/**
  * Yalnız başlık alanlarını ve gerekiyorsa giriş paragrafını bir kez düzelttirir (tek, kısa yapay zekâ çağrısı).
  * Yeni manşet denetimden geçmezse ya da kaynakta olmayan sayı taşırsa hiçbir alan değişmez.
  */
@@ -412,6 +431,11 @@ export async function fixHeadlineFocus<T extends HeadlineFields>(
   if (!i.sourceBody) return r
   const fields: T = { ...r.fields }
   let changed = r.changed
+  const opened = newsBeforeOldEvent(fields.content, [fields.summary, fields.spot], i.sourceTitle)
+  if (opened !== fields.content) {
+    fields.content = opened
+    changed = true
+  }
   for (const k of ['title', 'seoTitle', 'socialHeadline', 'pushTitle'] as const) {
     const v: string | undefined = fields[k]
     if (!v) continue

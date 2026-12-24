@@ -135,3 +135,20 @@ const TO: Record<string, string> = { okulun: 'okula', lisenin: 'liseye', parkın
 export function fixReversedNaming(text: string): string {
   return text.replace(/(okulun|lisenin|parkın|sokağın|caddenin|kütüphanenin) (?:adının|isminin) (kızı|oğlu|çocuğu|eşi)n[ae] (veril\p{L}*)/gu, (_, place: string, who: string, verb: string) => `${TO[place]} ${who}n${/[ou]$/u.test(who) ? 'u' : who.endsWith('i') ? 'i' : who.endsWith('ğu') ? 'u' : 'ı'}n adının ${verb}`)
 }
+
+const LEANS = /^(?:o|onu|onun|bu|bunu|bunun|bunlar|şu|ancak|ama|fakat|ayrıca|üstelik|böylece|ardından|olay|olayda|öte yandan)(?!\p{L})/u
+const firstOf = (p: string) => p.replace(/\s+/g, ' ').trim().split(/(?<=[^\d][.!?…]["'”’»]?)\s+(?=["“«]?\p{Lu})/u)
+/** «hayatını kaybetmişti» de eski olaydır: ölçerken yalın geçmişe çevrilir. */
+const oldParagraph = (p: string, title: string, now: number) =>
+  opensWithOldDate((firstOf(p)[0] ?? '').replace(/m([ıiuü])şt[ıiuü](["'”’»]?[.!…]*)$/u, 'd$1$2'), title, now)
+/**
+ * SON ADIM (25 Ara 2026, canlı): spotla aynı bilgiyi veren ilk paragraf tekrar sayılıp silinince gövde aylar önceki ölümle
+ * açılıyordu. İlk sırada eski olay kaldıysa ardından gelen haber paragrafı öne geçer, eski olay «-mişti» ile arkasından gelir.
+ */
+export function newsParagraphFirst(content: string, title: string, now = Date.now()): string {
+  const parts = content.split(/\n{2,}/)
+  const text = (p: string | undefined): p is string => !!p && p.trim().length > 80 && !/^#{1,4}\s/.test(p.trim())
+  const [old, next] = parts
+  if (!text(old) || !text(next) || !oldParagraph(old, title, now) || oldParagraph(next, title, now) || LEANS.test(lower(next.trim()))) return content
+  return [next, firstOf(old).map((x) => settleOldEvent(x, now)).join(' '), ...parts.slice(2)].join('\n\n')
+}

@@ -536,7 +536,9 @@ export function developmentFirst(script: string, i: DirectorInput): string {
   if (!t || !(half || dated || ownerless || demand || opensWithOldEvent(ss, t, allText(i)))) return script
   const title = i.title.replace(/\s+/g, ' ').trim().replace(/[.!?…]*$/u, '')
   // «… beraatini istedi. Ancak … hapis istedi»: karşıtı hemen geliyorsa beraat cümlesi kalır, yoksa bilgi kaybolur
-  const rest = half ? (/^(?:ancak|ama|fakat|buna karşın|öte yandan)(?!\p{L})/u.test((ss[1] ?? '').toLocaleLowerCase('tr-TR')) ? ss : ss.slice(1)) : ss.length > 2 && /!["'”’»]?$/u.test(ss[0]!) ? ss.slice(1) : ss
+  // Yerine başlık konan kısa giriş ikinci cümle olarak kalmaz («Annesi, kızı için okul ismi ve şehitlik istiyor.»)
+  const replaced = (ownerless || demand) && ss.length > 4 && ss[0]!.length <= 90 && !nums(ss[0]!).length
+  const rest = replaced ? ss.slice(1) : half ? (/^(?:ancak|ama|fakat|buna karşın|öte yandan)(?!\p{L})/u.test((ss[1] ?? '').toLocaleLowerCase('tr-TR')) ? ss : ss.slice(1)) : ss.length > 2 && /!["'”’»]?$/u.test(ss[0]!) ? ss.slice(1) : ss
   if (!missesDevelopment(title, t, allText(i)) && !/[:|?]/.test(title) && !ownerlessLead(title) && !titleLooksIncomplete(title)) return [`${title}.`, ...rest].join(' ')
   const at = rest.findIndex((x) => !LEANING.test(x.toLocaleLowerCase('tr-TR')) && !missesDevelopment(x, t, allText(i)))
   return at < 0 ? script : [rest[at]!, ...rest.filter((_, k) => k !== at)].join(' ')
