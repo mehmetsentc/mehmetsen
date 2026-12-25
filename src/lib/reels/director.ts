@@ -4,6 +4,7 @@
  * the persona's style and may refine the style. Every LLM script is checked: every
  * number must exist in the source, length is bounded — otherwise the rule script is used.
  */
+import { freshChars } from './voiceEditor/newsDepth'
 import { finalRead } from '@/lib/ai/editorial/finalRead'
 import { rightVictim } from '@/lib/ai/editorial/victim'
 import { missesHeadlineNews } from '@/lib/ai/editorial/headlineNews'
@@ -41,6 +42,8 @@ export type DirectorInput = {
   postType?: string | null
   /** REELS-13: the article text (plain), so the anchor script covers the story, not only the headline. */
   body?: string
+  /** EK BİLGİ (26 Ara 2026): editörün araştırıp yazdığı bilgi ve aynı olayın diğer kaynakları; haberin bir parçası sayılır */
+  facts?: string | null
   /** Kategori kartının yazım talimatı (voiceTones.script) */
   toneHint?: string
   /** Kategoriye göre yazım yapısı ve sunum (voiceTones TONE_STRUCTURE); yoksa genel haber yapısı. */
@@ -68,6 +71,8 @@ export const NEWS_SCRIPT_TARGET_MAX = 820
 export const NEWS_SCRIPT_MAX = VOICE_LIMIT_DEFAULT
 /** Body text sent to the editor (characters). */
 export const NEWS_BODY_MAX = 3500
+/** Ek bilginin (editörün eki + diğer kaynaklar) üst sınırı */
+export const FACTS_MAX = 4500
 
 export type DirectorResult = { style: ReelStyle; voiceText: string; source: 'ai' | 'rules'; note?: string }
 
@@ -349,9 +354,11 @@ export function dropRepeatedSentences(script: string): string {
 }
 
 /** Haberin taşıdığı bilgiye göre hedef uzunluk: kısa haberde süre doldurmak için tekrar yazılmasın. */
-export function scriptTarget(i: Pick<DirectorInput, 'summary' | 'body'>, limit = NEWS_SCRIPT_MAX): { lo: number; hi: number; min: number; sentences: string } {
+export function scriptTarget(i: Pick<DirectorInput, 'summary' | 'body' | 'facts'>, limit = NEWS_SCRIPT_MAX): { lo: number; hi: number; min: number; sentences: string } {
   const body = (i.body ?? '').trim().length
-  const len = body + (body < 300 ? i.summary.trim().length : 0)
+  const own = body + (body < 300 ? i.summary.trim().length : 0)
+  // Ek bilgi varsa hedef, haberle birlikte taşınan yinelenmeyen bilgiye göre büyür
+  const len = i.facts?.trim() ? Math.max(own, freshChars(`${i.summary}\n${i.body ?? ''}\n${i.facts}`)) : own
   // 22 Ara 2026: kullanıcının kendi yazdığı seslendirmeler 650-815 karakter (41-53 sn). Kısa kaynakta
   // uydurmadan yazılabilecek kadar; kaynak yeterliyse her zaman bu aralık. Seçilen sınır 860 değilse
   // aralık aynı oranla (sınırın %74-95'i) taşınır.
@@ -591,6 +598,7 @@ export function directorPrompt(i: DirectorInput, persona: ReelPersona, oneSenten
       `Bugün: ${formatTrDate(Date.now(), true)}\nKategori: ${i.categoryLabel}${i.place?.trim() ? `\nHaberin yeri: ${i.place.trim()} (metinde yer yoksa girişte bunu kullan)` : ''}\nBaşlık: ${i.title}\nÖzet: ${i.summary.slice(0, 900)}` +
       (oneSentence ? '' : focusLine(i)) +
       (!oneSentence && i.body?.trim() ? `\nHaber metni: ${i.body.replace(/\s+/g, ' ').trim().slice(0, NEWS_BODY_MAX)}` : '') +
+      (!oneSentence && i.facts?.trim() ? `\n\nEK BİLGİ (bu haberin parçasıdır; haber metninde olmayan kişi, yaş, yer, saat, hastane, neden ve son durum bilgisini seslendirmeye kat. Haberin konusu değişmez; yalnız aynı olayı anlatan bilgi alınır. Çelişkide önce editörün eki, sonra haber metni geçerlidir; yalnız daha yeni gelişme (yakalandı, tutuklandı, hayatını kaybetti) haber metninin önüne geçer. Kaynak adı ve plaka söyleme):\n${i.facts.trim().slice(0, FACTS_MAX)}` : '') +
       (i.history?.trim() ? `\n\n${i.history.trim().slice(0, 1500)}` : '') +
       (i.action
         ? `\n\nMEVCUT SESLENDİRME METNİ: ${i.action.text}\n\nİŞLEM: ${VOICE_ACTIONS[i.action.id].ask} Mevcut metindeki doğru bilgileri koru, yeni bilgi ekleme; metnin tamamını aynı JSON biçiminde ver.`
@@ -637,15 +645,16 @@ export async function directReel(
   const limit = (i.voice ?? VOICE_OPTIONS_DEFAULT).limit
   const ours = `${i.title}\n${i.summary}\n${i.body ?? ''}`
   const raw = `${i.sourceTitle ?? ''}\n${i.sourceBody ?? ''}`.trim()
+  const extra = i.facts?.trim() ? `\n\nEK BİLGİ (aynı olay; editörün eki ve diğer kaynaklar, burada yazan bilgi de doğrudur):\n${i.facts.trim()}` : ''
   let script = r.voiceText
   if (opts.finalRead && llm && r.source === 'ai' && !i.action) {
-    const facts = raw.length >= 200 ? `${raw}\n\nHABER METNİMİZ (kaynakla çelişirse kaynak doğrudur):\n${ours}` : ours
+    const facts = raw.length >= 200 ? `${raw}\n\nHABER METNİMİZ (kaynakla çelişirse kaynak doğrudur):\n${ours}${extra}` : `${ours}${extra}`
     const read = await finalRead({ script }, `${facts}${i.history?.trim() ? `\n\nÖNCEKİ GELİŞMELER:\n${i.history.trim().slice(0, 1500)}` : ''}`, async (system, user) => JSON.parse((await llm(system, user)).match(/\{[\s\S]*\}/)?.[0] ?? '') as Record<string, unknown>, { spoken: true })
-    if (read.applied.length) script = spokenForm(pruneSpokenScript(read.fields.script, `${raw}\n${ours}`))
+    if (read.applied.length) script = spokenForm(pruneSpokenScript(read.fields.script, `${raw}\n${ours}${extra}`))
   }
-  script = rightVictim(script, `${raw}\n${ours}`, i.title)
+  script = rightVictim(script, `${raw}\n${ours}${extra}`, i.title)
   // GİRİŞ (25 Ara 2026): aynı bilgi iki kez söylenmez, «ilk kez küçük uçak» «ilk kez uçak» olmaz
-  if (r.source === 'ai' && !i.action && !opts.oneSentence) script = sentencesOf(dropTwinOpening(script)).map((x) => keepScope(x, `${raw}\n${ours}`)).join(' ')
+  if (r.source === 'ai' && !i.action && !opts.oneSentence) script = sentencesOf(dropTwinOpening(script)).map((x) => keepScope(x, `${raw}\n${ours}${extra}`)).join(' ')
   return script === r.voiceText ? r : { ...r, voiceText: script.length > limit ? shortenToLimit(script, limit, i.title) : script }
 }
 
@@ -666,14 +675,14 @@ async function writeReel(
     return x
   }
   // Kişinin kim olduğu (arkadaşı, sürücü …) önce kaynaktan, sonra haberimizden okunur
-  const people = `${i.sourceBody ?? ''}\n${i.title}\n${i.summary}\n${i.body ?? ''}`
+  const people = `${i.sourceBody ?? ''}\n${i.title}\n${i.summary}\n${i.body ?? ''}${i.facts ? `\n${i.facts}` : ''}`
   const fallbackText = opts.oneSentence
     ? polish(buildVoiceText(i.title, '', 120))
     : shortenToLimit(polish(ensureNewsLead(pruneSpokenScript(buildNewsScript(i.title, i.summary, i.body ?? '', scriptTarget(i, limit).hi), people), i, limit).script), limit, i.title)
   if (!llm) return { style: ruleStyle, voiceText: fallbackText, source: 'rules' }
   const one = !!opts.oneSentence
   const p = directorPrompt(i, persona, one)
-  const source = `${i.title} ${i.summary} ${i.body ?? ''}${one ? '' : ` ${voiceExcerpt(i)}`}${i.action ? ` ${i.action.text}` : ''}`
+  const source = `${i.title} ${i.summary} ${i.body ?? ''}${one ? '' : ` ${voiceExcerpt(i)} ${i.facts ?? ''}`}${i.action ? ` ${i.action.text}` : ''}`
   const history = one ? '' : (i.history ?? '')
   // «Daha kısa» sonucu gerçekten kısa olur (canlı deneme: 800 karakterlik metin 859 dönmüştü)
   const max = one ? 140 : i.action?.id === 'kisa' ? Math.min(limit, Math.max(150, Math.round(i.action.text.length * 0.8))) : limit

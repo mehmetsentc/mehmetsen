@@ -787,6 +787,8 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
     setScript('')
     setScriptSource(null)
     setVoiceRef(null)
+    // ek bilgi bir habere aittir: başka haber seçilince taşınmaz
+    setVoiceOpts(({ notes: _notes, ...rest }) => rest)
     setScriptUndo(null)
     setError(null)
   }
