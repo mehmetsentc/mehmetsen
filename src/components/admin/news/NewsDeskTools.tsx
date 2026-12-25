@@ -190,7 +190,7 @@ export function SuggestionBox({
           </span>
         </>
       ) : (
-        <span className="text-[rgb(var(--color-muted))]">Otomatik öneri yok — satırdaki seçicilerden düzeltin.</span>
+        <span className="text-[rgb(var(--color-muted))]">{problems.every((p) => p === 'bilgi_az') ? 'Yayını durdurmaz — Düzenle’den içeriğe ekleyin.' : 'Otomatik öneri yok — satırdaki seçicilerden düzeltin.'}</span>
       )}
     </div>
   )

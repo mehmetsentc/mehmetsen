@@ -1,4 +1,5 @@
 import { getAdminFirestore } from '@/lib/firebase/admin'
+import { articleDepth } from '@/lib/news/newsProblems'
 import { Collections } from '@/lib/firebase/collections'
 import { combinedSourceText, countPlainWords } from '@/lib/contentQuality'
 import { isCrawlerAiDispatchEnabled } from '../dispatch'
@@ -45,6 +46,8 @@ export interface AiPublishItemResult {
   editPath?: string
   publicPath?: string
   error?: string
+  /** Bilgisi az haber: yayın durmaz, editöre haber verilir */
+  warning?: string
 }
 
 export interface AiPublishBatchResult {
@@ -161,6 +164,12 @@ export async function enrichThinBodyForEditorAi(opts: {
   }
 }
 
+function depthWarning(data: Record<string, unknown>): string | undefined {
+  const str = (v: unknown) => (typeof v === 'string' ? v : '')
+  const d = articleDepth({ title: str(data.title), summary: str(data.summary), content: str(data.content) || str(data.description) })
+  return d?.level === 'dusuk' ? `bilgi az (${d.score}/100), araştırıp ekleyin` : undefined
+}
+
 async function loadPublishedNews(newsId: string) {
   const db = getAdminFirestore()
   const snap = await db.collection(Collections.NEWS).doc(newsId).get()
@@ -170,6 +179,7 @@ async function loadPublishedNews(newsId: string) {
     id: snap.id,
     status: String(data.status || 'draft'),
     slug: String(data.slug || ''),
+    warning: depthWarning(data),
   }
 }
 
@@ -319,6 +329,7 @@ export async function publishRawArticleWithAi(opts: {
         outcome: 'draft',
         newsId: result.newsId,
         editPath: `/admin/news/${result.newsId}/edit`,
+        ...(news?.warning ? { warning: news.warning } : {}),
       }
     }
 
@@ -328,6 +339,7 @@ export async function publishRawArticleWithAi(opts: {
       newsId: result.newsId,
       editPath: `/admin/news/${result.newsId}/edit`,
       publicPath: news?.slug ? `/haber/${news.slug}` : undefined,
+      ...(news?.warning ? { warning: news.warning } : {}),
     }
   } catch (err) {
     return {

@@ -1,5 +1,6 @@
 'use client'
 
+import { NewsDepthHint } from '@/components/admin/news/NewsDepthHint'
 import { publishedRowPatch } from '@/lib/news/publishedRowPatch'
 import { newsImagesOf } from '@/lib/news/newsImageEdit'
 import { buildEditorMediaItems } from '@/lib/adminNewsMedia'
@@ -1308,6 +1309,7 @@ export function AdminNewsEditor({
         className={`${fieldInputCls} resize-y font-mono`}
         placeholder="Haber metni..."
       />
+      <NewsDepthHint title={title} summary={summary} content={content} />
       <div className="mt-2 flex flex-wrap gap-2">
         <button
           type="button"
