@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { completeOpening, inPlace, introducedPerson, missingObject, missingSelf, placeIntoLead } from './openingFix'
+import { claimOwner, completeOpening, inPlace, introducedPerson, missingObject, missingSelf, placeIntoLead } from './openingFix'
 import { directReel } from './director'
 import { DEFAULT_PERSONAS } from './personas'
 
@@ -41,6 +41,19 @@ describe('giriş tamamlama (canlı Mardin, 26 Ara 2026)', () => {
     expect([missingSelf(bad), missingSelf('Kendisini polis diye tanıttı, kaçtı.')]).toEqual([true, false])
     // kaynakta kendini tanıtma yoksa dokunulmaz
     expect(introducedPerson('Yeni modeli lider olarak tanıttı, ilgi topladı.', 'Firma yeni modelini tanıttı.')).toBe('Yeni modeli lider olarak tanıttı, ilgi topladı.')
+  })
+  it('iddia cümlesinin öznesi ilgi ekiyle söylenir (canlı: Milas, 26 Ara 2026)', () => {
+    expect(completeOpening(['Kendini polis olarak tanıtan biri yaşlı bir vatandaşı dolandırdığı iddia edildi!'], source)[0]).toBe('Kendini polis olarak tanıtan birinin yaşlı bir vatandaşı dolandırdığı iddia edildi!')
+    expect(claimOwner("Muğla'da polis olduğunu söyleyen bir kişi, yaşlı vatandaşın altınlarını aldığı iddia edildi!")).toBe("Muğla'da polis olduğunu söyleyen bir kişinin, yaşlı vatandaşın altınlarını aldığı iddia edildi!")
+    expect(claimOwner('İki kadına çarpan sürücü, araçtan inip birini bıçakladığı öne sürüldü.')).toBe('İki kadına çarpan sürücünün, araçtan inip birini bıçakladığı öne sürüldü.')
+    for (const ok of [
+      "Muğla'da kendisini polis olarak tanıtan bir kişinin, yaşlı bir vatandaşın altınlarını aldığı iddia edildi!",
+      'Kaza yapan sürücü yakalandı, alkol aldığı öğrenildi.',
+      'Kaza yapan sürücü hastaneye kaldırıldı ve alkol aldığı öğrenildi.',
+      'Kendini polis olarak tanıtan kişi, yaşlı kadının dolandırıldığı öne sürüldü.',
+      'Kendini polis olarak tanıtan kişi vatandaşın altınlarını aldı.',
+      'Neden kaçtığı öğrenildi.',
+    ]) expect(claimOwner(ok)).toBe(ok)
   })
   it('sürücü çarptığı kişilerle birlikte yürüyor olmaz', () => {
     expect(completeOpening(["Şüpheli, birlikte yürüdüğü eşi 25 yaşındaki Esra ile 19 yaşındaki Eda'ya aracıyla çarptı."], source)[0]).toBe("Şüpheli, eşi 25 yaşındaki Esra ile 19 yaşındaki Eda'ya aracıyla çarptı.")

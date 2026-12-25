@@ -76,8 +76,19 @@ export function introducedPerson(first: string, source: string): string {
   return many ? first : `${self} tanıttı, ${m[3]}`
 }
 
+/** «…tanıtan biri vatandaşı dolandırdığı iddia edildi»: -dığı iddiasında özne ilgi ekiyle söylenir (birinin) */
+const OWNER: Record<string, string> = { biri: 'birinin', kişi: 'kişinin', kişiler: 'kişilerin', şüpheli: 'şüphelinin', şüpheliler: 'şüphelilerin', zanlı: 'zanlının', sürücü: 'sürücünün', kadın: 'kadının', adam: 'adamın', erkek: 'erkeğin', genç: 'gencin', şahıs: 'şahsın', sanık: 'sanığın', baba: 'babanın', anne: 'annenin' }
+const CLAIM = new RegExp(`^((?:[^\\s.!?,]+\\s+){0,8}?\\p{Ll}+[ae]n\\s+(?:bir\\s+)?)(${Object.keys(OWNER).join('|')})(,?\\s+)(.*?)(\\p{Ll}+)([dt][ıiuü]ğ[ıiuü]\\s+(?:iddia edildi|öne sürüldü|belirtildi|öğrenildi|bildirildi)[.!]*)$`, 'u')
+export function claimOwner(sentence: string): string {
+  const m = CLAIM.exec(sentence)
+  if (!m) return sentence
+  // Edilgen eylemin öznesi başkasıdır («vatandaşın dolandırıldığı»); arada bitmiş bir cümle varsa özne ona aittir
+  if (/(?:[ıiuü]l|[aeıiuü]n)$/u.test(m[5]!) || /\p{Ll}[dt][ıiuü](?:lar|ler)?(?:,|\s+ve\s)/u.test(m[4]!)) return sentence
+  return `${m[1]}${OWNER[m[2]!]}${m[3]}${m[4]}${m[5]}${m[6]}`
+}
+
 export function completeOpening(sentences: string[], source: string, title = ''): string[] {
-  const out = sentences.map(driverNotWalking)
+  const out = sentences.map((x) => claimOwner(driverNotWalking(x)))
   if (out[0]) out[0] = introducedPerson(out[0], source)
   // Başlık olayı öznesiyle söylüyorsa bozuk girişin yerine o okunur
   const head = title.replace(/\s+/g, ' ').trim().replace(/[.!?…]*$/u, '')
