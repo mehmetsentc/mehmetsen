@@ -2,7 +2,7 @@ import 'server-only'
 
 /**
  * REELS-4 — «Günün Öne Çıkanları»: 2–7 published stories in one reel.
- * The AI editor writes one sentence per story; one presenter (or the style's
+ * The AI editor writes a short spoken summary per story (digestNarration); one presenter (or the style's
  * presenter per story) reads them; renderDigest builds the video, which is stored
  * at videos/reels/digest_<id>.mp4 with a reelDigests/<id> record for sharing.
  */
@@ -11,6 +11,7 @@ import { SPORT_DIGEST_TITLES } from './digestTitles'
 import { promises as fs } from 'node:fs'
 import { getAdminFirestore, getAdminStorage } from '@/lib/firebase/admin'
 import { Collections } from '@/lib/firebase/collections'
+import { storyCue } from './digestNarration'
 import { digestCoverVariant, digestLibraryMusic, saveDigestCover } from './digestExtras'
 import { parsePersonas, personaFor } from './personas'
 import { isReelMusic, isReelOutro, type ReelMusic, type ReelOutro } from './reelOptions'
@@ -105,11 +106,14 @@ export async function buildDigest(o: DigestOptions): Promise<DigestRecord> {
   const lines: string[] = []
   const tmps: string[] = []
   try {
+    // metinler birlikte yazılır (sıra korunur); sesler kota için sırayla üretilir
+    const plans = await Promise.all(sources.map((src) => planReel(src, { digest: true, ...(single ? { personaId: anchor.id } : {}) })))
     for (let i = 0; i < sources.length; i++) {
       const src = sources[i]!
-      const plan = await planReel(src, single ? { personaId: anchor.id } : {}, true)
+      const plan = plans[i]!
+      const text = `${storyCue(i, sources.length)} ${plan.voiceText}`
       const p = single ? anchor : plan.persona
-      const spoken = await synthesizeReelVoiceEx(plan.voiceText, AbortSignal.timeout(30_000), {
+      const spoken = await synthesizeReelVoiceEx(text, AbortSignal.timeout(90_000), {
         voice: single ? p.voice : plan.voice,
         fallbackVoice: plan.fallbackVoice,
         rate: 1.0,
@@ -117,10 +121,11 @@ export async function buildDigest(o: DigestOptions): Promise<DigestRecord> {
         tuning: single ? null : plan.tuning,
         gemini: settings.geminiEnabled && p.useGemini ? { style: p.geminiStyle, voice: p.geminiVoice, budgetUsd: settings.geminiMonthlyUsd ?? 10 } : null,
       })
-      const { media, tmp } = await resolveReelMedia(src, `${ids[i]}-d`)
+      // bülten sahnesi fotoğrafla çizilir: fotoğrafı olan haberin videosu indirilmez
+      const { media, tmp } = await resolveReelMedia(src.imageUrl ? { ...src, videoUrl: null } : src, `${ids[i]}-d`)
       if (tmp) tmps.push(tmp)
-      items.push({ headline: src.headline, category: src.category, style: plan.style, place: src.place, media, voiceWav: spoken.wav })
-      lines.push(plan.voiceText)
+      items.push({ headline: src.headline, category: src.category, style: plan.style, place: src.place, media, voiceWav: spoken.wav, text })
+      lines.push(text)
     }
     const v = (text: string) => synthesizeReelVoiceEx(text, AbortSignal.timeout(20_000), { voice: anchor.voice, rate: 1.0 }).then((x) => x.wav)
     const sig = o.signature ?? { mode: 'nahaber' as const }

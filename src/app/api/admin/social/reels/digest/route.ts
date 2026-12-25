@@ -2,7 +2,7 @@
  * GET  /api/admin/social/reels/digest → recent «Günün Öne Çıkanları» videos.
  *      GET ?job=… → poll a background digest job.
  * POST /api/admin/social/reels/digest { newsIds[2–7], title?, intro?, transition?, outro?, music?, cover?, personaMode?, personaId?, async? }
- *      → builds the multi-story reel (one sentence per story by the AI editor).
+ *      → builds the multi-story reel (a spoken summary per story by the AI editor).
  *      async: true → 202 { job }; the studio polls ?job= (Cloudflare closes plain requests at 100 s).
  */
 import { json, readJsonBody, requireAccountManager } from '@/lib/social/accounts/connect/routeHelpers'

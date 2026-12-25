@@ -50,7 +50,7 @@ export function SettingsDigest({ c }: { c: ReelsCtl }) {
             </select>
           </Field>
         ) : null}
-        <p className="st-meta mt-2">AI editör her haber için tek cümle yazar.</p>
+        <p className="st-meta mt-2">AI editör her haberi sırayla, ayrıntılarıyla özetler. Süre sınırı yoktur; haber başına yaklaşık 30-40 saniye. 90 saniyeyi aşan video Facebook Reels'e gönderilemez.</p>
       </Group>
       <Group title="Müzik" action={<PlaySound src={c.dMusic === 'none' || isTrackId(c.dMusic) ? null : `/api/reels/music/${c.dMusic}`} />}>
         <MusicSelect label="Müzik" tracks={tracks} builtin={music.map((m) => [m, c.text.music[m]?.[0] ?? m])} value={c.dMusic} onChange={c.setDMusic} />
@@ -75,7 +75,7 @@ export function SettingsDigest({ c }: { c: ReelsCtl }) {
         ) : null}
       </Group>
       {c.digest ? (
-        <Group acc open title="Okunan cümleler" value={`${c.digest.lines.length} cümle`}>
+        <Group acc open title="Okunan metin" value={`${c.digest.lines.length} haber`}>
           <ol className="list-decimal space-y-1.5 pl-5 text-[14px]">{c.digest.lines.map((l, i) => <li key={i}>{l}</li>)}</ol>
         </Group>
       ) : null}

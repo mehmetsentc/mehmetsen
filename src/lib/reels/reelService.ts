@@ -1,4 +1,5 @@
 import { getTemplateDefault, getTemplatePreset } from './templatePresetStore'
+import { DIGEST_HINT, DIGEST_VOICE } from './digestNarration'
 import { chooseSourceText } from '@/lib/ai/editorial/sourceText'
 import { isSourceVideo } from './sourceEndCard'
 import { guardPartyTitles } from '@/services/newsroom/partyTitleGuard'
@@ -259,6 +260,8 @@ export function reelEffectFor(choice: string | null | undefined, templateDefault
 }
 
 export type ReelBuildOptions = {
+  /** TOPLU HABER: metin bültenin bir bölümü olarak, özet anlatımla yazılır (digestNarration) */
+  digest?: boolean
   /** ÇİZİM SIRASI: işin bitmesi gereken an (ms); sırada bekleme buna göre sınırlanır */
   deadlineAt?: number
   force?: boolean
@@ -453,7 +456,7 @@ async function voiceSourceBody(src: ReelSource): Promise<string | null> {
 }
 
 /** The editor's decision for one story (also used by the studio «Önizle» step and the digest). */
-export async function planReel(src: ReelSource, opts: ReelBuildOptions = {}, oneSentence = false): Promise<ReelPlan> {
+export async function planReel(src: ReelSource, opts: ReelBuildOptions = {}): Promise<ReelPlan> {
   const settings = await getReelVoiceSettings()
   const personas = parsePersonas(settings.personas)
   const ruleFirst = personaFor(personas, 'haber', opts.personaId)
@@ -468,7 +471,7 @@ export async function planReel(src: ReelSource, opts: ReelBuildOptions = {}, one
   const badStudio = studioText ? voiceTextProblem(studioText, 'spoken', voiceTextCeiling('spoken')) : null
   if (badStudio) throw new Error(`Seslendirme metni geçersiz. ${badStudio}`)
   // ÜSLUP KATEGORİSİ: editör seçtiyse yazım yapısı ve talimatı o karttan gelir; ses ve müzik haberin kendi kategorisinde kalır
-  const voiceEditor = opts.voiceEditor ?? VOICE_OPTIONS_DEFAULT
+  const voiceEditor = opts.voiceEditor ?? (opts.digest ? DIGEST_VOICE : VOICE_OPTIONS_DEFAULT)
   const chosen = voiceEditor.category !== 'auto' ? voiceEditor.category : null
   const voiceCategory: VoiceCategoryId = chosen ?? detectVoiceCategory({ categoryId: src.categoryId, title: src.headline, summary: src.summary, breaking: src.breaking, tone: toneId })
   const writeTone = chosen ? resolveVoiceTone(VOICE_CATEGORIES[chosen].tone, settings.voiceTones) : tone
@@ -476,10 +479,10 @@ export async function planReel(src: ReelSource, opts: ReelBuildOptions = {}, one
     studioText
       ? { style: (await directReel({ title: src.headline, summary: src.summary, categoryId: src.categoryId, categoryLabel: src.category, breaking: src.breaking, postType: src.postType }, ruleFirst, null)).style, voiceText: studioText, source: 'studio' as const }
       : await directReel(
-          { title: src.headline, sourceTitle: src.sourceTitle, sourceBody: oneSentence ? null : await voiceSourceBody(src), summary: src.summary, body: src.body ?? '', categoryId: src.categoryId, categoryLabel: src.category, breaking: src.breaking, postType: src.postType, place: src.place, toneHint: writeTone.script, structure: chosen ? TONE_STRUCTURE[VOICE_CATEGORIES[chosen].tone] : structureForNews(src.categoryId, toneId), history: src.history, voice: voiceEditor, voiceCategory, action: opts.voiceAction ?? null },
+          { title: src.headline, sourceTitle: src.sourceTitle, sourceBody: await voiceSourceBody(src), summary: src.summary, body: src.body ?? '', categoryId: src.categoryId, categoryLabel: src.category, breaking: src.breaking, postType: src.postType, place: src.place, toneHint: opts.digest ? `${writeTone.script ?? ''} ${DIGEST_HINT}`.trim() : writeTone.script, structure: chosen ? TONE_STRUCTURE[VOICE_CATEGORIES[chosen].tone] : structureForNews(src.categoryId, toneId), history: src.history, voice: voiceEditor, voiceCategory, action: opts.voiceAction ?? null },
           ruleFirst,
           reelsEditorLlm(),
-          { oneSentence, finalRead: true },
+          { finalRead: true },
         )
   // METİN İŞLEMİ başarısızsa editörün metni yerine derlenmiş metin konmaz; iş durur, ekrandaki metin kalır
   if (opts.voiceAction && dir.source !== 'ai') throw Object.assign(new Error('Yapay zekâ metni düzenleyemedi. Metniniz değişmedi; yeniden deneyin.'), { name: 'VoiceActionError' })
