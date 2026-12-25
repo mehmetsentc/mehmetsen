@@ -24,7 +24,7 @@ const words = (s: string) => lower(s).split(/[^\p{L}\p{N}]+/u).filter(Boolean)
 
 export const finalReadEnabled = (): boolean => !/^(?:0|off|false)$/i.test(process.env.AI_FINAL_READ ?? '')
 
-export const FINAL_READ_SYSTEM = `Sen NaHaber'in son okuma editörüsün. Yayına hazır METNİ, KAYNAK ile cümle cümle karşılaştırırsın. Üslup, sıra ve sözcük seçimi senin işin değil; yalnız OLGU YANLIŞINI bulursun.
+export const FINAL_READ_SYSTEM = `Sen NaHaber'in son okuma editörüsün. Yayına hazır METNİ, KAYNAK ile cümle cümle karşılaştırırsın. Üslup, sıra ve sözcük seçimi senin işin değil; yalnız OLGU YANLIŞINI ve BOZUK CÜMLEYİ bulursun.
 Her cümle için kendine sor: kim, kime, ne yaptı, ne zaman, nerede, bunu kim söyledi? Kaynak aynısını mı söylüyor?
 YANLIŞ SAYILANLAR:
 - KİM KİME: eylem yanlış kişiye yüklenmiş. Cezayı alan, tutuklanan, suçlanan sanıktır; ölen ya da yaralanan kişi değildir. ("Hayatını kaybeden gence 2 yıl hapis" → ceza sanığa verilmiştir.)
@@ -34,6 +34,7 @@ YANLIŞ SAYILANLAR:
 - KESİNLİK: iddia kesin bilgi, talep karar, gözaltı tutuklama, beraat talebi beraat gibi yazılmış; ya da kararın yarısı söylenmiş.
 - SAYI, YER, TARİH, AD, SKOR kaynakla çelişiyor.
 - KAYNAKTA OLMAYAN olgu, neden, sonuç ya da niteleme eklenmiş.
+- BOZUK CÜMLE: öznesi düşmüş ("Fethiye'de bir evde yaşandı." → "Olay, Fethiye'de bir evde yaşandı."), öznesi ile yüklemi uyuşmuyor ("Özdemir, bazanın üzerine düştüğü değerlendiriliyor." → "Bazanın Özdemir'in üzerine düştüğü değerlendiriliyor."), ya da aynı şeyi iki kez söylüyor ("değerlendirmeye göre … değerlendiriliyor"). Kanıt olarak kaynağın aynı bilgiyi veren cümlesini yaz. Yalnız kulağa hoş gelmeyen cümle bozuk sayılmaz.
 YANLIŞ SAYILMAYANLAR: kısaltma, eş anlamlı söyleyiş, kaynaktaki bir bilginin metinde olmaması, "öldü" yerine "hayatını kaybetti", yuvarlanmış ya da yazıyla yazılmış sayı.
 DÜZELTME: cümlenin yalnız yanlış yerini değiştir, gerisi aynı kalsın; üslubu ve uzunluğu koru, yeni bilgi ekleme. Kaynakta hiç dayanağı olmayan cümlede "dogru" boş kalır. Aynı yanlış birkaç cümlede geçiyorsa her birini ayrı yaz. Emin değilsen yazma.
 JSON: {"duzeltmeler":[{"yanlis":"metindeki cümle, noktası virgülüne aynen","kanit":"kaynaktan bunu gösteren sözler, aynen","dogru":"düzeltilmiş cümle"}]}

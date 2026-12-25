@@ -1,3 +1,4 @@
+import { mendSentences } from '@/lib/text/brokenSentence'
 import { maskInnerDots, unmaskDots } from '@/lib/text/sentenceDots'
 import { isSourceNote } from '@/lib/ai/editorial/newsPresentation'
 import { isRelation, personRoles, roleFor } from './personRole'
@@ -172,5 +173,5 @@ export function pruneSpokenScript(text: string, source = ''): string {
     seen = true
     return sent
   })
-  return unmaskDots(t).replace(/\s{2,}/g, ' ').replace(/\s+([,.!?])/g, '$1').trim()
+  return mendSentences(unmaskDots(t).replace(/\s{2,}/g, ' ').replace(/\s+([,.!?])/g, '$1').trim())
 }
