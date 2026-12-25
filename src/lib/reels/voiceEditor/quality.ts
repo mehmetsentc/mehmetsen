@@ -7,6 +7,7 @@ import { dropsNaming, opensWithOldDate, opensWithOldEvent } from '@/lib/ai/edito
 import { halfVerdict } from '@/lib/ai/editorial/verdict'
 import { endsAtOrdinal } from '@/lib/text/sentenceDots'
 import { contentStems, slowLead, opensWithHook, leadPresentsNews, leadProblem, placeNames, scriptFlaws, sentencesOf, sourceNumbers } from '../director'
+import { missingObject } from '../openingFix'
 import { firstPersonLeak } from '../firstPerson'
 import { classifySensitivity } from '@/lib/social/sensitiveNews'
 import { graphicWord } from './language'
@@ -67,7 +68,7 @@ export function voiceQuality(text: string, o: { limit: number; source?: VoiceSou
     const d = newsDepth(src)
     add('bilgi', 'Haber bilgisi', d.level === 'dusuk' && `Haberin bilgi puanı düşük (${d.score}/100). Araştırıp «Ek bilgi» bölümüne yazın.`, `Bilgi puanı ${d.score}/100`)
   }
-  add('giris', 'İlk cümle', src && halfVerdict(first, all) ? 'Giriş yalnız beraati söylüyor; haberde başka suçtan ceza da var.' : src && dropsNaming(first, all) ? 'Talep yanlış anlaşılıyor: istenen, adın oraya verilmesi.' : src && (opensWithOldDate(first, src.title) || opensWithOldEvent(ss, src.title, all)) ? 'Giriş önceki olayı yeni olmuş gibi veriyor; başlıktaki gelişmeyle başlayın.' : BUREAUCRATIC.test(first) ? 'Giriş resmî kalıpla açılıyor; olayın kendisiyle başlayın.' : has('barelead') ? 'Giriş olayı bilinen sayıyor.' : has('noplace') ? 'Giriş yeri söylemiyor.' : lead ? 'Giriş başlıktaki son gelişmeyi söylemiyor.' : has('front') || has('placelead') ? 'Kimden söz edildiği geç geliyor.' : slowLead(first) ? 'İlk cümle ilk 3 saniyede yakalamıyor; daha kısa ve çarpıcı bir girişle başlayın.' : null, 'Haberin özünü veriyor')
+  add('giris', 'İlk cümle', src && halfVerdict(first, all) ? 'Giriş yalnız beraati söylüyor; haberde başka suçtan ceza da var.' : src && dropsNaming(first, all) ? 'Talep yanlış anlaşılıyor: istenen, adın oraya verilmesi.' : src && (opensWithOldDate(first, src.title) || opensWithOldEvent(ss, src.title, all)) ? 'Giriş önceki olayı yeni olmuş gibi veriyor; başlıktaki gelişmeyle başlayın.' : missingObject(first) ? 'Giriş eylemin kime yapıldığını söylemiyor.' : BUREAUCRATIC.test(first) ? 'Giriş resmî kalıpla açılıyor; olayın kendisiyle başlayın.' : has('barelead') ? 'Giriş olayı bilinen sayıyor.' : has('noplace') ? 'Giriş yeri söylemiyor.' : lead ? 'Giriş başlıktaki son gelişmeyi söylemiyor.' : has('front') || has('placelead') ? 'Kimden söz edildiği geç geliyor.' : slowLead(first) ? 'İlk cümle ilk 3 saniyede yakalamıyor; daha kısa ve çarpıcı bir girişle başlayın.' : null, 'Haberin özünü veriyor')
   add('tekrar', 'Tekrarlar', has('repeat') ? 'Aynı bilgi iki kez söyleniyor.' : has('event') ? 'Aynı olay iki cümlede anlatılıyor.' : null, 'Tekrar yok')
   const g = graphicWord(t)
   add('grafik', 'Grafik anlatım', g && `«${g}» yerine daha ölçülü bir ifade seçin.`, 'Ölçülü')

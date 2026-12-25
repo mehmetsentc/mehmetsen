@@ -1,0 +1,35 @@
+import { describe, expect, it, vi } from 'vitest'
+import { completeOpening, inPlace, missingObject, placeIntoLead } from './openingFix'
+import { directReel } from './director'
+import { DEFAULT_PERSONAS } from './personas'
+
+const source = "Sürücü, aracıyla çarptığı iki kadından birini bıçakladı. Mardin'in Artuklu ilçesinin Yalım Mahallesi'nde aracıyla iki kadına çarptığı iddia edilen sürücü, araçtan inerek kadınlardan birine bıçakla saldırdı."
+const place = "Olay Mardin'in Artuklu ilçesinde, Yalım Mahallesi'ndeki bir sitenin önünde yaşandı."
+
+describe('giriş tamamlama (canlı Mardin, 26 Ara 2026)', () => {
+  it('yer ve eylemin nesnesi ilk cümleye girer', () => {
+    expect(completeOpening(['Aracıyla iki kadına çarpan sürücü, araçtan inip bıçakla saldırdı.', place], source)[0]).toBe("Mardin'de aracıyla iki kadına çarpan sürücü, araçtan inip birine bıçakla saldırdı.")
+    expect(completeOpening(['İki kadına çarptığı iddia edilen sürücü, araçtan inip bıçakladı.', place], source)[0]).toBe("Mardin'de iki kadına çarptığı iddia edilen sürücü, araçtan inip birini bıçakladı.")
+  })
+  it('kaynak söylemiyorsa nesne eklenmez', () => {
+    expect(completeOpening(['İki kadına çarpan sürücü, araçtan inip bıçakladı.', 'Olay gece yaşandı.'], 'Sürücü iki kadına çarptı.')[0]).toBe('İki kadına çarpan sürücü, araçtan inip bıçakladı.')
+    expect(missingObject('İki kadına çarpan sürücü, araçtan inip birini bıçakladı.')).toBe(false)
+  })
+  it('yeri söyleyen, adla ya da sözle açılan giriş bozulmaz', () => {
+    expect(placeIntoLead("Artuklu'da bir kadın bıçaklandı.", place, source)).toBe("Artuklu'da bir kadın bıçaklandı.")
+    expect(placeIntoLead('«Kurtarın» diye bağırdı.', place, source)).toBe('«Kurtarın» diye bağırdı.')
+    expect(placeIntoLead('Elif Yılmaz hayatını kaybetti.', place, 'Saldırıda ağır yaralanan Elif Yılmaz öldü.')).toBe("Mardin'de Elif Yılmaz hayatını kaybetti.")
+    expect(placeIntoLead('Bir kadın hayatını kaybetti.', 'Şüpheli Mardin\'de yakalandı.', source)).toBe('Bir kadın hayatını kaybetti.')
+    expect([inPlace('Sivas'), inPlace('Uşak'), inPlace('İzmir'), inPlace('Muş')]).toEqual(["Sivas'ta", "Uşak'ta", "İzmir'de", "Muş'ta"])
+  })
+  it('sürücü çarptığı kişilerle birlikte yürüyor olmaz', () => {
+    expect(completeOpening(["Şüpheli, birlikte yürüdüğü eşi 25 yaşındaki Esra ile 19 yaşındaki Eda'ya aracıyla çarptı."], source)[0]).toBe("Şüpheli, eşi 25 yaşındaki Esra ile 19 yaşındaki Eda'ya aracıyla çarptı.")
+    expect(completeOpening(['Birlikte yürüdüğü arkadaşı durumu polise bildirdi.'], source)[0]).toContain('Birlikte yürüdüğü')
+  })
+  it('yapay zekânın metni bu düzeltmeden geçer', async () => {
+    const script = `Aracıyla iki kadına çarpan sürücü, araçtan inip bıçakla saldırdı. ${place} Ağır yaralanan kadın, yapılan müdahaleye rağmen hayatını kaybetti. Diğer kadın ise yaralandı. Çevredekilerin ihbarı üzerine sağlık, itfaiye ve polis ekipleri olay yerine sevk edildi. Olayla ilgili soruşturma sürüyor.`
+    const r = await directReel({ title: 'Sürücü, aracıyla çarptığı iki kadından birini bıçakladı', summary: source.split('. ')[1]!, body: `${source} Ağır yaralanan kadın hayatını kaybetti, diğer kadın yaralandı. Çevredekilerin ihbarı üzerine bölgeye sağlık, itfaiye ve polis ekipleri sevk edildi. Soruşturma sürüyor.`, categoryId: 'yerel-asayis', categoryLabel: 'Yerel Asayiş', place: 'Mardin' }, DEFAULT_PERSONAS[0]!, vi.fn(async () => JSON.stringify({ style: 'haber', script, hook: '' })))
+    expect(r.voiceText).toMatch(/^Mardin/u)
+    expect(r.voiceText).not.toContain('inip bıçakla saldırdı')
+  })
+})

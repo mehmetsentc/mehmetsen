@@ -32,6 +32,7 @@ const ARCHITECTURE =
 export const HOOK_TARGET = 70
 export const FIRST_SECONDS_RULE =
   `İLK 3 SANİYE KURALI (her haberde zorunlu): ilk cümle izleyiciyi durduran KANCADIR; en çok ${HOOK_TARGET} karakter, tek bilgi. ` +
+  'Kancada eylemin kime yapıldığı açık olsun («bıçakla saldırdı» değil, «birini bıçakladı»). ' +
   'Kancayı haberin odağındaki en çarpıcı SOMUT ayrıntıdan kur: beklenmedik eylem, çarpıcı sayı, kısa söz, çelişki ya da sonuç. En ilginç sözcük cümlenin başında olsun; uzun yer öbeği, tarih ve kurum adıyla açma. ' +
   'Yer kısaca sığmıyorsa ikinci cümlede söylenir; ikinci cümle kancanın kim, nerede ve ne olduğunu hemen açıklar. ' +
   'Merak uyandır ama yanıltma: kancanın vaat ettiği bilgi haberde vardır ve metinde açıklanır; "inanamayacaksınız", "şok", "bakın ne oldu" gibi boş tuzak yok; iddia ve görüş sahibiyle söylenir; kısaltırken "ilk", "tek", "en" iddiasını daraltan sözcüğü atma ("ilk kez küçük bir uçağa bindi", "ilk kez uçağa bindi" değil). İkinci cümle kancayı başka sözcüklerle yinelemez, yeni bilgi verir. ' +

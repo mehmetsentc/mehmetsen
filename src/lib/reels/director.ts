@@ -5,6 +5,7 @@
  * number must exist in the source, length is bounded — otherwise the rule script is used.
  */
 import { freshChars } from './voiceEditor/newsDepth'
+import { completeOpening } from './openingFix'
 import { finalRead } from '@/lib/ai/editorial/finalRead'
 import { rightVictim } from '@/lib/ai/editorial/victim'
 import { missesHeadlineNews } from '@/lib/ai/editorial/headlineNews'
@@ -654,7 +655,7 @@ export async function directReel(
   }
   script = rightVictim(script, `${raw}\n${ours}${extra}`, i.title)
   // GİRİŞ (25 Ara 2026): aynı bilgi iki kez söylenmez, «ilk kez küçük uçak» «ilk kez uçak» olmaz
-  if (r.source === 'ai' && !i.action && !opts.oneSentence) script = sentencesOf(dropTwinOpening(script)).map((x) => keepScope(x, `${raw}\n${ours}${extra}`)).join(' ')
+  if (r.source === 'ai' && !i.action && !opts.oneSentence) script = completeOpening(sentencesOf(dropTwinOpening(script)).map((x) => keepScope(x, `${raw}\n${ours}${extra}`)), `${raw}\n${ours}${extra}`).join(' ')
   return script === r.voiceText ? r : { ...r, voiceText: script.length > limit ? shortenToLimit(script, limit, i.title) : script }
 }
 
