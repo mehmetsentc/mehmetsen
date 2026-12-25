@@ -14,6 +14,8 @@ import { headlineRepeatsPrevious, HEADLINE_REPEAT_REASON, topicTokens } from './
 /** Bilanço: hayatını kaybeden, yaralanan, kurtarılan. */
 const TOLL = /hayatını\s+kaybe|yaşamını\s+yitir|can\s+(?:kaybı|verdi|aldı)|(?<!\p{L})öl(?:ü|dü|düğü|en|enler|üm|ümü|üye|üsü)(?!\p{L})|cansız|yaralan|yaralı|kurtarıl/u
 const DEATHS = /hayatını\s+kaybe|yaşamını\s+yitir|can\s+(?:kaybı|verdi)|(?<!\p{L})öl(?:ü|dü|en)(?!\p{L})/u
+/** Manşet ölümü adıyla da duyurur: «Erva öğretmenin acı ölümü», «… cenazesi Adana'ya gönderildi» */
+const DEATH_NEWS = /(?<!\p{L})ölüm(?:ü|üne|ünde|ünün)(?!\p{L})|(?<!\p{L})cenaze|cansız\s+beden/u
 const lower = (s: string) => s.toLocaleLowerCase('tr-TR')
 
 export const HEADLINE_TOLL_REASON =
@@ -159,7 +161,8 @@ export function openingMissesStory(text: string, sourceTitle: string | null | un
   if (VEILED.test(lower(src))) return true
   if (hits(head) >= Math.max(2, head.length / 2)) return false
   // Manşet de giriş de ölümü ya da aynı iki özel adı söylüyorsa haber söylenmiştir («Richarlison Trabzonspor'da»)
-  if (DEATHS.test(lower(src)) && DEATHS.test(lower(text)) && hits(head) >= 1) return false
+  const deathNews = (t: string) => DEATHS.test(lower(t)) || DEATH_NEWS.test(lower(t))
+  if (deathNews(src) && deathNews(text) && hits(head) >= 1) return false
   const names = uniq(words([...src.matchAll(/(?<=[\p{L}\p{N},'’] )\p{Lu}[\p{L}'’]+/gu)].map((m) => m[0]).join(' ')))
   return hits(names) < 2
 }
