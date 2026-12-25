@@ -1332,8 +1332,12 @@ export function cardWord(s: Pick<StoryScene, 'text' | 'highlights' | 'label'>): 
 
 /**
  * Anlatıcı bir sahnede yedek sese düştüyse (kota ortada bitti) öteki sahneler de yedek sesle okunur:
- * videonun ortasında anlatıcı değişmez. `engines[i]`: sahneyi okuyan motor; konuşan karakterin sahnesi null.
+ * videonun ortasında anlatıcı değişmez. `voices[i]`: sahneyi okuyan yedek ses, seçilen ses okuduysa '';
+ * konuşan karakterin sahnesi null. Son geçilen yedek ses geçerlidir: ondan öncekinin hakkı bitmiştir.
  */
-export function scenesToReread(engines: ReadonlyArray<string | null>): number[] {
-  return engines.includes('google') ? engines.flatMap((e, i) => (e === 'api' ? [i] : [])) : []
+export function scenesToReread(voices: ReadonlyArray<string | null>): { voice: string; scenes: number[] } | null {
+  const voice = voices.findLast((v) => !!v)
+  if (!voice) return null
+  const scenes = voices.flatMap((v, i) => (v !== null && v !== voice ? [i] : []))
+  return scenes.length ? { voice, scenes } : null
 }

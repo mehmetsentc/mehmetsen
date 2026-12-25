@@ -175,20 +175,31 @@ export const STATIC_TR_VOICES: VoiceInfo[] = [
 ]
 
 /**
- * Hakkı dolan Türkçe Google sesinin yerine sırayla denenecek sesler: aynı cinsiyet, önce haberin tarzına
- * ayrılmış ses, sonra WaveNet, en son Standard. Dolan ses türünden hiçbiri denenmez.
+ * Hakkı dolan Google sesinin yerine sırayla denenecek Google sesleri. Türkçede aynı cinsiyet: önce haberin tarzına
+ * ayrılmış ses, sonra WaveNet, Standard ve Chirp. Hak ses türü başına olduğundan her türden bir ses yeter.
+ * Yabancı dilde aynı dilin aynı harfli öteki türü denenir; Türkçe sese geçilmez.
  */
 export function spareFreeVoices(voice: string, preferred?: string | null): string[] {
-  if (!voice.startsWith('tr-TR-')) return []
+  const m = /^([a-z]{2,3}-[A-Z]{2}-)(Wavenet|Standard)-([A-Z])$/.exec(voice)
+  if (!voice.startsWith('tr-TR-')) return m ? [`${m[1]}${m[2] === 'Wavenet' ? 'Standard' : 'Wavenet'}-${m[3]}`] : []
   const info = (name: string | null | undefined) => STATIC_TR_VOICES.find((v) => v.name === name)
-  const from = info(voice)
-  const tierOf = (name: string) => (/chirp/i.test(name) ? 'chirp' : /wavenet/i.test(name) ? 'wavenet' : /standard/i.test(name) ? 'standard' : 'other')
-  const gender = from?.gender ?? 'FEMALE'
+  const full = /chirp/i.test(voice) ? 'chirp' : /wavenet/i.test(voice) ? 'wavenet' : /standard/i.test(voice) ? 'standard' : 'other'
+  const gender = info(voice)?.gender ?? 'FEMALE'
   const wanted = info(preferred)
-  const names = [...(wanted?.gender === gender ? [wanted] : []), ...['wavenet', 'standard'].map((t) => STATIC_TR_VOICES.find((v) => v.tier === t && v.gender === gender))]
-    .flatMap((v) => (v && v.tier !== 'chirp' && v.tier !== tierOf(voice) ? [v] : []))
-  // her türden bir ses yeter: hak tür başınadır
-  return names.filter((v, k) => names.findIndex((x) => x.tier === v.tier) === k).map((v) => v.name)
+  const list = [...(wanted?.gender === gender ? [wanted] : []), ...['wavenet', 'standard', 'chirp'].flatMap((t) => STATIC_TR_VOICES.find((v) => v.tier === t && v.gender === gender) ?? [])]
+    .filter((v) => v.tier !== full)
+  return list.filter((v, k) => list.findIndex((x) => x.tier === v.tier) === k).map((v) => v.name)
+}
+
+/** Google hakları da bittiyse: editörün genel sese ve kategorilere atadığı API sesleri, sağlayıcı başına bir ses. */
+export function spareApiVoices(s: Pick<ReelVoiceSettings, 'defaultVoice' | 'categoryVoices'>, tried?: string | null): string[] {
+  const seen = new Set([parseApiVoice(tried)?.provider])
+  return [s.defaultVoice, ...Object.values(s.categoryVoices)].filter((v): v is string => {
+    const provider = parseApiVoice(v)?.provider
+    if (!provider || seen.has(provider)) return false
+    seen.add(provider)
+    return true
+  })
 }
 
 const TIER_ORDER = ['standard', 'wavenet', 'neural2', 'chirp', 'studio']

@@ -27,7 +27,7 @@ vi.mock('./reelService', () => ({
 }))
 vi.mock('./renderDigest', () => ({ DIGEST_TRANSITIONS: ['fade'], renderDigest: render }))
 vi.mock('./voiceSettings', () => ({ getReelVoiceSettings: async () => ({}) }))
-vi.mock('./voice', () => ({ synthesizeReelVoiceEx: async (t: string) => (spoken.push(t), { wav: Buffer.from(t) }) }))
+vi.mock('./voice', () => ({ synthesizeReelVoiceEx: async (t: string) => (spoken.push(t), { wav: Buffer.from(t) }), readSameVoice: async (ps: Array<{ text: string }>) => ps.map((p) => (spoken.push(p.text), { wav: Buffer.from(p.text) })) }))
 
 import { directReel, directorPrompt } from './director'
 import { DIGEST_HINT, DIGEST_VOICE, captionPages, storyCue } from './digestNarration'

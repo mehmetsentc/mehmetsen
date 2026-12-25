@@ -334,14 +334,15 @@ export async function renderStory(projectId: string, onStep?: (s: string) => voi
       const own = s.speaker ? speakers.get(s.speaker) : undefined
       const voice = await synthesizeReelVoiceEx(s.text, AbortSignal.timeout(60_000), own || vc)
       engines[i] = voice.engine
-      narrator[i] = own ? null : voice.engine
+      narrator[i] = own ? null : voice.voice ?? ''
       const wav = path.join(dir, `voice${i}.wav`)
       await fs.writeFile(wav, voice.wav)
       const v = await sceneVisual(p, s, i, dir, videoFiles, onStep)
       scenes.push({ text: s.text, highlights: s.highlights, meta: sceneMeta(s, v), voiceWav: wav, voiceSec: wavSeconds(voice.wav), visual: v.visual, move: s.move ?? null })
     }
-    for (const i of scenesToReread(narrator)) {
-      const voice = await synthesizeReelVoiceEx(p.scenes[i].text, AbortSignal.timeout(60_000), { ...vc, voice: vc.fallbackVoice })
+    const reread = scenesToReread(narrator)
+    for (const i of reread?.scenes ?? []) {
+      const voice = await synthesizeReelVoiceEx(p.scenes[i].text, AbortSignal.timeout(60_000), { ...vc, voice: reread!.voice })
       engines[i] = voice.engine
       await fs.writeFile(path.join(dir, `voice${i}.wav`), voice.wav)
       scenes[i].voiceSec = wavSeconds(voice.wav)
@@ -406,9 +407,11 @@ export async function prepareLongRender(projectId: string): Promise<WorkPlan> {
   const voiceSec: number[] = new Array(p.scenes.length).fill(0)
   const engines: string[] = []
   const narrator: Array<string | null> = []
+  const used: string[] = []
   const read = async (i: number, choice: Parameters<typeof synthesizeReelVoiceEx>[2]) => {
     const voice = await synthesizeReelVoiceEx(p.scenes[i].text, AbortSignal.timeout(60_000), choice)
     engines[i] = voice.engine
+    used[i] = voice.voice ?? ''
     voiceSec[i] = wavSeconds(voice.wav)
     await bucket.file(`${workDir(p.id, key)}/voice${i}.wav`).save(voice.wav, { resumable: false, metadata: { contentType: 'audio/wav' } })
   }
@@ -419,12 +422,13 @@ export async function prepareLongRender(projectId: string): Promise<WorkPlan> {
       const sp = p.scenes[i].speaker
       const own = sp ? speakers.get(sp) : undefined
       await read(i, own || vc)
-      narrator[i] = own ? null : engines[i]
+      narrator[i] = own ? null : used[i]
     }
   }
   // a few at a time: fast, but well inside the TTS quota guard
   await Promise.all([worker(), worker(), worker()])
-  for (const i of scenesToReread(narrator)) await read(i, { ...vc, voice: vc.fallbackVoice })
+  const reread = scenesToReread(narrator)
+  for (const i of reread?.scenes ?? []) await read(i, { ...vc, voice: reread!.voice })
   const plan: WorkPlan = { key, voiceSec, ranges: chunkRanges(p.scenes, 45), engines: [...new Set(engines)].join('+') }
   await bucket.file(`${workDir(p.id, key)}/plan.json`).save(JSON.stringify(plan), { resumable: false, metadata: { contentType: 'application/json' } })
   console.info(`[story] plan ${p.id} ${p.scenes.length} sahne → ${plan.ranges.length} parça`)

@@ -12,6 +12,7 @@
 
 import { getAdminStorage } from '@/lib/firebase/admin'
 import { refundTtsChars, reserveTtsChars, TtsQuotaError, type TtsReservation } from '@/lib/reels/ttsQuota'
+import { spareFreeVoices } from '@/lib/reels/voiceRules'
 import { spokenTurkish } from '@/lib/reels/foreignLexicon'
 import { toPronunciationSsml } from '@/lib/reels/pronunciation'
 
@@ -46,16 +47,20 @@ export async function generateTtsAudio(voiceText: string, videoId: string): Prom
   const text = (await spokenTurkish(voiceText)).slice(0, 4800)
 
   // Free-tier guard shared with reels (monthly character counter, no overage without approval).
-  let reservation: TtsReservation
-  try {
-    reservation = await reserveTtsChars(text, VOICE_NAME)
-  } catch (err) {
-    if (err instanceof TtsQuotaError) {
-      console.warn('[ttsGenerator] skipped:', err.message)
-      return null
+  // Limiti biten sesin yerine limiti olan ses okur; yalnız hiçbirinde hak yoksa ses üretilmez.
+  let reservation: TtsReservation | null = null
+  let voiceName = VOICE_NAME
+  for (const name of [VOICE_NAME, ...spareFreeVoices(VOICE_NAME)]) {
+    try {
+      reservation = await reserveTtsChars(text, name)
+      voiceName = name
+      break
+    } catch (err) {
+      if (!(err instanceof TtsQuotaError)) throw err
+      console.warn('[ttsGenerator] ses hakkı doldu:', name, err.message)
     }
-    throw err
   }
+  if (!reservation) return null
 
   try {
     // 1. Call Google TTS API
@@ -67,7 +72,7 @@ export async function generateTtsAudio(voiceText: string, videoId: string): Prom
         input,
         voice: {
           languageCode: 'tr-TR',
-          name: VOICE_NAME,
+          name: voiceName,
         },
         audioConfig: {
           audioEncoding: AUDIO_ENCODING,
