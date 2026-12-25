@@ -8,6 +8,7 @@ import 'server-only'
  *   generateIllustration          — a 9:16 / 16:9 illustration for a scene with no fitting upload
  *                                    (image model, paid: monthly USD budget in Firestore)
  */
+import { finalRead } from '@/lib/ai/editorial/finalRead'
 import { FieldValue } from 'firebase-admin/firestore'
 import { geminiFastChat } from '@/lib/ai/providers/geminiChat'
 import { getGeminiApiKey, getGeminiFastModel } from '@/lib/ai/router/policy'
@@ -91,6 +92,11 @@ export async function describeVideo(frames: Buffer[]): Promise<string> {
 /** Haberden hazırlanan ya da «Haber» türündeki video: spiker kuralları geçerli. */
 const isNewsStory = (p: Pick<StoryProject, 'newsId' | 'style'>): boolean => !!p.newsId || p.style === 'haber'
 
+const storyRead = async (system: string, user: string): Promise<Record<string, unknown>> => {
+  const r = await geminiFastChat({ messages: [{ role: 'system', content: system }, { role: 'user', content: user }], temperature: 0.1, maxTokens: 2500, timeoutMs: 30_000, jsonMode: true, telemetry: { agentName: 'story_planner', operation: 'final_read' } })
+  return JSON.parse(r.text.match(/\{[\s\S]*\}/)?.[0] ?? r.text) as Record<string, unknown>
+}
+
 export async function planStory(p: StoryProject, newId: () => string): Promise<PlanResult & { note: string | null }> {
   // site artıkları («Tıkla ve ekle», «17 yorum», «Play Video») sahnelere girmesin
   p = { ...p, topic: cleanSourceText(p.topic ?? ''), title: cleanSourceText(p.title ?? ''), script: cleanSourceText(p.script ?? '') }
@@ -119,6 +125,11 @@ export async function planStory(p: StoryProject, newId: () => string): Promise<P
     }
   } else note = 'AI editör kapalı (STORY_AI / Gemini anahtarı)'
   const plan = parsePlan(raw, p, newId, cast.map((c) => ({ id: c.id, name: c.name })))
+  // Haber videosu: AI'ın yazdığı sahne metinleri haberle karşılaştırılır; editörün yazdığı metne dokunulmaz
+  if (plan.source === 'ai' && isNewsStory(p) && !p.script && !cast.length) {
+    const read = await finalRead(Object.fromEntries(plan.scenes.map((s) => [s.id, s.text])), `${p.title}\n${p.topic}`, storyRead)
+    if (read.applied.length) for (const s of plan.scenes) s.text = read.fields[s.id] || s.text
+  }
   // konuşan karakterin adı sahne etiketi olarak çıkar (etiket boşsa)
   for (const sc of plan.scenes) if (sc.speaker && !sc.label) sc.label = cast.find((c) => c.id === sc.speaker)?.name ?? null
   if (plan.source === 'fallback' && !note) note = 'AI cevabı okunamadı; metin cümlelere bölündü'
@@ -159,6 +170,7 @@ async function planLongStory(p: StoryProject, newId: () => string): Promise<Plan
         if (again && again.sections.join(' ').length > have) s = again
       }
       script = s.sections.join(' ')
+      if (isNewsStory(p)) script = (await finalRead({ script }, `${p.title}\n${p.topic}`, storyRead)).fields.script
       title = s.title
       const sec = Math.round(script.length / 14.5)
       if (script.length < want * 0.6) note = `AI metni hedeften kısa yazdı (~${Math.floor(sec / 60)} dk ${sec % 60} sn); «AI ile planla» ile yeniden deneyin ya da metni «Proje» sekmesinde uzatın`

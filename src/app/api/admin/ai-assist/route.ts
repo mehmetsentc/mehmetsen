@@ -1,4 +1,6 @@
 import { maskInnerDots } from '@/lib/text/sentenceDots'
+import { finalRead } from '@/lib/ai/editorial/finalRead'
+import { newsBodyFloor } from '@/lib/contentQuality'
 import { NextResponse } from 'next/server'
 import { runWithAiUsageContext } from '@/lib/ai/usage/context'
 import { verifyCmsToken } from '@/lib/cmsAuthServer'
@@ -59,6 +61,8 @@ const DEEPSEEK_RETRY_MS = 40_000
 const DEEPSEEK_MIN_RETRY_MS = 15_000
 const DEADLINE_HEADROOM_MS = 6_000
 const HEADLINE_FIX_MS = 14_000
+/** Son okuma ana süreden ayrı: yazım uzun sürdüğünde denetim atlanmaz (rota sınırı 300 sn). */
+const FINAL_READ_EXTRA_MS = 25_000
 
 type AssistMode =
   | 'create'
@@ -687,6 +691,29 @@ export async function POST(request: Request) {
       headlineNote = focus.note
     }
 
+    // SON OKUMA (25 Ara 2026): bitmiş metin kaynakla karşılaştırılır; yanlış cümle dayanağıyla düzelir.
+    // Köşe ve analizde görüşe dokunulmaz, yalnız yanlış olgu düzelir.
+    let finalReadDone = false
+    if (mode === 'rewrite' || mode === 'publish-ready') {
+      const checked = Object.fromEntries(
+        ['title', 'spot', 'summary', 'content', 'seoTitle', 'seoDescription', 'socialHeadline', 'socialStorySummary', 'socialCaption', 'pushTitle', 'pushText']
+          .filter((k) => typeof parsed[k] === 'string' && parsed[k])
+          .map((k) => [k, parsed[k]])
+      )
+      const read = await finalRead(
+        checked,
+        [input, previousText, research?.brief ?? ''].filter(Boolean).join('\n\n'),
+        async (system, user) => {
+          const left = deadlineMs + FINAL_READ_EXTRA_MS - Date.now()
+          if (left < 6_000) throw new Error('süre yetmedi')
+          return callDeepSeekOnce(system, user, { timeoutMs: Math.min(FINAL_READ_EXTRA_MS, left), maxTokens: 1500 })
+        },
+        { opinion: !fromSource, minWords: newsBodyFloor(input) }
+      )
+      if (read.applied.length) Object.assign(parsed, read.fields)
+      finalReadDone = read.checked
+    }
+
     // AI-ROLE-1: yeniden yazımda kişi unvanları ham metne (ve canlı araştırma notuna) göre denetlenir.
     // "create" modunda kaynak metin yok (yalnızca konu), orada yalnızca talimat geçerli.
     const roleFixes: RoleFix[] = []
@@ -864,6 +891,7 @@ export async function POST(request: Request) {
         headlineIssue,
         sourceTextUsed: !!source,
         ...(headlineNote ? { headlineNote } : {}),
+        finalRead: finalReadDone,
         researchSources: research?.sources ?? [],
         researchQueries: research?.searchQueries ?? [],
         liveResearchUsed: Boolean(research),

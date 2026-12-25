@@ -1,5 +1,6 @@
 import { maskInnerDots, unmaskDots } from '@/lib/text/sentenceDots'
 import { isSourceNote } from '@/lib/ai/editorial/newsPresentation'
+import { isRelation, personRoles, roleFor } from './personRole'
 
 /**
  * Seslendirme metni yazım kuralları — yapay zekâ sesiyle (Google / Gemini / Trendyol-TTS)
@@ -26,9 +27,10 @@ export const SPOKEN_SCRIPT_RULES = `SESLENDİRME YAZIMI (bu metin yapay zekâ se
 - AÇIK GÖNDERME: "bu", "söz konusu", "burada" ancak bir önceki cümlede adı geçen şeyi gösterir. Öznesi belirsiz cümle kurma; neye el konulduğu, kimin ceza aldığı cümlenin içinde dursun.
 - ESKİ OLAY: verilen eski haberlerdeki sayı ve tarih bugünkü olayın bilgisi değildir. Gerekirse tek cümlede, tarihiyle ve geçmiş zamanla an.
 - YAŞ: kaynaktaki "Berat Çakar (10)" biçimini "10 yaşındaki Berat Çakar" diye yaz.
-- BAŞ HARF YOK: Baş harfle verilen kişiyi (M.E.K., A.T., "Seyithan Ç.") ASLA baş harfleriyle yazma, "baş harfleri ... olan" deme. Rolüyle anlat: "sürücü", "34 yaşındaki şüpheli", "10 yaşındaki çocuk"; soyadı baş harfle verilmişse yalnız adını yaz ("Seyithan").
+- BAŞ HARF YOK: Baş harfle verilen kişiyi (M.E.K., A.T., "Seyithan Ç.") ASLA baş harfleriyle yazma, "baş harfleri ... olan" deme. Rolüyle anlat: "sürücü", "34 yaşındaki şüpheli", "10 yaşındaki çocuk"; soyadı baş harfle verilmişse yalnız adını yaz ("Seyithan"). Kaynak kişinin kim olduğunu söylüyorsa ONU yaz: "arkadaşı E.A. (36)" → "36 yaşındaki arkadaşı", "eşi", "komşusu", "iş arkadaşı". "36 yaşındaki kişi", "evdeki kişi" YANLIŞTIR: dinleyen kimden söz edildiğini anlamaz. "Kişi" yalnız kaynakta kim olduğu hiç yazmıyorsa kullanılır.
 - "BİLGİ YOK" EN FAZLA BİR KEZ: "açıklama yapılmadı", "bilgi paylaşılmadı", "neden belirlenemedi" türü cümleden metinde en fazla BİR tane olsun; ikisini tek cümlede birleştir ("Sürücünün sağlık durumu ve kazanın nedeni henüz açıklanmadı."). Metne bununla başlama; bilinen bir bilgiyle bitir ya da bunu son cümle yap.
 - SORU EN FAZLA İKİ YERDE: 1) merak kuran tek bir soru, cevabını hemen sonraki cümleler verecekse ("Ancak sevgilisi gerçekten var mı?"); 2) kapanışta izleyiciye tek soru ("Peki sizce bu büyük bir aşk mı, yoksa milyonluk bir dolandırıcılık mı?"). Bu ikisi yalnız hafif ya da tartışmalı haberde (magazin, dizi ve TV, insan hikâyesi, spor, ilginç olay); ölüm, çocuk, hastalık, afet, suç mağduru haberinde soru YOK. Metne soruyla başlama. Kaynaktaki ara başlıkları okuma ve cümleye katma.
+- KİM KİME: cezayı alan sanık, ölen kişi değildir. "Hayatını kaybeden gence 2 yıl hapis" YANLIŞ; "hayatını kaybeden gencin davasında sanığa 2 yıl hapis" DOĞRU. Aynı soyadlı yakını konuşuyorsa yakınlığını ve adını yaz ("Baba Yusuf Sezan … söyledi"); yalnız soyadı yazarsan ölen kişi konuşmuş gibi anlaşılır.
 - OKUNMAYACAKLAR: Araç plakası, telefon, kapı numarası, T.C. kimlik ve benzeri numaraları yazma ("16 S 6505 plakalı midibüs" değil "midibüs").
 - İÇ NOT YOK: "kaynak metin", "haber metni", "metinde", "verilen bilgilere göre bilgi sınırlı" gibi yazım sürecine ait ifadeler kullanma; izleyici yalnız haberi duyar.
 - KİŞİ, PARTİ, UNVAN YALNIZ METİNDEN: kişinin partisini ve unvanını yukarıdaki haberde yazdığı gibi kullan. Kendi bildiğin eski partiyi ya da unvanı ASLA yazma (kişi parti değiştirmiş olabilir: metin "Yeni Parti Genel Başkanı" diyorsa "CHP" yazma).
@@ -99,14 +101,48 @@ export function caseOfSuffix(suffix: string): 'gen' | 'dat' | 'acc' | 'loc' | 'a
   return null
 }
 
+const inflectRole = (role: string, suffix: string | undefined): string => {
+  const kase = suffix ? caseOfSuffix(suffix) : null
+  if (!kase) return role
+  if (!isRelation(role)) return inflectTr(role, kase)
+  const back = 'aıou'.includes([...role].reverse().find((c) => VOWELS.includes(c)) ?? 'e')
+  const last = role.slice(-1)
+  return `${role}n${{ gen: `${last}n`, acc: last, dat: back ? 'a' : 'e', loc: back ? 'da' : 'de', abl: back ? 'dan' : 'den' }[kase]}`
+}
+/** Baş harfli ya da «35 yaşındaki kişi» diye anılan kişiyi kaynaktaki yeriyle yazar; rol bulunamazsa metne dokunmaz. */
+function nameRoles(text: string, source: string): string {
+  const people = personRoles(source)
+  if (!people.length) return text
+  const cap = (pre: string, s: string) => (pre === '' || /[.!?]\s*$/u.test(pre) ? s.charAt(0).toLocaleUpperCase('tr-TR') + s.slice(1) : s)
+  // Önünde rol zaten yazılıysa («sürücü M.K.», «36 yaşındaki şüpheli E.A.») aşağıdaki kurallar baş harfi siler
+  const many = String.raw`(?:[A-ZÇĞİÖŞÜ]\.\s?){2,4}`
+  let t = text.replace(new RegExp(String.raw`(^|[.!?]\s+|\p{L}+,?\s)(?:(\d{1,3}) yaşındaki )?(${many})(?:\s*\((\d{1,3})\))?(?:['’](\p{Ll}+))?`, 'gu'), (m, pre: string, a1: string | undefined, ini: string, a2: string | undefined, suf: string | undefined, at: number, all: string) => {
+    const role = roleFor(people, { initials: ini })
+    const next = all.slice(at + m.length)
+    const before = pre.trim().replace(/,$/, '').toLocaleLowerCase('tr-TR')
+    if (!role || role.split(' ').pop() === before || /^\s*(?:isimli|adlı|adındaki|olarak bilinen|olan)/u.test(next)) return m
+    if (/^\p{Ll}/u.test(pre) && !isParticiple(before) && !/^(?:ve|ile|ise|da|de|sonra|ardından|için|olan)$/u.test(before)) return m
+    const age = a1 ?? a2
+    const gap = /\s$/.test(m) && !suf ? ' ' : ''
+    return `${pre}${cap(pre, `${age ? `${age} yaşındaki ` : ''}${inflectRole(role, suf)}`)}${gap}`
+  })
+  t = t.replace(/(?<!\d)(\d{1,3}) yaşındaki (?:bir )?kişi(nin|yi|ye|de|den)?(?!\p{L})/gu, (m, age: string, suf: string | undefined) => {
+    const role = roleFor(people, { age })
+    return role ? `${age} yaşındaki ${inflectRole(role, suf)}` : m
+  })
+  return t
+}
+
 /**
  * Seslendirme metnine son düzeltme (AI ve kural metni): baş harfli kişi rolüyle ya da adıyla
  * anılır («baş harfleri M.E.K. olan sürücü» → «sürücü», «Seyithan Ç.» → «Seyithan»);
- * «bilgi yok» cümlesinden yalnız ilki kalır.
+ * «bilgi yok» cümlesinden yalnız ilki kalır. `source` (kaynak ve haber metni) verilirse kişi oradaki yeriyle anılır:
+ * «36 yaşındaki kişi» değil «36 yaşındaki arkadaşı»; «kişi» yalnız kaynakta hiçbir bilgi yoksa kalır.
  */
-export function pruneSpokenScript(text: string): string {
+export function pruneSpokenScript(text: string, source = ''): string {
   if (!text) return text
   let t = text.replace(/\s+/g, ' ').trim()
+  t = nameRoles(t, source || text)
   // 22 Ara 2026 (Sakarya kayıp kadın): ekli baş harf «kayıp olan G.A.'nın» ad silinip «olan'nın» kalıyordu
   t = t.replace(new RegExp(String.raw`(?<!\p{L})(\p{Ll}{2,}) ${INITIALS}\s*['’](\p{Ll}+)`, 'gu'), (_m, w: string, suf: string) =>
     isParticiple(w) ? `${w} ${inflectTr('kişi', caseOfSuffix(suf))}` : inflectTr(w, caseOfSuffix(suf)))

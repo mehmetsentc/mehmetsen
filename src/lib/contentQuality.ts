@@ -3,6 +3,8 @@
  * Kısa gövdeler hem SEO hem yayıncı incelemesinde “yetersiz içerik” riski taşır.
  */
 
+import { leadThenBody } from '@/lib/ai/editorial/headlineNews'
+
 /** Canlı yayına uygun minimum gövde (spot hariç content/description). */
 export const MIN_NEWS_BODY_WORDS = 220
 
@@ -60,12 +62,6 @@ export function combinedSourceText(
   content: string | null | undefined,
   summary: string | null | undefined
 ): string {
-  const c = (content || '').trim()
-  const s = (summary || '').trim()
-  if (!c) return s
-  if (!s) return c
-  if (c === s) return c
-  if (c.includes(s)) return c
-  if (s.includes(c)) return s
-  return `${c}\n${s}`
+  // Ajans özeti haberin girişidir: gövdenin sonuna değil başına konur (gövde çoğu kez «Olay, …» diye eski olayla başlar)
+  return leadThenBody(content, summary)
 }

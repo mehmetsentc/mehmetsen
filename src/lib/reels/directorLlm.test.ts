@@ -8,7 +8,10 @@ vi.mock('@/lib/ai/providers/geminiChat', () => ({ geminiFastChat: (...a: unknown
 let geminiKey = ''
 vi.mock('@/lib/ai/router/policy', () => ({ getGeminiApiKey: () => geminiKey }))
 
-import { claudeEditorModel, reelsEditorLlm, reelsEditorProvider } from './directorLlm'
+import { FINAL_READ_SYSTEM } from '@/lib/ai/editorial/finalRead'
+import { directorPrompt } from './director'
+import { HOOK_SYSTEM } from './voiceEditor/prompt'
+import { claudeEditorModel, editorSchema, reelsEditorLlm, reelsEditorProvider } from './directorLlm'
 
 const KEYS = ['ANTHROPIC_API_KEY', 'REELS_AI_EDITOR', 'REELS_AI_EDITOR_PROVIDER', 'REELS_CLAUDE_MODEL'] as const
 const saved: Record<string, string | undefined> = {}
@@ -75,5 +78,15 @@ describe('Reels AI editör sağlayıcısı', () => {
     const out = await reelsEditorLlm()!('SYS', 'USER')
     expect(out).toBe('{"style":"spor","script":"G."}')
     expect(geminiFastChat).toHaveBeenCalledOnce()
+  })
+
+  it('yanıt kalıbı istemin istediği alanlarla aynıdır (olgular ve kanca yasaklanmaz)', () => {
+    const keys = (system: string) => Object.keys((editorSchema(system) as { properties: object }).properties)
+    const i = { title: 'Başlık', summary: 'Özet', body: 'Metin.', categoryId: 'gundem', categoryLabel: 'Gündem' }
+    const persona = { name: 'Ada', title: 'Sunucu', writingStyle: 'yalın' } as never
+    expect(keys(directorPrompt(i, persona, false).system)).toEqual(['style', 'facts', 'hook', 'script'])
+    expect(keys(directorPrompt(i, persona, true).system)).toEqual(['style', 'script'])
+    expect(keys(HOOK_SYSTEM)).toEqual(['hooks'])
+    expect(keys(FINAL_READ_SYSTEM)).toEqual(['duzeltmeler'])
   })
 })

@@ -6,6 +6,8 @@
 import { maskInnerDots, unmaskDots } from '@/lib/text/sentenceDots'
 import { developmentLine, developmentOf, fixReversedNaming, missesDevelopment, opensWithOldDate, settleOldEvent, tellsDevelopment } from './development'
 import { halfVerdict } from './verdict'
+import { rightVictim } from './victim'
+import { headlineNewsWords, missesHeadlineNews, newsSentenceFirst, plainSourceTitle } from './headlineNews'
 import { titleLooksIncomplete } from '@/lib/ai/textCompleteness'
 import { headlineRepeatsPrevious, HEADLINE_REPEAT_REASON, topicTokens } from './followUp'
 
@@ -216,10 +218,12 @@ export function sourceFocusBlock(sourceTitle: string | null | undefined, body: s
   if (!src) return ''
   const { sentence } = headlineAnswer(src, body ?? '')
   const development = developmentLine(src, body)
+  const news = body ? headlineNewsWords(src, body) : []
   return [
     'HABERİN KONUSU (kategori, iskelet, imza ve "skoru / sayıyı öne al" talimatlarının HEPSİNİ ezer):',
     `- Kaynağın manşeti: ${src}`,
     sentence ? `- Kaynak metindeki karşılığı (büyük olasılıkla): "${sentence.slice(0, 400)}" Bu sözün sahibini ve neden söylendiğini metinden bul.` : '- Bu manşetin somut karşılığını (kim, ne, hangi söz ya da karar) kaynağın gövdesinden bul.',
+    ...(news.length >= 2 ? [`- Haber manşetin yüklemindedir (${news.join(', ')}): title bu yeni bilgiyi söyler. Yalnız kişinin adını, mesleğini ya da önceki olayı (nasıl bulunduğu, nasıl öldüğü, ilk olay) söyleyen title YANLIŞTIR.`] : []),
     ...(development ? [`- ${development}`] : []),
     '- title, spotun ilk cümlesi ve gövdenin ilk paragrafı BU bilgiyi söyler; haber neden yazıldıysa onu anlatır ve kaynağın verdiği duyguyu (eleştiri, övgü, sevinç, endişe, merak) olguyla korur. Herkesin bildiği arka plan (maç skoru, can kaybı, önceki karar, törenin yapıldığı) sonra ve kısaca gelir. Ajans metni eski olayı özetleyen bir paragrafla başlayabilir ("15 Nisan\'da düzenlenen saldırıda yaralanan X, 3 Mayıs\'ta hayatını kaybetti"): o sırayı ALMA, bu bilgi manşetin haberinden sonra tek cümleyle geçer.',
     '- Kaynaktaki kısaltmayı ya da eksik anlatımı kendi yorumunla açma: "Muş kadrosu" Muş maçının kadrosudur, Muşspor\'un kadrosu değil. Kimin hangi takımda, kurumda ya da tarafta olduğundan emin değilsen o ayrıntıyı yazma.',
@@ -268,8 +272,20 @@ function echoesVeiled(title: string, sourceTitle: string): boolean {
 
 export const HEADLINE_HALF_VERDICT_REASON =
   'manşet yalnız «beraat» diyor ama kaynakta beraat tek bir suç için, başka suçtan ceza isteniyor ya da verilmiş — iki sonucu birlikte ya da suçun adıyla yaz'
+export const HEADLINE_NEWS_REASON =
+  'manşet haberin kimi anlattığını söylüyor ama kaynağın manşetindeki YENİ BİLGİYİ (yüklemini) söylemiyor olabilir — bizim manşet aynı yeni bilgiyi başka sözcüklerle veriyorsa yalnız {"same":true} döndür; vermiyorsa title ve spotun ilk cümlesi o yeni bilgiyi söylesin, önceki olay sonra gelsin'
 /** Manşet kaynağın yeni bilgisinden uzaklaştıysa nedeni; sorun yoksa null. */
 export function headlineFocusProblem(i: HeadlineFocusInput): string | null {
+  const known = knownDrift(i)
+  if (known || !i.sourceBody || !missesHeadlineNews(i.title, i.sourceTitle, i.sourceBody)) return known
+  // Üstü kapalı manşetin yüklemi bilgi taşımaz («… konuştu»): başlık gövdedeki karşılığını söylüyorsa sorun yoktur
+  if (plainSourceTitle(i.sourceTitle, i.sourceBody)) return HEADLINE_NEWS_REASON
+  const { sentence, keys } = headlineAnswer(i.sourceTitle ?? '', i.sourceBody)
+  const own = words(i.title)
+  const told = uniq([...keys, ...words(i.sourceTitle ?? '')]).filter((k) => own.some((x) => same(x, k))).length
+  return sentence && told >= 2 ? null : HEADLINE_NEWS_REASON
+}
+function knownDrift(i: HeadlineFocusInput): string | null {
   const src = (i.sourceTitle ?? '').trim()
   if (!i.title || !src) return null
   if (i.sourceBody && halfVerdict(i.title, i.sourceBody)) return HEADLINE_HALF_VERDICT_REASON
@@ -313,6 +329,7 @@ export const HEADLINE_FIX_SYSTEM = `Sen NaHaber'in manşet editörüsün. Verile
 - lead: haberin yeni ilk paragrafı, 2-4 cümle; manşetteki bilgiyi sahibi ve gerekçesiyle, kendi cümlelerinle anlatır, spotu kopyalamaz.
 Örnek: kaynak "Skandal detay ortaya çıktı: Bu ilanla satmaya çalışmışlar" → title "Çöken binadaki daire 4 milyon liraya satışa çıkarılmış".
 Örnek: kaynak "Galibiyetin ardından 'günün kaybedeni' diyerek açıkladı" → title "Spor yazarı, 7-0'lık maçta forvet oyuncusunu günün kaybedeni olarak gösterdi" (yazarın ve oyuncunun adı metinden). YANLIŞ: "A takımı B'yi 7-0 yendi; forvet günün kaybedeni seçildi" (skorla başlıyor, oylama yok).
+NEDEN bölümü "aynı yeni bilgi" sorusunu soruyorsa önce iki manşeti karşılaştır: ikisi de aynı yeni olguyu söylüyorsa yalnız {"same":true} döndür.
 JSON: {"title":"","spot":"","summary":"","seoTitle":"","socialHeadline":"","pushTitle":"","lead":"","titles":["ikinci seçenek","üçüncü seçenek"]}
 titles: aynı bilgiyi başka sözcüklerle söyleyen iki tam manşet daha.`
 
@@ -447,7 +464,7 @@ export async function fixHeadlineFocus<T extends HeadlineFields>(
   }
   for (const k of ['title', 'spot', 'summary', 'content', 'seoTitle', 'socialHeadline', 'pushTitle'] as const) {
     const v: string | undefined = fields[k]
-    const right = v && fixReversedNaming(v)
+    const right = v && rightVictim(fixReversedNaming(v), `${i.sourceTitle ?? ''}\n${i.sourceBody}`, k === 'content' ? undefined : fields.title)
     if (!right || right === v) continue
     Object.assign(fields, { [k]: right })
     changed = true
@@ -469,14 +486,27 @@ async function focusFields<T extends HeadlineFields>(
   // Yalnız dayanak kesin bulunduğunda: spot skorla ya da bilinen olayla başlıyorsa o da düzelir
   const lateSpot = !!i.sourceBody && offStorySpot(a.spot, a.title, i.sourceTitle, i.sourceBody)
   if (!issue && !late && !lateSpot) return { fields: a, issue: null, changed: moved }
-  const keep = { fields: a, issue, changed: moved }
+  // SON GÜVENCE: yapay zekâ düzeltemezse kaynağın kendi manşeti kullanılır (açık ve eksiksizse); haber başka olaya dönmez
+  const plain = issue && i.sourceBody ? plainSourceTitle(i.sourceTitle, i.sourceBody) : null
+  const fallback = plain && !knownDrift({ ...i, title: plain }) ? plain : null
+  const front = (content: string) => (i.sourceBody && i.sourceTitle ? newsSentenceFirst(content, i.sourceTitle, i.sourceBody) : content)
+  const original = (note: string) => {
+    if (!fallback) return { fields: a, issue, changed: moved, note }
+    const next: T = { ...a, title: fallback, spot: front(a.spot), content: front(a.content) }
+    for (const k of ['seoTitle', 'socialHeadline', 'pushTitle'] as const) if (k in a) next[k] = fallback as T[typeof k]
+    console.warn(`[manşet odağı] kaynağın manşeti kullanıldı: "${a.title.slice(0, 70)}" → "${fallback.slice(0, 70)}" (${note.slice(0, 80)})`)
+    return { fields: next, issue: null, changed: true, note: 'kaynağın manşeti kullanıldı' }
+  }
   let j: Record<string, unknown>
   try {
     j = await ask(HEADLINE_FIX_SYSTEM, headlineFixMessage({ sourceTitle: i.sourceTitle ?? '', sourceBody: i.sourceBody, title: a.title, reason: issue ?? LEAD_REASON, spot: a.spot, content: a.content, previousTitles: i.previousTitles }))
   } catch (e) {
     console.warn('[manşet odağı] düzeltilemedi:', e instanceof Error ? e.message.slice(0, 120) : 'hata')
-    return { ...keep, note: `çağrı: ${e instanceof Error ? e.message.slice(0, 120) : 'hata'}` }
+    const note = `çağrı: ${e instanceof Error ? e.message.slice(0, 120) : 'hata'}`
+    // Şüphe yapay zekâyla doğrulanamadı: kaynağın manşeti her durumda haberi söyler
+    return original(note)
   }
+  if (issue === HEADLINE_NEWS_REASON && j.same === true) return { fields: a, issue: null, changed: moved }
   const usable = (v: unknown): v is string => typeof v === 'string' && v.trim().length >= 15 && numbersInSource(v, i.facts)
   const lead = typeof j.lead === 'string' ? j.lead.trim() : ''
   const leadFits = (title: string) =>
@@ -496,7 +526,7 @@ async function focusFields<T extends HeadlineFields>(
   if (!title) {
     const note = `uygun başlık gelmedi: ${options.map((t) => String(t ?? '').slice(0, 90)).join(' / ')}`
     console.warn(`[manşet odağı] ${note}`)
-    return { ...keep, note }
+    return original(note)
   }
   const next: T = { ...a, title: title.trim() }
   if (usable(j.spot)) next.spot = j.spot.trim()
@@ -506,5 +536,6 @@ async function focusFields<T extends HeadlineFields>(
   // eski başlık SEO, sosyal ve bildirimde kalmasın
   for (const k of ['seoTitle', 'socialHeadline', 'pushTitle'] as const) if (k in a) next[k] = (usable(j[k]) ? (j[k] as string).trim() : next.title) as T[typeof k]
   next.content = withLead(next.title)
+  if (next.content === a.content) next.content = front(next.content)
   return { fields: next, issue: null, changed: true }
 }

@@ -16,7 +16,7 @@ describe('combinedSourceText', () => {
   })
 
   it('joins distinct content and summary', () => {
-    expect(combinedSourceText('Gövde bir.', 'Özet iki.')).toBe('Gövde bir.\nÖzet iki.')
+    expect(combinedSourceText('Gövde bir.', 'Özet iki.')).toBe('Özet iki.\nGövde bir.')
   })
 
   it('handles empty sides', () => {

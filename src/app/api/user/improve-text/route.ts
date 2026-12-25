@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { finalRead, finalReadAsk } from '@/lib/ai/editorial/finalRead'
 import { verifyFirebaseIdToken } from '@/lib/apiAuth.server'
 import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/rateLimit'
 import { deepseekChatCompletion, getDeepSeekApiKey } from '@/lib/ai/deepseekClient'
@@ -52,11 +53,9 @@ async function callDeepSeekImprove(
     })
     const parsed = JSON.parse(raw) as { title?: string; content?: string; summary?: string }
     if (!parsed.title || !parsed.content) return null
-    return {
-      title: parsed.title,
-      content: parsed.content,
-      summary: parsed.summary ?? '',
-    }
+    // Son okuma: düzeltilen metin kullanıcının yazdığıyla çelişmesin
+    const read = await finalRead({ title: parsed.title, content: parsed.content, summary: parsed.summary ?? '' }, `${title}\n${content}`, finalReadAsk('improve_text_final_read', 15_000))
+    return read.fields
   } catch {
     return null
   }

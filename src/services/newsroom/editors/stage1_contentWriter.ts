@@ -189,7 +189,7 @@ ${content.slice(0, inputCharLimit('AI_STAGE1_MAX_INPUT_CHARS', 9000))}`
 function buildPrompt(input: WriterInput, includeSourceBlock: boolean): string {
   const revisionBlock = buildRevisionBlock(input)
   // Son okunan talimatlar: haberin konusu (kaynağın manşeti ve gövdedeki karşılığı) ve kaynağa göre tek uzunluk kuralı
-  const contract = [JSON_OUTPUT_CONTRACT, sourceFocusBlock(input.originalTitle, input.originalContent || input.originalSummary), sourceLengthRule(writerSource(input))].filter(Boolean).join('\n\n')
+  const contract = [JSON_OUTPUT_CONTRACT, sourceFocusBlock(input.originalTitle, writerSource(input)), sourceLengthRule(writerSource(input))].filter(Boolean).join('\n\n')
   if (!includeSourceBlock) {
     return `${revisionBlock}\n${contract}`.replace(/^\n+/, '')
   }

@@ -4,6 +4,9 @@
  * the persona's style and may refine the style. Every LLM script is checked: every
  * number must exist in the source, length is bounded — otherwise the rule script is used.
  */
+import { finalRead } from '@/lib/ai/editorial/finalRead'
+import { rightVictim } from '@/lib/ai/editorial/victim'
+import { missesHeadlineNews } from '@/lib/ai/editorial/headlineNews'
 import { firstPersonLeak, reportedToThirdPerson } from './firstPerson'
 import { maskInnerDots, unmaskDots } from '@/lib/text/sentenceDots'
 import { DEATH_LANGUAGE_RULE, classifySensitivity } from '@/lib/social/sensitiveNews'
@@ -423,7 +426,7 @@ function fixFor(code: string, target: { lo: number; hi: number }): string {
     case 'glued': return `şu cümlede iki cümle noktasız birleşmiş: "${v}" Ayır; ara başlığı okuma.`
     case 'person': return `şu cümle sunucunun kendi sözü gibi duyuluyor: "${v}" Sözü sahibine bağla ve üçüncü kişiyle aktar ("benimle" yerine "kendisiyle", "evim" yerine "evinin").`
     case 'front': return `şu cümlede özne çok geç geliyor: "${v}" Cümleye kişi ya da kurumla başla; ayrıntıyı (ceza, yaş, yer) ayrı cümleye al.`
-    case 'placelead': return `ilk cümle uzun bir yer öbeğiyle açılıyor, kimden söz edildiği çok geç geliyor: "${v}" İlk cümleyi kısalt: önce kim ve ne oldu, yer kısaca ("İzmir'de 32 yaşındaki bir kişi tutuklandı."); ayrıntıyı (soruşturma, mahalle, düzenek) sonraki cümlelere al.`
+    case 'placelead': return `ilk cümle uzun bir yer öbeğiyle açılıyor, kimden söz edildiği çok geç geliyor: "${v}" İlk cümleyi kısalt: önce kim ve ne oldu, yer kısaca ("İzmir'de 32 yaşındaki şüpheli tutuklandı."); ayrıntıyı (soruşturma, mahalle, düzenek) sonraki cümlelere al.`
     case 'noplace': return `ilk cümle haberi sunmuyor, nerede olduğunu söylemiyor: "${v}" Haberi ilk kez duyan birine sun: ilk cümle nerede (il ya da ilçe), kim ve ne oldu söylesin ("Antalya'nın Gazipaşa ilçesinde bıçaklanan Özge Çelik, duruşmada yaşadıklarını anlattı."); ayrıntı (sayılar, ifadeler) sonraki cümlelerde. İlk cümle kısa bir kancaysa yeri ikinci cümlede söyle.`
     case 'slowlead': return `ilk cümle izleyiciyi ilk 3 saniyede yakalamıyor, uzun ya da resmî: "${v}" En çok ${HOOK_TARGET} karakterlik bir kancayla aç: haberin odağındaki en çarpıcı somut ayrıntı başta olsun; kim, nerede ve nasıl sorusunu ikinci cümle yanıtlasın.`
     case 'barelead': return `ilk cümle olayı dinleyici biliyormuş gibi açıyor: "${v}" Haberi ilk kez duyan birine sun: ilk cümle nerede (il), ne oldu ve sonucu söylesin ("Aksaray'da bir sitenin otoparkında çıkan yangında 20 araç kullanılamaz hale geldi."); sokak, saat ve nasıl başladığı sonraki cümlelere kalsın.`
@@ -618,7 +621,31 @@ export function spokenForm(script: string): string {
   return script.replace(/\s+/g, ' ').trim()
 }
 
+/**
+ * Seslendirme metni. Yazıldıktan sonra kaynakla karşılaştırılır (son okuma); son söz olarak ölen kişiye ceza ya da
+ * başkasının sözü yüklenmez. Editörün kendi metnini işlediği «voiceAction» yolunda son okuma yapılmaz.
+ */
 export async function directReel(
+  i: DirectorInput,
+  persona: ReelPersona,
+  llm: ((system: string, user: string) => Promise<string>) | null,
+  opts: { oneSentence?: boolean; finalRead?: boolean } = {},
+): Promise<DirectorResult> {
+  const r = await writeReel(i, persona, llm, opts)
+  const limit = (i.voice ?? VOICE_OPTIONS_DEFAULT).limit
+  const ours = `${i.title}\n${i.summary}\n${i.body ?? ''}`
+  const raw = `${i.sourceTitle ?? ''}\n${i.sourceBody ?? ''}`.trim()
+  let script = r.voiceText
+  if (opts.finalRead && llm && r.source === 'ai' && !i.action) {
+    const facts = raw.length >= 200 ? `${raw}\n\nHABER METNİMİZ (kaynakla çelişirse kaynak doğrudur):\n${ours}` : ours
+    const read = await finalRead({ script }, `${facts}${i.history?.trim() ? `\n\nÖNCEKİ GELİŞMELER:\n${i.history.trim().slice(0, 1500)}` : ''}`, async (system, user) => JSON.parse((await llm(system, user)).match(/\{[\s\S]*\}/)?.[0] ?? '') as Record<string, unknown>)
+    if (read.applied.length) script = spokenForm(pruneSpokenScript(read.fields.script, `${raw}\n${ours}`))
+  }
+  script = rightVictim(script, `${raw}\n${ours}`, i.title)
+  return script === r.voiceText ? r : { ...r, voiceText: script.length > limit ? shortenToLimit(script, limit, i.title) : script }
+}
+
+async function writeReel(
   i: DirectorInput,
   persona: ReelPersona,
   llm: ((system: string, user: string) => Promise<string>) | null,
@@ -634,9 +661,11 @@ export async function directReel(
     if (voice.ttsReady) x = measuredPunctuation(cleanForVoice(x), grave)
     return x
   }
+  // Kişinin kim olduğu (arkadaşı, sürücü …) önce kaynaktan, sonra haberimizden okunur
+  const people = `${i.sourceBody ?? ''}\n${i.title}\n${i.summary}\n${i.body ?? ''}`
   const fallbackText = opts.oneSentence
     ? polish(buildVoiceText(i.title, '', 120))
-    : shortenToLimit(polish(ensureNewsLead(pruneSpokenScript(buildNewsScript(i.title, i.summary, i.body ?? '', scriptTarget(i, limit).hi)), i, limit).script), limit, i.title)
+    : shortenToLimit(polish(ensureNewsLead(pruneSpokenScript(buildNewsScript(i.title, i.summary, i.body ?? '', scriptTarget(i, limit).hi), people), i, limit).script), limit, i.title)
   if (!llm) return { style: ruleStyle, voiceText: fallbackText, source: 'rules' }
   const one = !!opts.oneSentence
   const p = directorPrompt(i, persona, one)
@@ -678,7 +707,7 @@ export async function directReel(
     } catch {
       return { style: ruleStyle, script: '', problem: 'bad_json', flaws: [] }
     }
-    const raw0 = typeof j?.script === 'string' ? pruneSpokenScript(tidyScriptPunctuation(j.script.replace(/\s+/g, ' ').trim())) : ''
+    const raw0 = typeof j?.script === 'string' ? pruneSpokenScript(tidyScriptPunctuation(j.script.replace(/\s+/g, ' ').trim()), people) : ''
     // SINIR: uzun metin sondan kesilmez; önemi en düşük ara cümleler çıkar, giriş ve son durum kalır.
     // AI-ROLE-1: kaynakta olmayan / eski unvan seslendirmeye girmez
     // Golcülerin gol sayısı kaynağın listesine göre (yalnız liste skorla tutuyorsa)
@@ -693,7 +722,7 @@ export async function directReel(
     // ya da kaynağın öne çıkarmadığı ölü / yaralı sayısıyla açılıyorsa düzelttirilir
     const ours = oursText
     const opening = sentencesOf(script)
-    const offSource = !one && !!voiceFocus(i) && (!tellsSourceStory(opening.slice(0, 2).join(' '), i.sourceTitle, ours) || openingMissesStory(opening.slice(0, 2).join(' '), i.sourceTitle, ours) || tollInsteadOfStory(opening[0] ?? '', i.sourceTitle, ours, 1))
+    const offSource = !one && !!voiceFocus(i) && (!tellsSourceStory(opening.slice(0, 2).join(' '), i.sourceTitle, ours) || openingMissesStory(opening.slice(0, 2).join(' '), i.sourceTitle, ours) || tollInsteadOfStory(opening[0] ?? '', i.sourceTitle, ours, 1) || missesHeadlineNews(opening.slice(0, 2).join(' '), i.sourceTitle, ours))
     // Giriş kaynağın haberini söylüyorsa bizim (kaymış olabilecek) başlığımıza göre ayrıca ölçülmez
     const onSource = !!voiceFocus(i) && !offSource && tellsSourceStory(opening[0] ?? '', i.sourceTitle, ours)
     const late = one ? null : leadProblem(script, i.title)

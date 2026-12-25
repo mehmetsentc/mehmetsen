@@ -14,16 +14,22 @@ import { getGeminiApiKey } from '@/lib/ai/router/policy'
 
 type EditorLlm = (system: string, user: string) => Promise<string>
 
-/** JSON shape the director parses: {"style": ..., "script": ...}. */
-const SCRIPT_SCHEMA = {
-  type: 'object',
-  properties: {
-    style: { type: 'string', enum: ['haber', 'spor', 'magazin', 'analiz'] },
-    script: { type: 'string' },
-  },
-  required: ['style', 'script'],
-  additionalProperties: false,
-} as const
+const text = { type: 'string' } as const
+const list = { type: 'array', items: text } as const
+const shape = (properties: Record<string, object>) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false })
+const style = { type: 'string', enum: ['haber', 'spor', 'magazin', 'analiz'] } as const
+
+/**
+ * Yanıt biçimi istemin istediği alanlarla AYNI olmalı (25 Ara 2026). Tek kalıp {style, script} idi: model önce olguları
+ * («facts») çıkaramıyor, kancayı («hook») veremiyor, kanca çağrısı («hooks») da hep boş dönüyordu. Alan sırası yazım
+ * sırasıdır: önce olgular, sonra kanca, sonra metin.
+ */
+export function editorSchema(system: string): object {
+  if (system.includes('{"duzeltmeler":')) return shape({ duzeltmeler: { type: 'array', items: shape({ yanlis: text, kanit: text, dogru: text }) } })
+  if (system.includes('{"hooks":')) return shape({ hooks: list })
+  if (system.includes('"facts":{')) return shape({ style, facts: shape({ son_gelisme: text, kisiler: text, sira: list }), hook: text, script: text })
+  return shape({ style, script: text })
+}
 
 let anthropic: Anthropic | null = null
 function anthropicClient(): Anthropic {
@@ -48,16 +54,16 @@ function claudeEditor(): EditorLlm {
       ...(withFallback ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
       output_config: {
         effort: 'low',
-        format: { type: 'json_schema', schema: SCRIPT_SCHEMA },
+        format: { type: 'json_schema', schema: editorSchema(system) },
       },
       system,
       messages: [{ role: 'user', content: user }],
     })
     if (msg.stop_reason === 'refusal') throw new Error('claude_refusal')
     if (msg.stop_reason === 'max_tokens') throw new Error('claude_max_tokens')
-    const text = msg.content.map((b) => (b.type === 'text' ? b.text : '')).join('').trim()
-    if (!text) throw new Error('claude_empty')
-    return text
+    const answer = msg.content.map((b) => (b.type === 'text' ? b.text : '')).join('').trim()
+    if (!answer) throw new Error('claude_empty')
+    return answer
   }
 }
 
