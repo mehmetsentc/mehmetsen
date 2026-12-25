@@ -87,16 +87,17 @@ const DATED = new RegExp(String.raw`(?<!\d)(\d{1,2}) (${MONTHS.join('|')})(?!\p{
 const EVENT_END = /(?:kaybet|yitir|öl|öldür(?:ül)?|yaralan|düzenlen|gerçekleş|meydana gel|yaşan|çık|çök|devril|çarp(?:ış)?|saldır|vurul|kaybol|uğra|ol)([dt])([ıiuü])(["'”’»]?[.!…]*)$/u
 const DAY = 86_400_000
 /** «… 3 Mayıs'ta hayatını kaybetti.»: on günden eski, gün ve ayı yazılı bir olay cümlenin ana yüklemi. Bütün kategoriler. */
-export function isOldEvent(sentence: string, now = Date.now()): boolean {
-  const s = lower(sentence.trim())
-  if (!EVENT_END.test(s)) return false
+export const isOldEvent = (sentence: string, now = Date.now()): boolean => EVENT_END.test(lower(sentence.trim())) && oldDateEnd(lower(sentence.trim()), now) >= 0
+/** Küçük harfli cümlede geçen gün ve ayların hepsi on günden eskiyse sonuncunun bittiği yer; değilse -1. */
+export function oldDateEnd(s: string, now = Date.now()): number {
   const dates = [...s.matchAll(DATED)]
   const year = new Date(now).getFullYear()
-  return dates.length > 0 && dates.every((m) => {
+  const old = dates.length > 0 && dates.every((m) => {
     const at = new Date(year, MONTHS.indexOf(m[2]!), Number(m[1])).getTime()
     // İleri bir tarih geçen yıla aittir (ocakta yazılan «20 Aralık»)
     return now - (at > now + 2 * DAY ? new Date(year - 1, MONTHS.indexOf(m[2]!), Number(m[1])).getTime() : at) > 10 * DAY
   })
+  return old ? dates.at(-1)!.index + dates.at(-1)![0].length : -1
 }
 /** Kaynağın manşeti o tarihi vermiyorsa eski olayla açılış arka planla açılıştır. */
 export const opensWithOldDate = (first: string, sourceTitle: string | null | undefined, now = Date.now()): boolean =>

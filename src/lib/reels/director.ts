@@ -10,6 +10,7 @@ import { missesHeadlineNews } from '@/lib/ai/editorial/headlineNews'
 import { firstPersonLeak, reportedToThirdPerson } from './firstPerson'
 import { maskInnerDots, unmaskDots } from '@/lib/text/sentenceDots'
 import { DEATH_LANGUAGE_RULE, classifySensitivity } from '@/lib/social/sensitiveNews'
+import { agePast } from '@/lib/text/pastPerfect'
 import { SPOKEN_SCRIPT_RULES, pruneSpokenScript, tidyScriptPunctuation } from './spokenScriptRules'
 import { guardRoles } from '@/lib/ai/editorial/roleGuard'
 import { formatTrDate } from '@/lib/ai/editorial/followUp'
@@ -408,7 +409,7 @@ const OLD_EVENT_FIX = 'giriş eski olayı bugün olmuş gibi veriyor. İlk cüml
 const SOURCE_LEAD_FIX = 'giriş haberin odağını değil arka planını anlatıyor. İlk cümle HABERİN ODAĞI satırındaki bilgiyi sahibiyle söylesin; skor, sayı ya da eski olay ikinci cümlede kısaca geçsin.'
 const LEAD_FIX =
   'yazdığın metnin ilk cümlesi başlıktaki asıl konuyu değil, ana olayı / arka planı anlatıyor. ' +
-  'İlk cümle başlığın konusu olan BUGÜNKÜ gelişme olsun; ana olay (skor, ilk olay) en fazla bir yan cümleyle ve geçmiş zamanla geçsin.'
+  'İlk cümle başlığın konusu olan BUGÜNKÜ gelişme olsun; ana olay (skor, ilk olay) en fazla bir yan cümleyle ya da "-mişti" ile geçsin.'
 
 /** Denetimden dönen kodların editöre (AI) anlatımı: neyi nasıl düzeltecek. */
 function fixFor(code: string, target: { lo: number; hi: number }): string {
@@ -416,7 +417,7 @@ function fixFor(code: string, target: { lo: number; hi: number }): string {
   const v = rest.join(':')
   switch (kind) {
     case 'number_not_in_source': return `"${v}" sayısı haberde yok. Bu sayıyı ve ona dayanan bilgiyi çıkar; yalnız haberde yazan sayıları kullan.`
-    case 'old_number_as_new': return `"${v}" eski habere ait. Bugünkü bilgi gibi sunma; ya çıkar ya da tarihiyle ve geçmiş zamanla tek cümlede an.`
+    case 'old_number_as_new': return `"${v}" eski habere ait. Bugünkü bilgi gibi sunma; ya çıkar ya da tarihiyle ve "-mişti" ile tek cümlede an.`
     case 'too_much_history': return 'Eski olaya birden fazla cümle ayırmışsın. En fazla tek cümle bırak, gerisini bugünkü haberle doldur.'
     case 'too_short': case 'too_short_for_story': return `metin haberi anlatmaya yetmiyor. ${target.lo}-${target.hi} karakter yaz; kim, nerede, ne oldu, nasıl oldu ve sonucu söyle.`
     case 'too_long': return `metin çok uzun. En fazla ${target.hi} karakter yaz.`
@@ -574,7 +575,7 @@ export function directorPrompt(i: DirectorInput, persona: ReelPersona, oneSenten
           (i.history?.trim() ? 'BU HABER KESİN OLARAK BİR TAKİP HABERİDİR (kullanıcı mesajında OLAYIN GEÇMİŞİ var): orada yazan bilgiyi yeniden anlatma; eski haberin sayısını bugünkü sayı gibi verme. ' : '') +
           'KATEGORİYE GÖRE YAPI VE SUNUM (bu kategorinin anlatımı budur, başka kategorinin kalıbını kullanma): ' + (i.structure?.trim() || TONE_STRUCTURE.genel) + ' ' +
           'KONUM (haberde yer varsa): yer girişte BİR KEZ ve açık söylenir, ilçe haberinde il de verilir ("Bursa\'nın İnegöl ilçesinde"); mahalle, yol, mevki gibi ayrıntı ikinci cümleye kalır; il ve ilçe adını sonraki cümlelerde yeniden söyleme; ' +
-          'geçmiş olayı gerekiyorsa en fazla tek cümleyle, tarihiyle ve geçmiş zamanla hatırlat ("20 Ekim\'de meydana gelen kazada…"); ' +
+          'geçmiş olayı gerekiyorsa en fazla tek cümleyle, tarihiyle ve "-mişti" ile hatırlat ("Kaza 20 Ekim\'de meydana gelmişti."); ' +
           'başlığı aynen tekrar etme, özetin cümlelerini kopyalama, kendi cümlelerinle anlat; ' +
           'selamlama, "merhaba", "bu haberde", "detaylar linkte" gibi kalıplar kullanma. ') +
       (i.toneHint ? `KATEGORİ TALİMATI: ${i.toneHint} ` : '') +
@@ -638,7 +639,7 @@ export async function directReel(
   let script = r.voiceText
   if (opts.finalRead && llm && r.source === 'ai' && !i.action) {
     const facts = raw.length >= 200 ? `${raw}\n\nHABER METNİMİZ (kaynakla çelişirse kaynak doğrudur):\n${ours}` : ours
-    const read = await finalRead({ script }, `${facts}${i.history?.trim() ? `\n\nÖNCEKİ GELİŞMELER:\n${i.history.trim().slice(0, 1500)}` : ''}`, async (system, user) => JSON.parse((await llm(system, user)).match(/\{[\s\S]*\}/)?.[0] ?? '') as Record<string, unknown>)
+    const read = await finalRead({ script }, `${facts}${i.history?.trim() ? `\n\nÖNCEKİ GELİŞMELER:\n${i.history.trim().slice(0, 1500)}` : ''}`, async (system, user) => JSON.parse((await llm(system, user)).match(/\{[\s\S]*\}/)?.[0] ?? '') as Record<string, unknown>, { spoken: true })
     if (read.applied.length) script = spokenForm(pruneSpokenScript(read.fields.script, `${raw}\n${ours}`))
   }
   script = rightVictim(script, `${raw}\n${ours}`, i.title)
@@ -747,7 +748,7 @@ async function writeReel(
   /** Tarihi yazılı eski olay «-mişti» ile anlatılır */
   const aged = (script: string): string => {
     if (one || i.action) return script
-    const ss = sentencesOf(fixReversedNaming(script)).map((x) => settleOldEvent(x))
+    const ss = sentencesOf(fixReversedNaming(script)).map((x, k) => (k ? agePast(settleOldEvent(x)) : settleOldEvent(x)))
     // Girişin hemen ardından aynı şeyi söyleyen cümle düşer («… şehitlik talep ediyor. Ağaoğlu ayrıca şehitlik talep ediyor.»)
     const said = contentStems(ss[0] ?? '')
     const known = new Set(nums(ss[0] ?? ''))

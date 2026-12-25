@@ -36,7 +36,7 @@ export function newsVoiceRules(input: VideoScriptInput, limit = VOICE_OPTIONS_DE
 const articleOf = (i: VideoScriptInput) => [i.title, i.spot, i.summary, i.content ? spokenSourceText(i.content) : ''].filter(Boolean).join('\n')
 const spoken = (t: string | undefined, i: VideoScriptInput) => (t ? rightVictim(tidyScriptPunctuation(pruneSpokenScript(t, articleOf(i))), articleOf(i), i.title) : (t ?? ''))
 /** Son okuma: metinler haberle karşılaştırılır */
-const proofread = async <T extends Record<string, unknown>>(fields: T, i: VideoScriptInput): Promise<T> => (await finalRead(fields, articleOf(i), finalReadAsk('video_script_final_read'))).fields
+const proofread = async <T extends Record<string, unknown>>(fields: T, i: VideoScriptInput): Promise<T> => (await finalRead(fields, articleOf(i), finalReadAsk('video_script_final_read'), { spoken: true })).fields
 
 function observeVideoCall(
   operation: string,

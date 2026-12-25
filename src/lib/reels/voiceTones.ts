@@ -170,7 +170,7 @@ export const TONE_STRUCTURE: Record<VoiceToneId, string> = {
 export const NEWS_FOCUS_RULE =
   'HABERİN ODAĞI (TÜM KATEGORİLER, kategori yapısından önce gelir): önce başlığa ve haber metnine bakıp bu haberin ASIL KONUSUNU bul. ' +
   'Haber daha önce olmuş bir olayın gelişmesi, sonucu, devamı ya da o olay hakkında yapılan yorum, değerlendirme, açıklama veya tepki ise bu bir TAKİP HABERİDİR: ' +
-  'giriş cümlesi BUGÜNKÜ GELİŞMEDİR, ana olay değil; ana olay yalnızca bağlam için en fazla bir yan cümleyle ve geçmiş zamanla geçer, ayrıntısı (skor, sayı, saat, olay anı) yeniden anlatılmaz. ' +
+  'giriş cümlesi BUGÜNKÜ GELİŞMEDİR, ana olay değil; ana olay yalnızca bağlam için en fazla bir yan cümleyle ya da "-mişti" ile geçer, ayrıntısı (skor, sayı, saat, olay anı) yeniden anlatılmaz. ' +
   'Kategori yapısındaki sıra ANA OLAY haberi içindir; takip haberinde 1. adımın yerine gelişme gelir, kalan adımlar gelişmeyi anlatır. ' +
   'Örnekler: maç sonrası hakem yorumu → "Eski hakemler, Fenerbahçe-Trabzonspor maçındaki tartışmalı pozisyonları değerlendirdi." (skorla açma); ' +
   'kayıp haberinin devamı → "Iğdır\'da iki gündür haber alınamayan çoban için arama çalışmaları sürüyor." ("kayboldu" diye açma); ' +
