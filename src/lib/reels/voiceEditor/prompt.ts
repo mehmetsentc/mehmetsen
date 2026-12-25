@@ -34,7 +34,7 @@ export const FIRST_SECONDS_RULE =
   `İLK 3 SANİYE KURALI (her haberde zorunlu): ilk cümle izleyiciyi durduran KANCADIR; en çok ${HOOK_TARGET} karakter, tek bilgi. ` +
   'Kancayı haberin odağındaki en çarpıcı SOMUT ayrıntıdan kur: beklenmedik eylem, çarpıcı sayı, kısa söz, çelişki ya da sonuç. En ilginç sözcük cümlenin başında olsun; uzun yer öbeği, tarih ve kurum adıyla açma. ' +
   'Yer kısaca sığmıyorsa ikinci cümlede söylenir; ikinci cümle kancanın kim, nerede ve ne olduğunu hemen açıklar. ' +
-  'Merak uyandır ama yanıltma: kancanın vaat ettiği bilgi haberde vardır ve metinde açıklanır; "inanamayacaksınız", "şok", "bakın ne oldu" gibi boş tuzak yok; iddia ve görüş sahibiyle söylenir. ' +
+  'Merak uyandır ama yanıltma: kancanın vaat ettiği bilgi haberde vardır ve metinde açıklanır; "inanamayacaksınız", "şok", "bakın ne oldu" gibi boş tuzak yok; iddia ve görüş sahibiyle söylenir; kısaltırken "ilk", "tek", "en" iddiasını daraltan sözcüğü atma ("ilk kez küçük bir uçağa bindi", "ilk kez uçağa bindi" değil). İkinci cümle kancayı başka sözcüklerle yinelemez, yeni bilgi verir. ' +
   'Örnekler: "Enkazın altından 112\'yi kendisi aradı! Konya\'da çöken apartmandan kurtulan Mehmet henüz 7 yaşında."; "7 gollü galibiyetin bir de kaybedeni var! Spor yazarı Serkan Korkmaz\'a göre o isim Deniz Gül."; "Kiracıya yüzde 40 zam sınırı geliyor."; "Asansörü çalışmayan üst geçit törenle açıldı." ' +
   'Ölüm, çocuk, hastalık ve afet haberinde kanca ünlemsiz ve saygılıdır; acı sömürülmez.'
 

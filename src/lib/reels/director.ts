@@ -19,6 +19,7 @@ import type { ReelPersona } from './personas'
 import { developmentLine, developmentOf, dropsNaming, fixReversedNaming, isOldEvent, missesDemand, missesDevelopment, opensWithOldDate, opensWithOldEvent, ownerlessLead, settleOldEvent } from '@/lib/ai/editorial/development'
 import { titleLooksIncomplete } from '@/lib/ai/textCompleteness'
 import { dropLoadedWords, halfVerdict } from '@/lib/ai/editorial/verdict'
+import { keepScope } from '@/lib/ai/editorial/scope'
 import { guardGoals } from '@/lib/ai/editorial/goalTally'
 import { attributeOpinion, headlineAnswer, numbersInSource, openingMissesStory, sourceTitleFits, speaksForItself, storyExcerpt, storySpeaker, tellsSourceStory, tollInsteadOfStory } from '@/lib/ai/editorial/headlineFocus'
 import { NEWS_FOCUS_RULE, TONE_STRUCTURE } from './voiceTones'
@@ -643,6 +644,8 @@ export async function directReel(
     if (read.applied.length) script = spokenForm(pruneSpokenScript(read.fields.script, `${raw}\n${ours}`))
   }
   script = rightVictim(script, `${raw}\n${ours}`, i.title)
+  // GİRİŞ (25 Ara 2026): aynı bilgi iki kez söylenmez, «ilk kez küçük uçak» «ilk kez uçak» olmaz
+  if (r.source === 'ai' && !i.action && !opts.oneSentence) script = sentencesOf(dropTwinOpening(script)).map((x) => keepScope(x, `${raw}\n${ours}`)).join(' ')
   return script === r.voiceText ? r : { ...r, voiceText: script.length > limit ? shortenToLimit(script, limit, i.title) : script }
 }
 
@@ -900,6 +903,18 @@ export function shortenToLimit(text: string, max: number, title = ''): string {
   const cut = out.slice(0, max - 1)
   const comma = cut.lastIndexOf(', ')
   return `${cut.slice(0, comma > max * 0.4 ? comma : cut.lastIndexOf(' ')).replace(/[\s,]+$/u, '')}.`
+}
+
+/** İlk iki cümle birbirinin aynısıysa eksik olanı çıkar; bilgi taşıyan ikinci cümle ve kısa kanca kalır. */
+export function dropTwinOpening(script: string): string {
+  const ss = sentencesOf(script)
+  const [a, b] = ss
+  if (!a || !b || ss.length < 4) return script
+  const inB = repeatedShare(a, contentStems(b))
+  const inA = repeatedShare(b, contentStems(a))
+  const has = (x: string, y: string) => nums(x).every((n) => nums(y).includes(n))
+  if (inB >= 0.75 && inA >= 0.6 && inB >= inA && has(a, b)) return ss.slice(1).join(' ')
+  return inA >= 0.75 && inB >= 0.6 && has(b, a) ? [a, ...ss.slice(2)].join(' ') : script
 }
 
 /** Bir cümlenin içerik kökleri (Türkçe eklerden bağımsız: kelimenin ilk 5 harfi, kısa bağlaçlar hariç). */
