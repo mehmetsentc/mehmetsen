@@ -55,8 +55,30 @@ export function lostSubject(first: string): boolean {
   return !!verb && !/(?:[ıiuü]l|[aeıiuü]n)d[ıiuü]$/u.test(verb)
 }
 
+/** «Polis diye tanıttı, yaşlı vatandaşın altınlarını aldığı iddia edildi!»: kendini tanıtan kişi cümlede yok */
+const INTRODUCED = /^(?:kendi(?:si)?ni\s+)?((?:\p{L}+\s+){1,3})(diye|olarak)\s+tanıttı,\s+(?:ardından\s+|sonra\s+)?(.+)$/iu
+const TOOK = 'al|çal|dolandır|kandır|topla|iste|götür|kaçır|soy|kaç'
+const TOOK_CLAIM = new RegExp(`(?<!\\p{L})(?:${TOOK})[dt][ıiuü]ğ[ıiuü]\\s+(?:iddia edildi|öne sürüldü|belirtildi|öğrenildi|bildirildi)[.!]*$`, 'u')
+const TOOK_ACT = new RegExp(`(?<!\\p{L})(?:${TOOK})[dt][ıiuü][.!]*$`, 'u')
+export const missingSelf = (first: string): boolean => INTRODUCED.test(first) && !/kendi(?:si)?ni/iu.test(first)
+
+/** Yalnız kaynak da «kendisini polis olarak tanıtan» diyorsa kişi cümleye girer. */
+export function introducedPerson(first: string, source: string): string {
+  const m = INTRODUCED.exec(first)
+  if (!m) return first
+  const role = lowerFirst(m[1]!.trim())
+  if (!new RegExp(`kendi(?:si|leri)?ni\\s+(?:[^\\s.]+\\s+){0,3}?${esc(role)}(?:\\s+[^\\s.]+){0,3}\\s+tanıt`, 'iu').test(source)) return first
+  const many = /tanıtan\s+(?:\p{L}+\s+)?(?:kişiler|şüpheliler|şahıslar|dolandırıcılar)/iu.test(source)
+  const self = `${many ? 'Kendilerini' : 'Kendisini'} ${role} ${m[2]}`
+  const person = many ? 'kişiler' : 'kişi'
+  if (TOOK_CLAIM.test(m[3]!)) return `${self} tanıtan ${person}${many ? 'in' : 'nin'} ${m[3]}`
+  if (TOOK_ACT.test(m[3]!)) return `${self} tanıtan ${person}, ${m[3]}`
+  return many ? first : `${self} tanıttı, ${m[3]}`
+}
+
 export function completeOpening(sentences: string[], source: string, title = ''): string[] {
   const out = sentences.map(driverNotWalking)
+  if (out[0]) out[0] = introducedPerson(out[0], source)
   // Başlık olayı öznesiyle söylüyorsa bozuk girişin yerine o okunur
   const head = title.replace(/\s+/g, ' ').trim().replace(/[.!?…]*$/u, '')
   if (out[0] && lostSubject(out[0]) && head.length <= 110 && !head.includes(':') && /\p{Ll}[dt][ıiuü]$/u.test(head)) out[0] = `${head}.`
