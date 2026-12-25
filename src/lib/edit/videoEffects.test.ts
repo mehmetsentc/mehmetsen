@@ -36,7 +36,7 @@ describe('video efektleri', () => {
     const g = args[args.indexOf('-filter_complex') + 1]!
     expect(g).toContain('trim=duration=3.000,setpts=PTS-STARTPTS[o0]')
     expect(g).toContain('[o0]rgbashift')
-    expect(g).toMatch(/\[e0\]format=yuv420p,setsar=1,fps=30\[v0\]/)
+    expect(g).toMatch(/\[e0\]format=yuv420p,setsar=1,fps=30,[^;]*\[v0\]/)
   })
   it('Reels: açılış efekti yalnız ilk parçaya, sürekli efekt tüm videoya', () => {
     const v = reelEffectGraph('zoom-vurus', '0:v', 'vfx', 1080, 1920)!

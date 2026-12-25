@@ -238,7 +238,7 @@ export function editFfmpegArgs(a: BuildInput): string[] {
   a.clips.forEach((bc, i) => {
     const c = bc.clip
     const D = clipMs(c) / 1000
-    const pre: string[] = bc.kind === 'video' ? hdrToSdrFilters(bc.hdr ?? null) : a.segment ? ['format=yuv420p', 'loop=loop=-1:size=1:start=0', 'setpts=N/30/TB', `trim=duration=${D.toFixed(3)}`] : []
+    const pre: string[] = bc.kind === 'video' ? hdrToSdrFilters(bc.hdr ?? null) : a.segment ? ['format=yuv420p', 'loop=loop=-1:size=1:start=0', 'settb=1/30', 'setpts=N', `trim=duration=${D.toFixed(3)}`] : []
     if (c.crop) pre.push(`crop=iw*${c.crop.w}:ih*${c.crop.h}:iw*${c.crop.x}:ih*${c.crop.y}`)
     if (c.flipH) pre.push('hflip')
     pre.push(bc.kind === 'video' && Math.abs(c.speed - 1) > 0.001 ? `setpts=(PTS-STARTPTS)/${c.speed}` : 'setpts=PTS-STARTPTS')
@@ -266,7 +266,9 @@ export function editFfmpegArgs(a: BuildInput): string[] {
     if (c.animIn === 'zoom' || c.animOut === 'zoom') post.push(`zoompan=z='1+${zIn}+${zOut}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=${W}x${H}:fps=30`)
     if (c.animIn === 'fade') post.push('fade=t=in:st=0:d=0.4')
     if (c.animOut === 'fade') post.push(`fade=t=out:st=${Math.max(0, D - 0.4).toFixed(3)}:d=0.4`)
-    post.push('format=yuv420p', 'setsar=1', 'fps=30')
+    // Klip kare sayısı kesindir: bir kare eksik kalırsa düz kesmenin 40 ms'lik xfade'i ilk girişte kare
+    // bulamaz, sonraki klibin bütün karelerini aynı ana yığar (görüntü donar, video kısalır).
+    post.push('format=yuv420p', 'setsar=1', 'fps=30', 'tpad=stop=3:stop_mode=clone', `trim=end_frame=${Math.ceil(D * 30 - 1e-6)}`)
     // VİDEO EFEKTİ: klip tuvale yerleştikten sonra (t = klibin başı)
     const fx = effectFilter(c.effect, `o${i}`, `e${i}`, W, H, `fx${i}`)
     if (fx) {

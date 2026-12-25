@@ -31,7 +31,7 @@ describe('SES-SÜRE: seslendirme bitmeden video bitmez', () => {
       duckUnderVoice: true,
     }
     const g0 = editFfmpegArgs(base).join(' ')
-    expect(g0).not.toContain('tpad')
+    expect(g0).not.toContain('tpad=stop_mode')
     const hold = voiceHoldMs(4_000, [voice(0, 6_000)], [], '9:16')
     const args = editFfmpegArgs({ ...base, holdMs: hold })
     const graph = args[args.indexOf('-filter_complex') + 1]!
