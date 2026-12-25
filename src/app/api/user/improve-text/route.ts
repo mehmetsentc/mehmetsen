@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
-import { finalRead, finalReadAsk } from '@/lib/ai/editorial/finalRead'
+import { finalRead } from '@/lib/ai/editorial/finalRead'
+import { finalReadAsk } from '@/lib/ai/editorial/finalReadAsk'
 import { verifyFirebaseIdToken } from '@/lib/apiAuth.server'
 import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/rateLimit'
 import { deepseekChatCompletion, getDeepSeekApiKey } from '@/lib/ai/deepseekClient'

@@ -4,7 +4,8 @@
  * Haber burada YAZILMAZ: istemci mevcut haber oluşturma yoluna (POST /api/admin/news) taslak olarak gönderir;
  * yetki, il kapsamı ve slug kuralları orada uygulanır.
  */
-import { finalRead, finalReadAsk } from '@/lib/ai/editorial/finalRead'
+import { finalRead } from '@/lib/ai/editorial/finalRead'
+import { finalReadAsk } from '@/lib/ai/editorial/finalReadAsk'
 import { NextResponse } from 'next/server'
 import { verifyCmsToken } from '@/lib/cmsAuthServer'
 import { runWithAiUsageContext } from '@/lib/ai/usage/context'

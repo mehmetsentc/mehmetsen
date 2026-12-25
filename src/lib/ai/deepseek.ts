@@ -404,7 +404,8 @@ export async function deepseekEditArticle(input: GeminiEditInput): Promise<Gemin
   )
   const edited = parseEditorJson(raw, DEEPSEEK_MODEL)
   // Son okuma (25 Ara 2026): yazılan haber kaynakla karşılaştırılır
-  const { finalRead, finalReadAsk } = await import('./editorial/finalRead')
+  const { finalRead } = await import('./editorial/finalRead')
+  const { finalReadAsk } = await import('./editorial/finalReadAsk')
   const read = await finalRead(
     { title: edited.title, spot: edited.spot, summary: edited.summary, content: edited.content },
     [input.originalTitle, input.originalSummary, input.originalContent, input.enrichedContent].filter(Boolean).join('\n\n'),

@@ -10,7 +10,8 @@
  * Pipeline'ın beklediği AiRewriteResult formatına dönüştürür.
  */
 
-import { finalRead, finalReadAsk } from '@/lib/ai/editorial/finalRead'
+import { finalRead } from '@/lib/ai/editorial/finalRead'
+import { finalReadAsk } from '@/lib/ai/editorial/finalReadAsk'
 import { writeArticle } from './stage1_contentWriter'
 import { describeGoalFixes, guardGoalFields } from '@/lib/ai/editorial/goalTally'
 import { fixHeadlineFocus } from '@/lib/ai/editorial/headlineFocus'

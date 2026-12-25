@@ -3,11 +3,12 @@
  * yaptığını karıştırabiliyor (ölen gence hapis cezası, babanın sözü ölen oğluna, «arkadaşı» yerine «kişi»). Hata türlerini
  * tek tek yakalamak yetmedi. Bu adım bitmiş metni kaynağın yanına koyar ve yalnız yanlış cümleleri sorar. Öneri körlemesine
  * uygulanmaz: cümle metinde aynen geçmeli, düzeltmenin dayanağı kaynakta bulunmalı, yeni sayı ya da ad eklenmemeli.
+ * Saf modül: panel de (director üzerinden) içe aktarır; sunucu çağrısı `finalReadAsk.ts` dosyasındadır.
  */
 import { titleLooksIncomplete } from '@/lib/ai/textCompleteness'
 
 export type FinalReadFix = { yanlis: string; dogru: string; kanit: string }
-type Ask = (system: string, user: string) => Promise<Record<string, unknown>>
+export type FinalReadAsk = (system: string, user: string) => Promise<Record<string, unknown>>
 type Options = {
   /** Köşe ve analiz: görüş cümlesi silinmez, yalnız yanlış olgu düzelir */
   opinion?: boolean
@@ -106,7 +107,7 @@ export function applyFinalRead<T extends Record<string, unknown>>(fields: T, fix
 }
 
 /** Metni kaynakla karşılaştırır. Kaynak kısaysa, kapalıysa ya da çağrı düşerse metin aynen kalır (`checked: false`). */
-export async function finalRead<T extends Record<string, unknown>>(fields: T, source: string, ask: Ask, o: Options = {}): Promise<{ fields: T; applied: FinalReadFix[]; checked: boolean }> {
+export async function finalRead<T extends Record<string, unknown>>(fields: T, source: string, ask: FinalReadAsk, o: Options = {}): Promise<{ fields: T; applied: FinalReadFix[]; checked: boolean }> {
   const same = { fields, applied: [] as FinalReadFix[], checked: false }
   if (!finalReadEnabled() || source.trim().length < 150) return same
   try {
@@ -118,22 +119,5 @@ export async function finalRead<T extends Record<string, unknown>>(fields: T, so
   } catch (e) {
     console.warn('[son okuma] yapılamadı:', e instanceof Error ? e.message.slice(0, 120) : 'hata')
     return same
-  }
-}
-
-/** Panel, otomatik hat ve video metinleri için ortak çağrı (sistemin kullandığı modelle). */
-export function finalReadAsk(agentName: string, timeoutMs = 25_000): Ask {
-  return async (system, user) => {
-    const { deepseekChatCompletion } = await import('@/lib/ai/deepseekClient')
-    const raw = await deepseekChatCompletion({
-      messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
-      temperature: 0.1,
-      maxTokens: 1500,
-      timeoutMs,
-      disableThinking: true,
-      jsonMode: true,
-      telemetry: { agentName, operation: 'final_read', attempt: 1, promptVersion: 'final-read:v1' },
-    })
-    return JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] ?? raw) as Record<string, unknown>
   }
 }

@@ -322,7 +322,8 @@ async function generateWithDeepSeek(
 export async function generateSocialContent(title: string, description: string, cityName = 'Çanakkale', history = ''): Promise<AISocialContent | null> {
   const written = await writeSocialContent(title, description, cityName, history)
   if (!written) return null
-  const { finalRead, finalReadAsk } = await import('@/lib/ai/editorial/finalRead')
+  const { finalRead } = await import('@/lib/ai/editorial/finalRead')
+  const { finalReadAsk } = await import('@/lib/ai/editorial/finalReadAsk')
   const read = await finalRead({ storySummary: written.storySummary, caption: written.caption }, [title, description, history].filter(Boolean).join('\n\n'), finalReadAsk('social_final_read', 15_000))
   return read.applied.length ? { ...written, ...read.fields } : written
 }

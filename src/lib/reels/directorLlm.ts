@@ -16,7 +16,7 @@ type EditorLlm = (system: string, user: string) => Promise<string>
 
 const text = { type: 'string' } as const
 const list = { type: 'array', items: text } as const
-const shape = (properties: Record<string, object>) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false })
+const shape = (properties: Record<string, object>): Record<string, unknown> => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false })
 const style = { type: 'string', enum: ['haber', 'spor', 'magazin', 'analiz'] } as const
 
 /**
@@ -24,7 +24,7 @@ const style = { type: 'string', enum: ['haber', 'spor', 'magazin', 'analiz'] } a
  * («facts») çıkaramıyor, kancayı («hook») veremiyor, kanca çağrısı («hooks») da hep boş dönüyordu. Alan sırası yazım
  * sırasıdır: önce olgular, sonra kanca, sonra metin.
  */
-export function editorSchema(system: string): object {
+export function editorSchema(system: string): Record<string, unknown> {
   if (system.includes('{"duzeltmeler":')) return shape({ duzeltmeler: { type: 'array', items: shape({ yanlis: text, kanit: text, dogru: text }) } })
   if (system.includes('{"hooks":')) return shape({ hooks: list })
   if (system.includes('"facts":{')) return shape({ style, facts: shape({ son_gelisme: text, kisiler: text, sira: list }), hook: text, script: text })

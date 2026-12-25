@@ -1,5 +1,6 @@
 import { getAdminFirestore } from '@/lib/firebase/admin'
-import { finalRead, finalReadAsk } from '@/lib/ai/editorial/finalRead'
+import { finalRead } from '@/lib/ai/editorial/finalRead'
+import { finalReadAsk } from '@/lib/ai/editorial/finalReadAsk'
 import { Collections } from '@/lib/firebase/collections'
 import { getAiEditorById, listAiEditors } from '@/lib/ai/editorial/aiEditorService'
 import { buildEditorPrompt } from '@/lib/ai/editorial/promptBuilder'

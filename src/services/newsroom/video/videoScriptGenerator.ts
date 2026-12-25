@@ -4,7 +4,8 @@
  * Uses GPT-4o-mini for speed and cost efficiency at high volume.
  */
 
-import { finalRead, finalReadAsk } from '@/lib/ai/editorial/finalRead'
+import { finalRead } from '@/lib/ai/editorial/finalRead'
+import { finalReadAsk } from '@/lib/ai/editorial/finalReadAsk'
 import { rightVictim } from '@/lib/ai/editorial/victim'
 import { recordDirectDeepSeekObservation } from '@/lib/ai/deepseekClient'
 import { PRESENTER_RULES } from '@/lib/ai/editorial/followUp'
