@@ -174,6 +174,23 @@ export const STATIC_TR_VOICES: VoiceInfo[] = [
   ...['Charon', 'Fenrir', 'Orus', 'Puck'].map((n) => ({ name: `tr-TR-Chirp3-HD-${n}`, gender: 'MALE', tier: 'chirp' }) as VoiceInfo),
 ]
 
+/**
+ * Hakkı dolan Türkçe Google sesinin yerine sırayla denenecek sesler: aynı cinsiyet, önce haberin tarzına
+ * ayrılmış ses, sonra WaveNet, en son Standard. Dolan ses türünden hiçbiri denenmez.
+ */
+export function spareFreeVoices(voice: string, preferred?: string | null): string[] {
+  if (!voice.startsWith('tr-TR-')) return []
+  const info = (name: string | null | undefined) => STATIC_TR_VOICES.find((v) => v.name === name)
+  const from = info(voice)
+  const tierOf = (name: string) => (/chirp/i.test(name) ? 'chirp' : /wavenet/i.test(name) ? 'wavenet' : /standard/i.test(name) ? 'standard' : 'other')
+  const gender = from?.gender ?? 'FEMALE'
+  const wanted = info(preferred)
+  const names = [...(wanted?.gender === gender ? [wanted] : []), ...['wavenet', 'standard'].map((t) => STATIC_TR_VOICES.find((v) => v.tier === t && v.gender === gender))]
+    .flatMap((v) => (v && v.tier !== 'chirp' && v.tier !== tierOf(voice) ? [v] : []))
+  // her türden bir ses yeter: hak tür başınadır
+  return names.filter((v, k) => names.findIndex((x) => x.tier === v.tier) === k).map((v) => v.name)
+}
+
 const TIER_ORDER = ['standard', 'wavenet', 'neural2', 'chirp', 'studio']
 
 export function sortVoices(list: VoiceInfo[]): VoiceInfo[] {

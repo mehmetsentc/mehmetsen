@@ -910,8 +910,13 @@ export function dropTwinOpening(script: string): string {
   const ss = sentencesOf(script)
   const [a, b] = ss
   if (!a || !b || ss.length < 4) return script
-  const inB = repeatedShare(a, contentStems(b))
-  const inA = repeatedShare(b, contentStems(a))
+  // «kızı» / «kızının», «okul» / «okula»: kısa sözcükte ek farkı aynı bilgidir
+  const share = (x: string, y: string) => {
+    const [X, Y] = [[...contentStems(x)], [...contentStems(y)]]
+    return X.filter((w) => Y.some((v) => w === v || (!/\d/.test(w + v) && (w.startsWith(v) || v.startsWith(w))))).length / Math.max(1, X.length)
+  }
+  const inB = share(a, b)
+  const inA = share(b, a)
   const has = (x: string, y: string) => nums(x).every((n) => nums(y).includes(n))
   if (inB >= 0.75 && inA >= 0.6 && inB >= inA && has(a, b)) return ss.slice(1).join(' ')
   return inA >= 0.75 && inB >= 0.6 && has(b, a) ? [a, ...ss.slice(2)].join(' ') : script

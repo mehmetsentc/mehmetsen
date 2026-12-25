@@ -36,6 +36,10 @@ describe('giriş aynı bilgiyi iki kez söylemez', () => {
   it('ikinci cümle daha eksikse o düşer', () => {
     expect(dropTwinOpening(`${whole} ${broken} ${rest}`)).toBe(`${whole} ${rest}`)
   })
+  it('kısa sözcükler farklı ek alsa da yineleme yakalanır (canlı deneme, 25 Ara)', () => {
+    const a = "Almina Ağaoğlu'nun annesi, kızının adının okula verilmesini ve şehitlik unvanı verilmesini talep ediyor."
+    expect(dropTwinOpening(`${a} Almina Ağaoğlu'nun annesi kızı için okul adı ve şehitlik istiyor. ${rest}`)).toBe(`${a} ${rest}`)
+  })
   it('yeni bilgi veren ikinci cümle ve kanca kalır', () => {
     for (const t of [
       `Kiracıya yüzde 40 zam sınırı geliyor. Düzenleme, ocak ayında Meclis'e sunulacak ve yeni sözleşmeleri kapsayacak. ${rest}`,

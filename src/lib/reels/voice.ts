@@ -12,6 +12,7 @@ import { sentencesOf } from './director'
 import { spokenTurkish } from './foreignLexicon'
 import { pronunciationPrompt, toPronunciationSsml } from './pronunciation'
 import { parseApiVoice } from './apiVoiceRules'
+import { spareFreeVoices } from './voiceRules'
 import { tuningAudioConfig, type VoiceTuning } from './voiceTuning'
 
 const TTS_ENDPOINT = 'https://texttospeech.googleapis.com/v1/text:synthesize'
@@ -99,6 +100,30 @@ async function requestGoogleTts(key: string, payload: { text: string } | { ssml:
   return Buffer.from(json.audioContent, 'base64') // LINEAR16 comes with a WAV header
 }
 
+/**
+ * KOTA (25 Ara 2026): Chirp 3 HD'nin ücretsiz hakkı bitince WaveNet ve Standard boş dururken videolar sessiz çıkıyordu.
+ * Seçilen Google sesinin hakkı biterse aynı cinsiyette, hakkı kalan ücretsiz bir Google sesi okur; ücretli kullanıma
+ * geçilmez. Bütün haklar bittiyse kota hatası sürer ve çağıran sessiz şablona düşer.
+ */
+async function readWithGoogle(text: string, signal: AbortSignal | undefined, choice: NonNullable<Parameters<typeof synthesizeReelVoice>[2]> & { fallbackVoice?: string | null }): Promise<{ wav: Buffer; voice?: string; note?: string }> {
+  try {
+    return { wav: await synthesizeReelVoice(text, signal, choice) }
+  } catch (err) {
+    if (!(err instanceof Error) || err.name !== 'TtsQuotaError') throw err
+    const from = choice.voice || reelVoiceConfig().voice
+    for (const voice of spareFreeVoices(from, choice.fallbackVoice)) {
+      try {
+        const wav = await synthesizeReelVoice(text, signal, { ...choice, voice })
+        console.warn('[reels] Google ses hakkı doldu, boş haktaki ses okudu:', from, '→', voice)
+        return { wav, voice, note: `Seçilen sesin (${from}) bu ayki ücretsiz hakkı doldu; haberi ${voice} okudu.` }
+      } catch (next) {
+        if (!(next instanceof Error) || next.name !== 'TtsQuotaError') throw next
+      }
+    }
+    throw err
+  }
+}
+
 export type GeminiVoiceChoice = { style: string; voice: string; budgetUsd: number; model?: string }
 
 /**
@@ -120,8 +145,8 @@ export async function synthesizeReelVoiceEx(
       console.warn('[reels] API Merkezi sesi yerine Google sesi:', why)
       const voice = choice.fallbackVoice || reelVoiceConfig().voice
       // ilk isteğin süresi dolmuş olabilir: yedek sesin kendi süresi var
-      const wav = await synthesizeReelVoice(text, AbortSignal.timeout(30_000), { ...choice, voice })
-      return { wav, engine: 'google', voice, note: `Kategorinin sesi okuyamadı (${why}); yedek ses kullanıldı.` }
+      const r = await readWithGoogle(text, AbortSignal.timeout(30_000), { ...choice, voice })
+      return { wav: r.wav, engine: 'google', voice: r.voice ?? voice, note: `Kategorinin sesi okuyamadı (${why}); yedek ses kullanıldı.` }
     }
   }
   const key = process.env.GOOGLE_TTS_API_KEY?.trim()
@@ -142,11 +167,11 @@ export async function synthesizeReelVoiceEx(
       if (reservation) await adjustGeminiUsd(reservation, 0)
       const note = err instanceof Error ? err.message.slice(0, 160) : 'gemini_error'
       console.warn('[reels] Gemini TTS fallback:', note)
-      const wav = await synthesizeReelVoice(text, signal, choice)
-      return { wav, engine: 'google', note }
+      const r = await readWithGoogle(text, signal, choice)
+      return { ...r, engine: 'google', note: [note, r.note].filter(Boolean).join(' ') }
     }
   }
-  return { wav: await synthesizeReelVoice(text, signal, choice), engine: 'google' }
+  return { ...(await readWithGoogle(text, signal, choice)), engine: 'google' }
 }
 
 /** Bir seferde sese giden en uzun metin: Gemini 1500, Google 5000 bayt kabul eder; okunuşta sayı ve kısaltma uzar. */
@@ -177,10 +202,10 @@ export async function synthesizeLongReelVoice(text: string, timeoutMs: number, c
   let head: Awaited<ReturnType<typeof synthesizeReelVoiceEx>> | null = null
   for (const part of parts) {
     const r = await synthesizeReelVoiceEx(part, AbortSignal.timeout(timeoutMs), choice)
-    if (head && r.engine !== head.engine) {
+    if (head && (r.engine !== head.engine || r.voice !== head.voice)) {
       wavs.length = 0
       // iki sonuçtan Google'ın okuduğu, yedek sesin adını taşır (Gemini yedeğinde ad yoktur: seçilen Google sesi)
-      const spare = r.engine === 'google' ? r : head
+      const spare = [r, head].find((x) => x.engine === 'google' && x.voice) ?? (r.engine === 'google' ? r : head)
       const voice = spare.voice ?? choice.voice
       for (const x of parts) wavs.push(await synthesizeReelVoice(x, AbortSignal.timeout(timeoutMs), { ...choice, voice }))
       head = { ...spare, engine: 'google' }
