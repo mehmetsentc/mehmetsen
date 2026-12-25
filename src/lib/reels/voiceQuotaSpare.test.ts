@@ -99,6 +99,8 @@ describe('ses hakkı dolunca', () => {
     await expect(synthesizeReelVoice('Merhaba.', undefined, { voice: KORE })).rejects.toMatchObject({ name: 'TtsQuotaError' })
   })
   it('yabancı dil sesi Türkçe sesle değişmez', () => {
+    for (const n of ['Achird', 'Algenib', 'Orus']) expect(spareFreeVoices(`tr-TR-Chirp3-HD-${n}`)).toEqual(['tr-TR-Wavenet-B', 'tr-TR-Standard-B'])
+    expect(spareFreeVoices('tr-TR-Chirp3-HD-Achernar')).toEqual(['tr-TR-Wavenet-A', 'tr-TR-Standard-A'])
     expect(spareFreeVoices('en-US-Wavenet-D')).toEqual(['en-US-Standard-D'])
     expect(spareFreeVoices('tr-TR-Wavenet-E')).toEqual(['tr-TR-Standard-B', 'tr-TR-Chirp3-HD-Charon'])
   })

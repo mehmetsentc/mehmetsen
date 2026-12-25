@@ -174,6 +174,9 @@ export const STATIC_TR_VOICES: VoiceInfo[] = [
   ...['Charon', 'Fenrir', 'Orus', 'Puck'].map((n) => ({ name: `tr-TR-Chirp3-HD-${n}`, gender: 'MALE', tier: 'chirp' }) as VoiceInfo),
 ]
 
+/** Google'ın erkek Chirp 3 HD sesleri: yukarıdaki kısa listede olmayanların yedeği de erkek ses olsun */
+const CHIRP_MALE = /-(Achird|Algenib|Algieba|Alnilam|Charon|Enceladus|Fenrir|Iapetus|Orus|Puck|Rasalgethi|Sadachbia|Sadaltager|Schedar|Umbriel|Zubenelgenubi)$/
+
 /**
  * Hakkı dolan Google sesinin yerine sırayla denenecek Google sesleri. Türkçede aynı cinsiyet: önce haberin tarzına
  * ayrılmış ses, sonra WaveNet, Standard ve Chirp. Hak ses türü başına olduğundan her türden bir ses yeter.
@@ -184,7 +187,7 @@ export function spareFreeVoices(voice: string, preferred?: string | null): strin
   if (!voice.startsWith('tr-TR-')) return m ? [`${m[1]}${m[2] === 'Wavenet' ? 'Standard' : 'Wavenet'}-${m[3]}`] : []
   const info = (name: string | null | undefined) => STATIC_TR_VOICES.find((v) => v.name === name)
   const full = /chirp/i.test(voice) ? 'chirp' : /wavenet/i.test(voice) ? 'wavenet' : /standard/i.test(voice) ? 'standard' : 'other'
-  const gender = info(voice)?.gender ?? 'FEMALE'
+  const gender = info(voice)?.gender ?? (CHIRP_MALE.test(voice) ? 'MALE' : 'FEMALE')
   const wanted = info(preferred)
   const list = [...(wanted?.gender === gender ? [wanted] : []), ...['wavenet', 'standard', 'chirp'].flatMap((t) => STATIC_TR_VOICES.find((v) => v.tier === t && v.gender === gender) ?? [])]
     .filter((v) => v.tier !== full)
