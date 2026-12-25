@@ -23,7 +23,9 @@ export function placeIntoLead(first: string, second: string | undefined, source:
   if (/^["“«]/u.test(first) || /\p{Lu}[\p{L}]+['’][dt][ae](?!\p{L})/u.test(first)) return first
   const word = first.split(/[\s,'’]/)[0]!
   // Kişi / kurum adıyla başlıyorsa büyük harf kalır (kaynakta cümle içinde de büyük yazılmış)
-  const proper = /^\S+['’]/u.test(first) || new RegExp(`[\\p{Ll},]\\s+${esc(word)}(?!\\p{L})`, 'u').test(source) || /^\p{Lu}{2}/u.test(word)
+  // Başlık noktasız biter: satır sonundan sonraki sözcük cümle içi sayılmaz (canlı: «Denizli'de Ceviz toplamaya», «Muğla'da Polis»)
+  const seen = (w: string, before: string) => new RegExp(`${before}${esc(w)}(?!\\p{L})`, 'u').test(source)
+  const proper = /^\S+['’]/u.test(first) || /^\p{Lu}{2}/u.test(word) || (seen(word, '[\\p{Ll},][^\\S\\n]+') && !seen(lowerFirst(word), '(?<!\\p{L})'))
   return `${inPlace(city)} ${proper ? first : lowerFirst(first)}`
 }
 
@@ -46,8 +48,18 @@ export const driverNotWalking = (sentence: string): string =>
     ? sentence.replace(/(?:yolda\s+)?(?:birlikte|beraber)\s+yürüdüğü\s+/giu, '')
     : sentence
 
-export function completeOpening(sentences: string[], source: string): string[] {
+/** «İki kadına çarptığı iddia edildi, ardından birine saldırdı.»: edilgen yüklemden sonra kimin yaptığı söylenmeyen eylem */
+const LOST_SUBJECT = /(?:iddia edildi|öne sürüldü|belirtildi|öğrenildi|bildirildi),?\s+(?:ve\s+)?(?:ardından|(?:daha\s+)?sonra)\s+(?:[^\s,]+\s+){0,4}(\p{Ll}+[dt][ıiuü])[.!]*$/u
+export function lostSubject(first: string): boolean {
+  const verb = LOST_SUBJECT.exec(first)?.[1]
+  return !!verb && !/(?:[ıiuü]l|[aeıiuü]n)d[ıiuü]$/u.test(verb)
+}
+
+export function completeOpening(sentences: string[], source: string, title = ''): string[] {
   const out = sentences.map(driverNotWalking)
+  // Başlık olayı öznesiyle söylüyorsa bozuk girişin yerine o okunur
+  const head = title.replace(/\s+/g, ' ').trim().replace(/[.!?…]*$/u, '')
+  if (out[0] && lostSubject(out[0]) && head.length <= 110 && !head.includes(':') && /\p{Ll}[dt][ıiuü]$/u.test(head)) out[0] = `${head}.`
   if (out[0]) out[0] = placeIntoLead(objectIntoLead(out[0], source), out[1], source)
   return out
 }

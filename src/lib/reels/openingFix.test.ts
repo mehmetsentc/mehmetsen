@@ -22,6 +22,15 @@ describe('giriş tamamlama (canlı Mardin, 26 Ara 2026)', () => {
     expect(placeIntoLead('Bir kadın hayatını kaybetti.', 'Şüpheli Mardin\'de yakalandı.', source)).toBe('Bir kadın hayatını kaybetti.')
     expect([inPlace('Sivas'), inPlace('Uşak'), inPlace('İzmir'), inPlace('Muş')]).toEqual(["Sivas'ta", "Uşak'ta", "İzmir'de", "Muş'ta"])
   })
+  it('ilk sözcük özel ad değilse küçük harfle devam eder (canlı: Çivril, Milas)', () => {
+    expect(placeIntoLead('Ceviz toplamaya giden 68 yaşındaki adam hayatını kaybetti.', "Olay Denizli'nin Çivril ilçesinde yaşandı.", "Yaşlı adam hayatını kaybetti\nCeviz toplamaya giden adam bulunamadı.")).toBe("Denizli'de ceviz toplamaya giden 68 yaşındaki adam hayatını kaybetti.")
+    expect(placeIntoLead('Polis olduğunu söyleyen şüpheli altınları aldı!', "Olay Muğla'nın Milas ilçesinde yaşandı.", 'Milas Polis Merkezi arandı. Kendisini polis olarak tanıttı.')).toBe("Muğla'da polis olduğunu söyleyen şüpheli altınları aldı!")
+  })
+  it('öznesi kaybolan girişin yerine başlık okunur (canlı: Artuklu)', () => {
+    const t = "Artuklu'da iki kadına çarpan sürücü, kadınlardan birini bıçakladı"
+    expect(completeOpening(['Önce aracıyla iki kadına çarptığı iddia edildi, ardından birine bıçakla saldırdı.', place], source, t)[0]).toBe(`${t}.`)
+    expect(completeOpening(["Mardin'de bir kişinin silahla vurulduğu iddia edildi, ardından şüpheli yakalandı.", place], source, t)[0]).toContain('yakalandı')
+  })
   it('sürücü çarptığı kişilerle birlikte yürüyor olmaz', () => {
     expect(completeOpening(["Şüpheli, birlikte yürüdüğü eşi 25 yaşındaki Esra ile 19 yaşındaki Eda'ya aracıyla çarptı."], source)[0]).toBe("Şüpheli, eşi 25 yaşındaki Esra ile 19 yaşındaki Eda'ya aracıyla çarptı.")
     expect(completeOpening(['Birlikte yürüdüğü arkadaşı durumu polise bildirdi.'], source)[0]).toContain('Birlikte yürüdüğü')
