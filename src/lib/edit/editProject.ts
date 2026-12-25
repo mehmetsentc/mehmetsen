@@ -105,10 +105,17 @@ export interface TextItem {
   sticker?: string
 }
 
-export type AudioKind = 'music' | 'voice'
+export type AudioKind = 'music' | 'voice' | 'sfx'
 export const MUSIC_PRESETS = ['sondakika', 'kurumsal', 'enerjik', 'modern', 'sakin', 'akustik', 'lofi'] as const
 export type MusicPreset = (typeof MUSIC_PRESETS)[number]
 export const MUSIC_LABEL: Record<MusicPreset, string> = { sondakika: 'Son dakika', kurumsal: 'Kurumsal', enerjik: 'Enerjik', modern: 'Modern', sakin: 'Sakin', akustik: 'Akustik', lofi: 'Lo-fi' }
+
+/** SES EFEKTLERİ: assets/audio/broadcast/<ad>.wav; bir kez çalar. Süreler dosyadan ölçüldü. */
+export const SFX = ['whoosh-up', 'whoosh-down', 'click'] as const
+export type Sfx = (typeof SFX)[number]
+export const SFX_LABEL: Record<Sfx, string> = { 'whoosh-up': 'Yükselen geçiş sesi', 'whoosh-down': 'Alçalan geçiş sesi', click: 'Tık sesi' }
+export const SFX_MS: Record<Sfx, number> = { 'whoosh-up': 450, 'whoosh-down': 500, click: 35 }
+export const SFX_VOLUME = 0.35
 
 export interface AudioItem {
   id: string
@@ -116,6 +123,8 @@ export interface AudioItem {
   /** voice: the TTS asset; music: null when a preset bed is used */
   assetId: string | null
   music: MusicPreset | null
+  /** sfx: hangi ses (yalnız bu türde bulunur) */
+  sfx?: Sfx
   /** voice: what was read out (shown on the track) */
   text: string | null
   startMs: number
@@ -153,11 +162,15 @@ export interface EditProject {
 
 // ── limits ───────────────────────────────────────────────────────────────────
 
-export const MAX_ASSETS = 60
-export const MAX_CLIPS = 60
-export const MAX_TEXTS = 40
-export const MAX_AUDIO = 12
-export const MAX_TOTAL_MS = 180_000
+export const MAX_ASSETS = 200
+export const MAX_CLIPS = 300
+export const MAX_TEXTS = 400
+export const MAX_AUDIO = 80
+/** Reels, kare ve diğer oranlar 3 dakika; 16:9 (YouTube) 20 dakika. */
+export const MAX_SHORT_MS = 180_000
+export const MAX_TOTAL_MS = 1_200_000
+export const maxTotalMs = (aspect: Aspect): number => (aspect === '16:9' ? MAX_TOTAL_MS : MAX_SHORT_MS)
+export const tooLongText = (aspect: Aspect): string => (aspect === '16:9' ? 'Video en fazla 20 dakika olabilir' : 'Bu oranda video en fazla 3 dakika olabilir; daha uzunu için 16:9 seçin')
 export const MIN_CLIP_MS = 300
 export const IMAGE_DEFAULT_MS = 3_000
 export const TRANSITION_MS = 500
@@ -219,13 +232,14 @@ export function timeline(clips: Array<Pick<VideoClip, 'inMs' | 'outMs' | 'speed'
 /**
  * SES-SÜRE (Aralık 2026): seslendirme kliplerden uzunsa video sesten önce bitmesin diye son kare
  * tutulur. Dönen değer: kliplerin sonuna eklenecek bekleme (ms). Ses süresi item.endMs ya da
- * seslendirme dosyasının ölçülmüş süresinden (asset.durationMs) gelir; toplam 3 dakikayı aşmaz.
+ * seslendirme dosyasının ölçülmüş süresinden (asset.durationMs) gelir; toplam, oranın süre sınırını aşmaz.
  */
 export const VOICE_TAIL_MS = 600
 export function voiceHoldMs(
   clipsTotal: number,
   audio: Array<Pick<AudioItem, 'kind' | 'assetId' | 'startMs' | 'endMs'>>,
   assets: Array<Pick<EditAsset, 'id' | 'durationMs'>>,
+  aspect: Aspect,
 ): number {
   if (clipsTotal <= 0) return 0
   let end = 0
@@ -235,7 +249,7 @@ export function voiceHoldMs(
     if (len > 0) end = Math.max(end, a.startMs + len)
   }
   if (!end) return 0
-  const need = Math.min(MAX_TOTAL_MS, end + VOICE_TAIL_MS)
+  const need = Math.min(maxTotalMs(aspect), end + VOICE_TAIL_MS)
   return Math.max(0, Math.round(need - clipsTotal))
 }
 
@@ -328,13 +342,15 @@ export function parseText(raw: unknown): Parsed<TextItem> {
 export function parseAudio(raw: unknown, assets: EditAsset[]): Parsed<AudioItem> {
   const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
   if (!isItemId(o.id)) return bad('audio.id', 'Ses kimliği geçersiz')
-  const kind = pick(o.kind, ['music', 'voice'] as const, 'music')
+  const kind = pick(o.kind, ['music', 'voice', 'sfx'] as const, 'music')
   const asset = typeof o.assetId === 'string' ? assets.find((a) => a.id === o.assetId && a.kind === 'audio') : undefined
   const music = kind === 'music' && !asset ? pick(o.music, MUSIC_PRESETS, 'modern') : null
   if (kind === 'voice' && !asset) return bad('audio.assetId', 'Seslendirme dosyası bulunamadı')
   const s = ms(o.startMs)
   const e = o.endMs === null || o.endMs === undefined ? null : ms(o.endMs)
   if (!Number.isFinite(s)) return bad('audio.range', 'Sesin başlangıcı geçersiz')
+  // Efekt yarım saniyeliktir: bitişi dosyadır, yumuşak giriş onu duyulmaz yapar.
+  if (kind === 'sfx') return { ok: true, value: { id: o.id, kind, assetId: null, music: null, sfx: pick(o.sfx, SFX, 'whoosh-up'), text: null, startMs: s, endMs: null, volume: Math.round(num(o.volume, SFX_VOLUME, 0, 2) * 100) / 100, fade: false } }
   if (e !== null && (!Number.isFinite(e) || e - s < 300)) return bad('audio.range', 'Ses en az 0,3 sn olmalı')
   return {
     ok: true,
@@ -381,13 +397,14 @@ export function parseEdit(raw: Record<string, unknown>, prev: EditProject): Pars
     audio = out
   }
   const total = timeline(clips).total
-  if (total > MAX_TOTAL_MS) return bad('clips', `Video en fazla 3 dakika olabilir (şu an ${Math.round(total / 1000)} sn)`)
+  const aspect = has('aspect') ? pick(raw.aspect, ASPECTS, prev.aspect) : prev.aspect
+  if (total > maxTotalMs(aspect)) return bad('clips', `${tooLongText(aspect)} (şu an ${Math.round(total / 1000)} sn)`)
   return {
     ok: true,
     value: {
       title: has('title') ? cleanText(raw.title, TITLE_MAX) || prev.title : prev.title,
       caption: has('caption') ? cleanText(raw.caption, CAPTION_MAX) : prev.caption,
-      aspect: has('aspect') ? pick(raw.aspect, ASPECTS, prev.aspect) : prev.aspect,
+      aspect,
       clips,
       texts,
       audio,
@@ -398,11 +415,11 @@ export function parseEdit(raw: Record<string, unknown>, prev: EditProject): Pars
 }
 
 /** Why the project cannot be rendered yet (null = ready). */
-export function renderProblem(p: Pick<EditProject, 'clips'>): string | null {
+export function renderProblem(p: Pick<EditProject, 'clips' | 'aspect'>): string | null {
   if (!p.clips.length) return 'Zaman çizelgesine en az bir video ya da görsel ekleyin'
   const total = timeline(p.clips).total
   if (total < 1000) return 'Video en az 1 saniye olmalı'
-  if (total > MAX_TOTAL_MS) return 'Video en fazla 3 dakika olabilir'
+  if (total > maxTotalMs(p.aspect)) return tooLongText(p.aspect)
   return null
 }
 
@@ -410,7 +427,7 @@ export function renderProblem(p: Pick<EditProject, 'clips'>): string | null {
 export function renderKeyFor(p: Pick<EditProject, 'aspect' | 'clips' | 'texts' | 'audio' | 'closing' | 'assets'>): string {
   const urls = new Map(p.assets.map((a) => [a.id, a.url]))
   // ses bekleme yalnız gerektiğinde anahtara girer: eski (sesi kesik) çıktılar yeniden üretilir, diğerleri aynı kalır
-  const hold = voiceHoldMs(timeline(p.clips).total, p.audio, p.assets)
+  const hold = voiceHoldMs(timeline(p.clips).total, p.audio, p.assets, p.aspect)
   const s = JSON.stringify(['kurgu1', p.aspect, p.closing, p.clips.map((c) => ({ ...c, url: urls.get(c.assetId) })), p.texts, p.audio.map((a) => ({ ...a, url: a.assetId ? urls.get(a.assetId) : null })), ...(hold ? [{ hold }] : [])])
   let h1 = 0x811c9dc5
   let h2 = 0x01000193
@@ -430,6 +447,6 @@ export const newItemId = (): string => {
 
 /** A fresh clip for an asset with CapCut-like defaults. */
 export function defaultClip(asset: Pick<EditAsset, 'id' | 'kind' | 'durationMs'>, id = newItemId()): VideoClip {
-  const out = asset.kind === 'image' ? IMAGE_DEFAULT_MS : Math.min(asset.durationMs ?? 10_000, MAX_TOTAL_MS)
+  const out = asset.kind === 'image' ? IMAGE_DEFAULT_MS : Math.min(asset.durationMs ?? 10_000, MAX_SHORT_MS)
   return { id, assetId: asset.id, inMs: 0, outMs: out, speed: 1, volume: 1, mute: false, crop: null, rotate: 0, flipH: false, scale: 1, posX: 0, posY: 0, fit: 'blur', brightness: 0, contrast: 1, saturation: 1, filter: 'none', transition: 'none', animIn: 'none', animOut: 'none' }
 }

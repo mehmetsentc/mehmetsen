@@ -505,7 +505,7 @@ export function adRenderProblem(ad: AdProject): string | null {
 export function adRenderKey(ad: AdProject): string {
   // seslendirme videodan uzunsa son kare tutulur; yalnız o durumda anahtar değişir (eski kesik çıktı yeniden üretilir)
   const p = ad.voiceOn && ad.voice ? compileAd(ad).project : null
-  const hold = p ? voiceHoldMs(timeline(p.clips).total, p.audio, p.assets) : 0
+  const hold = p ? voiceHoldMs(timeline(p.clips).total, p.audio, p.assets, p.aspect) : 0
   return fnv(JSON.stringify(['ad3', ...(hold ? [{ hold }] : []), ad.aspect, ad.fit, ad.look, ad.media, ad.textOn ? [ad.scenes, ad.textStyle, ad.textPos, ad.textSize] : 0, ad.accent, ad.ribbonOn, ad.voiceOn ? ad.voice?.url : 0, ad.voiceStartMs, usesOwnMusic(ad) ? 'own' : ad.music, ad.videoSound, ad.logoUrl, ad.logoPos, ad.card]))
 }
 

@@ -1,6 +1,7 @@
 'use client'
 
 /** KURGU V2 — kırpma penceresi, dışa aktarma ve paylaşım çekmecesi. İşlemler KurguEditor'dedir. */
+import { elapsedText } from '@/lib/edit/editSections'
 import type { PointerEvent as RPointerEvent, ReactNode, RefObject } from 'react'
 import { Download, Film, X } from 'lucide-react'
 import { createPortal } from 'react-dom'
@@ -84,7 +85,7 @@ export function ExportView(p: { project: EditProject; d: Draft; fresh: boolean; 
           ) : (
             <>
               {r.status === 'ready' ? <p className="st-meta">Son üretimden sonra değişiklik yaptınız.</p> : null}
-              <Button variant="primary" icon={Film} busy={p.busy} disabled={!!p.problem} onClick={p.onRender}>{p.busy ? `Üretiliyor, ${Math.round(p.elapsed / 1000)} sn` : r.status === 'ready' ? 'Yeniden üret' : 'Videoyu üret'}</Button>
+              <Button variant="primary" icon={Film} busy={p.busy} disabled={!!p.problem} onClick={p.onRender}>{p.busy ? `Üretiliyor, ${elapsedText(p.elapsed)}` : r.status === 'ready' ? 'Yeniden üret' : 'Videoyu üret'}</Button>
             </>
           )}
           {r.status === 'failed' && !p.busy ? <Note tone="err">Son deneme başarısız: {r.error}</Note> : null}

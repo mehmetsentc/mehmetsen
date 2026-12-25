@@ -71,7 +71,7 @@ export type Detail = {
 export type ContentItem = { id: string; researchId: string; research: string; type: ContentTypeId; typeName: string; group: string; label: 'ARASTIRMA' | 'ANALIZ' | 'YORUM'; state: ContentState; stateReason: string | null; title: string; revision: number; newsId: string | null; projectId: string | null; updatedAt: string }
 export type ContentDetail = {
   content: ContentItem & { spot: string; body: string; meta: Meta; manual: Checks; approvedAt: string | null; voice: { seconds: number; chars: number; stale: boolean; note: string | null; at: number } | null }
-  checks: Finding[]; moves: ContentState[]; canBecomeNews: boolean; humanChecks: Record<string, string>; replyStates: Record<string, string>; duration?: { ms: number; measured: boolean }; projectCurrent?: boolean; revisions: Array<{ revision: number; title: string; ai: boolean; at: string }>; busy: boolean; job: Research['job']
+  checks: Finding[]; moves: ContentState[]; canBecomeNews: boolean; humanChecks: Record<string, string>; replyStates: Record<string, string>; duration?: { ms: number; measured: boolean }; projectCurrent?: boolean; /** ağır konu nedeni */ grave?: string | null; /** Media Studio'ya sığmıyorsa nedeni */ tooLong?: string | null; revisions: Array<{ revision: number; title: string; ai: boolean; at: string }>; busy: boolean; job: Research['job']
 }
 
 export const VERIFICATION: Record<string, [string, 'ok' | 'bad' | 'warn' | 'mute']> = {

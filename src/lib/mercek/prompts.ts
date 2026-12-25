@@ -118,7 +118,7 @@ ${r.type === 'PODCAST' ? '- Bu yalnız ses içeriğidir; shots listelerini boş 
 - Sahte belge ya da kanıt önerme. Gerçek görüntü yoksa REPRESENTATIVE seç; editör bunu "Temsilî" yazısıyla kullanır.
 - Kişinin mahremiyetini ya da mağduru teşhir eden görüntü isteme.`}
 
-Kurgu:
+Kurgu (seçimlerin videoya doğrudan uygulanır):
 - Geçiş, görüntü efekti, ses efekti ve müziği hikâyenin o anına göre seç. Çoğu sahnede kesme (none) ve efektsiz görüntü doğrudur; vurguyu dönüm noktalarına sakla.
 - Belge okunurken görüntüyü bozan efekt kullanma. Ölüm, afet ve acı içeren sahnelerde flaş, glitch, tık sesi ve hareketli müzik kullanma.
 - Müziği sahneden sahneye değil, hikâyenin havası değişince değiştir.

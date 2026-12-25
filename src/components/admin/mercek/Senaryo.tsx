@@ -7,7 +7,9 @@ import { toast } from 'sonner'
 import { errorText } from '@/components/admin/apiMerkezi/client'
 import { Btn, FIELD, Modal } from '@/components/admin/apiMerkezi/ui'
 import { auth } from '@/lib/firebase/auth'
-import { clock, editNotes, MEDIA_ACCEPT, placements, SHOT_LABEL, shotListText, shotProgress, timeScenes, type Media, type ShotKind } from '@/lib/mercek/shots'
+import { MUSIC_LABEL, SFX_LABEL, TRANSITION_LABEL } from '@/lib/edit/editProject'
+import { LOOK_OPTIONS, lookOf } from '@/lib/mercek/editPlan'
+import { clock, editNotes, EFFECT_LABEL, MEDIA_ACCEPT, placements, SHOT_LABEL, shotListText, shotProgress, timeScenes, type Media, type Scene, type ShotKind } from '@/lib/mercek/shots'
 import { cn } from '@/lib/utils'
 import type { Ctx } from './Arastirma'
 import { api, saveAs, type ContentDetail } from './client'
@@ -63,6 +65,25 @@ function Thumb({ m }: { m: Media }) {
   return m.kind === 'image' ? <img src={m.url} alt="" loading="lazy" className={box} /> : <video src={m.url} muted playsInline preload="metadata" aria-hidden className={box} />
 }
 
+const LOOK_FIELDS = [['transition', 'Bölüme giriş geçişi', TRANSITION_LABEL], ['effect', 'Görüntü efekti', EFFECT_LABEL], ['sound', 'Ses efekti', SFX_LABEL], ['music', 'Müzik', MUSIC_LABEL]] as const
+/** Bir bölümün kurgu seçimleri. Yalnız aktarımda gerçekten uygulanacak seçenekler listelenir. */
+function LookForm({ scene, grave, busy, onSave }: { scene: Scene; grave: boolean; busy: boolean; onSave: (look: Record<string, string>) => void }) {
+  const now = lookOf(scene, { auto: true, grave })
+  const [v, setV] = useState<Record<string, string>>({ transition: now.transition, effect: now.effect ?? 'none', sound: now.sound ?? 'none', music: now.music ?? 'none' })
+  const options = LOOK_OPTIONS(grave)
+  const none = { transition: 'Düz kesme', effect: 'Yok (fotoğraf hafifçe yakınlaşır)', sound: 'Yok', music: 'Önceki müzik sürsün' }
+  return (
+    <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); onSave(v) }}>
+      {LOOK_FIELDS.map(([k, name, labels]) => options[k].length > 1 ? (
+        <label key={k} className="block text-sm">{name}
+          <select className={cn(FIELD, 'mt-1')} value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })}>{options[k].map((o) => <option key={o} value={o}>{o === 'none' ? none[k] : (labels as Record<string, string>)[o]}</option>)}</select>
+        </label>
+      ) : null)}
+      <Btn kind="primary" type="submit" busy={busy}>Kaydet</Btn>
+    </form>
+  )
+}
+
 /** Part part senaryo: ne söyleniyor, o sırada hangi görüntü gerekiyor, eklenen dosya ve kurgu önerisi. */
 export function ShotList({ c, ctx }: { c: ContentDetail; ctx: Ctx }) {
   const { d, run, busy, reload } = ctx
@@ -70,12 +91,17 @@ export function ShotList({ c, ctx }: { c: ContentDetail; ctx: Ctx }) {
   const input = useRef<HTMLInputElement>(null)
   const target = useRef<Target | null>(null)
   const [pick, setPick] = useState<Target | null>(null)
+  const [look, setLook] = useState<number | null>(null)
   const { list: uploads, upload } = useUploads(c, reload)
   const scenes = timeScenes(x.meta.scenes ?? [], c.duration?.ms ?? 0)
   if (!scenes.length) return null
   const media = x.meta.media ?? []
   const pool = new Map(media.map((m) => [m.id, m]))
   const { total, ready } = shotProgress(x.meta.scenes ?? [], media)
+  const grave = !!c.grave
+  const mode = { auto: x.meta.autoEdit !== false, grave }
+  const notesOf = (s: Scene) => editNotes(lookOf(s, mode))
+  const plan = (body: Record<string, unknown>) => run(() => api('POST', `contents/${x.id}/edit-plan`, { revision: x.revision, ...body }))
   const can = !ctx.locked && x.state !== 'ARCHIVED'
   const part = (p: string) => PART[p] ?? p
   const source = (id: string) => d.sources.find((s) => s.id === id)?.name ?? null
@@ -89,10 +115,13 @@ export function ShotList({ c, ctx }: { c: ContentDetail; ctx: Ctx }) {
       <input ref={input} type="file" multiple hidden accept={Object.keys(MEDIA_ACCEPT).join(',')} data-testid="cekim-dosya" onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length && target.current) void upload(f, target.current) }} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div><h3 className="text-sm font-semibold">Senaryo ve çekim listesi</h3><p className={cn('text-xs', MUTED)}>{scenes.length} bölüm, {total} görüntünün {ready} tanesi eklendi. Süreler {c.duration?.measured ? 'ses dosyasına' : 'tahmini okuma hızına'} göre.</p></div>
-        {total ? <Btn onClick={() => saveAs(URL.createObjectURL(new Blob([shotListText(x.title, scenes, part, source)], { type: 'text/plain;charset=utf-8' })), 'cekim-listesi.txt')}>Listeyi indir</Btn> : null}
+        {total ? <Btn onClick={() => saveAs(URL.createObjectURL(new Blob([shotListText(x.title, scenes, part, source, notesOf)], { type: 'text/plain;charset=utf-8' })), 'cekim-listesi.txt')}>Listeyi indir</Btn> : null}
+      </div>
+      <div className="rounded-xl bg-slate-500/10 p-3 text-sm">
+        <label className="flex items-start gap-2"><input type="checkbox" className="mt-0.5 h-4 w-4" checked={mode.auto} disabled={!can || busy} onChange={(e) => void plan({ auto: e.target.checked })} /><span><span className="font-medium">Otomatik kurgu</span><span className={cn('block text-xs', MUTED)}>{!mode.auto ? 'Kapalı: görüntüler düz kesmeyle dizilir, müzik ve efekt eklenmez.' : grave ? `Ağır konu (${c.grave}): müzik, ses efekti, flaş ve sarsıntı kullanılmaz; geçişler yumuşak kalır.` : 'Aşağıdaki geçiş, efekt, ses ve müzikler aktarımda projeye uygulanır. Kurgu’da değiştirebilirsiniz.'}</span></span></label>
       </div>
       <ol className="space-y-3">{scenes.map((s, i) => {
-        const notes = editNotes(s.scene)
+        const notes = notesOf(s.scene)
         const shown = new Map(placements(s, pool).map((p) => [p.shot, p]))
         return (
           <li key={i} className="rounded-xl border border-[rgb(var(--color-border))] p-3 text-sm">
@@ -123,10 +152,11 @@ export function ShotList({ c, ctx }: { c: ContentDetail; ctx: Ctx }) {
               )
             })}</ul></> : null}
             {can ? <div className="mt-2"><button type="button" onClick={() => start({ scene: i, shot: null })} className="inline-flex items-center gap-1 text-xs text-blue-700 hover:underline dark:text-blue-300"><Plus className="h-3.5 w-3.5" aria-hidden />Bu bölüme başka görüntü ekle</button>{progress({ scene: i, shot: null })}</div> : null}
-            {notes.length ? <p className={cn('mt-3 text-xs', MUTED)}>Kurgu önerisi: {notes.map(([k, v]) => `${k}: ${v}`).join(' · ')}</p> : null}
+            {mode.auto ? <p className={cn('mt-3 flex flex-wrap gap-x-3 text-xs', MUTED)}><span>Kurgu: {notes.length ? notes.map(([k, v]) => `${k}: ${v}`).join(' · ') : 'düz kesme'}</span>{can ? <button type="button" aria-label={`${i + 1}. bölümün kurgusunu değiştir`} onClick={() => setLook(i)} className="text-blue-700 hover:underline dark:text-blue-300">Değiştir</button> : null}</p> : null}
           </li>
         )
       })}</ol>
+      {look !== null && scenes[look] ? <Modal title={`${look + 1}. bölümün kurgusu`} onClose={() => setLook(null)}><LookForm scene={scenes[look].scene} grave={grave} busy={busy} onSave={async (v) => { if (await plan({ scene: look, look: v })) setLook(null) }} /></Modal> : null}
       {pick ? <Modal title="Görüntü ekle" onClose={() => setPick(null)}>
         <Btn kind="primary" onClick={() => { const t = pick; setPick(null); choose(t) }}>Bilgisayardan yükle</Btn>
         <h4 className="text-sm font-semibold">Yüklediğiniz dosyalar</h4>
@@ -138,7 +168,6 @@ export function ShotList({ c, ctx }: { c: ContentDetail; ctx: Ctx }) {
   )
 }
 
-const MAX_STUDIO_MS = 180_000
 /** Alttaki iş akışı: nerede kalındı, sıradaki tek adım ne. Görüntü eksikliği aktarımı engellemez, ne olacağı söylenir. */
 export function Flow({ c, ctx, dirty }: { c: ContentDetail; ctx: Ctx; dirty: boolean }) {
   const { s, d, run, busy, locked, focus } = ctx
@@ -146,7 +175,7 @@ export function Flow({ c, ctx, dirty }: { c: ContentDetail; ctx: Ctx; dirty: boo
   const { total, ready } = shotProgress(x.meta.scenes ?? [], x.meta.media ?? [])
   const voiced = !!x.voice && !x.voice.stale
   const approved = ['APPROVED', 'PUBLISHED'].includes(x.state)
-  const long = (c.duration?.ms ?? 0) > MAX_STUDIO_MS
+  const long = c.tooLong ?? null
   const current = !!x.projectId && !!c.projectCurrent
   const missing = total - ready
   const steps: Array<[string, boolean, string | null, string]> = [
@@ -157,7 +186,7 @@ export function Flow({ c, ctx, dirty }: { c: ContentDetail; ctx: Ctx; dirty: boo
     ['Media Studio', current, null, 'mercek-akis'],
   ]
   const next = dirty ? 'Önce metindeki değişiklikleri kaydedin.'
-    : long ? 'Media Studio en çok 3 dakikalık video alıyor. Ses ve altyazıyı indirip kullanabilirsiniz.'
+    : long ? long
     : !voiced ? (x.voice ? 'Metin değişti; yeniden seslendirin.' : 'Sırada seslendirme var.')
     : !approved ? 'Ses hazır. Kontrolleri işaretleyip onaylayın.'
     : current ? 'Video projesi hazır.'

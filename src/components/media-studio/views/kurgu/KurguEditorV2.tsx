@@ -49,6 +49,7 @@ export interface KurguCtl {
   canUndo: boolean
   canRedo: boolean
   change: (fn: (x: Draft) => Draft) => void
+  setAspect: (a: Draft['aspect']) => void
   edit: Edit
   live: (d: Draft) => void
   pushHistory: (d: Draft) => void
@@ -326,7 +327,7 @@ export function KurguEditorV2(c: KurguCtl) {
             <IconButton icon={Redo2} label="Yinele (Ctrl+Shift+Z)" disabled={!c.canRedo} onClick={c.redo} />
             <span aria-hidden="true" className="mx-1 h-6 w-px bg-[rgb(var(--color-border))] max-md:hidden" />
             <div className="contents max-md:hidden">
-              <RatioMenu value={d.aspect} onChange={(aspect) => c.change((x) => (x.aspect === aspect ? x : { ...x, aspect }))} />
+              <RatioMenu value={d.aspect} onChange={c.setAspect} />
               <Button icon={Eye} onClick={() => setPreview(true)} disabled={!d.clips.length} className="max-md:hidden">Önizleme</Button>
             </div>
             <span className="md:hidden">

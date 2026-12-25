@@ -1095,7 +1095,7 @@ export function compileSegment(list: ListProject, seg: SegmentId, sfxUrl: (n: Sf
 export function segmentKey(list: ListProject, seg: SegmentId): string {
   const c = compileSegment(list, seg, (n) => n)
   if (!c) return 'none'
-  const hold = voiceHoldMs(timeline(c.project.clips).total, c.project.audio, c.project.assets)
+  const hold = voiceHoldMs(timeline(c.project.clips).total, c.project.audio, c.project.assets, c.project.aspect)
   return fnv(JSON.stringify(['lseg2', list.aspect, c.project.clips, c.project.assets.map((a) => a.url), c.project.audio, c.project.texts.map((t) => [t.id, t.startMs, t.endMs]), [...c.overlays.entries()], c.duck, ...(hold ? [{ hold }] : [])]))
 }
 export function listRenderKey(list: ListProject): string {

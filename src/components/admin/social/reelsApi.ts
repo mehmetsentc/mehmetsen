@@ -39,6 +39,8 @@ export function reelJobPollDelay(elapsedMs: number): number {
   return elapsedMs < REEL_JOB_FAST_WINDOW_MS ? REEL_JOB_POLL_MS : REEL_JOB_SLOW_POLL_MS
 }
 export const REEL_JOB_MAX_MS = 14 * 60 * 1000
+/** Uzun Kurgu videosu sırada bekleyebilir ve daha uzun üretilir. */
+export const LONG_JOB_MAX_MS = 100 * 60 * 1000
 
 /** Ara sunucunun «uygulama şu an yanıt vermiyor» kodları (yayın / yeniden başlatma sırasında). */
 export function isTransientStatus(status: number | undefined): boolean {
@@ -56,6 +58,7 @@ export async function runReelJob(
   path: string,
   body: Record<string, unknown>,
   onTick?: (elapsedMs: number) => void,
+  maxMs = REEL_JOB_MAX_MS,
 ): Promise<{ ok: true; job: ReelJobState } | { ok: false; error: string; status?: number }> {
   // SUNUCU YENİDEN BAŞLARKEN (14 Ara 2026): yayın sırasında site birkaç saniye 502/503/504 verir; isteği
   // uygulamaya hiç ulaşmamış olur. İş başlatma bu durumda bekleyip yeniden denenir (en çok ~1 dk).
@@ -76,7 +79,7 @@ export async function runReelJob(
   let misses = 0
   const sep = path.includes('?') ? '&' : '?'
   while (job.status === 'running') {
-    if (Date.now() - t0 > REEL_JOB_MAX_MS) return { ok: false, error: 'İş çok uzun sürdü; birkaç dakika sonra sonucu kontrol edin' }
+    if (Date.now() - t0 > maxMs) return { ok: false, error: 'İş çok uzun sürdü; birkaç dakika sonra sonucu kontrol edin' }
     await new Promise((r) => setTimeout(r, reelJobPollDelay(Date.now() - t0)))
     onTick?.(Date.now() - t0)
     const r = await reelsCall<{ job: ReelJobState }>('GET', `${path}${sep}job=${encodeURIComponent(first.jobId)}`)

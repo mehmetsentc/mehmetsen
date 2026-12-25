@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { VIDEO_EFFECTS } from '@/lib/edit/videoEffects'
-import { clock, editNotes, mergeScenes, pieces, placements, shotProgress, SCENE_EFFECTS, SCENE_SOUNDS, SHOT_KINDS, SHOT_LABEL, shotListText, shotsOf, SOUND_LABEL, timeScenes, type Media, type Scene, type Shot } from './shots'
+import { clock, editNotes, mergeScenes, pieces, placements, shotProgress, SCENE_EFFECTS, SCENE_SOUNDS, SHOT_KINDS, SHOT_LABEL, shotListText, shotsOf, timeScenes, type Media, type Scene, type Shot } from './shots'
 
 const shot = (add: string, at = ''): Shot => ({ kind: 'PHOTO', add, find: '', source: null, at })
 const scene = (text: string, shots = [shot('x')], o: Partial<Scene> = {}): Scene => ({ part: 'EXPLAIN', text, shots, ...o })
@@ -11,7 +11,7 @@ describe('çekim listesi', () => {
   it('önerilen her efekt ve ses gerçekten vardır', () => {
     for (const e of SCENE_EFFECTS) if (e !== 'none') expect(VIDEO_EFFECTS.some((x) => x.id === e), e).toBe(true)
     for (const s of SCENE_SOUNDS) if (s !== 'none') expect(existsSync(path.resolve(`src/lib/reels/assets/audio/broadcast/${s}.wav`)), s).toBe(true)
-    expect(SHOT_KINDS.every((k) => SHOT_LABEL[k]) && SCENE_SOUNDS.every((k) => SOUND_LABEL[k])).toBe(true)
+    expect(SHOT_KINDS.every((k) => SHOT_LABEL[k])).toBe(true)
   })
   it('sahneler süreyi boşluksuz doldurur; görüntü, sözcüğü söylenirken girer', () => {
     const t = timeScenes([scene('a'.repeat(50)), scene(`${'b'.repeat(25)}İhale günü ${'c'.repeat(14)}`, [shot('1'), shot('2', 'ihale günü')])], 10_000)

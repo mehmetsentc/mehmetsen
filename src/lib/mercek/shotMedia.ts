@@ -91,6 +91,15 @@ export async function placeMedia(cid: string, p: Slot & { media: string | null }
     return withShots(c.meta, p.scene, (l) => l.flatMap((x, i) => { if (i !== p.shot) return [x]; if (x.own) return []; const { media: _, ...rest } = x; return [rest] }))
   })
 }
+/** Kurgu seçimleri: `auto` tüm videoyu, `scene` tek bölümü değiştirir. Metne dokunmadığı için onay düşmez. */
+export async function setEditPlan(cid: string, p: { revision: number; auto?: boolean; scene?: number; look?: Required<Pick<Scene, 'transition' | 'effect' | 'sound' | 'music'>> }): Promise<void> {
+  await change(cid, (c) => {
+    if (c.revision !== p.revision || (p.scene !== undefined && !c.meta.scenes?.[p.scene])) throw fail('CONFLICT', 409, 'Senaryo bu sırada değişti; sayfayı yenileyin.')
+    const { autoEdit, ...meta } = c.meta
+    const off = p.auto === undefined ? autoEdit === false : !p.auto
+    return { ...meta, ...(off ? { autoEdit: false as const } : {}), scenes: meta.scenes?.map((s, i) => (i === p.scene && p.look ? { ...s, ...p.look } : s)) }
+  })
+}
 /** Listeden çıkarır. Dosya depodan silinmez: daha önce kurulan bir Kurgu projesi onu kullanıyor olabilir. */
 export async function removeMedia(cid: string, mid: string, uid: string): Promise<void> {
   const c = await change(cid, (x) => ({ ...x.meta, media: (x.meta.media ?? []).filter((m) => m.id !== mid), scenes: x.meta.scenes?.map((s) => (s.shots ? { ...s, shots: s.shots.flatMap((k) => { if (k.media !== mid) return [k]; if (k.own) return []; const { media: _, ...rest } = k; return [rest] }) } : s)) }))

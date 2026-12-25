@@ -42,6 +42,11 @@ export const REEL_JOB_QUEUED_FALLBACK_MS = 45 * 1000
 /** A queued job nobody polls is run by the Vercel sweep cron after this long. */
 export const REEL_JOB_SWEEP_AFTER_MS = 2 * 60 * 1000
 
+/** Uzun video yalnız video işçisinde üretilir; bu kadar süre sırada kalırsa stüdyoya söylenir (iş sırada durur). */
+export const REEL_JOB_LONG_WAIT_MS = 60 * 60 * 1000
+/** Girdisinde `long: true` olan iş sitede çalıştırılmaz: 14 dk sınırını aşar ve siteyi yavaşlatır. */
+const workerOnly = (d: Pick<ReelJobDoc, 'argsJson'>): boolean => !!d.argsJson?.includes('"long":true')
+
 export type ReelJobKind = 'build' | 'render' | 'share'
 export type ReelJobRunner = 'vercel' | 'railway' | 'vercel-fallback'
 export type ReelJobDoc = {
@@ -117,8 +122,8 @@ export function isRunningJobStale(d: Liveness, now: number): boolean {
 }
 
 /** A queued job that waited this long is not joined any more (it gets re-queued / restarted). */
-function isQueuedJobAbandoned(d: Pick<ReelJobDoc, 'status' | 'queuedAt' | 'startedAt'>, now: number): boolean {
-  return d.status === 'queued' && now - (d.queuedAt ?? d.startedAt) > REEL_JOB_STALE_MS
+function isQueuedJobAbandoned(d: Pick<ReelJobDoc, 'status' | 'queuedAt' | 'startedAt' | 'argsJson'>, now: number): boolean {
+  return d.status === 'queued' && now - (d.queuedAt ?? d.startedAt) > (workerOnly(d) ? REEL_JOB_LONG_WAIT_MS : REEL_JOB_STALE_MS)
 }
 
 /** `handedOver`: işi başka bir süreç devraldı; sonucu o yazar, bu süreç kaydı kapatmaz. */
@@ -276,7 +281,9 @@ export async function readReelJob(jobId: string): Promise<(ReelJobView & { by: s
   const d = snap.data() as ReelJobDoc
   const v = view(jobId, d)
   const now = Date.now()
-  if (d.status === 'queued' && now - (d.queuedAt ?? d.startedAt) > REEL_JOB_QUEUED_FALLBACK_MS) {
+  if (d.status === 'queued' && workerOnly(d)) {
+    if (isQueuedJobAbandoned(d, now)) return { ...v, status: 'failed', error: 'Video sunucusu bir saattir bu işi almadı. Yeniden deneyin.', by: d.by }
+  } else if (d.status === 'queued' && now - (d.queuedAt ?? d.startedAt) > REEL_JOB_QUEUED_FALLBACK_MS) {
     // The reel worker did not pick it up in time: run it here so the studio never waits.
     runQueuedReelJobHere(jobId)
   }
@@ -296,6 +303,7 @@ export async function sweepQueuedReelJobs(opts: { max?: number; now?: number } =
   const max = Math.max(1, Math.min(5, opts.max ?? 2))
   const snap = await getAdminFirestore().collection(REEL_JOBS_COLLECTION).where('status', '==', 'queued').limit(20).get()
   const due = snap.docs
+    .filter((d) => !workerOnly(d.data() as ReelJobDoc))
     .map((d) => ({ id: d.id, at: Number((d.data() as ReelJobDoc).queuedAt ?? (d.data() as ReelJobDoc).startedAt ?? 0) }))
     .filter((d) => now - d.at > REEL_JOB_SWEEP_AFTER_MS)
     .sort((a, b) => a.at - b.at)

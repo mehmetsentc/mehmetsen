@@ -163,6 +163,17 @@ describe('FinOps reel jobs — remote runner', () => {
     expect(store.get('build_n1')).toMatchObject({ status: 'queued' })
   })
 
+  it('uzun video sitede çalıştırılmaz; bir saat alınmazsa söylenir', async () => {
+    const q = (ago: number) => { const t = Date.now() - ago; store.set('edit_long1', { status: 'queued', handler: 'reels.render', argsJson: '{"long":true}', queuedAt: t, startedAt: t, by: 'u' }) }
+    q(20 * 60_000)
+    expect((await jobs.readReelJob('edit_long1'))?.status).toBe('running')
+    expect(await jobs.sweepQueuedReelJobs()).toEqual([])
+    expect(afterQueue).toHaveLength(0)
+    q(61 * 60_000)
+    expect((await jobs.readReelJob('edit_long1'))?.status).toBe('failed')
+    expect(await jobs.claimQueuedReelJob('edit_long1', 'railway')).toMatchObject({ args: { long: true } })
+  })
+
   it('a railway job without heartbeat for 3 min is reported failed; a fresh heartbeat keeps it alive', async () => {
     const now = Date.now()
     expect(jobs.isRunningJobStale({ status: 'running', runner: 'railway', startedAt: now - 10 * 60_000, heartbeatAt: now - 10_000 }, now)).toBe(false)

@@ -8,14 +8,14 @@ const vAsset = (durationMs: number | null): EditAsset => ({ id: 'v0001', kind: '
 
 describe('SES-SÜRE: seslendirme bitmeden video bitmez', () => {
   it('voiceHoldMs: ses kliplerden uzunsa fark + kuyruk kadar bekleme', () => {
-    expect(voiceHoldMs(10_000, [voice(0, 8_000)], [])).toBe(0)
-    expect(voiceHoldMs(10_000, [voice(2_000, 12_000)], [])).toBe(2_000 + VOICE_TAIL_MS)
+    expect(voiceHoldMs(10_000, [voice(0, 8_000)], [], '9:16')).toBe(0)
+    expect(voiceHoldMs(10_000, [voice(2_000, 12_000)], [], '9:16')).toBe(2_000 + VOICE_TAIL_MS)
     // endMs yoksa dosyanın ölçülmüş süresi
-    expect(voiceHoldMs(5_000, [voice(1_000, null)], [vAsset(6_000)])).toBe(2_000 + VOICE_TAIL_MS)
+    expect(voiceHoldMs(5_000, [voice(1_000, null)], [vAsset(6_000)], '9:16')).toBe(2_000 + VOICE_TAIL_MS)
     // müzik sayılmaz; klip yoksa bekleme yok; 3 dk sınırı
-    expect(voiceHoldMs(5_000, [{ ...voice(0, 60_000), kind: 'music' }], [])).toBe(0)
-    expect(voiceHoldMs(0, [voice(0, 9_000)], [])).toBe(0)
-    expect(voiceHoldMs(170_000, [voice(0, 200_000)], [])).toBe(10_000)
+    expect(voiceHoldMs(5_000, [{ ...voice(0, 60_000), kind: 'music' }], [], '9:16')).toBe(0)
+    expect(voiceHoldMs(0, [voice(0, 9_000)], [], '9:16')).toBe(0)
+    expect(voiceHoldMs(170_000, [voice(0, 200_000)], [], '9:16')).toBe(10_000)
   })
 
   it('editFfmpeg: son kare tutulur, klip sesi uzar, karışım uzun toplama kırpılır', () => {
@@ -31,8 +31,8 @@ describe('SES-SÜRE: seslendirme bitmeden video bitmez', () => {
       duckUnderVoice: true,
     }
     const g0 = editFfmpegArgs(base).join(' ')
-    expect(g0).not.toContain('tpad')
-    const hold = voiceHoldMs(4_000, [voice(0, 6_000)], [])
+    expect(g0).not.toContain('tpad=stop_mode')
+    const hold = voiceHoldMs(4_000, [voice(0, 6_000)], [], '9:16')
     const args = editFfmpegArgs({ ...base, holdMs: hold })
     const graph = args[args.indexOf('-filter_complex') + 1]!
     expect(graph).toContain(`tpad=stop_mode=clone:stop_duration=${(hold / 1000).toFixed(3)}`)

@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
 import { ArrowLeftToLine, ArrowRightToLine, Captions, Copy, Crop, Film, Magnet, Mic, Minus, Music, Plus, Scissors, SlidersHorizontal, Smile, Sparkles, Trash2, Type, VolumeX, Zap, type LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { CLOSING_MS, MIN_CLIP_MS, MUSIC_LABEL, TRANSITION_LABEL, clipMs, type AudioItem, type EditAsset, type TextItem } from '@/lib/edit/editProject'
+import { CLOSING_MS, MIN_CLIP_MS, MUSIC_LABEL, SFX_LABEL, SFX_MS, TRANSITION_LABEL, clipMs, type AudioItem, type EditAsset, type TextItem } from '@/lib/edit/editProject'
 import { videoEffect } from '@/lib/edit/videoEffects'
 import { IconButton } from '../../ui'
 import { isCaption } from './captions'
@@ -241,11 +241,11 @@ export function Timeline(p: TimelineProps) {
   const ticks = Array.from({ length: Math.floor(span / 1000 / step) + 1 }, (_, i) => i * step)
 
   const textRow = (list: TextItem[]) => lanes(list.map((v) => ({ id: v.id, start: v.startMs, end: v.endMs, v })))
-  const audioEnd = (a: AudioItem) => a.endMs ?? (a.kind === 'voice' && assets.get(a.assetId ?? '')?.durationMs ? a.startMs + assets.get(a.assetId!)!.durationMs! : Math.max(tl.total, a.startMs + 1000))
+  const audioEnd = (a: AudioItem) => a.endMs ?? (a.sfx ? a.startMs + SFX_MS[a.sfx] : a.kind === 'voice' && assets.get(a.assetId ?? '')?.durationMs ? a.startMs + assets.get(a.assetId!)!.durationMs! : Math.max(tl.total, a.startMs + 1000))
   const audioRow = (list: AudioItem[]) => lanes(list.map((v) => ({ id: v.id, start: v.startMs, end: audioEnd(v), v })))
 
   const layers = useMemo(
-    () => ({ stickers: textRow(d.texts.filter((v) => v.sticker)), titles: textRow(d.texts.filter((v) => !v.sticker && !isCaption(v))), captions: textRow(d.texts.filter(isCaption)), voices: audioRow(d.audio.filter((v) => v.kind === 'voice')), music: audioRow(d.audio.filter((v) => v.kind === 'music')) }),
+    () => ({ stickers: textRow(d.texts.filter((v) => v.sticker)), titles: textRow(d.texts.filter((v) => !v.sticker && !isCaption(v))), captions: textRow(d.texts.filter(isCaption)), voices: audioRow(d.audio.filter((v) => v.kind === 'voice')), music: audioRow(d.audio.filter((v) => v.kind === 'music')), sfx: audioRow(d.audio.filter((v) => v.kind === 'sfx')) }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [d.texts, d.audio, assets, tl.total],
   )
@@ -275,7 +275,7 @@ export function Timeline(p: TimelineProps) {
     <Row key={key} label={label} icon={icon} h={Math.max(1, ...rows.map((r) => r.lane + 1)) * 34 + 4}>
       {rows.map(({ item, lane }) => {
         const a = item.v
-        const name = a.kind === 'music' ? (a.music ? MUSIC_LABEL[a.music] : 'Müzik dosyası') : a.text || 'Seslendirme'
+        const name = a.sfx ? SFX_LABEL[a.sfx] : a.kind === 'music' ? (a.music ? MUSIC_LABEL[a.music] : 'Müzik dosyası') : a.text || 'Seslendirme'
         return (
           <Block
             key={item.id}
@@ -446,6 +446,7 @@ export function Timeline(p: TimelineProps) {
 
             {layers.voices.length ? audioLayer('seslendirme', 'Seslendirme', Mic, layers.voices) : null}
             {audioLayer('muzik', 'Müzik', Music, layers.music)}
+            {layers.sfx.length ? audioLayer('ses-efekti', 'Ses efekti', Zap, layers.sfx) : null}
 
             {/* çizgiler: katman adlarının altında kalır */}
             <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 z-10 flex">

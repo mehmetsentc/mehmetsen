@@ -8,6 +8,7 @@ import { writeSocialAudit } from '@/lib/social/accounts/audit'
 import { isReelJobId, readReelJob, reelJobId, startReelJob } from '@/lib/reels/reelJobs'
 import { runReelJobHandler } from '@/lib/reels/reelJobHandlers'
 import { renderKeyFor, renderProblem } from '@/lib/edit/editProject'
+import { needsSections } from '@/lib/edit/editSections'
 import { getEditProject, setEditRendered } from '@/lib/edit/editStore'
 
 export const runtime = 'nodejs'
@@ -43,7 +44,7 @@ export async function POST(request: Request, { params }: Ctx) {
     newsId: `edit_${id}`,
     by: uid,
     run: () => runReelJobHandler('edit.render', { id, key, uid }),
-    remote: { handler: 'edit.render', args: { id, key, uid } },
+    remote: { handler: 'edit.render', args: { id, key, uid, ...(needsSections(p) ? { long: true } : {}) } },
   })
   return json({ job }, 202)
 }

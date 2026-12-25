@@ -36,7 +36,7 @@ vi.mock('@/lib/edit/editStore', () => {
     createEditProject: async (_: string, r: any) => ({ ok: true, value: (studio[r.id] ??= { ...r, assets: [], clips: [] }) }),
     addAssets: async (_: string, id: string, r: any) => (r.kind === 'upload' ? { ok: true, value: { added: [add(id, { kind: 'image', url: r.url, name: r.name })] } } : { ok: false, status: 409, message: 'yok' }),
     addKnownAssets: async (_: string, id: string, l: any[]) => { for (const a of l) if (!studio[id].assets.some((x: any) => x.url === a.url)) add(id, a); return { ok: true, value: studio[id] } },
-    addVoiceWav: async () => ({ ok: true, value: {} }),
+    addVoiceWav: async (_: string, id: string) => ({ ok: true, value: { ...studio[id], audio: [{ id: 'vox1', kind: 'voice' }] } }),
     updateEditProject: async (_: string, id: string, r: any) => ({ ok: true, value: Object.assign(studio[id], r) }),
   }
 })
@@ -747,13 +747,69 @@ describe.skipIf(!PORT)('MERCEK: gerçek veritabanı', () => {
       expect(p.clips.slice(0, mine.length)).toEqual(mine)
       expect(url(p.clips.at(-1))).toBe(g)
       const d = (await get(cid))
-      const shown = p.clips.reduce((n: number, c: any) => n + c.outMs - (c.transition === 'none' ? 40 : 500), 0)
+      const { timeline } = await import('@/lib/edit/editProject')
+      const shown = timeline(p.clips.map((c: any) => ({ ...c, speed: 1 }))).total
       expect(Math.abs(shown - d.duration.ms - 400)).toBeLessThan(100) // görüntü sesle birlikte biter
       expect(d.projectCurrent).toBe(true)
       expect((await must('POST', `contents/${cid}/media-studio`, {})).projectId).toBe(projectId)
       await add(cid, rev, 1, 0, image(cid, 'yeni.png'), 'yeni')
       expect((await get(cid)).projectCurrent).toBe(false)
       expect((await must('POST', `contents/${cid}/media-studio`, {})).projectId).not.toBe(projectId)
+    })
+    it('kurgu seçimleri projeye uygulanır, onayı düşürmez; kapatılınca düz kesme; ağır konuda müzik ve efekt sesi yok', async () => {
+      const { cid, rev } = await make()
+      await q(`update mercek_contents set state='APPROVED', approved_by='root', approved_revision=revision where id=$1`, [cid])
+      await add(cid, rev, 1, null as any, image(cid), 'g')
+      const look = { transition: 'dissolve', effect: 'film-greni', sound: 'whoosh-up', music: 'kurumsal' }
+      await must('POST', `contents/${cid}/edit-plan`, { revision: rev, scene: 1, look })
+      expect((await call('POST', `contents/${cid}/edit-plan`, { revision: rev, scene: 1, look: { ...look, effect: 'yok-boyle' } })).status).toBe(400)
+      expect((await call('POST', `contents/${cid}/edit-plan`, { revision: rev - 1, scene: 1, look })).body.code).toBe('CONFLICT')
+      const d = await get(cid)
+      expect([d.content.state, d.content.meta.scenes[1].effect, d.grave]).toEqual(['APPROVED', 'film-greni', null])
+      const open = async () => studio[(await must('POST', `contents/${cid}/media-studio`, {})).projectId]
+      const a = await open()
+      const g = a.assets.find((x: any) => x.name === 'g').id
+      expect(a.clips.find((c: any) => c.assetId === g)).toMatchObject({ transition: 'dissolve', effect: 'film-greni' })
+      expect(a.audio.some((x: any) => x.sfx === 'whoosh-up')).toBe(true)
+      expect(a.audio.some((x: any) => x.kind === 'music')).toBe(true)
+      await must('POST', `contents/${cid}/edit-plan`, { revision: rev, auto: false })
+      expect((await get(cid)).projectCurrent).toBe(false)
+      const b = await open()
+      expect(b.id).not.toBe(a.id)
+      expect(b.clips.every((c: any) => c.transition === 'none' && !c.effect) && b.audio.length === 0).toBe(true)
+      await must('POST', `contents/${cid}/edit-plan`, { revision: rev, auto: true })
+      expect((await get(cid)).projectCurrent).toBe(false)
+      await q(`update mercek_contents set body = body || ' Olayda iki kişi hayatını kaybetti.' where id=$1`, [cid])
+      expect((await get(cid)).grave).toBe('ölüm')
+      const { graveReason } = await import('./media')
+      expect(graveReason({ title: '', spot: '', body: `${'uzun metin '.repeat(400)}iki kişi hayatını kaybetti.` } as any)).toBe('ölüm')
+    })
+    it('uzun YouTube senaryosu 16:9 kurulur, Kurgu sınırlarına sığar ve sesle birlikte biter; uzun Reels aktarılmaz', async () => {
+      const { cid } = await make()
+      const c = (await q(`select body, meta from mercek_contents where id=$1`, [cid]))[0]
+      const n = Math.ceil(12_000 / c.body.length)
+      const old = JSON.parse(c.meta)
+      const meta = { ...old, aspect: '9:16', scenes: Array.from({ length: n }, () => old.scenes).flat() }
+      await q(`update mercek_contents set body=$2, meta=$3, state='APPROVED', approved_by='root', approved_revision=revision where id=$1`, [cid, Array(n).fill(c.body).join('\n\n'), JSON.stringify(meta)])
+      const reels = await call('POST', `contents/${cid}/media-studio`, {})
+      expect(reels.body).toMatchObject({ code: 'TOO_LONG' })
+      expect((await get(cid)).tooLong).toContain('3 dakika')
+      await q(`update mercek_contents set type='YOUTUBE' where id=$1`, [cid])
+      const d = await get(cid)
+      expect(d.tooLong).toBeNull()
+      expect(d.duration.ms).toBeGreaterThan(600_000)
+      const p = studio[(await must('POST', `contents/${cid}/media-studio`, {})).projectId]
+      expect(p.aspect).toBe('16:9')
+      const { parseEdit, timeline } = await import('@/lib/edit/editProject')
+      const { needsSections, sectionsOf } = await import('@/lib/edit/editSections')
+      const r = parseEdit({ clips: p.clips, texts: p.texts, audio: p.audio }, { ...p, texts: [], audio: [] })
+      if (!r.ok) throw new Error(r.message)
+      const total = timeline(r.value.clips).total
+      expect(Math.abs(total - d.duration.ms - 400)).toBeLessThan(200)
+      expect(needsSections({ ...p, ...r.value })).toBe(true)
+      expect(sectionsOf(r.value.clips).reduce((x, y) => x + y.frames, 0)).toBe(Math.round((total * 30) / 1000))
+      // altyazı metnin sonuna kadar vardır
+      expect(p.texts.at(-1).endMs).toBeGreaterThan(d.duration.ms - 1000)
     })
   })
   })
