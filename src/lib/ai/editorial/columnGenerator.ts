@@ -1,4 +1,6 @@
 import { getAdminFirestore } from '@/lib/firebase/admin'
+import { finalRead } from '@/lib/ai/editorial/finalRead'
+import { finalReadAsk } from '@/lib/ai/editorial/finalReadAsk'
 import { Collections } from '@/lib/firebase/collections'
 import { getAiEditorById, listAiEditors } from '@/lib/ai/editorial/aiEditorService'
 import { buildEditorPrompt } from '@/lib/ai/editorial/promptBuilder'
@@ -102,6 +104,15 @@ export async function runDailyColumnGeneration(limit = 3): Promise<{
       skipped.push(`${editor.slug}:ai-fail`)
       continue
     }
+
+    // Son okuma: köşede görüşe dokunulmaz, yalnız dayandığı habere aykırı olgu düzelir
+    const read = await finalRead(
+      { title: String(result.title || ''), spot: String(result.spot || ''), summary: String(result.summary || ''), content: String(result.content || '') },
+      `${contextTitle}\n${contextBody}`,
+      finalReadAsk('column_final_read'),
+      { opinion: true }
+    )
+    if (read.applied.length) Object.assign(result, read.fields)
 
     const title = String(result.title || '').trim()
     const content = String(result.content || '').trim()

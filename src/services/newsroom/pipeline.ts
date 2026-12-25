@@ -937,7 +937,7 @@ export async function processNewsroomArticle(
           editor: routedEditor,
           task: workingInput.articleFormat === 'column' ? 'column' : 'news',
           sourceTitle: workingInput.originalTitle,
-          sourceBody: workingInput.originalContent || workingInput.originalSummary,
+          sourceBody: combinedSourceText(workingInput.originalContent, workingInput.originalSummary),
           sourceUrl: workingInput.sourceUrl,
           categoryId: workingInput.forcedCategoryId,
           province: workingInput.forcedCity,

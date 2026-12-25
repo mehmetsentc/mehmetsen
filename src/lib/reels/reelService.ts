@@ -479,7 +479,7 @@ export async function planReel(src: ReelSource, opts: ReelBuildOptions = {}, one
           { title: src.headline, sourceTitle: src.sourceTitle, sourceBody: oneSentence ? null : await voiceSourceBody(src), summary: src.summary, body: src.body ?? '', categoryId: src.categoryId, categoryLabel: src.category, breaking: src.breaking, postType: src.postType, place: src.place, toneHint: writeTone.script, structure: chosen ? TONE_STRUCTURE[VOICE_CATEGORIES[chosen].tone] : structureForNews(src.categoryId, toneId), history: src.history, voice: voiceEditor, voiceCategory, action: opts.voiceAction ?? null },
           ruleFirst,
           reelsEditorLlm(),
-          { oneSentence },
+          { oneSentence, finalRead: true },
         )
   // METİN İŞLEMİ başarısızsa editörün metni yerine derlenmiş metin konmaz; iş durur, ekrandaki metin kalır
   if (opts.voiceAction && dir.source !== 'ai') throw Object.assign(new Error('Yapay zekâ metni düzenleyemedi. Metniniz değişmedi; yeniden deneyin.'), { name: 'VoiceActionError' })

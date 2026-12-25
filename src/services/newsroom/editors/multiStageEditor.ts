@@ -10,6 +10,8 @@
  * Pipeline'ın beklediği AiRewriteResult formatına dönüştürür.
  */
 
+import { finalRead } from '@/lib/ai/editorial/finalRead'
+import { finalReadAsk } from '@/lib/ai/editorial/finalReadAsk'
 import { writeArticle } from './stage1_contentWriter'
 import { describeGoalFixes, guardGoalFields } from '@/lib/ai/editorial/goalTally'
 import { fixHeadlineFocus } from '@/lib/ai/editorial/headlineFocus'
@@ -155,6 +157,18 @@ export async function runMultiStageEditor(input: MultiStageInput): Promise<Multi
       Object.assign(written, goals.fields)
       console.warn(`[multiStage] gol sayısı düzeltildi: ${describeGoalFixes(goals.fixes)}`)
     }
+  }
+
+  // ── SON OKUMA (25 Ara 2026): bitmiş metin kaynakla karşılaştırılır; kim kime, kimin sözü, ne zaman ──
+  if (written.aiWritten && process.env.DEEPSEEK_API_KEY?.trim()) {
+    const sourceText = combinedSourceText(input.originalContent, input.originalSummary)
+    const read = await finalRead(
+      { title: written.title, spot: written.spot, summary: written.summary, content: written.content, seoTitle: written.seoTitle, seoDescription: written.seoDescription },
+      [input.originalTitle, sourceText, input.editorialContext].filter((x) => typeof x === 'string' && x.trim()).join('\n\n'),
+      finalReadAsk('stage1_final_read'),
+      { minWords: newsBodyFloor(sourceText) }
+    )
+    if (read.applied.length) Object.assign(written, read.fields)
   }
 
   // ── Stage 2: Fact Checker ────────────────────────────────────────────────────

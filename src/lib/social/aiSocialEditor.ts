@@ -105,7 +105,7 @@ Aşağıdaki haber için sosyal medya + hikaye görseli içeriği oluştur.
 ÖNEMLİ: Başlık ve açıklamalar hem DİKKAT ÇEKİCİ / MERAK UYANDIRICI hem BİLGİLENDİRİCİ olsun. Sıradan özet yapıştırma. Doğruluktan taviz yok: sayı, isim, "hava aracı" gibi tamlama isimlerini düşürme; Türkçe dilbilgisi doğru olsun.
 
 BAŞLIK: ${title}
-HABERİN İÇERİĞİ: ${description.slice(0, 1500)}
+HABERİN İÇERİĞİ: ${description.slice(0, 3500)}
 ŞEHİR: ${cityName}
 GÖRSEL FORMAT: Post 4:5 (1080×1350) — tam sayfa haber fotoğrafı; manşet+özet alttan yukarı gradient scrim üzerinde
 
@@ -318,7 +318,17 @@ async function generateWithDeepSeek(
   }
 }
 
-export async function generateSocialContent(
+/** Paylaşım metni; yazıldıktan sonra haberle karşılaştırılır (son okuma, 25 Ara 2026). */
+export async function generateSocialContent(title: string, description: string, cityName = 'Çanakkale', history = ''): Promise<AISocialContent | null> {
+  const written = await writeSocialContent(title, description, cityName, history)
+  if (!written) return null
+  const { finalRead } = await import('@/lib/ai/editorial/finalRead')
+  const { finalReadAsk } = await import('@/lib/ai/editorial/finalReadAsk')
+  const read = await finalRead({ storySummary: written.storySummary, caption: written.caption }, [title, description, history].filter(Boolean).join('\n\n'), finalReadAsk('social_final_read', 15_000))
+  return read.applied.length ? { ...written, ...read.fields } : written
+}
+
+async function writeSocialContent(
   title: string,
   description: string,
   cityName = 'Çanakkale',

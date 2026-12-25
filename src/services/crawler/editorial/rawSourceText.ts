@@ -1,6 +1,7 @@
 import { hasDatabaseUrl } from '@/db'
 import { getAdminFirestore } from '@/lib/firebase/admin'
 import { Collections } from '@/lib/firebase/collections'
+import { leadThenBody } from '@/lib/ai/editorial/headlineNews'
 import { rawArticleDisplay } from './prefill'
 
 const warn = (e: unknown) => console.warn('[kaynak metni] okunamadı:', e instanceof Error ? e.message.slice(0, 120) : 'hata')
@@ -13,7 +14,7 @@ export async function loadRawArticleText(rawId: string | null | undefined): Prom
     const article = await new DrizzleCrawlerStore().getRawArticle(rawId)
     if (!article) return null
     const d = rawArticleDisplay(article)
-    return { title: d.title ?? '', body: d.articleBodyText ?? '' }
+    return { title: d.title ?? '', body: leadThenBody(d.articleBodyText, d.description) }
   } catch (e) {
     warn(e)
     return null

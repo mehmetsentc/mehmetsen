@@ -4,6 +4,8 @@
  * Haber burada YAZILMAZ: istemci mevcut haber oluşturma yoluna (POST /api/admin/news) taslak olarak gönderir;
  * yetki, il kapsamı ve slug kuralları orada uygulanır.
  */
+import { finalRead } from '@/lib/ai/editorial/finalRead'
+import { finalReadAsk } from '@/lib/ai/editorial/finalReadAsk'
 import { NextResponse } from 'next/server'
 import { verifyCmsToken } from '@/lib/cmsAuthServer'
 import { runWithAiUsageContext } from '@/lib/ai/usage/context'
@@ -64,6 +66,12 @@ export async function POST(request: Request) {
     lastError = error instanceof Error ? error.message.slice(0, 160) : 'AI hatası'
   }
   if (!draft) return NextResponse.json({ error: `Haber üretilemedi: ${lastError}` }, { status: 502 })
+
+  // Son okuma: haber etkinlik bilgisiyle karşılaştırılır
+  const read = await runWithAiUsageContext({ ingestionLane: 'manual_editor' }, () =>
+    finalRead({ title: draft.title, spot: draft.spot, summary: draft.summary, content: draft.content, seoTitle: draft.seoTitle, seoDescription: draft.seoDescription, socialCaption: draft.socialCaption }, source, finalReadAsk('event_desk_final_read', 15_000))
+  )
+  if (read.applied.length) Object.assign(draft, read.fields)
 
   // Kişi unvanları yalnızca kaynaktan (AI-ROLE-1)
   const guarded = guardArticleRoles(

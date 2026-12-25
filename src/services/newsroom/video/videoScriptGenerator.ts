@@ -4,6 +4,9 @@
  * Uses GPT-4o-mini for speed and cost efficiency at high volume.
  */
 
+import { finalRead } from '@/lib/ai/editorial/finalRead'
+import { finalReadAsk } from '@/lib/ai/editorial/finalReadAsk'
+import { rightVictim } from '@/lib/ai/editorial/victim'
 import { recordDirectDeepSeekObservation } from '@/lib/ai/deepseekClient'
 import { PRESENTER_RULES } from '@/lib/ai/editorial/followUp'
 import { ROLE_FIDELITY_RULES } from '@/lib/ai/editorial/roleGuard'
@@ -30,7 +33,10 @@ export function newsVoiceRules(input: VideoScriptInput, limit = VOICE_OPTIONS_DE
   ].join('\n\n')
 }
 
-const spoken = (t: string | undefined) => (t ? tidyScriptPunctuation(pruneSpokenScript(t)) : (t ?? ''))
+const articleOf = (i: VideoScriptInput) => [i.title, i.spot, i.summary, i.content ? spokenSourceText(i.content) : ''].filter(Boolean).join('\n')
+const spoken = (t: string | undefined, i: VideoScriptInput) => (t ? rightVictim(tidyScriptPunctuation(pruneSpokenScript(t, articleOf(i))), articleOf(i), i.title) : (t ?? ''))
+/** Son okuma: metinler haberle karşılaştırılır */
+const proofread = async <T extends Record<string, unknown>>(fields: T, i: VideoScriptInput): Promise<T> => (await finalRead(fields, articleOf(i), finalReadAsk('video_script_final_read'))).fields
 
 function observeVideoCall(
   operation: string,
@@ -105,7 +111,7 @@ export async function generateVideoScript(input: VideoScriptInput): Promise<Vide
     `Başlık: ${input.title}`,
     input.spot ? `Spot: ${input.spot}` : '',
     input.summary ? `Özet: ${input.summary}` : '',
-    input.content ? `İçerik: ${spokenSourceText(input.content).slice(0, 800)}` : '',
+    input.content ? `İçerik: ${spokenSourceText(input.content).slice(0, 4000)}` : '',
   ].filter(Boolean).join('\n\n')
 
   const startedAt = Date.now()
@@ -143,7 +149,8 @@ export async function generateVideoScript(input: VideoScriptInput): Promise<Vide
     if (!content) return null
 
     const script = JSON.parse(content) as VideoScript
-    return { ...script, voiceText: spoken(script.voiceText) }
+    const read = await proofread({ videoTitle: script.videoTitle, videoDescription: script.videoDescription, voiceText: script.voiceText }, input)
+    return { ...script, ...read, voiceText: spoken(read.voiceText, input) }
   } catch (err) {
     observeVideoCall('generate_video_script', startedAt, { status: 0, ok: false } as Response)
     console.error('[videoScript] generation failed:', err)
@@ -183,7 +190,7 @@ export async function generateMultiLengthScripts(
     `Başlık: ${input.title}`,
     input.spot ? `Spot: ${input.spot}` : '',
     input.summary ? `Özet: ${input.summary}` : '',
-    input.content ? `İçerik: ${spokenSourceText(input.content).slice(0, 1000)}` : '',
+    input.content ? `İçerik: ${spokenSourceText(input.content).slice(0, 4000)}` : '',
   ].filter(Boolean).join('\n\n')
 
   try {
@@ -211,8 +218,9 @@ export async function generateMultiLengthScripts(
     const raw = json.choices[0]?.message?.content
     observeVideoCall('generate_multi_length_scripts', startedAt, res, json, raw)
     if (!raw) return null
-    const m = JSON.parse(raw) as MultiLengthScripts
-    return { ...m, script30s: spoken(m.script30s), script60s: spoken(m.script60s), script90s: spoken(m.script90s) }
+    const parsed = JSON.parse(raw) as MultiLengthScripts
+    const m = { ...parsed, ...(await proofread({ script30s: parsed.script30s, script60s: parsed.script60s, script90s: parsed.script90s }, input)) }
+    return { ...m, script30s: spoken(m.script30s, input), script60s: spoken(m.script60s, input), script90s: spoken(m.script90s, input) }
   } catch {
     return null
   }
@@ -287,7 +295,7 @@ export function fallbackVideoScript(input: VideoScriptInput): VideoScript {
   return {
     videoTitle: input.title.slice(0, 60),
     videoDescription: (input.summary ?? input.title).slice(0, 150),
-    voiceText: spoken(`${input.title.replace(/[.!?]+$/, '')}. ${words.replace(/[.!?]+$/, '')}.`),
+    voiceText: spoken(`${input.title.replace(/[.!?]+$/, '')}. ${words.replace(/[.!?]+$/, '')}.`, input),
     hashtags: ['#haber', '#nahaber', '#türkiye'],
     thumbnailPrompt: 'Breaking news background, Turkish flag, professional news studio lighting, cinematic',
     durationSeconds: 60,

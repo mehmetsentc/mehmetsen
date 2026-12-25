@@ -402,7 +402,16 @@ export async function deepseekEditArticle(input: GeminiEditInput): Promise<Gemin
       telemetry: { agentName: 'legacy_edit', operation: 'edit_article', promptVersion: 'legacy-edit:v1' },
     }
   )
-  return parseEditorJson(raw, DEEPSEEK_MODEL)
+  const edited = parseEditorJson(raw, DEEPSEEK_MODEL)
+  // Son okuma (25 Ara 2026): yazılan haber kaynakla karşılaştırılır
+  const { finalRead } = await import('./editorial/finalRead')
+  const { finalReadAsk } = await import('./editorial/finalReadAsk')
+  const read = await finalRead(
+    { title: edited.title, spot: edited.spot, summary: edited.summary, content: edited.content },
+    [input.originalTitle, input.originalSummary, input.originalContent, input.enrichedContent].filter(Boolean).join('\n\n'),
+    finalReadAsk('legacy_edit_final_read')
+  )
+  return read.applied.length ? { ...edited, ...read.fields } : edited
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
