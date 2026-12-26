@@ -4,19 +4,22 @@
  * Hesaplarım — bütün hesaplar tek yerde. Süzgeçler adres çubuğunda tutulur (geri tuşu ve paylaşılan
  * bağlantı aynı görünümü açar). Sayaçlar sunucudan gelir; yetkisi olmayan kullanıcıda «—» görünür.
  */
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { AlertTriangle, Building2, CalendarClock, CheckCircle2, CircleDashed, LayoutGrid, List, MapPin, MessageSquare, RefreshCw, SlidersHorizontal, Users, X, XCircle, Inbox as InboxIcon } from 'lucide-react'
+import { AlertTriangle, Building2, CalendarClock, CheckCircle2, CircleDashed, LayoutGrid, List, MapPin, MessageSquare, Plus, RefreshCw, SlidersHorizontal, Users, X, XCircle, Inbox as InboxIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { TURKISH_PROVINCES } from '@/constants/cities'
 import { TURKEY_REGIONS, regionOf } from '@/constants/turkeyRegions'
 import { DEFAULT_CATEGORIES } from '@/constants/config'
 import { accountState, STATE_LABEL, needsAction, type AccountState } from '@/lib/social/accounts/accountListView'
 import { CAPABILITY_LABEL } from '@/lib/social/accounts/capabilityMatrix'
+import { SocialAccountsManager, type ReturnedAccount } from '@/components/social/SocialAccountsManager'
+import type { SocialMe } from '@/components/social/socialClient'
+import { RETURN_PARAMS, forgetSettingsReturn, rememberAccountsReturn, rememberScopeDraft } from '@/lib/social/accounts/settingsReturn'
 import { useStudioData, useStudioQuery, missingCaps, type StudioAccount, type Platform } from '../data'
 import { accountHref } from '../nav'
-import { AccountAvatar, Empty, ErrorBox, PLATFORM, PLATFORMS, PlatformGlyph, Pill, SearchBox, Skeleton, btnGhost, btnSecondary, card, focus, muted, fmtAgo } from '../ui'
+import { AccountAvatar, Empty, ErrorBox, PLATFORM, PLATFORMS, PlatformGlyph, Pill, SearchBox, Skeleton, btnGhost, btnPrimary, btnSecondary, card, focus, muted, fmtAgo } from '../ui'
 
 const PROVINCE = new Map(TURKISH_PROVINCES.map((p) => [p.slug, p.name]))
 const CATEGORY = new Map(DEFAULT_CATEGORIES.map((c) => [c.id, c.name]))
@@ -101,14 +104,14 @@ const PAGE = 60
 const TOTAL_PROVINCES = 81
 
 export function AccountsScreen() {
-  const { accounts, loading, error, central, reload, workloadAt } = useStudioData()
+  const { accounts, byId, loading, error, central, reload, workloadAt } = useStudioData()
   const sp = useSearchParams()
   const router = useRouter()
   const [f, setF] = useState<Filters>(() => readFilters(sp))
   // «Daha fazla» ile açılan satır sayısı da adreste: hesaptan geri dönünce liste kısalmaz
   const [shown, setShown] = useState(() => Math.min(3000, Math.max(PAGE, Math.round(Number(sp?.get('adet'))) || PAGE)))
   const [more, setMore] = useState(false)
-  const me = useStudioQuery<{ publishers: Array<{ id: string; name: string }> }>('/api/social/me')
+  const me = useStudioQuery<SocialMe>('/api/social/me')
   const pubName = useMemo(() => new Map((me.data?.publishers ?? []).map((p) => [p.id, p.name])), [me.data])
 
   useEffect(() => {
@@ -118,6 +121,12 @@ export function AccountsScreen() {
       else if (typeof v === 'string' && v && !(k === 'gorunum' && v === 'liste') && !(k === 'grup' && v === 'il')) qs.set(k, v)
     }
     if (shown > PAGE) qs.set('adet', String(shown))
+    // Platform girişinin sonucu süzgeç yazılırken adresten düşmesin; bağlama akışı işi bitince kendisi siler.
+    const now = new URLSearchParams(window.location.search)
+    for (const k of RETURN_PARAMS) {
+      const v = now.get(k)
+      if (v) qs.set(k, v)
+    }
     const s = qs.toString()
     router.replace(s ? `?${s}` : '?', { scroll: false })
   }, [f, shown, router])
@@ -126,6 +135,29 @@ export function AccountsScreen() {
     setF((x) => ({ ...x, [k]: v }))
     if (k !== 'gorunum') setShown(PAGE)
   }
+
+  // Yeni hesap: eski ekrandaki bağlama akışının kendisi (aynı uçlar, aynı izinler); dönüşte sonuç ve sayfa seçimi burada.
+  const [adding, setAdding] = useState(false)
+  const openWizard = (open: boolean) => {
+    setAdding(open)
+    if (open) rememberAccountsReturn()
+    else forgetSettingsReturn()
+  }
+  const latest = useRef({ byId, reload })
+  latest.current = { byId, reload }
+  const opened = useRef<string | null>(null)
+  const onReturned = useCallback(
+    async (r: ReturnedAccount) => {
+      if (opened.current === r.id) return
+      opened.current = r.id
+      rememberScopeDraft(r.id, { district: r.district, prefill: r.prefill })
+      const code = new URLSearchParams(window.location.search).get('social') ?? ''
+      if (!latest.current.byId.has(r.id)) await latest.current.reload()
+      const q = new URLSearchParams({ bolum: 'kapsam', ...(code.startsWith('connected') ? { social: code } : {}) })
+      router.push(`${accountHref(r.id, 'ayarlar')}?${q.toString()}`)
+    },
+    [router],
+  )
 
   const brandLabel = useMemo(() => {
     const m = new Map<string, string>()
@@ -216,6 +248,9 @@ export function AccountsScreen() {
           <button type="button" onClick={() => set('grup', f.grup === 'il' ? 'yok' : 'il')} aria-pressed={f.grup === 'il'} className={cn(btnGhost, 'h-8 px-2.5 text-[12.5px]', f.grup === 'il' && 'bg-[rgb(var(--color-surface))]')} title="Hesapları il başlıklarıyla grupla">
             <MapPin className="h-4 w-4" aria-hidden /> <span className="max-sm:hidden">İle göre grupla</span>
           </button>
+          <button type="button" onClick={() => openWizard(!adding)} disabled={!me.data} aria-expanded={adding} title={me.error ? `Yetkiler okunamadı: ${me.error}` : 'Yeni hesap bağla'} aria-label="Yeni hesap ekle" className={cn(btnPrimary, 'h-8 px-2.5 text-[12.5px]')}>
+            <Plus className="h-4 w-4" aria-hidden /> <span className="max-sm:hidden">Yeni hesap ekle</span>
+          </button>
           <button type="button" onClick={() => void reload()} className={cn(btnGhost, 'h-8 w-8 px-0')} title="Yenile" aria-label="Hesapları yenile">
             <RefreshCw className="h-4 w-4" aria-hidden />
           </button>
@@ -225,6 +260,12 @@ export function AccountsScreen() {
           </div>
         </div>
       </div>
+
+      {me.data ? (
+        <div className="mt-3 empty:hidden [&>div:empty]:hidden">
+          <SocialAccountsManager mode="admin" connectOnly me={me.data} wizardOpen={adding} onWizardOpenChange={openWizard} onAccountReturned={onReturned} />
+        </div>
+      ) : null}
 
       {/* Süzgeç satırı: geniş ekranda hep açık, dar ekranda «Süzgeçler» ile */}
       <div className={cn('mt-3 gap-2 sm:grid-cols-3 lg:grid-cols-6', more ? 'grid' : 'hidden lg:grid')}>
@@ -259,7 +300,7 @@ export function AccountsScreen() {
         </div>
       ) : list.length === 0 ? (
         <div className={cn(card, 'mt-3')}>
-          <Empty icon={<Users />} title={accounts.length ? 'Süzgeçlere uyan hesap yok' : 'Görebildiğiniz hesap yok'} text={accounts.length ? 'Aramayı ya da süzgeçleri değiştirin.' : 'Size bağlı ya da yönetiminize verilmiş bir sosyal hesap bulunmuyor.'} action={accounts.length ? <button type="button" onClick={reset} className={btnSecondary}>Süzgeçleri temizle</button> : undefined} />
+          <Empty icon={<Users />} title={accounts.length ? 'Süzgeçlere uyan hesap yok' : 'Görebildiğiniz hesap yok'} text={accounts.length ? 'Aramayı ya da süzgeçleri değiştirin.' : 'Size bağlı ya da yönetiminize verilmiş bir sosyal hesap bulunmuyor.'} action={accounts.length ? <button type="button" onClick={reset} className={btnSecondary}>Süzgeçleri temizle</button> : me.data ? <button type="button" onClick={() => openWizard(true)} className={btnPrimary}>Yeni hesap ekle</button> : undefined} />
         </div>
       ) : f.gorunum === 'kart' ? (
         <div className="mt-3 space-y-5">

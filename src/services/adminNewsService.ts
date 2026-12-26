@@ -1073,30 +1073,17 @@ export const adminNewsService = {
 
   async countNavBadges(): Promise<{
     pending: number
-    draft: number
-    published: number
-    scheduled: number
-    smmQueue: number
+    /** Okunamadıysa null: rozet «0» göstermez. */
+    draft: number | null
   }> {
-    const [pending, draftSnap, publishedSnap, smmSnap] = await Promise.all([
+    // Paylaşım kuyruğu tarayıcıdan okunamaz (kurallar kapalı): sayısı sunucudan, Genel Bakış'ta gelir.
+    const [pending, draftSnap] = await Promise.all([
       countVisiblePendingApprovals(),
       getCountFromServer(
         query(collection(db, VIDEO_FEED_COLLECTION), where('status', '==', 'draft'))
       ).catch(() => null),
-      getCountFromServer(
-        query(collection(db, VIDEO_FEED_COLLECTION), where('status', '==', 'published'))
-      ).catch(() => null),
-      getCountFromServer(
-        query(collection(db, Collections.SMM_QUEUE), where('status', '==', 'queued'))
-      ).catch(() => null),
     ])
-    return {
-      pending,
-      draft: draftSnap?.data().count ?? 0,
-      published: publishedSnap?.data().count ?? 0,
-      scheduled: 0,
-      smmQueue: smmSnap?.data().count ?? 0,
-    }
+    return { pending, draft: draftSnap?.data().count ?? null }
   },
 }
 
