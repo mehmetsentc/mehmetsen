@@ -3,7 +3,7 @@
  * — nerede ve kime olduğu söylenmiyordu. Yalnız metnin ve kaynağın zaten söylediği bilgi eklenir. Saf modül.
  */
 import { TURKISH_PROVINCES } from '@/constants/cities'
-import { plainClaim } from './claimForm'
+import { claimActor, plainClaim } from './claimForm'
 
 const PROVINCES = new Set(TURKISH_PROVINCES.map((p) => p.name))
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -59,7 +59,7 @@ export function lostSubject(first: string): boolean {
 /** «Polis diye tanıttı, yaşlı vatandaşın altınlarını aldığı iddia edildi!»: kendini tanıtan kişi cümlede yok */
 const INTRODUCED = /^(?:kendi(?:si)?ni\s+)?((?:\p{L}+\s+){1,3})(diye|olarak)\s+tanıttı,\s+(?:ardından\s+|sonra\s+)?(.+)$/iu
 const TOOK = 'al|çal|dolandır|kandır|topla|iste|götür|kaçır|soy|kaç'
-const TOOK_CLAIM = new RegExp(`(?<!\\p{L})(?:${TOOK})[dt][ıiuü]ğ[ıiuü]\\s+(?:iddia edildi|öne sürüldü|belirtildi|öğrenildi|bildirildi)[.!]*$`, 'u')
+const TOOK_CLAIM = new RegExp(`(?<!\\p{L})(?:${TOOK})[dt][ıiuü]ğ[ıiuü]\\s+(?:iddia edildi|iddia ediliyor|öne sürüldü|öne sürülüyor|belirtildi|öğrenildi|bildirildi)[.!]*$`, 'u')
 const TOOK_ACT = new RegExp(`(?<!\\p{L})(?:${TOOK})[dt][ıiuü][.!]*$`, 'u')
 export const missingSelf = (first: string): boolean => INTRODUCED.test(first) && !/kendi(?:si)?ni/iu.test(first)
 
@@ -79,7 +79,7 @@ export function introducedPerson(first: string, source: string): string {
 
 /** «…tanıtan biri vatandaşı dolandırdığı iddia edildi»: -dığı iddiasında özne ilgi ekiyle söylenir (birinin) */
 const OWNER: Record<string, string> = { biri: 'birinin', kişi: 'kişinin', kişiler: 'kişilerin', şüpheli: 'şüphelinin', şüpheliler: 'şüphelilerin', zanlı: 'zanlının', sürücü: 'sürücünün', kadın: 'kadının', adam: 'adamın', erkek: 'erkeğin', genç: 'gencin', şahıs: 'şahsın', sanık: 'sanığın', baba: 'babanın', anne: 'annenin' }
-const CLAIM = new RegExp(`^((?:[^\\s.!?,]+\\s+){0,8}?\\p{Ll}+[ae]n\\s+(?:bir\\s+)?)(${Object.keys(OWNER).join('|')})(,?\\s+)(.*?)(\\p{Ll}+)([dt][ıiuü]ğ[ıiuü]\\s+(?:iddia edildi|öne sürüldü|belirtildi|öğrenildi|bildirildi)[.!]*)$`, 'u')
+const CLAIM = new RegExp(`^((?:[^\\s.!?,]+\\s+){0,8}?\\p{Ll}+[ae]n\\s+(?:bir\\s+)?)(${Object.keys(OWNER).join('|')})(,?\\s+)(.*?)(\\p{Ll}+)([dt][ıiuü]ğ[ıiuü]\\s+(?:iddia edildi|iddia ediliyor|öne sürüldü|öne sürülüyor|belirtildi|öğrenildi|bildirildi)[.!]*)$`, 'u')
 export function claimOwner(sentence: string): string {
   const m = CLAIM.exec(sentence)
   if (!m) return sentence
@@ -90,7 +90,7 @@ export function claimOwner(sentence: string): string {
 
 export function completeOpening(sentences: string[], source: string, title = ''): string[] {
   const out = sentences.map((x) => claimOwner(plainClaim(driverNotWalking(x), source)))
-  if (out[0]) out[0] = introducedPerson(out[0], source)
+  if (out[0]) out[0] = claimActor(introducedPerson(out[0], source), source)
   // Başlık olayı öznesiyle söylüyorsa bozuk girişin yerine o okunur
   const head = title.replace(/\s+/g, ' ').trim().replace(/[.!?…]*$/u, '')
   if (out[0] && lostSubject(out[0]) && head.length <= 110 && !head.includes(':') && /\p{Ll}[dt][ıiuü]$/u.test(head)) out[0] = `${head}.`
