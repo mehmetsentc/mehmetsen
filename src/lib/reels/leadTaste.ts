@@ -60,3 +60,16 @@ export function carryActor(sentence: string, before: string): string {
   const rest = /['’]/.test(first) ? m[1]! : m[1]!.charAt(0).toLocaleLowerCase('tr-TR') + m[1]!.slice(1)
   return `İddiaya göre ${[...actors][0]}, ${rest}${m[2]}.`
 }
+
+const VEHICLE = 'aracıyla|otomobiliyle|arabasıyla|minibüsüyle|kamyonetiyle|kamyonuyla|motosikletiyle'
+const ON_FOOT = '(?:(?:yolda|kaldırımda|yol kenarında)\\s+)?(?:yürüyen|yürümekte olan|karşıya geçen|karşıya geçmeye çalışan)'
+const WALKER_HIT = new RegExp(`(?<!\\p{L})(${VEHICLE})\\s+(${ON_FOOT}\\s+[^,.;!?]{2,80}?['’]?[ae])\\s+(?=çarp)`, 'iu')
+const capital = (s: string): string => s.charAt(0).toLocaleUpperCase('tr-TR') + s.slice(1)
+/** «aracıyla yürüyen iki kadına çarptı»: araç yürüyenin sanılıyor → «yürüyen iki kadına aracıyla çarptı» */
+export const vehicleToVerb = (sentence: string): string =>
+  sentence.replace(WALKER_HIT, (_, car: string, hit: string, at: number) => `${at === 0 ? capital(hit) : hit} ${car.toLocaleLowerCase('tr-TR')} `)
+
+const NAMED_CRIME = /(?<!\p{L})(kaçakçılı(?:k|ğı)|hırsızlık|dolandırıcılık|tefecilik|ticareti|cinayeti?)\s+(iddia edilen|öne sürülen)(?=\s+(?:(?:\d+|bir|iki|üç|dört|beş)\s+)?(?:zanlı|şüpheli|kişi|şah[ıs]|sanık|sanığ))/giu
+/** «göçmen kaçakçılığı iddia edilen zanlılar»: eylemi düşmüş → «göçmen kaçakçılığı yaptığı iddia edilen zanlılar» */
+export const crimeClaim = (sentence: string): string =>
+  sentence.replace(NAMED_CRIME, (_, crime: string, claim: string) => `${crime} ${/^cinayet/iu.test(crime) ? 'işlediği' : 'yaptığı'} ${claim}`)

@@ -4,7 +4,7 @@
  */
 import { TURKISH_PROVINCES } from '@/constants/cities'
 import { claimActor, plainClaim } from './claimForm'
-import { arrestIsFact, carryActor, measuredLead } from './leadTaste'
+import { arrestIsFact, carryActor, crimeClaim, measuredLead, vehicleToVerb } from './leadTaste'
 
 const PROVINCES = new Set(TURKISH_PROVINCES.map((p) => p.name))
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -90,7 +90,7 @@ export function claimOwner(sentence: string): string {
 }
 
 export function completeOpening(sentences: string[], source: string, title = ''): string[] {
-  const out = sentences.map((x) => claimOwner(plainClaim(arrestIsFact(driverNotWalking(x)), source)))
+  const out = sentences.map((x) => claimOwner(plainClaim(arrestIsFact(crimeClaim(vehicleToVerb(driverNotWalking(x)))), source)))
   if (out[0]) out[0] = claimActor(introducedPerson(out[0], source), source)
   // Başlık olayı öznesiyle söylüyorsa bozuk girişin yerine o okunur
   const head = title.replace(/\s+/g, ' ').trim().replace(/[.!?…]*$/u, '')

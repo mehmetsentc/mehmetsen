@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { arrestIsFact, carryActor, measuredLead } from './leadTaste'
+import { arrestIsFact, carryActor, crimeClaim, measuredLead, vehicleToVerb } from './leadTaste'
 import { completeOpening } from './openingFix'
 import { voiceQuality } from './voiceEditor/quality'
 
@@ -36,5 +36,34 @@ describe('girişin ölçüsü (canlı Mardin, 26 Ara 2026)', () => {
   })
   it('kalite denetimi sert girişi söyler', () => {
     expect(voiceQuality(bad, { limit: 860 }).find((c) => c.id === 'grafik')!.level).toBe('warn')
+  })
+})
+
+describe('araç ve suçlama sözü (canlı Mardin ve Aydın, 26 Ara 2026)', () => {
+  it('araç yürüyenin değil, çarpanındır', () => {
+    expect(vehicleToVerb("Sürücü, aracıyla yürüyen Esra Özkan ile kardeşi Eda'ya çarptı.")).toBe("Sürücü, yürüyen Esra Özkan ile kardeşi Eda'ya aracıyla çarptı.")
+    expect(vehicleToVerb('30 yaşındaki sürücü, aracıyla yürüyen iki kadına çarptı.')).toBe('30 yaşındaki sürücü, yürüyen iki kadına aracıyla çarptı.')
+    expect(vehicleToVerb('Otomobiliyle yolda yürüyen çifte çarpan sürücü kaçtı.')).toBe('Yolda yürüyen çifte otomobiliyle çarpan sürücü kaçtı.')
+  })
+  it('doğru sıradaki ve başka eylemli cümleye dokunulmaz', () => {
+    for (const x of [
+      'Sürücü, yürüyen iki kadına aracıyla çarptı.',
+      'Sürücü, aracıyla iki kadına çarptı.',
+      'Aracıyla geçen sürücüye başka bir otomobil, kavşakta çarptı.',
+      'Aracıyla bekleyen adam yola indi ve direğe çarptı.',
+      'Aracıyla seyreden sürücü duvara çarptı.',
+    ]) expect(vehicleToVerb(x)).toBe(x)
+  })
+  it('suç adı eylemiyle söylenir, iddia korunur', () => {
+    expect(crimeClaim('Göçmen kaçakçılığı iddia edilen zanlılar tutuklandı.')).toBe('Göçmen kaçakçılığı yaptığı iddia edilen zanlılar tutuklandı.')
+    expect(crimeClaim('Polis, hırsızlık iddia edilen 2 şüpheliyi yakaladı.')).toBe('Polis, hırsızlık yaptığı iddia edilen 2 şüpheliyi yakaladı.')
+    expect(crimeClaim('Cinayet iddia edilen zanlının ifadesi alındı.')).toBe('Cinayet işlediği iddia edilen zanlının ifadesi alındı.')
+  })
+  it('doğru iddia cümlesi aynen kalır', () => {
+    for (const x of ['Göçmen kaçakçılığı yaptığı iddia edilen zanlılar tutuklandı.', 'Kaçakçılığı iddia edilen tekneye el konuldu.', 'Göçmen kaçakçılığı iddia edildi.']) expect(crimeClaim(x)).toBe(x)
+  })
+  it('metnin her cümlesinde çalışır', () => {
+    const out = completeOpening(['Sürücü yakalandı.', 'Olay akşam yaşandı.', 'Sürücü, aracıyla yürüyen iki kadına çarptı.', 'Göçmen kaçakçılığı iddia edilen zanlılar tutuklandı.'], 'Sürücü yakalandı.')
+    expect(out.slice(2)).toEqual(['Sürücü, yürüyen iki kadına aracıyla çarptı.', 'Göçmen kaçakçılığı yaptığı iddia edilen zanlılar tutuklandı.'])
   })
 })
