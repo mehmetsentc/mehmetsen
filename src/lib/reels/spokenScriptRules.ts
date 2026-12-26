@@ -145,6 +145,12 @@ export function pruneSpokenScript(text: string, source = ''): string {
   if (!text) return text
   let t = text.replace(/\s+/g, ' ').trim()
   t = nameRoles(t, source || text)
+  // 26 Ara 2026 (canlı Konak): «30 yaşındaki T.T. gözaltına alındı» → «30 yaşındaki gözaltına alındı» oluyordu
+  t = t.replace(new RegExp(String.raw`(\d{1,3} yaşındaki) ${INITIALS}(?:\s*['’](\p{Ll}+))?(?=(\s*)(\p{L}|[,.!?]|$))`, 'gu'), (m, age: string, suf: string | undefined, _gap: string, next: string) =>
+    `${age} ${suf ? inflectTr('kişi', caseOfSuffix(suf)) : 'kişi'}${!suf && (next === '' || /\p{Lu}/u.test(next)) ? '.' : ''}${/\s$/.test(m) ? ' ' : ''}`)
+  // Model adı kendisi atladıysa: «26 yaşındaki ve 24 yaşındaki iki şüpheli», «30 yaşındaki gözaltına alındı»
+  t = t.replace(/(\d{1,3}) yaşındaki (ve|ile) (?=\d{1,3} yaşındaki (?:iki|\p{Ll}+l[ae]r)(?!\p{L}))/gu, '$1 $2 ')
+  t = t.replace(/(\d{1,3} yaşındaki) (?=(?:gözaltına|tutuklan|yakalan|hayatını|yaralan|hastaneye|serbest|adliyeye)\p{L}*)/gu, '$1 kişi ')
   // 22 Ara 2026 (Sakarya kayıp kadın): ekli baş harf «kayıp olan G.A.'nın» ad silinip «olan'nın» kalıyordu
   t = t.replace(new RegExp(String.raw`(?<!\p{L})(\p{Ll}{2,}) ${INITIALS}\s*['’](\p{Ll}+)`, 'gu'), (_m, w: string, suf: string) =>
     isParticiple(w) ? `${w} ${inflectTr('kişi', caseOfSuffix(suf))}` : inflectTr(w, caseOfSuffix(suf)))

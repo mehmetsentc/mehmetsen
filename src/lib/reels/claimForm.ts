@@ -9,7 +9,7 @@ export const CLAIM_RULE =
   'Her suçlama iddia olarak kalır; ama yer, saat, ihbar, ekiplerin gelişi gibi tartışmasız bilgiye "iddia edildi" ekleme. '
 
 const PEOPLE = 'polis|jandarma|savcı|asker|doktor|öğretmen|avukat|memur|müdür|şoför|sürücü|vatandaş|kişi|kişiler|biri|şüpheli|şüpheliler|zanlı|zanlılar|sanık|şahıs|şahıslar|saldırgan|dolandırıcı|dolandırıcılar|hırsız|hırsızlar|kadın|adam|erkek|genç|çocuk|baba|anne|eşi|kardeşi|oğlu|kızı|çift|komşusu|arkadaşı|sevgilisi|yolcu|işçi|esnaf|patron|firma|şirket'
-const END = /^(.*?)(\p{Ll}+)([dt])([ıiuü])(?:ğ[ıiuü]|k(lar|ler)[ıi])\s+(?:iddia edildi|öne sürüldü|ileri sürüldü)([.!]*)$/u
+const END = /^(.*?)(\p{Ll}+)([dt])([ıiuü])(?:ğ[ıiuü]|k(lar|ler)[ıi])\s+(?:iddia edil(?:di|iyor)|(?:öne|ileri) sürül(?:dü|üyor))([.!]*)$/u
 const HEAD = new RegExp(`(?:^|\\s)(?:${PEOPLE})$`, 'iu')
 /** Cümleyi bölen bitmiş yüklem: «sürücü yakalandı, alkol aldığı …» */
 const FINITE = /\p{Ll}[dt][ıiuü](?:lar|ler)?(?:,|\s+(?:ve|ama|ancak)\s)/u
@@ -31,7 +31,7 @@ function bareSubject(sentence: string): RegExpExecArray | null {
   return m
 }
 
-const EVENT_CLAIM = /^((?:Olay|Kaza|Saldırı|Kavga|Yangın)(?:,)?\s.*(?:yaşan|meydana gel))(d)([ıiuü])ğ[ıiuü]\s+(?:iddia edildi|öne sürüldü|ileri sürüldü)([.!]*)$/u
+const EVENT_CLAIM = /^((?:Olay|Kaza|Saldırı|Kavga|Yangın)(?:,)?\s.*(?:yaşan|meydana gel))(d)([ıiuü])ğ[ıiuü]\s+(?:iddia edil(?:di|iyor)|(?:öne|ileri) sürül(?:dü|üyor))([.!]*)$/u
 const SELF_CALLED = /^(?:Kendi(?:si)?ni\s+)?((?:\p{L}+\s+){1,3}?)(diye|olarak)\s+tanıttığı\s+(kişi|şüpheli|şahıs|adam|kadın)(?!\p{L})/iu
 
 export const brokenClaim = (sentence: string): boolean => !!bareSubject(sentence)
@@ -46,7 +46,24 @@ function inner(text: string, source: string): string {
   return proper ? text : low + text.slice(word.length)
 }
 
+/** «Olay … Mahallesi'nde iddia edildi.»: yüklemi düşmüş yer cümlesi */
+const EVENT_NOWHERE = /^((?:Olay|Kaza|Saldırı|Kavga|Yangın)(?:,)?\s.*['’]n?[dt][ae])\s+(?:iddia edil(?:di|iyor)|(?:öne|ileri) sürül(?:dü|üyor))([.!]*)$/u
+/** «Muğla'da polisim diyerek … aldığı iddia edildi.»: kimin yaptığı söylenmiyor */
+const NOBODY = /^(\p{Lu}\p{Ll}+['’][dt][ae]\s+)?((?:\p{L}+\s+){0,3}?(?:diyerek|olduğunu söyleyerek|tanıtarak)\s+)(.*?)\p{Ll}+[dt][ıiuü]ğ[ıiuü]\s+(?:iddia edil(?:di|iyor)|(?:öne|ileri) sürül(?:dü|üyor))[.!]*$/iu
+/** Girişte eylemi yapan yoksa «bir kişinin» eklenir; kaynak birden çok kişiden söz ediyorsa dokunulmaz. */
+export function claimActor(first: string, source: string): string {
+  const m = NOBODY.exec(first)
+  if (!m || /(?:şüpheliler|kişiler|şahıslar|dolandırıcılar|zanlılar)/iu.test(source)) return first
+  if (new RegExp(`(?<!\\p{L})(?:${PEOPLE})(?:,|\\s+$)`, 'iu').test(m[3]!) || /(?<!\p{L})(?:şüphelinin|zanlının|kişinin|şahsın|birinin|dolandırıcının|sanığın|polisin|saldırganın)(?!\p{L})/iu.test(m[3]!)) return first
+  for (const g of m[3]!.matchAll(GENITIVE)) if (!OWNED.test(m[3]!.slice(g.index + g[0].length))) return first
+  const place = m[1] ?? ''
+  const rest = first.slice(place.length)
+  return `${place}${place ? 'bir' : 'Bir'} kişinin ${inner(rest, source)}`
+}
+
 export function plainClaim(sentence: string, source: string): string {
+  const nowhere = EVENT_NOWHERE.exec(sentence)
+  if (nowhere) return `${nowhere[1]} yaşandı${nowhere[2] || '.'}`
   const event = EVENT_CLAIM.exec(sentence)
   if (event && !GENITIVE_SUBJECT.test(event[1]!)) return `${event[1]}${event[2]}${event[3]}${event[4] || '.'}`
   let s = sentence
