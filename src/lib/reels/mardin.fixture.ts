@@ -228,3 +228,31 @@ export const CIDE_GOLD =
   "Kastamonu’nun Cide ilçesinde odun kesmek için ormana giden 62 yaşındaki Recep Genç, kestiği ağacın altında kalarak hayatını kaybetti. Olay, Baltacı köyü Müdüron Mahallesi’nde meydana geldi. Öğle saatlerinde evine dönmeyen ve telefonlarına yanıt vermeyen Recep Genç’ten haber alamayan eşi, endişelenerek ormanlık alana gitti. Talihsiz adam, eşi tarafından kestiği ağacın altında hareketsiz halde bulundu. İhbar üzerine bölgeye sevk edilen sağlık ekipleri, Genç’in olay yerinde yaşamını yitirdiğini belirledi. Cenaze Cide Devlet Hastanesi morguna kaldırılırken, jandarma olayla ilgili soruşturma başlattı."
 export const CIDE_BAD =
   "Cide'de ormanda kestiği ağacın altında hayatını kaybeden Recep Genç, 62 yaşındaydı. Olay, Kastamonu'nun Cide ilçesine bağlı Baltacı köyüne bağlı Müdüron Mahallesi'nde öğle saatlerinde meydana geldi. Eve dönmeyen ve telefonuna yanıt vermeyen 62 yaşındaki Recep Genç'i arayan eşi, onu ormanda kestiği ağacın altında hareketsiz halde buldu. Eşinin ihbarı üzerine olay yerine sağlık ve jandarma ekipleri sevk edildi. Ekiplerin yaptığı kontrolde durum doğrulandı. Cenaze morga kaldırılırken olayla ilgili soruşturma başlatıldı."
+
+/** Kullanıcının on sekizinci örneği (27 Ara 2026): turizm listesi. Uçuş, koltuk ve alıntı bilgisi kullanıcının metninden eklendi. */
+export const BODRUM = {
+  title: "Bodrum, TUI İngiltere'nin 2027 için ilk 10 tatil destinasyonu arasında",
+  summary: "Muğla'nın Bodrum ilçesi, TUI İngiltere'nin 2027'nin en popüler 10 tatil destinasyonu listesine girdi.",
+  body: "Listede Zanzibar, Cerbe, Gambiya, Brač, Hurgada ve Safaga, Goa, Kıbrıs, Costa del Sol ve Phuket de bulunuyor. Türkiye'den listeye yalnız Bodrum girdi. Seyahat uzmanı Lara Rawcliffe, Bodrum'u altın rengi plajları, sakin koyları ve tarihi çarşısıyla \"Türk Ege'sinin en iyi örneği\" diye anlattı. TUI MAGIC LIFE Bodrum'un beş restoranı ve beş barı bulunuyor. Tatiller kişi başı 401 sterlinden başlıyor. Tur operatörü 2027 yazında Manchester-Bodrum uçuşlarını yeniden başlatacak ve yaklaşık 10 bin koltuk sunacak.",
+  place: 'Muğla',
+  categoryId: 'turizm',
+  categoryLabel: 'Turizm',
+}
+export const BODRUM_GOLD =
+  "Türkiye’nin gözde tatil merkezi Bodrum, Avrupa’nın turizm devi TUI İngiltere’nin \"2027’nin En Popüler 10 Tatil Destinasyonu\" listesine girdi! Zanzibar, Phuket ve Costa del Sol gibi dünyaca ünlü rotaların yer aldığı listede, Bodrum Türkiye’yi temsil eden tek adres oldu. TUI’nin seyahat uzmanı Lara Rawcliffe, ilçeyi altın rengi plajları, sakin koyları ve tarihi çarşısıyla \"Türk Ege’sinin en iyi örneği\" olarak öne çıkardı. Ayrıca İngiliz tur operatörü, 2027 yazında Manchester-Bodrum uçuşlarını da yeniden başlatarak bölgeye yaklaşık 10 bin koltuk kapasitesi sunmaya hazırlanıyor. Peki sizce Bodrum, 2027 yazında yabancı turist rekoru kırabilir mi?"
+export const BODRUM_BAD =
+  "Bodrum, TUI İngiltere'nin 2027 için ilk 10 tatil destinasyonunda. Muğla'nın bu ilçesi, tur operatörünün ilgi görmesini beklediği 10 destinasyon arasında yer aldı. Listede Zanzibar, Cerbe, Gambiya, Brač, Hurgada ve Safaga, Goa, Kıbrıs, Costa del Sol ve Phuket de bulunuyor. Seyahat uzmanı Lara Rawcliffe, Bodrum'u Ege'nin koyları, plajları ve tarihi çarşısıyla öne çıkardı. TUI MAGIC LIFE Bodrum'un beş restoranı ve beş barı bulunduğunu belirtti. Bodrum tatilleri kişi başı 401 sterlinden başlıyor. TUI, diğer destinasyonlarda yeni uçuş ve otel yatırımlarıyla 2027 programını genişletiyor. Bodrum, 2027 listesinde yer alıyor."
+
+/** Kullanıcının on dokuzuncu örneği (27 Ara 2026): siyasi suçlama içeren açıklama. Yer, aktaran ve bağlantı iddiası kullanıcının metninden eklendi. */
+export const ADANA = {
+  title: "Kılıçdaroğlu, Cemil Tugay'ın beraat kararını sorguladı",
+  summary: "CHP Genel Başkanı Kemal Kılıçdaroğlu, Adana'da yaptığı konuşmada AK Parti'ye geçen İzmir Büyükşehir Belediye Başkanı Cemil Tugay'ı eleştirdi.",
+  body: "Kılıçdaroğlu, Adana İl Başkanlığı'nda gazetecilere açıklama yaptı. CHP kaynakları ve haber ajanslarının aktardığına göre, kurultay davasında diğerleri mahkûm olurken Tugay'ın neden beraat ettiğini sordu. Tugay'ın arabayla Anadolu'yu gezdiğini ve arabanın arkasında neler olduğunun bilindiğini öne sürdü, beraat kararının parti değişikliğiyle bağlantılı olduğunu iddia etti. Karşıyaka Belediye Başkanlığı döneminde \"beşli çete\" olarak tanımladığı bir firmaya hizmet ettiğini savundu. Kılıçdaroğlu, \"İzmir halkının iradesine ihanet eden birine büyükşehir belediye başkanı diyemeyiz\" dedi. Belediye başkanlarının parti değiştirmesiyle seçmen tercihlerinin değişmeyeceğini söyledi.",
+  place: 'Adana',
+  categoryId: 'siyaset',
+  categoryLabel: 'Siyaset',
+}
+export const ADANA_GOLD =
+  "CHP Genel Başkanı Kemal Kılıçdaroğlu, Adana İl Başkanlığı’nda gazetecilere yaptığı açıklamada, AK Parti’ye geçen İzmir Büyükşehir Belediye Başkanı Cemil Tugay’a yönelik dikkat çeken ifadeler kullandı. CHP kaynakları ve haber ajanslarının aktardığına göre Kılıçdaroğlu, kurultay davasında diğer isimler mahkûm olurken Tugay’ın neden beraat ettiğini sorguladı. Tugay’ın arabayla Anadolu’yu gezdiğini ve arabanın arkasında neler olduğunun bilindiğini öne süren Kılıçdaroğlu, beraat kararının parti değişikliğiyle bağlantılı olduğunu iddia etti. Tugay’ın Karşıyaka Belediye Başkanlığı döneminde \"beşli çete\" olarak tanımladığı bir firmaya hizmet ettiğini savunan Kılıçdaroğlu, \"İzmir halkının iradesine ihanet eden birine büyükşehir belediye başkanı diyemeyiz\" dedi. Peki Kılıçdaroğlu’nun bu açıklamalarını siz nasıl değerlendiriyorsunuz?"
+export const ADANA_BAD =
+  "Beraatı sorguladı, otomobili işaret etti. Cumhuriyet Halk Partisi Genel Başkanı Kemal Kılıçdaroğlu, Adana'da yaptığı konuşmada AK Parti'ye geçen İzmir Büyükşehir Belediye Başkanı Cemil Tugay'ın kurultay davasındaki beraat kararını sorguladı. Kılıçdaroğlu, diğerleri mahkûm olurken Tugay'ın neden beraat ettiğini sordu. Tugay'ın arabayla Anadolu'yu gezdiğini ve arabanın arkasında neler olduğunun herkes tarafından bilindiğini söyledi. Karşıyaka Belediye Başkanlığı döneminde beşli çete olarak tanımladığı bir firmaya hizmet ettiğini öne sürdü. AK Parti'ye geçişini eleştiren Kılıçdaroğlu, İzmir halkının iradesine ihanet eden birine büyükşehir belediye başkanı diyemeyeceklerini söyledi. Son olarak belediye başkanlarının parti değiştirmesiyle seçmen tercihlerinin değişmeyeceğini savundu."

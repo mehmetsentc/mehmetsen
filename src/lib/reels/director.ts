@@ -33,7 +33,7 @@ import { cleanForVoice, measuredPunctuation, softenVoiceLanguage } from './voice
 import { VOICE_ACTIONS, VOICE_LIMIT_DEFAULT, VOICE_OPTIONS_DEFAULT, VOICE_STYLES, detectVoiceCategory, type VoiceActionId, type VoiceCategoryId, type VoiceEditorOptions } from './voiceEditor/options'
 import { HOOK_SYSTEM, HOOK_TARGET, SOCIAL, voiceEditorBase, voiceEditorBrief } from './voiceEditor/prompt'
 import { factProblem } from './voiceEditor/claims'
-import { dropRetoldOpening, flowFix, flowFlaws, flowHistory, flowKind, flowLead, flowSystem, guardedFlaws, hasLoss, isFire, isStoryFlow, oldHistory } from './storyFlow'
+import { dropRetoldOpening, flowFix, flowFlaws, flowHistory, flowKind, flowLead, flowSystem, dropEchoClosing, guardedFlaws, hasLoss, isFire, isStoryFlow, oldHistory } from './storyFlow'
 import { routeVoiceProfile } from './voiceEditor/profileRouter'
 
 export type DirectorInput = {
@@ -781,7 +781,7 @@ async function writeReel(
     // AI-ROLE-1: kaynakta olmayan / eski unvan seslendirmeye girmez
     // Golcülerin gol sayısı kaynağın listesine göre (yalnız liste skorla tutuyorsa)
     const roles = guardGoals(guardRoles(one ? polish(raw0) : dropLoadedWords(dropHollowClosing(polish(raw0), source), `${source} ${i.sourceBody ?? ''}`), source).text, `${i.sourceBody ?? ''}\n${i.body ?? ''}`).text
-    const plain = one ? roles : shortenToLimit(keepRest(roles), max, i.title)
+    const plain = one ? roles : shortenToLimit(keepRest(fluent ? dropEchoClosing(sentencesOf(roles)).join(' ') : roles), max, i.title)
     const first = sentencesOf(plain)[0] ?? ''
     // Model kancayı ayrı alana yazıp metne koymadıysa kod koyar; metin zaten kısa ve odakta açılıyorsa dokunulmaz
     const weak = !one && !flow && voice.strongLead && ((!fluent && slowLead(first)) || halfVerdict(first, `${source} ${i.sourceBody ?? ''}`) || opensWithOldDate(first, i.sourceTitle || i.title) || opensWithOldEvent(sentencesOf(plain), stepTitle(i), allText(i)) || (focused && !tellsSourceStory(first, i.sourceTitle, oursText)))
@@ -796,7 +796,7 @@ async function writeReel(
     const onSource = !!voiceFocus(i) && !offSource && tellsSourceStory(opening[0] ?? '', i.sourceTitle, ours)
     const late = one ? null : leadProblem(script, i.title)
     const lead = one ? null : halfVerdict(opening[0] ?? '', `${source} ${i.sourceBody ?? ''}`) ? 'lead_half_verdict' : opensWithOldEvent(opening, stepTitle(i), allText(i)) ? (late?.startsWith('lead_not_latest') ? late : 'lead_old_event') : opensWithOldDate(opening[0] ?? '', i.sourceTitle || i.title) ? 'lead_old_event' : dropsNaming(opening[0] ?? '', `${source} ${i.sourceBody ?? ''}`) ? 'lead_drops_naming' : ownerlessLead(opening[0] ?? '') ? 'lead_ownerless' : missesDemand(opening.slice(0, 2).join(' '), i.sourceTitle, allText(i)) ? 'lead_misses_demand' : offSource ? 'lead_off_source' : onSource ? null : late
-    if (flow) return { style: flowKind(i) === 'general' || flowKind(i) === 'pocket' ? ruleStyle : 'haber', script, problem: problemOf(script), flaws: [...(lead === 'lead_half_verdict' || lead === 'lead_ownerless' || (flowKind(i) === 'general' && (lead === 'lead_off_source' || lead === 'lead_misses_demand')) ? [lead] : []), ...flowFlaws(script, i)] }
+    if (flow) return { style: ['general', 'pocket', 'travel'].includes(flowKind(i) ?? '') ? ruleStyle : 'haber', script, problem: problemOf(script), flaws: [...(lead === 'lead_half_verdict' || lead === 'lead_ownerless' || (flowKind(i) === 'general' && (lead === 'lead_off_source' || lead === 'lead_misses_demand')) ? [lead] : []), ...flowFlaws(script, i)] }
     const slow = fluent ? guardedFlaws(script, i).filter((f) => !lead || !f.startsWith('flow_open')) : !one && voice.strongLead && opening[0] && slowLead(opening[0]) ? [`slowlead:${opening[0]}`] : []
     return {
       style: (['haber', 'spor', 'magazin', 'analiz'] as const).find((s) => s === j.style) ?? ruleStyle,

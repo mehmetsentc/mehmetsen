@@ -3,7 +3,7 @@ import { directReel, directorPrompt, sentencesOf } from './director'
 import { DEFAULT_PERSONAS } from './personas'
 import { VOICE_CATEGORIES, VOICE_OPTIONS_DEFAULT } from './voiceEditor/options'
 import { voiceQuality } from './voiceEditor/quality'
-import { BAD, FON, FON_BAD, FON_GOLD, GALERI, GALERI_BAD, GALERI_GOLD, GOLD, GAZIPASA, GAZIPASA_BAD, GAZIPASA_GOLD, HASINA, HASINA_BAD, HASINA_GOLD, ICKI, ICKI_BAD, ICKI_GOLD, CIDE, CIDE_BAD, CIDE_GOLD, KIRSEHIR, KIRSEHIR_BAD, KIRSEHIR_GOLD, KULUPLER, KULUPLER_BAD, KULUPLER_GOLD, ISPARTA, ISPARTA_BAD, ISPARTA_GOLD, IZMIR, IZMIR_BAD, IZMIR_GOLD, JOLLY, JOLLY_BAD, JOLLY_GOLD, KILIS, KILIS_BAD, KILIS_GOLD, KUSADASI, KUSADASI_BAD, KUSADASI_GOLD, MURADIYE, MURADIYE_BAD, MURADIYE_GOLD, MARDIN, OSB, OSB_BAD, OSB_FULL, OSB_GOLD, ZAM, ZAM_BAD, ZAM_GOLD } from './mardin.fixture'
+import { BAD, FON, FON_BAD, FON_GOLD, GALERI, GALERI_BAD, GALERI_GOLD, GOLD, GAZIPASA, GAZIPASA_BAD, GAZIPASA_GOLD, HASINA, HASINA_BAD, HASINA_GOLD, ICKI, ICKI_BAD, ICKI_GOLD, ADANA, ADANA_BAD, ADANA_GOLD, BODRUM, BODRUM_BAD, BODRUM_GOLD, CIDE, CIDE_BAD, CIDE_GOLD, KIRSEHIR, KIRSEHIR_BAD, KIRSEHIR_GOLD, KULUPLER, KULUPLER_BAD, KULUPLER_GOLD, ISPARTA, ISPARTA_BAD, ISPARTA_GOLD, IZMIR, IZMIR_BAD, IZMIR_GOLD, JOLLY, JOLLY_BAD, JOLLY_GOLD, KILIS, KILIS_BAD, KILIS_GOLD, KUSADASI, KUSADASI_BAD, KUSADASI_GOLD, MURADIYE, MURADIYE_BAD, MURADIYE_GOLD, MARDIN, OSB, OSB_BAD, OSB_FULL, OSB_GOLD, ZAM, ZAM_BAD, ZAM_GOLD } from './mardin.fixture'
 import { guardRoles } from '@/lib/ai/editorial/roleGuard'
 import { flowKind, isStoryFlow } from './storyFlow'
 import { freshTense } from '@/lib/text/freshTense'
@@ -202,6 +202,34 @@ describe('akan olay anlatımı (canlı Mardin, 26 Ara 2026)', () => {
       await directReel(story, persona, bad)
       expect(bad, categoryId).toHaveBeenCalledTimes(2)
     }
+  })
+  it('on sekizinci örnek (turizm listesi): doğru metin geçer; «Muğla’nın bu ilçesi» ve girişi yineleyen kapanış düzelttirilir', async () => {
+    for (const categoryId of ['turizm', 'yerel', 'ekonomi']) {
+      const story = { ...BODRUM, categoryId }
+      expect(flowKind(story), categoryId).toBe('travel')
+      const good = say(BODRUM_GOLD)
+      expect((await directReel(story, persona, good)).voiceText).toBe(BODRUM_GOLD)
+      expect(good).toHaveBeenCalledTimes(1)
+      const bad = say(BODRUM_BAD)
+      await directReel(story, persona, bad)
+      expect(bad).toHaveBeenCalledTimes(2)
+      const ask = String((bad.mock.calls as unknown[][])[1]?.[1])
+      expect(ask).toContain("Muğla'nın bu ilçesi")
+      expect(ask).not.toContain('2027 listesinde yer alıyor')
+    }
+  })
+  it('on dokuzuncu örnek (siyasi suçlama): karar haberi değil konuşma haberi sayılır; öznesiz giriş düzelttirilir', async () => {
+    for (const categoryId of ['siyaset', 'gundem', 'yerel']) {
+      const story = { ...ADANA, categoryId }
+      expect(flowKind(story), categoryId).toBe('speech')
+      const good = say(ADANA_GOLD)
+      expect((await directReel(story, persona, good)).voiceText).toBe(ADANA_GOLD)
+      expect(good).toHaveBeenCalledTimes(1)
+      const bad = say(ADANA_BAD)
+      await directReel(story, persona, bad)
+      expect(bad).toHaveBeenCalledTimes(2)
+    }
+    expect(flowKind({ ...ADANA, title: 'Eski başkana 5 yıl hapis cezası verildi' })).not.toBe('speech')
   })
   it('her kategori akan anlatımla yazılır; doğruluk denetimleri örneksiz türlerde sürer', () => {
     const k = (title: string, categoryId: string) => ({ title, summary: title, body: title, categoryId, categoryLabel: categoryId })

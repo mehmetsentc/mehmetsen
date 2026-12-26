@@ -37,7 +37,10 @@ const CASE_STEP = /ev hapsi|adli kontrol|konutu terk|tahliye|serbest bırak|tutu
 const CASE_FILE = /soruşturma(?:sı|sında|da|nın)?(?!\p{L})|savcılı|cezaevi/u
 const DOSSIER: ReadonlySet<string> = new Set(['gundem', 'siyaset', 'ekonomi', 'sondakika', 'yerel'])
 /** incident: suç ve kaza olayı; dossier: çok kişili soruşturma haberi; null: kategori kendi kurallarıyla yazılır */
-export type FlowKind = 'incident' | 'dossier' | 'general' | 'pocket' | 'disaster' | 'speech' | 'project' | 'sweep' | 'world' | 'followup' | 'sport' | 'show'
+export type FlowKind = 'incident' | 'dossier' | 'general' | 'pocket' | 'disaster' | 'speech' | 'project' | 'sweep' | 'world' | 'followup' | 'sport' | 'show' | 'travel'
+/** Tatil ve gezi haberi: liste, rota, ziyaretçi */
+const TRAVEL_CATEGORY = new Set<VoiceCategoryId>(['turizm', 'gezi', 'gastronomi', 'kultur', 'ekonomi', 'yerel', 'gundem'])
+const TRAVEL = /destinasyon|tatil (?:yer|merkez|liste|rota|bölge)|(?<!\p{L})rota(?:sı|ları|lar)?(?!\p{L})|gezilecek|görülmesi gereken|turist (?:akın|rekor|sayı)|en (?:popüler|güzel|çok ziyaret)/u
 /** Birçok ilde ya da ülke genelinde operasyon */
 const SWEEP_AREA = /(?<!\p{L})\d+ il(?:de|deki|e)?(?!\p{L})|ülke genelinde|yurt genelinde/u
 const SWEEP_ACT = /operasyon|darbe|ele geçir|şüpheli|gözaltı|yakalan|baskın/u
@@ -47,7 +50,9 @@ const PROJECT_STEP = /dondur|durdur|iptal|askıya|ruhsat|çed(?!\p{L})|onaylan|o
 /** Bir siyasetçinin ya da yetkilinin konuşması: başlık sözü aktarıyor, metin konuşmanın yapıldığını söylüyor */
 const SPEECH_CATEGORY: ReadonlySet<string> = new Set(['siyaset', 'gundem', 'yerel', 'ekonomi', 'sondakika'])
 const SAID = /(?:söyledi|belirtti|açıkladı|duyurdu|vurguladı|kaydetti|dile getirdi|ifade etti|bildirdi|aktardı)(?=[.!?]|$)/u
-const SPEECH_HEAD = /['’](?:e|a|ye|ya) göre|hitap et|söyledi|açıkladı|duyurdu|konuştu|seslendi|vurguladı|eleştirdi|çağrı(?:sı)? yap|müjde|mesaj|^[^:]{2,40}:\s/u
+/** «Kılıçdaroğlu, Tugay'ın beraat kararını sorguladı»: karar haberi değil, siyasetçinin sözüdür */
+const CRITIC = /sorguladı|eleştirdi|tepki göster|yüklendi/u
+const SPEECH_HEAD = /sorgula|tepki göster|sert (?:çık|söz)|yüklen(?:di|en)|['’](?:e|a|ye|ya) göre|hitap et|söyledi|açıkladı|duyurdu|konuştu|seslendi|vurguladı|eleştirdi|çağrı(?:sı)? yap|müjde|mesaj|^[^:]{2,40}:\s/u
 const SPEECH_TEXT = /konuşma(?:sı|yap|da|nda|lar)|konuşan|konuştu|hitap (?:et|ed)|seslen(?:di|en)|toplantısında|mitingi|töreninde|programında/u
 const SPEAKER = /(?<!\p{L})(?:cumhurbaşkanı|bakan(?:ı|lar)?|başkan(?:ı)?|milletvekili|vali(?:si)?|kaymakam(?:ı)?|sözcü(?:sü)?)(?!\p{L})/u
 /** Can kaybı olmayan afetin bilançosu: hasar, tahliye, barınma. Ölüm varsa ünlemli ve sorulu anlatım kullanılmaz. */
@@ -99,8 +104,9 @@ function sampledKind(i: FlowInput): FlowKind | null {
   if (!NOT_DISASTER.has(chosen) && DISASTER.test(head) && AFTERMATH.test(head) && !LOSS.test(low(`${i.title}. ${i.summary} ${i.body ?? ''}`).replace(NO_LOSS, ' ')) && (!/^[^:]{2,40}:\s/u.test(i.title) || DISASTER.test(low(i.title.split(':')[0]!))) && ![i.sourceTitle, i.title].some((t) => developmentOf(t)) && !oldHistory(i.history) && !oldStory(i.title, '')) return 'disaster'
   if (fresh && !NOT_DISASTER.has(chosen) && chosen !== 'dunya' && SWEEP_AREA.test(head) && SWEEP_ACT.test(low(i.title)) && !LOSS.test(low(i.title))) return 'sweep'
   if (fresh && chosen === 'dunya' && !/^[^:]{2,40}:\s/u.test(i.title)) return 'world'
+  if (fresh && TRAVEL_CATEGORY.has(chosen) && TRAVEL.test(low(i.title)) && !hasLoss(i) && !/^[^:]{2,40}:\s/u.test(i.title)) return 'travel'
   if (POCKET_CATEGORY.has(chosen) && POCKET.test(low(i.title)) && !/^[^:]{2,40}:\s/u.test(i.title) && ![i.sourceTitle, i.title].some((t) => developmentOf(t)) && !oldHistory(i.history)) return 'pocket'
-  if (SPEECH_CATEGORY.has(chosen) && SPEECH_HEAD.test(low(i.title)) && SPEAKER.test(low(`${i.title} ${i.summary}`)) && SPEECH_TEXT.test(low(`${i.summary} ${i.body ?? ''}`)) && !LOSS.test(low(i.title)) && ![i.sourceTitle, i.title].some((t) => developmentOf(t)) && !oldHistory(i.history)) return 'speech'
+  if (SPEECH_CATEGORY.has(chosen) && SPEECH_HEAD.test(low(i.title)) && SPEAKER.test(low(`${i.title} ${i.summary}`)) && SPEECH_TEXT.test(low(`${i.summary} ${i.body ?? ''}`)) && !LOSS.test(low(i.title)) && (CRITIC.test(low(i.title)) || ![i.sourceTitle, i.title].some((t) => developmentOf(t))) && !oldHistory(i.history)) return 'speech'
   if (DOSSIER.has(chosen)) {
     const text = low(`${i.summary}\n${i.body ?? ''}`)
     const step = [i.sourceTitle, i.title].map(developmentOf).every((d) => !d || SAME_DAY.has(d.id))
@@ -215,6 +221,7 @@ export const SPEECH_RULES =
   '4) SEÇ: vatandaşı en çok ilgilendiren üç dört açıklamayı al; geçmiş yatırım toplamı, kilometre ve açılış sayısı gibi ayrıntıları bırak. Tarihi kesinleşmemiş işi kesinleşmiş gibi söyleme.\n' +
   '5) KAPANIŞ İZLEYİCİYE TEK, TARAFSIZ SORUDUR: açıklanan proje ya da kararın nasıl karşılanacağı. Övgü, eleştiri ve taraf yok.\n' +
   '6) TON: tarafsız, akıcı haber sunucusu. Vaadi ve iddiayı haberin kendi bilgisi gibi değil konuşanın sözü olarak ver. Cümleler 12-30 sözcük.\n' +
+  'SUÇLAMA: bir siyasetçinin başkası hakkındaki sözü iddiadır; "öne sürdü, iddia etti, savundu" ile sahibine bağla, haberin kendi bilgisi gibi yazma. Girişte konuşanı görevi ve tam adıyla, kimden söz ettiğini de görevi ve adıyla söyle; "Beraatı sorguladı, otomobili işaret etti." gibi öznesiz, bilmeceli giriş YANLIŞ.\n' +
   '7) CÜMLE BAŞLARI: art arda aynı adla başlama ("Özel, … Özel, …"); "… belirten Özel, … kaydetti" gibi iki açıklamayı tek cümlede bağla. Girişin ardından konuşmanın ana mesajı gelir. "… böyle anlatıldı" gibi boş kapanış yok.\n' +
   `ÖRNEKLER (yalnız akışını al; adlarını, sözlerini ve rakamlarını ASLA başka habere taşıma):\n1. ${EXAMPLE_SPEECH}\n2. ${EXAMPLE_SPEECH_TWO}`
 
@@ -262,6 +269,19 @@ export const WORLD_RULES =
   '6) Aynı gerginliği ikinci kez anlatma. Taraf tutma. Cümleler 9-28 sözcük.\n' +
   `ÖRNEK (yalnız akışını al; adlarını ve olayını ASLA başka habere taşıma): ${EXAMPLE_WORLD}`
 
+/** Kullanıcının on sekizinci örneği (Bodrum, TUI listesi, 27 Ara 2026) */
+const EXAMPLE_TRAVEL =
+  "Türkiye'nin gözde tatil merkezi Bodrum, Avrupa'nın turizm devi TUI İngiltere'nin \"2027'nin En Popüler 10 Tatil Destinasyonu\" listesine girdi! Zanzibar, Phuket ve Costa del Sol gibi dünyaca ünlü rotaların yer aldığı listede, Bodrum Türkiye'yi temsil eden tek adres oldu. TUI'nin seyahat uzmanı Lara Rawcliffe, ilçeyi altın rengi plajları, sakin koyları ve tarihi çarşısıyla \"Türk Ege'sinin en iyi örneği\" olarak öne çıkardı. Ayrıca İngiliz tur operatörü, 2027 yazında Manchester-Bodrum uçuşlarını da yeniden başlatarak bölgeye yaklaşık 10 bin koltuk kapasitesi sunmaya hazırlanıyor. Peki sizce Bodrum, 2027 yazında yabancı turist rekoru kırabilir mi?"
+export const TRAVEL_RULES =
+  'TURİZM VE GEZİ ANLATIMI (öncelik sırasıyla):\n' +
+  '1) GİRİŞ TEK CÜMLEDİR (80-210 karakter): yer adıyla açılır, neyin olduğunu yüklemde söyler ("… listesine girdi"). Listeyi ya da kurumu yapanın kim olduğunu iki üç sözcükle tanıt. Ünlem bu cümlede kullanılabilir. "Bodrum, listede." gibi yüklemsiz ya da yarım giriş yok.\n' +
+  '2) LİSTEYİ OKUMA: öbür yerlerden herkesin bildiği iki üçünü an, hepsini sıralama; bizim için anlamını söyle (Türkiye\'den tek yer, kaçıncı sıra) ama yalnız haberde yazıyorsa.\n' +
+  '3) NEDEN SEÇİLDİ: uzman ya da kurumun gerekçesini tek akıcı cümlede ver; tırnaklı söz haberde varsa aynen.\n' +
+  '4) İZLEYİCİYE SOMUT BİLGİ: uçuş, kapasite, tarih ya da fiyat; en önemlisini seç. Otelin restoran ve bar sayısı gibi reklam ayrıntısı girmez.\n' +
+  '5) KAPANIŞ: yere ya da sezona dair tek kısa izleyici sorusu. Girişi yineleyen cümleyle ("Bodrum, listede yer alıyor.") bitirme.\n' +
+  '6) TON: sıcak, davetkâr; haberde olmayan övgü ve üstünlük yok. Cümleler 10-28 sözcük.\n' +
+  `ÖRNEK (yalnız akışını al; adlarını ve rakamlarını ASLA başka habere taşıma): ${EXAMPLE_TRAVEL}`
+
 const FLUENT =
   'CÜMLELERİ BAĞLA: aynı kişi ya da konuyla ilgili iki bilgiyi tek cümlede ver ("… ardından", "… ederken", "… olan X"). Tek bilgilik kısa cümleleri art arda dizme, "söyledi, belirtti, açıkladı" ile biten cümleleri sıralama. Cümleler çoğunlukla 10-26 sözcük. Girişte söyleneni yineleme. "HABERİN ODAĞI" verildiyse giriş onu söyler; önceki haberlerin bilgisini bugünün haberi gibi verme.\n'
 export const FOLLOWUP_RULES =
@@ -303,6 +323,7 @@ const spokenRules = SPOKEN_SCRIPT_RULES.split('\n')
 const flowing = (rules: string): string =>
   rules.split('\n').map((x) => (x.startsWith('- RİTİM') ? '- RİTİM: çoğu cümle iki bilgiyi bağlar; araya tek tük kısa cümle girer. Art arda iki cümleyi aynı adla başlatma.' : x.startsWith('- Dil tutuk') ? '- Uzun ad tamlaması zinciri ve "-mekte olduğu" kurma; bağlı cümle doğal konuşma gibi aksın.' : x)).join('\n')
 const JOIN_CHECK =
+  'YER ADI: ilçeyi "Muğla\'nın bu ilçesi" diye anma; adını yaz ya da "ilçe" de.\n' +
   'YANITLAMADAN ÖNCE BİRLEŞTİR (en sık yapılan hata budur): metni baştan oku; aynı kişi, kurum ya da konuyu anlatan iki kısa cümle art arda geliyorsa tek cümle yap. 10 sözcükten kısa cümle metinde en çok iki kez geçer, toplam 5-8 cümle olur.\n' +
   'KÖTÜ: "Baraj 3 ilin suyunu karşılıyor. Doluluk yüzde 12\'ye düştü. Belediye kesinti kararı aldı. Kesinti gece uygulanacak."\n' +
   'İYİ: "3 ilin suyunu karşılayan barajda doluluk yüzde 12\'ye düşünce belediye, geceleri uygulanacak su kesintisi kararı aldı."\n' +
@@ -315,7 +336,7 @@ const EXAMPLE_LOSS =
 export function flowSystem(o: { kind: FlowKind; fire?: boolean; limit: number; lo: number; hi: number; persona: { name: string; title: string }; social: string; style: string; toneHint?: string; structure?: string; linked?: boolean; loss?: boolean }): string {
   return [
     "Sen NaHaber'in deneyimli haber sunucusu ve seslendirme metni yazarısın. Verilen haberi, kameraya karşı okunacak akıcı bir Türkçe haber metnine dönüştür. Haberin cümlelerini kısaltıp sıralama; olayı anla ve baştan anlat.",
-    o.kind === 'sweep' ? SWEEP_RULES : o.kind === 'world' ? WORLD_RULES : o.kind === 'followup' ? FOLLOWUP_RULES : o.kind === 'sport' ? SPORT_RULES : o.kind === 'show' ? SHOW_RULES : o.kind === 'project' ? PROJECT_RULES : o.kind === 'speech' ? SPEECH_RULES : o.kind === 'disaster' ? DISASTER_RULES : o.kind === 'pocket' ? POCKET_RULES : o.kind === 'general' ? GENERAL_RULES : o.kind === 'dossier' ? CASE_RULES : o.fire ? FLOW_RULES + FIRE_EXAMPLE : FLOW_RULES,
+    o.kind === 'travel' ? TRAVEL_RULES : o.kind === 'sweep' ? SWEEP_RULES : o.kind === 'world' ? WORLD_RULES : o.kind === 'followup' ? FOLLOWUP_RULES : o.kind === 'sport' ? SPORT_RULES : o.kind === 'show' ? SHOW_RULES : o.kind === 'project' ? PROJECT_RULES : o.kind === 'speech' ? SPEECH_RULES : o.kind === 'disaster' ? DISASTER_RULES : o.kind === 'pocket' ? POCKET_RULES : o.kind === 'general' ? GENERAL_RULES : o.kind === 'dossier' ? CASE_RULES : o.fire ? FLOW_RULES + FIRE_EXAMPLE : FLOW_RULES,
     ...(o.loss ? ['CAN KAYBI VAR: ünlem ve izleyiciye soru yok; ton ağırbaşlı ve saygılı. Hayatını kaybedenler girişte sayıyla söylenir, adları haberde varsa bir kez, sonra. Tek kişi öldüyse giriş onu yaşı ve adıyla tanıtır ve ölümü YÜKLEMDE söyler ("… hayatını kaybetti"); "hayatını kaybeden X, 62 yaşındaydı" diye açma. Ölümü "durum doğrulandı" gibi kapalı sözle geçme.' + (o.kind === 'general' || (o.kind === 'incident' && !o.fire) ? `\nCAN KAYBI ÖRNEĞİ (yalnız akışını al; adını ve olayını ASLA başka habere taşıma): ${EXAMPLE_LOSS}` : '')] : []),
     ...(o.linked ? ['BU KESİN OLARAK BİR TAKİP HABERİDİR: daha önce yayınladığımız haberler aşağıda. Metin bugünkü gelişmeyle açılır; eski olay en çok bir iki cümleyle hatırlatılır, bugün olmuş gibi anlatılmaz.'] : []),
     `UZUNLUK: ${o.lo}-${o.hi} karakter (yaklaşık ${Math.round(o.lo / 14)}-${Math.round(o.hi / 14)} saniye); ${o.limit} karakteri kesinlikle aşma. Bilgi azsa kısa bırak, doldurma.`,
@@ -362,7 +383,7 @@ export function dropRetoldOpening(script: string): string {
 const names = (i: FlowInput & { place?: string | null }) => placeNames(i.place, i.title, i.summary)
 /** Giriş: yeri söyleyen, olayı ve gelişmeyi taşıyan tam cümle */
 export const flowLead = (first: string, i: FlowInput & { place?: string | null }): boolean =>
-  flowKind(i) === 'sweep' ? first.length >= 60 && first.length <= 210 && SWEEP_AREA.test(low(first)) && !/^gözaltına/iu.test(first) && !/darbe,/u.test(low(first)) : ['world', 'followup', 'sport', 'show'].includes(flowKind(i) ?? '') ? first.length >= (['sport', 'show'].includes(flowKind(i) ?? '') ? 35 : 50) && first.length <= 230 : flowKind(i) === 'project' ? first.length >= 70 && first.length <= 200 && !first.trim().endsWith('?') : flowKind(i) === 'speech' ? first.length >= 70 && first.length <= 230 && !/[!?]$/.test(first.trim()) && SPEAKER.test(low(first)) : flowKind(i) === 'disaster' ? first.length >= 50 && first.length <= 200 && DISASTER.test(low(first)) : flowKind(i) === 'pocket' ? first.length >= 40 && first.length <= 200 : flowKind(i) !== 'incident' ? first.length >= 60 && first.length <= 230 && !/!/.test(first) :
+  flowKind(i) === 'sweep' ? first.length >= 60 && first.length <= 210 && SWEEP_AREA.test(low(first)) && !/^gözaltına/iu.test(first) && !/darbe,/u.test(low(first)) : ['world', 'followup', 'sport', 'show', 'travel'].includes(flowKind(i) ?? '') ? first.length >= (['sport', 'show'].includes(flowKind(i) ?? '') ? 35 : 50) && first.length <= 230 : flowKind(i) === 'project' ? first.length >= 70 && first.length <= 200 && !first.trim().endsWith('?') : flowKind(i) === 'speech' ? first.length >= 70 && first.length <= 230 && !/[!?]$/.test(first.trim()) && SPEAKER.test(low(first)) : flowKind(i) === 'disaster' ? first.length >= 50 && first.length <= 200 && DISASTER.test(low(first)) : flowKind(i) === 'pocket' ? first.length >= 40 && first.length <= 200 : flowKind(i) !== 'incident' ? first.length >= 60 && first.length <= 230 && !/!/.test(first) :
   first.length >= 60 && !/meydana gelen (?:bir )?olayda|(?:edinilen|alınan) bilgi/iu.test(first) && first.length <= 230 && leadPresentsNews(first, names(i))
 
 const DEATH = /hayatını kaybe|hayattan kopar|kurtarılama|can verdi|(?<!\p{L})öl(?:ü|dü|en|üm|dür)|cinaye|cenaze|son yolculu/u
@@ -386,12 +407,12 @@ export function flowFlaws(script: string, i: FlowInput & { place?: string | null
   // Giriş gelişmeyi duyurur, ayrıntısı kendi sırasında gelir: tekrar yalnız girişten sonraki cümlelerde aranır
   const later = new Set(scriptFlaws(ss.slice(1).join(' ')).filter((f) => f.startsWith('event:')))
   return [
-    ...(flowLead(ss[0] ?? '', i) ? [] : [`${kind === 'dossier' ? 'flow_case' : kind === 'sweep' ? 'flow_sweep' : kind === 'project' ? 'flow_project' : ['world', 'followup', 'sport', 'show'].includes(kind ?? '') ? 'flow_open' : kind === 'speech' ? 'flow_speaker' : kind === 'disaster' ? 'flow_toll' : kind === 'general' || kind === 'pocket' ? 'flow_open' : 'flow_lead'}:${ss[0] ?? ''}`]),
+    ...(flowLead(ss[0] ?? '', i) ? [] : [`${kind === 'dossier' ? 'flow_case' : kind === 'sweep' ? 'flow_sweep' : kind === 'project' ? 'flow_project' : ['world', 'followup', 'sport', 'show', 'travel'].includes(kind ?? '') ? 'flow_open' : kind === 'speech' ? 'flow_speaker' : kind === 'disaster' ? 'flow_toll' : kind === 'general' || kind === 'pocket' ? 'flow_open' : 'flow_lead'}:${ss[0] ?? ''}`]),
     ...(retoldOpening(ss) >= 0 ? ['flow_twin'] : []),
     ...(kind === 'pocket' && !(ss.slice(0, 3).some((x) => x.includes('?')) && (ss.at(-1) ?? '').includes('?')) ? ['flow_ask'] : []),
     ...(kind === 'project' && /\d+ ada|parsel|(?<!\p{L})kap[’']a|kamuyu aydınlatma/u.test(low(script)) ? ['flow_paper'] : []),
     ...((kind === 'speech' || kind === 'world') && ss.filter((x) => SAID.test(low(x))).length > 3 || sameStart(ss) ? ['flow_said'] : []),
-    ...((kind === 'disaster' || kind === 'speech' || kind === 'project' || (kind === 'world' && !LOSS.test(low(`${i.title} ${i.summary} ${i.body ?? ''}`).replace(NO_LOSS, ' ')))) && !(ss.at(-1) ?? '').includes('?') ? ['flow_close'] : []),
+    ...((kind === 'disaster' || kind === 'speech' || kind === 'project' || kind === 'travel' || (kind === 'world' && !LOSS.test(low(`${i.title} ${i.summary} ${i.body ?? ''}`).replace(NO_LOSS, ' ')))) && !(ss.at(-1) ?? '').includes('?') ? ['flow_close'] : []),
     ...buriedNews(ss),
     ...(cause ? ['flow_cause'] : []),
     ...(!dossier && /!/.test(ss[0] ?? '') ? ['flow_shout'] : []),
@@ -419,8 +440,19 @@ const sameStart = (ss: string[]): boolean => {
   for (const s of ss) { const w = /^\p{Lu}[\p{L}]+/u.exec(s)?.[0] ?? ''; if (w) n.set(w, (n.get(w) ?? 0) + 1) }
   return Math.max(0, ...n.values()) >= 4
 }
+/** «Muğla'nın bu ilçesi»: dinleyen hangi ilçe olduğunu bilemez */
+const VAGUE_PLACE = /['’]n?[ıiuü]n (?:bu|söz konusu) (?:il|ilçe|kent|belde|köy|mahalle|şehir|bölge)(?:si|sı|i|ı|ü|u)?(?!\p{L})/iu
+/** «Bodrum, 2027 listesinde yer alıyor.»: söyleneni yineleyen kısa kapanış yapay zekâya sorulmadan çıkar */
+export function dropEchoClosing(ss: string[]): string[] {
+  const last = ss.at(-1) ?? ''
+  if (ss.length < 5 || last.includes('?') || last.split(/\s+/).length > 7) return ss
+  const before = ss.slice(0, -1).join(' ')
+  if ((last.match(/\d+/g) ?? []).some((n) => !before.includes(n))) return ss
+  return retold(last, before) >= 0.75 ? ss.slice(0, -1) : ss
+}
 /** Haberi yan cümleye gömen giriş («hayatını kaybeden X, 62 yaşındaydı») ve ölümü örten söz («durum doğrulandı») */
 const buriedNews = (ss: string[]): string[] => [
+  ...ss.filter((s) => VAGUE_PLACE.test(s)).slice(0, 1).map((s) => `flow_ref:${s}`),
   ...(/(?:hayatını kaybeden|yaşamını yitiren|ölen|öldürülen|yaralanan|tutuklanan|yakalanan)(?!\p{L}).*(?:yaşındaydı|yaşında|biriydi)[.!]$/u.test(low(ss[0] ?? '')) ? [`flow_buried:${ss[0]}`] : []),
   ...ss.filter((s) => /durum(?:u)? (?:doğrulandı|teyit edildi|kesinleşti)/u.test(low(s))).slice(0, 1).map((s) => `flow_vague:${s}`),
 ]
@@ -449,6 +481,7 @@ export function flowFix(code: string): string | null {
     case 'flow_said': return 'her açıklama ayrı cümlede "söyledi, belirtti, açıkladı" diye dizilmiş. İlgili açıklamaları tek cümlede topla, bu fiilleri en çok üç kez kullan, cümlelere hep aynı adla başlama, ayrıntı rakamları bırak.'
     case 'flow_project': return `giriş gelişmeyi tanıtmıyor: "${v}" İlk cümle il ve ilçeyle hangi yatırımda gelişme olduğunu tam cümleyle söylesin; karar hemen ardından kısa bir cümleyle gelsin ve bir daha anlatılmasın.`
     case 'flow_paper': return 'resmî evrak ayrıntısı var (ada, parsel, KAP bildirimi). Çıkar; yerine kararın neden alındığını ve ne anlama geldiğini söyle.'
+    case 'flow_ref': return `şu cümlede yer dolambaçlı söylenmiş: "${v}" "X'in bu ilçesi" deme; adını yaz ("Bodrum") ya da yalnız "ilçe" de.`
     case 'flow_buried': return `girişte haber yan cümlede kalmış, yüklem yaşı söylüyor: "${v}" Kişiyi il, ilçe, yaş ve adıyla tanıt, olayı yüklemde söyle ("… hayatını kaybetti").`
     case 'flow_vague': return `şu cümle ne olduğunu söylemiyor: "${v}" Neyin belirlendiğini açıkça yaz ("… olay yerinde yaşamını yitirdiği belirlendi").`
     case 'flow_sweep': return `giriş operasyonu tanıtmıyor: "${v}" İlk cümle kaç ilde, neye karşı operasyon düzenlendiğini tam cümleyle söylesin; şüpheli ya da gözaltı sayısı ilk iki cümlede olsun.`
