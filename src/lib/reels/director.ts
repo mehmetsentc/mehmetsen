@@ -6,6 +6,7 @@
  */
 import { freshChars } from './voiceEditor/newsDepth'
 import { CLAIM_RULE } from './claimForm'
+import { LEAD_TASTE_RULE, splitsEvent, woundDetail } from './leadTaste'
 import { completeOpening } from './openingFix'
 import { finalRead } from '@/lib/ai/editorial/finalRead'
 import { rightVictim } from '@/lib/ai/editorial/victim'
@@ -572,7 +573,7 @@ export function directorPrompt(i: DirectorInput, persona: ReelPersona, oneSenten
     system:
       // NAHABER VOICE EDITOR: bütün editörlerin ve sağlayıcıların ortak temel promptu
       voiceEditorBase(oneSentence ? 120 : voice.limit) + '\n\n' +
-      (oneSentence ? '' : EAR_CORE_RULES + CLAIM_RULE) +
+      (oneSentence ? '' : EAR_CORE_RULES + CLAIM_RULE + LEAD_TASTE_RULE) +
       'Kurallar: yalnızca verilen haberdeki bilgileri kullan, yeni bilgi/yorum/tahmin ekleme; iddiaları sahibine atfet; ' +
       'rakamları kaynakta yazıldığı gibi rakamla yaz (sesli okunuşa sistem çevirir); skorları "4-0" gibi yaz; emoji, etiket, link yok; ' +
       'KULAK İÇİN YAZ (ayrıntısı aşağıdaki SESLENDİRME YAZIMI bölümünde); ' +
@@ -701,6 +702,7 @@ async function writeReel(
     if (h.length < 18 || h.length > 85 || sentencesOf(h).length > 2 || slowLead(h) || BARE_LEAD.test(h) || firstPersonLeak(h) || !numbersInSource(h, source)) return null
     if (focused && !tellsSourceStory(h, i.sourceTitle, oursText)) return null
     h = dropLoadedWords(h, `${source} ${i.sourceBody ?? ''}`)
+    if (woundDetail(h) || splitsEvent(h, `${source} ${i.sourceBody ?? ''}`)) return null
     if (missesDevelopment(h, stepTitle(i), allText(i)) || halfVerdict(h, `${source} ${i.sourceBody ?? ''}`) || ownerlessLead(h) || opensWithOldDate(h, i.sourceTitle || i.title) || dropsNaming(h, `${source} ${i.sourceBody ?? ''}`)) return null
     const said = contentStems(h)
     const rest = sentencesOf(script).filter((x) => x !== h && repeatedShare(x, said) < 0.7)

@@ -4,6 +4,7 @@
  */
 import { TURKISH_PROVINCES } from '@/constants/cities'
 import { claimActor, plainClaim } from './claimForm'
+import { arrestIsFact, carryActor, measuredLead } from './leadTaste'
 
 const PROVINCES = new Set(TURKISH_PROVINCES.map((p) => p.name))
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -89,11 +90,13 @@ export function claimOwner(sentence: string): string {
 }
 
 export function completeOpening(sentences: string[], source: string, title = ''): string[] {
-  const out = sentences.map((x) => claimOwner(plainClaim(driverNotWalking(x), source)))
+  const out = sentences.map((x) => claimOwner(plainClaim(arrestIsFact(driverNotWalking(x)), source)))
   if (out[0]) out[0] = claimActor(introducedPerson(out[0], source), source)
   // Başlık olayı öznesiyle söylüyorsa bozuk girişin yerine o okunur
   const head = title.replace(/\s+/g, ' ').trim().replace(/[.!?…]*$/u, '')
   if (out[0] && lostSubject(out[0]) && head.length <= 110 && !head.includes(':') && /\p{Ll}[dt][ıiuü]$/u.test(head)) out[0] = `${head}.`
+  if (out[0]) out[0] = measuredLead(out[0], title, source)
+  if (out[0] && out[1]) out[1] = carryActor(out[1], out[0])
   if (out[0]) out[0] = placeIntoLead(objectIntoLead(out[0], source), out[1], source)
   return out
 }
