@@ -19,6 +19,7 @@ import type { EngagementMetrics } from '@/lib/social/engagement/model'
 import type { TargetOption } from '@/lib/social/accounts/manualTargets'
 import type { AutomationFormat } from '@/lib/social/accounts/capabilities'
 import type { SocialAccountPublic, SocialConnectionMethod } from '@/lib/social/accounts/types'
+import { defaultPublishScope } from '@/lib/social/accounts/publishScope'
 import type { AutomationRule } from '@/lib/social/automation/types'
 import type { AutomationJobPublic } from '@/lib/social/automation/jobs'
 import type { ScheduledMode } from '@/lib/social/scheduledShareModel'
@@ -945,6 +946,7 @@ function toRow(a: StudioAccount, now: number): SocialAccountRow {
     canManage: a.canManage,
     canPublish: a.canPublish,
     formats: a.formats as SocialAccountRow['formats'],
+    ...(a.scope && a.connectionMethod !== 'legacy' ? { publishScope: { ...defaultPublishScope(toPublic(a, now), a.formats as SocialAccountRow['formats']), ...a.scope } as SocialAccountRow['publishScope'] } : {}),
     health: {
       connected: a.status !== 'disabled',
       publishBlocker: (a.publishBlocker ?? null) as SocialAccountRow['health']['publishBlocker'],

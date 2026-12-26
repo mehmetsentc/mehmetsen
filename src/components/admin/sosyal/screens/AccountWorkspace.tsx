@@ -26,10 +26,11 @@ import { CalendarView } from './CalendarView'
 import { AnalyticsView } from './AnalyticsView'
 import { askConfirm } from '@/components/admin/ui/confirm'
 import { AccountDetailPanel, type DetailTab } from '@/components/admin/social/accounts/AccountDetailPanel'
+import type { ReturnedAccount } from '@/components/social/SocialAccountsManager'
 import type { SocialAccountRow, SocialMe } from '@/components/social/socialClient'
 import { accountState, confirmDiscard } from '@/lib/social/accounts/accountListView'
 import { RESULT_MESSAGES } from '@/lib/social/accounts/connect/resultMessages'
-import { forgetSettingsReturn } from '@/lib/social/accounts/settingsReturn'
+import { forgetScopeDraft, forgetSettingsReturn, readScopeDraft } from '@/lib/social/accounts/settingsReturn'
 import { useLeaveGuard } from '../leaveGuard'
 import { useSection } from '../SectionBar'
 
@@ -233,11 +234,14 @@ function AccountSettings({ a }: { a: StudioAccount }) {
   useEffect(() => {
     if (!code) return
     setResult(RESULT_MESSAGES[code])
-    router.replace(accountHref(a.id, 'ayarlar'), { scroll: false })
-  }, [code, a.id, router])
+    router.replace(accountHref(a.id, 'ayarlar') + (section === 'genel' ? '' : `?bolum=${section}`), { scroll: false })
+  }, [code, a.id, router, section])
   useLeaveGuard(dirty, async () => confirmDiscard(true, (m) => askConfirm(m, { ok: 'Kaydetmeden çık', danger: true })))
   // Yarım bırakılan platform girişinin dönüş kaydı kalmasın.
   useEffect(() => forgetSettingsReturn(), [])
+  // Yeni bağlanan hesap: sihirbazda seçilen kapsam «Yayın kapsamı» bölümünde hazır gelir, kaydetmek kullanıcıya kalır.
+  const [draft] = useState(() => readScopeDraft<Pick<ReturnedAccount, 'district' | 'prefill'>>(a.id))
+  useEffect(() => forgetScopeDraft(), [])
 
   const row = useMemo(() => {
     const r = rows.data?.accounts.find((x) => x.id === a.id)
@@ -271,7 +275,7 @@ function AccountSettings({ a }: { a: StudioAccount }) {
         rules={[]}
         me={me.data}
         initialTab={SETTINGS_SECTIONS[section]}
-        returned={null}
+        returned={section === 'kapsam' ? draft : null}
         aside={<PlatformPermissions a={a} />}
         onTabChange={(t) => setSection(SECTION_IDS.find((k) => SETTINGS_SECTIONS[k] === t) ?? 'genel')}
         onDirtyChange={setDirty}

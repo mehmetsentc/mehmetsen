@@ -124,8 +124,7 @@ function useNavCounts(pathname: string): Partial<Record<AdminNavCountKey, number
       const next: Partial<Record<AdminNavCountKey, number>> = {}
       if (badges) {
         next.pending = badges.pending ?? 0
-        next.draft = badges.draft ?? 0
-        next.smmQueue = badges.smmQueue ?? 0
+        if (badges.draft !== null) next.draft = badges.draft
       }
       if (inbox !== null) next.inbox = inbox
       setCounts(next)

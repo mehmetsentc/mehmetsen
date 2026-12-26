@@ -28,7 +28,7 @@ const N = '/admin/sosyal'
 
 export const LEGACY_SOCIAL_SCREENS: LegacySocialScreen[] = [
   { path: L, label: 'Paylaşım Masası', target: `${N}/olustur`, verdict: 'kismi', redirect: false, missing: 'Kategori kuralları, otomatik paylaşım anahtarları, zorla yeniden paylaşım, eski yol belirteci, Facebook uygulaması bağlantısı (OAuth dönüşü bu adrese gelir), tanılama' },
-  { path: `${L}/accounts`, label: 'Sosyal Hesaplar', target: `${N}/hesaplar`, verdict: 'kismi', redirect: false, missing: 'Yeni hesap bağlama ve Facebook sayfa seçimi (OAuth dönüşü bu adrese gelir). Bağlı hesabın bütün ayarları yeni ekranda, hesabın «Hesap Ayarları» sekmesindedir.' },
+  { path: `${L}/accounts`, label: 'Sosyal Hesaplar', target: `${N}/hesaplar`, verdict: 'kismi', redirect: false, missing: 'İşlev eksiği yok: yeni hesap bağlama ve Facebook sayfa seçimi «Hesaplarım» ekranında, bağlı hesabın ayarları kendi «Hesap Ayarları» sekmesindedir. OAuth dönüşü bu adrese geldiği için yönlendirilmez.' },
   { path: `${L}/agent`, label: 'Vekil Editör', target: `${N}/otomasyonlar?bolum=vekil-editor`, verdict: 'tam', redirect: true, missing: '' },
   { path: `${L}/analytics`, label: 'Analiz', target: `${N}/analiz`, verdict: 'tam', redirect: true, missing: '' },
   { path: `${L}/automation`, label: 'Otomasyon Kuralları', target: `${N}/otomasyonlar`, verdict: 'tam', redirect: true, missing: '' },
