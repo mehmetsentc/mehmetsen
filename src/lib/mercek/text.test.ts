@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bestMatch, shortTitle } from './text'
+import { bestMatch, sameQuestion, shortTitle } from './text'
 
 describe('sahneye alıntı seçimi', () => {
   const quotes = ['sözleşme bedeli 480 milyon lira olarak açıklandı', 'iş artışının yüzde yirmi sınırını aştığı']
@@ -17,4 +17,18 @@ describe('geçici başlık', () => {
     expect(t).toMatch(/(deprem|konutları|resmî|ve)…$/)
     expect(shortTitle('Kısa soru?')).toBe('Kısa soru?')
   })
+})
+
+describe('yinelenen açık soru', () => {
+  // İlk gerçek araştırmada (24 Ara 2026) iki kez yazılan sorular
+  it.each([
+    ['Aralık 2026 itibarıyla kaç konutun yapımı sürüyor, kaçı ihale aşamasında ya da başlamadı?', 'Aralık 2026 itibarıyla kaç deprem konutunun yapımı sürüyor, kaçı ihale aşamasında ya da başlamadı?'],
+    ['Teslim edildiği açıklanan konutların kaçında yapı kullanma izni ve altyapı bağlantısı var, kaçında fiilen oturuluyor?', 'Teslim edildiği açıklanan konutların kaçında yapı kullanma izni, elektrik, su, doğal gaz ve ulaşım var, kaçında fiilen oturuluyor?'],
+  ])('%s', (next, old) => expect(sameQuestion(next, old)).toBe(true))
+  it.each([
+    ['Yerinde dönüşümde başvuru, ruhsat ve tamamlanma sayıları nedir?', 'Güncel hak sahipliği başvuru, kabul ve ret sayıları nedir; kabul edilenlerin kaçı hâlâ konut bekliyor?'],
+    ['Aralık 2026 itibarıyla Hatay’da kaç konutun yapımı sürüyor, kaçı başlamadı?', 'Aralık 2026 itibarıyla Adıyaman’da kaç konutun yapımı sürüyor, kaçı başlamadı?'],
+    ['2025 sonunda kaç konut teslim edildi, kaçında oturuluyor?', '2024 sonunda kaç konut teslim edildi, kaçında oturuluyor?'],
+    ['Bakanlık kaç konut teslim etti?', 'Bakanlık kaç iş yeri teslim etti?'],
+  ])('farklı soru korunur: %s', (next, old) => expect(sameQuestion(next, old)).toBe(false))
 })

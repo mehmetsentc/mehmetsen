@@ -13,7 +13,7 @@ import { addArchiveSource, addUrlSource, claimLines, claimsOf, docMap, entitiesO
 import { analyzeTask, chatTask, documentTask, planTask, searchTask, system, verifyTask } from './prompts'
 import { ANALYSIS, CHAT, DOCUMENT, PLAN, SEARCH, VERIFY } from './schemas'
 import { audit, fail, getResearch, getSettings, j, newId, one, rows, setResearchState, sql, type ResearchRow, type RunState } from './store'
-import { fold, quotePresent, shortTitle, wrap } from './text'
+import { fold, quotePresent, sameQuestion, shortTitle, wrap } from './text'
 
 const LEASE_MIN = 20
 const running = new Set<Promise<void>>()
@@ -221,7 +221,7 @@ async function analyze(r: ResearchRow, uid: string): Promise<void> {
   const nonce = nonceOf()
   const { data } = await callClaude({
     uid, researchId: r.id, operation: 'ANALYZE', role: 'analyze', system: system(await profileOf(r.profile), nonce), maxTokens: r.limits.maxOutputTokens, effort: r.depth === 'HIZLI' ? 'medium' : 'high', schema: ANALYSIS.zod, jsonSchema: ANALYSIS.json,
-    content: analyzeTask({ question: r.question, plan: planText(r), claims: claimLines(c, s), sources: sourceBlocks(s, docs, nonce) }),
+    content: analyzeTask({ question: r.question, plan: planText(r), claims: claimLines(c, s), sources: sourceBlocks(s, docs, nonce), open: await askedLines(r.id) }),
   })
   const map = new Map(s.list.map((x) => [x.id, x]))
   /** Kanıt ancak alıntı o kaynağın okunan metninde varsa sayılır. PDF/görselde alıntı denetlenemez; kaynak yine bağlanır. */
@@ -270,11 +270,15 @@ async function analyze(r: ResearchRow, uid: string): Promise<void> {
 }
 export const validDate = (s: string | null | undefined) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) && new Date(s).toISOString().startsWith(s) ? s : null)
 
+/** Yanıtlanmış sorular da gider: yeniden sorulmasın. */
+const askedLines = async (id: string) => (await notesOf(id)).filter((n) => n.kind === 'OPEN_QUESTION').slice(-40).map((n) => `- ${n.body}`).join('\n')
+
 async function addNotes(id: string, kind: string, list: Array<{ body: string; ids: string[] }>): Promise<void> {
-  const have = new Set((await notesOf(id)).filter((n) => n.kind === kind).map((n) => fold(n.body)))
+  const have = (await notesOf(id)).filter((n) => n.kind === kind).map((n) => n.body)
+  const same = kind === 'OPEN_QUESTION' ? sameQuestion : (a: string, b: string) => fold(a) === fold(b)
   for (const n of list) {
-    if (!n.body || have.has(fold(n.body))) continue
-    have.add(fold(n.body))
+    if (!n.body || have.some((x) => same(n.body, x))) continue
+    have.push(n.body)
     await rows(sql`INSERT INTO mercek_notes (id, research_id, kind, body, source_ids, origin, created_by) VALUES (${newId('mn')}, ${id}, ${kind}, ${n.body}, ${j(n.ids)}, 'AI', 'ai')`)
   }
 }
@@ -288,7 +292,7 @@ async function verify(r: ResearchRow, uid: string): Promise<void> {
   const nonce = nonceOf()
   const { data } = await callClaude({
     uid, researchId: r.id, operation: 'VERIFY', role: 'analyze', system: system(await profileOf('dogrulama'), nonce), maxTokens: Math.min(r.limits.maxOutputTokens, 10_000), effort: 'high', schema: VERIFY.zod, jsonSchema: VERIFY.json,
-    content: verifyTask({ claims: claimLines(c, s), sources: sourceBlocks(s, await docMap(r.id), nonce) }),
+    content: verifyTask({ claims: claimLines(c, s), sources: sourceBlocks(s, await docMap(r.id), nonce), open: await askedLines(r.id) }),
   })
   let down = 0
   for (const v of data.claims) {

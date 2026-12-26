@@ -56,3 +56,16 @@ export function bestMatch<T>(said: string, list: T[], of: (x: T) => string): T |
   const scored = list.map((x) => ({ x, n: [...stems(of(x))].filter((w) => a.has(w)).length })).filter((s) => s.n >= 2)
   return scored.sort((p, q) => q.n - p.n)[0]?.x
 }
+
+/** Aynı sorunun başka sözcüklerle yinelenmesi. Eski soruda bulunmayan sayı ya da özel ad taşıyan soru yenidir: emin olunmayan durumda soru korunur. */
+export function sameQuestion(next: string, old: string): boolean {
+  if (fold(next) === fold(old)) return true
+  const stems = (s: string) => new Set(fold(s).split(' ').filter((w) => w.length >= 3).map((w) => w.slice(0, 5)))
+  const marks = (s: string) => (s.match(/\p{N}+|(?<=[\p{L}\p{N},;:'’"”)] ?["“(]?)\p{Lu}\p{L}+/gu) ?? []).map((w) => fold(w).slice(0, 5))
+  const a = stems(next)
+  const b = stems(old)
+  const seen = new Set(marks(old))
+  if (marks(next).some((m) => !seen.has(m) && !b.has(m))) return false
+  const common = [...a].filter((w) => b.has(w)).length
+  return common >= 5 && common / (a.size + b.size - common) >= 0.6
+}

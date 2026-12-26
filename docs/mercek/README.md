@@ -84,7 +84,7 @@ Tarayıcı testi (`tests/mercek/mercek.e2e.mjs`): emülatör ve bağımlılık a
 API_CENTER_TEST_PG=54329 node --test --test-force-exit tests/mercek/mercek.e2e.mjs
 ```
 
-Claude, ses ve web sayfaları `tests/mercek/` içinde taklittir. Gerçek Claude ve gerçek ses ile henüz deneme yapılmadı.
+Claude, ses ve web sayfaları `tests/mercek/` içinde taklittir. Gerçek Claude ile iki araştırma yapıldı (24 Aralık 2026). «Kendi araştırmam» yazımı, gerçek ses ve bitmiş video henüz gerçek hizmetle denenmedi.
 `evidence/` klasöründeki ekranlar bu taklit veriyle alınmıştır.
 
 ## Çekim listesine görüntü ekleme

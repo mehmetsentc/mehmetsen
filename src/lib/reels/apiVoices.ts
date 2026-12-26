@@ -106,7 +106,7 @@ export async function synthesizeApiVoice(text: string, name: string, o: { rate?:
     const { API_GATEWAY_URL: baseUrl, API_GATEWAY_SERVICE_ID: serviceId, API_GATEWAY_SERVICE_SECRET: secret } = process.env
     if (!baseUrl || !serviceId || !secret || o.sample) throw new ApiVoiceError('NOT_CONNECTED')
     const r = await callGateway({ baseUrl, serviceId, secret, timeoutMs: 35_000 }, '/api/gateway/v1/tts/synthesize', request)
-    if (r.status !== 200) throw new ApiVoiceError(String((r.body.error as { code?: string } | undefined)?.code ?? r.body.code ?? 'PROVIDER_ERROR'))
+    if (r.status !== 200) throw new ApiVoiceError(reasonOf(r.body))
     return ((r.body.result as Audio | undefined) ?? r.body) as Audio
   }
   try {
