@@ -697,7 +697,7 @@ export async function directReel(
   // GİRİŞ (25 Ara 2026): aynı bilgi iki kez söylenmez, «ilk kez küçük uçak» «ilk kez uçak» olmaz
   if (r.source === 'ai' && !i.action && !opts.oneSentence) script = completeOpening(freshTense(sentencesOf(flow ? dropRetoldOpening(script) : dropTwinOpening(script)), stepTitle(i), `${raw}\n${ours}${extra}`, oldHistory(i.history)).map((x) => keepScope(x, `${raw}\n${ours}${extra}`)), `${raw}\n${ours}${extra}`, i.title).join(' ')
   // Mahkeme, sağlık ve kriz haberinde ünlem yok. En sonda yapılır: giriş onarımı eski olay cümlesini ünleminden tanıyor.
-  if (r.source === 'ai' && !i.action && (i.voice ?? VOICE_OPTIONS_DEFAULT).ttsReady && voiceRouteOf(i).grave) script = measuredPunctuation(script, true)
+  if (r.source === 'ai' && !i.action && (i.voice ?? VOICE_OPTIONS_DEFAULT).ttsReady && voiceRouteOf(i).grave && flowKind(i) !== 'medical') script = measuredPunctuation(script, true)
   // OLGU KAPISI: haberin yazmadığı aşama, kamera, «can kaybı yok», tarih, yüzde ya da alıntı okunmaz. Kusurlu ara cümle
   // çıkar; giriş kusurluysa haberden derlenen metin okunur (uydurma sayıdaki kural).
   if (r.source === 'ai' && !i.action && !opts.oneSentence) {
@@ -720,7 +720,8 @@ async function writeReel(
   const ruleStyle = i.breaking ? 'haber' : styleByRules(i)
   const voice = i.voice ?? VOICE_OPTIONS_DEFAULT
   const limit = voice.limit
-  const grave = classifySensitivity({ title: i.title, summary: i.summary }).level >= 2 || voiceCategoryOf(i) === 'vefat'
+  // Başarılı ameliyat haberi umut verir: ilk cümledeki ünlem kalır (kullanıcı, 27 Ara 2026)
+  const grave = flowKind(i) !== 'medical' && (classifySensitivity({ title: i.title, summary: i.summary }).level >= 2 || voiceCategoryOf(i) === 'vefat')
   // YAYIN DİLİ + SES TEMİZLİĞİ: yalnız AI'ın / kuralın yazdığı metne (kullanıcının metni bu işlevden hiç geçmez)
   const polish = (t: string): string => {
     let x = reportedToThirdPerson(voice.socialSafe ? softenVoiceLanguage(t) : t)
@@ -796,7 +797,7 @@ async function writeReel(
     const onSource = !!voiceFocus(i) && !offSource && tellsSourceStory(opening[0] ?? '', i.sourceTitle, ours)
     const late = one ? null : leadProblem(script, i.title)
     const lead = one ? null : halfVerdict(opening[0] ?? '', `${source} ${i.sourceBody ?? ''}`) ? 'lead_half_verdict' : opensWithOldEvent(opening, stepTitle(i), allText(i)) ? (late?.startsWith('lead_not_latest') ? late : 'lead_old_event') : opensWithOldDate(opening[0] ?? '', i.sourceTitle || i.title) ? 'lead_old_event' : dropsNaming(opening[0] ?? '', `${source} ${i.sourceBody ?? ''}`) ? 'lead_drops_naming' : ownerlessLead(opening[0] ?? '') ? 'lead_ownerless' : missesDemand(opening.slice(0, 2).join(' '), i.sourceTitle, allText(i)) ? 'lead_misses_demand' : offSource ? 'lead_off_source' : onSource ? null : late
-    if (flow) return { style: ['general', 'pocket', 'travel'].includes(flowKind(i) ?? '') ? ruleStyle : 'haber', script, problem: problemOf(script), flaws: [...(lead === 'lead_half_verdict' || lead === 'lead_ownerless' || (flowKind(i) === 'general' && (lead === 'lead_off_source' || lead === 'lead_misses_demand')) ? [lead] : []), ...flowFlaws(script, i)] }
+    if (flow) return { style: ['general', 'pocket', 'travel', 'medical'].includes(flowKind(i) ?? '') ? ruleStyle : 'haber', script, problem: problemOf(script), flaws: [...(lead === 'lead_half_verdict' || lead === 'lead_ownerless' || (flowKind(i) === 'general' && (lead === 'lead_off_source' || lead === 'lead_misses_demand')) ? [lead] : []), ...flowFlaws(script, i)] }
     const slow = fluent ? guardedFlaws(script, i).filter((f) => !lead || !f.startsWith('flow_open')) : !one && voice.strongLead && opening[0] && slowLead(opening[0]) ? [`slowlead:${opening[0]}`] : []
     return {
       style: (['haber', 'spor', 'magazin', 'analiz'] as const).find((s) => s === j.style) ?? ruleStyle,
