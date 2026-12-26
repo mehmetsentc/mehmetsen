@@ -5,7 +5,7 @@ import 'server-only'
  * Env: GOOGLE_TTS_API_KEY (restricted to the TTS API), GOOGLE_TTS_VOICE
  * (default tr-TR-Standard-D), GOOGLE_TTS_RATE (default 1.05).
  */
-import { newsProsodySsml, supportsSsmlProsody, type ProsodyMood } from './newsProsody'
+import { newsProsodySsml, supportsSsmlProsody, type ProsodyMood, type SentencePauses } from './newsProsody'
 import { adjustGeminiUsd, estimateGeminiUsd, refundTtsChars, reserveGeminiUsd, reserveTtsChars } from './ttsQuota'
 import { readWav, wavSeconds, writeWav } from './audio'
 import { sentencesOf } from './director'
@@ -26,10 +26,13 @@ export function reelVoiceConfig(): { voice: string; rate: number; ready: boolean
   }
 }
 
+/** VOICE DIRECTOR teslim planı: durak yalnız SSML okuyan Google seslerine, stil yalnız Gemini'nin ayrı talimat alanına gider. */
+export type VoiceDelivery = { pauses: SentencePauses; style: string }
+
 export async function synthesizeReelVoice(
   text: string,
   signal?: AbortSignal,
-  choice?: { voice?: string | null; rate?: number | null; mood?: ProsodyMood | null; tuning?: VoiceTuning | null; exact?: boolean },
+  choice?: { voice?: string | null; rate?: number | null; mood?: ProsodyMood | null; tuning?: VoiceTuning | null; exact?: boolean; direction?: VoiceDelivery | null },
 ): Promise<Buffer> {
   const key = process.env.GOOGLE_TTS_API_KEY?.trim()
   if (!key) throw new Error('reels: GOOGLE_TTS_API_KEY is not set')
@@ -42,7 +45,8 @@ export async function synthesizeReelVoice(
   // Free-tier guard: reserve the characters first (throws TtsQuotaError at the cap).
   // HABER TONLAMASI: giriş yükselir, kapanış iner (Standard/WaveNet; SSML karakterleri de sayılır)
   const mood = choice?.tuning?.mood ?? choice?.mood
-  const prosody = mood && supportsSsmlProsody(voice) ? newsProsodySsml(input, mood) : null
+  const pauses = choice?.direction?.pauses ?? null
+  const prosody = (mood || pauses) && supportsSsmlProsody(voice) ? newsProsodySsml(input, mood ?? 'lively', pauses) : null
   const reservation = await reserveTtsChars(prosody ?? input, voice)
   try {
     return await callGoogleTts(key, input, voice, rate, signal, prosody, tuningAudioConfig(choice?.tuning, voice))
@@ -153,7 +157,7 @@ export type GeminiVoiceChoice = { style: string; voice: string; budgetUsd: numbe
 export async function synthesizeReelVoiceEx(
   text: string,
   signal: AbortSignal | undefined,
-  choice: { voice?: string | null; rate?: number | null; mood?: ProsodyMood | null; tuning?: VoiceTuning | null; gemini?: GeminiVoiceChoice | null; fallbackVoice?: string | null; exact?: boolean },
+  choice: { voice?: string | null; rate?: number | null; mood?: ProsodyMood | null; tuning?: VoiceTuning | null; gemini?: GeminiVoiceChoice | null; fallbackVoice?: string | null; exact?: boolean; direction?: VoiceDelivery | null },
 ): Promise<Spoken> {
   if (parseApiVoice(choice.voice)) {
     // API MERKEZİ SESİ: kota biterse, sağlayıcı yanıt vermezse ya da izin yoksa video sessiz kalmaz; Google sesi okur
@@ -179,9 +183,9 @@ export async function synthesizeReelVoiceEx(
       reservation = await reserveGeminiUsd(estimateGeminiUsd(input), choice.gemini.budgetUsd)
       // hizmet hesabı → API anahtarı → Gemini API (lib/reels/geminiTts)
       const { synthesizeGeminiTts } = await import('./geminiTts')
-      const { wav } = await synthesizeGeminiTts({ text: input, prompt: choice.gemini.style.slice(0, 400) + pronunciationPrompt(input), voice: choice.gemini.voice, model: choice.gemini.model, signal })
+      const { wav } = await synthesizeGeminiTts({ text: input, prompt: choice.gemini.style.slice(0, 400) + (choice.direction ? ` ${choice.direction.style}` : '') + pronunciationPrompt(input), voice: choice.gemini.voice, model: choice.gemini.model, signal })
       const sec = wavSeconds(wav)
-      await adjustGeminiUsd(reservation, (sec * 25 * 10) / 1e6 + ((input.length / 4 + 60) * 0.5) / 1e6)
+      await adjustGeminiUsd(reservation, (sec * 25 * 10) / 1e6 + ((input.length / 4 + 60 + (choice.direction?.style.length ?? 0) / 4) * 0.5) / 1e6)
       return { wav, engine: 'gemini' }
     } catch (err) {
       if (reservation) await adjustGeminiUsd(reservation, 0)

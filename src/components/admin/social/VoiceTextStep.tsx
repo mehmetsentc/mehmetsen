@@ -10,6 +10,7 @@ import { Loader2, RotateCcw, Sparkles } from 'lucide-react'
 import { VOICE_OPTIONS_DEFAULT, type VoiceActionId, type VoiceEditorOptions } from '@/lib/reels/voiceEditor/options'
 import type { VoiceSource } from '@/lib/reels/voiceEditor/quality'
 import { VoiceEditorPanel } from './VoiceEditorPanel'
+import { useFactGate } from './VoiceDirectorSection'
 import { cn } from '@/lib/utils'
 import { neutralizeSocialText } from '@/lib/social/sensitiveNews'
 import { VOICE_TEXT_MAX, VOICE_TEXT_TITLE, tidyVoiceText, voiceTextKind, voiceTextProblem, voiceTextSeconds, type VoiceTextKind } from '@/lib/reels/voiceTextRules'
@@ -90,10 +91,11 @@ export function useVoiceText({ newsId, style, active, initial }: { newsId: strin
   const kind: VoiceTextKind = style === 'auto' && entry ? entry.autoKind : known
   const needed = known !== 'none' && kind !== 'none'
   const text = entry?.text ?? ''
-  const problem = !needed ? null : loading ? 'Metin hazırlanıyor.' : voiceTextProblem(text, kind, kind === 'intro' ? VOICE_TEXT_MAX : options.limit)
+  const gate = useFactGate(needed && kind !== 'intro' ? text : '', entry?.ref ?? null)
+  const problem = !needed ? null : loading ? 'Metin hazırlanıyor.' : voiceTextProblem(text, kind, kind === 'intro' ? VOICE_TEXT_MAX : options.limit) ?? gate.blocked
   return {
     kind, needed, text, source: entry?.source ?? null, loading, error, problem, edit, rewrite, restore: undo ? restore : null, undoOwn: undo?.source === 'studio',
-    options, setOptions, ref: entry?.ref ?? null, voice: entry?.voice ?? null, limit: kind === 'intro' ? VOICE_TEXT_MAX : options.limit,
+    options, setOptions, ref: entry?.ref ?? null, voice: entry?.voice ?? null, limit: kind === 'intro' ? VOICE_TEXT_MAX : options.limit, gate,
     stale: !!entry?.opts && entry.opts !== JSON.stringify(options),
     /** Üretime giden metin. Değiştirilmeyen giriş yazısı gönderilmez: yabancı dilli videoda sunucu onu çevirir. */
     approved: needed && entry && !problem && !(kind === 'intro' && entry.source !== 'studio') ? tidyVoiceText(text, kind) : null,
@@ -149,10 +151,10 @@ export function VoiceTextBox({ vt, lang = 'tr' }: { vt: VoiceTextCtl; lang?: str
         ) : null}
       </div>
       {vt.kind !== 'intro' ? (
-        <VoiceEditorPanel value={vt.options} onChange={vt.setOptions} text={vt.text} busy={vt.loading} onAction={vt.rewrite} onUndo={vt.restore} undoLabel={vt.undoOwn ? 'Benim metnime dön' : 'Önceki metne dön'} stale={vt.stale} source={vt.ref} voice={vt.voice} spoken={vt.kind === 'spoken'} />
+        <VoiceEditorPanel value={vt.options} onChange={vt.setOptions} text={vt.text} busy={vt.loading} onAction={vt.rewrite} onUndo={vt.restore} undoLabel={vt.undoOwn ? 'Benim metnime dön' : 'Önceki metne dön'} stale={vt.stale} source={vt.ref} voice={vt.voice} spoken={vt.kind === 'spoken'} gate={vt.gate} />
       ) : null}
       {vt.error ? <p role="alert" className="font-semibold text-red-600">{vt.error} Metni kendiniz de yazabilirsiniz.</p> : null}
-      {!vt.loading && vt.problem && !(vt.error && !vt.text) ? <p role="alert" className="font-semibold text-red-600">{vt.problem}</p> : null}
+      {!vt.loading && vt.problem && vt.problem !== vt.gate.blocked && !(vt.error && !vt.text) ? <p role="alert" className="font-semibold text-red-600">{vt.problem}</p> : null}
       {!vt.loading && vt.source === 'rules' && vt.kind !== 'intro' ? <p className="font-semibold text-amber-700 dark:text-amber-300">Yapay zekâ metni kullanılamadı; metin haberden derlendi. Okuyup denetleyin.</p> : null}
       {softened ? <p className="text-amber-700 dark:text-amber-300">Metinde sosyal medyada kısıtlanabilecek bir ölüm ya da şiddet ifadesi var. Onaylarsanız olduğu gibi kullanılır.</p> : null}
       {lang !== 'tr' ? <p className="text-amber-700 dark:text-amber-300">{vt.kind === 'intro' ? 'Değiştirdiğiniz giriş yazısı çevrilmez, yazdığınız dilde görünür.' : 'Video dili Türkçe değil: onayladığınız metin seçilen dile çevrilerek okunur.'}</p> : null}

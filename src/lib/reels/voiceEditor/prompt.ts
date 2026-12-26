@@ -3,9 +3,11 @@
  * Bütün AI editörleri ve bütün sağlayıcılar (Claude, Gemini, DeepSeek) seslendirmeyi bu metinle yazar.
  * Metin değişince VOICE_PROMPT_VERSION artırılır; plan sonucu hangi sürümle yazıldığını taşır.
  */
-import { VOICE_CATEGORIES, VOICE_STYLES, type VoiceCategoryId, type VoiceEditorOptions } from './options'
+import { VOICE_CATEGORIES, VOICE_DURATIONS, VOICE_STYLES, type VoiceCategoryId, type VoiceEditorOptions } from './options'
+import { VOICE_PROFILES } from './profiles'
+import type { VoiceRoute } from './profileRouter'
 
-export const VOICE_PROMPT_VERSION = 'voice-editor:v5'
+export const VOICE_PROMPT_VERSION = 'voice-editor:v6'
 
 export function voiceEditorBase(limit: number): string {
   return [
@@ -56,8 +58,19 @@ const STRONG_LEAD =
 const SOCIAL =
   'YAYIN DİLİ: "ceset" yerine "cenaze", "kanlı kavga" yerine "yaralanmayla sonuçlanan kavga", "vahşet" yerine "üzücü olay", "katliam gibi kaza" yerine "ağır sonuçları olan kaza", "kanlar içinde" yerine "yaralı halde", "dehşet saçtı" yerine "çevrede paniğe neden oldu" de. Bu değişiklik haberin anlamını ve hukuki niteliğini (suç adı, tutuklama nedeni) değiştirmesin. Başka bir kuraldaki sözcük önerisiyle çelişirse bu liste geçerlidir.'
 
+/** VOICE DIRECTOR: haberin profili ve olay statüsü. Yönetmen notu yalnız yazıma yön verir, metne girmez. */
+export function profileBrief(r: VoiceRoute): string {
+  const p = VOICE_PROFILES[r.profile]
+  return [
+    `ANLATIM PROFİLİ (${p.label}): ${p.tone} Kanca ve yapı: ${p.hook} Yapma: ${p.avoid}`,
+    ...(r.status ? [`OLAYIN AŞAMASI: ${r.status.label}. Haberde yazandan ileri bir aşama söyleme; süren işi bitmiş, isteneni karar, iddiayı kesin hüküm gibi anlatma.`] : []),
+    ...(r.review.includes('intihar') ? ['ÇOK HASSAS: yöntem, araç, yer ayrıntısı ve tek neden yazma; olayı romantikleştirme, suçlama; umut ve destek odaklı, kısa ve sade anlat.'] : []),
+    'Cümleler 8-18 sözcük olsun. Ünlem en çok bir kez, yalnız girişte; ağır haberde hiç yok. "Şok", "akılalmaz", "facianın eşiği", "gözler çevrildi", "müjde", "bomba transfer", "kan donduran" kalıplarını kullanma. Kamera görüntüsünü ve can kaybı olmadığını yalnız haberde yazıyorsa söyle. Ton, durak ya da vurgu notunu metne yazma.',
+  ].join('\n')
+}
+
 /** Kategori + sunum tarzı + editoryal seçenekler. Tarz ile haberin ağırlığı çelişirse ağırlık kazanır. */
-export function voiceEditorBrief(o: VoiceEditorOptions, category: VoiceCategoryId): string {
+export function voiceEditorBrief(o: VoiceEditorOptions, category: VoiceCategoryId, route?: VoiceRoute | null): string {
   const c = VOICE_CATEGORIES[category]
   return [
     ARCHITECTURE,
@@ -70,5 +83,7 @@ export function voiceEditorBrief(o: VoiceEditorOptions, category: VoiceCategoryI
       ? 'TARİH: olayın günü ya da tarihi haberde yazıyorsa bir kez söyle; geçmişteki olay ile bugünkü gelişmeyi ayır. Haberde tarih yoksa tarih uydurma.'
       : 'TARİH: olay tarihini ayrıca belirtme; yalnız haberi anlamak için gerekiyorsa söyle.',
     ...(o.socialSafe ? [SOCIAL] : []),
+    ...(route ? [profileBrief(route)] : []),
+    ...(o.duration ? [`SÜRE: hedef ${VOICE_DURATIONS[o.duration].sec.join('-')} saniye, ${VOICE_DURATIONS[o.duration].words.join('-')} sözcük. Haberde bu kadar bilgi yoksa kısa bırak, doldurma.`] : []),
   ].join('\n')
 }

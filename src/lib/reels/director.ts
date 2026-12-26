@@ -32,6 +32,8 @@ import { buildVoiceText, VOICE_MAX_CHARS } from './timeline'
 import { cleanForVoice, measuredPunctuation, softenVoiceLanguage } from './voiceEditor/language'
 import { VOICE_ACTIONS, VOICE_LIMIT_DEFAULT, VOICE_OPTIONS_DEFAULT, detectVoiceCategory, type VoiceActionId, type VoiceCategoryId, type VoiceEditorOptions } from './voiceEditor/options'
 import { HOOK_SYSTEM, HOOK_TARGET, voiceEditorBase, voiceEditorBrief } from './voiceEditor/prompt'
+import { factProblem } from './voiceEditor/claims'
+import { routeVoiceProfile } from './voiceEditor/profileRouter'
 
 export type DirectorInput = {
   title: string
@@ -390,6 +392,9 @@ export function leadProblem(script: string, title: string): string | null {
   const a = hit(first)
   const b = hit(second)
   if (a <= 1 && b >= a + 2) return 'lead_off_topic'
+  // «Gürlek: 13. Yargı Paketi Meclis'e sunulacak»: konuşanın başka bir sözüyle açılıp haberi ileride söyleyen metin
+  const said = /^[^:]{2,40}:\s+(.+)$/u.exec(title.trim())?.[1]
+  if (said && a <= 1 && sentencesOf(script).slice(2).some((x) => hit(x) >= a + 3)) return `lead_off_topic:${said}`
   // GİRİŞ = BAŞLIĞIN SONUCU (18 Ara 2026, Ati242): başlık «tutuklandı» derken giriş «gözaltına alındı» diyordu.
   // Başlığın yüklemi girişte yoksa ama sonraki bir cümlede geçiyorsa giriş eski adımı anlatıyor demektir.
   const verb = headlineVerbStem(title)
@@ -399,6 +404,18 @@ export function leadProblem(script: string, title: string): string | null {
     if (!has(first) && rest.some(has)) return `lead_not_latest:${verb}`
   }
   return null
+}
+/**
+ * «Gürlek: …» başlığında düzeltmeden sonra da giriş konuşanın başka sözüyse, haberi söyleyen özet cümlesi başa geçer;
+ * aynı bilgiyi veren sonraki cümle çıkar. Yapay zekâ çağrısı yok.
+ */
+export function speakerNewsFirst(script: string, i: { title: string; summary: string }): string {
+  if (!leadProblem(script, i.title)?.startsWith('lead_off_topic:')) return script
+  const lead = sentencesOf(pruneSpokenScript(i.summary ?? ''))[0] ?? ''
+  const topic = contentStems(i.title)
+  if (lead.length > 160 || !/[.!]$/u.test(lead) || [...contentStems(lead)].filter((w) => topic.has(w)).length < 3) return script
+  const said = contentStems(lead)
+  return [lead, ...sentencesOf(script).filter((x) => repeatedShare(x, said) < 0.7)].join(' ')
 }
 /** Başlığın son sözcüğü yüklemse kökü («tutuklandı» → «tutuklan», «kaybetti» → «kaybet»); edilgen «-n» kalır («kazandı» «kaza» olmasın). */
 /** Tek başına anlam taşımayan, önceki sözcükle yüklem kuran fiiller («hale gel», «iflas et», «gözaltına al»). */
@@ -453,6 +470,7 @@ function fixFor(code: string, target: { lo: number; hi: number }): string {
     case 'lead_misses_demand': return 'girişte kaynağın manşetindeki asıl talep yok. İlk cümle o talebi sahibinin adıyla söylesin; öbür talepler sonra gelsin.'
     case 'lead_drops_naming': return 'ilk cümlede talep yanlış anlaşılıyor: istenen bir okul ya da yer değil, ADININ oraya verilmesi. Talebi tam yaz.'
     case 'lead_old_event': return OLD_EVENT_FIX
+    case 'lead_off_topic': return v ? `ilk cümle konuşanın başka bir sözüyle açılıyor; başlıktaki haber şu: "${v}". İlk cümle bunu ve kimin açıkladığını söylesin; öbür sözleri sonra gelsin.` : LEAD_FIX
     case 'lead_off_source': return SOURCE_LEAD_FIX
     case 'bad_json': return 'yanıtın istenen JSON biçiminde değildi.'
     default: return LEAD_FIX
@@ -594,7 +612,7 @@ export function directorPrompt(i: DirectorInput, persona: ReelPersona, oneSenten
       'SUNUM: kategoriye yakışan deneyimli bir sunucu gibi; ilk cümle dinleyeni yakalayan bir giriş (soruyla başlama), sonra hikâyeyi sürükleyen akıcı ve ritmik cümleler; son cümle son durumu çerçeveleyen net bir kapanış ya da (yalnız hafif haberde) izleyiciye tek soru. ' +
       `Sunucu: ${persona.name} (${persona.title}). Yazım tarzı: ${persona.writingStyle}\n` +
       SPOKEN_SCRIPT_RULES +
-      (oneSentence ? '' : `\n\n${voiceEditorBrief(voice, voiceCategoryOf(i))}`) +
+      (oneSentence ? '' : `\n\n${voiceEditorBrief(voice, voiceCategoryOf(i), voiceRouteOf(i))}`) +
       (oneSentence
         ? '\nYanıtı yalnızca JSON ver: {"style":"haber|spor|magazin|analiz","script":"..."}'
         : '\nYanıtı yalnızca JSON ver: {"style":"haber|spor|magazin|analiz","facts":{"son_gelisme":"başlıktaki sonuç, tek cümle","kisiler":"her kişi: kullanılacak ad, varsa diğer adı, rolü, yaşı","sira":["olaylar oluş sırasıyla, her biri birkaç sözcük"]},"hook":"ilk 3 saniyede söylenecek kanca, en çok 70 karakter","script":"..."}'),
@@ -611,6 +629,10 @@ export function directorPrompt(i: DirectorInput, persona: ReelPersona, oneSenten
       (oneSentence || !voice.strongLead ? '' : `\n\nÖNCE KANCA: "hook" alanına ilk 3 saniyenin cümlesini yaz (en çok ${HOOK_TARGET} karakter, haberin odağındaki en çarpıcı somut ayrıntı). "script" AYNEN bu cümleyle başlar; ikinci cümle yeri ve olayı söyler.`),
   }
 }
+
+/** VOICE DIRECTOR profili: editörün seçimi, yoksa haberden bulunan */
+const voiceRouteOf = (i: DirectorInput) =>
+  routeVoiceProfile({ categoryId: i.categoryId, title: i.title, summary: i.summary, body: i.body, breaking: i.breaking, profile: i.voice?.profile, voiceCategory: i.voice?.category })
 
 const voiceCategoryOf = (i: DirectorInput): VoiceCategoryId => {
   if (i.voiceCategory) return i.voiceCategory
@@ -659,6 +681,18 @@ export async function directReel(
   script = rightVictim(script, `${raw}\n${ours}${extra}`, i.title)
   // GİRİŞ (25 Ara 2026): aynı bilgi iki kez söylenmez, «ilk kez küçük uçak» «ilk kez uçak» olmaz
   if (r.source === 'ai' && !i.action && !opts.oneSentence) script = completeOpening(freshTense(sentencesOf(dropTwinOpening(script)), stepTitle(i), `${raw}\n${ours}${extra}`, !!i.history?.trim()).map((x) => keepScope(x, `${raw}\n${ours}${extra}`)), `${raw}\n${ours}${extra}`, i.title).join(' ')
+  // Mahkeme, sağlık ve kriz haberinde ünlem yok. En sonda yapılır: giriş onarımı eski olay cümlesini ünleminden tanıyor.
+  if (r.source === 'ai' && !i.action && (i.voice ?? VOICE_OPTIONS_DEFAULT).ttsReady && voiceRouteOf(i).grave) script = measuredPunctuation(script, true)
+  // OLGU KAPISI: haberin yazmadığı aşama, kamera, «can kaybı yok», tarih, yüzde ya da alıntı okunmaz. Kusurlu ara cümle
+  // çıkar; giriş kusurluysa haberden derlenen metin okunur (uydurma sayıdaki kural).
+  if (r.source === 'ai' && !i.action && !opts.oneSentence) {
+    const src = { title: i.title, summary: i.summary, body: `${raw}\n${i.body ?? ''}`, facts: `${i.facts ?? ''}\n${i.history ?? ''}` }
+    const ss = sentencesOf(script)
+    const kept = ss.filter((s, k) => k === 0 || !factProblem(s, src))
+    const bad = factProblem(ss[0] ?? '', src) ?? (kept.length < Math.min(3, ss.length) ? factProblem(script, src) : null)
+    if (bad) return { ...(await writeReel(i, persona, null, opts)), note: `fact_unverified:${bad}` }
+    if (kept.length < ss.length) script = kept.join(' ')
+  }
   return script === r.voiceText ? r : { ...r, voiceText: script.length > limit ? shortenToLimit(script, limit, i.title) : script }
 }
 
@@ -774,7 +808,7 @@ async function writeReel(
   }
   // Önce gelişme / talep girişi; cümle taşıma yalnız giriş hâlâ arka plandaysa
   const front = (script: string): string => (focused ? storyToFront(script, i.sourceTitle, oursText) : script)
-  const done = (d: Draft, raw: string, note?: string, script = owned(raw)): DirectorResult => ({ style: i.breaking ? 'haber' : d.style, voiceText: spokenForm(withLead(one || i.action ? script : aged(front(developmentFirst(script, i))), d.hooked)), source: 'ai', ...(note ? { note } : {}) })
+  const done = (d: Draft, raw: string, note?: string, script = owned(raw)): DirectorResult => ({ style: i.breaking ? 'haber' : d.style, voiceText: spokenForm(withLead(one || i.action ? script : aged(front(developmentFirst(speakerNewsFirst(script, i), i))), d.hooked)), source: 'ai', ...(note ? { note } : {}) })
   let best: Draft
   try {
     best = read(await llm(p.system, p.user))
@@ -924,6 +958,11 @@ export function dropTwinOpening(script: string): string {
   const ss = sentencesOf(script)
   const [a, b] = ss
   if (!a || !b || ss.length < 4) return script
+  // Kuralla konan girişten sonra kalan kanca: aynı sayı, aynı sayılan ve aynı yüklem («40 kişi tahliye edildi»)
+  const counted = [...b.toLocaleLowerCase('tr-TR').matchAll(/(?<![\p{L}\d.,])\d+ \p{L}+/gu)].map((m) => m[0])
+  const verb = b.toLocaleLowerCase('tr-TR').replace(/[^\p{L}\p{N}]+$/u, '').split(' ').slice(-2).join(' ')
+  const lowA = a.toLocaleLowerCase('tr-TR')
+  if (b.length <= 85 && counted.length && nums(b).length === counted.length && [...counted, verb].every((x) => lowA.includes(x))) return [a, ...ss.slice(2)].join(' ')
   // «kızı» / «kızının», «okul» / «okula»: kısa sözcükte ek farkı aynı bilgidir
   const share = (x: string, y: string) => {
     const [X, Y] = [[...contentStems(x)], [...contentStems(y)]]

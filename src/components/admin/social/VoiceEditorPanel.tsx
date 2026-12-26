@@ -17,6 +17,7 @@ import {
 import { newsDepth } from '@/lib/reels/voiceEditor/newsDepth'
 import { FACEBOOK_REEL_VOICE_SECONDS, voiceTextSeconds } from '@/lib/reels/voiceTextRules'
 import type { VoiceCheck, VoiceSource } from '@/lib/reels/voiceEditor/quality'
+import { FactGateNotice, VoiceDirectorSection, type FactGate } from './VoiceDirectorSection'
 import { reelsCall } from './reelsApi'
 
 const SWITCHES = [
@@ -43,7 +44,7 @@ function useChecks(text: string, limit: number, source: VoiceSource | null, even
   return checks
 }
 
-function Listen({ text, voice, rate, className }: { text: string; voice: string; rate?: number | null; className: string }) {
+function Listen({ text, voice, rate, pauses, className }: { text: string; voice: string; rate?: number | null; pauses: () => Promise<{ leadMs: number; midMs: number } | null>; className: string }) {
   const [state, setState] = useState<'idle' | 'load' | 'play'>('idle')
   const [error, setError] = useState<string | null>(null)
   const audio = useRef<HTMLAudioElement | null>(null)
@@ -65,7 +66,8 @@ function Listen({ text, voice, rate, className }: { text: string; voice: string;
   const play = async () => {
     setState('load')
     setError(null)
-    const r = await reelsCall<{ audio: string }>('POST', '/api/admin/social/reels/preview', { voice, text: previewLead(text), ...(rate && rate !== 1 ? { rate } : {}) })
+    const p = await pauses()
+    const r = await reelsCall<{ audio: string }>('POST', '/api/admin/social/reels/preview', { voice, text: previewLead(text), ...(p ? { pauses: p } : {}), ...(rate && rate !== 1 ? { rate } : {}) })
     if (!alive.current) return
     if (!r.ok) return setState('idle'), setError(r.error)
     const fail = () => {
@@ -126,7 +128,7 @@ function StoryDepth({ source, notes, onNotes, busy, onRewrite, chip, field }: { 
   )
 }
 
-export function VoiceEditorPanel({ value, onChange, text, busy, onAction, onUndo, undoLabel = 'Önceki metne dön', stale, source, voice, rate, spoken = true, studio }: {
+export function VoiceEditorPanel({ value, onChange, text, busy, onAction, onUndo, undoLabel = 'Önceki metne dön', stale, source, voice, rate, spoken = true, studio, gate, canApplyPauses = false }: {
   value: VoiceEditorOptions
   onChange: (v: VoiceEditorOptions) => void
   text: string
@@ -142,6 +144,9 @@ export function VoiceEditorPanel({ value, onChange, text, busy, onAction, onUndo
   spoken?: boolean
   /** Media Studio görünümü (.st-*) */
   studio?: boolean
+  /** Haberde dayanağı olmayan bilgi: onaylanmadan metin kullanılmaz */
+  gate?: FactGate
+  canApplyPauses?: boolean
 }) {
   const preset = (VOICE_LIMIT_PRESETS as readonly number[]).includes(value.limit)
   const [custom, setCustom] = useState(!preset)
@@ -154,10 +159,16 @@ export function VoiceEditorPanel({ value, onChange, text, busy, onAction, onUndo
   const seconds = voiceTextSeconds(text)
   const auto = source?.category ? `Otomatik algıla (${VOICE_CATEGORIES[source.category].label})` : 'Otomatik algıla'
   const has = text.trim().length >= 25
+  /** «Girişi dinle» videoda duyulacak duraklarla okur */
+  const pauses = async () => {
+    if (!value.pauses || !source) return null
+    const [d, r] = await Promise.all([import('@/lib/reels/voiceEditor/direction'), import('@/lib/reels/voiceEditor/profileRouter')])
+    return d.pausesFor(r.routeVoiceProfile({ categoryId: source.categoryId ?? '', title: source.title, summary: source.summary, body: source.body, breaking: source.breaking, profile: value.profile, voiceCategory: value.category }))
+  }
   const commit = () => {
     const n = voiceLimit(draft)
     setDraft(String(n))
-    set({ limit: n })
+    set({ limit: n, ...(n !== value.limit ? { duration: undefined } : {}) })
   }
   return (
     <div className="space-y-2 text-xs">
@@ -166,7 +177,7 @@ export function VoiceEditorPanel({ value, onChange, text, busy, onAction, onUndo
           <button key={id} type="button" disabled={busy || (id !== 'yeniden' && !has)} onClick={() => onAction(id)} className={chip}>{VOICE_ACTIONS[id].label}</button>
         ))}
         {onUndo ? <button type="button" disabled={busy} onClick={onUndo} className={chip}><RotateCcw className="h-3 w-3" aria-hidden /> {undoLabel}</button> : null}
-        {spoken && voice ? <Listen text={text} voice={voice} rate={rate} className={chip} /> : null}
+        {spoken && voice ? <Listen text={text} voice={voice} rate={rate} pauses={pauses} className={chip} /> : null}
       </div>
       <details className="group/ve rounded-lg border border-[rgb(var(--color-border))]">
         <summary className="flex cursor-pointer list-none items-center gap-2 px-2.5 py-2 [&::-webkit-details-marker]:hidden">
@@ -187,12 +198,12 @@ export function VoiceEditorPanel({ value, onChange, text, busy, onAction, onUndo
             </select>
           </label>
           <label className="block">Karakter sınırı
-            <select className={field} value={custom ? 'ozel' : String(value.limit)} onChange={(e) => (e.target.value === 'ozel' ? (setCustom(true), setDraft(String(value.limit))) : (setCustom(false), set({ limit: Number(e.target.value) })))}>
+            <select className={field} value={custom || !preset ? 'ozel' : String(value.limit)} onChange={(e) => (e.target.value === 'ozel' ? (setCustom(true), setDraft(String(value.limit))) : (setCustom(false), set({ limit: Number(e.target.value), duration: undefined })))}>
               {VOICE_LIMIT_PRESETS.map((n) => <option key={n} value={n}>{n}{n === 860 ? ' (varsayılan)' : ''} · yaklaşık {Math.round(n / 14)} sn</option>)}
               <option value="ozel">Özel</option>
             </select>
           </label>
-          {custom ? (
+          {custom || !preset ? (
             <label className="block">Özel sınır ({VOICE_LIMIT_MIN}-{VOICE_LIMIT_HARD})
               <input className={field} type="number" inputMode="numeric" min={VOICE_LIMIT_MIN} max={VOICE_LIMIT_HARD} value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), commit())} />
             </label>
@@ -204,6 +215,8 @@ export function VoiceEditorPanel({ value, onChange, text, busy, onAction, onUndo
           </div>
         </div>
       </details>
+      <VoiceDirectorSection value={value} onChange={(p) => { if (p.limit) setDraft(String(p.limit)); set(p) }} text={text} source={source} voice={voice} busy={busy} spoken={spoken} canApply={canApplyPauses} field={field} />
+      {gate && !busy ? <FactGateNotice gate={gate} /> : null}
       <StoryDepth source={source} notes={value.notes ?? ''} onNotes={(v) => set({ notes: v || undefined })} busy={busy} onRewrite={() => onAction('yeniden')} chip={chip} field={field} />
       {stale && has ? <p className="text-amber-700 dark:text-amber-300">Seçenekler değişti. Metne uygulamak için «Yeniden oluştur»a basın.</p> : null}
       {spoken && seconds > FACEBOOK_REEL_VOICE_SECONDS ? <p className="text-amber-700 dark:text-amber-300">Bu metin yaklaşık {seconds} saniye sürer. Facebook Reels 90 saniyeden uzun videoyu kabul etmeyebilir.</p> : null}

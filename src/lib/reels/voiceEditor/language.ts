@@ -41,7 +41,7 @@ export const graphicWord = (text: string): string | null => GRAPHIC.exec(text)?.
 /** Ağır haberde ünlem kalmaz; öbür haberlerde ilk üçü kalır, fazlası noktaya döner. */
 export function measuredPunctuation(text: string, grave: boolean): string {
   let n = 0
-  return text.replace(/!/g, () => (!grave && ++n <= 3 ? '!' : '.'))
+  return text.replace(/!/g, () => (!grave && ++n <= 1 ? '!' : '.'))
 }
 
 /** Sese zarar veren biçimler: Markdown, HTML, emoji, bağlantı, etiket, parantez, noktalı virgül, tire (yalnız AI metni). */
