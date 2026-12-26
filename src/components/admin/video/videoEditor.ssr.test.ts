@@ -14,11 +14,22 @@ const qs = vi.hoisted(() => ({ v: '' }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }), useSearchParams: () => new URLSearchParams(qs.v) }))
 
 describe('Video Merkezi (sunucu tarafı ilk çizim)', () => {
-  it('MEDYA-MERKEZI «Video Üret»: kartlar, özel stüdyolar, projeler, eski araçlar', async () => {
+  it('MEDYA-MERKEZI ana sayfa: sekmeler, «Proje oluştur», üretim kartları, son projeler, özel stüdyolar, eski araçlar', async () => {
     qs.v = ''
     const { VideoCenter } = await import('./VideoCenter')
     const html = renderToString(createElement(VideoCenter))
-    for (const t of ['Medya Merkezi', 'Ne üretmek istiyorsunuz?', 'Boş proje (9:16)', '16:9 YouTube', 'Haberden video', 'Metinden video', 'Günün bülteni', 'Video kes ve böl', 'Kendi videon', 'Özel stüdyolar', 'Liste videosu', 'Karakter', 'Projeler', 'Eski araçlar', 'Eski Video Merkezi']) expect(html).toContain(t)
+    // üst sekmeler (Ana sayfa seçili)
+    expect(html).toContain('aria-label="Medya stüdyosu"')
+    for (const t of ['Ana sayfa', 'Projeler', 'Şablonlar', 'Hızlı Reels']) expect(html).toContain(t)
+    expect(html).toContain('id="mm-tab-ana" aria-controls="mm-panel-ana" aria-selected="true"')
+    // proje oluştur kartı: boş proje oranları
+    for (const t of ['Proje oluştur', 'Yeni proje · 9:16', '16:9 YouTube', '1:1 Kare', '4:5 Gönderi']) expect(html).toContain(t)
+    // üretim kartları
+    for (const t of ['Haberden video', 'Metinden video', 'Günün bülteni', 'Skor videosu', 'YZ avatar', 'Kendi videon', 'Video kes ve böl', 'Kart / Post']) expect(html).toContain(t)
+    for (const t of ['Medya Merkezi', 'Son projeler', 'Özel stüdyolar', 'Liste videosu', 'Karakter', 'Eski araçlar', 'Eski Video Merkezi']) expect(html).toContain(t)
+    // eski araçlar bağlantıları ve kaldırılan eski metinler
+    for (const href of ['/admin/video?start=cut', '/admin/video?start=upload', '/admin/video?eski=1', '/admin/ai-studyo', '/admin/kart-studyosu']) expect(html).toContain(href)
+    expect(html).not.toContain('Ne üretmek istiyorsunuz?')
     for (const href of ['/admin/liste-studyosu', '/admin/teknoloji-studyosu', '/admin/etkinlik-studyosu', '/admin/reklam-studyosu', '/admin/karakter-studyosu']) expect(html).toContain(href)
   })
   it('KURGU editörü açılırken yükleme durumu', async () => {
