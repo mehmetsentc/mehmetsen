@@ -154,6 +154,10 @@ export function AccountsScreen() {
       const code = new URLSearchParams(window.location.search).get('social') ?? ''
       if (!latest.current.byId.has(r.id)) await latest.current.reload()
       const q = new URLSearchParams({ bolum: 'kapsam', ...(code.startsWith('connected') ? { social: code } : {}) })
+      // «Geri» listeye dönsün: sonuç adreste kalırsa liste açılır açılmaz yeniden bu hesaba gelinir.
+      const list = new URLSearchParams(window.location.search)
+      for (const k of RETURN_PARAMS) list.delete(k)
+      window.history.replaceState(null, '', window.location.pathname + (list.toString() ? `?${list.toString()}` : ''))
       router.push(`${accountHref(r.id, 'ayarlar')}?${q.toString()}`)
     },
     [router],

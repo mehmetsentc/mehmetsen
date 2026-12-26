@@ -18,17 +18,24 @@ export const canLeave = async (): Promise<boolean> => (ask ? ask() : true)
 const BASE = 'leaveBase'
 const TOP = 'leaveTop'
 
-type Win = Pick<Window, 'addEventListener' | 'removeEventListener'> & { history: Pick<History, 'state' | 'pushState' | 'replaceState' | 'back'> }
+type Win = Pick<Window, 'addEventListener' | 'removeEventListener'> & { history: Pick<History, 'state' | 'pushState' | 'replaceState' | 'back'>; location: Pick<Location, 'pathname'> }
 
-/** «Geri» koruması. `pending` o an sorulacak soruyu verir; kaydedilmemiş değişiklik yoksa null. */
+/**
+ * «Geri» koruması. `pending` o an sorulacak soruyu verir; kaydedilmemiş değişiklik yoksa null.
+ *
+ * Next, sayfa verisi tazelenince kaydın durumunu baştan yazar ve işaretlerimizi silebilir. Bu yüzden üst kayıtta
+ * olduğumuz bellekte de tutulur: oradan aynı ekrana dönen «Geri», işaret olmasa da alt kayda dönmüştür.
+ */
 export function createBackGuard(win: Win, pending: () => (() => Promise<boolean>) | null) {
   let armed = false
   let onTop = false
   let asking = false
+  let path = ''
   const mark = () => (win.history.state ?? {}) as Record<string, unknown>
   const pushTop = () => {
     win.history.pushState({ [TOP]: true }, '')
     onTop = true
+    path = win.location.pathname
   }
   const disarm = () => {
     armed = false
@@ -42,7 +49,8 @@ export function createBackGuard(win: Win, pending: () => (() => Promise<boolean>
     const m = mark()
     const cameFromTop = onTop
     onTop = m[TOP] === true
-    if (m[BASE] !== true || asking) return
+    const atBase = m[BASE] === true || (cameFromTop && !onTop && win.location.pathname === path)
+    if (!atBase || asking) return
     const question = pending()
     if (!question) {
       if (cameFromTop) leave()
@@ -63,12 +71,18 @@ export function createBackGuard(win: Win, pending: () => (() => Promise<boolean>
         armed = true
         win.addEventListener('popstate', onPop)
       }
+      if (onTop && win.location.pathname === path) return
       if (mark()[TOP] === true) {
         onTop = true
+        path = win.location.pathname
         return
       }
       win.history.replaceState({ [BASE]: true }, '')
       pushTop()
+    },
+    /** Ekrandan çıkıldı: bellekteki konum artık geçerli değil. */
+    left() {
+      onTop = false
     },
   }
 }
@@ -79,6 +93,7 @@ export function useLeaveGuard(dirty: boolean, question: () => Promise<boolean>):
   const router = useRouter()
   const q = useRef(question)
   q.current = question
+  useEffect(() => () => backGuard?.left(), [])
   useEffect(() => {
     if (!dirty) return
     const mine = () => q.current()

@@ -21,6 +21,13 @@ function fakeWindow() {
       pop()
     },
     addEventListener: (_: string, l: () => void) => void listeners.add(l),
+    location: {
+      get pathname() {
+        return stack[i].page
+      },
+    },
+    /** Next'in sayfa verisi tazelenince yaptığı: kaydın durumu işaretlerimiz olmadan yeniden yazılır. */
+    wipe: () => void (stack[i].state = { __NA: true }),
     removeEventListener: (_: string, l: () => void) => void listeners.delete(l),
     history: {
       get state() {
@@ -87,6 +94,48 @@ describe('tarayıcının «Geri» tuşu', () => {
     const depth = win.depth()
     g.arm()
     expect(win.depth()).toBe(depth)
+  })
+
+  it('Next geçmişteki işaretleri silse de her «Geri» yeniden sorar', async () => {
+    const ask = vi.fn(async () => false)
+    question = ask
+    const g = guard()
+    g.arm()
+    for (let n = 1; n <= 3; n++) {
+      win.wipe()
+      g.arm()
+      win.history.back()
+      win.wipe()
+      await tick()
+      expect(win.page()).toBe('ayarlar')
+      expect(ask).toHaveBeenCalledTimes(n)
+    }
+    expect(win.depth()).toBe(3)
+  })
+
+  it('işaretler silinmişken kaydedince tek «Geri» yeter', async () => {
+    question = async () => false
+    guard().arm()
+    win.wipe()
+    question = null
+    win.history.back()
+    await tick()
+    expect(win.page()).toBe('liste')
+  })
+
+  it('ekrandan çıkıp yeniden girince koruma yeniden kurulur', async () => {
+    const ask = vi.fn(async () => false)
+    question = ask
+    const g = guard()
+    g.arm()
+    win.go('takvim')
+    g.left()
+    win.go('ayarlar')
+    g.arm()
+    win.history.back()
+    await tick()
+    expect(win.page()).toBe('ayarlar')
+    expect(ask).toHaveBeenCalledTimes(1)
   })
 
   it('soru açıkken gelen ikinci «Geri» soruyu yinelemez', async () => {
