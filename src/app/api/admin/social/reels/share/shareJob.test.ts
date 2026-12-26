@@ -41,6 +41,7 @@ vi.mock('@/lib/reels/reelJobs', async (orig) => ({
   },
 }))
 
+import { publishOneSocial } from '@/lib/social/publishOneSocial'
 import { POST } from './route'
 
 const send = async (body: Record<string, unknown>) => {
@@ -55,6 +56,7 @@ beforeEach(() => {
   jobs.clear()
   started.length = 0
   h.build.mockClear()
+  vi.mocked(publishOneSocial).mockClear()
 })
 
 describe('paylaşım sürerken yeniden «Paylaş» (REELS-JOIN)', () => {
@@ -66,6 +68,7 @@ describe('paylaşım sürerken yeniden «Paylaş» (REELS-JOIN)', () => {
       const again = await share(extra)
       expect(again).toMatchObject({ status: 202, body: { joined: true, job: { jobId: first.body.job!.jobId } } })
       expect(started).toHaveLength(1)
+      expect(publishOneSocial).not.toHaveBeenCalled()
     })
   }
   it('başka tarzla basılırsa süren işin sonucu o tarzınmış gibi gösterilmez', async () => {
@@ -73,6 +76,7 @@ describe('paylaşım sürerken yeniden «Paylaş» (REELS-JOIN)', () => {
     h.selectable = false
     expect(await share({ style: 'kayitli' })).toMatchObject({ status: 409, body: { code: 'uncertain_previous_attempt' } })
     expect(started).toHaveLength(1)
+    expect(publishOneSocial).not.toHaveBeenCalled()
   })
   it('başka kullanıcı ve bitmiş iş bağlanmaz', async () => {
     const { body } = await share({ lang: 'en' })
@@ -82,6 +86,8 @@ describe('paylaşım sürerken yeniden «Paylaş» (REELS-JOIN)', () => {
     h.uid = 'u1'
     jobs.get(body.job!.jobId)!.status = 'done'
     expect((await share({ lang: 'en' })).status).toBe(409)
+    expect(started).toHaveLength(1)
+    expect(publishOneSocial).not.toHaveBeenCalled()
   })
 })
 
