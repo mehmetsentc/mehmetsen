@@ -3,7 +3,7 @@ import { directReel, directorPrompt, sentencesOf } from './director'
 import { DEFAULT_PERSONAS } from './personas'
 import { VOICE_CATEGORIES, VOICE_OPTIONS_DEFAULT } from './voiceEditor/options'
 import { voiceQuality } from './voiceEditor/quality'
-import { BAD, FON, FON_BAD, FON_GOLD, GALERI, GALERI_BAD, GALERI_GOLD, GOLD, GAZIPASA, GAZIPASA_BAD, GAZIPASA_GOLD, HASINA, HASINA_BAD, HASINA_GOLD, ICKI, ICKI_BAD, ICKI_GOLD, KIRSEHIR, KIRSEHIR_BAD, KIRSEHIR_GOLD, KULUPLER, KULUPLER_BAD, KULUPLER_GOLD, ISPARTA, ISPARTA_BAD, ISPARTA_GOLD, IZMIR, IZMIR_BAD, IZMIR_GOLD, JOLLY, JOLLY_BAD, JOLLY_GOLD, KILIS, KILIS_BAD, KILIS_GOLD, KUSADASI, KUSADASI_BAD, KUSADASI_GOLD, MURADIYE, MURADIYE_BAD, MURADIYE_GOLD, MARDIN, OSB, OSB_BAD, OSB_FULL, OSB_GOLD, ZAM, ZAM_BAD, ZAM_GOLD } from './mardin.fixture'
+import { BAD, FON, FON_BAD, FON_GOLD, GALERI, GALERI_BAD, GALERI_GOLD, GOLD, GAZIPASA, GAZIPASA_BAD, GAZIPASA_GOLD, HASINA, HASINA_BAD, HASINA_GOLD, ICKI, ICKI_BAD, ICKI_GOLD, CIDE, CIDE_BAD, CIDE_GOLD, KIRSEHIR, KIRSEHIR_BAD, KIRSEHIR_GOLD, KULUPLER, KULUPLER_BAD, KULUPLER_GOLD, ISPARTA, ISPARTA_BAD, ISPARTA_GOLD, IZMIR, IZMIR_BAD, IZMIR_GOLD, JOLLY, JOLLY_BAD, JOLLY_GOLD, KILIS, KILIS_BAD, KILIS_GOLD, KUSADASI, KUSADASI_BAD, KUSADASI_GOLD, MURADIYE, MURADIYE_BAD, MURADIYE_GOLD, MARDIN, OSB, OSB_BAD, OSB_FULL, OSB_GOLD, ZAM, ZAM_BAD, ZAM_GOLD } from './mardin.fixture'
 import { guardRoles } from '@/lib/ai/editorial/roleGuard'
 import { flowKind, isStoryFlow } from './storyFlow'
 import { freshTense } from '@/lib/text/freshTense'
@@ -191,6 +191,17 @@ describe('akan olay anlatımı (canlı Mardin, 26 Ara 2026)', () => {
     const bad = say(KIRSEHIR_BAD)
     await directReel(KIRSEHIR, persona, bad)
     expect(bad).toHaveBeenCalledTimes(2)
+  })
+  it('on yedinci örnek (kaza sonucu ölüm): hangi kategoride olursa olsun doğru metin geçer, bozuk metin düzelttirilir', async () => {
+    for (const categoryId of ['yerel-asayis', 'asayis', 'yerel', 'gundem', 'son-dakika', 'vefat', 'yasam']) {
+      const story = { ...CIDE, categoryId }
+      const good = say(CIDE_GOLD)
+      expect((await directReel(story, persona, good)).voiceText, categoryId).toBe(CIDE_GOLD)
+      expect(good).toHaveBeenCalledTimes(1)
+      const bad = say(CIDE_BAD)
+      await directReel(story, persona, bad)
+      expect(bad, categoryId).toHaveBeenCalledTimes(2)
+    }
   })
   it('her kategori akan anlatımla yazılır; doğruluk denetimleri örneksiz türlerde sürer', () => {
     const k = (title: string, categoryId: string) => ({ title, summary: title, body: title, categoryId, categoryLabel: categoryId })

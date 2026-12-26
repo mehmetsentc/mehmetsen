@@ -214,3 +214,17 @@ export const KIRSEHIR_GOLD =
   "Yeni Parti Genel Başkanı Özgür Özel, Kırşehir Cacabey Meydanı’nda vatandaşlara hitap etti. Özel konuşmasında, Yeni Parti’yi keyiften değil, bir zaruretten ve iktidar hedefiyle kurduklarını ifade etti. Genel başkan seçilmesinin ardından 4 ay içinde yapılan yerel seçimlerde 47 yıl sonra birinci parti olduklarını belirten Özel, AK Parti’yi kuruluşundan bu yana ilk kez seçimde yenilgiye uğrattıklarını kaydetti. Partinin vatandaşların koyduğu isimle ve milletin oluşturduğu bütçeyle kurulduğunu vurgulayan Özel, Kırşehir’in nüfusuna oranla en fazla üye kaydedilen il olduğunu da sözlerine ekledi. Peki Özgür Özel’in Kırşehir’den verdiği bu mesajları nasıl değerlendiriyorsunuz?"
 export const KIRSEHIR_BAD =
   "Özel'e göre Yeni Parti keyiften değil, zorunluluktan kuruldu! Yeni Parti Genel Başkanı Özgür Özel, Kırşehir'de Cacabey Meydanı'nda vatandaşlara hitap etti. Özel, genel başkan olduktan sonra yalnızca 4 ay içinde yapılan yerel seçimlerde partinin birinci parti olduğunu belirtti. Özel, bunun 47 yıl sonra gerçekleştiğini de vurguladı. Özel, AK Parti'yi kuruluşundan bu yana ilk kez seçimde yenilgiye uğrattıklarını kaydetti. Özel, partinin vatandaşların koyduğu isimle kurulduğunu söyledi. Özel, bütçenin de millet tarafından oluşturulduğunu belirtti. Özel, konuşmasından önce üye standını ziyaret ederek bilgi aldı. Yeni Parti'nin kuruluş gerekçesi Kırşehir'de böyle anlatıldı."
+
+/** Kullanıcının on yedinci örneği (27 Ara 2026): kaza sonucu tek ölüm. Hastane adı ve odun kesme bilgisi kullanıcının metninden eklendi. */
+export const CIDE = {
+  title: "Cide'de kestiği ağacın altında kalan kişi hayatını kaybetti",
+  summary: "Kastamonu'nun Cide ilçesinde odun kesmek için ormana giden 62 yaşındaki Recep Genç, kestiği ağacın altında kaldı.",
+  body: "Olay, öğle saatlerinde Cide ilçesine bağlı Baltacı köyü Müdüron Mahallesi'nde meydana geldi. Eve dönmeyen ve telefonuna yanıt vermeyen Recep Genç'i aramaya çıkan eşi, onu ormanda kestiği ağacın altında hareketsiz halde buldu. İhbar üzerine olay yerine sağlık ve jandarma ekipleri sevk edildi. Sağlık ekiplerinin kontrolünde Genç'in olay yerinde yaşamını yitirdiği belirlendi. Cenaze Cide Devlet Hastanesi morguna kaldırıldı. Jandarma soruşturma başlattı.",
+  place: 'Kastamonu',
+  categoryId: 'yerel-asayis',
+  categoryLabel: 'Yerel Asayiş',
+}
+export const CIDE_GOLD =
+  "Kastamonu’nun Cide ilçesinde odun kesmek için ormana giden 62 yaşındaki Recep Genç, kestiği ağacın altında kalarak hayatını kaybetti. Olay, Baltacı köyü Müdüron Mahallesi’nde meydana geldi. Öğle saatlerinde evine dönmeyen ve telefonlarına yanıt vermeyen Recep Genç’ten haber alamayan eşi, endişelenerek ormanlık alana gitti. Talihsiz adam, eşi tarafından kestiği ağacın altında hareketsiz halde bulundu. İhbar üzerine bölgeye sevk edilen sağlık ekipleri, Genç’in olay yerinde yaşamını yitirdiğini belirledi. Cenaze Cide Devlet Hastanesi morguna kaldırılırken, jandarma olayla ilgili soruşturma başlattı."
+export const CIDE_BAD =
+  "Cide'de ormanda kestiği ağacın altında hayatını kaybeden Recep Genç, 62 yaşındaydı. Olay, Kastamonu'nun Cide ilçesine bağlı Baltacı köyüne bağlı Müdüron Mahallesi'nde öğle saatlerinde meydana geldi. Eve dönmeyen ve telefonuna yanıt vermeyen 62 yaşındaki Recep Genç'i arayan eşi, onu ormanda kestiği ağacın altında hareketsiz halde buldu. Eşinin ihbarı üzerine olay yerine sağlık ve jandarma ekipleri sevk edildi. Ekiplerin yaptığı kontrolde durum doğrulandı. Cenaze morga kaldırılırken olayla ilgili soruşturma başlatıldı."

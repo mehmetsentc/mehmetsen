@@ -309,11 +309,14 @@ const JOIN_CHECK =
   'Birleştirirken bilgi ekleme; bir kişinin sözünü ya da işini başkasına bağlama; bir cümleye üçten fazla bilgi yığma.'
 export const hasLoss = (i: FlowInput): boolean => LOSS.test(low(`${i.title} ${i.summary}`).replace(NO_LOSS, ' '))
 export const isFire = (i: FlowInput): boolean => /yangın|alev|kundak|yandı/u.test(low(i.title))
+/** Kullanıcının on yedinci örneği (Cide, kaza sonucu ölüm, 27 Ara 2026) */
+const EXAMPLE_LOSS =
+  "Kastamonu'nun Cide ilçesinde odun kesmek için ormana giden 62 yaşındaki Recep Genç, kestiği ağacın altında kalarak hayatını kaybetti. Olay, Baltacı köyü Müdüron Mahallesi'nde meydana geldi. Öğle saatlerinde evine dönmeyen ve telefonlarına yanıt vermeyen Recep Genç'ten haber alamayan eşi, endişelenerek ormanlık alana gitti. Talihsiz adam, eşi tarafından kestiği ağacın altında hareketsiz halde bulundu. İhbar üzerine bölgeye sevk edilen sağlık ekipleri, Genç'in olay yerinde yaşamını yitirdiğini belirledi. Cenaze Cide Devlet Hastanesi morguna kaldırılırken, jandarma olayla ilgili soruşturma başlattı."
 export function flowSystem(o: { kind: FlowKind; fire?: boolean; limit: number; lo: number; hi: number; persona: { name: string; title: string }; social: string; style: string; toneHint?: string; structure?: string; linked?: boolean; loss?: boolean }): string {
   return [
     "Sen NaHaber'in deneyimli haber sunucusu ve seslendirme metni yazarısın. Verilen haberi, kameraya karşı okunacak akıcı bir Türkçe haber metnine dönüştür. Haberin cümlelerini kısaltıp sıralama; olayı anla ve baştan anlat.",
     o.kind === 'sweep' ? SWEEP_RULES : o.kind === 'world' ? WORLD_RULES : o.kind === 'followup' ? FOLLOWUP_RULES : o.kind === 'sport' ? SPORT_RULES : o.kind === 'show' ? SHOW_RULES : o.kind === 'project' ? PROJECT_RULES : o.kind === 'speech' ? SPEECH_RULES : o.kind === 'disaster' ? DISASTER_RULES : o.kind === 'pocket' ? POCKET_RULES : o.kind === 'general' ? GENERAL_RULES : o.kind === 'dossier' ? CASE_RULES : o.fire ? FLOW_RULES + FIRE_EXAMPLE : FLOW_RULES,
-    ...(o.loss ? ['CAN KAYBI VAR: ünlem ve izleyiciye soru yok; ton ağırbaşlı ve saygılı. Hayatını kaybedenler girişte sayıyla söylenir, adları haberde varsa bir kez, sonra.'] : []),
+    ...(o.loss ? ['CAN KAYBI VAR: ünlem ve izleyiciye soru yok; ton ağırbaşlı ve saygılı. Hayatını kaybedenler girişte sayıyla söylenir, adları haberde varsa bir kez, sonra. Tek kişi öldüyse giriş onu yaşı ve adıyla tanıtır ve ölümü YÜKLEMDE söyler ("… hayatını kaybetti"); "hayatını kaybeden X, 62 yaşındaydı" diye açma. Ölümü "durum doğrulandı" gibi kapalı sözle geçme.' + (o.kind === 'general' || (o.kind === 'incident' && !o.fire) ? `\nCAN KAYBI ÖRNEĞİ (yalnız akışını al; adını ve olayını ASLA başka habere taşıma): ${EXAMPLE_LOSS}` : '')] : []),
     ...(o.linked ? ['BU KESİN OLARAK BİR TAKİP HABERİDİR: daha önce yayınladığımız haberler aşağıda. Metin bugünkü gelişmeyle açılır; eski olay en çok bir iki cümleyle hatırlatılır, bugün olmuş gibi anlatılmaz.'] : []),
     `UZUNLUK: ${o.lo}-${o.hi} karakter (yaklaşık ${Math.round(o.lo / 14)}-${Math.round(o.hi / 14)} saniye); ${o.limit} karakteri kesinlikle aşma. Bilgi azsa kısa bırak, doldurma.`,
     `DOĞRULUK: yalnız verilen haberdeki bilgi. Rakamları rakamla ve haberdeki gibi yaz. Haberde bulunmayan unvan, neden, kamera kaydı ya da "can kaybı yok" ekleme. Ünlü bir ayrıntıyı bile haberde yoksa yazma. ${CLAIM_RULE}${LEAD_TASTE_RULE}${DEATH_LANGUAGE_RULE} Mahkemenin suç adı ("kasten öldürme suçundan tutuklandı") haberde yazdığı gibi söylenebilir.`,
@@ -389,6 +392,7 @@ export function flowFlaws(script: string, i: FlowInput & { place?: string | null
     ...(kind === 'project' && /\d+ ada|parsel|(?<!\p{L})kap[’']a|kamuyu aydınlatma/u.test(low(script)) ? ['flow_paper'] : []),
     ...((kind === 'speech' || kind === 'world') && ss.filter((x) => SAID.test(low(x))).length > 3 || sameStart(ss) ? ['flow_said'] : []),
     ...((kind === 'disaster' || kind === 'speech' || kind === 'project' || (kind === 'world' && !LOSS.test(low(`${i.title} ${i.summary} ${i.body ?? ''}`).replace(NO_LOSS, ' ')))) && !(ss.at(-1) ?? '').includes('?') ? ['flow_close'] : []),
+    ...buriedNews(ss),
     ...(cause ? ['flow_cause'] : []),
     ...(!dossier && /!/.test(ss[0] ?? '') ? ['flow_shout'] : []),
     ...(died ? ['flow_death'] : []),
@@ -415,12 +419,17 @@ const sameStart = (ss: string[]): boolean => {
   for (const s of ss) { const w = /^\p{Lu}[\p{L}]+/u.exec(s)?.[0] ?? ''; if (w) n.set(w, (n.get(w) ?? 0) + 1) }
   return Math.max(0, ...n.values()) >= 4
 }
+/** Haberi yan cümleye gömen giriş («hayatını kaybeden X, 62 yaşındaydı») ve ölümü örten söz («durum doğrulandı») */
+const buriedNews = (ss: string[]): string[] => [
+  ...(/(?:hayatını kaybeden|yaşamını yitiren|ölen|öldürülen|yaralanan|tutuklanan|yakalanan)(?!\p{L}).*(?:yaşındaydı|yaşında|biriydi)[.!]$/u.test(low(ss[0] ?? '')) ? [`flow_buried:${ss[0]}`] : []),
+  ...ss.filter((s) => /durum(?:u)? (?:doğrulandı|teyit edildi|kesinleşti)/u.test(low(s))).slice(0, 1).map((s) => `flow_vague:${s}`),
+]
 /** Örneği olmayan türlerde director denetimlerine eklenen anlatım kusurları */
 export const guardedFlaws = (script: string, i: FlowInput): string[] => {
   const ss = sentencesOf(script)
   const words = ss.reduce((n, s) => n + s.split(/\s+/).length, 0) / Math.max(1, ss.length)
   const light = !hasLoss(i) && ['sport', 'show'].includes(flowKind(i) ?? '')
-  return [...(flowLead(ss[0] ?? '', i) || flowKind(i) === 'general' ? [] : [`flow_open:${ss[0] ?? ''}`]), ...(ss.length >= 6 && words < 9.5 ? [`flow_choppy:${shortPairs(ss)}`] : []),
+  return [...buriedNews(ss), ...(flowLead(ss[0] ?? '', i) || flowKind(i) === 'general' ? [] : [`flow_open:${ss[0] ?? ''}`]), ...(ss.length >= 6 && words < 9.5 ? [`flow_choppy:${shortPairs(ss)}`] : []),
     ...(ss.filter((x) => SAID.test(low(x))).length > (light ? 2 : 3) || sameStart(ss) ? ['flow_said'] : []),
     ...(light && /(?:açıklanmadı|bilinmiyor|paylaşılmadı|netleşmedi)[.!]?$/u.test(low(ss.at(-1) ?? '')) ? ['flow_close'] : [])]
 }
@@ -440,6 +449,8 @@ export function flowFix(code: string): string | null {
     case 'flow_said': return 'her açıklama ayrı cümlede "söyledi, belirtti, açıkladı" diye dizilmiş. İlgili açıklamaları tek cümlede topla, bu fiilleri en çok üç kez kullan, cümlelere hep aynı adla başlama, ayrıntı rakamları bırak.'
     case 'flow_project': return `giriş gelişmeyi tanıtmıyor: "${v}" İlk cümle il ve ilçeyle hangi yatırımda gelişme olduğunu tam cümleyle söylesin; karar hemen ardından kısa bir cümleyle gelsin ve bir daha anlatılmasın.`
     case 'flow_paper': return 'resmî evrak ayrıntısı var (ada, parsel, KAP bildirimi). Çıkar; yerine kararın neden alındığını ve ne anlama geldiğini söyle.'
+    case 'flow_buried': return `girişte haber yan cümlede kalmış, yüklem yaşı söylüyor: "${v}" Kişiyi il, ilçe, yaş ve adıyla tanıt, olayı yüklemde söyle ("… hayatını kaybetti").`
+    case 'flow_vague': return `şu cümle ne olduğunu söylemiyor: "${v}" Neyin belirlendiğini açıkça yaz ("… olay yerinde yaşamını yitirdiği belirlendi").`
     case 'flow_sweep': return `giriş operasyonu tanıtmıyor: "${v}" İlk cümle kaç ilde, neye karşı operasyon düzenlendiğini tam cümleyle söylesin; şüpheli ya da gözaltı sayısı ilk iki cümlede olsun.`
     case 'flow_dates': return 'çok fazla tarih var. En çok üç gün adı kalsın; bugünkü kararların gününü yazma.'
     case 'flow_unconfirmed': return `doğrulanmamış iddiayı metinden çıkar: "${v}"`
