@@ -38,6 +38,10 @@ describe('50 profil', () => {
       for (const k of ['label', 'tone', 'hook', 'avoid', 'evidence'] as const) expect(p[k].length).toBeGreaterThan(5)
     }
   })
+  it('yetişkin yaşı çocuk sayılmaz, çocuk yaşı sayılır', () => {
+    for (const age of [18, 21, 47, 68]) expect(route('yerel-asayis', `${age} yaşındaki sürücü kazada yaralandı`).review).not.toContain('çocuk')
+    for (const age of [4, 10, 17]) expect(route('yerel-asayis', `${age} yaşındaki öğrenci kazada yaralandı`).review).toContain('çocuk')
+  })
   it.each(Object.keys(PROFILE_FIXTURES) as Id[])('%s: kurgu haber doğru profile gider, planı geçerlidir', (id) => {
     const f = PROFILE_FIXTURES[id]
     const r = route(CATEGORY[id], f.facts, { summary: f.spoken })
@@ -223,6 +227,20 @@ describe('yanlış profil örnekleri', () => {
     ['magazin', 'Ünlü oyuncu aşk yangınını anlattı', '', 'MAGAZINE'],
     ['ekonomi', 'Akaryakıta zam geldi', '', 'HOUSEHOLD_ECONOMY'],
     ['yerel-asayis', 'Tartışmada bıçaklanan kişi hayatını kaybetti', '', 'HOMICIDE'],
+    // 26 Ara 2026 gerçek haber denemesi
+    ['yerel-asayis', "Ceviz toplamaya giden 68 yaşındaki çiftçi su kuyusunda hayatını kaybetti", 'Kayıp ihbarı üzerine aranan çiftçi kuyuda hayatını kaybetmiş halde bulundu.', 'OBITUARY'],
+    ['yerel-asayis', 'Sobadan sızan gazdan zehirlenen 4 kişilik aile hayatını kaybetti', '', 'OBITUARY'],
+    ['yerel-asayis', 'Kuyuda cansız bedeni bulunan kişinin öldürüldüğü belirlendi', 'Bir şüpheli gözaltına alındı.', 'HOMICIDE'],
+    ['yerel-asayis', 'Kayıp tamircinin yanmış cansız bedenine ormanlık alanda ulaşıldı', '', 'HOMICIDE'],
+    ['futbol', 'Samsunspor, devre arası kampında Young Boys ile hazırlık maçı yapacak', '', 'MATCH_PREVIEW'],
+    ['futbol', 'Samsunspor hazırlık maçını 2-0 kazandı', '', 'FOOTBALL_RESULT'],
+    ['yerel-asayis', 'Pikabın çarptığı 18 yaşındaki genç kız hayatını kaybetti', 'Sürücü gözaltına alındı.', 'TRAFFIC_SEVERE'],
+    ['yerel-asayis', '15 yıl önce kaybolan kadının soruşturmasında 4 şüpheli tutuklandı', '', 'POLICE_OPERATION'],
+    ['yerel-asayis', 'Kayıp Alzheimer hastası bulundu', '', 'MISSING_PERSON'],
+    ['asayis', 'Sanayicinin mirasında sahte imza iddiası savcılığa taşındı', 'Hayatını kaybeden sanayicinin mirasçıları soruşturma istedi.', 'POLICE_OPERATION'],
+    ['dunya', "Erdoğan, Guterres'e teşekkür etti", 'Görüşmede ateşkes çabaları da ele alındı.', 'DIPLOMACY'],
+    ['asayis', "Öğrenciye istismar davasında sanık savunma yaptı", '', 'COURT'],
+    ['yerel-asayis', 'Çöken binada 3 kişi hayatını kaybetti', 'Firma sahibi gözaltına alındı.', 'DISASTER'],
     ['gundem', 'Otomobil tırla çarpıştı: 2 kişi hayatını kaybetti', '', 'TRAFFIC_SEVERE'],
     ['tarih', 'Atatürk’ün ölümünün yıl dönümünde sergi', '', 'HISTORY'],
   ])('%s: %s → %s%s', (categoryId, title, summary, want) => expect(route(categoryId, title, { summary }).profile).toBe(want))

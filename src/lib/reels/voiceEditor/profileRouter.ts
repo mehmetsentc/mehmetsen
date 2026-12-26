@@ -42,8 +42,13 @@ const RE = {
   death: r('öldü|ölü(?!\\p{L})|ölen|ölüm(?! kalım| grubu)|hayatını kaybe[dt]|yaşamını (?:yitir|kaybe)|vefat|can (?:kaybı|verdi)|ceset|cansız beden|öldürül|toprağa verildi|son yolculuğu'),
   noDeath: r('(?:can kaybı|ölen|ölü|hayatını kaybeden)[^.!?]{0,25}(?:yok|olmadı|yaşanmadı|bulunmuyor)'),
   homicide: r('cinayet|öldürül|katled|silahlı saldırı|bıçak|tabanca|şüpheli ölüm|cansız|ölü bulun|hareketsiz|soruşturma|kavga|tartışma'),
-  court: r('mahkeme|duruşma|dava(?:sı|da|nın)?(?!\\p{L})|hapis cezası|iddianame|beraat|mahk[uû]m|savcılık mütalaa|yargılan'),
-  missing: r('kayıp (?:kişi|kadın|adam|çocuk|genç|yaşlı|kız)|haber alınamayan|kaybolan (?!yıl|para)|kayıp[^.!?]*ara(?:nıyor|ma)|arama kurtarma'),
+  /** Kaza sonucu ölüm: asayiş kategorisinde olsa da cinayet diliyle okunmaz */
+  accident: r('kuyu|boğul|zehirlen|elektrik akım|akıma kapıl|kalp krizi|iş kazası|göçük|yıldırım|uçurum|düşerek|düşen|düştü'),
+  violence: r('cinayet|öldürül|katled|saldırı|bıçak|silah|tabanca|şüpheli|gözaltı|tutukla|kavga|tartışma|darp'),
+  collapse: r('çöken|çöktü|enkaz'),
+  arrest: r('gözaltı|tutukla|şüpheli'),
+  court: r('mahkeme|duruşma|dava(?:sı\\p{L}*|da|nın)?(?!\\p{L})|hapis cezası|iddianame|beraat|mahk[uû]m|savcılık mütalaa|yargılan'),
+  missing: r('kayıp (?:kişi|kadın|adam|çocuk|genç|yaşlı|kız)|haber alınamayan|kaybolan (?!yıl|para)|kayıp[^.!?]*(?:ara(?:nıyor|ma)|bulundu)|arama kurtarma'),
   cyber: r('siber|oltalama|kimlik avı|sahte (?:mesaj|site|hesap|sms|link|bağlantı|e-posta)|veri sızıntı|hack'),
   recall: r('geri çağ[ıi]?r|toplatıl|taklit (?:ve|veya) tağşiş|tağşiş|gıda zehirlen'),
   factcheck: r('dezenformasyon|iddia(?:sı|ları)? (?:doğru değil|asılsız|gerçeği yansıtm)|yalanlandı mı|iddiasını desteklemiyor|eski (?:bir )?(?:fotoğraf|görüntü|video)\\p{L}*[^.!?]*iddia|doğrulama:|teyit:'),
@@ -51,7 +56,7 @@ const RE = {
   disaster: r('deprem|sel (?:felaket|bask|sular)|su baskını|heyelan|çığ (?:düş|altında|faci)|tsunami|afet'),
   weather: r('meteoroloji|hava durumu|kar (?:yağış|geliyor|uyarı|bekleniyor)|sağanak|fırtına|sıcaklık|kuvvetli yağış|yağış uyarı|sarı kod|turuncu kod'),
   fire: r('yangın'),
-  traffic: r('trafik kaza|zincirleme kaza|kaza yaptı|(?:otomobil|araç|kamyon|tır|motosiklet|minibüs|otobüs|traktör|sürücü)\\p{L}*[^.!?]*(?:kaza|çarp|devril|takla)'),
+  traffic: r('trafik kaza|zincirleme kaza|kaza yaptı|(?:otomobil|araç|araca|aracın|pikap|pikab|çekici|kamyon|tır|motosiklet|minibüs|otobüs|traktör|sürücü)\\p{L}*[^.!?]*(?:kaza|çarp|devril|takla)'),
   injured: r('yaralı|yaraland|yaralanan(?! olmadı| yok)|ağır yaralı'),
   police: r('operasyon|gözaltı|tutukla|yakaland|şüpheli|hırsız|uyuşturucu|dolandır|gasp|kaçakç|ele geçiril|el kon|bıçakla|silahla|kavga'),
   outage: r('(?:su|elektrik|doğal ?gaz|internet)[^.!?]{0,20}kesinti|kesinti|yol(?:u|a)? (?:kapa|trafiğe kapa)|trafiğe kapa|sefer(?:ler|leri)? (?:iptal|düzenle|durdur|değiş)'),
@@ -59,7 +64,7 @@ const RE = {
   council: r('belediye meclis|il genel meclis|meclis(?:i|e|te)? (?:üye|toplantı)|belediye başkan aday'),
   statement: r('eleştir|tepki göster|yanıt verdi|cevap verdi|sözleri|savundu|suçladı|açıklamasına tepki|dedi(?!\\p{L})'),
   transfer: r('transfer|bonservis|imza(?:yı|ladı| attı)|kadrosuna kat|sözleşme(?:si|sini)? (?:uzat|imzala)|renklerine bağla'),
-  preview: r('karşılaşacak|konuk edecek|ağırlayacak|maç(?:ı|ın)? (?:ne zaman|saat kaçta|hangi kanalda)|oynanacak|fikstür|kura çek|deplasmana gid|muhtemel 11|hazırlıklarını'),
+  preview: r('karşılaşacak|karşı karşıya gelecek|maç(?:ı|ına)? (?:yapacak|çıkacak|oynayacak)|konuk edecek|ağırlayacak|maç(?:ı|ın)? (?:ne zaman|saat kaçta|hangi kanalda)|oynanacak|fikstür|kura çek|deplasmana gid|muhtemel 11|hazırlıklarını'),
   household: r('zam|maaş|asgari ücret|emekli|kira|market|akaryakıt|benzin|motorin|fatura|ücret(?:i|ler|leri|siz)?(?!\\p{L})|vergi|enflasyon|fiyat'),
   finance: r('borsa|bist|hisse|dolar|euro|altın(?! madalya)|kripto|bitcoin|faiz|merkez bankası|endeks|parite'),
   business: r('şirket|fabrika|yatırım|tesis|holding|ihracat|üretici firma|satın al(?:dı|ma)|halka arz'),
@@ -69,7 +74,7 @@ const RE = {
   animal: r('kedi|köpek|yavru|sahipsiz hayvan|yaban hayat|veteriner|barınak|leylek|kuş(?!ad|ak|at|ku)|ayı(?!\\p{L})|kaplumbağa'),
   rescue: r('kurtar|mahsur|tedavi|sahiplen|bulundu|doğa(?:ya|l yaşam)'),
   human: r('dayanışma|gönüllü|yıl(?:lar)? sonra (?:kavuş|buluş)|hayata tutun|hik[aâ]yesi|yalnızlık|bağış'),
-  child: r('çocuk|bebek|minik(?!\\p{L})|okul öncesi|öğrenciye|(?:[1-9]|1[0-7]) yaşındaki'),
+  child: r('çocuk|bebek|minik(?!\\p{L})|okul öncesi|öğrenciye|(?<!\\d)(?:[1-9]|1[0-7]) yaşındaki'),
   health: r('hastalık|salgın|virüs|aşı|kanser|tedavi|ilaç|grip|ameliyat|sağlık bakan|enfeksiyon|teşhis'),
   viral: r('viral|sosyal medyada gündem|görenler|ilginç (?:an|görüntü|olay)|sıra dışı|şaşırt'),
   analysis: r('analiz|köşe yazı|yorum:|neden\\?|nasıl oldu\\?|araştırma dosya'),
@@ -79,6 +84,8 @@ const RE = {
 const SPORT_BASE = new Set(['spor', 'futbol', 'dunya-kupasi-2026', 'basketbol', 'voleybol', 'hentbol', 'atletizm', 'gures', 'tenis', 'karate', 'yuzme', 'motor-sporlari'])
 /** Olay türünün (yangın, kaza, operasyon…) metinden arandığı kategoriler; ötekilerde aynı sözcükler çoğu kez mecazdır */
 const EVENT_BASE = new Set(['trend', 'gundem', 'yerel-haber', 'kibris-haberleri', 'tekrarlayan', 'son-dakika', 'asayis', 'trafik-kazasi', 'yangin', 'deprem', 'sel', 'dunya', 'duyuru', 'yasam', 'cevre-iklim', 'meteoroloji', 'saglik'])
+/** Başlığı ölümü söylemiyorsa konusu kendi kategorisidir */
+const EVENT_ELSEWHERE = new Set(['asayis', 'son-dakika', 'siyaset', 'ekonomi', 'dunya'])
 /** Kategorisi konuyu söylemeyen haberler: konu metinden aranır */
 const OPEN_BASE = new Set(['trend', 'gundem', 'yerel-haber', 'kibris-haberleri', 'tekrarlayan', 'son-dakika'])
 
@@ -132,19 +139,26 @@ export function routeVoiceProfile(i: RouteInput): VoiceRoute {
       if (disaster) return 'DISASTER'
       if (traffic) return 'TRAFFIC_SEVERE'
       if (fire) return fireProfile()
-      if (!sport && is('homicide')) return 'HOMICIDE'
-      if (base === 'saglik') return 'HEALTH'
-      return base === 'asayis' ? 'HOMICIDE' : 'OBITUARY'
+      if (!sport && RE.collapse.test(headline)) return 'DISASTER'
+      if (is('accident') && !is('violence')) return 'OBITUARY'
+      // Ölüm yalnız özette geçiyorsa (miras, eski olay) haberin konusu o değildir; hassasiyet sınırı yine geçerli kalır
+      if (RE.death.test(headline) || !(headline && EVENT_ELSEWHERE.has(base))) {
+        if (!sport && is('homicide')) return 'HOMICIDE'
+        if (base === 'saglik') return 'HEALTH'
+        return base === 'asayis' ? 'HOMICIDE' : 'OBITUARY'
+      }
+      if (!sport && RE.homicide.test(headline.replace(/soruşturma\p{L}*/gu, ''))) return 'HOMICIDE'
     }
     if (i.voiceCategory === 'vefat') return 'OBITUARY'
     if (i.voiceCategory === 'insan') return 'HUMAN_STORY'
     // 2) olay ve statüsü
-    if (event && is('missing')) return 'MISSING_PERSON'
+    if (event && is('missing') && !is('arrest')) return 'MISSING_PERSON'
     if (court) return 'COURT'
     if (!sport && is('recall')) return 'FOOD_RECALL'
     if (!sport && is('cyber')) return 'CYBER_SECURITY'
     if (!sport && is('factcheck')) return 'FACT_CHECK'
-    if (conflict) return 'CONFLICT'
+    // Diplomasi haberi çatışmayı yalnız özette anıyorsa çatışma haberi değildir
+    if (conflict && (base !== 'dunya' || RE.conflict.test(headline))) return 'CONFLICT'
     if (disaster) return 'DISASTER'
     if (fire) return fireProfile()
     if (traffic) return is('injured') ? 'TRAFFIC_SEVERE' : 'TRAFFIC_MINOR'
