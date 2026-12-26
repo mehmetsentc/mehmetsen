@@ -28,6 +28,7 @@ import { VOICE_TEXT_MAX } from '@/lib/reels/voiceTextRules'
 import { VOICE_OPTIONS_DEFAULT, type VoiceActionId, type VoiceEditorOptions } from '@/lib/reels/voiceEditor/options'
 import type { VoiceSource } from '@/lib/reels/voiceEditor/quality'
 import { VoiceEditorPanel } from './VoiceEditorPanel'
+import { useFactGate } from './VoiceDirectorSection'
 import { TikTokPostDialog } from './TikTokPostDialog'
 import { AiBrollBox } from './AiBrollBox'
 import { ReelsVideoPicker, type PickedVideo } from './ReelsVideoPicker'
@@ -515,6 +516,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
   // NAHABER VOICE EDITOR: anlatım seçenekleri, kalite denetiminin haber metni ve işlemden önceki metin
   const [voiceOpts, setVoiceOpts] = useState<VoiceEditorOptions>(VOICE_OPTIONS_DEFAULT)
   const [voiceRef, setVoiceRef] = useState<{ source: VoiceSource; voice: string | null; opts: string } | null>(null)
+  const factGate = useFactGate(script, voiceRef?.source ?? null)
   const [scriptUndo, setScriptUndo] = useState<{ text: string; source: 'ai' | 'rules' | 'studio' | null } | null>(null)
   const [intro, setIntro] = useState('soft')
   const [outro, setOutro] = useState('mini')
@@ -876,6 +878,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
     if (!picked) return
     if (mode === 'upload' && !ownVideo) return setError('Önce bir video yükleyin veya kütüphaneden seçin.')
     if (script.trim().length > scriptLimit) return setError(`Seslendirme metni ${script.trim().length} karakter; seçtiğiniz sınır ${scriptLimit}. «Daha kısa» ile kısaltın ya da sınırı yükseltin.`)
+    if (!introText && script.trim() && factGate.blocked) return setError(factGate.blocked)
     setBusy('render')
     setError(null)
     // REELS-12: background job + polling (a video reel can take several minutes)
@@ -949,6 +952,8 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
       voice={voiceOverride || voiceRef?.voice || null}
       rate={rate}
       spoken={tplVoice}
+      gate={factGate}
+      canApplyPauses
     />
   )
   const activePersona = personas.find((p) => p.id === personaId) ?? null

@@ -29,6 +29,8 @@ import { buildVoiceText, VOICE_MAX_CHARS } from './timeline'
 import { cleanForVoice, measuredPunctuation, softenVoiceLanguage } from './voiceEditor/language'
 import { VOICE_ACTIONS, VOICE_LIMIT_DEFAULT, VOICE_OPTIONS_DEFAULT, detectVoiceCategory, type VoiceActionId, type VoiceCategoryId, type VoiceEditorOptions } from './voiceEditor/options'
 import { HOOK_SYSTEM, HOOK_TARGET, voiceEditorBase, voiceEditorBrief } from './voiceEditor/prompt'
+import { factProblem } from './voiceEditor/claims'
+import { routeVoiceProfile } from './voiceEditor/profileRouter'
 
 export type DirectorInput = {
   title: string
@@ -591,7 +593,7 @@ export function directorPrompt(i: DirectorInput, persona: ReelPersona, oneSenten
       'SUNUM: kategoriye yakışan deneyimli bir sunucu gibi; ilk cümle dinleyeni yakalayan bir giriş (soruyla başlama), sonra hikâyeyi sürükleyen akıcı ve ritmik cümleler; son cümle son durumu çerçeveleyen net bir kapanış ya da (yalnız hafif haberde) izleyiciye tek soru. ' +
       `Sunucu: ${persona.name} (${persona.title}). Yazım tarzı: ${persona.writingStyle}\n` +
       SPOKEN_SCRIPT_RULES +
-      (oneSentence ? '' : `\n\n${voiceEditorBrief(voice, voiceCategoryOf(i))}`) +
+      (oneSentence ? '' : `\n\n${voiceEditorBrief(voice, voiceCategoryOf(i), voiceRouteOf(i))}`) +
       (oneSentence
         ? '\nYanıtı yalnızca JSON ver: {"style":"haber|spor|magazin|analiz","script":"..."}'
         : '\nYanıtı yalnızca JSON ver: {"style":"haber|spor|magazin|analiz","facts":{"son_gelisme":"başlıktaki sonuç, tek cümle","kisiler":"her kişi: kullanılacak ad, varsa diğer adı, rolü, yaşı","sira":["olaylar oluş sırasıyla, her biri birkaç sözcük"]},"hook":"ilk 3 saniyede söylenecek kanca, en çok 70 karakter","script":"..."}'),
@@ -608,6 +610,10 @@ export function directorPrompt(i: DirectorInput, persona: ReelPersona, oneSenten
       (oneSentence || !voice.strongLead ? '' : `\n\nÖNCE KANCA: "hook" alanına ilk 3 saniyenin cümlesini yaz (en çok ${HOOK_TARGET} karakter, haberin odağındaki en çarpıcı somut ayrıntı). "script" AYNEN bu cümleyle başlar; ikinci cümle yeri ve olayı söyler.`),
   }
 }
+
+/** VOICE DIRECTOR profili: editörün seçimi, yoksa haberden bulunan */
+const voiceRouteOf = (i: DirectorInput) =>
+  routeVoiceProfile({ categoryId: i.categoryId, title: i.title, summary: i.summary, body: i.body, breaking: i.breaking, profile: i.voice?.profile, voiceCategory: i.voice?.category })
 
 const voiceCategoryOf = (i: DirectorInput): VoiceCategoryId => {
   if (i.voiceCategory) return i.voiceCategory
@@ -656,6 +662,18 @@ export async function directReel(
   script = rightVictim(script, `${raw}\n${ours}${extra}`, i.title)
   // GİRİŞ (25 Ara 2026): aynı bilgi iki kez söylenmez, «ilk kez küçük uçak» «ilk kez uçak» olmaz
   if (r.source === 'ai' && !i.action && !opts.oneSentence) script = completeOpening(sentencesOf(dropTwinOpening(script)).map((x) => keepScope(x, `${raw}\n${ours}${extra}`)), `${raw}\n${ours}${extra}`, i.title).join(' ')
+  // Mahkeme, sağlık ve kriz haberinde ünlem yok. En sonda yapılır: giriş onarımı eski olay cümlesini ünleminden tanıyor.
+  if (r.source === 'ai' && !i.action && (i.voice ?? VOICE_OPTIONS_DEFAULT).ttsReady && voiceRouteOf(i).grave) script = measuredPunctuation(script, true)
+  // OLGU KAPISI: haberin yazmadığı aşama, kamera, «can kaybı yok», tarih, yüzde ya da alıntı okunmaz. Kusurlu ara cümle
+  // çıkar; giriş kusurluysa haberden derlenen metin okunur (uydurma sayıdaki kural).
+  if (r.source === 'ai' && !i.action && !opts.oneSentence) {
+    const src = { title: i.title, summary: i.summary, body: `${raw}\n${i.body ?? ''}`, facts: `${i.facts ?? ''}\n${i.history ?? ''}` }
+    const ss = sentencesOf(script)
+    const kept = ss.filter((s, k) => k === 0 || !factProblem(s, src))
+    const bad = factProblem(ss[0] ?? '', src) ?? (kept.length < Math.min(3, ss.length) ? factProblem(script, src) : null)
+    if (bad) return { ...(await writeReel(i, persona, null, opts)), note: `fact_unverified:${bad}` }
+    if (kept.length < ss.length) script = kept.join(' ')
+  }
   return script === r.voiceText ? r : { ...r, voiceText: script.length > limit ? shortenToLimit(script, limit, i.title) : script }
 }
 

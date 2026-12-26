@@ -14,7 +14,7 @@ import { graphicWord } from './language'
 import { newsDepth } from './newsDepth'
 import { VOICE_CATEGORIES, type VoiceCategoryId } from './options'
 
-export type VoiceSource = { title: string; summary: string; body: string; place?: string | null; category?: VoiceCategoryId; facts?: string; sources?: string[] }
+export type VoiceSource = { title: string; summary: string; body: string; place?: string | null; category?: VoiceCategoryId; facts?: string; sources?: string[]; categoryId?: string; breaking?: boolean }
 export type VoiceCheck = { id: 'sinir' | 'dil' | 'sadakat' | 'tarih' | 'giris' | 'tekrar' | 'grafik' | 'kategori' | 'tts' | 'uydurma' | 'bilgi'; label: string; level: 'ok' | 'warn' | 'fail'; note: string }
 
 const tr = (s: string) => s.toLocaleLowerCase('tr-TR')
@@ -75,7 +75,7 @@ export function voiceQuality(text: string, o: { limit: number; source?: VoiceSou
 
   const cat = src?.category
   const grave = !!src && (classifySensitivity({ title: src.title, summary: src.summary }).level >= 2 || cat === 'vefat')
-  add('kategori', 'Kategori uyumu', grave && t.includes('!') ? 'Ağır haberde ünlem var.' : grave && t.includes('?') ? 'Ağır haberde izleyiciye soru var.' : (t.match(/!/g) ?? []).length > 3 ? 'Üçten fazla ünlem var.' : null, cat ? `${VOICE_CATEGORIES[cat].label}: ${tr(VOICE_CATEGORIES[cat].style)}` : 'Uygun')
+  add('kategori', 'Kategori uyumu', grave && t.includes('!') ? 'Ağır haberde ünlem var.' : grave && t.includes('?') ? 'Ağır haberde izleyiciye soru var.' : (t.match(/!/g) ?? []).length > 1 ? 'Birden fazla ünlem var.' : null, cat ? `${VOICE_CATEGORIES[cat].label}: ${tr(VOICE_CATEGORIES[cat].style)}` : 'Uygun')
   add('tts', 'Ses uyumu', /[#@*_<>[\]]|https?:|\p{Extended_Pictographic}/u.test(t) ? 'Sesin okuyamayacağı işaret var.' : has('long') ? 'Tek nefeste okunamayacak kadar uzun cümle var.' : /[();]/.test(t) ? 'Parantez ya da noktalı virgül sesi yanlış yerde durdurur.' : null, 'Akıcı okunur')
 
   if (src) {
