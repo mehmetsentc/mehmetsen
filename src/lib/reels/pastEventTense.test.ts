@@ -36,7 +36,8 @@ describe('seslendirmede olayın geçmişi «-mişti» ile okunur', () => {
   })
   it('yazara kural örnekleriyle verilir', () => {
     const p = directorPrompt(news, persona, false).system
-    expect(p).toContain('kaçmıştı')
+    // «-mıştı» yalnız eski olayın hatırlatıldığı bir iki cümlede (kullanıcı, 26 Ara 2026)
+    expect(p).toContain('yalnız bu bölümde "-mıştı" kullan')
     expect(p).not.toContain('geçmiş zamanla hatırlat')
   })
 })

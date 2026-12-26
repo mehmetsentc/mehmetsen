@@ -89,8 +89,12 @@ describe('karakter sınırı', () => {
 describe('merkezî prompt', () => {
   const s = SCENARIOS[0]!
   it('bütün editörler aynı temel promptla yazar', () => {
+    // Güncel asayiş ve kaza haberi kendi talimatıyla yazılır (storyFlow.test.ts)
+    const s = SCENARIOS.find((x) => x.categoryId === 'magazin')!
     const base = voiceEditorBase(860)
-    expect(directorPrompt(input(s), persona, false).system.startsWith(base)).toBe(true)
+    // Haber anlatımı storyFlow.ts'te; editörün seçtiği özel tarz (ör. magazin sunucusu) temel promptla yazılır
+    expect(directorPrompt(input(s), persona, false).system).toContain('MAGAZİN ANLATIMI (öncelik sırasıyla)')
+    expect(directorPrompt(input(s, { voice: { ...VOICE_OPTIONS_DEFAULT, style: 'magazin' } }), persona, false).system.startsWith(base)).toBe(true)
     expect(directorPrompt(input(s), persona, true).system).toContain('üst sınırı 120 karakterdir')
     expect(newsVoiceRules({ title: s.title, summary: s.summary, categoryId: s.categoryId })).toContain(base)
   })

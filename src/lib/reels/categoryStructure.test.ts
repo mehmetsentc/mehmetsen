@@ -54,13 +54,15 @@ describe('kategoriye göre yazım yapısı (14 Ara 2026)', () => {
     expect(asayis).toContain('ASAYİŞ ANLATIMI')
     expect(asayis).not.toContain('MAGAZİN ANLATIMI')
     const genel = directorPrompt({ ...base, categoryId: 'gundem' } as any, persona, false).system
-    expect(genel).toContain('ters piramit')
-    expect(genel).toContain("Bursa'nın İnegöl ilçesinde")
+    // yapısı verilmeyen haber de akan anlatımla yazılır (26 Ara 2026, storyFlow.ts)
+    expect(genel).toContain('AKICI HABER ANLATIMI')
   })
 
   it('takip haberi kuralı her kategoride, kategori yapısından önce gelir', () => {
     for (const id of VOICE_TONE_IDS) {
       const sys = directorPrompt({ ...base, categoryId: id, structure: TONE_STRUCTURE[id] } as any, persona, false).system
+      // düz haber türleri akan anlatımla yazılır, kategori yapısı orada da verilir (storyFlow.ts)
+      if (/ANLATIMI \(öncelik sırasıyla\)/u.test(sys)) { if (TONE_STRUCTURE[id] && !/ÇOK İLDE|AFET BİLANÇOSU|AKAN OLAY/u.test(sys)) expect(sys, id).toContain('KATEGORİYE GÖRE YAPI'); continue }
       const focus = sys.indexOf('HABERİN ODAĞI')
       expect(focus).toBeGreaterThan(-1)
       expect(focus).toBeLessThan(sys.indexOf('KATEGORİYE GÖRE YAPI'))

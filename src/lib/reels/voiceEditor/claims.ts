@@ -54,8 +54,15 @@ function dates(t: string): Set<string> {
 const percents = (t: string) => new Set([...t.matchAll(/(?:yüzde\s+|%\s?)(\d+(?:[.,]\d+)?)/gu)].map((m) => m[1]!.replace('.', ',')))
 const quotes = (t: string) => [...t.matchAll(/[“"«]([^”"»]{6,200})[”"»]/gu)].map((m) => low(m[1]!).replace(/[.,!?…]/g, '').trim())
 
-const CAMERA = /kamera\p{L}* (?:yansı|kayded|yakalan)|kameraları(?:nca|na)|saniye saniye|anbean (?:kayd|görüntü)/u
-const CAMERA_SRC = /kamera|görüntü|video|kayded/u
+// «Kameraya yansıdı», «güvenlik kamerası kaydetti», «kamera görüntüleri»: metnin kamera kaydı iddiası
+const CAMERA = /kamera\p{L}*(?: \p{L}+)? (?:yansı|kayde|yakalan)|kamera (?:kayd|kayıt|görüntü)|kameraları(?:nca|na)|saniye saniye|anbean (?:kayd|görüntü)/u
+/**
+ * Haberin kamera kaydından gerçekten söz ettiği kalıplar. Tek başına «kaydedildi» (belirtildi), «video», «görüntülü görüştü»
+ * ya da sayfadaki «görüntüleme» sayılmaz.
+ */
+const CAMERA_WORD = /kamerada(?!\p{L})|kamera[^.!?]{0,40}(?:yansı|kayde|kaydı|kayıt(?! cihaz)|görüntü(?!leme)|yakalan)|(?:yansı|kayde|kaydı|kayıt|görüntü(?!leme))[^.!?]{0,40}kamera(?! kayıt cihaz)/u
+const FOOTAGE = /görüntülen(?!me)|(?<!uydu )görüntüler|(?:telefon|video)\p{L}* (?:kayde|kaydı|kayıt|çek|yansı)|kayda al|(?<!\p{L})an(?:ı|lar|ları)(?!\p{L})[^.!?]{0,30}kayded/u
+const cameraInvented = (t: string, all: string) => CAMERA.test(t) && !CAMERA_WORD.test(all) && (/güvenlik kamera/u.test(t) || !FOOTAGE.test(all))
 const NO_DEATH = /(?:can kaybı|ölen|hayatını kaybeden)[^.!?]{0,30}(?:yok|olmadı|yaşanmadı|bulunmuyor)/u
 const NO_INJURY = /(?:yaralanan|yaralı|kimse yaralan)[^.!?]{0,20}(?:yok|olmadı|madı|bulunmuyor)/u
 
@@ -65,7 +72,7 @@ export function factProblem(text: string, src: ClaimSource): string | null {
   const all = low(`${src.title}. ${src.summary}. ${src.body}. ${src.facts ?? ''}`)
   const st = statusConflict(text, all)
   if (st) return `Metin «${st.said.label}» diyor; haberde ${st.known ? `en ileri aşama «${st.known.label}»` : 'bu aşama yazmıyor'}.`
-  if (CAMERA.test(t) && !CAMERA_SRC.test(all)) return 'Haberde kamera görüntüsünden söz edilmiyor.'
+  if (cameraInvented(t, all)) return 'Haberde kamera görüntüsünden söz edilmiyor.'
   if (NO_DEATH.test(t) && !NO_DEATH.test(all)) return 'Haber can kaybı olmadığını yazmıyor.'
   if (NO_INJURY.test(t) && !NO_INJURY.test(all)) return 'Haber yaralanan olmadığını yazmıyor.'
   const pct = percents(all)

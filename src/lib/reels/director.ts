@@ -30,9 +30,10 @@ import { attributeOpinion, headlineAnswer, numbersInSource, openingMissesStory, 
 import { NEWS_FOCUS_RULE, TONE_STRUCTURE } from './voiceTones'
 import { buildVoiceText, VOICE_MAX_CHARS } from './timeline'
 import { cleanForVoice, measuredPunctuation, softenVoiceLanguage } from './voiceEditor/language'
-import { VOICE_ACTIONS, VOICE_LIMIT_DEFAULT, VOICE_OPTIONS_DEFAULT, detectVoiceCategory, type VoiceActionId, type VoiceCategoryId, type VoiceEditorOptions } from './voiceEditor/options'
-import { HOOK_SYSTEM, HOOK_TARGET, voiceEditorBase, voiceEditorBrief } from './voiceEditor/prompt'
+import { VOICE_ACTIONS, VOICE_LIMIT_DEFAULT, VOICE_OPTIONS_DEFAULT, VOICE_STYLES, detectVoiceCategory, type VoiceActionId, type VoiceCategoryId, type VoiceEditorOptions } from './voiceEditor/options'
+import { HOOK_SYSTEM, HOOK_TARGET, SOCIAL, voiceEditorBase, voiceEditorBrief } from './voiceEditor/prompt'
 import { factProblem } from './voiceEditor/claims'
+import { dropRetoldOpening, flowFix, flowFlaws, flowHistory, flowKind, flowLead, flowSystem, guardedFlaws, hasLoss, isFire, isStoryFlow, oldHistory } from './storyFlow'
 import { routeVoiceProfile } from './voiceEditor/profileRouter'
 
 export type DirectorInput = {
@@ -95,7 +96,7 @@ export function styleByRules(i: Pick<DirectorInput, 'categoryId' | 'categoryLabe
   return 'haber'
 }
 
-const nums = (s: string) => (s.match(/\d+(?:[.,]\d+)*/g) ?? []).map((n) => n.replace(/[.,]/g, ''))
+export const nums = (s: string) => (s.match(/\d+(?:[.,]\d+)*/g) ?? []).map((n) => n.replace(/[.,]/g, ''))
 
 const NUM_WORD: Record<string, number> = {
   bir: 1, iki: 2, üç: 3, dört: 4, beş: 5, altı: 6, yedi: 7, sekiz: 8, dokuz: 9,
@@ -191,6 +192,13 @@ export function scriptFlaws(script: string, places?: string[] | null): string[] 
   if (role) out.push(`role:${role}`)
   return [...new Set(out)]
 }
+
+/**
+ * AKAN ANLATIMDA CÜMLE KUSURLARI (26 Ara 2026): «özne geç geliyor, böl» ve 28 sözcük sınırı, kullanıcının doğru
+ * dediği bağlı cümleleri («Beşiktaş … derken, Galatasaray …») böldürüyordu. Yalnız gerçekten bozuk cümle sayılır.
+ */
+export const fluentFlaws = (script: string, places: string[] | null, i: DirectorInput): string[] =>
+  scriptFlaws(script, ['sport', 'show'].includes(flowKind(i) ?? '') ? null : places).filter((f) => !/^(?:front|placelead):/.test(f) && !(f.startsWith('long:') && f.slice(5).split(/\s+/).length <= 34))
 
 /**
  * OLAYI BİLİNEN SAYAN GİRİŞ (18 Ara 2026 canlı otopark yangını): «Yangın, Fatih Mahallesi'ndeki … otoparkta çıktı.»
@@ -442,6 +450,8 @@ const LEAD_FIX =
 
 /** Denetimden dönen kodların editöre (AI) anlatımı: neyi nasıl düzeltecek. */
 function fixFor(code: string, target: { lo: number; hi: number }): string {
+  const flowAsk = flowFix(code)
+  if (flowAsk) return flowAsk
   const [kind, ...rest] = code.split(':')
   const v = rest.join(':')
   switch (kind) {
@@ -587,8 +597,12 @@ const focusLine = (i: DirectorInput): string => {
 export function directorPrompt(i: DirectorInput, persona: ReelPersona, oneSentence: boolean): { system: string; user: string } {
   const voice = i.voice ?? VOICE_OPTIONS_DEFAULT
   const target = actionTarget(i, scriptTarget(i, voice.limit))
+  // AKAN OLAY ANLATIMI: güncel asayiş ve kaza haberi kendi tutarlı talimatıyla yazılır
+  const flow = !oneSentence && isStoryFlow(i)
+  // Örneği olmayan türlerde de yazım talimatı akan anlatımdır; odak, geçmiş ve denetim eskisi gibi kalır
+  const fluent = !oneSentence && flowKind(i) !== null
   return {
-    system:
+    system: fluent ? flowSystem({ kind: flowKind(i) ?? 'incident', fire: isFire(i), limit: voice.limit, lo: target.lo, hi: target.hi, persona, social: voice.socialSafe ? SOCIAL : '', style: VOICE_STYLES[voice.style].label, toneHint: i.toneHint, structure: i.structure, linked: !flow && !!i.history?.trim(), loss: hasLoss(i) }) :
       // NAHABER VOICE EDITOR: bütün editörlerin ve sağlayıcıların ortak temel promptu
       voiceEditorBase(oneSentence ? 120 : voice.limit) + '\n\n' +
       (oneSentence ? '' : EAR_CORE_RULES + CLAIM_RULE + LEAD_TASTE_RULE) +
@@ -618,15 +632,15 @@ export function directorPrompt(i: DirectorInput, persona: ReelPersona, oneSenten
         : '\nYanıtı yalnızca JSON ver: {"style":"haber|spor|magazin|analiz","facts":{"son_gelisme":"başlıktaki sonuç, tek cümle","kisiler":"her kişi: kullanılacak ad, varsa diğer adı, rolü, yaşı","sira":["olaylar oluş sırasıyla, her biri birkaç sözcük"]},"hook":"ilk 3 saniyede söylenecek kanca, en çok 70 karakter","script":"..."}'),
     user:
       `Bugün: ${formatTrDate(Date.now(), true)}\nKategori: ${i.categoryLabel}${i.place?.trim() ? `\nHaberin yeri: ${i.place.trim()} (metinde yer yoksa girişte bunu kullan)` : ''}\nBaşlık: ${i.title}\nÖzet: ${i.summary.slice(0, 900)}` +
-      (oneSentence ? '' : focusLine(i)) +
+      (oneSentence ? '' : flow ? (voiceFocus(i) ? `\nHABERİN ODAĞI (giriş bundan söz eder): ${voiceFocus(i)!.slice(0, 350)}` : '') : focusLine(i)) +
       (!oneSentence && i.body?.trim() ? `\nHaber metni: ${i.body.replace(/\s+/g, ' ').trim().slice(0, NEWS_BODY_MAX)}` : '') +
       (!oneSentence && i.facts?.trim() ? `\n\nEK BİLGİ (bu haberin parçasıdır; haber metninde olmayan kişi, yaş, yer, saat, hastane, neden ve son durum bilgisini seslendirmeye kat. Haberin konusu değişmez; yalnız aynı olayı anlatan bilgi alınır. Çelişkide önce editörün eki, sonra haber metni geçerlidir; yalnız daha yeni gelişme (yakalandı, tutuklandı, hayatını kaybetti) haber metninin önüne geçer. Kaynak adı ve plaka söyleme):\n${i.facts.trim().slice(0, FACTS_MAX)}` : '') +
-      (i.history?.trim() ? `\n\n${i.history.trim().slice(0, 1500)}` : '') +
+      (i.history?.trim() ? `\n\n${flow ? flowHistory(i.history).slice(0, 1500) : i.history.trim().slice(0, 1500)}` : '') +
       (i.action
         ? `\n\nMEVCUT SESLENDİRME METNİ: ${i.action.text}\n\nİŞLEM: ${VOICE_ACTIONS[i.action.id].ask} Mevcut metindeki doğru bilgileri koru, yeni bilgi ekleme; metnin tamamını aynı JSON biçiminde ver.`
         : '') +
       // Son okunan istek: onlarca kural arasında kanca atlanıyordu (canlı deneme, 24 Ara 2026)
-      (oneSentence || !voice.strongLead ? '' : `\n\nÖNCE KANCA: "hook" alanına ilk 3 saniyenin cümlesini yaz (en çok ${HOOK_TARGET} karakter, haberin odağındaki en çarpıcı somut ayrıntı). "script" AYNEN bu cümleyle başlar; ikinci cümle yeri ve olayı söyler.`),
+      (oneSentence || fluent || !voice.strongLead ? '' : `\n\nÖNCE KANCA: "hook" alanına ilk 3 saniyenin cümlesini yaz (en çok ${HOOK_TARGET} karakter, haberin odağındaki en çarpıcı somut ayrıntı). "script" AYNEN bu cümleyle başlar; ikinci cümle yeri ve olayı söyler.`),
   }
 }
 
@@ -673,6 +687,7 @@ export async function directReel(
   const raw = `${i.sourceTitle ?? ''}\n${i.sourceBody ?? ''}`.trim()
   const extra = i.facts?.trim() ? `\n\nEK BİLGİ (aynı olay; editörün eki ve diğer kaynaklar, burada yazan bilgi de doğrudur):\n${i.facts.trim()}` : ''
   let script = r.voiceText
+  const flow = !opts.oneSentence && r.source === 'ai' && isStoryFlow(i)
   if (opts.finalRead && llm && r.source === 'ai' && !i.action) {
     const facts = raw.length >= 200 ? `${raw}\n\nHABER METNİMİZ (kaynakla çelişirse kaynak doğrudur):\n${ours}${extra}` : `${ours}${extra}`
     const read = await finalRead({ script }, `${facts}${i.history?.trim() ? `\n\nÖNCEKİ GELİŞMELER:\n${i.history.trim().slice(0, 1500)}` : ''}`, async (system, user) => JSON.parse((await llm(system, user)).match(/\{[\s\S]*\}/)?.[0] ?? '') as Record<string, unknown>, { spoken: true })
@@ -680,7 +695,7 @@ export async function directReel(
   }
   script = rightVictim(script, `${raw}\n${ours}${extra}`, i.title)
   // GİRİŞ (25 Ara 2026): aynı bilgi iki kez söylenmez, «ilk kez küçük uçak» «ilk kez uçak» olmaz
-  if (r.source === 'ai' && !i.action && !opts.oneSentence) script = completeOpening(freshTense(sentencesOf(dropTwinOpening(script)), stepTitle(i), `${raw}\n${ours}${extra}`, !!i.history?.trim()).map((x) => keepScope(x, `${raw}\n${ours}${extra}`)), `${raw}\n${ours}${extra}`, i.title).join(' ')
+  if (r.source === 'ai' && !i.action && !opts.oneSentence) script = completeOpening(freshTense(sentencesOf(flow ? dropRetoldOpening(script) : dropTwinOpening(script)), stepTitle(i), `${raw}\n${ours}${extra}`, oldHistory(i.history)).map((x) => keepScope(x, `${raw}\n${ours}${extra}`)), `${raw}\n${ours}${extra}`, i.title).join(' ')
   // Mahkeme, sağlık ve kriz haberinde ünlem yok. En sonda yapılır: giriş onarımı eski olay cümlesini ünleminden tanıyor.
   if (r.source === 'ai' && !i.action && (i.voice ?? VOICE_OPTIONS_DEFAULT).ttsReady && voiceRouteOf(i).grave) script = measuredPunctuation(script, true)
   // OLGU KAPISI: haberin yazmadığı aşama, kamera, «can kaybı yok», tarih, yüzde ya da alıntı okunmaz. Kusurlu ara cümle
@@ -719,6 +734,8 @@ async function writeReel(
     : shortenToLimit(polish(ensureNewsLead(pruneSpokenScript(buildNewsScript(i.title, i.summary, i.body ?? '', scriptTarget(i, limit).hi), people), i, limit).script), limit, i.title)
   if (!llm) return { style: ruleStyle, voiceText: fallbackText, source: 'rules' }
   const one = !!opts.oneSentence
+  const flow = !one && isStoryFlow(i)
+  const fluent = !one && flowKind(i) !== null
   const p = directorPrompt(i, persona, one)
   const source = `${i.title} ${i.summary} ${i.body ?? ''}${one ? '' : ` ${voiceExcerpt(i)} ${i.facts ?? ''}`}${i.action ? ` ${i.action.text}` : ''}`
   const history = one ? '' : (i.history ?? '')
@@ -767,7 +784,7 @@ async function writeReel(
     const plain = one ? roles : shortenToLimit(keepRest(roles), max, i.title)
     const first = sentencesOf(plain)[0] ?? ''
     // Model kancayı ayrı alana yazıp metne koymadıysa kod koyar; metin zaten kısa ve odakta açılıyorsa dokunulmaz
-    const weak = !one && voice.strongLead && (slowLead(first) || halfVerdict(first, `${source} ${i.sourceBody ?? ''}`) || opensWithOldDate(first, i.sourceTitle || i.title) || opensWithOldEvent(sentencesOf(plain), stepTitle(i), allText(i)) || (focused && !tellsSourceStory(first, i.sourceTitle, oursText)))
+    const weak = !one && !flow && voice.strongLead && ((!fluent && slowLead(first)) || halfVerdict(first, `${source} ${i.sourceBody ?? ''}`) || opensWithOldDate(first, i.sourceTitle || i.title) || opensWithOldEvent(sentencesOf(plain), stepTitle(i), allText(i)) || (focused && !tellsSourceStory(first, i.sourceTitle, oursText)))
     const hooked = weak ? withHook(j.hook, plain) : null
     const script = hooked ?? plain
     // Giriş (ilk iki cümle) kaynağın manşetindeki haberi söylemiyorsa düzelttirilir
@@ -779,18 +796,19 @@ async function writeReel(
     const onSource = !!voiceFocus(i) && !offSource && tellsSourceStory(opening[0] ?? '', i.sourceTitle, ours)
     const late = one ? null : leadProblem(script, i.title)
     const lead = one ? null : halfVerdict(opening[0] ?? '', `${source} ${i.sourceBody ?? ''}`) ? 'lead_half_verdict' : opensWithOldEvent(opening, stepTitle(i), allText(i)) ? (late?.startsWith('lead_not_latest') ? late : 'lead_old_event') : opensWithOldDate(opening[0] ?? '', i.sourceTitle || i.title) ? 'lead_old_event' : dropsNaming(opening[0] ?? '', `${source} ${i.sourceBody ?? ''}`) ? 'lead_drops_naming' : ownerlessLead(opening[0] ?? '') ? 'lead_ownerless' : missesDemand(opening.slice(0, 2).join(' '), i.sourceTitle, allText(i)) ? 'lead_misses_demand' : offSource ? 'lead_off_source' : onSource ? null : late
-    const slow = !one && voice.strongLead && opening[0] && slowLead(opening[0]) ? [`slowlead:${opening[0]}`] : []
+    if (flow) return { style: flowKind(i) === 'general' || flowKind(i) === 'pocket' ? ruleStyle : 'haber', script, problem: problemOf(script), flaws: [...(lead === 'lead_half_verdict' || lead === 'lead_ownerless' || (flowKind(i) === 'general' && (lead === 'lead_off_source' || lead === 'lead_misses_demand')) ? [lead] : []), ...flowFlaws(script, i)] }
+    const slow = fluent ? guardedFlaws(script, i).filter((f) => !lead || !f.startsWith('flow_open')) : !one && voice.strongLead && opening[0] && slowLead(opening[0]) ? [`slowlead:${opening[0]}`] : []
     return {
       style: (['haber', 'spor', 'magazin', 'analiz'] as const).find((s) => s === j.style) ?? ruleStyle,
       script,
       problem: problemOf(script),
       ...(hooked ? { hooked: true } : {}),
-      flaws: one ? [] : [...(lead ? [lead] : []), ...slow, ...scriptFlaws(script, placeNames(i.place, i.title, i.summary))],
+      flaws: one ? [] : [...(lead ? [lead] : []), ...slow, ...(fluent ? fluentFlaws(script, placeNames(i.place, i.title, i.summary), i) : scriptFlaws(script, placeNames(i.place, i.title, i.summary)))],
     }
   }
   // GİRİŞ SERT KURAL: düzeltme turlarından sonra da giriş yoksa kuralla konur
   // Haberin odağını söyleyen giriş, yer geçmese de başlıkla değiştirilmez
-  const withLead = (script: string, hooked = false) => (one || hooked || (!!voiceFocus(i) && !BARE_LEAD.test(script) && tellsSourceStory(sentencesOf(script)[0] ?? '', i.sourceTitle, oursText)) ? script : shortenToLimit(ensureNewsLead(script, i, max).script, max, i.title))
+  const withLead = (script: string, hooked = false) => (one || hooked || (flow && flowLead(sentencesOf(script)[0] ?? '', i)) || (!!voiceFocus(i) && !BARE_LEAD.test(script) && tellsSourceStory(sentencesOf(script)[0] ?? '', i.sourceTitle, oursText)) ? script : shortenToLimit(ensureNewsLead(script, i, max).script, max, i.title))
   // Yazarın «bence»si sunucunun görüşü gibi okunmaz; haberimiz zaten birinci ağızdansa (köşe yazısı) dokunulmaz
   const owned = (script: string): string =>
     i.action || speaksForItself(`${i.title}\n${i.summary}\n${i.body ?? ''}`)
@@ -808,7 +826,7 @@ async function writeReel(
   }
   // Önce gelişme / talep girişi; cümle taşıma yalnız giriş hâlâ arka plandaysa
   const front = (script: string): string => (focused ? storyToFront(script, i.sourceTitle, oursText) : script)
-  const done = (d: Draft, raw: string, note?: string, script = owned(raw)): DirectorResult => ({ style: i.breaking ? 'haber' : d.style, voiceText: spokenForm(withLead(one || i.action ? script : aged(front(developmentFirst(speakerNewsFirst(script, i), i))), d.hooked)), source: 'ai', ...(note ? { note } : {}) })
+  const done = (d: Draft, raw: string, note?: string, script = owned(raw)): DirectorResult => ({ style: i.breaking ? 'haber' : d.style, voiceText: spokenForm(withLead(one || i.action ? script : flow ? dropRetoldOpening(script) : aged(front(developmentFirst(speakerNewsFirst(script, i), i))), d.hooked)), source: 'ai', ...(note ? { note } : {}) })
   let best: Draft
   try {
     best = read(await llm(p.system, p.user))
@@ -833,8 +851,8 @@ async function writeReel(
   }
   const askable = best.flaws.filter((f) => !f.startsWith('repeat:'))
   const weakHook = !one && voice.strongLead && best.flaws.some((f) => HOOK_FLAW.test(f))
-  const leadFlaw = askable.some((f) => !HOOK_FLAW.test(f) && !(weakHook && f.startsWith('noplace')) && /^(?:lead_|noplace|barelead|placelead|glued|person)/.test(f))
-  if ((best.problem && !salvage(best)) || (!best.problem && (leadFlaw || (!weakHook && askable.length >= 2)))) {
+  const leadFlaw = askable.some((f) => !HOOK_FLAW.test(f) && !(weakHook && /^(?:noplace|flow_(?:said|close|choppy))/.test(f)) && /^(?:lead_|flow_|noplace|barelead|placelead|glued|person)/.test(f))
+  if ((best.problem && (!salvage(best) || (flow && leadFlaw))) || (!best.problem && (leadFlaw || (!weakHook && askable.length >= 2)))) {
     const issues = [...(best.problem ? [best.problem] : []), ...best.flaws]
     try {
       const ask = `${p.user}\n\n${best.script ? `ÖNCEKİ METNİN: ${best.script}\n\n` : ''}DÜZELT:\n${issues.slice(0, 5).map((c) => `- ${fixFor(c, target)}`).join('\n')}\nMetnin tamamını yeniden yaz; aynı JSON biçiminde yanıt ver.`

@@ -120,6 +120,32 @@ describe('iddia denetimi', () => {
     ['yanlış alıntı', 'Başkan “Her şey kontrolümüz altında” dedi.'],
     ['yüzde / miktar karışması', 'Zarar yüzde 30 arttı.'],
   ])('%s durdurulur', (_, t) => expect(factProblem(t, news)).toBeTruthy())
+  const seen = (haber: string, metin = 'O anlar kameraya yansıdı.') => factProblem(metin, src('Olay', haber))
+  it.each([
+    'Yangında 7 kişinin dumandan etkilendiği kaydedildi.',
+    'Yetkili, çalışmaların sürdüğünü kaydederek teşekkür etti.',
+    'YouTube uygulamasına video oynatma özelliği geldi.',
+    'Vali, aileyle telefonda görüntülü görüştü.',
+    'Bu haberin videosunu izle. 120 görüntüleme.',
+    'Aramada 2 bilgisayar ve 1 kamera kayıt cihazı ele geçirildi.',
+    'Otomobil yalnızca kameralara dayalı görüntüleme sistemiyle çalışıyor.',
+    'Bakan, kameraların karşısına geçti.',
+  ])('kamera kaydı sayılmaz: %s', (h) => expect(seen(h)).toBe('Haberde kamera görüntüsünden söz edilmiyor.'))
+  it.each([
+    'Kazanın anı güvenlik kamerası tarafından kaydedildi.',
+    'Güvenlik kamerasına da yansıyan kazada iki kişi yaralandı.',
+    'Operasyon anı kamerada.',
+    'Ekipler çevredeki güvenlik kamerası görüntülerini inceledi.',
+    'Olayın görüntüleri, işyerlerinin güvenlik kameralarına yansıdı.',
+    'O anlar çevredekilerin cep telefonuyla görüntülendi.',
+    'Vatandaşın cep telefonuyla kaydettiği görüntüler paylaşıldı.',
+    'Kaza anı cep telefonuyla kaydedildi.',
+  ])('kamera kaydı sayılır: %s', (h) => expect(seen(h)).toBeNull())
+  it('«güvenlik kamerası» diyen metin için haberde kamera geçmeli; aynı iddianın başka söylenişleri de yakalanır', () => {
+    const phone = 'Kaza anı cep telefonuyla görüntülendi.'
+    expect(seen(phone, 'Kaza güvenlik kamerasına yansıdı.')).toBeTruthy()
+    for (const t of ['O anları güvenlik kamerası kaydetti.', 'Kaza güvenlik kamerasına da yansıdı.', 'Kazanın kamera görüntüleri ortaya çıktı.', 'Kaza kameralara yansıdı.']) expect(seen('Kazada iki kişinin yaralandığı kaydedildi.', t)).toBeTruthy()
+  })
   it('haberde yazan bilgi durdurulmaz', () => {
     expect(factProblem('Antalya’da 26 Aralık’ta bir depoda yangın çıktı. Zarar yüzde 12 arttı. Başkan "Ekiplerimiz sahada çalışıyor" dedi.', news)).toBeNull()
     expect(factProblem('Kazada can kaybı yaşanmadı.', src('Kaza', 'Kazada can kaybı olmadı.'))).toBeNull()

@@ -7,7 +7,7 @@ import { VOICE_CATEGORIES, VOICE_DURATIONS, VOICE_STYLES, type VoiceCategoryId, 
 import { VOICE_PROFILES } from './profiles'
 import type { VoiceRoute } from './profileRouter'
 
-export const VOICE_PROMPT_VERSION = 'voice-editor:v6'
+export const VOICE_PROMPT_VERSION = 'voice-editor:v8'
 
 export function voiceEditorBase(limit: number): string {
   return [
@@ -55,7 +55,7 @@ const STRONG_LEAD =
   'Zayıf: "Mardin\'de metruk binada yaşayan bir şahsın hayatını kaybettiği bildirildi." İyi: "Mardin\'de yürek burkan bir yalnızlık hikâyesi... Metruk bir binada kurduğu çadırda tek başına yaşayan 60 yaşlarındaki bir adam hayatını kaybetti." ' +
   'Dikkat çekmek için iddiayı kesin hükme çevirme, trajediyi sömürme. Örneklerin tarzını al, bilgilerini kullanma.'
 
-const SOCIAL =
+export const SOCIAL =
   'YAYIN DİLİ: "ceset" yerine "cenaze", "kanlı kavga" yerine "yaralanmayla sonuçlanan kavga", "vahşet" yerine "üzücü olay", "katliam gibi kaza" yerine "ağır sonuçları olan kaza", "kanlar içinde" yerine "yaralı halde", "dehşet saçtı" yerine "çevrede paniğe neden oldu" de. Bu değişiklik haberin anlamını ve hukuki niteliğini (suç adı, tutuklama nedeni) değiştirmesin. Başka bir kuraldaki sözcük önerisiyle çelişirse bu liste geçerlidir.'
 
 /** VOICE DIRECTOR: haberin profili ve olay statüsü. Yönetmen notu yalnız yazıma yön verir, metne girmez. */
