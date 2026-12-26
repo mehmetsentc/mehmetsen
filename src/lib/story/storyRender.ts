@@ -15,6 +15,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { getAdminStorage } from '@/lib/firebase/admin'
 import { libraryVideoForReel } from '@/lib/reels/libraryVideo'
+import { libraryMusicFor } from '@/lib/reels/musicLibrary'
 import { MAX_SOURCE_BYTES } from '@/lib/reels/sourceVideo'
 import { resolveFfmpegPath } from '@/lib/reels/reelTheme'
 import { synthesizeReelVoiceEx } from '@/lib/reels/voice'
@@ -26,7 +27,7 @@ import { joinPartsArgs } from './storyFfmpeg'
 import { applyBlurBoxes, composeCardStill, composeOutroStill, composeStill } from './storyOverlay'
 import { resolvePack } from './storyMotion'
 import { silentWav } from './storyAudio'
-import { cardWord, chunkRanges, frameOf, LEAD, validAnim, imageKeyFor, sceneImageKey, missingImages, OUTRO_S, renderKeyFor, renderProblem, scenesToReread, type StoryAsset, type StoryProject, type StoryScene } from './storyProject'
+import { cardWord, chunkRanges, frameOf, LEAD, validAnim, imageKeyFor, sceneImageKey, missingImages, OUTRO_S, renderKeyFor, renderProblem, scenesToReread, type StoryAsset, type StoryMusic, type StoryProject, type StoryScene } from './storyProject'
 import { getStory, setAssetDescription, setRender, setSceneImage, storyBucket, uploadBucket } from './storyStore'
 
 const publicUrl = (name: string) => `https://storage.googleapis.com/${storyBucket()}/${name}`
@@ -223,6 +224,23 @@ async function voiceChoice(p: Pick<StoryProject, 'voice'>) {
 const NARRATOR_FALLBACK = 'tr-TR-Wavenet-D'
 
 /** GÖREV 46: every video ends with the «nahaber.com» closing card (silent; the outro sting plays over it). */
+/**
+ * MÜZİK DEPOSU: projede depo parçası seçiliyse bir kez indirilir (önbellekli) ve stok yatağın yerine çalar.
+ * Parça silinmiş ya da indirilememişse sessizce stok yatağa dönülür; üretim durmaz.
+ */
+async function storyAudioOf(p: StoryProject): Promise<{ sfx: boolean; music: StoryMusic; musicFile?: string | null; musicGain?: number }> {
+  const music = p.music ?? 'none'
+  const base = { sfx: p.sfx === true, music }
+  if (music === 'none' || !p.musicTrackId) return base
+  const lib = await libraryMusicFor('gundem', p.id, p.musicTrackId).catch(() => null)
+  if (!lib) {
+    console.warn('[story] depo müziği alınamadı, stok yatak çalıyor:', p.musicTrackId)
+    return base
+  }
+  // libraryMusicFor 0,9×volume döndürür (reels ölçeği); burada parçanın kendi çarpanı kullanılır
+  return { ...base, musicFile: lib.file, musicGain: lib.track.volume }
+}
+
 async function outroScene(p: StoryProject, dir: string): Promise<ComposeScene> {
   const still = path.join(dir, 'outro.jpg')
   await composeOutroStill({ style: p.style, outFile: still, frame: frameOf(p) })
@@ -348,7 +366,7 @@ export async function renderStory(projectId: string, onStep?: (s: string) => voi
       scenes[i].voiceSec = wavSeconds(voice.wav)
     }
     scenes.push(await outroScene(p, dir))
-    const r = await composeStory({ ffmpeg, dir, scenes, style: p.style, seriesLabel: p.seriesLabel, frame: frameOf(p), budgetMs: 600_000, onStep, pack: resolvePack(p), audio: { sfx: p.sfx === true, music: p.music ?? 'none' } })
+    const r = await composeStory({ ffmpeg, dir, scenes, style: p.style, seriesLabel: p.seriesLabel, frame: frameOf(p), budgetMs: 600_000, onStep, pack: resolvePack(p), audio: await storyAudioOf(p) })
     onStep?.('yükleniyor')
     const outputUrl = await uploadPublic(r.file, mp4, 'video/mp4')
     const coverUrl = r.cover ? await uploadPublic(r.cover, jpg, 'image/jpeg').catch(() => null) : null
@@ -468,7 +486,7 @@ export async function renderLongPart(projectId: string, k: number, onStep?: (s: 
     }
     if (last) scenes.push(await outroScene(p, dir))
     else scenes.push({ text: '', highlights: [], meta: { label: null, aiNote: false, source: null, outro: true }, voiceWav: null, voiceSec: OUTRO_S, visual: null })
-    const r = await composeStory({ ffmpeg, dir, scenes, style: p.style, seriesLabel: p.seriesLabel, frame: frameOf(p), range: { from, to }, budgetMs: 700_000, onStep, pack: resolvePack(p), audio: { sfx: p.sfx === true, music: p.music ?? 'none' } })
+    const r = await composeStory({ ffmpeg, dir, scenes, style: p.style, seriesLabel: p.seriesLabel, frame: frameOf(p), range: { from, to }, budgetMs: 700_000, onStep, pack: resolvePack(p), audio: await storyAudioOf(p) })
     for (const f of videos.values()) await fs.rm(f, { force: true }).catch(() => undefined)
     if (r.cover) await uploadPublic(r.cover, `${workDir(p.id, key)}/cover.jpg`, 'image/jpeg').catch(() => undefined)
     // the part goes up last: its presence marks it done
