@@ -293,7 +293,7 @@ Tek kaynak: `src/lib/admin/socialLegacyMap.ts`; tablo bu dosyadan üretildi. `so
 | # | Eski ekran | Yeni karşılığı | Durum | Yönlendirme | Eksik kalan |
 |---|---|---|---|---|---|
 | 1 | `/admin/social` — Paylaşım Masası | `/admin/sosyal/olustur` | Kısmi | Hayır, ekran duruyor | Kategori kuralları, otomatik paylaşım anahtarları, zorla yeniden paylaşım, eski yol belirteci, Facebook uygulaması bağlantısı (OAuth dönüşü bu adrese gelir), tanılama |
-| 2 | `/admin/social/accounts` — Sosyal Hesaplar | `/admin/sosyal/hesaplar` | Kısmi | Hayır, ekran duruyor | Hesap bağlama / yeniden bağlama, bağlantı denetimi, duraklatma, kaldırma, yayın kapsamı, Facebook sayfa seçimi (OAuth dönüşü bu adrese gelir). Yeni ekran salt okur. |
+| 2 | `/admin/social/accounts` — Sosyal Hesaplar | `/admin/sosyal/hesaplar` | Kısmi | Hayır, ekran duruyor | İşlev eksiği yok: yeni hesap bağlama ve Facebook sayfa seçimi «Hesaplarım» ekranında, bağlı hesabın ayarları kendi «Hesap Ayarları» sekmesindedir. OAuth dönüşü bu adrese geldiği için yönlendirilmez. |
 | 3 | `/admin/social/agent` — Vekil Editör | `/admin/sosyal/otomasyonlar?bolum=vekil-editor` | Tam karşılığı var | Evet (güvenli) | — |
 | 4 | `/admin/social/analytics` — Analiz | `/admin/sosyal/analiz` | Tam karşılığı var | Evet (güvenli) | — |
 | 5 | `/admin/social/automation` — Otomasyon Kuralları | `/admin/sosyal/otomasyonlar` | Tam karşılığı var | Evet (güvenli) | — |

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
-import { overlayArgs, parseSourceInfo } from './originalOverlay'
+import { overlayArgs, parseSourceInfo, reelFitArgs } from './originalOverlay'
 import { ORIGINAL_OVERLAY_ID, defaultIntroText, introSeconds, originalFrame, outputSize, splitIntroText, videoLengthProblem } from './originalOverlayRules'
 import { VIDEO_STYLE_CHOICES, defaultTemplateFor, isReelTemplateId, reelTemplate, templateHasVoice } from './reelTemplates'
 
@@ -54,5 +54,25 @@ describe('ORİJİNAL VİDEO + FİLİGRAN', () => {
     expect(videoLengthProblem('instagram', 'video_story', 125)).toContain('hikâye')
     expect(videoLengthProblem('youtube', 'reel', 1000)).toBeNull()
     expect(videoLengthProblem('facebook', 'reel', null)).toBeNull()
+  })
+})
+
+describe('FİLİGRANSIZ ORİJİNAL VİDEO 9:16 kırpma (26 Ara 2026)', () => {
+  const info = { width: 1920, height: 1080, duration: 42, fps: 25, hasAudio: true }
+  it('yatay video tam ekran 1080×1920 kırpılır; üstte yazı ve filigran yok, ses olduğu gibi', () => {
+    const args = reelFitArgs('/tmp/in.mp4', '/tmp/out.mp4', info, '', null)
+    const fc = args[args.indexOf('-filter_complex') + 1]
+    expect(fc).toContain('scale=1080:1920:force_original_aspect_ratio=increase')
+    expect(fc).toContain('crop=1080:1920')
+    expect(fc).not.toContain('overlay=')
+    expect(args.filter((a) => a === '-i')).toHaveLength(1)
+    expect(args).toContain('0:a:0?')
+    expect(args).not.toContain('-t')
+  })
+  it('kaynaktaki boş kenarlar önce atılır, kesme süresi uygulanır', () => {
+    const args = reelFitArgs('/tmp/in.mp4', '/tmp/out.mp4', info, 'crop=1440:1080:240:0,', 30)
+    const fc = args[args.indexOf('-filter_complex') + 1]
+    expect(fc).toMatch(/^\[0:v:0\]crop=1440:1080:240:0,scale=1080:1920/)
+    expect(args[args.indexOf('-t') + 1]).toBe('30.00')
   })
 })

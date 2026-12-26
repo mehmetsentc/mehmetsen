@@ -69,7 +69,7 @@ export function opensWithOldEvent(sentences: string[], title: string | null | un
   return missesDevelopment(a, title, body) && !(PAST_PERFECT.test(lower(a)) && !!b && !missesDevelopment(b, title, body))
 }
 
-const SAME_DAY = new Set(['tutuklama', 'gozalti', 'tahliye', 'taburcu'])
+export const SAME_DAY: ReadonlySet<string> = new Set(['tutuklama', 'gozalti', 'tahliye', 'taburcu'])
 /** Yazara verilen satır; manşet bir gelişme duyurmuyorsa boş. */
 export function developmentLine(title: string | null | undefined, body: string | null | undefined): string {
   const d = developmentOf(title)

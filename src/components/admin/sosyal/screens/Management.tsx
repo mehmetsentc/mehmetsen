@@ -576,7 +576,7 @@ export function SettingsView() {
       <SocialStudioHub
         status={{ tone: 'info', text: 'Ayar değerleri kendi ekranlarında değiştirilir; bu sayfa hepsini tek yerde toplar. Tema seçimi üst çubuktaki düğmededir (Açık / Koyu / Sistem).' }}
         links={[
-          { href: '/admin/social/accounts', label: 'Hesap bağlantıları ve yayın kapsamı', description: 'Hesap bağla / yeniden bağla, il-kategori kapsamı, biçimler', requiredPermissions: ['social:view'] },
+          { href: `${BASE}/hesaplar`, label: 'Hesap bağlantıları ve yayın kapsamı', description: 'Hesap bağla / yeniden bağla, il-kategori kapsamı, biçimler', requiredPermissions: ['social:view'] },
           { href: `${BASE}/otomasyonlar`, label: 'Otomasyon kuralları', description: 'Kural başına tetik, limit', requiredPermissions: ['system:settings'] },
           { href: `${BASE}/gelen-kutusu?bolum=otomatik-cevap`, label: 'Otomatik cevap ayarları', description: 'Gelen kutusu otomatik cevap ve AI taslak tercihleri (onaysız açılmaz)', requiredPermissions: ['system:settings'] },
           { href: '/admin/social/sound', label: 'İl ses ve renk profilleri', description: 'Video üretiminde il başına renk, ses ve müzik', requiredPermissions: ['system:settings'] },
