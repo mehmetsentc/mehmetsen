@@ -10,6 +10,8 @@ import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createCanvas, loadImage, type Image, type SKRSContext2D } from '@napi-rs/canvas'
+import { captionPages } from './digestNarration'
+import { STORY_LEAD, STORY_TAIL, chimeClip, storyTransitionFx } from './digestTransition'
 import { REEL_FPS, REEL_W, wrapLines } from './timeline'
 import { audioFilterGraph, readWav, writeWav, type Pcm } from './audio'
 import { drawBrandWatermark } from './montageLayouts'
@@ -32,6 +34,8 @@ export type DigestItem = {
   media: ReelMedia
   /** PCM16 WAV voice line for this story. */
   voiceWav: Buffer
+  /** Okunan metin: başlıktan sonra ekranda sayfa sayfa akar. */
+  text?: string
 }
 
 export type DigestInput = {
@@ -60,6 +64,14 @@ export type DigestResult = { mp4: Buffer; seconds: number }
 const XFADE = 0.35
 const HEAD_SIZE = 74
 const HEAD_LH = 88
+/** Başlık bu kadar kalır, sonra yerini okunan metin alır. */
+const HEAD_HOLD = 4
+const CAP_SIZE = 58
+const CAP_LH = 76
+const CAP_LINES = 4
+const PHOTOS_MAX = 4
+/** Bir fotoğraf en az bu kadar kalır (saniye). */
+const PHOTO_MIN = 6
 
 type Scene = { kind: 'title' | 'item' | 'end'; start: number; dur: number; voiceAt: number; index: number }
 
@@ -102,8 +114,8 @@ export async function renderDigest(input: DigestInput, opts: { root?: string } =
     scenes.push({ kind: 'title', start: 0, dur: titleDur, voiceAt: introS + 0.45, index: -1 })
     cur = titleDur
     vItems.forEach((v, i) => {
-      const dur = 0.35 + sec(v) + 0.55
-      scenes.push({ kind: 'item', start: cur - XFADE, dur: dur + XFADE, voiceAt: cur + 0.15, index: i })
+      const dur = STORY_LEAD + sec(v) + STORY_TAIL
+      scenes.push({ kind: 'item', start: cur - XFADE, dur: dur + XFADE, voiceAt: cur + STORY_LEAD, index: i })
       cur += dur
     })
     const endDur = Math.max(OUTRO_SECONDS[outroKind] + 0.7, 0.35 + sec(vEnd) + 1.0)
@@ -122,7 +134,7 @@ export async function renderDigest(input: DigestInput, opts: { root?: string } =
     const intro = await load(`intro-${introKind === 'list' ? 'soft' : introKind}.wav`)
     const outro = await load(outroKind === 'follow' ? 'outro-follow.wav' : outroKind === 'short' ? 'outro-short.wav' : 'outro-soft.wav')
     const whoosh = await load('whoosh-up.wav')
-    const tick = await load('intro-minimal.wav')
+    const fall = await load('whoosh-down.wav')
     const fxSr = intro.sampleRate
     const fx = new Float32Array(Math.ceil(total * fxSr))
     const put = (clip: Pcm, at: number, g: number) => {
@@ -130,7 +142,9 @@ export async function renderDigest(input: DigestInput, opts: { root?: string } =
       for (let i = 0; i < clip.data.length && s0 + i < fx.length; i++) if (s0 + i >= 0) fx[s0 + i]! += clip.data[i]! * g
     }
     put(intro, 0, 0.8)
-    scenes.filter((s) => s.kind === 'item').forEach((s) => put(transition === 'slide' ? whoosh : tick, s.start + XFADE * 0.3, transition === 'slide' ? 0.12 : 0.35))
+    scenes.filter((s) => s.kind === 'item').forEach((s) => {
+      for (const c of storyTransitionFx(transition, s.start + XFADE)) put(c.clip === 'rise' ? whoosh : c.clip === 'fall' ? fall : chimeClip(fxSr, s.index), c.at, c.gain)
+    })
     put(outro, scenes[scenes.length - 1]!.start + XFADE * 0.5, 0.8)
     const voicePath = path.join(work, 'voice.wav')
     const fxPath = path.join(work, 'fx.wav')
@@ -143,13 +157,27 @@ export async function renderDigest(input: DigestInput, opts: { root?: string } =
     const level = input.presenter ? voiceEnvelope({ sampleRate: SR, data: voice }, 0, frames, REEL_FPS) : null
 
     // ---- media
-    const images: Array<Image | null> = []
-    for (const it of input.items) images.push(it.media.kind === 'image' ? await loadImage(it.media.data) : null)
+    const images: Image[][] = []
+    for (const it of input.items) {
+      const set: Image[] = []
+      if (it.media.kind === 'image') {
+        set.push(await loadImage(it.media.data))
+        // uzun anlatımda haberin öbür fotoğrafları da gösterilir; okunamayan fotoğraf atlanır
+        const room = Math.min(PHOTOS_MAX, Math.floor(sec(vItems[images.length]!) / PHOTO_MIN))
+        for (const b of (it.media.more ?? []).slice(0, Math.max(0, room - 1))) {
+          const extra = await loadImage(b).catch(() => null)
+          if (extra) set.push(extra)
+        }
+      }
+      images.push(set)
+    }
 
     // ---- layout per item (measured once)
     const m = createCanvas(10, 10).getContext('2d')
     m.font = `${HEAD_SIZE}px ${FONT_XB}`
     const itemLines = input.items.map((it) => wrapLines((s) => m.measureText(s).width, it.headline, REEL_W - (SAFE.x + 20) - SAFE.right, 4))
+    m.font = `${CAP_SIZE}px ${FONT_XB}`
+    const itemPages = input.items.map((it, i) => (it.text ? captionPages(it.text, (s) => wrapLines((x) => m.measureText(x).width, s, REEL_W - (SAFE.x + 20) - SAFE.right), sec(vItems[i]!), CAP_LINES) : []))
     m.font = `36px ${FONT_MD}`
     const listLines = input.items.map((it) => wrapLines((s) => m.measureText(s).width, it.headline, REEL_W - 210 - SAFE.x, 1)[0] ?? '')
 
@@ -226,11 +254,26 @@ export async function renderDigest(input: DigestInput, opts: { root?: string } =
       const style = it.style ?? 'haber'
       const accent = STYLE_ACCENT[style]
       const p = clamp01(lt / dur)
-      const img = images[idx]
-      if (img) drawCover(c, img, 0, 0, REEL_W, 1920, 1.06 + 0.08 * p, 0.5, 0.45)
+      const photos = images[idx]!
+      if (photos.length) {
+        const slot = dur / photos.length
+        const k = Math.min(photos.length - 1, Math.floor(lt / slot))
+        const zoom = (j: number) => 1.06 + 0.08 * clamp01((lt - j * slot) / slot)
+        const fade = k > 0 ? clamp01((lt - k * slot) / 0.5) : 1
+        if (fade < 1) drawCover(c, photos[k - 1]!, 0, 0, REEL_W, 1920, zoom(k - 1), 0.5, 0.45)
+        c.save()
+        c.globalAlpha *= fade
+        drawCover(c, photos[k]!, 0, 0, REEL_W, 1920, zoom(k), 0.5, 0.45)
+        c.restore()
+      }
       else brandBackground(c, brand, t, p, accent, it.category)
       const lines = itemLines[idx]!
-      const headY = Math.min(1260, TICKER_Y - 70 - lines.length * HEAD_LH)
+      const pages = itemPages[idx]!
+      const headY = Math.min(1260, TICKER_Y - 70 - Math.max(lines.length * HEAD_LH, pages.length ? CAP_LINES * CAP_LH : 0))
+      const voiceT = lt - XFADE - STORY_LEAD
+      // başlık, HEAD_HOLD'dan sonraki ilk sayfada yerini okunan metne bırakır
+      const firstPage = pages.find((x) => x.from >= HEAD_HOLD)
+      const page = firstPage && voiceT >= firstPage.from ? pages.find((x) => voiceT < x.to) ?? pages[pages.length - 1]! : null
       const tagY = headY - 92
       const numY = tagY - 170
       legibility(c, numY + 40)
@@ -265,17 +308,17 @@ export async function renderDigest(input: DigestInput, opts: { root?: string } =
       }
       // headline: lines rise in one by one
       c.fillStyle = RED
-      c.fillRect(SAFE.x - 12, headY + 6, 12, (lines.length * HEAD_LH - 14) * span(lt, XFADE + 0.1, XFADE + 0.5))
-      c.font = `${HEAD_SIZE}px ${FONT_XB}`
+      c.fillRect(SAFE.x - 12, headY + 6, 12, (page ? page.lines.length * CAP_LH : lines.length * HEAD_LH - 14) * span(lt, XFADE + 0.1, XFADE + 0.5))
+      c.font = `${page ? CAP_SIZE : HEAD_SIZE}px ${FONT_XB}`
       c.textBaseline = 'top'
-      lines.forEach((line, k) => {
-        const a = span(lt, XFADE + 0.15 + k * 0.12, XFADE + 0.55 + k * 0.12)
+      ;(page ? page.lines : lines).forEach((line, k) => {
+        const a = page ? span(voiceT, page.from, page.from + 0.2) : span(lt, XFADE + 0.15 + k * 0.12, XFADE + 0.55 + k * 0.12)
         c.save()
         c.globalAlpha *= a
         c.fillStyle = WHITE
         c.shadowColor = 'rgba(0,0,0,0.35)'
         c.shadowBlur = 12
-        c.fillText(line, SAFE.x + 20, headY + k * HEAD_LH + 30 * (1 - a))
+        c.fillText(line, SAFE.x + 20, headY + k * (page ? CAP_LH : HEAD_LH) + 30 * (1 - a))
         c.restore()
       })
       ticker(c, brand, tickerText, t, 1)
@@ -288,6 +331,9 @@ export async function renderDigest(input: DigestInput, opts: { root?: string } =
         const s = active[a]!
         const lt = t - s.start
         ctx.save()
+        // «Kaydır»: çıkan haber sola itilir, gelen haber onu tamamlar
+        const next = active[a + 1]
+        if (transition === 'slide' && next?.kind === 'item') ctx.translate(-REEL_W * span(t - next.start, 0, XFADE), 0)
         // incoming scene: fade (default), slide in from the right, or a number card
         if (a > 0) {
           const k = clamp01(lt / XFADE)
@@ -300,6 +346,23 @@ export async function renderDigest(input: DigestInput, opts: { root?: string } =
         } else if (s.kind === 'item') drawItem(ctx, s.index, lt, s.dur, t)
         else endCard(ctx, brand as Brand, 'soft', lt - XFADE, t, brand.sig ? 'Takipte kalın' : 'Haberlerin tamamı', outroKind)
         ctx.restore()
+        // «Yumuşak geçiş»: ses yükselirken marka şeridi ekranı süpürür, altında haber değişir
+        if (transition === 'fade' && s.kind === 'item' && lt < XFADE + 0.25) {
+          const x = -700 + (REEL_W + 1400) * (lt / (XFADE + 0.25))
+          ctx.save()
+          for (const [dx, w, color, alpha] of [[-150, 60, WHITE, 0.35], [-60, 170, STYLE_ACCENT[input.items[s.index]!.style ?? 'haber'], 0.92], [140, 60, NAVY, 0.7]] as const) {
+            ctx.globalAlpha = alpha
+            ctx.fillStyle = color
+            ctx.beginPath()
+            ctx.moveTo(x + dx + 260, 0)
+            ctx.lineTo(x + dx + w + 260, 0)
+            ctx.lineTo(x + dx + w - 260, 1920)
+            ctx.lineTo(x + dx - 260, 1920)
+            ctx.closePath()
+            ctx.fill()
+          }
+          ctx.restore()
+        }
         // number card: a big «2 / 5» flashes over the first half second of each story
         if (transition === 'number' && s.kind === 'item' && lt < XFADE + 0.55) {
           const nk = lt < XFADE ? span(lt, 0, XFADE) : 1 - span(lt, XFADE + 0.25, XFADE + 0.55)

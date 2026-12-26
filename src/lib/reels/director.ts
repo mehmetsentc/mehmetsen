@@ -4,12 +4,15 @@
  * the persona's style and may refine the style. Every LLM script is checked: every
  * number must exist in the source, length is bounded — otherwise the rule script is used.
  */
+import { freshChars } from './voiceEditor/newsDepth'
+import { completeOpening } from './openingFix'
 import { finalRead } from '@/lib/ai/editorial/finalRead'
 import { rightVictim } from '@/lib/ai/editorial/victim'
 import { missesHeadlineNews } from '@/lib/ai/editorial/headlineNews'
 import { firstPersonLeak, reportedToThirdPerson } from './firstPerson'
 import { maskInnerDots, unmaskDots } from '@/lib/text/sentenceDots'
 import { DEATH_LANGUAGE_RULE, classifySensitivity } from '@/lib/social/sensitiveNews'
+import { agePast } from '@/lib/text/pastPerfect'
 import { SPOKEN_SCRIPT_RULES, pruneSpokenScript, tidyScriptPunctuation } from './spokenScriptRules'
 import { guardRoles } from '@/lib/ai/editorial/roleGuard'
 import { formatTrDate } from '@/lib/ai/editorial/followUp'
@@ -18,6 +21,7 @@ import type { ReelPersona } from './personas'
 import { developmentLine, developmentOf, dropsNaming, fixReversedNaming, isOldEvent, missesDemand, missesDevelopment, opensWithOldDate, opensWithOldEvent, ownerlessLead, settleOldEvent } from '@/lib/ai/editorial/development'
 import { titleLooksIncomplete } from '@/lib/ai/textCompleteness'
 import { dropLoadedWords, halfVerdict } from '@/lib/ai/editorial/verdict'
+import { keepScope } from '@/lib/ai/editorial/scope'
 import { guardGoals } from '@/lib/ai/editorial/goalTally'
 import { attributeOpinion, headlineAnswer, numbersInSource, openingMissesStory, sourceTitleFits, speaksForItself, storyExcerpt, storySpeaker, tellsSourceStory, tollInsteadOfStory } from '@/lib/ai/editorial/headlineFocus'
 import { NEWS_FOCUS_RULE, TONE_STRUCTURE } from './voiceTones'
@@ -39,6 +43,8 @@ export type DirectorInput = {
   postType?: string | null
   /** REELS-13: the article text (plain), so the anchor script covers the story, not only the headline. */
   body?: string
+  /** EK BİLGİ (26 Ara 2026): editörün araştırıp yazdığı bilgi ve aynı olayın diğer kaynakları; haberin bir parçası sayılır */
+  facts?: string | null
   /** Kategori kartının yazım talimatı (voiceTones.script) */
   toneHint?: string
   /** Kategoriye göre yazım yapısı ve sunum (voiceTones TONE_STRUCTURE); yoksa genel haber yapısı. */
@@ -66,6 +72,8 @@ export const NEWS_SCRIPT_TARGET_MAX = 820
 export const NEWS_SCRIPT_MAX = VOICE_LIMIT_DEFAULT
 /** Body text sent to the editor (characters). */
 export const NEWS_BODY_MAX = 3500
+/** Ek bilginin (editörün eki + diğer kaynaklar) üst sınırı */
+export const FACTS_MAX = 4500
 
 export type DirectorResult = { style: ReelStyle; voiceText: string; source: 'ai' | 'rules'; note?: string }
 
@@ -347,9 +355,11 @@ export function dropRepeatedSentences(script: string): string {
 }
 
 /** Haberin taşıdığı bilgiye göre hedef uzunluk: kısa haberde süre doldurmak için tekrar yazılmasın. */
-export function scriptTarget(i: Pick<DirectorInput, 'summary' | 'body'>, limit = NEWS_SCRIPT_MAX): { lo: number; hi: number; min: number; sentences: string } {
+export function scriptTarget(i: Pick<DirectorInput, 'summary' | 'body' | 'facts'>, limit = NEWS_SCRIPT_MAX): { lo: number; hi: number; min: number; sentences: string } {
   const body = (i.body ?? '').trim().length
-  const len = body + (body < 300 ? i.summary.trim().length : 0)
+  const own = body + (body < 300 ? i.summary.trim().length : 0)
+  // Ek bilgi varsa hedef, haberle birlikte taşınan yinelenmeyen bilgiye göre büyür
+  const len = i.facts?.trim() ? Math.max(own, freshChars(`${i.summary}\n${i.body ?? ''}\n${i.facts}`)) : own
   // 22 Ara 2026: kullanıcının kendi yazdığı seslendirmeler 650-815 karakter (41-53 sn). Kısa kaynakta
   // uydurmadan yazılabilecek kadar; kaynak yeterliyse her zaman bu aralık. Seçilen sınır 860 değilse
   // aralık aynı oranla (sınırın %74-95'i) taşınır.
@@ -408,7 +418,7 @@ const OLD_EVENT_FIX = 'giriş eski olayı bugün olmuş gibi veriyor. İlk cüml
 const SOURCE_LEAD_FIX = 'giriş haberin odağını değil arka planını anlatıyor. İlk cümle HABERİN ODAĞI satırındaki bilgiyi sahibiyle söylesin; skor, sayı ya da eski olay ikinci cümlede kısaca geçsin.'
 const LEAD_FIX =
   'yazdığın metnin ilk cümlesi başlıktaki asıl konuyu değil, ana olayı / arka planı anlatıyor. ' +
-  'İlk cümle başlığın konusu olan BUGÜNKÜ gelişme olsun; ana olay (skor, ilk olay) en fazla bir yan cümleyle ve geçmiş zamanla geçsin.'
+  'İlk cümle başlığın konusu olan BUGÜNKÜ gelişme olsun; ana olay (skor, ilk olay) en fazla bir yan cümleyle ya da "-mişti" ile geçsin.'
 
 /** Denetimden dönen kodların editöre (AI) anlatımı: neyi nasıl düzeltecek. */
 function fixFor(code: string, target: { lo: number; hi: number }): string {
@@ -416,7 +426,7 @@ function fixFor(code: string, target: { lo: number; hi: number }): string {
   const v = rest.join(':')
   switch (kind) {
     case 'number_not_in_source': return `"${v}" sayısı haberde yok. Bu sayıyı ve ona dayanan bilgiyi çıkar; yalnız haberde yazan sayıları kullan.`
-    case 'old_number_as_new': return `"${v}" eski habere ait. Bugünkü bilgi gibi sunma; ya çıkar ya da tarihiyle ve geçmiş zamanla tek cümlede an.`
+    case 'old_number_as_new': return `"${v}" eski habere ait. Bugünkü bilgi gibi sunma; ya çıkar ya da tarihiyle ve "-mişti" ile tek cümlede an.`
     case 'too_much_history': return 'Eski olaya birden fazla cümle ayırmışsın. En fazla tek cümle bırak, gerisini bugünkü haberle doldur.'
     case 'too_short': case 'too_short_for_story': return `metin haberi anlatmaya yetmiyor. ${target.lo}-${target.hi} karakter yaz; kim, nerede, ne oldu, nasıl oldu ve sonucu söyle.`
     case 'too_long': return `metin çok uzun. En fazla ${target.hi} karakter yaz.`
@@ -574,7 +584,7 @@ export function directorPrompt(i: DirectorInput, persona: ReelPersona, oneSenten
           (i.history?.trim() ? 'BU HABER KESİN OLARAK BİR TAKİP HABERİDİR (kullanıcı mesajında OLAYIN GEÇMİŞİ var): orada yazan bilgiyi yeniden anlatma; eski haberin sayısını bugünkü sayı gibi verme. ' : '') +
           'KATEGORİYE GÖRE YAPI VE SUNUM (bu kategorinin anlatımı budur, başka kategorinin kalıbını kullanma): ' + (i.structure?.trim() || TONE_STRUCTURE.genel) + ' ' +
           'KONUM (haberde yer varsa): yer girişte BİR KEZ ve açık söylenir, ilçe haberinde il de verilir ("Bursa\'nın İnegöl ilçesinde"); mahalle, yol, mevki gibi ayrıntı ikinci cümleye kalır; il ve ilçe adını sonraki cümlelerde yeniden söyleme; ' +
-          'geçmiş olayı gerekiyorsa en fazla tek cümleyle, tarihiyle ve geçmiş zamanla hatırlat ("20 Ekim\'de meydana gelen kazada…"); ' +
+          'geçmiş olayı gerekiyorsa en fazla tek cümleyle, tarihiyle ve "-mişti" ile hatırlat ("Kaza 20 Ekim\'de meydana gelmişti."); ' +
           'başlığı aynen tekrar etme, özetin cümlelerini kopyalama, kendi cümlelerinle anlat; ' +
           'selamlama, "merhaba", "bu haberde", "detaylar linkte" gibi kalıplar kullanma. ') +
       (i.toneHint ? `KATEGORİ TALİMATI: ${i.toneHint} ` : '') +
@@ -589,6 +599,7 @@ export function directorPrompt(i: DirectorInput, persona: ReelPersona, oneSenten
       `Bugün: ${formatTrDate(Date.now(), true)}\nKategori: ${i.categoryLabel}${i.place?.trim() ? `\nHaberin yeri: ${i.place.trim()} (metinde yer yoksa girişte bunu kullan)` : ''}\nBaşlık: ${i.title}\nÖzet: ${i.summary.slice(0, 900)}` +
       (oneSentence ? '' : focusLine(i)) +
       (!oneSentence && i.body?.trim() ? `\nHaber metni: ${i.body.replace(/\s+/g, ' ').trim().slice(0, NEWS_BODY_MAX)}` : '') +
+      (!oneSentence && i.facts?.trim() ? `\n\nEK BİLGİ (bu haberin parçasıdır; haber metninde olmayan kişi, yaş, yer, saat, hastane, neden ve son durum bilgisini seslendirmeye kat. Haberin konusu değişmez; yalnız aynı olayı anlatan bilgi alınır. Çelişkide önce editörün eki, sonra haber metni geçerlidir; yalnız daha yeni gelişme (yakalandı, tutuklandı, hayatını kaybetti) haber metninin önüne geçer. Kaynak adı ve plaka söyleme):\n${i.facts.trim().slice(0, FACTS_MAX)}` : '') +
       (i.history?.trim() ? `\n\n${i.history.trim().slice(0, 1500)}` : '') +
       (i.action
         ? `\n\nMEVCUT SESLENDİRME METNİ: ${i.action.text}\n\nİŞLEM: ${VOICE_ACTIONS[i.action.id].ask} Mevcut metindeki doğru bilgileri koru, yeni bilgi ekleme; metnin tamamını aynı JSON biçiminde ver.`
@@ -635,13 +646,16 @@ export async function directReel(
   const limit = (i.voice ?? VOICE_OPTIONS_DEFAULT).limit
   const ours = `${i.title}\n${i.summary}\n${i.body ?? ''}`
   const raw = `${i.sourceTitle ?? ''}\n${i.sourceBody ?? ''}`.trim()
+  const extra = i.facts?.trim() ? `\n\nEK BİLGİ (aynı olay; editörün eki ve diğer kaynaklar, burada yazan bilgi de doğrudur):\n${i.facts.trim()}` : ''
   let script = r.voiceText
   if (opts.finalRead && llm && r.source === 'ai' && !i.action) {
-    const facts = raw.length >= 200 ? `${raw}\n\nHABER METNİMİZ (kaynakla çelişirse kaynak doğrudur):\n${ours}` : ours
-    const read = await finalRead({ script }, `${facts}${i.history?.trim() ? `\n\nÖNCEKİ GELİŞMELER:\n${i.history.trim().slice(0, 1500)}` : ''}`, async (system, user) => JSON.parse((await llm(system, user)).match(/\{[\s\S]*\}/)?.[0] ?? '') as Record<string, unknown>)
-    if (read.applied.length) script = spokenForm(pruneSpokenScript(read.fields.script, `${raw}\n${ours}`))
+    const facts = raw.length >= 200 ? `${raw}\n\nHABER METNİMİZ (kaynakla çelişirse kaynak doğrudur):\n${ours}${extra}` : `${ours}${extra}`
+    const read = await finalRead({ script }, `${facts}${i.history?.trim() ? `\n\nÖNCEKİ GELİŞMELER:\n${i.history.trim().slice(0, 1500)}` : ''}`, async (system, user) => JSON.parse((await llm(system, user)).match(/\{[\s\S]*\}/)?.[0] ?? '') as Record<string, unknown>, { spoken: true })
+    if (read.applied.length) script = spokenForm(pruneSpokenScript(read.fields.script, `${raw}\n${ours}${extra}`))
   }
-  script = rightVictim(script, `${raw}\n${ours}`, i.title)
+  script = rightVictim(script, `${raw}\n${ours}${extra}`, i.title)
+  // GİRİŞ (25 Ara 2026): aynı bilgi iki kez söylenmez, «ilk kez küçük uçak» «ilk kez uçak» olmaz
+  if (r.source === 'ai' && !i.action && !opts.oneSentence) script = completeOpening(sentencesOf(dropTwinOpening(script)).map((x) => keepScope(x, `${raw}\n${ours}${extra}`)), `${raw}\n${ours}${extra}`, i.title).join(' ')
   return script === r.voiceText ? r : { ...r, voiceText: script.length > limit ? shortenToLimit(script, limit, i.title) : script }
 }
 
@@ -662,14 +676,14 @@ async function writeReel(
     return x
   }
   // Kişinin kim olduğu (arkadaşı, sürücü …) önce kaynaktan, sonra haberimizden okunur
-  const people = `${i.sourceBody ?? ''}\n${i.title}\n${i.summary}\n${i.body ?? ''}`
+  const people = `${i.sourceBody ?? ''}\n${i.title}\n${i.summary}\n${i.body ?? ''}${i.facts ? `\n${i.facts}` : ''}`
   const fallbackText = opts.oneSentence
     ? polish(buildVoiceText(i.title, '', 120))
     : shortenToLimit(polish(ensureNewsLead(pruneSpokenScript(buildNewsScript(i.title, i.summary, i.body ?? '', scriptTarget(i, limit).hi), people), i, limit).script), limit, i.title)
   if (!llm) return { style: ruleStyle, voiceText: fallbackText, source: 'rules' }
   const one = !!opts.oneSentence
   const p = directorPrompt(i, persona, one)
-  const source = `${i.title} ${i.summary} ${i.body ?? ''}${one ? '' : ` ${voiceExcerpt(i)}`}${i.action ? ` ${i.action.text}` : ''}`
+  const source = `${i.title} ${i.summary} ${i.body ?? ''}${one ? '' : ` ${voiceExcerpt(i)} ${i.facts ?? ''}`}${i.action ? ` ${i.action.text}` : ''}`
   const history = one ? '' : (i.history ?? '')
   // «Daha kısa» sonucu gerçekten kısa olur (canlı deneme: 800 karakterlik metin 859 dönmüştü)
   const max = one ? 140 : i.action?.id === 'kisa' ? Math.min(limit, Math.max(150, Math.round(i.action.text.length * 0.8))) : limit
@@ -747,7 +761,7 @@ async function writeReel(
   /** Tarihi yazılı eski olay «-mişti» ile anlatılır */
   const aged = (script: string): string => {
     if (one || i.action) return script
-    const ss = sentencesOf(fixReversedNaming(script)).map((x) => settleOldEvent(x))
+    const ss = sentencesOf(fixReversedNaming(script)).map((x, k) => (k ? agePast(settleOldEvent(x)) : settleOldEvent(x)))
     // Girişin hemen ardından aynı şeyi söyleyen cümle düşer («… şehitlik talep ediyor. Ağaoğlu ayrıca şehitlik talep ediyor.»)
     const said = contentStems(ss[0] ?? '')
     const known = new Set(nums(ss[0] ?? ''))
@@ -899,6 +913,23 @@ export function shortenToLimit(text: string, max: number, title = ''): string {
   const cut = out.slice(0, max - 1)
   const comma = cut.lastIndexOf(', ')
   return `${cut.slice(0, comma > max * 0.4 ? comma : cut.lastIndexOf(' ')).replace(/[\s,]+$/u, '')}.`
+}
+
+/** İlk iki cümle birbirinin aynısıysa eksik olanı çıkar; bilgi taşıyan ikinci cümle ve kısa kanca kalır. */
+export function dropTwinOpening(script: string): string {
+  const ss = sentencesOf(script)
+  const [a, b] = ss
+  if (!a || !b || ss.length < 4) return script
+  // «kızı» / «kızının», «okul» / «okula»: kısa sözcükte ek farkı aynı bilgidir
+  const share = (x: string, y: string) => {
+    const [X, Y] = [[...contentStems(x)], [...contentStems(y)]]
+    return X.filter((w) => Y.some((v) => w === v || (!/\d/.test(w + v) && (w.startsWith(v) || v.startsWith(w))))).length / Math.max(1, X.length)
+  }
+  const inB = share(a, b)
+  const inA = share(b, a)
+  const has = (x: string, y: string) => nums(x).every((n) => nums(y).includes(n))
+  if (inB >= 0.75 && inA >= 0.6 && inB >= inA && has(a, b)) return ss.slice(1).join(' ')
+  return inA >= 0.75 && inB >= 0.6 && has(b, a) ? [a, ...ss.slice(2)].join(' ') : script
 }
 
 /** Bir cümlenin içerik kökleri (Türkçe eklerden bağımsız: kelimenin ilk 5 harfi, kısa bağlaçlar hariç). */

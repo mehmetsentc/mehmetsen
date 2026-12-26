@@ -35,7 +35,7 @@ import { MediaProjectStudio } from './MediaProjectStudio'
 import { StoryStudioPro } from './StoryStudioPro'
 import { STORY_STYLES, STYLE_THEME, type StoryStyle } from '@/lib/story/storyProject'
 import { ReelLibraryPanel } from './ReelLibraryPanel'
-import { GENDER_TEXT, reelsCall, reelsJob, voiceLabel, type VoicesResponse } from './reelsApi'
+import { GENDER_TEXT, LONG_JOB_MAX_MS, reelsCall, reelsJob, voiceLabel, type VoicesResponse } from './reelsApi'
 import { PresenterCharacterPicker } from './PresenterCharacterPicker'
 import { TtsUsageMeters } from './TtsUsageMeters'
 import { ReelEffectPicker } from '@/components/admin/video/EffectPanel'
@@ -52,6 +52,7 @@ import { CustomTemplateBuilder } from './CustomTemplateBuilder'
 import type { CustomTemplate } from '@/lib/reels/customTemplate'
 import { BUILTIN_PRESETS, templateDefaultId, type TemplatePreset } from '@/lib/reels/templatePresets'
 import { categoryLook, LOOK_LABEL } from '@/lib/reels/categoryLook'
+import { digestShareProblem } from '@/lib/reels/digestShare'
 import { SPORT_DIGEST_TITLES, suggestDigestTitle } from '@/lib/reels/digestTitles'
 import { GALLERY_GROUPS, filterTemplateGroups, galleryGroupOf, templateClipUrl, templatePreviewUrl } from '@/lib/reels/templateGallery'
 
@@ -786,6 +787,8 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
     setScript('')
     setScriptSource(null)
     setVoiceRef(null)
+    // ek bilgi bir habere aittir: başka haber seçilince taşınmaz
+    setVoiceOpts(({ notes: _notes, ...rest }) => rest)
     setScriptUndo(null)
     setError(null)
   }
@@ -906,7 +909,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
     if (selected.length < 2) return
     setBusy('digest')
     setError(null)
-    // arka plan işi: 1–3 dakikalık toplu video 100 s'lik istek sınırına takılmaz
+    // arka plan işi: uzun toplu video 100 s'lik istek sınırına takılmaz
     const r = await reelsJob<{ digest: Digest }>('/api/admin/social/reels/digest', {
       newsIds: selected.map((s) => s.newsId),
       title: dTitle,
@@ -919,7 +922,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
       personaId: personaId || null,
       signature: dSig,
       async: true,
-    })
+    }, undefined, LONG_JOB_MAX_MS)
     setBusy(null)
     void loadUsage()
     if (!r.ok) return setError(r.error)
@@ -1293,7 +1296,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
               {busy === 'render' || busy === 'digest' ? (
                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/70 text-white">
                   <Loader2 className="h-8 w-8 animate-spin" />
-                  <p className="text-xs font-semibold">{busy === 'digest' ? 'Toplu video hazırlanıyor (1–3 dk)…' : 'Video hazırlanıyor (20–60 sn)…'}</p>
+                  <p className="text-xs font-semibold">{busy === 'digest' ? 'Toplu video hazırlanıyor (birkaç dakika sürer)…' : 'Video hazırlanıyor (20–60 sn)…'}</p>
                 </div>
               ) : null}
             </div>
@@ -1635,10 +1638,10 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                   <Section title="Seslendirme">
                     <Toggle on={dPersonaMode === 'single'} onChange={(v) => setDPersonaMode(v ? 'single' : 'perStyle')} label={`Tek sunucu${activePersona ? ` (${activePersona.name})` : ' (Gündem sunucusu)'}`} />
                     <Toggle on={dPersonaMode === 'perStyle'} onChange={(v) => setDPersonaMode(v ? 'perStyle' : 'single')} label="Her habere kendi türünün sunucusu" />
-                    <p className="text-[10px] text-[rgb(var(--color-muted))]">AI editör her haber için tek cümle yazar. Sunucuyu «Tek haber» sekmesindeki listeden seçebilirsiniz.</p>
+                    <p className="text-[10px] text-[rgb(var(--color-muted))]">AI editör her haberi sırayla, ayrıntılarıyla özetler; süre sınırı yoktur. Sunucuyu «Tek haber» sekmesindeki listeden seçebilirsiniz.</p>
                   </Section>
                   {digest ? (
-                    <Section title="Okunan cümleler">
+                    <Section title="Okunan metin">
                       <ol className="list-decimal space-y-1 pl-4 text-[11px]">
                         {digest.lines.map((l, i) => <li key={i}>{l}</li>)}
                       </ol>
@@ -1719,12 +1722,16 @@ export function DigestShare({ digest }: { digest: Digest }) {
     void reelsCall<{ accounts: typeof accounts }>('GET', `/api/admin/social/reels/digest/share?format=${fmt}`).then((r) => {
       if (!live) return
       setState(r.ok ? 'ready' : 'error')
-      if (r.ok) setAccounts(r.data.accounts)
+      if (!r.ok) return
+      // süresi bu platformun sınırını aşan hesap listeye girmez, nedeni yazılır
+      const why = (a: { platform: 'instagram' | 'facebook' | 'threads' }) => digestShareProblem(a.platform, fmt, digest.seconds)
+      setAccounts(r.data.accounts.filter((a) => !why(a)))
+      setRows([...new Set(r.data.accounts.map(why).filter((x): x is string => !!x))].map((text) => ({ id: text, ok: false, text })))
     })
     return () => {
       live = false
     }
-  }, [fmt, nonce])
+  }, [fmt, nonce, digest.seconds])
   /** `confirmed`: V2'de onay satır içi ikinci adımda verildi. */
   const send = async (confirmed = false) => {
     if (!sel.length || busy) return

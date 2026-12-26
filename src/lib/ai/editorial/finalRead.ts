@@ -6,6 +6,8 @@
  * Saf modül: panel de (director üzerinden) içe aktarır; sunucu çağrısı `finalReadAsk.ts` dosyasındadır.
  */
 import { titleLooksIncomplete } from '@/lib/ai/textCompleteness'
+import { formatTrDate } from './followUp'
+import { onlyTenseChanged, toPastPerfect } from '@/lib/text/pastPerfect'
 
 export type FinalReadFix = { yanlis: string; dogru: string; kanit: string }
 export type FinalReadAsk = (system: string, user: string) => Promise<Record<string, unknown>>
@@ -14,6 +16,8 @@ type Options = {
   opinion?: boolean
   /** Gövde bu sözcük sayısının altına cümle silinerek indirilmez */
   minWords?: number
+  /** Seslendirme: olayın geçmişini anlatan cümle «-mişti» ile okunur (aynı çağrıda sorulur) */
+  spoken?: boolean
 }
 
 const TITLES = new Set(['title', 'seoTitle', 'socialHeadline', 'pushTitle', 'videoTitle'])
@@ -24,7 +28,7 @@ const words = (s: string) => lower(s).split(/[^\p{L}\p{N}]+/u).filter(Boolean)
 
 export const finalReadEnabled = (): boolean => !/^(?:0|off|false)$/i.test(process.env.AI_FINAL_READ ?? '')
 
-export const FINAL_READ_SYSTEM = `Sen NaHaber'in son okuma editörüsün. Yayına hazır METNİ, KAYNAK ile cümle cümle karşılaştırırsın. Üslup, sıra ve sözcük seçimi senin işin değil; yalnız OLGU YANLIŞINI bulursun.
+export const FINAL_READ_SYSTEM = `Sen NaHaber'in son okuma editörüsün. Yayına hazır METNİ, KAYNAK ile cümle cümle karşılaştırırsın. Üslup, sıra ve sözcük seçimi senin işin değil; yalnız OLGU YANLIŞINI ve BOZUK CÜMLEYİ bulursun.
 Her cümle için kendine sor: kim, kime, ne yaptı, ne zaman, nerede, bunu kim söyledi? Kaynak aynısını mı söylüyor?
 YANLIŞ SAYILANLAR:
 - KİM KİME: eylem yanlış kişiye yüklenmiş. Cezayı alan, tutuklanan, suçlanan sanıktır; ölen ya da yaralanan kişi değildir. ("Hayatını kaybeden gence 2 yıl hapis" → ceza sanığa verilmiştir.)
@@ -34,10 +38,19 @@ YANLIŞ SAYILANLAR:
 - KESİNLİK: iddia kesin bilgi, talep karar, gözaltı tutuklama, beraat talebi beraat gibi yazılmış; ya da kararın yarısı söylenmiş.
 - SAYI, YER, TARİH, AD, SKOR kaynakla çelişiyor.
 - KAYNAKTA OLMAYAN olgu, neden, sonuç ya da niteleme eklenmiş.
+- KAPSAM: "ilk", "tek", "en" gibi iddiayı daraltan sözcük düşmüş ("ilk kez küçük bir uçakla yolculuk yaptı" → "ilk kez uçağa bindi" yanlıştır).
+- BOZUK CÜMLE: öznesi düşmüş ("Fethiye'de bir evde yaşandı." → "Olay, Fethiye'de bir evde yaşandı."), öznesi ile yüklemi uyuşmuyor ("Özdemir, bazanın üzerine düştüğü değerlendiriliyor." → "Bazanın Özdemir'in üzerine düştüğü değerlendiriliyor."), iki istek tek yükleme bozuk bağlanmış ("adının okula verilmesini ve şehitlik talep ediyor" → "adının okula verilmesini ve şehitlik unvanı tanınmasını talep ediyor"), ya da aynı şeyi iki kez söylüyor ("değerlendirmeye göre … değerlendiriliyor"). Kanıt olarak kaynağın aynı bilgiyi veren cümlesini yaz. Yalnız kulağa hoş gelmeyen cümle bozuk sayılmaz.
 YANLIŞ SAYILMAYANLAR: kısaltma, eş anlamlı söyleyiş, kaynaktaki bir bilginin metinde olmaması, "öldü" yerine "hayatını kaybetti", yuvarlanmış ya da yazıyla yazılmış sayı.
 DÜZELTME: cümlenin yalnız yanlış yerini değiştir, gerisi aynı kalsın; üslubu ve uzunluğu koru, yeni bilgi ekleme. Kaynakta hiç dayanağı olmayan cümlede "dogru" boş kalır. Aynı yanlış birkaç cümlede geçiyorsa her birini ayrı yaz. Emin değilsen yazma.
 JSON: {"duzeltmeler":[{"yanlis":"metindeki cümle, noktası virgülüne aynen","kanit":"kaynaktan bunu gösteren sözler, aynen","dogru":"düzeltilmiş cümle"}]}
 Yanlış yoksa: {"duzeltmeler":[]}`
+
+/** Seslendirmenin son okuması: aynı denetim + geçmişte kalan olayın zaman eki. */
+export const FINAL_READ_VOICE_SYSTEM = `${FINAL_READ_SYSTEM}
+
+BU METİN SESLENDİRİLECEK. İKİNCİ GÖREV, "gecmis": metin bugünkü haberi "-di" ile, ondan ÖNCE olup bitmiş olayı "-mişti" ile anlatır. Haberin bugünkü gelişmesini bul (karar, dava, açıklama, çağrı, yakalama, rapor …). Bu gelişmeden önce yaşanmış olayı ya da adımı hâlâ "-di" ile anlatan her cümleyi "gecmis" listesine yaz; "dogru" alanında yalnız zaman ekini değiştir, başka hiçbir sözcüğe dokunma: "Zanlı ateş etti ve kaçtı." → "Zanlı ateş etmiş ve kaçmıştı."; "Eşini öldürdü." → "Eşini öldürmüştü."; "İşlem yapıldı." → "İşlem yapılmıştı."
+Listeye YAZMA: bugünkü gelişme ve ona ait ayrıntılar; bugün söylenen sözler ("söyledi", "istedi", "açıkladı"); hâlâ süren durum; zaten "-mişti" olan cümle. Haber olayın KENDİSİNİ ilk kez duyuruyorsa (bugünkü kaza, yangın, maç) olay geçmiş sayılmaz: "gecmis" boş kalır.
+JSON (iki alan da zorunlu): {"duzeltmeler":[…],"gecmis":[{"cumle":"metindeki cümle, aynen","dogru":"yalnız zaman eki değişmiş cümle"}]}`
 
 export function finalReadMessage(fields: Record<string, unknown>, source: string, opinion = false): string {
   const text = Object.entries(fields).filter(([, v]) => typeof v === 'string' && v.trim()).map(([k, v]) => `[${k}]\n${v as string}`).join('\n\n')
@@ -106,16 +119,48 @@ export function applyFinalRead<T extends Record<string, unknown>>(fields: T, fix
   return { fields: next as T, applied: [...applied] }
 }
 
+const SENTENCE_END = /[.!?…]["'”’»]?(?=\s|$)/gu
+/** Geçmişte kalan olayın yüklemi «-mişti» olur. Giriş değişmez; öneri başka sözcüğe dokunduysa yalnız yüklem kuralla çevrilir. */
+export function applyPastTense<T extends Record<string, unknown>>(fields: T, j: Record<string, unknown> | null | undefined): { fields: T; applied: FinalReadFix[] } {
+  const list = (Array.isArray(j?.gecmis) ? j.gecmis : []).flatMap((x) => {
+    const o = (x ?? {}) as Record<string, unknown>
+    const cumle = typeof o.cumle === 'string' ? flat(o.cumle) : ''
+    return cumle.length >= 8 ? [{ cumle, dogru: typeof o.dogru === 'string' ? flat(o.dogru) : '' }] : []
+  })
+  const next: Record<string, unknown> = { ...fields }
+  const texts = Object.entries(next).filter((e): e is [string, string] => typeof e[1] === 'string' && !TITLES.has(e[0]))
+  const total = texts.reduce((n, [, v]) => n + (v.match(SENTENCE_END)?.length ?? 0), 0)
+  // Metnin çoğu «geçmiş» sayıldıysa olayın kendisi haberdir: hiçbiri değişmez
+  if (!list.length || list.length > total * 0.7) return { fields, applied: [] }
+  const applied: FinalReadFix[] = []
+  for (const [n, [k]] of texts.entries()) {
+    for (const { cumle, dogru } of list) {
+      const v = next[k] as string
+      const at = locate(v, cumle)
+      if (!at || (n === 0 && !v.slice(0, at[0]).trim())) continue
+      const now = v.slice(...at)
+      const right = onlyTenseChanged(now, dogru) ? dogru : toPastPerfect(now)
+      if (right === now) continue
+      next[k] = v.slice(0, at[0]) + right + v.slice(at[1])
+      applied.push({ yanlis: now, dogru: right, kanit: '' })
+    }
+  }
+  return { fields: next as T, applied }
+}
+
 /** Metni kaynakla karşılaştırır. Kaynak kısaysa, kapalıysa ya da çağrı düşerse metin aynen kalır (`checked: false`). */
 export async function finalRead<T extends Record<string, unknown>>(fields: T, source: string, ask: FinalReadAsk, o: Options = {}): Promise<{ fields: T; applied: FinalReadFix[]; checked: boolean }> {
   const same = { fields, applied: [] as FinalReadFix[], checked: false }
   if (!finalReadEnabled() || source.trim().length < 150) return same
   try {
-    const fixes = readFixes(await ask(FINAL_READ_SYSTEM, finalReadMessage(fields, source, o.opinion)))
+    const message = finalReadMessage(fields, source, o.opinion)
+    const answer = await ask(o.spoken ? FINAL_READ_VOICE_SYSTEM : FINAL_READ_SYSTEM, o.spoken ? `Bugün: ${formatTrDate(Date.now(), true)}\n${message}` : message)
+    const fixes = readFixes(answer)
     const r = applyFinalRead(fields, fixes, source, o)
+    const past = o.spoken ? applyPastTense(r.fields, answer) : { fields: r.fields, applied: [] }
     for (const f of r.applied) console.warn(`[son okuma] "${f.yanlis.slice(0, 110)}" → "${f.dogru.slice(0, 110) || '(çıkarıldı)'}"`)
     if (fixes.length > r.applied.length) console.warn(`[son okuma] ${fixes.length - r.applied.length} öneri dayanaksız ya da yeri bulunamadı, uygulanmadı`)
-    return { ...r, checked: true }
+    return { fields: past.fields, applied: [...r.applied, ...past.applied], checked: true }
   } catch (e) {
     console.warn('[son okuma] yapılamadı:', e instanceof Error ? e.message.slice(0, 120) : 'hata')
     return same

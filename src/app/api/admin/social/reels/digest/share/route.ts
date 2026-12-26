@@ -10,6 +10,7 @@ import { supportsReel, supportsVideoStory, type VideoFormat } from '@/lib/social
 import { listManualTargetAccounts } from '@/lib/social/accounts/manualTargets'
 import { publishToTarget } from '@/lib/social/accounts/targetedPublish'
 import type { FacebookPublishTarget, InstagramPublishTarget, ThreadsPublishTarget } from '@/lib/social/accounts/targetTypes'
+import { digestShareProblem } from '@/lib/reels/digestShare'
 import { getDigest } from '@/lib/reels/digestService'
 import { publishFacebookReel, publishFacebookVideoStory, publishInstagramReel, publishInstagramVideoStory, publishThreadsVideo } from '@/lib/social/reelAdapters'
 
@@ -41,6 +42,8 @@ export async function POST(request: Request) {
   if (!digest) return json({ error: 'Toplu video bulunamadı' }, 404)
   const acc = (await accounts(auth.ctx, format)).find((a) => a.accountId === b.accountId)
   if (!acc) return json({ error: 'Bu hesap bu biçim için kullanılamaz' }, 409)
+  const long = digestShareProblem(acc.platform, format, digest.seconds)
+  if (long) return json({ error: long }, 409)
   const input = { newsId: `digest_${digest.id}`, videoUrl: digest.url, caption: digest.caption, coverUrl: digest.coverUrl ?? null }
   const res = await publishToTarget({
     newsId: input.newsId,

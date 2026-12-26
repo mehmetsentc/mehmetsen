@@ -430,8 +430,10 @@ describe('3 Ara 2026: üret kilidi ve site artıkları', () => {
 describe('anlatıcı sesi video ortasında değişmez', () => {
   it('bir sahne yedek sese düştüyse öteki anlatıcı sahneleri de yeniden okunur', async () => {
     const { scenesToReread } = await import('./storyProject')
-    expect(scenesToReread(['api', null, 'api', 'google'])).toEqual([0, 2])
-    expect(scenesToReread(['api', null, 'api'])).toEqual([])
-    expect(scenesToReread(['google', null, 'google'])).toEqual([])
+    const spare = 'tr-TR-Wavenet-A'
+    expect(scenesToReread(['', null, '', spare])).toEqual({ voice: spare, scenes: [0, 2] })
+    expect(scenesToReread(['tr-TR-Wavenet-D', null, 'tr-TR-Standard-A'])).toEqual({ voice: 'tr-TR-Standard-A', scenes: [0] })
+    expect(scenesToReread(['', null, ''])).toBeNull()
+    expect(scenesToReread([spare, null, spare])).toBeNull()
   })
 })

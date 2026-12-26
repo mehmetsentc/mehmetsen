@@ -8,7 +8,7 @@ vi.mock('@/lib/ai/providers/geminiChat', () => ({ geminiFastChat: (...a: unknown
 let geminiKey = ''
 vi.mock('@/lib/ai/router/policy', () => ({ getGeminiApiKey: () => geminiKey }))
 
-import { FINAL_READ_SYSTEM } from '@/lib/ai/editorial/finalRead'
+import { FINAL_READ_SYSTEM, FINAL_READ_VOICE_SYSTEM } from '@/lib/ai/editorial/finalRead'
 import { directorPrompt } from './director'
 import { HOOK_SYSTEM } from './voiceEditor/prompt'
 import { claudeEditorModel, editorSchema, reelsEditorLlm, reelsEditorProvider } from './directorLlm'
@@ -88,5 +88,6 @@ describe('Reels AI editör sağlayıcısı', () => {
     expect(keys(directorPrompt(i, persona, true).system)).toEqual(['style', 'script'])
     expect(keys(HOOK_SYSTEM)).toEqual(['hooks'])
     expect(keys(FINAL_READ_SYSTEM)).toEqual(['duzeltmeler'])
+    expect(keys(FINAL_READ_VOICE_SYSTEM)).toEqual(['duzeltmeler', 'gecmis'])
   })
 })

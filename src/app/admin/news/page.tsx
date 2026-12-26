@@ -2554,7 +2554,7 @@ function AdminNewsDesktopPage() {
   const problemsById = useMemo(() => {
     const m: Record<string, ReturnType<typeof newsProblems>> = {}
     for (const p of posts) {
-      const pr = newsProblems({ categoryId: p.categoryId, citySlug: p.citySlug, districtSlug: (p as { districtSlug?: string | null }).districtSlug })
+      const pr = newsProblems({ categoryId: p.categoryId, citySlug: p.citySlug, districtSlug: (p as { districtSlug?: string | null }).districtSlug, title: p.title, summary: p.summary, content: p.content })
       if (pr.length) m[p.id] = pr
     }
     return m

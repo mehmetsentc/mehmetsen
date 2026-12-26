@@ -1,4 +1,5 @@
 import { getTemplateDefault, getTemplatePreset } from './templatePresetStore'
+import { DIGEST_HINT, DIGEST_VOICE } from './digestNarration'
 import { chooseSourceText } from '@/lib/ai/editorial/sourceText'
 import { isSourceVideo } from './sourceEndCard'
 import { guardPartyTitles } from '@/services/newsroom/partyTitleGuard'
@@ -64,7 +65,9 @@ import { topicTheme } from './topicTheme'
 import { cityAccentFor, citySlugOf, resolveCityBranding } from './cityBranding'
 import { TURKISH_PROVINCES } from '@/constants/cities'
 import { articleBlocksToPlainText, type ArticleBlock } from '@/lib/articleBlocks'
-import { NEWS_BODY_MAX } from './director'
+import { FACTS_MAX, NEWS_BODY_MAX } from './director'
+import { DEPTH_FULL, freshChars } from './voiceEditor/newsDepth'
+import { mergeSiblings } from '@/lib/news/sameEvent'
 import { classifyVideoUrl, newsVideoCandidates, resolveNewsVideo, type NewsVideo } from '@/lib/social/newsVideo'
 import { prepareSourceVideo } from './sourceVideo'
 
@@ -259,6 +262,8 @@ export function reelEffectFor(choice: string | null | undefined, templateDefault
 }
 
 export type ReelBuildOptions = {
+  /** TOPLU HABER: metin bültenin bir bölümü olarak, özet anlatımla yazılır (digestNarration) */
+  digest?: boolean
   /** ÇİZİM SIRASI: işin bitmesi gereken an (ms); sırada bekleme buna göre sınırlanır */
   deadlineAt?: number
   force?: boolean
@@ -355,6 +360,9 @@ export type ReelBuildResult = {
 }
 
 export type ReelPlan = {
+  /** EK BİLGİ: metnin dayandığı editör eki ve diğer kaynaklar */
+  facts?: string
+  factSources?: string[]
   style: ReelStyle
   persona: ReelPersona
   voiceText: string
@@ -452,8 +460,22 @@ async function voiceSourceBody(src: ReelSource): Promise<string | null> {
   return chosen ? neutralizeSocialText(chosen.text) : null
 }
 
+/**
+ * EK BİLGİ (26 Ara 2026, canlı Mardin haberi): yazar tek kaynağı görüyordu; o kaynak ilk dakikalarda yazıldıysa ad, yaş,
+ * hastane ve son durum metne girmiyordu. Bilgisi az haberde kendi kaynağımızın tam metni ve aynı olayın diğer kaynakları eklenir.
+ */
+async function storyFactsFor(src: ReelSource, sourceBody: string | null, notes?: string): Promise<{ text: string; sources: string[] }> {
+  const ours = `${src.headline}.\n${src.summary}\n${src.body ?? ''}`
+  const mine = notes?.trim() ? `[Editörün eki] ${notes.trim()}` : ''
+  if (freshChars(`${src.summary}\n${src.body ?? ''}`) >= DEPTH_FULL) return { text: mine, sources: [] }
+  const own = sourceBody ? mergeSiblings(ours, [{ source: 'Haberin kaynağı', text: sourceBody }], 1800).text : ''
+  const { siblingFacts } = await import('@/services/news/storyFacts.server')
+  const rest = await siblingFacts({ titles: [src.headline, src.sourceTitle ?? ''], text: `${ours}\n${sourceBody ?? ''}`, rawId: src.rawArticleId, categoryId: src.categoryId })
+  return { text: [mine, neutralizeSocialText(own), neutralizeSocialText(rest.text)].filter(Boolean).join('\n').slice(0, FACTS_MAX), sources: rest.sources }
+}
+
 /** The editor's decision for one story (also used by the studio «Önizle» step and the digest). */
-export async function planReel(src: ReelSource, opts: ReelBuildOptions = {}, oneSentence = false): Promise<ReelPlan> {
+export async function planReel(src: ReelSource, opts: ReelBuildOptions = {}): Promise<ReelPlan> {
   const settings = await getReelVoiceSettings()
   const personas = parsePersonas(settings.personas)
   const ruleFirst = personaFor(personas, 'haber', opts.personaId)
@@ -468,18 +490,20 @@ export async function planReel(src: ReelSource, opts: ReelBuildOptions = {}, one
   const badStudio = studioText ? voiceTextProblem(studioText, 'spoken', voiceTextCeiling('spoken')) : null
   if (badStudio) throw new Error(`Seslendirme metni geçersiz. ${badStudio}`)
   // ÜSLUP KATEGORİSİ: editör seçtiyse yazım yapısı ve talimatı o karttan gelir; ses ve müzik haberin kendi kategorisinde kalır
-  const voiceEditor = opts.voiceEditor ?? VOICE_OPTIONS_DEFAULT
+  const voiceEditor = opts.voiceEditor ?? (opts.digest ? DIGEST_VOICE : VOICE_OPTIONS_DEFAULT)
   const chosen = voiceEditor.category !== 'auto' ? voiceEditor.category : null
   const voiceCategory: VoiceCategoryId = chosen ?? detectVoiceCategory({ categoryId: src.categoryId, title: src.headline, summary: src.summary, breaking: src.breaking, tone: toneId })
+  const sourceBody = studioText ? null : await voiceSourceBody(src)
+  const extra = studioText ? null : await storyFactsFor(src, sourceBody, voiceEditor.notes)
   const writeTone = chosen ? resolveVoiceTone(VOICE_CATEGORIES[chosen].tone, settings.voiceTones) : tone
   const dir =
     studioText
       ? { style: (await directReel({ title: src.headline, summary: src.summary, categoryId: src.categoryId, categoryLabel: src.category, breaking: src.breaking, postType: src.postType }, ruleFirst, null)).style, voiceText: studioText, source: 'studio' as const }
       : await directReel(
-          { title: src.headline, sourceTitle: src.sourceTitle, sourceBody: oneSentence ? null : await voiceSourceBody(src), summary: src.summary, body: src.body ?? '', categoryId: src.categoryId, categoryLabel: src.category, breaking: src.breaking, postType: src.postType, place: src.place, toneHint: writeTone.script, structure: chosen ? TONE_STRUCTURE[VOICE_CATEGORIES[chosen].tone] : structureForNews(src.categoryId, toneId), history: src.history, voice: voiceEditor, voiceCategory, action: opts.voiceAction ?? null },
+          { title: src.headline, sourceTitle: src.sourceTitle, sourceBody, facts: extra?.text || null, summary: src.summary, body: src.body ?? '', categoryId: src.categoryId, categoryLabel: src.category, breaking: src.breaking, postType: src.postType, place: src.place, toneHint: opts.digest ? `${writeTone.script ?? ''} ${DIGEST_HINT}`.trim() : writeTone.script, structure: chosen ? TONE_STRUCTURE[VOICE_CATEGORIES[chosen].tone] : structureForNews(src.categoryId, toneId), history: src.history, voice: voiceEditor, voiceCategory, action: opts.voiceAction ?? null },
           ruleFirst,
           reelsEditorLlm(),
-          { oneSentence, finalRead: true },
+          { finalRead: true },
         )
   // METİN İŞLEMİ başarısızsa editörün metni yerine derlenmiş metin konmaz; iş durur, ekrandaki metin kalır
   if (opts.voiceAction && dir.source !== 'ai') throw Object.assign(new Error('Yapay zekâ metni düzenleyemedi. Metniniz değişmedi; yeniden deneyin.'), { name: 'VoiceActionError' })
@@ -514,8 +538,9 @@ export async function planReel(src: ReelSource, opts: ReelBuildOptions = {}, one
     persona,
     // PARTİ / UNVAN (15 Ara 2026): yazar model «Yeni Parti Genel Başkanı Özgür Özel»i kendi eski bilgisiyle
     // «CHP Genel Başkanı» yapıyordu; kişinin partisi haberde yazdığı gibi kalır.
-    voiceText: dir.source === 'studio' ? dir.voiceText : guardPartyTitles(`${src.headline}\n${src.summary}\n${src.body ?? ''}`, { v: dir.voiceText }).fields.v ?? dir.voiceText,
+    voiceText: dir.source === 'studio' ? dir.voiceText : guardPartyTitles(`${src.headline}\n${src.summary}\n${src.body ?? ''}\n${extra?.text ?? ''}`, { v: dir.voiceText }).fields.v ?? dir.voiceText,
     editor: dir.source,
+    ...(extra?.text ? { facts: extra.text, factSources: extra.sources } : {}),
     voiceCategory,
     intro,
     outro,
@@ -1114,7 +1139,7 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
     ...(tpl ? { template: tpl.id } : {}),
     ...(plan.note ? { note: plan.note } : {}),
   }
-  if (opts.dryRun) return { ...base, voiceSource: { title: src.headline, summary: src.summary, body: src.body ?? '', place: src.place, ...(plan.voiceCategory ? { category: plan.voiceCategory } : {}) }, voicePrompt: VOICE_PROMPT_VERSION, url: '', reused: false, media: src.mediaAllowed ? (src.videoUrl ? 'video' : src.imageUrl ? 'image' : 'none') : 'none' }
+  if (opts.dryRun) return { ...base, voiceSource: { title: src.headline, summary: src.summary, body: src.body ?? '', place: src.place, ...(plan.facts ? { facts: plan.facts, sources: plan.factSources } : {}), ...(plan.voiceCategory ? { category: plan.voiceCategory } : {}) }, voicePrompt: VOICE_PROMPT_VERSION, url: '', reused: false, media: src.mediaAllowed ? (src.videoUrl ? 'video' : src.imageUrl ? 'image' : 'none') : 'none' }
 
   // ORİJİNAL VİDEO: haber videosu hiçbir işlem görmeden paylaşılır. Render, kodlama ve
   // seslendirme yok; Vercel'e yük binmez. Yalnız NaHaber depolamasındaki MP4 ve hakkı olan haber.

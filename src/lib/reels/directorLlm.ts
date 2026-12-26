@@ -25,7 +25,11 @@ const style = { type: 'string', enum: ['haber', 'spor', 'magazin', 'analiz'] } a
  * sırasıdır: önce olgular, sonra kanca, sonra metin.
  */
 export function editorSchema(system: string): Record<string, unknown> {
-  if (system.includes('{"duzeltmeler":')) return shape({ duzeltmeler: { type: 'array', items: shape({ yanlis: text, kanit: text, dogru: text }) } })
+  if (system.includes('{"duzeltmeler":')) {
+    const duzeltmeler = { type: 'array', items: shape({ yanlis: text, kanit: text, dogru: text }) }
+    // Seslendirmede geçmişte kalan olayın zaman eki aynı çağrıda sorulur
+    return shape(system.includes('"gecmis":') ? { duzeltmeler, gecmis: { type: 'array', items: shape({ cumle: text, dogru: text }) } } : { duzeltmeler })
+  }
   if (system.includes('{"hooks":')) return shape({ hooks: list })
   if (system.includes('"facts":{')) return shape({ style, facts: shape({ son_gelisme: text, kisiler: text, sira: list }), hook: text, script: text })
   return shape({ style, script: text })

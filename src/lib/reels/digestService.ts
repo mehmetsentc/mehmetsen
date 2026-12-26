@@ -2,7 +2,7 @@ import 'server-only'
 
 /**
  * REELS-4 — «Günün Öne Çıkanları»: 2–7 published stories in one reel.
- * The AI editor writes one sentence per story; one presenter (or the style's
+ * The AI editor writes a short spoken summary per story (digestNarration); one presenter (or the style's
  * presenter per story) reads them; renderDigest builds the video, which is stored
  * at videos/reels/digest_<id>.mp4 with a reelDigests/<id> record for sharing.
  */
@@ -11,13 +11,14 @@ import { SPORT_DIGEST_TITLES } from './digestTitles'
 import { promises as fs } from 'node:fs'
 import { getAdminFirestore, getAdminStorage } from '@/lib/firebase/admin'
 import { Collections } from '@/lib/firebase/collections'
+import { storyCue } from './digestNarration'
 import { digestCoverVariant, digestLibraryMusic, saveDigestCover } from './digestExtras'
 import { parsePersonas, personaFor } from './personas'
 import { isReelMusic, isReelOutro, type ReelMusic, type ReelOutro } from './reelOptions'
 import { loadPresenterPhoto, planReel, reelSourceFromDoc, reelsEnabled, resolveReelMedia } from './reelService'
 import { DIGEST_TRANSITIONS, renderDigest, type DigestItem, type DigestTransition } from './renderDigest'
 import type { VideoSignature } from './reelTheme'
-import { synthesizeReelVoiceEx } from './voice'
+import { readSameVoice, synthesizeReelVoiceEx } from './voice'
 import { getReelVoiceSettings } from './voiceSettings'
 
 const BUCKET =
@@ -105,34 +106,44 @@ export async function buildDigest(o: DigestOptions): Promise<DigestRecord> {
   const lines: string[] = []
   const tmps: string[] = []
   try {
-    for (let i = 0; i < sources.length; i++) {
-      const src = sources[i]!
-      const plan = await planReel(src, single ? { personaId: anchor.id } : {}, true)
+    // metinler birlikte yazılır (sıra korunur); sesler kota için sırayla üretilir
+    const plans = await Promise.all(sources.map((src) => planReel(src, { digest: true, ...(single ? { personaId: anchor.id } : {}) })))
+    const sig = o.signature ?? { mode: 'nahaber' as const }
+    const sigName = sig.mode === 'custom' ? sig.name?.trim() || null : null
+    const introText = sig.mode === 'nahaber' ? `NaHaber'de ${title.toLocaleLowerCase('tr-TR')}.` : sigName ? `${sigName}. ${title}.` : `${title}.`
+    const outroText = sig.mode === 'nahaber' ? "Haberlerin tamamı nahaber.com'da." : 'Takipte kalın.'
+    const parts = sources.map((_, i) => {
+      const plan = plans[i]!
       const p = single ? anchor : plan.persona
-      const spoken = await synthesizeReelVoiceEx(plan.voiceText, AbortSignal.timeout(30_000), {
+      return { text: `${storyCue(i, sources.length)} ${plan.voiceText}`, timeoutMs: 90_000, choice: {
         voice: single ? p.voice : plan.voice,
         fallbackVoice: plan.fallbackVoice,
         rate: 1.0,
         mood: plan.mood ?? 'lively',
         tuning: single ? null : plan.tuning,
         gemini: settings.geminiEnabled && p.useGemini ? { style: p.geminiStyle, voice: p.geminiVoice, budgetUsd: settings.geminiMonthlyUsd ?? 10 } : null,
-      })
-      const { media, tmp } = await resolveReelMedia(src, `${ids[i]}-d`)
+      } }
+    })
+    const ends = [introText, outroText].map((text) => ({ text, timeoutMs: 20_000, choice: { voice: anchor.voice, rate: 1.0 } }))
+    // tek sunuculu bültende limit ortada biterse bütün bülten aynı yedek sesle okunur
+    const voices: Buffer[] = single ? (await readSameVoice([...parts, ...ends])).map((x) => x.wav) : []
+    if (!single) for (const p of [...parts, ...ends]) voices.push((await synthesizeReelVoiceEx(p.text, AbortSignal.timeout(p.timeoutMs), p.choice)).wav)
+    for (let i = 0; i < sources.length; i++) {
+      const src = sources[i]!
+      const plan = plans[i]!
+      const text = parts[i]!.text
+      // bülten sahnesi fotoğrafla çizilir: fotoğrafı olan haberin videosu indirilmez
+      const { media, tmp } = await resolveReelMedia(src.imageUrl ? { ...src, videoUrl: null } : src, `${ids[i]}-d`)
       if (tmp) tmps.push(tmp)
-      items.push({ headline: src.headline, category: src.category, style: plan.style, place: src.place, media, voiceWav: spoken.wav })
-      lines.push(plan.voiceText)
+      items.push({ headline: src.headline, category: src.category, style: plan.style, place: src.place, media, voiceWav: voices[i]!, text })
+      lines.push(text)
     }
-    const v = (text: string) => synthesizeReelVoiceEx(text, AbortSignal.timeout(20_000), { voice: anchor.voice, rate: 1.0 }).then((x) => x.wav)
-    const sig = o.signature ?? { mode: 'nahaber' as const }
-    const sigName = sig.mode === 'custom' ? sig.name?.trim() || null : null
-    const introText = sig.mode === 'nahaber' ? `NaHaber'de ${title.toLocaleLowerCase('tr-TR')}.` : sigName ? `${sigName}. ${title}.` : `${title}.`
-    const outroText = sig.mode === 'nahaber' ? "Haberlerin tamamı nahaber.com'da." : 'Takipte kalın.'
     const r = await renderDigest({
       title,
       dateLabel,
       items,
-      introVoiceWav: await v(introText),
-      outroVoiceWav: await v(outroText),
+      introVoiceWav: voices[sources.length]!,
+      outroVoiceWav: voices[sources.length + 1]!,
       signature: sig,
       // açılış logosu yok: toplu video da başlık listesiyle başlar (logo yalnız kapanışta)
       intro: 'list',

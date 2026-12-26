@@ -53,6 +53,8 @@ describe('kulak denetimi (18 Ara 2026, Ati242 videosu)', () => {
     expect(one.system).not.toContain('"facts"')
   })
   it('AI\'a neyin yanlış olduğu söylenir; düzeltilmiş metin kullanılır', async () => {
+    // Haberin günü: 14 Aralık o gün «eski olay» değildi
+    vi.useFakeTimers({ now: new Date(2026, 11, 18, 12), toFake: ['Date'] })
     const asks: string[] = []
     const llm = async (_s: string, u: string) => (asks.push(u), JSON.stringify({ style: 'haber', facts: {}, script: asks.length === 1 ? BAD : GOOD }))
     const body = BAD
@@ -61,6 +63,7 @@ describe('kulak denetimi (18 Ara 2026, Ati242 videosu)', () => {
     expect(asks[1]).toContain('başlık "tutuklan…" diyor')
     expect(asks[1]).toContain('özne çok geç geliyor')
     expect(d).toMatchObject({ source: 'ai', voiceText: GOOD })
+    vi.useRealTimers()
   })
   it('yer öbeğiyle uzayan giriş (18 Ara canlı deneme)', () => {
     const lead = "İzmir'in Karşıyaka ilçesinde iklimlendirmeli kenevir serasına ilişkin soruşturmada 32 yaşındaki şüpheli tutuklandı."

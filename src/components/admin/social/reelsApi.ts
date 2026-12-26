@@ -97,8 +97,8 @@ export async function runReelJob(
 }
 
 /** Render-style job: the finished job's result is the response body `T`. */
-export async function reelsJob<T>(path: string, body: Record<string, unknown>, onTick?: (elapsedMs: number) => void): Promise<ApiResult<T>> {
-  const r = await runReelJob(path, body, onTick)
+export async function reelsJob<T>(path: string, body: Record<string, unknown>, onTick?: (elapsedMs: number) => void, maxMs?: number): Promise<ApiResult<T>> {
+  const r = await runReelJob(path, body, onTick, maxMs)
   if (!r.ok) return r
   return { ok: true, data: r.job.result as T }
 }

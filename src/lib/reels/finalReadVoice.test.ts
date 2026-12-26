@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { directReel } from './director'
-import { FINAL_READ_SYSTEM } from '@/lib/ai/editorial/finalRead'
+import { FINAL_READ_VOICE_SYSTEM } from '@/lib/ai/editorial/finalRead'
 
 const persona = { id: 'a', name: 'Ada', title: 'Sunucu', writingStyle: 'yalın' } as never
 const body = "Antalya'da motosikletiyle kamyonete çarpan 22 yaşındaki Sabri Sezan'ın ölümüne ilişkin davada mahkeme, tutuksuz sanık Orhan A.'yı 2 yıl 6 ay hapisle cezalandırdı. Sanık pişmanlık göstermediği için cezada indirim uygulanmadı. Baba Yusuf Sezan, cezanın yeterli olmadığını söyledi. Avukatlar istinaf yoluna başvuracaklarını açıkladı. Kaza Kepez ilçesinde meydana gelmişti."
@@ -10,7 +10,7 @@ const script = "Antalya'da kazada hayatını kaybeden gence 2 yıl 6 ay hapis ce
 describe('seslendirmede son okuma', () => {
   it('Sezan davası: ceza sanığa, söz babaya, karar kaynağa göre', async () => {
     const wrong = 'Avukatlar kararı temyiz etmeyeceklerini açıkladı.'
-    const llm = vi.fn(async (system: string) => system === FINAL_READ_SYSTEM
+    const llm = vi.fn(async (system: string) => system === FINAL_READ_VOICE_SYSTEM
       ? JSON.stringify({ duzeltmeler: [{ yanlis: wrong, kanit: 'Avukatlar istinaf yoluna başvuracaklarını açıkladı', dogru: 'Avukatlar istinaf yoluna başvuracaklarını açıkladı.' }] })
       : JSON.stringify({ style: 'haber', script }))
     const r = await directReel(news, persona, llm, { finalRead: true })
@@ -19,6 +19,6 @@ describe('seslendirmede son okuma', () => {
     expect(r.voiceText).toMatch(/sanı/)
     expect(r.voiceText).toContain('Baba Yusuf Sezan')
     expect(r.voiceText).toContain('istinaf yoluna başvuracaklarını')
-    expect(llm.mock.calls.filter(([s]) => s === FINAL_READ_SYSTEM)).toHaveLength(1)
+    expect(llm.mock.calls.filter(([s]) => s === FINAL_READ_VOICE_SYSTEM)).toHaveLength(1)
   })
 })

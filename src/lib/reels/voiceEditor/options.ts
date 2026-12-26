@@ -107,7 +107,11 @@ export type VoiceEditorOptions = {
   socialSafe: boolean
   /** Doğal Türkçe TTS optimizasyonu */
   ttsReady: boolean
+  /** EK BİLGİ: editörün bu haber için araştırıp yazdığı bilgi (habere aittir, başka habere taşınmaz) */
+  notes?: string
 }
+export const VOICE_NOTES_MAX = 2000
+const voiceNotes = (v: unknown): string => (typeof v === 'string' ? v.replace(/https?:\/\/\S+/g, ' ').replace(/[^\S\n]+/g, ' ').trim().slice(0, VOICE_NOTES_MAX) : '')
 /** Varsayılan tarz «Reels»: kullanıcının kendi yazdığı örneklerin anlatımı. */
 export const VOICE_OPTIONS_DEFAULT: VoiceEditorOptions = { category: 'auto', style: 'reels', limit: VOICE_LIMIT_DEFAULT, strongLead: true, eventDate: true, socialSafe: true, ttsReady: true }
 
@@ -122,6 +126,7 @@ export function parseVoiceOptions(raw: unknown): VoiceEditorOptions {
     eventDate: on('eventDate'),
     socialSafe: on('socialSafe'),
     ttsReady: on('ttsReady'),
+    ...(voiceNotes(r.notes) ? { notes: voiceNotes(r.notes) } : {}),
   }
 }
 

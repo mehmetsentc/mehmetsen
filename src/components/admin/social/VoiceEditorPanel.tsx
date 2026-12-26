@@ -12,8 +12,9 @@ import { AlertTriangle, Check, ChevronDown, Loader2, Play, RotateCcw, Square } f
 import { cn } from '@/lib/utils'
 import {
   VOICE_ACTIONS, VOICE_ACTION_IDS, VOICE_CATEGORIES, VOICE_CATEGORY_IDS, VOICE_LIMIT_HARD, VOICE_LIMIT_MIN, VOICE_LIMIT_PRESETS, VOICE_STYLES, VOICE_STYLE_IDS,
-  voiceLimit, type VoiceActionId, type VoiceCategoryId, type VoiceEditorOptions, type VoiceStyleId,
+  VOICE_NOTES_MAX, voiceLimit, type VoiceActionId, type VoiceCategoryId, type VoiceEditorOptions, type VoiceStyleId,
 } from '@/lib/reels/voiceEditor/options'
+import { newsDepth } from '@/lib/reels/voiceEditor/newsDepth'
 import { FACEBOOK_REEL_VOICE_SECONDS, voiceTextSeconds } from '@/lib/reels/voiceTextRules'
 import type { VoiceCheck, VoiceSource } from '@/lib/reels/voiceEditor/quality'
 import { reelsCall } from './reelsApi'
@@ -97,6 +98,34 @@ function Listen({ text, voice, rate, className }: { text: string; voice: string;
   )
 }
 
+const DEPTH_LABEL = { dusuk: 'düşük', orta: 'orta', iyi: 'iyi' } as const
+
+/** HABER BİLGİ PUANI: haberde metni taşıyacak kadar bilgi var mı; yoksa editör araştırıp ekler, metin onunla yazılır. */
+function StoryDepth({ source, notes, onNotes, busy, onRewrite, chip, field }: { source: VoiceSource | null; notes: string; onNotes: (v: string) => void; busy: boolean; onRewrite: () => void; chip: string; field: string }) {
+  const d = source ? newsDepth({ ...source, notes }) : null
+  const low = d?.level === 'dusuk'
+  const others = source?.sources ?? []
+  return (
+    <details open={low || !!notes || undefined} className={cn('group/eb rounded-lg border', low ? 'border-amber-500' : 'border-[rgb(var(--color-border))]')}>
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-2.5 py-2 [&::-webkit-details-marker]:hidden">
+        {d ? <span className="font-bold">Haber bilgi puanı: <span className={cn('tabular-nums', low && 'text-red-600')}>{d.score}/100 · {DEPTH_LABEL[d.level]}</span></span> : <span className="font-bold">Ek bilgi</span>}
+        <span className="min-w-0 flex-1 truncate text-right text-[rgb(var(--color-muted))]">{notes.trim() ? 'Ek bilgi yazıldı' : 'Ek bilgi yaz'}</span>
+        <ChevronDown className="h-3.5 w-3.5 shrink-0 transition-transform group-open/eb:rotate-180" aria-hidden />
+      </summary>
+      <div className="space-y-1.5 px-2.5 pb-2.5">
+        {low ? <p className="text-amber-700 dark:text-amber-300">Haberde dolu bir seslendirmeye yetecek bilgi yok; yapay zekâ olmayan bilgiyi uydurmaz. Araştırıp aşağıya ekleyin.</p> : null}
+        {d?.missing.length ? <p><span className="font-semibold">Haberde bulunamayan:</span> {d.missing.join(', ')}</p> : null}
+        {others.length ? <p className="text-[rgb(var(--color-muted))]">Aynı olay için bakılan diğer kaynaklar: {others.join(', ')}</p> : null}
+        <textarea className={cn(field, 'block w-full resize-y leading-relaxed')} rows={4} maxLength={VOICE_NOTES_MAX} value={notes} disabled={busy} onChange={(e) => onNotes(e.target.value)} aria-label="Ek bilgi" placeholder="Araştırdığınız bilgileri yazın ya da yapıştırın: kim, ne zaman, nerede, kaç kişi, yetkili ne dedi" />
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" disabled={busy || notes.trim().length < 10} onClick={onRewrite} className={chip}>Ek bilgiyle yeniden yaz</button>
+          <span className="text-[rgb(var(--color-muted))]">Yalnız bu seslendirmede kullanılır; sitedeki haber değişmez.</span>
+        </div>
+      </div>
+    </details>
+  )
+}
+
 export function VoiceEditorPanel({ value, onChange, text, busy, onAction, onUndo, undoLabel = 'Önceki metne dön', stale, source, voice, rate, spoken = true, studio }: {
   value: VoiceEditorOptions
   onChange: (v: VoiceEditorOptions) => void
@@ -175,6 +204,7 @@ export function VoiceEditorPanel({ value, onChange, text, busy, onAction, onUndo
           </div>
         </div>
       </details>
+      <StoryDepth source={source} notes={value.notes ?? ''} onNotes={(v) => set({ notes: v || undefined })} busy={busy} onRewrite={() => onAction('yeniden')} chip={chip} field={field} />
       {stale && has ? <p className="text-amber-700 dark:text-amber-300">Seçenekler değişti. Metne uygulamak için «Yeniden oluştur»a basın.</p> : null}
       {spoken && seconds > FACEBOOK_REEL_VOICE_SECONDS ? <p className="text-amber-700 dark:text-amber-300">Bu metin yaklaşık {seconds} saniye sürer. Facebook Reels 90 saniyeden uzun videoyu kabul etmeyebilir.</p> : null}
       {checks.length && !busy ? (

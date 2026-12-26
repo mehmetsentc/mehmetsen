@@ -22,7 +22,7 @@ import { isReelMusic, type ReelMusic } from './reelOptions'
 import { reelsEnabled } from './reelService'
 import type { VideoSignature } from './reelTheme'
 import { renderScore } from './renderScore'
-import { synthesizeReelVoiceEx } from './voice'
+import { readSameVoice } from './voice'
 import { getReelVoiceSettings } from './voiceSettings'
 
 const BUCKET =
@@ -135,11 +135,11 @@ export async function buildScoreVideo(o: ScoreVideoOptions): Promise<DigestRecor
   if (o.voice) {
     const settings = await getReelVoiceSettings()
     const anchor = personaFor(parsePersonas(settings.personas), 'spor', o.personaId)
-    const say = (t: string) => synthesizeReelVoiceEx(t, AbortSignal.timeout(30_000), { voice: anchor.voice, rate: 1.0, mood: 'lively' }).then((x) => x.wav)
-    intro = await say(nar.intro)
-    scenes = []
-    for (const s of nar.scenes) scenes.push(await say(s))
-    outro = await say(nar.outro)
+    const all = await readSameVoice([nar.intro, ...nar.scenes, nar.outro].map((text) => ({ text, timeoutMs: 30_000, choice: { voice: anchor.voice, rate: 1.0, mood: 'lively' as const } })))
+    const wavs = all.map((x) => x.wav)
+    intro = wavs[0]!
+    scenes = wavs.slice(1, -1)
+    outro = wavs[wavs.length - 1]!
   }
 
   const logoUrls = new Map<string, string>()

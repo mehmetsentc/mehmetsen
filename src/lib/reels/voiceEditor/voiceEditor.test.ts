@@ -47,7 +47,7 @@ describe(`${SCENARIOS.length} haber senaryosu`, () => {
     expect(r.text).not.toMatch(/(?<!\p{L})(?:öldü|ölü|ceset|cesed|vahşet|kanlar içinde|kanlı|dehşet|katliam)/iu)
     expect(voiceTextProblem(r.text)).toBeNull()
     const checks = voiceQuality(r.text, { limit: 860, source: { ...s, category: s.cat } })
-    expect(checks).toHaveLength(10)
+    expect(checks).toHaveLength(11)
     expect(checks.filter((c) => c.level !== 'ok' && ['sinir', 'dil', 'sadakat', 'grafik', 'kategori', 'tts', 'tekrar', 'tarih'].includes(c.id))).toEqual([])
     // sese giden metin: rakam, simge, biçim işareti kalmaz
     expect(toSpokenTurkish(r.text, null, { exact: true })).not.toMatch(/[\d%*_#<>()[\]]|https?:/u)

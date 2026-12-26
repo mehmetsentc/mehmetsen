@@ -127,7 +127,7 @@ export async function planStory(p: StoryProject, newId: () => string): Promise<P
   const plan = parsePlan(raw, p, newId, cast.map((c) => ({ id: c.id, name: c.name })))
   // Haber videosu: AI'ın yazdığı sahne metinleri haberle karşılaştırılır; editörün yazdığı metne dokunulmaz
   if (plan.source === 'ai' && isNewsStory(p) && !p.script && !cast.length) {
-    const read = await finalRead(Object.fromEntries(plan.scenes.map((s) => [s.id, s.text])), `${p.title}\n${p.topic}`, storyRead)
+    const read = await finalRead(Object.fromEntries(plan.scenes.map((s) => [s.id, s.text])), `${p.title}\n${p.topic}`, storyRead, { spoken: true })
     if (read.applied.length) for (const s of plan.scenes) s.text = read.fields[s.id] || s.text
   }
   // konuşan karakterin adı sahne etiketi olarak çıkar (etiket boşsa)
@@ -170,7 +170,7 @@ async function planLongStory(p: StoryProject, newId: () => string): Promise<Plan
         if (again && again.sections.join(' ').length > have) s = again
       }
       script = s.sections.join(' ')
-      if (isNewsStory(p)) script = (await finalRead({ script }, `${p.title}\n${p.topic}`, storyRead)).fields.script
+      if (isNewsStory(p)) script = (await finalRead({ script }, `${p.title}\n${p.topic}`, storyRead, { spoken: true })).fields.script
       title = s.title
       const sec = Math.round(script.length / 14.5)
       if (script.length < want * 0.6) note = `AI metni hedeften kısa yazdı (~${Math.floor(sec / 60)} dk ${sec % 60} sn); «AI ile planla» ile yeniden deneyin ya da metni «Proje» sekmesinde uzatın`

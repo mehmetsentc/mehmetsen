@@ -22,7 +22,7 @@ export type AiWriteItem = { id: string; title: string | null; ok: boolean; note:
 export type AiWriteProgress = { total: number; items: AiWriteItem[] }
 
 export function aiWriteItemOf(
-  item: { rawArticleId: string; outcome: string; editPath?: string; error?: string },
+  item: { rawArticleId: string; outcome: string; editPath?: string; error?: string; warning?: string },
   title: string | null,
 ): AiWriteItem {
   const ok = item.outcome === 'published' || item.outcome === 'updated' || item.outcome === 'draft'
@@ -34,7 +34,7 @@ export function aiWriteItemOf(
         : item.outcome === 'already_published'
           ? 'zaten yayında'
           : (item.error ?? 'yazılamadı').slice(0, 120)
-  return { id: item.rawArticleId, title: title ? title.slice(0, 140) : null, ok, note, href: item.editPath ?? null }
+  return { id: item.rawArticleId, title: title ? title.slice(0, 140) : null, ok, note: ok && item.warning ? `${note} · ${item.warning}` : note, href: item.editPath ?? null }
 }
 
 export function parseAiWriteProgress(json: string | null | undefined): AiWriteProgress | null {

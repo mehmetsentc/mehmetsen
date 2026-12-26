@@ -145,7 +145,7 @@ export function MobileContent() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sugKey])
-  const problemsOf = (p: AdminNewsItem) => newsProblems({ categoryId: p.categoryId, citySlug: p.citySlug, districtSlug: p.districtSlug })
+  const problemsOf = (p: AdminNewsItem) => newsProblems({ categoryId: p.categoryId, citySlug: p.citySlug, districtSlug: p.districtSlug, title: p.title, summary: p.summary, content: p.content })
   const needsFix = (p: AdminNewsItem) => problemsOf(p).length > 0 || (!!suggestions[p.id] && !ignored.has(p.id))
   async function applySuggestion(p: AdminNewsItem, sg: DeskSuggestion) {
     const body: Record<string, unknown> = {}

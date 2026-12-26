@@ -5,7 +5,7 @@
  */
 import { NextResponse } from 'next/server'
 import { verifyCmsToken } from '@/lib/cmsAuthServer'
-import { synthesizeReelVoice } from '@/lib/reels/voice'
+import { synthesizeReelVoiceEx } from '@/lib/reels/voice'
 import { eventVoiceScript } from '@/lib/events/eventDesk'
 import { eventVoiceFor } from '@/lib/events/eventVoice'
 import { findDeskItem, loadDesk } from '@/lib/events/eventDeskStore'
@@ -30,7 +30,7 @@ export async function POST(request: Request) {
   const voice = await eventVoiceFor(item.citySlug)
   const text = eventVoiceScript(item, now)
   try {
-    const wav = await synthesizeReelVoice(text, AbortSignal.timeout(20_000), { voice: voice.voice, rate: voice.rate })
+    const { wav } = await synthesizeReelVoiceEx(text, AbortSignal.timeout(20_000), { voice: voice.voice, rate: voice.rate })
     return NextResponse.json({ audio: `data:audio/wav;base64,${wav.toString('base64')}`, text, voice })
   } catch (err) {
     const quota = err instanceof Error && err.name === 'TtsQuotaError'
