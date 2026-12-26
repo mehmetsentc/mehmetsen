@@ -70,6 +70,7 @@ import { DEPTH_FULL, freshChars } from './voiceEditor/newsDepth'
 import { mergeSiblings } from '@/lib/news/sameEvent'
 import { classifyVideoUrl, newsVideoCandidates, resolveNewsVideo, type NewsVideo } from '@/lib/social/newsVideo'
 import { prepareSourceVideo } from './sourceVideo'
+import { fitVideoToReel } from './originalOverlay'
 
 const BUCKET =
   process.env.FIREBASE_STORAGE_BUCKET ?? `${process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID}.firebasestorage.app`
@@ -1148,17 +1149,27 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
     if (!src.mediaAllowed || !u || src.videoOrigin !== 'nahaber' || src.videoHls || !/\.mp4(\?|$)/i.test(u)) {
       throw new Error('Bu haberde değiştirilmeden paylaşılabilecek MP4 video yok (video hakkı yok ya da NaHaber depolamasında değil).')
     }
-    // kaynaktan alınan videonun sonu (logo kartı) burada da atılır; cihazdan yüklenen video olduğu gibi gider
+    // kaynaktan alınan videonun sonu (logo kartı) burada da atılır
     const fromSource = !src.videoTrim && isSourceVideo({ url: u, origin: src.videoOrigin })
-    if (!src.videoTrim && !fromSource) return { ...base, url: u, coverUrl: null, reused: true, seconds: 0, media: 'video', engine: 'original' as never }
+    const untouched = !src.videoTrim && !fromSource
     // KESME / KIRPMA (14 Ara 2026): editör aralık ya da kenar kırpma seçtiyse yalnız o bölüm paylaşılır
     // (önceden ayar yok sayılıyor, kaynağın kapanış logosu da gidiyordu). Kesilemezse hata: bütün video gitmez.
-    jobStep('medya', undefined, 'Video kesiliyor')
+    jobStep('medya', undefined, untouched ? 'Video denetleniyor' : 'Video kesiliyor')
     const got = await prepareSourceVideo({ url: u, origin: 'nahaber', hls: false, tag: `${newsId}-o`, storeKey: null })
     if (!got.ok) throw new Error(`Haber videosu indirilemedi (${got.reason}).`)
-    const cut = src.videoTrim ? await trimLocalVideo(got.path, src.videoTrim, `${newsId}-o`) : await withoutSourceEnd(got.path, `${newsId}-o`)
+    let cut: string | null = untouched ? got.path : src.videoTrim ? await trimLocalVideo(got.path, src.videoTrim, `${newsId}-o`) : await withoutSourceEnd(got.path, `${newsId}-o`)
     if (cut !== got.path) await fs.rm(got.path, { force: true }).catch(() => undefined)
     if (!cut) throw new Error('Video seçilen aralıkta kesilemedi; kesme ayarını kontrol edin.')
+    // 9:16 OLMAYAN VİDEO (26 Ara 2026, kullanıcı kuralı 20 Ara): filigransız tarzda da tam ekran 1080×1920 kırpılır;
+    // 9:16 video hiçbir işlem görmez — kesme de yoksa depodaki dosya olduğu gibi paylaşılır.
+    const fitted = await fitVideoToReel(cut).catch((err) => { if (untouched) { console.warn('[reels] reel fit skipped:', err instanceof Error ? err.message : err); return null } throw err })
+    if (fitted) {
+      await fs.rm(cut, { force: true }).catch(() => undefined)
+      cut = fitted.path
+    } else if (untouched) {
+      await fs.rm(cut, { force: true }).catch(() => undefined)
+      return { ...base, url: u, coverUrl: null, reused: true, seconds: 0, media: 'video', engine: 'original' as never }
+    }
     try {
       jobStep('yukle')
       await file.save(await fs.readFile(cut), {

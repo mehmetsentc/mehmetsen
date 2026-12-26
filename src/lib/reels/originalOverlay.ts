@@ -253,6 +253,36 @@ export async function renderOriginalOverlay(o: OriginalOverlayInput): Promise<{ 
   }
 }
 
+/** Filigransız «Orijinal Video»nun 9:16'ya kırpma argümanları (saf; test edilebilir): üstte yazı ve filigran yok, ses olduğu gibi. */
+export function reelFitArgs(input: string, out: string, info: SourceInfo, prefix: string, cutAt: number | null): string[] {
+  return overlayArgs({ input, out, W: 1080, H: 1920, seconds: cutAt ?? info.duration, fps: info.fps, cutAt, fill: true, prefix })
+}
+
+/**
+ * FİLİGRANSIZ ORİJİNAL VİDEO (26 Ara 2026): kullanıcı kuralı (20 Ara) burada da geçerli — 9:16 olmayan video tam ekran
+ * 1080×1920 olacak şekilde kırpılır; kaynaktaki siyah / bulanık kenarlar önce atılır. Video zaten 9:16 ise hiçbir işlem
+ * yapılmaz ve `null` döner (dosya olduğu gibi gider). Dönen `path` çağıranın sileceği geçici dosyadır.
+ */
+export async function fitVideoToReel(input: string, o: { cutAt?: number | null; timeoutMs?: number } = {}): Promise<{ path: string; seconds: number; width: number; height: number } | null> {
+  const ffmpeg = await resolveFfmpegPath()
+  const info = parseSourceInfo((await run(ffmpeg, ['-hide_banner', '-i', input], 20_000)).err)
+  if (!info || info.duration <= 0) throw new Error('Haber videosu okunamadı; dosya bozuk olabilir.')
+  const { W, H, crop } = originalFrame(info.width, info.height)
+  if (!crop) return null
+  const cutAt = o.cutAt != null && o.cutAt > 0 && o.cutAt < info.duration ? o.cutAt : null
+  const prefix = (await logoFilterPrefix(ffmpeg, input)).match(/crop=[^,]+,/)?.[0] ?? ''
+  const out = path.join(os.tmpdir(), `reel-fit-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.mp4`)
+  const r = await run(ffmpeg, reelFitArgs(input, out, info, prefix, cutAt), o.timeoutMs ?? 600_000)
+  const size = await fs.stat(out).then((s) => s.size, () => 0)
+  if (r.code !== 0 || size < 1000) {
+    await fs.rm(out, { force: true }).catch(() => undefined)
+    if (r.timedOut) throw new Error('Video çok uzun; süresi içinde hazırlanamadı. «Videoyu kısalt» ile bir bölüm seçip yeniden deneyin.')
+    console.error('[reels] reel fit failed:', r.err.slice(-600))
+    throw new Error('Video 9:16 tam ekrana kırpılamadı.')
+  }
+  return { path: out, seconds: cutAt ?? info.duration, width: W, height: H }
+}
+
 /** KAYDIRMALI VİDEO GÖNDERİ: Instagram kaydırmalı gönderide kareler ilk karenin oranına kırpılır; hepsi 4:5. */
 export const CAROUSEL_W = 1080
 export const CAROUSEL_H = 1350
