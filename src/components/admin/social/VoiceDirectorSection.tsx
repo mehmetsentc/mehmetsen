@@ -7,6 +7,7 @@
 import { useEffect, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { gateBlock, type FactCheck } from './voiceSource'
 import type { VoiceSource } from '@/lib/reels/voiceEditor/quality'
 import type { VoiceRoute } from '@/lib/reels/voiceEditor/profileRouter'
 import type { VoiceDirection } from '@/lib/reels/voiceEditor/direction'
@@ -58,13 +59,13 @@ function usePlan(text: string, source: VoiceSource | null, value: VoiceEditorOpt
  */
 export type FactGate = { problem: string | null; confirmed: boolean; confirm: (v: boolean) => void; blocked: string | null }
 export function useFactGate(text: string, source: VoiceSource | null): FactGate {
-  const [found, setFound] = useState<{ text: string; problem: string | null }>({ text: '', problem: null })
+  const [found, setFound] = useState<FactCheck>({ text: '', source: null, problem: null })
   const [accepted, setAccepted] = useState<string | null>(null)
   useEffect(() => {
-    if (!source || !text.trim()) return setFound({ text, problem: null })
+    if (!source || !text.trim()) return setFound({ text, source, problem: null })
     let live = true
     const t = setTimeout(() => {
-      void import('@/lib/reels/voiceEditor/claims').then((m) => live && setFound({ text, problem: m.factProblem(text, source) })).catch(() => undefined)
+      void import('@/lib/reels/voiceEditor/claims').then((m) => live && setFound({ text, source, problem: m.factProblem(text, source) })).catch(() => live && setFound({ text, source, problem: null }))
     }, 250)
     return () => {
       live = false
@@ -73,7 +74,7 @@ export function useFactGate(text: string, source: VoiceSource | null): FactGate 
   }, [text, source])
   const problem = found.problem
   const confirmed = !!problem && accepted === problem
-  return { problem, confirmed, confirm: (v) => setAccepted(v ? problem : null), blocked: problem && !confirmed ? `${problem} Metni düzeltin ya da haberden denetlediğinizi işaretleyin.` : null }
+  return { problem, confirmed, confirm: (v) => setAccepted(v ? problem : null), blocked: gateBlock(found, text, source, accepted) }
 }
 
 export function FactGateNotice({ gate }: { gate: FactGate }) {

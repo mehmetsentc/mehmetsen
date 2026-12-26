@@ -128,7 +128,7 @@ function StoryDepth({ source, notes, onNotes, busy, onRewrite, chip, field }: { 
   )
 }
 
-export function VoiceEditorPanel({ value, onChange, text, busy, onAction, onUndo, undoLabel = 'Önceki metne dön', stale, source, voice, rate, spoken = true, studio, gate, canApplyPauses = false }: {
+export function VoiceEditorPanel({ value, onChange, text, busy, onAction, onUndo, undoLabel = 'Önceki metne dön', stale, source, sourceFailed, voice, rate, spoken = true, studio, gate, canApplyPauses = false }: {
   value: VoiceEditorOptions
   onChange: (v: VoiceEditorOptions) => void
   text: string
@@ -139,6 +139,8 @@ export function VoiceEditorPanel({ value, onChange, text, busy, onAction, onUndo
   /** Seçenekler, ekrandaki metin yazıldıktan sonra değişti */
   stale?: boolean
   source: VoiceSource | null
+  /** Haber metni alınamadı: metin haberle karşılaştırılmadı */
+  sourceFailed?: boolean
   voice?: string | null
   rate?: number | null
   spoken?: boolean
@@ -216,6 +218,7 @@ export function VoiceEditorPanel({ value, onChange, text, busy, onAction, onUndo
         </div>
       </details>
       <VoiceDirectorSection value={value} onChange={(p) => { if (p.limit) setDraft(String(p.limit)); set(p) }} text={text} source={source} voice={voice} busy={busy} spoken={spoken} canApply={canApplyPauses} field={field} />
+      {sourceFailed && has && !busy ? <p role="alert" className="text-amber-700 dark:text-amber-300">Olgu denetimi yapılamadı: haber metni alınamadı. Kullanmadan önce metni haberle karşılaştırın.</p> : null}
       {gate && !busy ? <FactGateNotice gate={gate} /> : null}
       <StoryDepth source={source} notes={value.notes ?? ''} onNotes={(v) => set({ notes: v || undefined })} busy={busy} onRewrite={() => onAction('yeniden')} chip={chip} field={field} />
       {stale && has ? <p className="text-amber-700 dark:text-amber-300">Seçenekler değişti. Metne uygulamak için «Yeniden oluştur»a basın.</p> : null}
@@ -224,7 +227,7 @@ export function VoiceEditorPanel({ value, onChange, text, busy, onAction, onUndo
         <details className="group/kd" open={bad.length > 0 && bad.length <= 3}>
           <summary className="flex cursor-pointer list-none items-center gap-1.5 font-semibold [&::-webkit-details-marker]:hidden">
             {bad.length ? <AlertTriangle className="h-3.5 w-3.5 text-amber-600" aria-hidden /> : <Check className="h-3.5 w-3.5 text-green-600" aria-hidden />}
-            Kalite denetimi: {bad.length ? `${bad.length} uyarı` : `${checks.length} denetim uygun`}
+            Kalite denetimi: {bad.length ? `${bad.length} uyarı` : `${checks.length} denetim uygun`}{source ? '' : ' · haberle karşılaştırılmadı'}
             <ChevronDown className="h-3 w-3 transition-transform group-open/kd:rotate-180" aria-hidden />
           </summary>
           <ul className="mt-1 space-y-0.5">
@@ -233,7 +236,7 @@ export function VoiceEditorPanel({ value, onChange, text, busy, onAction, onUndo
                 <span className="font-semibold">{c.label}:</span> {c.note}
               </li>
             ))}
-            {source ? null : <li className="text-[rgb(var(--color-muted))]">Haberle karşılaştırma, metin AI editöre yazdırılınca yapılır.</li>}
+            {source ? null : <li className="text-[rgb(var(--color-muted))]">{sourceFailed ? 'Haber metni alınamadı. Metni haberle kendiniz karşılaştırın.' : 'Haber metni bekleniyor; karşılaştırma gelince yapılır.'}</li>}
           </ul>
         </details>
       ) : null}

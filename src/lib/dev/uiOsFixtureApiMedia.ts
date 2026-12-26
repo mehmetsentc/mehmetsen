@@ -16,6 +16,7 @@
 import type { FixtureRoute } from './uiOsFixtureApiTypes'
 import type { ReelVoiceSettings, VoiceInfo } from '@/lib/reels/voiceRules'
 import type { ReelPersona } from '@/lib/reels/personas'
+import type { VoiceSource } from '@/lib/reels/voiceEditor/quality'
 import type { ReelIntro, ReelMusic, ReelOutro } from '@/lib/reels/reelOptions'
 import type { DigestTransition } from '@/lib/reels/renderDigest'
 import type { TtsUsageView } from '@/lib/reels/ttsQuota'
@@ -629,6 +630,19 @@ const lastSeg = (pathname: string) => pathname.split('/').pop() ?? ''
 export const MEDIA_FIXTURE_ROUTES: FixtureRoute[] = [
   // Reels Stüdyosu
   { method: 'GET', path: `${R}/news`, note: 'Haber seçici → /admin/media-studio/reels, /admin/video', respond: ({ search }) => ({ json: newsResponse(search) }) },
+  {
+    method: 'GET',
+    path: `${R}/voice-source`,
+    note: 'Elle yazılan metnin karşılaştırılacağı haber metni (7. haberde alınamaz)',
+    respond: ({ search }) => {
+      const id = search.get('newsId')
+      // Sosyal modülün haberleri (fikstur-haber-…) bu listede yoktur; ilk haberin metniyle yanıtlanır
+      const n = NEWS_ITEMS.find((x) => x.newsId === id) ?? NEWS_ITEMS[0]!
+      if (id === 'fx-news-007') return { status: 404, json: { error: 'Haber bulunamadı' } }
+      const source: VoiceSource = { title: n.title, summary: `${n.title}.`, body: 'Ekiplerin çalışması sürüyor. Ayrıntılar fikstür metnidir.', place: n.city, categoryId: 'gundem' }
+      return { json: { source } }
+    },
+  },
   {
     method: 'GET',
     path: `${R}/library`,

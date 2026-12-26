@@ -11,6 +11,7 @@ import { VOICE_OPTIONS_DEFAULT, type VoiceActionId, type VoiceEditorOptions } fr
 import type { VoiceSource } from '@/lib/reels/voiceEditor/quality'
 import { VoiceEditorPanel } from './VoiceEditorPanel'
 import { useFactGate } from './VoiceDirectorSection'
+import { sourceGate, useNewsSource } from './voiceSource'
 import { cn } from '@/lib/utils'
 import { neutralizeSocialText } from '@/lib/social/sensitiveNews'
 import { VOICE_TEXT_MAX, VOICE_TEXT_TITLE, tidyVoiceText, voiceTextKind, voiceTextProblem, voiceTextSeconds, type VoiceTextKind } from '@/lib/reels/voiceTextRules'
@@ -91,11 +92,13 @@ export function useVoiceText({ newsId, style, active, initial }: { newsId: strin
   const kind: VoiceTextKind = style === 'auto' && entry ? entry.autoKind : known
   const needed = known !== 'none' && kind !== 'none'
   const text = entry?.text ?? ''
-  const gate = useFactGate(needed && kind !== 'intro' ? text : '', entry?.ref ?? null)
-  const problem = !needed ? null : loading ? 'Metin hazırlanıyor.' : voiceTextProblem(text, kind, kind === 'intro' ? VOICE_TEXT_MAX : options.limit) ?? gate.blocked
+  const typed = useNewsSource(newsId, active && needed && kind !== 'intro' && !loading && !entry?.ref && !!text.trim(), options.notes)
+  const ref = entry?.ref ?? typed.source
+  const gate = useFactGate(needed && kind !== 'intro' ? text : '', ref)
+  const problem = !needed ? null : loading ? 'Metin hazırlanıyor.' : voiceTextProblem(text, kind, kind === 'intro' ? VOICE_TEXT_MAX : options.limit) ?? sourceGate(typed.state) ?? gate.blocked
   return {
     kind, needed, text, source: entry?.source ?? null, loading, error, problem, edit, rewrite, restore: undo ? restore : null, undoOwn: undo?.source === 'studio',
-    options, setOptions, ref: entry?.ref ?? null, voice: entry?.voice ?? null, limit: kind === 'intro' ? VOICE_TEXT_MAX : options.limit, gate,
+    options, setOptions, ref, sourceFailed: typed.state === 'failed', voice: entry?.voice ?? null, limit: kind === 'intro' ? VOICE_TEXT_MAX : options.limit, gate,
     stale: !!entry?.opts && entry.opts !== JSON.stringify(options),
     /** Üretime giden metin. Değiştirilmeyen giriş yazısı gönderilmez: yabancı dilli videoda sunucu onu çevirir. */
     approved: needed && entry && !problem && !(kind === 'intro' && entry.source !== 'studio') ? tidyVoiceText(text, kind) : null,
@@ -151,7 +154,7 @@ export function VoiceTextBox({ vt, lang = 'tr' }: { vt: VoiceTextCtl; lang?: str
         ) : null}
       </div>
       {vt.kind !== 'intro' ? (
-        <VoiceEditorPanel value={vt.options} onChange={vt.setOptions} text={vt.text} busy={vt.loading} onAction={vt.rewrite} onUndo={vt.restore} undoLabel={vt.undoOwn ? 'Benim metnime dön' : 'Önceki metne dön'} stale={vt.stale} source={vt.ref} voice={vt.voice} spoken={vt.kind === 'spoken'} gate={vt.gate} />
+        <VoiceEditorPanel value={vt.options} onChange={vt.setOptions} text={vt.text} busy={vt.loading} onAction={vt.rewrite} onUndo={vt.restore} undoLabel={vt.undoOwn ? 'Benim metnime dön' : 'Önceki metne dön'} stale={vt.stale} source={vt.ref} sourceFailed={vt.sourceFailed} voice={vt.voice} spoken={vt.kind === 'spoken'} gate={vt.gate} />
       ) : null}
       {vt.error ? <p role="alert" className="font-semibold text-red-600">{vt.error} Metni kendiniz de yazabilirsiniz.</p> : null}
       {!vt.loading && vt.problem && vt.problem !== vt.gate.blocked && !(vt.error && !vt.text) ? <p role="alert" className="font-semibold text-red-600">{vt.problem}</p> : null}

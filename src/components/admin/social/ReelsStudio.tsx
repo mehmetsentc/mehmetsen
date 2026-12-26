@@ -29,6 +29,7 @@ import { VOICE_OPTIONS_DEFAULT, type VoiceActionId, type VoiceEditorOptions } fr
 import type { VoiceSource } from '@/lib/reels/voiceEditor/quality'
 import { VoiceEditorPanel } from './VoiceEditorPanel'
 import { useFactGate } from './VoiceDirectorSection'
+import { sourceGate, useNewsSource } from './voiceSource'
 import { TikTokPostDialog } from './TikTokPostDialog'
 import { AiBrollBox } from './AiBrollBox'
 import { ReelsVideoPicker, type PickedVideo } from './ReelsVideoPicker'
@@ -516,7 +517,9 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
   // NAHABER VOICE EDITOR: anlatım seçenekleri, kalite denetiminin haber metni ve işlemden önceki metin
   const [voiceOpts, setVoiceOpts] = useState<VoiceEditorOptions>(VOICE_OPTIONS_DEFAULT)
   const [voiceRef, setVoiceRef] = useState<{ source: VoiceSource; voice: string | null; opts: string } | null>(null)
-  const factGate = useFactGate(script, voiceRef?.source ?? null)
+  const typed = useNewsSource(picked?.newsId ?? null, !voiceRef && !!script.trim(), voiceOpts.notes)
+  const voiceSource = voiceRef?.source ?? typed.source
+  const factGate = useFactGate(script, voiceSource)
   const [scriptUndo, setScriptUndo] = useState<{ text: string; source: 'ai' | 'rules' | 'studio' | null } | null>(null)
   const [intro, setIntro] = useState('soft')
   const [outro, setOutro] = useState('mini')
@@ -878,7 +881,8 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
     if (!picked) return
     if (mode === 'upload' && !ownVideo) return setError('Önce bir video yükleyin veya kütüphaneden seçin.')
     if (script.trim().length > scriptLimit) return setError(`Seslendirme metni ${script.trim().length} karakter; seçtiğiniz sınır ${scriptLimit}. «Daha kısa» ile kısaltın ya da sınırı yükseltin.`)
-    if (!introText && script.trim() && factGate.blocked) return setError(factGate.blocked)
+    const unchecked = !introText && script.trim() ? sourceGate(typed.state) ?? factGate.blocked : null
+    if (unchecked) return setError(unchecked)
     setBusy('render')
     setError(null)
     // REELS-12: background job + polling (a video reel can take several minutes)
@@ -948,7 +952,8 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
       onUndo={scriptUndo ? () => (setScript(scriptUndo.text), setScriptSource(scriptUndo.source), setScriptUndo(null)) : null}
       undoLabel={scriptUndo?.source === 'studio' ? 'Benim metnime dön' : 'Önceki metne dön'}
       stale={!!voiceRef && voiceRef.opts !== JSON.stringify(voiceOpts)}
-      source={voiceRef?.source ?? null}
+      source={voiceSource}
+      sourceFailed={typed.state === 'failed'}
       voice={voiceOverride || voiceRef?.voice || null}
       rate={rate}
       spoken={tplVoice}

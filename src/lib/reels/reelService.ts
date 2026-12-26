@@ -481,6 +481,28 @@ async function storyFactsFor(src: ReelSource, sourceBody: string | null, notes?:
   return { text: [mine, neutralizeSocialText(own), neutralizeSocialText(rest.text)].filter(Boolean).join('\n').slice(0, FACTS_MAX), sources: rest.sources }
 }
 
+/**
+ * Elle yazılan metnin karşılaştırılacağı haber metni. Yapay zekâ çağrısı yok. Yazara verilen metin kısaltılır; burada
+ * haberin tamamı ve kendi kaynağımız da bulunur ki haberde yazan bilgi uydurma sayılmasın.
+ */
+export async function newsVoiceSource(newsId: string): Promise<VoiceSource | null> {
+  const snap = await getAdminFirestore().collection(Collections.NEWS).doc(newsId).get()
+  const d = snap.exists ? (snap.data() as Record<string, unknown>) : null
+  if (!d || str(d.status) !== 'published') return null
+  const src = reelSourceFromDoc(d)
+  if (!src.headline) return null
+  const sourceBody = await voiceSourceBody(src)
+  const extra = await storyFactsFor(src, sourceBody)
+  const deep = freshChars(`${src.summary}\n${src.body ?? ''}`) >= DEPTH_FULL
+  const facts = [extra.text, (src.sourceText?.length ?? 0) > (src.body?.length ?? 0) ? src.sourceText : '', deep ? sourceBody : ''].filter(Boolean).join('\n').slice(0, 16_000)
+  return {
+    title: src.headline, summary: src.summary, body: src.body ?? '', place: src.place, categoryId: src.categoryId,
+    category: detectVoiceCategory({ categoryId: src.categoryId, title: src.headline, summary: src.summary, breaking: src.breaking, tone: toneIdOf(src) }),
+    ...(src.breaking ? { breaking: true } : {}),
+    ...(facts ? { facts, sources: extra.sources } : {}),
+  }
+}
+
 /** The editor's decision for one story (also used by the studio «Önizle» step and the digest). */
 export async function planReel(src: ReelSource, opts: ReelBuildOptions = {}): Promise<ReelPlan> {
   const settings = await getReelVoiceSettings()
