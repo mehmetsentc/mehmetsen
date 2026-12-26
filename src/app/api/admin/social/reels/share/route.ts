@@ -115,12 +115,14 @@ export async function POST(request: Request) {
   }
   const target = r.options.find((o) => o.accountId === accountId)
   if (!target || !VIDEO_PLATFORMS.has(target.platform)) return json({ error: 'Bu hesap bu haber için kullanılamaz', code: 'not_found' }, 404)
+  // Tek kimlik: süren işi arayan yer ile işi başlatan yer ayrışırsa ikinci «Paylaş» işi bulamaz
+  const shareJobId = reelJobId(['share', newsId, target.accountId, format, ...(lang ? [lang] : []), ...(style ? [style] : [])])
   if (!target.selectable) {
     // REELS-JOIN (24 Kas): the same user pressed «Paylaş» again (double click, menu reopened)
     // while this account's publish is still running → follow that run instead of reporting
     // a false «Önceki deneme sürüyor» failure. Nothing is published twice (ledger lock).
     if (body.async === true && target.code === 'uncertain_previous_attempt') {
-      const running = await readReelJob(reelJobId(['share', newsId, target.accountId, format]))
+      const running = await readReelJob(shareJobId)
       if (running && running.status === 'running' && running.by === auth.actor.uid) {
         return json({ job: { jobId: running.jobId, status: running.status, result: null, error: null, httpStatus: null }, joined: true }, 202)
       }
@@ -135,7 +137,7 @@ export async function POST(request: Request) {
     // ÇİZİM SIRASI: iş 800 s'de kesilir; 30 s pay bırakılır
     const reelDeadlineAt = Date.now() + (maxDuration - 30) * 1000
     const job = await startReelJob({
-      jobId: reelJobId(['share', newsId, target.accountId, format, ...(lang ? [lang] : []), ...(style ? [style] : [])]),
+      jobId: shareJobId,
       kind: 'share',
       newsId,
       by: uid,
