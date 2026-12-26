@@ -33,6 +33,7 @@ import { cleanForVoice, measuredPunctuation, softenVoiceLanguage } from './voice
 import { VOICE_ACTIONS, VOICE_LIMIT_DEFAULT, VOICE_OPTIONS_DEFAULT, VOICE_STYLES, detectVoiceCategory, type VoiceActionId, type VoiceCategoryId, type VoiceEditorOptions } from './voiceEditor/options'
 import { HOOK_SYSTEM, HOOK_TARGET, SOCIAL, voiceEditorBase, voiceEditorBrief } from './voiceEditor/prompt'
 import { factProblem } from './voiceEditor/claims'
+import { wrongSpeaker } from './speakerMix'
 import { dropRetoldOpening, flowFix, flowFlaws, flowHistory, flowKind, flowLead, flowSystem, dropEchoClosing, guardedFlaws, hasLoss, isFire, isStoryFlow, oldHistory } from './storyFlow'
 import { routeVoiceProfile } from './voiceEditor/profileRouter'
 
@@ -706,7 +707,10 @@ export async function directReel(
     const kept = ss.filter((s, k) => k === 0 || !factProblem(s, src))
     const bad = factProblem(ss[0] ?? '', src) ?? (kept.length < Math.min(3, ss.length) ? factProblem(script, src) : null)
     if (bad) return { ...(await writeReel(i, persona, null, opts)), note: `fact_unverified:${bad}` }
-    if (kept.length < ss.length) script = kept.join(' ')
+    // SÖZÜN SAHİBİ: kaynakta başkasının olan söz bu kişiye söyletilmez; cümle çıkar
+    const owned = kept.filter((s, k) => k === 0 || !wrongSpeaker(s, `${ours}${extra}\n${raw}`))
+    const fair = owned.length >= Math.min(3, kept.length) ? owned : kept
+    if (fair.length < ss.length) script = fair.join(' ')
   }
   return script === r.voiceText ? r : { ...r, voiceText: script.length > limit ? shortenToLimit(script, limit, i.title) : script }
 }
