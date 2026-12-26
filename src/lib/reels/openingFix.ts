@@ -3,6 +3,7 @@
  * — nerede ve kime olduğu söylenmiyordu. Yalnız metnin ve kaynağın zaten söylediği bilgi eklenir. Saf modül.
  */
 import { TURKISH_PROVINCES } from '@/constants/cities'
+import { plainClaim } from './claimForm'
 
 const PROVINCES = new Set(TURKISH_PROVINCES.map((p) => p.name))
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -88,7 +89,7 @@ export function claimOwner(sentence: string): string {
 }
 
 export function completeOpening(sentences: string[], source: string, title = ''): string[] {
-  const out = sentences.map((x) => claimOwner(driverNotWalking(x)))
+  const out = sentences.map((x) => claimOwner(plainClaim(driverNotWalking(x), source)))
   if (out[0]) out[0] = introducedPerson(out[0], source)
   // Başlık olayı öznesiyle söylüyorsa bozuk girişin yerine o okunur
   const head = title.replace(/\s+/g, ' ').trim().replace(/[.!?…]*$/u, '')
