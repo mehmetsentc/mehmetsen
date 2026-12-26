@@ -5,6 +5,7 @@
  * number must exist in the source, length is bounded — otherwise the rule script is used.
  */
 import { freshChars } from './voiceEditor/newsDepth'
+import { CLAIM_RULE } from './claimForm'
 import { completeOpening } from './openingFix'
 import { finalRead } from '@/lib/ai/editorial/finalRead'
 import { rightVictim } from '@/lib/ai/editorial/victim'
@@ -12,6 +13,7 @@ import { missesHeadlineNews } from '@/lib/ai/editorial/headlineNews'
 import { firstPersonLeak, reportedToThirdPerson } from './firstPerson'
 import { maskInnerDots, unmaskDots } from '@/lib/text/sentenceDots'
 import { DEATH_LANGUAGE_RULE, classifySensitivity } from '@/lib/social/sensitiveNews'
+import { freshTense } from '@/lib/text/freshTense'
 import { agePast } from '@/lib/text/pastPerfect'
 import { SPOKEN_SCRIPT_RULES, pruneSpokenScript, tidyScriptPunctuation } from './spokenScriptRules'
 import { guardRoles } from '@/lib/ai/editorial/roleGuard'
@@ -503,7 +505,7 @@ export const NAHABER_VOICE_STYLE =
   '3) GERİLİM VE GEÇİŞ: dönüm noktasını "Ancak", "Üstelik", "Bu sırada" gibi doğal geçişlerle ve kısa vurgu cümleleriyle taşı ("Enkaz altında zamana karşı yarış başladı!", "Ancak canlı yayında işler karıştı!"). Varsa insanı ilgilendiren somut sahneyi ver ("Ekipler en küçük sesi duyabilmek için bölgede sessizlik sağladı."). ' +
   '4) KAPANIŞ: son durumu çerçeveleyen bir cümle ("Konya\'da şimdi bütün gözler enkaz başında. Ekipler çalışmalarını sürdürüyor.") ya da hafif ve tartışmalı haberde izleyiciye tek soru ("Peki sizce bu büyük bir aşk mı, yoksa milyonluk bir dolandırıcılık mı?"). ' +
   '5) TON HABERİN AĞIRLIĞINA GÖRE: afet, son dakika, ilginç olay, magazin, dizi ve TV, spor haberinde canlı ve meraklandırıcı. Çocuk, hastalık, ölüm haberinde ünlemsiz ve sorusuz, sade, eksiksiz ve saygılı ("…1,5 yaşındaki çocuğun hayati tehlikesinin sürdüğü ve doktorlar tarafından yakın gözlem altında tutulduğu belirtildi."). Bilinmeyen ayrıntı varsa tek cümlede söyle. ' +
-  '6) DOĞRULUK DEĞİŞMEZ: kaynakta olmayan olay, sayı, söz, duygu ya da tahmin ekleme; iddiayı sahibine atfet ("öne sürüldü", "iddia edildi"); kimseyi suçlu ilan etme. Kanca ve vurgu olguyla kurulur, abartı sıfatıyla (ŞOK, DEHŞET, korkunç) değil.'
+  '6) DOĞRULUK DEĞİŞMEZ: kaynakta olmayan olay, sayı, söz, duygu ya da tahmin ekleme; iddiayı iddia olarak söyle ("İddiaya göre …"); kimseyi suçlu ilan etme. Kanca ve vurgu olguyla kurulur, abartı sıfatıyla (ŞOK, DEHŞET, korkunç) değil.'
 
 /**
  * KULAK İÇİN TEMEL KURALLAR (18 Ara 2026, Ati242 raporu): 30'a yakın kuralın önüne konan, öncelik
@@ -588,7 +590,7 @@ export function directorPrompt(i: DirectorInput, persona: ReelPersona, oneSenten
     system:
       // NAHABER VOICE EDITOR: bütün editörlerin ve sağlayıcıların ortak temel promptu
       voiceEditorBase(oneSentence ? 120 : voice.limit) + '\n\n' +
-      (oneSentence ? '' : EAR_CORE_RULES) +
+      (oneSentence ? '' : EAR_CORE_RULES + CLAIM_RULE) +
       'Kurallar: yalnızca verilen haberdeki bilgileri kullan, yeni bilgi/yorum/tahmin ekleme; iddiaları sahibine atfet; ' +
       'rakamları kaynakta yazıldığı gibi rakamla yaz (sesli okunuşa sistem çevirir); skorları "4-0" gibi yaz; emoji, etiket, link yok; ' +
       'KULAK İÇİN YAZ (ayrıntısı aşağıdaki SESLENDİRME YAZIMI bölümünde); ' +
@@ -677,7 +679,7 @@ export async function directReel(
   }
   script = rightVictim(script, `${raw}\n${ours}${extra}`, i.title)
   // GİRİŞ (25 Ara 2026): aynı bilgi iki kez söylenmez, «ilk kez küçük uçak» «ilk kez uçak» olmaz
-  if (r.source === 'ai' && !i.action && !opts.oneSentence) script = completeOpening(sentencesOf(dropTwinOpening(script)).map((x) => keepScope(x, `${raw}\n${ours}${extra}`)), `${raw}\n${ours}${extra}`, i.title).join(' ')
+  if (r.source === 'ai' && !i.action && !opts.oneSentence) script = completeOpening(freshTense(sentencesOf(dropTwinOpening(script)), stepTitle(i), `${raw}\n${ours}${extra}`, !!i.history?.trim()).map((x) => keepScope(x, `${raw}\n${ours}${extra}`)), `${raw}\n${ours}${extra}`, i.title).join(' ')
   // Mahkeme, sağlık ve kriz haberinde ünlem yok. En sonda yapılır: giriş onarımı eski olay cümlesini ünleminden tanıyor.
   if (r.source === 'ai' && !i.action && (i.voice ?? VOICE_OPTIONS_DEFAULT).ttsReady && voiceRouteOf(i).grave) script = measuredPunctuation(script, true)
   // OLGU KAPISI: haberin yazmadığı aşama, kamera, «can kaybı yok», tarih, yüzde ya da alıntı okunmaz. Kusurlu ara cümle

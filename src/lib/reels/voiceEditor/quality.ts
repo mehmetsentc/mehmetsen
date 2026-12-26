@@ -7,6 +7,7 @@ import { dropsNaming, opensWithOldDate, opensWithOldEvent } from '@/lib/ai/edito
 import { halfVerdict } from '@/lib/ai/editorial/verdict'
 import { endsAtOrdinal } from '@/lib/text/sentenceDots'
 import { contentStems, slowLead, opensWithHook, leadPresentsNews, leadProblem, placeNames, scriptFlaws, sentencesOf, sourceNumbers } from '../director'
+import { brokenClaim } from '../claimForm'
 import { lostSubject, missingObject, missingSelf } from '../openingFix'
 import { firstPersonLeak } from '../firstPerson'
 import { classifySensitivity } from '@/lib/social/sensitiveNews'
@@ -49,7 +50,7 @@ export function voiceQuality(text: string, o: { limit: number; source?: VoiceSou
 
   add('sinir', 'Karakter sınırı', t.length > o.limit && `${t.length} karakter, sınır ${o.limit}.`, `${t.length}/${o.limit}`, 'fail')
   const me = ss.map(firstPersonLeak).find(Boolean)
-  add('dil', 'Türkçe bütünlüğü', !/[.!?…]["'”’»]?$/u.test(t) ? 'Metin noktayla bitmiyor.' : endsAtOrdinal(t) ? 'Son cümle yarım kalmış görünüyor.' : has('glued') ? 'İki cümle noktasız birleşmiş.' : ENGLISH.test(t) ? 'Metinde İngilizce sözcük var.' : me ? `«${me}» sunucunun kendi sözü gibi duyuluyor; sözün sahibini belirtin.` : null, 'Cümleler tam')
+  add('dil', 'Türkçe bütünlüğü', !/[.!?…]["'”’»]?$/u.test(t) ? 'Metin noktayla bitmiyor.' : endsAtOrdinal(t) ? 'Son cümle yarım kalmış görünüyor.' : has('glued') ? 'İki cümle noktasız birleşmiş.' : ss.some(brokenClaim) ? 'İddia cümlesinin öznesi ek almamış; «İddiaya göre …» diye kurun.' : (t.match(/(?:iddia edil(?:di|iyor)|(?:öne|ileri) sürül(?:dü|üyor))[.!]/gu) ?? []).length > 2 ? '«İddia edildi» çok yineleniyor; «İddiaya göre …» diye kurun.' : ENGLISH.test(t) ? 'Metinde İngilizce sözcük var.' : me ? `«${me}» sunucunun kendi sözü gibi duyuluyor; sözün sahibini belirtin.` : null, 'Cümleler tam')
 
   if (src) {
     const known = sourceNumbers(all)

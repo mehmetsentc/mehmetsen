@@ -14,7 +14,7 @@ import { MERCEK_ROOT, MERCEK_SECTIONS } from '@/lib/mercek/nav'
 import { findSocialStudioLocation, resolveSocialTabHref, visibleSocialStudioSections } from './socialStudioNav'
 import { WORKSPACES, workspaceForPath, workspaceHome, type Workspace, type WorkspaceId } from './workspaces'
 
-export type AdminNavCountKey = 'pending' | 'draft' | 'inbox' | 'smmQueue' | 'messages' | 'comments'
+export type AdminNavCountKey = 'pending' | 'draft' | 'inbox' | 'messages' | 'comments'
 
 export interface AdminNavTab {
   id: string
@@ -141,7 +141,6 @@ function sosyalLegacy(flags: AdminNavFlags, access: AdminNavAccess): AdminNavTab
     href: resolveSocialTabHref(s.tabs[0].href, flags.mediaStudio),
     label: s.label,
     more: !SOSYAL_LEGACY_MAIN.has(s.id),
-    countKey: s.id === 'queue' ? ('smmQueue' as const) : undefined,
   }))
 }
 
