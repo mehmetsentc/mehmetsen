@@ -109,16 +109,19 @@ export function imagesPayload(list: NewsImage[], videoUrl: string): NewsImagesPa
 }
 
 /** Kayıttan sonra listedeki satırı güncellemek için (sunucunun yazdığıyla aynı biçim). */
-export function postPatchFromImages(list: NewsImage[], videoUrl: string, prevMedia: Post['mediaItems']): Partial<Post> & { additionalImages: NewsImagesPayload['additionalImages']; imageCaption: string } {
-  const p = imagesPayload(list, videoUrl)
-  const video = (prevMedia ?? []).find((m) => m.type === 'video')
+export function postPatchFromImages(list: NewsImage[], videoUrls: string | string[], prevMedia: Post['mediaItems']): Partial<Post> & { additionalImages: NewsImagesPayload['additionalImages']; imageCaption: string } {
+  // ÇOKLU VİDEO: önceki kayıttaki video öğeleri, verilen adres sırasıyla korunur
+  const urls = (Array.isArray(videoUrls) ? videoUrls : [videoUrls]).filter(Boolean)
+  const p = imagesPayload(list, urls[0] ?? '')
+  const prevVideos = (prevMedia ?? []).filter((m) => m.type === 'video')
+  const videos = urls.map((u) => prevVideos.find((m) => m.url === u) ?? { type: 'video' as const, url: u, thumbnailUrl: null, caption: null, order: 0 })
   let order = 0
   return {
     coverImageUrl: p.thumbnail,
     imageCaption: p.imageCaption,
     additionalImages: p.additionalImages,
     mediaItems: [
-      ...(video && videoUrl ? [{ ...video, order: order++ }] : []),
+      ...videos.map((v) => ({ ...v, order: order++ })),
       ...list.map((x) => ({ type: 'image' as const, url: x.url, thumbnailUrl: x.url, caption: x.caption || null, alt: x.alt || x.caption || null, order: order++ })),
     ],
   }

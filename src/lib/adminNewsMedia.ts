@@ -28,27 +28,48 @@ export function sanitizeAdditionalImages(
     }))
 }
 
+/** Haberde en çok bu kadar video (reel motoru da en çok 4 video dosyası kullanır). */
+export const MAX_NEWS_VIDEOS = 4
+
+/** Boşları atar, aynı adresi (sorgu dizesi farklı olsa da) bir kez alır, en çok MAX_NEWS_VIDEOS. */
+export function uniqueVideoUrls(urls: ReadonlyArray<string | null | undefined>): string[] {
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const raw of urls) {
+    const u = typeof raw === 'string' ? raw.trim() : ''
+    if (!u) continue
+    const key = u.split('?')[0]!
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(u)
+    if (out.length >= MAX_NEWS_VIDEOS) break
+  }
+  return out
+}
+
 /** Admin editöründen gelen medyayı Firestore mediaItems şemasına çevirir. */
 export function buildEditorMediaItems(input: {
   thumbnail?: string
   thumbnailCaption?: string
   thumbnailAlt?: string
   videoUrl?: string
+  /** ÇOKLU VİDEO (27 Ara 2026): sıralı video adresleri; verilirse `videoUrl` yerine geçer (ilk = ana video). */
+  videoUrls?: string[]
   videoAlt?: string
   additionalImages?: EditorAdditionalImage[]
 }): EditorMediaItem[] {
   const items: EditorMediaItem[] = []
   const thumb = input.thumbnail?.trim() ?? ''
-  const video = input.videoUrl?.trim() ?? ''
+  const videos = uniqueVideoUrls(input.videoUrls ?? (input.videoUrl ? [input.videoUrl] : []))
   const thumbCaption = input.thumbnailCaption?.trim() ?? ''
   const thumbAlt = input.thumbnailAlt?.trim() || thumbCaption
   let order = 0
 
-  if (video) {
+  for (const [i, video] of videos.entries()) {
     items.push({
       type: 'video',
       url: video,
-      thumbnailUrl: thumb || null,
+      thumbnailUrl: i === 0 && thumb ? thumb : null,
       caption: input.videoAlt?.trim() || null,
       alt: input.videoAlt?.trim() || null,
       order: order++,
