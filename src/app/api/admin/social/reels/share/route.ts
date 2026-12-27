@@ -53,7 +53,7 @@ export async function GET(request: Request) {
   const newsId = url.searchParams.get('newsId') ?? ''
   if (!NEWS_RE.test(newsId)) return json({ error: 'newsId gerekli' }, 400)
   const carouselGet = isCarousel(url.searchParams.get('format'))
-  const r = await manualTargetsForNews(auth.actor, newsId, [carouselGet ? 'post' : fmtOf(url.searchParams.get('format'))], Date.now())
+  const r = await manualTargetsForNews(auth.actor, newsId, [carouselGet ? 'post' : fmtOf(url.searchParams.get('format'))], Date.now(), { republish: url.searchParams.get('republish') === '1' })
   if (!r.ok) return json({ error: r.code, code: r.code }, r.status)
   return json({
     accounts: r.options
@@ -80,7 +80,8 @@ export async function POST(request: Request) {
   const style = typeof body.style === 'string' && (body.style === 'kart' || body.style === 'orijinal_video' || body.style === 'kayitli') ? body.style : resolveTemplateId(body.style)
   if (!NEWS_RE.test(newsId)) return json({ error: 'newsId gerekli' }, 400)
   if (isCarousel(body.format)) return carouselPost(auth.actor, body, newsId, accountId, signature, sigTag)
-  const r = await manualTargetsForNews(auth.actor, newsId, [format], Date.now())
+  // YENİDEN GÖNDER (28 Ara 2026): force → yayımlanmış hesap da hedef olabilir; defter kaydı force ile aşılır
+  const r = await manualTargetsForNews(auth.actor, newsId, [format], Date.now(), { republish: body.force === true })
   if (!r.ok) return json({ error: r.code, code: r.code }, r.status)
   // MÜZİK (18 Ara 2026): editörün «Müzikli / Müziksiz» seçimi paylaşırken de geçerli (hazırlanan video yeniden kullanılır)
   const shareMusic = body.music === 'off' ? 'off' : body.music === 'on' ? 'on' : null

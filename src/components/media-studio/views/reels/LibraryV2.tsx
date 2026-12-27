@@ -1,7 +1,7 @@
 'use client'
 
 /** Kaydedilen haber videoları: süzgeçler, etkileşim ve yeniden paylaşım. */
-import { Bookmark, Download, Eye, FileText, Film, Heart, Image as ImageIcon, MessageCircle, Play, RefreshCw, Repeat2, SearchX, Send } from 'lucide-react'
+import { Bookmark, Download, Eye, FileText, Film, Heart, Image as ImageIcon, MessageCircle, Play, RefreshCw, Repeat2, SearchX, Send, Trash2 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useState, type ReactNode } from 'react'
 import { formatCountTr, PLATFORM_TR, type EngagementMetricKey, type EngagementMetrics } from '@/lib/social/engagement/model'
@@ -29,6 +29,11 @@ export interface LibraryCtl {
   setShare: (s: { item: LibraryItem; mode: 'reel' | 'video_story' } | null) => void
   shareFlow: ReactNode
   tiktok: LibraryItem | null
+  /** HATALI VİDEO (28 Ara 2026): kaydı sil (dosya + kapak); haber «Paylaş» ile yeniden üretir */
+  remove: LibraryItem | null
+  setRemove: (it: LibraryItem | null) => void
+  removing: boolean
+  doRemove: () => void
   setTiktok: (i: LibraryItem | null) => void
   tiktokForm: ReactNode
 }
@@ -124,6 +129,7 @@ export function LibraryV2({ c }: { c: LibraryCtl }) {
                       { label: 'MP4 aç', icon: Download, onSelect: () => void window.open(it.url, '_blank', 'noreferrer') },
                       it.coverUrl ? { label: 'Kapağı aç', icon: ImageIcon, onSelect: () => void window.open(it.coverUrl!, '_blank', 'noreferrer') } : null,
                       { label: 'Haberi düzenle', icon: FileText, onSelect: () => router.push(`/admin/news/${it.newsId}/edit`) },
+                      { label: 'Hatalı videoyu sil', icon: Trash2, onSelect: () => c.setRemove(it) },
                     ]} />
                   </div>
                 </div>
@@ -142,6 +148,19 @@ export function LibraryV2({ c }: { c: LibraryCtl }) {
             <p className="text-[15px] font-semibold">{c.share.item.headline}</p>
             <Segmented label="Paylaşım biçimi" options={[{ id: 'reel', label: 'Reels' }, { id: 'video_story', label: 'Video hikâye' }]} value={c.share.mode} onChange={(mode) => c.setShare({ item: c.share!.item, mode })} className="w-full [&>button]:flex-1 [&>button]:justify-center" />
             {c.shareFlow}
+          </div>
+        ) : null}
+      </Drawer>
+      <Drawer open={!!c.remove} onClose={() => (c.removing ? undefined : c.setRemove(null))} title="Hatalı videoyu sil" width={460}>
+        {c.remove ? (
+          <div className="space-y-3">
+            <p className="text-[15px] font-semibold">{c.remove.headline}</p>
+            <p className="text-[13px]">Video ve kapak dosyası silinir, kayıt Kaydedilenler'den kalkar. Sosyal medyadaki paylaşımlar silinmez.</p>
+            <p className="st-meta">Yeniden üretmek için haberde «Paylaş»a basın; video sıfırdan üretilir. Aynı hesaplara göndermek için paylaşırken «Daha önce paylaşılan hesaplara yeniden gönder» kutusunu işaretleyin.</p>
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" disabled={c.removing} onClick={() => c.setRemove(null)}>Vazgeç</Button>
+              <Button variant="primary" icon={Trash2} busy={c.removing} onClick={c.doRemove}>Sil</Button>
+            </div>
           </div>
         ) : null}
       </Drawer>

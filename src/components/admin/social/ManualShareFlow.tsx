@@ -88,7 +88,7 @@ const CODE_TEXT: Record<string, string> = {
  * and published account by account (one request each, so each has its own budget).
  */
 type VideoSig = { mode: 'nahaber' | 'none' | 'custom'; name?: string; handle?: string }
-async function sendVideoShare(input: { newsId: string; mode: 'reel' | 'video_story'; targets: TargetSelection; names: Map<string, string>; music?: 'on' | 'off'; signature?: VideoSig; lang?: string | null; style?: string | null; voiceText?: string | null }, onProgress?: (done: number, total: number) => void): Promise<ManualShareResult> {
+async function sendVideoShare(input: { newsId: string; mode: 'reel' | 'video_story'; targets: TargetSelection; names: Map<string, string>; music?: 'on' | 'off'; signature?: VideoSig; lang?: string | null; style?: string | null; voiceText?: string | null; force?: boolean }, onProgress?: (done: number, total: number) => void): Promise<ManualShareResult> {
   // THREADS-VIDEO-1: Threads takes the reel as a video post (no video story).
   const list = (['instagram', 'facebook', ...(input.mode === 'reel' ? (['threads', 'youtube'] as const) : [])] as const).flatMap((p) => input.targets[p].map((id) => ({ platform: p, accountId: id })))
   if (list.length === 0) return { ok: false, status: 400, overall: 'error', rows: [], message: CODE_TEXT.target_required }
@@ -108,7 +108,7 @@ async function sendVideoShare(input: { newsId: string; mode: 'reel' | 'video_sto
     onProgress?.(i++, list.length + 1)
     let row: TargetRowLike = { platform: t.platform, accountId: t.accountId, accountName: input.names.get(t.accountId) ?? null, format: input.mode, success: false, code: null, error: null, ledgerStatus: null, externalPostId: null }
     // MÜZİK (18 Ara 2026): seçim paylaşma adımına da gider; yoksa video seçimsiz yeniden üretiliyordu (müziksiz)
-    const job = await runReelJob('/api/admin/social/reels/share', { newsId: input.newsId, accountId: t.accountId, format: input.mode, async: true, ...(input.music && input.style !== 'kayitli' ? { music: input.music } : {}), ...(input.signature ? { signature: input.signature } : {}), ...(input.lang ? { lang: input.lang } : {}), ...(input.style ? { style: input.style } : {}), ...(input.voiceText && input.style !== 'kayitli' ? { voiceText: input.voiceText } : {}) })
+    const job = await runReelJob('/api/admin/social/reels/share', { newsId: input.newsId, accountId: t.accountId, format: input.mode, async: true, ...(input.force ? { force: true } : {}), ...(input.music && input.style !== 'kayitli' ? { music: input.music } : {}), ...(input.signature ? { signature: input.signature } : {}), ...(input.lang ? { lang: input.lang } : {}), ...(input.style ? { style: input.style } : {}), ...(input.voiceText && input.style !== 'kayitli' ? { voiceText: input.voiceText } : {}) })
     if (!job.ok) {
       row = { ...row, error: job.error }
     } else {
@@ -129,9 +129,9 @@ async function sendVideoShare(input: { newsId: string; mode: 'reel' | 'video_sto
  * REELS-5: several accounts are sent one request each — a single request for many
  * accounts outlived the 100 s edge timeout (HTTP 524) while the server kept publishing.
  */
-export async function sendManualShare(input: { newsId: string; mode: ShareMode; targets: TargetSelection; extra?: Record<string, unknown>; names?: Map<string, string>; music?: 'on' | 'off'; signature?: VideoSig; lang?: string | null; style?: string | null; voiceText?: string | null }, onProgress?: (done: number, total: number) => void): Promise<ManualShareResult> {
+export async function sendManualShare(input: { newsId: string; mode: ShareMode; targets: TargetSelection; extra?: Record<string, unknown>; names?: Map<string, string>; music?: 'on' | 'off'; signature?: VideoSig; lang?: string | null; style?: string | null; voiceText?: string | null; /** YENİDEN GÖNDER: yayımlanmış hesaplara ikinci kez gönder (defter kaydı aşılır) */ force?: boolean }, onProgress?: (done: number, total: number) => void): Promise<ManualShareResult> {
   if (input.mode === 'reel' || input.mode === 'video_story') {
-    return sendVideoShare({ newsId: input.newsId, mode: input.mode, targets: { ...input.targets, threads: [] }, names: input.names ?? new Map(), music: input.music, signature: input.signature, lang: input.lang, style: input.style, voiceText: input.voiceText }, onProgress)
+    return sendVideoShare({ newsId: input.newsId, mode: input.mode, targets: { ...input.targets, threads: [] }, names: input.names ?? new Map(), music: input.music, signature: input.signature, lang: input.lang, style: input.style, voiceText: input.voiceText, force: input.force }, onProgress)
   }
   // YouTube yalnız Reels (Shorts) yolundan gider; gönderi / hikâyede seçili kalsa bile gönderilmez.
   const sel: TargetSelection = input.mode === 'story' ? { ...input.targets, threads: [], youtube: [] } : { ...input.targets, youtube: [] }
@@ -186,7 +186,7 @@ async function sendPostCards(newsId: string, template: NewsCardTemplate, aspect:
   return { ok: overall === 'published' || overall === 'partial', status: 200, overall, rows, message: null }
 }
 
-async function sendManualShareBatch(input: { newsId: string; mode: ShareMode; extra?: Record<string, unknown> }, sel: TargetSelection): Promise<ManualShareResult> {
+async function sendManualShareBatch(input: { newsId: string; mode: ShareMode; extra?: Record<string, unknown>; force?: boolean }, sel: TargetSelection): Promise<ManualShareResult> {
   const token = (await auth.currentUser?.getIdToken()) ?? ''
   let res: Response
   try {
@@ -194,7 +194,7 @@ async function sendManualShareBatch(input: { newsId: string; mode: ShareMode; ex
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ ...(input.extra ?? {}), ids: [input.newsId], mode: input.mode, manual: true, force: false, platforms: platformsOf(sel), targets: explicitTargets(sel) }),
+      body: JSON.stringify({ ...(input.extra ?? {}), ids: [input.newsId], mode: input.mode, manual: true, force: input.force === true, platforms: platformsOf(sel), targets: explicitTargets(sel) }),
     })
   } catch {
     return { ok: false, status: 0, overall: 'error', rows: [], message: unreadableResponseText(0) }
@@ -288,6 +288,8 @@ export function ManualShareFlow({
   const [editTargets, setEditTargets] = useState(false)
   const showSummary = targetsLocked && !editTargets
   const [targets, setTargets] = useState<TargetSelection>(initialTargets ?? EMPTY_TARGETS)
+  // YENİDEN GÖNDER (28 Ara 2026): hatalı video düzeltildiyse daha önce paylaşılan hesaplara ikinci kez gönderilir
+  const [republish, setRepublish] = useState(false)
   const [postStyle, setPostStyle] = useState<PostStyle>('klasik')
   const [postAspect, setPostAspect] = useState<CardAspect>('4:5')
   const [options, setOptions] = useState<TargetOption[]>([])
@@ -340,7 +342,7 @@ export function ManualShareFlow({
       if (mode === 'post') {
         r = await sendPostCards(newsId, POST_STYLE_TEMPLATE[postStyle], postAspect, sel, names)
       } else {
-        r = await sendManualShare({ newsId, mode, targets: sel, names, ...(isVideo ? (savedVideo ? { style: 'kayitli' } : { music, ...(sig.mode !== 'nahaber' ? { signature: sig } : {}), ...(lang !== 'tr' ? { lang } : {}), ...(style !== 'auto' ? { style } : {}), ...(vt.approved ? { voiceText: vt.approved } : {}) }) : {}) }, (done, total) => setProgress({ done, total }))
+        r = await sendManualShare({ newsId, mode, targets: sel, names, ...(republish ? { force: true } : {}), ...(isVideo ? (savedVideo ? { style: 'kayitli' } : { music, ...(sig.mode !== 'nahaber' ? { signature: sig } : {}), ...(lang !== 'tr' ? { lang } : {}), ...(style !== 'auto' ? { style } : {}), ...(vt.approved ? { voiceText: vt.approved } : {}) }) : {}) }, (done, total) => setProgress({ done, total }))
       }
     } finally {
       sendingRef.current = false
@@ -408,7 +410,8 @@ export function ManualShareFlow({
       <ShareFlowV2
         c={{
           stage, setStage, onClose, title: newsTitle, modeText: mode === 'post' ? `${MODE_TEXT[mode]} · ${POST_STYLE_LABEL[postStyle]} · ${postAspect}` : MODE_TEXT[mode], isVideo, savedVideo, count, labels,
-          picker: <ComposerTargetPicker newsId={newsId} mode={mode} value={targets} onChange={setTargets} onOptions={setOptions} />,
+          picker: <ComposerTargetPicker newsId={newsId} mode={mode} republish={republish} value={targets} onChange={setTargets} onOptions={setOptions} />,
+          republish: { on: republish, set: setRepublish },
           post: mode === 'post' ? { styles: (Object.keys(POST_STYLE_LABEL) as PostStyle[]).map((id) => ({ id, label: POST_STYLE_LABEL[id] })), style: postStyle, setStyle: (v) => setPostStyle(v as PostStyle), aspects: POST_ASPECTS, aspect: postAspect, setAspect: (v) => setPostAspect(v as CardAspect) } : null,
           text: hasText ? { box: <VoiceTextBox vt={vt} lang={lang} />, summary: <VoiceTextSummary vt={vt} onEdit={() => setStage(textStage)} />, blocked: !!vt.problem, inline: targetsLocked, next: toConfirm, back: () => setStage(textStage) } : null,
           summary: showSummary ? { loading: !options.length, edit: () => setEditTargets(true) } : null,
@@ -459,8 +462,14 @@ export function ManualShareFlow({
             </section>
           ) : null}
           {/* özet görünürken de yüklü kalır: hesap adları ve uygunluk buradan gelir */}
+          {!showSummary ? (
+            <label className="flex items-start gap-2 text-[11px]">
+              <input type="checkbox" className="mt-0.5" checked={republish} onChange={(e) => setRepublish(e.target.checked)} />
+              <span><span className="font-semibold">Daha önce paylaşılan hesaplara yeniden gönder</span> — hatalı video düzeltildiğinde; yayımlanmış hesaplar da seçilebilir olur, sonucu belirsiz olanlar yine engellidir.</span>
+            </label>
+          ) : null}
           <div className={cn('overflow-auto', compact ? 'max-h-80' : 'max-h-[55vh]', showSummary && 'hidden')}>
-            <ComposerTargetPicker newsId={newsId} mode={mode} value={targets} onChange={setTargets} onOptions={setOptions} />
+            <ComposerTargetPicker newsId={newsId} mode={mode} republish={republish} value={targets} onChange={setTargets} onOptions={setOptions} />
           </div>
           {mode === 'post' && (
             <div className="space-y-1.5 rounded-lg border border-white/10 bg-white/5 p-2.5">

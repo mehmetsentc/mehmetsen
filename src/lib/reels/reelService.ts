@@ -72,7 +72,7 @@ import { classifyVideoUrl, newsVideoCandidates, resolveNewsVideo, type NewsVideo
 import { prepareSourceVideo } from './sourceVideo'
 import { fitVideoToReel } from './originalOverlay'
 
-const BUCKET =
+export const REEL_BUCKET =
   process.env.FIREBASE_STORAGE_BUCKET ?? `${process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID}.firebasestorage.app`
 const MAX_MEDIA_BYTES = 200 * 1024 * 1024
 
@@ -136,7 +136,7 @@ function reelVideoFiles(src: Pick<ReelSource, 'videoUrl' | 'videoFiles' | 'video
 
 /** `v` (Storage generation) busts edge caches after a re-render. */
 export function reelPublicUrl(newsId: string, v?: string | number | null): string {
-  return `https://storage.googleapis.com/${BUCKET}/${reelStoragePath(newsId)}${v ? `?v=${encodeURIComponent(String(v))}` : ''}`
+  return `https://storage.googleapis.com/${REEL_BUCKET}/${reelStoragePath(newsId)}${v ? `?v=${encodeURIComponent(String(v))}` : ''}`
 }
 
 function str(v: unknown): string {
@@ -310,8 +310,14 @@ export function aiBrollPaths(d: Record<string, unknown>): string[] {
     .slice(0, 3)
 }
 
+/** Kaynak siteler tarayıcı kimliği olmayan isteğe 403 verebiliyor (i.yenihaberden.com, 27 Ara 2026). */
+const MEDIA_FETCH_HEADERS: Record<string, string> = {
+  'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36',
+  Accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+}
+
 async function fetchBytes(url: string): Promise<Buffer> {
-  const res = await fetch(url, { signal: AbortSignal.timeout(30_000) })
+  const res = await fetch(url, { signal: AbortSignal.timeout(30_000), headers: MEDIA_FETCH_HEADERS })
   if (!res.ok) throw new Error(`reels: media ${res.status}`)
   const len = Number(res.headers.get('content-length') || 0)
   if (len > MAX_MEDIA_BYTES) throw new Error('reels: media too large')
@@ -733,11 +739,17 @@ export async function resolveReelMedia(src: ReelSource, tag: string, storeKey: s
       console.warn(`[reels] story video unusable (${v.reason}), using photos`)
     }
     if (src.imageUrl) {
-      const data = await fetchBytes(src.imageUrl)
-      // the other photos are optional: a failed fetch just drops that slide
-      const more = (await Promise.allSettled((src.imageUrls ?? []).map((u) => fetchBytes(u))))
-        .flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))
-      return { media: { kind: 'image', data, ...(more.length ? { more } : {}) }, tmp: null }
+      // GÖRSEL YEDEĞİ (28 Ara 2026): ana görsel inmezse (403, zaman aşımı) sıradaki görsel ana görsel olur;
+      // eskiden ilk görsel düşünce bütün medya düşüyor, video marka paneliyle görselsiz çıkıyordu
+      const got = await Promise.allSettled([src.imageUrl, ...(src.imageUrls ?? [])].map((u) => fetchBytes(u)))
+      const ok = got.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))
+      if (!ok.length) {
+        const why = got[0]!.status === 'rejected' ? (got[0]!.reason instanceof Error ? got[0]!.reason.message : String(got[0]!.reason)) : '?'
+        throw new Error(`hiçbir görsel indirilemedi (${why})`)
+      }
+      if (got[0]!.status === 'rejected') console.warn(`[reels] ana görsel indirilemedi, sıradaki görsel kullanılıyor: ${got[0]!.reason instanceof Error ? got[0]!.reason.message : got[0]!.reason}`)
+      const [data, ...more] = ok
+      return { media: { kind: 'image', data: data!, ...(more.length ? { more } : {}) }, tmp: null }
     }
   } catch (err) {
     console.warn('[reels] media fetch failed, using brand panel:', err instanceof Error ? err.message : err)
@@ -836,7 +848,7 @@ async function saveReelCover(newsId: string, src: ReelSource, style: ReelStyle, 
       const { renderReelCover } = await import('./reelCover')
       jpg = await renderReelCover({ headline: src.headline, summary: src.summary, category: src.category, place: src.place, style, breaking: src.breaking, image, variant: variant === 'kategori' ? 'foto' : variant, accent })
     }
-    const file = getAdminStorage().bucket(BUCKET).file(reelCoverStoragePath(newsId))
+    const file = getAdminStorage().bucket(REEL_BUCKET).file(reelCoverStoragePath(newsId))
     await file.save(jpg, { resumable: false, metadata: { contentType: 'image/jpeg', cacheControl: 'public, max-age=86400', metadata: { variant, accent: accent ?? '' } } })
     await file.makePublic()
     let gen: string | number = Date.now()
@@ -846,7 +858,7 @@ async function saveReelCover(newsId: string, src: ReelSource, style: ReelStyle, 
     } catch {
       // keep the timestamp
     }
-    return `https://storage.googleapis.com/${BUCKET}/${reelCoverStoragePath(newsId)}?v=${encodeURIComponent(String(gen))}`
+    return `https://storage.googleapis.com/${REEL_BUCKET}/${reelCoverStoragePath(newsId)}?v=${encodeURIComponent(String(gen))}`
   } catch (err) {
     console.warn('[reels] cover failed:', err instanceof Error ? err.message : err)
     return null
@@ -855,14 +867,14 @@ async function saveReelCover(newsId: string, src: ReelSource, style: ReelStyle, 
 
 /** Existing cover URL, or a fresh one (older reels had none). */
 async function coverFor(newsId: string, src: ReelSource, style: ReelStyle, variant: CoverVariant, accent: string | null = null): Promise<{ url: string | null; created: boolean }> {
-  const file = getAdminStorage().bucket(BUCKET).file(reelCoverStoragePath(newsId))
+  const file = getAdminStorage().bucket(REEL_BUCKET).file(reelCoverStoragePath(newsId))
   try {
     const [exists] = await file.exists()
     if (exists) {
       const [m] = await file.getMetadata()
       const md = (m.metadata ?? {}) as Record<string, string>
       const v = md.variant === 'foto' ? 'kategori' : md.variant
-      if ((!v || v === variant) && (md.accent ?? '') === (accent ?? '')) return { url: `https://storage.googleapis.com/${BUCKET}/${reelCoverStoragePath(newsId)}?v=${encodeURIComponent(String(m.generation ?? ''))}`, created: false }
+      if ((!v || v === variant) && (md.accent ?? '') === (accent ?? '')) return { url: `https://storage.googleapis.com/${REEL_BUCKET}/${reelCoverStoragePath(newsId)}?v=${encodeURIComponent(String(m.generation ?? ''))}`, created: false }
     }
   } catch {
     // fall through and render
@@ -1038,7 +1050,7 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
   if ((autoish || opts.quotaFallback) && opts.musicChoice == null && rule.music === 'off') {
     opts = { ...opts, musicChoice: 'off', ...(isReelMusic(opts.music) && opts.music !== 'auto' ? {} : { music: 'none' }) }
   }
-  const bucket = getAdminStorage().bucket(BUCKET)
+  const bucket = getAdminStorage().bucket(REEL_BUCKET)
   // İMZA: NaHaber dışı imzalı video haberin ana videosunun üzerine yazılmaz (kütüphane / akış NaHaber videosunu kullanır)
   const sig = opts.signature && opts.signature.mode !== 'nahaber' ? opts.signature : null
   // ORİJİNAL VİDEO + FİLİGRAN: imzalı / dilli sürümü başka tarzın dosyasıyla karışmasın
@@ -1046,7 +1058,7 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
   const ovTag = originalOverlay ? '_of' : ''
   const sigPath = sig ? `videos/reels/signed/${newsId}_${createHash('sha1').update(JSON.stringify(sig)).digest('hex').slice(0, 10)}${ovTag}.mp4` : langCode ? `videos/reels/lang/${newsId}_${langCode}${ovTag}.mp4` : null
   const file = bucket.file(sigPath ?? reelStoragePath(newsId))
-  const fileUrl = (gen: string | number | null) => (sigPath ? `https://storage.googleapis.com/${BUCKET}/${sigPath}${gen ? `?v=${encodeURIComponent(String(gen))}` : ''}` : reelPublicUrl(newsId, gen))
+  const fileUrl = (gen: string | number | null) => (sigPath ? `https://storage.googleapis.com/${REEL_BUCKET}/${sigPath}${gen ? `?v=${encodeURIComponent(String(gen))}` : ''}` : reelPublicUrl(newsId, gen))
   // İmzalı / dilli video eskiden metne bakılmadan yeniden kullanılıyordu: onaylanan metin, tarz ve müzikle üretilmemişse yenilenir
   const approvedKey = opts.voiceText ? createHash('sha1').update(JSON.stringify([opts.voiceText.replace(/\s+/g, ' ').trim(), opts.template ?? '', opts.musicChoice ?? ''])).digest('hex').slice(0, 12) : ''
   if ((sig || langCode) && !originalOverlay && !opts.force && !opts.dryRun) {
@@ -1536,7 +1548,7 @@ export async function buildVideoCarouselForNews(newsId: string, opts: { by?: str
     if (p?.hash === hash && Array.isArray(p.slides) && p.slides.length >= 2) return { newsId, slides: p.slides, reused: true, note: null }
   }
   const { renderCarouselSlide } = await import('./originalOverlay')
-  const bucket = getAdminStorage().bucket(BUCKET)
+  const bucket = getAdminStorage().bucket(REEL_BUCKET)
   const slides: CarouselSlide[] = []
   const skipped: string[] = []
   const tmps: string[] = []
@@ -1544,7 +1556,7 @@ export async function buildVideoCarouselForNews(newsId: string, opts: { by?: str
     const name = `reels/carousel/${newsId}/${hash}/${slides.length}.${kind === 'video' ? 'mp4' : 'jpg'}`
     await bucket.file(name).save(await fs.readFile(local), { resumable: false, metadata: { contentType: kind === 'video' ? 'video/mp4' : 'image/jpeg', cacheControl: 'public, max-age=86400' } })
     await bucket.file(name).makePublic()
-    slides.push({ kind, url: `https://storage.googleapis.com/${BUCKET}/${name}`, seconds })
+    slides.push({ kind, url: `https://storage.googleapis.com/${REEL_BUCKET}/${name}`, seconds })
   }
   try {
     for (const [i, v] of files.entries()) {

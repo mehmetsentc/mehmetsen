@@ -57,6 +57,29 @@ export async function recordReel(r: ReelRecordInput): Promise<void> {
   )
 }
 
+/**
+ * HATALI VİDEO (28 Ara 2026): kaydı kütüphaneden ve akış dizininden düşürür, haberdeki reel alanlarını siler.
+ * Dosyaların silinmesi çağıranın işidir (Storage). Bir sonraki «Paylaş» videoyu sıfırdan üretir.
+ */
+export async function forgetReel(newsId: string): Promise<void> {
+  const db = getAdminFirestore()
+  const ref = db.collection(REEL_VIDEOS).doc(newsId)
+  const idxRef = db.collection(REEL_VIDEOS).doc(INDEX_DOC)
+  await db.runTransaction(async (tx) => {
+    const idx = await tx.get(idxRef)
+    const items = ((idx.exists ? idx.get('items') : null) ?? {}) as Record<string, IndexEntry>
+    if (items[newsId]) {
+      delete items[newsId]
+      tx.set(idxRef, { items, updatedAt: FieldValue.serverTimestamp() })
+    }
+    tx.delete(ref)
+  })
+  await db.collection(Collections.NEWS).doc(newsId).set(
+    { reelVideoUrl: FieldValue.delete(), reelCoverUrl: FieldValue.delete(), reelUpdatedAt: FieldValue.delete() },
+    { merge: true },
+  )
+}
+
 function iso(v: unknown): string | null {
   const t = v as { toDate?: () => Date } | null
   return t && typeof t.toDate === 'function' ? t.toDate().toISOString() : null
