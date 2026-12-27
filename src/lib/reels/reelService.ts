@@ -1417,15 +1417,20 @@ async function sceneMediaFor(src: ReelSource, newsId: string, first: ReelMedia, 
     if (pm.duration < 1) continue
     list.push({ kind: 'video', path: filePath, duration: pm.duration, hasAudio: pm.hasAudio, ...(pm.width ? { width: pm.width, height: pm.height } : {}) })
   }
-  // Haber videolu ise yalnız video sahneleri kullanılır — fotoğraf eklenmez
-  if (list.some((m) => m.kind === 'video')) return { list, tmps }
-  if (first.kind === 'image') {
-    for (const data of [first.data, ...(first.more ?? [])]) list.push({ kind: 'image', data })
-  } else {
+  const photoScenes = async (): Promise<import('./renderScenes').SceneMedia[]> => {
+    if (first.kind === 'image') return [first.data, ...(first.more ?? [])].map((data) => ({ kind: 'image' as const, data }))
     const urls = [src.imageUrl, ...(src.imageUrls ?? [])].filter((u): u is string => !!u).slice(0, 8)
     const got = await Promise.allSettled(urls.map((u) => fetchBytes(u)))
-    for (const g of got) if (g.status === 'fulfilled') list.push({ kind: 'image', data: g.value })
+    return got.flatMap((g) => (g.status === 'fulfilled' ? [{ kind: 'image' as const, data: g.value }] : []))
   }
+  if (list.some((m) => m.kind === 'video')) {
+    // Haber videolu ise yalnız video sahneleri kullanılır — fotoğraf eklenmez…
+    if (!src.mixPhotos) return { list, tmps }
+    // …ÇOKLU VİDEO (27 Ara 2026): editör «fotoğrafları da kullan» dediyse fotoğraflar videoların arasına girer
+    const { mixScenes } = await import('./sceneMix')
+    return { list: mixScenes(list, await photoScenes()), tmps }
+  }
+  list.push(...(await photoScenes()))
   // HABERE AI GÖRÜNTÜ: haberin kendi videosu yoksa temsili AI klipleri fotoğrafların arasına girer
   // (hassas haberde kullanılmaz; sahnede «Temsili görüntü · AI» yazar)
   if (src.aiBroll?.length && !avoidIncidentFootage({ title: src.headline, summary: src.summary })) {
