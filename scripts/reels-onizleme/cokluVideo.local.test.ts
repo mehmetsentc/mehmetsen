@@ -7,7 +7,7 @@
 import { expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 import { promises as fs } from 'node:fs'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import os from 'node:os'
 import path from 'node:path'
 import ffmpegPath from 'ffmpeg-static'
@@ -17,7 +17,7 @@ import { mixScenes } from '@/lib/reels/sceneMix'
 const FF = ffmpegPath as unknown as string
 const ORNEK = path.resolve('scripts/reels-onizleme/ornek')
 const OUT = process.env.OUT ?? path.join(os.tmpdir(), 'nahaber-coklu-video')
-const probe = (f: string) => Number(execFileSync(FF.replace(/ffmpeg$/, 'ffprobe'), ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f]).toString().trim())
+const probe = (f: string) => { const r = spawnSync(FF, ['-i', f], { encoding: 'utf8' }); const m = /Duration: (\d+):(\d+):([\d.]+)/.exec(r.stderr ?? ''); return m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) : 0 } // ffprobe paketi yok; süre ffmpeg -i çıktısından
 
 it('iki video + fotoğraflar tek reelde birleşir', async () => {
   await fs.mkdir(OUT, { recursive: true })
