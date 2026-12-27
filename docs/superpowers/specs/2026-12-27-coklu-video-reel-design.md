@@ -46,3 +46,12 @@ videoların arasına girsin.
 ## Yapımcıya kalan
 Bileşen yerleşimi (Ek Görseller kartlarıyla aynı dil), ilerleme çubuğu davranışı,
 testlerin yeri (mevcut `adminNewsMedia`, `reelService` testleri yanına).
+
+## İnceleme sonrası kararlar (27 Ara 2026, gece)
+
+- **Ana video = Düzenle'deki sıra.** `mediaItems` içindeki video listesi varsa ilk dosya ana videodur; NaHaber depolu / dış kaynak tercihi uygulanmaz. Liste varken eski `playbackUrl` / `videoEmbedUrl` / gövde videoları üretime girmez.
+- **Kırpma yalnız ana videoda;** diğer videolar listedeki sırayla yine sahnelere girer (reel ve kaydırmalı gönderi).
+- **Yeniden üretim:** video listesi, kırpma veya «fotoğrafları da kullan» değiştiğinde video ile üretilmiş reel yeniden üretilir; tek video başka videoyla değişince ya da bütün videolar kaldırılınca da. İmzalı ve yabancı dil sürümleri de aynı denetimden geçer.
+- **Sahne sırası:** video ile başlayan karışık liste (V F F V F) olduğu gibi kullanılır; cümle sayısı malzemeden azsa önce sondaki fotoğraflar düşer, her video görünür.
+- **Kaydırmalı gönderi** «fotoğrafları da kullan» açıkken fotoğrafları çok videolu gönderiye de ekler.
+- **Kapsam dışı (bilinçli):** Orijinal Video / kart / sahadan tarzları tek video kullanır (UI'da «sahne tarzlarında» notu var); medya editörü yedeği (`videoOriginal`) eski listeyi tutar, başka ajanın alanı.
