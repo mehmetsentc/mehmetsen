@@ -685,7 +685,7 @@ export function EditMediaSection({
             )}
           </p>
           {videoUrls.length > 1 && (
-            <span className="text-[11px] text-[rgb(var(--color-muted))]">Reelde bu sırayla, geçişlerle birleşir</span>
+            <span className="text-[11px] text-[rgb(var(--color-muted))]" title="Sahne tarzlarında (AI önerisi, Sosyal Haber, Altyazılı, Sahadan…) bütün videolar kullanılır; «Orijinal Video» tarzları yalnız ana videoyu kullanır.">Reelde bu sırayla, geçişlerle birleşir · kırpma yalnız ana videoda</span>
           )}
         </div>
 
@@ -744,7 +744,7 @@ export function EditMediaSection({
         })}
 
         {videoUrl && !isYouTube && onVideoTrimChange && (
-          <VideoTrimPanel videoRef={videoElRef} value={videoTrim} onChange={onVideoTrimChange} />
+          <VideoTrimPanel key={videoUrl} videoRef={videoElRef} value={videoTrim} onChange={onVideoTrimChange} />
         )}
 
         <button

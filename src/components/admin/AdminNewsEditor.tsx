@@ -413,7 +413,9 @@ export function AdminNewsEditor({
   // ÇOKLU VİDEO (27 Ara 2026): sıralı videolar; ilki ana video (eski `videoUrl` alanı)
   const [videoUrls, setVideoUrls] = useState<string[]>(() => uniqueVideoUrls((post?.mediaItems ?? []).filter((m) => m.type === 'video').map((m) => m.url)))
   const videoUrl = videoUrls[0] ?? ''
-  const [reelMixPhotos, setReelMixPhotos] = useState<boolean>((post as { reelMixPhotos?: unknown } | undefined)?.reelMixPhotos === true)
+  // undefined = kayıttan henüz okunmadı (gönderilmez; açık ayar yanlışlıkla silinmesin)
+  const postMix = (post as { reelMixPhotos?: unknown } | undefined)?.reelMixPhotos
+  const [reelMixPhotos, setReelMixPhotos] = useState<boolean | undefined>(postMix !== undefined ? postMix === true : mode === 'create' ? false : undefined)
   // Taranan haberlerde bazı görseller yalnız mediaItems'tadır; listeye alınmazsa kaydedince silinirlerdi.
   const [additionalImages, setAdditionalImages] = useState<AdditionalImageItem[]>(() =>
     post ? newsImagesOf(post).filter((img) => img.url !== post.coverImageUrl?.trim()) : []
@@ -430,7 +432,7 @@ export function AdminNewsEditor({
   )
   const [tagInput, setTagInput] = useState('')
   useEffect(() => {
-    if ((relatedNews !== null && videoTrim !== undefined) || !post?.id) return
+    if ((relatedNews !== null && videoTrim !== undefined && reelMixPhotos !== undefined) || !post?.id) return
     let alive = true
     void (async () => {
       try {
@@ -443,7 +445,7 @@ export function AdminNewsEditor({
         if (alive && doc) {
           setRelatedNews((cur) => cur ?? sanitizeRelatedNews(doc.relatedNews, post.id))
           setVideoTrim((cur) => (cur === undefined ? sanitizeVideoTrim(doc.videoTrim) : cur))
-          if (doc.reelMixPhotos === true) setReelMixPhotos(true)
+          setReelMixPhotos((cur) => (cur === undefined ? doc.reelMixPhotos === true : cur))
         }
       } catch {
         /* liste null kalır */
@@ -644,7 +646,7 @@ export function AdminNewsEditor({
     imageCaption,
     videoUrl,
     videoUrls,
-    reelMixPhotos,
+    ...(reelMixPhotos !== undefined ? { reelMixPhotos } : {}),
     ...(videoTrim !== undefined ? { videoTrim: videoUrl.trim() ? videoTrim : null } : {}),
     additionalImages,
     tags: payloadTags,
@@ -1357,8 +1359,8 @@ export function AdminNewsEditor({
         thumbnail={thumbnail}
         thumbnailCaption={imageCaption}
         videoUrls={videoUrls}
-        mixPhotos={reelMixPhotos}
-        onMixPhotosChange={setReelMixPhotos}
+        mixPhotos={reelMixPhotos === true}
+        onMixPhotosChange={(v) => setReelMixPhotos(v)}
         additionalImages={additionalImages}
         articleTitle={title}
         articleContent={content}

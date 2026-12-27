@@ -96,14 +96,14 @@ export function reelCoverStoragePath(newsId: string): string {
 type VideoKeySource = Pick<ReelSource, 'videoUrl' | 'videoTrim'> & Partial<Pick<ReelSource, 'videoFiles' | 'mixPhotos'>>
 
 export function needsVideoRebuild(src: VideoKeySource & Pick<ReelSource, 'mediaAllowed'>, meta: Record<string, string>): boolean {
-  if (!src.videoUrl || !src.mediaAllowed) return false
+  if (!src.mediaAllowed) return false
+  const was = meta.videoSource ?? ''
+  // bütün videolar kaldırıldıysa video ile üretilmiş reel yeniden (fotoğraflarla) üretilir
+  if (!src.videoUrl) return meta.media === 'video' && !!was
   const key = videoSourceKey(src)
-  // kırpma / ek video / fotoğraf karışımı değiştiyse video kullanılmış olsa da yeniden üretilir
-  if (meta.media === 'video') {
-    const was = meta.videoSource ?? ''
-    const marked = (k: string) => /#t=|\+\d+:|#mix/.test(k)
-    return src.videoTrim != null || marked(was) || marked(key) ? was !== key : false
-  }
+  // video değişti / kırpıldı / eklendi / fotoğraf karışımı açıldı: video kullanılmış olsa da yeniden üretilir
+  // (videoSource yazılmamış çok eski kayıtlar yeniden üretilmez)
+  if (meta.media === 'video') return !!was && was !== key
   // ÇİZİM SIRASI: video zamanında çizilemeyip fotoğraflarla üretildiyse video bir kez daha denenir
   // (eskiden fotoğraflı sürüm kalıcı kalıyor, haberin videosu bir daha kullanılmıyordu)
   if (Number(meta.videoFallback || 0) === 1) return true
@@ -123,6 +123,15 @@ export function videoSourceKey(src: VideoKeySource): string {
   const mix = src.mixPhotos ? '#mix' : ''
   const tail = `${t ? `#t=${t}` : ''}${more}${mix}`
   return `${main.slice(0, 500 - tail.length)}${tail}`
+}
+
+/** Üretimde kullanılacak video dosyaları: editörün listesi (ana video önde); liste yoksa tek ana video. */
+function reelVideoFiles(src: Pick<ReelSource, 'videoUrl' | 'videoFiles' | 'videoOrigin' | 'videoHls'>): VideoFile[] {
+  if (src.videoFiles?.length) {
+    const main = src.videoUrl ? src.videoFiles.find((v) => v.url === src.videoUrl) : null
+    return main ? [main, ...src.videoFiles.filter((v) => v !== main)] : src.videoFiles
+  }
+  return src.videoUrl ? [{ url: src.videoUrl, origin: src.videoOrigin ?? 'external', hls: !!src.videoHls }] : []
 }
 
 /** `v` (Storage generation) busts edge caches after a re-render. */
@@ -187,10 +196,35 @@ export function videoUrlFromDoc(d: Record<string, unknown>): string | null {
   return v.kind === 'file' ? v.url : null
 }
 
-/** Haberdeki bütün video dosyaları (sıra: haberin ana videosu önce), en çok 4. */
-export function videoFilesFromDoc(d: Record<string, unknown>): Array<{ url: string; origin: 'nahaber' | 'external'; hls: boolean }> {
+type VideoFile = { url: string; origin: 'nahaber' | 'external'; hls: boolean }
+
+/**
+ * ÇOKLU VİDEO (27 Ara 2026): editörün Düzenle'de sıraladığı video dosyaları (`mediaItems[type=video]`,
+ * sırayla; YouTube / oynatıcı sayfaları hariç). Liste doluysa haberin videoları yalnız bunlardır —
+ * eski playbackUrl / videoEmbedUrl / gövde videoları dikkate alınmaz (editörün kaldırdığı video geri gelmez).
+ */
+function editorVideoFiles(d: Record<string, unknown>): VideoFile[] {
+  const out: VideoFile[] = []
+  const seen = new Set<string>()
+  for (const m of Array.isArray(d.mediaItems) ? d.mediaItems : []) {
+    const o = (m ?? {}) as Record<string, unknown>
+    if (o.type !== 'video') continue
+    const v = classifyVideoUrl(str(o.url))
+    if (!v || v.kind !== 'file') continue
+    const key = v.url.split('?')[0]!
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push({ url: v.url, origin: v.origin, hls: v.hls })
+  }
+  return out.slice(0, 4)
+}
+
+/** Haberdeki bütün video dosyaları (editörün sırası; yoksa ana video önce), en çok 4. */
+export function videoFilesFromDoc(d: Record<string, unknown>): VideoFile[] {
+  const editor = editorVideoFiles(d)
+  if (editor.length) return editor
   const main = resolveNewsVideo(d)
-  const out: Array<{ url: string; origin: 'nahaber' | 'external'; hls: boolean }> = []
+  const out: VideoFile[] = []
   const seen = new Set<string>()
   const add = (v: NewsVideo | null) => {
     if (!v || v.kind !== 'file') return
@@ -210,7 +244,9 @@ export function videoFilesFromDoc(d: Record<string, unknown>): Array<{ url: stri
  * — video when there is one, otherwise the image — regardless of the social rights check.
  */
 export function reelSourceFromDoc(d: Record<string, unknown>, policy: { alwaysUseMedia?: boolean } = {}): ReelSource {
-  const video = resolveNewsVideo(d)
+  // ÇOKLU VİDEO: editörün listesi varsa ana video listenin ilkidir (NaHaber/dış kaynak tercihi uygulanmaz)
+  const editorMain = editorVideoFiles(d)[0]
+  const video: NewsVideo = editorMain ? { kind: 'file', ...editorMain } : resolveNewsVideo(d)
   const videoUrl = video.kind === 'file' ? video.url : null
   // Same media-rights rule as posts/stories; only the «video not supported» gate is lifted.
   const docForRights = videoUrl ? { ...d, hasVideo: false, isVideo: false } : d
@@ -1004,7 +1040,8 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
     const [exists] = await file.exists()
     const [meta] = exists ? await file.getMetadata() : [null]
     const m = (meta?.metadata ?? {}) as Record<string, string>
-    if (exists && meta && m.scriptVersion === REEL_SCRIPT_VERSION && (!approvedKey || m.approvedKey === approvedKey)) {
+    // ÇOKLU VİDEO: video listesi / kırpma / fotoğraf karışımı değiştiyse imzalı ve yabancı dil sürümü de yeniden üretilir
+    if (exists && meta && m.scriptVersion === REEL_SCRIPT_VERSION && (!approvedKey || m.approvedKey === approvedKey) && !needsVideoRebuild(src, m)) {
       return { newsId, url: fileUrl(meta.generation ?? null), coverUrl: null, reused: true, media: (m.media as 'image') ?? 'image', mediaBasis: m.mediaBasis ?? '', ...(m.seconds ? { seconds: Number(m.seconds) } : {}) }
     }
   }
@@ -1399,16 +1436,17 @@ async function sceneMediaFor(src: ReelSource, newsId: string, first: ReelMedia, 
   const list: import('./renderScenes').SceneMedia[] = []
   const tmps: string[] = []
   if (!src.mediaAllowed) return { list, tmps }
-  // KESİLMİŞ VİDEO (14 Ara 2026): editör aralık / kırpma seçtiyse yalnız o (kesilmiş) video kullanılır;
-  // aynı videonun başka adresteki kesilmemiş kopyası sahnelere girmez.
-  const files = src.videoTrim && src.videoUrl ? [{ url: src.videoUrl, origin: (src.videoOrigin ?? 'external') as 'nahaber' | 'external', hls: !!src.videoHls }] : src.videoFiles?.length ? src.videoFiles : src.videoUrl ? [{ url: src.videoUrl, origin: (src.videoOrigin ?? 'external') as 'nahaber' | 'external', hls: !!src.videoHls }] : []
+  // KESİLMİŞ VİDEO (14 Ara 2026) + ÇOKLU VİDEO (27 Ara 2026): kırpma yalnız ana (1.) videoya uygulanır
+  // (kesilmiş kopya `first` ile gelir); diğer videolar listedeki sırayla yine sahnelere girer.
+  const files = reelVideoFiles(src)
   for (const [i, v] of files.entries()) {
     let filePath: string | null = null
-    if (i === 0 && first.kind === 'video' && v.url === src.videoUrl) filePath = first.path
+    const isMain = i === 0 && v.url === src.videoUrl
+    if (isMain && first.kind === 'video') filePath = first.path
     else {
       const got = await prepareSourceVideo({ url: v.url, origin: v.origin, hls: v.hls, tag: `${newsId}-s${i}`, storeKey: noStore ? null : `${newsId}_s${i}` }).catch(() => null)
       if (got?.ok) {
-        filePath = !src.videoTrim && isSourceVideo(v) ? await withoutSourceEnd(got.path, `${newsId}-s${i}`) : got.path
+        filePath = isSourceVideo(v) && !(isMain && src.videoTrim) ? await withoutSourceEnd(got.path, `${newsId}-s${i}`) : got.path
         tmps.push(filePath)
       }
     }
@@ -1471,11 +1509,10 @@ export async function buildVideoCarouselForNews(newsId: string, opts: { by?: str
   const src = reelSourceFromDoc(d, { alwaysUseMedia: settings.alwaysUseMedia !== false })
   if (!src.headline) throw new Error('Haberin başlığı yok')
   if (!src.mediaAllowed) throw new Error('Bu haberin videosu için kullanım hakkı onayı yok.')
-  const files = src.videoTrim && src.videoUrl
-    ? [{ url: src.videoUrl, origin: (src.videoOrigin ?? 'external') as 'nahaber' | 'external', hls: !!src.videoHls }]
-    : src.videoFiles?.length ? src.videoFiles : src.videoUrl ? [{ url: src.videoUrl, origin: (src.videoOrigin ?? 'external') as 'nahaber' | 'external', hls: !!src.videoHls }] : []
+  const files = reelVideoFiles(src)
   if (!files.length) throw new Error('Bu haberde kullanılabilir video yok; kaydırmalı video gönderi için haberin kendi videosu gerekir.')
-  const photos = files.length < 2 ? [src.imageUrl, ...(src.imageUrls ?? [])].filter((u): u is string => !!u).slice(0, CAROUSEL_PHOTO_FILL) : []
+  // ÇOKLU VİDEO: «fotoğrafları da kullan» açıksa fotoğraflar çok videolu gönderiye de eklenir
+  const photos = files.length < 2 || src.mixPhotos ? [src.imageUrl, ...(src.imageUrls ?? [])].filter((u): u is string => !!u).slice(0, CAROUSEL_PHOTO_FILL) : []
   const sig = opts.signature && opts.signature.mode !== 'nahaber' ? opts.signature : null
   const text = defaultIntroText(src.headline, src.summary)
   const hash = `car2-${createHash('sha1').update(JSON.stringify([files.map((f) => f.url), photos, text, sig, src.videoTrim ? trimKey(src.videoTrim) : null])).digest('hex').slice(0, 16)}`

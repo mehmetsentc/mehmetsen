@@ -12,7 +12,7 @@ import { hasPermission } from '@/types/cms'
 import { sanitizeGroundingSources, type GroundingSource } from '@/lib/ai/liveResearch'
 import { Collections } from '@/lib/firebase/collections'
 import { buildNewsSlug, isPlaceholderDraftSlug } from '@/lib/newsSlug'
-import { buildEditorMediaItems, sanitizeAdditionalImages } from '@/lib/adminNewsMedia'
+import { buildEditorMediaItems, sanitizeAdditionalImages, uniqueVideoUrls } from '@/lib/adminNewsMedia'
 import { notifyPublishedArticle } from '@/lib/indexNow'
 import { revalidateHomeFeedCaches, revalidatePublishedNews } from '@/lib/revalidateHome'
 import { demoteExcessFeaturedPins } from '@/lib/featuredPins'
@@ -82,6 +82,9 @@ interface CreatePayload {
   thumbnail?: string
   imageCaption?: string
   videoUrl?: string
+  /** ÇOKLU VİDEO (27 Ara 2026): sıralı video adresleri (ilk = ana video) */
+  videoUrls?: string[]
+  reelMixPhotos?: boolean
   additionalImages?: Array<{ url: string; caption?: string; alt?: string; filename?: string }>
   socialHeadline?: string
   socialStorySummary?: string
@@ -201,6 +204,8 @@ export async function POST(request: Request) {
       ? db.collection(Collections.NEWS).doc(newsIdForCreateRequest(auth.uid, createRequestId))
       : db.collection(Collections.NEWS).doc()
 
+    // ÇOKLU VİDEO: videoUrls verilirse videoUrl yerine geçer (ilk = ana video)
+    const videoUrls = uniqueVideoUrls(Array.isArray(body.videoUrls) ? body.videoUrls : body.videoUrl?.trim() ? [body.videoUrl.trim()] : [])
     const payload: Record<string, unknown> = {
       title: body.title.trim(),
       slug,
@@ -256,7 +261,8 @@ export async function POST(request: Request) {
       coverImageUrl: body.thumbnail?.trim() ?? '',
       imageUrl: body.thumbnail?.trim() ?? '',
       imageCaption: body.imageCaption?.trim() ?? '',
-      videoUrl: body.videoUrl?.trim() ?? '',
+      videoUrl: videoUrls[0] ?? '',
+      ...(body.reelMixPhotos === true ? { reelMixPhotos: true } : {}),
       ...persistableDistributionFields(
         resolveDistributionFields({
           parsed: {
@@ -276,7 +282,7 @@ export async function POST(request: Request) {
           summary,
           content,
           imageUrls: body.thumbnail?.trim() ? [body.thumbnail.trim()] : [],
-          videoUrls: body.videoUrl?.trim() ? [body.videoUrl.trim()] : [],
+          videoUrls,
         })
       ),
       tags: Array.isArray(body.tags) ? body.tags : [],
@@ -343,7 +349,7 @@ export async function POST(request: Request) {
       thumbnail: body.thumbnail,
       thumbnailCaption: body.imageCaption,
       thumbnailAlt: body.imageAlt,
-      videoUrl: body.videoUrl,
+      videoUrls,
       videoAlt: body.videoAlt,
       additionalImages,
     })

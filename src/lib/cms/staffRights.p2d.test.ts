@@ -107,4 +107,10 @@ describe('ads follow the ads right per area', () => {
     expect(forcedAdTarget(actor, null, isDistrictOfProvince)).toEqual({ ok: true, provinceSlug: 'canakkale', districtSlug: 'biga' })
     expect(forcedAdTarget(actor, 'ezine', isDistrictOfProvince).ok).toBe(false)
   })
+  it('ÇOKLU VİDEO (27 Ara 2026): videoUrls ve reelMixPhotos medya hakkıdır; değişmemişse hak istemez', () => {
+    const stored = { title: 'A', mediaItems: [{ type: 'video', url: 'https://x/v1.mp4' }, { type: 'image', url: 'https://x/a.jpg' }] }
+    expect([...requiredRightsForUpdate({ ...stored, videoUrls: ['https://x/v1.mp4'], reelMixPhotos: false }, stored)]).toEqual([])
+    expect([...requiredRightsForUpdate({ ...stored, videoUrls: ['https://x/v1.mp4', 'https://x/v2.mp4'] }, stored)]).toEqual(['media'])
+    expect([...requiredRightsForUpdate({ ...stored, reelMixPhotos: true }, stored)]).toEqual(['media'])
+  })
 })

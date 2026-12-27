@@ -50,3 +50,23 @@ describe('ÇOKLU VİDEO (27 Ara 2026): anahtar bütün videoları ve fotoğraf k
     expect(reelSourceFromDoc(base).mixPhotos).toBe(false)
   })
 })
+
+describe('DÜZELTME TURU (27 Ara 2026): video değişince eski reel kullanılmaz; ana video editörün sırasıdır', () => {
+  const W = 'https://storage.googleapis.com/b/w.mp4'
+  it('tek video başka videoyla değiştirilince video ile üretilmiş reel yeniden üretilir', () => {
+    expect(needsVideoRebuild({ ...src, videoUrl: W }, { media: 'video', videoSource: videoSourceKey(src) })).toBe(true)
+  })
+  it('bütün videolar kaldırılınca video ile üretilmiş reel yeniden üretilir; fotoğraflı reel üretilmez', () => {
+    const none = { videoUrl: null, mediaAllowed: true, videoTrim: null }
+    expect(needsVideoRebuild(none, { media: 'video', videoSource: videoSourceKey(src) })).toBe(true)
+    expect(needsVideoRebuild(none, { media: 'image', videoSource: '' })).toBe(false)
+  })
+  it('mediaItems sırası ana videoyu belirler: dış kaynaklı 1. video, NaHaber depolu 2. videonun önündedir', () => {
+    const base = { status: 'published', title: 'Başlık', summary: 'Özet.', categoryId: 'gundem', coverImageUrl: 'https://cdn.example/a.jpg', sourceUrl: '' }
+    const ext = 'https://cdn.kaynak.com/dis.mp4'
+    const s = reelSourceFromDoc({ ...base, playbackUrl: 'https://cdn.kaynak.com/eski.m3u8', mediaItems: [{ type: 'video', url: ext }, { type: 'video', url: W }] })
+    expect(s.videoUrl).toBe(ext)
+    expect(s.videoOrigin).toBe('external')
+    expect(s.videoFiles?.map((v) => v.url)).toEqual([ext, W])
+  })
+})
