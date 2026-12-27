@@ -93,21 +93,36 @@ export function reelCoverStoragePath(newsId: string): string {
  * video file. `videoSource` remembers the video already tried, so a source that
  * cannot be read does not trigger a new render (and TTS) on every share.
  */
-export function needsVideoRebuild(src: Pick<ReelSource, 'videoUrl' | 'mediaAllowed' | 'videoTrim'>, meta: Record<string, string>): boolean {
+type VideoKeySource = Pick<ReelSource, 'videoUrl' | 'videoTrim'> & Partial<Pick<ReelSource, 'videoFiles' | 'mixPhotos'>>
+
+export function needsVideoRebuild(src: VideoKeySource & Pick<ReelSource, 'mediaAllowed'>, meta: Record<string, string>): boolean {
   if (!src.videoUrl || !src.mediaAllowed) return false
   const key = videoSourceKey(src)
-  // kırpma değiştiyse video kullanılmış olsa da yeniden üretilir
-  if (meta.media === 'video') return src.videoTrim != null || (meta.videoSource ?? '').includes('#t=') ? (meta.videoSource ?? '') !== key : false
+  // kırpma / ek video / fotoğraf karışımı değiştiyse video kullanılmış olsa da yeniden üretilir
+  if (meta.media === 'video') {
+    const was = meta.videoSource ?? ''
+    const marked = (k: string) => /#t=|\+\d+:|#mix/.test(k)
+    return src.videoTrim != null || marked(was) || marked(key) ? was !== key : false
+  }
   // ÇİZİM SIRASI: video zamanında çizilemeyip fotoğraflarla üretildiyse video bir kez daha denenir
   // (eskiden fotoğraflı sürüm kalıcı kalıyor, haberin videosu bir daha kullanılmıyordu)
   if (Number(meta.videoFallback || 0) === 1) return true
   return (meta.videoSource ?? '') !== key
 }
 
-/** Üretimde kullanılan video kaynağının imzası: adres (+ kırpma aralığı). */
-export function videoSourceKey(src: Pick<ReelSource, 'videoUrl' | 'videoTrim'>): string {
+/**
+ * Üretimde kullanılan video kaynağının imzası: ilk adres (+ kırpma aralığı)
+ * (+ ÇOKLU VİDEO: `+N:hash` — diğer video adresleri) (+ `#mix` — fotoğraflar da kullanılır).
+ * Tek videolu eski kayıtların anahtarı değişmez.
+ */
+export function videoSourceKey(src: VideoKeySource): string {
   const t = trimKey(src.videoTrim)
-  return `${(src.videoUrl ?? '').slice(0, t ? 470 : 500)}${t ? `#t=${t}` : ''}`
+  const main = src.videoUrl ?? ''
+  const others = (src.videoFiles ?? []).map((v) => v.url).filter((u) => u.split('?')[0] !== main.split('?')[0])
+  const more = others.length ? `+${others.length}:${createHash('sha1').update(others.join('\n')).digest('hex').slice(0, 8)}` : ''
+  const mix = src.mixPhotos ? '#mix' : ''
+  const tail = `${t ? `#t=${t}` : ''}${more}${mix}`
+  return `${main.slice(0, 500 - tail.length)}${tail}`
 }
 
 /** `v` (Storage generation) busts edge caches after a re-render. */
@@ -150,6 +165,8 @@ export type ReelSource = {
   videoFiles?: Array<{ url: string; origin: 'nahaber' | 'external'; hls: boolean }>
   /** What the story's video is, also when it can't be used (YouTube / player page). */
   videoKind?: NewsVideo['kind']
+  /** ÇOKLU VİDEO (27 Ara 2026): Düzenle'deki «videolarla birlikte fotoğrafları da kullan» ayarı */
+  mixPhotos?: boolean
   mediaAllowed: boolean
   /** Kaynak ayarı: görseller yazılı hazır haber kartı (kırpılmaz, başlık üstüne binmez) */
   photoTextCards?: boolean
@@ -225,6 +242,7 @@ export function reelSourceFromDoc(d: Record<string, unknown>, policy: { alwaysUs
     videoOrigin: video.kind === 'file' ? video.origin : null,
     videoHls: video.kind === 'file' ? video.hls : false,
     videoKind: video.kind,
+    mixPhotos: d.reelMixPhotos === true,
     mediaAllowed: verdict.ok || !!approval?.by || (!!policy.alwaysUseMedia && !!(videoUrl || extractImageUrl(d))),
     mediaBasis: verdict.ok ? verdict.basis : approval?.by ? 'studio_approved' : policy.alwaysUseMedia && (videoUrl || extractImageUrl(d)) ? 'studio_policy' : verdict.code,
     breaking: d.isBreaking === true || categoryId === 'son-dakika',

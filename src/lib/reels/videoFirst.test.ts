@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 vi.mock('@/lib/firebase/admin', () => ({ getAdminFirestore: vi.fn(), getAdminStorage: vi.fn() }))
 vi.mock('./renderReel', () => ({ renderReel: vi.fn() }))
-import { needsVideoRebuild, videoSourceKey } from './reelService'
+import { needsVideoRebuild, reelSourceFromDoc, videoSourceKey } from './reelService'
 
 const URL = 'https://storage.googleapis.com/b/v.mp4'
 const src = { videoUrl: URL, mediaAllowed: true, videoTrim: null }
@@ -22,5 +22,31 @@ describe('HABERDE VİDEO VARSA ÖNCE VİDEO (10 Ara 2026)', () => {
   })
   it('yeni video eklenen haber yeniden üretilir', () => {
     expect(needsVideoRebuild(src, { media: 'image', videoSource: '' })).toBe(true)
+  })
+})
+
+describe('ÇOKLU VİDEO (27 Ara 2026): anahtar bütün videoları ve fotoğraf karışımını tanır', () => {
+  const two = { ...src, videoFiles: [{ url: URL, origin: 'nahaber' as const, hls: false }, { url: 'https://storage.googleapis.com/b/w.mp4', origin: 'nahaber' as const, hls: false }] }
+  it('ikinci video eklenince anahtar değişir ve video ile üretilmiş reel yeniden üretilir', () => {
+    expect(videoSourceKey(two)).not.toBe(videoSourceKey(src))
+    expect(videoSourceKey(two).length).toBeLessThanOrEqual(500)
+    expect(needsVideoRebuild(two, { media: 'video', videoSource: videoSourceKey(src) })).toBe(true)
+    expect(needsVideoRebuild(two, { media: 'video', videoSource: videoSourceKey(two) })).toBe(false)
+  })
+  it('tek video: videoFiles ile ya da videoFiles olmadan aynı anahtar (eski kayıtlar yeniden üretilmez)', () => {
+    expect(videoSourceKey({ ...src, videoFiles: [{ url: URL, origin: 'nahaber', hls: false }] })).toBe(videoSourceKey(src))
+  })
+  it('«fotoğrafları da kullan» açılınca anahtar değişir', () => {
+    expect(videoSourceKey({ ...two, mixPhotos: true })).not.toBe(videoSourceKey(two))
+    expect(videoSourceKey({ ...two, mixPhotos: true })).toContain('#mix')
+    expect(needsVideoRebuild({ ...two, mixPhotos: true }, { media: 'video', videoSource: videoSourceKey(two) })).toBe(true)
+  })
+  it('reelSourceFromDoc: reelMixPhotos okunur, YouTube adresi videoFiles’a girmez', () => {
+    const base = { status: 'published', title: 'Başlık', summary: 'Özet.', categoryId: 'gundem', coverImageUrl: 'https://cdn.example/a.jpg', sourceUrl: '' }
+    const d = { ...base, reelMixPhotos: true, mediaItems: [{ type: 'video', url: URL }, { type: 'video', url: 'https://www.youtube.com/watch?v=abc' }, { type: 'video', url: 'https://storage.googleapis.com/b/w.mp4' }] }
+    const s = reelSourceFromDoc(d)
+    expect(s.mixPhotos).toBe(true)
+    expect(s.videoFiles?.map((v) => v.url)).toEqual([URL, 'https://storage.googleapis.com/b/w.mp4'])
+    expect(reelSourceFromDoc(base).mixPhotos).toBe(false)
   })
 })
