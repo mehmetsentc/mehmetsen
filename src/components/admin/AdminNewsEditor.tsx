@@ -3,7 +3,7 @@
 import { NewsDepthHint } from '@/components/admin/news/NewsDepthHint'
 import { publishedRowPatch } from '@/lib/news/publishedRowPatch'
 import { newsImagesOf } from '@/lib/news/newsImageEdit'
-import { buildEditorMediaItems } from '@/lib/adminNewsMedia'
+import { buildEditorMediaItems, uniqueVideoUrls } from '@/lib/adminNewsMedia'
 import type { MediaLinkPatch } from '@/lib/adminMediaLink'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -410,7 +410,10 @@ export function AdminNewsEditor({
   const availableDistricts = useMemo(() => getDistrictsForProvince(citySlug), [citySlug])
   const [thumbnail, setThumbnail] = useState(post?.coverImageUrl ?? '')
   const [imageCaption, setImageCaption] = useState(sanitizeCaptionValue(post?.imageCaption) || '')
-  const [videoUrl, setVideoUrl] = useState(post?.mediaItems?.find((m) => m.type === 'video')?.url ?? '')
+  // ÇOKLU VİDEO (27 Ara 2026): sıralı videolar; ilki ana video (eski `videoUrl` alanı)
+  const [videoUrls, setVideoUrls] = useState<string[]>(() => uniqueVideoUrls((post?.mediaItems ?? []).filter((m) => m.type === 'video').map((m) => m.url)))
+  const videoUrl = videoUrls[0] ?? ''
+  const [reelMixPhotos, setReelMixPhotos] = useState<boolean>((post as { reelMixPhotos?: unknown } | undefined)?.reelMixPhotos === true)
   // Taranan haberlerde bazı görseller yalnız mediaItems'tadır; listeye alınmazsa kaydedince silinirlerdi.
   const [additionalImages, setAdditionalImages] = useState<AdditionalImageItem[]>(() =>
     post ? newsImagesOf(post).filter((img) => img.url !== post.coverImageUrl?.trim()) : []
@@ -435,11 +438,12 @@ export function AdminNewsEditor({
         const res = await fetch(`/api/admin/news/${encodeURIComponent(post.id)}`, {
           headers: { Authorization: `Bearer ${token}` },
         })
-        const doc = res.ok ? ((await res.json()) as { relatedNews?: unknown; videoTrim?: unknown }) : null
+        const doc = res.ok ? ((await res.json()) as { relatedNews?: unknown; videoTrim?: unknown; reelMixPhotos?: unknown }) : null
         // okunamazsa liste gönderilmez: kayıttaki ilgili haberler yanlışlıkla silinmesin
         if (alive && doc) {
           setRelatedNews((cur) => cur ?? sanitizeRelatedNews(doc.relatedNews, post.id))
           setVideoTrim((cur) => (cur === undefined ? sanitizeVideoTrim(doc.videoTrim) : cur))
+          if (doc.reelMixPhotos === true) setReelMixPhotos(true)
         }
       } catch {
         /* liste null kalır */
@@ -639,6 +643,8 @@ export function AdminNewsEditor({
     thumbnail,
     imageCaption,
     videoUrl,
+    videoUrls,
+    reelMixPhotos,
     ...(videoTrim !== undefined ? { videoTrim: videoUrl.trim() ? videoTrim : null } : {}),
     additionalImages,
     tags: payloadTags,
@@ -782,7 +788,7 @@ export function AdminNewsEditor({
           ...(post?.id ? { newsId: post.id } : {}),
           ...(relatedNews?.length ? { storyLinks: relatedNews } : {}),
           imageUrls,
-          videoUrls: videoUrl.trim() ? [videoUrl.trim()] : [],
+          videoUrls,
           articleFormat,
           autoRoute: isAutoEditor,
           ...(isAutoEditor
@@ -1020,7 +1026,9 @@ export function AdminNewsEditor({
       // Kutuya yapıştırılıp «Ekle»ye basılmamış bağlantı sessizce atılmaz; eklenemezse kayıt durur.
       const linked = (await pendingLinkRef.current?.()) ?? {}
       const token = await currentUser.getIdToken(true)
-      const payload = { ...buildPayload(), ...linked, ...(linked.videoUrl ? { videoTrim: null } : {}) }
+      // bekleyen bağlantı video ise listeye eklenir (üstüne yazmaz); ilk video değişiyorsa kırpma sıfırlanır
+      const linkedVideos = linked.videoUrl ? uniqueVideoUrls([...videoUrls, linked.videoUrl]) : videoUrls
+      const payload = { ...buildPayload(), ...linked, videoUrls: linkedVideos, videoUrl: linkedVideos[0] ?? '', ...(linked.videoUrl && linkedVideos[0] !== videoUrl ? { videoTrim: null } : {}) }
 
       if (mode === 'create') {
         const res = await fetch('/api/admin/news', {
@@ -1075,7 +1083,7 @@ export function AdminNewsEditor({
           thumbnail: payload.thumbnail,
           thumbnailCaption: imageCaption,
           thumbnailAlt: imageAlt,
-          videoUrl: payload.videoUrl,
+          videoUrls: payload.videoUrls,
           videoAlt,
           additionalImages: payload.additionalImages,
         }),
@@ -1348,17 +1356,19 @@ export function AdminNewsEditor({
         userId={userId}
         thumbnail={thumbnail}
         thumbnailCaption={imageCaption}
-        videoUrl={videoUrl}
+        videoUrls={videoUrls}
+        mixPhotos={reelMixPhotos}
+        onMixPhotosChange={setReelMixPhotos}
         additionalImages={additionalImages}
         articleTitle={title}
         articleContent={content}
         articleSummary={summary}
         onThumbnailChange={setThumbnail}
         onThumbnailCaptionChange={setImageCaption}
-        onVideoUrlChange={(url) => {
-          // başka video seçilince eski kırpma geçersiz
-          if (url !== videoUrl) setVideoTrim(null)
-          setVideoUrl(url)
+        onVideoUrlsChange={(urls) => {
+          // ana (1.) video değişince eski kırpma geçersiz; diğer videoların sırası kırpmayı etkilemez
+          if ((urls[0] ?? '') !== videoUrl) setVideoTrim(null)
+          setVideoUrls(urls)
         }}
         videoTrim={videoTrim ?? null}
         onVideoTrimChange={setVideoTrim}
