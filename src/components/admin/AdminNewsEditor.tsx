@@ -411,7 +411,8 @@ export function AdminNewsEditor({
   const [thumbnail, setThumbnail] = useState(post?.coverImageUrl ?? '')
   const [imageCaption, setImageCaption] = useState(sanitizeCaptionValue(post?.imageCaption) || '')
   // ÇOKLU VİDEO (27 Ara 2026): sıralı videolar; ilki ana video (eski `videoUrl` alanı)
-  const [videoUrls, setVideoUrls] = useState<string[]>(() => uniqueVideoUrls((post?.mediaItems ?? []).filter((m) => m.type === 'video').map((m) => m.url)))
+  // ÇOKLU VİDEO: eski `videoUrl` alanı önde (tarayıcı kayıtlarında mediaItems'ta olmayabilir), sonra mediaItems videoları
+  const [videoUrls, setVideoUrls] = useState<string[]>(() => uniqueVideoUrls([...(typeof (post as unknown as { videoUrl?: unknown } | undefined)?.videoUrl === 'string' ? [(post as unknown as { videoUrl: string }).videoUrl] : []), ...(post?.mediaItems ?? []).filter((m) => m.type === 'video').map((m) => m.url)]))
   const videoUrl = videoUrls[0] ?? ''
   // undefined = kayıttan henüz okunmadı (gönderilmez; açık ayar yanlışlıkla silinmesin)
   const postMix = (post as { reelMixPhotos?: unknown } | undefined)?.reelMixPhotos

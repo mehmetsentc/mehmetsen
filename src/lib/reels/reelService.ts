@@ -219,10 +219,22 @@ function editorVideoFiles(d: Record<string, unknown>): VideoFile[] {
   return out.slice(0, 4)
 }
 
+/**
+ * Editörün listesi tek yetkili mi? Editör kaydedince `videoUrl` = listenin ilki olur. `videoUrl` listede
+ * değilse (tarayıcı kaydı: videoUrl ile mediaItems ayrı videolar) eski birleştirme sürer.
+ */
+function editorListRules(d: Record<string, unknown>, editor: VideoFile[]): boolean {
+  if (!editor.length) return false
+  const main = str(d.videoUrl)
+  if (!main) return true
+  const key = main.split('?')[0]!
+  return editor.some((v) => v.url.split('?')[0] === key)
+}
+
 /** Haberdeki bütün video dosyaları (editörün sırası; yoksa ana video önce), en çok 4. */
 export function videoFilesFromDoc(d: Record<string, unknown>): VideoFile[] {
   const editor = editorVideoFiles(d)
-  if (editor.length) return editor
+  if (editorListRules(d, editor)) return editor
   const main = resolveNewsVideo(d)
   const out: VideoFile[] = []
   const seen = new Set<string>()
@@ -245,7 +257,8 @@ export function videoFilesFromDoc(d: Record<string, unknown>): VideoFile[] {
  */
 export function reelSourceFromDoc(d: Record<string, unknown>, policy: { alwaysUseMedia?: boolean } = {}): ReelSource {
   // ÇOKLU VİDEO: editörün listesi varsa ana video listenin ilkidir (NaHaber/dış kaynak tercihi uygulanmaz)
-  const editorMain = editorVideoFiles(d)[0]
+  const editorList = editorVideoFiles(d)
+  const editorMain = editorListRules(d, editorList) ? editorList[0] : undefined
   const video: NewsVideo = editorMain ? { kind: 'file', ...editorMain } : resolveNewsVideo(d)
   const videoUrl = video.kind === 'file' ? video.url : null
   // Same media-rights rule as posts/stories; only the «video not supported» gate is lifted.

@@ -69,4 +69,11 @@ describe('DÜZELTME TURU (27 Ara 2026): video değişince eski reel kullanılmaz
     expect(s.videoOrigin).toBe('external')
     expect(s.videoFiles?.map((v) => v.url)).toEqual([ext, W])
   })
+  it('tarayıcı kaydı (videoUrl + mediaItems ayrı videolar): iki video da kullanılır, eski davranış korunur', () => {
+    const base = { status: 'published', title: 'Başlık', summary: 'Özet.', categoryId: 'gundem', coverImageUrl: 'https://cdn.example/a.jpg', sourceUrl: '' }
+    const V1 = 'https://storage.googleapis.com/b/v1.mp4'
+    const s = reelSourceFromDoc({ ...base, videoUrl: V1, mediaItems: [{ type: 'video', url: W }] })
+    expect(s.videoUrl).toBe(V1)
+    expect(s.videoFiles?.map((v) => v.url)).toEqual([V1, W])
+  })
 })
