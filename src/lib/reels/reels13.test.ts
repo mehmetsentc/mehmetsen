@@ -28,8 +28,8 @@ describe('REELS-13 profesyonel haber anlatımı', () => {
     const p = directorPrompt({ ...input, body: `${BODY} ${BODY}` }, persona, false)
     expect(p.user).toContain('Haber metni: Antalya Büyükşehir')
     expect(p.system).toContain('yaklaşık 46-59 saniye')
-    expect(p.system).toContain('7-10 cümle')
-    expect(p.system).toContain('NAHABER SUNUMU')
+    // düz haber akan anlatımla yazılır (26 Ara 2026, storyFlow.ts)
+    expect(p.system).toContain('AKICI HABER ANLATIMI')
     // özet (digest) tek cümle kalır, metin gönderilmez
     expect(directorPrompt(input, persona, true).user).not.toContain('Haber metni')
   })

@@ -41,13 +41,15 @@ export const documentTask = (name: string, question: string) => `Araştırma sor
 
 Ekteki belgeyi ("${name.replace(/["\n]/g, ' ')}") incele. Belgenin ne söylediğini, neyi söylemediğini ve araştırma için önemli maddeleri yerini (sayfa/madde) göstererek çıkar. Okuyamadığın yeri tahmin etme. Belgenin sahte olup olmadığına karar verme; şüpheli noktaları doğrulanacak nokta olarak yaz.`
 
-export const analyzeTask = (r: { question: string; plan: string; claims: string; sources: string }) => `Araştırma sorusu: ${r.question}
+const asked = (open: string) => (open ? `\n\nDosyada zaten yazılı sorular (aynısını başka sözcüklerle yeniden yazma, yalnız yeni soru ekle):\n${open}` : '')
+
+export const analyzeTask = (r: { question: string; plan: string; claims: string; sources: string; open: string }) => `Araştırma sorusu: ${r.question}
 
 Plan:
 ${r.plan}
 
 Dosyada bulunan iddialar:
-${r.claims || '—'}
+${r.claims || '—'}${asked(r.open)}
 
 Kaynaklar:
 ${r.sources}
@@ -59,10 +61,10 @@ Kaynakları birlikte değerlendir ve araştırma dosyasını çıkar:
 - Bağlantıyı yalnız kaynak açıkça kuruyorsa ekle; tahmini bağlantı ekleme.
 - Tarihleri kronolojiye dök. Çelişkileri, karşı görüşleri ve yanıtsız soruları ayrı yaz.`
 
-export const verifyTask = (r: { claims: string; sources: string }) => `Görevin bu dosyayı çürütmeye çalışmak. Her iddia için verilen kaynakların iddiayı gerçekten taşıyıp taşımadığına bak: bağlam kaybı, abartı, yanlış tarih, tek kaynağın kopyaları, başlıkla metin farkı.
+export const verifyTask = (r: { claims: string; sources: string; open: string }) => `Görevin bu dosyayı çürütmeye çalışmak. Her iddia için verilen kaynakların iddiayı gerçekten taşıyıp taşımadığına bak: bağlam kaybı, abartı, yanlış tarih, tek kaynağın kopyaları, başlıkla metin farkı.
 
 İddialar:
-${r.claims}
+${r.claims}${asked(r.open)}
 
 Kaynaklar:
 ${r.sources}

@@ -46,6 +46,7 @@ const REASON: Record<string, string> = {
   METERING_DISABLED: 'Kullanım ölçümü kapalı',
   NOT_CONNECTED: 'Video sunucusu API Merkezi\'ne bağlı değil',
   ACCOUNT_DISABLED: 'Hesap kapalı',
+  SERVICE_SCOPE: 'Bu sese haber videoları için izin verilmemiş',
   LICENSE_UNKNOWN: 'Kullanım izni belirsiz',
   LICENSE_RESTRICTED: 'Plan ticari kullanıma izin vermiyor',
   QUOTA_EXHAUSTED: 'Kota bitti',

@@ -72,10 +72,14 @@ const selectCls =
 
 export function SocialAccountsWorkspace() {
   const router = useRouter()
-  // Giriş hesabın kendi «Hesap Ayarları» sekmesinden başlatıldıysa sonuçla birlikte oraya dönülür.
+  // Giriş «Hesap Ayarları» sekmesinden ya da «Hesaplarım» ekranından başlatıldıysa sonuçla birlikte oraya dönülür.
+  // Ayrılırken bağlama akışı burada kurulmaz: sihirbazın bekleyen kapsamı gidilen ekranda okunur.
+  const [leaving, setLeaving] = useState(false)
   useEffect(() => {
     const to = takeSettingsReturn(window.location.search)
-    if (to) router.replace(to)
+    if (!to) return
+    setLeaving(true)
+    router.replace(to)
   }, [router])
   const [me, setMe] = useState<SocialMe | null>(null)
   const [accounts, setAccounts] = useState<SocialAccountRow[]>([])
@@ -290,7 +294,7 @@ export function SocialAccountsWorkspace() {
       <SocialAdminNav />
 
       {/* Existing connect flow: result banner, Facebook page choice, «Yeni hesap ekle» wizard (OAuth). */}
-      {!loading && (
+      {!loading && !leaving && (
         <SocialAccountsManager
           mode="admin"
           connectOnly

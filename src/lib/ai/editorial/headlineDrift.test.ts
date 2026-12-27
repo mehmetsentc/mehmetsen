@@ -237,9 +237,10 @@ describe('seslendirme aynı odağı taşır', () => {
 describe('ilk 3 saniye kuralı (bütün kategoriler)', () => {
   const HOOK = "Enkazın altından 112'yi kendisi aradı! Konya'da çöken apartmandan kurtulan Mehmet henüz 7 yaşında. Ekipler çocuğa saatler sonra ulaştı."
   const persona = { name: 'A', title: 'B', writingStyle: 'C' } as never
-  it('kural her kategoride yazara verilir', () => {
-    for (const categoryId of ['gundem', 'spor', 'ekonomi', 'magazin', 'saglik', 'asayis', 'teknoloji'])
-      expect(directorPrompt({ title: 'Başlık', summary: 'Özet', categoryId, categoryLabel: categoryId }, persona, false).system).toContain('İLK 3 SANİYE KURALI')
+  it('giriş kuralı her kategoride yazara verilir', () => {
+    // Ekonomi, sağlık, teknoloji, turizm …: kullanıcının 26 Ara 2026 örneğiyle akan anlatıma geçti (storyFlow.test.ts)
+    for (const categoryId of ['gundem', 'spor', 'magazin', 'asayis'])
+      expect(directorPrompt({ title: 'Başlık', summary: 'Özet', categoryId, categoryLabel: categoryId }, persona, false).system).toMatch(/1\) GİRİŞ/u)
   })
   it('kısa kanca yeri ikinci cümlede söyleyebilir, başlıkla değiştirilmez', () => {
     expect(scriptFlaws(HOOK, ['konya']).filter((f) => f.startsWith('noplace'))).toEqual([])

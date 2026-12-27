@@ -2,6 +2,9 @@
 
 **Tarih:** 24 Aralık 2026 · **Aday:** `8f8fc6b` · **Canlı:** `7cb8ea0` (değişmedi) · **Durum:** `READY FOR PRODUCT OWNER RELEASE AUTHORIZATION`
 
+> **26 Aralık 2026 güncellemesi.** Bu belge `8f8fc6b` adayı için yazıldı; o aday 24 Aralık'ta canlıya alındı. Ardından `69f8011` (hesap ayarları kendi sekmesinde) ve `a136b06` (son dakika akışı) da canlıya çıktı ve yalnız okuyarak denetlendi.
+> 26 Aralık'ta hazırlanan yeni aday yalnız yereldedir: «Yeni hesap ekle» ve Facebook sayfa seçimi «Hesaplarım» ekranında, tarayıcının «Geri» tuşunda kaydedilmemiş ayar sorusu, okunamayan taslak sayısının «0» gösterilmemesi. Yalnız site derlemesi ister. Geri alma: o an canlıda olan sürüm (hazırlanırken `d9187dc`).
+
 Ekranlar tarayıcı otomasyonuyla ve uydurma (fikstür) veriyle incelendi. Bu **insan kabulü ya da gerçek oturum denemesi değildir.**
 
 ## 1. Neler tamamlandı?
@@ -108,7 +111,7 @@ Tabanda düşüp adayda geçenler: `urlMemory` TEST 7 (kod düzeltildi), `newsCa
 Aday tarafında bilinen bir teknik engel yok. Kalan tek adım ürün sahibinin yayın onayıdır. Gerçek yönetici oturumu denenmediği için yayından hemen sonra yalnız okuyarak denetim gerekir. Yayın sırası ve riskler: [`ADMIN_RELEASE_GATE.md`](ADMIN_RELEASE_GATE.md).
 
 - `reel-worker` push ile derlenmez, elle derlenmelidir.
-- `crawler-tick` canlı dala push ile kendiliğinden derlenir.
+- `crawler-tick` de elle derlenmelidir: 24 Aralık'taki push onu derlemedi.
 - Ana çalışma kopyasında bu göreve ait olmayan, commit edilmemiş değişiklikler var; dokunulmadı.
 
 ## 8. Finansal fark
@@ -117,7 +120,7 @@ Aday tarafında bilinen bir teknik engel yok. Kalan tek adım ürün sahibinin y
 
 ## 9. Geri alma
 
-Coolify'da `7cb8ea0` yeniden yayınlanır; `reel-worker` elle derlendiyse o da aynı sürüme döndürülür. Veri geri alması gerekmez.
+Site için Coolify'da `7cb8ea0` yeniden yayınlanır. `reel-worker` ve `crawler-tick` bu adaydan önce `89114f0` sürümündeydi; geri alma onlarda bu sürümedir. Veri geri alması gerekmez.
 
 ## 10. Kanıtlar
 

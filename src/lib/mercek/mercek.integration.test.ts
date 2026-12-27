@@ -363,6 +363,8 @@ describe.skipIf(!PORT)('MERCEK: gerçek veritabanı', () => {
       expect(d.links.map((l: any) => [l.label, l.verified])).toEqual([['ihaleyi aldı', false], ['ihaleyi yaptı', true]])
       expect(d.events.map((e: any) => e.date_text)).toEqual(['12 Mart 2024', 'Haziran 2025', 'Eylül 2025'])
       expect(d.notes.some((n: any) => n.kind === 'COUNTERVIEW')).toBe(true)
+      // Aramada yazılan açık soru sonraki adımlara gösterilir: aynı soru başka sözcüklerle yinelenmesin
+      for (const t of ['ANALYSIS', 'VERIFY']) expect(requests.find((r) => r.body && taskOf(r.body) === t)!.body.messages[0].content).toMatch(/zaten yazılı sorular[^\n]*\n- Ek ödemeyi kim onayladı\?/)
       expect(d.cost.usd).toBeGreaterThan(0)
       expect((await must('GET', 'usage')).byResearch[0].id).toBe(id)
     })

@@ -3,6 +3,7 @@
  * categoryId verilirse örnek, o kategorinin haber videosunda okunacağı gibi okunur (aynı tonlama,
  * standart hız, kategoriye uygun örnek cümle) — editör ne duyuyorsa videoda o çıkar.
  * tuning verilirse (hız, ton, düzey, hoparlör profili, tonlama) örnek o ayarla okunur: kaydetmeden dinlenir.
+ * pauses verilirse (VOICE DIRECTOR cümle durakları) örnek o duraklarla okunur; yalnız SSML okuyan Google seslerinde.
  * Counts against the same free-tier TTS character counter (≤200 characters per sample).
  */
 import { json, readJsonBody, requireAccountManager } from '@/lib/social/accounts/connect/routeHelpers'
@@ -28,6 +29,8 @@ export async function POST(request: Request) {
   const text = categoryId && !body.text ? categorySampleText(categoryId) : previewText(body.text)
   const mood = categoryId ? resolveVoiceTone(toneForNews({ categoryId, title: '' })).mood : null
   const tuning = parseVoiceTuning(body.tuning)
+  const p = body.pauses && typeof body.pauses === 'object' ? (body.pauses as Record<string, unknown>) : null
+  const pauses = p && typeof p.leadMs === 'number' && typeof p.midMs === 'number' ? { leadMs: p.leadMs, midMs: p.midMs } : null
   try {
     // API Merkezi sesi: sağlayıcının kendi kotasından düşer; yalnız hız ayarı geçerlidir
     if (parseApiVoice(body.voice)) {
@@ -39,6 +42,7 @@ export async function POST(request: Request) {
       rate: body.rate == null ? (tuning?.rate ?? (categoryId ? STANDARD_SPEECH_RATE : null)) : clampRate(body.rate),
       mood,
       tuning,
+      ...(pauses ? { direction: { pauses, style: '' } } : {}),
     })
     return json({ audio: `data:audio/wav;base64,${wav.toString('base64')}`, chars: [...text].length })
   } catch (err) {

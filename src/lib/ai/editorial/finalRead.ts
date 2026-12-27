@@ -49,7 +49,7 @@ Yanlış yoksa: {"duzeltmeler":[]}`
 export const FINAL_READ_VOICE_SYSTEM = `${FINAL_READ_SYSTEM}
 
 BU METİN SESLENDİRİLECEK. İKİNCİ GÖREV, "gecmis": metin bugünkü haberi "-di" ile, ondan ÖNCE olup bitmiş olayı "-mişti" ile anlatır. Haberin bugünkü gelişmesini bul (karar, dava, açıklama, çağrı, yakalama, rapor …). Bu gelişmeden önce yaşanmış olayı ya da adımı hâlâ "-di" ile anlatan her cümleyi "gecmis" listesine yaz; "dogru" alanında yalnız zaman ekini değiştir, başka hiçbir sözcüğe dokunma: "Zanlı ateş etti ve kaçtı." → "Zanlı ateş etmiş ve kaçmıştı."; "Eşini öldürdü." → "Eşini öldürmüştü."; "İşlem yapıldı." → "İşlem yapılmıştı."
-Listeye YAZMA: bugünkü gelişme ve ona ait ayrıntılar; bugün söylenen sözler ("söyledi", "istedi", "açıkladı"); hâlâ süren durum; zaten "-mişti" olan cümle. Haber olayın KENDİSİNİ ilk kez duyuruyorsa (bugünkü kaza, yangın, maç) olay geçmiş sayılmaz: "gecmis" boş kalır.
+Listeye YAZMA: bugünkü gelişme ve ona ait ayrıntılar; bugün söylenen sözler ("söyledi", "istedi", "açıkladı"); hâlâ süren durum; zaten "-mişti" olan cümle. Haber olayın KENDİSİNİ ilk kez duyuruyorsa (bugünkü kaza, yangın, maç) olay geçmiş sayılmaz: "gecmis" boş kalır. Tutuklama, gözaltı ve operasyon haberinde aynı olayın ihbar, arama, yakalama, gözaltı ve sevk adımları da geçmiş sayılmaz.
 JSON (iki alan da zorunlu): {"duzeltmeler":[…],"gecmis":[{"cumle":"metindeki cümle, aynen","dogru":"yalnız zaman eki değişmiş cümle"}]}`
 
 export function finalReadMessage(fields: Record<string, unknown>, source: string, opinion = false): string {

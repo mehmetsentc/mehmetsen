@@ -374,7 +374,9 @@ export function guardRoles(text: string, source: string): { text: string; fixes:
     const { supported, sourceFormer } = checkAgainstSource(m, srcLower)
     const initial = isSentenceInitial(out, m.start)
     if (supported) {
-      if (sourceFormer && !m.former) {
+      // «eski Tarım ve Orman Bakan Yardımcısı»: kurum adındaki «ve» unvanı böler, «eski» zaten önde yazılı
+      const alreadyFormer = /(?<!\p{L})(?:eski|önceki) (?:\p{Lu}\p{L}*,? ){1,4}ve $/iu.test(out.slice(0, m.start))
+      if (sourceFormer && !m.former && !alreadyFormer) {
         const prefix = initial ? 'Eski ' : 'eski '
         out = out.slice(0, m.start) + prefix + m.roleText + ' ' + out.slice(m.nameStart)
         fixes.push({ name: m.name, from: m.roleText, to: `eski ${m.roleText}`, action: 'marked_former' })

@@ -80,4 +80,16 @@ describe('haber videosu seslendirmesi', () => {
     expect(r.note).toContain(voiceReason('NOT_CONNECTED'))
     expect(gateway).not.toHaveBeenCalled()
   })
+  it('video işçisi gateway ret gerekçesini aynen yazar', async () => {
+    vi.stubEnv('API_CENTER_KEK', '')
+    vi.stubEnv('API_GATEWAY_URL', 'https://site.test')
+    vi.stubEnv('API_GATEWAY_SERVICE_ID', 'svc_test')
+    vi.stubEnv('API_GATEWAY_SERVICE_SECRET', 'x'.repeat(32))
+    google
+      .mockResolvedValueOnce(new Response(JSON.stringify({ code: 'NO_ELIGIBLE_PROVIDER', details: { reasons: ['azure-speech:SERVICE_SCOPE'] } }), { status: 409 }))
+      .mockResolvedValue(new Response(JSON.stringify({ audioContent: (await tone('wav', 24000)).toString('base64') })))
+    const r = await synthesizeReelVoiceEx('Merhaba', undefined, { voice: EMA })
+    expect(r.engine).toBe('google')
+    expect(r.note).toContain('izin verilmemiş')
+  })
 })

@@ -40,6 +40,10 @@ import { extractImageUrl, isOwnContent, isSkippableForSocial } from '@/lib/socia
 import { voiceTextCeiling, voiceTextProblem } from './voiceTextRules'
 import { VOICE_CATEGORIES, VOICE_OPTIONS_DEFAULT, detectVoiceCategory, type VoiceActionId, type VoiceCategoryId, type VoiceEditorOptions } from './voiceEditor/options'
 import { VOICE_PROMPT_VERSION } from './voiceEditor/prompt'
+import { deliveryOf } from './voiceEditor/direction'
+import { routeVoiceProfile } from './voiceEditor/profileRouter'
+import { VOICE_PROFILE_VERSION } from './voiceEditor/profiles'
+import type { VoiceDelivery } from './voice'
 import type { VoiceSource } from './voiceEditor/quality'
 import { directReel, directorNoteText, trimToSentences } from './director'
 import { newsSourceLines, spokenSourceText } from './newsBodyPlain'
@@ -458,6 +462,8 @@ export type ReelPlan = {
   /** Sunucu karakter (onaylı, zemini ayıklanmış görsel) */
   presenterCharacter?: { id: string; name: string; cutoutUrl: string } | null
   gemini: { style: string; voice: string; budgetUsd: number } | null
+  /** VOICE DIRECTOR: editör açtıysa cümle durakları ve okuma talimatı */
+  direction?: VoiceDelivery
   /** Seslendirme tarzı kartı (kategori / hassasiyet) */
   tone?: VoiceToneId
   /** BRAND-CITY-1: il vurgu rengi (null = stil rengi) */
@@ -546,6 +552,28 @@ async function storyFactsFor(src: ReelSource, sourceBody: string | null, notes?:
   const { siblingFacts } = await import('@/services/news/storyFacts.server')
   const rest = await siblingFacts({ titles: [src.headline, src.sourceTitle ?? ''], text: `${ours}\n${sourceBody ?? ''}`, rawId: src.rawArticleId, categoryId: src.categoryId })
   return { text: [mine, neutralizeSocialText(own), neutralizeSocialText(rest.text)].filter(Boolean).join('\n').slice(0, FACTS_MAX), sources: rest.sources }
+}
+
+/**
+ * Elle yazılan metnin karşılaştırılacağı haber metni. Yapay zekâ çağrısı yok. Yazara verilen metin kısaltılır; burada
+ * haberin tamamı ve kendi kaynağımız da bulunur ki haberde yazan bilgi uydurma sayılmasın.
+ */
+export async function newsVoiceSource(newsId: string): Promise<VoiceSource | null> {
+  const snap = await getAdminFirestore().collection(Collections.NEWS).doc(newsId).get()
+  const d = snap.exists ? (snap.data() as Record<string, unknown>) : null
+  if (!d || str(d.status) !== 'published') return null
+  const src = reelSourceFromDoc(d)
+  if (!src.headline) return null
+  const sourceBody = await voiceSourceBody(src)
+  const extra = await storyFactsFor(src, sourceBody)
+  const deep = freshChars(`${src.summary}\n${src.body ?? ''}`) >= DEPTH_FULL
+  const facts = [extra.text, (src.sourceText?.length ?? 0) > (src.body?.length ?? 0) ? src.sourceText : '', deep ? sourceBody : ''].filter(Boolean).join('\n').slice(0, 16_000)
+  return {
+    title: src.headline, summary: src.summary, body: src.body ?? '', place: src.place, categoryId: src.categoryId,
+    category: detectVoiceCategory({ categoryId: src.categoryId, title: src.headline, summary: src.summary, breaking: src.breaking, tone: toneIdOf(src) }),
+    ...(src.breaking ? { breaking: true } : {}),
+    ...(facts ? { facts, sources: extra.sources } : {}),
+  }
 }
 
 /** The editor's decision for one story (also used by the studio «Önizle» step and the digest). */
@@ -644,6 +672,7 @@ export async function planReel(src: ReelSource, opts: ReelBuildOptions = {}): Pr
     gemini: !opts.localOut && !fixedVoice && !isValidVoiceName(opts.voice) && settings.geminiEnabled && persona.useGemini && persona.geminiStyle
       ? { style: tone.prompt, voice: persona.geminiVoice, budgetUsd: settings.geminiMonthlyUsd ?? 10 }
       : null,
+    ...(voiceEditor.pauses ? { direction: deliveryOf(routeVoiceProfile({ categoryId: src.categoryId, title: src.headline, summary: src.summary, body: src.body, breaking: src.breaking, profile: voiceEditor.profile, voiceCategory: voiceEditor.category })) } : {}),
     tone: toneId,
     accent: branded.accent,
     branding: branded.source,
@@ -796,7 +825,7 @@ async function trimLocalVideo(input: string, trim: VideoTrim, tag: string): Prom
 
 function optionsHash(p: ReelPlan): string {
   return createHash('sha1')
-    .update(JSON.stringify([p.voiceText, p.voice, p.rate, p.mood ?? '', p.presenterCharacter?.cutoutUrl ?? '', p.persona.id, p.persona.showCard, p.intro, p.outro, p.music, p.style, !!p.gemini, ...(p.accent ? [p.accent, p.persona.name] : []), ...(p.editor === 'studio' ? ['aynen'] : []), ...(p.tuning && (p.tuning.pitch || p.tuning.volume || p.tuning.profile) ? [{ t: [p.tuning.pitch ?? 0, p.tuning.volume ?? 0, p.tuning.profile ?? ''] }] : [])]))
+    .update(JSON.stringify([p.voiceText, p.voice, p.rate, p.mood ?? '', p.presenterCharacter?.cutoutUrl ?? '', p.persona.id, p.persona.showCard, p.intro, p.outro, p.music, p.style, !!p.gemini, ...(p.accent ? [p.accent, p.persona.name] : []), ...(p.editor === 'studio' ? ['aynen'] : []), ...(p.tuning && (p.tuning.pitch || p.tuning.volume || p.tuning.profile) ? [{ t: [p.tuning.pitch ?? 0, p.tuning.volume ?? 0, p.tuning.profile ?? ''] }] : []), ...(p.direction ? [{ d: [VOICE_PROFILE_VERSION, p.direction.pauses, p.direction.style] }] : [])]))
     .digest('hex')
     .slice(0, 16)
 }
@@ -1220,7 +1249,7 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
     ...(tpl ? { template: tpl.id } : {}),
     ...(plan.note ? { note: plan.note } : {}),
   }
-  if (opts.dryRun) return { ...base, voiceSource: { title: src.headline, summary: src.summary, body: src.body ?? '', place: src.place, ...(plan.facts ? { facts: plan.facts, sources: plan.factSources } : {}), ...(plan.voiceCategory ? { category: plan.voiceCategory } : {}) }, voicePrompt: VOICE_PROMPT_VERSION, url: '', reused: false, media: src.mediaAllowed ? (src.videoUrl ? 'video' : src.imageUrl ? 'image' : 'none') : 'none' }
+  if (opts.dryRun) return { ...base, voiceSource: { title: src.headline, summary: src.summary, body: src.body ?? '', place: src.place, categoryId: src.categoryId, ...(src.breaking ? { breaking: true } : {}), ...(plan.facts ? { facts: plan.facts, sources: plan.factSources } : {}), ...(plan.voiceCategory ? { category: plan.voiceCategory } : {}) }, voicePrompt: VOICE_PROMPT_VERSION, url: '', reused: false, media: src.mediaAllowed ? (src.videoUrl ? 'video' : src.imageUrl ? 'image' : 'none') : 'none' }
 
   // ORİJİNAL VİDEO: haber videosu hiçbir işlem görmeden paylaşılır. Render, kodlama ve
   // seslendirme yok; Vercel'e yük binmez. Yalnız NaHaber depolamasındaki MP4 ve hakkı olan haber.
@@ -1310,7 +1339,7 @@ async function buildReelForNewsOnce(newsId: string, opts: ReelBuildOptions = {})
   const spoken = withVoice && opts.localOut && opts.localVoice
     ? { wav: await opts.localVoice(plan.voiceText), engine: undefined, note: '' }
     : withVoice
-    ? await synthesizeLongReelVoice(plan.voiceText, 40_000, { voice: plan.voice, rate: plan.rate, mood: plan.mood ?? 'lively', tuning: plan.tuning, gemini: plan.gemini, fallbackVoice: plan.fallbackVoice, exact: plan.editor === 'studio' })
+    ? await synthesizeLongReelVoice(plan.voiceText, 40_000, { voice: plan.voice, rate: plan.rate, mood: plan.mood ?? 'lively', tuning: plan.tuning, gemini: plan.gemini, fallbackVoice: plan.fallbackVoice, exact: plan.editor === 'studio', direction: plan.direction })
     : { wav: null, engine: undefined, note: '' }
   // onaylanan metin ekranda da yazıldığı gibi görünür
   const screenText = plan.editor === 'studio' ? plan.voiceText : screenCaptions(plan.voiceText, [src.headline, src.summary, src.body])

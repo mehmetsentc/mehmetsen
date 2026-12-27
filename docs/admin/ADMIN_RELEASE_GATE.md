@@ -4,6 +4,9 @@
 
 **Durum: `READY FOR PRODUCT OWNER RELEASE AUTHORIZATION`**
 
+> **26 Aralık 2026 güncellemesi.** Bu belge `8f8fc6b` adayı için yazıldı; o aday 24 Aralık'ta canlıya alındı. Ardından `69f8011` (hesap ayarları kendi sekmesinde) ve `a136b06` (son dakika akışı) da canlıya çıktı ve yalnız okuyarak denetlendi.
+> 26 Aralık'ta hazırlanan yeni aday yalnız yereldedir: «Yeni hesap ekle» ve Facebook sayfa seçimi «Hesaplarım» ekranında, tarayıcının «Geri» tuşunda kaydedilmemiş ayar sorusu, okunamayan taslak sayısının «0» gösterilmemesi. Yalnız site derlemesi ister. Geri alma: o an canlıda olan sürüm (hazırlanırken `d9187dc`).
+
 Bu belge yayın onayı değildir. GO kararı ürün sahibinindir.
 
 ## Kapı maddeleri
@@ -27,7 +30,7 @@ Bu belge yayın onayı değildir. GO kararı ürün sahibinindir.
 
 1. Ürün sahibinin açık onayı.
 2. Canlı dalın hâlâ `7cb8ea0` olduğu denetlenir. İlerlediyse aday üstüne alınır, testler yinelenir.
-3. Aday canlı dala tek push ile gider; Coolify siteyi derler. **Aynı push Railway'deki `crawler-tick` servisini de derler**, silinen haber düzeltmesi orada çalışır.
+3. Aday canlı dala tek push ile gider; Coolify siteyi derler. Silinen haber düzeltmesi Railway'deki `crawler-tick` servisinde çalışır; 24 Aralık'taki push onu derlemedi, elle derlenir.
 4. **`reel-worker` push ile derlenmez, elle derlenir.** Derlenmezse Bülten ve Skor'da seçilen müzik deposu şarkısı yerine sessizce hazır «Modern» müzik kullanılır; başka bir akış bozulmaz.
 5. `/api/health` sürümü ve yedi alan, gerçek oturumda yalnız okuyarak denetlenir.
 
@@ -35,7 +38,7 @@ Veritabanı taşıması, ortam değişkeni, özellik bayrağı ya da yeni paket 
 
 ## Geri alma
 
-- Coolify'da `7cb8ea0` yeniden yayınlanır ya da birleştirme geri alınıp canlı dala gönderilir; `reel-worker` da aynı sürüme döndürülür.
+- Coolify'da `7cb8ea0` yeniden yayınlanır ya da birleştirme geri alınıp canlı dala gönderilir. `reel-worker` ve `crawler-tick` önceki sürümleri olan `89114f0`'a döndürülür.
 - Veri geri alması gerekmez. Silinen haber düzeltmesi mevcut JSON alanına iki değer yazar; eski sürüm bunları yok sayar.
 
 ## Bilinen riskler

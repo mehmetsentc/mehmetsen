@@ -15,6 +15,9 @@ import { maskInnerDots, unmaskDots } from '@/lib/text/sentenceDots'
 import { PRONUNCIATIONS, pronunciationsIn } from './pronunciation'
 
 export type ProsodyMood = 'lively' | 'calm'
+/** VOICE DIRECTOR durakları (ms): giriş sonrası ve ara cümleler; son cümleden sonra durak yok */
+export type SentencePauses = { leadMs: number; midMs: number }
+const ms = (n: number) => Math.min(650, Math.max(0, Math.round(n) || 0))
 
 export function supportsSsmlProsody(voice: string): boolean {
   return /^[a-z]{2}-[A-Z]{2}-(Standard|Wavenet|Neural2)-/.test(voice)
@@ -45,7 +48,7 @@ function sentences(text: string): string[] {
  * Metni haber tonlamalı SSML'e çevirir. Tek cümlelik ya da çok kısa metinde (≤ 1 cümle) yalnız
  * telaffuz düzeltmesi uygulanır; o da yoksa null (düz metin gönderilir).
  */
-export function newsProsodySsml(text: string, mood: ProsodyMood): string | null {
+export function newsProsodySsml(text: string, mood: ProsodyMood, pauses?: SentencePauses | null): string | null {
   const parts = sentences(text)
   if (parts.length < 2) {
     if (!pronunciationsIn(text).length) return null
@@ -57,7 +60,8 @@ export function newsProsodySsml(text: string, mood: ProsodyMood): string | null 
     const first = i === 0
     // 3 Ara 2026: perde (pitch) oynatma kaldırıldı — WaveNet seste yapay/bozuk duyuluyordu.
     // Yalnız girişten sonra kısa nefes; ses, editörün dinleyip seçtiği gibi doğal okunur.
-    if (first) out.push(`${s}<break time="${mood === 'lively' ? 250 : 350}ms"/>`)
+    if (pauses) out.push(i === parts.length - 1 ? s : `${s}<break time="${ms(first ? pauses.leadMs : pauses.midMs)}ms"/>`)
+    else if (first) out.push(`${s}<break time="${mood === 'lively' ? 250 : 350}ms"/>`)
     else out.push(s)
   })
   return `<speak>${out.join(' ')}</speak>`

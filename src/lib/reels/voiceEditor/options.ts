@@ -4,6 +4,7 @@
  * Saf modül: istemci, rota ve servis aynı listeyi kullanır.
  */
 import { toneForNews, type VoiceToneId } from '../voiceTones'
+import { isVoiceProfile, type VoiceProfileId } from './profiles'
 
 /** Varsayılan üst sınır; kullanıcı değiştirebilir. */
 export const VOICE_LIMIT_DEFAULT = 860
@@ -109,6 +110,30 @@ export type VoiceEditorOptions = {
   ttsReady: boolean
   /** EK BİLGİ: editörün bu haber için araştırıp yazdığı bilgi (habere aittir, başka habere taşınmaz) */
   notes?: string
+  /** VOICE DIRECTOR: elle seçilen anlatım profili (yoksa haberden bulunur) */
+  profile?: VoiceProfileId
+  /** Seçilen süre biçimi (karakter sınırını da belirler) */
+  duration?: VoiceDurationId
+  /** Cümle durakları ve okuma talimatı sese uygulansın mı. Varsayılan kapalı: sesle dinlenip onaylanmadan mevcut okuma değişmez. */
+  pauses?: boolean
+}
+
+/** SÜRE SEÇİMİ: saniye, sözcük ve karakter sınırı (sitenin ölçüsü: 14 karakter ≈ 1 sn, voiceTextSeconds) */
+export const VOICE_DURATIONS = {
+  flash: { label: 'Flaş', sec: [12, 20], words: [25, 45], limit: 280 },
+  quick: { label: 'Kısa', sec: [20, 30], words: [45, 70], limit: 420 },
+  standard: { label: 'Standart', sec: [30, 45], words: [70, 105], limit: 630 },
+  deep: { label: 'Ayrıntılı', sec: [45, 60], words: [100, 140], limit: 840 },
+  explainer: { label: 'Açıklayıcı', sec: [60, 90], words: [135, 200], limit: 1176 },
+} as const
+export type VoiceDurationId = keyof typeof VOICE_DURATIONS
+export const VOICE_DURATION_IDS = Object.keys(VOICE_DURATIONS) as VoiceDurationId[]
+export const isVoiceDuration = (v: unknown): v is VoiceDurationId => typeof v === 'string' && Object.prototype.hasOwnProperty.call(VOICE_DURATIONS, v)
+/** Hedef aralığın ±%10 ya da ±3 sn (hangisi genişse) dışına çıkınca uyarı. */
+export function durationProblem(seconds: number, id: VoiceDurationId): string | null {
+  const [a, b] = VOICE_DURATIONS[id].sec
+  const tol = Math.max(3, b * 0.1)
+  return seconds < a - tol || seconds > b + tol ? `Metin yaklaşık ${seconds} sn; seçilen süre ${a}-${b} sn.` : null
 }
 export const VOICE_NOTES_MAX = 2000
 const voiceNotes = (v: unknown): string => (typeof v === 'string' ? v.replace(/https?:\/\/\S+/g, ' ').replace(/[^\S\n]+/g, ' ').trim().slice(0, VOICE_NOTES_MAX) : '')
@@ -127,6 +152,9 @@ export function parseVoiceOptions(raw: unknown): VoiceEditorOptions {
     socialSafe: on('socialSafe'),
     ttsReady: on('ttsReady'),
     ...(voiceNotes(r.notes) ? { notes: voiceNotes(r.notes) } : {}),
+    ...(isVoiceProfile(r.profile) ? { profile: r.profile } : {}),
+    ...(isVoiceDuration(r.duration) ? { duration: r.duration } : {}),
+    ...(r.pauses === true ? { pauses: true } : {}),
   }
 }
 

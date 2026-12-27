@@ -46,9 +46,10 @@ describe('kulak denetimi (18 Ara 2026, Ati242 videosu)', () => {
   })
   it('talimat temel kuralları ve olgu-önce biçimini taşır', () => {
     const p = directorPrompt({ title: TITLE, summary: '', categoryId: 'gundem', categoryLabel: 'Gündem', body: 'x' }, { name: 'Ece', title: 'Sunucu', writingStyle: 'sade' } as never, false)
-    expect(p.system).toContain('TEMEL KURALLAR')
+    // haber metni akan anlatımla yazılır; kulak denetimi (kusurlu cümleyi düzelttirme) aşağıdaki testte sürer
+    expect(p.system).toContain('öncelik sırasıyla')
     expect(p.system).toContain('"facts"')
-    expect(p.system.indexOf('TEMEL KURALLAR')).toBeLessThan(p.system.indexOf('SESLENDİRME YAZIMI'))
+    expect(p.system.indexOf('öncelik sırasıyla')).toBeLessThan(p.system.indexOf('SESLENDİRME YAZIMI'))
     const one = directorPrompt({ title: TITLE, summary: '', categoryId: 'gundem', categoryLabel: 'Gündem' }, { name: 'Ece', title: 'Sunucu', writingStyle: 'sade' } as never, true)
     expect(one.system).not.toContain('"facts"')
   })
@@ -61,7 +62,8 @@ describe('kulak denetimi (18 Ara 2026, Ati242 videosu)', () => {
     const d = await directReel({ title: TITLE, summary: '', body, categoryId: 'sanatci-haberleri', categoryLabel: 'Sanatçı Haberleri' }, { name: 'Ece', title: 'Sunucu', writingStyle: 'sade' } as never, llm)
     expect(asks).toHaveLength(2)
     expect(asks[1]).toContain('başlık "tutuklan…" diyor')
-    expect(asks[1]).toContain('özne çok geç geliyor')
+    // akan anlatımda bağlı cümle bölünmez (kullanıcı, 26 Ara 2026); yer yığan cümle ölçüsü aşağıda sürer
+    expect(asks[1]).not.toContain('özne çok geç geliyor')
     expect(d).toMatchObject({ source: 'ai', voiceText: GOOD })
     vi.useRealTimers()
   })
