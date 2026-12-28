@@ -10,6 +10,21 @@ import type { Config } from 'tailwindcss'
  */
 const rgbVar = (name: string) => `rgb(var(${name}) / <alpha-value>)`
 
+/** Bütün gri aileleri tek nötr merdiven: yazılan sınıf slate, gray ya da zinc olsa da renk temayla aynı kalır. */
+const neutralScale = {
+  50: '#fafafb',
+  100: '#efeff1',
+  200: '#e1e2e6',
+  300: '#cdcfd4',
+  400: '#9ca0a8',
+  500: '#6b6e76',
+  600: '#54575f',
+  700: '#32343a',
+  800: '#24252a',
+  900: '#18191c',
+  950: '#0b0b0d',
+}
+
 const config: Config = {
   darkMode: 'class',
   content: [
@@ -26,6 +41,11 @@ const config: Config = {
       /* büyük masaüstü (≥1920px) — admin düzenleri geniş ekranda ek sütun/genişlik kullanır */
       screens: { '3xl': '1920px' },
       colors: {
+        slate: neutralScale,
+        gray: neutralScale,
+        zinc: neutralScale,
+        neutral: neutralScale,
+        stone: neutralScale,
         /* ── Brand ─────────────────────────────────────────────────── */
         brand: {
           50:  rgbVar('--brand-50'),

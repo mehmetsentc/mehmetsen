@@ -247,7 +247,7 @@ function Hub(props: { projects: StoryProject[] | null; onStart: (s: 'news' | 'te
                 ['ready', 'Hazır'],
               ] as const
             ).map(([id, l]) => (
-              <button key={id} type="button" onClick={() => setFilter(id)} className={cn('rounded-full border px-3.5 py-1.5 text-[13px] font-semibold', filter === id ? 'border-zinc-900 bg-zinc-900 text-white dark:border-white dark:bg-white dark:text-zinc-900' : 'border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] text-[rgb(var(--color-text))]')}>
+              <button key={id} type="button" onClick={() => setFilter(id)} className={cn('rounded-full border px-3.5 py-1.5 text-[13px] font-semibold', filter === id ? 'border-[rgb(var(--color-brand))] bg-[rgb(var(--color-brand))] text-white' : 'border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] text-[rgb(var(--color-text))]')}>
                 {l}
               </button>
             ))}

@@ -6,24 +6,24 @@
  * Ölçü: 8 px ızgara (4/8/12/16/24/32) · denetim 40 px · köşe 8 (denetim) / 12 (kart).
  * ───────────────────────────────────────────────────────────────────────── */
 html[data-studio-v2] :is(.admin-shell, body) {
-  --admin-sidebar: 15 27 46;
-  --admin-sidebar-text: 218 225 236;
-  --st-navy: 15 27 46;
-  --st-navy-hover: 29 43 66;
-  --st-navy-active: 43 57 82;
-  --st-navy-line: 49 63 88;
-  --st-navy-text: 218 225 236;
-  --bg-base: 243 245 249;
-  --bg-subtle: 248 249 252;
-  --bg-muted: 238 241 246;
+  --admin-sidebar: 18 19 22;
+  --admin-sidebar-text: 214 215 220;
+  --st-navy: 18 19 22;
+  --st-navy-hover: 38 39 44;
+  --st-navy-active: 50 52 58;
+  --st-navy-line: 50 52 58;
+  --st-navy-text: 214 215 220;
+  --bg-base: 245 245 246;
+  --bg-subtle: 250 250 251;
+  --bg-muted: 239 239 241;
   --bg-card: 255 255 255;
-  --border-subtle: 232 236 242;
-  --border-default: 220 226 235;
-  --border-strong: 190 200 214;
-  --text-primary: 13 22 38;
-  --text-body: 38 50 70;
-  --text-secondary: 66 80 102;
-  --text-muted: 90 103 125;
+  --border-subtle: 233 233 236;
+  --border-default: 221 222 226;
+  --border-strong: 190 192 198;
+  --text-primary: 18 19 22;
+  --text-body: 44 46 51;
+  --text-secondary: 72 75 82;
+  --text-muted: 98 101 109;
   --color-brand: 214 12 32;
   --color-primary: 214 12 32;
   --color-bg: var(--bg-base);
@@ -44,8 +44,8 @@ html[data-studio-v2] :is(.admin-shell, body) {
   --st-err-soft: 253 228 230;
   --st-info: 30 84 170;
   --st-info-soft: 226 237 253;
-  --st-shadow: 0 1px 2px rgb(13 22 38 / 0.05);
-  --st-shadow-lift: 0 8px 24px rgb(13 22 38 / 0.12);
+  --st-shadow: 0 1px 2px rgb(18 19 22 / 0.05);
+  --st-shadow-lift: 0 8px 24px rgb(18 19 22 / 0.12);
 }
 /* Koyu tema: nötr yüzeyler, tek vurgu marka kırmızısı. Yönetim (admin.css) ve okur sitesi (colors.css) aynı değerleri kullanır. */
 html.dark[data-studio-v2] :is(.admin-shell, body) {
@@ -70,8 +70,8 @@ html.dark[data-studio-v2] :is(.admin-shell, body) {
   --text-tertiary: 172 175 183;
   --text-muted: 156 160 168;
   --nav-hover: 36 37 42;
-  --color-brand: 222 30 48;
-  --color-primary: 222 30 48;
+  --color-brand: 228 40 56;
+  --color-primary: 228 40 56;
   --color-bg: var(--bg-base);
   --color-surface: var(--bg-muted);
   --color-card: var(--bg-card);

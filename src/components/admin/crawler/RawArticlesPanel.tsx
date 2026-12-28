@@ -449,7 +449,7 @@ export function RawArticlesPanel({ embedded = false }: { embedded?: boolean } = 
           </span>
           <button
             type="button"
-            className="self-start rounded-md bg-orange-600 px-2.5 py-1 text-xs font-semibold text-white"
+            className="self-start rounded-md bg-[rgb(var(--color-brand))] px-2.5 py-1 text-xs font-semibold text-white"
             onClick={() => {
               toast.dismiss(t.id)
               void forceSameStory(same.map((r) => r.rawArticleId))
@@ -695,7 +695,7 @@ export function RawArticlesPanel({ embedded = false }: { embedded?: boolean } = 
           Görüntüle
         </button>
         {published && needsReview && row.editorialNewsId ? (
-          <button type="button" className="font-medium text-violet-700 hover:underline dark:text-violet-300" onClick={() => setReviewTarget(row)}>
+          <button type="button" className="font-medium text-[rgb(var(--text-link))] hover:underline" onClick={() => setReviewTarget(row)}>
             Sınıflandır
           </button>
         ) : null}

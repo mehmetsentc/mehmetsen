@@ -58,7 +58,7 @@ export function SocialPlacesPanel() {
         <input className={input} placeholder="ilçe (gelibolu) — boş: il" value={form.districtSlug} onChange={(e) => setForm({ ...form, districtSlug: e.target.value })} />
         <input className={input} placeholder="Facebook yer kimliği / bağlantı" value={form.placeId} onChange={(e) => setForm({ ...form, placeId: e.target.value })} />
         <input className={input} placeholder="ad (isteğe bağlı)" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-        <button type="button" disabled={busy} onClick={() => void save()} className="rounded-lg bg-blue-600 px-3 py-2 font-semibold text-white disabled:opacity-60">
+        <button type="button" disabled={busy} onClick={() => void save()} className="rounded-lg bg-[rgb(var(--color-brand))] px-3 py-2 font-semibold text-white disabled:opacity-60">
           Kaydet
         </button>
       </div>

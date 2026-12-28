@@ -444,7 +444,7 @@ export function ManualShareFlow({
             <section className="rounded-xl border border-[rgb(var(--color-border))] p-3" aria-label="Paylaşılacak hesaplar">
               <div className="mb-2 flex items-center justify-between">
                 <p className="text-[11px] font-bold uppercase tracking-wide text-[rgb(var(--color-muted))]">Paylaşılacak hesaplar · {count}</p>
-                <button type="button" onClick={() => setEditTargets(true)} className="text-[11px] font-semibold text-blue-700 hover:underline dark:text-blue-300">
+                <button type="button" onClick={() => setEditTargets(true)} className="text-[11px] font-semibold text-[rgb(var(--text-link))] hover:underline">
                   Değiştir
                 </button>
               </div>

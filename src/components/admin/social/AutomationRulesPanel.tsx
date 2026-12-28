@@ -119,7 +119,7 @@ async function api<T>(path: string, init: RequestInit = {}): Promise<{ ok: true;
 function WorkerStatus({ beat }: { beat: WorkerBeat | null }) {
   if (!beat || !beat.lastRunAt) {
     return (
-      <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+      <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/40">
         Çalışan henüz kalp atışı yazmadı. Bu sürüm yayına alındıktan sonra 5 dakikalık ilk çalışmada burada görünür; görünmezse /api/cron/social-automation zamanlamasını kontrol edin.
       </p>
     )
@@ -128,7 +128,7 @@ function WorkerStatus({ beat }: { beat: WorkerBeat | null }) {
   const stale = ageMin > 15
   const t = beat.tokens
   return (
-    <div className={cn('rounded-xl border p-3 text-xs', stale ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-muted))]')} aria-label="Çalışan durumu">
+    <div className={cn('rounded-xl border p-3 text-xs', stale ? 'border-amber-200 bg-amber-50 text-amber-900 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/40' : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-muted))]')} aria-label="Çalışan durumu">
       <p>
         <b className="text-[rgb(var(--color-text))]">Son çalışan çalışması:</b> {fmtTime(beat.lastRunAt)} ({ageMin} dk önce{stale ? ' — beklenenden eski' : ''}) · {beat.durationMs ?? '—'} ms · açık kural: {beat.enabledRules ?? 0}
         {beat.enabledRules ? ` · haber değerlendirmesi ${beat.reconcileRan ? 'çalıştı' : 'çalışmadı'}` : ' · açık kural olmadığı için haber taranmadı'}
@@ -336,7 +336,7 @@ export function AutomationRulesPanel({ mode = 'admin', ownerFilter }: { mode?: '
         </div>
       </div>
 
-      {loadError ? <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{loadError}</p> : null}
+      {loadError ? <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:bg-red-500/15 dark:text-red-300 dark:border-red-500/40">{loadError}</p> : null}
 
       {mode === 'admin' && data && data.worker !== undefined ? <WorkerStatus beat={data.worker ?? null} /> : null}
 
@@ -345,7 +345,7 @@ export function AutomationRulesPanel({ mode = 'admin', ownerFilter }: { mode?: '
           Açık kural yok: ortak 5 dakikalık çalışan haber taraması yapmaz (gereksiz okuma yok). İlk değerlendirme bir kural açıldıktan sonra burada görünür.
         </p>
       ) : mode !== 'admin' ? null : data && data.reconcile.updatedAt === null ? (
-        <p className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+        <p className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/40">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           Açık kural var ama çalışanın değerlendirme kaydı henüz yok. <code>/api/cron/social-automation</code> (5 dk) çalıştıktan sonra burada görünür.
         </p>
@@ -397,7 +397,7 @@ export function AutomationRulesPanel({ mode = 'admin', ownerFilter }: { mode?: '
                 <div className="min-w-0 flex-1 basis-64 [overflow-wrap:anywhere]">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-bold text-[rgb(var(--color-text))]">{rule.name}</span>
-                    <span className={cn('rounded-full px-2 py-0.5 text-xs font-bold', rule.enabled ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-100 text-gray-700')}>
+                    <span className={cn('rounded-full px-2 py-0.5 text-xs font-bold', rule.enabled ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300' : 'bg-gray-100 text-gray-700')}>
                       {rule.enabled ? 'Otomasyon açık' : 'Otomasyon kapalı'}
                     </span>
                   </div>
@@ -472,7 +472,7 @@ export function AutomationRulesPanel({ mode = 'admin', ownerFilter }: { mode?: '
               Açıldıktan sonra yayımlanan ve bu koşullara uyan haberler bu hesaba <b>gerçekten paylaşılır</b>. Önceki haberler paylaşılmaz.
             </p>
             {confirmRule.platform !== 'youtube' && confirmRule.platform !== 'tiktok' && data?.legacyAccountIds[confirmRule.platform] === confirmRule.accountId && !data?.handoffs[confirmRule.accountId] ? (
-              <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-800">
+              <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
                 Bu hesap eski Onyeditivi otomatik yolunun da hedefi. Ortak kilit aynı haberin iki kez gitmesini engeller; eski yolu durdurmak için aşağıdaki «Eski yol devri» bölümünü kullanın.
               </p>
             ) : null}
@@ -505,7 +505,7 @@ export function AutomationRulesPanel({ mode = 'admin', ownerFilter }: { mode?: '
                 <span
                   className={cn(
                     'rounded-full px-2 py-0.5 text-xs font-bold',
-                    j.status === 'published' ? 'bg-emerald-100 text-emerald-800' : j.status === 'uncertain' ? 'bg-amber-100 text-amber-900' : j.status === 'failed' ? 'bg-red-100 text-red-800' : 'bg-gray-100 text-gray-700',
+                    j.status === 'published' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300' : j.status === 'uncertain' ? 'bg-amber-100 text-amber-900 dark:bg-amber-500/15 dark:text-amber-300' : j.status === 'failed' ? 'bg-red-100 text-red-800 dark:bg-red-500/15 dark:text-red-300' : 'bg-gray-100 text-gray-700',
                   )}
                 >
                   {JOB_STATUS_TEXT[j.status]}
@@ -585,7 +585,7 @@ function LegacyHandoffSection({
                 <span className="block text-[rgb(var(--color-muted))]">Kimlikler eşitlenmez; ledger geçmişi ve devir değişmez.</span>
               </span>
             ) : null}
-            <span className={cn('rounded-full px-2 py-0.5 text-xs font-bold', handed ? 'bg-blue-100 text-blue-800' : 'bg-gray-100 text-gray-700')}>
+            <span className={cn('rounded-full px-2 py-0.5 text-xs font-bold', handed ? 'bg-blue-100 text-blue-800 dark:bg-blue-500/15 dark:text-blue-300' : 'bg-gray-100 text-gray-700')}>
               {handed ? `Devredildi (${handedFormats.map((f) => FORMAT_TEXT[f]).join(' + ')}) — eski otomatik yol bu biçimde durdu` : 'Eski otomatik yol çalışıyor'}
             </span>
             <span className="text-xs text-[rgb(var(--color-muted))]">açık kural: {rulesOn}</span>
@@ -597,7 +597,7 @@ function LegacyHandoffSection({
                       ? 'Eski yolu yeniden etkinleştir?'
                       : `${rulesOn === 0 ? 'Açık kural yok — ' : ''}Eski otomatik yol bu hesapta ${handoffFormats.map((f) => FORMAT_TEXT[f].toLocaleLowerCase('tr')).join(' ve ')} için durdurulsun mu?`}
                   </span>
-                  <button type="button" disabled={busy === r.accountId} onClick={() => { setConfirmId(null); onHandoff(r.accountId, !handed, handoffFormats) }} className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-bold text-white">
+                  <button type="button" disabled={busy === r.accountId} onClick={() => { setConfirmId(null); onHandoff(r.accountId, !handed, handoffFormats) }} className="rounded-lg bg-[rgb(var(--color-brand))] px-3 py-1.5 text-xs font-bold text-white">
                     Onayla
                   </button>
                   <button type="button" onClick={() => setConfirmId(null)} className="rounded-lg border px-3 py-1.5 text-xs">
@@ -739,7 +739,7 @@ function RuleForm({
                     key={p.slug}
                     type="button"
                     onClick={() => setGeo({ kind: 'provinces', citySlugs: on ? geo.citySlugs.filter((s) => s !== p.slug) : [...geo.citySlugs, p.slug] })}
-                    className={cn('rounded-full border px-2.5 py-1 text-xs', on ? 'border-emerald-600 bg-emerald-50 font-bold text-emerald-800' : 'border-[rgb(var(--color-border))]')}
+                    className={cn('rounded-full border px-2.5 py-1 text-xs', on ? 'border-emerald-600 bg-emerald-50 font-bold text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300' : 'border-[rgb(var(--color-border))]')}
                   >
                     {p.name}
                   </button>
@@ -765,7 +765,7 @@ function RuleForm({
                     key={d.slug}
                     type="button"
                     onClick={() => setGeo({ ...geo, districtSlugs: on ? geo.districtSlugs.filter((s) => s !== d.slug) : [...geo.districtSlugs, d.slug] })}
-                    className={cn('rounded-full border px-2.5 py-1 text-xs', on ? 'border-emerald-600 bg-emerald-50 font-bold text-emerald-800' : 'border-[rgb(var(--color-border))]')}
+                    className={cn('rounded-full border px-2.5 py-1 text-xs', on ? 'border-emerald-600 bg-emerald-50 font-bold text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300' : 'border-[rgb(var(--color-border))]')}
                   >
                     {d.name}
                   </button>
@@ -813,7 +813,7 @@ function RuleForm({
                         key={c.id}
                         type="button"
                         onClick={() => set({ categoryIds: on ? input.categoryIds.filter((x) => x !== c.id) : [...input.categoryIds, c.id] })}
-                        className={cn('rounded-full border px-2.5 py-1 text-xs', on ? 'border-emerald-600 bg-emerald-50 font-bold text-emerald-800' : 'border-[rgb(var(--color-border))]', !c.child && 'font-semibold')}
+                        className={cn('rounded-full border px-2.5 py-1 text-xs', on ? 'border-emerald-600 bg-emerald-50 font-bold text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300' : 'border-[rgb(var(--color-border))]', !c.child && 'font-semibold')}
                       >
                         {c.name}
                       </button>
@@ -843,7 +843,7 @@ function RuleForm({
           ))}
           <p className="text-xs text-[rgb(var(--color-muted))]">Reels / Video hikâye: haber için Google sesli dikey video otomatik üretilir; Reels akışta, Video hikâye hikâyelerde yayımlanır (Instagram / Facebook).</p>
           {account && automationNeedsApproval(account.platform) ? (
-            <p className="rounded bg-amber-50 p-1.5 text-xs text-amber-900">TikTok: kurala uyan haberin videosu otomatik hazırlanır ve «TikTok onayı bekliyor» listesine düşer (Reels Stüdyosu → Kaydedilenler). TikTok kuralları gereği her video yalnız sizin onayınızla paylaşılır.</p>
+            <p className="rounded bg-amber-50 p-1.5 text-xs text-amber-900 dark:bg-amber-500/15 dark:text-amber-300">TikTok: kurala uyan haberin videosu otomatik hazırlanır ve «TikTok onayı bekliyor» listesine düşer (Reels Stüdyosu → Kaydedilenler). TikTok kuralları gereği her video yalnız sizin onayınızla paylaşılır.</p>
           ) : null}
         </fieldset>
         <label className="space-y-1 text-sm">
@@ -899,7 +899,7 @@ function RuleForm({
           <div className="max-h-80 divide-y divide-[rgb(var(--color-border))] overflow-auto rounded-xl border border-[rgb(var(--color-border))]">
             {preview.items.map((i) => (
               <div key={i.newsId} className="flex items-start gap-2 px-3 py-2 text-sm">
-                <span className={cn('mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-xs font-bold', i.match ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-100 text-gray-600')}>{i.match ? 'Uyar' : 'Uymaz'}</span>
+                <span className={cn('mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-xs font-bold', i.match ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300' : 'bg-gray-100 text-gray-600')}>{i.match ? 'Uyar' : 'Uymaz'}</span>
                 <div className="min-w-0">
                   <p className="truncate text-[rgb(var(--color-text))]">{i.title}</p>
                   <p className="text-xs text-[rgb(var(--color-muted))]">
@@ -950,7 +950,7 @@ function EligibilityQuickAction({ newsId, onDone }: { newsId: string; onDone: ()
           setOpen(false)
           onDone()
         }}
-        className="rounded bg-blue-600 px-2 py-1 font-semibold text-white disabled:opacity-50"
+        className="rounded bg-[rgb(var(--color-brand))] px-2 py-1 font-semibold text-white disabled:opacity-50"
       >
         Kaydet
       </button>

@@ -194,24 +194,24 @@ function AiToolbar({
   }
 
   return (
-    <div className="border-t border-[rgb(var(--color-border))] bg-blue-50 p-4 dark:bg-blue-950/30">
+    <div className="border-t border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] p-4">
       <div className="mb-3 flex items-center justify-between">
         <div className="flex gap-1">
           {MODES.map(m => (
             <button key={m.id} onClick={() => { setMode(m.id); setResult(null) }}
               className={cn('rounded-lg px-3 py-1.5 text-xs font-bold transition-all',
-                mode === m.id ? 'bg-blue-600 text-white' : 'bg-white text-blue-700 hover:bg-blue-100 dark:bg-blue-900/40 dark:text-blue-300')}>
+                mode === m.id ? 'bg-[rgb(var(--color-brand))] text-white' : 'bg-[rgb(var(--color-card))] text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]')}>
               {m.label}
             </button>
           ))}
         </div>
         <div className="flex gap-2">
           <button onClick={run} disabled={loading}
-            className="flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-60">
+            className="flex items-center gap-1.5 rounded-lg bg-[rgb(var(--color-brand))] px-3 py-1.5 text-xs font-bold text-white hover:brightness-110 disabled:opacity-60">
             {loading ? <Loader2 className="h-3 w-3 animate-spin" /> : <Wand2 className="h-3 w-3" />}
             Oluştur
           </button>
-          <button onClick={onClose} className="rounded-lg border border-blue-200 px-3 py-1.5 text-xs font-bold text-blue-700 hover:bg-blue-100 dark:border-blue-800 dark:text-blue-300">
+          <button onClick={onClose} className="rounded-lg border border-[rgb(var(--color-border))] px-3 py-1.5 text-xs font-bold text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]">
             Kapat
           </button>
         </div>
@@ -220,36 +220,36 @@ function AiToolbar({
       {result && (
         <div className="space-y-2">
           {result.title && (
-            <div className="rounded-lg bg-white p-3 dark:bg-blue-900/20">
-              <p className="mb-1 text-[10px] font-bold uppercase tracking-wide text-blue-500">Yeni Başlık</p>
+            <div className="rounded-lg bg-[rgb(var(--color-card))] p-3">
+              <p className="mb-1 text-[10px] font-bold uppercase tracking-wide text-[rgb(var(--color-text))]">Yeni Başlık</p>
               <p className="text-sm font-semibold text-[rgb(var(--color-text))]">{result.title}</p>
             </div>
           )}
           {result.headlines && (
-            <div className="rounded-lg bg-white p-3 dark:bg-blue-900/20 space-y-1">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-blue-500">Başlık Alternatifleri</p>
+            <div className="rounded-lg bg-[rgb(var(--color-card))] p-3 space-y-1">
+              <p className="text-[10px] font-bold uppercase tracking-wide text-[rgb(var(--color-text))]">Başlık Alternatifleri</p>
               {result.headlines.map((h, i) => (
                 <p key={i} className="text-sm text-[rgb(var(--color-text))]">{i + 1}. {h}</p>
               ))}
             </div>
           )}
           {(result.seoTitle || result.seoDescription) && (
-            <div className="rounded-lg bg-white p-3 dark:bg-blue-900/20 space-y-2">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-blue-500">SEO</p>
-              {result.seoTitle && <p className="text-xs font-bold text-blue-700">{result.seoTitle}</p>}
+            <div className="rounded-lg bg-[rgb(var(--color-card))] p-3 space-y-2">
+              <p className="text-[10px] font-bold uppercase tracking-wide text-[rgb(var(--color-text))]">SEO</p>
+              {result.seoTitle && <p className="text-xs font-bold text-[rgb(var(--color-text))]">{result.seoTitle}</p>}
               {result.seoDescription && <p className="text-xs text-[rgb(var(--color-muted))]">{result.seoDescription}</p>}
             </div>
           )}
           {result.tags && (
             <div className="flex flex-wrap gap-1">
               {result.tags.map(t => (
-                <span key={t} className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-bold text-blue-700 dark:bg-blue-900/40 dark:text-blue-300">#{t}</span>
+                <span key={t} className="rounded-full bg-[rgb(var(--color-surface))] px-2 py-0.5 text-[10px] font-bold text-[rgb(var(--color-text))]">#{t}</span>
               ))}
             </div>
           )}
           {result.spot && (
-            <div className="rounded-lg bg-white p-3 dark:bg-blue-900/20">
-              <p className="mb-1 text-[10px] font-bold uppercase tracking-wide text-blue-500">Spot / Lider Paragraf</p>
+            <div className="rounded-lg bg-[rgb(var(--color-card))] p-3">
+              <p className="mb-1 text-[10px] font-bold uppercase tracking-wide text-[rgb(var(--color-text))]">Spot / Lider Paragraf</p>
               <p className="text-sm text-[rgb(var(--color-text))]">{result.spot}</p>
             </div>
           )}
@@ -270,7 +270,7 @@ function SeoPreview({ post }: { post: AdminNewsItem }) {
       <p className="mb-2 text-[10px] font-bold uppercase tracking-wide text-[rgb(var(--color-muted))]">Google Önizlemesi</p>
       <div className="rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-4">
         <p className="text-xs text-green-700 dark:text-green-400">{url}</p>
-        <p className="mt-0.5 line-clamp-1 text-lg font-medium text-blue-700 dark:text-blue-400">{title}</p>
+        <p className="mt-0.5 line-clamp-1 text-lg font-medium text-[rgb(var(--color-text))]">{title}</p>
         <p className="mt-1 line-clamp-2 text-sm text-[rgb(var(--color-muted))]">{desc || 'Meta açıklama eksik.'}</p>
       </div>
       <div className="mt-2 flex gap-3 text-[10px]">
@@ -382,7 +382,7 @@ function InlineCategoryChanger({
 
   const isAction = variant === 'action'
   const selectCls = cn(
-    'rounded-md border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] text-[10px] font-medium text-[rgb(var(--color-text))] focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:opacity-50',
+    'rounded-md border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] text-[10px] font-medium text-[rgb(var(--color-text))] focus:outline-none focus:ring-1 focus:ring-[rgb(var(--color-brand))] disabled:opacity-50',
     isAction ? 'px-2 py-1.5' : 'px-1.5 py-0.5'
   )
 
@@ -768,10 +768,10 @@ function ReelsPopoverBody({ newsId, newsTitle, categoryId, onClose }: { newsId: 
       <div className="flex items-center justify-between">
         <p className="text-[10px] font-bold uppercase tracking-wide text-[rgb(var(--color-muted))]">Haber videosu — biçim ve hesaplar</p>
         <span className="flex gap-2">
-          <Link href={`/admin/media-studio/reels?newsId=${encodeURIComponent(newsId)}`} className="text-[11px] font-semibold text-blue-700 underline dark:text-blue-300">
+          <Link href={`/admin/media-studio/reels?newsId=${encodeURIComponent(newsId)}`} className="text-[11px] font-semibold text-[rgb(var(--color-text))] underline">
             Stüdyoda önizle
           </Link>
-          <Link href={`/admin/video?news=${encodeURIComponent(newsId)}`} className="text-[11px] font-semibold text-violet-700 underline dark:text-violet-300">
+          <Link href={`/admin/video?news=${encodeURIComponent(newsId)}`} className="text-[11px] font-semibold text-[rgb(var(--color-text))] underline">
             Metinden video
           </Link>
         </span>
@@ -1024,7 +1024,7 @@ function NewsRow({
               </span>
             )}
             {localFeaturedOn && (
-              <span title="Yerelde öne çıkan" className="flex shrink-0 items-center gap-0.5 rounded-full bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-700 dark:bg-sky-900/30 dark:text-sky-300">
+              <span title="Yerelde öne çıkan" className="flex shrink-0 items-center gap-0.5 rounded-full bg-[rgb(var(--color-surface))] px-1.5 py-0.5 text-[10px] font-bold text-[rgb(var(--color-text))]">
                 <MapPin className="h-2.5 w-2.5 fill-current" /><span className="max-xl:sr-only">Yerelde öne çıkan</span>
               </span>
             )}
@@ -1073,7 +1073,7 @@ function NewsRow({
               label="Yerelde"
               title={localFeaturedOn ? 'Yerel sayfa öne çıkanından kaldır' : 'Bu ilin yerel sayfasında öne çıkan yap (il gerekli)'}
               icon={MapPin}
-              activeClass="border-sky-300 bg-sky-100 text-sky-800 dark:border-sky-800 dark:bg-sky-900/40 dark:text-sky-200"
+              activeClass="border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] text-[rgb(var(--color-text))]"
               onToggle={() => onLocalFeaturedChange(post.id, !localFeaturedOn)}
               disabled={busy}
             />
@@ -1100,7 +1100,7 @@ function NewsRow({
           {same && (
             <div className="2xl:col-start-1 mt-1 flex flex-wrap gap-1.5 text-[11px]">
               {same.sources.length > 1 && (
-                <span title={same.sources.join(', ')} className="rounded-full bg-sky-50 px-2 py-0.5 font-semibold text-sky-700 dark:bg-sky-500/15 dark:text-sky-300">
+                <span title={same.sources.join(', ')} className="rounded-full bg-[rgb(var(--color-surface))] px-2 py-0.5 font-semibold text-[rgb(var(--color-text))]">
                   🔗 Aynı haber · {same.sources.length} kaynak
                 </span>
               )}
@@ -1229,7 +1229,7 @@ function NewsRow({
               className={cn(
                 'flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold disabled:opacity-40',
                 storyPublished
-                  ? 'border-violet-300 text-violet-700 hover:bg-violet-50 dark:border-violet-800 dark:text-violet-300 dark:hover:bg-violet-950/30'
+                  ? 'border-[rgb(var(--color-border))] text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]'
                   : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]'
               )}
             >
@@ -1259,7 +1259,7 @@ function NewsRow({
               className={cn(
                 'flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold disabled:opacity-40',
                 socialPublished
-                  ? 'border-sky-300 text-sky-700 hover:bg-sky-50 dark:border-sky-800 dark:text-sky-300 dark:hover:bg-sky-950/30'
+                  ? 'border-[rgb(var(--color-border))] text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]'
                   : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]'
               )}
             >
@@ -1314,12 +1314,12 @@ function NewsRow({
 
           <button onClick={() => { setShowAi(v => !v); setShowSeo(false); setExpanded(false) }}
             className={cn('flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition-all',
-              showAi ? 'border-blue-500 bg-blue-600 text-white' : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]')}>
+              showAi ? 'border-[rgb(var(--color-brand))] bg-[rgb(var(--color-brand))] text-white' : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]')}>
             <Wand2 className="h-3 w-3" />AI
           </button>
           <button onClick={() => { setShowSeo(v => !v); setShowAi(false); setExpanded(false) }}
             className={cn('flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold',
-              showSeo ? 'border-blue-500 bg-blue-600 text-white' : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]')}>
+              showSeo ? 'border-[rgb(var(--color-brand))] bg-[rgb(var(--color-brand))] text-white' : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]')}>
             <BarChart3 className="h-3 w-3" />SEO
           </button>
           <button
@@ -1399,15 +1399,15 @@ function NewsRow({
                     {clusterData.cluster?.uniqueSourceCount ?? clusterData.totalMatches}
                   </p>
                 </div>
-                <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 dark:border-blue-800 dark:bg-blue-950/30">
-                  <p className="text-[9px] font-bold uppercase tracking-wide text-blue-500">Önem Skoru</p>
-                  <p className="text-xl font-black text-blue-700 dark:text-blue-300">
+                <div className="rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] px-3 py-2">
+                  <p className="text-[9px] font-bold uppercase tracking-wide text-[rgb(var(--color-text))]">Önem Skoru</p>
+                  <p className="text-xl font-black text-[rgb(var(--color-text))]">
                     {clusterData.cluster?.importanceScore ?? '—'}
                   </p>
                 </div>
-                <div className="rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 dark:border-violet-800 dark:bg-violet-950/30">
-                  <p className="text-[9px] font-bold uppercase tracking-wide text-violet-500">Ulusal Önem</p>
-                  <p className="text-xl font-black text-violet-700 dark:text-violet-300">
+                <div className="rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] px-3 py-2">
+                  <p className="text-[9px] font-bold uppercase tracking-wide text-[rgb(var(--color-text))]">Ulusal Önem</p>
+                  <p className="text-xl font-black text-[rgb(var(--color-text))]">
                     {clusterData.cluster?.nationalImportance ?? '—'}
                   </p>
                 </div>
@@ -1441,7 +1441,7 @@ function NewsRow({
               <div className="flex flex-wrap gap-2 pt-1">
                 <button
                   onClick={() => { setShowDeleteConfirm(false); onMarkDuplicate(post) }}
-                  className="flex items-center gap-1 rounded-lg bg-orange-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-orange-700"
+                  className="flex items-center gap-1 rounded-lg bg-[rgb(var(--color-brand))] px-3 py-1.5 text-[11px] font-bold text-white hover:brightness-110"
                 >
                   🔁 Tekrar Haber Olarak İşaretle
                 </button>
@@ -1517,7 +1517,7 @@ function PaginationBar({
             className={cn(
               'flex h-8 w-8 items-center justify-center rounded-lg text-sm font-semibold transition-all',
               p === currentPage
-                ? 'bg-blue-600 text-white shadow'
+                ? 'bg-[rgb(var(--color-brand))] text-white shadow'
                 : 'border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]'
             )}
           >
@@ -3100,7 +3100,7 @@ function AdminNewsDesktopPage() {
         {/* Bulk actions */}
         {(selected.size > 0 || filter === 'draft' || filter === 'pending' || filter === 'review') && (
           <div className={`flex flex-wrap items-center gap-3 rounded-xl border px-4 py-2.5 ${confirmBulkRemove ? 'border-red-300 bg-red-50 dark:border-red-800 dark:bg-red-950/30' : 'border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))]'}`}>
-            {selected.size > 0 && <span className="text-sm font-bold text-blue-700 dark:text-blue-300">{selected.size} seçili</span>}
+            {selected.size > 0 && <span className="text-sm font-bold text-[rgb(var(--color-text))]">{selected.size} seçili</span>}
             {selected.size > 0 && (
               <button onClick={handleBulkApprove} disabled={bulkLoading}
                 className="flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50">
@@ -3112,7 +3112,7 @@ function AdminNewsDesktopPage() {
               <Link
                 href={`/admin/media-studio/reels?mode=digest&newsIds=${encodeURIComponent(Array.from(selected).slice(0, 7).join(','))}`}
                 title="Seçilen haberleri tek videoda göster (Günün Öne Çıkanları · en fazla 7)"
-                className="flex items-center gap-1 rounded-lg bg-violet-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-violet-700"
+                className="flex items-center gap-1 rounded-lg bg-[rgb(var(--color-brand))] px-3 py-1.5 text-xs font-bold text-white hover:brightness-110"
               >
                 <Clapperboard className="h-3 w-3" />Tek videoda{selected.size > 7 ? ' (ilk 7)' : ''}
               </Link>
@@ -3137,7 +3137,7 @@ function AdminNewsDesktopPage() {
             )}
             {filter === 'draft' && !confirmBulkRemove && (
               <button onClick={handleBulkRemoveAllDrafts} disabled={bulkLoading}
-                className="flex items-center gap-1 rounded-lg bg-orange-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-orange-700 disabled:opacity-50">
+                className="flex items-center gap-1 rounded-lg bg-[rgb(var(--color-brand))] px-3 py-1.5 text-xs font-bold text-white hover:brightness-110 disabled:opacity-50">
                 <Trash2 className="h-3 w-3" />Tüm Taslakları Sil
               </button>
             )}
@@ -3169,7 +3169,7 @@ function AdminNewsDesktopPage() {
               </button>
             )}
             {selected.size > 0 && !confirmBulkRemove && (
-              <button onClick={() => setSelected(new Set())} className="ml-auto text-xs text-blue-600 hover:underline dark:text-blue-400">
+              <button onClick={() => setSelected(new Set())} className="ml-auto text-xs text-[rgb(var(--text-link))] hover:underline">
                 Seçimi temizle
               </button>
             )}
@@ -3181,7 +3181,7 @@ function AdminNewsDesktopPage() {
           {/* Header */}
           <div className="flex items-center gap-3 border-b border-[rgb(var(--color-border))] px-4 py-2.5">
             <input type="checkbox" checked={selected.size === posts.length && posts.length > 0}
-              onChange={toggleAll} aria-label="Sayfadaki bütün haberleri seç" className="h-3.5 w-3.5 accent-blue-600" />
+              onChange={toggleAll} aria-label="Sayfadaki bütün haberleri seç" className="h-3.5 w-3.5 accent-[rgb(var(--color-brand))]" />
             <span className="text-xs font-bold text-[rgb(var(--color-muted))]">
               {loading ? 'Yükleniyor…' : `${filtered.length} haber · Sayfa ${currentPage + 1}`}
             </span>
@@ -3222,7 +3222,7 @@ function AdminNewsDesktopPage() {
                 key={post.id}
                 data-desk-row={post.id}
                 onMouseDown={() => setFocusIdx(idx)}
-                className={cn(focused?.id === post.id && 'ring-2 ring-inset ring-blue-500', deskSettings.compact && '[&_.news-row-spot]:hidden')}
+                className={cn(focused?.id === post.id && 'ring-2 ring-inset ring-[rgb(var(--color-brand))]', deskSettings.compact && '[&_.news-row-spot]:hidden')}
               >
               <NewsRow
                 post={post}

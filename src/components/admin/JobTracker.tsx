@@ -229,7 +229,7 @@ export function JobTracker() {
           <header className="flex items-center gap-2 border-b border-[rgb(var(--color-border))] px-3 py-2">
             <Clapperboard className="h-4 w-4 text-fuchsia-600" />
             <b className="text-sm">Üretimler</b>
-            <Link href="/admin/gorev-merkezi" className="text-[11px] font-semibold text-fuchsia-700 hover:underline dark:text-fuchsia-300">Görev Merkezi →</Link>
+            <Link href="/admin/gorev-merkezi" className="text-[11px] font-semibold text-[rgb(var(--text-link))] hover:underline">Görev Merkezi →</Link>
             {finished.length ? (
               <button type="button" onClick={clearAll} className="ml-auto inline-flex items-center gap-1 rounded px-1.5 py-1 text-[11px] font-semibold text-[rgb(var(--color-muted))] hover:bg-[rgb(var(--color-surface))]">
                 <Trash2 className="h-3.5 w-3.5" />
@@ -284,7 +284,7 @@ export function JobTracker() {
                   {j.status === 'failed' && j.error ? <p className="mt-1 text-[11px] text-red-600">{j.error}</p> : null}
                   <div className="mt-1.5 flex gap-3 text-[12px] font-semibold">
                     {j.outputUrl ? (
-                      <a href={j.outputUrl} target="_blank" rel="noreferrer" className="text-fuchsia-700 hover:underline dark:text-fuchsia-300">
+                      <a href={j.outputUrl} target="_blank" rel="noreferrer" className="text-[rgb(var(--text-link))] hover:underline">
                         İzle
                       </a>
                     ) : null}
@@ -306,7 +306,7 @@ export function JobTracker() {
         className={cn(
           'pointer-events-auto inline-flex items-center gap-2 rounded-full font-semibold shadow-lg transition-colors',
           running.length
-            ? 'h-11 bg-fuchsia-600 px-4 text-sm text-white'
+            ? 'h-11 bg-[rgb(var(--color-brand))] px-4 text-sm text-white'
             : 'h-9 border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] px-3 text-xs text-[rgb(var(--color-muted))] opacity-80 hover:opacity-100',
           // UI-OS-1 final görsel kabul: boşta «Üretim yok» düğmesi hiçbir genişlikte içeriğin (son satır
           // eylemleri) üstüne binmesin — yalnız süren ya da biten üretim varken görünür

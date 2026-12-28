@@ -1142,7 +1142,7 @@ function StoryStudioClassic(props: StoryStudioProps) {
                             key={c.id}
                             type="button"
                             onClick={() => setD({ characterIds: on ? draft.characterIds.filter((x) => x !== c.id) : [...draft.characterIds, c.id].slice(0, 4) })}
-                            className={cn('flex items-center gap-1.5 rounded-full border py-0.5 pl-0.5 pr-2.5 text-xs font-bold', on ? 'border-blue-500 bg-blue-600 text-white' : 'border-[rgb(var(--color-border))]')}
+                            className={cn('flex items-center gap-1.5 rounded-full border py-0.5 pl-0.5 pr-2.5 text-xs font-bold', on ? 'border-[rgb(var(--color-brand))] bg-[rgb(var(--color-brand))] text-white' : 'border-[rgb(var(--color-border))]')}
                           >
                             {c.image ? (
                               // eslint-disable-next-line @next/next/no-img-element

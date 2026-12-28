@@ -303,7 +303,7 @@ export function DeskSettingsButton({ settings, onChange }: { settings: DeskSetti
   const row = (k: keyof DeskSettings, label: string) => (
     <label className="flex cursor-pointer items-center justify-between gap-3 py-1">
       <span>{label}</span>
-      <input type="checkbox" checked={settings[k]} onChange={(e) => onChange({ [k]: e.target.checked })} className="h-3.5 w-3.5 accent-blue-600" />
+      <input type="checkbox" checked={settings[k]} onChange={(e) => onChange({ [k]: e.target.checked })} className="h-3.5 w-3.5 accent-[rgb(var(--color-brand))]" />
     </label>
   )
   return (

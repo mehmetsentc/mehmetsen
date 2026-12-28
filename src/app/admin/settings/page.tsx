@@ -297,7 +297,7 @@ export default function AdminSettingsPage() {
                 onChange={(e) => setSettings((s) => ({ ...s, description: e.target.value }))}
                 disabled={loading}
                 rows={3}
-                className="w-full rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-4 py-2 text-sm text-[rgb(var(--color-text))] focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-4 py-2 text-sm text-[rgb(var(--color-text))] focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-brand))]"
               />
             </div>
             <div>

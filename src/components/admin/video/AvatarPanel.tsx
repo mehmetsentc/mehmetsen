@@ -33,7 +33,7 @@ const GROUPS: Array<[Group | 'tumu', string]> = [
   ['benim', 'Avatarlarım'],
 ]
 
-const inputCls = 'w-full rounded-md border border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] px-2 py-1.5 text-[12px] outline-none focus:border-cyan-400'
+const inputCls = 'w-full rounded-md border border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] px-2 py-1.5 text-[12px] outline-none focus:border-[rgb(var(--color-brand))]'
 
 export function AvatarPanel() {
   const shell = useStudioShell().active

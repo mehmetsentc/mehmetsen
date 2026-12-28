@@ -413,7 +413,7 @@ export function VideoCutEditor({ projectId, onExit }: { projectId: string; onExi
             {busy?.startsWith('render') ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
             {clip?.status === 'ready' && !dirty ? 'Parça hazır' : 'Bu parçayı üret'}
           </button>
-          <button type="button" onClick={() => setRight('share')} disabled={!clip || clip.status !== 'ready' || dirty} className="inline-flex h-[34px] items-center rounded-lg bg-blue-600 px-4 text-[13px] font-extrabold text-white hover:bg-blue-500 disabled:opacity-40">
+          <button type="button" onClick={() => setRight('share')} disabled={!clip || clip.status !== 'ready' || dirty} className="inline-flex h-[34px] items-center rounded-lg bg-[rgb(var(--color-brand))] px-4 text-[13px] font-extrabold text-white hover:brightness-110 disabled:opacity-40">
             Paylaş
           </button>
         </div>
@@ -431,7 +431,7 @@ export function VideoCutEditor({ projectId, onExit }: { projectId: string; onExi
             )}
           </span>
           <span className="ml-auto flex gap-2">
-            <button type="button" onClick={applyNews} disabled={!clip || clip.status !== 'ready' || dirty || !!busy} title={!clip || clip.status !== 'ready' ? 'Önce bu parçayı üretin' : undefined} className="rounded-md bg-blue-600 px-3 py-1 font-bold text-white disabled:opacity-40">
+            <button type="button" onClick={applyNews} disabled={!clip || clip.status !== 'ready' || dirty || !!busy} title={!clip || clip.status !== 'ready' ? 'Önce bu parçayı üretin' : undefined} className="rounded-md bg-[rgb(var(--color-brand))] px-3 py-1 font-bold text-white disabled:opacity-40">
               {busy === 'news' ? 'Uygulanıyor…' : 'Seçili parçayı habere uygula'}
             </button>
             {d.newsApplied ? (

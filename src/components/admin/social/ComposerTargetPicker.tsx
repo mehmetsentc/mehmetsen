@@ -225,7 +225,7 @@ export function ComposerTargetPicker({
       )}
       {allSelectable > 1 && (
         <div className="flex items-center gap-2 text-[11px]">
-          <button type="button" onClick={selectAll} className="rounded-md bg-blue-600 px-2 py-1 font-bold text-white">
+          <button type="button" onClick={selectAll} className="rounded-md bg-[rgb(var(--color-brand))] px-2 py-1 font-bold text-white">
             Uygun hepsini seç ({allSelectable})
           </button>
           {count > 0 && (

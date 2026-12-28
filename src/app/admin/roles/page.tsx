@@ -126,7 +126,7 @@ export default function RolesPage() {
             </span>
           ))}
         </div>
-        <Link href="/admin/ekip" className="mt-3 inline-flex rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">
+        <Link href="/admin/ekip" className="mt-3 inline-flex rounded-xl bg-[rgb(var(--color-brand))] px-4 py-2 text-sm font-semibold text-white hover:brightness-110">
           Editör ekle / düzenle
         </Link>
       </section>

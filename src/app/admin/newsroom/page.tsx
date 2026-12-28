@@ -49,13 +49,13 @@ const AGENT_ICONS: Record<string, React.ComponentType<{ className?: string }>> =
 }
 
 const AGENT_COLORS: Record<string, string> = {
-  gemini: 'text-blue-400',
-  deepseek: 'text-purple-400',
+  gemini: 'text-[rgb(var(--color-text))]',
+  deepseek: 'text-[rgb(var(--color-text))]',
 }
 
 const STATUS_COLORS: Record<string, string> = {
   pending: 'bg-amber-500/20 text-amber-300',
-  processing: 'bg-blue-500/20 text-blue-300',
+  processing: 'bg-[rgb(var(--color-surface))] text-[rgb(var(--color-text))]',
   done: 'bg-emerald-500/20 text-emerald-300',
   failed: 'bg-red-500/20 text-red-300',
   rejected: 'bg-slate-500/20 text-slate-400',
@@ -64,7 +64,7 @@ const STATUS_COLORS: Record<string, string> = {
 }
 
 const LOG_COLORS: Record<string, string> = {
-  info: 'text-sky-400',
+  info: 'text-[rgb(var(--color-text))]',
   warn: 'text-amber-400',
   error: 'text-red-400',
   debug: 'text-slate-500',
@@ -284,7 +284,7 @@ export default function NewsroomPage() {
                 )
               })}
               <div className="rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] p-4 opacity-80">
-                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-white/10 text-blue-300">
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-white/10 text-[rgb(var(--color-text))]">
                   <Bot className="h-5 w-5" />
                 </div>
                 <div className="mt-3">

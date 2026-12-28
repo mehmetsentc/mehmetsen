@@ -25,9 +25,9 @@ type RunResult = {
 }
 
 const QUALITY_TEXT: Record<string, [string, string]> = {
-  GOOD: ['iyi', 'bg-emerald-100 text-emerald-800'],
-  PARTIAL: ['kısmi', 'bg-amber-100 text-amber-800'],
-  LOW_CONFIDENCE: ['zayıf', 'bg-amber-100 text-amber-800'],
+  GOOD: ['iyi', 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300'],
+  PARTIAL: ['kısmi', 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300'],
+  LOW_CONFIDENCE: ['zayıf', 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300'],
 }
 
 function verdict(r: RunResult): { ok: boolean; text: string } {

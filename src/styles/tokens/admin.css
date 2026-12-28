@@ -11,8 +11,8 @@
   --admin-danger: 239 68 68;
   --admin-info: 59 130 246;
   --admin-ai: 139 92 246;
-  --admin-sidebar: 15 27 46;      /* UI-OS-1: NaHaber lacivert (Medya Stüdyosu --st-navy ile aynı) */
-  --admin-sidebar-text: 218 225 236;
+  --admin-sidebar: 18 19 22;
+  --admin-sidebar-text: 214 215 220;
   --admin-radius: 14px;
   --admin-radius-sm: 10px;
 
@@ -32,29 +32,29 @@
    * html[data-desktop-header='newspaper']. Admin is a CMS, not the gazette —
    * pin the original light ladder so cream paper / ink tokens cannot leak in.
    */
-  /* UI-OS-1 ortak NaHaber OS ladder (lacivert · kırmızı · beyaz) — Medya Stüdyosu V2 ile aynı değerler */
-  --bg-base:        243 245 249;
-  --bg-subtle:      248 249 252;
-  --bg-muted:       238 241 246;
+  /* Açık tema: koyu temanın nötr karşılığı (mavi ton yok) — Medya Stüdyosu V2 ile aynı değerler */
+  --bg-base:        245 245 246;
+  --bg-subtle:      250 250 251;
+  --bg-muted:       239 239 241;
   --bg-card:        255 255 255;
-  --bg-elevated:    248 250 252;
-  --border-subtle:  232 236 242;
-  --border-default: 220 226 235;
-  --border-strong:  190 200 214;
-  --text-primary:    13  22  38;
-  --text-body:       38  50  70;
-  --text-secondary:  66  80 102;
-  --text-tertiary:   82  96 118;
-  --text-muted:      90 103 125;
-  --text-link:      190   9  27;
+  --bg-elevated:    250 250 251;
+  --border-subtle:  233 233 236;
+  --border-default: 221 222 226;
+  --border-strong:  190 192 198;
+  --text-primary:    18 19 22;
+  --text-body:       44 46 51;
+  --text-secondary:  72 75 82;
+  --text-tertiary:   88 91 99;
+  --text-muted:      98 101 109;
+  --text-link:      190 9 27;
   --brand-500:      214  12  32;
   --brand-600:      190   9  27;
-  --nav-hover:      238 241 246;
-  --nav-active:     214  12  32;
-  --nav-inactive:    66  80 102;
+  --nav-hover:      239 239 241;
+  --nav-active:     214 12 32;
+  --nav-inactive:    72 75 82;
   --nav-bar-bg:     255 255 255;
-  --header-brand-bg: 15  27  46;
-  --header-navy-bg:  15  27  46;
+  --header-brand-bg: 18 19 22;
+  --header-navy-bg:  18 19 22;
   --header-onbrand: 255 255 255;
   --color-brand: var(--brand-500);
   --color-primary: var(--brand-500);
@@ -99,7 +99,7 @@
   --text-muted:     156 160 168;
   --text-link:      255 122 134;
   --nav-hover:       36 37 42;
-  --nav-active:     222 30 48;
+  --nav-active:     228 40 56;
   --nav-inactive:   190 193 199;
   --nav-bar-bg:       9 9 11;
   --header-brand-bg:  9 9 11;

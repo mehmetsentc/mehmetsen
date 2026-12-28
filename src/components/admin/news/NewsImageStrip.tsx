@@ -398,7 +398,7 @@ function NewsImagesEditor({
           <button type="button" onClick={onClose} disabled={!!busy} className="rounded-lg border border-[rgb(var(--color-border))] px-3 py-1.5 text-xs font-semibold">
             Vazgeç
           </button>
-          <button type="button" onClick={() => void save()} disabled={!dirty || !!busy || !list.length} className="inline-flex items-center gap-1 rounded-lg bg-[#0a1a33] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40 dark:bg-white dark:text-black">
+          <button type="button" onClick={() => void save()} disabled={!dirty || !!busy || !list.length} className="inline-flex items-center gap-1 rounded-lg bg-[#0a1a33] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40">
             {busy === 'save' && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Kaydet
           </button>
         </footer>

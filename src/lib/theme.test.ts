@@ -45,7 +45,7 @@ describe('theme', () => {
     expect(readFileSync(join(process.cwd(), 'src/components/theme/ThemeScript.tsx'), 'utf8')).not.toContain('studio')
   })
 
-  it('site, yönetim paneli ve stüdyo aynı koyu paleti kullanır', () => {
+  it('site, yönetim paneli ve stüdyo iki temada da aynı paleti kullanır', () => {
     const block = (file: string, selector: string) => {
       const css = readFileSync(join(process.cwd(), 'src/styles/tokens', file), 'utf8')
       const at = css.indexOf(`${selector} {`)
@@ -61,6 +61,16 @@ describe('theme', () => {
       expect(v, name).toMatch(/^\d+ \d+ \d+$/)
       expect(value(admin, name), `admin ${name}`).toBe(v)
       expect(value(site, name), `site ${name}`).toBe(v)
+    }
+    // Açık tema: sayfa zemini okur sitesinde beyaz, yönetimde çok açık gri; geri kalan her renk aynı.
+    const lightSite = block('colors.css', ':root')
+    const lightAdmin = block('admin.css', '\n.admin-shell')
+    const lightStudio = block('studio.css', '\nhtml[data-studio-v2] :is(.admin-shell, body)')
+    for (const name of ['bg-muted', 'bg-card', 'border-subtle', 'border-default', 'text-primary', 'text-body', 'text-muted']) {
+      const v = value(lightStudio, name)
+      expect(v, name).toMatch(/^\d+ \d+ \d+$/)
+      expect(value(lightAdmin, name), `admin ${name}`).toBe(v)
+      expect(value(lightSite, name), `site ${name}`).toBe(v)
     }
   })
 })

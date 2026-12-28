@@ -170,7 +170,7 @@ export function NewsCardPanel({ newsId, onClose }: { newsId: string; onClose: ()
             <label className="flex items-center gap-2">
               <span className="w-12 font-bold">Boyut</span>
               {(['4:5', '9:16', '1:1'] as const).map((a) => (
-                <button key={a} type="button" onClick={() => { setAspect(a); setOut(null) }} className={cn('rounded-md border px-2 py-0.5 font-bold', aspect === a ? 'border-blue-600 bg-blue-600 text-white' : 'border-[rgb(var(--color-border))]')}>
+                <button key={a} type="button" onClick={() => { setAspect(a); setOut(null) }} className={cn('rounded-md border px-2 py-0.5 font-bold', aspect === a ? 'border-[rgb(var(--color-brand))] bg-[rgb(var(--color-brand))] text-white' : 'border-[rgb(var(--color-border))]')}>
                   {a}
                 </button>
               ))}
@@ -178,7 +178,7 @@ export function NewsCardPanel({ newsId, onClose }: { newsId: string; onClose: ()
             <div className="flex flex-wrap items-center gap-2">
               <span className="w-12 font-bold">İmza</span>
               {([['nahaber', 'NaHaber'], ['none', 'İmzasız'], ['custom', 'Özel']] as const).map(([m, l]) => (
-                <button key={m} type="button" onClick={() => { setSig((s) => ({ ...s, mode: m })); setOut(null) }} className={cn('rounded-md border px-2 py-0.5 font-bold', sig.mode === m ? 'border-blue-600 bg-blue-600 text-white' : 'border-[rgb(var(--color-border))]')}>
+                <button key={m} type="button" onClick={() => { setSig((s) => ({ ...s, mode: m })); setOut(null) }} className={cn('rounded-md border px-2 py-0.5 font-bold', sig.mode === m ? 'border-[rgb(var(--color-brand))] bg-[rgb(var(--color-brand))] text-white' : 'border-[rgb(var(--color-border))]')}>
                   {l}
                 </button>
               ))}
@@ -209,7 +209,7 @@ export function NewsCardPanel({ newsId, onClose }: { newsId: string; onClose: ()
                     aria-pressed={t.id === tpl}
                     aria-disabled={t.blocked ? true : undefined}
                     onClick={() => { if (t.blocked) toast.error(t.blocked); else if (t.id !== tpl) void load(t.id) }}
-                    className={cn('rounded-lg border px-2.5 py-1 text-[11px] font-bold', t.blocked ? 'cursor-not-allowed border-dashed border-[rgb(var(--color-border))] text-[rgb(var(--color-muted))] line-through opacity-60' : t.id === tpl ? 'border-blue-600 bg-blue-600 text-white' : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]')}
+                    className={cn('rounded-lg border px-2.5 py-1 text-[11px] font-bold', t.blocked ? 'cursor-not-allowed border-dashed border-[rgb(var(--color-border))] text-[rgb(var(--color-muted))] line-through opacity-60' : t.id === tpl ? 'border-[rgb(var(--color-brand))] bg-[rgb(var(--color-brand))] text-white' : 'border-[rgb(var(--color-border))] text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]')}
                   >
                     {t.label}
                     {!t.blocked && t.id === info.suggested ? <span className={cn('ml-1 rounded px-1 text-[9px]', t.id === tpl ? 'bg-white/25' : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200')}>önerilen</span> : null}
@@ -286,7 +286,7 @@ export function NewsCardPanel({ newsId, onClose }: { newsId: string; onClose: ()
                   ) : null}
                   {problem ? <p className="rounded-md bg-amber-50 px-2 py-1 font-semibold text-amber-800 dark:bg-amber-900/30 dark:text-amber-200">{problem}</p> : null}
                   {textWarnings.length ? <ul role="note" data-card-text-warnings className="list-disc rounded-md bg-amber-50 py-1 pl-6 pr-2 text-[12px] font-semibold text-amber-800 dark:bg-amber-900/30 dark:text-amber-200">{textWarnings.map((w) => <li key={w}>{w}</li>)}</ul> : null}
-                  <button type="button" disabled={rendering || !!problem} onClick={() => void render()} className="flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-[12px] font-black text-white disabled:opacity-40">
+                  <button type="button" disabled={rendering || !!problem} onClick={() => void render()} className="flex items-center gap-1.5 rounded-lg bg-[rgb(var(--color-brand))] px-3 py-1.5 text-[12px] font-black text-white disabled:opacity-40">
                     {rendering ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
                     {out ? 'Yeniden üret' : 'Kartları üret'}
                   </button>

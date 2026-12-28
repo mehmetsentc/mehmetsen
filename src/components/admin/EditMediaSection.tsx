@@ -503,7 +503,7 @@ export function EditMediaSection({
                   type="button"
                   onClick={() => triggerUpload('replace')}
                   disabled={uploading}
-                  className="flex items-center gap-1 rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-blue-600 transition-colors disabled:opacity-50"
+                  className="flex items-center gap-1 rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[rgb(var(--color-surface))] transition-colors disabled:opacity-50"
                   title="Ana görseli değiştir"
                 >
                   <Pencil className="h-3 w-3" />
@@ -532,10 +532,10 @@ export function EditMediaSection({
                   value={thumbnailCaption}
                   onChange={(e) => onThumbnailCaptionChange(e.target.value)}
                   placeholder="SEO görsel açıklaması"
-                  className="w-full rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-1.5 pr-9 text-xs text-[rgb(var(--color-text))] placeholder:text-[rgb(var(--color-muted))] focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-1.5 pr-9 text-xs text-[rgb(var(--color-text))] placeholder:text-[rgb(var(--color-muted))] focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-brand))]"
                 />
                 {seoGeneratingUrl === thumbnail && (
-                  <Loader2 className="absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 animate-spin text-blue-500" />
+                  <Loader2 className="absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 animate-spin text-[rgb(var(--color-text))]" />
                 )}
               </div>
             </div>
@@ -560,7 +560,7 @@ export function EditMediaSection({
             <ImageIcon className="h-3.5 w-3.5" />
             Ek Görseller
             {additionalImages.length > 0 && (
-              <span className="ml-1 rounded-full bg-blue-100 px-1.5 py-0.5 text-[10px] font-bold text-blue-700 dark:bg-blue-900 dark:text-blue-300">
+              <span className="ml-1 rounded-full bg-[rgb(var(--color-surface))] px-1.5 py-0.5 text-[10px] font-bold text-[rgb(var(--color-text))]">
                 {additionalImages.length}
               </span>
             )}
@@ -569,7 +569,7 @@ export function EditMediaSection({
             type="button"
             onClick={() => triggerUpload('additional')}
             disabled={uploading}
-            className="flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50 transition-colors"
+            className="flex items-center gap-1.5 rounded-lg bg-[rgb(var(--color-brand))] px-3 py-1.5 text-xs font-semibold text-white hover:brightness-110 disabled:opacity-50 transition-colors"
           >
             <Plus className="h-3.5 w-3.5" />
             Ek görsel ekle
@@ -578,8 +578,8 @@ export function EditMediaSection({
 
         {/* Yükleniyor durumu */}
         {uploading && (
-          <div className="mb-3 flex flex-col items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 p-4 dark:border-blue-800 dark:bg-blue-950">
-            <Loader2 className="h-6 w-6 animate-spin text-blue-500" />
+          <div className="mb-3 flex flex-col items-center gap-2 rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] p-4">
+            <Loader2 className="h-6 w-6 animate-spin text-[rgb(var(--color-text))]" />
             <p className="text-sm font-medium text-[rgb(var(--color-text))]">
               Yükleniyor… %{Math.round(progress)}
             </p>
@@ -595,10 +595,10 @@ export function EditMediaSection({
         {/* Sürükle & bırak alanı (drag active göstergesi) */}
         <div
           {...getRootProps()}
-          className={`${isDragActive && uploadMode ? 'block' : 'hidden'} rounded-xl border-2 border-dashed border-blue-500 bg-blue-50 p-5 text-center dark:bg-blue-950`}
+          className={`${isDragActive && uploadMode ? 'block' : 'hidden'} rounded-xl border-2 border-dashed border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] p-5 text-center`}
         >
           <input {...getInputProps()} />
-          <div className="flex flex-col items-center gap-2 text-blue-600">
+          <div className="flex flex-col items-center gap-2 text-[rgb(var(--color-text))]">
             <Upload className="h-8 w-8" />
             <p className="font-semibold">Dosyayı buraya bırakın...</p>
           </div>
@@ -655,10 +655,10 @@ export function EditMediaSection({
                       value={img.caption ?? ''}
                       onChange={(e) => updateCaption(index, e.target.value)}
                       placeholder="SEO görsel açıklaması"
-                      className="w-full rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-1.5 pr-9 text-xs text-[rgb(var(--color-text))] placeholder:text-[rgb(var(--color-muted))] focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-1.5 pr-9 text-xs text-[rgb(var(--color-text))] placeholder:text-[rgb(var(--color-muted))] focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-brand))]"
                     />
                     {seoGeneratingUrl === img.url && (
-                      <Loader2 className="absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 animate-spin text-blue-500" />
+                      <Loader2 className="absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 animate-spin text-[rgb(var(--color-text))]" />
                     )}
                   </div>
                 </div>
@@ -679,7 +679,7 @@ export function EditMediaSection({
             <Video className="h-3.5 w-3.5" />
             Video
             {videoUrls.length > 0 && (
-              <span className="ml-1 rounded-full bg-blue-100 px-1.5 py-0.5 text-[10px] font-bold text-blue-700 dark:bg-blue-900 dark:text-blue-300">
+              <span className="ml-1 rounded-full bg-[rgb(var(--color-surface))] px-1.5 py-0.5 text-[10px] font-bold text-[rgb(var(--color-text))]">
                 {videoUrls.length}/{MAX_NEWS_VIDEOS}
               </span>
             )}
@@ -761,7 +761,7 @@ export function EditMediaSection({
           <label className="mb-3 flex cursor-pointer items-start gap-2 rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] p-3">
             <input
               type="checkbox"
-              className="mt-0.5 h-4 w-4 accent-blue-600"
+              className="mt-0.5 h-4 w-4 accent-[rgb(var(--color-brand))]"
               checked={mixPhotos}
               onChange={(e) => onMixPhotosChange(e.target.checked)}
             />
@@ -789,13 +789,13 @@ export function EditMediaSection({
               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void handleLinkAdd() } }}
               disabled={linkLoading}
               placeholder="Görsel, YouTube veya haber sayfası URL yapıştır…"
-              className="flex-1 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-2 text-sm text-[rgb(var(--color-text))] placeholder:text-[rgb(var(--color-muted))] focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-60"
+              className="flex-1 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-2 text-sm text-[rgb(var(--color-text))] placeholder:text-[rgb(var(--color-muted))] focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-brand))] disabled:opacity-60"
             />
             <button
               type="button"
               onClick={() => void handleLinkAdd()}
               disabled={!linkInput.trim() || linkLoading}
-              className="flex shrink-0 items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50 transition-colors"
+              className="flex shrink-0 items-center gap-1.5 rounded-lg bg-[rgb(var(--color-brand))] px-3 py-2 text-sm font-semibold text-white hover:brightness-110 disabled:opacity-50 transition-colors"
             >
               {linkLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Ekle'}
             </button>

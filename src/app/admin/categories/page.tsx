@@ -84,7 +84,7 @@ export default function AdminCategoriesPage() {
                     <Link
                       href={`/kategori/${cat.slug ?? cat.id}`}
                       target="_blank"
-                      className="text-xs font-semibold text-blue-600 hover:underline dark:text-blue-400"
+                      className="text-xs font-semibold text-[rgb(var(--text-link))] hover:underline"
                     >
                       Aç ↗
                     </Link>

@@ -178,7 +178,7 @@ const localProject = (id: string, n: NewEditDraft): EditProject => ({
 /** Paneller: açık temada gri zemin üstünde beyaz kart, koyu temada kömür zemin üstünde bir ton açık kart; ince kenarlık iki temada da ayırır */
 const panel = 'rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]'
 const lbl = 'text-[11px] font-semibold text-[rgb(var(--color-muted))]'
-const inputCls = 'w-full rounded-md border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 py-1.5 text-[13px] text-[rgb(var(--color-text))] outline-none focus:border-cyan-400'
+const inputCls = 'w-full rounded-md border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 py-1.5 text-[13px] text-[rgb(var(--color-text))] outline-none focus:border-[rgb(var(--color-brand))]'
 const chip = (on: boolean) => cn('rounded-md border px-2.5 py-1.5 text-[12px] font-semibold transition', on ? 'border-cyan-400 bg-cyan-400/10 text-cyan-700 dark:text-cyan-300' : 'border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] text-[rgb(var(--color-muted))] hover:border-zinc-400')
 
 function Slider(props: { label: string; value: number; min: number; max: number; step: number; onChange: (v: number) => void; show?: (v: number) => string }) {
@@ -188,7 +188,7 @@ function Slider(props: { label: string; value: number; min: number; max: number;
         <span className={lbl}>{props.label}</span>
         <span className="text-[11px] tabular-nums text-[rgb(var(--color-muted))]">{props.show ? props.show(props.value) : props.value}</span>
       </span>
-      <input type="range" min={props.min} max={props.max} step={props.step} value={props.value} onChange={(e) => props.onChange(Number(e.target.value))} className="w-full accent-cyan-400" />
+      <input type="range" min={props.min} max={props.max} step={props.step} value={props.value} onChange={(e) => props.onChange(Number(e.target.value))} className="w-full accent-[rgb(var(--color-brand))]" />
     </label>
   )
 }
@@ -1801,7 +1801,7 @@ function AudioTool({ projectId, ensure, d, onMusic, onSfx, t, serverAction, onPi
                 type="button"
                 disabled={busy || text.trim().length < 3}
                 onClick={() => void startClone()}
-                className="flex items-center justify-center gap-2 rounded-md bg-violet-500 py-2 text-[13px] font-bold text-white disabled:opacity-40"
+                className="flex items-center justify-center gap-2 rounded-md bg-[rgb(var(--color-brand))] py-2 text-[13px] font-bold text-white disabled:opacity-40"
               >
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Cpu className="h-4 w-4" />} Klon sesle üret (GPU · ücretli)
               </button>
@@ -2196,7 +2196,7 @@ function ProjectInspector({ p, d, total, change }: { p: EditProject; d: Draft; t
         <Section title="nahaber.com kapanışı">
           {p.newsVideo ? (
             <label className="flex items-center gap-2 text-[12px]">
-              <input type="checkbox" checked={d.closing} onChange={(e) => change((x) => ({ ...x, closing: e.target.checked }))} className="accent-cyan-400" />
+              <input type="checkbox" checked={d.closing} onChange={(e) => change((x) => ({ ...x, closing: e.target.checked }))} className="accent-[rgb(var(--color-brand))]" />
               Sona kapanış ekle (habere uygulanacak videoda genelde kapalı)
             </label>
           ) : (
@@ -2483,7 +2483,7 @@ function SharePanelK({ projectId, renderKey }: { projectId: string; renderKey: s
         {(accounts ?? []).map((a) => (
           <li key={a.accountId}>
             <label className={cn('flex items-start gap-2 rounded-md border border-[rgb(var(--color-border))] px-2 py-1.5 text-[12px]', !a.selectable && 'opacity-50')}>
-              <input type="checkbox" disabled={!a.selectable || busy} checked={sel.includes(a.accountId)} onChange={(e) => toggle(a.accountId, e.target.checked)} className="mt-0.5 accent-cyan-400" />
+              <input type="checkbox" disabled={!a.selectable || busy} checked={sel.includes(a.accountId)} onChange={(e) => toggle(a.accountId, e.target.checked)} className="mt-0.5 accent-[rgb(var(--color-brand))]" />
               <span>
                 {label(a)}
                 {a.reason ? <span className="block text-[11px] text-amber-700 dark:text-amber-300">{a.reason}</span> : null}

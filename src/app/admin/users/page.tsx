@@ -171,7 +171,7 @@ export default function UsersAdminPage() {
               value={search}
               onChange={e => setSearch(e.target.value)}
               placeholder="Ara..."
-              className="w-full rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] py-2.5 pl-9 pr-4 text-sm text-[rgb(var(--color-text))] placeholder-[rgb(var(--color-muted))] focus:border-blue-500 focus:outline-none"
+              className="w-full rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] py-2.5 pl-9 pr-4 text-sm text-[rgb(var(--color-text))] placeholder-[rgb(var(--color-muted))] focus:border-[rgb(var(--color-brand))] focus:outline-none"
             />
           </div>
           <select
@@ -193,7 +193,7 @@ export default function UsersAdminPage() {
           <span>·</span>
           <span className="text-red-600 font-semibold">{filteredUsers.filter(u => u.isBlocked).length} engelli</span>
           <span>·</span>
-          <span className="text-blue-600 font-semibold">{filteredUsers.filter(u => u.isVerified).length} doğrulanmış</span>
+          <span className="text-[rgb(var(--color-text))] font-semibold">{filteredUsers.filter(u => u.isVerified).length} doğrulanmış</span>
           </>}
         </div>
 
@@ -219,7 +219,7 @@ export default function UsersAdminPage() {
                   <tr key={user.uid} className={cn('transition-colors hover:bg-[rgb(var(--color-surface))]', user.isBlocked && 'opacity-60')}>
                     <td className="px-5 py-4">
                       <div className="flex items-center gap-3">
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-slate-400 to-slate-600 text-sm font-bold text-white">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[rgb(var(--border-strong))] text-sm font-bold text-white">
                           {user.displayName[0]?.toUpperCase() ?? '?'}
                         </div>
                         <div className="min-w-0">
@@ -256,7 +256,7 @@ export default function UsersAdminPage() {
                     </td>
                     <td className="px-5 py-4">
                       <span className={cn('flex w-fit items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold',
-                        user.isBlocked ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'
+                        user.isBlocked ? 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300' : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
                       )}>
                         {user.isBlocked ? <XCircle className="h-3 w-3" /> : <CheckCircle2 className="h-3 w-3" />}
                         {user.isBlocked ? 'Engelli' : 'Aktif'}
@@ -268,7 +268,7 @@ export default function UsersAdminPage() {
                         <button
                           type="button"
                           onClick={() => setEditingAccess(user.access)}
-                          className="inline-flex items-center gap-1 rounded-lg bg-blue-500/10 px-3 py-1.5 text-xs font-bold text-blue-700 hover:bg-blue-500/20"
+                          className="inline-flex items-center gap-1 rounded-lg bg-[rgb(var(--color-surface))] px-3 py-1.5 text-xs font-bold text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]"
                         >
                           <Pencil className="h-3 w-3" /> Düzenle
                         </button>
@@ -279,8 +279,8 @@ export default function UsersAdminPage() {
                           onClick={() => handleToggleBlock(user)}
                           className={cn('rounded-lg px-3 py-1.5 text-xs font-bold transition-colors disabled:opacity-50',
                             user.isBlocked
-                              ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200'
-                              : 'bg-red-100 text-red-700 hover:bg-red-200'
+                              ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:hover:bg-emerald-500/25'
+                              : 'bg-red-100 text-red-700 hover:bg-red-200 dark:bg-red-500/15 dark:text-red-300 dark:hover:bg-red-500/25'
                           )}>
                           {user.isBlocked ? 'Engeli Kaldır' : 'Engelle'}
                         </button>
@@ -297,7 +297,7 @@ export default function UsersAdminPage() {
               <button
                 onClick={() => loadUsers(false)}
                 disabled={loading}
-                className="text-sm font-semibold text-blue-600 hover:underline disabled:opacity-50"
+                className="text-sm font-semibold text-[rgb(var(--text-link))] hover:underline disabled:opacity-50"
               >
                 Daha fazla yükle
               </button>

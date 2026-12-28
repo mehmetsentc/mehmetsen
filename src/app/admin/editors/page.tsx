@@ -102,7 +102,7 @@ export default function EditorsAdminPage() {
                   <tr key={editor.uid} className="transition-colors hover:bg-[rgb(var(--color-surface))]">
                     <td className="px-5 py-4">
                       <div className="flex items-center gap-3">
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-purple-500 to-blue-600 text-sm font-bold text-white">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[rgb(var(--border-strong))] text-sm font-bold text-white">
                           {editor.displayName[0]?.toUpperCase() ?? '?'}
                           {editor.role === 'super_admin' && <Crown className="absolute h-3 w-3 -top-1 -right-1 text-amber-400" />}
                         </div>
@@ -164,7 +164,7 @@ export default function EditorsAdminPage() {
         <div className="overflow-hidden rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]">
           <div className="border-b border-[rgb(var(--color-border))] px-5 py-3">
             <h2 className="flex items-center gap-2 text-sm font-bold text-[rgb(var(--color-text))]">
-              <Shield className="h-4 w-4 text-purple-600" />Yetki Matrisi
+              <Shield className="h-4 w-4 text-[rgb(var(--color-text))]" />Yetki Matrisi
             </h2>
           </div>
           <div className="overflow-x-auto p-4">

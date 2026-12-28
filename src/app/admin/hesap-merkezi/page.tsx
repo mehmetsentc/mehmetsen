@@ -115,7 +115,7 @@ function CategoryChip({ category }: { category: InboxCategory | null }) {
   if (!category) return null
   const risky = !isAutoSafe(category) && category !== 'other' && category !== 'question'
   return (
-    <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-semibold', risky ? 'bg-red-100 text-red-800' : 'bg-violet-100 text-violet-800')}>
+    <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-semibold', risky ? 'bg-red-100 text-red-800 dark:bg-red-500/15 dark:text-red-300' : 'bg-violet-100 text-violet-800 dark:bg-violet-500/15 dark:text-violet-300')}>
       {CATEGORY_TR[category]}
     </span>
   )
@@ -210,7 +210,7 @@ export default function HesapMerkeziPage() {
             <button type="button" onClick={() => void load()} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 text-sm text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]" aria-label="Yenile">
               <RefreshCw className={cn('h-4 w-4', loading && 'animate-spin')} aria-hidden="true" />
             </button>
-            <button type="button" onClick={() => setShowSettings(true)} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-violet-200 bg-violet-50 px-3 text-sm font-semibold text-violet-800 hover:bg-violet-100">
+            <button type="button" onClick={() => setShowSettings(true)} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-violet-200 bg-violet-50 px-3 text-sm font-semibold text-violet-800 hover:bg-violet-100 dark:bg-violet-500/15 dark:text-violet-300 dark:border-violet-500/40 dark:hover:bg-violet-500/25">
               <Bot className="h-4 w-4" aria-hidden="true" /> AI Asistan
             </button>
           </div>
@@ -223,10 +223,10 @@ export default function HesapMerkeziPage() {
 
       {/* Üst sekme */}
       <div className="flex gap-1 border-b border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-4 py-2 sm:px-6" role="tablist" aria-label="Hesap merkezi sekmeleri">
-        <button role="tab" aria-selected={topTab === 'nahaber'} type="button" onClick={() => setTopTab('nahaber')} className={cn('min-h-[36px] rounded-lg px-4 text-sm font-semibold transition-colors', topTab === 'nahaber' ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'text-[rgb(var(--color-muted))] hover:bg-[rgb(var(--color-surface))]')}>
+        <button role="tab" aria-selected={topTab === 'nahaber'} type="button" onClick={() => setTopTab('nahaber')} className={cn('min-h-[36px] rounded-lg px-4 text-sm font-semibold transition-colors', topTab === 'nahaber' ? 'bg-[rgb(var(--color-brand))] text-white' : 'text-[rgb(var(--color-muted))] hover:bg-[rgb(var(--color-surface))]')}>
           NaHaber Hesapları
         </button>
-        <button role="tab" aria-selected={topTab === 'social'} type="button" onClick={() => setTopTab('social')} className={cn('min-h-[36px] rounded-lg px-4 text-sm font-semibold transition-colors', topTab === 'social' ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'text-[rgb(var(--color-muted))] hover:bg-[rgb(var(--color-surface))]')}>
+        <button role="tab" aria-selected={topTab === 'social'} type="button" onClick={() => setTopTab('social')} className={cn('min-h-[36px] rounded-lg px-4 text-sm font-semibold transition-colors', topTab === 'social' ? 'bg-[rgb(var(--color-brand))] text-white' : 'text-[rgb(var(--color-muted))] hover:bg-[rgb(var(--color-surface))]')}>
           Sosyal Platform (eski görünüm)
         </button>
       </div>
@@ -237,8 +237,8 @@ export default function HesapMerkeziPage() {
       {/* NaHaber Hesapları sekmesi — istatistik çubuğu */}
       {topTab === 'nahaber' && !(failed && !accounts.length) && (
         <div className="flex flex-wrap gap-2 border-b border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-4 py-2 text-xs font-semibold sm:px-6">
-          <span className="rounded-full bg-red-100 px-2.5 py-1 text-red-800">{totals.c} yorum bekliyor</span>
-          <span className="rounded-full bg-blue-100 px-2.5 py-1 text-blue-800">{totals.m} mesaj bekliyor</span>
+          <span className="rounded-full bg-red-100 px-2.5 py-1 text-red-800 dark:bg-red-500/15 dark:text-red-300">{totals.c} yorum bekliyor</span>
+          <span className="rounded-full bg-blue-100 px-2.5 py-1 text-blue-800 dark:bg-blue-500/15 dark:text-blue-300">{totals.m} mesaj bekliyor</span>
           <span className="rounded-full bg-[rgb(var(--color-surface))] px-2.5 py-1 text-[rgb(var(--color-text))]">{totals.a} beğeni / takip (özet)</span>
         </div>
       )}
@@ -300,7 +300,7 @@ export default function HesapMerkeziPage() {
                   role="tab"
                   aria-selected={tab === t.id}
                   onClick={() => { setTab(t.id); setSelectedKey(null) }}
-                  className={cn('min-h-[36px] shrink-0 rounded-lg px-3 text-sm font-semibold', tab === t.id ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'text-[rgb(var(--color-muted))] hover:bg-[rgb(var(--color-surface))]')}
+                  className={cn('min-h-[36px] shrink-0 rounded-lg px-3 text-sm font-semibold', tab === t.id ? 'bg-[rgb(var(--color-brand))] text-white' : 'text-[rgb(var(--color-muted))] hover:bg-[rgb(var(--color-surface))]')}
                 >
                   {t.label}
                 </button>
@@ -340,7 +340,7 @@ export default function HesapMerkeziPage() {
                     className={cn('block w-full border-b border-[rgb(var(--color-border))] px-4 py-3 text-left hover:bg-[rgb(var(--color-surface))]', selectedKey === it.key && 'bg-red-50 dark:bg-red-500/15')}
                   >
                     <span className="flex flex-wrap items-center gap-2">
-                      <span className={cn('rounded-md px-2 py-0.5 text-[11px] font-bold', it.kind === 'message' ? 'bg-blue-100 text-blue-800' : it.kind === 'comment' || it.kind === 'mention' ? 'bg-amber-100 text-amber-900' : 'bg-[rgb(var(--color-surface))] text-[rgb(var(--color-text))]')}>{KIND_LABEL[it.kind]}</span>
+                      <span className={cn('rounded-md px-2 py-0.5 text-[11px] font-bold', it.kind === 'message' ? 'bg-blue-100 text-blue-800 dark:bg-blue-500/15 dark:text-blue-300' : it.kind === 'comment' || it.kind === 'mention' ? 'bg-amber-100 text-amber-900 dark:bg-amber-500/15 dark:text-amber-300' : 'bg-[rgb(var(--color-surface))] text-[rgb(var(--color-text))]')}>{KIND_LABEL[it.kind]}</span>
                       <span className="text-xs text-[rgb(var(--color-muted))]">{it.accountUsername}</span>
                       <span className="text-xs text-[rgb(var(--color-muted))]">· {timeAgo(it.at)}</span>
                       {it.unread && <span className="h-2 w-2 rounded-full bg-red-600" aria-label="okunmadı" />}
@@ -462,7 +462,7 @@ function DetailPanel({ item, onDone }: { item: InboxItem; onDone: () => void }) 
       <div className="flex-1 space-y-2.5 overflow-y-auto px-5 py-4">
         {item.kind === 'message' ? (
           detail ? detail.messages.map((m) => (
-            <div key={m.id} className={cn('max-w-[85%] rounded-2xl px-3 py-2 text-sm leading-snug', m.fromAccount ? 'ml-auto rounded-br-md bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'rounded-bl-md border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] text-[rgb(var(--color-text))]')}>
+            <div key={m.id} className={cn('max-w-[85%] rounded-2xl px-3 py-2 text-sm leading-snug', m.fromAccount ? 'ml-auto rounded-br-md bg-[rgb(var(--color-brand))] text-white' : 'rounded-bl-md border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] text-[rgb(var(--color-text))]')}>
               {m.text}
               <div className={cn('mt-1 text-[10px]', m.fromAccount ? 'text-[rgb(var(--color-muted))]' : 'text-[rgb(var(--color-muted))]')}>{timeAgo(m.at)}</div>
             </div>
@@ -474,7 +474,7 @@ function DetailPanel({ item, onDone }: { item: InboxItem; onDone: () => void }) 
         )}
 
         {answerable && (
-          <div className="rounded-xl border border-violet-200 bg-violet-50 p-3">
+          <div className="rounded-xl border border-violet-200 bg-violet-50 p-3 dark:bg-violet-500/15 dark:border-violet-500/40">
             <div className="flex flex-wrap items-center gap-2">
               <Bot className="h-4 w-4 text-violet-700" aria-hidden="true" />
               <span className="text-xs font-bold text-violet-800">AI taslak cevap</span>
@@ -487,13 +487,13 @@ function DetailPanel({ item, onDone }: { item: InboxItem; onDone: () => void }) 
                 {draft.reason === 'ai_off' && <p className="mt-1 text-[11px] text-violet-800">AI kapalı — sabit şablon gösteriliyor.</p>}
                 <div className="mt-2 flex flex-wrap gap-2">
                   {draft.text && (
-                    <button type="button" onClick={() => { setText(draft.text ?? ''); setUsedDraft(true) }} className="min-h-[36px] rounded-lg bg-violet-700 px-3 text-xs font-semibold text-white hover:bg-violet-800">Taslağı kullan</button>
+                    <button type="button" onClick={() => { setText(draft.text ?? ''); setUsedDraft(true) }} className="min-h-[36px] rounded-lg bg-[rgb(var(--color-brand))] px-3 text-xs font-semibold text-white hover:brightness-110">Taslağı kullan</button>
                   )}
                   <button type="button" onClick={() => void askDraft()} disabled={drafting} className="min-h-[36px] rounded-lg border border-violet-200 bg-[rgb(var(--color-card))] px-3 text-xs font-semibold text-violet-800 disabled:opacity-60">Yeniden yaz</button>
                 </div>
               </>
             ) : (
-              <button type="button" onClick={() => void askDraft()} disabled={drafting} className="mt-2 inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-violet-700 px-3 text-xs font-semibold text-white hover:bg-violet-800 disabled:opacity-60">
+              <button type="button" onClick={() => void askDraft()} disabled={drafting} className="mt-2 inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[rgb(var(--color-brand))] px-3 text-xs font-semibold text-white hover:brightness-110 disabled:opacity-60">
                 {drafting && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />} Taslak hazırla
               </button>
             )}
@@ -753,7 +753,7 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
     <Dialog title="AI Asistan ayarları" onClose={onClose}>
       {!s ? <Loader2 className="mx-auto h-5 w-5 animate-spin text-[rgb(var(--color-muted))]" /> : (
         <div className="space-y-5">
-          <div className={cn('rounded-xl border p-3 text-[13px] leading-relaxed', autoEnv ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : 'border-amber-200 bg-amber-50 text-amber-900')}>
+          <div className={cn('rounded-xl border p-3 text-[13px] leading-relaxed', autoEnv ? 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/40' : 'border-amber-200 bg-amber-50 text-amber-900 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/40')}>
             {autoEnv
               ? 'Otomatik cevap anahtarı sunucuda açık. Aşağıda «Otomatik» seçilen kanallarda güvenli türlere şablon cevap gider.'
               : 'Otomatik cevap anahtarı sunucuda KAPALI (ACCOUNT_CENTER_AUTO_REPLY). «Otomatik» seçseniz bile hiçbir cevap kendiliğinden gönderilmez; taslaklar çalışır.'}
@@ -771,7 +771,7 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
             <div className="mt-2 space-y-1.5">
               {AUTO_CATS.map((c) => (
                 <label key={c} className="flex min-h-[40px] items-center gap-3 rounded-lg border border-[rgb(var(--color-border))] px-3">
-                  <input type="checkbox" checked={s.autoCategories.includes(c)} onChange={(e) => setS({ ...s, autoCategories: e.target.checked ? [...s.autoCategories, c] : s.autoCategories.filter((x) => x !== c) })} className="h-4 w-4 accent-violet-700" />
+                  <input type="checkbox" checked={s.autoCategories.includes(c)} onChange={(e) => setS({ ...s, autoCategories: e.target.checked ? [...s.autoCategories, c] : s.autoCategories.filter((x) => x !== c) })} className="h-4 w-4 accent-[rgb(var(--color-brand))]" />
                   <span className="text-sm">{CATEGORY_TR[c]}</span>
                 </label>
               ))}

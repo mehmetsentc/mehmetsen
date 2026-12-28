@@ -92,7 +92,7 @@ export function VideoQueueAdminClient({ libraryEnabled = false }: { libraryEnabl
           {FILTERS.map(f => (
             <button key={f.id} onClick={() => setFilter(f.id)}
               className={cn('rounded-lg px-4 py-2 text-sm font-semibold transition-colors',
-                filter === f.id ? 'bg-blue-600 text-white' : 'bg-[rgb(var(--color-card))] border border-[rgb(var(--color-border))] text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]'
+                filter === f.id ? 'bg-[rgb(var(--color-brand))] text-white' : 'bg-[rgb(var(--color-card))] border border-[rgb(var(--color-border))] text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]'
               )}>
               {f.label}
             </button>
@@ -123,7 +123,7 @@ export function VideoQueueAdminClient({ libraryEnabled = false }: { libraryEnabl
                     </div>
                   )}
                   <div className={cn('absolute right-2 top-2 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase',
-                    video.status === 'published' ? 'bg-blue-600 text-white' :
+                    video.status === 'published' ? 'bg-emerald-600 text-white' :
                     video.status === 'pending' ? 'bg-amber-500 text-white' :
                     'bg-gray-600 text-white'
                   )}>

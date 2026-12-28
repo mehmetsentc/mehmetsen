@@ -306,7 +306,7 @@ export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () 
                 onClick={() => setView('share')}
                 disabled={!fresh}
                 title={fresh ? undefined : 'Önce videoyu üretin'}
-                className="inline-flex h-[34px] items-center gap-1.5 rounded-lg bg-blue-600 px-4 text-[13px] font-extrabold text-white hover:bg-blue-500 disabled:opacity-40"
+                className="inline-flex h-[34px] items-center gap-1.5 rounded-lg bg-[rgb(var(--color-brand))] px-4 text-[13px] font-extrabold text-white hover:brightness-110 disabled:opacity-40"
               >
                 Paylaş <ArrowRight className="h-4 w-4" />
               </button>

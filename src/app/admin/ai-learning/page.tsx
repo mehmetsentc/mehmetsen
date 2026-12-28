@@ -143,7 +143,7 @@ export default function AiLearningPage() {
             type="button"
             disabled={busy}
             onClick={() => void createSample()}
-            className="rounded-lg bg-violet-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
+            className="rounded-lg bg-[rgb(var(--color-brand))] px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
           >
             + Yeni öneri
           </button>
@@ -210,7 +210,7 @@ export default function AiLearningPage() {
                       <button
                         type="button"
                         disabled={busy}
-                        className="rounded bg-sky-600 px-2 py-1 text-[10px] font-bold text-white disabled:opacity-50"
+                        className="rounded bg-[rgb(var(--color-brand))] px-2 py-1 text-[10px] font-bold text-white disabled:opacity-50"
                         onClick={() => void review(p.id, 'TESTING')}
                       >
                         Sandbox
@@ -249,7 +249,7 @@ export default function AiLearningPage() {
                     <button
                       type="button"
                       disabled={busy}
-                      className="rounded bg-violet-700 px-2 py-1 text-[10px] font-bold text-white disabled:opacity-50"
+                      className="rounded bg-[rgb(var(--color-brand))] px-2 py-1 text-[10px] font-bold text-white disabled:opacity-50"
                       onClick={() => void review(p.id, 'DEPLOYED')}
                     >
                       Deploy

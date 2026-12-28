@@ -32,7 +32,7 @@ export function ProvinceNetworkMap({ initialCity = null, network }: { initialCit
   }, [accounts, records])
 
   if (loading) return <p className="flex items-center gap-2 p-4 text-sm"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Harita yükleniyor…</p>
-  if (error) return <p className="rounded-lg bg-red-50 px-3 py-3 text-sm text-red-800">{error}</p>
+  if (error) return <p className="rounded-lg bg-red-50 px-3 py-3 text-sm text-red-800 dark:bg-red-500/15 dark:text-red-300">{error}</p>
   return (
     <div className="space-y-3">
       <TurkeySmmMap

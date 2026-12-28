@@ -14,11 +14,11 @@ const STATUS_FILL: Record<DotStatus, string> = {
 }
 
 /** Reference style: white provinces, black borders, blue sea, grey neighbors. */
-const SEA = '#9ec9ea'
-const NEIGHBOR = '#c5c9ce'
-const PROVINCE_FILL = '#ffffff'
-const PROVINCE_ACTIVE = '#dcfce7'
-const PROVINCE_STROKE = '#1e293b'
+const SEA = 'rgb(var(--bg-muted))'
+const NEIGHBOR = 'rgb(var(--border-default))'
+const PROVINCE_FILL = 'rgb(var(--bg-card))'
+const PROVINCE_ACTIVE = 'color-mix(in srgb, #22c55e 18%, rgb(var(--bg-card)))'
+const PROVINCE_STROKE = 'rgb(var(--text-muted))'
 
 function resolveStatus(slug: string, activeSlugs?: Set<string>, warnSlugs?: Set<string>): DotStatus {
   if (activeSlugs?.has(slug)) return 'active'
@@ -88,7 +88,7 @@ export function TurkeySmmMap({
         <rect x="0" y="0" width="1000" height="380" fill={SEA} />
 
         {/* Neighbor landmasses (schematic, non-interactive) */}
-        <g aria-hidden fill={NEIGHBOR} stroke="#94a3b8" strokeWidth="0.6">
+        <g aria-hidden fill={NEIGHBOR} stroke="rgb(var(--border-strong))" strokeWidth="0.6">
           {/* Greece / Balkans NW */}
           <path d="M0 40 L70 20 L95 80 L55 130 L0 150 Z" />
           {/* Bulgaria / Thrace north strip */}
@@ -113,11 +113,11 @@ export function TurkeySmmMap({
               <a key={p.slug} href={onSelect ? undefined : hrefFor(p.slug)} onClick={onSelect ? (e) => { e.preventDefault(); onSelect(p.slug) } : undefined}>
                 <path
                   d={p.d}
-                  fill={p.slug === recentSlug ? '#fca5a5' : p.slug === previousSlug ? '#fed7aa' : p.slug === selectedSlug ? '#bfdbfe' : isActive ? PROVINCE_ACTIVE : PROVINCE_FILL}
-                  stroke={p.slug === selectedSlug ? '#1d4ed8' : PROVINCE_STROKE}
+                  fill={p.slug === recentSlug ? 'color-mix(in srgb, #ef4444 45%, rgb(var(--bg-card)))' : p.slug === previousSlug ? 'color-mix(in srgb, #f97316 35%, rgb(var(--bg-card)))' : p.slug === selectedSlug ? 'rgb(var(--border-strong))' : isActive ? PROVINCE_ACTIVE : PROVINCE_FILL}
+                  stroke={p.slug === selectedSlug ? 'rgb(var(--color-brand))' : PROVINCE_STROKE}
                   strokeWidth={p.slug === selectedSlug ? 2 : 0.85}
                   strokeLinejoin="round"
-                  className="cursor-pointer transition-[fill] duration-150 hover:fill-sky-100"
+                  className="cursor-pointer transition-[fill] duration-150 hover:fill-[rgb(var(--border-default))]"
                 >
                   <title>{label}</title>
                 </path>
@@ -145,7 +145,7 @@ export function TurkeySmmMap({
                     cy={p.cy}
                     r={2.2}
                     fill={STATUS_FILL[status]}
-                    stroke="#0f172a"
+                    stroke="rgb(var(--bg-card))"
                     strokeWidth={0.4}
                     className="cursor-pointer"
                   >

@@ -96,10 +96,10 @@ function pct(n: number | null | undefined): string {
 }
 
 function riskTone(risk: string): string {
-  if (risk === 'HIGH_SOURCE_OVERLAP') return 'border-amber-300 bg-amber-50 text-amber-950'
-  if (risk === 'MEDIUM_OVERLAP') return 'border-yellow-200 bg-yellow-50 text-yellow-950'
+  if (risk === 'HIGH_SOURCE_OVERLAP') return 'border-amber-300 bg-amber-50 text-amber-950 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/40'
+  if (risk === 'MEDIUM_OVERLAP') return 'border-yellow-200 bg-yellow-50 text-yellow-950 dark:bg-yellow-500/15 dark:text-yellow-300 dark:border-yellow-500/40'
   if (risk === 'SOURCE_NOT_EVALUABLE') return 'border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] text-[rgb(var(--color-text))]'
-  return 'border-emerald-200 bg-emerald-50 text-emerald-950'
+  return 'border-emerald-200 bg-emerald-50 text-emerald-950 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/40'
 }
 
 async function authHeaders(): Promise<HeadersInit> {
@@ -356,7 +356,7 @@ function PilotCard({
 
   if (!review) {
     return (
-      <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+      <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800 dark:bg-red-500/15 dark:text-red-300 dark:border-red-500/40">
         {error || 'Kayıt bulunamadı'}
       </div>
     )
@@ -925,7 +925,7 @@ export default function CanonicalDraftRightsPage() {
     <AdminOsPageShell title={RIGHTS_PAGE.title} subtitle={RIGHTS_PAGE.subtitle}>
     <div className="mx-auto max-w-5xl space-y-6">
       <header>
-        <p className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+        <p className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/40">
           {RIGHTS_PAGE.rightsVsPublish}
         </p>
 

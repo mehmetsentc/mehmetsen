@@ -33,29 +33,29 @@
     --support-500: 255 59 48;
 
     /* ── Surface (light) ──────────────────────────────────────────────── */
-    --bg-base:        255 255 255; /* #FFFFFF */
-    --bg-subtle:      252 252 253; /* #FCFCFD */
-    --bg-muted:       246 247 249; /* #F6F7F9 */
+    --bg-base:        255 255 255;
+    --bg-subtle:      250 250 251;
+    --bg-muted:       239 239 241;
     --bg-card:        255 255 255;
-    --bg-elevated:    248 250 252; /* #F8FAFC */
-    --bg-inverse:      15  23  42;
-    --bg-overlay:      15  23  42;
+    --bg-elevated:    250 250 251;
+    --bg-inverse:      18 19 22;
+    --bg-overlay:      18 19 22;
 
     /* ── Border (light) ───────────────────────────────────────────────── */
-    --border-subtle:  229 231 235; /* #E5E7EB */
-    --border-default: 226 232 240; /* #E2E8F0 */
-    --border-strong:  203 213 225; /* #CBD5E1 */
+    --border-subtle:  233 233 236;
+    --border-default: 221 222 226;
+    --border-strong:  190 192 198;
     --border-focus:   229   9  20;
 
     /* ── Text (light) — WCAG AA+ editorial ladder ─────────────────────── */
-    --text-primary:   15  23  42;  /* #0F172A — headlines */
-    --text-body:      39  50  68;  /* #273244 — article body */
-    --text-secondary: 71  85 105;  /* #475569 — spot / summary */
-    --text-tertiary: 102 112 133;  /* #667085 — metadata */
-    --text-muted:    122 134 153;  /* #7A8699 — tertiary only */
-    --text-inverse:  248 250 252;
+    --text-primary:   18 19 22;
+    --text-body:      44 46 51;
+    --text-secondary: 72 75 82;
+    --text-tertiary: 88 91 99;
+    --text-muted:    98 101 109;
+    --text-inverse:  250 250 251;
     --text-onbrand:  255 255 255;
-    --text-link:     200   9  18;  /* brand-600 on white */
+    --text-link:     190 9 27;
 
     /* ── Semantic ─────────────────────────────────────────────────────── */
     --success-500:  5 150 105;
@@ -85,15 +85,15 @@
     --cat-hava:         2 132 199;
 
     /* ── Nav ──────────────────────────────────────────────────────────── */
-    --nav-hover:         237 240 247;
-    --nav-active:        229   9  20;
-    --nav-inactive:       71  85 105; /* #475569 — readable inactive */
+    --nav-hover:         239 239 241;
+    --nav-active:        214 12 32;
+    --nav-inactive:       72 75 82;
     --nav-bar-bg:        255 255 255;
-    --nav-bar-border:    226 232 240;
+    --nav-bar-border:    221 222 226;
 
     /* Header chrome — same charcoal navy as dark shell (#11192B), not pure black */
-    --header-brand-bg:    17  25  43;      /* #11192B — brand bar */
-    --header-navy-bg:     17  25  43;      /* #11192B — category sub-bar */
+    --header-brand-bg:    18 19 22;
+    --header-navy-bg:     18 19 22;
     --header-onbrand:    255 255 255;
 
     /* Wordmark — logo: Na (metin) + Haber (kırmızı); koyu barda Na beyaz + Haber brand kırmızı */
@@ -127,12 +127,12 @@
     --text-muted:     156 160 168;
     --text-inverse:    11 11 13;
     --text-onbrand:   255 255 255;
-    --text-link:      252 165 172; /* brand-ish on dark — readable */
+    --text-link:      255 122 134;
 
     --brand-soft:      127  29  29;
 
     --nav-hover:        36 37 42;
-    --nav-active:      255  51  68;
+    --nav-active:      228 40 56;
     --nav-inactive:    172 175 183;
     --nav-bar-bg:       11 11 13;
     --nav-bar-border:   50 52 58;

@@ -175,7 +175,7 @@ export function SocialAutomationDesk({
             type="button"
             onClick={onSave}
             disabled={saving}
-            className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-2.5 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+            className="inline-flex items-center gap-1 rounded-lg bg-[rgb(var(--color-brand))] px-2.5 py-1.5 text-xs font-bold text-white disabled:opacity-50"
           >
             {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
             Kaydet
@@ -236,7 +236,7 @@ export function SocialAutomationDesk({
           </button>
           <Link
             href="/admin/smm"
-            className="ml-auto text-[10px] font-semibold text-blue-600 hover:underline dark:text-blue-400"
+            className="ml-auto text-[10px] font-semibold text-[rgb(var(--text-link))] hover:underline"
           >
             81 İl SMM →
           </Link>
@@ -306,7 +306,7 @@ export function SocialAutomationDesk({
                     <td className="px-2 py-1">
                       <Link
                         href={`/admin/smm?city=${encodeURIComponent(r.slug)}`}
-                        className="font-semibold text-blue-600 hover:underline dark:text-blue-400"
+                        className="font-semibold text-[rgb(var(--text-link))] hover:underline"
                       >
                         Paylaşımlar
                       </Link>

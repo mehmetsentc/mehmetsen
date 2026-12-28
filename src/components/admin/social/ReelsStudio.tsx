@@ -1354,7 +1354,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                 </a>
               ) : null}
               {videoUrl ? (
-                <button type="button" onClick={() => setTab('share')} className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-sm font-extrabold text-white">
+                <button type="button" onClick={() => setTab('share')} className="inline-flex items-center gap-2 rounded-xl bg-[rgb(var(--color-brand))] px-4 py-2 text-sm font-extrabold text-white">
                   <Send className="h-4 w-4" /> Paylaş
                 </button>
               ) : null}
@@ -1378,7 +1378,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                     setStoryNews({ newsId: picked.newsId, style: storyStyle })
                     setMode('story')
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-1.5 font-extrabold text-white"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[rgb(var(--color-brand))] px-3 py-1.5 font-extrabold text-white"
                 >
                   <Clapperboard className="h-3.5 w-3.5" /> Bu haberden hazırla
                 </button>
@@ -1618,7 +1618,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                   <Section title="Haberler arası geçiş">
                     <div className="grid grid-cols-3 gap-1.5">
                       {(pv?.options.transitions ?? ['fade', 'slide', 'number']).map((k) => (
-                        <button key={k} type="button" onClick={() => setDTransition(k)} className={cn('rounded-lg border px-2 py-1.5 text-[11px] font-bold', dTransition === k ? 'border-red-600 bg-red-50 text-red-700' : 'border-[rgb(var(--color-border))]')}>
+                        <button key={k} type="button" onClick={() => setDTransition(k)} className={cn('rounded-lg border px-2 py-1.5 text-[11px] font-bold', dTransition === k ? 'border-red-600 bg-red-50 text-red-700 dark:bg-red-500/15 dark:text-red-300' : 'border-[rgb(var(--color-border))]')}>
                           {TRANSITION_TEXT[k] ?? k}
                         </button>
                       ))}
@@ -1627,7 +1627,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                   <Section title="İmza" hint={dSig.mode === 'nahaber' ? 'NaHaber logosu ve nahaber.com' : dSig.mode === 'none' ? 'logo ve adres yok' : 'sizin adınız'}>
                     <div className="grid grid-cols-3 gap-1.5">
                       {([['nahaber', 'NaHaber'], ['none', 'İmzasız'], ['custom', 'Özel']] as const).map(([k, l]) => (
-                        <button key={k} type="button" onClick={() => { setDSig((c) => ({ ...c, mode: k })); setDigest(null) }} className={cn('rounded-lg border px-2 py-1.5 text-[11px] font-bold', dSig.mode === k ? 'border-red-600 bg-red-50 text-red-700' : 'border-[rgb(var(--color-border))]')}>
+                        <button key={k} type="button" onClick={() => { setDSig((c) => ({ ...c, mode: k })); setDigest(null) }} className={cn('rounded-lg border px-2 py-1.5 text-[11px] font-bold', dSig.mode === k ? 'border-red-600 bg-red-50 text-red-700 dark:bg-red-500/15 dark:text-red-300' : 'border-[rgb(var(--color-border))]')}>
                           {l}
                         </button>
                       ))}
@@ -1665,7 +1665,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
                   <div className="space-y-3 p-4">
                     <div className="flex gap-1.5 text-xs">
                       {(['reel', 'video_story', 'carousel', 'tiktok'] as const).map((f) => (
-                        <button key={f} type="button" onClick={() => setShareFmt(f)} className={cn('rounded-full border px-3 py-1 font-bold', shareFmt === f ? (f === 'tiktok' ? 'border-black bg-black text-white dark:border-white dark:bg-white dark:text-black' : 'border-red-600 bg-red-600 text-white') : 'border-[rgb(var(--color-border))]')}>
+                        <button key={f} type="button" onClick={() => setShareFmt(f)} className={cn('rounded-full border px-3 py-1 font-bold', shareFmt === f ? (f === 'tiktok' ? 'border-black bg-black text-white' : 'border-red-600 bg-red-600 text-white') : 'border-[rgb(var(--color-border))]')}>
                           {f === 'reel' ? 'Reels' : f === 'video_story' ? 'Video hikâye' : f === 'carousel' ? 'Kaydırmalı video' : 'TikTok'}
                         </button>
                       ))}
@@ -1767,7 +1767,7 @@ export function DigestShare({ digest }: { digest: Digest }) {
         ))}
       </div>
       {accounts.length > 1 ? (
-        <button type="button" onClick={() => setSel(sel.length === accounts.length ? [] : accounts.map((a) => a.accountId))} className="rounded-md bg-blue-600 px-2 py-1 font-bold text-white">
+        <button type="button" onClick={() => setSel(sel.length === accounts.length ? [] : accounts.map((a) => a.accountId))} className="rounded-md bg-[rgb(var(--color-brand))] px-2 py-1 font-bold text-white">
           {sel.length === accounts.length ? 'Temizle' : `Hepsini seç (${accounts.length})`}
         </button>
       ) : null}
@@ -1788,7 +1788,7 @@ export function DigestShare({ digest }: { digest: Digest }) {
       {rows.length ? (
         <ul className="space-y-1">
           {rows.map((r) => (
-            <li key={r.id} className={cn('rounded-md px-2 py-1', r.ok ? 'bg-emerald-50 text-emerald-900' : 'bg-red-50 text-red-900')}>{r.text}</li>
+            <li key={r.id} className={cn('rounded-md px-2 py-1', r.ok ? 'bg-emerald-50 text-emerald-900 dark:bg-emerald-500/15 dark:text-emerald-300' : 'bg-red-50 text-red-900 dark:bg-red-500/15 dark:text-red-300')}>{r.text}</li>
           ))}
         </ul>
       ) : null}
