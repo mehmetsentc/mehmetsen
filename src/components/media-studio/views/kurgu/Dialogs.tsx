@@ -64,19 +64,20 @@ const Part = ({ title, children }: { title: string; children: ReactNode }) => (
     {children}
   </section>
 )
-export function ExportView(p: { project: EditProject; d: Draft; fresh: boolean; problem: string | null; busy: boolean; elapsed: number; newsBusy: boolean; onRender: () => void; onNews: (a: 'apply' | 'restore') => void; onClose: () => void; share: ReactNode }) {
+export function ExportView(p: { gate?: ReactNode; locked?: boolean; hideProblem?: boolean; project: EditProject; d: Draft; fresh: boolean; problem: string | null; busy: boolean; elapsed: number; newsBusy: boolean; onRender: () => void; onNews: (a: 'apply' | 'restore') => void; onClose: () => void; share: ReactNode }) {
   const r = p.project.render
   const ready = p.fresh && r.outputUrl
   return (
     <Drawer open onClose={p.onClose} title="Dışa aktar" width={460}>
       <div className="flex flex-col gap-5">
+        {p.gate ? <Part title="Yayın kontrolü">{p.gate}</Part> : null}
         <Part title="Video dosyası">
           <div className="flex flex-wrap gap-2">
             <Pill>{ASPECT_LABEL[p.d.aspect]}</Pill>
             <Pill>MP4 · 1080p · 30 fps</Pill>
             {p.d.closing ? <Pill>Kapanışlı</Pill> : null}
           </div>
-          {p.problem ? <Note tone="warn">{p.problem}</Note> : null}
+          {p.problem && !p.hideProblem ? <Note tone="warn">{p.problem}</Note> : null}
           {ready ? (
             <>
               <video src={r.outputUrl!} controls playsInline className="max-h-[320px] w-full rounded-lg bg-black" />
@@ -85,7 +86,7 @@ export function ExportView(p: { project: EditProject; d: Draft; fresh: boolean; 
           ) : (
             <>
               {r.status === 'ready' ? <p className="st-meta">Son üretimden sonra değişiklik yaptınız.</p> : null}
-              <Button variant="primary" icon={Film} busy={p.busy} disabled={!!p.problem} onClick={p.onRender}>{p.busy ? `Üretiliyor, ${elapsedText(p.elapsed)}` : r.status === 'ready' ? 'Yeniden üret' : 'Videoyu üret'}</Button>
+              <Button variant="primary" icon={Film} busy={p.busy} disabled={!!p.problem || p.locked} onClick={p.onRender}>{p.busy ? `Üretiliyor, ${elapsedText(p.elapsed)}` : r.status === 'ready' ? 'Yeniden üret' : 'Videoyu üret'}</Button>
             </>
           )}
           {r.status === 'failed' && !p.busy ? <Note tone="err">Son deneme başarısız: {r.error}</Note> : null}

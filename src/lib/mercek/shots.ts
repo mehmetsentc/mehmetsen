@@ -59,6 +59,12 @@ export function timeScenes(scenes: Scene[], totalMs: number): TimedScene[] {
     return { scene, startMs, endMs, shots: list.map((s, i) => ({ ...s, startMs: ms(at[i]!), endMs: i + 1 < at.length ? ms(at[i + 1]!) : endMs })) }
   })
 }
+/** Bölümdeki her görüntünün süresi. Sözcükler birbirine çok yakınsa süre eşit bölünür ki hiçbir görüntü göz kırpması kadar kalmasın. */
+export function slotTimes(t: TimedScene): number[] {
+  const total = Math.max(MIN_SHOW_MS, t.endMs - t.startMs)
+  const ms = t.shots.map((s) => s.endMs - s.startMs)
+  return ms.some((x) => x < MIN_SHOW_MS) ? ms.map(() => total / ms.length) : ms
+}
 /** Bölümde gerçekten gösterilecek dosyalar ve süreleri. Eksik görüntünün süresi bir önceki dosyaya geçer; bölüm boş kalmaz. */
 export function placements(t: TimedScene, media: Map<string, Media>): Array<{ shot: number; media: Media; ms: number }> {
   const has = t.shots.flatMap((s, shot) => { const m = s.media ? media.get(s.media) : undefined; return m ? [{ shot, media: m, at: s.startMs }] : [] })

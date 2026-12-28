@@ -68,6 +68,6 @@ describe('uzun video bölümleri', () => {
     expect(maxTotalMs('16:9')).toBe(1_200_000)
     expect(parseEdit({ clips: long }, p).ok).toBe(true)
     expect(parseEdit({ clips: long, aspect: '9:16' }, p)).toMatchObject({ ok: false, message: expect.stringContaining('3 dakika') })
-    expect(renderProblem({ clips: clips(260, 5000), aspect: '16:9' })).toContain('20 dakika')
+    expect(renderProblem({ assets: [],  clips: clips(260, 5000), aspect: '16:9' })).toContain('20 dakika')
   })
 })

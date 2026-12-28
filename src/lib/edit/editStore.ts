@@ -3,6 +3,7 @@ import 'server-only'
 /**
  * KURGU — edit project storage (Firestore `editProjects`, Admin SDK only; no scanning).
  */
+import { wavPeaks } from './slots'
 import { randomBytes, createHash } from 'node:crypto'
 import { getAdminFirestore, getAdminStorage } from '@/lib/firebase/admin'
 import { Collections } from '@/lib/firebase/collections'
@@ -84,9 +85,10 @@ function blank(uid: string, now: number, over: Partial<EditProject> = {}): EditP
   }
 }
 
-export async function createEditProject(uid: string, raw: Record<string, unknown>, now: number): Promise<StoreResult<EditProject>> {
+/** `mercek` yalnız sunucudan verilir; istemcinin gövdesinden okunmaz. */
+export async function createEditProject(uid: string, raw: Record<string, unknown>, now: number, mercek?: EditProject['mercek']): Promise<StoreResult<EditProject>> {
   const aspect = (ASPECTS as readonly unknown[]).includes(raw.aspect) ? (raw.aspect as Aspect) : '9:16'
-  const p = blank(uid, now, { title: cleanText(raw.title, TITLE_MAX) || `Proje ${new Date(now).toLocaleDateString('tr-TR')}`, aspect, ...(isEditProjectId(raw.id) ? { id: raw.id } : {}) })
+  const p = blank(uid, now, { title: cleanText(raw.title, TITLE_MAX) || `Proje ${new Date(now).toLocaleDateString('tr-TR')}`, aspect, ...(isEditProjectId(raw.id) ? { id: raw.id } : {}), ...(mercek ? { mercek } : {}) })
   // kimliği istemci verdiyse tekrarlanan istek (çift tıklama, yolda kalan cevap) ikinci proje açmaz
   const ref = col().doc(p.id)
   const prev = await getAdminFirestore().runTransaction(async (tx) => {
@@ -181,7 +183,7 @@ export async function addAssets(uid: string, id: string, raw: Record<string, unk
 }
 
 /** Sunucunun daha önce denetleyip kaydettiği dosyalar (NaHaber MERCEK): yeniden indirilip ölçülmez, aynı adres iki kez eklenmez. */
-export async function addKnownAssets(uid: string, id: string, items: Array<Pick<EditAsset, 'kind' | 'url' | 'name' | 'durationMs'>>, now: number): Promise<StoreResult<EditProject>> {
+export async function addKnownAssets(uid: string, id: string, items: Array<Pick<EditAsset, 'kind' | 'url' | 'name' | 'durationMs'> & Partial<Pick<EditAsset, 'source' | 'posterUrl'>>>, now: number): Promise<StoreResult<EditProject>> {
   if (!isEditProjectId(id)) return fail(404, 'not_found', 'Proje bulunamadı')
   const ref = col().doc(id)
   const r = await getAdminFirestore().runTransaction(async (tx): Promise<StoreResult<EditProject>> => {
@@ -190,7 +192,7 @@ export async function addKnownAssets(uid: string, id: string, items: Array<Pick<
     const p = withDefaults(s.data() as EditProject)
     const fresh = items.filter((x, i) => !p.assets.some((a) => a.url === x.url) && items.findIndex((y) => y.url === x.url) === i)
     if (p.assets.length + fresh.length > MAX_ASSETS) return fail(409, 'too_many', `En fazla ${MAX_ASSETS} medya`)
-    const next: EditProject = { ...p, assets: [...p.assets, ...fresh.map((x): EditAsset => ({ id: newItemId(), source: 'upload', kind: x.kind, url: x.url, name: cleanText(x.name, 80) || 'Medya', durationMs: x.durationMs, posterUrl: x.kind === 'image' ? x.url : null, addedAt: now }))], updatedAt: now }
+    const next: EditProject = { ...p, assets: [...p.assets, ...fresh.map((x): EditAsset => ({ id: newItemId(), source: x.source ?? 'upload', kind: x.kind, url: x.url, name: cleanText(x.name, 80) || 'Medya', durationMs: x.durationMs, posterUrl: x.kind === 'image' ? x.url : null, addedAt: now }))], updatedAt: now }
     tx.set(ref, next)
     return { ok: true, value: next }
   })
@@ -288,7 +290,8 @@ export async function addVoiceWav(uid: string, id: string, v: { wav: Buffer; tex
   const sr = wav.readUInt32LE(24)
   const ch = wav.readUInt16LE(22)
   const durationMs = sr && ch ? Math.round(((wav.length - 44) / (sr * ch * 2)) * 1000) : null
-  const asset: EditAsset = { id: newItemId(), kind: 'audio', source: 'tts', url, name: `Seslendirme: ${text.slice(0, 40)}`, durationMs, posterUrl: null, addedAt: now }
+  const peaks = wavPeaks(wav)
+  const asset: EditAsset = { id: newItemId(), kind: 'audio', source: 'tts', url, name: `Seslendirme: ${text.slice(0, 40)}`, durationMs, posterUrl: null, ...(peaks ? { peaks } : {}), addedAt: now }
   const item = { id: newItemId(), kind: 'voice' as const, assetId: asset.id, music: null, text: text.slice(0, 2000), startMs, endMs: durationMs ? startMs + durationMs : null, volume: 1, fade: false }
   const ref = col().doc(id)
   const project = await getAdminFirestore().runTransaction(async (tx) => {

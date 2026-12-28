@@ -112,11 +112,10 @@ type LibItem = { id: string; title: string; status: string; rightsStatus: string
 /** ReelsVideoPicker ile aynı ölçüt: yalnız hakkı onaylı ve hazır videolar (sunucu da ayrıca denetler). */
 const LIB_STATUS = new Set(['READY', 'PROCESSING', 'PLAYBACK_READY'])
 const LIB_RIGHTS = new Set(['OWNED', 'LICENSED', 'PARTNER', 'PERMISSION_GRANTED'])
-function LibraryList({ onPick }: { onPick: (id: string) => Promise<void> }) {
+/** Hakkı onaylı ve hazır kütüphane videoları. */
+export function useLibrary() {
   const [items, setItems] = useState<LibItem[] | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [q, setQ] = useState('')
-  const [busy, setBusy] = useState<string | null>(null)
   const load = useCallback(async () => {
     setError(null)
     setItems(null)
@@ -131,6 +130,12 @@ function LibraryList({ onPick }: { onPick: (id: string) => Promise<void> }) {
     }
   }, [])
   useEffect(() => void load(), [load])
+  return { items, error, load }
+}
+function LibraryList({ onPick }: { onPick: (id: string) => Promise<void> }) {
+  const { items, error, load } = useLibrary()
+  const [q, setQ] = useState('')
+  const [busy, setBusy] = useState<string | null>(null)
   if (error) return <ErrorState compact text={error} onRetry={() => void load()} />
   const shown = items?.filter((i) => trIncludes(i.title ?? '', q))
   return (
@@ -198,7 +203,7 @@ export function TextPanel({ tab, setTab, selText, onAdd, onPreset, onSticker }: 
   const b = usePage(48, `${scat}|${sq}`)
   return (
     <div className={PANEL}>
-      <Segmented label="Metin türü" className="w-full [&>button]:flex-1 [&>button]:justify-center" value={tab} onChange={setTab} options={[{ id: 'sablon', label: 'Şablon' }, { id: 'temel', label: 'Temel' }, { id: 'cikartma', label: 'Çıkartma' }]} />
+      {tab === 'cikartma' ? null : <Segmented label="Metin türü" className="w-full [&>button]:flex-1 [&>button]:justify-center" value={tab} onChange={setTab} options={[{ id: 'sablon', label: 'Şablon' }, { id: 'temel', label: 'Temel' }]} />}
       {tab === 'temel' ? (
         <ul className="flex flex-col gap-2">
           {TEXT_STYLES.map((s) => (
@@ -299,11 +304,11 @@ export function CaptionPanel({ d, assets, t, total, selId, onSelect, onAdd, onTe
 }
 
 /* ── Ses ───────────────────────────────────────────────────────────────── */
-export function AudioPanel({ tab, setTab, music, onMusic, onSfx, text, setText, rate, setRate, pending, dropPending, isClone, busy, t, onVoice, onClone, voices }: { tab: 'music' | 'sfx' | 'voice'; setTab: (v: 'music' | 'sfx' | 'voice') => void; music: MusicPreset | null; onMusic: (m: MusicPreset) => void; onSfx: (s: Sfx) => void; text: string; setText: (v: string) => void; rate: number; setRate: (v: number) => void; pending: ClonePending[]; dropPending: (jobId: string) => void; isClone: boolean; busy: boolean; t: number; onVoice: () => void; onClone: () => void; voices: ReactNode }) {
+export function AudioPanel({ noVoice, tab, setTab, music, onMusic, onSfx, text, setText, rate, setRate, pending, dropPending, isClone, busy, t, onVoice, onClone, voices }: { noVoice?: boolean; tab: 'music' | 'sfx' | 'voice'; setTab: (v: 'music' | 'sfx' | 'voice') => void; music: MusicPreset | null; onMusic: (m: MusicPreset) => void; onSfx: (s: Sfx) => void; text: string; setText: (v: string) => void; rate: number; setRate: (v: number) => void; pending: ClonePending[]; dropPending: (jobId: string) => void; isClone: boolean; busy: boolean; t: number; onVoice: () => void; onClone: () => void; voices: ReactNode }) {
   const ready = text.trim().length >= 3
   return (
     <div className={PANEL}>
-      <Segmented label="Ses türü" className="w-full [&>button]:flex-1 [&>button]:justify-center" value={tab} onChange={setTab} options={[{ id: 'music', label: 'Müzik', icon: Music }, { id: 'sfx', label: 'Efekt', icon: Zap }, { id: 'voice', label: 'Seslendirme', icon: Mic }]} />
+      <Segmented label="Ses türü" className="w-full [&>button]:flex-1 [&>button]:justify-center" value={tab} onChange={setTab} options={[{ id: 'music' as const, label: 'Müzik', icon: Music }, { id: 'sfx' as const, label: 'Efekt', icon: Zap }, ...(noVoice ? [] : [{ id: 'voice' as const, label: 'Seslendirme', icon: Mic }])]} />
       {tab === 'music' ? (
         <>
           <p className="st-meta">Telifsiz NaHaber müzikleri. Önizlemede çalmaz, dışa aktarınca eklenir.</p>
@@ -372,7 +377,7 @@ export function AudioPanel({ tab, setTab, music, onMusic, onSfx, text, setText, 
 
 /* ── Efekt, geçiş, filtre ──────────────────────────────────────────────── */
 export type FxTab = 'efekt' | 'gecis' | 'filtre'
-export function EffectsPanel({ tab, setTab, clips, target, asset, onEffect, onAuto, onTransition, onFilter }: { tab: FxTab; setTab: (t: FxTab) => void; clips: VideoClip[]; target: VideoClip | null; asset: EditAsset | null; onEffect: (id: string | null, all: boolean) => void; onAuto: () => void; onTransition: (t: Transition, all: boolean) => void; onFilter: (f: FilterPreset, all: boolean) => void }) {
+export function EffectsPanel({ tab, clips, target, asset, onEffect, onAuto, onTransition, onFilter }: { tab: FxTab; clips: VideoClip[]; target: VideoClip | null; asset: EditAsset | null; onEffect: (id: string | null, all: boolean) => void; onAuto: () => void; onTransition: (t: Transition, all: boolean) => void; onFilter: (f: FilterPreset, all: boolean) => void }) {
   const [q, setQ] = useState('')
   const [cat, setCat] = useState<'tumu' | VideoEffectCategory>('tumu')
   const list = useMemo(() => VIDEO_EFFECTS.filter((e) => (cat === 'tumu' || e.category === cat) && trIncludes(`${e.label} ${e.desc}`, q)), [cat, q])
@@ -383,7 +388,6 @@ export function EffectsPanel({ tab, setTab, clips, target, asset, onEffect, onAu
   const where = target ? `${i + 1}. klibe uygulanır.` : 'Önce çizelgeye bir klip ekleyin.'
   return (
     <div className={PANEL}>
-      <Segmented label="Efekt türü" className="w-full [&>button]:flex-1 [&>button]:justify-center" value={tab} onChange={setTab} options={[{ id: 'efekt', label: 'Efekt' }, { id: 'gecis', label: 'Geçiş' }, { id: 'filtre', label: 'Filtre' }]} />
       {tab === 'efekt' ? (
         <>
           <Button icon={Wand2} disabled={!clips.length} onClick={onAuto}>Tüm kliplere otomatik efekt</Button>

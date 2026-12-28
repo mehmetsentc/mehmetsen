@@ -5,11 +5,13 @@
  * Görüntü katmanı sıralıdır (motor klipleri arka arkaya dizer); yazı, altyazı, çıkartma ve sesler serbest yerleşir.
  * Bir sürükleme tek geri alma adımıdır.
  */
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
+import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
 import { ArrowLeftToLine, ArrowRightToLine, Captions, Copy, Crop, Film, Magnet, Mic, Minus, Music, Plus, Scissors, SlidersHorizontal, Smile, Sparkles, Trash2, Type, VolumeX, Zap, type LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { CLOSING_MS, MIN_CLIP_MS, MUSIC_LABEL, SFX_LABEL, SFX_MS, TRANSITION_LABEL, clipMs, type AudioItem, type EditAsset, type TextItem } from '@/lib/edit/editProject'
 import { videoEffect } from '@/lib/edit/videoEffects'
+import { rollEdge } from '@/lib/edit/slots'
+import { slotShort } from './MercekStudio'
 import { IconButton } from '../../ui'
 import { isCaption } from './captions'
 import { fmt, type Draft, type Sel, type TL } from './shared'
@@ -59,7 +61,19 @@ export interface TimelineProps {
   onDropAsset: (assetId: string, at: number) => void
   onAddMedia: () => void
   onInspect: () => void
+  /** MERCEK: görüntüler senaryonun yerlerinde durur; kenar komşuyla paylaşılır, sürükleme yer değiştirir */
+  slots?: { empty: number; current: string | null; grave: string | null; onNext: () => void; onFill: (key: string, assetId: string) => void; onFiles: (key: string, files: File[]) => void; onSwap: (a: string, b: string) => void } | null
 }
+
+/** Seslendirmenin dalga biçimi (ortadan iki yana). */
+const Wave = memo(function Wave({ peaks }: { peaks: string }) {
+  const v = [...peaks].map((c) => parseInt(c, 36) / 35)
+  return (
+    <svg aria-hidden="true" viewBox={`0 0 ${v.length} 2`} preserveAspectRatio="none" className="pointer-events-none absolute inset-0 h-full w-full opacity-60">
+      <path fill="currentColor" d={`M0 1${v.map((y, x) => `L${x} ${(1 - y * 0.9).toFixed(2)}`).join('')}${v.map((_, i) => v.length - 1 - i).map((x) => `L${x} ${(1 + v[x]! * 0.9).toFixed(2)}`).join('')}Z`} />
+    </svg>
+  )
+})
 
 export function Timeline(p: TimelineProps) {
   const { d, tl, zoom, assets, sel } = p
@@ -67,6 +81,8 @@ export function Timeline(p: TimelineProps) {
   const headRef = useRef<HTMLDivElement>(null)
   const [drag, setDrag] = useState<{ id: string; dx: number; to: number } | null>(null)
   const [dropAt, setDropAt] = useState<number | null>(null)
+  /** üzerine bırakılacak görüntü yeri */
+  const [over, setOver] = useState<string | null>(null)
   const [guide, setGuide] = useState<number | null>(null)
   const px = (ms: number) => (ms / 1000) * zoom
   const head = () => headRef.current?.offsetWidth ?? 0
@@ -159,6 +175,7 @@ export function Timeline(p: TimelineProps) {
   }
   const edgeClip = (i: number, side: 'l' | 'r') => (dMs: number) => {
     const c = d.clips[i]!
+    if (p.slots) return (dr: Draft): Draft => ({ ...dr, clips: rollEdge(dr.clips, i, side, dMs, [...assets.values()]) })
     const a = assets.get(c.assetId)
     const max = a?.kind === 'video' ? (a.durationMs ?? c.outMs + 60_000) : 60_000
     return (dr: Draft): Draft => ({
@@ -180,6 +197,7 @@ export function Timeline(p: TimelineProps) {
     while (i < d.clips.length && ms > (tl.starts[i]! + tl.ends[i]!) / 2) i++
     return i
   }
+  const keyAt = (ms: number) => d.clips.find((_, i) => ms >= tl.starts[i]! && ms < tl.ends[i]!)?.slot?.key ?? null
   const moveClip = (e: RPointerEvent, i: number) => {
     if (e.button) return
     e.stopPropagation()
@@ -189,6 +207,20 @@ export function Timeline(p: TimelineProps) {
     // dokunmatikte önce seçilir, seçili klip sürüklenir; böylece çizelge parmakla kaydırılabilir
     if (e.pointerType !== 'mouse' && !was) return
     const x0 = e.clientX
+    if (p.slots) {
+      if (p.t < tl.starts[i]! || p.t >= tl.ends[i]!) p.onSeek(tl.starts[i]! + 1)
+      const from = c.slot?.key
+      if (!from) return
+      let target: string | null = null
+      return follow(
+        (ev) => {
+          if (!target && Math.abs(ev.clientX - x0) < 5) return
+          target = keyAt(msAt(ev.clientX)) ?? target ?? from
+          setOver(target === from ? null : target)
+        },
+        (done) => (setOver(null), done && target && target !== from && p.slots!.onSwap(from, target)),
+      )
+    }
     let to: number | null = null
     follow(
       (ev) => {
@@ -271,8 +303,9 @@ export function Timeline(p: TimelineProps) {
       ))}
     </Row>
   )
-  const audioLayer = (key: string, label: string, icon: LucideIcon, rows: ReturnType<typeof audioRow>) => (
+  const audioLayer = (key: string, label: string, icon: LucideIcon, rows: ReturnType<typeof audioRow>, note?: string) => (
     <Row key={key} label={label} icon={icon} h={Math.max(1, ...rows.map((r) => r.lane + 1)) * 34 + 4}>
+      {note && !rows.length ? <span className="sticky left-36 inline-flex h-full items-center pl-3 text-[13px] text-[rgb(var(--color-muted))]">{note}</span> : null}
       {rows.map(({ item, lane }) => {
         const a = item.v
         const name = a.sfx ? SFX_LABEL[a.sfx] : a.kind === 'music' ? (a.music ? MUSIC_LABEL[a.music] : 'Müzik dosyası') : a.text || 'Seslendirme'
@@ -289,9 +322,10 @@ export function Timeline(p: TimelineProps) {
             onMove={(e) => pickItem(e, { kind: 'audio', id: item.id }, (ev) => gesture(ev, moveAudio(a, item.end - item.start)))}
             onRight={a.kind === 'music' ? (e) => pickItem(e, { kind: 'audio', id: item.id }, (ev) => gesture(ev, edgeAudio(a, item.end))) : undefined}
           >
+            {assets.get(a.assetId ?? '')?.peaks ? <Wave peaks={assets.get(a.assetId!)!.peaks!} /> : null}
             {a.volume === 0 ? <VolumeX className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> : null}
-            <span className="truncate">{name}</span>
-            <span className="shrink-0 tabular-nums opacity-80">%{Math.round(a.volume * 100)}</span>
+            <span className="relative truncate">{name}</span>
+            <span className="relative shrink-0 tabular-nums opacity-80">%{Math.round(a.volume * 100)}</span>
           </Block>
         )
       })}
@@ -312,6 +346,12 @@ export function Timeline(p: TimelineProps) {
           <IconButton icon={Trash2} label="Sil (Delete)" disabled={!sel} onClick={p.onDelete} />
         </div>
         <div className="flex shrink-0 items-center gap-0.5 pr-2">
+          {p.slots?.empty ? (
+            <>
+              <span className="mr-1 whitespace-nowrap text-[13px] text-[rgb(var(--st-warn))] max-sm:hidden">{p.slots.empty} görüntü eksik</span>
+              <button type="button" onClick={p.slots.onNext} className="st-btn st-btn-secondary st-btn-sm mr-1">Sıradaki eksik</button>
+            </>
+          ) : null}
           <IconButton icon={Magnet} label="Kenarlara yapıştır" aria-pressed={p.snap} onClick={() => p.setSnap(!p.snap)} className="max-sm:hidden" />
           <span aria-hidden="true" className="mx-1 h-5 w-px bg-[rgb(var(--color-border))] max-sm:hidden" />
           <IconButton icon={Minus} label="Çizelgeyi uzaklaştır" onClick={() => p.setZoom(Math.max(4, zoom / 1.4))} />
@@ -331,14 +371,23 @@ export function Timeline(p: TimelineProps) {
         data-kurgu="izler"
         className="st-scroll relative min-h-0 flex-1 overflow-auto overscroll-contain"
         onDragOver={(e) => {
+          if (p.slots && (e.dataTransfer.types.includes('Files') || e.dataTransfer.types.includes('text/kurgu-medya'))) return (e.preventDefault(), setOver(keyAt(msAt(e.clientX))))
           if (!e.dataTransfer.types.includes('text/kurgu-medya')) return
           e.preventDefault()
           setDropAt(slotAt(msAt(e.clientX)))
         }}
-        onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setDropAt(null)}
+        onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && (setDropAt(null), setOver(null))}
         onDrop={(e) => {
           const id = e.dataTransfer.getData('text/kurgu-medya')
           setDropAt(null)
+          if (p.slots) {
+            e.preventDefault()
+            const key = keyAt(msAt(e.clientX))
+            const files = Array.from(e.dataTransfer.files)
+            setOver(null)
+            if (!key) return
+            return id ? p.slots.onFill(key, id) : files.length ? p.slots.onFiles(key, files) : undefined
+          }
           if (!id) return
           e.preventDefault()
           p.onDropAsset(id, slotAt(msAt(e.clientX)))
@@ -362,7 +411,7 @@ export function Timeline(p: TimelineProps) {
             {textLayer('yazi', 'Yazı', Type, layers.titles, 'bg-[rgb(43_57_82)] text-white')}
             {layers.captions.length ? textLayer('altyazi', 'Altyazı', Captions, layers.captions, 'bg-[rgb(66_80_102)] text-white') : null}
 
-            <Row label="Görüntü" icon={Film} h={64}>
+            <Row label={p.slots ? 'Ana görüntü' : 'Görüntü'} icon={Film} h={64}>
               {d.clips.map((c, i) => {
                 const a = assets.get(c.assetId)
                 const left = px(tl.starts[i]!)
@@ -370,27 +419,34 @@ export function Timeline(p: TimelineProps) {
                 const on = sel?.id === c.id
                 const moving = drag?.id === c.id
                 const fx = videoEffect(c.effect)
+                const blank = a?.source === 'slot'
+                const mark = !!c.slot && over === c.slot.key
                 return (
                   <div
                     key={c.id}
                     role="button"
                     tabIndex={0}
                     aria-pressed={on}
-                    aria-label={`${i + 1}. klip: ${a?.name ?? 'medya'}, ${fmt(clipMs(c))}`}
-                    title={`${a?.name ?? ''} · ${fmt(clipMs(c))}`}
+                    aria-label={blank ? `Boş yer: ${c.slot?.add}, ${fmt(clipMs(c))}` : `${i + 1}. klip: ${a?.name ?? 'medya'}, ${fmt(clipMs(c))}`}
+                    title={blank ? c.slot?.add : `${a?.name ?? ''} · ${fmt(clipMs(c))}`}
                     data-kurgu-klip={c.id}
                     onKeyDown={onKeySel({ kind: 'clip', id: c.id }, tl.starts[i]!)}
                     onPointerDown={(e) => moveClip(e, i)}
-                    className={cn('group absolute top-1 h-14 cursor-grab select-none overflow-hidden rounded-md bg-[rgb(var(--st-navy))] text-white', on ? 'z-[2] touch-none ring-2 ring-inset ring-[rgb(var(--color-brand))]' : 'ring-1 ring-inset ring-black/25', moving && 'z-[3] cursor-grabbing opacity-80 shadow-xl')}
+                    className={cn('group absolute top-1 h-14 cursor-grab select-none overflow-hidden rounded-md', blank ? 'border border-dashed border-[rgb(var(--st-warn))] bg-[rgb(var(--st-warn)/0.12)] text-[rgb(var(--st-warn))]' : 'bg-[rgb(var(--st-navy))] text-white', mark && 'z-[3] ring-2 ring-inset ring-white', mark ? null : on ? 'z-[2] touch-none ring-2 ring-inset ring-[rgb(var(--color-brand))]' : !blank && 'ring-1 ring-inset ring-black/25', moving && 'z-[3] cursor-grabbing opacity-80 shadow-xl')}
                     style={{ left, width: w, transform: moving ? `translateX(${drag.dx}px)` : undefined }}
                   >
-                    {a?.posterUrl || a?.kind === 'image' ? <span aria-hidden="true" className="absolute inset-0 -z-0" style={{ backgroundImage: `url("${a.posterUrl ?? a.url}")`, backgroundSize: 'auto 100%', backgroundRepeat: 'repeat-x' }} /> : null}
-                    <span className={cn('absolute inset-x-0 bottom-0 flex h-5 items-center gap-1 overflow-hidden bg-[rgb(9_16_28/0.78)] text-[12px] leading-5', on ? 'px-3.5' : 'px-1.5')}>
+                    {blank ? (
+                      <span className="absolute inset-0 overflow-hidden px-3.5 py-1 text-[12px] leading-4">
+                        <span className="block truncate font-semibold">+ {c.slot ? slotShort(c.slot) : 'Görüntü ekle'}</span>
+                        {w > 90 ? <span className="block truncate opacity-80">{c.slot?.add}</span> : null}
+                      </span>
+                    ) : a?.posterUrl || a?.kind === 'image' ? <span aria-hidden="true" className="absolute inset-0 -z-0" style={{ backgroundImage: `url("${a.posterUrl ?? a.url}")`, backgroundSize: 'auto 100%', backgroundRepeat: 'repeat-x' }} /> : null}
+                    <span className={cn('absolute inset-x-0 bottom-0 flex h-5 items-center gap-1 overflow-hidden', !blank && 'bg-[rgb(9_16_28/0.78)]', ' text-[12px] leading-5', on || blank ? 'px-3.5' : 'px-1.5')}>
                       <span className="shrink-0 tabular-nums">{(clipMs(c) / 1000).toFixed(1).replace('.', ',')} sn</span>
                       {c.speed !== 1 ? <span className="shrink-0 tabular-nums">· {String(c.speed).replace('.', ',')}×</span> : null}
                       {a?.kind === 'video' && (c.mute || c.volume === 0) ? <VolumeX className="h-3.5 w-3.5 shrink-0" aria-label="Sessiz" /> : null}
                       {fx ? <Zap className="h-3.5 w-3.5 shrink-0" aria-label={`Efekt: ${fx.label}`} /> : null}
-                      <span className="min-w-0 truncate opacity-80">{a?.name}</span>
+                      {blank ? null : <span className="min-w-0 truncate opacity-80">{a?.name}</span>}
                     </span>
                     {(['l', 'r'] as const).map((s) => (
                       <span
@@ -445,7 +501,7 @@ export function Timeline(p: TimelineProps) {
             </Row>
 
             {layers.voices.length ? audioLayer('seslendirme', 'Seslendirme', Mic, layers.voices) : null}
-            {audioLayer('muzik', 'Müzik', Music, layers.music)}
+            {audioLayer('muzik', 'Müzik', Music, layers.music, p.slots?.grave ? 'Ağır konu olduğu için müzik kapalı' : undefined)}
             {layers.sfx.length ? audioLayer('ses-efekti', 'Ses efekti', Zap, layers.sfx) : null}
 
             {/* çizgiler: katman adlarının altında kalır */}

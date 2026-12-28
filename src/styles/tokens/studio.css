@@ -76,6 +76,26 @@ html.dark[data-studio-v2] :is(.admin-shell, body) {
   --st-shadow-lift: 0 12px 32px rgb(0 0 0 / 0.45);
 }
 
+/* Video düzenleyici açıkken (KurguEditorV2 ekler/kaldırır) temadan bağımsız nötr koyu yüzey */
+html[data-studio-v2][data-kurgu-dark][data-kurgu-dark] :is(.admin-shell, body) {
+  --st-navy: 9 9 11;
+  --st-navy-hover: 38 39 44;
+  --st-navy-active: 46 47 53;
+  --st-navy-line: 46 47 53;
+  --st-navy-text: 214 215 220;
+  --bg-base: 11 11 13;
+  --bg-subtle: 18 19 22;
+  --bg-muted: 36 37 42;
+  --bg-card: 24 25 28;
+  --border-subtle: 36 37 42;
+  --border-default: 50 52 58;
+  --border-strong: 84 87 95;
+  --text-primary: 242 243 245;
+  --text-body: 218 220 224;
+  --text-secondary: 190 193 199;
+  --text-muted: 156 160 168;
+}
+
 /* Bileşen sınıfları `html :where(…)` ile yazılır: Tailwind'in temel stilini geçer, yardımcı sınıflar (h-12, w-full…) her zaman üstün gelir. */
 /* — metin — */
 html :where(.st-h1) { @apply text-[26px] font-bold leading-8 tracking-[-0.02em] text-[rgb(var(--color-text))] max-sm:text-[22px] max-sm:leading-7; }

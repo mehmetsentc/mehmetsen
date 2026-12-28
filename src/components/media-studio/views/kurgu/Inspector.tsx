@@ -16,6 +16,8 @@ import { fmt, withEffect, type Draft, type Sel } from './shared'
 export type Edit = (key: string, fn: (x: Draft) => Draft) => void
 
 export interface InspectorProps {
+  /** MERCEK: görüntüler sese göre dizili */
+  synced?: boolean
   p: EditProject
   d: Draft
   assets: Map<string, EditAsset>
@@ -54,7 +56,7 @@ const swap = <T,>(list: T[], from: number, to: number): T[] => {
   return arr
 }
 
-function ClipProps({ d, assets, c, edit, onCrop, onOpenEffects }: InspectorProps & { c: VideoClip }) {
+function ClipProps({ d, assets, c, edit, onCrop, onOpenEffects, synced }: InspectorProps & { c: VideoClip }) {
   const asset = assets.get(c.assetId)
   const video = asset?.kind === 'video'
   const i = d.clips.findIndex((x) => x.id === c.id)
@@ -68,8 +70,10 @@ function ClipProps({ d, assets, c, edit, onCrop, onOpenEffects }: InspectorProps
           <span className="block truncate text-[14px] font-semibold text-[rgb(var(--color-text))]" title={asset?.name}>{asset?.name ?? 'Medya bulunamadı'}</span>
           <span className="st-meta tabular-nums">{video ? 'Video' : 'Görsel'} · {fmt(clipMs(c))}</span>
         </p>
+        {synced ? null : <>
         <button type="button" aria-label="Klibi öne al" title="Klibi öne al" disabled={i === 0} onClick={() => edit('', (x) => ({ ...x, clips: swap(x.clips, i, i - 1) }))} className="st-icon-btn"><ArrowLeft aria-hidden="true" /></button>
         <button type="button" aria-label="Klibi sona doğru al" title="Klibi sona doğru al" disabled={i === d.clips.length - 1} onClick={() => edit('', (x) => ({ ...x, clips: swap(x.clips, i, i + 1) }))} className="st-icon-btn"><ArrowRight aria-hidden="true" /></button>
+        </>}
       </div>
       <Group id="klip-yer" title="Konum ve boyut" open action={<TextButton onClick={() => edit('', (x) => ({ ...x, clips: x.clips.map((k) => (k.id === c.id ? { ...k, scale: 1, posX: 0, posY: 0, rotate: 0, flipH: false, crop: null } : k)) }))}>Sıfırla</TextButton>}>
         <Choice label="Çerçeveye yerleşim" cols={3} value={c.fit} onChange={(fit) => upd({ fit })} options={[['blur', 'Bulanık'], ['cover', 'Doldur'], ['contain', 'Sığdır']]} />
@@ -90,6 +94,8 @@ function ClipProps({ d, assets, c, edit, onCrop, onOpenEffects }: InspectorProps
             <Range label="Özel hız" value={c.speed} min={0.25} max={4} step={0.05} digits={2} unit="×" onChange={(v) => upd({ speed: Math.round(v * 100) / 100 })} />
             <p className="st-meta tabular-nums">Kaynaktan {fmt(c.inMs)} – {fmt(c.outMs)} kullanılıyor; çizelgede kenarından çekerek değiştirin.</p>
           </>
+        ) : synced ? (
+          <p className="st-meta">Süre sese göre ayarlı. Çizelgede kenarından çekerseniz yandaki görüntüyle paylaşılır.</p>
         ) : (
           <Range label="Ekranda kalma" value={c.outMs} min={500} max={15_000} step={100} k={0.001} digits={1} unit="sn" onChange={(v) => upd({ inMs: 0, outMs: Math.round(v) })} />
         )}

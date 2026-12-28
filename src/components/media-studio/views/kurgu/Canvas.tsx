@@ -4,7 +4,7 @@
  * KURGU V2 — tuval ve oynatma denetimleri. Saat, video konumu ve seslendirme önizlemesi KurguEditor › Player'dadır;
  * bu dosya hesaplanmış kareyi çizer. Tuval kendi hücresinde kayar, komşu bölümlerin üstüne taşmaz.
  */
-import { useRef, type CSSProperties, type PointerEvent as RPointerEvent, type RefObject, type SyntheticEvent } from 'react'
+import { useRef, type CSSProperties, type PointerEvent as RPointerEvent, type RefObject, type SyntheticEvent, type ReactNode } from 'react'
 import { ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, Film, Frame, Minus, Pause, Play, Plus, Rewind, FastForward, Type, Volume2, VolumeX } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { EditAsset, TextItem, VideoClip } from '@/lib/edit/editProject'
@@ -27,6 +27,8 @@ export interface CanvasOptions {
   onSizeText: (id: string, size: number) => void
   onAddMedia: () => void
   onAddText: () => void
+  /** MERCEK: boş görüntü yerinde ne beklendiğini gösteren kart */
+  slotCard?: (clip: VideoClip) => ReactNode
 }
 
 /** Platform düğmeleri ve kesilme payı: dikeyde üst/alt, diğerlerinde yayın güvenli alanı. */
@@ -115,7 +117,7 @@ export function CanvasStage(p: {
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={asset.kind === 'video' ? asset.posterUrl! : asset.url} alt="" aria-hidden draggable={false} className="absolute inset-0 h-full w-full scale-110 object-cover opacity-60 blur-xl" />
               ) : null}
-              {clip && asset ? (
+              {clip && asset?.source === 'slot' ? null : clip && asset ? (
                 asset.kind === 'video' ? (
                   <video key={asset.url} ref={p.vidRef} src={asset.url} playsInline preload="auto" onLoadedMetadata={p.onMeta} className={cn('absolute inset-0 h-full w-full', p.fitCls)} style={p.mediaStyle} />
                 ) : (
@@ -124,7 +126,7 @@ export function CanvasStage(p: {
                 )
               ) : null}
             </div>
-            <EffectOverlay id={clip?.effect} />
+            {clip && asset?.source === 'slot' ? o.slotCard?.(clip) : <EffectOverlay id={clip?.effect} />}
             {!clip ? (
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-4 text-center text-white/75">
                 <Film className="h-7 w-7" aria-hidden="true" />

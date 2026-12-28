@@ -33,7 +33,8 @@ const studio: Record<string, any> = {}
 vi.mock('@/lib/edit/editStore', () => {
   const add = (id: string, a: any) => { const x = { ...a, id: `as${studio[id].assets.length}` }; studio[id].assets.push(x); return x }
   return {
-    createEditProject: async (_: string, r: any) => ({ ok: true, value: (studio[r.id] ??= { ...r, assets: [], clips: [] }) }),
+    createEditProject: async (_: string, r: any, __: number, mercek?: any) => ({ ok: true, value: (studio[r.id] ??= { ...r, mercek, assets: [], clips: [], texts: [], audio: [] }) }),
+    getEditProject: async (id: string) => studio[id] ?? null,
     addAssets: async (_: string, id: string, r: any) => (r.kind === 'upload' ? { ok: true, value: { added: [add(id, { kind: 'image', url: r.url, name: r.name })] } } : { ok: false, status: 409, message: 'yok' }),
     addKnownAssets: async (_: string, id: string, l: any[]) => { for (const a of l) if (!studio[id].assets.some((x: any) => x.url === a.url)) add(id, a); return { ok: true, value: studio[id] } },
     addVoiceWav: async (_: string, id: string) => ({ ok: true, value: { ...studio[id], audio: [{ id: 'vox1', kind: 'voice' }] } }),
@@ -655,9 +656,47 @@ describe.skipIf(!PORT)('MERCEK: gerçek veritabanı', () => {
       const cap = Math.min(b.research.limits.maxCostUsd, (await must('GET', 'settings')).settings.perResearchLimitUsd)
       expect(short.leftUsd).toBeCloseTo(cap - b.cost.usd, 4)
     })
-    it('onaysız senaryo Media Studio’ya geçmez', async () => {
+    it('stüdyo onaysız açılır; üretim bu metin sürümünün onayını ister', async () => {
       const { cid } = await generate({ type: 'REELS', seconds: 30 })
-      expect((await call('POST', `contents/${cid}/media-studio`, {})).body.code).toBe('NOT_APPROVED')
+      const { projectId } = await must('POST', `contents/${cid}/media-studio`, {})
+      const p = studio[projectId]
+      const c = (await must('GET', `contents/${cid}`)).content
+      const { emptySlots, slotGroups } = await import('@/lib/edit/slots')
+      const wanted = c.meta.scenes.flatMap((x: any) => x.shots ?? [])
+      expect(slotGroups(p.clips).length).toBeGreaterThanOrEqual(wanted.length)
+      expect(emptySlots(p.clips, p.assets).length).toBeGreaterThan(0)
+      expect(slotGroups(p.clips).map((g) => g.slot.add)).toContain(wanted[0].add)
+      expect(p.texts.length).toBeGreaterThan(0)
+      const { renderBlock } = await import('./media')
+      expect(p.mercek).toMatchObject({ contentId: cid, revision: c.revision })
+      expect(await renderBlock(p.mercek)).toContain('onaylanmalı')
+      await q(`update mercek_contents set state='APPROVED', approved_by='root', approved_revision=revision where id=$1`, [cid])
+      expect(await renderBlock(p.mercek)).toBeNull()
+      expect(await renderBlock({ ...p.mercek, revision: c.revision - 1 })).toContain('değişti')
+      // onaydan sonra düzenlenen senaryo eski onayla üretilmez
+      const again = (await must('GET', `contents/${cid}`)).content
+      await must('PATCH', `contents/${cid}`, { revision: again.revision, title: 'Yeni', spot: '', body: `${again.body} Ek.` })
+      expect(await renderBlock(p.mercek)).toContain('değişti')
+    })
+    it('metin değişince yerleştirilen görüntüler ve elle yazılan yazı yeni projeye taşınır, eski proje durur', async () => {
+      const { cid } = await generate({ type: 'REELS', seconds: 30 })
+      const { projectId } = await must('POST', `contents/${cid}/media-studio`, {})
+      const p = studio[projectId]
+      const { emptySlots, fillSlot, findSlot } = await import('@/lib/edit/slots')
+      const key = emptySlots(p.clips, p.assets)[0]!.slot.key
+      const mine = { id: 'asX', kind: 'image', source: 'upload', url: 'https://x.test/benim.png', name: 'Benim', durationMs: null, addedAt: 0 }
+      p.assets.push(mine)
+      p.clips = fillSlot(p.clips, key, mine as any).map((x: any) => (x.slot?.key === key ? { ...x, scale: 1.4 } : x))
+      p.texts.push({ id: 'elle1', text: 'Benim yazım', style: 'manset', startMs: 1000, endMs: 3000 })
+      const c = (await must('GET', `contents/${cid}`)).content
+      await must('PATCH', `contents/${cid}`, { revision: c.revision, title: c.title, spot: c.spot ?? '', body: `${c.body} Ek cümle geldi.` })
+      const next = studio[(await must('POST', `contents/${cid}/media-studio`, {})).projectId]
+      expect(next.id).not.toBe(projectId)
+      const g = findSlot(next.clips, key)!
+      expect(next.assets.find((a: any) => a.id === next.clips[g.from].assetId).url).toBe(mine.url)
+      expect(next.clips[g.from].scale).toBe(1.4)
+      expect(next.texts.some((x: any) => x.text === 'Benim yazım')).toBe(true)
+      expect(studio[projectId].clips.length).toBeGreaterThan(0)
     })
 
   describe('çekim listesine görüntü ekleme', () => {
@@ -736,7 +775,7 @@ describe.skipIf(!PORT)('MERCEK: gerçek veritabanı', () => {
     it('aktarımda görüntüler kendi yerinde ve süresinde; kısa video tekrarlanır, sesi kapalı; görüntü değişince yeni proje', async () => {
       const { cid, rev } = await make()
       await q(`update mercek_contents set state='APPROVED', approved_by='root', approved_revision=revision where id=$1`, [cid])
-      const v = video(cid, 2000)
+      const v = video(cid, 1000)
       const g = image(cid)
       await add(cid, rev, 0, 0, v, 'v')
       await add(cid, rev, 3, 0, g, 'g')
@@ -746,9 +785,13 @@ describe.skipIf(!PORT)('MERCEK: gerçek veritabanı', () => {
       const url = (c: any) => p.assets.find((a: any) => a.id === c.assetId).url
       const mine = p.clips.filter((c: any) => url(c) === v)
       expect(mine.length).toBeGreaterThan(1)
-      expect(mine.every((c: any) => c.mute && c.outMs <= 2000)).toBe(true)
+      expect(mine.every((c: any) => c.mute && c.outMs <= 1000)).toBe(true)
       expect(p.clips.slice(0, mine.length)).toEqual(mine)
-      expect(url(p.clips.at(-1))).toBe(g)
+      const { emptySlots, slotGroups } = await import('@/lib/edit/slots')
+      expect(p.clips.filter((c: any) => url(c) === g).length).toBe(1)
+      // belge ve kronoloji yerleri hazır kartlarla, kalan iki yer eklenen dosyalarla doludur
+      expect(slotGroups(p.clips).map((x) => x.slot.kind)).toEqual(['VIDEO', 'DOCUMENT', 'TIMELINE', 'TIMELINE', 'TIMELINE', 'DOCUMENT', 'REPRESENTATIVE'])
+      expect(emptySlots(p.clips, p.assets)).toEqual([])
       const d = (await get(cid))
       const { timeline } = await import('@/lib/edit/editProject')
       const shown = timeline(p.clips.map((c: any) => ({ ...c, speed: 1 }))).total
@@ -772,7 +815,8 @@ describe.skipIf(!PORT)('MERCEK: gerçek veritabanı', () => {
       const open = async () => studio[(await must('POST', `contents/${cid}/media-studio`, {})).projectId]
       const a = await open()
       const g = a.assets.find((x: any) => x.name === 'g').id
-      expect(a.clips.find((c: any) => c.assetId === g)).toMatchObject({ transition: 'dissolve', effect: 'film-greni' })
+      expect(a.clips.find((c: any) => c.assetId === g)).toMatchObject({ effect: 'film-greni' })
+      expect(a.clips.some((c: any) => c.transition === 'dissolve')).toBe(true) // bölümün ilk görüntüsü
       expect(a.audio.some((x: any) => x.sfx === 'whoosh-up')).toBe(true)
       expect(a.audio.some((x: any) => x.kind === 'music')).toBe(true)
       await must('POST', `contents/${cid}/edit-plan`, { revision: rev, auto: false })

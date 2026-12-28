@@ -19,9 +19,9 @@ describe('kurgu altyazı', () => {
     expect(items[1]!.endMs).toBe(5000)
   })
   it('yazı sınırını aşmaz', () => {
-    const r = buildCaptions(Array.from({ length: 50 }, (_, i) => `satır ${i}`), 0, null, 5)
+    const r = buildCaptions(Array.from({ length: MAX_TEXTS }, (_, i) => `satır ${i}`), 0, null, 5)
     expect(r.items).toHaveLength(MAX_TEXTS - 5)
-    expect(r.dropped).toBe(50 - (MAX_TEXTS - 5))
+    expect(r.dropped).toBe(5)
     expect(r.items.every((x) => x.endMs - x.startMs >= 300)).toBe(true)
   })
 })

@@ -10,6 +10,7 @@ import type { EditRev } from '@/lib/drafts/editRev'
 import { isStickerId } from './stickers'
 import { isTextPresetId } from './textPresets'
 import { isVideoEffectId } from './videoEffects'
+import { emptySlots, parseSlot, type ClipSlot } from './slots'
 
 export const EDIT_PROJECTS = 'editProjects'
 
@@ -18,7 +19,8 @@ export type Aspect = (typeof ASPECTS)[number]
 export const ASPECT_LABEL: Record<Aspect, string> = { '9:16': '9:16 Reels / Shorts', '16:9': '16:9 YouTube', '1:1': '1:1 Kare', '4:5': '4:5 Gönderi', '4:3': '4:3', original: 'Orijinal' }
 
 export type AssetKind = 'video' | 'image' | 'audio'
-export type AssetSource = 'library' | 'upload' | 'news' | 'tts'
+/** `slot`: henüz dolmamış görüntü yerinin tuttuğu boş kare (slots.ts); videoya girmez */
+export type AssetSource = 'library' | 'upload' | 'news' | 'tts' | 'slot'
 export interface EditAsset {
   id: string
   kind: AssetKind
@@ -30,6 +32,8 @@ export interface EditAsset {
   name: string
   durationMs: number | null
   posterUrl?: string | null
+  /** seslendirmenin dalga biçimi: eşit aralıklı tepe değerleri, her biri tek 36'lık basamak */
+  peaks?: string
   addedAt: number
 }
 
@@ -81,6 +85,8 @@ export interface VideoClip {
   animOut: ClipAnim
   /** VİDEO EFEKTİ (videoEffects.ts) */
   effect?: string
+  /** GÖRÜNTÜ YERİ (slots.ts): burada ne gösterilmesi gerektiği; görüntü yerleşince de kalır */
+  slot?: ClipSlot
 }
 
 export const TEXT_STYLES = ['baslik', 'altyazi', 'altbant', 'etiket', 'sade'] as const
@@ -152,6 +158,8 @@ export interface EditProject {
   /** the project was opened from a news item's own video («Videoyu düzenle») */
   newsVideo: boolean
   newsApplied: { url: string; at: number; by: string } | null
+  /** NaHaber MERCEK senaryosundan kuruldu; üretim bu metin sürümünün onayını ister (mercek/media.ts) */
+  mercek?: { contentId: string; researchId: string; revision: number }
   render: RenderState
   /** kullanıcı düzenlemesinin sürümü (lib/drafts/editRev) */
   edit?: EditRev
@@ -283,6 +291,11 @@ export function parseCrop(raw: unknown): Crop | null {
   return { x: r(x), y: r(y), w: r(w), h: r(h) }
 }
 
+const slotOf = (raw: unknown): { slot?: ClipSlot } => {
+  const slot = parseSlot(raw)
+  return slot ? { slot } : {}
+}
+
 export function parseClip(raw: unknown, assets: EditAsset[]): Parsed<VideoClip> {
   const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
   if (!isItemId(o.id)) return bad('clips.id', 'Klip kimliği geçersiz')
@@ -321,6 +334,7 @@ export function parseClip(raw: unknown, assets: EditAsset[]): Parsed<VideoClip> 
       animIn: pick(o.animIn, ['none', 'fade', 'zoom'] as const, 'none'),
       animOut: pick(o.animOut, ['none', 'fade', 'zoom'] as const, 'none'),
       ...(isVideoEffectId(o.effect) ? { effect: o.effect } : {}),
+      ...slotOf(o.slot),
     },
   }
 }
@@ -415,8 +429,10 @@ export function parseEdit(raw: Record<string, unknown>, prev: EditProject): Pars
 }
 
 /** Why the project cannot be rendered yet (null = ready). */
-export function renderProblem(p: Pick<EditProject, 'clips' | 'aspect'>): string | null {
+export function renderProblem(p: Pick<EditProject, 'clips' | 'aspect' | 'assets'>): string | null {
   if (!p.clips.length) return 'Zaman çizelgesine en az bir video ya da görsel ekleyin'
+  const empty = emptySlots(p.clips, p.assets).length
+  if (empty) return `${empty} görüntü yeri boş. Görüntü ekleyin ya da boş yerleri önceki görüntüyle doldurun`
   const total = timeline(p.clips).total
   if (total < 1000) return 'Video en az 1 saniye olmalı'
   if (total > maxTotalMs(p.aspect)) return tooLongText(p.aspect)
