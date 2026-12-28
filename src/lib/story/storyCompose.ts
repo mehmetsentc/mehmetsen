@@ -115,7 +115,7 @@ export async function composeStory(o: {
   /** stop before the platform function limit (ms, whole composition) */
   budgetMs?: number
   /** GÖREV 45: sound effects and a ducked music bed */
-  audio?: { sfx: boolean; music: StoryMusic }
+  audio?: { sfx: boolean; music: StoryMusic; /** MÜZİK DEPOSU: hazır yerel dosya; varsa stok yatağın yerine çalar */ musicFile?: string | null; /** depo parçasının ses düzeyi çarpanı (1 = stok) */ musicGain?: number }
   /** HAREKET DİLİ paketi (boş: eski sakin kayma + yumuşak geçiş) */
   pack?: ResolvedPack
   onStep?: (step: string) => void
@@ -186,7 +186,7 @@ export async function composeStory(o: {
   await runFfmpeg(o.ffmpeg, narrationArgs(wavs, tl.scenes.map((s) => s.voiceStart), tl.total, narration, !part), left())
   step('seslendirme')
   let mixed = narration
-  const bed = bedPath(o.root ?? process.cwd(), o.audio?.music)
+  const bed = o.audio?.musicFile ?? bedPath(o.root ?? process.cwd(), o.audio?.music)
   if (o.audio?.sfx || bed) {
     const fx = o.audio?.sfx ? path.join(o.dir, 'fx.wav') : null
     if (fx) {
@@ -197,7 +197,7 @@ export async function composeStory(o: {
     const bedOk = bed ? await fs.access(bed).then(() => bed, () => null) : null
     if (bed && !bedOk) console.warn('[story] müzik dosyası bulunamadı:', path.basename(bed))
     mixed = path.join(o.dir, 'mix.wav')
-    await runFfmpeg(o.ffmpeg, extrasMixArgs({ narration, fx, bed: bedOk, bedOffset: T0, total: tl.total, output: mixed }), left())
+    await runFfmpeg(o.ffmpeg, extrasMixArgs({ narration, fx, bed: bedOk, bedOffset: T0, total: tl.total, output: mixed, bedGain: o.audio?.musicFile ? o.audio.musicGain : undefined }), left())
     step('efekt ve müzik')
   }
   const ovDir = path.join(o.dir, 'ov')

@@ -84,6 +84,9 @@ export function ReelLibraryPanel() {
   const [playing, setPlaying] = useState<string | null>(null)
   const [share, setShare] = useState<{ item: Item; mode: 'reel' | 'video_story' } | null>(null)
   const [tiktok, setTiktok] = useState<Item | null>(null)
+  // HATALI VİDEO (28 Ara 2026): kaydı silme (dosya + kapak + kütüphane kaydı)
+  const [remove, setRemove] = useState<Item | null>(null)
+  const [removing, setRemoving] = useState(false)
   const [q, setQ] = useKeptState<string>('kaydedilen-reels:q', '')
   const [cat, setCat] = useKeptState<string>('kaydedilen-reels:cat', '')
   const [city, setCity] = useKeptState<string>('kaydedilen-reels:city', '')
@@ -142,6 +145,17 @@ export function ReelLibraryPanel() {
           cats, cities, sum, metricsOf, queue: <TikTokApprovalQueue />, share, setShare,
           shareFlow: share ? <ManualShareFlow key={`${share.item.newsId}-${share.mode}`} newsId={share.item.newsId} newsTitle={share.item.headline} mode={share.mode} savedVideo onClose={() => setShare(null)} onFinished={() => void load()} /> : null,
           tiktok, setTiktok,
+          remove, setRemove, removing,
+          doRemove: () => {
+            if (!remove || removing) return
+            setRemoving(true)
+            void reelsCall<{ ok: true }>('DELETE', `/api/admin/social/reels/library?newsId=${encodeURIComponent(remove.newsId)}`).then((r) => {
+              setRemoving(false)
+              if (!r.ok) return setError(r.error)
+              setItems((cur) => (cur ?? []).filter((i) => i.newsId !== remove.newsId))
+              setRemove(null)
+            })
+          },
           tiktokForm: tiktok ? <TikTokPostDialog key={tiktok.newsId} newsId={tiktok.newsId} videoUrl={tiktok.url} coverUrl={tiktok.coverUrl} seconds={tiktok.seconds} onFinished={() => void load()} onClose={() => setTiktok(null)} /> : null,
         }}
       />

@@ -9,8 +9,8 @@
  * Auth: central social-account manager (same as the studio).
  */
 import { json, requireAccountManager } from '@/lib/social/accounts/connect/routeHelpers'
-import { listReels } from '@/lib/reels/reelLibrary'
-import { getAdminFirestore } from '@/lib/firebase/admin'
+import { forgetReel, listReels } from '@/lib/reels/reelLibrary'
+import { getAdminFirestore, getAdminStorage } from '@/lib/firebase/admin'
 import { Collections } from '@/lib/firebase/collections'
 import { categoryLabel } from '@/lib/social/automation/match'
 import { provinceOf } from '@/lib/social/automation/types'
@@ -41,6 +41,25 @@ export interface LibraryShare {
 }
 
 const chunks = <T,>(a: T[], n: number) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n))
+
+/** HATALI VİDEO (28 Ara 2026): kaydedilen video silinir (dosya + kapak + kütüphane kaydı); haber «Paylaş» ile yeniden üretir. */
+export async function DELETE(request: Request) {
+  const auth = await requireAccountManager(request, { mutation: true })
+  if ('response' in auth) return auth.response
+  const newsId = new URL(request.url).searchParams.get('newsId') ?? ''
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(newsId)) return json({ error: 'newsId gerekli' }, 400)
+  try {
+    const { reelStoragePath, reelCoverStoragePath, REEL_BUCKET } = await import('@/lib/reels/reelService')
+    const bucket = getAdminStorage().bucket(REEL_BUCKET)
+    for (const p of [reelStoragePath(newsId), reelCoverStoragePath(newsId)]) {
+      await bucket.file(p).delete({ ignoreNotFound: true }).catch(() => undefined)
+    }
+    await forgetReel(newsId)
+    return json({ ok: true, newsId })
+  } catch (err) {
+    return json({ error: err instanceof Error ? err.message : 'Silinemedi' }, 500)
+  }
+}
 
 export async function GET(request: Request) {
   const auth = await requireAccountManager(request, { mutation: false })

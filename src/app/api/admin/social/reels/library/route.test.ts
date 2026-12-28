@@ -3,19 +3,24 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeFirestore } from '@/lib/social/accounts/testing/fakeFirestore'
 
 const h = vi.hoisted(() => ({ db: null as unknown }))
-vi.mock('@/lib/firebase/admin', () => ({ getAdminFirestore: () => h.db }))
 vi.mock('@/lib/social/accounts/connect/routeHelpers', () => ({
   requireAccountManager: async () => ({ ctx: { uid: 'u1' } }),
   json: (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }),
 }))
+const removed = vi.hoisted(() => ({ ids: [] as string[], files: [] as string[] }))
+vi.mock('@/lib/firebase/admin', () => ({
+  getAdminFirestore: () => h.db,
+  getAdminStorage: () => ({ bucket: () => ({ file: (p: string) => ({ delete: async () => { removed.files.push(p) } }) }) }),
+}))
 vi.mock('@/lib/reels/reelLibrary', () => ({
+  forgetReel: async (id: string) => { removed.ids.push(id) },
   listReels: async () => [
     { newsId: 'n1', slug: 's1', headline: 'Antalya sağanak', url: 'https://s/1.mp4', coverUrl: null, seconds: 40, persona: null, style: null, media: null, by: null, createdAt: null, updatedAt: null, renders: 1 },
     { newsId: 'n2', slug: 's2', headline: 'Ulusal', url: 'https://s/2.mp4', coverUrl: null, seconds: 30, persona: null, style: null, media: null, by: null, createdAt: null, updatedAt: null, renders: 1 },
   ],
 }))
 
-import { GET } from './route'
+import { DELETE, GET } from './route'
 
 describe('GET /api/admin/social/reels/library', () => {
   beforeEach(async () => {
@@ -64,5 +69,13 @@ describe('GET /api/admin/social/reels/library', () => {
     ])
     expect(a.shares).toEqual([{ accountName: '@antalya', platform: 'instagram', format: 'reel', status: 'succeeded', at: 7, permalink: 'https://instagram.com/r/x' }])
     expect(JSON.stringify(body)).not.toContain('accountId')
+  })
+  it('HATALI VİDEO (28 Ara 2026): DELETE kaydı, video ve kapak dosyasını siler', async () => {
+    const res = await DELETE(new Request('https://x/api/admin/social/reels/library?newsId=n1', { method: 'DELETE' }))
+    expect(res.status).toBe(200)
+    expect(removed.ids).toEqual(['n1'])
+    expect(removed.files).toEqual(['videos/reels/n1.mp4', 'videos/reels/n1-cover.jpg'])
+    const bad = await DELETE(new Request('https://x/api/admin/social/reels/library?newsId=..', { method: 'DELETE' }))
+    expect(bad.status).toBe(400)
   })
 })

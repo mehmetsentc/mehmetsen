@@ -53,6 +53,8 @@ export function sceneSeconds(text: string): number {
 export function mediaOrder(media: SceneMediaInfo[], photoFirst = false): number[] {
   const v = media.map((m, i) => (m.kind === 'video' ? i : -1)).filter((i) => i >= 0)
   const p = media.map((m, i) => (m.kind === 'image' ? i : -1)).filter((i) => i >= 0)
+  // ÇOKLU VİDEO (27 Ara 2026): video ile başlayan karışık liste bilerek sıralanmıştır (sceneMix) — olduğu gibi kalır
+  if (!photoFirst && v.length && p.length && media[0]!.kind === 'video') return media.map((_, i) => i)
   const out: number[] = []
   for (let k = 0; k < Math.max(v.length, p.length); k++) {
     if (v[k] != null) out.push(v[k]!)
@@ -84,6 +86,13 @@ export function alignScenesToVoice(sentences: string[], voiceStart: number, voic
 
 export function planScenes(sentences: string[], media: SceneMediaInfo[], durations?: number[], photoFirst = false): ScenePlanItem[] {
   const order = mediaOrder(media, photoFirst)
+  // ÇOKLU VİDEO: cümle (sahne) sayısı malzemeden azsa önce sondaki fotoğraflar düşer; her video görünür
+  while (order.length > sentences.length) {
+    let j = -1
+    for (let k = order.length - 1; k >= 0; k--) if (media[order[k]!]!.kind === 'image') { j = k; break }
+    if (j < 0) break
+    order.splice(j, 1)
+  }
   const used = new Map<number, number>() // video → kullanılan saniye
   const videos = order.filter((i) => media[i]!.kind === 'video')
   let t = 0

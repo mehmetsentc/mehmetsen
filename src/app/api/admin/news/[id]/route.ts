@@ -14,7 +14,7 @@ import { humanEditClearsRawFallback } from '@/services/news/rawFallbackDraft'
 import { newsDraftService } from '@/services/newsDraftService'
 import { isUgcDraft } from '@/lib/editorial/ugcPublicationBoundary'
 import { getScopedAdminDoc } from '@/lib/cms/scopedAdminDocs'
-import { buildEditorMediaItems, sanitizeAdditionalImages } from '@/lib/adminNewsMedia'
+import { buildEditorMediaItems, sanitizeAdditionalImages, uniqueVideoUrls } from '@/lib/adminNewsMedia'
 import { notifyPublishedArticle } from '@/lib/indexNow'
 import { isCanakkaleArticle, isStoryEligible, publishOneSocial } from '@/lib/social/publishOneSocial'
 import { onNewsWritten, startAfterResponse, startAutomationJobs, startAutomationJobsForNews } from '@/lib/social/automation/events'
@@ -147,6 +147,10 @@ interface UpdatePayload {
   thumbnail?: string
   imageCaption?: string
   videoUrl?: string
+  /** ÇOKLU VİDEO (27 Ara 2026): sıralı video adresleri (ilk = ana video); verilirse videoUrl yerine geçer */
+  videoUrls?: string[]
+  /** ÇOKLU VİDEO: reelde fotoğraflar video sahnelerinin arasına girsin mi (varsayılan kapalı) */
+  reelMixPhotos?: boolean
   /** HABER VİDEOSU KIRPMA: { startMs, endMs } ya da null (kırpma yok) */
   videoTrim?: unknown
   additionalImages?: Array<{ url: string; caption?: string; alt?: string; filename?: string }>
@@ -324,20 +328,22 @@ function buildUpdatePayload(body: UpdatePayload, authUid: string): Record<string
           summary: body.summary,
           content: body.content,
           imageUrls: body.thumbnail?.trim() ? [body.thumbnail.trim()] : [],
-          videoUrls: body.videoUrl?.trim() ? [body.videoUrl.trim()] : [],
+          videoUrls: editorVideoUrls(body),
         })
       )
     )
   }
-  if (Array.isArray(body.additionalImages) || body.thumbnail?.trim() || body.videoUrl?.trim()) {
+  if (Array.isArray(body.additionalImages) || body.thumbnail?.trim() || body.videoUrl?.trim() || Array.isArray(body.videoUrls)) {
     if (Array.isArray(body.additionalImages)) {
       update.additionalImages = sanitizeAdditionalImages(body.additionalImages)
     }
+    // ÇOKLU VİDEO: ilk video eski `videoUrl` alanına da yazılır (site ve eski akışlar için)
+    if (Array.isArray(body.videoUrls)) update.videoUrl = editorVideoUrls(body)[0] ?? ''
     update.mediaItems = buildEditorMediaItems({
       thumbnail: body.thumbnail,
       thumbnailCaption: body.imageCaption,
       thumbnailAlt: body.imageAlt,
-      videoUrl: body.videoUrl,
+      videoUrls: editorVideoUrls(body),
       videoAlt: body.videoAlt,
       additionalImages: Array.isArray(body.additionalImages)
         ? sanitizeAdditionalImages(body.additionalImages)
@@ -345,6 +351,9 @@ function buildUpdatePayload(body: UpdatePayload, authUid: string): Record<string
     })
   }
 
+  if (typeof body.reelMixPhotos === 'boolean') {
+    update.reelMixPhotos = body.reelMixPhotos ? true : FieldValue.delete()
+  }
   if (typeof body.isLiveBlog === 'boolean') {
     update.isLiveBlog = body.isLiveBlog
   }
@@ -460,6 +469,11 @@ export async function GET(request: Request, context: RouteContext) {
       : NextResponse.json({ error: 'Not found' }, { status: 404 })
   }
   return NextResponse.json(result.doc)
+}
+
+/** ÇOKLU VİDEO: gövdedeki sıralı video adresleri (yoksa tek videoUrl). */
+function editorVideoUrls(body: Pick<UpdatePayload, 'videoUrl' | 'videoUrls'>): string[] {
+  return uniqueVideoUrls(Array.isArray(body.videoUrls) ? body.videoUrls : body.videoUrl?.trim() ? [body.videoUrl.trim()] : [])
 }
 
 /** PUT /api/admin/news/[id] — manually update a news article */

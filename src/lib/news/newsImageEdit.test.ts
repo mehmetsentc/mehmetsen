@@ -62,4 +62,14 @@ describe('Haber listesi — görseller', () => {
     expect(patch.mediaItems!.map((m) => m.type)).toEqual(['video', 'image', 'image', 'image'])
     expect(patch.mediaItems!.map((m) => m.order)).toEqual([0, 1, 2, 3])
   })
+
+  it('ÇOKLU VİDEO: videoUrls dizisi verilince önceki video öğeleri o sırayla korunur', () => {
+    const V2 = 'https://cdn.example.com/v2.mp4'
+    const media = [{ type: 'video' as const, url: V2, thumbnailUrl: null, caption: 'iki', order: 1 }, ...post.mediaItems]
+    const patch = postPatchFromImages(newsImagesOf(post), [V, V2], media)
+    expect(patch.mediaItems!.slice(0, 2).map((m) => m.url)).toEqual([V, V2])
+    expect(patch.mediaItems![1]!.caption).toBe('iki')
+    expect(patch.mediaItems!.map((m) => m.order)).toEqual([0, 1, 2, 3, 4])
+    expect(postPatchFromImages(newsImagesOf(post), V, media).mediaItems!.filter((m) => m.type === 'video').map((m) => m.url)).toEqual([V])
+  })
 })

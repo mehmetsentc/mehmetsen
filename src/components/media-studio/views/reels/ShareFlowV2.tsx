@@ -21,6 +21,8 @@ export interface ShareFlowCtl {
   count: number
   labels: string[]
   picker: ReactNode
+  /** YENİDEN GÖNDER: yayımlanmış hesaplara ikinci kez gönderme anahtarı */
+  republish?: { on: boolean; set: (v: boolean) => void }
   /** gönderi kartı stili (yalnız görselli gönderi) */
   post: { styles: Array<{ id: string; label: string }>; style: string; setStyle: (v: string) => void; aspects: string[]; aspect: string; setAspect: (v: string) => void } | null
   /** seslendirme metni: `inline` ise ilk ekranda, değilse ayrı adımda */
@@ -149,6 +151,12 @@ function ShareStages({ c }: { c: ShareFlowCtl }) {
           <div className="flex items-center justify-between"><p className="text-[13px] font-semibold">Paylaşılacak hesaplar · {c.count}</p><Button size="sm" variant="ghost" onClick={c.summary.edit}>Değiştir</Button></div>
           {c.labels.length ? <ul className="space-y-1 text-[13px]">{c.labels.map((l) => <li key={l}>{l}</li>)}</ul> : <p className="st-meta">{c.summary.loading ? 'Hesaplar yükleniyor' : 'Hesap seçilmedi'}</p>}
         </div>
+      ) : null}
+      {c.republish && !c.summary ? (
+        <label className="flex items-start gap-2 text-[13px]">
+          <input type="checkbox" className="mt-1" checked={c.republish.on} onChange={(e) => c.republish!.set(e.target.checked)} />
+          <span><span className="font-semibold">Daha önce paylaşılan hesaplara yeniden gönder</span><br /><span className="st-meta">Hatalı video düzeltildiğinde. Yayımlanmış hesaplar seçilebilir olur; sonucu belirsiz olanlar yine engellidir.</span></span>
+        </label>
       ) : null}
       <div hidden={!!c.summary} className={SHARE_SKIN}>{c.picker}</div>
       {c.post ? (
