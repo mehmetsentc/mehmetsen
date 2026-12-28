@@ -12,7 +12,8 @@ export { MUSIC_PRESETS, TRANSITIONS }
 
 /** Editörün bu içerik için yüklediği dosya. İçerikte ortak havuzda durur; görüntü satırı yalnız kimliğini tutar. */
 export type Media = { id: string; kind: 'image' | 'video'; url: string; name: string; durationMs: number | null }
-export const MEDIA_MAX = 50
+/** Uzun senaryonun çekim listesi sığmalı (10 dk ≈ 98 görüntü); Kurgu projesi 200 medya alır, kapak ve kartlara pay kalır. */
+export const MEDIA_MAX = 180
 export const MEDIA_ACCEPT = { 'image/jpeg': 'image', 'image/png': 'image', 'image/webp': 'image', 'video/mp4': 'video', 'video/quicktime': 'video', 'video/webm': 'video' } as const
 export type Shot = { kind: string; add: string; find: string; source: string | null; at: string; media?: string; /** Claude'un listesinde yoktu, editör ekledi */ own?: boolean }
 export type Scene = { part: string; text: string; title?: string; shots?: Shot[]; transition?: string; effect?: string; sound?: string; music?: string; /** eski senaryolar */ visual?: string; visualKind?: string }
