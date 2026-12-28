@@ -33,11 +33,21 @@
  */
 import { categoryMatch, geoMatch, type NewsFacts } from '../automation/match'
 import { parseGeo, type AutomationGeo } from '../automation/types'
-import { RULE_LIMITS } from '../automation/types'
 import type { PublishFormat } from './capabilities'
 
 export const MANUAL_ACCESS = ['managers', 'scope_editors'] as const
 export type ManualAccess = (typeof MANUAL_ACCESS)[number]
+
+/**
+ * Upper bound of one category list. Far above the site's own category count
+ * (publishScope.categories.test.ts checks this); it only stops oversized
+ * payloads. A longer list is REJECTED, never shortened — a silently cut list
+ * looks saved in the UI while the news stays «kapsam dışı».
+ */
+export const SCOPE_CATEGORIES_MAX = 500
+
+const categoryList = (v: unknown): string[] =>
+  Array.isArray(v) ? [...new Set(v.filter((c): c is string => typeof c === 'string' && /^[a-z0-9-]{1,60}$/.test(c)))] : []
 
 export interface AccountPublishScope {
   geo: AutomationGeo
@@ -99,16 +109,14 @@ export function parsePublishScope(
   const storyGeo = r.storyGeo === undefined ? geo : parseGeo(r.storyGeo)
   if (typeof storyGeo === 'string') return { ok: false, field: 'storyGeo', message: `Hikâye konumu: ${storyGeo}` }
   const allCategories = r.allCategories === true
-  const categoryIds = Array.isArray(r.categoryIds)
-    ? [...new Set(r.categoryIds.filter((c): c is string => typeof c === 'string' && /^[a-z0-9-]{1,60}$/.test(c)))].slice(0, RULE_LIMITS.categoriesMax)
-    : []
+  const categoryIds = categoryList(r.categoryIds)
+  if (!allCategories && categoryIds.length > SCOPE_CATEGORIES_MAX) return { ok: false, field: 'categoryIds', message: `En fazla ${SCOPE_CATEGORIES_MAX} kategori seçilebilir` }
   if (!allCategories && categoryIds.length === 0) return { ok: false, field: 'categoryIds', message: 'En az bir kategori seçin veya «Tüm kategoriler»' }
   // Story categories are optional in the payload (absent = account-type default via readPublishScope).
   const storyGiven = r.storyAllCategories !== undefined || r.storyCategoryIds !== undefined
   const storyAllCategories = storyGiven ? r.storyAllCategories === true : allCategories
-  const storyCategoryIds = storyGiven && Array.isArray(r.storyCategoryIds)
-    ? [...new Set(r.storyCategoryIds.filter((c): c is string => typeof c === 'string' && /^[a-z0-9-]{1,60}$/.test(c)))].slice(0, RULE_LIMITS.categoriesMax)
-    : storyGiven ? [] : categoryIds
+  const storyCategoryIds = storyGiven ? categoryList(r.storyCategoryIds) : categoryIds
+  if (!storyAllCategories && storyCategoryIds.length > SCOPE_CATEGORIES_MAX) return { ok: false, field: 'storyCategoryIds', message: `Hikâye için en fazla ${SCOPE_CATEGORIES_MAX} kategori seçilebilir` }
   if (!storyAllCategories && storyCategoryIds.length === 0) return { ok: false, field: 'storyCategoryIds', message: 'Hikâye için en az bir kategori seçin veya «Tüm kategoriler»' }
   const formats = Array.isArray(r.formats) ? [...new Set(r.formats.filter((f): f is PublishFormat => f === 'post' || f === 'story'))] : []
   // Video-only accounts (YouTube, TikTok) have no post/story format: their scope is location/category/access only.
