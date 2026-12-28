@@ -1,9 +1,9 @@
 /**
  * Eksik görüntüyü hazırlama. Claude yalnız ne çizileceğini planlar; grafik, harita ve zaman çizgisini kod çizer,
- * temsilî sahneyi ücretsiz Cloudflare modeli üretir. Ücretli görsel üretimine hiçbir koşulda geçilmez.
+ * temsilî sahneyi ücretsiz çizim servisi (lib/draw) üretir. Ücretli görsel üretimine hiçbir koşulda geçilmez.
  */
 import 'server-only'
-import { freeImageReady, generateFreeImage } from '@/lib/characters/freeImage'
+import { DrawError, drawReady, freeDraw } from '@/lib/draw/freeDraw'
 import { addAssets, getEditProject } from '@/lib/edit/editStore'
 import type { EditProject } from '@/lib/edit/editProject'
 import { findSlot, type ClipSlot } from '@/lib/edit/slots'
@@ -27,7 +27,7 @@ const material = async (c: ContentRow, nonce: string) => (await fileText(await g
 export async function visualEstimate(c: ContentRow, count: number): Promise<{ usd: number; model: string; photos: boolean }> {
   const [s, file] = await Promise.all([getSettings(), material(c, 'x')])
   const one = reserveUsd(s.models.writeOwn, tokensOf(file.length + c.body.length + 6_000) + 1_500, MAX_TOKENS)
-  return { usd: Math.ceil(one * Math.ceil(count / PLAN_BATCH) * 100) / 100, model: MODELS[s.models.writeOwn].name, photos: freeImageReady() }
+  return { usd: Math.ceil(one * Math.ceil(count / PLAN_BATCH) * 100) / 100, model: MODELS[s.models.writeOwn].name, photos: drawReady() }
 }
 
 async function projectOf(c: ContentRow, projectId: string): Promise<EditProject> {
@@ -68,14 +68,12 @@ async function cardFor(spec: VisualSpec, aspect: string): Promise<Card> {
     case 'TIMELINE': return { kind: 'DATES', title: spec.title, events: spec.events }
     case 'MAP': return { kind: 'MAP', title: spec.title, places: spec.places.flatMap((q) => { const k = resolveKonumPlace(q); return k ? [{ slug: k.slug, name: k.name, district: k.district, cx: k.cx, cy: k.cy }] : [] }) }
     case 'PHOTO': {
-      if (!freeImageReady()) throw fail('PHOTO_OFF', 409, 'Ücretsiz görsel üretimi bu sunucuda açık değil.')
       try {
-        // Model kare üretir; kart çizimi istenen orana ortadan kırpar.
-        const img = await generateFreeImage(`${spec.prompt} ${PHOTO_RULES} ${aspect === '16:9' ? 'Wide horizontal composition, subject in the middle band.' : 'Subject centred.'}`)
+        const img = await freeDraw(`${spec.prompt} ${PHOTO_RULES}`, aspect)
         return { kind: 'PHOTO', src: `data:${img.mime};base64,${img.bytes.toString('base64')}` }
       } catch (e) {
-        if (/kotası doldu/.test(e instanceof Error ? e.message : '')) throw fail('FREE_QUOTA', 429, 'Bugünkü ücretsiz görsel hakkı doldu; gece 03.00’te yenilenir.')
-        throw fail('PHOTO_FAILED', 502, 'Görsel üretilemedi; yeniden deneyin.')
+        if (!(e instanceof DrawError)) throw e
+        throw e.code === 'OFF' ? fail('PHOTO_OFF', 409, e.message) : e.code === 'QUOTA' ? fail('FREE_QUOTA', 429, e.message) : fail('PHOTO_FAILED', 502, e.message)
       }
     }
   }

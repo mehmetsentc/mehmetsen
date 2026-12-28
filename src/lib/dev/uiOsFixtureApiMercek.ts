@@ -136,7 +136,27 @@ const M = '/api/admin/mercek'
 const one = (v: unknown) => (v ? { json: v } : { status: 404, json: { ok: false, error: 'Kayıt bulunamadı', code: 'NOT_FOUND' } })
 const last = (p: string, i: number) => decodeURIComponent(p.split('/')[i] ?? '')
 
+/** Stüdyo içi MERCEK sekmesi: dosya açılır, senaryo birkaç saniyede «yazılır». Hiçbir model çağrılmaz. */
+let fresh: { title: string; own: boolean; plan: boolean; researched: boolean; until: number; kind: string; made: boolean } | null = null
+function freshDetail() {
+  const base = detail(R1)!
+  const f = fresh!
+  const busy = Date.now() < f.until
+  const written = f.made && !busy
+  return { ...base, claims: [], research: { ...base.research, id: 'r_yeni', title: f.title, own: f.own, state: f.own || !f.researched || busy ? 'DRAFT' : 'RESEARCH_COMPLETE', busy, job: f.kind ? { kind: f.kind, at: T0, done: !busy, error: null } : null, stepText: null, plan: f.plan && !(busy && f.kind === 'PLAN') ? detail(R2)!.research.plan : null },
+    contents: written ? base.contents.filter((c) => c.type === 'YOUTUBE') : [] }
+}
+let plain: EditProject | null = null
+const plainProject = () => (plain ??= (() => { const { mercek: _m, ...p } = getProject(); return { ...p, id: 'e_siradan1', title: 'Sıradan video projesi', assets: p.assets.filter((a) => a.id !== 'a_bos'), clips: p.clips.filter((c) => c.assetId !== 'a_bos').map(({ slot: _s, ...c }) => c) } as EditProject })())
+
 export const MERCEK_FIXTURE_ROUTES: FixtureRoute[] = [
+  { method: 'POST', path: `${M}/research`, respond: ({ body }) => { const b = body as { question: string; startKind: string }; fresh = { title: b.question, own: b.startKind === 'OWN', plan: false, researched: false, until: 0, kind: '', made: false }; return { json: { id: 'r_yeni' } } } },
+  { method: 'GET', path: `${M}/research/r_yeni`, respond: () => one(fresh && freshDetail()) },
+  { method: 'POST', path: `${M}/research/r_yeni/plan`, respond: () => { Object.assign(fresh!, { plan: true, kind: 'PLAN', until: Date.now() + 2500 }); return { json: { ok: true } } } },
+  { method: 'POST', path: `${M}/research/r_yeni/start`, respond: () => { Object.assign(fresh!, { researched: true, kind: 'RESEARCH', until: Date.now() + 2500 }); return { json: { ok: true } } } },
+  { method: 'POST', path: `${M}/research/r_yeni/contents`, respond: () => { Object.assign(fresh!, { made: true, kind: 'CONTENT', until: Date.now() + 3500 }); return { json: { ok: true } } } },
+  { method: 'POST', path: '/api/admin/video/projects/e_siradan1/draw', respond: ({ body }) => { const p = plainProject(); plain = { ...p, assets: [...p.assets, { id: `a_cizim${p.assets.length}`, kind: 'image', source: 'upload', url: `${svg('#4a5568', '#2d3748', 'fikstür çizimi')}#${p.assets.length}`, name: `Temsilî: ${(body as { prompt: string }).prompt}`, durationMs: null, addedAt: T0 } as EditAsset] }; return { json: { ok: true, project: plain } } } },
+  { method: 'PATCH', path: '/api/admin/video/projects/e_siradan1', respond: ({ body }) => { const { title, caption, aspect, clips, texts, audio, closing } = { ...plainProject(), ...(body as Partial<EditProject>) }; plain = { ...plainProject(), title, caption, aspect, clips, texts, audio, closing }; return { json: { ok: true, project: plain } } } },
   { method: 'GET', path: `${M}/status`, respond: () => ({ json: STATUS }) },
   { method: 'GET', path: `${M}/research`, respond: ({ search }) => ({ json: { items: RESEARCH.filter((r) => (!search.get('state') || r.state === search.get('state')) && r.title.toLocaleLowerCase('tr').includes((search.get('q') ?? '').toLocaleLowerCase('tr'))) } }) },
   { method: 'GET', path: /^\/api\/admin\/mercek\/research\/[^/]+$/, respond: ({ pathname }) => one(detail(last(pathname, 5))) },
@@ -154,7 +174,7 @@ export const MERCEK_FIXTURE_ROUTES: FixtureRoute[] = [
   { method: 'GET', path: `${M}/review`, respond: () => ({ json: { contents: [CONTENTS[1]], claims: [{ id: 'cl3', text: 'Gecikmenin nedeni boru tedariki.', status: 'UNVERIFIED', kind: 'FACT', note: '', sources: 0, research_id: R2, title: RESEARCH[1]!.title }] } }) },
   { method: 'GET', path: `/api/admin/video/projects/${PID}`, respond: () => ({ json: { ok: true, project: getProject() } }) },
   // Aynı klipler, MERCEK bağı olmadan: sıradan Kurgu projesi
-  { method: 'GET', path: '/api/admin/video/projects/e_siradan1', respond: () => { const { mercek: _m, ...p } = getProject(); return { json: { ok: true, project: { ...p, id: 'e_siradan1', title: 'Sıradan video projesi', assets: p.assets.filter((a) => a.id !== 'a_bos'), clips: p.clips.filter((c) => c.assetId !== 'a_bos').map(({ slot: _s, ...c }) => c) } } } } },
+  { method: 'GET', path: '/api/admin/video/projects/e_siradan1', respond: () => ({ json: { ok: true, project: plainProject() } }) },
   { method: 'PATCH', path: `/api/admin/video/projects/${PID}`, respond: ({ body }) => { const { title, caption, aspect, clips, texts, audio, closing } = { ...getProject(), ...(body as Partial<EditProject>) }; project = { ...getProject(), title, caption, aspect, clips, texts, audio, closing, updatedAt: Date.now() }; return { json: { ok: true, project } } } },
   ...(['POST', 'PATCH', 'PUT', 'DELETE'] as const).map((method): FixtureRoute => ({ method, path: /^\/api\/admin\/mercek\//, respond: () => BLOCKED })),
 ]

@@ -19,7 +19,7 @@ import { cn } from '@/lib/utils'
 import { Button, Note, Progress, SearchInput, Skeleton, Thumb } from '../../ui'
 import { fmt, type Draft, type NewsHit, type TL } from './shared'
 import { useLibrary } from './Panels'
-import { canMake, isMade, MakeAsk, MakeRun, type VisualMaker } from './VisualMaker'
+import { canMake, isMade, MakeAsk, MakeRun, quoteText, type VisualMaker } from './VisualMaker'
 
 /** Her tür için ne yapılacağını söyleyen cümle ve çizelgedeki kısa ad. */
 const KIND: Record<string, { say: string; short: string }> = {
@@ -174,6 +174,9 @@ export function GuidePanel({ m, maker, d, assets, tl, empty, current, uploads, o
   const up = Object.entries(uploads)
   // Gerçek görüntü istediği anlaşılan yerler yeniden sorulmaz.
   const makeable = groups.filter((g) => { const a = assets.get(d.clips[g.from]!.assetId); return (!a || a.source === 'slot') && canMake(g.slot) && maker.plans[g.slot.key]?.spec !== null }).map((g) => g.slot.key)
+  const want = makeable.length > 1 && !m.voicing && !maker.run
+  useEffect(() => { if (want) maker.want(makeable) }) // aynı sayı için yeniden sorulmaz
+  const price = want ? quoteText(maker, makeable) : null
   return (
     <div className={PAD}>
       {m.outdated ? <Outdated m={m} /> : null}
@@ -200,8 +203,8 @@ export function GuidePanel({ m, maker, d, assets, tl, empty, current, uploads, o
         </div>
         {maker.run ? <MakeRun v={maker} /> : maker.ask && maker.ask.keys.length > 1 ? <MakeAsk v={maker} /> : makeable.length > 1 && !m.voicing ? (
           <div>
-            <Button size="sm" variant={hasVoice ? 'primary' : 'secondary'} icon={Sparkles} onClick={() => maker.open(makeable)}>Eksikleri hazırla</Button>
-            <p className="st-meta mt-1.5">Harita, grafik ve temsilî görselleri hazırlar. Başlamadan önce tutarı gösterir.</p>
+            <Button size="sm" variant={hasVoice ? 'primary' : 'secondary'} icon={Sparkles} disabled={!price} onClick={() => maker.go(makeable)}>Eksikleri hazırla</Button>
+            <p className="st-meta mt-1.5">Harita, grafik ve temsilî görselleri çizip yerine koyar. {price ?? 'Tutar hesaplanıyor.'}</p>
           </div>
         ) : null}
       </Row>

@@ -5,8 +5,50 @@
  * pencere, çekmece ve ipuçları da aynı renkleri alır.
  * Ölçü: 8 px ızgara (4/8/12/16/24/32) · denetim 40 px · köşe 8 (denetim) / 12 (kart).
  * ───────────────────────────────────────────────────────────────────────── */
-/* Stüdyo her zaman koyudur (lib/theme.ts html'ye `dark` koyar): nötr yüzeyler, tek vurgu marka kırmızısı. */
-html[data-studio-v2][data-studio-v2] :is(.admin-shell, body) {
+html[data-studio-v2] :is(.admin-shell, body) {
+  --admin-sidebar: 15 27 46;
+  --admin-sidebar-text: 218 225 236;
+  --st-navy: 15 27 46;
+  --st-navy-hover: 29 43 66;
+  --st-navy-active: 43 57 82;
+  --st-navy-line: 49 63 88;
+  --st-navy-text: 218 225 236;
+  --bg-base: 243 245 249;
+  --bg-subtle: 248 249 252;
+  --bg-muted: 238 241 246;
+  --bg-card: 255 255 255;
+  --border-subtle: 232 236 242;
+  --border-default: 220 226 235;
+  --border-strong: 190 200 214;
+  --text-primary: 13 22 38;
+  --text-body: 38 50 70;
+  --text-secondary: 66 80 102;
+  --text-muted: 90 103 125;
+  --color-brand: 214 12 32;
+  --color-primary: 214 12 32;
+  --color-bg: var(--bg-base);
+  --color-surface: var(--bg-muted);
+  --color-card: var(--bg-card);
+  --color-border: var(--border-default);
+  --color-text: var(--text-primary);
+  --color-muted: var(--text-muted);
+  --color-body: var(--text-body);
+  --st-range: 214 12 32;
+  --st-brand-ink: 190 9 27;
+  --st-brand-soft: 253 235 237;
+  --st-ok: 18 122 74;
+  --st-ok-soft: 222 246 233;
+  --st-warn: 146 84 4;
+  --st-warn-soft: 255 241 214;
+  --st-err: 185 18 34;
+  --st-err-soft: 253 228 230;
+  --st-info: 30 84 170;
+  --st-info-soft: 226 237 253;
+  --st-shadow: 0 1px 2px rgb(13 22 38 / 0.05);
+  --st-shadow-lift: 0 8px 24px rgb(13 22 38 / 0.12);
+}
+/* Koyu tema: nötr yüzeyler, tek vurgu marka kırmızısı. Yönetim (admin.css) ve okur sitesi (colors.css) aynı değerleri kullanır. */
+html.dark[data-studio-v2] :is(.admin-shell, body) {
   --st-navy: 9 9 11;
   --st-navy-hover: 38 39 44;
   --st-navy-active: 46 47 53;

@@ -394,6 +394,8 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
   }
 
   const { uploads, upload } = useUploads(projectId, serverAction)
+  /** yükleme ve çizim bittiğinde güncel ekleme işlevi */
+  const addRef = useRef<(a: EditAsset, at?: number) => void>(() => undefined)
   const studio = useMercekStudio(p?.mercek, projectId, () => saver.flush(), (id) => router.replace(`/admin/video?e=${id}`))
 
   /** Hazırlanan görseli yerine koyar; kullanıcı bu arada orayı doldurduysa dokunmaz (görsel «Bu projede» listesinde kalır). */
@@ -504,6 +506,23 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
       at = nextEmpty(dRef.current!.clips, p.assets, here)?.slot.key ?? null
     })
   }
+  /** Bilgisayardan çizelgeye bırakılan dosyalar: bırakılan sıraya, sırayla girer. */
+  const dropFiles = (files: File[], at: number) => {
+    let i = at
+    void upload(files, (a) => addRef.current(a, Math.min(i++, dRef.current?.clips.length ?? 0)))
+  }
+  const draw = async (prompt: string, style: 'foto' | 'cizim') => {
+    const before = new Set(p.assets.map((a) => a.id))
+    const a = (await serverAction('draw', { prompt, style }))?.assets.find((x) => !before.has(x.id) && x.name.startsWith('Temsilî'))
+    if (a && synced) {
+      // dolu bir yerin üstüne yazılmaz: seçili boş yere ya da sıradaki eksiğe girer
+      const empty = emptySlots(dRef.current!.clips, p.assets)
+      const key = empty.find((g) => g.slot.key === slotRef.current)?.slot.key ?? empty[0]?.slot.key
+      if (key) place(key, a)
+    } else if (a) addRef.current(a)
+    if (a) toast.success('Görsel çizildi ve projeye eklendi')
+    return !!a
+  }
   const placeLibrary = async (key: string, videoItemId: string) => {
     const next = await serverAction('assets', { action: 'add', kind: 'library', videoItemId })
     const a = next?.assets.find((x) => x.libraryId === videoItemId)
@@ -542,6 +561,7 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
     change((x) => ({ ...x, clips: at === undefined ? [...x.clips, c] : [...x.clips.slice(0, at), c, ...x.clips.slice(at)] }))
     setSel({ kind: 'clip', id: c.id })
   }
+  addRef.current = addClip
   const split = () => {
     const i = sel?.kind === 'clip' ? d.clips.findIndex((c) => c.id === sel.id) : clipAt(t)
     const c = d.clips[i]
@@ -709,6 +729,10 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
         removeSel={removeSel}
         duplicate={duplicate}
         addClip={addClip}
+        dropFiles={dropFiles}
+        uploads={uploads}
+        draw={draw}
+        startMercek={(id) => void saver.flush().then(() => router.replace(`/admin/video?e=${id}`))}
         addText={addText}
         pickPreset={pickPreset}
         pickSticker={pickSticker}

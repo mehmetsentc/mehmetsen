@@ -183,7 +183,7 @@ export async function addAssets(uid: string, id: string, raw: Record<string, unk
 }
 
 /** Sunucunun daha önce denetleyip kaydettiği dosyalar (NaHaber MERCEK): yeniden indirilip ölçülmez, aynı adres iki kez eklenmez. */
-export async function addKnownAssets(uid: string, id: string, items: Array<Pick<EditAsset, 'kind' | 'url' | 'name' | 'durationMs'> & Partial<Pick<EditAsset, 'source' | 'posterUrl'>>>, now: number): Promise<StoreResult<EditProject>> {
+export async function addKnownAssets(uid: string, id: string, items: Array<Pick<EditAsset, 'kind' | 'url' | 'name' | 'durationMs'> & Partial<Pick<EditAsset, 'source' | 'posterUrl' | 'libraryId'>>>, now: number): Promise<StoreResult<EditProject>> {
   if (!isEditProjectId(id)) return fail(404, 'not_found', 'Proje bulunamadı')
   const ref = col().doc(id)
   const r = await getAdminFirestore().runTransaction(async (tx): Promise<StoreResult<EditProject>> => {
@@ -192,7 +192,7 @@ export async function addKnownAssets(uid: string, id: string, items: Array<Pick<
     const p = withDefaults(s.data() as EditProject)
     const fresh = items.filter((x, i) => !p.assets.some((a) => a.url === x.url) && items.findIndex((y) => y.url === x.url) === i)
     if (p.assets.length + fresh.length > MAX_ASSETS) return fail(409, 'too_many', `En fazla ${MAX_ASSETS} medya`)
-    const next: EditProject = { ...p, assets: [...p.assets, ...fresh.map((x): EditAsset => ({ id: newItemId(), source: x.source ?? 'upload', kind: x.kind, url: x.url, name: cleanText(x.name, 80) || 'Medya', durationMs: x.durationMs, posterUrl: x.kind === 'image' ? x.url : null, addedAt: now }))], updatedAt: now }
+    const next: EditProject = { ...p, assets: [...p.assets, ...fresh.map((x): EditAsset => ({ id: newItemId(), source: x.source ?? 'upload', kind: x.kind, url: x.url, name: cleanText(x.name, 80) || 'Medya', durationMs: x.durationMs, posterUrl: x.kind === 'image' ? x.url : (x.posterUrl ?? null), ...(x.libraryId ? { libraryId: x.libraryId } : {}), addedAt: now }))], updatedAt: now }
     tx.set(ref, next)
     return { ok: true, value: next }
   })

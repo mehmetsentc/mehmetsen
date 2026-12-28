@@ -94,7 +94,17 @@ function carry(clips: VideoClip[], old: EditProject, assets: EditAsset[]): Video
   }, clips)
 }
 
-export async function toMediaStudio(c: ContentRow, uid: string): Promise<{ projectId: string }> {
+/** `from`: kullanıcının açık projesi; oraya eklediği fotoğraf ve videolar yeni projenin medyasına da girer. */
+export async function toMediaStudio(c: ContentRow, uid: string, from?: string): Promise<{ projectId: string }> {
+  const made = await buildProject(c, uid)
+  if (!from || from === made.projectId) return made
+  const src = await getEditProject(from)
+  const next = src && src.createdBy === uid ? await getEditProject(made.projectId) : null
+  const own = next ? src!.assets.filter((a) => a.kind !== 'audio' && a.source !== 'slot').slice(0, Math.max(0, MAX_ASSETS - next.assets.length - 30)) : []
+  if (own.length) await addKnownAssets(uid, made.projectId, own, Date.now())
+  return made
+}
+async function buildProject(c: ContentRow, uid: string): Promise<{ projectId: string }> {
   if (contentType(c.type)?.group !== 'VIDEO') throw fail('NOT_VIDEO', 409, 'Stüdyoda yalnız video senaryoları açılır.')
   const total = durationMs(c).ms
   const long = tooLong(c, total)

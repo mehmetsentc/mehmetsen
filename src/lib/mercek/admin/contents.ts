@@ -108,7 +108,7 @@ export const contentHandlers: Handler[] = [
   },
   { method: 'POST', path: 'contents/:id/approve', need: 'mercek:approve', run: async ({ params: [cid], body, ctx }) => { await approveContent(cid, parse(z.object({ revision: z.number().int() }).strict(), body).revision, ctx.uid); return { ok: true } } },
   { method: 'POST', path: 'contents/:id/hand-off', need: 'mercek:approve', run: async ({ params: [cid], ctx, request }) => handOff(cid, request.headers.get('authorization') ?? '', ctx.uid) },
-  { method: 'POST', path: 'contents/:id/media-studio', need: 'mercek:research', run: async ({ params: [cid], ctx }) => toMediaStudio(await getContent(cid), ctx.uid) },
+  { method: 'POST', path: 'contents/:id/media-studio', need: 'mercek:research', run: async ({ params: [cid], body, ctx }) => toMediaStudio(await getContent(cid), ctx.uid, parse(z.object({ from: z.string().max(64).optional() }).strict(), body ?? {}).from) },
   { method: 'POST', path: 'contents/:id/media', need: 'mercek:research', run: async ({ params: [cid], body, ctx }) => addMedia(cid, parse(slot.extend({ url: z.string().max(2_000), name: prose(200).default('') }).strict(), body), ctx.uid) },
   { method: 'POST', path: 'contents/:id/media/place', need: 'mercek:research', run: async ({ params: [cid], body }) => { await placeMedia(cid, parse(slot.extend({ media: z.string().max(64).nullable() }).strict(), body)); return { ok: true } } },
   { method: 'POST', path: 'contents/:id/edit-plan', need: 'mercek:research', run: async ({ params: [cid], body }) => { await setEditPlan(cid, parse(planBody, body)); return { ok: true } } },

@@ -6,7 +6,6 @@ import {
   DESKTOP_DEFAULT_THEME,
   DESKTOP_THEME_MIN_WIDTH,
   isForcedDarkPathname,
-  STUDIO_PATH_PATTERN,
 } from '@/lib/theme'
 
 describe('theme', () => {
@@ -41,9 +40,27 @@ describe('theme', () => {
     expect(src).toContain("? '${DESKTOP_DEFAULT_THEME}' : '${DEFAULT_THEME}'")
   })
 
-  it('Medya Stüdyosu ilk çizimde de koyu açılır; öteki yönetim sayfaları kullanıcının temasını izler', () => {
-    const studio = new RegExp(STUDIO_PATH_PATTERN)
-    for (const p of ['/admin/video', '/admin/videos/queue', '/admin/media-studio/reels', '/admin/ai-studyo', '/admin/kart-studyosu', '/admin/gorev-merkezi']) expect(studio.test(p), p).toBe(true)
-    for (const p of ['/admin', '/admin/mercek', '/admin/news', '/admin/sosyal', '/video-haber']) expect(studio.test(p), p).toBe(false)
+  it('Medya Stüdyosu da kullanıcının temasını izler', () => {
+    for (const p of ['/admin/video', '/admin/videos/queue', '/admin/media-studio/reels', '/admin/ai-studyo', '/admin']) expect(isForcedDarkPathname(p), p).toBe(false)
+    expect(readFileSync(join(process.cwd(), 'src/components/theme/ThemeScript.tsx'), 'utf8')).not.toContain('studio')
+  })
+
+  it('site, yönetim paneli ve stüdyo aynı koyu paleti kullanır', () => {
+    const block = (file: string, selector: string) => {
+      const css = readFileSync(join(process.cwd(), 'src/styles/tokens', file), 'utf8')
+      const at = css.indexOf(`${selector} {`)
+      expect(at, `${file} ${selector}`).toBeGreaterThan(-1)
+      return css.slice(at, css.indexOf('}', at))
+    }
+    const value = (b: string, name: string) => new RegExp(`--${name}:\\s*(\\d[\\d ]*)`).exec(b)?.[1]?.trim().replace(/\s+/g, ' ')
+    const site = block('colors.css', '.dark')
+    const admin = block('admin.css', '.dark .admin-shell')
+    const studio = block('studio.css', 'html.dark[data-studio-v2] :is(.admin-shell, body)')
+    for (const name of ['bg-base', 'bg-subtle', 'bg-muted', 'bg-card', 'border-subtle', 'border-default', 'text-primary', 'text-muted']) {
+      const v = value(studio, name)
+      expect(v, name).toMatch(/^\d+ \d+ \d+$/)
+      expect(value(admin, name), `admin ${name}`).toBe(v)
+      expect(value(site, name), `site ${name}`).toBe(v)
+    }
   })
 })

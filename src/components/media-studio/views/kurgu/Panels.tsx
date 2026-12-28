@@ -486,18 +486,19 @@ export function TemplatesPanel({ linkFor }: { linkFor: (id: ReelTemplateId) => s
 }
 
 /* ── AI araçları ───────────────────────────────────────────────────────── */
-export type AiTab = 'video' | 'avatar'
+export type AiTab = 'gorsel' | 'video' | 'avatar'
 const AI_LINKS = [
   ['/admin/video?sekme=reels', Zap, 'Hızlı Reels', 'Haberi seçin, şablon ve sesle Reels hazırlayın.'],
   ['/admin/video?start=news', Newspaper, 'Haberden video', 'Anlatımı yazar, fotoğraf ve videoları dizer.'],
   ['/admin/video?start=text', FileText, 'Metinden video', 'Konudan ya da hazır metinden 1–10 dakika.'],
   ['/admin/video?start=digest', Film, 'Günün bülteni', '2–7 haberi tek videoda toplar.'],
 ] as const
-export function AiPanel({ tab, setTab, avatar }: { tab: AiTab; setTab: (t: AiTab) => void; avatar: ReactNode }) {
+export function AiPanel({ tab, setTab, avatar, draw, only }: { tab: AiTab; setTab: (t: AiTab) => void; avatar: ReactNode; draw: ReactNode; /** MERCEK projesi: yalnız çizim */ only?: boolean }) {
+  if (only) return <div className={PANEL}>{draw}</div>
   return (
     <div className={PANEL}>
-      <Segmented label="AI aracı" className="w-full [&>button]:flex-1 [&>button]:justify-center" value={tab} onChange={setTab} options={[{ id: 'video', label: 'AI video' }, { id: 'avatar', label: 'AI sunucu' }]} />
-      {tab === 'avatar' ? avatar : (
+      <Segmented label="AI aracı" className="w-full [&>button]:flex-1 [&>button]:justify-center" value={tab} onChange={setTab} options={[{ id: 'gorsel', label: 'Görsel çiz' }, { id: 'video', label: 'AI video' }, { id: 'avatar', label: 'AI sunucu' }]} />
+      {tab === 'gorsel' ? draw : tab === 'avatar' ? avatar : (
         <>
           <p className="st-meta">Yeni bir video projesi açar. Bu proje kaydedilir ve Projelerim’de kalır.</p>
           <ul className="flex flex-col gap-1">

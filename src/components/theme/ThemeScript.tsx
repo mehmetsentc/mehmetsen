@@ -3,7 +3,6 @@ import {
   DEFAULT_THEME,
   DESKTOP_DEFAULT_THEME,
   DESKTOP_THEME_MIN_WIDTH,
-  STUDIO_PATH_PATTERN,
   THEME_STORAGE_KEY,
 } from '@/lib/theme'
 
@@ -28,8 +27,7 @@ export function ThemeScript() {
           path === '/reels' ||
           path.indexOf('/reels/') === 0 ||
           path === '/video' ||
-          path.indexOf('/video/') === 0 ||
-          new RegExp('${STUDIO_PATH_PATTERN}').test(path);
+          path.indexOf('/video/') === 0;
         if (forceDark || resolved !== 'light') root.classList.add('dark');
         else root.classList.remove('dark');
         if (resolved === 'oled' && !forceDark) root.setAttribute('data-theme', 'oled');

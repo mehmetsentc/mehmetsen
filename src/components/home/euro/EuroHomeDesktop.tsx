@@ -168,7 +168,7 @@ function More({ href, dark = false }: { href: string; dark?: boolean }) {
         href={href}
         className={cn(
           'inline-flex items-center gap-1.5 rounded-full border-[1.5px] px-4 py-2 text-[13px] font-bold',
-          dark ? 'border-white text-white hover:bg-white/10' : 'border-[#1d4ed8] text-[#1d4ed8] hover:bg-[#1d4ed8]/5',
+          dark ? 'border-white text-white hover:bg-white/10' : 'border-[#1d4ed8] dark:border-[#8ab4ff] text-[#1d4ed8] dark:text-[#8ab4ff] hover:bg-[#1d4ed8]/5',
         )}
       >
         Daha fazlasını gör <ChevronRight className="h-3.5 w-3.5" aria-hidden />
@@ -222,7 +222,7 @@ export function EuroHomeDesktop({ data }: { data: HomeFeedInitialData }) {
           {SUB_NAV.map((s, i) => (
             <span key={s.href} className="inline-flex items-center gap-2.5">
               {i > 0 ? <span className="text-[rgb(var(--color-text))]/40" aria-hidden>·</span> : null}
-              <Link prefetch={false} href={s.href} className="text-[#1d4ed8] hover:underline">{s.label}</Link>
+              <Link prefetch={false} href={s.href} className="text-[#1d4ed8] dark:text-[#8ab4ff] hover:underline">{s.label}</Link>
             </span>
           ))}
         </nav>
@@ -308,7 +308,7 @@ export function EuroHomeDesktop({ data }: { data: HomeFeedInitialData }) {
                 <h3 className="m-0 text-[16px] font-extrabold">İl haberleri</h3>
                 <div className="grid grid-cols-2 gap-x-4 gap-y-2">
                   {EURO_CITIES.map(([name, slug]) => (
-                    <Link key={slug} prefetch={false} href={ROUTES.LOCAL_CITY(slug)} className="text-[14px] font-bold text-[#1d4ed8] hover:underline">{name}</Link>
+                    <Link key={slug} prefetch={false} href={ROUTES.LOCAL_CITY(slug)} className="text-[14px] font-bold text-[#1d4ed8] dark:text-[#8ab4ff] hover:underline">{name}</Link>
                   ))}
                 </div>
                 <Link prefetch={false} href={ROUTES.LOCAL} className="text-[13px] font-bold text-[rgb(var(--color-brand))] hover:underline">81 ilin tamamı →</Link>
@@ -409,7 +409,7 @@ export function EuroHomeDesktop({ data }: { data: HomeFeedInitialData }) {
           <span className="text-[14px] font-extrabold">İlinizin haberlerini okuyun</span>
           <div className="grid grid-cols-6 gap-x-7 gap-y-3">
             {EURO_CITIES.map(([name, slug]) => (
-              <Link key={slug} prefetch={false} href={ROUTES.LOCAL_CITY(slug)} className="text-[14px] font-bold text-[#1d4ed8] hover:underline">{name}</Link>
+              <Link key={slug} prefetch={false} href={ROUTES.LOCAL_CITY(slug)} className="text-[14px] font-bold text-[#1d4ed8] dark:text-[#8ab4ff] hover:underline">{name}</Link>
             ))}
           </div>
           <form action={ROUTES.SEARCH} method="get" role="search" className="flex w-[360px] max-w-full">

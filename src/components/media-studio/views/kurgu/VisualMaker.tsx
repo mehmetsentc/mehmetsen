@@ -20,10 +20,15 @@ type Plans = Record<string, Omit<VisualPlan, 'key'>>
 export type VisualMaker = {
   plans: Plans
   ask: { keys: string[]; estimate: Estimate | null } | null
+  /** düğmenin altında önceden gösterilen tutar */
+  quote: (Estimate & { n: number }) | null
+  want: (keys: string[]) => void
   /** hazırlanıyor: kaçıncı görsel */
   run: { done: number; total: number; keys: string[]; planning: boolean } | null
   /** Tutarı gösterir; planı bilinen yer hemen ve ücretsiz çizilir. */
   open: (keys: string[], again?: boolean) => void
+  /** Tutar zaten ekranda: tek tıkla başlar. */
+  go: (keys: string[]) => void
   start: () => void
   stop: () => void
   cancel: () => void
@@ -38,6 +43,8 @@ export function useVisualMaker(contentId: string | undefined, projectId: string,
   const store = `mercek-gorsel:${projectId}`
   const [plans, setPlans] = useState<Plans>({})
   const [ask, setAsk] = useState<VisualMaker['ask']>(null)
+  const [quote, setQuote] = useState<VisualMaker['quote']>(null)
+  const asked = useRef(0)
   const [run, setRun] = useState<VisualMaker['run']>(null)
   const live = useRef({ plans, put, stop: false, on: false, again: false })
   live.current.put = put
@@ -104,7 +111,18 @@ export function useVisualMaker(contentId: string | undefined, projectId: string,
   }
 
   return {
-    plans, ask, run,
+    plans, ask, run, quote,
+    want: (keys) => {
+      const n = keys.filter((k) => !live.current.plans[k]).length
+      if (!contentId || !n || asked.current === n) return
+      asked.current = n
+      api<Estimate>('GET', `contents/${contentId}/visuals?n=${n}`).then((e) => asked.current === n && setQuote({ ...e, n }), () => { asked.current = 0 })
+    },
+    go: (keys) => {
+      if (live.current.on || !keys.length) return
+      live.current.again = false
+      void work(keys, false)
+    },
     open: (keys, again = false) => {
       if (live.current.on || !keys.length) return
       if (again) {
@@ -132,6 +150,13 @@ export function useVisualMaker(contentId: string | undefined, projectId: string,
   }
 }
 
+/** Düğmenin altındaki tek satır: ne harcanacağı tıklamadan önce bellidir. */
+export function quoteText(v: VisualMaker, keys: string[]): string | null {
+  const n = keys.filter((k) => !v.plans[k]).length
+  if (!n) return 'Ücretsiz: ne çizileceği daha önce planlandı.'
+  if (v.quote?.n !== n) return null
+  return `En çok ${usd(v.quote.usd)} $ (ne çizileceğini planlayan ${v.quote.model} için); çizim ücretsizdir.${v.quote.photos ? '' : ' Temsilî görsel çizimi bu sunucuda kapalı.'}`
+}
 const usd = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 /** Başlamadan önceki tutar ve onay. */
 export function MakeAsk({ v }: { v: VisualMaker }) {
