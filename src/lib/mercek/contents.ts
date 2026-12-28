@@ -4,7 +4,7 @@ import { getAdminFirestore } from '@/lib/firebase/admin'
 import { Collections } from '@/lib/firebase/collections'
 import { callClaude } from './claude'
 import { canBecomeNews, runChecks, type Checks, type Finding, type Meta } from './checks'
-import { CONTENT_MOVES, CONTENT_TYPES, contentType, LABEL_TEXT, maxSeconds, MODELS, OWN_NOTE, reserveUsd, tokensOf, STATE_LABEL, type ContentLabel, type ContentState, type ContentTypeId, type Profile, type ProfileId, type VoiceProfileId } from './config'
+import { CONTENT_MOVES, CONTENT_TYPES, contentType, LABEL_TEXT, maxSeconds, MODELS, OWN_NOTE, reserveUsd, scriptTokens, tokensOf, STATE_LABEL, type ContentLabel, type ContentState, type ContentTypeId, type Profile, type ProfileId, type VoiceProfileId } from './config'
 import { nonceOf, startJob } from './engine'
 import type { BetaContentBlockParam } from '@anthropic-ai/sdk/resources/beta/messages/messages'
 import { documentBlocks, getDocument } from './documents'
@@ -55,7 +55,7 @@ async function attachments(f: { sources: Labelled<SourceRow> }): Promise<{ block
 }
 /** Araştırmayı editör yaptıysa yalnız yazım kalır; ona ayrı (varsayılan olarak daha uygun fiyatlı) model seçilir. */
 const roleFor = (r: ResearchRow) => (isOwn(r) ? 'writeOwn' as const : 'write' as const)
-const maxTokensFor = (chars: { max: number } | null) => (chars ? Math.min(32_000, 6_000 + Math.ceil(chars.max / 1.5)) : 16_000)
+const maxTokensFor = (type: ContentTypeId, chars: { max: number } | null, seconds: number | null) => (chars ? scriptTokens(chars.max, seconds ?? 60, type !== 'PODCAST') : 16_000)
 const PDF_TOKENS = 40_000
 function assertDuration(o: { type: ContentTypeId; seconds: number | null }): void {
   const max = maxSeconds(o.type)
@@ -71,7 +71,7 @@ export async function contentEstimate(researchId: string, o: { type: ContentType
   const v = settings.voices[o.voiceProfile as VoiceProfileId] ?? settings.voices['arastirmaci-erkek']
   const chars = CONTENT_TYPES[o.type].group === 'VIDEO' ? charBudget(o.seconds ?? 60, await paceFor(v.voice, v.rate)) : null
   const files = isOwn(r) ? (d?.n ?? 0) : 0
-  const cost = (n: number) => Math.ceil(reserveUsd(settings.models[roleFor(r)], tokensOf(f.text.length + 8_000) + 1_500 + n * PDF_TOKENS, maxTokensFor(chars)) * 100) / 100
+  const cost = (n: number) => Math.ceil(reserveUsd(settings.models[roleFor(r)], tokensOf(f.text.length + 8_000) + 1_500 + n * PDF_TOKENS, maxTokensFor(o.type, chars, o.seconds)) * 100) / 100
   return { usd: cost(files), textUsd: cost(0), model: MODELS[settings.models[roleFor(r)]].name, files, leftUsd: Math.max(0, Math.min(settings.perResearchLimitUsd, r.limits.maxCostUsd) - Number(spent?.usd ?? 0)) }
 }
 
@@ -95,7 +95,7 @@ export async function startContent(researchId: string, o: GenerateOptions, uid: 
     const task = revise ? reviseTask({ base, current: `Başlık: ${revise.content.title}\nSpot: ${revise.content.spot}\n\n${video && revise.content.meta.scenes?.length ? sceneText(revise.content, (id) => f.sources.label(id)) : revise.content.body}`, instruction: revise.instruction }) : base
     const content = att.blocks.length ? [...att.blocks, { type: 'text' as const, text: task }] : task
     const common = { uid, researchId, operation: revise ? 'REVISE' : 'CONTENT', role: roleFor(r), system: system(await profile(o.profile), nonce), content, effort: 'high' as const }
-    const maxTokens = maxTokensFor(chars)
+    const maxTokens = maxTokensFor(o.type, chars, seconds)
     let out: { title: string; spot: string; body: string; meta: Meta }
     if (video) {
       const { data } = await callClaude({ ...common, maxTokens, schema: SCRIPT.zod, jsonSchema: SCRIPT.json })

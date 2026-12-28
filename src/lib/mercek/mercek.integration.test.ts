@@ -641,6 +641,7 @@ describe.skipIf(!PORT)('MERCEK: gerçek veritabanı', () => {
       const { rid, cid } = await generate({ type: 'YOUTUBE', seconds: 1200 })
       expect(JSON.stringify(requests.at(-1)!.body.messages)).toContain('uzun anlatımı sahnelere böl')
       expect(requests.at(-1)!.body.model).toBe('claude-opus-5-6')
+      expect(requests.at(-1)!.body.max_tokens).toBeGreaterThan(70_000)
       const n = requests.length
       for (const [type, seconds] of [['REELS', 181], ['YOUTUBE', 1201]] as const) {
         expect((await call('POST', `research/${rid}/contents`, { type, seconds })).body.code).toBe('DURATION')

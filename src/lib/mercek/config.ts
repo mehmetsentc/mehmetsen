@@ -138,6 +138,16 @@ export const tokensOf = (chars: number) => Math.ceil(chars / 2.3)
 const TOKENS_PER_SEARCH = 11_000
 /** Claude'un düşünmesi de çıktı sınırına ve faturaya girer. Bu pay olmadan yanıt JSON bitmeden kesilir (24 Ara 2026, ilk canlı araştırma). */
 export const THINKING_TOKENS = 10_000
+/** Seçilebilen bütün modellerin yanıt tavanı, düşünme dahil (platform.claude.com/docs/en/models/overview, 28 Ara 2026). */
+export const MODEL_MAX_OUTPUT = 128_000
+/** Çekim listesinde bir görüntünün JSON karşılığı; istem en sık 3 saniyede bir görüntü ister. */
+const TOKENS_PER_SHOT = 130
+/** Video senaryosunun yanıt sınırı: başlıklar + seslendirme metni + çekim listesi. Kullanılmayan pay faturaya girmez. */
+export const scriptTokens = (maxChars: number, seconds: number, shots: boolean): number =>
+  Math.min(MODEL_MAX_OUTPUT - THINKING_TOKENS, 6_000 + Math.ceil(maxChars / 1.5) + (shots ? Math.ceil(seconds / 3) * TOKENS_PER_SHOT : 0))
+/** Uzun yanıt ayardaki süreye sığmaz (ölçülen hız ≈115 token/sn). Üst sınır 20 dakikalık iş kilidinin altındadır. */
+export const callTimeoutMs = (settingSec: number, maxOutput: number): number =>
+  Math.max(settingSec * 1000, Math.min(18 * 60_000, Math.round((maxOutput + THINKING_TOKENS) / 80) * 1000))
 /** Çağrı öncesi ayrılan üst tahmin. `maxOutput` yalnız yanıt metnidir; düşünme payı burada eklenir. */
 export function reserveUsd(model: string, inputTokens: number, maxOutput: number, searches = 0): number {
   let input = inputTokens
