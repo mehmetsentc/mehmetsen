@@ -6,18 +6,20 @@
  * Çizelge, kayıt ve üretim KurguEditor'dedir; buradakiler yalnız MERCEK uçlarını ve yer doldurmayı çağırır.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { AlertTriangle, ArrowRight, Check, Film, ImageIcon, Loader2, Mic, Play, RefreshCw, Search, SkipForward, Upload, X } from 'lucide-react'
+import { AlertTriangle, ArrowRight, Check, Film, ImageIcon, Loader2, Mic, Play, RefreshCw, Search, SkipForward, Sparkles, Upload, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { api, useMercek, usePoll, type ContentDetail, type Status } from '@/components/admin/mercek/client'
 import { errorText } from '@/components/admin/apiMerkezi/client'
 import { reelsCall } from '@/components/admin/social/reelsApi'
 import { VOICE_PROFILE_IDS, type ContentState, type VoiceProfileId } from '@/lib/mercek/config'
+import { REAL_ONLY } from '@/lib/mercek/shots'
 import type { EditAsset, EditProject } from '@/lib/edit/editProject'
 import { slotGroups, type ClipSlot } from '@/lib/edit/slots'
 import { cn } from '@/lib/utils'
 import { Button, Note, Progress, SearchInput, Skeleton, Thumb } from '../../ui'
 import { fmt, type Draft, type NewsHit, type TL } from './shared'
 import { useLibrary } from './Panels'
+import { canMake, isMade, MakeAsk, MakeRun, type VisualMaker } from './VisualMaker'
 
 /** Her tür için ne yapılacağını söyleyen cümle ve çizelgedeki kısa ad. */
 const KIND: Record<string, { say: string; short: string }> = {
@@ -45,6 +47,7 @@ export function searchHint(add: string): string {
 /** Düzenleyicinin MERCEK projelerinde sunduğu işlemler (KurguEditor'de tanımlanır). */
 export interface MercekCtl {
   studio: MercekStudio
+  maker: VisualMaker
   current: string | null
   currentEmpty: boolean
   empty: number
@@ -156,8 +159,8 @@ const PAD = 'flex flex-col gap-3 p-3'
 const Row = ({ children, className }: { children: ReactNode; className?: string }) => <div className={cn('rounded-lg bg-[rgb(var(--color-surface))] p-3', className)}>{children}</div>
 
 /* ── Rehber ────────────────────────────────────────────────────────────── */
-export function GuidePanel({ m, d, assets, tl, empty, current, uploads, onPick, onFind, onFiles, onSkip, onVoice, onExport }: {
-  m: MercekStudio; d: Draft; assets: Map<string, EditAsset>; tl: TL; empty: number; current: string | null; uploads: Record<string, number>
+export function GuidePanel({ m, maker, d, assets, tl, empty, current, uploads, onPick, onFind, onFiles, onSkip, onVoice, onExport }: {
+  m: MercekStudio; maker: VisualMaker; d: Draft; assets: Map<string, EditAsset>; tl: TL; empty: number; current: string | null; uploads: Record<string, number>
   onPick: (key: string) => void; onFind: (key: string) => void; onFiles: (key: string, f: File[]) => void; onSkip: (key: string) => void; onVoice: () => void; onExport: () => void
 }) {
   const groups = useMemo(() => slotGroups(d.clips), [d.clips])
@@ -169,6 +172,8 @@ export function GuidePanel({ m, d, assets, tl, empty, current, uploads, onPick, 
     list.current?.querySelector('[aria-current=step]')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }, [current])
   const up = Object.entries(uploads)
+  // Gerçek görüntü istediği anlaşılan yerler yeniden sorulmaz.
+  const makeable = groups.filter((g) => { const a = assets.get(d.clips[g.from]!.assetId); return (!a || a.source === 'slot') && canMake(g.slot) && maker.plans[g.slot.key]?.spec !== null }).map((g) => g.slot.key)
   return (
     <div className={PAD}>
       {m.outdated ? <Outdated m={m} /> : null}
@@ -193,6 +198,12 @@ export function GuidePanel({ m, d, assets, tl, empty, current, uploads, onPick, 
           <p className="mb-1.5 flex justify-between text-[13px]"><span>Görüntüler</span><span className="tabular-nums">{ready} / {groups.length} hazır</span></p>
           <Progress value={groups.length ? (ready / groups.length) * 100 : 0} label="Hazır görüntüler" />
         </div>
+        {maker.run ? <MakeRun v={maker} /> : maker.ask && maker.ask.keys.length > 1 ? <MakeAsk v={maker} /> : makeable.length > 1 && !m.voicing ? (
+          <div>
+            <Button size="sm" variant={hasVoice ? 'primary' : 'secondary'} icon={Sparkles} onClick={() => maker.open(makeable)}>Eksikleri hazırla</Button>
+            <p className="st-meta mt-1.5">Harita, grafik ve temsilî görselleri hazırlar. Başlamadan önce tutarı gösterir.</p>
+          </div>
+        ) : null}
       </Row>
       {up.map(([n, pct]) => <div key={n}><p className="st-meta mb-1 flex justify-between gap-2"><span className="truncate">{n}</span><span className="tabular-nums">%{pct}</span></p><Progress value={pct} label={`${n} yükleniyor`} /></div>)}
       <input ref={file} type="file" accept="video/*,image/*" hidden onChange={(e) => { const f = Array.from(e.target.files ?? []); e.target.value = ''; if (current && f.length) onFiles(current, f) }} />
@@ -201,6 +212,8 @@ export function GuidePanel({ m, d, assets, tl, empty, current, uploads, onPick, 
           const a = assets.get(d.clips[g.from]!.assetId)
           const missing = !a || a.source === 'slot'
           const on = current === g.slot.key
+          const why = missing ? (REAL_ONLY[g.slot.kind] ?? maker.plans[g.slot.key]?.reason) : ''
+          const made = !missing && isMade(a.url)
           const part = groups[i - 1]?.slot.part !== g.slot.part
           return (
             <li key={g.slot.key}>
@@ -212,14 +225,17 @@ export function GuidePanel({ m, d, assets, tl, empty, current, uploads, onPick, 
                     <span className={cn('block text-[13px]', missing ? 'text-[rgb(var(--st-warn))]' : 'text-[rgb(var(--st-ok))]')}>{missing ? slotSay(g.slot) : 'Eklendi'}</span>
                     <span className={cn('block text-[14px] leading-5 text-[rgb(var(--color-text))]', on ? 'font-semibold' : 'line-clamp-2')}>{g.slot.add}</span>
                     {on && missing && (g.slot.find || g.slot.source) ? <span className="mt-1 block text-[13px] leading-[18px] text-[rgb(var(--color-muted))]">{g.slot.find}{g.slot.source ? ` Kaynak: ${g.slot.source}` : ''}</span> : null}
+                    {on && why ? <span className="mt-1 block text-[13px] leading-[18px] text-[rgb(var(--st-warn))]">{why}</span> : null}
                   </span>
                   {missing ? null : <Thumb src={a.posterUrl ?? (a.kind === 'image' ? a.url : null)} icon={a.kind === 'video' ? Film : ImageIcon} className="h-9 w-14 shrink-0 rounded" />}
                 </button>
                 {on ? (
                   <div className="flex flex-wrap gap-2 px-2.5 pb-2.5 pl-[3.9rem]">
                     <Button size="sm" variant={missing ? 'primary' : 'secondary'} icon={Search} onClick={() => onFind(g.slot.key)}>{missing ? 'Bul' : 'Değiştir'}</Button>
+                    {(missing || made) && canMake(g.slot) ? <Button size="sm" icon={Sparkles} disabled={!!maker.run} onClick={() => maker.open([g.slot.key], made || maker.plans[g.slot.key]?.spec === null)}>{made ? 'Yeniden oluştur' : 'Oluştur'}</Button> : null}
                     <Button size="sm" icon={Upload} onClick={() => file.current?.click()}>Dosyamdan ekle</Button>
                     {missing ? <Button size="sm" variant="ghost" icon={SkipForward} title="Önceki görüntü burada da sürer" onClick={() => onSkip(g.slot.key)}>Atla</Button> : null}
+                    {maker.ask?.keys.length === 1 && maker.ask.keys[0] === g.slot.key ? <MakeAsk v={maker} /> : null}
                   </div>
                 ) : null}
               </div>

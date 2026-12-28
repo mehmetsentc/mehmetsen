@@ -137,3 +137,26 @@ Bu içeriğin editördeki güncel hâli:
 ${r.current}
 
 Güncel hâli esas al ve yalnız şu isteği uygula, kalan metni gereksiz yere değiştirme: ${r.instruction}`
+
+export const visualsTask = (r: { title: string; body: string; shots: string; file: string }) => `Bir haber videosunun eksik görüntüleri için, bilgisayarda hazırlanabilecek görselleri planla. Her numara için tek karar ver.
+
+Türler:
+- MAP: yer gösterilecekse. Yalnız Türkiye'deki il ve ilçeler çizilebilir ("Pendik, İstanbul"). İstenen yerlerden çizilemeyeni (mahalle, iskele, yol, bina, yurt dışı) listeye alma; geriye anlamlı bir harita kalmıyorsa NONE.
+- CHART: malzemedeki rakamlar karşılaştırılacaksa ya da tek bir rakam vurgulanacaksa. Değerleri malzemedeki yazımıyla ve rakamla ver, hepsi aynı birimde olsun. Hesaplama, yuvarlama, tahmin yapma. Rakam malzemede yoksa NONE.
+- TIMELINE: tarihler sıralanacaksa. Tarihi malzemede geçtiği yazımla birebir al. En az iki tarih yoksa NONE.
+- PHOTO: herhangi bir yerde olabilecek, genel ve temsilî bir sahne yetiyorsa (boş koridor, masadaki dosyalar, yağmurlu sokak, inşaat vinci). Ekranda "Temsilî görsel" yazısıyla gösterilir.
+- NONE: belirli bir kişi, olayın kendisi, olay yeri, adı bilinen bina, kurum ya da manzara, belge, ekran görüntüsü, logo, tabela, suç aleti, yaralı ya da mağdur gerekiyorsa. İzleyicinin gerçek sanabileceği bir kanıtın yerine temsilî sahne önerme.
+- Ölüm, intihar, saldırı, istismar ya da kazanın anını, yöntemini ve yerini çağrıştıran sahne önerme; bunlarda NONE seç. Haber sahte ya da yapay zekâ ürünü görüntüyü konu alıyorsa o görüntünün benzerini tarif etme.
+
+PHOTO tarifi: İngilizce, 25-60 sözcük; mekân, ışık, kadraj ve kamera açısı somut olsun. İnsan gerekiyorsa yüzü görünmesin (from behind, silhouette, hands only). Gerçek kişi, kurum, marka, şehir adı, yazı, tabela, üniforma, silah ve kan yazma. Aynı sahneyi iki kez tarif etme.
+
+Videonun başlığı: ${r.title}
+
+Anlatım:
+${r.body}
+
+Eksik görüntüler:
+${r.shots}
+
+Malzeme:
+${r.file}`

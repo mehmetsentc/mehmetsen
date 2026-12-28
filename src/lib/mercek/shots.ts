@@ -5,6 +5,11 @@ import { VIDEO_EFFECTS } from '@/lib/edit/videoEffects'
 export const SHOT_KINDS = ['PHOTO', 'VIDEO', 'DOCUMENT', 'SCREENSHOT', 'MAP', 'CHART', 'TIMELINE', 'REPRESENTATIVE'] as const
 export type ShotKind = (typeof SHOT_KINDS)[number]
 export const SHOT_LABEL: Record<ShotKind, string> = { PHOTO: 'Fotoğraf', VIDEO: 'Video', DOCUMENT: 'Belge', SCREENSHOT: 'Ekran görüntüsü', MAP: 'Harita', CHART: 'Grafik', TIMELINE: 'Zaman çizgisi', REPRESENTATIVE: 'Temsilî görüntü' }
+/** Gerçeğinin yerine çizim konamayan türler; bunlar için Claude'a hiç sorulmaz. */
+export const REAL_ONLY: Record<string, string> = { DOCUMENT: 'Belgenin gerçeği gerekir; dosyanızdan ekleyin.', SCREENSHOT: 'Gerçek ekran görüntüsü gerekir; dosyanızdan ekleyin.' }
+/** Tek Claude çağrısında planlanan görüntü sayısı: yanıt, ağ süresi dolmadan gelsin. */
+export const PLAN_BATCH = 20
+
 /** Kurgu motorunda gerçekten bulunan, haber diline uyan efektler. */
 export const SCENE_EFFECTS = ['none', 'yavas-zoom', 'zoom-vurus', 'flas-giris', 'kamera-flasi', 'film-greni', 'eski-film', 'siyah-beyaz-dram', 'sinema-bandi', 'bulanik-sansur', 'gece-mavisi', 'glitch', 'deprem', 'polis-isigi', 'yagmur'] as const
 export const SCENE_SOUNDS = ['none', ...SFX] as const

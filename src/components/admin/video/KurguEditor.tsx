@@ -119,6 +119,7 @@ import { useStudioShell } from '@/components/media-studio/shell/StudioShellConte
 import { CanvasStage, type CanvasOptions } from '@/components/media-studio/views/kurgu/Canvas'
 import { CropView, ExportView, ShareView, type CropPreset } from '@/components/media-studio/views/kurgu/Dialogs'
 import { ExportChecks, useMercekStudio } from '@/components/media-studio/views/kurgu/MercekStudio'
+import { useVisualMaker } from '@/components/media-studio/views/kurgu/VisualMaker'
 import { clearSlot, emptySlots, fillEmpty, fillSlot, findSlot, holdTiming, nextEmpty, rollEdge, skipSlot, slotGroups, slotMs, splitSlot, swapSlots } from '@/lib/edit/slots'
 import { researchHref } from '@/components/admin/mercek/client'
 import { KurguEditorV2 } from '@/components/media-studio/views/kurgu/KurguEditorV2'
@@ -394,6 +395,17 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
 
   const { uploads, upload } = useUploads(projectId, serverAction)
   const studio = useMercekStudio(p?.mercek, projectId, () => saver.flush(), (id) => router.replace(`/admin/video?e=${id}`))
+
+  /** Hazırlanan görseli yerine koyar; kullanıcı bu arada orayı doldurduysa dokunmaz (görsel «Bu projede» listesinde kalır). */
+  const maker = useVisualMaker(p?.mercek?.contentId, projectId, (key, project, assetId, replace) => {
+    setP(project)
+    saver.seen(project.edit)
+    const a = project.assets.find((x) => x.id === assetId)
+    const clips = dRef.current?.clips
+    if (!a || !clips || !(replace || emptySlots(clips, project.assets).some((g) => g.slot.key === key))) return
+    const next = fillSlot(clips, key, a)
+    if (next !== clips) change((x) => ({ ...x, clips: next }))
+  })
 
   /** Çıkış: kaydedilemeyen iş varsa editör açık kalır ve sorulur. */
   const leave = async () => {
@@ -712,6 +724,7 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
           studio
             ? {
                 studio,
+                maker,
                 current,
                 currentEmpty: !!current && emptyKeys.has(current),
                 empty: emptyKeys.size,

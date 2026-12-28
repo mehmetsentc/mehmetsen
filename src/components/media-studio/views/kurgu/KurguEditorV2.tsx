@@ -232,7 +232,7 @@ export function KurguEditorV2(c: KurguCtl) {
       case 'media':
         return a().mediaPanel
       case 'guide':
-        return m ? <GuidePanel m={m.studio} d={d} assets={a().assets} tl={a().tl} empty={m.empty} current={m.current} uploads={m.uploads} onPick={(k) => a().mercek!.go(k)} onFind={(k) => find(k)} onFiles={(k, f) => a().mercek!.placeFiles(k, f)} onSkip={(k) => a().mercek!.skip(k)} onVoice={() => openTool('audio')} onExport={() => a().openExport()} /> : null
+        return m ? <GuidePanel m={m.studio} maker={m.maker} d={d} assets={a().assets} tl={a().tl} empty={m.empty} current={m.current} uploads={m.uploads} onPick={(k) => a().mercek!.go(k)} onFind={(k) => find(k)} onFiles={(k, f) => a().mercek!.placeFiles(k, f)} onSkip={(k) => a().mercek!.skip(k)} onVoice={() => openTool('audio')} onExport={() => a().openExport()} /> : null
       case 'script':
         return m ? <ScriptPanel m={m.studio} researchHref={m.researchHref} /> : null
       case 'audio':
@@ -280,7 +280,7 @@ export function KurguEditorV2(c: KurguCtl) {
         return <AiPanel tab={aiTab} setTab={setAiTab} avatar={a().avatarPanel} />
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tool, d, p, selText, target, textTab, aiTab, shownT, seek, m?.current, m?.uploads, m?.studio.data, m?.studio.status, m?.studio.busy, m?.studio.error])
+  }, [tool, d, p, selText, target, textTab, aiTab, shownT, seek, m?.current, m?.uploads, m?.maker.plans, m?.maker.ask, m?.maker.run, m?.studio.data, m?.studio.status, m?.studio.busy, m?.studio.error])
   const props = useMemo(
     () => <Inspector p={p} d={d} assets={act.current.assets} sel={sel} total={act.current.total} edit={(k, fn) => act.current.edit(k, fn)} onCrop={(id) => act.current.crop(id)} onOpenEffects={openFx} onOpenTexts={openText} synced={!!m} />,
     [p, d, sel, openFx, openText, !!m],

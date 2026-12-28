@@ -11,9 +11,11 @@ import { startJob } from '../engine'
 import { addUrlSource, isOwn } from '../file'
 import { cuesFor, durationMs, graveReason, projectKey, toMediaStudio, tooLong } from '../media'
 import { addMedia, placeMedia, removeMedia, setEditPlan } from '../shotMedia'
-import { MUSIC_PRESETS, SCENE_EFFECTS, SCENE_SOUNDS, TRANSITIONS } from '../shots'
+import { MUSIC_PRESETS, PLAN_BATCH, SCENE_EFFECTS, SCENE_SOUNDS, TRANSITIONS } from '../shots'
 import { toSrt } from '../speech'
 import { audit, fail, getResearch, iso, j, one, rows, sql } from '../store'
+import { drawVisual, planVisuals, visualEstimate } from '../visualMake'
+import { VISUAL_SPEC } from '../visuals'
 import { synthesizeContent, voiceEstimate } from '../voice'
 import { addPage, checkPage, type WatchPage } from '../watch'
 import { createResearch } from './research'
@@ -23,6 +25,8 @@ const genBody = z.object({ type: z.enum(CONTENT_TYPE_IDS as [ContentTypeId, ...C
 const row = (c: ContentRow & { research_title?: string }) => ({ id: c.id, researchId: c.research_id, research: c.research_title, type: c.type, typeName: contentType(c.type)?.name ?? c.type, group: contentType(c.type)?.group, label: c.label, state: c.state, stateReason: c.state_reason, title: c.title, revision: c.revision, newsId: c.news_id, projectId: c.project_id, updatedAt: iso(c.updated_at) })
 const slot = z.object({ revision: z.number().int(), scene: z.number().int().min(0).max(200), shot: z.number().int().min(0).max(200).nullable() })
 const planBody = z.object({ revision: z.number().int(), auto: z.boolean().optional(), scene: z.number().int().min(0).max(200).optional(), look: z.object({ transition: z.enum(TRANSITIONS), effect: z.enum(SCENE_EFFECTS), sound: z.enum(SCENE_SOUNDS), music: z.enum(['none', ...MUSIC_PRESETS]) }).strict().optional() }).strict()
+const slotKey = z.string().regex(/^[a-z0-9]{4,16}$/)
+const projectId = z.string().regex(/^[A-Za-z0-9_-]{4,64}$/)
 const hours = z.array(z.number().int().min(0).max(23)).min(1).max(24)
 
 export const contentHandlers: Handler[] = [
@@ -109,6 +113,9 @@ export const contentHandlers: Handler[] = [
   { method: 'POST', path: 'contents/:id/media/place', need: 'mercek:research', run: async ({ params: [cid], body }) => { await placeMedia(cid, parse(slot.extend({ media: z.string().max(64).nullable() }).strict(), body)); return { ok: true } } },
   { method: 'POST', path: 'contents/:id/edit-plan', need: 'mercek:research', run: async ({ params: [cid], body }) => { await setEditPlan(cid, parse(planBody, body)); return { ok: true } } },
   { method: 'POST', path: 'contents/:id/media/remove', need: 'mercek:research', run: async ({ params: [cid], body, ctx }) => { await removeMedia(cid, parse(z.object({ media: z.string().max(64) }).strict(), body).media, ctx.uid); return { ok: true } } },
+  { method: 'GET', path: 'contents/:id/visuals', need: 'mercek:read', run: async ({ params: [cid], query }) => visualEstimate(await getContent(cid), parse(z.number().int().min(1).max(500), Number(query.get('n')))) },
+  { method: 'POST', path: 'contents/:id/visuals/plan', need: 'mercek:research', run: async ({ params: [cid], body, ctx }) => { const p = parse(z.object({ projectId, keys: z.array(slotKey).min(1).max(PLAN_BATCH) }).strict(), body); return planVisuals(await getContent(cid), p.projectId, p.keys, ctx.uid) } },
+  { method: 'POST', path: 'contents/:id/visuals/draw', need: 'mercek:research', run: async ({ params: [cid], body, ctx }) => { const p = parse(z.object({ projectId, key: slotKey, spec: VISUAL_SPEC }).strict(), body); return drawVisual(await getContent(cid), p.projectId, p.key, p.spec, ctx.uid) } },
   { method: 'GET', path: 'contents/:id/voice-estimate', need: 'mercek:read', run: async ({ params: [cid], query }) => voiceEstimate(await getContent(cid), query.get('profile') ?? '') },
   {
     // Karakter sayısı ekrandaki tahminle aynı değilse metin değişmiştir; ücretli çağrı yapılmaz.

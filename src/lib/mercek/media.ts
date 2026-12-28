@@ -74,6 +74,13 @@ function slotKeys(): (add: string) => string {
 /** Siyah tek nokta: boş yerin tuttuğu kare. Boş yer varken video üretilmediği için hiçbir videoya girmez. */
 const EMPTY_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNgYGD4DwABBAEAX+XDSwAAAABJRU5ErkJggg==', 'base64')
 
+export async function storeImage(uid: string, projectId: string, png: Buffer, name: string): Promise<string> {
+  const file = getAdminStorage().bucket(BUCKET).file(`news-images/${uid}/edit/${projectId}/${name}-${sha(png).slice(0, 16)}.png`)
+  await file.save(png, { resumable: false, metadata: { contentType: 'image/png', cacheControl: 'public, max-age=86400' } })
+  await file.makePublic()
+  return `https://storage.googleapis.com/${BUCKET}/${file.name}`
+}
+
 /** Önceki projede yerleştirilen görüntüler (ayarlarıyla) ve elle eklenen yazılar yeni çizelgeye geçer. */
 function carry(clips: VideoClip[], old: EditProject, assets: EditAsset[]): VideoClip[] {
   const same = (id: string) => { const a = old.assets.find((x) => x.id === id); return a && a.source !== 'slot' ? assets.find((x) => x.url === a.url) : undefined }
@@ -107,12 +114,7 @@ export async function toMediaStudio(c: ContentRow, uid: string): Promise<{ proje
   const dated = events.filter((e) => e.source_id).slice(0, 12)
   // Medya kutusuna hazır gelenler: NaHaber'in kendi haber görselleri (başka sitelerinki yayın hakkı ister) ve kapak.
   for (const s of used.filter((x) => x.location.startsWith('haber:')).slice(0, 3)) await addAssets(uid, wanted, { kind: 'news', newsId: s.location.slice(6) }, now)
-  const store = async (png: Buffer, name: string) => {
-    const file = getAdminStorage().bucket(BUCKET).file(`news-images/${uid}/edit/${wanted}/${name}-${sha(png).slice(0, 16)}.png`)
-    await file.save(png, { resumable: false, metadata: { contentType: 'image/png', cacheControl: 'public, max-age=86400' } })
-    await file.makePublic()
-    return `https://storage.googleapis.com/${BUCKET}/${file.name}`
-  }
+  const store = (png: Buffer, name: string) => storeImage(uid, wanted, png, name)
   const cardAsset = async (card: Card, name: string): Promise<string> => need(await addAssets(uid, wanted, { kind: 'upload', type: 'image', url: await store(await renderCard(card, aspect), 'mercek'), name }, now)).added[0]!.id
   await cardAsset({ kind: 'COVER', label: LABEL_TEXT[c.label], title: c.meta.coverText || c.title }, COVER_NAME)
   const emptyUrl = await store(EMPTY_PNG, 'bos')
