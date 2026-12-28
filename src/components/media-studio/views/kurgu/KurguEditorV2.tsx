@@ -305,7 +305,7 @@ export function KurguEditorV2(c: KurguCtl) {
         return <AiPanel tab={aiTab} setTab={setAiTab} avatar={a().avatarPanel} draw={<DrawPanel onDraw={(t, s) => a().draw(t, s)} />} only={!!m} />
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tool, d, p, selText, target, textTab, aiTab, shownT, seek, m?.current, m?.uploads, m?.maker.plans, m?.maker.ask, m?.maker.run, m?.studio.data, m?.studio.status, m?.studio.busy, m?.studio.error])
+  }, [tool, d, p, selText, target, textTab, aiTab, shownT, seek, m?.current, m?.uploads, m?.maker.plans, m?.maker.ask, m?.maker.run, m?.maker.quote, m?.studio.data, m?.studio.status, m?.studio.busy, m?.studio.error])
   const props = useMemo(
     () => <Inspector p={p} d={d} assets={act.current.assets} sel={sel} total={act.current.total} edit={(k, fn) => act.current.edit(k, fn)} onCrop={(id) => act.current.crop(id)} onOpenEffects={openFx} onOpenTexts={openText} synced={!!m} />,
     [p, d, sel, openFx, openText, !!m],
