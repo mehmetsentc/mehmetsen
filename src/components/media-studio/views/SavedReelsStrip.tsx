@@ -31,7 +31,7 @@ export function SavedReelsStrip({ visible }: { visible: boolean }) {
   const [hidden, setHidden] = useState(false)
   const load = useCallback(async () => {
     setError(null)
-    const r = await reelsCall<{ items: LibraryItem[] }>('GET', `/api/admin/social/reels/library?limit=${SHOW}`)
+    const r = await reelsCall<{ items: LibraryItem[] }>('GET', `/api/admin/social/reels/library?limit=${SHOW}&toplu=1`)
     if (r.ok) return setItems(r.data.items ?? [])
     if (r.status === 401 || r.status === 403) return setHidden(true)
     setError(r.error)

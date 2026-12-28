@@ -1715,7 +1715,7 @@ export function ReelsStudio({ lockedMode, onBack }: { lockedMode?: 'upload' | 'd
 
 // ── saved reels (REELS-5) ────────────────────────────────────────────────────
 // ── digest share (central accounts, one request per account) ─────────────────
-export function DigestShare({ digest }: { digest: Digest }) {
+export function DigestShare({ digest }: { digest: Pick<Digest, 'id' | 'caption' | 'seconds'> }) {
   const { active: shell } = useStudioShell()
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading')
   const [nonce, setNonce] = useState(0)

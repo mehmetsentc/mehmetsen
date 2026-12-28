@@ -38,7 +38,7 @@ export async function GET(request: Request) {
     const t = trackedFrom(doc.id, d, now, REEL_JOB_STALE_MS)
     if (t) {
       jobs.push(t)
-      const nid = newsIdForTitle(d.newsId)
+      const nid = t.digest ? null : newsIdForTitle(d.newsId)
       if (nid) newsOf.set(t.jobId, nid)
     }
     if (jobs.length >= 20) break

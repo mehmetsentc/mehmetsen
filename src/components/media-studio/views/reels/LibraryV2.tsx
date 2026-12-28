@@ -119,16 +119,16 @@ export function LibraryV2({ c }: { c: LibraryCtl }) {
                 </button>
                 <div className="flex flex-1 flex-col gap-1.5 p-3">
                   <p className="line-clamp-2 text-[14px] font-semibold leading-snug">{it.headline}</p>
-                  <p className="st-meta truncate">{[it.categoryName, it.cityName, it.districtName, it.updatedAt ? whenTr(Date.parse(it.updatedAt)) : null, it.renders > 1 ? `${it.renders}. sürüm` : null].filter(Boolean).join(' · ')}</p>
+                  <p className="st-meta truncate">{[it.categoryName, it.digest?.count ? `${it.digest.count} haber` : null, it.cityName, it.districtName, it.updatedAt ? whenTr(Date.parse(it.updatedAt)) : null, it.renders > 1 ? `${it.renders}. sürüm` : null].filter(Boolean).join(' · ')}</p>
                   {views.length ? <p aria-label="Sosyal medya etkileşimi" className="flex flex-wrap gap-x-3 text-[13px] tabular-nums">{views.map(([k, I, l]) => <span key={k} title={l} className="inline-flex items-center gap-1"><I aria-hidden="true" className="h-3.5 w-3.5 text-[rgb(var(--color-muted))]" />{formatCountTr(m[k]!)}</span>)}</p> : null}
                   <ShareStatus it={it} posts={posts} hasViews={views.length > 0} />
                   <div className="mt-auto flex items-center gap-1 pt-1">
                     <Button size="sm" icon={Send} className="min-w-0 flex-1" onClick={() => c.setShare({ item: it, mode: 'reel' })}>Paylaş</Button>
                     <OverflowMenu items={[
-                      { label: 'TikTok’ta paylaş', icon: Send, onSelect: () => c.setTiktok(it) },
+                      it.digest ? null : { label: 'TikTok’ta paylaş', icon: Send, onSelect: () => c.setTiktok(it) },
                       { label: 'MP4 aç', icon: Download, onSelect: () => void window.open(it.url, '_blank', 'noreferrer') },
                       it.coverUrl ? { label: 'Kapağı aç', icon: ImageIcon, onSelect: () => void window.open(it.coverUrl!, '_blank', 'noreferrer') } : null,
-                      { label: 'Haberi düzenle', icon: FileText, onSelect: () => router.push(`/admin/news/${it.newsId}/edit`) },
+                      it.digest ? null : { label: 'Haberi düzenle', icon: FileText, onSelect: () => router.push(`/admin/news/${it.newsId}/edit`) },
                       { label: 'Hatalı videoyu sil', icon: Trash2, onSelect: () => c.setRemove(it) },
                     ]} />
                   </div>
@@ -146,7 +146,7 @@ export function LibraryV2({ c }: { c: LibraryCtl }) {
         {c.share ? (
           <div className="space-y-4">
             <p className="text-[15px] font-semibold">{c.share.item.headline}</p>
-            <Segmented label="Paylaşım biçimi" options={[{ id: 'reel', label: 'Reels' }, { id: 'video_story', label: 'Video hikâye' }]} value={c.share.mode} onChange={(mode) => c.setShare({ item: c.share!.item, mode })} className="w-full [&>button]:flex-1 [&>button]:justify-center" />
+            {c.share.item.digest ? null : <Segmented label="Paylaşım biçimi" options={[{ id: 'reel', label: 'Reels' }, { id: 'video_story', label: 'Video hikâye' }]} value={c.share.mode} onChange={(mode) => c.setShare({ item: c.share!.item, mode })} className="w-full [&>button]:flex-1 [&>button]:justify-center" />}
             {c.shareFlow}
           </div>
         ) : null}
@@ -156,7 +156,7 @@ export function LibraryV2({ c }: { c: LibraryCtl }) {
           <div className="space-y-3">
             <p className="text-[15px] font-semibold">{c.remove.headline}</p>
             <p className="text-[13px]">Video ve kapak dosyası silinir, kayıt Kaydedilenler'den kalkar. Sosyal medyadaki paylaşımlar silinmez.</p>
-            <p className="st-meta">Yeniden üretmek için haberde «Paylaş»a basın; video sıfırdan üretilir. Aynı hesaplara göndermek için paylaşırken «Daha önce paylaşılan hesaplara yeniden gönder» kutusunu işaretleyin.</p>
+            {c.remove.digest ? null : <p className="st-meta">Yeniden üretmek için haberde «Paylaş»a basın; video sıfırdan üretilir. Aynı hesaplara göndermek için paylaşırken «Daha önce paylaşılan hesaplara yeniden gönder» kutusunu işaretleyin.</p>}
             <div className="flex justify-end gap-2">
               <Button variant="ghost" disabled={c.removing} onClick={() => c.setRemove(null)}>Vazgeç</Button>
               <Button variant="primary" icon={Trash2} busy={c.removing} onClick={c.doRemove}>Sil</Button>

@@ -13,6 +13,8 @@ export type TrackedJob = {
   finishedAt: number | null
   error: string | null
   outputUrl: string | null
+  /** Toplu haber videosu («Günün öne çıkanları»): başlığı ilk haberden alınmaz */
+  digest?: boolean
   /** Arka plan AI yazımı: biten haberler (bildirim için) */
   progress?: AiWriteProgress | null
 }
@@ -63,6 +65,7 @@ const KINDS: Array<[RegExp, string, string]> = [
   [/^media_/, 'Medya videosu', '/admin/media-studio'],
   [/share_/, 'Paylaşım', '/admin/social/reels'],
 ]
+const SAVED_REELS_HREF = '/admin/media-studio/reels?mode=library'
 /** Panelde gösterilmeyen kısa yardımcı işler. */
 const HIDDEN = /^sdesc_/
 
@@ -126,7 +129,7 @@ const HEARTBEAT_SILENT_MS = 3 * 60 * 1000
 
 export function trackedFrom(
   jobId: string,
-  d: { status: string; startedAt: number; finishedAt?: number | null; error?: string | null; resultJson?: string | null; httpStatus?: number | null; progressJson?: string | null; heartbeatAt?: number | null },
+  d: { status: string; startedAt: number; finishedAt?: number | null; error?: string | null; resultJson?: string | null; httpStatus?: number | null; progressJson?: string | null; heartbeatAt?: number | null; newsId?: string },
   now: number,
   staleMs: number,
 ): TrackedJob | null {
@@ -137,14 +140,17 @@ export function trackedFrom(
   const silent = d.status === 'running' && !!d.heartbeatAt && now - Math.max(d.startedAt, d.heartbeatAt) > HEARTBEAT_SILENT_MS
   const stale = running && (silent || now - d.startedAt > staleMs)
   const failed = d.status === 'failed' || stale || (d.status === 'done' && (d.httpStatus ?? 200) >= 400)
+  const outputUrl = failed ? null : outputUrlOf(d.resultJson)
+  const digest = !!d.newsId?.startsWith('digest_') || !!outputUrl?.includes('/digest_')
   return {
     jobId,
     ...l,
+    ...(digest ? { label: 'Toplu haber videosu', href: SAVED_REELS_HREF, digest } : {}),
     status: running && !stale ? 'running' : failed ? 'failed' : 'done',
     startedAt: d.startedAt,
     finishedAt: d.finishedAt ?? null,
     error: stale ? silent ? cutOffMessage(jobId) : 'İş yanıt vermeden durdu (süre sınırı); yeniden deneyin' : failed ? (d.error ?? failureReasonOf(d.resultJson) ?? 'İş başarısız').slice(0, 200) : null,
-    outputUrl: failed ? null : outputUrlOf(d.resultJson),
+    outputUrl,
     progress: parseAiWriteProgress(d.progressJson),
   }
 }

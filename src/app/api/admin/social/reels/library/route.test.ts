@@ -78,4 +78,21 @@ describe('GET /api/admin/social/reels/library', () => {
     const bad = await DELETE(new Request('https://x/api/admin/social/reels/library?newsId=..', { method: 'DELETE' }))
     expect(bad.status).toBe(400)
   })
+
+  it('TOPLU HABER (29 Ara 2026): toplu=1 ile bülten videosu da listelenir, istemeyen ekrana gelmez, silinebilir', async () => {
+    const fs = h.db as FakeFirestore
+    const id = 'ab12cd34ef56ab12cd34'
+    await fs.collection('reelDigests').doc(id).set({ id, newsIds: ['n1', 'n2'], title: 'Günün Öne Çıkanları', url: `https://s/digest_${id}.mp4`, caption: 'metin', seconds: 120, createdAt: 1_798_000_000_000, by: 'u1', lines: [] })
+    await fs.collection('socialPublishRecords').doc(`digest_${id}__i1__reel`).set({ newsId: `digest_${id}`, accountId: 'i1', platform: 'instagram', format: 'reel', status: 'succeeded', updatedAt: 7 })
+    const get = async (q: string) => ((await (await GET(new Request(`https://x/api/admin/social/reels/library?limit=10${q}`))).json()) as { items: Array<Record<string, any>> }).items
+    expect((await get('')).map((i) => i.newsId)).toEqual(['n1', 'n2'])
+    const d = (await get('&toplu=1')).find((i) => i.digest)
+    expect(d).toMatchObject({ newsId: `digest_${id}`, headline: 'Günün Öne Çıkanları', categoryName: 'Toplu haber', digest: { id, count: 2 } })
+    expect(d!.shares).toHaveLength(1)
+    removed.ids.length = removed.files.length = 0
+    expect((await DELETE(new Request(`https://x/api/admin/social/reels/library?newsId=digest_${id}`, { method: 'DELETE' }))).status).toBe(200)
+    expect(removed.files).toEqual([`videos/reels/digest_${id}.mp4`, `videos/reels/digest_${id}.jpg`])
+    expect(removed.ids).toEqual([])
+    expect((await get('&toplu=1')).some((i) => i.digest)).toBe(false)
+  })
 })
