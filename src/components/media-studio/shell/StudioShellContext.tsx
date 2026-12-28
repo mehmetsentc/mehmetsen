@@ -6,6 +6,7 @@
  */
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { applyThemeClass, getStoredTheme, resolveTheme, STUDIO_ATTR } from '@/lib/theme'
 import { isStudioV2ShellEnabled } from '@/media-studio/featureFlag'
 import { isStudioHandoff, isStudioWork, studioBack, studioCanonical, studioLocation, type StudioBack, type StudioLocation } from '@/media-studio/studioNav'
 
@@ -77,9 +78,15 @@ function Provider({ children }: { children: ReactNode }) {
   // Tasarım sistemi (styles/tokens/studio.css) yalnız stüdyo sayfalarında geçerlidir. html'dedir: body'ye çizilen pencereler de alır.
   useLayoutEffect(() => {
     if (!active) return
+    // Stüdyo her zaman koyudur; çıkınca kullanıcının seçtiği tema geri gelir.
     const el = document.documentElement
-    el.setAttribute('data-studio-v2', '')
-    return () => el.removeAttribute('data-studio-v2')
+    const sync = () => applyThemeClass(resolveTheme(getStoredTheme()))
+    el.setAttribute(STUDIO_ATTR, '')
+    sync()
+    return () => {
+      el.removeAttribute(STUDIO_ATTR)
+      sync()
+    }
   }, [active])
 
   const [menuOpen, setMenuOpen] = useState(false)

@@ -3,6 +3,7 @@ import {
   DEFAULT_THEME,
   DESKTOP_DEFAULT_THEME,
   DESKTOP_THEME_MIN_WIDTH,
+  STUDIO_PATH_PATTERN,
   THEME_STORAGE_KEY,
 } from '@/lib/theme'
 
@@ -27,10 +28,11 @@ export function ThemeScript() {
           path === '/reels' ||
           path.indexOf('/reels/') === 0 ||
           path === '/video' ||
-          path.indexOf('/video/') === 0;
+          path.indexOf('/video/') === 0 ||
+          new RegExp('${STUDIO_PATH_PATTERN}').test(path);
         if (forceDark || resolved !== 'light') root.classList.add('dark');
         else root.classList.remove('dark');
-        if (resolved === 'oled') root.setAttribute('data-theme', 'oled');
+        if (resolved === 'oled' && !forceDark) root.setAttribute('data-theme', 'oled');
         var w = window.innerWidth;
         root.setAttribute('data-platform', w >= 1024 ? 'desktop' : w >= 768 ? 'tablet' : 'mobile');
         var newspaper = !(

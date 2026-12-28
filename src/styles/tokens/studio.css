@@ -5,25 +5,31 @@
  * pencere, çekmece ve ipuçları da aynı renkleri alır.
  * Ölçü: 8 px ızgara (4/8/12/16/24/32) · denetim 40 px · köşe 8 (denetim) / 12 (kart).
  * ───────────────────────────────────────────────────────────────────────── */
-html[data-studio-v2] :is(.admin-shell, body) {
-  --st-navy: 15 27 46;
-  --st-navy-hover: 29 43 66;
-  --st-navy-active: 43 57 82;
-  --st-navy-line: 49 63 88;
-  --st-navy-text: 218 225 236;
-  --bg-base: 243 245 249;
-  --bg-subtle: 248 249 252;
-  --bg-muted: 238 241 246;
-  --bg-card: 255 255 255;
-  --border-subtle: 232 236 242;
-  --border-default: 220 226 235;
-  --border-strong: 190 200 214;
-  --text-primary: 13 22 38;
-  --text-body: 38 50 70;
-  --text-secondary: 66 80 102;
-  --text-muted: 90 103 125;
-  --color-brand: 214 12 32;
-  --color-primary: 214 12 32;
+/* Stüdyo her zaman koyudur (lib/theme.ts html'ye `dark` koyar): nötr yüzeyler, tek vurgu marka kırmızısı. */
+html[data-studio-v2][data-studio-v2] :is(.admin-shell, body) {
+  --st-navy: 9 9 11;
+  --st-navy-hover: 38 39 44;
+  --st-navy-active: 46 47 53;
+  --st-navy-line: 46 47 53;
+  --st-navy-text: 214 215 220;
+  --admin-sidebar: 9 9 11;
+  --admin-sidebar-text: 214 215 220;
+  --bg-base: 11 11 13;
+  --bg-subtle: 18 19 22;
+  --bg-muted: 36 37 42;
+  --bg-card: 24 25 28;
+  --bg-elevated: 9 9 11;
+  --border-subtle: 36 37 42;
+  --border-default: 50 52 58;
+  --border-strong: 84 87 95;
+  --text-primary: 242 243 245;
+  --text-body: 218 220 224;
+  --text-secondary: 190 193 199;
+  --text-tertiary: 172 175 183;
+  --text-muted: 156 160 168;
+  --nav-hover: 36 37 42;
+  --color-brand: 222 30 48;
+  --color-primary: 222 30 48;
   --color-bg: var(--bg-base);
   --color-surface: var(--bg-muted);
   --color-card: var(--bg-card);
@@ -31,37 +37,7 @@ html[data-studio-v2] :is(.admin-shell, body) {
   --color-text: var(--text-primary);
   --color-muted: var(--text-muted);
   --color-body: var(--text-body);
-  --st-brand-ink: 190 9 27;
-  --st-brand-soft: 253 235 237;
-  --st-ok: 18 122 74;
-  --st-ok-soft: 222 246 233;
-  --st-warn: 146 84 4;
-  --st-warn-soft: 255 241 214;
-  --st-err: 185 18 34;
-  --st-err-soft: 253 228 230;
-  --st-info: 30 84 170;
-  --st-info-soft: 226 237 253;
-  --st-shadow: 0 1px 2px rgb(13 22 38 / 0.05);
-  --st-shadow-lift: 0 8px 24px rgb(13 22 38 / 0.12);
-}
-html.dark[data-studio-v2] :is(.admin-shell, body) {
-  --st-navy: 8 15 28;
-  --st-navy-hover: 20 31 50;
-  --st-navy-active: 32 45 68;
-  --st-navy-line: 34 47 70;
-  --bg-base: 12 20 34;
-  --bg-subtle: 15 24 40;
-  --bg-muted: 30 42 63;
-  --bg-card: 20 30 48;
-  --border-subtle: 33 46 68;
-  --border-default: 43 57 82;
-  --border-strong: 70 87 116;
-  --text-primary: 239 243 250;
-  --text-body: 214 222 235;
-  --text-secondary: 186 197 214;
-  --text-muted: 154 168 190;
-  --color-brand: 222 30 48;
-  --color-primary: 222 30 48;
+  --st-range: 255 82 96;
   --st-brand-ink: 255 122 134;
   --st-brand-soft: 66 24 38;
   --st-ok: 110 222 164;
@@ -74,26 +50,7 @@ html.dark[data-studio-v2] :is(.admin-shell, body) {
   --st-info-soft: 24 46 84;
   --st-shadow: none;
   --st-shadow-lift: 0 12px 32px rgb(0 0 0 / 0.45);
-}
-
-/* Video düzenleyici açıkken (KurguEditorV2 ekler/kaldırır) temadan bağımsız nötr koyu yüzey */
-html[data-studio-v2][data-kurgu-dark][data-kurgu-dark] :is(.admin-shell, body) {
-  --st-navy: 9 9 11;
-  --st-navy-hover: 38 39 44;
-  --st-navy-active: 46 47 53;
-  --st-navy-line: 46 47 53;
-  --st-navy-text: 214 215 220;
-  --bg-base: 11 11 13;
-  --bg-subtle: 18 19 22;
-  --bg-muted: 36 37 42;
-  --bg-card: 24 25 28;
-  --border-subtle: 36 37 42;
-  --border-default: 50 52 58;
-  --border-strong: 84 87 95;
-  --text-primary: 242 243 245;
-  --text-body: 218 220 224;
-  --text-secondary: 190 193 199;
-  --text-muted: 156 160 168;
+  color-scheme: dark;
 }
 
 /* Bileşen sınıfları `html :where(…)` ile yazılır: Tailwind'in temel stilini geçer, yardımcı sınıflar (h-12, w-full…) her zaman üstün gelir. */
@@ -140,7 +97,8 @@ html :where(.st-label) { @apply mb-1.5 block text-[13px] font-semibold text-[rgb
 html :where(.st-input) { @apply h-10 w-full min-w-0 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 text-[14px] text-[rgb(var(--color-text))] placeholder:text-[rgb(var(--color-muted))] hover:border-[rgb(var(--border-strong))]; }
 html :where(textarea.st-input) { @apply h-auto py-2.5 leading-5; }
 html :where(select.st-input) { @apply cursor-pointer appearance-none truncate pr-9; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238492a8' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center; background-size: 18px; }
-html :where(.st-range) { @apply h-2 w-full cursor-pointer; accent-color: rgb(var(--color-brand)); }
+/* Vurgu biraz açık: tarayıcı koyu kırmızıda sürgünün boş kısmını beyaz çiziyor. */
+html :where(.st-range) { @apply h-2 w-full cursor-pointer; accent-color: rgb(var(--st-range)); }
 html :where(.st-check) { @apply h-4 w-4 shrink-0 cursor-pointer rounded; accent-color: rgb(var(--color-brand)); }
 
 /* — seçim çubukları — */

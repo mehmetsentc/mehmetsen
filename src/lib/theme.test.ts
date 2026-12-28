@@ -6,6 +6,7 @@ import {
   DESKTOP_DEFAULT_THEME,
   DESKTOP_THEME_MIN_WIDTH,
   isForcedDarkPathname,
+  STUDIO_PATH_PATTERN,
 } from '@/lib/theme'
 
 describe('theme', () => {
@@ -38,5 +39,11 @@ describe('theme', () => {
     expect(src).toContain("'system'")
     // No stored preference → desktop light, otherwise DEFAULT_THEME (dark); never the device setting.
     expect(src).toContain("? '${DESKTOP_DEFAULT_THEME}' : '${DEFAULT_THEME}'")
+  })
+
+  it('Medya Stüdyosu ilk çizimde de koyu açılır; öteki yönetim sayfaları kullanıcının temasını izler', () => {
+    const studio = new RegExp(STUDIO_PATH_PATTERN)
+    for (const p of ['/admin/video', '/admin/videos/queue', '/admin/media-studio/reels', '/admin/ai-studyo', '/admin/kart-studyosu', '/admin/gorev-merkezi']) expect(studio.test(p), p).toBe(true)
+    for (const p of ['/admin', '/admin/mercek', '/admin/news', '/admin/sosyal', '/video-haber']) expect(studio.test(p), p).toBe(false)
   })
 })

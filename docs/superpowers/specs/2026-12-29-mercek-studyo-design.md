@@ -10,6 +10,7 @@
 3. **Seçilen:** Kurgu düzenleyicisini CapCut düzenine getirip MERCEK'i içine taşımak.
 
 ## Kurallar
+- Medya Stüdyosu her zaman koyudur (nötr yüzeyler); öteki yönetim sayfaları kullanıcının temasını izler.
 - Boş yer gerçek bir kliptir: `clip.slot` ne gerektiğini, `asset.source === 'slot'` boş olduğunu söyler. Yer dolunca süre değişmez; ses ve altyazı kaymaz. Kısa video yerini tekrar ederek doldurur.
 - Boş yer varken video üretilmez (sunucu da reddeder). «Atla» önceki görüntüyü uzatır.
 - Stüdyo onaysız açılır. Üretim, bu metin sürümünün editör onayını ister (sunucu denetler). Kontroller «Dışa aktar» penceresindedir.

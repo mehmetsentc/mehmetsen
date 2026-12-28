@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { Monitor, Moon, Sun } from 'lucide-react'
+import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
 import { useTheme } from '@/store/themeContext'
 import type { ThemePreference } from '@/lib/theme'
 import { cn } from '@/lib/utils'
@@ -19,6 +20,7 @@ const OPTIONS: Array<{
 /** Admin header theme control: Sistem | Açık | Koyu (default preference: system). */
 export function AdminThemeToggle({ className }: { className?: string }) {
   const { theme, setTheme } = useTheme()
+  const { active: studio } = useStudioShell()
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
 
@@ -42,6 +44,9 @@ export function AdminThemeToggle({ className }: { className?: string }) {
       document.removeEventListener('keydown', onKey)
     }
   }, [open])
+
+  // Medya Stüdyosu her zaman koyudur; orada bu düğme bir şey değiştirmez.
+  if (studio) return null
 
   return (
     <div ref={rootRef} className={cn('relative', className)}>

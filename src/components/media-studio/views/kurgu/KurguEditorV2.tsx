@@ -6,7 +6,7 @@
  * Durum, kayıt, geri alma ve sunucu işlemleri KurguEditor'dedir; burada yalnız yerleşim ve pencere tercihleri tutulur.
  * 1024 px altında: tuval üstte, çizelge altta, araçlar en altta; araç ve özellik panelleri alttan açılır.
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as RKeyboardEvent, type MouseEvent, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as RKeyboardEvent, type MouseEvent, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
 import { ArrowLeft, Blend, Captions, Check, ChevronDown, Download, Eye, Film, LayoutTemplate, Loader2, Music, ListOrdered, PanelRightClose, PanelRightOpen, Redo2, ScrollText, Search, Shuffle, SlidersHorizontal, Smile, Sparkles, Type, Undo2, X, Zap, type LucideIcon } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { cn } from '@/lib/utils'
@@ -142,18 +142,6 @@ export function KurguEditorV2(c: KurguCtl) {
       }
       return next
     })
-  }, [])
-
-  // Düzenleyici her zaman koyudur; çekmece ve menüler body'ye çizildiği için nitelik html'dedir.
-  useLayoutEffect(() => {
-    const el = document.documentElement
-    const had = el.classList.contains('dark')
-    el.setAttribute('data-kurgu-dark', '')
-    if (!had) el.classList.add('dark')
-    return () => {
-      el.removeAttribute('data-kurgu-dark')
-      if (!had) el.classList.remove('dark')
-    }
   }, [])
 
   const openTool = useCallback((id: Tool) => {

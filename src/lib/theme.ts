@@ -78,12 +78,17 @@ export function isForcedDarkPathname(pathname: string): boolean {
   )
 }
 
+/** Medya Stüdyosu her zaman koyudur; StudioShellContext stüdyo sayfalarında bu niteliği html'ye koyar. */
+export const STUDIO_ATTR = 'data-studio-v2'
+/** Aynı sayfaların ilk çizimi (nitelik gelmeden önce): ThemeScript beyaz parlamayı bununla önler. */
+export const STUDIO_PATH_PATTERN = '^/admin/(videos?|media-studio|[a-z]+-studyosu|ai-studyo|gorev-merkezi)(/|$)'
+
 /** Apply class + data-theme to documentElement so token system kicks in. */
 export function applyThemeClass(resolved: ResolvedTheme): void {
   if (typeof document === 'undefined') return
   const root = document.documentElement
   const pathname = typeof window !== 'undefined' ? window.location.pathname : ''
-  const forcedDark = isForcedDarkPathname(pathname)
+  const forcedDark = isForcedDarkPathname(pathname) || root.hasAttribute(STUDIO_ATTR)
   const useDark = forcedDark || resolved !== 'light'
   root.classList.toggle('dark', useDark)
   if (!forcedDark && resolved === 'oled') {
