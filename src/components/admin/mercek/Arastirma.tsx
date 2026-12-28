@@ -6,7 +6,7 @@ import { CircleStop, Loader2, PanelLeftClose, PanelLeftOpen, PanelRightClose, Pa
 import toast from 'react-hot-toast'
 import { date, useUrlParams } from '@/components/admin/apiMerkezi/client'
 import { Badge, Btn, Check, Confirm, F, FIELD, Load, Meter, Modal, Sel, useAction } from '@/components/admin/apiMerkezi/ui'
-import { CONTENT_TYPE_IDS, CONTENT_TYPES, DEPTH_CEILING, DEPTH_LABEL, DEPTHS, DURATION_MIN, DURATIONS, LABEL_TEXT, maxSeconds, PROFILE_IDS, STATE_LABEL, VIDEO_ASPECTS, VOICE_PROFILE_IDS, type ContentTypeId } from '@/lib/mercek/config'
+import { CONTENT_TYPE_IDS, CONTENT_TYPES, DEPTH_CEILING, DEPTH_LABEL, DEPTHS, DURATION_MAX, DURATION_MIN, DURATIONS, LABEL_TEXT, PROFILE_IDS, STATE_LABEL, VIDEO_ASPECTS, VOICE_PROFILE_IDS, type ContentTypeId } from '@/lib/mercek/config'
 import { cn } from '@/lib/utils'
 import { DocView } from './Belge'
 import { ACCEPT, api, CLAIM_KIND, CLAIM_STATUS, ENTITY, stateTone, uploadDocument, usd, useMercek, usePoll, VERIFICATION, type Claim, type ContentDetail, type Detail, type Doc, type EventT, type LinkT, type Note, type Plan, type Source, type Status, AREA } from './client'
@@ -376,11 +376,10 @@ function Produce({ ctx: { d, s, run, busy, locked } }: { ctx: Ctx }) {
   const t = CONTENT_TYPES[f.type]
   const video = t.group === 'VIDEO'
   const set = (k: keyof typeof f) => (v: string) => setF((x) => ({ ...x, [k]: v }))
-  const max = maxSeconds(f.type)
-  // Tür değişince süre o türün sınırına iner; YouTube yatay, Reels dikey başlar.
-  const setType = (v: string) => setF((x) => ({ ...x, type: v as ContentTypeId, seconds: x.seconds !== 'ozel' && Number(x.seconds) > maxSeconds(v) ? String(maxSeconds(v)) : x.seconds, ...(v === 'YOUTUBE' ? { aspect: '16:9' } : v === 'REELS' ? { aspect: '9:16' } : {}) }))
+  // YouTube yatay, Reels dikey başlar.
+  const setType = (v: string) => setF((x) => ({ ...x, type: v as ContentTypeId, ...(v === 'YOUTUBE' ? { aspect: '16:9' } : v === 'REELS' ? { aspect: '9:16' } : {}) }))
   const sec = Number(f.seconds === 'ozel' ? f.custom : f.seconds)
-  const valid = !video || (Number.isInteger(sec) && sec >= DURATION_MIN && sec <= max)
+  const valid = !video || (Number.isInteger(sec) && sec >= DURATION_MIN && sec <= DURATION_MAX)
   const own = d.research.own
   const empty = own ? !d.sources.some((x) => ['READ', 'QUOTE_OK', 'CONFIRMED'].includes(x.verification) || (!!x.documentId && x.verification === 'UNREAD')) : !d.claims.length
   // Malzeme değişince tutar yeniden okunur (n sunucuda kullanılmaz).
@@ -394,11 +393,11 @@ function Produce({ ctx: { d, s, run, busy, locked } }: { ctx: Ctx }) {
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void run(() => api('POST', `research/${d.research.id}/contents`, { type: f.type, profile: f.profile, instruction: f.instruction, ...(video ? { seconds: sec, voiceProfile: f.voiceProfile, aspect: f.aspect } : {}) })) }}>
         <F label="Tür" hint={`${LABEL_TEXT[t.label]} etiketiyle yayımlanır`}><Sel value={f.type} onChange={setType} options={CONTENT_TYPE_IDS.map((x) => [x, CONTENT_TYPES[x].name] as const)} /></F>
         <F label="Yazım profili"><Sel value={f.profile} onChange={set('profile')} options={PROFILE_IDS.map((x) => [x, s.names.profiles[x]!] as const)} /></F>
-        {video ? <><div className="grid grid-cols-2 gap-2"><F label="Süre"><Sel value={f.seconds} onChange={set('seconds')} options={[...DURATIONS.filter((x) => x <= max).map((x) => [String(x), x > 180 ? `${x / 60} dk` : `${x} sn`] as const), ['ozel', 'Özel']]} /></F><F label="Biçim"><Sel value={f.aspect} onChange={set('aspect')} options={VIDEO_ASPECTS.map((x) => [x, x] as const)} /></F></div>
-          {f.seconds === 'ozel' ? <F label="Süre (saniye)" hint={`${DURATION_MIN}–${max}`}><input required type="number" min={DURATION_MIN} max={max} className={FIELD} value={f.custom} onChange={(e) => set('custom')(e.target.value)} /></F> : null}
+        {video ? <><div className="grid grid-cols-2 gap-2"><F label="Süre"><Sel value={f.seconds} onChange={set('seconds')} options={[...DURATIONS.map((x) => [String(x), x > 180 ? `${x / 60} dk` : `${x} sn`] as const), ['ozel', 'Özel']]} /></F><F label="Biçim"><Sel value={f.aspect} onChange={set('aspect')} options={VIDEO_ASPECTS.map((x) => [x, x] as const)} /></F></div>
+          {f.seconds === 'ozel' ? <F label="Süre (saniye)" hint={`${DURATION_MIN}–${DURATION_MAX}`}><input required type="number" min={DURATION_MIN} max={DURATION_MAX} className={FIELD} value={f.custom} onChange={(e) => set('custom')(e.target.value)} /></F> : null}
           <F label="Ses" hint="Metnin uzunluğu bu sesin ölçülen hızına göre ayarlanır."><Sel value={f.voiceProfile} onChange={set('voiceProfile')} options={VOICE_PROFILE_IDS.map((x) => [x, s.names.voices[x]!] as const)} /></F></> : null}
         <F label="Yönlendirme (isteğe bağlı)"><textarea rows={2} maxLength={1500} className={AREA} value={f.instruction} onChange={(e) => set('instruction')(e.target.value)} /></F>
-        {video && valid && sec > 180 && f.aspect !== '16:9' ? <p className={cn('text-xs', MUTED)}>3 dakikadan uzun video Media Studio’da 16:9 kurulur.</p> : null}
+        {video && valid && sec > 1200 ? <p className="text-xs text-amber-700 dark:text-amber-300">Media Studio 20 dakikadan uzun video kuramaz. Bu sürede senaryo, ses dosyası ve altyazı hazırlanır; videoyu bölümlere ayırmanız gerekir.</p> : video && valid && sec > 180 && f.aspect !== '16:9' ? <p className={cn('text-xs', MUTED)}>3 dakikadan uzun video Media Studio’da 16:9 kurulur.</p> : null}
         {over ? <p role="alert" className="text-sm text-amber-700 dark:text-amber-300">{maybe ? `Tahmin ${usd(cost.data!.usd)}, dosyanın kalan bütçesi ${usd(cost.data!.leftUsd)}. Belgeleriniz kısaysa sığabilir; sığmazsa çağrı yapılmaz ve ücret yazılmaz.` : `Bu yazım için ${usd(cost.data!.usd)} ayrılması gerekiyor, dosyanın kalan bütçesi ${usd(cost.data!.leftUsd)}. ${video ? 'Süreyi kısaltın' : 'Yeni bir dosya açın'} ya da Ayarlar’dan yazım modelini, AI ve bütçe ekranından araştırma sınırını değiştirin.`}</p> : null}
         {cost.data ? <p className={cn('text-xs', MUTED)}>Tahmini üst tutar {usd(cost.data.usd)}{cost.data.files ? `; ${cost.data.files} PDF/görselin uzunluğuna göre değişebilir` : ''}. {cost.data.model} yazar. Seslendirme ayrıca onaylanır.</p> : null}
         <Btn type="submit" kind="primary" busy={busy} disabled={!s.ready || d.research.busy || empty || (over && !maybe)} title={empty ? (own ? 'Önce metin ya da belge ekleyin' : 'Dosyada henüz iddia yok') : (s.blockText ?? undefined)}>{own ? 'Yazdır' : 'Üret'}</Btn>

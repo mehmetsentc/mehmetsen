@@ -48,10 +48,10 @@ export function projectKey(c: ContentRow): string {
   return `ep${sha(`${c.id}:${c.revision}:${c.voice?.at ?? 0}:${placed}:${EDIT_VERSION}:${c.meta.autoEdit !== false}:${looks}`).slice(0, 16)}`
 }
 
-/** Reels dışındaki video 3 dakikayı geçince dikey ya da kare açılamaz: 16:9 kurulur. */
+/** Video 3 dakikayı geçince dikey ya da kare açılamaz: 16:9 kurulur. */
 export const aspectOf = (c: Pick<ContentRow, 'type' | 'meta'>, ms: number): Aspect => {
   const wanted = (c.meta.aspect ?? '9:16') as Aspect
-  return c.type !== 'REELS' && ms > maxTotalMs(wanted) ? '16:9' : wanted
+  return ms > maxTotalMs(wanted) ? '16:9' : wanted
 }
 export const tooLong = (c: Pick<ContentRow, 'type' | 'meta'>, ms: number): string | null => {
   const a = aspectOf(c, ms)

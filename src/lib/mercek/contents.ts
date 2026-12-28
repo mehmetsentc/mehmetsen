@@ -4,7 +4,7 @@ import { getAdminFirestore } from '@/lib/firebase/admin'
 import { Collections } from '@/lib/firebase/collections'
 import { callClaude } from './claude'
 import { canBecomeNews, runChecks, type Checks, type Finding, type Meta } from './checks'
-import { CONTENT_MOVES, CONTENT_TYPES, contentType, LABEL_TEXT, maxSeconds, MODELS, OWN_NOTE, reserveUsd, scriptTokens, tokensOf, STATE_LABEL, type ContentLabel, type ContentState, type ContentTypeId, type Profile, type ProfileId, type VoiceProfileId } from './config'
+import { CONTENT_MOVES, CONTENT_TYPES, contentType, LABEL_TEXT, MODELS, OWN_NOTE, reserveUsd, scriptTokens, tokensOf, STATE_LABEL, type ContentLabel, type ContentState, type ContentTypeId, type Profile, type ProfileId, type VoiceProfileId } from './config'
 import { nonceOf, startJob } from './engine'
 import type { BetaContentBlockParam } from '@anthropic-ai/sdk/resources/beta/messages/messages'
 import { documentBlocks, getDocument } from './documents'
@@ -57,15 +57,10 @@ async function attachments(f: { sources: Labelled<SourceRow> }): Promise<{ block
 const roleFor = (r: ResearchRow) => (isOwn(r) ? 'writeOwn' as const : 'write' as const)
 const maxTokensFor = (type: ContentTypeId, chars: { max: number } | null, seconds: number | null) => (chars ? scriptTokens(chars.max, seconds ?? 60, type !== 'PODCAST') : 16_000)
 const PDF_TOKENS = 40_000
-function assertDuration(o: { type: ContentTypeId; seconds: number | null }): void {
-  const max = maxSeconds(o.type)
-  if (CONTENT_TYPES[o.type].group === 'VIDEO' && (o.seconds ?? 0) > max) throw fail('DURATION', 400, `${CONTENT_TYPES[o.type].name} en çok ${max / 60} dakika olabilir.`)
-}
 /** Düzeltme isteğinde Claude'un önündeki güncel plan: metin değişmese de çekim listesi korunur. */
 const sceneText = (c: ContentRow, label: (id: string) => string) => (c.meta.scenes ?? []).map((s) => [`(${s.part}) ${s.title ?? ''}`, s.text, ...shotsOf(s).map((x) => `- ${x.kind}: ${x.add}${x.find ? ` | ${x.find}` : ''}${x.source ? ` | ${label(x.source)}` : ''}${x.at ? ` | "${x.at}"` : ''}`), editNotes(s).map(([k, v]) => `${k}: ${v}`).join(', ')].filter(Boolean).join('\n')).join('\n\n')
 /** Yazdırmadan önce gösterilen üst tutar. PDF ve görselin uzunluğu bilinmediğinden belge başına varsayımla hesaplanır. */
 export async function contentEstimate(researchId: string, o: { type: ContentTypeId; seconds: number | null; voiceProfile: string }): Promise<{ usd: number; textUsd: number; files: number; leftUsd: number; model: string }> {
-  assertDuration(o)
   const r = await getResearch(researchId)
   const [settings, f, spent, d] = await Promise.all([getSettings(), fileText(r, 'x'), one<{ usd: string }>(sql`SELECT COALESCE(sum(mercek_spent(u)), 0) AS usd FROM mercek_usage u WHERE u.research_id = ${researchId}`), one<{ n: number }>(sql`SELECT count(*)::int AS n FROM mercek_documents d JOIN mercek_sources s ON s.document_id = d.id WHERE d.research_id = ${researchId} AND d.mime <> 'text/plain' AND s.verification <> 'REJECTED'`)])
   const v = settings.voices[o.voiceProfile as VoiceProfileId] ?? settings.voices['arastirmaci-erkek']
@@ -76,7 +71,6 @@ export async function contentEstimate(researchId: string, o: { type: ContentType
 }
 
 export async function startContent(researchId: string, o: GenerateOptions, uid: string, revise?: { content: ContentRow; instruction: string }): Promise<void> {
-  assertDuration(o)
   const r = await getResearch(researchId)
   await assertMaterial(r)
   if (revise) assertEditable(revise.content)

@@ -637,17 +637,17 @@ describe.skipIf(!PORT)('MERCEK: gerçek veritabanı', () => {
       await must('POST', `contents/${cid}/revert`, { revision: 1 })
       expect(await scenes()).toEqual(first)
     })
-    it('süre sınırı: Reels 3, YouTube 20 dakika; tahmin kalan bütçeyi de verir', async () => {
+    it('süre türe göre sınırlanmaz, yalnız teknik tavan vardır; tahmin kalan bütçeyi de verir', async () => {
       const { rid, cid } = await generate({ type: 'YOUTUBE', seconds: 1200 })
       expect(JSON.stringify(requests.at(-1)!.body.messages)).toContain('uzun anlatımı sahnelere böl')
       expect(requests.at(-1)!.body.model).toBe('claude-opus-5-6')
       expect(requests.at(-1)!.body.max_tokens).toBeGreaterThan(70_000)
       const n = requests.length
-      for (const [type, seconds] of [['REELS', 181], ['YOUTUBE', 1201]] as const) {
-        expect((await call('POST', `research/${rid}/contents`, { type, seconds })).body.code).toBe('DURATION')
-        expect((await call('GET', `research/${rid}/content-estimate?type=${type}&seconds=${seconds}`)).body.code).toBe('DURATION')
+      for (const type of ['REELS', 'YOUTUBE'] as const) {
+        expect((await call('POST', `research/${rid}/contents`, { type, seconds: 3601 })).status).toBe(400)
+        expect((await call('GET', `research/${rid}/content-estimate?type=${type}&seconds=3600`)).status).toBe(200)
       }
-      expect((await call('POST', `contents/${cid}/revise`, { instruction: 'x', seconds: 1500 })).body.code).toBe('DURATION')
+      expect((await call('POST', `contents/${cid}/revise`, { instruction: 'x', seconds: 3601 })).status).toBe(400)
       expect(requests.length).toBe(n)
       const [short, long] = [await must('GET', `research/${rid}/content-estimate?type=REELS&seconds=60`), await must('GET', `research/${rid}/content-estimate?type=YOUTUBE&seconds=1200`)]
       expect(long.usd).toBeGreaterThan(short.usd)
@@ -787,16 +787,14 @@ describe.skipIf(!PORT)('MERCEK: gerçek veritabanı', () => {
       const { graveReason } = await import('./media')
       expect(graveReason({ title: '', spot: '', body: `${'uzun metin '.repeat(400)}iki kişi hayatını kaybetti.` } as any)).toBe('ölüm')
     })
-    it('uzun YouTube senaryosu 16:9 kurulur, Kurgu sınırlarına sığar ve sesle birlikte biter; uzun Reels aktarılmaz', async () => {
+    it('uzun YouTube senaryosu 16:9 kurulur, Kurgu sınırlarına sığar ve sesle birlikte biter; uzun Reels de 16:9 olur', async () => {
       const { cid } = await make()
       const c = (await q(`select body, meta from mercek_contents where id=$1`, [cid]))[0]
       const n = Math.ceil(12_000 / c.body.length)
       const old = JSON.parse(c.meta)
       const meta = { ...old, aspect: '9:16', scenes: Array.from({ length: n }, () => old.scenes).flat() }
       await q(`update mercek_contents set body=$2, meta=$3, state='APPROVED', approved_by='root', approved_revision=revision where id=$1`, [cid, Array(n).fill(c.body).join('\n\n'), JSON.stringify(meta)])
-      const reels = await call('POST', `contents/${cid}/media-studio`, {})
-      expect(reels.body).toMatchObject({ code: 'TOO_LONG' })
-      expect((await get(cid)).tooLong).toContain('3 dakika')
+      expect((await get(cid)).tooLong).toBeNull()
       await q(`update mercek_contents set type='YOUTUBE' where id=$1`, [cid])
       const d = await get(cid)
       expect(d.tooLong).toBeNull()

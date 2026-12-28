@@ -79,6 +79,6 @@ export const SCRIPT = obj({
       at: str(80, 'Görüntü girerken söylenen ilk 2-5 sözcük, text içindeki hâliyle birebir'),
     }), 10),
     transition: one(TRANSITIONS), effect: one(SCENE_EFFECTS), sound: one(SCENE_SOUNDS), music: one(MUSIC_PRESETS),
-  }), 90),
+  }), 200),
   claims: labels('Kullanılan iddia etiketi'), sources: labels('Kullanılan kaynak etiketi'), socialCaption: str(900), warnings,
 })

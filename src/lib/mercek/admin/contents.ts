@@ -59,7 +59,7 @@ export const contentHandlers: Handler[] = [
       }
     },
   },
-  { method: 'PATCH', path: 'contents/:id', need: 'mercek:research', run: async ({ params: [cid], body, ctx }) => { await editContent(cid, parse(z.object({ revision: z.number().int(), title: need(240), spot: prose(600).default(''), body: need(60_000) }).strict(), body), ctx.uid); return { ok: true } } },
+  { method: 'PATCH', path: 'contents/:id', need: 'mercek:research', run: async ({ params: [cid], body, ctx }) => { await editContent(cid, parse(z.object({ revision: z.number().int(), title: need(240), spot: prose(600).default(''), body: need(120_000) }).strict(), body), ctx.uid); return { ok: true } } },
   {
     method: 'POST', path: 'contents/:id/revise', need: 'mercek:research',
     run: async ({ params: [cid], body, ctx }) => {
