@@ -9,14 +9,19 @@ const json = (status, data) => new Response(JSON.stringify(data), { status, head
 const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))
 const size = (n) => (Number.isInteger(n) && n >= 512 && n <= 1344 && n % 16 === 0 ? n : 1024)
 
+/** Sitenin açık anahtarı (gizli değildir, yalnız imza doğrular). Sunucu anahtarı değişirse güncel olan KEY_URL'den okunur. */
+const PUBLIC_KEY = 'u4fBcsdJvNsb0NuJsq/d8Jz4ZkkJSVbbvHXDVgnuRmo='
 let cached = null
 async function siteKey() {
   if (cached && Date.now() - cached.at < 600_000) return cached.key
-  const res = await fetch(KEY_URL)
-  if (!res.ok) throw new Error('key')
-  const { key } = await res.json()
-  cached = { at: Date.now(), key: await crypto.subtle.importKey('raw', bytes(key), { name: 'Ed25519' }, false, ['verify']) }
+  const res = await fetch(KEY_URL, { headers: { 'user-agent': 'nahaber-cizim' } })
+  if (!res.ok) throw new Error(`anahtar okunamadı: HTTP ${res.status}`)
+  cached = { at: Date.now(), key: (await res.json()).key }
   return cached.key
+}
+async function signed(sig, body) {
+  const check = async (raw) => crypto.subtle.verify({ name: 'Ed25519' }, await crypto.subtle.importKey('raw', bytes(raw), { name: 'Ed25519' }, false, ['verify']), bytes(sig), new TextEncoder().encode(body))
+  return !!sig && ((await check(PUBLIC_KEY)) || (await check(await siteKey())))
 }
 
 export default {
@@ -26,9 +31,11 @@ export default {
     if (body.length > 12_000) return json(413, { error: 'size' })
     let p
     try {
-      const ok = await crypto.subtle.verify({ name: 'Ed25519' }, await siteKey(), bytes(request.headers.get('x-imza') ?? ''), new TextEncoder().encode(body))
+      const ok = await signed(request.headers.get('x-imza') ?? '', body)
+      if (!ok) console.error('imza tutmadı')
       p = ok ? JSON.parse(body) : null
-    } catch {
+    } catch (e) {
+      console.error('imza denetlenemedi:', String(e?.message ?? e))
       p = null
     }
     if (!p || Math.abs(Date.now() - p.at) > 120_000) return json(401, { error: 'signature' })
@@ -47,6 +54,7 @@ export default {
       return json(200, { image: r.image })
     } catch (e) {
       const text = String(e?.message ?? e)
+      console.error('çizim hatası:', text)
       return /neuron|quota|daily|allocation|4006|429/i.test(text) ? json(429, { error: 'quota' }) : json(502, { error: 'draw' })
     }
   },
