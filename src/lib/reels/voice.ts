@@ -5,7 +5,7 @@ import 'server-only'
  * Env: GOOGLE_TTS_API_KEY (restricted to the TTS API), GOOGLE_TTS_VOICE
  * (default tr-TR-Standard-D), GOOGLE_TTS_RATE (default 1.05).
  */
-import { newsProsodySsml, supportsSsmlProsody, type ProsodyMood, type SentencePauses } from './newsProsody'
+import { newsProsodySsml, storySsml, supportsBreaks, supportsSsmlProsody, type ProsodyMood, type SentencePauses } from './newsProsody'
 import { adjustGeminiUsd, estimateGeminiUsd, refundTtsChars, reserveGeminiUsd, reserveTtsChars } from './ttsQuota'
 import { readWav, wavSeconds, writeWav } from './audio'
 import { sentencesOf } from './director'
@@ -32,7 +32,7 @@ export type VoiceDelivery = { pauses: SentencePauses; style: string }
 export async function synthesizeReelVoice(
   text: string,
   signal?: AbortSignal,
-  choice?: { voice?: string | null; rate?: number | null; mood?: ProsodyMood | null; tuning?: VoiceTuning | null; exact?: boolean; direction?: VoiceDelivery | null },
+  choice?: { voice?: string | null; rate?: number | null; mood?: ProsodyMood | null; tuning?: VoiceTuning | null; exact?: boolean; direction?: VoiceDelivery | null; /** uzun anlatım: cümle cümle durak */ story?: boolean },
 ): Promise<Buffer> {
   const key = process.env.GOOGLE_TTS_API_KEY?.trim()
   if (!key) throw new Error('reels: GOOGLE_TTS_API_KEY is not set')
@@ -46,7 +46,7 @@ export async function synthesizeReelVoice(
   // HABER TONLAMASI: giriş yükselir, kapanış iner (Standard/WaveNet; SSML karakterleri de sayılır)
   const mood = choice?.tuning?.mood ?? choice?.mood
   const pauses = choice?.direction?.pauses ?? null
-  const prosody = (mood || pauses) && supportsSsmlProsody(voice) ? newsProsodySsml(input, mood ?? 'lively', pauses) : null
+  const prosody = choice?.story && supportsBreaks(voice) ? storySsml(input) : (mood || pauses) && supportsSsmlProsody(voice) ? newsProsodySsml(input, mood ?? 'lively', pauses) : null
   const reservation = await reserveTtsChars(prosody ?? input, voice)
   try {
     return await callGoogleTts(key, input, voice, rate, signal, prosody, tuningAudioConfig(choice?.tuning, voice))
@@ -157,7 +157,7 @@ export type GeminiVoiceChoice = { style: string; voice: string; budgetUsd: numbe
 export async function synthesizeReelVoiceEx(
   text: string,
   signal: AbortSignal | undefined,
-  choice: { voice?: string | null; rate?: number | null; mood?: ProsodyMood | null; tuning?: VoiceTuning | null; gemini?: GeminiVoiceChoice | null; fallbackVoice?: string | null; exact?: boolean; direction?: VoiceDelivery | null },
+  choice: { voice?: string | null; rate?: number | null; mood?: ProsodyMood | null; tuning?: VoiceTuning | null; gemini?: GeminiVoiceChoice | null; fallbackVoice?: string | null; exact?: boolean; direction?: VoiceDelivery | null; story?: boolean },
 ): Promise<Spoken> {
   if (parseApiVoice(choice.voice)) {
     // API MERKEZİ SESİ: kota biterse, sağlayıcı yanıt vermezse ya da izin yoksa video sessiz kalmaz; Google sesi okur
@@ -258,17 +258,37 @@ export async function readSameVoice(parts: Part[]): Promise<Spoken[]> {
   return spare ? out.map((x) => ({ wav: x.wav, engine: spare!.engine, ...(spare!.voice ? { voice: spare!.voice } : {}), ...(spare!.note ? { note: spare!.note } : {}) })) : out
 }
 
+/** Bölüm (paragraf) arası ve uzun paragrafın içindeki parça arası. */
+export const STORY_GAP_MS = 950
+const STORY_CHUNK_GAP_MS = 480
+/**
+ * UZUN ANLATIM (29 Ara 2026, MERCEK): paragraflar ayrı okunur. Her bölüm kendi tonuyla başlar ve biter, aralarında
+ * nefes payı kalır. `marks`: her paragrafın seste başladığı an (ms); altyazı ve görüntüler buna göre yerleşir.
+ */
+export async function synthesizeStory(paragraphs: string[], timeoutMs: number, choice: Parameters<typeof synthesizeReelVoiceEx>[2]): Promise<Spoken & { marks: number[] }> {
+  const parts = paragraphs.flatMap((p, n) => voiceChunks(p).map((text) => ({ text, n })))
+  const all = await readSameVoice(parts.map((x) => ({ text: x.text, choice: { ...choice, story: true }, timeoutMs })))
+  const gaps = parts.map((x, i) => (parts[i + 1]?.n === x.n ? STORY_CHUNK_GAP_MS : STORY_GAP_MS))
+  const marks: number[] = []
+  let at = 0
+  for (const [i, x] of parts.entries()) {
+    marks[x.n] ??= Math.round(at)
+    at += wavSeconds(all[i]!.wav) * 1000 + gaps[i]!
+  }
+  return { ...all[0]!, wav: joinWavs(all.map((x) => x.wav), gaps), marks }
+}
+
 /** Parçaları aralarına cümle arası kadar (0,25 sn) sessizlik koyarak birleştirir. */
-function joinWavs(wavs: Buffer[]): Buffer {
+function joinWavs(wavs: Buffer[], gapsMs?: number[]): Buffer {
   const pcm = wavs.map(readWav)
   const sampleRate = pcm[0]!.sampleRate
   if (pcm.some((p) => p.sampleRate !== sampleRate)) throw new Error('reels: ses parçalarının örnekleme hızı farklı')
-  const gap = Math.round(sampleRate * 0.25)
-  const data = new Float32Array(pcm.reduce((n, p) => n + p.data.length, 0) + gap * (pcm.length - 1))
+  const gap = (i: number) => Math.round((sampleRate * (gapsMs?.[i] ?? 250)) / 1000)
+  const data = new Float32Array(pcm.reduce((n, p, i) => n + p.data.length + (i + 1 < pcm.length ? gap(i) : 0), 0))
   let at = 0
-  for (const p of pcm) {
+  for (const [i, p] of pcm.entries()) {
     data.set(p.data, at)
-    at += p.data.length + gap
+    at += p.data.length + gap(i)
   }
   return writeWav({ sampleRate, data })
 }

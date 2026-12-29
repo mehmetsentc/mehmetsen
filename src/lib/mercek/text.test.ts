@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bestMatch, sameQuestion, shortTitle } from './text'
+import { bestMatch, sameQuestion, shortTitle, sourceTitle } from './text'
 
 describe('sahneye alıntı seçimi', () => {
   const quotes = ['sözleşme bedeli 480 milyon lira olarak açıklandı', 'iş artışının yüzde yirmi sınırını aştığı']
@@ -8,6 +8,13 @@ describe('sahneye alıntı seçimi', () => {
     expect(bestMatch('Sözleşme bedeli 480 milyon lira.', quotes, (q) => q)).toBe(quotes[0])
   })
   it('ilgisiz alıntı göstermez', () => expect(bestMatch('Yağmur yarın bütün illerde sürecek.', quotes, (q) => q)).toBeUndefined())
+})
+
+describe('kaynak adı', () => {
+  it('iki kez kodlanmış kesme işareti ekrana kod olarak çıkmaz', () => {
+    expect(sourceTitle(' Müdür Bayram&#8217;ın ölümünde şantaj ')).toBe('Müdür Bayram’ın ölümünde şantaj')
+    expect(sourceTitle('A &amp; B')).toBe('A & B')
+  })
 })
 
 describe('geçici başlık', () => {

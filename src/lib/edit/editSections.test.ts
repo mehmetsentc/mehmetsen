@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { closingSegmentArgs, editFfmpegArgs, joinSegmentsArgs } from './editFfmpeg'
+import { closingSegmentArgs, editFfmpegArgs, joinSegmentsArgs, stillArgs } from './editFfmpeg'
 import { defaultClip, maxTotalMs, parseEdit, renderProblem, timeline, type EditProject, type TextItem, type VideoClip } from './editProject'
 import { needsSections, sectionsOf, sectionTexts } from './editSections'
 
@@ -44,6 +44,24 @@ describe('uzun video bölümleri', () => {
     const b = sectionTexts(t, s[1]!)
     expect(b.map((x) => x.item.id)).toEqual(['sinir', 'sonra'])
     expect(b[1]!.item.startMs).toBe(cut + 800 - s[1]!.baseMs)
+  })
+  it('iş parçacığı sayısı sunucunun çekirdek sayısıyla katlanmaz', () => {
+    // sınırsızken 8 klip + 10 yazılık bölüm 48 çekirdekte ~1800 iş parçacığı açıyordu: «Resource temporarily unavailable» (ffmpeg 245)
+    const c = clips(60, 5000)
+    const s = sectionsOf(c)[1]!
+    const input = { W: 1920, H: 1080, clips: c.slice(s.first, s.last + 1).map((clip, i) => ({ clip, kind: i ? ('image' as const) : ('video' as const), path: `/tmp/${i}`, hasAudio: false })), texts: [], audio: [], outro: null, output: '/tmp/p.mov' }
+    for (const a of [editFfmpegArgs({ ...input, segment: s }), editFfmpegArgs(input), closingSegmentArgs({ W: 1920, H: 1080, outro: { image: '/tmp/o.jpg', sting: null }, output: '/tmp/c.mov' })]) {
+      const g = a.indexOf('-filter_complex_threads')
+      expect(g).toBeGreaterThan(-1)
+      expect(Number(a[g + 1])).toBeLessThanOrEqual(4)
+      const enc = a.indexOf('-threads', a.indexOf('-c:v'))
+      expect(enc).toBeGreaterThan(-1)
+      expect(Number(a[enc + 1])).toBeLessThanOrEqual(8)
+    }
+    const v = editFfmpegArgs({ ...input, segment: s })
+    expect(v.slice(0, v.indexOf('/tmp/0'))).toContain('-threads')
+    const still = stillArgs(input.clips[1]!, 1920, 1080, '/tmp/s.png')
+    expect(still).toContain('-filter_complex_threads')
   })
   it('bölüm komutu tam kare yazar; birleştirme görüntüyü yeniden kodlamaz, sesi bir kez karıştırır', () => {
     const c = clips(60, 5000)

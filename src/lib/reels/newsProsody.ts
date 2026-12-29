@@ -66,3 +66,19 @@ export function newsProsodySsml(text: string, mood: ProsodyMood, pauses?: Senten
   })
   return `<speak>${out.join(' ')}</speak>`
 }
+
+/** Uzun anlatımda durak iletebildiğimiz sesler. Chirp 3 HD de SSML <s> ve <break> okur (resmî belge, 29 Ara 2026). */
+export const supportsBreaks = (voice: string): boolean => supportsSsmlProsody(voice) || /^[a-z]{2}-[A-Z]{2}-Chirp3-HD-/.test(voice)
+
+const TURN = /^(?:Ama|Ancak|Fakat|Oysa|Peki|Yani|Üstelik|Buna rağmen|Bir de)(?=[\s,])/u
+/** Uzun anlatımda cümle sonu durağı (ms): soru havada kalır, kısa vurucu cümle yerine oturur, dönüşten önce nefes alınır. */
+export function storyPauseMs(sentence: string, next: string): number {
+  if (/\?["”»’']*$/.test(sentence)) return 700
+  if (TURN.test(next)) return 620
+  return [...sentence].length < 40 ? 580 : 480
+}
+/** Tek paragrafın SSML'i: her cümle kendi içinde biter (<s>), ardından durağı gelir. Söz eklenmez, çıkarılmaz. */
+export function storySsml(text: string): string {
+  const parts = sentences(text)
+  return `<speak>${parts.map((raw, i) => `<s>${withPhonemes(esc(raw), raw)}</s>${i + 1 < parts.length ? `<break time="${storyPauseMs(raw, parts[i + 1]!)}ms"/>` : ''}`).join('')}</speak>`
+}

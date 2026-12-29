@@ -98,7 +98,7 @@ export const shotSeconds = (seconds: number): [number, number] => (seconds > 120
 export const VIDEO_ASPECTS = ['9:16', '16:9', '1:1', '4:5'] as const
 
 // ── Ses ──────────────────────────────────────────────────────────────────────
-export const VOICE_PROFILE_IDS = ['arastirmaci-erkek', 'arastirmaci-kadin', 'sakin-analist', 'elestirel-yorumcu', 'belgesel'] as const
+export const VOICE_PROFILE_IDS = ['arastirmaci-erkek', 'arastirmaci-kadin', 'sakin-analist', 'elestirel-yorumcu', 'belgesel', 'duygulu-erkek', 'duygulu-kadin'] as const
 export type VoiceProfileId = (typeof VOICE_PROFILE_IDS)[number]
 export type VoiceProfile = { name: string; voice: string; rate: number }
 export const DEFAULT_VOICES: Record<VoiceProfileId, VoiceProfile> = {
@@ -107,6 +107,9 @@ export const DEFAULT_VOICES: Record<VoiceProfileId, VoiceProfile> = {
   'sakin-analist': { name: 'Sakin analist', voice: 'tr-TR-Wavenet-B', rate: 0.94 },
   'elestirel-yorumcu': { name: 'Eleştirel yorumcu', voice: 'tr-TR-Wavenet-E', rate: 1 },
   belgesel: { name: 'Belgesel anlatıcısı', voice: 'tr-TR-Wavenet-B', rate: 0.88 },
+  // Chirp 3 HD: vurgu ve tonlaması WaveNet'ten doğal; aylık hakkı ayrı ve daha küçük
+  'duygulu-erkek': { name: 'Duygulu anlatım, erkek', voice: 'tr-TR-Chirp3-HD-Charon', rate: 1 },
+  'duygulu-kadin': { name: 'Duygulu anlatım, kadın', voice: 'tr-TR-Chirp3-HD-Kore', rate: 1 },
 }
 /** Ses hiç ölçülmediyse kullanılan başlangıç değeri (karakter/saniye). İlk seslendirmeden sonra gerçek ölçüm geçer. */
 export const DEFAULT_CPS = 14.5
