@@ -9,7 +9,9 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type Keybo
 import { createPortal } from 'react-dom'
 import { ArrowLeftToLine, ArrowRightToLine, Captions, ChevronsDown, ChevronsUp, Copy, Crop, Film, Magnet, Mic, Minus, Music, Play, Plus, Scissors, SlidersHorizontal, Smile, Sparkles, Trash2, Type, VolumeX, Zap, type LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { CLOSING_MS, MIN_CLIP_MS, MUSIC_LABEL, SFX_LABEL, SFX_MS, TRANSITION_LABEL, clipMs, type AudioItem, type EditAsset, type TextItem } from '@/lib/edit/editProject'
+import { SCORE_MOOD_LABEL } from '@/lib/edit/score'
+import { trimAudio } from '@/lib/edit/audioEdit'
+import { CLOSING_MS, MIN_CLIP_MS, MUSIC_LABEL, SFX_LABEL, TRANSITION_LABEL, audioLenMs, clipMs, type AudioItem, type EditAsset, type TextItem } from '@/lib/edit/editProject'
 import { videoEffect } from '@/lib/edit/videoEffects'
 import { rollEdge } from '@/lib/edit/slots'
 import { slotShort } from './MercekStudio'
@@ -74,8 +76,9 @@ export interface TimelineProps {
 }
 
 /** Seslendirmenin dalga biçimi (ortadan iki yana). */
-const Wave = memo(function Wave({ peaks }: { peaks: string }) {
-  const v = [...peaks].map((c) => parseInt(c, 36) / 35)
+/** `from`–`to`: dosyanın kullanılan bölümü (0..1). */
+const Wave = memo(function Wave({ peaks, from, to }: { peaks: string; from: number; to: number }) {
+  const v = [...peaks.slice(Math.floor(from * peaks.length), Math.max(Math.floor(from * peaks.length) + 2, Math.ceil(to * peaks.length)))].map((c) => parseInt(c, 36) / 35)
   return (
     <svg aria-hidden="true" viewBox={`0 0 ${v.length} 2`} preserveAspectRatio="none" className="pointer-events-none absolute inset-0 h-full w-full opacity-60">
       <path fill="currentColor" d={`M0 1${v.map((y, x) => `L${x} ${(1 - y * 0.9).toFixed(2)}`).join('')}${v.map((_, i) => v.length - 1 - i).map((x) => `L${x} ${(1 + v[x]! * 0.9).toFixed(2)}`).join('')}Z`} />
@@ -213,13 +216,13 @@ export function Timeline(p: TimelineProps) {
   }
   const moveAudio = (x: AudioItem, len: number) => (dMs: number) => {
     const raw = Math.max(0, x.startMs + dMs)
-    const s = Math.max(0, Math.round(raw + snapDelta(x.endMs === null && x.kind === 'music' ? [raw] : [raw, raw + len], x.id)))
+    const s = Math.max(0, Math.round(raw + snapDelta(x.endMs === null && x.kind === 'music' && !x.assetId ? [raw] : [raw, raw + len], x.id)))
     return (dr: Draft): Draft => ({ ...dr, audio: dr.audio.map((c) => (c.id === x.id ? { ...c, startMs: s, endMs: x.endMs === null ? null : s + (x.endMs - x.startMs) } : c)) })
   }
-  const edgeAudio = (x: AudioItem, stop: number) => (dMs: number) => {
-    const raw = stop + dMs
-    const v = Math.round(raw + snapDelta([raw], x.id))
-    return (dr: Draft): Draft => ({ ...dr, audio: dr.audio.map((c) => (c.id === x.id ? { ...c, endMs: Math.max(x.startMs + MIN_ITEM, v) } : c)) })
+  const edgeAudio = (x: AudioItem, side: 'l' | 'r', edge: number) => (dMs: number) => {
+    const raw = edge + dMs
+    const next = trimAudio(x, side, raw + snapDelta([raw], x.id), assets.get(x.assetId ?? '')?.durationMs ?? null)
+    return (dr: Draft): Draft => ({ ...dr, audio: dr.audio.map((c) => (c.id === x.id ? next : c)) })
   }
   const edgeClip = (i: number, side: 'l' | 'r') => (dMs: number) => {
     const c = d.clips[i]!
@@ -351,7 +354,10 @@ export function Timeline(p: TimelineProps) {
   const ticks = Array.from({ length: Math.floor(span / 1000 / step) + 1 }, (_, i) => i * step)
 
   const textRow = (list: TextItem[]) => lanes(list.map((v) => ({ id: v.id, start: v.startMs, end: v.endMs, v })))
-  const audioEnd = (a: AudioItem) => a.endMs ?? (a.sfx ? a.startMs + SFX_MS[a.sfx] : a.kind === 'voice' && assets.get(a.assetId ?? '')?.durationMs ? a.startMs + assets.get(a.assetId!)!.durationMs! : Math.max(tl.total, a.startMs + 1000))
+  const audioEnd = (a: AudioItem) => {
+    const len = audioLenMs(a, assets.get(a.assetId ?? '')?.durationMs)
+    return len === null ? Math.max(tl.total, a.startMs + 1000) : a.startMs + len
+  }
   const audioRow = (list: AudioItem[]) => lanes(list.map((v) => ({ id: v.id, start: v.startMs, end: audioEnd(v), v })))
 
   const layers = useMemo(
@@ -387,7 +393,8 @@ export function Timeline(p: TimelineProps) {
       {note && !rows.length ? <span className="sticky left-36 inline-flex h-full items-center pl-3 text-[13px] text-[rgb(var(--color-muted))]">{note}</span> : null}
       {rows.map(({ item, lane }) => {
         const a = item.v
-        const name = a.sfx ? SFX_LABEL[a.sfx] : a.kind === 'music' ? (a.music ? MUSIC_LABEL[a.music] : 'Müzik dosyası') : a.text || 'Seslendirme'
+        const file = assets.get(a.assetId ?? '')
+        const name = a.sfx ? SFX_LABEL[a.sfx] : a.score ? `Beste: ${SCORE_MOOD_LABEL[a.score.mood]}` : a.kind === 'music' ? (a.music ? MUSIC_LABEL[a.music] : 'Müzik dosyası') : a.text || 'Seslendirme'
         return (
           <Block
             key={item.id}
@@ -400,12 +407,13 @@ export function Timeline(p: TimelineProps) {
             onKey={onKeySel({ kind: 'audio', id: item.id }, item.start)}
             onMenu={(e) => openMenu(e, { kind: 'audio', id: item.id })}
             onMove={(e) => pickItem(e, { kind: 'audio', id: item.id }, (ev) => gesture(ev, item.id, moveAudio(a, item.end - item.start)))}
-            onRight={a.kind === 'music' ? (e) => pickItem(e, { kind: 'audio', id: item.id }, (ev) => gesture(ev, item.id, edgeAudio(a, item.end))) : undefined}
+            onLeft={a.kind === 'sfx' ? undefined : (e) => pickItem(e, { kind: 'audio', id: item.id }, (ev) => gesture(ev, item.id, edgeAudio(a, 'l', item.start)))}
+            onRight={a.kind === 'sfx' ? undefined : (e) => pickItem(e, { kind: 'audio', id: item.id }, (ev) => gesture(ev, item.id, edgeAudio(a, 'r', item.end)))}
           >
-            {assets.get(a.assetId ?? '')?.peaks ? <Wave peaks={assets.get(a.assetId!)!.peaks!} /> : null}
+            {file?.peaks && file.durationMs ? <Wave peaks={file.peaks} from={(a.inMs ?? 0) / file.durationMs} to={((a.inMs ?? 0) + (item.end - item.start) * (a.speed ?? 1)) / file.durationMs} /> : null}
             {a.volume === 0 ? <VolumeX className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> : null}
             <span className="relative truncate">{name}</span>
-            <span className="relative shrink-0 tabular-nums opacity-80">%{Math.round(a.volume * 100)}</span>
+            <span className="relative shrink-0 tabular-nums opacity-80">{a.speed ? `${String(a.speed).replace('.', ',')}× ` : ''}%{Math.round(a.volume * 100)}</span>
           </Block>
         )
       })}
@@ -427,6 +435,8 @@ export function Timeline(p: TimelineProps) {
     const c = d.clips[i]
     const blank = !!c && assets.get(c.assetId)?.source === 'slot'
     const inside = !!c && p.t > tl.starts[i]! + MIN_CLIP_MS && p.t < tl.ends[i]! - MIN_CLIP_MS
+    const voice = s.kind === 'audio' ? d.audio.find((x) => x.id === s.id) : undefined
+    const within = !!voice && p.t > voice.startMs + 300 && p.t < audioEnd(voice) - 300
     return [
       ...(c ? [
         blank ? { label: 'Görüntü ekle', icon: Plus, run: p.onAddMedia } : { label: 'Klibi aç', icon: Play, run: () => p.onOpenClip(c.id) },
@@ -436,7 +446,12 @@ export function Timeline(p: TimelineProps) {
         { label: 'Çerçeveyi kırp', icon: Crop, run: p.onCrop, off: blank },
         ...(i ? [{ label: 'Geçiş seç', icon: Sparkles, run: () => p.onTransition(c.id) }] : []),
       ] : []),
-      ...(s.kind === 'audio' || p.slots && c ? [] : [{ label: 'Çoğalt', icon: Copy, run: p.onDuplicate }]),
+      ...(voice && voice.kind !== 'sfx' ? [
+        { label: 'Çizgiden böl', icon: Scissors, run: p.onSplit, off: !within },
+        { label: 'Çizginin solunu kırp', icon: ArrowLeftToLine, run: () => p.onTrim('left'), off: !within },
+        { label: 'Çizginin sağını kırp', icon: ArrowRightToLine, run: () => p.onTrim('right'), off: !within },
+      ] : []),
+      ...(p.slots && c ? [] : [{ label: 'Çoğalt', icon: Copy, run: p.onDuplicate }]),
       { label: c && p.slots ? (blank ? 'Önceki görüntüyü sürdür' : 'Görüntüyü çıkar') : 'Sil', icon: Trash2, run: p.onDelete },
     ]
   }
@@ -449,7 +464,7 @@ export function Timeline(p: TimelineProps) {
           <IconButton icon={ArrowRightToLine} label="Çizginin sağını kırp" disabled={none} onClick={() => p.onTrim('right')} />
           <IconButton icon={Crop} label="Çerçeveyi kırp" disabled={!p.canCrop} onClick={p.onCrop} className="max-sm:hidden" />
           <span aria-hidden="true" className="mx-1 h-5 w-px shrink-0 bg-[rgb(var(--color-border))] max-sm:hidden" />
-          <IconButton icon={Copy} label="Çoğalt" disabled={!sel || sel.kind === 'audio'} onClick={p.onDuplicate} />
+          <IconButton icon={Copy} label="Çoğalt" disabled={!sel} onClick={p.onDuplicate} />
           <IconButton icon={Trash2} label="Sil (Delete)" disabled={!sel} onClick={p.onDelete} />
         </div>
         <div className="flex shrink-0 items-center gap-0.5 pr-2">

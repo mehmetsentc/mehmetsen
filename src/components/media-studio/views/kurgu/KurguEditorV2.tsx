@@ -14,6 +14,7 @@ import type { SaverState } from '@/lib/drafts/draftSaver'
 import { ASPECTS, ASPECT_LABEL, TITLE_MAX, clipMs, type Aspect, type EditAsset, type EditProject, type MusicPreset, type TextItem, type TextStyle, type VideoClip } from '@/lib/edit/editProject'
 import type { Sticker } from '@/lib/edit/stickers'
 import type { TextPreset } from '@/lib/edit/textPresets'
+import { cutSound, setCutSound } from '@/lib/edit/narration'
 import { autoEffects } from '@/lib/edit/videoEffects'
 import type { ReelTemplateId } from '@/lib/reels/reelTemplates'
 import { DraftNotice, DraftStatusText } from '@/components/admin/drafts/DraftStatus'
@@ -54,6 +55,9 @@ export interface KurguCtl {
   canUndo: boolean
   canRedo: boolean
   change: (fn: (x: Draft) => Draft) => void
+  audioSpeed: (id: string, speed: number, follow: boolean) => void
+  /** anlatıma uygun geçiş ve sesler */
+  narrate: (grave: boolean, sound: boolean) => void
   setAspect: (a: Draft['aspect']) => void
   edit: Edit
   live: (d: Draft) => void
@@ -282,6 +286,10 @@ export function KurguEditorV2(c: KurguCtl) {
       case 'filter':
         return (
           <EffectsPanel
+            grave={!!m?.studio.data?.grave}
+            onNarrate={(sound) => a().narrate(!!a().mercek?.studio.data?.grave, sound)}
+            sound={target ? cutSound(d, d.clips.indexOf(target))?.sfx ?? null : null}
+            onSound={(s) => a().change((x) => ({ ...x, ...setCutSound(x, x.clips.findIndex((k) => k.id === target?.id), s) }))}
             tab={FX[tool]}
             clips={d.clips}
             target={target}
@@ -307,7 +315,7 @@ export function KurguEditorV2(c: KurguCtl) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tool, d, p, selText, target, textTab, aiTab, shownT, seek, m?.current, m?.uploads, m?.maker.plans, m?.maker.ask, m?.maker.run, m?.maker.quote, m?.studio.data, m?.studio.status, m?.studio.busy, m?.studio.error])
   const props = useMemo(
-    () => <Inspector p={p} d={d} assets={act.current.assets} sel={sel} total={act.current.total} edit={(k, fn) => act.current.edit(k, fn)} onCrop={(id) => act.current.crop(id)} onOpenEffects={openFx} onOpenTexts={openText} synced={!!m} />,
+    () => <Inspector p={p} d={d} assets={act.current.assets} sel={sel} total={act.current.total} edit={(k, fn) => act.current.edit(k, fn)} onCrop={(id) => act.current.crop(id)} onOpenEffects={openFx} onOpenTexts={openText} synced={!!m} onSpeed={(id, v, follow) => act.current.audioSpeed(id, v, follow)} />,
     [p, d, sel, openFx, openText, !!m],
   )
   const used = useMemo(() => new Set(d.clips.map((x) => x.assetId)), [d.clips])

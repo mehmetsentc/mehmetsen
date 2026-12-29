@@ -86,6 +86,7 @@ import {
   renderKeyFor,
   renderProblem,
   timeline,
+  audioLenMs,
   voiceHoldMs,
   type Aspect,
   type Sfx,
@@ -121,6 +122,12 @@ import { CropView, ExportView, ShareView, type CropPreset } from '@/components/m
 import { ExportChecks, useMercekStudio } from '@/components/media-studio/views/kurgu/MercekStudio'
 import { useVisualMaker } from '@/components/media-studio/views/kurgu/VisualMaker'
 import { clearSlot, emptySlots, fillEmpty, fillSlot, findSlot, holdTiming, nextEmpty, rollEdge, skipSlot, slotGroups, slotMs, splitSlot, swapSlots } from '@/lib/edit/slots'
+import { fileMs, gainAt, retime, sourceMs, splitAudio, trimAudio } from '@/lib/edit/audioEdit'
+import { applyPrompt, planScore } from '@/lib/edit/score'
+import { ScorePanel } from '@/components/media-studio/views/kurgu/ScorePanel'
+import { useScoreUrls } from '@/components/media-studio/views/kurgu/scoreAudio'
+import { planNarration } from '@/lib/edit/narration'
+import { transitionLook } from '@/lib/edit/transitionLook'
 import { researchHref } from '@/components/admin/mercek/client'
 import { KurguEditorV2 } from '@/components/media-studio/views/kurgu/KurguEditorV2'
 import { AudioPanel, MediaPanel, NewsView } from '@/components/media-studio/views/kurgu/Panels'
@@ -298,18 +305,40 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
     const clips = x?.mercek ? holdTiming(cur.clips, next.clips, x.assets) : next.clips
     return clips === next.clips ? next : { ...next, clips }
   }, [])
+  const graveRef = useRef(false)
+  /** Projeye göre müzik: bölümler, altyazı ve seslendirmeden okunur; yazılı tarif üstüne uygulanır. */
+  const scoreFor = useCallback((x: Draft, prompt: string, seed: number) => {
+    const at = timeline(x.clips)
+    const all = pRef.current?.assets ?? []
+    return applyPrompt(planScore({
+      texts: x.texts.filter((k) => !k.sticker), parts: x.clips.flatMap((c, i) => (c.slot ? [{ startMs: at.starts[i]!, part: c.slot.part }] : [])),
+      spoken: `${x.title} ${x.caption} ${x.audio.map((k) => (k.kind === 'voice' ? k.text ?? '' : '')).join(' ')}`,
+      totalMs: at.total + voiceHoldMs(at.total, x.audio, all, x.aspect), grave: graveRef.current, research: !!pRef.current?.mercek, seed,
+    }), prompt)
+  }, [])
+  /** Bütün videoya yayılan beste, video değişince yeni akışa kendiliğinden uyar. */
+  const reflow = useCallback((cur: Draft, next: Draft): Draft => {
+    if (next.clips === cur.clips && next.texts === cur.texts) return next
+    const i = next.audio.findIndex((a) => a.score && !a.startMs && a.endMs === null && !a.inMs)
+    if (i < 0) return next
+    const old = next.audio[i]!.score!
+    const { marks } = scoreFor(next, old.prompt ?? '', old.seed)
+    return JSON.stringify(marks) === JSON.stringify(old.marks) ? next : { ...next, audio: next.audio.map((a, k) => (k === i ? { ...a, score: { ...old, marks } } : a)) }
+  }, [scoreFor])
   /** Change the draft (pushes undo history). */
-  const change = useCallback((fn: (x: Draft) => Draft) => {
+  const change = useCallback((fn: (x: Draft) => Draft, timed = false) => {
     streak.current = null
     const cur = dRef.current
     if (!cur) return
-    const next = settle(cur, fn(cur))
+    // `timed`: işlev klipleri kendisi yerine oturttu (ses hızı)
+    const made = timed ? fn(cur) : settle(cur, fn(cur))
+    const next = made === cur ? cur : reflow(cur, made)
     if (next === cur) return
     setPast((h) => [...h.slice(-79), cur])
     setFuture([])
     dRef.current = next
     setDraft(next)
-  }, [settle])
+  }, [settle, reflow])
   /** Live update during a drag gesture (history pushed once at the start via `pushHistory`). */
   const live = useCallback((next: Draft) => {
     dRef.current = next
@@ -399,6 +428,7 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
   const studio = useMercekStudio(p?.mercek, projectId, () => saver.flush(), (id) => router.replace(`/admin/video?e=${id}`))
 
   /** Hazırlanan görseli yerine koyar; kullanıcı bu arada orayı doldurduysa dokunmaz (görsel «Bu projede» listesinde kalır). */
+  graveRef.current = !!studio?.data?.grave
   const maker = useVisualMaker(p?.mercek?.contentId, projectId, (key, project, assetId, replace) => {
     setP(project)
     saver.seen(project.edit)
@@ -562,7 +592,32 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
     setSel({ kind: 'clip', id: c.id })
   }
   addRef.current = addClip
+  /** Hız: anlatımın üstündeki görüntü, yazı ve efektler istenirse sesle birlikte taşınır. */
+  const setAudioSpeed = (id: string, speed: number, follow: boolean) => {
+    const cur = dRef.current
+    if (!cur) return
+    const next = retime(cur, id, speed, p.assets, follow)
+    const long = timeline(next.clips).total
+    if (long > maxTotalMs(cur.aspect) && long > total) return void toast.error(tooLongText(cur.aspect))
+    change((x) => ({ ...x, ...next }), true)
+  }
+  const narrate = (grave: boolean, sound: boolean) => {
+    const cur = dRef.current
+    if (!cur) return
+    const r = planNarration(cur, p.assets, { grave, sound })
+    change((x) => ({ ...x, ...r.d }))
+    toast.success(`${r.transitions} geçiş${sound ? ` ve ${r.sounds} ses efekti` : ''} anlatıma göre yerleştirildi`)
+  }
+  const pickAudio = () => (sel?.kind === 'audio' ? d.audio.find((a) => a.id === sel.id) : undefined)
   const split = () => {
+    const sound = pickAudio()
+    if (sound) {
+      if (d.audio.length >= MAX_AUDIO) return void toast.error(`En fazla ${MAX_AUDIO} ses eklenebilir`)
+      const two = splitAudio(sound, t, fileMs(sound, p.assets))
+      if (!two) return void toast(sound.kind === 'sfx' ? 'Ses efekti bölünmez' : 'Bölmek için oynatma çizgisini sesin içine getirin')
+      change((x) => ({ ...x, audio: x.audio.flatMap((c) => (c.id === sound.id ? two : [c])) }))
+      return setSel({ kind: 'audio', id: two[1].id })
+    }
     const i = sel?.kind === 'clip' ? d.clips.findIndex((c) => c.id === sel.id) : clipAt(t)
     const c = d.clips[i]
     if (!c) return
@@ -576,6 +631,11 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
     setSel({ kind: 'clip', id: b.id })
   }
   const trimTo = (side: 'left' | 'right') => {
+    const a = pickAudio()
+    if (a) {
+      if (!splitAudio(a, t, fileMs(a, p.assets))) return void toast('Oynatma çizgisini sesin içine getirin')
+      return change((x) => ({ ...x, audio: x.audio.map((c) => (c.id === a.id ? trimAudio(c, side === 'left' ? 'l' : 'r', t, fileMs(c, p.assets)) : c)) }))
+    }
     const i = sel?.kind === 'clip' ? d.clips.findIndex((c) => c.id === sel.id) : clipAt(t)
     const c = d.clips[i]
     if (!c) return
@@ -611,6 +671,15 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
       const n = { ...c, id: newItemId(), startMs: c.endMs, endMs: c.endMs + (c.endMs - c.startMs) }
       change((x) => ({ ...x, texts: [...x.texts, n] }))
       setSel({ kind: 'text', id: n.id })
+    } else {
+      const c = pickAudio()
+      if (!c) return
+      if (d.audio.length >= MAX_AUDIO) return void toast.error(`En fazla ${MAX_AUDIO} ses eklenebilir`)
+      const len = audioLenMs(c, fileMs(c, p.assets)) ?? 0
+      const { auto: _auto, ...own } = c
+      const n = { ...own, id: newItemId(), startMs: c.startMs + len, endMs: c.endMs === null ? null : c.endMs + len }
+      change((x) => ({ ...x, audio: [...x.audio, n] }))
+      setSel({ kind: 'audio', id: n.id })
     }
   }
   const selClip = sel?.kind === 'clip' ? d.clips.find((c) => c.id === sel.id) ?? null : null
@@ -651,7 +720,19 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
     const item: AudioItem = { id: newItemId(), kind: 'music', assetId: null, music: m, text: null, startMs: 0, endMs: null, volume: 0.25, fade: true }
     change((x) => ({ ...x, audio: [...x.audio.filter((a) => a.kind !== 'music'), item] }))
     setSel({ kind: 'audio', id: item.id })
-    toast.success(`Müzik: ${MUSIC_LABEL[m]} (önizlemede çalmaz, dışa aktarmada eklenir)`)
+    toast.success(`Müzik: ${MUSIC_LABEL[m]}`)
+  }
+
+  /** Projeye göre müzik; `fresh`: başka bir ezgi. Eski müziğin yerine geçer, ses düzeyi korunur. */
+  const composeMusic = (prompt: string, fresh: boolean) => {
+    const cur = dRef.current
+    if (!cur) return
+    if (!cur.clips.length) return void toast.error('Önce çizelgeye görüntü ekleyin; müzik videonun akışına göre bestelenir')
+    const old = cur.audio.find((a) => a.score)
+    const seed = fresh || !old ? Math.floor(Math.random() * 1_000_000) : old.score!.seed
+    const item: AudioItem = { id: old?.id ?? newItemId(), kind: 'music', assetId: null, music: null, score: scoreFor(cur, prompt, seed), text: null, startMs: 0, endMs: null, volume: old?.volume ?? (graveRef.current ? 0.14 : 0.18), fade: true, fadeInMs: 1500, fadeOutMs: 3500 }
+    change((x) => ({ ...x, audio: [...x.audio.filter((a) => a.kind !== 'music'), item] }))
+    toast.success('Müzik bestelendi; oynatınca duyulur')
   }
 
   /** Ses efekti oynatma anına eklenir; aynı türden istenen kadar olabilir */
@@ -660,7 +741,7 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
     const item: AudioItem = { id: newItemId(), kind: 'sfx', assetId: null, music: null, sfx: s, text: null, startMs: Math.round(Math.min(t, Math.max(0, total - 300))), endMs: null, volume: SFX_VOLUME, fade: false }
     change((x) => ({ ...x, audio: [...x.audio, item] }))
     setSel({ kind: 'audio', id: item.id })
-    toast.success(`${SFX_LABEL[s]} eklendi (önizlemede çalmaz, dışa aktarmada eklenir)`)
+    toast.success(`${SFX_LABEL[s]} eklendi`)
   }
 
   const goTo = async (href: string) => {
@@ -737,13 +818,15 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
         pickPreset={pickPreset}
         pickSticker={pickSticker}
         addMusic={addMusic}
+        audioSpeed={setAudioSpeed}
+        narrate={narrate}
         crop={setCropFor}
         openExport={() => setExportOpen(true)}
         goTo={(href) => void goTo(href)}
         templateLink={(id) => reelsLinkFor(id, p.linkedNewsId)}
         player={(v2) => <Player v2={v2} d={d} assets={assets} tl={tl} t={t} setT={setT} playing={playing} setPlaying={setPlaying} sel={sel} onSelectText={(id) => setSel({ kind: 'text', id })} onMoveText={(id, x, y) => edit(`${id}:yer`, (dr) => ({ ...dr, texts: dr.texts.map((c) => (c.id === id ? { ...c, x, y } : c)) }))} />}
         mediaPanel={<MediaTool p={p} onAdd={addClip} serverAction={serverAction} initial={initialMedia} />}
-        audioPanel={<AudioTool projectId={p.id} ensure={() => saver.ensure()} d={d} onMusic={addMusic} onSfx={addSfx} t={t} serverAction={serverAction} onPick={(id) => setSel({ kind: 'audio', id })} noVoice={!!studio} />}
+        audioPanel={<AudioTool score={<ScorePanel key={p.id} score={d.audio.find((a) => a.score)?.score ?? null} grave={graveRef.current} onMake={composeMusic} onRemove={() => change((x) => ({ ...x, audio: x.audio.filter((a) => !a.score) }))} />} projectId={p.id} ensure={() => saver.ensure()} d={d} onMusic={addMusic} onSfx={addSfx} t={t} serverAction={serverAction} onPick={(id) => setSel({ kind: 'audio', id })} noVoice={!!studio} />}
         mercek={
           studio
             ? {
@@ -1039,27 +1122,41 @@ function Player(props: { v2?: CanvasOptions; d: Draft; assets: Map<string, EditA
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.playing, tl.total, playEnd, d.clips])
 
-  // voice-over preview
+  const scores = useScoreUrls(d.audio, playEnd)
+  // seslendirme, müzik ve efekt önizlemesi; dosya, çalmasına üç saniye kala yüklenir
   useEffect(() => {
+    const all = [...assets.values()]
     d.audio.forEach((a) => {
-      if (a.kind !== 'voice' || !a.assetId) return
-      const url = assets.get(a.assetId)?.url
+      const url = a.score ? scores.get(a.id) : a.assetId ? assets.get(a.assetId)?.url : a.sfx ? `/api/reels/sfx/${a.sfx}` : a.music ? `/api/reels/music/${a.music}` : null
       if (!url) return
+      const loop = !!a.music && !a.assetId
+      const file = fileMs(a, all)
+      const len = audioLenMs(a, file)
+      const end = Math.min(playEnd, len === null ? playEnd : a.startMs + len)
       let el = voiceRefs.current.get(a.id)
+      if (el && el.dataset.url !== url) {
+        el.pause()
+        el = undefined
+      }
       if (!el) {
+        if (t < a.startMs - 3000 || t >= end) return
         el = new Audio(url)
+        el.dataset.url = url
         el.preload = 'auto'
+        el.loop = loop
         voiceRefs.current.set(a.id, el)
       }
-      const end = a.endMs ?? Number.POSITIVE_INFINITY
       const inside = t >= a.startMs && t < end
-      el.volume = Math.min(1, a.volume) * previewVol
       if (props.playing && inside) {
-        const want = (t - a.startMs) / 1000
+        el.volume = gainAt(a, t, end - a.startMs) * previewVol
+        if (el.playbackRate !== (a.speed ?? 1)) el.playbackRate = a.speed ?? 1
+        const src = sourceMs(a, t) / 1000
+        const want = loop && el.duration > 0 ? src % el.duration : src
+        if (Number.isFinite(el.duration) && want >= el.duration - 0.03) return
         if (el.paused) {
           el.currentTime = want
           void el.play().catch(() => undefined)
-        } else if (Math.abs(el.currentTime - want) > 0.4) el.currentTime = want
+        } else if (Math.abs(el.currentTime - want) > 0.4 && !(loop && Math.abs(el.currentTime - want) > el.duration - 1)) el.currentTime = want
       } else if (!el.paused) el.pause()
     })
     voiceRefs.current.forEach((el, id) => {
@@ -1068,7 +1165,7 @@ function Player(props: { v2?: CanvasOptions; d: Draft; assets: Map<string, EditA
         voiceRefs.current.delete(id)
       }
     })
-  }, [t, props.playing, d.audio, assets, previewVol])
+  }, [t, props.playing, d.audio, assets, previewVol, playEnd, scores])
   useEffect(() => {
     const m = voiceRefs.current
     return () => m.forEach((el) => el.pause())
@@ -1093,6 +1190,16 @@ function Player(props: { v2?: CanvasOptions; d: Draft; assets: Map<string, EditA
   const fitCls = clip?.fit === 'cover' ? 'object-cover' : 'object-contain'
   const transform = clip ? `translate(${clip.posX * 50}%, ${clip.posY * 50}%) scale(${clip.scale * anim.scale}) rotate(${clip.rotate}deg) scaleX(${clip.flipH ? -1 : 1})` : undefined
   const mediaStyle = { transform, filter: cssFilter, opacity: anim.opacity, objectViewBox } as CSSProperties
+  // geçiş: örtüşme boyunca önceki klibin son karesi üstte kalır
+  const lap = idx > 0 ? tl.overlaps[idx]! : 0
+  const look = clip && lap && local < lap ? transitionLook(clip.transition, local / lap) : null
+  const before = look ? d.clips[idx - 1]! : null
+  const beforeAsset = before ? assets.get(before.assetId) ?? null : null
+  const beforeUrl = beforeAsset?.source === 'slot' ? null : beforeAsset?.kind === 'image' ? beforeAsset.url : beforeAsset?.posterUrl ?? null
+  const passing = look && before && beforeUrl ? { look, url: beforeUrl, fit: before.fit, style: {
+    transform: `translate(${before.posX * 50}%, ${before.posY * 50}%) scale(${before.scale}) rotate(${before.rotate}deg) scaleX(${before.flipH ? -1 : 1})`,
+    filter: [CSS_FILTER[before.filter], `brightness(${1 + before.brightness})`, `contrast(${before.contrast})`, `saturate(${before.saturation})`].filter(Boolean).join(' '),
+  } } : null
   const visibleTexts = d.texts.filter((x) => t >= x.startMs && t < x.endMs)
   const short = Math.min(fw, fh)
   const fontsReady = useTextPresetFonts()
@@ -1111,7 +1218,7 @@ function Player(props: { v2?: CanvasOptions; d: Draft; assets: Map<string, EditA
     if (asset?.id === firstVideo?.id) setNatural({ w: e.currentTarget.videoWidth, h: e.currentTarget.videoHeight })
     e.currentTarget.currentTime = srcSec
   }
-  if (props.v2) return <CanvasStage o={props.v2} boxRef={boxRef} vidRef={vidRef} w={fw} h={fh} clip={clip} asset={asset} mediaStyle={mediaStyle} fitCls={fitCls} texts={visibleTexts} sel={props.sel} fontsReady={fontsReady} onMeta={onMeta} onMoveText={props.onMoveText} />
+  if (props.v2) return <CanvasStage passing={passing} o={props.v2} boxRef={boxRef} vidRef={vidRef} w={fw} h={fh} clip={clip} asset={asset} mediaStyle={mediaStyle} fitCls={fitCls} texts={visibleTexts} sel={props.sel} fontsReady={fontsReady} onMeta={onMeta} onMoveText={props.onMoveText} />
 
   return (
     <div ref={boxRef} className="relative flex min-h-0 flex-1 items-center justify-center bg-[rgb(var(--color-bg))]">
@@ -1616,7 +1723,7 @@ function NewsMedia({ onPick }: { onPick: (newsId: string) => Promise<void> }) {
   )
 }
 
-function AudioTool({ projectId, ensure, d, onMusic, onSfx, t, serverAction, onPick, noVoice }: { noVoice?: boolean; projectId: string; ensure: () => Promise<boolean>; d: Draft; onMusic: (m: MusicPreset) => void; onSfx: (s: Sfx) => void; t: number; serverAction: (path: string, body: Record<string, unknown>) => Promise<EditProject | null>; onPick: (id: string) => void }) {
+function AudioTool({ score, projectId, ensure, d, onMusic, onSfx, t, serverAction, onPick, noVoice }: { score?: ReactNode; noVoice?: boolean; projectId: string; ensure: () => Promise<boolean>; d: Draft; onMusic: (m: MusicPreset) => void; onSfx: (s: Sfx) => void; t: number; serverAction: (path: string, body: Record<string, unknown>) => Promise<EditProject | null>; onPick: (id: string) => void }) {
   const shell = useStudioShell().active
   const [sub, setSub] = useState<'music' | 'sfx' | VoiceFilter>('music')
   const [text, setText] = useState('')
@@ -1715,7 +1822,7 @@ function AudioTool({ projectId, ensure, d, onMusic, onSfx, t, serverAction, onPi
   }
   if (shell)
     return (
-      <AudioPanel noVoice={noVoice}
+      <AudioPanel score={score} noVoice={noVoice}
         tab={sub === 'music' || sub === 'sfx' ? sub : 'voice'}
         setTab={(v) => setSub(v === 'voice' ? 'tumu' : v)}
         music={current?.music ?? null}

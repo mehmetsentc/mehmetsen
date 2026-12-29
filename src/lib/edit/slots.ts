@@ -146,12 +146,16 @@ export function holdTiming(prev: VideoClip[], next: VideoClip[], assets: EditAss
   if (prev === next || prev.length !== next.length || prev.some((c, i) => c.id !== next[i]!.id)) return next
   if (prev.every((c, i) => c.speed === next[i]!.speed && c.transition === next[i]!.transition)) return next
   const tl = timeline(prev)
-  const out = [...next]
+  return fitClips(next, [...tl.starts, tl.total], assets)
+}
+/** Klipleri verilen başlangıçlara oturtur (`marks`: her klibin başı ve en sonda bitiş). Fark kaynaktan alınır, yetmezse video yavaşlar. */
+export function fitClips(clips: VideoClip[], marks: number[], assets: EditAsset[]): VideoClip[] {
+  const out = [...clips]
   // sondan başa: örtüşme sonraki klibin son süresine bağlıdır
   for (let i = out.length - 1; i >= 0; i--) {
     const c = out[i]!
     const after = out[i + 1]
-    const gap = after ? tl.starts[i + 1]! - tl.starts[i]! : clipMs(prev[i]!)
+    const gap = marks[i + 1]! - marks[i]!
     let want = gap
     for (let k = 0; after && k < 3; k++) want = gap + overlapMs({ inMs: 0, outMs: want, speed: 1 }, after)
     if (want === clipMs(c)) continue

@@ -2,8 +2,11 @@
 
 /** KURGU V2 — sağ panel: seçili öğenin özellikleri; seçim yoksa proje ayarları. Yalnız motorun uyguladığı alanlar vardır. */
 import { AlignCenterHorizontal, AlignCenterVertical, ArrowLeft, ArrowRight, BringToFront, Crop, FlipHorizontal, RotateCw, SendToBack, Type } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { cn } from '@/lib/utils'
-import { ASPECTS, ASPECT_LABEL, CAPTION_MAX, FILTERS, FILTER_LABEL, MUSIC_LABEL, MUSIC_PRESETS, SFX, SFX_LABEL, TEXT_MAX, TEXT_STYLES, TEXT_STYLE_LABEL, TRANSITIONS, TRANSITION_LABEL, clipMs, type Aspect, type AudioItem, type EditAsset, type EditProject, type FilterPreset, type MusicPreset, type Sfx, type TextItem, type TextStyle, type Transition, type VideoClip } from '@/lib/edit/editProject'
+import { trimAudio } from '@/lib/edit/audioEdit'
+import { SCORE_LEADS, SCORE_LEAD_LABEL, SCORE_MOODS, SCORE_MOOD_LABEL, type Score, type ScoreLead, type ScoreMood } from '@/lib/edit/score'
+import { AUDIO_SPEED_MAX, AUDIO_SPEED_MIN, FADE_MAX_MS, audioLenMs, fadesOf, ASPECTS, ASPECT_LABEL, CAPTION_MAX, FILTERS, FILTER_LABEL, MUSIC_LABEL, MUSIC_PRESETS, SFX, SFX_LABEL, TEXT_MAX, TEXT_STYLES, TEXT_STYLE_LABEL, TRANSITIONS, TRANSITION_LABEL, clipMs, type Aspect, type AudioItem, type EditAsset, type EditProject, type FilterPreset, type MusicPreset, type Sfx, type TextItem, type TextStyle, type Transition, type VideoClip } from '@/lib/edit/editProject'
 import { sticker as stickerOf } from '@/lib/edit/stickers'
 import { textPreset } from '@/lib/edit/textPresets'
 import { videoEffect } from '@/lib/edit/videoEffects'
@@ -24,6 +27,8 @@ export interface InspectorProps {
   sel: Sel
   total: number
   edit: Edit
+  /** sesin hızı; `follow`: görüntü ve yazılar da uyar */
+  onSpeed: (id: string, speed: number, follow: boolean) => void
   onCrop: (clipId: string) => void
   onOpenEffects: (tab: 'efekt' | 'gecis' | 'filtre') => void
   onOpenTexts: (tab: 'sablon' | 'cikartma') => void
@@ -221,14 +226,49 @@ function TextProps({ d, x, edit, total, onOpenTexts }: InspectorProps & { x: Tex
   )
 }
 
-function AudioProps({ a, edit, total }: InspectorProps & { a: AudioItem }) {
+const SPEEDS = [[0.75, '0,75×'], [0.9, '0,9×'], [1, '1×'], [1.1, '1,1×'], [1.25, '1,25×'], [1.5, '1,5×']] as const
+/** Sürgü bırakılınca uygulanır: her adımda 98 görüntü yeniden hesaplanmasın. */
+function Speed({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+  const [v, setV] = useState(value)
+  useEffect(() => setV(value), [value])
+  const done = () => v !== value && onChange(v)
+  return (
+    <>
+      <Choice label="Hız" cols={3} options={SPEEDS} value={value} onChange={onChange} />
+      <label className="block">
+        <span className="flex justify-between text-[13px] text-[rgb(var(--color-body))]"><span>İnce ayar</span><span className="tabular-nums">{v.toFixed(2).replace('.', ',')}×</span></span>
+        <input type="range" aria-label="Hız, ince ayar" aria-valuetext={`${v.toFixed(2).replace('.', ',')} kat`} min={AUDIO_SPEED_MIN} max={AUDIO_SPEED_MAX} step={0.05} value={v} onChange={(e) => setV(Math.round(Number(e.target.value) * 100) / 100)} onPointerUp={done} onKeyUp={done} onBlur={done} className="st-range mt-1.5 block" />
+      </label>
+    </>
+  )
+}
+
+function AudioProps({ a, edit, total, assets, onSpeed, d }: InspectorProps & { a: AudioItem }) {
+  const [follow, setFollow] = useState(true)
+  const file = assets.get(a.assetId ?? '')?.durationMs ?? null
+  const len = audioLenMs(a, file)
+  const shown = len ?? Math.max(1000, total - a.startMs)
+  const [fadeIn, fadeOut] = fadesOf(a, shown)
+  const carries = a.kind === 'voice' && (d.clips.length > 0 || d.texts.length > 0)
+  const setScore = (v: Partial<Score>) => upd({ score: { ...a.score!, ...v } })
   const upd = (v: Partial<AudioItem>) => edit(`${a.id}:${Object.keys(v).join()}`, (dr) => ({ ...dr, audio: dr.audio.map((k) => (k.id === a.id ? { ...k, ...v } : k)) }))
   const music = a.kind === 'music'
   const sfx = a.kind === 'sfx'
   return (
     <div key={a.id}>
       <Group id="ses-kaynak" title={music ? 'Parça' : sfx ? 'Efekt' : 'Okunan metin'} open>
-        {music ? (
+        {a.score ? (
+          <>
+            <Field label="Ton">
+              <select className="st-input" value={a.score.mood} onChange={(e) => setScore({ mood: e.target.value as ScoreMood })}>{SCORE_MOODS.map((m) => <option key={m} value={m}>{SCORE_MOOD_LABEL[m]}</option>)}</select>
+            </Field>
+            <Field label="Ezgi çalgısı">
+              <select className="st-input" value={a.score.lead ?? 'piyano'} onChange={(e) => setScore({ lead: e.target.value as ScoreLead })}>{SCORE_LEADS.map((m) => <option key={m} value={m}>{SCORE_LEAD_LABEL[m]}</option>)}</select>
+            </Field>
+            <Range label="Tempo" value={a.score.tempo ?? 1} min={0.6} max={1.5} step={0.05} k={100} unit="%" onChange={(tempo) => setScore({ tempo })} />
+            <Toggle label="Davul" checked={a.score.drums ?? !['agir', 'umut'].includes(a.score.mood)} onChange={(drums) => setScore({ drums })} />
+          </>
+        ) : music ? (
           a.assetId ? <p className="st-text">Yüklenen müzik dosyası</p> : (
             <select aria-label="Müzik" className="st-input" value={a.music ?? 'modern'} onChange={(e) => upd({ music: e.target.value as MusicPreset })}>
               {MUSIC_PRESETS.map((m) => <option key={m} value={m}>{MUSIC_LABEL[m]}</option>)}
@@ -241,14 +281,32 @@ function AudioProps({ a, edit, total }: InspectorProps & { a: AudioItem }) {
         ) : (
           <p className="st-text whitespace-pre-wrap">{a.text}</p>
         )}
-        <p className="st-meta">{sfx ? 'Efekt önizlemede çalmaz; dışa aktarınca eklenir.' : music ? 'Müzik önizlemede çalmaz; dışa aktarınca eklenir.' : 'Metni değiştirmek için silip Ses bölümünden yeniden üretin.'}</p>
+        {a.score ? <p className="st-meta">Bu video için bestelendi. Yazılı tarif Ses bölümünün Müzik sekmesindedir.</p> : sfx || music ? null : <p className="st-meta">Metni değiştirmek için silip Ses bölümünden yeniden üretin.</p>}
       </Group>
       <Group id="ses-duzey" title="Ses" open>
         <Range label="Ses düzeyi" value={a.volume} min={0} max={2} step={0.05} k={100} unit="%" onChange={(v) => upd({ volume: v })} />
-        {sfx ? null : <Toggle label="Yumuşak giriş ve çıkış" checked={a.fade} onChange={(fade) => upd({ fade })} />}
+        {sfx ? null : (
+          <>
+            <Range label="Yumuşak giriş" value={Math.round(fadeIn)} min={0} max={FADE_MAX_MS} step={100} k={0.001} digits={1} unit="sn" onChange={(v) => upd({ fadeInMs: Math.round(v) })} />
+            <Range label="Yumuşak çıkış" value={Math.round(fadeOut)} min={0} max={FADE_MAX_MS} step={100} k={0.001} digits={1} unit="sn" onChange={(v) => upd({ fadeOutMs: Math.round(v) })} />
+          </>
+        )}
       </Group>
+      {sfx || a.score ? null : (
+        <Group id="ses-hiz" title="Hız" open>
+          <Speed value={a.speed ?? 1} onChange={(v) => onSpeed(a.id, v, carries && follow)} />
+          {carries ? <Toggle label="Görüntü ve yazılar sese uysun" checked={follow} onChange={setFollow} /> : null}
+          <p className="st-meta">Sesin tonu değişmez.{len !== null ? ` Şu anki süre ${fmt(len)}.` : ''}{carries && !follow ? ' Kapalıyken görüntü ve altyazılar yerinde kalır, sesle eşleşmesi kayar.' : ''}</p>
+        </Group>
+      )}
       <Group id="ses-zaman" title="Zaman" open>
         <Range label="Başlangıç" value={a.startMs} min={0} max={Math.max(total, 1000)} step={100} k={0.001} digits={1} unit="sn" onChange={(v) => upd({ startMs: Math.round(v), ...(a.endMs === null ? {} : { endMs: Math.round(v) + (a.endMs - a.startMs) }) })} />
+        {sfx || music ? null : (
+          <>
+            <Range label="Baştan kırp" value={a.inMs ?? 0} min={0} max={Math.max(a.inMs ?? 0, (file ?? 0) - 300)} step={100} k={0.001} digits={1} unit="sn" onChange={(v) => edit(`${a.id}:kirp`, (dr) => ({ ...dr, audio: dr.audio.map((k) => (k.id === a.id ? trimAudio(k, 'l', k.startMs + (v - (k.inMs ?? 0)) / (k.speed ?? 1), file) : k)) }))} />
+            <p className="st-meta">Bölmek için çizgiyi istediğiniz yere getirip S tuşuna basın. Q sol, W sağ tarafı kırpar; parçaları çizelgede sürükleyebilirsiniz.</p>
+          </>
+        )}
         {music ? (
           <>
             <Toggle label="Video bitene kadar sürsün" checked={a.endMs === null} onChange={(v) => upd({ endMs: v ? null : Math.max(a.startMs + 300, Math.round(total)) })} />

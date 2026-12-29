@@ -105,7 +105,7 @@ export const LIST_PACK_INFO: Record<ListPack, PackInfo> = {
 
 export const LIST_TRANSITIONS = [...TRANSITIONS, 'karisik'] as const
 export type ListTransition = (typeof LIST_TRANSITIONS)[number]
-export const LIST_TRANSITION_LABEL: Record<ListTransition, string> = { none: 'Kesme', fade: 'Kararma', dissolve: 'Çözülme', slideleft: 'Sola kay', slideright: 'Sağa kay', slideup: 'Yukarı kay', wipeleft: 'Silme', circleopen: 'Daire açılış', zoomin: 'Yakınlaşarak', fadewhite: 'Parlama', karisik: 'Karışık (pakete göre dönüşümlü)' }
+export const LIST_TRANSITION_LABEL: Record<ListTransition, string> = { none: 'Kesme', fade: 'Yumuşak geçiş', dissolve: 'Çözülme', slideleft: 'Sola kay', slideright: 'Sağa kay', slideup: 'Yukarı kay', wipeleft: 'Silme', circleopen: 'Daire açılış', zoomin: 'Yakınlaşarak', fadewhite: 'Parlama', fadeblack: 'Kararma', hblur: 'Bulanıklaşma', smoothleft: 'Yumuşak silme', radial: 'Saat yönü', karisik: 'Karışık (pakete göre dönüşümlü)' }
 
 export const SFX_NAMES = ['whoosh-up', 'whoosh-down', 'click', 'intro-zoom', 'intro-slide', 'outro-follow'] as const
 export type SfxName = (typeof SFX_NAMES)[number]
