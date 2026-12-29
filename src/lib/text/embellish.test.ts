@@ -11,6 +11,8 @@ describe('haberde yazmayan süs ve teselli', () => {
     ['Yürekleri ağza getiren olayda kimse yaralanmazken, 3 evde maddi hasar meydana geldi.', 'Olayda 3 evde maddi hasar meydana geldi.'],
     ['Bir anda neye uğradığını şaşıran ev sakinleri büyük korku yaşadı, yangın köyde de paniğe neden oldu.', 'Ev sakinleri büyük korku yaşadı, yangın köyde de paniğe neden oldu.'],
     ['Üç evde hasar oluştu ve yaralanan olmadı.', 'Üç evde hasar oluştu.'],
+    ['Kimsenin yaralanmadığı olayda, yangın çıkan 3 evde maddi hasar meydana geldi.', 'Olayda, yangın çıkan 3 evde maddi hasar meydana geldi.'],
+    ['Can kaybı yaşanmayan yangında, 3 ev hasar gördü.', 'Yangında, 3 ev hasar gördü.'],
     ['Can kaybı yaşanmazken, yangın söndürüldü.', 'Yangın söndürüldü.'],
   ])('%s', (bad, good) => {
     expect(dropEmbellishment(bad, SOURCE)).toBe(good)
@@ -24,6 +26,10 @@ describe('haberde yazmayan süs ve teselli', () => {
   })
   it('yaralı bildiren cümleye dokunulmaz', () => {
     for (const s of ['Kazada 3 kişi yaralandı, ölen olmadı mı sorusu yanıt bekliyor.', 'Kimse yardım etmezken, komşusu koştu.', 'Yaralılar hastaneye kaldırılırken, 2 kişi gözaltına alındı.']) expect(dropEmbellishment(s, SOURCE)).toBe(s)
+  })
+  it.each(['Kimsenin yaralanmadığı belirtildi.', 'Kimse yaralanmadı.', 'Kimsenin zarar görmediği öğrenildi.', 'Kimse yara almazken, ev yandı.', 'Yaralanan kimsenin olmadığı öğrenildi.', 'Can kaybı ya da yaralanma olmadığı belirlendi.', 'Olayda kimseye bir şey olmadı.'])('dayanaksızsa kapıya takılır: %s', (s) => {
+    expect(factProblem(s, { title: '', summary: '', body: SOURCE })).not.toBeNull()
+    expect(factProblem(s, { title: '', summary: '', body: `${SOURCE} Can kaybı ve yaralanan olmadı. Ölen ya da yaralanan olmadı.` })).toBeNull()
   })
   it('«kimse yardımcı olmadı» yaralı bilgisi sayılmaz', () => {
     expect(factProblem('Mahallede kimse yardımcı olmadı.', { title: '', summary: '', body: SOURCE })).toBeNull()
