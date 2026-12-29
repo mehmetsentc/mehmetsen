@@ -9,6 +9,7 @@ import { fetchPublicFollow, publicFetch, readBodyLimited, type PublicFetch } fro
 import { canFetchUrl } from '@/services/crawler/http/robots'
 import type { HostLookup } from '@/services/crawler/url/ssrf'
 import { extractArticle } from '@/services/crawler/extract/pipeline'
+import { sourceTitle } from './text'
 
 const UA = 'Mozilla/5.0 (compatible; NaHaberMercek/1.0)'
 const MAX = 3 * 1024 * 1024
@@ -58,7 +59,7 @@ export async function readPage(raw: string): Promise<Page> {
     const text = (a.articleBodyText || plainText(html)).replaceAll('\u0000', '').trim()
     if (text.length < 80) return { ok: false, reason: 'Sayfada okunabilir metin bulunamadı' }
     const at = a.publishedAt ? new Date(a.publishedAt) : null
-    return { ok: true, url: r.url, title: a.title?.trim() || r.url, text: text.slice(0, 60_000), publishedAt: at && !Number.isNaN(+at) ? at.toISOString() : null, image: a.mainImageUrl ?? null }
+    return { ok: true, url: r.url, title: sourceTitle(a.title ?? '') || r.url, text: text.slice(0, 60_000), publishedAt: at && !Number.isNaN(+at) ? at.toISOString() : null, image: a.mainImageUrl ?? null }
   } catch (e) {
     return { ok: false, reason: why(e) }
   }

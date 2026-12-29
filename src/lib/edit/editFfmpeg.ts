@@ -31,11 +31,12 @@ export function hdrKindOf(ffmpegInfo: string): HdrKind {
 }
 
 /**
- * HDR → SDR (BT.709). HLG SDR ile geriye uyumlu: doğrudan dönüşüm doğru renk verir ve hızlıdır.
+ * HDR → SDR (BT.709). HLG SDR ile geriye uyumlu: eğri SDR sayılır (tin=bt709), yalnız renk uzayı çevrilir.
+ * tin=arib-std-b67 parlaklığı 1000 nit'e açar, açık alanlar bembeyaz kesilir.
  * PQ için ton eşleme gerekir (hable).
  */
 export function hdrToSdrFilters(hdr: HdrKind): string[] {
-  if (hdr === 'hlg') return ['zscale=tin=arib-std-b67:pin=bt2020:min=bt2020nc:t=bt709:p=bt709:m=bt709:r=tv', 'format=yuv420p']
+  if (hdr === 'hlg') return ['zscale=tin=bt709:pin=bt2020:min=bt2020nc:t=bt709:p=bt709:m=bt709:r=tv', 'format=yuv420p']
   if (hdr === 'pq')
     return [
       'zscale=tin=smpte2084:pin=bt2020:min=bt2020nc:t=linear:npl=100',

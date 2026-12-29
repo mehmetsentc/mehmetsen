@@ -1,4 +1,5 @@
 /** Metin yardımcıları (saf): alıntı denetimi, dış içerik ayracı, talimat kaçırma işaretleri. */
+import { decodeHtmlEntities } from '@/lib/newsContentCleanup'
 
 /** Karşılaştırma için: Türkçe küçük harf, noktalama ve boşluk farkı yok sayılır. */
 export const fold = (s: string) => s.toLocaleLowerCase('tr-TR').normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
@@ -19,6 +20,9 @@ const INJECTION = [
 ]
 /** Kaynak metninde AI'ya yazılmış talimat izi. Kaynak silinmez; işaretlenir ve editöre gösterilir. */
 export const looksInjected = (s: string) => INJECTION.some((r) => r.test(s))
+
+/** Bazı siteler başlığı iki kez kodlar («Bayram&#8217;ın»); ad kartta ve listede düz yazı görünür. */
+export const sourceTitle = (s: string) => decodeHtmlEntities(s).trim()
 
 /** Alıntının geçtiği yeri de içeren, en çok `max` karakterlik parça. */
 export function excerptAround(text: string, quote: string, max: number): string {

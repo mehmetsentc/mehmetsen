@@ -9,7 +9,9 @@ describe('HDR kaynak', () => {
     expect(hdrKindOf('')).toBeNull()
   })
   it('HLG doğrudan BT.709\'a çevrilir, PQ ton eşlenir, SDR dokunulmaz', () => {
-    expect(hdrToSdrFilters('hlg').join(',')).toContain('tin=arib-std-b67')
+    // HLG eğrisi SDR gibi okunur; tin=arib-std-b67 ile zimg 1000 nit'e açıp gökyüzünü bembeyaz patlatıyordu (29 Ara, Marmara görüntüsü)
+    expect(hdrToSdrFilters('hlg').join(',')).toContain('zscale=tin=bt709:pin=bt2020:min=bt2020nc:t=bt709:p=bt709:m=bt709')
+    expect(hdrToSdrFilters('hlg').join(',')).not.toContain('arib-std-b67')
     expect(hdrToSdrFilters('pq').join(',')).toContain('tonemap=tonemap=hable')
     expect(hdrToSdrFilters(null)).toEqual([])
   })

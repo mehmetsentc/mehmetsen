@@ -14,7 +14,7 @@ import { eventsOf, sourcesOf } from './file'
 import { pieces, shotsOf, slotTimes, timeScenes, type Scene } from './shots'
 import { cpsOf, spoken, splitCues, timeCues, type Cue } from './speech'
 import { audit, fail, rows, sha, sql } from './store'
-import { bestMatch } from './text'
+import { bestMatch, sourceTitle } from './text'
 
 const BUCKET = process.env.FIREBASE_STORAGE_BUCKET ?? `${process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID}.firebasestorage.app`
 
@@ -159,7 +159,7 @@ async function buildProject(c: ContentRow, uid: string): Promise<{ projectId: st
         continue
       }
       const q = !mine && x.kind === 'DOCUMENT' ? bestMatch(t.scene.text, quotes.filter((z) => !shown.has(z.id)), (z) => z.quote) : undefined
-      if (q) { shown.add(q.id); cut(await cardAsset({ kind: 'QUOTE', quote: q.quote.slice(0, 260), source: q.name.slice(0, 90) }, 'Alıntı'), times[i]!, slot(), !i); continue }
+      if (q) { shown.add(q.id); cut(await cardAsset({ kind: 'QUOTE', quote: q.quote.slice(0, 260), source: sourceTitle(q.name).slice(0, 90) }, 'Alıntı'), times[i]!, slot(), !i); continue }
       const s = slot()
       cut(empty.id, times[i]!, s, !i)
       if (mine) placed.push({ key: s.key, asset: mine })
