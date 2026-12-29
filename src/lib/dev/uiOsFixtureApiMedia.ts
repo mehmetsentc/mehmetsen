@@ -246,7 +246,7 @@ const API_VOICES: ApiVoicesResponse = {
   providers: [
     {
       id: 'fikstur-a', name: 'Fikstür Sağlayıcı A', licence: 'ALLOWED', blocked: null, voices: 2,
-      quotas: [{ name: 'Aylık karakter', metric: 'characters', period: 'month', limit: 10_000, remaining: 6_420, resetsAt: iso(Date.UTC(2027, 0, 1)), verified: true }],
+      quotas: [{ name: 'Aylık karakter', metric: 'CHARACTER', period: 'MONTH', limit: 10_000, remaining: 6_420, resetsAt: iso(Date.UTC(2027, 0, 1)), verified: true }],
     },
     {
       // kalan kota sıfır (kenar durum)

@@ -16,6 +16,7 @@ import { toSrt } from '../speech'
 import { audit, fail, getResearch, iso, j, one, rows, sql } from '../store'
 import { drawVisual, planVisuals, visualEstimate } from '../visualMake'
 import { VISUAL_SPEC } from '../visuals'
+import { choiceId } from '../voiceChoice'
 import { sampleContent, synthesizeContent, voiceEstimate } from '../voice'
 import { addPage, checkPage, type WatchPage } from '../watch'
 import { createResearch } from './research'
@@ -57,7 +58,7 @@ export const contentHandlers: Handler[] = [
       const [checks, revisions] = await Promise.all([checksFor(c), rows<{ revision: number; title: string; created_by: string; created_at: string }>(sql`SELECT revision, title, created_by, created_at FROM mercek_content_revisions WHERE content_id = ${cid} ORDER BY revision DESC LIMIT 30`)])
       const video = contentType(c.type)?.group === 'VIDEO'
       return {
-        content: { ...row({ ...c, research_title: r.title }), spot: c.spot, body: c.body, meta: c.meta, manual: c.checks, approvedAt: iso(c.approved_at), voice: c.voice ? { seconds: c.voice.seconds, chars: c.voice.chars, stale: c.voice.revision !== c.revision, note: c.voice.note ?? null, at: c.voice.at } : null },
+        content: { ...row({ ...c, research_title: r.title }), spot: c.spot, body: c.body, meta: c.meta, manual: c.checks, approvedAt: iso(c.approved_at), voice: c.voice ? { seconds: c.voice.seconds, chars: c.voice.chars, stale: c.voice.revision !== c.revision, choice: c.voice.choice ?? null, note: c.voice.note ?? null, at: c.voice.at } : null },
         checks, moves: CONTENT_MOVES[c.state].filter(() => hasPermission(ctx.role, 'mercek:research')), canBecomeNews: canBecomeNews(c.type), humanChecks: isOwn(r) ? OWN_CHECKS : HUMAN_CHECKS, replyStates: REPLY_STATES, ...(video ? { duration: durationMs(c), projectCurrent: c.project_id === projectKey(c), grave: graveReason(c), tooLong: tooLong(c, durationMs(c).ms) } : {}),
         revisions: revisions.map((x) => ({ revision: x.revision, title: x.title, ai: x.created_by === 'ai', at: iso(x.created_at) })), busy: !!r.lease_until && new Date(r.lease_until).getTime() > Date.now(), job: r.run.job ?? null,
       }
@@ -117,15 +118,16 @@ export const contentHandlers: Handler[] = [
   { method: 'POST', path: 'contents/:id/visuals/plan', need: 'mercek:research', run: async ({ params: [cid], body, ctx }) => { const p = parse(z.object({ projectId, keys: z.array(slotKey).min(1).max(PLAN_BATCH) }).strict(), body); return planVisuals(await getContent(cid), p.projectId, p.keys, ctx.uid) } },
   { method: 'POST', path: 'contents/:id/visuals/draw', need: 'mercek:research', run: async ({ params: [cid], body, ctx }) => { const p = parse(z.object({ projectId, key: slotKey, spec: VISUAL_SPEC }).strict(), body); return drawVisual(await getContent(cid), p.projectId, p.key, p.spec, ctx.uid) } },
   { method: 'GET', path: 'contents/:id/voice-estimate', need: 'mercek:read', run: async ({ params: [cid], query }) => voiceEstimate(await getContent(cid), query.get('profile') ?? '') },
-  { method: 'POST', path: 'contents/:id/voice-sample', need: 'mercek:research', run: async ({ params: [cid], body }) => sampleContent(await getContent(cid), parse(z.object({ profile: z.enum(VOICE_PROFILE_IDS) }).strict(), body).profile) },
+  { method: 'POST', path: 'contents/:id/voice-sample', need: 'mercek:research', run: async ({ params: [cid], body }) => sampleContent(await getContent(cid), parse(z.object({ profile: choiceId }).strict(), body).profile) },
   {
     // Karakter sayısı ekrandaki tahminle aynı değilse metin değişmiştir; ücretli çağrı yapılmaz.
     method: 'POST', path: 'contents/:id/voice', need: 'mercek:research',
     run: async ({ params: [cid], body, ctx }) => {
-      const p = parse(z.object({ profile: z.enum(VOICE_PROFILE_IDS), chars: z.number().int() }).strict(), body)
+      const p = parse(z.object({ profile: choiceId, chars: z.number().int() }).strict(), body)
       const c = await getContent(cid)
       const e = await voiceEstimate(c, p.profile)
       if (e.chars !== p.chars) throw fail('ESTIMATE_CHANGED', 409, 'Metin değişti; tahmini yeniden görüp onaylayın.')
+      if (e.overFree) throw fail('VOICE_BLOCKED', 409, e.cost)
       const { isMercekTtsEnabled } = await import('../flags')
       if (!isMercekTtsEnabled()) throw fail('TTS_DISABLED', 409, 'Seslendirme bu sunucuda kapalı (MERCEK_TTS_ENABLED).')
       await startJob(c.research_id, 'VOICE', ctx.uid, () => synthesizeContent(c, p.profile, ctx.uid))

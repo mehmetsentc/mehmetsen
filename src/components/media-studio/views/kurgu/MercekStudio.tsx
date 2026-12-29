@@ -11,7 +11,9 @@ import toast from 'react-hot-toast'
 import { api, useMercek, usePoll, type ContentDetail, type Status } from '@/components/admin/mercek/client'
 import { errorText } from '@/components/admin/apiMerkezi/client'
 import { reelsCall } from '@/components/admin/social/reelsApi'
-import { VOICE_PROFILE_IDS, type ContentState, type VoiceProfileId } from '@/lib/mercek/config'
+import { VOICE_PROFILE_IDS, type ContentState } from '@/lib/mercek/config'
+import { allVoices } from '@/lib/mercek/voiceChoice'
+import { quotaPeriod, quotaUnit, type ApiVoicesResponse } from '@/lib/reels/apiVoiceRules'
 import { REAL_ONLY } from '@/lib/mercek/shots'
 import type { EditAsset, EditProject } from '@/lib/edit/editProject'
 import { slotGroups, type ClipSlot } from '@/lib/edit/slots'
@@ -312,19 +314,32 @@ export function ScriptPanel({ m, researchHref }: { m: MercekStudio; researchHref
 }
 
 /* ── Ses ───────────────────────────────────────────────────────────────── */
+const VOICES_STEP = 40
+const GENDER = { FEMALE: 'kadın', MALE: 'erkek', UNKNOWN: '' } as const
 type Estimate = { chars: number; seconds: number; freeLeft: number | null; overFree: boolean; cost: string; voice: { name: string; voice: string; rate: number } }
 const num = (n: number) => n.toLocaleString('tr-TR')
 export function VoicePanel({ m, music }: { m: MercekStudio; music: ReactNode }) {
   const c = m.data?.content
   const [tab, setTab] = useState<'ses' | 'muzik'>('ses')
-  const [picked, setPicked] = useState<VoiceProfileId | null>(null)
+  const [picked, setPicked] = useState<string | null>(null)
+  const [all, setAll] = useState<ApiVoicesResponse | null>(null)
+  const [allError, setAllError] = useState<string | null>(null)
+  const [q, setQ] = useState('')
+  const [from, setFrom] = useState('')
+  const [shown, setShown] = useState(VOICES_STEP)
+  useEffect(() => {
+    let off = false
+    void reelsCall<ApiVoicesResponse>('GET', '/api/admin/social/reels/api-voices').then((r) => { if (off) return; if (r.ok) setAll(r.data); else setAllError(r.error) })
+    return () => { off = true }
+  }, [])
+  const list = useMemo(() => allVoices(all), [all])
   const [est, setEst] = useState<Estimate | null>(null)
   const [loading, setLoading] = useState<string | null>(null)
   const player = useRef<HTMLAudioElement | null>(null)
   useEffect(() => () => player.current?.pause(), [])
   if (!c || !m.status) return <div className={PAD}>{m.error ? <Note tone="err">{m.error}</Note> : <Skeleton className="h-40" />}</div>
-  const profile = picked ?? c.meta.voiceProfile ?? VOICE_PROFILE_IDS[0]
-  const estimate = (p: string) => api<Estimate>('GET', `contents/${c.id}/voice-estimate?profile=${p}`)
+  const profile = picked ?? c.voice?.choice ?? c.meta.voiceProfile ?? VOICE_PROFILE_IDS[0]
+  const estimate = (p: string) => api<Estimate>('GET', `contents/${c.id}/voice-estimate?profile=${encodeURIComponent(p)}`)
   const work = async (key: string, fn: () => Promise<void>) => {
     setLoading(key)
     try {
@@ -334,7 +349,7 @@ export function VoicePanel({ m, music }: { m: MercekStudio; music: ReactNode }) 
     }
     setLoading(null)
   }
-  const sample = (p: VoiceProfileId) => work(p, async () => {
+  const sample = (p: string) => work(p, async () => {
     // Örnek, bu videonun kendi girişidir: kullanıcı ne duyuyorsa videoda o okunur.
     const { audio } = await api<{ audio: string }>('POST', `contents/${c.id}/voice-sample`, { profile: p })
     player.current?.pause()
@@ -344,6 +359,22 @@ export function VoicePanel({ m, music }: { m: MercekStudio; music: ReactNode }) 
   })
   const start = () => est && void m.act(() => api('POST', `contents/${c.id}/voice`, { profile, chars: est.chars })).then((ok) => ok && setEst(null))
   const has = c.voice && !c.voice.stale
+  const needle = q.trim().toLocaleLowerCase('tr')
+  const found = list.filter((v) => (!from || v.providerId === from) && (!needle || `${v.label} ${v.detail}`.toLocaleLowerCase('tr').includes(needle)))
+  const provider = all?.providers.find((x) => x.id === from)
+  const chosen = list.find((v) => v.id === profile)
+  const voiceRow = (id: string, name: string, detail: string | null, blocked: string | null) => {
+    const on = id === profile
+    return (
+      <li key={id} className={cn('flex items-center rounded-lg', on ? 'bg-[rgb(var(--color-surface))] ring-1 ring-inset ring-[rgb(var(--color-brand))]' : 'hover:bg-[rgb(var(--color-surface))]')}>
+        <button type="button" role="radio" aria-checked={on} onClick={() => { setPicked(id); setEst(null) }} className="flex min-h-12 min-w-0 flex-1 items-center gap-3 px-3 py-1.5 text-left text-[14px] font-medium">
+          <Mic className="h-4 w-4 shrink-0 text-[rgb(var(--color-muted))]" aria-hidden="true" />
+          <span className="min-w-0"><span className="block truncate">{name}</span>{detail ? <span className="block truncate text-[12px] font-normal text-[rgb(var(--color-muted))]">{detail}</span> : null}{blocked ? <span className="block text-[12px] font-normal text-[rgb(var(--st-warn))]">Videoda okuyamaz: {blocked}</span> : null}</span>
+        </button>
+        <button type="button" onClick={() => void sample(id)} disabled={!!loading} aria-label={`${name} sesinden örnek dinle`} title="Örnek dinle" className="st-icon-btn mr-1.5">{loading === id ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Play aria-hidden="true" />}</button>
+      </li>
+    )
+  }
   return (
     <div className={PAD}>
       <div className="flex gap-1 rounded-lg bg-[rgb(var(--color-surface))] p-1" role="tablist" aria-label="Ses türü">
@@ -359,17 +390,21 @@ export function VoicePanel({ m, music }: { m: MercekStudio; music: ReactNode }) 
           {has ? <p className="flex items-center gap-2 text-[14px]"><Check className="h-4 w-4 text-[rgb(var(--st-ok))]" aria-hidden="true" />Ses hazır, {clock(c.voice!.seconds * 1000)}. Oynatıcıda dinleyebilirsiniz.</p> : c.voice ? <Note tone="warn">Ses eski metne ait. Yeniden seslendirin.</Note> : <p className="st-meta">Anlatım metnini okuyacak sesi seçin.</p>}
           {!m.voicing && m.data?.job?.kind === 'VOICE' && m.data.job.error ? <Note tone="err">{m.data.job.error}</Note> : null}
           {c.voice?.note ? <Note tone="warn">{c.voice.note}</Note> : null}
-          <ul className="flex flex-col gap-1" role="radiogroup" aria-label="Anlatım sesi">
-            {VOICE_PROFILE_IDS.map((v) => {
-              const on = v === profile
-              return (
-                <li key={v} className={cn('flex items-center rounded-lg', on ? 'bg-[rgb(var(--color-surface))] ring-1 ring-inset ring-[rgb(var(--color-brand))]' : 'hover:bg-[rgb(var(--color-surface))]')}>
-                  <button type="button" role="radio" aria-checked={on} onClick={() => { setPicked(v); setEst(null) }} className="flex h-12 min-w-0 flex-1 items-center gap-3 px-3 text-left text-[14px] font-medium"><Mic className="h-4 w-4 shrink-0 text-[rgb(var(--color-muted))]" aria-hidden="true" /><span className="truncate">{m.status!.names.voices[v]}</span></button>
-                  <button type="button" onClick={() => void sample(v)} disabled={!!loading} aria-label={`${m.status!.names.voices[v]} sesinden örnek dinle`} title="Örnek dinle" className="st-icon-btn mr-1.5">{loading === v ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Play aria-hidden="true" />}</button>
-                </li>
-              )
-            })}
-          </ul>
+          <div role="radiogroup" aria-label="Anlatım sesi" className="flex flex-col gap-3">
+            <ul className="flex flex-col gap-1">{VOICE_PROFILE_IDS.map((v) => voiceRow(v, m.status!.names.voices[v]!, null, null))}</ul>
+            <h3 className="pt-2 text-[14px] font-semibold">Bütün sesler</h3>
+            <SearchInput value={q} onChange={(v: string) => { setQ(v); setShown(VOICES_STEP) }} placeholder="Ses adı ara" />
+            <select value={from} onChange={(e) => { setFrom(e.target.value); setShown(VOICES_STEP) }} aria-label="Sağlayıcı" className="st-input text-[14px]">
+              <option value="">Bütün sağlayıcılar</option>
+              {[...new Map(list.map((v) => [v.providerId, v.provider]))].map(([id, n]) => <option key={id} value={id}>{n} ({list.filter((v) => v.providerId === id).length})</option>)}
+            </select>
+            {provider ? <ul className="st-meta flex flex-col gap-0.5">{provider.quotas.length ? provider.quotas.map((x, i) => <li key={i}>{x.remaining === null ? 'Kalan bilinmiyor' : `${num(Math.floor(x.remaining))} ${quotaUnit(x.metric)} kaldı`} ({quotaPeriod(x.period)} sınır {num(x.limit)})</li>) : <li>Kota tanımlı değil.</li>}</ul> : null}
+            {allError ? <Note tone="err">Diğer sağlayıcıların sesleri açılamadı: {allError}</Note> : !all ? <Skeleton className="h-24" /> : null}
+            <ul className="flex flex-col gap-1">{found.slice(0, shown).map((v) => voiceRow(v.id, v.label, [v.provider, GENDER[v.gender], v.detail].filter(Boolean).join(', '), v.blocked))}</ul>
+            {found.length > shown ? <Button size="sm" variant="ghost" onClick={() => setShown(shown + VOICES_STEP)}>{num(found.length - shown)} ses daha göster</Button> : !found.length && all ? <p className="st-meta">Bu aramaya uyan ses yok.</p> : null}
+          </div>
+          <div className="sticky bottom-0 -mx-3 -mb-3 flex flex-col gap-2 border-t border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-3">
+            {chosen ? <p className="text-[13px] text-[rgb(var(--color-muted))]">Seçilen ses: {chosen.label}, {chosen.provider}</p> : null}
           {!m.status.flags.MERCEK_TTS_ENABLED ? <Note tone="warn">Seslendirme bu sunucuda kapalı.</Note> : m.voicing ? (
             <p role="status" className="flex items-center gap-2 text-[14px] font-semibold"><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />Seslendiriliyor. Bitince video sese göre yenilenir.</p>
           ) : est ? (
@@ -381,6 +416,7 @@ export function VoicePanel({ m, music }: { m: MercekStudio; music: ReactNode }) 
           ) : (
             <Button variant={has ? 'secondary' : 'primary'} icon={Mic} busy={loading === 'tahmin'} disabled={m.data!.busy} onClick={() => void work('tahmin', async () => setEst(await estimate(profile)))}>{c.voice ? 'Bu sesle yeniden oluştur' : 'Bu sesle oluştur'}</Button>
           )}
+          </div>
         </>
       )}
     </div>
