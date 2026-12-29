@@ -74,8 +74,11 @@ const TURN = /^(?:Ama|Ancak|Fakat|Oysa|Peki|Yani|Üstelik|Buna rağmen|Bir de)(?
 /** Uzun anlatımda cümle sonu durağı (ms): soru havada kalır, kısa vurucu cümle yerine oturur, dönüşten önce nefes alınır. */
 export function storyPauseMs(sentence: string, next: string): number {
   if (/\?["”»’']*$/.test(sentence)) return 700
+  const n = [...sentence].length
+  // sesin kendisi uzun cümleden sonra yaklaşık 0,7 sn nefes alıyor; <break> onun yerine geçtiği için kısaltmamalı
+  if (n > 100) return 720
   if (TURN.test(next)) return 620
-  return [...sentence].length < 40 ? 580 : 480
+  return n < 40 ? 580 : 480
 }
 /** Tek paragrafın SSML'i: her cümle kendi içinde biter (<s>), ardından durağı gelir. Söz eklenmez, çıkarılmaz. */
 export function storySsml(text: string): string {

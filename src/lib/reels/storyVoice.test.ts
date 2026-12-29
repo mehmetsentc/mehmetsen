@@ -31,6 +31,9 @@ describe('cümle sonu durağı', () => {
     expect(storyPauseMs('Bir süre sonra telefonu kapandı ve bir daha açılmadı.', 'Ama hikâye o sabah başlamadı.')).toBeGreaterThan(plain)
     expect(storyPauseMs('Bilmiyoruz.', 'Savcılık açıkladı.')).toBeGreaterThan(plain)
   })
+  it('uzun cümlenin ardından durak kısalmaz: sesin kendi nefesi 0,7 sn idi (Pendik ölçümü)', () => {
+    expect(storyPauseMs('Altmış dört yaşında bir okul müdürü, eşine tehdit edildiğini anlattı, işe gitmek üzere evden çıktı ve okuluna hiç varmadı.', 'Aynı gün cansız bedeni bulundu.')).toBeGreaterThanOrEqual(700)
+  })
   it('her cümle ayrı işaretlenir, metin değişmez, son cümleden sonra durak yok', () => {
     const s = storySsml(BODY[0]!)
     expect(s.match(/<s>/g)).toHaveLength(4)
