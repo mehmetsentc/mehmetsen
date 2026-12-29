@@ -1,4 +1,5 @@
 import { DEATH_LANGUAGE_RULE, neutralizeSocialText } from '@/lib/social/sensitiveNews'
+import { naturalOrder } from '@/lib/text/wordOrder'
 
 /**
  * NaHaber manşet dili — çarpıcı olgu başlıkta, ucuz şok yok.
@@ -44,7 +45,7 @@ KÖTÜ (yeni ayrıntı): "Karatay'da çöken binada 2 kişi hayatını kaybetti,
  * "öldü" yazarsa). Metin gövdesine uygulanmaz: tırnaklı doğrudan alıntılar değiştirilmemeli.
  */
 export function neutralNewsLine(s: string): string {
-  return s ? fixIdentityHeadline(neutralizeSocialText(s)) : s
+  return s ? fixIdentityHeadline(naturalOrder(neutralizeSocialText(s), s, true)) : s
 }
 
 const PERSON_NAME = String.raw`\p{Lu}\p{Ll}+(?:\s+\p{Lu}\p{Ll}+){1,2}`

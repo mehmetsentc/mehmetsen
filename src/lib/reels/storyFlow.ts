@@ -7,6 +7,7 @@
 import { SAME_DAY, developmentOf } from '@/lib/ai/editorial/development'
 import { DEATH_LANGUAGE_RULE } from '@/lib/social/sensitiveNews'
 import { oldStory } from '@/lib/text/freshTense'
+import { actorMissing, echoedPhrase, hollowEvent, listedNotTold, readsList, vagueTime } from '@/lib/text/wordOrder'
 import { CLAIM_RULE } from './claimForm'
 import type { DirectorInput } from './director'
 import { contentStems, leadPresentsNews, nums, placeNames, scriptFlaws, sentencesOf } from './director'
@@ -31,7 +32,7 @@ export const oldHistory = (history: string | null | undefined): boolean => !!his
 
 type FlowInput = Pick<DirectorInput, 'title' | 'summary' | 'categoryId'> & Partial<Pick<DirectorInput, 'sourceTitle' | 'body' | 'breaking' | 'history' | 'voice' | 'voiceCategory' | 'action'>>
 /** Haberin manşeti bir suç, kaza ya da yakalama olayını duyuruyor (tanık sözü, kurtarma öyküsü, yasa haberi değil) */
-const INCIDENT = /öldür|hayatını kaybe|saldır|bıçak|vur(?:du|ul|an)|silah|kavga|darb|yarala|tutukla|gözaltı|yakalan|yakaladı|operasyon|ele geçir|kaza|çarp(?!ıc)|devril|takla|dolandır|hırsız|soygun|gasp|cinaye|kaçakçı|uyuşturucu|yangın|alev|kundak|yandı/u
+const INCIDENT = /öldür|hayatını kaybe|saldır|bıçak|vur(?:du|ul|an)|silah|kavga|darb|yarala|tutukla|gözaltı|yakalan|yakaladı|operasyon|ele geçir|kaza|çarp(?!ıc)|devril|takla|dolandır|hırsız|soygun|gasp|cinaye|kaçakçı|uyuşturucu|yangın|alev|kundak|yandı|tutuş|yıldırım (?:düş|isabet|çarp)|yıldırım [^.]{1,40}düş|çöktü|göçük|zehirlen|patla(?:dı|ma)/u
 /** Soruşturma dosyasında kişilerin durumu: tahliye, ev hapsi, tutuklama, gözaltı (binanın ya da köyün tahliyesi değil) */
 const CASE_STEP = /ev hapsi|adli kontrol|konutu terk|tahliye|serbest bırak|tutuklan|gözaltı/u
 const CASE_FILE = /soruşturma(?:sı|sında|da|nın)?(?!\p{L})|savcılı|cezaevi/u
@@ -152,7 +153,18 @@ export const FLOW_RULES =
   '8) HER CÜMLE TEK BAŞINA DOĞRU OLSUN: yer ayrı ve tam bir cümledir ("Olay, Artuklu ilçesinde meydana geldi."); "Olay" ile başlayan cümleyi başka bir öznenin eylemiyle bitirme. Eylemi kimin yaptığı her cümlede belli olsun: "Düzenlenen operasyonda gözaltına alındı." YANLIŞ, "Zanlı, düzenlenen operasyonda gözaltına alındı." DOĞRU. Haberde yazmıyorsa "bugün", "dün" ekleme. Yazınca metni bir kez sesli okur gibi denetle, takılan cümleyi düzelt.\n' +
   '9) TON: ağırbaşlı, duyarlı, sürükleyici haber sunucusu. Ünlem ve soru yok. "hayattan koparıldı", "kıskıvrak yakalandı", "son yolculuğuna uğurlandı" gibi yerleşik haber sözleri kullanılabilir; haberde olmayan olay, neden, söz ve sayı eklenemez.\n' +
   `ÖRNEK (yalnız akışını, bağlaçlarını ve tonunu al; adlarını, yerlerini ve olaylarını ASLA başka habere taşıma): ${EXAMPLE}\nÖRNEK İKİ (kısa cümleli olay; aynı kural): ${EXAMPLE_TWO}`
-const FIRE_EXAMPLE = `\nÖRNEK ÜÇ (yangın; aynı kural): ${EXAMPLE_FIRE}`
+/** Kullanıcının düzeltmesi (Şemdinli, 29 Ara 2026): aynı bilgilerle bizim kopuk metnimiz ve olması gereken */
+const EXAMPLE_LIGHTNING =
+  "Hakkari'nin Şemdinli ilçesine bağlı Güzelkonak köyünde yıldırım isabet eden 3 evde yangın çıktı. Olay, akşam saatlerinde Hamza Demir'e ait eve yıldırım düşmesiyle meydana geldi. Şiddetli sarsıntıyla evlerin camları kırılırken, iki katlı binadaki iki ev ile yanındaki tek katlı evde yangın başladı. Evlerde bulunan 15 kişi büyük panik yaşasa da can kaybı yaşanmadı. Köy sakinlerinin müdahale ettiği yangın sonucu 3 evde maddi hasar meydana geldi."
+/** Kullanıcının düzeltmesi (Sancaktepe, 29 Ara 2026); baş harfli ad «sürücü» diye söylenir */
+const EXAMPLE_CHASE =
+  "İstanbul'un Sancaktepe ilçesinde polisin dur ihtarına uymayarak plakasız motosikletiyle kaçan sürücü, dron takibiyle yakalandı. Olay, Abdurrahmangazi Mahallesi'nde meydana geldi. Ekiplerin ihtarına uymayıp kaçan şüpheli, havadan dron ile Sancaktepe'den Sultanbeyli'ye kadar takip edildi. Motosikletini Hasanpaşa Mahallesi'ndeki evine saklayan sürücü, kıyafetlerini değiştirmeye çalışırken polis ekiplerince yakalandı. Kaçış sırasında ters yöne girdiği ve kırmızı ışık ihlali yaptığı belirlenen sürücüye, 8 ayrı ihlalden toplam 477 bin lira ceza kesildi. Aday sürücü belgesi kalıcı olarak iptal edilen ve motosikleti trafikten men edilen şüpheli hakkında adli işlem başlatıldı."
+const CHASE_EXAMPLE = `\nÖRNEK ÜÇ (kaçış, yakalanma, ceza; aynı kural): ${EXAMPLE_CHASE}`
+/** Kullanıcının düzeltmesi (Siverek, 29 Ara 2026): yaralılar liste gibi okunmaz */
+const EXAMPLE_FIGHT =
+  "Şanlıurfa'nın Siverek ilçesinde komşu aileler arasında çıkan taşlı sopalı kavgada, olaya müdahale eden 1 polis memuru dahil 5 kişi yaralandı. Olay, Haliliye Mahallesi'nde meydana geldi. Aralarında daha önceden husumet bulunan iki komşu aile arasındaki tartışma kısa sürede taşlı ve sopalı kavgaya dönüştü. Çıkan arbedede polis memuru İbrahim Halil Akşin ile 47 yaşındaki Gazal Kuran, 24 yaşındaki Ümit Kuran, 34 yaşındaki Mehmet Turan ve 30 yaşındaki Ayten Turan yaralandı. Ambulanslarla Siverek Devlet Hastanesi'ne kaldırılan yaralılar tedavi altına alınırken, polis kavgaya karışan 2 kişiyi gözaltına aldı."
+const FIGHT_EXAMPLE = `\nÖRNEK ÜÇ (kavga, birden çok yaralı; aynı kural): ${EXAMPLE_FIGHT}`
+const FIRE_EXAMPLE = `\nÖRNEK ÜÇ (yangın; aynı kural): ${EXAMPLE_FIRE}\nÖRNEK DÖRT (can kaybı olmayan kısa olay: neden, sonuç ve hasar birer kez, birbirine bağlı): ${EXAMPLE_LIGHTNING}\nKÖTÜ: "Yıldırım üç eve düştü, yangın çıktı ve can kaybı yaşanmadı. Olay, akşam saatlerinde köyde meydana geldi. Yıldırım, bir eve düştü. … can kaybı yaşanmadı." Söz dizimi devrik, can kaybı bilgisi iki kez, ikinci cümle boş.`
 
 /** Kullanıcının yazdığı üçüncü örnek (Fon Soruşturması, 26 Ara 2026) */
 const EXAMPLE_CASE =
@@ -175,6 +187,10 @@ export const CASE_RULES =
 const EXAMPLE_GENERAL =
   "Jolly, Emirates Havayolları'nın En Çok Yükseliş Gösteren Acente ödülünü, üst üste ikinci kez kazandı. Emirates Havayolları'nın iş ortaklarının 2026 yılı satış performanslarını değerlendirdiği Golden Night gecesi, İstanbul'da düzenlendi. Geçtiğimiz yıl da aynı kategoride zirvede yer alan Jolly, sergilediği güçlü büyüme ve satış başarısıyla bu yıl da ödüle layık görüldü. Gecede Jolly adına ödülü, Jolly ve Glob DMC Bilet Operasyon Direktörü Gökberk Özbuğutu teslim aldı. Havayolu iş ortaklıklarını seyahat deneyiminin önemli bir parçası olarak gören Jolly, Emirates ile uzun yıllara dayanan iş birliğini 2027 yılında da geliştirerek sürdürmeyi hedefliyor."
 
+/** Kullanıcının düzeltmesi (Başkale, 29 Ara 2026): karar ve duyuru haberi */
+const EXAMPLE_NOTICE =
+  "Van'ın Başkale ilçesinde yoğun kar yağışı nedeniyle taşımalı eğitime 29 Aralık Salı günü 1 gün ara verildi. Başkale Kaymakamlığından yapılan açıklamaya göre, olumsuz hava koşulları ve ulaşımda yaşanabilecek aksaklıklar göz önüne alınarak ilçedeki taşımalı eğitim kapsamındaki okullarda eğitime ara verilmesi kararlaştırıldı. Kararın yalnızca taşımalı eğitim gören öğrencileri kapsadığı belirtilirken, il genelindeki olumsuz hava şartları nedeniyle Muradiye ve Erciş ilçelerinde de eğitime ara verildiği hatırlatıldı."
+
 export const GENERAL_RULES =
   'AKICI HABER ANLATIMI (öncelik sırasıyla):\n' +
   '1) GİRİŞ TEK VE TAM BİR CÜMLEDİR (70-190 karakter): kim, neyi yaptı ya da ne oldu; haberin asıl yeniliği tam adıyla ve sayısıyla. Haber bir ile aitse il girişte ya da ikinci cümlede geçer. Ünlem, soru, "İddiaya göre" ve "sahibini buldu" gibi süs yok. Olayı bilinen sayarak açma.\n' +
@@ -185,7 +201,7 @@ export const GENERAL_RULES =
   '6) TARİHİ AZ KULLAN: haberi anlamaya yaramayan gün adını yazma. Rakamların yalnız önemlilerini seç.\n' +
   '7) KAPANIŞ: sonraki adım, hedef ya da dinleyeni ilgilendiren pratik bilgi; haberde varsa. "Çalışmalar sürüyor", "henüz açıklanmadı" gibi boş kapanış yok.\n' +
   '8) TON: akıcı, sıcak ama ölçülü haber sunucusu. Reklam dili ve haberde olmayan övgü yok; her cümle tek başına doğru, öznesi belli.\n' +
-  `ÖRNEK (yalnız akışını al; adlarını ve olayını ASLA başka habere taşıma): ${EXAMPLE_GENERAL}`
+  `ÖRNEK (yalnız akışını al; adlarını ve olayını ASLA başka habere taşıma): ${EXAMPLE_GENERAL}\nÖRNEK İKİ (karar, duyuru, hizmet haberi; aynı kural): ${EXAMPLE_NOTICE}`
 
 /** Kullanıcının yazdığı sekizinci örnek (yeni yıl zamları, 26 Ara 2026) */
 const EXAMPLE_POCKET =
@@ -369,15 +385,17 @@ const JOIN_CHECK =
   'İYİ: "3 ilin suyunu karşılayan barajda doluluk yüzde 12\'ye düşünce belediye, geceleri uygulanacak su kesintisi kararı aldı."\n' +
   'Birleştirirken bilgi ekleme; bir kişinin sözünü ya da işini başkasına bağlama; bir cümleye üçten fazla bilgi yığma.'
 export const hasLoss = (i: FlowInput): boolean => LOSS.test(low(`${i.title} ${i.summary}`).replace(NO_LOSS, ' '))
-export const isFire = (i: FlowInput): boolean => /yangın|alev|kundak|yandı/u.test(low(i.title))
+const CHASE = /ihtar|kaç(?:an|tı|arken|mak|ış)|kovalamaca|takib|yakalandı|ceza(?:sı)? kesil/u
+/** Hangi örnek metnin ekleneceği: yangın ve yıldırım (true), kaçış ve yakalanma ('chase') */
+export const isFire = (i: FlowInput): boolean | 'chase' | 'fight' => /yangın|alev|kundak|yandı|tutuş|(?<!\p{L})yıldırım(?!\p{L}).*düş/u.test(low(i.title)) || (hasLoss(i) ? false : /kavga|arbede/u.test(low(i.title)) ? 'fight' : CHASE.test(low(i.title)) ? 'chase' : false)
 /** Kullanıcının on yedinci örneği (Cide, kaza sonucu ölüm, 27 Ara 2026) */
 const EXAMPLE_LOSS =
   "Kastamonu'nun Cide ilçesinde odun kesmek için ormana giden 62 yaşındaki Recep Genç, kestiği ağacın altında kalarak hayatını kaybetti. Olay, Baltacı köyü Müdüron Mahallesi'nde meydana geldi. Öğle saatlerinde evine dönmeyen ve telefonlarına yanıt vermeyen Recep Genç'ten haber alamayan eşi, endişelenerek ormanlık alana gitti. Talihsiz adam, eşi tarafından kestiği ağacın altında hareketsiz halde bulundu. İhbar üzerine bölgeye sevk edilen sağlık ekipleri, Genç'in olay yerinde yaşamını yitirdiğini belirledi. Cenaze Cide Devlet Hastanesi morguna kaldırılırken, jandarma olayla ilgili soruşturma başlattı."
-export function flowSystem(o: { kind: FlowKind; fire?: boolean; limit: number; lo: number; hi: number; persona: { name: string; title: string }; social: string; style: string; toneHint?: string; structure?: string; linked?: boolean; loss?: boolean }): string {
+export function flowSystem(o: { kind: FlowKind; fire?: boolean | 'chase' | 'fight'; limit: number; lo: number; hi: number; persona: { name: string; title: string }; social: string; style: string; toneHint?: string; structure?: string; linked?: boolean; loss?: boolean }): string {
   return [
     "Sen NaHaber'in deneyimli haber sunucusu ve seslendirme metni yazarısın. Verilen haberi, kameraya karşı okunacak akıcı bir Türkçe haber metnine dönüştür. Haberin cümlelerini kısaltıp sıralama; olayı anla ve baştan anlat.",
-    o.kind === 'human' ? HUMAN_RULES : o.kind === 'medical' ? MEDICAL_RULES : o.kind === 'travel' ? TRAVEL_RULES : o.kind === 'sweep' ? SWEEP_RULES : o.kind === 'world' ? WORLD_RULES : o.kind === 'followup' ? FOLLOWUP_RULES : o.kind === 'sport' ? SPORT_RULES : o.kind === 'show' ? SHOW_RULES : o.kind === 'project' ? PROJECT_RULES : o.kind === 'speech' ? SPEECH_RULES : o.kind === 'disaster' ? DISASTER_RULES : o.kind === 'pocket' ? POCKET_RULES : o.kind === 'general' ? GENERAL_RULES : o.kind === 'dossier' ? CASE_RULES : o.fire ? FLOW_RULES + FIRE_EXAMPLE : FLOW_RULES,
-    ...(o.loss ? ['CAN KAYBI VAR: ünlem ve izleyiciye soru yok; ton ağırbaşlı ve saygılı. Hayatını kaybedenler girişte sayıyla söylenir, adları haberde varsa bir kez, sonra. Tek kişi öldüyse giriş onu yaşı ve adıyla tanıtır ve ölümü YÜKLEMDE söyler ("… hayatını kaybetti"); "hayatını kaybeden X, 62 yaşındaydı" diye açma. Ölümü "durum doğrulandı" gibi kapalı sözle geçme.' + (o.kind === 'general' || (o.kind === 'incident' && !o.fire) ? `\nCAN KAYBI ÖRNEĞİ (yalnız akışını al; adını ve olayını ASLA başka habere taşıma): ${EXAMPLE_LOSS}` : '')] : []),
+    o.kind === 'human' ? HUMAN_RULES : o.kind === 'medical' ? MEDICAL_RULES : o.kind === 'travel' ? TRAVEL_RULES : o.kind === 'sweep' ? SWEEP_RULES : o.kind === 'world' ? WORLD_RULES : o.kind === 'followup' ? FOLLOWUP_RULES : o.kind === 'sport' ? SPORT_RULES : o.kind === 'show' ? SHOW_RULES : o.kind === 'project' ? PROJECT_RULES : o.kind === 'speech' ? SPEECH_RULES : o.kind === 'disaster' ? DISASTER_RULES : o.kind === 'pocket' ? POCKET_RULES : o.kind === 'general' ? GENERAL_RULES : o.kind === 'dossier' ? CASE_RULES : o.fire ? FLOW_RULES + (o.fire === 'chase' ? CHASE_EXAMPLE : o.fire === 'fight' ? FIGHT_EXAMPLE : FIRE_EXAMPLE) : FLOW_RULES,
+    ...(o.loss ? ['CAN KAYBI VAR: ünlem ve izleyiciye soru yok; ton ağırbaşlı ve saygılı. Hayatını kaybedenler girişte sayıyla söylenir, adları haberde varsa bir kez, sonra. Tek kişi öldüyse giriş onu yaşı ve adıyla tanıtır ve ölümü YÜKLEMDE söyler ("… hayatını kaybetti"); "hayatını kaybeden X, 62 yaşındaydı" diye açma. Ölümü "durum doğrulandı" gibi kapalı sözle geçme.' + (o.kind === 'general' || (o.kind === 'incident' && o.fire !== true) ? `\nCAN KAYBI ÖRNEĞİ (yalnız akışını al; adını ve olayını ASLA başka habere taşıma): ${EXAMPLE_LOSS}` : '')] : []),
     ...(o.linked ? ['BU KESİN OLARAK BİR TAKİP HABERİDİR: daha önce yayınladığımız haberler aşağıda. Metin bugünkü gelişmeyle açılır; eski olay en çok bir iki cümleyle hatırlatılır, bugün olmuş gibi anlatılmaz.'] : []),
     `UZUNLUK: ${o.lo}-${o.hi} karakter (yaklaşık ${Math.round(o.lo / 14)}-${Math.round(o.hi / 14)} saniye); ${o.limit} karakteri kesinlikle aşma. Bilgi azsa kısa bırak, doldurma.`,
     `DOĞRULUK: yalnız verilen haberdeki bilgi. Rakamları rakamla ve haberdeki gibi yaz. Haberde bulunmayan unvan, neden, kamera kaydı ya da "can kaybı yok" ekleme. Ünlü bir ayrıntıyı bile haberde yoksa yazma. ${CLAIM_RULE}${LEAD_TASTE_RULE}${DEATH_LANGUAGE_RULE} Mahkemenin suç adı ("kasten öldürme suçundan tutuklandı") haberde yazdığı gibi söylenebilir.`,
@@ -455,6 +473,12 @@ export function flowFlaws(script: string, i: FlowInput & { place?: string | null
     ...((kind === 'disaster' || kind === 'speech' || kind === 'project' || kind === 'travel' || kind === 'medical' || (kind === 'world' && !LOSS.test(low(`${i.title} ${i.summary} ${i.body ?? ''}`).replace(NO_LOSS, ' ')))) && !(ss.at(-1) ?? '').includes('?') ? ['flow_close'] : []),
     ...buriedNews(ss),
     ...(cause ? ['flow_cause'] : []),
+    ...ss.slice(1, 3).filter(hollowEvent).map((x) => `flow_hollow:${x}`),
+    ...(kind === 'incident' && listedNotTold(ss) ? ['flow_listed'] : []),
+    ...(kind === 'incident' ? ss.filter(readsList).slice(0, 1).map((x) => `flow_roster:${x}`) : []),
+    ...(kind === 'general' || kind === 'incident' ? [echoedPhrase(ss)].filter((x) => x !== null).map((x) => `flow_echo:${x}`) : []),
+    ...ss.map(vagueTime).filter((x) => x !== null).slice(0, 1).map((x) => `flow_when:${x}`),
+    ...ss.filter(actorMissing).slice(0, 2).map((x) => `flow_actor:${x}`),
     ...(!dossier && /!/.test(ss[0] ?? '') ? ['flow_shout'] : []),
     ...(died ? ['flow_death'] : []),
     ...(claims >= 2 ? ['flow_claim'] : []),
@@ -536,6 +560,12 @@ export function flowFix(code: string): string | null {
     case 'flow_dates': return 'çok fazla tarih var. En çok üç gün adı kalsın; bugünkü kararların gününü yazma.'
     case 'flow_unconfirmed': return `doğrulanmamış iddiayı metinden çıkar: "${v}"`
     case 'flow_cause': return 'olayın nedeniyle ilgili şüphe (kundaklama) sona kalmış. İkinci cümlede kısaca söyle; sonda yalnız soruşturmayı kimin yürüttüğünü anlat.'
+    case 'flow_hollow': return `şu cümle yeni bilgi vermiyor: "${v}" Zamanı, olayın nasıl olduğunu anlatan sonraki cümleye bağla ("Olay, akşam saatlerinde … eve yıldırım düşmesiyle meydana geldi.").`
+    case 'flow_listed': return 'haberin cümlelerini bağlamadan sıralamışsın. Olayı kendi cümlelerinle 5-6 cümlede baştan anlat; aynı kişinin art arda eylemlerini tek cümlede bağla ("… saklayan sürücü, … çalışırken yakalandı"). Kişinin nasıl yakalandığı gibi olayın en canlı ayrıntısını atlama.'
+    case 'flow_echo': return `"${v}" sözü iki cümlede de geçiyor. Aynı bilgiyi iki kez söyleme; ikinci cümleyi yeni bilgiyle kur ya da iki cümleyi birleştir ("Kararın yalnızca … kapsadığı belirtilirken, … de ara verildiği hatırlatıldı.").`
+    case 'flow_when': return `"${v}" belirsiz bir zaman. Haberdeki tarihi söyle; tarih yoksa zamanı hiç söyleme.`
+    case 'flow_roster': return `kişiler haber gibi anlatılmıyor, liste okunuyor: "${v}" Olayı yüklemde söyle ("Çıkan arbedede polis memuru … ile …, … ve … yaralandı."); tedaviyi ve gözaltını bir sonraki cümlede birbirine bağla ("Hastaneye kaldırılan yaralılar tedavi altına alınırken, polis … gözaltına aldı.").`
+    case 'flow_actor': return `şu cümlede eylemi kimin yaptığı yok: "${v}" Özneyi ekle ya da "… saklayan sürücü" diye sonraki eyleme bağla.`
     case 'flow_shout': return 'ilk cümle ünlemle bitiyor. Nokta koy, ağırbaşlı söyle.'
     case 'flow_death': return 'olayda ölüm var ama girişte söylenmiyor. İlk iki cümlede kaç kişinin hayatını kaybettiğini, kaç kişinin yaralandığını söyle.'
     case 'flow_claim': return '"İddiaya göre" birden çok kez geçiyor, aynı eylem yeniden anlatılıyor. Bir kez kullan, olayı bir kez anlat.'

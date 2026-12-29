@@ -3,6 +3,7 @@
  * — nerede ve kime olduğu söylenmiyordu. Yalnız metnin ve kaynağın zaten söylediği bilgi eklenir. Saf modül.
  */
 import { TURKISH_PROVINCES } from '@/constants/cities'
+import { naturalOrder, safeOnce, shortForces } from '@/lib/text/wordOrder'
 import { claimActor, plainClaim } from './claimForm'
 import { arrestIsFact, carryActor, crimeClaim, measuredLead, vehicleToVerb } from './leadTaste'
 
@@ -98,5 +99,5 @@ export function completeOpening(sentences: string[], source: string, title = '')
   if (out[0]) out[0] = measuredLead(out[0], title, source)
   if (out[0] && out[1]) out[1] = carryActor(out[1], out[0])
   if (out[0]) out[0] = placeIntoLead(objectIntoLead(out[0], source), out[1], source)
-  return out
+  return safeOnce(out).map((x, k) => shortForces(naturalOrder(x, source, k === 0)))
 }

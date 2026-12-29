@@ -322,7 +322,7 @@ export const REBUILD_SOURCE_RULES = `KAYNAĞI YENİDEN KUR (kopya değil, kendi 
  * nefesi virgülden, tonu cümle yapısından çıkarır. Editör yazarken bunu bilir.
  */
 export const ARTICLE_EAR_RULES = `SESLİ OKUNACAK YAZIM (bu haber hem okunacak hem YAPAY ZEKÂ SESİYLE dinlenecek; başlık, ara başlık ve her paragraf yüksek sesle okunur):
-- CÜMLE: her cümlede tek bilgi, çoğunlukla 8-20 kelime; 25 kelimeyi aşan cümleyi böl. Yüklem sonda, devrik cümle yok; en önemli bilgi (sayı, isim, sonuç) yüklemin hemen önünde.
+- CÜMLE: her cümlede tek bilgi, çoğunlukla 8-20 kelime; 25 kelimeyi aşan cümleyi böl. Yüklem sonda, devrik cümle yok. Önce yer, sonra olay: yeni duyulan olay adı yükleme bitişik durur ("3 eve yıldırım düştü" doğru, "yıldırım 3 eve düştü" yanlış; "fabrikada yangın çıktı" doğru). Başlık ve spotta da böyle.
 - PARAGRAF: 2-4 cümle. Her paragraf kendi başına anlaşılsın; "Bu nedenle", "Söz konusu", "Yukarıda belirtilen" gibi göz ile geri dönmeyi gerektiren bağlarla başlama. Art arda paragrafları aynı kalıpla açma ("Öte yandan", "Ayrıca" tekrarı yok).
 - ARA BAŞLIK: dinleyene bölüm değişti diye duyurulur; kısa (2-6 kelime), tek başına anlamlı bir söz öbeği. İki nokta, soru, ünlem, tırnak, rakamla başlama yok. Başlıktan sonraki ilk cümle başlığı tekrar etmesin, ama başlığa yaslanıp yarım da kalmasın: ara başlıklar silinince gövde eksiksiz anlaşılmalı (video seslendirmesi ara başlıkları okumaz).
 - OLAY ZİNCİRİ: dinleyen haberi ilk kez duyuyor. Önce kimin ne yaptığını, sonra ne bulunduğunu ya da ne olduğunu, sonra sonucunu yaz; aradaki halkayı atlama. Aynı fiili art arda cümlelerde yineleme ("el konuldu… el konuldu").
