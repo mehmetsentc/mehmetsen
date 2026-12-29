@@ -9,7 +9,7 @@ import { shortChars, type TtsUsage } from '@/components/admin/social/TtsUsageMet
 import { visibleTtsTiers } from '@/lib/reels/ttsQuotaRules'
 import { LICENCE_TEXT, quotaPeriod, quotaUnit, voiceReason, type ApiProviderInfo, type ApiQuotaInfo, type ApiVoicesResponse } from '@/lib/reels/apiVoiceRules'
 import { cn } from '@/lib/utils'
-import { Button, Drawer, EmptyState, Note, Pill, SearchInput, Segmented } from '../../ui'
+import { Button, EmptyState, Note, Pill, SearchInput, Segmented } from '../../ui'
 import { ListenButton } from './voiceBits'
 
 export type VoiceRow = { name: string; label: string; provider: string; providerName: string; detail: string; gender: 'FEMALE' | 'MALE' | 'UNKNOWN'; left: string; blocked: string | null; licence: string | null; speed: boolean; api: boolean }
@@ -77,7 +77,7 @@ type Use = 'all' | 'ready' | 'ALLOWED'
 const PAGE = 20
 
 /** Süzülebilir ses listesi; videoda okuyabilen sesler önce gelir. `quota` verilirse solda sağlayıcılar ve kalan haklar durur. */
-export function VoiceBrowser({ rows, player, actionLabel, onAction, onMore, busy, used, selected, selectedLabel = 'Seçili', quota, idPrefix }: { rows: VoiceRow[]; player: Player; actionLabel: string; onAction: (r: VoiceRow) => void; onMore?: (r: VoiceRow) => void; busy?: string | null; used?: Map<string, number>; selected?: string; selectedLabel?: string; quota?: { usage: TtsUsage | null; api: ApiVoicesResponse | null }; idPrefix: string }) {
+export function VoiceBrowser({ rows, player, actionLabel, onAction, busy, used, selected, selectedLabel = 'Seçili', quota, idPrefix }: { rows: VoiceRow[]; player: Player; actionLabel: string; onAction: (r: VoiceRow) => void; busy?: string | null; used?: Map<string, number>; selected?: string; selectedLabel?: string; quota?: { usage: TtsUsage | null; api: ApiVoicesResponse | null }; idPrefix: string }) {
   const [q, setQ] = useState('')
   const [provider, setProvider] = useState('')
   const [gender, setGender] = useState<Gender>('all')
@@ -104,7 +104,7 @@ export function VoiceBrowser({ rows, player, actionLabel, onAction, onMore, busy
     <div data-voice-browser={idPrefix} className="min-w-0">
       <div className="flex flex-wrap items-center gap-3">
         <SearchInput value={q} onChange={reset(setQ)} placeholder="Ses ara" className="min-w-[180px] flex-1" />
-        <select aria-label="Sağlayıcı" className={cn('st-input w-auto max-sm:w-full', quota && 'lg:hidden')} value={provider} onChange={(e) => reset(setProvider)(e.target.value)}>
+        <select aria-label="Sağlayıcı" className={cn('st-input w-auto max-sm:w-full', quota && '2xl:hidden')} value={provider} onChange={(e) => reset(setProvider)(e.target.value)}>
           <option value="">Bütün sağlayıcılar</option>
           {providers.map(([id, p]) => <option key={id} value={id}>{p.name} ({p.n})</option>)}
         </select>
@@ -134,7 +134,6 @@ export function VoiceBrowser({ rows, player, actionLabel, onAction, onMore, busy
                   <p className="st-meta">{[r.providerName, r.detail !== r.providerName && r.detail, r.gender !== 'UNKNOWN' && GENDER_TEXT[r.gender], `kalan ${r.left}`].filter(Boolean).join(', ')}</p>
                   {r.blocked ? <p className="text-[13px] text-[rgb(var(--st-warn))]">{voiceReason(r.blocked)}{quota ? '; videoda yedek ses okur' : ''}</p> : null}
                 </div>
-                {onMore ? <Button size="sm" variant="ghost" aria-label={`${r.label}, ${r.providerName}: kategori seç`} onClick={() => onMore(r)}>Kategori seç</Button> : null}
                 {selected === r.name ? <Pill tone="ok" icon={Check}>{selectedLabel}</Pill> : <Button size="sm" busy={busy === r.name} disabled={!!busy} aria-label={`${r.label}, ${r.providerName}: ${actionLabel.toLocaleLowerCase('tr-TR')}`} onClick={() => onAction(r)}>{actionLabel}</Button>}
               </li>
             )
@@ -146,8 +145,8 @@ export function VoiceBrowser({ rows, player, actionLabel, onAction, onMore, busy
   )
   if (!quota) return main
   return (
-    <div className="grid items-start gap-5 lg:grid-cols-[220px_minmax(0,1fr)]">
-      <ul aria-label="Sağlayıcılar" className="space-y-0.5 max-lg:hidden">
+    <div className="grid items-start gap-5 2xl:grid-cols-[210px_minmax(0,1fr)]">
+      <ul aria-label="Sağlayıcılar" className="space-y-0.5 max-2xl:hidden">
         {rail.map((p) => (
           <li key={p.id}>
             <button type="button" aria-pressed={provider === p.id} onClick={() => reset(setProvider)(p.id)} className={cn('w-full rounded-lg px-3 py-2 text-left', provider === p.id ? 'bg-[rgb(var(--st-brand-soft))]' : 'hover:bg-[rgb(var(--color-surface))]')}>
@@ -159,53 +158,6 @@ export function VoiceBrowser({ rows, player, actionLabel, onAction, onMore, busy
       </ul>
       {main}
     </div>
-  )
-}
-
-type Groups = ReadonlyArray<{ label: string; categories: ReadonlyArray<{ id: string; name: string }> }>
-
-/** Seçilen sesi işaretlenen kategorilere verir. Kaydetmez; taslağa yazar. */
-export function AssignDrawer({ voice, groups, draft, rows, onClose, onApply }: { voice: VoiceRow; groups: Groups; draft: Record<string, string>; rows: Map<string, VoiceRow>; onClose: () => void; onApply: (ids: string[]) => void }) {
-  const [q, setQ] = useState('')
-  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
-  const needle = q.trim().toLocaleLowerCase('tr-TR')
-  const shown = groups.map((g) => ({ ...g, categories: g.categories.filter((c) => c.name.toLocaleLowerCase('tr-TR').includes(needle)) })).filter((g) => g.categories.length)
-  const toggle = (ids: string[], on: boolean) => {
-    const next = new Set(picked)
-    for (const id of ids) if (on) next.add(id); else next.delete(id)
-    setPicked(next)
-  }
-  return (
-    <Drawer open onClose={onClose} title={`${voice.label}: kategori seçin`} footer={<><Button onClick={onClose}>Vazgeç</Button><Button variant="primary" disabled={!picked.size} onClick={() => onApply([...picked])}>{picked.size ? `${picked.size} kategoriye ver` : 'Kategoriye ver'}</Button></>}>
-      <div className="space-y-4">
-        {voice.blocked ? <BlockedNote code={voice.blocked} /> : null}
-        <SearchInput value={q} onChange={setQ} placeholder="Kategori ara" />
-        {shown.map((g) => {
-          const free = g.categories.filter((c) => draft[c.id] !== voice.name).map((c) => c.id)
-          const all = free.length > 0 && free.every((id) => picked.has(id))
-          return (
-            <fieldset key={g.label}>
-              <div className="flex items-center justify-between gap-2">
-                <legend className="st-h3 float-left">{g.label}</legend>
-                {free.length ? <Button size="sm" variant="ghost" onClick={() => toggle(free, !all)}>{all ? 'Seçimi kaldır' : 'Hepsini seç'}</Button> : null}
-              </div>
-              {g.categories.map((c) => {
-                const cur = draft[c.id]
-                const has = cur === voice.name
-                return (
-                  <label key={c.id} className="flex min-h-10 cursor-pointer items-center gap-3 py-1 text-[14px]">
-                    <input type="checkbox" checked={has || picked.has(c.id)} disabled={has} onChange={(e) => toggle([c.id], e.target.checked)} className="h-[18px] w-[18px] shrink-0 accent-[rgb(var(--color-brand))]" />
-                    <span className="min-w-0 flex-1 truncate">{c.name}</span>
-                    <span className="st-meta max-w-[45%] truncate">{has ? 'Bu ses' : cur ? rows.get(cur)?.label ?? voiceLabel(cur) : 'Otomatik'}</span>
-                  </label>
-                )
-              })}
-            </fieldset>
-          )
-        })}
-        {!shown.length ? <EmptyState compact icon={Mic2} title="Eşleşen kategori yok" /> : null}
-      </div>
-    </Drawer>
   )
 }
 

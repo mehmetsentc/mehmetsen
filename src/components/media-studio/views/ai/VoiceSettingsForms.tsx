@@ -1,11 +1,13 @@
 'use client'
 
-/** Seslendirme ayarları sayfasının düzenleme çekmeceleri: kategori, içeriğe göre tarz ve toplu değişiklik. Taslak VoiceSettingsV2'de durur. */
+/** Seslendirme ayarları › sağ alan: seçilen kategorinin (ya da birden çok kategorinin, içerik tarzının) bütün ayarları. Taslak VoiceSettingsV2'de durur. */
 import { useState, type ReactNode } from 'react'
-import { ArrowLeft, ChevronDown, LayoutTemplate, RotateCcw, Sparkles } from 'lucide-react'
+import { LayoutTemplate, RotateCcw, Sparkles } from 'lucide-react'
 import { effectName, MODE_TEXT, templateName, type Mode, type ShareDoc, type ShareRule } from '@/components/admin/social/CategoryRecipesPanel'
 import { MUSIC_LABEL, tonePick, VOICE_CHOICES } from '@/components/admin/social/VoiceTonesPanel'
 import { voiceLabel } from '@/components/admin/social/reelsApi'
+import type { TtsUsage } from '@/components/admin/social/TtsUsageMeters'
+import type { ApiVoicesResponse } from '@/lib/reels/apiVoiceRules'
 import { STICKERS, STICKER_CATEGORIES } from '@/lib/edit/stickers'
 import { VIDEO_EFFECTS, VIDEO_EFFECT_CATEGORIES, effectPreviewUrl } from '@/lib/edit/videoEffects'
 import { categoryLook, LOOK_LABEL } from '@/lib/reels/categoryLook'
@@ -17,8 +19,7 @@ import { isReelTemplateId, REEL_TEMPLATES, templateEffect } from '@/lib/reels/re
 import { templatePreviewUrl } from '@/lib/reels/templateGallery'
 import { autoVoiceForCategory, VOICE_TONES, type VoiceToneId, type VoiceToneOverrides } from '@/lib/reels/voiceTones'
 import { tuningSummary, type VoiceTuning } from '@/lib/reels/voiceTuning'
-import { cn } from '@/lib/utils'
-import { Button, Drawer, Field, Note, Thumb, Toggle } from '../../ui'
+import { Button, Field, Note, Thumb, Toggle } from '../../ui'
 import { Fold } from './bits'
 import { MusicSelect, type MusicTracks } from './MusicSelect'
 import { BlockedNote, VoiceBrowser, type Player, type VoiceRow } from './VoiceBrowser'
@@ -38,7 +39,14 @@ export interface Draft {
 type TonePatch = Partial<{ prompt: string; script: string; voice: string; music: string; musicTrackId: string }>
 export interface FormCtl {
   draft: Draft
-  setVoice: (id: string, voice: string) => void
+  /** Ses hemen kaydedilir; '' = otomatik. */
+  setVoices: (ids: string[], voice: string) => void
+  /** Kaydedilmekte olan ses */
+  busy: string | null
+  /** Haberlerin çoğunu okuyan ses */
+  main: string
+  quota: { usage: TtsUsage | null; api: ApiVoicesResponse | null }
+  used: Map<string, number>
   setTuning: (id: string, t: VoiceTuning | null) => void
   patchRecipe: (id: string, p: Partial<CategoryRecipe>) => void
   patchTone: (id: VoiceToneId, p: TonePatch | null) => void
@@ -65,23 +73,9 @@ export function voiceFor(draft: Draft, id: string) {
   const fixed = fixedCategoryVoice(id, draft.categoryVoices)
   return fixed ? { voice: fixed.voice, from: fixed.from === id ? ('own' as const) : ('parent' as const) } : { voice: autoVoiceForCategory(id, draft.voiceTones).voice, from: 'auto' as const }
 }
-const without = (draft: Draft, id: string, key: 'categoryVoices' | 'categoryRecipes'): Draft => {
-  if (key === 'categoryVoices') {
-    const m = { ...draft.categoryVoices }
-    delete m[id]
-    return { ...draft, categoryVoices: m }
-  }
+const withoutMusic = (draft: Draft, id: string): CategoryRecipes => {
   const { music: _, ...rest } = draft.categoryRecipes[id] ?? {}
-  return { ...draft, categoryRecipes: { ...draft.categoryRecipes, [id]: rest } }
-}
-
-export function VoicePick({ value, empty, label, rows, onClick }: { value: string; empty: string; label: string; rows: Map<string, VoiceRow>; onClick: () => void }) {
-  return (
-    <button type="button" aria-label={label} onClick={onClick} className="st-input flex min-w-0 flex-1 items-center gap-2 text-left">
-      <span className={cn('min-w-0 flex-1 truncate', !value && 'text-[rgb(var(--color-muted))]')}>{value ? rowName(rows, value) : empty}</span>
-      <ChevronDown className="h-4 w-4 shrink-0 text-[rgb(var(--color-muted))]" aria-hidden="true" />
-    </button>
-  )
+  return { ...draft.categoryRecipes, [id]: rest }
 }
 
 function Part({ title, text, children }: { title: string; text?: string; children: ReactNode }) {
@@ -93,10 +87,32 @@ function Part({ title, text, children }: { title: string; text?: string; childre
   )
 }
 
-/** Aynı çekmecede ses seçme adımı: ikinci bir pencere açılmaz. */
-function VoiceStep({ c, idPrefix, selected, onPick }: { c: FormCtl; idPrefix: string; selected?: string; onPick: (v: string) => void }) {
-  return <VoiceBrowser idPrefix={idPrefix} rows={c.rows} player={c.player} actionLabel="Seç" selected={selected} onAction={(r) => onPick(r.name)} />
+/** Okuyan ses: dinle, ad, kalan hak ve sağda ek işlem. */
+export function VoiceNow({ c, voice, listenId, title, onListen, children }: { c: FormCtl; voice: string; listenId: string; title: string; onListen: () => void; children?: ReactNode }) {
+  const row = c.byName.get(voice)
+  const bad = c.problem(voice)
+  return (
+    <div className="min-w-0">
+      <p className="st-meta">{title}</p>
+      <div className="mt-1 flex flex-wrap items-center gap-3">
+        <ListenButton state={c.play(listenId)} label={rowName(c.byName, voice)} disabled={!!c.player.playing && c.player.playing !== listenId} onClick={onListen} />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[18px] font-semibold leading-tight text-[rgb(var(--color-text))]">{row?.label ?? voiceLabel(voice)}</p>
+          <p className="st-meta truncate">{row ? `${row.providerName}, kalan ${row.left}` : null}</p>
+        </div>
+        {children}
+      </div>
+      {bad ? <div className="mt-3"><BlockedNote code={bad} /></div> : null}
+    </div>
+  )
 }
+
+export const VoicePicker = ({ c, selected, selectedLabel, actionLabel, onPick }: { c: FormCtl; selected?: string; selectedLabel: string; actionLabel: string; onPick: (voice: string) => void }) => (
+  <VoiceBrowser idPrefix="liste" rows={c.rows} player={c.player} used={c.used} quota={c.quota} selected={selected} selectedLabel={selectedLabel} busy={c.busy} actionLabel={actionLabel} onAction={(r) => onPick(r.name)} />
+)
+
+export type FormTab = 'ses' | 'muzik' | 'gorunum' | 'paylasim' | 'anlatim'
+export const FORM_TABS: ReadonlyArray<{ id: FormTab; label: string }> = [{ id: 'ses', label: 'Ses' }, { id: 'muzik', label: 'Müzik' }, { id: 'gorunum', label: 'Görünüm' }, { id: 'paylasim', label: 'Paylaşım' }, { id: 'anlatim', label: 'Anlatım' }]
 
 function ToneTexts({ c, id }: { c: FormCtl; id: VoiceToneId }) {
   const base = VOICE_TONES[id]
@@ -109,15 +125,12 @@ function ToneTexts({ c, id }: { c: FormCtl; id: VoiceToneId }) {
   )
 }
 
-export function CategoryDrawer({ c, cat, sharedWith, onClose }: { c: FormCtl; cat: Category; sharedWith: (id: VoiceToneId) => number; onClose: () => void }) {
-  const [picking, setPicking] = useState(false)
+export function CategoryForm({ c, cat, tab, sharedWith }: { c: FormCtl; cat: Category; tab: FormTab; sharedWith: (id: VoiceToneId) => number }) {
   const { id } = cat
   const { draft } = c
   const own = draft.categoryRecipes[id] ?? {}
-  const fixed = draft.categoryVoices[id] ?? ''
   const tuning = draft.categoryTuning[id] ?? null
-  const fallback = voiceFor(without(draft, id, 'categoryVoices'), id)
-  const voice = fixed || fallback.voice
+  const { voice, from } = voiceFor(draft, id)
   const toneId = autoVoiceForCategory(id).toneId
   const others = sharedWith(toneId) - 1
   const res = resolveCategoryRecipe(id, draft.categoryRecipes)
@@ -127,36 +140,27 @@ export function CategoryDrawer({ c, cat, sharedWith, onClose }: { c: FormCtl; ca
   const look = categoryLook({ categoryId: id, breaking: false })
   const img = isReelTemplateId(tpl) && res.template !== 'kart' ? templatePreviewUrl(tpl) : `/reels/kartlar/${look.id}.jpg`
   const hint = (k: 'template' | 'effect' | 'sticker') => (own[k] === undefined && res.from[k] !== 'sistem' ? 'Üst kategoriden geliyor.' : undefined)
-  const autoMusic = categoryMusicText(categoryMusic(id, without(draft, id, 'categoryRecipes').categoryRecipes, draft.voiceTones, c.tracks.list ?? []), MUSIC_LABEL)
+  const autoMusic = categoryMusicText(categoryMusic(id, withoutMusic(draft, id), draft.voiceTones, c.tracks.list ?? []), MUSIC_LABEL)
   const music = own.music && own.music !== 'auto' ? own.music : ''
   const rule = c.share?.categories[id] ?? null
   const eff = rule ?? c.share?.default
-  const special = !!fixed || !!tuning || Object.keys(own).length > 0
-  const autoText = `${fallback.from === 'parent' ? 'Üst kategoriden' : 'Otomatik'}: ${rowName(c.byName, fallback.voice)}`
-
-  if (picking)
-    return (
-      <Drawer open onClose={onClose} title={`${cat.name} sesi`} width={560} footer={<Button icon={ArrowLeft} onClick={() => setPicking(false)}>Geri</Button>}>
-        {fixed ? <Button className="mb-4 w-full" onClick={() => (c.setVoice(id, ''), setPicking(false))}>{autoText}</Button> : null}
-        <VoiceStep c={c} idPrefix="sec" selected={fixed} onPick={(v) => (c.setVoice(id, v), setPicking(false))} />
-      </Drawer>
-    )
+  const special = !!tuning || Object.keys(own).length > 0
   return (
-    <Drawer open onClose={onClose} title={cat.name} width={560} footer={<>{special ? <Button icon={RotateCcw} onClick={() => (c.setVoice(id, ''), c.setTuning(id, null), c.patchRecipe(id, { template: undefined, effect: undefined, music: undefined, sticker: undefined }))}>Otomatiğe döndür</Button> : null}<Button variant="primary" onClick={onClose}>Tamam</Button></>}>
-      <div className="space-y-5" data-category-form={id}>
-        <Part title="Ses">
-          <div className="flex gap-2">
-            <VoicePick rows={c.byName} value={fixed} empty={autoText} label={`${cat.name} sesini seç`} onClick={() => setPicking(true)} />
-            <ListenButton state={c.play(id)} label={cat.name} disabled={!!c.player.playing && c.player.playing !== id} onClick={() => c.listen(id, voice, tuning)} />
-          </div>
-          {c.problem(voice) ? <BlockedNote code={c.problem(voice)!} /> : null}
-          <Fold title={`Ses ayarları: ${tuningSummary(tuning) || 'varsayılan'}`}><VoiceTuningEditor idPrefix={id} value={tuning} onChange={(t) => c.setTuning(id, t)} voice={voice} /></Fold>
-        </Part>
-        <Part title="Müzik">
+    <div className="space-y-5" data-category-form={id}>
+      {tab === 'ses' ? (
+        <>
+          <VoiceNow c={c} voice={voice} listenId={id} title={voice === c.main ? 'Haber sesiyle okunuyor' : from === 'own' ? 'Bu kategoriye özel ses' : from === 'parent' ? 'Üst kategorinin sesi' : 'Otomatik seçilen ses'} onListen={() => c.listen(id, voice, tuning)}>
+            {voice === c.main ? null : <Button size="sm" busy={c.busy === c.main} disabled={!!c.busy} onClick={() => c.setVoices([id], c.main)}>Haber sesine dön</Button>}
+          </VoiceNow>
+          <Fold title={`Hız ve ton: ${tuningSummary(tuning) || 'varsayılan'}`}><VoiceTuningEditor idPrefix={id} value={tuning} onChange={(t) => c.setTuning(id, t)} voice={voice} /></Fold>
+          <VoicePicker c={c} selected={voice} selectedLabel="Bunu okuyor" actionLabel="Bu kategoride kullan" onPick={(v) => c.setVoices([id], v)} />
+        </>
+      ) : null}
+        {tab === 'muzik' ? <Part title="Müzik">
           <MusicSelect label="Müzik" tracks={c.tracks} empty={`Otomatik: ${autoMusic}`} builtinLabel="Genel" builtin={[['on', 'Müzikli'], ['off', 'Müziksiz']]} value={music} onChange={(m) => c.patchRecipe(id, { music: m || undefined })} />
           {music ? null : <p className="st-meta">Otomatikte, kendi videosu olan habere müzik eklenmez.</p>}
-        </Part>
-        <Part title="Görünüm">
+        </Part> : null}
+        {tab === 'gorunum' ? <Part title="Görünüm">
           <div className="grid grid-cols-[88px_88px_minmax(0,1fr)] gap-3 max-sm:grid-cols-2">
             <Thumb src={img} icon={LayoutTemplate} className="aspect-[9/16] w-full rounded-lg" />
             {fx ? <video key={fx} src={effectPreviewUrl(fx)} poster={effectPreviewUrl(fx, 'jpg')} aria-label={`Efekt: ${effectName(fx)}`} muted loop autoPlay playsInline className="aspect-[9/16] w-full rounded-lg bg-[rgb(var(--st-navy))] object-cover" /> : <Thumb icon={Sparkles} className="aspect-[9/16] w-full rounded-lg" />}
@@ -185,8 +189,8 @@ export function CategoryDrawer({ c, cat, sharedWith, onClose }: { c: FormCtl; ca
               {STICKER_CATEGORIES.map((g) => <optgroup key={g.id} label={g.label}>{STICKERS.filter((x) => x.category === g.id).map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</optgroup>)}
             </select>
           </Field>
-        </Part>
-        <Part title="Sosyal medya paylaşımı">
+        </Part> : null}
+        {tab === 'paylasim' ? <Part title="Sosyal medya paylaşımı">
           {c.share && eff ? (
             <>
               <select aria-label="Sosyal medya paylaşımı" className="st-input" value={rule?.defaultMode ?? ''} onChange={(e) => c.patchShare(id, e.target.value ? { defaultMode: e.target.value as Mode } : null)}>
@@ -197,24 +201,23 @@ export function CategoryDrawer({ c, cat, sharedWith, onClose }: { c: FormCtl; ca
               <Toggle checked={eff.autoStory === true} onChange={(x) => c.patchShare(id, { autoStory: x })} label="Otomatik hikâyeye dahil" />
             </>
           ) : <p className="st-meta">{c.shareErr ? 'Paylaşım türü okunamadı.' : 'Paylaşım türü yükleniyor.'}</p>}
-        </Part>
-        <Part title={`Anlatım: ${VOICE_TONES[toneId].label}`} text={others > 0 ? `Bu anlatımı ${others} kategori daha kullanıyor; değişiklik onlarda da geçerli olur.` : undefined}>
-          <Fold title="Yazım ve okuma talimatı"><div className="space-y-4"><ToneTexts c={c} id={toneId} /></div></Fold>
-        </Part>
-      </div>
-    </Drawer>
+        </Part> : null}
+        {tab === 'anlatim' ? <Part title={`Anlatım: ${VOICE_TONES[toneId].label}`} text={others > 0 ? `Bu anlatımı ${others} kategori daha kullanıyor; değişiklik onlarda da geçerli olur.` : undefined}>
+          <div className="space-y-4"><ToneTexts c={c} id={toneId} /></div>
+        </Part> : null}
+      {special && tab !== 'paylasim' && tab !== 'anlatim' ? <Button size="sm" variant="ghost" icon={RotateCcw} onClick={() => (c.setTuning(id, null), c.patchRecipe(id, { template: undefined, effect: undefined, music: undefined, sticker: undefined }))}>Hız, müzik ve görünümü sıfırla</Button> : null}
+    </div>
   )
 }
 
 /** Sistem kuralıyla müziksiz okunan içerik tarzları: hazır müzik seçilse de çalmaz, depodan seçilen müzik çalar. */
 export const QUIET_TONES: ReadonlySet<VoiceToneId> = new Set(['vefat', 'afet', 'sondakika'])
 
-export function ToneDrawer({ c, id, onClose }: { c: FormCtl; id: VoiceToneId; onClose: () => void }) {
+export function ToneForm({ c, id }: { c: FormCtl; id: VoiceToneId }) {
   const base = VOICE_TONES[id]
   const o = c.draft.voiceTones[id] ?? {}
   const music = o.musicTrackId ?? o.music ?? base.music
   return (
-    <Drawer open onClose={onClose} title={base.label} width={560} footer={<>{Object.keys(o).length ? <Button icon={RotateCcw} onClick={() => c.patchTone(id, null)}>Varsayılana dön</Button> : null}<Button variant="primary" onClick={onClose}>Tamam</Button></>}>
       <div className="space-y-5" data-tone-form={id}>
         <Field label="Ses" hint="Kategorisine sabit ses verilmemiş haberlerde okur.">
           <select className="st-input" value={o.voice ?? base.voice} onChange={(e) => c.patchTone(id, { voice: e.target.value })}>{VOICE_CHOICES.map((v) => <option key={v} value={v}>{`${voiceLabel(v)}, ${/[BE]$/.test(v) ? 'erkek' : 'kadın'}`}</option>)}</select>
@@ -224,40 +227,30 @@ export function ToneDrawer({ c, id, onClose }: { c: FormCtl; id: VoiceToneId; on
         </Field>
         {QUIET_TONES.has(id) && !isTrackId(music) ? <Note>Bu haberler müziksiz hazırlanır. Müzik çalmasını istiyorsanız listeden Müzik deposundaki bir müziği seçin.</Note> : null}
         <ToneTexts c={c} id={id} />
+        {Object.keys(o).length ? <Button size="sm" icon={RotateCcw} onClick={() => c.patchTone(id, null)}>Varsayılana dön</Button> : null}
       </div>
-    </Drawer>
   )
 }
 
-export type Bulk = { voice: string; music: string; tuning?: VoiceTuning | null }
-export function BulkDrawer({ c, count, onApply, onClose }: { c: FormCtl; count: number; onApply: (b: Bulk) => void; onClose: () => void }) {
-  const [picking, setPicking] = useState(false)
-  const [voice, setVoice] = useState('')
+/** Birden çok kategoriye (ya da hepsine) müzik. Boş seçenek hiçbir şeyi değiştirmez. */
+export function ManyMusic({ c, ids }: { c: FormCtl; ids: string[] }) {
   const [music, setMusic] = useState('')
-  const [tune, setTune] = useState(false)
-  const [tuning, setTuning] = useState<VoiceTuning | null>(null)
-  if (picking)
-    return (
-      <Drawer open onClose={onClose} title="Ses seçin" width={560} footer={<Button icon={ArrowLeft} onClick={() => setPicking(false)}>Geri</Button>}>
-        <VoiceStep c={c} idPrefix="toplu" selected={voice} onPick={(v) => (setVoice(v), setPicking(false))} />
-      </Drawer>
-    )
   return (
-    <Drawer open onClose={onClose} title={`${count} kategoriyi değiştir`} width={560} footer={<><Button onClick={onClose}>Vazgeç</Button><Button variant="primary" disabled={!voice && !music && !tune} onClick={() => onApply({ voice, music, ...(tune ? { tuning } : {}) })}>{count} kategoriye uygula</Button></>}>
-      <div className="space-y-5">
-        <Part title="Ses">
-          <div className="flex gap-2">
-            <VoicePick rows={c.byName} value={voice} empty="Değiştirme" label="Toplu verilecek ses" onClick={() => setPicking(true)} />
-            <ListenButton state={c.play('__bulk')} label="Seçili ses" disabled={!voice || (!!c.player.playing && c.player.playing !== '__bulk')} onClick={() => c.listen('__bulk', voice, tune ? tuning : null)} />
-          </div>
-          {voice && c.problem(voice) ? <BlockedNote code={c.problem(voice)!} /> : null}
-          <Toggle checked={tune} onChange={setTune} label="Hız ve ton ayarlarını da değiştir" />
-          {tune ? <VoiceTuningEditor idPrefix="bulk" value={tuning} onChange={setTuning} voice={voice || undefined} /> : null}
-        </Part>
-        <Part title="Müzik">
-          <MusicSelect label="Toplu verilecek müzik" tracks={c.tracks} empty="Değiştirme" builtinLabel="Genel" builtin={[['auto', 'Otomatik'], ['on', 'Müzikli'], ['off', 'Müziksiz']]} value={music} onChange={setMusic} />
-        </Part>
-      </div>
-    </Drawer>
+    <Field label={`${ids.length} kategorinin müziği`} hint={music ? 'Kaydet\'e basınca geçerli olur.' : 'Seçim yapılana kadar her kategorinin kendi müziği kalır.'}>
+      <MusicSelect label={`${ids.length} kategorinin müziği`} tracks={c.tracks} empty="Değiştirme" builtinLabel="Genel" builtin={[['auto', 'Otomatik'], ['on', 'Müzikli'], ['off', 'Müziksiz']]} value={music}
+        onChange={(m) => { setMusic(m); if (m) for (const id of ids) c.patchRecipe(id, { music: m === 'auto' ? undefined : m }) }} />
+    </Field>
+  )
+}
+
+export function ManyForm({ c, ids, tab }: { c: FormCtl; ids: string[]; tab: FormTab }) {
+  const [tuning, setTuning] = useState<VoiceTuning | null>(null)
+  const voices = new Set(ids.map((id) => voiceFor(c.draft, id).voice))
+  if (tab === 'muzik') return <ManyMusic c={c} ids={ids} />
+  return (
+    <div className="space-y-5" data-many-form>
+      <Fold title="Hız ve ton: hepsine ver"><VoiceTuningEditor idPrefix="cok" value={tuning} onChange={(t) => { setTuning(t); for (const id of ids) c.setTuning(id, t) }} /></Fold>
+      <VoicePicker c={c} selected={voices.size === 1 ? [...voices][0] : undefined} selectedLabel="Bunları okuyor" actionLabel={`${ids.length} kategoride kullan`} onPick={(v) => c.setVoices(ids, v)} />
+    </div>
   )
 }
