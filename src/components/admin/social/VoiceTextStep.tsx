@@ -119,12 +119,12 @@ export function VoiceTextBox({ vt, lang = 'tr' }: { vt: VoiceTextCtl; lang?: str
         <p className="text-[13px] font-bold">{title}</p>
         <div className="flex gap-3">
           {vt.kind === 'intro' && vt.restore ? (
-            <button type="button" onClick={vt.restore} className="flex items-center gap-1 font-semibold text-blue-700 hover:underline dark:text-blue-300">
+            <button type="button" onClick={vt.restore} className="flex items-center gap-1 font-semibold text-[rgb(var(--text-link))] hover:underline">
               <RotateCcw className="h-3 w-3" aria-hidden /> Benim metnime dön
             </button>
           ) : null}
           {vt.kind === 'intro' ? (
-            <button type="button" disabled={vt.loading} onClick={() => vt.rewrite()} className="flex items-center gap-1 font-semibold text-blue-700 hover:underline disabled:opacity-50 dark:text-blue-300">
+            <button type="button" disabled={vt.loading} onClick={() => vt.rewrite()} className="flex items-center gap-1 font-semibold text-[rgb(var(--text-link))] hover:underline disabled:opacity-50">
               <Sparkles className="h-3 w-3" aria-hidden /> Yeniden yazdır
             </button>
           ) : null}
@@ -141,7 +141,7 @@ export function VoiceTextBox({ vt, lang = 'tr' }: { vt: VoiceTextCtl; lang?: str
           rows={8}
           aria-label={title}
           aria-invalid={!!vt.problem}
-          className="block w-full resize-y rounded-lg border border-[rgb(var(--color-border))] bg-transparent p-2.5 text-sm leading-relaxed outline-none focus:border-blue-500"
+          className="block w-full resize-y rounded-lg border border-[rgb(var(--color-border))] bg-transparent p-2.5 text-sm leading-relaxed outline-none focus:border-[rgb(var(--color-brand))]"
         />
       )}
       <div className="flex justify-between gap-3 text-[11px] text-[rgb(var(--color-muted))]">
@@ -172,7 +172,7 @@ export function VoiceTextSummary({ vt, onEdit }: { vt: VoiceTextCtl; onEdit: () 
     <section className="rounded-lg border border-[rgb(var(--color-border))] p-2.5 text-xs" aria-label={`Onaylanan ${VOICE_TEXT_TITLE[vt.kind].toLocaleLowerCase('tr-TR')}`}>
       <div className="mb-1 flex items-center justify-between gap-2">
         <p className="font-bold">{VOICE_TEXT_TITLE[vt.kind]}</p>
-        <button type="button" onClick={onEdit} className="font-semibold text-blue-700 hover:underline dark:text-blue-300">Düzenle</button>
+        <button type="button" onClick={onEdit} className="font-semibold text-[rgb(var(--text-link))] hover:underline">Düzenle</button>
       </div>
       <p className="max-h-32 overflow-y-auto whitespace-pre-line leading-relaxed">{vt.text.trim()}</p>
     </section>

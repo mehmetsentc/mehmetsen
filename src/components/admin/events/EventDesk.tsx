@@ -307,7 +307,7 @@ export function EventDesk() {
           {data ? `${data.total} yaklaşan etkinlik · kaynaklar birleştirildi` : error ? 'Etkinlikler okunamadı' : 'Yükleniyor…'}
         </p>
         <div className="flex flex-wrap gap-2 whitespace-nowrap sm:ml-auto">
-          <button type="button" onClick={() => { setVmode((v) => !v); setPicked([]) }} className={cn('inline-flex h-9 items-center gap-2 rounded-xl px-3 text-sm font-bold', vmode ? 'bg-fuchsia-600 text-white' : 'border border-fuchsia-400 text-fuchsia-700 dark:text-fuchsia-300')}>
+          <button type="button" onClick={() => { setVmode((v) => !v); setPicked([]) }} className={cn('inline-flex h-9 items-center gap-2 rounded-xl px-3 text-sm font-bold', vmode ? 'bg-[rgb(var(--color-brand))] text-white' : 'border border-[rgb(var(--color-border))] text-[rgb(var(--color-text))]')}>
             <Clapperboard className="h-4 w-4" /> {vmode ? 'Video seçimi açık' : 'Etkinlik videosu hazırla'}
           </button>
           <Link href="/admin/etkinlik-studyosu" className="inline-flex h-9 items-center rounded-xl border border-[rgb(var(--color-border))] px-3 text-sm font-semibold">
@@ -352,11 +352,11 @@ export function EventDesk() {
             ))}
           </div>
           {CATS.map((k) => (
-            <button key={k} type="button" onClick={() => setCat(k)} className={cn('h-8 rounded-full border px-3 text-[13px] font-semibold', cat === k ? 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900' : 'border-[rgb(var(--color-border))]')}>
+            <button key={k} type="button" onClick={() => setCat(k)} className={cn('h-8 rounded-full border px-3 text-[13px] font-semibold', cat === k ? 'border-[rgb(var(--color-brand))] bg-[rgb(var(--color-brand))] text-white' : 'border-[rgb(var(--color-border))]')}>
               {k}
             </button>
           ))}
-          <button type="button" onClick={() => setNoImg((x) => !x)} className={cn('inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold', noImg ? 'border-amber-600 bg-amber-500 text-white' : 'border-amber-300 bg-amber-50 text-amber-900')}>
+          <button type="button" onClick={() => setNoImg((x) => !x)} className={cn('inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold', noImg ? 'border-amber-600 bg-amber-500 text-white' : 'border-amber-300 bg-amber-50 text-amber-900 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/40')}>
             <ImageOff className="h-3.5 w-3.5" /> Görseli olmayanlar <b>{data ? noImgCount : '—'}</b>
           </button>
           <label className="ml-auto flex h-9 min-w-[220px] items-center gap-2 rounded-xl border border-[rgb(var(--color-border))] px-2.5">
@@ -367,7 +367,7 @@ export function EventDesk() {
       </section>
 
       {data && data.suspects.length ? (
-        <div className="flex items-center gap-2 rounded-xl border border-orange-200 bg-orange-50 px-4 py-2.5 text-sm text-orange-900">
+        <div className="flex items-center gap-2 rounded-xl border border-orange-200 bg-orange-50 px-4 py-2.5 text-sm text-orange-900 dark:bg-orange-500/15 dark:text-orange-300 dark:border-orange-500/40">
           <AlertTriangle className="h-4 w-4 shrink-0" />
           <span><b>{data.suspects.length} etkinliğin tarihi şüpheli</b> (bugünden 2 yıldan sonra). Listede gösterilmiyor; sağ alttan düzeltebilir ya da gizleyebilirsiniz.</span>
         </div>
@@ -379,7 +379,7 @@ export function EventDesk() {
             <b>{data ? 'Liste yenilenemedi.' : 'Etkinlikler okunamadı.'}</b> {error}
             {data ? ' Ekrandaki liste son başarılı okumadan kalmadır.' : ''}
           </span>
-          <button type="button" onClick={() => void load()} className="ml-auto inline-flex h-8 items-center gap-1.5 rounded-lg border border-red-300 bg-white px-3 text-[13px] font-bold text-red-700">
+          <button type="button" onClick={() => void load()} className="ml-auto inline-flex h-8 items-center gap-1.5 rounded-lg border border-red-300 bg-[rgb(var(--color-card))] px-3 text-[13px] font-bold text-red-700">
             <RefreshCw className="h-3.5 w-3.5" /> Yeniden dene
           </button>
         </div>
@@ -404,9 +404,9 @@ export function EventDesk() {
                 const p = trDateParts(it.startsAt, now)
                 const has = !!gen[it.id] || !!it.desk.newsId
                 return (
-                  <div key={it.id} className={cn('flex items-center gap-3 border-b border-[rgb(var(--color-border))] px-4 py-3', sel === it.id && 'bg-red-50 shadow-[inset_3px_0_0_#dc2626] dark:bg-red-950/30', vmode && picked.includes(it.id) && 'bg-fuchsia-50 dark:bg-fuchsia-500/10')}>
+                  <div key={it.id} className={cn('flex items-center gap-3 border-b border-[rgb(var(--color-border))] px-4 py-3', sel === it.id && 'bg-red-50 shadow-[inset_3px_0_0_#dc2626] dark:bg-red-950/30', vmode && picked.includes(it.id) && 'bg-[rgb(var(--color-surface))]')}>
                     {vmode && (
-                      <button type="button" onClick={() => togglePick(it.id)} aria-label={`${it.title} videoya ekle`} className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border-2 text-xs font-black', picked.includes(it.id) ? 'border-fuchsia-600 bg-fuchsia-600 text-white' : 'border-[rgb(var(--color-border))]')}>
+                      <button type="button" onClick={() => togglePick(it.id)} aria-label={`${it.title} videoya ekle`} className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border-2 text-xs font-black', picked.includes(it.id) ? 'border-[rgb(var(--color-brand))] bg-[rgb(var(--color-brand))] text-white' : 'border-[rgb(var(--color-border))]')}>
                         {picked.includes(it.id) ? picked.indexOf(it.id) + 1 : ''}
                       </button>
                     )}
@@ -416,7 +416,7 @@ export function EventDesk() {
                         <img src={it.coverUrl} alt="" loading="lazy" className="h-full w-full object-cover" />
                       </button>
                     ) : (
-                      <button type="button" onClick={() => { setSel(it.id); setTab('medya') }} className="flex h-20 w-20 shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl border-[1.5px] border-dashed border-amber-500 bg-amber-50 text-[11px] font-extrabold text-amber-900">
+                      <button type="button" onClick={() => { setSel(it.id); setTab('medya') }} className="flex h-20 w-20 shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl border-[1.5px] border-dashed border-amber-500 bg-amber-50 text-[11px] font-extrabold text-amber-900 dark:bg-amber-500/15 dark:text-amber-300">
                         <ImageOff className="h-5 w-5 text-amber-600" />Görsel yok<span className="font-semibold text-amber-700">+ Ekle</span>
                       </button>
                     )}
@@ -429,7 +429,7 @@ export function EventDesk() {
                         <span className="text-[15px] font-bold">{it.title}</span>
                         <span className="rounded-full bg-[rgb(var(--color-surface))] px-2 py-0.5 text-[11px] font-bold">{it.categoryLabel}</span>
                         {mergedBadges(it).map((b) => (
-                          <span key={b} className="rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-bold text-blue-800">{b}</span>
+                          <span key={b} className="rounded-full bg-[rgb(var(--color-surface))] px-2 py-0.5 text-[11px] font-bold text-[rgb(var(--color-text))]">{b}</span>
                         ))}
                       </div>
                       <div className="truncate text-[13px] text-[rgb(var(--color-muted))]">{p.time} · {it.city} · {it.desk.info.venue || it.venues.join(' / ')}</div>
@@ -491,13 +491,13 @@ export function EventDesk() {
         </div>
       </div>
       {vmode && (
-        <div className="sticky bottom-3 z-20 flex flex-wrap items-center gap-2 rounded-2xl border border-fuchsia-300 bg-[rgb(var(--color-card))] px-4 py-3 shadow-xl">
-          <Clapperboard className="h-5 w-5 text-fuchsia-600" />
+        <div className="sticky bottom-3 z-20 flex flex-wrap items-center gap-2 rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-4 py-3 shadow-xl">
+          <Clapperboard className="h-5 w-5 text-[rgb(var(--color-text))]" />
           <b className="text-sm">{picked.length} etkinlik seçildi</b>
           <span className="text-[12px] text-[rgb(var(--color-muted))]">{city === 'all' ? 'Önce bir il seçin' : `${data?.cities[city]?.name ?? city} · ${RANGES.find((r) => r[0] === range)![1]}`}</span>
           <button type="button" onClick={() => setPicked(list.slice(0, 30).map((i) => i.id))} disabled={!list.length} className="h-8 rounded-lg border border-[rgb(var(--color-border))] px-2.5 text-[12px] font-semibold disabled:opacity-40">Listedekilerin tümü{list.length > 30 ? ' (ilk 30)' : ''}</button>
           <button type="button" onClick={() => setPicked([])} disabled={!picked.length} className="h-8 rounded-lg border border-[rgb(var(--color-border))] px-2.5 text-[12px] font-semibold disabled:opacity-40">Temizle</button>
-          <button type="button" disabled={!picked.length} onClick={() => setVmodal(true)} className="ml-auto inline-flex h-10 items-center gap-2 rounded-xl bg-fuchsia-600 px-4 text-sm font-bold text-white disabled:opacity-40">
+          <button type="button" disabled={!picked.length} onClick={() => setVmodal(true)} className="ml-auto inline-flex h-10 items-center gap-2 rounded-xl bg-[rgb(var(--color-brand))] px-4 text-sm font-bold text-white disabled:opacity-40">
             Hesap seç ve video kur →
           </button>
         </div>
@@ -557,7 +557,7 @@ function VideoSetup({ ids, items, citySlug, cityName, rangeTitle, onClose }: { i
       setBusy(false)
     }
   }
-  const chipC = (on: boolean) => cn('h-8 rounded-full border px-3 text-[13px] font-semibold', on ? 'border-fuchsia-600 bg-fuchsia-600 text-white' : 'border-[rgb(var(--color-border))]')
+  const chipC = (on: boolean) => cn('h-8 rounded-full border px-3 text-[13px] font-semibold', on ? 'border-[rgb(var(--color-brand))] bg-[rgb(var(--color-brand))] text-white' : 'border-[rgb(var(--color-border))]')
   const PLAT: Record<string, string> = { instagram: 'Instagram', facebook: 'Facebook', threads: 'Threads', youtube: 'YouTube' }
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
@@ -571,12 +571,12 @@ function VideoSetup({ ids, items, citySlug, cityName, rangeTitle, onClose }: { i
           {!accounts ? (
             <Loader2 className="h-5 w-5 animate-spin" />
           ) : !accounts.length ? (
-            <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Yetkili olduğunuz etkin (yeni yöntemle bağlı) hesap yok. Önce Sosyal Hesaplar'dan hesap bağlayın.</p>
+            <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-500/15 dark:text-amber-300">Yetkili olduğunuz etkin (yeni yöntemle bağlı) hesap yok. Önce Sosyal Hesaplar'dan hesap bağlayın.</p>
           ) : (
             <div className="grid gap-2 sm:grid-cols-2">
               {accounts.map((a) => (
-                <button key={a.accountId} type="button" onClick={() => pick(a)} className={cn('flex items-center gap-2 rounded-xl border p-2.5 text-left', acc === a.accountId ? 'border-fuchsia-600 ring-2 ring-fuchsia-500/30' : 'border-[rgb(var(--color-border))]')}>
-                  {acc === a.accountId ? <Check className="h-4 w-4 text-fuchsia-600" /> : <span className="h-4 w-4" />}
+                <button key={a.accountId} type="button" onClick={() => pick(a)} className={cn('flex items-center gap-2 rounded-xl border p-2.5 text-left', acc === a.accountId ? 'border-[rgb(var(--color-border))] ring-2 ring-fuchsia-500/30' : 'border-[rgb(var(--color-border))]')}>
+                  {acc === a.accountId ? <Check className="h-4 w-4 text-[rgb(var(--color-text))]" /> : <span className="h-4 w-4" />}
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-bold">{a.displayName}</span>
                     <span className="block truncate text-[12px] text-[rgb(var(--color-muted))]">{PLAT[a.platform] ?? a.platform}{a.username ? ` · @${a.username.replace(/^@/, '')}` : ''}{a.citySlug === citySlug && citySlug ? ' · bu il' : ''}</span>
@@ -616,7 +616,7 @@ function VideoSetup({ ids, items, citySlug, cityName, rangeTitle, onClose }: { i
         <p className="text-[12px] text-[rgb(var(--color-muted))]">Masada eklenmiş videolar (hakkı belli olan) ve kapak görselleri otomatik konur. Stüdyoda konser videosu ekleyebilir, anlatımın kaçıncı saniyede başlayacağını, süreyi ve müziği ayarlayabilirsiniz. Hiçbir şey otomatik paylaşılmaz.</p>
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className="h-10 rounded-xl border border-[rgb(var(--color-border))] px-4 text-sm font-semibold">Vazgeç</button>
-          <button type="button" disabled={busy || !acc} onClick={() => void create()} className="inline-flex h-10 items-center gap-2 rounded-xl bg-fuchsia-600 px-4 text-sm font-bold text-white disabled:opacity-50">
+          <button type="button" disabled={busy || !acc} onClick={() => void create()} className="inline-flex h-10 items-center gap-2 rounded-xl bg-[rgb(var(--color-brand))] px-4 text-sm font-bold text-white disabled:opacity-50">
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Clapperboard className="h-4 w-4" />} Videoyu stüdyoda kur
           </button>
         </div>

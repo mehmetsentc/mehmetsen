@@ -76,7 +76,7 @@ function safeMetaText<T extends { title?: string; topic?: string; script?: strin
   }
 }
 
-const withDefaults = (p: StoryProject): StoryProject => ({ ...p, gravity: p.gravity ?? null, format: p.format ?? 'vertical', targetMin: p.targetMin ?? 1, voice: p.voice ?? { name: null, rate: null }, music: p.music ?? 'none', sfx: p.sfx ?? false, scenes: p.scenes.map((s) => ({ ...s, need: s.need ?? null, headline: s.headline ?? null, sub: s.sub ?? null })) })
+const withDefaults = (p: StoryProject): StoryProject => ({ ...p, gravity: p.gravity ?? null, format: p.format ?? 'vertical', targetMin: p.targetMin ?? 1, voice: p.voice ?? { name: null, rate: null }, music: p.music ?? 'none', musicTrackId: p.music === 'none' ? null : p.musicTrackId ?? null, sfx: p.sfx ?? false, scenes: p.scenes.map((s) => ({ ...s, need: s.need ?? null, headline: s.headline ?? null, sub: s.sub ?? null })) })
 
 export async function listStories(limit = 30): Promise<StoryProject[]> {
   const snap = await col().orderBy('updatedAt', 'desc').limit(limit).get()
@@ -301,7 +301,7 @@ export async function createStoryFromNews(uid: string, newsId: unknown, raw: Rec
   const meta = safeMetaText(m.value)
   const grave =
     gravity === 'agir'
-      ? { music: GRAVE_DEFAULTS.music, sfx: GRAVE_DEFAULTS.sfx, voice: { name: meta.voice?.name ?? null, rate: GRAVE_DEFAULTS.rate } }
+      ? { music: GRAVE_DEFAULTS.music, musicTrackId: null, sfx: GRAVE_DEFAULTS.sfx, voice: { name: meta.voice?.name ?? null, rate: GRAVE_DEFAULTS.rate } }
       : sens.level === 1
         ? // «ciddi» haber (yaralı kaza, gözaltı, yangın): efekt yok, son dakika müziği yerine sakin yatak
           { sfx: false, ...(meta.music === 'sondakika' ? { music: 'kurumsal' as const } : {}) }

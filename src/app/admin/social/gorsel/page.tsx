@@ -390,7 +390,7 @@ export default function PostKartiStudioPage() {
             {categories.slice(0, 9).map((cat) => (
               <button key={cat} onClick={() => setCatFilter(cat)}
                 className={`rounded-full px-2 py-0.5 text-[10px] font-semibold transition-colors ${
-                  catFilter === cat ? 'bg-blue-600 text-white' : 'bg-white/10 text-slate-400 hover:text-white'
+                  catFilter === cat ? 'bg-[rgb(var(--color-brand))] text-white' : 'bg-white/10 text-slate-400 hover:text-white'
                 }`}>
                 {cat === 'all' ? 'Tümü' : (CAT_LABEL[cat] ?? cat)}
               </button>
@@ -637,7 +637,7 @@ export default function PostKartiStudioPage() {
                       <>
                         <div className="relative mb-3">
                           <select value={selectedAccount} onChange={(e) => setSelectedAccount(e.target.value)}
-                            className="w-full appearance-none rounded-lg border border-white/15 bg-[rgb(var(--color-bg))] px-3 py-2 pr-7 text-xs text-[rgb(var(--color-text))] focus:border-blue-500 focus:outline-none">
+                            className="w-full appearance-none rounded-lg border border-white/15 bg-[rgb(var(--color-bg))] px-3 py-2 pr-7 text-xs text-[rgb(var(--color-text))] focus:border-[rgb(var(--color-brand))] focus:outline-none">
                             <option value="">Hesap seçin…</option>
                             {cardInfo?.accounts.map((a) => (
                               <option key={a.accountId} value={a.accountId} disabled={!a.selectable}>
@@ -658,7 +658,7 @@ export default function PostKartiStudioPage() {
 
                         <button onClick={() => void handleShare()}
                           disabled={sharing || !selectedAccount}
-                          className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-bold text-white transition-all hover:bg-blue-700 disabled:opacity-50">
+                          className="flex w-full items-center justify-center gap-2 rounded-xl bg-[rgb(var(--color-brand))] px-4 py-2.5 text-sm font-bold text-white transition-all hover:brightness-110 disabled:opacity-50">
                           {sharing ? <Loader2 className="h-4 w-4 animate-spin"/> : <Send className="h-4 w-4"/>}
                           {sharing ? 'Gönderiliyor…' : 'Paylaş'}
                         </button>

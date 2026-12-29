@@ -20,7 +20,8 @@ export async function GET(request: Request) {
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(newsId)) return json({ error: 'invalid_news', code: 'invalid_news' }, 400)
   const formats = [...new Set((url.searchParams.get('formats') ?? 'post').split(','))].filter((f): f is AutomationFormat => f === 'post' || f === 'story' || f === 'reel' || f === 'video_story')
   if (formats.length === 0) return json({ error: 'invalid_format', code: 'invalid_format' }, 400)
-  const r = await manualTargetsForNews(auth.actor, newsId, formats, Date.now())
+  // YENİDEN GÖNDER: republish=1 → yayımlanmış hesaplar da seçilebilir (belirsiz olanlar yine engelli)
+  const r = await manualTargetsForNews(auth.actor, newsId, formats, Date.now(), { republish: url.searchParams.get('republish') === '1' })
   if (!r.ok) return json({ error: r.code, code: r.code }, r.status)
   return json({ options: r.options })
 }

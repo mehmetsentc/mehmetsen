@@ -66,7 +66,7 @@ export function TikTokApprovalQueue() {
         form={open ? <TikTokPostDialog key={open.jobId} newsId={open.newsId} defaultAccountId={open.accountId} onFinished={() => void load()} onClose={() => setOpen(null)} /> : null}
       />
     )
-  if (error) return <p className="mb-3 rounded-lg bg-red-50 p-2 text-xs text-red-700">TikTok onay listesi: {error}</p>
+  if (error) return <p className="mb-3 rounded-lg bg-red-50 p-2 text-xs text-red-700 dark:bg-red-500/15 dark:text-red-300">TikTok onay listesi: {error}</p>
   if (!items || items.length === 0) return null
 
   return (

@@ -49,6 +49,7 @@ import {
   ZoomOut,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { useRouter } from 'next/navigation'
 import { getDownloadURL, ref as storageRef, uploadBytesResumable } from 'firebase/storage'
 import { cn } from '@/lib/utils'
 import { auth } from '@/lib/firebase/auth'
@@ -63,7 +64,9 @@ import {
   FILTERS,
   FILTER_LABEL,
   IMAGE_DEFAULT_MS,
+  CUT_MS,
   MAX_AUDIO,
+  MAX_CLIPS,
   maxTotalMs,
   tooLongText,
   MIN_CLIP_MS,
@@ -83,6 +86,7 @@ import {
   renderKeyFor,
   renderProblem,
   timeline,
+  audioLenMs,
   voiceHoldMs,
   type Aspect,
   type Sfx,
@@ -115,6 +119,16 @@ import { presetPrimary, textPreset, type TextPreset } from '@/lib/edit/textPrese
 import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
 import { CanvasStage, type CanvasOptions } from '@/components/media-studio/views/kurgu/Canvas'
 import { CropView, ExportView, ShareView, type CropPreset } from '@/components/media-studio/views/kurgu/Dialogs'
+import { ExportChecks, useMercekStudio } from '@/components/media-studio/views/kurgu/MercekStudio'
+import { useVisualMaker } from '@/components/media-studio/views/kurgu/VisualMaker'
+import { clearSlot, emptySlots, fillEmpty, fillSlot, findSlot, holdTiming, nextEmpty, rollEdge, skipSlot, slotGroups, slotMs, splitSlot, swapSlots } from '@/lib/edit/slots'
+import { fileMs, gainAt, retime, sourceMs, splitAudio, trimAudio } from '@/lib/edit/audioEdit'
+import { applyPrompt, planScore } from '@/lib/edit/score'
+import { ScorePanel } from '@/components/media-studio/views/kurgu/ScorePanel'
+import { useScoreUrls } from '@/components/media-studio/views/kurgu/scoreAudio'
+import { planNarration } from '@/lib/edit/narration'
+import { transitionLook } from '@/lib/edit/transitionLook'
+import { researchHref } from '@/components/admin/mercek/client'
 import { KurguEditorV2 } from '@/components/media-studio/views/kurgu/KurguEditorV2'
 import { AudioPanel, MediaPanel, NewsView } from '@/components/media-studio/views/kurgu/Panels'
 import { CSS_FILTER, RATIO, fmt, textLook, withEffect, type ClonePending, type Draft, type NewsHit, type Sel, type ShareAccount, type ShareRow, type TL } from '@/components/media-studio/views/kurgu/shared'
@@ -171,7 +185,7 @@ const localProject = (id: string, n: NewEditDraft): EditProject => ({
 /** Paneller: açık temada gri zemin üstünde beyaz kart, koyu temada kömür zemin üstünde bir ton açık kart; ince kenarlık iki temada da ayırır */
 const panel = 'rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]'
 const lbl = 'text-[11px] font-semibold text-[rgb(var(--color-muted))]'
-const inputCls = 'w-full rounded-md border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 py-1.5 text-[13px] text-[rgb(var(--color-text))] outline-none focus:border-cyan-400'
+const inputCls = 'w-full rounded-md border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 py-1.5 text-[13px] text-[rgb(var(--color-text))] outline-none focus:border-[rgb(var(--color-brand))]'
 const chip = (on: boolean) => cn('rounded-md border px-2.5 py-1.5 text-[12px] font-semibold transition', on ? 'border-cyan-400 bg-cyan-400/10 text-cyan-700 dark:text-cyan-300' : 'border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] text-[rgb(var(--color-muted))] hover:border-zinc-400')
 
 function Slider(props: { label: string; value: number; min: number; max: number; step: number; onChange: (v: number) => void; show?: (v: number) => string }) {
@@ -181,7 +195,7 @@ function Slider(props: { label: string; value: number; min: number; max: number;
         <span className={lbl}>{props.label}</span>
         <span className="text-[11px] tabular-nums text-[rgb(var(--color-muted))]">{props.show ? props.show(props.value) : props.value}</span>
       </span>
-      <input type="range" min={props.min} max={props.max} step={props.step} value={props.value} onChange={(e) => props.onChange(Number(e.target.value))} className="w-full accent-cyan-400" />
+      <input type="range" min={props.min} max={props.max} step={props.step} value={props.value} onChange={(e) => props.onChange(Number(e.target.value))} className="w-full accent-[rgb(var(--color-brand))]" />
     </label>
   )
 }
@@ -208,7 +222,14 @@ function ToolBtn(props: { title: string; onClick: () => void; disabled?: boolean
 
 export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated }: { projectId: string; onExit: () => void; initialMedia?: 'device' | 'library'; isNew?: NewEditDraft; onCreated?: () => void }) {
   const shell = useStudioShell().active
+  const router = useRouter()
   const [p, setP] = useState<EditProject | null>(null)
+  /** MERCEK: üzerinde çalışılan görüntü yeri ve dolu yerde «Değiştir» */
+  const [slotKey, setSlotKey] = useState<string | null>(null)
+  const [finding, setFinding] = useState(false)
+  const slotRef = useRef<string | null>(null)
+  const pRef = useRef<EditProject | null>(null)
+  pRef.current = p
   const [d, setDraft] = useState<Draft | null>(null)
   const [past, setPast] = useState<Draft[]>([])
   const [future, setFuture] = useState<Draft[]>([])
@@ -227,7 +248,7 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
   dRef.current = d
 
   const exitRef = useRef(onExit)
-  exitRef.current = onExit
+  exitRef.current = p?.mercek ? () => router.push(researchHref(p.mercek!.researchId)) : onExit
   const onCreatedRef = useRef(onCreated)
   onCreatedRef.current = onCreated
   const newRef = useRef(isNew)
@@ -241,7 +262,10 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
     setDraft(x)
     setPast([])
     setFuture([])
-    setSel(null)
+    const first = project.mercek ? nextEmpty(x.clips, project.assets, null) : null
+    setSlotKey(first?.slot.key ?? null)
+    setSel(first ? { kind: 'clip', id: x.clips[first.from]!.id } : null)
+    if (first) setT(timeline(x.clips).starts[first.from]! + 1)
   }, [])
   /** Çakışmada diğer pencerenin sürümünü açar (buradaki kaydedilmemiş değişiklik bırakılır). */
   const loadOther = async (merged = false) => {
@@ -275,18 +299,46 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
 
   /** Aynı alana art arda gelen değişiklikler (kaydırıcı, yazı, sürükleme) tek geri alma adımıdır. */
   const streak = useRef<{ key: string; at: number } | null>(null)
+  /** MERCEK: hız ve geçiş değişse de görüntüler sesin üstünde kalır. */
+  const settle = useCallback((cur: Draft, next: Draft): Draft => {
+    const x = pRef.current
+    const clips = x?.mercek ? holdTiming(cur.clips, next.clips, x.assets) : next.clips
+    return clips === next.clips ? next : { ...next, clips }
+  }, [])
+  const graveRef = useRef(false)
+  /** Projeye göre müzik: bölümler, altyazı ve seslendirmeden okunur; yazılı tarif üstüne uygulanır. */
+  const scoreFor = useCallback((x: Draft, prompt: string, seed: number) => {
+    const at = timeline(x.clips)
+    const all = pRef.current?.assets ?? []
+    return applyPrompt(planScore({
+      texts: x.texts.filter((k) => !k.sticker), parts: x.clips.flatMap((c, i) => (c.slot ? [{ startMs: at.starts[i]!, part: c.slot.part }] : [])),
+      spoken: `${x.title} ${x.caption} ${x.audio.map((k) => (k.kind === 'voice' ? k.text ?? '' : '')).join(' ')}`,
+      totalMs: at.total + voiceHoldMs(at.total, x.audio, all, x.aspect), grave: graveRef.current, research: !!pRef.current?.mercek, seed,
+    }), prompt)
+  }, [])
+  /** Bütün videoya yayılan beste, video değişince yeni akışa kendiliğinden uyar. */
+  const reflow = useCallback((cur: Draft, next: Draft): Draft => {
+    if (next.clips === cur.clips && next.texts === cur.texts) return next
+    const i = next.audio.findIndex((a) => a.score && !a.startMs && a.endMs === null && !a.inMs)
+    if (i < 0) return next
+    const old = next.audio[i]!.score!
+    const { marks } = scoreFor(next, old.prompt ?? '', old.seed)
+    return JSON.stringify(marks) === JSON.stringify(old.marks) ? next : { ...next, audio: next.audio.map((a, k) => (k === i ? { ...a, score: { ...old, marks } } : a)) }
+  }, [scoreFor])
   /** Change the draft (pushes undo history). */
-  const change = useCallback((fn: (x: Draft) => Draft) => {
+  const change = useCallback((fn: (x: Draft) => Draft, timed = false) => {
     streak.current = null
     const cur = dRef.current
     if (!cur) return
-    const next = fn(cur)
+    // `timed`: işlev klipleri kendisi yerine oturttu (ses hızı)
+    const made = timed ? fn(cur) : settle(cur, fn(cur))
+    const next = made === cur ? cur : reflow(cur, made)
     if (next === cur) return
     setPast((h) => [...h.slice(-79), cur])
     setFuture([])
     dRef.current = next
     setDraft(next)
-  }, [])
+  }, [settle, reflow])
   /** Live update during a drag gesture (history pushed once at the start via `pushHistory`). */
   const live = useCallback((next: Draft) => {
     dRef.current = next
@@ -298,10 +350,10 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
   }, [])
   const edit = useCallback((key: string, fn: (x: Draft) => Draft) => {
     const last = streak.current
-    if (key && last?.key === key && Date.now() - last.at < 700 && dRef.current) live(fn(dRef.current))
+    if (key && last?.key === key && Date.now() - last.at < 700 && dRef.current) live(settle(dRef.current, fn(dRef.current)))
     else change(fn)
     streak.current = key ? { key, at: Date.now() } : null
-  }, [change, live])
+  }, [change, live, settle])
   const undo = () => {
     streak.current = null
     if (!d || !past.length) return
@@ -342,6 +394,50 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
   useEffect(() => {
     if (d) saver.touch()
   }, [d, saver])
+
+  /** Server-side change (assets, voice) — saves the timeline first, then takes the new project. */
+  const serverAction = async (path: string, body: Record<string, unknown>): Promise<EditProject | null> => {
+    if (!(await saver.ensure())) {
+      toast.error(saver.state.error ?? 'Kaydedilemedi')
+      return null
+    }
+    const r = await reelsCall<{ project: EditProject; added?: EditAsset[] }>('POST', `${KURGU_API}/${projectId}/${path}`, { ...body, ...saver.stamp() })
+    if (!r.ok) {
+      toast.error(r.error)
+      return null
+    }
+    setP(r.data.project)
+    saver.seen(r.data.project.edit)
+    // yerel çizelge kalır; sunucunun eklediği ses (seslendirme) alınır, işlem sürerken yapılan ses düzenlemesi korunur
+    const server = r.data.project.audio
+    const before = new Set((savedRef.current?.audio ?? []).map((a) => a.id))
+    if (dRef.current) {
+      const mine = new Set(dRef.current.audio.map((a) => a.id))
+      const added = server.filter((a) => !before.has(a.id) && !mine.has(a.id))
+      if (added.length) {
+        savedRef.current = { ...(savedRef.current ?? draftOf(r.data.project)), audio: server }
+        live({ ...dRef.current, audio: [...dRef.current.audio, ...added] })
+      }
+    }
+    return r.data.project
+  }
+
+  const { uploads, upload } = useUploads(projectId, serverAction)
+  /** yükleme ve çizim bittiğinde güncel ekleme işlevi */
+  const addRef = useRef<(a: EditAsset, at?: number) => void>(() => undefined)
+  const studio = useMercekStudio(p?.mercek, projectId, () => saver.flush(), (id) => router.replace(`/admin/video?e=${id}`))
+
+  /** Hazırlanan görseli yerine koyar; kullanıcı bu arada orayı doldurduysa dokunmaz (görsel «Bu projede» listesinde kalır). */
+  graveRef.current = !!studio?.data?.grave
+  const maker = useVisualMaker(p?.mercek?.contentId, projectId, (key, project, assetId, replace) => {
+    setP(project)
+    saver.seen(project.edit)
+    const a = project.assets.find((x) => x.id === assetId)
+    const clips = dRef.current?.clips
+    if (!a || !clips || !(replace || emptySlots(clips, project.assets).some((g) => g.slot.key === key))) return
+    const next = fillSlot(clips, key, a)
+    if (next !== clips) change((x) => ({ ...x, clips: next }))
+  })
 
   /** Çıkış: kaydedilemeyen iş varsa editör açık kalır ve sorulur. */
   const leave = async () => {
@@ -400,8 +496,90 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
   const updClip = (id: string, patchC: Partial<VideoClip>) => change((x) => ({ ...x, clips: x.clips.map((c) => (c.id === id ? { ...c, ...patchC } : c)) }))
   const updText = (id: string, patchT: Partial<TextItem>) => change((x) => ({ ...x, texts: x.texts.map((c) => (c.id === id ? { ...c, ...patchT } : c)) }))
   const updAudio = (id: string, patchA: Partial<AudioItem>) => change((x) => ({ ...x, audio: x.audio.map((c) => (c.id === id ? { ...c, ...patchA } : c)) }))
+  // ── MERCEK: senaryonun görüntü yerleri ──
+  const synced = !!p.mercek && d.clips.some((c) => c.slot)
+  const selected = sel?.kind === 'clip' ? d.clips.find((c) => c.id === sel.id) : undefined
+  const current = synced ? (selected?.slot?.key ?? slotKey) : null
+  const emptyKeys = new Set(synced ? emptySlots(d.clips, p.assets).map((g) => g.slot.key) : [])
+  const goSlot = (key: string, clips = d.clips) => {
+    const g = findSlot(clips, key)
+    if (!g) return
+    setSlotKey(key)
+    setFinding(false)
+    setSel({ kind: 'clip', id: clips[g.from]!.id })
+    setPlaying(false)
+    setT(timeline(clips).starts[g.from]! + 1)
+  }
+  const nextSlot = (after = current) => {
+    const g = nextEmpty(dRef.current!.clips, p.assets, after)
+    if (g) goSlot(g.slot.key, dRef.current!.clips)
+    return !!g
+  }
+  /** Görüntüyü yerine koyar ve sıradaki eksiğe geçer. `stay`: kullanıcı bu sırada başka yere geçti. */
+  const place = (key: string, a: EditAsset, stay = false) => {
+    const clips = dRef.current!.clips
+    const was = emptySlots(clips, p.assets).some((g) => g.slot.key === key)
+    const next = fillSlot(clips, key, a)
+    if (next === clips) return
+    if (next.length > MAX_CLIPS) return void toast.error(`${a.name} bu yer için çok kısa; daha uzun bir video seçin.`)
+    change((x) => ({ ...x, clips: next }))
+    if (stay) return
+    if (!was || !nextSlot(key)) goSlot(key, next)
+  }
+  slotRef.current = current
+  const placeFiles = (key: string, files: File[]) => {
+    let at: string | null = key
+    void upload(files, (a) => {
+      if (!at) return
+      const here = at
+      place(here, a, slotRef.current !== here)
+      at = nextEmpty(dRef.current!.clips, p.assets, here)?.slot.key ?? null
+    })
+  }
+  /** Bilgisayardan çizelgeye bırakılan dosyalar: bırakılan sıraya, sırayla girer. */
+  const dropFiles = (files: File[], at: number) => {
+    let i = at
+    void upload(files, (a) => addRef.current(a, Math.min(i++, dRef.current?.clips.length ?? 0)))
+  }
+  const draw = async (prompt: string, style: 'foto' | 'cizim') => {
+    const before = new Set(p.assets.map((a) => a.id))
+    const a = (await serverAction('draw', { prompt, style }))?.assets.find((x) => !before.has(x.id) && x.name.startsWith('Temsilî'))
+    if (a && synced) {
+      // dolu bir yerin üstüne yazılmaz: seçili boş yere ya da sıradaki eksiğe girer
+      const empty = emptySlots(dRef.current!.clips, p.assets)
+      const key = empty.find((g) => g.slot.key === slotRef.current)?.slot.key ?? empty[0]?.slot.key
+      if (key) place(key, a)
+    } else if (a) addRef.current(a)
+    if (a) toast.success('Görsel çizildi ve projeye eklendi')
+    return !!a
+  }
+  const placeLibrary = async (key: string, videoItemId: string) => {
+    const next = await serverAction('assets', { action: 'add', kind: 'library', videoItemId })
+    const a = next?.assets.find((x) => x.libraryId === videoItemId)
+    if (a) place(key, a)
+  }
+  const placeNews = async (key: string, hit: NewsHit) => {
+    const before = new Set(p.assets.map((a) => a.id))
+    const next = await serverAction('assets', { action: 'add', kind: 'news', newsId: hit.newsId })
+    if (!next) return
+    const added = next.assets.filter((a) => !before.has(a.id) && a.kind !== 'audio')
+    const video = findSlot(dRef.current!.clips, key)?.slot.kind === 'VIDEO' ? added.find((a) => a.kind === 'video') : undefined
+    const a = video ?? next.assets.find((x) => x.url === hit.imageUrl) ?? added[0]
+    if (!a) return void toast.error('Bu haberde kullanılabilir görüntü yok.')
+    place(key, a)
+    if (added.length > 1) toast.success(`Haberin ${added.length} görüntüsü projeye eklendi; diğerleri «Bu projede» listesinde.`)
+  }
+  const skip = (key: string) => {
+    change((x) => ({ ...x, clips: skipSlot(x.clips, key, p.assets) }))
+    if (!nextSlot(key)) goSlot(key, dRef.current!.clips)
+  }
+
   const addClip = (a: EditAsset, at?: number) => {
     if (a.kind === 'audio') return
+    if (synced && at === undefined) {
+      const key = current ?? nextEmpty(d.clips, p.assets, null)?.slot.key
+      if (key) return place(key, a)
+    }
     const c = defaultClip(a)
     const limit = maxTotalMs(d.aspect)
     if (total + clipMs(c) > limit) {
@@ -413,36 +591,73 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
     change((x) => ({ ...x, clips: at === undefined ? [...x.clips, c] : [...x.clips.slice(0, at), c, ...x.clips.slice(at)] }))
     setSel({ kind: 'clip', id: c.id })
   }
+  addRef.current = addClip
+  /** Hız: anlatımın üstündeki görüntü, yazı ve efektler istenirse sesle birlikte taşınır. */
+  const setAudioSpeed = (id: string, speed: number, follow: boolean) => {
+    const cur = dRef.current
+    if (!cur) return
+    const next = retime(cur, id, speed, p.assets, follow)
+    const long = timeline(next.clips).total
+    if (long > maxTotalMs(cur.aspect) && long > total) return void toast.error(tooLongText(cur.aspect))
+    change((x) => ({ ...x, ...next }), true)
+  }
+  const narrate = (grave: boolean, sound: boolean) => {
+    const cur = dRef.current
+    if (!cur) return
+    const r = planNarration(cur, p.assets, { grave, sound })
+    change((x) => ({ ...x, ...r.d }))
+    toast.success(`${r.transitions} geçiş${sound ? ` ve ${r.sounds} ses efekti` : ''} anlatıma göre yerleştirildi`)
+  }
+  const pickAudio = () => (sel?.kind === 'audio' ? d.audio.find((a) => a.id === sel.id) : undefined)
   const split = () => {
+    const sound = pickAudio()
+    if (sound) {
+      if (d.audio.length >= MAX_AUDIO) return void toast.error(`En fazla ${MAX_AUDIO} ses eklenebilir`)
+      const two = splitAudio(sound, t, fileMs(sound, p.assets))
+      if (!two) return void toast(sound.kind === 'sfx' ? 'Ses efekti bölünmez' : 'Bölmek için oynatma çizgisini sesin içine getirin')
+      change((x) => ({ ...x, audio: x.audio.flatMap((c) => (c.id === sound.id ? two : [c])) }))
+      return setSel({ kind: 'audio', id: two[1].id })
+    }
     const i = sel?.kind === 'clip' ? d.clips.findIndex((c) => c.id === sel.id) : clipAt(t)
     const c = d.clips[i]
     if (!c) return
     const local = t - tl.starts[i]!
     const cut = Math.round(c.inMs + local * c.speed)
     if (local < MIN_CLIP_MS || cut > c.outMs - MIN_CLIP_MS * c.speed) return void toast('Bölmek için oynatma çizgisini klibin ortasına getirin')
-    const a = { ...c, outMs: cut, animOut: 'none' as const }
-    const b = { ...c, id: newItemId(), inMs: cut, transition: 'none' as const, animIn: 'none' as const }
+    // kesme payı (CUT_MS) ikinci yarıya eklenir ki sonraki görüntüler kaymasın
+    const [a, b] = splitSlot(c, cut)
+    if (synced && b.inMs >= CUT_MS) b.inMs -= Math.round(CUT_MS * c.speed)
     change((x) => ({ ...x, clips: [...x.clips.slice(0, i), a, b, ...x.clips.slice(i + 1)] }))
     setSel({ kind: 'clip', id: b.id })
   }
   const trimTo = (side: 'left' | 'right') => {
+    const a = pickAudio()
+    if (a) {
+      if (!splitAudio(a, t, fileMs(a, p.assets))) return void toast('Oynatma çizgisini sesin içine getirin')
+      return change((x) => ({ ...x, audio: x.audio.map((c) => (c.id === a.id ? trimAudio(c, side === 'left' ? 'l' : 'r', t, fileMs(c, p.assets)) : c)) }))
+    }
     const i = sel?.kind === 'clip' ? d.clips.findIndex((c) => c.id === sel.id) : clipAt(t)
     const c = d.clips[i]
     if (!c) return
     const local = Math.min(Math.max(t - tl.starts[i]!, 0), clipMs(c))
     const at = Math.round(c.inMs + local * c.speed)
+    if (synced) return change((x) => ({ ...x, clips: rollEdge(x.clips, i, side === 'left' ? 'l' : 'r', side === 'left' ? local : local - clipMs(c), p.assets) }))
     if (side === 'left' && c.outMs - at >= MIN_CLIP_MS) updClip(c.id, { inMs: at })
     else if (side === 'right' && at - c.inMs >= MIN_CLIP_MS) updClip(c.id, { outMs: at })
     else toast('Oynatma çizgisini klibin içine getirin')
   }
   const removeSel = () => {
     if (!sel) return
+    // senaryonun yeri silinmez: dolu yer boşalır, boş yerde önceki görüntü sürer
+    const key = selected?.slot?.key
+    if (synced && key) return emptyKeys.has(key) ? skip(key) : change((x) => ({ ...x, clips: clearSlot(x.clips, key, p.assets) }))
     change((x) => ({ ...x, clips: x.clips.filter((c) => c.id !== sel.id), texts: x.texts.filter((c) => c.id !== sel.id), audio: x.audio.filter((c) => c.id !== sel.id) }))
     setSel(null)
   }
   const duplicate = () => {
     if (!sel) return
     if (sel.kind === 'clip') {
+      if (synced) return void toast('Görüntüler sese göre dizili; çoğaltmak yerine «Böl» ile yeri ikiye ayırın.')
       const i = d.clips.findIndex((c) => c.id === sel.id)
       const c = d.clips[i]
       if (!c) return
@@ -456,6 +671,15 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
       const n = { ...c, id: newItemId(), startMs: c.endMs, endMs: c.endMs + (c.endMs - c.startMs) }
       change((x) => ({ ...x, texts: [...x.texts, n] }))
       setSel({ kind: 'text', id: n.id })
+    } else {
+      const c = pickAudio()
+      if (!c) return
+      if (d.audio.length >= MAX_AUDIO) return void toast.error(`En fazla ${MAX_AUDIO} ses eklenebilir`)
+      const len = audioLenMs(c, fileMs(c, p.assets)) ?? 0
+      const { auto: _auto, ...own } = c
+      const n = { ...own, id: newItemId(), startMs: c.startMs + len, endMs: c.endMs === null ? null : c.endMs + len }
+      change((x) => ({ ...x, audio: [...x.audio, n] }))
+      setSel({ kind: 'audio', id: n.id })
     }
   }
   const selClip = sel?.kind === 'clip' ? d.clips.find((c) => c.id === sel.id) ?? null : null
@@ -496,7 +720,19 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
     const item: AudioItem = { id: newItemId(), kind: 'music', assetId: null, music: m, text: null, startMs: 0, endMs: null, volume: 0.25, fade: true }
     change((x) => ({ ...x, audio: [...x.audio.filter((a) => a.kind !== 'music'), item] }))
     setSel({ kind: 'audio', id: item.id })
-    toast.success(`Müzik: ${MUSIC_LABEL[m]} (önizlemede çalmaz, dışa aktarmada eklenir)`)
+    toast.success(`Müzik: ${MUSIC_LABEL[m]}`)
+  }
+
+  /** Projeye göre müzik; `fresh`: başka bir ezgi. Eski müziğin yerine geçer, ses düzeyi korunur. */
+  const composeMusic = (prompt: string, fresh: boolean) => {
+    const cur = dRef.current
+    if (!cur) return
+    if (!cur.clips.length) return void toast.error('Önce çizelgeye görüntü ekleyin; müzik videonun akışına göre bestelenir')
+    const old = cur.audio.find((a) => a.score)
+    const seed = fresh || !old ? Math.floor(Math.random() * 1_000_000) : old.score!.seed
+    const item: AudioItem = { id: old?.id ?? newItemId(), kind: 'music', assetId: null, music: null, score: scoreFor(cur, prompt, seed), text: null, startMs: 0, endMs: null, volume: old?.volume ?? (graveRef.current ? 0.14 : 0.18), fade: true, fadeInMs: 1500, fadeOutMs: 3500 }
+    change((x) => ({ ...x, audio: [...x.audio.filter((a) => a.kind !== 'music'), item] }))
+    toast.success('Müzik bestelendi; oynatınca duyulur')
   }
 
   /** Ses efekti oynatma anına eklenir; aynı türden istenen kadar olabilir */
@@ -505,34 +741,7 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
     const item: AudioItem = { id: newItemId(), kind: 'sfx', assetId: null, music: null, sfx: s, text: null, startMs: Math.round(Math.min(t, Math.max(0, total - 300))), endMs: null, volume: SFX_VOLUME, fade: false }
     change((x) => ({ ...x, audio: [...x.audio, item] }))
     setSel({ kind: 'audio', id: item.id })
-    toast.success(`${SFX_LABEL[s]} eklendi (önizlemede çalmaz, dışa aktarmada eklenir)`)
-  }
-
-  /** Server-side change (assets, voice) — saves the timeline first, then takes the new project. */
-  const serverAction = async (path: string, body: Record<string, unknown>): Promise<EditProject | null> => {
-    if (!(await saver.ensure())) {
-      toast.error(saver.state.error ?? 'Kaydedilemedi')
-      return null
-    }
-    const r = await reelsCall<{ project: EditProject; added?: EditAsset[] }>('POST', `${KURGU_API}/${projectId}/${path}`, { ...body, ...saver.stamp() })
-    if (!r.ok) {
-      toast.error(r.error)
-      return null
-    }
-    setP(r.data.project)
-    saver.seen(r.data.project.edit)
-    // yerel çizelge kalır; sunucunun eklediği ses (seslendirme) alınır, işlem sürerken yapılan ses düzenlemesi korunur
-    const server = r.data.project.audio
-    const before = new Set((savedRef.current?.audio ?? []).map((a) => a.id))
-    if (dRef.current) {
-      const mine = new Set(dRef.current.audio.map((a) => a.id))
-      const added = server.filter((a) => !before.has(a.id) && !mine.has(a.id))
-      if (added.length) {
-        savedRef.current = { ...(savedRef.current ?? draftOf(r.data.project)), audio: server }
-        live({ ...dRef.current, audio: [...dRef.current.audio, ...added] })
-      }
-    }
-    return r.data.project
+    toast.success(`${SFX_LABEL[s]} eklendi`)
   }
 
   const goTo = async (href: string) => {
@@ -563,7 +772,7 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
           }}
         />
       ) : null}
-      {exportOpen ? <ExportDialog p={p} d={d} fresh={fresh} flush={() => saver.ensure()} setP={setP} onClose={() => setExportOpen(false)} /> : null}
+      {exportOpen ? <ExportDialog p={p} d={d} fresh={fresh} flush={() => saver.ensure()} setP={setP} onClose={() => setExportOpen(false)} gate={studio ? <ExportChecks m={studio} empty={emptyKeys.size} silent={!d.audio.some((a) => a.kind === 'voice')} onNext={() => (setExportOpen(false), nextSlot())} onFillAll={() => change((x) => ({ ...x, clips: fillEmpty(x.clips, p.assets) }))} /> : null} locked={!!studio && (!studio.approved || studio.outdated)} hideProblem={emptyKeys.size > 0} /> : null}
     </>
   )
 
@@ -601,17 +810,51 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
         removeSel={removeSel}
         duplicate={duplicate}
         addClip={addClip}
+        dropFiles={dropFiles}
+        uploads={uploads}
+        draw={draw}
+        startMercek={(id) => void saver.flush().then(() => router.replace(`/admin/video?e=${id}`))}
         addText={addText}
         pickPreset={pickPreset}
         pickSticker={pickSticker}
         addMusic={addMusic}
+        audioSpeed={setAudioSpeed}
+        narrate={narrate}
         crop={setCropFor}
         openExport={() => setExportOpen(true)}
         goTo={(href) => void goTo(href)}
         templateLink={(id) => reelsLinkFor(id, p.linkedNewsId)}
         player={(v2) => <Player v2={v2} d={d} assets={assets} tl={tl} t={t} setT={setT} playing={playing} setPlaying={setPlaying} sel={sel} onSelectText={(id) => setSel({ kind: 'text', id })} onMoveText={(id, x, y) => edit(`${id}:yer`, (dr) => ({ ...dr, texts: dr.texts.map((c) => (c.id === id ? { ...c, x, y } : c)) }))} />}
         mediaPanel={<MediaTool p={p} onAdd={addClip} serverAction={serverAction} initial={initialMedia} />}
-        audioPanel={<AudioTool projectId={p.id} ensure={() => saver.ensure()} d={d} onMusic={addMusic} onSfx={addSfx} t={t} serverAction={serverAction} onPick={(id) => setSel({ kind: 'audio', id })} />}
+        audioPanel={<AudioTool score={<ScorePanel key={p.id} score={d.audio.find((a) => a.score)?.score ?? null} grave={graveRef.current} onMake={composeMusic} onRemove={() => change((x) => ({ ...x, audio: x.audio.filter((a) => !a.score) }))} />} projectId={p.id} ensure={() => saver.ensure()} d={d} onMusic={addMusic} onSfx={addSfx} t={t} serverAction={serverAction} onPick={(id) => setSel({ kind: 'audio', id })} noVoice={!!studio} />}
+        mercek={
+          studio
+            ? {
+                studio,
+                maker,
+                current,
+                currentEmpty: !!current && emptyKeys.has(current),
+                empty: emptyKeys.size,
+                uploads,
+                finding,
+                setFinding,
+                slot: (() => {
+                  const g = current ? findSlot(d.clips, current) : null
+                  return g ? { ...g.slot, ms: slotMs(d.clips, g) } : null
+                })(),
+                total: slotGroups(d.clips).length,
+                go: goSlot,
+                next: () => void nextSlot(),
+                skip,
+                place,
+                placeFiles,
+                placeLibrary,
+                placeNews,
+                swap: (a, b) => change((x) => ({ ...x, clips: swapSlots(x.clips, a, b, p.assets) })),
+                researchHref: researchHref(p.mercek!.researchId, p.mercek!.contentId),
+              }
+            : null
+        }
         avatarPanel={<AvatarPanel />}
         dialogs={dialogs}
       />
@@ -879,27 +1122,41 @@ function Player(props: { v2?: CanvasOptions; d: Draft; assets: Map<string, EditA
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.playing, tl.total, playEnd, d.clips])
 
-  // voice-over preview
+  const scores = useScoreUrls(d.audio, playEnd)
+  // seslendirme, müzik ve efekt önizlemesi; dosya, çalmasına üç saniye kala yüklenir
   useEffect(() => {
+    const all = [...assets.values()]
     d.audio.forEach((a) => {
-      if (a.kind !== 'voice' || !a.assetId) return
-      const url = assets.get(a.assetId)?.url
+      const url = a.score ? scores.get(a.id) : a.assetId ? assets.get(a.assetId)?.url : a.sfx ? `/api/reels/sfx/${a.sfx}` : a.music ? `/api/reels/music/${a.music}` : null
       if (!url) return
+      const loop = !!a.music && !a.assetId
+      const file = fileMs(a, all)
+      const len = audioLenMs(a, file)
+      const end = Math.min(playEnd, len === null ? playEnd : a.startMs + len)
       let el = voiceRefs.current.get(a.id)
+      if (el && el.dataset.url !== url) {
+        el.pause()
+        el = undefined
+      }
       if (!el) {
+        if (t < a.startMs - 3000 || t >= end) return
         el = new Audio(url)
+        el.dataset.url = url
         el.preload = 'auto'
+        el.loop = loop
         voiceRefs.current.set(a.id, el)
       }
-      const end = a.endMs ?? Number.POSITIVE_INFINITY
       const inside = t >= a.startMs && t < end
-      el.volume = Math.min(1, a.volume) * previewVol
       if (props.playing && inside) {
-        const want = (t - a.startMs) / 1000
+        el.volume = gainAt(a, t, end - a.startMs) * previewVol
+        if (el.playbackRate !== (a.speed ?? 1)) el.playbackRate = a.speed ?? 1
+        const src = sourceMs(a, t) / 1000
+        const want = loop && el.duration > 0 ? src % el.duration : src
+        if (Number.isFinite(el.duration) && want >= el.duration - 0.03) return
         if (el.paused) {
           el.currentTime = want
           void el.play().catch(() => undefined)
-        } else if (Math.abs(el.currentTime - want) > 0.4) el.currentTime = want
+        } else if (Math.abs(el.currentTime - want) > 0.4 && !(loop && Math.abs(el.currentTime - want) > el.duration - 1)) el.currentTime = want
       } else if (!el.paused) el.pause()
     })
     voiceRefs.current.forEach((el, id) => {
@@ -908,7 +1165,7 @@ function Player(props: { v2?: CanvasOptions; d: Draft; assets: Map<string, EditA
         voiceRefs.current.delete(id)
       }
     })
-  }, [t, props.playing, d.audio, assets, previewVol])
+  }, [t, props.playing, d.audio, assets, previewVol, playEnd, scores])
   useEffect(() => {
     const m = voiceRefs.current
     return () => m.forEach((el) => el.pause())
@@ -933,6 +1190,16 @@ function Player(props: { v2?: CanvasOptions; d: Draft; assets: Map<string, EditA
   const fitCls = clip?.fit === 'cover' ? 'object-cover' : 'object-contain'
   const transform = clip ? `translate(${clip.posX * 50}%, ${clip.posY * 50}%) scale(${clip.scale * anim.scale}) rotate(${clip.rotate}deg) scaleX(${clip.flipH ? -1 : 1})` : undefined
   const mediaStyle = { transform, filter: cssFilter, opacity: anim.opacity, objectViewBox } as CSSProperties
+  // geçiş: örtüşme boyunca önceki klibin son karesi üstte kalır
+  const lap = idx > 0 ? tl.overlaps[idx]! : 0
+  const look = clip && lap && local < lap ? transitionLook(clip.transition, local / lap) : null
+  const before = look ? d.clips[idx - 1]! : null
+  const beforeAsset = before ? assets.get(before.assetId) ?? null : null
+  const beforeUrl = beforeAsset?.source === 'slot' ? null : beforeAsset?.kind === 'image' ? beforeAsset.url : beforeAsset?.posterUrl ?? null
+  const passing = look && before && beforeUrl ? { look, url: beforeUrl, fit: before.fit, style: {
+    transform: `translate(${before.posX * 50}%, ${before.posY * 50}%) scale(${before.scale}) rotate(${before.rotate}deg) scaleX(${before.flipH ? -1 : 1})`,
+    filter: [CSS_FILTER[before.filter], `brightness(${1 + before.brightness})`, `contrast(${before.contrast})`, `saturate(${before.saturation})`].filter(Boolean).join(' '),
+  } } : null
   const visibleTexts = d.texts.filter((x) => t >= x.startMs && t < x.endMs)
   const short = Math.min(fw, fh)
   const fontsReady = useTextPresetFonts()
@@ -951,7 +1218,7 @@ function Player(props: { v2?: CanvasOptions; d: Draft; assets: Map<string, EditA
     if (asset?.id === firstVideo?.id) setNatural({ w: e.currentTarget.videoWidth, h: e.currentTarget.videoHeight })
     e.currentTarget.currentTime = srcSec
   }
-  if (props.v2) return <CanvasStage o={props.v2} boxRef={boxRef} vidRef={vidRef} w={fw} h={fh} clip={clip} asset={asset} mediaStyle={mediaStyle} fitCls={fitCls} texts={visibleTexts} sel={props.sel} fontsReady={fontsReady} onMeta={onMeta} onMoveText={props.onMoveText} />
+  if (props.v2) return <CanvasStage passing={passing} o={props.v2} boxRef={boxRef} vidRef={vidRef} w={fw} h={fh} clip={clip} asset={asset} mediaStyle={mediaStyle} fitCls={fitCls} texts={visibleTexts} sel={props.sel} fontsReady={fontsReady} onMeta={onMeta} onMoveText={props.onMoveText} />
 
   return (
     <div ref={boxRef} className="relative flex min-h-0 flex-1 items-center justify-center bg-[rgb(var(--color-bg))]">
@@ -1279,17 +1546,13 @@ function Block(props: { title?: string; left: number; w: number; on: boolean; cl
 
 // ── left tools ───────────────────────────────────────────────────────────────
 
-function MediaTool({ p, onAdd, serverAction, initial }: { p: EditProject; onAdd: (a: EditAsset) => void; serverAction: (path: string, body: Record<string, unknown>) => Promise<EditProject | null>; initial?: 'device' | 'library' }) {
-  const shell = useStudioShell().active
-  const [sub, setSub] = useState<'project' | 'device' | 'library' | 'news'>(initial ?? (p.assets.length ? 'project' : 'device'))
+/** Dosyayı depoya yükler, projeye ekler; her dosya bitince `onAdded` çağrılır. */
+function useUploads(projectId: string, serverAction: (path: string, body: Record<string, unknown>) => Promise<EditProject | null>) {
   const [uploads, setUploads] = useState<Record<string, number>>({})
-  const fileRef = useRef<HTMLInputElement>(null)
-  const visual = p.assets.filter((a) => a.kind !== 'audio')
-
-  const upload = async (files: FileList | null) => {
+  const upload = async (files: File[], onAdded: (a: EditAsset) => void) => {
     const uid = auth.currentUser?.uid
-    if (!files || !uid) return
-    for (const file of Array.from(files)) {
+    if (!uid) return void toast.error('Oturumunuz kapanmış; yeniden giriş yapın.')
+    for (const file of files) {
       const isVideo = file.type.startsWith('video/')
       const isImage = file.type.startsWith('image/')
       if (!isVideo && !isImage) {
@@ -1301,7 +1564,7 @@ function MediaTool({ p, onAdd, serverAction, initial }: { p: EditProject; onAdd:
         continue
       }
       const name = `${Date.now()}_${file.name.replace(/[^A-Za-z0-9._-]/g, '_')}`.slice(0, 120)
-      const path = `${isVideo ? 'news-videos' : 'news-images'}/${uid}/edit/${p.id}/${name}`
+      const path = `${isVideo ? 'news-videos' : 'news-images'}/${uid}/edit/${projectId}/${name}`
       try {
         const task = uploadBytesResumable(storageRef(storage, path), file, { contentType: file.type })
         await new Promise<void>((resolve, reject) => task.on('state_changed', (s) => setUploads((u) => ({ ...u, [file.name]: Math.round((s.bytesTransferred / s.totalBytes) * 100) })), reject, () => resolve()))
@@ -1309,7 +1572,7 @@ function MediaTool({ p, onAdd, serverAction, initial }: { p: EditProject; onAdd:
         const next = await serverAction('assets', { action: 'add', kind: 'upload', type: isVideo ? 'video' : 'image', url, name: file.name })
         // adresle bulunur: döngüde `p` eskidir, kimlik karşılaştırması ikinci dosyada ilkini yeniden eklerdi
         const added = next?.assets.find((a) => a.url === url)
-        if (added) onAdd(added)
+        if (added) onAdded(added)
       } catch (e) {
         toast.error(`${file.name}: yüklenemedi (${e instanceof Error ? e.message.slice(0, 80) : 'hata'})`)
       } finally {
@@ -1321,6 +1584,17 @@ function MediaTool({ p, onAdd, serverAction, initial }: { p: EditProject; onAdd:
       }
     }
   }
+  return { uploads, upload }
+}
+
+function MediaTool({ p, onAdd, serverAction, initial }: { p: EditProject; onAdd: (a: EditAsset) => void; serverAction: (path: string, body: Record<string, unknown>) => Promise<EditProject | null>; initial?: 'device' | 'library' }) {
+  const shell = useStudioShell().active
+  const [sub, setSub] = useState<'project' | 'device' | 'library' | 'news'>(initial ?? (p.assets.length ? 'project' : 'device'))
+  const { uploads, upload: send } = useUploads(p.id, serverAction)
+  const fileRef = useRef<HTMLInputElement>(null)
+  const visual = p.assets.filter((a) => a.kind !== 'audio' && a.source !== 'slot')
+
+  const upload = (files: FileList | null) => send(Array.from(files ?? []), onAdd)
 
   const addLibrary = async (videoItemId: string) => {
     const before = new Set(p.assets.map((a) => a.id))
@@ -1449,7 +1723,7 @@ function NewsMedia({ onPick }: { onPick: (newsId: string) => Promise<void> }) {
   )
 }
 
-function AudioTool({ projectId, ensure, d, onMusic, onSfx, t, serverAction, onPick }: { projectId: string; ensure: () => Promise<boolean>; d: Draft; onMusic: (m: MusicPreset) => void; onSfx: (s: Sfx) => void; t: number; serverAction: (path: string, body: Record<string, unknown>) => Promise<EditProject | null>; onPick: (id: string) => void }) {
+function AudioTool({ score, projectId, ensure, d, onMusic, onSfx, t, serverAction, onPick, noVoice }: { score?: ReactNode; noVoice?: boolean; projectId: string; ensure: () => Promise<boolean>; d: Draft; onMusic: (m: MusicPreset) => void; onSfx: (s: Sfx) => void; t: number; serverAction: (path: string, body: Record<string, unknown>) => Promise<EditProject | null>; onPick: (id: string) => void }) {
   const shell = useStudioShell().active
   const [sub, setSub] = useState<'music' | 'sfx' | VoiceFilter>('music')
   const [text, setText] = useState('')
@@ -1548,7 +1822,7 @@ function AudioTool({ projectId, ensure, d, onMusic, onSfx, t, serverAction, onPi
   }
   if (shell)
     return (
-      <AudioPanel
+      <AudioPanel score={score} noVoice={noVoice}
         tab={sub === 'music' || sub === 'sfx' ? sub : 'voice'}
         setTab={(v) => setSub(v === 'voice' ? 'tumu' : v)}
         music={current?.music ?? null}
@@ -1634,7 +1908,7 @@ function AudioTool({ projectId, ensure, d, onMusic, onSfx, t, serverAction, onPi
                 type="button"
                 disabled={busy || text.trim().length < 3}
                 onClick={() => void startClone()}
-                className="flex items-center justify-center gap-2 rounded-md bg-violet-500 py-2 text-[13px] font-bold text-white disabled:opacity-40"
+                className="flex items-center justify-center gap-2 rounded-md bg-[rgb(var(--color-brand))] py-2 text-[13px] font-bold text-white disabled:opacity-40"
               >
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Cpu className="h-4 w-4" />} Klon sesle üret (GPU · ücretli)
               </button>
@@ -2029,7 +2303,7 @@ function ProjectInspector({ p, d, total, change }: { p: EditProject; d: Draft; t
         <Section title="nahaber.com kapanışı">
           {p.newsVideo ? (
             <label className="flex items-center gap-2 text-[12px]">
-              <input type="checkbox" checked={d.closing} onChange={(e) => change((x) => ({ ...x, closing: e.target.checked }))} className="accent-cyan-400" />
+              <input type="checkbox" checked={d.closing} onChange={(e) => change((x) => ({ ...x, closing: e.target.checked }))} className="accent-[rgb(var(--color-brand))]" />
               Sona kapanış ekle (habere uygulanacak videoda genelde kapalı)
             </label>
           ) : (
@@ -2180,12 +2454,12 @@ function CropDialog({ clip, asset, onClose, onApply }: { clip: VideoClip | null;
 
 const PNAME = { facebook: 'Facebook', instagram: 'Instagram', threads: 'Threads', youtube: 'YouTube' } as const
 
-function ExportDialog({ p, d, fresh, flush, setP, onClose }: { p: EditProject; d: Draft; fresh: boolean; flush: () => Promise<boolean>; setP: (p: EditProject) => void; onClose: () => void }) {
+function ExportDialog({ p, d, fresh, flush, setP, onClose, gate, locked, hideProblem }: { p: EditProject; d: Draft; fresh: boolean; flush: () => Promise<boolean>; setP: (p: EditProject) => void; onClose: () => void; gate?: ReactNode; locked?: boolean; hideProblem?: boolean }) {
   const shell = useStudioShell().active
   const [busy, setBusy] = useState(false)
   const [elapsed, setElapsed] = useState(0)
   const [newsBusy, setNewsBusy] = useState(false)
-  const problem = renderProblem(d)
+  const problem = renderProblem({ ...d, assets: p.assets })
   const render = async () => {
     if (!(await flush())) return void toast.error('Önce değişiklikler kaydedilmeli')
     setBusy(true)
@@ -2206,7 +2480,7 @@ function ExportDialog({ p, d, fresh, flush, setP, onClose }: { p: EditProject; d
     toast.success(action === 'apply' ? 'Haber sayfası artık bu videoyu gösteriyor' : 'Haberin orijinal videosu geri getirildi')
   }
   if (shell)
-    return <ExportView project={p} d={d} fresh={fresh} problem={problem} busy={busy} elapsed={elapsed} newsBusy={newsBusy} onRender={() => void render()} onNews={(a) => void news(a)} onClose={onClose} share={<SharePanelK projectId={p.id} renderKey={p.render.key ?? ''} />} />
+    return <ExportView gate={gate} locked={locked} hideProblem={hideProblem} project={p} d={d} fresh={fresh} problem={problem} busy={busy} elapsed={elapsed} newsBusy={newsBusy} onRender={() => void render()} onNews={(a) => void news(a)} onClose={onClose} share={<SharePanelK projectId={p.id} renderKey={p.render.key ?? ''} />} />
   return (
     <div className="fixed inset-0 z-[80] flex justify-end bg-black/50" role="dialog" aria-label="Dışa aktar">
       <div className="flex h-full w-[440px] max-w-full flex-col overflow-y-auto bg-[rgb(var(--color-card))] shadow-2xl">
@@ -2316,7 +2590,7 @@ function SharePanelK({ projectId, renderKey }: { projectId: string; renderKey: s
         {(accounts ?? []).map((a) => (
           <li key={a.accountId}>
             <label className={cn('flex items-start gap-2 rounded-md border border-[rgb(var(--color-border))] px-2 py-1.5 text-[12px]', !a.selectable && 'opacity-50')}>
-              <input type="checkbox" disabled={!a.selectable || busy} checked={sel.includes(a.accountId)} onChange={(e) => toggle(a.accountId, e.target.checked)} className="mt-0.5 accent-cyan-400" />
+              <input type="checkbox" disabled={!a.selectable || busy} checked={sel.includes(a.accountId)} onChange={(e) => toggle(a.accountId, e.target.checked)} className="mt-0.5 accent-[rgb(var(--color-brand))]" />
               <span>
                 {label(a)}
                 {a.reason ? <span className="block text-[11px] text-amber-700 dark:text-amber-300">{a.reason}</span> : null}

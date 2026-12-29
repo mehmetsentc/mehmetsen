@@ -78,7 +78,7 @@ export function ReportsTable({
                 <span
                   className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${
                     report.status === 'pending'
-                      ? 'bg-amber-100 text-amber-700'
+                      ? 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300'
                       : 'bg-gray-100 text-gray-600'
                   }`}
                 >

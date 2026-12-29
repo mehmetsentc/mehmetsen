@@ -184,6 +184,15 @@ export async function getDigest(id: string): Promise<DigestRecord | null> {
   return s.exists ? (s.data() as DigestRecord) : null
 }
 
+/** Kaydedilenler'den silme: video, kapak ve kayıt. Haberlere ve sosyal medyadaki paylaşımlara dokunmaz. */
+export async function deleteDigest(id: string): Promise<boolean> {
+  if (!(await getDigest(id))) return false
+  const bucket = getAdminStorage().bucket(BUCKET)
+  for (const ext of ['mp4', 'jpg']) await bucket.file(`videos/reels/digest_${id}.${ext}`).delete({ ignoreNotFound: true }).catch(() => undefined)
+  await getAdminFirestore().collection(DIGEST_COLLECTION).doc(id).delete()
+  return true
+}
+
 export async function listDigests(limit = 10): Promise<DigestRecord[]> {
   const s = await getAdminFirestore().collection(DIGEST_COLLECTION).orderBy('createdAt', 'desc').limit(limit).get()
   return s.docs.map((d) => d.data() as DigestRecord)

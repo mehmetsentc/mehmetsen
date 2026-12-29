@@ -3,8 +3,9 @@
  * — nerede ve kime olduğu söylenmiyordu. Yalnız metnin ve kaynağın zaten söylediği bilgi eklenir. Saf modül.
  */
 import { TURKISH_PROVINCES } from '@/constants/cities'
+import { naturalOrder, safeOnce, shortForces } from '@/lib/text/wordOrder'
 import { claimActor, plainClaim } from './claimForm'
-import { arrestIsFact, carryActor, measuredLead } from './leadTaste'
+import { arrestIsFact, carryActor, crimeClaim, measuredLead, vehicleToVerb } from './leadTaste'
 
 const PROVINCES = new Set(TURKISH_PROVINCES.map((p) => p.name))
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -90,7 +91,7 @@ export function claimOwner(sentence: string): string {
 }
 
 export function completeOpening(sentences: string[], source: string, title = ''): string[] {
-  const out = sentences.map((x) => claimOwner(plainClaim(arrestIsFact(driverNotWalking(x)), source)))
+  const out = sentences.map((x) => claimOwner(plainClaim(arrestIsFact(crimeClaim(vehicleToVerb(driverNotWalking(x)))), source)))
   if (out[0]) out[0] = claimActor(introducedPerson(out[0], source), source)
   // Başlık olayı öznesiyle söylüyorsa bozuk girişin yerine o okunur
   const head = title.replace(/\s+/g, ' ').trim().replace(/[.!?…]*$/u, '')
@@ -98,5 +99,5 @@ export function completeOpening(sentences: string[], source: string, title = '')
   if (out[0]) out[0] = measuredLead(out[0], title, source)
   if (out[0] && out[1]) out[1] = carryActor(out[1], out[0])
   if (out[0]) out[0] = placeIntoLead(objectIntoLead(out[0], source), out[1], source)
-  return out
+  return safeOnce(out).map((x, k) => shortForces(naturalOrder(x, source, k === 0)))
 }

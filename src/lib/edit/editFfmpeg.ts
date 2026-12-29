@@ -9,7 +9,7 @@
  * Output: H.264 High yuv420p 30 fps, AAC 128 k 48 kHz stereo, moov first.
  */
 import { effectFilter } from './videoEffects'
-import { CLOSING_MS, clipMs, timeline, type AudioItem, type TextItem, type VideoClip } from './editProject'
+import { CLOSING_MS, clipMs, timeline, type AudioItem, type TextItem, type VideoClip, fadesOf } from './editProject'
 
 export interface BuildClip {
   clip: VideoClip
@@ -145,8 +145,10 @@ function mixFilters(m: { audio: BuildInput['audio']; index: number[]; base: stri
     const it = x.item
     const end = Math.min(m.total, it.endMs ?? m.total)
     const len = Math.max(0.3, (end - it.startMs) / 1000)
-    const fx = [FMT_A, `atrim=0:${len.toFixed(3)}`, 'asetpts=N/SR/TB', `volume=${it.volume}`]
-    if (it.fade) fx.push(`afade=t=in:st=0:d=${Math.min(1, len / 4).toFixed(2)}`, `afade=t=out:st=${Math.max(0, len - Math.min(1.5, len / 3)).toFixed(3)}:d=${Math.min(1.5, len / 3).toFixed(2)}`)
+    const fx = [FMT_A, ...(it.inMs ? [`atrim=start=${sec(it.inMs)}`, 'asetpts=N/SR/TB'] : []), ...atempo(it.speed ?? 1), `atrim=0:${len.toFixed(3)}`, 'asetpts=N/SR/TB', `volume=${it.volume}`]
+    const [fi, fo] = fadesOf(it, len * 1000).map((x) => x / 1000) as [number, number]
+    if (fi > 0) fx.push(`afade=t=in:st=0:d=${fi.toFixed(2)}`)
+    if (fo > 0) fx.push(`afade=t=out:st=${Math.max(0, len - fo).toFixed(3)}:d=${fo.toFixed(2)}`)
     if (it.startMs > 0) fx.push(`adelay=${it.startMs}|${it.startMs}`)
     if (k === duckK) {
       // seslendirme hem karışıma hem «kısma» denetimine gider: konuşurken videonun sesi ~ −12 dB
@@ -162,7 +164,7 @@ function mixFilters(m: { audio: BuildInput['audio']; index: number[]; base: stri
   else f.push(`[${m.base}]anull[mix]`)
   return f
 }
-const audioInput = (x: BuildInput['audio'][number], total: number) => [...(x.loop ? ['-stream_loop', '-1'] : []), '-t', sec(total + 1000), '-i', x.path]
+const audioInput = (x: BuildInput['audio'][number], total: number) => [...(x.loop ? ['-stream_loop', '-1'] : []), '-t', sec((total + 1000) * (x.item.speed ?? 1) + (x.item.inMs ?? 0)), '-i', x.path]
 /** UZUN VİDEO: sabit görsel tuvale bir kez yerleştirilir (kırpma, renk, bulanık zemin); her karede yeniden hesaplanmaz. */
 export function stillArgs(clip: BuildClip, W: number, H: number, output: string): string[] {
   const plain: VideoClip = { ...clip.clip, effect: undefined, animIn: 'none', animOut: 'none', transition: 'none', inMs: 0, outMs: 1000, speed: 1 }

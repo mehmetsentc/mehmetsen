@@ -121,7 +121,7 @@ export function SourceAddWizard({ onAdded }: { onAdded: () => void }) {
             <option key={p.slug} value={p.slug}>Yerel: {p.name}</option>
           ))}
         </select>
-        <button type="submit" disabled={!url.trim() || !!busy} className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-40">
+        <button type="submit" disabled={!url.trim() || !!busy} className="inline-flex items-center gap-1.5 rounded-lg bg-[rgb(var(--color-brand))] px-4 py-2 text-sm font-bold text-white disabled:opacity-40">
           {busy === 'scan' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />} Siteyi tara
         </button>
       </form>

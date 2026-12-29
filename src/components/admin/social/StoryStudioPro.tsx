@@ -86,7 +86,7 @@ const API = '/api/admin/social/story-projects'
 type Usage = { month: string; usd: number; images: number; budget: number; price: number; charPrice?: number } | null
 type ShareAccount = { accountId: string; platform: MediaSharePlatform; displayName: string; username: string | null; selectable: boolean; reason: string | null }
 type ShareRow = { accountId: string; label: string; state: 'sending' | 'ok' | 'failed' | 'uncertain'; text: string }
-type Draft = { title: string; topic: string; script: string; caption: string; style: StoryStyle; seriesLabel: string; rights: MediaRights; format: StoryFormat; targetMin: TargetMin; voice: StoryVoice; music: StoryMusic; sfx: boolean; characterIds: string[]; imageMode: ImageMode; motion: MotionPack }
+type Draft = { title: string; topic: string; script: string; caption: string; style: StoryStyle; seriesLabel: string; rights: MediaRights; format: StoryFormat; targetMin: TargetMin; voice: StoryVoice; music: StoryMusic; /** MÜZİK DEPOSU: seçilen parça (stok yatağın yerine çalar) */ musicTrackId: string | null; sfx: boolean; characterIds: string[]; imageMode: ImageMode; motion: MotionPack }
 type CastRow = { id: string; name: string; role: string; image: { url: string } | null; voice: { name: string | null } }
 /** ?characters=ch…,ch… (Karakter Stüdyosu → «Bu karakterle video») */
 function urlCharacters(): string[] {
@@ -101,7 +101,7 @@ type VoiceRow = { name: string; gender: string; tier: string }
 type LeftTab = 'media' | 'shots' | 'settings'
 
 const emptyRights: MediaRights = { kind: 'owned', sourceName: null, note: null }
-const emptyDraft: Draft = { title: '', topic: '', script: '', caption: '', style: 'animasyon', seriesLabel: 'NaHaber', rights: emptyRights, format: 'vertical', targetMin: 1, voice: { name: 'tr-TR-Chirp3-HD-Algieba', rate: 1.0 }, music: 'modern', sfx: true, characterIds: [], imageMode: 'ucretsiz', motion: 'otomatik' }
+const emptyDraft: Draft = { title: '', topic: '', script: '', caption: '', style: 'animasyon', seriesLabel: 'NaHaber', rights: emptyRights, format: 'vertical', targetMin: 1, voice: { name: 'tr-TR-Chirp3-HD-Algieba', rate: 1.0 }, music: 'modern', musicTrackId: null, sfx: true, characterIds: [], imageMode: 'ucretsiz', motion: 'otomatik' }
 /** Professional (HD) voices first; the names stay Google's. */
 const voiceLabel = (v: VoiceRow) => `${v.tier === 'chirp' ? '★ Profesyonel HD · ' : v.tier === 'wavenet' || v.tier === 'neural2' ? 'Doğal · ' : 'Standart · '}${v.name.replace('tr-TR-', '').replace('Chirp3-HD-', '')} (${v.gender === 'MALE' ? 'erkek' : v.gender === 'FEMALE' ? 'kadın' : '—'})`
 const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => b.toString(16).padStart(2, '0')).join('')
@@ -199,7 +199,7 @@ export function useStoryStudio({ initialNewsId = null, initialStyle = null, onNe
 
   const open = useCallback((proj: StoryProject | null) => {
     setP(proj)
-    setDraft(proj ? { title: proj.title, topic: proj.topic, script: proj.script, caption: proj.caption, style: proj.style, seriesLabel: proj.seriesLabel, rights: proj.rights, format: proj.format ?? 'vertical', targetMin: proj.targetMin ?? 1, voice: proj.voice ?? { name: null, rate: null }, music: proj.music ?? 'none', sfx: proj.sfx ?? false, characterIds: proj.characterIds ?? [], imageMode: proj.imageMode ?? 'ucretsiz', motion: proj.motion ?? 'otomatik' } : { ...emptyDraft, characterIds: urlCharacters() })
+    setDraft(proj ? { title: proj.title, topic: proj.topic, script: proj.script, caption: proj.caption, style: proj.style, seriesLabel: proj.seriesLabel, rights: proj.rights, format: proj.format ?? 'vertical', targetMin: proj.targetMin ?? 1, voice: proj.voice ?? { name: null, rate: null }, music: proj.music ?? 'none', musicTrackId: proj.musicTrackId ?? null, sfx: proj.sfx ?? false, characterIds: proj.characterIds ?? [], imageMode: proj.imageMode ?? 'ucretsiz', motion: proj.motion ?? 'otomatik' } : { ...emptyDraft, characterIds: urlCharacters() })
     setScenes(proj?.scenes ?? [])
     setSel(proj?.scenes[0]?.id ?? null)
     setDirty(false)
@@ -235,7 +235,8 @@ export function useStoryStudio({ initialNewsId = null, initialStyle = null, onNe
     const d = STYLE_THEME[style].defaults
     // HASSAS-VIDEO: ağır haberde (ölüm / ağır şiddet) müzik ve efekt kapalı, tempo sakin kalır
     const grave = p?.gravity === 'agir'
-    setD(d ? { style, music: grave ? 'none' : d.music, sfx: grave ? false : d.sfx, voice: { name: d.voice, rate: grave ? 1.0 : d.rate } } : { style })
+    // depo parçası seçiliyse tür değişince de kalır; ağır haberde müzikle birlikte düşer
+    setD(d ? { style, music: grave ? 'none' : d.music, ...(grave ? { musicTrackId: null } : {}), sfx: grave ? false : d.sfx, voice: { name: d.voice, rate: grave ? 1.0 : d.rate } } : { style })
     if (d) toast.success(grave ? `${STYLE_THEME[style].label}: ses bu türe göre ayarlandı; ağır haber olduğu için müzik ve efekt kapalı kaldı` : `${STYLE_THEME[style].label}: ses, müzik ve efektler bu türe göre ayarlandı`)
   }
 
@@ -1141,7 +1142,7 @@ function StoryStudioClassic(props: StoryStudioProps) {
                             key={c.id}
                             type="button"
                             onClick={() => setD({ characterIds: on ? draft.characterIds.filter((x) => x !== c.id) : [...draft.characterIds, c.id].slice(0, 4) })}
-                            className={cn('flex items-center gap-1.5 rounded-full border py-0.5 pl-0.5 pr-2.5 text-xs font-bold', on ? 'border-blue-500 bg-blue-600 text-white' : 'border-[rgb(var(--color-border))]')}
+                            className={cn('flex items-center gap-1.5 rounded-full border py-0.5 pl-0.5 pr-2.5 text-xs font-bold', on ? 'border-[rgb(var(--color-brand))] bg-[rgb(var(--color-brand))] text-white' : 'border-[rgb(var(--color-border))]')}
                           >
                             {c.image ? (
                               // eslint-disable-next-line @next/next/no-img-element

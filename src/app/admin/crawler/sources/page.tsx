@@ -315,7 +315,7 @@ export default function CrawlerSourcesPage() {
                 </td>
                 <td className="px-3 py-2">
                   <div className="flex flex-wrap gap-1.5">
-                    <button type="button" onClick={() => { setSettingsId(null); setRunId(runId === source.id ? null : source.id) }} className="rounded-md bg-slate-900 px-2 py-1 text-xs font-semibold text-white dark:bg-white dark:text-slate-900" title="Zamanı beklemeden şimdi tara ve haber çek">
+                    <button type="button" onClick={() => { setSettingsId(null); setRunId(runId === source.id ? null : source.id) }} className="rounded-md bg-[rgb(var(--color-brand))] px-2 py-1 text-xs font-semibold text-white" title="Zamanı beklemeden şimdi tara ve haber çek">
                       Şimdi dene
                     </button>
                     <button type="button" onClick={() => { setRunId(null); setSettingsId(settingsId === source.id ? null : source.id) }} className="rounded-md border border-[rgb(var(--color-border))] px-2 py-1 text-xs font-semibold">

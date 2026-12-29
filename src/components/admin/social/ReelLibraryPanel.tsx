@@ -8,6 +8,7 @@
  *     further accounts (the shared ledger keeps one post per account and format;
  *     already-published accounts are shown as such and not selectable)
  */
+import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Bookmark, Eye, Film, Heart, Loader2, MessageCircle, Play, RefreshCw, Repeat2, Search, Send, X } from 'lucide-react'
@@ -20,6 +21,9 @@ import { TikTokPostDialog } from './TikTokPostDialog'
 import { TikTokApprovalQueue } from './TikTokApprovalQueue'
 import { formatCountTr, PLATFORM_TR, type EngagementMetricKey, type EngagementMetrics } from '@/lib/social/engagement/model'
 import { useKeptState } from '@/lib/admin/keptState'
+
+// Döngüsel içe aktarma olmasın diye istendiğinde yüklenir (ReelsStudio bu paneli içerir)
+const DigestShare = dynamic(() => import('./ReelsStudio').then((m) => m.DigestShare), { ssr: false })
 
 type Engagement = {
   totals: EngagementMetrics
@@ -36,6 +40,8 @@ type Item = {
   seconds: number | null
   updatedAt: string | null
   renders: number
+  /** Toplu haber videosu («Günün öne çıkanları»); kendi paylaşım ekranı vardır, haberi yoktur. */
+  digest?: { id: string; caption: string; count: number } | null
   categoryId: string | null
   categoryName: string | null
   citySlug: string | null
@@ -84,6 +90,9 @@ export function ReelLibraryPanel() {
   const [playing, setPlaying] = useState<string | null>(null)
   const [share, setShare] = useState<{ item: Item; mode: 'reel' | 'video_story' } | null>(null)
   const [tiktok, setTiktok] = useState<Item | null>(null)
+  // HATALI VİDEO (28 Ara 2026): kaydı silme (dosya + kapak + kütüphane kaydı)
+  const [remove, setRemove] = useState<Item | null>(null)
+  const [removing, setRemoving] = useState(false)
   const [q, setQ] = useKeptState<string>('kaydedilen-reels:q', '')
   const [cat, setCat] = useKeptState<string>('kaydedilen-reels:cat', '')
   const [city, setCity] = useKeptState<string>('kaydedilen-reels:city', '')
@@ -92,7 +101,7 @@ export function ReelLibraryPanel() {
 
   const load = useCallback(async () => {
     setError(null)
-    const r = await reelsCall<{ items: Item[] }>('GET', '/api/admin/social/reels/library?limit=120')
+    const r = await reelsCall<{ items: Item[] }>('GET', '/api/admin/social/reels/library?limit=120&toplu=1')
     if (r.ok) setItems(r.data.items)
     else setError(r.error)
   }, [])
@@ -140,8 +149,19 @@ export function ReelLibraryPanel() {
             if (p.sort !== undefined) setSort(p.sort)
           },
           cats, cities, sum, metricsOf, queue: <TikTokApprovalQueue />, share, setShare,
-          shareFlow: share ? <ManualShareFlow key={`${share.item.newsId}-${share.mode}`} newsId={share.item.newsId} newsTitle={share.item.headline} mode={share.mode} savedVideo onClose={() => setShare(null)} onFinished={() => void load()} /> : null,
+          shareFlow: share?.item.digest ? <DigestShare digest={{ ...share.item.digest, seconds: share.item.seconds ?? 0 }} /> : share ? <ManualShareFlow key={`${share.item.newsId}-${share.mode}`} newsId={share.item.newsId} newsTitle={share.item.headline} mode={share.mode} savedVideo onClose={() => setShare(null)} onFinished={() => void load()} /> : null,
           tiktok, setTiktok,
+          remove, setRemove, removing,
+          doRemove: () => {
+            if (!remove || removing) return
+            setRemoving(true)
+            void reelsCall<{ ok: true }>('DELETE', `/api/admin/social/reels/library?newsId=${encodeURIComponent(remove.newsId)}`).then((r) => {
+              setRemoving(false)
+              if (!r.ok) return setError(r.error)
+              setItems((cur) => (cur ?? []).filter((i) => i.newsId !== remove.newsId))
+              setRemove(null)
+            })
+          },
           tiktokForm: tiktok ? <TikTokPostDialog key={tiktok.newsId} newsId={tiktok.newsId} videoUrl={tiktok.url} coverUrl={tiktok.coverUrl} seconds={tiktok.seconds} onFinished={() => void load()} onClose={() => setTiktok(null)} /> : null,
         }}
       />
@@ -283,12 +303,12 @@ export function ReelLibraryPanel() {
                     <button type="button" onClick={() => setShare({ item: it, mode: 'reel' })} className="inline-flex items-center gap-0.5 rounded bg-red-600 px-1.5 py-0.5 text-white">
                       <Send className="h-3 w-3" /> {platforms.length ? 'Tekrar paylaş' : 'Paylaş'}
                     </button>
-                    <button type="button" onClick={() => setTiktok(it)} className="rounded bg-black px-1.5 py-0.5 text-white">
+                    {it.digest ? null : <button type="button" onClick={() => setTiktok(it)} className="rounded bg-black px-1.5 py-0.5 text-white">
                       TikTok
-                    </button>
+                    </button>}
                     <a href={it.url} target="_blank" rel="noreferrer" className="rounded border border-[rgb(var(--color-border))] px-1.5 py-0.5">MP4</a>
                     {it.coverUrl ? <a href={it.coverUrl} target="_blank" rel="noreferrer" className="rounded border border-[rgb(var(--color-border))] px-1.5 py-0.5">Kapak</a> : null}
-                    <Link href={`/admin/news/${it.newsId}/edit`} className="rounded border border-[rgb(var(--color-border))] px-1.5 py-0.5">Haber</Link>
+                    {it.digest ? null : <Link href={`/admin/news/${it.newsId}/edit`} className="rounded border border-[rgb(var(--color-border))] px-1.5 py-0.5">Haber</Link>}
                   </div>
                 </div>
               </div>
@@ -316,7 +336,7 @@ export function ReelLibraryPanel() {
             <p className="mb-2 text-[11px] text-[rgb(var(--color-muted))]">
               Kayıtlı video yeniden üretilmeden kullanılır. Daha önce bu biçimde paylaşılan hesaplar «zaten paylaşıldı» olarak görünür; aynı hesaba ikinci kez gönderilmez.
             </p>
-            <ManualShareFlow key={`${share.item.newsId}-${share.mode}`} newsId={share.item.newsId} newsTitle={share.item.headline} mode={share.mode} savedVideo onClose={() => setShare(null)} onFinished={() => void load()} />
+            {share.item.digest ? <DigestShare digest={{ ...share.item.digest, seconds: share.item.seconds ?? 0 }} /> : <ManualShareFlow key={`${share.item.newsId}-${share.mode}`} newsId={share.item.newsId} newsTitle={share.item.headline} mode={share.mode} savedVideo onClose={() => setShare(null)} onFinished={() => void load()} />}
           </div>
         </div>
       ) : null}

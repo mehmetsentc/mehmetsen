@@ -461,6 +461,9 @@ export function draftToPublishedNews(
       if (typeof d.seoKeywords === 'string' && d.seoKeywords.trim()) out.seoKeywords = d.seoKeywords
       if (d.isLiveBlog === true) out.isLiveBlog = true
       if (typeof d.breakingSetAt === 'number') out.breakingSetAt = d.breakingSetAt
+      // ÇOKLU VİDEO (27 Ara 2026): onayda seçilen «fotoğrafları da kullan» ayarı ve video kırpması yayına taşınır
+      if (d.reelMixPhotos === true) out.reelMixPhotos = true
+      if (d.videoTrim && typeof d.videoTrim === 'object') out.videoTrim = d.videoTrim
       return out
     })(),
     ...('hasVideo' in draft && draft.hasVideo != null ? { hasVideo: draft.hasVideo } : {}),

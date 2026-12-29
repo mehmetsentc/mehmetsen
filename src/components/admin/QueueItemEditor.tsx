@@ -62,7 +62,7 @@ interface QueueItemEditorProps {
 }
 
 const fieldCls =
-  'w-full rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] px-3 py-2.5 text-sm text-[rgb(var(--color-text))] focus:outline-none focus:ring-2 focus:ring-blue-500'
+  'w-full rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] px-3 py-2.5 text-sm text-[rgb(var(--color-text))] focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-brand))]'
 
 export function QueueItemEditor({ queueId, onClose, onBusyChange, onSaved, onPublished }: QueueItemEditorProps) {
   const onCloseRef = useRef(onClose)
@@ -480,7 +480,7 @@ type QueuePayload = {
       >
         <div className="flex items-center justify-between border-b border-[rgb(var(--color-border))] px-5 py-4">
           <div className="flex min-w-0 items-center gap-2">
-            <Pencil className="h-4 w-4 shrink-0 text-blue-500" />
+            <Pencil className="h-4 w-4 shrink-0 text-[rgb(var(--color-text))]" />
             <div className="min-w-0">
               <p className="truncate text-sm font-bold text-[rgb(var(--color-text))]">Kuyruk Haberini Düzenle</p>
               {meta.workerId && (
@@ -503,7 +503,7 @@ type QueuePayload = {
 
         {loading ? (
           <div className="flex flex-1 items-center justify-center py-20">
-            <Loader2 className="h-6 w-6 animate-spin text-blue-500" />
+            <Loader2 className="h-6 w-6 animate-spin text-[rgb(var(--color-text))]" />
           </div>
         ) : (
           <>
@@ -514,7 +514,7 @@ type QueuePayload = {
                     'mb-3 rounded-xl border px-3 py-2.5 text-xs',
                     dupMeta.role === 'weaker'
                       ? 'border-red-300 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-950/40 dark:text-red-100'
-                      : 'border-violet-300 bg-violet-50 text-violet-950 dark:border-violet-800 dark:bg-violet-950/40 dark:text-violet-100'
+                      : 'border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] text-[rgb(var(--color-text))]'
                   )}
                 >
                   <p className="font-bold">
@@ -544,7 +544,7 @@ type QueuePayload = {
                       type="button"
                       disabled={comparingDup || deletingPeer}
                       onClick={() => void runAiDuplicateCompare()}
-                      className="inline-flex items-center gap-1 rounded-lg bg-violet-700 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-violet-600 disabled:opacity-50"
+                      className="inline-flex items-center gap-1 rounded-lg bg-[rgb(var(--color-brand))] px-2.5 py-1.5 text-[11px] font-bold text-white hover:brightness-110 disabled:opacity-50"
                     >
                       {comparingDup ? <Loader2 className="h-3 w-3 animate-spin" /> : <Wand2 className="h-3 w-3" />}
                       AI ile kalite karşılaştır
@@ -568,7 +568,7 @@ type QueuePayload = {
                   type="button"
                   disabled={comparingDup || aiPreparing || saving || publishing}
                   onClick={() => void runAiDuplicateCompare()}
-                  className="mb-2 flex w-full items-center justify-center gap-2 rounded-xl border border-violet-300 bg-violet-50 px-3 py-2 text-xs font-bold text-violet-900 hover:bg-violet-100 disabled:opacity-50 dark:border-violet-700 dark:bg-violet-950/30 dark:text-violet-100"
+                  className="mb-2 flex w-full items-center justify-center gap-2 rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] px-3 py-2 text-xs font-bold text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))] disabled:opacity-50"
                 >
                   {comparingDup ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wand2 className="h-3.5 w-3.5" />}
                   Kuyruk tekrarı / AI kalite kontrolü
@@ -706,7 +706,7 @@ type QueuePayload = {
                 type="button"
                 onClick={() => void runAiPrepare()}
                 disabled={aiPreparing || saving || publishing}
-                className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-violet-600 px-3 py-2 text-xs font-semibold text-white hover:bg-violet-700 disabled:opacity-50 sm:order-first"
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[rgb(var(--color-brand))] px-3 py-2 text-xs font-semibold text-white hover:brightness-110 disabled:opacity-50 sm:order-first"
               >
                 {aiPreparing ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -728,7 +728,7 @@ type QueuePayload = {
                   type="button"
                   disabled={saving || publishing || aiPreparing}
                   onClick={() => void handleSave()}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-blue-600 px-4 py-2.5 text-sm font-bold text-blue-600 hover:bg-blue-50 disabled:opacity-50 dark:hover:bg-blue-900/20"
+                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-[rgb(var(--color-border))] px-4 py-2.5 text-sm font-bold text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))] disabled:opacity-50"
                 >
                   {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
                   Kaydet

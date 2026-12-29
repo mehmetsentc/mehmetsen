@@ -247,7 +247,7 @@ function AiDraftsPageInner() {
     >
       <CrawlerSubnav />
       {error ? (
-        <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+        <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-500/15 dark:text-amber-300">
           {unavailable ? 'Veri kaynağına ulaşılamıyor' : error}
         </p>
       ) : null}

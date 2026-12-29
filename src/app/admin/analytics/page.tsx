@@ -234,7 +234,7 @@ export default function AnalyticsPage() {
               <button key={p.id} onClick={() => setPeriod(p.id)}
                 className={cn('rounded-lg px-3 py-1.5 text-xs font-bold transition-all',
                   period === p.id
-                    ? 'bg-blue-600 text-white'
+                    ? 'bg-[rgb(var(--color-brand))] text-white'
                     : 'border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]'
                 )}>
                 {p.label}

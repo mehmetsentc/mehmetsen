@@ -37,9 +37,9 @@ export const providerName = (id: ProviderId) => PROVIDERS[id].name
 
 export type Tone = 'ok' | 'warn' | 'bad' | 'off' | 'unknown'
 const TONE: Record<Tone, { cls: string; Icon: LucideIcon }> = {
-  ok: { cls: 'bg-emerald-50 text-emerald-800 ring-emerald-200', Icon: CheckCircle2 },
-  warn: { cls: 'bg-amber-50 text-amber-900 ring-amber-200', Icon: AlertTriangle },
-  bad: { cls: 'bg-red-50 text-red-800 ring-red-200', Icon: AlertTriangle },
+  ok: { cls: 'bg-emerald-50 text-emerald-800 ring-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300', Icon: CheckCircle2 },
+  warn: { cls: 'bg-amber-50 text-amber-900 ring-amber-200 dark:bg-amber-500/15 dark:text-amber-300', Icon: AlertTriangle },
+  bad: { cls: 'bg-red-50 text-red-800 ring-red-200 dark:bg-red-500/15 dark:text-red-300', Icon: AlertTriangle },
   off: { cls: 'bg-slate-100 text-slate-700 ring-slate-200', Icon: MinusCircle },
   unknown: { cls: 'bg-slate-100 text-slate-700 ring-slate-200', Icon: HelpCircle },
 }
@@ -83,7 +83,7 @@ export function Loading({ label = 'Yükleniyor' }: { label?: string }) {
 }
 
 export function Notice({ tone, children, onClose }: { tone: 'ok' | 'bad' | 'info'; children: React.ReactNode; onClose?: () => void }) {
-  const cls = tone === 'ok' ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : tone === 'bad' ? 'border-red-200 bg-red-50 text-red-900' : 'border-slate-200 bg-slate-50 text-slate-800'
+  const cls = tone === 'ok' ? 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/40' : tone === 'bad' ? 'border-red-200 bg-red-50 text-red-900 dark:bg-red-500/15 dark:text-red-300 dark:border-red-500/40' : 'border-slate-200 bg-slate-50 text-slate-800'
   return (
     <div role={tone === 'bad' ? 'alert' : 'status'} className={cn('mb-4 flex items-start gap-3 rounded-[10px] border px-4 py-3 text-sm', cls)}>
       <div className="min-w-0 flex-1">{children}</div>
@@ -145,7 +145,7 @@ export function TwoStep({ label, confirm, note, busy, armed, onArm, onConfirm, o
       </button>
     )
   return (
-    <div className="rounded-[10px] border border-red-200 bg-red-50 p-3 text-sm text-red-900">
+    <div className="rounded-[10px] border border-red-200 bg-red-50 p-3 text-sm text-red-900 dark:bg-red-500/15 dark:text-red-300 dark:border-red-500/40">
       <p>{note}</p>
       <div className="mt-3 flex flex-wrap gap-2">
         <button type="button" className="inline-flex min-h-10 items-center rounded-[10px] bg-red-700 px-4 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-50" disabled={busy} onClick={onConfirm}>

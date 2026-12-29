@@ -79,6 +79,14 @@ export const SCRIPT = obj({
       at: str(80, 'Görüntü girerken söylenen ilk 2-5 sözcük, text içindeki hâliyle birebir'),
     }), 10),
     transition: one(TRANSITIONS), effect: one(SCENE_EFFECTS), sound: one(SCENE_SOUNDS), music: one(MUSIC_PRESETS),
-  }), 90),
+  }), 200),
   claims: labels('Kullanılan iddia etiketi'), sources: labels('Kullanılan kaynak etiketi'), socialCaption: str(900), warnings,
+})
+export const VISUALS = obj({
+  items: arr(obj({
+    n: { zod: z.number().int(), json: { type: 'integer', description: 'Listedeki görüntü numarası' } }, type: one(['PHOTO', 'CHART', 'MAP', 'TIMELINE', 'NONE']),
+    prompt: str(700, 'PHOTO için İngilizce sahne tarifi; değilse boş'), title: str(120, 'CHART, MAP ve TIMELINE başlığı, en çok 8 sözcük; değilse boş'),
+    bars: arr(obj({ label: str(60), value: str(40, 'Malzemedeki hâliyle, rakamla: "18,5 milyon TL"') }), 5), places: arr(str(80, 'İl ya da "İlçe, İl"'), 6),
+    events: arr(obj({ date: str(40, 'Malzemedeki yazımıyla birebir'), title: str(110) }), 5), reason: str(160, 'NONE ise editöre tek cümle: neyin gerçeği gerekiyor; değilse boş'),
+  }), 40),
 })

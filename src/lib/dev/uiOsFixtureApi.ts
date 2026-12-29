@@ -8,8 +8,9 @@ import { DASHBOARD_FIXTURE_ROUTES } from './uiOsFixtureDashboard'
 import { MEDIA_FIXTURE_ROUTES } from './uiOsFixtureApiMedia'
 import { CARD_FIXTURE_ROUTES } from './uiOsFixtureApiCards'
 import { API_CENTER_FIXTURE_ROUTES } from './uiOsFixtureApiCenter'
+import { MERCEK_FIXTURE_ROUTES } from './uiOsFixtureApiMercek'
 
-export const UI_OS_FIXTURE_ROUTES: FixtureRoute[] = [...DASHBOARD_FIXTURE_ROUTES, ...CARD_FIXTURE_ROUTES, ...API_CENTER_FIXTURE_ROUTES, ...MEDIA_FIXTURE_ROUTES, ...SOCIAL_FIXTURE_ROUTES, ...OPS_FIXTURE_ROUTES]
+export const UI_OS_FIXTURE_ROUTES: FixtureRoute[] = [...DASHBOARD_FIXTURE_ROUTES, ...CARD_FIXTURE_ROUTES, ...API_CENTER_FIXTURE_ROUTES, ...MERCEK_FIXTURE_ROUTES, ...MEDIA_FIXTURE_ROUTES, ...SOCIAL_FIXTURE_ROUTES, ...OPS_FIXTURE_ROUTES]
 
 export function resolveUiOsFixtureApi(method: string, pathname: string, search: URLSearchParams, body: unknown): { status: number; json: unknown } | null {
   const r = matchFixtureRoute(UI_OS_FIXTURE_ROUTES, method, pathname)

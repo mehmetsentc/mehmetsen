@@ -53,7 +53,7 @@ export async function POST(request: Request) {
     const job = await startReelJob({
       jobId: reelJobId(null),
       kind: 'render',
-      newsId: opts.newsIds[0] ?? '',
+      newsId: `digest_${opts.newsIds[0] ?? ''}`,
       by: auth.ctx.uid,
       run: () => runReelJobHandler('reels.digest', { opts }),
     })

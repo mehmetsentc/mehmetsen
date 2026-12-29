@@ -231,7 +231,7 @@ export default function PreAiQueuePage() {
       <CrawlerSubnav />
       <p className="mb-3 text-sm">
         AI için onaylanan: <strong>{unread ? '—' : approvedForAi}</strong>
-        <span className="ml-3 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
+        <span className="ml-3 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900 dark:bg-amber-500/15 dark:text-amber-300">
           AI DISPATCH {unread ? '—' : dispatchEnabled ? 'AÇIK' : 'KAPALI'}
         </span>
       </p>
@@ -388,7 +388,7 @@ export default function PreAiQueuePage() {
               <td className="px-2 py-1">
                 {Math.round(r.ageHours)}s
                 {staleWarning(r.ageHours, staleHrs) ? (
-                  <span className="ml-1 rounded bg-amber-100 px-1 text-[10px] font-semibold text-amber-900">ESKİ HABER</span>
+                  <span className="ml-1 rounded bg-amber-100 px-1 text-[10px] font-semibold text-amber-900 dark:bg-amber-500/15 dark:text-amber-300">ESKİ HABER</span>
                 ) : null}
               </td>
               {approvedTab ? (
@@ -400,7 +400,7 @@ export default function PreAiQueuePage() {
               ) : (
                 <td className="px-2 py-1">
                   {r.editorialDecision === 'APPROVED_FOR_AI' ? (
-                    <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900">
+                    <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900 dark:bg-amber-500/15 dark:text-amber-300">
                       AI İÇİN ONAYLANDI · Dispatch KAPALI
                     </span>
                   ) : (

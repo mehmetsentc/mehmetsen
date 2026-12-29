@@ -168,7 +168,7 @@ export default function AiAgentsPage() {
                     <span
                       className={cn(
                         'rounded-full px-2 py-0.5 text-[10px] font-bold uppercase',
-                        a.status === 'active' ? 'bg-emerald-100 text-emerald-700' : 'bg-[rgb(var(--color-surface))] text-[rgb(var(--color-muted))]'
+                        a.status === 'active' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300' : 'bg-[rgb(var(--color-surface))] text-[rgb(var(--color-muted))]'
                       )}
                     >
                       {a.status}

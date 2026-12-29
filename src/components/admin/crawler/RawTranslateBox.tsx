@@ -31,7 +31,7 @@ export function RawTranslateBox({ articleId }: { articleId: string }) {
             <option key={k} value={k}>{l}</option>
           ))}
         </select>
-        <button type="button" disabled={busy} onClick={() => void go()} className="inline-flex items-center gap-1 rounded-md bg-blue-600 px-2.5 py-1 text-xs font-bold text-white disabled:opacity-40">
+        <button type="button" disabled={busy} onClick={() => void go()} className="inline-flex items-center gap-1 rounded-md bg-[rgb(var(--color-brand))] px-2.5 py-1 text-xs font-bold text-white disabled:opacity-40">
           {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null} Çevir
         </button>
         {out ? (

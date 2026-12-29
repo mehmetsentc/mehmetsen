@@ -20,10 +20,10 @@ const COST: Record<Cost, string> = { ucretsiz: 'Ücretsiz', ucretli: 'Ücretli �
 function Badge({ c, dark }: { c: Cost; dark: boolean }) {
   const cls =
     c === 'ucretsiz'
-      ? dark ? 'bg-emerald-500/15 text-emerald-300' : 'bg-emerald-100 text-emerald-800'
+      ? dark ? 'bg-emerald-500/15 text-emerald-300' : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300'
       : c === 'kota'
-        ? dark ? 'bg-sky-500/15 text-sky-300' : 'bg-sky-100 text-sky-800'
-        : dark ? 'bg-amber-500/15 text-amber-300' : 'bg-amber-100 text-amber-800'
+        ? dark ? 'bg-sky-500/15 text-sky-300' : 'bg-sky-100 text-sky-800 dark:bg-sky-500/15 dark:text-sky-300'
+        : dark ? 'bg-amber-500/15 text-amber-300' : 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300'
   return <span className={cn('shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold', cls)}>{COST[c]}</span>
 }
 

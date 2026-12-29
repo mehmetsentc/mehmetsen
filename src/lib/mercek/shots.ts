@@ -5,6 +5,11 @@ import { VIDEO_EFFECTS } from '@/lib/edit/videoEffects'
 export const SHOT_KINDS = ['PHOTO', 'VIDEO', 'DOCUMENT', 'SCREENSHOT', 'MAP', 'CHART', 'TIMELINE', 'REPRESENTATIVE'] as const
 export type ShotKind = (typeof SHOT_KINDS)[number]
 export const SHOT_LABEL: Record<ShotKind, string> = { PHOTO: 'Fotoğraf', VIDEO: 'Video', DOCUMENT: 'Belge', SCREENSHOT: 'Ekran görüntüsü', MAP: 'Harita', CHART: 'Grafik', TIMELINE: 'Zaman çizgisi', REPRESENTATIVE: 'Temsilî görüntü' }
+/** Gerçeğinin yerine çizim konamayan türler; bunlar için Claude'a hiç sorulmaz. */
+export const REAL_ONLY: Record<string, string> = { DOCUMENT: 'Belgenin gerçeği gerekir; dosyanızdan ekleyin.', SCREENSHOT: 'Gerçek ekran görüntüsü gerekir; dosyanızdan ekleyin.' }
+/** Tek Claude çağrısında planlanan görüntü sayısı: yanıt, ağ süresi dolmadan gelsin. */
+export const PLAN_BATCH = 20
+
 /** Kurgu motorunda gerçekten bulunan, haber diline uyan efektler. */
 export const SCENE_EFFECTS = ['none', 'yavas-zoom', 'zoom-vurus', 'flas-giris', 'kamera-flasi', 'film-greni', 'eski-film', 'siyah-beyaz-dram', 'sinema-bandi', 'bulanik-sansur', 'gece-mavisi', 'glitch', 'deprem', 'polis-isigi', 'yagmur'] as const
 export const SCENE_SOUNDS = ['none', ...SFX] as const
@@ -12,7 +17,8 @@ export { MUSIC_PRESETS, TRANSITIONS }
 
 /** Editörün bu içerik için yüklediği dosya. İçerikte ortak havuzda durur; görüntü satırı yalnız kimliğini tutar. */
 export type Media = { id: string; kind: 'image' | 'video'; url: string; name: string; durationMs: number | null }
-export const MEDIA_MAX = 50
+/** Uzun senaryonun çekim listesi sığmalı (10 dk ≈ 98 görüntü); Kurgu projesi 200 medya alır, kapak ve kartlara pay kalır. */
+export const MEDIA_MAX = 180
 export const MEDIA_ACCEPT = { 'image/jpeg': 'image', 'image/png': 'image', 'image/webp': 'image', 'video/mp4': 'video', 'video/quicktime': 'video', 'video/webm': 'video' } as const
 export type Shot = { kind: string; add: string; find: string; source: string | null; at: string; media?: string; /** Claude'un listesinde yoktu, editör ekledi */ own?: boolean }
 export type Scene = { part: string; text: string; title?: string; shots?: Shot[]; transition?: string; effect?: string; sound?: string; music?: string; /** eski senaryolar */ visual?: string; visualKind?: string }
@@ -57,6 +63,12 @@ export function timeScenes(scenes: Scene[], totalMs: number): TimedScene[] {
     const ms = (r: number) => Math.round(startMs + r * (endMs - startMs))
     return { scene, startMs, endMs, shots: list.map((s, i) => ({ ...s, startMs: ms(at[i]!), endMs: i + 1 < at.length ? ms(at[i + 1]!) : endMs })) }
   })
+}
+/** Bölümdeki her görüntünün süresi. Sözcükler birbirine çok yakınsa süre eşit bölünür ki hiçbir görüntü göz kırpması kadar kalmasın. */
+export function slotTimes(t: TimedScene): number[] {
+  const total = Math.max(MIN_SHOW_MS, t.endMs - t.startMs)
+  const ms = t.shots.map((s) => s.endMs - s.startMs)
+  return ms.some((x) => x < MIN_SHOW_MS) ? ms.map(() => total / ms.length) : ms
 }
 /** Bölümde gerçekten gösterilecek dosyalar ve süreleri. Eksik görüntünün süresi bir önceki dosyaya geçer; bölüm boş kalmaz. */
 export function placements(t: TimedScene, media: Map<string, Media>): Array<{ shot: number; media: Media; ms: number }> {

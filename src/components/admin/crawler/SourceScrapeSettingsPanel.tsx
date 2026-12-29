@@ -31,7 +31,7 @@ export function SourceScrapeSettingsPanel({ sourceId, onClose }: { sourceId: str
     <div className="max-w-xl space-y-2 p-3">
       <ScrapeSettingsFields value={v} onChange={setV} />
       <div className="flex items-center gap-2">
-        <button type="button" disabled={saving} onClick={() => void save()} className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40">
+        <button type="button" disabled={saving} onClick={() => void save()} className="inline-flex items-center gap-1 rounded-lg bg-[rgb(var(--color-brand))] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40">
           {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />} Kaydet
         </button>
         <button type="button" onClick={onClose} className="text-xs text-[rgb(var(--color-muted))] underline">Kapat</button>

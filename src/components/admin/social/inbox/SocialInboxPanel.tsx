@@ -127,7 +127,7 @@ function Messages() {
       <div className="space-y-2 rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-3">
         <div className="flex items-center gap-1.5">
           {(['open', 'done', 'all'] as const).map((s) => (
-            <button key={s} type="button" onClick={() => setStatus(s)} className={cn('rounded-lg px-2.5 py-1 text-xs font-semibold', status === s ? 'bg-blue-600 text-white' : 'border border-[rgb(var(--color-border))]')}>
+            <button key={s} type="button" onClick={() => setStatus(s)} className={cn('rounded-lg px-2.5 py-1 text-xs font-semibold', status === s ? 'bg-[rgb(var(--color-brand))] text-white' : 'border border-[rgb(var(--color-border))]')}>
               {s === 'open' ? 'Açık' : s === 'done' ? 'Tamamlanan' : 'Tümü'}
             </button>
           ))}
@@ -135,7 +135,7 @@ function Messages() {
             <RefreshCw className="h-4 w-4" />
           </button>
         </div>
-        {error ? <p className="rounded-lg bg-red-50 p-2 text-sm text-red-700">{error}</p> : null}
+        {error ? <p className="rounded-lg bg-red-50 p-2 text-sm text-red-700 dark:bg-red-500/15 dark:text-red-300">{error}</p> : null}
         {!list && !error ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
         {list && list.length === 0 ? (
           <p className="text-sm text-[rgb(var(--color-muted))]">Mesaj yok. Mesajların gelmesi için hesabın «Mesaj ve cevap izni» vermiş ve «Mesaj bildirimlerini aç» adımının yapılmış olması gerekir (Ayarlar sekmesi).</p>
@@ -146,7 +146,7 @@ function Messages() {
               <button type="button" onClick={() => void open(c.conversationId)} className={cn('w-full rounded-lg border p-2 text-left text-sm', sel === c.conversationId ? 'border-blue-500' : 'border-[rgb(var(--color-border))]')}>
                 <span className="flex items-center gap-1.5 text-xs text-[rgb(var(--color-muted))]">
                   <span className="min-w-0 truncate"><b className="text-[rgb(var(--color-text))]">{c.participantUsername ? `@${c.participantUsername}` : c.participantName ?? 'Kullanıcı'}</b> · {PLATFORM_TR[c.platform]} {c.accountName ?? ''}</span>
-                  {c.unread ? <span className="ml-auto rounded-full bg-blue-600 px-1.5 text-[10px] font-bold text-white">{c.unread}</span> : null}
+                  {c.unread ? <span className="ml-auto rounded-full bg-[rgb(var(--color-brand))] px-1.5 text-[10px] font-bold text-white">{c.unread}</span> : null}
                 </span>
                 <span className="block truncate">{c.preview}</span>
                 <span className="block text-[11px] text-[rgb(var(--color-muted))]">
@@ -174,7 +174,7 @@ function Messages() {
             </div>
             <ul className="max-h-[50vh] space-y-1.5 overflow-y-auto">
               {detail.messages.map((m) => (
-                <li key={m.messageId} className={cn('max-w-[85%] rounded-xl px-3 py-1.5 text-sm', m.direction === 'in' ? 'bg-[rgb(var(--color-border))]/40' : 'ml-auto bg-blue-600 text-white')}>
+                <li key={m.messageId} className={cn('max-w-[85%] rounded-xl px-3 py-1.5 text-sm', m.direction === 'in' ? 'bg-[rgb(var(--color-border))]/40' : 'ml-auto bg-[rgb(var(--color-brand))] text-white')}>
                   <span className="whitespace-pre-wrap break-words">{m.deleted ? '(silindi)' : m.text}</span>
                   <span className={cn('block text-[10px]', m.direction === 'in' ? 'text-[rgb(var(--color-muted))]' : 'text-blue-100')}>
                     {fmt(m.at)}
@@ -233,7 +233,7 @@ function SettingsPanel() {
     void load()
   }
 
-  if (error) return <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>
+  if (error) return <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700 dark:bg-red-500/15 dark:text-red-300">{error}</p>
   if (!data) return <Loader2 className="h-4 w-4 animate-spin" />
   const g = data.global
 
@@ -317,7 +317,7 @@ function SettingsPanel() {
                 </label>
               </div>
               <div className="flex flex-wrap gap-1.5">
-                <button type="button" disabled={!dirty || busy === `s:${a.accountId}`} onClick={() => void post(`s:${a.accountId}`, { action: 'save', accountId: a.accountId, settings: s }, 'Ayarlar kaydedildi.')} className="rounded-lg bg-blue-600 px-3 py-1 text-xs font-semibold text-white disabled:opacity-50">
+                <button type="button" disabled={!dirty || busy === `s:${a.accountId}`} onClick={() => void post(`s:${a.accountId}`, { action: 'save', accountId: a.accountId, settings: s }, 'Ayarlar kaydedildi.')} className="rounded-lg bg-[rgb(var(--color-brand))] px-3 py-1 text-xs font-semibold text-white disabled:opacity-50">
                   Kaydet
                 </button>
                 {(a.platform === 'instagram' || a.platform === 'facebook') && a.messages !== 'missing' ? (

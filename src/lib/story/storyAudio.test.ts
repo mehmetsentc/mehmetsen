@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
-import { extrasMixArgs, fxEvents, readPcm16Wav, resample, silentWav, synthPop, FX_RATE } from './storyAudio'
+import { bedLevel, extrasMixArgs, fxEvents, readPcm16Wav, resample, silentWav, synthPop, FX_RATE } from './storyAudio'
 
 function wav(samples: number[], rate = 44100): Buffer {
   const b = Buffer.alloc(44 + samples.length * 2)
@@ -47,6 +47,12 @@ describe('storyAudio (Görev 45)', () => {
     expect(a.join(' ')).toMatch(/sidechaincompress/)
     expect(a.join(' ')).toMatch(/amix=inputs=3/)
     const b = extrasMixArgs({ narration: 'n.wav', fx: 'fx.wav', bed: null, bedOffset: 0, total: 30, output: 'o.wav' })
+    // MÜZİK DEPOSU: parça düzeyi stok düzeyin çarpanı, 0,3–1,5 arasına sıkıştırılır
+    expect(bedLevel()).toBe('0.2')
+    expect(bedLevel(1.6)).toBe('0.3')
+    expect(bedLevel(0.5)).toBe('0.1')
+    expect(bedLevel(Number.NaN)).toBe('0.2')
+    expect(extrasMixArgs({ narration: 'n.wav', fx: null, bed: 'lib.m4a', bedOffset: 0, total: 30, output: 'o.wav', bedGain: 1.5 }).join(' ')).toContain('volume=0.3,afade')
     expect(b.join(' ')).toMatch(/anullsink/)
     expect(b.join(' ')).toMatch(/amix=inputs=2/)
   })

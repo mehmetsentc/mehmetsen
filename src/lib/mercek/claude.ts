@@ -9,7 +9,7 @@ import Anthropic, { APIConnectionError, APIError, APIUserAbortError } from '@ant
 import type { BetaContentBlock, BetaContentBlockParam, BetaMessage, BetaMessageParam, BetaUsage } from '@anthropic-ai/sdk/resources/beta/messages/messages'
 import type { z } from 'zod'
 import { beginWork } from '@/lib/jobs/drain'
-import { costUsd, reserveUsd, THINKING_TOKENS, tokensOf, type ModelId, type Role, type Usage } from './config'
+import { callTimeoutMs, costUsd, reserveUsd, THINKING_TOKENS, tokensOf, type ModelId, type Role, type Usage } from './config'
 import { isMercekAiEnabled } from './flags'
 import { activeKeyId, markKey, noteTest, openKey } from './keys'
 import { fail, getSettings, newId, one, rows, sql } from './store'
@@ -93,7 +93,7 @@ export async function callClaude<T extends z.ZodTypeAny>(i: CallInput<T>): Promi
 
   const controller = new AbortController()
   live.set(id, { controller, researchId: i.researchId })
-  const timeoutMs = settings.timeoutSec * 1000
+  const timeoutMs = callTimeoutMs(settings.timeoutSec, i.maxTokens)
   const done = beginWork(`mercek:${i.operation}`, timeoutMs + 60_000)
   const t0 = Date.now()
   let used: Usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, searches: 0 }

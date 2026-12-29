@@ -53,7 +53,7 @@ export async function GET(request: Request) {
   const newsId = url.searchParams.get('newsId') ?? ''
   if (!NEWS_RE.test(newsId)) return json({ error: 'newsId gerekli' }, 400)
   const carouselGet = isCarousel(url.searchParams.get('format'))
-  const r = await manualTargetsForNews(auth.actor, newsId, [carouselGet ? 'post' : fmtOf(url.searchParams.get('format'))], Date.now())
+  const r = await manualTargetsForNews(auth.actor, newsId, [carouselGet ? 'post' : fmtOf(url.searchParams.get('format'))], Date.now(), { republish: url.searchParams.get('republish') === '1' })
   if (!r.ok) return json({ error: r.code, code: r.code }, r.status)
   return json({
     accounts: r.options
@@ -80,7 +80,8 @@ export async function POST(request: Request) {
   const style = typeof body.style === 'string' && (body.style === 'kart' || body.style === 'orijinal_video' || body.style === 'kayitli') ? body.style : resolveTemplateId(body.style)
   if (!NEWS_RE.test(newsId)) return json({ error: 'newsId gerekli' }, 400)
   if (isCarousel(body.format)) return carouselPost(auth.actor, body, newsId, accountId, signature, sigTag)
-  const r = await manualTargetsForNews(auth.actor, newsId, [format], Date.now())
+  // YENİDEN GÖNDER (28 Ara 2026): force → yayımlanmış hesap da hedef olabilir; defter kaydı force ile aşılır
+  const r = await manualTargetsForNews(auth.actor, newsId, [format], Date.now(), { republish: body.force === true })
   if (!r.ok) return json({ error: r.code, code: r.code }, r.status)
   // MÜZİK (18 Ara 2026): editörün «Müzikli / Müziksiz» seçimi paylaşırken de geçerli (hazırlanan video yeniden kullanılır)
   const shareMusic = body.music === 'off' ? 'off' : body.music === 'on' ? 'on' : null
@@ -115,12 +116,14 @@ export async function POST(request: Request) {
   }
   const target = r.options.find((o) => o.accountId === accountId)
   if (!target || !VIDEO_PLATFORMS.has(target.platform)) return json({ error: 'Bu hesap bu haber için kullanılamaz', code: 'not_found' }, 404)
+  // Tek kimlik: süren işi arayan yer ile işi başlatan yer ayrışırsa ikinci «Paylaş» işi bulamaz
+  const shareJobId = reelJobId(['share', newsId, target.accountId, format, ...(lang ? [lang] : []), ...(style ? [style] : [])])
   if (!target.selectable) {
     // REELS-JOIN (24 Kas): the same user pressed «Paylaş» again (double click, menu reopened)
     // while this account's publish is still running → follow that run instead of reporting
     // a false «Önceki deneme sürüyor» failure. Nothing is published twice (ledger lock).
     if (body.async === true && target.code === 'uncertain_previous_attempt') {
-      const running = await readReelJob(reelJobId(['share', newsId, target.accountId, format]))
+      const running = await readReelJob(shareJobId)
       if (running && running.status === 'running' && running.by === auth.actor.uid) {
         return json({ job: { jobId: running.jobId, status: running.status, result: null, error: null, httpStatus: null }, joined: true }, 202)
       }
@@ -135,7 +138,7 @@ export async function POST(request: Request) {
     // ÇİZİM SIRASI: iş 800 s'de kesilir; 30 s pay bırakılır
     const reelDeadlineAt = Date.now() + (maxDuration - 30) * 1000
     const job = await startReelJob({
-      jobId: reelJobId(['share', newsId, target.accountId, format, ...(lang ? [lang] : []), ...(style ? [style] : [])]),
+      jobId: shareJobId,
       kind: 'share',
       newsId,
       by: uid,

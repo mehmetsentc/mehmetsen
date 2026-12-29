@@ -51,7 +51,7 @@ function writeUrl(filterQuery: string, openId: string | null) {
 
 const STATUS_TABS: Array<{ id: GorevStatusFilter; label: string; dot: string }> = [
   { id: 'tumu', label: 'Tümü', dot: 'bg-slate-400' },
-  { id: 'suren', label: 'Süren', dot: 'bg-[#ff4d3d]' },
+  { id: 'suren', label: 'Süren', dot: 'bg-[rgb(var(--color-brand))]' },
   { id: 'biten', label: 'Biten (24 sa)', dot: 'bg-emerald-500' },
   { id: 'hata', label: 'Hatalı', dot: 'bg-red-500' },
 ]
@@ -100,7 +100,7 @@ function MiniDots({ steps }: { steps: JobStep[] }) {
           className={cn(
             'h-1.5 w-1.5 shrink-0 rounded-full',
             s.state === 'done' && 'bg-emerald-500',
-            s.state === 'run' && 'gm-run h-2 w-2 bg-[#ff4d3d]',
+            s.state === 'run' && 'gm-run h-2 w-2 bg-[rgb(var(--color-brand))]',
             s.state === 'fail' && 'h-2 w-2 bg-red-500',
             s.state === 'skip' && 'bg-[rgb(var(--color-border))] opacity-60',
             s.state === 'wait' && 'border border-[rgb(var(--color-border))]',
@@ -127,7 +127,7 @@ function Timeline({ steps }: { steps: JobStep[] }) {
               ) : s.state === 'fail' ? (
                 <span className={cn(dot, 'border-red-500 bg-red-500 text-white')}><X className="h-3 w-3" /></span>
               ) : s.state === 'run' ? (
-                <span className={cn(dot, 'gm-run border-[#ff4d3d] bg-[rgb(var(--color-surface))] text-[#ff4d3d]')}>
+                <span className={cn(dot, 'gm-run border-[rgb(var(--color-brand))] bg-[rgb(var(--color-surface))] text-[rgb(var(--color-brand))]')}>
                   {s.pct != null && s.pct > 0 ? Math.round(s.pct * 100) : <Loader2 className="h-3 w-3 animate-spin" />}
                 </span>
               ) : s.state === 'skip' ? (
@@ -137,7 +137,7 @@ function Timeline({ steps }: { steps: JobStep[] }) {
               )}
               {next && <span className={cn('absolute left-1/2 top-1/2 h-0.5 w-full -translate-y-1/2', lineDone ? 'bg-emerald-500/60' : 'bg-[rgb(var(--color-border))]')} />}
             </div>
-            <span className={cn('mt-1 px-1 text-[10.5px] font-semibold leading-tight', s.state === 'run' ? 'text-[#ff4d3d]' : s.state === 'fail' ? 'text-red-500' : s.state === 'wait' || s.state === 'skip' ? 'text-[rgb(var(--color-muted))]' : '')}>
+            <span className={cn('mt-1 px-1 text-[10.5px] font-semibold leading-tight', s.state === 'run' ? 'text-[rgb(var(--color-brand))]' : s.state === 'fail' ? 'text-red-500' : s.state === 'wait' || s.state === 'skip' ? 'text-[rgb(var(--color-muted))]' : '')}>
               {s.label}
             </span>
             {s.note && <span className="mt-0.5 line-clamp-2 px-1 text-[10px] leading-snug text-[rgb(var(--color-muted))]">{s.note}</span>}
@@ -178,7 +178,7 @@ function TaskRow({ t, now, open, onToggle }: { t: GorevTask; now: number; open: 
   const accountHref = gorevAccountHref(t.account?.id)
 
   return (
-    <li id={`gorev-${t.id}`} className={cn('gm-in border-b border-[rgb(var(--color-border))] last:border-b-0', running && 'bg-[#ff4d3d]/[0.04]')}>
+    <li id={`gorev-${t.id}`} className={cn('gm-in border-b border-[rgb(var(--color-border))] last:border-b-0', running && 'bg-[rgb(var(--color-brand))]/[0.04]')}>
       <div
         role="button"
         tabIndex={0}
@@ -194,14 +194,14 @@ function TaskRow({ t, now, open, onToggle }: { t: GorevTask; now: number; open: 
         }}
         className={cn(
           'grid cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 border-l-[3px] px-3 py-2 hover:bg-[rgb(var(--color-border))]/25 md:grid-cols-[auto_minmax(0,1fr)_170px_auto_auto]',
-          running ? 'border-l-[#ff4d3d]' : failed ? 'border-l-red-500' : 'border-l-transparent',
+          running ? 'border-l-[rgb(var(--color-brand))]' : failed ? 'border-l-red-500' : 'border-l-transparent',
         )}
       >
         {/* tür ikonu */}
         <span
           className={cn(
             'flex h-7 w-7 shrink-0 items-center justify-center rounded-lg',
-            running ? 'bg-[#ff4d3d]/15 text-[#ff4d3d]' : failed ? 'bg-red-500/10 text-red-500' : 'bg-[rgb(var(--color-border))]/50 text-[rgb(var(--color-muted))]',
+            running ? 'bg-[rgb(var(--color-brand))]/15 text-[rgb(var(--color-brand))]' : failed ? 'bg-red-500/10 text-red-500' : 'bg-[rgb(var(--color-border))]/50 text-[rgb(var(--color-muted))]',
           )}
           title={taskKind(t)}
         >
@@ -212,7 +212,7 @@ function TaskRow({ t, now, open, onToggle }: { t: GorevTask; now: number; open: 
         <div className="min-w-0">
           <div className="flex min-w-0 items-center gap-1.5">
             <span className={cn('shrink-0 text-[12px] font-bold', !running && !failed && 'text-[rgb(var(--color-muted))]')}>{t.label}</span>
-            {running && <span className="shrink-0 rounded-full bg-[#ff4d3d] px-1.5 py-px text-[9.5px] font-bold text-white">Sürüyor</span>}
+            {running && <span className="shrink-0 rounded-full bg-[rgb(var(--color-brand))] px-1.5 py-px text-[9.5px] font-bold text-white">Sürüyor</span>}
             {failed && <span className="shrink-0 rounded-full bg-red-500 px-1.5 py-px text-[9.5px] font-bold text-white">Hata</span>}
             {!running && !failed && <Check className="h-3.5 w-3.5 shrink-0 text-emerald-500" aria-label="Tamamlandı" />}
             <span className={cn('min-w-0 truncate text-[12.5px]', running ? 'font-semibold' : 'text-[rgb(var(--color-text))]/80')}>{t.title ?? '—'}</span>
@@ -242,11 +242,11 @@ function TaskRow({ t, now, open, onToggle }: { t: GorevTask; now: number; open: 
         <div className="hidden min-w-0 md:block">
           <div className="flex items-center gap-2">
             <MiniDots steps={t.steps.steps} />
-            <span className={cn('truncate text-[10.5px] font-semibold', running ? 'text-[#ff4d3d]' : failed ? 'text-red-500' : 'text-[rgb(var(--color-muted))]')}>{stepName}</span>
+            <span className={cn('truncate text-[10.5px] font-semibold', running ? 'text-[rgb(var(--color-brand))]' : failed ? 'text-red-500' : 'text-[rgb(var(--color-muted))]')}>{stepName}</span>
           </div>
           <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-[rgb(var(--color-border))]">
             <div
-              className={cn('h-full rounded-full transition-[width] duration-700 ease-out', running ? 'gm-bar-run bg-[#ff4d3d]' : failed ? 'bg-red-500' : 'bg-emerald-500/70')}
+              className={cn('h-full rounded-full transition-[width] duration-700 ease-out', running ? 'gm-bar-run bg-[rgb(var(--color-brand))]' : failed ? 'bg-red-500' : 'bg-emerald-500/70')}
               style={{ width: `${Math.max(running ? 6 : 0, Math.round(pct * 100))}%` }}
             />
           </div>
@@ -254,7 +254,7 @@ function TaskRow({ t, now, open, onToggle }: { t: GorevTask; now: number; open: 
 
         {/* süre / saat */}
         <div className="hidden text-right leading-tight md:block">
-          <div className={cn('font-mono text-[12px] font-bold tabular-nums', running ? 'text-[#ff4d3d]' : 'text-[rgb(var(--color-text))]/80')}>{mmss((t.finishedAt ?? now) - t.startedAt)}</div>
+          <div className={cn('font-mono text-[12px] font-bold tabular-nums', running ? 'text-[rgb(var(--color-brand))]' : 'text-[rgb(var(--color-text))]/80')}>{mmss((t.finishedAt ?? now) - t.startedAt)}</div>
           <div className="text-[10px] text-[rgb(var(--color-muted))]">{clock(t.startedAt)}</div>
         </div>
 
@@ -296,7 +296,7 @@ function TaskRow({ t, now, open, onToggle }: { t: GorevTask; now: number; open: 
             <span>Süre: {mmss((t.finishedAt ?? now) - t.startedAt)}</span>
             {t.category && <span>Kategori: {t.category}</span>}
             {t.account && <span>Hesap: {accountLabel(t.account)}</span>}
-            {director && <span className="rounded bg-[#0a1a33] px-1.5 py-0.5 font-semibold text-white">🎬 {director.note}</span>}
+            {director && <span className="rounded bg-[rgb(var(--admin-sidebar))] px-1.5 py-0.5 font-semibold text-white">🎬 {director.note}</span>}
           </div>
           {t.error && (
             <p className="flex items-start gap-1 text-[11.5px] text-red-500">
@@ -337,7 +337,7 @@ function Select({ value, onChange, label, children }: { value: string; onChange:
       onChange={(e) => onChange(e.target.value)}
       className={cn(
         'h-7 max-w-[200px] rounded-md border max-md:h-10 max-md:max-w-none max-md:w-full max-md:text-[14px] border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 text-[12px]',
-        value && value !== 'yok' && 'border-[#0a1a33] font-semibold dark:border-white',
+        value && value !== 'yok' && 'border-[rgb(var(--admin-sidebar))] font-semibold dark:border-white',
       )}
     >
       {children}
@@ -500,18 +500,18 @@ export function GorevMerkezi() {
                 className={cn(
                   'inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap px-3 text-[12px] font-semibold max-md:h-10',
                   i > 0 && 'border-l border-[rgb(var(--color-border))]',
-                  active ? 'bg-[#0a1a33] text-white' : 'hover:bg-[rgb(var(--color-border))]/30',
+                  active ? 'bg-[rgb(var(--admin-sidebar))] text-white' : 'hover:bg-[rgb(var(--color-border))]/30',
                 )}
               >
                 <span className={cn('h-2 w-2 rounded-full', s.dot, s.id === 'suren' && hot && 'gm-run')} />
                 {s.label}
-                <span className={cn('font-mono tabular-nums', active ? 'text-white' : s.id === 'suren' && hot ? 'text-[#ff4d3d]' : s.id === 'hata' && hot ? 'text-red-500' : 'text-[rgb(var(--color-muted))]')}>{n ?? '—'}</span>
+                <span className={cn('font-mono tabular-nums', active ? 'text-white' : s.id === 'suren' && hot ? 'text-[rgb(var(--color-brand))]' : s.id === 'hata' && hot ? 'text-red-500' : 'text-[rgb(var(--color-muted))]')}>{n ?? '—'}</span>
               </button>
             )
           })}
         </div>
         <span className="flex-1" />
-        <button type="button" onClick={() => setShowFilters((v) => !v)} aria-expanded={showFilters} className={cn('inline-flex h-10 items-center gap-1 rounded-lg border px-3 text-[13px] font-semibold md:hidden', facetActive ? 'border-[#0a1a33] dark:border-white' : 'border-[rgb(var(--color-border))]')}>
+        <button type="button" onClick={() => setShowFilters((v) => !v)} aria-expanded={showFilters} className={cn('inline-flex h-10 items-center gap-1 rounded-lg border px-3 text-[13px] font-semibold md:hidden', facetActive ? 'border-[rgb(var(--admin-sidebar))] dark:border-white' : 'border-[rgb(var(--color-border))]')}>
           <SlidersHorizontal className="h-4 w-4" /> Filtre{facetActive ? ' •' : ''}
         </button>
         <button type="button" onClick={() => void load()} className="inline-flex h-8 items-center gap-1 rounded-lg border border-[rgb(var(--color-border))] px-2.5 text-[12px] font-semibold max-md:h-10">
@@ -611,10 +611,10 @@ export function GorevMerkezi() {
             <header
               className={cn(
                 'flex items-center gap-2 border-b border-[rgb(var(--color-border))] px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide',
-                g.key === '__suren' ? 'bg-[#ff4d3d]/10 text-[#ff4d3d]' : 'bg-[rgb(var(--color-border))]/25 text-[rgb(var(--color-muted))]',
+                g.key === '__suren' ? 'bg-[rgb(var(--color-brand))]/10 text-[rgb(var(--color-brand))]' : 'bg-[rgb(var(--color-border))]/25 text-[rgb(var(--color-muted))]',
               )}
             >
-              {g.key === '__suren' && <span className="gm-run h-2 w-2 rounded-full bg-[#ff4d3d]" />}
+              {g.key === '__suren' && <span className="gm-run h-2 w-2 rounded-full bg-[rgb(var(--color-brand))]" />}
               <span className="truncate">{g.title}</span>
               <span className="font-mono">{g.tasks.length}</span>
             </header>

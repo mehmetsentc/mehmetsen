@@ -205,7 +205,7 @@ function Overview({ ws, perms }: { ws: WsItem; perms: Set<WorkspacePermission> }
   return (
     <div className={cn(card, 'space-y-2 text-sm')}>
       <p>
-        <b>{ws.name}</b> · {KIND_LABEL[ws.kind] ?? ws.kind} {ws.isTest && <span className="rounded bg-amber-100 px-1.5 text-xs text-amber-800">TEST</span>}
+        <b>{ws.name}</b> · {KIND_LABEL[ws.kind] ?? ws.kind} {ws.isTest && <span className="rounded bg-amber-100 px-1.5 text-xs text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">TEST</span>}
       </p>
       <p>Rolünüz: {ROLE_LABELS_TR[ws.role]}</p>
       <p className="text-xs text-[rgb(var(--color-muted))]">Yetkileriniz: {[...perms].map((p) => PERMISSION_LABELS_TR[p]).join(', ')}</p>

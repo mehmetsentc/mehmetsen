@@ -603,7 +603,7 @@ export default function CronMonitorPage() {
                 <span className="ml-1.5 opacity-80">{queuePending}</span>
               ) : null}
               {t.id === 'jobs' && stats.running > 0 ? (
-                <span className="ml-1.5 rounded-full bg-blue-500 px-1.5 py-0.5 text-[10px] text-white">
+                <span className="ml-1.5 rounded-full bg-[rgb(var(--color-brand))] px-1.5 py-0.5 text-[10px] text-white">
                   {stats.running}
                 </span>
               ) : null}
@@ -902,7 +902,7 @@ export default function CronMonitorPage() {
                             deletingItemId === item.id
                           }
                           onClick={() => setEditingItemId(item.id)}
-                          className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
+                          className="flex h-8 w-8 items-center justify-center rounded-lg bg-[rgb(var(--color-brand))] text-white hover:brightness-110 disabled:opacity-50"
                         >
                           <Pencil className="h-3.5 w-3.5" />
                         </button>
@@ -1039,7 +1039,7 @@ export default function CronMonitorPage() {
                         void triggerJob(job.id)
                       }}
                       disabled={triggering === job.id || last?.status === 'running'}
-                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[rgb(var(--color-brand))] text-white hover:brightness-110 disabled:opacity-50"
                       title="Manuel Tetikle"
                     >
                       {triggering === job.id ? (
@@ -1065,7 +1065,7 @@ export default function CronMonitorPage() {
               {selectedJob && (
                 <button
                   onClick={() => setSelectedJob(null)}
-                  className="text-xs text-blue-600 hover:underline"
+                  className="text-xs text-[rgb(var(--text-link))] hover:underline"
                 >
                   Tümünü Göster
                 </button>

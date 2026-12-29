@@ -4,7 +4,7 @@ import { useCallback, useRef, useState, useEffect, type RefObject } from 'react'
 import { useDropzone } from 'react-dropzone'
 import {
   Upload, Link2, X, Loader2,
-  Image as ImageIcon, Video, Youtube, Star, Plus, Pencil, Crop,
+  Image as ImageIcon, Video, Youtube, Star, Plus, Pencil, Crop, ArrowUp, ArrowDown,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { storageService } from '@/services/storageService'
@@ -16,6 +16,15 @@ import { NewsMediaEditorButton } from './NewsMediaEditorButton'
 import { NewsImageEditor } from './NewsImageEditor'
 import { VideoTrimPanel } from './VideoTrimPanel'
 import type { VideoTrim } from '@/lib/media/videoTrim'
+import { MAX_NEWS_VIDEOS, uniqueVideoUrls } from '@/lib/adminNewsMedia'
+
+/** Listedeki öğeyi `from` → `to` konumuna taşır (yeni dizi). */
+function moveItem<T>(list: T[], from: number, to: number): T[] {
+  const next = [...list]
+  const [item] = next.splice(from, 1)
+  next.splice(to, 0, item as T)
+  return next
+}
 
 /** Haber videosu en çok 200 MB (storage.rules ile aynı); görseller 50 MB. */
 const MAX_VIDEO_BYTES = 200 * 1024 * 1024
@@ -120,14 +129,18 @@ interface EditMediaSectionProps {
   userId: string
   thumbnail: string
   thumbnailCaption: string
-  videoUrl: string
+  /** ÇOKLU VİDEO (27 Ara 2026): sıralı videolar; ilki ana video (kırpma yalnız ona) */
+  videoUrls: string[]
   additionalImages: AdditionalImageItem[]
   articleTitle?: string
   articleContent?: string
   articleSummary?: string
   onThumbnailChange: (url: string) => void
   onThumbnailCaptionChange: (caption: string) => void
-  onVideoUrlChange: (url: string) => void
+  onVideoUrlsChange: (urls: string[]) => void
+  /** ÇOKLU VİDEO: reelde fotoğraflar video sahnelerinin arasına girsin mi */
+  mixPhotos: boolean
+  onMixPhotosChange: (v: boolean) => void
   /** HABER VİDEOSU KIRPMA: video oluşturulurken kullanılacak bölüm */
   videoTrim?: VideoTrim | null
   onVideoTrimChange?: (t: VideoTrim | null) => void
@@ -143,20 +156,23 @@ export function EditMediaSection({
   userId,
   thumbnail,
   thumbnailCaption,
-  videoUrl,
+  videoUrls,
   additionalImages,
   articleTitle = '',
   articleContent = '',
   articleSummary = '',
   onThumbnailChange,
   onThumbnailCaptionChange,
-  onVideoUrlChange,
+  onVideoUrlsChange,
+  mixPhotos,
+  onMixPhotosChange,
   videoTrim = null,
   onVideoTrimChange,
   onAdditionalImagesChange,
   onUploadingChange,
   pendingLinkRef,
 }: EditMediaSectionProps) {
+  const videoUrl = videoUrls[0] ?? ''
   const videoElRef = useRef<HTMLVideoElement | null>(null)
   const [uploading, setUploading] = useState(false)
   const [progress, setProgress] = useState(0)
@@ -171,8 +187,17 @@ export function EditMediaSection({
 
   // Yükleme / görsel yazısı saniyeler sürer: bitince eski listeyi değil GÜNCEL listeyi değiştiririz,
   // yoksa arada eklenen görsel silinirdi.
-  const latest = useRef({ thumbnail, additionalImages })
-  useEffect(() => { latest.current = { thumbnail, additionalImages } }, [thumbnail, additionalImages])
+  const latest = useRef({ thumbnail, additionalImages, videoUrls })
+  useEffect(() => { latest.current = { thumbnail, additionalImages, videoUrls } }, [thumbnail, additionalImages, videoUrls])
+  /** ÇOKLU VİDEO: listeye ekle / sırala; en çok MAX_NEWS_VIDEOS, aynı adres bir kez */
+  const changeVideos = useCallback(
+    (fn: (cur: string[]) => string[]) => {
+      const next = uniqueVideoUrls(fn(latest.current.videoUrls))
+      latest.current = { ...latest.current, videoUrls: next }
+      onVideoUrlsChange(next)
+    },
+    [onVideoUrlsChange]
+  )
   const changeExtras = useCallback(
     (fn: (cur: AdditionalImageItem[]) => AdditionalImageItem[]) => {
       const next = fn(latest.current.additionalImages)
@@ -271,28 +296,34 @@ export function EditMediaSection({
         toast.error('Maksimum dosya boyutu: video 200 MB, görsel 50 MB')
         return
       }
-      if (selected.length > 1 && selected.some((file) => file.type.startsWith('video/'))) {
-        toast.error('Çoklu yüklemede yalnızca görsel seçin')
-        return
-      }
+      // ÇOKLU VİDEO (27 Ara 2026): video + görsel karışık seçilebilir; videolar sırayla listeye eklenir
+      const videoFiles = selected.filter((file) => file.type.startsWith('video/'))
+      const imageFiles = selected.filter((file) => !file.type.startsWith('video/'))
+      const room = Math.max(0, MAX_NEWS_VIDEOS - latest.current.videoUrls.length)
+      if (videoFiles.length > room) toast.error(`En çok ${MAX_NEWS_VIDEOS} video eklenebilir; ${videoFiles.length - room} video atlandı`)
+      const videosToUpload = videoFiles.slice(0, room)
+      const total = videosToUpload.length + imageFiles.length
+      if (!total) return
 
       setUploadingState(true)
       setProgress(0)
       try {
-        const file = selected[0]
-        if (file.type.startsWith('video/')) {
-          const url = await storageService.uploadPostVideo(file, userId, postId, setProgress)
-          onVideoUrlChange(url)
-          toast.success('Video yüklendi')
-        } else {
+        let done = 0
+        for (const file of videosToUpload) {
+          const url = await storageService.uploadPostVideo(file, userId, postId, (fp) => setProgress(((done + fp / 100) / total) * 100))
+          changeVideos((cur) => [...cur, url])
+          done += 1
+        }
+        if (videosToUpload.length) toast.success(videosToUpload.length === 1 ? 'Video eklendi' : `${videosToUpload.length} video eklendi`)
+        if (imageFiles.length) {
           const uploaded: string[] = []
-          for (let index = 0; index < selected.length; index += 1) {
+          for (let index = 0; index < imageFiles.length; index += 1) {
             const url = await storageService.uploadPostImage(
-              selected[index],
+              imageFiles[index],
               userId,
               postId,
               (fileProgress) =>
-                setProgress(((index + fileProgress / 100) / selected.length) * 100)
+                setProgress(((done + index + fileProgress / 100) / total) * 100)
             )
             uploaded.push(url)
           }
@@ -319,7 +350,7 @@ export function EditMediaSection({
         setUploadMode(null)
       }
     },
-    [postId, userId, thumbnail, changeCover, onVideoUrlChange, changeExtras, generateImageSeo]
+    [postId, userId, thumbnail, changeCover, changeVideos, changeExtras, generateImageSeo]
   )
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
@@ -354,7 +385,10 @@ export function EditMediaSection({
         loadsAsImage,
       })
       const patch = mediaLinkPatch(latest.current, link)
-      if (patch.videoUrl) onVideoUrlChange(patch.videoUrl)
+      if (patch.videoUrl) {
+        const v = patch.videoUrl
+        changeVideos((cur) => [...cur, v])
+      }
       if (patch.thumbnail) changeCover(patch.thumbnail)
       if (patch.additionalImages) changeExtras(() => patch.additionalImages!)
       setLinkInput('')
@@ -427,8 +461,9 @@ export function EditMediaSection({
         <NewsMediaEditorButton
           postId={postId}
           videoUrl={videoUrl}
-          mediaCount={(videoUrl && !isYouTube ? 1 : 0) + (thumbnail ? 1 : 0) + additionalImages.length}
-          onVideoUrlChange={onVideoUrlChange}
+          mediaCount={videoUrls.filter((u) => !isEmbedPlayerUrl(u)).length + (thumbnail ? 1 : 0) + additionalImages.length}
+          // medya düzenleyici ana videoyu (1.) değiştirir / geri alır; diğer videolar yerinde kalır
+          onVideoUrlChange={(url) => changeVideos((cur) => (url ? [url, ...cur.slice(1)] : cur.slice(1)))}
         />
       ) : null}
       {/* ── Dosya input (gizli) ────────────────────────────── */}
@@ -468,7 +503,7 @@ export function EditMediaSection({
                   type="button"
                   onClick={() => triggerUpload('replace')}
                   disabled={uploading}
-                  className="flex items-center gap-1 rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-blue-600 transition-colors disabled:opacity-50"
+                  className="flex items-center gap-1 rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[rgb(var(--color-surface))] transition-colors disabled:opacity-50"
                   title="Ana görseli değiştir"
                 >
                   <Pencil className="h-3 w-3" />
@@ -497,10 +532,10 @@ export function EditMediaSection({
                   value={thumbnailCaption}
                   onChange={(e) => onThumbnailCaptionChange(e.target.value)}
                   placeholder="SEO görsel açıklaması"
-                  className="w-full rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-1.5 pr-9 text-xs text-[rgb(var(--color-text))] placeholder:text-[rgb(var(--color-muted))] focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-1.5 pr-9 text-xs text-[rgb(var(--color-text))] placeholder:text-[rgb(var(--color-muted))] focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-brand))]"
                 />
                 {seoGeneratingUrl === thumbnail && (
-                  <Loader2 className="absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 animate-spin text-blue-500" />
+                  <Loader2 className="absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 animate-spin text-[rgb(var(--color-text))]" />
                 )}
               </div>
             </div>
@@ -525,7 +560,7 @@ export function EditMediaSection({
             <ImageIcon className="h-3.5 w-3.5" />
             Ek Görseller
             {additionalImages.length > 0 && (
-              <span className="ml-1 rounded-full bg-blue-100 px-1.5 py-0.5 text-[10px] font-bold text-blue-700 dark:bg-blue-900 dark:text-blue-300">
+              <span className="ml-1 rounded-full bg-[rgb(var(--color-surface))] px-1.5 py-0.5 text-[10px] font-bold text-[rgb(var(--color-text))]">
                 {additionalImages.length}
               </span>
             )}
@@ -534,7 +569,7 @@ export function EditMediaSection({
             type="button"
             onClick={() => triggerUpload('additional')}
             disabled={uploading}
-            className="flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50 transition-colors"
+            className="flex items-center gap-1.5 rounded-lg bg-[rgb(var(--color-brand))] px-3 py-1.5 text-xs font-semibold text-white hover:brightness-110 disabled:opacity-50 transition-colors"
           >
             <Plus className="h-3.5 w-3.5" />
             Ek görsel ekle
@@ -543,8 +578,8 @@ export function EditMediaSection({
 
         {/* Yükleniyor durumu */}
         {uploading && (
-          <div className="mb-3 flex flex-col items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 p-4 dark:border-blue-800 dark:bg-blue-950">
-            <Loader2 className="h-6 w-6 animate-spin text-blue-500" />
+          <div className="mb-3 flex flex-col items-center gap-2 rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] p-4">
+            <Loader2 className="h-6 w-6 animate-spin text-[rgb(var(--color-text))]" />
             <p className="text-sm font-medium text-[rgb(var(--color-text))]">
               Yükleniyor… %{Math.round(progress)}
             </p>
@@ -560,10 +595,10 @@ export function EditMediaSection({
         {/* Sürükle & bırak alanı (drag active göstergesi) */}
         <div
           {...getRootProps()}
-          className={`${isDragActive && uploadMode ? 'block' : 'hidden'} rounded-xl border-2 border-dashed border-blue-500 bg-blue-50 p-5 text-center dark:bg-blue-950`}
+          className={`${isDragActive && uploadMode ? 'block' : 'hidden'} rounded-xl border-2 border-dashed border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] p-5 text-center`}
         >
           <input {...getInputProps()} />
-          <div className="flex flex-col items-center gap-2 text-blue-600">
+          <div className="flex flex-col items-center gap-2 text-[rgb(var(--color-text))]">
             <Upload className="h-8 w-8" />
             <p className="font-semibold">Dosyayı buraya bırakın...</p>
           </div>
@@ -620,10 +655,10 @@ export function EditMediaSection({
                       value={img.caption ?? ''}
                       onChange={(e) => updateCaption(index, e.target.value)}
                       placeholder="SEO görsel açıklaması"
-                      className="w-full rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-1.5 pr-9 text-xs text-[rgb(var(--color-text))] placeholder:text-[rgb(var(--color-muted))] focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-1.5 pr-9 text-xs text-[rgb(var(--color-text))] placeholder:text-[rgb(var(--color-muted))] focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-brand))]"
                     />
                     {seoGeneratingUrl === img.url && (
-                      <Loader2 className="absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 animate-spin text-blue-500" />
+                      <Loader2 className="absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 animate-spin text-[rgb(var(--color-text))]" />
                     )}
                   </div>
                 </div>
@@ -637,61 +672,105 @@ export function EditMediaSection({
         )}
       </div>
 
-      {/* ── Video ───────────────────────────────────────────── */}
+      {/* ── Video ─── ÇOKLU VİDEO (27 Ara 2026): en çok 4 video, sıra = reeldeki sıra, ilki ana video */}
       <div>
-        <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-[rgb(var(--color-muted))]">
-          <Video className="h-3.5 w-3.5" />
-          Video
-        </p>
-
-        {videoUrl && (
-          <div className="relative mb-3 overflow-hidden rounded-xl border border-[rgb(var(--color-border))]">
-            {isYouTube ? (
-              <div className="aspect-video w-full">
-                <iframe
-                  src={videoUrl.includes('?') ? `${videoUrl}&rel=0` : `${videoUrl}?rel=0&modestbranding=1`}
-                  title="Video önizleme"
-                  className="h-full w-full border-0"
-                  allow="autoplay; encrypted-media; fullscreen"
-                  allowFullScreen
-                />
-              </div>
-            ) : (
-              <VideoPlayer src={videoUrl} videoRef={videoElRef} trim={videoTrim} />
-            )}
-            <div className="absolute right-2 top-2 flex gap-1.5">
-              <button
-                type="button"
-                onClick={() => onVideoUrlChange('')}
-                className="rounded-full bg-black/60 p-1.5 text-white hover:bg-red-600 transition-colors"
-                title="Videoyu kaldır"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-            <div className="absolute left-2 top-2">
-              <span className="flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-semibold text-white">
-                {isYouTube
-                  ? <><Youtube className="h-3 w-3 text-red-400" /> YouTube</>
-                  : <><Video className="h-3 w-3" /> Video</>}
+        <div className="mb-2 flex items-center justify-between">
+          <p className="flex items-center gap-1.5 text-xs font-semibold text-[rgb(var(--color-muted))]">
+            <Video className="h-3.5 w-3.5" />
+            Video
+            {videoUrls.length > 0 && (
+              <span className="ml-1 rounded-full bg-[rgb(var(--color-surface))] px-1.5 py-0.5 text-[10px] font-bold text-[rgb(var(--color-text))]">
+                {videoUrls.length}/{MAX_NEWS_VIDEOS}
               </span>
+            )}
+          </p>
+          {videoUrls.length > 1 && (
+            <span className="text-[11px] text-[rgb(var(--color-muted))]" title="Sahne tarzlarında (AI önerisi, Sosyal Haber, Altyazılı, Sahadan…) bütün videolar kullanılır; «Orijinal Video» tarzları yalnız ana videoyu kullanır.">Reelde bu sırayla, geçişlerle birleşir · kırpma yalnız ana videoda</span>
+          )}
+        </div>
+
+        {videoUrls.map((url, index) => {
+          const yt = isEmbedPlayerUrl(url)
+          const main = index === 0
+          return (
+            <div key={url} className="relative mb-3 overflow-hidden rounded-xl border border-[rgb(var(--color-border))]" data-testid="video-card">
+              {yt ? (
+                <div className="aspect-video w-full">
+                  <iframe
+                    src={url.includes('?') ? `${url}&rel=0` : `${url}?rel=0&modestbranding=1`}
+                    title={`Video önizleme ${index + 1}`}
+                    className="h-full w-full border-0"
+                    allow="autoplay; encrypted-media; fullscreen"
+                    allowFullScreen
+                  />
+                </div>
+              ) : (
+                <VideoPlayer src={url} videoRef={main ? videoElRef : undefined} trim={main ? videoTrim : null} />
+              )}
+              <div className="absolute right-2 top-2 flex gap-1.5">
+                {index > 0 && (
+                  <button type="button" onClick={() => changeVideos((cur) => moveItem(cur, index, index - 1))} className={editBtnCls} title="Yukarı taşı">
+                    <ArrowUp className="h-3 w-3" />
+                  </button>
+                )}
+                {index < videoUrls.length - 1 && (
+                  <button type="button" onClick={() => changeVideos((cur) => moveItem(cur, index, index + 1))} className={editBtnCls} title="Aşağı taşı">
+                    <ArrowDown className="h-3 w-3" />
+                  </button>
+                )}
+                {!main && (
+                  <button type="button" onClick={() => changeVideos((cur) => moveItem(cur, index, 0))} className={editBtnCls} title="Ana video yap">
+                    <Star className="h-3 w-3" /> Ana yap
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => changeVideos((cur) => cur.filter((_, i) => i !== index))}
+                  className="rounded-full bg-black/60 p-1.5 text-white hover:bg-red-600 transition-colors"
+                  title="Videoyu kaldır"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <div className="absolute left-2 top-2">
+                <span className="flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-semibold text-white">
+                  #{index + 1}
+                  {main ? ' · Ana video' : ''}
+                  {yt ? <><Youtube className="ml-1 h-3 w-3 text-red-400" /> YouTube</> : null}
+                </span>
+              </div>
             </div>
-          </div>
-        )}
+          )
+        })}
 
         {videoUrl && !isYouTube && onVideoTrimChange && (
-          <VideoTrimPanel videoRef={videoElRef} value={videoTrim} onChange={onVideoTrimChange} />
+          <VideoTrimPanel key={videoUrl} videoRef={videoElRef} value={videoTrim} onChange={onVideoTrimChange} />
         )}
 
         <button
           type="button"
           onClick={() => triggerUpload('additional')}
-          disabled={uploading}
+          disabled={uploading || videoUrls.length >= MAX_NEWS_VIDEOS}
           className="mb-3 flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] py-4 text-sm font-semibold text-[rgb(var(--color-muted))] hover:border-blue-400 hover:text-blue-500 transition-colors disabled:opacity-50"
         >
           <Video className="h-4 w-4" />
-          Video yükle (MP4 / WebM)
+          {videoUrls.length >= MAX_NEWS_VIDEOS ? `En çok ${MAX_NEWS_VIDEOS} video` : videoUrls.length ? 'Video ekle (MP4 / WebM)' : 'Video yükle (MP4 / WebM)'}
         </button>
+
+        {videoUrls.length > 0 && (
+          <label className="mb-3 flex cursor-pointer items-start gap-2 rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] p-3">
+            <input
+              type="checkbox"
+              className="mt-0.5 h-4 w-4 accent-[rgb(var(--color-brand))]"
+              checked={mixPhotos}
+              onChange={(e) => onMixPhotosChange(e.target.checked)}
+            />
+            <span className="text-xs">
+              <span className="font-semibold text-[rgb(var(--color-text))]">Videolarla birlikte fotoğrafları da kullan</span>
+              <span className="block text-[rgb(var(--color-muted))]">Kapalıyken video varsa reel yalnız videolardan kurulur; açıkken fotoğraflar videoların arasına kısa sahneler olarak girer.</span>
+            </span>
+          </label>
+        )}
 
         {/* URL / YouTube linki */}
         <div className="rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] p-3">
@@ -710,13 +789,13 @@ export function EditMediaSection({
               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void handleLinkAdd() } }}
               disabled={linkLoading}
               placeholder="Görsel, YouTube veya haber sayfası URL yapıştır…"
-              className="flex-1 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-2 text-sm text-[rgb(var(--color-text))] placeholder:text-[rgb(var(--color-muted))] focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-60"
+              className="flex-1 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-2 text-sm text-[rgb(var(--color-text))] placeholder:text-[rgb(var(--color-muted))] focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-brand))] disabled:opacity-60"
             />
             <button
               type="button"
               onClick={() => void handleLinkAdd()}
               disabled={!linkInput.trim() || linkLoading}
-              className="flex shrink-0 items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50 transition-colors"
+              className="flex shrink-0 items-center gap-1.5 rounded-lg bg-[rgb(var(--color-brand))] px-3 py-2 text-sm font-semibold text-white hover:brightness-110 disabled:opacity-50 transition-colors"
             >
               {linkLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Ekle'}
             </button>

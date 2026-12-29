@@ -128,7 +128,7 @@ export function ReplyComposer(props: {
             placeholder="Cevabınız (yalnız nahaber.com bağlantısı eklenebilir)"
           />
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
-            <button type="button" disabled={!!busy || !text.trim()} onClick={() => void send()} className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-1 font-semibold text-white disabled:opacity-50">
+            <button type="button" disabled={!!busy || !text.trim()} onClick={() => void send()} className="inline-flex items-center gap-1 rounded-lg bg-[rgb(var(--color-brand))] px-3 py-1 font-semibold text-white disabled:opacity-50">
               {busy === 'send' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />} Gönder
             </button>
             <button type="button" disabled={!!busy} onClick={() => void draft()} className="rounded-lg border px-2 py-1">AI taslak</button>

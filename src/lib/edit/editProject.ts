@@ -10,6 +10,8 @@ import type { EditRev } from '@/lib/drafts/editRev'
 import { isStickerId } from './stickers'
 import { isTextPresetId } from './textPresets'
 import { isVideoEffectId } from './videoEffects'
+import { parseScore, type Score } from './score'
+import { emptySlots, parseSlot, type ClipSlot } from './slots'
 
 export const EDIT_PROJECTS = 'editProjects'
 
@@ -18,7 +20,8 @@ export type Aspect = (typeof ASPECTS)[number]
 export const ASPECT_LABEL: Record<Aspect, string> = { '9:16': '9:16 Reels / Shorts', '16:9': '16:9 YouTube', '1:1': '1:1 Kare', '4:5': '4:5 Gönderi', '4:3': '4:3', original: 'Orijinal' }
 
 export type AssetKind = 'video' | 'image' | 'audio'
-export type AssetSource = 'library' | 'upload' | 'news' | 'tts'
+/** `slot`: henüz dolmamış görüntü yerinin tuttuğu boş kare (slots.ts); videoya girmez */
+export type AssetSource = 'library' | 'upload' | 'news' | 'tts' | 'slot'
 export interface EditAsset {
   id: string
   kind: AssetKind
@@ -30,6 +33,8 @@ export interface EditAsset {
   name: string
   durationMs: number | null
   posterUrl?: string | null
+  /** seslendirmenin dalga biçimi: eşit aralıklı tepe değerleri, her biri tek 36'lık basamak */
+  peaks?: string
   addedAt: number
 }
 
@@ -41,9 +46,9 @@ export interface Crop {
   h: number
 }
 
-export const TRANSITIONS = ['none', 'fade', 'dissolve', 'slideleft', 'slideright', 'slideup', 'wipeleft', 'circleopen', 'zoomin', 'fadewhite'] as const
+export const TRANSITIONS = ['none', 'fade', 'dissolve', 'slideleft', 'slideright', 'slideup', 'wipeleft', 'circleopen', 'zoomin', 'fadewhite', 'fadeblack', 'hblur', 'smoothleft', 'radial'] as const
 export type Transition = (typeof TRANSITIONS)[number]
-export const TRANSITION_LABEL: Record<Transition, string> = { none: 'Yok (kesme)', fade: 'Kararma', dissolve: 'Çözülme', slideleft: 'Sola kay', slideright: 'Sağa kay', slideup: 'Yukarı kay', wipeleft: 'Silme', circleopen: 'Daire aç', zoomin: 'Yakınlaş', fadewhite: 'Parlama' }
+export const TRANSITION_LABEL: Record<Transition, string> = { none: 'Yok (kesme)', fade: 'Yumuşak geçiş', dissolve: 'Çözülme', slideleft: 'Sola kay', slideright: 'Sağa kay', slideup: 'Yukarı kay', wipeleft: 'Silme', circleopen: 'Daire aç', zoomin: 'Yakınlaş', fadewhite: 'Parlama', fadeblack: 'Kararma', hblur: 'Bulanıklaş', smoothleft: 'Yumuşak silme', radial: 'Saat yönü' }
 
 export const FILTERS = ['none', 'canli', 'sicak', 'soguk', 'siyahbeyaz', 'sinema', 'solgun'] as const
 export type FilterPreset = (typeof FILTERS)[number]
@@ -81,6 +86,8 @@ export interface VideoClip {
   animOut: ClipAnim
   /** VİDEO EFEKTİ (videoEffects.ts) */
   effect?: string
+  /** GÖRÜNTÜ YERİ (slots.ts): burada ne gösterilmesi gerektiği; görüntü yerleşince de kalır */
+  slot?: ClipSlot
 }
 
 export const TEXT_STYLES = ['baslik', 'altyazi', 'altbant', 'etiket', 'sade'] as const
@@ -110,11 +117,12 @@ export const MUSIC_PRESETS = ['sondakika', 'kurumsal', 'enerjik', 'modern', 'sak
 export type MusicPreset = (typeof MUSIC_PRESETS)[number]
 export const MUSIC_LABEL: Record<MusicPreset, string> = { sondakika: 'Son dakika', kurumsal: 'Kurumsal', enerjik: 'Enerjik', modern: 'Modern', sakin: 'Sakin', akustik: 'Akustik', lofi: 'Lo-fi' }
 
-/** SES EFEKTLERİ: assets/audio/broadcast/<ad>.wav; bir kez çalar. Süreler dosyadan ölçüldü. */
-export const SFX = ['whoosh-up', 'whoosh-down', 'click'] as const
+/** SES EFEKTLERİ: assets/audio/broadcast/<ad>.wav; bir kez çalar. Süre ve en güçlü an (`PEAK`) dosyadan ölçüldü. */
+export const SFX = ['whoosh-up', 'whoosh-down', 'click', 'impact', 'soft-air', 'riser', 'page', 'shutter', 'chime'] as const
 export type Sfx = (typeof SFX)[number]
-export const SFX_LABEL: Record<Sfx, string> = { 'whoosh-up': 'Yükselen geçiş sesi', 'whoosh-down': 'Alçalan geçiş sesi', click: 'Tık sesi' }
-export const SFX_MS: Record<Sfx, number> = { 'whoosh-up': 450, 'whoosh-down': 500, click: 35 }
+export const SFX_LABEL: Record<Sfx, string> = { 'whoosh-up': 'Yükselen geçiş sesi', 'whoosh-down': 'Alçalan geçiş sesi', click: 'Tık sesi', impact: 'Derin vuruş', 'soft-air': 'Yumuşak esinti', riser: 'Gerilim yükselişi', page: 'Kâğıt sesi', shutter: 'Fotoğraf makinesi', chime: 'Parlak vurgu' }
+export const SFX_MS: Record<Sfx, number> = { 'whoosh-up': 450, 'whoosh-down': 500, click: 35, impact: 1300, 'soft-air': 900, riser: 1600, page: 420, shutter: 200, chime: 1200 }
+export const SFX_PEAK_MS: Record<Sfx, number> = { 'whoosh-up': 50, 'whoosh-down': 450, click: 0, impact: 12, 'soft-air': 394, riser: 1482, page: 127, shutter: 77, chime: 7 }
 export const SFX_VOLUME = 0.35
 
 export interface AudioItem {
@@ -132,6 +140,31 @@ export interface AudioItem {
   endMs: number | null
   volume: number
   fade: boolean
+  /** MÜZİK MOTORU: projeye göre bestelenen müziğin tarifi (score.ts) */
+  score?: Score
+  /** sesin dosyada başladığı an (bölme ve baştan kırpma); yoksa 0 */
+  inMs?: number
+  /** okuma hızı, perde değişmez; yoksa 1 */
+  speed?: number
+  /** yumuşak giriş / çıkış süresi; yoksa `fade` karar verir */
+  fadeInMs?: number
+  fadeOutMs?: number
+  /** «Anlatıma uygun geçişler» koydu; yeniden uygulanınca yenilenir */
+  auto?: true
+}
+export const AUDIO_SPEED_MIN = 0.5
+export const AUDIO_SPEED_MAX = 2
+export const FADE_MAX_MS = 5000
+
+/** Sesin çizelgede kapladığı süre; dosyanın süresi bilinmiyorsa null (video sonuna kadar). */
+export function audioLenMs(a: Pick<AudioItem, 'startMs' | 'endMs' | 'inMs' | 'speed' | 'sfx'>, fileMs: number | null | undefined): number | null {
+  if (a.endMs !== null && a.endMs !== undefined) return a.endMs - a.startMs
+  if (a.sfx) return SFX_MS[a.sfx]
+  return fileMs ? Math.max(0, Math.round((fileMs - (a.inMs ?? 0)) / (a.speed ?? 1))) : null
+}
+/** Yumuşak giriş ve çıkış süreleri (ms). */
+export function fadesOf(a: Pick<AudioItem, 'fade' | 'fadeInMs' | 'fadeOutMs'>, len: number): [number, number] {
+  return [Math.min(len / 2, a.fadeInMs ?? (a.fade ? Math.min(1000, len / 4) : 0)), Math.min(len / 2, a.fadeOutMs ?? (a.fade ? Math.min(1500, len / 3) : 0))]
 }
 
 export type RenderState = { status: 'none' | 'ready' | 'failed'; key: string | null; outputUrl: string | null; coverUrl: string | null; seconds: number | null; error: string | null; renderedAt: number | null }
@@ -152,6 +185,8 @@ export interface EditProject {
   /** the project was opened from a news item's own video («Videoyu düzenle») */
   newsVideo: boolean
   newsApplied: { url: string; at: number; by: string } | null
+  /** NaHaber MERCEK senaryosundan kuruldu; üretim bu metin sürümünün onayını ister (mercek/media.ts) */
+  mercek?: { contentId: string; researchId: string; revision: number }
   render: RenderState
   /** kullanıcı düzenlemesinin sürümü (lib/drafts/editRev) */
   edit?: EditRev
@@ -237,7 +272,7 @@ export function timeline(clips: Array<Pick<VideoClip, 'inMs' | 'outMs' | 'speed'
 export const VOICE_TAIL_MS = 600
 export function voiceHoldMs(
   clipsTotal: number,
-  audio: Array<Pick<AudioItem, 'kind' | 'assetId' | 'startMs' | 'endMs'>>,
+  audio: Array<Pick<AudioItem, 'kind' | 'assetId' | 'startMs' | 'endMs' | 'inMs' | 'speed'>>,
   assets: Array<Pick<EditAsset, 'id' | 'durationMs'>>,
   aspect: Aspect,
 ): number {
@@ -245,7 +280,7 @@ export function voiceHoldMs(
   let end = 0
   for (const a of audio) {
     if (a.kind !== 'voice') continue
-    const len = a.endMs != null ? a.endMs - a.startMs : (assets.find((x) => x.id === a.assetId)?.durationMs ?? 0)
+    const len = audioLenMs(a, assets.find((x) => x.id === a.assetId)?.durationMs) ?? 0
     if (len > 0) end = Math.max(end, a.startMs + len)
   }
   if (!end) return 0
@@ -281,6 +316,11 @@ export function parseCrop(raw: unknown): Crop | null {
   if (x === 0 && y === 0 && w >= 0.999 && h >= 0.999) return null
   const r = (n: number) => Math.round(n * 10000) / 10000
   return { x: r(x), y: r(y), w: r(w), h: r(h) }
+}
+
+const slotOf = (raw: unknown): { slot?: ClipSlot } => {
+  const slot = parseSlot(raw)
+  return slot ? { slot } : {}
 }
 
 export function parseClip(raw: unknown, assets: EditAsset[]): Parsed<VideoClip> {
@@ -321,6 +361,7 @@ export function parseClip(raw: unknown, assets: EditAsset[]): Parsed<VideoClip> 
       animIn: pick(o.animIn, ['none', 'fade', 'zoom'] as const, 'none'),
       animOut: pick(o.animOut, ['none', 'fade', 'zoom'] as const, 'none'),
       ...(isVideoEffectId(o.effect) ? { effect: o.effect } : {}),
+      ...slotOf(o.slot),
     },
   }
 }
@@ -339,22 +380,31 @@ export function parseText(raw: unknown): Parsed<TextItem> {
   }
 }
 
+/** Bölme, hız ve yumuşatma; varsayılan değer yazılmaz ki eski projelerin çıktısı yeniden üretilmesin. */
+function soundEdit(o: Record<string, unknown>): Pick<AudioItem, 'inMs' | 'speed' | 'fadeInMs' | 'fadeOutMs'> {
+  const inMs = Math.round(num(o.inMs, 0, 0, MAX_TOTAL_MS))
+  const speed = Math.round(num(o.speed, 1, AUDIO_SPEED_MIN, AUDIO_SPEED_MAX) * 100) / 100
+  const fade = (v: unknown) => Math.round(num(v, 0, 0, FADE_MAX_MS))
+  return { ...(inMs ? { inMs } : {}), ...(speed !== 1 ? { speed } : {}), ...(typeof o.fadeInMs === 'number' ? { fadeInMs: fade(o.fadeInMs) } : {}), ...(typeof o.fadeOutMs === 'number' ? { fadeOutMs: fade(o.fadeOutMs) } : {}) }
+}
+
 export function parseAudio(raw: unknown, assets: EditAsset[]): Parsed<AudioItem> {
   const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
   if (!isItemId(o.id)) return bad('audio.id', 'Ses kimliği geçersiz')
   const kind = pick(o.kind, ['music', 'voice', 'sfx'] as const, 'music')
   const asset = typeof o.assetId === 'string' ? assets.find((a) => a.id === o.assetId && a.kind === 'audio') : undefined
-  const music = kind === 'music' && !asset ? pick(o.music, MUSIC_PRESETS, 'modern') : null
+  const score = kind === 'music' && !asset ? parseScore(o.score) : null
+  const music = kind === 'music' && !asset && !score ? pick(o.music, MUSIC_PRESETS, 'modern') : null
   if (kind === 'voice' && !asset) return bad('audio.assetId', 'Seslendirme dosyası bulunamadı')
   const s = ms(o.startMs)
   const e = o.endMs === null || o.endMs === undefined ? null : ms(o.endMs)
   if (!Number.isFinite(s)) return bad('audio.range', 'Sesin başlangıcı geçersiz')
   // Efekt yarım saniyeliktir: bitişi dosyadır, yumuşak giriş onu duyulmaz yapar.
-  if (kind === 'sfx') return { ok: true, value: { id: o.id, kind, assetId: null, music: null, sfx: pick(o.sfx, SFX, 'whoosh-up'), text: null, startMs: s, endMs: null, volume: Math.round(num(o.volume, SFX_VOLUME, 0, 2) * 100) / 100, fade: false } }
+  if (kind === 'sfx') return { ok: true, value: { id: o.id, kind, assetId: null, music: null, sfx: pick(o.sfx, SFX, 'whoosh-up'), text: null, startMs: s, endMs: null, volume: Math.round(num(o.volume, SFX_VOLUME, 0, 2) * 100) / 100, fade: false, ...(o.auto === true ? { auto: true as const } : {}) } }
   if (e !== null && (!Number.isFinite(e) || e - s < 300)) return bad('audio.range', 'Ses en az 0,3 sn olmalı')
   return {
     ok: true,
-    value: { id: o.id, kind, assetId: asset?.id ?? null, music, text: cleanText(o.text, 2000) || null, startMs: s, endMs: e, volume: Math.round(num(o.volume, kind === 'music' ? 0.25 : 1, 0, 2) * 100) / 100, fade: o.fade !== false },
+    value: { id: o.id, kind, assetId: asset?.id ?? null, music, text: cleanText(o.text, 2000) || null, startMs: s, endMs: e, volume: Math.round(num(o.volume, kind === 'music' ? 0.25 : 1, 0, 2) * 100) / 100, fade: o.fade !== false, ...(score ? { score } : {}), ...soundEdit(o) },
   }
 }
 
@@ -415,8 +465,10 @@ export function parseEdit(raw: Record<string, unknown>, prev: EditProject): Pars
 }
 
 /** Why the project cannot be rendered yet (null = ready). */
-export function renderProblem(p: Pick<EditProject, 'clips' | 'aspect'>): string | null {
+export function renderProblem(p: Pick<EditProject, 'clips' | 'aspect' | 'assets'>): string | null {
   if (!p.clips.length) return 'Zaman çizelgesine en az bir video ya da görsel ekleyin'
+  const empty = emptySlots(p.clips, p.assets).length
+  if (empty) return `${empty} görüntü yeri boş. Görüntü ekleyin ya da boş yerleri önceki görüntüyle doldurun`
   const total = timeline(p.clips).total
   if (total < 1000) return 'Video en az 1 saniye olmalı'
   if (total > maxTotalMs(p.aspect)) return tooLongText(p.aspect)

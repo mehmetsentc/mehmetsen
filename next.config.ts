@@ -65,6 +65,7 @@ const nextConfig: NextConfig = {
     '/api/admin/news/[id]/cards': ['./src/lib/reels/assets/fonts/*', './src/lib/adStudio/fonts/*'],
     '/api/admin/list-studio/[id]/render': ['./src/lib/reels/assets/fonts/*', './src/lib/reels/assets/brand/*', './src/lib/adStudio/fonts/*', './src/lib/reels/assets/audio/broadcast/*', './src/lib/story/watermark.png', './node_modules/ffmpeg-static/ffmpeg'],
     '/api/admin/list-studio/[id]/share': ['./src/lib/reels/assets/fonts/*', './src/lib/adStudio/fonts/*', './node_modules/ffmpeg-static/ffmpeg'],
+    '/api/reels/sfx/[name]': ['./src/lib/reels/assets/audio/broadcast/*.wav'],
     '/api/reels/music/[name]': ['./src/lib/reels/assets/audio/broadcast/bed-*.m4a'],
     // MÜZİK DEPOSU: yüklenen müzik ffmpeg ile kesilip eşitlenir
     '/api/admin/social/reels/music': ['./node_modules/ffmpeg-static/ffmpeg'],

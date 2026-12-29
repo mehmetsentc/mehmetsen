@@ -65,7 +65,7 @@ export function FindStaffUserDialog({
               className="w-full rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] py-2 pl-9 pr-3 text-sm"
             />
           </div>
-          <button type="button" disabled={busy} onClick={() => void search()} className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">
+          <button type="button" disabled={busy} onClick={() => void search()} className="rounded-xl bg-[rgb(var(--color-brand))] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">
             {busy ? 'Aranıyor…' : 'Bul'}
           </button>
         </div>

@@ -145,7 +145,7 @@ export default function AiMemoryPage() {
             type="button"
             disabled={busy || !content.trim()}
             onClick={() => void create()}
-            className="rounded-lg bg-violet-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
+            className="rounded-lg bg-[rgb(var(--color-brand))] px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
           >
             Shared memory kaydet
           </button>

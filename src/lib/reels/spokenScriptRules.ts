@@ -37,7 +37,7 @@ export const SPOKEN_SCRIPT_RULES = `SESLENDİRME YAZIMI (bu metin yapay zekâ se
 - İÇ NOT YOK: "kaynak metin", "haber metni", "metinde", "verilen bilgilere göre bilgi sınırlı" gibi yazım sürecine ait ifadeler kullanma; izleyici yalnız haberi duyar.
 - KİŞİ, PARTİ, UNVAN YALNIZ METİNDEN: kişinin partisini ve unvanını yukarıdaki haberde yazdığı gibi kullan. Kendi bildiğin eski partiyi ya da unvanı ASLA yazma (kişi parti değiştirmiş olabilir: metin "Yeni Parti Genel Başkanı" diyorsa "CHP" yazma).
 - KURUM ADI: açılımı ve parantezli kısaltmayı birlikte yazma ("Cumhuriyet Halk Partisi (CHP)" değil). İlk geçişte açılımı yaz, sonra kısaltmayı kullan.
-- VURGU: Türkçede vurgu yüklemin hemen önündeki öğededir. En önemli bilgiyi (sayı, isim, sonuç) yüklemin hemen önüne koy: "Kazada 3 kişi yaralandı." Yüklemi cümlenin sonunda tut; devrik cümle kurma.
+- VURGU VE SÖZ DİZİMİ: önce yer, sonra olay, en sonda yüklem. Yeni duyulan olay adı (yıldırım, yangın, kar, kavga) yükleme bitişik durur: "3 eve yıldırım düştü", "fabrikada yangın çıktı". "Yıldırım 3 eve düştü" ve "yangın bir fabrikada çıktı" DEVRİKTİR. Sayı, saydığı kişi ya da şeyle birlikte yalnız cümlenin asıl haberi oysa yüklemin önüne gelir: "Kazada 3 kişi yaralandı."
 - RİTİM: kısa ve orta cümleleri karıştır. Art arda cümleleri aynı kalıpla başlatma; "Öte yandan", "Ayrıca", "Bunun yanı sıra" tekrarı yok. Geçişi doğal sözle yap ("Bu sırada", "Ekipler daha sonra").
 - Dil tutuk okunmasın: uzun ad tamlaması zinciri, iç içe yan cümle, "-mekte olduğu", "-dığı belirtilen" yığını kurma. Etken ve kısa yapı kullan.
 - Eş yazımlı kelimelerde anlamı bağlamla netleştir (ör. "yüz" sayı mı, organ mı anlaşılsın); okunuşu tek anlamlı olan sözcüğü seç.

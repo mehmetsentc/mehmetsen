@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { CmsPermission } from '@/types/cms'
+import { hasPermission, type CmsPermission, type CmsRole } from '@/types/cms'
 import { activeScopedTab, activeTab, adminLocation, adminNavTree, primaryAction, scopedTabs, workspaceTabs, type AdminNavFlags, carryAccountContext } from './adminNav'
 import { WORKSPACES, workspaceForPath } from './workspaces'
 
@@ -93,6 +93,24 @@ describe('adminNav: tek menü tanımı', () => {
     expect(tree.find((e) => e.workspace.id === 'sistem')?.href).toBe('/admin/categories')
     // hiçbir izni olmayan panel kullanıcısı yalnız Genel Bakış'ı görür (eski menüdeki davranış)
     expect(adminNavTree(ALL, only()).map((e) => [e.workspace.id, e.tabs.map((t) => t.id)])).toEqual([['operasyon', ['genel']]])
+  })
+
+  it('gerçek roller: merkez yönetici isteyen ekranlar alt rollerin menüsünde yoktur', () => {
+    const role = (r: CmsRole) => ({ can: (p: CmsPermission) => hasPermission(r, p), isSuperAdmin: r === 'super_admin' })
+    // Medya Stüdyosu burada denetlenmez: izinleri studioNav.ts belirler.
+    const ids = (r: CmsRole) => adminNavTree(ALL, role(r)).filter((e) => e.workspace.id !== 'medya').flatMap((e) => e.tabs.map((t) => `${e.workspace.id}/${t.id}`))
+    // Sunucu bu ekranların verisini `system:settings`, `system:api_keys`, `roles:manage` ya da `users:assign_role` ile verir.
+    const central = ['sosyal/inbox', 'sosyal/comments', 'sosyal/analytics', 'sosyal/automation', 'sosyal/health', 'organizasyon/yayincilar', 'organizasyon/ekip', 'organizasyon/roller', 'sistem/ayarlar', 'sistem/api', 'sistem/saglik']
+    expect(ids('super_admin')).toEqual(expect.arrayContaining(central))
+    for (const r of ['editor', 'author', 'video_editor'] as const) expect(ids(r).filter((id) => central.includes(id)), r).toEqual([])
+    // Yazı işleri müdürü yayını yönetir; anahtar, rol ve ekip ataması yalnız süper yöneticidedir.
+    expect(central.filter((id) => !ids('managing_editor').includes(id))).toEqual(['organizasyon/ekip', 'organizasyon/roller', 'sistem/api'])
+    // Yazar ve video editörü sosyal medyayı ve MERCEK'i hiç görmez; haber listesine ulaşır.
+    for (const r of ['author', 'video_editor'] as const) {
+      expect(ids(r).some((id) => /^(sosyal|mercek)\//.test(id)), r).toBe(false)
+      expect(ids(r), r).toContain('haber/haberler')
+    }
+    expect(ids('video_editor')).not.toContain('haber/hizli')
   })
 
   it('ana işlem bağlama göre tektir ve hedef ekranın kendisinde gizlenir', () => {

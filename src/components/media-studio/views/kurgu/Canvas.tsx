@@ -4,10 +4,11 @@
  * KURGU V2 — tuval ve oynatma denetimleri. Saat, video konumu ve seslendirme önizlemesi KurguEditor › Player'dadır;
  * bu dosya hesaplanmış kareyi çizer. Tuval kendi hücresinde kayar, komşu bölümlerin üstüne taşmaz.
  */
-import { useRef, type CSSProperties, type PointerEvent as RPointerEvent, type RefObject, type SyntheticEvent } from 'react'
+import { useRef, type CSSProperties, type PointerEvent as RPointerEvent, type RefObject, type SyntheticEvent, type ReactNode } from 'react'
 import { ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, Film, Frame, Minus, Pause, Play, Plus, Rewind, FastForward, Type, Volume2, VolumeX } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { EditAsset, TextItem, VideoClip } from '@/lib/edit/editProject'
+import type { TransitionLook } from '@/lib/edit/transitionLook'
 import { sticker as stickerOf } from '@/lib/edit/stickers'
 import { textPreset } from '@/lib/edit/textPresets'
 import { EFFECT_KEYFRAMES, EffectOverlay, effectCss } from '@/components/admin/video/EffectPanel'
@@ -27,6 +28,8 @@ export interface CanvasOptions {
   onSizeText: (id: string, size: number) => void
   onAddMedia: () => void
   onAddText: () => void
+  /** MERCEK: boş görüntü yerinde ne beklendiğini gösteren kart */
+  slotCard?: (clip: VideoClip) => ReactNode
 }
 
 /** Platform düğmeleri ve kesilme payı: dikeyde üst/alt, diğerlerinde yayın güvenli alanı. */
@@ -41,6 +44,8 @@ export function CanvasStage(p: {
   clip: VideoClip | null
   asset: EditAsset | null
   mediaStyle: CSSProperties
+  /** sürmekte olan geçiş: önceki klibin son görüntüsü ve iki görüntünün o anki hâli */
+  passing?: { look: TransitionLook; url: string; fit: VideoClip['fit']; style: CSSProperties } | null
   fitCls: string
   texts: TextItem[]
   sel: Sel
@@ -110,12 +115,12 @@ export function CanvasStage(p: {
         <div className="flex min-h-full w-fit min-w-full items-center justify-center p-4" onPointerDown={(e) => e.target === e.currentTarget && o.onSelect(null)}>
           <div ref={frame} data-kurgu="kare" className="relative shrink-0 overflow-hidden bg-black shadow-[0_0_0_1px_rgb(var(--border-strong))]" style={{ width: w, height: h }}>
             <style>{EFFECT_KEYFRAMES}</style>
-            <div key={clip?.effect ? `${clip.id}:${clip.effect}` : 'fx-yok'} onPointerDown={dragClip} className={cn('absolute inset-0 overflow-hidden', sel?.kind === 'clip' && sel.id === clip?.id && 'cursor-move touch-none')} style={effectCss(clip?.effect)}>
+            <div key={clip?.effect ? `${clip.id}:${clip.effect}` : 'fx-yok'} onPointerDown={dragClip} className={cn('absolute inset-0 overflow-hidden', sel?.kind === 'clip' && sel.id === clip?.id && 'cursor-move touch-none')} style={{ ...effectCss(clip?.effect), ...p.passing?.look.in }}>
               {clip && asset && clip.fit === 'blur' && (asset.kind === 'image' || asset.posterUrl) ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={asset.kind === 'video' ? asset.posterUrl! : asset.url} alt="" aria-hidden draggable={false} className="absolute inset-0 h-full w-full scale-110 object-cover opacity-60 blur-xl" />
               ) : null}
-              {clip && asset ? (
+              {clip && asset?.source === 'slot' ? null : clip && asset ? (
                 asset.kind === 'video' ? (
                   <video key={asset.url} ref={p.vidRef} src={asset.url} playsInline preload="auto" onLoadedMetadata={p.onMeta} className={cn('absolute inset-0 h-full w-full', p.fitCls)} style={p.mediaStyle} />
                 ) : (
@@ -124,7 +129,18 @@ export function CanvasStage(p: {
                 )
               ) : null}
             </div>
-            <EffectOverlay id={clip?.effect} />
+            {clip && asset?.source === 'slot' ? o.slotCard?.(clip) : <EffectOverlay id={clip?.effect} />}
+            {p.passing ? (
+              <div aria-hidden="true" data-kurgu="gecis" className="pointer-events-none absolute inset-0">
+                <div className="absolute inset-0 overflow-hidden bg-black" style={p.passing.look.out}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  {p.passing.fit === 'blur' ? <img src={p.passing.url} alt="" className="absolute inset-0 h-full w-full scale-110 object-cover opacity-60 blur-xl" /> : null}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={p.passing.url} alt="" className={cn('absolute inset-0 h-full w-full', p.passing.fit === 'cover' ? 'object-cover' : 'object-contain')} style={p.passing.style} />
+                </div>
+                {p.passing.look.flash ? <div className="absolute inset-0" style={{ background: p.passing.look.flash.color, opacity: p.passing.look.flash.opacity }} /> : null}
+              </div>
+            ) : null}
             {!clip ? (
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-4 text-center text-white/75">
                 <Film className="h-7 w-7" aria-hidden="true" />

@@ -12,6 +12,7 @@ import Link from 'next/link'
 import { ChevronDown, MapPin, Menu, Search } from 'lucide-react'
 import { usePathname } from 'next/navigation'
 import { DesktopHeaderAuth } from '@/components/home/desktop/DesktopHeaderAuth'
+import { DesktopThemeToggle } from '@/components/home/desktop/DesktopThemeToggle'
 import { formatNewsDateLong } from '@/components/home/desktop/formatNewsDate'
 import { ROUTES } from '@/constants/routes'
 import { SafeNewsImage } from '@/components/news/SafeNewsImage'
@@ -88,7 +89,7 @@ function MegaMenu({ item, onEnter, onLeave }: { item: (typeof EURO_NAV)[number];
           <span className="text-[16px] font-extrabold">Gündemdekiler</span>
           <div className="flex flex-wrap gap-2.5">
             {EURO_TOPICS.map((t) => (
-              <Link key={t.href} prefetch={false} href={t.href} className="rounded-full border-[1.5px] border-[#1d4ed8] px-4 py-1.5 text-[13px] font-bold text-[#1d4ed8] hover:bg-[#1d4ed8]/5">
+              <Link key={t.href} prefetch={false} href={t.href} className="rounded-full border-[1.5px] border-[rgb(var(--text-link))] px-4 py-1.5 text-[13px] font-bold text-[rgb(var(--text-link))] hover:bg-[rgb(var(--color-brand))]/5">
                 {t.label}
               </Link>
             ))}
@@ -214,6 +215,7 @@ export function EuroHeader({ subcategories }: { subcategories?: EuroSubTab[] }) 
           <Link prefetch={false} href={ROUTES.SEARCH} className="ml-auto inline-flex items-center gap-1.5 hover:underline">
             <Search className="h-4 w-4" aria-hidden /> Ara
           </Link>
+          <DesktopThemeToggle />
           <span className="text-[rgb(var(--color-text))]/60" suppressHydrationWarning>{today}</span>
         </div>
       </div>
@@ -252,7 +254,7 @@ export function EuroHeader({ subcategories }: { subcategories?: EuroSubTab[] }) 
         {subcategories && subcategories.length > 0 ? (
           <nav aria-label="Alt kategoriler" className="mx-auto flex max-w-[1280px] flex-wrap gap-x-5 gap-y-1 pb-2.5 pl-[176px] pr-6 pt-1 text-[13px] font-bold">
             {subcategories.map((t) => (
-              <Link key={t.id} prefetch={false} href={t.href} aria-current={t.active ? 'page' : undefined} className={cn('hover:underline', t.active ? 'text-[rgb(var(--color-brand))]' : 'text-[#1d4ed8]')}>
+              <Link key={t.id} prefetch={false} href={t.href} aria-current={t.active ? 'page' : undefined} className={cn('hover:underline', t.active ? 'text-[rgb(var(--color-brand))]' : 'text-[rgb(var(--color-text))]')}>
                 {t.name}
               </Link>
             ))}
