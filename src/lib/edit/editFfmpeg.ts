@@ -170,13 +170,21 @@ export function stillArgs(clip: BuildClip, W: number, H: number, output: string)
   const plain: VideoClip = { ...clip.clip, effect: undefined, animIn: 'none', animOut: 'none', transition: 'none', inMs: 0, outMs: 1000, speed: 1 }
   const a = editFfmpegArgs({ W, H, clips: [{ ...clip, clip: plain }], texts: [], audio: [], outro: null, output })
   const g = a.indexOf('-filter_complex')
-  return [...a.slice(0, g), '-filter_complex', a[g + 1]!.replace(/\[main\]null\[v\];\[mix\]anull\[a\]$/, '[main]null[v];[mix]anullsink'), '-map', '[v]', '-frames:v', '1', '-update', '1', output]
+  return [...a.slice(0, g), '-filter_complex', a[g + 1]!.replace(/\[main\]null\[v\];\[mix\]anull\[a\]$/, '[main]null[v];[mix]anullsink'), '-map', '[v]', '-threads', '1', '-frames:v', '1', '-update', '1', output]
 }
 /** Yerleştirilmiş görselin klibi: yalnız efekt, animasyon ve geçiş kalır. */
 export const flatClip = (c: VideoClip): VideoClip => ({ ...c, crop: null, rotate: 0, flipH: false, scale: 1, posX: 0, posY: 0, fit: 'cover', brightness: 0, contrast: 1, saturation: 1, filter: 'none' })
 
+/**
+ * ffmpeg iş parçacığı sayısını makinenin çekirdeğinden alır ve HER scale süzgeci kendi havuzunu açar: çok çekirdekli
+ * sunucuda tek bölüm ~1800 iş parçacığına çıkıp «Resource temporarily unavailable» (245) ile düşüyordu. Sınır sabittir.
+ */
+const HEAD = ['-hide_banner', '-loglevel', 'error', '-y', '-filter_complex_threads', '4']
+const SECTION_THREADS = 4
+const SINGLE_THREADS = 8
+
 /** Bölümler kopyalanarak birleştirildiği için hepsi aynı ayarla kodlanır. */
-const videoCodec = (preset: EditPreset | undefined, crf: number | undefined) => ['-c:v', 'libx264', '-preset', preset ?? 'veryfast', '-crf', String(crf ?? 21), '-profile:v', 'high', '-g', '60', '-keyint_min', '60', '-sc_threshold', '0', '-r', '30']
+const videoCodec = (preset: EditPreset | undefined, crf: number | undefined, threads: number) => ['-c:v', 'libx264', '-threads', String(threads), '-preset', preset ?? 'veryfast', '-crf', String(crf ?? 21), '-profile:v', 'high', '-g', '60', '-keyint_min', '60', '-sc_threshold', '0', '-r', '30']
 const AAC = ['-c:a', 'aac', '-b:a', '128k', '-ar', '48000', '-ac', '2', '-movflags', '+faststart']
 /** Ara dosya: ses sıkıştırılmaz ki birleşme yerinde boşluk oluşmasın. */
 /** 1080p için YouTube'un önerdiği hız tavanı: 20 dakikalık dosya en çok ~1,2 GB olur. */
@@ -196,12 +204,12 @@ const closingInput = (o: NonNullable<BuildInput['outro']>) => ['-loop', '1', '-f
 
 /** UZUN VİDEO: kapanış kartı ayrı bir bölümdür. */
 export function closingSegmentArgs(a: Pick<BuildInput, 'W' | 'H' | 'output' | 'preset' | 'crf'> & { outro: NonNullable<BuildInput['outro']> }): string[] {
-  return ['-hide_banner', '-loglevel', 'error', '-y', ...closingInput(a.outro), '-filter_complex', closingFilters({ image: 0, sting: a.outro.sting ? 1 : -1 }, a.W, a.H).join(';'), '-map', '[ov]', '-map', '[oa]', ...videoCodec(a.preset, a.crf), ...segmentOut(Math.round((CLOSING_MS * 30) / 1000), a.output)]
+  return [...HEAD, ...closingInput(a.outro), '-filter_complex', closingFilters({ image: 0, sting: a.outro.sting ? 1 : -1 }, a.W, a.H).join(';'), '-map', '[ov]', '-map', '[oa]', ...videoCodec(a.preset, a.crf, SECTION_THREADS), ...segmentOut(Math.round((CLOSING_MS * 30) / 1000), a.output)]
 }
 /** UZUN VİDEO: bölümler yeniden kodlanmadan birleşir; müzik, seslendirme ve efektler bütün videoya bir kez karışır. */
 export function joinSegmentsArgs(a: Pick<BuildInput, 'audio' | 'duckUnderVoice' | 'output'> & { list: string; totalMs: number; closing: boolean }): string[] {
   const f = mixFilters({ audio: a.audio, index: a.audio.map((_, k) => k + 1), base: '0:a', total: a.totalMs, outMs: a.totalMs + (a.closing ? CLOSING_MS : 0), duckUnderVoice: a.duckUnderVoice })
-  return ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', a.list, ...a.audio.flatMap((x) => audioInput(x, a.totalMs)), '-filter_complex', f.join(';'), '-map', '0:v', '-map', '[mix]', '-c:v', 'copy', ...AAC, a.output]
+  return [...HEAD, '-f', 'concat', '-safe', '0', '-i', a.list, ...a.audio.flatMap((x) => audioInput(x, a.totalMs)), '-filter_complex', f.join(';'), '-map', '0:v', '-map', '[mix]', '-c:v', 'copy', ...AAC, a.output]
 }
 
 export function editFfmpegArgs(a: BuildInput): string[] {
@@ -209,14 +217,14 @@ export function editFfmpegArgs(a: BuildInput): string[] {
   const tl = timeline(a.clips.map((c) => c.clip))
   const hold = Math.max(0, Math.round(a.holdMs ?? 0))
   const total = tl.total + hold
-  const args = ['-hide_banner', '-loglevel', 'error', '-y']
+  const args = [...HEAD]
   // inputs: clips, texts, audio, outro
   for (const c of a.clips) {
     const d = clipMs(c.clip)
     // bölümde hazır görsel bir kez okunur, süzgeçte tekrarlanır (her karede yeniden açmak yavaş ve bellek yer)
     if (c.kind === 'image' && a.segment) args.push('-threads', '1', '-i', c.path)
     else if (c.kind === 'image') args.push('-loop', '1', '-framerate', '30', '-t', sec(d), '-i', c.path)
-    else args.push('-ss', sec(c.clip.inMs), '-t', sec(c.clip.outMs - c.clip.inMs), '-i', c.path)
+    else args.push('-threads', '2', '-ss', sec(c.clip.inMs), '-t', sec(c.clip.outMs - c.clip.inMs), '-i', c.path)
   }
   let n = a.clips.length
   const textIdx = a.texts.map(() => n++)
@@ -335,6 +343,6 @@ export function editFfmpegArgs(a: BuildInput): string[] {
   }
 
   args.push('-filter_complex', f.join(';'), '-map', '[v]', '-map', '[a]')
-  args.push(...videoCodec(a.preset, a.crf), ...(a.segment ? segmentOut(a.segment.frames, a.output) : [...AAC, a.output]))
+  args.push(...videoCodec(a.preset, a.crf, a.segment ? SECTION_THREADS : SINGLE_THREADS), ...(a.segment ? segmentOut(a.segment.frames, a.output) : [...AAC, a.output]))
   return args
 }

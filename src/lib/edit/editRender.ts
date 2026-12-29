@@ -64,7 +64,9 @@ function run(bin: string, args: string[], timeoutMs: number): Promise<string> {
       clearTimeout(timer)
       if (code === 0) resolve(err)
       else {
-        console.warn('[edit-render] ffmpeg failed', code, err.replace(/\/[^\s'"]+/g, '<path>').slice(-600))
+        // ilk satırlar asıl nedeni, son satırlar sonucu söyler
+        const log = err.replace(/\/[^\s'"]+/g, '<path>')
+        console.warn('[edit-render] ffmpeg failed', code, log.length > 1200 ? `${log.slice(0, 600)} … ${log.slice(-600)}` : log)
         reject(new Error(`Video işlenemedi (ffmpeg ${code})`))
       }
     })
