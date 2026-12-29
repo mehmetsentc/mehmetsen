@@ -89,6 +89,11 @@ export type ContentTypeId = keyof typeof CONTENT_TYPES
 export const CONTENT_TYPE_IDS = Object.keys(CONTENT_TYPES) as ContentTypeId[]
 export const contentType = (id: string): ContentType | null => (CONTENT_TYPES as Record<string, ContentType>)[id] ?? null
 
+/** Dosya açılırken seçilen hedef çıktı: plan bilgisidir. */
+export const OUTPUTS = ['UZUN_VIDEO_YAZI', 'UZUN_VIDEO', 'KISA_VIDEO', 'YAZI'] as const
+export type Output = (typeof OUTPUTS)[number]
+export const OUTPUT_LABEL: Record<Output, string> = { UZUN_VIDEO_YAZI: 'Uzun video + yazı', UZUN_VIDEO: 'Uzun video', KISA_VIDEO: 'Kısa video', YAZI: 'Yazı' }
+
 export const DURATIONS = [30, 45, 60, 90, 120, 180, 300, 480, 600, 900, 1200, 1800, 2700, 3600] as const
 export const DURATION_MIN = 15
 /** Türe göre süre sınırı yoktur. Bu değer Claude'un tek yanıtına çekim listesiyle birlikte sığan en uzun senaryodur. */

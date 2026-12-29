@@ -23,7 +23,7 @@ import { createResearch } from './research'
 import { need, prose, webUrl, type Handler } from './types'
 
 const genBody = z.object({ type: z.enum(CONTENT_TYPE_IDS as [ContentTypeId, ...ContentTypeId[]]), profile: z.enum(PROFILE_IDS).default('yorumcu'), instruction: prose(1_500).default(''), seconds: z.number().int().min(DURATION_MIN).max(DURATION_MAX).nullable().default(null), voiceProfile: z.enum(VOICE_PROFILE_IDS).default('arastirmaci-erkek'), aspect: z.enum(VIDEO_ASPECTS).default('9:16') }).strict()
-const row = (c: ContentRow & { research_title?: string }) => ({ id: c.id, researchId: c.research_id, research: c.research_title, type: c.type, typeName: contentType(c.type)?.name ?? c.type, group: contentType(c.type)?.group, label: c.label, state: c.state, stateReason: c.state_reason, title: c.title, revision: c.revision, newsId: c.news_id, projectId: c.project_id, updatedAt: iso(c.updated_at) })
+const row = (c: ContentRow & { research_title?: string }) => ({ id: c.id, researchId: c.research_id, research: c.research_title, type: c.type, typeName: contentType(c.type)?.name ?? c.type, group: contentType(c.type)?.group, label: c.label, state: c.state, stateReason: c.state_reason, title: c.title, revision: c.revision, newsId: c.news_id, projectId: c.project_id, updatedAt: iso(c.updated_at), aspect: contentType(c.type)?.group === 'VIDEO' ? (c.meta?.aspect ?? '9:16') : null, ms: contentType(c.type)?.group === 'VIDEO' ? durationMs(c).ms : null, sources: c.meta?.sources?.length ?? 0 })
 const slot = z.object({ revision: z.number().int(), scene: z.number().int().min(0).max(200), shot: z.number().int().min(0).max(200).nullable() })
 const planBody = z.object({ revision: z.number().int(), auto: z.boolean().optional(), scene: z.number().int().min(0).max(200).optional(), look: z.object({ transition: z.enum(TRANSITIONS), effect: z.enum(SCENE_EFFECTS), sound: z.enum(SCENE_SOUNDS), music: z.enum(['none', ...MUSIC_PRESETS]) }).strict().optional() }).strict()
 const slotKey = z.string().regex(/^[a-z0-9]{4,16}$/)
@@ -64,7 +64,22 @@ export const contentHandlers: Handler[] = [
       }
     },
   },
-  { method: 'PATCH', path: 'contents/:id', need: 'mercek:research', run: async ({ params: [cid], body, ctx }) => { await editContent(cid, parse(z.object({ revision: z.number().int(), title: need(240), spot: prose(600).default(''), body: need(120_000) }).strict(), body), ctx.uid); return { ok: true } } },
+  { method: 'PATCH', path: 'contents/:id', need: 'mercek:research', run: async ({ params: [cid], body, ctx }) => {
+      const { sections, ...p } = parse(z.object({ revision: z.number().int(), title: need(240), spot: prose(600).default(''), body: need(120_000), sections: z.array(z.object({ title: prose(160), screen: prose(160), note: prose(1_000).default(''), from: z.number().int().min(0).max(200).nullable() }).strict()).max(200).optional() }).strict(), body)
+      await editContent(cid, p, ctx.uid, undefined, sections)
+      return { ok: true }
+    },
+  },
+  {
+    // Yalnız okuma: bir sürümün metni (fark görünümü için).
+    method: 'GET', path: 'contents/:id/revisions/:rev', need: 'mercek:read',
+    run: async ({ params: [cid, rev] }) => {
+      const r = await one<{ revision: number; title: string; spot: string; body: string; created_by: string; created_at: string }>(sql`SELECT revision, title, spot, body, created_by, created_at FROM mercek_content_revisions WHERE content_id = ${cid} AND revision = ${parse(z.number().int().min(1), Number(rev))}`)
+      if (!r) throw fail('NOT_FOUND', 404, 'Sürüm bulunamadı.')
+      return { revision: r.revision, title: r.title, spot: r.spot, body: r.body, ai: r.created_by === 'ai', at: iso(r.created_at) }
+    },
+  },
+
   {
     method: 'POST', path: 'contents/:id/revise', need: 'mercek:research',
     run: async ({ params: [cid], body, ctx }) => {
@@ -146,10 +161,12 @@ export const contentHandlers: Handler[] = [
   { method: 'GET', path: 'contents/:id/subtitles', need: 'mercek:read', run: async ({ params: [cid] }) => { const c = await getContent(cid); return { srt: toSrt(cuesFor(c)), measured: durationMs(c).measured } } },
   {
     method: 'GET', path: 'review', need: 'mercek:read',
-    run: async () => {
+    run: async ({ query }) => {
+      // `hepsi=1`: karara bağlanmış ana iddialar da gelir (geri izleme için).
+      const all = query.get('hepsi') === '1'
       const [contents, claims] = await Promise.all([
         rows<ContentRow & { research_title: string }>(sql`SELECT c.*, r.title AS research_title FROM mercek_contents c JOIN mercek_research r ON r.id = c.research_id WHERE c.state IN ('FACT_CHECK','EDITORIAL_REVIEW','NEEDS_SOURCES','NEEDS_RESPONSE') ORDER BY c.updated_at LIMIT 60`),
-        rows<Record<string, unknown>>(sql`SELECT c.id, c.text, c.status, c.kind, c.note, jsonb_array_length(c.source_ids) AS sources, r.id AS research_id, r.title FROM mercek_claims c JOIN mercek_research r ON r.id = c.research_id WHERE c.main AND c.status IN ('UNVERIFIED','DISPUTED') AND c.kind <> 'OPINION' AND r.state <> 'ARCHIVED' ORDER BY r.updated_at DESC LIMIT 80`),
+        rows<Record<string, unknown>>(sql`SELECT c.id, c.text, c.status, c.kind, c.note, jsonb_array_length(c.source_ids) AS sources, r.id AS research_id, r.title FROM mercek_claims c JOIN mercek_research r ON r.id = c.research_id WHERE c.main ${all ? sql`` : sql`AND c.status IN ('UNVERIFIED','DISPUTED')`} AND c.kind <> 'OPINION' AND r.state <> 'ARCHIVED' ORDER BY r.updated_at DESC LIMIT 80`),
       ])
       return { contents: contents.map(row), claims }
     },

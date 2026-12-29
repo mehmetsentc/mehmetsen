@@ -21,7 +21,7 @@ export type Media = { id: string; kind: 'image' | 'video'; url: string; name: st
 export const MEDIA_MAX = 180
 export const MEDIA_ACCEPT = { 'image/jpeg': 'image', 'image/png': 'image', 'image/webp': 'image', 'video/mp4': 'video', 'video/quicktime': 'video', 'video/webm': 'video' } as const
 export type Shot = { kind: string; add: string; find: string; source: string | null; at: string; media?: string; /** Claude'un listesinde yoktu, editör ekledi */ own?: boolean }
-export type Scene = { part: string; text: string; title?: string; shots?: Shot[]; transition?: string; effect?: string; sound?: string; music?: string; /** eski senaryolar */ visual?: string; visualKind?: string }
+export type Scene = { part: string; text: string; title?: string; /** ekranda yazacak kısa metin; okunmaz */ screen?: string; /** editörün bölüm notu; okunmaz, ekrana yazılmaz */ note?: string; shots?: Shot[]; transition?: string; effect?: string; sound?: string; music?: string; /** eski senaryolar */ visual?: string; visualKind?: string }
 
 const OLD_KIND: Record<string, ShotKind> = { SOURCE_IMAGE: 'PHOTO', DOCUMENT: 'DOCUMENT', CHART: 'CHART', TIMELINE: 'TIMELINE' }
 export const shotsOf = (s: Scene): Shot[] => s.shots ?? (s.visual ? [{ kind: OLD_KIND[s.visualKind ?? ''] ?? 'REPRESENTATIVE', add: s.visual, find: '', source: null, at: '' }] : [])
@@ -101,6 +101,25 @@ export function shotProgress(scenes: Scene[], media: Media[]): { total: number; 
 }
 export const clock = (ms: number) => `${Math.floor(Math.round(ms / 1000) / 60)}:${String(Math.round(ms / 1000) % 60).padStart(2, '0')}`
 
+export type SectionEdit = { title: string; screen: string; note?: string; /** önceki sürümdeki sırası; yeni bölümde null */ from: number | null }
+/** Bölüm editöründen gelen kayıt: her bölüm hangi eski bölümden geldiğini söyler; çekim listesi ve kurgu seçimi onunla taşınır. */
+export function applySections(old: Scene[], parts: string[], sections: SectionEdit[]): Scene[] {
+  const taken = new Set<number>()
+  return parts.map((text, i) => {
+    const e = sections[i]!
+    const s = e.from !== null && !taken.has(e.from) ? old[e.from] : undefined
+    if (s) taken.add(e.from!)
+    const { title: _t, screen: _s, note: _n, ...rest } = s ?? { part: i === 0 ? 'HOOK' : i === parts.length - 1 ? 'CLOSING' : 'EXPLAIN', shots: [] }
+    return { ...rest, text, ...(e.title.trim() ? { title: e.title.trim() } : {}), ...(e.screen.trim() ? { screen: e.screen.trim() } : {}), ...(e.note?.trim() ? { note: e.note.trim() } : {}) }
+  })
+}
+/** AI yeni sürüm yazınca editörün ekran metni ve notu kaybolmaz: metni aynı kalan bölüme, sayı aynıysa sıradaki bölüme geçer. */
+export function keepEditorFields(old: Scene[], next: Scene[]): Scene[] {
+  return next.map((s, i) => {
+    const o = old.find((x) => x.text === s.text) ?? (old.length === next.length ? old[i] : undefined)
+    return { ...s, ...(o?.screen && !s.screen ? { screen: o.screen } : {}), ...(o?.note && !s.note ? { note: o.note } : {}) }
+  })
+}
 /** Metin elle düzenlenince: değişmeyen paragraf kendi planını korur; değişen, sayı aynıysa sıradaki planı alır; yenisi plansız başlar. */
 export function mergeScenes(old: Scene[], parts: string[]): Scene[] {
   const free = [...old]

@@ -185,13 +185,18 @@ async function buildProject(c: ContentRow, uid: string): Promise<{ projectId: st
   }
   // Elle eklenen yazılar yeni süreye oranla taşınır; altyazı yeni metinden baştan yazılır.
   const was = old?.mercek ? timeline(old.clips).total : 0
-  const own = was && old ? old.texts.filter((x) => x.style !== 'altyazi').map((x) => { const k = (total + 400) / was; return { ...x, startMs: Math.round(x.startMs * k), endMs: Math.max(Math.round(x.startMs * k) + 300, Math.round(x.endMs * k)) } }) : []
-  const room = MAX_TEXTS - 1 - own.length
-  const texts = [...cuesFor(c, room).slice(0, room).map((q) => ({ id: newItemId(), text: q.text.slice(0, 300), startMs: q.startMs, endMs: Math.max(q.startMs + 300, q.endMs), style: 'altyazi', x: 0.5, y: aspect === '9:16' ? 0.72 : 0.84, size: 56, color: '#FFFFFF' })), ...own]
+  const own = was && old ? old.texts.filter((x) => x.style !== 'altyazi' && !SCREEN_ID.test(x.id)).map((x) => { const k = (total + 400) / was; return { ...x, startMs: Math.round(x.startMs * k), endMs: Math.max(Math.round(x.startMs * k) + 300, Math.round(x.endMs * k)) } }) : []
+  // Bölümün ekran metni: bölüm başında görünür; metin değişince yeni projede yeniden yazılır.
+  const screen = timed.flatMap((t, i) => (t.scene.screen ? [{ id: `ekran${String(i).padStart(3, '0')}`, text: t.scene.screen.slice(0, 160), startMs: t.startMs, endMs: Math.max(t.startMs + 300, Math.min(t.endMs, t.startMs + SCREEN_MS)), style: 'altbant', x: 0.5, y: aspect === '9:16' ? 0.6 : 0.7, size: 48, color: '#FFFFFF' }] : [])).slice(0, Math.max(0, MAX_TEXTS - 1 - own.length))
+  const room = MAX_TEXTS - 1 - own.length - screen.length
+  const texts = [...cuesFor(c, room).slice(0, room).map((q) => ({ id: newItemId(), text: q.text.slice(0, 300), startMs: q.startMs, endMs: Math.max(q.startMs + 300, q.endMs), style: 'altyazi', x: 0.5, y: aspect === '9:16' ? 0.72 : 0.84, size: 56, color: '#FFFFFF' })), ...screen, ...own]
   need(await updateEditProject(uid, wanted, { clips, texts, audio, caption: `${c.meta.socialCaption ?? ''}\n\nNaHaber MERCEK | ${LABEL_TEXT[c.label]}`.trim() }, now))
   return link(c, wanted, uid)
 }
 const COVER_NAME = 'Kapak'
+/** Ekran metni kayıtlarının kimliği: yeni projeye taşınırken iki kez yazılmaz. */
+const SCREEN_ID = /^ekran\d{3}$/
+const SCREEN_MS = 4_500
 /** Bundan kısa video görüntü olarak kabul edilmez. */
 export const MIN_VIDEO_MS = 1000
 /** Kurgu'da tek görsel klibi en çok 60 sn sürer. */

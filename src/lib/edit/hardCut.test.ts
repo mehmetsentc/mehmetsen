@@ -17,8 +17,8 @@ const H = 108
 describe('düz kesme: gerçek üretim', () => {
   const src = path.join(dir, 'src.mp4')
   execFileSync(F, ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', `testsrc2=s=${W}x${H}:r=30:d=4`, '-pix_fmt', 'yuv420p', src])
-  const frames = (ms: number, segment: boolean) => {
-    const clips = ['aaaa', 'bbbb', 'cccc'].map((id) => ({ clip: { ...defaultClip({ id, kind: 'video', durationMs: 4000 } as never, id), inMs: 0, outMs: ms, transition: 'none' } as VideoClip, kind: 'video' as const, path: src, hasAudio: false }))
+  const frames = (ms: number, segment: boolean, soft?: Pick<VideoClip, 'transition' | 'transitionMs'>) => {
+    const clips = ['aaaa', 'bbbb', 'cccc'].map((id) => ({ clip: { ...defaultClip({ id, kind: 'video', durationMs: 4000 } as never, id), inMs: 0, outMs: ms, transition: 'none', ...soft } as VideoClip, kind: 'video' as const, path: src, hasAudio: false }))
     const total = timeline(clips.map((c) => c.clip)).total
     const out = path.join(dir, segment ? 'o.mov' : 'o.mp4')
     const input: BuildInput = { W, H, clips, texts: [], audio: [], outro: null, output: out, preset: 'ultrafast', crf: 1, ...(segment ? { segment: { skipMs: 0, frames: Math.round((total * 30) / 1000) } } : {}) }
@@ -40,4 +40,8 @@ describe('düz kesme: gerçek üretim', () => {
       expect(Math.abs(r.n - r.want)).toBeLessThanOrEqual(1.01)
       expect(r.still).toBeLessThanOrEqual(3)
     })
+  it.each([200, 900, 1500])('geçiş süresi %i ms: üretilen kare sayısı çizelgeyle aynı', (transitionMs) => {
+    const r = frames(1460, false, { transition: 'smoothleft', transitionMs })
+    expect(Math.abs(r.n - r.want)).toBeLessThanOrEqual(1.01)
+  })
 })

@@ -101,16 +101,16 @@ function mediaLegacy(flags: AdminNavFlags): AdminNavTab[] {
 
 /**
  * Stüdyo kabuğu açıkken sekmeler stüdyonun kendi bölümleridir (studioNav.ts tek kaynak).
- * Görev Merkezi (Operasyon Merkezi) ve Haber Yayın Planı (Haber Masası › Planlananlar) burada ikinci kez
- * listelenmez: her ekranın tek sahibi vardır.
+ * «Üretimler» stüdyonun kendi adresinde açılır (?sekme=uretimler). Haber Yayın Planı (Haber Masası › Planlananlar)
+ * burada ikinci kez listelenmez: her adresin tek sahibi vardır.
  */
 function mediaStudioTabs(): AdminNavTab[] {
-  return STUDIO_SECTIONS.filter((s) => s.id !== 'uretimler' && s.id !== 'takvim' && (!s.enabled || s.enabled())).map((s) => ({
+  return STUDIO_SECTIONS.filter((s) => s.id !== 'takvim' && (!s.enabled || s.enabled())).map((s) => ({
     id: s.id,
     href: s.href,
-    label: s.id === 'genel' ? 'Ana Sayfa' : s.label,
+    label: s.label,
     anyOf: s.requiredPermissions,
-    more: s.footer,
+    more: s.more,
   }))
 }
 
@@ -241,7 +241,8 @@ export function activeTab(tabs: AdminNavTab[], id: WorkspaceId, pathname: string
   if (id === 'medya' && flags.studioShell) {
     // Stüdyo haritasında yeri olmayan eski tekil sayfalar da bir sekmeye bağlanır (sahipsiz ekran kalmaz).
     const section = studioLocation(pathname, search)?.section ?? STUDIO_LEGACY_SECTION[pathname]
-    return (section && tabs.find((t) => t.id === section)) || null
+    const lit = STUDIO_SECTIONS.find((s) => s.id === section)?.parent ?? section
+    return (lit && tabs.find((t) => t.id === lit)) || null
   }
   if (id === 'sosyal' && !flags.socialV3) {
     const section = findSocialStudioLocation(pathname)?.section.id
@@ -288,8 +289,10 @@ export function primaryAction(ws: WorkspaceId | null, pathname: string, flags: A
   }
   if (ws === 'medya') {
     if (!can('social:view')) return null
-    return flags.studioShell ? { label: 'Yeni içerik', create: 'studio' } : pathname === '/admin/video' ? null : { label: 'Yeni içerik', href: '/admin/video' }
+    return flags.studioShell ? { label: 'Yeni proje', create: 'studio' } : pathname === '/admin/video' ? null : { label: 'Yeni içerik', href: '/admin/video' }
   }
+  // MERCEK: yeni dosya «Başla» ekranında açılır; oradayken düğme gizlenir (ekranın kendi ana işlemi vardır).
+  if (ws === 'mercek') return can('mercek:research') && pathname !== MERCEK_ROOT ? { label: 'Yeni dosya', href: MERCEK_ROOT } : null
   if (ws === 'sosyal') {
     if (!can('social:view')) return null
     if (!flags.socialV3) return pathname === '/admin/social/shares' ? null : { label: 'İçerik oluştur', href: '/admin/social/shares' }

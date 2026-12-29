@@ -67,19 +67,19 @@ function Detail({ t, play, fonts, onUse }: { t: Tpl; play: boolean; fonts: boole
   const Sound = t.sound ? SOUND_ICON[t.sound] : null
   return (
     <div>
+      <h2 className="st-h2 mb-3">Seçili: {t.label}</h2>
       <div className={cn('st-media mx-auto w-full overflow-hidden rounded-lg', t.poster ? 'aspect-[9/16] max-w-[min(270px,calc((100dvh-580px)*0.5625))] min-w-[170px]' : 'aspect-[7/5]')}>
         <Art t={t} big play={play} fonts={fonts} />
       </div>
-      <h3 className="st-h2 mt-4">{t.label}</h3>
-      {t.kind === 'video' ? <Link href={`/admin/media-studio/reels?template=${t.id}`} prefetch={false} onClick={() => onUse(t)} className={cn(btn('primary'), 'mt-3 w-full')}><Check aria-hidden="true" /> Kullan</Link> : null}
-      <p className="st-text mt-3">{t.desc}</p>
+      <h3 className="st-h3 mt-4">Format ve güvenli alan</h3>
+      <p className="st-text mt-1">{t.desc}</p>
       <ul className="mt-3 space-y-2 text-[13px] text-[rgb(var(--color-body))] [&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0 [&_svg]:text-[rgb(var(--color-muted))] [&>li]:flex [&>li]:items-center [&>li]:gap-2">
         <li><Tag aria-hidden="true" />{t.catLabel}</li>
-        {t.kind === 'video' || t.kind === 'kart' ? <li><Crop aria-hidden="true" />Dikey video, 9:16</li> : null}
+        {t.kind === 'video' || t.kind === 'kart' ? <li><Crop aria-hidden="true" />9:16, 1080×1920; yazılar güvenli alanın içinde</li> : null}
         {Sound && t.sound ? <li><Sound aria-hidden="true" />{SOUND_LABEL[t.sound]}</li> : null}
       </ul>
       {t.needsVideo ? <Note tone="warn" className="mt-3">Haberin kendi videosunu ister; video yoksa yedek şablona geçilir.</Note> : null}
-      {t.kind === 'video' ? null : t.kind === 'kart' ? (
+      {t.kind === 'video' ? <Link href={`/admin/media-studio/reels?template=${t.id}`} prefetch={false} onClick={() => onUse(t)} className={cn(btn('primary'), 'mt-4 w-full')}><Check aria-hidden="true" /> Şablonu kullan</Link> : t.kind === 'kart' ? (
         <>
           <Note className="mt-3">Şablon seçilmeyen haber videolarında haberin kategorisine göre kendiliğinden kullanılır.</Note>
           <Link href="/admin/media-studio/reels/ayarlar" prefetch={false} className={cn(btn('secondary'), 'mt-4 w-full')}>Seslendirme ayarlarını aç</Link>
@@ -141,9 +141,9 @@ export function TemplatesV2() {
   const tall = kind === 'video' || kind === 'kart' || kind === 'efekt'
 
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px] 2xl:grid-cols-[minmax(0,1fr)_340px]">
       <section aria-label="Şablon listesi" className="min-w-0">
-        <div className="mb-4 flex flex-wrap items-center gap-3">
+        <div className="st-panel mb-4 flex flex-wrap items-center gap-2 p-2">
           <SearchInput value={q} onChange={setQ} placeholder={`${TEMPLATES[kind].length} şablonda ara`} label="Şablon ara" className="w-full min-[1400px]:w-auto min-[1400px]:flex-1" />
           <select aria-label="Şablon türü" value={kind} onChange={(e) => (setKind(e.target.value as TplKind), setCat('all'), setSound('all'), setPicked(null))} className="st-input w-[186px] max-sm:w-full">
             {KINDS.map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
@@ -167,14 +167,14 @@ export function TemplatesV2() {
         {!list.length ? (
           <div className="st-panel"><EmptyState icon={LayoutTemplate} title="Eşleşen şablon yok" text="Aramayı ya da süzgeçleri değiştirin." action={<Button size="sm" onClick={reset}>Süzgeçleri temizle</Button>} /></div>
         ) : (
-          <ul className={cn('grid gap-4 max-sm:grid-cols-2 max-sm:gap-3', tall ? 'grid-cols-[repeat(auto-fill,minmax(168px,1fr))]' : 'grid-cols-[repeat(auto-fill,minmax(184px,1fr))]')}>
+          <ul className={cn('grid gap-4 max-sm:grid-cols-2 max-sm:gap-3', 'sm:grid-cols-3 min-[1700px]:grid-cols-4')}>
             {shown.map((t) => (
               <li key={t.key} className="min-w-0">
                 <button type="button" aria-pressed={panel?.key === t.key} onClick={() => pick(t)} className="st-tile block w-full rounded-xl">
-                  <span className={cn('st-media w-full', kind === 'video' ? 'aspect-[9/16]' : tall ? 'aspect-[4/5] [&_img]:object-top [&_video]:object-top' : 'aspect-[7/5]')}><Art t={t} fonts={fonts} /></span>
+                  <span className={cn('st-media w-full', kind === 'video' ? 'aspect-[5/6] [&_img]:object-bottom [&_video]:object-bottom' : tall ? 'aspect-[4/5] [&_img]:object-top [&_video]:object-top' : 'aspect-[7/5]')}><Art t={t} fonts={fonts} /></span>
                   <span className="block p-3">
                     <span className="st-h3 block truncate">{t.label}</span>
-                    <span className="st-meta block truncate">{t.kind === 'kart' ? t.desc : t.catLabel}</span>
+                    <span className="st-meta block truncate">{t.kind === 'kart' ? t.desc : t.kind === 'video' ? `9:16 • ${t.sound ? SOUND_LABEL[t.sound] : t.catLabel}` : t.catLabel}</span>
                   </span>
                 </button>
               </li>

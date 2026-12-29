@@ -1,6 +1,6 @@
 'use client'
 
-/** «+ Yeni İçerik»: her öğe bugün çalışan üretim ekranını açar; üretimi ya da GPU'yu başlatmaz. */
+/** «+ Yeni proje»: her öğe bugün çalışan üretim ekranını açar; üretimi ya da GPU'yu başlatmaz. */
 import Link from 'next/link'
 import { ArrowUpRight, AudioLines, Calendar, Clapperboard, Cpu, FileText, GalleryHorizontal, Image as ImageIcon, ListOrdered, ListVideo, Megaphone, Newspaper, Scissors, Sparkles, SquareUser, Trophy, UserRound, type LucideIcon } from 'lucide-react'
 import { Modal } from '@/components/ui/Modal'
@@ -20,7 +20,7 @@ export function StudioCreateMenu() {
   const { createOpen, closeCreate, navigated } = useStudioShell()
   const { can } = useCmsAuth()
   return (
-    <Modal open={createOpen} onClose={closeCreate} title="Yeni içerik" className="max-w-5xl">
+    <Modal open={createOpen} onClose={closeCreate} title="Yeni proje" className="max-w-5xl">
       <div className="-mx-5 -my-5 grid max-h-[min(72dvh,640px)] gap-x-4 gap-y-6 overflow-y-auto px-5 py-5 sm:grid-cols-2 lg:grid-cols-4">
         {visibleCreateGroups(can).map((g) => (
           <section key={g.id} aria-labelledby={`studio-create-${g.id}`}>

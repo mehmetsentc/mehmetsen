@@ -27,9 +27,10 @@ describe('V2 kabuk bayrağı', () => {
   })
 })
 
-describe('menü ve «+ Yeni İçerik»', () => {
-  it('bölümler istenen sırada; olmayan Marka Merkezi gösterilmez', () => {
-    expect(STUDIO_SECTIONS.map((s) => s.label)).toEqual(['Stüdyo Ana Sayfa', 'Projelerim', 'Kaydedilen Reels', 'Medya Kütüphanesi', 'Şablonlar', 'AI Araçları', 'Görev Merkezi', 'Haber Yayın Planı', 'Ayarlar'])
+describe('menü ve «+ Yeni proje»', () => {
+  it('beş ana bölüm (Master Talimat s.4); kalan ekranlar silinmez, «Diğer» menüsünde durur', () => {
+    expect(STUDIO_SECTIONS.filter((s) => !s.more).map((s) => s.label)).toEqual(['Başlangıç', 'Projeler', 'Kütüphane', 'Şablonlar', 'Üretimler'])
+    expect(STUDIO_SECTIONS.filter((s) => s.more).map((s) => s.label)).toEqual(['AI üretim masası', 'Kaydedilen Reels', 'Haber Yayın Planı', 'Ayarlar'])
   })
   it('Kaydedilen Reels tek tıkla Reels › Kaydedilenler sekmesini açar; ekran düzeni Reels ile aynı kalır', () => {
     const l = studioLocation('/admin/media-studio/reels', '?mode=library')
@@ -74,7 +75,7 @@ describe('menü ve «+ Yeni İçerik»', () => {
 
 describe('etkin menü ve geri dönüş', () => {
   it('Genel Bakış yalnız kendi sayfasında yanar', () => {
-    expect(studioLocation('/admin/video', '')).toEqual({ section: 'genel', title: 'Stüdyo Ana Sayfa' })
+    expect(studioLocation('/admin/video', '')).toEqual({ section: 'genel', title: 'Üretim merkeziniz' })
     const others = ['start=news', 'start=text', 'start=digest', 'start=skor', 'start=upload', 'start=cut', 'news=n1', 'editNewsVideo=n1', 'e=ep1', 'p=s1', 'eski=1', 'sekme=projeler', 'sekme=sablonlar']
     for (const q of others) expect(studioLocation('/admin/video', q)?.section, q).not.toBe('genel')
     for (const p of [STUDIO_REELS_HREF, '/admin/liste-studyosu', '/admin/teknoloji-studyosu', '/admin/etkinlik-studyosu', '/admin/reklam-studyosu']) {
@@ -98,10 +99,10 @@ describe('etkin menü ve geri dönüş', () => {
   })
   it('geri: üretimden gelinen bölüme, alt sekmeden bölüme, bölümden Genel Bakış’a', () => {
     const at = (href: string) => studioLocation(...split(href))
-    const last = { href: '/admin/video?sekme=projeler', label: 'Projelerim' }
+    const last = { href: '/admin/video?sekme=projeler', label: 'Projeler' }
     expect(studioBack(at('/admin/liste-studyosu'), last)).toEqual(last)
     expect(studioBack(at(STUDIO_REELS_HREF), null)).toEqual(STUDIO_HOME)
-    expect(studioBack(at('/admin/media-studio/jobs'), last)).toEqual({ href: '/admin/videos', label: 'Medya Kütüphanesi' })
+    expect(studioBack(at('/admin/media-studio/jobs'), last)).toEqual({ href: '/admin/videos', label: 'Kütüphane' })
     expect(studioBack(at('/admin/videos'), last)).toEqual(STUDIO_HOME)
     expect(studioBack(at('/admin/video?e=ep1'), null)?.href).toBe('/admin/video?sekme=projeler')
     expect(studioBack(at('/admin/video'), last)).toBeNull()
@@ -119,6 +120,11 @@ describe('route uyumluluğu', () => {
     for (const p of media.tabs.flatMap((t) => [t.href, ...(t.matches ?? [])])) expect(studioLocation(p, ''), p).not.toBeNull()
     expect(studioLocation('/admin/media-studio/workspaces/ws_1', '')?.section).toBe('kutuphane')
     expect(studioLocation('/admin/videos/queue', '')?.section).toBe('kutuphane')
+  })
+  it('Üretimler stüdyonun içinde açılır; eski Görev Merkezi adresi de aynı bölümdür', () => {
+    expect(studioLocation('/admin/video', 'sekme=uretimler')?.section).toBe('uretimler')
+    expect(studioLocation('/admin/gorev-merkezi', 'is=x')?.section).toBe('uretimler')
+    expect(centerTarget('sekme=uretimler')).toEqual({ kind: 'hub' })
   })
   it('stüdyo dışı sayfalara dokunmaz', () => {
     for (const p of ['/admin', '/admin/news', '/admin/ads', '/admin/social', '/admin/social/reels', '/admin/social/gorsel', '/admin/social/calendar', '/admin/analytics', '/social-studio', '/admin/videosu']) expect(studioLocation(p, ''), p).toBeNull()

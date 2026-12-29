@@ -149,7 +149,7 @@ export function VoiceBrowser({ rows, player, actionLabel, onAction, busy, used, 
       <ul aria-label="Sağlayıcılar" className="space-y-0.5 max-2xl:hidden">
         {rail.map((p) => (
           <li key={p.id}>
-            <button type="button" aria-pressed={provider === p.id} onClick={() => reset(setProvider)(p.id)} className={cn('w-full rounded-lg px-3 py-2 text-left', provider === p.id ? 'bg-[rgb(var(--st-brand-soft))]' : 'hover:bg-[rgb(var(--color-surface))]')}>
+            <button type="button" aria-pressed={provider === p.id} onClick={() => reset(setProvider)(p.id)} className={cn('w-full rounded-lg px-3 py-2 text-left', provider === p.id ? 'bg-[rgb(var(--st-info-soft))]' : 'hover:bg-[rgb(var(--color-surface))]')}>
               <span className="flex items-baseline justify-between gap-2 text-[14px] font-medium text-[rgb(var(--color-text))]"><span className="truncate">{p.name}</span><span className="st-meta shrink-0 tabular-nums">{n(p.n)}</span></span>
               <span className={cn('block truncate text-[12px]', p.bad ? 'text-[rgb(var(--st-warn))]' : 'text-[rgb(var(--color-muted))]')}>{p.note}</span>
             </button>

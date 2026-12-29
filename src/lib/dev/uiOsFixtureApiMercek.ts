@@ -85,9 +85,9 @@ const RESEARCH = [
   { id: 'r_okul', title: 'Yeni okulun açılışı üçüncü kez ertelendi', own: true, state: 'DRAFT', depth: 'STANDART', profile: 'arastirmaci', sources: 1, claims: 0, verified: 0, contents: 0, usd: 0, updatedAt: iso(70) },
 ]
 const CONTENTS = [
-  { id: C1, researchId: R1, research: RESEARCH[0]!.title, type: 'YOUTUBE', typeName: 'YouTube senaryosu', group: 'VIDEO', label: 'ANALIZ', state: 'DRAFT', stateReason: null, title: 'Kapalı köprü: On dört ayda ne oldu?', revision: 2, newsId: null, projectId: PID, updatedAt: iso(2) },
-  { id: 'c_kopru_yazi', researchId: R1, research: RESEARCH[0]!.title, type: 'ARASTIRMA_HABERI', typeName: 'Araştırma haberi', group: 'YAZI', label: 'ARASTIRMA', state: 'EDITORIAL_REVIEW', stateReason: null, title: 'Örnekköy köprüsünde bitiş tarihi üç kez değişti', revision: 3, newsId: null, projectId: null, updatedAt: iso(5) },
-  { id: 'c_su_video', researchId: R2, research: RESEARCH[1]!.title, type: 'REELS', typeName: 'Reels anlatımı', group: 'VIDEO', label: 'YORUM', state: 'DRAFT', stateReason: null, title: 'Musluktan neden su akmıyor?', revision: 1, newsId: null, projectId: null, updatedAt: iso(27) },
+  { id: C1, researchId: R1, research: RESEARCH[0]!.title, type: 'YOUTUBE', typeName: 'YouTube senaryosu', group: 'VIDEO', label: 'ANALIZ', state: 'DRAFT', stateReason: null, title: 'Kapalı köprü: On dört ayda ne oldu?', revision: 2, newsId: null, projectId: PID, updatedAt: iso(2), aspect: '16:9', ms: 48_000, sources: 3 },
+  { id: 'c_kopru_yazi', researchId: R1, research: RESEARCH[0]!.title, type: 'ARASTIRMA_HABERI', typeName: 'Araştırma haberi', group: 'YAZI', label: 'ARASTIRMA', state: 'EDITORIAL_REVIEW', stateReason: null, title: 'Örnekköy köprüsünde bitiş tarihi üç kez değişti', revision: 3, newsId: null, projectId: null, updatedAt: iso(5), aspect: null, ms: 0, sources: 3 },
+  { id: 'c_su_video', researchId: R2, research: RESEARCH[1]!.title, type: 'REELS', typeName: 'Reels anlatımı', group: 'VIDEO', label: 'YORUM', state: 'DRAFT', stateReason: null, title: 'Musluktan neden su akmıyor?', revision: 1, newsId: null, projectId: null, updatedAt: iso(27), aspect: '9:16', ms: 24_000, sources: 2 },
 ]
 const HUMAN = { titleMatch: 'Başlık, metnin ve kanıtların taşıdığından fazlasını söylemiyor', claimLanguage: 'İddia, olgu ve yorum birbirinden ayrılmış; iddialar sahibine atfedilmiş', legal: 'Masumiyet karinesi, hakaret ve kişisel veri yönünden okundu', facts: 'Metindeki ad, tarih ve rakamları kendi araştırmam ve belgelerimle karşılaştırdım' }
 const REPLY = { UNSET: 'Karar verilmedi', NOT_NEEDED: 'Cevap hakkı gerekmiyor', REQUESTED: 'Görüş istendi, yanıt bekleniyor', RECEIVED: 'Yanıt alındı ve metne girdi', NO_ANSWER: 'Görüş istendi, yanıt gelmedi; metinde yazıyor' }
@@ -107,7 +107,7 @@ function content(id: string) {
     revisions: [{ revision: c.revision, title: c.title, ai: false, at: iso(2) }, { revision: 1, title: c.title, ai: true, at: iso(6) }], busy: false, job: null,
   }
 }
-const src = (id: string, name: string, verification: string, documentId: string | null = null) => ({ id, kind: documentId ? 'DOCUMENT' : 'WEB', kindText: documentId ? 'Belge' : 'Web sayfası', origin: 'EDITOR', name, url: documentId ? null : 'https://ornek.invalid', documentId, publishedAt: null, accessedAt: iso(8), finding: 'Onarım süresi sekiz ay olarak yazıyor.', quote: 'İşin süresi yer tesliminden itibaren sekiz aydır.', location: 's. 2', excerpt: '', verification, note: null, suspicious: false })
+const src = (id: string, name: string, verification: string, documentId: string | null = null) => ({ id, kind: documentId ? 'OFFICIAL' : 'NEWS', kindText: documentId ? 'Resmî belge' : 'Haber', origin: 'EDITOR', name, url: documentId ? null : 'https://ornek.invalid', documentId, publishedAt: null, accessedAt: iso(8), finding: 'Onarım süresi sekiz ay olarak yazıyor.', quote: 'İşin süresi yer tesliminden itibaren sekiz aydır.', location: 's. 2', excerpt: '', verification, note: null, suspicious: false })
 function detail(id: string) {
   const r = RESEARCH.find((x) => x.id === id)
   if (!r) return null
@@ -121,9 +121,10 @@ function detail(id: string) {
     entities: r.own ? [] : [{ id: 'n1', type: 'INSTITUTION', name: 'Örnek Belediyesi', note: '', origin: 'AI' }, { id: 'n2', type: 'TENDER', name: 'Hat yenileme ihalesi', note: '', origin: 'AI' }],
     links: r.own ? [] : [{ id: 'l1', from_id: 'n1', to_id: 'n2', label: 'ihaleyi açtı', source_id: 's1', verified: true, origin: 'AI' }],
     events: r.own ? [] : [{ id: 'ev1', date_text: 'Mart 2025', date_sort: '2025-03-01', title: 'İhale yapıldı', detail: '', source_id: 's1', origin: 'AI' }, { id: 'ev2', date_text: 'Kasım 2025', date_sort: '2025-11-01', title: 'İlk süre uzatımı', detail: '', source_id: 's2', origin: 'AI' }],
-    notes: [], documents: r.sources ? [{ id: 'd1', name: 'ihale-ilani.pdf', mime: 'application/pdf', size: 284_000, flags: [], status: 'ANALYZED', analysis: { summary: 'İhale ilanı.' } }] : [],
+    notes: r.own || busy ? [] : [{ id: 'nt1', kind: 'OPEN_QUESTION', body: 'Yüklenici gecikmeyle ilgili ne diyor?', source_ids: [], origin: 'AI', created_at: iso(28) }], documents: r.sources ? [{ id: 'd1', name: 'ihale-ilani.pdf', mime: 'application/pdf', size: 284_000, flags: [], status: 'ANALYZED', analysis: { summary: 'İhale ilanı.' } }] : [],
     contents: CONTENTS.filter((c) => c.researchId === id).map((c) => ({ id: c.id, type: c.type, label: c.label, state: c.state, title: c.title, revision: c.revision, news_id: null, project_id: c.projectId })),
-    estimate: { totalUsd: 3.2, steps: [{ name: 'Kaynak arama', usd: 2 }, { name: 'Analiz', usd: 1.2 }] }, cost: { usd: r.usd, calls: 3 }, history: [],
+    estimate: { totalUsd: 3.2, steps: [{ name: 'Kaynak arama', usd: 2 }, { name: 'Analiz', usd: 1.2 }] }, cost: { usd: r.usd, calls: 3 }, runs: r.own ? 0 : 1,
+    history: r.own || busy ? [] : [{ action: 'claim.review', created_at: iso(20), resource_id: 'cl1', detail: { from: 'UNVERIFIED', to: 'VERIFIED', note: 'İhale ilanı ve tutanak aynı tarihi veriyor.' } }],
   }
 }
 const STATUS = {
@@ -149,7 +150,27 @@ function freshDetail() {
 let plain: EditProject | null = null
 const plainProject = () => (plain ??= (() => { const { mercek: _m, ...p } = getProject(); return { ...p, id: 'e_siradan1', title: 'Sıradan video projesi', assets: p.assets.filter((a) => a.id !== 'a_bos'), clips: p.clips.filter((c) => c.assetId !== 'a_bos').map(({ slot: _s, ...c }) => c) } as EditProject })())
 
+/** Uzun video dayanıklılığı: 98 görüntü yeri, her cümle altyazı; `e_stres20dk` ve `e_stres30dk`. */
+const stress: Record<string, EditProject> = {}
+function stressProject(minutes: number): EditProject {
+  return (stress[minutes] ??= (() => {
+    const base = getProject()
+    const total = minutes * 60_000
+    const n = 98
+    const step = Math.round(total / n)
+    const clips = Array.from({ length: n }, (_, i) => {
+      const c = base.clips[i % base.clips.length]!
+      return { ...c, id: `s${String(i).padStart(9, '0')}`, assetId: i % 4 ? c.assetId : 'a_bariyer', inMs: 0, outMs: step + (i ? 40 : 0), slot: { ...c.slot!, key: `st${String(i).padStart(4, '0')}`, part: `Bölüm ${Math.floor(i / 10) + 1}` } }
+    })
+    const lines = minutes * 20
+    const texts = Array.from({ length: lines }, (_, i) => ({ ...base.texts[i % base.texts.length]!, id: `x${String(i).padStart(9, '0')}`, startMs: Math.round((i * total) / lines), endMs: Math.round(((i + 1) * total) / lines) - 20 }))
+    return { ...base, id: `e_stres${minutes}dk`, title: `Dayanıklılık: ${minutes} dakika, ${n} görüntü`, clips, texts, audio: [] } as EditProject
+  })())
+}
+
 export const MERCEK_FIXTURE_ROUTES: FixtureRoute[] = [
+  { method: 'GET', path: /^\/api\/admin\/video\/projects\/e_stres(20|30)dk$/, respond: ({ pathname }) => ({ json: { ok: true, project: stressProject(pathname.includes('30') ? 30 : 20) } }) },
+  { method: 'PATCH', path: /^\/api\/admin\/video\/projects\/e_stres(20|30)dk$/, respond: ({ pathname, body }) => { const m = pathname.includes('30') ? 30 : 20; const { title, caption, aspect, clips, texts, audio, closing } = { ...stressProject(m), ...(body as Partial<EditProject>) }; stress[m] = { ...stressProject(m), title, caption, aspect, clips, texts, audio, closing }; return { json: { ok: true, project: stress[m] } } } },
   { method: 'POST', path: `${M}/research`, respond: ({ body }) => { const b = body as { question: string; startKind: string }; fresh = { title: b.question, own: b.startKind === 'OWN', plan: false, researched: false, until: 0, kind: '', made: false }; return { json: { id: 'r_yeni' } } } },
   { method: 'GET', path: `${M}/research/r_yeni`, respond: () => one(fresh && freshDetail()) },
   { method: 'POST', path: `${M}/research/r_yeni/plan`, respond: () => { Object.assign(fresh!, { plan: true, kind: 'PLAN', until: Date.now() + 2500 }); return { json: { ok: true } } } },
@@ -162,6 +183,7 @@ export const MERCEK_FIXTURE_ROUTES: FixtureRoute[] = [
   { method: 'GET', path: /^\/api\/admin\/mercek\/research\/[^/]+$/, respond: ({ pathname }) => one(detail(last(pathname, 5))) },
   { method: 'GET', path: /^\/api\/admin\/mercek\/research\/[^/]+\/content-estimate$/, respond: ({ search }) => ({ json: { usd: search.get('seconds') ? 0.35 + Number(search.get('seconds')) / 900 : 0.28, textUsd: 0.3, files: 1, leftUsd: 7.5, model: 'Claude Sonnet 5.6' } }) },
   { method: 'GET', path: `${M}/contents`, respond: ({ search }) => ({ json: { items: CONTENTS.filter((c) => !search.get('group') || (search.get('group') === 'VIDEO') === (c.group === 'VIDEO')) } }) },
+  { method: 'GET', path: /^\/api\/admin\/mercek\/contents\/[^/]+\/revisions\/\d+$/, respond: ({ pathname }) => { const c = content(last(pathname, 5)); const n = Number(last(pathname, 7)); return one(c && { revision: n, title: c.content.title, spot: '', ai: n === 1, at: iso(6), body: n === c.content.revision ? c.content.body : c.content.body.split('\n\n').slice(0, -1).map((t, i) => (i ? t : `${t} (ilk yazım)`)).join('\n\n') }) } },
   { method: 'GET', path: /^\/api\/admin\/mercek\/contents\/[^/]+$/, respond: ({ pathname }) => one(content(last(pathname, 5))) },
   { method: 'GET', path: /^\/api\/admin\/mercek\/contents\/[^/]+\/voice-estimate$/, respond: () => ({ json: { text: TEXTS.join(' '), chars: TEXTS.join(' ').length, seconds: 62, freeLeft: 812_000, overFree: false, cost: 'Ücretsiz kotadan', voice: { name: 'Araştırmacı erkek' } } }) },
   // Hazır fikstür projesini açar; yeni kayıt oluşturmaz.

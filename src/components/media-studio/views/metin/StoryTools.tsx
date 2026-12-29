@@ -36,7 +36,7 @@ export function StoryTools({ S, tool, setTool }: { S: StoryStudio; tool: StoryTo
     <div className="flex h-full min-h-0">
       <nav aria-label="Araçlar" className="flex w-[72px] shrink-0 flex-col gap-1 overflow-y-auto border-r border-[rgb(var(--border-subtle))] p-1.5">
         {TOOLS.map(([id, label, Icon]) => (
-          <button key={id} type="button" aria-pressed={tool === id} onClick={() => setTool(id)} className={cn('flex h-14 shrink-0 flex-col items-center justify-center gap-1 rounded-lg text-[12px] font-semibold', tool === id ? 'bg-[rgb(var(--st-brand-soft))] text-[rgb(var(--st-brand-ink))]' : 'text-[rgb(var(--text-secondary))] hover:bg-[rgb(var(--color-surface))]')}>
+          <button key={id} type="button" aria-pressed={tool === id} onClick={() => setTool(id)} className={cn('flex h-14 shrink-0 flex-col items-center justify-center gap-1 rounded-lg text-[12px] font-semibold', tool === id ? 'bg-[rgb(var(--st-info-soft))] text-[rgb(var(--st-info))]' : 'text-[rgb(var(--text-secondary))] hover:bg-[rgb(var(--color-surface))]')}>
             <Icon className="h-5 w-5" aria-hidden="true" />
             {label}
           </button>

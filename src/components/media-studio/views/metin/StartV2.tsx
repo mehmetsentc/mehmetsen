@@ -203,7 +203,7 @@ function NewsPick(c: Pick<Parameters<typeof StartV2>[0], 'q' | 'setQ' | 'hits' |
             const on = n.newsId === c.newsId
             return (
               <li key={n.newsId}>
-                <button type="button" aria-pressed={on} onClick={() => c.setNewsId(n.newsId)} className={cn('flex w-full items-center gap-3 rounded-lg border p-2 text-left', on ? 'border-[rgb(var(--color-brand))] bg-[rgb(var(--st-brand-soft))]' : 'border-transparent hover:bg-[rgb(var(--color-surface))]')}>
+                <button type="button" aria-pressed={on} onClick={() => c.setNewsId(n.newsId)} className={cn('flex w-full items-center gap-3 rounded-lg border p-2 text-left', on ? 'border-[rgb(var(--st-focus))] bg-[rgb(var(--st-info-soft))]' : 'border-transparent hover:bg-[rgb(var(--color-surface))]')}>
                   <Thumb src={n.imageUrl} icon={Newspaper} className="h-14 w-[76px] shrink-0 rounded-md">
                     {n.hasVideo ? <span className="absolute bottom-1 left-1 rounded bg-black/70 px-1 text-white"><Video className="h-3.5 w-3.5" aria-label="Videolu haber" /></span> : null}
                   </Thumb>

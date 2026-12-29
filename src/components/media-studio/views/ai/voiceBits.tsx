@@ -20,13 +20,23 @@ export function SectionHead({ title, text, children }: { title: string; text: st
   )
 }
 
-/** Değişiklik varken ekranın altında kalır; yoksa yalnız son sonucu gösterir. */
-export function SaveBar({ dirty, text, saving, msg, action, onSave, onReset }: { dirty: boolean; text?: string; saving: boolean; msg: Msg; action?: ReactNode; onSave: () => void; onReset?: () => void }) {
-  if (!dirty && !msg) return null
+/** Değişiklik varken ekranın altında kalır; yoksa yalnız son sonucu gösterir. `inline`: sağ sütunun altında hep durur. */
+export function SaveBar({ dirty, text, saving, msg, action, inline, onSave, onReset }: { dirty: boolean; text?: string; saving: boolean; msg: Msg; action?: ReactNode; inline?: boolean; onSave: () => void; onReset?: () => void }) {
+  if (!inline && !dirty && !msg) return null
+  const note = <p className={cn('text-[13px]', inline ? '' : 'min-w-[180px] flex-1', msg ? (msg.ok ? 'text-[rgb(var(--st-ok))]' : 'text-[rgb(var(--st-err))]') : 'text-[rgb(var(--color-body))]')}>{msg?.text ?? (dirty ? text ?? 'Kaydedilmemiş değişiklik var.' : 'Kaydedilecek değişiklik yok.')}</p>
+  if (inline)
+    return (
+      <div role="status" className="space-y-2">
+        {note}
+        {action}
+        <Button variant="primary" busy={saving} disabled={!dirty} onClick={onSave} className="w-full">Ses planını kaydet</Button>
+        {dirty && onReset ? <Button onClick={onReset} disabled={saving} className="w-full">Vazgeç</Button> : null}
+      </div>
+    )
   return (
     <div className="sticky bottom-3 z-20 max-md:bottom-20" role="status">
       <div className="st-panel flex flex-wrap items-center gap-3 px-4 py-3">
-        <p className={cn('min-w-[180px] flex-1 text-[13px]', msg ? (msg.ok ? 'text-[rgb(var(--st-ok))]' : 'text-[rgb(var(--st-err))]') : 'text-[rgb(var(--color-body))]')}>{msg?.text ?? text ?? 'Kaydedilmemiş değişiklik var.'}</p>
+        {note}
         {action}
         {dirty ? (
           <>

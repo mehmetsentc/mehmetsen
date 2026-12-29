@@ -7,13 +7,14 @@
  * 1024 px altında: tuval üstte, çizelge altta, araçlar en altta; araç ve özellik panelleri alttan açılır.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as RKeyboardEvent, type MouseEvent, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
-import { ArrowLeft, Blend, Captions, Check, ChevronDown, Download, FileSearch, Moon, Sun, Eye, Film, LayoutTemplate, Loader2, Music, ListOrdered, PanelRightClose, PanelRightOpen, Redo2, ScrollText, Search, Shuffle, SlidersHorizontal, Smile, Sparkles, Type, Undo2, X, Zap, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, Blend, Captions, Check, ChevronDown, Download, FileSearch, Moon, Sun, Eye, Film, LayoutTemplate, Loader2, Music, ListOrdered, PanelLeftClose, PanelRightClose, Pause, Play, PanelRightOpen, Redo2, ScrollText, Search, Shuffle, SlidersHorizontal, Smile, Sparkles, Type, Undo2, X, Zap, type LucideIcon } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { cn } from '@/lib/utils'
 import type { SaverState } from '@/lib/drafts/draftSaver'
-import { ASPECTS, ASPECT_LABEL, TITLE_MAX, clipMs, type Aspect, type EditAsset, type EditProject, type MusicPreset, type TextItem, type TextStyle, type VideoClip } from '@/lib/edit/editProject'
+import { ASPECTS, ASPECT_LABEL, TITLE_MAX, clipMs, TRANSITION_MS, type Aspect, type AudioKind, type EditAsset, type EditProject, type MusicPreset, type TextItem, type TextStyle, type VideoClip } from '@/lib/edit/editProject'
 import type { Sticker } from '@/lib/edit/stickers'
 import type { TextPreset } from '@/lib/edit/textPresets'
+import { shotsOf } from '@/lib/mercek/shots'
 import { cutSound, setCutSound } from '@/lib/edit/narration'
 import { autoEffects } from '@/lib/edit/videoEffects'
 import type { ReelTemplateId } from '@/lib/reels/reelTemplates'
@@ -23,12 +24,13 @@ import { Transport, type CanvasOptions } from './Canvas'
 import { Inspector, inspectorTitle, type Edit } from './Inspector'
 import { AiPanel, CaptionPanel, EffectsPanel, TemplatesPanel, TextPanel, type AiTab, type FxTab, type TextTab } from './Panels'
 import { FindPanel, GuidePanel, ScriptPanel, SlotCard, VoicePanel, type MercekCtl } from './MercekStudio'
+import { chapterAt, chaptersOf } from './chapters'
 import { ClipView } from './ClipView'
 import { DrawPanel, type DrawStyle } from './DrawPanel'
 import { MercekStart } from './MercekStart'
 import { Timeline } from './Timeline'
 import { useTheme } from '@/store/themeContext'
-import { RATIO, withEffect, type Draft, type Sel, type TL } from './shared'
+import { RATIO, fmt, withEffect, type Draft, type Sel, type TL } from './shared'
 import { NewsContextMenu } from '@/components/media-studio/shell/NewsContextMenu'
 import { NewsContextLink } from '@/components/media-studio/shell/NewsContextLink'
 
@@ -93,20 +95,21 @@ export interface KurguCtl {
 
 type Tool = 'mercek' | 'guide' | 'media' | 'script' | 'audio' | 'text' | 'sticker' | 'effect' | 'transition' | 'caption' | 'filter' | 'template' | 'ai'
 const ALL_TOOLS: Array<{ id: Tool; label: string; icon: LucideIcon; only?: 'mercek' | 'plain' }> = [
-  { id: 'guide', label: 'Rehber', icon: ListOrdered, only: 'mercek' },
+  { id: 'guide', label: 'Bölüm', icon: ListOrdered, only: 'mercek' },
   { id: 'media', label: 'Medya', icon: Film },
-  { id: 'mercek', label: 'MERCEK', icon: FileSearch, only: 'plain' },
-  { id: 'script', label: 'Senaryo', icon: ScrollText, only: 'mercek' },
   { id: 'audio', label: 'Ses', icon: Music },
   { id: 'text', label: 'Metin', icon: Type },
-  { id: 'sticker', label: 'Çıkartma', icon: Smile },
-  { id: 'effect', label: 'Efektler', icon: Zap },
-  { id: 'transition', label: 'Geçişler', icon: Shuffle },
   { id: 'caption', label: 'Altyazı', icon: Captions },
-  { id: 'filter', label: 'Filtreler', icon: Blend },
-  { id: 'template', label: 'Şablon', icon: LayoutTemplate, only: 'plain' },
+  { id: 'effect', label: 'Efekt', icon: Zap },
+  { id: 'transition', label: 'Geçiş', icon: Shuffle },
   { id: 'ai', label: 'AI', icon: Sparkles },
+  { id: 'script', label: 'Senaryo', icon: ScrollText, only: 'mercek' },
+  { id: 'mercek', label: 'MERCEK', icon: FileSearch, only: 'plain' },
+  { id: 'sticker', label: 'Çıkartma', icon: Smile },
+  { id: 'filter', label: 'Filtre', icon: Blend },
+  { id: 'template', label: 'Şablon', icon: LayoutTemplate, only: 'plain' },
 ]
+const PANEL_TITLE: Record<Tool, string> = { guide: 'Bölüm rehberi', media: 'Medya kaynakları', audio: 'Ses katmanları', text: 'Metin ve başlık', caption: 'Altyazı', effect: 'Efektler', transition: 'Geçişler', ai: 'AI ile üret', script: 'Senaryo', mercek: 'MERCEK', sticker: 'Çıkartmalar', filter: 'Filtreler', template: 'Şablonlar' }
 const FX: Record<'effect' | 'transition' | 'filter', FxTab> = { effect: 'efekt', transition: 'gecis', filter: 'filtre' }
 
 interface Prefs {
@@ -131,11 +134,14 @@ export function KurguEditorV2(c: KurguCtl) {
   const root = useRef<HTMLDivElement>(null)
   const [prefs, setPrefs] = useState<Prefs>(PREFS)
   const [tool, setTool] = useState<Tool>(c.mercek ? 'guide' : 'media')
+  const [panelOpen, setPanelOpen] = useState(true)
   const [sheet, setSheet] = useState<null | 'tool' | 'inspect'>(null)
   const [preview, setPreview] = useState(false)
   const [tlZoom, setTlZoom] = useState(c.mercek ? 34 : 60)
   const [zoom, setZoom] = useState(1)
   const [volume, setVolume] = useState(1)
+  /** yalnız önizleme: tek ses katmanı dinlenir */
+  const [solo, setSolo] = useState<AudioKind | null>(null)
   const [textTab, setTextTab] = useState<TextTab>('sablon')
   const [aiTab, setAiTab] = useState<AiTab>('gorsel')
   const { resolvedTheme, setTheme } = useTheme()
@@ -168,6 +174,7 @@ export function KurguEditorV2(c: KurguCtl) {
 
   const openTool = useCallback((id: Tool) => {
     setTool(id)
+    setPanelOpen(true)
     if (!wide()) setSheet('tool')
   }, [])
   const pickTool = (id: Tool) => {
@@ -248,6 +255,27 @@ export function KurguEditorV2(c: KurguCtl) {
     if (wide()) prefer({ inspector: true })
     else setSheet('inspect')
   }
+  const chapters = useMemo(() => (m ? chaptersOf(d.clips, c.tl) : []), [!!m, d.clips, c.tl]) // eslint-disable-line react-hooks/exhaustive-deps
+  const chapter = chapterAt(chapters, t)
+  /** Seçili klibin senaryodaki yeri; kaynak kimliği senaryonun çekim listesinden okunur. */
+  const picked = sel?.kind === 'clip' ? d.clips.find((x) => x.id === sel.id) : undefined
+  const scenes = m?.studio.data?.content.meta.scenes
+  const origin = useMemo(() => {
+    const s = picked?.slot
+    if (!s) return null
+    const ch = chapters.find((x) => x.keys.includes(s.key))
+    const id = scenes?.flatMap(shotsOf).find((x) => x.add.slice(0, 300) === s.add)?.source
+    const a = act.current.assets.get(picked.assetId)
+    return {
+      chapter: ch ? `${String(ch.no).padStart(2, '0')} ${ch.title}` : s.part,
+      scene: ch ? `${ch.keys.indexOf(s.key) + 1} / ${ch.keys.length}` : '—',
+      source: s.source,
+      rights: a?.source === 'slot' ? 'Görüntü yok' : a?.source === 'library' ? 'Kütüphanede izinli kayıt' : s.kind === 'REPRESENTATIVE' ? 'Temsilî; videoda belirtilmeli' : 'Kaydı yok; izni siz denetleyin',
+      onSource: id && p.mercek ? () => act.current.goTo(`/admin/mercek/arastirma/${p.mercek!.researchId}?bolum=kaynaklar&kaynak=${encodeURIComponent(id)}`) : null,
+    }
+  }, [picked, chapters, scenes, p.mercek])
+  /** önizlemede görünen klip: kaynağı ya da temsilî olduğu tuvalin üstünde yazar */
+  const shown = m ? d.clips.find((_, i) => t >= c.tl.starts[i]! && t < c.tl.ends[i]!)?.slot : undefined
   const selText = sel?.kind === 'text' ? d.texts.find((x) => x.id === sel.id) ?? null : null
   const target = c.targetClip
   // oynatma her karede çizer; ağır paneller yalnız içeriği değişince yenilenir
@@ -257,9 +285,9 @@ export function KurguEditorV2(c: KurguCtl) {
     const clips = (id: string | undefined, fn: (x: VideoClip, i: number) => VideoClip, all: boolean) => a().change((x) => ({ ...x, clips: x.clips.map((k, i) => (all || k.id === id ? fn(k, i) : k)) }))
     switch (tool) {
       case 'media':
-        return a().mediaPanel
+        return <>{a().mediaPanel}<div className="px-3 pb-3"><button type="button" onClick={() => openTool('ai')} className="st-row"><Sparkles className="h-5 w-5 shrink-0 text-[rgb(var(--color-muted))]" aria-hidden="true" /><span className="min-w-0"><span className="block text-[14px] font-semibold text-[rgb(var(--color-text))]">AI ile üret</span><span className="st-meta block">Önce plan ve maliyet gösterilir</span></span></button></div></>
       case 'guide':
-        return m ? <GuidePanel m={m.studio} maker={m.maker} d={d} assets={a().assets} tl={a().tl} empty={m.empty} current={m.current} uploads={m.uploads} onPick={(k) => a().mercek!.go(k)} onFind={(k) => find(k)} onFiles={(k, f) => a().mercek!.placeFiles(k, f)} onSkip={(k) => a().mercek!.skip(k)} onVoice={() => openTool('audio')} onExport={() => a().openExport()} /> : null
+        return m ? <GuidePanel m={m.studio} maker={m.maker} d={d} assets={a().assets} tl={a().tl} empty={m.empty} current={m.current} t={chapter?.start ?? 0} onChapter={(x) => seek(x.start + 1)} uploads={m.uploads} onPick={(k) => a().mercek!.go(k)} onFind={(k) => find(k)} onFiles={(k, f) => a().mercek!.placeFiles(k, f)} onSkip={(k) => a().mercek!.skip(k)} onVoice={() => openTool('audio')} onExport={() => a().openExport()} /> : null
       case 'script':
         return m ? <ScriptPanel m={m.studio} researchHref={m.researchHref} /> : null
       case 'audio':
@@ -301,7 +329,11 @@ export function KurguEditorV2(c: KurguCtl) {
               clips(undefined, (k, i) => withEffect(k, ids[i] ?? null), true)
               toast.success(`${ids.filter(Boolean).length} klibe efekt kondu`)
             }}
-            onTransition={(tr, all) => clips(target?.id, (k, i) => (i ? { ...k, transition: tr } : k), all)}
+            onTransition={(tr, all) => clips(target?.id, (k, i) => (i ? { ...k, transition: tr, ...(all && target?.transitionMs ? { transitionMs: target.transitionMs } : {}) } : k), all)}
+            ms={target?.transitionMs ?? TRANSITION_MS}
+            onMs={(ms) => a().edit(`${target?.id}:gecis-sure`, (x) => ({ ...x, clips: x.clips.map((k) => (k.id === target?.id ? { ...k, transitionMs: ms } : k)) }))}
+            onWatch={() => { const cur = a(); const i = cur.d.clips.findIndex((k) => k.id === target?.id); if (i > 0) (cur.setT(Math.max(0, cur.tl.starts[i]! - 900)), cur.setPlaying(true)) }}
+            before={target ? a().assets.get(d.clips[d.clips.indexOf(target) - 1]?.assetId ?? '') ?? null : null}
             onFilter={(f, all) => clips(target?.id, (k) => ({ ...k, filter: f }), all)}
           />
         )
@@ -313,10 +345,10 @@ export function KurguEditorV2(c: KurguCtl) {
         return <AiPanel tab={aiTab} setTab={setAiTab} avatar={a().avatarPanel} draw={<DrawPanel onDraw={(t, s) => a().draw(t, s)} />} only={!!m} />
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tool, d, p, selText, target, textTab, aiTab, shownT, seek, m?.current, m?.uploads, m?.maker.plans, m?.maker.ask, m?.maker.run, m?.maker.quote, m?.studio.data, m?.studio.status, m?.studio.busy, m?.studio.error])
+  }, [tool, d, p, selText, target, textTab, aiTab, shownT, seek, chapter?.no, m?.current, m?.uploads, m?.maker.plans, m?.maker.ask, m?.maker.run, m?.maker.quote, m?.studio.data, m?.studio.status, m?.studio.busy, m?.studio.error])
   const props = useMemo(
-    () => <Inspector p={p} d={d} assets={act.current.assets} sel={sel} total={act.current.total} edit={(k, fn) => act.current.edit(k, fn)} onCrop={(id) => act.current.crop(id)} onOpenEffects={openFx} onOpenTexts={openText} synced={!!m} onSpeed={(id, v, follow) => act.current.audioSpeed(id, v, follow)} />,
-    [p, d, sel, openFx, openText, !!m],
+    () => <Inspector p={p} d={d} assets={act.current.assets} sel={sel} total={act.current.total} edit={(k, fn) => act.current.edit(k, fn)} onCrop={(id) => act.current.crop(id)} onOpenEffects={openFx} onOpenTexts={openText} synced={!!m} origin={origin} onSpeed={(id, v, follow) => act.current.audioSpeed(id, v, follow)} />,
+    [p, d, sel, openFx, openText, !!m, origin],
   )
   const used = useMemo(() => new Set(d.clips.map((x) => x.assetId)), [d.clips])
   const visual = useMemo(() => p.assets.filter((x) => x.kind !== 'audio' && x.source !== 'slot'), [p.assets])
@@ -337,6 +369,7 @@ export function KurguEditorV2(c: KurguCtl) {
     zoom,
     guides: prefs.guides,
     volume,
+    solo,
     onSelect: (s) => c.setSel(s),
     onMoveClip: (id, posX, posY) => c.edit(`${id}:yer`, (x) => ({ ...x, clips: x.clips.map((k) => (k.id === id ? { ...k, posX, posY } : k)) })),
     onSizeText: (id, size) => c.edit(`${id}:size`, (x) => ({ ...x, texts: x.texts.map((k) => (k.id === id ? { ...k, size } : k)) })),
@@ -344,7 +377,9 @@ export function KurguEditorV2(c: KurguCtl) {
     onAddText: () => (c.addText('baslik'), openText('temel')),
     slotCard: (k) => (m && k.slot ? <SlotCard slot={k.slot} ms={m.slot?.key === k.slot.key ? m.slot.ms : clipMs(k)} small={!wide()} onFind={() => find(k.slot!.key)} onFiles={(f) => m.placeFiles(k.slot!.key, f)} /> : null),
   }
-  const toolName = ALL_TOOLS.find((x) => x.id === tool)!.label
+  const toolName = PANEL_TITLE[tool]
+  /** Boş çizelge dışa aktarılamaz; nedeni düğmenin yanında yazar. Sunucu da aynı kuralı uygular. */
+  const blocked = d.clips.length ? null : 'Dışa aktarmak için önce klip ekleyin'
   const sheetCls = 'max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-[72] max-lg:h-[min(54dvh,520px)] max-lg:rounded-t-2xl max-lg:border-t max-lg:shadow-[0_-12px_32px_rgb(9_16_28/0.28)] max-lg:pb-[env(safe-area-inset-bottom)]'
 
   return (
@@ -375,12 +410,13 @@ export function KurguEditorV2(c: KurguCtl) {
                 {c.save.status === 'saving' ? <Loader2 className="h-3.5 w-3.5 animate-spin text-[rgb(var(--color-muted))]" aria-hidden="true" /> : c.save.status === 'saved' && c.save.created ? <Check className="h-3.5 w-3.5 text-[rgb(var(--st-ok))]" aria-hidden="true" /> : null}
                 <DraftStatusText state={c.save} className="text-[12px] leading-4 sm:text-[13px]" />
               </span>
+              {p.mercek ? <span className="st-meta shrink-0 max-lg:hidden">senaryo v{p.mercek.revision}</span> : null}
               {p.newsVideo ? <Pill tone="warn" className="max-lg:hidden">Haberin videosu</Pill> : null}
               <NewsContextLink newsId={p.linkedNewsId} label="Haberi aç" className="max-xl:hidden" />
               <NewsContextMenu newsId={p.linkedNewsId} />
             </div>
-            <IconButton icon={Undo2} label="Geri al (Ctrl+Z)" disabled={!c.canUndo} onClick={c.undo} />
-            <IconButton icon={Redo2} label="Yinele (Ctrl+Shift+Z)" disabled={!c.canRedo} onClick={c.redo} />
+            <IconButton icon={Undo2} label="Geri al (Ctrl+Z)" disabled={!c.canUndo} onClick={c.undo} className="lg:hidden" />
+            <IconButton icon={Redo2} label="Yinele (Ctrl+Shift+Z)" disabled={!c.canRedo} onClick={c.redo} className="lg:hidden" />
             <IconButton icon={resolvedTheme === 'dark' ? Sun : Moon} label={resolvedTheme === 'dark' ? 'Açık temaya geç' : 'Koyu temaya geç'} onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')} />
             <span aria-hidden="true" className="mx-1 h-6 w-px bg-[rgb(var(--color-border))] max-md:hidden" />
             <div className="contents max-md:hidden">
@@ -390,7 +426,8 @@ export function KurguEditorV2(c: KurguCtl) {
             <span className="md:hidden">
               <OverflowMenu items={[{ label: 'Önizleme', icon: Eye, disabled: !d.clips.length, onSelect: () => setPreview(true) }, { label: 'Oran ve proje ayarları', icon: SlidersHorizontal, onSelect: () => (c.setSel(null), setSheet('inspect')) }]} />
             </span>
-            <button type="button" onClick={c.openExport} aria-label="Dışa aktar" className="st-btn st-btn-primary max-sm:w-10 max-sm:px-0">
+            {blocked ? <span id="kurgu-disa-neden" className="whitespace-nowrap text-[13px] text-[rgb(var(--st-warn))] max-lg:sr-only">{blocked}</span> : null}
+            <button type="button" onClick={c.openExport} disabled={!!blocked} aria-describedby={blocked ? 'kurgu-disa-neden' : undefined} title={blocked ?? undefined} aria-label="Dışa aktar" className="st-btn st-btn-primary max-sm:w-10 max-sm:px-0">
               <Download aria-hidden="true" /> <span className="max-sm:hidden">Dışa aktar</span>
             </button>
           </>
@@ -399,23 +436,29 @@ export function KurguEditorV2(c: KurguCtl) {
       <DraftNotice state={c.save} leaving={c.leaving} {...c.notice} />
 
       <div className="flex min-h-0 flex-1 max-lg:flex-col-reverse">
+        <ToolRail tools={tools} tool={tool} open={panelOpen} onPick={(id) => (id === tool ? setPanelOpen((x) => !x) : (setPanelOpen(true), openTool(id)))} className={cn('max-lg:hidden', preview && '!hidden')} />
         <ToolNav tools={tools} tool={tool} open={sheet === 'tool'} onPick={pickTool} className={cn('bg-[rgb(var(--color-card))] pb-[env(safe-area-inset-bottom)] lg:hidden', preview && 'hidden')} />
 
         {/* telefonda tabaka açıkken çizelge gizlenir, tuval tabakanın üstünde tam görünür */}
         <div className={cn('flex min-h-0 min-w-0 flex-1 flex-col', sheet && 'max-lg:pb-[calc(min(54dvh,520px)-56px)]')}>
           <div className="flex min-h-0 flex-1">
-            <section aria-label={toolName} data-kurgu="panel" className={cn('min-h-0 shrink-0 flex-col border-r border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] lg:flex lg:w-[360px] min-[1440px]:w-[500px]', sheet === 'tool' ? 'flex' : 'hidden', preview && '!hidden', sheetCls)}>
-              <ToolNav tools={tools} tool={tool} open onPick={pickTool} className="border-b border-[rgb(var(--border-subtle))] max-lg:hidden" />
-              <div className="lg:hidden"><PaneHead title={toolName} onClose={() => setSheet(null)} /></div>
+            <section aria-label={toolName} data-kurgu="panel" className={cn('min-h-0 shrink-0 flex-col border-r border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] lg:w-[272px] min-[1440px]:w-[300px]', panelOpen ? 'lg:flex' : 'lg:hidden', sheet === 'tool' ? 'flex' : 'hidden', preview && '!hidden', sheetCls)}>
+              <PaneHead title={toolName} icon={PanelLeftClose} label="Sol paneli kapat" onHide={() => setPanelOpen(false)} onClose={() => setSheet(null)} />
               <div key={tool} onClickCapture={go} className="st-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain">{panel}</div>
             </section>
 
             <section aria-label="Tuval" data-kurgu="orta" className="flex min-h-0 min-w-0 flex-1 flex-col">
+              {preview ? null : (
+                <div data-kurgu="baslik" className="flex h-8 shrink-0 items-center justify-center gap-2 overflow-hidden px-3 text-[13px] text-[rgb(var(--color-body))] max-lg:hidden">
+                  <span className="truncate font-semibold">Önizleme • {d.aspect === 'original' ? 'Orijinal oran' : d.aspect}{chapter ? ` • bölüm ${String(chapter.no).padStart(2, '0')}` : ''}</span>
+                  {shown?.kind === 'REPRESENTATIVE' ? <Pill tone="warn">Temsilî görüntü</Pill> : shown?.source ? <span className="st-pill st-pill-info min-w-0"><span className="truncate">Kaynak: {shown.source}</span></span> : null}
+                </div>
+              )}
               {c.player(o)}
               <Transport t={t} total={c.total + c.hold} playing={playing} disabled={!d.clips.length} onToggle={() => c.setPlaying((x) => !x)} onSeek={seek} o={o} onZoom={setZoom} onGuides={() => prefer({ guides: !prefs.guides })} onVolume={setVolume} />
             </section>
 
-            <section aria-label="Özellikler" data-kurgu="ozellik" className={cn('min-h-0 shrink-0 flex-col border-l border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]', prefs.inspector ? 'lg:w-[300px] min-[1440px]:w-[320px]' : 'lg:w-12', sheet === 'inspect' ? 'flex' : 'hidden', preview ? '!hidden' : 'lg:flex', sheetCls)}>
+            <section aria-label="Özellikler" data-kurgu="ozellik" className={cn('min-h-0 shrink-0 flex-col border-l border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]', prefs.inspector ? 'lg:w-[280px] min-[1440px]:w-[300px]' : 'lg:w-12', sheet === 'inspect' ? 'flex' : 'hidden', preview ? '!hidden' : 'lg:flex', sheetCls)}>
               {prefs.inspector ? null : (
                 <div className="flex justify-center pt-1.5 max-lg:hidden">
                   <IconButton icon={PanelRightOpen} label="Özellikler panelini aç" aria-expanded={false} onClick={() => prefer({ inspector: true })} />
@@ -456,6 +499,17 @@ export function KurguEditorV2(c: KurguCtl) {
             style={{ '--mtl': phoneTl ? `${phoneTl}px` : 'min(236px, 38dvh)', '--tl': prefs.tl ? `${prefs.tl}px` : 'clamp(264px, 31dvh, 340px)' } as CSSProperties}
           >
             <Timeline
+              lead={(
+                <>
+                  <IconButton icon={playing ? Pause : Play} label={playing ? 'Duraklat (Boşluk)' : 'Oynat (Boşluk)'} disabled={!d.clips.length} onClick={() => c.setPlaying((x) => !x)} />
+                  <span className="mr-1 whitespace-nowrap text-[13px] tabular-nums text-[rgb(var(--color-body))]">{fmt(t)} / {fmt(c.total + c.hold)}</span>
+                  <button type="button" onClick={c.undo} disabled={!c.canUndo} title="Geri al (Ctrl+Z)" className="st-btn st-btn-ghost st-btn-sm px-2"><Undo2 aria-hidden="true" /><span className="max-2xl:sr-only">Geri al</span></button>
+                  <button type="button" onClick={c.redo} disabled={!c.canRedo} title="Yinele (Ctrl+Shift+Z)" className="st-btn st-btn-ghost st-btn-sm px-2"><Redo2 aria-hidden="true" /><span className="max-2xl:sr-only">İleri al</span></button>
+                </>
+              )}
+              chapters={chapters}
+              solo={solo}
+              onSolo={setSolo}
               d={d}
               assets={c.assets}
               tl={c.tl}
@@ -518,6 +572,26 @@ function ToolNav({ tools, tool, open, onPick, className }: { tools: typeof ALL_T
                 <Icon className={cn('h-5 w-5', on && 'text-[rgb(var(--st-brand-ink))]')} aria-hidden="true" />
                 {label}
                 {on ? <span aria-hidden="true" className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-[rgb(var(--color-brand))]" /> : null}
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+    </nav>
+  )
+}
+/** Geniş ekranda dikey araç şeridi (Master Talimat s.13). Etkin araca yeniden basınca panel kapanır, tuval genişler. */
+function ToolRail({ tools, tool, open, onPick, className }: { tools: typeof ALL_TOOLS; tool: Tool; open: boolean; onPick: (id: Tool) => void; className?: string }) {
+  return (
+    <nav aria-label="Araçlar" data-kurgu="ray" className={cn('w-[68px] shrink-0 overflow-y-auto border-r border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] scrollbar-hide', className)}>
+      <ul className="flex flex-col gap-0.5 p-1">
+        {tools.map(({ id, label, icon: Icon }) => {
+          const on = tool === id
+          return (
+            <li key={id}>
+              <button type="button" onClick={() => onPick(id)} aria-pressed={on} aria-expanded={on ? open : undefined} className={cn('flex h-[52px] w-full flex-col items-center justify-center gap-0.5 rounded-lg text-[12px] font-medium leading-4 [@media(max-height:800px)]:h-11', on ? 'bg-[rgb(var(--color-brand))] text-white' : 'text-[rgb(var(--color-body))] hover:bg-[rgb(var(--color-surface))]')}>
+                <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
+                {label}
               </button>
             </li>
           )

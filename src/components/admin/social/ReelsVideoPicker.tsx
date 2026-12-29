@@ -81,6 +81,10 @@ export function ReelsVideoPicker({ value, onChange }: { value: PickedVideo | nul
   const [error, setError] = useState<string | null>(null)
   const [uploading, setUploading] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+  /** Medya Kütüphanesi › «Projeye ekle»: `?videoId=` ile gelen video bir kez kendiliğinden seçilir. */
+  const wanted = useRef<string | null>(null)
+  const choose = useRef(onChange)
+  choose.current = onChange
 
   const load = useCallback(async () => {
     setError(null)
@@ -88,7 +92,15 @@ export function ReelsVideoPicker({ value, onChange }: { value: PickedVideo | nul
       const res = await fetch('/api/admin/videos/library?pageSize=50', { headers: await authHeaders() })
       const body = (await res.json()) as { items?: Item[]; error?: string }
       if (!res.ok) throw new Error(body.error || 'Video kütüphanesi açılamadı')
-      setItems((body.items ?? []).filter((i) => USABLE_STATUS.has(i.status) && USABLE_RIGHTS.has(i.rightsStatus)))
+      const usable = (body.items ?? []).filter((i) => USABLE_STATUS.has(i.status) && USABLE_RIGHTS.has(i.rightsStatus))
+      setItems(usable)
+      const want = new URLSearchParams(window.location.search).get('videoId')
+      if (want && wanted.current !== want) {
+        wanted.current = want
+        const hit = usable.find((i) => i.id === want)
+        if (hit) choose.current({ id: hit.id, title: hit.title, poster: hit.posterPublicUrl ?? hit.thumbnailUrl ?? null, durationMs: hit.durationMs })
+        else setError('Kütüphaneden seçilen video burada kullanılamıyor: hakkı onaylı ve işlenmiş olmalı.')
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Video kütüphanesi açılamadı')
       setItems([])

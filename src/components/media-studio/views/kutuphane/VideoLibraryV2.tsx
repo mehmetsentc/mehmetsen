@@ -5,13 +5,16 @@
  * Bütün sunucu işleri VideoLibraryAdminClient'tadır. Kütüphane yalnız video saklar; görsel ve ses sekmesi bu yüzden yok.
  * Hakkı belirsiz kayıt uyarısı buradadır, kullanım engeli sunucudadır (reels/libraryVideo).
  */
-import { useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
-import { AlertTriangle, CheckCircle2, Clock, Download, ExternalLink, Film, Layers, ListChecks, Loader2, Play, Plus, RefreshCw, RotateCcw, Search, SearchX, ShieldAlert, Upload } from 'lucide-react'
+import Link from 'next/link'
+import { useEffect, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
+import { AlertTriangle, CheckCircle2, Clock, Download, ExternalLink, Film, FolderOpen, Layers, ListChecks, Loader2, Newspaper, Plus, RefreshCw, RotateCcw, Search, SearchX, ShieldAlert, Upload } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { BulkInspectRow } from '@/video/library/inspectBulk'
 import type { JobRow, LibraryRow, TabId } from '@/app/admin/videos/VideoLibraryAdminClient'
 import { StudioActions } from '../../shell/StudioActions'
 import { Button, Drawer, EmptyState, ErrorState, Field, IconButton, Note, Pill, SearchInput, Segmented, Skeleton, Thumb, btn, type Tone } from '../../ui'
+import { Fact, ReasonButton } from '../../ui/Columns'
+import { KindThumb } from '../../ui/kind'
 import { Facts, PlaceRail, ViewSwitch, useStoredView, type Place } from './parts'
 import { useKeptState } from '@/lib/admin/keptState'
 
@@ -43,9 +46,11 @@ const nameOf = (r: LibraryRow) => r.title || r.normalizedUrl || 'Adsız video'
 const posterOf = (r: LibraryRow) => r.posterPublicUrl || r.thumbnailUrl
 const fold = (s: string) => s.toLocaleLowerCase('tr-TR')
 
-type PlaceId = 'all' | 'ready' | 'working' | 'failed' | 'unknown' | 'queue'
+type PlaceId = 'all' | 'news' | 'mine' | 'ready' | 'working' | 'failed' | 'unknown' | 'queue'
 const IN: Record<Exclude<PlaceId, 'queue'>, (r: LibraryRow) => boolean> = {
   all: () => true,
+  news: (r) => /^https?:/i.test(r.originalUrl ?? ''),
+  mine: (r) => !/^https?:/i.test(r.originalUrl ?? ''),
   ready: (r) => (r.status === 'READY' || r.status === 'PLAYBACK_READY') && okRights(r),
   working: (r) => ['PENDING_IMPORT', 'IMPORTING', 'PROCESSING', 'INSPECTED'].includes(r.status),
   failed: (r) => ['FAILED', 'PROCESSING_FAILED', 'REJECTED'].includes(r.status),
@@ -80,8 +85,10 @@ export function VideoLibraryV2(c: VideoLibraryCtl) {
   const ok = !c.loading && !c.loadError
   const n = (id: Exclude<PlaceId, 'queue'>) => (ok ? c.items.filter(IN[id]).length : undefined)
   const places: Array<Place<PlaceId>> = [
-    { id: 'all', label: 'Tüm videolar', icon: Layers, count: ok ? c.total : undefined },
-    { id: 'ready', label: 'Kullanıma hazır', icon: CheckCircle2, count: n('ready') },
+    { id: 'all', label: 'Tüm varlıklar', icon: Layers, count: ok ? c.total : undefined },
+    { id: 'news', label: 'Haber kaynakları', icon: Newspaper, count: n('news') },
+    { id: 'mine', label: 'Yüklemeler', icon: Upload, count: n('mine') },
+    { id: 'ready', label: 'Kullanıma hazır', icon: CheckCircle2, count: n('ready'), group: 'Hak ve durum' },
     { id: 'unknown', label: 'Hakkı belirsiz', icon: ShieldAlert, count: n('unknown') },
     { id: 'working', label: 'İşlenen', icon: Loader2, count: n('working') },
     { id: 'failed', label: 'Hatalı', icon: AlertTriangle, count: n('failed') },
@@ -89,15 +96,26 @@ export function VideoLibraryV2(c: VideoLibraryCtl) {
   ]
   const add = () => c.setTab('add')
   const retry = (r: LibraryRow): ReactNode => (c.canCreate && c.importEnabled && (r.status === 'INSPECTED' || r.status === 'FAILED') ? <Button icon={RotateCcw} busy={c.importingId === r.id} onClick={() => void c.enqueueImport(r.id)}>{r.status === 'FAILED' ? 'Yeniden dene' : 'İndir'}</Button> : null)
-  const src = open?.playbackPublicUrl || open?.originalPublicUrl
+  // aynı ayrıntı geniş ekranda sütunda, dar ekranda çekmecede; ikisi birden kurulmaz (video iki kez yüklenmesin)
+  const [narrow, setNarrow] = useState(false)
+  useEffect(() => {
+    const m = window.matchMedia('(max-width: 1023px)')
+    const f = () => setNarrow(m.matches)
+    f()
+    m.addEventListener('change', f)
+    return () => m.removeEventListener('change', f)
+  }, [])
 
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-[248px_minmax(0,1fr)] lg:gap-6">
+    <div className="grid items-start gap-4 lg:grid-cols-[232px_minmax(0,1fr)_280px] 2xl:grid-cols-[264px_minmax(0,1fr)_340px]">
       <StudioActions>
         <IconButton icon={RefreshCw} label="Yenile" disabled={c.loading} onClick={() => (void c.load(), queue && void c.loadJobs())} />
         <Button variant="primary" icon={Plus} onClick={add}>Ekle</Button>
       </StudioActions>
-      <PlaceRail label="Kütüphane bölümleri" places={places} value={queue ? 'queue' : place} onChange={(v) => (v === 'queue' ? c.setTab('queue') : (setPlace(v), c.setTab('library')))} />
+      <div className="min-w-0 space-y-3">
+        <PlaceRail label="Koleksiyonlar" title="Koleksiyonlar" places={places} value={queue ? 'queue' : place} onChange={(v) => (v === 'queue' ? c.setTab('queue') : (setPlace(v), c.setTab('library')))} />
+        <Link href="/admin/video?sekme=projeler" prefetch={false} className="st-panel flex min-h-11 items-center gap-3 px-4 text-[14px] font-medium max-lg:hidden"><FolderOpen className="h-[18px] w-[18px]" aria-hidden="true" />Proje varlıkları</Link>
+      </div>
 
       <section aria-label={queue ? 'İndirme kuyruğu' : 'Videolar'} className="min-w-0">
         {queue ? <Queue c={c} /> : (
@@ -113,11 +131,11 @@ export function VideoLibraryV2(c: VideoLibraryCtl) {
                 : !list.length ? (
                   <div className="st-panel">{c.items.length ? <EmptyState icon={SearchX} title="Eşleşen video yok" text="Aramayı ya da süzgeçleri değiştirin." action={<Button size="sm" onClick={() => (setQ(''), setPlatform('all'), setPlace('all'))}>Süzgeçleri temizle</Button>} /> : <EmptyState icon={Film} title="Kütüphane boş" text="Kendi videonuzu yükleyin ya da doğrudan dosya bağlantısı ekleyin." action={<Button icon={Plus} onClick={add}>Ekle</Button>} />}</div>
                 ) : view === 'grid' ? (
-                  <ul className="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-4 max-sm:grid-cols-2 max-sm:gap-3">
+                  <ul className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-4 max-sm:grid-cols-2 max-sm:gap-3">
                     {list.map((r) => (
                       <li key={r.id} className="min-w-0">
-                        <button type="button" onClick={() => setOpen(r.id)} className="st-tile block w-full rounded-xl">
-                          <Thumb src={posterOf(r)} icon={Film} className="aspect-video w-full">{r.durationMs ? <span className="absolute bottom-2 right-2 rounded bg-black/70 px-1.5 py-0.5 text-[12px] font-semibold tabular-nums text-white">{fmt.duration(r.durationMs)}</span> : null}</Thumb>
+                        <button type="button" aria-pressed={openId === r.id} onClick={() => setOpen(r.id)} className="st-tile block w-full rounded-xl">
+                          <KindThumb src={posterOf(r)} label="Video" icon={Film} color="blue" className="aspect-video w-full">{r.durationMs ? <span className="absolute bottom-2 right-2 rounded bg-black/70 px-1.5 py-0.5 text-[12px] font-semibold tabular-nums text-white">{fmt.duration(r.durationMs)}</span> : null}</KindThumb>
                           <span className="block p-3"><span className="st-h3 line-clamp-2 [overflow-wrap:anywhere]">{nameOf(r)}</span><span className="st-meta mt-0.5 block truncate">{[r.sourceName || kindLabel(fmt.platform, r.platform), r.fileSizeBytes ? fmt.bytes(r.fileSizeBytes) : null].filter(Boolean).join(' · ')}</span><span className="mt-2 flex flex-wrap gap-1.5"><Pill tone={rights(r.rightsStatus)[1]}>{rights(r.rightsStatus)[0]}</Pill>{status(r.status)[1] === 'ok' ? null : <Pill tone={status(r.status)[1]}>{status(r.status)[0]}</Pill>}</span></span>
                         </button>
                       </li>
@@ -126,17 +144,17 @@ export function VideoLibraryV2(c: VideoLibraryCtl) {
                 ) : (
                   <div className="st-panel overflow-hidden">
                     <table className="w-full table-fixed text-left text-[14px]">
-                      <thead className="text-[13px] text-[rgb(var(--color-muted))] [&_th]:h-10 [&_th]:px-3 [&_th]:font-medium"><tr><th className="!pl-4">Ad</th><th className="w-40 max-2xl:hidden">Tür</th><th className="w-24 max-xl:hidden">Boyut</th><th className="w-20 max-[1399px]:hidden">Süre</th><th className="w-32 max-sm:hidden">Hak</th><th className="w-32 max-xl:hidden">Durum</th><th className="w-44 max-2xl:hidden">Eklendi</th></tr></thead>
+                      <thead className="text-[13px] text-[rgb(var(--color-muted))] [&_th]:h-10 [&_th]:px-3 [&_th]:font-medium"><tr><th className="!pl-4">Ad</th><th className="w-40 max-[1799px]:hidden">Tür</th><th className="w-24 max-xl:hidden">Boyut</th><th className="w-20 max-[1399px]:hidden">Süre</th><th className="w-32 max-sm:hidden">Hak</th><th className="w-32 max-xl:hidden">Durum</th><th className="w-44 max-[1799px]:hidden">Eklendi</th></tr></thead>
                       <tbody className="[&_td]:px-3 [&_td]:py-2.5">
                         {list.map((r) => (
-                          <tr key={r.id} className="border-t border-[rgb(var(--border-subtle))] hover:bg-[rgb(var(--bg-subtle))]">
+                          <tr key={r.id} aria-selected={openId === r.id} className="st-row border-t border-[rgb(var(--border-subtle))] hover:bg-[rgb(var(--bg-subtle))]">
                             <td className="!pl-4"><button type="button" onClick={() => setOpen(r.id)} className="flex w-full min-w-0 items-center gap-3 text-left"><Thumb src={posterOf(r)} icon={Film} className="h-11 w-[78px] shrink-0 rounded-lg" /><span className="min-w-0"><span className="st-h3 block truncate hover:underline">{nameOf(r)}</span><span className="st-meta block truncate">{r.sourceName || r.sourceUsername || r.originalUrl}</span><span className="mt-1 block sm:hidden"><Pill tone={rights(r.rightsStatus)[1]}>{rights(r.rightsStatus)[0]}</Pill></span></span></button></td>
-                            <td className="truncate max-2xl:hidden">{kindLabel(fmt.platform, r.platform)}</td>
+                            <td className="truncate max-[1799px]:hidden">{kindLabel(fmt.platform, r.platform)}</td>
                             <td className="tabular-nums max-xl:hidden">{fmt.bytes(r.fileSizeBytes)}</td>
                             <td className="tabular-nums max-[1399px]:hidden">{fmt.duration(r.durationMs)}</td>
                             <td className="max-sm:hidden"><Pill tone={rights(r.rightsStatus)[1]}>{rights(r.rightsStatus)[0]}</Pill></td>
                             <td className="max-xl:hidden"><Pill tone={status(r.status)[1]}>{status(r.status)[0]}</Pill></td>
-                            <td className="truncate text-[rgb(var(--color-muted))] max-2xl:hidden">{fmt.when(r.createdAt)}</td>
+                            <td className="truncate text-[rgb(var(--color-muted))] max-[1799px]:hidden">{fmt.when(r.createdAt)}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -148,20 +166,39 @@ export function VideoLibraryV2(c: VideoLibraryCtl) {
         )}
       </section>
 
-      <Drawer open={Boolean(open)} onClose={() => setOpen(null)} title="Video ayrıntısı" footer={open ? <>{/^https?:\/\//i.test(open.originalUrl ?? '') ? <a href={open.originalUrl} target="_blank" rel="noreferrer" className={btn('secondary')}><ExternalLink aria-hidden="true" /> Kaynağa git</a> : null}{retry(open)}</> : undefined}>
-        {open ? (
-          <>
-            {src ? <video key={open.id} src={src} poster={open.posterPublicUrl ?? undefined} controls playsInline preload="metadata" className="aspect-video w-full rounded-lg bg-black object-contain" /> : <Thumb src={posterOf(open)} icon={Play} className="aspect-video w-full rounded-lg" />}
-            {src ? null : <p className="st-meta mt-2">Oynatma dosyası henüz yok.</p>}
-            <h3 className="st-h2 mt-4 break-words [overflow-wrap:anywhere]">{nameOf(open)}</h3>
-            {okRights(open) ? null : <Note tone="warn" className="mt-3"><p className="font-semibold">{open.rightsStatus === 'EMBED_ONLY' ? 'Bu video yalnız gömülerek kullanılabilir' : 'Yayın hakkı onaylı değil'}</p><p>Hak doğrulanmadan bu video üretimde kullanılamaz.</p></Note>}
-            <div className="mt-2">
-              <Facts rows={[['Yayın hakkı', rights(open.rightsStatus)[0]], ['Durum', status(open.status)[0]], ['Tür', kindLabel(fmt.platform, open.platform)], ['Kaynak', open.sourceName || open.sourceUsername || '—'], ['Boyut', fmt.bytes(open.fileSizeBytes)], ['Süre', fmt.duration(open.durationMs)], ['Dosya', open.originalStorageKey ? 'Depoda' : 'Depoda yok'], ['Dosya doğrulaması', open.contentHash ? 'Var' : 'Yok'], ['Eklendi', fmt.when(open.createdAt)], ['Adres', open.originalUrl]]} />
-            </div>
-          </>
-        ) : null}
-      </Drawer>
+      <aside aria-label="Varlık ayrıntısı" className="st-panel p-4 max-lg:hidden lg:sticky lg:top-0">
+        <h2 className="st-h2 mb-3">Varlık ayrıntısı</h2>
+        {open ? <Detail c={c} open={open} retry={retry(open)} /> : <EmptyState compact icon={Film} title="Varlık seçin" text="Kaynağı, hakkı ve depo durumu burada görünür." />}
+      </aside>
+      {narrow ? <Drawer open={Boolean(open)} onClose={() => setOpen(null)} title="Varlık ayrıntısı">{open ? <Detail c={c} open={open} retry={retry(open)} /> : null}</Drawer> : null}
       <AddDrawer c={c} />
+    </div>
+  )
+}
+
+/** Kaynak → hak → önizleme → projede kullan. Hakkı onaylanmamış ya da dosyası hazır olmayan varlık projeye eklenemez; sunucu da reddeder. */
+function Detail({ c, open, retry }: { c: VideoLibraryCtl; open: LibraryRow; retry: ReactNode }) {
+  const { fmt } = c
+  const src = open.playbackPublicUrl || open.originalPublicUrl
+  const reason = !okRights(open) ? 'Yayın hakkı onaylı değil; projede kullanılamaz.' : !['READY', 'PROCESSING', 'PLAYBACK_READY'].includes(open.status) ? 'Dosya henüz hazır değil.' : null
+  return (
+    <div className="space-y-2">
+      {src ? <video key={open.id} src={src} poster={open.posterPublicUrl ?? undefined} controls playsInline preload="metadata" className="aspect-video w-full rounded-lg bg-black object-contain" /> : <KindThumb src={posterOf(open)} label="Önizleme yok" icon={Film} color="slate" className="aspect-video w-full rounded-lg" />}
+      <h3 className="st-h3 break-words pt-1 [overflow-wrap:anywhere]">{nameOf(open)}</h3>
+      <Fact label="Kaynak">{open.sourceName || open.sourceUsername || kindLabel(fmt.platform, open.platform)}</Fact>
+      <Fact label="Hak" tone={okRights(open) ? 'ok' : 'warn'}>{rights(open.rightsStatus)[0]}</Fact>
+      <Fact label="R2">{open.originalStorageKey ? (open.contentHash ? 'depoda, dosya özeti kayıtlı' : 'depoda, dosya özeti yok') : 'depoda yok'}</Fact>
+      <details className="pt-1">
+        <summary className="cursor-pointer py-1 text-[14px] font-semibold">Bütün bilgiler</summary>
+        <Facts rows={[['Durum', status(open.status)[0]], ['Tür', kindLabel(fmt.platform, open.platform)], ['Boyut', fmt.bytes(open.fileSizeBytes)], ['Süre', fmt.duration(open.durationMs)], ['Eklendi', fmt.when(open.createdAt)], ['Adres', open.originalUrl]]} />
+      </details>
+      <div className="space-y-2 pt-2">
+        {reason ? <ReasonButton variant="primary" reason={reason}>Projeye ekle</ReasonButton> : <Link href={`/admin/media-studio/reels?mode=upload&videoId=${encodeURIComponent(open.id)}`} prefetch={false} className={cn(btn('primary'), 'w-full')}>Projeye ekle</Link>}
+        <div className="flex flex-wrap gap-2">
+          {/^https?:\/\//i.test(open.originalUrl ?? '') ? <a href={open.originalUrl} target="_blank" rel="noreferrer" className={btn('secondary')}><ExternalLink aria-hidden="true" /> Kaynağa git</a> : null}
+          {retry}
+        </div>
+      </div>
     </div>
   )
 }

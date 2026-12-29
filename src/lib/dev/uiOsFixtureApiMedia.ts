@@ -705,6 +705,9 @@ export const MEDIA_FIXTURE_ROUTES: FixtureRoute[] = [
   ...blockWrites(STORY_ANY, 'yazma kapalı (plan / çizim / görsel / paylaşım yok)'),
 
   // Medya projeleri (Video kes)
+  // Tek proje indeksi: diğer stüdyoların listeleri (yalnız indekste okunan alanlar)
+  { method: 'GET', path: '/api/admin/list-studio', note: 'Liste / Teknoloji / Etkinlik → Projeler', respond: ({ search }) => { const studio = search.get('studio') ?? 'muzik'; return { json: { lists: [{ id: `fx-${studio}`, title: `Fikstür ${studio} videosu`, studio, items: [], render: { status: studio === 'etkinlik' ? 'failed' : 'ready', coverUrl: null, seconds: 48 }, updatedAt: T0 - 5 * HOUR }] } } } },
+  { method: 'GET', path: '/api/admin/ad-studio', note: 'Reklam → Projeler', respond: () => ({ json: { ads: [{ id: 'fx-reklam', title: 'Fikstür reklam videosu', media: [], render: { status: 'idle', coverUrl: null, seconds: null }, updatedAt: T0 - 6 * HOUR }] } }) },
   { method: 'GET', path: '/api/admin/social/media-projects', note: 'Medya projeleri → Video kes', respond: () => ({ json: { projects: MEDIA_PROJECTS } }) },
   {
     method: 'GET',

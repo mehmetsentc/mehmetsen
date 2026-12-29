@@ -1,6 +1,6 @@
 'use client'
 
-/** Seslendirme Stüdyosu: solda bölümler (telefonda açılır seçim), sağda tek bölüm. Durum ReelsStudioSettings'ten gelir. */
+/** Seslendirme Stüdyosu: üstte bölüm sekmeleri, altında tek bölüm. Durum ReelsStudioSettings'ten gelir. */
 import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { ChevronRight, type LucideIcon } from 'lucide-react'
@@ -11,7 +11,7 @@ import { GRAPHIC_HINT, GRAPHIC_LABEL, GRAPHIC_TYPES } from '@/lib/story/storyGra
 import { MOTION_INFO, MOTION_PACKS } from '@/lib/story/storyMotion'
 import { STORY_STYLES, STYLE_THEME } from '@/lib/story/storyProject'
 import { cn } from '@/lib/utils'
-import { ErrorState, Panel, Pill, Skeleton } from '../../ui'
+import { ErrorState, Panel, Pill, Skeleton, Tabs } from '../../ui'
 import { Fold } from './bits'
 import { SectionHead } from './voiceBits'
 
@@ -19,21 +19,8 @@ export interface VoiceSection { id: string; label: string; icon: LucideIcon }
 
 export function VoiceStudioV2({ sections, current, onGo, children }: { sections: readonly VoiceSection[]; current: string; onGo: (id: string) => void; children: ReactNode }) {
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-[216px_minmax(0,1fr)] lg:gap-6">
-      <select aria-label="Bölüm" value={current} onChange={(e) => onGo(e.target.value)} className="st-input h-11 font-semibold lg:hidden">
-        {sections.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-      </select>
-      <nav aria-label="Seslendirme bölümleri" className="sticky top-4 space-y-0.5 max-lg:hidden">
-        {sections.map((s) => {
-          const on = s.id === current
-          return (
-            <button key={s.id} type="button" aria-current={on ? 'page' : undefined} onClick={() => onGo(s.id)} className={cn('flex h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-[14px]', on ? 'bg-[rgb(var(--st-brand-soft))] font-semibold text-[rgb(var(--st-brand-ink))]' : 'font-medium text-[rgb(var(--color-body))] hover:bg-[rgb(var(--color-surface))]')}>
-              <s.icon className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
-              <span className="truncate">{s.label}</span>
-            </button>
-          )
-        })}
-      </nav>
+    <div className="space-y-4">
+      <Tabs label="Seslendirme bölümleri" value={current} onChange={onGo} options={sections.map((x) => ({ id: x.id, label: x.label }))} />
       <div className="min-w-0 space-y-4">{children}</div>
     </div>
   )

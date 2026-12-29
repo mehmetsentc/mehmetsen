@@ -144,7 +144,7 @@ export function swapSlots(clips: VideoClip[], a: string, b: string, assets: Edit
 /** Hız ya da geçiş değişince klibin çizelgedeki yeri korunur: gereken fark kaynaktan alınır, ses ve altyazı kaymaz. */
 export function holdTiming(prev: VideoClip[], next: VideoClip[], assets: EditAsset[]): VideoClip[] {
   if (prev === next || prev.length !== next.length || prev.some((c, i) => c.id !== next[i]!.id)) return next
-  if (prev.every((c, i) => c.speed === next[i]!.speed && c.transition === next[i]!.transition)) return next
+  if (prev.every((c, i) => c.speed === next[i]!.speed && c.transition === next[i]!.transition && c.transitionMs === next[i]!.transitionMs)) return next
   const tl = timeline(prev)
   return fitClips(next, [...tl.starts, tl.total], assets)
 }

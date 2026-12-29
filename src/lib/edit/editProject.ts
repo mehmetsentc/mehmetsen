@@ -48,7 +48,7 @@ export interface Crop {
 
 export const TRANSITIONS = ['none', 'fade', 'dissolve', 'slideleft', 'slideright', 'slideup', 'wipeleft', 'circleopen', 'zoomin', 'fadewhite', 'fadeblack', 'hblur', 'smoothleft', 'radial'] as const
 export type Transition = (typeof TRANSITIONS)[number]
-export const TRANSITION_LABEL: Record<Transition, string> = { none: 'Yok (kesme)', fade: 'Yumuşak geçiş', dissolve: 'Çözülme', slideleft: 'Sola kay', slideright: 'Sağa kay', slideup: 'Yukarı kay', wipeleft: 'Silme', circleopen: 'Daire aç', zoomin: 'Yakınlaş', fadewhite: 'Parlama', fadeblack: 'Kararma', hblur: 'Bulanıklaş', smoothleft: 'Yumuşak silme', radial: 'Saat yönü' }
+export const TRANSITION_LABEL: Record<Transition, string> = { none: 'Kesme', fade: 'Yumuşak geçiş', dissolve: 'Çözülme', slideleft: 'Sola kay', slideright: 'Sağa kay', slideup: 'Yukarı kay', wipeleft: 'Silme', circleopen: 'Daire aç', zoomin: 'Yakınlaş', fadewhite: 'Parlama', fadeblack: 'Kararma', hblur: 'Bulanıklaş', smoothleft: 'Hafif kaydırma', radial: 'Saat yönü' }
 
 export const FILTERS = ['none', 'canli', 'sicak', 'soguk', 'siyahbeyaz', 'sinema', 'solgun'] as const
 export type FilterPreset = (typeof FILTERS)[number]
@@ -82,6 +82,8 @@ export interface VideoClip {
   filter: FilterPreset
   /** transition INTO this clip from the previous one */
   transition: Transition
+  /** geçişin süresi; yoksa TRANSITION_MS */
+  transitionMs?: number
   animIn: ClipAnim
   animOut: ClipAnim
   /** VİDEO EFEKTİ (videoEffects.ts) */
@@ -149,6 +151,8 @@ export interface AudioItem {
   /** yumuşak giriş / çıkış süresi; yoksa `fade` karar verir */
   fadeInMs?: number
   fadeOutMs?: number
+  /** müzik: seslendirme konuşurken kısılır (ducking); yoksa kapalı */
+  duck?: true
   /** «Anlatıma uygun geçişler» koydu; yeniden uygulanınca yenilenir */
   auto?: true
 }
@@ -209,6 +213,8 @@ export const tooLongText = (aspect: Aspect): string => (aspect === '16:9' ? 'Vid
 export const MIN_CLIP_MS = 300
 export const IMAGE_DEFAULT_MS = 3_000
 export const TRANSITION_MS = 500
+export const TRANSITION_MIN_MS = 150
+export const TRANSITION_MAX_MS = 1_500
 export const CUT_MS = 40
 export const CLOSING_MS = 2_600
 export const TITLE_MAX = 140
@@ -242,13 +248,13 @@ export function canvasSize(aspect: Aspect, firstVideo?: { w: number; h: number }
 /** Seconds a clip lasts on the timeline. */
 export const clipMs = (c: Pick<VideoClip, 'inMs' | 'outMs' | 'speed'>): number => Math.max(MIN_CLIP_MS, Math.round((c.outMs - c.inMs) / (c.speed || 1)))
 /** Overlap between clip i-1 and clip i (transition into i); never more than half of either clip. */
-export function overlapMs(prev: Pick<VideoClip, 'inMs' | 'outMs' | 'speed'>, c: Pick<VideoClip, 'inMs' | 'outMs' | 'speed' | 'transition'>): number {
-  const base = c.transition === 'none' ? CUT_MS : TRANSITION_MS
+export function overlapMs(prev: Pick<VideoClip, 'inMs' | 'outMs' | 'speed'>, c: Pick<VideoClip, 'inMs' | 'outMs' | 'speed' | 'transition' | 'transitionMs'>): number {
+  const base = c.transition === 'none' ? CUT_MS : (c.transitionMs ?? TRANSITION_MS)
   return Math.min(base, Math.floor(clipMs(prev) / 2), Math.floor(clipMs(c) / 2))
 }
 
 /** Start / end of every clip on the timeline (transitions overlap the clips around them). */
-export function timeline(clips: Array<Pick<VideoClip, 'inMs' | 'outMs' | 'speed' | 'transition'>>): { starts: number[]; ends: number[]; overlaps: number[]; total: number } {
+export function timeline(clips: Array<Pick<VideoClip, 'inMs' | 'outMs' | 'speed' | 'transition' | 'transitionMs'>>): { starts: number[]; ends: number[]; overlaps: number[]; total: number } {
   const starts: number[] = []
   const ends: number[] = []
   const overlaps: number[] = []
@@ -358,6 +364,7 @@ export function parseClip(raw: unknown, assets: EditAsset[]): Parsed<VideoClip> 
       saturation: Math.round(num(o.saturation, 1, 0, 3) * 100) / 100,
       filter: pick(o.filter, FILTERS, 'none'),
       transition: pick(o.transition, TRANSITIONS, 'none'),
+      ...(typeof o.transitionMs === 'number' && Number.isFinite(o.transitionMs) ? { transitionMs: Math.round(num(o.transitionMs, TRANSITION_MS, TRANSITION_MIN_MS, TRANSITION_MAX_MS)) } : {}),
       animIn: pick(o.animIn, ['none', 'fade', 'zoom'] as const, 'none'),
       animOut: pick(o.animOut, ['none', 'fade', 'zoom'] as const, 'none'),
       ...(isVideoEffectId(o.effect) ? { effect: o.effect } : {}),
@@ -404,7 +411,7 @@ export function parseAudio(raw: unknown, assets: EditAsset[]): Parsed<AudioItem>
   if (e !== null && (!Number.isFinite(e) || e - s < 300)) return bad('audio.range', 'Ses en az 0,3 sn olmalı')
   return {
     ok: true,
-    value: { id: o.id, kind, assetId: asset?.id ?? null, music, text: cleanText(o.text, 2000) || null, startMs: s, endMs: e, volume: Math.round(num(o.volume, kind === 'music' ? 0.25 : 1, 0, 2) * 100) / 100, fade: o.fade !== false, ...(score ? { score } : {}), ...soundEdit(o) },
+    value: { id: o.id, kind, assetId: asset?.id ?? null, music, text: cleanText(o.text, 2000) || null, startMs: s, endMs: e, volume: Math.round(num(o.volume, kind === 'music' ? 0.25 : 1, 0, 2) * 100) / 100, fade: o.fade !== false, ...(score ? { score } : {}), ...(kind === 'music' && o.duck === true ? { duck: true as const } : {}), ...soundEdit(o) },
   }
 }
 

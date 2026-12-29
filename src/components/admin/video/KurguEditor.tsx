@@ -1064,6 +1064,7 @@ function Player(props: { v2?: CanvasOptions; d: Draft; assets: Map<string, EditA
   const ratio = d.aspect === 'original' ? (natural && firstVideo ? natural.w / natural.h : 9 / 16) : RATIO[d.aspect]
   const pad = props.v2 ? 32 : 24
   const previewVol = props.v2?.volume ?? 1
+  const solo = props.v2?.solo ?? null
   const fw = Math.max(40, Math.min(box.w - pad, (box.h - pad) * ratio))
   const fh = fw / ratio
 
@@ -1075,7 +1076,7 @@ function Player(props: { v2?: CanvasOptions; d: Draft; assets: Map<string, EditA
     if (!v || !clip || asset?.kind !== 'video') return
     v.playbackRate = clip.speed
     v.volume = Math.min(1, clip.mute ? 0 : clip.volume) * previewVol
-    v.muted = clip.mute || clip.volume === 0
+    v.muted = clip.mute || clip.volume === 0 || !!solo
     if (!props.playing || holding) {
       if (!holding && Math.abs(v.currentTime - srcSec) > 0.05) v.currentTime = srcSec
       v.pause()
@@ -1084,7 +1085,7 @@ function Player(props: { v2?: CanvasOptions; d: Draft; assets: Map<string, EditA
       void v.play().catch(() => undefined)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clip?.id, asset?.url, props.playing, props.playing ? 0 : srcSec, clip?.speed, clip?.volume, clip?.mute, holding, previewVol])
+  }, [clip?.id, asset?.url, props.playing, props.playing ? 0 : srcSec, clip?.speed, clip?.volume, clip?.mute, holding, previewVol, solo])
 
   // clock
   const tRef = useRef(t)
@@ -1126,6 +1127,8 @@ function Player(props: { v2?: CanvasOptions; d: Draft; assets: Map<string, EditA
   // seslendirme, müzik ve efekt önizlemesi; dosya, çalmasına üç saniye kala yüklenir
   useEffect(() => {
     const all = [...assets.values()]
+    // önizlemede kısma yaklaşıktır; dışa aktarmada ses düzeyine göre yumuşak yapılır
+    const speaking = d.audio.some((a) => a.kind === 'voice' && a.volume > 0 && t >= a.startMs && t < a.startMs + (audioLenMs(a, fileMs(a, all)) ?? 0))
     d.audio.forEach((a) => {
       const url = a.score ? scores.get(a.id) : a.assetId ? assets.get(a.assetId)?.url : a.sfx ? `/api/reels/sfx/${a.sfx}` : a.music ? `/api/reels/music/${a.music}` : null
       if (!url) return
@@ -1148,7 +1151,7 @@ function Player(props: { v2?: CanvasOptions; d: Draft; assets: Map<string, EditA
       }
       const inside = t >= a.startMs && t < end
       if (props.playing && inside) {
-        el.volume = gainAt(a, t, end - a.startMs) * previewVol
+        el.volume = solo && a.kind !== solo ? 0 : gainAt(a, t, end - a.startMs) * previewVol * (a.duck && speaking ? 0.35 : 1)
         if (el.playbackRate !== (a.speed ?? 1)) el.playbackRate = a.speed ?? 1
         const src = sourceMs(a, t) / 1000
         const want = loop && el.duration > 0 ? src % el.duration : src

@@ -152,7 +152,7 @@ export function ScoreV2(c: {
                   {SCORE_TEMPLATES.map((t) => {
                     const on = t.id === c.tpl
                     return (
-                      <button key={t.id} type="button" role="radio" aria-checked={on} data-testid={`score-tpl-${t.id}`} onClick={() => c.setTpl(t.id)} className={cn('block w-full rounded-lg border px-3 py-2 text-left', on ? 'border-[rgb(var(--color-brand))] bg-[rgb(var(--st-brand-soft))]' : 'border-transparent hover:bg-[rgb(var(--color-surface))]')}>
+                      <button key={t.id} type="button" role="radio" aria-checked={on} data-testid={`score-tpl-${t.id}`} onClick={() => c.setTpl(t.id)} className={cn('block w-full rounded-lg border px-3 py-2 text-left', on ? 'border-[rgb(var(--st-focus))] bg-[rgb(var(--st-info-soft))]' : 'border-transparent hover:bg-[rgb(var(--color-surface))]')}>
                         <span className="block text-[14px] font-semibold">{t.label}</span>
                         {on ? <span className="mt-0.5 block text-[13px] leading-[18px] text-[rgb(var(--text-secondary))]">{t.desc}</span> : null}
                       </button>

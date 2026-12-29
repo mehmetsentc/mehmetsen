@@ -58,7 +58,7 @@ import { adminNavFlags } from './navFlags'
 import { WORKSPACE_ICONS } from './workspaceIcons'
 
 const RAIL_KEY = 'nh_admin_rail'
-const focusRing = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[rgb(var(--color-brand))]'
+const focusRing = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[rgb(var(--st-focus))]'
 const iconBtn = cn('relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[rgb(var(--color-muted))] transition-colors hover:bg-[rgb(var(--color-surface))] hover:text-[rgb(var(--color-text))]', focusRing)
 
 export const useAdminNavFlags = adminNavFlags
@@ -229,7 +229,10 @@ function Dropdown({ trigger, children, align = 'right', className }: { trigger: 
 }
 const menuItem = cn('flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13.5px] text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]', focusRing)
 
-function Topbar({ area, areaHref, page, action, onSearch }: { area: string | null; areaHref: string; page: string | null; action: ReactNode; onSearch: () => void }) {
+/** Kendi marka başlığı olan alanlar: başlık, bölümler ve ana işlem tek çubukta durur (Master Talimat s.4 ve s.52). */
+const BRANDED: Partial<Record<WorkspaceId, string>> = { medya: 'NaHaber Studio', mercek: 'NaHaber MERCEK' }
+
+function Topbar({ area, areaHref, page, action, onSearch, brand, tabs }: { area: string | null; areaHref: string; page: string | null; action: ReactNode; onSearch: () => void; brand?: string; tabs?: ReactNode }) {
   const { user, roleLabel } = useCmsAuth()
   const { logout } = useAuth()
   const router = useRouter()
@@ -241,7 +244,16 @@ function Topbar({ area, areaHref, page, action, onSearch }: { area: string | nul
     router.push(ROUTES.LOGIN)
   }
   return (
-    <header data-admin-topbar="" className="relative z-40 hidden h-14 shrink-0 items-center gap-3 border-b border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-5 lg:flex">
+    <header data-admin-topbar="" className={cn('relative z-40 hidden h-14 shrink-0 items-center gap-3 border-b border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-5 lg:flex', brand && 'border-t-[3px] border-t-[rgb(var(--color-brand))]')}>
+      {brand ? (
+        <>
+          <Link href={areaHref} aria-label={`${brand}: ilk ekran`} className={cn('flex shrink-0 items-center gap-2.5 rounded-lg pr-2', focusRing)}>
+            <span aria-hidden="true" className="flex h-8 w-8 items-center justify-center rounded-lg bg-[rgb(var(--color-brand))] text-[17px] font-extrabold leading-none text-white">N</span>
+            <span className="whitespace-nowrap text-[16px] font-bold tracking-[-0.01em] text-[rgb(var(--color-text))]">{brand}</span>
+          </Link>
+          <div className="flex h-full min-w-0 flex-1 items-stretch">{tabs}</div>
+        </>
+      ) : (
       <nav aria-label="Konum" className="min-w-0 flex-1">
         <ol className="flex min-w-0 items-center gap-2 text-[15px]">
           {area ? (
@@ -257,11 +269,12 @@ function Topbar({ area, areaHref, page, action, onSearch }: { area: string | nul
           ) : null}
         </ol>
       </nav>
+      )}
       <div className="flex shrink-0 items-center gap-1.5">
-        <button type="button" onClick={onSearch} className={cn('flex h-9 w-60 items-center gap-2.5 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] px-3 text-left text-[13.5px] text-[rgb(var(--color-muted))] hover:border-[rgb(var(--color-muted))]/50 max-xl:w-9 max-xl:justify-center max-xl:px-0 2xl:w-72', focusRing)} aria-label="Ara (Ctrl/⌘ K)">
+        <button type="button" onClick={onSearch} className={cn('flex h-9 w-60 items-center gap-2.5 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] px-3 text-left text-[13.5px] text-[rgb(var(--color-muted))] hover:border-[rgb(var(--color-muted))]/50 2xl:w-72', brand ? 'max-[1700px]:w-9 max-[1700px]:justify-center max-[1700px]:px-0' : 'max-xl:w-9 max-xl:justify-center max-xl:px-0', focusRing)} aria-label="Ara (Ctrl/⌘ K)">
           <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span className="min-w-0 flex-1 truncate max-xl:hidden">Sayfa, haber, komut ara</span>
-          <kbd className="font-sans text-[11px] max-xl:hidden">⌘K</kbd>
+          <span className={cn('min-w-0 flex-1 truncate', brand ? 'max-[1700px]:hidden' : 'max-xl:hidden')}>Sayfa, haber, komut ara</span>
+          <kbd className={cn('font-sans text-[12px]', brand ? 'max-[1700px]:hidden' : 'max-xl:hidden')}>⌘K</kbd>
         </button>
         {action}
         <div data-studio-jobs="" className="flex empty:hidden" />
@@ -322,7 +335,7 @@ function CountBadge({ n }: { n: number | undefined }) {
 }
 
 /** Alanın alt bölümleri: tek satır sekme. Seyrek ekranlar sondaki tek «Diğer» menüsünde. */
-function WorkspaceTabs({ label, tabs, active, counts }: { label: string; tabs: AdminNavTab[]; active: AdminNavTab | null; counts: Partial<Record<AdminNavCountKey, number>> }) {
+function WorkspaceTabs({ label, tabs, active, counts, inline, className }: { label: string; tabs: AdminNavTab[]; active: AdminNavTab | null; counts: Partial<Record<AdminNavCountKey, number>>; inline?: boolean; className?: string }) {
   const { navigated } = useStudioShell()
   const row = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -335,14 +348,15 @@ function WorkspaceTabs({ label, tabs, active, counts }: { label: string; tabs: A
   if (tabs.length < 2) return null
   const tabCls = (on: boolean) =>
     cn(
-      'relative flex h-11 shrink-0 items-center gap-2 whitespace-nowrap px-0.5 text-[14px] font-semibold transition-colors',
-      on ? 'text-[rgb(var(--color-text))] after:absolute after:inset-x-0 after:bottom-0 after:h-[3px] after:rounded-t after:bg-[rgb(var(--color-brand))]' : 'text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]',
+      'relative flex shrink-0 items-center gap-2 whitespace-nowrap px-0.5 text-[14px] transition-colors',
+      inline ? 'h-full' : 'h-11',
+      on ? 'font-bold text-[rgb(var(--color-text))] after:absolute after:inset-x-0 after:bottom-0 after:h-[3px] after:rounded-t after:bg-[rgb(var(--color-brand))]' : 'font-medium text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]',
       focusRing,
     )
   const moreActive = Boolean(active?.more)
   return (
-    <div data-admin-tabs="" className="relative z-30 flex h-11 shrink-0 items-stretch gap-4 border-b border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-4 lg:px-5">
-      <nav ref={row} aria-label={label} className="flex min-w-0 flex-1 items-stretch gap-5 overflow-x-auto [scrollbar-width:none]">
+    <div data-admin-tabs="" className={cn(inline ? 'flex min-w-0 flex-1 items-stretch gap-4 pl-2' : 'relative z-30 flex h-11 shrink-0 items-stretch gap-4 border-b border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-4 lg:px-5', className)}>
+      <nav ref={row} aria-label={label} className={cn('flex min-w-0 items-stretch gap-5 overflow-x-auto [scrollbar-width:none]', !inline && 'flex-1')}>
         {main.map((t) => (
           <Link key={t.id} href={t.href} onClick={() => navigated(t.href)} aria-current={active?.id === t.id ? 'page' : undefined} className={tabCls(active?.id === t.id)}>
             {t.label}
@@ -361,7 +375,7 @@ function WorkspaceTabs({ label, tabs, active, counts }: { label: string; tabs: A
         >
           {(close) =>
             more.map((t) => (
-              <Link key={t.id} href={t.href} role="menuitem" onClick={() => (navigated(t.href), close())} aria-current={active?.id === t.id ? 'page' : undefined} className={cn(menuItem, active?.id === t.id && 'font-semibold text-[rgb(var(--color-brand))]')}>
+              <Link key={t.id} href={t.href} role="menuitem" onClick={() => (navigated(t.href), close())} aria-current={active?.id === t.id ? 'page' : undefined} className={cn(menuItem, active?.id === t.id && 'bg-[rgb(var(--st-info-soft))] font-semibold text-[rgb(var(--st-info))]')}>
                 {t.label}
               </Link>
             ))
@@ -441,7 +455,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const page = scopedNav ? (tab?.label ?? null) : nav.loc.page
 
   const act = scopedNav ? null : primaryAction((ws?.id ?? null) as WorkspaceId | null, pathname, flags, can, search)
-  const actionCls = cn('inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-[rgb(var(--color-brand))] px-3.5 text-[13.5px] font-semibold text-white transition hover:brightness-95', focusRing)
+  const actionCls = cn('inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-[rgb(var(--color-brand))] px-3.5 text-[13.5px] font-semibold text-white transition-colors hover:bg-[rgb(var(--st-brand-hover))] active:bg-[rgb(var(--st-brand-press))]', focusRing)
   const action = !act ? null : 'create' in act ? (
     visibleCreateGroups(can).length ? (
       <button type="button" data-admin-primary="" onClick={studio.openCreate} aria-haspopup="dialog" aria-expanded={studio.createOpen} className={actionCls}><Plus className="h-4 w-4" aria-hidden="true" /> {act.label}</button>
@@ -451,6 +465,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
   )
 
   const studioWork = studio.active && studio.work
+  const brand = wsId && (wsId !== 'medya' || studioShell) ? BRANDED[wsId] : undefined
+  const tabProps = { label: area ?? 'Bölümler', tabs, active: tab, counts: pageCounts ? { ...counts, ...pageCounts } : counts }
   return (
     <PageCtx.Provider value={pageApi}>
       <div data-admin-shell="" className="admin-shell flex h-screen min-w-0 overflow-hidden bg-[rgb(var(--color-bg))] text-[rgb(var(--color-text))] supports-[height:100dvh]:h-[100dvh]">
@@ -458,11 +474,11 @@ export function AdminShell({ children }: { children: ReactNode }) {
           <Sidebar items={items} rail={rail} onToggle={toggleRail} />
         </div>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <Topbar area={area} areaHref={areaHref} page={page} action={action} onSearch={openCmd} />
+          <Topbar area={area} areaHref={areaHref} page={page} action={action} onSearch={openCmd} brand={brand} tabs={brand ? <WorkspaceTabs {...tabProps} inline /> : null} />
           <MobileAdminHeader area={pathname === '/admin/menu' ? null : area} page={pathname === '/admin/menu' ? 'Menü' : page} />
           <StudioHandoffBar />
           <ConfirmHost />
-          {hideChrome || pathname === '/admin/menu' ? null : <WorkspaceTabs label={area ?? 'Bölümler'} tabs={tabs} active={tab} counts={pageCounts ? { ...counts, ...pageCounts } : counts} />}
+          {hideChrome || pathname === '/admin/menu' ? null : <WorkspaceTabs {...tabProps} className={brand ? 'lg:hidden' : undefined} />}
           {/* relative: gizli (sr-only) etiketler kaydırılan alana bağlı kalır, sayfanın altını uzatmaz */}
           <main className={cn('st-scroll relative min-h-0 min-w-0 flex-1 overflow-x-hidden', socialWork ? 'flex flex-col overflow-hidden' : 'overflow-y-auto [scrollbar-gutter:stable]', studioWork && 'flex flex-col')}>
             {children}

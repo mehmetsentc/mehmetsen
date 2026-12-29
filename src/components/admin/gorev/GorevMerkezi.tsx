@@ -45,6 +45,9 @@ const OPEN_KEY = 'is'
 function writeUrl(filterQuery: string, openId: string | null) {
   const p = new URLSearchParams(filterQuery)
   if (openId) p.set(OPEN_KEY, openId)
+  // Stüdyodaki «Üretimler» sekmesi: ekranı seçen parametre korunur
+  const sekme = new URLSearchParams(window.location.search).get('sekme')
+  if (sekme) p.set('sekme', sekme)
   const q = p.toString()
   window.history.replaceState(window.history.state, '', `${window.location.pathname}${q ? `?${q}` : ''}${window.location.hash}`)
 }

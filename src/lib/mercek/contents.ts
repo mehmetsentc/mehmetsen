@@ -13,7 +13,7 @@ import { isMercekPublishEnabled } from './flags'
 import { reviseTask, system, writeTask } from './prompts'
 import { ARTICLE, SCRIPT } from './schemas'
 import { charBudget, spoken } from './speech'
-import { editNotes, mergeScenes, shotsOf, type Scene } from './shots'
+import { editNotes, applySections, keepEditorFields, mergeScenes, shotsOf, type Scene, type SectionEdit } from './shots'
 import { audit, fail, getResearch, getSettings, j, newId, one, rows, sha, sql, type ResearchRow } from './store'
 import { paceFor } from './voice'
 
@@ -106,7 +106,7 @@ export async function startContent(researchId: string, o: GenerateOptions, uid: 
     if (att.read.length) await rows(sql`UPDATE mercek_sources SET verification = 'READ', accessed_at = now() WHERE verification = 'UNREAD' AND id IN (${sql.join(att.read.map((x) => sql`${x}`), sql`, `)})`)
     out.meta = { ...out.meta, profile: o.profile, voiceProfile: o.voiceProfile, ai: true }
     // Yeni senaryo eski görüntü planını siler; yüklenen dosyalar havuzda kalır ve yeniden yerleştirilebilir.
-    if (revise) { const { media, autoEdit } = (await getContent(revise.content.id)).meta; out.meta = { ...out.meta, media, autoEdit } }
+    if (revise) { const { media, autoEdit, scenes } = (await getContent(revise.content.id)).meta; out.meta = { ...out.meta, media, autoEdit, ...(out.meta.scenes ? { scenes: keepEditorFields(scenes ?? [], out.meta.scenes) } : {}) } }
     if (revise) await writeRevision(revise.content.id, revise.content.revision, out, uid)
     else {
       const id = newId('mct')
@@ -137,12 +137,13 @@ async function writeRevision(id: string, from: number, o: { title: string; spot:
     INSERT INTO mercek_content_revisions (content_id, revision, title, spot, body, meta, created_by) SELECT id, revision, title, spot, body, meta, ${uid} FROM c RETURNING content_id`)
   if (!r.length) throw fail('CONFLICT', 409, 'İçerik bu sırada değişti; sayfayı yenileyin.')
 }
-export async function editContent(id: string, p: { revision: number; title: string; spot: string; body: string }, uid: string, old?: Scene[]): Promise<void> {
+export async function editContent(id: string, p: { revision: number; title: string; spot: string; body: string }, uid: string, old?: Scene[], sections?: SectionEdit[]): Promise<void> {
   const c = await getContent(id)
   assertEditable(c)
   const video = contentType(c.type)?.group === 'VIDEO'
   const parts = p.body.split(/\n{2,}/).map((s) => s.trim()).filter(Boolean)
-  const meta: Meta = video ? { ...c.meta, scenes: mergeScenes(old ?? c.meta.scenes ?? [], parts) } : c.meta
+  if (video && sections && sections.length !== parts.length) throw fail('INVALID_REQUEST', 400, 'Boş bölüm kaydedilemez; metnini yazın ya da bölümü kaldırın.')
+  const meta: Meta = video ? { ...c.meta, scenes: sections ? applySections(c.meta.scenes ?? [], parts, sections) : mergeScenes(old ?? c.meta.scenes ?? [], parts) } : c.meta
   await writeRevision(id, p.revision, { ...p, meta }, uid)
   await audit({ actor: uid, action: 'content.edit', type: 'content', id, researchId: c.research_id, detail: { revision: p.revision + 1 } })
 }

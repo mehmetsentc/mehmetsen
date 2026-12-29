@@ -2,23 +2,33 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { Check as CheckMark, CircleStop, Film, Loader2, Mic, MonitorPlay, Play, Plus, Send, Smartphone, Upload, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, Check as CheckMark, CircleStop, Film, Loader2, Mic, MonitorPlay, Play, Plus, Send, ShieldCheck, Smartphone, type LucideIcon } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { date, useUrlParams } from '@/components/admin/apiMerkezi/client'
 import { Badge, Btn, Check, Confirm, F, FIELD, Load, Modal, Sel, useAction } from '@/components/admin/apiMerkezi/ui'
+import { Button, EmptyState, Tabs } from '@/components/media-studio/ui'
 import { CONTENT_TYPE_IDS, CONTENT_TYPES, DEPTH_CEILING, DEPTH_LABEL, DEPTHS, DURATION_MAX, DURATION_MIN, LABEL_TEXT, PROFILE_IDS, STATE_LABEL, VIDEO_ASPECTS, type ContentTypeId } from '@/lib/mercek/config'
+import { openChecks } from '@/lib/mercek/evidence'
 import { STUDIO } from '@/lib/mercek/steps'
 import { cn } from '@/lib/utils'
-import { DocView } from './Belge'
-import { ACCEPT, api, CLAIM_KIND, CLAIM_STATUS, ENTITY, stateTone, uploadDocument, usd, useMercek, usePoll, VERIFICATION, type Claim, type ContentDetail, type Detail, type Doc, type EventT, type LinkT, type Note, type Plan, type Source, type Status, AREA } from './client'
+import { Findings } from './Bulgular'
+import { api, ENTITY, stateTone, usd, useMercek, usePoll, type ContentDetail, type Detail, type EventT, type LinkT, type Plan, type Status, AREA } from './client'
 import { Harita } from './Harita'
 import { Editor } from './Icerik'
+import { Notes, SourceDesk } from './Kaynaklar'
+import { Desk } from './Masa'
+import { Mark, StatePill } from './ortak'
+import { ShotList } from './Senaryo'
+import { PublishCheck } from './Yayin'
 
 const MUTED = 'text-[rgb(var(--color-muted))]'
-const PANEL = 'min-w-0 rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]'
-/** Araştırma adımının bölümleri; «yaz» ikinci adımdır. */
-const TABS = [['dosya', 'Bulgular'], ['kaynaklar', 'Kaynaklar'], ['iliskiler', 'İlişkiler'], ['kronoloji', 'Kronoloji'], ['sohbet', 'Soru sor']] as const
-type Tab = (typeof TABS)[number][0]
+const PANEL = 'st-panel min-w-0'
+/** Dosyanın beş aşaması; adres çubuğunda `?bolum=` ile durur. Boşsa dosya masası açılır. */
+const RESEARCH_TABS = [['plan', 'Plan'], ['kaynaklar', 'Kaynak ve kanıt'], ['iliskiler', 'İlişkiler'], ['kronoloji', 'Kronoloji'], ['sohbet', 'Soru sor']] as const
+type ResearchTab = (typeof RESEARCH_TABS)[number][0]
+export type View = 'masa' | ResearchTab | 'bulgular' | 'yaz' | 'cekim' | 'yayin'
+const VIEWS: readonly string[] = [...RESEARCH_TABS.map(([t]) => t), 'bulgular', 'yaz', 'cekim', 'yayin']
+export type Go = (to: View, more?: { icerik?: string | null; kaynak?: string | null }) => void
 export type Ctx = { d: Detail; s: Status; reload: () => void; run: (f: () => Promise<unknown>, done?: string) => Promise<boolean>; busy: boolean; locked: boolean; /** Video projesini kurar (varsa bulur) ve stüdyoyu açar. */ studio: (contentId: string) => Promise<boolean> }
 
 export function Arastirma({ id }: { id: string }) {
@@ -28,8 +38,8 @@ export function Arastirma({ id }: { id: string }) {
   const q = useMercek<Detail>(`research/${id}`)
   const st = useMercek<Status>('status')
   const [content, setContent] = useState<string | null>(search.get('icerik'))
-  const [writing, setWriting] = useState(search.get('bolum') === 'yaz')
-  const [tab, setTab] = useState<Tab>(TABS.find(([t]) => t === search.get('bolum'))?.[0] ?? 'dosya')
+  const [source, setSource] = useState<string | null>(search.get('kaynak'))
+  const [view, setView] = useState<View>(() => { const b = search.get('bolum'); return b && VIEWS.includes(b) ? (b as View) : search.get('icerik') ? 'yaz' : 'masa' })
   const [opening, setOpening] = useState(false)
   const c = useMercek<ContentDetail>(content ? `contents/${content}` : null)
   const { busy, act } = useAction()
@@ -40,15 +50,18 @@ export function Arastirma({ id }: { id: string }) {
   const working = !!q.data?.research.busy
   usePoll(working, reload)
 
-  const show = (to: { tab?: Tab; yaz?: boolean; icerik?: string | null }) => {
-    if (to.tab) setTab(to.tab)
-    setWriting(!!to.yaz)
-    setContent(to.icerik ?? null)
-    write({ bolum: to.yaz ? 'yaz' : to.tab && to.tab !== 'dosya' ? to.tab : null, icerik: to.icerik ?? null })
+  const go: Go = (to, more = {}) => {
+    const icerik = more.icerik === undefined ? (['cekim', 'yayin'].includes(to) ? content : null) : more.icerik
+    setView(to)
+    setContent(icerik)
+    setSource(more.kaynak ?? null)
+    write({ bolum: to === 'masa' ? null : to, icerik, kaynak: more.kaynak ?? null })
     window.scrollTo({ top: 0 })
   }
   const studio = async (cid: string) => {
     setOpening(true)
+    const linked = q.data?.contents.find((x) => x.id === cid)?.project_id
+    if (linked && (q.data?.research.state === 'ARCHIVED' || !st.data?.can.research)) { router.push(STUDIO(linked)); return true }
     const ok = await act(async () => { const { projectId } = await api<{ projectId: string }>('POST', `contents/${cid}/media-studio`, {}); router.push(STUDIO(projectId)) })
     if (!ok) setOpening(false)
     return ok
@@ -67,8 +80,8 @@ export function Arastirma({ id }: { id: string }) {
     if (job.error) return void toast.error(job.error, { duration: 9000 })
     if (job.kind !== 'CONTENT') return
     const made = q.data.contents.find((x) => !old.has(x.id))
-    if (!made) return void toast.success('Yeni sürüm hazır')
-    show({ icerik: made.id })
+    if (!made) return void toast.success('Yeni sürüm hazır; farkı görebilirsiniz')
+    go('yaz', { icerik: made.id })
     if (CONTENT_TYPES[made.type].group !== 'VIDEO') return void toast.success('Yazı hazır')
     toast.success('Senaryo hazır; stüdyo açılıyor')
     void studio(made.id)
@@ -82,33 +95,41 @@ export function Arastirma({ id }: { id: string }) {
       const r = d.research
       const ctx: Ctx = { d, s, reload, busy, locked: r.state === 'ARCHIVED' || !s.can.research, run: async (f, done) => { const ok = await act(f, done); reload(); return ok }, studio }
       const open = c.data && c.data.content.id === content ? c.data : null
-      const inWrite = writing || !!content
       const ready = r.own ? hasMaterial(d) : d.claims.length > 0
-      const videos = d.contents.filter((x) => CONTENT_TYPES[x.type].group === 'VIDEO' && !['REJECTED', 'ARCHIVED'].includes(x.state))
+      const live = d.contents.filter((x) => !['REJECTED', 'ARCHIVED'].includes(x.state))
+      const videos = live.filter((x) => CONTENT_TYPES[x.type].group === 'VIDEO')
       const target = videos.find((x) => x.id === content) ?? videos[0]
-      const writingNow = r.busy && r.job?.kind === 'CONTENT'
+      const checks = openChecks(d.claims, d.notes)
+      const tab = RESEARCH_TABS.find(([t]) => t === view)?.[0]
+      // Aşama, dosyanın gerçek durumundan okunur; açık kontrol varken «Bulgular» tamam sayılmaz.
+      const done = { arastirma: ready, bulgular: d.claims.length > 0 && !checks.length, senaryo: live.length > 0, studyo: !!target?.project_id, yayin: live.some((x) => x.state === 'PUBLISHED') }
+      const active = tab ? 'arastirma' : view === 'bulgular' ? 'bulgular' : view === 'yaz' || view === 'cekim' ? 'senaryo' : view === 'yayin' ? 'yayin' : null
+      const stages: Array<{ id: keyof typeof done; label: string; note: string; disabled?: boolean; go: () => void }> = [
+        { id: 'arastirma', label: 'Araştırma', note: r.busy && r.job?.kind !== 'CONTENT' ? 'Sürüyor' : `${d.sources.length} kaynak`, go: () => go(r.own || d.sources.length ? 'kaynaklar' : 'plan') },
+        { id: 'bulgular', label: 'Bulgular', note: checks.length ? `${checks.length} açık kontrol` : d.claims.length ? `${d.claims.length} bulgu` : 'Kayıt yok', go: () => go('bulgular') },
+        { id: 'senaryo', label: 'Senaryo', note: r.busy && r.job?.kind === 'CONTENT' ? 'Yazılıyor' : live.length ? `${live.length} metin` : 'Henüz yok', go: () => go('yaz') },
+        { id: 'studyo', label: 'Stüdyo', note: opening ? 'Açılıyor' : target ? (target.project_id ? 'Proje bağlı' : 'Proje kurulmadı') : 'Senaryo bekliyor', disabled: !target || opening || (ctx.locked && !target.project_id), go: () => target && void studio(target.id) },
+        { id: 'yayin', label: 'Yayın kontrolü', note: live.length ? 'Kontrol, çıktı, karar' : 'Metin bekliyor', disabled: !d.contents.length, go: () => go('yayin', { icerik: content ?? target?.id ?? live[0]?.id ?? d.contents[0]?.id ?? null }) },
+      ]
       return (
-        <div className="mx-auto max-w-6xl space-y-5">
-          <Head ctx={ctx} />
-          <ol aria-label="Adımlar" className="grid gap-2 sm:grid-cols-3">
-            <Step n={1} on={!inWrite} done={ready} title={r.own ? 'Malzeme' : 'Araştırma'} note={r.own ? (ready ? `${d.sources.length} kaynak ve belge` : 'Metninizi ve belgelerinizi ekleyin') : r.busy && !writingNow ? 'Sürüyor' : ready ? `${d.claims.length} bulgu, ${d.sources.length} kaynak` : 'Planı görüp başlatın'} onClick={() => show({ tab: 'dosya' })} />
-            <Step n={2} on={inWrite} done={d.contents.length > 0} title="Senaryo" note={writingNow ? 'Yazılıyor' : d.contents.length ? `${d.contents.length} metin hazır` : 'Ne anlatılacağını yazdırın'} onClick={() => show({ yaz: true })} />
-            <Step n={3} on={false} done={!!target?.project_id} title="Stüdyo" note={opening ? 'Açılıyor' : target ? 'Seslendirin, görüntüleri yerleştirin' : 'Video senaryosu yazılınca açılır'} busy={opening} disabled={!target || opening || (ctx.locked && !target.project_id)} onClick={() => target && (ctx.locked ? router.push(STUDIO(target.project_id!)) : void studio(target.id))} />
-          </ol>
+        <div className="space-y-5">
+          <Head ctx={ctx} onTitle={view === 'masa' ? null : () => go('masa')} />
+          <nav aria-label="Dosya aşamaları" className="overflow-x-auto scrollbar-hide"><ol className="flex min-w-max gap-2 xl:grid xl:min-w-0 xl:grid-cols-5">{stages.map((x) => (
+            <li key={x.id} className="min-w-0"><button type="button" aria-current={active === x.id ? 'step' : undefined} data-selected={active === x.id || undefined} disabled={x.disabled} onClick={x.go} className="st-row !min-h-14 disabled:cursor-not-allowed">
+              {done[x.id] ? <CheckMark className="h-5 w-5 shrink-0 text-[rgb(var(--st-ok))]" aria-label="Tamam" /> : null}
+              <span className="min-w-0"><span className={cn('block whitespace-nowrap', active === x.id ? 'font-bold' : 'font-semibold', x.disabled ? 'text-[rgb(var(--color-muted))]' : 'text-[rgb(var(--color-text))]')}>{x.label}</span><span className="st-meta block whitespace-nowrap">{x.note}</span></span>
+            </button></li>
+          ))}</ol></nav>
 
-          {!inWrite ? (
-            <>
-              {r.own ? <section aria-label="Malzeme" className={cn(PANEL, 'p-5 sm:p-6')}><SourcePanel ctx={ctx} /></section> : (
-                <section aria-label="Araştırma" className={PANEL}>
-                  <div role="tablist" aria-label="Araştırma bölümleri" className="flex gap-1 overflow-x-auto border-b border-[rgb(var(--color-border))] px-3">{TABS.map(([t, l]) => <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => show({ tab: t })} className={cn('whitespace-nowrap border-b-2 px-3 py-3 text-sm', tab === t ? 'border-[rgb(var(--color-brand))] font-semibold' : `border-transparent ${MUTED} hover:text-[rgb(var(--color-text))]`)}>{l}</button>)}</div>
-                  <div className="p-5 sm:p-6">{tab === 'kaynaklar' ? <SourcePanel ctx={ctx} /> : tab === 'iliskiler' ? <MapTab ctx={ctx} /> : tab === 'kronoloji' ? <Timeline ctx={ctx} /> : tab === 'sohbet' ? <Chat ctx={ctx} /> : <FileTab ctx={ctx} />}</div>
-                </section>
-              )}
-              {ready && !r.busy && !ctx.locked ? <div className="sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-5 py-3 shadow-lg"><p className="text-sm">{r.own ? 'Malzemeniz tamamsa senaryoya geçin.' : 'Araştırma hazır. Şimdi ne anlatacağınızı seçin.'}</p><Btn kind="primary" onClick={() => show({ yaz: true })}>Senaryoya geç</Btn></div> : null}
+          {view === 'masa' ? <Desk ctx={ctx} go={go} ready={ready} opening={opening} />
+            : tab ? <>
+              <Tabs label="Araştırma bölümleri" value={tab} onChange={(t) => go(t)} options={RESEARCH_TABS.filter(([t]) => !r.own || (t !== 'plan' && t !== 'sohbet')).map(([t, l]) => ({ id: t, label: l }))} />
+              {tab === 'kaynaklar' ? <><SourceDesk key={source ?? ''} ctx={ctx} first={source} /><Notes ctx={ctx} /></> : <section className="st-panel p-4 sm:p-5">{tab === 'iliskiler' ? <MapTab ctx={ctx} /> : tab === 'kronoloji' ? <Timeline ctx={ctx} /> : tab === 'sohbet' ? <Chat ctx={ctx} /> : <PlanTab ctx={ctx} />}</section>}
             </>
-          ) : content ? (open ? <Editor key={`${open.content.id}:${open.content.revision}`} c={open} ctx={ctx} opening={opening} back={() => show({ yaz: true })} /> : <Load q={c}>{() => null}</Load>) : (
-            <Write ctx={ctx} onOpen={(cid) => show({ icerik: cid })} />
-          )}
+              : view === 'bulgular' ? <Findings ctx={ctx} />
+                : view === 'yayin' ? (content ? (open ? <PublishCheck key={open.content.id} c={open} ctx={ctx} go={go} opening={opening} /> : <Load q={c}>{() => null}</Load>) : <div className="st-panel"><EmptyState icon={ShieldCheck} title="Kontrol edilecek metin yok" text="Önce Senaryo aşamasında bir metin hazırlayın." action={<Button variant="primary" onClick={() => go('yaz')}>Senaryoya git</Button>} /></div>)
+                  : content ? (open ? (view === 'cekim' && open.content.group === 'VIDEO' ? <ShotList c={open} ctx={ctx} go={go} opening={opening} /> : <Editor key={`${open.content.id}:${open.content.revision}`} c={open} ctx={ctx} go={go} opening={opening} />) : <Load q={c}>{() => null}</Load>)
+                    : <Write ctx={ctx} onOpen={(cid) => go('yaz', { icerik: cid })} />}
         </div>
       )
     }}</Load>}</Load>
@@ -116,26 +137,20 @@ export function Arastirma({ id }: { id: string }) {
 }
 
 const hasMaterial = (d: Detail) => d.sources.some((x) => ['READ', 'QUOTE_OK', 'CONFIRMED'].includes(x.verification) || (!!x.documentId && x.verification === 'UNREAD'))
-function Step({ n, on, done, title, note, busy, disabled, onClick }: { n: number; on: boolean; done: boolean; title: string; note: string; busy?: boolean; disabled?: boolean; onClick: () => void }) {
-  return (
-    <li><button type="button" aria-current={on ? 'step' : undefined} disabled={disabled} onClick={onClick} className={cn('flex w-full items-center gap-3 rounded-2xl border bg-[rgb(var(--color-card))] px-4 py-3 text-left transition-colors disabled:cursor-not-allowed', on ? 'border-[rgb(var(--color-brand))]' : 'border-[rgb(var(--color-border))] enabled:hover:border-[rgb(var(--border-strong))]')}>
-      <span aria-hidden className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-semibold tabular-nums', on ? 'bg-[rgb(var(--color-brand))] text-white' : done ? 'bg-emerald-600 text-white' : 'bg-[rgb(var(--color-surface))]')}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : done && !on ? <CheckMark className="h-4 w-4" /> : n}</span>
-      <span className="min-w-0"><span className={cn('block text-[15px] font-semibold', disabled && MUTED)}>{title}</span><span className={cn('block truncate text-xs', MUTED)}>{note}</span></span>
-    </button></li>
-  )
-}
 
 export const H = ({ children, right }: { children: ReactNode; right?: ReactNode }) => <div className="mb-2 flex items-center justify-between gap-2"><h3 className="text-sm font-semibold">{children}</h3>{right}</div>
 
-function Head({ ctx: { d, s, run, busy, locked } }: { ctx: Ctx }) {
+function Head({ ctx: { d, s, run, busy, locked }, onTitle }: { ctx: Ctx; onTitle: (() => void) | null }) {
   const r = d.research
   const [ask, setAsk] = useState<null | 'start' | 'archive' | 'edit'>(null)
   const label = r.state === 'RESEARCH_COMPLETE' ? 'Yeniden araştır' : r.stalled || ['PAUSED', 'FAILED', 'NEEDS_SOURCES'].includes(r.state) ? 'Devam et' : 'Araştırmayı başlat'
   return (
     <header>
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 flex-1 basis-72"><h1 className="text-xl font-bold leading-snug tracking-tight sm:text-2xl">{r.title}</h1>
-          <p className={cn('mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs', MUTED)}>{r.own && r.state === 'DRAFT' && !r.stalled ? null : <Badge tone={r.stalled ? 'warn' : stateTone(r.state)}>{r.stalled ? 'Yarıda kaldı' : STATE_LABEL[r.state]}</Badge>}{r.own ? <span>Kendi araştırmam</span> : <><span>{DEPTH_LABEL[r.depth]}</span><span>{s.names.profiles[r.profile]}</span><span>{r.webSearch ? 'Web araması açık' : 'Web araması kapalı'}</span></>}<span>{usd(d.cost.usd)} harcandı, sınır {usd(capOf(r.limits.maxCostUsd, s))}</span></p></div>
+        <div className="min-w-0 flex-1 basis-72">
+          {onTitle ? <button type="button" onClick={onTitle} className="st-link mb-1 inline-flex items-center gap-1"><ArrowLeft className="h-4 w-4" aria-hidden />Dosya masası</button> : null}
+          <h1 className="st-h1">{r.title}</h1>
+          <p className="st-meta mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1"><span>{r.own ? 'Kendi araştırmam' : `Araştırma sürümü ${d.runs || '—'}`}</span>{r.own && r.state === 'DRAFT' && !r.stalled ? null : r.stalled ? <Mark tone="warn">Yarıda kaldı</Mark> : <StatePill state={r.state} />}{r.own ? null : <span>{DEPTH_LABEL[r.depth]} • {s.names.profiles[r.profile]} • {r.webSearch ? 'web araması açık' : 'web araması kapalı'}</span>}<span>{usd(d.cost.usd)} harcandı, sınır {usd(capOf(r.limits.maxCostUsd, s))}</span></p></div>
         <div className="flex flex-wrap gap-2">
           {r.busy ? <Btn kind="danger" busy={busy} onClick={() => void run(() => api('POST', `research/${r.id}/stop`), 'Durduruldu; bulunanlar kaydedildi')}><CircleStop className="h-4 w-4" aria-hidden />Durdur</Btn> : r.plan && !locked ? <Btn kind={r.state === 'RESEARCH_COMPLETE' ? 'ghost' : 'primary'} disabled={!s.ready} title={s.blockText ?? undefined} onClick={() => setAsk('start')}><Play className="h-4 w-4" aria-hidden />{label}</Btn> : null}
           {!locked && !r.busy ? <Btn onClick={() => setAsk('edit')}>Düzenle</Btn> : null}
@@ -191,101 +206,19 @@ function EditResearch({ d, s, onClose, run }: { d: Detail; s: Status; onClose: (
   )
 }
 
-// ── Sol panel ───────────────────────────────────────────────────────────────
-function SourcePanel({ ctx }: { ctx: Ctx }) {
-  const { d, run, busy, locked } = ctx
-  const [view, setView] = useState<Source | null>(null)
-  const [doc, setDoc] = useState<Doc | null>(null)
-  const [add, setAdd] = useState(false)
-  const [over, setOver] = useState(false)
-  const picker = useRef<HTMLInputElement>(null)
-  const upload = (files: File[]) => run(async () => { for (const f of files) await uploadDocument(d.research.id, f) }, 'Belge yüklendi')
-  return (
-    <div className="space-y-6">
-      {locked ? null : (
-        <div onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); const l = Array.from(e.dataTransfer.files); if (l.length) void upload(l) }} className={cn('flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-dashed px-5 py-5', over ? 'border-[rgb(var(--color-brand))] bg-[rgb(var(--color-brand)/0.06)]' : 'border-[rgb(var(--color-border))]')}>
-          <p className="min-w-0 flex-1 basis-60 text-sm"><span className="block font-semibold">Belgeleri buraya bırakın</span><span className={MUTED}>PDF, görsel ya da düz metin; dosya başına 15 MB.</span></p>
-          <span className="flex flex-wrap gap-2"><Btn busy={busy} onClick={() => picker.current?.click()}><Upload className="h-4 w-4" aria-hidden />Dosya seç</Btn><Btn onClick={() => setAdd(true)}>Bağlantı ya da haber ekle</Btn></span>
-        </div>
-      )}
-      <div className="grid gap-6 lg:grid-cols-2">
-      <section><H>Kaynaklar ({d.sources.filter((s) => !s.documentId).length})</H>
-        <ul className="space-y-1">{d.sources.filter((s) => !s.documentId).map((s) => { const v = VERIFICATION[s.verification]!; return <li key={s.id}><button type="button" onClick={() => setView(s)} className="w-full rounded-lg px-2 py-2 text-left hover:bg-slate-500/10"><span className="line-clamp-2 text-sm">{s.name}</span><span className={cn('mt-1 flex flex-wrap items-center gap-1.5 text-[11px]', MUTED)}><Badge tone={v[1]}>{v[0]}</Badge>{s.kindText}{s.suspicious ? <Badge tone="bad">Şüpheli metin</Badge> : null}</span></button></li> })}</ul>
-        {!d.sources.some((s) => !s.documentId) ? <p className={cn('text-sm', MUTED)}>Henüz kaynak yok.</p> : null}
-      </section>
-      <section><H>Belgeler ({d.documents.length})</H>
-        <input ref={picker} hidden type="file" multiple accept={ACCEPT} onChange={(e) => { const l = Array.from(e.target.files ?? []); e.target.value = ''; if (l.length) void upload(l) }} />
-        <ul className="space-y-1">{d.documents.map((x) => { const s = d.sources.find((y) => y.documentId === x.id); return <li key={x.id} className="rounded-lg px-2 py-2 hover:bg-slate-500/10"><button type="button" className="block w-full truncate text-left text-sm" onClick={() => setDoc(x)}>{x.name}</button><span className="mt-1 flex flex-wrap items-center gap-1.5">{d.research.own ? null : <Badge tone={x.status === 'ANALYZED' ? 'ok' : x.status === 'FAILED' ? 'bad' : 'mute'}>{x.status === 'ANALYZED' ? 'İncelendi' : x.status === 'FAILED' ? 'İncelenemedi' : 'Bekliyor'}</Badge>}{s ? <button type="button" onClick={() => setView(s)}><Badge tone={VERIFICATION[s.verification]![1]}>{VERIFICATION[s.verification]![0]}</Badge></button> : null}</span></li> })}</ul>
-        {!d.documents.length ? <p className={cn('text-sm', MUTED)}>Henüz belge yok.</p> : null}
-      </section>
-      </div>
-      <Notes ctx={ctx} />
-      {view ? <SourceView s={d.sources.find((x) => x.id === view.id) ?? view} ctx={ctx} onClose={() => setView(null)} /> : null}
-      {doc ? <DocView doc={doc} onClose={() => setDoc(null)} /> : null}
-      {add ? <AddSource ctx={ctx} onClose={() => setAdd(false)} /> : null}
-    </div>
-  )
-}
-function SourceView({ s, ctx: { s: st, run, busy }, onClose }: { s: Source; ctx: Ctx; onClose: () => void }) {
-  const set = (verification: string) => void run(() => api('POST', `sources/${s.id}/review`, { verification }), 'Karar kaydedildi')
-  const v = VERIFICATION[s.verification]!
-  return (
-    <Modal title={s.name} wide onClose={onClose}>
-      <p className="flex flex-wrap items-center gap-2 text-sm"><Badge tone={v[1]}>{v[0]}</Badge>{s.kindText}{s.note ? <span className={MUTED}>{s.note}</span> : null}</p>
-      {s.suspicious ? <p role="alert" className="rounded-lg bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-300">Bu metin yapay zekâya talimat vermeye çalışan ifadeler içeriyor. İçerik yalnız veri olarak işlendi; kaynağa temkinli yaklaşın.</p> : null}
-      <dl className="grid gap-2 text-sm sm:grid-cols-2"><div><dt className={MUTED}>Yayın tarihi</dt><dd>{s.publishedAt ? date(s.publishedAt) : 'Bilinmiyor'}</dd></div><div><dt className={MUTED}>Erişim tarihi</dt><dd>{date(s.accessedAt)}</dd></div>{s.url ? <div className="min-w-0 sm:col-span-2"><dt className={MUTED}>Adres</dt><dd><a href={s.url} target="_blank" rel="noopener noreferrer nofollow" className="break-all text-[rgb(var(--text-link))] underline">{s.url}</a></dd></div> : null}</dl>
-      {s.finding ? <div><h3 className="text-sm font-semibold">Elde edilen bilgi</h3><p className="mt-1 text-sm">{s.finding}</p></div> : null}
-      {s.quote ? <blockquote className="border-l-2 border-[rgb(var(--color-brand))] pl-3 text-sm">“{s.quote}”{s.location && !s.location.startsWith('haber:') ? <span className={cn('block text-xs', MUTED)}>{s.location}</span> : null}</blockquote> : null}
-      {s.excerpt ? <div><h3 className="text-sm font-semibold">Okunan metinden</h3><p className={cn('mt-1 whitespace-pre-line text-sm', MUTED)}>{s.excerpt}</p></div> : null}
-      {st.can.approve ? <div className="flex flex-wrap gap-2"><Btn busy={busy} disabled={['UNREAD', 'UNREACHABLE'].includes(s.verification)} onClick={() => set('CONFIRMED')}>Kaynağı onayla</Btn><Btn kind="danger" busy={busy} onClick={() => set('REJECTED')}>Reddet</Btn></div> : null}
-    </Modal>
-  )
-}
-function AddSource({ ctx: { d, run }, onClose }: { ctx: Ctx; onClose: () => void }) {
-  const [url, setUrl] = useState('')
-  const [q, setQ] = useState('')
-  const [hits, setHits] = useState<Array<{ id: string; title: string; summary: string; publishedAt: string | null }> | null>(null)
-  const { busy, act } = useAction()
-  return (
-    <Modal title="Kaynak ekle" onClose={onClose}>
-      <form className="space-y-2" onSubmit={async (e) => { e.preventDefault(); if (await run(() => api('POST', `research/${d.research.id}/sources`, { url: url.trim() }), 'Kaynak eklendi')) onClose() }}><F label="Web adresi" hint="Sayfa hemen okunur; ücretli çağrı yapılmaz."><input type="url" required className={FIELD} placeholder="https://" value={url} onChange={(e) => setUrl(e.target.value)} /></F><Btn type="submit" kind="primary">Ekle</Btn></form>
-      <form className="space-y-2 border-t border-[rgb(var(--color-border))] pt-4" onSubmit={(e) => { e.preventDefault(); void act(async () => setHits((await api<{ items: NonNullable<typeof hits> }>('GET', `archive?q=${encodeURIComponent(q)}`)).items)) }}><F label="NaHaber arşivinde ara"><input required minLength={4} className={FIELD} value={q} onChange={(e) => setQ(e.target.value)} /></F><Btn type="submit" busy={busy}>Ara</Btn></form>
-      {hits ? hits.length ? <ul className="divide-y divide-[rgb(var(--color-border))]">{hits.map((h) => <li key={h.id} className="flex items-start justify-between gap-3 py-2"><span className="min-w-0 text-sm">{h.title}<span className={cn('block text-xs', MUTED)}>{date(h.publishedAt)}</span></span><Btn onClick={() => void run(() => api('POST', `research/${d.research.id}/sources`, { newsId: h.id }), 'Haber eklendi')}>Ekle</Btn></li>)}</ul> : <p className={cn('text-sm', MUTED)}>Eşleşen haber yok.</p> : null}
-    </Modal>
-  )
-}
-const NOTE_KIND = { OPEN_QUESTION: 'Cevapsız sorular', CONTRADICTION: 'Çelişkiler', COUNTERVIEW: 'Karşı görüşler', NOTE: 'Notlar' } as const
-function Notes({ ctx: { d, run, busy, locked } }: { ctx: Ctx }) {
-  const [text, setText] = useState('')
-  const [kind, setKind] = useState('NOTE')
-  const item = (n: Note) => <li key={n.id} className="text-sm"><label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={n.resolved} disabled={locked} onChange={(e) => void run(() => api('PATCH', `notes/${n.id}`, { resolved: e.target.checked }))} /><span className={cn(n.resolved && 'line-through opacity-60')}>{n.body}</span></label></li>
-  return (
-    <section className="space-y-4">
-      {(Object.keys(NOTE_KIND) as Array<keyof typeof NOTE_KIND>).map((k) => { const l = d.notes.filter((n) => n.kind === k); return l.length ? <div key={k}><H>{NOTE_KIND[k]}</H><ul className="space-y-1.5">{l.map(item)}</ul></div> : null })}
-      {locked ? null : <details><summary className={cn('cursor-pointer text-sm', MUTED)}>Not ekle</summary><form className="mt-3 max-w-xl space-y-2" onSubmit={async (e) => { e.preventDefault(); if (await run(() => api('POST', `research/${d.research.id}/notes`, { kind, body: text }))) setText('') }}><Sel label="Not türü" value={kind} onChange={setKind} options={[['NOTE', 'Not'], ['OPEN_QUESTION', 'Cevapsız soru'], ['CONTRADICTION', 'Çelişki'], ['COUNTERVIEW', 'Karşı görüş']]} /><textarea aria-label="Not" required rows={2} className={AREA} value={text} onChange={(e) => setText(e.target.value)} /><Btn type="submit" busy={busy}>Kaydet</Btn></form></details>}
-    </section>
-  )
-}
-
-// ── Orta panel ──────────────────────────────────────────────────────────────
-function FileTab({ ctx }: { ctx: Ctx }) {
+function PlanTab({ ctx }: { ctx: Ctx }) {
   const { d, s, run, busy, locked } = ctx
   const r = d.research
   const [edit, setEdit] = useState(false)
   const p = r.plan
-  const list = (t: string, l: string[]) => (l.length ? <div><h4 className={cn('text-xs font-medium', MUTED)}>{t}</h4><ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm">{l.map((x, i) => <li key={i}>{x}</li>)}</ul></div> : null)
-  const plan = (
-      <section><H right={locked || r.busy ? null : <span className="flex gap-2">{p ? <Btn onClick={() => setEdit(true)}>Planı düzenle</Btn> : <Btn onClick={() => setEdit(true)}>Elle yaz</Btn>}<Btn kind={p ? 'ghost' : 'primary'} busy={busy} disabled={!s.ready} title={s.blockText ?? undefined} onClick={() => void run(() => api('POST', `research/${r.id}/plan`))}>{p ? 'Yeniden hazırlat' : 'Planı hazırlat'}</Btn></span>}>Araştırma planı</H>
-        {p ? <div className="space-y-3"><p className="text-sm">{p.purpose}</p>{p.scope ? <p className={cn('text-sm', MUTED)}>{p.scope}</p> : null}<div className="grid gap-3 md:grid-cols-2">{list('Araştırma soruları', p.questions)}{list('Bakılacak kaynaklar', p.sourceTargets)}{list('Riskler', p.risks ?? [])}{list('Eksik bilgi', p.missing ?? [])}</div><p className={cn('text-xs', MUTED)}>{r.planApprovedAt ? `Plan ${date(r.planApprovedAt)} tarihinde onaylandı.` : `Onay bekliyor. Tahmini üst tutar ${usd(d.estimate.totalUsd)}.`}</p></div> : <p className={cn('text-sm', MUTED)}>{r.question}</p>}
-      </section>
-  )
+  const list = (t: string, l: string[]) => (l.length ? <div><h3 className="st-h3">{t}</h3><ul className="st-text mt-1 list-disc space-y-1 pl-5">{l.map((x, i) => <li key={i}>{x}</li>)}</ul></div> : null)
   return (
     <div className="space-y-6">
-      {d.claims.length ? <Trust ctx={ctx} /> : null}
-      {d.claims.length || r.summary ? <>{r.summary ? <section><H>Özet</H><p className="whitespace-pre-line text-sm leading-relaxed">{r.summary}</p></section> : null}
-
-      <Claims ctx={ctx} /><details><summary className="cursor-pointer text-sm font-semibold">Araştırma planı</summary><div className="mt-3">{plan}</div></details></> : <>{plan}<Claims ctx={ctx} /></>}
-      {r.log.length ? <details><summary className="cursor-pointer text-sm font-semibold">Araştırma günlüğü</summary><ol className="mt-2 space-y-1 text-xs">{[...r.log].reverse().map((l, i) => <li key={i} className={MUTED}>{date(new Date(l.at).toISOString())} · {l.note}</li>)}</ol></details> : null}
+      <section>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="st-h2">Araştırma planı</h2>{locked || r.busy ? null : <span className="flex flex-wrap gap-2"><Button onClick={() => setEdit(true)}>{p ? 'Planı düzenle' : 'Elle yaz'}</Button><Button variant={p ? 'secondary' : 'primary'} busy={busy} disabled={!s.ready} title={s.blockText ?? undefined} onClick={() => void run(() => api('POST', `research/${r.id}/plan`))}>{p ? 'Yeniden hazırlat' : 'Planı AI’a hazırlat'}</Button></span>}</div>
+        {p ? <div className="space-y-4"><p className="st-text">{p.purpose}</p>{p.scope ? <p className="st-meta">{p.scope}</p> : null}<div className="grid gap-4 md:grid-cols-2">{list('Araştırma soruları', p.questions)}{list('Bakılacak kaynaklar', p.sourceTargets)}{list('Riskler', p.risks ?? [])}{list('Eksik bilgi', p.missing ?? [])}</div><p className="st-meta">{r.planApprovedAt ? `Plan ${date(r.planApprovedAt)} tarihinde onaylandı.` : `Onay bekliyor. Tahmini üst tutar ${usd(d.estimate.totalUsd)}.`}</p></div> : <><p className="st-text">{r.question}</p><p className="st-meta mt-2">Planı AI hazırlarsa küçük bir ücret yazılır. Araştırma, planı ve tutarı onaylamadan başlamaz.</p></>}
+      </section>
+      {r.log.length ? <details><summary className="cursor-pointer text-[14px] font-semibold">Araştırma günlüğü</summary><ol className="mt-2 space-y-1">{[...r.log].reverse().map((l, i) => <li key={i} className="st-meta">{date(new Date(l.at).toISOString())} • {l.note}</li>)}</ol></details> : null}
       {edit ? <PlanEdit ctx={ctx} onClose={() => setEdit(false)} /> : null}
     </div>
   )
@@ -301,34 +234,6 @@ function PlanEdit({ ctx: { d, run }, onClose }: { ctx: Ctx; onClose: () => void 
       <F label="Amaç"><textarea rows={2} className={AREA} value={purpose} onChange={(e) => setPurpose(e.target.value)} /></F><F label="Kapsam"><textarea rows={2} className={AREA} value={scope} onChange={(e) => setScope(e.target.value)} /></F>
       <div className="grid gap-3 sm:grid-cols-2">{FIELDS.map(([k, t]) => <F key={k} label={t} hint="Her satıra bir madde"><textarea rows={4} className={AREA} value={l[k]} onChange={(e) => setL((x) => ({ ...x, [k]: e.target.value }))} /></F>)}</div>
       <div className="flex justify-end gap-2"><Btn onClick={onClose}>Vazgeç</Btn><Btn kind="primary" onClick={async () => { if (await run(() => api('PUT', `research/${d.research.id}/plan`, { ...(p.title ? { title: p.title } : {}), purpose, scope, ...Object.fromEntries(FIELDS.map(([k]) => [k, l[k]!.split('\n').map((x) => x.trim()).filter(Boolean)])) }), 'Plan kaydedildi')) onClose() }}>Kaydet</Btn></div>
-    </Modal>
-  )
-}
-function Claims({ ctx }: { ctx: Ctx }) {
-  const { d, s, locked } = ctx
-  const [open, setOpen] = useState<Claim | 'new' | null>(null)
-  return (
-    <section><H right={locked ? null : <Btn onClick={() => setOpen('new')}>İddia ekle</Btn>}>İddialar ({d.claims.length})</H>
-      {d.claims.length ? <ul className="divide-y divide-[rgb(var(--color-border))]">{d.claims.map((c) => { const v = CLAIM_STATUS[c.status]!; return <li key={c.id}><button type="button" disabled={!s.can.approve || locked} onClick={() => setOpen(c)} className="w-full py-3 text-left enabled:hover:text-[rgb(var(--text-link))]"><span className={cn('block text-sm', c.main && 'font-semibold')}>{c.text}</span><span className={cn('mt-1 flex flex-wrap items-center gap-2 text-xs', MUTED)}><Badge tone={v[1]}>{v[0]}</Badge>{CLAIM_KIND[c.kind]}<span>{c.source_ids.length ? `${c.source_ids.length} kaynak` : 'Kaynak yok'}</span>{c.reviewed_by ? <span>Editör kararı</span> : null}{c.note ? <span>{c.note}</span> : null}</span></button></li> })}</ul> : <p className={cn('text-sm', MUTED)}>Henüz iddia yok.</p>}
-      {open ? <ClaimEdit c={open === 'new' ? null : open} ctx={ctx} onClose={() => setOpen(null)} /> : null}
-    </section>
-  )
-}
-function ClaimEdit({ c, ctx: { d, run }, onClose }: { c: Claim | null; ctx: Ctx; onClose: () => void }) {
-  const [f, setF] = useState({ text: c?.text ?? '', kind: c?.kind ?? 'FACT', main: c?.main ?? false, note: c?.note ?? '', status: c?.status ?? 'UNVERIFIED', sourceIds: c?.source_ids ?? [] })
-  const readable = f.sourceIds.some((x) => ['READ', 'QUOTE_OK', 'CONFIRMED'].includes(d.sources.find((s) => s.id === x)?.verification ?? ''))
-  const save = async () => {
-    const ok = await run(() => (c ? api('PATCH', `claims/${c.id}`, { main: f.main, note: f.note, sourceIds: f.sourceIds, ...(f.text !== c.text ? { text: f.text } : {}), ...(f.status !== c.status || f.text !== c.text ? { status: f.status } : {}) }) : api('POST', `research/${d.research.id}/claims`, { text: f.text, kind: f.kind, main: f.main, sourceIds: f.sourceIds })), 'Kaydedildi')
-    if (ok) onClose()
-  }
-  return (
-    <Modal title={c ? 'İddiayı değerlendir' : 'İddia ekle'} onClose={onClose}>
-      <F label="İddia"><textarea rows={3} className={AREA} value={f.text} onChange={(e) => setF({ ...f, text: e.target.value })} /></F>
-      {c ? <F label="Karar" hint={readable ? undefined : 'Okunmuş kaynağı olmayan iddia “Doğrulandı” yapılamaz.'}><Sel value={f.status} onChange={(status) => setF({ ...f, status })} options={Object.entries(CLAIM_STATUS).map(([k, v]) => [k, v[0]] as const)} /></F> : <F label="Tür"><Sel value={f.kind} onChange={(kind) => setF({ ...f, kind })} options={Object.entries(CLAIM_KIND)} /></F>}
-      <Check checked={f.main} onChange={(main) => setF({ ...f, main })}>Ana iddia (doğrulanmadan içerik onaylanamaz)</Check>
-      {c ? <F label="Not"><input className={FIELD} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></F> : null}
-      <fieldset><legend className="mb-1 text-xs font-medium">Dayandığı kaynaklar</legend><div className="max-h-52 space-y-2 overflow-y-auto">{d.sources.map((s) => <Check key={s.id} checked={f.sourceIds.includes(s.id)} onChange={(on) => setF({ ...f, sourceIds: on ? [...f.sourceIds, s.id] : f.sourceIds.filter((x) => x !== s.id) })}>{s.name} <span className={MUTED}>({VERIFICATION[s.verification]![0]})</span></Check>)}</div></fieldset>
-      <div className="flex justify-end gap-2"><Btn onClick={onClose}>Vazgeç</Btn><Btn kind="primary" onClick={() => void save()}>Kaydet</Btn></div>
     </Modal>
   )
 }
@@ -388,18 +293,12 @@ function Chat({ ctx: { d, s, run, busy, locked } }: { ctx: Ctx }) {
   return (
     <div className="space-y-4">
       <p className={cn('text-xs', MUTED)}>Yanıtlar yalnız bu dosyadaki kaynaklara dayanır; web araması yapmaz.</p>
-      <ol className="space-y-3" aria-live="polite">{l.map((n) => <li key={n.id} className={cn('max-w-[90%] whitespace-pre-line rounded-2xl px-4 py-2.5 text-sm', n.kind === 'CHAT_USER' ? 'ml-auto w-fit bg-[rgb(var(--color-brand))] text-white' : 'bg-slate-500/10')}>{n.body}</li>)}{wait ? <li className={cn('text-sm', MUTED)}>Yanıt hazırlanıyor…</li> : null}</ol>
+      <ol className="space-y-3" aria-live="polite">{l.map((n) => <li key={n.id} className={cn('max-w-[90%] whitespace-pre-line rounded-2xl px-4 py-2.5 text-sm', n.kind === 'CHAT_USER' ? 'ml-auto w-fit bg-[rgb(var(--st-info-soft))] text-[rgb(var(--st-info))]' : 'bg-slate-500/10')}>{n.body}</li>)}{wait ? <li className={cn('text-sm', MUTED)}>Yanıt hazırlanıyor…</li> : null}</ol>
       <form className="flex items-end gap-2" onSubmit={async (e) => { e.preventDefault(); if (await run(() => api('POST', `research/${d.research.id}/chat`, { question: q }))) setQ('') }}><textarea aria-label="Soru" required rows={2} maxLength={2000} className={AREA} placeholder="Dosyaya bir soru sorun" value={q} onChange={(e) => setQ(e.target.value)} /><Btn type="submit" kind="primary" busy={busy} disabled={!s.ready || locked || d.research.busy} title={s.blockText ?? undefined}><Send className="h-4 w-4" aria-hidden />Sor</Btn></form>
     </div>
   )
 }
 
-// ── Sağ panel ───────────────────────────────────────────────────────────────
-function Trust({ ctx: { d } }: { ctx: Ctx }) {
-  const n = (s: string) => d.claims.filter((c) => c.status === s).length
-  const read = d.sources.filter((s) => ['READ', 'QUOTE_OK', 'CONFIRMED'].includes(s.verification)).length
-  return <section aria-label="Doğrulama"><dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3 lg:grid-cols-6">{([['Doğrulanan iddia', n('VERIFIED')], ['Doğrulanmayan', n('UNVERIFIED')], ['Tartışmalı', n('DISPUTED')], ['Çürütülen', n('REFUTED')], ['Okunan kaynak', `${read}/${d.sources.length}`], ['Doğrulanan bağlantı', `${d.links.filter((l) => l.verified).length}/${d.links.length}`]] as const).map(([k, v]) => <div key={k} className="rounded-lg bg-slate-500/10 px-3 py-2"><dt className={cn('text-xs', MUTED)}>{k}</dt><dd className="font-semibold tabular-nums">{v}</dd></div>)}</dl></section>
-}
 const WRITINGS = CONTENT_TYPE_IDS.filter((x) => CONTENT_TYPES[x].group !== 'VIDEO')
 const VIDEOS: Array<{ id: ContentTypeId; name: string; say: string; icon: LucideIcon; seconds: number[]; start: number; aspect: string }> = [
   { id: 'REELS', name: 'Kısa video', say: 'Dikey; Instagram, TikTok ve Shorts için', icon: Smartphone, seconds: [30, 60, 90, 180], start: 60, aspect: '9:16' },
@@ -408,7 +307,7 @@ const VIDEOS: Array<{ id: ContentTypeId; name: string; say: string; icon: Lucide
   { id: 'PODCAST', name: 'Podcast', say: 'Yalnız dinlemek için yazılır', icon: Mic, seconds: [300, 600, 900, 1200], start: 600, aspect: '16:9' },
 ]
 const length = (sec: number) => (sec % 60 ? `${sec} sn` : `${sec / 60} dk`)
-const CHOICE = (on: boolean) => cn('rounded-xl border text-left transition-colors', on ? 'border-[rgb(var(--color-brand))] bg-[rgb(var(--color-brand)/0.06)]' : 'border-[rgb(var(--color-border))] hover:border-[rgb(var(--border-strong))]')
+const CHOICE = (on: boolean) => cn('rounded-xl border text-left transition-colors', on ? 'border-[rgb(var(--st-info))] bg-[rgb(var(--st-info-soft))]' : 'border-[rgb(var(--color-border))] hover:border-[rgb(var(--border-strong))]')
 
 /** İkinci adım: hazır metinler ve yeni yazdırma. Yazım sürerken yalnız ilerleme görünür. */
 function Write({ ctx, onOpen }: { ctx: Ctx; onOpen: (id: string) => void }) {
@@ -466,14 +365,14 @@ function Produce({ ctx: { d, s, run, busy, locked } }: { ctx: Ctx }) {
   return (
     <form className={cn(PANEL, 'space-y-7 p-5 sm:p-6')} onSubmit={(e) => { e.preventDefault(); void run(() => api('POST', `research/${d.research.id}/contents`, { type, profile: f.profile, instruction: f.instruction, ...(video ? { seconds: sec, aspect: f.aspect } : {}) })) }}>
       <fieldset><legend className="text-lg font-semibold">Ne hazırlansın?</legend>
-        <div role="radiogroup" aria-label="Tür" className="mt-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">{VIDEOS.map((v) => <button key={v.id} type="button" role="radio" aria-checked={type === v.id} onClick={() => pick(v)} className={cn(CHOICE(type === v.id), 'flex gap-3 p-4 lg:flex-col')}><v.icon className={cn('h-6 w-6 shrink-0', type === v.id ? 'text-[rgb(var(--color-brand))]' : MUTED)} aria-hidden /><span><span className="block text-[15px] font-semibold">{v.name}</span><span className={cn('mt-0.5 block text-xs leading-relaxed', MUTED)}>{v.say}</span></span></button>)}</div>
+        <div role="radiogroup" aria-label="Tür" className="mt-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">{VIDEOS.map((v) => <button key={v.id} type="button" role="radio" aria-checked={type === v.id} onClick={() => pick(v)} className={cn(CHOICE(type === v.id), 'flex gap-3 p-4 lg:flex-col')}><v.icon className={cn('h-6 w-6 shrink-0', type === v.id ? 'text-[rgb(var(--st-info))]' : MUTED)} aria-hidden /><span><span className="block text-[15px] font-semibold">{v.name}</span><span className={cn('mt-0.5 block text-xs leading-relaxed', MUTED)}>{v.say}</span></span></button>)}</div>
         <div className="mt-3 flex flex-wrap items-center gap-3 text-sm"><span>Video değil, yazı istiyorum:</span><span className="w-64 max-w-full"><Sel label="Yazı türü" value={video ? '' : type} onChange={(v) => (v ? setType(v as ContentTypeId) : pick(VIDEOS[0]!))} options={[['', 'Yazı türü seçin'], ...WRITINGS.map((x) => [x, CONTENT_TYPES[x].name] as const)]} /></span></div>
       </fieldset>
       {kind ? (
         <fieldset><legend className="text-sm font-semibold">Uzunluk</legend>
           <div role="radiogroup" aria-label="Uzunluk" className="mt-2 flex flex-wrap items-center gap-2">
-            {kind.seconds.map((x) => { const on = !f.other && f.seconds === x; return <button key={x} type="button" role="radio" aria-checked={on} onClick={() => set({ seconds: x, other: false })} className={cn('h-10 rounded-full border px-4 text-sm font-medium tabular-nums', on ? 'border-[rgb(var(--color-brand))] bg-[rgb(var(--color-brand))] text-white' : 'border-[rgb(var(--color-border))] hover:border-[rgb(var(--border-strong))]')}>{length(x)}</button> })}
-            <button type="button" role="radio" aria-checked={f.other} onClick={() => set({ other: true })} className={cn('h-10 rounded-full border px-4 text-sm font-medium', f.other ? 'border-[rgb(var(--color-brand))] bg-[rgb(var(--color-brand))] text-white' : 'border-[rgb(var(--color-border))] hover:border-[rgb(var(--border-strong))]')}>Başka</button>
+            {kind.seconds.map((x) => { const on = !f.other && f.seconds === x; return <button key={x} type="button" role="radio" aria-checked={on} onClick={() => set({ seconds: x, other: false })} className={cn('h-10 rounded-full border px-4 text-sm font-medium tabular-nums', on ? 'border-[rgb(var(--st-info))] bg-[rgb(var(--st-info-soft))] font-bold text-[rgb(var(--st-info))]' : 'border-[rgb(var(--color-border))] hover:border-[rgb(var(--border-strong))]')}>{length(x)}</button> })}
+            <button type="button" role="radio" aria-checked={f.other} onClick={() => set({ other: true })} className={cn('h-10 rounded-full border px-4 text-sm font-medium', f.other ? 'border-[rgb(var(--st-info))] bg-[rgb(var(--st-info-soft))] font-bold text-[rgb(var(--st-info))]' : 'border-[rgb(var(--color-border))] hover:border-[rgb(var(--border-strong))]')}>Başka</button>
             {f.other ? <label className="flex items-center gap-2 text-sm"><input required inputMode="decimal" aria-label="Süre (dakika)" className={cn(FIELD, '!w-20')} value={f.minutes} onChange={(e) => set({ minutes: e.target.value })} />dakika, en çok {DURATION_MAX / 60}</label> : null}
           </div>
           {valid && sec > 1200 ? <p className="mt-2 text-sm text-amber-700 dark:text-amber-300">Stüdyo en çok 20 dakikalık video kurar. Bu uzunlukta yalnız senaryo, ses ve altyazı hazırlanır; videoyu bölümlere ayırmanız gerekir.</p> : null}

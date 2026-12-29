@@ -18,17 +18,18 @@ export interface Place<T extends string> {
   group?: string
 }
 /** Dosya yöneticisi yan listesi: masaüstünde sütun, dar ekranda açılır liste. */
-export function PlaceRail<T extends string>({ label, places, value, onChange }: { label: string; places: ReadonlyArray<Place<T>>; value: T; onChange: (v: T) => void }) {
+export function PlaceRail<T extends string>({ label, title, places, value, onChange }: { label: string; title?: string; places: ReadonlyArray<Place<T>>; value: T; onChange: (v: T) => void }) {
   return (
     <aside aria-label={label} className="min-w-0 lg:sticky lg:top-0">
       <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value as T)} className="st-input lg:hidden">
         {places.map((p) => <option key={p.id} value={p.id}>{p.label}{p.count === undefined ? '' : ` (${p.count})`}</option>)}
       </select>
       <nav className="st-panel flex-col gap-1 p-2 max-lg:hidden lg:flex">
+        {title ? <h2 className="st-h2 px-3 pb-1 pt-2">{title}</h2> : null}
         {places.map((p) => (
           <div key={p.id} className="contents">
             {p.group ? <p className="px-3 pb-1 pt-3 text-[12px] font-semibold text-[rgb(var(--color-muted))]">{p.group}</p> : null}
-            <button type="button" aria-current={value === p.id ? 'true' : undefined} onClick={() => onChange(p.id)} className={cn('flex h-10 w-full min-w-0 items-center gap-3 rounded-lg px-3 text-left text-[14px] font-medium', value === p.id ? 'bg-[rgb(var(--st-brand-soft))] font-semibold text-[rgb(var(--st-brand-ink))]' : 'text-[rgb(var(--color-body))] hover:bg-[rgb(var(--color-surface))]')}>
+            <button type="button" aria-current={value === p.id ? 'true' : undefined} onClick={() => onChange(p.id)} className={cn('flex h-10 w-full min-w-0 items-center gap-3 rounded-lg px-3 text-left text-[14px] font-medium', value === p.id ? 'bg-[rgb(var(--st-info-soft))] font-semibold text-[rgb(var(--st-info))]' : 'text-[rgb(var(--color-body))] hover:bg-[rgb(var(--color-surface))]')}>
               <p.icon className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
               <span className="min-w-0 flex-1 truncate">{p.label}</span>
               {p.count === undefined ? null : <span className="text-[13px] tabular-nums opacity-70">{p.count}</span>}

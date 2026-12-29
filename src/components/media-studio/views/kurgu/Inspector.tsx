@@ -3,6 +3,8 @@
 /** KURGU V2 — sağ panel: seçili öğenin özellikleri; seçim yoksa proje ayarları. Yalnız motorun uyguladığı alanlar vardır. */
 import { AlignCenterHorizontal, AlignCenterVertical, ArrowLeft, ArrowRight, BringToFront, Crop, FlipHorizontal, RotateCw, SendToBack, Type } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { Fact } from '../../ui/Columns'
+import { PeakMeter } from './PeakMeter'
 import { cn } from '@/lib/utils'
 import { trimAudio } from '@/lib/edit/audioEdit'
 import { SCORE_LEADS, SCORE_LEAD_LABEL, SCORE_MOODS, SCORE_MOOD_LABEL, type Score, type ScoreLead, type ScoreMood } from '@/lib/edit/score'
@@ -21,6 +23,8 @@ export type Edit = (key: string, fn: (x: Draft) => Draft) => void
 export interface InspectorProps {
   /** MERCEK: görüntüler sese göre dizili */
   synced?: boolean
+  /** seçili klibin senaryodaki yeri ve kaynağı */
+  origin?: { chapter: string; scene: string; source: string | null; rights: string; onSource: (() => void) | null } | null
   p: EditProject
   d: Draft
   assets: Map<string, EditAsset>
@@ -35,7 +39,7 @@ export interface InspectorProps {
 }
 
 export const inspectorTitle = (d: Draft, sel: Sel): string => {
-  if (sel?.kind === 'clip' && d.clips.some((c) => c.id === sel.id)) return `${d.clips.findIndex((c) => c.id === sel.id) + 1}. klip`
+  if (sel?.kind === 'clip' && d.clips.some((c) => c.id === sel.id)) return 'Seçili klip'
   const x = sel?.kind === 'text' ? d.texts.find((c) => c.id === sel.id) : undefined
   if (x) return x.sticker ? 'Çıkartma' : isCaption(x) ? 'Altyazı' : 'Yazı'
   const a = sel?.kind === 'audio' ? d.audio.find((c) => c.id === sel.id) : undefined
@@ -61,7 +65,7 @@ const swap = <T,>(list: T[], from: number, to: number): T[] => {
   return arr
 }
 
-function ClipProps({ d, assets, c, edit, onCrop, onOpenEffects, synced }: InspectorProps & { c: VideoClip }) {
+function ClipProps({ d, assets, c, edit, onCrop, onOpenEffects, synced, origin }: InspectorProps & { c: VideoClip }) {
   const asset = assets.get(c.assetId)
   const video = asset?.kind === 'video'
   const i = d.clips.findIndex((x) => x.id === c.id)
@@ -73,13 +77,22 @@ function ClipProps({ d, assets, c, edit, onCrop, onOpenEffects, synced }: Inspec
       <div className="flex items-center gap-2 border-b border-[rgb(var(--border-subtle))] px-4 py-3">
         <p className="min-w-0 flex-1">
           <span className="block truncate text-[14px] font-semibold text-[rgb(var(--color-text))]" title={asset?.name}>{asset?.name ?? 'Medya bulunamadı'}</span>
-          <span className="st-meta tabular-nums">{video ? 'Video' : 'Görsel'} · {fmt(clipMs(c))}</span>
+          <span className="st-meta tabular-nums">{i + 1}. klip · {video ? 'Video' : 'Görsel'} · {fmt(clipMs(c))}</span>
         </p>
         {synced ? null : <>
         <button type="button" aria-label="Klibi öne al" title="Klibi öne al" disabled={i === 0} onClick={() => edit('', (x) => ({ ...x, clips: swap(x.clips, i, i - 1) }))} className="st-icon-btn"><ArrowLeft aria-hidden="true" /></button>
         <button type="button" aria-label="Klibi sona doğru al" title="Klibi sona doğru al" disabled={i === d.clips.length - 1} onClick={() => edit('', (x) => ({ ...x, clips: swap(x.clips, i, i + 1) }))} className="st-icon-btn"><ArrowRight aria-hidden="true" /></button>
         </>}
       </div>
+      {origin ? (
+        <div className="flex flex-col gap-2 border-b border-[rgb(var(--border-subtle))] px-4 py-3">
+          <Fact label="Bölüm">{origin.chapter}</Fact>
+          <Fact label="Sahne">{origin.scene}</Fact>
+          <Fact label="Kaynak">{origin.source ?? 'Bağlı değil'}</Fact>
+          <Fact label="Hak">{origin.rights}</Fact>
+          {origin.onSource ? <Button size="sm" onClick={origin.onSource}>Kaynağı aç</Button> : null}
+        </div>
+      ) : null}
       <Group id="klip-yer" title="Konum ve boyut" open action={<TextButton onClick={() => edit('', (x) => ({ ...x, clips: x.clips.map((k) => (k.id === c.id ? { ...k, scale: 1, posX: 0, posY: 0, rotate: 0, flipH: false, crop: null } : k)) }))}>Sıfırla</TextButton>}>
         <Choice label="Çerçeveye yerleşim" cols={3} value={c.fit} onChange={(fit) => upd({ fit })} options={[['blur', 'Bulanık'], ['cover', 'Doldur'], ['contain', 'Sığdır']]} />
         <Range label="Ölçek" value={c.scale} min={0.3} max={4} step={0.01} k={100} unit="%" onChange={(v) => upd({ scale: v })} />
@@ -283,14 +296,21 @@ function AudioProps({ a, edit, total, assets, onSpeed, d }: InspectorProps & { a
         )}
         {a.score ? <p className="st-meta">Bu video için bestelendi. Yazılı tarif Ses bölümünün Müzik sekmesindedir.</p> : sfx || music ? null : <p className="st-meta">Metni değiştirmek için silip Ses bölümünden yeniden üretin.</p>}
       </Group>
-      <Group id="ses-duzey" title="Ses" open>
+      <Group id="ses-duzey" title="Ses ayarları" open>
         <Range label="Ses düzeyi" value={a.volume} min={0} max={2} step={0.05} k={100} unit="%" onChange={(v) => upd({ volume: v })} />
         {sfx ? null : (
           <>
-            <Range label="Yumuşak giriş" value={Math.round(fadeIn)} min={0} max={FADE_MAX_MS} step={100} k={0.001} digits={1} unit="sn" onChange={(v) => upd({ fadeInMs: Math.round(v) })} />
-            <Range label="Yumuşak çıkış" value={Math.round(fadeOut)} min={0} max={FADE_MAX_MS} step={100} k={0.001} digits={1} unit="sn" onChange={(v) => upd({ fadeOutMs: Math.round(v) })} />
+            <Range label="Yumuşak giriş (fade in)" value={Math.round(fadeIn)} min={0} max={FADE_MAX_MS} step={100} k={0.001} digits={1} unit="sn" onChange={(v) => upd({ fadeInMs: Math.round(v) })} />
+            <Range label="Yumuşak çıkış (fade out)" value={Math.round(fadeOut)} min={0} max={FADE_MAX_MS} step={100} k={0.001} digits={1} unit="sn" onChange={(v) => upd({ fadeOutMs: Math.round(v) })} />
           </>
         )}
+        {music ? (
+          <>
+            <Toggle label="Konuşurken müziği kıs (ducking)" checked={!!a.duck} onChange={(v) => upd({ duck: v ? true : undefined })} />
+            {a.duck && !d.audio.some((x) => x.kind === 'voice') ? <p className="st-meta">Projede seslendirme yok; şimdilik etkisi olmaz.</p> : null}
+          </>
+        ) : null}
+        <PeakMeter url={a.assetId ? assets.get(a.assetId)?.url ?? null : a.sfx ? `/api/reels/sfx/${a.sfx}` : a.music ? `/api/reels/music/${a.music}` : null} volume={a.volume} durationMs={file} />
       </Group>
       {sfx || a.score ? null : (
         <Group id="ses-hiz" title="Hız" open>

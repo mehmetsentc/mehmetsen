@@ -7,7 +7,7 @@
 import { useRef, type CSSProperties, type PointerEvent as RPointerEvent, type RefObject, type SyntheticEvent, type ReactNode } from 'react'
 import { ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, Film, Frame, Minus, Pause, Play, Plus, Rewind, FastForward, Type, Volume2, VolumeX } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import type { EditAsset, TextItem, VideoClip } from '@/lib/edit/editProject'
+import type { AudioKind, EditAsset, TextItem, VideoClip } from '@/lib/edit/editProject'
 import type { TransitionLook } from '@/lib/edit/transitionLook'
 import { sticker as stickerOf } from '@/lib/edit/stickers'
 import { textPreset } from '@/lib/edit/textPresets'
@@ -23,6 +23,8 @@ export interface CanvasOptions {
   guides: boolean
   /** yalnız önizleme sesi (0..1); videoya işlenmez */
   volume: number
+  /** yalnız önizleme: tek ses katmanı dinlenir, videoya işlenmez */
+  solo?: AudioKind | null
   onSelect: (s: Sel) => void
   onMoveClip: (id: string, posX: number, posY: number) => void
   onSizeText: (id: string, size: number) => void

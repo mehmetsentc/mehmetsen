@@ -17,9 +17,11 @@ export const AI_TOOLS: Record<AiJobType, AiTool> = {
   image: { id: 'image', title: 'Görsel üretimi', desc: 'Tariften dört adede kadar görsel', cover: 'ai-gorsel', icon: ImageIcon, submit: 'Görsel üret' },
   kalite: { id: 'kalite', title: 'Kalite artırma', desc: 'Bulanık görsel ve videoyu büyütün, netleştirin', cover: 'ai-kalite', icon: Sparkles, submit: 'Kaliteyi artır' },
 }
-export const AI_TOOL_GROUPS: ReadonlyArray<{ title: string; tools: readonly AiJobType[] }> = [
-  { title: 'Video', tools: ['video', 'film', 'uzun', 'v2v'] },
-  { title: 'Sunucu ve anlatım', tools: ['sunum', 'avatar', 'skec', 'ceviri'] },
-  { title: 'Ses ve müzik', tools: ['tts', 'muzik'] },
-  { title: 'Görsel ve kalite', tools: ['image', 'kalite'] },
+/** Master Talimat s.10: üç üretim türü. Sütun başlıkları türün kendi ekranındaki adlardır (s.10, s.23, s.24). */
+export interface AiGroup { id: 'gorsel' | 'video' | 'sunucu'; title: string; desc: string; tools: readonly AiJobType[]; columns: [string, string, string]; approve: string }
+export const AI_TOOL_GROUPS: readonly AiGroup[] = [
+  { id: 'gorsel', title: 'Görsel / düzenleme', desc: 'Görsel üretimi, kalite artırma', tools: ['image', 'kalite'], columns: ['Üretim türü', 'AI üretim planı', 'Kapasite ve maliyet'], approve: 'Planı onayla' },
+  { id: 'video', title: 'Video / animasyon', desc: 'Kısa video, film, uzun video', tools: ['video', 'film', 'uzun', 'v2v'], columns: ['Üretim biçimi', 'Storyboard • sahneler', 'Plan ve üretim'], approve: 'Planı kaydet ve onayla' },
+  { id: 'sunucu', title: 'Sunucu / ses', desc: 'Sunucu, avatar, çeviri, ses, müzik', tools: ['sunum', 'avatar', 'skec', 'ceviri', 'tts', 'muzik'], columns: ['Sunucu ve dil', 'Anlatım ve sahne', 'Kimlik ve onay'], approve: 'Metni onayla' },
 ]
+export const aiGroupOf = (t: AiJobType): AiGroup => AI_TOOL_GROUPS.find((g) => g.tools.includes(t))!

@@ -422,7 +422,8 @@ describe.skipIf(!PORT)('MERCEK: gerçek veritabanı', () => {
     it('kaynaksız iddia ve bağlantı doğrulanamaz; veritabanı da reddeder', async () => {
       const id = await create()
       const { id: cid } = await must('POST', `research/${id}/claims`, { text: 'Kaynaksız bir iddia', kind: 'FACT' })
-      expect((await call('PATCH', `claims/${cid}`, { status: 'VERIFIED' })).body.code).toBe('NEEDS_SOURCES')
+      expect((await call('PATCH', `claims/${cid}`, { status: 'VERIFIED' })).body.code).toBe('NEEDS_REASON')
+      expect((await call('PATCH', `claims/${cid}`, { status: 'VERIFIED', note: 'Belgeye bakıldı' })).body.code).toBe('NEEDS_SOURCES')
       await expect(q(`update mercek_claims set status='VERIFIED' where id=$1`, [cid])).rejects.toThrow()
       const a = await must('POST', `research/${id}/entities`, { type: 'PERSON', name: 'A Kişisi' })
       const b = await must('POST', `research/${id}/entities`, { type: 'COMPANY', name: 'B Şirketi' })
@@ -552,7 +553,7 @@ describe.skipIf(!PORT)('MERCEK: gerçek veritabanı', () => {
       await must('POST', `contents/${cid}/move`, { to: 'EDITORIAL_REVIEW' })
       const no = await call('POST', `contents/${cid}/approve`, { revision: 1 })
       expect(no.body.error).toMatch(/ana iddia doğrulanmamış/)
-      await must('PATCH', `claims/${d.claims.find((x: any) => x.text.includes('yasal')).id}`, { status: 'VERIFIED' })
+      await must('PATCH', `claims/${d.claims.find((x: any) => x.text.includes('yasal')).id}`, { status: 'VERIFIED', note: 'Kanun metniyle karşılaştırıldı' })
       await must('POST', `contents/${cid}/checks`, { revision: 1, human: all, reply: 'REQUESTED' })
       expect((await call('POST', `contents/${cid}/approve`, { revision: 1 })).body.error).toMatch(/Cevap hakkı/)
       await must('POST', `contents/${cid}/checks`, { revision: 1, reply: 'RECEIVED' })

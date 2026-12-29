@@ -18,6 +18,8 @@ import { REAL_ONLY } from '@/lib/mercek/shots'
 import type { EditAsset, EditProject } from '@/lib/edit/editProject'
 import { slotGroups, type ClipSlot } from '@/lib/edit/slots'
 import { cn } from '@/lib/utils'
+import { brokenAssets } from './assetCheck'
+import { chapterAt, chaptersOf, type Chapter } from './chapters'
 import { Button, Note, Progress, SearchInput, Skeleton, Thumb } from '../../ui'
 import { fmt, type Draft, type NewsHit, type TL } from './shared'
 import { useLibrary } from './Panels'
@@ -161,16 +163,25 @@ const PAD = 'flex flex-col gap-3 p-3'
 const Row = ({ children, className }: { children: ReactNode; className?: string }) => <div className={cn('rounded-lg bg-[rgb(var(--color-surface))] p-3', className)}>{children}</div>
 
 /* ── Rehber ────────────────────────────────────────────────────────────── */
-export function GuidePanel({ m, maker, d, assets, tl, empty, current, uploads, onPick, onFind, onFiles, onSkip, onVoice, onExport }: {
-  m: MercekStudio; maker: VisualMaker; d: Draft; assets: Map<string, EditAsset>; tl: TL; empty: number; current: string | null; uploads: Record<string, number>
-  onPick: (key: string) => void; onFind: (key: string) => void; onFiles: (key: string, f: File[]) => void; onSkip: (key: string) => void; onVoice: () => void; onExport: () => void
+export function GuidePanel({ m, maker, d, assets, tl, empty, current, t, uploads, onChapter, onPick, onFind, onFiles, onSkip, onVoice, onExport }: {
+  m: MercekStudio; maker: VisualMaker; d: Draft; assets: Map<string, EditAsset>; tl: TL; empty: number; current: string | null; /** oynatma çizgisinin bulunduğu bölümün başı */ t: number; uploads: Record<string, number>
+  onChapter: (c: Chapter) => void; onPick: (key: string) => void; onFind: (key: string) => void; onFiles: (key: string, f: File[]) => void; onSkip: (key: string) => void; onVoice: () => void; onExport: () => void
 }) {
   const groups = useMemo(() => slotGroups(d.clips), [d.clips])
   const ready = groups.length - empty
+  const chapters = useMemo(() => chaptersOf(d.clips, tl), [d.clips, tl])
+  const here = chapterAt(chapters, t)
+  const placed = useMemo(() => [...new Map(d.clips.flatMap((c) => { const a = assets.get(c.assetId); return a && a.source !== 'slot' ? [[a.id, a] as const] : [] })).values()], [d.clips, assets])
   const hasVoice = d.audio.some((a) => a.kind === 'voice')
   const file = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLOListElement>(null)
+  /** Açılışta bölüm listesi görünür kalır; rehber yalnız başka yere geçince o satıra kayar. */
+  const was = useRef(current)
   useEffect(() => {
+    if (was.current === current) return
+    const first = was.current === null
+    was.current = current
+    if (first) return
     list.current?.querySelector('[aria-current=step]')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }, [current])
   const up = Object.entries(uploads)
@@ -200,8 +211,9 @@ export function GuidePanel({ m, maker, d, assets, tl, empty, current, uploads, o
           </>
         )}
         <div>
-          <p className="mb-1.5 flex justify-between text-[13px]"><span>Görüntüler</span><span className="tabular-nums">{ready} / {groups.length} hazır</span></p>
-          <Progress value={groups.length ? (ready / groups.length) * 100 : 0} label="Hazır görüntüler" />
+          <p className="mb-1.5 flex justify-between text-[13px]"><span>Görüntüler</span><span className="tabular-nums">{ready} / {groups.length} yerleşti</span></p>
+          <Progress value={groups.length ? (ready / groups.length) * 100 : 0} label="Yerleşen görüntüler" />
+          {placed.length ? <FileCheck list={placed} /> : null}
         </div>
         {maker.run ? <MakeRun v={maker} /> : maker.ask && maker.ask.keys.length > 1 ? <MakeAsk v={maker} /> : makeable.length > 1 && !m.voicing ? (
           <div>
@@ -212,6 +224,12 @@ export function GuidePanel({ m, maker, d, assets, tl, empty, current, uploads, o
       </Row>
       {up.map(([n, pct]) => <div key={n}><p className="st-meta mb-1 flex justify-between gap-2"><span className="truncate">{n}</span><span className="tabular-nums">%{pct}</span></p><Progress value={pct} label={`${n} yükleniyor`} /></div>)}
       <input ref={file} type="file" accept="video/*,image/*" hidden onChange={(e) => { const f = Array.from(e.target.files ?? []); e.target.value = ''; if (current && f.length) onFiles(current, f) }} />
+      {chapters.length > 1 ? (
+        <ol aria-label="Bölümler" className="flex flex-col gap-1.5">
+          {chapters.map((c) => <li key={c.no}><button type="button" aria-current={here?.no === c.no ? 'true' : undefined} onClick={() => onChapter(c)} className="st-row !block !py-2"><span className={cn('block truncate text-[14px] text-[rgb(var(--color-text))]', here?.no === c.no ? 'font-bold' : 'font-semibold')}>{String(c.no).padStart(2, '0')} {c.title}</span><span className="st-meta block tabular-nums">{clock(c.start)} – {clock(c.end)} • {c.keys.length} sahne</span></button></li>)}
+        </ol>
+      ) : null}
+      <h3 className="st-h3">Çekim rehberi</h3>
       <ol ref={list} className="flex flex-col gap-1">
         {groups.map((g, i) => {
           const a = assets.get(d.clips[g.from]!.assetId)
@@ -223,7 +241,7 @@ export function GuidePanel({ m, maker, d, assets, tl, empty, current, uploads, o
           return (
             <li key={g.slot.key}>
               {part ? <p className="px-1 pb-1.5 pt-3 text-[13px] font-semibold text-[rgb(var(--text-secondary))]">{g.slot.part}</p> : null}
-              <div aria-current={on ? 'step' : undefined} className={cn('rounded-lg', on ? 'bg-[rgb(var(--color-surface))] ring-1 ring-inset ring-[rgb(var(--color-brand))]' : 'hover:bg-[rgb(var(--color-surface))]')}>
+              <div aria-current={on ? 'step' : undefined} className={cn('rounded-lg', on ? 'bg-[rgb(var(--st-info-soft))] ring-1 ring-inset ring-[rgb(var(--st-info))]' : 'hover:bg-[rgb(var(--color-surface))]')}>
                 <button type="button" onClick={() => onPick(g.slot.key)} className="flex w-full items-start gap-3 p-2.5 text-left">
                   <span className="w-10 shrink-0 pt-0.5 text-[13px] tabular-nums text-[rgb(var(--color-muted))]">{clock(tl.starts[g.from] ?? 0)}</span>
                   <span className="min-w-0 flex-1">
@@ -251,6 +269,29 @@ export function GuidePanel({ m, maker, d, assets, tl, empty, current, uploads, o
     </div>
   )
 }
+/** «Yerleşti» dosyanın açıldığını göstermez; bu düğme her dosyayı bu tarayıcıda açıp denetler. */
+function FileCheck({ list }: { list: EditAsset[] }) {
+  const [n, setN] = useState<number | null>(null)
+  const [bad, setBad] = useState<EditAsset[] | null>(null)
+  const ids = list.map((a) => a.id).join()
+  const off = useRef(false)
+  useEffect(() => { setBad(null) }, [ids])
+  useEffect(() => { off.current = false; return () => void (off.current = true) }, [])
+  const run = async () => {
+    setBad(null)
+    setN(0)
+    const r = await brokenAssets(list, setN, () => off.current)
+    if (off.current) return
+    setN(null)
+    setBad(r)
+  }
+  return (
+    <div className="mt-2 flex flex-col gap-2">
+      <Button size="sm" busy={n !== null} onClick={() => void run()}>{n !== null ? `${n} / ${list.length} dosya denetlendi` : 'Dosyaları denetle'}</Button>
+      {bad ? bad.length ? <Note tone="err">{bad.length} dosya açılmadı: {bad.slice(0, 4).map((a) => a.name).join(', ')}{bad.length > 4 ? ' ve diğerleri' : ''}.</Note> : <p role="status" className="flex items-center gap-1.5 text-[13px] text-[rgb(var(--st-ok))]"><Check className="h-4 w-4" aria-hidden="true" />{list.length} dosyanın hepsi açıldı.</p> : <p className="st-meta">Yerleşmiş olması dosyanın açıldığını ya da videonun üretildiğini göstermez.</p>}
+    </div>
+  )
+}
 function Outdated({ m }: { m: MercekStudio }) {
   return (
     <Note tone="warn">
@@ -271,10 +312,10 @@ export function SlotCard({ slot, ms, small, onFind, onFiles }: { slot: ClipSlot;
       onDrop={(e) => { e.preventDefault(); setOver(false); const f = Array.from(e.dataTransfer.files); if (f.length) onFiles(f) }}
       className={cn('absolute inset-0 flex flex-col items-center justify-center gap-1.5 border border-dashed bg-[rgb(var(--bg-subtle))] px-[8%] pb-[12%] text-center', over ? 'border-white' : 'border-[rgb(var(--st-warn))]')}
     >
-      <p className="text-[13px] text-[rgb(var(--st-warn))]">{slotSay(slot)}</p>
-      <p className={cn('line-clamp-3 font-semibold text-[rgb(var(--color-text))]', small ? 'text-[14px] leading-5' : 'text-[19px] leading-6')}>{slot.add}</p>
+      <p className="text-[13px] text-[rgb(var(--st-warn))] [@media(max-height:560px)]:hidden">{slotSay(slot)}</p>
+      <p className={cn('line-clamp-3 font-semibold [@media(max-height:560px)]:hidden text-[rgb(var(--color-text))]', small ? 'text-[14px] leading-5' : 'text-[19px] leading-6')}>{slot.add}</p>
       {small ? null : <p className="st-meta">{secs(ms)}. Dosyayı buraya bırakın.</p>}
-      <Button size="sm" variant="primary" icon={Search} className="mt-2" onClick={onFind}>Bul</Button>
+      <Button size="sm" variant="primary" icon={Search} className="mt-2 [@media(max-height:560px)]:mt-0" onClick={onFind}>Bul</Button>
     </div>
   )
 }
@@ -366,7 +407,7 @@ export function VoicePanel({ m, music }: { m: MercekStudio; music: ReactNode }) 
   const voiceRow = (id: string, name: string, detail: string | null, blocked: string | null) => {
     const on = id === profile
     return (
-      <li key={id} className={cn('flex items-center rounded-lg', on ? 'bg-[rgb(var(--color-surface))] ring-1 ring-inset ring-[rgb(var(--color-brand))]' : 'hover:bg-[rgb(var(--color-surface))]')}>
+      <li key={id} className={cn('flex items-center rounded-lg', on ? 'bg-[rgb(var(--st-info-soft))] ring-1 ring-inset ring-[rgb(var(--st-info))]' : 'hover:bg-[rgb(var(--color-surface))]')}>
         <button type="button" role="radio" aria-checked={on} onClick={() => { setPicked(id); setEst(null) }} className="flex min-h-12 min-w-0 flex-1 items-center gap-3 px-3 py-1.5 text-left text-[14px] font-medium">
           <Mic className="h-4 w-4 shrink-0 text-[rgb(var(--color-muted))]" aria-hidden="true" />
           <span className="min-w-0"><span className="block truncate">{name}</span>{detail ? <span className="block truncate text-[12px] font-normal text-[rgb(var(--color-muted))]">{detail}</span> : null}{blocked ? <span className="block text-[12px] font-normal text-[rgb(var(--st-warn))]">Videoda okuyamaz: {blocked}</span> : null}</span>

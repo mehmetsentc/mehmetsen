@@ -162,7 +162,7 @@ export function ItemsPane({ l, sel, onSelect, patch }: { l: ListProject; sel: nu
       {l.items.map((x, i) => {
         const on = i === sel
         return (
-          <li key={x.id} className={cn('relative flex items-center', on && 'bg-[rgb(var(--st-brand-soft))]')}>
+          <li key={x.id} className={cn('relative flex items-center', on && 'bg-[rgb(var(--st-info-soft))]')}>
             {on ? <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[3px] bg-[rgb(var(--color-brand))]" /> : null}
             <button type="button" aria-pressed={on} onClick={() => onSelect(i)} className="flex min-w-0 flex-1 items-center gap-3 py-2.5 pl-4 text-left">
               <span className="w-5 shrink-0 text-center text-[15px] font-bold tabular-nums">{i + 1}</span>
@@ -416,7 +416,7 @@ export function ItemClipV2({ l, x, i, upd, clipIn, coverIn, vid, pct, now, uploa
             {m.kind === 'video' ? (
               <div className="st-panel shrink-0 space-y-3 p-3">
                 <div className="relative h-8 overflow-hidden rounded-md bg-[rgb(var(--color-surface))]" aria-hidden="true">
-                  <span className="absolute inset-y-0 border-x-4 border-[rgb(var(--color-brand))] bg-[rgb(var(--st-brand-soft))]" style={{ left: at(m.inMs), width: at(len) }} />
+                  <span className="absolute inset-y-0 border-x-4 border-[rgb(var(--st-focus))] bg-[rgb(var(--st-info-soft))]" style={{ left: at(m.inMs), width: at(len) }} />
                   <span className="absolute inset-y-0 w-0.5 bg-[rgb(var(--color-text))]" style={{ left: at(now) }} />
                 </div>
                 <div className="flex flex-wrap items-center gap-2">

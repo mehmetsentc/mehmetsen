@@ -68,7 +68,7 @@ function Projects({ c, onPick }: { c: MediaProjectCtl; onPick: (p: MediaProject)
         const done = p.clips.filter((x) => x.status === 'ready').length
         return (
           <li key={p.id}>
-            <button type="button" aria-pressed={on} disabled={!!c.busy} onClick={() => onPick(p)} className={cn('flex w-full items-center gap-3 rounded-lg border p-2 text-left', on ? 'border-[rgb(var(--color-brand))] bg-[rgb(var(--st-brand-soft))]' : 'border-transparent hover:bg-[rgb(var(--color-surface))]')}>
+            <button type="button" aria-pressed={on} disabled={!!c.busy} onClick={() => onPick(p)} className={cn('flex w-full items-center gap-3 rounded-lg border p-2 text-left', on ? 'border-[rgb(var(--st-focus))] bg-[rgb(var(--st-info-soft))]' : 'border-transparent hover:bg-[rgb(var(--color-surface))]')}>
               <Thumb src={p.posterUrl} icon={Film} className="h-14 w-[68px] shrink-0 rounded-md" />
               <span className="min-w-0 flex-1">
                 <span className="line-clamp-2 text-[14px] font-semibold leading-[19px]">{p.title}</span>
@@ -168,7 +168,7 @@ function Trim({ c, clip }: { c: MediaProjectCtl; clip: MediaClip }) {
       </div>
       {dur ? (
         <div className="relative h-10 rounded-lg bg-[rgb(var(--color-surface))]">
-          <span aria-hidden="true" className="absolute inset-y-0 border-y-2 border-[rgb(var(--color-brand))] bg-[rgb(var(--st-brand-soft))]" style={{ left: at(clip.startMs), right: `calc(100% - ${at(clip.endMs)})` }} />
+          <span aria-hidden="true" className="absolute inset-y-0 border-y-2 border-[rgb(var(--st-focus))] bg-[rgb(var(--st-info-soft))]" style={{ left: at(clip.startMs), right: `calc(100% - ${at(clip.endMs)})` }} />
           <span aria-hidden="true" className="absolute inset-y-1 w-0.5 -translate-x-1/2 bg-[rgb(var(--color-text))]" style={{ left: at(c.now) }} />
           <input type="range" min={0} max={dur} step={100} value={clip.startMs} aria-label="Başlangıç" aria-valuetext={time(clip.startMs)} onChange={(e) => (c.setRange(Number(e.target.value), clip.endMs), seek(Number(e.target.value)))} className={HANDLE} />
           <input type="range" min={0} max={dur} step={100} value={clip.endMs} aria-label="Bitiş" aria-valuetext={time(clip.endMs)} onChange={(e) => c.setRange(clip.startMs, Number(e.target.value))} className={HANDLE} />
@@ -223,7 +223,7 @@ function Settings({ c, d, ask }: { c: MediaProjectCtl; d: MediaProject; ask: (a:
           {d.clips.map((x) => {
             const on = x.id === clip?.id
             return (
-              <li key={x.id} className={cn('flex items-center gap-1 rounded-lg border pr-1', on ? 'border-[rgb(var(--color-brand))] bg-[rgb(var(--st-brand-soft))]' : 'border-transparent hover:bg-[rgb(var(--color-surface))]')}>
+              <li key={x.id} className={cn('flex items-center gap-1 rounded-lg border pr-1', on ? 'border-[rgb(var(--st-focus))] bg-[rgb(var(--st-info-soft))]' : 'border-transparent hover:bg-[rgb(var(--color-surface))]')}>
                 <button type="button" aria-pressed={on} onClick={() => c.setClipId(x.id)} className="min-w-0 flex-1 px-2 py-2 text-left">
                   <span className="flex items-center gap-2"><span className="truncate text-[14px] font-semibold">{x.name}</span>{isReady(c, x.id) ? <Pill tone="ok">Hazır</Pill> : x.status === 'failed' ? <Pill tone="err">Hata</Pill> : null}</span>
                   <span className="st-meta block truncate">{secs(clipSeconds(x))} · {x.options.frame === 'original' ? 'orijinal' : x.options.showTitle ? 'yazılı' : 'yazısız'}</span>

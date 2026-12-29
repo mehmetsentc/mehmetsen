@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation'
 import { useState, type ReactNode } from 'react'
 import { formatCountTr, PLATFORM_TR, type EngagementMetricKey, type EngagementMetrics } from '@/lib/social/engagement/model'
 import { isItemShared, type LibraryItem, type LibrarySort } from '@/components/admin/social/ReelLibraryPanel'
-import { Button, Drawer, EmptyState, ErrorState, OverflowMenu, Pill, SearchInput, Segmented, Skeleton, Thumb } from '../../ui'
+import { Button, Drawer, EmptyState, ErrorState, Note, OverflowMenu, Pill, SearchInput, Segmented, Skeleton, Thumb } from '../../ui'
 import { whenTr } from './parts'
 import { SHARE_SKIN } from './skin'
 
@@ -174,7 +174,7 @@ export function LibraryV2({ c }: { c: LibraryCtl }) {
 export function TikTokQueueV2({ error, items, busy, onOpen, onSkip, open, onClose, form }: { error: string | null; items: Array<{ jobId: string; title: string; meta: string }>; busy: string | null; onOpen: (id: string) => void; onSkip: (id: string) => void; open: string | null; onClose: () => void; form: ReactNode }) {
   return (
     <>
-      {error ? <ErrorState compact title="TikTok onay listesi yüklenemedi" text={error} /> : items.length ? (
+      {error ? <Note tone="warn">TikTok onay listesi yüklenemedi: {error}</Note> : items.length ? (
         <section className="st-panel" aria-label="TikTok onayı bekleyenler">
           <div className="st-panel-head"><h2 className="st-h2">TikTok onayı bekleyen {items.length} video</h2></div>
           <ul className="divide-y divide-[rgb(var(--border-subtle))]">

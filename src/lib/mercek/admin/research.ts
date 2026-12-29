@@ -3,7 +3,7 @@ import 'server-only'
 import { z } from 'zod'
 import { parse } from '@/lib/apiCenter/admin/shared'
 import { searchArchive } from '../archive'
-import { DEPTH_CEILING, DEPTHS, estimateResearch, OWN_KIND, OWN_NOTE_MAX, PROFILE_IDS, RESEARCH_STATES, SOURCE_KINDS, START_KINDS, supported, type Depth, type DepthLimits } from '../config'
+import { DEPTH_CEILING, DEPTHS, estimateResearch, OUTPUTS, OWN_KIND, OWN_NOTE_MAX, PROFILE_IDS, RESEARCH_STATES, SOURCE_KINDS, START_KINDS, supported, type Depth, type DepthLimits } from '../config'
 import { DOC_MAX_BYTES, downloadDocument, getDocument, saveDocument } from '../documents'
 import { startChat, startPlan, startResearch, STEP_TEXT, stopResearch, validDate, type Step } from '../engine'
 import { addArchiveById, addOwnNote, addUrlSource, claimsOf, entitiesOf, eventsOf, isOwn, linksOf, notesOf, sourcesOf } from '../file'
@@ -14,7 +14,7 @@ import { id, need, prose, usd, webUrl, type Handler } from './types'
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 const createBody = z.object({
   question: need(2_000), title: prose(200).optional(), startKind: z.enum([...START_KINDS, OWN_KIND]).default('TOPIC'), depth: z.enum(DEPTHS).default('STANDART'), profile: z.enum(PROFILE_IDS).default('arastirmaci'), webSearch: z.boolean().default(true),
-  urls: z.array(webUrl).max(30).default([]), newsIds: z.array(z.string().max(128).regex(/^[A-Za-z0-9_-]+$/)).max(30).default([]), from: day.optional(), to: day.optional(), region: prose(120).optional(), citySlug: z.string().regex(/^[a-z0-9-]{2,60}$/).optional(), transcript: prose(60_000).optional(), notes: prose(OWN_NOTE_MAX).optional(),
+  urls: z.array(webUrl).max(30).default([]), newsIds: z.array(z.string().max(128).regex(/^[A-Za-z0-9_-]+$/)).max(30).default([]), from: day.optional(), to: day.optional(), region: prose(120).optional(), citySlug: z.string().regex(/^[a-z0-9-]{2,60}$/).optional(), transcript: prose(60_000).optional(), notes: prose(OWN_NOTE_MAX).optional(), /** yalnız plan bilgisi; hiçbir üretim başlatmaz */ output: z.enum(OUTPUTS).optional(),
 }).strict()
 const planBody = z.object({ title: prose(160).optional(), purpose: prose(800), scope: prose(800), questions: z.array(need(300)).min(1).max(12), sourceTargets: z.array(need(240)).max(12), searchQueries: z.array(need(160)).max(12), risks: z.array(need(300)).max(8).default([]), missing: z.array(need(300)).max(8).default([]) }).strict()
 
@@ -81,15 +81,16 @@ export const researchHandlers: Handler[] = [
     method: 'GET', path: 'research/:id', need: 'mercek:read',
     run: async ({ params: [rid] }) => {
       const r = await getResearch(rid)
-      const [sources, claims, entities, links, events, notes, documents, contents, cost, history, estimate] = await Promise.all([
+      const [sources, claims, entities, links, events, notes, documents, contents, cost, history, estimate, runs] = await Promise.all([
         sourcesOf(rid), claimsOf(rid), entitiesOf(rid), linksOf(rid), eventsOf(rid), notesOf(rid),
         rows<Record<string, unknown>>(sql`SELECT id, name, mime, size, flags, status, analysis, created_at FROM mercek_documents WHERE research_id = ${rid} ORDER BY created_at`),
         rows<Record<string, unknown>>(sql`SELECT id, type, label, state, title, revision, news_id, project_id, updated_at FROM mercek_contents WHERE research_id = ${rid} ORDER BY updated_at DESC`),
         one<{ usd: string; calls: number }>(sql`SELECT COALESCE(sum(mercek_spent(u)), 0) AS usd, count(*)::int AS calls FROM mercek_usage u WHERE research_id = ${rid}`),
-        rows<Record<string, unknown>>(sql`SELECT action, actor, detail, created_at FROM mercek_audit WHERE research_id = ${rid} ORDER BY created_at DESC LIMIT 40`), estimateOf(r),
+        rows<Record<string, unknown>>(sql`SELECT action, actor, resource_id, detail, created_at FROM mercek_audit WHERE research_id = ${rid} ORDER BY created_at DESC LIMIT 40`), estimateOf(r),
+        one<{ n: number }>(sql`SELECT count(*)::int AS n FROM mercek_audit WHERE research_id = ${rid} AND action = 'plan.approve'`),
       ])
       return {
-        research: view(r), entities, links, events, claims, notes, documents, contents, estimate, cost: { usd: Number(cost?.usd ?? 0), calls: cost?.calls ?? 0 }, history: history.map((h) => ({ ...h, created_at: iso(h.created_at) })),
+        research: view(r), entities, links, events, claims, notes, documents, contents, estimate, /** kaç kez araştırma başlatıldı */ runs: runs?.n ?? 0, cost: { usd: Number(cost?.usd ?? 0), calls: cost?.calls ?? 0 }, history: history.map((h) => ({ ...h, created_at: iso(h.created_at) })),
         sources: sources.map((s) => ({ id: s.id, kind: s.kind, kindText: SOURCE_KINDS[s.kind], origin: s.origin, name: s.name, url: s.url, documentId: s.document_id, publishedAt: iso(s.published_at), accessedAt: iso(s.accessed_at), finding: s.finding, quote: s.quote, location: s.location, excerpt: s.excerpt.slice(0, 1200), verification: s.verification, note: s.verification_note, suspicious: s.suspicious })),
       }
     },
@@ -209,12 +210,14 @@ export const researchHandlers: Handler[] = [
       const cur = (await claimsOf(c.research_id)).find((x) => x.id === cid)!
       const ids = p.sourceIds ?? cur.source_ids
       const status = p.status ?? (p.text && p.text !== cur.text ? 'UNVERIFIED' : cur.status)
+      // Karar geri izlenebilir olmalı: gerekçesiz karar kaydedilmez.
+      if (p.status && p.status !== 'UNVERIFIED' && p.status !== cur.status && !p.note?.trim()) throw fail('NEEDS_REASON', 400, 'Kararın gerekçesini yazın.')
       if (status === 'VERIFIED') {
         const map = new Map((await sourcesOf(c.research_id)).map((s) => [s.id, s]))
         if (!ids.some((x) => ['READ', 'QUOTE_OK', 'CONFIRMED'].includes(map.get(x)?.verification ?? ''))) throw fail('NEEDS_SOURCES', 409, 'Okunmuş kaynağı olmayan iddia doğrulanamaz.')
       }
       await rows(sql`UPDATE mercek_claims SET text = ${p.text ?? cur.text}, main = ${p.main ?? cur.main}, note = ${p.note ?? cur.note}, source_ids = ${j(ids)}, status = ${status}, reviewed_by = ${p.status ? ctx.uid : cur.reviewed_by}, reviewed_at = CASE WHEN ${!!p.status} THEN now() ELSE reviewed_at END WHERE id = ${cid}`)
-      await audit({ actor: ctx.uid, action: 'claim.review', type: 'claim', id: cid, researchId: c.research_id, detail: { from: cur.status, to: status } })
+      await audit({ actor: ctx.uid, action: 'claim.review', type: 'claim', id: cid, researchId: c.research_id, detail: { from: cur.status, to: status, ...(p.status && p.note ? { note: p.note } : {}) } })
       return { ok: true }
     },
   },
@@ -287,9 +290,10 @@ export const researchHandlers: Handler[] = [
   {
     method: 'POST', path: 'research/:id/notes', need: 'mercek:research',
     run: async ({ params: [rid], body, ctx }) => {
-      const p = parse(z.object({ kind: z.enum(['NOTE', 'OPEN_QUESTION', 'CONTRADICTION', 'COUNTERVIEW']), body: need(4_000) }).strict(), body)
+      const p = parse(z.object({ kind: z.enum(['NOTE', 'OPEN_QUESTION', 'CONTRADICTION', 'COUNTERVIEW']), body: need(4_000), sourceIds: z.array(z.string().max(64)).max(20).default([]) }).strict(), body)
       await open(rid)
-      await rows(sql`INSERT INTO mercek_notes (id, research_id, kind, body, origin, created_by) VALUES (${newId('mn')}, ${rid}, ${p.kind}, ${p.body}, 'USER', ${ctx.uid})`)
+      await sourcesIn(rid, p.sourceIds)
+      await rows(sql`INSERT INTO mercek_notes (id, research_id, kind, body, source_ids, origin, created_by) VALUES (${newId('mn')}, ${rid}, ${p.kind}, ${p.body}, ${j(p.sourceIds)}, 'USER', ${ctx.uid})`)
       await touch(rid)
       return { ok: true }
     },

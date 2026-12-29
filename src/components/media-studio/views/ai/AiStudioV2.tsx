@@ -3,16 +3,19 @@
 /** AI STÜDYO V2 — görselli araç kataloğu, tek araç çalışma alanı, üretimler ve «Teknik» çekmecesi. Bütün durum ve istekler AiStudio.tsx'te. */
 import Link from 'next/link'
 import type { Dispatch, ReactNode, SetStateAction } from 'react'
-import { useState } from 'react'
-import { ArrowLeft, ArrowRight, Cpu, FolderOpen, Plus, Power, RefreshCw, Trash2, UserRound, Wand2 } from 'lucide-react'
-import { cn } from '@/lib/utils'
+import { Fragment, useEffect, useState } from 'react'
+import toast from 'react-hot-toast'
+import { ArrowLeft, Cpu, FolderOpen, Plus, Power, RefreshCw, Save, Trash2, UserRound, Wand2 } from 'lucide-react'
 import type { PickedVideo } from '@/components/admin/social/ReelsVideoPicker'
 import { AI_LIMITS, IMAGE_SIZES, MUSIC_LANGS, TRANSLATE_LANGS, VIDEO_SIZES, formatDuration, longPlanChars, longPlanSegments, type AiJob, type AiJobType, type FilmScene, type GpuState, type ImageSize, type LongPlan, type MusicLang, type TranslateLang, type V2vStrength, type VideoSize } from '@/lib/aiStudio/model'
 import { StudioActions } from '../../shell/StudioActions'
 import { Button, Drawer, ErrorState, Field, IconButton, Note, Panel, Pill, Segmented, Skeleton, Toggle } from '../../ui'
+import { Column, Columns, Fact, LockNote, ReasonButton } from '../../ui/Columns'
 import { dateTr } from '../taskMeta'
 import { Fold, MediaDrop, PersonPicker, VoiceSelect, type Avatar, type Character, type Voice } from './bits'
-import { AI_TOOLS, AI_TOOL_GROUPS } from './tools'
+import { PaidGate } from './PaidGate'
+import { readDraft, writeDraft, type PlanDraft } from './planDraft'
+import { AI_TOOLS, AI_TOOL_GROUPS, aiGroupOf, type AiGroup } from './tools'
 import { VideoLibraryPicker } from './VideoLibraryPicker'
 
 type Set<T> = Dispatch<SetStateAction<T>>
@@ -89,36 +92,59 @@ export function toolsState(st: AiStudioCtl['st'], loadError: string | null): { l
   return { label: s === 'kapaniyor' ? 'Kapanıyor' : 'Kapalı', tone: 'neutral', text: 'İş gönderildiğinde ücretli sunucu kendiliğinden açılır; ilk açılış 5–10 dakika sürer.' }
 }
 
-/* ── Katalog ───────────────────────────────────────────────────────────── */
+/* ── AI üretim masası (s.10) ───────────────────────────────────────────── */
+function Capacity({ c }: { c: AiStudioCtl }) {
+  const state = toolsState(c.st, c.loadError)
+  const rate = c.st?.gpu?.costPerHr
+  return (
+    <>
+      <Fact label="Sağlayıcı">{c.st?.configured ? `RunPod sunucusu${c.st.gpu?.gpuType ? `, ${c.st.gpu.gpuType}` : ''}` : 'bağlı değil'}</Fact>
+      <Fact label="Durum" tone={state.tone === 'warn' ? 'warn' : state.tone === 'ok' ? 'ok' : undefined}><span data-ai-state>{state.label}</span></Fact>
+      <Fact label="Maliyet">{rate ? `saati ${rate.toFixed(2)} $` : 'hesaplanmadı; sunucu ücret bildirmedi'}</Fact>
+      <Fact label="Bakiye">{c.st?.balance ? `${c.st.balance.balance.toFixed(2)} $` : 'okunamadı'}</Fact>
+    </>
+  )
+}
 function Catalog({ c }: { c: AiStudioCtl }) {
+  const [group, setGroup] = useState<AiGroup>(AI_TOOL_GROUPS[1]!)
+  const [tool, setTool] = useState<AiJobType | null>(null)
+  const at = tool && group.tools.includes(tool) ? tool : null
   const state = toolsState(c.st, c.loadError)
   return (
-    <div className="flex flex-col gap-8">
-      <p className="-mb-3 flex flex-wrap items-center gap-x-3 gap-y-1" data-ai-state><Pill tone={state.tone}>{state.label}</Pill><span className="st-meta">{state.text}</span></p>
-      <div className="grid gap-x-6 gap-y-8 lg:grid-cols-2">
-        {AI_TOOL_GROUPS.map((g) => (
-          <section key={g.title} aria-label={g.title} className={g.tools.length > 2 ? 'lg:col-span-2' : undefined}>
-            <h2 className="st-h2 mb-3">{g.title}</h2>
-            <div className={cn('grid grid-cols-2 gap-4 max-sm:gap-3', g.tools.length > 2 && 'lg:grid-cols-4 lg:gap-x-6')}>
-              {g.tools.map((id) => {
+    <div className="flex flex-col gap-6">
+      <Columns>
+        <Column title="Üretim türü">
+          {AI_TOOL_GROUPS.map((g) => (
+            <button key={g.id} type="button" aria-pressed={g.id === group.id} onClick={() => setGroup(g)} className="st-tile p-3"><span className="st-h3 block">{g.title}</span><span className="st-meta block">{g.desc}</span></button>
+          ))}
+        </Column>
+        <Column title="AI üretim planı">
+          <section aria-label="Prompt ve referans" className="st-inset p-3">
+            <h3 className="st-h3">1. Prompt ve referans</h3>
+            <p className="st-meta mb-3">Aracı seçin; tarif ve referans sonraki ekranda yazılır.</p>
+            <div className="grid grid-cols-2 gap-3 2xl:grid-cols-3">
+              {group.tools.map((id) => {
                 const t = AI_TOOLS[id]
                 return (
-                  <button key={id} type="button" onClick={() => c.go('arac', id)} className="st-tile group flex flex-col rounded-xl">
-                    <span className="relative block aspect-[4/3] w-full overflow-hidden bg-[rgb(var(--st-navy))]">
+                  <button key={id} type="button" aria-pressed={at === id} onClick={() => setTool(id)} onDoubleClick={() => c.go('arac', id)} className="st-tile flex flex-col">
+                    <span className="relative block aspect-[16/9] w-full overflow-hidden bg-[rgb(var(--st-navy))]">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={`/media-studio/kapak/${t.cover}.jpg`} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03] motion-reduce:transform-none" />
+                      <img src={`/media-studio/kapak/${t.cover}.jpg`} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
                     </span>
-                    <span className="flex flex-1 flex-col p-4 max-sm:p-3">
-                      <span className="flex items-start justify-between gap-2"><span className="text-[15px] font-semibold leading-5 text-[rgb(var(--color-text))]">{t.title}</span><ArrowRight className="mt-0.5 h-[18px] w-[18px] shrink-0 text-[rgb(var(--color-brand))] max-sm:hidden" aria-hidden="true" /></span>
-                      <span className="st-meta mt-1">{t.desc}</span>
-                    </span>
+                    <span className="block p-3"><span className="st-h3 block">{t.title}</span><span className="st-meta block">{t.desc}</span></span>
                   </button>
                 )
               })}
             </div>
           </section>
-        ))}
-      </div>
+          <section className="st-inset p-3"><h3 className="st-h3">2. Varyant ve hak kontrolü</h3><p className="st-meta">Biçim, süre ve adet seçilir. Kişi, ses ve kaynak videoda kullanım izni sorulur.</p></section>
+          <section className="st-inset p-3"><h3 className="st-h3">3. Onay ve sonuç</h3><p className="st-meta">Plan onaylanmadan üretim düğmesi açılmaz. Sonuç kendiliğinden yayımlanmaz.</p></section>
+          <p className="mt-2 text-[13px] font-semibold text-[rgb(var(--color-body))]">AI önerisi → editör kararı → üretim</p>
+        </Column>
+        <Column title="Kapasite ve maliyet" sticky footer={<div className="space-y-3"><LockNote title="Ücretli işlem yok">{state.text}</LockNote><ReasonButton variant="primary" reason={at ? null : 'Önce ortadan bir araç seçin.'} onClick={() => at && c.go('arac', at)}>Planı hazırla</ReasonButton></div>}>
+          <Capacity c={c} />
+        </Column>
+      </Columns>
       {c.library('strip')}
     </div>
   )
@@ -143,7 +169,7 @@ function ScenePlan({ c }: { c: AiStudioCtl }) {
       {scenes.map((s, i) => (
         <li key={i} className="p-3">
           <div className="mb-2 flex items-center justify-between"><span className="st-h3">Sahne {i + 1}</span><IconButton icon={Trash2} label={`Sahne ${i + 1} sil`} onClick={() => setScenes(scenes.filter((_, k) => k !== i))} /></div>
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid gap-3 2xl:grid-cols-2">
             <Field label="Görüntü"><textarea rows={2} value={s.prompt} onChange={(e) => patch(i, { prompt: e.target.value })} className="st-input" /></Field>
             <Field label="Seslendirme"><textarea rows={2} value={s.narration} onChange={(e) => patch(i, { narration: e.target.value })} className="st-input" /></Field>
           </div>
@@ -243,7 +269,7 @@ function ToolForm({ c }: { c: AiStudioCtl }) {
     case 'ceviri':
       return (
         <>
-          <Field label="Çevrilecek video" htmlFor="ai-video-sec">{c.source?.kind === 'video' ? <Note>Sağdaki yüklü video kullanılacak.</Note> : <VideoLibraryPicker value={c.srcVideo} onChange={c.setSrcVideo} />}</Field>
+          <Field label="Çevrilecek video" htmlFor="ai-video-sec">{c.source?.kind === 'video' ? <Note>Aşağıdaki yüklü video kullanılacak.</Note> : <VideoLibraryPicker value={c.srcVideo} onChange={c.setSrcVideo} />}</Field>
           <Field label="Hedef dil"><select value={c.lang} onChange={(e) => c.setLang(e.target.value as TranslateLang)} className="st-input">{(Object.keys(TRANSLATE_LANGS) as TranslateLang[]).map((k) => <option key={k} value={k}>{TRANSLATE_LANGS[k]}</option>)}</select></Field>
           {c.ownVoice ? null : voice}
           <Toggle checked={c.ownVoice} onChange={c.setOwnVoice} label="Konuşmacının kendi sesini kullan" />
@@ -312,40 +338,102 @@ function SidePreview({ c }: { c: AiStudioCtl }) {
   return null
 }
 
-/** Gerçek ücret uyarısı: iş gönderilince GPU kendiliğinden açılır. Tutar yalnız sunucu bildirdiyse yazılır. */
-export function CostLine({ configured, estimate, rate }: { configured: boolean; estimate?: string | null; rate?: number | null }) {
-  if (!configured) return <span className="text-[13px] font-medium text-[rgb(var(--st-warn))]">Üretim sunucusu bağlı değil; iş gönderilemez.</span>
-  return <span className="st-meta">{estimate ? `Tahmini ${estimate}. ` : ''}Ücretli GPU sunucusu kullanılır{rate ? `, saati $${rate.toFixed(2)}` : ''}; kapalıysa kendiliğinden açılır.</span>
+const MODEL: Partial<Record<AiJobType, string>> = { video: 'Wan2.2', v2v: 'Wan2.2' }
+/** Bu araçta sorulan hak ya da izin; yayın hakkını makine doğrulamaz, editör beyan eder. */
+function rightsOf(c: AiStudioCtl): { text: string; tone?: 'ok' | 'warn' } {
+  if (c.tab === 'ceviri') return c.ownVoice ? (c.consent ? { text: 'ses klonlama izni beyan edildi', tone: 'ok' } : { text: 'ses klonlama izni beyan edilmedi', tone: 'warn' }) : { text: 'hazır ses kullanılır, klonlama yok' }
+  if (c.portrait || c.source) return { text: 'yüklenen dosyanın izni sizin sorumluluğunuzda', tone: 'warn' }
+  return { text: 'dış kaynak eklenmedi' }
+}
+/** Neden üretilemiyor? Hepsi yolundaysa null. */
+function blockReason(c: AiStudioCtl, fromImage: boolean): string | null {
+  if (!c.st?.configured) return 'Üretim sunucusu bağlı değil; iş gönderilemez.'
+  if (fromImage && !c.portrait) return 'Görselden video için başlangıç resmi yükleyin.'
+  if (c.canSubmit) return null
+  if (c.tab === 'ceviri') return c.ownVoice && !c.consent ? 'Ses klonlama izni işaretlenmedi.' : 'Çevrilecek videoyu seçin.'
+  if (c.tab === 'kalite' || (c.tab === 'v2v' && c.source?.kind !== 'video')) return 'Kaynak dosyayı yükleyin.'
+  return 'Metin alanı boş ya da çok kısa.'
 }
 
 function Workspace({ c }: { c: AiStudioCtl }) {
   const t = AI_TOOLS[c.tab]
+  const g = aiGroupOf(c.tab)
   const own = c.tab === 'sunum' || c.tab === 'skec'
+  const [fromImage, setFromImage] = useState(false)
+  const image = c.tab === 'video' && (fromImage || Boolean(c.portrait))
+  const [saved, setSaved] = useState<PlanDraft | null>(null)
+  useEffect(() => setSaved(readDraft(c.tab)), [c.tab])
   const suffix = c.tab === 'film' && c.scenes ? ` (${c.scenes.length} sahne)` : c.tab === 'uzun' && c.longPlan ? ` (${c.longPlan.chapters.length} bölüm)` : ''
+  const rate = c.st?.gpu?.costPerHr
+  const cost = !c.est ? 'Süre ve tutar metin yazılınca hesaplanır.' : `Tahmini ${formatDuration(c.est)}${rate ? `, yaklaşık ${((c.est / 3600) * rate).toFixed(2)} $` : '; tutar bilinmiyor'}. Kapalı sunucu kendiliğinden açılır.`
+  const r = rightsOf(c)
+  const save = () => {
+    const d: PlanDraft = { text: c.text, scenes: c.scenes, longPlan: c.longPlan, character: c.character, lyrics: c.lyrics, at: Date.now() }
+    if (!writeDraft(c.tab, d)) return void toast.error('Taslak kaydedilemedi; tarayıcı saklamayı kapatmış.')
+    setSaved(d)
+    toast.success('Plan bu tarayıcıya kaydedildi')
+  }
+  const restore = (d: PlanDraft) => (c.setText(d.text), c.setScenes(d.scenes), c.setLongPlan(d.longPlan), c.setCharacter(d.character), c.setLyrics(d.lyrics))
+  const Item = ({ on, title, note, onClick }: { on: boolean; title: string; note?: string; onClick: () => void }) => <button type="button" aria-pressed={on} onClick={onClick} className="st-tile p-3"><span className="st-h3 block">{title}</span>{note ? <span className="st-meta block">{note}</span> : null}</button>
   return (
-    <div>
-      <div className="mb-5 flex items-center gap-3">
-        <IconButton icon={ArrowLeft} label="Bütün araçlar" onClick={() => c.go('katalog')} className="border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]" />
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={`/media-studio/kapak/${t.cover}.jpg`} alt="" className="h-12 w-16 rounded-lg object-cover max-sm:hidden" />
-        <div className="min-w-0"><h2 className="truncate text-[18px] font-semibold leading-6 text-[rgb(var(--color-text))]">{t.title}</h2><p className="st-meta truncate">{t.desc}</p></div>
-      </div>
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_400px]">
-        {own ? c.presentation : (
-          <section aria-label={t.title} className="st-panel">
-            <div className="space-y-6 p-5 max-sm:p-4"><ToolForm c={c} /></div>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-[rgb(var(--color-border))] px-5 py-4 max-sm:px-4">
-              <Button variant="primary" icon={t.icon} busy={c.busy === 'job'} disabled={!!c.busy || !c.st?.configured || !c.canSubmit} onClick={() => void c.submit()} className="max-sm:w-full">{c.tab === 'muzik' && c.lyrics.trim() ? 'Şarkıyı üret' : t.submit}{suffix}</Button>
-              <div className="min-w-[200px] flex-1"><CostLine configured={!!c.st?.configured} estimate={c.est ? formatDuration(c.est) : null} rate={c.st?.gpu?.costPerHr} /></div>
-            </div>
-          </section>
+    <Columns>
+      <Column title={g.columns[0]} action={<Button size="sm" variant="ghost" icon={ArrowLeft} onClick={() => c.go('katalog')}>Türler</Button>}>
+        {g.tools.map((id) =>
+          id === 'video' ? (
+            <Fragment key={id}>
+              <Item on={c.tab === 'video' && !image} title="Metinden video" note={AI_TOOLS.video.desc} onClick={() => (setFromImage(false), c.setPortrait(null), c.go('arac', 'video'))} />
+              <Item on={c.tab === 'video' && image} title="Görselden video" note="Yüklediğiniz kareden başlar" onClick={() => (setFromImage(true), c.go('arac', 'video'))} />
+            </Fragment>
+          ) : <Item key={id} on={c.tab === id} title={{ film: 'Film / storyboard', uzun: 'Uzun video / montaj', v2v: 'Video dönüşümü' }[id as string] ?? AI_TOOLS[id].title} note={AI_TOOLS[id].desc} onClick={() => c.go('arac', id)} />,
         )}
-        <div className="flex min-w-0 flex-col gap-6">
-          <SidePreview c={c} />
-          {c.library('recent')}
-        </div>
+      </Column>
+      <div className="flex min-w-0 flex-col gap-4">
+        {own ? c.presentation : (
+          <Column title={g.columns[1]}>
+            {saved && saved.text !== c.text ? (
+              <div className="st-inset mb-2 flex flex-wrap items-center gap-2 p-3 text-[13px]"><span className="min-w-0 flex-1">Kayıtlı plan var, {dateTr(saved.at)}</span><Button size="sm" onClick={() => restore(saved)}>Aç</Button><Button size="sm" variant="ghost" onClick={() => (writeDraft(c.tab, null), setSaved(null))}>Taslağı sil</Button></div>
+            ) : null}
+            <div className="space-y-6"><ToolForm c={c} /></div>
+          </Column>
+        )}
+        <SidePreview c={c} />
       </div>
-    </div>
+      <div className="flex min-w-0 flex-col gap-4">
+        <Column
+          title={g.columns[2]}
+          footer={own ? undefined : (
+            <div className="space-y-2">
+              <Button icon={Save} disabled={!c.text.trim()} onClick={save} className="w-full">Planı kaydet</Button>
+              <PaidGate
+                key={c.tab}
+                planKey={JSON.stringify([c.tab, c.text, c.scenes, c.longPlan, c.portrait?.path, c.source?.path, c.srcVideo?.id, c.voiceId, c.presetId, c.minutes, c.duration, c.count, c.size, c.vSize, c.vQuality, c.lyrics, c.lang, c.ownVoice, c.strength, c.scale, c.smooth, c.look, c.character, c.prompt])}
+                approveLabel={g.id === 'video' ? 'Planı onayla' : g.approve}
+                submitLabel={`${c.tab === 'muzik' && c.lyrics.trim() ? 'Şarkıyı üret' : t.submit}${suffix}, ücretli`}
+                icon={t.icon}
+                busy={c.busy === 'job'}
+                disabled={!!c.busy}
+                reason={blockReason(c, image)}
+                cost={cost}
+                onSubmit={() => void c.submit()}
+              />
+            </div>
+          )}
+        >
+          {g.id === 'sunucu' ? (
+            <>
+              <Fact label="Kişi">{c.tab === 'avatar' ? (c.portrait ? 'yüklenen portre' : 'özgün, temsilî sunucu') : own ? 'ortadaki formda seçilir' : 'bu araçta yok'}</Fact>
+              <Fact label="Ses">{c.tab === 'muzik' ? 'AI vokal' : c.voiceId ? 'izinli ses klonu' : 'hazır ses'}</Fact>
+              <Fact label="Dil">{c.tab === 'ceviri' ? TRANSLATE_LANGS[c.lang] : c.tab === 'muzik' ? MUSIC_LANGS[c.musicLang] : 'Türkçe'}</Fact>
+              <Fact label="İşaret">yapay zekâ ile üretildi</Fact>
+            </>
+          ) : <Fact label="Model">{MODEL[c.tab] ?? 'sunucudaki araç modeli'}</Fact>}
+          <Fact label="Süre">{c.est ? `üretim yaklaşık ${formatDuration(c.est)}` : 'metin yazılınca hesaplanır'}</Fact>
+          <Fact label="Haklar" tone={r.tone}>{r.text}</Fact>
+          <Capacity c={c} />
+        </Column>
+        {c.library('recent')}
+      </div>
+    </Columns>
   )
 }
 

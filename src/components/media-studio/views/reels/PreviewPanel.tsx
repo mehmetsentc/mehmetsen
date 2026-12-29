@@ -11,24 +11,26 @@ import { reelTemplate } from '@/lib/reels/reelTemplates'
 import { categoryLabel } from '@/lib/social/automation/match'
 import { Button, btn, EmptyState, Note, Pill, PreviewStage, Segmented, Thumb } from '../../ui'
 import { JobProgress, useRunningJob } from './JobProgress'
+import { PlanPanel } from './PlanPanel'
 import type { ReelsCtl } from './types'
 
-type View = 'video' | 'kapak' | 'haber' | 'sablon'
+type View = 'plan' | 'video' | 'kapak' | 'haber' | 'sablon'
 
-export function PreviewPanel({ c }: { c: ReelsCtl }) {
+export function PreviewPanel({ c, showPlan, onEdit }: { c: ReelsCtl; showPlan: boolean; onEdit: () => void }) {
   const digest = c.mode === 'digest'
   const url = digest ? c.digest?.url ?? null : c.result?.url ?? null
   const cover = (digest ? c.digest?.coverUrl : c.result?.coverUrl) ?? null
   const rendering = c.busy === 'render' || c.busy === 'digest'
   const jobId = useRunningJob(rendering)
-  const [view, setView] = useState<View>('haber')
+  const [view, setView] = useState<View>('plan')
   const [askRights, setAskRights] = useState(false)
-  useEffect(() => setView(url ? 'video' : 'haber'), [url])
+  useEffect(() => setView(url ? 'video' : 'plan'), [url])
+  useEffect(() => { if (showPlan) setView('plan') }, [showPlan])
   useEffect(() => setAskRights(false), [c.picked?.newsId])
   const has = digest ? c.selected.length > 0 : !!c.picked
   const shown = c.usedTpl ?? c.effectiveTpl
   const sample = digest ? null : shown ? { name: reelTemplate(shown).label, jpg: templatePreviewUrl(shown), mp4: templateClipUrl(shown) } : c.lookId ? { name: `Kategori kartı · ${c.lookLabel ?? LOOK_LABEL[c.lookId as keyof typeof LOOK_LABEL] ?? ''}`, jpg: lookPreviewUrl(c.lookId), mp4: lookPreviewUrl(c.lookId, 'mp4') } : null
-  const views = [url ? { id: 'video' as const, label: 'Video' } : null, cover ? { id: 'kapak' as const, label: 'Kapak' } : null, has && (digest || !url) ? { id: 'haber' as const, label: digest ? 'Akış' : 'Haber' } : null, sample && !c.customTpl ? { id: 'sablon' as const, label: 'Şablon' } : null].filter((x): x is { id: View; label: string } => !!x)
+  const views = [has ? { id: 'plan' as const, label: digest ? 'Bülten akışı' : 'Plan' } : null, url ? { id: 'video' as const, label: 'Video' } : null, cover ? { id: 'kapak' as const, label: 'Kapak' } : null, has && (digest || !url) ? { id: 'haber' as const, label: 'Önizleme' } : null, sample && !c.customTpl ? { id: 'sablon' as const, label: 'Şablon' } : null].filter((x): x is { id: View; label: string } => !!x)
   const at = views.some((x) => x.id === view) ? view : views[0]?.id ?? 'haber'
   const r = c.result
   const tplName = digest ? null : c.customTpl ? c.customTpl.name : shown ? reelTemplate(shown).label : c.template === 'none' ? 'Şablonsuz düzen' : sample?.name ?? 'Kategori kartı'
@@ -36,8 +38,7 @@ export function PreviewPanel({ c }: { c: ReelsCtl }) {
     <div className="st-panel flex min-h-0 flex-1 flex-col max-lg:min-h-[70dvh]">
       <div className="st-panel-head shrink-0 gap-2">
         <div className="flex min-w-0 items-center gap-2">
-          <span aria-hidden="true" className="st-step-no max-lg:hidden">{rendering ? 4 : 3}</span>
-          {views.length > 1 && !rendering ? <Segmented label="Önizleme" options={views} value={at} onChange={setView} /> : <h2 className="st-h3">{rendering ? 'Üretim' : 'Önizleme'}</h2>}
+          {views.length > 1 && !rendering ? <Segmented label="Önizleme" options={views} value={at} onChange={setView} /> : <h2 className="st-h3">{rendering ? 'Üretim' : digest ? 'Bülten akışı' : 'Kurgulanmış plan'}</h2>}
         </div>
         {rendering ? null : url ? <Pill tone="ok">Video hazır</Pill> : has ? <Pill tone="info">Taslak · 9:16</Pill> : null}
       </div>
@@ -47,6 +48,8 @@ export function PreviewPanel({ c }: { c: ReelsCtl }) {
         <div className="flex min-h-0 flex-1 items-center justify-center">
           <EmptyState icon={digest ? Clapperboard : Newspaper} title={digest ? '2–7 haber seçin' : c.mode === 'upload' ? 'Video ve haber seçin' : 'Haber seçin'} text={digest ? 'Seçtiğiniz haberler tek dikey videoda, belirlediğiniz sırayla okunur.' : c.mode === 'upload' ? 'Görüntü videonuzdan, başlık ve metin haberden alınır.' : 'Soldaki listeden bir haber seçtiğinizde önizlemesi burada açılır.'} />
         </div>
+      ) : at === 'plan' ? (
+        <PlanPanel c={c} onEdit={onEdit} />
       ) : (
         <div className="min-h-0 flex-1 bg-[rgb(var(--bg-subtle))] p-4 max-lg:h-[62dvh] max-lg:flex-none">
           <PreviewStage

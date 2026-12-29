@@ -45,7 +45,7 @@ describe('theme', () => {
     expect(readFileSync(join(process.cwd(), 'src/components/theme/ThemeScript.tsx'), 'utf8')).not.toContain('studio')
   })
 
-  it('site, yönetim paneli ve stüdyo iki temada da aynı paleti kullanır', () => {
+  it('yönetim paneli ve stüdyo iki temada da aynı paleti kullanır; okur sitesinin paleti ayrıdır ve değişmez', () => {
     const block = (file: string, selector: string) => {
       const css = readFileSync(join(process.cwd(), 'src/styles/tokens', file), 'utf8')
       const at = css.indexOf(`${selector} {`)
@@ -60,9 +60,7 @@ describe('theme', () => {
       const v = value(studio, name)
       expect(v, name).toMatch(/^\d+ \d+ \d+$/)
       expect(value(admin, name), `admin ${name}`).toBe(v)
-      expect(value(site, name), `site ${name}`).toBe(v)
     }
-    // Açık tema: sayfa zemini okur sitesinde beyaz, yönetimde çok açık gri; geri kalan her renk aynı.
     const lightSite = block('colors.css', ':root')
     const lightAdmin = block('admin.css', '\n.admin-shell')
     const lightStudio = block('studio.css', '\nhtml[data-studio-v2] :is(.admin-shell, body)')
@@ -70,7 +68,9 @@ describe('theme', () => {
       const v = value(lightStudio, name)
       expect(v, name).toMatch(/^\d+ \d+ \d+$/)
       expect(value(lightAdmin, name), `admin ${name}`).toBe(v)
-      expect(value(lightSite, name), `site ${name}`).toBe(v)
     }
+    // Master Talimat s.47: panel paleti yenilenirken okur sitesinin renkleri sessizce değişmez.
+    for (const [name, v] of Object.entries({ 'bg-base': '11 11 13', 'bg-card': '24 25 28', 'text-primary': '242 243 245', 'text-muted': '156 160 168' })) expect(value(site, name), `site ${name}`).toBe(v)
+    for (const [name, v] of Object.entries({ 'bg-card': '255 255 255', 'text-primary': '18 19 22', 'text-muted': '98 101 109' })) expect(value(lightSite, name), `açık site ${name}`).toBe(v)
   })
 })

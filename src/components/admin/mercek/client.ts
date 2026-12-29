@@ -65,10 +65,10 @@ export type Research = {
 }
 export type Detail = {
   research: Research; sources: Source[]; claims: Claim[]; entities: Entity[]; links: LinkT[]; events: EventT[]; notes: Note[]; documents: Doc[]
-  contents: Array<{ id: string; type: ContentTypeId; label: string; state: ContentState; title: string; revision: number; news_id: string | null; project_id: string | null }>
-  estimate: { totalUsd: number; steps: Array<{ name: string; usd: number }> }; cost: { usd: number; calls: number }; history: Array<{ action: string; actor: string; created_at: string }>
+  contents: Array<{ id: string; type: ContentTypeId; label: string; state: ContentState; title: string; revision: number; news_id: string | null; project_id: string | null; updated_at?: string }>
+  estimate: { totalUsd: number; steps: Array<{ name: string; usd: number }> }; cost: { usd: number; calls: number }; runs?: number; history: Array<{ action: string; actor: string; resource_id?: string; detail?: Record<string, unknown> | null; created_at: string }>
 }
-export type ContentItem = { id: string; researchId: string; research: string; type: ContentTypeId; typeName: string; group: string; label: 'ARASTIRMA' | 'ANALIZ' | 'YORUM'; state: ContentState; stateReason: string | null; title: string; revision: number; newsId: string | null; projectId: string | null; updatedAt: string }
+export type ContentItem = { id: string; researchId: string; research: string; type: ContentTypeId; typeName: string; group: string; label: 'ARASTIRMA' | 'ANALIZ' | 'YORUM'; state: ContentState; stateReason: string | null; title: string; revision: number; newsId: string | null; projectId: string | null; updatedAt: string; aspect?: string | null; ms?: number | null; /** bağlı kaynak sayısı */ sources?: number }
 export type ContentDetail = {
   content: ContentItem & { spot: string; body: string; meta: Meta; manual: Checks; approvedAt: string | null; voice: { seconds: number; chars: number; stale: boolean; choice?: string | null; note: string | null; at: number } | null }
   checks: Finding[]; moves: ContentState[]; canBecomeNews: boolean; humanChecks: Record<string, string>; replyStates: Record<string, string>; duration?: { ms: number; measured: boolean; marks?: number[] }; projectCurrent?: boolean; /** ağır konu nedeni */ grave?: string | null; /** Media Studio'ya sığmıyorsa nedeni */ tooLong?: string | null; revisions: Array<{ revision: number; title: string; ai: boolean; at: string }>; busy: boolean; job: Research['job']

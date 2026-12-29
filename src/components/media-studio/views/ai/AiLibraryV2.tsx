@@ -234,7 +234,7 @@ export function AiLibraryV2(c: AiLibraryCtl) {
   const filtered = Boolean(c.q || c.status !== 'tum' || c.cat !== 'tum' || c.folder !== 'tum')
   const clear = () => (c.setQ(''), c.setStatus('tum'), c.setCat('tum'), c.setFolder('tum'))
   const place = (key: string, on: boolean, name: string, count: number | undefined, icon: React.ReactNode, go: () => void) => (
-    <button key={key} type="button" aria-current={on ? 'true' : undefined} onClick={go} className={cn('flex h-10 min-w-0 shrink-0 items-center gap-3 rounded-lg px-3 text-left text-[14px] font-medium lg:w-full lg:shrink', on ? 'bg-[rgb(var(--st-brand-soft))] font-semibold text-[rgb(var(--st-brand-ink))]' : 'text-[rgb(var(--color-body))] hover:bg-[rgb(var(--color-surface))]')}>
+    <button key={key} type="button" aria-current={on ? 'true' : undefined} onClick={go} className={cn('flex h-10 min-w-0 shrink-0 items-center gap-3 rounded-lg px-3 text-left text-[14px] font-medium lg:w-full lg:shrink', on ? 'bg-[rgb(var(--st-info-soft))] font-semibold text-[rgb(var(--st-info))]' : 'text-[rgb(var(--color-body))] hover:bg-[rgb(var(--color-surface))]')}>
       {icon}<span className="min-w-0 truncate lg:flex-1">{name}</span><span className="text-[13px] tabular-nums opacity-70">{count ?? 0}</span>
     </button>
   )
@@ -285,7 +285,7 @@ export function AiLibraryV2(c: AiLibraryCtl) {
         ) : c.view === 'grid' ? <ul className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4 max-sm:grid-cols-2 max-sm:gap-3">{c.list.map((j) => card(j))}</ul> : (
           <ul className="st-panel overflow-hidden">
             {c.list.map((j) => (
-              <li key={j.id} className={cn('flex items-center gap-4 border-b border-[rgb(var(--border-subtle))] px-4 py-2.5 last:border-b-0 max-sm:gap-3 max-sm:px-3', c.sel.has(j.id) && 'bg-[rgb(var(--st-brand-soft))]')}>
+              <li key={j.id} className={cn('flex items-center gap-4 border-b border-[rgb(var(--border-subtle))] px-4 py-2.5 last:border-b-0 max-sm:gap-3 max-sm:px-3', c.sel.has(j.id) && 'bg-[rgb(var(--st-info-soft))]')}>
                 {check(j)}
                 <button type="button" onClick={() => open({ t: 'open', id: j.id })} tabIndex={-1} aria-hidden="true"><JobThumb j={j} className="h-12 w-16 shrink-0 rounded-lg" /></button>
                 <div className="min-w-0 flex-1"><button type="button" onClick={() => open({ t: 'open', id: j.id })} className="st-h3 block max-w-full truncate text-left hover:underline">{c.titleOf(j)}</button><span className="st-meta flex items-center gap-2"><span className="truncate">{meta(j)}</span>{folderTag(j)}</span></div>

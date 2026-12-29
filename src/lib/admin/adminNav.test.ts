@@ -30,9 +30,11 @@ describe('adminNav: tek menü tanımı', () => {
     }
   })
 
-  it('Görev Merkezi yalnız Operasyon Merkezi sekmesidir; Medya Stüdyosu sekmelerinde yinelenmez', () => {
+  it('Görev Merkezi adresi yalnız Operasyon Merkezi sekmesidir; stüdyonun «Üretimler» sekmesi kendi adresindedir', () => {
     const medya = workspaceTabs('medya', ALL, admin)
     expect(medya.some((t) => t.href.startsWith('/admin/gorev-merkezi'))).toBe(false)
+    expect(medya.filter((t) => !t.more).map((t) => t.label)).toEqual(['Başlangıç', 'Projeler', 'Kütüphane', 'Şablonlar', 'Üretimler'])
+    expect(at('/admin/video', 'sekme=uretimler').tab?.id).toBe('uretimler')
     expect(medya.some((t) => t.href.startsWith('/admin/planlananlar'))).toBe(false)
     expect(workspaceTabs('operasyon', ALL, admin).some((t) => t.href === '/admin/gorev-merkezi')).toBe(true)
     expect(at('/admin/gorev-merkezi').workspace?.id).toBe('operasyon')
@@ -118,7 +120,9 @@ describe('adminNav: tek menü tanımı', () => {
     expect(primaryAction('haber', '/admin/news', ALL, can)).toEqual({ label: 'Yeni haber', href: '/admin/news/create' })
     expect(primaryAction('haber', '/admin/news/create', ALL, can)).toBeNull()
     expect(primaryAction('haber', '/admin/news', ALL, () => false)).toBeNull()
-    expect(primaryAction('medya', '/admin/video', ALL, can)).toEqual({ label: 'Yeni içerik', create: 'studio' })
+    expect(primaryAction('medya', '/admin/video', ALL, can)).toEqual({ label: 'Yeni proje', create: 'studio' })
+    expect(primaryAction('mercek', '/admin/mercek/arsiv', ALL, can)).toEqual({ label: 'Yeni dosya', href: '/admin/mercek' })
+    expect(primaryAction('mercek', '/admin/mercek', ALL, can)).toBeNull()
     expect(primaryAction('sosyal', '/admin/sosyal', ALL, can)).toEqual({ label: 'İçerik oluştur', href: '/admin/sosyal/olustur' })
     expect(primaryAction('sosyal', '/admin/sosyal/olustur', ALL, can)).toBeNull()
     expect(primaryAction('sistem', '/admin/settings', ALL, can)).toBeNull()
@@ -159,7 +163,7 @@ describe('adminNav: tek menü tanımı', () => {
   it('stüdyo haritasında olmayan eski tekil sayfalar da bir sekmeye bağlanır', () => {
     const flags = { socialV3: true, mediaStudio: true, studioShell: true, apiCenter: true, mercek: true }
     const access = { can: () => true, isSuperAdmin: true }
-    expect(adminLocation('/admin/kaydedilen-reels', '', flags, access).tab?.id).toBe('kaydedilenler')
+    expect(adminLocation('/admin/kaydedilen-reels', '', flags, access).tab?.id).toBe('projeler')
     expect(adminLocation('/admin/ai/video', '', flags, access).tab?.id).toBe('ai')
   })
 })

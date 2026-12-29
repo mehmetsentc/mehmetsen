@@ -7,16 +7,18 @@
  */
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowLeftToLine, ArrowRightToLine, Captions, ChevronsDown, ChevronsUp, Copy, Crop, Film, Magnet, Mic, Minus, Music, Play, Plus, Scissors, SlidersHorizontal, Smile, Sparkles, Trash2, Type, VolumeX, Zap, type LucideIcon } from 'lucide-react'
+import { ArrowLeftToLine, ArrowRightToLine, BookOpen, Captions, ChevronsDown, ChevronsUp, Copy, Crop, Film, Headphones, Magnet, Mic, Minus, Music, Play, Plus, Scissors, SlidersHorizontal, Smile, Sparkles, Trash2, Type, Volume2, VolumeX, Zap, type LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { SCORE_MOOD_LABEL } from '@/lib/edit/score'
 import { trimAudio } from '@/lib/edit/audioEdit'
-import { CLOSING_MS, MIN_CLIP_MS, MUSIC_LABEL, SFX_LABEL, TRANSITION_LABEL, audioLenMs, clipMs, type AudioItem, type EditAsset, type TextItem } from '@/lib/edit/editProject'
+import { CLOSING_MS, MIN_CLIP_MS, MUSIC_LABEL, SFX_LABEL, TRANSITION_LABEL, audioLenMs, clipMs, type AudioItem, type AudioKind, type EditAsset, type TextItem } from '@/lib/edit/editProject'
 import { videoEffect } from '@/lib/edit/videoEffects'
 import { rollEdge } from '@/lib/edit/slots'
 import { slotShort } from './MercekStudio'
 import { IconButton } from '../../ui'
 import { isCaption } from './captions'
+import { chapterAt, type Chapter } from './chapters'
+import { isMuted, muteTrack } from './trackSound'
 import { fmt, type Draft, type Sel, type TL } from './shared'
 
 const MIN_ITEM = 300
@@ -50,6 +52,12 @@ export interface TimelineProps {
   setSnap: (v: boolean) => void
   sel: Sel
   setSel: (s: Sel) => void
+  /** senaryo bölümleri (MERCEK) */
+  chapters: Chapter[]
+  /** araç çubuğunun başı: oynat, süre, geri al, ileri al */
+  lead?: ReactNode
+  solo: AudioKind | null
+  onSolo: (k: AudioKind | null) => void
   onSeek: (ms: number) => void
   change: (fn: (x: Draft) => Draft) => void
   live: (d: Draft) => void
@@ -344,6 +352,12 @@ export function Timeline(p: TimelineProps) {
     const view = el.clientWidth - head()
     if (x < el.scrollLeft || x > el.scrollLeft + view - 40) el.scrollLeft = Math.max(0, x - 60)
   }, [x, p.playing])
+  const here = chapterAt(p.chapters, p.t)
+  /** Bölümün başına gider ve o bölümü görünür alana getirir. */
+  const goChapter = (c: Chapter) => {
+    p.onSeek(c.start + 1)
+    if (scroller.current) scroller.current.scrollLeft = Math.max(0, px(c.start) - 40)
+  }
   const fitZoom = () => {
     const el = scroller.current
     if (el) p.setZoom(Math.min(400, Math.max(4, ((el.clientWidth - head() - 32) / Math.max(end, 2000)) * 1000)))
@@ -388,9 +402,16 @@ export function Timeline(p: TimelineProps) {
       ))}
     </Row>
   )
+  /** susturulmadan önceki düzeyler; açınca geri gelir */
+  const before = useRef(new Map<string, number>())
+  const toggleMute = (kind: AudioKind) => {
+    const mute = !isMuted(d.audio, kind)
+    if (mute) d.audio.forEach((a) => a.kind === kind && a.volume > 0 && before.current.set(a.id, a.volume))
+    p.change((x) => ({ ...x, audio: muteTrack(x.audio, kind, mute, before.current) }))
+  }
   const audioLayer = (key: string, label: string, icon: LucideIcon, rows: ReturnType<typeof audioRow>, note?: string) => (
-    <Row key={key} label={label} icon={icon} h={Math.max(1, ...rows.map((r) => r.lane + 1)) * 34 + 4}>
-      {note && !rows.length ? <span className="sticky left-36 inline-flex h-full items-center pl-3 text-[13px] text-[rgb(var(--color-muted))]">{note}</span> : null}
+    <Row key={key} label={label} icon={icon} sound={rows.length ? { muted: isMuted(d.audio, rows[0]!.item.v.kind), solo: p.solo === rows[0]!.item.v.kind, onMute: () => toggleMute(rows[0]!.item.v.kind), onSolo: () => p.onSolo(p.solo === rows[0]!.item.v.kind ? null : rows[0]!.item.v.kind) } : undefined} h={Math.max(1, ...rows.map((r) => r.lane + 1)) * 34 + 4}>
+      {note && !rows.length ? <span className="sticky left-44 inline-flex h-full items-center pl-3 text-[13px] text-[rgb(var(--color-muted))]">{note}</span> : null}
       {rows.map(({ item, lane }) => {
         const a = item.v
         const file = assets.get(a.assetId ?? '')
@@ -398,7 +419,7 @@ export function Timeline(p: TimelineProps) {
         return (
           <Block
             key={item.id}
-            tone="bg-[rgb(90_103_125)] text-white"
+            tone="bg-[rgb(var(--st-track-audio))] text-[rgb(var(--st-track-audio-ink))]"
             left={px(item.start)}
             w={px(item.end - item.start)}
             top={lane * 34 + 4}
@@ -458,6 +479,7 @@ export function Timeline(p: TimelineProps) {
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-[rgb(var(--color-card))]">
       <div className="flex h-11 shrink-0 items-center border-b border-[rgb(var(--border-subtle))]">
+        {p.lead ? <div className="flex shrink-0 items-center gap-0.5 border-r border-[rgb(var(--color-border))] px-2 max-lg:hidden">{p.lead}</div> : null}
         <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto px-2 scrollbar-hide" role="toolbar" aria-label="Klip işlemleri">
           <IconButton icon={Scissors} label="Böl (S)" disabled={none} onClick={p.onSplit} />
           <IconButton icon={ArrowLeftToLine} label="Çizginin solunu kırp" disabled={none} onClick={() => p.onTrim('left')} />
@@ -468,6 +490,12 @@ export function Timeline(p: TimelineProps) {
           <IconButton icon={Trash2} label="Sil (Delete)" disabled={!sel} onClick={p.onDelete} />
         </div>
         <div className="flex shrink-0 items-center gap-0.5 pr-2">
+          {p.chapters.length ? (
+            <select aria-label="Bölüme git" value="" onChange={(e) => { const c = p.chapters[Number(e.target.value)]; if (c) goChapter(c) }} className="st-input mr-1 h-8 w-32 py-0 text-[13px] max-sm:hidden">
+              <option value="" disabled>Bölüme git</option>
+              {p.chapters.map((c, i) => <option key={c.no} value={i}>{String(c.no).padStart(2, '0')} {c.title}</option>)}
+            </select>
+          ) : null}
           {Object.entries(p.uploads).map(([n, pct]) => <span key={n} role="status" className="mr-2 max-w-40 truncate text-[13px] tabular-nums text-[rgb(var(--color-muted))] max-sm:hidden">{n} %{pct}</span>)}
           {p.slots?.empty ? (
             <>
@@ -475,7 +503,7 @@ export function Timeline(p: TimelineProps) {
               <button type="button" onClick={p.slots.onNext} className="st-btn st-btn-secondary st-btn-sm mr-1">Sıradaki eksik</button>
             </>
           ) : null}
-          <IconButton icon={Magnet} label="Kenarlara yapıştır" aria-pressed={p.snap} onClick={() => p.setSnap(!p.snap)} className="max-sm:hidden" />
+          <IconButton icon={Magnet} label="Mıknatıs: kenarlara yapıştır" aria-pressed={p.snap} onClick={() => p.setSnap(!p.snap)} className="max-sm:hidden" />
           <span aria-hidden="true" className="mx-1 h-5 w-px bg-[rgb(var(--color-border))] max-sm:hidden" />
           <IconButton icon={Minus} label="Çizelgeyi uzaklaştır" onClick={() => p.setZoom(Math.max(4, zoom / 1.4))} />
           <input type="range" aria-label="Çizelge yakınlaştırması" min={0} max={100} value={Math.round((Math.log(zoom / 4) / Math.log(100)) * 100)} onChange={(e) => p.setZoom(4 * Math.pow(100, Number(e.target.value) / 100))} className="st-range w-28 max-lg:hidden" />
@@ -533,9 +561,18 @@ export function Timeline(p: TimelineProps) {
           </div>
 
           <div className="relative flex flex-1 flex-col pb-2 pt-1" onPointerDown={scrub}>
-            {layers.stickers.length ? textLayer('cikartma', 'Çıkartma', Smile, layers.stickers, 'bg-[rgb(66_80_102)] text-white') : null}
-            {textLayer('yazi', 'Yazı', Type, layers.titles, 'bg-[rgb(43_57_82)] text-white')}
-            {layers.captions.length ? textLayer('altyazi', 'Altyazı', Captions, layers.captions, 'bg-[rgb(66_80_102)] text-white') : null}
+            {p.chapters.length ? (
+              <Row label="Bölüm" icon={BookOpen} h={34}>
+                {p.chapters.map((c) => (
+                  <button key={c.no} type="button" onPointerDown={(e) => e.stopPropagation()} onClick={() => goChapter(c)} aria-current={here?.no === c.no ? 'true' : undefined} title={`${c.title}, ${fmt(c.start)} – ${fmt(c.end)}`} className={cn('absolute top-1 h-[26px] overflow-clip whitespace-nowrap rounded-md bg-[rgb(var(--st-track-video))] px-2 text-left text-[12px] text-[rgb(var(--st-track-video-ink))]', here?.no === c.no ? 'font-bold ring-2 ring-inset ring-[rgb(var(--st-info))]' : 'font-medium')} style={{ left: px(c.start), width: Math.max(8, px(c.end - c.start) - 2) }}>
+                    <span className="sticky left-44">{String(c.no).padStart(2, '0')} {c.title}</span>
+                  </button>
+                ))}
+              </Row>
+            ) : null}
+            {layers.stickers.length ? textLayer('cikartma', 'Çıkartma', Smile, layers.stickers, 'bg-[rgb(var(--st-track-text))] text-[rgb(var(--st-track-text-ink))]') : null}
+            {textLayer('yazi', 'Metin', Type, layers.titles, 'bg-[rgb(var(--st-track-text))] text-[rgb(var(--st-track-text-ink))]')}
+            {layers.captions.length ? textLayer('altyazi', 'Altyazı', Captions, layers.captions, 'bg-[rgb(var(--st-track-text))] text-[rgb(var(--st-track-text-ink))]') : null}
 
             <Row label={p.slots ? 'Ana görüntü' : 'Görüntü'} icon={Film} h={clipH + 8}>
               {d.clips.map((c, i) => {
@@ -560,7 +597,7 @@ export function Timeline(p: TimelineProps) {
                     onPointerDown={(e) => moveClip(e, i)}
                     onDoubleClick={() => (blank ? p.onAddMedia() : p.onOpenClip(c.id))}
                     onContextMenu={(e) => openMenu(e, { kind: 'clip', id: c.id })}
-                    className={cn('group absolute top-1 cursor-grab select-none overflow-hidden rounded-md', blank ? 'border border-dashed border-[rgb(var(--st-warn))] bg-[rgb(var(--st-warn)/0.12)] text-[rgb(var(--st-warn))]' : 'bg-[rgb(var(--st-navy))] text-white', mark && 'z-[3] ring-2 ring-inset ring-white', mark ? null : on ? 'z-[2] touch-none ring-2 ring-inset ring-[rgb(var(--color-brand))]' : !blank && 'ring-1 ring-inset ring-black/25', moving && 'z-[3] cursor-grabbing opacity-80 shadow-xl')}
+                    className={cn('group absolute top-1 cursor-grab select-none overflow-hidden rounded-md', blank ? 'border border-dashed border-[rgb(var(--st-warn))] bg-[rgb(var(--st-warn)/0.12)] text-[rgb(var(--st-warn))]' : 'bg-[rgb(var(--st-track-video))] text-[rgb(var(--st-track-video-ink))]', mark && 'z-[3] ring-2 ring-inset ring-white', mark ? null : on ? 'z-[2] touch-none ring-2 ring-inset ring-[rgb(var(--color-brand))]' : !blank && 'ring-1 ring-inset ring-black/25', moving && 'z-[3] cursor-grabbing opacity-80 shadow-xl')}
                     style={{ left, width: w, height: clipH, transform: moving ? `translateX(${drag.dx}px)` : undefined }}
                   >
                     {blank ? (
@@ -569,7 +606,7 @@ export function Timeline(p: TimelineProps) {
                         {w > 90 ? <span className="block truncate opacity-80">{c.slot?.add}</span> : null}
                       </span>
                     ) : a?.posterUrl || a?.kind === 'image' ? <span aria-hidden="true" className="absolute inset-0 -z-0" style={{ backgroundImage: `url("${a.posterUrl ?? a.url}")`, backgroundSize: 'auto 100%', backgroundRepeat: 'repeat-x' }} /> : a?.kind === 'video' && w > 40 ? <video src={`${a.url}#t=${(c.inMs / 1000 + 0.1).toFixed(1)}`} muted playsInline preload="metadata" aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 h-full w-auto max-w-none" /> : null}
-                    <span className={cn('absolute inset-x-0 bottom-0 flex h-5 items-center gap-1 overflow-hidden', !blank && 'bg-[rgb(9_16_28/0.78)]', ' text-[12px] leading-5', on || blank ? 'px-3.5' : 'px-1.5')}>
+                    <span className={cn('absolute inset-x-0 bottom-0 flex h-5 items-center gap-1 overflow-hidden', !blank && 'bg-[rgb(var(--st-track-video))]', ' text-[12px] leading-5', on || blank ? 'px-3.5' : 'px-1.5')}>
                       <span className="shrink-0 tabular-nums">{(clipMs(c) / 1000).toFixed(1).replace('.', ',')} sn</span>
                       {c.speed !== 1 ? <span className="shrink-0 tabular-nums">· {String(c.speed).replace('.', ',')}×</span> : null}
                       {a?.kind === 'video' && (c.mute || c.volume === 0) ? <VolumeX className="h-3.5 w-3.5 shrink-0" aria-label="Sessiz" /> : null}
@@ -630,7 +667,7 @@ export function Timeline(p: TimelineProps) {
 
             {layers.voices.length ? audioLayer('seslendirme', 'Seslendirme', Mic, layers.voices) : null}
             {audioLayer('muzik', 'Müzik', Music, layers.music, p.slots?.grave ? 'Ağır konu olduğu için müzik kapalı' : undefined)}
-            {layers.sfx.length ? audioLayer('ses-efekti', 'Ses efekti', Zap, layers.sfx) : null}
+            {layers.sfx.length ? audioLayer('ses-efekti', 'Efektler', Zap, layers.sfx) : null}
 
             {/* çizgiler: katman adlarının altında kalır */}
             <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 z-10 flex">
@@ -681,14 +718,21 @@ function ClipMenu({ x, y, items, onClose }: { x: number; y: number; items: MenuR
   )
 }
 
-const HEAD = 'sticky left-0 flex w-11 shrink-0 items-center gap-2 border-r border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] max-lg:justify-center lg:w-[132px] lg:pl-4 [border-bottom-color:rgb(var(--border-subtle))]'
+const HEAD = 'sticky left-0 flex w-11 shrink-0 items-center gap-2 border-r border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] max-lg:justify-center lg:w-[172px] lg:pl-3 [border-bottom-color:rgb(var(--border-subtle))]'
 
-function Row({ label, icon: Icon, h, children }: { label: string; icon: LucideIcon; h: number; children: ReactNode }) {
+interface RowSound { muted: boolean; solo: boolean; onMute: () => void; onSolo: () => void }
+function Row({ label, icon: Icon, h, sound, children }: { label: string; icon: LucideIcon; h: number; sound?: RowSound; children: ReactNode }) {
   return (
     <div className="flex shrink-0" style={{ height: h }} data-kurgu-iz={label}>
       <div className={cn(HEAD, 'z-20')} title={label} onPointerDown={(e) => e.stopPropagation()}>
         <Icon className="h-4 w-4 shrink-0 text-[rgb(var(--color-muted))]" aria-hidden="true" />
         <span className="whitespace-nowrap text-[13px] font-medium text-[rgb(var(--color-body))] max-lg:sr-only">{label}</span>
+        {sound ? (
+          <span className="ml-auto flex shrink-0 pr-1 max-lg:hidden">
+            <button type="button" aria-pressed={sound.muted} aria-label={`${label}: ${sound.muted ? 'sesi aç' : 'sustur'}`} title={sound.muted ? 'Sesi aç' : 'Sustur (dışa aktarmada da)'} onClick={sound.onMute} className={cn('flex h-6 w-6 items-center justify-center rounded', sound.muted ? 'bg-[rgb(var(--st-warn-soft))] text-[rgb(var(--st-warn))]' : 'text-[rgb(var(--color-muted))] hover:bg-[rgb(var(--color-surface))]')}>{sound.muted ? <VolumeX className="h-3.5 w-3.5" aria-hidden="true" /> : <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />}</button>
+            <button type="button" aria-pressed={sound.solo} aria-label={`${label}: yalnız bunu dinle`} title="Yalnız bunu dinle (önizlemede)" onClick={sound.onSolo} className={cn('flex h-6 w-6 items-center justify-center rounded', sound.solo ? 'bg-[rgb(var(--st-info-soft))] text-[rgb(var(--st-info))]' : 'text-[rgb(var(--color-muted))] hover:bg-[rgb(var(--color-surface))]')}><Headphones className="h-3.5 w-3.5" aria-hidden="true" /></button>
+          </span>
+        ) : null}
       </div>
       <div className="relative flex-1 border-b border-[rgb(var(--border-subtle))]">{children}</div>
     </div>

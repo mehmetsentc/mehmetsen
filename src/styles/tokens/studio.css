@@ -13,19 +13,19 @@ html[data-studio-v2] :is(.admin-shell, body) {
   --st-navy-active: 50 52 58;
   --st-navy-line: 50 52 58;
   --st-navy-text: 214 215 220;
-  --bg-base: 245 245 246;
-  --bg-subtle: 250 250 251;
-  --bg-muted: 239 239 241;
+  --bg-base: 244 245 246;
+  --bg-subtle: 249 250 251;
+  --bg-muted: 238 240 242;
   --bg-card: 255 255 255;
-  --border-subtle: 233 233 236;
-  --border-default: 221 222 226;
-  --border-strong: 190 192 198;
-  --text-primary: 18 19 22;
-  --text-body: 44 46 51;
-  --text-secondary: 72 75 82;
-  --text-muted: 98 101 109;
-  --color-brand: 214 12 32;
-  --color-primary: 214 12 32;
+  --border-subtle: 228 232 235;
+  --border-default: 208 214 219;
+  --border-strong: 126 137 148;
+  --text-primary: 36 43 50;
+  --text-body: 48 56 64;
+  --text-secondary: 80 93 104;
+  --text-muted: 80 93 104;
+  --color-brand: 181 31 54;
+  --color-primary: 181 31 54;
   --color-bg: var(--bg-base);
   --color-surface: var(--bg-muted);
   --color-card: var(--bg-card);
@@ -33,21 +33,35 @@ html[data-studio-v2] :is(.admin-shell, body) {
   --color-text: var(--text-primary);
   --color-muted: var(--text-muted);
   --color-body: var(--text-body);
-  --st-range: 214 12 32;
-  --st-brand-ink: 190 9 27;
-  --st-brand-soft: 253 235 237;
-  --st-ok: 18 122 74;
-  --st-ok-soft: 222 246 233;
-  --st-warn: 146 84 4;
-  --st-warn-soft: 255 241 214;
-  --st-err: 185 18 34;
-  --st-err-soft: 253 228 230;
-  --st-info: 30 84 170;
-  --st-info-soft: 226 237 253;
+  --st-range: 181 31 54;
+  --st-brand-ink: 165 27 48;
+  --st-brand-soft: 252 233 236;
+  --st-ok: 32 95 57;
+  --st-ok-soft: 231 244 235;
+  --st-warn: 112 71 7;
+  --st-warn-soft: 255 240 215;
+  --st-err: 155 28 50;
+  --st-err-soft: 252 233 236;
+  --st-info: 36 77 130;
+  --st-info-soft: 231 239 250;
   --st-shadow: 0 1px 2px rgb(18 19 22 / 0.05);
   --st-shadow-lift: 0 8px 24px rgb(18 19 22 / 0.12);
+  /* PDF s.48 rolleri: bağlantı/odak, pasif, basılı düğme, kontrol kenarı ve çizelge tonları */
+  --st-focus: 36 92 173;
+  --st-link: 36 92 173;
+  --st-off: 89 99 109;
+  --st-off-soft: 233 236 239;
+  --st-brand-hover: 150 24 43;
+  --st-brand-press: 124 18 35;
+  --st-control: 126 137 148;
+  --st-track-text: 219 211 234;
+  --st-track-text-ink: 58 42 88;
+  --st-track-video: 200 221 237;
+  --st-track-video-ink: 26 58 84;
+  --st-track-audio: 198 228 214;
+  --st-track-audio-ink: 24 72 48;
 }
-/* Koyu tema: nötr yüzeyler, tek vurgu marka kırmızısı. Yönetim (admin.css) ve okur sitesi (colors.css) aynı değerleri kullanır. */
+/* Koyu tema: grafit zemin, ayrışan panel (Master Talimat s.47-48). Yönetim (admin.css) aynı değerleri kullanır; okur sitesi (colors.css) ayrıdır. */
 html.dark[data-studio-v2] :is(.admin-shell, body) {
   --st-navy: 9 9 11;
   --st-navy-hover: 38 39 44;
@@ -56,22 +70,22 @@ html.dark[data-studio-v2] :is(.admin-shell, body) {
   --st-navy-text: 214 215 220;
   --admin-sidebar: 9 9 11;
   --admin-sidebar-text: 214 215 220;
-  --bg-base: 11 11 13;
-  --bg-subtle: 18 19 22;
-  --bg-muted: 36 37 42;
-  --bg-card: 24 25 28;
-  --bg-elevated: 9 9 11;
-  --border-subtle: 36 37 42;
-  --border-default: 50 52 58;
-  --border-strong: 84 87 95;
-  --text-primary: 242 243 245;
-  --text-body: 218 220 224;
-  --text-secondary: 190 193 199;
-  --text-tertiary: 172 175 183;
-  --text-muted: 156 160 168;
-  --nav-hover: 36 37 42;
-  --color-brand: 228 40 56;
-  --color-primary: 228 40 56;
+  --bg-base: 26 30 35;
+  --bg-subtle: 31 36 42;
+  --bg-muted: 48 55 65;
+  --bg-card: 36 42 49;
+  --bg-elevated: 30 35 41;
+  --border-subtle: 48 55 65;
+  --border-default: 66 75 86;
+  --border-strong: 129 142 156;
+  --text-primary: 237 240 243;
+  --text-body: 219 225 230;
+  --text-secondary: 186 195 205;
+  --text-tertiary: 186 195 205;
+  --text-muted: 186 195 205;
+  --nav-hover: 48 55 65;
+  --color-brand: 181 31 54;
+  --color-primary: 181 31 54;
   --color-bg: var(--bg-base);
   --color-surface: var(--bg-muted);
   --color-card: var(--bg-card);
@@ -79,20 +93,33 @@ html.dark[data-studio-v2] :is(.admin-shell, body) {
   --color-text: var(--text-primary);
   --color-muted: var(--text-muted);
   --color-body: var(--text-body);
-  --st-range: 255 82 96;
-  --st-brand-ink: 255 122 134;
-  --st-brand-soft: 66 24 38;
-  --st-ok: 110 222 164;
-  --st-ok-soft: 17 58 45;
-  --st-warn: 250 200 110;
-  --st-warn-soft: 66 48 18;
-  --st-err: 255 146 156;
-  --st-err-soft: 70 24 36;
-  --st-info: 150 192 255;
-  --st-info-soft: 24 46 84;
+  --st-range: 255 130 146;
+  --st-brand-ink: 255 193 200;
+  --st-brand-soft: 77 40 48;
+  --st-ok: 164 224 183;
+  --st-ok-soft: 36 61 45;
+  --st-warn: 255 224 160;
+  --st-warn-soft: 71 55 31;
+  --st-err: 255 193 200;
+  --st-err-soft: 77 40 48;
+  --st-info: 195 217 255;
+  --st-info-soft: 44 64 91;
   --st-shadow: none;
   --st-shadow-lift: 0 12px 32px rgb(0 0 0 / 0.45);
   color-scheme: dark;
+  --st-focus: 167 198 245;
+  --st-link: 167 198 245;
+  --st-off: 170 181 192;
+  --st-off-soft: 49 56 65;
+  --st-brand-hover: 155 25 45;
+  --st-brand-press: 130 20 37;
+  --st-control: 129 142 156;
+  --st-track-text: 87 68 118;
+  --st-track-text-ink: 240 233 252;
+  --st-track-video: 45 87 122;
+  --st-track-video-ink: 232 243 252;
+  --st-track-audio: 42 97 74;
+  --st-track-audio-ink: 230 247 238;
 }
 
 /* Bileşen sınıfları `html :where(…)` ile yazılır: Tailwind'in temel stilini geçer, yardımcı sınıflar (h-12, w-full…) her zaman üstün gelir. */
@@ -100,9 +127,9 @@ html.dark[data-studio-v2] :is(.admin-shell, body) {
 html :where(.st-h1) { @apply text-[26px] font-bold leading-8 tracking-[-0.02em] text-[rgb(var(--color-text))] max-sm:text-[22px] max-sm:leading-7; }
 html :where(.st-h2) { @apply text-[17px] font-bold leading-6 tracking-[-0.01em] text-[rgb(var(--color-text))]; }
 html :where(.st-h3) { @apply text-[14px] font-semibold leading-5 text-[rgb(var(--color-text))]; }
-html :where(.st-text) { @apply text-[14px] leading-5 text-[rgb(var(--color-body))]; }
+html :where(.st-text) { @apply text-[15px] leading-6 text-[rgb(var(--color-body))]; }
 html :where(.st-meta) { @apply text-[13px] leading-[18px] text-[rgb(var(--color-muted))]; }
-html :where(.st-link) { @apply inline-flex items-center gap-1 rounded text-[14px] font-semibold text-[rgb(var(--st-brand-ink))] hover:underline; }
+html :where(.st-link) { @apply inline-flex items-center gap-1 rounded text-[14px] font-semibold text-[rgb(var(--st-link))] underline-offset-2 hover:underline; }
 
 /* — yüzey — */
 html :where(.st-panel) { @apply min-w-0 rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]; box-shadow: var(--st-shadow); }
@@ -110,7 +137,7 @@ html :where(.st-panel-head) { @apply flex min-h-12 items-center justify-between 
 html :where(.st-inset) { @apply rounded-lg bg-[rgb(var(--color-surface))]; }
 html :where(.st-tile) { @apply min-w-0 overflow-hidden rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] text-left transition-[border-color,box-shadow]; }
 html :where(.st-tile:is(a, button, [data-interactive]):hover) { @apply border-[rgb(var(--border-strong))]; box-shadow: var(--st-shadow-lift); }
-html :where(.st-tile[aria-pressed='true'], .st-tile[aria-selected='true'], .st-tile[aria-checked='true'], .st-tile[data-selected='true']) { @apply border-[rgb(var(--color-brand))] ring-1 ring-[rgb(var(--color-brand))]; }
+html :where(.st-tile[aria-pressed='true'], .st-tile[aria-selected='true'], .st-tile[aria-checked='true'], .st-tile[data-selected='true']) { @apply border-[rgb(var(--st-info))] bg-[rgb(var(--st-info-soft))] ring-1 ring-[rgb(var(--st-info))]; }
 html :where(.st-media) { @apply relative flex items-center justify-center overflow-hidden bg-[rgb(var(--st-navy))] text-white/50; }
 /* Bölüm adım numarası (tezgâh başlıkları, adım çubuğuyla aynı sıra) */
 html :where(.st-step-no) { @apply inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-md bg-[rgb(var(--st-navy))] px-1 text-[11px] font-bold tabular-nums text-white; }
@@ -122,21 +149,23 @@ html :where(.st-quick:hover) { @apply border-[rgb(var(--border-strong))]; box-sh
 html :where(.st-stat) { @apply flex min-w-0 items-center gap-3 rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-4 py-3; box-shadow: var(--st-shadow); }
 
 /* — düğme — */
-html :where(.st-btn) { @apply inline-flex h-10 shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 text-[14px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45; }
+html :where(.st-btn) { @apply inline-flex h-10 shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 text-[14px] font-semibold transition-colors; }
 html :where(.st-btn > svg) { @apply h-[18px] w-[18px] shrink-0; }
 html :where(.st-btn-sm) { @apply h-8 gap-1.5 px-3 text-[13px]; }
 html :where(.st-btn-sm > svg) { @apply h-4 w-4; }
-html :where(.st-btn-primary) { @apply bg-[rgb(var(--color-brand))] text-white hover:brightness-90; }
-html :where(.st-btn-secondary) { @apply border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] text-[rgb(var(--color-text))] hover:border-[rgb(var(--border-strong))] hover:bg-[rgb(var(--bg-subtle))]; }
+html :where(.st-btn-primary) { @apply bg-[rgb(var(--color-brand))] text-white hover:bg-[rgb(var(--st-brand-hover))] active:bg-[rgb(var(--st-brand-press))]; }
+html :where(.st-btn-secondary) { @apply border border-[rgb(var(--st-control))] bg-[rgb(var(--color-card))] text-[rgb(var(--color-text))] hover:border-[rgb(var(--border-strong))] hover:bg-[rgb(var(--bg-subtle))]; }
 html :where(.st-btn-ghost) { @apply text-[rgb(var(--text-secondary))] hover:bg-[rgb(var(--color-surface))] hover:text-[rgb(var(--color-text))]; }
-html :where(.st-btn-danger) { @apply border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] text-[rgb(var(--st-err))] hover:bg-[rgb(var(--st-err-soft))]; }
+html :where(.st-btn-danger) { @apply border border-[rgb(var(--st-err))]/40 bg-[rgb(var(--st-err-soft))] text-[rgb(var(--st-err))] hover:border-[rgb(var(--st-err))]; }
+/* Pasif düğme soluklaşmaz: okunur zemin/metin çifti. Nedeni düğmenin yanında yazılır (ui/ActionButton). */
+html .st-btn:disabled, html .st-btn[aria-disabled='true'] { @apply cursor-not-allowed border border-transparent bg-[rgb(var(--st-off-soft))] text-[rgb(var(--st-off))]; }
 html :where(.st-icon-btn) { @apply inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[rgb(var(--text-secondary))] transition-colors hover:bg-[rgb(var(--color-surface))] hover:text-[rgb(var(--color-text))] disabled:cursor-not-allowed disabled:opacity-40; }
 html :where(.st-icon-btn > svg) { @apply h-[18px] w-[18px]; }
-html :where(.st-icon-btn[aria-pressed='true']) { @apply bg-[rgb(var(--color-surface))] text-[rgb(var(--st-brand-ink))]; }
+html :where(.st-icon-btn[aria-pressed='true']) { @apply bg-[rgb(var(--st-info-soft))] text-[rgb(var(--st-info))]; }
 
 /* — form — */
 html :where(.st-label) { @apply mb-1.5 block text-[13px] font-semibold text-[rgb(var(--color-text))]; }
-html :where(.st-input) { @apply h-10 w-full min-w-0 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 text-[14px] text-[rgb(var(--color-text))] placeholder:text-[rgb(var(--color-muted))] hover:border-[rgb(var(--border-strong))]; }
+html :where(.st-input) { @apply h-10 w-full min-w-0 rounded-lg border border-[rgb(var(--st-control))] bg-[rgb(var(--color-card))] px-3 text-[14px] text-[rgb(var(--color-text))] placeholder:text-[rgb(var(--color-muted))] hover:border-[rgb(var(--border-strong))]; }
 html :where(textarea.st-input) { @apply h-auto py-2.5 leading-5; }
 html :where(select.st-input) { @apply cursor-pointer appearance-none truncate pr-9; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238492a8' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center; background-size: 18px; }
 /* Vurgu biraz açık: tarayıcı koyu kırmızıda sürgünün boş kısmını beyaz çiziyor. */
@@ -154,7 +183,7 @@ html :where(.st-tabs > :is(a, button)) { @apply relative flex h-11 shrink-0 item
 html :where(.st-tabs > :is([aria-selected='true'], [aria-current='page'])) { @apply text-[rgb(var(--color-text))]; }
 html :where(.st-tabs > :is([aria-selected='true'], [aria-current='page']))::after { content: ''; @apply absolute inset-x-0 bottom-0 h-[3px] rounded-t bg-[rgb(var(--color-brand))]; }
 html :where(.st-chip) { @apply inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 text-[13px] font-medium text-[rgb(var(--color-body))] hover:border-[rgb(var(--border-strong))]; }
-html :where(.st-chip:is([aria-pressed='true'], [aria-selected='true'], [aria-checked='true'])) { @apply border-[rgb(var(--color-brand))] bg-[rgb(var(--st-brand-soft))] text-[rgb(var(--st-brand-ink))]; }
+html :where(.st-chip:is([aria-pressed='true'], [aria-selected='true'], [aria-checked='true'])) { @apply border-[rgb(var(--st-info))] bg-[rgb(var(--st-info-soft))] font-semibold text-[rgb(var(--st-info))]; }
 
 /* — durum — */
 html :where(.st-pill) { @apply inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 text-[12px] font-semibold; }
@@ -173,6 +202,20 @@ html :where(.st-progress) { @apply h-2 w-full overflow-hidden rounded-full bg-[r
 html :where(.st-progress > span) { @apply block h-full rounded-full bg-[rgb(var(--color-brand))] transition-[width] duration-500; }
 html :where(.st-skeleton) { @apply animate-pulse rounded-lg bg-[rgb(var(--color-surface))]; }
 
+/* — seçilebilir satır (liste, tablo, koleksiyon): seçim mavi ton + kalın ad — */
+html :where(.st-row) { @apply flex w-full min-w-0 items-center gap-3 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-2.5 text-left transition-colors; }
+html :where(.st-row:is(a, button):hover) { @apply border-[rgb(var(--st-control))]; }
+html :where(.st-row:is([aria-pressed='true'], [aria-selected='true'], [aria-current='true'], [aria-checked='true'], [data-selected='true'])) { @apply border-[rgb(var(--st-info))] bg-[rgb(var(--st-info-soft))]; }
+html :where(.st-fact) { @apply rounded-lg bg-[rgb(var(--color-surface))] px-3 py-2.5 text-[14px] leading-5 text-[rgb(var(--color-text))]; }
+html :where(.st-table) { @apply w-full border-collapse text-left text-[14px]; }
+html :where(.st-table th) { @apply h-10 whitespace-nowrap border-b border-[rgb(var(--color-border))] px-3 text-[13px] font-semibold text-[rgb(var(--color-muted))]; }
+html :where(.st-table td) { @apply border-b border-[rgb(var(--border-subtle))] px-3 py-3 align-middle text-[rgb(var(--color-body))]; }
+html :where(.st-table tbody tr:last-child td) { @apply border-b-0; }
+html :where(.st-table tbody tr:hover) { @apply bg-[rgb(var(--bg-subtle))]; }
+html :where(.st-table tbody tr[data-selected='true']) { @apply bg-[rgb(var(--st-info-soft))]; }
+/* Kapağı olmayan içerik: siyah kutu yerine türün sade renk bloğu (metin de yazılır, renk tek işaret değildir) */
+html :where(.st-kind) { @apply relative flex items-center justify-center overflow-hidden text-white; background: rgb(var(--k, 36 76 98)); }
+
 /* — açılır menü — */
 html :where(.st-menu) { @apply z-[90] min-w-[200px] overflow-hidden rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-1.5; box-shadow: var(--st-shadow-lift); }
 html :where(.st-menu-item) { @apply flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[14px] text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))] disabled:opacity-45; }
@@ -180,7 +223,7 @@ html :where(.st-menu-item > svg) { @apply h-4 w-4 shrink-0 text-[rgb(var(--color
 
 /* Odak halkası tek yerde: kabuk içindeki bütün denetimler. */
 html[data-studio-v2] :is(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
-  outline: 2px solid rgb(var(--color-brand));
+  outline: 2px solid rgb(var(--st-focus));
   outline-offset: 2px;
 }
 html[data-studio-v2] :is(input, select, textarea):focus-visible { outline-offset: 0; }

@@ -6,7 +6,7 @@ import { ArrowUpRight, Captions, Check, Cpu, FileText, Film, ImageIcon, Loader2,
 import toast from 'react-hot-toast'
 import { auth } from '@/lib/firebase/auth'
 import { cn } from '@/lib/utils'
-import { audioLenMs, FILTERS, FILTER_LABEL, MAX_TEXTS, MUSIC_LABEL, MUSIC_PRESETS, SFX, SFX_LABEL, TEXT_STYLES, TEXT_STYLE_LABEL, TRANSITIONS, TRANSITION_LABEL, type EditAsset, type EditProject, type FilterPreset, type MusicPreset, type Sfx, type TextItem, type TextStyle, type Transition, type VideoClip } from '@/lib/edit/editProject'
+import { audioLenMs, FILTERS, FILTER_LABEL, MAX_TEXTS, MUSIC_LABEL, MUSIC_PRESETS, SFX, SFX_LABEL, TEXT_STYLES, TEXT_STYLE_LABEL, TRANSITIONS, TRANSITION_LABEL, TRANSITION_MAX_MS, TRANSITION_MIN_MS, type EditAsset, type EditProject, type FilterPreset, type MusicPreset, type Sfx, type TextItem, type TextStyle, type Transition, type VideoClip } from '@/lib/edit/editProject'
 import { STICKERS, STICKER_CATEGORIES, type Sticker, type StickerCategory } from '@/lib/edit/stickers'
 import { TEXT_PRESETS, TEXT_PRESET_CATEGORIES, type TextPreset, type TextPresetCategory } from '@/lib/edit/textPresets'
 import { VIDEO_EFFECTS, VIDEO_EFFECT_CATEGORIES, effectPreviewUrl, videoEffect, type VideoEffectCategory } from '@/lib/edit/videoEffects'
@@ -51,7 +51,8 @@ export function MediaPanel({ p, visual, sub, setSub, uploads, upload, onAdd, add
   const up = Object.entries(uploads)
   return (
     <div className={PANEL}>
-      <Segmented label="Medya kaynağı" className="w-full [&>button]:flex-1 [&>button]:justify-center [&>button]:px-1.5" value={sub} onChange={setSub} options={[{ id: 'project', label: 'Projede' }, { id: 'device', label: 'Yükle' }, { id: 'library', label: 'Kütüphane' }, { id: 'news', label: 'Haber' }]} />
+      <Segmented label="Medya kaynağı" className="w-full [&>button]:flex-1 [&>button]:justify-center [&>button]:px-1.5" value={sub} onChange={setSub} options={[{ id: 'project', label: 'Projede' }, { id: 'library', label: 'Kütüphane' }, { id: 'device', label: 'Yükle' }]} />
+      <button type="button" aria-pressed={sub === 'news'} onClick={() => setSub(sub === 'news' ? 'project' : 'news')} className="st-row"><Newspaper className="h-5 w-5 shrink-0 text-[rgb(var(--color-muted))]" aria-hidden="true" /><span className="min-w-0"><span className="block text-[14px] font-semibold text-[rgb(var(--color-text))]">Kaynak haber</span><span className="st-meta block">Haberin görüntüsü ve videosu</span></span></button>
       {up.length ? (
         <ul className="flex flex-col gap-2" aria-label="Yüklenenler">
           {up.map(([n, pct]) => (
@@ -300,7 +301,7 @@ export function CaptionPanel({ d, assets, t, total, selId, onSelect, onAdd, onTe
       {caps.length ? (
         <ul className="flex flex-col gap-1">
           {caps.map((x) => (
-            <li key={x.id} className={cn('flex items-start gap-1 rounded-lg p-1.5', selId === x.id ? 'bg-[rgb(var(--st-brand-soft))]' : 'hover:bg-[rgb(var(--color-surface))]')}>
+            <li key={x.id} className={cn('flex items-start gap-1 rounded-lg p-1.5', selId === x.id ? 'bg-[rgb(var(--st-info-soft))]' : 'hover:bg-[rgb(var(--color-surface))]')}>
               <button type="button" onClick={() => onSelect(x)} aria-label={`${fmt(x.startMs)} anına git`} className="h-9 w-14 shrink-0 rounded-md text-[12px] font-semibold tabular-nums text-[rgb(var(--text-secondary))] hover:text-[rgb(var(--color-text))]">{fmt(x.startMs)}</button>
               <textarea rows={Math.max(1, Math.ceil(x.text.length / 26))} aria-label={`${fmt(x.startMs)} altyazısı`} value={x.text} onFocus={() => onSelect(x)} onChange={(e) => onText(x.id, e.target.value)} className="min-h-9 min-w-0 flex-1 resize-none rounded-md border border-transparent bg-transparent px-2 py-2 text-[13px] leading-[18px] text-[rgb(var(--color-text))] focus:border-[rgb(var(--color-border))] focus:bg-[rgb(var(--color-card))]" />
               <button type="button" onClick={() => onRemove(x.id)} aria-label="Altyazıyı sil" title="Sil" className="st-icon-btn"><Trash2 aria-hidden="true" /></button>
@@ -329,7 +330,7 @@ export function AudioPanel({ score, noVoice, tab, setTab, music, onMusic, onSfx,
               const on = music === m
               return (
                 <li key={m}>
-                  <button type="button" aria-pressed={on} onClick={() => onMusic(m)} className={cn('flex h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-[14px] font-medium', on ? 'bg-[rgb(var(--st-brand-soft))] text-[rgb(var(--st-brand-ink))]' : 'text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]')}>
+                  <button type="button" aria-pressed={on} onClick={() => onMusic(m)} className={cn('flex h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-[14px] font-medium', on ? 'bg-[rgb(var(--st-info-soft))] text-[rgb(var(--st-info))]' : 'text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]')}>
                     <Music className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <span className="flex-1">{MUSIC_LABEL[m]}</span>
                     {on ? <Check className="h-4 w-4" aria-label="Projede" /> : <Plus className="h-4 w-4 text-[rgb(var(--color-muted))]" aria-hidden="true" />}
@@ -390,7 +391,9 @@ export function AudioPanel({ score, noVoice, tab, setTab, music, onMusic, onSfx,
 
 /* ── Efekt, geçiş, filtre ──────────────────────────────────────────────── */
 export type FxTab = 'efekt' | 'gecis' | 'filtre'
-export function EffectsPanel({ grave, onNarrate, sound, onSound, tab, clips, target, asset, onEffect, onAuto, onTransition, onFilter }: { /** ağır konu: sakin geçiş, ses efekti kendiliğinden kapalı */ grave: boolean; onNarrate: (sound: boolean) => void; /** seçili geçişin sesi */ sound: Sfx | null; onSound: (s: Sfx | null) => void; tab: FxTab; clips: VideoClip[]; target: VideoClip | null; asset: EditAsset | null; onEffect: (id: string | null, all: boolean) => void; onAuto: () => void; onTransition: (t: Transition, all: boolean) => void; onFilter: (f: FilterPreset, all: boolean) => void }) {
+const FIRST: Transition[] = ['fade', 'none', 'fadeblack', 'smoothleft']
+const ORDERED_TRANSITIONS: Transition[] = [...FIRST, ...TRANSITIONS.filter((t) => !FIRST.includes(t))]
+export function EffectsPanel({ ms, onMs, onWatch, before, grave, onNarrate, sound, onSound, tab, clips, target, asset, onEffect, onAuto, onTransition, onFilter }: { /** geçişin süresi */ ms: number; onMs: (ms: number) => void; /** kesimi biraz öncesinden oynatır */ onWatch: () => void; before: EditAsset | null; /** ağır konu: sakin geçiş, ses efekti kendiliğinden kapalı */ grave: boolean; onNarrate: (sound: boolean) => void; /** seçili geçişin sesi */ sound: Sfx | null; onSound: (s: Sfx | null) => void; tab: FxTab; clips: VideoClip[]; target: VideoClip | null; asset: EditAsset | null; onEffect: (id: string | null, all: boolean) => void; onAuto: () => void; onTransition: (t: Transition, all: boolean) => void; onFilter: (f: FilterPreset, all: boolean) => void }) {
   const [withSound, setWithSound] = useState(!grave)
   const [q, setQ] = useState('')
   const [cat, setCat] = useState<'tumu' | VideoEffectCategory>('tumu')
@@ -431,14 +434,25 @@ export function EffectsPanel({ grave, onNarrate, sound, onSound, tab, clips, tar
             <Toggle label="Ses efektleri de eklensin" checked={withSound} onChange={setWithSound} />
             <p className="st-meta">{grave ? 'Ağır konu: yalnız sakin geçişler ve kısık, yumuşak sesler kullanılır.' : 'Cümle sürerken düz kesilir; cümle bitince yumuşak, bölüm ya da konu dönünce güçlü geçiş ve ses konur.'} Şu anki geçişlerin yerine geçer, geri alınabilir.</p>
           </section>
-          <p className="st-meta">{i > 0 ? `${i}. klipten ${i + 1}. klibe geçiş.` : 'Geçiş için ikinci ya da sonraki bir klibi seçin.'}</p>
+          <h3 className="st-h3">Geçiş ayarları</h3>
+          {i > 0 ? (
+            <div className="flex flex-col gap-2">
+              <p className="st-meta">Seçili kesim: {i}. klipten {i + 1}. klibe.</p>
+              <div className="grid grid-cols-2 gap-2">
+                {([['Önce', before], ['Sonra', asset]] as const).map(([l, a]) => <figure key={l} className="min-w-0"><Thumb src={a?.posterUrl ?? (a?.kind === 'image' ? a.url : null)} icon={a?.kind === 'video' ? Film : ImageIcon} className="aspect-video w-full rounded-lg" /><figcaption className="st-meta mt-1 truncate">{l}: {a?.name ?? 'medya yok'}</figcaption></figure>)}
+              </div>
+              <Button icon={Play} onClick={onWatch}>Kesimi oynat</Button>
+            </div>
+          ) : <p className="st-meta">Geçiş için ikinci ya da sonraki bir klibi seçin.</p>}
           <ul className="grid grid-cols-2 gap-2">
-            {TRANSITIONS.map((tr) => (
+            {ORDERED_TRANSITIONS.map((tr) => (
               <li key={tr}>
                 <button type="button" disabled={i < 1} aria-pressed={i > 0 && target?.transition === tr} onClick={() => onTransition(tr, false)} className="st-chip h-11 w-full justify-center disabled:opacity-45">{TRANSITION_LABEL[tr]}</button>
               </li>
             ))}
           </ul>
+          <Range label="Süre" value={ms} min={TRANSITION_MIN_MS} max={TRANSITION_MAX_MS} step={50} k={0.001} digits={2} unit="sn" disabled={i < 1 || target?.transition === 'none'} onChange={(v) => onMs(Math.round(v))} />
+          <p className="st-meta">Geçiş, iki klibin de yarısından uzun olamaz; kısa klipte kendiliğinden kısalır.</p>
           <Button disabled={i < 1 || clips.length < 3} onClick={() => target && onTransition(target.transition, true)}>Tüm kliplere uygula</Button>
           <Field label="Bu geçişin sesi">
             <select className="st-input" disabled={i < 1} value={sound ?? ''} onChange={(e) => { const s = (e.target.value || null) as Sfx | null; onSound(s); if (s) listen(`/api/reels/sfx/${s}`) }}>

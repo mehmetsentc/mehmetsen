@@ -38,6 +38,31 @@ export interface CardStudioCtl {
   onRetry: () => void
   ago: (ts: number | null) => string
 }
+const SIZE: Record<CardAspect, string> = { '4:5': '1080 × 1350', '9:16': '1080 × 1920', '1:1': '1080 × 1080' }
+/** Kartın katmanları: basınca sağdaki ilgili alana götürür. Olmayan yetenek (maske) açıkça söylenir. */
+function Layers({ k, image }: { k: NewsCardCtl; image: string | null }) {
+  const go = (id: string) => {
+    const el = document.getElementById(id)
+    el?.closest('details')?.setAttribute('open', '')
+    el?.scrollIntoView({ block: 'center' })
+    ;(el?.matches('input,textarea,button') ? el : el?.querySelector<HTMLElement>('input,textarea,button'))?.focus()
+  }
+  const rows: Array<[string, string, string | null]> = [
+    ['Metin ve başlık', k.content?.headline || 'başlık boş', 'kart-baslik'],
+    ['Kaynak görsel', image ? 'haberin görseli' : 'haberde görsel yok', null],
+    ['Marka / logo', k.sig.mode === 'nahaber' ? 'NaHaber' : k.sig.mode === 'custom' ? 'özel imza' : 'imzasız', 'kart-imza'],
+    ['Arka plan', k.tpl ? NEWS_CARD_INFO[k.tpl].label : 'şablon', 'kart-sablon'],
+    ['Maskeler', 'kart şablonlarında maske yok', null],
+  ]
+  return (
+    <div className="space-y-2 border-b border-[rgb(var(--border-subtle))] p-3">
+      {rows.map(([t, d, id]) =>
+        id ? <button key={t} type="button" onClick={() => go(id)} className="st-tile block w-full px-3 py-2"><span className="st-h3 block">{t}</span><span className="st-meta block truncate">{d}</span></button>
+          : <div key={t} className="st-inset px-3 py-2"><span className="st-h3 block">{t}</span><span className="st-meta block">{d}</span></div>,
+      )}
+    </div>
+  )
+}
 const RATIO: Record<CardAspect, number> = { '4:5': 4 / 5, '9:16': 9 / 16, '1:1': 1 }
 const LISTED: NewsCardTemplate[] = ['saglik-seti', 'mevsim-liste', 'tarim-takvimi', 'dogru-yanlis']
 
@@ -70,7 +95,7 @@ function Settings({ k }: { k: NewsCardCtl }) {
   const weather = c.weather ?? { place: '', temp: '', cond: '', alert: '' }
   return (
     <div className="space-y-5 p-4">
-      <div role="group" aria-label="Kart şablonu" className="grid grid-cols-3 gap-2">
+      <div id="kart-sablon" role="group" aria-label="Kart şablonu" className="grid grid-cols-3 gap-2">
         {NEWS_CARD_TEMPLATES.map((t) => {
           const i = NEWS_CARD_INFO[t]
           // Şablon ↔ haber uyumu sunucudan gelir (lib/newsCards/newsCardFit.ts): uygun olmayan şablon seçilemez.
@@ -103,7 +128,7 @@ function Settings({ k }: { k: NewsCardCtl }) {
       {info.review ? <Note tone="warn">Hassas haber: kartı paylaşmadan önce başlığı ve metni bir editör okuyup onaylamalı. Kart kendiliğinden paylaşılmaz.</Note> : null}
       {NEWS_CARD_INFO[tpl].set ? <p className="st-meta flex items-center gap-2"><Images className="h-4 w-4" aria-hidden="true" /> Kaydırmalı set: kapak, maddeler ve kaynak ayrı karelerdir.</p> : null}
       <div><span className="st-label">Boyut</span><Segmented<CardAspect> label="Boyut" value={k.aspect} onChange={k.setAspect} options={[{ id: '4:5', label: 'Gönderi 4:5' }, { id: '1:1', label: 'Kare 1:1' }, { id: '9:16', label: 'Dikey 9:16' }]} /></div>
-      <Field label="Başlık"><textarea className="st-input" rows={3} maxLength={160} value={c.headline} onChange={(e) => k.set({ headline: e.target.value })} /></Field>
+      <Field label="Başlık"><textarea id="kart-baslik" className="st-input" rows={3} maxLength={160} value={c.headline} onChange={(e) => k.set({ headline: e.target.value })} /></Field>
       <Field label="Üst etiket"><input className="st-input" maxLength={60} value={c.kicker} onChange={(e) => k.set({ kicker: e.target.value })} /></Field>
       {tpl === 'manset' || tpl === 'vefat' || tpl === 'dogru-yanlis' ? <Field label="Alt metin"><textarea className="st-input" rows={3} maxLength={240} value={c.sub} onChange={(e) => k.set({ sub: e.target.value })} /></Field> : null}
       {tpl === 'dogru-yanlis' ? <div><span className="st-label">Cevap</span><Segmented<'dogru' | 'yanlis' | ''> label="Cevap" value={c.verdict ?? ''} onChange={(v) => v && k.set({ verdict: v })} options={[{ id: 'dogru', label: 'Doğru' }, { id: 'yanlis', label: 'Yanlış' }]} /></div> : null}
@@ -126,7 +151,7 @@ function Settings({ k }: { k: NewsCardCtl }) {
       {LISTED.includes(tpl) ? <Rows label="Maddeler" max={8} names={['Başlık', 'Açıklama']} value={c.items.map((x) => [x.title, x.text] as const)} onChange={(v) => k.set({ items: v.map(([title, text]) => ({ title, text })) })} /> : null}
       <details className="border-t border-[rgb(var(--border-subtle))] pt-4">
         <summary className="cursor-pointer text-[14px] font-semibold">İmza</summary>
-        <div className="mt-3 space-y-3">
+        <div id="kart-imza" className="mt-3 space-y-3">
           <Segmented label="İmza" value={k.sig.mode} onChange={(mode) => k.setSig({ mode })} options={[{ id: 'nahaber', label: 'NaHaber' }, { id: 'none', label: 'İmzasız' }, { id: 'custom', label: 'Özel' }]} />
           {k.sig.mode === 'custom' ? <div className="grid grid-cols-2 gap-3"><Field label="Ad"><input className="st-input" maxLength={40} value={k.sig.name} onChange={(e) => k.setSig({ name: e.target.value })} /></Field><Field label="Kullanıcı adı"><input className="st-input" maxLength={31} placeholder="@kullanici" value={k.sig.handle} onChange={(e) => k.setSig({ handle: e.target.value })} /></Field></div> : null}
         </div>
@@ -167,7 +192,7 @@ export function CardStudioV2(p: CardStudioCtl) {
             <ul className="mt-3 space-y-1">
               {p.items.map((x) => (
                 <li key={x.newsId}>
-                  <button type="button" aria-pressed={picked?.newsId === x.newsId} onClick={() => (setPicked(x), setPane('center'))} className={cn('flex w-full items-center gap-3 rounded-lg p-2 text-left', picked?.newsId === x.newsId ? 'bg-[rgb(var(--st-brand-soft))]' : 'hover:bg-[rgb(var(--color-surface))]')}>
+                  <button type="button" aria-pressed={picked?.newsId === x.newsId} onClick={() => (setPicked(x), setPane('center'))} className={cn('flex w-full items-center gap-3 rounded-lg p-2 text-left', picked?.newsId === x.newsId ? 'bg-[rgb(var(--st-info-soft))]' : 'hover:bg-[rgb(var(--color-surface))]')}>
                     <Thumb src={x.imageUrl} icon={ImageIcon} className="h-14 w-14 shrink-0 rounded-lg" />
                     <span className="min-w-0 flex-1"><span className="st-h3 line-clamp-2">{x.title}</span><span className="st-meta block truncate">{[x.category && catName(x.category), x.city, p.ago(x.publishedAt)].filter(Boolean).join(' · ')}</span></span>
                   </button>
@@ -209,9 +234,9 @@ export function CardStudioV2(p: CardStudioCtl) {
         id="haber-kartlari"
         pane={pane}
         onPane={setPane}
-        left={{ title: 'Haber', content: left, size: [284, 260, 440] }}
-        center={{ title: 'Önizleme', content: center }}
-        right={{ title: 'Şablon ve içerik', content: (picked || p.items === null) && !k.error ? <Settings k={k} /> : <p className="st-meta p-4">Önce haber seçin.</p>, size: [344, 320, 520] }}
+        left={{ title: 'Katmanlar ve araçlar', content: <>{picked && k.content ? <Layers k={k} image={picked.imageUrl} /> : null}{left}</>, size: [272, 240, 440] }}
+        center={{ title: 'Önizleme', content: center ? <div className="flex min-h-0 flex-1 flex-col"><p className="st-meta shrink-0 text-center font-semibold">{`Tuval • ${SIZE[k.aspect]}`}</p><div className="min-h-0 flex-1">{center}</div></div> : null }}
+        right={{ title: 'Tasarım ayarları', content: (picked || p.items === null) && !k.error ? <Settings k={k} /> : <p className="st-meta p-4">Önce haber seçin.</p>, size: [328, 300, 520] }}
         footer={(
           <div className="flex w-full min-w-0 flex-wrap items-center justify-end gap-3">
             <div className="mr-auto min-w-0 max-w-full flex-1 basis-[200px] text-[13px]">
@@ -227,7 +252,7 @@ export function CardStudioV2(p: CardStudioCtl) {
                 <a href={urls[n]} target="_blank" rel="noreferrer" className={cn(btn('secondary'), 'max-sm:hidden')}><Download aria-hidden="true" /> Görseli aç</a>
                 <Button variant="primary" icon={Share2} onClick={() => setShare(true)}>Paylaş</Button>
               </>
-            ) : <Button variant="primary" icon={ImageIcon} busy={k.rendering} disabled={!k.content || Boolean(k.problem) || k.loading} onClick={render}>{k.tpl && NEWS_CARD_INFO[k.tpl].set ? 'Seti üret' : 'Kartı üret'}</Button>}
+            ) : <Button variant="primary" icon={ImageIcon} busy={k.rendering} disabled={!k.content || Boolean(k.problem) || k.loading} onClick={render}>{k.tpl && NEWS_CARD_INFO[k.tpl].set ? 'Set varyantını kaydet' : 'Varyantı kaydet'}</Button>}
           </div>
         )}
       />

@@ -80,7 +80,8 @@ export function VideoCutHome({ onBack, initialNewsId = null }: { onBack: () => v
   const { active: shell } = useStudioShell()
   const [projects, setProjects] = useState<MediaProject[] | null>(null)
   const [creating, setCreating] = useState(false)
-  const [openId, setOpenId] = useState<string | null>(null)
+  // Projeler listesinden gelen adres (`?start=cut&proje=…`) projeyi doğrudan açar
+  const [openId, setOpenId] = useState<string | null>(() => (typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('proje')))
   const [newsBusy, setNewsBusy] = useState(false)
   // HABER-VIDEO: «Videoyu düzenle» in the news editor → the news video's cutting project
   const startedNews = useRef<string | null>(null)

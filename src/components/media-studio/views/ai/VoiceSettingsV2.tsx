@@ -5,7 +5,7 @@
  * tek «Kaydet» ile. Önceki «Kategori önerileri», «Kategori sesleri», «Sunucular ve sesler», «İl ses ve renk» ve
  * «Seslendirme tarzları» bölümlerinin yerine geçer; veriler aynı yerde durur (mediaStudioSettings/reelsVoice).
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Mic2 } from 'lucide-react'
 import { shareCall, type ShareDoc } from '@/components/admin/social/CategoryRecipesPanel'
 import { CityBrandingPanel } from '@/components/admin/social/CityBrandingPanel'
@@ -21,6 +21,7 @@ import { autoVoiceForCategory, VOICE_TONE_IDS, VOICE_TONES, type VoiceToneId, ty
 import type { VoiceTuning } from '@/lib/reels/voiceTuning'
 import { cn } from '@/lib/utils'
 import { Button, EmptyState, Note, OverflowMenu, SearchInput, Segmented, Tabs, Toggle } from '../../ui'
+import { Fact } from '../../ui/Columns'
 import { useMusicTracks } from './MusicSelect'
 import { PersonasV2 } from './PersonasV2'
 import { voiceRows } from './VoiceBrowser'
@@ -56,11 +57,35 @@ type Sel = { kind: 'all' | 'personas' | 'cities' } | { kind: 'cats'; ids: string
 
 /** Sol listede kategori dışı satır. */
 const Item = ({ on, title, note, onClick }: { on: boolean; title: string; note?: string; onClick: () => void }) => (
-  <button type="button" aria-current={on ? 'true' : undefined} onClick={onClick} className={cn('block w-full rounded-lg px-3 py-2 text-left', on ? 'bg-[rgb(var(--st-brand-soft))]' : 'hover:bg-[rgb(var(--color-surface))]')}>
+  <button type="button" aria-current={on ? 'true' : undefined} onClick={onClick} className={cn('block w-full rounded-lg px-3 py-2 text-left', on ? 'bg-[rgb(var(--st-info-soft))]' : 'hover:bg-[rgb(var(--color-surface))]')}>
     <span className="block truncate text-[14px] font-semibold text-[rgb(var(--color-text))]">{title}</span>
     {note ? <span className="st-meta block truncate">{note}</span> : null}
   </button>
 )
+
+/** Kullanım koşulları: kota, yedek ses ve klon izni yazıyla; ayarlar buradan kaydedilir. */
+function VoiceTerms({ c, voice, text, children }: { c: FormCtl; voice: string; text: string; children: ReactNode }) {
+  const row = c.byName.get(voice)
+  const blocked = c.problem(voice)
+  const seen = c.quota.usage || c.quota.api ? new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) : null
+  // saat, kota okunduğunda bir kez yazılır; her çizimde değişmez
+  const [readAt, setReadAt] = useState<string | null>(null)
+  useEffect(() => { setReadAt(seen) }, [c.quota.usage, c.quota.api]) // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <aside aria-label="Kullanım koşulları" className="flex min-h-0 flex-col border-[rgb(var(--color-border))] max-lg:border-t lg:border-l">
+      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-4">
+        <h2 className="st-h2">Kullanım koşulları</h2>
+        <p className="st-meta">{text}</p>
+        <Fact label="Ses">{rowName(c.byName, voice)}</Fact>
+        <Fact label="Kota" tone={blocked ? 'warn' : undefined}>{row ? `kalan ${row.left}${readAt ? `, saat ${readAt} okuması` : ''}` : 'doğrulanamadı'}</Fact>
+        <Fact label="Yedek ses">kota bitince ücretsiz hakkı kalan ses okur</Fact>
+        <Fact label="Ücretli kullanım" tone={c.quota.usage?.overageApproved ? 'warn' : undefined}>{c.quota.usage?.overageApproved ? 'bu ay onaylı' : c.quota.usage ? 'kapalı; onaysız geçilmez' : 'durumu okunamadı'}</Fact>
+        <Fact label="Klonlama">yalnız izin belgesi olan kişi için</Fact>
+      </div>
+      <div className="border-t border-[rgb(var(--border-subtle))] p-4">{children}</div>
+    </aside>
+  )
+}
 
 export function VoiceSettingsV2({ data, personas, onPersonas, onSaved, visible }: { data: VoicesResponse; personas: PersonasView | null; onPersonas: (v: PersonasView) => void; onSaved: () => void; visible: boolean }) {
   const [saved, setSaved] = useState<Draft>(() => draftOf(data.settings))
@@ -216,9 +241,10 @@ export function VoiceSettingsV2({ data, personas, onPersonas, onSaved, visible }
   const check = 'h-[18px] w-[18px] shrink-0 accent-[rgb(var(--color-brand))]'
   const scroll = 'min-h-0 flex-1 overflow-y-auto overscroll-contain'
   return (
-    <div data-voice-settings className="st-panel grid lg:overflow-hidden lg:h-[calc(100dvh-300px)] lg:min-h-[540px] lg:grid-cols-[264px_minmax(0,1fr)]">
+    <div data-voice-settings className="st-panel grid lg:overflow-hidden lg:h-[calc(100dvh-270px)] lg:min-h-[540px] lg:grid-cols-[240px_minmax(0,1fr)_272px] 2xl:grid-cols-[280px_minmax(0,1fr)_340px]">
       <div className={cn('flex min-h-0 flex-col border-[rgb(var(--color-border))] lg:border-r', !listOpen && 'max-lg:hidden')}>
         <div className="space-y-2 border-b border-[rgb(var(--color-border))] p-3">
+          <h2 className="st-h2 px-1">Ses profilleri</h2>
           <Item on={sel.kind === 'all'} title="Bütün haberler" note={`Okuyan: ${rowName(byName, main.voice)}`} onClick={() => go({ kind: 'all' })} />
           <SearchInput value={q} onChange={setQ} placeholder="Kategori ara" />
           <Segmented label="Kategori süzgeci" value={only} onChange={setOnly} options={[{ id: 'all', label: 'Tümü' }, { id: 'other', label: 'Sesi farklı', count: main.others.length }]} />
@@ -233,7 +259,7 @@ export function VoiceSettingsV2({ data, personas, onPersonas, onSaved, visible }
                   const on = ids.includes(x.id)
                   const voice = voiceFor(draft, x.id).voice
                   return (
-                    <div key={x.id} data-category={x.id} className={cn('flex items-center gap-2 pl-4 pr-4', on ? 'bg-[rgb(var(--st-brand-soft))]' : 'hover:bg-[rgb(var(--color-surface))]')}>
+                    <div key={x.id} data-category={x.id} className={cn('flex items-center gap-2 pl-4 pr-4', on ? 'bg-[rgb(var(--st-info-soft))]' : 'hover:bg-[rgb(var(--color-surface))]')}>
                       <button type="button" aria-current={on ? 'true' : undefined} onClick={() => go({ kind: 'cats', ids: [x.id] })} className="min-h-11 min-w-0 flex-1 py-2 text-left">
                         <span className="block truncate text-[14px] font-medium text-[rgb(var(--color-text))]">{x.name}{changed(x.id) ? <span className="text-[rgb(var(--st-warn))]"> (kaydedilmedi)</span> : null}</span>
                         {others.has(x.id) ? <span className="st-meta block truncate">{rowName(byName, voice)}</span> : null}
@@ -296,8 +322,10 @@ export function VoiceSettingsV2({ data, personas, onPersonas, onSaved, visible }
           {sel.kind === 'personas' && personas ? <PersonasV2 view={personas} voices={data} onSaved={onPersonas} /> : null}
         </div>
         {citiesSeen ? <div hidden={sel.kind !== 'cities'} className={cn(scroll, 'p-4')}><CityBrandingPanel /></div> : null}
-        <SaveBar dirty={dirty} saving={saving} msg={msg} action={undo ? <Button size="sm" busy={applying === 'geri'} onClick={() => void applyAll(undo, 'Önceki sesler geri geldi.', 'geri', null)}>Geri al</Button> : null} onSave={() => void save()} onReset={() => (setDraft(saved), setShare(shareSaved), setMsg(null), setUndo(null))} />
       </div>
+      <VoiceTerms c={ctl} voice={cat ? voiceFor(draft, cat.id).voice : main.voice} text={cat ? cat.name : 'Bütün haberler'}>
+        <SaveBar inline dirty={dirty} saving={saving} msg={msg} action={undo ? <Button size="sm" busy={applying === 'geri'} onClick={() => void applyAll(undo, 'Önceki sesler geri geldi.', 'geri', null)}>Geri al</Button> : null} onSave={() => void save()} onReset={() => (setDraft(saved), setShare(shareSaved), setMsg(null), setUndo(null))} />
+      </VoiceTerms>
     </div>
   )
 }

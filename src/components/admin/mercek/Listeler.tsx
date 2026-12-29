@@ -1,30 +1,50 @@
 'use client'
 
 import Link from 'next/link'
-import { useDeferredValue, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { FileSearch, Folder } from 'lucide-react'
 import { AdminOsEmptyState } from '@/components/admin/os/AdminOsPageShell'
 import { date, num } from '@/components/admin/apiMerkezi/client'
-import { Badge, Btn, Card, FIELD, Load, Sel, useAction } from '@/components/admin/apiMerkezi/ui'
-import { CONTENT_STATES, RESEARCH_STATES, STATE_LABEL } from '@/lib/mercek/config'
+import { Badge, Card, Load, Sel } from '@/components/admin/apiMerkezi/ui'
+import { btn, EmptyState } from '@/components/media-studio/ui'
+import { CONTENT_STATES, LABEL_TEXT, RESEARCH_STATES, STATE_LABEL } from '@/lib/mercek/config'
 import { MERCEK_ROOT } from '@/lib/mercek/nav'
 import { STUDIO } from '@/lib/mercek/steps'
-import { api, CLAIM_KIND, CLAIM_STATUS, researchHref, stateTone, useMercek, VERIFICATION, type ContentItem, type Detail, type Doc, type Status } from './client'
+import { cn } from '@/lib/utils'
+import { researchHref, useMercek, type ContentItem, type Detail, type Doc } from './client'
+import { FileTable } from './DosyaTablosu'
 import { Harita } from './Harita'
-import { ResearchLine, type ResearchItem } from './Merkez'
+import type { ResearchItem } from './Merkez'
 import { DocView } from './Belge'
+import { useRenders } from './useRenders'
+import { Filters, has, Mark, mmss, Pick, StatePill, useDebounced } from './ortak'
 
+const LIMIT = 100
+const SORT = { updated: 'Son güncellenen', title: 'Ada göre', sources: 'Kaynağı çok olan', open: 'Doğrulaması eksik olan' } as const
 export function Arsiv() {
   const [q, setQ] = useState('')
   const [state, setState] = useState('')
-  const d = useDeferredValue(q)
+  const [sort, setSort] = useState<keyof typeof SORT>('updated')
+  const d = useDebounced(q)
   const contents = useMercek<{ items: ContentItem[] }>('contents')
   const list = useMercek<{ items: ResearchItem[] }>(`research?q=${encodeURIComponent(d)}&state=${state}`)
+  const items = useMemo(() => {
+    const l = [...(list.data?.items ?? [])]
+    const by = { updated: (a: ResearchItem, b: ResearchItem) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt), title: (a: ResearchItem, b: ResearchItem) => a.title.localeCompare(b.title, 'tr-TR'), sources: (a: ResearchItem, b: ResearchItem) => b.sources - a.sources, open: (a: ResearchItem, b: ResearchItem) => b.claims - b.verified - (a.claims - a.verified) }
+    return l.sort(by[sort])
+  }, [list.data, sort])
   return (
-    <Card>
-      <div className="mb-2 grid gap-2 sm:grid-cols-[1fr_14rem]"><input aria-label="Araştırma ara" placeholder="Başlık ya da konuda ara" className={FIELD} value={q} onChange={(e) => setQ(e.target.value)} /><Sel label="Durum" value={state} onChange={setState} options={[['', 'Arşiv dışındakiler'], ...RESEARCH_STATES.map((s) => [s, STATE_LABEL[s]] as const)]} /></div>
-      <Load q={list}>{() => (list.data!.items.length ? <ul className="space-y-2.5">{list.data!.items.map((r) => <li key={r.id}><ResearchLine r={r} contents={contents.data?.items ?? null} /></li>)}</ul> : d || state ? <p className="py-8 text-center text-sm text-[rgb(var(--color-muted))]">Eşleşen araştırma yok.</p> : <AdminOsEmptyState icon={Folder} title="Henüz araştırma yok" description="Bir konu, haber bağlantısı ya da belgeyle ilk dosyayı açın." href={MERCEK_ROOT} hrefLabel="Yeni araştırma" />)}</Load>
-    </Card>
+    <div className="space-y-5">
+      <Filters q={q} setQ={setQ} placeholder="Başlık ya da konu">
+        <Pick label="Durum" value={state} onChange={setState} options={[['', 'Arşiv dışındakiler'], ...RESEARCH_STATES.map((s) => [s, STATE_LABEL[s]] as const)]} />
+        <Pick label="Sırala" value={sort} onChange={(v) => setSort(v as keyof typeof SORT)} options={Object.entries(SORT)} />
+      </Filters>
+      <h2 className="st-h2">Dosya arşivi</h2>
+      <Load q={list}>{() => (items.length ? <>
+        <FileTable items={items} contents={contents.data?.items ?? null} />
+        <p className="st-meta">{items.length >= LIMIT ? `En son güncellenen ${LIMIT} dosya gösteriliyor; diğerleri için arayın.` : `${items.length} dosya.`} Benzer başlıklar silinmez ve birleştirilmez.</p>
+      </> : d || state ? <EmptyState icon={FileSearch} title="Eşleşen dosya yok" text="Aramayı ya da durumu değiştirin." /> : <EmptyState icon={Folder} title="Henüz araştırma yok" text="Bir konu, haber bağlantısı ya da belgeyle ilk dosyayı açın." action={<Link href={MERCEK_ROOT} className={btn('primary')}>Yeni araştırma</Link>} />)}</Load>
+    </div>
   )
 }
 
@@ -61,48 +81,55 @@ export function Iliskiler() {
   )
 }
 
-const Contents = ({ group, title, hint }: { group: 'YAZILI' | 'VIDEO'; title: string; hint: string }) => {
-  const [state, setState] = useState('')
-  const list = useMercek<{ items: ContentItem[] }>(`contents?group=${group}&state=${state}`)
-  return (
-    <Card title={title} hint={hint}>
-      <div className="mb-2 max-w-xs"><Sel label="Durum" value={state} onChange={setState} options={[['', 'Bütün durumlar'], ...CONTENT_STATES.map((s) => [s, STATE_LABEL[s]] as const)]} /></div>
-      <Load q={list}>{() => (list.data!.items.length ? <ul className="divide-y divide-[rgb(var(--color-border))]">{list.data!.items.map((c) => <li key={c.id}><ContentLine c={c} /></li>)}</ul> : <AdminOsEmptyState title="Henüz içerik yok" description="Bir dosyayı açın ve Senaryo adımında ne hazırlanacağını seçin." href={`${MERCEK_ROOT}/arsiv`} hrefLabel="Dosyaları aç" />)}</Load>
-    </Card>
-  )
-}
-const ContentLine = ({ c }: { c: ContentItem }) => (
-  <div className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
-    <Link href={researchHref(c.researchId, c.id)} className="min-w-0 flex-1 basis-60 hover:text-[rgb(var(--text-link))]"><span className="block font-medium">{c.title}</span><span className="block text-xs text-[rgb(var(--color-muted))]">{c.typeName}, {c.research}</span></Link>
-    <Badge tone={stateTone(c.state)}>{STATE_LABEL[c.state]}</Badge>
-    {c.group === 'VIDEO' && c.projectId ? <Link href={STUDIO(c.projectId)} className="inline-flex h-9 items-center rounded-lg border border-[rgb(var(--color-border))] px-3 text-sm font-medium hover:border-[rgb(var(--color-brand))]">Stüdyoda aç</Link> : null}
-  </div>
-)
-export const Yorum = () => <Contents group="YAZILI" title="Bütün yazılar" hint="Araştırma, analiz ve yorum yazıları. Her yazı bir dosyaya ve oradaki kaynaklara bağlıdır." />
-export const Reels = () => <Contents group="VIDEO" title="Bütün videolar" hint="Seslendirme ve görüntüler stüdyodadır." />
+const LONG = (c: ContentItem) => c.type !== 'REELS'
+const PAGE = {
+  VIDEO: { h: 'Video projeleri ve çıktılar', kinds: [['', 'Uzun video ve Reels'], ['uzun', 'Uzun video'], ['reels', 'Reels']], none: 'Henüz video yok' },
+  YAZILI: { h: 'Yazılar ve yayın taslakları', kinds: [['', 'Araştırma, analiz ve yorum'], ['ARASTIRMA', 'Araştırma'], ['ANALIZ', 'Analiz'], ['YORUM', 'Yorum']], none: 'Henüz yazı yok' },
+} as const
 
-type Review = { contents: ContentItem[]; claims: Array<{ id: string; text: string; status: string; kind: string; note: string; sources: number; research_id: string; title: string }> }
-export function Dogrulama() {
-  const q = useMercek<Review>('review')
-  const s = useMercek<Status>('status')
-  const { busy, act } = useAction()
-  const set = (id: string, status: string) => act(async () => { await api('PATCH', `claims/${id}`, { status }); await q.reload() }, 'Karar kaydedildi')
+function Contents({ group }: { group: 'YAZILI' | 'VIDEO' }) {
+  const video = group === 'VIDEO'
+  const [q, setQ] = useState('')
+  const [kind, setKind] = useState('')
+  const [state, setState] = useState('')
+  const [pick, setPick] = useState<string | null>(null)
+  const d = useDebounced(q)
+  const list = useMercek<{ items: ContentItem[] }>(`contents?group=${group}&state=${state}`)
+  const renders = useRenders(video && !!list.data?.items.some((c) => c.projectId))
+  const items = (list.data?.items ?? []).filter((c) => (!kind || (video ? (kind === 'uzun') === LONG(c) : c.label === kind)) && (!d.trim() || has(`${c.title} ${c.research ?? ''} v${c.revision}`, d)))
   return (
-    <Load q={q}>{() => (
-      <div className="space-y-4">
-        <Card title="Kontrol bekleyen içerikler">{q.data!.contents.length ? <ul className="divide-y divide-[rgb(var(--color-border))]">{q.data!.contents.map((c) => <li key={c.id}><ContentLine c={c} /></li>)}</ul> : <p className="py-4 text-sm text-[rgb(var(--color-muted))]">Bekleyen içerik yok.</p>}</Card>
-        <Card title="Doğrulanmamış ana iddialar" hint="Doğrulama kararını yapay zekâ vermez: ya kaynak kuralı ya da siz verirsiniz.">
-          {q.data!.claims.length ? <ul className="divide-y divide-[rgb(var(--color-border))]">{q.data!.claims.map((c) => (
-            <li key={c.id} className="space-y-2 py-3">
-              <p className="text-sm font-medium">{c.text}</p>
-              <p className="flex flex-wrap items-center gap-2 text-xs text-[rgb(var(--color-muted))]"><Badge tone={CLAIM_STATUS[c.status]![1]}>{CLAIM_STATUS[c.status]![0]}</Badge><span>{CLAIM_KIND[c.kind]}</span><span>{c.sources} kaynak</span><Link className="underline" href={researchHref(c.research_id)}>{c.title}</Link></p>
-              {c.note ? <p className="text-xs text-[rgb(var(--color-muted))]">{c.note}</p> : null}
-              {s.data?.can.approve ? <div className="flex flex-wrap gap-2"><Btn busy={busy} disabled={!c.sources} title={c.sources ? undefined : 'Önce kaynak bağlayın'} onClick={() => void set(c.id, 'VERIFIED')}>Doğrulandı</Btn><Btn busy={busy} onClick={() => void set(c.id, 'DISPUTED')}>Tartışmalı</Btn><Btn busy={busy} kind="danger" onClick={() => void set(c.id, 'REFUTED')}>Çürütüldü</Btn></div> : null}
-            </li>
-          ))}</ul> : <p className="py-4 text-sm text-[rgb(var(--color-muted))]">Karar bekleyen ana iddia yok.</p>}
-        </Card>
-        <Card title="Kaynak durumları ne anlama geliyor?"><dl className="grid gap-2 text-sm sm:grid-cols-2">{([['READ', 'Sayfa ya da belge okundu; alıntı yeri denetlenmedi.'], ['QUOTE_OK', 'Alıntı, okunan metinde birebir bulundu.'], ['UNREACHABLE', 'Sayfa açılamadı; kanıt sayılmaz.'], ['CONFIRMED', 'Editör kaynağı kendisi inceledi.']] as const).map(([k, t]) => <div key={k}><dt><Badge tone={VERIFICATION[k]![1]}>{VERIFICATION[k]![0]}</Badge></dt><dd className="mt-1 text-[rgb(var(--color-muted))]">{t}</dd></div>)}</dl></Card>
-      </div>
-    )}</Load>
+    <div className="space-y-5">
+      <Filters q={q} setQ={setQ} placeholder="Başlık, dosya ya da sürüm">
+        <Pick label="Tür" value={kind} onChange={setKind} options={PAGE[group].kinds} />
+        <Pick label="Durum" value={state} onChange={setState} options={[['', 'Bütün durumlar'], ...CONTENT_STATES.map((s) => [s, STATE_LABEL[s]] as const)]} />
+      </Filters>
+      <h2 className="st-h2">{PAGE[group].h}</h2>
+      <Load q={list}>{() => (items.length ? <>
+        <div className="st-panel overflow-x-auto">
+          <table className="st-table">
+            <thead><tr><th scope="col">Başlık / bağlı dosya</th><th scope="col" className="max-md:hidden">Biçim / sürüm</th><th scope="col" className="max-sm:hidden">Durum</th><th scope="col">Eylem</th></tr></thead>
+            <tbody>{items.map((c) => {
+              const href = researchHref(c.researchId, c.id)
+              const o = renders(c.projectId)
+              const spec = video ? [c.aspect, c.ms ? mmss(c.ms) : null, `v${c.revision}`] : [LABEL_TEXT[c.label], `v${c.revision}`]
+              return (
+                <tr key={c.id} data-selected={pick === c.id || undefined} onClick={() => setPick(c.id)}>
+                  <td className="min-w-0"><Link href={href} className={cn('text-[15px] text-[rgb(var(--color-text))] hover:underline', pick === c.id ? 'font-bold' : 'font-semibold')}>{c.title}</Link>
+                    <span className="st-meta mt-0.5 block"><Link href={researchHref(c.researchId)} className="hover:underline">{c.research}</Link> • {c.typeName}{c.sources === undefined ? '' : c.sources ? ` • ${c.sources} kaynak bağlı` : ' • kaynak bağlı değil'}</span>
+                    <span className="st-meta block">Güncellendi: {date(c.updatedAt)}</span>
+                    <span className="mt-1 block sm:hidden"><StatePill state={c.state} /></span></td>
+                  <td className="whitespace-nowrap tabular-nums max-md:hidden">{spec.filter(Boolean).join(' • ')}</td>
+                  <td className="max-sm:hidden"><span className="flex flex-wrap gap-1.5"><StatePill state={c.state} />{video ? <Mark tone={o[1]}>{o[0]}</Mark> : null}</span>{c.stateReason ? <span className="st-meta mt-1 block">{c.stateReason}</span> : null}</td>
+                  <td><span className="flex flex-wrap gap-2">{video && c.projectId ? <Link href={STUDIO(c.projectId)} className={cn(btn('secondary', 'sm'), 'whitespace-nowrap')}>Stüdyoda aç</Link> : c.newsId ? <Link href={`/admin/news/${c.newsId}`} className={cn(btn('secondary', 'sm'), 'whitespace-nowrap')}>Haber Masası’nda aç</Link> : <Link href={href} className={cn(btn('secondary', 'sm'), 'whitespace-nowrap')}>{video ? 'Dosyayı aç' : ['APPROVED', 'PUBLISHED', 'ARCHIVED'].includes(c.state) ? 'Önizle' : 'Düzenle'}</Link>}</span></td>
+                </tr>
+              )
+            })}</tbody>
+          </table>
+        </div>
+        <p className="st-meta">{video ? 'Senaryo onayı, çıktı ve yayın ayrı kararlardır.' : 'Onaylanan yazı Haber Masası’na onay bekleyen haber olarak gider; kendiliğinden yayımlanmaz.'}{(list.data?.items.length ?? 0) >= LIMIT ? ` En son güncellenen ${LIMIT} kayıt gösteriliyor.` : ''}</p>
+      </> : d || kind || state ? <EmptyState icon={FileSearch} title="Eşleşen kayıt yok" text="Aramayı ya da süzgeçleri değiştirin." /> : <EmptyState icon={Folder} title={PAGE[group].none} text="Bir dosyayı açın ve Senaryo aşamasında ne hazırlanacağını seçin." action={<Link href={`${MERCEK_ROOT}/arsiv`} className={btn('primary')}>Dosyaları aç</Link>} />)}</Load>
+    </div>
   )
 }
+export const Yorum = () => <Contents group="YAZILI" />
+export const Reels = () => <Contents group="VIDEO" />

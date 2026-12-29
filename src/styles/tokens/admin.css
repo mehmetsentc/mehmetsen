@@ -26,32 +26,34 @@
   --admin-card: var(--bg-card);
 }
 
+/* body: sayfa dışına çizilen pencere ve menüler de panel renklerini alır */
+body:has(.admin-shell),
 .admin-shell {
   /*
    * Newspaper "paper lock" rewrites --bg-* / --text-* on
    * html[data-desktop-header='newspaper']. Admin is a CMS, not the gazette —
    * pin the original light ladder so cream paper / ink tokens cannot leak in.
    */
-  /* Açık tema: koyu temanın nötr karşılığı (mavi ton yok) — Medya Stüdyosu V2 ile aynı değerler */
-  --bg-base:        245 245 246;
-  --bg-subtle:      250 250 251;
-  --bg-muted:       239 239 241;
+  /* Açık tema (Master Talimat s.48) — Medya Stüdyosu V2 ile aynı değerler. --brand-500: marka kırmızısının okunur arayüz türevi; logo değişmez. */
+  --bg-base:        244 245 246;
+  --bg-subtle:      249 250 251;
+  --bg-muted:       238 240 242;
   --bg-card:        255 255 255;
-  --bg-elevated:    250 250 251;
-  --border-subtle:  233 233 236;
-  --border-default: 221 222 226;
-  --border-strong:  190 192 198;
-  --text-primary:    18 19 22;
-  --text-body:       44 46 51;
-  --text-secondary:  72 75 82;
-  --text-tertiary:   88 91 99;
-  --text-muted:      98 101 109;
-  --text-link:      190 9 27;
-  --brand-500:      214  12  32;
-  --brand-600:      190   9  27;
-  --nav-hover:      239 239 241;
-  --nav-active:     214 12 32;
-  --nav-inactive:    72 75 82;
+  --bg-elevated:    249 250 251;
+  --border-subtle:  228 232 235;
+  --border-default: 208 214 219;
+  --border-strong:  126 137 148;
+  --text-primary:    36 43 50;
+  --text-body:       48 56 64;
+  --text-secondary:  80 93 104;
+  --text-tertiary:   80 93 104;
+  --text-muted:      80 93 104;
+  --text-link:      36 92 173;
+  --brand-500:      181 31 54;
+  --brand-600:      150 24 43;
+  --nav-hover:      238 240 242;
+  --nav-active:     181 31 54;
+  --nav-inactive:    80 93 104;
   --nav-bar-bg:     255 255 255;
   --header-brand-bg: 18 19 22;
   --header-navy-bg:  18 19 22;
@@ -77,31 +79,56 @@
   background: rgb(var(--admin-bg));
   color: rgb(var(--admin-text));
   color-scheme: light;
+  /* PDF s.48 rolleri: bağlantı/odak, pasif, basılı düğme, kontrol kenarı ve çizelge tonları */
+  --st-focus: 36 92 173;
+  --st-link: 36 92 173;
+  --st-off: 89 99 109;
+  --st-off-soft: 233 236 239;
+  --st-brand-hover: 150 24 43;
+  --st-brand-press: 124 18 35;
+  --st-control: 126 137 148;
+  --st-track-text: 219 211 234;
+  --st-track-text-ink: 58 42 88;
+  --st-track-video: 200 221 237;
+  --st-track-video-ink: 26 58 84;
+  --st-track-audio: 198 228 214;
+  --st-track-audio-ink: 24 72 48;
+  --st-brand-ink: 165 27 48;
+  --st-brand-soft: 252 233 236;
+  --st-ok: 32 95 57;
+  --st-ok-soft: 231 244 235;
+  --st-warn: 112 71 7;
+  --st-warn-soft: 255 240 215;
+  --st-err: 155 28 50;
+  --st-err-soft: 252 233 236;
+  --st-info: 36 77 130;
+  --st-info-soft: 231 239 250;
 }
 
 /*
- * Koyu tema (29 Ara 2026): CMS, Medya Stüdyosu, Sosyal Medya ve okur sitesi aynı nötr siyahı kullanır
- * (değerler studio.css ve colors.css koyu tema ile aynı). Katmanlar: kenar çubuğu < sayfa < kart < hover.
+ * Koyu tema (Master Talimat s.47-48, 29 Ara 2026): CMS, Medya Stüdyosu ve Sosyal Medya aynı grafit zemini
+ * kullanır (değerler studio.css koyu tema ile aynı). Okur sitesi (colors.css) bu dosyadan etkilenmez.
  */
+.dark body:has(.admin-shell),
 .dark .admin-shell {
-  --bg-base:         11 11 13;
-  --bg-subtle:       18 19 22;
-  --bg-muted:        36 37 42;
-  --bg-card:         24 25 28;
-  --bg-elevated:      9 9 11;
-  --border-subtle:   36 37 42;
-  --border-default:  50 52 58;
-  --border-strong:   84 87 95;
-  --text-primary:   242 243 245;
-  --text-body:      218 220 224;
-  --text-secondary: 190 193 199;
-  --text-tertiary:  172 175 183;
-  --text-muted:     156 160 168;
-  --text-link:      255 122 134;
-  --nav-hover:       36 37 42;
-  --nav-active:     228 40 56;
-  --nav-inactive:   190 193 199;
-  --nav-bar-bg:       9 9 11;
+  --bg-base:         26 30 35;
+  --bg-subtle:       31 36 42;
+  --bg-muted:        48 55 65;
+  --bg-card:         36 42 49;
+  --bg-elevated:      30 35 41;
+  --border-subtle:   48 55 65;
+  --border-default:  66 75 86;
+  --border-strong:   129 142 156;
+  --text-primary:   237 240 243;
+  --text-body:      219 225 230;
+  --text-secondary: 186 195 205;
+  --text-tertiary:  186 195 205;
+  --text-muted:     186 195 205;
+  --text-link:      167 198 245;
+  --nav-hover:       48 55 65;
+  --nav-active:     181 31 54;
+  --nav-inactive:   186 195 205;
+  --nav-bar-bg:       30 35 41;
   --header-brand-bg:  9 9 11;
   --header-navy-bg:   9 9 11;
   --header-onbrand: 255 255 255;
@@ -110,8 +137,32 @@
   --color-brand: var(--nav-active);
   --color-primary: var(--nav-active);
   color-scheme: dark;
+  --st-focus: 167 198 245;
+  --st-link: 167 198 245;
+  --st-off: 170 181 192;
+  --st-off-soft: 49 56 65;
+  --st-brand-hover: 155 25 45;
+  --st-brand-press: 130 20 37;
+  --st-control: 129 142 156;
+  --st-track-text: 87 68 118;
+  --st-track-text-ink: 240 233 252;
+  --st-track-video: 45 87 122;
+  --st-track-video-ink: 232 243 252;
+  --st-track-audio: 42 97 74;
+  --st-track-audio-ink: 230 247 238;
+  --st-brand-ink: 255 193 200;
+  --st-brand-soft: 77 40 48;
+  --st-ok: 164 224 183;
+  --st-ok-soft: 36 61 45;
+  --st-warn: 255 224 160;
+  --st-warn-soft: 71 55 31;
+  --st-err: 255 193 200;
+  --st-err-soft: 77 40 48;
+  --st-info: 195 217 255;
+  --st-info-soft: 44 64 91;
 }
 
+html[data-theme='oled'] body:has(.admin-shell),
 html[data-theme='oled'] .admin-shell {
   --bg-base:         0   0   0;
   --bg-subtle:       8   8  12;
@@ -182,3 +233,7 @@ html[data-theme='oled'] .admin-shell {
 [data-studio-accent][data-studio-accent] :is(.bg-fuchsia-50, .bg-fuchsia-100, .bg-orange-50, .bg-orange-100, .bg-blue-50, .bg-blue-100, .bg-fuchsia-50\/40, .bg-orange-50\/50) { background-color: rgb(var(--color-surface)); }
 [data-studio-accent][data-studio-accent] :is(.border-fuchsia-200, .border-fuchsia-300, .border-orange-200, .border-orange-300, .border-blue-200, .border-blue-300, .border-fuchsia-300\/60) { border-color: rgb(var(--color-border)); }
 [data-studio-accent][data-studio-accent] :is(.ring-fuchsia-500, .ring-fuchsia-500\/30, .ring-fuchsia-500\/40, .ring-orange-500\/30, .ring-blue-200) { --tw-ring-color: rgb(var(--color-brand) / 0.35); }
+
+/* Koyu temada marka kırmızısı METİN olarak okunmaz (≈2,3:1): aynı rolün açık türevi kullanılır. Zemin ve kenar değişmez. */
+.dark .admin-shell :is([class~='text-[rgb(var(--color-brand))]'], [class~='hover:text-[rgb(var(--color-brand))]']:hover, [class~='text-brand-500'], [class~='text-brand-600']),
+html.dark[data-studio-v2] body [class~='text-[rgb(var(--color-brand))]'] { color: rgb(var(--st-brand-ink)); }

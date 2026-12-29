@@ -7,6 +7,8 @@ import { categoryLabel } from '@/lib/social/automation/match'
 import type { NewsPick } from '@/components/admin/social/ReelsStudio'
 import { ReelsVideoPicker } from '@/components/admin/social/ReelsVideoPicker'
 import { Button, EmptyState, ErrorState, IconButton, Note, Pill, SearchInput, Skeleton, Thumb } from '../../ui'
+import { Fact } from '../../ui/Columns'
+import { NewsContextLink } from '../../shell/NewsContextLink'
 import { whenTr } from './parts'
 import type { NewsFilter, ReelsCtl } from './types'
 
@@ -39,7 +41,7 @@ function Badges({ n }: { n: NewsPick }) {
 function Row({ n, index, multi, on, full, onClick }: { n: NewsPick; index: number; multi: boolean; on: boolean; full: boolean; onClick: () => void }) {
   return (
     <li>
-      <button type="button" aria-pressed={on} disabled={multi && !on && full} onClick={onClick} className={cn('flex w-full gap-3 rounded-lg p-2 text-left transition-colors disabled:opacity-45', on ? 'bg-[rgb(var(--st-brand-soft))] ring-1 ring-[rgb(var(--color-brand))]' : 'hover:bg-[rgb(var(--color-surface))]')}>
+      <button type="button" aria-pressed={on} disabled={multi && !on && full} onClick={onClick} className={cn('flex w-full gap-3 rounded-lg p-2 text-left transition-colors disabled:opacity-45', on ? 'bg-[rgb(var(--st-info-soft))] ring-1 ring-[rgb(var(--st-focus))]' : 'hover:bg-[rgb(var(--color-surface))]')}>
         <span className="relative h-14 w-[76px] shrink-0">
           <Thumb src={n.imageUrl} icon={Newspaper} className="h-full w-full rounded-lg" />
           {on ? (
@@ -83,6 +85,13 @@ export function SourcePanel({ c }: { c: ReelsCtl }) {
               </li>
             ))}
           </ol>
+        </section>
+      ) : null}
+      {!multi && c.picked ? (
+        <section aria-label="Seçilen haber" className="space-y-2 border-b border-[rgb(var(--border-subtle))] p-4">
+          <Fact label="Kaynak haber">{c.picked.title}</Fact>
+          <Fact label="Hak kontrolü" tone={c.picked.imageUrl && !c.picked.mediaOk ? 'warn' : 'ok'}>{!c.picked.imageUrl ? 'görsel yok, marka arka planı kullanılır' : !c.picked.mediaOk ? 'görsel için onay gerekiyor' : c.picked.rightsOk === false ? 'kaynak görseli, genel kuralla kullanılıyor' : 'görsel kullanılabilir'}</Fact>
+          <NewsContextLink newsId={c.picked.newsId} label="Kaynak bağlantısı" />
         </section>
       ) : null}
       <div className="sticky top-0 z-10 space-y-2 border-b border-[rgb(var(--border-subtle))] bg-[rgb(var(--color-card))] p-4">

@@ -19,6 +19,7 @@ import { ReelsStudio } from '@/components/admin/social/ReelsStudio'
 import { VideoCutHome } from './VideoCutEditor'
 import { KurguEditor, KURGU_API, type NewEditDraft } from './KurguEditor'
 import { KurguHome } from './KurguHome'
+import { GorevMerkezi } from '@/components/admin/gorev/GorevMerkezi'
 import { ScoreStudio } from './ScoreStudio'
 import { CMSHeader } from '@/components/admin/CMSHeader'
 import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
@@ -158,6 +159,12 @@ export function VideoCenter() {
       </div>
     )
   if (view === 'start') return <StartView src={src} setSrc={setSrc} presetNews={presetNews} onBack={home} onGo={(s) => setEditor(s)} onUpload={() => (shell ? router.push('/admin/video?start=upload') : setView('upload'))} goSrc={(s) => router.push(`/admin/video?start=${s}`)} presetStyle={params.get('style')} presetCharacters={params.get('characters')} />
+  if (shell && !legacyHub && params.get('sekme') === 'uretimler')
+    return (
+      <div className={STUDIO_CONTENT}>
+        <GorevMerkezi />
+      </div>
+    )
   if (!legacyHub)
     return (
       <>

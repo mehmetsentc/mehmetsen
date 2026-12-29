@@ -1,20 +1,23 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Plus } from 'lucide-react'
+import { ArrowLeft, Download, Film, ImageOff, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { errorText } from '@/components/admin/apiMerkezi/client'
-import { Btn, FIELD, Modal } from '@/components/admin/apiMerkezi/ui'
+import { FIELD, Modal } from '@/components/admin/apiMerkezi/ui'
+import { Button, EmptyState, Pill, Toggle } from '@/components/media-studio/ui'
+import { Column, Columns, Fact, ReasonButton } from '@/components/media-studio/ui/Columns'
 import { auth } from '@/lib/firebase/auth'
 import { MUSIC_LABEL, SFX_LABEL, TRANSITION_LABEL } from '@/lib/edit/editProject'
 import { LOOK_OPTIONS, lookOf } from '@/lib/mercek/editPlan'
-import { clock, editNotes, EFFECT_LABEL, MEDIA_ACCEPT, placements, SHOT_LABEL, shotListText, shotProgress, timeScenes, type Media, type Scene, type ShotKind } from '@/lib/mercek/shots'
+import { sourceCode } from '@/lib/mercek/evidence'
+import { clock, editNotes, EFFECT_LABEL, MEDIA_ACCEPT, placements, REAL_ONLY, SHOT_LABEL, shotListText, shotProgress, timeScenes, type Media, type Scene, type ShotKind } from '@/lib/mercek/shots'
 import { cn } from '@/lib/utils'
-import type { Ctx } from './Arastirma'
+import type { Ctx, Go } from './Arastirma'
 import { api, saveAs, type ContentDetail } from './client'
+import { PART, partName } from './Icerik'
+import { Mark } from './ortak'
 
-const MUTED = 'text-[rgb(var(--color-muted))]'
-const PART: Record<string, string> = { HOOK: 'Kanca', EXPLAIN: 'Olay', HISTORY: 'Arka plan', DOCUMENTS: 'Belgeler', CONTRADICTION: 'Çelişki', PUBLIC_INTEREST: 'Kamu yararı', CLOSING: 'Kapanış' }
 const MB = 1024 * 1024
 type Target = { scene: number; shot: number | null }
 const keyOf = (t: Target) => `${t.scene}:${t.shot ?? '+'}`
@@ -78,22 +81,26 @@ function LookForm({ scene, grave, busy, onSave }: { scene: Scene; grave: boolean
           <select className={cn(FIELD, 'mt-1')} value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })}>{options[k].map((o) => <option key={o} value={o}>{o === 'none' ? none[k] : (labels as Record<string, string>)[o]}</option>)}</select>
         </label>
       ) : null)}
-      <Btn kind="primary" type="submit" busy={busy}>Kaydet</Btn>
+      <Button variant="primary" type="submit" busy={busy}>Kaydet</Button>
     </form>
   )
 }
 
-/** Part part senaryo: ne söyleniyor, o sırada hangi görüntü gerekiyor, eklenen dosya ve kurgu önerisi. */
-export function ShotList({ c, ctx }: { c: ContentDetail; ctx: Ctx }) {
+/** Çekim listesi: bölümler · sahneler · seçili sahne (Master Talimat s.62). Hak kaydı tutulmadığı için «temiz» yazılmaz. */
+export function ShotList({ c, ctx, go, opening }: { c: ContentDetail; ctx: Ctx; go: Go; opening: boolean }) {
   const { d, run, busy, reload } = ctx
   const x = c.content
   const input = useRef<HTMLInputElement>(null)
   const target = useRef<Target | null>(null)
   const [pick, setPick] = useState<Target | null>(null)
   const [look, setLook] = useState<number | null>(null)
+  const [at, setAt] = useState(0)
+  const [sel, setSel] = useState(0)
+  const [big, setBig] = useState<Media | null>(null)
   const { list: uploads, upload } = useUploads(c, reload)
   const scenes = timeScenes(x.meta.scenes ?? [], c.duration?.ms ?? 0, c.duration?.marks)
-  if (!scenes.length) return null
+  const head = <div className="flex flex-wrap items-center justify-between gap-3"><div className="min-w-0"><button type="button" onClick={() => go('yaz', { icerik: x.id })} className="st-link inline-flex items-center gap-1"><ArrowLeft className="h-4 w-4" aria-hidden />Senaryo editörü</button><h2 className="st-h2 mt-1">Çekim listesi ve sahne planı</h2><p className="st-meta">{x.title} • bölüm bazlı sahne, anlatım, varlık ve hak denetimi.</p></div></div>
+  if (!scenes.length) return <div className="space-y-4">{head}<div className="st-panel"><EmptyState icon={Film} title="Bu senaryoda bölüm planı yok" text="Senaryo editöründe bölümleri kaydedince çekim listesi burada açılır." /></div></div>
   const media = x.meta.media ?? []
   const pool = new Map(media.map((m) => [m.id, m]))
   const { total, ready } = shotProgress(x.meta.scenes ?? [], media)
@@ -102,67 +109,76 @@ export function ShotList({ c, ctx }: { c: ContentDetail; ctx: Ctx }) {
   const notesOf = (s: Scene) => editNotes(lookOf(s, mode))
   const plan = (body: Record<string, unknown>) => run(() => api('POST', `contents/${x.id}/edit-plan`, { revision: x.revision, ...body }))
   const can = !ctx.locked && x.state !== 'ARCHIVED'
-  const part = (p: string) => PART[p] ?? p
   const source = (id: string) => d.sources.find((s) => s.id === id)?.name ?? null
   const choose = (t: Target) => { target.current = t; input.current?.click() }
   const start = (t: Target) => (media.length ? setPick(t) : choose(t))
   const place = (t: Target, id: string | null) => run(() => api('POST', `contents/${x.id}/media/place`, { ...t, revision: x.revision, media: id }))
-  const progress = (t: Target) => uploads.filter((u) => u.key === keyOf(t)).map((u, i) => <p key={i} role="status" className={cn('text-xs', MUTED)}>{u.name}: {u.pct < 100 ? `%${u.pct}` : 'denetleniyor'}</p>)
-  let first = true
+  const progress = (t: Target) => uploads.filter((u) => u.key === keyOf(t)).map((u, i) => <p key={i} role="status" className="st-meta">{u.name}: {u.pct < 100 ? `%${u.pct}` : 'denetleniyor'}</p>)
+  const now = Math.min(at, scenes.length - 1)
+  const s = scenes[now]!
+  const shown = new Map(placements(s, pool).map((p) => [p.shot, p]))
+  const k = Math.min(sel, Math.max(0, s.shots.length - 1))
+  const z = s.shots[k]
+  const m = z?.media ? pool.get(z.media) : undefined
+  const t = { scene: now, shot: k }
+  const ms = z ? (shown.get(k)?.ms ?? z.endMs - z.startMs) : 0
+  const short = m?.kind === 'video' && (m.durationMs ?? 0) + 250 < ms
+  const src = z?.source ? source(z.source) : null
+  const notes = notesOf(s.scene)
+  const real = (kind: string) => (kind === 'REPRESENTATIVE' ? 'Temsilî; videoda «temsilî» yazmalı' : kind in REAL_ONLY ? 'Gerçek kaynak gerekir' : ['MAP', 'CHART', 'TIMELINE'].includes(kind) ? 'Çizim ya da veri kartı olabilir' : 'Gerçek görüntü')
+  const bind = ctx.locked && !x.projectId ? 'Dosya değiştirilemez.' : c.tooLong ? 'Metin stüdyoya sığmıyor.' : ['REJECTED', 'ARCHIVED'].includes(x.state) ? 'Bu metin kapalı.' : d.research.busy ? 'Dosyada iş sürüyor.' : null
   return (
-    <section id="mercek-cekim" aria-label="Senaryo ve çekim listesi" className="scroll-mt-20 space-y-3">
+    <div className="space-y-4">
       <input ref={input} type="file" multiple hidden accept={Object.keys(MEDIA_ACCEPT).join(',')} data-testid="cekim-dosya" onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length && target.current) void upload(f, target.current) }} />
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div><h3 className="text-sm font-semibold">Senaryo ve çekim listesi</h3><p className={cn('text-xs', MUTED)}>{scenes.length} bölüm, {total} görüntünün {ready} tanesi eklendi. Süreler {c.duration?.measured ? 'ses dosyasına' : 'tahmini okuma hızına'} göre.</p></div>
-        {total ? <Btn onClick={() => saveAs(URL.createObjectURL(new Blob([shotListText(x.title, scenes, part, source, notesOf)], { type: 'text/plain;charset=utf-8' })), 'cekim-listesi.txt')}>Listeyi indir</Btn> : null}
-      </div>
-      <div className="rounded-xl bg-slate-500/10 p-3 text-sm">
-        <label className="flex items-start gap-2"><input type="checkbox" className="mt-0.5 h-4 w-4" checked={mode.auto} disabled={!can || busy} onChange={(e) => void plan({ auto: e.target.checked })} /><span><span className="font-medium">Otomatik kurgu</span><span className={cn('block text-xs', MUTED)}>{!mode.auto ? 'Kapalı: görüntüler düz kesmeyle dizilir, müzik ve efekt eklenmez.' : grave ? `Ağır konu (${c.grave}): müzik, ses efekti, flaş ve sarsıntı kullanılmaz; geçişler yumuşak kalır.` : 'Aşağıdaki geçiş, efekt, ses ve müzikler aktarımda projeye uygulanır. Kurgu’da değiştirebilirsiniz.'}</span></span></label>
-      </div>
-      <ol className="space-y-3">{scenes.map((s, i) => {
-        const notes = notesOf(s.scene)
-        const shown = new Map(placements(s, pool).map((p) => [p.shot, p]))
-        return (
-          <li key={i} className="rounded-xl border border-[rgb(var(--color-border))] p-3 text-sm">
-            <p className="flex flex-wrap items-baseline justify-between gap-x-3"><span className="font-semibold">{i + 1}. {s.scene.title || part(s.scene.part)}</span><span className={cn('text-xs tabular-nums', MUTED)}>{clock(s.startMs)}–{clock(s.endMs)}</span></p>
-            <p className="mt-1 leading-relaxed">{s.scene.text}</p>
-            {s.shots.length ? <><h4 className="mt-3 text-xs font-semibold">Eklemeniz gerekenler</h4><ul className="mt-1 divide-y divide-[rgb(var(--color-border))]">{s.shots.map((z, k) => {
-              const src = z.source ? source(z.source) : null
-              const m = z.media ? pool.get(z.media) : undefined
-              const t = { scene: i, shot: k }
-              const ms = shown.get(k)?.ms ?? 0
-              const short = m?.kind === 'video' && (m.durationMs ?? 0) + 250 < ms
-              const mark = !m && first
-              if (mark) first = false
-              return (
-                <li key={k} id={mark ? 'mercek-eksik' : undefined} className="flex scroll-mt-24 flex-wrap items-start gap-3 py-2">
-                  <span className={cn('w-9 shrink-0 tabular-nums', MUTED)}>{clock(z.startMs)}</span>
-                  <span className="min-w-0 flex-1 basis-48">
-                    {z.own ? <span className="font-medium">Sizin eklediğiniz</span> : <><span className="font-medium">{SHOT_LABEL[z.kind as ShotKind] ?? z.kind}:</span> {z.add}</>}
-                    {!m && z.find ? <span className={cn('block text-xs', MUTED)}>Nereden: {z.find}</span> : null}
-                    {!m && src ? <span className={cn('block text-xs', MUTED)}>Malzemenizde: {src}</span> : null}
-                    {m ? <span className={cn('block break-words text-xs', MUTED)}>{m.name}{m.durationMs ? `, ${clock(m.durationMs)}` : ''}</span> : null}
-                    {short ? <span className="block text-xs text-amber-700 dark:text-amber-300">Video {clock(m!.durationMs!)}, bu yer {clock(ms)}. Kısa olduğu için tekrar edilir.</span> : null}
-                    {progress(t)}
-                  </span>
-                  {m ? <Thumb m={m} /> : null}
-                  {can ? <span className="flex gap-2">{m ? <><Btn busy={busy} onClick={() => start(t)}>Değiştir</Btn><Btn busy={busy} onClick={() => void place(t, null)}>Çıkar</Btn></> : <Btn disabled={uploads.some((u) => u.key === keyOf(t))} title={z.add} onClick={() => start(t)}>Ekle</Btn>}</span> : null}
-                </li>
-              )
-            })}</ul></> : null}
-            {can ? <div className="mt-2"><button type="button" onClick={() => start({ scene: i, shot: null })} className="inline-flex items-center gap-1 text-xs text-[rgb(var(--text-link))] hover:underline"><Plus className="h-3.5 w-3.5" aria-hidden />Bu bölüme başka görüntü ekle</button>{progress({ scene: i, shot: null })}</div> : null}
-            {mode.auto ? <p className={cn('mt-3 flex flex-wrap gap-x-3 text-xs', MUTED)}><span>Kurgu: {notes.length ? notes.map(([k, v]) => `${k}: ${v}`).join(' · ') : 'düz kesme'}</span>{can ? <button type="button" aria-label={`${i + 1}. bölümün kurgusunu değiştir`} onClick={() => setLook(i)} className="text-[rgb(var(--text-link))] hover:underline">Değiştir</button> : null}</p> : null}
-          </li>
-        )
-      })}</ol>
+      <div className="flex flex-wrap items-end justify-between gap-3">{head}{total ? <Button icon={Download} onClick={() => saveAs(URL.createObjectURL(new Blob([shotListText(x.title, scenes, (p) => PART[p] ?? p, source, notesOf)], { type: 'text/plain;charset=utf-8' })), 'cekim-listesi.txt')}>Listeyi indir</Button> : null}</div>
+      <Columns>
+        <Column title="Bölümler">
+          <ol className="space-y-2">{scenes.map((q, i) => { const n = q.shots.length; const has = q.shots.filter((h) => h.media && pool.has(h.media)).length; return <li key={i}><button type="button" aria-current={i === now ? 'true' : undefined} onClick={() => { setAt(i); setSel(0) }} className="st-row !block"><span className="line-clamp-2 font-semibold text-[rgb(var(--color-text))]">{String(i + 1).padStart(2, '0')} {partName(q.scene)}</span><span className="st-meta block tabular-nums">{clock(q.startMs)}–{clock(q.endMs)} • {n ? `${n} sahne, ${has} hazır` : 'sahne yok'}</span></button></li> })}</ol>
+          <p className="st-meta">Toplam {total} sahnenin {ready} tanesi bağlı. Süreler {c.duration?.measured ? 'ses dosyasından' : 'tahmini'}.</p>
+          <div className="border-t border-[rgb(var(--border-subtle))] pt-3"><Toggle checked={mode.auto} disabled={!can || busy} onChange={(auto) => void plan({ auto })} label="Otomatik kurgu" /><p className="st-meta">{!mode.auto ? 'Kapalı: görüntüler düz kesmeyle dizilir.' : grave ? `Ağır konu (${c.grave}): müzik, ses efekti, flaş ve sarsıntı kullanılmaz.` : 'Geçiş, efekt ve müzik projeye uygulanır; stüdyoda değişir.'}</p></div>
+        </Column>
+
+        <Column title={`${String(now + 1).padStart(2, '0')} • ${partName(s.scene)} / çekim listesi`}>
+          <p className="st-text">{s.scene.text}</p>
+          {s.scene.note ? <Fact label="Bölüm notu">{s.scene.note}</Fact> : null}
+          <ul className="mt-1 space-y-2">{s.shots.map((h, i) => { const g = h.media ? pool.get(h.media) : undefined; return (
+            <li key={i}><button type="button" aria-pressed={i === k} onClick={() => setSel(i)} className="st-row !items-start">
+              {g ? <Thumb m={g} /> : <span className="flex h-14 w-20 shrink-0 items-center justify-center rounded-lg bg-[rgb(var(--color-surface))] text-[rgb(var(--color-muted))]"><ImageOff className="h-5 w-5" aria-hidden /></span>}
+              <span className="min-w-0 flex-1"><span className="block font-semibold text-[rgb(var(--color-text))]"><span className="tabular-nums">{clock(h.startMs)}</span> • {h.own ? 'Sizin eklediğiniz' : SHOT_LABEL[h.kind as ShotKind] ?? h.kind}</span><span className="st-meta line-clamp-2">{h.own ? g?.name : h.add}</span>{h.source ? <span className="st-meta block">Kaynak: {sourceCode(d.sources, h.source)}</span> : null}{progress({ scene: now, shot: i })}</span>
+              <span className="flex shrink-0 flex-col items-end gap-1"><Mark tone={g ? 'ok' : 'warn'}>{g ? 'Bağlı' : 'Eksik'}</Mark>{h.kind === 'REPRESENTATIVE' ? <Pill>Temsilî</Pill> : null}</span>
+            </button></li>
+          ) })}</ul>
+          {!s.shots.length ? <p className="st-meta">Bu bölüm için sahne istenmedi.</p> : null}
+          {can ? <><Button icon={Plus} onClick={() => start({ scene: now, shot: null })}>Bu bölüme görüntü ekle</Button>{progress({ scene: now, shot: null })}</> : null}
+          {mode.auto ? <p className="st-meta flex flex-wrap gap-x-3">Kurgu: {notes.length ? notes.map(([a, v]) => `${a}: ${v}`).join(' • ') : 'düz kesme'}{can ? <button type="button" aria-label={`${now + 1}. bölümün kurgusunu değiştir`} onClick={() => setLook(now)} className="st-link">Değiştir</button> : null}</p> : null}
+          <ReasonButton className="mt-2" variant="primary" busy={opening} reason={bind} onClick={() => void ctx.studio(x.id)}>{x.projectId ? 'Sahneleri medya projesine bağla' : 'Sahnelerle medya projesi kur'}</ReasonButton>
+          <p className="st-meta">Bütün bölümlerin sahneleri gider. {x.projectId && c.projectCurrent ? 'Hiçbir şey değişmediği için aynı proje açılır, ikinci kopya oluşmaz.' : x.projectId ? 'Metin ya da sahneler değiştiği için güncel proje kurulur; eski proje silinmez.' : 'Aynı sahnelerle yeniden bağlarsanız ikinci kopya oluşmaz.'}</p>
+        </Column>
+
+        <Column title="Seçili sahne">{z ? <>
+          <Fact label="Süre">{(ms / 1000).toLocaleString('tr-TR', { maximumFractionDigits: 1 })} saniye</Fact>
+          <Fact label="Kaynak">{src ? `${sourceCode(d.sources, z.source!)} • ${src}` : 'Kaynak bağlı değil'}</Fact>
+          <Fact label="Görsel türü">{z.own ? 'Editörün eklediği' : `${SHOT_LABEL[z.kind as ShotKind] ?? z.kind} • ${real(z.kind)}`}</Fact>
+          {!z.own ? <Fact label="İstenen">{z.add}</Fact> : null}
+          {!m && z.find ? <Fact label="Nereden">{z.find}</Fact> : null}
+          <Fact label="Dosya">{m ? `${m.name}${m.durationMs ? `, ${clock(m.durationMs)}` : ''}` : 'Bağlı değil'}</Fact>
+          <Fact label="Hak" tone="warn">Kaydı yok; izni siz denetleyin</Fact>
+          {short ? <Fact label="Kısa video" tone="warn">Video {clock(m!.durationMs!)}, bu yer {clock(ms)}; tekrar edilir</Fact> : null}
+          {m ? <Button onClick={() => setBig(m)}>Önizle</Button> : null}
+          {can ? <Button busy={busy} disabled={uploads.some((u) => u.key === keyOf(t))} onClick={() => start(t)}>{m ? 'Değiştir' : 'Görüntü ekle'}</Button> : null}
+          {can && m ? <Button variant="danger" busy={busy} onClick={() => void place(t, null)}>Sahneden çıkar</Button> : null}
+          {z.source ? <Button variant="ghost" onClick={() => go('kaynaklar', { kaynak: z.source })}>Kaynağı aç</Button> : null}
+        </> : <p className="st-meta">Bir sahne seçin.</p>}</Column>
+      </Columns>
+      {big ? <Modal title={big.name} wide onClose={() => setBig(null)}>{big.kind === 'video' ? <video src={big.url} controls className="max-h-[70vh] w-full rounded-lg bg-black" /> : <>{/* eslint-disable-next-line @next/next/no-img-element -- yönetim önizlemesi */}<img src={big.url} alt={big.name} className="max-h-[70vh] w-full rounded-lg object-contain" /></>}</Modal> : null}
       {look !== null && scenes[look] ? <Modal title={`${look + 1}. bölümün kurgusu`} onClose={() => setLook(null)}><LookForm scene={scenes[look].scene} grave={grave} busy={busy} onSave={async (v) => { if (await plan({ scene: look, look: v })) setLook(null) }} /></Modal> : null}
       {pick ? <Modal title="Görüntü ekle" onClose={() => setPick(null)}>
-        <Btn kind="primary" onClick={() => { const t = pick; setPick(null); choose(t) }}>Bilgisayardan yükle</Btn>
-        <h4 className="text-sm font-semibold">Yüklediğiniz dosyalar</h4>
-        <ul className="max-h-80 divide-y divide-[rgb(var(--color-border))] overflow-y-auto">{media.map((m) => (
-          <li key={m.id} className="flex items-center gap-3 py-2 text-sm"><Thumb m={m} /><span className="min-w-0 flex-1 truncate">{m.name}</span><Btn busy={busy} onClick={async () => { if (await place(pick, m.id)) setPick(null) }}>Seç</Btn><Btn busy={busy} title="Listeden ve kullanıldığı bölümlerden çıkarır" onClick={() => void run(() => api('POST', `contents/${x.id}/media/remove`, { media: m.id }))}>Kaldır</Btn></li>
+        <Button variant="primary" onClick={() => { const q = pick; setPick(null); choose(q) }}>Bilgisayardan yükle</Button>
+        <h3 className="st-h3">Yüklediğiniz dosyalar</h3>
+        <ul className="max-h-80 divide-y divide-[rgb(var(--color-border))] overflow-y-auto">{media.map((g) => (
+          <li key={g.id} className="flex items-center gap-3 py-2"><Thumb m={g} /><span className="st-text min-w-0 flex-1 truncate">{g.name}</span><Button size="sm" busy={busy} onClick={async () => { if (await place(pick, g.id)) setPick(null) }}>Seç</Button><Button size="sm" variant="ghost" busy={busy} title="Listeden ve kullanıldığı bölümlerden çıkarır" onClick={() => void run(() => api('POST', `contents/${x.id}/media/remove`, { media: g.id }))}>Kaldır</Button></li>
         ))}</ul>
       </Modal> : null}
-    </section>
+    </div>
   )
 }

@@ -142,8 +142,12 @@ function mixFilters(m: { audio: BuildInput['audio']; index: number[]; base: stri
   const f: string[] = []
   const mixIn = [`[${m.base}]`]
   const duckK = m.duckUnderVoice ? m.audio.findIndex((x) => x.item.kind === 'voice') : -1
+  // Kısılacak müzik varsa bütün seslendirmeler ayrıca tek denetim sesine toplanır
+  const ducked = m.audio.flatMap((x, k) => (x.item.kind === 'music' && x.item.duck ? [k] : []))
+  const voices = ducked.length ? m.audio.flatMap((x, k) => (x.item.kind === 'voice' ? [k] : [])) : []
   m.audio.forEach((x, k) => {
     const it = x.item
+    const key = voices.includes(k) ? `[sv${k}]` : ''
     const end = Math.min(m.total, it.endMs ?? m.total)
     const len = Math.max(0.3, (end - it.startMs) / 1000)
     const fx = [FMT_A, ...(it.inMs ? [`atrim=start=${sec(it.inMs)}`, 'asetpts=N/SR/TB'] : []), ...atempo(it.speed ?? 1), `atrim=0:${len.toFixed(3)}`, 'asetpts=N/SR/TB', `volume=${it.volume}`]
@@ -154,13 +158,19 @@ function mixFilters(m: { audio: BuildInput['audio']; index: number[]; base: stri
     if (k === duckK) {
       // seslendirme hem karışıma hem «kısma» denetimine gider: konuşurken videonun sesi ~ −12 dB
       // apad: seslendirme bitince denetim sessiz kalır (yoksa çıktı seslendirmeyle birlikte kesilir)
-      f.push(`[${m.index[k]}:a]${fx.join(',')},asplit=2[m${k}][scr${k}]`)
+      f.push(`[${m.index[k]}:a]${fx.join(',')},asplit=${key ? 3 : 2}[m${k}][scr${k}]${key}`)
       f.push(`[scr${k}]apad[sc${k}]`)
       f.push(`[${m.base}][sc${k}]sidechaincompress=threshold=0.025:ratio=8:attack=60:release=800:makeup=1[duck]`)
       mixIn[0] = '[duck]'
-    } else f.push(`[${m.index[k]}:a]${fx.join(',')}[m${k}]`)
+    } else if (key) f.push(`[${m.index[k]}:a]${fx.join(',')},asplit=2[m${k}]${key}`)
+    else f.push(`[${m.index[k]}:a]${fx.join(',')}[${voices.length && ducked.includes(k) ? 'mu' : 'm'}${k}]`)
     mixIn.push(`[m${k}]`)
   })
+  if (voices.length) {
+    // normalize=0: tek seslendirme de çok parçalı seslendirme de aynı eşikte kısar
+    f.push(`${voices.map((k) => `[sv${k}]`).join('')}${voices.length > 1 ? `amix=inputs=${voices.length}:duration=longest:normalize=0,` : ''}apad${ducked.length > 1 ? `,asplit=${ducked.length}` : ''}${ducked.map((k) => `[key${k}]`).join('')}`)
+    ducked.forEach((k) => f.push(`[mu${k}][key${k}]sidechaincompress=threshold=0.025:ratio=8:attack=60:release=800:makeup=1[m${k}]`))
+  }
   if (m.audio.length) f.push(`${mixIn.join('')}amix=inputs=${mixIn.length}:duration=first:normalize=0,atrim=0:${(m.outMs / 1000).toFixed(3)}[mix]`)
   else f.push(`[${m.base}]anull[mix]`)
   return f

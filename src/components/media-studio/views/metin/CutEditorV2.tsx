@@ -277,7 +277,7 @@ function CutTimeline({ d, t, ...c }: Omit<CutEditorCtl, 'd'> & { d: MediaProject
                 aria-pressed={on}
                 title={`${x.name}, ${t(x.startMs)} – ${t(x.endMs)}`}
                 onClick={(e) => (e.stopPropagation(), c.select(x))}
-                className={cn('absolute h-8 overflow-hidden rounded-md border text-left text-[12px] font-semibold', on ? 'border-[rgb(var(--color-brand))] bg-[rgb(var(--st-brand-soft))] text-[rgb(var(--st-brand-ink))]' : 'border-[rgb(var(--border-strong))] bg-[rgb(var(--color-card))]')}
+                className={cn('absolute h-8 overflow-hidden rounded-md border text-left text-[12px] font-semibold', on ? 'border-[rgb(var(--st-focus))] bg-[rgb(var(--st-info-soft))] text-[rgb(var(--st-info))]' : 'border-[rgb(var(--border-strong))] bg-[rgb(var(--color-card))]')}
                 style={{ left: c.pct(x.startMs), width: `calc(${c.pct(x.endMs)} - ${c.pct(x.startMs)})`, top: 4 + i * 36 }}
               >
                 {(x.cuts ?? []).map((k, n) => (

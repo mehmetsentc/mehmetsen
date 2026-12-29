@@ -94,6 +94,11 @@ export function ReelLibraryPanel() {
   const [remove, setRemove] = useState<Item | null>(null)
   const [removing, setRemoving] = useState(false)
   const [q, setQ] = useKeptState<string>('kaydedilen-reels:q', '')
+  // Projeler listesinden gelen adres (`&ara=…`) aramayı doldurur; paylaşım kendiliğinden açılmaz
+  useEffect(() => {
+    const ara = new URLSearchParams(window.location.search).get('ara')
+    if (ara) setQ(ara)
+  }, [setQ])
   const [cat, setCat] = useKeptState<string>('kaydedilen-reels:cat', '')
   const [city, setCity] = useKeptState<string>('kaydedilen-reels:city', '')
   const [shared, setShared] = useKeptState<'' | 'yes' | 'no'>('kaydedilen-reels:shared', '')

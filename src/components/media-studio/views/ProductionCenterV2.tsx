@@ -1,16 +1,23 @@
 'use client'
 
-/** ÜRETİM MERKEZİ — işlerin durumu ve adımları. Veri, süzme ve yenileme mantığı GorevMerkezi'ndedir. */
-import { useMemo, useState } from 'react'
+/**
+ * ÜRETİM MERKEZİ (Master Talimat s.19) — iş durumları · iş kuyruğu · seçili iş. Taslak, kuyruk, çıktı ve yayın ayrı durur.
+ * Veri, süzme ve yenileme mantığı GorevMerkezi'ndedir; `openIds` burada seçili iştir (adreste `?is=`).
+ */
+import { useState } from 'react'
 import Link from 'next/link'
-import { AlertCircle, AlertTriangle, ArrowUpRight, Check, CheckCircle2, ChevronDown, Clapperboard, Layers, Loader2, Minus, Play, RefreshCw, SlidersHorizontal, X, type LucideIcon } from 'lucide-react'
+import { ArrowUpRight, Ban, Check, Clapperboard, ListChecks, Loader2, Minus, Play, RefreshCw, SlidersHorizontal, X } from 'lucide-react'
+import toast from 'react-hot-toast'
 import { cn } from '@/lib/utils'
+import { reelsCall } from '@/components/admin/social/reelsApi'
 import { overallProgress, type JobStep } from '@/lib/jobs/jobSteps'
 import type { GorevTask } from '@/lib/jobs/gorevTypes'
 import { gorevAccountHref, gorevNewsHref, gorevQuietSince } from '@/lib/jobs/gorevLinks'
 import { DEFAULT_FILTER, accountLabel, currentStepLabel, type FacetOption, type GorevFacets, type GorevFilterState, type GorevGroup, type GorevGroupBy, type GorevStatusFilter } from '@/lib/jobs/gorevFilter'
 import { StudioActions } from '../shell/StudioActions'
-import { Button, EmptyState, ErrorState, Note, Pill, Progress, Skeleton, btn } from '../ui'
+import { Button, Drawer, EmptyState, ErrorState, Note, Pill, Progress, Skeleton, btn } from '../ui'
+import { Column, Columns, Fact, LockNote } from '../ui/Columns'
+import { KindThumb, type KindColor } from '../ui/kind'
 import { TASK_STATUS, dateTr, taskIcon } from './taskMeta'
 
 export interface ProductionCenterProps {
@@ -53,56 +60,6 @@ function Steps({ steps }: { steps: JobStep[] }) {
   )
 }
 
-function Row({ t, now, open, onToggle }: { t: GorevTask; now: number; open: boolean; onToggle: () => void }) {
-  const Icon = taskIcon(t)
-  const [label, tone] = TASK_STATUS[t.status]
-  const pct = Math.round(overallProgress(t.steps) * 100)
-  const title = t.title ?? t.label
-  const failed = t.status === 'failed'
-  const running = t.status === 'running'
-  // yalnız gerçek haber / hesap kimliğinde bağlantı (liste, hikâye, kart anahtarlarında yok)
-  const newsHref = gorevNewsHref(t.newsId)
-  const accountHref = gorevAccountHref(t.account?.id)
-  const quiet = gorevQuietSince(t, now)
-  return (
-    <li id={`gorev-${t.id}`} className={cn('border-b border-[rgb(var(--border-subtle))] last:border-b-0', failed && 'bg-[rgb(var(--st-err-soft))]/40')}>
-      <div className={cn('flex items-center gap-4 border-l-[3px] px-4 py-3 max-sm:gap-3', failed ? 'border-l-[rgb(var(--st-err))]' : running ? 'border-l-[rgb(var(--color-brand))]' : 'border-l-transparent')}>
-        <span className={cn('flex h-12 w-12 shrink-0 items-center justify-center rounded-lg max-sm:h-10 max-sm:w-10', failed ? 'bg-[rgb(var(--st-err-soft))] text-[rgb(var(--st-err))]' : running ? 'bg-[rgb(var(--color-brand))] text-white' : 'bg-[rgb(var(--color-surface))] text-[rgb(var(--color-muted))]')}><Icon className="h-5 w-5" aria-hidden="true" /></span>
-        <button type="button" aria-expanded={open} onClick={onToggle} className="min-w-0 flex-1 text-left">
-          <span className="st-h3 block truncate">{title}</span>
-          <span className="st-meta block truncate">{[t.label, t.category, t.account ? accountLabel(t.account) : null].filter(Boolean).join(' · ')}</span>
-          {failed && t.error ? <span className="mt-0.5 flex min-w-0 items-start gap-1 text-[13px] font-medium text-[rgb(var(--st-err))]"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" /><span className="line-clamp-2">{t.error}</span></span> : null}
-          {quiet ? <span data-gorev-quiet className="mt-0.5 flex min-w-0 items-start gap-1 text-[13px] font-medium text-[rgb(var(--st-warn))]"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" /><span className="line-clamp-2">Uzun süredir ilerleme yok — son ilerleme {dateTr(quiet)}</span></span> : null}
-        </button>
-        {t.status === 'running' ? (
-          <div className="w-56 shrink-0 max-md:hidden"><div className="mb-1 flex justify-between gap-2 text-[13px]"><span className="st-meta truncate">{currentStepLabel(t)}</span><b className="tabular-nums">%{pct}</b></div><Progress value={pct} label={`${title} ilerlemesi`} /></div>
-        ) : null}
-        <Pill tone={tone}>{label}</Pill>
-        <span className="st-meta w-32 shrink-0 text-right tabular-nums max-lg:hidden"><span className="block font-semibold text-[rgb(var(--color-body))]">{took((t.finishedAt ?? now) - t.startedAt)}</span>{dateTr(t.startedAt)}</span>
-        <span className="flex w-[148px] shrink-0 justify-end gap-2 max-xl:w-auto max-md:hidden">
-          {t.outputUrl ? <a href={t.outputUrl} target="_blank" rel="noreferrer" className={btn('secondary', 'sm')}><Play aria-hidden="true" /> İzle</a> : null}
-          <Link href={t.href} className={btn('secondary', 'sm')}>Aç <ArrowUpRight aria-hidden="true" /></Link>
-        </span>
-        <button type="button" onClick={onToggle} aria-label={open ? 'Adımları gizle' : 'Adımları göster'} aria-expanded={open} className="st-icon-btn"><ChevronDown aria-hidden="true" className={cn('transition-transform', open && 'rotate-180')} /></button>
-      </div>
-      {open ? (
-        <div className="space-y-4 bg-[rgb(var(--bg-subtle))] px-4 py-4 sm:pl-20">
-          {t.error ? <Note tone="err">{t.error}</Note> : null}
-          <Steps steps={t.steps.steps} />
-          <p className="st-meta">Başladı: {dateTr(t.startedAt)}{t.finishedAt ? ` · Bitti: ${dateTr(t.finishedAt)}` : ''} · Süre: {took((t.finishedAt ?? now) - t.startedAt)}{running && t.steps.updatedAt ? ` · Son ilerleme: ${dateTr(t.steps.updatedAt)}` : ''}</p>
-          {newsHref || accountHref ? (
-            <div className="flex flex-wrap gap-2">
-              {newsHref ? <Link href={newsHref} className={btn('secondary', 'sm')}>Haberi aç <ArrowUpRight aria-hidden="true" /></Link> : null}
-              {accountHref ? <Link href={accountHref} className={btn('secondary', 'sm')}>Hesabı aç <ArrowUpRight aria-hidden="true" /></Link> : null}
-            </div>
-          ) : null}
-          <div className="flex gap-2 md:hidden">{t.outputUrl ? <a href={t.outputUrl} target="_blank" rel="noreferrer" className={btn('secondary', 'sm')}>İzle</a> : null}<Link href={t.href} className={btn('secondary', 'sm')}>Stüdyoda aç</Link></div>
-        </div>
-      ) : null}
-    </li>
-  )
-}
-
 const Pick = ({ label, all, value, options, onChange }: { label: string; all: string; value: string; options: FacetOption[]; onChange: (v: string) => void }) => (
   <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className="st-input w-auto max-w-[220px] max-md:w-full max-md:max-w-none">
     <option value="">{all}</option>
@@ -111,119 +68,149 @@ const Pick = ({ label, all, value, options, onChange }: { label: string; all: st
   </select>
 )
 
-type StatusCardDef = { id: GorevStatusFilter; label: string; hint: string; icon: LucideIcon; tone: 'all' | 'err' | 'run' | 'ok' }
-const STATUS_CARDS: StatusCardDef[] = [
-  { id: 'hata', label: 'Hatalı', hint: 'Müdahale bekliyor', icon: AlertTriangle, tone: 'err' },
-  { id: 'suren', label: 'Sürüyor', hint: 'Şu an üretimde', icon: Loader2, tone: 'run' },
-  { id: 'biten', label: 'Tamamlandı', hint: 'Son 24 saat', icon: CheckCircle2, tone: 'ok' },
-  { id: 'tumu', label: 'Tümü', hint: 'Son 24 saatin işleri', icon: Layers, tone: 'all' },
-]
 
-/** `value` null = liste henüz gelmedi ya da okunamadı: «—» yazılır (0 değil). */
-function StatusCard({ def, value, active, onClick }: { def: StatusCardDef; value: number | null; active: boolean; onClick: () => void }) {
-  const Icon = def.icon
-  const count = value ?? 0
-  const hot = count > 0 && (def.tone === 'err' || def.tone === 'run')
+const STATES: ReadonlyArray<[id: GorevStatusFilter, label: string, hint: string]> = [
+  ['suren', 'Çalışıyor', 'Şu an üretimde'],
+  ['biten', 'Tamamlandı', 'Çıktısı hazır, yayın ayrı'],
+  ['hata', 'Hata', 'Nedeni ve sonraki adımı gör'],
+  ['tumu', 'Bütün işler', 'Son 24 saat'],
+]
+/** Kuyruğa alınmış ama hiçbir adımı başlamamış iş «Bekliyor»dur; çalışıyor diye gösterilmez. */
+export const isWaiting = (t: GorevTask) => t.status === 'running' && t.steps.steps.every((s) => s.state === 'wait' || s.state === 'skip')
+const colorOf = (t: GorevTask): KindColor => (t.source === 'gpu' ? 'purple' : t.label === 'Paylaşım' ? 'green' : t.label === 'AI haber yazımı' ? 'indigo' : 'blue')
+
+function JobRow({ t, now, selected, onSelect }: { t: GorevTask; now: number; selected: boolean; onSelect: () => void }) {
+  const waiting = isWaiting(t)
+  const [label, tone] = waiting ? (['Bekliyor', 'neutral'] as const) : TASK_STATUS[t.status]
+  const title = t.title ?? t.label
+  const pct = Math.round(overallProgress(t.steps) * 100)
+  const quiet = gorevQuietSince(t, now)
   return (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={active}
-      onClick={onClick}
-      className={cn(
-        'group relative flex min-w-0 items-center gap-3 overflow-hidden rounded-xl border bg-[rgb(var(--color-card))] px-4 py-3 text-left transition-colors max-sm:px-3',
-        'before:absolute before:inset-y-0 before:left-0 before:w-1',
-        def.tone === 'err' && (count > 0 ? 'before:bg-[rgb(var(--st-err))]' : 'before:bg-[rgb(var(--color-border))]'),
-        def.tone === 'run' && (count > 0 ? 'before:bg-[rgb(var(--color-brand))]' : 'before:bg-[rgb(var(--color-border))]'),
-        def.tone === 'ok' && 'before:bg-[rgb(var(--st-ok))]',
-        def.tone === 'all' && 'before:bg-[rgb(var(--st-navy))]',
-        active ? 'border-[rgb(var(--st-navy))] ring-1 ring-[rgb(var(--st-navy))] dark:border-white dark:ring-white' : 'border-[rgb(var(--color-border))] hover:border-[rgb(var(--border-strong))]',
-        def.tone === 'err' && count > 0 && !active && 'border-[rgb(var(--st-err))]/40 bg-[rgb(var(--st-err-soft))]/40',
-      )}
-    >
-      <span
-        className={cn(
-          'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg max-sm:hidden',
-          def.tone === 'err' && (count > 0 ? 'bg-[rgb(var(--st-err-soft))] text-[rgb(var(--st-err))]' : 'bg-[rgb(var(--color-surface))] text-[rgb(var(--color-muted))]'),
-          def.tone === 'run' && (count > 0 ? 'bg-[rgb(var(--color-brand))] text-white' : 'bg-[rgb(var(--color-surface))] text-[rgb(var(--color-muted))]'),
-          def.tone === 'ok' && 'bg-[rgb(var(--st-ok-soft))] text-[rgb(var(--st-ok))]',
-          def.tone === 'all' && 'bg-[rgb(var(--color-surface))] text-[rgb(var(--color-text))]',
-        )}
-      >
-        <Icon className={cn('h-[18px] w-[18px]', def.tone === 'run' && count > 0 && 'animate-spin motion-reduce:animate-none')} aria-hidden="true" />
-      </span>
-      <span className="min-w-0">
-        <span className="flex items-baseline gap-2">
-          <b className={cn('text-[22px] font-extrabold tabular-nums leading-none', hot && def.tone === 'err' && 'text-[rgb(var(--st-err))]')}>{value ?? '—'}</b>
-          <span className="truncate text-[14px] font-semibold">{def.label}</span>
+    <li id={`gorev-${t.id}`}>
+      <button type="button" aria-pressed={selected} onClick={onSelect} className="st-row items-start">
+        <KindThumb compact icon={taskIcon(t)} color={colorOf(t)} label={t.label} className="h-12 w-[72px] shrink-0 rounded-md max-sm:hidden" />
+        <span className="min-w-0 flex-1">
+          <span className="flex items-start gap-2"><span className="st-h3 line-clamp-2 min-w-0 flex-1">{title}</span><Pill tone={tone}>{label}</Pill></span>
+          <span className="st-meta block truncate">{[t.label, t.category, t.account ? accountLabel(t.account) : null].filter(Boolean).join(' • ')}</span>
+          {t.status === 'running' && !waiting ? <span className="mt-1.5 flex items-center gap-3"><Progress value={pct} label={`${title} ilerlemesi`} /><span className="st-meta whitespace-nowrap tabular-nums">{currentStepLabel(t)}</span></span> : null}
+          {t.status === 'failed' && t.error ? <span className="mt-0.5 line-clamp-2 text-[13px] font-medium text-[rgb(var(--st-err))]">{t.error}</span> : null}
+          {quiet ? <span data-gorev-quiet className="mt-0.5 block text-[13px] font-medium text-[rgb(var(--st-warn))]">Uzun süredir ilerleme yok; son ilerleme {dateTr(quiet)}</span> : null}
         </span>
-        <span className="st-meta mt-0.5 block truncate text-[12px] max-sm:hidden">{def.hint}</span>
-      </span>
-    </button>
+      </button>
+    </li>
   )
 }
 
-/** Gruplama yokken iş listesi durumlara göre ayrılır: hatalı (üstte) → süren → tamamlanan. */
-function useStatusSections(groups: GorevGroup[], byStatus: boolean): Array<GorevGroup & { tone?: 'err' | 'run' | 'ok' }> {
-  return useMemo(() => {
-    const order = { failed: 0, running: 1, done: 2 } as const
-    if (!byStatus) {
-      return groups.map((g) => ({ ...g, tasks: [...g.tasks].sort((a, b) => order[a.status] - order[b.status]) }))
-    }
-    const all = groups.flatMap((g) => g.tasks)
-    const failed = all.filter((t) => t.status === 'failed')
-    const running = all.filter((t) => t.status === 'running')
-    const done = all.filter((t) => t.status === 'done')
-    const out: Array<GorevGroup & { tone?: 'err' | 'run' | 'ok' }> = []
-    if (failed.length) out.push({ key: '__hata', title: 'Dikkat — hatalı işler', tasks: failed, tone: 'err' })
-    if (running.length) out.push({ key: '__suren', title: 'Şu an sürenler', tasks: running, tone: 'run' })
-    if (done.length) out.push({ key: '__biten', title: 'Tamamlananlar', tasks: done, tone: 'ok' })
-    return out
-  }, [groups, byStatus])
+/** Çıktının süresi ve çözünürlüğü dosyanın kendisinden okunur; okunamazsa böyle söylenir. */
+function Output({ url }: { url: string }) {
+  const [info, setInfo] = useState<string | null>(null)
+  return (
+    <div className="space-y-2">
+      <video key={url} src={url} controls preload="metadata" playsInline className="max-h-56 w-full rounded-lg bg-black object-contain" onLoadedMetadata={(e) => setInfo(`${e.currentTarget.videoWidth}×${e.currentTarget.videoHeight} • ${took(e.currentTarget.duration * 1000)}`)} onError={() => setInfo('Dosya açılamadı; çıktıyı yeniden denetleyin')} />
+      <Fact label="Çıktı">{info ?? 'dosya okunuyor'}</Fact>
+    </div>
+  )
+}
+
+function Selected({ t, now, reload }: { t: GorevTask; now: number; reload: () => void }) {
+  const [details, setDetails] = useState(false)
+  const [asking, setAsking] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const newsHref = gorevNewsHref(t.newsId)
+  const accountHref = gorevAccountHref(t.account?.id)
+  const cancel = async () => {
+    setBusy(true)
+    const r = await reelsCall<{ ok: boolean }>('POST', '/api/admin/ai-studio', { action: 'cancel', id: t.id })
+    setBusy(false)
+    setAsking(false)
+    if (r.ok && r.data.ok) toast.success('İş iptal edildi')
+    else toast.error(r.ok ? 'İş artık iptal edilemiyor' : r.error)
+    reload()
+  }
+  return (
+    <>
+      <p className="st-h3 line-clamp-3">{t.title ?? t.label}</p>
+      <Fact label="Maliyet">bu iş için plan ya da gerçek tutar kaydı yok</Fact>
+      <Fact label="Süre">{took((t.finishedAt ?? now) - t.startedAt)} • başladı {dateTr(t.startedAt)}</Fact>
+      <Fact label="Günlük">{t.steps.steps.filter((s) => s.state === 'done').length}/{t.steps.steps.length} adım bitti</Fact>
+      {t.outputUrl ? <Output url={t.outputUrl} /> : <Fact label="Çıktı">{t.status === 'done' ? 'bu işin video çıktısı kayıtlı değil' : 'henüz yok'}</Fact>}
+      {t.error ? <Fact label="Hata" tone="err">{t.error}</Fact> : null}
+      {t.status === 'failed' ? <LockNote title="Kendiliğinden yeniden denenmez">Sonucu belirsiz ya da ücretli iş ikinci kez başlatılmaz. Nedeni giderip kendi ekranından yeniden başlatın.</LockNote> : <LockNote title="Render, yayın değildir">Hazır çıktı kendiliğinden paylaşılmaz; her hesap paylaşım ekranında ayrıca onaylanır.</LockNote>}
+      <Button variant="primary" icon={ListChecks} onClick={() => setDetails(true)} className="mt-2 w-full">İş ayrıntıları</Button>
+      <Link href={t.href} className={btn('secondary')}>Stüdyoda aç <ArrowUpRight aria-hidden="true" /></Link>
+      {newsHref ? <Link href={newsHref} className={btn('secondary')}>Haberi aç <ArrowUpRight aria-hidden="true" /></Link> : null}
+      {accountHref ? <Link href={accountHref} className={btn('secondary')}>Hesabı aç <ArrowUpRight aria-hidden="true" /></Link> : null}
+      {t.status !== 'running' ? null : t.source !== 'gpu' ? <p className="st-meta">Bu iş türü buradan iptal edilemez; başladığı adımı bitirir.</p> : asking ? (
+        <Note tone="warn"><p>İş durdurulur; o ana kadarki üretim kaybolabilir.</p><div className="mt-2 flex gap-2"><Button size="sm" variant="danger" busy={busy} onClick={() => void cancel()}>İşi iptal et</Button><Button size="sm" onClick={() => setAsking(false)}>Vazgeç</Button></div></Note>
+      ) : <Button variant="danger" icon={Ban} onClick={() => setAsking(true)}>İşi iptal et</Button>}
+      <Drawer open={details} onClose={() => setDetails(false)} title="İş ayrıntıları" width={560}>
+        <div className="space-y-5">
+          <div><p className="st-h3">{t.title ?? t.label}</p><p className="st-meta">{t.label} • iş kimliği {t.id}</p></div>
+          {t.error ? <Note tone="err">{t.error}</Note> : null}
+          <Steps steps={t.steps.steps} />
+          <p className="st-meta">Başladı: {dateTr(t.startedAt)}{t.finishedAt ? ` • Bitti: ${dateTr(t.finishedAt)}` : ''}{t.status === 'running' && t.steps.updatedAt ? ` • Son ilerleme: ${dateTr(t.steps.updatedAt)}` : ''}</p>
+          {t.outputUrl ? <a href={t.outputUrl} target="_blank" rel="noreferrer" className={btn('secondary')}><Play aria-hidden="true" /> Çıktıyı yeni sekmede aç</a> : null}
+        </div>
+      </Drawer>
+    </>
+  )
 }
 
 export function ProductionCenterV2(p: ProductionCenterProps) {
-  const { filter, setFilter, counts, facets } = p
+  const { filter, setFilter, counts, facets, openIds, toggle } = p
   const [more, setMore] = useState(false)
   const facet = Boolean(filter.kind || filter.category || filter.account)
-  const sections = useStatusSections(p.groups, filter.group === 'yok')
+  const shown = p.groups.flatMap((g) => g.tasks)
+  const picked = shown.find((t) => openIds.has(t.id)) ?? shown[0]
+  const waiting = p.tasks?.filter(isWaiting).length ?? null
+  const select = (id: string) => {
+    if (openIds.has(id)) return
+    for (const x of openIds) toggle(x)
+    toggle(id)
+  }
+  const byStatus = filter.group === 'yok'
   return (
-    <>
-      <StudioActions><Button icon={RefreshCw} onClick={p.reload}>Yenile</Button></StudioActions>
-      <div role="tablist" aria-label="Durum" className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        {STATUS_CARDS.map((d) => (
-          <StatusCard key={d.id} def={d} value={p.tasks ? counts[d.id] : null} active={filter.status === d.id} onClick={() => setFilter({ status: d.id })} />
-        ))}
-      </div>
-      <div className="flex flex-wrap items-center gap-3">
-        <Button size="sm" icon={SlidersHorizontal} aria-expanded={more} onClick={() => setMore((v) => !v)} className="md:hidden">Süz{facet ? ' (etkin)' : ''}</Button>
-        <div className={cn('flex flex-wrap items-center gap-3 max-md:w-full', !more && 'max-md:hidden')}>
-          <Pick label="İş türü" all="Tüm türler" value={filter.kind} options={facets.kinds} onChange={(kind) => setFilter({ kind })} />
-          <Pick label="Kategori" all="Tüm kategoriler" value={filter.category} options={facets.categories} onChange={(category) => setFilter({ category })} />
-          <Pick label="Platform ya da hesap" all="Tüm hesaplar" value={filter.account} options={[...facets.platforms, ...facets.accounts]} onChange={(account) => setFilter({ account })} />
-          <select aria-label="Gruplama" value={filter.group} onChange={(e) => setFilter({ group: e.target.value as GorevGroupBy })} className="st-input w-auto max-md:w-full"><option value="yok">Duruma göre</option><option value="tur">Türe göre grupla</option><option value="kategori">Kategoriye göre grupla</option><option value="hesap">Hesaba göre grupla</option><option value="haber">Habere / projeye göre grupla</option></select>
-          {facet || filter.status !== 'tumu' ? <Button variant="ghost" icon={X} onClick={() => setFilter({ ...DEFAULT_FILTER, group: filter.group })}>Temizle</Button> : null}
+    <Columns>
+      <StudioActions>
+        <Button icon={SlidersHorizontal} aria-expanded={more} onClick={() => setMore((v) => !v)}>Süz{facet ? ' (etkin)' : ''}</Button>
+        <Button icon={RefreshCw} onClick={p.reload}>Yenile</Button>
+      </StudioActions>
+      <Column title="İş durumları">
+        <div className="st-fact flex items-baseline gap-2"><b>Bekliyor • {waiting ?? '—'}</b><span className="st-meta">sırada</span></div>
+        <div role="tablist" aria-label="Durum" className="flex flex-col gap-2">
+          {STATES.map(([id, label, hint]) => (
+            <button key={id} type="button" role="tab" aria-selected={filter.status === id} onClick={() => setFilter({ status: id })} className="st-row">
+              <span className="min-w-0"><span className={cn('st-h3 block', id === 'hata' && p.tasks && counts.hata > 0 && 'text-[rgb(var(--st-err))]')}>{label} • {p.tasks ? (id === 'suren' ? Math.max(0, counts.suren - (facet ? 0 : waiting ?? 0)) : counts[id]) : '—'}</span><span className="st-meta block">{hint}</span></span>
+            </button>
+          ))}
         </div>
-        {p.tasks ? <span className="st-meta ml-auto text-[12px] max-md:hidden">{p.shownCount} / {p.tasks.length} iş</span> : null}
-      </div>
-      {p.error && p.tasks ? <Note tone="err">Liste yenilenemedi: {p.error}</Note> : null}
-      {p.notice ? <Note>{p.notice}</Note> : null}
-      {p.error && !p.tasks ? <div className="st-panel"><ErrorState text={p.error} onRetry={p.reload} /></div> : !p.tasks ? <div className="space-y-3">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-[72px]" />)}</div> : !p.shownCount ? (
-        <div className="st-panel">{facet || filter.status !== 'tumu' ? <EmptyState icon={filter.status === 'hata' ? AlertCircle : Clapperboard} title={filter.status === 'hata' && !facet ? 'Hatalı üretim yok' : 'Bu süzgeçte üretim yok'} text="Başka bir durum ya da tür seçin." /> : <EmptyState icon={Clapperboard} title="Son 24 saatte üretim yok" text="Bir video ya da yapay zekâ işi başlattığınızda burada adım adım görünür." />}</div>
-      ) : sections.map((g) => (
-        <section key={g.key} className={cn('st-panel overflow-hidden', g.tone === 'err' && 'border-[rgb(var(--st-err))]/50')}>
-          {g.title ? (
-            <div className={cn('st-panel-head', g.tone === 'err' && 'bg-[rgb(var(--st-err-soft))]')}>
-              <h2 className={cn('st-h2 flex min-w-0 items-center gap-2', g.tone === 'err' && 'text-[rgb(var(--st-err))]')}>
-                {g.tone === 'err' ? <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" /> : g.tone === 'run' ? <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-[rgb(var(--color-brand))] motion-reduce:animate-none" aria-hidden="true" /> : g.tone === 'ok' ? <Check className="h-4 w-4 shrink-0 text-[rgb(var(--st-ok))]" aria-hidden="true" /> : null}
-                <span className="truncate">{g.title}</span>
-              </h2>
-              <Pill tone={g.tone === 'err' ? 'err' : g.tone === 'ok' ? 'ok' : g.tone === 'run' ? 'info' : undefined}>{g.tasks.length}</Pill>
-            </div>
-          ) : null}
-          <ul>{g.tasks.map((t) => <Row key={t.id} t={t} now={p.now} open={p.openIds.has(t.id)} onToggle={() => p.toggle(t.id)} />)}</ul>
-        </section>
-      ))}
-    </>
+        {more || facet ? (
+          <div className="mt-2 flex flex-col gap-2 border-t border-[rgb(var(--border-subtle))] pt-3 [&_select]:w-full [&_select]:max-w-none">
+            <Pick label="İş türü" all="Tüm türler" value={filter.kind} options={facets.kinds} onChange={(kind) => setFilter({ kind })} />
+            <Pick label="Kategori" all="Tüm kategoriler" value={filter.category} options={facets.categories} onChange={(category) => setFilter({ category })} />
+            <Pick label="Platform ya da hesap" all="Tüm hesaplar" value={filter.account} options={[...facets.platforms, ...facets.accounts]} onChange={(account) => setFilter({ account })} />
+            <select aria-label="Gruplama" value={filter.group} onChange={(e) => setFilter({ group: e.target.value as GorevGroupBy })} className="st-input"><option value="yok">Gruplama yok</option><option value="tur">Türe göre grupla</option><option value="kategori">Kategoriye göre grupla</option><option value="hesap">Hesaba göre grupla</option><option value="haber">Habere / projeye göre grupla</option></select>
+            {facet || filter.status !== 'tumu' ? <Button variant="ghost" icon={X} onClick={() => setFilter({ ...DEFAULT_FILTER, group: filter.group })}>Süzgeçleri temizle</Button> : null}
+          </div>
+        ) : null}
+      </Column>
+
+      <Column title="İş kuyruğu" action={p.tasks ? <span className="st-meta">{p.shownCount} / {p.tasks.length} iş</span> : null}>
+        {p.error && p.tasks ? <Note tone="err">Liste yenilenemedi: {p.error}</Note> : null}
+        {p.notice ? <Note>{p.notice}</Note> : null}
+        {p.error && !p.tasks ? <ErrorState text={p.error} onRetry={p.reload} /> : !p.tasks ? [0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-[72px]" />) : !p.shownCount ? (
+          facet || filter.status !== 'tumu' ? <EmptyState icon={Clapperboard} title={filter.status === 'hata' && !facet ? 'Hatalı üretim yok' : 'Bu süzgeçte üretim yok'} text="Son 24 saatin işleri içinde eşleşme bulunamadı." action={<Button size="sm" onClick={() => setFilter({ ...DEFAULT_FILTER })}>Süzgeçleri temizle</Button>} /> : <EmptyState icon={Clapperboard} title="Son 24 saatte üretim yok" text="Bir video ya da yapay zekâ işi başlattığınızda burada adım adım görünür." />
+        ) : p.groups.map((g) => (
+          <section key={g.key} className="space-y-2">
+            {g.title && !byStatus ? <h3 className="st-meta pt-2 font-semibold">{g.title} • {g.tasks.length}</h3> : null}
+            <ul className="space-y-2">{g.tasks.map((t) => <JobRow key={t.id} t={t} now={p.now} selected={picked?.id === t.id} onSelect={() => select(t.id)} />)}</ul>
+          </section>
+        ))}
+      </Column>
+
+      <Column title="Seçili iş" sticky>
+        {picked ? <Selected key={picked.id} t={picked} now={p.now} reload={p.reload} /> : <p className="st-meta">Ayrıntısını görmek için kuyruktan bir iş seçin.</p>}
+      </Column>
+    </Columns>
   )
 }

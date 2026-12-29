@@ -8,7 +8,7 @@ import type { CastRow, NewsHit } from '@/components/admin/aiStudio/PresentationF
 import { formatDuration } from '@/lib/aiStudio/model'
 import { PRESENTATION_LIMITS, SKEC_EXPRESSIONS, SKEC_EXPRESSION_LABEL, SKEC_TONES, SKEC_TONE_LABEL, SUNUM_LAYOUTS, SUNUM_LAYOUT_LABEL, type SkecCast, type SkecPlan, type SunumPlan } from '@/lib/aiStudio/presentation'
 import { Button, Drawer, Field, IconButton, Note, SearchInput, Segmented, Thumb, Toggle } from '../../ui'
-import { CostLine } from './AiStudioV2'
+import { PaidGate } from './PaidGate'
 import { PersonPicker, VoiceSelect, type Avatar, type Character, type Voice } from './bits'
 
 type Set_<T> = Dispatch<SetStateAction<T>>
@@ -82,8 +82,7 @@ export function SunumFormV2(c: {
         <p className="st-meta">Uygunsa haberin kendi fotoğrafları, yoksa temsili AI görselleri kullanılır. Videoya «yapay zekâ ile üretilmiştir» notu eklenir.</p>
       </div>
       <div className={foot}>
-        <Button variant="primary" icon={Presentation} busy={c.busy === 'job'} disabled={!!c.busy || !c.configured || !c.ready} onClick={() => void c.submit()} className="max-sm:w-full">Haber videosunu üret</Button>
-        <div className="min-w-[200px] flex-1"><CostLine configured={c.configured} estimate={c.ready ? formatDuration(c.est) : null} /></div>
+        <div className="w-full"><PaidGate planKey={JSON.stringify([c.news?.newsId, c.text, c.plan, c.presetId, c.charId, c.voiceId])} approveLabel="Metni onayla" submitLabel="Haber videosunu üret, ücretli" icon={Presentation} busy={c.busy === 'job'} disabled={!!c.busy} reason={!c.configured ? 'Üretim sunucusu bağlı değil; iş gönderilemez.' : !c.ready ? 'Önce haberi seçin ya da metni yazın.' : null} cost={c.ready ? `Tahmini ${formatDuration(c.est)}; ücretli GPU sunucusu kullanılır.` : 'Süre metin seçilince hesaplanır.'} onSubmit={() => void c.submit()} /></div>
       </div>
     </section>
   )
@@ -156,8 +155,7 @@ export function SkecFormV2(c: {
         </div>
       </div>
       <div className={foot}>
-        <Button variant="primary" icon={Smile} busy={c.busy === 'job'} disabled={!!c.busy || !c.configured || !c.ready} onClick={() => void c.submit()} className="max-sm:w-full">Skeçi üret</Button>
-        <div className="min-w-[200px] flex-1"><CostLine configured={c.configured} estimate={c.ready ? formatDuration(c.est) : null} /></div>
+        <div className="w-full"><PaidGate planKey={JSON.stringify([c.idea, c.plan, c.picked, c.showTitle])} approveLabel="Metni onayla" submitLabel="Skeçi üret, ücretli" icon={Smile} busy={c.busy === 'job'} disabled={!!c.busy} reason={!c.configured ? 'Üretim sunucusu bağlı değil; iş gönderilemez.' : !c.ready ? 'Fikri yazın ve en az iki karakter seçin.' : null} cost={c.ready ? `Tahmini ${formatDuration(c.est)}; ücretli GPU sunucusu kullanılır.` : 'Süre replikler hazır olunca hesaplanır.'} onSubmit={() => void c.submit()} /></div>
       </div>
       <Drawer open={!!draft} onClose={() => c.setDraft(null)} title="Yeni skeç karakteri" footer={<><Button onClick={() => c.setDraft(null)}>Vazgeç</Button><Button variant="primary" busy={c.busy === 'cast'} disabled={!!c.busy || !draft?.name.trim() || !draft?.look.trim()} onClick={() => void c.saveDraft()}>Kütüphaneye ekle</Button></>}>
         {draft ? (

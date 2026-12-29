@@ -6,7 +6,7 @@
  * Ekranda tek ana üretim düğmesi alt çubuktadır; paylaşım ayrı bölümdür ve kendi onay adımlarını kullanır.
  */
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, Clapperboard, Gauge, RefreshCw, RotateCcw, Send, SlidersHorizontal, Star } from 'lucide-react'
+import { ArrowLeft, Check, Clapperboard, Gauge, RefreshCw, RotateCcw, Send, SlidersHorizontal, Star } from 'lucide-react'
 import Link from 'next/link'
 import toast from 'react-hot-toast'
 import { cn } from '@/lib/utils'
@@ -15,6 +15,7 @@ import { TIER_TEXT } from '@/components/admin/social/reelsApi'
 import { shortChars } from '@/components/admin/social/TtsUsageMeters'
 import { reelTemplate } from '@/lib/reels/reelTemplates'
 import { Button, EmptyState, OverflowMenu, Popover, Progress, StepBar, Tabs, btn } from '../../ui'
+import { Fact, LockNote } from '../../ui/Columns'
 import { Workbench, type Pane } from '../../ui/Workbench'
 import { StudioActions } from '../../shell/StudioActions'
 import { STUDIO_WORK } from '../../shell/layout'
@@ -34,7 +35,7 @@ const MODES: Array<{ id: Mode; label: string }> = [
   { id: 'story', label: 'Metinden video' },
   { id: 'library', label: 'Kaydedilenler' },
 ]
-type StepId = 'kaynak' | 'icerik' | 'onizleme' | 'uretim' | 'paylasim'
+type StepId = 'kaynak' | 'plan' | 'duzenle' | 'kontrol'
 
 function Quota({ c }: { c: ReelsCtl }) {
   if (!c.usage) return null
@@ -58,6 +59,46 @@ function Quota({ c }: { c: ReelsCtl }) {
   )
 }
 
+const LANG: Record<string, string> = { tr: 'Türkçe', en: 'İngilizce', ru: 'Rusça', de: 'Almanca' }
+
+/** Üretilecek dosyanın özeti; değerler aşağıdaki ayarlardan gelir. */
+function OutputFacts({ c }: { c: ReelsCtl }) {
+  const digest = c.mode === 'digest'
+  const n = c.selected.length
+  const music = digest ? c.text.music[c.dMusic]?.[0] ?? 'Depodan parça' : c.musicTrackId ? c.tracks.find((t) => t.id === c.musicTrackId)?.name ?? 'Depodan parça' : c.text.music[c.music]?.[0] ?? c.music
+  return (
+    <section aria-label="Çıktı özeti" className="space-y-2 border-b border-[rgb(var(--border-subtle))] p-4">
+      {digest ? (
+        <>
+          <Fact label="Tahmini süre">{n >= 2 ? `${n * 30}–${n * 40} sn` : 'haber seçilince hesaplanır'}</Fact>
+          <Fact label="Hedef">hesap seçilmedi</Fact>
+          <Fact label="Anlatım">{c.dPersonaMode === 'single' ? 'tek ses' : 'haber türüne göre'}</Fact>
+        </>
+      ) : (
+        <>
+          <Fact label="Biçim">9:16, 1080p</Fact>
+          <Fact label="Anlatım">{`${LANG[c.videoLang] ?? c.videoLang}, ${c.voiced ? (c.voiceOverride ? 'seçilen ses' : 'kategorinin sesi') : 'seslendirme yok'}`}</Fact>
+          <Fact label="Müzik">{music}</Fact>
+        </>
+      )}
+      <LockNote title="Üretim yayın değildir">Video hazır olunca hesap seçilir; seçmeden hiçbir yere gönderilmez.</LockNote>
+    </section>
+  )
+}
+
+/** Yayından önce görülen kontroller. Yalnız bilinen durum yazılır; ölçülmeyen «kontrol edin» der. */
+function Checks({ c, url, stale }: { c: ReelsCtl; url: string; stale: boolean }) {
+  const blocked = (c.mode === 'digest' ? c.selected : c.picked ? [c.picked] : []).filter((n) => n.imageUrl && !n.mediaOk).length
+  return (
+    <section aria-label="Kontrol" className="space-y-2">
+      <h3 className="st-h3">Önizleme ve kontrol</h3>
+      <Fact label="Kaynak ve hak" tone={blocked ? 'warn' : 'ok'}>{blocked ? `${blocked} haberin görselinde hak onayı yok; marka arka planı kullanıldı` : 'görsel kullanımı açık'}</Fact>
+      <Fact label="Altyazı ve güvenli alan">ortadaki videodan gözle kontrol edin</Fact>
+      <Fact label="Dosya" tone={stale ? 'warn' : 'ok'}>{stale ? 'ayarlar değişti, bu dosya eski' : <a href={url} target="_blank" rel="noreferrer" className="underline">üretildi, aç</a>}</Fact>
+    </section>
+  )
+}
+
 function Bench({ c, madeKey }: { c: ReelsCtl; madeKey: string | null }) {
   const digest = c.mode === 'digest'
   const upload = c.mode === 'upload'
@@ -68,7 +109,11 @@ function Bench({ c, madeKey }: { c: ReelsCtl; madeKey: string | null }) {
   const [pane, setPane] = useState<Pane>('left')
   const [manual, setManual] = useState<StepId | null>(null)
   const share = c.tab === 'share'
-  const auto: StepId = rendering ? 'uretim' : share && url ? 'paylasim' : url && !stale ? 'onizleme' : ready ? 'icerik' : 'kaynak'
+  // Plan onayı kaynağa ve metne bağlıdır: ikisinden biri değişirse yeniden onay ister; ses, müzik gibi ayarlar onayı düşürmez
+  const planKey = digest ? c.selected.map((n) => n.newsId).join() : `${c.picked?.newsId ?? ''}|${c.ownVideo?.id ?? ''}|${c.script.trim()}`
+  const [approvedKey, setApproved] = useState<string | null>(null)
+  const approved = ready && approvedKey === planKey
+  const auto: StepId = rendering ? 'duzenle' : url && !stale ? 'kontrol' : !ready ? 'kaynak' : approved ? 'duzenle' : 'plan'
   useEffect(() => setManual(null), [auto])
   useEffect(() => {
     if (rendering || url) setPane('center')
@@ -77,25 +122,25 @@ function Bench({ c, madeKey }: { c: ReelsCtl; madeKey: string | null }) {
   const go = (id: string) => {
     const s = id as StepId
     setManual(s)
-    if (s === 'paylasim') return c.setTab('share'), setPane('right')
     c.setTab('settings')
-    setPane(s === 'kaynak' ? 'left' : s === 'icerik' ? 'right' : 'center')
+    setPane(s === 'kaynak' ? 'left' : s === 'duzenle' ? 'right' : 'center')
   }
+  const openShare = () => (c.setTab('share'), setPane('right'))
+  const approve = () => (setApproved(planKey), setPane('right'))
   const name = c.customTpl ? c.customTpl.name : c.usedTpl ?? c.effectiveTpl ? reelTemplate((c.usedTpl ?? c.effectiveTpl)!).label : c.template === 'none' ? 'Şablonsuz düzen' : 'Kategori kartı'
   const status = digest
     ? c.selected.length ? `${c.selected.length} / 7 haber seçili` : 'Haber seçilmedi'
     : upload && !c.ownVideo ? 'Video seçilmedi' : c.picked ? c.picked.title : 'Haber seçilmedi'
-  const detail = rendering ? 'Üretim sürüyor' : stale ? 'Ayarlar değişti; güncel sonuç için yeniden üretin' : url ? 'Video hazır' : digest ? (c.selected.length < 2 ? 'En az 2 haber seçin' : c.dTitle) : !ready ? (upload && !c.ownVideo ? 'Soldan video seçin ya da yükleyin' : 'Soldan bir haber seçin') : name
+  const detail = rendering ? 'Üretim sürüyor' : stale ? 'Ayarlar değişti; güncel sonuç için yeniden üretin' : url ? 'Video hazır' : digest ? (c.selected.length < 2 ? 'En az 2 haber seçin' : approved ? c.dTitle : 'Akışı okuyup onaylayın') : !ready ? (upload && !c.ownVideo ? 'Soldan video seçin ya da yükleyin' : 'Soldan bir haber seçin') : approved ? name : 'Planı okuyup onaylayın; üretim onaydan sonra açılır'
   const produce = () => (digest ? c.buildDigest() : c.render(false))
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       <StepBar
         steps={[
           { id: 'kaynak', label: 'Kaynak', done: ready },
-          { id: 'icerik', label: 'İçerik ve şablon', done: !!url && !stale, disabled: !ready },
-          { id: 'onizleme', label: 'Önizleme', done: !!url && !stale, disabled: !ready || rendering },
-          { id: 'uretim', label: 'Üretim', done: !!url && !stale, disabled: !rendering },
-          { id: 'paylasim', label: 'Paylaşım', disabled: !url || rendering },
+          { id: 'plan', label: 'Plan', done: approved || (!!url && !stale), disabled: !ready || rendering },
+          { id: 'duzenle', label: 'Düzenle', done: !!url && !stale, disabled: !ready },
+          { id: 'kontrol', label: 'Kontrol', disabled: !url || rendering },
         ]}
         current={step}
         onStep={go}
@@ -106,14 +151,13 @@ function Bench({ c, madeKey }: { c: ReelsCtl; madeKey: string | null }) {
         className="min-h-0 flex-1 max-lg:h-auto max-lg:[&>.st-panel:last-child]:sticky max-lg:[&>.st-panel:last-child]:bottom-2 max-lg:[&>.st-panel:last-child]:z-20 max-lg:[&>.st-panel:last-child]:shadow-lg"
         pane={pane}
         onPane={setPane}
-        left={{ title: upload ? 'Video ve haber' : digest ? 'Haberler' : 'Haber seçimi', content: <SourcePanel c={c} />, size: [304, 260, 460], step: 1 }}
-        center={{ title: 'Önizleme', content: <PreviewPanel c={c} /> }}
+        left={{ title: upload ? 'Video ve haber' : digest ? 'Seçili haberler' : 'Haber seçimi', content: <SourcePanel c={c} />, size: [288, 260, 460] }}
+        center={{ title: digest ? 'Bülten akışı' : 'Kurgulanmış plan', content: <PreviewPanel c={c} showPlan={step === 'plan'} onEdit={() => go('duzenle')} /> }}
         right={{
-          title: share ? 'Paylaşım' : 'İçerik ve tasarım',
+          title: share ? 'Çıktı ve yayın kontrolü' : digest ? 'Yayın hedefi' : 'Çıktı ayarları',
           actions: share ? <Button size="sm" variant="ghost" icon={ArrowLeft} onClick={() => (c.setTab('settings'), setManual(null))}>Ayarlar</Button> : undefined,
-          size: [352, 320, 520],
-          step: share ? 5 : 2,
-          content: share ? (url ? <div className="p-4">{c.share}</div> : <EmptyState icon={Send} title="Önce videoyu üretin" text="Hazır olan video buradan paylaşılır." />) : digest ? <SettingsDigest c={c} /> : <SettingsSingle c={c} />,
+          size: [336, 300, 520],
+          content: share ? (url ? <div className="space-y-4 p-4"><Checks c={c} url={url} stale={stale} /><div><h3 className="st-h3 mb-2">Yayın hedefleri</h3>{c.share}</div></div> : <EmptyState icon={Send} title="Önce videoyu üretin" text="Hazır olan video buradan paylaşılır." />) : <><OutputFacts c={c} />{digest ? <SettingsDigest c={c} /> : <SettingsSingle c={c} />}</>,
         }}
         footer={
           <>
@@ -132,10 +176,12 @@ function Bench({ c, madeKey }: { c: ReelsCtl; madeKey: string | null }) {
             {url && !stale && !rendering ? (
               <>
                 <Button icon={RefreshCw} disabled={!ready || !!c.busy} onClick={() => (digest ? c.buildDigest() : c.render(true))}>Yeniden üret</Button>
-                {share ? null : <Button variant="primary" icon={Send} onClick={() => go('paylasim')}>Paylaşıma geç</Button>}
+                {share ? null : <Button variant="primary" icon={Send} onClick={openShare}>Yayın kontrolüne geç</Button>}
               </>
+            ) : ready && !approved && !rendering ? (
+              <Button variant="primary" icon={Check} disabled={!!c.busy} onClick={approve}>Planı onayla</Button>
             ) : (
-              <Button variant="primary" icon={Clapperboard} busy={rendering} disabled={!ready || !!c.busy} onClick={produce}>{rendering ? 'Üretiliyor' : digest ? (c.selected.length >= 2 ? `${c.selected.length} haberle bülten üret` : 'Bülteni üret') : 'Videoyu üret'}</Button>
+              <Button variant="primary" icon={Clapperboard} busy={rendering} disabled={!ready || !!c.busy} onClick={produce}>{rendering ? 'Üretiliyor' : digest ? (c.selected.length >= 2 ? `Önizleme hazırla (${c.selected.length} haber)` : 'Önizleme hazırla') : 'Videoyu üret'}</Button>
             )}
           </>
         }

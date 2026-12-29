@@ -21,7 +21,7 @@ export function VoiceView<M extends string>(p: { value: string; onSelect: (v: st
             const on = p.value === v.key
             const Icon = p.playing !== v.key ? Play : p.loading ? Loader2 : Square
             return (
-              <li key={v.key} className={cn('flex items-center gap-1 rounded-lg pr-1', on ? 'bg-[rgb(var(--st-brand-soft))]' : 'hover:bg-[rgb(var(--color-surface))]')}>
+              <li key={v.key} className={cn('flex items-center gap-1 rounded-lg pr-1', on ? 'bg-[rgb(var(--st-info-soft))]' : 'hover:bg-[rgb(var(--color-surface))]')}>
                 <button type="button" onClick={v.onListen} aria-label={`${v.name} sesini ${p.playing === v.key ? 'durdur' : 'dinle'}`} title={v.clone ? 'Dinle' : 'Dinle (ücretsiz kotadan yaklaşık 100 karakter)'} className="st-icon-btn ml-1 shrink-0">
                   <Icon aria-hidden="true" className={cn(p.playing === v.key && p.loading && 'animate-spin')} />
                 </button>
