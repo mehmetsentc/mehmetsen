@@ -3,6 +3,7 @@
  * — nerede ve kime olduğu söylenmiyordu. Yalnız metnin ve kaynağın zaten söylediği bilgi eklenir. Saf modül.
  */
 import { TURKISH_PROVINCES } from '@/constants/cities'
+import { dropEmbellishment } from '@/lib/text/embellish'
 import { naturalOrder, safeOnce, shortForces } from '@/lib/text/wordOrder'
 import { claimActor, plainClaim } from './claimForm'
 import { arrestIsFact, carryActor, crimeClaim, measuredLead, vehicleToVerb } from './leadTaste'
@@ -91,7 +92,7 @@ export function claimOwner(sentence: string): string {
 }
 
 export function completeOpening(sentences: string[], source: string, title = ''): string[] {
-  const out = sentences.map((x) => claimOwner(plainClaim(arrestIsFact(crimeClaim(vehicleToVerb(driverNotWalking(x)))), source)))
+  const out = sentences.map((x) => dropEmbellishment(x, source)).map((x) => claimOwner(plainClaim(arrestIsFact(crimeClaim(vehicleToVerb(driverNotWalking(x)))), source)))
   if (out[0]) out[0] = claimActor(introducedPerson(out[0], source), source)
   // Başlık olayı öznesiyle söylüyorsa bozuk girişin yerine o okunur
   const head = title.replace(/\s+/g, ' ').trim().replace(/[.!?…]*$/u, '')

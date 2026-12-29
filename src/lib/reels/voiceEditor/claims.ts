@@ -2,6 +2,7 @@
  * VOICE DIRECTOR — iddia defteri ve bağımsız doğrulama (26 Ara 2026 master talimatı, bölüm 11 ve 17).
  * Seslendirmenin her cümlesi haberdeki dayanağıyla eşlenir. Yazan yapay zekâya güvenilmez; tamamı kuralla ve yerelde çalışır.
  */
+import { NO_DEATH, NO_INJURY } from '@/lib/text/embellish'
 import { contentStems, sentencesOf, sourceNumbers } from '../director'
 import { detectStatus, statusConflict, type EventStatus } from './eventStatus'
 
@@ -63,8 +64,6 @@ const CAMERA = /kamera\p{L}*(?: \p{L}+)? (?:yansı|kayde|yakalan)|kamera (?:kayd
 const CAMERA_WORD = /kamerada(?!\p{L})|kamera[^.!?]{0,40}(?:yansı|kayde|kaydı|kayıt(?! cihaz)|görüntü(?!leme)|yakalan)|(?:yansı|kayde|kaydı|kayıt|görüntü(?!leme))[^.!?]{0,40}kamera(?! kayıt cihaz)/u
 const FOOTAGE = /görüntülen(?!me)|(?<!uydu )görüntüler|(?:telefon|video)\p{L}* (?:kayde|kaydı|kayıt|çek|yansı)|kayda al|(?<!\p{L})an(?:ı|lar|ları)(?!\p{L})[^.!?]{0,30}kayded/u
 const cameraInvented = (t: string, all: string) => CAMERA.test(t) && !CAMERA_WORD.test(all) && (/güvenlik kamera/u.test(t) || !FOOTAGE.test(all))
-const NO_DEATH = /(?:can kaybı|ölen|hayatını kaybeden)[^.!?]{0,30}(?:yok|olmadı|yaşanmadı|bulunmuyor)/u
-const NO_INJURY = /(?:yaralanan|yaralı|kimse yaralan)[^.!?]{0,20}(?:yok|olmadı|madı|bulunmuyor)/u
 
 /** Haberde dayanağı olmayan kesin olgu; editör onayı olmadan kullanılmamalı. Bulunamazsa null. */
 export function factProblem(text: string, src: ClaimSource): string | null {
