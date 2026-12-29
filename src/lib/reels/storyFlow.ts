@@ -532,6 +532,9 @@ export const guardedFlaws = (script: string, i: FlowInput): string[] => {
   const light = !hasLoss(i) && ['sport', 'show'].includes(flowKind(i) ?? '')
   return [...buriedNews(ss), ...(flowLead(ss[0] ?? '', i) || flowKind(i) === 'general' ? [] : [`flow_open:${ss[0] ?? ''}`]), ...(ss.length >= 6 && words < 9.5 ? [`flow_choppy:${shortPairs(ss)}`] : []),
     ...(ss.filter((x) => SAID.test(low(x))).length > (light ? 2 : 3) || sameStart(ss) ? ['flow_said'] : []),
+    // Karar ve duyuru haberi («eğitime ara verildi») bu yoldan geçer: boş, yinelenen ve belirsiz söz burada da düzelttirilir
+    ...ss.slice(1, 3).filter(hollowEvent).map((x) => `flow_hollow:${x}`),
+    ...(flowKind(i) === 'general' ? [...[echoedPhrase(ss)].filter((x) => x !== null).map((x) => `flow_echo:${x}`), ...ss.map(vagueTime).filter((x) => x !== null).slice(0, 1).map((x) => `flow_when:${x}`)] : []),
     ...(light && /(?:açıklanmadı|bilinmiyor|paylaşılmadı|netleşmedi)[.!]?$/u.test(low(ss.at(-1) ?? '')) ? ['flow_close'] : [])]
 }
 export function flowFix(code: string): string | null {

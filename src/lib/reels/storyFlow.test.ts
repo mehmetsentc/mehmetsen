@@ -3,7 +3,7 @@ import { directReel, directorPrompt, sentencesOf } from './director'
 import { DEFAULT_PERSONAS } from './personas'
 import { VOICE_CATEGORIES, VOICE_OPTIONS_DEFAULT } from './voiceEditor/options'
 import { voiceQuality } from './voiceEditor/quality'
-import { BAD, FON, FON_BAD, FON_GOLD, GALERI, GALERI_BAD, GALERI_GOLD, GOLD, GAZIPASA, GAZIPASA_BAD, GAZIPASA_GOLD, HASINA, HASINA_BAD, HASINA_GOLD, ICKI, ICKI_BAD, ICKI_GOLD, YAKUT, YAKUT_BAD, YAKUT_GOLD, ERBAKAN, ERBAKAN_BAD, ERBAKAN_GOLD, TORINO, TORINO_BAD, TORINO_GOLD, ADANA, ADANA_BAD, ADANA_GOLD, BODRUM, BODRUM_BAD, BODRUM_GOLD, CIDE, CIDE_BAD, CIDE_GOLD, KIRSEHIR, KIRSEHIR_BAD, KIRSEHIR_GOLD, KULUPLER, KULUPLER_BAD, KULUPLER_GOLD, ISPARTA, ISPARTA_BAD, ISPARTA_GOLD, IZMIR, IZMIR_BAD, IZMIR_GOLD, JOLLY, JOLLY_BAD, JOLLY_GOLD, KILIS, KILIS_BAD, KILIS_GOLD, KUSADASI, KUSADASI_BAD, KUSADASI_GOLD, MURADIYE, MURADIYE_BAD, MURADIYE_GOLD, MARDIN, OSB, OSB_BAD, OSB_FULL, OSB_GOLD, ZAM, ZAM_BAD, ZAM_GOLD } from './mardin.fixture'
+import { BASKALE, BASKALE_BAD, BASKALE_GOLD, SANCAKTEPE, SANCAKTEPE_BAD, SANCAKTEPE_GOLD, SEMDINLI, SEMDINLI_BAD, SEMDINLI_GOLD, SIVEREK, SIVEREK_BAD, SIVEREK_GOLD, BAD, FON, FON_BAD, FON_GOLD, GALERI, GALERI_BAD, GALERI_GOLD, GOLD, GAZIPASA, GAZIPASA_BAD, GAZIPASA_GOLD, HASINA, HASINA_BAD, HASINA_GOLD, ICKI, ICKI_BAD, ICKI_GOLD, YAKUT, YAKUT_BAD, YAKUT_GOLD, ERBAKAN, ERBAKAN_BAD, ERBAKAN_GOLD, TORINO, TORINO_BAD, TORINO_GOLD, ADANA, ADANA_BAD, ADANA_GOLD, BODRUM, BODRUM_BAD, BODRUM_GOLD, CIDE, CIDE_BAD, CIDE_GOLD, KIRSEHIR, KIRSEHIR_BAD, KIRSEHIR_GOLD, KULUPLER, KULUPLER_BAD, KULUPLER_GOLD, ISPARTA, ISPARTA_BAD, ISPARTA_GOLD, IZMIR, IZMIR_BAD, IZMIR_GOLD, JOLLY, JOLLY_BAD, JOLLY_GOLD, KILIS, KILIS_BAD, KILIS_GOLD, KUSADASI, KUSADASI_BAD, KUSADASI_GOLD, MURADIYE, MURADIYE_BAD, MURADIYE_GOLD, MARDIN, OSB, OSB_BAD, OSB_FULL, OSB_GOLD, ZAM, ZAM_BAD, ZAM_GOLD } from './mardin.fixture'
 import { guardRoles } from '@/lib/ai/editorial/roleGuard'
 import { flowKind, isStoryFlow } from './storyFlow'
 import { freshTense } from '@/lib/text/freshTense'
@@ -344,5 +344,21 @@ describe('unvan koruması', () => {
     const t = 'Dosyada eski Tarım ve Orman Bakan Yardımcısı Mustafa Aksu tahliye edildi.'
     expect(guardRoles(t, src).text).toBe(t)
     expect(guardRoles('Dün Orman Bakan Yardımcısı Mustafa Aksu tahliye edildi.', src).text).toContain('eski Orman Bakan Yardımcısı')
+  })
+})
+
+describe('29 Ara 2026 örnekleri tam zincirden geçer', () => {
+  it.each([
+    ['yıldırım', SEMDINLI, SEMDINLI_GOLD, SEMDINLI_BAD],
+    ['kaçış', SANCAKTEPE, SANCAKTEPE_GOLD, SANCAKTEPE_BAD],
+    ['kavga', SIVEREK, SIVEREK_GOLD, SIVEREK_BAD],
+    ['karar ve duyuru', BASKALE, BASKALE_GOLD, BASKALE_BAD],
+  ])('%s: doğru metin değişmez, bozuk metin düzelttirilir', async (_, news, gold, bad) => {
+    const good = say(gold)
+    expect((await directReel({ ...news, voice: wide }, persona, good)).voiceText).toBe(gold)
+    expect(good).toHaveBeenCalledTimes(1)
+    const wrong = say(bad)
+    await directReel({ ...news, voice: wide }, persona, wrong)
+    expect(wrong).toHaveBeenCalledTimes(2)
   })
 })
