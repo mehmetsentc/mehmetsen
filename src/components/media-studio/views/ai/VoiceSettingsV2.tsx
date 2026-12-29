@@ -6,7 +6,7 @@
  * «Seslendirme tarzları» bölümlerinin yerine geçer; veriler aynı yerde durur (mediaStudioSettings/reelsVoice).
  */
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { ChevronDown, ChevronRight, Mic2, RotateCcw } from 'lucide-react'
+import { ChevronDown, ChevronRight, Mic2 } from 'lucide-react'
 import { shareCall, templateName, type ShareDoc } from '@/components/admin/social/CategoryRecipesPanel'
 import { CityBrandingPanel } from '@/components/admin/social/CityBrandingPanel'
 import type { PersonasView } from '@/components/admin/social/ReelsStudio'
@@ -17,15 +17,16 @@ import { MUSIC_LABEL } from '@/components/admin/social/VoiceTonesPanel'
 import { voiceReason, type ApiVoicesResponse } from '@/lib/reels/apiVoiceRules'
 import { categoryMusic, categoryMusicText } from '@/lib/reels/categoryMusic'
 import { parseCategoryRecipes, recipeGroups, resolveCategoryRecipe, type CategoryRecipe } from '@/lib/reels/categoryRecipe'
+import { everywhere, mainVoice } from '@/lib/reels/mainVoice'
 import { RATE_PRESETS } from '@/lib/reels/voiceRules'
 import { autoVoiceForCategory, VOICE_TONE_IDS, VOICE_TONES, type VoiceToneId, type VoiceToneOverrides } from '@/lib/reels/voiceTones'
 import type { VoiceTuning } from '@/lib/reels/voiceTuning'
 import { cn } from '@/lib/utils'
-import { Button, EmptyState, OverflowMenu, Panel, Pill, SearchInput, Segmented, Toggle } from '../../ui'
+import { Button, EmptyState, Note, OverflowMenu, Panel, Pill, SearchInput, Segmented, Toggle } from '../../ui'
 import { musicName, useMusicTracks } from './MusicSelect'
 import { PersonasV2 } from './PersonasV2'
-import { AssignDrawer, BlockedNote, QuotaPanel, VoiceBrowser, voiceRows, type VoiceRow } from './VoiceBrowser'
-import { BulkDrawer, CategoryDrawer, DefaultVoiceDrawer, QUIET_TONES, rowName, ToneDrawer, voiceFor, VoicePick, type Bulk, type Draft, type FormCtl } from './VoiceSettingsForms'
+import { AssignDrawer, BlockedNote, VoiceBrowser, voiceRows, type VoiceRow } from './VoiceBrowser'
+import { BulkDrawer, CategoryDrawer, QUIET_TONES, rowName, ToneDrawer, voiceFor, type Bulk, type Draft, type FormCtl } from './VoiceSettingsForms'
 import { Group, ListenButton, SaveBar, SectionHead, type Msg } from './voiceBits'
 
 const draftOf = (s: VoiceSettings): Draft => ({
@@ -81,9 +82,11 @@ export function VoiceSettingsV2({ data, personas, onPersonas, onSaved, visible }
   const tracks = useMusicTracks(visible)
 
   const [q, setQ] = useState('')
-  const [only, setOnly] = useState<'all' | 'fixed' | 'auto'>('all')
+  const [only, setOnly] = useState<'all' | 'other'>('all')
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
-  const [open, setOpen] = useState<{ kind: 'category' | 'tone'; id: string } | { kind: 'bulk' | 'default' } | null>(null)
+  const [open, setOpen] = useState<{ kind: 'category' | 'tone'; id: string } | { kind: 'bulk' } | null>(null)
+  const [applying, setApplying] = useState<string | null>(null)
+  const [undo, setUndo] = useState<Pick<Draft, 'defaultVoice' | 'categoryVoices'> | null>(null)
   const [give, setGive] = useState<VoiceRow | null>(null)
 
   const loadUsage = useCallback(async (which: 'all' | 'google' | 'api') => {
@@ -115,7 +118,7 @@ export function VoiceSettingsV2({ data, personas, onPersonas, onSaved, visible }
     return m
   }, [draft.categoryVoices])
 
-  const edit = (f: (d: Draft) => Draft) => (setDraft(f), setMsg(null))
+  const edit = (f: (d: Draft) => Draft) => (setDraft(f), setMsg(null), setUndo(null))
   const keys = (Object.keys(draft) as Array<keyof Draft>).filter((k) => !same(draft[k], saved[k]))
   const shareDirty = !same(share, shareSaved)
   const dirty = keys.length > 0 || shareDirty
@@ -123,6 +126,7 @@ export function VoiceSettingsV2({ data, personas, onPersonas, onSaved, visible }
   const save = async () => {
     setSaving(true)
     setMsg(null)
+    setUndo(null)
     if (keys.length) {
       // Yalnız değişen alanlar gider; il profilleri, sunucular ve diğer ayarlara dokunulmaz.
       const r = await reelsCall<{ settings: VoiceSettings }>('POST', '/api/admin/social/reels/voices', Object.fromEntries(keys.map((k) => [k, draft[k]])))
@@ -142,6 +146,22 @@ export function VoiceSettingsV2({ data, personas, onPersonas, onSaved, visible }
     setSaving(false)
     setMsg({ ok: true, text: 'Kaydedildi. Bundan sonra hazırlanan videolarda geçerli.' })
   }
+
+  /** Tek tuş: ses hemen kaydedilir; sayfadaki diğer kaydedilmemiş değişikliklere dokunulmaz. */
+  const applyAll = async (next: Pick<Draft, 'defaultVoice' | 'categoryVoices'>, text: string, busy: string, back: typeof undo) => {
+    setApplying(busy)
+    setMsg(null)
+    const r = await reelsCall<{ settings: VoiceSettings }>('POST', '/api/admin/social/reels/voices', next)
+    setApplying(null)
+    if (!r.ok) return setMsg({ ok: false, text: r.error })
+    const { defaultVoice, categoryVoices } = draftOf(r.data.settings)
+    setSaved((d) => ({ ...d, defaultVoice, categoryVoices }))
+    setDraft((d) => ({ ...d, defaultVoice, categoryVoices }))
+    setUndo(back)
+    setMsg({ ok: true, text })
+    onSaved()
+  }
+  const useEverywhere = (voice: string) => void applyAll(everywhere(voice, saved.categoryVoices), `Bundan sonra hazırlanan bütün haberleri ${rowName(byName, voice)} okuyacak.`, voice, { defaultVoice: saved.defaultVoice, categoryVoices: saved.categoryVoices })
 
   const listen = (id: string, voice: string, tuning?: VoiceTuning | null) => void player.listen(id, { voice, tuning, categoryId: id.startsWith('__') ? undefined : id })
   const play = (id: string) => (player.playing === id ? (player.loaded ? 'playing' : 'loading') : 'idle') as 'idle' | 'loading' | 'playing'
@@ -186,9 +206,14 @@ export function VoiceSettingsV2({ data, personas, onPersonas, onSaved, visible }
     if (b.music) ctl.patchRecipe(id, { music: b.music === 'auto' ? undefined : b.music })
   })
 
+  const current = draft.defaultVoice ?? data.effective.voice
+  const main = mainVoice(all.map((x) => x.id), (id) => voiceFor(draft, id).voice, current)
+  const others = new Set(main.others)
+  const mainRow = byName.get(main.voice)
+  const mainBad = ctl.problem(main.voice)
   const needle = q.trim().toLocaleLowerCase('tr-TR')
   const shown = groups
-    .map((g) => ({ ...g, categories: g.categories.filter((x) => (!needle || x.name.toLocaleLowerCase('tr-TR').includes(needle)) && (only === 'all' || (only === 'fixed') === !!draft.categoryVoices[x.id])) }))
+    .map((g) => ({ ...g, categories: g.categories.filter((x) => (!needle || x.name.toLocaleLowerCase('tr-TR').includes(needle)) && (only === 'all' || others.has(x.id))) }))
     .filter((g) => g.categories.length)
   const toggle = (ids: string[], on: boolean) => setPicked((old) => {
     const next = new Set(old)
@@ -197,24 +222,26 @@ export function VoiceSettingsV2({ data, personas, onPersonas, onSaved, visible }
   })
   const changed = (id: string) => !same([saved.categoryVoices[id], saved.categoryTuning[id], saved.categoryRecipes[id], shareSaved?.categories[id]], [draft.categoryVoices[id], draft.categoryTuning[id], draft.categoryRecipes[id], share?.categories[id]])
 
-  const current = draft.defaultVoice ?? data.effective.voice
   const rate = draft.rate ?? data.effective.rate
   const preset: string = RATE_PRESETS.find((p) => Math.abs(rate - p.rate) < 0.001)?.id ?? 'ozel'
   const openCat = open?.kind === 'category' ? all.find((x) => x.id === open.id) : undefined
   const check = 'h-[18px] w-[18px] shrink-0 accent-[rgb(var(--color-brand))]'
   return (
     <div className="space-y-4" data-voice-settings>
-      <SectionHead title="Seslendirme ayarları" text="Kategoriye basın; sesini, müziğini, görünümünü, paylaşımını ve anlatımını aynı yerden belirleyin." />
+      <SectionHead title="Haber sesi" text="Bir ses seçin, bütün haberleri o okusun." />
 
-      <Panel title="Genel ses" action={<Button size="sm" variant="ghost" icon={RotateCcw} onClick={() => edit((d) => ({ ...d, defaultVoice: 'tr-TR-Wavenet-D', rate: 1, toneRates: false }))}>Önerilene dön</Button>}>
-        <div className="grid gap-x-8 gap-y-4 lg:grid-cols-2">
-          <div>
-            <div className="flex gap-2">
-              <VoicePick rows={byName} value={current} empty="" label="Varsayılan ses" onClick={() => setOpen({ kind: 'default' })} />
-              <ListenButton state={play('__varsayilan')} label={voiceLabel(current)} disabled={!!player.playing && player.playing !== '__varsayilan'} onClick={() => void player.listen('__varsayilan', { voice: current, rate })} />
+      <Panel bodyClassName="p-0">
+        <div className="grid gap-x-8 gap-y-4 p-4 lg:grid-cols-2" data-main-voice={main.voice}>
+          <div className="min-w-0">
+            <p className="st-meta">Haberleri okuyan ses</p>
+            <div className="mt-1 flex items-center gap-3">
+              <ListenButton state={play('__ana')} label={rowName(byName, main.voice)} disabled={!!player.playing && player.playing !== '__ana'} onClick={() => void player.listen('__ana', { voice: main.voice, rate })} />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[20px] font-semibold leading-tight text-[rgb(var(--color-text))]">{mainRow?.label ?? voiceLabel(main.voice)}</p>
+                <p className="st-meta truncate">{mainRow ? `${mainRow.providerName}, kalan ${mainRow.left}` : null}</p>
+              </div>
+              <OverflowMenu label="Ses seçenekleri" items={[{ label: 'Sesi haberin konusuna göre otomatik seç', onSelect: () => void applyAll({ defaultVoice: 'tr-TR-Wavenet-D', categoryVoices: {} }, 'Ses artık haberin konusuna göre otomatik seçilir.', 'auto', { defaultVoice: saved.defaultVoice, categoryVoices: saved.categoryVoices }) }]} />
             </div>
-            <p className="st-meta mt-1.5">Metinden Video'da ayrı ses seçilmemişse bu ses okur. Haber videolarını aşağıda kategorisine verilen ses okur.</p>
-            {current.startsWith('api:') && ctl.problem(current) ? <div className="mt-2"><BlockedNote code={ctl.problem(current)!} /></div> : null}
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-3">
@@ -224,13 +251,24 @@ export function VoiceSettingsV2({ data, personas, onPersonas, onSaved, visible }
             </div>
             <Toggle className="mt-3" checked={draft.toneRates} onChange={(v) => edit((d) => ({ ...d, toneRates: v }))} label="Spor biraz canlı, vefat haberi biraz sakin okunsun" />
           </div>
+          {mainBad ? <div className="lg:col-span-2"><BlockedNote code={mainBad} /></div> : null}
+          {main.others.length || main.textVideo ? (
+            <div className="flex flex-wrap items-center gap-3 lg:col-span-2" data-voice-mixed>
+              <p className="min-w-[200px] flex-1 text-[13px] text-[rgb(var(--color-body))]">{[main.others.length ? `${main.others.length} kategoriyi başka ses okuyor` : '', main.textVideo ? `Metinden Video'da ${rowName(byName, main.textVideo)} okuyor` : ''].filter(Boolean).join('. ')}.</p>
+              <Button size="sm" busy={applying === main.voice} disabled={!!applying} onClick={() => useEverywhere(main.voice)}>Hepsinde bu sesi kullan</Button>
+            </div>
+          ) : null}
+        </div>
+        <div className="border-t border-[rgb(var(--color-border))] p-4">
+          {apiError ? <Note tone="warn" className="mb-3"><span className="flex flex-wrap items-center gap-3">{apiError}<Button size="sm" onClick={() => void loadUsage('api')}>Yeniden dene</Button></span></Note> : null}
+          <VoiceBrowser idPrefix="liste" rows={rows} player={ctl.player} used={used} quota={{ usage, api }} selected={main.others.length || main.textVideo ? undefined : main.voice} selectedLabel="Haberleri okuyor" busy={applying} actionLabel="Bütün haberlerde kullan" onAction={(r) => useEverywhere(r.name)} onMore={setGive} />
         </div>
       </Panel>
 
-      <Panel title="Kategoriler" bodyClassName="p-0">
+      <Panel title="Kategoriye özel ses, müzik ve görünüm" bodyClassName="p-0">
         <div className="flex flex-wrap items-center gap-3 border-b border-[rgb(var(--color-border))] p-4">
           <SearchInput value={q} onChange={setQ} placeholder="Kategori ara" className="min-w-[180px] flex-1" />
-          <Segmented label="Ses süzgeci" value={only} onChange={setOnly} options={[{ id: 'all', label: 'Tümü' }, { id: 'fixed', label: 'Sabit sesli', count: Object.keys(draft.categoryVoices).length }, { id: 'auto', label: 'Otomatik sesli' }]} />
+          <Segmented label="Ses süzgeci" value={only} onChange={setOnly} options={[{ id: 'all', label: 'Tümü' }, { id: 'other', label: 'Sesi farklı', count: main.others.length }]} />
           <Button size="sm" onClick={() => toggle(shown.flatMap((g) => g.categories.map((x) => x.id)), true)}>Hepsini seç</Button>
         </div>
         {picked.size ? (
@@ -245,11 +283,11 @@ export function VoiceSettingsV2({ data, personas, onPersonas, onSaved, visible }
             ]} />
           </div>
         ) : null}
-        {shown.length ? shown.map((g, i) => {
+        {shown.length ? shown.map((g) => {
           const ids = g.categories.map((x) => x.id)
           const full = ids.every((id) => picked.has(id))
           return (
-            <Group key={g.label} title={g.label} note={`${ids.length} kategori`} first={i === 0} force={!!needle || only !== 'all'} action={<Button size="sm" variant="ghost" aria-label={`${g.label}: ${full ? 'seçimi kaldır' : 'hepsini seç'}`} onClick={() => toggle(ids, !full)}>{full ? 'Seçimi kaldır' : 'Hepsini seç'}</Button>}>
+            <Group key={g.label} title={g.label} note={`${ids.length} kategori`} force={!!needle || only !== 'all'} action={<Button size="sm" variant="ghost" aria-label={`${g.label}: ${full ? 'seçimi kaldır' : 'hepsini seç'}`} onClick={() => toggle(ids, !full)}>{full ? 'Seçimi kaldır' : 'Hepsini seç'}</Button>}>
               {g.categories.map((x) => {
                 const v = voiceFor(draft, x.id)
                 const bad = ctl.problem(v.voice)
@@ -262,8 +300,8 @@ export function VoiceSettingsV2({ data, personas, onPersonas, onSaved, visible }
                       <span className="grid min-w-0 flex-1 gap-x-4 gap-y-0.5 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)] md:items-center">
                         <span className="truncate text-[14px] font-semibold text-[rgb(var(--color-text))]">{x.name}</span>
                         <span className="min-w-0 text-[13px] text-[rgb(var(--color-body))]">
-                          <span className="block truncate"><span className="md:sr-only">Ses: </span>{rowName(byName, v.voice)}{v.from === 'own' ? '' : v.from === 'parent' ? ' (üst kategori)' : ' (otomatik)'}</span>
-                          {bad ? <span className="block text-[rgb(var(--st-warn))]">Yedek ses okur: {voiceReason(bad).toLocaleLowerCase('tr-TR')}</span> : null}
+                          <span className="block truncate"><span className="md:sr-only">Ses: </span>{others.has(x.id) ? `${rowName(byName, v.voice)}${v.from === 'own' ? '' : v.from === 'parent' ? ' (üst kategori)' : ' (otomatik)'}` : <span className="text-[rgb(var(--color-muted))]">Haber sesi</span>}</span>
+                          {bad && others.has(x.id) ? <span className="block text-[rgb(var(--st-warn))]">Yedek ses okur: {voiceReason(bad).toLocaleLowerCase('tr-TR')}</span> : null}
                         </span>
                         <span className="truncate text-[13px] text-[rgb(var(--color-body))]" title={music}><span className="md:sr-only">Müzik: </span>{music}</span>
                         <span className="st-meta truncate max-md:hidden"><span className="sr-only">Görünüm: </span>{look.from.template === 'sistem' || look.template === 'auto' ? 'Otomatik' : templateName(look.template)}</span>
@@ -279,6 +317,7 @@ export function VoiceSettingsV2({ data, personas, onPersonas, onSaved, visible }
         }) : <EmptyState compact icon={Mic2} title="Eşleşen kategori yok" />}
       </Panel>
 
+      <Section title="Gelişmiş: içerik tarzı, sunucular ve iller" text="Buradaki sesler yalnız ses verilmemiş kategorilerde okur.">
       <Panel title="Haberin içeriğine göre">
         <p className="st-meta mb-3">Bu durumlarda anlatım ve müzik kategoriden önce gelir.</p>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -300,17 +339,13 @@ export function VoiceSettingsV2({ data, personas, onPersonas, onSaved, visible }
       </Panel>
 
       {personas ? <PersonasV2 view={personas} voices={data} onSaved={onPersonas} /> : null}
-      <Section title="İle özel ses, müzik ve renk" text="Bir ilin haberlerine ayrı sunucu, ses, müzik ve renk verin."><CityBrandingPanel /></Section>
-      <Section title="Bütün sesler ve kalan kullanım" text="Sesleri dinleyin, kotalarını görün, kategorilere verin.">
-        <QuotaPanel usage={usage} api={api} apiError={apiError} onRetry={() => void loadUsage('api')} />
-        <Panel title="Bütün sesler"><VoiceBrowser idPrefix="liste" rows={rows} player={ctl.player} used={used} actionLabel="Kategorilere ver" onAction={setGive} /></Panel>
+      <CityBrandingPanel />
       </Section>
 
-      <SaveBar dirty={dirty} saving={saving} msg={msg} onSave={() => void save()} onReset={() => (setDraft(saved), setShare(shareSaved), setMsg(null))} />
+      <SaveBar dirty={dirty} saving={saving} msg={msg} action={undo ? <Button size="sm" busy={applying === 'geri'} onClick={() => void applyAll(undo, 'Önceki sesler geri geldi.', 'geri', null)}>Geri al</Button> : null} onSave={() => void save()} onReset={() => (setDraft(saved), setShare(shareSaved), setMsg(null), setUndo(null))} />
 
       {openCat ? <CategoryDrawer key={openCat.id} c={ctl} cat={openCat} sharedWith={(t) => toneUse.get(t) ?? 0} onClose={() => setOpen(null)} /> : null}
       {open?.kind === 'tone' ? <ToneDrawer c={ctl} id={open.id as VoiceToneId} onClose={() => setOpen(null)} /> : null}
-      {open?.kind === 'default' ? <DefaultVoiceDrawer c={ctl} current={current} onPick={(v) => (edit((d) => ({ ...d, defaultVoice: v })), setOpen(null))} onClose={() => setOpen(null)} /> : null}
       {open?.kind === 'bulk' ? <BulkDrawer c={ctl} count={picked.size} onApply={applyBulk} onClose={() => setOpen(null)} /> : null}
       {give ? <AssignDrawer voice={give} groups={groups} draft={draft.categoryVoices} rows={byName} onClose={() => setGive(null)} onApply={(ids) => (ids.forEach((id) => ctl.setVoice(id, give.name)), setGive(null))} /> : null}
     </div>

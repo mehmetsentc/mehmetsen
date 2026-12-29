@@ -653,6 +653,8 @@ export const MEDIA_FIXTURE_ROUTES: FixtureRoute[] = [
     },
   },
   { method: 'GET', path: `${R}/voices`, note: 'Türkçe ses kataloğu + kategori sesleri → Seslendirme ayarları', respond: () => ({ json: VOICES_RESPONSE }) },
+  // yalnız sayfa belleğindeki gibi yankılar; hiçbir yere yazılmaz
+  { method: 'POST', path: `${R}/voices`, note: 'ses ayarı (yankı, kaydedilmez)', respond: ({ body }) => ({ json: { settings: { ...VOICE_SETTINGS, ...(body as Partial<ReelVoiceSettings>) } } }) },
   { method: 'GET', path: `${R}/personas`, note: 'Sunucular + stüdyo varsayılanları', respond: () => ({ json: PERSONAS_VIEW }) },
   { method: 'GET', path: `${R}/music`, note: 'Müzik deposu → Seslendirme ayarları · Müzik', respond: () => ({ json: { tracks: MUSIC_TRACKS, categories: MUSIC_CATEGORIES } }) },
   { method: 'GET', path: `${R}/tts-usage`, note: 'Aylık TTS kotası (wavenet dolu)', respond: () => ({ json: { usage: TTS_USAGE } }) },

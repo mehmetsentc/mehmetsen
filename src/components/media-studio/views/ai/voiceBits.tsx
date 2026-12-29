@@ -21,12 +21,13 @@ export function SectionHead({ title, text, children }: { title: string; text: st
 }
 
 /** Değişiklik varken ekranın altında kalır; yoksa yalnız son sonucu gösterir. */
-export function SaveBar({ dirty, text, saving, msg, onSave, onReset }: { dirty: boolean; text?: string; saving: boolean; msg: Msg; onSave: () => void; onReset?: () => void }) {
+export function SaveBar({ dirty, text, saving, msg, action, onSave, onReset }: { dirty: boolean; text?: string; saving: boolean; msg: Msg; action?: ReactNode; onSave: () => void; onReset?: () => void }) {
   if (!dirty && !msg) return null
   return (
     <div className="sticky bottom-3 z-20 max-md:bottom-20" role="status">
       <div className="st-panel flex flex-wrap items-center gap-3 px-4 py-3">
         <p className={cn('min-w-[180px] flex-1 text-[13px]', msg ? (msg.ok ? 'text-[rgb(var(--st-ok))]' : 'text-[rgb(var(--st-err))]') : 'text-[rgb(var(--color-body))]')}>{msg?.text ?? text ?? 'Kaydedilmemiş değişiklik var.'}</p>
+        {action}
         {dirty ? (
           <>
             {onReset ? <Button onClick={onReset} disabled={saving}>Vazgeç</Button> : null}

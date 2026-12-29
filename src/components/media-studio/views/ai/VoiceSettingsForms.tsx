@@ -229,10 +229,6 @@ export function ToneDrawer({ c, id, onClose }: { c: FormCtl; id: VoiceToneId; on
   )
 }
 
-export function DefaultVoiceDrawer({ c, current, onPick, onClose }: { c: FormCtl; current: string; onPick: (v: string) => void; onClose: () => void }) {
-  return <Drawer open onClose={onClose} title="Varsayılan ses" width={560}><VoiceStep c={c} idPrefix="varsayilan" selected={current} onPick={onPick} /></Drawer>
-}
-
 export type Bulk = { voice: string; music: string; tuning?: VoiceTuning | null }
 export function BulkDrawer({ c, count, onApply, onClose }: { c: FormCtl; count: number; onApply: (b: Bulk) => void; onClose: () => void }) {
   const [picking, setPicking] = useState(false)
