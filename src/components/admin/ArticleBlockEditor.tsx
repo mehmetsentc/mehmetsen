@@ -18,7 +18,7 @@ interface ArticleBlockEditorProps {
 }
 
 const inputClass =
-  'w-full rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-2 text-sm text-[rgb(var(--color-text))] focus:outline-none focus:ring-2 focus:ring-violet-500'
+  'w-full rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-2 text-sm text-[rgb(var(--color-text))] focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-brand))]'
 
 function newId(): string {
   return `block-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
@@ -161,7 +161,7 @@ export function ArticleBlockEditor({
   }
 
   return (
-    <section className="space-y-3 rounded-xl border border-violet-500/30 bg-violet-500/5 p-4">
+    <section className="space-y-3 rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] p-4">
       <div>
         <h3 className="text-sm font-bold text-[rgb(var(--color-text))]">Zengin Haber Gövdesi</h3>
         <p className="mt-1 text-xs text-[rgb(var(--color-muted))]">
@@ -174,7 +174,7 @@ export function ArticleBlockEditor({
           <button
             type="button"
             onClick={() => commit(textToArticleBlocks(sourceContent))}
-            className="inline-flex items-center gap-1 rounded-lg bg-violet-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-violet-700"
+            className="inline-flex items-center gap-1 rounded-lg bg-[rgb(var(--color-brand))] px-2.5 py-1.5 text-xs font-semibold text-white hover:brightness-110"
           >
             <Plus className="h-3 w-3" />
             Klasik metni bloklara dönüştür
@@ -193,7 +193,7 @@ export function ArticleBlockEditor({
             key={type}
             type="button"
             onClick={() => insert(type)}
-            className="inline-flex items-center gap-1 rounded-lg border border-violet-500/30 bg-[rgb(var(--color-card))] px-2.5 py-1.5 text-xs font-semibold text-violet-700 hover:bg-violet-500/10 dark:text-violet-300"
+            className="inline-flex items-center gap-1 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2.5 py-1.5 text-xs font-semibold text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]"
           >
             <Plus className="h-3 w-3" />
             {label}
@@ -214,13 +214,13 @@ export function ArticleBlockEditor({
             >
               <div className="mb-2 flex items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2">
-                  <span className="shrink-0 text-[11px] font-bold text-violet-600 dark:text-violet-300">
+                  <span className="shrink-0 text-[11px] font-bold text-[rgb(var(--color-text))]">
                     {index + 1}.
                   </span>
                   <select
                     value={editorBlockType(block)}
                     onChange={(event) => update(index, convertBlock(block, event.target.value as EditorBlockType))}
-                    className="min-w-0 rounded-md border border-violet-500/30 bg-[rgb(var(--color-card))] px-2 py-1 text-xs font-semibold text-[rgb(var(--color-text))]"
+                    className="min-w-0 rounded-md border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 py-1 text-xs font-semibold text-[rgb(var(--color-text))]"
                     aria-label={`${index + 1}. blok türü`}
                   >
                     <option value="heading-2">H2 başlık</option>
@@ -308,7 +308,7 @@ export function ArticleBlockEditor({
                       type="button"
                       onClick={() => void generateImageCaption(block.id, block.url)}
                       disabled={!block.url.trim() || captionGeneratingId !== null}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-2 text-xs font-semibold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[rgb(var(--color-brand))] px-3 py-2 text-xs font-semibold text-white hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {captionGeneratingId === block.id ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -333,7 +333,7 @@ export function ArticleBlockEditor({
                           update(headingIndex, { ...heading, level: 2, text: headingText.slice(0, 90) })
                         }
                       }}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-violet-500/40 px-3 py-2 text-xs font-semibold text-violet-700 hover:bg-violet-500/10 dark:text-violet-300"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[rgb(var(--color-border))] px-3 py-2 text-xs font-semibold text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]"
                     >
                       <Plus className="h-3.5 w-3.5" />
                       Görsel altı H2 ekle
@@ -396,7 +396,7 @@ export function ArticleBlockEditor({
                                 ? block.images.filter((item) => item.url !== image.url)
                                 : [...block.images, { url: image.url, caption: image.caption }],
                             })}
-                            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold ${selected ? 'bg-violet-600 text-white' : 'border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]'}`}
+                            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold ${selected ? 'bg-[rgb(var(--color-brand))] text-white' : 'border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]'}`}
                           >
                             <ImagePlus className="h-3 w-3" />
                             Görsel {imageIndex + 1}
@@ -424,7 +424,7 @@ export function ArticleBlockEditor({
                     key={type}
                     type="button"
                     onClick={() => insertAfter(index, type)}
-                    className="inline-flex items-center gap-1 rounded-md border border-violet-500/30 px-2 py-1 text-[11px] font-semibold text-violet-700 hover:bg-violet-500/10 dark:text-violet-300"
+                    className="inline-flex items-center gap-1 rounded-md border border-[rgb(var(--color-border))] px-2 py-1 text-[11px] font-semibold text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]"
                   >
                     <Plus className="h-3 w-3" />
                     {label}

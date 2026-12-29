@@ -435,7 +435,7 @@ function TemplateCard({ item, news, suggested, reason, noVideo, onPick }: { item
         <Thumb item={item} news={news} />
         {suggested ? <span className="absolute left-2 top-2 rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-extrabold text-white shadow">Önerilen</span> : null}
         {item.needsVideo && noVideo ? <span className="absolute right-2 top-2 rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-bold text-white shadow">Video ister</span> : null}
-        <span className="absolute inset-x-2 bottom-2 hidden rounded-lg bg-white/95 py-1.5 text-center text-xs font-extrabold text-slate-900 shadow group-hover:block">Bu şablonu kullan</span>
+        <span className="absolute inset-x-2 bottom-2 hidden rounded-lg bg-white/95 py-1.5 text-center text-xs font-extrabold text-[#0f172a] shadow group-hover:block">Bu şablonu kullan</span>
       </div>
       <p className="mt-1.5 truncate text-sm font-bold">{item.label}</p>
       <div className="mt-0.5 flex flex-wrap gap-1 text-[10px] font-semibold text-[rgb(var(--color-muted))]">
@@ -459,13 +459,13 @@ function Thumb({ item, news, big = false }: { item: GalleryItem; news: GalleryNe
   // Küçük kartlarda şablonun gerçek render karesi (public/reels/sablonlar); kategori tasarımlarında büyük önizleme de gerçek karedir.
   if ((!big || item.look === 'tasarim' || item.look === 'scenes') && isReelTemplateId(item.id)) {
     return (
-      <div className="relative aspect-[9/16] w-full overflow-hidden rounded-xl bg-slate-800 shadow ring-1 ring-black/10 transition group-hover:ring-2 group-hover:ring-red-500">
+      <div className="relative aspect-[9/16] w-full overflow-hidden rounded-xl bg-[#1e293b] shadow ring-1 ring-black/10 transition group-hover:ring-2 group-hover:ring-red-500">
         <HoverClip poster={templatePreviewUrl(item.id)} clip={templateClipUrl(item.id)} alt={`${item.label} şablonu örnek görüntüsü`} className="absolute inset-0" />
       </div>
     )
   }
   return (
-    <div className={cn('relative aspect-[9/16] w-full overflow-hidden rounded-xl bg-slate-800 shadow ring-1 ring-black/10 transition group-hover:ring-2 group-hover:ring-red-500', item.look === 'kart' && 'bg-[#0b1f44]')}>
+    <div className={cn('relative aspect-[9/16] w-full overflow-hidden rounded-xl bg-[#1e293b] shadow ring-1 ring-black/10 transition group-hover:ring-2 group-hover:ring-red-500', item.look === 'kart' && 'bg-[#0b1f44]')}>
       {news.imageUrl && item.look !== 'kart' && item.look !== 'auto' && item.look !== 'cerceve' && item.look !== 'kartpostal' && item.look !== 'dosya' && item.look !== 'mac_sonucu' && item.look !== 'futbol_analiz' ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={news.imageUrl} alt="" loading="lazy" className={cn('absolute inset-0 h-full w-full object-cover', item.look !== 'clean' && 'rtg-kb')} />
@@ -474,7 +474,7 @@ function Thumb({ item, news, big = false }: { item: GalleryItem; news: GalleryNe
       <span className={cn('absolute right-2 top-2 rounded bg-white/90 px-1 font-black text-red-600', big ? 'text-[10px]' : 'text-[8px]', item.look === 'clean' && 'bg-white/30 text-white/70')}>NaHaber</span>
 
       {item.look === 'auto' ? (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-slate-900 via-violet-900 to-red-700 p-3 text-center text-white">
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-[#0f172a] via-violet-900 to-red-700 p-3 text-center text-white">
           <Sparkles className={big ? 'h-10 w-10' : 'h-8 w-8'} />
           <b className={big ? 'text-base' : 'text-sm'}>AI seçsin</b>
           <span className={cn('opacity-80', t)}>Malzemeye göre en uygun şablon</span>
@@ -484,7 +484,7 @@ function Thumb({ item, news, big = false }: { item: GalleryItem; news: GalleryNe
       {item.look === 'kart' ? (
         <div className="absolute inset-0 flex flex-col justify-center gap-2 p-3">
           <span className={cn('w-fit rounded bg-red-600 px-1.5 font-black uppercase text-white', t)}>{news.category || 'Gündem'}</span>
-          <div className="aspect-video w-full overflow-hidden rounded-lg bg-slate-600">
+          <div className="aspect-video w-full overflow-hidden rounded-lg bg-[#475569]">
             {news.imageUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={news.imageUrl} alt="" loading="lazy" className="h-full w-full object-cover" />
@@ -540,7 +540,7 @@ function Thumb({ item, news, big = false }: { item: GalleryItem; news: GalleryNe
             else acc.push(w)
             return acc
           }, []).slice(0, 3).map((l, i) => (
-            <span key={i} className={cn('block w-fit rounded bg-white px-1 font-extrabold text-slate-900', t)}>{l}</span>
+            <span key={i} className={cn('block w-fit rounded bg-white px-1 font-extrabold text-[#0f172a]', t)}>{l}</span>
           ))}
         </div>
       ) : null}
@@ -548,7 +548,7 @@ function Thumb({ item, news, big = false }: { item: GalleryItem; news: GalleryNe
       {item.look === 'vurgu' ? (
         <div className="absolute inset-x-2 top-1/3 text-center">
           <b className={cn('leading-tight text-white drop-shadow', big ? 'text-lg' : 'text-sm')}>
-            {short.split(' ').slice(0, 2).join(' ')} <span className="rounded bg-yellow-300 px-1 text-slate-900">{short.split(' ').slice(2, 4).join(' ')}</span>
+            {short.split(' ').slice(0, 2).join(' ')} <span className="rounded bg-yellow-300 px-1 text-[#0f172a]">{short.split(' ').slice(2, 4).join(' ')}</span>
           </b>
         </div>
       ) : null}
@@ -578,7 +578,7 @@ function Thumb({ item, news, big = false }: { item: GalleryItem; news: GalleryNe
       {item.look === 'cerceve' ? (
         <div className="absolute inset-0 flex flex-col bg-gradient-to-br from-black via-red-900 to-black p-1.5">
           <b className={cn('line-clamp-2 text-center font-black uppercase leading-tight text-white', t)}>{short}</b>
-          <div className="mt-1.5 flex-1 overflow-hidden rounded-lg border-2 border-red-600 bg-slate-700">
+          <div className="mt-1.5 flex-1 overflow-hidden rounded-lg border-2 border-red-600 bg-[#334155]">
             {news.imageUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={news.imageUrl} alt="" loading="lazy" className="h-full w-full object-cover" />
@@ -596,9 +596,9 @@ function Thumb({ item, news, big = false }: { item: GalleryItem; news: GalleryNe
 
       {item.look === 'skor' ? (
         <>
-          <div className={cn('absolute inset-x-2 top-6 flex items-center justify-between rounded border border-red-500 bg-slate-950/90 px-1 py-1 font-black text-white', t)}>
+          <div className={cn('absolute inset-x-2 top-6 flex items-center justify-between rounded border border-red-500 bg-[#020617]/90 px-1 py-1 font-black text-white', t)}>
             <span>EV</span>
-            <span className="rounded bg-yellow-400 px-1 text-slate-900">2-1</span>
+            <span className="rounded bg-yellow-400 px-1 text-[#0f172a]">2-1</span>
             <span>KONUK</span>
           </div>
           <b className={cn('absolute inset-x-0 top-[58%] text-center font-black text-white drop-shadow', big ? 'text-2xl' : 'text-lg')}>{short.split(' ')[0]}</b>
@@ -607,11 +607,11 @@ function Thumb({ item, news, big = false }: { item: GalleryItem; news: GalleryNe
 
       {item.look === 'mac_sonucu' ? (
         <div className="absolute inset-0 bg-gradient-to-b from-[#0f5a2a] to-[#0b3d1d] p-2 pt-5">
-          <span className={cn('rounded bg-yellow-400 px-1 font-black text-slate-900', big ? 'text-[10px]' : 'text-[7px]')}>MAÇ SONUCU</span>
-          <div className="mt-1 overflow-hidden border-2 border-white bg-slate-900">
+          <span className={cn('rounded bg-yellow-400 px-1 font-black text-[#0f172a]', big ? 'text-[10px]' : 'text-[7px]')}>MAÇ SONUCU</span>
+          <div className="mt-1 overflow-hidden border-2 border-white bg-[#0f172a]">
             <div className="aspect-[4/3] w-full bg-cover bg-center" style={news.imageUrl ? { backgroundImage: `url(${news.imageUrl})` } : undefined} />
-            <div className={cn('flex items-center justify-center gap-1 bg-slate-950 py-0.5 font-black text-white', t)}>
-              <span>EV</span><span className="rounded bg-yellow-400 px-1 text-slate-900">2-1</span><span>KONUK</span>
+            <div className={cn('flex items-center justify-center gap-1 bg-[#020617] py-0.5 font-black text-white', t)}>
+              <span>EV</span><span className="rounded bg-yellow-400 px-1 text-[#0f172a]">2-1</span><span>KONUK</span>
             </div>
           </div>
           <b className={cn('mt-1 line-clamp-3 block font-black leading-tight text-white', big ? 'text-sm' : 'text-[10px]')}>{short}</b>
@@ -697,7 +697,7 @@ function Thumb({ item, news, big = false }: { item: GalleryItem; news: GalleryNe
             <span className="h-1.5 w-1.5 rounded-full bg-white" />
           </div>
           <div className="absolute inset-x-2 top-[52%] rounded-md border-l-4 border-[#0F7C8A] bg-white p-1">
-            <b className={cn('line-clamp-3 font-extrabold leading-tight text-slate-900', t)}>{short}</b>
+            <b className={cn('line-clamp-3 font-extrabold leading-tight text-[#0f172a]', t)}>{short}</b>
           </div>
         </>
       ) : null}
@@ -712,8 +712,8 @@ function Thumb({ item, news, big = false }: { item: GalleryItem; news: GalleryNe
       ) : null}
 
       {item.look === 'gazete' ? (
-        <div className="absolute inset-x-2 bottom-3 rounded bg-[#f6f1e7] p-1.5 text-slate-900 shadow">
-          <span className={cn('block border-b border-slate-400 pb-0.5 font-serif font-bold uppercase tracking-wider', big ? 'text-[10px]' : 'text-[7px]')}>NaHaber Gazetesi</span>
+        <div className="absolute inset-x-2 bottom-3 rounded bg-[#f6f1e7] p-1.5 text-[#0f172a] shadow">
+          <span className={cn('block border-b border-[#94a3b8] pb-0.5 font-serif font-bold uppercase tracking-wider', big ? 'text-[10px]' : 'text-[7px]')}>NaHaber Gazetesi</span>
           <b className={cn('mt-0.5 line-clamp-3 font-serif leading-tight', t)}>{short}</b>
         </div>
       ) : null}

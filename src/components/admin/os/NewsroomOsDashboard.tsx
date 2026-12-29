@@ -472,8 +472,8 @@ function PriorityPanel({ pending, priority, loading, showUncertainLink = false }
 
 const QUICK = [
   { href: '/admin/news/create', label: 'Yeni Haber', icon: Plus, color: 'bg-[rgb(var(--color-brand))] text-white' },
-  { href: '/admin/inbox', label: 'Mail Kutusu', icon: Mail, color: 'bg-sky-500 text-white' },
-  { href: '/admin/ai-editors', label: 'AI Editörler', icon: Bot, color: 'bg-violet-500 text-white' },
+  { href: '/admin/inbox', label: 'Mail Kutusu', icon: Mail, color: 'bg-[rgb(var(--color-brand))] text-white' },
+  { href: '/admin/ai-editors', label: 'AI Editörler', icon: Bot, color: 'bg-[rgb(var(--color-brand))] text-white' },
   { href: '/admin/smm', label: '81 İl SMM', icon: Map, color: 'bg-emerald-500 text-white' },
   { href: '/admin/smm/queue', label: 'Paylaşım Kuyruğu', icon: Share2, color: 'bg-amber-500 text-white' },
   { href: '/admin/settings', label: 'Global Ayarlar', icon: Settings, color: 'bg-slate-600 text-white' },

@@ -1,43 +1,48 @@
 'use client'
 
+/** MERCEK giriş ekranı: tek soru (malzeme hazır mı, araştırılsın mı), tek yazı alanı ve yarım kalan işler. */
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useRef, useState } from 'react'
-import { Clapperboard, FileSearch, Folder, Globe, Network, Paperclip, PenTool, ScanSearch, Search, ShieldCheck, Wallet, X, type LucideIcon } from 'lucide-react'
+import { useRef, useState, type ReactNode } from 'react'
+import { ArrowRight, FileText, Paperclip, ScanSearch, X } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { errorText } from '@/components/admin/apiMerkezi/client'
-import { Badge, Btn, F, FIELD, Load, Meter, Sel, useAction } from '@/components/admin/apiMerkezi/ui'
+import { date, errorText } from '@/components/admin/apiMerkezi/client'
+import { Badge, Btn, Check, F, FIELD, Load, Meter, Sel, useAction } from '@/components/admin/apiMerkezi/ui'
 import { TURKISH_PROVINCES } from '@/constants/cities'
-import { DEFAULT_PROFILES, DEPTH_LABEL, DEPTHS, OWN_KIND, OWN_NOTE_MAX, PROFILE_IDS, START_KINDS, START_LABEL, STATE_LABEL, type Depth, type StartKind } from '@/lib/mercek/config'
-import { MERCEK_SECTIONS, type MercekSectionId } from '@/lib/mercek/nav'
+import { DEFAULT_PROFILES, DEPTH_LABEL, DEPTHS, OWN_KIND, OWN_NOTE_MAX, PROFILE_IDS, START_KINDS, START_LABEL, STATE_LABEL, type Depth, type ResearchState, type StartKind } from '@/lib/mercek/config'
+import { MERCEK_ROOT } from '@/lib/mercek/nav'
+import { nextStep } from '@/lib/mercek/steps'
 import { cn } from '@/lib/utils'
-import { ACCEPT, api, researchHref, stateTone, uploadDocument, usd, useMercek, type Status, AREA } from './client'
+import { ACCEPT, api, researchHref, stateTone, uploadDocument, usd, useMercek, type ContentItem, type Status, AREA } from './client'
 
-const ICONS: Partial<Record<MercekSectionId, LucideIcon>> = { merkez: Search, arsiv: Folder, belgeler: FileSearch, iliskiler: Network, yorum: PenTool, reels: Clapperboard, dogrulama: ShieldCheck, butce: Wallet }
 const LINK = /https?:\/\/\S+/g
-const MODES = [['mercek', 'MERCEK araştırsın', 'Claude kaynak arar, analiz eder, dosyayı çıkarır.'], ['own', 'Kendi araştırmam', 'Metni ve belgeleri siz eklersiniz; Claude yalnız yazar.']] as const
+const MUTED = 'text-[rgb(var(--color-muted))]'
+const MODES = [
+  { own: true, icon: FileText, name: 'Araştırmam hazır', say: 'Metninizi ve belgelerinizi ekleyin; senaryo onlardan yazılsın.' },
+  { own: false, icon: ScanSearch, name: 'MERCEK araştırsın', say: 'Konuyu yazın; kaynakları MERCEK bulsun, siz denetleyin.' },
+] as const
 const lines = (s: string) => s.split(/[\s,]+/).map((x) => x.trim()).filter(Boolean)
 
 export function Merkez() {
   const router = useRouter()
   const status = useMercek<Status>('status')
   const recent = useMercek<{ items: ResearchItem[] }>('research')
-  const input = useRef<HTMLTextAreaElement>(null)
+  const contents = useMercek<{ items: ContentItem[] }>('contents')
   const picker = useRef<HTMLInputElement>(null)
   const { busy, act } = useAction()
+  const [own, setOwn] = useState(true)
+  const [title, setTitle] = useState('')
+  const [notes, setNotes] = useState('')
   const [q, setQ] = useState('')
   const [files, setFiles] = useState<File[]>([])
   const [web, setWeb] = useState(true)
   const [depth, setDepth] = useState<Depth>('DERIN')
   const [kind, setKind] = useState<StartKind>('TOPIC')
   const [o, setO] = useState({ urls: '', from: '', to: '', region: '', citySlug: '', transcript: '', profile: 'arastirmaci' })
-  const [more, setMore] = useState(false)
-  const [own, setOwn] = useState(false)
-  const [title, setTitle] = useState('')
-  const [notes, setNotes] = useState('')
+  const [over, setOver] = useState(false)
   const s = status.data
   const set = (k: keyof typeof o) => (v: string) => setO((x) => ({ ...x, [k]: v }))
-  const choose = (k: StartKind) => { setKind(k); if (['NEWS_URL', 'NEWS_LIST', 'DATE_RANGE', 'REGION', 'TRANSCRIPT'].includes(k)) setMore(true); if (['DOCUMENT', 'IMAGE'].includes(k)) picker.current?.click() }
+  const addFiles = (l: File[]) => setFiles((x) => [...x, ...l].slice(0, 10))
 
   const submitOwn = () => act(async () => {
     if (!title.trim()) throw new Error('Konu başlığını yazın.')
@@ -46,11 +51,11 @@ export function Merkez() {
     const { id } = await api<{ id: string }>('POST', 'research', { question: title.trim(), startKind: OWN_KIND, depth: 'STANDART', webSearch: false, ...(notes.trim() ? { notes: notes.trim() } : {}) })
     for (const f of files) await uploadDocument(id, f).catch((e) => toast.error(errorText(e), { duration: 7000 }))
     for (const url of links.slice(0, 30)) await api('POST', `research/${id}/sources`, { url }).catch((e) => toast.error(`${url}: ${errorText(e)}`, { duration: 7000 }))
-    router.push(researchHref(id))
+    router.push(`${researchHref(id)}?bolum=yaz`)
   })
   const submit = () => act(async () => {
     const question = q.trim()
-    if (!question) { input.current?.focus(); throw new Error('Araştırılacak konuyu yazın.') }
+    if (!question) throw new Error('Araştırılacak konuyu yazın.')
     const inline = question.match(LINK) ?? []
     const { id } = await api<{ id: string }>('POST', 'research', {
       question, depth, webSearch: web, profile: o.profile, startKind: files.length && kind === 'TOPIC' ? 'DOCUMENT' : inline.length && kind === 'TOPIC' ? 'NEWS_URL' : kind, urls: [...new Set([...inline, ...lines(o.urls)])].slice(0, 30),
@@ -63,78 +68,60 @@ export function Merkez() {
   })
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
-      <section className="rounded-3xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-4 sm:p-6">
-        <div className="mb-5 flex items-center gap-3">
-          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-blue-500/15 text-blue-600 dark:text-blue-400"><ScanSearch className="h-6 w-6" aria-hidden /></span>
-          <div className="min-w-0"><h1 className="text-lg font-bold leading-tight">NaHaber MERCEK</h1><p className="text-sm text-[rgb(var(--color-muted))]">Araştırmacı Gazetecilik Merkezi</p></div>
+    <div className="mx-auto max-w-5xl space-y-10">
+      <form aria-label="Yeni dosya" onSubmit={(e) => { e.preventDefault(); void (own ? submitOwn() : submit()) }}>
+        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Bugün neyi anlatıyorsunuz?</h1>
+        <div role="radiogroup" aria-label="Malzeme nereden gelecek" className="mt-5 grid gap-3 sm:grid-cols-2">
+          {MODES.map((m) => { const on = own === m.own; return (
+            <button key={m.name} type="button" role="radio" aria-checked={on} onClick={() => setOwn(m.own)} className={cn('flex items-start gap-4 rounded-2xl border bg-[rgb(var(--color-card))] p-5 text-left transition-colors', on ? 'border-[rgb(var(--color-brand))]' : 'border-[rgb(var(--color-border))] hover:border-[rgb(var(--border-strong))]')}>
+              <m.icon className={cn('mt-0.5 h-6 w-6 shrink-0', on ? 'text-[rgb(var(--color-brand))]' : MUTED)} aria-hidden />
+              <span><span className="block text-base font-semibold">{m.name}</span><span className={cn('mt-1 block text-sm leading-relaxed', MUTED)}>{m.say}</span></span>
+            </button>
+          ) })}
         </div>
-        <nav aria-label="MERCEK bölümleri" className="grid grid-cols-2 gap-2.5">
-          {MERCEK_SECTIONS.filter((x) => ICONS[x.id]).map((x) => {
-            const Icon = ICONS[x.id]!
-            const cls = 'flex min-h-[4.25rem] items-center gap-3 rounded-2xl border border-[rgb(var(--color-border))] px-3 py-3 text-left text-sm font-medium transition-colors hover:border-blue-500/50 hover:bg-blue-500/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500'
-            const inner = <><Icon className="h-5 w-5 shrink-0 text-blue-600 dark:text-blue-400" aria-hidden /><span className="min-w-0">{x.label}</span></>
-            return x.id === 'merkez' ? <button key={x.id} type="button" className={cls} onClick={() => input.current?.focus()}>{inner}</button> : <Link key={x.id} href={x.href} className={cls}>{inner}</Link>
-          })}
-        </nav>
 
-        <form className="mt-6 border-t border-[rgb(var(--color-border))] pt-5" onSubmit={(e) => { e.preventDefault(); void (own ? submitOwn() : submit()) }}>
-          <h2 className="mb-2 text-sm font-semibold">Yeni araştırma</h2>
-          <div role="radiogroup" aria-label="Araştırmayı kim yapacak" className="mb-3 grid gap-2 sm:grid-cols-2">
-            {MODES.map(([k, t, d]) => { const on = own === (k === 'own'); return <button key={k} type="button" role="radio" aria-checked={on} onClick={() => setOwn(k === 'own')} className={cn('rounded-xl border px-3 py-2.5 text-left', on ? 'border-blue-600 bg-blue-500/10' : 'border-[rgb(var(--color-border))] hover:bg-slate-500/10')}><span className="block text-sm font-medium">{t}</span><span className="block text-xs text-[rgb(var(--color-muted))]">{d}</span></button> })}
+        <div onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); addFiles(Array.from(e.dataTransfer.files)) }}
+          className={cn('mt-3 rounded-2xl border bg-[rgb(var(--color-card))] transition-colors focus-within:border-[rgb(var(--border-strong))]', over ? 'border-dashed border-[rgb(var(--color-brand))]' : 'border-[rgb(var(--color-border))]')}>
+          <div className="px-5 pt-5">
+            {own ? <>
+              <input aria-label="Konu başlığı" required maxLength={200} placeholder="Konu başlığı" value={title} onChange={(e) => setTitle(e.target.value)} className="block w-full bg-transparent text-lg font-semibold outline-none placeholder:font-normal placeholder:text-[rgb(var(--color-muted))]" />
+              <textarea aria-label="Araştırma metniniz" rows={7} maxLength={OWN_NOTE_MAX} placeholder="Araştırma metninizi buraya yapıştırın: ne oldu, ne zaman, kim ne dedi, rakamlar neler. Belgelerinizi bu alana bırakabilirsiniz." value={notes} onChange={(e) => setNotes(e.target.value)} className="mt-3 block w-full resize-y bg-transparent text-[15px] leading-relaxed outline-none placeholder:text-[rgb(var(--color-muted))]" />
+            </> : <textarea aria-label="Araştırılacak konu" rows={4} maxLength={2000} placeholder="Araştırılacak konu, kişi, kurum ya da olay. Haber bağlantısı da yapıştırabilirsiniz." value={q} onChange={(e) => setQ(e.target.value)} className="block w-full resize-y bg-transparent text-lg leading-relaxed outline-none placeholder:text-[rgb(var(--color-muted))]" />}
+            {files.length ? <div className="mt-3"><FileList files={files} setFiles={setFiles} /></div> : null}
           </div>
-          {own ? (
-            <div className="space-y-3">
-              <F label="Konu başlığı"><input required className={FIELD} maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} /></F>
-              <F label="Araştırma metniniz" hint={`${notes.length.toLocaleString('tr-TR')} / ${OWN_NOTE_MAX.toLocaleString('tr-TR')} karakter. Bulduğunuz bilgileri, tarihleri, rakamları ve kimin söylediğini yazın.`}><textarea className={AREA} rows={9} maxLength={OWN_NOTE_MAX} value={notes} onChange={(e) => setNotes(e.target.value)} /></F>
-              <div><Btn onClick={() => picker.current?.click()}><Paperclip className="h-4 w-4" aria-hidden />Belge ekle</Btn><span className="ml-2 text-xs text-[rgb(var(--color-muted))]">PDF, görsel ya da düz metin; dosya başına 15 MB.</span></div>
-              {files.length ? <FileList files={files} setFiles={setFiles} /> : null}
-              <F label="Bağlantılar (isteğe bağlı)" hint="Her satıra bir adres. Yalnız bu sayfalar okunur, başka arama yapılmaz."><textarea className={AREA} rows={2} value={o.urls} onChange={(e) => set('urls')(e.target.value)} /></F>
-            </div>
-          ) : <>
-          <div className="rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] p-3 focus-within:border-blue-500">
-            <textarea ref={input} aria-label="Araştırılacak konu" rows={3} maxLength={2000} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Araştırılacak konu, kişi, kurum veya olay…" className="block w-full resize-y bg-transparent text-base outline-none placeholder:text-[rgb(var(--color-muted))]" />
-            {files.length ? <FileList files={files} setFiles={setFiles} /> : null}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <button type="button" onClick={() => picker.current?.click()} className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2 text-sm text-[rgb(var(--color-muted))] hover:bg-slate-500/10"><Paperclip className="h-4 w-4" aria-hidden />Belge ekle</button>
-              <button type="button" role="switch" aria-checked={web} onClick={() => setWeb(!web)} className={cn('inline-flex h-9 items-center gap-1.5 rounded-lg px-2 text-sm', web ? 'bg-blue-500/10 font-medium text-blue-700 dark:text-blue-300' : 'text-[rgb(var(--color-muted))] line-through hover:bg-slate-500/10')}><Globe className="h-4 w-4" aria-hidden />Kaynak araştırması</button>
-            </div>
+          <input ref={picker} type="file" multiple hidden accept={ACCEPT} onChange={(e) => { const picked = Array.from(e.target.files ?? []); e.target.value = ''; addFiles(picked) }} />
+          <div className="flex flex-wrap items-center gap-3 px-5 py-4">
+            <Btn onClick={() => picker.current?.click()}><Paperclip className="h-4 w-4" aria-hidden />Belge ekle</Btn>
+            <p className={cn('min-w-0 flex-1 basis-52 text-xs', MUTED)}>{!s ? '' : own ? (notes.length > 40_000 ? `${notes.length.toLocaleString('tr-TR')} / ${OWN_NOTE_MAX.toLocaleString('tr-TR')} karakter` : 'Bu adım ücretsizdir.') : s.ready ? 'Önce plan ve tutar gösterilir; siz onaylamadan araştırma başlamaz.' : `${s.blockText} Dosya yine de açılır; planı ve kaynakları elle girebilirsiniz.`}</p>
+            <Btn type="submit" kind="primary" busy={busy} disabled={!s?.can.research}>{own ? 'Senaryoya geç' : s && !s.ready ? 'Dosyayı aç' : 'Planı hazırla'}<ArrowRight className="h-4 w-4" aria-hidden /></Btn>
           </div>
-          <div role="radiogroup" aria-label="Araştırma derinliği" className="mt-3 flex flex-wrap gap-2">
-            {DEPTHS.map((d) => <button key={d} type="button" role="radio" aria-checked={d === depth} onClick={() => setDepth(d)} className={cn('h-9 rounded-full border px-3.5 text-sm font-medium', d === depth ? 'border-blue-600 bg-blue-600 text-white' : 'border-[rgb(var(--color-border))] hover:bg-slate-500/10')}>{DEPTH_LABEL[d]}</button>)}
-          </div>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            <F label="Başlangıç"><Sel value={kind} onChange={(v) => choose(v as StartKind)} options={START_KINDS.map((k) => [k, START_LABEL[k]] as const)} /></F>
-            <F label="Gazetecilik profili"><Sel value={o.profile} onChange={set('profile')} options={PROFILE_IDS.map((p) => [p, s?.names.profiles[p] ?? DEFAULT_PROFILES[p].name] as const)} /></F>
-          </div>
-          <button type="button" aria-expanded={more} onClick={() => setMore(!more)} className="mt-3 text-sm font-medium text-blue-700 dark:text-blue-300">{more ? 'Ayrıntıları gizle' : 'Bağlantı, tarih, bölge ya da döküm ekle'}</button>
-          {more ? (
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              <div className="sm:col-span-2"><F label="Haber bağlantıları" hint="Her satıra bir adres; en çok 30."><textarea className={AREA} rows={3} value={o.urls} onChange={(e) => set('urls')(e.target.value)} /></F></div>
-              <F label="Başlangıç tarihi"><input type="date" className={FIELD} value={o.from} onChange={(e) => set('from')(e.target.value)} /></F>
-              <F label="Bitiş tarihi"><input type="date" className={FIELD} value={o.to} onChange={(e) => set('to')(e.target.value)} /></F>
-              <F label="İl"><Sel value={o.citySlug} onChange={set('citySlug')} options={[['', 'Bütün Türkiye'], ...TURKISH_PROVINCES.map((p) => [p.slug, p.name] as const)]} /></F>
-              <F label="İlçe ya da bölge"><input className={FIELD} maxLength={120} value={o.region} onChange={(e) => set('region')(e.target.value)} /></F>
-              <div className="sm:col-span-2"><F label="Video ya da ses dökümü" hint="MERCEK video ve ses dosyasını kendisi yazıya dökemiyor. Dökümü buraya yapıştırın."><textarea className={AREA} rows={3} maxLength={60000} value={o.transcript} onChange={(e) => set('transcript')(e.target.value)} /></F></div>
-            </div>
-          ) : null}
-          </>}
-          <input ref={picker} type="file" multiple hidden accept={ACCEPT} onChange={(e) => { const picked = Array.from(e.target.files ?? []); e.target.value = ''; setFiles((l) => [...l, ...picked].slice(0, 10)) }} />
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-            <p className="min-w-0 flex-1 text-xs text-[rgb(var(--color-muted))]">{!s ? '' : own ? 'Bu adım ücretsizdir. Sonraki ekranda türü ve tutarı görüp yazdırırsınız.' : s.ready ? 'Önce yalnız plan hazırlanır. Tahmini tutarı görüp onaylamadan araştırma başlamaz.' : `${s.blockText} Dosya yine de açılır; planı ve kaynakları elle girebilirsiniz.`}</p>
-            <Btn type="submit" kind="primary" busy={busy} disabled={!s?.can.research}>{own ? 'Devam et' : s && !s.ready ? 'Dosyayı aç' : 'Plan hazırla'}</Btn>
-          </div>
-        </form>
-      </section>
+          <details className="border-t border-[rgb(var(--color-border))] px-5 py-3 text-sm">
+            <summary className={cn('cursor-pointer', MUTED)}>{own ? 'Bağlantı da eklemek istiyorum' : 'Araştırmanın derinliği, yeri ve tarihi'}</summary>
+            {own ? <div className="mt-3 pb-2"><F label="Bağlantılar" hint="Her satıra bir adres. Yalnız bu sayfalar okunur, başka arama yapılmaz."><textarea className={AREA} rows={3} value={o.urls} onChange={(e) => set('urls')(e.target.value)} /></F></div> : (
+              <div className="mt-3 grid gap-4 pb-2 sm:grid-cols-2">
+                <F label="Derinlik"><Sel value={depth} onChange={(v) => setDepth(v as Depth)} options={DEPTHS.map((d) => [d, DEPTH_LABEL[d]] as const)} /></F>
+                <F label="Bakış açısı"><Sel value={o.profile} onChange={set('profile')} options={PROFILE_IDS.map((p) => [p, s?.names.profiles[p] ?? DEFAULT_PROFILES[p].name] as const)} /></F>
+                <F label="Neyle başlıyorsunuz?"><Sel value={kind} onChange={(v) => setKind(v as StartKind)} options={START_KINDS.map((k) => [k, START_LABEL[k]] as const)} /></F>
+                <div className="self-end pb-2"><Check checked={web} onChange={setWeb}>İnternette kaynak ara</Check></div>
+                <F label="İl"><Sel value={o.citySlug} onChange={set('citySlug')} options={[['', 'Bütün Türkiye'], ...TURKISH_PROVINCES.map((p) => [p.slug, p.name] as const)]} /></F>
+                <F label="İlçe ya da bölge"><input className={FIELD} maxLength={120} value={o.region} onChange={(e) => set('region')(e.target.value)} /></F>
+                <F label="Başlangıç tarihi"><input type="date" className={FIELD} value={o.from} onChange={(e) => set('from')(e.target.value)} /></F>
+                <F label="Bitiş tarihi"><input type="date" className={FIELD} value={o.to} onChange={(e) => set('to')(e.target.value)} /></F>
+                <div className="sm:col-span-2"><F label="Haber bağlantıları" hint="Her satıra bir adres; en çok 30."><textarea className={AREA} rows={2} value={o.urls} onChange={(e) => set('urls')(e.target.value)} /></F></div>
+                <div className="sm:col-span-2"><F label="Video ya da ses dökümü" hint="MERCEK video ve ses dosyasını yazıya dökemez; dökümü buraya yapıştırın."><textarea className={AREA} rows={3} maxLength={60000} value={o.transcript} onChange={(e) => set('transcript')(e.target.value)} /></F></div>
+              </div>
+            )}
+          </details>
+        </div>
+      </form>
 
-      <Load q={status}>{() => <Allowance s={s!} />}</Load>
-      {recent.data?.items.length ? (
-        <section aria-labelledby="son" className="rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-4">
-          <h2 id="son" className="mb-1 text-sm font-semibold">Son araştırmalar</h2>
-          <ul className="divide-y divide-[rgb(var(--color-border))]">{recent.data.items.slice(0, 5).map((r) => <li key={r.id}><ResearchLine r={r} /></li>)}</ul>
+      <Load q={recent}>{() => recent.data!.items.length ? (
+        <section aria-labelledby="devam">
+          <div className="mb-3 flex items-baseline justify-between gap-3"><h2 id="devam" className="text-lg font-semibold">Kaldığınız yerden</h2><Link href={`${MERCEK_ROOT}/arsiv`} className="text-sm font-medium text-[rgb(var(--text-link))]">Bütün dosyalar</Link></div>
+          <ul className="space-y-2.5">{recent.data!.items.slice(0, 6).map((r) => <li key={r.id}><ResearchLine r={r} contents={contents.data?.items ?? null} /></li>)}</ul>
         </section>
-      ) : null}
-      <p className="text-center text-sm text-[rgb(var(--color-muted))]">Haber ne olduğunu söyler. MERCEK, neden olduğunu sorgular.</p>
+      ) : null}</Load>
+      {s ? <p className={cn('flex flex-wrap gap-x-2 text-sm', MUTED)}><span>{s.key ? `Kalan AI hakkı ${usd(s.key.remainingUsd)}, bugün harcanan ${usd(s.spent.dayUsd)}.` : 'Claude anahtarı eklenmedi.'}</span><Link href={`${MERCEK_ROOT}/butce`} className="text-[rgb(var(--text-link))]">Bütçe</Link></p> : null}
     </div>
   )
 }
@@ -143,13 +130,18 @@ function FileList({ files, setFiles }: { files: File[]; setFiles: (f: (l: File[]
   return <ul className="mb-2 flex flex-wrap gap-1.5">{files.map((f, i) => <li key={i} className="flex max-w-full items-center gap-1 rounded-lg bg-slate-500/10 px-2 py-1 text-xs"><span className="truncate">{f.name}</span><button type="button" aria-label={`${f.name} dosyasını çıkar`} onClick={() => setFiles((l) => l.filter((_, k) => k !== i))}><X className="h-3.5 w-3.5" /></button></li>)}</ul>
 }
 
-export type ResearchItem = { id: string; title: string; own: boolean; state: keyof typeof STATE_LABEL; depth: Depth; profile: string; sources: number; claims: number; verified: number; contents: number; usd: number; updatedAt: string }
-export function ResearchLine({ r }: { r: ResearchItem }) {
+export type ResearchItem = { id: string; title: string; own: boolean; state: ResearchState; depth: Depth; profile: string; sources: number; claims: number; verified: number; contents: number; usd: number; updatedAt: string }
+const STEPS = ['Malzeme', 'Senaryo', 'Stüdyo']
+/** Bir dosya: nerede kalındı ve sıradaki tek iş. İçerikler okunana kadar düğme dosyayı açar. */
+export function ResearchLine({ r, contents }: { r: ResearchItem; contents: ContentItem[] | null }) {
+  const next = contents && r.state !== 'ARCHIVED' ? nextStep(r, contents.filter((c) => c.researchId === r.id)) : null
+  const note: ReactNode = r.own ? `${r.sources} kaynak ve belge` : r.state === 'RESEARCH_COMPLETE' ? `${r.sources} kaynak, ${r.verified} doğrulanmış bulgu` : <Badge tone={stateTone(r.state)}>{STATE_LABEL[r.state]}</Badge>
   return (
-    <Link href={researchHref(r.id)} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3 hover:text-blue-700 dark:hover:text-blue-300">
-      <span className="min-w-0 flex-1 basis-60 font-medium">{r.title}</span>
-      <span className="flex flex-wrap items-center gap-2 text-xs text-[rgb(var(--color-muted))]"><span>{r.sources} kaynak</span><span>{r.own ? `Kendi araştırmam · ${r.contents} içerik` : `${r.verified}/${r.claims} doğrulanmış iddia`}</span><span>{usd(r.usd)}</span><Badge tone={stateTone(r.state)}>{STATE_LABEL[r.state]}</Badge></span>
-    </Link>
+    <div className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-5 py-4">
+      <div className="min-w-0 flex-1 basis-72"><Link href={researchHref(r.id)} className="font-semibold hover:text-[rgb(var(--text-link))]">{r.title}</Link><p className={cn('mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs', MUTED)}><span>{note}</span><span>{date(r.updatedAt)}</span></p></div>
+      {next ? <ol aria-label="İlerleme" className="grid w-52 grid-cols-3 gap-1">{STEPS.map((x, i) => <li key={x} className={cn('text-[11px]', i < next.done ? '' : MUTED)}><span aria-hidden className={cn('mb-1 block h-1 rounded-full', i < next.done ? 'bg-emerald-600' : 'bg-[rgb(var(--color-border))]')} />{x}<span className="sr-only">{i < next.done ? ' tamam' : ' bekliyor'}</span></li>)}</ol> : null}
+      <Link href={next?.href ?? researchHref(r.id)} className="inline-flex h-9 w-44 items-center justify-center rounded-lg border border-[rgb(var(--color-border))] px-3 text-sm font-medium hover:border-[rgb(var(--color-brand))] hover:text-[rgb(var(--text-link))]">{next?.label ?? 'Dosyayı aç'}</Link>
+    </div>
   )
 }
 

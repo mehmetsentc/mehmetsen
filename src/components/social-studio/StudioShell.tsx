@@ -168,7 +168,7 @@ function Workbench({ path, children }: { path: string; children: React.ReactNode
           <span className="min-w-0 flex-1 truncate text-sm font-semibold">{ws.name}</span>
         </div>
         {ws.isTest ? (
-          <p className="flex flex-wrap items-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900 lg:px-8">
+          <p className="flex flex-wrap items-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900 lg:px-8 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/40">
             <TestTag /> {ws.publishOpen ? 'Yayın açık: «Yayınla» dediğiniz içerik bağlı hesaplarda gerçekten paylaşılır.' : 'Bu alandan hiçbir platforma içerik gönderilmez.'}{ws.expiresAt ? ` Erişim bitişi: ${fmtDate(ws.expiresAt)}.` : ''}
           </p>
         ) : null}

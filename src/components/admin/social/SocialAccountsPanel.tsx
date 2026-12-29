@@ -55,7 +55,7 @@ export function SocialAccountsPanel() {
     <section className="rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-3 text-sm shadow-sm" aria-label="Sosyal hesaplar">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-bold text-[rgb(var(--color-text))]">Sosyal hesaplar</h2>
-        <Link href="/admin/social/accounts" className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white">
+        <Link href="/admin/social/accounts" className="inline-flex items-center gap-1.5 rounded-lg bg-[rgb(var(--color-brand))] px-3 py-1.5 text-xs font-semibold text-white">
           <Link2 className="h-3.5 w-3.5" aria-hidden /> Hesapları yönet / yeni hesap ekle
         </Link>
       </div>

@@ -20,11 +20,11 @@ export function Mercek({ section, researchId }: { section: MercekSectionId; rese
   const View = VIEWS[section]
   // Yalnız görünüm: asıl denetim her istekte sunucudadır.
   const denied = user && !hasPermission(user.role as CmsRole, s.need)
-  // Merkez kartı kendi başlığını taşır; üstte ikinci kez yazılmaz.
-  if (section === 'merkez' && !researchId && !denied) return <div className="p-4 text-[rgb(var(--color-text))] md:p-6"><Merkez /><ReauthDialog /></div>
+  // Giriş ekranı ve dosya kendi başlığını taşır; üstte ikinci kez yazılmaz.
+  if ((section === 'merkez' || researchId) && !denied) return <div className="p-4 text-[rgb(var(--color-text))] md:p-8">{researchId ? <Arastirma key={researchId} id={researchId} /> : <Merkez />}<ReauthDialog /></div>
   return (
-    <AdminOsPageShell title="NaHaber MERCEK" subtitle={researchId ? 'Araştırma dosyası' : s.label}>
-      {denied ? <AdminOsErrorState title="Yetkiniz yok" description="Bu bölümü açma yetkiniz bulunmuyor." /> : <div className="min-w-0 text-[rgb(var(--color-text))]">{researchId ? <Arastirma id={researchId} /> : <View />}</div>}
+    <AdminOsPageShell title={s.label}>
+      {denied ? <AdminOsErrorState title="Yetkiniz yok" description="Bu bölümü açma yetkiniz bulunmuyor." /> : <div className="min-w-0 text-[rgb(var(--color-text))]"><View /></div>}
       <ReauthDialog />
     </AdminOsPageShell>
   )

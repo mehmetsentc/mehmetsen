@@ -91,7 +91,7 @@ export default function AuthorsAdminPage() {
             value={search}
             onChange={e => setSearch(e.target.value)}
             placeholder="İsim veya e-posta ara..."
-            className="w-full rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] py-2.5 pl-9 pr-4 text-sm text-[rgb(var(--color-text))] placeholder-[rgb(var(--color-muted))] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+            className="w-full rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] py-2.5 pl-9 pr-4 text-sm text-[rgb(var(--color-text))] placeholder-[rgb(var(--color-muted))] focus:border-[rgb(var(--color-brand))] focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-brand))]/20"
           />
         </div>
 
@@ -121,7 +121,7 @@ export default function AuthorsAdminPage() {
                   <tr key={member.uid} className="transition-colors hover:bg-[rgb(var(--color-surface))]">
                     <td className="px-5 py-4">
                       <div className="flex items-center gap-3">
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 to-purple-600 text-sm font-bold text-white">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[rgb(var(--border-strong))] text-sm font-bold text-white">
                           {member.displayName[0]?.toUpperCase() ?? '?'}
                         </div>
                         <div>

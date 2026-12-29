@@ -8,8 +8,10 @@
  *   • Grafik önizlemesi (tarayıcı canvas — videodakiyle aynı çizim kodu)
  */
 import { useEffect, useRef, useState } from 'react'
-import { BarChart3, Clapperboard, EyeOff, Loader2, Move, Trash2, Wand2 } from 'lucide-react'
+import { BarChart3, Clapperboard, EyeOff, Loader2, Move, Music2, Pause, Play, Trash2, Wand2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { reelsCall } from './reelsApi'
+import type { LibraryTrack } from '@/lib/reels/musicModel'
 import { FRAMES, type BlurBox, type StoryFormat, type StoryScene, type StoryStyle } from '@/lib/story/storyProject'
 import { MOTION_INFO, MOTION_PACKS, MOVE_LABEL, STILL_MOVES, type MotionPack, type ResolvedPack, type StillMove } from '@/lib/story/storyMotion'
 import { emptyGraphic, GRAPHIC_HINT, GRAPHIC_ICONS, GRAPHIC_LABEL, GRAPHIC_TYPES, ICON_LABEL, type GraphicType, type StoryGraphic } from '@/lib/story/storyGraphic'
@@ -44,6 +46,74 @@ export function MotionPackPicker(props: { value: MotionPack; resolved: ResolvedP
 }
 
 // ── proje: karakter çizim yolu ──────────────────────────────────────────────
+/**
+ * MÜZİK DEPOSU seçici (Metinden Video → Müzik aracı). Depodaki etkin parçaları listeler; seçilen parça
+ * stok yatağın yerine çalar. Depo boşsa ya da okunamazsa (yetki yok, ağ) kısa bir not gösterir; stok seçenekler kalır.
+ * Sadece okuma: buradan depoya yükleme / silme yapılmaz (Reels Stüdyosu → Müzik deposu).
+ */
+export function LibraryMusicPicker(props: { value: string | null | undefined; onChange: (id: string | null) => void; onLoaded?: (names: Record<string, string>) => void }) {
+  const [tracks, setTracks] = useState<LibraryTrack[] | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const [playing, setPlaying] = useState<string | null>(null)
+  const player = useRef<HTMLAudioElement | null>(null)
+  const onLoaded = useRef(props.onLoaded)
+  onLoaded.current = props.onLoaded
+  useEffect(() => {
+    let alive = true
+    reelsCall<{ tracks: LibraryTrack[] }>('GET', '/api/admin/social/reels/music').then((r) => {
+      if (!alive) return
+      if (!r.ok) return setErr(r.error)
+      const live = r.data.tracks.filter((t) => t.active && t.url)
+      setTracks(live)
+      onLoaded.current?.(Object.fromEntries(live.map((t) => [t.id, t.name])))
+    })
+    return () => {
+      alive = false
+      player.current?.pause()
+    }
+  }, [])
+  const toggle = (t: LibraryTrack) => {
+    const a = player.current ?? (player.current = new Audio())
+    if (playing === t.id) {
+      a.pause()
+      return setPlaying(null)
+    }
+    a.src = t.url
+    a.currentTime = 0
+    a.onended = () => setPlaying(null)
+    a.play().then(() => setPlaying(t.id)).catch(() => setPlaying(null))
+  }
+  const missing = props.value && tracks && !tracks.some((t) => t.id === props.value)
+  return (
+    <div className="mt-3 space-y-1.5">
+      <span className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-[rgb(var(--color-muted))]"><Music2 className="h-3.5 w-3.5" /> Müzik deposu (kendi yüklediğin müzikler)</span>
+      {tracks === null && !err ? <div className="flex items-center gap-2 text-xs text-[rgb(var(--color-muted))]"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Depo okunuyor…</div> : null}
+      {err ? <div className="text-xs text-[rgb(var(--color-muted))]">Depo okunamadı: {err}</div> : null}
+      {tracks && !tracks.length ? <div className="text-xs text-[rgb(var(--color-muted))]">Depoda etkin müzik yok. Reels Stüdyosu → Müzik deposu'ndan ekleyebilirsin.</div> : null}
+      {missing ? (
+        <div className="flex items-center justify-between rounded-xl border border-amber-500/60 bg-amber-500/10 p-2.5 text-xs">
+          <span>Seçili depo müziği artık depoda yok; stok müzik çalar.</span>
+          <button type="button" onClick={() => props.onChange(null)} className="font-semibold text-red-700 dark:text-red-300">Temizle</button>
+        </div>
+      ) : null}
+      {tracks?.map((t) => {
+        const on = props.value === t.id
+        return (
+          <div key={t.id} className={cn('flex w-full items-center gap-2 rounded-xl border p-2.5 transition', on ? 'border-red-500 bg-red-500/10' : 'border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] hover:border-zinc-400')}>
+            <button type="button" onClick={() => toggle(t)} aria-label={playing === t.id ? 'Durdur' : 'Dinle'} className="grid h-7 w-7 shrink-0 place-items-center rounded-full border border-[rgb(var(--color-border))]">
+              {playing === t.id ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+            </button>
+            <button type="button" onClick={() => props.onChange(on ? null : t.id)} className="flex min-w-0 flex-1 items-center justify-between text-left">
+              <span className="truncate text-[13px] font-semibold">{t.name}</span>
+              <span className="ml-2 shrink-0 text-[10px] text-[rgb(var(--color-muted))]">{Math.round(t.durationMs / 1000)} sn{t.isDefault ? ' · varsayılan' : ''}</span>
+            </button>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 export function CharacterModePicker(props: { value: 'ucretsiz' | 'karakterli'; onChange: (v: 'ucretsiz' | 'karakterli') => void; price: number | null }) {
   const opts = [
     ['ucretsiz', 'Ücretsiz — yapıştırma', 'Arka plan ücretsiz çizilir, karakterin onaylı görseli sahneye yerleştirilir.'],

@@ -35,6 +35,12 @@ export async function POST(request: Request, { params }: Ctx) {
   if (!p) return json({ error: 'Proje bulunamadı', code: 'not_found' }, 404)
   const problem = renderProblem(p)
   if (problem) return json({ error: problem, code: 'not_renderable' }, 409)
+  // MERCEK senaryosu editör onayı olmadan videoya dönüşmez
+  if (p.mercek) {
+    const { renderBlock } = await import('@/lib/mercek/media')
+    const block = await renderBlock(p.mercek).catch(() => 'MERCEK onayı şu an denetlenemiyor; biraz sonra yeniden deneyin.')
+    if (block) return json({ error: block, code: 'mercek_not_approved' }, 409)
+  }
   const key = renderKeyFor(p)
   if (p.render.status === 'ready' && p.render.key === key && p.render.outputUrl) return json({ render: p.render, reused: true })
   const uid = auth.ctx.uid

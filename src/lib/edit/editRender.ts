@@ -20,6 +20,7 @@ import { FRAMES } from '@/lib/story/storyProject'
 import { drawPreset, textPreset } from './textPresets'
 import { drawSticker, setStickerPath2D, sticker } from './stickers'
 import { canvasSize, timeline, voiceHoldMs, type EditAsset, type EditProject, type TextItem, type VideoClip } from './editProject'
+import { scoreBlocks, scoreSamples, wavHeader } from './score'
 import { jobProgress, jobStep } from '@/lib/jobs/jobContext'
 import { needsSections, sectionsOf, sectionTexts } from './editSections'
 import { autoEditPreset, closingSegmentArgs, editFfmpegArgs, flatClip, hdrKindOf, joinSegmentsArgs, stillArgs, type BuildClip, type EditPreset, type HdrKind } from './editFfmpeg'
@@ -38,6 +39,7 @@ const RAILWAY_FFMPEG_MS = 40 * 60 * 1000
 const RAILWAY_LONG_MS = 80 * 60 * 1000
 export const ffmpegBudgetMs = (elapsedMs: number, onRailway = !!process.env.RAILWAY_SERVICE_ID) =>
   onRailway ? RAILWAY_FFMPEG_MS : Math.max(MIN_FFMPEG_MS, EDIT_RENDER_BUDGET_MS - UPLOAD_RESERVE_MS - Math.max(0, elapsedMs))
+const SCORE_RATE = 32_000
 const MAX_BYTES = 200 * 1024 * 1024
 const publicUrl = (name: string) => `https://storage.googleapis.com/${BUCKET}/${name}`
 
@@ -386,6 +388,24 @@ export async function renderEditProject(p: EditProject, key: string, onStep?: (s
         const fx = x.sfx ? path.join(root, 'src/lib/reels/assets/audio/broadcast', `${x.sfx}.wav`) : null
         if (fx && (await fs.stat(fx).then(() => true).catch(() => false))) audio.push({ item: x, path: fx, loop: false })
         else console.warn('[edit-render] ses efekti dosyası yok', x.sfx)
+        continue
+      }
+      if (x.score) {
+        // MÜZİK MOTORU: tarif burada sese dönüşür; bloklar arasında işçi kalp atışına yer bırakılır
+        onStep?.('müzik besteleniyor')
+        const ms = (x.inMs ?? 0) + ((x.endMs ?? tl.total + holdMs) - x.startMs) * (x.speed ?? 1) + 100
+        const wav = path.join(dir, `score_${x.id}.wav`)
+        const fh = await fs.open(wav, 'w')
+        try {
+          await fh.write(wavHeader(scoreSamples(ms, SCORE_RATE), SCORE_RATE))
+          for (const b of scoreBlocks(x.score, ms, SCORE_RATE)) {
+            await fh.write(new Uint8Array(b.buffer))
+            await new Promise((r) => setImmediate(r))
+          }
+        } finally {
+          await fh.close()
+        }
+        audio.push({ item: x, path: wav, loop: false })
         continue
       }
       const bed = bedPath(root, x.music)

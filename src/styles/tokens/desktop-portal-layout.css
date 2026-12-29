@@ -257,7 +257,7 @@ html[data-theme='oled'] .desktop-portal-manset__time {
   height: 100%;
   min-height: 22rem;
   overflow: hidden;
-  background: #0f172a;
+  background: #18191c;
 }
 
 .desktop-portal-hero__shade {
@@ -763,7 +763,7 @@ html[data-theme='oled'] .desktop-portal-manset__time {
   display: block;
   aspect-ratio: 16 / 10;
   overflow: hidden;
-  background: #0f172a;
+  background: #18191c;
 }
 
 .desktop-portal-video__play {

@@ -150,15 +150,15 @@ export function CharacterStudio() {
           <p className="rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-900 dark:bg-emerald-900/30 dark:text-emerald-100">Sıfır maliyet: çizimler Cloudflare'in günlük ücretsiz kotasıyla yapılır.</p>
         ) : null}
         <div className={cn('flex items-center gap-2', shell && 'flex-wrap')}>
-          <button type="button" onClick={() => setTab('hazir')} className={cn('rounded-full border px-3 py-1 text-xs font-bold', tab === 'hazir' ? 'border-blue-600 bg-blue-600 text-white' : 'border-[rgb(var(--color-border))]')}>
+          <button type="button" onClick={() => setTab('hazir')} className={cn('rounded-full border px-3 py-1 text-xs font-bold', tab === 'hazir' ? 'border-[rgb(var(--color-brand))] bg-[rgb(var(--color-brand))] text-white' : 'border-[rgb(var(--color-border))]')}>
             ✨ Hazır karakterler ({CHARACTER_PRESETS.length})
           </button>
           {(['onayli', 'taslak'] as const).map((t) => (
-            <button key={t} type="button" onClick={() => setTab(t)} className={cn('rounded-full border px-3 py-1 text-xs font-bold', tab === t ? 'border-blue-600 bg-blue-600 text-white' : 'border-[rgb(var(--color-border))]')}>
+            <button key={t} type="button" onClick={() => setTab(t)} className={cn('rounded-full border px-3 py-1 text-xs font-bold', tab === t ? 'border-[rgb(var(--color-brand))] bg-[rgb(var(--color-brand))] text-white' : 'border-[rgb(var(--color-border))]')}>
               {t === 'onayli' ? 'Karakterlerim' : 'Taslaklar'} ({list.filter((c) => c.status === t).length})
             </button>
           ))}
-          <button type="button" onClick={() => pick(null)} className="ml-auto flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-bold text-white">
+          <button type="button" onClick={() => pick(null)} className="ml-auto flex items-center gap-1 rounded-lg bg-[rgb(var(--color-brand))] px-3 py-1.5 text-xs font-bold text-white">
             <Plus className="h-3.5 w-3.5" /> Yeni karakter
           </button>
           <button type="button" onClick={() => void load()} className="rounded-lg border border-[rgb(var(--color-border))] p-1.5" aria-label="Yenile">
@@ -172,7 +172,7 @@ export function CharacterStudio() {
             </p>
             <div className="flex flex-wrap gap-1.5">
               {PRESET_GROUPS.map((g) => (
-                <button key={g} type="button" onClick={() => setPresetGroup(g)} className={cn('rounded-full border px-3 py-1 text-xs font-bold', presetGroup === g ? 'border-fuchsia-600 bg-fuchsia-600 text-white' : 'border-[rgb(var(--color-border))]')}>
+                <button key={g} type="button" onClick={() => setPresetGroup(g)} className={cn('rounded-full border px-3 py-1 text-xs font-bold', presetGroup === g ? 'border-[rgb(var(--color-brand))] bg-[rgb(var(--color-brand))] text-white' : 'border-[rgb(var(--color-border))]')}>
                   {g} ({CHARACTER_PRESETS.filter((p) => p.group === g).length})
                 </button>
               ))}
@@ -255,7 +255,7 @@ export function CharacterStudio() {
         </div>
 
         {!sel ? (
-          <button type="button" disabled={busy !== null || !form.name.trim() || form.description.trim().length < 10} onClick={() => void create()} className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-sm font-black text-white disabled:opacity-40">
+          <button type="button" disabled={busy !== null || !form.name.trim() || form.description.trim().length < 10} onClick={() => void create()} className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-[rgb(var(--color-brand))] px-3 py-2 text-sm font-black text-white disabled:opacity-40">
             {busy === 'create' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />} Karakteri çiz
           </button>
         ) : (
@@ -294,7 +294,7 @@ export function CharacterStudio() {
               </button>
               {sel.status === 'onayli' ? (
                 <>
-                  <a href={`/admin/social/studio?characters=${sel.id}`} className="flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-black text-white">
+                  <a href={`/admin/social/studio?characters=${sel.id}`} className="flex items-center gap-1 rounded-lg bg-[rgb(var(--color-brand))] px-3 py-1.5 text-xs font-black text-white">
                     <Video className="h-3.5 w-3.5" /> Bu karakterle video
                   </a>
                   {sel.role === 'sunucu' ? (

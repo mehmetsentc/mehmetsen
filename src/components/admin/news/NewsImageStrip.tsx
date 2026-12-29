@@ -180,7 +180,9 @@ function NewsImagesEditor({
   const addInput = useRef<HTMLInputElement>(null)
   const replaceInput = useRef<HTMLInputElement>(null)
   const replaceAt = useRef<number>(0)
-  const videoUrl = useMemo(() => newsVideoUrlOf(post), [post])
+  // ÇOKLU VİDEO (27 Ara 2026): kayıttaki bütün videolar sırasıyla korunur (ilki eski videoUrl)
+  const videoUrls = useMemo(() => (post.mediaItems ?? []).filter((m) => m.type === 'video').map((m) => m.url), [post])
+  const videoUrl = useMemo(() => videoUrls[0] ?? newsVideoUrlOf(post), [post, videoUrls])
   const dirty = !sameImageList(list, initial)
 
   useEffect(() => {
@@ -253,14 +255,14 @@ function NewsImagesEditor({
       const res = await fetch(`/api/admin/news/${encodeURIComponent(post.id)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify(imagesPayload(list, videoUrl)),
+        body: JSON.stringify({ ...imagesPayload(list, videoUrl), videoUrls: videoUrls.length ? videoUrls : videoUrl ? [videoUrl] : [] }),
       })
       if (!res.ok) {
         const err = (await res.json().catch(() => ({}))) as { error?: string }
         throw new Error(err.error ?? `Kayıt başarısız (${res.status})`)
       }
       toast.success('Görseller kaydedildi')
-      onSaved(postPatchFromImages(list, videoUrl, post.mediaItems))
+      onSaved(postPatchFromImages(list, videoUrls.length ? videoUrls : videoUrl, post.mediaItems))
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Kayıt başarısız')
     } finally {
@@ -396,7 +398,7 @@ function NewsImagesEditor({
           <button type="button" onClick={onClose} disabled={!!busy} className="rounded-lg border border-[rgb(var(--color-border))] px-3 py-1.5 text-xs font-semibold">
             Vazgeç
           </button>
-          <button type="button" onClick={() => void save()} disabled={!dirty || !!busy || !list.length} className="inline-flex items-center gap-1 rounded-lg bg-[#0a1a33] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40 dark:bg-white dark:text-black">
+          <button type="button" onClick={() => void save()} disabled={!dirty || !!busy || !list.length} className="inline-flex items-center gap-1 rounded-lg bg-[#0a1a33] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40">
             {busy === 'save' && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Kaydet
           </button>
         </footer>

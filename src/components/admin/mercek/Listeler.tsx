@@ -6,8 +6,9 @@ import { FileSearch, Folder } from 'lucide-react'
 import { AdminOsEmptyState } from '@/components/admin/os/AdminOsPageShell'
 import { date, num } from '@/components/admin/apiMerkezi/client'
 import { Badge, Btn, Card, FIELD, Load, Sel, useAction } from '@/components/admin/apiMerkezi/ui'
-import { CONTENT_STATES, LABEL_TEXT, RESEARCH_STATES, STATE_LABEL } from '@/lib/mercek/config'
+import { CONTENT_STATES, RESEARCH_STATES, STATE_LABEL } from '@/lib/mercek/config'
 import { MERCEK_ROOT } from '@/lib/mercek/nav'
+import { STUDIO } from '@/lib/mercek/steps'
 import { api, CLAIM_KIND, CLAIM_STATUS, researchHref, stateTone, useMercek, VERIFICATION, type ContentItem, type Detail, type Doc, type Status } from './client'
 import { Harita } from './Harita'
 import { ResearchLine, type ResearchItem } from './Merkez'
@@ -17,11 +18,12 @@ export function Arsiv() {
   const [q, setQ] = useState('')
   const [state, setState] = useState('')
   const d = useDeferredValue(q)
+  const contents = useMercek<{ items: ContentItem[] }>('contents')
   const list = useMercek<{ items: ResearchItem[] }>(`research?q=${encodeURIComponent(d)}&state=${state}`)
   return (
-    <Card title="Araştırma dosyaları" hint="Hiçbir araştırma otomatik silinmez; kaldığı yerden sürdürülebilir.">
+    <Card>
       <div className="mb-2 grid gap-2 sm:grid-cols-[1fr_14rem]"><input aria-label="Araştırma ara" placeholder="Başlık ya da konuda ara" className={FIELD} value={q} onChange={(e) => setQ(e.target.value)} /><Sel label="Durum" value={state} onChange={setState} options={[['', 'Arşiv dışındakiler'], ...RESEARCH_STATES.map((s) => [s, STATE_LABEL[s]] as const)]} /></div>
-      <Load q={list}>{() => (list.data!.items.length ? <ul className="divide-y divide-[rgb(var(--color-border))]">{list.data!.items.map((r) => <li key={r.id}><ResearchLine r={r} /></li>)}</ul> : d || state ? <p className="py-8 text-center text-sm text-[rgb(var(--color-muted))]">Eşleşen araştırma yok.</p> : <AdminOsEmptyState icon={Folder} title="Henüz araştırma yok" description="Bir konu, haber bağlantısı ya da belgeyle ilk dosyayı açın." href={MERCEK_ROOT} hrefLabel="Yeni araştırma" />)}</Load>
+      <Load q={list}>{() => (list.data!.items.length ? <ul className="space-y-2.5">{list.data!.items.map((r) => <li key={r.id}><ResearchLine r={r} contents={contents.data?.items ?? null} /></li>)}</ul> : d || state ? <p className="py-8 text-center text-sm text-[rgb(var(--color-muted))]">Eşleşen araştırma yok.</p> : <AdminOsEmptyState icon={Folder} title="Henüz araştırma yok" description="Bir konu, haber bağlantısı ya da belgeyle ilk dosyayı açın." href={MERCEK_ROOT} hrefLabel="Yeni araştırma" />)}</Load>
     </Card>
   )
 }
@@ -35,7 +37,7 @@ export function Belgeler() {
       <Load q={list}>{() => (list.data!.items.length ? (
         <ul className="divide-y divide-[rgb(var(--color-border))]">{list.data!.items.map((x) => (
           <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
-            <div className="min-w-0 flex-1 basis-60"><button type="button" className="text-left font-medium hover:text-blue-700 dark:hover:text-blue-300" onClick={() => setOpen(x)}>{x.name}</button><p className="text-xs text-[rgb(var(--color-muted))]"><Link href={researchHref(x.research_id)} className="underline">{x.title}</Link> · {num(x.size / 1024, 0)} KB · {date(x.created_at)}</p></div>
+            <div className="min-w-0 flex-1 basis-60"><button type="button" className="text-left font-medium hover:text-[rgb(var(--text-link))]" onClick={() => setOpen(x)}>{x.name}</button><p className="text-xs text-[rgb(var(--color-muted))]"><Link href={researchHref(x.research_id)} className="underline">{x.title}</Link> · {num(x.size / 1024, 0)} KB · {date(x.created_at)}</p></div>
             <Badge tone={x.status === 'ANALYZED' ? 'ok' : x.status === 'FAILED' ? 'bad' : 'mute'}>{x.status === 'ANALYZED' ? 'İncelendi' : x.status === 'FAILED' ? 'İncelenemedi' : 'İnceleme bekliyor'}</Badge>
           </li>
         ))}</ul>
@@ -51,7 +53,7 @@ export function Iliskiler() {
   const id = pick || list.data?.items.find((r) => r.sources > 0)?.id || list.data?.items[0]?.id || null
   const d = useMercek<Detail>(id ? `research/${id}` : null)
   return (
-    <Card title="İlişki haritası" hint="Her bağlantı bir kaynağa dayanır. Aynı fotoğrafta bulunmak ya da aynı sektörde çalışmak tek başına ilişki kanıtı değildir." right={id ? <Link href={`${researchHref(id)}?bolum=iliskiler`} className="text-sm font-medium text-blue-700 dark:text-blue-300">Dosyada düzenle</Link> : null}>
+    <Card title="İlişki haritası" hint="Her bağlantı bir kaynağa dayanır. Aynı fotoğrafta bulunmak ya da aynı sektörde çalışmak tek başına ilişki kanıtı değildir." right={id ? <Link href={`${researchHref(id)}?bolum=iliskiler`} className="text-sm font-medium text-[rgb(var(--text-link))]">Dosyada düzenle</Link> : null}>
       <Load q={list}>{() => (!list.data!.items.length ? <AdminOsEmptyState title="Henüz araştırma yok" description="Harita, araştırma ilerledikçe kendiliğinden oluşur." href={MERCEK_ROOT} hrefLabel="Yeni araştırma" /> : (
         <div className="space-y-3"><Sel label="Araştırma" value={id ?? ''} onChange={setPick} options={list.data!.items.map((r) => [r.id, r.title] as const)} /><Load q={d}>{() => <Harita entities={d.data!.entities} links={d.data!.links} sources={d.data!.sources} />}</Load></div>
       ))}</Load>
@@ -65,18 +67,19 @@ const Contents = ({ group, title, hint }: { group: 'YAZILI' | 'VIDEO'; title: st
   return (
     <Card title={title} hint={hint}>
       <div className="mb-2 max-w-xs"><Sel label="Durum" value={state} onChange={setState} options={[['', 'Bütün durumlar'], ...CONTENT_STATES.map((s) => [s, STATE_LABEL[s]] as const)]} /></div>
-      <Load q={list}>{() => (list.data!.items.length ? <ul className="divide-y divide-[rgb(var(--color-border))]">{list.data!.items.map((c) => <li key={c.id}><ContentLine c={c} /></li>)}</ul> : <AdminOsEmptyState title="Henüz içerik yok" description="Bir araştırma dosyasını açın; Üretim panelinden tür seçip üretin." href={`${MERCEK_ROOT}/arsiv`} hrefLabel="Araştırmaları aç" />)}</Load>
+      <Load q={list}>{() => (list.data!.items.length ? <ul className="divide-y divide-[rgb(var(--color-border))]">{list.data!.items.map((c) => <li key={c.id}><ContentLine c={c} /></li>)}</ul> : <AdminOsEmptyState title="Henüz içerik yok" description="Bir dosyayı açın ve Senaryo adımında ne hazırlanacağını seçin." href={`${MERCEK_ROOT}/arsiv`} hrefLabel="Dosyaları aç" />)}</Load>
     </Card>
   )
 }
 const ContentLine = ({ c }: { c: ContentItem }) => (
-  <Link href={researchHref(c.researchId, c.id)} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3 hover:text-blue-700 dark:hover:text-blue-300">
-    <span className="min-w-0 flex-1 basis-60"><span className="block font-medium">{c.title}</span><span className="block text-xs text-[rgb(var(--color-muted))]">{c.typeName} · {LABEL_TEXT[c.label]} · {c.research}</span></span>
+  <div className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
+    <Link href={researchHref(c.researchId, c.id)} className="min-w-0 flex-1 basis-60 hover:text-[rgb(var(--text-link))]"><span className="block font-medium">{c.title}</span><span className="block text-xs text-[rgb(var(--color-muted))]">{c.typeName}, {c.research}</span></Link>
     <Badge tone={stateTone(c.state)}>{STATE_LABEL[c.state]}</Badge>
-  </Link>
+    {c.group === 'VIDEO' && c.projectId ? <Link href={STUDIO(c.projectId)} className="inline-flex h-9 items-center rounded-lg border border-[rgb(var(--color-border))] px-3 text-sm font-medium hover:border-[rgb(var(--color-brand))]">Stüdyoda aç</Link> : null}
+  </div>
 )
-export const Yorum = () => <Contents group="YAZILI" title="Yorum stüdyosu" hint="Araştırma, analiz ve yorum yazıları. Her yazı bir araştırma dosyasına ve oradaki kaynaklara bağlıdır." />
-export const Reels = () => <Contents group="VIDEO" title="Reels stüdyosu" hint="Reels, YouTube, mini belgesel ve podcast metinleri; seslendirme ve Media Studio aktarımı metnin içindedir." />
+export const Yorum = () => <Contents group="YAZILI" title="Bütün yazılar" hint="Araştırma, analiz ve yorum yazıları. Her yazı bir dosyaya ve oradaki kaynaklara bağlıdır." />
+export const Reels = () => <Contents group="VIDEO" title="Bütün videolar" hint="Seslendirme ve görüntüler stüdyodadır." />
 
 type Review = { contents: ContentItem[]; claims: Array<{ id: string; text: string; status: string; kind: string; note: string; sources: number; research_id: string; title: string }> }
 export function Dogrulama() {

@@ -93,7 +93,7 @@ export default function AiVideoAssistantPage() {
                 {SCRIPT_TYPES.map(st => (
                   <button key={st.id} onClick={() => setScriptType(st.id)}
                     className={cn('flex w-full items-start gap-3 rounded-xl p-3 text-left transition-all',
-                      scriptType === st.id ? 'bg-purple-600 text-white' : 'hover:bg-[rgb(var(--color-surface))]'
+                      scriptType === st.id ? 'bg-[rgb(var(--color-brand))] text-white' : 'hover:bg-[rgb(var(--color-surface))]'
                     )}>
                     <Film className={cn('mt-0.5 h-4 w-4 shrink-0', scriptType === st.id ? 'text-white' : 'text-purple-600')} />
                     <div>
@@ -114,7 +114,7 @@ export default function AiVideoAssistantPage() {
                 {([['formal', 'Resmi'], ['conversational', 'Samimi'], ['urgent', 'Acil']] as [typeof tone, string][]).map(([t, label]) => (
                   <button key={t} onClick={() => setTone(t)}
                     className={cn('rounded-lg py-2 text-xs font-bold transition-colors',
-                      tone === t ? 'bg-purple-600 text-white' : 'border border-[rgb(var(--color-border))] text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]'
+                      tone === t ? 'bg-[rgb(var(--color-brand))] text-white' : 'border border-[rgb(var(--color-border))] text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]'
                     )}>
                     {label}
                   </button>
@@ -136,7 +136,7 @@ export default function AiVideoAssistantPage() {
                     value={topic}
                     onChange={e => setTopic(e.target.value)}
                     placeholder="Örn: Türkiye'nin yeni ekonomi paketi"
-                    className="w-full rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] px-3 py-2.5 text-sm text-[rgb(var(--color-text))] placeholder-[rgb(var(--color-muted))] focus:border-purple-500 focus:outline-none"
+                    className="w-full rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] px-3 py-2.5 text-sm text-[rgb(var(--color-text))] placeholder-[rgb(var(--color-muted))] focus:border-[rgb(var(--color-brand))] focus:outline-none"
                   />
                 </div>
                 <div>
@@ -146,11 +146,11 @@ export default function AiVideoAssistantPage() {
                     onChange={e => setNewsContent(e.target.value)}
                     rows={4}
                     placeholder="Script'e kaynak olacak haber metni..."
-                    className="w-full resize-none rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] p-3 text-sm text-[rgb(var(--color-text))] placeholder-[rgb(var(--color-muted))] focus:border-purple-500 focus:outline-none"
+                    className="w-full resize-none rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] p-3 text-sm text-[rgb(var(--color-text))] placeholder-[rgb(var(--color-muted))] focus:border-[rgb(var(--color-brand))] focus:outline-none"
                   />
                 </div>
                 <button onClick={handleGenerate} disabled={loading}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-purple-600 py-3 text-sm font-bold text-white transition-colors hover:bg-purple-700 disabled:opacity-60">
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-[rgb(var(--color-brand))] py-3 text-sm font-bold text-white transition-colors hover:brightness-110 disabled:opacity-60">
                   {loading ? <><Loader2 className="h-4 w-4 animate-spin" />Script oluşturuluyor...</> : <><Wand2 className="h-4 w-4" />Video Script Oluştur</>}
                 </button>
               </div>

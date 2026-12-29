@@ -156,7 +156,11 @@ export function bedPath(root: string, music: StoryMusic | undefined): string | n
  * Narration + effects + ducked music bed → one WAV. `bedOffset`: where this part starts in
  * the whole video, so the music continues across the parts of a long video.
  */
-export function extrasMixArgs(a: { narration: string; fx: string | null; bed: string | null; bedOffset: number; total: number; output: string }): string[] {
+/** Stok yatağın temel düzeyi; depo parçaları bunun çarpanıyla çalar (en çok 1,5×) */
+export const BED_LEVEL = 0.2
+export const bedLevel = (gain?: number): string => (Math.round(BED_LEVEL * Math.max(0.3, Math.min(1.5, Number.isFinite(gain as number) ? (gain as number) : 1)) * 1000) / 1000).toString()
+
+export function extrasMixArgs(a: { narration: string; fx: string | null; bed: string | null; bedOffset: number; total: number; output: string; /** MÜZİK DEPOSU: parça düzeyi çarpanı (1 = stok) */ bedGain?: number }): string[] {
   const args = ['-hide_banner', '-loglevel', 'error', '-y', '-i', a.narration]
   let idx = 1
   const fxIn = a.fx ? idx++ : -1
@@ -172,7 +176,7 @@ export function extrasMixArgs(a: { narration: string; fx: string | null; bed: st
   }
   if (bedIn > 0) {
     // the bed sits low and dips further while the narrator speaks
-    parts.push(`[${bedIn}:a]aresample=48000,aformat=channel_layouts=stereo,atrim=duration=${t},volume=0.2,afade=t=out:st=${Math.max(0, a.total - 1.2).toFixed(3)}:d=1.2[bed0]`)
+    parts.push(`[${bedIn}:a]aresample=48000,aformat=channel_layouts=stereo,atrim=duration=${t},volume=${bedLevel(a.bedGain)},afade=t=out:st=${Math.max(0, a.total - 1.2).toFixed(3)}:d=1.2[bed0]`)
     parts.push('[bed0][key]sidechaincompress=threshold=0.02:ratio=6:attack=20:release=450[bed]')
     mixIn.push('[bed]')
   } else {

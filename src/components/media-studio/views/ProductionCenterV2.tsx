@@ -67,7 +67,7 @@ function Row({ t, now, open, onToggle }: { t: GorevTask; now: number; open: bool
   return (
     <li id={`gorev-${t.id}`} className={cn('border-b border-[rgb(var(--border-subtle))] last:border-b-0', failed && 'bg-[rgb(var(--st-err-soft))]/40')}>
       <div className={cn('flex items-center gap-4 border-l-[3px] px-4 py-3 max-sm:gap-3', failed ? 'border-l-[rgb(var(--st-err))]' : running ? 'border-l-[rgb(var(--color-brand))]' : 'border-l-transparent')}>
-        <span className={cn('flex h-12 w-12 shrink-0 items-center justify-center rounded-lg max-sm:h-10 max-sm:w-10', failed ? 'bg-[rgb(var(--st-err))] text-white' : running ? 'bg-[rgb(var(--color-brand))] text-white' : 'bg-[rgb(var(--color-surface))] text-[rgb(var(--color-muted))]')}><Icon className="h-5 w-5" aria-hidden="true" /></span>
+        <span className={cn('flex h-12 w-12 shrink-0 items-center justify-center rounded-lg max-sm:h-10 max-sm:w-10', failed ? 'bg-[rgb(var(--st-err-soft))] text-[rgb(var(--st-err))]' : running ? 'bg-[rgb(var(--color-brand))] text-white' : 'bg-[rgb(var(--color-surface))] text-[rgb(var(--color-muted))]')}><Icon className="h-5 w-5" aria-hidden="true" /></span>
         <button type="button" aria-expanded={open} onClick={onToggle} className="min-w-0 flex-1 text-left">
           <span className="st-h3 block truncate">{title}</span>
           <span className="st-meta block truncate">{[t.label, t.category, t.account ? accountLabel(t.account) : null].filter(Boolean).join(' · ')}</span>
@@ -144,7 +144,7 @@ function StatusCard({ def, value, active, onClick }: { def: StatusCardDef; value
       <span
         className={cn(
           'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg max-sm:hidden',
-          def.tone === 'err' && (count > 0 ? 'bg-[rgb(var(--st-err))] text-white' : 'bg-[rgb(var(--color-surface))] text-[rgb(var(--color-muted))]'),
+          def.tone === 'err' && (count > 0 ? 'bg-[rgb(var(--st-err-soft))] text-[rgb(var(--st-err))]' : 'bg-[rgb(var(--color-surface))] text-[rgb(var(--color-muted))]'),
           def.tone === 'run' && (count > 0 ? 'bg-[rgb(var(--color-brand))] text-white' : 'bg-[rgb(var(--color-surface))] text-[rgb(var(--color-muted))]'),
           def.tone === 'ok' && 'bg-[rgb(var(--st-ok-soft))] text-[rgb(var(--st-ok))]',
           def.tone === 'all' && 'bg-[rgb(var(--color-surface))] text-[rgb(var(--color-text))]',

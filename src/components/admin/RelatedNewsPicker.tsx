@@ -133,7 +133,7 @@ export function RelatedNewsPicker({
           onClick={onRewrite}
           disabled={rewriting}
           data-testid="related-news-rewrite"
-          className="mb-2 flex w-full items-center justify-center gap-1.5 rounded-lg bg-violet-600 px-2 py-1.5 text-xs font-semibold text-white hover:bg-violet-700 disabled:opacity-60"
+          className="mb-2 flex w-full items-center justify-center gap-1.5 rounded-lg bg-[rgb(var(--color-brand))] px-2 py-1.5 text-xs font-semibold text-white hover:brightness-110 disabled:opacity-60"
           title="Başlık, spot ve metin yeni gelişmeyi anlatacak, olay kısa hatırlatılacak biçimde yeniden yazılır. Seslendirme ve video bu metinden üretilir."
         >
           <Sparkles className="h-3.5 w-3.5" />
@@ -180,7 +180,7 @@ export function RelatedNewsPicker({
           }}
           disabled={full}
           placeholder={full ? `En çok ${RELATED_NEWS_MAX} önceki haber eklenebilir` : 'Önceki haberi başlıktan ara…'}
-          className="w-full rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] py-2 pl-8 pr-8 text-sm text-[rgb(var(--color-text))] placeholder:text-[rgb(var(--color-muted))] focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-60"
+          className="w-full rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] py-2 pl-8 pr-8 text-sm text-[rgb(var(--color-text))] placeholder:text-[rgb(var(--color-muted))] focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-brand))] disabled:opacity-60"
         />
         {loading ? <Loader2 className="absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 animate-spin text-blue-500" /> : null}
       </div>

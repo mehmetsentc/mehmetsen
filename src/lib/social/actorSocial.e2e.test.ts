@@ -618,6 +618,19 @@ describe('Görev 18 EK — kategori ve konum bazlı hesaplar', () => {
     expect(pick(await targets('admin', 'spr', 'story'), CENTRAL_IG.id)).toMatchObject({ selectable: true })
   })
 
+  it('40’tan fazla kategori (bütün Kıbrıs) kaydedilince son eklenen kategorinin haberi de paylaşılabilir; yanıt ve kayıt eksiksizdir', async () => {
+    const { DEFAULT_CATEGORIES } = await import('@/constants/config')
+    const ids = DEFAULT_CATEGORIES.filter((c) => c.id === 'kibris-haberleri' || c.parentId === 'kibris-haberleri').map((c) => c.id)
+    expect(ids.length).toBeGreaterThan(40)
+    const r = await setScope('admin', CENTRAL_IG.id, { geo: { kind: 'any' }, allCategories: false, categoryIds: ids, formats: ['post', 'story'], manualAccess: 'managers' })
+    expect(r.status).toBe(200)
+    expect(((await r.json()) as { publishScope: { categoryIds: string[] } }).publishScope.categoryIds).toEqual(ids)
+    await seedNews('kbt', { citySlug: '', cityName: '', categoryId: 'kibris-trafik-kazasi' })
+    await seedNews('spr2', { citySlug: '', cityName: '', categoryId: 'spor' })
+    expect(pick(await targets('admin', 'kbt'), CENTRAL_IG.id)).toMatchObject({ selectable: true })
+    expect(pick(await targets('admin', 'spr2'), CENTRAL_IG.id)).toMatchObject({ selectable: false, code: 'outside_category' })
+  })
+
   it('konum + kategori (Antalya Spor) VE ile eşleşir; alt kategori sessizce kapsanmaz; çoklu kategori VEYA', async () => {
     expect((await setScope('admin', ANTALYA_IG.id, { geo: { kind: 'provinces', citySlugs: ['antalya'] }, allCategories: false, categoryIds: ['spor'], formats: ['post'], manualAccess: 'managers' })).status).toBe(200)
     await seedNews('as', { citySlug: 'antalya', categoryId: 'yerel-spor' })

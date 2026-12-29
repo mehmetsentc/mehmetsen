@@ -154,7 +154,7 @@ export function SocialCommentsModeration() {
         </div>
       ) : null}
 
-      {error ? <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p> : null}
+      {error ? <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700 dark:bg-red-500/15 dark:text-red-300">{error}</p> : null}
       {!rows && !error ? (
         <p className="flex items-center gap-2 text-sm text-[rgb(var(--color-muted))]">
           <Loader2 className="h-4 w-4 animate-spin" /> Yükleniyor…

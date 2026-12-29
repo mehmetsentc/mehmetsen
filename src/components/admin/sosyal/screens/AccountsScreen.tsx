@@ -524,7 +524,7 @@ function Select({ label, value, onChange, options, empty = 'Tümü' }: { label: 
 
 function Chip({ active, onClick, label, count, glyph }: { active: boolean; onClick: () => void; label: string; count: number; glyph?: Platform }) {
   return (
-    <button type="button" role="tab" aria-selected={active} onClick={onClick} className={cn('inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold transition-colors', active ? 'border-transparent bg-[rgb(var(--admin-sidebar))] text-white dark:bg-white dark:text-[rgb(var(--admin-sidebar))]' : 'border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] hover:bg-[rgb(var(--color-surface))]', focus)}>
+    <button type="button" role="tab" aria-selected={active} onClick={onClick} className={cn('inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold transition-colors', active ? 'border-transparent bg-[rgb(var(--admin-sidebar))] text-white dark:text-[rgb(var(--admin-sidebar))]' : 'border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] hover:bg-[rgb(var(--color-surface))]', focus)}>
       {/* Siyah logolu platformlar (Threads, TikTok) koyu temada görünmez olmasın: metin rengini kullanır */}
       {glyph ? <span style={{ color: active || glyph === 'threads' || glyph === 'tiktok' ? undefined : PLATFORM[glyph].color }}><PlatformGlyph p={glyph} /></span> : null}
       {label}

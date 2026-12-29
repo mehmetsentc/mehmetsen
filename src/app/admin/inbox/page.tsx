@@ -1049,9 +1049,9 @@ export default function AdminInboxPage() {
                         role="status"
                         className={cn(
                           'flex items-start gap-2 border-b border-[rgb(var(--color-border))] px-3 py-2 text-xs',
-                          bulkNotice.tone === 'ok' && 'bg-emerald-50 text-emerald-800',
-                          bulkNotice.tone === 'warn' && 'bg-amber-50 text-amber-800',
-                          bulkNotice.tone === 'error' && 'bg-red-50 text-red-800',
+                          bulkNotice.tone === 'ok' && 'bg-emerald-50 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300',
+                          bulkNotice.tone === 'warn' && 'bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300',
+                          bulkNotice.tone === 'error' && 'bg-red-50 text-red-800 dark:bg-red-500/15 dark:text-red-300',
                         )}
                       >
                         <span className="flex-1">{bulkNotice.text}</span>

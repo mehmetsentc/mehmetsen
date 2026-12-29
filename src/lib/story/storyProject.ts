@@ -16,6 +16,7 @@ import { maskInnerDots, unmaskDots } from '@/lib/text/sentenceDots'
 import { DEATH_LANGUAGE_RULE } from '@/lib/social/sensitiveNews'
 import { SPOKEN_SCRIPT_RULES } from '@/lib/reels/spokenScriptRules'
 import { FIRST_SECONDS_RULE, voiceEditorBase } from '@/lib/reels/voiceEditor/prompt'
+import { isTrackId } from '@/lib/reels/musicModel'
 import { isMotionPack, isStillMove, resolvePack, type MotionPack, type StillMove } from './storyMotion'
 import { graphicFitsText, parseGraphic, type StoryGraphic } from './storyGraphic'
 import { parseRights, PLATFORM_LIMITS, PLATFORM_NAME, type MediaRights, type MediaShareFormat, type MediaSharePlatform } from '../media/mediaProject'
@@ -560,6 +561,8 @@ export interface StoryProject {
   /** GÖREV 45 */
   voice?: StoryVoice
   music?: StoryMusic
+  /** MÜZİK DEPOSU: seçilen depo parçası; varsa stok yatağın (`music`) yerine çalar. null/yok = stok yatak. */
+  musicTrackId?: string | null
   /** sound effects on scene changes and headline pops */
   sfx?: boolean
   /** HABERDEN-VIDEO: the news item the project was prepared from */
@@ -604,7 +607,7 @@ const bad = <T,>(field: string, message: string): Parsed<T> => ({ ok: false, fie
 
 export const isStyle = (v: unknown): v is StoryStyle => typeof v === 'string' && (STORY_STYLES as readonly string[]).includes(v)
 
-export type StoryMetaInput = { title: string; topic: string; script: string; caption: string; style: StoryStyle; seriesLabel: string; rights: MediaRights; format: StoryFormat; targetMin: TargetMin; voice: StoryVoice; music: StoryMusic; sfx: boolean; characterIds: string[]; imageMode: ImageMode; motion: MotionPack }
+export type StoryMetaInput = { title: string; topic: string; script: string; caption: string; style: StoryStyle; seriesLabel: string; rights: MediaRights; format: StoryFormat; targetMin: TargetMin; voice: StoryVoice; music: StoryMusic; musicTrackId: string | null; sfx: boolean; characterIds: string[]; imageMode: ImageMode; motion: MotionPack }
 
 export function parseMeta(raw: Record<string, unknown>, prev?: StoryProject): Parsed<StoryMetaInput> {
   const has = (k: string) => raw[k] !== undefined
@@ -620,6 +623,7 @@ export function parseMeta(raw: Record<string, unknown>, prev?: StoryProject): Pa
   const style = has('style') ? (isStyle(raw.style) ? raw.style : null) : prev?.style ?? 'paper'
   if (!style) return bad('style', 'Görsel stili geçersiz')
   const title = (has('title') ? cleanText(raw.title, TITLE_MAX) : prev?.title ?? '') || (topic || script).slice(0, 80)
+  const music: StoryMusic = has('music') && isMusic(raw.music) ? raw.music : prev?.music ?? STYLE_THEME[style].defaults?.music ?? 'none'
   return {
     ok: true,
     value: {
@@ -633,7 +637,9 @@ export function parseMeta(raw: Record<string, unknown>, prev?: StoryProject): Pa
       format: has('format') && isFormat(raw.format) ? raw.format : prev?.format ?? 'vertical',
       targetMin: has('targetMin') && isTargetMin(raw.targetMin) ? raw.targetMin : prev?.targetMin ?? 1,
       voice: has('voice') ? parseVoice(raw.voice) : prev?.voice ?? { name: STYLE_THEME[style].defaults?.voice ?? null, rate: STYLE_THEME[style].defaults?.rate ?? null },
-      music: has('music') && isMusic(raw.music) ? raw.music : prev?.music ?? STYLE_THEME[style].defaults?.music ?? 'none',
+      music,
+      // depo parçası yalnız müzik açıkken anlamlı; «Müzik yok» seçilince düşer
+      musicTrackId: music === 'none' ? null : has('musicTrackId') ? (isTrackId(raw.musicTrackId) ? raw.musicTrackId : null) : prev?.musicTrackId ?? null,
       sfx: has('sfx') ? raw.sfx === true : prev?.sfx ?? STYLE_THEME[style].defaults?.sfx ?? false,
       characterIds: has('characterIds') ? (Array.isArray(raw.characterIds) ? [...new Set(raw.characterIds.filter((x): x is string => typeof x === 'string' && /^ch[a-f0-9]{16}$/.test(x)))].slice(0, 4) : []) : prev?.characterIds ?? [],
       imageMode: has('imageMode') && isImageMode(raw.imageMode) ? raw.imageMode : prev?.imageMode ?? 'ucretsiz',
@@ -1054,13 +1060,14 @@ export function cleanSourceText(text: string): string {
     .trim()
 }
 
-export function renderKeyFor(p: Pick<StoryProject, 'scenes' | 'style' | 'seriesLabel' | 'rights' | 'assets'> & { format?: StoryFormat; voice?: StoryVoice; music?: StoryMusic; sfx?: boolean; characterIds?: string[]; imageMode?: ImageMode; motion?: MotionPack; gravity?: 'agir' | null }): string {
+export function renderKeyFor(p: Pick<StoryProject, 'scenes' | 'style' | 'seriesLabel' | 'rights' | 'assets'> & { format?: StoryFormat; voice?: StoryVoice; music?: StoryMusic; musicTrackId?: string | null; sfx?: boolean; characterIds?: string[]; imageMode?: ImageMode; motion?: MotionPack; gravity?: 'agir' | null }): string {
   return hashKey([
     'story-v13-mini-outro',
     resolvePack(p),
     p.voice?.name ?? null,
     p.voice?.rate ?? null,
     p.music ?? 'none',
+    p.music === 'none' ? null : p.musicTrackId ?? null,
     p.sfx === true,
     p.format ?? 'vertical',
     p.style,

@@ -184,7 +184,7 @@ export function ReelsMusicLibrary() {
         })()}
         <div className="mt-2 flex flex-wrap gap-1">
           {catList.map((c) => (
-            <span key={c.id} className={cn('rounded-md px-1.5 py-0.5 text-[10px] font-bold', countFor(c.id) ? 'bg-emerald-100 text-emerald-800' : 'bg-[rgb(var(--color-surface))] text-[rgb(var(--color-muted))]')}>
+            <span key={c.id} className={cn('rounded-md px-1.5 py-0.5 text-[10px] font-bold', countFor(c.id) ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300' : 'bg-[rgb(var(--color-surface))] text-[rgb(var(--color-muted))]')}>
               {c.label}: {countFor(c.id) || 'stok'}
             </span>
           ))}
@@ -236,7 +236,7 @@ export function ReelsMusicLibrary() {
         {view?.tracks.map((t) => (
           <li key={t.id} className={cn('space-y-2 rounded-xl border border-[rgb(var(--color-border))] p-2', !t.active && 'opacity-60')}>
             <div className="flex items-center gap-2">
-              <button type="button" aria-label={playing === t.id ? 'Durdur' : 'Dinle'} onClick={() => play(t)} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-900 text-white dark:bg-white dark:text-slate-900">
+              <button type="button" aria-label={playing === t.id ? 'Durdur' : 'Dinle'} onClick={() => play(t)} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[rgb(var(--color-brand))] text-white">
                 {playing === t.id ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
               </button>
               <input aria-label="Müzik adı" defaultValue={t.name} onBlur={(e) => e.target.value.trim() && e.target.value !== t.name && void save(t, { name: e.target.value })} className="min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1 py-0.5 font-bold hover:border-[rgb(var(--color-border))]" />

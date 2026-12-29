@@ -98,7 +98,7 @@ export function SearchMenu({
   return (
     <AnchoredMenu anchorRef={anchorRef} open={open} onClose={onClose} align={align} width={width} maxHeight={maxHeight} role="listbox" title={title} className="p-0">
       <div className="sticky top-0 z-10 border-b border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] p-2">
-        <div className="flex items-center gap-1.5 rounded-lg border border-[rgb(var(--color-border))] px-2 py-1.5 focus-within:ring-1 focus-within:ring-blue-500">
+        <div className="flex items-center gap-1.5 rounded-lg border border-[rgb(var(--color-border))] px-2 py-1.5 focus-within:ring-1 focus-within:ring-[rgb(var(--color-brand))]">
           <Search className="h-3.5 w-3.5 shrink-0 text-[rgb(var(--color-muted))]" />
           <input
             ref={inputRef}

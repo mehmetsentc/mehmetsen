@@ -149,7 +149,7 @@ export default function FeedQualityPage() {
                   onClick={() => setMode(m)}
                   className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${
                     mode === m
-                      ? 'bg-blue-600 text-white'
+                      ? 'bg-[rgb(var(--color-brand))] text-white'
                       : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200'
                   }`}
                 >
@@ -178,7 +178,7 @@ export default function FeedQualityPage() {
       </div>
 
       {error && (
-        <div className="p-4 mb-6 text-sm text-red-600 bg-red-50 border border-red-200 rounded-xl">
+        <div className="p-4 mb-6 text-sm text-red-600 bg-red-50 border border-red-200 rounded-xl dark:bg-red-500/15 dark:text-red-300 dark:border-red-500/40">
           Hata: {error}
         </div>
       )}

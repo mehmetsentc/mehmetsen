@@ -4,11 +4,11 @@ import { videoEffect } from '@/lib/edit/videoEffects'
 import { SCENE_EFFECTS, type Scene } from './shots'
 
 /** Kurallar değişince artırılır; önceki kuralla kurulmuş proje "güncel" sayılmaz. */
-export const EDIT_VERSION = 1
+export const EDIT_VERSION = 2
 export type EditMode = { /** kapalıysa düz kesme: geçiş, efekt, müzik ve ses efekti yok */ auto: boolean; /** ölüm, ağır şiddet, çocuk ya da istismar */ grave: boolean }
 export type Look = { transition: Transition; effect: string | null; sound: Sfx | null; music: MusicPreset | null }
 
-const CALM_TRANSITIONS: readonly string[] = ['fade', 'dissolve']
+const CALM_TRANSITIONS: readonly string[] = ['fade', 'dissolve', 'fadeblack']
 const CALM_EFFECTS: readonly string[] = ['yavas-zoom', 'film-greni', 'siyah-beyaz-dram', 'sinema-bandi', 'bulanik-sansur', 'gece-mavisi']
 const known = <T extends string>(v: string | undefined, list: readonly T[]): T | null => (v && v !== 'none' && (list as readonly string[]).includes(v) ? (v as T) : null)
 

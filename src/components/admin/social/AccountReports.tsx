@@ -160,7 +160,7 @@ export function AccountReports() {
         </p>
       ) : null}
       <p role="status" aria-live="polite" className={note ? 'text-sm' : 'sr-only'}>{note}</p>
-      {error ? <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p> : null}
+      {error ? <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700 dark:bg-red-500/15 dark:text-red-300">{error}</p> : null}
       {!ready && !error ? <p className="flex items-center gap-2 text-sm"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Yükleniyor…</p> : null}
 
       {ready && data ? (

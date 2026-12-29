@@ -9,8 +9,8 @@
  * Auth: central social-account manager (same as the studio).
  */
 import { json, requireAccountManager } from '@/lib/social/accounts/connect/routeHelpers'
-import { listReels } from '@/lib/reels/reelLibrary'
-import { getAdminFirestore } from '@/lib/firebase/admin'
+import { forgetReel, listReels } from '@/lib/reels/reelLibrary'
+import { getAdminFirestore, getAdminStorage } from '@/lib/firebase/admin'
 import { Collections } from '@/lib/firebase/collections'
 import { categoryLabel } from '@/lib/social/automation/match'
 import { provinceOf } from '@/lib/social/automation/types'
@@ -19,6 +19,18 @@ import { sumMetrics, VIDEO_FORMATS, type EngagementDoc, type EngagementMetrics }
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+
+/** TOPLU HABER (29 Ara 2026): bülten videosunun kimliği; yayın kaydı da aynı anahtarla tutulur. */
+const DIGEST_PREFIX = 'digest_'
+
+async function digestItems(limit: number) {
+  const { listDigests } = await import('@/lib/reels/digestService')
+  return (await listDigests(limit)).map((d) => ({
+    newsId: `${DIGEST_PREFIX}${d.id}`, slug: null, headline: d.title, url: d.url, coverUrl: d.coverUrl ?? null, seconds: d.seconds,
+    persona: null, style: null, media: null, by: d.by, createdAt: new Date(d.createdAt).toISOString(), updatedAt: new Date(d.createdAt).toISOString(), renders: 1,
+    digest: { id: d.id, caption: d.caption, count: d.newsIds?.length ?? 0 },
+  }))
+}
 
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null)
 
@@ -42,12 +54,39 @@ export interface LibraryShare {
 
 const chunks = <T,>(a: T[], n: number) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n))
 
+/** HATALI VİDEO (28 Ara 2026): kaydedilen video silinir (dosya + kapak + kütüphane kaydı); haber «Paylaş» ile yeniden üretir. */
+export async function DELETE(request: Request) {
+  const auth = await requireAccountManager(request, { mutation: true })
+  if ('response' in auth) return auth.response
+  const newsId = new URL(request.url).searchParams.get('newsId') ?? ''
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(newsId)) return json({ error: 'newsId gerekli' }, 400)
+  try {
+    if (newsId.startsWith(DIGEST_PREFIX)) {
+      const { deleteDigest } = await import('@/lib/reels/digestService')
+      return (await deleteDigest(newsId.slice(DIGEST_PREFIX.length))) ? json({ ok: true, newsId }) : json({ error: 'Toplu video bulunamadı' }, 404)
+    }
+    const { reelStoragePath, reelCoverStoragePath, REEL_BUCKET } = await import('@/lib/reels/reelService')
+    const bucket = getAdminStorage().bucket(REEL_BUCKET)
+    for (const p of [reelStoragePath(newsId), reelCoverStoragePath(newsId)]) {
+      await bucket.file(p).delete({ ignoreNotFound: true }).catch(() => undefined)
+    }
+    await forgetReel(newsId)
+    return json({ ok: true, newsId })
+  } catch (err) {
+    return json({ error: err instanceof Error ? err.message : 'Silinemedi' }, 500)
+  }
+}
+
 export async function GET(request: Request) {
   const auth = await requireAccountManager(request, { mutation: false })
   if ('response' in auth) return auth.response
   const limit = Math.min(120, Math.max(1, Number(new URL(request.url).searchParams.get('limit')) || 60))
   try {
-    const items = await listReels(limit)
+    // toplu=1: bülten videoları da listelenir (paylaşımı ayrı uçtan yapılır; bunu bilmeyen ekranlar istemez)
+    const [reels, digests] = await Promise.all([listReels(limit), new URL(request.url).searchParams.get('toplu') === '1' ? digestItems(limit) : []])
+    const items = digests.length
+      ? [...reels.map((r) => ({ ...r, digest: null })), ...digests].sort((a, b) => Date.parse(b.updatedAt ?? '') - Date.parse(a.updatedAt ?? '') || 0).slice(0, limit)
+      : reels.map((r) => ({ ...r, digest: null }))
     const db = getAdminFirestore()
     const ids = items.map((i) => i.newsId)
     const [news, eng] = ids.length
@@ -81,7 +120,7 @@ export async function GET(request: Request) {
       items: items.map((it) => {
         const n = newsById.get(it.newsId)
         const e = engById.get(it.newsId)
-        const categoryId = str(n?.categoryId)
+        const categoryId = it.digest ? 'toplu-haber' : str(n?.categoryId)
         const citySlug = provinceOf(str(n?.citySlug) ?? '') || null
         const targets = Object.values(e?.targets ?? {})
         const engagement: LibraryEngagement | null = e
@@ -95,7 +134,7 @@ export async function GET(request: Request) {
         return {
           ...it,
           categoryId,
-          categoryName: categoryId ? categoryLabel(categoryId) : null,
+          categoryName: it.digest ? 'Toplu haber' : categoryId ? categoryLabel(categoryId) : null,
           citySlug,
           cityName: str(n?.cityName) ?? (citySlug ? citySlug : null),
           districtName: str(n?.districtName),

@@ -111,8 +111,8 @@ async function call<T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string
 const sec = (ms: number) => `${(ms / 1000).toFixed(1).replace('.', ',')} sn`
 const mmss = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, '0')}`
 const field = 'w-full rounded-lg border border-[rgb(var(--color-border))] bg-transparent px-2.5 py-2 text-sm'
-const chip = (on: boolean) => cn('inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold', on ? 'border-fuchsia-600 bg-fuchsia-600 text-white' : 'border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]')
-const card = (on: boolean) => cn('rounded-xl border p-3 text-left transition', on ? 'border-fuchsia-600 ring-2 ring-fuchsia-500/30' : 'border-[rgb(var(--color-border))] hover:border-fuchsia-300')
+const chip = (on: boolean) => cn('inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold', on ? 'border-[rgb(var(--color-brand))] bg-[rgb(var(--color-brand))] text-white' : 'border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]')
+const card = (on: boolean) => cn('rounded-xl border p-3 text-left transition', on ? 'border-[rgb(var(--color-border))] ring-2 ring-fuchsia-500/30' : 'border-[rgb(var(--color-border))] hover:border-fuchsia-300')
 const PALETTE = ['#ff2d95', '#f5c518', '#a3e635', '#22d3ee', '#8b5cf6', '#ff5a1f', '#d4af37', '#ffffff', '#e11d48', '#2563eb']
 
 function H({ children, hint }: { children: ReactNode; hint?: string }) {
@@ -204,12 +204,12 @@ export function ListStudio({ studio = 'muzik' }: { studio?: Studio }) {
   if (studio === 'etkinlik')
     return (
       <div className="space-y-5">
-        <div className="flex flex-wrap items-start gap-3 rounded-xl border border-fuchsia-200 bg-fuchsia-50 px-4 py-3 text-sm text-fuchsia-900 dark:border-fuchsia-500/30 dark:bg-fuchsia-500/10 dark:text-fuchsia-200">
+        <div className="flex flex-wrap items-start gap-3 rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] px-4 py-3 text-sm text-[rgb(var(--color-text))]">
           <CalendarDays className="mt-0.5 h-4 w-4 shrink-0" />
           <div className="min-w-0 flex-1">
             Yeni etkinlik videosu <b>Etkinlik Masası</b>'ndan kurulur: il ve tarih (bugün / bu hafta / yaklaşan) seçin, etkinlikleri işaretleyin, videonun hazırlanacağı hesabı seçin. Hesap adı videoya filigran olarak eklenir; NaHaber logosu bulunmaz.
           </div>
-          <a href="/admin/events?video=1" className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-fuchsia-600 px-3 text-sm font-bold text-white">
+          <a href="/admin/events?video=1" className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[rgb(var(--color-brand))] px-3 text-sm font-bold text-white">
             <Plus className="h-4 w-4" /> Etkinlik seç
           </a>
         </div>
@@ -244,7 +244,7 @@ export function ListStudio({ studio = 'muzik' }: { studio?: Studio }) {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-start gap-3 rounded-xl border border-fuchsia-200 bg-fuchsia-50 px-4 py-3 text-sm text-fuchsia-900 dark:border-fuchsia-500/30 dark:bg-fuchsia-500/10 dark:text-fuchsia-200">
+      <div className="flex items-start gap-3 rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] px-4 py-3 text-sm text-[rgb(var(--color-text))]">
         <Sparkles className="mt-0.5 h-4 w-4 shrink-0" />
         <div>
           {studio === 'teknoloji' ? (
@@ -263,12 +263,12 @@ export function ListStudio({ studio = 'muzik' }: { studio?: Studio }) {
             return (
               <button key={t} type="button" onClick={() => setType(t)} className={card(type === t)}>
                 <div className="flex items-center gap-1.5 text-sm font-extrabold">
-                  {type === t && <Check className="h-4 w-4 text-fuchsia-600" />}
+                  {type === t && <Check className="h-4 w-4 text-[rgb(var(--color-text))]" />}
                   {T.category === 'sinema' ? <Film className="h-4 w-4" /> : T.category === 'teknoloji' ? <Cpu className="h-4 w-4" /> : <ListOrdered className="h-4 w-4" />}
                   {T.label}
                 </div>
                 <div className="mt-0.5 text-[12px] text-[rgb(var(--color-muted))]">{T.mode === 'urun' ? T.source : T.title}</div>
-                <div className="mt-1 text-[11.5px] font-semibold text-fuchsia-700 dark:text-fuchsia-300">Sunum: {LIST_PACK_INFO[T.pack].label}</div>
+                <div className="mt-1 text-[11.5px] font-semibold text-[rgb(var(--color-text))]">Sunum: {LIST_PACK_INFO[T.pack].label}</div>
               </button>
             )
           })}
@@ -284,7 +284,7 @@ export function ListStudio({ studio = 'muzik' }: { studio?: Studio }) {
             ya da
             <input type="number" min={1} max={LIST_LIMITS.items} value={count} onChange={(e) => setCount(Math.max(1, Math.min(LIST_LIMITS.items, Math.round(Number(e.target.value) || 1))))} className="w-20 rounded-lg border border-[rgb(var(--color-border))] bg-transparent px-2 py-1.5" />
           </label>
-          <button type="button" disabled={busy} onClick={startNew} className="ml-auto inline-flex h-10 items-center gap-2 rounded-xl bg-fuchsia-600 px-4 text-sm font-bold text-white disabled:opacity-60">
+          <button type="button" disabled={busy} onClick={startNew} className="ml-auto inline-flex h-10 items-center gap-2 rounded-xl bg-[rgb(var(--color-brand))] px-4 text-sm font-bold text-white disabled:opacity-60">
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} {LIST_TYPE_INFO[type].label} {modeOf(type) === 'urun' ? `(${count} bölüm)` : count} oluştur
           </button>
         </div>
@@ -314,7 +314,7 @@ export function ListStudio({ studio = 'muzik' }: { studio?: Studio }) {
                   </div>
                 </button>
                 <div className="px-3 pb-3">
-                  <button type="button" disabled={busy} onClick={() => void create({ copyOf: l.id })} className="inline-flex items-center gap-1 text-[12px] font-semibold text-fuchsia-700 dark:text-fuchsia-300">
+                  <button type="button" disabled={busy} onClick={() => void create({ copyOf: l.id })} className="inline-flex items-center gap-1 text-[12px] font-semibold text-[rgb(var(--color-text))]">
                     <Copy className="h-3.5 w-3.5" /> Bu haftaya kopyala
                   </button>
                 </div>
@@ -586,8 +586,8 @@ function ListEditor({ id, isNew, onCreated, onBack }: { id: string; isNew?: NewL
 
       <div className="flex flex-wrap gap-2">
         {STEPS.map(([k, label, Icon], i) => (
-          <button key={k} type="button" onClick={() => setStep(k)} className={cn('inline-flex h-10 items-center gap-2 rounded-xl border px-3 text-sm font-bold', step === k ? 'border-fuchsia-600 bg-fuchsia-600 text-white' : 'border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]')}>
-            <span className={cn('flex h-5 w-5 items-center justify-center rounded-full text-[11px]', step === k ? 'bg-white text-fuchsia-700' : 'bg-[rgb(var(--color-border))]')}>{i + 1}</span>
+          <button key={k} type="button" onClick={() => setStep(k)} className={cn('inline-flex h-10 items-center gap-2 rounded-xl border px-3 text-sm font-bold', step === k ? 'border-[rgb(var(--color-brand))] bg-[rgb(var(--color-brand))] text-white' : 'border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]')}>
+            <span className={cn('flex h-5 w-5 items-center justify-center rounded-full text-[11px]', step === k ? 'bg-[rgb(var(--color-card))] text-[rgb(var(--color-text))]' : 'bg-[rgb(var(--color-border))]')}>{i + 1}</span>
             <Icon className="h-4 w-4" /> {l.studio === 'etkinlik' ? ETK_LABEL[k] : label}
           </button>
         ))}
@@ -608,7 +608,7 @@ function ListEditor({ id, isNew, onCreated, onBack }: { id: string; isNew?: NewL
             <button type="button" disabled={step === 'liste'} onClick={() => setStep(STEPS[Math.max(0, STEPS.findIndex((s) => s[0] === step) - 1)]![0])} className="h-9 rounded-xl border border-[rgb(var(--color-border))] px-3 text-sm font-semibold disabled:opacity-40">
               Geri
             </button>
-            <button type="button" disabled={step === 'cikti'} onClick={() => setStep(STEPS[Math.min(STEPS.length - 1, STEPS.findIndex((s) => s[0] === step) + 1)]![0])} className="h-9 rounded-xl bg-fuchsia-600 px-4 text-sm font-bold text-white disabled:opacity-40">
+            <button type="button" disabled={step === 'cikti'} onClick={() => setStep(STEPS[Math.min(STEPS.length - 1, STEPS.findIndex((s) => s[0] === step) + 1)]![0])} className="h-9 rounded-xl bg-[rgb(var(--color-brand))] px-4 text-sm font-bold text-white disabled:opacity-40">
               Sonraki adım
             </button>
           </div>
@@ -677,7 +677,7 @@ function EventListStep({ l, patch, onSelect }: StepProps & ServerProps & { onSel
         <H hint="Sıra videodaki sırayı belirler. Tarih, saat, mekân ve bilet bilgisi kartta yazılır ve anlatımda okunur.">Etkinlikler ({l.items.length})</H>
         {l.items.map((x, i) => (
           <div key={x.id} className="grid grid-cols-[34px_minmax(0,1fr)] items-start gap-2 rounded-xl border border-[rgb(var(--color-border))] p-2.5" onFocus={() => onSelect(i)}>
-            <div className="flex h-9 items-center justify-center rounded-lg bg-fuchsia-600 text-sm font-black text-white">{i + 1}</div>
+            <div className="flex h-9 items-center justify-center rounded-lg bg-[rgb(var(--color-brand))] text-sm font-black text-white">{i + 1}</div>
             <div className="space-y-2">
               <input value={x.title} onChange={(e) => upd(i, { title: e.target.value })} placeholder="Etkinlik adı" className={field} />
               {x.event && (
@@ -701,7 +701,7 @@ function EventListStep({ l, patch, onSelect }: StepProps & ServerProps & { onSel
             </div>
           </div>
         ))}
-        <a href="/admin/events?video=1" className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-dashed border-fuchsia-400 px-3 text-sm font-semibold text-fuchsia-700 dark:text-fuchsia-300">
+        <a href="/admin/events?video=1" className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-dashed border-[rgb(var(--color-border))] px-3 text-sm font-semibold text-[rgb(var(--color-text))]">
           <Plus className="h-4 w-4" /> Başka etkinliklerle yeni video
         </a>
       </div>
@@ -783,7 +783,7 @@ function ListStepInner({ l, patch, onSelect, flush, takeServer }: StepProps & Se
           </span>
         </H>
         <textarea value={paste} onChange={(e) => setPaste(e.target.value)} rows={4} placeholder={T.category === 'sinema' ? '1. Film adı\n2. Film adı - Tür' : '1. Sanatçı - Şarkı\n2. Sanatçı - Şarkı'} className={field} />
-        <button type="button" disabled={!paste.trim()} onClick={importPaste} className="h-9 rounded-xl bg-fuchsia-600 px-4 text-sm font-bold text-white disabled:opacity-40">
+        <button type="button" disabled={!paste.trim()} onClick={importPaste} className="h-9 rounded-xl bg-[rgb(var(--color-brand))] px-4 text-sm font-bold text-white disabled:opacity-40">
           Sıralara aktar
         </button>
       </div>
@@ -792,7 +792,7 @@ function ListStepInner({ l, patch, onSelect, flush, takeServer }: StepProps & Se
         <H hint={urun ? 'Her bölüm bir özellik / başlık: kartta büyük ad + açıklama, klipte özellik paneli.' : tech ? '1 = zirve. Fiyat ve özellikler klipte panel olarak görünür; fiyat anonsta okunur.' : '1 = zirve. Değişim ve hafta bilgisi sıra kartında rozet olarak görünür ve anonsta okunur.'}>{urun ? 'Bölümler' : 'Sıralar'}</H>
         {l.items.map((x, i) => (
           <div key={x.id} className="grid grid-cols-[34px_minmax(0,1fr)] items-start gap-2 rounded-xl border border-[rgb(var(--color-border))] p-2.5" onFocus={() => onSelect(i)}>
-            <div className="flex h-9 items-center justify-center rounded-lg bg-fuchsia-600 text-sm font-black text-white">{i + 1}</div>
+            <div className="flex h-9 items-center justify-center rounded-lg bg-[rgb(var(--color-brand))] text-sm font-black text-white">{i + 1}</div>
             <div className="space-y-2">
               <div className="grid gap-2 sm:grid-cols-2">
                 <input value={x.title} onChange={(e) => upd(i, { title: e.target.value })} placeholder={T.titleLabel ?? (T.category === 'sinema' ? 'Film / dizi adı' : T.category === 'kisi' ? 'DJ adı' : 'Şarkı adı')} className={field} />
@@ -833,7 +833,7 @@ function ListStepInner({ l, patch, onSelect, flush, takeServer }: StepProps & Se
             </div>
           </div>
         ))}
-        <button type="button" disabled={l.items.length >= LIST_LIMITS.items} onClick={() => setItems([...l.items, newListItem()])} className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-dashed border-fuchsia-400 px-3 text-sm font-semibold text-fuchsia-700 disabled:opacity-40 dark:text-fuchsia-300">
+        <button type="button" disabled={l.items.length >= LIST_LIMITS.items} onClick={() => setItems([...l.items, newListItem()])} className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-dashed border-[rgb(var(--color-border))] px-3 text-sm font-semibold text-[rgb(var(--color-text))] disabled:opacity-40">
           <Plus className="h-4 w-4" /> {urun ? 'Bölüm ekle' : 'Sıra ekle'}
         </button>
       </div>
@@ -981,7 +981,7 @@ function ClipStep({ l, patch, flush, takeServer, sel, onSelect }: StepProps & Se
 
       <div className="flex flex-wrap gap-1.5">
         {l.items.map((x, j) => (
-          <button key={x.id} type="button" onClick={() => onSelect(j)} className={cn('h-9 min-w-9 rounded-lg border px-2 text-sm font-black', j === i ? 'border-fuchsia-600 bg-fuchsia-600 text-white' : x.media ? 'border-emerald-400 text-emerald-700 dark:text-emerald-300' : 'border-[rgb(var(--color-border))]')}>
+          <button key={x.id} type="button" onClick={() => onSelect(j)} className={cn('h-9 min-w-9 rounded-lg border px-2 text-sm font-black', j === i ? 'border-[rgb(var(--color-brand))] bg-[rgb(var(--color-brand))] text-white' : x.media ? 'border-emerald-400 text-emerald-700 dark:text-emerald-300' : 'border-[rgb(var(--color-border))]')}>
             {j + 1}
           </button>
         ))}
@@ -1062,14 +1062,14 @@ function ItemClip({ l, i, patch, flush, takeServer }: StepProps & ServerProps & 
   return (
     <div className="space-y-3 rounded-xl border border-[rgb(var(--color-border))] p-3">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-fuchsia-600 text-sm font-black text-white">{i + 1}</span>
+        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[rgb(var(--color-brand))] text-sm font-black text-white">{i + 1}</span>
         <div className="min-w-0 flex-1">
           <div className="truncate text-sm font-extrabold">{x.title || 'Adsız sıra'}</div>
           <div className="truncate text-[12px] text-[rgb(var(--color-muted))]">{x.subtitle}</div>
         </div>
         <input ref={clipIn} type="file" accept="video/*,image/*" hidden onChange={(e) => void upload(e.target.files?.[0], 'clip').finally(() => (e.target.value = ''))} />
         <input ref={coverIn} type="file" accept="image/*" hidden onChange={(e) => void upload(e.target.files?.[0], 'cover').finally(() => (e.target.value = ''))} />
-        <button type="button" disabled={pct !== null} onClick={() => clipIn.current?.click()} className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-fuchsia-600 px-3 text-sm font-bold text-white disabled:opacity-60">
+        <button type="button" disabled={pct !== null} onClick={() => clipIn.current?.click()} className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[rgb(var(--color-brand))] px-3 text-sm font-bold text-white disabled:opacity-60">
           {pct !== null ? <Loader2 className="h-4 w-4 animate-spin" /> : <Clapperboard className="h-4 w-4" />} {pct !== null ? `%${pct}` : x.media ? 'Klibi değiştir' : 'Klip / fragman yükle'}
         </button>
         <button type="button" disabled={pct !== null} onClick={() => coverIn.current?.click()} className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[rgb(var(--color-border))] px-3 text-sm font-semibold">
@@ -1081,7 +1081,7 @@ function ItemClip({ l, i, patch, flush, takeServer }: StepProps & ServerProps & 
           <div className="flex flex-wrap items-center gap-2">
             <Link2 className="h-4 w-4" />
             <input value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://… doğrudan video / görsel bağlantısı (.mp4, .jpg)" className="h-9 min-w-[240px] flex-1 rounded-lg border border-[rgb(var(--color-border))] bg-transparent px-2 text-sm" />
-            <button type="button" disabled={pct !== null || !link.trim()} onClick={() => void addLink()} className="h-9 rounded-xl border border-fuchsia-500 px-3 text-sm font-bold text-fuchsia-700 disabled:opacity-40 dark:text-fuchsia-300">Bağlantıdan ekle</button>
+            <button type="button" disabled={pct !== null || !link.trim()} onClick={() => void addLink()} className="h-9 rounded-xl border border-[rgb(var(--color-border))] px-3 text-sm font-bold text-[rgb(var(--color-text))] disabled:opacity-40">Bağlantıdan ekle</button>
           </div>
           <p className="text-[12px] text-[rgb(var(--color-muted))]">Konser videosu, afiş ya da mekân görseli: cihazdan yükleyin ya da doğrudan dosya bağlantısı verin (YouTube / Instagram sayfa bağlantıları indirilemez). Video ≤ 200 MB. Masada hakkı «Bilinmiyor» olan medya otomatik kullanılmaz.</p>
         </div>
@@ -1165,7 +1165,7 @@ function EventAudio({ l, x, upd, now }: { l: ListProject; x: ListItem; upd: (p: 
   const narr = Math.min(x.narrStartMs, Math.max(0, total - 1_500))
   const pct = (ms: number) => `${Math.max(0, Math.min(100, (ms / Math.max(1, total)) * 100))}%`
   return (
-    <div className="space-y-3 rounded-xl border border-fuchsia-300/60 bg-fuchsia-50/40 p-3 dark:bg-fuchsia-500/5">
+    <div className="space-y-3 rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] p-3">
       <div className="text-sm font-extrabold">Ses sırası ve anlatım · bölüm {sec(total)}</div>
       {video && (
         <div className="flex flex-wrap gap-2">
@@ -1189,7 +1189,7 @@ function EventAudio({ l, x, upd, now }: { l: ListProject; x: ListItem; upd: (p: 
         </div>
       )}
       <div className="relative h-14 rounded-lg bg-neutral-900 text-[10.5px] font-bold text-white">
-        <div className="absolute inset-y-0 left-0 rounded-l-lg bg-sky-600/70" style={{ width: pct(narr) }} />
+        <div className="absolute inset-y-0 left-0 rounded-l-lg bg-[rgb(var(--color-surface))]" style={{ width: pct(narr) }} />
         <div className="absolute top-0 h-1/2 rounded bg-fuchsia-600" style={{ left: pct(narr), width: voiceMs ? pct(voiceMs) : '30%' }} />
         <span className="absolute left-2 top-1">{video && x.ownFirst ? 'Videonun sesi' : 'Başlık'}</span>
         <span className="absolute top-1" style={{ left: `calc(${pct(narr)} + 6px)` }}>Anlatım{voiceMs ? ` ${sec(voiceMs)}` : ' (ses üretilmedi)'}</span>
@@ -1249,7 +1249,7 @@ function PresentStep({ l, patch, flush, takeServer }: StepProps & ServerProps) {
           {packsOf(l.studio).map((p) => (
             <button key={p} type="button" onClick={() => applyPack(p)} className={card(l.pack === p)}>
               <div className="flex items-center gap-1.5 text-sm font-extrabold">
-                {l.pack === p && <Check className="h-4 w-4 text-fuchsia-600" />}
+                {l.pack === p && <Check className="h-4 w-4 text-[rgb(var(--color-text))]" />}
                 <span className="inline-block h-3 w-3 rounded-full" style={{ background: LIST_PACK_INFO[p].accent }} /> {LIST_PACK_INFO[p].label}
               </div>
               <div className="text-[12px] text-[rgb(var(--color-muted))]">{LIST_PACK_INFO[p].desc}</div>
@@ -1315,7 +1315,7 @@ function PresentStep({ l, patch, flush, takeServer }: StepProps & ServerProps) {
           <button type="button" onClick={async () => { if (await askConfirm('Bütün anonslar şablondan yeniden yazılsın mı?', { ok: 'Yeniden yaz', danger: true })) writeAll(false) }} className="h-9 rounded-xl border border-[rgb(var(--color-border))] px-3 text-sm font-semibold">
             Hepsini yeniden yaz
           </button>
-          <button type="button" disabled={!l.voiceOn || !missing || !!busy} onClick={() => void generate()} className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-fuchsia-600 px-4 text-sm font-bold text-white disabled:opacity-40">
+          <button type="button" disabled={!l.voiceOn || !missing || !!busy} onClick={() => void generate()} className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[rgb(var(--color-brand))] px-4 text-sm font-bold text-white disabled:opacity-40">
             {busy === 'voice' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mic className="h-4 w-4" />} Seslendirmeleri oluştur{missing ? ` (${missing} satır)` : ' — hazır'}
           </button>
         </div>
@@ -1350,7 +1350,7 @@ function StyleStep({ l, patch }: StepProps) {
         <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
           {AD_TEXT_STYLES.map((s) => (
             <button key={s} type="button" onClick={() => patch({ textStyle: s })} className={card(l.textStyle === s)}>
-              <div className="flex items-center gap-1.5 text-sm font-extrabold">{l.textStyle === s && <Check className="h-4 w-4 text-fuchsia-600" />}{AD_TEXT_STYLE_INFO[s].label}</div>
+              <div className="flex items-center gap-1.5 text-sm font-extrabold">{l.textStyle === s && <Check className="h-4 w-4 text-[rgb(var(--color-text))]" />}{AD_TEXT_STYLE_INFO[s].label}</div>
               <div className="text-[12px] text-[rgb(var(--color-muted))]">{AD_TEXT_STYLE_INFO[s].desc}</div>
             </button>
           ))}
@@ -1360,7 +1360,7 @@ function StyleStep({ l, patch }: StepProps) {
         <H>Renk</H>
         <div className="flex flex-wrap items-center gap-2">
           {PALETTE.map((c) => (
-            <button key={c} type="button" title={c} onClick={() => patch({ accent: c })} className={cn('h-8 w-8 rounded-full border-2', l.accent === c ? 'border-fuchsia-600 ring-2 ring-fuchsia-500/40' : 'border-white/40')} style={{ background: c }} />
+            <button key={c} type="button" title={c} onClick={() => patch({ accent: c })} className={cn('h-8 w-8 rounded-full border-2', l.accent === c ? 'border-[rgb(var(--color-border))] ring-2 ring-fuchsia-500/40' : 'border-white/40')} style={{ background: c }} />
           ))}
           <input type="color" value={l.accent} onChange={(e) => patch({ accent: e.target.value })} className="h-8 w-12 rounded" />
         </div>
@@ -1511,7 +1511,7 @@ function VideoOutput({ l, patch, flush, takeServer, reload }: StepProps & { relo
       </div>}
       {!whole && <p className="text-[12px] text-[rgb(var(--color-muted))]">Hazır parça: {ready}/{segs.length}</p>}
       {l.studio === 'etkinlik' && !whole && <p className="text-[12px] text-amber-700 dark:text-amber-300">Video 150 sn&apos;yi aştığı için parça parça üretilecek: etkinlikler arası geçiş kesme olur (bir etkinliğin kendi medyaları arasında geçiş vardır).</p>}
-      <button type="button" disabled={!!problem || busy} onClick={() => void produce()} className="inline-flex h-11 items-center gap-2 rounded-xl bg-fuchsia-600 px-5 text-sm font-extrabold text-white disabled:opacity-40">
+      <button type="button" disabled={!!problem || busy} onClick={() => void produce()} className="inline-flex h-11 items-center gap-2 rounded-xl bg-[rgb(var(--color-brand))] px-5 text-sm font-extrabold text-white disabled:opacity-40">
         {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Clapperboard className="h-4 w-4" />} {busy ? progress ?? 'Üretiliyor…' : out && out.key ? 'Videoyu yeniden üret' : 'Videoyu üret'}
       </button>
       {l.render.status === 'failed' && l.render.error && <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-500/15 dark:text-red-300">Son deneme: {l.render.error}</div>}
@@ -1654,7 +1654,7 @@ function SharePanel({ l, patch, flush, media = 'video' }: StepProps & Pick<Serve
           })}
         </div>
       )}
-      <button type="button" disabled={!ready || !n || busy} onClick={() => void share()} className="inline-flex h-10 items-center gap-2 rounded-xl bg-fuchsia-600 px-4 text-sm font-extrabold text-white disabled:opacity-40">
+      <button type="button" disabled={!ready || !n || busy} onClick={() => void share()} className="inline-flex h-10 items-center gap-2 rounded-xl bg-[rgb(var(--color-brand))] px-4 text-sm font-extrabold text-white disabled:opacity-40">
         {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />} Seçilen {n || ''} hesapta paylaş
       </button>
       <p className="text-[12px] text-[rgb(var(--color-muted))]">TikTok paylaşımı (TikTok&apos;un kendi gizlilik / onay penceresiyle) sonraki adımda eklenecek. Uzun videolarda (Top 20) Instagram&apos;ın işlemesi birkaç dakika sürebilir.</p>
@@ -1707,9 +1707,9 @@ function TemplateStep({ l, patch }: StepProps) {
                   <span className="mx-1 mb-1.5 h-1 rounded-full opacity-70" style={{ background: I.text }} />
                 </span>
                 <span className="min-w-0">
-                  <span className="flex items-center gap-1 text-sm font-extrabold">{on && <Check className="h-4 w-4 text-fuchsia-600" />}{I.label}</span>
+                  <span className="flex items-center gap-1 text-sm font-extrabold">{on && <Check className="h-4 w-4 text-[rgb(var(--color-text))]" />}{I.label}</span>
                   <span className="block text-[12px] text-[rgb(var(--color-muted))]">{I.desc}</span>
-                  <span className="mt-0.5 block text-[11.5px] font-semibold text-fuchsia-700 dark:text-fuchsia-300">{I.fits}{sug.includes(t) ? ' · önerilen' : ''}</span>
+                  <span className="mt-0.5 block text-[11.5px] font-semibold text-[rgb(var(--color-text))]">{I.fits}{sug.includes(t) ? ' · önerilen' : ''}</span>
                 </span>
               </button>
             )
@@ -1781,7 +1781,7 @@ function MusicPicker({ l, patch, flush, takeServer }: StepProps & ServerProps) {
       )}
       <div className="flex flex-wrap items-center gap-2 text-[12px]">
         <input ref={fileIn} type="file" accept="audio/*,.mp3,.m4a,.wav" hidden onChange={(e) => void upload(e.target.files?.[0]).finally(() => (e.target.value = ''))} />
-        <button type="button" disabled={pct !== null} onClick={() => fileIn.current?.click()} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-fuchsia-500 px-2.5 font-semibold text-fuchsia-700 disabled:opacity-50 dark:text-fuchsia-300">
+        <button type="button" disabled={pct !== null} onClick={() => fileIn.current?.click()} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[rgb(var(--color-border))] px-2.5 font-semibold text-[rgb(var(--color-text))] disabled:opacity-50">
           {pct !== null ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />} {pct !== null ? `%${pct}` : 'Kendi müziğini yükle'}
         </button>
         <label className="flex items-center gap-1">başlangıç <input type="number" min={0} max={1800} value={startSec} onChange={(e) => setStartSec(Math.max(0, Number(e.target.value) || 0))} className="w-16 rounded border border-[rgb(var(--color-border))] bg-transparent px-1.5 py-1" /> sn</label>
@@ -1850,7 +1850,7 @@ function ExtrasEditor({ l, x, upd, flush, takeServer }: { l: ListProject; x: Lis
       {extras.length < EXTRAS_MAX && (
         <div className="flex flex-wrap items-center gap-2 text-[12px]">
           <input ref={fileIn} type="file" accept="video/*,image/*" hidden onChange={(e) => void upload(e.target.files?.[0]).finally(() => (e.target.value = ''))} />
-          <button type="button" disabled={pct !== null} onClick={() => fileIn.current?.click()} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-fuchsia-500 px-2.5 font-semibold text-fuchsia-700 disabled:opacity-50 dark:text-fuchsia-300">
+          <button type="button" disabled={pct !== null} onClick={() => fileIn.current?.click()} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[rgb(var(--color-border))] px-2.5 font-semibold text-[rgb(var(--color-text))] disabled:opacity-50">
             {pct !== null ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />} {pct !== null ? `%${pct}` : 'Görsel / video ekle'}
           </button>
           <input value={link} onChange={(e) => setLink(e.target.value)} placeholder="ya da doğrudan dosya bağlantısı" className="h-8 min-w-[180px] flex-1 rounded-lg border border-[rgb(var(--color-border))] bg-transparent px-2" />
@@ -1889,7 +1889,7 @@ function CardsOutput({ l, patch, flush, reload }: StepProps & { reload: () => Pr
           <button key={a} type="button" onClick={() => patch({ aspect: a })} className={chip(l.aspect === a)}>{a}{a === '4:5' ? ' gönderi' : a === '1:1' ? ' kare' : ' hikâye'}</button>
         ))}
       </div>
-      <button type="button" disabled={busy} onClick={() => void produce()} className="inline-flex h-11 items-center gap-2 rounded-xl bg-fuchsia-600 px-5 text-sm font-extrabold text-white disabled:opacity-40">
+      <button type="button" disabled={busy} onClick={() => void produce()} className="inline-flex h-11 items-center gap-2 rounded-xl bg-[rgb(var(--color-brand))] px-5 text-sm font-extrabold text-white disabled:opacity-40">
         {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImageIcon className="h-4 w-4" />} {busy ? 'Kartlar çiziliyor…' : current ? 'Kartları yeniden üret' : 'Kartları üret'}
       </button>
       {l.cards.status === 'error' && l.cards.error && <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-500/15 dark:text-red-300">Son deneme: {l.cards.error}</div>}

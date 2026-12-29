@@ -87,7 +87,7 @@ async function call<T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string
 const sec = (ms: number) => `${(ms / 1000).toFixed(1).replace('.', ',')} sn`
 const mmss = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, '0')}`
 const field = 'w-full rounded-lg border border-[rgb(var(--color-border))] bg-transparent px-2.5 py-2 text-sm'
-const chip = (on: boolean) => cn('inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold', on ? 'border-orange-600 bg-orange-600 text-white' : 'border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]')
+const chip = (on: boolean) => cn('inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold', on ? 'border-[rgb(var(--color-brand))] bg-[rgb(var(--color-brand))] text-white' : 'border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]')
 const card = (on: boolean) => cn('rounded-xl border p-3 text-left transition', on ? 'border-orange-600 ring-2 ring-orange-500/30' : 'border-[rgb(var(--color-border))] hover:border-orange-300')
 const PALETTE = ['#ff5a1f', '#e11d48', '#facc15', '#22d3ee', '#2563eb', '#16a34a', '#d4af37', '#ffffff']
 
@@ -136,7 +136,7 @@ export function AdStudio() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-start gap-3 rounded-xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-orange-900">
+      <div className="flex items-start gap-3 rounded-xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-orange-900 dark:bg-orange-500/15 dark:text-orange-300 dark:border-orange-500/40">
         <Sparkles className="mt-0.5 h-4 w-4 shrink-0" />
         <div>Reklam videolarında <b>NaHaber logosu, yazısı ya da kapanışı bulunmaz</b>. Kapanışta yalnız firmanın kartı gösterilir. Seslendirme 4 profesyonel Gemini sesiyle yapılır (ücretli, aylık ses bütçesinden).</div>
       </div>
@@ -351,7 +351,7 @@ function AdEditor({ id, isNew, onCreated, onBack }: { id: string; isNew?: NewAd;
 
       <div className="flex flex-wrap gap-2">
         {STEPS.map(([k, label, Icon], i) => (
-          <button key={k} type="button" onClick={() => setStep(k)} className={cn('inline-flex h-10 items-center gap-2 rounded-xl border px-3 text-sm font-bold', step === k ? 'border-orange-600 bg-orange-600 text-white' : 'border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]')}>
+          <button key={k} type="button" onClick={() => setStep(k)} className={cn('inline-flex h-10 items-center gap-2 rounded-xl border px-3 text-sm font-bold', step === k ? 'border-[rgb(var(--color-brand))] bg-[rgb(var(--color-brand))] text-white' : 'border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]')}>
             <span className={cn('flex h-5 w-5 items-center justify-center rounded-full text-[11px]', step === k ? 'bg-white text-orange-700' : 'bg-[rgb(var(--color-border))]')}>{i + 1}</span>
             <Icon className="h-4 w-4" /> {label}
           </button>
@@ -370,7 +370,7 @@ function AdEditor({ id, isNew, onCreated, onBack }: { id: string; isNew?: NewAd;
             <button type="button" disabled={step === 'video'} onClick={() => setStep(STEPS[Math.max(0, STEPS.findIndex((s) => s[0] === step) - 1)]![0])} className="h-9 rounded-xl border border-[rgb(var(--color-border))] px-3 text-sm font-semibold disabled:opacity-40">
               Geri
             </button>
-            <button type="button" disabled={step === 'cikti'} onClick={() => setStep(STEPS[Math.min(STEPS.length - 1, STEPS.findIndex((s) => s[0] === step) + 1)]![0])} className="h-9 rounded-xl bg-orange-600 px-4 text-sm font-bold text-white disabled:opacity-40">
+            <button type="button" disabled={step === 'cikti'} onClick={() => setStep(STEPS[Math.min(STEPS.length - 1, STEPS.findIndex((s) => s[0] === step) + 1)]![0])} className="h-9 rounded-xl bg-[rgb(var(--color-brand))] px-4 text-sm font-bold text-white disabled:opacity-40">
               Sonraki adım
             </button>
           </div>
@@ -443,7 +443,7 @@ function VideoStep({ ad, patch, flush, stamp, takeServer }: StepProps & { stamp:
     <div className="space-y-4">
       <H hint="Firmanın çektiği video ya da ürün fotoğrafları. Birden fazla dosya sırayla birleşir.">1 · Reklam videosu / görselleri</H>
       <input ref={input} type="file" accept="video/*,image/*" multiple hidden onChange={(e) => void add(e.target.files).finally(() => (e.target.value = ''))} />
-      <button type="button" onClick={() => input.current?.click()} disabled={pct !== null} className="flex w-full flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-orange-300 bg-orange-50/50 px-4 py-8 text-sm font-semibold text-orange-800 disabled:opacity-70">
+      <button type="button" onClick={() => input.current?.click()} disabled={pct !== null} className="flex w-full flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-orange-300 bg-orange-50/50 px-4 py-8 text-sm font-semibold text-orange-800 disabled:opacity-70 dark:bg-orange-500/15 dark:text-orange-300 dark:border-orange-500/40">
         {pct !== null ? <Loader2 className="h-6 w-6 animate-spin" /> : <Upload className="h-6 w-6" />}
         {pct !== null ? `Yükleniyor… %${pct}` : 'Video ya da görsel yükle (video ≤ 200 MB, görsel ≤ 50 MB)'}
       </button>
@@ -525,7 +525,7 @@ function TemplateStep({ ad, patch }: StepProps) {
                 <div className="mt-2 flex items-center gap-1.5 text-sm font-extrabold">
                   {ad.look === l && <Check className="h-4 w-4 text-orange-600" />}
                   {L.label}
-                  {AD_KIND_INFO[ad.kind].look === l && <span className="rounded bg-orange-100 px-1.5 text-[10px] font-bold text-orange-700">ÖNERİLEN</span>}
+                  {AD_KIND_INFO[ad.kind].look === l && <span className="rounded bg-orange-100 px-1.5 text-[10px] font-bold text-orange-700 dark:bg-orange-500/15 dark:text-orange-300">ÖNERİLEN</span>}
                 </div>
                 <div className="text-[12px] text-[rgb(var(--color-muted))]">{L.desc}</div>
               </button>
@@ -541,7 +541,7 @@ function TemplateStep({ ad, patch }: StepProps) {
       <div className="space-y-2">
         <H hint="Seslendirme konuşurken müzik otomatik kısılır.">Fon müziği</H>
         {usesOwnMusic(ad) && (
-          <p className="rounded-lg bg-orange-50 px-3 py-2 text-[13px] text-orange-900">
+          <p className="rounded-lg bg-orange-50 px-3 py-2 text-[13px] text-orange-900 dark:bg-orange-500/15 dark:text-orange-300">
             Videonun kendi müziği kullanılıyor — üzerine fon müziği <b>eklenmez</b>. Kendi müziğimizi kullanmak için «Videonun kendi sesi»ni <b>Kapalı</b> yapın.
           </p>
         )}
@@ -692,7 +692,7 @@ function TextStep({ ad, patch, flush, takeServer }: StepProps & { flush: () => P
         <label className="flex items-center gap-2 text-sm font-semibold">
           <input type="checkbox" checked={ad.textOn} onChange={(e) => patch({ textOn: e.target.checked })} /> Video üzerinde yazı göster
         </label>
-        <button type="button" onClick={make} className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-orange-600 px-3 text-sm font-bold text-white">
+        <button type="button" onClick={make} className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[rgb(var(--color-brand))] px-3 text-sm font-bold text-white">
           <Wand2 className="h-4 w-4" /> Metinden sahne yazıları oluştur
         </button>
         {voiced && (
@@ -828,7 +828,7 @@ function VoiceStep({ ad, patch, flush, takeServer }: StepProps & { flush: () => 
               <input type="range" min={0} max={6000} step={100} value={ad.voiceStartMs} onChange={(e) => patch({ voiceStartMs: Number(e.target.value) })} className="w-full" />
             </label>
           </div>
-          <label className="flex items-start gap-2 rounded-xl bg-orange-50 p-3 text-sm text-orange-950">
+          <label className="flex items-start gap-2 rounded-xl bg-orange-50 p-3 text-sm text-orange-950 dark:bg-orange-500/15 dark:text-orange-300">
             <input type="checkbox" className="mt-0.5" checked={ad.fitToVideo} onChange={(e) => patch({ fitToVideo: e.target.checked })} />
             <span>
               <b>Seslendirmeyi video süresine uydur</b> (önerilen) — ses hızı %90–112 arasında ayarlanır, kalan süre cümle aralarına dağıtılır; ses ve yazılar videonun sonuna (firma kartına) kadar sürer.
@@ -837,7 +837,7 @@ function VoiceStep({ ad, patch, flush, takeServer }: StepProps & { flush: () => 
             </span>
           </label>
           <div className="flex flex-wrap items-center gap-3 rounded-xl border border-[rgb(var(--color-border))] p-3">
-            <button type="button" disabled={busy || !ad.script.trim()} onClick={() => void generate()} className="inline-flex h-10 items-center gap-2 rounded-xl bg-orange-600 px-4 text-sm font-bold text-white disabled:opacity-50">
+            <button type="button" disabled={busy || !ad.script.trim()} onClick={() => void generate()} className="inline-flex h-10 items-center gap-2 rounded-xl bg-[rgb(var(--color-brand))] px-4 text-sm font-bold text-white disabled:opacity-50">
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mic className="h-4 w-4" />} {current ? 'Seslendirme güncel' : textOk ? 'Sesi videoya uydur (ücretsiz)' : ad.voice ? 'Seslendirmeyi yenile' : 'Seslendirmeyi oluştur'}
             </button>
             <span className="text-[12px] text-[rgb(var(--color-muted))]">Tahmini maliyet ≈ {estUsd < 0.01 ? '0,01 $ altı' : `${estUsd.toFixed(2).replace('.', ',')} $`} · aynı metin tekrar ücretlendirilmez</span>
@@ -987,7 +987,7 @@ function OutputStep({ ad, patch, flush, stamp, takeServer }: StepProps & { stamp
       <div className="space-y-3 rounded-2xl border border-[rgb(var(--color-border))] p-4">
         <H>Reklam videosunu oluştur</H>
         {problem ? <p className="text-sm font-semibold text-orange-700">{problem}</p> : <p className="text-sm text-green-700">Hazır: {mmss(adTotalMs(ad))} · {ad.aspect} · {AD_LOOK_INFO[ad.look].label} · NaHaber logosu/kapanışı yok</p>}
-        <button type="button" disabled={!!problem || busy} onClick={() => void render()} className="inline-flex h-11 items-center gap-2 rounded-xl bg-orange-600 px-5 text-sm font-extrabold text-white disabled:opacity-50">
+        <button type="button" disabled={!!problem || busy} onClick={() => void render()} className="inline-flex h-11 items-center gap-2 rounded-xl bg-[rgb(var(--color-brand))] px-5 text-sm font-extrabold text-white disabled:opacity-50">
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Clapperboard className="h-4 w-4" />} {busy ? `Hazırlanıyor… ${Math.round(elapsed / 1000)} sn` : 'MP4 oluştur'}
         </button>
         {busy && <p className="text-[12px] text-[rgb(var(--color-muted))]">Video uzunluğuna göre 2–8 dakika sürebilir; sayfada kalın (sayfa kapanırsa video yine üretilir, «Reklamlar» listesinde görünür).</p>}
@@ -1155,7 +1155,7 @@ function Preview({ ad }: { ad: AdProject }) {
         {frame}
       </div>
       <div className="mx-auto flex max-w-[340px] items-center gap-2">
-        <button type="button" onClick={toggle} disabled={!m} className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-orange-600 text-white disabled:opacity-40">
+        <button type="button" onClick={toggle} disabled={!m} className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[rgb(var(--color-brand))] text-white disabled:opacity-40">
           {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
         </button>
         <div className="h-1.5 flex-1 overflow-hidden rounded bg-[rgb(var(--color-border))]">

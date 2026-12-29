@@ -200,7 +200,7 @@ export function TikTokPostDialog({
     onClose?.()
   }
 
-  if (loadError) return <p className="rounded-lg bg-red-50 p-2 text-sm text-red-700">{loadError}</p>
+  if (loadError) return <p className="rounded-lg bg-red-50 p-2 text-sm text-red-700 dark:bg-red-500/15 dark:text-red-300">{loadError}</p>
   if (!accounts) return <p className="flex items-center gap-2 text-sm"><Loader2 className="h-4 w-4 animate-spin" /> Yükleniyor…</p>
   if (accounts.length === 0) return <p className="text-sm">Bağlı TikTok hesabı yok. Hesaplar ekranından «TikTok hesabı» bağlayın.</p>
   if (!hasVideo)
@@ -222,7 +222,7 @@ export function TikTokPostDialog({
           <p className="text-xs text-[rgb(var(--color-muted))]">Bu haber için kullanılabilir TikTok hesabı yok: {accounts[0]?.reason ?? 'hesap seçilemiyor'}</p>
         )}
         {building ? <p className="text-xs text-[rgb(var(--color-muted))]">Video oluşturma birkaç dakika (genelde 3–5 dk) sürebilir; pencereyi kapatmayın. Hazır olunca paylaşım ayarları açılır.</p> : null}
-        {buildError ? <p className="rounded-lg bg-red-50 p-2 text-xs text-red-700">Video oluşturulamadı: {buildError}</p> : null}
+        {buildError ? <p className="rounded-lg bg-red-50 p-2 text-xs text-red-700 dark:bg-red-500/15 dark:text-red-300">Video oluşturulamadı: {buildError}</p> : null}
       </div>
     )
 
@@ -243,7 +243,7 @@ export function TikTokPostDialog({
       </label>
 
       {infoLoading ? <p className="flex items-center gap-2 text-xs"><Loader2 className="h-3 w-3 animate-spin" /> TikTok hesap bilgisi alınıyor…</p> : null}
-      {infoError ? <p className="rounded-lg bg-red-50 p-2 text-xs text-red-700">{infoError} — paylaşım şu an yapılamaz, daha sonra tekrar deneyin.</p> : null}
+      {infoError ? <p className="rounded-lg bg-red-50 p-2 text-xs text-red-700 dark:bg-red-500/15 dark:text-red-300">{infoError} — paylaşım şu an yapılamaz, daha sonra tekrar deneyin.</p> : null}
 
       {info ? (
         <>
@@ -264,7 +264,7 @@ export function TikTokPostDialog({
               <span className="text-[10px] text-[rgb(var(--color-muted))]">{title.length}/2200</span>
             </label>
           </div>
-          {tooLong ? <p className="rounded-lg bg-red-50 p-2 text-xs text-red-700">Video {Math.round(seconds!)} sn; bu hesap en fazla {info.maxVideoPostDurationSec} sn kabul ediyor.</p> : null}
+          {tooLong ? <p className="rounded-lg bg-red-50 p-2 text-xs text-red-700 dark:bg-red-500/15 dark:text-red-300">Video {Math.round(seconds!)} sn; bu hesap en fazla {info.maxVideoPostDurationSec} sn kabul ediyor.</p> : null}
 
           <div className={box}>
             <span className="mb-1 block text-xs font-semibold">Paylaşım şekli</span>
@@ -358,7 +358,7 @@ export function TikTokPostDialog({
         </>
       ) : null}
 
-      {result ? <p className={cn('rounded-lg p-2 text-xs', result.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700')}>{result.text}</p> : null}
+      {result ? <p className={cn('rounded-lg p-2 text-xs', result.ok ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300' : 'bg-red-50 text-red-700 dark:bg-red-500/15 dark:text-red-300')}>{result.text}</p> : null}
       {result?.ok && mode === 'inbox' ? (
         <button type="button" onClick={() => void copyCaption()} className="w-full rounded-lg border border-[rgb(var(--color-border))] px-3 py-1.5 text-xs font-semibold">
           {copied ? 'Açıklama kopyalandı — tekrar kopyala' : 'Açıklamayı kopyala'}
@@ -371,7 +371,7 @@ export function TikTokPostDialog({
 /** TIKTOK-INBOX-CAPTION: taslak modunda açıklamanın TikTok'a gitmediğini söyler ve kopyalatır. */
 function InboxCaptionNote({ copied, onCopy, disabled }: { copied: boolean | null; onCopy: () => void; disabled: boolean }) {
   return (
-    <div className="mt-2 space-y-1.5 rounded-lg bg-amber-50 p-2 text-[11px] text-amber-900">
+    <div className="mt-2 space-y-1.5 rounded-lg bg-amber-50 p-2 text-[11px] text-amber-900 dark:bg-amber-500/15 dark:text-amber-300">
       <p>
         TikTok taslak yüklemesinde açıklamayı kabul etmiyor; açıklamayı TikTok uygulamasında yapıştırmanız gerekir. «TikTok’ta paylaş»a bastığınızda açıklama panoya da kopyalanır
         (Mac’ten iPhone’a Evrensel Pano ile geçer).

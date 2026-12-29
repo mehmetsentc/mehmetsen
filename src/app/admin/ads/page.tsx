@@ -288,7 +288,7 @@ export default function AdminAdsPage() {
           <button
             type="button"
             onClick={openCreate}
-            className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+            className="inline-flex items-center gap-2 rounded-xl bg-[rgb(var(--color-brand))] px-4 py-2 text-sm font-semibold text-white hover:brightness-110"
           >
             <Plus className="h-4 w-4" />
             Yeni Reklam
@@ -728,7 +728,7 @@ export default function AdminAdsPage() {
                 type="button"
                 onClick={handleSave}
                 disabled={saving || uploading}
-                className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+                className="inline-flex items-center gap-2 rounded-xl bg-[rgb(var(--color-brand))] px-4 py-2 text-sm font-semibold text-white hover:brightness-110 disabled:opacity-60"
               >
                 {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                 Kaydet

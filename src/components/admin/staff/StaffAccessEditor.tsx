@@ -233,7 +233,7 @@ export function StaffAccessEditor({
             <button type="button" onClick={onClose} className="rounded-xl px-4 py-2 text-sm font-semibold text-[rgb(var(--color-muted))] hover:bg-[rgb(var(--color-surface))]">
               İptal
             </button>
-            <button type="button" disabled={saving} onClick={() => void save()} className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60">
+            <button type="button" disabled={saving} onClick={() => void save()} className="rounded-xl bg-[rgb(var(--color-brand))] px-4 py-2 text-sm font-semibold text-white hover:brightness-110 disabled:opacity-60">
               {saving ? 'Kaydediliyor…' : 'Kaydet'}
             </button>
           </div>

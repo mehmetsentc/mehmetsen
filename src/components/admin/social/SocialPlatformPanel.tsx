@@ -45,7 +45,7 @@ function PlatformIcon({ platform }: { platform: string }) {
 
 function Badge({ count, variant }: { count: number; variant: 'red' | 'blue' | 'slate' }) {
   if (!count) return null
-  const cls = variant === 'red' ? 'bg-red-100 text-red-800' : variant === 'blue' ? 'bg-blue-100 text-blue-800' : 'bg-[rgb(var(--color-surface))] text-[rgb(var(--color-text))]'
+  const cls = variant === 'red' ? 'bg-red-100 text-red-800 dark:bg-red-500/15 dark:text-red-300' : variant === 'blue' ? 'bg-blue-100 text-blue-800 dark:bg-blue-500/15 dark:text-blue-300' : 'bg-[rgb(var(--color-surface))] text-[rgb(var(--color-text))]'
   return <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-bold', cls)}>{count}</span>
 }
 
@@ -179,9 +179,9 @@ export function SocialPlatformPanel() {
       {data && (
         <div className="mb-4 flex flex-wrap gap-2 text-xs font-semibold">
           <span className="rounded-full bg-[rgb(var(--color-card))] px-3 py-1.5 text-[rgb(var(--color-text))] shadow-sm ring-1 ring-[rgb(var(--color-border))]">{accounts.length} hesap</span>
-          {totalPending > 0 && <span className="rounded-full bg-red-100 px-3 py-1.5 text-red-800">{totalPending} bekleyen yorum</span>}
-          {totalDMs > 0 && <span className="rounded-full bg-blue-100 px-3 py-1.5 text-blue-800">{totalDMs} açık DM</span>}
-          {totalPending === 0 && totalDMs === 0 && <span className="rounded-full bg-green-100 px-3 py-1.5 text-green-800">Bekleyen yok</span>}
+          {totalPending > 0 && <span className="rounded-full bg-red-100 px-3 py-1.5 text-red-800 dark:bg-red-500/15 dark:text-red-300">{totalPending} bekleyen yorum</span>}
+          {totalDMs > 0 && <span className="rounded-full bg-blue-100 px-3 py-1.5 text-blue-800 dark:bg-blue-500/15 dark:text-blue-300">{totalDMs} açık DM</span>}
+          {totalPending === 0 && totalDMs === 0 && <span className="rounded-full bg-green-100 px-3 py-1.5 text-green-800 dark:bg-green-500/15 dark:text-green-300">Bekleyen yok</span>}
         </div>
       )}
 
@@ -196,7 +196,7 @@ export function SocialPlatformPanel() {
         <button
           type="button"
           onClick={() => setFilter(filter === 'pending' ? 'all' : 'pending')}
-          className={cn('min-h-[40px] rounded-lg border px-3 text-sm font-semibold', filter === 'pending' ? 'border-red-300 bg-red-50 text-red-800' : 'border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]')}
+          className={cn('min-h-[40px] rounded-lg border px-3 text-sm font-semibold', filter === 'pending' ? 'border-red-300 bg-red-50 text-red-800 dark:bg-red-500/15 dark:text-red-300 dark:border-red-500/40' : 'border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]')}
         >
           {filter === 'pending' ? 'Tümünü göster' : 'Yalnız bekleyenler'}
         </button>
@@ -208,7 +208,7 @@ export function SocialPlatformPanel() {
           onClick={handleRegisterWebhook}
           disabled={registering}
           title="Meta Graph API üzerinden callback URL kaydeder (page + instagram)"
-          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-violet-200 bg-violet-50 px-3 text-sm font-semibold text-violet-800 hover:bg-violet-100 disabled:opacity-50"
+          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-violet-200 bg-violet-50 px-3 text-sm font-semibold text-violet-800 hover:bg-violet-100 disabled:opacity-50 dark:bg-violet-500/15 dark:text-violet-300 dark:border-violet-500/40 dark:hover:bg-violet-500/25"
         >
           {registering ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Webhook className="h-4 w-4" aria-hidden />}
           Webhook Kayıt
@@ -218,7 +218,7 @@ export function SocialPlatformPanel() {
           onClick={subscribeAllDMs}
           disabled={subscribing || !data}
           title="Mesaj aboneliği kapalı olan Instagram/Facebook hesaplarında DM aboneliğini açar"
-          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 text-sm font-semibold text-blue-800 hover:bg-blue-100 disabled:opacity-50"
+          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 text-sm font-semibold text-blue-800 hover:bg-blue-100 disabled:opacity-50 dark:bg-blue-500/15 dark:text-blue-300 dark:border-blue-500/40 dark:hover:bg-blue-500/25"
         >
           {subscribing ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <MessagesSquare className="h-4 w-4" aria-hidden />}
           DM aboneliği aç ({(data?.accounts ?? []).filter((a) => !a.messagesSubscribed && (a.platform === 'instagram' || a.platform === 'facebook')).length})
@@ -228,7 +228,7 @@ export function SocialPlatformPanel() {
           onClick={previewAssign}
           disabled={assigning}
           title="Merkez hesaplara kullanıcı adından il ata (önce önizleme)"
-          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-sm font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
+          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-sm font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/40 dark:hover:bg-emerald-500/25"
         >
           {assigning && !assignPreview ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
           İlleri eşle
@@ -308,7 +308,7 @@ export function SocialPlatformPanel() {
                 </p>
               </div>
               {a.status === 'needs_reauth' && (
-                <span className="shrink-0 rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-800">
+                <span className="shrink-0 rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-800 dark:bg-red-500/15 dark:text-red-300">
                   {STATUS_TR.needs_reauth}
                 </span>
               )}
@@ -333,10 +333,10 @@ export function SocialPlatformPanel() {
             {(a.engagementMissing > 0 || a.inboxMissing > 0 || !a.messagesSubscribed) && (
               <div className="mt-2 flex flex-wrap gap-1.5 text-[11px]">
                 {a.engagementMissing > 0 && (
-                  <span className="rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-800">Yorum/beğeni izni eksik</span>
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">Yorum/beğeni izni eksik</span>
                 )}
                 {a.inboxMissing > 0 && (
-                  <span className="rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-800">Mesaj izni eksik</span>
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">Mesaj izni eksik</span>
                 )}
                 {!a.messagesSubscribed && (a.platform === 'instagram' || a.platform === 'facebook') && (
                   <span className="rounded-full bg-[rgb(var(--color-surface))] px-2 py-0.5 font-semibold text-[rgb(var(--color-text))]">DM aboneliği kapalı</span>
@@ -353,7 +353,7 @@ export function SocialPlatformPanel() {
                 className={cn(
                   'inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold',
                   a.pendingComments > 0
-                    ? 'border-red-200 bg-red-50 text-red-800 hover:bg-red-100'
+                    ? 'border-red-200 bg-red-50 text-red-800 hover:bg-red-100 dark:bg-red-500/15 dark:text-red-300 dark:border-red-500/40 dark:hover:bg-red-500/25'
                     : 'border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] text-[rgb(var(--color-muted))] hover:bg-[rgb(var(--color-surface))]',
                 )}
               >
@@ -367,7 +367,7 @@ export function SocialPlatformPanel() {
                 className={cn(
                   'inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold',
                   a.openDMs > 0
-                    ? 'border-blue-200 bg-blue-50 text-blue-800 hover:bg-blue-100'
+                    ? 'border-blue-200 bg-blue-50 text-blue-800 hover:bg-blue-100 dark:bg-blue-500/15 dark:text-blue-300 dark:border-blue-500/40 dark:hover:bg-blue-500/25'
                     : 'border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] text-[rgb(var(--color-muted))] hover:bg-[rgb(var(--color-surface))]',
                 )}
               >

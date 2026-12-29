@@ -30,7 +30,7 @@ export function ThemeScript() {
           path.indexOf('/video/') === 0;
         if (forceDark || resolved !== 'light') root.classList.add('dark');
         else root.classList.remove('dark');
-        if (resolved === 'oled') root.setAttribute('data-theme', 'oled');
+        if (resolved === 'oled' && !forceDark) root.setAttribute('data-theme', 'oled');
         var w = window.innerWidth;
         root.setAttribute('data-platform', w >= 1024 ? 'desktop' : w >= 768 ? 'tablet' : 'mobile');
         var newspaper = !(

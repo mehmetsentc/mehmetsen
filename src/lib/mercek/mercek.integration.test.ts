@@ -33,7 +33,8 @@ const studio: Record<string, any> = {}
 vi.mock('@/lib/edit/editStore', () => {
   const add = (id: string, a: any) => { const x = { ...a, id: `as${studio[id].assets.length}` }; studio[id].assets.push(x); return x }
   return {
-    createEditProject: async (_: string, r: any) => ({ ok: true, value: (studio[r.id] ??= { ...r, assets: [], clips: [] }) }),
+    createEditProject: async (_: string, r: any, __: number, mercek?: any) => ({ ok: true, value: (studio[r.id] ??= { ...r, mercek, assets: [], clips: [], texts: [], audio: [] }) }),
+    getEditProject: async (id: string) => studio[id] ?? null,
     addAssets: async (_: string, id: string, r: any) => (r.kind === 'upload' ? { ok: true, value: { added: [add(id, { kind: 'image', url: r.url, name: r.name })] } } : { ok: false, status: 409, message: 'yok' }),
     addKnownAssets: async (_: string, id: string, l: any[]) => { for (const a of l) if (!studio[id].assets.some((x: any) => x.url === a.url)) add(id, a); return { ok: true, value: studio[id] } },
     addVoiceWav: async (_: string, id: string) => ({ ok: true, value: { ...studio[id], audio: [{ id: 'vox1', kind: 'voice' }] } }),
@@ -637,16 +638,17 @@ describe.skipIf(!PORT)('MERCEK: gerçek veritabanı', () => {
       await must('POST', `contents/${cid}/revert`, { revision: 1 })
       expect(await scenes()).toEqual(first)
     })
-    it('süre sınırı: Reels 3, YouTube 20 dakika; tahmin kalan bütçeyi de verir', async () => {
+    it('süre türe göre sınırlanmaz, yalnız teknik tavan vardır; tahmin kalan bütçeyi de verir', async () => {
       const { rid, cid } = await generate({ type: 'YOUTUBE', seconds: 1200 })
       expect(JSON.stringify(requests.at(-1)!.body.messages)).toContain('uzun anlatımı sahnelere böl')
       expect(requests.at(-1)!.body.model).toBe('claude-opus-5-6')
+      expect(requests.at(-1)!.body.max_tokens).toBeGreaterThan(70_000)
       const n = requests.length
-      for (const [type, seconds] of [['REELS', 181], ['YOUTUBE', 1201]] as const) {
-        expect((await call('POST', `research/${rid}/contents`, { type, seconds })).body.code).toBe('DURATION')
-        expect((await call('GET', `research/${rid}/content-estimate?type=${type}&seconds=${seconds}`)).body.code).toBe('DURATION')
+      for (const type of ['REELS', 'YOUTUBE'] as const) {
+        expect((await call('POST', `research/${rid}/contents`, { type, seconds: 3601 })).status).toBe(400)
+        expect((await call('GET', `research/${rid}/content-estimate?type=${type}&seconds=3600`)).status).toBe(200)
       }
-      expect((await call('POST', `contents/${cid}/revise`, { instruction: 'x', seconds: 1500 })).body.code).toBe('DURATION')
+      expect((await call('POST', `contents/${cid}/revise`, { instruction: 'x', seconds: 3601 })).status).toBe(400)
       expect(requests.length).toBe(n)
       const [short, long] = [await must('GET', `research/${rid}/content-estimate?type=REELS&seconds=60`), await must('GET', `research/${rid}/content-estimate?type=YOUTUBE&seconds=1200`)]
       expect(long.usd).toBeGreaterThan(short.usd)
@@ -654,9 +656,47 @@ describe.skipIf(!PORT)('MERCEK: gerçek veritabanı', () => {
       const cap = Math.min(b.research.limits.maxCostUsd, (await must('GET', 'settings')).settings.perResearchLimitUsd)
       expect(short.leftUsd).toBeCloseTo(cap - b.cost.usd, 4)
     })
-    it('onaysız senaryo Media Studio’ya geçmez', async () => {
+    it('stüdyo onaysız açılır; üretim bu metin sürümünün onayını ister', async () => {
       const { cid } = await generate({ type: 'REELS', seconds: 30 })
-      expect((await call('POST', `contents/${cid}/media-studio`, {})).body.code).toBe('NOT_APPROVED')
+      const { projectId } = await must('POST', `contents/${cid}/media-studio`, {})
+      const p = studio[projectId]
+      const c = (await must('GET', `contents/${cid}`)).content
+      const { emptySlots, slotGroups } = await import('@/lib/edit/slots')
+      const wanted = c.meta.scenes.flatMap((x: any) => x.shots ?? [])
+      expect(slotGroups(p.clips).length).toBeGreaterThanOrEqual(wanted.length)
+      expect(emptySlots(p.clips, p.assets).length).toBeGreaterThan(0)
+      expect(slotGroups(p.clips).map((g) => g.slot.add)).toContain(wanted[0].add)
+      expect(p.texts.length).toBeGreaterThan(0)
+      const { renderBlock } = await import('./media')
+      expect(p.mercek).toMatchObject({ contentId: cid, revision: c.revision })
+      expect(await renderBlock(p.mercek)).toContain('onaylanmalı')
+      await q(`update mercek_contents set state='APPROVED', approved_by='root', approved_revision=revision where id=$1`, [cid])
+      expect(await renderBlock(p.mercek)).toBeNull()
+      expect(await renderBlock({ ...p.mercek, revision: c.revision - 1 })).toContain('değişti')
+      // onaydan sonra düzenlenen senaryo eski onayla üretilmez
+      const again = (await must('GET', `contents/${cid}`)).content
+      await must('PATCH', `contents/${cid}`, { revision: again.revision, title: 'Yeni', spot: '', body: `${again.body} Ek.` })
+      expect(await renderBlock(p.mercek)).toContain('değişti')
+    })
+    it('metin değişince yerleştirilen görüntüler ve elle yazılan yazı yeni projeye taşınır, eski proje durur', async () => {
+      const { cid } = await generate({ type: 'REELS', seconds: 30 })
+      const { projectId } = await must('POST', `contents/${cid}/media-studio`, {})
+      const p = studio[projectId]
+      const { emptySlots, fillSlot, findSlot } = await import('@/lib/edit/slots')
+      const key = emptySlots(p.clips, p.assets)[0]!.slot.key
+      const mine = { id: 'asX', kind: 'image', source: 'upload', url: 'https://x.test/benim.png', name: 'Benim', durationMs: null, addedAt: 0 }
+      p.assets.push(mine)
+      p.clips = fillSlot(p.clips, key, mine as any).map((x: any) => (x.slot?.key === key ? { ...x, scale: 1.4 } : x))
+      p.texts.push({ id: 'elle1', text: 'Benim yazım', style: 'manset', startMs: 1000, endMs: 3000 })
+      const c = (await must('GET', `contents/${cid}`)).content
+      await must('PATCH', `contents/${cid}`, { revision: c.revision, title: c.title, spot: c.spot ?? '', body: `${c.body} Ek cümle geldi.` })
+      const next = studio[(await must('POST', `contents/${cid}/media-studio`, {})).projectId]
+      expect(next.id).not.toBe(projectId)
+      const g = findSlot(next.clips, key)!
+      expect(next.assets.find((a: any) => a.id === next.clips[g.from].assetId).url).toBe(mine.url)
+      expect(next.clips[g.from].scale).toBe(1.4)
+      expect(next.texts.some((x: any) => x.text === 'Benim yazım')).toBe(true)
+      expect(studio[projectId].clips.length).toBeGreaterThan(0)
     })
 
   describe('çekim listesine görüntü ekleme', () => {
@@ -735,7 +775,7 @@ describe.skipIf(!PORT)('MERCEK: gerçek veritabanı', () => {
     it('aktarımda görüntüler kendi yerinde ve süresinde; kısa video tekrarlanır, sesi kapalı; görüntü değişince yeni proje', async () => {
       const { cid, rev } = await make()
       await q(`update mercek_contents set state='APPROVED', approved_by='root', approved_revision=revision where id=$1`, [cid])
-      const v = video(cid, 2000)
+      const v = video(cid, 1000)
       const g = image(cid)
       await add(cid, rev, 0, 0, v, 'v')
       await add(cid, rev, 3, 0, g, 'g')
@@ -745,9 +785,13 @@ describe.skipIf(!PORT)('MERCEK: gerçek veritabanı', () => {
       const url = (c: any) => p.assets.find((a: any) => a.id === c.assetId).url
       const mine = p.clips.filter((c: any) => url(c) === v)
       expect(mine.length).toBeGreaterThan(1)
-      expect(mine.every((c: any) => c.mute && c.outMs <= 2000)).toBe(true)
+      expect(mine.every((c: any) => c.mute && c.outMs <= 1000)).toBe(true)
       expect(p.clips.slice(0, mine.length)).toEqual(mine)
-      expect(url(p.clips.at(-1))).toBe(g)
+      const { emptySlots, slotGroups } = await import('@/lib/edit/slots')
+      expect(p.clips.filter((c: any) => url(c) === g).length).toBe(1)
+      // belge ve kronoloji yerleri hazır kartlarla, kalan iki yer eklenen dosyalarla doludur
+      expect(slotGroups(p.clips).map((x) => x.slot.kind)).toEqual(['VIDEO', 'DOCUMENT', 'TIMELINE', 'TIMELINE', 'TIMELINE', 'DOCUMENT', 'REPRESENTATIVE'])
+      expect(emptySlots(p.clips, p.assets)).toEqual([])
       const d = (await get(cid))
       const { timeline } = await import('@/lib/edit/editProject')
       const shown = timeline(p.clips.map((c: any) => ({ ...c, speed: 1 }))).total
@@ -771,7 +815,8 @@ describe.skipIf(!PORT)('MERCEK: gerçek veritabanı', () => {
       const open = async () => studio[(await must('POST', `contents/${cid}/media-studio`, {})).projectId]
       const a = await open()
       const g = a.assets.find((x: any) => x.name === 'g').id
-      expect(a.clips.find((c: any) => c.assetId === g)).toMatchObject({ transition: 'dissolve', effect: 'film-greni' })
+      expect(a.clips.find((c: any) => c.assetId === g)).toMatchObject({ effect: 'film-greni' })
+      expect(a.clips.some((c: any) => c.transition === 'dissolve')).toBe(true) // bölümün ilk görüntüsü
       expect(a.audio.some((x: any) => x.sfx === 'whoosh-up')).toBe(true)
       expect(a.audio.some((x: any) => x.kind === 'music')).toBe(true)
       await must('POST', `contents/${cid}/edit-plan`, { revision: rev, auto: false })
@@ -786,16 +831,14 @@ describe.skipIf(!PORT)('MERCEK: gerçek veritabanı', () => {
       const { graveReason } = await import('./media')
       expect(graveReason({ title: '', spot: '', body: `${'uzun metin '.repeat(400)}iki kişi hayatını kaybetti.` } as any)).toBe('ölüm')
     })
-    it('uzun YouTube senaryosu 16:9 kurulur, Kurgu sınırlarına sığar ve sesle birlikte biter; uzun Reels aktarılmaz', async () => {
+    it('uzun YouTube senaryosu 16:9 kurulur, Kurgu sınırlarına sığar ve sesle birlikte biter; uzun Reels de 16:9 olur', async () => {
       const { cid } = await make()
       const c = (await q(`select body, meta from mercek_contents where id=$1`, [cid]))[0]
       const n = Math.ceil(12_000 / c.body.length)
       const old = JSON.parse(c.meta)
       const meta = { ...old, aspect: '9:16', scenes: Array.from({ length: n }, () => old.scenes).flat() }
       await q(`update mercek_contents set body=$2, meta=$3, state='APPROVED', approved_by='root', approved_revision=revision where id=$1`, [cid, Array(n).fill(c.body).join('\n\n'), JSON.stringify(meta)])
-      const reels = await call('POST', `contents/${cid}/media-studio`, {})
-      expect(reels.body).toMatchObject({ code: 'TOO_LONG' })
-      expect((await get(cid)).tooLong).toContain('3 dakika')
+      expect((await get(cid)).tooLong).toBeNull()
       await q(`update mercek_contents set type='YOUTUBE' where id=$1`, [cid])
       const d = await get(cid)
       expect(d.tooLong).toBeNull()

@@ -147,7 +147,7 @@ export default function ApiManagementPage() {
         subtitle="API anahtarları ve izin yönetimi"
         actions={
           <button onClick={() => setShowCreate(true)}
-            className="flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-700">
+            className="flex items-center gap-1.5 rounded-lg bg-[rgb(var(--color-brand))] px-3 py-2 text-sm font-semibold text-white hover:brightness-110">
             <Plus className="h-4 w-4" />Yeni Anahtar
           </button>
         }
@@ -176,7 +176,7 @@ export default function ApiManagementPage() {
               value={newName}
               onChange={e => setNewName(e.target.value)}
               placeholder="Anahtar adı (örn: Mobil App v2)"
-              className="w-full rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-2 text-sm text-[rgb(var(--color-text))] focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-2 text-sm text-[rgb(var(--color-text))] focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-brand))]"
             />
             <div>
               <p className="mb-2 text-xs font-semibold text-[rgb(var(--color-muted))]">İzinler:</p>
@@ -188,7 +188,7 @@ export default function ApiManagementPage() {
                     className={cn(
                       'rounded-full px-3 py-1 text-xs font-semibold transition-all',
                       newPerms.includes(p)
-                        ? 'bg-blue-600 text-white'
+                        ? 'bg-[rgb(var(--color-brand))] text-white'
                         : 'border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] text-[rgb(var(--color-muted))]'
                     )}
                   >{p}</button>
@@ -197,7 +197,7 @@ export default function ApiManagementPage() {
             </div>
             <div className="flex gap-2">
               <button onClick={handleCreate} disabled={creating || !newName.trim()}
-                className="flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50">
+                className="flex items-center gap-1.5 rounded-lg bg-[rgb(var(--color-brand))] px-4 py-2 text-sm font-bold text-white hover:brightness-110 disabled:opacity-50">
                 {creating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Key className="h-3.5 w-3.5" />}
                 Oluştur
               </button>

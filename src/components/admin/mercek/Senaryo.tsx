@@ -1,8 +1,7 @@
 'use client'
 
-import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
-import { Check, Film, Plus } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { errorText } from '@/components/admin/apiMerkezi/client'
 import { Btn, FIELD, Modal } from '@/components/admin/apiMerkezi/ui'
@@ -111,7 +110,7 @@ export function ShotList({ c, ctx }: { c: ContentDetail; ctx: Ctx }) {
   const progress = (t: Target) => uploads.filter((u) => u.key === keyOf(t)).map((u, i) => <p key={i} role="status" className={cn('text-xs', MUTED)}>{u.name}: {u.pct < 100 ? `%${u.pct}` : 'denetleniyor'}</p>)
   let first = true
   return (
-    <section id="mercek-cekim" aria-label="Senaryo ve çekim listesi" className="scroll-mt-20 space-y-3 border-t border-[rgb(var(--color-border))] pt-4">
+    <section id="mercek-cekim" aria-label="Senaryo ve çekim listesi" className="scroll-mt-20 space-y-3">
       <input ref={input} type="file" multiple hidden accept={Object.keys(MEDIA_ACCEPT).join(',')} data-testid="cekim-dosya" onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length && target.current) void upload(f, target.current) }} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div><h3 className="text-sm font-semibold">Senaryo ve çekim listesi</h3><p className={cn('text-xs', MUTED)}>{scenes.length} bölüm, {total} görüntünün {ready} tanesi eklendi. Süreler {c.duration?.measured ? 'ses dosyasına' : 'tahmini okuma hızına'} göre.</p></div>
@@ -151,8 +150,8 @@ export function ShotList({ c, ctx }: { c: ContentDetail; ctx: Ctx }) {
                 </li>
               )
             })}</ul></> : null}
-            {can ? <div className="mt-2"><button type="button" onClick={() => start({ scene: i, shot: null })} className="inline-flex items-center gap-1 text-xs text-blue-700 hover:underline dark:text-blue-300"><Plus className="h-3.5 w-3.5" aria-hidden />Bu bölüme başka görüntü ekle</button>{progress({ scene: i, shot: null })}</div> : null}
-            {mode.auto ? <p className={cn('mt-3 flex flex-wrap gap-x-3 text-xs', MUTED)}><span>Kurgu: {notes.length ? notes.map(([k, v]) => `${k}: ${v}`).join(' · ') : 'düz kesme'}</span>{can ? <button type="button" aria-label={`${i + 1}. bölümün kurgusunu değiştir`} onClick={() => setLook(i)} className="text-blue-700 hover:underline dark:text-blue-300">Değiştir</button> : null}</p> : null}
+            {can ? <div className="mt-2"><button type="button" onClick={() => start({ scene: i, shot: null })} className="inline-flex items-center gap-1 text-xs text-[rgb(var(--text-link))] hover:underline"><Plus className="h-3.5 w-3.5" aria-hidden />Bu bölüme başka görüntü ekle</button>{progress({ scene: i, shot: null })}</div> : null}
+            {mode.auto ? <p className={cn('mt-3 flex flex-wrap gap-x-3 text-xs', MUTED)}><span>Kurgu: {notes.length ? notes.map(([k, v]) => `${k}: ${v}`).join(' · ') : 'düz kesme'}</span>{can ? <button type="button" aria-label={`${i + 1}. bölümün kurgusunu değiştir`} onClick={() => setLook(i)} className="text-[rgb(var(--text-link))] hover:underline">Değiştir</button> : null}</p> : null}
           </li>
         )
       })}</ol>
@@ -164,54 +163,6 @@ export function ShotList({ c, ctx }: { c: ContentDetail; ctx: Ctx }) {
           <li key={m.id} className="flex items-center gap-3 py-2 text-sm"><Thumb m={m} /><span className="min-w-0 flex-1 truncate">{m.name}</span><Btn busy={busy} onClick={async () => { if (await place(pick, m.id)) setPick(null) }}>Seç</Btn><Btn busy={busy} title="Listeden ve kullanıldığı bölümlerden çıkarır" onClick={() => void run(() => api('POST', `contents/${x.id}/media/remove`, { media: m.id }))}>Kaldır</Btn></li>
         ))}</ul>
       </Modal> : null}
-    </section>
-  )
-}
-
-/** Alttaki iş akışı: nerede kalındı, sıradaki tek adım ne. Görüntü eksikliği aktarımı engellemez, ne olacağı söylenir. */
-export function Flow({ c, ctx, dirty }: { c: ContentDetail; ctx: Ctx; dirty: boolean }) {
-  const { s, d, run, busy, locked, focus } = ctx
-  const x = c.content
-  const { total, ready } = shotProgress(x.meta.scenes ?? [], x.meta.media ?? [])
-  const voiced = !!x.voice && !x.voice.stale
-  const approved = ['APPROVED', 'PUBLISHED'].includes(x.state)
-  const long = c.tooLong ?? null
-  const current = !!x.projectId && !!c.projectCurrent
-  const missing = total - ready
-  const steps: Array<[string, boolean, string | null, string]> = [
-    ['Senaryo', true, null, 'mercek-cekim'],
-    ['Görüntüler', missing === 0, total ? `${ready}/${total}` : null, 'mercek-cekim'],
-    ['Ses', voiced, null, 'mercek-ses'],
-    ['Onay', approved, null, 'mercek-durum'],
-    ['Media Studio', current, null, 'mercek-akis'],
-  ]
-  const next = dirty ? 'Önce metindeki değişiklikleri kaydedin.'
-    : long ? long
-    : !voiced ? (x.voice ? 'Metin değişti; yeniden seslendirin.' : 'Sırada seslendirme var.')
-    : !approved ? 'Ses hazır. Kontrolleri işaretleyip onaylayın.'
-    : current ? 'Video projesi hazır.'
-    : x.projectId ? 'Son aktarımdan sonra değişiklik yaptınız. Yeniden aktarırsanız yeni proje açılır; eski projedeki düzenlemeleriniz orada kalır.'
-    : 'Ses, altyazı ve görüntüler birlikte aktarılır.'
-  return (
-    <section id="mercek-akis" aria-label="Video iş akışı" className="scroll-mt-20 space-y-3 rounded-xl bg-slate-500/10 p-3">
-      <ol className="flex flex-wrap gap-x-4 gap-y-2 text-sm">{steps.map(([name, done, note, to], i) => (
-        <li key={name}><button type="button" onClick={() => focus(to)} className="inline-flex items-center gap-1.5 hover:underline">
-          <span className={cn('inline-flex h-5 w-5 items-center justify-center rounded-full text-xs tabular-nums', done ? 'bg-emerald-600 text-white' : 'border border-[rgb(var(--color-border))]')}>{done ? <Check className="h-3 w-3" aria-label="Tamam" /> : i + 1}</span>
-          {name}{note ? <span className={cn('tabular-nums', MUTED)}>{note}</span> : null}
-        </button></li>
-      ))}</ol>
-      <p className="text-sm">{next}</p>
-      {missing > 0 && !current ? <p className={cn('text-xs', MUTED)}>{missing} görüntü eksik. Eklemezseniz bölümdeki diğer görüntü uzar; hiç yoksa kapak ya da belge kartı konur.</p> : null}
-      <div className="flex flex-wrap items-center gap-2">
-        {dirty || long || locked ? null
-          : !voiced ? <Btn kind="primary" onClick={() => focus('mercek-ses')}>Seslendirmeye geç</Btn>
-          : !approved ? <Btn kind="primary" onClick={() => focus('mercek-durum')}>Onaya geç</Btn>
-          : current ? null
-          : s.can.approve ? <Btn kind="primary" busy={busy} disabled={d.research.busy} onClick={() => void run(() => api('POST', `contents/${x.id}/media-studio`), 'Video projesi hazır')}>{x.projectId ? 'Yeniden aktar' : 'Media Studio’ya aktar'}</Btn>
-          : <span className="text-sm">Aktarım için onay yetkisi gerekir.</span>}
-        {missing > 0 && !locked ? <Btn onClick={() => focus('mercek-eksik')}>Eksik görüntüye git</Btn> : null}
-        {x.projectId ? <Link className="inline-flex items-center gap-1.5 text-sm text-blue-700 underline dark:text-blue-300" href={`/admin/video?e=${x.projectId}`}><Film className="h-4 w-4" aria-hidden />Video projesini aç</Link> : null}
-      </div>
     </section>
   )
 }

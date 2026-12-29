@@ -2,11 +2,11 @@
 
 /** KURGU V2 — sol panelin içerikleri. Medya, ses ve avatar işleri kendi bileşenlerinde yürür; buradakiler yalnız görünümdür. */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ArrowUpRight, Captions, Check, Cpu, FileText, Film, ImageIcon, Loader2, Mic, Music, Newspaper, Plus, Sparkles, Trash2, Upload, Wand2, X, Zap } from 'lucide-react'
+import { ArrowUpRight, Captions, Check, Cpu, FileText, Film, ImageIcon, Loader2, Mic, Music, Newspaper, Play, Plus, Sparkles, Trash2, Upload, Wand2, X, Zap } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { auth } from '@/lib/firebase/auth'
 import { cn } from '@/lib/utils'
-import { FILTERS, FILTER_LABEL, MAX_TEXTS, MUSIC_LABEL, MUSIC_PRESETS, SFX, SFX_LABEL, TEXT_STYLES, TEXT_STYLE_LABEL, TRANSITIONS, TRANSITION_LABEL, type EditAsset, type EditProject, type FilterPreset, type MusicPreset, type Sfx, type TextItem, type TextStyle, type Transition, type VideoClip } from '@/lib/edit/editProject'
+import { audioLenMs, FILTERS, FILTER_LABEL, MAX_TEXTS, MUSIC_LABEL, MUSIC_PRESETS, SFX, SFX_LABEL, TEXT_STYLES, TEXT_STYLE_LABEL, TRANSITIONS, TRANSITION_LABEL, type EditAsset, type EditProject, type FilterPreset, type MusicPreset, type Sfx, type TextItem, type TextStyle, type Transition, type VideoClip } from '@/lib/edit/editProject'
 import { STICKERS, STICKER_CATEGORIES, type Sticker, type StickerCategory } from '@/lib/edit/stickers'
 import { TEXT_PRESETS, TEXT_PRESET_CATEGORIES, type TextPreset, type TextPresetCategory } from '@/lib/edit/textPresets'
 import { VIDEO_EFFECTS, VIDEO_EFFECT_CATEGORIES, effectPreviewUrl, videoEffect, type VideoEffectCategory } from '@/lib/edit/videoEffects'
@@ -15,8 +15,9 @@ import { isReelTemplateId, type ReelTemplateId } from '@/lib/reels/reelTemplates
 import { StickerCanvas } from '@/components/admin/video/StickerPanel'
 import { PresetThumb, useTextPresetFonts } from '@/components/admin/video/TextPresetPanel'
 import { HoverClip } from '@/components/admin/video/HoverClip'
-import { Button, Drawer, EmptyState, ErrorState, Field, Note, Pill, Progress, SearchInput, Segmented, Skeleton, Thumb } from '../../ui'
+import { Button, Drawer, EmptyState, ErrorState, Field, Note, Pill, Progress, SearchInput, Segmented, Skeleton, Thumb, Toggle } from '../../ui'
 import { Range, TextButton } from './controls'
+import { listen } from './scoreAudio'
 import { buildCaptions, isCaption, splitCaptions } from './captions'
 import { CSS_FILTER, fmt, textLook, type ClonePending, type Draft, type NewsHit } from './shared'
 
@@ -112,11 +113,10 @@ type LibItem = { id: string; title: string; status: string; rightsStatus: string
 /** ReelsVideoPicker ile aynı ölçüt: yalnız hakkı onaylı ve hazır videolar (sunucu da ayrıca denetler). */
 const LIB_STATUS = new Set(['READY', 'PROCESSING', 'PLAYBACK_READY'])
 const LIB_RIGHTS = new Set(['OWNED', 'LICENSED', 'PARTNER', 'PERMISSION_GRANTED'])
-function LibraryList({ onPick }: { onPick: (id: string) => Promise<void> }) {
+/** Hakkı onaylı ve hazır kütüphane videoları. */
+export function useLibrary() {
   const [items, setItems] = useState<LibItem[] | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [q, setQ] = useState('')
-  const [busy, setBusy] = useState<string | null>(null)
   const load = useCallback(async () => {
     setError(null)
     setItems(null)
@@ -131,6 +131,12 @@ function LibraryList({ onPick }: { onPick: (id: string) => Promise<void> }) {
     }
   }, [])
   useEffect(() => void load(), [load])
+  return { items, error, load }
+}
+function LibraryList({ onPick }: { onPick: (id: string) => Promise<void> }) {
+  const { items, error, load } = useLibrary()
+  const [q, setQ] = useState('')
+  const [busy, setBusy] = useState<string | null>(null)
   if (error) return <ErrorState compact text={error} onRetry={() => void load()} />
   const shown = items?.filter((i) => trIncludes(i.title ?? '', q))
   return (
@@ -198,7 +204,7 @@ export function TextPanel({ tab, setTab, selText, onAdd, onPreset, onSticker }: 
   const b = usePage(48, `${scat}|${sq}`)
   return (
     <div className={PANEL}>
-      <Segmented label="Metin türü" className="w-full [&>button]:flex-1 [&>button]:justify-center" value={tab} onChange={setTab} options={[{ id: 'sablon', label: 'Şablon' }, { id: 'temel', label: 'Temel' }, { id: 'cikartma', label: 'Çıkartma' }]} />
+      {tab === 'cikartma' ? null : <Segmented label="Metin türü" className="w-full [&>button]:flex-1 [&>button]:justify-center" value={tab} onChange={setTab} options={[{ id: 'sablon', label: 'Şablon' }, { id: 'temel', label: 'Temel' }]} />}
       {tab === 'temel' ? (
         <ul className="flex flex-col gap-2">
           {TEXT_STYLES.map((s) => (
@@ -270,9 +276,19 @@ export function CaptionPanel({ d, assets, t, total, selId, onSelect, onAdd, onTe
       {voices.length ? (
         <div className="flex flex-col gap-2 border-t border-[rgb(var(--border-subtle))] pt-3">
           <Button icon={Mic} onClick={() => {
-            const v = voices[0]!
-            const len = v.endMs !== null ? v.endMs - v.startMs : (assets.get(v.assetId ?? '')?.durationMs ?? null)
-            make(v.text!, v.startMs, len === null ? null : v.startMs + len, caps.length > 0)
+            // bölünmüş ya da hızı değişmiş ses: her parça kendi yerine
+            const items: TextItem[] = []
+            let dropped = 0
+            for (const v of [...voices].sort((x, y) => x.startMs - y.startMs)) {
+              const len = audioLenMs(v, assets.get(v.assetId ?? '')?.durationMs ?? null)
+              const r = buildCaptions(splitCaptions(v.text!), v.startMs, len === null ? null : Math.round(v.startMs + len), other + items.length)
+              items.push(...r.items)
+              dropped += r.dropped
+            }
+            if (!items.length) return void toast.error(`Projede en fazla ${MAX_TEXTS} yazı olabilir`)
+            onAdd(items, caps.length > 0)
+            if (dropped) toast(`${dropped} satır eklenmedi: projede en fazla ${MAX_TEXTS} yazı olabilir`)
+            else toast.success(`${items.length} altyazı eklendi`)
           }}>{caps.length ? 'Seslendirmeden yeniden oluştur' : 'Seslendirmeden oluştur'}</Button>
           <p className="st-meta">Zamanlar metnin uzunluğuna göre yaklaşık hesaplanır.</p>
         </div>
@@ -299,14 +315,15 @@ export function CaptionPanel({ d, assets, t, total, selId, onSelect, onAdd, onTe
 }
 
 /* ── Ses ───────────────────────────────────────────────────────────────── */
-export function AudioPanel({ tab, setTab, music, onMusic, onSfx, text, setText, rate, setRate, pending, dropPending, isClone, busy, t, onVoice, onClone, voices }: { tab: 'music' | 'sfx' | 'voice'; setTab: (v: 'music' | 'sfx' | 'voice') => void; music: MusicPreset | null; onMusic: (m: MusicPreset) => void; onSfx: (s: Sfx) => void; text: string; setText: (v: string) => void; rate: number; setRate: (v: number) => void; pending: ClonePending[]; dropPending: (jobId: string) => void; isClone: boolean; busy: boolean; t: number; onVoice: () => void; onClone: () => void; voices: ReactNode }) {
+export function AudioPanel({ score, noVoice, tab, setTab, music, onMusic, onSfx, text, setText, rate, setRate, pending, dropPending, isClone, busy, t, onVoice, onClone, voices }: { score: ReactNode; noVoice?: boolean; tab: 'music' | 'sfx' | 'voice'; setTab: (v: 'music' | 'sfx' | 'voice') => void; music: MusicPreset | null; onMusic: (m: MusicPreset) => void; onSfx: (s: Sfx) => void; text: string; setText: (v: string) => void; rate: number; setRate: (v: number) => void; pending: ClonePending[]; dropPending: (jobId: string) => void; isClone: boolean; busy: boolean; t: number; onVoice: () => void; onClone: () => void; voices: ReactNode }) {
   const ready = text.trim().length >= 3
   return (
     <div className={PANEL}>
-      <Segmented label="Ses türü" className="w-full [&>button]:flex-1 [&>button]:justify-center" value={tab} onChange={setTab} options={[{ id: 'music', label: 'Müzik', icon: Music }, { id: 'sfx', label: 'Efekt', icon: Zap }, { id: 'voice', label: 'Seslendirme', icon: Mic }]} />
+      <Segmented label="Ses türü" className="w-full [&>button]:flex-1 [&>button]:justify-center" value={tab} onChange={setTab} options={[{ id: 'music' as const, label: 'Müzik', icon: Music }, { id: 'sfx' as const, label: 'Efekt', icon: Zap }, ...(noVoice ? [] : [{ id: 'voice' as const, label: 'Seslendirme', icon: Mic }])]} />
       {tab === 'music' ? (
         <>
-          <p className="st-meta">Telifsiz NaHaber müzikleri. Önizlemede çalmaz, dışa aktarınca eklenir.</p>
+          {score}
+          <h3 className="st-h3">Hazır müzikler</h3>
           <ul className="flex flex-col gap-1">
             {MUSIC_PRESETS.map((m) => {
               const on = music === m
@@ -324,11 +341,12 @@ export function AudioPanel({ tab, setTab, music, onMusic, onSfx, text, setText, 
         </>
       ) : tab === 'sfx' ? (
         <>
-          <p className="st-meta">{fmt(t)} anına eklenir. Önizlemede çalmaz, dışa aktarınca eklenir.</p>
+          <p className="st-meta">{fmt(t)} anına eklenir.</p>
           <ul className="flex flex-col gap-1">
             {SFX.map((s) => (
-              <li key={s}>
-                <button type="button" onClick={() => onSfx(s)} className="flex h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-[14px] font-medium text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]">
+              <li key={s} className="flex items-center gap-1">
+                <button type="button" onClick={() => listen(`/api/reels/sfx/${s}`)} aria-label={`${SFX_LABEL[s]}: dinle`} title="Dinle" className="st-icon-btn"><Play aria-hidden="true" /></button>
+                <button type="button" onClick={() => onSfx(s)} className="flex h-11 min-w-0 flex-1 items-center gap-3 rounded-lg px-3 text-left text-[14px] font-medium text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]">
                   <Zap className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span className="flex-1">{SFX_LABEL[s]}</span>
                   <Plus className="h-4 w-4 text-[rgb(var(--color-muted))]" aria-hidden="true" />
@@ -372,7 +390,8 @@ export function AudioPanel({ tab, setTab, music, onMusic, onSfx, text, setText, 
 
 /* ── Efekt, geçiş, filtre ──────────────────────────────────────────────── */
 export type FxTab = 'efekt' | 'gecis' | 'filtre'
-export function EffectsPanel({ tab, setTab, clips, target, asset, onEffect, onAuto, onTransition, onFilter }: { tab: FxTab; setTab: (t: FxTab) => void; clips: VideoClip[]; target: VideoClip | null; asset: EditAsset | null; onEffect: (id: string | null, all: boolean) => void; onAuto: () => void; onTransition: (t: Transition, all: boolean) => void; onFilter: (f: FilterPreset, all: boolean) => void }) {
+export function EffectsPanel({ grave, onNarrate, sound, onSound, tab, clips, target, asset, onEffect, onAuto, onTransition, onFilter }: { /** ağır konu: sakin geçiş, ses efekti kendiliğinden kapalı */ grave: boolean; onNarrate: (sound: boolean) => void; /** seçili geçişin sesi */ sound: Sfx | null; onSound: (s: Sfx | null) => void; tab: FxTab; clips: VideoClip[]; target: VideoClip | null; asset: EditAsset | null; onEffect: (id: string | null, all: boolean) => void; onAuto: () => void; onTransition: (t: Transition, all: boolean) => void; onFilter: (f: FilterPreset, all: boolean) => void }) {
+  const [withSound, setWithSound] = useState(!grave)
   const [q, setQ] = useState('')
   const [cat, setCat] = useState<'tumu' | VideoEffectCategory>('tumu')
   const list = useMemo(() => VIDEO_EFFECTS.filter((e) => (cat === 'tumu' || e.category === cat) && trIncludes(`${e.label} ${e.desc}`, q)), [cat, q])
@@ -383,7 +402,6 @@ export function EffectsPanel({ tab, setTab, clips, target, asset, onEffect, onAu
   const where = target ? `${i + 1}. klibe uygulanır.` : 'Önce çizelgeye bir klip ekleyin.'
   return (
     <div className={PANEL}>
-      <Segmented label="Efekt türü" className="w-full [&>button]:flex-1 [&>button]:justify-center" value={tab} onChange={setTab} options={[{ id: 'efekt', label: 'Efekt' }, { id: 'gecis', label: 'Geçiş' }, { id: 'filtre', label: 'Filtre' }]} />
       {tab === 'efekt' ? (
         <>
           <Button icon={Wand2} disabled={!clips.length} onClick={onAuto}>Tüm kliplere otomatik efekt</Button>
@@ -408,6 +426,11 @@ export function EffectsPanel({ tab, setTab, clips, target, asset, onEffect, onAu
         </>
       ) : tab === 'gecis' ? (
         <>
+          <section className="flex flex-col gap-2 border-b border-[rgb(var(--border-subtle))] pb-4">
+            <Button variant="primary" icon={Wand2} disabled={clips.length < 2} onClick={() => onNarrate(withSound)}>Anlatıma uygun geçişler</Button>
+            <Toggle label="Ses efektleri de eklensin" checked={withSound} onChange={setWithSound} />
+            <p className="st-meta">{grave ? 'Ağır konu: yalnız sakin geçişler ve kısık, yumuşak sesler kullanılır.' : 'Cümle sürerken düz kesilir; cümle bitince yumuşak, bölüm ya da konu dönünce güçlü geçiş ve ses konur.'} Şu anki geçişlerin yerine geçer, geri alınabilir.</p>
+          </section>
           <p className="st-meta">{i > 0 ? `${i}. klipten ${i + 1}. klibe geçiş.` : 'Geçiş için ikinci ya da sonraki bir klibi seçin.'}</p>
           <ul className="grid grid-cols-2 gap-2">
             {TRANSITIONS.map((tr) => (
@@ -417,7 +440,13 @@ export function EffectsPanel({ tab, setTab, clips, target, asset, onEffect, onAu
             ))}
           </ul>
           <Button disabled={i < 1 || clips.length < 3} onClick={() => target && onTransition(target.transition, true)}>Tüm kliplere uygula</Button>
-          <p className="st-meta">Geçişler önizlemede görünmez; dışa aktarınca uygulanır.</p>
+          <Field label="Bu geçişin sesi">
+            <select className="st-input" disabled={i < 1} value={sound ?? ''} onChange={(e) => { const s = (e.target.value || null) as Sfx | null; onSound(s); if (s) listen(`/api/reels/sfx/${s}`) }}>
+              <option value="">Sessiz</option>
+              {SFX.map((s) => <option key={s} value={s}>{SFX_LABEL[s]}</option>)}
+            </select>
+          </Field>
+          <p className="st-meta">Önizleme yaklaşıktır; dışa aktarılan videoda geçiş tam çizilir.</p>
         </>
       ) : (
         <>
@@ -482,18 +511,19 @@ export function TemplatesPanel({ linkFor }: { linkFor: (id: ReelTemplateId) => s
 }
 
 /* ── AI araçları ───────────────────────────────────────────────────────── */
-export type AiTab = 'video' | 'avatar'
+export type AiTab = 'gorsel' | 'video' | 'avatar'
 const AI_LINKS = [
   ['/admin/video?sekme=reels', Zap, 'Hızlı Reels', 'Haberi seçin, şablon ve sesle Reels hazırlayın.'],
   ['/admin/video?start=news', Newspaper, 'Haberden video', 'Anlatımı yazar, fotoğraf ve videoları dizer.'],
   ['/admin/video?start=text', FileText, 'Metinden video', 'Konudan ya da hazır metinden 1–10 dakika.'],
   ['/admin/video?start=digest', Film, 'Günün bülteni', '2–7 haberi tek videoda toplar.'],
 ] as const
-export function AiPanel({ tab, setTab, avatar }: { tab: AiTab; setTab: (t: AiTab) => void; avatar: ReactNode }) {
+export function AiPanel({ tab, setTab, avatar, draw, only }: { tab: AiTab; setTab: (t: AiTab) => void; avatar: ReactNode; draw: ReactNode; /** MERCEK projesi: yalnız çizim */ only?: boolean }) {
+  if (only) return <div className={PANEL}>{draw}</div>
   return (
     <div className={PANEL}>
-      <Segmented label="AI aracı" className="w-full [&>button]:flex-1 [&>button]:justify-center" value={tab} onChange={setTab} options={[{ id: 'video', label: 'AI video' }, { id: 'avatar', label: 'AI sunucu' }]} />
-      {tab === 'avatar' ? avatar : (
+      <Segmented label="AI aracı" className="w-full [&>button]:flex-1 [&>button]:justify-center" value={tab} onChange={setTab} options={[{ id: 'gorsel', label: 'Görsel çiz' }, { id: 'video', label: 'AI video' }, { id: 'avatar', label: 'AI sunucu' }]} />
+      {tab === 'gorsel' ? draw : tab === 'avatar' ? avatar : (
         <>
           <p className="st-meta">Yeni bir video projesi açar. Bu proje kaydedilir ve Projelerim’de kalır.</p>
           <ul className="flex flex-col gap-1">

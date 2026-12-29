@@ -42,7 +42,10 @@ describe('Euronews düzeninde masaüstü ana sayfa', () => {
 
   it('başlık: bayrak logo, kategoriler, nöbetçi eczane menüsü, alt kategoriler, etkin kategori', async () => {
     const { EuroHeader } = await import('./EuroHeader')
-    const html = renderToString(createElement(EuroHeader, { subcategories: [{ id: 'futbol', name: 'Futbol', href: '/kategori/futbol', active: true }] }))
+    const { ThemeProvider } = await import('@/store/themeContext')
+    const header = createElement(EuroHeader, { subcategories: [{ id: 'futbol', name: 'Futbol', href: '/kategori/futbol', active: true }] })
+    const html = renderToString(createElement(ThemeProvider, null, header))
+    expect(html).toContain('desktop-theme-toggle')
     for (const t of ['NaHaber ana sayfa', '/brand/nahaber-tile-96.png', 'Son Dakika', '3. Sayfa', 'Nöbetçi Eczane', 'Alt kategoriler', 'Futbol', 'Hava Durumu']) expect(html).toContain(t)
     expect(html).toMatch(/aria-current="page"[^>]*>Spor</)
     // www'de nöbetçi eczane ana sayfaya yönleniyordu: il sitelerine gider

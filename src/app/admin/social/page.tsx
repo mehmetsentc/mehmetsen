@@ -217,7 +217,7 @@ function PlatformToggle({
       className={cn(
         'inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors disabled:opacity-40',
         active
-          ? 'border-blue-500 bg-blue-600 text-white shadow-sm'
+          ? 'border-[rgb(var(--color-brand))] bg-[rgb(var(--color-brand))] text-white shadow-sm'
           : 'border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]'
       )}
     >
@@ -236,7 +236,7 @@ function FieldLabel({ children }: { children: ReactNode }) {
 }
 
 const inputClass =
-  'w-full rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-2.5 text-[15px] leading-relaxed text-[rgb(var(--color-text))] placeholder:text-[rgb(var(--color-muted))] focus:outline-none focus:ring-2 focus:ring-blue-500'
+  'w-full rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-2.5 text-[15px] leading-relaxed text-[rgb(var(--color-text))] placeholder:text-[rgb(var(--color-muted))] focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-brand))]'
 
 const btnSecondary =
   'inline-flex items-center gap-1.5 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-3 py-2 text-sm font-semibold text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))] disabled:opacity-50'
@@ -1251,7 +1251,7 @@ export default function SocialPage() {
                 className={cn(
                   'flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-bold transition-all',
                   tab === key
-                    ? 'bg-blue-600 text-white shadow'
+                    ? 'bg-[rgb(var(--color-brand))] text-white shadow'
                     : 'text-[rgb(var(--color-muted))] hover:bg-[rgb(var(--color-surface))] hover:text-[rgb(var(--color-text))]'
                 )}
               >
@@ -1306,7 +1306,7 @@ export default function SocialPage() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Başlık / slug ara…"
-                className="w-full rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] py-2 pl-9 pr-3 text-sm text-[rgb(var(--color-text))] focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] py-2 pl-9 pr-3 text-sm text-[rgb(var(--color-text))] focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-brand))]"
               />
             </div>
 
@@ -1317,7 +1317,7 @@ export default function SocialPage() {
                 setCategoryFilter(next)
                 if (next !== YEREL_HABER_CATEGORY_ID) setCityFilter('')
               }}
-              className="rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] px-3 py-2 text-sm text-[rgb(var(--color-text))] focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] px-3 py-2 text-sm text-[rgb(var(--color-text))] focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-brand))]"
             >
               <option value="">Tüm kategoriler</option>
               {MAIN_CATEGORIES.map((c) => (
@@ -1329,7 +1329,7 @@ export default function SocialPage() {
             <select
               value={cityFilter}
               onChange={(e) => setCityFilter(e.target.value)}
-              className="rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] px-3 py-2 text-sm text-[rgb(var(--color-text))] focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-bg))] px-3 py-2 text-sm text-[rgb(var(--color-text))] focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-brand))]"
               aria-label="İl filtresi"
             >
               <option value="">Tüm iller</option>
@@ -1457,7 +1457,7 @@ export default function SocialPage() {
                   type="button"
                   onClick={() => void saveCategoryRules()}
                   disabled={savingCategoryRules}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-sm font-bold text-white shadow-sm disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[rgb(var(--color-brand))] px-3.5 py-2 text-sm font-bold text-white shadow-sm disabled:opacity-50"
                 >
                   {savingCategoryRules ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
                   Kaydet
@@ -1590,7 +1590,7 @@ export default function SocialPage() {
                   href="/docs/kendi-facebook-app-nasil-olusturulur"
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1 font-medium text-blue-600 hover:underline"
+                  className="inline-flex items-center gap-1 font-medium text-[rgb(var(--text-link))] hover:underline"
                 >
                   Rehber: Kendi Facebook App nasıl oluşturulur
                   <ExternalLink className="h-3.5 w-3.5" />
@@ -1760,7 +1760,7 @@ export default function SocialPage() {
                   type="button"
                   onClick={() => void saveToken()}
                   disabled={savingToken || !newFbToken.trim()}
-                  className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50"
+                  className="rounded-lg bg-[rgb(var(--color-brand))] px-4 py-2 text-sm font-bold text-white disabled:opacity-50"
                 >
                   {savingToken ? <Loader2 className="mr-1 inline h-3.5 w-3.5 animate-spin" /> : null}
                   Doğrula & Kaydet
@@ -2031,7 +2031,7 @@ export default function SocialPage() {
                           className={cn(
                             'flex-1 rounded-lg py-2.5 text-sm font-bold transition-colors',
                             shareMode === key
-                              ? 'bg-blue-600 text-white shadow-sm'
+                              ? 'bg-[rgb(var(--color-brand))] text-white shadow-sm'
                               : 'text-[rgb(var(--color-muted))] hover:text-[rgb(var(--color-text))]'
                           )}
                         >
@@ -2060,7 +2060,7 @@ export default function SocialPage() {
                           onClick={() => setImageMode('single')}
                           className={cn(
                             'flex-1 rounded-lg border px-3 py-2 text-sm font-semibold',
-                            imageMode === 'single' ? 'border-blue-600 bg-blue-600 text-white' : 'border-[rgb(var(--color-border))]',
+                            imageMode === 'single' ? 'border-[rgb(var(--color-brand))] bg-[rgb(var(--color-brand))] text-white' : 'border-[rgb(var(--color-border))]',
                           )}
                         >
                           Tek görsel
@@ -2074,7 +2074,7 @@ export default function SocialPage() {
                           title={carouselProblem ? 'Kaydırmalı yalnızca Instagram’da destekleniyor' : undefined}
                           className={cn(
                             'flex-1 rounded-lg border px-3 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50',
-                            imageMode === 'carousel' ? 'border-blue-600 bg-blue-600 text-white' : 'border-[rgb(var(--color-border))]',
+                            imageMode === 'carousel' ? 'border-[rgb(var(--color-brand))] bg-[rgb(var(--color-brand))] text-white' : 'border-[rgb(var(--color-border))]',
                           )}
                         >
                           Kaydırmalı (yalnızca Instagram)
@@ -2263,7 +2263,7 @@ export default function SocialPage() {
                       type="button"
                       onClick={() => void shareSelected()}
                       disabled={sharing}
-                      className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 py-3.5 text-base font-bold text-white shadow-sm hover:bg-blue-700 disabled:opacity-50"
+                      className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[rgb(var(--color-brand))] py-3.5 text-base font-bold text-white shadow-sm hover:brightness-110 disabled:opacity-50"
                     >
                       {sharing ? <Loader2 className="h-5 w-5 animate-spin" /> : <Share2 className="h-5 w-5" />}
                       Paylaş

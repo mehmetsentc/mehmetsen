@@ -137,11 +137,11 @@ export default function AiNewsAssistantPage() {
                     className={cn(
                       'flex w-full items-start gap-3 rounded-xl p-3 text-left transition-all',
                       mode === m.id
-                        ? 'bg-blue-600 text-white shadow-sm'
+                        ? 'bg-[rgb(var(--color-brand))] text-white shadow-sm'
                         : 'text-[rgb(var(--color-text))] hover:bg-[rgb(var(--color-surface))]'
                     )}
                   >
-                    <m.icon className={cn('mt-0.5 h-4 w-4 shrink-0', mode === m.id ? 'text-white' : 'text-blue-600')} />
+                    <m.icon className={cn('mt-0.5 h-4 w-4 shrink-0', mode === m.id ? 'text-white' : 'text-[rgb(var(--color-text))]')} />
                     <div>
                       <p className="text-sm font-semibold">{m.label}</p>
                       <p className={cn('mt-0.5 text-xs', mode === m.id ? 'text-blue-100' : 'text-[rgb(var(--color-muted))]')}>{m.description}</p>
@@ -158,7 +158,7 @@ export default function AiNewsAssistantPage() {
             {/* Input panel */}
             <div className="rounded-2xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] overflow-hidden">
               <div className="flex items-center gap-2 border-b border-[rgb(var(--color-border))] px-4 py-3">
-                <currentMode.icon className="h-4 w-4 text-blue-600" />
+                <currentMode.icon className="h-4 w-4 text-[rgb(var(--color-text))]" />
                 <h2 className="text-sm font-bold text-[rgb(var(--color-text))]">{currentMode.label}</h2>
               </div>
               <div className="p-4 space-y-3">
@@ -182,7 +182,7 @@ export default function AiNewsAssistantPage() {
                         mode === 'tags' ? 'Haber içeriğini yapıştırın...' :
                         'Haber konusunu veya mevcut başlığı girin...'
                       }
-                      className="w-full rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] p-3 text-sm text-[rgb(var(--color-text))] placeholder-[rgb(var(--color-muted))] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 resize-none"
+                      className="w-full rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))] p-3 text-sm text-[rgb(var(--color-text))] placeholder-[rgb(var(--color-muted))] focus:border-[rgb(var(--color-brand))] focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-brand))]/20 resize-none"
                     />
                     <p className="mt-1 text-right text-xs text-[rgb(var(--color-muted))]">{input.length} karakter</p>
                   </div>
@@ -191,7 +191,7 @@ export default function AiNewsAssistantPage() {
                 <button
                   onClick={handleSubmit}
                   disabled={loading}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 py-3 text-sm font-bold text-white transition-colors hover:bg-blue-700 disabled:opacity-60"
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-[rgb(var(--color-brand))] py-3 text-sm font-bold text-white transition-colors hover:brightness-110 disabled:opacity-60"
                 >
                   {loading ? (
                     <><Loader2 className="h-4 w-4 animate-spin" />AI işliyor...</>
@@ -232,7 +232,7 @@ export default function AiNewsAssistantPage() {
                       </div>
                       <div className="flex flex-wrap gap-2">
                         {result.tags.map(tag => (
-                          <span key={tag} className="rounded-full bg-blue-100 px-3 py-1 text-xs font-semibold text-blue-700 dark:bg-blue-900/30 dark:text-blue-300">
+                          <span key={tag} className="rounded-full bg-[rgb(var(--color-surface))] px-3 py-1 text-xs font-semibold text-[rgb(var(--color-text))]">
                             #{tag}
                           </span>
                         ))}
@@ -258,7 +258,7 @@ export default function AiNewsAssistantPage() {
                       <div className="space-y-2">
                         {result.trends.map((t, i) => (
                           <div key={i} className="flex items-center gap-3 rounded-lg bg-[rgb(var(--color-card))] px-3 py-2">
-                            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-100 text-xs font-bold text-blue-700 dark:bg-blue-900/30 dark:text-blue-300">{i + 1}</span>
+                            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[rgb(var(--color-surface))] text-xs font-bold text-[rgb(var(--color-text))]">{i + 1}</span>
                             <span className="text-sm text-[rgb(var(--color-text))]">{t}</span>
                             <CopyButton text={t} />
                           </div>

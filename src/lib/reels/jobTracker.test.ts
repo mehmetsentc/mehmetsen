@@ -29,4 +29,12 @@ describe('newsIdForTitle (Üretimler panelinde haber başlığı)', () => {
     expect(newsIdForTitle('')).toBeNull()
     expect(newsIdForTitle(undefined)).toBeNull()
   })
+
+  it('toplu haber videosu ilk haberin adıyla değil kendi adıyla, Kaydedilenler bağlantısıyla görünür', () => {
+    const base = { status: 'done', startedAt: 1, finishedAt: 2 }
+    const url = 'https://storage.googleapis.com/b/videos/reels/digest_ab12.mp4'
+    for (const d of [{ ...base, newsId: 'digest_abcdef' }, { ...base, newsId: 'abcdef', resultJson: JSON.stringify({ digest: { url } }) }])
+      expect(trackedFrom('job_1', d, 10, 1000)).toMatchObject({ label: 'Toplu haber videosu', digest: true, href: '/admin/media-studio/reels?mode=library' })
+    expect(trackedFrom('job_1', { ...base, newsId: 'abcdef' }, 10, 1000)?.digest).toBeUndefined()
+  })
 })

@@ -521,7 +521,7 @@ export function MediaItemsManager({
               type="button"
               onClick={() => void handleAddLink()}
               disabled={!linkInput.trim() || linkLoading}
-              className="flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+              className="flex items-center justify-center gap-2 rounded-lg bg-[rgb(var(--color-brand))] px-3 py-2 text-sm font-semibold text-white hover:brightness-110 disabled:opacity-50"
             >
               {linkLoading ? (
                 <>

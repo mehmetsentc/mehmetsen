@@ -368,6 +368,19 @@ describe('Görev 45 — Bilgi animasyonu, ses, müzik', () => {
     expect(q.ok && q.value.music).toBe('none')
     expect(parseVoice({ name: 'evil; rm -rf' }).name).toBeNull()
   })
+  it('MÜZİK DEPOSU: musicTrackId doğrulanır, «Müzik yok» ile düşer, önceki değer korunur', () => {
+    const tid = (raw: Record<string, unknown>, prev?: Parameters<typeof parseMeta>[1]) => {
+      const r = parseMeta(raw, prev)
+      return r.ok ? r.value.musicTrackId : `HATA:${r.message}`
+    }
+    expect(tid({ topic: 'x', rights, style: 'animasyon', musicTrackId: 'mu0123456789abcdef' })).toBe('mu0123456789abcdef')
+    expect(tid({ topic: 'x', rights, style: 'animasyon', musicTrackId: '../etc' })).toBeNull()
+    expect(tid({ topic: 'x', rights, style: 'animasyon' })).toBeNull()
+    const prev = { topic: 'x', script: '', title: 't', caption: '', style: 'animasyon', seriesLabel: 'N', rights, music: 'modern', musicTrackId: 'mu0123456789abcdef', assets: [], scenes: [] } as unknown as Parameters<typeof parseMeta>[1]
+    expect(tid({ title: 'y' }, prev)).toBe('mu0123456789abcdef')
+    expect(tid({ music: 'none' }, prev)).toBeNull()
+    expect(tid({ musicTrackId: null }, prev)).toBeNull()
+  })
   it('headline / sub are parsed from the plan and change the render key', () => {
     const raw = JSON.stringify({ scenes: [{ text: 'Sakın koşmayın.', headline: 'SAKIN KOŞMAYIN!', sub: 'AV GİBİ GÖRÜNÜRSÜNÜZ', asset: null, prompt: 'a lion' }, { text: 'Geri çekilin.', asset: null }] })
     const plan = parsePlan(raw, { script: '', topic: 't', assets: [], targetMin: 1 }, nid)
@@ -377,6 +390,9 @@ describe('Görev 45 — Bilgi animasyonu, ses, müzik', () => {
     const k = renderKeyFor(p)
     expect(renderKeyFor({ ...p, scenes: plan.scenes.map((s, i) => (i ? s : { ...s, headline: 'BAŞKA' })) })).not.toBe(k)
     expect(renderKeyFor({ ...p, music: 'lofi' })).not.toBe(k)
+    expect(renderKeyFor({ ...p, music: 'lofi', musicTrackId: 'mu0123456789abcdef' })).not.toBe(renderKeyFor({ ...p, music: 'lofi' }))
+    // «Müzik yok» iken depo parçası anahtara girmez (çalmaz)
+    expect(renderKeyFor({ ...p, music: 'none', musicTrackId: 'mu0123456789abcdef' })).toBe(renderKeyFor({ ...p, music: 'none' }))
     expect(renderKeyFor({ ...p, voice: { name: 'tr-TR-Chirp3-HD-Kore', rate: null } })).not.toBe(k)
   })
   it('the plan prompt asks for headlines only in the animation style', () => {

@@ -203,7 +203,7 @@ export default function SeoManagementPage() {
                   </div>
                   <div className="flex gap-2 shrink-0">
                     <button onClick={() => handleAiFix(issue)} disabled={fixing === issue.id}
-                      className="flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-60">
+                      className="flex items-center gap-1.5 rounded-lg bg-[rgb(var(--color-brand))] px-3 py-1.5 text-xs font-bold text-white hover:brightness-110 disabled:opacity-60">
                       {fixing === issue.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <Wand2 className="h-3 w-3" />}
                       AI Düzelt
                     </button>

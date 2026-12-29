@@ -164,7 +164,7 @@ function AccountCard({ row, onSaved }: { row: Row; onSaved: () => void }) {
           <span className="block text-xs font-semibold">Yayın aralıkları (İstanbul saati)</span>
           <input value={slots} onChange={(e) => setSlots(e.target.value)} className="w-full rounded-lg border px-2 py-1" />
         </label>
-        <button disabled={saving} onClick={() => save(undefined)} className="rounded-lg bg-blue-600 px-3 py-1.5 font-semibold text-white disabled:opacity-50">
+        <button disabled={saving} onClick={() => save(undefined)} className="rounded-lg bg-[rgb(var(--color-brand))] px-3 py-1.5 font-semibold text-white disabled:opacity-50">
           {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Kaydet'}
         </button>
       </div>

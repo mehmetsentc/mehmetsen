@@ -38,4 +38,13 @@ describe('AI medya editörü — otomatik video tarzı', () => {
     expect(chooseVideoStyle({ videos: 0, photos: 0 })).toBeNull()
     expect(chooseVideoStyle({ videos: 2, photos: 5, sensitive: true })).toBeNull()
   })
+  it('ÇOKLU VİDEO: video ile başlayan karışık liste verilen sırayla kalır (V I I V I)', () => {
+    const media = [{ kind: 'video' as const, duration: 10 }, { kind: 'image' as const }, { kind: 'image' as const }, { kind: 'video' as const, duration: 6 }, { kind: 'image' as const }]
+    expect(mediaOrder(media)).toEqual([0, 1, 2, 3, 4])
+  })
+  it('ÇOKLU VİDEO: cümle sayısı azsa fotoğraflar düşer, bütün videolar görünür', () => {
+    const media = [{ kind: 'video' as const, duration: 10 }, { kind: 'image' as const }, { kind: 'video' as const, duration: 6 }, { kind: 'image' as const }, { kind: 'video' as const, duration: 6 }, { kind: 'image' as const }, { kind: 'video' as const, duration: 6 }, { kind: 'image' as const }]
+    const plan = planScenes(['a', 'b', 'c', 'd', 'e'], media)
+    expect(plan.map((p) => p.media)).toEqual([0, 1, 2, 4, 6])
+  })
 })

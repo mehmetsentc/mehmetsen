@@ -88,7 +88,7 @@ export function VideoTrimPanel({
 
   const kept = (curEnd ?? duration ?? 0) - curStart
   const box =
-    'w-20 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 py-1 text-xs tabular-nums text-[rgb(var(--color-text))] focus:outline-none focus:ring-2 focus:ring-blue-500'
+    'w-20 rounded-lg border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))] px-2 py-1 text-xs tabular-nums text-[rgb(var(--color-text))] focus:outline-none focus:ring-2 focus:ring-[rgb(var(--color-brand))]'
   const btn =
     'rounded-lg border border-[rgb(var(--color-border))] px-2 py-1 text-[11px] font-semibold text-[rgb(var(--color-text))] hover:border-blue-400 hover:text-blue-500 transition-colors'
 

@@ -43,7 +43,7 @@ import toast from 'react-hot-toast'
 import { cn } from '@/lib/utils'
 import { FramePreview, useStoryStudio } from '@/components/admin/social/StoryStudioPro'
 import { ReelsVideoPicker } from '@/components/admin/social/ReelsVideoPicker'
-import { CharacterModePicker, MotionPackPicker, SceneTools } from '@/components/admin/social/StoryExtras'
+import { CharacterModePicker, LibraryMusicPicker, MotionPackPicker, SceneTools } from '@/components/admin/social/StoryExtras'
 import { StudioGuide } from '@/components/admin/social/StudioGuide'
 import {
   hasHeadline,
@@ -191,7 +191,8 @@ export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () 
   const assetOf = S.assetOf
   const thumb = cur ? S.thumbOf(cur.visual) : null
   const pxPerSec = (draft.targetMin === 1 ? 26 : draft.targetMin === 3 ? 12 : draft.targetMin === 5 ? 8 : 5) * S.zoom
-  const musicName = MUSIC_LABEL[draft.music] ?? draft.music
+  const [trackNames, setTrackNames] = useState<Record<string, string>>({})
+  const musicName = (draft.musicTrackId && trackNames[draft.musicTrackId]) || MUSIC_LABEL[draft.music] || draft.music
 
   // ── share ──
   const groups = useMemo(() => {
@@ -305,7 +306,7 @@ export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () 
                 onClick={() => setView('share')}
                 disabled={!fresh}
                 title={fresh ? undefined : 'Önce videoyu üretin'}
-                className="inline-flex h-[34px] items-center gap-1.5 rounded-lg bg-blue-600 px-4 text-[13px] font-extrabold text-white hover:bg-blue-500 disabled:opacity-40"
+                className="inline-flex h-[34px] items-center gap-1.5 rounded-lg bg-[rgb(var(--color-brand))] px-4 text-[13px] font-extrabold text-white hover:brightness-110 disabled:opacity-40"
               >
                 Paylaş <ArrowRight className="h-4 w-4" />
               </button>
@@ -538,11 +539,16 @@ export function VideoEditor({ start, onExit }: { start: EditorStart; onExit: () 
                   <div className="space-y-1.5">
                     <span className={lbl}>Arka plan müziği (konuşma sırasında otomatik kısılır)</span>
                     {STORY_MUSIC.map((m: StoryMusic) => (
-                      <button key={m} type="button" onClick={() => S.setD({ music: m })} className={cn(card(draft.music === m), 'flex w-full items-center justify-between')}>
+                      <button key={m} type="button" onClick={() => S.setD({ music: m, musicTrackId: null })} className={cn(card(draft.music === m && !draft.musicTrackId), 'flex w-full items-center justify-between')}>
                         <span className="text-[13px] font-semibold">{MUSIC_LABEL[m]}</span>
                         {STYLE_THEME[draft.style].defaults?.music === m ? <span className="text-[10px] font-bold text-red-700 dark:text-red-300">türün müziği</span> : null}
                       </button>
                     ))}
+                    <LibraryMusicPicker
+                      value={draft.musicTrackId}
+                      onChange={(id) => S.setD(id ? { musicTrackId: id, ...(draft.music === 'none' ? { music: STYLE_THEME[draft.style].defaults?.music ?? 'modern' } : {}) } : { musicTrackId: null })}
+                      onLoaded={(names) => setTrackNames(names)}
+                    />
                   </div>
                 ) : null}
 

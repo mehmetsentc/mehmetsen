@@ -56,7 +56,7 @@ export function VoiceTonesPanel({ initial, onSaved }: { initial?: VoiceToneOverr
           type="button"
           disabled={!dirty || saving}
           onClick={() => void save()}
-          className="ml-auto inline-flex items-center gap-1 rounded-lg bg-blue-600 px-2.5 py-1 text-xs font-bold text-white disabled:opacity-40"
+          className="ml-auto inline-flex items-center gap-1 rounded-lg bg-[rgb(var(--color-brand))] px-2.5 py-1 text-xs font-bold text-white disabled:opacity-40"
         >
           {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />} Kaydet
         </button>

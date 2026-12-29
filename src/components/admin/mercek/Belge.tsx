@@ -18,7 +18,7 @@ export function DocView({ doc, onClose }: { doc: Doc; onClose: () => void }) {
         <div className="space-y-4 text-sm">
           <p className="text-[rgb(var(--color-muted))]">{[a.documentType, a.issuer, a.dateText].filter(Boolean).join(' · ')}</p>
           <p>{a.summary}</p>
-          <div><h3 className="mb-1 font-semibold">Bulgular</h3><ul className="space-y-3">{a.facts?.map((f, i) => <li key={i}><p>{f.text} <span className="text-xs text-[rgb(var(--color-muted))]">({f.location}{f.checked === true ? '; metinde bulundu' : f.checked === false ? '; metinde bulunamadı' : ''})</span></p><blockquote className="mt-1 border-l-2 border-blue-500 pl-3 text-[rgb(var(--color-muted))]">“{f.quote}”</blockquote></li>)}</ul></div>
+          <div><h3 className="mb-1 font-semibold">Bulgular</h3><ul className="space-y-3">{a.facts?.map((f, i) => <li key={i}><p>{f.text} <span className="text-xs text-[rgb(var(--color-muted))]">({f.location}{f.checked === true ? '; metinde bulundu' : f.checked === false ? '; metinde bulunamadı' : ''})</span></p><blockquote className="mt-1 border-l-2 border-[rgb(var(--color-brand))] pl-3 text-[rgb(var(--color-muted))]">“{f.quote}”</blockquote></li>)}</ul></div>
           {a.redFlags?.length ? <div><h3 className="mb-1 font-semibold">Dikkat çeken noktalar</h3><ul className="list-disc space-y-1 pl-5">{a.redFlags.map((x, i) => <li key={i}>{x}</li>)}</ul></div> : null}
           <p className="text-xs text-[rgb(var(--color-muted))]">Okunabilirlik: {a.legibility}. PDF ve görselde alıntının yerini siz denetlemelisiniz.</p>
         </div>

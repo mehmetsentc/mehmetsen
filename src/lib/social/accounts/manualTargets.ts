@@ -136,9 +136,26 @@ export interface TargetOption {
   canManage: boolean
   /** Ledger state of THIS news on this account for the requested formats (shared lock). */
   ledger: Array<{ format: AutomationFormat; status: string; externalPostId: string | null }>
+  /** YENİDEN GÖNDER: daha önce yayımlanmış ama editör yeniden göndermeyi seçtiği için seçilebilir. */
+  republish?: boolean
 }
 
-export async function manualTargetsForNews(actor: SocialActor, newsId: string, formats: AutomationFormat[], now: number): Promise<{ ok: true; options: TargetOption[] } | { ok: false; status: number; code: string }> {
+type LedgerEntry = { format: AutomationFormat; status: string; externalPostId: string | null }
+
+/**
+ * YENİDEN GÖNDER (28 Ara 2026): yayın defterine göre hesabın engeli. Sonucu belirsiz / süren deneme her zaman
+ * engeller; yayımlanmış kayıt yalnız `republish` kapalıyken engeller (hatalı video düzeltildikten sonra aynı
+ * hesaplara ikinci kez gönderilebilsin diye).
+ */
+export function ledgerBlocker(ledger: LedgerEntry[], republish: boolean): Extract<ManualTargetCheck, { ok: false }> | null {
+  const unsure = ledger.find((l) => l.status === 'uncertain' || l.status === 'publishing')
+  if (unsure) return { ok: false, code: 'uncertain_previous_attempt', reason: `Önceki deneme ${unsure.status === 'publishing' ? 'sürüyor' : 'belirsiz'} (${FORMAT_WORD[unsure.format]}) — Paylaşımlar → «Sonucu belirsiz paylaşımlar»dan kontrol edin`, reconnect: false, hidden: false }
+  const done = ledger.find((l) => l.status === 'succeeded')
+  if (done && !republish) return { ok: false, code: 'already_published', reason: `Bu haber bu hesapta zaten yayımlandı (${FORMAT_WORD[done.format]}); tekrar gönderilmez`, reconnect: false, hidden: false }
+  return null
+}
+
+export async function manualTargetsForNews(actor: SocialActor, newsId: string, formats: AutomationFormat[], now: number, opts: { republish?: boolean } = {}): Promise<{ ok: true; options: TargetOption[] } | { ok: false; status: number; code: string }> {
   const snap = await getAdminFirestore().collection(Collections.NEWS).doc(newsId).get()
   if (!snap.exists) return { ok: false, status: 404, code: 'news_not_found' }
   const data = snap.data() as Record<string, unknown>
@@ -161,13 +178,10 @@ export async function manualTargetsForNews(actor: SocialActor, newsId: string, f
     let c: ManualTargetCheck = manualTargetCheck(actor, a, { id: newsId, data }, fmts, now)
     if (!c.ok && c.hidden) continue
     const ledger = (ledgerBy.get(a.id) ?? []).filter((l) => fmts.includes(l.format))
-    if (c.ok) {
-      const done = ledger.find((l) => l.status === 'succeeded')
-      const unsure = ledger.find((l) => l.status === 'uncertain' || l.status === 'publishing')
-      if (unsure) c = { ok: false, code: 'uncertain_previous_attempt', reason: `Önceki deneme ${unsure.status === 'publishing' ? 'sürüyor' : 'belirsiz'} (${FORMAT_WORD[unsure.format]}) — Paylaşımlar → «Sonucu belirsiz paylaşımlar»dan kontrol edin`, reconnect: false, hidden: false }
-      else if (done) c = { ok: false, code: 'already_published', reason: `Bu haber bu hesapta zaten yayımlandı (${FORMAT_WORD[done.format]}); tekrar gönderilmez`, reconnect: false, hidden: false }
-    }
+    const republished = c.ok && !!opts.republish && ledger.some((l) => l.status === 'succeeded')
+    if (c.ok) c = ledgerBlocker(ledger, !!opts.republish) ?? c
     options.push({
+      ...(republished && c.ok ? { republish: true } : {}),
       accountId: a.id,
       platform: a.platform,
       displayName: a.displayName,

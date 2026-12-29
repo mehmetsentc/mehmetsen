@@ -23,7 +23,19 @@ export function isStaffRight(v: unknown): v is StaffRight {
 const MEDIA_FIELDS = new Set([
   'thumbnail', 'coverImageUrl', 'imageCaption', 'imageAlt', 'imageFilename',
   'videoUrl', 'videoAlt', 'videoFilename', 'additionalImages', 'mediaItems', 'images',
+  // ÇOKLU VİDEO (27 Ara 2026)
+  'videoUrls', 'reelMixPhotos',
 ])
+
+/** Gövdedeki alanın kayıttaki karşılığı (ÇOKLU VİDEO: videoUrls ↔ mediaItems videoları; kapalı bayrak ↔ alan yok). */
+function storedValueFor(existing: Record<string, unknown>, key: string): unknown {
+  if (key === 'videoUrls') {
+    const items = Array.isArray(existing.mediaItems) ? existing.mediaItems : []
+    return items.map((m) => (m ?? {}) as Record<string, unknown>).filter((m) => m.type === 'video' && typeof m.url === 'string').map((m) => m.url)
+  }
+  if (key === 'reelMixPhotos') return existing.reelMixPhotos === true
+  return existing[key]
+}
 /** Bilgi: özet, etiket, konum, kategori, SEO, sosyal/push metinleri, kaynaklar. */
 const INFO_FIELDS = new Set([
   'summary', 'seoTitle', 'seoDescription', 'seoKeywords', 'tags', 'categoryId', 'countryCategoryId',
@@ -68,7 +80,7 @@ export function requiredRightsForUpdate(
   const need = new Set<StaffRight>()
   for (const [key, value] of Object.entries(body)) {
     if (value === undefined || NEUTRAL_FIELDS.has(key)) continue
-    if (existing && norm(existing[key]) === norm(value)) continue
+    if (existing && norm(storedValueFor(existing, key)) === norm(key === 'reelMixPhotos' ? value === true : value)) continue
     if (key === 'status') {
       const s = String(value ?? '').trim()
       need.add(s === 'published' || s === 'archived' || s === 'banned' ? 'publish' : 'edit')

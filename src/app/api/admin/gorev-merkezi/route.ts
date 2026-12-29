@@ -65,7 +65,7 @@ export async function GET(request: Request) {
     // süre sınırında ölen iş: çalışan adım kırmızı
     if (t.status === 'failed' && steps.steps.some((x) => x.state === 'run')) steps = finishSteps(steps, false, t.finishedAt ?? now, t.error)
     // yalnız gerçek haber kimlikleri (list_…, story anahtarları okunmaz)
-    const nid = newsIdForTitle(d.newsId)
+    const nid = t.digest ? null : newsIdForTitle(d.newsId)
     if (nid) newsIds.add(nid)
     const acc = shareAccountFromJobId(doc.id)
     tasks.push({
@@ -73,7 +73,7 @@ export async function GET(request: Request) {
       source: 'is',
       label: t.label,
       title: null,
-      newsId: d.newsId ?? null,
+      newsId: t.digest ? null : d.newsId ?? null,
       href: t.href,
       status: t.status,
       startedAt: t.startedAt,

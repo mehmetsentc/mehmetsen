@@ -194,7 +194,7 @@ export default function AiOrgPage() {
                   <span
                     className={cn(
                       'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[10px] font-bold',
-                      node.status === 'active' ? 'bg-violet-100 text-violet-700' : 'bg-[rgb(var(--color-surface))] text-[rgb(var(--color-muted))]'
+                      node.status === 'active' ? 'bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300' : 'bg-[rgb(var(--color-surface))] text-[rgb(var(--color-muted))]'
                     )}
                   >
                     AI
@@ -272,7 +272,7 @@ export default function AiOrgPage() {
                       <p className="mb-1 font-semibold text-[rgb(var(--color-muted))]">Yapabilir</p>
                       <div className="flex flex-wrap gap-1">
                         {runtime.allowedTaskTypes.map((t) => (
-                          <span key={t} className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] text-emerald-700">
+                          <span key={t} className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
                             {t}
                           </span>
                         ))}

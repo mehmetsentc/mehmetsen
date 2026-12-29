@@ -42,6 +42,8 @@ export type TargetOption = {
   reconnect: boolean
   canManage: boolean
   ledger?: Array<{ format: string; status: string; externalPostId: string | null }>
+  /** YENİDEN GÖNDER: daha önce yayımlanmış, editörün seçimiyle yeniden gönderilecek */
+  republish?: boolean
 }
 
 export const PLATFORM_NAME: Record<TargetPlatform, string> = { facebook: 'Facebook', instagram: 'Instagram', threads: 'Threads', youtube: 'YouTube' }
@@ -108,11 +110,13 @@ type LoadState = { kind: 'loading' } | { kind: 'error'; message: string } | { ki
 export function ComposerTargetPicker({
   newsId,
   mode,
+  republish = false,
   value,
   onChange,
   onOptions,
   include,
 }: {
+  republish?: boolean
   newsId: string
   mode: 'post' | 'story' | 'both' | 'reel' | 'video_story'
   value: TargetSelection
@@ -135,7 +139,7 @@ export function ComposerTargetPicker({
     void (async () => {
       try {
         const token = (await auth.currentUser?.getIdToken()) ?? ''
-        const res = await fetch(`/api/social/targets?newsId=${encodeURIComponent(newsId)}&formats=${formats}`, {
+        const res = await fetch(`/api/social/targets?newsId=${encodeURIComponent(newsId)}&formats=${formats}${republish ? '&republish=1' : ''}`, {
           headers: { Authorization: `Bearer ${token}` },
           credentials: 'same-origin',
         })
@@ -167,7 +171,7 @@ export function ComposerTargetPicker({
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [newsId, formats])
+  }, [newsId, republish, formats])
 
   // YouTube: yalnız Reels videosu (Shorts). Gönderi / hikâye / video hikâye YouTube API'sinde yok.
   const platforms = useMemo<TargetPlatform[]>(() => (mode === 'post' || mode === 'both' ? ['facebook', 'instagram', 'threads'] : mode === 'reel' ? ['facebook', 'instagram', 'threads', 'youtube'] : ['facebook', 'instagram']), [mode])
@@ -221,7 +225,7 @@ export function ComposerTargetPicker({
       )}
       {allSelectable > 1 && (
         <div className="flex items-center gap-2 text-[11px]">
-          <button type="button" onClick={selectAll} className="rounded-md bg-blue-600 px-2 py-1 font-bold text-white">
+          <button type="button" onClick={selectAll} className="rounded-md bg-[rgb(var(--color-brand))] px-2 py-1 font-bold text-white">
             Uygun hepsini seç ({allSelectable})
           </button>
           {count > 0 && (
@@ -254,6 +258,9 @@ export function ComposerTargetPicker({
                     <input type="checkbox" disabled={!o.selectable} checked={on} onChange={() => toggle(p, o.accountId)} />
                     <span className="font-semibold text-[rgb(var(--color-text))]">{accountLabel(o)}</span>
                   </label>
+                  {o.selectable && o.republish ? (
+                    <p className="ml-5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">Daha önce paylaşıldı · yeniden gönderilecek</p>
+                  ) : null}
                   {o.selectable && o.matchReason ? (
                     <p className="ml-5 text-[11px] text-[rgb(var(--color-muted))]">Uygun: {o.matchReason}</p>
                   ) : null}
