@@ -42,8 +42,9 @@ function anthropicClient(): Anthropic {
   return anthropic
 }
 
+/** 29 Ara 2026, kullanıcı onayı: metni küçük model (Haiku) haberin cümlelerini sıralayarak yazıyordu */
 export function claudeEditorModel(): string {
-  return (process.env.REELS_CLAUDE_MODEL ?? '').trim() || 'claude-haiku-5-5'
+  return (process.env.REELS_CLAUDE_MODEL ?? '').trim() || 'claude-sonnet-5-6'
 }
 
 function claudeEditor(): EditorLlm {
