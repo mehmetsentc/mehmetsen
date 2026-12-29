@@ -12,22 +12,24 @@ import { privateFile } from './documents'
 import { clipEffect, EDIT_VERSION, joinCuts, lookOf, soundtrack, type Cut, type EditMode } from './editPlan'
 import { eventsOf, sourcesOf } from './file'
 import { pieces, shotsOf, slotTimes, timeScenes, type Scene } from './shots'
-import { cpsOf, spoken, splitCues, timeCues, type Cue } from './speech'
+import { cpsOf, paragraphs, spoken, splitCues, timeCues, timeStoryCues, type Cue } from './speech'
 import { audit, fail, rows, sha, sql } from './store'
 import { bestMatch, sourceTitle } from './text'
 
 const BUCKET = process.env.FIREBASE_STORAGE_BUCKET ?? `${process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID}.firebasestorage.app`
 
 /** Seslendirme bu sürüme aitse gerçek süre, değilse ölçülmüş hızdan tahmin. */
-export function durationMs(c: ContentRow): { ms: number; measured: boolean } {
-  if (c.voice && c.voice.revision === c.revision) return { ms: Math.round(c.voice.seconds * 1000), measured: true }
+export function durationMs(c: ContentRow): { ms: number; measured: boolean; marks?: number[] } {
+  if (c.voice && c.voice.revision === c.revision) return { ms: Math.round(c.voice.seconds * 1000), measured: true, ...(c.voice.marks ? { marks: c.voice.marks } : {}) }
   return { ms: Math.round((spoken(c.body).length / (c.meta.cps ?? cpsOf(null, 1))) * 1000), measured: false }
 }
 export function cuesFor(c: ContentRow, limit = Infinity): Cue[] {
   let max = 74
   let parts = splitCues(c.body, max)
   while (parts.length > limit && max < 290) parts = splitCues(c.body, (max += 12))
-  return timeCues(parts, durationMs(c).ms)
+  const { ms, marks } = durationMs(c)
+  const paras = paragraphs(c.body)
+  return marks?.length === paras.length ? timeStoryCues(paras, marks, ms, max) : timeCues(parts, ms)
 }
 
 /** Ağır konu: sosyal videolardaki sınıflandırma. Metnin tamamına bakılır, yalnız başına değil. */
@@ -128,16 +130,20 @@ async function buildProject(c: ContentRow, uid: string): Promise<{ projectId: st
   const cardAsset = async (card: Card, name: string): Promise<string> => need(await addAssets(uid, wanted, { kind: 'upload', type: 'image', url: await store(await renderCard(card, aspect), 'mercek'), name }, now)).added[0]!.id
   await cardAsset({ kind: 'COVER', label: LABEL_TEXT[c.label], title: c.meta.coverText || c.title }, COVER_NAME)
   const emptyUrl = await store(EMPTY_PNG, 'bos')
+  // Önceki projede seçilen müzik ve dosyası da taşınır.
+  const tunes = old?.mercek ? old.audio.filter((a) => a.kind === 'music') : []
+  const tuneFile = (id: string | null) => old?.assets.find((a) => a.id === id)
   const known = need(await addKnownAssets(uid, wanted, [
     { kind: 'image' as const, source: 'slot' as const, url: emptyUrl, name: 'Boş yer', durationMs: null },
     ...(c.meta.media ?? []),
+    ...tunes.flatMap((t) => tuneFile(t.assetId) ?? []),
     ...(old?.mercek ? old.assets.filter((a) => a.kind !== 'audio' && a.source !== 'slot' && a.name !== COVER_NAME) : []),
   ].slice(0, MAX_ASSETS - 30), now)).assets
   const empty = known.find((a) => a.url === emptyUrl)!
   const pool = new Map((c.meta.media ?? []).map((m) => [m.id, known.find((a) => a.url === m.url)]))
   const scenes: Scene[] = c.meta.scenes?.length ? c.meta.scenes : [{ part: 'HOOK', text: c.body, shots: [] }]
   const mode = editMode(c)
-  const timed = timeScenes(scenes.map((s) => (shotsOf(s).length ? s : { ...s, shots: [{ kind: 'PHOTO', add: `Bu bölüm için bir görüntü: ${s.text.slice(0, 80)}`, find: '', source: null, at: '' }] })), total + 400).map((t) => ({ ...t, look: lookOf(t.scene, mode) }))
+  const timed = timeScenes(scenes.map((s) => (shotsOf(s).length ? s : { ...s, shots: [{ kind: 'PHOTO', add: `Bu bölüm için bir görüntü: ${s.text.slice(0, 80)}`, find: '', source: null, at: '' }] })), total + 400, durationMs(c).marks).map((t) => ({ ...t, look: lookOf(t.scene, mode) }))
   const cuts: Array<Cut & { slot: ClipSlot }> = []
   const placed: Array<{ key: string; asset: EditAsset }> = []
   const keyFor = slotKeys()
@@ -169,7 +175,10 @@ async function buildProject(c: ContentRow, uid: string): Promise<{ projectId: st
   for (const x of placed) clips = fillSlot(clips, x.key, x.asset)
   if (old?.mercek) clips = carry(clips, old, known)
   if (clips.length > MAX_CLIPS) throw fail('TOO_MANY_CLIPS', 409, `Bu düzen ${clips.length} klip tutuyor; Kurgu en çok ${MAX_CLIPS} klip alır. Çok kısa videoları daha uzunlarıyla değiştirin.`)
-  let audio = soundtrack(timed)
+  // Müzik yeni sürenin tamamına yayılır; geçiş sesleri yeni kesmelere göre yeniden kurulur.
+  const music = tunes.flatMap((t) => { const a = t.assetId ? known.find((x) => x.url === tuneFile(t.assetId)?.url) : null; return t.assetId && !a ? [] : [{ ...t, assetId: a?.id ?? null }] })
+  const k = music.length ? (total + 400) / (timeline(old!.clips).total || 1) : 1
+  let audio = [...soundtrack(timed).filter((a) => !music.length || a.kind !== 'music'), ...music.map((a) => ({ ...a, startMs: Math.round(a.startMs * k), endMs: a.endMs === null ? null : Math.round(a.endMs * k) }))]
   if (c.voice && c.voice.revision === c.revision) {
     const [wav] = await privateFile(c.voice.path).download()
     audio = [...need(await addVoiceWav(uid, wanted, { wav, text: spoken(c.body), key: c.voice.path, startMs: 0, guard: null }, now)).audio.filter((a) => a.kind === 'voice'), ...audio]

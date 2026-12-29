@@ -36,14 +36,15 @@ export function editNotes(s: { transition?: string; effect?: string | null; soun
 
 export type TimedShot = Shot & { startMs: number; endMs: number }
 export type TimedScene = { scene: Scene; startMs: number; endMs: number; shots: TimedShot[] }
-/** Süre, metnin uzunluğuna göre dağıtılır; her görüntü, "at" sözcükleri söylenirken girer. Sözcük metinde yoksa kalan süre eşit bölünür. */
-export function timeScenes(scenes: Scene[], totalMs: number): TimedScene[] {
+/** Süre, metnin uzunluğuna göre dağıtılır; her görüntü, "at" sözcükleri söylenirken girer. Sözcük metinde yoksa kalan süre eşit bölünür. `marks`: bölümlerin seste ölçülen başlangıçları. */
+export function timeScenes(scenes: Scene[], totalMs: number, marks?: number[] | null): TimedScene[] {
+  const at0 = marks?.length === scenes.length ? marks : null
   const chars = scenes.reduce((n, s) => n + s.text.length, 0) || 1
   let from = 0
-  return scenes.map((scene) => {
-    const startMs = Math.round((from / chars) * totalMs)
+  return scenes.map((scene, n) => {
+    const startMs = at0 ? at0[n]! : Math.round((from / chars) * totalMs)
     from += scene.text.length
-    const endMs = Math.round((from / chars) * totalMs)
+    const endMs = at0 ? (at0[n + 1] ?? totalMs) : Math.round((from / chars) * totalMs)
     const list = shotsOf(scene)
     const low = scene.text.toLocaleLowerCase('tr')
     let cursor = 0

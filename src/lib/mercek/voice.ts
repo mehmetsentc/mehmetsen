@@ -6,7 +6,8 @@ import { voiceEntry, voiceProvider } from '@/lib/reels/voiceCatalog'
 import { privateFile } from './documents'
 import { isMercekTtsEnabled } from './flags'
 import type { VoiceProfileId } from './config'
-import { cpsOf, spoken, wavSeconds, type Pace } from './speech'
+import { cpsOf, paragraphs, spoken, wavSeconds, type Pace } from './speech'
+import { storySsml, supportsBreaks } from '@/lib/reels/newsProsody'
 import type { ContentRow, VoiceFile } from './contents'
 import { audit, fail, getSettings, j, newId, one, rows, sql } from './store'
 
@@ -28,7 +29,8 @@ export async function voiceEstimate(c: ContentRow, profileId: string) {
   const s = await getSettings()
   const v = s.voices[profileId as VoiceProfileId] ?? s.voices['arastirmaci-erkek']
   const text = spoken(c.body)
-  const chars = billedChars(text)
+  // Durak işaretleri de Google'ın karakter sayısına girer; ekranda görülen sayı gerçekten harcanacak olandır.
+  const chars = billedChars(supportsBreaks(v.voice) ? paragraphs(c.body).map(storySsml).join('') : text)
   const cps = await paceFor(v.voice, v.rate)
   if (parseApiVoice(v.voice)) return { voice: v, text, chars, seconds: Math.round(text.length / cps), freeLeft: null, overFree: false, cost: 'API Merkezi’ndeki sağlayıcının kotasından düşer; kota korumaları geçerlidir.' }
   const { getTtsUsage } = await import('@/lib/reels/ttsQuota')
@@ -42,20 +44,32 @@ export async function synthesizeContent(c: ContentRow, profileId: string, uid: s
   const s = await getSettings()
   const v = s.voices[profileId as VoiceProfileId] ?? s.voices['arastirmaci-erkek']
   const text = spoken(c.body)
-  const { synthesizeLongReelVoice } = await import('@/lib/reels/voice')
+  const { synthesizeStory } = await import('@/lib/reels/voice')
   const { TtsQuotaError } = await import('@/lib/reels/ttsQuota')
-  let r: Awaited<ReturnType<typeof synthesizeLongReelVoice>>
-  try { r = await synthesizeLongReelVoice(text, 120_000, { voice: v.voice, rate: v.rate, exact: true }) } catch (e) {
+  let r: Awaited<ReturnType<typeof synthesizeStory>>
+  try { r = await synthesizeStory(paragraphs(c.body), 120_000, { voice: v.voice, rate: v.rate, exact: true }) } catch (e) {
     throw fail('TTS_FAILED', 502, e instanceof TtsQuotaError ? 'Ücretsiz seslendirme kotası doldu.' : 'Seslendirme yapılamadı; ses sağlayıcısını API Merkezi’nden denetleyin.')
   }
   const seconds = Math.round(wavSeconds(r.wav) * 10) / 10
   const path = `mercek/${c.research_id}/ses/${newId('mv')}.wav`
   await privateFile(path).save(r.wav, { resumable: false, metadata: { contentType: 'audio/wav', cacheControl: 'private, no-store' } })
   const used = r.voice ?? v.voice
-  const file: VoiceFile = { path, revision: c.revision, seconds, chars: text.length, engine: r.engine, voice: used, rate: v.rate, at: Date.now(), ...(r.note ? { note: 'Seçilen ses okuyamadı; yedek ses kullanıldı.' } : {}) }
+  const file: VoiceFile = { path, revision: c.revision, seconds, chars: text.length, engine: r.engine, voice: used, rate: v.rate, at: Date.now(), marks: r.marks, ...(r.note ? { note: 'Seçilen ses okuyamadı; yedek ses kullanıldı.' } : {}) }
   await rows(sql`UPDATE mercek_contents SET voice = ${j(file)}, updated_at = now() WHERE id = ${c.id}`)
   // Gerçek konuşma hızı ölçülür; sonraki senaryonun karakter sınırı buna göre hesaplanır.
   if (seconds > 0) await rows(sql`INSERT INTO mercek_settings (key, value, updated_by) VALUES (${paceKey(used, v.rate)}, ${j({ chars: text.length, seconds })}, 'olcum')
     ON CONFLICT (key) DO UPDATE SET value = jsonb_build_object('chars', (mercek_settings.value->>'chars')::numeric + ${text.length}, 'seconds', (mercek_settings.value->>'seconds')::numeric + ${seconds}), updated_at = now()`)
   await audit({ actor: uid, action: 'content.voice', type: 'content', id: c.id, researchId: c.research_id, detail: { chars: text.length, seconds, engine: r.engine } })
+}
+
+/** Örnek: senaryonun kendi girişi, videodaki duraklarla. Seçilen sesin hakkı bittiyse başka ses dinletilmez, açıkça söylenir. */
+export async function sampleContent(c: ContentRow, profileId: string): Promise<{ audio: string }> {
+  if (!isMercekTtsEnabled()) throw fail('TTS_DISABLED', 409, 'Seslendirme bu sunucuda kapalı (MERCEK_TTS_ENABLED).')
+  const e = await voiceEstimate({ ...c, body: paragraphs(c.body)[0] ?? c.title }, profileId)
+  const spent = 'Bu sesin bu ayki ücretsiz hakkı doldu. Hak, ay başında yenilenir.'
+  if (e.overFree) throw fail('TTS_QUOTA', 409, spent)
+  const { synthesizeStory } = await import('@/lib/reels/voice')
+  const r = await synthesizeStory([e.text.slice(0, 600)], 40_000, { voice: e.voice.voice, rate: e.voice.rate, exact: true }).catch(() => { throw fail('TTS_FAILED', 502, 'Örnek okunamadı; biraz sonra yeniden deneyin.') })
+  if (r.voice && r.voice !== e.voice.voice) throw fail('TTS_QUOTA', 409, spent)
+  return { audio: r.wav.toString('base64') }
 }

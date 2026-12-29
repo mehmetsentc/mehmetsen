@@ -16,7 +16,7 @@ import { toSrt } from '../speech'
 import { audit, fail, getResearch, iso, j, one, rows, sql } from '../store'
 import { drawVisual, planVisuals, visualEstimate } from '../visualMake'
 import { VISUAL_SPEC } from '../visuals'
-import { synthesizeContent, voiceEstimate } from '../voice'
+import { sampleContent, synthesizeContent, voiceEstimate } from '../voice'
 import { addPage, checkPage, type WatchPage } from '../watch'
 import { createResearch } from './research'
 import { need, prose, webUrl, type Handler } from './types'
@@ -117,6 +117,7 @@ export const contentHandlers: Handler[] = [
   { method: 'POST', path: 'contents/:id/visuals/plan', need: 'mercek:research', run: async ({ params: [cid], body, ctx }) => { const p = parse(z.object({ projectId, keys: z.array(slotKey).min(1).max(PLAN_BATCH) }).strict(), body); return planVisuals(await getContent(cid), p.projectId, p.keys, ctx.uid) } },
   { method: 'POST', path: 'contents/:id/visuals/draw', need: 'mercek:research', run: async ({ params: [cid], body, ctx }) => { const p = parse(z.object({ projectId, key: slotKey, spec: VISUAL_SPEC }).strict(), body); return drawVisual(await getContent(cid), p.projectId, p.key, p.spec, ctx.uid) } },
   { method: 'GET', path: 'contents/:id/voice-estimate', need: 'mercek:read', run: async ({ params: [cid], query }) => voiceEstimate(await getContent(cid), query.get('profile') ?? '') },
+  { method: 'POST', path: 'contents/:id/voice-sample', need: 'mercek:research', run: async ({ params: [cid], body }) => sampleContent(await getContent(cid), parse(z.object({ profile: z.enum(VOICE_PROFILE_IDS) }).strict(), body).profile) },
   {
     // Karakter sayısı ekrandaki tahminle aynı değilse metin değişmiştir; ücretli çağrı yapılmaz.
     method: 'POST', path: 'contents/:id/voice', need: 'mercek:research',

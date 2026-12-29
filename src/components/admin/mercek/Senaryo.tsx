@@ -92,7 +92,7 @@ export function ShotList({ c, ctx }: { c: ContentDetail; ctx: Ctx }) {
   const [pick, setPick] = useState<Target | null>(null)
   const [look, setLook] = useState<number | null>(null)
   const { list: uploads, upload } = useUploads(c, reload)
-  const scenes = timeScenes(x.meta.scenes ?? [], c.duration?.ms ?? 0)
+  const scenes = timeScenes(x.meta.scenes ?? [], c.duration?.ms ?? 0, c.duration?.marks)
   if (!scenes.length) return null
   const media = x.meta.media ?? []
   const pool = new Map(media.map((m) => [m.id, m]))

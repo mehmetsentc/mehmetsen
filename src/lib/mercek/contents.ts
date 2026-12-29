@@ -21,7 +21,7 @@ export type ContentRow = {
   id: string; research_id: string; type: ContentTypeId; label: ContentLabel; state: ContentState; state_reason: string | null; title: string; spot: string; body: string; meta: Meta; checks: Checks
   revision: number; approved_revision: number | null; approved_by: string | null; approved_at: string | null; news_id: string | null; project_id: string | null; voice: VoiceFile | null; created_by: string; created_at: string; updated_at: string
 }
-export type VoiceFile = { path: string; revision: number; seconds: number; chars: number; engine: string; voice: string; rate: number; note?: string; at: number }
+export type VoiceFile = { path: string; revision: number; seconds: number; chars: number; engine: string; voice: string; rate: number; note?: string; at: number; /** paragrafların seste başladığı anlar (ms) */ marks?: number[] }
 
 export async function getContent(id: string): Promise<ContentRow> {
   const c = await one<ContentRow>(sql`SELECT * FROM mercek_contents WHERE id = ${id}`)

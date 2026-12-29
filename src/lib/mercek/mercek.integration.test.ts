@@ -28,7 +28,7 @@ vi.mock('@/lib/rateLimit', async (orig) => ({ ...(await orig<typeof import('@/li
 const posted: Array<{ auth: string | null; body: any }> = []
 vi.mock('@/app/api/admin/news/route', () => ({ POST: async (r: Request) => { posted.push({ auth: r.headers.get('authorization'), body: await r.json() }); news.n1 ??= { status: 'pending' }; return Response.json({ ok: true, id: 'n1', slug: 'x' }) } }))
 const spoken: string[] = []
-vi.mock('@/lib/reels/voice', () => ({ synthesizeLongReelVoice: async (t: string) => { spoken.push(t); const secs = t.length / 13; const b = Buffer.alloc(44 + Math.round(secs * 24000) * 2); b.writeUInt16LE(1, 22); b.writeUInt32LE(24000, 24); return { wav: b, engine: 'google' } } }))
+vi.mock('@/lib/reels/voice', () => ({ synthesizeStory: async (ps: string[]) => { const t = ps.join(' '); spoken.push(t); const secs = t.length / 13; const b = Buffer.alloc(44 + Math.round(secs * 24000) * 2); b.writeUInt16LE(1, 22); b.writeUInt32LE(24000, 24); return { wav: b, engine: 'google', marks: ps.map((_, i) => Math.round((ps.slice(0, i).join(' ').length / 13) * 1000)) } } }))
 const studio: Record<string, any> = {}
 vi.mock('@/lib/edit/editStore', () => {
   const add = (id: string, a: any) => { const x = { ...a, id: `as${studio[id].assets.length}` }; studio[id].assets.push(x); return x }

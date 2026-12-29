@@ -10,6 +10,9 @@ export function charBudget(seconds: number, cps: number): { min: number; max: nu
 export const secondsFor = (text: string, cps: number) => Math.round((spoken(text).length / cps) * 10) / 10
 export const spoken = (s: string) => s.replace(/^#+\s*/gm, '').replace(/\s+/g, ' ').trim()
 
+/** Seslendirilen paragraflar; senaryonun bölümleriyle aynı yerden ayrılır. Başlık işareti okunmaz. */
+export const paragraphs = (s: string): string[] => s.split(/\n{2,}/).map(spoken).filter(Boolean)
+
 export type Cue = { startMs: number; endMs: number; text: string }
 /** Metni ekranda rahat okunan parçalara böler; önce noktalama, sonra sözcük sınırı. */
 export function splitCues(text: string, max = 74): string[] {
@@ -39,6 +42,15 @@ export function timeCues(parts: string[], totalMs: number): Cue[] {
     return { text, startMs, endMs: Math.round(t) }
   })
 }
+/** Altyazı, paragrafın seste ölçülen başlangıcına bağlanır; kayma bir paragrafın dışına taşmaz. */
+export function timeStoryCues(paras: string[], marks: number[], totalMs: number, max = 74): Cue[] {
+  return paras.flatMap((p, i) => {
+    const from = marks[i]!
+    const end = marks[i + 1] === undefined ? totalMs : Math.max(from, marks[i + 1]! - PARA_GAP_MS)
+    return timeCues(splitCues(p, max), end - from).map((c) => ({ ...c, startMs: c.startMs + from, endMs: c.endMs + from }))
+  })
+}
+const PARA_GAP_MS = 950
 const stamp = (ms: number) => { const p = (n: number, l = 2) => String(n).padStart(l, '0'); return `${p(Math.floor(ms / 3_600_000))}:${p(Math.floor(ms / 60_000) % 60)}:${p(Math.floor(ms / 1000) % 60)},${p(ms % 1000, 3)}` }
 export const toSrt = (cues: Cue[]) => cues.map((c, i) => `${i + 1}\n${stamp(c.startMs)} --> ${stamp(c.endMs)}\n${c.text}\n`).join('\n')
 

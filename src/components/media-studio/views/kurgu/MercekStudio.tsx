@@ -335,11 +335,10 @@ export function VoicePanel({ m, music }: { m: MercekStudio; music: ReactNode }) 
     setLoading(null)
   }
   const sample = (p: VoiceProfileId) => work(p, async () => {
-    const { voice } = await estimate(p)
-    const r = await reelsCall<{ audio: string }>('POST', '/api/admin/social/reels/preview', { voice: voice.voice, rate: voice.rate, text: 'Bu dosyada belgeleri ve tanıkları konuşturuyoruz.' })
-    if (!r.ok) throw new Error(r.error)
+    // Örnek, bu videonun kendi girişidir: kullanıcı ne duyuyorsa videoda o okunur.
+    const { audio } = await api<{ audio: string }>('POST', `contents/${c.id}/voice-sample`, { profile: p })
     player.current?.pause()
-    const bytes = Uint8Array.from(atob(r.data.audio.slice(r.data.audio.indexOf(',') + 1)), (x) => x.charCodeAt(0))
+    const bytes = Uint8Array.from(atob(audio), (x) => x.charCodeAt(0))
     player.current = new Audio(URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' })))
     await player.current.play()
   })
