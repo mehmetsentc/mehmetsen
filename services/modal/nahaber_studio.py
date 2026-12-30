@@ -20,6 +20,8 @@ import modal
 APP = "nahaber-studio"
 MODELS_DIR = "/models"
 IDLE = 45
+# Kart, IDLE dolduktan sonra da bir süre açık kalıyor: 30 Ara 2026'da 5 iş Modal faturasında 0,48 $, 45 sn payla 0,36 $ çıktı.
+IDLE_BILLED = 100
 TIMEOUT = 15 * 60
 # Saniye başına ücret (modal.com/pricing, 30 Ara 2026). İşlemci ve bellek kartla birlikte yazılır.
 GPU_RATE = {"a10": 0.000275, "l40s": 0.000553}
@@ -73,7 +75,7 @@ class Meter:
         except Exception as e:  # noqa: BLE001 — hata da tutarıyla birlikte panele döner
             print("iş başarısız:", repr(e))
             out = {"error": "OUT_OF_MEMORY" if "out of memory" in str(e).lower() else "FAILED"}
-        return {**out, "usd": round((time.time() - start + IDLE) * self.rate, 5)}
+        return {**out, "usd": round((time.time() - start + IDLE_BILLED) * self.rate, 5)}
 
 
 @gpu("a10", diffusers_image)
