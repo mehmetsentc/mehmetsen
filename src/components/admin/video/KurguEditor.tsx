@@ -121,6 +121,8 @@ import { CanvasStage, type CanvasOptions } from '@/components/media-studio/views
 import { CropView, ExportView, ShareView, type CropPreset } from '@/components/media-studio/views/kurgu/Dialogs'
 import { ExportChecks, useMercekStudio } from '@/components/media-studio/views/kurgu/MercekStudio'
 import { useVisualMaker } from '@/components/media-studio/views/kurgu/VisualMaker'
+import { withCredits } from '@/lib/edit/credits'
+import { isDated } from '@/lib/mercek/findable'
 import { clearSlot, emptySlots, fillEmpty, fillSlot, findSlot, holdTiming, nextEmpty, rollEdge, skipSlot, slotGroups, slotMs, splitSlot, swapSlots } from '@/lib/edit/slots'
 import { fileMs, gainAt, retime, sourceMs, splitAudio, trimAudio } from '@/lib/edit/audioEdit'
 import { applyPrompt, planScore } from '@/lib/edit/score'
@@ -435,7 +437,10 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
     saver.seen(project.edit)
     const a = project.assets.find((x) => x.id === assetId)
     const clips = dRef.current?.clips
-    if (!a || !clips || !(replace || emptySlots(clips, project.assets).some((g) => g.slot.key === key))) return
+    const at = clips ? findSlot(clips, key) : null
+    // Yenisi hazırlanamazsa eldeki fotoğraf ya da sahne, ad ve yazı kartıyla değiştirilmez.
+    const dated = !!at && !!a && /^(Fotoğraf|Temsilî):/.test(a.name) && isDated(project.assets.find((x) => x.id === clips![at.from]!.assetId))
+    if (!a || !clips || !(replace || dated || emptySlots(clips, project.assets).some((g) => g.slot.key === key))) return
     const next = fillSlot(clips, key, a)
     if (next !== clips) change((x) => ({ ...x, clips: next }))
   })
@@ -738,7 +743,7 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
     const r = motion ? planNarration(cur, p.assets, { grave: graveRef.current, sound: true }) : null
     const next = { ...cur, ...r?.d }
     const audio = music ? withScore(next, '', true) : next.audio
-    change((x) => ({ ...x, clips: next.clips, audio }))
+    change((x) => ({ ...x, clips: next.clips, audio, caption: withCredits(x.caption, next.clips, p.assets) }))
     toast.success([r ? `${r.transitions} geçiş ve ${r.sounds} ses efekti yerleşti` : '', music ? 'müzik bestelendi' : ''].filter(Boolean).join(', '), { duration: 7000 })
   }
   const composeMusic = (prompt: string, fresh: boolean) => {

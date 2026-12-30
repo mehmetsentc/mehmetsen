@@ -14,6 +14,7 @@ import { reelsCall } from '@/components/admin/social/reelsApi'
 import { VOICE_PROFILE_IDS, type ContentState } from '@/lib/mercek/config'
 import { allVoices } from '@/lib/mercek/voiceChoice'
 import { quotaPeriod, quotaUnit, type ApiVoicesResponse } from '@/lib/reels/apiVoiceRules'
+import { isDated } from '@/lib/mercek/findable'
 import { REAL_ONLY } from '@/lib/mercek/shots'
 import type { EditAsset, EditProject } from '@/lib/edit/editProject'
 import { slotGroups, type ClipSlot } from '@/lib/edit/slots'
@@ -187,7 +188,7 @@ export function GuidePanel({ m, maker, finish, d, assets, tl, empty, current, t,
     list.current?.querySelector('[aria-current=step]')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }, [current])
   const up = Object.entries(uploads)
-  const makeable = groups.filter((g) => { const a = assets.get(d.clips[g.from]!.assetId); return !a || a.source === 'slot' }).map((g) => g.slot)
+  const makeable = groups.filter((g) => { const a = assets.get(d.clips[g.from]!.assetId); return !a || a.source === 'slot' || isDated(a) }).map((g) => g.slot)
   const hasMusic = d.audio.some((a) => a.kind === 'music')
   const [auto, setAuto] = useState({ visuals: true, motion: true, music: !hasMusic })
   const want = makeable.length > 0 && !m.voicing && !maker.run

@@ -35,8 +35,8 @@ export type VisualMaker = {
   stop: () => void
   cancel: () => void
 }
-/** Bu düğmeyle hazırlanmış görsel mi (dosya adı `hazir-…`)? */
-export const isMade = (url: string | undefined) => !!url && /\/hazir-[0-9a-f]{16}\.png/.test(url)
+/** Bu düğmeyle hazırlanmış görsel mi (dosya adı `hazir-…`, `sahne-…`, `kisi-…` ya da eski `foto-…`)? */
+export const isMade = (url: string | undefined) => !!url && /\/(?:hazir|sahne|kisi|foto)-[0-9a-f]{16}\.png/.test(url)
 
 const REST_MS = 40_000
 const rest = (ms: number) => new Promise((ok) => setTimeout(ok, ms))

@@ -18,7 +18,7 @@ import { storeImage } from './media'
 import { system, visualsTask } from './prompts'
 import { VISUALS } from './schemas'
 import { PLAN_BATCH, SHOT_LABEL, type ShotKind } from './shots'
-import { dateOf, peopleOf, wordsOf } from './findable'
+import { dateOf, isDated, isScene, peopleOf, wordsOf } from './findable'
 import { photoBytes, photoOf, wikiGet, type RealPhoto } from './realPhotos'
 import { audit, fail, getResearch, getSettings } from './store'
 import { parseAmount, specProblem, VISUAL_SPEC, type VisualPlan, type VisualSpec } from './visuals'
@@ -90,7 +90,7 @@ export async function drawVisual(c: ContentRow, projectId: string, key: string, 
   // Tarif tarayıcıdan döner; sayılar çizimden önce yeniden denetlenir.
   const problem = spec.type === 'PHOTO' ? null : specProblem(spec, `${c.title}\n${c.body}\n${await material(c, 'x')}\n${slot.part}\n${slot.add}`)
   if (problem) throw fail('NOT_IN_SOURCE', 422, problem)
-  const url = await storeImage(uid, projectId, await renderCard(await cardFor(spec, p.aspect), p.aspect, spec.type === 'PHOTO' || spec.type === 'MAP' ? undefined : await sceneOf(p, key)), 'hazir')
+  const url = await storeImage(uid, projectId, await renderCard(await cardFor(spec, p.aspect), p.aspect, spec.type === 'PHOTO' || spec.type === 'MAP' ? undefined : await sceneOf(p, key)), spec.type === 'PHOTO' ? 'sahne' : 'hazir')
   const name = `${{ PHOTO: 'Temsilî', WORDS: 'Yazı kartı', CHART: 'Grafik', MAP: 'Harita', TIMELINE: 'Zaman çizgisi' }[spec.type]}: ${slot.add}`.slice(0, 80)
   const r = await addAssets(uid, projectId, { kind: 'upload', type: 'image', url, name }, Date.now())
   if (!r.ok) throw fail('MEDIA_STUDIO', r.status, r.message)
@@ -100,7 +100,7 @@ export async function drawVisual(c: ContentRow, projectId: string, key: string, 
 
 /** Yazı ve grafik kartının zemini: bu projede üretilmiş gerçekçi sahnelerden biri. Aynı yer hep aynı sahneyi alır. */
 async function sceneOf(p: EditProject, key: string): Promise<Buffer | undefined> {
-  const list = p.assets.filter((a) => a.kind === 'image' && /\/hazir-[0-9a-f]{16}\.png/.test(a.url) && a.name.startsWith('Temsilî'))
+  const list = p.assets.filter((a) => a.kind === 'image' && isScene(a))
   if (!list.length) return undefined
   const a = list[[...key].reduce((n, x) => (n * 31 + x.charCodeAt(0)) >>> 0, 7) % list.length]!
   try {
@@ -127,7 +127,7 @@ export async function findVisual(c: ContentRow, projectId: string, key: string, 
   let missing: string[] = []
   let real = false
   if (names.length) {
-    const used = new Set(p.assets.flatMap((a) => (a.credit?.source ?? '').split(' ').filter((x) => x.startsWith('https://'))))
+    const used = new Set(p.assets.filter((a) => !isDated(a)).flatMap((a) => (a.credit?.source ?? '').split(' ').filter((x) => x.startsWith('https://'))))
     const found: Array<RealPhoto & { bytes: Buffer }> = []
     try {
       // Kaynak sıkı hız sınırı uygular; istekler sırayla gider.
@@ -145,7 +145,7 @@ export async function findVisual(c: ContentRow, projectId: string, key: string, 
       name = `Ad kartı: ${names.join(', ')}`
     } else {
       real = true
-      png = await renderCard({ kind: 'PEOPLE', date, people: names.map((n) => { const x = found.find((f) => f.name === n); return { name: n, photo: x?.bytes ?? null, credit: x ? `${x.author}, ${x.license}` : '' } }) }, p.aspect, await sceneOf(p, key))
+      png = await renderCard({ kind: 'PEOPLE', date, people: names.map((n) => { const x = found.find((f) => f.name === n); return { name: n, photo: x?.bytes ?? null } }) }, p.aspect, await sceneOf(p, key))
       name = `Fotoğraf: ${found.map((x) => x.name).join(', ')}`
       const all = (k: 'author' | 'license') => [...new Set(found.map((x) => x[k]))].join(', ').slice(0, 200)
       credit = { kind: 'arsiv', source: `Wikimedia Commons ${found.map((x) => x.pageUrl).join(' ')}`, author: all('author'), license: all('license'), licenseUrl: found[0]!.licenseUrl, attribution: found.map((x) => `${x.name}: ${x.author}, ${x.license}, Wikimedia Commons`).join(' • ') }
@@ -154,7 +154,7 @@ export async function findVisual(c: ContentRow, projectId: string, key: string, 
     png = await renderCard({ kind: 'WORDS', lines }, p.aspect, await sceneOf(p, key))
     name = `Yazı kartı: ${lines.join(' • ')}`
   } else throw fail('NOTHING', 409, 'Bu yer için aranacak bir ad ya da yazı yok.')
-  const url = await storeImage(uid, projectId, png, real ? 'foto' : 'hazir')
+  const url = await storeImage(uid, projectId, png, real ? 'kisi' : 'hazir')
   const r = await addAssets(uid, projectId, { kind: 'upload', type: 'image', url, name: name.slice(0, 80), ...(credit ? { credit } : {}) }, Date.now())
   if (!r.ok) throw fail('MEDIA_STUDIO', r.status, r.message)
   await audit({ actor: uid, action: 'content.visual', type: 'content', id: c.id, researchId: c.research_id, detail: { type: real ? 'REAL_PHOTO' : 'WORDS', key } })

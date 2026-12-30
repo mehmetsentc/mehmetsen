@@ -21,6 +21,11 @@ export function wordsOf(s: Slot): string[] {
   const list = [...new Set(quotes(s.add))]
   return list.length <= 5 ? list : []
 }
+type Made = { url: string; name: string } | undefined
+/** Üstünde fotoğrafçı ya da «Temsilî görsel» yazısı olan eski görsel; tek tuş onu yazısız hâliyle değiştirir. */
+export const isDated = (a: Made) => !!a && (/\/foto-[0-9a-f]{16}\.png/.test(a.url) || (/\/hazir-[0-9a-f]{16}\.png/.test(a.url) && a.name.startsWith('Temsilî')))
+/** Projedeki yapay sahne (yeni ya da eski). */
+export const isScene = (a: { url: string; name: string }) => /\/(?:sahne|hazir)-[0-9a-f]{16}\.png/.test(a.url) && a.name.startsWith('Temsilî')
 export const isFree = (s: Slot) => peopleOf(s).length > 0 || wordsOf(s).length > 0
 
 const DIGIT: Record<string, string> = { Bir: '1', İki: '2', Üç: '3', Dört: '4', Beş: '5', Altı: '6', Yedi: '7', Sekiz: '8', Dokuz: '9' }

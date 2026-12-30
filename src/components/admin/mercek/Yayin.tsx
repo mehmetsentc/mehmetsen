@@ -64,7 +64,7 @@ export function PublishCheck({ c, ctx, go, opening }: { c: ContentDetail; ctx: C
           <Fact label="Açık iddia ve çelişki" tone={ok(!file.length)}>{file.length ? `${file.length} açık kontrol` : 'Yok'}</Fact>
           <Fact label="Karşı görüş" tone={ok(counter.length > 0)}>{counter.length ? `${counter.length} kayıt` : 'Dosyada kaydı yok'}</Fact>
           <Fact label="Varlık hakları" tone="warn">Sistemde kaydı yok; görüntü izinlerini siz denetleyin</Fact>
-          {video ? <Fact label="AI temsili açıklaması">{drawn ? `${drawn} temsilî görüntü istendi; videoda «temsilî» yazmalı` : 'Çekim listesinde temsilî görüntü yok'}</Fact> : null}
+          {video ? <Fact label="AI temsili açıklaması">{drawn ? `${drawn} temsilî görüntü istendi; video açıklamasında yazmalı` : 'Çekim listesinde temsilî görüntü yok'}</Fact> : null}
           <ul className="mt-2 space-y-2">{c.checks.filter((k) => !(k.id in c.humanChecks)).map((k) => <li key={k.id} className="st-text flex items-start gap-2">{k.ok ? <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[rgb(var(--st-ok))]" aria-label="Tamam" /> : k.block ? <XCircle className="mt-0.5 h-5 w-5 shrink-0 text-[rgb(var(--st-err))]" aria-label="Eksik" /> : <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[rgb(var(--st-warn))]" aria-label="Uyarı" />}<span>{k.text}</span></li>)}</ul>
           <fieldset className="mt-2 space-y-3 border-t border-[rgb(var(--border-subtle))] pt-4"><legend className="sr-only">Editörün işaretlediği kontroller</legend>
             {Object.entries(c.humanChecks).map(([k, t]) => <Check key={k} disabled={!review || busy} checked={x.manual.human?.[k as 'legal'] === true} onChange={(v) => void save({ human: { [k]: v } })}>{t}</Check>)}

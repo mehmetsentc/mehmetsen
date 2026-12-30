@@ -125,7 +125,7 @@ export function ShotList({ c, ctx, go, opening }: { c: ContentDetail; ctx: Ctx; 
   const short = m?.kind === 'video' && (m.durationMs ?? 0) + 250 < ms
   const src = z?.source ? source(z.source) : null
   const notes = notesOf(s.scene)
-  const real = (kind: string) => (kind === 'REPRESENTATIVE' ? 'Temsilî; videoda «temsilî» yazmalı' : kind in REAL_ONLY ? 'Gerçek kaynak gerekir' : ['MAP', 'CHART', 'TIMELINE'].includes(kind) ? 'Çizim ya da veri kartı olabilir' : 'Gerçek görüntü')
+  const real = (kind: string) => (kind === 'REPRESENTATIVE' ? 'Temsilî; videonun açıklamasında yazar' : kind in REAL_ONLY ? 'Gerçek kaynak gerekir' : ['MAP', 'CHART', 'TIMELINE'].includes(kind) ? 'Çizim ya da veri kartı olabilir' : 'Gerçek görüntü')
   const bind = ctx.locked && !x.projectId ? 'Dosya değiştirilemez.' : c.tooLong ? 'Metin stüdyoya sığmıyor.' : ['REJECTED', 'ARCHIVED'].includes(x.state) ? 'Bu metin kapalı.' : d.research.busy ? 'Dosyada iş sürüyor.' : null
   return (
     <div className="space-y-4">

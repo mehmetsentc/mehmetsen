@@ -196,7 +196,7 @@ const SINGLE_THREADS = 8
 
 /** Bölümler kopyalanarak birleştirildiği için hepsi aynı ayarla kodlanır. */
 const videoCodec = (preset: EditPreset | undefined, crf: number | undefined, threads: number) => ['-c:v', 'libx264', '-threads', String(threads), '-preset', preset ?? 'veryfast', '-crf', String(crf ?? 21), '-profile:v', 'high', '-g', '60', '-keyint_min', '60', '-sc_threshold', '0', '-r', '30']
-const AAC = ['-c:a', 'aac', '-b:a', '128k', '-ar', '48000', '-ac', '2', '-movflags', '+faststart']
+const AAC = ['-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', '-movflags', '+faststart']
 /** Ara dosya: ses sıkıştırılmaz ki birleşme yerinde boşluk oluşmasın. */
 /** 1080p için YouTube'un önerdiği hız tavanı: 20 dakikalık dosya en çok ~1,2 GB olur. */
 const segmentOut = (frames: number, output: string) => ['-maxrate', '8M', '-bufsize', '16M', '-c:a', 'pcm_s16le', '-ar', '48000', '-ac', '2', '-frames:v', String(frames), '-f', 'mov', output]

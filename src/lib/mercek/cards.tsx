@@ -1,4 +1,4 @@
-/** Video için kod ile çizilen kartlar (kapak, kronoloji, alıntı, grafik, harita) ve üstüne "Temsilî görsel" yazılan sahneler. Kartlar gerçek belge taklidi yapmaz. */
+/** Video için kod ile çizilen kartlar (kapak, kronoloji, alıntı, grafik, harita) ve temsilî sahneler. Temsilî olduğu görüntüde değil, videonun açıklamasında yazar. Kartlar gerçek belge taklidi yapmaz. */
 import 'server-only'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -16,7 +16,7 @@ export type Card =
   | { kind: 'MAP'; title: string; places: Array<{ slug: string; name: string; district: string | null; cx: number; cy: number }> }
   | { kind: 'PHOTO'; src: string }
   | { kind: 'WORDS'; lines: string[] }
-  | { kind: 'PEOPLE'; date: string | null; people: Array<{ name: string; photo: Buffer | null; credit: string }> }
+  | { kind: 'PEOPLE'; date: string | null; people: Array<{ name: string; photo: Buffer | null }> }
 export const CARD_SIZE: Record<string, [number, number]> = { '9:16': [1080, 1920], '16:9': [1920, 1080], '1:1': [1080, 1080], '4:5': [1080, 1350] }
 
 let fonts: Promise<Array<{ name: string; data: ArrayBuffer; weight: 500 | 800; style: 'normal' }>> | null = null
@@ -46,12 +46,11 @@ export async function renderCard(c: Card, aspect: string, scene?: Buffer): Promi
   const tall = height > width
   const pad = 88 * u
   if (c.kind === 'PEOPLE') return png(await peopleCard(c, width, height, u, pad, scene), width, height)
-  if (c.kind === 'PHOTO') return png((
-    <div style={{ width, height, display: 'flex', fontFamily: 'Inter' }}>
-      <img src={c.src} width={width} height={height} style={{ objectFit: 'cover' }} alt="" />
-      <div style={{ position: 'absolute', left: pad, top: pad, display: 'flex', padding: `${12 * u}px ${22 * u}px`, borderRadius: 10 * u, background: 'rgba(10,14,22,0.78)', color: PAPER, fontSize: 32 * u, fontWeight: 800 }}>Temsilî görsel</div>
-    </div>
-  ), width, height)
+  if (c.kind === 'PHOTO') {
+    // Ücretsiz çizim 720p gelir; keskinliği koruyan büyütmeyle 1080p olur.
+    const src = Buffer.from(c.src.slice(c.src.indexOf(',') + 1), 'base64')
+    return sharp(src).resize(width, height, { fit: 'cover', kernel: 'lanczos3' }).sharpen({ sigma: 0.9, m1: 0.4, m2: 1.6 }).png().toBuffer()
+  }
   if (c.kind === 'MAP') return png(mapCard(c, width, height, u, pad), width, height)
   const heading = (title: string) => <div style={{ display: 'flex', fontSize: 60 * u, fontWeight: 800, lineHeight: 1.15, letterSpacing: -1 * u }}>{title}</div>
   const body = c.kind === 'COVER' ? (
@@ -134,16 +133,14 @@ async function framed(src: Buffer, width: number, height: number): Promise<strin
   const img = await sharp(src).rotate().toBuffer({ resolveWithObject: true })
   const wider = img.info.width / img.info.height / (width / height)
   const cover = sharp(img.data).resize(width, height, { fit: 'cover', position: wider < 1 ? 'north' : 'centre' })
-  if (wider < 1.45) return uri(await cover.jpeg({ quality: 90 }).toBuffer())
+  if (wider < 1.45) return uri(await cover.jpeg({ quality: 96, chromaSubsampling: '4:4:4' }).toBuffer())
   const inner = await sharp(img.data).resize(width, height, { fit: 'inside' }).toBuffer()
-  return uri(await sharp(await cover.blur(18).modulate({ brightness: 0.5 }).toBuffer()).composite([{ input: inner }]).jpeg({ quality: 90 }).toBuffer())
+  return uri(await sharp(await cover.blur(18).modulate({ brightness: 0.5 }).toBuffer()).composite([{ input: inner }]).jpeg({ quality: 96, chromaSubsampling: '4:4:4' }).toBuffer())
 }
 
-/** Gerçek fotoğraflar yalnız boyutlanır ve kırpılır; yüz değiştirilmez. Fotoğrafçı ve lisans kartın üstünde yazar. */
+/** Gerçek fotoğraflar yalnız boyutlanır ve kırpılır; yüz değiştirilmez. Fotoğrafçı ve lisans görüntüde değil, videonun açıklamasında yazar (edit/credits.ts). */
 async function peopleCard(c: Extract<Card, { kind: 'PEOPLE' }>, width: number, height: number, u: number, pad: number, scene?: Buffer) {
   const first = c.people.find((p) => p.photo)!.photo!
-  const credit = c.people.filter((p) => p.photo).map((p) => p.credit).join('  •  ')
-  const foot = <div style={{ position: 'absolute', right: pad / 2, top: pad / 2, display: 'flex', padding: `${6 * u}px ${12 * u}px`, borderRadius: 6 * u, background: 'rgba(8,12,22,0.6)', fontSize: 20 * u, color: PAPER, maxWidth: width - pad }}>{`Fotoğraf: ${credit}`}</div>
   const one = c.people.length === 1
   const size = await sharp(first).rotate().toBuffer({ resolveWithObject: true })
   const full = one && height < width && size.info.width / size.info.height >= 1.3 && size.info.width >= 1600
@@ -158,7 +155,6 @@ async function peopleCard(c: Extract<Card, { kind: 'PEOPLE' }>, width: number, h
       <img src={await framed(first, width, height)} width={width} height={height} alt="" />
       <div style={{ position: 'absolute', left: 0, top: 0, width, height, display: 'flex', background: 'linear-gradient(0deg, rgba(8,12,22,0.88) 0%, rgba(8,12,22,0.1) 55%, rgba(8,12,22,0) 100%)' }} />
       <div style={{ position: 'absolute', left: pad, bottom: 250 * u, display: 'flex' }}>{label(c.people[0]!.name, 84)}</div>
-      {foot}
     </div>
   )
   const back = await backdrop(scene && !one ? scene : first, width, height, 0.38)
@@ -185,7 +181,6 @@ async function peopleCard(c: Extract<Card, { kind: 'PEOPLE' }>, width: number, h
           {c.people.map((p, i) => <div key={p.name} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 22 * u, width: wide }}>{frame(i)}<div style={{ display: 'flex', fontSize: 40 * u, fontWeight: 800, textAlign: 'center' }}>{p.photo ? p.name : ' '}</div></div>)}
         </div>
       )}
-      {foot}
     </div>
   )
 }

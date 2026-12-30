@@ -125,7 +125,7 @@ export const REEL_JOB_HANDLERS = {
     if (!p) throw new Error('Proje bulunamadı')
     if (renderKeyFor(p) !== key) throw new Error('Proje değişti; videoyu yeniden oluşturun')
     try {
-      const out = await renderEditProject(p, key)
+      const out = await renderEditProject(p, key, undefined, { crf: 18 })
       const stored = await setEditRendered(id, key, out, Date.now())
       await writeSocialAudit({ actorId: uid, action: 'video.edit.render', entityType: 'editProject', entityId: id, meta: { seconds: out.seconds, reused: out.reused, stored, clips: p.clips.length } })
       return { result: { ...out, stored } }

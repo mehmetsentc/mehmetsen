@@ -23,7 +23,7 @@ export function DrawPanel({ onDraw }: { onDraw: (prompt: string, style: DrawStyl
       </Field>
       <Segmented label="Görünüm" className="w-full [&>button]:flex-1 [&>button]:justify-center" value={style} onChange={setStyle} options={[{ id: 'foto', label: 'Fotoğraf gibi' }, { id: 'cizim', label: 'Çizim' }]} />
       <Button type="submit" variant="primary" icon={Sparkles} busy={busy} disabled={text.trim().length < 3}>{busy ? 'Çiziliyor' : 'Çiz ve ekle'}</Button>
-      <p className="st-meta">Ücretsizdir. Görselin üzerinde «Temsilî görsel» yazar. Gerçek kişi, olay yeri ve belge için kendi fotoğrafınızı kullanın.</p>
+      <p className="st-meta">Ücretsizdir. Temsilî olduğu videonun açıklamasında yazar. Gerçek kişi, olay yeri ve belge için kendi fotoğrafınızı kullanın.</p>
     </form>
   )
 }
