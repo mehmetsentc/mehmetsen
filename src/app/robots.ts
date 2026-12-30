@@ -1,4 +1,5 @@
 import type { MetadataRoute } from 'next'
+import { isPublicSiteClosed } from '@/lib/siteMode'
 import { headers } from 'next/headers'
 import { getSiteUrl } from '@/lib/seo'
 import { getCitySlugFromHost } from '@/lib/cityHost'
@@ -10,6 +11,8 @@ import { getIndexableTopicPaths } from '@/lib/sitemap/seoSitemaps'
  * - National (www.nahaber.com) → ulusal sitemap seti
  */
 export default async function robots(): Promise<MetadataRoute.Robots> {
+  // SITE-CLOSED: taramaya açık kalır ki arama motorları noindex'i görsün; site haritası duyurulmaz.
+  if (isPublicSiteClosed()) return { rules: [{ userAgent: '*', allow: '/', disallow: ['/admin/', '/api/'] }] }
   const headerStore = await headers()
   const host = headerStore.get('x-forwarded-host') ?? headerStore.get('host') ?? ''
   const citySlug = getCitySlugFromHost(host)

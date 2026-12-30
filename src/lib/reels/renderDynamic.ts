@@ -1,4 +1,5 @@
 import 'server-only'
+import { fullStoryCta } from '@/lib/siteMode'
 
 /**
  * REELS-7 — «Dinamik» reel (default), modelled on the editor's reference video:
@@ -456,7 +457,7 @@ function endCard(ctx: SKRSContext2D, brand: Brand, et: number, outro: ReelOutro)
   logoBlock(ctx, brand, (REEL_W - logoWidth(ctx, brand, 1.2)) / 2, cy - 240, 1.2)
   // «Haberin tamamı» box + red pill
   ctx.font = `46px ${FONT_XB}`
-  const cta = brand.sig ? 'Takipte kalın' : 'Haberin tamamı'
+  const cta = brand.sig ? 'Takipte kalın' : fullStoryCta()
   const bw = 640
   ctx.fillStyle = 'rgba(7,21,48,0.55)'
   ctx.fillRect((REEL_W - bw) / 2, cy - 40, bw, 170)

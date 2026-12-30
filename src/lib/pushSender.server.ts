@@ -4,6 +4,7 @@
  * OneSignal manages all subscriber storage — no Firestore pushSubscriptions needed.
  */
 import 'server-only'
+import { isPublicSiteClosed } from '@/lib/siteMode'
 
 export interface PushPayload {
   title: string
@@ -19,6 +20,8 @@ export interface PushPayload {
 export async function broadcastPush(
   payload: PushPayload
 ): Promise<{ sent: number; failed: number }> {
+  // Gazete kapalı: bildirim okuru «Çok yakında» ekranına götürürdü.
+  if (isPublicSiteClosed()) return { sent: 0, failed: 0 }
   const appId = process.env.ONESIGNAL_APP_ID
   const apiKey = process.env.ONESIGNAL_REST_API_KEY
 

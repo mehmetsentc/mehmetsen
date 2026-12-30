@@ -1,4 +1,5 @@
 import 'server-only'
+import { isPublicSiteClosed } from '@/lib/siteMode'
 
 /**
  * HABERDEN-VIDEO — a news document → «Metinden Video» project draft.
@@ -29,7 +30,7 @@ export function newsStoryDraft(d: Record<string, unknown>): NewsStoryDraft {
   const body = (src.body ?? '').trim()
   const cut = body.length > room ? `${body.slice(0, room).replace(/\s+\S*$/, '')}…` : body
   const topic = body && room > 80 ? `${head}\nMetin: ${cut}` : head.slice(0, TOPIC_MAX)
-  const caption = `${title}${src.summary ? `\n\n${src.summary}` : ''}\n\nHaberin tamamı nahaber.com'da.`.slice(0, CAPTION_MAX)
+  const caption = `${title}${src.summary ? `\n\n${src.summary}` : ''}${isPublicSiteClosed() ? '' : "\n\nHaberin tamamı nahaber.com'da."}`.slice(0, CAPTION_MAX)
   const photos = [src.imageUrl, ...(src.imageUrls ?? [])].filter((u): u is string => !!u && /^https:\/\//i.test(u))
   const video = src.videoUrl && /^https:\/\//i.test(src.videoUrl) ? src.videoUrl : null
   return { title, topic, caption, photos: [...new Set(photos)].slice(0, 8), video }

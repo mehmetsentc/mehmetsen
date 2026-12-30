@@ -9,6 +9,7 @@ import {
   isBootstrapAdminConfigured,
 } from '@/lib/admin'
 import { useAuth } from '@/hooks/useAuth'
+import { isPanelHost } from '@/lib/siteMode'
 
 interface AdminAccessDeniedProps {
   uid: string
@@ -45,10 +46,11 @@ export function AdminAccessDenied({ uid, showSetupGuide = false }: AdminAccessDe
   }, [refreshUser])
 
   if (!showSetupGuide) {
+    const panel = typeof window !== 'undefined' && isPanelHost(window.location.hostname)
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-2 bg-[rgb(var(--color-bg))] px-6 text-center">
         <p className="text-lg font-semibold text-[rgb(var(--color-text))]">Admin yetkisi gerekli</p>
-        <p className="text-sm text-[rgb(var(--color-muted))]">Ana sayfaya yönlendiriliyorsunuz…</p>
+        <p className="text-sm text-[rgb(var(--color-muted))]">{panel ? 'Bu hesapla panele girilemez. Yetkili bir hesapla giriş yapın.' : 'Ana sayfaya yönlendiriliyorsunuz…'}</p>
       </div>
     )
   }

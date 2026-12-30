@@ -5,6 +5,7 @@ import { useState, type ReactNode, type Ref, type RefObject } from 'react'
 import { ArrowDown, ArrowUp, CalendarDays, Clapperboard, ClipboardPaste, Copy, Cpu, Download, Film, ImageIcon, Link2, ListOrdered, Loader2, Mic, Newspaper, Play, Plus, RefreshCw, Search, Send, Sparkles, Trash2, Upload, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { cn } from '@/lib/utils'
+import { isPublicSiteClosed } from '@/lib/siteMode'
 import { FILTERS, FILTER_LABEL, MUSIC_LABEL, MUSIC_PRESETS } from '@/lib/edit/editProject'
 import { CARD_TEMPLATES, TEMPLATE_INFO, VIDEO_TEMPLATES, cardCount, isCardTemplate, suggestTemplates, type CardTemplate, type EventTemplate } from '@/lib/listStudio/eventTemplates'
 import { AD_TEXT_STYLES, AD_TEXT_STYLE_INFO, AD_VOICES, AD_VOICE_IDS, isLowResMedia } from '@/lib/adStudio/adModel'
@@ -300,7 +301,7 @@ export function ContentStepV2({ l, patch, sel, logo }: { l: ListProject; patch: 
               </Section>
               <Section title="Kapanış kartı" hint="Videonun sonunda sayfanın adı görünür. NaHaber logosu kullanılmaz.">
                 <div className="flex flex-wrap gap-2">
-                  <Button size="sm" onClick={() => pub({ name: 'NaHaber', handle: 'nahaber_com', slogan: 'Haberin tamamı nahaber.com’da' })}>NaHaber imzası</Button>
+                  <Button size="sm" onClick={() => pub({ name: 'NaHaber', handle: 'nahaber_com', slogan: isPublicSiteClosed() ? 'Takipte kalın' : 'Haberin tamamı nahaber.com’da' })}>NaHaber imzası</Button>
                   <Button size="sm" onClick={() => patch({ publisher: { ...l.publisher, name: '', handle: '', slogan: '' }, watermark: null })}>İmzasız</Button>
                 </div>
                 <div className="grid grid-cols-2 gap-3">

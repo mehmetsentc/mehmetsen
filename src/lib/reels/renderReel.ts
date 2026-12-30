@@ -1,4 +1,5 @@
 import 'server-only'
+import { fullStoryCta, isPublicSiteClosed } from '@/lib/siteMode'
 
 /**
  * REELS — single-story NaHaber reel (1080×1920, 30 fps, H.264 + AAC).
@@ -233,7 +234,7 @@ export async function renderReel(input: ReelInput, opts: { root?: string; budget
     const cat = (input.breaking ? 'SON DAKİKA' : input.category).toLocaleUpperCase('tr-TR')
     const placeLabel = input.place ? input.place.toLocaleUpperCase('tr-TR') : null
     const tickerText =
-      `${placeLabel ? `${placeLabel}  •  ` : ''}Haberin tamamı nahaber.com’da  •  Gündemi kaçırma, NaHaber’i takip et  •  ` +
+      `${placeLabel ? `${placeLabel}  •  ` : ''}${isPublicSiteClosed() ? '' : 'Haberin tamamı nahaber.com’da  •  '}Gündemi kaçırma, NaHaber’i takip et  •  ` +
       `${input.dateLabel ? `${input.dateLabel}  •  ` : ''}`
 
     for (let i = 0; i < tl.frames; i++) {
@@ -368,7 +369,7 @@ export async function renderReel(input: ReelInput, opts: { root?: string; budget
       ticker(ctx, brand, tickerText, t, span(t, introS, introS + 0.45), bulten ? 'red' : 'navy', tickerY)
       introOverlay(ctx, brand, intro, t)
       drawBrandWatermark(ctx, t, tl.endStart, brand)
-      endCard(ctx, brand, intro, t - tl.endStart, t, 'Haberin tamamı', outro)
+      endCard(ctx, brand, intro, t - tl.endStart, t, fullStoryCta(), outro)
       await enc.frame(canvas)
       if (i % 45 === 0) jobProgress(i / tl.frames, `Kare ${i} / ${tl.frames}`)
     }

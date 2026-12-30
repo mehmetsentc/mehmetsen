@@ -1,6 +1,8 @@
 const NATIONAL_HOSTS = new Set([
   'nahaber.com',
   'www.nahaber.com',
+  'admin.nahaber.com', // yönetim paneli — il sitesi değil
+  'admin.localhost',
   'localhost',
   '127.0.0.1',
 ])

@@ -1,4 +1,5 @@
 import 'server-only'
+import { fullStoryCta } from '@/lib/siteMode'
 
 /**
  * REELS — «NaHaber» reel theme: brand constants, drawing helpers and the ffmpeg
@@ -566,7 +567,7 @@ export function miniEndCard(ctx: SKRSContext2D, brand: Brand, et: number, dur = 
 }
 
 /** End card: soft cross-fade (or lift-in for slide). et = seconds since endStart. */
-export function endCard(ctx: SKRSContext2D, brand: Brand, variant: ReelIntro, et: number, t: number, cta = 'Haberin tamamı', outro: ReelOutro = 'mini'): void {
+export function endCard(ctx: SKRSContext2D, brand: Brand, variant: ReelIntro, et: number, t: number, cta = fullStoryCta(), outro: ReelOutro = 'mini'): void {
   if (outro === 'mini') return miniEndCard(ctx, brand, et)
   if (et < -0.35) return
   ctx.save()

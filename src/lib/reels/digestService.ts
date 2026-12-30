@@ -1,4 +1,5 @@
 import 'server-only'
+import { isPublicSiteClosed } from '@/lib/siteMode'
 
 /**
  * REELS-4 — «Günün Öne Çıkanları»: 2–7 published stories in one reel.
@@ -61,7 +62,7 @@ export type DigestRecord = {
 
 export function digestCaption(title: string, dateLabel: string, headlines: string[], sig?: VideoSignature | null): string {
   const list = [`${title} · ${dateLabel}`, headlines.map((h, i) => `${i + 1}. ${h}`).join('\n')]
-  if (!sig || sig.mode === 'nahaber') return [...list, 'Haberlerin tamamı: https://www.nahaber.com', '#haber #NaHaber #gündem'].join('\n\n')
+  if (!sig || sig.mode === 'nahaber') return [...list, ...(isPublicSiteClosed() ? [] : ['Haberlerin tamamı: https://www.nahaber.com']), '#haber #NaHaber #gündem'].join('\n\n')
   const by = sig.mode === 'custom' ? [sig.name?.trim(), sig.handle?.trim() ? `@${sig.handle.trim().replace(/^@/, '')}` : ''].filter(Boolean).join(' · ') : ''
   return [...list, by, '#haber #gündem'].filter(Boolean).join('\n\n')
 }
@@ -111,7 +112,7 @@ export async function buildDigest(o: DigestOptions): Promise<DigestRecord> {
     const sig = o.signature ?? { mode: 'nahaber' as const }
     const sigName = sig.mode === 'custom' ? sig.name?.trim() || null : null
     const introText = sig.mode === 'nahaber' ? `NaHaber'de ${title.toLocaleLowerCase('tr-TR')}.` : sigName ? `${sigName}. ${title}.` : `${title}.`
-    const outroText = sig.mode === 'nahaber' ? "Haberlerin tamamı nahaber.com'da." : 'Takipte kalın.'
+    const outroText = sig.mode === 'nahaber' && !isPublicSiteClosed() ? "Haberlerin tamamı nahaber.com'da." : 'Takipte kalın.'
     const parts = sources.map((_, i) => {
       const plan = plans[i]!
       const p = single ? anchor : plan.persona

@@ -8,6 +8,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { askConfirm } from '@/components/admin/ui/confirm'
+import { isPublicSiteClosed } from '@/lib/siteMode'
 import { ArrowDown, ArrowLeft, ArrowUp, CalendarDays, Check, Link2, ClipboardPaste, Clapperboard, Copy, Cpu, Download, Film, ImageIcon, ListOrdered, Loader2, Mic, Newspaper, Play, Plus, Scissors, Search, Sparkles, Trash2, Type, Upload, Wand2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { getDownloadURL, ref as storageRef, uploadBytesResumable } from 'firebase/storage'
@@ -843,7 +844,7 @@ function ListStepInner({ l, patch, onSelect, flush, takeServer }: StepProps & Se
         <div className="grid gap-2 sm:grid-cols-3">
           <div className="flex flex-wrap gap-1.5 text-[11px]" role="group" aria-label="İmza">
             <span className="self-center font-semibold">İmza:</span>
-            <button type="button" onClick={() => patch({ publisher: { ...l.publisher, name: 'NaHaber', handle: 'nahaber_com', slogan: 'Haberin tamamı nahaber.com’da' } })} className="rounded border border-[rgb(var(--color-border))] px-2 py-1 font-semibold">NaHaber</button>
+            <button type="button" onClick={() => patch({ publisher: { ...l.publisher, name: 'NaHaber', handle: 'nahaber_com', slogan: isPublicSiteClosed() ? 'Takipte kalın' : 'Haberin tamamı nahaber.com’da' } })} className="rounded border border-[rgb(var(--color-border))] px-2 py-1 font-semibold">NaHaber</button>
             <button type="button" onClick={() => patch({ publisher: { ...l.publisher, name: '', handle: '', slogan: '' }, watermark: null })} className="rounded border border-[rgb(var(--color-border))] px-2 py-1 font-semibold">İmzasız</button>
             <span className="self-center text-[rgb(var(--color-muted))]">ya da aşağıya kendi sayfa adınızı yazın</span>
           </div>

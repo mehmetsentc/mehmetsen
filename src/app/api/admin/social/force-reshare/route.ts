@@ -11,6 +11,7 @@
  * Auth: CMS token (news:publish) veya CRON_SECRET
  */
 import { NextResponse } from 'next/server'
+import { publicShareLink } from '@/lib/siteMode'
 import { safeErrorText } from '@/lib/social/safeLog'
 import { singleCoverPayload } from '@/lib/social/imagePolicy'
 import { verifyCmsToken } from '@/lib/cmsAuthServer'
@@ -596,7 +597,7 @@ export async function POST(request: Request) {
       description: withHelpLine(socialContent.caption, data),
       imageUrl: imagePayload.imageUrl,
       ...(imagePayload.imageUrls ? { imageUrls: imagePayload.imageUrls } : {}),
-      articleUrl,
+      articleUrl: publicShareLink(articleUrl),
       hashtags: socialContent.hashtags,
       cityName: typeof data.cityName === 'string' ? data.cityName : 'Çanakkale',
       citySlug: typeof data.citySlug === 'string' ? data.citySlug : undefined,

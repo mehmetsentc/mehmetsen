@@ -15,6 +15,7 @@
  * audit log (ids, codes and counts only).
  */
 import 'server-only'
+import { publicShareLink } from '@/lib/siteMode'
 import { createHash } from 'node:crypto'
 import type { DocumentReference } from 'firebase-admin/firestore'
 import { getAdminFirestore } from '@/lib/firebase/admin'
@@ -221,7 +222,7 @@ async function newsContext(newsId: string | null): Promise<{ title: string | nul
   const d = s.data() as Record<string, unknown>
   return {
     title: typeof d.title === 'string' ? d.title : null,
-    url: buildPublicArticleUrl(newsId, d),
+    url: publicShareLink(buildPublicArticleUrl(newsId, d)) ?? null,
     sensitivity: sensitivityFromDoc(d).level,
   }
 }

@@ -1,4 +1,5 @@
 import 'server-only'
+import { isPublicSiteClosed } from '@/lib/siteMode'
 import { getAdminFirestore } from '@/lib/firebase/admin'
 import { Collections } from '@/lib/firebase/collections'
 import { getNewsSitemapEntries } from '@/lib/sitemap/newsSitemapLoader'
@@ -33,6 +34,7 @@ export function pickIndexNowBatch(
 }
 
 export function isIndexNowBatchEnabled(): boolean {
+  if (isPublicSiteClosed()) return false
   if (process.env.INDEXNOW_BATCH === 'off') return false
   return process.env.VERCEL_ENV === 'production'
 }

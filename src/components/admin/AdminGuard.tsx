@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { isPanelHost } from '@/lib/siteMode'
 import { usePathname, useRouter } from 'next/navigation'
 import toast from 'react-hot-toast'
 import { useAuth } from '@/hooks/useAuth'
@@ -74,7 +75,8 @@ export function AdminGuard({ children }: { children: React.ReactNode }) {
           toast.error('Admin yetkisi gerekli')
         }
       }
-      if (!IS_DEV) {
+      // Panel adresinde «/» yine panele döner; yetkisiz kullanıcıya uyarı ekranı kalır.
+      if (!IS_DEV && !isPanelHost(window.location.hostname)) {
         router.replace(ROUTES.FEED)
       }
     }

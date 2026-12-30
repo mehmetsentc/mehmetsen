@@ -2,6 +2,7 @@
   {
     "AllowedOrigins": [
       "https://www.nahaber.com",
+      "https://admin.nahaber.com",
       "https://nahaber.com",
       "http://localhost:3000"
     ],

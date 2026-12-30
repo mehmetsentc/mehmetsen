@@ -1,4 +1,5 @@
 import { getSiteUrl } from '@/lib/seo'
+import { isPublicSiteClosed } from '@/lib/siteMode'
 
 /** IndexNow key — must match public/{key}.txt on the production host. */
 export function getIndexNowKey(): string {
@@ -13,6 +14,7 @@ const INDEXNOW_ENDPOINTS = [
 
 /** Notify Bing/Yandex/Naver etc. that URLs were added or updated. */
 export async function submitIndexNowUrls(urls: string[]): Promise<void> {
+  if (isPublicSiteClosed()) return
   const unique = [...new Set(urls.map((u) => u.trim()).filter(Boolean))]
   if (unique.length === 0) return
 

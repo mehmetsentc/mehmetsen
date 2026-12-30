@@ -22,6 +22,7 @@
  * Nothing here talks to a platform; see ./platform.ts and ./store.ts.
  */
 import type { SocialAccountPlatform, SocialConnectionMethod } from '../accounts/types'
+import { isPublicSiteClosed } from '@/lib/siteMode'
 
 // ── Permissions ──────────────────────────────────────────────────────────────
 
@@ -176,6 +177,7 @@ export function isAutoSafe(category: InboxCategory): boolean {
 export function templateReply(category: InboxCategory, ctx: { newsUrl: string | null; kind: 'comment' | 'dm' }): string | null {
   if (category === 'thanks') return 'İlginiz için teşekkür ederiz. 🙏'
   if (category === 'link_request') {
+    if (isPublicSiteClosed()) return 'İlginiz için teşekkürler. Gelişmeleri bu hesaptan paylaşmaya devam edeceğiz.'
     return ctx.newsUrl ? `Haberin tamamı NaHaber'de: ${ctx.newsUrl}` : "Haberin tamamına nahaber.com üzerinden ulaşabilirsiniz."
   }
   if (category === 'contact') {

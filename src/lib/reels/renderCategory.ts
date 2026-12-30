@@ -1,4 +1,5 @@
 import 'server-only'
+import { fullStoryCta } from '@/lib/siteMode'
 
 /**
  * KATEGORİ KARTI — şablon seçilmeyen haber videosu (1080×1920, 30 fps).
@@ -463,7 +464,7 @@ export async function renderCategory(input: ReelInput & { look: CategoryLook }, 
       if (charImg && charLevel) drawPresenterCharacter(ctx, charImg, { t, level: charLevel[i] ?? 0, footY: chipY - 14, enter: introS, exit: tl.endStart })
       introOverlay(ctx, brand, intro, t)
       drawBrandWatermark(ctx, t, tl.endStart, brand)
-      endCard(ctx, brand, intro, t - tl.endStart, t, 'Haberin tamamı', outro)
+      endCard(ctx, brand, intro, t - tl.endStart, t, fullStoryCta(), outro)
       await enc.frame(canvas)
     }
     await enc.finish()

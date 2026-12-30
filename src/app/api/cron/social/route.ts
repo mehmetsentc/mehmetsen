@@ -16,6 +16,7 @@
  * Auth: Authorization: Bearer CRON_SECRET (sorgu parametresi kabul edilmez)
  */
 import { testModeAutomationBlock } from '@/lib/social/testEnvironment'
+import { publicShareLink } from '@/lib/siteMode'
 import { NextResponse } from 'next/server'
 import { safeErrorText, sanitizeFreeText } from '@/lib/social/safeLog'
 import { singleCoverPayload } from '@/lib/social/imagePolicy'
@@ -425,7 +426,7 @@ async function runSocialCron(): Promise<SocialCronResult & { error?: string }> {
         title:       headline,
         description: undefined,
         imageUrl:    storyImageUrl,
-        articleUrl,
+        articleUrl: publicShareLink(articleUrl),
       }
 
       let igStoryResult: SocialPublishResult = { success: false, error: handedOff.story.has('instagram') ? 'handed off' : 'not attempted' }
@@ -668,7 +669,7 @@ async function runSocialCron(): Promise<SocialCronResult & { error?: string }> {
       description: socialContent.caption,
       imageUrl:    imagePayload.imageUrl,
       ...(imagePayload.imageUrls ? { imageUrls: imagePayload.imageUrls } : {}),
-      articleUrl,
+      articleUrl: publicShareLink(articleUrl),
       hashtags:    socialContent.hashtags,
       cityName,
       citySlug: typeof data.citySlug === 'string' ? data.citySlug : undefined,

@@ -2,6 +2,10 @@ import type { NextConfig } from 'next'
 import path from 'node:path'
 import { NEWS_IMAGE_REMOTE_PATTERNS } from './src/constants/imageHosts'
 import { COST_FREEZE_ENABLED } from './src/lib/costFreeze'
+import { closedSiteHeaders, closedSiteRedirects, closedSiteRewrites, isPublicSiteClosed } from './src/lib/siteMode'
+
+/** SITE-CLOSED: gazete «Çok yakında», panel admin.nahaber.com (bkz. src/lib/siteMode.ts). */
+const SITE_CLOSED = isPublicSiteClosed()
 
 /**
  * SEO-1A-X.1 — serve blocking metadata (canonical, robots, title, OG…) in
@@ -94,6 +98,8 @@ const nextConfig: NextConfig = {
 
   // Client-visible deploy stamp for soft-prompt / update detection.
   env: {
+    // SITE-CLOSED: panelin tarayıcı kodu da aynı anahtarı görsün.
+    PUBLIC_SITE_OPEN: process.env.PUBLIC_SITE_OPEN ?? '',
     NEXT_PUBLIC_APP_VERSION:
       process.env.NEXT_PUBLIC_APP_VERSION ||
       process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ||
@@ -149,6 +155,7 @@ const nextConfig: NextConfig = {
 
   async redirects() {
     const routes = [
+      ...(SITE_CLOSED ? closedSiteRedirects() : []),
       // FinOps: bots crawl the public `nahaber.vercel.app` alias as a duplicate site.
       // Root middleware.ts is not executed in this src/app layout, so the gate lives here.
       // API/cron keep working on the alias; deployment URLs (nahaber-<hash>-*.vercel.app) untouched.
@@ -259,6 +266,7 @@ const nextConfig: NextConfig = {
           source: '/__/firebase/:path*',
           destination: 'https://nahaberapp.firebaseapp.com/__/firebase/:path*',
         },
+        ...(SITE_CLOSED ? closedSiteRewrites() : []),
         ...cityHomeRewrite('antalya.nahaber.com'),
         ...cityHomeRewrite('canakkale.nahaber.com'),
         ...cityHomeRewrite('antalya.localhost'),
@@ -500,6 +508,7 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      ...(SITE_CLOSED ? closedSiteHeaders() : []),
     ]
   },
 

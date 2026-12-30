@@ -1,4 +1,5 @@
 import 'server-only'
+import { fullStoryCta, isPublicSiteClosed } from '@/lib/siteMode'
 
 /**
  * REELS — «Günün Öne Çıkanları»: several stories (2–7) in one NaHaber reel.
@@ -187,7 +188,7 @@ export async function renderDigest(input: DigestInput, opts: { root?: string } =
     })
     const { canvas, ctx } = newCanvas()
     const n = input.items.length
-    const tickerText = brand.sig ? `${title}  •  ${input.dateLabel}  •  ${brand.sig.name ? `${brand.sig.name}  •  ` : ''}` : `${title}  •  ${input.dateLabel}  •  Haberlerin tamamı nahaber.com’da  •  `
+    const tickerText = brand.sig ? `${title}  •  ${input.dateLabel}  •  ${brand.sig.name ? `${brand.sig.name}  •  ` : ''}` : `${title}  •  ${input.dateLabel}  •  ${isPublicSiteClosed() ? '' : 'Haberlerin tamamı nahaber.com’da  •  '}`
 
     const drawTitle = (c: SKRSContext2D, lt: number) => {
       const g = c.createLinearGradient(0, 0, 0, 1920)
@@ -344,7 +345,7 @@ export async function renderDigest(input: DigestInput, opts: { root?: string } =
           drawTitle(ctx, Math.max(0, lt - introS))
           if (introKind !== 'list') introOverlay(ctx, brand, introKind, lt)
         } else if (s.kind === 'item') drawItem(ctx, s.index, lt, s.dur, t)
-        else endCard(ctx, brand as Brand, 'soft', lt - XFADE, t, brand.sig ? 'Takipte kalın' : 'Haberlerin tamamı', outroKind)
+        else endCard(ctx, brand as Brand, 'soft', lt - XFADE, t, brand.sig ? 'Takipte kalın' : fullStoryCta(true), outroKind)
         ctx.restore()
         // «Yumuşak geçiş»: ses yükselirken marka şeridi ekranı süpürür, altında haber değişir
         if (transition === 'fade' && s.kind === 'item' && lt < XFADE + 0.25) {

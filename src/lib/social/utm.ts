@@ -4,6 +4,7 @@
  * is the clean /haber/{slug} URL, so tagged links never become separate pages
  * for search engines.
  */
+import { publicShareLink } from '@/lib/siteMode'
 export type SocialUtmPlatform = 'facebook' | 'instagram' | 'threads' | 'twitter' | 'youtube' | 'tiktok'
 export type SocialUtmFormat = 'post' | 'story' | 'reel' | 'video_story'
 
@@ -11,7 +12,7 @@ export function withSocialUtm(
   url: string | null | undefined,
   opts: { platform: SocialUtmPlatform; format: SocialUtmFormat; accountId?: string | null },
 ): string | undefined {
-  const raw = url?.trim()
+  const raw = publicShareLink(url)?.trim()
   if (!raw) return undefined
   if (process.env.SOCIAL_UTM === 'off') return raw
   let u: URL

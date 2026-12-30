@@ -11,6 +11,7 @@
  * DİKKAT: Bu route sadece test içindir. Production'da kaldırın.
  */
 import { testModeLegacyRouteBlock } from '@/lib/social/testEnvironment'
+import { publicShareLink } from '@/lib/siteMode'
 import { NextResponse } from 'next/server'
 import { safeErrorText } from '@/lib/social/safeLog'
 import { getAdminFirestore } from '@/lib/firebase/admin'
@@ -156,7 +157,7 @@ async function handleRequest(request: Request) {
     description: socialContent.caption,
     imageUrl:    imagePayload.imageUrl,
     ...(imagePayload.imageUrls ? { imageUrls: imagePayload.imageUrls } : {}),
-    articleUrl,
+    articleUrl: publicShareLink(articleUrl),
     hashtags:    socialContent.hashtags,
   }
 

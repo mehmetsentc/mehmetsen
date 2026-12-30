@@ -8,6 +8,7 @@
  * customer data never appear here.
  */
 import 'server-only'
+import { publicShareLink } from '@/lib/siteMode'
 import { getAdminFirestore } from '@/lib/firebase/admin'
 import { Collections } from '@/lib/firebase/collections'
 import { extractImageUrl } from '@/lib/social/publishOneSocial'
@@ -57,7 +58,7 @@ export async function newsRefs(ids: string[]): Promise<Map<string, NewsRef>> {
         newsId: s.id,
         title: typeof d.title === 'string' ? d.title.slice(0, 300) : null,
         imageUrl: extractImageUrl(d) ?? null,
-        url: buildPublicArticleUrl(s.id, d),
+        url: publicShareLink(buildPublicArticleUrl(s.id, d)) ?? null,
       })
     }
   }

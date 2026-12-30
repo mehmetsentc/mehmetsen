@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { isPublicSiteClosed } from '@/lib/siteMode'
 import { failsAiQualityGate, gateWordCount } from '@/lib/seo/aiQualityGate'
 import type { Post } from '@/types/post'
 import type { NewsItem } from '@/types/newsItem'
@@ -62,6 +63,7 @@ export function getSiteUrl(): string {
 
 /** Notify search engines that sitemaps were updated (best-effort). */
 export async function pingSitemaps(siteUrl: string = getSiteUrl()): Promise<void> {
+  if (isPublicSiteClosed()) return
   const targets = [
     `${siteUrl}/sitemap.xml`,
     `${siteUrl}/news-sitemap.xml`,

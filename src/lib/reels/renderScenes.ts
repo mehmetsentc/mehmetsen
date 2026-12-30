@@ -1,4 +1,5 @@
 import 'server-only'
+import { fullStoryCta } from '@/lib/siteMode'
 
 /**
  * ALTYAZILI HABER (Aralık 2026) — seslendirmesiz, sahne sahne haber videosu (1080×1920, 30 fps).
@@ -752,7 +753,7 @@ export async function renderScenes(
         drawKonumIntro(ctx, t, introMap, konum, input.headline, cat, (text, maxW) => wrapLines((x) => ctx.measureText(x).width, text, maxW))
         if (!brand.sig || brand.sig.name) ctx.drawImage(brand.mark, SAFE.x - 30, 44, 84, 84)
       }
-      endCard(ctx, brand, 'minimal', t - endStart, t, 'Haberin tamamı', outro)
+      endCard(ctx, brand, 'minimal', t - endStart, t, fullStoryCta(), outro)
       await enc.frame(canvas)
       if (i % 45 === 0) jobProgress(i / frames, `Kare ${i} / ${frames}`)
     }
