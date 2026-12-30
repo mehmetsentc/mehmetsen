@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { serviceState, type StateInput } from './serviceState'
+import { serviceState, stateIn, type StateInput } from './serviceState'
 import { looksSensitive } from './privacy'
 import { providerFacts, RETIRED_PROVIDERS, SECTIONS, UNUSABLE_MODELS, UNUSABLE_PROVIDERS, VIDEO_MATRIX } from './providerCatalog'
 import { catalogProvider, TTS_CATALOG } from './catalog'
@@ -26,6 +26,14 @@ describe('servis durumu', () => {
     expect(state({ freeStatuses: ['PAID'] })).toBe('PAID_APPROVAL_REQUIRED')
     expect(state({ freeStatuses: ['PAID'], paidApproved: true, ...quota({ money: true, exhausted: true }) })).toBe('LIMIT_REACHED')
   })
+})
+
+it('ücretsiz hakkı başka işte olan servis, yalnız ücretli modeli olan kategoride hazır görünmez', () => {
+  const s = { state: 'READY_FREE' as const, models: [{ operation: 'llm.generate', free: 'FREE_QUOTA' }, { operation: 'video-gen.generate', free: 'PAID' }] }
+  expect(stateIn(s, ['llm.generate'])).toBe('READY_FREE')
+  expect(stateIn(s, ['video-gen.generate'])).toBe('PAID_APPROVAL_REQUIRED')
+  expect(stateIn(s, [])).toBe('READY_FREE')
+  expect(stateIn({ ...s, state: 'DISABLED' }, ['video-gen.generate'])).toBe('DISABLED')
 })
 
 describe('sağlayıcı kataloğu', () => {

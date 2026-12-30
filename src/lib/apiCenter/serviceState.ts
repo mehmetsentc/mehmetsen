@@ -45,3 +45,9 @@ export function serviceState(i: StateInput): ServiceState {
   }
   return free.every((f) => f === 'CREDIT') ? 'READY_CREDIT' : 'READY_FREE'
 }
+
+/** Kategorideki durum: ücretsiz hakkı yalnız başka işte olan servis (ör. Gemini'nin video modelleri) burada hazır görünmez. */
+export function stateIn(s: { state: ServiceState; models: ReadonlyArray<{ operation: string; free: string }> }, operations: readonly string[]): ServiceState {
+  const own = s.models.filter((m) => operations.includes(m.operation))
+  return s.state.startsWith('READY') && own.length && own.every((m) => m.free === 'PAID') ? 'PAID_APPROVAL_REQUIRED' : s.state
+}

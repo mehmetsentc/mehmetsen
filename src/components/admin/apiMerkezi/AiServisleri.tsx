@@ -3,7 +3,7 @@
 /** Bütün AI sağlayıcıları tek listede: durum, kalan hak, maliyet, bütçe onayı, anahtar girişi, video modelleri ve kayıt rehberi. */
 import { useState } from 'react'
 import type { AiService, AiServicesData } from '@/lib/apiCenter/admin/aiServices'
-import { STATE_LABEL, type ServiceState } from '@/lib/apiCenter/serviceState'
+import { STATE_LABEL, type ServiceState, stateIn } from '@/lib/apiCenter/serviceState'
 import { longVideoCost } from '@/lib/aiStudio/paid'
 import { api, date, errorText, L, num, unitLabel, useApi, useUrlParams } from './client'
 import { activeKey, connect, Ext } from './GorselVideo'
@@ -39,7 +39,7 @@ export function AiServisleri() {
       const d = q.data!
       // Birden çok iş yapan servis her kategorisinde, yalnız o işin modelleriyle görünür. Hazır olanlar önce.
       const groups = d.sections.filter((g) => !section || g.id === section)
-        .map((g) => ({ ...g, list: d.services.filter((s) => s.sections.includes(g.id) && (!state || s.state === state)).sort((x, y) => Number(y.state.startsWith('READY')) - Number(x.state.startsWith('READY'))) }))
+        .map((g) => ({ ...g, list: d.services.filter((s) => s.sections.includes(g.id)).map((s) => ({ ...s, state: stateIn(s, g.operations) })).filter((s) => !state || s.state === state).sort((x, y) => Number(y.state.startsWith('READY')) - Number(x.state.startsWith('READY'))) }))
         .filter((g) => g.list.length)
       const current = d.services.find((s) => s.id === open)
       const ready = d.services.filter((s) => s.state === 'READY_FREE' || s.state === 'READY_CREDIT').length
@@ -74,7 +74,7 @@ export function AiServisleri() {
                         <li key={s.id}>
                           <button type="button" data-service={s.id} data-state={s.state} onClick={() => setOpen(s.id)} className="grid w-full gap-x-4 gap-y-2 px-4 py-3 text-left text-sm hover:bg-[rgb(var(--color-bg))] sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_10rem] sm:items-center">
                             <span className="min-w-0"><span className="block font-semibold">{s.name}</span><span className="block text-xs text-[rgb(var(--color-muted))]">{models.length ? `${models.slice(0, 4).join(', ')}${models.length > 4 ? ` ve ${models.length - 4} model daha` : ''}` : s.uses}</span></span>
-                            <span className="min-w-0 text-xs">{main ? <>{num(main.remaining, 1)} / {num(main.limit, 1)} {unitLabel(main.metric)} kaldı{main.measured === 'LOCAL_MEASURED' ? ' (bizim sayacımız)' : ''}</> : s.compute && s.balance && s.balance.remaining !== null ? <>{num(s.balance.remaining, 1)}{s.balance.granted ? ` / ${num(s.balance.granted, 1)}` : ''} {unitLabel(s.balance.metric)} kaldı</> : <>{s.freeKindLabel}{s.state.startsWith('READY') ? ', kalan bilinmiyor' : ''}</>}{s.cost.month > 0 ? <span className="block">Bu ay {usd(s.cost.month)}</span> : null}</span>
+                            <span className="min-w-0 text-xs">{main ? s.state === 'PAID_APPROVAL_REQUIRED' ? 'Bu işte ücretsiz hakkı yok' : <>{num(main.remaining, 1)} / {num(main.limit, 1)} {unitLabel(main.metric)} kaldı{main.measured === 'LOCAL_MEASURED' ? ' (bizim sayacımız)' : ''}</> : s.compute && s.balance && s.balance.remaining !== null ? <>{num(s.balance.remaining, 1)}{s.balance.granted ? ` / ${num(s.balance.granted, 1)}` : ''} {unitLabel(s.balance.metric)} kaldı</> : <>{s.freeKindLabel}{s.state.startsWith('READY') ? ', kalan bilinmiyor' : ''}</>}{s.cost.month > 0 ? <span className="block">Bu ay {usd(s.cost.month)}</span> : null}</span>
                             <span className="sm:text-right"><Badge tone={TONE[s.state]}>{STATE_LABEL[s.state]}</Badge></span>
                           </button>
                         </li>
