@@ -11,6 +11,8 @@
  */
 import { json, readJsonBody, requireAccountManager } from '@/lib/social/accounts/connect/routeHelpers'
 import { classifyVoiceError, isAiVoiceId, parseVoiceCreate, parseVoiceReplace, testText, type AiVoice } from '@/lib/aiStudio/voices'
+import { CardError, createCardJob, readCard } from '@/lib/aiStudio/card'
+import { isCardOn } from '@/lib/aiStudio/cardRules'
 import { runpodConfigured } from '@/lib/aiStudio/runpod'
 import {
   createJob,
@@ -136,7 +138,18 @@ export async function POST(request: Request) {
   return json({ error: 'Bilinmeyen işlem', code: 'invalid' }, 400)
 }
 
-async function startTest(voice: AiVoice, text: string, uid: string, request: Request): Promise<{ jobId: string; gpuError: string | null }> {
+async function startTest(voice: AiVoice, text: string, uid: string, request: Request): Promise<{ jobId: string | null; gpuError: string | null }> {
+  // Açık ses kartı varsa deneme orada yapılır; kart açık değilse kendiliğinden açılmaz.
+  if (isCardOn(await readCard('ses'))) {
+    try {
+      const job = await createCardJob(uid, 'tts', { text, voiceId: voice.id, place: 'kart' })
+      await setVoiceTest(voice.id, job.id, text)
+      return { jobId: job.id, gpuError: null }
+    } catch (e) {
+      if (e instanceof CardError) return { jobId: null, gpuError: e.message }
+      throw e
+    }
+  }
   const job = await createJob(uid, 'tts', { text, voiceId: voice.id })
   await setVoiceTest(voice.id, job.id, text)
   let gpuError: string | null = null

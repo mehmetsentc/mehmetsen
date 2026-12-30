@@ -21,6 +21,8 @@ import type { PaidChoice } from '@/components/admin/aiStudio/paidChoice'
 import { longVideoCost, paidCalls, usdText } from '@/lib/aiStudio/paid'
 import { freeCapacity, freeUnsupported, type FreeCapacity as Free } from '@/lib/aiStudio/freeCapacity'
 import { readDraft, writeDraft, type PlanDraft } from './planDraft'
+import type { CardChoice } from './CardPlace'
+import { CARDS, type CardKind, type CardView } from '@/lib/aiStudio/cardRules'
 import { SourcePicker, SpeechVoice, type ModalState, type PlacePick } from './SourcePicker'
 import { AI_TOOLS, SCREENS, SECTIONS, type Screen, type ScreenId } from './tools'
 import { StockDrawer } from './StockDrawer'
@@ -40,13 +42,16 @@ export interface AiStudioCtl {
   openScreen: (s: Screen) => void
   /** Bu işin servis türü ve bağlı servisleri; yalnız sesle çalışan araçta null */
   kind: EngineKind | null
-  modal: ModalState; pick: PlacePick; setPick: (p: PlacePick) => void
+  modal: ModalState; cardChoice: CardChoice
+  /** İş kiralık karta gidecek */
+  onCard: boolean
+  pick: PlacePick; setPick: (p: PlacePick) => void
   /** Seçilen üretim yeri üretemiyorsa nedeni */
   placeBlock: string | null
   speechVoice: string; setSpeechVoice: Set<string>
   /** uzun: önce stok arşivinde fotoğraf aranır */
   archive: boolean; setArchive: Set<boolean>
-  st: { configured: boolean; freeEngine?: EngineStatus | null; gpu: GpuState | null; balance: { balance: number; spendPerHr: number } | null; presenterUrl: string | null; gpuLog?: { text: string; at: number } | null; voices?: Voice[]; avatars?: Avatar[]; characters?: Character[]; jobs: AiJob[] } | null
+  st: { configured: boolean; freeEngine?: EngineStatus | null; card?: CardView | null; gpu: GpuState | null; balance: { balance: number; spendPerHr: number } | null; presenterUrl: string | null; gpuLog?: { text: string; at: number } | null; voices?: Voice[]; avatars?: Avatar[]; characters?: Character[]; jobs: AiJob[] } | null
   loadError: string | null
   load: () => unknown
   view: AiView
@@ -116,8 +121,8 @@ export function toolsState(st: AiStudioCtl['st'], loadError: string | null): { l
   return { label: s === 'kapaniyor' ? 'Kapanıyor' : 'Kapalı', tone: 'neutral', text: 'İş gönderildiğinde ücretli sunucu kendiliğinden açılır; ilk açılış 5–10 dakika sürer.' }
 }
 
-/** Ücretsiz motorun bu araçtaki durumu; motor kapalıyken null (GPU sunucusu). */
-const freeOf = (c: AiStudioCtl, tool: AiJobType | null) => (tool === c.tab ? c.free : freeCapacity(c.st?.freeEngine, tool))
+/** Ücretsiz motorun bu araçtaki durumu; motor kapalıyken (GPU sunucusu) ve kiralık kart seçiliyken null. */
+const freeOf = (c: AiStudioCtl, tool: AiJobType | null) => (tool === c.tab && c.onCard ? null : tool === c.tab ? c.free : freeCapacity(c.st?.freeEngine, tool))
 /* ── Araç çalışma alanı ────────────────────────────────────────────────── */
 function Prompt({ c, label, rows, hint, extra, placeholder }: { c: AiStudioCtl; label: string; rows: number; hint?: string; extra?: ReactNode; placeholder?: string }) {
   return (
@@ -338,7 +343,7 @@ function blockReason(c: AiStudioCtl): string | null {
     if (!free.ready) return `Ücretsiz servis bağlı değil (${free.missing.join(', ')}): API Merkezi → Görsel ve video.`
   }
   if (!free && c.tab === 'yazi') return 'Yazıya dökme için API motoru açık olmalı.'
-  if (!free && !c.st?.configured) return 'Üretim sunucusu bağlı değil; iş gönderilemez.'
+  if (!free && !c.onCard && !c.st?.configured) return 'Üretim sunucusu bağlı değil; iş gönderilemez.'
   if (c.screen.id === 'gorv' && !c.portrait) return 'Görselden video için başlangıç resmi yükleyin.'
   if (c.screen.id === 'sarki' && c.canSubmit && !c.lyrics.trim()) return 'Sözleri yazın ya da «Sözsüz» sekmesini kullanın.'
   if (c.canSubmit) return null
@@ -357,8 +362,9 @@ function Settings({ c }: { c: AiStudioCtl }) {
   const suffix = c.tab === 'film' && c.scenes ? ` (${c.scenes.length} sahne)` : c.tab === 'uzun' && c.longPlan ? ` (${c.longPlan.chapters.length} bölüm)` : ''
   const rate = c.st?.gpu?.costPerHr
   const free = freeOf(c, c.tab)
-  const paid = c.choice.on || !free
-  const cost = free?.reason === 'NO_FREE_SERVICE' ? '' : free ? `${c.est ? `Yaklaşık ${formatDuration(c.est)}. ` : ''}Ücretsiz hakla üretilir${free.reason === 'QUOTA_EXHAUSTED' ? '; hak bitti, iş sırada bekler' : ''}.` : !c.est ? 'Süre ve tutar metin yazılınca hesaplanır.' : `Tahmini ${formatDuration(c.est)}${rate ? `, yaklaşık ${((c.est / 3600) * rate).toFixed(2)} $` : '; tutar bilinmiyor'}. Kapalı sunucu kendiliğinden açılır.`
+  // Kartın en yüksek tutarı kart açılırken onaylandı; iş başına yeniden sorulmaz.
+  const paid = !c.onCard && (c.choice.on || !free)
+  const cost = c.onCard ? 'Açık kartta üretilir; tutar kartın harcama sınırına dahildir.' : free?.reason === 'NO_FREE_SERVICE' ? '' : free ? `${c.est ? `Yaklaşık ${formatDuration(c.est)}. ` : ''}Ücretsiz hakla üretilir${free.reason === 'QUOTA_EXHAUSTED' ? '; hak bitti, iş sırada bekler' : ''}.` : !c.est ? 'Süre ve tutar metin yazılınca hesaplanır.' : `Tahmini ${formatDuration(c.est)}${rate ? `, yaklaşık ${((c.est / 3600) * rate).toFixed(2)} $` : '; tutar bilinmiyor'}. Kapalı sunucu kendiliğinden açılır.`
   const rights = rightsOf(c)
   const save = () => {
     const d: PlanDraft = { text: c.text, scenes: c.scenes, longPlan: c.longPlan, character: c.character, lyrics: c.lyrics, at: Date.now() }
@@ -383,7 +389,7 @@ function Settings({ c }: { c: AiStudioCtl }) {
         )}
       </div>
       <div className="flex flex-1 flex-col gap-5 px-[18px] py-4">
-        <SourcePicker free={free} engineOff={server} kind={c.kind} modal={c.modal} pick={c.pick} onPick={c.setPick} paidName={c.choice.on ? c.choice.name ?? 'ücretli servis' : null} planned={s.planned} voice={c.tab === 'tts' ? <SpeechVoice list value={c.speechVoice} onChange={c.setSpeechVoice} /> : undefined} />
+        <SourcePicker free={c.free} engineOff={server} kind={c.kind} modal={c.modal} card={c.cardChoice} busy={c.busy} post={c.post} pick={c.pick} onPick={c.setPick} paidName={c.choice.on ? c.choice.name ?? 'ücretli servis' : null} planned={s.planned} voice={c.tab === 'tts' ? <SpeechVoice list value={c.speechVoice} onChange={c.setSpeechVoice} /> : undefined} />
         {s.planned ? null : own ? (
           <>
             {free && c.tab === 'sunum' ? <SpeechVoice value={c.speechVoice} onChange={c.setSpeechVoice} /> : null}
@@ -500,7 +506,8 @@ export function AiStudioV2(c: AiStudioCtl) {
   const [tech, setTech] = useState(false)
   const [stock, setStock] = useState(false)
   const gpu = c.st?.gpu
-  const card = !c.st ? 'okunuyor' : gpu?.podId ? GPU_LABEL[gpu.status][0].toLocaleLowerCase('tr-TR') : 'bağlı değil'
+  const rented = c.st?.card ? (Object.keys(CARDS) as CardKind[]).filter((k) => c.st!.card!.cards[k].status !== 'kapali').map((k) => CARDS[k].name.toLocaleLowerCase('tr-TR')) : []
+  const card = !c.st ? 'okunuyor' : rented.length ? `${rented.join(', ')} açık` : c.st.card && !gpu?.podId ? 'kapalı' : gpu?.podId ? GPU_LABEL[gpu.status][0].toLocaleLowerCase('tr-TR') : 'bağlı değil'
   const views: Array<[AiView, string]> = [['arac', 'Sonuçlar'], ['katalog', 'Tüm araçlar'], ['kitaplik', 'Üretimlerim']]
   return (
     <>

@@ -15,6 +15,8 @@ import { cn } from '@/lib/utils'
 import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
 import { AiStudioV2, type AiView } from '@/components/media-studio/views/ai/AiStudioV2'
 import { MODAL_BLOCK, modalState, PLACE_BLOCK, type PlacePick } from '@/components/media-studio/views/ai/SourcePicker'
+import { cardBlock, type CardChoice } from '@/components/media-studio/views/ai/CardPlace'
+import { cardKindOf, type CardView } from '@/lib/aiStudio/cardRules'
 import { screenFor, screenOf, type Screen, type ScreenId } from '@/components/media-studio/views/ai/tools'
 import { StudioLoadError } from '@/components/media-studio/shell/StudioStates'
 import { usdText } from '@/lib/aiStudio/paid'
@@ -95,6 +97,7 @@ type JobRow = AiJob & { urls: string[] }
 type StateResp = {
   configured: boolean
   freeEngine?: import('@/lib/apiCenter/media').EngineStatus | null
+  card?: CardView | null
   gpu: GpuState | null
   stopped: string | null
   jobs: JobRow[]
@@ -236,7 +239,7 @@ export function AiStudio() {
   const deepLinked = useRef(false)
 
   // Uzun işler için seyrek yoklama: iş varken 15 sn, yokken 60 sn
-  const active = st?.jobs.some((j) => isLiveJob(j.status)) || (st?.gpu && st.gpu.status !== 'kapali')
+  const active = st?.jobs.some((j) => isLiveJob(j.status)) || (st?.gpu && st.gpu.status !== 'kapali') || Object.values(st?.card?.cards ?? {}).some((c) => c.status !== 'kapali')
   useEffect(() => {
     void load()
   }, [load])
@@ -266,6 +269,9 @@ export function AiStudio() {
   // Motor kapalıyken iş eski üretim sunucusuna gider; ekranda da öyle görünür.
   const pick: PlacePick = { place: st && !st.freeEngine?.on && saved?.place !== 'kaggle' ? 'gpu' : saved?.place ?? 'api', provider: saved?.place === 'modal' && st?.freeEngine?.on ? 'modal' : saved?.provider && saved.provider !== 'modal' && kind?.providers.some((p) => p.id === saved.provider) ? saved.provider : '' }
   const modal = modalState(kindId, kind)
+  const cardChoice: CardChoice = { kind: screen.planned ? null : cardKindOf(tab, { musicKind }), view: st?.card ?? null }
+  // Motor kapalıyken «Ekran kartı» eski üretim sunucusudur; kiralık kart yalnız yeni düzende seçilir.
+  const onCard = !!shell && !!st?.freeEngine?.on && pick.place === 'gpu'
   const setPick = (p: PlacePick) => setPicks((all) => {
     const next = { ...all, [screen.id]: p }
     try {
@@ -276,7 +282,7 @@ export function AiStudio() {
     return next
   })
   /** Yeni ekranda seçilen servis ve okuma sesi; eski ekranda boş. */
-  const extras = (): Record<string, unknown> => (!shell ? {} : { ...(pick.provider ? { provider: pick.provider } : {}), ...(speechVoice && !voiceId && SPEECH_VOICE_TYPES.includes(tab) ? { speechVoice } : {}) })
+  const extras = (): Record<string, unknown> => (!shell ? {} : onCard ? { place: 'kart' } : { ...(pick.provider ? { provider: pick.provider } : {}), ...(speechVoice && !voiceId && SPEECH_VOICE_TYPES.includes(tab) ? { speechVoice } : {}) })
   const openScreen = (s: Screen) => {
     if (!s.planned && s.section === 'muzik') {
       const next: MusicKind = s.id === 'jingle' || s.id === 'efekt' ? s.id : 'muzik'
@@ -302,14 +308,15 @@ export function AiStudio() {
     if (tab === 'uzun') Object.assign(body, { minutes, look, archive, longPlan: longPlan ?? undefined })
     return body
   }
-  const choice = usePaidChoice(st?.freeEngine, jobBody())
-  const placeBlock = !shell ? null : screen.planned ? 'Bu araç henüz üretim yapmıyor.' : pick.place === 'kaggle' || st?.freeEngine?.on ? PLACE_BLOCK[pick.place] ?? (pick.place === 'modal' && !choice.on ? MODAL_BLOCK[modal] : null) ?? (choice.on ? null : providerProblem(st?.freeEngine, kindId, pick.provider)) : null
+  const choice = usePaidChoice(onCard ? null : st?.freeEngine, jobBody())
+  const placeBlock = !shell ? null : screen.planned ? 'Bu araç henüz üretim yapmıyor.' : onCard ? cardBlock(cardChoice) : pick.place === 'kaggle' || st?.freeEngine?.on ? PLACE_BLOCK[pick.place] ?? (pick.place === 'modal' && !choice.on ? MODAL_BLOCK[modal] : null) ?? (choice.on ? null : providerProblem(st?.freeEngine, kindId, pick.provider)) : null
   const submit = async () => {
     if (choice.on && !choice.paid) return void toast.error(choice.reason ?? 'Tutar hesaplanmadı')
     const d = await post({ action: 'job', ...jobBody(), ...(choice.paid ? { paid: choice.paid } : {}) }, 'job')
     if (!d) return
     if (d.gpuError) toast.error(`İş sıraya alındı ama GPU açılamadı: ${String(d.gpuError)}`)
     else if (typeof d.paidUsd === 'number') toast.success(`Sıraya alındı, en çok ${usdText(d.paidUsd)}`)
+    else if (d.card) toast.success('Karta gönderildi')
     else if (d.free) toast.success(`Sıraya alındı · yaklaşık ${formatDuration(Number(d.estimateSec) || 60)}, ücretsiz servis`)
     else toast.success(`Sıraya alındı · tahmini ${formatDuration(Number(d.estimateSec) || 60)} (GPU kapalıysa +açılış) · Görev Merkezi’nden izleyebilirsiniz`)
     setText('')
@@ -434,7 +441,7 @@ export function AiStudio() {
       : null
   /** Ücretsiz motor açıksa GPU sunucusu aranmaz. */
   const free = freeCapacity(st?.freeEngine, tab, source ? source.kind === 'video' : undefined, { sfx: musicKind === 'efekt', paid: choice.on ? choice.kind : null })
-  const canRun = free ? free.ready && !freeUnsupported(tab, { text, voiceId: voiceId || null, ownVoice, smooth }) : !!st?.configured
+  const canRun = onCard ? !placeBlock : free ? free.ready && !freeUnsupported(tab, { text, voiceId: voiceId || null, ownVoice, smooth }) : !!st?.configured
   const maxLen =
     tab === 'tts' ? AI_LIMITS.ttsText
     : tab === 'avatar' ? AI_LIMITS.avatarText
@@ -460,7 +467,7 @@ export function AiStudio() {
       <AiStudioV2
         {...{ st, loadError, load, view, go, busy, tab, post, submit, canSubmit, est, maxLen, text, setText, prompt, setPrompt, size, setSize, count, setCount, portrait, setPortrait, presetId, setPresetId, voiceId, setVoiceId }}
         {...{ vSize, setVSize, vQuality, setVQuality, scenes, setScenes, character, setCharacter, srcVideo, setSrcVideo, lang, setLang, ownVoice, setOwnVoice, consent, setConsent, source, setSource, upPct, strength, setStrength, scale, setScale, smooth, setSmooth }}
-        {...{ choice, free, musicKind, archive, setArchive, screen, openScreen, kind, modal, pick, setPick, placeBlock, speechVoice, setSpeechVoice }}
+        {...{ choice, free, musicKind, archive, setArchive, screen, openScreen, kind, modal, cardChoice, onCard, pick, setPick, placeBlock, speechVoice, setSpeechVoice }}
         {...{ lyrics, setLyrics, idea, setIdea, duration, setDuration, musicLang, setMusicLang, minutes, setMinutes, look, setLook, longPlan, setLongPlan, planLong, planScenes, makeLyrics, makeCharacter, uploadSource, upload }}
         placeholder={(TEXT_PLACEHOLDER[tab] ?? TEXT_PLACEHOLDER.avatar ?? '').replace(/^Ör: /, 'Örnek: ')}
         scenePlaceholder={!portrait && avatarPreset(presetId) ? AVATAR_SCENE_PROMPT[avatarPreset(presetId)!.scene] : DEFAULT_AVATAR_PROMPT}

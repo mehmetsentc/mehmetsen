@@ -14,6 +14,8 @@ export const isGatewayMediaEnabled = () => isGatewayEnabled() && on('API_GATEWAY
 export const isMeteringEnabled = () => on('API_USAGE_METERING_ENABLED')
 export const isAutoRoutingEnabled = () => on('API_AUTO_ROUTING_ENABLED')
 export const isPaidRoutingEnabled = () => on('API_PAID_ROUTING_ENABLED')
+/** Kiralık ekran kartı açma. Kapalıyken yeni kart açılmaz; açık kartın denetimi ve silinmesi bundan etkilenmez. */
+export const isCardRentalEnabled = () => on('API_CARD_RENTAL_ENABLED')
 
 export const apiCenterFlags = () => ({
   API_CENTER_ADMIN_ENABLED: isApiCenterAdminEnabled(),
@@ -23,6 +25,7 @@ export const apiCenterFlags = () => ({
   API_USAGE_METERING_ENABLED: isMeteringEnabled(),
   API_AUTO_ROUTING_ENABLED: isAutoRoutingEnabled(),
   API_PAID_ROUTING_ENABLED: isPaidRoutingEnabled(),
+  API_CARD_RENTAL_ENABLED: isCardRentalEnabled(),
 })
 
 /** Üretim kayıtlarına yalnız kendini açıkça üretim olarak tanıtan sunucu dokunabilir. */

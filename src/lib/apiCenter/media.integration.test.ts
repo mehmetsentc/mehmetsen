@@ -31,7 +31,7 @@ vi.mock('@/lib/firebase/admin', () => {
     doc: (id: string) => ref(`${name}/${id}`),
     where: (f: string, _o: string, v: string[]) => ({ limit: () => ({ get: async () => ({ docs: [...docs].filter(([k, d]) => k.startsWith(`${name}/`) && v.includes(d[f])).map(([, d]) => ({ data: () => structuredClone(d) })) }) }) }),
   })
-  const db = { collection: col, doc: ref, runTransaction: async (fn: (tx: unknown) => unknown) => fn({ get: (r: { get: () => unknown }) => r.get(), update: (r: { path: string }, v: Doc) => update(r.path, v) }) }
+  const db = { collection: col, doc: ref, runTransaction: async (fn: (tx: unknown) => unknown) => fn({ get: (r: { get: () => unknown }) => r.get(), update: (r: { path: string }, v: Doc) => update(r.path, v), set: (r: { path: string }, v: Doc) => void docs.set(r.path, structuredClone(v)) }) }
   return {
     getAdminAuth: () => ({ verifyIdToken: async () => ({ uid: `root${Math.floor(turn++ / 250)}`, email: 'r@test', auth_time: Math.floor(Date.now() / 1000) }) }), getAdminFirestore: () => db,
     getAdminStorage: () => ({ bucket: () => ({ name: 'b', file: (p: string) => ({ save: async (b: Buffer) => void files.set(p, b), download: async () => [files.get(p)], getSignedUrl: async () => [`https://files.test/${p}`] }) }) }),
@@ -644,6 +644,246 @@ describe.skipIf(!PORT)('Ücretsiz medya motoru', () => {
     expect(await check('vast-ai')).toBe('INVALID_CREDENTIAL')
     expect(seen.every((r) => r.method === 'GET')).toBe(true)
     expect([...new Set(seen.map((r) => r.url))].sort()).toEqual(['https://console.vast.ai/api/v0/users/current/', 'https://www.kaggle.com/api/v1/kernels/quota'])
+  })
+
+  describe('kiralık ekran kartı (Vast.ai)', () => {
+    const MIN = 60_000
+    const offer = { id: 501, gpu_name: 'RTX 3090', gpu_ram: 24576, cpu_ram: 64000, num_gpus: 1, dph_total: 0.25, inet_down_cost: 0.003, inet_up_cost: 0.003, inet_down: 900, reliability: 0.996, verification: 'verified', hosting_type: 1, rentable: true, cuda_max_good: 13, disk_space: 300, duration: 9e6, geolocation: 'Czechia, CZ' }
+    /** Sahte Vast.ai: gerçek gibi durum tutar. */
+    let vast: { credit: number; cards: Array<{ id: number; label: string; actual_status: string; dph_total: number }>; rent: 'ok' | 'lost' | 'lost-empty' | 'refuse'; stuck: boolean; dph: number }
+    const calls = (m: string, part: string) => seen.filter((r) => r.method === m && r.url.includes(part))
+    const token = () => /NH_TOKEN=(\w+)/.exec(JSON.parse(calls('PUT', '/asks/').at(-1)!.body!.toString()).env)![1]!
+    const state = (k = 'gorsel') => docs.get(`aiStudio/card-${k}`)!
+    const cardJobDoc = (id: string) => docs.get(`aiStudioJobs/${id}`)!
+    const alerts = () => q('select type, severity from api_alerts')
+    const money = async () => (await q(`select max(c.used::float8) u, max(c.reserved::float8) r from api_quota_counters c join api_quota_policies p on p.id = c.policy_id where p.provider_id = 'vast-ai'`))[0]
+    const rentReq = { kind: 'gorsel' as const, offerId: 501, usdPerHr: 0.25, maxUsd: 1, idleMinutes: 10, closeAfterJob: false }
+    const SITE = 'https://admin.nahaber.com'
+    const open = async (o: Doc = {}) => { const c = await import('@/lib/aiStudio/card'); await c.rentCard('u1', SITE, { ...rentReq, ...o }); return c }
+    const worker = async (body: Doc, h: Doc = {}) => {
+      const { POST } = await import('@/app/api/ai-studio/card/route')
+      const r = await POST(new Request(`${SITE}/api/ai-studio/card`, { method: 'POST', headers: { authorization: `Bearer ${token()}`, 'x-card': 'gorsel', 'x-rent': state().rentalId, ...h }, body: JSON.stringify(body) }))
+      return { status: r.status, ...((await r.json()) as Doc) } as Doc
+    }
+    /** Zaman ilerletmek yerine kayıttaki anlar geriye alınır. */
+    const age = (min: number, k = 'gorsel') => { const s = state(k); for (const f of ['startedAt', 'endsAt', 'readyAt', 'lastSeenAt', 'lastActivityAt']) if (s[f]) s[f] -= min * MIN }
+    const budget = async (dailyUsd = 3, monthlyUsd = 5) => {
+      const accountId = await connect('vast-ai')
+      await must('POST', 'ai-services/vast-ai/budget', { approve: true, accountId, dailyUsd, monthlyUsd })
+      seen = []
+      return accountId
+    }
+    beforeEach(() => {
+      vi.stubEnv('API_CARD_RENTAL_ENABLED', 'true')
+      vast = { credit: 4.8, cards: [], rent: 'ok', stuck: false, dph: 0.25 }
+      let next = 9000
+      upstream = (r) => {
+        const u = new URL(r.url)
+        if (u.pathname === '/api/v0/users/current/') return json({ id: 1, credit: vast.credit })
+        if (u.pathname === '/api/v0/bundles/') return json({ offers: [offer] })
+        if (r.method === 'PUT') {
+          if (vast.rent === 'refuse') return json({ success: false, error: 'no_such_ask' }, 410)
+          const b = JSON.parse(r.body!.toString())
+          if (vast.rent !== 'lost-empty') vast.cards.push({ id: ++next, label: b.label, actual_status: 'loading', dph_total: vast.dph })
+          if (vast.rent !== 'ok') throw new UpstreamFailure('TIMEOUT', true)
+          return json({ success: true, new_contract: next })
+        }
+        if (u.pathname === '/api/v1/instances/') {
+          const f = JSON.parse(u.searchParams.get('select_filters') ?? '{}').label?.eq
+          return json({ success: true, instances: vast.cards.filter((c) => !f || c.label === f), next_token: null })
+        }
+        const id = Number(/instances\/(\d+)\/$/.exec(u.pathname)?.[1])
+        if (r.method === 'DELETE') { if (!vast.stuck) vast.cards = vast.cards.filter((c) => c.id !== id); return json({ success: true }) }
+        const one = vast.cards.find((c) => c.id === id)
+        return one ? json({ instances: one }) : json({ success: false }, 404)
+      }
+    })
+
+    it('bayrak, bütçe, bakiye ve dış adres olmadan kart kiralanmaz', async () => {
+      const accountId = await connect('vast-ai')
+      await expect(open()).rejects.toMatchObject({ code: 'blocked' })
+      await must('POST', 'ai-services/vast-ai/budget', { approve: true, accountId, dailyUsd: 0.5, monthlyUsd: 5 })
+      await expect(open()).rejects.toMatchObject({ code: 'budget' })
+      await must('POST', 'ai-services/vast-ai/budget', { approve: true, accountId, dailyUsd: 3, monthlyUsd: 5 })
+      vi.stubEnv('API_CARD_RENTAL_ENABLED', 'false')
+      await expect(open()).rejects.toMatchObject({ code: 'blocked' })
+      vi.stubEnv('API_CARD_RENTAL_ENABLED', 'true')
+      vast.credit = 0.9
+      await expect(open()).rejects.toMatchObject({ code: 'credit' })
+      vast.credit = 4.8
+      const c = await import('@/lib/aiStudio/card')
+      await expect(c.rentCard('u1', null, rentReq)).rejects.toMatchObject({ code: 'invalid' })
+      await expect(open({ usdPerHr: 0.2 })).rejects.toMatchObject({ code: 'price_changed', extra: { usdPerHr: 0.25 } })
+      await expect(open({ offerId: 9 })).rejects.toMatchObject({ code: 'offer_gone' })
+      await expect(open({ maxUsd: 50 })).rejects.toMatchObject({ code: 'invalid' })
+      expect(calls('PUT', '')).toHaveLength(0)
+    })
+
+    it('ilan araması kart açmaz; site adresi yalnız dışarıdan ulaşılabilen https olur', async () => {
+      await budget()
+      const c = await import('@/lib/aiStudio/card')
+      expect(await c.cardOffers('gorsel', 1)).toMatchObject({ credit: 4.8, offers: [{ offerId: 501, usdPerHr: 0.25 }] })
+      expect(seen.every((r) => r.method === 'GET' || r.url.endsWith('/bundles/'))).toBe(true)
+      const at = (host: string) => c.publicBase(new Request('http://localhost:3000/x', { headers: { host } }))
+      vi.stubEnv('AI_STUDIO_SITE_BASE', ''); vi.stubEnv('NEXT_PUBLIC_APP_URL', 'http://localhost:3000')
+      expect([at('admin.nahaber.com'), at('localhost:3000'), at('kotu-nahaber.com')]).toEqual([SITE, null, null])
+    })
+
+    it('kiralama: ana anahtar karta gitmez, tutar bütçeden ayrılır, aynı tür ikinci kez açılmaz', async () => {
+      await budget()
+      await open()
+      const put = calls('PUT', '/asks/501/')
+      expect(put).toHaveLength(1)
+      const body = JSON.parse(put[0]!.body!.toString())
+      expect(body).toMatchObject({ runtype: 'args', disk: 50, label: state().label })
+      expect(body.label).toMatch(/^nahaber-kart-p-gorsel-/)
+      expect(JSON.stringify(body)).not.toContain(KEY)
+      expect(JSON.stringify([...docs.values()])).not.toContain(token())
+      expect(state()).toMatchObject({ status: 'aciliyor', instanceId: 9001, maxUsd: 1 })
+      expect(Number((await money()).r)).toBeCloseTo(1, 5)
+      await expect(open()).rejects.toMatchObject({ code: 'busy' })
+      expect(calls('PUT', '')).toHaveLength(1)
+    })
+
+    it('baştan sona: kart bağlanır, işi alır, dosyası denetlenir, elle kapatılınca gerçek tutar yazılır', async () => {
+      await budget()
+      const c = await open()
+      expect((await worker({ action: 'claim' }, { authorization: 'Bearer yanlis' })).status).toBe(401)
+      expect((await worker({ action: 'claim' }, { 'x-card': 'video' })).status).toBe(401)
+      expect((await worker({ action: 'code' })).program).toContain('ENGINES')
+      const j = await c.createCardJob('u1', 'image', { text: 'bir liman', count: 2, size: 'dikey', place: 'kart' })
+      expect((await worker({ action: 'claim' })).job).toBeNull()
+      expect(await worker({ action: 'beat', ready: true, stage: '' })).toMatchObject({ exit: false })
+      expect(state().status).toBe('hazir')
+      const { job } = await worker({ action: 'claim' })
+      expect(job).toMatchObject({ id: j.id, type: 'image', count: 2, width: 720, height: 1280 })
+      expect(job.uploads).toHaveLength(2)
+      expect((await worker({ action: 'claim' })).job).toBeNull()
+      await worker({ action: 'beat', job: j.id, progress: 0.5 })
+      expect(cardJobDoc(j.id).progress).toBe(0.5)
+      // İlk dosya sağlam, ikincisi bozuk: yalnız sağlam olan işe eklenir.
+      const { outputPlan } = await import('@/lib/aiStudio/store')
+      const [a, b] = outputPlan(cardJobDoc(j.id) as never)
+      files.set(a!.path, photo); files.set(b!.path, Buffer.from('bozuk'))
+      await worker({ action: 'done', id: j.id, seconds: 20 })
+      expect(cardJobDoc(j.id)).toMatchObject({ status: 'hazir', outputs: [a], made: { model: 'FLUX.2 klein 4B' } })
+      age(60)
+      expect(await c.closeCard('gorsel', 'Elle kapatıldı')).toBe(true)
+      expect(vast.cards).toHaveLength(0)
+      expect(state()).toMatchObject({ status: 'kapali', last: { reason: 'Elle kapatıldı' } })
+      const m = await money()
+      expect(Number(m.u)).toBeCloseTo(0.25 + 24 * 0.003 + 0.006, 2)
+      expect(Number(m.r)).toBe(0)
+      expect(await worker({ action: 'beat' })).toMatchObject({ exit: true })
+    })
+
+    it('bekçi: boşta kalan ve süresi dolan kartı siler, bekleyen işi hatayla kapatır; bayrak kapalı olsa da', async () => {
+      await budget()
+      const c = await open()
+      await worker({ action: 'beat', ready: true })
+      vi.stubEnv('API_CARD_RENTAL_ENABLED', 'false')
+      await c.cardWatchdog()
+      expect(vast.cards).toHaveLength(1)
+      age(11); state().lastSeenAt = Date.now()
+      await c.cardWatchdog()
+      expect(vast.cards).toHaveLength(0)
+      expect(state().last.reason).toContain('boşta')
+      vi.stubEnv('API_CARD_RENTAL_ENABLED', 'true')
+      await open()
+      await worker({ action: 'beat', ready: true })
+      const j = await c.createCardJob('u1', 'image', { text: 'bir liman', place: 'kart' })
+      state().endsAt = Date.now() - 1
+      await c.cardWatchdog()
+      expect(vast.cards).toHaveLength(0)
+      expect(cardJobDoc(j.id)).toMatchObject({ status: 'hata' })
+      expect(calls('PUT', '')).toHaveLength(2)
+    })
+
+    it('silindiği doğrulanmayan kart «kapandı» yazılmaz; uyarı verilir, denemeye devam edilir', async () => {
+      await budget()
+      const c = await open()
+      vast.stuck = true
+      expect(await c.closeCard('gorsel', 'Elle kapatıldı')).toBe(false)
+      await c.cardWatchdog(); await c.cardWatchdog()
+      expect(state()).toMatchObject({ status: 'kapaniyor', closeTries: 3 })
+      expect(await alerts()).toContainEqual({ type: 'CARD_NOT_DELETED', severity: 'CRITICAL' })
+      expect((await c.cardView()).cards.gorsel.stuck).toBe(true)
+      vast.stuck = false
+      await c.cardWatchdog()
+      expect(state().status).toBe('kapali')
+    })
+
+    it('yanıtı kaybolan kiralama yinelenmez; kart etiketinden bulunur', async () => {
+      await budget()
+      vast.rent = 'lost'
+      const c = await open()
+      expect(state()).toMatchObject({ status: 'kiralaniyor', instanceId: null })
+      age(2)
+      await c.cardWatchdog()
+      expect(state()).toMatchObject({ status: 'aciliyor', instanceId: 9001 })
+      expect(calls('PUT', '')).toHaveLength(1)
+    })
+
+    it('hiç kiralanmamış kart ücret yazmaz; reddedilen kiralama bütçeyi geri verir', async () => {
+      await budget()
+      vast.rent = 'lost-empty'
+      const c = await open()
+      expect(await c.closeCard('gorsel', 'Elle kapatıldı')).toBe(false)
+      expect(state().closeTries).toBe(0)
+      age(11)
+      await c.cardWatchdog()
+      expect(state()).toMatchObject({ status: 'kapali', last: { usd: 0 } })
+      vast.rent = 'refuse'
+      await expect(open()).rejects.toMatchObject({ code: 'refused' })
+      expect(state().status).toBe('kapali')
+      const m = await money()
+      expect([Number(m.u), Number(m.r)]).toEqual([0, 0])
+      expect(await alerts()).toEqual([])
+    })
+
+    it('kaydı kaybolan kart silinir; başka projelerin kartlarına dokunulmaz', async () => {
+      await budget()
+      const c = await open()
+      vast.cards.push({ id: 1, label: 'ai-media-engine-x', actual_status: 'running', dph_total: 1 }, { id: 2, label: 'nahaber-kart-d-video-x', actual_status: 'running', dph_total: 1 }, { id: 3, label: 'nahaber-kart-p-video-eski', actual_status: 'running', dph_total: 1 })
+      await c.cardWatchdog()
+      expect(vast.cards.map((x) => x.id).sort()).toEqual([1, 2, 9001])
+      expect(calls('DELETE', '')).toHaveLength(1)
+      expect((await alerts()).map((x: Doc) => x.type)).toEqual(['CARD_ORPHAN'])
+    })
+
+    it('onaylanandan pahalı çıkan ya da duran kart hemen silinir', async () => {
+      await budget()
+      vast.dph = 0.4
+      const c = await open()
+      await c.cardWatchdog()
+      expect([vast.cards.length, state().last.reason]).toEqual([0, 'Saatlik ücret onaylanandan yüksek çıktı'])
+      vast.dph = 0.25
+      await open()
+      vast.cards[0]!.actual_status = 'exited'
+      await c.cardWatchdog()
+      expect([vast.cards.length, state().last.reason]).toEqual([0, 'Kart durdu'])
+    })
+
+    it('kapalı karta iş gönderilmez ve kart kendiliğinden açılmaz; kişisel veri karta gitmez', async () => {
+      await budget()
+      const c = await import('@/lib/aiStudio/card')
+      await expect(c.createCardJob('u1', 'image', { text: 'bir liman', place: 'kart' })).rejects.toMatchObject({ code: 'card_off' })
+      await expect(c.createCardJob('u1', 'film', { text: 'bir liman', place: 'kart' })).rejects.toMatchObject({ code: 'card_none' })
+      expect(calls('PUT', '')).toHaveLength(0)
+      await open()
+      await expect(c.createCardJob('u1', 'image', { text: 'ali@example.com adresli kişi', place: 'kart' })).rejects.toMatchObject({ code: 'sensitive' })
+      await expect(c.createCardJob('u1', 'video', { text: 'bir liman', place: 'kart' })).rejects.toMatchObject({ code: 'card_off' })
+    })
+
+    it('hesap kapatılsa ve bütçe geri alınsa da açık kart silinir', async () => {
+      const accountId = await budget()
+      const c = await open()
+      await must('POST', 'ai-services/vast-ai/budget', { approve: false, accountId })
+      await must('PATCH', `accounts/${accountId}`, { enabled: false })
+      await c.closeCard('gorsel', 'Elle kapatıldı')
+      expect(vast.cards).toHaveLength(0)
+      expect(state().status).toBe('kapali')
+    })
   })
 
   it('üretmeyen servis anahtarı olsa da panelde ve üretimde yok; anahtarı silinmez, kasada görünür', async () => {

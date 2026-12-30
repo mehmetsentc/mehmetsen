@@ -27,6 +27,7 @@ import type { JobStep } from '@/lib/jobs/jobSteps'
 import type { VideoCharacter } from '@/lib/characters/characterModel'
 import type { AiVoice } from '@/lib/aiStudio/voices'
 import type { GpuState } from '@/lib/aiStudio/model'
+import { cardInfo, EMPTY_CARD, type CardInfo, type CardView } from '@/lib/aiStudio/cardRules'
 import type { CrawlerEditorialStatus } from '@/services/crawler/types'
 
 // ─── ortak yardımcılar ───────────────────────────────────────────────────────
@@ -1047,7 +1048,13 @@ const aiJob = (id: string, type: string, title: string, minutes: number, outputs
 })
 const CLIP = '/reels/kartlar/gundem.mp4'
 const kapak = (n: string) => `/media-studio/kapak/studyo-${n}.jpg`
+const kart = (o: Partial<CardInfo> = {}): CardInfo => ({ ...cardInfo(EMPTY_CARD, T0), ...o })
+const AI_STUDIO_CARD: CardView = {
+  block: null,
+  cards: { ses: kart({ last: { reason: '10 dakika boşta kaldı', usd: 0.14, at: T0 } }), gorsel: kart(), muzik: kart({ status: 'hazir', gpuName: 'RTX 3090', usdPerHr: 0.25, maxUsd: 1, spentUsd: 0.21, startedAt: Date.now() - 30 * 60_000, endsAt: Date.now() + 2.4 * 3_600_000 }), video: kart() },
+}
 const AI_STUDIO = {
+  card: AI_STUDIO_CARD,
   configured: false, gpu: null, stopped: null, balance: null, presenterUrl: null, voices: [],
   avatars: [{ id: 'selin', name: 'Selin', look: 'Lacivert ceket', gender: 'kadin', url: kapak('avatar') }, { id: 'mert', name: 'Mert', look: 'Gri takım', gender: 'erkek', url: kapak('sunum') }],
   characters: [],

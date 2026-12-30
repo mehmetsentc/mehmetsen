@@ -26,6 +26,7 @@ Adres: `/admin/api-merkezi` (yalnız süper yönetici). Her kritik işlem son 15
 | `API_GATEWAY_MEDIA_ENABLED` | `false` | Ücretsiz medya motoru (görsel, video, avatar, müzik, çeviri, kalite, stok) ile Kampanya Radarı ([rehber](../media-studio/UCRETSIZ_API_REHBERI.md)) |
 | `API_AUTO_ROUTING_ENABLED` | `false` | Sağlayıcı belirtilmeyen istekte otomatik seçim |
 | `API_PAID_ROUTING_ENABLED` | `false` | Ücretli kullanım; ayrıca hesap ayarı, bilinen fiyat ve sert para sınırı gerekir |
+| `API_CARD_RENTAL_ENABLED` | `false` | Stüdyoda kiralık ekran kartı (Vast.ai) açma; ayrıca hesapta onaylı günlük ve aylık bütçe gerekir. Kapatmak açık kartın denetimini ve silinmesini durdurmaz |
 
 4. **Zamanlayıcı (isteğe bağlı):** `GET /api/cron/api-center-sweep`, `Authorization: Bearer <CRON_SECRET>`, 10 dakikada bir. Süresi dolan ayırmaları, sağlık denetimini, uyarıları ve saklama süresini yürütür. Bağlanmazsa uyarılar yalnız «Şimdi denetle» ile çalışır.
 

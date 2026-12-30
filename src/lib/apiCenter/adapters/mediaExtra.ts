@@ -398,7 +398,7 @@ export const EXTRA_MEDIA: MediaAdapter[] = [
     },
   },
   {
-    // Yalnız hesap okunur; kiralama ucu bilerek yok. Vast.ai geçersiz anahtara da 403 verir.
+    // Burada yalnız hesap okunur; kart kiralama ve silme aiStudio/card.ts'tedir. Vast.ai geçersiz anahtara da 403 verir.
     id: 'vast-ai', models: [], usage: () => ({}), problem: http,
     check: (c) => get(url(c, '/users/current/'), bearer(c)), checkProblem: (r) => (r.status === 403 ? 'INVALID_CREDENTIAL' : http(r)),
     balance: {

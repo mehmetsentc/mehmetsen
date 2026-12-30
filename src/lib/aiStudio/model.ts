@@ -211,6 +211,8 @@ export type MusicKind = keyof typeof MUSIC_KINDS
 export const MUSIC_SPAN: Record<MusicKind, [min: number, max: number, first: number]> = { muzik: [10, 240, 60], jingle: [10, 30, 10], efekt: [1, 22, 4] }
 
 export interface AiJobInput {
+  /** Kullanıcının açtığı kiralık ekran kartında üretilir; başka yere geçilmez. */
+  place?: 'kart'
   /** tts / avatar: okunacak metin. image: görsel tarifi. */
   text: string
   /** image: boyut */
@@ -308,8 +310,12 @@ export interface AiJob {
   podId: string | null
   /** Editörün verdiği ad (listede iş türünün yanında görünür) */
   title?: string | null
-  /** 'api': ücretsiz API motoru üretir; yoksa GPU sunucusu. */
-  engine?: 'api'
+  /** 'api': ücretsiz API motoru, 'card': kiralık ekran kartı; yoksa GPU sunucusu. */
+  engine?: 'api' | 'card'
+  /** engine 'card': işi üretecek kiralık kart */
+  card?: import('./cardRules').CardKind
+  /** Kiralık kartta üretilen işin kaynağı (API işlerinde `api.made`) */
+  made?: { provider: string; model: string; license: string }
   /** Motorun iç durumu; istemciye gönderilmez. */
   api?: AiJobApiState | null
 }
@@ -508,6 +514,10 @@ export function parseJobRequest(body: Record<string, unknown>): ParsedJob {
   if (body.speechVoice != null && body.speechVoice !== '' && SPEECH_VOICE_TYPES.includes(r.type)) {
     if (!isSpeechVoice(body.speechVoice)) return { ok: false, error: 'Geçersiz okuma sesi' }
     r.input.speechVoice = body.speechVoice
+  }
+  if (body.place === 'kart') {
+    if (body.paid) return { ok: false, error: 'Ekran kartı ile ücretli servis birlikte seçilemez' }
+    return { ...r, input: { ...r.input, place: 'kart' } }
   }
   if (body.paid === undefined || body.paid === null) {
     if (body.provider == null || body.provider === '') return r

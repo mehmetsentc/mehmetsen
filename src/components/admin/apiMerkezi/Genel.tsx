@@ -25,7 +25,7 @@ export function GenelBakis() {
   return (
     <Load q={q}>{() => {
       const d = q.data!
-      const off = Object.entries(d.flags).filter(([k, v]) => !v && k !== 'API_PAID_ROUTING_ENABLED').map(([k]) => k)
+      const off = Object.entries(d.flags).filter(([k, v]) => !v && k !== 'API_PAID_ROUTING_ENABLED' && k !== 'API_CARD_RENTAL_ENABLED').map(([k]) => k)
       return (
         <div className="space-y-4">
           {d.vault.state !== 'READY' ? <p role="alert" className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm">Anahtar kasası kapalı: sunucuda <code>API_CENTER_KEK</code> tanımlı değil. Anahtar eklenemez ve gateway çalışmaz.</p> : null}

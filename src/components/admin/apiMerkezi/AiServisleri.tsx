@@ -118,7 +118,7 @@ function Detail({ s, d, onClose, reload }: { s: AiService; d: AiServicesData; on
     <Modal title={s.name} wide onClose={onClose}>
       <p className="flex flex-wrap items-center gap-2"><Badge tone={TONE[s.state]}>{STATE_LABEL[s.state]}</Badge><span className="text-sm text-[rgb(var(--color-muted))]">{s.uses}</span></p>
       {s.waiting ? <p className="text-sm">{s.waiting}</p> : null}
-      {s.compute ? <p className="text-sm">Şu an yalnız anahtar ve kalan hak okunur. Stüdyodan üretim henüz bağlı değil; bağlamak iş başlatmaz{s.id === 'vast-ai' ? ' ve kart kiralamaz' : ''}.</p> : null}
+      {s.compute ? <p className="text-sm">{s.id === 'vast-ai' ? 'Bağlamak ve bütçe onaylamak kart kiralamaz. Kart yalnız AI Stüdyo’da siz ilanı ve en yüksek tutarı onaylayınca açılır.' : 'Şu an yalnız anahtar ve kalan hak okunur. Stüdyodan üretim henüz bağlı değil; bağlamak iş başlatmaz.'}</p> : null}
       {s.managedBy ? <p className="text-sm">Anahtarı ve bütçesi <a className="font-medium text-[rgb(var(--color-brand))] hover:underline" href={s.managedBy.href}>{s.managedBy.name}</a> ekranında yönetilir.</p> : null}
       {s.external ? <p className="text-sm">Haber seslendirmesi bu servisi yayındaki ayarlardan kullanıyor. Kalan hak «Seslendirme» ekranında izlenir.</p> : s.envKey && !s.keyHint ? <p className="text-sm">Haber hattı bu servisi zaten kullanıyor. Yeni hesap açmadan, elinizdeki anahtarı buraya da girebilirsiniz.</p> : null}
       {mode === 'key' ? <KeyForm s={s} env={d.environment} done={async () => { setMode(''); await reload() }} cancel={() => setMode('')} /> : mode === 'budget' ? <BudgetForm s={s} done={async () => { setMode(''); await reload() }} cancel={() => setMode('')} /> : (
@@ -126,7 +126,7 @@ function Detail({ s, d, onClose, reload }: { s: AiService; d: AiServicesData; on
           {s.linkable ? <Btn kind={s.keyHint || s.account ? 'ghost' : 'primary'} onClick={() => setMode('key')}>{s.keyless ? (s.account ? 'Bağlantı ayarları' : 'Bağla') : s.keyHint ? 'Anahtarı değiştir' : 'Anahtar gir'}</Btn> : null}
           {canTry && s.account && s.state.startsWith('READY') ? <Btn busy={busy} onClick={() => void act(async () => { const r = await api<{ ok: boolean; text?: string; message?: string; model?: string }>('POST', `ai-services/${s.id}/try`, { operation: canTry }); setTried(r.ok ? `${r.model}: ${r.text}` : r.message ?? 'Yanıt gelmedi'); await reload() })}>Ücretsiz dene</Btn> : null}
           {s.compute && s.account && s.keyHint ? <Btn busy={busy} onClick={() => void readBalance()}>{s.id === 'kaggle' ? 'Kalan süreyi oku' : 'Bakiyeyi oku'}</Btn> : null}
-          {s.account && paidModels.length ? <Btn onClick={() => setMode('budget')}>{s.account.paid ? 'Bütçeyi değiştir' : 'Ücretli kullanımı onayla'}</Btn> : null}
+          {s.account && (paidModels.length || s.id === 'vast-ai') ? <Btn onClick={() => setMode('budget')}>{s.account.paid ? 'Bütçeyi değiştir' : 'Ücretli kullanımı onayla'}</Btn> : null}
           {s.account && !s.voiceOnly ? <Btn busy={busy} onClick={() => void saveConfig('media', s.account!.media ? 'kapali' : 'acik', s.account!.media ? 'Kapatıldı' : 'Açıldı')}>{s.account.media ? 'Servisi kapat' : 'Servisi aç'}</Btn> : null}
         </div>
       )}

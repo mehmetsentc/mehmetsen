@@ -6,7 +6,7 @@ import { apiCredentials, apiCredentialVersions, apiCreditBalances, apiHealthChec
 import { getMediaAdapter } from '../adapters/media'
 import { getTtsAdapter } from '../adapters/tts'
 import { catalogProvider, TTS_CATALOG } from '../catalog'
-import { isGatewayMediaEnabled, isMeteringEnabled, isPaidRoutingEnabled } from '../flags'
+import { isCardRentalEnabled, isGatewayMediaEnabled, isMeteringEnabled, isPaidRoutingEnabled } from '../flags'
 import { clearEngineStatus, mediaEnvironment, MEDIA_ON } from '../media'
 import { MEDIA_GUIDE } from '../mediaCatalog'
 import { COMPUTE_PROVIDERS, FREE_KINDS, isKeyless, KEYLESS, providerFacts, SECTIONS, sharesBilling, usableModel, VIDEO_MATRIX } from '../providerCatalog'
@@ -95,7 +95,7 @@ async function overview() {
       installed: Boolean(p && a), hasKey: Boolean(key), keyInvalid: key?.status === 'INVALID' || refused, keyExpired: Boolean(key?.expiresAt && key.expiresAt.getTime() <= now), enabled: Boolean(p?.enabled && a?.enabled),
       verified: Boolean(key?.v?.verifyStatus === 'OK' || p?.adapterVerifiedAt || (key && !getMediaAdapter(p?.adapterId)?.check && !getTtsAdapter(p?.adapterId)?.check)), lastStatus: a?.lastHealthStatus ?? null, circuitOpen: Boolean(a?.circuitOpenUntil && a.circuitOpenUntil.getTime() > now),
       freeStatuses: COMPUTE_PROVIDERS.has(f.id) ? (f.freeKind === 'PAID' ? [] : ['FREE']) : approved && sharesBilling(f.id) ? [] : active.map((m) => m.freeStatus),
-      allowances: quotas.filter((q) => active.some((m) => m.freeStatus !== 'PAID') ? !q.budget : q.budget).map((q) => ({ verified: q.verified, exhausted: q.remaining <= 0, expired: Boolean(q.expiresAt && Date.parse(q.expiresAt) <= now), money: q.budget })), paidApproved: approved && isPaidRoutingEnabled(),
+      allowances: quotas.filter((q) => active.some((m) => m.freeStatus !== 'PAID') ? !q.budget : q.budget).map((q) => ({ verified: q.verified, exhausted: q.remaining <= 0, expired: Boolean(q.expiresAt && Date.parse(q.expiresAt) <= now), money: q.budget })), paidApproved: approved && (f.id === 'vast-ai' ? isCardRentalEnabled() : isPaidRoutingEnabled()),
     })
     if (f.managedBy) state = claude ? (claude.remaining > 0 ? 'READY_CREDIT' : 'LIMIT_REACHED') : claude === null ? 'KEY_REQUIRED' : 'NOT_REGISTERED'
     const bal = a ? balances.find((b) => b.accountId === a.id) : undefined
@@ -155,7 +155,8 @@ export const aiServiceHandlers: Handler[] = [
       }
       if (v.dailyUsd > v.monthlyUsd) throw new ApiCenterError('INVALID_REQUEST', 400, 'Günlük bütçe aylık bütçeden büyük olamaz.')
       const paid = await db.select({ modelId: apiModels.modelId }).from(apiModels).where(and(eq(apiModels.providerId, id), eq(apiModels.freeStatus, 'PAID')))
-      if (!paid.length) throw new ApiCenterError('NOT_SUPPORTED', 409, 'Bu serviste ücretli model yok.')
+      // Kiralık kartta model yoktur; bütçe hesabın bütün harcamasını kapsar.
+      if (!paid.length && id !== 'vast-ai') throw new ApiCenterError('NOT_SUPPORTED', 409, 'Bu serviste ücretli model yok.')
       // Faturası ortak hesapta bütçe bütün modelleri, öbürlerinde yalnız ücretli modelleri kapsar; ücretsiz kota ayrı sayılır.
       const modelIds = sharesBilling(id) ? [] : paid.map((m) => m.modelId)
       const plan = [['DAY', v.dailyUsd], ['MONTH', v.monthlyUsd]] as const

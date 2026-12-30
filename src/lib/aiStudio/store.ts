@@ -336,7 +336,7 @@ export async function readUrl(path: string, minutes = 120): Promise<string> {
   return url
 }
 
-async function writeUrl(path: string, contentType: string): Promise<string> {
+export async function writeUrl(path: string, contentType: string): Promise<string> {
   const [url] = await bucket().file(path).getSignedUrl({ version: 'v4', action: 'write', contentType, expires: Date.now() + 6 * 60 * 60_000 })
   return url
 }
@@ -347,7 +347,7 @@ export async function withUrls(jobs: AiJob[]): Promise<Array<AiJob & { urls: str
     jobs.map(async (j) => ({
       ...j,
       api: undefined,
-      madeBy: j.api?.made?.provider ?? null,
+      madeBy: j.made?.provider ?? j.api?.made?.provider ?? null,
       urls: j.status === 'hazir' ? await Promise.all(j.outputs.map((o) => readUrl(o.path).catch(() => ''))) : [],
     })),
   )

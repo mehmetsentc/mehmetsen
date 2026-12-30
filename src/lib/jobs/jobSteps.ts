@@ -113,8 +113,8 @@ export function overallProgress(s: JobSteps | null): number {
 /** AI Stüdyo (GPU) işi → adımlar: Sırada → GPU açılıyor → Üretiliyor → Hazır. */
 export function aiJobSteps(j: {
   status: 'sirada' | 'calisiyor' | 'bekliyor' | 'uretiliyor' | 'hazir' | 'hata' | 'iptal'
-  /** 'api': ücretsiz servis; GPU adımı gösterilmez */
-  engine?: 'api'
+  /** 'api': ücretsiz servis, 'card': kiralık kart (kendi durumunu mesajda taşır); eski GPU adımı gösterilmez */
+  engine?: 'api' | 'card'
   progress: number
   message: string | null
   error: string | null
@@ -125,7 +125,7 @@ export function aiJobSteps(j: {
 }): JobSteps {
   const st = (state: JobStepState, extra: Partial<JobStep> = {}) => ({ state, ...extra })
   const queued = j.status === 'sirada' || j.status === 'bekliyor'
-  const api = j.engine === 'api'
+  const api = !!j.engine
   const booting = queued && j.gpuStatus === 'aciliyor'
   const steps: JobStep[] = [
     { id: 'sira', label: 'Sıraya alındı', ...st('done', { note: j.status === 'bekliyor' ? j.message : null, startedAt: j.createdAt, finishedAt: j.startedAt ?? (queued ? null : j.createdAt) }) },

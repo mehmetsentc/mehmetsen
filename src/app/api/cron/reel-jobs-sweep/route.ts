@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { sweepQueuedReelJobs } from '@/lib/reels/reelJobs'
+import { cardWatchdog } from '@/lib/aiStudio/card'
 import { runDueApiJobs } from '@/lib/aiStudio/apiEngine'
 import { runRadarIfDue } from '@/lib/apiCenter/radar'
 import { sweepDeadAiWriteJobs } from '@/services/crawler/editorial/aiWriteJob'
@@ -25,6 +26,8 @@ function isVercelCron(request: Request): boolean {
 
 async function handle(request: Request) {
   if (!isVercelCron(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  // Kiralık kart bekçisi önce çalışır: öbür işler uzasa ya da hata verse de açık kart denetlenir.
+  await cardWatchdog().catch((e) => console.error('[cron/reel-jobs-sweep] kart', e instanceof Error ? e.message : e))
   try {
     const resumed = await sweepDeadAiWriteJobs()
     if (resumed.length) console.log(`[cron/reel-jobs-sweep] resumed=${resumed.join(',')}`)
