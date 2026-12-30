@@ -26,7 +26,7 @@ describe('SITE-CLOSED', () => {
 
   it.each(['/', '/haber/bir-haber', '/kategori/spor', '/yerel/izmir', '/etiket/x', '/reels', '/video', '/kayit', '/sitemap.xml', '/rss.xml', '/rss/spor', '/sitemaps/articles-2026-12.xml', '/apiler', '/administrator'])(
     'gazete yolu kapalı: %s', (p) => {
-      for (const h of ['www.nahaber.com', 'nahaber.com', 'antalya.nahaber.com', 'canakkale.nahaber.com']) expect(closed(h, p)).toBe(true)
+      for (const h of ['www.nahaber.com', 'nahaber.com', 'test.nahaber.com', 'antalya.nahaber.com', 'canakkale.nahaber.com']) expect(closed(h, p)).toBe(true)
     })
 
   it.each(['/api/health', '/api/social/webhooks/meta', '/api/og/social/abc', '/api/img', '/_next/static/chunks/a.js', '/_next/image', '/__/auth/handler', '/gizlilik', '/aydinlatma-metni', '/ayarlar/kosullar', '/ayarlar/hesap/sil', '/sosyal-hesap-veri-silme', '/hukuk/kvkk', '/iletisim', '/robots.txt', '/ads.txt', '/yandex_8bdd4d12e6de027f.html', '/brand/icon-192.png', '/reels/x.mp4', '/sw.js', '/yakinda.html'])(
@@ -42,14 +42,15 @@ describe('SITE-CLOSED', () => {
 
   it('www panel ve OAuth dönüşlerini panel adresine taşır, diğer API çağrılarını taşımaz', () => {
     expect(redirect('www.nahaber.com', '/admin/social/accounts')).toBe('https://admin.nahaber.com/admin/:path*')
+    expect(redirect('test.nahaber.com', '/admin/news')).toBe('https://admin.nahaber.com/admin/:path*')
     expect(redirect('nahaber.com', '/login')).toBe('https://admin.nahaber.com/giris')
     expect(redirect('www.nahaber.com', '/api/admin/social/oauth/instagram/callback')).toBe('https://admin.nahaber.com/api/admin/social/oauth/:platform/callback')
     expect(redirect('www.nahaber.com', '/api/admin/news')).toBeNull()
     expect(redirect('www.nahaber.com', '/api/social/webhooks/meta')).toBeNull()
   })
 
-  it('yerel geliştirme, test ortamı ve iç çağrılar etkilenmez', () => {
-    for (const h of ['localhost:3000', '127.0.0.1:3000', 'test.nahaber.com', 'xnahaber.com']) {
+  it('yerel geliştirme ve iç çağrılar etkilenmez', () => {
+    for (const h of ['localhost:3000', '127.0.0.1:3000', 'xnahaber.com']) {
       expect(closed(h, '/haber/x')).toBe(false)
       expect(redirect(h, '/admin')).toBeNull()
     }

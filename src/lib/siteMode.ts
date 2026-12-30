@@ -41,9 +41,9 @@ type HostMatch = { type: 'host'; value: string } | { type: 'header'; key: string
 
 /** Next `has` değerlerini ^…$ ile sabitler; kapı ve vekil zinciri eki isteğe bağlıdır. */
 const TAIL = '(?::\\d+)?(?:,.*)?'
-const NATIONAL = `(?:(?:www\\.)?nahaber\\.com|www\\.localhost)${TAIL}`
+const NATIONAL = `(?:(?:(?:www|test)\\.)?nahaber\\.com|www\\.localhost)${TAIL}`
 const PANEL = `admin\\.(?:nahaber\\.com|localhost)${TAIL}`
-const ALL_PUBLIC = `(?:(?:(?:www|admin|antalya|canakkale)\\.)?nahaber\\.com|(?:www|admin|antalya|canakkale)\\.localhost)${TAIL}`
+const ALL_PUBLIC = `(?:(?:(?:www|admin|test|antalya|canakkale)\\.)?nahaber\\.com|(?:www|admin|antalya|canakkale)\\.localhost)${TAIL}`
 
 const hostVariants = (value: string): HostMatch[][] => [
   [{ type: 'host', value }],
