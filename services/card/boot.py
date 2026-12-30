@@ -8,12 +8,31 @@ Kart kendini Vast.ai'nin karta verdiği, yalnız bu kartı yönetebilen CONTAINE
 import json
 import os
 import re
+import socket
 import subprocess
 import sys
 import time
 import urllib.request
 
 DIR = os.path.dirname(os.path.abspath(__file__))
+
+
+RESOLV = "/etc/resolv.conf"
+
+
+def explain(e):
+    """Hatanın kısa nedeni. Kartın ad sunucusu yanıt vermiyorsa herkese açık olanlar eklenir."""
+    why = getattr(e, "reason", None)
+    if isinstance(why, socket.gaierror):
+        try:
+            with open(RESOLV, encoding="utf-8") as f:
+                old = f.read()
+            if "1.1.1.1" not in old:
+                with open(RESOLV, "w", encoding="utf-8") as f:
+                    f.write("nameserver 1.1.1.1\nnameserver 8.8.8.8\n" + old)
+        except OSError as x:
+            print("ad sunucusu değiştirilemedi:", type(x).__name__, flush=True)
+    return f"{type(e).__name__} {getattr(e, 'code', '') or type(why).__name__ + ' ' + str(why)[:120]}"
 
 
 def site(action, timeout=60, **body):
@@ -38,7 +57,7 @@ def destroy():
             with urllib.request.urlopen(req, timeout=30) as r:
                 print("silme istendi", r.status, flush=True)
         except Exception as e:  # noqa: BLE001
-            print("silme yinelenecek:", type(e).__name__, getattr(e, "code", ""), flush=True)
+            print("silme yinelenecek:", explain(e), flush=True)
         time.sleep(30)
 
 
@@ -63,7 +82,7 @@ def run():
             if program:
                 break
         except Exception as e:  # noqa: BLE001
-            print("program alınamadı:", type(e).__name__, getattr(e, "code", ""), flush=True)
+            print("program alınamadı:", explain(e), flush=True)
             if getattr(e, "code", 0) == 401:
                 return
         time.sleep(15)

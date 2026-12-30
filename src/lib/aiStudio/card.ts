@@ -267,6 +267,7 @@ async function tend(kind: CardKind): Promise<void> {
   const i = await getInstance(await vastSecret(), s.instanceId!)
   if (!i) return void (await closeCard(kind, 'Kart Vast.ai tarafında kapanmış'))
   if (i.status && DEAD.includes(i.status)) return void (await closeCard(kind, 'Kart durdu'))
+  if (s.status === 'aciliyor' && !s.runningAt && i.status === 'running') await patchCard(kind, s.rentalId, (c) => (c.runningAt ? null : { runningAt: now }))
   if (i.usdPerHr !== null && i.usdPerHr > s.usdPerHr) {
     if (i.usdPerHr > s.usdPerHr * 1.05) return void (await closeCard(kind, 'Saatlik ücret onaylanandan yüksek çıktı'))
     await patchCard(kind, s.rentalId, (c) => ({ usdPerHr: i.usdPerHr!, endsAt: Math.min(c.endsAt, c.startedAt + lifeFor(i.usdPerHr!, c.trafficUsd, c.maxUsd)) }))

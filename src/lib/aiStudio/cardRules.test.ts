@@ -66,6 +66,10 @@ describe('kapanma kararı', () => {
   it('açılmayan, susan ve takılan kart kapanır', () => {
     const boot = (o: Partial<CardState>) => closeReason('video', card({ status: 'aciliyor', readyAt: null, ...o }), NOW, idle)
     expect(boot({ startedAt: NOW - 21 * MIN, lastSeenAt: null })).toBe('Kart açılmadı')
+    // 30 Ara 2026 ilk gerçek deneme: kart çalışıyordu, siteye hiç ulaşamadı.
+    expect(boot({ startedAt: NOW - 8 * MIN, runningAt: NOW - 5 * MIN, lastSeenAt: null })).toBe('Kart siteye bağlanamadı; başka bir kart seçin')
+    expect(boot({ startedAt: NOW - 8 * MIN, runningAt: NOW - 3 * MIN, lastSeenAt: null })).toBeNull()
+    expect(boot({ startedAt: NOW - 12 * MIN, runningAt: NOW - 9 * MIN, lastSeenAt: NOW - MIN })).toBeNull()
     expect(boot({ startedAt: NOW - 10 * MIN, lastSeenAt: null })).toBeNull()
     expect(boot({ startedAt: NOW - 36 * MIN })).toContain('hazırlanamadı')
     expect(boot({ lastSeenAt: NOW - 6 * MIN })).toContain('yanıt')

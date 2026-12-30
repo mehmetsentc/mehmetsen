@@ -57,6 +57,8 @@ export const CLOSE_MARGIN_MS = 6 * MIN
 export const RENT_LOOKUP_MS = 10 * MIN
 const BOOT_MS = 35 * MIN
 const FIRST_SIGNAL_MS = 20 * MIN
+/** Kart Vast.ai'de çalışıyor görünüp siteye bu sürede ulaşamazsa ağı bozuktur; boşuna para yazmasın. */
+const NO_NETWORK_MS = 4 * MIN
 const SIGNAL_MS = 5 * MIN
 const JOB_STUCK_MS = 25 * MIN
 const HOUR = 60 * MIN
@@ -76,6 +78,8 @@ export type CardState = {
   startedAt: number
   /** Bu anda kart, iş sürse de silinir */
   endsAt: number
+  /** Vast.ai kartı ilk kez «çalışıyor» gösterdiğinde */
+  runningAt?: number | null
   readyAt: number | null
   lastSeenAt: number | null
   lastActivityAt: number | null
@@ -93,7 +97,7 @@ export type CardState = {
   last: { reason: string; usd: number; at: number } | null
 }
 export const EMPTY_CARD: CardState = {
-  status: 'kapali', rentalId: null, label: null, instanceId: null, tokenHash: null, gpuName: null, usdPerHr: 0, trafficUsd: 0, maxUsd: 0, startedAt: 0, endsAt: 0, readyAt: null, lastSeenAt: null, lastActivityAt: null,
+  status: 'kapali', rentalId: null, label: null, instanceId: null, tokenHash: null, gpuName: null, usdPerHr: 0, trafficUsd: 0, maxUsd: 0, startedAt: 0, endsAt: 0, runningAt: null, readyAt: null, lastSeenAt: null, lastActivityAt: null,
   idleMinutes: 10, closeAfterJob: false, jobsDone: 0, stage: null, closeReason: null, closeTries: 0, error: null, eventId: null, rentedBy: null, last: null,
 }
 /** İş kabul eder mi? */
@@ -128,6 +132,7 @@ export function closeReason(kind: CardKind, s: CardState, now: number, work: Car
   if (s.status !== 'aciliyor' && s.status !== 'hazir') return null
   if (now >= s.endsAt) return 'Harcama sınırına ulaşıldı'
   if (s.status === 'aciliyor') {
+    if (!s.lastSeenAt && s.runningAt && now - s.runningAt > NO_NETWORK_MS) return 'Kart siteye bağlanamadı; başka bir kart seçin'
     if (!s.lastSeenAt) return now - s.startedAt > FIRST_SIGNAL_MS ? 'Kart açılmadı' : null
     if (now - s.lastSeenAt > SIGNAL_MS) return 'Karttan yanıt gelmiyor'
     return now - s.startedAt > BOOT_MS ? 'Kart zamanında hazırlanamadı' : null
