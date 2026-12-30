@@ -20,10 +20,10 @@ import { slotGroups, type ClipSlot } from '@/lib/edit/slots'
 import { cn } from '@/lib/utils'
 import { brokenAssets } from './assetCheck'
 import { chapterAt, chaptersOf, type Chapter } from './chapters'
-import { Button, Note, Progress, SearchInput, Skeleton, Thumb } from '../../ui'
+import { Button, Note, Progress, SearchInput, Skeleton, Thumb, Toggle } from '../../ui'
 import { fmt, type Draft, type NewsHit, type TL } from './shared'
 import { useLibrary } from './Panels'
-import { canMake, isMade, MakeAsk, MakeRun, quoteText, type VisualMaker } from './VisualMaker'
+import { canFill, canMake, isMade, MakeAsk, MakeRun, quoteText, type VisualMaker } from './VisualMaker'
 
 /** Her tür için ne yapılacağını söyleyen cümle ve çizelgedeki kısa ad. */
 const KIND: Record<string, { say: string; short: string }> = {
@@ -52,6 +52,8 @@ export function searchHint(add: string): string {
 export interface MercekCtl {
   studio: MercekStudio
   maker: VisualMaker
+  /** geçişleri, ses efektlerini ve müziği tek adımda kurar; «Geri al» hepsini geri alır */
+  finish: (o: { motion: boolean; music: boolean }) => void
   current: string | null
   currentEmpty: boolean
   empty: number
@@ -163,8 +165,8 @@ const PAD = 'flex flex-col gap-3 p-3'
 const Row = ({ children, className }: { children: ReactNode; className?: string }) => <div className={cn('rounded-lg bg-[rgb(var(--color-surface))] p-3', className)}>{children}</div>
 
 /* ── Rehber ────────────────────────────────────────────────────────────── */
-export function GuidePanel({ m, maker, d, assets, tl, empty, current, t, uploads, onChapter, onPick, onFind, onFiles, onSkip, onVoice, onExport }: {
-  m: MercekStudio; maker: VisualMaker; d: Draft; assets: Map<string, EditAsset>; tl: TL; empty: number; current: string | null; /** oynatma çizgisinin bulunduğu bölümün başı */ t: number; uploads: Record<string, number>
+export function GuidePanel({ m, maker, finish, d, assets, tl, empty, current, t, uploads, onChapter, onPick, onFind, onFiles, onSkip, onVoice, onExport }: {
+  m: MercekStudio; maker: VisualMaker; finish: MercekCtl['finish']; d: Draft; assets: Map<string, EditAsset>; tl: TL; empty: number; current: string | null; /** oynatma çizgisinin bulunduğu bölümün başı */ t: number; uploads: Record<string, number>
   onChapter: (c: Chapter) => void; onPick: (key: string) => void; onFind: (key: string) => void; onFiles: (key: string, f: File[]) => void; onSkip: (key: string) => void; onVoice: () => void; onExport: () => void
 }) {
   const groups = useMemo(() => slotGroups(d.clips), [d.clips])
@@ -186,10 +188,14 @@ export function GuidePanel({ m, maker, d, assets, tl, empty, current, t, uploads
   }, [current])
   const up = Object.entries(uploads)
   // Gerçek görüntü istediği anlaşılan yerler yeniden sorulmaz.
-  const makeable = groups.filter((g) => { const a = assets.get(d.clips[g.from]!.assetId); return (!a || a.source === 'slot') && canMake(g.slot) && maker.plans[g.slot.key]?.spec !== null }).map((g) => g.slot.key)
-  const want = makeable.length > 1 && !m.voicing && !maker.run
-  useEffect(() => { if (want) maker.want(makeable) }) // aynı sayı için yeniden sorulmaz
+  const makeable = groups.filter((g) => { const a = assets.get(d.clips[g.from]!.assetId); return (!a || a.source === 'slot') && canFill(g.slot, maker.plans) }).map((g) => g.slot)
+  const hasMusic = d.audio.some((a) => a.kind === 'music')
+  const [auto, setAuto] = useState({ visuals: true, motion: true, music: !hasMusic })
+  const want = makeable.length > 0 && !m.voicing && !maker.run
+  useEffect(() => { if (want) maker.want(makeable.map((x) => x.key)) }) // aynı sayı için yeniden sorulmaz
   const price = want ? quoteText(maker, makeable) : null
+  const visuals = auto.visuals && makeable.length > 0
+  const canStart = visuals ? !!price : auto.motion || auto.music
   return (
     <div className={PAD}>
       {m.outdated ? <Outdated m={m} /> : null}
@@ -203,10 +209,14 @@ export function GuidePanel({ m, maker, d, assets, tl, empty, current, t, uploads
             <Button size="sm" variant="primary" icon={Mic} onClick={onVoice}>Ses seç ve oluştur</Button>
           </>
         ) : empty ? (
-          <p className="text-[14px] font-semibold">Sırayla görüntüleri yerleştirin</p>
+          <>
+            <p className="text-[14px] font-semibold">2. Görüntüleri tamamlayın</p>
+            <p className="st-meta">Aşağıdaki «Hepsini hazırla» boş yerleri doldurur. İsterseniz bir sahneye basıp kendi görüntünüzü koyun.</p>
+          </>
         ) : (
           <>
-            <p className="text-[14px] font-semibold">Bütün görüntüler yerinde</p>
+            <p className="text-[14px] font-semibold">3. İzleyin ve videoyu üretin</p>
+            <p className="st-meta">Bütün görüntüler yerinde. Baştan sona izleyin, sonra kontrole geçin.</p>
             <Button size="sm" variant="primary" icon={ArrowRight} onClick={onExport}>Kontrol et ve videoyu üret</Button>
           </>
         )}
@@ -215,10 +225,14 @@ export function GuidePanel({ m, maker, d, assets, tl, empty, current, t, uploads
           <Progress value={groups.length ? (ready / groups.length) * 100 : 0} label="Yerleşen görüntüler" />
           {placed.length ? <FileCheck list={placed} /> : null}
         </div>
-        {maker.run ? <MakeRun v={maker} /> : maker.ask && maker.ask.keys.length > 1 ? <MakeAsk v={maker} /> : makeable.length > 1 && !m.voicing ? (
-          <div>
-            <Button size="sm" variant={hasVoice ? 'primary' : 'secondary'} icon={Sparkles} disabled={!price} onClick={() => maker.go(makeable)}>Eksikleri hazırla</Button>
-            <p className="st-meta mt-1.5">Harita, grafik ve temsilî görselleri çizip yerine koyar. {price ?? 'Tutar hesaplanıyor.'}</p>
+        {maker.run ? <MakeRun v={maker} /> : maker.ask && maker.ask.keys.length > 1 ? <MakeAsk v={maker} /> : !m.voicing ? (
+          <div className="flex flex-col gap-2 border-t border-[rgb(var(--border-subtle))] pt-2.5">
+            <p className="text-[14px] font-semibold">Tek tuşla hazırla</p>
+            {makeable.length ? <Toggle checked={auto.visuals} onChange={(visuals) => setAuto((x) => ({ ...x, visuals }))} label={`Görselleri bul ve ekle (${makeable.length} yer)`} /> : null}
+            <Toggle checked={auto.motion} onChange={(motion) => setAuto((x) => ({ ...x, motion }))} label="Geçişler ve anlatıma göre ses efektleri" />
+            <Toggle checked={auto.music} onChange={(music) => setAuto((x) => ({ ...x, music }))} label={hasMusic ? 'Müziği yeniden bestele' : 'Habere göre müzik'} />
+            <Button size="sm" variant={hasVoice ? 'primary' : 'secondary'} icon={Sparkles} disabled={!canStart} onClick={async () => { if (await maker.go(visuals ? makeable.map((x) => x.key) : []) && (auto.motion || auto.music)) finish(auto) }}>Hepsini hazırla</Button>
+            <p className="st-meta">{visuals ? `Kişilerin gerçek fotoğrafları aranır, diğer yerlere gerçekçi görsel hazırlanır. ${price ?? 'Tutar hesaplanıyor.'}` : 'Ücretsiz.'} Hepsini sonra elle değiştirebilirsiniz.</p>
           </div>
         ) : null}
       </Row>

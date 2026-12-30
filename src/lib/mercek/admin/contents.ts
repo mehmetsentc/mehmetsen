@@ -14,7 +14,7 @@ import { addMedia, placeMedia, removeMedia, setEditPlan } from '../shotMedia'
 import { MUSIC_PRESETS, PLAN_BATCH, SCENE_EFFECTS, SCENE_SOUNDS, TRANSITIONS } from '../shots'
 import { toSrt } from '../speech'
 import { audit, fail, getResearch, iso, j, one, rows, sql } from '../store'
-import { drawVisual, planVisuals, visualEstimate } from '../visualMake'
+import { drawVisual, findVisual, planVisuals, visualEstimate } from '../visualMake'
 import { VISUAL_SPEC } from '../visuals'
 import { choiceId } from '../voiceChoice'
 import { sampleContent, synthesizeContent, voiceEstimate } from '../voice'
@@ -131,6 +131,7 @@ export const contentHandlers: Handler[] = [
   { method: 'POST', path: 'contents/:id/media/remove', need: 'mercek:research', run: async ({ params: [cid], body, ctx }) => { await removeMedia(cid, parse(z.object({ media: z.string().max(64) }).strict(), body).media, ctx.uid); return { ok: true } } },
   { method: 'GET', path: 'contents/:id/visuals', need: 'mercek:read', run: async ({ params: [cid], query }) => visualEstimate(await getContent(cid), parse(z.number().int().min(1).max(500), Number(query.get('n')))) },
   { method: 'POST', path: 'contents/:id/visuals/plan', need: 'mercek:research', run: async ({ params: [cid], body, ctx }) => { const p = parse(z.object({ projectId, keys: z.array(slotKey).min(1).max(PLAN_BATCH) }).strict(), body); return planVisuals(await getContent(cid), p.projectId, p.keys, ctx.uid) } },
+  { method: 'POST', path: 'contents/:id/visuals/find', need: 'mercek:research', run: async ({ params: [cid], body, ctx }) => { const p = parse(z.object({ projectId, key: slotKey }).strict(), body); return findVisual(await getContent(cid), p.projectId, p.key, ctx.uid) } },
   { method: 'POST', path: 'contents/:id/visuals/draw', need: 'mercek:research', run: async ({ params: [cid], body, ctx }) => { const p = parse(z.object({ projectId, key: slotKey, spec: VISUAL_SPEC }).strict(), body); return drawVisual(await getContent(cid), p.projectId, p.key, p.spec, ctx.uid) } },
   { method: 'GET', path: 'contents/:id/voice-estimate', need: 'mercek:read', run: async ({ params: [cid], query }) => voiceEstimate(await getContent(cid), query.get('profile') ?? '') },
   { method: 'POST', path: 'contents/:id/voice-sample', need: 'mercek:research', run: async ({ params: [cid], body }) => sampleContent(await getContent(cid), parse(z.object({ profile: choiceId }).strict(), body).profile) },

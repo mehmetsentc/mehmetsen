@@ -104,6 +104,12 @@ describe('anlatıma uygun geçişler', () => {
     expect(again.d.audio.length).toBe(r.d.audio.length)
     expect(planNarration(r.d, assets, { grave: true, sound: false }).d.audio).toHaveLength(1)
   })
+  it('anlatımda geçen söz kendi sesini getirir; ağır konuda yalnız kâğıt sesi kalır', () => {
+    const d = base({ clips: [clip(1, 40_000)], texts: [cap('t0001', 'Mahkeme dosya istedi.', 1000, 5000), cap('t0002', 'O paylaşım silindi.', 12_000, 16_000), cap('t0003', 'Yılın ödülünü aldı.', 24_000, 28_000)] })
+    const sounds = (grave: boolean) => planNarration(d, assets, { grave, sound: true }).d.audio.filter((x) => x.auto).map((x) => x.sfx)
+    expect(sounds(false)).toEqual(['page', 'click', 'chime'])
+    expect(sounds(true)).toEqual(['page'])
+  })
   it('elle eklenen ses silinmez', () => {
     const own: AudioItem = { ...voice(), id: 'fx001', kind: 'sfx', sfx: 'click', assetId: null, startMs: 2000 }
     const d = story()

@@ -1,8 +1,8 @@
 'use client'
 
 /**
- * MERCEK stüdyosu — eksik görüntüleri hazırlama. Önce tutar gösterilir, onaydan sonra Claude her yere ne çizileceğini planlar;
- * çizim ücretsizdir. Hazırlanamayan yerin nedeni rehberde yazar. Planlar bu tarayıcıda saklanır: aynı yer için yeniden ödenmez.
+ * MERCEK stüdyosu — bütün eksik görüntüleri tek tuşla bulma ve hazırlama. Adı geçen kişinin gerçek fotoğrafı ve yazı kartları ücretsiz bulunur;
+ * kalan yerlere ne çizileceğini, tutarı gösterildikten sonra Claude planlar; çizim ücretsizdir. Hazırlanamayan yerin nedeni rehberde yazar. Planlar bu tarayıcıda saklanır: aynı yer için yeniden ödenmez.
  */
 import { useEffect, useRef, useState } from 'react'
 import { Sparkles } from 'lucide-react'
@@ -11,12 +11,15 @@ import { api } from '@/components/admin/mercek/client'
 import { errorText } from '@/components/admin/apiMerkezi/client'
 import type { EditProject } from '@/lib/edit/editProject'
 import type { ClipSlot } from '@/lib/edit/slots'
+import { isFree, peopleOf } from '@/lib/mercek/findable'
 import { PLAN_BATCH, REAL_ONLY } from '@/lib/mercek/shots'
 import type { VisualPlan, VisualSpec } from '@/lib/mercek/visuals'
 import { Button, Note, Progress } from '../../ui'
 
 type Estimate = { usd: number; model: string; photos: boolean }
-type Plans = Record<string, Omit<VisualPlan, 'key'>>
+/** `tried`: ücretsiz arama yapıldı; bulunamayan yer her tıklamada yeniden aranmaz. */
+type Plans = Record<string, Omit<VisualPlan, 'key'> & { tried?: true }>
+type RunStep = 'photo' | 'plan' | 'draw'
 export type VisualMaker = {
   plans: Plans
   ask: { keys: string[]; estimate: Estimate | null } | null
@@ -24,30 +27,44 @@ export type VisualMaker = {
   quote: (Estimate & { n: number }) | null
   want: (keys: string[]) => void
   /** hazırlanıyor: kaçıncı görsel */
-  run: { done: number; total: number; keys: string[]; planning: boolean } | null
+  run: { done: number; total: number; keys: string[]; step: RunStep } | null
   /** Tutarı gösterir; planı bilinen yer hemen ve ücretsiz çizilir. */
   open: (keys: string[], again?: boolean) => void
-  /** Tutar zaten ekranda: tek tıkla başlar. */
-  go: (keys: string[]) => void
+  /** Tutar zaten ekranda: tek tıkla başlar. Durdurulmadan bittiyse `true`. */
+  go: (keys: string[]) => Promise<boolean>
   start: () => void
   stop: () => void
   cancel: () => void
 }
 export const canMake = (s: ClipSlot) => !REAL_ONLY[s.kind]
+/** Tek tuşun bu yer için yapacağı bir iş kaldı mı? */
+export const canFill = (s: ClipSlot, plans: Plans) => canMake(s) && (isFree(s) ? !plans[s.key]?.tried : plans[s.key]?.spec !== null)
 /** Bu düğmeyle hazırlanmış görsel mi (dosya adı `hazir-…`)? */
 export const isMade = (url: string | undefined) => !!url && /\/hazir-[0-9a-f]{16}\.png/.test(url)
 
 const codeOf = (e: unknown) => (e as { code?: string } | null)?.code
 
-export function useVisualMaker(contentId: string | undefined, projectId: string, put: (key: string, project: EditProject, assetId: string, replace: boolean) => void): VisualMaker {
+/** Fotoğraf arşivi hız sınırı koyduğunda beklenip yeniden denenir. */
+async function patient<T>(ask: () => Promise<T>, stopped: () => boolean): Promise<T> {
+  for (let n = 0; ; n++) {
+    try { return await ask() } catch (e) {
+      if (codeOf(e) !== 'PHOTO_BUSY' || n >= 3 || stopped()) throw e
+      await new Promise((ok) => setTimeout(ok, 20_000))
+    }
+  }
+}
+
+export function useVisualMaker(contentId: string | undefined, projectId: string, slotOf: (key: string) => ClipSlot | undefined, put: (key: string, project: EditProject, assetId: string, replace: boolean) => void): VisualMaker {
   const store = `mercek-gorsel:${projectId}`
   const [plans, setPlans] = useState<Plans>({})
   const [ask, setAsk] = useState<VisualMaker['ask']>(null)
   const [quote, setQuote] = useState<VisualMaker['quote']>(null)
   const asked = useRef(0)
   const [run, setRun] = useState<VisualMaker['run']>(null)
-  const live = useRef({ plans, put, stop: false, on: false, again: false })
+  const live = useRef({ plans, put, slotOf, stop: false, on: false, again: false })
   live.current.put = put
+  live.current.slotOf = slotOf
+  const free = (key: string) => { const s = live.current.slotOf(key); return !!s && isFree(s) }
   useEffect(() => {
     const l = live.current
     l.stop = false
@@ -68,9 +85,32 @@ export function useVisualMaker(contentId: string | undefined, projectId: string,
     l.stop = false
     let done = 0
     let made = 0
+    let missed = 0
     let noPhoto = ''
     let failed = ''
-    const show = (planning: boolean) => setRun({ done, total: keys.length, keys, planning })
+    const show = (step: RunStep) => setRun({ done, total: keys.length, keys, step })
+    const partial: string[] = []
+    // Fotoğraflar önce; yazı kartları zemin olarak temsilî sahneleri kullandığı için en sonda.
+    const people = keys.filter((k) => { const s = l.slotOf(k); return !!s && peopleOf(s).length > 0 })
+    const words = keys.filter((k) => free(k) && !people.includes(k))
+    const paid = keys.filter((k) => !free(k))
+    const find = async (list: string[], step: RunStep) => {
+      for (const key of list) {
+        if (l.stop) return
+        show(step)
+        try {
+          const r = await patient(() => api<{ project: EditProject; assetId: string; missing: string[] }>('POST', `contents/${contentId}/visuals/find`, { projectId, key }), () => l.stop)
+          l.put(key, r.project, r.assetId, again)
+          partial.push(...r.missing)
+          made++
+        } catch (e) {
+          // Kaynak meşgulse yer işaretlenmez; düğme onu bir sonraki tıklamada yeniden arar.
+          if (codeOf(e) === 'NO_REAL_PHOTO') { missed++; keep({ ...l.plans, [key]: { spec: null, reason: errorText(e), tried: true } }) }
+          else failed = errorText(e)
+        }
+        done++
+      }
+    }
     const draw = async (key: string, spec: VisualSpec) => {
       if (spec.type === 'PHOTO' && noPhoto) return
       try {
@@ -83,45 +123,49 @@ export function useVisualMaker(contentId: string | undefined, projectId: string,
       }
     }
     try {
-      for (let i = 0; i < keys.length && !l.stop; i += PLAN_BATCH) {
-        const part = keys.slice(i, i + PLAN_BATCH)
+      await find(people, 'photo')
+      for (let i = 0; i < paid.length && !l.stop; i += PLAN_BATCH) {
+        const part = paid.slice(i, i + PLAN_BATCH)
         const unknown = part.filter((k) => !l.plans[k])
         if (unknown.length) {
-          show(true)
+          show('plan')
           const r = await api<{ items: VisualPlan[] }>('POST', `contents/${contentId}/visuals/plan`, { projectId, keys: unknown })
           keep({ ...l.plans, ...Object.fromEntries(r.items.map(({ key, ...x }) => [key, x])) })
         }
         for (const k of part) {
           if (l.stop) break
-          show(false)
+          show('draw')
           const spec = l.plans[k]?.spec
           if (spec) await draw(k, spec)
           done++
         }
       }
+      await find(words, 'draw')
     } catch (e) {
       failed = errorText(e)
     }
     l.on = false
     setRun(null)
     if (noPhoto) toast(noPhoto, { duration: 9000 })
+    if (missed || partial.length) toast(`${[missed ? `${missed} yer için kaliteli gerçek fotoğraf bulunamadı` : '', partial.length ? `ortak karede eksik: ${partial.join(', ')}` : ''].filter(Boolean).join('; ')}. Nedenleri rehberde yazıyor.`, { duration: 9000 })
     if (failed) toast.error(failed, { duration: 9000 })
     if (made) toast.success(made === 1 ? 'Görsel hazırlandı ve yerine kondu' : `${made} görsel hazırlandı ve yerine kondu`)
-    else if (!noPhoto && !failed && !l.stop) toast(keys.length === 1 ? 'Bu yer için gerçek görüntü gerekiyor; nedeni rehberde yazıyor.' : 'Kalan yerler gerçek görüntü istiyor; nedenleri rehberde yazıyor.', { duration: 7000 })
+    else if (!noPhoto && !failed && !missed && !l.stop) toast(keys.length === 1 ? 'Bu yer için gerçek görüntü gerekiyor; nedeni rehberde yazıyor.' : 'Kalan yerler gerçek görüntü istiyor; nedenleri rehberde yazıyor.', { duration: 7000 })
   }
 
   return {
     plans, ask, run, quote,
     want: (keys) => {
-      const n = keys.filter((k) => !live.current.plans[k]).length
+      const n = keys.filter((k) => !free(k) && !live.current.plans[k]).length
       if (!contentId || !n || asked.current === n) return
       asked.current = n
       api<Estimate>('GET', `contents/${contentId}/visuals?n=${n}`).then((e) => asked.current === n && setQuote({ ...e, n }), () => { asked.current = 0 })
     },
-    go: (keys) => {
-      if (live.current.on || !keys.length) return
+    go: async (keys) => {
+      if (live.current.on) return false
       live.current.again = false
-      void work(keys, false)
+      if (keys.length) await work(keys, false)
+      return !live.current.stop
     },
     open: (keys, again = false) => {
       if (live.current.on || !keys.length) return
@@ -132,7 +176,7 @@ export function useVisualMaker(contentId: string | undefined, projectId: string,
         keep(next)
       }
       live.current.again = again
-      const unknown = keys.filter((k) => !live.current.plans[k])
+      const unknown = keys.filter((k) => !free(k) && !live.current.plans[k])
       if (!unknown.length) return void work(keys, again)
       setAsk({ keys, estimate: null })
       api<Estimate>('GET', `contents/${contentId}/visuals?n=${unknown.length}`).then(
@@ -151,9 +195,9 @@ export function useVisualMaker(contentId: string | undefined, projectId: string,
 }
 
 /** Düğmenin altındaki tek satır: ne harcanacağı tıklamadan önce bellidir. */
-export function quoteText(v: VisualMaker, keys: string[]): string | null {
-  const n = keys.filter((k) => !v.plans[k]).length
-  if (!n) return 'Ücretsiz: ne çizileceği daha önce planlandı.'
+export function quoteText(v: VisualMaker, slots: ClipSlot[]): string | null {
+  const n = slots.filter((s) => !isFree(s) && !v.plans[s.key]).length
+  if (!n) return 'Ücretsiz.'
   if (v.quote?.n !== n) return null
   return `En çok ${usd(v.quote.usd)} $ (ne çizileceğini planlayan ${v.quote.model} için); çizim ücretsizdir.${v.quote.photos ? '' : ' Temsilî görsel çizimi bu sunucuda kapalı.'}`
 }
@@ -182,7 +226,7 @@ export function MakeRun({ v }: { v: VisualMaker }) {
   if (!r) return null
   return (
     <div aria-live="polite">
-      <p className="mb-1.5 flex justify-between gap-2 text-[13px]"><span>{r.planning ? 'Ne çizileceği planlanıyor' : 'Görseller hazırlanıyor'}</span><span className="tabular-nums">{r.done} / {r.total}</span></p>
+      <p className="mb-1.5 flex justify-between gap-2 text-[13px]"><span>{{ photo: 'Gerçek fotoğraflar aranıyor', plan: 'Ne çizileceği planlanıyor', draw: 'Görseller hazırlanıyor' }[r.step]}</span><span className="tabular-nums">{r.done} / {r.total}</span></p>
       <Progress value={(r.done / r.total) * 100} label="Hazırlanan görseller" />
       <Button size="sm" variant="ghost" className="mt-2" onClick={v.stop}>Durdur</Button>
     </div>

@@ -13,6 +13,16 @@ const SOUND_GAP_MS = 6_000
 const TURN = /^(ancak|fakat|ama|oysa|ne var ki|buna karşın|buna rağmen|üstelik|öte yandan)(?=[\s,])/
 const PAPER = ['DOCUMENT', 'SCREENSHOT']
 const DRAWN = ['MAP', 'CHART', 'TIMELINE']
+/** Anlatımda geçen söze uygun ses; söylendiği anda duyulur. Ağır konuda yalnız kâğıt sesi kalır. */
+const SAID: ReadonlyArray<[RegExp, Sfx]> = [
+  [/(?<!\p{L})(iddianame|dosya|belge|gerekçeli karar|tutanak|dilekçe|rapor|sözleşme|mektup)/u, 'page'],
+  [/(?<!\p{L})(fotoğraf|objektif|kare(?=ye|si|ler)|kameralar)/u, 'shutter'],
+  [/(?<!\p{L})(paylaşım|gönderi|mesaj|sosyal medya|telefon|tıkla)/u, 'click'],
+  [/(?<!\p{L})(ödül|alkış|birinci oldu|rekor|zafer)/u, 'chime'],
+]
+/** Elle eklenecek sesler için çizelgede bırakılan yer. */
+const HAND_ROOM = 12
+const spread = <T,>(list: T[], n: number): T[] => (list.length <= n ? list : Array.from({ length: n }, (_, i) => list[Math.floor((i * list.length) / n)]!))
 const CALM_SOUND: Partial<Record<Sfx, Sfx>> = { page: 'page' }
 
 /** i. klibe geçişin ortası. */
@@ -62,11 +72,19 @@ export function planNarration(d: Timed, assets: EditAsset[], o: { grave: boolean
   const added: AudioItem[] = []
   if (o.sound) {
     const cuts = picks.flatMap((x, i) => (x.sfx ? [{ sfx: o.grave ? (CALM_SOUND[x.sfx] ?? 'soft-air') : x.sfx, cut: cutMs(out, i), strong: x.sfx === 'impact' }] : []))
-    // güçlü anlar önce yerini alır, kalanlar aralara
-    for (const x of [...cuts.filter((c) => c.strong), ...cuts.filter((c) => !c.strong)]) {
-      if (kept.length + added.length >= MAX_AUDIO - 1) break
-      if ([...kept, ...added].some((a) => hits(a, x.cut, SOUND_GAP_MS))) continue
-      added.push(soundAt(x.sfx, x.cut, o.grave ? 0.2 : x.strong ? 0.4 : 0.28, true))
+    const words = lines.flatMap((l) => {
+      const text = lower(l.text)
+      const found = SAID.flatMap(([re, sfx]) => { const at = text.search(re); return at < 0 || (o.grave && !CALM_SOUND[sfx]) ? [] : [{ sfx, at }] }).sort((a, b) => a.at - b.at)[0]
+      return found ? [{ sfx: found.sfx, cut: l.startMs + ((l.endMs - l.startMs) * found.at) / Math.max(1, text.length), strong: false }] : []
+    })
+    // güçlü anlar önce yerini alır, sonra anlatımdaki sözler, kalanlar aralara; yer yetmezse videonun tamamına eşit dağılır
+    for (const list of [cuts.filter((c) => c.strong), words, cuts.filter((c) => !c.strong)]) {
+      const fit: AudioItem[] = []
+      for (const x of list) {
+        if ([...kept, ...added, ...fit].some((a) => hits(a, x.cut, SOUND_GAP_MS))) continue
+        fit.push(soundAt(x.sfx, x.cut, o.grave ? 0.2 : x.strong ? 0.4 : 0.28, true))
+      }
+      added.push(...spread(fit, Math.max(0, MAX_AUDIO - HAND_ROOM - kept.length - added.length)))
     }
   }
   return { d: { ...out, audio: [...kept, ...added.sort((a, b) => a.startMs - b.startMs)] }, transitions: picks.filter((x) => x.transition !== 'none').length, sounds: added.length }

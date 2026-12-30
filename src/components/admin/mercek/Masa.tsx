@@ -42,15 +42,15 @@ export function Desk({ ctx, go, ready, opening }: { ctx: Ctx; go: Go; ready: boo
         <button type="button" onClick={() => go(d.claims.length ? 'bulgular' : 'kaynaklar')} className="st-link mt-1 inline-flex items-center gap-1 self-start">{d.claims.length > shown.length ? `Bütün ${d.claims.length} bulguyu aç` : 'Kaynak ve iddia tablosunu aç'}<ArrowRight className="h-4 w-4" aria-hidden /></button>
       </Column>
 
-      <Column title="Sonraki gerekenler">
+      <Column title="Kısayollar">
         {checks.length ? <Note tone="warn"><p className="font-semibold">{checks.length} açık kontrol</p><ul className="mt-1 space-y-1">{checks.slice(0, 3).map((x) => <li key={x.id} className="line-clamp-3"><span className="font-semibold">{KIND[x.kind]}:</span> {x.text}</li>)}</ul>{approved ? <p className="mt-2">Onaylı metin bu kontrolleri kapatmaz.</p> : null}</Note> : <p className="st-text">{r.busy ? 'Bu dosyada iş sürüyor.' : d.claims.length ? 'Açık kontrol yok.' : ready ? 'Malzeme hazır.' : r.own ? 'Metninizi, belgelerinizi ya da bağlantılarınızı ekleyin.' : 'Planı görüp tutarı onaylayın; araştırma ondan sonra başlar.'}</p>}
-        <Button onClick={() => go('bulgular')}>Kontrol kuyruğu</Button>
+        <Button onClick={() => go('bulgular')}>Bulgulara bak</Button>
         {live[0] ? <Button onClick={() => go('yaz', { icerik: (target ?? live[0]!).id })}>{target ? 'Senaryoyu incele' : 'Yazıyı incele'}</Button> : null}
-        {target ? <><ReasonButton variant="primary" busy={opening} reason={locked && !target.project_id ? 'Dosya değiştirilemez; bağlı proje yok.' : null} onClick={() => void ctx.studio(target.id)}>Stüdyoya devam</ReasonButton><p className="st-meta">Senaryo: {STATE_LABEL[target.state]}, v{target.revision}. Stüdyoyu açmak yayın onayı değildir.</p></>
+        {target ? <><ReasonButton busy={opening} reason={locked && !target.project_id ? 'Dosya değiştirilemez; bağlı proje yok.' : null} onClick={() => void ctx.studio(target.id)}>Stüdyoyu aç</ReasonButton><p className="st-meta">Senaryo: {STATE_LABEL[target.state]}, v{target.revision}. Stüdyoyu açmak yayın onayı değildir.</p></>
           : r.busy || locked ? null
             : live.length ? null
-              : ready ? <Button variant="primary" onClick={() => go('yaz')}>Senaryo yazdır</Button>
-                : <Button variant="primary" onClick={() => go(r.own ? 'kaynaklar' : 'plan')}>{r.own ? 'Kaynak ekle' : 'Araştırma planını aç'}</Button>}
+              : ready ? <Button onClick={() => go('yaz')}>Senaryo yazdır</Button>
+                : <Button onClick={() => go(r.own ? 'kaynaklar' : 'plan')}>{r.own ? 'Kaynak ekle' : 'Araştırma planını aç'}</Button>}
       </Column>
     </Columns>
   )

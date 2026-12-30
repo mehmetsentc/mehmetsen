@@ -1,8 +1,8 @@
 'use client'
 
 /** Senaryo editörü: bölümler · okunacak metin, ekran metni ve not · kaynak ve kontrol (Master Talimat s.59). Eski sürüm silinmez. */
-import { useEffect, useMemo, useState } from 'react'
-import { ArrowDown, ArrowLeft, ArrowUp, History, ListVideo, Plus, ShieldCheck, Trash2 } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, History, ListVideo, Plus, ShieldCheck, Trash2, Undo2 } from 'lucide-react'
 import { date, num } from '@/components/admin/apiMerkezi/client'
 import { Confirm, F, Modal, Sel, useAction } from '@/components/admin/apiMerkezi/ui'
 import { Button, Field, IconButton, Note, Pill, Segmented } from '@/components/media-studio/ui'
@@ -21,6 +21,8 @@ export const PART: Record<string, string> = { HOOK: 'Giriş', EXPLAIN: 'Olay', H
 export const partName = (s: { title?: string; part?: string } | undefined) => s?.title || PART[s?.part ?? ''] || 'Bölüm'
 const two = (n: number) => String(n).padStart(2, '0')
 
+/** Sık istenen düzeltmeler; kutuya yazılır, kendiliğinden gönderilmez. */
+const ASKS = ['Daha kısa yaz', 'Daha anlaşılır yaz', 'Girişi daha etkileyici yap', 'Tekrarları çıkar']
 type Part = { key: string; from: number | null; title: string; screen: string; note: string; text: string }
 const paragraphs = (t: string) => t.split(/\n{2,}/).map((x) => x.trim()).filter(Boolean)
 /** Bölüm, önceki sürümdeki sırasını taşır; çekim listesi kayıtta onunla birlikte gider. */
@@ -38,7 +40,7 @@ const joined = (l: Part[]) => l.map((p) => p.text.trim().replace(/\n{2,}/g, '\n'
 const lastPart = new Map<string, number>()
 
 export function Editor({ c, ctx, go, opening }: { c: ContentDetail; ctx: Ctx; go: Go; opening: boolean }) {
-  const { run, busy, locked, s, d } = ctx
+  const { run, busy, locked, s, d, onDirty } = ctx
   const x = c.content
   const video = x.group === 'VIDEO'
   const can = editable(x) && !locked
@@ -52,6 +54,7 @@ export function Editor({ c, ctx, go, opening }: { c: ContentDetail; ctx: Ctx; go
   const [modal, setModal] = useState<'versions' | 'ai' | null>(null)
   const [drop, setDrop] = useState<number | null>(null)
   const dirty = f.title !== x.title || f.spot !== x.spot || (video ? JSON.stringify(parts) !== JSON.stringify(initial) : f.body !== x.body)
+  useEffect(() => { onDirty(dirty); return () => onDirty(false) }, [dirty, onDirty])
   useEffect(() => {
     if (!dirty) return
     const warn = (e: BeforeUnloadEvent) => e.preventDefault()
@@ -59,6 +62,8 @@ export function Editor({ c, ctx, go, opening }: { c: ContentDetail; ctx: Ctx; go
     return () => window.removeEventListener('beforeunload', warn)
   }, [dirty])
 
+  const listRef = useRef<HTMLOListElement>(null)
+  useEffect(() => { listRef.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' }) }, [at])
   const part = parts[at]
   const pick = (i: number) => { setAt(i); lastPart.set(x.id, i) }
   const edit = (v: Partial<Part>) => setParts((l) => l.map((p, i) => (i === at ? { ...p, ...v } : p)))
@@ -91,7 +96,7 @@ export function Editor({ c, ctx, go, opening }: { c: ContentDetail; ctx: Ctx; go
         <div className="min-w-0"><button type="button" onClick={() => go('yaz')} className="st-link inline-flex items-center gap-1"><ArrowLeft className="h-4 w-4" aria-hidden />Bütün metinler</button>
           <h2 className="st-h2 mt-1">{video ? 'Senaryo editörü' : 'Yazı editörü'}</h2>
           <p className="st-meta flex flex-wrap items-center gap-x-2 gap-y-1"><span>{x.typeName}{video ? ` ${x.aspect ?? ''}` : ` • ${LABEL_TEXT[x.label]}`} • sürüm {x.revision}</span><StatePill state={x.state} />{dirty ? <Pill tone="warn">Kaydedilmedi</Pill> : null}</p></div>
-        <div className="flex flex-wrap gap-2">{video ? <Button icon={ListVideo} disabled={dirty} title={dirty ? 'Önce değişiklikleri kaydedin' : undefined} onClick={() => go('cekim', { icerik: x.id })}>Çekim listesi</Button> : null}<Button icon={ShieldCheck} disabled={dirty} title={dirty ? 'Önce değişiklikleri kaydedin' : undefined} onClick={() => go('yayin', { icerik: x.id })}>Yayın kontrolü</Button>{video && !c.tooLong && !['REJECTED', 'ARCHIVED'].includes(x.state) ? <Button icon={ListVideo} busy={opening} disabled={dirty || d.research.busy || (locked && !x.projectId)} onClick={() => void ctx.studio(x.id)}>Stüdyoda aç</Button> : null}</div>
+        <div className="flex flex-wrap gap-2">{video ? <Button icon={ListVideo} disabled={dirty} title={dirty ? 'Önce değişiklikleri kaydedin' : undefined} onClick={() => go('cekim', { icerik: x.id })}>Çekim listesi</Button> : null}{dirty && can ? <Button variant="primary" busy={busy} disabled={!!saveReason} title={saveReason ?? undefined} onClick={() => void save()}>Değişiklikleri kaydet</Button> : null}{dirty ? <Button icon={Undo2} onClick={() => { setF({ title: x.title, spot: x.spot, body: x.body }); setParts(initial); pick(Math.min(at, Math.max(0, initial.length - 1))) }}>Geri al</Button> : null}<Button icon={ShieldCheck} disabled={dirty} title={dirty ? 'Önce değişiklikleri kaydedin' : undefined} onClick={() => go('yayin', { icerik: x.id })}>Yayın kontrolü</Button>{video && !c.tooLong && !['REJECTED', 'ARCHIVED'].includes(x.state) ? <Button icon={ListVideo} busy={opening} disabled={dirty || d.research.busy || (locked && !x.projectId)} onClick={() => void ctx.studio(x.id)}>Stüdyoda aç</Button> : null}</div>
       </div>
       {stale.length ? <Note tone="warn"><p className="font-semibold">Güncel değil (STALE)</p><ul>{stale.map((t) => <li key={t}>{t}.</li>)}</ul><p>{x.state === 'APPROVED' ? 'Onay bu değişikliklerden önceki bilgiye dayanıyor; yeniden okuyup onaylayın.' : 'Metni değişen bilgiyle karşılaştırın.'}{x.projectId ? ' Bağlı medya projesi de bu metinden kuruldu.' : ''}</p></Note> : null}
       {latestAi && !dirty ? <Note><span className="flex flex-wrap items-center justify-between gap-2"><span>Bu sürümü AI yazdı. Önceki sürüm duruyor.</span><Button size="sm" onClick={() => setModal('versions')}>Farkı gör</Button></span></Note> : null}
@@ -99,9 +104,9 @@ export function Editor({ c, ctx, go, opening }: { c: ContentDetail; ctx: Ctx; go
       {c.tooLong ? <Note tone="warn">{c.tooLong}</Note> : null}
 
       <Columns>
-        <Column title={video ? 'Bölümler' : 'Yazı bilgisi'} footer={video && can ? <Button icon={Plus} onClick={add} className="w-full">Bölüm ekle</Button> : undefined}>
+        <Column sticky title={video ? `Bölümler (${parts.length})` : 'Yazı bilgisi'} footer={video && can ? <Button icon={Plus} onClick={add} className="w-full">Bölüm ekle</Button> : undefined}>
           {video ? <>
-            <ol className="space-y-2">{parts.map((p, i) => <li key={p.key}><button type="button" aria-current={i === at ? 'true' : undefined} onClick={() => pick(i)} className="st-row !block"><span className="line-clamp-2 font-semibold text-[rgb(var(--color-text))]">{two(i + 1)} • {nameOf(p, i)}</span><span className="st-meta block tabular-nums">{p.text.trim() ? `${mmss(lengthOf(p))} ${c.duration?.measured && !dirty ? 'sesten' : 'tahmini'}` : 'Metin boş'}</span></button></li>)}</ol>
+            <ol ref={listRef} className="max-h-[60vh] space-y-2 overflow-y-auto pr-1">{parts.map((p, i) => <li key={p.key}><button type="button" aria-current={i === at ? 'true' : undefined} onClick={() => pick(i)} className="st-row !block"><span className="line-clamp-2 font-semibold text-[rgb(var(--color-text))]">{two(i + 1)} • {nameOf(p, i)}</span><span className="st-meta block tabular-nums">{p.text.trim() ? `${mmss(lengthOf(p))} ${c.duration?.measured && !dirty ? 'sesten' : 'tahmini'}` : 'Metin boş'}</span></button></li>)}</ol>
             <p className="st-meta">Toplam {mmss(total)} {c.duration?.measured && !dirty ? '(ses dosyasından)' : '(tahmini)'}, {num(joined(parts).length, 0)} karakter.</p>
           </> : <>
             <Fact label="Tür">{x.typeName}</Fact><Fact label="Etiket">{LABEL_TEXT[x.label]}{x.label === 'YORUM' ? '; olgu değil, görüş' : ''}</Fact>
@@ -116,7 +121,7 @@ export function Editor({ c, ctx, go, opening }: { c: ContentDetail; ctx: Ctx; go
           {x.meta.alternativeTitles?.length && can ? <details><summary className="st-meta cursor-pointer">Başka başlık önerileri</summary><div className="mt-2 flex flex-wrap gap-2">{x.meta.alternativeTitles.map((t) => <button key={t} type="button" onClick={() => setF({ ...f, title: t })} className="st-chip !h-auto !whitespace-normal py-1 text-left">{t}</button>)}</div></details> : null}
           {video ? part ? <>
             <Field label="Bölüm adı" className="mt-2"><input className="st-input" readOnly={!can} maxLength={160} placeholder={nameOf(part, at)} value={part.title} onChange={(e) => edit({ title: e.target.value })} /></Field>
-            <Segmented className="mt-2" label="Bölüm alanı" value={field} onChange={setField} options={[{ id: 'text', label: 'Okunacak metin' }, { id: 'screen', label: 'Ekran metni' }, { id: 'note', label: 'Bölüm notu' }]} />
+            <Segmented className="mt-2" label="Bölüm alanı" value={field} onChange={setField} options={[{ id: 'text', label: 'Okunacak metin' }, { id: 'screen', label: part.screen ? 'Ekrandaki yazı ✓' : 'Ekrandaki yazı' }, { id: 'note', label: part.note ? 'Notum ✓' : 'Notum' }]} />
             {field === 'text' ? <Field label="Seslendirme bu metni okur" hint={`${num(part.text.length, 0)} karakter, yaklaşık ${mmss(lengthOf(part))}`}><textarea rows={11} className="st-input text-[16px] !leading-7" readOnly={!can} value={part.text} onChange={(e) => edit({ text: e.target.value })} /></Field>
               : field === 'screen' ? <Field label="Bölüm başında ekranda görünür, okunmaz" hint={`${part.screen.length} / 160 karakter. Stüdyo projesine alt bant yazısı olarak girer.`}><textarea rows={3} maxLength={160} className="st-input text-[16px]" readOnly={!can} value={part.screen} onChange={(e) => edit({ screen: e.target.value })} /></Field>
                 : <Field label="Yalnız ekip görür; okunmaz ve videoya girmez"><textarea rows={6} maxLength={1000} className="st-input" readOnly={!can} value={part.note} onChange={(e) => edit({ note: e.target.value })} /></Field>}
@@ -125,21 +130,23 @@ export function Editor({ c, ctx, go, opening }: { c: ContentDetail; ctx: Ctx; go
             <Field label="Spot"><textarea rows={2} className="st-input" readOnly={!can} maxLength={600} value={f.spot} onChange={(e) => setF({ ...f, spot: e.target.value })} /></Field>
             <Field label="Metin" hint="Ara başlık için satıra ## ile başlayın."><textarea rows={20} className="st-input text-[16px] !leading-7" readOnly={!can} value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} /></Field>
           </>}
-          <div className="mt-2 grid gap-3 sm:grid-cols-2"><Button icon={History} onClick={() => setModal('versions')}>Sürümleri gör ({c.revisions.length})</Button><ReasonButton variant="primary" busy={busy} reason={saveReason} onClick={() => void save()}>Taslağı kaydet</ReasonButton></div>
+          {video && part ? <div className="mt-2 flex items-center justify-between gap-3"><Button icon={ArrowLeft} disabled={!at} onClick={() => pick(at - 1)}>Önceki bölüm</Button><span className="st-meta tabular-nums">{at + 1} / {parts.length}</span><Button icon={ArrowRight} disabled={at === parts.length - 1} onClick={() => pick(at + 1)}>Sonraki bölüm</Button></div> : null}
+          <div className="mt-2 flex flex-wrap items-start justify-between gap-3 border-t border-[rgb(var(--border-subtle))] pt-3"><Button icon={History} onClick={() => setModal('versions')}>Eski sürümler ({c.revisions.length})</Button><ReasonButton className="w-full sm:w-64" variant="primary" busy={busy} reason={saveReason} onClick={() => void save()}>Değişiklikleri kaydet</ReasonButton></div>
           {dirty && x.state === 'APPROVED' ? <Note tone="warn">Kaydederseniz metin onayı düşer.</Note> : null}
           {x.meta.socialCaption ? <details><summary className="cursor-pointer text-[14px] font-semibold text-[rgb(var(--color-text))]">Sosyal medya açıklaması</summary><p className="st-text mt-2 whitespace-pre-line">{x.meta.socialCaption}</p></details> : null}
         </Column>
 
-        <Column title="Kaynak ve kontrol">
-          {x.meta.warnings?.length ? <Note tone="warn"><p className="font-semibold">Kontrol etmeniz gerekenler</p><ul className="mt-1 list-disc space-y-1 pl-4">{x.meta.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul></Note> : null}
+        <Column title="AI yardımı ve kontrol">
+          <form className="mt-2 space-y-3" onSubmit={(e) => { e.preventDefault(); if (!aiReason) setModal('ai') }}>
+            <Field label="AI’a düzelttirin" hint="Tutar gösterilir; onaylamadan harcama olmaz."><textarea rows={4} maxLength={1200} disabled={!can} className="st-input" placeholder="Ör. daha anlaşılır yaz, tarihleri başa al" value={ask} onChange={(e) => setAsk(e.target.value)} /></Field>
+            {can ? <div className="flex flex-wrap gap-1.5">{ASKS.map((t) => <button key={t} type="button" onClick={() => setAsk(t)} className="st-chip">{t}</button>)}</div> : null}
+            {video ? <Segmented label="Düzeltmenin kapsamı" value={scope} onChange={setScope} options={[{ id: 'part', label: 'Bu bölüm' }, { id: 'all', label: 'Bütün metin' }]} /> : null}
+            <ReasonButton type="submit" busy={busy} reason={aiReason}>Tutarı göster</ReasonButton>
+          </form>
+          {x.meta.warnings?.length ? <Note tone="warn"><details><summary className="cursor-pointer font-semibold">Yayından önce kontrol edin ({x.meta.warnings.length})</summary><ul className="mt-2 list-disc space-y-1 pl-4">{x.meta.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul></details></Note> : null}
           <Fact label="Açık kontrol" tone={checks.length || blocks ? 'warn' : 'ok'}>{checks.length || blocks ? `dosyada ${checks.length}, yayın kontrolünde ${blocks}` : 'Yok'}</Fact>
           {checks[0] ? <button type="button" onClick={() => go('bulgular')} className="st-meta text-left hover:underline"><span className="line-clamp-3">{checks[0].text}</span></button> : null}
           <Fact label="Metnin kaynakları" tone={whole.length ? undefined : 'warn'}>{whole.length ? whole.map((i) => sourceCode(d.sources, i)).join(', ') : 'Bağlı kaynak yok'}</Fact>
-          <form className="mt-2 space-y-3" onSubmit={(e) => { e.preventDefault(); if (!aiReason) setModal('ai') }}>
-            <Field label="AI düzeltme talebi"><textarea rows={4} maxLength={1200} disabled={!can} className="st-input" placeholder="Ör. daha anlaşılır yaz, tarihleri başa al" value={ask} onChange={(e) => setAsk(e.target.value)} /></Field>
-            {video ? <Segmented label="Düzeltmenin kapsamı" value={scope} onChange={setScope} options={[{ id: 'part', label: 'Bu bölüm' }, { id: 'all', label: 'Bütün metin' }]} /> : null}
-            <ReasonButton type="submit" busy={busy} reason={aiReason}>Değişiklik öner</ReasonButton>
-          </form>
           <Fact label="Metin onayı" tone={['APPROVED', 'PUBLISHED'].includes(x.state) ? (stale.length ? 'warn' : 'ok') : undefined}>{['APPROVED', 'PUBLISHED'].includes(x.state) ? (stale.length ? 'Verildi, güncel değil' : `Verildi${x.approvedAt ? `, ${date(x.approvedAt)}` : ''}`) : 'Bekliyor'}</Fact>
         </Column>
       </Columns>

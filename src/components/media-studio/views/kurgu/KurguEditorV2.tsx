@@ -287,7 +287,7 @@ export function KurguEditorV2(c: KurguCtl) {
       case 'media':
         return <>{a().mediaPanel}<div className="px-3 pb-3"><button type="button" onClick={() => openTool('ai')} className="st-row"><Sparkles className="h-5 w-5 shrink-0 text-[rgb(var(--color-muted))]" aria-hidden="true" /><span className="min-w-0"><span className="block text-[14px] font-semibold text-[rgb(var(--color-text))]">AI ile üret</span><span className="st-meta block">Önce plan ve maliyet gösterilir</span></span></button></div></>
       case 'guide':
-        return m ? <GuidePanel m={m.studio} maker={m.maker} d={d} assets={a().assets} tl={a().tl} empty={m.empty} current={m.current} t={chapter?.start ?? 0} onChapter={(x) => seek(x.start + 1)} uploads={m.uploads} onPick={(k) => a().mercek!.go(k)} onFind={(k) => find(k)} onFiles={(k, f) => a().mercek!.placeFiles(k, f)} onSkip={(k) => a().mercek!.skip(k)} onVoice={() => openTool('audio')} onExport={() => a().openExport()} /> : null
+        return m ? <GuidePanel m={m.studio} maker={m.maker} finish={m.finish} d={d} assets={a().assets} tl={a().tl} empty={m.empty} current={m.current} t={chapter?.start ?? 0} onChapter={(x) => seek(x.start + 1)} uploads={m.uploads} onPick={(k) => a().mercek!.go(k)} onFind={(k) => find(k)} onFiles={(k, f) => a().mercek!.placeFiles(k, f)} onSkip={(k) => a().mercek!.skip(k)} onVoice={() => openTool('audio')} onExport={() => a().openExport()} /> : null
       case 'script':
         return m ? <ScriptPanel m={m.studio} researchHref={m.researchHref} /> : null
       case 'audio':

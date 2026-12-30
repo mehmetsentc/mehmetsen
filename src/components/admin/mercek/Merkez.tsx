@@ -18,11 +18,12 @@ import { ACCEPT, api, researchHref, uploadDocument, usd, useMercek, type Content
 import { FileTable } from './DosyaTablosu'
 import { EMPTY_DRAFT, readDraftFiles, readNewFileDraft, writeDraftFiles, writeNewFileDraft, type NewFileDraft } from './newFileDraft'
 import { Pick } from './ortak'
+import { Road } from './Rehber'
 
 const LINK = /https?:\/\/\S+/g
 const MODES = [
-  { own: true, icon: FileText, name: 'Araştırmam hazır', say: 'Metin, belge, bağlantı ekle' },
-  { own: false, icon: ScanSearch, name: 'MERCEK araştırsın', say: 'Kapsam, kaynak ve plan belirle' },
+  { own: true, icon: FileText, name: 'Malzemem hazır', say: 'Elimdeki metin, belge ya da bağlantıdan yazılsın' },
+  { own: false, icon: ScanSearch, name: 'MERCEK araştırsın', say: 'Yalnız konuyu yazayım, kaynakları MERCEK bulsun' },
 ] as const
 const lines = (s: string) => [...new Set(s.split(/[\s,]+/).map((x) => x.trim()).filter(Boolean))]
 const FILES_MAX = 10
@@ -79,14 +80,15 @@ export function Merkez() {
     if (f.own) for (const url of urls.slice(0, 30)) await api('POST', `research/${id}/sources`, { url }).catch((e) => toast.error(`${url}: ${errorText(e)}`, { duration: 9000 }))
     writeNewFileDraft(null)
     await writeDraftFiles([])
-    toast.success('Dosya açıldı')
-    router.push(researchHref(id))
+    toast.success(f.own ? 'Malzeme kaydedildi; şimdi ne hazırlanacağını seçin' : 'Dosya açıldı; şimdi planı hazırlatın')
+    router.push(`${researchHref(id)}?bolum=${f.own ? 'yaz' : 'plan'}`)
   })
 
   return (
     <div className="space-y-6">
+      <Road />
       <form aria-label="Yeni dosya" onSubmit={(e) => { e.preventDefault(); if (!missing && !dates && !denied) void save() }} className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_380px]">
-        <Column title="Yeni araştırma" action={kept ? <span role="status" className="st-meta">Taslak bu tarayıcıda saklı</span> : null}>
+        <Column title="1. Malzemenizi ekleyin" action={kept ? <span role="status" className="st-meta">Taslak bu tarayıcıda saklı</span> : null}>
           <div role="radiogroup" aria-label="Malzeme nereden gelecek" className="grid gap-3 sm:grid-cols-2">
             {MODES.map((m) => { const on = f.own === m.own; return (
               <button key={m.name} type="button" role="radio" aria-checked={on} onClick={() => set({ own: m.own })} className="st-row !items-start !p-4">
@@ -97,8 +99,8 @@ export function Merkez() {
           </div>
           <div onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); addFiles(Array.from(e.dataTransfer.files)) }} className={cn('mt-2 space-y-4 rounded-lg', over && 'outline-dashed outline-2 outline-offset-4 outline-[rgb(var(--st-focus))]')}>
             {f.own ? <>
-              <Field label="Konu başlığı"><input required maxLength={200} className="st-input" value={f.title} onChange={(e) => set({ title: e.target.value })} /></Field>
-              <Field label="Araştırma notu" hint={f.notes.length > 40_000 ? `${f.notes.length.toLocaleString('tr-TR')} / ${OWN_NOTE_MAX.toLocaleString('tr-TR')} karakter` : undefined}><textarea rows={9} maxLength={OWN_NOTE_MAX} className="st-input text-[16px] !leading-7" placeholder="Kapsam, dönem, sorular ve eldeki belgeler" value={f.notes} onChange={(e) => set({ notes: e.target.value })} /></Field>
+              <Field label="Konu nedir?"><input required maxLength={200} className="st-input" placeholder="Ör. 2026’da sanat dünyasında neler oldu?" value={f.title} onChange={(e) => set({ title: e.target.value })} /></Field>
+              <Field label="Elinizdeki metin ve notlar" hint={f.notes.length > 40_000 ? `${f.notes.length.toLocaleString('tr-TR')} / ${OWN_NOTE_MAX.toLocaleString('tr-TR')} karakter` : 'Metniniz belgedeyse burayı boş bırakıp «Belge ekle»ye basın ya da dosyayı buraya sürükleyin.'}><textarea rows={9} maxLength={OWN_NOTE_MAX} className="st-input text-[16px] !leading-7" placeholder="Haber metnini, araştırmanızı ya da notlarınızı buraya yapıştırın" value={f.notes} onChange={(e) => set({ notes: e.target.value })} /></Field>
             </> : <Field label="Araştırılacak konu" hint="Haber bağlantısı da yapıştırabilirsiniz."><textarea rows={5} maxLength={2000} className="st-input text-[16px] !leading-7" placeholder="Konu, kişi, kurum ya da olay; kapsam ve sorularınız" value={f.q} onChange={(e) => set({ q: e.target.value })} /></Field>}
             {files.length ? <ul aria-label="Eklenen belgeler" className="flex flex-wrap gap-2">{files.map((x, i) => <li key={`${x.name}${i}`} className="st-chip max-w-full"><span className="truncate">{x.name}</span><button type="button" aria-label={`${x.name} belgesini çıkar`} onClick={() => setFiles((l) => l.filter((_, k) => k !== i))}><X className="h-4 w-4" /></button></li>)}</ul> : null}
             {links ? <Field label="Bağlantılar" hint={f.own ? 'Her satıra bir adres. Yalnız bu sayfalar okunur, başka arama yapılmaz.' : 'Her satıra bir adres; en çok 30.'}><textarea rows={3} className="st-input" value={f.urls} onChange={(e) => set({ urls: e.target.value })} /></Field> : null}
@@ -119,11 +121,11 @@ export function Merkez() {
           <input ref={picker} type="file" multiple hidden accept={ACCEPT} onChange={(e) => { const picked = Array.from(e.target.files ?? []); e.target.value = ''; addFiles(picked) }} />
           <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
             <div className="flex flex-wrap gap-2"><Button icon={Paperclip} onClick={() => picker.current?.click()}>Belge ekle</Button><Button icon={Link2} aria-expanded={links} onClick={() => setLinks((x) => !x)}>Bağlantı ekle</Button></div>
-            <ReasonButton type="submit" variant="primary" busy={busy} disabled={!s} reason={denied ?? missing ?? dates} className="w-full sm:w-60">Planı kaydet</ReasonButton>
+            <ReasonButton type="submit" variant="primary" busy={busy} disabled={!s} reason={denied ?? missing ?? dates} className="w-full sm:w-60">{f.own ? 'Kaydet ve senaryoya geç' : 'Kaydet ve plana geç'}</ReasonButton>
           </div>
         </Column>
 
-        <Column title="Araştırma planı" action={<Pill>Plan taslak</Pill>}>
+        <Column title="Ayrıntılar" action={<Pill>İsteğe bağlı</Pill>}>
           <fieldset className="st-fact space-y-2"><legend className="sr-only">Dönem</legend><p className="font-semibold">Dönem</p>
             <p className="st-meta">{f.from || f.to ? `${f.from || 'Başlangıç yok'} – ${f.to || 'bugün'}` : 'Tarih aralığı seçilmedi'}</p>
             <div className="grid grid-cols-2 gap-2 max-[420px]:grid-cols-1 lg:grid-cols-1 2xl:grid-cols-2"><input type="date" aria-label="Dönem başlangıcı" className="st-input" value={f.from} onChange={(e) => set({ from: e.target.value })} /><input type="date" aria-label="Dönem bitişi" className="st-input" value={f.to} onChange={(e) => set({ to: e.target.value })} /></div>
@@ -132,13 +134,13 @@ export function Merkez() {
           {f.own ? <Fact label="Web araması">Kapalı; yalnız eklediğiniz kaynaklar okunur</Fact> : <div className="st-fact"><Toggle checked={f.web} onChange={(web) => set({ web })} label={<><span className="font-semibold">Web araması</span><span className="st-meta block">{f.web ? 'İzin verildi; plan onayıyla başlar' : 'Kapalı'}</span></>} /></div>}
           <Fact label="Maliyet tahmini">{f.own ? 'Dosya açmak ücretsiz; yazım tutarı dosyada gösterilir' : 'Hesaplanmadı'}</Fact>
           {s && !f.own && !s.ready ? <Fact label="AI durumu" tone="warn">{s.blockText}</Fact> : null}
-          <p className="st-meta">Önce kaynak ve kapsam kontrolü. Harici tarama ve AI çağrısı kendiliğinden başlamaz; tutarı görüp dosyada onaylarsınız.</p>
+          <p className="st-meta">Kaydetmek ücretsizdir. AI, tutarı görüp onaylamadan çalışmaz.</p>
         </Column>
       </form>
 
       <Load q={recent}>{() => recent.data!.items.length ? (
         <section aria-labelledby="devam">
-          <div className="mb-3 flex items-baseline justify-between gap-3"><h2 id="devam" className="st-h2">Mevcut dosyayı sürdür</h2><Link href={`${MERCEK_ROOT}/arsiv`} className="st-link">Bütün dosyalar</Link></div>
+          <div className="mb-3 flex items-baseline justify-between gap-3"><h2 id="devam" className="st-h2">Kaldığınız yerden devam edin</h2><Link href={`${MERCEK_ROOT}/arsiv`} className="st-link">Bütün dosyalar</Link></div>
           <FileTable items={recent.data!.items.slice(0, 5)} contents={contents.data?.items ?? null} />
         </section>
       ) : null}</Load>

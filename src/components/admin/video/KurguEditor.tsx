@@ -425,11 +425,12 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
   const { uploads, upload } = useUploads(projectId, serverAction)
   /** yükleme ve çizim bittiğinde güncel ekleme işlevi */
   const addRef = useRef<(a: EditAsset, at?: number) => void>(() => undefined)
+  const finishRef = useRef<(o: { motion: boolean; music: boolean }) => void>(() => undefined)
   const studio = useMercekStudio(p?.mercek, projectId, () => saver.flush(), (id) => router.replace(`/admin/video?e=${id}`))
 
   /** Hazırlanan görseli yerine koyar; kullanıcı bu arada orayı doldurduysa dokunmaz (görsel «Bu projede» listesinde kalır). */
   graveRef.current = !!studio?.data?.grave
-  const maker = useVisualMaker(p?.mercek?.contentId, projectId, (key, project, assetId, replace) => {
+  const maker = useVisualMaker(p?.mercek?.contentId, projectId, (key) => findSlot(dRef.current?.clips ?? [], key)?.slot, (key, project, assetId, replace) => {
     setP(project)
     saver.seen(project.edit)
     const a = project.assets.find((x) => x.id === assetId)
@@ -724,14 +725,28 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
   }
 
   /** Projeye göre müzik; `fresh`: başka bir ezgi. Eski müziğin yerine geçer, ses düzeyi korunur. */
+  const withScore = (cur: Draft, prompt: string, fresh: boolean): AudioItem[] => {
+    const old = cur.audio.find((a) => a.score)
+    const seed = fresh || !old ? Math.floor(Math.random() * 1_000_000) : old.score!.seed
+    const item: AudioItem = { id: old?.id ?? newItemId(), kind: 'music', assetId: null, music: null, score: scoreFor(cur, prompt, seed), text: null, startMs: 0, endMs: null, volume: old?.volume ?? (graveRef.current ? 0.14 : 0.18), fade: true, fadeInMs: 1500, fadeOutMs: 3500 }
+    return [...cur.audio.filter((a) => a.kind !== 'music'), item]
+  }
+  /** Tek tuşun son adımı. Görseller uzun sürer; bu yüzden projenin o anki hâliyle çalışır. */
+  finishRef.current = ({ motion, music }) => {
+    const cur = dRef.current
+    if (!cur?.clips.length) return
+    const r = motion ? planNarration(cur, p.assets, { grave: graveRef.current, sound: true }) : null
+    const next = { ...cur, ...r?.d }
+    const audio = music ? withScore(next, '', true) : next.audio
+    change((x) => ({ ...x, clips: next.clips, audio }))
+    toast.success([r ? `${r.transitions} geçiş ve ${r.sounds} ses efekti yerleşti` : '', music ? 'müzik bestelendi' : ''].filter(Boolean).join(', '), { duration: 7000 })
+  }
   const composeMusic = (prompt: string, fresh: boolean) => {
     const cur = dRef.current
     if (!cur) return
     if (!cur.clips.length) return void toast.error('Önce çizelgeye görüntü ekleyin; müzik videonun akışına göre bestelenir')
-    const old = cur.audio.find((a) => a.score)
-    const seed = fresh || !old ? Math.floor(Math.random() * 1_000_000) : old.score!.seed
-    const item: AudioItem = { id: old?.id ?? newItemId(), kind: 'music', assetId: null, music: null, score: scoreFor(cur, prompt, seed), text: null, startMs: 0, endMs: null, volume: old?.volume ?? (graveRef.current ? 0.14 : 0.18), fade: true, fadeInMs: 1500, fadeOutMs: 3500 }
-    change((x) => ({ ...x, audio: [...x.audio.filter((a) => a.kind !== 'music'), item] }))
+    const audio = withScore(cur, prompt, fresh)
+    change((x) => ({ ...x, audio }))
     toast.success('Müzik bestelendi; oynatınca duyulur')
   }
 
@@ -832,6 +847,7 @@ export function KurguEditor({ projectId, onExit, initialMedia, isNew, onCreated 
             ? {
                 studio,
                 maker,
+                finish: (o) => finishRef.current(o),
                 current,
                 currentEmpty: !!current && emptyKeys.has(current),
                 empty: emptyKeys.size,

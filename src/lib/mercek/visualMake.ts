@@ -18,6 +18,8 @@ import { storeImage } from './media'
 import { system, visualsTask } from './prompts'
 import { VISUALS } from './schemas'
 import { PLAN_BATCH, REAL_ONLY, SHOT_LABEL, type ShotKind } from './shots'
+import { dateOf, peopleOf, wordsOf } from './findable'
+import { photoBytes, photoOf, wikiGet, type RealPhoto } from './realPhotos'
 import { audit, fail, getResearch, getSettings } from './store'
 import { parseAmount, specProblem, VISUAL_SPEC, type VisualPlan, type VisualSpec } from './visuals'
 
@@ -86,10 +88,63 @@ export async function drawVisual(c: ContentRow, projectId: string, key: string, 
   // Tarif tarayıcıdan döner; sayılar çizimden önce yeniden denetlenir.
   const problem = spec.type === 'PHOTO' ? null : specProblem(spec, `${c.title}\n${c.body}\n${await material(c, 'x')}`)
   if (problem) throw fail('NOT_IN_SOURCE', 422, problem)
-  const url = await storeImage(uid, projectId, await renderCard(await cardFor(spec, p.aspect), p.aspect), 'hazir')
+  const url = await storeImage(uid, projectId, await renderCard(await cardFor(spec, p.aspect), p.aspect, spec.type === 'PHOTO' || spec.type === 'MAP' ? undefined : await sceneOf(p, key)), 'hazir')
   const name = `${{ PHOTO: 'Temsilî', CHART: 'Grafik', MAP: 'Harita', TIMELINE: 'Zaman çizgisi' }[spec.type]}: ${slot.add}`.slice(0, 80)
   const r = await addAssets(uid, projectId, { kind: 'upload', type: 'image', url, name }, Date.now())
   if (!r.ok) throw fail('MEDIA_STUDIO', r.status, r.message)
   await audit({ actor: uid, action: 'content.visual', type: 'content', id: c.id, researchId: c.research_id, detail: { type: spec.type, key } })
   return { project: r.value.project, assetId: r.value.added[0]!.id }
+}
+
+/** Yazı ve grafik kartının zemini: bu projede üretilmiş gerçekçi sahnelerden biri. Aynı yer hep aynı sahneyi alır. */
+async function sceneOf(p: EditProject, key: string): Promise<Buffer | undefined> {
+  const list = p.assets.filter((a) => a.kind === 'image' && /\/hazir-[0-9a-f]{16}\.png/.test(a.url) && a.name.startsWith('Temsilî'))
+  if (!list.length) return undefined
+  const a = list[[...key].reduce((n, x) => (n * 31 + x.charCodeAt(0)) >>> 0, 7) % list.length]!
+  try {
+    const r = await fetch(a.url, { signal: AbortSignal.timeout(15_000) })
+    return r.ok ? Buffer.from(await r.arrayBuffer()) : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** Ücretsiz yerler: adı geçen kişinin lisanslı gerçek fotoğrafı ya da senaryodaki sözlerle yazı kartı. AI çağrısı yapılmaz. */
+export async function findVisual(c: ContentRow, projectId: string, key: string, uid: string): Promise<{ project: EditProject; assetId: string; missing: string[] }> {
+  const p = await projectOf(c, projectId)
+  const slot = findSlot(p.clips, key)?.slot
+  if (!slot) throw fail('NOT_FOUND', 404, 'Görüntü yeri bulunamadı.')
+  const names = peopleOf(slot)
+  const lines = wordsOf(slot)
+  let png: Buffer
+  let name: string
+  let credit: Record<string, string> | undefined
+  let missing: string[] = []
+  if (names.length) {
+    const used = new Set(p.assets.flatMap((a) => (a.credit?.source ?? '').split(' ').filter((x) => x.startsWith('https://'))))
+    const found: Array<RealPhoto & { bytes: Buffer }> = []
+    try {
+      // Kaynak sıkı hız sınırı uygular; istekler sırayla gider.
+      for (const n of names) {
+        const x = await photoOf(n, used, wikiGet)
+        if (x) found.push({ ...x, bytes: await photoBytes(x) })
+      }
+    } catch {
+      throw fail('PHOTO_BUSY', 503, 'Fotoğraf arşivi şu an yanıt vermiyor; birazdan yeniden deneyin.')
+    }
+    missing = names.filter((n) => !found.some((x) => x.name === n))
+    if (!found.length) throw fail('NO_REAL_PHOTO', 404, `${missing.join(', ')} için kullanım izni açık, kaliteli bir fotoğraf bulunamadı. Dosyanızdan ekleyin.`)
+    png = await renderCard({ kind: 'PEOPLE', date: dateOf(slot), people: found.map((x) => ({ name: x.name, photo: x.bytes, credit: `${x.author}, ${x.license}` })) }, p.aspect, await sceneOf(p, key))
+    name = `Fotoğraf: ${found.map((x) => x.name).join(', ')}`
+    const all = (k: 'author' | 'license') => [...new Set(found.map((x) => x[k]))].join(', ').slice(0, 200)
+    credit = { kind: 'arsiv', source: `Wikimedia Commons ${found.map((x) => x.pageUrl).join(' ')}`, author: all('author'), license: all('license'), licenseUrl: found[0]!.licenseUrl, attribution: found.map((x) => `${x.name}: ${x.author}, ${x.license}, Wikimedia Commons`).join(' • ') }
+  } else if (lines.length) {
+    png = await renderCard({ kind: 'WORDS', lines }, p.aspect, await sceneOf(p, key))
+    name = `Yazı kartı: ${lines.join(' • ')}`
+  } else throw fail('NOTHING', 409, 'Bu yer için aranacak bir ad ya da yazı yok.')
+  const url = await storeImage(uid, projectId, png, names.length ? 'foto' : 'hazir')
+  const r = await addAssets(uid, projectId, { kind: 'upload', type: 'image', url, name: name.slice(0, 80), ...(credit ? { credit } : {}) }, Date.now())
+  if (!r.ok) throw fail('MEDIA_STUDIO', r.status, r.message)
+  await audit({ actor: uid, action: 'content.visual', type: 'content', id: c.id, researchId: c.research_id, detail: { type: names.length ? 'REAL_PHOTO' : 'WORDS', key } })
+  return { project: r.value.project, assetId: r.value.added[0]!.id, missing }
 }
