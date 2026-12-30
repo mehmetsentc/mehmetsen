@@ -628,11 +628,15 @@ describe.skipIf(!PORT)('Ücretsiz medya motoru', () => {
     seen = []
     await connect('kaggle')
     await connect('vast-ai')
-    let used = '45000.500s'
+    let used: unknown = '45000.500s'
     upstream = (r) => (r.url.includes('kaggle') ? json({ gpuQuota: { timeUsed: used, totalTimeAllowed: '108000s' }, quotaRefreshTime: '2099-01-02T00:00:00Z' }) : json({ id: 1, credit: 7.25 }))
     expect([await check('kaggle'), await read('kaggle'), await check('vast-ai'), await read('vast-ai')]).toEqual(['OK', 'OK', 'OK', 'OK'])
     expect(await service('kaggle')).toMatchObject({ state: 'READY_FREE', balance: { metric: 'GPU_HOUR', remaining: 17.5, granted: 30, renewsAt: '2099-01-02T00:00:00.000Z' } })
     expect(await service('vast-ai')).toMatchObject({ state: 'PAID_APPROVAL_REQUIRED', balance: { metric: 'USD', remaining: 7.25 } })
+    // Canlı Kaggle yanıtı süreyi nesne olarak verir (30 Ara 2026'da okundu).
+    used = { seconds: 8371, nanos: 933000000 }
+    expect(await read('kaggle')).toBe('OK')
+    expect((await service('kaggle')).balance).toMatchObject({ remaining: 27.67, granted: 30 })
     used = '108000s'
     await read('kaggle')
     expect((await service('kaggle')).state).toBe('LIMIT_REACHED')

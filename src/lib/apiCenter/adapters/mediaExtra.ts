@@ -20,7 +20,13 @@ const paid = (r: UpstreamResponse): UpstreamError | null =>
 /** Olmayan bir işi soran denetim: «iş yok» yanıtı anahtarın geçerli olduğunu gösterir. */
 const missingIsOk = (r: UpstreamResponse) => ([400, 404, 422].includes(r.status) ? null : paid(r))
 /** Google süre biçimi: «5400.500s» → saat */
-const hours = (x: unknown) => { const m = /^(\d+(?:\.\d+)?)s$/.exec(str(x)); return m ? Number(m[1]) / 3600 : null }
+/** Süreyi saate çevirir. Kaggle canlıda `{ seconds, nanos }` nesnesi, resmî istemcisinde "151.500s" yazısı kullanır. */
+const hours = (x: unknown) => {
+  const m = /^(\d+(?:\.\d+)?)s$/.exec(str(x))
+  if (m) return Number(m[1]) / 3600
+  const seconds = num(obj(x).seconds)
+  return seconds === null ? null : (seconds + (num(obj(x).nanos) ?? 0) / 1e9) / 3600
+}
 const jpeg = (i: MediaInput) => i.image?.dataUri.split(',')[1] ?? ''
 const whole = (i: MediaInput) => Math.round(i.seconds)
 
