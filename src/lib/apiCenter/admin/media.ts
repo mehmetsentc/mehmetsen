@@ -6,6 +6,7 @@ import { catalogProvider } from '../catalog'
 import { isGatewayMediaEnabled, isMeteringEnabled } from '../flags'
 import { clearEngineStatus, engineStatus, mediaEnvironment } from '../media'
 import { MEDIA_GUIDE } from '../mediaCatalog'
+import { UNUSABLE_PROVIDERS } from '../providerCatalog'
 import { radarReport, runRadar } from '../radar'
 import type { Handler } from './shared'
 
@@ -19,7 +20,7 @@ export const mediaHandlers: Handler[] = [
         engineStatus(), radarReport(), getDb().select({ id: apiProviders.id }).from(apiProviders).where(inArray(apiProviders.id, MEDIA_GUIDE.map((g) => g.id))),
       ])
       return {
-        environment: mediaEnvironment(), flags: { media: isGatewayMediaEnabled(), metering: isMeteringEnabled() }, engine, radar,
+        environment: mediaEnvironment(), flags: { media: isGatewayMediaEnabled(), metering: isMeteringEnabled() }, engine, radar: { ...radar, items: radar.items.filter((r) => !r.providerId || !UNUSABLE_PROVIDERS.has(r.providerId)) },
         services: MEDIA_GUIDE.map((g) => {
           const c = catalogProvider(g.id)!
           return { ...g, name: c.name, configFields: c.configFields ?? [], installed: installed.some((p) => p.id === g.id) }

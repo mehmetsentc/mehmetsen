@@ -10,6 +10,7 @@ import {
 import { redactSecrets } from '@/lib/social/redact'
 import { getMediaAdapter, mediaAdapterIds } from './adapters/media'
 import { adapterIds, getTtsAdapter } from './adapters/tts'
+import { UNUSABLE_PROVIDERS, usableModel } from './providerCatalog'
 import type { PolicyRow, QuotaState, Snapshot } from './router'
 import { ApiCenterError, isMediaOperation, type ApiEnvironment } from './types'
 import { openSecret } from './vault'
@@ -64,9 +65,10 @@ export async function loadSnapshot(environment: ApiEnvironment, operation: strin
   const category = operation.split('.')[0]
   const media = isMediaOperation(operation)
   // Medya işi: kendi kategorisindekiler ve bu işlem için modeli olan başka kategorideki sağlayıcılar (ör. Cloudflare).
-  const providers = await db.select().from(apiProviders).where(media
+  const all = await db.select().from(apiProviders).where(media
     ? or(eq(apiProviders.category, category), inArray(apiProviders.id, db.select({ id: apiModels.providerId }).from(apiModels).where(eq(apiModels.operation, operation))))
     : eq(apiProviders.category, category))
+  const providers = all.filter((p) => !UNUSABLE_PROVIDERS.has(p.id))
   const ids = providers.map((p) => p.id)
   if (!ids.length) return { providers, accounts: [], credentials: [], models: [], voices: [], policies: [], prices: [], states: {}, adapters: {} }
   const [accounts, creds, models, voices, policies, prices] = await Promise.all([
@@ -80,7 +82,7 @@ export async function loadSnapshot(environment: ApiEnvironment, operation: strin
     db.select().from(apiPricingVersions).where(inArray(apiPricingVersions.providerId, ids)),
   ])
   return {
-    providers, accounts, models, voices, policies, prices,
+    providers, accounts, models: models.filter((m) => usableModel(m.providerId, m.modelId)), voices, policies, prices,
     credentials: creds.map((r) => ({ ...r.c, activeVersionId: r.activeVersionId })),
     states: await quotaStates(policies),
     adapters: media ? Object.fromEntries(mediaAdapterIds().map((id) => [id, { onlyModels: getMediaAdapter(id)!.models, voiceRequired: false }])) : Object.fromEntries(adapterIds().map((id) => {

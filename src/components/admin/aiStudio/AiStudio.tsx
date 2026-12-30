@@ -14,7 +14,7 @@ import { freeCapacity, freeEstimate, freeUnsupported, providerProblem, serviceKi
 import { cn } from '@/lib/utils'
 import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
 import { AiStudioV2, type AiView } from '@/components/media-studio/views/ai/AiStudioV2'
-import { PLACE_BLOCK, type PlacePick } from '@/components/media-studio/views/ai/SourcePicker'
+import { MODAL_BLOCK, modalState, PLACE_BLOCK, type PlacePick } from '@/components/media-studio/views/ai/SourcePicker'
 import { screenFor, screenOf, type Screen, type ScreenId } from '@/components/media-studio/views/ai/tools'
 import { StudioLoadError } from '@/components/media-studio/shell/StudioStates'
 import { usdText } from '@/lib/aiStudio/paid'
@@ -264,7 +264,8 @@ export function AiStudio() {
   const kind = kindId && st?.freeEngine?.on ? st.freeEngine[kindId] : null
   const saved = picks[screen.id]
   // Motor kapalıyken iş eski üretim sunucusuna gider; ekranda da öyle görünür.
-  const pick: PlacePick = { place: st && !st.freeEngine?.on && saved?.place !== 'kaggle' ? 'gpu' : saved?.place ?? 'api', provider: saved?.provider && kind?.providers.some((p) => p.id === saved.provider) ? saved.provider : '' }
+  const pick: PlacePick = { place: st && !st.freeEngine?.on && saved?.place !== 'kaggle' ? 'gpu' : saved?.place ?? 'api', provider: saved?.place === 'modal' && st?.freeEngine?.on ? 'modal' : saved?.provider && saved.provider !== 'modal' && kind?.providers.some((p) => p.id === saved.provider) ? saved.provider : '' }
+  const modal = modalState(kindId, kind)
   const setPick = (p: PlacePick) => setPicks((all) => {
     const next = { ...all, [screen.id]: p }
     try {
@@ -302,7 +303,7 @@ export function AiStudio() {
     return body
   }
   const choice = usePaidChoice(st?.freeEngine, jobBody())
-  const placeBlock = !shell ? null : screen.planned ? 'Bu araç henüz üretim yapmıyor.' : pick.place === 'kaggle' || st?.freeEngine?.on ? PLACE_BLOCK[pick.place] ?? (choice.on ? null : providerProblem(st?.freeEngine, kindId, pick.provider)) : null
+  const placeBlock = !shell ? null : screen.planned ? 'Bu araç henüz üretim yapmıyor.' : pick.place === 'kaggle' || st?.freeEngine?.on ? PLACE_BLOCK[pick.place] ?? (pick.place === 'modal' && !choice.on ? MODAL_BLOCK[modal] : null) ?? (choice.on ? null : providerProblem(st?.freeEngine, kindId, pick.provider)) : null
   const submit = async () => {
     if (choice.on && !choice.paid) return void toast.error(choice.reason ?? 'Tutar hesaplanmadı')
     const d = await post({ action: 'job', ...jobBody(), ...(choice.paid ? { paid: choice.paid } : {}) }, 'job')
@@ -459,7 +460,7 @@ export function AiStudio() {
       <AiStudioV2
         {...{ st, loadError, load, view, go, busy, tab, post, submit, canSubmit, est, maxLen, text, setText, prompt, setPrompt, size, setSize, count, setCount, portrait, setPortrait, presetId, setPresetId, voiceId, setVoiceId }}
         {...{ vSize, setVSize, vQuality, setVQuality, scenes, setScenes, character, setCharacter, srcVideo, setSrcVideo, lang, setLang, ownVoice, setOwnVoice, consent, setConsent, source, setSource, upPct, strength, setStrength, scale, setScale, smooth, setSmooth }}
-        {...{ choice, free, musicKind, archive, setArchive, screen, openScreen, kind, pick, setPick, placeBlock, speechVoice, setSpeechVoice }}
+        {...{ choice, free, musicKind, archive, setArchive, screen, openScreen, kind, modal, pick, setPick, placeBlock, speechVoice, setSpeechVoice }}
         {...{ lyrics, setLyrics, idea, setIdea, duration, setDuration, musicLang, setMusicLang, minutes, setMinutes, look, setLook, longPlan, setLongPlan, planLong, planScenes, makeLyrics, makeCharacter, uploadSource, upload }}
         placeholder={(TEXT_PLACEHOLDER[tab] ?? TEXT_PLACEHOLDER.avatar ?? '').replace(/^Ör: /, 'Örnek: ')}
         scenePlaceholder={!portrait && avatarPreset(presetId) ? AVATAR_SCENE_PROMPT[avatarPreset(presetId)!.scene] : DEFAULT_AVATAR_PROMPT}

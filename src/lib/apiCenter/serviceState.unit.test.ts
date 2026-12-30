@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { serviceState, type StateInput } from './serviceState'
 import { looksSensitive } from './privacy'
-import { providerFacts, RETIRED_PROVIDERS, SECTIONS, VIDEO_MATRIX } from './providerCatalog'
-import { catalogProvider } from './catalog'
+import { providerFacts, RETIRED_PROVIDERS, SECTIONS, UNUSABLE_MODELS, UNUSABLE_PROVIDERS, VIDEO_MATRIX } from './providerCatalog'
+import { catalogProvider, TTS_CATALOG } from './catalog'
 
 const ok: StateInput = { installed: true, hasKey: true, keyInvalid: false, keyExpired: false, enabled: true, verified: true, lastStatus: 'OK', circuitOpen: false, freeStatuses: ['FREE_QUOTA'], allowances: [{ verified: true, exhausted: false, expired: false, money: false }], paidApproved: false }
 const state = (o: Partial<StateInput>) => serviceState({ ...ok, ...o })
@@ -45,6 +45,21 @@ describe('sağlayıcı kataloğu', () => {
     const gone = facts.filter((f) => RETIRED_PROVIDERS.has(f.id))
     expect([...RETIRED_PROVIDERS].filter((id) => !catalogProvider(id) && !gone.some((f) => f.id === id))).toEqual([])
     expect(gone.filter((f) => f.freeKind !== 'PAID').map((f) => f.id).sort()).toEqual(['alibaba-model-studio', 'pexels'])
+  })
+  it('üretmeyen servis ve modeller gerçek kayıt ve nedeni yazılı', () => {
+    for (const [id, why] of UNUSABLE_PROVIDERS) expect([Boolean(catalogProvider(id)), why.length > 10], id).toEqual([true, true])
+    for (const id of UNUSABLE_MODELS.keys()) { const [p, m] = id.split(':'); expect(catalogProvider(p!)?.models.some((x) => x.modelId === m), id).toBe(true) }
+  })
+  it('kategoriler: her ses servisi Seslendirme’de, her model kendi kategorisinde ve yalnız bir kategoride', () => {
+    const all = providerFacts(catalogProvider, TTS_CATALOG)
+    expect(new Set(all.map((f) => f.id)).size).toBe(all.length)
+    for (const c of TTS_CATALOG) expect(all.find((f) => f.id === c.id)?.sections, c.id).toContain('ses')
+    const ops = SECTIONS.flatMap((g) => g.operations)
+    expect(new Set(ops).size).toBe(ops.length)
+    for (const f of all) for (const m of catalogProvider(f.id)?.models ?? []) {
+      const g = SECTIONS.find((x) => x.operations.includes(m.operation ?? 'tts.synthesize'))
+      expect(g && f.sections.includes(g.id) || UNUSABLE_MODELS.has(`${f.id}:${m.modelId}`), `${f.id}:${m.modelId}`).toBe(true)
+    }
   })
   it('video tablosu bilinmeyen fiyatı uydurmaz', () => {
     expect(VIDEO_MATRIX.length).toBeGreaterThan(8)

@@ -70,7 +70,7 @@ export async function dispatch(request: Request, segments: string[]) {
       }
     }
     const result = await handler.run({ params, query: new URL(request.url).searchParams, body, ctx })
-    return respond(handler.method === 'GET' && !params.length ? withoutHidden(result, await hiddenProviders()) : result)
+    return respond(handler.method === 'GET' && !params.length ? withoutHidden(result, await hiddenProviders(handler.path === 'credentials')) : result)
   } catch (e) {
     return errorResponse(e, where)
   }

@@ -37,7 +37,10 @@ export function AiServisleri() {
   return (
     <Load q={q}>{() => {
       const d = q.data!
-      const list = d.services.filter((s) => (!section || s.sections.includes(section as never)) && (!state || s.state === state))
+      // Birden çok iş yapan servis her kategorisinde, yalnız o işin modelleriyle görünür. Hazır olanlar önce.
+      const groups = d.sections.filter((g) => !section || g.id === section)
+        .map((g) => ({ ...g, list: d.services.filter((s) => s.sections.includes(g.id) && (!state || s.state === state)).sort((x, y) => Number(y.state.startsWith('READY')) - Number(x.state.startsWith('READY'))) }))
+        .filter((g) => g.list.length)
       const current = d.services.find((s) => s.id === open)
       const ready = d.services.filter((s) => s.state === 'READY_FREE' || s.state === 'READY_CREDIT').length
       const month = d.services.reduce((n, s) => n + s.cost.month, 0)
@@ -57,24 +60,30 @@ export function AiServisleri() {
                 {approved.length && !d.flags.paid ? <p className="mt-3 text-sm text-[rgb(var(--color-muted))]">Bütçe onayı kayıtlı, ama ücretli yönlendirme yayında kapalı. Hiçbir ücretli çağrı yapılmaz.</p> : null}
               </Card>
               <div className="grid gap-3 sm:grid-cols-2 lg:max-w-xl">
-                <Sel label="Alan" value={section} onChange={setSection} options={[['', 'Bütün alanlar'], ...d.sections.map((s) => [s.id, s.name] as const)]} />
+                <Sel label="Kategori" value={section} onChange={setSection} options={[['', 'Bütün kategoriler'], ...d.sections.map((s) => [s.id, s.name] as const)]} />
                 <Sel label="Durum" value={state} onChange={setState} options={[['', 'Bütün durumlar'], ...(Object.keys(STATE_LABEL) as ServiceState[]).map((s) => [s, STATE_LABEL[s]] as const)]} />
               </div>
-              <ul className="divide-y divide-[rgb(var(--color-border))] rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))]">
-                {list.map((s) => {
-                  const main = s.quotas.find((x) => !x.budget)
-                  return (
-                    <li key={s.id}>
-                      <button type="button" data-service={s.id} data-state={s.state} onClick={() => setOpen(s.id)} className="grid w-full gap-x-4 gap-y-2 px-4 py-3 text-left text-sm hover:bg-[rgb(var(--color-bg))] sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_10rem] sm:items-center">
-                        <span className="min-w-0"><span className="block font-semibold">{s.name}</span><span className="block text-xs text-[rgb(var(--color-muted))]">{s.uses}</span></span>
-                        <span className="min-w-0 text-xs">{main ? <>{num(main.remaining, 1)} / {num(main.limit, 1)} {unitLabel(main.metric)} kaldı{main.measured === 'LOCAL_MEASURED' ? ' (bizim sayacımız)' : ''}</> : s.compute && s.balance && s.balance.remaining !== null ? <>{num(s.balance.remaining, 1)}{s.balance.granted ? ` / ${num(s.balance.granted, 1)}` : ''} {unitLabel(s.balance.metric)} kaldı</> : <>{s.freeKindLabel}{s.state.startsWith('READY') ? ', kalan bilinmiyor' : ''}</>}{s.cost.month > 0 ? <span className="block">Bu ay {usd(s.cost.month)}</span> : null}</span>
-                        <span className="sm:text-right"><Badge tone={TONE[s.state]}>{STATE_LABEL[s.state]}</Badge></span>
-                      </button>
-                    </li>
-                  )
-                })}
-                {list.length ? null : <li className="px-4 py-6 text-sm text-[rgb(var(--color-muted))]">Bu filtreye uyan servis yok.</li>}
-              </ul>
+              {groups.map((g) => (
+                <section key={g.id} data-section={g.id} aria-label={g.name} className="space-y-2">
+                  <h2 className="flex items-baseline justify-between gap-3 px-1"><span className="text-base font-semibold">{g.name}</span><span className="text-xs text-[rgb(var(--color-muted))]">{g.list.filter((s) => s.state.startsWith('READY')).length} / {g.list.length} hazır</span></h2>
+                  <ul className="divide-y divide-[rgb(var(--color-border))] rounded-xl border border-[rgb(var(--color-border))] bg-[rgb(var(--color-surface))]">
+                    {g.list.map((s) => {
+                      const main = s.quotas.find((x) => !x.budget)
+                      const models = s.models.filter((m) => g.operations.includes(m.operation as never)).map((m) => m.name)
+                      return (
+                        <li key={s.id}>
+                          <button type="button" data-service={s.id} data-state={s.state} onClick={() => setOpen(s.id)} className="grid w-full gap-x-4 gap-y-2 px-4 py-3 text-left text-sm hover:bg-[rgb(var(--color-bg))] sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_10rem] sm:items-center">
+                            <span className="min-w-0"><span className="block font-semibold">{s.name}</span><span className="block text-xs text-[rgb(var(--color-muted))]">{models.length ? `${models.slice(0, 4).join(', ')}${models.length > 4 ? ` ve ${models.length - 4} model daha` : ''}` : s.uses}</span></span>
+                            <span className="min-w-0 text-xs">{main ? <>{num(main.remaining, 1)} / {num(main.limit, 1)} {unitLabel(main.metric)} kaldı{main.measured === 'LOCAL_MEASURED' ? ' (bizim sayacımız)' : ''}</> : s.compute && s.balance && s.balance.remaining !== null ? <>{num(s.balance.remaining, 1)}{s.balance.granted ? ` / ${num(s.balance.granted, 1)}` : ''} {unitLabel(s.balance.metric)} kaldı</> : <>{s.freeKindLabel}{s.state.startsWith('READY') ? ', kalan bilinmiyor' : ''}</>}{s.cost.month > 0 ? <span className="block">Bu ay {usd(s.cost.month)}</span> : null}</span>
+                            <span className="sm:text-right"><Badge tone={TONE[s.state]}>{STATE_LABEL[s.state]}</Badge></span>
+                          </button>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </section>
+              ))}
+              {groups.length ? null : <p className="px-1 py-6 text-sm text-[rgb(var(--color-muted))]">Bu filtreye uyan servis yok.</p>}
             </>
           ) : tab === 'video' ? <VideoTable rows={d.matrix} /> : <Guide services={d.services} open={setOpen} />}
           {current ? <Detail key={current.id} s={current} d={d} onClose={() => setOpen(null)} reload={q.reload} /> : null}
@@ -118,7 +127,7 @@ function Detail({ s, d, onClose, reload }: { s: AiService; d: AiServicesData; on
           {canTry && s.account && s.state.startsWith('READY') ? <Btn busy={busy} onClick={() => void act(async () => { const r = await api<{ ok: boolean; text?: string; message?: string; model?: string }>('POST', `ai-services/${s.id}/try`, { operation: canTry }); setTried(r.ok ? `${r.model}: ${r.text}` : r.message ?? 'Yanıt gelmedi'); await reload() })}>Ücretsiz dene</Btn> : null}
           {s.compute && s.account && s.keyHint ? <Btn busy={busy} onClick={() => void readBalance()}>{s.id === 'kaggle' ? 'Kalan süreyi oku' : 'Bakiyeyi oku'}</Btn> : null}
           {s.account && paidModels.length ? <Btn onClick={() => setMode('budget')}>{s.account.paid ? 'Bütçeyi değiştir' : 'Ücretli kullanımı onayla'}</Btn> : null}
-          {s.account ? <Btn busy={busy} onClick={() => void saveConfig('media', s.account!.media ? 'kapali' : 'acik', s.account!.media ? 'Kapatıldı' : 'Açıldı')}>{s.account.media ? 'Servisi kapat' : 'Servisi aç'}</Btn> : null}
+          {s.account && !s.voiceOnly ? <Btn busy={busy} onClick={() => void saveConfig('media', s.account!.media ? 'kapali' : 'acik', s.account!.media ? 'Kapatıldı' : 'Açıldı')}>{s.account.media ? 'Servisi kapat' : 'Servisi aç'}</Btn> : null}
         </div>
       )}
       {tried ? <p role="status" className="rounded-lg border border-[rgb(var(--color-border))] p-3 text-sm">{tried}</p> : null}
@@ -142,7 +151,7 @@ function Detail({ s, d, onClose, reload }: { s: AiService; d: AiServicesData; on
         <Row k="Son doğrulama">{s.lastCheck ? `${L(s.lastCheck.status)}, ${date(s.lastCheck.at)}` : 'Yapılmadı'}</Row>
         <Row k="Son hata">{s.lastError ? `${L(s.lastError.code)}, ${date(s.lastError.at)}` : 'Yok'}</Row>
         {s.account && !s.compute ? <Row k="Öncelik sırası"><Priority value={s.account.priority} busy={busy} save={(priority) => save({ priority }, 'Sıra kaydedildi')} /></Row> : null}
-        {s.account && !s.compute ? <Row k="Yedek olarak"><Check checked={s.account.fallback} disabled={busy} onChange={(v) => void saveConfig('fallback', v ? 'acik' : 'kapali', 'Kaydedildi')}>Başka servis hata verirse bu servisin ücretsiz hakkı kullanılabilir</Check></Row> : null}
+        {s.account && !s.compute && !s.voiceOnly ? <Row k="Yedek olarak"><Check checked={s.account.fallback} disabled={busy} onChange={(v) => void saveConfig('fallback', v ? 'acik' : 'kapali', 'Kaydedildi')}>Başka servis hata verirse bu servisin ücretsiz hakkı kullanılabilir</Check></Row> : null}
       </dl>
       {s.models.length ? <Table head={['Model', 'İş', 'Hak', 'Fiyat', 'Durum']} empty="Model yok">{s.models.map((m) => <tr key={m.id}><td>{m.name}</td><td>{OPERATION[m.operation] ?? m.operation}</td><td>{L(m.free)}</td><td>{priceText(m)}</td><td>{m.status === 'CATALOG' ? 'Bağlı değil' : L(m.status)}</td></tr>)}</Table> : null}
       <div className="flex flex-wrap gap-4"><Ext href={s.signupUrl}>Kayıt</Ext><Ext href={s.keyUrl}>Anahtar</Ext><Ext href={s.docsUrl}>Belge</Ext><Ext href={s.pricingUrl}>Fiyat</Ext><span className="text-xs text-[rgb(var(--color-muted))]">Fiyat ve koşullar {s.checkedAt.split('-').reverse().join('.')} tarihinde okundu.</span></div>
@@ -176,7 +185,7 @@ function KeyForm({ s, env, done, cancel }: { s: AiService; env: string; done: ()
       {has ? <p className="text-xs text-[rgb(var(--color-muted))]">Kayıtlı anahtar var. Boş bırakırsanız o kullanılır.</p> : null}
       {s.configFields.map((f) => <F key={f.key} label={f.label}><input required={f.required && !has} className={FIELD} placeholder={f.placeholder} value={config[f.key] ?? ''} onChange={(e) => setConfig({ ...config, [f.key]: e.target.value })} /></F>)}
       <Check checked={ok} onChange={setOk}>{s.confirm}</Check>
-      {s.compute ? null : <Check checked={backup} onChange={setBackup}>Başka servis hata verirse bu servisin ücretsiz hakkı yedek olarak kullanılsın</Check>}
+      {s.compute || s.voiceOnly ? null : <Check checked={backup} onChange={setBackup}>Başka servis hata verirse bu servisin ücretsiz hakkı yedek olarak kullanılsın</Check>}
       {s.notAllowed ? <Check checked={license} onChange={setLicense}>Servisin ücretsiz planı ticari kullanıma izin vermiyor; çıktının kullanım sorumluluğunu alıyorum</Check> : null}
       {error ? <p role="alert" className="text-sm text-red-600 dark:text-red-400">{error}</p> : null}
       <div className="flex gap-2"><Btn type="submit" kind="primary" busy={busy} disabled={!ok}>Kaydet ve sına</Btn><Btn onClick={cancel}>Vazgeç</Btn></div>

@@ -306,7 +306,7 @@ export async function pollMedia(t: MediaTask): Promise<PollOutcome> {
   if (!r.ok) return giveUp()
   if (r.value.state === 'running') return giveUp()
   if (r.value.state === 'failed') {
-    await store.finalize(t.eventId, 'FAILED', { REQUEST: 1 }, { error_category: r.value.code })
+    await store.finalize(t.eventId, 'FAILED', { REQUEST: 1, ...r.value.actual }, { error_category: r.value.code })
     return failed(r.value.code)
   }
   await settle(t, r.value.actual, { http_status: r.status, latency_ms: Date.now() - t.startedAt })
@@ -432,7 +432,8 @@ export async function engineStatus(maxAgeMs = 45_000): Promise<EngineStatus> {
     const { eligible, rejected } = rank(s, environment, kind, SAMPLE[kind])
     const providers = s.providers.flatMap((p): EngineProvider[] => {
       const account = s.accounts.find((a) => a.providerId === p.id && s.credentials.some((c) => c.accountId === a.id && c.status === 'ACTIVE' && c.activeVersionId))
-      if (!account) return []
+      // Bu iş için modeli kalmamış servis (ör. üretmeyen modeli kaldırılmış) listelenmez.
+      if (!account || !s.models.some((m) => m.providerId === p.id)) return []
       const models = s.models.filter((m) => m.providerId === p.id && m.status === 'ACTIVE')
       const policies = new Map(models.flatMap((m) => applicablePolicies(s.policies, { providerId: p.id, accountId: account.id, credentialId: '', modelId: m.modelId })).filter((q) => !RATE_PERIODS.includes(q.period)).map((q) => [q.id, q]))
       const ok = eligible.some((c) => c.provider.id === p.id)

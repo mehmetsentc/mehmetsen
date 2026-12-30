@@ -5,11 +5,11 @@ import { getDb } from '@/db'
 import { apiCredentials, apiCredentialVersions, apiCreditBalances, apiHealthChecks, apiModels, apiPricingVersions, apiProviderAccounts, apiProviders, apiQuotaPolicies } from '@/db/schema/apiCenter'
 import { getMediaAdapter } from '../adapters/media'
 import { getTtsAdapter } from '../adapters/tts'
-import { catalogProvider } from '../catalog'
+import { catalogProvider, TTS_CATALOG } from '../catalog'
 import { isGatewayMediaEnabled, isMeteringEnabled, isPaidRoutingEnabled } from '../flags'
 import { clearEngineStatus, mediaEnvironment, MEDIA_ON } from '../media'
 import { MEDIA_GUIDE } from '../mediaCatalog'
-import { COMPUTE_PROVIDERS, FREE_KINDS, isKeyless, KEYLESS, providerFacts, SECTIONS, sharesBilling, VIDEO_MATRIX } from '../providerCatalog'
+import { COMPUTE_PROVIDERS, FREE_KINDS, isKeyless, KEYLESS, providerFacts, SECTIONS, sharesBilling, usableModel, VIDEO_MATRIX } from '../providerCatalog'
 import { factCheck, runText, webSearch } from '../research'
 import { PAID_OK } from '../router'
 import { serviceState, type ServiceState } from '../serviceState'
@@ -47,7 +47,7 @@ async function claudeSummary() {
 async function overview() {
   const db = getDb()
   const environment = mediaEnvironment()
-  const facts = providerFacts(catalogProvider)
+  const facts = providerFacts(catalogProvider, TTS_CATALOG)
   const ids = facts.map((f) => f.id)
   const [providers, accounts, creds, versions, models, policies, prices, balances, health, spent, claude] = await Promise.all([
     db.select().from(apiProviders).where(inArray(apiProviders.id, ids)),
@@ -74,7 +74,7 @@ async function overview() {
     const key = a ? keyOf(a.id) : undefined
     const c = catalogProvider(f.id)
     const env = (ENV_KEYS[f.id] ?? []).some((n) => process.env[n]?.trim())
-    const list = models.filter((m) => m.providerId === f.id)
+    const list = models.filter((m) => m.providerId === f.id && usableModel(f.id, m.modelId))
     const active = list.filter((m) => m.status === 'ACTIVE')
     const mine = policies.filter((q) => q.providerId === f.id && (!q.accountIds.length || (a && q.accountIds.includes(a.id))))
     const quotas = mine.filter((q) => !RATE_PERIODS.includes(q.period)).map((q) => {
@@ -107,7 +107,7 @@ async function overview() {
     const byService = spent.filter((u) => u.providerId === f.id)
     return {
       ...f, freeKindLabel: FREE_KINDS[f.freeKind], state, external, envKey: env, keyless: isKeyless(f.id), installed: Boolean(p), linkable: Boolean(c && !f.managedBy && !f.waiting), authType: c?.authType ?? null, configFields: c?.configFields ?? [], notes: c?.notes || null,
-      compute: COMPUTE_PROVIDERS.has(f.id), steps: MEDIA_GUIDE.find((g) => g.id === f.id)?.steps ?? null, notAllowed: (a?.commercialUse ?? c?.commercialUse) === 'NOT_ALLOWED',
+      voiceOnly: f.sections.length === 1 && f.sections[0] === 'ses', compute: COMPUTE_PROVIDERS.has(f.id), steps: MEDIA_GUIDE.find((g) => g.id === f.id)?.steps ?? null, notAllowed: (a?.commercialUse ?? c?.commercialUse) === 'NOT_ALLOWED',
       keyHint: f.managedBy ? (claude?.hint ?? null) : isKeyless(f.id) ? null : key?.v?.hint ?? null,
       account: a ? { id: a.id, enabled: a.enabled && Boolean(p?.enabled), media: a.config.media === MEDIA_ON, fallback: a.config.fallback === MEDIA_ON, licenseAccepted: a.config.license === 'kabul', paid: approved, priority: a.priority, commercialUse: a.commercialUse } : null,
       models: (list.length ? list : (c?.models ?? []).map((m) => ({ modelId: m.modelId, name: m.name, operation: m.operation ?? 'tts.synthesize', billingUnit: m.billingUnit, freeStatus: m.freeStatus, status: 'CATALOG' }))).map((m) => {

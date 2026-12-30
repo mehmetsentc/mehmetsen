@@ -7,7 +7,7 @@
  * Saf modül: panel ve sunucu birlikte kullanır.
  */
 import type { CatalogModel, CatalogPrice, CatalogProvider } from './catalog'
-import type { MediaOperation, Metric } from './types'
+import type { MediaOperation, Metric, Operation, Period } from './types'
 
 export const PROVIDERS_CHECKED_AT = '2026-12-30'
 
@@ -34,6 +34,17 @@ const month = (name: string, metric: Metric, limit: number, pool?: string) => ({
 const GROQ_TEXT = [['openai/gpt-oss-120b', 'GPT-OSS 120B (Groq)', 'oss120'], ['openai/gpt-oss-20b', 'GPT-OSS 20B (Groq)', 'oss20'], ['qwen/qwen3.8-27b', 'Qwen 3.8 27B (Groq)', 'qwen38']] as const
 
 export const EXTRA_CATALOG: CatalogProvider[] = [
+  // ── Kendi modellerimizi çalıştıran ekran kartı (services/modal/nahaber_studio.py) ──
+  p({
+    id: 'modal', name: 'Modal', description: 'Kendi modellerimiz: FLUX.2 görsel, Wan 2.2 video, ACE-Step müzik. Kart yalnız iş gelince açılır.', category: 'video-gen', baseUrl: 'https://modal.run', overage: 'BILLED',
+    links: { docs: 'https://modal.com/docs/guide/webhook-proxy-auth', pricing: 'https://modal.com/pricing', terms: 'https://modal.com/legal/terms', console: 'https://modal.com/settings/proxy-auth-tokens' }, planType: 'FREEMIUM',
+    notes: 'Aylık 30 $ kredi yalnız ekran kartı süresinde geçer; Modal’ın hazır «Model APIs» modellerinde geçmez. Tutar, uygulamanın bildirdiği kart süresinden hesaplanır. Kalan 2 $ kurulum ve ölçüm payıdır.',
+    configFields: [{ key: 'workspaceId', label: 'Modal çalışma alanı adı', required: true, placeholder: 'modal.com/apps/ sonrasındaki ad' }],
+    models: [m(IMAGE, 'flux2-klein-4b', 'FLUX.2 klein 4B', 'IMAGE', 'CREDIT'), m(VIDEO, 'wan22-5b', 'Wan 2.2 5B', 'VIDEO_SECOND', 'CREDIT'), m(MUSIC, 'ace-step-15', 'ACE-Step 1.5', 'AUDIO_SECOND', 'CREDIT')],
+    quotas: [month('Aylık kredi (30 $’ın 28’i)', 'USD', 28)],
+    // Kart süresinden tahmin (açılış, üretim ve kapanma beklemesi); iş bitince gerçek tutar yazılır.
+    prices: [usd('flux2-klein-4b', 'IMAGE', 0.06), usd('wan22-5b', 'VIDEO_SECOND', 0.05), usd('ace-step-15', 'AUDIO_SECOND', 0.0015)],
+  }),
   // ── Ekran kartı hesapları (modelleri yok) ───────────────────────────────
   p({
     id: 'kaggle', name: 'Kaggle', description: 'Haftalık ücretsiz ekran kartı süresi.', category: 'gpu', baseUrl: 'https://www.kaggle.com/api/v1',
@@ -219,9 +230,18 @@ export const COMPUTE_PROVIDERS: ReadonlySet<string> = new Set(['kaggle', 'vast-a
 /** Gönderilen veri model eğitiminde kullanılıyor mu? OPT_OUT: varsayılan evet, hesaptan kapatılabilir. */
 export type Training = 'NO' | 'YES' | 'OPT_OUT' | 'UNKNOWN'
 export const FREE_KINDS = { MONTHLY: 'Yenilenen aylık hak', WEEKLY: 'Yenilenen haftalık hak', DAILY: 'Yenilenen günlük hak', FREE: 'Ücretsiz', CREDIT: 'Tek seferlik kredi', PAID: 'Ücretsiz hak yok' } as const
-export type Section = 'metin' | 'gorsel' | 'video' | 'ses' | 'muzik' | 'arastirma' | 'stok' | 'sunucu'
-export const SECTIONS: Array<{ id: Section; name: string }> = [
-  { id: 'metin', name: 'Metin ve yapay zekâ' }, { id: 'gorsel', name: 'Görsel' }, { id: 'video', name: 'Video' }, { id: 'ses', name: 'Ses ve yazıya dökme' }, { id: 'muzik', name: 'Müzik ve efekt' }, { id: 'arastirma', name: 'Araştırma ve belge' }, { id: 'stok', name: 'Hazır arşiv' }, { id: 'sunucu', name: 'Ekran kartı' },
+export type Section = 'ses' | 'gorsel' | 'metin' | 'muzik' | 'video' | 'dokum' | 'arastirma' | 'stok' | 'sunucu'
+/** Ekranda bu sırayla görünür. `operations`: bölümde gösterilecek modeller. */
+export const SECTIONS: Array<{ id: Section; name: string; operations: Operation[] }> = [
+  { id: 'ses', name: 'Seslendirme', operations: ['tts.synthesize'] },
+  { id: 'gorsel', name: 'Görsel', operations: ['image-gen.generate', 'image-gen.upscale'] },
+  { id: 'metin', name: 'Yazı', operations: ['llm.generate'] },
+  { id: 'muzik', name: 'Müzik ve ses efekti', operations: ['music-gen.generate', 'music-gen.sfx'] },
+  { id: 'video', name: 'Video', operations: ['video-gen.generate', 'video-gen.avatar', 'video-processing.upscale'] },
+  { id: 'dokum', name: 'Konuşmayı yazıya dökme', operations: ['stt.transcribe'] },
+  { id: 'arastirma', name: 'Araştırma ve belge', operations: ['search.web', 'search.extract', 'search.factcheck', 'ocr.document'] },
+  { id: 'stok', name: 'Hazır arşiv', operations: ['search.stock'] },
+  { id: 'sunucu', name: 'Ekran kartı', operations: [] },
 ]
 export type ProviderFact = {
   id: string
@@ -256,14 +276,14 @@ const PAID_CONFIRM = 'Hesapta otomatik bakiye yükleme kapalı. Bağlamak ücret
 const NO_FREE = 'Ücretsiz hakkı yok.'
 const STOPS = 'Bakiye bitince servis isteği reddeder.'
 const drafts: Draft[] = [
-  { id: 'google-gemini-tts', name: 'Google Gemini', sections: ['metin', 'gorsel', 'video', 'ses', 'muzik'], uses: 'Metin, özet, sınıflandırma, görsel analiz, senaryo; ücretli olarak görsel, video ve müzik', key: 'Gemini API anahtarı', freeKind: 'DAILY', free: 'Metin ve ses modellerinde ücretsiz katman; günlük sınır yalnız AI Studio hesabında yazar. Görsel, Omni video ve Lyria’da ücretsiz katman yok.', card: 'NO', license: 'Doğrulanmadı', training: 'YES', after: 'Faturalama bağlı değilse durur. Projeye faturalama bağlanırsa bütün çağrılar ücretlenir.', confirm: 'Bu anahtarın projesinde faturalama kapalı.', sharedBilling: true },
+  { id: 'google-gemini-tts', name: 'Google Gemini', sections: ['ses', 'gorsel', 'metin', 'muzik', 'video'], uses: 'Metin, özet, sınıflandırma, görsel analiz, senaryo; ücretli olarak görsel, video ve müzik', key: 'Gemini API anahtarı', freeKind: 'DAILY', free: 'Metin ve ses modellerinde ücretsiz katman; günlük sınır yalnız AI Studio hesabında yazar. Görsel, Omni video ve Lyria’da ücretsiz katman yok.', card: 'NO', license: 'Doğrulanmadı', training: 'YES', after: 'Faturalama bağlı değilse durur. Projeye faturalama bağlanırsa bütün çağrılar ücretlenir.', confirm: 'Bu anahtarın projesinde faturalama kapalı.', sharedBilling: true },
   { id: 'anthropic', name: 'Anthropic Claude', sections: ['metin', 'arastirma'], uses: 'MERCEK araştırması, kaynak karşılaştırma, uzun metin', signupUrl: 'https://platform.claude.com', keyUrl: 'https://platform.claude.com/settings/keys', pricingUrl: 'https://platform.claude.com/docs/en/about-claude/pricing', docsUrl: 'https://platform.claude.com/docs', key: 'Claude API anahtarı', freeKind: 'PAID', free: 'Opus 5.6: 4/20 $, Sonnet 5.6: 2/10 $, Haiku 5.5: 0,10/0,50 $ (1 milyon giriş/çıkış jetonu).', card: 'YES', license: 'Doğrulanmadı', training: 'NO', after: STOPS, confirm: '', managedBy: { name: 'MERCEK ayarları', href: '/admin/mercek/ayarlar' } },
   { id: 'openai', sections: ['metin', 'gorsel'], uses: 'Metin ve GPT Image görsel', key: 'OpenAI API anahtarı', freeKind: 'PAID', free: NO_FREE, card: 'YES', license: 'Doğrulanmadı', training: 'NO', after: 'Bakiye bitince durur; otomatik yükleme açıksa karttan çeker.', confirm: PAID_CONFIRM },
-  { id: 'groq', sections: ['metin', 'ses'], uses: 'Hızlı metin, Whisper ile yazıya dökme', key: 'Groq API anahtarı', freeKind: 'DAILY', free: 'Model başına günde 100 istek ve 200.000 jeton; günde 2 saat ses.', card: 'NO', license: 'Doğrulanmadı', training: 'UNKNOWN', after: 'Durur; ertesi gün yenilenir.', confirm: 'Hesabım ücretsiz planda; Developer planına geçmedim.' },
+  { id: 'groq', sections: ['metin', 'dokum'], uses: 'Hızlı metin, Whisper ile yazıya dökme', key: 'Groq API anahtarı', freeKind: 'DAILY', free: 'Model başına günde 100 istek ve 200.000 jeton; günde 2 saat ses.', card: 'NO', license: 'Doğrulanmadı', training: 'UNKNOWN', after: 'Durur; ertesi gün yenilenir.', confirm: 'Hesabım ücretsiz planda; Developer planına geçmedim.' },
   { id: 'deepseek', sections: ['metin', 'arastirma'], uses: 'Metin ve belge okuma', key: 'DeepSeek API anahtarı', freeKind: 'PAID', free: NO_FREE, card: 'UNKNOWN', license: 'Doğrulanmadı', training: 'YES', after: STOPS, confirm: PAID_CONFIRM },
-  { id: 'mistral', sections: ['metin', 'arastirma', 'ses'], uses: 'Metin, belge okuma, Voxtral yazıya dökme', key: 'Mistral API anahtarı', freeKind: 'PAID', free: 'OCR 4.1: 1.000 sayfa 4 $. Ücretsiz deneme planının API sınırı yayımlanmamış.', card: 'UNKNOWN', license: 'Doğrulanmadı', training: 'UNKNOWN', after: 'Bilinmiyor.', confirm: PAID_CONFIRM },
+  { id: 'mistral', sections: ['metin', 'arastirma', 'dokum'], uses: 'Metin, belge okuma, Voxtral yazıya dökme', key: 'Mistral API anahtarı', freeKind: 'PAID', free: 'OCR 4.1: 1.000 sayfa 4 $. Ücretsiz deneme planının API sınırı yayımlanmamış.', card: 'UNKNOWN', license: 'Doğrulanmadı', training: 'UNKNOWN', after: 'Bilinmiyor.', confirm: PAID_CONFIRM },
   { id: 'openrouter', sections: ['metin'], uses: 'Yalnız doğrulanmış ücretsiz metin uçları', key: 'OpenRouter anahtarı', freeKind: 'DAILY', free: 'Günde 50, dakikada 20 istek.', card: 'NO', license: 'Doğrulanmadı', training: 'YES', after: 'Durur; ertesi gün yenilenir.', confirm: 'Hesaba bakiye yüklemedim.' },
-  { id: 'cloudflare-workers-ai', sections: ['metin', 'gorsel', 'ses'], uses: 'Metin, FLUX görsel, Whisper; kişisel veri içeren metin için tek ücretsiz seçenek', key: 'Workers AI jetonu ve hesap kimliği', freeKind: 'DAILY', free: 'Her gün 10.000 neuron.', card: 'NO', license: 'Doğrulanmadı', training: 'NO', after: 'Workers Free planında durur; ücretli planda ücret yazar.', confirm: 'Hesabım Workers Free planında; ücretli plana geçmedim.' },
+  { id: 'cloudflare-workers-ai', sections: ['gorsel', 'metin', 'dokum'], uses: 'Metin, FLUX görsel, Whisper; kişisel veri içeren metin için tek ücretsiz seçenek', key: 'Workers AI jetonu ve hesap kimliği', freeKind: 'DAILY', free: 'Her gün 10.000 neuron.', card: 'NO', license: 'Doğrulanmadı', training: 'NO', after: 'Workers Free planında durur; ücretli planda ücret yazar.', confirm: 'Hesabım Workers Free planında; ücretli plana geçmedim.' },
   { id: 'black-forest-labs', sections: ['gorsel', 'video'], uses: 'FLUX görsel ve video', key: 'BFL API anahtarı', freeKind: 'PAID', free: NO_FREE, card: 'YES', license: 'Doğrulanmadı', training: 'UNKNOWN', after: STOPS, confirm: PAID_CONFIRM },
   { id: 'recraft', sections: ['gorsel'], uses: 'İllüstrasyon, afiş ve haber görseli', key: 'Recraft API anahtarı', freeKind: 'PAID', free: 'API’de ücretsiz hak yok. Flash 0,007 $, V4.1 0,035 $ (görsel başına).', card: 'YES', license: 'Ücretli kullanımda ticari serbest; ücretsiz planın görselleri ticari kullanılamaz', training: 'UNKNOWN', after: STOPS, confirm: PAID_CONFIRM },
   { id: 'fal', sections: ['gorsel', 'video'], uses: 'FLUX görsel, Wan 2.7 video', key: 'fal API anahtarı', freeKind: 'PAID', free: NO_FREE, card: 'YES', license: 'Doğrulanmadı', training: 'UNKNOWN', after: STOPS, confirm: PAID_CONFIRM },
@@ -274,13 +294,13 @@ const drafts: Draft[] = [
   { id: 'pixverse', sections: ['video'], uses: 'PixVerse V7 ve V6 video', key: 'PixVerse API anahtarı', freeKind: 'CREDIT', free: 'AWS Activate üyelerine 3.000 kredi. V6 720p sessiz 0,04 $/sn.', card: 'UNKNOWN', license: 'Doğrulanmadı', training: 'UNKNOWN', after: STOPS, confirm: 'Hesabımda en az 3.000 ücretsiz kredi var.' },
   { id: 'alibaba-model-studio', sections: ['gorsel', 'video'], uses: 'Wan 3.0 video, Wan ve Qwen görsel', key: 'Model Studio anahtarı ve Workspace ID', freeKind: 'CREDIT', free: 'Singapur bölgesinde bir kez 30 saniye video, 120 görsel; 90 gün.', card: 'UNKNOWN', license: 'Doğrulanmadı', training: 'UNKNOWN', after: '«Free Quota Only» açık değilse ücret yazar.', confirm: 'Konsolda «Free Quota Only» açık ve kalan haklarım listedeki kadar.' },
   { id: 'luma', sections: ['video', 'gorsel'], uses: 'Ray 3.2 video, Uni-1 görsel', key: 'Luma API anahtarı', freeKind: 'PAID', free: 'Fiyat kredi olarak yayımlanıyor; dolar karşılığı plana bağlı.', card: 'YES', license: 'Doğrulanmadı', training: 'UNKNOWN', after: STOPS, confirm: PAID_CONFIRM },
-  { id: 'agnes-ai', sections: ['gorsel', 'video'], uses: 'Kampanyada ücretsiz görsel ve 720p video', key: 'Agnes API anahtarı', freeKind: 'FREE', free: 'Şu an 0 $; bitiş tarihi yayımlanmamış.', card: 'NO', license: 'Doğrulanmadı', training: 'UNKNOWN', after: 'Bakiye yoksa durur.', confirm: 'Hesaba bakiye ve kart eklemedim, abonelik almadım.' },
+  { id: 'agnes-ai', sections: ['gorsel'], uses: 'Kampanyada ücretsiz görsel', key: 'Agnes API anahtarı', freeKind: 'FREE', free: 'Şu an 0 $; bitiş tarihi yayımlanmamış.', card: 'NO', license: 'Doğrulanmadı', training: 'UNKNOWN', after: 'Bakiye yoksa durur.', confirm: 'Hesaba bakiye ve kart eklemedim, abonelik almadım.' },
   { id: 'deapi', sections: ['video', 'muzik', 'gorsel'], uses: 'Konuşan avatar, müzik, kalite artırma', key: 'deAPI anahtarı', freeKind: 'CREDIT', free: '5 $ kredi, 30 gün.', card: 'YES', license: 'Doğrulanmadı', training: 'UNKNOWN', after: STOPS, confirm: 'Hesabımda 5 $ ücretsiz kredi var; otomatik yükleme kapalı, bakiye satın almadım.' },
   { id: 'google-cloud-tts', sections: ['ses'], uses: 'Türkçe seslendirme (çalışan bağlantı)', key: 'Google Cloud anahtarı', freeKind: 'MONTHLY', free: 'Standard ve WaveNet 4’er milyon, Chirp 3 HD 1 milyon karakter.', card: 'YES', license: 'Doğrulanmadı', training: 'NO', after: 'Faturaya yazılır; bu yüzden yerel kota kilidi şart.', confirm: 'Aylık karakter sınırlarını hesabımda doğruladım.' },
-  { id: 'azure-speech', sections: ['ses'], uses: 'Türkçe seslendirme ve 60 saniyeye kadar yazıya dökme', key: 'Azure Speech F0 anahtarı', freeKind: 'MONTHLY', free: '500.000 karakter ve 5 saat gerçek zamanlı döküm; toplu döküm F0’da yok.', card: 'UNKNOWN', license: 'Doğrulanmadı', training: 'NO', after: 'F0 katmanında durur.', confirm: 'Kaynağım F0 (ücretsiz) katmanında.' },
-  { id: 'deepgram', sections: ['ses'], uses: 'Seslendirme ve Nova-3 yazıya dökme', key: 'Deepgram anahtarı', freeKind: 'CREDIT', free: '200 $ kredi.', card: 'NO', license: 'Doğrulanmadı', training: 'OPT_OUT', after: 'Kart yoksa durur.', confirm: 'Kredim duruyor, kart ve otomatik yükleme yok.' },
-  { id: 'assemblyai', sections: ['ses'], uses: 'Uzun konuşmaları yazıya dökme', key: 'AssemblyAI anahtarı', freeKind: 'CREDIT', free: '50 $ kredi (yaklaşık 185 saat kayıt).', card: 'NO', license: 'Doğrulanmadı', training: 'OPT_OUT', after: 'Kart yoksa durur.', confirm: 'Hesabımda ücretsiz kredi var, kart eklemedim.' },
-  { id: 'elevenlabs', sections: ['ses', 'muzik'], uses: 'Seslendirme; ücretli planda müzik, efekt ve yazıya dökme', key: 'ElevenLabs anahtarı', freeKind: 'MONTHLY', free: 'Ayda 10.000 kredi yalnız kişisel kullanım; ticari yayın hakkı Starter planla başlar.', card: 'NO', license: 'Ücretsiz planda ticari kullanım yok', training: 'UNKNOWN', after: 'Durur.', confirm: 'Ücretsiz planın ticari yayın hakkı vermediğini biliyorum.' },
+  { id: 'azure-speech', sections: ['ses', 'dokum'], uses: 'Türkçe seslendirme ve 60 saniyeye kadar yazıya dökme', key: 'Azure Speech F0 anahtarı', freeKind: 'MONTHLY', free: '500.000 karakter ve 5 saat gerçek zamanlı döküm; toplu döküm F0’da yok.', card: 'UNKNOWN', license: 'Doğrulanmadı', training: 'NO', after: 'F0 katmanında durur.', confirm: 'Kaynağım F0 (ücretsiz) katmanında.' },
+  { id: 'deepgram', sections: ['ses', 'dokum'], uses: 'Seslendirme ve Nova-3 yazıya dökme', key: 'Deepgram anahtarı', freeKind: 'CREDIT', free: '200 $ kredi.', card: 'NO', license: 'Doğrulanmadı', training: 'OPT_OUT', after: 'Kart yoksa durur.', confirm: 'Kredim duruyor, kart ve otomatik yükleme yok.' },
+  { id: 'assemblyai', sections: ['dokum'], uses: 'Uzun konuşmaları yazıya dökme', key: 'AssemblyAI anahtarı', freeKind: 'CREDIT', free: '50 $ kredi (yaklaşık 185 saat kayıt).', card: 'NO', license: 'Doğrulanmadı', training: 'OPT_OUT', after: 'Kart yoksa durur.', confirm: 'Hesabımda ücretsiz kredi var, kart eklemedim.' },
+  { id: 'elevenlabs', sections: ['ses', 'muzik', 'dokum'], uses: 'Seslendirme; ücretli planda müzik, efekt ve yazıya dökme', key: 'ElevenLabs anahtarı', freeKind: 'MONTHLY', free: 'Ayda 10.000 kredi yalnız kişisel kullanım; ticari yayın hakkı Starter planla başlar.', card: 'NO', license: 'Ücretsiz planda ticari kullanım yok', training: 'UNKNOWN', after: 'Durur.', confirm: 'Ücretsiz planın ticari yayın hakkı vermediğini biliyorum.' },
   { id: 'suno', name: 'Suno', sections: ['muzik'], uses: 'Şarkı ve jingle', signupUrl: 'https://platform.suno.com', keyUrl: 'https://platform.suno.com', pricingUrl: 'https://platform.suno.com', docsUrl: 'https://platform.suno.com', key: 'Suno REST API anahtarı', freeKind: 'PAID', free: 'Fiyat ve kota hesap içinde.', card: 'UNKNOWN', license: 'Hesap açılmadan okunamadı', training: 'UNKNOWN', after: 'Bilinmiyor.', confirm: '', waiting: 'Resmî API belgesi yalnız girişten sonra açılıyor. Hesabınızla girip belge sayfasını paylaşırsanız bağdaştırıcı yazılır; gayriresmî köprü kullanılmaz.' },
   { id: 'tavily', sections: ['arastirma'], uses: 'MERCEK için web araması', key: 'Tavily anahtarı', freeKind: 'MONTHLY', free: 'Ayda 1.000 kredi.', card: 'NO', license: 'Doğrulanmadı', training: 'UNKNOWN', after: 'Durur; ay başında yenilenir.', confirm: '«Pay-as-you-go» kapalı.' },
   { id: 'firecrawl', sections: ['arastirma'], uses: 'Seçilen sayfayı temiz metne çevirme', key: 'Firecrawl anahtarı', freeKind: 'MONTHLY', free: 'Ayda 1.000 kredi.', card: 'NO', license: 'Doğrulanmadı', training: 'UNKNOWN', after: 'Durur; ay başında yenilenir.', confirm: 'Ücretsiz plandayım, otomatik yükleme kapalı.' },
@@ -289,23 +309,49 @@ const drafts: Draft[] = [
   { id: 'pixabay', sections: ['stok'], uses: 'Hazır fotoğraf ve video', key: 'Pixabay anahtarı', freeKind: 'FREE', free: 'Dakikada 100 arama.', card: 'NO', license: 'Pixabay İçerik Lisansı', training: 'UNKNOWN', after: 'Ücretli sürümü yok.', confirm: 'Anahtar bana ait.' },
   { id: 'wikimedia-commons', sections: ['stok'], uses: 'Özgür lisanslı fotoğraf', key: 'Anahtar gerekmez', freeKind: 'FREE', free: 'Ücretsiz.', card: 'NO', license: 'Dosyaya göre değişir; atıf saklanır', training: 'UNKNOWN', after: 'Ücretli sürümü yok.', confirm: 'Her dosyanın lisansına göre atıf vereceğim.' },
   { id: 'pexels', name: 'Pexels', sections: ['stok'], uses: 'Hazır fotoğraf ve video', signupUrl: 'https://www.pexels.com/api/', keyUrl: 'https://www.pexels.com/api/', pricingUrl: 'https://www.pexels.com/api/', docsUrl: 'https://www.pexels.com/api/documentation/', key: 'Pexels anahtarı', freeKind: 'FREE', free: 'Ücretsiz.', card: 'NO', license: 'Pexels Lisansı', training: 'UNKNOWN', after: 'Ücretli sürümü yok.', confirm: '', waiting: 'Pexels yeni anahtar vermeyi geçici olarak durdurdu ve sistemde kayıtlı Pexels anahtarı yok. Yeniden açılınca eklenecek.' },
+  { id: 'modal', sections: ['gorsel', 'muzik', 'video', 'sunucu'], uses: 'Kendi modellerimizle görsel, müzik ve video', signupUrl: 'https://modal.com/signup', key: 'Proxy Token (wk- ile ws- parçaları, arada nokta)', freeKind: 'MONTHLY', free: 'Ayda 30 $ ekran kartı kredisi. Hazır «Model APIs» modellerinde geçmez.', card: 'YES', license: 'Modellerin lisansına bağlı', training: 'UNKNOWN', after: 'Modal’da harcama sınırı koymadıysanız karttan çekilir.', confirm: 'Modal’da «Usage and billing» sayfasında harcama sınırını ayarladım; aylık 30 $ kredi bitince durur.' },
   { id: 'kaggle', sections: ['sunucu'], uses: 'Ses klonlama, müzik ve görsel için ücretsiz ekran kartı', key: 'Kaggle API jetonu («Generate New Token»)', freeKind: 'WEEKLY', free: 'Haftalık ekran kartı süresi Kaggle hesabından okunur.', card: 'NO', license: 'Kullanılan modele göre değişir', training: 'UNKNOWN', after: 'Durur; haftalık süre yenilenince sürer.', confirm: 'Jeton kendi Kaggle hesabıma ait.' },
   { id: 'vast-ai', sections: ['sunucu'], uses: 'Uzun ve toplu video için kiralık ekran kartı', key: 'Vast.ai API anahtarı', freeKind: 'PAID', free: NO_FREE, card: 'YES', license: 'Kullanılan modele göre değişir', training: 'UNKNOWN', after: 'Bakiye bitince kart durur; silinmeyen kartın disk ücreti işler.', confirm: 'Bağlamanın kart kiralamadığını, otomatik bakiye yüklemenin kapalı olduğunu biliyorum.' },
 ]
 
-/** Katalogdaki adres ve adla tamamlanmış bilgi. `provider`: birleşik katalog kaydını veren işlev (döngüsel içe aktarma olmasın). */
-export const providerFacts = (provider: (id: string) => CatalogProvider | undefined): ProviderFact[] => drafts.map((d) => {
+const PERIOD_KIND: Partial<Record<Period, ProviderFact['freeKind']>> = { DAY: 'DAILY', MONTH: 'MONTHLY', ONE_TIME: 'CREDIT' }
+/** Yalnız seslendirme yapan servisin bilgisi, seslendirme kataloğundan türetilir; aynı bilgi iki yere yazılmaz. */
+const voiceDraft = (c: CatalogProvider): Draft => {
+  const q = c.quotas.find((x) => PERIOD_KIND[x.period])
+  return {
+    id: c.id, sections: ['ses'], uses: c.description, key: `${c.name} anahtarı`, freeKind: q ? PERIOD_KIND[q.period]! : 'FREE', free: q ? `${q.name}: ${q.limit.toLocaleString('tr-TR')}.` : 'Şu an ücretsiz.', card: 'UNKNOWN',
+    license: c.commercialUse === 'NOT_ALLOWED' ? 'Ücretsiz planda ticari kullanım yok' : 'Doğrulanmadı', training: 'UNKNOWN', after: c.overage === 'HARD_STOP' ? 'Durur.' : c.overage === 'BILLED' ? 'Faturaya yazılır.' : 'Bilinmiyor.', confirm: 'Hesabım ücretsiz planda; otomatik yükleme kapalı.',
+  }
+}
+/** Katalogdaki adres ve adla tamamlanmış bilgi. Katalog dışarıdan verilir (döngüsel içe aktarma olmasın). */
+export const providerFacts = (provider: (id: string) => CatalogProvider | undefined, voices: CatalogProvider[] = []): ProviderFact[] => [...drafts, ...voices.filter((v) => !drafts.some((d) => d.id === v.id)).map(voiceDraft)].map((d) => {
   const c = provider(d.id)
   const site = c?.links.console ?? c?.links.docs ?? ''
-  return { ...d, name: d.name ?? c?.name ?? d.id, signupUrl: d.signupUrl ?? site, keyUrl: d.keyUrl ?? site, pricingUrl: d.pricingUrl ?? c?.links.pricing ?? site, docsUrl: d.docsUrl ?? c?.links.docs ?? site, checkedAt: PROVIDERS_CHECKED_AT }
+  // Seslendirme modeli de olan servis Seslendirme'de de görünür.
+  const sections: Section[] = voices.some((v) => v.id === d.id) && !d.sections.includes('ses') ? [...d.sections, 'ses'] : d.sections
+  return { ...d, sections, name: d.name ?? c?.name ?? d.id, signupUrl: d.signupUrl ?? site, keyUrl: d.keyUrl ?? site, pricingUrl: d.pricingUrl ?? c?.links.pricing ?? site, docsUrl: d.docsUrl ?? c?.links.docs ?? site, checkedAt: PROVIDERS_CHECKED_AT }
 })
 /**
  * Panelde gösterilmeyen servisler (kullanıcı kararı, 30 Ara 2026): ücretsiz hakkı yok, yeni anahtar vermiyor, Türkiye'den kayıt almıyor ya da hesap erişimi reddediliyor.
- * Bağdaştırıcıları durur; geri getirmek için kimliği buradan silmek yeter. Geçerli anahtarı olan servis hiçbir zaman gizlenmez.
+ * Bağdaştırıcıları durur; geri getirmek için kimliği buradan silmek yeter. Bu listedeki servis, geçerli anahtarı varsa gizlenmez.
  */
 export const RETIRED_PROVIDERS: ReadonlySet<string> = new Set([
   'openai', 'deepseek', 'mistral', 'black-forest-labs', 'recraft', 'fal', 'replicate', 'runway', 'google-vertex', 'luma', 'suno', 'pexels', 'alibaba-model-studio', 'zhipu-bigmodel',
 ])
+/**
+ * Canlı denemede üretmeyen servisler (30 Ara 2026) ve nedeni. Anahtarları olsa da panelde ve stüdyoda görünmez, yönlendirici seçmez.
+ * Hesap, anahtar ve geçmiş silinmez: anahtar kasada durur, kimlik buradan çıkarılınca servis geri gelir.
+ */
+export const UNUSABLE_PROVIDERS: ReadonlyMap<string, string> = new Map([
+  ['runware', 'Servis kredinin bittiğini bildiriyor.'],
+  ['deapi', 'Servis kredinin bittiğini bildiriyor.'],
+  ['pixverse', 'Hesapta üretim kredisi yok.'],
+  ['ditfa', 'Ücretsiz hak bitmiş.'],
+  ['fish-audio', 'Anahtar geçerli, üç üretim denemesinin üçü de 30 saniyede yanıtsız kaldı.'],
+])
+/** Servisi çalışan ama kendisi üretmeyen modeller (`sağlayıcı:model`). */
+export const UNUSABLE_MODELS: ReadonlyMap<string, string> = new Map([['agnes-ai:agnes-video-2.5-flash', 'Servis her denemede «geçici kesinti» döndürüyor (40’tan çok deneme).']])
+export const usableModel = (providerId: string, modelId: string) => !UNUSABLE_MODELS.has(`${providerId}:${modelId}`)
 export const trainingOf = (id: string): Training => drafts.find((d) => d.id === id)?.training ?? 'UNKNOWN'
 export const sharesBilling = (id: string) => Boolean(drafts.find((d) => d.id === id)?.sharedBilling)
 
@@ -340,5 +386,6 @@ export const VIDEO_MATRIX: VideoSpec[] = [
   w('FLUX', 'black-forest-labs', 'Black Forest Labs', 'flux-3.1-video', { text: true, image: true, edit: true, reference: true, audio: 'sesli', seconds: '5–20', resolution: '720p–4K', ratios: ALL }),
   w('Agnes', 'agnes-ai', 'Agnes AI', 'agnes-video-2.5-flash', { text: true, image: true, seconds: '4–12', resolution: '720p', ratios: ALL, usdPerSecond: 0, free: 'Kampanyada 0 $' }),
   w('LTX', 'deapi', 'deAPI', 'Ltx2_5_22B_Dist_INT8', { text: true, image: true, seconds: '2–10', resolution: '576p', ratios: ALL, usdPerSecond: 0.018, free: '5 $ kredi, 30 gün' }),
+  w('Wan', 'modal', 'Modal', 'wan22-5b', { text: true, image: true, audio: 'sessiz', seconds: '2–5', resolution: '480p', ratios: ALL, usdPerSecond: 0.05, free: 'Ayda 30 $ kredi', watermark: 'Yok' }),
   w('P-Video', 'runware', 'Runware', 'prunaai:p-video@0', { text: true, image: true, audio: 'seçmeli', resolution: '720p', ratios: ALL, usdPerSecond: 0.02, free: '2 $ kredi' }),
 ]

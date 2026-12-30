@@ -356,6 +356,12 @@ export function mediaEndpoint(adapterId: string | null, config: Record<string, s
     const host = `${region}.stt.speech.microsoft.com`
     return { baseUrl: `https://${host}`, hosts: [host] }
   }
+  if (adapterId === 'modal') {
+    const ws = config.workspaceId ?? ''
+    if (!/^[a-z0-9][a-z0-9-]{1,62}$/i.test(ws)) throw new AdapterError('INVALID_REQUEST')
+    const host = `${ws.toLowerCase()}--nahaber-studio.modal.run`
+    return { baseUrl: `https://${host}`, hosts: [host] }
+  }
   if (adapterId === 'google-vertex') {
     const host = 'us-central1-aiplatform.googleapis.com'
     return { baseUrl: `https://${host}`, hosts: [host] }

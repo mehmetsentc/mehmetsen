@@ -21,7 +21,7 @@ import type { PaidChoice } from '@/components/admin/aiStudio/paidChoice'
 import { longVideoCost, paidCalls, usdText } from '@/lib/aiStudio/paid'
 import { freeCapacity, freeUnsupported, type FreeCapacity as Free } from '@/lib/aiStudio/freeCapacity'
 import { readDraft, writeDraft, type PlanDraft } from './planDraft'
-import { SourcePicker, SpeechVoice, type PlacePick } from './SourcePicker'
+import { SourcePicker, SpeechVoice, type ModalState, type PlacePick } from './SourcePicker'
 import { AI_TOOLS, SCREENS, SECTIONS, type Screen, type ScreenId } from './tools'
 import { StockDrawer } from './StockDrawer'
 import { VideoLibraryPicker } from './VideoLibraryPicker'
@@ -40,7 +40,7 @@ export interface AiStudioCtl {
   openScreen: (s: Screen) => void
   /** Bu işin servis türü ve bağlı servisleri; yalnız sesle çalışan araçta null */
   kind: EngineKind | null
-  pick: PlacePick; setPick: (p: PlacePick) => void
+  modal: ModalState; pick: PlacePick; setPick: (p: PlacePick) => void
   /** Seçilen üretim yeri üretemiyorsa nedeni */
   placeBlock: string | null
   speechVoice: string; setSpeechVoice: Set<string>
@@ -383,7 +383,7 @@ function Settings({ c }: { c: AiStudioCtl }) {
         )}
       </div>
       <div className="flex flex-1 flex-col gap-5 px-[18px] py-4">
-        <SourcePicker free={free} engineOff={server} kind={c.kind} pick={c.pick} onPick={c.setPick} paidName={c.choice.on ? c.choice.name ?? 'ücretli servis' : null} planned={s.planned} voice={c.tab === 'tts' ? <SpeechVoice list value={c.speechVoice} onChange={c.setSpeechVoice} /> : undefined} />
+        <SourcePicker free={free} engineOff={server} kind={c.kind} modal={c.modal} pick={c.pick} onPick={c.setPick} paidName={c.choice.on ? c.choice.name ?? 'ücretli servis' : null} planned={s.planned} voice={c.tab === 'tts' ? <SpeechVoice list value={c.speechVoice} onChange={c.setSpeechVoice} /> : undefined} />
         {s.planned ? null : own ? (
           <>
             {free && c.tab === 'sunum' ? <SpeechVoice value={c.speechVoice} onChange={c.setSpeechVoice} /> : null}

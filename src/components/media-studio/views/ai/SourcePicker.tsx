@@ -3,28 +3,30 @@
 /** «Nerede üretilsin?»: üretim yeri (bağlı servisler, Kaggle, ekran kartı), servis seçimi ve okuma sesi. Seçimler AiStudio.tsx'te araç başına saklanır. */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { Cloud, Cpu, FlaskConical, Mic2, type LucideIcon } from 'lucide-react'
+import { Cloud, Cpu, FlaskConical, Mic2, Zap, type LucideIcon } from 'lucide-react'
 import { reelsCall, voiceLabel, type VoicesResponse } from '@/components/admin/social/reelsApi'
 import type { TtsUsage } from '@/components/admin/social/TtsUsageMeters'
 import { useVoicePlayer } from '@/components/admin/social/useVoicePlayer'
 import { L, num, unitLabel } from '@/components/admin/apiMerkezi/client'
 import { WAITS, type FreeCapacity as Free } from '@/lib/aiStudio/freeCapacity'
-import type { EngineKind } from '@/lib/apiCenter/media'
+import type { EngineKind, MediaKind } from '@/lib/apiCenter/media'
 import { voiceReason, type ApiVoicesResponse } from '@/lib/reels/apiVoiceRules'
 import { cn } from '@/lib/utils'
 import { Button, Drawer, ErrorState, Note, Skeleton } from '../../ui'
 import { voiceRows, VoiceBrowser, type VoiceRow } from './VoiceBrowser'
 
-export type Place = 'api' | 'kaggle' | 'gpu'
+export type Place = 'api' | 'modal' | 'kaggle' | 'gpu'
 export type PlacePick = { place: Place; provider: string }
 /** Seçilen yer bugün üretemiyorsa nedeni; başka yere sessizce geçilmez. */
 export const PLACE_BLOCK: Record<Place, string | null> = {
   api: null,
+  modal: null,
   kaggle: 'Kaggle henüz stüdyoya bağlı değil; bu seçimle üretim yapılamaz.',
   gpu: 'Ekran kartı henüz bağlı değil; bu seçimle üretim yapılamaz.',
 }
 const PLACES: ReadonlyArray<{ id: Place; name: string; sub: string; icon: LucideIcon; tint: string }> = [
   { id: 'api', name: 'Ücretsiz API', sub: 'Bağlı servisler', icon: Cloud, tint: 'text-[rgb(var(--st-src-api))]' },
+  { id: 'modal', name: 'Modal', sub: 'Kendi modellerimiz', icon: Zap, tint: 'text-[rgb(var(--st-src-modal))]' },
   { id: 'kaggle', name: 'Kaggle', sub: 'Bağlı değil', icon: FlaskConical, tint: 'text-[rgb(var(--st-src-kaggle))]' },
   { id: 'gpu', name: 'Ekran kartı', sub: 'Bağlı değil', icon: Cpu, tint: 'text-[rgb(var(--st-src-gpu))]' },
 ]
@@ -46,14 +48,15 @@ function Row({ on, name, note, tag, warn, off, onClick }: { on: boolean; name: s
 function Services({ kind, free, provider, onProvider, paidName }: { kind: EngineKind | null; free: Free; provider: string; onProvider: (id: string) => void; paidName: string | null }) {
   // Üretebilen önce, sırada bekleten sonra; hiç üretemeyen en altta ve seçilemez.
   const usable = (p: EngineKind['providers'][number]) => (p.ready ? 0 : WAITS.includes(p.reason ?? '') ? 1 : 2)
-  const list = [...(kind?.providers ?? [])].sort((a, b) => usable(a) - usable(b))
+  const modal = kind?.providers.some((p) => p.id === 'modal' && p.ready)
+  const list = (kind?.providers ?? []).filter((p) => p.id !== 'modal').sort((a, b) => usable(a) - usable(b))
   if (paidName) return <p className={cn(box, 'px-3 py-2.5 text-[13px] text-[rgb(var(--color-body))]')}>Bu iş için {paidName} seçili.</p>
   if (free.reason === 'NO_FREE_SERVICE') return <p className={cn(box, 'px-3 py-2.5 text-[13px] text-[rgb(var(--color-body))]')}>Bağlı servislerde bu işi yapan yok. Ekran kartı bağlanınca burada açılacak.</p>
   return (
     <div className={box}>
-      {list.length ? (
+      {list.length || modal ? (
         <div role="radiogroup" aria-label="Servis">
-          <Row on={!provider} name="Otomatik" note="Hakkı olan servis kendiliğinden seçilir" onClick={() => onProvider('')} />
+          <Row on={!provider} name="Otomatik" note={modal ? 'Hakkı olan servis seçilir; hiçbiri yoksa Modal kullanılır' : 'Hakkı olan servis kendiliğinden seçilir'} onClick={() => onProvider('')} />
           {list.map((p) => (
             <Row
               key={p.id} on={provider === p.id} name={p.name} warn={!p.ready} off={usable(p) === 2} onClick={() => onProvider(p.id)}
@@ -68,12 +71,40 @@ function Services({ kind, free, provider, onProvider, paidName }: { kind: Engine
   )
 }
 
-export function SourcePicker({ free, engineOff, kind, pick, onPick, paidName, planned, voice }: {
+/** Modal'ın bu araçtaki durumu. `none`: bu iş için modelimiz yok; `off`: hesap bağlı değil. */
+export type ModalState = 'ready' | 'wait' | 'off' | 'none'
+const MODAL_KINDS: ReadonlyArray<MediaKind | null> = ['image', 'video', 'music']
+export function modalState(kindId: MediaKind | null, kind: EngineKind | null): ModalState {
+  if (!MODAL_KINDS.includes(kindId)) return 'none'
+  const p = kind?.providers.find((x) => x.id === 'modal')
+  return !p ? 'off' : p.ready ? 'ready' : WAITS.includes(p.reason ?? '') ? 'wait' : 'off'
+}
+export const MODAL_BLOCK: Record<ModalState, string | null> = {
+  ready: null, wait: null, off: 'Modal henüz bağlı değil; bu seçimle üretim yapılamaz.', none: 'Modal’da bu araç için model yok; başka bir üretim yeri seçin.',
+}
+const MODAL_LABEL: Record<ModalState, string> = { ready: 'Hazır', wait: 'Sırada bekler', off: 'Bağlı değil', none: 'Bu araçta yok' }
+function ModalPlace({ state, kind }: { state: ModalState; kind: EngineKind | null }) {
+  const p = kind?.providers.find((x) => x.id === 'modal')
+  const q = p?.quotas[0]
+  return (
+    <div className={cn(box, 'space-y-1 px-3 py-2.5 text-[13px] text-[rgb(var(--color-body))]')}>
+      {state === 'none' ? <p>{MODAL_BLOCK.none}</p> : state === 'off' || !p ? <p>Modal henüz bağlı değil. Bağlanınca görsel, video ve müzik kendi modellerimizle, aylık krediden üretilir. <Link href="/admin/api-merkezi/ai-servisleri" className="st-link text-[13px]">API Merkezi’nden bağlayın</Link></p> : (
+        <>
+          <p className="flex justify-between gap-3"><span className="font-medium text-[rgb(var(--color-text))]">{p.models.join(', ')}</span>{q ? <span className="shrink-0 tabular-nums">{num(q.remaining, 2)} / {num(q.limit, 2)} $ kaldı</span> : null}</p>
+          <p>{state === 'wait' ? WAIT[p.reason ?? ''] ?? L(p.reason) : 'Kart yalnız bu iş için açılır ve bitince kapanır. İlk iş birkaç dakika sürebilir.'}</p>
+        </>
+      )}
+    </div>
+  )
+}
+
+export function SourcePicker({ free, engineOff, kind, modal, pick, onPick, paidName, planned, voice }: {
   /** Ücretsiz motorun bu araçtaki durumu; motor kapalıysa null */
   free: Free | null
   /** Motor kapalıyken geçerli olan eski üretim sunucusunun durumu */
   engineOff: { label: string; text: string }
   kind: EngineKind | null
+  modal: ModalState
   pick: PlacePick
   onPick: (p: PlacePick) => void
   paidName: string | null
@@ -81,23 +112,24 @@ export function SourcePicker({ free, engineOff, kind, pick, onPick, paidName, pl
   /** Yalnız sesle çalışan araç: servis yerine okuma sesi seçilir */
   voice?: React.ReactNode
 }) {
-  const state = planned ? 'Henüz kurulmadı' : pick.place === 'kaggle' ? 'Bağlı değil' : !free ? engineOff.label : pick.place !== 'api' ? 'Bağlı değil' : free.reason === 'NO_FREE_SERVICE' ? 'Servis yok' : !free.ready ? 'Servis eksik' : free.reason ? 'Sırada bekler' : 'Hazır'
+  const state = planned ? 'Henüz kurulmadı' : pick.place === 'kaggle' ? 'Bağlı değil' : !free ? engineOff.label : pick.place === 'modal' ? MODAL_LABEL[modal] : pick.place !== 'api' ? 'Bağlı değil' : free.reason === 'NO_FREE_SERVICE' ? 'Servis yok' : !free.ready ? 'Servis eksik' : free.reason ? 'Sırada bekler' : 'Hazır'
   return (
     <section aria-label="Üretim yeri">
       <div className="mb-2 flex items-baseline justify-between gap-3"><h2 className="text-[15px] font-semibold text-[rgb(var(--color-text))]">Nerede üretilsin?</h2><span data-ai-state className="text-[13px] text-[rgb(var(--color-muted))]">{state}</span></div>
-      <div role="radiogroup" aria-label="Üretim yeri" className="grid grid-cols-3 gap-2">
+      <div role="radiogroup" aria-label="Üretim yeri" className="grid grid-cols-2 gap-2">
         {PLACES.map((p) => {
           const on = pick.place === p.id
           return (
-            <button key={p.id} type="button" role="radio" aria-checked={on} onClick={() => onPick({ ...pick, place: p.id })} className={cn('flex min-h-[92px] flex-col justify-between gap-2 rounded-[14px] p-[11px] text-left', on ? 'bg-[rgb(var(--st-brand-soft))] ring-[1.5px] ring-inset ring-[rgb(var(--st-accent))]' : 'bg-[rgb(var(--color-surface))] hover:bg-[rgb(var(--st-hover))]')}>
+            <button key={p.id} type="button" role="radio" aria-checked={on} onClick={() => onPick({ ...pick, place: p.id })} className={cn('flex min-h-[84px] flex-col justify-between gap-2 rounded-[14px] p-[11px] text-left', on ? 'bg-[rgb(var(--st-brand-soft))] ring-[1.5px] ring-inset ring-[rgb(var(--st-accent))]' : 'bg-[rgb(var(--color-surface))] hover:bg-[rgb(var(--st-hover))]')}>
               <p.icon className={cn('h-5 w-5', p.tint)} strokeWidth={1.7} aria-hidden="true" />
-              <span><span className="block text-[14px] font-semibold leading-tight text-[rgb(var(--color-text))]">{p.name}</span><span className="mt-0.5 block text-[12.5px] leading-4 text-[rgb(var(--color-body))]">{!free && p.id === 'api' ? 'Kapalı' : !free && p.id === 'gpu' ? engineOff.label : p.sub}</span></span>
+              <span><span className="block text-[14px] font-semibold leading-tight text-[rgb(var(--color-text))]">{p.name}</span><span className="mt-0.5 block text-[12.5px] leading-4 text-[rgb(var(--color-body))]">{!free && p.id === 'api' ? 'Kapalı' : !free && p.id === 'gpu' ? engineOff.label : free && p.id === 'modal' && modal !== 'ready' ? MODAL_LABEL[modal] : p.sub}</span></span>
             </button>
           )
         })}
       </div>
       {planned ? <p className={cn(box, 'px-3 py-2.5 text-[13px] text-[rgb(var(--color-body))]')}>{planned}</p>
         : pick.place === 'kaggle' ? <p className={cn(box, 'px-3 py-2.5 text-[13px] text-[rgb(var(--color-body))]')}>Kaggle bağlantısı henüz kurulmadı. Bağlanınca haftalık ücretsiz süreniz burada görünecek.</p>
+        : pick.place === 'modal' && free ? <ModalPlace state={modal} kind={kind} />
         : pick.place === 'gpu' && free ? <p className={cn(box, 'px-3 py-2.5 text-[13px] text-[rgb(var(--color-body))]')}>Kiralık ekran kartı henüz bağlı değil. Bağlanınca kart seçimi, saatlik fiyat ve kapanma süresi burada açılacak.</p>
         : !free ? <p className={cn(box, 'px-3 py-2.5 text-[13px] text-[rgb(var(--color-body))]')}>{engineOff.text}</p>
         : voice ?? <Services kind={kind} free={free} provider={pick.provider} onProvider={(provider) => onPick({ ...pick, provider })} paidName={paidName} />}

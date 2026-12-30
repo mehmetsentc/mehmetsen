@@ -228,6 +228,7 @@ html :where(.st-menu-item > svg) { @apply h-4 w-4 shrink-0 text-[rgb(var(--color
   --st-src-api: 13 104 92;
   --st-src-kaggle: 36 92 173;
   --st-src-gpu: 181 31 54;
+  --st-src-modal: 21 108 66;
 }
 html.dark .st-pro {
   --bg-base: 11 11 13;
@@ -252,6 +253,7 @@ html.dark .st-pro {
   --st-src-api: 127 214 192;
   --st-src-kaggle: 143 188 255;
   --st-src-gpu: 255 157 171;
+  --st-src-modal: 134 224 168;
 }
 html :where(.st-pro) { @apply flex flex-wrap items-stretch gap-2.5 rounded-[22px] bg-[rgb(var(--color-bg))] p-2.5 text-[14px] text-[rgb(var(--color-text))] max-sm:-mx-3 max-sm:rounded-none max-sm:p-2; }
 html :where(.st-pro-nav) { @apply flex w-[84px] shrink-0 flex-col gap-1.5 rounded-[18px] bg-[rgb(var(--color-card))] px-2 py-4 max-lg:w-full max-lg:flex-row max-lg:py-2; }

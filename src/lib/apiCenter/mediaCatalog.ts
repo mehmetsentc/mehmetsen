@@ -151,6 +151,17 @@ export type MediaGuide = {
 }
 export const MEDIA_GUIDE: MediaGuide[] = [
   {
+    id: 'modal', use: ['görsel', 'video', 'müzik'], gives: 'Her ay 30 $ ekran kartı kredisi. Görsel, 5 saniyelik video ve 5 dakikaya kadar müzik kendi modellerimizle üretilir.',
+    signupUrl: 'https://modal.com/signup', keyUrl: 'https://modal.com/settings/proxy-auth-tokens',
+    steps: [
+      'Üretim uygulaması Modal hesabınıza yüklenmiş olmalı (bir kez yapılır).',
+      'Modal’da «Usage and billing» sayfasında «Set spend limit» ile sınır koyun; kredi bitince karttan çekilmesin.',
+      '«Proxy Auth Tokens» sayfasında «+ New Token» ile anahtar oluşturun. «Model APIs» sayfasındaki örnekler bu iş için kullanılmaz.',
+      'Token ID ile Token Secret’i arada nokta olacak biçimde tek satır girin: wk-….ws-…',
+    ],
+    confirm: 'Modal’da harcama sınırını ayarladım; aylık 30 $ kredi bitince durur.', note: 'Kart yalnız iş gelince açılır ve iş bitince kapanır. İlk iş, model karta yüklenirken birkaç dakika sürebilir.',
+  },
+  {
     id: 'deapi', use: ['avatar', 'müzik', 'kalite', 'video', 'görsel'], gives: 'Bir kez 5 $ kredi, 30 gün geçerli; yaklaşık 50–80 beş saniyelik video. Günde en çok 15 video ve 15 avatar klibi.',
     signupUrl: 'https://app.deapi.ai/', keyUrl: 'https://app.deapi.ai/settings/api-keys',
     steps: ['Açılan sayfada yeni hesap oluşturun; 5 $ kredinin açılması için kart doğrulaması istenir (sanal ve ön ödemeli kart kabul edilmiyor).', 'Otomatik bakiye yüklemeyi açmayın, bakiye satın almayın.', 'Panelde «API Keys» bölümünden normal (admin olmayan) anahtar oluşturup kopyalayın.'],
@@ -162,7 +173,7 @@ export const MEDIA_GUIDE: MediaGuide[] = [
     steps: ['Google hesabınızla ya da e-postayla girin.', '«API Keys» → «Create API Key» ile anahtar oluşturup kopyalayın.'], confirm: 'Hesabım ücretsiz planda; Developer planına geçmedim.', note: 'Video çevirisinde konuşmayı yazıya döker.',
   },
   {
-    id: 'agnes-ai', use: ['görsel', 'video'], gives: 'Görsel ve 720p video şu an 0 $; dakikada 20 görsel, 1 video. Bitiş tarihi yayımlanmamış.',
+    id: 'agnes-ai', use: ['görsel'], gives: 'Görsel şu an 0 $; dakikada 20 görsel. Bitiş tarihi yayımlanmamış.',
     signupUrl: 'https://platform.agnes-ai.com/', keyUrl: 'https://platform.agnes-ai.com/',
     steps: ['Google hesabınızla ya da e-postayla kaydolun.', 'Konsolda «API Key» bölümünden yeni anahtar oluşturun; anahtar bir kez gösterilir, hemen kopyalayın.', 'Token Plan ya da bakiye satın almayın.'],
     confirm: 'Hesaba bakiye ve kart eklemedim, abonelik almadım.',

@@ -29,7 +29,7 @@ export type Upload = { bytes: Buffer; name: string; type: string }
 export type SpeechSegment = { start: number; end: number; text: string }
 export type MediaFile = { url: string } | { bytes: Buffer }
 export type MediaStart = { file: MediaFile; actual?: Partial<Record<Metric, number>> } | { task: string } | { segments: SpeechSegment[] }
-export type MediaState = { state: 'running' } | { state: 'done'; file: MediaFile; actual?: Partial<Record<Metric, number>> } | { state: 'done'; segments: SpeechSegment[]; actual?: Partial<Record<Metric, number>> } | { state: 'failed'; code: UpstreamError }
+export type MediaState = { state: 'running' } | { state: 'done'; file: MediaFile; actual?: Partial<Record<Metric, number>> } | { state: 'done'; segments: SpeechSegment[]; actual?: Partial<Record<Metric, number>> } | { state: 'failed'; code: UpstreamError; /** Başarısız işte de harcanan tutar */ actual?: Partial<Record<Metric, number>> }
 /** `source`: aranacak arşiv; boşsa yönlendirici seçer. */
 export type StockQuery = { q: string; kind: 'image' | 'video'; orientation: 'all' | 'horizontal' | 'vertical'; id?: string; source?: string }
 export type StockItem = { id: string; kind: 'image' | 'video'; tags: string; author: string; pageUrl: string; previewUrl: string; fileUrl: string; width: number; height: number; duration: number | null; /** Lisans adı ve atıf metni; dosyayla birlikte saklanır */ license: string; licenseUrl: string; attribution: string }

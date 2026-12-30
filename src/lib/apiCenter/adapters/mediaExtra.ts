@@ -102,6 +102,10 @@ const runwayKey = (c: AdapterContext) => ({ ...bearer(c), 'x-runway-version': '2
 const LUMA_CREDITS = { image: 14, five: 100, ten: 300 }
 const strip = (html: unknown) => str(html).replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200)
 
+const MODAL = { image: 'flux2-klein-4b', video: 'wan22-5b', music: 'ace-step-15' } as const
+/** Uygulama yayında değilken Modal'ın kendisi 404 döner. */
+const modalProblem = (r: UpstreamResponse): UpstreamError | null => (r.status === 404 ? 'MODEL_UNAVAILABLE' : http(r))
+
 export const EXTRA_MEDIA: MediaAdapter[] = [
   {
     // Metin modelleri adapters/text.ts içindedir; aynı kayıtta birleşir.
@@ -346,6 +350,32 @@ export const EXTRA_MEDIA: MediaAdapter[] = [
       }),
     },
     check: (c) => get(url(c, '/w/api.php?action=query&meta=siteinfo&format=json'), { 'user-agent': 'media-library/1.0' }), checkProblem: http,
+  },
+  {
+    // Kendi uygulamamız: services/modal/nahaber_studio.py. Kart süresi ücretli olduğu için «Otomatik»te en son denenir.
+    id: 'modal', models: Object.values(MODAL), problem: modalProblem, last: true,
+    fits: (i) => (i.model === MODAL.video ? i.seconds >= 2 && i.seconds <= 5 : i.model === MODAL.music ? i.seconds >= 10 && i.seconds <= 300 : true),
+    usage: (i) => (i.model === MODAL.music ? { AUDIO_SECOND: i.seconds } : byUnit(i)),
+    start: (c, i) => {
+      const side = (n: number) => Math.min(1536, Math.max(256, Math.round(n / 16) * 16))
+      const [width, height] = i.model === MODAL.music ? [0, 0] : i.model === MODAL.image ? [side(i.width), side(i.height)] : ({ '16:9': [832, 480], '9:16': [480, 832], '1:1': [640, 640] } as const)[ratio(i)]
+      return post(url(c, '/jobs'), bearer(c), {
+        model: i.model, prompt: i.prompt.slice(0, 4000), width, height, seconds: Math.round(i.seconds),
+        ...(i.model === MODAL.video && i.image ? { image: i.image.dataUri.replace(/^data:[^,]*,/, '') } : {}),
+        ...(i.model === MODAL.music && i.lyrics?.trim() ? { lyrics: i.lyrics.trim(), ...(i.language ? { language: i.language } : {}) } : {}),
+      })
+    },
+    parseStart: (r) => taskOf(parseJson(r).id),
+    poll: (c, t) => get(url(c, `/jobs/${encodeURIComponent(t)}`), bearer(c)),
+    parsePoll: (r) => {
+      const d = parseJson(r)
+      if (d.state !== 'done') return { state: 'running' }
+      const paid = num(d.usd)
+      const actual = paid !== null ? { actual: { USD: paid } } : {}
+      return d.error ? { state: 'failed', code: d.error === 'TIMEOUT' ? 'TIMEOUT' : 'PROVIDER_ERROR', ...actual } : { state: 'done', file: base64(d.file), ...actual }
+    },
+    // Kart açmaz; uygulamanın yayında ve anahtarın geçerli olduğunu gösterir.
+    check: (c) => get(url(c, '/health'), bearer(c)), checkProblem: modalProblem,
   },
   {
     // Uçlar Kaggle'ın resmî kagglesdk kaynağından (30 Ara 2026). İş gönderme henüz bağlı değil.

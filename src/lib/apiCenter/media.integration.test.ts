@@ -5,7 +5,7 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import sharp from 'sharp'
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FAKE_DATABASE_URL, installNeonLocal, runScript, runSql } from '../../../tests/api-center/neonLocal.mjs'
 import { setTransportForTests, UpstreamFailure, type UpstreamRequest, type UpstreamResponse } from './upstream'
 
@@ -95,6 +95,13 @@ describe.skipIf(!PORT)('Ücretsiz medya motoru', () => {
     restore()
     await runSql(PORT, 'postgres', [{ query: `drop database ${DB} with (force)` }])
   })
+  /** Panelden kaldırılmış servisin bağdaştırıcısı durur; davranışı yalnız kendi testinde görünür kılınarak sınanır. */
+  const unhide = async (...ids: string[]) => {
+    const c = await import('./providerCatalog')
+    for (const m of [c.UNUSABLE_PROVIDERS, c.UNUSABLE_MODELS] as Array<Map<string, string>>) for (const id of ids) if (m.has(id)) { hiddenBack.push([m, id, m.get(id)!]); m.delete(id) }
+  }
+  const hiddenBack: Array<[Map<string, string>, string, string]> = []
+  afterEach(() => { for (const [m, id, why] of hiddenBack.splice(0)) m.set(id, why) })
   beforeEach(async () => {
     vi.unstubAllEnvs()
     const env = { DATABASE_URL: FAKE_DATABASE_URL, API_CENTER_KEK: `t:${'ab'.repeat(32)}`, API_CENTER_ENVIRONMENT: 'production', API_CENTER_ADMIN_ENABLED: 'true', API_GATEWAY_ENABLED: 'true', API_GATEWAY_MEDIA_ENABLED: 'true', API_USAGE_METERING_ENABLED: 'true' }
@@ -157,6 +164,7 @@ describe.skipIf(!PORT)('Ücretsiz medya motoru', () => {
   })
 
   it('yedek izni verilmemiş servise kendiliğinden geçmez', async () => {
+    await unhide('runware')
     await connect('cloudflare-workers-ai', CF)
     await connect('runware')
     upstream = () => json({ errors: [{ message: 'x' }] }, 503)
@@ -166,6 +174,7 @@ describe.skipIf(!PORT)('Ücretsiz medya motoru', () => {
   })
 
   it('servis hata verirse yalnız yedek izni olan servise geçer; zaman aşımında geçmez', async () => {
+    await unhide('runware')
     await connect('cloudflare-workers-ai', CF)
     await connect('runware', { fallback: true })
     upstream = (r) => (r.url.includes('cloudflare') ? json({ errors: [{ message: 'x' }] }, 503) : r.url.includes('runware') ? json({ data: [{ imageURL: 'https://im.runware.test/a.jpg', cost: 0.0011 }] }) : file(photo))
@@ -181,6 +190,7 @@ describe.skipIf(!PORT)('Ücretsiz medya motoru', () => {
   })
 
   it('elle seçilen servis kullanılır; hata verirse yedeğe geçilmez', async () => {
+    await unhide('runware')
     await connect('cloudflare-workers-ai', CF)
     await connect('runware', { fallback: true })
     upstream = (r) => (r.url.includes('runware') ? json({ data: [{ imageURL: 'https://im.runware.test/a.jpg', cost: 0.0011 }] }) : file(photo))
@@ -266,6 +276,7 @@ describe.skipIf(!PORT)('Ücretsiz medya motoru', () => {
   })
 
   it('Agnes: ücretsiz modelle görsel ve video üretir; kampanya biterse ücretliye geçmez', async () => {
+    await unhide('agnes-ai:agnes-video-2.5-flash')
     await connect('agnes-ai')
     let paid = false
     upstream = (r) => {
@@ -303,6 +314,7 @@ describe.skipIf(!PORT)('Ücretsiz medya motoru', () => {
   })
 
   it('deAPI: avatar sesi dosya olarak gider, ayrılan tutar servisin bildirdiği gerçek tutara iner', async () => {
+    await unhide('deapi')
     await connect('deapi')
     upstream = (r) => (r.method === 'POST' ? json({ data: { request_id: 'req-1' } }) : r.url.includes('/jobs/') ? json({ data: { status: 'done', result_url: 'https://cdn.test/v.mp4', price: { amount: 0.04, currency: 'USD' } } }) : file(MP4))
     const { startMedia, pollMedia, engineStatus } = await import('./media')
@@ -324,6 +336,7 @@ describe.skipIf(!PORT)('Ücretsiz medya motoru', () => {
   })
 
   it('deAPI görseli iş olarak döner; stüdyo aynı turda bekleyip bitirir', async () => {
+    await unhide('deapi')
     await connect('deapi')
     upstream = (r) => (r.method === 'POST' ? json({ data: { request_id: 'req-2' } }) : r.url.includes('/jobs/') ? json({ data: { status: 'done', result_url: 'https://cdn.test/g.png' } }) : file(photo))
     const { createApiJob, advanceApiJob } = await import('@/lib/aiStudio/apiEngine')
@@ -381,6 +394,7 @@ describe.skipIf(!PORT)('Ücretsiz medya motoru', () => {
   const calls = (part: string) => seen.filter((r) => r.url.includes(part)).length
 
   it('kota dolar, kredi biter: servis kendiliğinden ücretliye ya da yedeğe geçmez', async () => {
+    await unhide('runware')
     await paidOpenAi()
     await connect('cloudflare-workers-ai', { ...CF, limit: 1 })
     await connect('runware', { limit: 0.000001 })
@@ -563,7 +577,7 @@ describe.skipIf(!PORT)('Ücretsiz medya motoru', () => {
 
   it('panel: anahtarsız servis hazır görünmez, anahtar dönmez; anahtarsız kaynak bağlanır ve lisansıyla arar', async () => {
     const list = await services()
-    expect(list).toHaveLength(22)
+    expect(list).toHaveLength(29)
     expect(list.filter((s) => !s.keyHint && !s.external && s.state.startsWith('READY')).map((s) => s.id)).toEqual([])
     await connect('wikimedia-commons')
     upstream = (r) => (r.url.includes('wikimedia') && r.url.includes('api.php') ? json({ query: { pages: [{ pageid: 9, title: 'File:Liman.jpg', imageinfo: [{ url: 'https://upload.wikimedia.org/l.jpg', thumburl: 'https://upload.wikimedia.org/t.jpg', width: 1200, height: 800, mime: 'image/jpeg', descriptionurl: 'https://commons.wikimedia.org/wiki/File:Liman.jpg', extmetadata: { LicenseShortName: { value: 'CC BY-SA 4.0' }, LicenseUrl: { value: 'https://creativecommons.org/licenses/by-sa/4.0' }, Artist: { value: '<a href="x">Ayşe</a>' } } }] }] } }) : file(photo))
@@ -628,6 +642,48 @@ describe.skipIf(!PORT)('Ücretsiz medya motoru', () => {
     expect([...new Set(seen.map((r) => r.url))].sort()).toEqual(['https://console.vast.ai/api/v0/users/current/', 'https://www.kaggle.com/api/v1/kernels/quota'])
   })
 
+  it('üretmeyen servis anahtarı olsa da panelde ve üretimde yok; anahtarı silinmez, kasada görünür', async () => {
+    await connect('runware'); await connect('agnes-ai')
+    const { engineStatus, startMedia } = await import('./media')
+    for (const p of ['providers', 'ai-services', 'models', 'quotas', 'media']) expect(JSON.stringify(await must('GET', p)), p).not.toMatch(/"(id|providerId|provider)":"(runware|deapi|pixverse|ditfa|fish-audio)"/)
+    expect((await must('GET', 'credentials')).credentials).toHaveLength(2)
+    const e = await engineStatus()
+    expect([e.image.providers.map((p) => p.id), e.video.providers.map((p) => p.id)]).toEqual([['agnes-ai'], []])
+    expect((await service('agnes-ai')).models.map((m: Doc) => m.id)).not.toContain('agnes-video-2.5-flash')
+    expect((await startMedia({ ...image, requestId: 'u1', provider: 'runware' })).kind).toBe('none')
+    expect(seen).toHaveLength(0)
+  })
+
+  it('Modal: kendi uygulamamıza gider, iş bitince ve düşünce gerçek tutar yazılır; Otomatik’te en son denenir', async () => {
+    await connect('cloudflare-workers-ai', CF)
+    await connect('modal', { config: { workspaceId: 'Ornek-Alan' }, fallback: true })
+    let out: Doc = { state: 'running' }
+    upstream = (r) => (r.url.includes('cloudflare') ? json({ result: { image: photo.toString('base64') } }) : r.method === 'POST' ? json({ id: 'fc-1' }) : json(out, out.state === 'running' ? 202 : 200))
+    const { startMedia, pollMedia, engineStatus } = await import('./media')
+    const e = await engineStatus()
+    expect(['image', 'video', 'music'].map((k) => e[k as 'image'].providers.some((p) => p.id === 'modal' && p.ready))).toEqual([true, true, true])
+    expect(await startMedia({ ...image, requestId: 'm0' })).toMatchObject({ kind: 'file', provider: 'Cloudflare Workers AI' })
+    seen = []
+    const v = await startMedia({ ...image, kind: 'video', width: 704, height: 1280, seconds: 5, image: { dataUri: 'data:image/jpeg;base64,AAAA', url: 'https://files.test/k.jpg' }, requestId: 'm1', provider: 'modal' })
+    if (v.kind !== 'task') throw new Error(JSON.stringify(v))
+    expect(seen[0]!.url).toBe('https://ornek-alan--nahaber-studio.modal.run/jobs')
+    expect(JSON.parse(seen[0]!.body!.toString())).toEqual({ model: 'wan22-5b', prompt: image.prompt, width: 480, height: 832, seconds: 5, image: 'AAAA' })
+    expect(await pollMedia(v.task)).toEqual({ state: 'running' })
+    out = { state: 'done', file: MP4.toString('base64'), type: 'video/mp4', usd: 0.21 }
+    expect(await pollMedia(v.task)).toMatchObject({ state: 'done', provider: 'Modal' })
+    const m = await startMedia({ ...image, kind: 'music', seconds: 60, lyrics: 'söz', language: 'tr', image: null, requestId: 'm2', provider: 'modal' } as never)
+    if (m.kind !== 'task') throw new Error(JSON.stringify(m))
+    expect(JSON.parse(seen.at(-1)!.body!.toString())).toMatchObject({ model: 'ace-step-15', width: 0, seconds: 60, lyrics: 'söz', language: 'tr' })
+    out = { state: 'done', error: 'TIMEOUT', usd: 0.4 }
+    expect(await pollMedia(m.task)).toMatchObject({ state: 'failed', code: 'TIMEOUT' })
+    const usd = await q(`select c.used::float8 u, c.reserved::float8 r from api_quota_counters c join api_quota_policies p on p.id = c.policy_id where p.provider_id = 'modal' and p.metric = 'USD'`)
+    expect(Number(usd[0].u)).toBeCloseTo(0.61, 5)
+    expect(Number(usd[0].r)).toBe(0)
+    out = { state: 'done' }
+    upstream = () => json({}, 404)
+    expect((await startMedia({ ...image, requestId: 'm3', provider: 'modal' }))).toMatchObject({ kind: 'failed', code: 'MODEL_UNAVAILABLE' })
+  })
+
   it('kaldırılan servis panelin hiçbir listesinde yok; anahtarı varsa görünür, iptal edilince yine kalkar', async () => {
     const { RETIRED_PROVIDERS } = await import('./providerCatalog')
     const paths = ['catalog', 'providers', 'ai-services', 'media', 'models', 'quotas', 'balances', 'routing', 'credentials']
@@ -664,7 +720,7 @@ describe.skipIf(!PORT)('Ücretsiz medya motoru', () => {
     expect(a).toHaveLength(RADAR_WATCHES.length)
     expect(a.every((x: Doc) => Number(x.n) === 1)).toBe(true)
     const m = await must('GET', 'media')
-    expect(m.services).toHaveLength(7)
+    expect(m.services).toHaveLength(5)
     expect(m.radar.items[0].state).toBe('gone')
   })
 })
