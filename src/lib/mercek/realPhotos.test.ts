@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { dateOf, isFree, peopleOf, spellings, wordsOf } from './findable'
-import { photoOf, type WikiGet } from './realPhotos'
+import { photoOf, type WikiGet, wikiGet } from './realPhotos'
 
 const slot = (add: string, kind = 'PHOTO') => ({ add, kind })
 describe('ücretsiz bulunabilen yerler', () => {
@@ -51,5 +51,20 @@ describe('gerçek fotoğraf', () => {
   it('projede duran fotoğraf yerine kişinin başka fotoğrafı seçilir', async () => {
     const used = new Set(['https://commons.wikimedia.org/Ada Kaya.jpg'])
     expect((await photoOf('Ada Kaya', used, wiki([person], [info('Ada Kaya.jpg')], [info('Ada Kaya konser.jpg')])))?.file).toBe('File:Ada Kaya konser.jpg')
+  })
+})
+
+describe('arşiv yanıtları', () => {
+  it('aynı soru bir daha sorulmaz; hatalı yanıt saklanmaz', async () => {
+    const ask = vi.fn(async () => new Response(JSON.stringify({ query: { pages: [] } })))
+    vi.stubGlobal('fetch', ask)
+    await wikiGet('tr.wikipedia.org', { titles: 'Deneme' })
+    await wikiGet('tr.wikipedia.org', { titles: 'Deneme' })
+    expect(ask).toHaveBeenCalledTimes(1)
+    ask.mockImplementation(async () => new Response('', { status: 404 }))
+    await expect(wikiGet('tr.wikipedia.org', { titles: 'Başka' })).rejects.toThrow('WIKI_404')
+    await expect(wikiGet('tr.wikipedia.org', { titles: 'Başka' })).rejects.toThrow('WIKI_404')
+    expect(ask).toHaveBeenCalledTimes(3)
+    vi.unstubAllGlobals()
   })
 })

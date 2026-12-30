@@ -23,7 +23,7 @@ import { chapterAt, chaptersOf, type Chapter } from './chapters'
 import { Button, Note, Progress, SearchInput, Skeleton, Thumb, Toggle } from '../../ui'
 import { fmt, type Draft, type NewsHit, type TL } from './shared'
 import { useLibrary } from './Panels'
-import { canFill, canMake, isMade, MakeAsk, MakeRun, quoteText, type VisualMaker } from './VisualMaker'
+import { isMade, MakeAsk, MakeRun, quoteText, type VisualMaker } from './VisualMaker'
 
 /** Her tür için ne yapılacağını söyleyen cümle ve çizelgedeki kısa ad. */
 const KIND: Record<string, { say: string; short: string }> = {
@@ -187,8 +187,7 @@ export function GuidePanel({ m, maker, finish, d, assets, tl, empty, current, t,
     list.current?.querySelector('[aria-current=step]')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }, [current])
   const up = Object.entries(uploads)
-  // Gerçek görüntü istediği anlaşılan yerler yeniden sorulmaz.
-  const makeable = groups.filter((g) => { const a = assets.get(d.clips[g.from]!.assetId); return (!a || a.source === 'slot') && canFill(g.slot, maker.plans) }).map((g) => g.slot)
+  const makeable = groups.filter((g) => { const a = assets.get(d.clips[g.from]!.assetId); return !a || a.source === 'slot' }).map((g) => g.slot)
   const hasMusic = d.audio.some((a) => a.kind === 'music')
   const [auto, setAuto] = useState({ visuals: true, motion: true, music: !hasMusic })
   const want = makeable.length > 0 && !m.voicing && !maker.run
@@ -249,8 +248,8 @@ export function GuidePanel({ m, maker, finish, d, assets, tl, empty, current, t,
           const a = assets.get(d.clips[g.from]!.assetId)
           const missing = !a || a.source === 'slot'
           const on = current === g.slot.key
-          const why = missing ? (REAL_ONLY[g.slot.kind] ?? maker.plans[g.slot.key]?.reason) : ''
           const made = !missing && isMade(a.url)
+          const why = missing || made ? REAL_ONLY[g.slot.kind] : ''
           const part = groups[i - 1]?.slot.part !== g.slot.part
           return (
             <li key={g.slot.key}>
@@ -269,7 +268,7 @@ export function GuidePanel({ m, maker, finish, d, assets, tl, empty, current, t,
                 {on ? (
                   <div className="flex flex-wrap gap-2 px-2.5 pb-2.5 pl-[3.9rem]">
                     <Button size="sm" variant={missing ? 'primary' : 'secondary'} icon={Search} onClick={() => onFind(g.slot.key)}>{missing ? 'Bul' : 'Değiştir'}</Button>
-                    {(missing || made) && canMake(g.slot) ? <Button size="sm" icon={Sparkles} disabled={!!maker.run} onClick={() => maker.open([g.slot.key], made || maker.plans[g.slot.key]?.spec === null)}>{made ? 'Yeniden oluştur' : 'Oluştur'}</Button> : null}
+                    {missing || made ? <Button size="sm" icon={Sparkles} disabled={!!maker.run} onClick={() => maker.open([g.slot.key], made)}>{made ? 'Yeniden oluştur' : 'Oluştur'}</Button> : null}
                     <Button size="sm" icon={Upload} onClick={() => file.current?.click()}>Dosyamdan ekle</Button>
                     {missing ? <Button size="sm" variant="ghost" icon={SkipForward} title="Önceki görüntü burada da sürer" onClick={() => onSkip(g.slot.key)}>Atla</Button> : null}
                     {maker.ask?.keys.length === 1 && maker.ask.keys[0] === g.slot.key ? <MakeAsk v={maker} /> : null}

@@ -34,9 +34,9 @@ const png = async (el: React.ReactElement, width: number, height: number) => Buf
 
 const uri = (b: Buffer) => `data:image/jpeg;base64,${b.toString('base64')}`
 /** Kartların zemini: projedeki gerçekçi görselin bulanık ve koyu hâli. Üstündeki yazı her karede okunur. */
-const backdrop = async (src: Buffer, width: number, height: number, light = 0.42) =>
-  uri(await sharp(src).rotate().resize(width, height, { fit: 'cover' }).blur(Math.max(1, width / 80)).modulate({ brightness: light, saturation: 0.85 }).jpeg({ quality: 82 }).toBuffer())
-const FADE = 'linear-gradient(100deg, rgba(8,12,22,0.86) 0%, rgba(8,12,22,0.55) 55%, rgba(8,12,22,0.25) 100%)'
+const backdrop = async (src: Buffer, width: number, height: number, light = 0.62) =>
+  uri(await sharp(src).rotate().resize(width, height, { fit: 'cover' }).blur(Math.max(1, width / 160)).modulate({ brightness: light, saturation: 0.85 }).jpeg({ quality: 82 }).toBuffer())
+const FADE = 'linear-gradient(100deg, rgba(8,12,22,0.84) 0%, rgba(8,12,22,0.5) 55%, rgba(8,12,22,0.2) 100%)'
 const PLAIN = 'linear-gradient(125deg, #22314F 0%, #0E1524 58%, #070B14 100%)'
 const cap = (t: string) => t.charAt(0).toLocaleUpperCase('tr-TR') + t.slice(1)
 
@@ -171,7 +171,7 @@ async function peopleCard(c: Extract<Card, { kind: 'PEOPLE' }>, width: number, h
   const frames = await Promise.all(c.people.map((p) => (p.photo ? framed(p.photo, wide, high) : null)))
   const frame = (i: number) => frames[i]
     ? <img src={frames[i]!} width={wide} height={high} style={{ borderRadius: 14 * u, border: `${2 * u}px solid rgba(243,245,249,0.35)` }} alt="" />
-    : null
+    : <div style={{ width: wide, height: high, display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: 28 * u, borderRadius: 14 * u, border: `${2 * u}px solid rgba(243,245,249,0.35)`, background: 'rgba(8,12,22,0.62)', fontSize: 58 * u, fontWeight: 800, lineHeight: 1.15 }}>{c.people[i]!.name}</div>
   return (
     <div style={{ width, height, display: 'flex', alignItems: 'center', justifyContent: 'center', color: PAPER, fontFamily: 'Inter', paddingBottom: (one && !tall ? 60 : 130) * u }}>
       <img src={back} width={width} height={height} style={{ position: 'absolute', left: 0, top: 0 }} alt="" />
@@ -182,7 +182,7 @@ async function peopleCard(c: Extract<Card, { kind: 'PEOPLE' }>, width: number, h
         </div>
       ) : (
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 40 * u }}>
-          {c.people.map((p, i) => <div key={p.name} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 22 * u, width: wide }}>{frame(i)}<div style={{ display: 'flex', fontSize: 40 * u, fontWeight: 800, textAlign: 'center' }}>{p.name}</div></div>)}
+          {c.people.map((p, i) => <div key={p.name} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 22 * u, width: wide }}>{frame(i)}<div style={{ display: 'flex', fontSize: 40 * u, fontWeight: 800, textAlign: 'center' }}>{p.photo ? p.name : ' '}</div></div>)}
         </div>
       )}
       {foot}

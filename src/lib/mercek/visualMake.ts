@@ -17,7 +17,7 @@ import { fileText } from './file'
 import { storeImage } from './media'
 import { system, visualsTask } from './prompts'
 import { VISUALS } from './schemas'
-import { PLAN_BATCH, REAL_ONLY, SHOT_LABEL, type ShotKind } from './shots'
+import { PLAN_BATCH, SHOT_LABEL, type ShotKind } from './shots'
 import { dateOf, peopleOf, wordsOf } from './findable'
 import { photoBytes, photoOf, wikiGet, type RealPhoto } from './realPhotos'
 import { audit, fail, getResearch, getSettings } from './store'
@@ -40,7 +40,7 @@ async function projectOf(c: ContentRow, projectId: string): Promise<EditProject>
 
 export async function planVisuals(c: ContentRow, projectId: string, keys: string[], uid: string): Promise<{ items: VisualPlan[] }> {
   const p = await projectOf(c, projectId)
-  const slots = keys.map((k) => findSlot(p.clips, k)?.slot).filter((s): s is ClipSlot => !!s && !REAL_ONLY[s.kind])
+  const slots = keys.map((k) => findSlot(p.clips, k)?.slot).filter((s): s is ClipSlot => !!s)
   if (!slots.length) throw fail('NOTHING', 409, 'Hazırlanabilecek görüntü yeri bulunamadı.')
   const s = await getSettings()
   const nonce = nonceOf()
@@ -52,12 +52,13 @@ export async function planVisuals(c: ContentRow, projectId: string, keys: string
   const facts = `${c.title}\n${c.body}\n${file}`
   return {
     items: slots.map((slot, i): VisualPlan => {
-      const no = (reason: string): VisualPlan => ({ key: slot.key, spec: null, reason })
+      // Yer boş kalmaz: tarif kullanılamıyorsa bölümün adı yazı kartı olur.
+      const no = (reason: string): VisualPlan => ({ key: slot.key, spec: { type: 'WORDS', lines: [slot.part.slice(0, 90) || c.title.slice(0, 90)] }, reason })
       const x = data.items.find((k) => k.n === i + 1)
       if (!x || x.type === 'NONE') return no(x?.reason || 'Bunun için gerçek görüntü gerekir.')
-      const spec = VISUAL_SPEC.safeParse(x.type === 'PHOTO' ? { type: x.type, prompt: x.prompt } : { type: x.type, title: x.title, ...(x.type === 'CHART' ? { bars: x.bars } : x.type === 'MAP' ? { places: x.places } : { events: x.events }) })
+      const spec = VISUAL_SPEC.safeParse(x.type === 'WORDS' ? { type: x.type, lines: x.lines } : x.type === 'PHOTO' ? { type: x.type, prompt: x.prompt } : { type: x.type, title: x.title, ...(x.type === 'CHART' ? { bars: x.bars } : x.type === 'MAP' ? { places: x.places } : { events: x.events }) })
       if (!spec.success) return no('Bu görsel için yeterli bilgi yok.')
-      const problem = specProblem(spec.data, facts) ?? (spec.data.type === 'MAP' && !spec.data.places.some((q) => resolveKonumPlace(q)) ? 'Haritada yalnız Türkiye’nin il ve ilçeleri gösterilebilir.' : null)
+      const problem = specProblem(spec.data, `${facts}\n${slot.part}\n${slot.add}`) ?? (spec.data.type === 'MAP' && !spec.data.places.some((q) => resolveKonumPlace(q)) ? 'Haritada yalnız Türkiye’nin il ve ilçeleri gösterilebilir.' : null)
       return problem ? no(problem) : { key: slot.key, spec: spec.data, reason: '' }
     }),
   }
@@ -66,6 +67,7 @@ export async function planVisuals(c: ContentRow, projectId: string, keys: string
 const PHOTO_RULES = 'Photorealistic documentary still, natural light, realistic colours, muted tones. No recognisable faces, no text, no letters, no numbers, no signs, no logos, no flags, no watermarks.'
 async function cardFor(spec: VisualSpec, aspect: string): Promise<Card> {
   switch (spec.type) {
+    case 'WORDS': return { kind: 'WORDS', lines: spec.lines }
     case 'CHART': return { kind: 'CHART', title: spec.title, bars: spec.bars.map((b) => ({ ...b, n: parseAmount(b.value)?.n ?? 0 })) }
     case 'TIMELINE': return { kind: 'DATES', title: spec.title, events: spec.events }
     case 'MAP': return { kind: 'MAP', title: spec.title, places: spec.places.flatMap((q) => { const k = resolveKonumPlace(q); return k ? [{ slug: k.slug, name: k.name, district: k.district, cx: k.cx, cy: k.cy }] : [] }) }
@@ -84,12 +86,12 @@ async function cardFor(spec: VisualSpec, aspect: string): Promise<Card> {
 export async function drawVisual(c: ContentRow, projectId: string, key: string, spec: VisualSpec, uid: string): Promise<{ project: EditProject; assetId: string }> {
   const p = await projectOf(c, projectId)
   const slot = findSlot(p.clips, key)?.slot
-  if (!slot || REAL_ONLY[slot.kind]) throw fail('NOT_FOUND', 404, 'Görüntü yeri bulunamadı.')
+  if (!slot) throw fail('NOT_FOUND', 404, 'Görüntü yeri bulunamadı.')
   // Tarif tarayıcıdan döner; sayılar çizimden önce yeniden denetlenir.
-  const problem = spec.type === 'PHOTO' ? null : specProblem(spec, `${c.title}\n${c.body}\n${await material(c, 'x')}`)
+  const problem = spec.type === 'PHOTO' ? null : specProblem(spec, `${c.title}\n${c.body}\n${await material(c, 'x')}\n${slot.part}\n${slot.add}`)
   if (problem) throw fail('NOT_IN_SOURCE', 422, problem)
   const url = await storeImage(uid, projectId, await renderCard(await cardFor(spec, p.aspect), p.aspect, spec.type === 'PHOTO' || spec.type === 'MAP' ? undefined : await sceneOf(p, key)), 'hazir')
-  const name = `${{ PHOTO: 'Temsilî', CHART: 'Grafik', MAP: 'Harita', TIMELINE: 'Zaman çizgisi' }[spec.type]}: ${slot.add}`.slice(0, 80)
+  const name = `${{ PHOTO: 'Temsilî', WORDS: 'Yazı kartı', CHART: 'Grafik', MAP: 'Harita', TIMELINE: 'Zaman çizgisi' }[spec.type]}: ${slot.add}`.slice(0, 80)
   const r = await addAssets(uid, projectId, { kind: 'upload', type: 'image', url, name }, Date.now())
   if (!r.ok) throw fail('MEDIA_STUDIO', r.status, r.message)
   await audit({ actor: uid, action: 'content.visual', type: 'content', id: c.id, researchId: c.research_id, detail: { type: spec.type, key } })
@@ -109,8 +111,11 @@ async function sceneOf(p: EditProject, key: string): Promise<Buffer | undefined>
   }
 }
 
-/** Ücretsiz yerler: adı geçen kişinin lisanslı gerçek fotoğrafı ya da senaryodaki sözlerle yazı kartı. AI çağrısı yapılmaz. */
-export async function findVisual(c: ContentRow, projectId: string, key: string, uid: string): Promise<{ project: EditProject; assetId: string; missing: string[] }> {
+/**
+ * Ücretsiz yerler: adı geçen kişinin lisanslı gerçek fotoğrafı ya da senaryodaki sözlerle yazı kartı. AI çağrısı yapılmaz.
+ * Fotoğrafı bulunamayan kişinin yalnız adı yazılır, yüzü üretilmez. `cardOnly`: arşiv yanıt vermiyorsa aramadan ad kartı.
+ */
+export async function findVisual(c: ContentRow, projectId: string, key: string, uid: string, cardOnly = false): Promise<{ project: EditProject; assetId: string; missing: string[] }> {
   const p = await projectOf(c, projectId)
   const slot = findSlot(p.clips, key)?.slot
   if (!slot) throw fail('NOT_FOUND', 404, 'Görüntü yeri bulunamadı.')
@@ -120,12 +125,13 @@ export async function findVisual(c: ContentRow, projectId: string, key: string, 
   let name: string
   let credit: Record<string, string> | undefined
   let missing: string[] = []
+  let real = false
   if (names.length) {
     const used = new Set(p.assets.flatMap((a) => (a.credit?.source ?? '').split(' ').filter((x) => x.startsWith('https://'))))
     const found: Array<RealPhoto & { bytes: Buffer }> = []
     try {
       // Kaynak sıkı hız sınırı uygular; istekler sırayla gider.
-      for (const n of names) {
+      for (const n of cardOnly ? [] : names) {
         const x = await photoOf(n, used, wikiGet)
         if (x) found.push({ ...x, bytes: await photoBytes(x) })
       }
@@ -133,18 +139,24 @@ export async function findVisual(c: ContentRow, projectId: string, key: string, 
       throw fail('PHOTO_BUSY', 503, 'Fotoğraf arşivi şu an yanıt vermiyor; birazdan yeniden deneyin.')
     }
     missing = names.filter((n) => !found.some((x) => x.name === n))
-    if (!found.length) throw fail('NO_REAL_PHOTO', 404, `${missing.join(', ')} için kullanım izni açık, kaliteli bir fotoğraf bulunamadı. Dosyanızdan ekleyin.`)
-    png = await renderCard({ kind: 'PEOPLE', date: dateOf(slot), people: found.map((x) => ({ name: x.name, photo: x.bytes, credit: `${x.author}, ${x.license}` })) }, p.aspect, await sceneOf(p, key))
-    name = `Fotoğraf: ${found.map((x) => x.name).join(', ')}`
-    const all = (k: 'author' | 'license') => [...new Set(found.map((x) => x[k]))].join(', ').slice(0, 200)
-    credit = { kind: 'arsiv', source: `Wikimedia Commons ${found.map((x) => x.pageUrl).join(' ')}`, author: all('author'), license: all('license'), licenseUrl: found[0]!.licenseUrl, attribution: found.map((x) => `${x.name}: ${x.author}, ${x.license}, Wikimedia Commons`).join(' • ') }
+    const date = dateOf(slot)
+    if (!found.length) {
+      png = await renderCard({ kind: 'WORDS', lines: names.length === 1 && date ? [`${date}: ${names[0]}`] : names }, p.aspect, await sceneOf(p, key))
+      name = `Ad kartı: ${names.join(', ')}`
+    } else {
+      real = true
+      png = await renderCard({ kind: 'PEOPLE', date, people: names.map((n) => { const x = found.find((f) => f.name === n); return { name: n, photo: x?.bytes ?? null, credit: x ? `${x.author}, ${x.license}` : '' } }) }, p.aspect, await sceneOf(p, key))
+      name = `Fotoğraf: ${found.map((x) => x.name).join(', ')}`
+      const all = (k: 'author' | 'license') => [...new Set(found.map((x) => x[k]))].join(', ').slice(0, 200)
+      credit = { kind: 'arsiv', source: `Wikimedia Commons ${found.map((x) => x.pageUrl).join(' ')}`, author: all('author'), license: all('license'), licenseUrl: found[0]!.licenseUrl, attribution: found.map((x) => `${x.name}: ${x.author}, ${x.license}, Wikimedia Commons`).join(' • ') }
+    }
   } else if (lines.length) {
     png = await renderCard({ kind: 'WORDS', lines }, p.aspect, await sceneOf(p, key))
     name = `Yazı kartı: ${lines.join(' • ')}`
   } else throw fail('NOTHING', 409, 'Bu yer için aranacak bir ad ya da yazı yok.')
-  const url = await storeImage(uid, projectId, png, names.length ? 'foto' : 'hazir')
+  const url = await storeImage(uid, projectId, png, real ? 'foto' : 'hazir')
   const r = await addAssets(uid, projectId, { kind: 'upload', type: 'image', url, name: name.slice(0, 80), ...(credit ? { credit } : {}) }, Date.now())
   if (!r.ok) throw fail('MEDIA_STUDIO', r.status, r.message)
-  await audit({ actor: uid, action: 'content.visual', type: 'content', id: c.id, researchId: c.research_id, detail: { type: names.length ? 'REAL_PHOTO' : 'WORDS', key } })
+  await audit({ actor: uid, action: 'content.visual', type: 'content', id: c.id, researchId: c.research_id, detail: { type: real ? 'REAL_PHOTO' : 'WORDS', key } })
   return { project: r.value.project, assetId: r.value.added[0]!.id, missing }
 }

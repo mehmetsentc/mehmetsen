@@ -5,8 +5,8 @@ import { VIDEO_EFFECTS } from '@/lib/edit/videoEffects'
 export const SHOT_KINDS = ['PHOTO', 'VIDEO', 'DOCUMENT', 'SCREENSHOT', 'MAP', 'CHART', 'TIMELINE', 'REPRESENTATIVE'] as const
 export type ShotKind = (typeof SHOT_KINDS)[number]
 export const SHOT_LABEL: Record<ShotKind, string> = { PHOTO: 'Fotoğraf', VIDEO: 'Video', DOCUMENT: 'Belge', SCREENSHOT: 'Ekran görüntüsü', MAP: 'Harita', CHART: 'Grafik', TIMELINE: 'Zaman çizgisi', REPRESENTATIVE: 'Temsilî görüntü' }
-/** Gerçeğinin yerine çizim konamayan türler; bunlar için Claude'a hiç sorulmaz. */
-export const REAL_ONLY: Record<string, string> = { DOCUMENT: 'Belgenin gerçeği gerekir; dosyanızdan ekleyin.', SCREENSHOT: 'Gerçek ekran görüntüsü gerekir; dosyanızdan ekleyin.' }
+/** Gerçeği varsa o konmalı; yoksa yer yazı kartı ya da temsilî sahneyle dolar, taklidi yapılmaz. */
+export const REAL_ONLY: Record<string, string> = { DOCUMENT: 'Elinizde belgenin gerçeği varsa dosyanızdan ekleyin; yoksa yazı kartı ya da temsilî görsel konur.', SCREENSHOT: 'Elinizde gerçek ekran görüntüsü varsa dosyanızdan ekleyin; yoksa yazı kartı ya da temsilî görsel konur.' }
 /** Tek Claude çağrısında planlanan görüntü sayısı: yanıt, ağ süresi dolmadan gelsin. */
 export const PLAN_BATCH = 20
 

@@ -89,7 +89,18 @@ async function polite<T>(url: string, read: (r: Response) => Promise<T | null>):
     await wait(Math.min(15_000, (Number(r.headers.get('retry-after')) || 2 ** n) * 1000))
   }
 }
-export const wikiGet: WikiGet = (host, q) => polite(`https://${host}/w/api.php?${new URLSearchParams(q)}`, async (r) => { const j = obj(await r.json()); return j.error ? null : j })
+/** Alınan yanıtlar bir saat saklanır: arşiv yarıda sınır koyarsa sonraki deneme kaldığı yerden sürer. */
+const KEEP_MS = 3_600_000
+const seen = new Map<string, { at: number; json: Json }>()
+export const wikiGet: WikiGet = async (host, q) => {
+  const url = `https://${host}/w/api.php?${new URLSearchParams(q)}`
+  const old = seen.get(url)
+  if (old && Date.now() - old.at < KEEP_MS) return old.json
+  const json = await polite(url, async (r) => { const j = obj(await r.json()); return j.error ? null : j })
+  if (seen.size >= 400) seen.delete(seen.keys().next().value!)
+  seen.set(url, { at: Date.now(), json })
+  return json
+}
 const MAX_BYTES = 12_000_000
 export async function photoBytes(p: RealPhoto): Promise<Buffer> {
   const b = await polite(p.url, async (r) => (Number(r.headers.get('content-length')) > MAX_BYTES ? Buffer.alloc(0) : Buffer.from(await r.arrayBuffer())))

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mapView, parseAmount, specProblem } from './visuals'
+import { mapView, parseAmount, specProblem, spokenNumbers } from './visuals'
 
 const file = 'İhale bedeli 18,5 milyon TL idi, Mart 2025’te 27 milyon TL oldu. 1.250 kişi etkilendi; oran %40.'
 describe('hazırlanan görseller', () => {
@@ -31,5 +31,23 @@ describe('hazırlanan görseller', () => {
     expect(whole).toBeGreaterThan(1000)
     expect(x + w / 2).toBeLessThan(400)
     expect(y).toBeLessThan(100)
+  })
+})
+
+describe('yazıyla geçen sayılar', () => {
+  it('seslendirme metnindeki tarih ve sayıları rakama çevirir', () => {
+    const n = (s: string) => spokenNumbers(s)
+    expect(n('Sekiz Mayıs iki bin yirmi altıda beraat etti.')).toEqual(['8', '2026'])
+    expect(n('On üç Temmuz iki bin yirmi beş')).toEqual(['13', '2025'])
+    expect(n('iki yüz elli kişi, yüz on iki dosya')).toEqual(['250', '112'])
+    expect(n('üç yıldan on iki yıla kadar')).toEqual(['3', '12'])
+    expect(n('iki buçuk ay')).toEqual(['2,5'])
+    expect(n('yirmi üçüncü madde, on birinci ay')).toEqual(['23', '11'])
+    expect(n('Onun yüzü biri için bine döndü')).toEqual([])
+  })
+  it('yazı kartında yalnız malzemedeki sayı durur', () => {
+    const say = (line: string) => specProblem({ type: 'WORDS', lines: [line] }, 'Sekiz Mayıs’ta beraat etti.')
+    expect(say('8 Mayıs: Beraat')).toBeNull()
+    expect(say('9 Mayıs: Beraat')).toContain('9')
   })
 })
