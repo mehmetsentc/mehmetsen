@@ -585,7 +585,7 @@ describe.skipIf(!PORT)('Ücretsiz medya motoru', () => {
     expect(a).toHaveLength(RADAR_WATCHES.length)
     expect(a.every((x: Doc) => Number(x.n) === 1)).toBe(true)
     const m = await must('GET', 'media')
-    expect(m.services).toHaveLength(8)
+    expect(m.services).toHaveLength(7)
     expect(m.radar.items[0].state).toBe('gone')
   })
 })

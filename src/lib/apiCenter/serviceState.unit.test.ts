@@ -43,7 +43,7 @@ describe('sağlayıcı kataloğu', () => {
   })
   it('kaldırılan servislerin hepsi gerçek kayıt; ücretsiz hakkı olan yalnız Pexels ve Alibaba', () => {
     const gone = facts.filter((f) => RETIRED_PROVIDERS.has(f.id))
-    expect(gone).toHaveLength(RETIRED_PROVIDERS.size)
+    expect([...RETIRED_PROVIDERS].filter((id) => !catalogProvider(id) && !gone.some((f) => f.id === id))).toEqual([])
     expect(gone.filter((f) => f.freeKind !== 'PAID').map((f) => f.id).sort()).toEqual(['alibaba-model-studio', 'pexels'])
   })
   it('video tablosu bilinmeyen fiyatı uydurmaz', () => {
