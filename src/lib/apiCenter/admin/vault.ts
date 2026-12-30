@@ -4,6 +4,7 @@ import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { getDb } from '@/db'
 import { apiConnectedServices, apiCredentials, apiCredentialVersions, apiModels, apiProviderAccounts, apiProviders, apiQuotaPolicies } from '@/db/schema/apiCenter'
+import { getMediaAdapter } from '../adapters/media'
 import { getTtsAdapter } from '../adapters/tts'
 import * as store from '../store'
 import { ApiCenterError, OPERATIONS, SERVICE_TYPES } from '../types'
@@ -50,7 +51,7 @@ export const vaultHandlers: Handler[] = [
         db.select({ id: apiProviderAccounts.id, label: apiProviderAccounts.label, providerId: apiProviderAccounts.providerId, environment: apiProviderAccounts.environment }).from(apiProviderAccounts),
         db.select({ id: apiProviders.id, name: apiProviders.name, adapterId: apiProviders.adapterId }).from(apiProviders),
       ])
-      return { credentials: creds.map((c) => ({ ...c, versions: versions.filter((v) => v.credentialId === c.id) })), accounts, providers: providers.map((p) => ({ id: p.id, name: p.name, canVerify: Boolean(getTtsAdapter(p.adapterId)?.check) })) }
+      return { credentials: creds.map((c) => ({ ...c, versions: versions.filter((v) => v.credentialId === c.id) })), accounts, providers: providers.map((p) => ({ id: p.id, name: p.name, canVerify: Boolean(getTtsAdapter(p.adapterId)?.check ?? getMediaAdapter(p.adapterId)?.check) })) }
     },
   },
   {

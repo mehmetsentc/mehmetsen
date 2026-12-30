@@ -37,6 +37,9 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     // AI STÜDYO: pod açılışında işçi kodu siteden alınır (model diskine SSH'siz güncelleme)
     '/api/ai-studio/worker': ['./ai-server/*'],
+    // Ücretsiz medya motoru: çok adımlı işler (ffmpeg, yazı katmanları, hazır spiker görselleri)
+    '/api/admin/ai-studio': ['./src/lib/reels/assets/fonts/*', './src/lib/reels/assets/brand/*', './public/ai-studio/*', './node_modules/ffmpeg-static/ffmpeg'],
+    '/api/cron/reel-jobs-sweep': ['./src/lib/reels/assets/fonts/*', './src/lib/reels/assets/brand/*', './public/ai-studio/*', './node_modules/ffmpeg-static/ffmpeg'],
     '/api/admin/social/reels/render': ['./src/lib/reels/assets/**/*', './node_modules/ffmpeg-static/ffmpeg'],
     // Reels share (studio) and the automation worker render the reel too.
     '/api/admin/social/reels/share': ['./src/lib/reels/assets/**/*', './node_modules/ffmpeg-static/ffmpeg'],

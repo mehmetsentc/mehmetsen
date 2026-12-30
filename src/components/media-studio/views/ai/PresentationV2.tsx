@@ -9,6 +9,10 @@ import { formatDuration } from '@/lib/aiStudio/model'
 import { PRESENTATION_LIMITS, SKEC_EXPRESSIONS, SKEC_EXPRESSION_LABEL, SKEC_TONES, SKEC_TONE_LABEL, SUNUM_LAYOUTS, SUNUM_LAYOUT_LABEL, type SkecCast, type SkecPlan, type SunumPlan } from '@/lib/aiStudio/presentation'
 import { Button, Drawer, Field, IconButton, Note, SearchInput, Segmented, Thumb, Toggle } from '../../ui'
 import { PaidGate } from './PaidGate'
+import type { PaidChoice } from '@/components/admin/aiStudio/paidChoice'
+import type { FreeCapacity } from '@/lib/aiStudio/freeCapacity'
+
+const noServer = (free: FreeCapacity | null) => (free ? `Ücretsiz servis bağlı değil (${free.missing.join(', ')}): API Merkezi → Görsel ve video.` : 'Üretim sunucusu bağlı değil; iş gönderilemez.')
 import { PersonPicker, VoiceSelect, type Avatar, type Character, type Voice } from './bits'
 
 type Set_<T> = Dispatch<SetStateAction<T>>
@@ -16,7 +20,7 @@ const foot = 'flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-[rgb(v
 const listBox = 'divide-y divide-[rgb(var(--color-border))] rounded-lg border border-[rgb(var(--color-border))]'
 
 export function SunumFormV2(c: {
-  busy: string | null; configured: boolean; voices: Voice[]; avatars: Avatar[]; characters: Character[]
+  choice?: PaidChoice; busy: string | null; configured: boolean; free: FreeCapacity | null; voices: Voice[]; avatars: Avatar[]; characters: Character[]
   q: string; setQ: Set_<string>; hits: NewsHit[] | null; setHits: Set_<NewsHit[] | null>; news: NewsHit | null; setNews: Set_<NewsHit | null>
   text: string; setText: Set_<string>; presetId: string; setPresetId: Set_<string>; charId: string | null; setCharId: Set_<string | null>; voiceId: string; setVoiceId: Set_<string>
   plan: SunumPlan | null; setPlan: Set_<SunumPlan | null>; photoCount: number
@@ -82,7 +86,7 @@ export function SunumFormV2(c: {
         <p className="st-meta">Uygunsa haberin kendi fotoğrafları, yoksa temsili AI görselleri kullanılır. Videoya «yapay zekâ ile üretilmiştir» notu eklenir.</p>
       </div>
       <div className={foot}>
-        <div className="w-full"><PaidGate planKey={JSON.stringify([c.news?.newsId, c.text, c.plan, c.presetId, c.charId, c.voiceId])} approveLabel="Metni onayla" submitLabel="Haber videosunu üret, ücretli" icon={Presentation} busy={c.busy === 'job'} disabled={!!c.busy} reason={!c.configured ? 'Üretim sunucusu bağlı değil; iş gönderilemez.' : !c.ready ? 'Önce haberi seçin ya da metni yazın.' : null} cost={c.ready ? `Tahmini ${formatDuration(c.est)}; ücretli GPU sunucusu kullanılır.` : 'Süre metin seçilince hesaplanır.'} onSubmit={() => void c.submit()} /></div>
+        <div className="w-full space-y-3">{c.choice?.node}<PaidGate planKey={JSON.stringify([c.news?.newsId, c.text, c.plan, c.presetId, c.charId, c.voiceId, c.choice?.paid])} approveLabel="Metni onayla" submitLabel={c.free && !c.choice?.on ? 'Haber videosunu üret' : 'Haber videosunu üret, ücretli'} free={!!c.free && !c.choice?.on} icon={Presentation} busy={c.busy === 'job'} disabled={!!c.busy} reason={!c.configured ? noServer(c.free) : c.free && c.voiceId ? 'Klon ses ücretsiz serviste okunamıyor; hazır sesi seçin.' : !c.ready ? 'Önce haberi seçin ya da metni yazın.' : c.choice?.reason ?? null} cost={c.ready ? `Tahmini ${formatDuration(c.est)}; ${c.choice?.on ? c.choice.cost ?? 'tutar hesaplanıyor' : c.free ? 'ücretsiz servisle üretilir, hak biterse iş sırada bekler' : 'ücretli GPU sunucusu kullanılır'}.` : 'Süre metin seçilince hesaplanır.'} onSubmit={() => void c.submit()} /></div>
       </div>
     </section>
   )
@@ -90,7 +94,7 @@ export function SunumFormV2(c: {
 
 type Draft = { name: string; look: string; tone: SkecCast['tone'] }
 export function SkecFormV2(c: {
-  busy: string | null; configured: boolean; voices: Voice[]; cast: CastRow[]
+  choice?: PaidChoice; busy: string | null; configured: boolean; free: FreeCapacity | null; voices: Voice[]; cast: CastRow[]
   idea: string; setIdea: Set_<string>; picked: SkecCast[]; showTitle: boolean; setShowTitle: Set_<boolean>; plan: SkecPlan | null; setPlan: Set_<SkecPlan | null>; draft: Draft | null; setDraft: Set_<Draft | null>
   toggle: (x: CastRow) => void; patchCast: (id: string, p: Partial<SkecCast>) => void; makePlan: () => Promise<void>; submit: () => Promise<void>; saveDraft: () => Promise<void>; del: (x: CastRow) => Promise<void>; patchLine: (i: number, p: Partial<SkecPlan['lines'][number]>) => void
   ready: boolean; est: number
@@ -155,7 +159,7 @@ export function SkecFormV2(c: {
         </div>
       </div>
       <div className={foot}>
-        <div className="w-full"><PaidGate planKey={JSON.stringify([c.idea, c.plan, c.picked, c.showTitle])} approveLabel="Metni onayla" submitLabel="Skeçi üret, ücretli" icon={Smile} busy={c.busy === 'job'} disabled={!!c.busy} reason={!c.configured ? 'Üretim sunucusu bağlı değil; iş gönderilemez.' : !c.ready ? 'Fikri yazın ve en az iki karakter seçin.' : null} cost={c.ready ? `Tahmini ${formatDuration(c.est)}; ücretli GPU sunucusu kullanılır.` : 'Süre replikler hazır olunca hesaplanır.'} onSubmit={() => void c.submit()} /></div>
+        <div className="w-full space-y-3">{c.choice?.node}<PaidGate planKey={JSON.stringify([c.idea, c.plan, c.picked, c.showTitle, c.choice?.paid])} approveLabel="Metni onayla" submitLabel={c.free && !c.choice?.on ? 'Skeçi üret' : 'Skeçi üret, ücretli'} free={!!c.free && !c.choice?.on} icon={Smile} busy={c.busy === 'job'} disabled={!!c.busy} reason={!c.configured ? noServer(c.free) : c.free && c.picked.some((x) => x.voiceId) ? 'Klon ses ücretsiz serviste okunamıyor; karakterlere hazır ses seçin.' : !c.ready ? 'Fikri yazın ve en az iki karakter seçin.' : c.choice?.reason ?? null} cost={c.ready ? `Tahmini ${formatDuration(c.est)}; ${c.choice?.on ? c.choice.cost ?? 'tutar hesaplanıyor' : c.free ? 'ücretsiz servisle üretilir; karakterler çizimdir, ağızları oynamaz' : 'ücretli GPU sunucusu kullanılır'}.` : 'Süre replikler hazır olunca hesaplanır.'} onSubmit={() => void c.submit()} /></div>
       </div>
       <Drawer open={!!draft} onClose={() => c.setDraft(null)} title="Yeni skeç karakteri" footer={<><Button onClick={() => c.setDraft(null)}>Vazgeç</Button><Button variant="primary" busy={c.busy === 'cast'} disabled={!!c.busy || !draft?.name.trim() || !draft?.look.trim()} onClick={() => void c.saveDraft()}>Kütüphaneye ekle</Button></>}>
         {draft ? (

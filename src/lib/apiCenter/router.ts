@@ -4,7 +4,8 @@
  * Son söz veritabanındaki atomik rezervasyondadır; buradaki kota bakışı yalnız elemedir.
  */
 import type { apiConnectedServices, apiCredentials, apiModels, apiPricingVersions, apiProviderAccounts, apiProviders, apiQuotaPolicies, apiRoutingPolicies, apiVoices } from '@/db/schema/apiCenter'
-import { MONEY_METRICS, RATE_PERIODS, type ApiEnvironment, type Metric, type RoutingMode } from './types'
+import { sharesBilling, trainingOf } from './providerCatalog'
+import { isMediaOperation, MONEY_METRICS, RATE_PERIODS, type ApiEnvironment, type Metric, type RoutingMode } from './types'
 
 export type ProviderRow = typeof apiProviders.$inferSelect
 export type AccountRow = typeof apiProviderAccounts.$inferSelect
@@ -41,6 +42,12 @@ export type RouteRequest = {
   model?: string
   voice?: string
   gender?: 'MALE' | 'FEMALE'
+  /** Görsel / video: işin model başına tüketimi (karakterden hesaplanmaz). */
+  usage?: (model: ModelRow) => Partial<Record<Metric, number>>
+  /** Kişisel ya da gizli içerik: yalnız eğitimde kullanmadığı doğrulanmış servise gider. */
+  sensitive?: boolean
+  /** Ücretli işte kullanıcının onayladığı azami tutar. */
+  maxCost?: number
   allowVoiceChange: boolean
   /** Panelden elle yapılan sınama: otomatik kullanım ve ticari lisans şartı aranmaz, ücretsiz kuralı aranır. */
   isTest: boolean
@@ -90,6 +97,16 @@ export function priceFor(prices: PriceRow[], providerId: string, model: Pick<Mod
   )
 }
 
+/** İşin liste fiyatı. Jetonla ücretlenen modelde çıktı fiyatı da bilinmek zorundadır; bilinmiyorsa null. */
+export function listCostOf(prices: PriceRow[], providerId: string, model: Pick<ModelRow, 'modelId' | 'billingUnit'>, use: Partial<Record<Metric, number>>, now: number): number | null {
+  const price = priceFor(prices, providerId, model, now)
+  const units = use[model.billingUnit as Metric]
+  if (!price || units === undefined) return null
+  if (model.billingUnit !== 'INPUT_TOKEN' || use.OUTPUT_TOKEN === undefined) return units * price.unitPrice
+  const out = priceFor(prices, providerId, { modelId: model.modelId, billingUnit: 'OUTPUT_TOKEN' }, now)
+  return out && out.currency === price.currency ? units * price.unitPrice + use.OUTPUT_TOKEN * out.unitPrice : null
+}
+
 export function applicablePolicies(policies: PolicyRow[], c: { providerId: string; accountId: string; credentialId: string; modelId: string }): PolicyRow[] {
   const inList = (l: string[], x: string) => l.length === 0 || l.includes(x)
   return policies.filter(
@@ -97,6 +114,8 @@ export function applicablePolicies(policies: PolicyRow[], c: { providerId: strin
   )
 }
 
+/** `account.config?.paid`: hesap sahibinin medyada ücretli kullanıma verdiği açık onay. */
+export const PAID_OK = 'onayli'
 const allowed = (l: string[], x: string) => l.includes('*') || l.includes(x)
 
 export function rankCandidates(req: RouteRequest, s: Snapshot, cfg: RoutingConfig, now = Date.now()): { eligible: Candidate[]; rejected: Rejection[] } {
@@ -104,9 +123,11 @@ export function rankCandidates(req: RouteRequest, s: Snapshot, cfg: RoutingConfi
   const rejected: Rejection[] = []
   const production = req.environment === 'production' && !req.isTest
   const manual = Boolean(req.provider)
+  const media = isMediaOperation(req.operation)
 
   for (const provider of s.providers) {
-    if (provider.category !== req.operation.split('.')[0]) continue
+    // Aynı anahtar birden çok işe yarayabilir (Cloudflare: ses ve görsel); medya işinde modelin işlemi belirler.
+    if (media ? !s.models.some((m) => m.providerId === provider.id && m.operation === req.operation) : provider.category !== req.operation.split('.')[0]) continue
     const no = (reason: string, account?: string, model?: string) => void rejected.push({ provider: provider.id, account, model, reason })
     const otherProvider = manual && provider.id !== req.provider
     if (otherProvider && !(req.allowVoiceChange && cfg.allowVoiceChange && cfg.autoRouting)) continue
@@ -114,6 +135,7 @@ export function rankCandidates(req: RouteRequest, s: Snapshot, cfg: RoutingConfi
 
     if (req.scope && !allowed(req.scope.allowedProviders, provider.id)) { no('SERVICE_SCOPE'); continue }
     if (!provider.enabled) { no('PROVIDER_DISABLED'); continue }
+    if (req.sensitive && trainingOf(provider.id) !== 'NO') { no('PRIVACY_RESTRICTED'); continue }
     const adapter = provider.adapterId ? s.adapters[provider.adapterId] : undefined
     if (!adapter) { no('ADAPTER_REQUIRED'); continue }
 
@@ -135,15 +157,17 @@ export function rankCandidates(req: RouteRequest, s: Snapshot, cfg: RoutingConfi
         if (model.status !== 'ACTIVE') { reject('MODEL_INACTIVE'); continue }
         if (adapter.onlyModels && !adapter.onlyModels.includes(model.modelId)) { reject('MODEL_NOT_SUPPORTED_BY_ADAPTER'); continue }
         if (req.scope && !allowed(req.scope.allowedModels, model.modelId)) { reject('SERVICE_SCOPE'); continue }
-        if (!model.languages.includes(req.language)) { reject('LANGUAGE_UNSUPPORTED'); continue }
+        if (!media && !model.languages.includes(req.language)) { reject('LANGUAGE_UNSUPPORTED'); continue }
         const commercial = model.commercialUse === 'INHERIT' ? account.commercialUse : model.commercialUse
-        if (production && commercial !== 'ALLOWED') { reject(commercial === 'NOT_ALLOWED' ? 'LICENSE_RESTRICTED' : 'LICENSE_UNKNOWN'); continue }
-        const use = consumption(req.text, model)
+        // Medyada koşulu okunamayan servis etiketle geçer; ticari kullanımı yasaklayan servis yalnız sahibinin açık kararıyla (`license`) çalışır.
+        if (production && media && commercial === 'NOT_ALLOWED' && account.config?.license !== 'kabul') { reject('LICENSE_RESTRICTED'); continue }
+        if (production && !media && commercial !== 'ALLOWED') { reject(commercial === 'NOT_ALLOWED' ? 'LICENSE_RESTRICTED' : 'LICENSE_UNKNOWN'); continue }
+        const use = { ...consumption(req.text, model), ...req.usage?.(model) }
         if (model.inputLimit !== null && (use.CHARACTER ?? 0) > model.inputLimit) { reject('INPUT_TOO_LONG'); continue }
         if (adapter.maxBytes && (use.BYTE ?? 0) > adapter.maxBytes) { reject('INPUT_TOO_LONG'); continue }
 
         // Ses: istenen ses asla sessizce değişmez.
-        const voices = s.voices.filter((x) => x.providerId === provider.id && x.enabled && (!x.modelId || x.modelId === model.modelId))
+        const voices = media ? [] : s.voices.filter((x) => x.providerId === provider.id && x.enabled && (!x.modelId || x.modelId === model.modelId))
         let voice: string | null = null
         if (req.voice && !isFallback) {
           if (!voices.some((x) => x.voiceId === req.voice)) { reject('VOICE_UNKNOWN'); continue }
@@ -163,7 +187,8 @@ export function rankCandidates(req: RouteRequest, s: Snapshot, cfg: RoutingConfi
         const policies = applicablePolicies(s.policies, { providerId: provider.id, accountId: account.id, credentialId: credential.id, modelId: model.modelId })
 
         // Ücretsiz sayılmanın şartı: kanıtlanmış hak + sert yerel sınır.
-        const isFree = ['FREE', 'FREE_QUOTA', 'CREDIT'].includes(model.freeStatus)
+        // Faturalaması ortak hesapta ücretli kullanım onaylandıysa ücretsiz katman da ücretlenir: artık ücretsiz sayılmaz.
+        const isFree = ['FREE', 'FREE_QUOTA', 'CREDIT'].includes(model.freeStatus) && !(account.config?.paid === PAID_OK && sharesBilling(provider.id))
         const allowance = policies.filter((p) => p.hard && !RATE_PERIODS.includes(p.period))
         if (isFree) {
           if (model.freeStatus !== 'FREE') {
@@ -174,12 +199,16 @@ export function rankCandidates(req: RouteRequest, s: Snapshot, cfg: RoutingConfi
           if (account.overage === 'BILLED' && !allowance.some((p) => p.metric === unit || MONEY_METRICS.includes(p.metric))) { reject('HARD_CAP_REQUIRED'); continue }
         } else {
           if (model.freeStatus === 'UNKNOWN') { reject('PRICE_UNKNOWN'); continue }
-          if (!cfg.paidRouting || account.freeOnly || !['MANUAL_PROVIDER', 'COST_OPTIMIZED_WITHIN_APPROVED_BUDGET'].includes(cfg.mode) || isFallback) { reject('PAID_FORBIDDEN'); continue }
+          if (!cfg.paidRouting || (media ? account.config?.paid !== PAID_OK : account.freeOnly) || !['MANUAL_PROVIDER', 'COST_OPTIMIZED_WITHIN_APPROVED_BUDGET'].includes(cfg.mode) || isFallback) { reject('PAID_FORBIDDEN'); continue }
           if (!price) { reject('PRICE_UNKNOWN'); continue }
-          if (!allowance.some((p) => p.metric === price.currency)) { reject('SPENDING_CAP_REQUIRED'); continue }
+          const caps = allowance.filter((p) => p.metric === price.currency)
+          if (!caps.length || (media && !(['DAY', 'MONTH'] as const).every((x) => caps.some((p) => p.period === x)))) { reject('SPENDING_CAP_REQUIRED'); continue }
         }
 
-        const listCost = price ? units * price.unitPrice : null
+        const listCost = media ? listCostOf(s.prices, provider.id, model, use, now) : price ? units * price.unitPrice : null
+        if (!isFree && listCost === null) { reject('PRICE_UNKNOWN'); continue }
+        // Kullanıcının gördüğü tutardan pahalıya üretilmez.
+        if (!isFree && req.maxCost !== undefined && listCost! > req.maxCost + 1e-9) { reject('PRICE_CHANGED'); continue }
         const items: Candidate['items'] = []
         let blockedBy: string | null = null
         let remainingRatio = 1

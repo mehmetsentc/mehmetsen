@@ -10,7 +10,7 @@ import { randomBytes } from 'node:crypto'
 import { getAdminFirestore, getAdminStorage } from '@/lib/firebase/admin'
 import { writeSocialAudit } from '@/lib/social/accounts/audit'
 import { withLocalMedia } from '@/lib/media/localMedia'
-import { candidatesFor, isTrackId, parseTrackPatch, pickTrack, type LibraryTrack, type MusicCategoryId } from './musicModel'
+import { candidatesFor, isTrackId, parseTrackPatch, pickTrack, type LibraryTrack, type MusicCategoryId, type TrackOrigin } from './musicModel'
 import type { CategoryLookId } from './categoryLook'
 
 const COL = 'reelMusicLibrary'
@@ -54,11 +54,11 @@ export async function addTrack(uid: string, raw: Record<string, unknown>, now = 
  * Sunucunun kendi ürettiği ses (ör. AI Stüdyo şarkı/müzik çıktısı) → müzik deposu.
  * Adres çağıran sunucu kodundan gelir (kısa ömürlü imzalı okuma bağlantısı); istemciden alınmaz.
  */
-export async function addTrackFromServerUrl(uid: string, srcUrl: string, raw: Record<string, unknown>, now = Date.now()): Promise<AddResult> {
-  return importTrack(uid, srcUrl, raw, now)
+export async function addTrackFromServerUrl(uid: string, srcUrl: string, raw: Record<string, unknown>, now = Date.now(), origin?: TrackOrigin): Promise<AddResult> {
+  return importTrack(uid, srcUrl, raw, now, origin)
 }
 
-async function importTrack(uid: string, srcUrl: string, raw: Record<string, unknown>, now: number): Promise<AddResult> {
+async function importTrack(uid: string, srcUrl: string, raw: Record<string, unknown>, now: number, origin?: TrackOrigin): Promise<AddResult> {
   const bin = await ffmpegBin()
   if (!bin) return { ok: false, status: 500, message: 'ffmpeg yok' }
   const startMs = Math.max(0, Math.min(30 * 60_000, Math.round(Number(raw.startMs) || 0)))
@@ -105,7 +105,9 @@ async function importTrack(uid: string, srcUrl: string, raw: Record<string, unkn
       startMs,
       volume: patch.volume ?? 1,
       categories: patch.categories?.length ? patch.categories : ['tum'],
-      active: true,
+      // Ses efekti haberlerin arkasında müzik gibi çalmasın.
+      active: origin?.kind !== 'efekt',
+      ...(origin ? { origin } : {}),
       createdBy: uid,
       createdAt: now,
       updatedAt: now,

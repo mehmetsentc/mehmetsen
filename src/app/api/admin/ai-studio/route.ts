@@ -10,16 +10,21 @@
  *                              { action: 'to-project', id, index } → Medya Merkezi projesi (düzenle / paylaş)
  *                              { action: 'to-music', id, index, name? } → Müzik deposu (haber videolarında kullanılır)
  *   GET ?limit=1–300 (varsayılan 150)
+ *   ÜCRETLİ İŞ                 { action: 'quote', type, …, paid: { provider, model } } → toplam tutar; 'job' ve 'retry' onaylanan tutarı ister
+ *   STOK ARŞİVİ               { action: 'stock-search', q, kind, orientation } · { action: 'stock-add', kind, id } → Medya Merkezi projesi
+ * Bütün işler, ücretsiz motor açıksa (API_GATEWAY_MEDIA_ENABLED) GPU'ya hiç gitmez.
  * Yalnız sosyal hesap / medya yöneticileri.
  */
+import { after } from 'next/server'
 import { json, readJsonBody, requireAccountManager } from '@/lib/social/accounts/connect/routeHelpers'
-import { AI_LIMITS, AVATAR_PRESETS, MUSIC_LANGS, cleanJobTitle, isAiJobId, isNewsId, type MusicLang, type NewsAiBroll, parseJobRequest, estimateSeconds } from '@/lib/aiStudio/model'
+import { AI_LIMITS, AVATAR_PRESETS, MUSIC_LANGS, cleanJobTitle, isAiJobId, isNewsId, type MusicLang, type NewsAiBroll, parseJobRequest, estimateSeconds, isLiveJob, isVideoPath, type AiJobInput, type AiJobType } from '@/lib/aiStudio/model'
 import { planBroll, planFilm, planLong, planSkec, planSunum, writeLyrics } from '@/lib/aiStudio/filmPlan'
 import { PRESENTATION_LIMITS, SKEC_CAST_PRESETS, parseCast, parseCastMember, type SunumPlan } from '@/lib/aiStudio/presentation'
 import { getBalance, runpodConfigured } from '@/lib/aiStudio/runpod'
 import {
   cancelJob,
   createJob,
+  getJob,
   ensureGpu,
   gpuWatchdog,
   keepWarm,
@@ -45,9 +50,34 @@ import {
   readUrl,
 } from '@/lib/aiStudio/store'
 
+import { downloadStock, engineStatus, mediaEngineOn, searchStock } from '@/lib/apiCenter/media'
+import { ApiCenterError } from '@/lib/apiCenter/types'
+import { freeCapacity, freeEstimate, freeUnsupported } from '@/lib/aiStudio/freeCapacity'
+import { paidKind, usdText } from '@/lib/aiStudio/paid'
+import { NO_SERVICE, advanceApiJob, checkedImage, createApiJob, isDueApiJob, isPlayableMp4, quoteJob, runDueApiJobs } from '@/lib/aiStudio/apiEngine'
+
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
+
+/** Ücretsiz motor açıkken bütün işler ona gider; yapılamıyorsa neden döner (ücretli GPU'ya sessizce geçilmez). */
+async function apiEngineFor(type: AiJobType, input: AiJobInput = { text: '' }): Promise<{ on: boolean; error?: string }> {
+  if (!mediaEngineOn()) return input.paid ? { on: true, error: 'AI servisleri kapalı; ücretli iş gönderilemez.' } : { on: false }
+  const no = freeUnsupported(type, input)
+  if (no) return { on: true, error: no }
+  const c = freeCapacity(await engineStatus(), type, input.sourcePath ? isVideoPath(input.sourcePath) : undefined, { sfx: input.musicKind === 'efekt', paid: input.paid ? paidKind(type, input) : null })
+  if (!c || c.ready) return { on: true }
+  return { on: true, error: `${NO_SERVICE} Eksik: ${c.missing.join(', ')}.` }
+}
+/** Onaylanan tutar bugünkü fiyata yetiyor mu? Yetmiyorsa yeni tutar gösterilir, iş açılmaz. */
+async function paidApproval(type: AiJobType, input: AiJobInput): Promise<Response | null> {
+  if (!input.paid) return null
+  const r = await quoteJob(type, input, input.paid)
+  if (!r.ok) return json({ error: r.error, code: 'paid' }, 409)
+  if (r.usd > input.paid.maxUsd + 1e-6) return json({ error: `Tutar değişti: ${usdText(r.usd)}. Yeniden onaylayın.`, code: 'price_changed', usd: r.usd }, 409)
+  return null
+}
+const runLater = (ids: string[]) => after(async () => { for (const id of ids) await advanceApiJob(id) })
 
 export async function GET(request: Request) {
   const auth = await requireAccountManager(request, { mutation: false })
@@ -63,12 +93,15 @@ export async function GET(request: Request) {
     getGpuLog().catch(() => null),
     listSkecCast().catch(() => []),
   ])
+  // Açık stüdyo ekranı bekleyen işleri de ilerletir; zamanlayıcının 5 dakikası beklenmez.
+  if (mediaEngineOn() && jobs.some((j) => isDueApiJob(j))) after(() => runDueApiJobs(3).then(() => undefined))
   // AVATAR GALERİSİ: hazır özgün sunucular + Karakter Stüdyosu'nda onaylı, resmi olan karakterler
   const chars = await import('@/lib/characters/characterStore')
     .then((m) => m.listCharacters({ status: 'onayli' }))
     .catch(() => [])
   return json({
     configured,
+    freeEngine: await engineStatus().catch(() => null),
     gpu: wd && 'gpu' in wd ? wd.gpu : null,
     stopped: wd?.stopped ?? null,
     jobs: await withUrls(jobs),
@@ -104,9 +137,18 @@ export async function POST(request: Request) {
   const body = await readJsonBody(request)
   const action = body.action
 
+  if (action === 'quote') {
+    const p = parseJobRequest({ ...body, paid: { ...(body.paid as object), maxUsd: 1000 } })
+    if (!p.ok) return json({ error: p.error, code: 'invalid' }, 400)
+    const r = await quoteJob(p.type, p.input, p.input.paid!)
+    return r.ok ? json({ usd: r.usd, calls: r.calls }) : json({ error: r.error, code: 'paid' }, 409)
+  }
   if (action === 'job') {
     const p = parseJobRequest(body)
     if (!p.ok) return json({ error: p.error, code: 'invalid' }, 400)
+    // Plan yazılmadan önce sorulur: üretilemeyecek iş için metin modeli çalışmaz.
+    const free = await apiEngineFor(p.type, p.input)
+    if (free.error) return json({ error: free.error, code: 'no_service' }, 409)
     if (p.input.voiceId) {
       const v = await getVoice(p.input.voiceId)
       if (!v || v.status !== 'onayli') return json({ error: 'Bu ses henüz onaylanmadı (Seslendirme Stüdyosu → Ses klonlama)', code: 'invalid' }, 400)
@@ -165,6 +207,13 @@ export async function POST(request: Request) {
       const { libraryVideoForReel } = await import('@/lib/reels/libraryVideo')
       const lv = await libraryVideoForReel(p.input.videoItemId!)
       if ('error' in lv) return json({ error: lv.error, code: 'invalid' }, 400)
+    }
+    if (free.on) {
+      const stop = await paidApproval(p.type, p.input)
+      if (stop) return stop
+      const job = await createApiJob(auth.ctx.uid, p.type, p.input)
+      runLater([job.id])
+      return json({ job: { ...job, api: undefined }, free: !p.input.paid, paidUsd: p.input.paid?.maxUsd ?? null, estimateSec: freeEstimate(p.type, p.input), gpuError: null })
     }
     const job = await createJob(auth.ctx.uid, p.type, p.input)
     let gpuError: string | null = null
@@ -257,6 +306,8 @@ export async function POST(request: Request) {
     const sensitive = avoidIncidentFootage({ title: src.headline, summary: src.summary })
     if (action === 'broll') {
       // HASSAS HABER (10 Ara 2026): engel yok, karar editörün (eskiden 400 dönüyordu)
+      const free = await apiEngineFor('video')
+      if (free.error) return json({ error: free.error, code: 'no_service' }, 409)
       const n = Math.max(1, Math.min(3, Number(body.count) || 2))
       let shots: string[]
       try {
@@ -267,7 +318,11 @@ export async function POST(request: Request) {
       const jobs = []
       for (const text of shots) {
         const p = parseJobRequest({ type: 'video', text, videoSize: 'dikey', videoQuality: 'hizli', newsId })
-        if (p.ok) jobs.push(await createJob(auth.ctx.uid, p.type, p.input))
+        if (p.ok) jobs.push(await (free.on ? createApiJob : createJob)(auth.ctx.uid, p.type, p.input))
+      }
+      if (free.on) {
+        runLater(jobs.map((j) => j.id))
+        return json({ jobs: jobs.map((j) => ({ ...j, api: undefined })), free: true, gpuError: null, estimateSec: jobs.length * 180 })
       }
       let gpuError: string | null = null
       try {
@@ -279,10 +334,11 @@ export async function POST(request: Request) {
     }
     // durum: bağlı klipler + bu haber için süren işler
     const [urls, recent] = await Promise.all([Promise.all(clips.map((c) => readUrl(c.path, 120).catch(() => ''))), listJobs(40)])
+    if (mediaEngineOn() && recent.some((j) => isDueApiJob(j))) after(() => runDueApiJobs(3).then(() => undefined))
     return json({
       sensitive,
       clips: clips.map((c, i) => ({ ...c, url: urls[i] })),
-      jobs: recent.filter((j) => j.input.newsId === newsId && (j.status === 'sirada' || j.status === 'calisiyor' || j.status === 'hata')).map((j) => ({ id: j.id, status: j.status, progress: j.progress, message: j.message, error: j.error, text: j.input.text })),
+      jobs: recent.filter((j) => j.input.newsId === newsId && (isLiveJob(j.status) || j.status === 'hata')).map((j) => ({ id: j.id, status: j.status, progress: j.progress, message: j.message, error: j.error, text: j.input.text })),
     })
   }
   if (action === 'gpu-start') {
@@ -319,8 +375,21 @@ export async function POST(request: Request) {
   }
   if (action === 'retry') {
     if (!isAiJobId(body.id)) return json({ error: 'Geçersiz iş', code: 'invalid' }, 400)
-    const r = await retryJob(auth.ctx.uid, body.id)
-    if ('error' in r) return json({ error: r.error, code: 'invalid' }, 409)
+    const old = await getJob(body.id)
+    const free = old ? await apiEngineFor(old.type, old.input) : { on: false }
+    if (free.error) return json({ error: free.error, code: 'no_service' }, 409)
+    if (old?.input.paid) {
+      // Yeniden denemek yeni harcamadır: aynı tutar bir kez daha onaylanır.
+      if (Number(body.approveUsd) !== old.input.paid.maxUsd) return json({ error: `Bu iş ücretli: en çok ${usdText(old.input.paid.maxUsd)}. Yeniden onaylayın.`, code: 'paid_approval', usd: old.input.paid.maxUsd }, 409)
+      const stop = await paidApproval(old.type, old.input)
+      if (stop) return stop
+    }
+    const r = free.on ? await retryJob(auth.ctx.uid, body.id, createApiJob) : await retryJob(auth.ctx.uid, body.id)
+    if (!('id' in r)) return json({ error: r.error, code: 'invalid' }, 409)
+    if (free.on) {
+      runLater([r.id])
+      return json({ job: { ...r, api: undefined }, free: true, gpuError: null })
+    }
     let gpuError: string | null = null
     try {
       await ensureGpu(siteBase(request))
@@ -338,7 +407,9 @@ export async function POST(request: Request) {
     if (action === 'to-music') {
       if (o.kind !== 'audio') return json({ error: 'Yalnız ses çıktısı müzik deposuna eklenir', code: 'invalid' }, 400)
       const { addTrackFromServerUrl } = await import('@/lib/reels/musicLibrary')
-      const r = await addTrackFromServerUrl(auth.ctx.uid, await readUrl(o.path, 15), { name: name.slice(0, 60), categories: ['tum'] })
+      const r = await addTrackFromServerUrl(auth.ctx.uid, await readUrl(o.path, 15), { name: name.slice(0, 60), categories: ['tum'] }, Date.now(), {
+        kind: o.job.input.musicKind ?? 'muzik', provider: o.job.api?.made?.provider ?? 'NaHaber üretim sunucusu', model: o.job.api?.made?.model ?? 'bilinmiyor', commercialUse: o.job.api?.made?.license ?? 'UNKNOWN', generatedAt: o.job.finishedAt ?? o.job.createdAt, jobId: o.job.id,
+      })
       if (!r.ok) return json({ error: r.message, code: 'music' }, r.status)
       await auditShare(auth.ctx.uid, body.id, 'music')
       return json({ track: { id: r.track.id, name: r.track.name } })
@@ -349,10 +420,39 @@ export async function POST(request: Request) {
     const p = await createEditProject(auth.ctx.uid, { aspect: 'original', title: `AI · ${name}`.slice(0, 80) }, now)
     if (!p.ok) return json({ error: p.message, code: p.code }, p.status)
     const url = await copyOutputToProject(auth.ctx.uid, p.value.id, o.path, o.kind)
-    const a = await addAssets(auth.ctx.uid, p.value.id, { kind: 'upload', type: o.kind, url, name: name.slice(0, 80) }, now)
+    const a = await addAssets(auth.ctx.uid, p.value.id, { kind: 'upload', type: o.kind, url, name: name.slice(0, 80), credit: { kind: 'yapay-zeka', source: [o.job.api?.made?.provider, o.job.api?.made?.model].filter(Boolean).join(' · ') || 'NaHaber AI Stüdyo' } }, now)
     if (!a.ok) return json({ error: a.message, code: a.code }, a.status)
     await auditShare(auth.ctx.uid, body.id, 'project')
     return json({ projectId: p.value.id })
+  }
+  if (action === 'stock-search' || action === 'stock-add') {
+    const kind = body.kind === 'video' ? 'video' : 'image'
+    const source = typeof body.source === 'string' && /^[a-z0-9-]{2,40}$/.test(body.source) ? body.source : undefined
+    try {
+      if (action === 'stock-search') {
+        const q = typeof body.q === 'string' ? body.q.replace(/\s+/g, ' ').trim().slice(0, 100) : ''
+        if (q.length < 2) return json({ error: 'Aranacak sözcüğü yazın', code: 'invalid' }, 400)
+        const orientation = body.orientation === 'vertical' || body.orientation === 'horizontal' ? body.orientation : 'all'
+        return json({ items: await searchStock({ q, kind, orientation, source }) })
+      }
+      const id = typeof body.id === 'string' && /^\d{1,12}$/.test(body.id) ? body.id : null
+      if (!id) return json({ error: 'Geçersiz dosya', code: 'invalid' }, 400)
+      const { item, bytes } = await downloadStock(kind, id, source)
+      const file = kind === 'image' ? await checkedImage(bytes) : isPlayableMp4(bytes) ? bytes : null
+      if (!file) return json({ error: 'Dosya bozuk geldi; başka bir sonuç seçin.', code: 'invalid' }, 502)
+      const { createEditProject, addAssets } = await import('@/lib/edit/editStore')
+      const now = Date.now()
+      const name = item.attribution.slice(0, 80)
+      const p = await createEditProject(auth.ctx.uid, { aspect: 'original', title: `Stok · ${item.tags || id}`.slice(0, 80) }, now)
+      if (!p.ok) return json({ error: p.message, code: p.code }, p.status)
+      const url = await copyOutputToProject(auth.ctx.uid, p.value.id, { bytes: file, contentType: kind === 'video' ? 'video/mp4' : 'image/jpeg' }, kind)
+      const a = await addAssets(auth.ctx.uid, p.value.id, { kind: 'upload', type: kind, url, name, credit: { kind: 'arsiv', source: item.pageUrl, author: item.author, license: item.license, licenseUrl: item.licenseUrl, attribution: item.attribution } }, now)
+      if (!a.ok) return json({ error: a.message, code: a.code }, a.status)
+      return json({ projectId: p.value.id })
+    } catch (e) {
+      if (e instanceof ApiCenterError) return json({ error: e.message, code: e.code }, e.httpStatus)
+      throw e
+    }
   }
   if (action === 'cancel') {
     if (!isAiJobId(body.id)) return json({ error: 'Geçersiz iş', code: 'invalid' }, 400)

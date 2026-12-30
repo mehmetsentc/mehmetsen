@@ -105,7 +105,7 @@ export function MusicLibraryV2(c: MusicCtl) {
                   <button type="button" aria-label={`${t.name}: ${c.playing === t.id ? 'durdur' : 'dinle'}`} onClick={() => c.play(t)} className="st-icon-btn h-10 w-10 shrink-0 border border-[rgb(var(--color-border))] bg-[rgb(var(--color-card))]">{c.playing === t.id ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}</button>
                   <button type="button" aria-pressed={t.id === pickedId} onClick={() => setPicked(t.id)} className="min-w-0 flex-1 text-left">
                     <span className="block truncate text-[14px] font-semibold">{t.name}</span>
-                    <span className="st-meta block truncate">{c.fmt(t.durationMs)}, {t.categories.map(label).join(', ')}</span>
+                    <span className="st-meta block truncate">{c.fmt(t.durationMs)}, {t.categories.map(label).join(', ')}{t.origin ? `, AI: ${t.origin.provider}, ${t.origin.model}` : ''}</span>
                   </button>
                   {t.active ? null : <Pill>Kapalı</Pill>}
                   {t.isDefault ? <Pill tone="ok" className="max-sm:hidden">Varsayılan</Pill> : null}

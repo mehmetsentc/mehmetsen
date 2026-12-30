@@ -10,10 +10,13 @@ import toast from 'react-hot-toast'
 import { Clapperboard, Cpu, Film, Image as ImageIcon, Languages, Loader2, Mic, MonitorPlay, Music, Power, Presentation, RefreshCw, Repeat, Smile, Sparkles, Upload, UserRound, Wand2, X } from 'lucide-react'
 import Link from 'next/link'
 import { ReelsVideoPicker, type PickedVideo } from '@/components/admin/social/ReelsVideoPicker'
+import { freeCapacity, freeEstimate, freeUnsupported } from '@/lib/aiStudio/freeCapacity'
 import { cn } from '@/lib/utils'
 import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
 import { AiStudioV2, type AiView } from '@/components/media-studio/views/ai/AiStudioV2'
 import { StudioLoadError } from '@/components/media-studio/shell/StudioStates'
+import { usdText } from '@/lib/aiStudio/paid'
+import { usePaidChoice } from './paidChoice'
 import { reelsCall } from '@/components/admin/social/reelsApi'
 import { chunkUpload } from './chunkUpload'
 import { SkecForm, SunumForm } from './PresentationForms'
@@ -33,11 +36,12 @@ import {
   longPlanChars,
   longPlanSegments,
   type LongPlan,
-  type MusicLang,
+  type MusicKind, type MusicLang,
   type V2vStrength,
   VIDEO_SIZES,
   estimateSeconds,
   formatDuration,
+  isLiveJob,
   type AiJob,
   type AiJobType,
   type GpuState,
@@ -81,6 +85,7 @@ const TEXT_PLACEHOLDER: Partial<Record<AiJobType, string>> = {
 type JobRow = AiJob & { urls: string[] }
 type StateResp = {
   configured: boolean
+  freeEngine?: import('@/lib/apiCenter/media').EngineStatus | null
   gpu: GpuState | null
   stopped: string | null
   jobs: JobRow[]
@@ -174,6 +179,8 @@ export function AiStudio() {
   const [idea, setIdea] = useState('')
   const [duration, setDuration] = useState(60)
   const [musicLang, setMusicLang] = useState<MusicLang>('tr')
+  const [musicKind, setMusicKind] = useState<MusicKind>('muzik')
+  const [archive, setArchive] = useState(false)
   // uzun video
   const [minutes, setMinutes] = useState(8)
   const [look, setLook] = useState<'gercekci' | 'illustrasyon'>('gercekci')
@@ -203,7 +210,7 @@ export function AiStudio() {
   const deepLinked = useRef(false)
 
   // Uzun işler için seyrek yoklama: iş varken 15 sn, yokken 60 sn
-  const active = st?.jobs.some((j) => j.status === 'sirada' || j.status === 'calisiyor') || (st?.gpu && st.gpu.status !== 'kapali')
+  const active = st?.jobs.some((j) => isLiveJob(j.status)) || (st?.gpu && st.gpu.status !== 'kapali')
   useEffect(() => {
     void load()
   }, [load])
@@ -226,8 +233,8 @@ export function AiStudio() {
     return r.data
   }
 
-  const submit = async () => {
-    const body: Record<string, unknown> = { action: 'job', type: tab, text }
+  const jobBody = () => {
+    const body: Record<string, unknown> & { type: AiJobType } = { type: tab, text }
     if (VOICE_TABS.includes(tab) && voiceId && !(tab === 'ceviri' && ownVoice)) body.voiceId = voiceId
     if (tab === 'image') Object.assign(body, { size, count })
     if (tab === 'avatar') Object.assign(body, { imagePath: portrait?.path ?? null, presetId: portrait ? null : presetId, prompt: prompt || undefined })
@@ -236,11 +243,18 @@ export function AiStudio() {
     if (tab === 'ceviri') Object.assign(body, source?.kind === 'video' ? { sourcePath: source.path } : { videoItemId: srcVideo?.id }, { lang, ownVoice, consent })
     if (tab === 'v2v') Object.assign(body, { sourcePath: source?.path, strength })
     if (tab === 'kalite') Object.assign(body, { sourcePath: source?.path, scale, smooth })
-    if (tab === 'muzik') Object.assign(body, { lyrics, duration, musicLang })
-    if (tab === 'uzun') Object.assign(body, { minutes, look, longPlan: longPlan ?? undefined })
-    const d = await post(body, 'job')
+    if (tab === 'muzik') Object.assign(body, { lyrics, duration, musicLang, musicKind })
+    if (tab === 'uzun') Object.assign(body, { minutes, look, archive, longPlan: longPlan ?? undefined })
+    return body
+  }
+  const choice = usePaidChoice(st?.freeEngine, jobBody())
+  const submit = async () => {
+    if (choice.on && !choice.paid) return void toast.error(choice.reason ?? 'Tutar hesaplanmadı')
+    const d = await post({ action: 'job', ...jobBody(), ...(choice.paid ? { paid: choice.paid } : {}) }, 'job')
     if (!d) return
     if (d.gpuError) toast.error(`İş sıraya alındı ama GPU açılamadı: ${String(d.gpuError)}`)
+    else if (typeof d.paidUsd === 'number') toast.success(`Sıraya alındı, en çok ${usdText(d.paidUsd)}`)
+    else if (d.free) toast.success(`Sıraya alındı · yaklaşık ${formatDuration(Number(d.estimateSec) || 60)}, ücretsiz servis`)
     else toast.success(`Sıraya alındı · tahmini ${formatDuration(Number(d.estimateSec) || 60)} (GPU kapalıysa +açılış) · Görev Merkezi’nden izleyebilirsiniz`)
     setText('')
     setScenes(null)
@@ -301,6 +315,7 @@ export function AiStudio() {
     if (typeof i.lyrics === 'string') setLyrics(i.lyrics)
     if (typeof i.duration === 'number') setDuration(i.duration)
     if (i.musicLang) setMusicLang(i.musicLang)
+    if (j.type === 'muzik') setMusicKind(i.musicKind ?? 'muzik')
     if (i.lang) setLang(i.lang)
     if (j.type === 'film' && i.scenes) setScenes(i.scenes)
     if (typeof i.character === 'string') setCharacter(i.character)
@@ -351,8 +366,11 @@ export function AiStudio() {
   const gpu = st?.gpu
   const est =
     text.trim() || tab === 'ceviri' || tab === 'kalite'
-      ? estimateSeconds(tab, { text, count, size, videoQuality: vQuality, scenes: scenes ?? undefined, duration, minutes, longPlan: longPlan ?? undefined })
+      ? (st?.freeEngine?.on ? freeEstimate : estimateSeconds)(tab, { text, count, size, videoQuality: vQuality, scenes: scenes ?? undefined, duration, minutes, longPlan: longPlan ?? undefined, sourcePath: source?.path })
       : null
+  /** Ücretsiz motor açıksa GPU sunucusu aranmaz. */
+  const free = freeCapacity(st?.freeEngine, tab, source ? source.kind === 'video' : undefined, { sfx: musicKind === 'efekt', paid: choice.on ? choice.kind : null })
+  const canRun = free ? free.ready && !freeUnsupported(tab, { text, voiceId: voiceId || null, ownVoice, smooth }) : !!st?.configured
   const maxLen =
     tab === 'tts' ? AI_LIMITS.ttsText
     : tab === 'avatar' ? AI_LIMITS.avatarText
@@ -374,14 +392,15 @@ export function AiStudio() {
       <AiStudioV2
         {...{ st, loadError, load, view, go, busy, tab, post, submit, canSubmit, est, maxLen, text, setText, prompt, setPrompt, size, setSize, count, setCount, portrait, setPortrait, presetId, setPresetId, voiceId, setVoiceId }}
         {...{ vSize, setVSize, vQuality, setVQuality, scenes, setScenes, character, setCharacter, srcVideo, setSrcVideo, lang, setLang, ownVoice, setOwnVoice, consent, setConsent, source, setSource, upPct, strength, setStrength, scale, setScale, smooth, setSmooth }}
+        {...{ choice, free, musicKind, setMusicKind, archive, setArchive }}
         {...{ lyrics, setLyrics, idea, setIdea, duration, setDuration, musicLang, setMusicLang, minutes, setMinutes, look, setLook, longPlan, setLongPlan, planLong, planScenes, makeLyrics, makeCharacter, uploadSource, upload }}
         placeholder={(TEXT_PLACEHOLDER[tab] ?? TEXT_PLACEHOLDER.avatar ?? '').replace(/^Ör: /, 'Örnek: ')}
         scenePlaceholder={!portrait && avatarPreset(presetId) ? AVATAR_SCENE_PROMPT[avatarPreset(presetId)!.scene] : DEFAULT_AVATAR_PROMPT}
         presentation={
           !st ? null : tab === 'sunum' ? (
-            <SunumForm busy={busy} configured={st.configured} post={post} voices={st.voices ?? []} avatars={st.avatars ?? []} characters={st.characters ?? []} />
+            <SunumForm engine={st.freeEngine} busy={busy} configured={free ? free.ready : st.configured} free={free} post={post} voices={st.voices ?? []} avatars={st.avatars ?? []} characters={st.characters ?? []} />
           ) : tab === 'skec' ? (
-            <SkecForm busy={busy} configured={st.configured} post={post} voices={st.voices ?? []} cast={st.skecCast ?? []} reload={() => void load()} />
+            <SkecForm engine={st.freeEngine} busy={busy} configured={free ? free.ready : st.configured} free={free} post={post} voices={st.voices ?? []} cast={st.skecCast ?? []} reload={() => void load()} />
           ) : null
         }
         library={(mode) => (st ? <AiLibrary key={mode} mode={mode} type={mode === 'recent' ? tab : undefined} openLibrary={() => go('kitaplik')} jobs={st.jobs} reload={load} reuse={reuseOutput} editInForm={editInForm} onCancel={(id) => void post({ action: 'cancel', id }, 'cancel')} /> : null)}
@@ -466,9 +485,9 @@ export function AiStudio() {
         </div>
 
         {tab === 'sunum' ? (
-          <SunumForm busy={busy} configured={st.configured} post={post} voices={st.voices ?? []} avatars={st.avatars ?? []} characters={st.characters ?? []} />
+          <SunumForm busy={busy} configured={free ? free.ready : st.configured} free={free} post={post} voices={st.voices ?? []} avatars={st.avatars ?? []} characters={st.characters ?? []} />
         ) : tab === 'skec' ? (
-          <SkecForm busy={busy} configured={st.configured} post={post} voices={st.voices ?? []} cast={st.skecCast ?? []} reload={() => void load()} />
+          <SkecForm busy={busy} configured={free ? free.ready : st.configured} free={free} post={post} voices={st.voices ?? []} cast={st.skecCast ?? []} reload={() => void load()} />
         ) : (
         <div className="grid gap-4 md:grid-cols-[1fr_220px]">
           <div className="space-y-3">
@@ -801,7 +820,7 @@ export function AiStudio() {
               </div>
             ) : null}
 
-            <button type="button" disabled={!!busy || !st.configured || !canSubmit} onClick={() => void submit()} className={cn(btn, 'bg-red-600 text-white')}>
+            <button type="button" disabled={!!busy || !canRun || !canSubmit} onClick={() => void submit()} className={cn(btn, 'bg-red-600 text-white')}>
               {busy === 'job' ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
               {tab === 'avatar' ? 'Avatar videosu üret'
                 : tab === 'tts' ? 'Seslendir'

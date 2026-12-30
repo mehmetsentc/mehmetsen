@@ -5,6 +5,7 @@
  * Biçimler 20 Ara 2026'da resmî belgelerden alındı; canlı anahtarla denenmeden VERIFIED sayılmaz.
  */
 import 'server-only'
+import { createHash, createHmac } from 'node:crypto'
 import type { UpstreamRequest, UpstreamResponse } from '../upstream'
 import { catalogProvider } from '../catalog'
 import type { Metric, UpstreamError } from '../types'
@@ -110,7 +111,40 @@ const cfAccount = (c: AdapterContext) => {
 }
 const pct = (r: number, sign = true) => `${sign && r >= 1 ? '+' : ''}${Math.round((r - 1) * 100)}%`
 
+/**
+ * AWS Signature V4 (yalnız Polly). Kasada tek satır durur: «Access Key ID:Secret Access Key».
+ * Bölge taban adresten okunur; imza yalnız o bölgede ve yaklaşık 5 dakika geçerlidir.
+ */
+export function signAws(r: UpstreamRequest, secret: string, now = new Date()): UpstreamRequest {
+  const [, keyId, key] = /^((?:AKIA|ASIA)[A-Z0-9]{12,124})[\s:,]+([A-Za-z0-9/+=]{40})$/.exec(secret.trim()) ?? []
+  const u = new URL(r.url)
+  const region = /^polly\.([a-z0-9-]+)\.amazonaws\.com$/.exec(u.hostname)?.[1]
+  if (!keyId || !key) throw new AdapterError('INVALID_CREDENTIAL')
+  if (!region) throw new AdapterError('INVALID_REQUEST')
+  const sha = (x: string | Buffer) => createHash('sha256').update(x).digest('hex')
+  const mac = (k: string | Buffer, x: string) => createHmac('sha256', k).update(x).digest()
+  const at = now.toISOString().replace(/[-:]|\.\d{3}/g, '')
+  const scope = `${at.slice(0, 8)}/${region}/polly/aws4_request`
+  const headers: Record<string, string> = { ...r.headers, host: u.hostname, 'x-amz-date': at }
+  const names = Object.keys(headers).sort()
+  u.searchParams.sort()
+  const canonical = [r.method, u.pathname, u.searchParams.toString(), ...names.map((n) => `${n}:${headers[n]!.trim()}`), '', names.join(';'), sha(r.body ?? '')].join('\n')
+  const signing = ['polly', 'aws4_request'].reduce(mac, mac(mac(`AWS4${key}`, at.slice(0, 8)), region))
+  const signature = mac(signing, ['AWS4-HMAC-SHA256', at, scope, sha(canonical)].join('\n')).toString('hex')
+  return { ...r, url: u.toString(), headers: { ...headers, authorization: `AWS4-HMAC-SHA256 Credential=${keyId}/${scope}, SignedHeaders=${names.join(';')}, Signature=${signature}` } }
+}
+
 const LIST: TtsAdapter[] = [
+  {
+    id: 'aws-polly', voiceRequired: true, speed: [0.5, 2], onlyModels: ['generative', 'neural', 'standard'],
+    synthesize: (c, i) => signAws(post(url(c, '/v1/speech'), {}, {
+      // Burcu iki motorda da var; kayıtta ses kimliği tekil olduğu için üretken sürümü ek taşır.
+      Engine: i.model, VoiceId: (i.voice ?? '').replace(/-generative$/, ''), LanguageCode: locale(i.language), OutputFormat: 'mp3',
+      ...(i.speed === 1 ? { Text: i.text } : { TextType: 'ssml', Text: `<speak><prosody rate="${Math.round(i.speed * 100)}%">${xml(i.text)}</prosody></speak>` }),
+    }), c.secret),
+    parse: raw(['CHARACTER', 'x-amzn-requestcharacters'], 'x-amzn-requestid'),
+    check: (c) => signAws(get(url(c, '/v1/voices?LanguageCode=tr-TR'), {}), c.secret),
+  },
   {
     id: 'google-cloud-tts', voiceRequired: true, speed: [0.25, 2], maxBytes: 5000,
     synthesize: (c, i) => post(url(c, '/v1/text:synthesize'), google(c), {
@@ -342,6 +376,10 @@ export function endpointFor(adapterId: string | null, config: Record<string, str
 /** HTTP durumunun güvenli karşılığı. Gövde yalnız sınıflandırma için okunur, saklanmaz. */
 export function classifyError(r: UpstreamResponse): UpstreamError {
   const text = r.body.subarray(0, 2000).toString('utf8').toLowerCase()
+  // AWS hata türünü başlıkta verir; hız sınırını 400, geçersiz anahtarı 403 ile döndürür.
+  const aws = r.headers['x-amzn-errortype'] ?? ''
+  if (/Throttl|TooManyRequests/i.test(aws)) return 'RATE_LIMITED'
+  if (/UnrecognizedClient|InvalidSignature|InvalidClientTokenId|IncompleteSignature|MissingAuthenticationToken/i.test(aws)) return 'INVALID_CREDENTIAL'
   if (r.status === 401) return 'INVALID_CREDENTIAL'
   if (r.status === 402) return 'QUOTA_EXHAUSTED'
   if (r.status === 403) return /quota|credit|limit exceeded/.test(text) ? 'QUOTA_EXHAUSTED' : /licen|commercial|plan/.test(text) ? 'LICENSE_RESTRICTED' : 'FORBIDDEN'

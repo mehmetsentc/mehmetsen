@@ -555,6 +555,28 @@ describe.skipIf(!PORT)('API Merkezi — gerçek veritabanı', () => {
     })
   })
 
+  it('Amazon Polly: eski bağdaştırıcısız kayıt tamamlanır; ses AWS kredisinden düşer', async () => {
+    await must('POST', 'catalog/install', { ids: ['aws-polly'] })
+    // Canlıdaki eski kayıt: bağdaştırıcı, üretken model, ek ses ve fiyat yok.
+    await q(`update api_providers set adapter_id = null where id = 'aws-polly'`)
+    await q(`delete from api_models where provider_id = 'aws-polly' and model_id = 'generative'`)
+    await q(`delete from api_voices where provider_id = 'aws-polly' and voice_id = 'Burcu-generative'`)
+    await q(`delete from api_pricing_versions where provider_id = 'aws-polly'`)
+    const state = async () => (await must('GET', 'catalog')).templates.find((t: { id: string }) => t.id === 'aws-polly').installed
+    expect(await state()).toBe(false)
+    const s = await setup('aws-polly', { key: `AKIA${'A'.repeat(16)}:${'s'.repeat(40)}` })
+    expect(await state()).toBe(true)
+    await must('POST', 'catalog/install', { ids: ['aws-polly'] })
+    expect(Number((await q(`select count(*)::int n from api_pricing_versions where provider_id = 'aws-polly'`))[0].n)).toBe(3)
+    upstream = () => ({ status: 200, headers: { 'x-amzn-requestcharacters': '10' }, body: MP3 })
+    seen = []
+    const r = await must('POST', 'tests/synthesize', { accountId: s.accountId, credentialId: s.credentialId, model: 'generative', voice: 'Burcu-generative', text: 'Merhaba!!!', consumptionAcknowledged: true, attemptId: randomUUID() })
+    expect(JSON.stringify(r)).not.toContain('AKIA')
+    expect(JSON.parse(String(seen[0]!.body))).toMatchObject({ Engine: 'generative', VoiceId: 'Burcu' })
+    const credit = s.quotas.find((x) => x.metric === 'USD')!
+    expect((await counter(credit.id))[0]).toBeCloseTo(0.0003, 6)
+  })
+
   it('kategori sesleri: bütün bağlı sesler, kalan kota ve gerekçe; sır dönmez; haber videosu kuralları korunur', async () => {
     const { listApiVoices, synthesizeApiVoice } = await import('@/lib/reels/apiVoices')
     const ony = await setup('onysoft', { account: { commercialUse: 'ALLOWED', overage: 'HARD_STOP' } })

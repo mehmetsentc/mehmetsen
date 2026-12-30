@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { parse } from '@/lib/apiCenter/admin/shared'
 import { searchArchive } from '../archive'
 import { DEPTH_CEILING, DEPTHS, estimateResearch, OUTPUTS, OWN_KIND, OWN_NOTE_MAX, PROFILE_IDS, RESEARCH_STATES, SOURCE_KINDS, START_KINDS, supported, type Depth, type DepthLimits } from '../config'
+import { factCheck, webSearch } from '@/lib/apiCenter/research'
 import { DOC_MAX_BYTES, downloadDocument, getDocument, saveDocument } from '../documents'
 import { startChat, startPlan, startResearch, STEP_TEXT, stopResearch, validDate, type Step } from '../engine'
 import { addArchiveById, addOwnNote, addUrlSource, claimsOf, entitiesOf, eventsOf, isOwn, linksOf, notesOf, sourcesOf } from '../file'
@@ -154,6 +155,19 @@ export const researchHandlers: Handler[] = [
   { method: 'POST', path: 'research/:id/chat', need: 'mercek:research', run: async ({ params: [rid], body, ctx }) => { await researchable(rid); await startChat(rid, parse(z.object({ question: need(2_000) }).strict(), body).question, ctx.uid); return { ok: true } } },
 
   // ── Kaynaklar ──
+  {
+    // Yalnız editörün yazdığı sorgu gider; dosyanın sorusu, notu ve belgesi gönderilmez. Sonuç kaynak ya da kanıt sayılmaz.
+    method: 'POST', path: 'research/:id/web', need: 'mercek:research',
+    run: async ({ params: [rid], body, ctx }) => {
+      const p = parse(z.object({ q: need(200), kind: z.enum(['web', 'iddia']) }).strict(), body)
+      await open(rid)
+      const o = { sensitivity: 'PUBLIC' as const, purpose: 'mercek-arama' }
+      const r = p.kind === 'web' ? await webSearch(p.q, o) : await factCheck(p.q, o)
+      if (!r.ok) throw fail(r.reason, 409, r.message)
+      await audit({ actor: ctx.uid, action: 'source.search', type: 'research', id: rid, researchId: rid, detail: { kind: p.kind, provider: r.provider, results: r.value.length } })
+      return { provider: r.provider, items: r.value.map((x) => ('claim' in x ? { title: x.claim, url: x.url, note: [x.rating, x.publisher].filter(Boolean).join(' · '), at: x.reviewedAt } : { title: x.title, url: x.url, note: x.snippet, at: x.publishedAt })) }
+    },
+  },
   {
     method: 'POST', path: 'research/:id/sources', need: 'mercek:research',
     run: async ({ params: [rid], body, ctx }) => {

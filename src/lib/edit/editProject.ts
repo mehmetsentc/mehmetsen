@@ -36,6 +36,8 @@ export interface EditAsset {
   /** seslendirmenin dalga biçimi: eşit aralıklı tepe değerleri, her biri tek 36'lık basamak */
   peaks?: string
   addedAt: number
+  /** Dosyanın kökeni ve lisansı: stok arşivi ya da yapay zekâ üretimi. Yayında gösterilecek atıf buradan okunur. */
+  credit?: { kind: 'arsiv' | 'yapay-zeka'; source: string; author?: string; license?: string; licenseUrl?: string; attribution?: string }
 }
 
 export interface Crop {

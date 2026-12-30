@@ -9,8 +9,8 @@ import { Badge, Btn, Card, Check, Confirm, F, FIELD, Load, Modal, Sel, Table, us
 type Data = { credentials: Array<Credential & { versions: Version[] }>; accounts: Array<{ id: string; label: string; providerId: string; environment: string }>; providers: Array<NameRef & { canVerify: boolean }> }
 
 /** Yalnız yazılır alan: değer state'te kısa süre durur, gönderilince silinir; hiçbir yerde geri gösterilmez. */
-function SecretInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  return <F label="API anahtarı" hint="Kaydedildikten sonra görüntülenemez ve kopyalanamaz."><input required minLength={8} type="password" autoComplete="off" spellCheck={false} data-1p-ignore data-lpignore="true" className={FIELD} value={value} onChange={(e) => onChange(e.target.value)} /></F>
+export function SecretInput({ value, onChange, optional, providerId }: { value: string; onChange: (v: string) => void; optional?: boolean; providerId?: string }) {
+  return <F label="API anahtarı" hint={providerId === 'aws-polly' ? 'Tek satır: Access Key ID, iki nokta, Secret Access Key. Kaydedildikten sonra görüntülenemez.' : 'Kaydedildikten sonra görüntülenemez ve kopyalanamaz.'}><input required={!optional} minLength={8} type="password" autoComplete="off" spellCheck={false} data-1p-ignore data-lpignore="true" className={FIELD} value={value} onChange={(e) => onChange(e.target.value)} /></F>
 }
 
 export function Kasa() {
@@ -49,7 +49,7 @@ export function Kasa() {
         })
       }}</Load>
       {dialog?.kind === 'new' && q.data ? <YeniAnahtar d={q.data} onClose={() => setDialog(null)} done={q.reload} /> : null}
-      {dialog?.kind === 'rotate' ? <YeniSurum c={dialog.c} onClose={() => setDialog(null)} done={q.reload} /> : null}
+      {dialog?.kind === 'rotate' ? <YeniSurum c={dialog.c} providerId={q.data?.accounts.find((x) => x.id === dialog.c.accountId)?.providerId} onClose={() => setDialog(null)} done={q.reload} /> : null}
       {dialog?.kind === 'force' ? <Confirm title="Doğrulanmamış anahtarı etkinleştir" action="Yine de etkinleştir" onClose={() => setDialog(null)} text="Bağlantı testi başarılı olmadı veya bu sağlayıcı test sunmuyor. Etkinleştirme işlem geçmişine «doğrulanmamış» olarak yazılır." run={async () => { await api('POST', `credentials/${dialog.c.id}/activate`, { versionId: dialog.v!.id, acceptUnverified: true }); await q.reload() }} /> : null}
       {dialog?.kind === 'retire' ? <Confirm title="Eski sürümleri sil" action="Kalıcı sil" onClose={() => setDialog(null)} text="Emekli sürümlerin şifreli değeri kalıcı silinir, geri dönülemez. Sağlayıcının panelinden de eski anahtarı iptal edin." run={async () => { await api('POST', `credentials/${dialog.c.id}/retire-old`, {}); await q.reload() }} /> : null}
       {dialog?.kind === 'revoke' ? <Confirm title="Anahtarı iptal et" action="İptal et" onClose={() => setDialog(null)} text={`«${dialog.c.label}» hemen durur ve bütün sürümleri kalıcı silinir. Bu anahtarı kullanan istekler reddedilir. Sağlayıcının panelinden de iptal edin.`} run={async () => { await api('POST', `credentials/${dialog.c.id}/revoke`, {}); await q.reload() }} /> : null}
@@ -72,7 +72,7 @@ function YeniAnahtar({ d, onClose, done }: { d: Data; onClose: () => void; done:
       }, 'Anahtar kasaya kaydedildi. Test edip etkinleştirin.') }}>
         <F label="Hesap"><Sel value={v.accountId} onChange={(accountId) => setV({ ...v, accountId })} options={d.accounts.map((a) => [a.id, `${d.providers.find((p) => p.id === a.providerId)?.name} · ${a.label} · ${L(a.environment)}`] as const)} /></F>
         <F label="Etiket"><input required maxLength={120} className={FIELD} value={v.label} onChange={(e) => setV({ ...v, label: e.target.value })} /></F>
-        <SecretInput value={secret} onChange={setSecret} />
+        <SecretInput value={secret} onChange={setSecret} providerId={d.accounts.find((x) => x.id === v.accountId)?.providerId} />
         <F label="Kullanım amacı"><input className={FIELD} value={v.purpose} onChange={(e) => setV({ ...v, purpose: e.target.value })} /></F>
         <F label="Yetki kapsamı" hint="Virgülle ayırın"><input className={FIELD} value={v.scopes} onChange={(e) => setV({ ...v, scopes: e.target.value })} /></F>
         <F label="Son geçerlilik"><input type="date" className={FIELD} value={v.expiresAt} onChange={(e) => setV({ ...v, expiresAt: e.target.value })} /></F>
@@ -81,14 +81,14 @@ function YeniAnahtar({ d, onClose, done }: { d: Data; onClose: () => void; done:
     </Modal>
   )
 }
-function YeniSurum({ c, onClose, done }: { c: Credential; onClose: () => void; done: () => Promise<void> }) {
+function YeniSurum({ c, providerId, onClose, done }: { c: Credential; providerId?: string; onClose: () => void; done: () => Promise<void> }) {
   const [secret, setSecret] = useState('')
   const [ok, setOk] = useState(false)
   const { busy, act } = useAction()
   return (
     <Modal title={`${c.label} — yeni sürüm`} onClose={onClose}>
       <form autoComplete="off" className="space-y-3" onSubmit={(e) => { e.preventDefault(); void act(() => api('POST', `credentials/${c.id}/versions`, { secret }), 'Yeni sürüm hazırlandı. Test edip etkinleştirin.').then(async (r) => { if (r) { setSecret(''); await done(); onClose() } }) }}>
-        <SecretInput value={secret} onChange={setSecret} />
+        <SecretInput value={secret} onChange={setSecret} providerId={providerId} />
         <Check checked={ok} onChange={setOk}>Eski anahtarı, yenisi etkinleşene kadar sağlayıcıda iptal etmeyeceğim</Check>
         <Btn type="submit" kind="primary" busy={busy} disabled={!ok}>Hazırla</Btn>
       </form>

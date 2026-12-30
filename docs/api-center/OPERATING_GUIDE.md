@@ -23,6 +23,7 @@ Adres: `/admin/api-merkezi` (yalnız süper yönetici). Her kritik işlem son 15
 | `API_USAGE_METERING_ENABLED` | `true` | Ölçüm ve kota; panel sesi denemesi için de gerekli |
 | `API_GATEWAY_ENABLED` | `false` | Servislerin gateway'e erişimi |
 | `API_GATEWAY_TTS_ENABLED` | `false` | Seslendirme işlemi |
+| `API_GATEWAY_MEDIA_ENABLED` | `false` | Ücretsiz medya motoru (görsel, video, avatar, müzik, çeviri, kalite, stok) ile Kampanya Radarı ([rehber](../media-studio/UCRETSIZ_API_REHBERI.md)) |
 | `API_AUTO_ROUTING_ENABLED` | `false` | Sağlayıcı belirtilmeyen istekte otomatik seçim |
 | `API_PAID_ROUTING_ENABLED` | `false` | Ücretli kullanım; ayrıca hesap ayarı, bilinen fiyat ve sert para sınırı gerekir |
 
@@ -50,6 +51,14 @@ Kasa ana anahtarı: `API_CENTER_KEK=yeni:...,eski:...` yapın. Yeni kayıtlar il
 ## Kategori sesleri
 
 Seslendirme Stüdyosu → Kategori sesleri, bağlı sağlayıcıların seslerini ve kalan kotalarını gösterir. Panelde «Dinle» hesap kapalıyken de çalışır ve sağlayıcının kotasından düşer. Haber videosunda okuması için gerekenler: `API_GATEWAY_ENABLED` ve `API_GATEWAY_TTS_ENABLED` açık, hesap açık, ticari kullanım «izinli», kota doğrulanmış. Eksik olan ekranda yazar; o sürede yedek Google sesi okur. Video işçisinde (`reel-worker`) kasa anahtarı bulunmaz: bir servis kaydı açıp `API_GATEWAY_URL`, `API_GATEWAY_SERVICE_ID`, `API_GATEWAY_SERVICE_SECRET` verin.
+
+## AI servisleri ve ücretli kullanım
+
+1. AI servisleri → servis → «Anahtar gir» → «Kaydet ve sına».
+2. Ücretsiz servis hemen «Ücretsiz hazır» olur. Ücretli servis «Ücretli onay gerekiyor»da kalır.
+3. Ücretli kullanım için «Ücretli kullanımı onayla» ile günlük ve aylık en çok tutarı yazın. Yayında `API_PAID_ROUTING_ENABLED=true` de gerekir.
+4. Stüdyoda «Üretim servisi» alanından ücretli modeli seçin; toplam tutar üretimden önce görünür.
+5. «Onayı geri al» ücretli yolu hemen kapatır; ücretsiz kullanım sürer.
 
 ## Durumların anlamı
 

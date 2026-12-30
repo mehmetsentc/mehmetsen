@@ -3,6 +3,7 @@ import 'server-only'
 import { and, eq, gt, inArray, sql } from 'drizzle-orm'
 import { getDb } from '@/db'
 import { apiCredentials, apiCredentialVersions, apiCreditBalances, apiProviderAccounts, apiProviders, apiQuotaPolicies } from '@/db/schema/apiCenter'
+import { isMediaOnly } from './adapters/media'
 import { runCheck } from './checks'
 import { isMeteringEnabled } from './flags'
 import * as store from './store'
@@ -51,7 +52,7 @@ export async function evaluateAlerts(now = Date.now()): Promise<{ raised: number
     if (a.circuitOpenUntil && a.circuitOpenUntil.getTime() > now) {
       await raise({ dedupeKey: `down:${a.id}`, type: 'PROVIDER_DOWN', severity: 'CRITICAL', message: `${name(a.providerId)} (${a.label}): art arda ${a.circuitFailures} hata; geçici olarak devre dışı.`, providerId: a.providerId, resourceId: a.id })
     }
-    if (a.environment === 'production' && a.commercialUse === 'UNKNOWN') {
+    if (a.environment === 'production' && a.commercialUse === 'UNKNOWN' && !isMediaOnly(providers.find((p) => p.id === a.providerId)?.adapterId)) {
       await raise({ dedupeKey: `license:${a.id}`, type: 'LICENSE_VERIFICATION', severity: 'WARNING', message: `${name(a.providerId)} (${a.label}): ticari kullanım izni doğrulanmalı.`, providerId: a.providerId, resourceId: a.id })
     }
     const last = balances.filter((b) => b.accountId === a.id).at(-1)

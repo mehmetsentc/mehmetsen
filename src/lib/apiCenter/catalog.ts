@@ -3,7 +3,9 @@
  * sır içermez. Katalogdan eklenen sağlayıcı kapalı gelir; kotalar "doğrulanmadı" olarak eklenir
  * ve yönetici hesabındaki gerçek sınırı onaylayana kadar üretimde kullanılmaz.
  */
-import type { Metric, Period } from './types'
+import { MEDIA_CATALOG } from './mediaCatalog'
+import { EXTRA_CATALOG } from './providerCatalog'
+import type { Metric, Operation, Period } from './types'
 
 export const CATALOG_CHECKED_AT = '2026-12-20'
 
@@ -18,6 +20,8 @@ export type CatalogModel = {
   languages: string[]
   /** Aynı anahtarı taşıyan modeller ortak kotadan düşer. */
   pool?: string
+  /** Boşsa seslendirme. */
+  operation?: Operation
 }
 export type CatalogVoice = { voiceId: string; name: string; gender: 'MALE' | 'FEMALE' | 'UNKNOWN'; modelId?: string; languages?: string[] }
 export type CatalogQuota = {
@@ -27,11 +31,17 @@ export type CatalogQuota = {
   limit: number
   timezone?: string
   pool?: string
+  /** Hak belirli gün sonra bitiyorsa (Alibaba: 90 gün). */
+  validDays?: number
 }
+/** `from`: yürürlük tarihi; boşsa hemen geçerli. */
+export type CatalogPrice = { modelId: string | null; unit: Metric; unitPrice: number; currency: 'USD'; from?: string }
 export type CatalogProvider = {
   id: string
   name: string
   description: string
+  /** Boşsa 'tts'. */
+  category?: string
   authType: string
   authHeader?: string
   baseUrl: string
@@ -48,7 +58,7 @@ export type CatalogProvider = {
   models: CatalogModel[]
   voices: CatalogVoice[]
   quotas: CatalogQuota[]
-  prices: Array<{ modelId: string | null; unit: Metric; unitPrice: number; currency: 'USD' }>
+  prices: CatalogPrice[]
 }
 
 const TR = ['tr']
@@ -327,16 +337,48 @@ export const TTS_CATALOG: CatalogProvider[] = [
     prices: [{ modelId: 'default', unit: 'CREDIT', unitPrice: 0.000015625, currency: 'USD' }],
   },
   {
-    id: 'aws-polly', name: 'AWS Polly', description: 'Sonraya bırakıldı; etkin değil.',
+    id: 'aws-polly', name: 'Amazon Polly', description: 'Burcu (üretken ve nöral) ile Filiz (standart) Türkçe sesler; AWS kredisinden düşer.',
     authType: 'ACCESS_KEY_SECRET', baseUrl: 'https://polly.eu-central-1.amazonaws.com', allowedHosts: ['polly.eu-central-1.amazonaws.com'],
-    adapterId: null, turkish: 'YES',
-    links: { docs: 'https://docs.aws.amazon.com/polly/latest/dg/', pricing: 'https://aws.amazon.com/polly/pricing/' },
-    planType: 'FREE_TRIAL', commercialUse: 'UNKNOWN', overage: 'BILLED',
-    notes: 'Adaptör yazılmadı (SigV4 imzası gerekir). İlk 12 ay ücretsiz hak, sonrası ve aşım ücretli.',
-    models: [m('standard', 'Standard', 'CHARACTER', 1, 'FREE_QUOTA', 3000), m('neural', 'Neural', 'CHARACTER', 1, 'FREE_QUOTA', 3000)],
-    voices: [v('Filiz', 'FEMALE', 'Filiz', 'standard'), v('Burcu', 'FEMALE', 'Burcu', 'neural')],
-    quotas: [], prices: [],
+    adapterId: 'aws-polly', turkish: 'YES',
+    links: { docs: 'https://docs.aws.amazon.com/polly/latest/dg/', pricing: 'https://aws.amazon.com/polly/pricing/', terms: 'https://aws.amazon.com/polly/faqs/', console: 'https://console.aws.amazon.com/iam/home#/users' },
+    planType: 'PROMOTIONAL_CREDIT', commercialUse: 'ALLOWED', overage: 'BILLED',
+    notes: 'Anahtar tek satır girilir: Access Key ID, iki nokta, Secret Access Key. Bölge Frankfurt (eu-central-1). Polly SSS sayfası üretilen sesin saklanmasını ve yeniden kullanılmasını kısıtlamıyor. AWS yeni hesaba 200 $’a kadar kredi verir; sınır 100 $ yazıldı, AWS Billing › Credits sayfasındaki gerçek tutara göre düzeltin. Kredi yalnız burada sayılır, aynı AWS hesabındaki başka kullanım bu sayaçta görünmez. Ücretli plana geçilirse kredi bitince fatura çıkar; Ücretsiz Plan 6 ay sürer.',
+    models: [
+      m('generative', 'Üretken', 'CHARACTER', 1, 'CREDIT', 3000),
+      m('neural', 'Nöral', 'CHARACTER', 1, 'CREDIT', 3000),
+      m('standard', 'Standart', 'CHARACTER', 1, 'CREDIT', 3000),
+    ],
+    voices: [v('Burcu-generative', 'FEMALE', 'Burcu (üretken)', 'generative'), v('Burcu', 'FEMALE', 'Burcu (nöral)', 'neural'), v('Filiz', 'FEMALE', 'Filiz', 'standard')],
+    quotas: [
+      { name: 'AWS hediye kredisi', metric: 'USD', period: 'ONE_TIME', limit: 100, validDays: 180 },
+      { name: 'Saniye sınırı', metric: 'REQUEST', period: 'SECOND', limit: 8 },
+      { name: 'Eşzamanlı istek', metric: 'REQUEST', period: 'CONCURRENT', limit: 8 },
+    ],
+    prices: [
+      { modelId: 'generative', unit: 'CHARACTER', unitPrice: 0.00003, currency: 'USD' },
+      { modelId: 'neural', unit: 'CHARACTER', unitPrice: 0.000016, currency: 'USD' },
+      { modelId: 'standard', unit: 'CHARACTER', unitPrice: 0.000004, currency: 'USD' },
+    ],
   },
 ]
 
-export const catalogProvider = (id: string) => TTS_CATALOG.find((p) => p.id === id)
+/** Seslendirme, medya ve öbür AI kayıtları tek katalogdur; aynı sağlayıcının modelleri, havuzlu kotaları ve fiyatları birleşir. */
+const merge = (a: CatalogProvider, b: CatalogProvider): CatalogProvider => ({
+  ...a,
+  models: [...a.models, ...b.models.filter((m) => !a.models.some((x) => x.modelId === m.modelId))],
+  quotas: [...a.quotas, ...b.quotas.filter((q) => q.pool && !a.quotas.some((x) => x.name === q.name))],
+  prices: [...a.prices, ...b.prices],
+  configFields: a.configFields ?? b.configFields,
+})
+const ALL_CATALOG = new Map<string, CatalogProvider>()
+let ready = false
+// İlk kullanımda kurulur: katalog dosyaları birbirinin türlerini içe aktarır.
+const all = () => {
+  if (!ready) {
+    for (const c of [...TTS_CATALOG, ...MEDIA_CATALOG, ...EXTRA_CATALOG]) ALL_CATALOG.set(c.id, ALL_CATALOG.has(c.id) ? merge(ALL_CATALOG.get(c.id)!, c) : c)
+    ready = true
+  }
+  return ALL_CATALOG
+}
+export const catalogProvider = (id: string): CatalogProvider | undefined => all().get(id)
+export const FULL_CATALOG = (): CatalogProvider[] => [...all().values()]

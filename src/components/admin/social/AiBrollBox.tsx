@@ -2,7 +2,7 @@
 
 /**
  * HABERE AI GÖRÜNTÜ (b-roll) — Reels Stüdyosu'nda seçili haber için.
- * AI haberi okuyup TEMSİLİ çekim tarifleri yazar, kendi GPU'muzda 5 sn'lik klipler üretilir ve habere bağlanır.
+ * AI haberi okuyup TEMSİLİ çekim tarifleri yazar, 5 sn'lik klipler üretilir ve habere bağlanır.
  * Haber videosunda (sahne şablonları) haberin kendi videosu yoksa fotoğrafların arasına girer;
  * klip oynarken «Temsili görüntü · AI» yazar. Hassas haberde üretilmez.
  */
@@ -16,7 +16,7 @@ import { BrollV2 } from '@/components/media-studio/views/reels/PickersV2'
 import { cn } from '@/lib/utils'
 
 type Clip = { path: string; prompt: string; jobId: string; at: number; url: string }
-type PendingJob = { id: string; status: 'sirada' | 'calisiyor' | 'hata'; progress: number; message: string | null; error: string | null; text: string }
+type PendingJob = { id: string; status: 'sirada' | 'calisiyor' | 'bekliyor' | 'uretiliyor' | 'hata'; progress: number; message: string | null; error: string | null; text: string }
 type State = { sensitive: boolean; clips: Clip[]; jobs: PendingJob[] }
 
 export function AiBrollBox({ newsId, hasOwnVideo, onChange }: { newsId: string; hasOwnVideo: boolean; onChange?: () => void }) {
@@ -55,10 +55,10 @@ export function AiBrollBox({ newsId, hasOwnVideo, onChange }: { newsId: string; 
 
   const make = async () => {
     setBusy('make')
-    const r = await reelsCall<{ jobs: unknown[]; gpuError: string | null; estimateSec: number }>('POST', '/api/admin/ai-studio', { action: 'broll', newsId, count })
+    const r = await reelsCall<{ jobs: unknown[]; gpuError: string | null; free?: boolean; estimateSec: number }>('POST', '/api/admin/ai-studio', { action: 'broll', newsId, count })
     setBusy(null)
     if (!r.ok) return toast.error(r.error)
-    toast.success(`${r.data.jobs.length} AI görüntü sıraya alındı · tahmini ${Math.ceil(r.data.estimateSec / 60)} dk (GPU kapalıysa +açılış)`)
+    toast.success(`${r.data.jobs.length} AI görüntü sıraya alındı · tahmini ${Math.ceil(r.data.estimateSec / 60)} dk${r.data.free ? '' : ' (GPU kapalıysa +açılış)'}`)
     if (r.data.gpuError) toast.error(`GPU: ${r.data.gpuError}`)
     void load()
   }
@@ -86,7 +86,7 @@ export function AiBrollBox({ newsId, hasOwnVideo, onChange }: { newsId: string; 
         </Link>
       </div>
       <p className={cn('mt-1 text-[11px]', muted)}>
-        AI haberi okur, konusuna uygun temsili çekimler üretir (kendi GPU’muzda, klip başına ~3 dk). Haberin kendi videosu yoksa fotoğrafların arasına girer; klip oynarken «Temsili görüntü · AI» yazar. Olayın kendisi, gerçek kişiler, yazı ve şiddet gösterilmez.
+        AI haberi okur, konusuna uygun temsili çekimler üretir (klip başına ~3 dk). Haberin kendi videosu yoksa fotoğrafların arasına girer; klip oynarken «Temsili görüntü · AI» yazar. Olayın kendisi, gerçek kişiler, yazı ve şiddet gösterilmez.
       </p>
       {!st ? (
         <div className={cn('mt-2 flex items-center gap-2 text-xs', muted)}>
@@ -116,10 +116,10 @@ export function AiBrollBox({ newsId, hasOwnVideo, onChange }: { newsId: string; 
                 <li key={j.id} className="text-[11px]">
                   <div className="flex items-center justify-between gap-2">
                     <span className="truncate" title={j.text}>
-                      {j.status === 'hata' ? 'Hata' : j.status === 'sirada' ? 'Sırada' : `Üretiliyor %${Math.round(j.progress * 100)}`} · {j.text}
+                      {j.status === 'hata' ? 'Hata' : j.status === 'sirada' || j.status === 'bekliyor' ? 'Sırada' : `Üretiliyor %${Math.round(j.progress * 100)}`} · {j.text}
                     </span>
                   </div>
-                  {j.status === 'calisiyor' ? (
+                  {j.status === 'calisiyor' || j.status === 'uretiliyor' ? (
                     <div className="mt-0.5 h-1 overflow-hidden rounded bg-[rgb(var(--color-border))]">
                       <div className="h-full bg-red-600 transition-all" style={{ width: `${Math.round(j.progress * 100)}%` }} />
                     </div>

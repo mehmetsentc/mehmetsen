@@ -156,12 +156,13 @@ export async function addAssets(uid: string, id: string, raw: Record<string, unk
   } else if (raw.kind === 'upload') {
     if (!ownUploadUrl(raw.url, uid, id)) return fail(400, 'invalid_url', 'Yüklenen dosyanın yeri geçersiz')
     const url = raw.url
+    const credit = raw.credit ? { credit: raw.credit as EditAsset['credit'] } : {}
     if (raw.type === 'video') {
       if (!decodeURIComponent(new URL(url).pathname).includes('news-videos/')) return fail(400, 'invalid_url', 'Video yeri geçersiz')
       const durationMs = await probeDurationMs(url)
       if (durationMs === null) return fail(422, 'video_unreadable', 'Video okunamadı (bozuk ya da desteklenmeyen biçim)')
-      added.push({ id: newItemId(), kind: 'video', source: 'upload', url, name: cleanText(raw.name, 80) || 'Video', durationMs, posterUrl: null, addedAt: now })
-    } else added.push({ id: newItemId(), kind: 'image', source: 'upload', url, name: cleanText(raw.name, 80) || 'Fotoğraf', durationMs: null, posterUrl: url, addedAt: now })
+      added.push({ id: newItemId(), kind: 'video', source: 'upload', url, name: cleanText(raw.name, 80) || 'Video', durationMs, posterUrl: null, addedAt: now, ...credit })
+    } else added.push({ id: newItemId(), kind: 'image', source: 'upload', url, name: cleanText(raw.name, 80) || 'Fotoğraf', durationMs: null, posterUrl: url, addedAt: now, ...credit })
   } else if (raw.kind === 'news') {
     const n = await newsMedia(String(raw.newsId ?? ''))
     if (!n.ok) return n

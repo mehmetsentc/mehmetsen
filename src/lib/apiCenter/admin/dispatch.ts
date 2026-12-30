@@ -9,12 +9,14 @@ import { isSameOriginRequest } from '@/lib/social/accounts/connect/routeHelpers'
 import { isApiCenterAdminEnabled } from '../flags'
 import { errorResponse, readLimited, respond } from '../http'
 import { audit } from '../store'
+import { aiServiceHandlers } from './aiServices'
+import { mediaHandlers } from './media'
 import { providerHandlers } from './providers'
 import { reportHandlers } from './reports'
 import type { Handler } from './shared'
 import { vaultHandlers } from './vault'
 
-export const HANDLERS: Handler[] = [...providerHandlers, ...vaultHandlers, ...reportHandlers]
+export const HANDLERS: Handler[] = [...providerHandlers, ...vaultHandlers, ...reportHandlers, ...mediaHandlers, ...aiServiceHandlers]
 export const REAUTH_SECONDS = 15 * 60
 
 export function matchHandler(method: string, segments: string[]): { handler: Handler; params: string[] } | null {

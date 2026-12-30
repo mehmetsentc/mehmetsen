@@ -39,8 +39,19 @@ import {
 export const AI_JOB_TYPES = ['tts', 'image', 'avatar', 'video', 'film', 'ceviri', 'v2v', 'kalite', 'muzik', 'uzun', 'sunum', 'skec'] as const
 export type AiJobType = (typeof AI_JOB_TYPES)[number]
 
-export const AI_JOB_STATUSES = ['sirada', 'calisiyor', 'hazir', 'hata', 'iptal'] as const
+/**
+ * `sirada` / `calisiyor`: kendi GPU sunucumuzun işleri (worker yalnız `sirada` olanı alır).
+ * `bekliyor` / `uretiliyor`: ücretsiz API motorunun işleri; ayrı durum oldukları için GPU bunları hiç görmez.
+ */
+export const AI_JOB_STATUSES = ['sirada', 'calisiyor', 'bekliyor', 'uretiliyor', 'hazir', 'hata', 'iptal'] as const
 export type AiJobStatus = (typeof AI_JOB_STATUSES)[number]
+
+export const isQueuedJob = (s: AiJobStatus) => s === 'sirada' || s === 'bekliyor'
+export const isRunningJob = (s: AiJobStatus) => s === 'calisiyor' || s === 'uretiliyor'
+export const isLiveJob = (s: AiJobStatus) => isQueuedJob(s) || isRunningJob(s)
+/** Ücretsiz API motorunun üretebildiği türler; yalnız `v2v` için ücretsiz servis yok. */
+export const API_JOB_TYPES = ['tts', 'image', 'avatar', 'video', 'film', 'ceviri', 'kalite', 'muzik', 'uzun', 'sunum', 'skec'] as const
+export const isApiJobType = (t: AiJobType): t is (typeof API_JOB_TYPES)[number] => (API_JOB_TYPES as readonly string[]).includes(t)
 
 export const AI_JOB_LABEL: Record<AiJobType, string> = {
   tts: 'Seslendirme',
@@ -60,6 +71,8 @@ export const AI_JOB_LABEL: Record<AiJobType, string> = {
 export const AI_STATUS_LABEL: Record<AiJobStatus, string> = {
   sirada: 'Sırada',
   calisiyor: 'Üretiliyor',
+  bekliyor: 'Hak bekliyor',
+  uretiliyor: 'Üretiliyor',
   hazir: 'Hazır',
   hata: 'Hata',
   iptal: 'İptal',
@@ -131,7 +144,7 @@ export const V2V_STRENGTH = { hafif: 0.45, orta: 0.65, guclu: 0.85 } as const
 export type V2vStrength = keyof typeof V2V_STRENGTH
 
 /** Uzun video planı: bölümler ve parçalar (seslendirme Türkçe, görsel tarifi İngilizce) */
-export type LongSegment = { narration: string; prompt: string; /** sentez için okunuş (sitede üretilir, kaydedilmez) */ spoken?: string }
+export type LongSegment = { narration: string; prompt: string; /** stok arşivinde aranacak İngilizce sözcükler */ search?: string; /** sentez için okunuş (sitede üretilir, kaydedilmez) */ spoken?: string }
 export type LongChapter = { title: string; segments: LongSegment[] }
 export type LongPlan = { title: string; description: string; thumbnail: string; chapters: LongChapter[] }
 
@@ -189,6 +202,11 @@ export function addBroll(list: unknown, clip: NewsAiBroll): NewsAiBroll[] {
 
 export const avatarPreset = (id: unknown): AvatarPreset | null => AVATAR_PRESETS.find((p) => p.id === id) ?? null
 
+export const MUSIC_KINDS = { muzik: { label: 'Müzik' }, jingle: { label: 'Jingle' }, efekt: { label: 'Ses efekti' } } as const
+export type MusicKind = keyof typeof MUSIC_KINDS
+/** Jingle ve efekt kısadır; süre türe göre sınırlanır. */
+export const MUSIC_SPAN: Record<MusicKind, [min: number, max: number, first: number]> = { muzik: [10, 240, 60], jingle: [10, 30, 10], efekt: [1, 22, 4] }
+
 export interface AiJobInput {
   /** tts / avatar: okunacak metin. image: görsel tarifi. */
   text: string
@@ -236,6 +254,12 @@ export interface AiJobInput {
   duration?: number
   /** muzik: söz dili */
   musicLang?: MusicLang
+  /** muzik: şarkı / fon müziği, kısa jingle ya da ses efekti */
+  musicKind?: MusicKind
+  /** uzun: görsel önce ücretsiz stok arşivinde aranır, bulunamazsa üretilir */
+  archive?: boolean
+  /** Kullanıcının bu iş için onayladığı ücretli servis, model ve azami toplam tutar. Yoksa iş yalnız ücretsiz servisle üretilir. */
+  paid?: { provider: string; model: string; maxUsd: number }
   /** uzun: hedef süre (dk) */
   minutes?: number
   /** uzun: AI bölüm planı */
@@ -277,6 +301,42 @@ export interface AiJob {
   podId: string | null
   /** Editörün verdiği ad (listede iş türünün yanında görünür) */
   title?: string | null
+  /** 'api': ücretsiz API motoru üretir; yoksa GPU sunucusu. */
+  engine?: 'api'
+  /** Motorun iç durumu; istemciye gönderilmez. */
+  api?: AiJobApiState | null
+}
+
+export interface AiJobApiState {
+  /** Bu andan önce ele alınmaz. */
+  nextAt: number
+  lockUntil: number
+  /** Kaç kez üretim istendi (defterde çift kayıt olmasın). */
+  tries: number
+  fails: number
+  /** İstek gönderildi, sonucu henüz yazılmadı. */
+  starting: boolean
+  /** Ücretli işte bugüne kadar ayrılan tutar (USD) */
+  spent?: number
+  /** Çıktıyı üreten servis; müzik deposuna ve kayda geçer. */
+  made?: { provider: string; model: string; license: string }
+  /** Kullanılan stok fotoğrafların atıfları; açıklama dosyasına yazılır. */
+  credits?: string[]
+  /** Sağlayıcıda süren video işi */
+  task: import('@/lib/apiCenter/media').MediaTask | null
+  /** İngilizceye çevrilmiş tarif */
+  prompt: string | null
+  /** Çok parçalı işlerde parça başına ilerleme (parts.ts) */
+  parts?: import('./parts').PartState[]
+  /** Ara dosyaların klasörü; yeniden denemede önceki işinki devralınır. */
+  work?: string
+  /** İşin sesi: hak bitince geçilen yedek, videonun sonuna kadar aynı kalır. */
+  voice?: string | null
+  voiceTurns?: number
+  /** Hazır görsellerin anahtarları */
+  images?: string[]
+  /** Çeviride okunan cümle sayısı; yazıya dökülmeden önce boş */
+  lines?: number
 }
 
 /** İş adı: tek satır, en çok 80 karakter; boşsa null. */
@@ -314,7 +374,7 @@ export const AI_JOB_SORTS: Array<{ id: AiJobSort; label: string }> = [
   { id: 'durum', label: 'Duruma göre' },
   { id: 'gpu', label: 'GPU süresi' },
 ]
-const STATUS_RANK: Record<AiJobStatus, number> = { calisiyor: 0, sirada: 1, hata: 2, hazir: 3, iptal: 4 }
+const STATUS_RANK: Record<AiJobStatus, number> = { calisiyor: 0, uretiliyor: 0, sirada: 1, bekliyor: 1, hata: 2, hazir: 3, iptal: 4 }
 
 /** Liste: filtre (durum / tür / arama) + sıralama. Saf fonksiyon (test edilebilir). */
 export function sortFilterJobs<T extends Pick<AiJob, 'type' | 'status' | 'createdAt' | 'gpuSeconds' | 'input'> & { title?: string | null }>(
@@ -324,7 +384,7 @@ export function sortFilterJobs<T extends Pick<AiJob, 'type' | 'status' | 'create
   const q = (o.q ?? '').trim().toLocaleLowerCase('tr-TR')
   const out = jobs.filter(
     (j) =>
-      (!o.status || o.status === 'tum' || j.status === o.status) &&
+      (!o.status || o.status === 'tum' || (o.status === 'calisiyor' ? isRunningJob(j.status) : o.status === 'sirada' ? isQueuedJob(j.status) : j.status === o.status)) &&
       (!o.type || o.type === 'tum' || j.type === o.type) &&
       (!o.cat || o.cat === 'tum' || libraryCatOf(j.type) === o.cat) &&
       (!q || `${j.title ?? ''} ${j.input.text}`.toLocaleLowerCase('tr-TR').includes(q)),
@@ -387,7 +447,8 @@ export function parseLongPlan(v: unknown): LongPlan | null {
       const narration = tidyScriptPunctuation(clean((x as Record<string, unknown>).narration, 500))
       const prompt = clean((x as Record<string, unknown>).prompt, 500)
       if (narration.length >= 2 && prompt.length >= 3) {
-        segs.push({ narration, prompt })
+        const search = clean((x as Record<string, unknown>).search, 60)
+        segs.push({ narration, prompt, ...(search.length >= 3 ? { search } : {}) })
         total++
       }
     }
@@ -428,6 +489,16 @@ export function parseScenes(v: unknown): FilmScene[] | null {
 }
 
 export function parseJobRequest(body: Record<string, unknown>): ParsedJob {
+  const r = parseJob(body)
+  if (!r.ok || body.paid === undefined || body.paid === null) return r
+  const p = body.paid as Record<string, unknown>
+  const maxUsd = Number(p.maxUsd)
+  const valid = typeof p.provider === 'string' && /^[a-z0-9-]{2,64}$/.test(p.provider) && typeof p.model === 'string' && /^[\w.:/@-]{1,160}$/.test(p.model) && Number.isFinite(maxUsd) && maxUsd >= 0 && maxUsd <= 1000
+  if (!valid) return { ok: false, error: 'Ücretli servis seçimi geçersiz' }
+  return { ...r, input: { ...r.input, paid: { provider: p.provider as string, model: p.model as string, maxUsd } } }
+}
+
+function parseJob(body: Record<string, unknown>): ParsedJob {
   const type = body.type
   if (typeof type !== 'string' || !(AI_JOB_TYPES as readonly string[]).includes(type)) return { ok: false, error: 'Geçersiz iş türü' }
   if (type === 'tts') {
@@ -489,9 +560,11 @@ export function parseJobRequest(body: Record<string, unknown>): ParsedJob {
     if (text.length < 3) return { ok: false, error: 'Müziğin tarzını yazın (ör: duygusal Türkçe pop, piyano, kadın vokal)' }
     const lyrics = typeof body.lyrics === 'string' ? body.lyrics.replace(/\r/g, '').trim().slice(0, AI_LIMITS.lyrics) : ''
     const d = Number(body.duration)
-    const duration = Number.isFinite(d) ? Math.min(AI_LIMITS.musicMaxSec, Math.max(AI_LIMITS.musicMinSec, Math.round(d))) : 60
+    const musicKind: MusicKind = typeof body.musicKind === 'string' && body.musicKind in MUSIC_KINDS ? (body.musicKind as MusicKind) : 'muzik'
+    const [min, max, first] = MUSIC_SPAN[musicKind]
+    const duration = Number.isFinite(d) && body.duration !== undefined ? Math.min(max, Math.max(min, Math.round(d))) : first
     const musicLang: MusicLang = typeof body.musicLang === 'string' && body.musicLang in MUSIC_LANGS ? (body.musicLang as MusicLang) : 'tr'
-    return { ok: true, type, input: { text, lyrics, duration, musicLang } }
+    return { ok: true, type, input: { text, lyrics: musicKind === 'muzik' ? lyrics : '', duration, musicLang, ...(musicKind === 'muzik' ? {} : { musicKind }) } }
   }
   if (type === 'uzun') {
     const text = clean(body.text, AI_LIMITS.longTopic)
@@ -501,7 +574,7 @@ export function parseJobRequest(body: Record<string, unknown>): ParsedJob {
     const v = parseVoiceId(body.voiceId)
     if (v === false) return { ok: false, error: 'Geçersiz ses' }
     const longPlan = parseLongPlan(body.longPlan)
-    return { ok: true, type, input: { text, minutes, voiceId: v, look: body.look === 'illustrasyon' ? 'illustrasyon' : 'gercekci', videoSize: 'yatay', ...(longPlan ? { longPlan } : {}) } }
+    return { ok: true, type, input: { text, minutes, voiceId: v, look: body.look === 'illustrasyon' ? 'illustrasyon' : 'gercekci', videoSize: 'yatay', ...(body.archive === true ? { archive: true } : {}), ...(longPlan ? { longPlan } : {}) } }
   }
   if (type === 'sunum') {
     const text = clean(body.text, PRESENTATION_LIMITS.sunumTopic)

@@ -26,7 +26,7 @@ export const httpsUrl = z.string().max(500).refine((s) => { try { const u = new 
 export const envSchema = z.enum(ENVIRONMENTS)
 export const dateSchema = z.string().refine((s) => !Number.isNaN(Date.parse(s)), { message: 'Geçersiz tarih.' }).transform((s) => new Date(s))
 export const configSchema = z.record(
-  z.enum(['region', 'projectId', 'accountId', 'workspaceId', 'organizationId', 'deploymentId', 'apiVersion']),
+  z.enum(['region', 'projectId', 'accountId', 'workspaceId', 'organizationId', 'deploymentId', 'apiVersion', 'watermark', 'media', 'fallback', 'license', 'paid']),
   z.string().max(80).regex(/^[A-Za-z0-9._-]*$/).refine((s) => !SECRET_PREFIX.test(s), { message: 'Bu alana anahtar yazılamaz.' }),
 )
 

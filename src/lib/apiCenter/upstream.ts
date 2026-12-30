@@ -12,7 +12,7 @@ export type UpstreamRequest = {
   method: 'GET' | 'POST'
   url: string
   headers?: Record<string, string>
-  body?: string
+  body?: string | Buffer
 }
 export type UpstreamResponse = { status: number; headers: Record<string, string>; body: Buffer }
 
@@ -139,4 +139,19 @@ export async function callUpstream(
 ): Promise<UpstreamResponse> {
   assertAllowedUrl(req.url, opts.allowedHosts)
   return transport(req, { timeoutMs: Math.min(Math.max(opts.timeoutMs, 1000), 120_000), maxBytes: opts.maxBytes ?? 25 * 1024 * 1024 })
+}
+
+/**
+ * Sağlayıcının verdiği sonuç dosyasını indirir. Adres yanıttan geldiği için alan adı listesi yoktur;
+ * anahtar ya da başlık GÖNDERİLMEZ ve iç ağ denetimi (guardedLookup) aynen geçerlidir.
+ */
+export async function downloadPublic(url: string, opts: { timeoutMs: number; maxBytes: number }): Promise<UpstreamResponse> {
+  const https = url.replace(/^http:\/\//i, 'https://')
+  let host = ''
+  try {
+    host = new URL(https).hostname
+  } catch {
+    throw new UpstreamFailure('BLOCKED_HOST', false)
+  }
+  return callUpstream({ method: 'GET', url: https }, { allowedHosts: [host], ...opts })
 }

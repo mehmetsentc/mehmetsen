@@ -41,12 +41,21 @@ function AddSource({ ctx: { d, run }, onClose }: { ctx: Ctx; onClose: () => void
   const [url, setUrl] = useState('')
   const [q, setQ] = useState('')
   const [hits, setHits] = useState<Array<{ id: string; title: string; summary: string; publishedAt: string | null }> | null>(null)
+  const [w, setW] = useState('')
+  const [kind, setKind] = useState<'web' | 'iddia'>('web')
+  const [found, setFound] = useState<{ provider: string; items: Array<{ title: string; url: string; note: string; at: string | null }> } | null>(null)
   const { busy, act } = useAction()
   return (
     <Modal title="Bağlantı ya da haber ekle" onClose={onClose}>
       <form className="space-y-3" onSubmit={async (e) => { e.preventDefault(); if (await run(() => api('POST', `research/${d.research.id}/sources`, { url: url.trim() }), 'Kaynak eklendi')) onClose() }}><Field label="Web adresi" hint="Sayfa hemen okunur; ücretli çağrı yapılmaz."><input type="url" required className="st-input" placeholder="https://" value={url} onChange={(e) => setUrl(e.target.value)} /></Field><Button type="submit" variant="primary">Kaynağı ekle</Button></form>
       <form className="space-y-3 border-t border-[rgb(var(--color-border))] pt-4" onSubmit={(e) => { e.preventDefault(); void act(async () => setHits((await api<{ items: NonNullable<typeof hits> }>('GET', `archive?q=${encodeURIComponent(q)}`)).items)) }}><Field label="NaHaber arşivinde ara"><input required minLength={4} className="st-input" value={q} onChange={(e) => setQ(e.target.value)} /></Field><Button type="submit" busy={busy}>Arşivde ara</Button></form>
       {hits ? hits.length ? <ul className="divide-y divide-[rgb(var(--color-border))]">{hits.map((h) => <li key={h.id} className="flex items-start justify-between gap-3 py-2"><span className="st-text min-w-0">{h.title}<span className="st-meta block">{date(h.publishedAt)}</span></span><Button size="sm" onClick={() => void run(() => api('POST', `research/${d.research.id}/sources`, { newsId: h.id }), 'Haber eklendi')}>Ekle</Button></li>)}</ul> : <p className="st-meta">Eşleşen haber yok.</p> : null}
+      <form className="space-y-3 border-t border-[rgb(var(--color-border))] pt-4" onSubmit={(e) => { e.preventDefault(); void act(async () => setFound(await api<NonNullable<typeof found>>('POST', `research/${d.research.id}/web`, { q: w.trim(), kind }))) }}>
+        <Segmented label="Arama türü" value={kind} onChange={(v) => (setKind(v), setFound(null))} options={[{ id: 'web', label: 'Web' }, { id: 'iddia', label: 'Doğrulanmış iddialar' }]} />
+        <Field label={kind === 'web' ? 'Web’de ara' : 'İddia sorgula'} hint="Yalnız bu kutuya yazdığınız gider. Gizli bilgi ya da kişisel veri yazmayın."><input required minLength={3} maxLength={200} className="st-input" value={w} onChange={(e) => setW(e.target.value)} /></Field>
+        <Button type="submit" busy={busy}>Ara</Button>
+      </form>
+      {found ? found.items.length ? <><p className="st-meta">{found.provider} sonuçları. Dosyaya eklenen sayfa okunur ve onayınızı bekler.</p><ul className="divide-y divide-[rgb(var(--color-border))]">{found.items.map((h) => <li key={h.url} className="flex items-start justify-between gap-3 py-2"><span className="st-text min-w-0"><a href={h.url} target="_blank" rel="noopener noreferrer nofollow" className="st-link">{h.title}</a><span className="st-meta line-clamp-2 block">{[h.note, h.at ? date(h.at) : ''].filter(Boolean).join(' • ')}</span></span><Button size="sm" onClick={() => void run(() => api('POST', `research/${d.research.id}/sources`, { url: h.url }), 'Kaynak eklendi')}>Ekle</Button></li>)}</ul></> : <p className="st-meta">Sonuç yok.</p> : null}
     </Modal>
   )
 }

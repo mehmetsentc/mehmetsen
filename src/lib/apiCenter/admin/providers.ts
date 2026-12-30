@@ -1,12 +1,13 @@
 import 'server-only'
-import { and, desc, eq, sql } from 'drizzle-orm'
+import { and, desc, eq, isNull, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { getDb } from '@/db'
 import {
   apiCategories, apiCredentials, apiCredentialVersions, apiCreditBalances, apiHealthChecks, apiModels, apiPricingVersions, apiProviderAccounts, apiProviders, apiQuotaPolicies, apiVoices,
 } from '@/db/schema/apiCenter'
+import { getMediaAdapter } from '../adapters/media'
 import { getTtsAdapter } from '../adapters/tts'
-import { CATALOG_CHECKED_AT, catalogProvider, TTS_CATALOG } from '../catalog'
+import { CATALOG_CHECKED_AT, catalogProvider, FULL_CATALOG, type CatalogProvider, type CatalogQuota } from '../catalog'
 import { runCheck } from '../checks'
 import { synthesize, synthesizeSchema } from '../gateway'
 import * as store from '../store'
@@ -15,7 +16,7 @@ import { changes, configSchema, dateSchema, envSchema, httpsUrl, idSchema, model
 
 type ProviderRow = typeof apiProviders.$inferSelect
 export const adapterState = (p: Pick<ProviderRow, 'adapterId' | 'adapterVerifiedAt'>): AdapterState =>
-  !getTtsAdapter(p.adapterId) ? 'ADAPTER_REQUIRED' : p.adapterVerifiedAt ? 'VERIFIED' : 'READY'
+  !getTtsAdapter(p.adapterId) && !getMediaAdapter(p.adapterId) ? 'ADAPTER_REQUIRED' : p.adapterVerifiedAt ? 'VERIFIED' : 'READY'
 
 const linksSchema = z.record(z.enum(['docs', 'pricing', 'terms', 'console', 'website', 'portal', 'support', 'status']), httpsUrl)
 const hostSchema = z.string().max(200).regex(/^(?!-)[a-z0-9-]+(\.[a-z0-9-]+)+$/)
@@ -45,6 +46,11 @@ const modelCreate = z.object({ providerId: idSchema, modelId: modelIdSchema, ope
 
 const voiceFields = { name: reqText(160), languages: z.array(z.string().regex(/^[a-z]{2}$/)).max(80), accent: text(80).nullish(), gender: z.enum(['MALE', 'FEMALE', 'UNKNOWN']), styles: z.array(text(60)).max(20), newsSuitable: z.boolean().nullish(), enabled: z.boolean() }
 const voiceCreate = z.object({ providerId: idSchema, modelId: modelIdSchema.nullish(), voiceId: z.string().min(1).max(200).regex(/^[\p{L}\p{N}@._:/ -]+$/u), ...voiceFields }).partial().required({ providerId: true, voiceId: true, name: true }).strict()
+
+const catalogQuota = (c: CatalogProvider, q: CatalogQuota, accountId: string, uid: string): typeof apiQuotaPolicies.$inferInsert => ({
+  id: store.newId('qta'), name: q.name, scope: q.pool ? 'POOL' : 'ACCOUNT', providerId: c.id, accountIds: [accountId], modelIds: q.pool ? c.models.filter((m) => m.pool === q.pool).map((m) => m.modelId) : [],
+  metric: q.metric, period: q.period, timezone: q.timezone ?? 'UTC', limitAmount: q.limit, validUntil: q.validDays ? new Date(Date.now() + q.validDays * 86_400_000) : null, source: 'MANUAL', sourceUrl: c.links.pricing, createdBy: uid,
+})
 
 async function getProvider(id: string) {
   const [p] = await getDb().select().from(apiProviders).where(eq(apiProviders.id, id)).limit(1)
@@ -78,34 +84,55 @@ export const providerHandlers: Handler[] = [
   {
     method: 'GET', path: 'catalog',
     run: async () => {
-      const have = new Set((await getDb().select({ id: apiProviders.id }).from(apiProviders)).map((p) => p.id))
-      return { checkedAt: CATALOG_CHECKED_AT, templates: TTS_CATALOG.map((p) => ({ ...p, installed: have.has(p.id), adapterState: p.adapterId && getTtsAdapter(p.adapterId) ? 'READY' : 'ADAPTER_REQUIRED' })) }
+      // Bağdaştırıcısı sonradan yazılan kayıt (Polly) kurulmamış sayılır; «ekle» onu tamamlar.
+      const have = new Set((await getDb().select({ id: apiProviders.id, adapterId: apiProviders.adapterId }).from(apiProviders)).filter((p) => p.adapterId || !catalogProvider(p.id)?.adapterId).map((p) => p.id))
+      return { checkedAt: CATALOG_CHECKED_AT, templates: FULL_CATALOG().map((p) => ({ ...p, installed: have.has(p.id), adapterState: getTtsAdapter(p.adapterId) || getMediaAdapter(p.adapterId) ? 'READY' : 'ADAPTER_REQUIRED' })) }
     },
   },
   {
     // Sağlayıcı, model, ses ve liste fiyatını ekler. Hesap, anahtar ve kota eklemez; her şey kapalı gelir.
     method: 'POST', path: 'catalog/install',
     run: async ({ body, ctx }) => {
-      const { ids } = parse(z.object({ ids: z.array(idSchema).min(1).max(40) }).strict(), body)
+      const { ids } = parse(z.object({ ids: z.array(idSchema).min(1).max(200) }).strict(), body)
       const db = getDb()
       const installed: string[] = []
       for (const id of ids) {
         const c = catalogProvider(id)
         if (!c) throw notFound('Katalog kaydı')
         const created = await db.insert(apiProviders).values({
-          id: c.id, name: c.name, category: 'tts', description: c.description, links: Object.fromEntries(Object.entries(c.links).filter(([, x]) => x)) as Record<string, string>, authType: c.authType,
+          id: c.id, name: c.name, category: c.category ?? 'tts', description: c.description, links: Object.fromEntries(Object.entries(c.links).filter(([, x]) => x)) as Record<string, string>, authType: c.authType,
           authHeader: c.authHeader ?? null, baseUrl: c.baseUrl, allowedHosts: c.allowedHosts, adapterId: c.adapterId, turkishSupport: c.turkish, docsStatus: 'DOCS_READ', docsCheckedAt: CATALOG_CHECKED_AT, notes: c.notes, createdBy: ctx.uid,
         }).onConflictDoNothing().returning({ id: apiProviders.id })
-        if (!created.length) continue
-        installed.push(c.id)
-        if (c.models.length) {
-          await db.insert(apiModels).values(c.models.map((m) => ({ id: store.newId('mdl'), providerId: c.id, modelId: m.modelId, name: m.name, category: 'tts', languages: m.languages, inputLimit: m.inputLimit, billingUnit: m.billingUnit, unitsPerChar: m.unitsPerChar, freeStatus: m.freeStatus, source: 'CATALOG' }))).onConflictDoNothing()
+        if (!created.length && c.adapterId) {
+          created.push(...await db.update(apiProviders).set({ name: c.name, description: c.description, notes: c.notes, adapterId: c.adapterId, authType: c.authType, baseUrl: c.baseUrl, allowedHosts: c.allowedHosts, updatedAt: new Date() })
+            .where(and(eq(apiProviders.id, id), isNull(apiProviders.adapterId))).returning({ id: apiProviders.id }))
+        }
+        // Sağlayıcı zaten kuruluysa yalnız eksik medya modelleri eklenir; var olan kayıtlara dokunulmaz.
+        const models = created.length ? c.models : c.models.filter((m) => m.operation)
+        if (created.length) installed.push(c.id)
+        if (models.length) {
+          await db.insert(apiModels).values(models.map((m) => ({ id: store.newId('mdl'), providerId: c.id, modelId: m.modelId, name: m.name, operation: m.operation ?? 'tts.synthesize', category: (m.operation ?? 'tts').split('.')[0], languages: m.languages, inputLimit: m.inputLimit, billingUnit: m.billingUnit, unitsPerChar: m.unitsPerChar, freeStatus: m.freeStatus, source: 'CATALOG' }))).onConflictDoNothing()
+        }
+        const price = (p: (typeof c.prices)[number]) => ({ id: store.newId('prc'), providerId: c.id, modelId: p.modelId, unit: p.unit, unitPrice: p.unitPrice, currency: p.currency, source: 'CATALOG', sourceUrl: c.links.pricing, createdBy: ctx.uid, ...(p.from ? { effectiveFrom: new Date(p.from) } : {}) })
+        if (!created.length) {
+          // Kurulu servise yalnız eksikler eklenir: fiyatı hiç olmayan modelin fiyatı ve yeni modellerin havuzlu kotaları.
+          const ids = new Set(models.map((m) => m.modelId))
+          const [have, accounts, policies] = await Promise.all([
+            db.select({ modelId: apiPricingVersions.modelId, unit: apiPricingVersions.unit }).from(apiPricingVersions).where(eq(apiPricingVersions.providerId, c.id)),
+            db.select({ id: apiProviderAccounts.id }).from(apiProviderAccounts).where(eq(apiProviderAccounts.providerId, c.id)),
+            db.select({ name: apiQuotaPolicies.name, accountIds: apiQuotaPolicies.accountIds }).from(apiQuotaPolicies).where(eq(apiQuotaPolicies.providerId, c.id)),
+          ])
+          const prices = c.prices.filter((p) => p.modelId && ids.has(p.modelId) && !have.some((h) => h.modelId === p.modelId && h.unit === p.unit))
+          if (prices.length) await db.insert(apiPricingVersions).values(prices.map(price))
+          const quotas = accounts.flatMap((a) => c.quotas.filter((q) => q.pool && models.some((m) => m.pool === q.pool) && !policies.some((x) => x.name === q.name && (!x.accountIds.length || x.accountIds.includes(a.id)))).map((q) => catalogQuota(c, q, a.id, ctx.uid)))
+          if (quotas.length) await db.insert(apiQuotaPolicies).values(quotas)
+          continue
         }
         if (c.voices.length) {
           await db.insert(apiVoices).values(c.voices.map((v) => ({ id: store.newId('voc'), providerId: c.id, modelId: v.modelId ?? null, voiceId: v.voiceId, name: v.name, languages: v.languages ?? ['tr'], gender: v.gender, source: 'CATALOG' }))).onConflictDoNothing()
         }
         if (c.prices.length) {
-          await db.insert(apiPricingVersions).values(c.prices.map((p) => ({ id: store.newId('prc'), providerId: c.id, modelId: p.modelId, unit: p.unit, unitPrice: p.unitPrice, currency: p.currency, source: 'CATALOG', sourceUrl: c.links.pricing, createdBy: ctx.uid })))
+          await db.insert(apiPricingVersions).values(c.prices.map(price))
         }
       }
       if (installed.length) await store.audit({ actor: ctx.uid, actorType: 'USER', action: 'catalog.install', resourceType: 'provider', resourceId: installed[0], after: { ids: installed }, outcome: 'SUCCESS' })
@@ -166,12 +193,13 @@ export const providerHandlers: Handler[] = [
         db.select({ h: apiHealthChecks }).from(apiHealthChecks).innerJoin(apiProviderAccounts, eq(apiProviderAccounts.id, apiHealthChecks.accountId)).where(eq(apiProviderAccounts.providerId, id)).orderBy(desc(apiHealthChecks.createdAt)).limit(30),
       ])
       const states = await store.quotaStates(policies)
-      const a = getTtsAdapter(p.adapterId)
+      const tts = getTtsAdapter(p.adapterId)
+      const media = getMediaAdapter(p.adapterId)
       const c = catalogProvider(id)
       return {
         provider: { ...p, adapterState: adapterState(p) }, accounts, credentials: creds.map((x) => ({ ...x, versions: versions.filter((v) => v.credentialId === x.id) })), models, voices,
         quotas: policies.map((q) => ({ ...q, state: states[q.id] ?? null })), prices, balances: balances.map((x) => x.b), health: health.map((x) => x.h), configFields: c?.configFields ?? [],
-        tests: { connection: Boolean(a?.check), voices: Boolean(a?.voices), models: Boolean(a?.models), balance: Boolean(a?.balance), synthesize: Boolean(a) },
+        tests: { connection: Boolean(tts?.check ?? media?.check), voices: Boolean(tts?.voices), models: Boolean(tts?.models ?? media?.modelList), balance: Boolean(tts?.balance ?? media?.balance), synthesize: Boolean(tts) },
       }
     },
   },
@@ -197,6 +225,7 @@ export const providerHandlers: Handler[] = [
     method: 'POST', path: 'accounts',
     run: async ({ body, ctx }) => {
       const v = parse(accountCreate, body)
+      if (v.config?.paid) throw new ApiCenterError('INVALID_REQUEST', 400, 'Ücretli kullanım yalnız bütçe onayıyla açılır.')
       const p = await getProvider(v.providerId)
       const c = catalogProvider(p.id)
       const db = getDb()
@@ -209,10 +238,7 @@ export const providerHandlers: Handler[] = [
       if (!r.length) throw new ApiCenterError('ALREADY_EXISTS', 409, 'Bu ortamda aynı adlı hesap var.')
       if (c?.quotas.length) {
         // Katalog kotası "doğrulanmadı" olarak gelir: yönetici onaylayana kadar ücretsiz hak sayılmaz.
-        await db.insert(apiQuotaPolicies).values(c.quotas.map((q) => ({
-          id: store.newId('qta'), name: q.name, scope: q.pool ? 'POOL' : 'ACCOUNT', providerId: c.id, accountIds: [id], modelIds: q.pool ? c.models.filter((m) => m.pool === q.pool).map((m) => m.modelId) : [],
-          metric: q.metric, period: q.period, timezone: q.timezone ?? 'UTC', limitAmount: q.limit, source: 'MANUAL', sourceUrl: c.links.pricing, createdBy: ctx.uid,
-        })))
+        await db.insert(apiQuotaPolicies).values(c.quotas.map((q) => catalogQuota(c, q, id, ctx.uid)))
       }
       await store.audit({ actor: ctx.uid, actorType: 'USER', action: 'account.create', resourceType: 'account', resourceId: id, environment: v.environment, after: v, outcome: 'SUCCESS' })
       return { account: r[0] }
@@ -225,6 +251,8 @@ export const providerHandlers: Handler[] = [
       const [before] = await db.select().from(apiProviderAccounts).where(eq(apiProviderAccounts.id, id)).limit(1)
       if (!before) throw notFound('Hesap')
       const v = parse(accountPatch, body)
+      // Ücretli onay yalnız bütçe ucundan verilir; hesap ayarı kaydedilirken değişmez.
+      if (v.config) { const { paid: _, ...rest } = v.config; v.config = { ...rest, ...(before.config.paid ? { paid: before.config.paid } : {}) } }
       const d = changes(before, v)
       if (d.changed) {
         await db.batch([

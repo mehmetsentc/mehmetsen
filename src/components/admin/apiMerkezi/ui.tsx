@@ -76,10 +76,15 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null
     box.current?.focus()
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); close.current() } }
-    const el = box.current
-    el?.addEventListener('keydown', key)
-    return () => { el?.removeEventListener('keydown', key); before?.focus?.() }
+    // Odaklı düğme ekrandan kalkınca odak sayfaya düşer; Esc o durumda da en üstteki pencereyi kapatır.
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      const inside = box.current?.contains(e.target as Node)
+      const top = [...document.querySelectorAll('[role="dialog"]')].at(-1) === box.current
+      if (inside || (e.target === document.body && top)) { e.stopPropagation(); close.current() }
+    }
+    document.addEventListener('keydown', key, true)
+    return () => { document.removeEventListener('keydown', key, true); before?.focus?.() }
   }, [])
   return createPortal(
     <div className="fixed inset-0 z-[200] flex items-end justify-center bg-black/50 sm:items-center sm:p-4">

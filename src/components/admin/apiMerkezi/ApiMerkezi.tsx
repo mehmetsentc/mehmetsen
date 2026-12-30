@@ -5,8 +5,10 @@ import { useRouter } from 'next/navigation'
 import { AdminOsErrorState, AdminOsPageShell } from '@/components/admin/os/AdminOsPageShell'
 import { useAuth } from '@/hooks/useAuth'
 import { cn } from '@/lib/utils'
+import { AiServisleri } from './AiServisleri'
 import { Ayarlar, Guvenlik, IslemGecmisi, Maliyet, Servisler, Uyarilar, Yonlendirme } from './Diger'
 import { GenelBakis } from './Genel'
+import { GorselVideo } from './GorselVideo'
 import { Kasa } from './Kasa'
 import { Kotalar } from './Kotalar'
 import { Modeller } from './Modeller'
@@ -15,7 +17,7 @@ import { Saglayicilar } from './Saglayicilar'
 import { FIELD, ReauthDialog } from './ui'
 
 const VIEWS: Record<ApiSectionId, () => React.ReactNode> = {
-  'genel-bakis': GenelBakis, saglayicilar: Saglayicilar, kasa: Kasa, modeller: Modeller, kotalar: Kotalar, maliyet: Maliyet, yonlendirme: Yonlendirme, servisler: Servisler, 'islem-gecmisi': IslemGecmisi, uyarilar: Uyarilar, guvenlik: Guvenlik, ayarlar: Ayarlar,
+  'genel-bakis': GenelBakis, 'ai-servisleri': AiServisleri, saglayicilar: Saglayicilar, kasa: Kasa, 'gorsel-video': GorselVideo, modeller: Modeller, kotalar: Kotalar, maliyet: Maliyet, yonlendirme: Yonlendirme, servisler: Servisler, 'islem-gecmisi': IslemGecmisi, uyarilar: Uyarilar, guvenlik: Guvenlik, ayarlar: Ayarlar,
 }
 
 export function ApiMerkezi({ section }: { section: ApiSectionId }) {

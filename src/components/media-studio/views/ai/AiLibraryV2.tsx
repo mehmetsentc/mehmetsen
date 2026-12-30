@@ -4,7 +4,7 @@
 import { useState, type Dispatch, type SetStateAction } from 'react'
 import { Check, Copy, Download, Folder, FolderInput, FolderPlus, Image as ImageIcon, Inbox, LayoutGrid, Layers, List, Music, Pencil, Play, RefreshCw, Repeat, Settings2, Share2, Sparkles, Trash2, Wand2, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { AI_JOB_SORTS, AI_LIBRARY_CATS, formatDuration, type AiJob, type AiJobSort, type AiJobStatus, type AiJobType, type AiLibraryCat } from '@/lib/aiStudio/model'
+import { AI_JOB_SORTS, AI_LIBRARY_CATS, formatDuration, isLiveJob, isQueuedJob, isRunningJob, type AiJob, type AiJobSort, type AiJobStatus, type AiJobType, type AiLibraryCat } from '@/lib/aiStudio/model'
 import { colorOf, newFolderId, type FolderColor, type FolderOp, type FolderState } from '@/lib/media/projectFolders'
 import { Button, Drawer, EmptyState, Field, Note, OverflowMenu, Panel, Pill, Progress, SearchInput, Segmented, type MenuItem, type Tone } from '../../ui'
 import { dateTr } from '../taskMeta'
@@ -44,8 +44,8 @@ export interface AiLibraryCtl {
   busy: string | null
   titleOf: (j: Job) => string
 }
-const STATUS: Record<AiJobStatus, [string, Tone]> = { hazir: ['Hazır', 'ok'], calisiyor: ['Üretiliyor', 'info'], sirada: ['Sırada', 'neutral'], hata: ['Hata', 'err'], iptal: ['İptal', 'neutral'] }
-const live = (j: Job) => j.status === 'sirada' || j.status === 'calisiyor'
+const STATUS: Record<AiJobStatus, [string, Tone]> = { hazir: ['Hazır', 'ok'], calisiyor: ['Üretiliyor', 'info'], sirada: ['Sırada', 'neutral'], uretiliyor: ['Üretiliyor', 'info'], bekliyor: ['Bekliyor', 'warn'], hata: ['Hata', 'err'], iptal: ['İptal', 'neutral'] }
+const live = (j: Job) => isLiveJob(j.status)
 const firstMedia = (j: Job) => j.outputs.findIndex((o, i) => !!j.urls[i] && (o.kind === 'video' || o.kind === 'image'))
 
 function JobThumb({ j, className }: { j: Job; className?: string }) {
@@ -108,12 +108,12 @@ export function AiLibraryV2(c: AiLibraryCtl) {
     { label: 'Yeniden adlandır', icon: Pencil, onSelect: () => open({ t: 'rename', id: j.id }) },
     { label: 'Formda düzenle', icon: Wand2, onSelect: pick(() => c.editInForm(j)) },
     !live(j) && { label: j.status === 'hata' ? 'Tekrar dene' : 'Aynı ayarla tekrar üret', icon: RefreshCw, onSelect: () => void c.retry(j) },
-    j.status === 'sirada' && { label: 'İptal et', icon: X, onSelect: () => c.onCancel(j.id) },
+    isQueuedJob(j.status) && { label: 'İptal et', icon: X, onSelect: () => c.onCancel(j.id) },
     { label: 'Klasöre taşı', icon: FolderInput, onSelect: () => open({ t: 'move', ids: [j.id] }) },
     { label: 'Sil', icon: Trash2, danger: true, onSelect: () => open({ t: 'delete', ids: [j.id] }) },
   ]
   const menu = (j: Job) => <OverflowMenu label={`${c.titleOf(j)} işlemleri`} items={[...j.outputs.flatMap((_, i) => outputActions(j, i)), ...jobActions(j)]} />
-  const pill = (j: Job) => <Pill tone={STATUS[j.status][1]}>{STATUS[j.status][0]}{j.status === 'calisiyor' ? ` %${Math.round(j.progress * 100)}` : ''}</Pill>
+  const pill = (j: Job) => <Pill tone={STATUS[j.status][1]}>{STATUS[j.status][0]}{isRunningJob(j.status) ? ` %${Math.round(j.progress * 100)}` : ''}</Pill>
   const meta = (j: Job) => `${AI_TOOLS[j.type].title} · ${dateTr(j.createdAt)}`
   const check = (j: Job, cls?: string) => <input type="checkbox" aria-label={`${c.titleOf(j)} seç`} checked={c.sel.has(j.id)} onChange={() => c.toggle(j.id)} className={cn('st-check', cls)} />
   const folderTag = (j: Job) => {
@@ -128,7 +128,7 @@ export function AiLibraryV2(c: AiLibraryCtl) {
         {shown ? (
           <div className="space-y-5">
             <div className="flex flex-wrap items-center gap-2">{pill(shown)}<span className="st-meta">{meta(shown)}{shown.gpuSeconds ? ` · GPU ${formatDuration(shown.gpuSeconds)}` : ''}</span></div>
-            {shown.status === 'calisiyor' ? <Progress value={shown.progress * 100} label="Üretim ilerlemesi" /> : null}
+            {isRunningJob(shown.status) ? <Progress value={shown.progress * 100} label="Üretim ilerlemesi" /> : null}
             {shown.message && shown.status !== 'hazir' ? <p className="st-meta">{shown.message}</p> : null}
             {shown.error ? <Note tone="err">{shown.error}</Note> : null}
             {shown.outputs.map((o, i) => {
@@ -182,7 +182,7 @@ export function AiLibraryV2(c: AiLibraryCtl) {
   const card = (j: Job, selectable = true) => (
     <li key={j.id} data-interactive="" data-selected={c.sel.has(j.id) || undefined} className="st-tile group relative rounded-xl">
       <button type="button" onClick={() => open({ t: 'open', id: j.id })} aria-label={`${c.titleOf(j)} aç`} className="block w-full"><JobThumb j={j} className="aspect-[4/3] w-full" /></button>
-      {j.status === 'calisiyor' ? <span className="absolute inset-x-0 bottom-0"><Progress value={j.progress * 100} label="Üretim ilerlemesi" /></span> : null}
+      {isRunningJob(j.status) ? <span className="absolute inset-x-0 bottom-0"><Progress value={j.progress * 100} label="Üretim ilerlemesi" /></span> : null}
       {selectable ? <span className={cn('absolute left-2 top-2 flex h-7 w-7 items-center justify-center rounded-md bg-[rgb(var(--color-card))] shadow', !c.sel.size && 'opacity-0 focus-within:opacity-100 group-hover:opacity-100 max-lg:opacity-100')}>{check(j)}</span> : null}
       <div className="p-3">
         <div className="flex items-start gap-1">

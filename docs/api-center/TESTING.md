@@ -20,6 +20,8 @@ API_CENTER_TEST_PG=54329 npx vitest run src/lib/apiCenter
 ```bash
 API_CENTER_TEST_PG=54329 node --test tests/api-center/apiMerkezi.e2e.mjs
 API_CENTER_TEST_PG=54329 node --test --test-force-exit tests/api-center/kategoriSesleri.e2e.mjs
+API_CENTER_TEST_PG=54329 node --test --test-force-exit tests/api-center/gorselVideo.e2e.mjs
+API_CENTER_TEST_PG=54329 node --test --test-force-exit tests/api-center/aiServisleri.e2e.mjs
 ```
 
 Sağlayıcı yanıtları `tests/api-center/preload.mjs` içinde taklittir; uygulama kodunda taklit yolu yoktur. Ekran görüntüsü klasörü: `E2E_SHOTS`.

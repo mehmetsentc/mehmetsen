@@ -112,7 +112,9 @@ export function overallProgress(s: JobSteps | null): number {
 
 /** AI Stüdyo (GPU) işi → adımlar: Sırada → GPU açılıyor → Üretiliyor → Hazır. */
 export function aiJobSteps(j: {
-  status: 'sirada' | 'calisiyor' | 'hazir' | 'hata' | 'iptal'
+  status: 'sirada' | 'calisiyor' | 'bekliyor' | 'uretiliyor' | 'hazir' | 'hata' | 'iptal'
+  /** 'api': ücretsiz servis; GPU adımı gösterilmez */
+  engine?: 'api'
   progress: number
   message: string | null
   error: string | null
@@ -122,19 +124,20 @@ export function aiJobSteps(j: {
   gpuStatus?: 'kapali' | 'aciliyor' | 'hazir' | 'kapaniyor' | null
 }): JobSteps {
   const st = (state: JobStepState, extra: Partial<JobStep> = {}) => ({ state, ...extra })
-  const queued = j.status === 'sirada'
+  const queued = j.status === 'sirada' || j.status === 'bekliyor'
+  const api = j.engine === 'api'
   const booting = queued && j.gpuStatus === 'aciliyor'
   const steps: JobStep[] = [
-    { id: 'sira', label: 'Sıraya alındı', ...st('done', { startedAt: j.createdAt, finishedAt: j.startedAt ?? (queued ? null : j.createdAt) }) },
+    { id: 'sira', label: 'Sıraya alındı', ...st('done', { note: j.status === 'bekliyor' ? j.message : null, startedAt: j.createdAt, finishedAt: j.startedAt ?? (queued ? null : j.createdAt) }) },
     {
       id: 'gpu',
       label: 'GPU sunucusu açılıyor',
-      ...(queued ? st(booting ? 'run' : 'wait', { note: booting ? 'Model yükleniyor (ilk iş 2–4 dk sürebilir)' : null }) : j.status === 'iptal' ? st('skip') : st('done')),
+      ...(api ? st('skip') : queued ? st(booting ? 'run' : 'wait', { note: booting ? 'Model yükleniyor (ilk iş 2–4 dk sürebilir)' : null }) : j.status === 'iptal' ? st('skip') : st('done')),
     },
     {
       id: 'uret',
       label: 'Üretiliyor',
-      ...(j.status === 'calisiyor'
+      ...(j.status === 'calisiyor' || j.status === 'uretiliyor'
         ? st('run', { pct: j.progress, note: j.message, startedAt: j.startedAt })
         : j.status === 'hazir'
           ? st('done', { startedAt: j.startedAt, finishedAt: j.finishedAt })

@@ -101,6 +101,8 @@ export const num = (n: number, max = 2) => n.toLocaleString('tr-TR', { maximumFr
 export const date = (s: string | null | undefined) => (s ? new Date(s).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—')
 
 const LABELS: Record<string, string> = {
+  PRICE_CHANGED: 'Fiyat değişti', PRIVACY_RESTRICTED: 'Veri gizliliği izin vermiyor', NO_FREE_SERVICE: 'Ücretsiz servis yok', CATALOG: 'Bağlı değil', PAGE: 'sayfa',
+  FREE_OFFER_CHANGED: 'Ücretsiz teklif değişti',
   PROVIDER_DISABLED: 'Sağlayıcı kapalı', ACCOUNT_DISABLED: 'Hesap kapalı', MODEL_INACTIVE: 'Model kapalı', MODEL_NOT_SUPPORTED_BY_ADAPTER: 'Model bu adaptörle çalışmıyor', LANGUAGE_UNSUPPORTED: 'Dil desteklenmiyor', INPUT_TOO_LONG: 'Metin çok uzun', INVALID_REQUEST: 'Geçersiz istek', BLOCKED_HOST: 'Adres engellendi',
   VOICE_UNAVAILABLE: 'İstenen ses yok', VOICE_UNKNOWN: 'Ses tanımlı değil', FALLBACK_OFF: 'Yedek kullanım kapalı', CONCURRENCY_LIMIT: 'Eşzamanlı istek sınırı dolu', QUOTA_EXPIRED: 'Kota süresi geçti', QUOTA_UNMEASURABLE: 'Tüketim önceden hesaplanamıyor', SPENDING_CAP_REQUIRED: 'Harcama sınırı tanımlı değil', SERVICE_SCOPE: 'Servisin yetkisi yok', PROVIDER_REQUIRED: 'Sağlayıcı belirtilmeli', PAY_AS_YOU_GO: 'Kullandıkça öde',
   GATEWAY_DISABLED: 'Gateway kapalı', METERING_DISABLED: 'Ölçüm kapalı', IDEMPOTENCY_CONFLICT: 'Aynı anahtarla farklı istek', NOT_FOUND: 'Bulunamadı', PAYLOAD_TOO_LARGE: 'İstek çok büyük', VAULT_NOT_CONFIGURED: 'Kasa kapalı', VAULT_MISCONFIGURED: 'Kasa ayarı hatalı', VAULT_UNREADABLE: 'Kasa kaydı açılamadı',

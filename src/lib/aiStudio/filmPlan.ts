@@ -167,7 +167,8 @@ export async function planLong(topic: string, minutes: number, opts: { look?: 'g
               'You write the narration of ONE chapter of a Turkish YouTube video, split into short segments. Each segment is spoken over one still image (8-12 seconds). ' +
               'Narration: natural spoken Turkish, 110-170 characters per segment, flows from the previous segment, factual and neutral, no invented numbers. ' +
               `Prompt: English description of the image for that segment (subject, setting, light, composition), no text, no logos, no real or identifiable people, original characters only. ${lookHint} ` +
-              'Return ONLY JSON {"segments": [{"narration": "...", "prompt": "..."}]}\n' +
+              'Search: 1-3 plain English words to find a generic stock photo for that segment ("fishing harbor"); use "" when only a specific person, event or document would fit. ' +
+              'Return ONLY JSON {"segments": [{"narration": "...", "prompt": "...", "search": "..."}]}\n' +
               'The Turkish narration is read by an AI voice. Follow these Turkish voice-writing rules for every narration (a greeting / thank-you is allowed only where the user message asks for it):\n' +
               SPOKEN_SCRIPT_RULES,
           },

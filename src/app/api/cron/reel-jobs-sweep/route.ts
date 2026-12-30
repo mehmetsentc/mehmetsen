@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server'
 import { sweepQueuedReelJobs } from '@/lib/reels/reelJobs'
+import { runDueApiJobs } from '@/lib/aiStudio/apiEngine'
+import { runRadarIfDue } from '@/lib/apiCenter/radar'
 import { sweepDeadAiWriteJobs } from '@/services/crawler/editorial/aiWriteJob'
 
 /**
@@ -28,7 +30,10 @@ async function handle(request: Request) {
     if (resumed.length) console.log(`[cron/reel-jobs-sweep] resumed=${resumed.join(',')}`)
     const ran = await sweepQueuedReelJobs({ max: 2 })
     if (ran.length) console.log(`[cron/reel-jobs-sweep] ran=${ran.join(',')}`)
-    return NextResponse.json({ ok: true, ran, resumed })
+    // Ücretsiz görsel/video işleri ve günlük Kampanya Radarı; motor kapalıysa ikisi de hemen döner.
+    const media = await runDueApiJobs().catch((e) => (console.error('[cron/reel-jobs-sweep] media', e instanceof Error ? e.message : e), []))
+    await runRadarIfDue().catch((e) => console.error('[cron/reel-jobs-sweep] radar', e instanceof Error ? e.message : e))
+    return NextResponse.json({ ok: true, ran, resumed, media })
   } catch (err) {
     console.error('[cron/reel-jobs-sweep] failed:', err instanceof Error ? err.message : err)
     return NextResponse.json({ ok: false }, { status: 500 })

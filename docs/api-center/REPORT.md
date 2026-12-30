@@ -41,7 +41,7 @@ Tümü **NOT_CONFIGURED**. «Hazır» = kod yazıldı, gerçek çağrıyla doğr
 | Onysoft | Var | Var | 100 istek, 100 bin karakter/gün (beta) | Hazır |
 | Ditfa | Sınırlı | Bilinmiyor | 300 istek/gün | Hazır |
 | Sonex Labs | Sınırlı | Var | 19.040 kredi, tek sefer | Hazır |
-| AWS Polly | Var | Bilinmiyor | — | Yok (bilerek) |
+| Amazon Polly | Var | İzinli | AWS kredisi (USD) | Var (30 Ara 2026, gerçek anahtarla denenmedi) |
 
 ## F. Bağlı servisler
 Hiçbir canlı servis bağlanmadı. Servis başına imzalı kimlik, dar yetki, günlük/dakikalık sınır, yenileme ve iptal hazır.

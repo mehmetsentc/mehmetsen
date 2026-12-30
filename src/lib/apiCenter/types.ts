@@ -44,7 +44,15 @@ export const SERVICE_TYPES = [
 ] as const
 
 /** Gateway'in bildiği işlemler. Yeni işlem = yeni adaptör sözleşmesi; serbest URL yoktur. */
-export const OPERATIONS = ['tts.synthesize'] as const
+export const OPERATIONS = [
+  'tts.synthesize', 'image-gen.generate', 'video-gen.generate', 'video-gen.avatar', 'music-gen.generate',
+  'image-gen.upscale', 'video-processing.upscale', 'stt.transcribe', 'search.stock',
+  'music-gen.sfx', 'llm.generate', 'ocr.document', 'search.web', 'search.extract', 'search.factcheck',
+] as const
+export type Operation = (typeof OPERATIONS)[number]
+/** Görsel, video, müzik, stok, metin ve araştırma: yalnız NaHaber'in kendi stüdyosu kullanır, dışarıdan gateway çağrısı yoktur. */
+export type MediaOperation = Exclude<Operation, 'tts.synthesize'>
+export const isMediaOperation = (op: string): op is MediaOperation => op !== 'tts.synthesize' && (OPERATIONS as readonly string[]).includes(op)
 
 /** Sağlayıcıdan dönen hataların güvenli karşılıkları (ham hata metni dışarı verilmez). */
 export const UPSTREAM_ERRORS = [

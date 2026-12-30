@@ -94,7 +94,7 @@ export function BindVideoV2({ bound, youtube, open, setOpen, busy, error, unbind
 
 /* ── AI görüntü ── */
 export interface BrollCtl {
-  st: { sensitive: boolean; clips: Array<{ path: string; prompt: string; url: string }>; jobs: Array<{ id: string; status: 'sirada' | 'calisiyor' | 'hata'; progress: number; error: string | null; text: string }> } | null
+  st: { sensitive: boolean; clips: Array<{ path: string; prompt: string; url: string }>; jobs: Array<{ id: string; status: 'sirada' | 'calisiyor' | 'bekliyor' | 'uretiliyor' | 'hata'; progress: number; message?: string | null; error: string | null; text: string }> } | null
   failed: string | null
   reload: () => void
   hasOwnVideo: boolean
@@ -123,8 +123,9 @@ export function BrollV2({ c }: { c: BrollCtl }) {
       ) : null}
       {c.st.jobs.map((j) => (
         <div key={j.id}>
-          <p className="flex items-center gap-2 text-[13px]"><Pill tone={j.status === 'hata' ? 'err' : 'info'}>{j.status === 'hata' ? 'Hata' : j.status === 'sirada' ? 'Sırada' : `%${Math.round(j.progress * 100)}`}</Pill><span className="truncate" title={j.text}>{j.text}</span></p>
-          {j.status === 'calisiyor' ? <div className="mt-1.5"><Progress value={j.progress * 100} label="AI görüntü ilerlemesi" /></div> : null}
+          <p className="flex items-center gap-2 text-[13px]"><Pill tone={j.status === 'hata' ? 'err' : 'info'}>{j.status === 'hata' ? 'Hata' : j.status === 'sirada' || j.status === 'bekliyor' ? 'Sırada' : `%${Math.round(j.progress * 100)}`}</Pill><span className="truncate" title={j.text}>{j.text}</span></p>
+          {j.status === 'bekliyor' && j.message ? <p className="st-meta mt-1">{j.message}</p> : null}
+          {j.status === 'calisiyor' || j.status === 'uretiliyor' ? <div className="mt-1.5"><Progress value={j.progress * 100} label="AI görüntü ilerlemesi" /></div> : null}
           {j.error ? <p className="st-meta mt-1 !text-[rgb(var(--st-err))]">{j.error}</p> : null}
         </div>
       ))}
@@ -132,7 +133,7 @@ export function BrollV2({ c }: { c: BrollCtl }) {
         <select aria-label="Klip sayısı" value={c.count} onChange={(e) => c.setCount(Number(e.target.value))} className="st-input !w-28 shrink-0">{[1, 2, 3].map((n) => <option key={n} value={n}>{n} klip</option>)}</select>
         <Button className="min-w-0 flex-1" busy={c.busy === 'make' || c.running} onClick={c.make}>{c.running ? 'Üretiliyor' : 'AI görüntü üret'}</Button>
       </div>
-      <p className="st-meta">Kendi GPU sunucumuzda, klip başına yaklaşık 3 dakika. <Link href="/admin/gorev-merkezi" className="st-link">Görev Merkezi</Link></p>
+      <p className="st-meta">Klip başına yaklaşık 3 dakika; ücretsiz hak biterse yenilenince sürer. <Link href="/admin/gorev-merkezi" className="st-link">Görev Merkezi</Link></p>
     </div>
   )
 }

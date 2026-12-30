@@ -28,10 +28,13 @@ export type LibraryTrack = {
   active: boolean
   /** Varsayılan müzik (tek): kategoriye özel müzik yoksa bütün haber videolarında bu çalar; stok altyapının yerine geçer */
   isDefault?: boolean
+  /** Yapay zekâ ile üretilen parçanın kaydı; elle yüklenende yoktur. */
+  origin?: TrackOrigin
   createdBy: string
   createdAt: number
   updatedAt: number
 }
+export type TrackOrigin = { kind: 'muzik' | 'jingle' | 'efekt'; provider: string; model: string; commercialUse: string; generatedAt: number; jobId: string }
 
 export const isTrackId = (v: unknown): v is string => typeof v === 'string' && /^mu[a-f0-9]{16}$/.test(v)
 

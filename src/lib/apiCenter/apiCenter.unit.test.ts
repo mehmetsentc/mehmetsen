@@ -1,13 +1,13 @@
 import { randomBytes } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { classifyError, endpointFor, getTtsAdapter, sniffAudio } from './adapters/tts'
+import { classifyError, endpointFor, getTtsAdapter, signAws, sniffAudio } from './adapters/tts'
 import { looksSecret, parse } from './admin/shared'
 import { toCsv } from './admin/reports'
 import { TTS_CATALOG } from './catalog'
 import { apiCenterFlags } from './flags'
 import { denialCode, rankCandidates, type RouteRequest, type RoutingConfig, type Snapshot } from './router'
 import { ApiCenterError } from './types'
-import { assertAllowedUrl, callUpstream, guardedLookup, isPublicAddress } from './upstream'
+import { assertAllowedUrl, callUpstream, guardedLookup, isPublicAddress, type UpstreamRequest } from './upstream'
 import { fingerprint, maskedHint, openSecret, sealSecret, vaultStatus } from './vault'
 import { z } from 'zod'
 
@@ -87,26 +87,47 @@ describe('SSRF koruması', () => {
 })
 
 describe('katalog ve adaptörler', () => {
-  const ctx = { config: { region: 'swedencentral', accountId: 'a'.repeat(32) }, secret: SECRET }
+  const base = { config: { region: 'swedencentral', accountId: 'a'.repeat(32) } }
   const ready = TTS_CATALOG.filter((p) => p.adapterId)
-  it('16 sağlayıcının adaptörü var, AWS Polly adaptörsüz ve sırsız', () => {
-    expect(ready).toHaveLength(16)
-    expect(TTS_CATALOG.find((p) => p.id === 'aws-polly')?.adapterId).toBeNull()
+  it('17 sağlayıcının adaptörü var, notlar sırsız', () => {
+    expect(ready).toHaveLength(17)
     expect(looksSecret(JSON.stringify(TTS_CATALOG.map((p) => p.notes)))).toBe(false)
   })
   it.each(ready.map((p) => [p.id, p] as const))('%s: izinli adrese gider, anahtar URL\'de değildir', (_id, p) => {
+    const ctx = { ...base, secret: p.id === 'aws-polly' ? `AKIA${'A'.repeat(16)}:${'s'.repeat(40)}` : SECRET }
     const a = getTtsAdapter(p.adapterId)!
     const e = endpointFor(p.adapterId, ctx.config)
     const m = p.models[0].modelId
     const reqs = [a.synthesize({ ...ctx, baseUrl: e.baseUrl }, { text: 'Merhaba <b>&', model: m, voice: 'ses', language: 'tr', speed: 1 }), ...[a.check, a.voices?.request, a.models?.request].flatMap((f) => (f ? [f({ ...ctx, baseUrl: e.baseUrl })] : []))]
     for (const r of reqs) {
       expect(() => assertAllowedUrl(r.url, e.hosts)).not.toThrow()
-      expect(r.url).not.toContain(SECRET)
+      expect(r.url).not.toContain(ctx.secret)
+      expect(JSON.stringify(r)).not.toContain('s'.repeat(40))
     }
     for (const x of a.onlyModels ?? []) expect(p.models.map((y) => y.modelId)).toContain(x)
     expect(p.models.every((y) => a.onlyModels?.includes(y.modelId) ?? true)).toBe(true)
   })
+  it('Polly: motor ve ses eşleşir, hız SSML ile gider, imza AWS örneğiyle aynı düzendedir', () => {
+    const a = getTtsAdapter('aws-polly')!
+    const c = { baseUrl: endpointFor('aws-polly', {}).baseUrl, config: {}, secret: `AKIA${'A'.repeat(16)}:${'s'.repeat(40)}` }
+    const say = (voice: string, model: string, speed = 1) => JSON.parse(a.synthesize(c, { text: 'A & B', model, voice, language: 'tr', speed }).body as string)
+    expect(say('Burcu-generative', 'generative')).toEqual({ Engine: 'generative', VoiceId: 'Burcu', LanguageCode: 'tr-TR', OutputFormat: 'mp3', Text: 'A & B' })
+    expect(say('Burcu', 'neural', 1.1)).toMatchObject({ Engine: 'neural', TextType: 'ssml', Text: '<speak><prosody rate="110%">A &#38; B</prosody></speak>' })
+    const h = a.check!(c).headers!
+    expect(h.authorization).toMatch(/^AWS4-HMAC-SHA256 Credential=AKIAA{16}\/\d{8}\/eu-central-1\/polly\/aws4_request, SignedHeaders=accept;host;x-amz-date, Signature=[0-9a-f]{64}$/)
+    expect(() => a.check!({ ...c, secret: SECRET })).toThrow('INVALID_CREDENTIAL')
+    const err = (status: number, t: string) => classifyError({ status, headers: { 'x-amzn-errortype': t }, body: Buffer.from('') })
+    expect([err(400, 'ThrottlingException'), err(403, 'UnrecognizedClientException'), err(403, 'AccessDeniedException')]).toEqual(['RATE_LIMITED', 'INVALID_CREDENTIAL', 'FORBIDDEN'])
+  })
+  it('Polly imzası curl --aws-sigv4 çıktısıyla birebir aynı', () => {
+    const key = `AKIA${'A'.repeat(16)}:${'s'.repeat(40)}`
+    const host = 'https://polly.eu-central-1.amazonaws.com'
+    const sig = (r: UpstreamRequest, at: string) => signAws(r, key, new Date(at)).headers!.authorization!.split('Signature=')[1]
+    expect(sig({ method: 'GET', url: `${host}/v1/voices?LanguageCode=tr-TR`, headers: { accept: 'application/json' } }, '2026-12-29T21:53:27Z')).toBe('01d2e43cfd1a5909ebadc00ea7496746b6c586843ac2e489e6e7144bb07318b7')
+    expect(sig({ method: 'POST', url: `${host}/v1/speech`, headers: { 'content-type': 'application/json' }, body: '{"Engine":"neural","VoiceId":"Burcu","OutputFormat":"mp3","Text":"Şöyle"}' }, '2026-12-29T21:53:38Z')).toBe('7eb94dcdda9a99ebb1e35732300d8ca7786285de28a9025e2fd4a6cd92eb8baf')
+  })
   it('Azure bölgesi adres enjeksiyonuna kapalı, SSML kaçışlı', () => {
+    const ctx = { ...base, secret: SECRET }
     expect(() => endpointFor('azure-speech', { region: 'evil.com/#' })).toThrow()
     const body = getTtsAdapter('azure-speech')!.synthesize({ ...ctx, baseUrl: '' }, { text: '</voice><x>&', model: 'neural', voice: "a'b", language: 'tr', speed: 1 }).body!
     expect(body).not.toContain('</voice><x>')

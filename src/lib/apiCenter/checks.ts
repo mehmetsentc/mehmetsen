@@ -1,8 +1,9 @@
 /** Sağlayıcı sınamaları. `consumesQuota: false` olanlar üretim yapmaz; seslendirme sınaması gateway hattından geçer. */
 import 'server-only'
-import { eq, sql } from 'drizzle-orm'
+import { and, eq, inArray, sql } from 'drizzle-orm'
 import { getDb } from '@/db'
 import { apiCredentials, apiCredentialVersions, apiCreditBalances, apiHealthChecks, apiModels, apiProviderAccounts, apiProviders, apiVoices } from '@/db/schema/apiCenter'
+import { getMediaAdapter, mediaEndpoint } from './adapters/media'
 import { AdapterError, classifyError, endpointFor, getTtsAdapter, type AdapterContext } from './adapters/tts'
 import { isMeteringEnabled } from './flags'
 import * as store from './store'
@@ -20,7 +21,11 @@ export async function runCheck(i: { kind: CheckKind; accountId: string; credenti
   if (!row || row.a.id !== i.accountId) throw new ApiCenterError('NOT_FOUND', 404, 'Hesap veya anahtar bulunamadı.')
   if (!isMeteringEnabled()) throw new ApiCenterError('METERING_DISABLED', 503, 'Kullanım ölçümü kapalı; dış çağrı yapılmaz.')
   const { a: account, p: provider } = row
-  const adapter = getTtsAdapter(provider.adapterId)
+  const tts = getTtsAdapter(provider.adapterId)
+  const all = getMediaAdapter(provider.adapterId)
+  const media = tts ? undefined : all
+  const adapter: Pick<NonNullable<typeof tts>, 'check' | 'voices' | 'models' | 'balance'> | undefined =
+    tts || all ? { check: tts?.check ?? all?.check, voices: tts?.voices, balance: tts?.balance ?? all?.balance, models: all?.modelList ?? tts?.models } : undefined
   if (!adapter) throw new ApiCenterError('ADAPTER_REQUIRED', 409, 'Bu sağlayıcı için adaptör yazılmamış.')
 
   const build: ((c: AdapterContext) => UpstreamRequest) | undefined = i.kind === 'connection' ? adapter.check : adapter[i.kind]?.request
@@ -32,10 +37,12 @@ export async function runCheck(i: { kind: CheckKind; accountId: string; credenti
   let result: CheckResult
   let json: unknown = null
   try {
-    const endpoint = endpointFor(provider.adapterId, account.config)
+    const endpoint = (media ? mediaEndpoint : endpointFor)(provider.adapterId, account.config)
     const res = await callUpstream(build({ baseUrl: endpoint.baseUrl, config: account.config, secret }), { allowedHosts: endpoint.hosts, timeoutMs: Math.min(account.timeoutMs, 20_000), maxBytes: 5 * 1024 * 1024 })
-    const ok = res.status >= 200 && res.status < 300
-    result = { status: ok ? 'OK' : classifyError(res), httpStatus: res.status, latencyMs: Date.now() - started }
+    // Bazı medya servisleri hatayı HTTP 200 içinde bildirir; bağlantı denetiminde kendi yorumu geçerlidir.
+    const problem = media ? media.checkProblem(res) : res.status >= 200 && res.status < 300 ? null : classifyError(res)
+    const ok = problem === null
+    result = { status: problem ?? 'OK', httpStatus: res.status, latencyMs: Date.now() - started }
     if (ok && i.kind !== 'connection') json = JSON.parse(res.body.toString('utf8'))
   } catch (e) {
     const code: UpstreamError = e instanceof AdapterError ? e.code : e instanceof UpstreamFailure ? (e.code === 'TIMEOUT' ? 'TIMEOUT' : e.code === 'BLOCKED_HOST' ? 'BLOCKED_HOST' : 'TEMPORARILY_UNAVAILABLE') : 'PROVIDER_ERROR'
@@ -57,9 +64,16 @@ export async function runCheck(i: { kind: CheckKind; accountId: string; credenti
   }
   if (result.status === 'OK' && i.kind === 'models') {
     const ids = [...new Set(adapter.models!.parse(json))].filter(Boolean)
-    const known = await db.select().from(apiModels).where(eq(apiModels.providerId, provider.id))
-    const unknown = ids.filter((x) => !known.some((k) => k.modelId === x))
+    // Liste yalnız kapsadığı türü yargılar: ses modelleri listesinde olmayan görsel modeli «kaldırıldı» sayılmaz.
+    const covers = (op: string) => (all?.modelList ? op === 'llm.generate' || provider.adapterId === 'google-gemini-tts' : op === 'tts.synthesize')
+    const every = await db.select().from(apiModels).where(eq(apiModels.providerId, provider.id))
+    const known = every.filter((k) => covers(k.operation))
+    const unknown = all?.modelList ? [] : ids.filter((x) => !every.some((k) => k.modelId === x))
     const missing = known.filter((k) => k.status === 'ACTIVE' && ids.length > 0 && !ids.includes(k.modelId)).map((k) => k.modelId)
+    // Servisin kaldırdığı model kullanımdan çıkar; geri gelirse yeniden açılır. Yöneticinin kapattığı modele dokunulmaz.
+    const back = known.filter((k) => k.status === 'DEPRECATED' && ids.includes(k.modelId)).map((k) => k.modelId)
+    const mark = (list: string[], status: string) => (list.length ? db.update(apiModels).set({ status, updatedAt: new Date() }).where(and(eq(apiModels.providerId, provider.id), inArray(apiModels.modelId, list))) : null)
+    await Promise.all([mark(missing, 'DEPRECATED'), mark(back, 'ACTIVE')])
     // Yeni model kendiliğinden kullanıma açılmaz: birimi, fiyatı ve lisansı bilinmez.
     for (const m of unknown.slice(0, 20)) await store.raiseAlert({ dedupeKey: `new-model:${provider.id}:${m}`, type: 'NEW_MODEL', severity: 'INFO', message: `${provider.name}: yeni model görüldü (${m.slice(0, 120)}).`, providerId: provider.id })
     for (const m of missing.slice(0, 20)) await store.raiseAlert({ dedupeKey: `deprecated-model:${provider.id}:${m}`, type: 'MODEL_DEPRECATED', severity: 'WARNING', message: `${provider.name}: ${m} modeli sağlayıcının listesinde yok.`, providerId: provider.id })

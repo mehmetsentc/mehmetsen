@@ -19,8 +19,9 @@ import { cn } from '@/lib/utils'
 import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
 import { AiLibraryV2 } from '@/components/media-studio/views/ai/AiLibraryV2'
 import { reelsCall } from '@/components/admin/social/reelsApi'
+import { usdText } from '@/lib/aiStudio/paid'
 import {
-  AI_JOB_LABEL, AI_JOB_SORTS, AI_LIBRARY_CATS, AI_STATUS_LABEL, formatDuration, libraryCatOf, sortFilterJobs,
+  AI_JOB_LABEL, AI_JOB_SORTS, AI_LIBRARY_CATS, AI_STATUS_LABEL, formatDuration, isLiveJob, isQueuedJob, isRunningJob, libraryCatOf, sortFilterJobs,
   type AiJob, type AiJobSort, type AiJobStatus, type AiJobType, type AiLibraryCat,
 } from '@/lib/aiStudio/model'
 import { EMPTY_FOLDERS, FOLDER_COLORS, applyFolderOp, colorOf, newFolderId, normalizeFolderState, type FolderColor, type FolderOp, type FolderState } from '@/lib/media/projectFolders'
@@ -37,6 +38,8 @@ const STATUS_TONE: Record<AiJobStatus, string> = {
   hazir: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
   calisiyor: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
   sirada: 'bg-sky-500/15 text-sky-700 dark:text-sky-300',
+  uretiliyor: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
+  bekliyor: 'bg-sky-500/15 text-sky-700 dark:text-sky-300',
   hata: 'bg-red-500/15 text-red-700 dark:text-red-300',
   iptal: 'bg-slate-500/15 text-slate-600 dark:text-slate-300',
 }
@@ -196,11 +199,23 @@ export function AiLibrary(props: {
     setSel(new Set())
     void props.reload()
   }
-  const retry = async (j: LibJob) => {
+  const retry = async (j: LibJob, approveUsd?: number) => {
     setMenu(null)
-    const d = await call<{ gpuError: string | null }>({ action: 'retry', id: j.id }, `rt:${j.id}`)
+    const paid = j.input.paid
+    // Ücretli iş yeniden denenirken yeni harcama ayrıca onaylanır.
+    if (paid && approveUsd === undefined) {
+      toast((t) => (
+        <span className="flex flex-wrap items-center gap-3 text-sm">
+          Bu iş ücretli: en çok {usdText(paid.maxUsd)}.
+          <button type="button" className="rounded-lg border px-3 py-1.5 font-semibold" onClick={() => (toast.dismiss(t.id), void retry(j, paid.maxUsd))}>Onayla ve üret</button>
+          <button type="button" className="px-2 py-1.5" onClick={() => toast.dismiss(t.id)}>Vazgeç</button>
+        </span>
+      ), { duration: 20_000 })
+      return
+    }
+    const d = await call<{ gpuError: string | null; free?: boolean }>({ action: 'retry', id: j.id, ...(approveUsd === undefined ? {} : { approveUsd }) }, `rt:${j.id}`)
     if (!d) return
-    toast.success(d.gpuError ? `Sıraya alındı (GPU açılamadı: ${d.gpuError})` : 'Aynı ayarlarla yeniden sıraya alındı')
+    toast.success(d.free ? 'Aynı ayarlarla yeniden sıraya alındı' : d.gpuError ? `Sıraya alındı (GPU açılamadı: ${d.gpuError})` : 'Aynı ayarlarla yeniden sıraya alındı')
     void props.reload()
   }
   const toProject = async (j: LibJob, index: number) => {
@@ -256,8 +271,8 @@ export function AiLibrary(props: {
     )
     return (
       <div className={cn('flex h-full w-full flex-col items-center justify-center gap-1 p-3 text-center text-[11px]', muted)}>
-        {j.status === 'calisiyor' || j.status === 'sirada' ? <Loader2 className="h-6 w-6 animate-spin" /> : j.status === 'hata' ? <X className="h-6 w-6 text-red-500" /> : <Sparkles className="h-6 w-6" />}
-        {j.status === 'calisiyor' ? `%${Math.round(j.progress * 100)}` : AI_STATUS_LABEL[j.status]}
+        {isLiveJob(j.status) ? <Loader2 className="h-6 w-6 animate-spin" /> : j.status === 'hata' ? <X className="h-6 w-6 text-red-500" /> : <Sparkles className="h-6 w-6" />}
+        {isRunningJob(j.status) ? `%${Math.round(j.progress * 100)}` : AI_STATUS_LABEL[j.status]}
       </div>
     )
   }
@@ -266,8 +281,8 @@ export function AiLibrary(props: {
     const items: Array<{ label: string; Icon: typeof Copy; on: () => void; danger?: boolean; sep?: boolean }> = []
     items.push({ label: 'Yeniden adlandır', Icon: Pencil, on: () => ((titles.current[j.id] = j.title ?? ''), setRenaming(j.id), setMenu(null)) })
     items.push({ label: 'Formda düzenle', Icon: Wand2, on: () => (setMenu(null), props.editInForm(j)) })
-    if (j.status !== 'sirada' && j.status !== 'calisiyor') items.push({ label: j.status === 'hata' ? 'Tekrar dene' : 'Aynı ayarla tekrar üret', Icon: RefreshCw, on: () => void retry(j) })
-    if (j.status === 'sirada') items.push({ label: 'İptal et', Icon: X, on: () => (setMenu(null), props.onCancel(j.id)) })
+    if (!isLiveJob(j.status)) items.push({ label: j.status === 'hata' ? 'Tekrar dene' : 'Aynı ayarla tekrar üret', Icon: RefreshCw, on: () => void retry(j) })
+    if (isQueuedJob(j.status)) items.push({ label: 'İptal et', Icon: X, on: () => (setMenu(null), props.onCancel(j.id)) })
     j.outputs.forEach((o, i) => {
       const url = j.urls[i]
       if (!url) return
@@ -342,7 +357,7 @@ export function AiLibrary(props: {
         {check}
         <div className="h-14 w-24 shrink-0 overflow-hidden rounded bg-[rgb(var(--color-surface))]">{renderPreview(j, false)}</div>
         <div className="min-w-0 flex-1">{Title}{meta}{j.error ? <div className="line-clamp-1 text-[11px] text-red-600" title={j.error}>{j.error}</div> : null}</div>
-        <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold', STATUS_TONE[j.status])}>{AI_STATUS_LABEL[j.status]}{j.status === 'calisiyor' ? ` %${Math.round(j.progress * 100)}` : ''}</span>
+        <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold', STATUS_TONE[j.status])}>{AI_STATUS_LABEL[j.status]}{isRunningJob(j.status) ? ` %${Math.round(j.progress * 100)}` : ''}</span>
         {actions}
       </li>
     )
@@ -351,8 +366,8 @@ export function AiLibrary(props: {
         <div className={cn('relative w-full overflow-hidden rounded-t-xl bg-[rgb(var(--color-surface))]', j.type === 'uzun' ? 'aspect-video' : 'aspect-[4/5]')}>
           {renderPreview(j, false)}
           <span className="absolute left-2 top-2">{check}</span>
-          <span className={cn('absolute right-2 top-2 rounded-full px-2 py-0.5 text-[10px] font-bold backdrop-blur', STATUS_TONE[j.status])}>{AI_STATUS_LABEL[j.status]}{j.status === 'calisiyor' ? ` %${Math.round(j.progress * 100)}` : ''}</span>
-          {j.status === 'calisiyor' ? <span className="absolute inset-x-0 bottom-0 h-1 bg-black/20"><span className="block h-full bg-amber-500" style={{ width: `${Math.round(j.progress * 100)}%` }} /></span> : null}
+          <span className={cn('absolute right-2 top-2 rounded-full px-2 py-0.5 text-[10px] font-bold backdrop-blur', STATUS_TONE[j.status])}>{AI_STATUS_LABEL[j.status]}{isRunningJob(j.status) ? ` %${Math.round(j.progress * 100)}` : ''}</span>
+          {isRunningJob(j.status) ? <span className="absolute inset-x-0 bottom-0 h-1 bg-black/20"><span className="block h-full bg-amber-500" style={{ width: `${Math.round(j.progress * 100)}%` }} /></span> : null}
         </div>
         <div className="flex min-w-0 items-start gap-1 p-2.5">
           <div className="min-w-0 flex-1">{Title}{meta}{j.error ? <div className="mt-0.5 line-clamp-2 text-[11px] text-red-600" title={j.error}>{j.error}</div> : null}{j.message && j.status !== 'hazir' ? <div className={cn('mt-0.5 line-clamp-1 text-[11px]', muted)}>{j.message}</div> : null}</div>

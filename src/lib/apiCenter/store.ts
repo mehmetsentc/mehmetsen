@@ -1,16 +1,17 @@
 /** API Merkezi veritabanı erişimi (gateway tarafı). Şifreli değer yalnız `openCredential` içinde açılır. */
 import 'server-only'
 import { randomUUID } from 'node:crypto'
-import { and, eq, inArray, sql } from 'drizzle-orm'
+import { and, eq, inArray, or, sql } from 'drizzle-orm'
 import { getDb } from '@/db'
 import {
   apiAlerts, apiAuditEvents, apiCenterSettings, apiConnectedServices, apiCredentials, apiCredentialVersions, apiGatewayRequests, apiMediaCache,
   apiModels, apiPricingVersions, apiProviderAccounts, apiProviders, apiQuotaPolicies, apiRoutingPolicies, apiServiceNonces, apiVoices,
 } from '@/db/schema/apiCenter'
 import { redactSecrets } from '@/lib/social/redact'
+import { getMediaAdapter, mediaAdapterIds } from './adapters/media'
 import { adapterIds, getTtsAdapter } from './adapters/tts'
 import type { PolicyRow, QuotaState, Snapshot } from './router'
-import { ApiCenterError, type ApiEnvironment } from './types'
+import { ApiCenterError, isMediaOperation, type ApiEnvironment } from './types'
 import { openSecret } from './vault'
 
 export const newId = (prefix: string) => `${prefix}_${randomUUID().replace(/-/g, '')}`
@@ -61,7 +62,11 @@ export async function quotaStates(policies: Pick<PolicyRow, 'id'>[]): Promise<Re
 export async function loadSnapshot(environment: ApiEnvironment, operation: string): Promise<Snapshot> {
   const db = getDb()
   const category = operation.split('.')[0]
-  const providers = await db.select().from(apiProviders).where(eq(apiProviders.category, category))
+  const media = isMediaOperation(operation)
+  // Medya işi: kendi kategorisindekiler ve bu işlem için modeli olan başka kategorideki sağlayıcılar (ör. Cloudflare).
+  const providers = await db.select().from(apiProviders).where(media
+    ? or(eq(apiProviders.category, category), inArray(apiProviders.id, db.select({ id: apiModels.providerId }).from(apiModels).where(eq(apiModels.operation, operation))))
+    : eq(apiProviders.category, category))
   const ids = providers.map((p) => p.id)
   if (!ids.length) return { providers, accounts: [], credentials: [], models: [], voices: [], policies: [], prices: [], states: {}, adapters: {} }
   const [accounts, creds, models, voices, policies, prices] = await Promise.all([
@@ -78,7 +83,7 @@ export async function loadSnapshot(environment: ApiEnvironment, operation: strin
     providers, accounts, models, voices, policies, prices,
     credentials: creds.map((r) => ({ ...r.c, activeVersionId: r.activeVersionId })),
     states: await quotaStates(policies),
-    adapters: Object.fromEntries(adapterIds().map((id) => {
+    adapters: media ? Object.fromEntries(mediaAdapterIds().map((id) => [id, { onlyModels: getMediaAdapter(id)!.models, voiceRequired: false }])) : Object.fromEntries(adapterIds().map((id) => {
       const a = getTtsAdapter(id)!
       return [id, { onlyModels: a.onlyModels, voiceRequired: a.voiceRequired, maxBytes: a.maxBytes }]
     })),

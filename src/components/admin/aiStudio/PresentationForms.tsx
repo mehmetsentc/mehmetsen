@@ -4,6 +4,10 @@
  * AI STÜDYO — «Spikerli haber» ve «Çizgi skeç» formları.
  * Önce AI planı çıkarılır (cümle/replik listesi), editör düzeltir, sonra GPU'ya gönderilir.
  */
+import type { EngineStatus } from '@/lib/apiCenter/media'
+import { usePaidChoice } from './paidChoice'
+
+import { freeEstimate, type FreeCapacity } from '@/lib/aiStudio/freeCapacity'
 import { useState } from 'react'
 import toast from 'react-hot-toast'
 import { Loader2, Plus, Search, Trash2, Wand2, X } from 'lucide-react'
@@ -43,13 +47,16 @@ function jobToast(d: Record<string, unknown>) {
 export function SunumForm(props: {
   busy: string | null
   configured: boolean
+  engine?: EngineStatus | null
+  /** Ücretsiz motorun bu araçtaki durumu; motor kapalıysa null */
+  free: FreeCapacity | null
   post: Post
   voices: Voice[]
   avatars: Array<{ id: string; name: string; look: string; url: string }>
   characters: Array<{ id: string; name: string; role: string; path: string; url: string }>
 }) {
   const { active: shell } = useStudioShell()
-  const { busy, configured, post, voices, avatars, characters } = props
+  const { busy, configured, free, post, voices, avatars, characters } = props
   const [q, setQ] = useState('')
   const [hits, setHits] = useState<NewsHit[] | null>(null)
   const [news, setNews] = useState<NewsHit | null>(null)
@@ -76,8 +83,10 @@ export function SunumForm(props: {
     setPhotoCount(Number(d.photoCount) || 0)
     if (news && !Number(d.photoCount)) toast('Haberde kullanılabilir fotoğraf yok: görseller AI ile (temsili) üretilecek')
   }
+  const choice = usePaidChoice(props.engine, { ...base, type: 'sunum', sunumPlan: plan ?? undefined, photoCount })
   const submit = async () => {
-    const d = await post({ action: 'job', ...base, sunumPlan: plan ?? undefined, photoCount }, 'job')
+    if (choice.on && !choice.paid) return
+    const d = await post({ action: 'job', ...base, sunumPlan: plan ?? undefined, photoCount, ...(choice.paid ? { paid: choice.paid } : {}) }, 'job')
     if (!d) return
     jobToast(d)
     setPlan(null)
@@ -85,10 +94,10 @@ export function SunumForm(props: {
   const patch = (i: number, p: Partial<SunumPlan['beats'][number]>) => setPlan((pl) => (pl ? { ...pl, beats: pl.beats.map((b, k) => (k === i ? { ...b, ...p } : b)) } : pl))
   const remove = (i: number) => setPlan((pl) => (pl && pl.beats.length > 3 ? { ...pl, beats: pl.beats.filter((_, k) => k !== i) } : pl))
   const ready = news ? true : text.trim().length >= 10
-  const est = estimateSeconds('sunum', { text: base.text, sunumPlan: plan ?? undefined })
+  const est = (free ? freeEstimate : estimateSeconds)('sunum', { text: base.text, sunumPlan: plan ?? undefined })
   const chars = plan ? plan.beats.reduce((n, b) => n + b.text.length, 0) : 0
 
-  if (shell) return <SunumFormV2 {...{ busy, configured, voices, avatars, characters, q, setQ, hits, setHits, news, setNews, text, setText, presetId, setPresetId, charId, setCharId, voiceId, setVoiceId, plan, setPlan, photoCount, search, makePlan, submit, patch, remove, ready, est, chars }} />
+  if (shell) return <SunumFormV2 {...{ choice, busy, configured, free, voices, avatars, characters, q, setQ, hits, setHits, news, setNews, text, setText, presetId, setPresetId, charId, setCharId, voiceId, setVoiceId, plan, setPlan, photoCount, search, makePlan, submit, patch, remove, ready, est, chars }} />
 
   return (
     <div className="space-y-4">
@@ -212,7 +221,7 @@ export function SunumForm(props: {
         <button type="button" disabled={!!busy || !configured || !ready} onClick={() => void submit()} className={cn(btn, 'bg-red-600 text-white')}>
           {busy === 'job' ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Spikerli haber videosunu üret{plan ? ` (${plan.beats.length} cümle)` : ''}
         </button>
-        {ready ? <span className={cn('text-xs', muted)}>Tahmini GPU süresi ~{formatDuration(est)}{plan ? '' : ' (plan yoksa AI yazar)'}</span> : null}
+        {ready ? <span className={cn('text-xs', muted)}>Tahmini {free ? '' : 'GPU '}süresi ~{formatDuration(est)}{plan ? '' : ' (plan yoksa AI yazar)'}</span> : null}
       </div>
     </div>
   )
@@ -222,9 +231,9 @@ export function SunumForm(props: {
 
 export type CastRow = SkecCast & { preset: boolean }
 
-export function SkecForm(props: { busy: string | null; configured: boolean; post: Post; voices: Voice[]; cast: CastRow[]; reload: () => void }) {
+export function SkecForm(props: { engine?: EngineStatus | null; busy: string | null; configured: boolean; free: FreeCapacity | null; post: Post; voices: Voice[]; cast: CastRow[]; reload: () => void }) {
   const { active: shell } = useStudioShell()
-  const { busy, configured, post, voices, cast, reload } = props
+  const { busy, configured, free, post, voices, cast, reload } = props
   const [idea, setIdea] = useState('')
   const [picked, setPicked] = useState<SkecCast[]>([])
   const [showTitle, setShowTitle] = useState(true)
@@ -240,8 +249,10 @@ export function SkecForm(props: { busy: string | null; configured: boolean; post
     const d = await post({ action: 'skec-plan', text: idea, cast: picked }, 'plan')
     if (d?.plan) setPlan(d.plan as SkecPlan)
   }
+  const choice = usePaidChoice(props.engine, { type: 'skec', text: idea, cast: picked, skecPlan: plan ?? undefined, showTitle })
   const submit = async () => {
-    const d = await post({ action: 'job', type: 'skec', text: idea, cast: picked, skecPlan: plan ?? undefined, showTitle }, 'job')
+    if (choice.on && !choice.paid) return
+    const d = await post({ action: 'job', type: 'skec', text: idea, cast: picked, skecPlan: plan ?? undefined, showTitle, ...(choice.paid ? { paid: choice.paid } : {}) }, 'job')
     if (!d) return
     jobToast(d)
     setPlan(null)
@@ -264,9 +275,9 @@ export function SkecForm(props: { busy: string | null; configured: boolean; post
   }
   const patchLine = (i: number, p: Partial<SkecPlan['lines'][number]>) => setPlan((pl) => (pl ? { ...pl, lines: pl.lines.map((l, k) => (k === i ? { ...l, ...p } : l)) } : pl))
   const ready = idea.trim().length >= 10 && picked.length >= 2
-  const est = estimateSeconds('skec', { text: idea, cast: picked, skecPlan: plan ?? undefined })
+  const est = (free ? freeEstimate : estimateSeconds)('skec', { text: idea, cast: picked, skecPlan: plan ?? undefined })
 
-  if (shell) return <SkecFormV2 {...{ busy, configured, voices, cast, idea, setIdea, picked, showTitle, setShowTitle, plan, setPlan, draft, setDraft, toggle, patchCast, makePlan, submit, saveDraft, del, patchLine, ready, est }} />
+  if (shell) return <SkecFormV2 {...{ choice, busy, configured, free, voices, cast, idea, setIdea, picked, showTitle, setShowTitle, plan, setPlan, draft, setDraft, toggle, patchCast, makePlan, submit, saveDraft, del, patchLine, ready, est }} />
 
   return (
     <div className="space-y-4">
@@ -365,7 +376,7 @@ export function SkecForm(props: { busy: string | null; configured: boolean; post
         <button type="button" disabled={!!busy || !configured || !ready} onClick={() => void submit()} className={cn(btn, 'bg-red-600 text-white')}>
           {busy === 'job' ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Skeçi üret{plan ? ` (${plan.lines.length} replik)` : ''}
         </button>
-        {ready ? <span className={cn('text-xs', muted)}>Tahmini GPU süresi ~{formatDuration(est)}</span> : null}
+        {ready ? <span className={cn('text-xs', muted)}>Tahmini {free ? '' : 'GPU '}süresi ~{formatDuration(est)}</span> : null}
       </div>
     </div>
   )
