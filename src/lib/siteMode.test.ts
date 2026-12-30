@@ -24,12 +24,12 @@ describe('SITE-CLOSED', () => {
     expect(isPublicSiteClosed({ PUBLIC_SITE_OPEN: '1' })).toBe(false)
   })
 
-  it.each(['/', '/haber/bir-haber', '/kategori/spor', '/yerel/izmir', '/etiket/x', '/reels', '/video', '/kayit', '/sitemap.xml', '/rss.xml', '/rss/spor', '/sitemaps/articles-2026-12.xml', '/apiler', '/administrator'])(
+  it.each(['/', '/haber/bir-haber', '/kategori/spor', '/yerel/izmir', '/etiket/x', '/reels', '/video', '/kayit', '/iletisim', '/kunye', '/hukuk/kvkk', '/ayarlar', '/settings', '/offline', '/sitemap.xml', '/rss.xml', '/rss/spor', '/sitemaps/articles-2026-12.xml', '/apiler', '/administrator'])(
     'gazete yolu kapalı: %s', (p) => {
       for (const h of ['www.nahaber.com', 'nahaber.com', 'test.nahaber.com', 'antalya.nahaber.com', 'canakkale.nahaber.com']) expect(closed(h, p)).toBe(true)
     })
 
-  it.each(['/api/health', '/api/social/webhooks/meta', '/api/og/social/abc', '/api/img', '/_next/static/chunks/a.js', '/_next/image', '/__/auth/handler', '/gizlilik', '/aydinlatma-metni', '/ayarlar/kosullar', '/ayarlar/hesap/sil', '/sosyal-hesap-veri-silme', '/hukuk/kvkk', '/iletisim', '/robots.txt', '/ads.txt', '/yandex_8bdd4d12e6de027f.html', '/brand/icon-192.png', '/reels/x.mp4', '/sw.js', '/yakinda.html'])(
+  it.each(['/api/health', '/api/social/webhooks/meta', '/api/og/social/abc', '/api/img', '/_next/static/chunks/a.js', '/_next/image', '/__/auth/handler', '/gizlilik', '/aydinlatma-metni', '/ayarlar/kosullar', '/sosyal-hesap-veri-silme', '/settings/account/delete', '/ayarlar/hesap/sil', '/settings/social', '/robots.txt', '/ads.txt', '/yandex_8bdd4d12e6de027f.html', '/brand/icon-192.png', '/reels/x.mp4', '/sw.js', '/yakinda.html'])(
     'açık kalır: %s', (p) => expect(closed('www.nahaber.com', p)).toBe(false))
 
   it('panel kendi adresinde açık, gazete orada da kapalı', () => {

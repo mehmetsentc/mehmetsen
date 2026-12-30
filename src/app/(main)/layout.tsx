@@ -1,5 +1,6 @@
 import { ArticleLiftOriginCapture } from '@/components/articleLift/ArticleLiftOriginCapture'
 import { MainLayoutClient } from '@/components/layout/MainLayoutClient'
+import { isPublicSiteClosed } from '@/lib/siteMode'
 
 /**
  * National chrome only. City hosts are rewritten to /city-site/* in
@@ -22,6 +23,8 @@ export default function MainLayout({
   // purely additive.
   modal: React.ReactNode
 }) {
+  // SITE-CLOSED: yalnız yasal metinler açıktır; gazete menüsü ve alt bilgisi çizilmez.
+  if (isPublicSiteClosed()) return <main className="mx-auto w-full max-w-3xl px-4 py-8">{children}</main>
   return (
     <>
       <ArticleLiftOriginCapture />

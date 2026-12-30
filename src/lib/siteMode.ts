@@ -51,15 +51,14 @@ const hostVariants = (value: string): HostMatch[][] => [
 ]
 
 /**
- * Gazete kapalıyken de açık kalan yollar.
- * Yasal sayfalar: Meta/Google/TikTok uygulama kayıtlarında ve mağazalarda bu adresler yazılı.
+ * Gazete kapalıyken de açık kalan yollar: panel, giriş, makine adresleri ve Meta/Google/TikTok
+ * uygulama kayıtlarında yazılı dört yasal metin (gazete menüsü olmadan çizilir). Başka sayfa eklenmez.
  */
 const OPEN_PREFIXES = [
-  'api', '_next', '__', 'admin', 'social-studio', 'giris', 'login', 'offline',
-  'gizlilik', 'gizlilik-politikasi', 'aydinlatma-metni', 'hukuk', 'sosyal-hesap-veri-silme',
-  'ayarlar/kosullar', 'ayarlar/gizlilik-politikasi', 'ayarlar/hesap/sil',
-  'settings/terms', 'settings/privacy-policy', 'settings/account/delete',
-  'iletisim', 'kunye',
+  'api', '_next', '__', 'admin', 'social-studio', 'giris', 'login',
+  'gizlilik', 'aydinlatma-metni', 'ayarlar/kosullar', 'sosyal-hesap-veri-silme',
+  // Veri silme sayfasının yönlendirdiği, giriş isteyen iki ekran (haber göstermez)
+  'settings/account/delete', 'ayarlar/hesap/sil', 'settings/social',
 ]
 /** public/ altındaki dosyalar ve arama motoru doğrulama dosyaları (xml hariç: site haritası/RSS kapalı). */
 const OPEN_FILES =
