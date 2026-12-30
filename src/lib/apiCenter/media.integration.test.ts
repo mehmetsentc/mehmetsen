@@ -563,7 +563,7 @@ describe.skipIf(!PORT)('Ücretsiz medya motoru', () => {
 
   it('panel: anahtarsız servis hazır görünmez, anahtar dönmez; anahtarsız kaynak bağlanır ve lisansıyla arar', async () => {
     const list = await services()
-    expect(list).toHaveLength(20)
+    expect(list).toHaveLength(22)
     expect(list.filter((s) => !s.keyHint && !s.external && s.state.startsWith('READY')).map((s) => s.id)).toEqual([])
     await connect('wikimedia-commons')
     upstream = (r) => (r.url.includes('wikimedia') && r.url.includes('api.php') ? json({ query: { pages: [{ pageid: 9, title: 'File:Liman.jpg', imageinfo: [{ url: 'https://upload.wikimedia.org/l.jpg', thumburl: 'https://upload.wikimedia.org/t.jpg', width: 1200, height: 800, mime: 'image/jpeg', descriptionurl: 'https://commons.wikimedia.org/wiki/File:Liman.jpg', extmetadata: { LicenseShortName: { value: 'CC BY-SA 4.0' }, LicenseUrl: { value: 'https://creativecommons.org/licenses/by-sa/4.0' }, Artist: { value: '<a href="x">Ayşe</a>' } } }] }] } }) : file(photo))
@@ -599,6 +599,33 @@ describe.skipIf(!PORT)('Ücretsiz medya motoru', () => {
     expect(body.models).toHaveLength(2)
     expect([body.model, ...body.models].every((m) => m.endsWith(':free'))).toBe(true)
     expect(body.models).not.toContain(body.model)
+  })
+
+  it('Kaggle ve Vast.ai: anahtar sınanır, kalan hak okunur; iş başlatılmaz, kart kiralanmaz', async () => {
+    const read = async (id: string) => {
+      const d = await must('GET', `providers/${id}`)
+      return (await must('POST', 'tests/check', { kind: 'balance', accountId: d.accounts[0].id, credentialId: d.credentials[0].id })).result.status
+    }
+    const check = async (id: string) => {
+      const d = await must('GET', `providers/${id}`)
+      return (await must('POST', 'tests/check', { kind: 'connection', accountId: d.accounts[0].id, credentialId: d.credentials[0].id })).result.status
+    }
+    expect(await service('kaggle')).toMatchObject({ compute: true, sections: ['sunucu'], linkable: true })
+    seen = []
+    await connect('kaggle')
+    await connect('vast-ai')
+    let used = '45000.500s'
+    upstream = (r) => (r.url.includes('kaggle') ? json({ gpuQuota: { timeUsed: used, totalTimeAllowed: '108000s' }, quotaRefreshTime: '2099-01-02T00:00:00Z' }) : json({ id: 1, credit: 7.25 }))
+    expect([await check('kaggle'), await read('kaggle'), await check('vast-ai'), await read('vast-ai')]).toEqual(['OK', 'OK', 'OK', 'OK'])
+    expect(await service('kaggle')).toMatchObject({ state: 'READY_FREE', balance: { metric: 'GPU_HOUR', remaining: 17.5, granted: 30, renewsAt: '2099-01-02T00:00:00.000Z' } })
+    expect(await service('vast-ai')).toMatchObject({ state: 'PAID_APPROVAL_REQUIRED', balance: { metric: 'USD', remaining: 7.25 } })
+    used = '108000s'
+    await read('kaggle')
+    expect((await service('kaggle')).state).toBe('LIMIT_REACHED')
+    upstream = () => json({ success: false, error: 'auth_error' }, 403)
+    expect(await check('vast-ai')).toBe('INVALID_CREDENTIAL')
+    expect(seen.every((r) => r.method === 'GET')).toBe(true)
+    expect([...new Set(seen.map((r) => r.url))].sort()).toEqual(['https://console.vast.ai/api/v0/users/current/', 'https://www.kaggle.com/api/v1/kernels/quota'])
   })
 
   it('kaldırılan servis panelin hiçbir listesinde yok; anahtarı varsa görünür, iptal edilince yine kalkar', async () => {

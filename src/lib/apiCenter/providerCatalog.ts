@@ -34,6 +34,15 @@ const month = (name: string, metric: Metric, limit: number, pool?: string) => ({
 const GROQ_TEXT = [['openai/gpt-oss-120b', 'GPT-OSS 120B (Groq)', 'oss120'], ['openai/gpt-oss-20b', 'GPT-OSS 20B (Groq)', 'oss20'], ['qwen/qwen3.8-27b', 'Qwen 3.8 27B (Groq)', 'qwen38']] as const
 
 export const EXTRA_CATALOG: CatalogProvider[] = [
+  // ── Ekran kartı hesapları (modelleri yok) ───────────────────────────────
+  p({
+    id: 'kaggle', name: 'Kaggle', description: 'Haftalık ücretsiz ekran kartı süresi.', category: 'gpu', baseUrl: 'https://www.kaggle.com/api/v1',
+    links: { docs: 'https://github.com/Kaggle/kaggle-cli/blob/main/docs/README.md', pricing: 'https://www.kaggle.com/docs/notebooks', console: 'https://www.kaggle.com/settings/api' }, planType: 'FREEMIUM', overage: 'HARD_STOP', notes: '', models: [],
+  }),
+  p({
+    id: 'vast-ai', name: 'Vast.ai', description: 'Saatlik kiralık ekran kartı; ön ödemeli bakiye.', category: 'gpu', baseUrl: 'https://console.vast.ai/api/v0',
+    links: { docs: 'https://docs.vast.ai/api-reference/introduction', pricing: 'https://docs.vast.ai/guides/instances/pricing', console: 'https://cloud.vast.ai/manage-keys/' }, planType: 'PAY_AS_YOU_GO', notes: '', models: [],
+  }),
   // ── Var olan kayıtlara eklenenler ───────────────────────────────────────
   p({
     id: 'google-gemini-tts', name: 'Google Gemini', description: 'Gemini metin, özet, sınıflandırma ve görsel analiz (ücretsiz katman); Nano Banana görsel, Omni video ve Lyria müzik (ücretli).', category: 'llm',
@@ -203,14 +212,16 @@ export const EXTRA_CATALOG: CatalogProvider[] = [
 /** Anahtar istemeyen servis kasada bu yer tutucuyla durur; hiçbir yere gönderilmez. */
 export const KEYLESS = 'anahtar-gerekmez'
 export const isKeyless = (id: string) => id === 'wikimedia-commons'
+/** Model satmayan, ekran kartı veren hesaplar. Bağlamak iş başlatmaz ve kart kiralamaz; yalnız anahtar ve kalan hak okunur. */
+export const COMPUTE_PROVIDERS: ReadonlySet<string> = new Set(['kaggle', 'vast-ai'])
 
 // ── Kayıt, ücret ve gizlilik bilgisi ──────────────────────────────────────
 /** Gönderilen veri model eğitiminde kullanılıyor mu? OPT_OUT: varsayılan evet, hesaptan kapatılabilir. */
 export type Training = 'NO' | 'YES' | 'OPT_OUT' | 'UNKNOWN'
-export const FREE_KINDS = { MONTHLY: 'Yenilenen aylık hak', DAILY: 'Yenilenen günlük hak', FREE: 'Ücretsiz', CREDIT: 'Tek seferlik kredi', PAID: 'Ücretsiz hak yok' } as const
-export type Section = 'metin' | 'gorsel' | 'video' | 'ses' | 'muzik' | 'arastirma' | 'stok'
+export const FREE_KINDS = { MONTHLY: 'Yenilenen aylık hak', WEEKLY: 'Yenilenen haftalık hak', DAILY: 'Yenilenen günlük hak', FREE: 'Ücretsiz', CREDIT: 'Tek seferlik kredi', PAID: 'Ücretsiz hak yok' } as const
+export type Section = 'metin' | 'gorsel' | 'video' | 'ses' | 'muzik' | 'arastirma' | 'stok' | 'sunucu'
 export const SECTIONS: Array<{ id: Section; name: string }> = [
-  { id: 'metin', name: 'Metin ve yapay zekâ' }, { id: 'gorsel', name: 'Görsel' }, { id: 'video', name: 'Video' }, { id: 'ses', name: 'Ses ve yazıya dökme' }, { id: 'muzik', name: 'Müzik ve efekt' }, { id: 'arastirma', name: 'Araştırma ve belge' }, { id: 'stok', name: 'Hazır arşiv' },
+  { id: 'metin', name: 'Metin ve yapay zekâ' }, { id: 'gorsel', name: 'Görsel' }, { id: 'video', name: 'Video' }, { id: 'ses', name: 'Ses ve yazıya dökme' }, { id: 'muzik', name: 'Müzik ve efekt' }, { id: 'arastirma', name: 'Araştırma ve belge' }, { id: 'stok', name: 'Hazır arşiv' }, { id: 'sunucu', name: 'Ekran kartı' },
 ]
 export type ProviderFact = {
   id: string
@@ -278,6 +289,8 @@ const drafts: Draft[] = [
   { id: 'pixabay', sections: ['stok'], uses: 'Hazır fotoğraf ve video', key: 'Pixabay anahtarı', freeKind: 'FREE', free: 'Dakikada 100 arama.', card: 'NO', license: 'Pixabay İçerik Lisansı', training: 'UNKNOWN', after: 'Ücretli sürümü yok.', confirm: 'Anahtar bana ait.' },
   { id: 'wikimedia-commons', sections: ['stok'], uses: 'Özgür lisanslı fotoğraf', key: 'Anahtar gerekmez', freeKind: 'FREE', free: 'Ücretsiz.', card: 'NO', license: 'Dosyaya göre değişir; atıf saklanır', training: 'UNKNOWN', after: 'Ücretli sürümü yok.', confirm: 'Her dosyanın lisansına göre atıf vereceğim.' },
   { id: 'pexels', name: 'Pexels', sections: ['stok'], uses: 'Hazır fotoğraf ve video', signupUrl: 'https://www.pexels.com/api/', keyUrl: 'https://www.pexels.com/api/', pricingUrl: 'https://www.pexels.com/api/', docsUrl: 'https://www.pexels.com/api/documentation/', key: 'Pexels anahtarı', freeKind: 'FREE', free: 'Ücretsiz.', card: 'NO', license: 'Pexels Lisansı', training: 'UNKNOWN', after: 'Ücretli sürümü yok.', confirm: '', waiting: 'Pexels yeni anahtar vermeyi geçici olarak durdurdu ve sistemde kayıtlı Pexels anahtarı yok. Yeniden açılınca eklenecek.' },
+  { id: 'kaggle', sections: ['sunucu'], uses: 'Ses klonlama, müzik ve görsel için ücretsiz ekran kartı', key: 'Kaggle API jetonu («Generate New Token»)', freeKind: 'WEEKLY', free: 'Haftalık ekran kartı süresi Kaggle hesabından okunur.', card: 'NO', license: 'Kullanılan modele göre değişir', training: 'UNKNOWN', after: 'Durur; haftalık süre yenilenince sürer.', confirm: 'Jeton kendi Kaggle hesabıma ait.' },
+  { id: 'vast-ai', sections: ['sunucu'], uses: 'Uzun ve toplu video için kiralık ekran kartı', key: 'Vast.ai API anahtarı', freeKind: 'PAID', free: NO_FREE, card: 'YES', license: 'Kullanılan modele göre değişir', training: 'UNKNOWN', after: 'Bakiye bitince kart durur; silinmeyen kartın disk ücreti işler.', confirm: 'Bağlamanın kart kiralamadığını, otomatik bakiye yüklemenin kapalı olduğunu biliyorum.' },
 ]
 
 /** Katalogdaki adres ve adla tamamlanmış bilgi. `provider`: birleşik katalog kaydını veren işlev (döngüsel içe aktarma olmasın). */

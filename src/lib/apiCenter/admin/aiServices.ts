@@ -9,7 +9,7 @@ import { catalogProvider } from '../catalog'
 import { isGatewayMediaEnabled, isMeteringEnabled, isPaidRoutingEnabled } from '../flags'
 import { clearEngineStatus, mediaEnvironment, MEDIA_ON } from '../media'
 import { MEDIA_GUIDE } from '../mediaCatalog'
-import { FREE_KINDS, isKeyless, KEYLESS, providerFacts, SECTIONS, sharesBilling, VIDEO_MATRIX } from '../providerCatalog'
+import { COMPUTE_PROVIDERS, FREE_KINDS, isKeyless, KEYLESS, providerFacts, SECTIONS, sharesBilling, VIDEO_MATRIX } from '../providerCatalog'
 import { factCheck, runText, webSearch } from '../research'
 import { PAID_OK } from '../router'
 import { serviceState, type ServiceState } from '../serviceState'
@@ -94,19 +94,20 @@ async function overview() {
     let state: ServiceState = serviceState({
       installed: Boolean(p && a), hasKey: Boolean(key), keyInvalid: key?.status === 'INVALID' || refused, keyExpired: Boolean(key?.expiresAt && key.expiresAt.getTime() <= now), enabled: Boolean(p?.enabled && a?.enabled),
       verified: Boolean(key?.v?.verifyStatus === 'OK' || p?.adapterVerifiedAt || (key && !getMediaAdapter(p?.adapterId)?.check && !getTtsAdapter(p?.adapterId)?.check)), lastStatus: a?.lastHealthStatus ?? null, circuitOpen: Boolean(a?.circuitOpenUntil && a.circuitOpenUntil.getTime() > now),
-      freeStatuses: approved && sharesBilling(f.id) ? [] : active.map((m) => m.freeStatus),
+      freeStatuses: COMPUTE_PROVIDERS.has(f.id) ? (f.freeKind === 'PAID' ? [] : ['FREE']) : approved && sharesBilling(f.id) ? [] : active.map((m) => m.freeStatus),
       allowances: quotas.filter((q) => active.some((m) => m.freeStatus !== 'PAID') ? !q.budget : q.budget).map((q) => ({ verified: q.verified, exhausted: q.remaining <= 0, expired: Boolean(q.expiresAt && Date.parse(q.expiresAt) <= now), money: q.budget })), paidApproved: approved && isPaidRoutingEnabled(),
     })
     if (f.managedBy) state = claude ? (claude.remaining > 0 ? 'READY_CREDIT' : 'LIMIT_REACHED') : claude === null ? 'KEY_REQUIRED' : 'NOT_REGISTERED'
+    const bal = a ? balances.find((b) => b.accountId === a.id) : undefined
+    if (COMPUTE_PROVIDERS.has(f.id) && state === 'READY_FREE' && bal?.remaining === 0 && !(bal.renewsAt && bal.renewsAt.getTime() <= now)) state = 'LIMIT_REACHED'
     // Çalışan ortam anahtarı: kasada olmadığı için kalan hak burada ölçülmez.
     const external = !key && env && f.id === 'google-cloud-tts'
     if (external) state = 'READY_FREE'
-    const bal = a ? balances.find((b) => b.accountId === a.id) : undefined
     const checked = a ? health.find((h) => h.accountId === a.id) : undefined
     const byService = spent.filter((u) => u.providerId === f.id)
     return {
       ...f, freeKindLabel: FREE_KINDS[f.freeKind], state, external, envKey: env, keyless: isKeyless(f.id), installed: Boolean(p), linkable: Boolean(c && !f.managedBy && !f.waiting), authType: c?.authType ?? null, configFields: c?.configFields ?? [], notes: c?.notes || null,
-      steps: MEDIA_GUIDE.find((g) => g.id === f.id)?.steps ?? null, notAllowed: (a?.commercialUse ?? c?.commercialUse) === 'NOT_ALLOWED',
+      compute: COMPUTE_PROVIDERS.has(f.id), steps: MEDIA_GUIDE.find((g) => g.id === f.id)?.steps ?? null, notAllowed: (a?.commercialUse ?? c?.commercialUse) === 'NOT_ALLOWED',
       keyHint: f.managedBy ? (claude?.hint ?? null) : isKeyless(f.id) ? null : key?.v?.hint ?? null,
       account: a ? { id: a.id, enabled: a.enabled && Boolean(p?.enabled), media: a.config.media === MEDIA_ON, fallback: a.config.fallback === MEDIA_ON, licenseAccepted: a.config.license === 'kabul', paid: approved, priority: a.priority, commercialUse: a.commercialUse } : null,
       models: (list.length ? list : (c?.models ?? []).map((m) => ({ modelId: m.modelId, name: m.name, operation: m.operation ?? 'tts.synthesize', billingUnit: m.billingUnit, freeStatus: m.freeStatus, status: 'CATALOG' }))).map((m) => {
@@ -115,7 +116,7 @@ async function overview() {
       }),
       quotas: f.managedBy && claude ? [{ id: 'claude', name: 'Aylık kredi', metric: 'USD', period: 'MONTH', limit: claude.limit, used: claude.used, remaining: claude.remaining, resetsAt: null, expiresAt: null, verified: true, budget: false, measured: 'LOCAL_MEASURED' }] : quotas,
       budget: { day: money.find((q) => q.name === BUDGET_NAMES.DAY)?.limit ?? null, month: money.find((q) => q.name === BUDGET_NAMES.MONTH)?.limit ?? null },
-      balance: bal ? { metric: bal.unit, remaining: bal.remaining, at: iso(bal.observedAt) } : null,
+      balance: bal ? { metric: bal.unit, remaining: bal.remaining, granted: bal.granted, renewsAt: iso(bal.renewsAt), at: iso(bal.observedAt) } : null,
       cost: { today: byService.reduce((n, u) => n + u.today, 0), month: byService.reduce((n, u) => n + u.month, 0), estimated: byService.reduce((n, u) => n + u.estimated, 0) },
       usage: byService.map((u) => ({ service: u.service, requests: u.requests, usd: u.month })),
       lastCheck: f.managedBy ? (claude?.lastTestAt ? { status: claude.lastTest ?? 'OK', at: claude.lastTestAt } : null) : checked ? { status: checked.status, at: iso(checked.createdAt) } : null,

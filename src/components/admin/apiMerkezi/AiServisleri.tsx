@@ -6,7 +6,7 @@ import type { AiService, AiServicesData } from '@/lib/apiCenter/admin/aiServices
 import { STATE_LABEL, type ServiceState } from '@/lib/apiCenter/serviceState'
 import { longVideoCost } from '@/lib/aiStudio/paid'
 import { api, date, errorText, L, num, unitLabel, useApi, useUrlParams } from './client'
-import { connect, Ext } from './GorselVideo'
+import { activeKey, connect, Ext } from './GorselVideo'
 import { SecretInput } from './Kasa'
 import { Badge, Btn, Card, Check, F, FIELD, Load, Meter, Modal, Sel, Table, useAction } from './ui'
 
@@ -67,7 +67,7 @@ export function AiServisleri() {
                     <li key={s.id}>
                       <button type="button" data-service={s.id} data-state={s.state} onClick={() => setOpen(s.id)} className="grid w-full gap-x-4 gap-y-2 px-4 py-3 text-left text-sm hover:bg-[rgb(var(--color-bg))] sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_10rem] sm:items-center">
                         <span className="min-w-0"><span className="block font-semibold">{s.name}</span><span className="block text-xs text-[rgb(var(--color-muted))]">{s.uses}</span></span>
-                        <span className="min-w-0 text-xs">{main ? <>{num(main.remaining, 1)} / {num(main.limit, 1)} {unitLabel(main.metric)} kaldı{main.measured === 'LOCAL_MEASURED' ? ' (bizim sayacımız)' : ''}</> : <>{s.freeKindLabel}{s.state.startsWith('READY') ? ', kalan bilinmiyor' : ''}</>}{s.cost.month > 0 ? <span className="block">Bu ay {usd(s.cost.month)}</span> : null}</span>
+                        <span className="min-w-0 text-xs">{main ? <>{num(main.remaining, 1)} / {num(main.limit, 1)} {unitLabel(main.metric)} kaldı{main.measured === 'LOCAL_MEASURED' ? ' (bizim sayacımız)' : ''}</> : s.compute && s.balance && s.balance.remaining !== null ? <>{num(s.balance.remaining, 1)}{s.balance.granted ? ` / ${num(s.balance.granted, 1)}` : ''} {unitLabel(s.balance.metric)} kaldı</> : <>{s.freeKindLabel}{s.state.startsWith('READY') ? ', kalan bilinmiyor' : ''}</>}{s.cost.month > 0 ? <span className="block">Bu ay {usd(s.cost.month)}</span> : null}</span>
                         <span className="sm:text-right"><Badge tone={TONE[s.state]}>{STATE_LABEL[s.state]}</Badge></span>
                       </button>
                     </li>
@@ -98,16 +98,25 @@ function Detail({ s, d, onClose, reload }: { s: AiService; d: AiServicesData; on
     const p = await api<{ accounts: Array<{ id: string; config: Record<string, string> }> }>('GET', `providers/${s.id}`)
     await api('PATCH', `accounts/${s.account!.id}`, { config: { ...p.accounts.find((a) => a.id === s.account!.id)!.config, [key]: value } })
   }, ok).then(() => reload())
+  const readBalance = () => act(async () => {
+    const p = await api<Parameters<typeof activeKey>[0]>('GET', `providers/${s.id}`)
+    const key = activeKey(p, s.account!.id)
+    if (!key) throw new Error('Etkin anahtar yok.')
+    const { result } = await api<{ result: { status: string } }>('POST', 'tests/check', { kind: 'balance', accountId: s.account!.id, credentialId: key.id })
+    if (result.status !== 'OK') throw new Error(L(result.status))
+  }, 'Okundu').then(() => reload())
   return (
     <Modal title={s.name} wide onClose={onClose}>
       <p className="flex flex-wrap items-center gap-2"><Badge tone={TONE[s.state]}>{STATE_LABEL[s.state]}</Badge><span className="text-sm text-[rgb(var(--color-muted))]">{s.uses}</span></p>
       {s.waiting ? <p className="text-sm">{s.waiting}</p> : null}
+      {s.compute ? <p className="text-sm">Şu an yalnız anahtar ve kalan hak okunur. Stüdyodan üretim henüz bağlı değil; bağlamak iş başlatmaz{s.id === 'vast-ai' ? ' ve kart kiralamaz' : ''}.</p> : null}
       {s.managedBy ? <p className="text-sm">Anahtarı ve bütçesi <a className="font-medium text-[rgb(var(--color-brand))] hover:underline" href={s.managedBy.href}>{s.managedBy.name}</a> ekranında yönetilir.</p> : null}
       {s.external ? <p className="text-sm">Haber seslendirmesi bu servisi yayındaki ayarlardan kullanıyor. Kalan hak «Seslendirme» ekranında izlenir.</p> : s.envKey && !s.keyHint ? <p className="text-sm">Haber hattı bu servisi zaten kullanıyor. Yeni hesap açmadan, elinizdeki anahtarı buraya da girebilirsiniz.</p> : null}
       {mode === 'key' ? <KeyForm s={s} env={d.environment} done={async () => { setMode(''); await reload() }} cancel={() => setMode('')} /> : mode === 'budget' ? <BudgetForm s={s} done={async () => { setMode(''); await reload() }} cancel={() => setMode('')} /> : (
         <div className="flex flex-wrap gap-2">
           {s.linkable ? <Btn kind={s.keyHint || s.account ? 'ghost' : 'primary'} onClick={() => setMode('key')}>{s.keyless ? (s.account ? 'Bağlantı ayarları' : 'Bağla') : s.keyHint ? 'Anahtarı değiştir' : 'Anahtar gir'}</Btn> : null}
           {canTry && s.account && s.state.startsWith('READY') ? <Btn busy={busy} onClick={() => void act(async () => { const r = await api<{ ok: boolean; text?: string; message?: string; model?: string }>('POST', `ai-services/${s.id}/try`, { operation: canTry }); setTried(r.ok ? `${r.model}: ${r.text}` : r.message ?? 'Yanıt gelmedi'); await reload() })}>Ücretsiz dene</Btn> : null}
+          {s.compute && s.account && s.keyHint ? <Btn busy={busy} onClick={() => void readBalance()}>{s.id === 'kaggle' ? 'Kalan süreyi oku' : 'Bakiyeyi oku'}</Btn> : null}
           {s.account && paidModels.length ? <Btn onClick={() => setMode('budget')}>{s.account.paid ? 'Bütçeyi değiştir' : 'Ücretli kullanımı onayla'}</Btn> : null}
           {s.account ? <Btn busy={busy} onClick={() => void saveConfig('media', s.account!.media ? 'kapali' : 'acik', s.account!.media ? 'Kapatıldı' : 'Açıldı')}>{s.account.media ? 'Servisi kapat' : 'Servisi aç'}</Btn> : null}
         </div>
@@ -124,7 +133,7 @@ function Detail({ s, d, onClose, reload }: { s: AiService; d: AiServicesData; on
         <Row k="Ücretsiz hak">{s.free.startsWith('Ücretsiz hakkı yok') ? s.free : `${s.freeKindLabel}. ${s.free}`}</Row>
         <Row k="Hak bitince">{s.after}</Row>
         <Row k="Anahtar">{s.managedBy || s.keyHint ? s.keyHint ?? 'Yok' : s.keyless ? 'Gerekmez' : 'Yok'}</Row>
-        <Row k="Bakiye">{s.balance?.remaining !== null && s.balance?.remaining !== undefined ? `${num(s.balance.remaining, 4)} ${unitLabel(s.balance.metric)}, ${date(s.balance.at)}` : 'Bilinmiyor; servis bildirmedi'}</Row>
+        <Row k="Bakiye">{s.balance?.remaining !== null && s.balance?.remaining !== undefined ? `${num(s.balance.remaining, s.compute ? 1 : 4)}${s.balance.granted ? ` / ${num(s.balance.granted, 1)}` : ''} ${unitLabel(s.balance.metric)}, ${date(s.balance.at)}${s.balance.renewsAt ? `. Yenilenme: ${date(s.balance.renewsAt)}` : ''}` : 'Bilinmiyor; servis bildirmedi'}</Row>
         <Row k="Harcama">Bugün {usd(s.cost.today)}, bu ay {usd(s.cost.month)} (tahmin {usd(s.cost.estimated)})</Row>
         <Row k="Azami bütçe">{s.account?.paid ? `Günlük ${s.budget.day === null ? '—' : usd(s.budget.day)}, aylık ${s.budget.month === null ? '—' : usd(s.budget.month)}` : '0 $, ücretli kullanım onaylı değil'}</Row>
         <Row k="Kullanan bölümler">{s.usage.length ? s.usage.map((u) => `${u.service}: ${num(u.requests)} istek, ${usd(u.usd)}`).join(' · ') : 'Bu ay kullanım yok'}</Row>
@@ -132,8 +141,8 @@ function Detail({ s, d, onClose, reload }: { s: AiService; d: AiServicesData; on
         <Row k="Veri gizliliği">{TRAINING[s.training]}</Row>
         <Row k="Son doğrulama">{s.lastCheck ? `${L(s.lastCheck.status)}, ${date(s.lastCheck.at)}` : 'Yapılmadı'}</Row>
         <Row k="Son hata">{s.lastError ? `${L(s.lastError.code)}, ${date(s.lastError.at)}` : 'Yok'}</Row>
-        {s.account ? <Row k="Öncelik sırası"><Priority value={s.account.priority} busy={busy} save={(priority) => save({ priority }, 'Sıra kaydedildi')} /></Row> : null}
-        {s.account ? <Row k="Yedek olarak"><Check checked={s.account.fallback} disabled={busy} onChange={(v) => void saveConfig('fallback', v ? 'acik' : 'kapali', 'Kaydedildi')}>Başka servis hata verirse bu servisin ücretsiz hakkı kullanılabilir</Check></Row> : null}
+        {s.account && !s.compute ? <Row k="Öncelik sırası"><Priority value={s.account.priority} busy={busy} save={(priority) => save({ priority }, 'Sıra kaydedildi')} /></Row> : null}
+        {s.account && !s.compute ? <Row k="Yedek olarak"><Check checked={s.account.fallback} disabled={busy} onChange={(v) => void saveConfig('fallback', v ? 'acik' : 'kapali', 'Kaydedildi')}>Başka servis hata verirse bu servisin ücretsiz hakkı kullanılabilir</Check></Row> : null}
       </dl>
       {s.models.length ? <Table head={['Model', 'İş', 'Hak', 'Fiyat', 'Durum']} empty="Model yok">{s.models.map((m) => <tr key={m.id}><td>{m.name}</td><td>{OPERATION[m.operation] ?? m.operation}</td><td>{L(m.free)}</td><td>{priceText(m)}</td><td>{m.status === 'CATALOG' ? 'Bağlı değil' : L(m.status)}</td></tr>)}</Table> : null}
       <div className="flex flex-wrap gap-4"><Ext href={s.signupUrl}>Kayıt</Ext><Ext href={s.keyUrl}>Anahtar</Ext><Ext href={s.docsUrl}>Belge</Ext><Ext href={s.pricingUrl}>Fiyat</Ext><span className="text-xs text-[rgb(var(--color-muted))]">Fiyat ve koşullar {s.checkedAt.split('-').reverse().join('.')} tarihinde okundu.</span></div>
@@ -167,7 +176,7 @@ function KeyForm({ s, env, done, cancel }: { s: AiService; env: string; done: ()
       {has ? <p className="text-xs text-[rgb(var(--color-muted))]">Kayıtlı anahtar var. Boş bırakırsanız o kullanılır.</p> : null}
       {s.configFields.map((f) => <F key={f.key} label={f.label}><input required={f.required && !has} className={FIELD} placeholder={f.placeholder} value={config[f.key] ?? ''} onChange={(e) => setConfig({ ...config, [f.key]: e.target.value })} /></F>)}
       <Check checked={ok} onChange={setOk}>{s.confirm}</Check>
-      <Check checked={backup} onChange={setBackup}>Başka servis hata verirse bu servisin ücretsiz hakkı yedek olarak kullanılsın</Check>
+      {s.compute ? null : <Check checked={backup} onChange={setBackup}>Başka servis hata verirse bu servisin ücretsiz hakkı yedek olarak kullanılsın</Check>}
       {s.notAllowed ? <Check checked={license} onChange={setLicense}>Servisin ücretsiz planı ticari kullanıma izin vermiyor; çıktının kullanım sorumluluğunu alıyorum</Check> : null}
       {error ? <p role="alert" className="text-sm text-red-600 dark:text-red-400">{error}</p> : null}
       <div className="flex gap-2"><Btn type="submit" kind="primary" busy={busy} disabled={!ok}>Kaydet ve sına</Btn><Btn onClick={cancel}>Vazgeç</Btn></div>

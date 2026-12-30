@@ -19,6 +19,8 @@ const paid = (r: UpstreamResponse): UpstreamError | null =>
   r.status === 402 || (r.status >= 400 && /insufficient[_ ]?(quota|balance|credit|fund)|not enough credits|exhausted balance/i.test(r.body.subarray(0, 4000).toString('utf8'))) ? 'QUOTA_EXHAUSTED' : r.status === 422 ? 'INVALID_REQUEST' : http(r)
 /** Olmayan bir işi soran denetim: «iş yok» yanıtı anahtarın geçerli olduğunu gösterir. */
 const missingIsOk = (r: UpstreamResponse) => ([400, 404, 422].includes(r.status) ? null : paid(r))
+/** Google süre biçimi: «5400.500s» → saat */
+const hours = (x: unknown) => { const m = /^(\d+(?:\.\d+)?)s$/.exec(str(x)); return m ? Number(m[1]) / 3600 : null }
 const jpeg = (i: MediaInput) => i.image?.dataUri.split(',')[1] ?? ''
 const whole = (i: MediaInput) => Math.round(i.seconds)
 
@@ -344,5 +346,29 @@ export const EXTRA_MEDIA: MediaAdapter[] = [
       }),
     },
     check: (c) => get(url(c, '/w/api.php?action=query&meta=siteinfo&format=json'), { 'user-agent': 'media-library/1.0' }), checkProblem: http,
+  },
+  {
+    // Uçlar Kaggle'ın resmî kagglesdk kaynağından (30 Ara 2026). İş gönderme henüz bağlı değil.
+    id: 'kaggle', models: [], usage: () => ({}), problem: http,
+    check: (c) => get(url(c, '/kernels/quota'), bearer(c)), checkProblem: http,
+    balance: {
+      request: (c) => get(url(c, '/kernels/quota'), bearer(c)),
+      parse: (j) => {
+        const q = obj(obj(j).gpuQuota)
+        const [used, limit] = [hours(q.timeUsed), hours(q.totalTimeAllowed)]
+        const at = Date.parse(str(obj(j).quotaRefreshTime))
+        return [{ metric: 'GPU_HOUR', remaining: limit === null ? null : Math.max(0, Math.round((limit - (used ?? 0)) * 100) / 100), used, limit, resetsAt: Number.isFinite(at) ? new Date(at).toISOString() : null }]
+      },
+    },
+  },
+  {
+    // Yalnız hesap okunur; kiralama ucu bilerek yok. Vast.ai geçersiz anahtara da 403 verir.
+    id: 'vast-ai', models: [], usage: () => ({}), problem: http,
+    check: (c) => get(url(c, '/users/current/'), bearer(c)), checkProblem: (r) => (r.status === 403 ? 'INVALID_CREDENTIAL' : http(r)),
+    balance: {
+      request: (c) => get(url(c, '/users/current/'), bearer(c)),
+      // Belgenin bir sayfası «credit», öbürü «balance» yazıyor.
+      parse: (j) => [{ metric: 'USD', remaining: num(obj(j).credit) ?? num(obj(j).balance), used: null, limit: null, resetsAt: null }],
+    },
   },
 ]
