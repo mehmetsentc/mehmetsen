@@ -94,7 +94,7 @@ describe('katalog ve adaptörler', () => {
     expect(looksSecret(JSON.stringify(TTS_CATALOG.map((p) => p.notes)))).toBe(false)
   })
   it.each(ready.map((p) => [p.id, p] as const))('%s: izinli adrese gider, anahtar URL\'de değildir', (_id, p) => {
-    const ctx = { ...base, secret: p.id === 'aws-polly' ? `AKIA${'A'.repeat(16)}:${'s'.repeat(40)}` : SECRET }
+    const ctx = { config: { ...base.config, region: p.id === 'aws-polly' ? 'eu-north-1' : base.config.region }, secret: p.id === 'aws-polly' ? `AKIA${'A'.repeat(16)}:${'s'.repeat(40)}` : SECRET }
     const a = getTtsAdapter(p.adapterId)!
     const e = endpointFor(p.adapterId, ctx.config)
     const m = p.models[0].modelId
@@ -118,6 +118,14 @@ describe('katalog ve adaptörler', () => {
     expect(() => a.check!({ ...c, secret: SECRET })).toThrow('INVALID_CREDENTIAL')
     const err = (status: number, t: string) => classifyError({ status, headers: { 'x-amzn-errortype': t }, body: Buffer.from('') })
     expect([err(400, 'ThrottlingException'), err(403, 'UnrecognizedClientException'), err(403, 'AccessDeniedException')]).toEqual(['RATE_LIMITED', 'INVALID_CREDENTIAL', 'FORBIDDEN'])
+  })
+  it('Polly bölgesi: boşsa Frankfurt, Stockholm seçilince adres ve imza oraya döner, bilinmeyen bölge reddedilir', () => {
+    expect(endpointFor('aws-polly', { region: '' }).hosts).toEqual(['polly.eu-central-1.amazonaws.com'])
+    const north = endpointFor('aws-polly', { region: 'eu-north-1' })
+    expect(north).toEqual({ baseUrl: 'https://polly.eu-north-1.amazonaws.com', hosts: ['polly.eu-north-1.amazonaws.com'] })
+    const c = { baseUrl: north.baseUrl, config: {}, secret: `AKIA${'A'.repeat(16)}:${'s'.repeat(40)}` }
+    expect(getTtsAdapter('aws-polly')!.check!(c).headers!.authorization).toContain('/eu-north-1/polly/aws4_request')
+    for (const region of ['us-east-1', 'evil.com/#']) expect(() => endpointFor('aws-polly', { region })).toThrow('INVALID_REQUEST')
   })
   it('Polly imzası curl --aws-sigv4 çıktısıyla birebir aynı', () => {
     const key = `AKIA${'A'.repeat(16)}:${'s'.repeat(40)}`

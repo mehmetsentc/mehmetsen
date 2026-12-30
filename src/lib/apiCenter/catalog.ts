@@ -340,9 +340,10 @@ export const TTS_CATALOG: CatalogProvider[] = [
     id: 'aws-polly', name: 'Amazon Polly', description: 'Burcu (üretken ve nöral) ile Filiz (standart) Türkçe sesler; AWS kredisinden düşer.',
     authType: 'ACCESS_KEY_SECRET', baseUrl: 'https://polly.eu-central-1.amazonaws.com', allowedHosts: ['polly.eu-central-1.amazonaws.com'],
     adapterId: 'aws-polly', turkish: 'YES',
+    configFields: [{ key: 'region', label: 'Bölge (eu-central-1 ya da eu-north-1)', required: false, placeholder: 'eu-central-1' }],
     links: { docs: 'https://docs.aws.amazon.com/polly/latest/dg/', pricing: 'https://aws.amazon.com/polly/pricing/', terms: 'https://aws.amazon.com/polly/faqs/', console: 'https://console.aws.amazon.com/iam/home#/users' },
     planType: 'PROMOTIONAL_CREDIT', commercialUse: 'ALLOWED', overage: 'BILLED',
-    notes: 'Anahtar tek satır girilir: Access Key ID, iki nokta, Secret Access Key. Bölge Frankfurt (eu-central-1). Polly SSS sayfası üretilen sesin saklanmasını ve yeniden kullanılmasını kısıtlamıyor. AWS yeni hesaba 200 $’a kadar kredi verir; sınır 100 $ yazıldı, AWS Billing › Credits sayfasındaki gerçek tutara göre düzeltin. Kredi yalnız burada sayılır, aynı AWS hesabındaki başka kullanım bu sayaçta görünmez. Ücretli plana geçilirse kredi bitince fatura çıkar; Ücretsiz Plan 6 ay sürer.',
+    notes: 'Anahtar tek satır girilir: Access Key ID, iki nokta, Secret Access Key. Bölge boşsa Frankfurt (eu-central-1); hesap Stockholm’e bağlıysa eu-north-1 yazın, orada yalnız Filiz (standart) çalışır. Polly SSS sayfası üretilen sesin saklanmasını ve yeniden kullanılmasını kısıtlamıyor. AWS yeni hesaba 200 $’a kadar kredi verir; sınır 100 $ yazıldı, AWS Billing › Credits sayfasındaki gerçek tutara göre düzeltin. Kredi yalnız burada sayılır, aynı AWS hesabındaki başka kullanım bu sayaçta görünmez. Ücretli plana geçilirse kredi bitince fatura çıkar; Ücretsiz Plan 6 ay sürer.',
     models: [
       m('generative', 'Üretken', 'CHARACTER', 1, 'CREDIT', 3000),
       m('neural', 'Nöral', 'CHARACTER', 1, 'CREDIT', 3000),

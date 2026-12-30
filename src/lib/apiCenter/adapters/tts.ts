@@ -356,6 +356,7 @@ const LIST: TtsAdapter[] = [
 ]
 
 const BY_ID = new Map(LIST.map((a) => [a.id, a]))
+const POLLY_REGIONS = ['eu-central-1', 'eu-north-1']
 export const getTtsAdapter = (id: string | null | undefined): TtsAdapter | undefined => (id ? BY_ID.get(id) : undefined)
 export const adapterIds = () => [...BY_ID.keys()]
 
@@ -369,6 +370,13 @@ export function endpointFor(adapterId: string | null, config: Record<string, str
   if (adapterId === 'azure-speech') {
     const baseUrl = azureHost({ baseUrl: '', config, secret: '' })
     return { baseUrl, hosts: [new URL(baseUrl).hostname] }
+  }
+  // Ücretsiz Plan'daki AWS hesabı tek bölgeye bağlıdır; yalnız bilinen bölgeler kabul edilir.
+  if (adapterId === 'aws-polly') {
+    const region = config.region?.trim() || 'eu-central-1'
+    if (!POLLY_REGIONS.includes(region)) throw new AdapterError('INVALID_REQUEST')
+    const host = `polly.${region}.amazonaws.com`
+    return { baseUrl: `https://${host}`, hosts: [host] }
   }
   return { baseUrl: p.baseUrl, hosts: p.allowedHosts }
 }
