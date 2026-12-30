@@ -23,7 +23,7 @@ export function serviceKind(type: AiJobType, o: { sourceIsVideo?: boolean; sfx?:
   return type === 'image' || type === 'uzun' || type === 'sunum' || type === 'skec' ? 'image' : null
 }
 /** Hakkı bitmiş servis de seçilebilir: iş sırada bekler, yenilenince üretilir. */
-const WAITS = ['QUOTA_EXHAUSTED', 'RATE_LIMITED', 'CIRCUIT_OPEN', 'CONCURRENCY_LIMIT', 'TEMPORARILY_UNAVAILABLE']
+export const WAITS = ['QUOTA_EXHAUSTED', 'RATE_LIMITED', 'CIRCUIT_OPEN', 'CONCURRENCY_LIMIT', 'TEMPORARILY_UNAVAILABLE']
 /** Seçilen servis bu işi şu an alabilir mi? Alamıyorsa neden döner; başka servise sessizce geçilmez. */
 export function providerProblem(e: EngineStatus | null | undefined, kind: MediaKind | null, provider: string | undefined): string | null {
   if (!provider || !e?.on) return null

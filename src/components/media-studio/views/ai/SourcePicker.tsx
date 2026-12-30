@@ -8,7 +8,7 @@ import { reelsCall, voiceLabel, type VoicesResponse } from '@/components/admin/s
 import type { TtsUsage } from '@/components/admin/social/TtsUsageMeters'
 import { useVoicePlayer } from '@/components/admin/social/useVoicePlayer'
 import { L, num, unitLabel } from '@/components/admin/apiMerkezi/client'
-import type { FreeCapacity as Free } from '@/lib/aiStudio/freeCapacity'
+import { WAITS, type FreeCapacity as Free } from '@/lib/aiStudio/freeCapacity'
 import type { EngineKind } from '@/lib/apiCenter/media'
 import { voiceReason, type ApiVoicesResponse } from '@/lib/reels/apiVoiceRules'
 import { cn } from '@/lib/utils'
@@ -33,9 +33,9 @@ const WAIT: Record<string, string> = {
 }
 const box = 'mt-2 rounded-[14px] bg-[rgb(var(--color-surface))] p-1.5'
 
-function Row({ on, name, note, tag, warn, onClick }: { on: boolean; name: string; note?: string; tag?: string; warn?: boolean; onClick: () => void }) {
+function Row({ on, name, note, tag, warn, off, onClick }: { on: boolean; name: string; note?: string; tag?: string; warn?: boolean; off?: boolean; onClick: () => void }) {
   return (
-    <button type="button" role="radio" aria-checked={on} onClick={onClick} className="flex min-h-[50px] w-full items-center gap-3 rounded-[10px] px-2.5 py-1.5 text-left hover:bg-[rgb(var(--st-hover))]">
+    <button type="button" role="radio" aria-checked={on} disabled={off} onClick={onClick} className="flex min-h-[50px] w-full items-center gap-3 rounded-[10px] px-2.5 py-1.5 text-left enabled:hover:bg-[rgb(var(--st-hover))] disabled:cursor-not-allowed disabled:opacity-60">
       <span aria-hidden="true" className={cn('h-4 w-4 shrink-0 rounded-full', on ? 'border-[5px] border-[rgb(var(--st-accent))]' : 'border-2 border-[rgb(var(--border-strong))]')} />
       <span className="min-w-0 flex-1"><span className="block text-[14px] font-medium text-[rgb(var(--color-text))]">{name}</span>{note ? <span className="block text-[12.5px] leading-4 text-[rgb(var(--color-muted))]">{note}</span> : null}</span>
       {tag ? <span className={cn('max-w-[45%] shrink-0 text-right text-[12.5px] leading-4 tabular-nums', warn ? 'text-[rgb(var(--st-warn))]' : 'text-[rgb(var(--color-muted))]')}>{tag}</span> : null}
@@ -44,7 +44,9 @@ function Row({ on, name, note, tag, warn, onClick }: { on: boolean; name: string
 }
 
 function Services({ kind, free, provider, onProvider, paidName }: { kind: EngineKind | null; free: Free; provider: string; onProvider: (id: string) => void; paidName: string | null }) {
-  const list = kind?.providers ?? []
+  // Üretebilen önce, sırada bekleten sonra; hiç üretemeyen en altta ve seçilemez.
+  const usable = (p: EngineKind['providers'][number]) => (p.ready ? 0 : WAITS.includes(p.reason ?? '') ? 1 : 2)
+  const list = [...(kind?.providers ?? [])].sort((a, b) => usable(a) - usable(b))
   if (paidName) return <p className={cn(box, 'px-3 py-2.5 text-[13px] text-[rgb(var(--color-body))]')}>Bu iş için {paidName} seçili.</p>
   if (free.reason === 'NO_FREE_SERVICE') return <p className={cn(box, 'px-3 py-2.5 text-[13px] text-[rgb(var(--color-body))]')}>Bağlı servislerde bu işi yapan yok. Ekran kartı bağlanınca burada açılacak.</p>
   return (
@@ -54,7 +56,7 @@ function Services({ kind, free, provider, onProvider, paidName }: { kind: Engine
           <Row on={!provider} name="Otomatik" note="Hakkı olan servis kendiliğinden seçilir" onClick={() => onProvider('')} />
           {list.map((p) => (
             <Row
-              key={p.id} on={provider === p.id} name={p.name} warn={!p.ready} onClick={() => onProvider(p.id)}
+              key={p.id} on={provider === p.id} name={p.name} warn={!p.ready} off={usable(p) === 2} onClick={() => onProvider(p.id)}
               note={p.ready ? p.models.join(', ') : WAIT[p.reason ?? ''] ?? L(p.reason)}
               tag={p.quotas.length ? p.quotas.map((q) => `${num(q.remaining, 1)} / ${num(q.limit, 1)} ${unitLabel(q.metric)}`).join(', ') : undefined}
             />

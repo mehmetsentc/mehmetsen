@@ -1054,7 +1054,7 @@ const AI_STUDIO = {
   skecCast: [{ id: 'a', name: 'Kemal Usta', look: 'mechanic', seed: 1, voiceId: null, tone: 'normal', preset: true }, { id: 'b', name: 'Nermin Teyze', look: 'neighbour', seed: 2, voiceId: null, tone: 'normal', preset: true }],
   freeEngine: {
     on: true, stock: true, voice: true, stockSources: [{ id: 'openverse', name: 'Openverse' }], paid: [],
-    image: aiKind(['cloudflare-workers-ai', 'Cloudflare', true, null, 'FLUX.2 klein 4B', 8200, 10000, 'NEURON'], ['agnes', 'Agnes AI', true, null, 'Image 2.5 Flash', 40, 50, 'IMAGE'], ['runware', 'Runware', false, 'QUOTA_EXHAUSTED', 'FLUX schnell', 0, 2, 'USD']),
+    image: aiKind(['kapali-servis', 'Kapalı servis', false, 'PAID_FORBIDDEN', 'Ücretli model', 0, 0, 'USD'], ['cloudflare-workers-ai', 'Cloudflare', true, null, 'FLUX.2 klein 4B', 8200, 10000, 'NEURON'], ['agnes', 'Agnes AI', true, null, 'Image 2.5 Flash', 40, 50, 'IMAGE'], ['runware', 'Runware', false, 'QUOTA_EXHAUSTED', 'FLUX schnell', 0, 2, 'USD']),
     video: aiKind(['agnes', 'Agnes AI', true, null, 'Video 2.5 Flash', 6, 10, 'REQUEST'], ['pixverse', 'PixVerse', true, null, 'v5', 3000, 3000, 'CREDIT']),
     avatar: aiKind(), music: aiKind(['deapi', 'deAPI', true, null, 'ACE-Step', 4.8, 5, 'USD']), sfx: aiKind(), stt: aiKind(['groq', 'Groq', true, null, 'Whisper Large v3', 28800, 28800, 'AUDIO_SECOND']),
     upscaleImage: aiKind(['deapi', 'deAPI', true, null, 'RealESRGAN', 4.8, 5, 'USD']), upscaleVideo: aiKind(),

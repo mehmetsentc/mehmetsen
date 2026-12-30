@@ -10,7 +10,7 @@ import toast from 'react-hot-toast'
 import { Clapperboard, Cpu, FileText, Film, Image as ImageIcon, Languages, Loader2, Mic, MonitorPlay, Music, Power, Presentation, RefreshCw, Repeat, Smile, Sparkles, Upload, UserRound, Wand2, X } from 'lucide-react'
 import Link from 'next/link'
 import { ReelsVideoPicker, type PickedVideo } from '@/components/admin/social/ReelsVideoPicker'
-import { freeCapacity, freeEstimate, freeUnsupported, serviceKind } from '@/lib/aiStudio/freeCapacity'
+import { freeCapacity, freeEstimate, freeUnsupported, providerProblem, serviceKind } from '@/lib/aiStudio/freeCapacity'
 import { cn } from '@/lib/utils'
 import { useStudioShell } from '@/components/media-studio/shell/StudioShellContext'
 import { AiStudioV2, type AiView } from '@/components/media-studio/views/ai/AiStudioV2'
@@ -274,7 +274,6 @@ export function AiStudio() {
     }
     return next
   })
-  const placeBlock = !shell ? null : screen.planned ? 'Bu araç henüz üretim yapmıyor.' : pick.place === 'kaggle' || st?.freeEngine?.on ? PLACE_BLOCK[pick.place] : null
   /** Yeni ekranda seçilen servis ve okuma sesi; eski ekranda boş. */
   const extras = (): Record<string, unknown> => (!shell ? {} : { ...(pick.provider ? { provider: pick.provider } : {}), ...(speechVoice && !voiceId && SPEECH_VOICE_TYPES.includes(tab) ? { speechVoice } : {}) })
   const openScreen = (s: Screen) => {
@@ -303,6 +302,7 @@ export function AiStudio() {
     return body
   }
   const choice = usePaidChoice(st?.freeEngine, jobBody())
+  const placeBlock = !shell ? null : screen.planned ? 'Bu araç henüz üretim yapmıyor.' : pick.place === 'kaggle' || st?.freeEngine?.on ? PLACE_BLOCK[pick.place] ?? (choice.on ? null : providerProblem(st?.freeEngine, kindId, pick.provider)) : null
   const submit = async () => {
     if (choice.on && !choice.paid) return void toast.error(choice.reason ?? 'Tutar hesaplanmadı')
     const d = await post({ action: 'job', ...jobBody(), ...(choice.paid ? { paid: choice.paid } : {}) }, 'job')
