@@ -320,6 +320,8 @@ export async function pollMedia(t: MediaTask): Promise<PollOutcome> {
 const stockCache = new Map<string, { at: number; items: StockItem[] }>()
 const DAY = 24 * 60 * MINUTE
 
+let stockPause = 700
+export const setStockPauseForTests = (ms: number) => { stockPause = ms }
 export async function searchStock(q: StockQuery): Promise<StockItem[]> {
   if (!mediaEngineOn()) throw new ApiCenterError('GATEWAY_DISABLED', 503, 'Görsel ve video motoru kapalı.')
   const key = JSON.stringify([q.source ?? '', q.kind, q.orientation, q.id ?? '', q.q.trim().toLocaleLowerCase('tr')])
@@ -343,7 +345,13 @@ export async function searchStock(q: StockQuery): Promise<StockItem[]> {
     c.items, 60,
   )
   if (!held.ok) throw new ApiCenterError('RATE_LIMITED', 429, 'Dakikalık arama hakkı doldu; bir dakika sonra deneyin.')
-  const r = await call(() => adapter.search!.request({ baseUrl: mediaEndpoint(c.provider.adapterId, c.account.config).baseUrl, config: c.account.config, secret }, q), safeHosts(c.provider.adapterId!, c.account.config), 20_000, adapter.problem, (res) => adapter.search!.parse(res, q.kind))
+  const ask = () => call(() => adapter.search!.request({ baseUrl: mediaEndpoint(c.provider.adapterId, c.account.config).baseUrl, config: c.account.config, secret }, q), safeHosts(c.provider.adapterId!, c.account.config), 20_000, adapter.problem, (res) => adapter.search!.parse(res, q.kind))
+  let r = await ask()
+  // Arşiv kısa süreliğine meşgulse (Wikimedia sık sık) aynı arama iki kez daha denenir.
+  for (let n = 1; n <= 2 && !r.ok && !r.uncertain && r.code === 'TEMPORARILY_UNAVAILABLE'; n++) {
+    await new Promise((ok) => setTimeout(ok, n * stockPause))
+    r = await ask()
+  }
   await store.finalize(eventId, r.ok ? 'SUCCEEDED' : 'FAILED', { REQUEST: 1 }, { http_status: r.status, latency_ms: r.latencyMs, ...(r.ok ? {} : { error_category: r.code }) })
   if (!r.ok) {
     await noteFailure({ providerId: c.provider.id, providerName: c.provider.name, accountId: c.account.id, credentialId: c.credential.id }, r.code, settings.circuitFailureThreshold)
@@ -378,7 +386,8 @@ const SAMPLE: Record<MediaKind, Omit<MediaInput, 'model'>> = {
   sfx: { prompt: 'kapı sesi', width: 0, height: 0, seconds: 5, image: null, taskId: 'sample' },
   upscaleImage: { prompt: '', width: 1024, height: 1024, seconds: 0, image: null, taskId: 'sample' },
   upscaleVideo: { prompt: '', width: 720, height: 1280, seconds: 10, image: null, taskId: 'sample' },
-  stt: { prompt: '', width: 0, height: 0, seconds: 60, image: null, taskId: 'sample' },
+  // Kayıt isteyen servisler dosyasız örnekte elenir; gerçek iş gibi ses dosyası taşır.
+  stt: { prompt: '', width: 0, height: 0, seconds: 60, image: null, taskId: 'sample', upload: { bytes: Buffer.alloc(0), name: 'ornek.mp3', type: 'audio/mpeg' } },
 }
 // ── Ücretli üretim ────────────────────────────────────────────────────────
 export type PaidOption = { kind: MediaKind; provider: string; providerName: string; model: string; modelName: string; unit: Metric; unitPrice: number; license: string }
@@ -428,7 +437,7 @@ export async function engineStatus(maxAgeMs = 45_000): Promise<EngineStatus> {
       const policies = new Map(models.flatMap((m) => applicablePolicies(s.policies, { providerId: p.id, accountId: account.id, credentialId: '', modelId: m.modelId })).filter((q) => !RATE_PERIODS.includes(q.period)).map((q) => [q.id, q]))
       const ok = eligible.some((c) => c.provider.id === p.id)
       return [{
-        id: p.id, name: p.name, models: models.map((m) => m.name), ready: ok, reason: ok ? null : mainReason(rejected.filter((r) => r.provider === p.id)),
+        id: p.id, name: p.name, models: models.map((m) => m.name), ready: ok, reason: ok ? null : rejected.some((r) => r.provider === p.id) ? mainReason(rejected.filter((r) => r.provider === p.id)) : 'NOT_SUITABLE',
         quotas: [...policies.values()].map((q) => {
           const st = s.states[q.id] as ({ effectiveUsed: number; reserved: number; periodEnd?: string | null }) | undefined
           return { name: q.name, metric: q.metric, period: q.period, limit: q.limitAmount, remaining: Math.max(0, q.limitAmount - (st ? st.effectiveUsed + st.reserved : 0)), resetsAt: st?.periodEnd ?? null }

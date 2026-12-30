@@ -238,10 +238,10 @@ const LIST: TtsAdapter[] = [
     },
   },
   {
-    // Tanınmayan model adı ücretli modele düşer: tek izinli model.
-    id: 'fish-audio', voiceRequired: true, speed: [0.5, 2], onlyModels: ['s3-pro-free'],
+    // Tanınmayan model adı ücretli modele düşer: tek izinli model. Ücretsiz model hız ayarı kabul etmez (400 döner).
+    id: 'fish-audio', voiceRequired: true, speed: null, onlyModels: ['s3-pro-free'],
     synthesize: (c, i) => post(url(c, '/v1/tts'), { ...bearer(c), model: i.model }, {
-      text: i.text, reference_id: i.voice, format: 'mp3', ...(i.speed !== 1 ? { prosody: { speed: i.speed } } : {}),
+      text: i.text, reference_id: i.voice, format: 'mp3',
     }),
     parse: raw(),
     check: (c) => get(url(c, '/apikey/self'), bearer(c)),

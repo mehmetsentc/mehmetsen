@@ -280,7 +280,7 @@ function Testler({ d, reload }: { d: ProviderDetail; reload: () => Promise<void>
   // Site güvenlik politikası data: sesini engeller; blob adresi kullanılır ve iş bitince bırakılır.
   useEffect(() => () => { if (audio) URL.revokeObjectURL(audio) }, [audio])
   const k = keys.find((x) => x.v.id === key) ?? keys[0]
-  if (!d.tests.synthesize) return <p className="text-sm">Bu sağlayıcının adaptörü yok; test yapılamaz.</p>
+  if (!Object.values(d.tests).some(Boolean)) return <p className="text-sm">Bu sağlayıcının adaptörü yok; test yapılamaz.</p>
   if (!k) return <p className="text-sm">Önce «Güvenli Anahtar Kasası» bölümünden anahtar ekleyin.</p>
   const target = { accountId: k.c.accountId, credentialId: k.c.id, versionId: k.v.id }
   const account = d.accounts.find((a) => a.id === k.c.accountId)
@@ -296,7 +296,7 @@ function Testler({ d, reload }: { d: ProviderDetail; reload: () => Promise<void>
           await reload()
         })}>{label}</Btn>)}</div>
       </Card>
-      <Card title="Seslendirme testi" hint="Gerçek kota tüketir. Tek istek, en çok 200 karakter.">
+      {d.tests.synthesize ? <Card title="Seslendirme testi" hint="Gerçek kota tüketir. Tek istek, en çok 200 karakter.">
         <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void act(async () => {
           setAudio(null)
           const r = await api<{ result: { audioBase64: string | null; contentType: string; units: number; unit: string; unitsState: string; provider: string; model: string; voice: string | null } }>('POST', 'tests/synthesize', { ...target, model, ...(voice ? { voice } : {}), text, consumptionAcknowledged: true, attemptId: crypto.randomUUID() })
@@ -311,7 +311,7 @@ function Testler({ d, reload }: { d: ProviderDetail; reload: () => Promise<void>
           <Btn type="submit" kind="primary" busy={busy} disabled={!ack || !text.trim() || !model}>Seslendir</Btn>
         </form>
         {audio ? <audio controls src={audio} className="mt-3 w-full" aria-label="Test sesi" /> : null}
-      </Card>
+      </Card> : null}
       {result ? <p role="status" className="text-sm">{result.kind}: <Badge s={result.status} /> <span className="break-all text-xs text-[rgb(var(--color-muted))]">{result.note}</span></p> : null}
       <Card title="Son denetimler"><Table head={['Tarih', 'Tür', 'Sonuç', 'Süre']} empty="Test yapılmadı.">{d.health.slice(0, 10).map((h) => <tr key={h.id}><td>{date(h.createdAt)}</td><td>{CHECKS.find((c) => c[0] === h.kind)?.[1] ?? h.kind}</td><td><Badge s={h.status} /></td><td>{h.latencyMs === null ? '—' : `${h.latencyMs} ms`}</td></tr>)}</Table></Card>
     </div>

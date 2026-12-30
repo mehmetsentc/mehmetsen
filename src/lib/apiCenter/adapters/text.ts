@@ -131,7 +131,8 @@ const LIST: TextAdapter[] = [
   },
   {
     id: 'openrouter', models: FREE_ROUTES, usage: () => ({ REQUEST: 1 }), problem, fits: (i) => textOnly(i) && i.model.endsWith(':free'),
-    ...chat({ path: '/v1/chat/completions' }),
+    // Ücretsiz model doluysa OpenRouter aynı istekte sıradakine geçer; listeye yalnız ücretsiz model girer.
+    ...chat({ path: '/v1/chat/completions', more: (i) => ({ models: FREE_ROUTES.filter((m) => m !== i.model) }) }),
     check: (c) => get(url(c, '/v1/key'), bearer(c)), modelList: list('/v1/models'),
   },
   {

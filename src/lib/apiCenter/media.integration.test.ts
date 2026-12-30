@@ -293,6 +293,15 @@ describe.skipIf(!PORT)('Ücretsiz medya motoru', () => {
     expect(seen.every((r) => !r.body || !/agnes-video-2\.5"|agnes-video-3/.test(r.body.toString()))).toBe(true)
   })
 
+  it('AssemblyAI: anahtar bağlıysa yazıya dökmede hazır görünür, elle seçilince kaydı yükleyip metni döndürür', async () => {
+    await connect('assemblyai')
+    upstream = (r) => (r.url.endsWith('/v2/upload') ? json({ upload_url: 'https://cdn.assemblyai.com/upload/x' }) : r.method === 'POST' ? json({ id: 'tr-1', status: 'queued' }) : json({ status: 'completed', words: [{ text: 'Merhaba', start: 0, end: 500 }, { text: 'dünya.', start: 500, end: 1000 }] }))
+    const { startMedia, engineStatus } = await import('./media')
+    expect((await engineStatus()).stt.providers).toMatchObject([{ id: 'assemblyai', ready: true, reason: null }])
+    const r = await startMedia({ kind: 'stt', provider: 'assemblyai', requestId: 'as1', attempt: 1, prompt: '', width: 0, height: 0, seconds: 7, image: null, taskId: randomUUID(), upload: { bytes: Buffer.from('ses'), name: 'k.mp3', type: 'audio/mpeg' } })
+    expect(r).toMatchObject({ kind: 'segments', segments: [{ text: 'Merhaba dünya.' }] })
+  })
+
   it('deAPI: avatar sesi dosya olarak gider, ayrılan tutar servisin bildirdiği gerçek tutara iner', async () => {
     await connect('deapi')
     upstream = (r) => (r.method === 'POST' ? json({ data: { request_id: 'req-1' } }) : r.url.includes('/jobs/') ? json({ data: { status: 'done', result_url: 'https://cdn.test/v.mp4', price: { amount: 0.04, currency: 'USD' } } }) : file(MP4))
@@ -561,6 +570,35 @@ describe.skipIf(!PORT)('Ücretsiz medya motoru', () => {
     const { searchStock } = await import('./media')
     const [hit] = await searchStock({ q: 'liman', kind: 'image', orientation: 'all', source: 'wikimedia-commons' })
     expect(hit).toMatchObject({ license: 'CC BY-SA 4.0', author: 'Ayşe', attribution: 'Ayşe · CC BY-SA 4.0 · Wikimedia Commons' })
+  })
+
+  it('Wikimedia meşgulse aynı arama yeniden denenir; hep meşgulse üç denemede durur', async () => {
+    await connect('wikimedia-commons')
+    const { searchStock, setStockPauseForTests } = await import('./media')
+    setStockPauseForTests(1)
+    const busy = json({ error: { code: 'cirrussearch-too-busy-error' } })
+    const found = json({ query: { pages: [{ pageid: 9, title: 'File:Fener.jpg', imageinfo: [{ url: 'https://upload.wikimedia.org/l.jpg', width: 1200, height: 800, mime: 'image/jpeg', extmetadata: { LicenseShortName: { value: 'CC0' } } }] }] } })
+    const find = (q: string) => searchStock({ q, kind: 'image', orientation: 'all', source: 'wikimedia-commons' })
+    seen = []
+    upstream = () => (seen.length < 3 ? busy : found)
+    expect(await find('fener bir')).toHaveLength(1)
+    expect(seen).toHaveLength(3)
+    seen = []
+    upstream = () => busy
+    await expect(find('fener iki')).rejects.toMatchObject({ code: 'TEMPORARILY_UNAVAILABLE' })
+    expect(seen).toHaveLength(3)
+  })
+
+  it('OpenRouter: yedek listesine yalnız ücretsiz modeller girer', async () => {
+    await connect('openrouter')
+    upstream = () => json({ choices: [{ message: { content: 'tamam' } }] })
+    const { runText } = await import('./research')
+    seen = []
+    expect((await runText({ prompt: 'Ankara nerede?' }, { sensitivity: 'PUBLIC', purpose: 'test' })).ok).toBe(true)
+    const body = JSON.parse(String(seen[0]!.body)) as { model: string; models: string[] }
+    expect(body.models).toHaveLength(2)
+    expect([body.model, ...body.models].every((m) => m.endsWith(':free'))).toBe(true)
+    expect(body.models).not.toContain(body.model)
   })
 
   it('kaldırılan servis panelin hiçbir listesinde yok; anahtarı varsa görünür, iptal edilince yine kalkar', async () => {
