@@ -25,7 +25,8 @@ export function cardBlock(c: CardChoice): string | null {
 const LIMITS = [0.5, 1, 2, 3, 5]
 const IDLE = IDLE_CHOICES.map((n) => ({ id: String(n), label: `${n} dk` }))
 const shell = 'mt-2 space-y-3 rounded-[14px] bg-[rgb(var(--color-surface))] p-3 text-[13px] text-[rgb(var(--color-body))]'
-type Post = (body: Record<string, unknown>, label: string) => Promise<Record<string, unknown> | null>
+/** `onError` verilirse hata geçici uyarı yerine çağırana gider. */
+type Post = (body: Record<string, unknown>, label: string, onError?: (message: string) => void) => Promise<Record<string, unknown> | null>
 
 function OpenForm({ kind, block, info, busy, post }: { kind: CardKind; block: string | null; info: CardInfo; busy: string | null; post: Post }) {
   const spec = CARDS[kind]
@@ -50,7 +51,8 @@ function OpenForm({ kind, block, info, busy, post }: { kind: CardKind; block: st
   }
   const rent = async () => {
     if (!offer) return
-    await post({ action: 'card-rent', kind, offerId: offer.offerId, usdPerHr: offer.usdPerHr, maxUsd, idleMinutes: idle, closeAfterJob: once }, 'card-rent')
+    setError(null)
+    await post({ action: 'card-rent', kind, offerId: offer.offerId, usdPerHr: offer.usdPerHr, maxUsd, idleMinutes: idle, closeAfterJob: once }, 'card-rent', (m) => setError(`Kart açılamadı: ${m}`))
     // Sonuç ne olursa olsun ilan bir kez kullanılır; yeniden denemek için yeniden aranır.
     setFound(null)
     setPick(null)
@@ -70,7 +72,7 @@ function OpenForm({ kind, block, info, busy, post }: { kind: CardKind; block: st
             {found.offers.map((o) => (
               <button key={o.offerId} type="button" role="radio" aria-checked={o.offerId === pick} onClick={() => setPick(o.offerId)} className="flex min-h-[52px] w-full items-center gap-3 rounded-[10px] px-2 py-1.5 text-left hover:bg-[rgb(var(--st-hover))]">
                 <span aria-hidden="true" className={cn('h-4 w-4 shrink-0 rounded-full', o.offerId === pick ? 'border-[5px] border-[rgb(var(--st-accent))]' : 'border-2 border-[rgb(var(--border-strong))]')} />
-                <span className="min-w-0 flex-1"><span className="block text-[14px] font-medium text-[rgb(var(--color-text))]">{o.gpuName}, {o.gpuRamGb} GB</span><span className="block text-[12.5px] leading-4 text-[rgb(var(--color-muted))]">{o.place}, en çok {formatDuration(o.lifeMs / 1000)} açık kalır</span></span>
+                <span className="min-w-0 flex-1"><span className="block text-[14px] font-medium text-[rgb(var(--color-text))]">{o.gpuName}, {o.gpuRamGb} GB</span><span className="block text-[12.5px] leading-4 text-[rgb(var(--color-muted))]"><span className="block">Yaklaşık {formatDuration(o.setupMs / 1000)} içinde hazır</span>{o.place}, en çok {formatDuration(o.lifeMs / 1000)} açık kalır</span></span>
                 <span className="shrink-0 text-right text-[12.5px] leading-4 tabular-nums"><span className="block text-[rgb(var(--color-text))]">{usd(o.usdPerHr)} / saat</span><span className="block text-[rgb(var(--color-muted))]">+ {usd(o.trafficUsd)} indirme</span></span>
               </button>
             ))}
@@ -80,7 +82,7 @@ function OpenForm({ kind, block, info, busy, post }: { kind: CardKind; block: st
       {found && found.credit !== null ? <p>Vast.ai bakiyesi {usd(found.credit)}</p> : null}
       {offer ? <Button variant="primary" icon={Power} busy={busy === 'card-rent'} disabled={!!busy || !!block} onClick={() => void rent()} className="w-full">Kartı aç, en çok {usd(maxUsd)}</Button> : null}
       <Button icon={Search} busy={searching} disabled={!!busy} onClick={() => void search()} className="w-full">{found ? 'Yeniden ara' : 'Uygun kartları göster'}</Button>
-      <p className="st-meta">Aramak ücretsizdir. Kart, siz «Kartı aç» deyince kiralanır.</p>
+      <p className="st-meta">Hızlı hazırlanan kartlar üsttedir; süreler tahmindir. Aramak ücretsizdir. Kart, siz «Kartı aç» deyince kiralanır.</p>
     </>
   )
 }

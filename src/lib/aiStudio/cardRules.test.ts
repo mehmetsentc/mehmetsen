@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CARD_KINDS, CARDS, cardKindOf, CLOSE_MARGIN_MS, closeReason, EMPTY_CARD, MAX_LIFE_MS, planOffer, spentUsd, type CardState, type Offer } from './cardRules'
+import { CARD_KINDS, CARDS, cardKindOf, CLOSE_MARGIN_MS, closeReason, EMPTY_CARD, MAX_LIFE_MS, planOffer, rankOffers, setupFor, spentUsd, type PlannedOffer, type CardState, type Offer } from './cardRules'
 import { AI_JOB_TYPES, parseJobRequest } from './model'
 
 const MIN = 60_000
@@ -36,11 +36,31 @@ describe('ilan ve harcama sınırı', () => {
   })
   it('uygun olmayan ya da fiyatı bilinmeyen ilan elenir', () => {
     expect(planOffer('gorsel', offer(), 1)).toMatchObject({ offerId: 7, gpuRamGb: 24 })
-    const bad: Array<Partial<Offer>> = [{ usdPerHr: NaN }, { usdPerHr: 0 }, { usdPerHr: 0.9 }, { downUsdPerGb: NaN }, { downUsdPerGb: 0.05 }, { verified: false }, { rentable: false }, { numGpus: 2 }, { gpuName: 'RTX 5090' }, { gpuRamMb: 16000 }, { cpuRamMb: 16000 }, { reliability: 0.9 }, { cuda: 12.4 }, { diskGb: 20 }, { durationSec: 1200 }]
+    const bad: Array<Partial<Offer>> = [{ usdPerHr: NaN }, { usdPerHr: 0 }, { usdPerHr: 0.9 }, { downUsdPerGb: NaN }, { downMbps: NaN }, { downMbps: 0 }, { downUsdPerGb: 0.05 }, { verified: false }, { rentable: false }, { numGpus: 2 }, { gpuName: 'RTX 5090' }, { gpuRamMb: 16000 }, { cpuRamMb: 16000 }, { reliability: 0.9 }, { cuda: 12.4 }, { diskGb: 20 }, { durationSec: 1200 }]
     for (const o of bad) expect(planOffer('gorsel', offer(o), 1), JSON.stringify(o)).toBeNull()
     expect(planOffer('gorsel', offer(), 0.1)).toBeNull()
     expect(planOffer('ses', offer(), 1)).toBeNull()
     expect(planOffer('ses', offer({ datacenter: true }), 1)).not.toBeNull()
+  })
+  it('hazırlık tahmini gerçek kiralamalarla uyuşur; hız arttıkça kısalır', () => {
+    // Gerçek: video 740 Mbps yaklaşık 23 dk, ses 716 Mbps 9 dakikadan kısa (üretim dahil)
+    expect(setupFor('video', 740) / MIN).toBeGreaterThanOrEqual(18)
+    expect(setupFor('video', 740) / MIN).toBeLessThanOrEqual(25)
+    expect(setupFor('ses', 716) / MIN).toBeLessThanOrEqual(11)
+    expect(setupFor('video', 3000)).toBeLessThan(setupFor('video', 740))
+    expect(setupFor('video', 50_000)).toBe(setupFor('video', 10_000))
+  })
+  it('indirmesi süreye sığmayan yavaş kart elenir', () => {
+    const o = { gpuName: 'RTX 4090', usdPerHr: 0.45 }
+    expect(planOffer('video', offer({ ...o, downMbps: 300 }), 0.5)).toBeNull()
+    expect(planOffer('video', offer({ ...o, downMbps: 2000 }), 0.5)).not.toBeNull()
+  })
+  it('hızlı hazırlanan önce, aynı dilimde ucuz önce; en ucuz kart listede kalır', () => {
+    const p = (offerId: number, min: number, usdPerHr: number) => ({ offerId, setupMs: min * MIN, usdPerHr, trafficUsd: 0 }) as PlannedOffer
+    const ids = (l: PlannedOffer[]) => rankOffers(l).map((o) => o.offerId)
+    expect(ids([p(1, 22, 0.3), p(2, 9, 0.5), p(3, 7, 0.6)])).toEqual([2, 3, 1])
+    expect(ids([p(1, 30, 0.1), p(2, 8, 0.5), p(3, 8, 0.51), p(4, 8, 0.52), p(5, 8, 0.53), p(6, 8, 0.54)])).toEqual([2, 3, 4, 5, 1])
+    expect(ids([])).toEqual([])
   })
   it('harcanan tutar süre ve indirme ile hesaplanır', () => expect(spentUsd({ startedAt: NOW - 60 * MIN, usdPerHr: 0.3, trafficUsd: 0.1 }, NOW)).toBe(0.4))
 })

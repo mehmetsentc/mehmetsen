@@ -43,7 +43,7 @@ export async function vastCredit(secret: string): Promise<number | null> {
 export async function searchOffers(secret: string, kind: CardKind): Promise<Offer[]> {
   const c = CARDS[kind]
   const r = await send(secret, 'POST', `${V0}/bundles/`, {
-    type: 'on-demand', limit: 40, allocated_storage: c.diskGb, order: [['dph_total', 'asc']],
+    type: 'on-demand', limit: 100, allocated_storage: c.diskGb, order: [['dph_total', 'asc']],
     verified: { eq: true }, rentable: { eq: true }, rented: { eq: false }, num_gpus: { eq: 1 }, gpu_name: { in: c.gpus }, gpu_ram: { gte: c.minGpuRamMb }, cpu_ram: { gte: c.minCpuRamMb },
     disk_space: { gte: c.diskGb }, reliability: { gte: 0.98 }, cuda_max_good: { gte: 12.8 }, inet_down: { gte: 300 }, dph_total: { lte: c.maxUsdPerHr }, cpu_arch: { eq: 'amd64' },
     ...(c.datacenter ? { datacenter: { eq: true } } : {}),

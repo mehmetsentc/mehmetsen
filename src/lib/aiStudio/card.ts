@@ -21,7 +21,7 @@ import { applicablePolicies, PAID_OK } from '@/lib/apiCenter/router'
 import * as ledger from '@/lib/apiCenter/store'
 import { destroyInstance, getInstance, listInstances, rentOffer, searchOffers, vastCredit } from '@/lib/apiCenter/vast'
 import {
-  CARD_KINDS, CARD_USD, CARDS, cardInfo, cardKindOf, closeReason, EMPTY_CARD, isCardOn, isIdleMinutes, lifeFor, planOffer, RENT_LOOKUP_MS, spentUsd,
+  CARD_KINDS, CARD_USD, CARDS, cardInfo, cardKindOf, closeReason, EMPTY_CARD, isCardOn, isIdleMinutes, lifeFor, planOffer, rankOffers, RENT_LOOKUP_MS, spentUsd,
   type CardKind, type CardState, type CardView, type CardWork, type PlannedOffer,
 } from './cardRules'
 import { checkedImage, englishPrompt, isPlayableMp4, startFrame } from './apiEngine'
@@ -103,13 +103,12 @@ const checkedUsd = (v: unknown): number => {
 }
 const findOffers = (secret: string, kind: CardKind) => searchOffers(secret, kind).catch(() => { throw new CardError('vast', 'Vast.ai ilanları okunamadı; biraz sonra yeniden deneyin.', 502) })
 
-/** Uygun ilanlar, ucuzdan pahalıya. Arama ücretsizdir ve kart açmaz. */
+/** Uygun ilanlar, hızlı hazırlanandan yavaşa. Arama ücretsizdir ve kart açmaz. */
 export async function cardOffers(kind: CardKind, maxUsd: unknown): Promise<{ offers: PlannedOffer[]; credit: number | null }> {
   const usd = checkedUsd(maxUsd)
   const secret = await vastSecret()
   const [offers, credit] = await Promise.all([findOffers(secret, kind), vastCredit(secret).catch(() => null)])
-  // Trafik ücreti saatlik ücretin birkaç katı olabilir; sıralama ilk saatin toplamına göredir.
-  return { offers: offers.map((o) => planOffer(kind, o, usd)).filter((o): o is PlannedOffer => !!o).sort((a, b) => a.usdPerHr + a.trafficUsd - b.usdPerHr - b.trafficUsd).slice(0, 5), credit }
+  return { offers: rankOffers(offers.map((o) => planOffer(kind, o, usd)).filter((o): o is PlannedOffer => !!o)), credit }
 }
 
 /** Kart siteye bu adresten döner; yerel ya da şifresiz adresle kart açılmaz. */

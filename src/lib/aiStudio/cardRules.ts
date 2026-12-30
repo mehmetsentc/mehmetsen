@@ -107,19 +107,41 @@ export type Offer = {
   id: number; gpuName: string; gpuRamMb: number; cpuRamMb: number; numGpus: number; usdPerHr: number; downUsdPerGb: number; upUsdPerGb: number; downMbps: number
   reliability: number; verified: boolean; datacenter: boolean; rentable: boolean; cuda: number; diskGb: number; durationSec: number; place: string
 }
-export type PlannedOffer = { offerId: number; gpuName: string; gpuRamGb: number; usdPerHr: number; trafficUsd: number; downMbps: number; reliability: number; place: string; lifeMs: number }
+export type PlannedOffer = { offerId: number; gpuName: string; gpuRamGb: number; usdPerHr: number; trafficUsd: number; downMbps: number; reliability: number; place: string; lifeMs: number; /** Bu kartın tahmini hazırlanma süresi */ setupMs: number }
+
+/** İndirme dışındaki hazırlık: kartın açılması ve modelin belleğe alınması */
+const SETUP_BASE_MS = 4 * MIN
+/** İlandaki hızın gerçekte görülen payı ve üst sınırı (30-31 Ara 2026'daki dört gerçek kiralamadan; kaba tahmin) */
+const REAL_SPEED = 0.45
+const MAX_REAL_MBPS = 2_000
+/** Kart kaç dakikada hazır olur? Tam dakikaya yukarı yuvarlanır. */
+export const setupFor = (kind: CardKind, downMbps: number) =>
+  Math.ceil((SETUP_BASE_MS + ((CARDS[kind].downloadGb * 8_000) / Math.min(downMbps * REAL_SPEED, MAX_REAL_MBPS)) * 1_000) / MIN) * MIN
 
 /** İlan bu iş için uygun mu ve tutar kaç dakikaya yetiyor? Uygun değilse null. Bilinmeyen fiyat uygun sayılmaz. */
 export function planOffer(kind: CardKind, o: Offer, maxUsd: number): PlannedOffer | null {
   const c = CARDS[kind]
-  const numbers = [o.id, o.usdPerHr, o.downUsdPerGb, o.upUsdPerGb, o.gpuRamMb, o.cpuRamMb, o.diskGb, o.reliability, o.cuda, o.durationSec]
-  if (!numbers.every(Number.isFinite) || o.usdPerHr <= 0 || o.usdPerHr > c.maxUsdPerHr || o.downUsdPerGb < 0 || o.upUsdPerGb < 0) return null
+  const numbers = [o.id, o.usdPerHr, o.downUsdPerGb, o.upUsdPerGb, o.gpuRamMb, o.cpuRamMb, o.diskGb, o.reliability, o.cuda, o.durationSec, o.downMbps]
+  if (!numbers.every(Number.isFinite) || o.usdPerHr <= 0 || o.downMbps <= 0 || o.usdPerHr > c.maxUsdPerHr || o.downUsdPerGb < 0 || o.upUsdPerGb < 0) return null
   if (!o.verified || !o.rentable || o.numGpus !== 1 || !c.gpus.includes(o.gpuName) || o.gpuRamMb < c.minGpuRamMb || o.cpuRamMb < c.minCpuRamMb || o.diskGb < c.diskGb || o.reliability < 0.98 || o.cuda < 12.8) return null
   if (c.datacenter && !o.datacenter) return null
   const trafficUsd = c.downloadGb * o.downUsdPerGb + 2 * o.upUsdPerGb
   const lifeMs = lifeFor(o.usdPerHr, trafficUsd, maxUsd)
-  if (lifeMs < c.setupMs + c.jobMs || o.durationSec * 1000 < lifeMs) return null
-  return { offerId: o.id, gpuName: o.gpuName, gpuRamGb: Math.round(o.gpuRamMb / 1024), usdPerHr: o.usdPerHr, trafficUsd, downMbps: o.downMbps, reliability: o.reliability, place: o.place, lifeMs }
+  const setupMs = setupFor(kind, o.downMbps)
+  if (lifeMs < Math.max(c.setupMs, setupMs) + c.jobMs || o.durationSec * 1000 < lifeMs) return null
+  return { offerId: o.id, gpuName: o.gpuName, gpuRamGb: Math.round(o.gpuRamMb / 1024), usdPerHr: o.usdPerHr, trafficUsd, downMbps: o.downMbps, reliability: o.reliability, place: o.place, lifeMs, setupMs }
+}
+const OFFERS_SHOWN = 5
+const SPEED_STEP_MS = 5 * MIN
+/** Hızlı hazırlanan önce; aynı 5 dakikalık dilimde ucuz olan önce. En ucuz kart, yavaş olsa da listede kalır. */
+export function rankOffers(offers: PlannedOffer[]): PlannedOffer[] {
+  // Trafik ücreti saatlik ücretin birkaç katı olabilir; ucuzluk ilk saatin toplamına göredir.
+  const cost = (o: PlannedOffer) => o.usdPerHr + o.trafficUsd
+  const step = (o: PlannedOffer) => Math.ceil(o.setupMs / SPEED_STEP_MS)
+  const sorted = [...offers].sort((a, b) => step(a) - step(b) || cost(a) - cost(b))
+  const shown = sorted.slice(0, OFFERS_SHOWN)
+  const cheapest = [...sorted].sort((a, b) => cost(a) - cost(b))[0]
+  return cheapest && !shown.includes(cheapest) ? [...shown.slice(0, -1), cheapest] : shown
 }
 export const lifeFor = (usdPerHr: number, trafficUsd: number, maxUsd: number) => Math.floor(Math.min(((maxUsd - trafficUsd) / usdPerHr) * HOUR, MAX_LIFE_MS) - CLOSE_MARGIN_MS)
 

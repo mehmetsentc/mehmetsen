@@ -250,12 +250,13 @@ export function AiStudio() {
     return () => clearInterval(t)
   }, [active, load])
 
-  const post = async (body: Record<string, unknown>, label: string) => {
+  const post = async (body: Record<string, unknown>, label: string, onError?: (message: string) => void) => {
     setBusy(label)
     const r = await reelsCall<Record<string, unknown>>('POST', '/api/admin/ai-studio', body)
     setBusy(null)
     if (!r.ok) {
-      toast.error(r.error)
+      if (onError) onError(r.error)
+      else toast.error(r.error)
       return null
     }
     void load()
