@@ -156,7 +156,7 @@ export const MEDIA_GUIDE: MediaGuide[] = [
     steps: [
       'Üretim uygulaması Modal hesabınıza yüklenmiş olmalı (bir kez yapılır).',
       'Modal’da «Usage and billing» sayfasında «Set spend limit» ile sınır koyun; kredi bitince karttan çekilmesin.',
-      '«Proxy Auth Tokens» sayfasında «+ New Token» ile anahtar oluşturun. «Model APIs» sayfasındaki örnekler bu iş için kullanılmaz.',
+      '«Proxy Auth Tokens» sayfasında «+ New Token» ile anahtar oluşturun; «Environments» bölümünde «main» seçili olsun, yoksa anahtar geçersiz sayılır. «Model APIs» sayfasındaki örnekler bu iş için kullanılmaz.',
       'Token ID ile Token Secret’i arada nokta olacak biçimde tek satır girin: wk-….ws-…',
     ],
     confirm: 'Modal’da harcama sınırını ayarladım; aylık 30 $ kredi bitince durur.', note: 'Kart yalnız iş gelince açılır ve iş bitince kapanır. İlk iş, model karta yüklenirken birkaç dakika sürebilir.',
