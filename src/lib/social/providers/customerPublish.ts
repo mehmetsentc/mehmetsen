@@ -21,6 +21,7 @@ import type { LedgerProgress } from '../accounts/publishLedger'
 import { PlatformApiError, platformError, safeErrorText } from '../safeLog'
 import { CUSTOMER_PUBLISH_PLATFORMS, type CustomerPublishPlatform } from './platforms'
 import type { SocialPublishResult } from '../types'
+import type { TikTokChoices } from '../studio/tiktokOptions'
 
 export { CUSTOMER_PUBLISH_PLATFORMS, type CustomerPublishPlatform }
 
@@ -28,7 +29,9 @@ export interface CustomerPost {
   text: string
   link: string | null
   /** `url` yalnız bellekte durur: platformun dosyayı çekeceği imzalı adres. */
-  media: { kind: 'image' | 'video'; url: string } | null
+  media: { kind: 'image' | 'video'; url: string; contentType?: string } | null
+  /** Yalnız TikTok: müşterinin bu hesap için yaptığı seçimler (customerTikTok.ts). */
+  tiktok?: TikTokChoices | null
 }
 export interface PublishHooks {
   note(patch: LedgerProgress): Promise<boolean>
@@ -151,8 +154,8 @@ async function finish(target: PublishTarget, hooks: PublishHooks, externalPostId
   return { success: true, platformId: externalPostId }
 }
 
-const STOPPED: SocialPublishResult = { success: false, code: 'stopped_before_publish', error: 'Yayın, gönderilmeden önce durduruldu' }
-const STALE: SocialPublishResult = { success: false, code: 'stale_attempt', error: 'Bu yayın denemesi artık geçerli değil; gönderilmedi' }
+export const STOPPED: SocialPublishResult = { success: false, code: 'stopped_before_publish', error: 'Yayın, gönderilmeden önce durduruldu' }
+export const STALE: SocialPublishResult = { success: false, code: 'stale_attempt', error: 'Bu yayın denemesi artık geçerli değil; gönderilmedi' }
 
 // ── Facebook Sayfası ────────────────────────────────────────────────────────
 

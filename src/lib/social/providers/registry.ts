@@ -87,7 +87,7 @@ export type PostAction = 'edit' | 'remove'
 
 /** null = yapılabilir; metin = neden yapılamadığı. Arayüz ve sunucu aynı kaynağı kullanır. */
 export function postActionProblem(id: ProviderId, action: PostAction, kind: CustomerPostKind): string | null {
-  const s = PROVIDERS[id].customerPublish?.manage[action]
+  const s = (PROVIDERS[id].customerPublish ?? PROVIDERS[id].customerPublishGated)?.manage[action]
   return s?.kinds.includes(kind) ? null : (s?.note ?? `${PROVIDERS[id].name} bu işlemi desteklemiyor`)
 }
 
@@ -102,7 +102,13 @@ export interface ProviderDefinition {
   /** null: müşteri yayını yok; `customerPublishNote` nedenini söyler. */
   customerPublish: CustomerPublishSpec | null
   customerPublishNote?: string
+  /** Kendi bayrağı açılana kadar kapalı müşteri yayını. Yalnız `customerPublishSpec` ile okunur. */
+  customerPublishGated?: CustomerPublishSpec
 }
+
+/** Bugün geçerli müşteri yayını tanımı. `tiktokOpen` sunucudaki bayraktan gelir. */
+export const customerPublishSpec = (id: ProviderId, tiktokOpen: boolean): CustomerPublishSpec | null =>
+  PROVIDERS[id].customerPublish ?? (id === 'tiktok' && tiktokOpen ? (PROVIDERS[id].customerPublishGated ?? null) : null)
 
 const MB = 1024 * 1024
 const ok: ProviderCapabilityInfo = { state: 'available' }
@@ -206,6 +212,10 @@ export const PROVIDERS: Record<ProviderId, ProviderDefinition> = {
     id: 'tiktok',
     customerPublish: null,
     customerPublishNote: 'TikTok uygulaması sandbox aşamasında; müşteri yayını kapalı',
+    customerPublishGated: { kinds: ['video'], imageTypes: [], imageMaxBytes: 0, textMax: 2200, manage: {
+      edit: { kinds: [], note: 'TikTok, yayınlanmış videonun açıklamasını API ile değiştirmeye izin vermiyor; TikTok’ta düzenleyin' },
+      remove: { kinds: [], note: 'TikTok API’sinde silme yok; videoyu TikTok’ta silin' },
+    } },
     name: 'TikTok',
     accountPlatform: 'tiktok',
     accountNoun: 'Hesap',

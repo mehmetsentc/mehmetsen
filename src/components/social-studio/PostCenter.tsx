@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react'
 import { Newspaper } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { PROVIDERS, type PostAction } from '@/lib/social/providers/registry'
-import { CUSTOMER_PUBLISH_PLATFORMS } from '@/lib/social/providers/platforms'
+import { customerPublishPlatforms } from '@/lib/social/providers/platforms'
 import { POST_STATES, type PostHistoryEntry, type PostRow, type PostState } from '@/lib/social/studio/postTypes'
 import type { PublicMedia } from '@/lib/social/studio/media'
 import type { StudioAccount } from '@/lib/social/studio/view'
@@ -63,7 +63,7 @@ export function PostCenter() {
         <label className="text-sm font-semibold">Platform
           <select className={cn(input, 'mt-1 font-normal')} value={platform} onChange={filter(setPlatform)}>
             <option value="">Tümü</option>
-            {CUSTOMER_PUBLISH_PLATFORMS.map((p) => <option key={p} value={p}>{PROVIDERS[p].name}</option>)}
+            {customerPublishPlatforms(ws.tiktokOpen).map((p) => <option key={p} value={p}>{PROVIDERS[p].name}</option>)}
           </select>
         </label>
         <label className="text-sm font-semibold">Hesap

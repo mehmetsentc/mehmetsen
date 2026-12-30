@@ -3,7 +3,7 @@
  * üyelikler; CMS rolünden türetilen NaHaber alanları burada listelenmez.
  */
 import { hasCmsRole, requireSignedInUser } from '@/lib/social/workspace/guard'
-import { isStudioReachable, isWorkspacesEnabled, publishOpen } from '@/lib/social/workspace/flags'
+import { isStudioReachable, isTikTokCustomerPublishingEnabled, isWorkspacesEnabled, publishOpen } from '@/lib/social/workspace/flags'
 import { loadReviewerGate } from '@/lib/social/workspace/reviewerGate'
 import { getWorkspace, isWorkspaceUsable, listActiveMembershipsForUser } from '@/lib/social/workspace/store'
 import { WORKSPACE_ROLE_PERMISSIONS } from '@/lib/social/workspace/permissions'
@@ -27,7 +27,7 @@ export async function GET(request: Request) {
   )
   const workspaces = rows.flatMap(({ m, ws, gate }) =>
     isWorkspaceUsable(ws)
-      ? [{ id: ws.id, name: ws.name, kind: ws.kind, logoUrl: ws.logoUrl, isTest: ws.isTest, expiresAt: m.expiresAt ?? ws.expiresAt, role: m.role, publishOpen: publishOpen(ws, gate), approvalRequired: ws.settings.requirePublishApproval, timezone: ws.settings.timezone, permissions: WORKSPACE_ROLE_PERMISSIONS[m.role] }]
+      ? [{ id: ws.id, name: ws.name, kind: ws.kind, logoUrl: ws.logoUrl, isTest: ws.isTest, expiresAt: m.expiresAt ?? ws.expiresAt, role: m.role, publishOpen: publishOpen(ws, gate), tiktokOpen: isTikTokCustomerPublishingEnabled(), approvalRequired: ws.settings.requirePublishApproval, timezone: ws.settings.timezone, permissions: WORKSPACE_ROLE_PERMISSIONS[m.role] }]
       : [],
   )
   return wsJson({ workspaces })
